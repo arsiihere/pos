@@ -547,6 +547,11 @@ export function RecipeEditor({
           {data.published !== null && ` · ${fill(t('recipes.published_v'), { n: String(data.published.version_no) })}`}
           {data.draft !== null && ` · ${t('recipes.draft')}`}
         </p>
+        {data.can_edit_tenant && recipe.owner_type === 'stock_item' && !recipe.archived && (
+          <p className="pos-note" data-batch-note="">
+            {t('inventory.batch_note')}
+          </p>
+        )}
         {stale && <StaleBanner onReload={() => {
           setDirty(false);
           dirtyRef.current = false;

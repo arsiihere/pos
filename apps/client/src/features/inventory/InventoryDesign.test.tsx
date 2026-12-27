@@ -610,6 +610,69 @@ describe('[08e #39] sending and the hub away (S1a-8, S1a-9)', () => {
     expect(hub.sent('day')).toHaveLength(2);
   });
 
+  it('[08e #39; S1a-9, S1a-2; QA P3-03] `BusinessDayClosed` while an open day is shown → one read by its id: "closed" and "Close sheet" come, what is typed stays; a failed read keeps the day', async () => {
+    const event = (event_type: string) => act(() => listeners.forEach((f) => f({ kind: 'event', seq: 1, event: { event_type, payload: {} } } as never)));
+    const hub = fakeHub({ day: [ok(dayView()), lost, ok(dayView({ day_state: 'closed' }))] });
+    await render(hub.api, shell(MANAGER));
+    setValue(field('count.PAYE'), '7');
+    expect($('.inv__closeopen')).toBeNull();
+    event('BusinessDayClosed');
+    await flush();
+    expect(hub.sent('day')).toEqual([null, DAY_ID]);
+    expect($('.inv__day')!.textContent, 'the read failed: the shown day stays').toBe('Night count · 9 Dec');
+    expect(field('count.PAYE')!.value).toBe('7');
+    event('BusinessDayClosed');
+    await flush();
+    expect(hub.sent('day')).toEqual([null, DAY_ID, DAY_ID]);
+    expect($('.inv__day')!.textContent).toBe('Night count · 9 Dec · closed');
+    expect($('.inv__closeopen')).not.toBeNull();
+    expect(field('count.PAYE')!.value).toBe('7');
+    // a closed day is shown now: the event does not read it again
+    event('BusinessDayClosed');
+    await flush();
+    expect(hub.sent('day').filter((x) => x === DAY_ID)).toHaveLength(2);
+  });
+
+  it('[08e #39; S1a-9, S14; QA P3-03] a page left open since last night\'s sheet was closed on it: tonight\'s close brings "Close sheet" too', async () => {
+    const event = (event_type: string) => act(() => listeners.forEach((f) => f({ kind: 'event', seq: 1, event: { event_type, payload: {} } } as never)));
+    const last = dayView({ day_state: 'closed', business_day_id: closeResult().business_day_id });
+    const sheeted = { ...last, sheet: { event_id: 'EV-SHEET', flag_summary: closeResult().flag_summary, out_of_date: false } };
+    const today = (over: object = {}) => dayView({ business_day_id: 'TODAY', business_date: '2026-12-10', closable_day: null, ...over });
+    const hub = fakeHub({ day: [ok(last), ok(sheeted), ok(today()), ok(today({ day_state: 'closed' }))] });
+    const close = fakeCloseHub({ close: [ok(closeResult())] });
+    const api = {
+      query: (path: string) => (path.startsWith('/queries/daily-sheet?') ? close.api.sheet('x') : close.api.sheets()),
+      command: (_t: string, p: never, o: { commandId: string }) => close.api.close(p, o.commandId),
+    };
+    await render(hub.api, shell(MANAGER, { api }));
+    m!.click($('.inv__closeopen'));
+    m!.click($('.inv__closebtn'));
+    await flush();
+    m!.click($('.inv-bar__back'));
+    await flush();
+    expect($('.inv__day')!.textContent).toBe('Night count · 10 Dec');
+    expect($('.inv__closeopen')).toBeNull();
+    event('BusinessDayClosed');
+    await flush();
+    expect($('.inv__day')!.textContent).toBe('Night count · 10 Dec · closed');
+    expect($('.inv__closeopen')!.textContent).toBe('Close sheet 10 Dec');
+    expect($('.inv__closecard')!.textContent).not.toContain('Close the business day first');
+  });
+
+  it('[08e #39; S1a-9; QA P3-03] a form open when its day closes stays with what is typed in it', async () => {
+    const event = (event_type: string) => act(() => listeners.forEach((f) => f({ kind: 'event', seq: 1, event: { event_type, payload: {} } } as never)));
+    const hub = fakeHub({ day: [ok(dayView()), ok(dayView()), ok(dayView({ day_state: 'closed' }))] });
+    await render(hub.api, shell(MANAGER));
+    m!.click($('.inv-act.is-main'));
+    await flush();
+    const before = hub.sent('day').length;
+    setValue(field('search.0'), 'pa');
+    event('BusinessDayClosed');
+    await flush();
+    expect(hub.sent('day').slice(before)).toEqual([DAY_ID]);
+    expect(field('search.0')!.value).toBe('pa');
+  });
+
   it('[08e #38; S1a-3, S1a-9; QA P1-34] "‹ Inventory" with no day at the hub says "Start the day first", and the next day comes by itself; a failed read keeps the day', async () => {
     const closedDay = dayView({ day_state: 'closed' });
     const none = refused(404, 'BUSINESS_DAY_NOT_FOUND', { business_day_id: null });
@@ -662,11 +725,15 @@ describe('[08e #39] sending and the hub away (S1a-8, S1a-9)', () => {
     const hub = fakeHub({ day: [ok(closedDay), ok(dayView())] });
     await render(hub.api);
     expect(back()).toBeNull();
+    expect($('.inv__late')).toBeNull();
     const event = (event_type: string) => act(() => listeners.forEach((f) => f({ kind: 'event', seq: 1, event: { event_type, payload: {} } } as never)));
     event('BusinessDayOpened');
     await flush();
     expect(hub.sent('day')).toHaveLength(1);
     expect(back()!.textContent).toBe('Back to today');
+    // E3-15 (QA P3-04): and the count is an estimate from now on, said before the first number is typed
+    expect($('.inv__late')!.textContent).toBe('A new day has started, so this count is taken as an estimate. Next time count before Start day.');
+    expect(m!.text()).not.toContain("Enter last night's count");
     m!.click(back());
     await flush();
     expect(hub.sent('day').at(-1)).toBeNull();
@@ -733,7 +800,7 @@ describe('[08e #40] the closed sheet (S1a-10, S1a-11)', () => {
     expect(close.calls.filter((c) => c.m === 'sheet')).toHaveLength(1);
     expect($$('[data-shared]').map((x) => x.textContent)).toEqual(['Recipes cover 94 % of sales. 95 % is needed. Add missing recipes and missing prices.']);
     expect($('[data-sheet-item="PAYE"] .inv__flag')).toBeNull();
-    expect($$('[data-sheet-item="BEEF"] .inv__reason').map((x) => x.textContent)).toEqual(['Count estimated', '≈ 100 g Beef sold after the count — recount after service next time']);
+    expect($$('[data-sheet-item="BEEF"] .inv__reason').map((x) => x.textContent)).toEqual(['Count estimated', '0.1 kg was used after the count.' /* 08 v1.4.6 E3-18 */]);
     expect($('.inv-bar__r')!.textContent).toBe('closed by Imran at 9:00 AM');
   });
 

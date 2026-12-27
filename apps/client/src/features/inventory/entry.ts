@@ -119,14 +119,19 @@ export function countsNotSaved(e: Entry, view: InventoryDayResponse): string[] {
 }
 
 export type Advice = 'counted' | 'count_first' | 'ask';
+/** ⚠️ 08 v1.4.6 E3-16: an item that is not counted daily was in no count: enter it again. `others` = its names, beside counted ones */
+export type Advised = { k: Advice | 'again'; others: readonly string[] };
 /** S1b-10: may an entry whose day is over be entered on the next one? `takesCounts` = that day can still be counted */
-export function adviceFor(view: InventoryDayResponse | null, ids: readonly string[], takesCounts: boolean): Advice {
-  if (view === null) return 'ask';
+export function adviceFor(view: InventoryDayResponse | null, entry: readonly { id: string; name: string }[], takesCounts: boolean): Advised {
+  if (view === null) return { k: 'ask', others: [] };
+  const isOther = (id: string) => view.other_items.some((x) => x.stock_item_id === id);
+  const others = entry.filter((x) => isOther(x.id)).map((x) => x.name);
+  if (others.length > 0 && others.length === entry.length) return { k: 'again', others: [] };
   const items = [...view.a_items, ...view.cooked_items];
-  const of = ids.map((id) => items.find((x) => x.stock_item_id === id));
+  const of = entry.filter((x) => !isOther(x.id)).map((x) => items.find((i) => i.stock_item_id === x.id));
   const counted = (x: (typeof of)[number]) => x !== undefined && x.count !== null && x.count.qty_stock_units !== null;
-  if (of.every(counted)) return 'counted';
-  return takesCounts && of.every((x) => x !== undefined) ? 'count_first' : 'ask';
+  if (of.every(counted)) return { k: 'counted', others };
+  return { k: takesCounts && of.every((x) => x !== undefined) ? 'count_first' : 'ask', others };
 }
 
 /** "last night" = the day before `today`; no day open → `last`, the last day as the hub names it (null: it names none; QA P2-04) */

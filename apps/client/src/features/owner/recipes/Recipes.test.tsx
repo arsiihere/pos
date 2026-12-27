@@ -310,6 +310,24 @@ describe('[08b §8.2] Recipe editor', () => {
     expect(selectedText(lineRow('SI-ONION').querySelector<HTMLSelectElement>('select[name="qty_basis"]'))).toBe('Default: AP');
   });
 
+  it('[08 #63; E3-20] a prepared item says what publishing its recipe does to the next sheet; a dish does not, nor who may not publish', async () => {
+    const batch = {
+      ...DETAIL,
+      recipe: summary({ recipe_id: 'R-PAYE', owner_type: 'stock_item', owner_id: 'SI-PAYE', owner_name: 'PAYE-COOKED' }),
+      draft: version({ basis: 'per_batch', batch_yield_qty: '160', batch_stock_unit: 'piece' }),
+    };
+    const note = () => m.container.querySelector('[data-batch-note]')?.textContent?.trim();
+    await editor(fakeApi(editorHandler(batch)).api, 'R-PAYE');
+    expect(note()).toBe('If this item is counted daily and what it is made of changes, the next sheet shows no difference for those items. Publish batch recipes together.');
+    for (const other of [DETAIL, { ...batch, can_edit_tenant: false }]) {
+      m.unmount();
+      m = mount();
+      await editor(fakeApi(editorHandler(other)).api);
+      expect(m.container.querySelector('[data-owner-header]')).not.toBeNull();
+      expect(note()).toBeUndefined();
+    }
+  });
+
   it('[08b #30] live line cost and plate cost (menu cost) while typing; Save draft sends the derived basis as absent', async () => {
     const saved = version({ version: 'v-draft-3' });
     const { api, calls } = fakeApi(editorHandler(DETAIL, (call) => (call.method === 'PUT' ? ok({ draft: saved }) : undefined)));
@@ -410,6 +428,7 @@ describe('[08b §8.2] Recipe editor', () => {
     await editor(api, 'R-PAYE');
     expect(m.container.querySelector<HTMLInputElement>('input[name="batch_yield_qty"]')?.value).toBe('160');
     expect(m.container.querySelector('[data-makes]')?.textContent).toBe('makes 160 piece');
+    expect(m.container.querySelector('[data-batch-note]'), 'archived: nothing to publish').toBeNull();
     await click(button(m.container, 'Restore'));
     expect(calls.at(-1)).toMatchObject({ method: 'PATCH', url: '/v1/admin/recipes/R-PAYE', body: { expected_version: 'r5', archived: false } });
     expect(m.container.querySelector('[data-new-draft]')?.textContent).toContain('Make a new recipe version');

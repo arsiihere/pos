@@ -101,11 +101,11 @@ describe('[08c #36] order_lines.added_seq (02b O-3)', () => {
     undoSaleCost0042(copy);
     copy.prepare('DELETE FROM migration_checksums WHERE version >= 42').run();
     copy.pragma('user_version = 41');
-    const others = copy.prepare("SELECT * FROM projection_checkpoints WHERE projection <> 'orders' ORDER BY projection").all();
+    const others = copy.prepare("SELECT * FROM projection_checkpoints WHERE projection NOT IN ('orders', 'inventory') ORDER BY projection").all();
 
-    expect(await runMigrations(copy, { dir: migrations, clock: fixedClock(T) })).toEqual({ from: 41, to: 50, applied: [SALE_COST_MIGRATION, INVENTORY_MIGRATION, SERVED_REFUNDED_MIGRATION, OWNER_VIEW_MIGRATION, INVOICE_FLOORS_MIGRATION, CUSTOMERS_MIGRATION, ORDERS_DELIVERY_MIGRATION, DELIVERY_MIGRATION, '0050_delivery_design.sql'] }); // ⚠️ 12 v1.3: + 0048 // ⚠️ 13 v1.1 §5: + 0047; // ⚠️ 02b v1.0.58 DN-B78: + 0044
+    expect(await runMigrations(copy, { dir: migrations, clock: fixedClock(T) })).toEqual({ from: 41, to: 51, applied: [SALE_COST_MIGRATION, INVENTORY_MIGRATION, SERVED_REFUNDED_MIGRATION, OWNER_VIEW_MIGRATION, INVOICE_FLOORS_MIGRATION, CUSTOMERS_MIGRATION, ORDERS_DELIVERY_MIGRATION, DELIVERY_MIGRATION, '0050_delivery_design.sql', '0051_inventory_reach.sql'] }); // ⚠️ 12 v1.3: + 0048 // ⚠️ 13 v1.1 §5: + 0047; // ⚠️ 02b v1.0.58 DN-B78: + 0044
     expect(copy.prepare("SELECT COUNT(*) FROM projection_checkpoints WHERE projection = 'orders'").pluck().get()).toBe(0);
-    expect(copy.prepare("SELECT * FROM projection_checkpoints WHERE projection <> 'orders' ORDER BY projection").all()).toEqual(others);
+    expect(copy.prepare("SELECT * FROM projection_checkpoints WHERE projection <> 'orders' ORDER BY projection").all()).toEqual(others); // ⚠️ 08 v1.4.6 §5.2: 0051 deletes the inventory checkpoint too
     expect([...storedSeqs(copy).values()].every((v) => v === null)).toBe(true); // no data UPDATE: the refold fills it
     const indexes = copy.prepare("SELECT name FROM sqlite_master WHERE type = 'index'").pluck().all() as string[];
     expect(indexes).toEqual(expect.arrayContaining(['order_lines_added_seq', 'orders_not_day_closed']));

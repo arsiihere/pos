@@ -48,6 +48,16 @@ export const RequiredSet = z
   .object({ a_item_ids: z.array(InventoryId), cooked_item_ids: z.array(InventoryId) })
   .strict();
 
+/**
+ * ⚠️ 08 v1.4.6 E3-3: what a prepared item touches (its recipe exploded for 1, A-items only): `usage` the A-items it uses,
+ * `partial` the A-items left out of it (a missing yield, …), `all` = incomplete with nothing named, so any A-item.
+ */
+export const Reach = z.object({ usage: z.array(InventoryId), partial: z.array(InventoryId), all: z.literal(true).optional() }).strict();
+export type Reach = z.infer<typeof Reach>;
+/** E3-3: a reach with its prepared item. Always written from v1.4.6 on (`[]` = none linked); absent = not known. */
+export const CookedReach = z.array(Reach.extend({ stock_item_id: InventoryId }).strict());
+export type CookedReach = z.infer<typeof CookedReach>;
+
 /** S6, S8, S11: who priced a frozen cost. */
 export const UnitCostSource = z.enum(['mwa', 'menu']);
 

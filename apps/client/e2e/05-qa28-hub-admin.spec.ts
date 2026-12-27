@@ -60,6 +60,14 @@ async function screen(browser: Browser): Promise<Page> {
   return context.newPage();
 }
 
+/**
+ * Before `hub.close()`: Chrome sometimes opens a spare connection and sends nothing on it. Node does not count it as
+ * idle, so the hub's close would wait for it until the test's 120 s are over.
+ */
+async function closeScreens(browser: Browser): Promise<void> {
+  await Promise.all(browser.contexts().map((c) => c.close()));
+}
+
 /** The shared admin sign-in (signin-client): the person's tile, the PIN keys, Sign in. */
 async function signInWithPin(page: Page, name: string, pin: string): Promise<void> {
   await page.locator('.pos-staff__tile', { hasText: name }).first().click();
@@ -209,6 +217,7 @@ test('[05a v1.0.14 HA-1 – HA-6] [00 v1.21 HP-2, HP-5] set up a hub → Hub con
     await signInWithPin(desk, 'Manager', PIN.b);
     await expect(desk.locator('.pos-sidenav')).toBeVisible();
   } finally {
+    await closeScreens(browser);
     await hub.close();
   }
 });
@@ -236,6 +245,7 @@ test('[05a v1.0.14 HA-7] a manager phone paired as "Everyone" is switched to "Li
     // never the pairing page
     await expect(hubScreen).not.toHaveURL(/\/pair/);
   } finally {
+    await closeScreens(browser);
     await hub.close();
   }
 });
@@ -265,6 +275,7 @@ test('[00 v1.21 HP-4] deep links: /, /admin/, /admin/printers and an unknown pag
       expect(await page.content()).not.toContain('ROUTE_NOT_FOUND');
     });
   } finally {
+    await closeScreens(browser);
     await test.step('close the hub', () => hub.close());
   }
 });

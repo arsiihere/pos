@@ -129,7 +129,7 @@ describe('[08c #35 perf, C19] theoreticalUsage and food-cost-day on the 03a peak
       const dayRows = db().prepare(FOOD_COST_DAY_RETURNS_SQL).all({ business_day_id: id, bill_ids: JSON.stringify(billIds) }) as DayReturnRow[]; // 4
       const t4 = performance.now();
       const inputs = costInputsFor(config);
-      const day = foodCostOf({ inputs, lines, invoiceLines, events, dayRows, staffNames: {}, mealPeople: new Map() }); // the peak day has no comps: statement 5 binds []
+      const day = foodCostOf({ inputs, lines, invoiceLines, events, dayRows, staffNames: {}, mealPeople: new Map(), chargeItemId: null }); // the peak day has no comps: statement 5 binds []
       const t5 = performance.now();
       usageOf(inputs, lines, invoiceLines, events, NO_COUNTS); // q1's one explosion of the day, the part of the in-memory step that is not the probe
       const t6 = performance.now();

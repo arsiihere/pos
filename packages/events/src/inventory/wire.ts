@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { DailySheetClosedPayload, DailySheetItem } from '../events/inventory/DailySheetClosed.v1.js';
+import { DailySheetClosedPayload, DailySheetItem, UncalculatedEntry } from '../events/inventory/DailySheetClosed.v1.js';
 import { WASTE_REASONS } from '../events/inventory/WasteRecorded.v1.js';
 import { DecimalString, InventoryBusinessDate, InventoryId, MAX_QTY, PriceTotalMinor, Qty, QTY_DEN_MAX } from '../events/inventory/parts.js';
 
@@ -231,6 +231,7 @@ export const CloseDailySheetResult = z.object({
   business_day_id: z.string(),
   items: z.array(DailySheetItem),
   flag_summary: FlagSummary,
+  uncalculated: z.array(UncalculatedEntry).optional(), // ⚠️ 08 v1.4.6 E3-11
 });
 export type CloseDailySheetResult = z.infer<typeof CloseDailySheetResult>;
 
@@ -249,6 +250,10 @@ export type InventoryCountWire = z.infer<typeof InventoryCountWire>;
 /** A unit the item can be entered in (08a resolveUnit): num / den stock units per unit, decimal strings (BIGINT). */
 export const InventoryUnitWire = z.object({ unit_name: z.string(), num: DecimalString, den: DecimalString });
 
+/** ⚠️ 08 v1.4.6 E3-1 */
+export const CountOnlyReason = z.enum(['no_recipe', 'recipe_incomplete', 'uses_no_counted_ingredient']);
+export type CountOnlyReason = z.infer<typeof CountOnlyReason>;
+
 export const InventoryDayResponse = z.object({
   business_day_id: z.string(),
   business_date: InventoryBusinessDate,
@@ -259,6 +264,8 @@ export const InventoryDayResponse = z.object({
    * day a Close daily sheet would still be taken for); else null.
    */
   closable_day: z.object({ business_day_id: z.string(), business_date: InventoryBusinessDate }).nullable(),
+  /** ⚠️ 08 v1.4.6 E3-12: a later day has opened: a count of this one is an estimate (E3-10) */
+  next_day_open: z.boolean(),
   required_frozen: z.boolean(),
   no_longer_tracked: z.array(z.string()),
   a_items: z.array(
@@ -266,6 +273,7 @@ export const InventoryDayResponse = z.object({
       stock_item_id: z.string(),
       name: z.string(),
       code: z.string().nullable(),
+      kind: z.enum(['ingredient', 'packet']),
       stock_unit: Unit,
       units: z.array(InventoryUnitWire),
       must_weigh_on_receipt: z.boolean(),
@@ -287,9 +295,28 @@ export const InventoryDayResponse = z.object({
       user_waste: z.number().int(),
       count: InventoryCountWire.nullable(),
       moves_after_count: z.boolean(),
+      /** ⚠️ 08 v1.4.6 E3-1: counted, in no calculation: why; null = linked */
+      count_only: CountOnlyReason.nullable(),
     }),
   ),
-  ignored_ticked: z.array(z.object({ stock_item_id: z.string(), name: z.string(), reason: z.enum(['uses_no_a_item', 'no_recipe']) })),
+  /** ⚠️ 08 v1.4.6 E3-12: the ingredients and packets that are not counted daily: received and wasted, on no sheet */
+  other_items: z.array(
+    z.object({
+      stock_item_id: z.string(),
+      name: z.string(),
+      code: z.string().nullable(),
+      kind: z.enum(['ingredient', 'packet']),
+      stock_unit: Unit,
+      units: z.array(InventoryUnitWire),
+      must_weigh_on_receipt: z.boolean(),
+      track_piece_count: z.boolean(),
+      received: z.number().int(),
+      received_pieces: z.number().int(),
+      transfer_in: z.number().int(),
+      user_waste_raw: z.number().int(),
+      last_delivery: z.object({ display_per: TodaysCostWire.shape.display_per, business_date: InventoryBusinessDate }).nullable(),
+    }),
+  ),
   dropped: z.number().int().nonnegative(),
   my_entries: z.array(
     z.object({

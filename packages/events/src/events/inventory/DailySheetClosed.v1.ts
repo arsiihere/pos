@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { defineEvent } from '../../registry.js';
-import { costPairIssue, DecimalString, InventoryBusinessDate, InventoryId, Qty, RequiredSet, SettingsValueMinor, UnitCostSource, StockUnit } from './parts.js';
+import { CookedReach, costPairIssue, DecimalString, InventoryBusinessDate, InventoryId, Qty, RequiredSet, SettingsValueMinor, UnitCostSource, StockUnit } from './parts.js';
 
 // 08 v1.4 Part D §5.3, S13: stream 'inventory', stream_id "sheet:<business_day_id>"; immutable, per A-item.
 // ⚠️ Changed by 08d v1.0.1 (Dp-5): the period is one business day — period_business_day_ids always holds exactly one
@@ -23,6 +23,23 @@ export const UNRELIABLE_REASONS = [
 // variance_*, unit_cost_* may be null. actual_usage / variance_qty are differences: no cap of their own (Diff).
 const Diff = z.number().int();
 const VarianceFlag = z.enum(['ok', 'over', 'under']);
+
+/** ⚠️ 08 v1.4.6 E3-9: why last night's closing is not a certain opening. */
+export const OPENING_DOUBTS = ['estimated', 'used_after_count', 'incomplete_closing'] as const;
+
+/** ⚠️ 08 v1.4.6 E3-11: something used or left over that the recipes could not turn into items. */
+export const UncalculatedEntry = z
+  .object({
+    kind: z.enum(['dish', 'dish_before', 'prepared']),
+    id: InventoryId.nullable(),
+    name: z.string(),
+    unit: StockUnit,
+    qty: Qty.nullable(),
+    after_count_qty: Qty.optional(),
+    reason: z.enum(['no_recipe', 'option_no_recipe', 'old_recipe', 'recipe_incomplete']),
+  })
+  .strict();
+export type UncalculatedEntry = z.infer<typeof UncalculatedEntry>;
 
 export const DailySheetItem = z
   .object({
@@ -51,6 +68,25 @@ export const DailySheetItem = z
     variance_flag: VarianceFlag.nullable(),
     flag: z.enum(['ok', 'over', 'under', 'unreliable']),
     unreliable_reasons: z.array(z.enum(UNRELIABLE_REASONS)),
+    // ⚠️ 08 v1.4.6: additive, optional; a row without `used_after_count_qty` was closed before it
+    used_after_count_qty: Qty.optional(), // E3-8: sold, comped, voided and eaten after tonight's count
+    used_after_open: z.literal(true).optional(), // E3-8: … and more that is not known
+    opening_used_after_qty: Qty.optional(), // E3-9: used after last night's count, when above 0
+    opening_open: z.literal(true).optional(),
+    opening_doubt: z.array(z.enum(OPENING_DOUBTS)).optional(),
+    high: z // E3-9: the same figures when the opening is last night's whole closing (the row's own: the low end)
+      .object({
+        opening: Qty,
+        actual_usage: Diff,
+        variance_qty: Diff,
+        variance_bp: Diff.nullable(),
+        variance_value_minor: DecimalString.nullable(),
+        variance_flag: VarianceFlag.nullable(),
+      })
+      .strict()
+      .optional(),
+    baseline_cause: z.enum(['link_changed']).optional(), // E3-6
+    late_count: z.literal(true).optional(), // E3-10
   })
   .strict()
   .superRefine(costPairIssue); // S13: unit_cost_* = todaysCost at the first close, or null / null
@@ -69,6 +105,8 @@ export const DailySheetClosedPayload = z
     settings: z.object({ pct_bp: z.number().int().min(1).max(10_000), value_minor: SettingsValueMinor }).strict(), // S16 (0 … 10⁸), frozen
     coverage_bp: z.number().int(), // S12 / S13 state no range
     items: z.array(DailySheetItem),
+    cooked_reach: CookedReach.optional(), // ⚠️ 08 v1.4.6 E3-6: the prepared items in this closing
+    uncalculated: z.array(UncalculatedEntry).optional(), // ⚠️ 08 v1.4.6 E3-11: absent when empty
   })
   .strict();
 export type DailySheetClosedPayload = z.infer<typeof DailySheetClosedPayload>;

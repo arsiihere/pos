@@ -284,14 +284,13 @@ describe('[08d #9] ReceiveGoods errors', () => {
     expect(lines[1]!.todays_cost).toMatchObject({ unit_cost_micro: '100000000', source: 'menu' });
   });
 
-  it('[08d #9] not found 404; not tracked 422 not_a_item (unticked ingredient, ticked prepared); not convertible / weigh required 422 with lines.N', async () => {
+  it('[08d #9] not found 404; not tracked 422 not_a_item (a prepared item; ⚠️ 08 v1.4.6 E3-2: an unticked ingredient is taken); not convertible / weigh required 422 with lines.N', async () => {
     kit = await startSheetKit();
     const err = async (lines: unknown[]) => {
       const r = await receive(kit!.storeKeeper, { lines });
       return [r.status, r.error];
     };
     expect(await err([kg('NOPE', 1)])).toEqual([404, { code: 'STOCK_ITEM_NOT_FOUND', details: { stock_item_id: 'NOPE' } }]);
-    expect(await err([kg(SX.rice, 1)])).toEqual([422, { code: 'INVENTORY_ITEM_NOT_TRACKED', details: { stock_item_id: SX.rice, reason: 'not_a_item' } }]);
     expect(await err([{ stock_item_id: SX.payeCooked, unit_name: 'piece', qty_num: 1 }])).toEqual([
       422,
       { code: 'INVENTORY_ITEM_NOT_TRACKED', details: { stock_item_id: SX.payeCooked, reason: 'not_a_item' } },

@@ -301,7 +301,7 @@ describe('[08d #35] Close (D§8.2, same screen as Inventory)', () => {
     expect([...sheetRow('BEEF')!.querySelectorAll('.inv__reason')].map((e) => e.textContent)).toEqual([
       'No opening count yet', // S1a-15 D-7
       'No cost',
-      '≈ 1.2 kg Beef sold after the count — recount after service next time',
+      '1.2 kg was used after the count.',
     ]);
     expect(cell('PAYE', 'inv__received')).toBe('Received18.5 kg');
     expect(cell('PAYE', 'inv__theoretical')).toBe('Recipes say17.85 kg');

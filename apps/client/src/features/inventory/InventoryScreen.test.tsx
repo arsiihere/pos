@@ -86,7 +86,6 @@ describe('[08d #34] Inventory screen (D§8.1)', () => {
     expect(row('BEEF')!.querySelector('.inv__counted')!.textContent).toBe('1.2 kg · Estimated · saved by Bilal 9:10 PM');
     expect(row('BEEF')!.querySelector('.inv__after')!.textContent).toBe('After count — recount?');
     expect(row('PAYE')!.querySelector('.inv__counted')!.textContent).toBe('Not counted');
-    expect(m!.text()).toContain('Raita: uses no A-item');
     expect(m!.text()).not.toMatch(/level|in stock/i);
   });
 
@@ -104,7 +103,14 @@ describe('[08d #34] Inventory screen (D§8.1)', () => {
     const hub = fakeHub();
     await render(hub.api);
     expect(m!.text()).toContain('Everything, everywhere: one total per item');
-    expect(m!.text()).toContain('Count only what you keep');
+    // 08 v1.4.6 E3-15: how to count, in five lines
+    expect([...m!.container.querySelectorAll('.inv__help li')].map((x) => x.textContent)).toEqual([
+      'Everything, everywhere: one total per item',
+      'Count all in one go, after the last dish has left the kitchen',
+      'Nothing left? Type 0, do not leave it empty',
+      'Tick Estimated only if you guessed',
+      'Food you will throw away: enter it as waste, do not count it',
+    ]);
     expect(m!.text()).not.toContain("Enter last night's count"); // an open day: tonight's count
     expect(field('count.PAYE')!.value).toBe('');
     expect(field('count.BEEF')!.value).toBe(''); // a stored count never prefills the field
@@ -132,7 +138,7 @@ describe('[08d #34] Inventory screen (D§8.1)', () => {
     await render(hub.api);
     expect($('.inv__day')?.textContent).toBe('Night count · 9 Dec · closed');
     expect(m!.text()).toContain("Enter last night's count");
-    expect(m!.text()).toContain('Counted this morning? Tick Estimated');
+    expect(m!.text()).toContain('Tick Estimated only if you guessed'); // 08 v1.4.6 E3-15
     setValue(field('count.BEEF'), '1.25');
     setValue(field<HTMLSelectElement>('count-unit.BEEF'), 'kg');
     m!.click(row('BEEF')!.querySelector('[role="switch"]'));

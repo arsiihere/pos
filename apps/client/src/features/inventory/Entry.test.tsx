@@ -691,7 +691,9 @@ describe('[08 #48] the day of a move (S1b-9, S1b-10)', () => {
     open = dayView({ business_day_id: 'DAY-11', business_date: '2026-12-11', closable_day: { business_day_id: NEXT, business_date: '2026-12-10' } });
     await say({ kind: 'event', event: { event_type: 'BusinessDayOpened' } });
     expect($('.inv__day')!.textContent).toBe('Night count · 9 Dec · closed');
-    expect(help()).toEqual(['Enter the count of 9 Dec']);
+    // ⚠️ 08 v1.4.6 E3-15 (QA P3-04): with a new day started the late line stands in place of the help
+    expect($('.inv__late')!.textContent).toBe('A new day has started, so this count is taken as an estimate. Next time count before Start day.');
+    expect(help()).toEqual([]);
   });
 
   it('[08 #48; S1b-10] the advice: a waste says the opposite; a sheeted day or a failed read → "Not sure?"; an older day is named', async () => {

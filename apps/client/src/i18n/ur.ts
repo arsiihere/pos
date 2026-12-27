@@ -3611,8 +3611,6 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'inventory.unit.piece': 'عدد', // not in strings-table.md; Urdu to confirm
   'inventory.unit.piece_one': 'عدد', // not in strings-table.md; Urdu to confirm
   'inventory.per.piece': 'عدد', // not in strings-table.md; Urdu to confirm
-  'inventory.ignored.uses_no_a_item': '{name}: کوئی A-آئٹم استعمال نہیں کرتا', // not in strings-table.md; Urdu to confirm
-  'inventory.ignored.no_recipe': '{name}: ترکیب نہیں', // not in strings-table.md; Urdu to confirm
   'inventory.action.receive': 'مال وصول کریں', // not in strings-table.md; Urdu to confirm
   'inventory.action.transfer': 'ٹرانسفر وصول کریں', // not in strings-table.md; Urdu to confirm
   'inventory.action.waste': 'ضائع درج کریں', // not in strings-table.md; Urdu to confirm
@@ -3638,12 +3636,10 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'inventory.reason.quality_reject': 'کوالٹی میں رد', // not in strings-table.md; Urdu to confirm
   'inventory.reason.other': 'دیگر', // not in strings-table.md; Urdu to confirm
   'inventory.waste.cooked_hint': 'تیار: منسوخ پلیٹیں خود گنی جاتی ہیں۔ انہیں یہاں درج نہ کریں۔', // not in strings-table.md; Urdu to confirm
-  'inventory.count.help_total': 'سب جگہ کا ملا کر ایک ٹوٹل لکھیں', // not in strings-table.md; Urdu to confirm
+  'inventory.count.help_total': 'سب کچھ گنیں، ہر جگہ کا ملا کر ایک ٹوٹل لکھیں', // not in strings-table.md; Urdu to confirm
   'inventory.count.help_last_night': 'کل رات کی گنتی درج کریں', // not in strings-table.md; Urdu to confirm
   'inventory.count.help_day': '{date} کی گنتی درج کریں', // Urdu to confirm
-  'inventory.count.help_morning': 'آج صبح گنا؟ اندازہ پر نشان لگائیں', // not in strings-table.md; Urdu to confirm
   'inventory.count.last_night_day': 'گزشتہ رات کا دن گنیں ({date})', // not in strings-table.md; Urdu to confirm
-  'inventory.count.help_keep': 'صرف وہ گنیں جو آپ رکھ رہے ہیں', // not in strings-table.md; Urdu to confirm
   'inventory.count.save': 'گنتی محفوظ کریں', // not in strings-table.md; Urdu to confirm
   'inventory.save': 'محفوظ کریں', // not in strings-table.md; Urdu to confirm
   'inventory.saved': 'محفوظ ہو گیا', // not in strings-table.md; Urdu to confirm
@@ -3777,11 +3773,11 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'inventory.why.coverage': 'کچھ فروخت کی لاگت نہیں نکل سکی', // not in strings-table.md; Urdu to confirm
   'inventory.why.estimated': 'گنتی اندازہ ہے', // not in strings-table.md; Urdu to confirm
   'inventory.why.no_cost': 'لاگت نہیں', // not in strings-table.md; Urdu to confirm
-  'inventory.why.cooked_excluded': 'ایک تیار چیز اب گنی نہیں جاتی', // not in strings-table.md; Urdu to confirm
+  'inventory.why.cooked_excluded': 'آج کسی تیار چیز کی ترکیب ہٹائی یا بدلی گئی، یا وہ چیز اب گنی نہیں جاتی۔', // not in strings-table.md; Urdu to confirm
   'inventory.why.cooked_partial': 'ایک تیار چیز کی ترکیب نامکمل ہے', // not in strings-table.md; Urdu to confirm
   'inventory.why.usage_partial': 'ایک ترکیب نامکمل ہے', // not in strings-table.md; Urdu to confirm
   'inventory.why.moves_after_count': 'گنتی کے بعد درج', // not in strings-table.md; Urdu to confirm
-  'inventory.why.sales_after_count': 'گنتی کے بعد ≈ {qty} {name} فروخت ہوا — اگلی بار سروس کے بعد گنیں', // not in strings-table.md; Urdu to confirm
+  'inventory.why.sales_after_count': 'گنتی کے بعد {qty} استعمال ہوا۔', // not in strings-table.md; Urdu to confirm
   'inventory.sheets.show': 'کھولیں', // not in strings-table.md; Urdu to confirm
   'inventory.sheets.title': 'روزانہ شیٹیں', // not in strings-table.md; Urdu to confirm
   'inventory.sheets.loading': 'شیٹیں لوڈ ہو رہی ہیں…', // not in strings-table.md; Urdu to confirm
@@ -3810,7 +3806,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'inventory.shared.baseline_unknown': 'اس دن کی شروع کی گنتی نہیں۔ فرق اگلی شیٹ پر نظر آئے گا۔', // not in strings-table.md; Urdu to confirm
   'inventory.shared.estimated': 'ہر چیز میں ایک اندازے والی گنتی ہے۔ اگلی بار تول کر یا گن کر لکھیں۔', // not in strings-table.md; Urdu to confirm
   'inventory.shared.no_cost': 'ابھی کسی چیز کی لاگت نہیں۔ مال وصول کرتے وقت قیمت لکھیں، یا مالک کی ایپ میں قیمت ڈالیں۔', // not in strings-table.md; Urdu to confirm
-  'inventory.shared.cooked_excluded': 'ایک تیار چیز اب گنی نہیں جاتی۔ گننی ہو تو مالک کی ایپ میں دوبارہ نشان لگائیں۔', // not in strings-table.md; Urdu to confirm
+  'inventory.shared.cooked_excluded': 'آج کسی تیار چیز کی ترکیب ہٹائی یا بدلی گئی، یا وہ چیز اب گنی نہیں جاتی۔', // not in strings-table.md; Urdu to confirm
   'inventory.shared.cooked_partial': 'ایک تیار چیز کی ترکیب نامکمل ہے۔ مالک کی ایپ میں مکمل کریں۔', // not in strings-table.md; Urdu to confirm
   'inventory.shared.usage_partial': 'ایک ترکیب نامکمل ہے۔ مالک کی ایپ میں مکمل کریں۔', // not in strings-table.md; Urdu to confirm
   'inventory.shared.moves_after_count': 'ہر چیز گنتی کے بعد درج ہوئی۔ اگلی بار آخری اندراج کے بعد گنیں۔', // not in strings-table.md; Urdu to confirm
@@ -3821,7 +3817,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'inventory.count.night_closed': 'رات کی گنتی · {date} · بند', // not in strings-table.md; Urdu to confirm
   'inventory.count.help_title': 'گننے سے پہلے', // not in strings-table.md; Urdu to confirm
   'inventory.count.help_zero': 'کچھ نہیں بچا؟ 0 لکھیں، خالی نہ چھوڑیں', // not in strings-table.md; Urdu to confirm
-  'inventory.count.help_guess': 'اندازہ لگایا؟ اندازہ پر نشان لگائیں', // not in strings-table.md; Urdu to confirm
+  'inventory.count.help_guess': '"اندازہ" پر نشان صرف تب لگائیں جب اندازے سے لکھا ہو', // not in strings-table.md; Urdu to confirm
   'inventory.count.retype': 'بدلنے کے لیے عدد دوبارہ لکھیں', // not in strings-table.md; Urdu to confirm
   'inventory.count.typed': 'لکھا ہے، محفوظ نہیں', // not in strings-table.md; Urdu to confirm
   'inventory.count.bad_number': '{name}: عدد درج کریں', // not in strings-table.md; Urdu to confirm
@@ -3831,6 +3827,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'inventory.f.max_lines': 'ایک اندراج میں زیادہ سے زیادہ 20 آئٹم۔ محفوظ کریں، پھر نیا شروع کریں۔', // not in strings-table.md; Urdu to confirm
   'inventory.f.qty_zero': '{name}: مقدار 0 سے زیادہ ہونی چاہیے', // not in strings-table.md; Urdu to confirm
   'inventory.f.price_zero': '{name}: قیمت 0 سے زیادہ ہونی چاہیے', // not in strings-table.md; Urdu to confirm
+  'inventory.f.too_large': '{name}: یہ عدد بہت بڑا ہے', // not in strings-table.md; Urdu to confirm
   'inventory.f.reason_missing': 'وجہ چنیں', // not in strings-table.md; Urdu to confirm
   'inventory.f.whole_pieces': '{name}: صرف پورے عدد لکھیں', // not in strings-table.md; Urdu to confirm
   'inventory.f.unpicked': 'فہرست سے آئٹم چنیں، یا تلاش خالی کریں', // not in strings-table.md; Urdu to confirm
@@ -3862,6 +3859,53 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'inventory.sheet.no_diff': 'ابھی فرق نہیں', // not in strings-table.md; Urdu to confirm
   'inventory.sheet.with_value': '{words}، {value}', // not in strings-table.md; Urdu to confirm
   'inventory.sheet.value_none': 'لاگت نہیں', // not in strings-table.md; Urdu to confirm
+  // ---- 08 v1.4.6 §8.5 (08e S-2, S-3, S-9; E3-15 – E3-20) ----
+  'inventory.count_only': 'گنتی ہوتی ہے، کمی کا حساب نہیں', // Urdu to confirm
+  'inventory.count_only.no_recipe': 'اس کی ترکیب نہیں ہے۔', // Urdu to confirm
+  'inventory.count_only.recipe_incomplete': 'اس کی ترکیب نامکمل ہے۔', // Urdu to confirm
+  'inventory.count_only.uses_no_counted_ingredient': 'اس کی ترکیب کی کوئی چیز روز نہیں گنی جاتی۔', // Urdu to confirm
+  'inventory.count.help_once': 'آخری ڈش کچن سے نکلنے کے بعد، سب ایک ہی بار میں گنیں', // Urdu to confirm
+  'inventory.count.help_throw': 'جو کھانا پھینکنا ہے اسے ضائع میں لکھیں، گنیں نہیں', // Urdu to confirm
+  'inventory.count.late': '*نیا دن شروع ہو چکا ہے، اس لیے یہ گنتی اندازہ مانی جائے گی۔* اگلی بار نیا دن شروع کرنے سے پہلے گنیں۔', // Urdu to confirm
+  'inventory.pick.others': 'روز نہیں گنی جاتیں', // Urdu to confirm
+  'inventory.pick.last': 'پچھلی ڈیلیوری {price}', // Urdu to confirm
+  'inventory.f.last_delivery': 'پچھلی ڈیلیوری: {price}، {date}', // Urdu to confirm
+  'inventory.entry.again_today': 'آج دوبارہ لکھیں۔', // Urdu to confirm
+  'inventory.entry.again_later': 'نیا دن شروع ہونے پر دوبارہ لکھیں۔', // Urdu to confirm
+  'inventory.entry.again_named_today': '{names}: آج دوبارہ لکھیں۔', // Urdu to confirm
+  'inventory.entry.again_named_later': '{names}: نیا دن شروع ہونے پر دوبارہ لکھیں۔', // Urdu to confirm
+  'inventory.close.not_needed': 'گنتی نہیں ہوئی، شیٹ پھر بھی بند ہو سکتی ہے: {names}۔', // Urdu to confirm
+  'inventory.close.not_needed.no_recipe': 'اس کی ترکیب نہیں ہے، اس لیے یہ کسی حساب میں نہیں۔', // Urdu to confirm
+  'inventory.close.not_needed.recipe_incomplete': 'اس کی ترکیب نامکمل ہے، اس لیے یہ کسی حساب میں نہیں۔', // Urdu to confirm
+  'inventory.close.not_needed.uses_no_counted_ingredient': 'اس کی ترکیب کی کوئی چیز روز نہیں گنی جاتی، اس لیے یہ کسی حساب میں نہیں۔', // Urdu to confirm
+  'inventory.close.not_needed.many': 'یہ کسی حساب میں نہیں۔', // Urdu to confirm
+  'inventory.sheet.up_to_more': 'ترکیبوں سے {qty} تک زیادہ استعمال ہوا', // Urdu to confirm
+  'inventory.sheet.up_to_less': 'ترکیبوں سے {qty} تک کم استعمال ہوا', // Urdu to confirm
+  'inventory.sheet.at_least_more': 'ترکیبوں سے کم از کم {qty} زیادہ استعمال ہوا', // Urdu to confirm
+  'inventory.sheet.at_least_less': 'ترکیبوں سے کم از کم {qty} کم استعمال ہوا', // Urdu to confirm
+  'inventory.sheet.about_more': 'ترکیبوں سے تقریباً {qty} زیادہ استعمال ہوا', // Urdu to confirm
+  'inventory.sheet.about_less': 'ترکیبوں سے تقریباً {qty} کم استعمال ہوا', // Urdu to confirm
+  'inventory.why.used_after_open': 'گنتی کے بعد کچھ استعمال ہوا۔', // Urdu to confirm
+  'inventory.why.opening_used': 'گزشتہ گنتی کے بعد {qty} استعمال ہوا، اس لیے شروع کی مقدار پکی نہیں۔', // Urdu to confirm
+  'inventory.why.opening_open': 'گزشتہ گنتی کے بعد کچھ استعمال ہوا، اس لیے شروع کی مقدار پکی نہیں۔', // Urdu to confirm
+  'inventory.why.opening_estimated': 'گزشتہ گنتی اندازہ تھی۔', // Urdu to confirm
+  'inventory.why.opening_incomplete': 'گزشتہ شیٹ کی آخر کی گنتی مکمل نہیں تھی۔', // Urdu to confirm
+  'inventory.why.link_changed': 'کوئی ترکیب، یا روز گنی جانے والی چیزیں بدلی ہیں، اس لیے آج فرق نہیں۔ فرق اگلی شیٹ پر نظر آئے گا۔', // Urdu to confirm
+  'inventory.why.late_count': 'نیا دن شروع ہونے کے بعد گنتی ہوئی۔', // Urdu to confirm
+  'inventory.shared.link_changed': 'کوئی ترکیب، یا روز گنی جانے والی چیزیں بدلی ہیں، اس لیے آج فرق نہیں۔ فرق اگلی شیٹ پر نظر آئے گا۔', // Urdu to confirm
+  'inventory.shared.late_count': 'نیا دن شروع ہونے کے بعد گنتی ہوئی۔', // Urdu to confirm
+  'inventory.shared.opening_estimated': 'گزشتہ گنتی اندازہ تھی۔', // Urdu to confirm
+  'inventory.shared.opening_incomplete': 'گزشتہ شیٹ کی آخر کی گنتی مکمل نہیں تھی۔', // Urdu to confirm
+  'inventory.left_out.title': 'اس حساب میں شامل نہیں', // Urdu to confirm
+  'inventory.left_out.before': 'گزشتہ گنتی کے بعد استعمال:', // Urdu to confirm
+  'inventory.left_out.note': 'ان میں لگا سامان نیچے کی چیزوں پر زیادہ استعمال دکھا سکتا ہے۔ جس تیار چیز کی روز گنتی نہیں، اس کا نام یہاں نہیں آ سکتا۔', // Urdu to confirm
+  'inventory.left_out.maybe': 'یہ "اس حساب میں شامل نہیں" والی چیزوں میں لگا ہو سکتا ہے۔', // Urdu to confirm
+  'inventory.left_out.no_recipe': 'ترکیب نہیں', // Urdu to confirm
+  'inventory.left_out.option_no_recipe': 'ایک آپشن کی ترکیب نہیں', // Urdu to confirm
+  'inventory.left_out.old_recipe': 'پرانی ترکیب', // Urdu to confirm
+  'inventory.left_out.recipe_incomplete': 'ترکیب نامکمل', // Urdu to confirm
+  'inventory.left_out.not_counted': 'گنا نہیں گیا', // Urdu to confirm
+  'inventory.batch_note': 'اگر یہ چیز روز گنی جاتی ہے اور اس کے اجزاء بدلتے ہیں، تو اگلی شیٹ ان چیزوں کا فرق نہیں دکھائے گی۔ بیچ ترکیبیں ایک ساتھ شائع کریں۔', // Urdu to confirm
   // ⚠️ 02a v1.1.29 DN-88 (QA21-23): every key the dine screens read (tables, the table's orders, serve / comp / remove /
   // send back, late, zones, voids) has Urdu; a test fails on a missing one (i18n/dine-urdu.test.ts). Drafts — a native
   // read is pending, as the other Urdu drafts.

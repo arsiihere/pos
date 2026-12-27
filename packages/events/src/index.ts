@@ -254,6 +254,7 @@ export * from './events/delivery/RiderSlipReprinted.v1.js';
 export * from './events/delivery/DeliveryPayPlanSet.v1.js';
 export * from './events/delivery/RiderMarkedIn.v1.js';
 export * from './events/delivery/RiderMarkedOut.v1.js';
+export { type CookedReach, type Reach as InventoryReach } from './events/inventory/parts.js';
 export * from './events/inventory/CountRecorded.v1.js';
 export * from './events/inventory/InventoryEntryReversed.v1.js';
 export * from './events/inventory/DailySheetClosed.v1.js';

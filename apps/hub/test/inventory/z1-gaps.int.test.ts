@@ -203,7 +203,7 @@ describe('[08c #9, C4a, C16] the same-day weight change seen by theoreticalUsage
     expect(costRow(w.line)).toMatchObject({ quantity: 1_500, trigger: 'weight_change' });
 
     const u = usage(day);
-    expect(u.items.get('beef')).toEqual({ sold: g(900), comp: g(0), void_waste: g(0), staff_meal: g(0), sold_after_count: g(0), status: 'costed' }); // 1 500 g × 0.6
+    expect(u.items.get('beef')).toEqual({ sold: g(900), comp: g(0), void_waste: g(0), staff_meal: g(0), sold_after_count: g(0), used_after_count: g(0), used_after_open: false, status: 'costed' }); // 1 500 g × 0.6
     expect(u.coverage_bp).toBe(10_000);
   });
 
@@ -289,7 +289,7 @@ describe('[08c #14, C16] a weighed line voided before weighing, at a real bill c
     expect(costRow(line)).toMatchObject({ quantity: null }); // costed: still unknown
 
     const u = usage(D);
-    expect(u.items.get('beef')).toEqual({ sold: g(0), comp: g(0), void_waste: g(0), staff_meal: g(0), sold_after_count: g(0), status: 'partial' });
+    expect(u.items.get('beef')).toEqual({ sold: g(0), comp: g(0), void_waste: g(0), staff_meal: g(0), sold_after_count: g(0), used_after_count: g(0), used_after_open: false, status: 'partial' });
     const r = await foodCostDay(D);
     expect(r.totals.uncosted_lines).toBe(1);
   });
