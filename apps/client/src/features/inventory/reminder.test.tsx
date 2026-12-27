@@ -178,6 +178,50 @@ describe('[08 #69; E4-8] the card after the close', () => {
     expect(window.location.hash).toBe(`#/inventory?${to}`);
   });
 
+  it('QA P4-04: the day closed on another device while the checklist stands here: the closed day and its card, by itself', async () => {
+    const { data } = ready(THREE);
+    let reconnect = () => undefined as void;
+    const stable = { ...props(data), live: (again: () => void) => ((reconnect = again), () => undefined) };
+    const at = (dayOpen: 'open' | 'closed', v: BusinessDayView) => m.render(<DayClose {...stable} meName="Imran" exits={EXITS} dayOpen={dayOpen} inventory={remind(v)} />);
+    at('open', view(null, OPEN));
+    await flush(8);
+    setValue($('#dk-close-word') as HTMLInputElement, 'CLO');
+    data.today = async () => ({ ok: false, error: { kind: 'network' } });
+    data.dayCheck = async () => ({ ok: false, error: { kind: 'network' } });
+    at('closed', view({}));
+    await flush(8);
+    expect($('[data-day-closed-view]'), 'the read is lost').toBeNull();
+    data.today = async () => ok({ ...FIXTURE_TODAY, business_date: '2026-10-20', closed: { business_date: '2026-10-20', z_no: 7 } });
+    data.dayCheck = async () => ({ ok: false, error: { kind: 'api', status: 409, code: 'BUSINESS_DAY_NOT_OPEN', details: {} } });
+    act(() => reconnect());
+    await flush(8);
+    expect($('[data-day-closed-view]')).not.toBeNull();
+    expect($('#dk-close-word')).toBeNull();
+    expect(say(`${CARD} b`)).toBe('3 items not counted for 20 Oct');
+  });
+
+  it('QA P4-04: the day closed from here: the live news may come before the answer, and the done screen still follows', async () => {
+    const { data } = ready(THREE);
+    const stable = props(data);
+    const at = (dayOpen: 'open' | 'closed') => m.render(<DayClose {...stable} meName="Imran" exits={EXITS} dayOpen={dayOpen} inventory={remind(view({}))} />);
+    at('open');
+    await flush(8);
+    const close = data.closeDay.bind(data);
+    let answer = () => undefined as void;
+    data.closeDay = () => new Promise((done) => (answer = () => void close().then(done)));
+    const check = vi.spyOn(data, 'dayCheck');
+    setValue($('#dk-close-word') as HTMLInputElement, 'CLOSE');
+    m.click($('.dk-zone .tk-btn--danger'));
+    at('closed');
+    await flush(4);
+    expect($('.dk-zone'), 'the page waits for its own close').not.toBeNull();
+    act(answer);
+    await flush(8);
+    expect($('[data-day-closed-view]')).toBeNull();
+    expect(say('.tk-empty b')).toContain('28 Nov');
+    expect(check).not.toHaveBeenCalled();
+  });
+
   it('on the done screen too, once the reader has the day just closed', async () => {
     const { data } = ready(THREE);
     await dayClose(data, remind(view({}, OPEN))); // still the day before

@@ -52,6 +52,8 @@ export interface DayCloseProps extends ReportProps {
   onClosed?: (business_date: string) => void;
   /** ⚠️ 05 v1.0.95 QA28-4b: the branch's `day_min_gap_hours` (the applied config), for when "opened too recently" lifts; absent = unknown */
   minGapHours?: number | null;
+  /** ⚠️ 08 v1.4.7 E4-9 (QA P4-04): the shell's day state; closed under an open checklist = closed on another device */
+  dayOpen?: 'open' | 'closed' | 'unknown';
   /** ⚠️ 08 v1.4.7 E4-6 – E4-8: the inventory reminder; absent = none */
   inventory?: InventoryReminder;
 }
@@ -212,9 +214,16 @@ export function DayClose(p: DayCloseProps) {
   const verify = useVerifyAnswer(p, { after: load, onAnswered: (row, outcome) => setVerAnswered((m) => new Map(m).set(row.payment_id, { row, outcome })) });
   const verRows = ver === null ? null : shownToVerify(ver, verAnswered, listOrder);
 
+  // ⚠️ 08 v1.4.7 E4-9 (QA P4-04; 05 v1.0.83 QA21-F2a): the day closed on another device while its checklist stands here →
+  // the read-only page of the closed day, with the inventory card. A close from here waits for its own answer.
+  const closedElsewhere = p.dayOpen === 'closed' && read !== null && done === null && !busy;
+  useEffect(() => {
+    if (closedElsewhere) void load(); // a lost read: again on reconnect (useLiveReload)
+  }, [closedElsewhere, load]);
+
   const check: DayCheck | null = read === null ? null : { ...read, ...hub };
   const rows = check === null ? [] : checkRows(check, { carried: kCarried, ticked: kTicked });
-  const countLeft = done === null && rows.some((r) => r.id === 'inventory' && r.state === 'warn');
+  const countLeft = done === null && !closedElsewhere && rows.some((r) => r.id === 'inventory' && r.state === 'warn');
   useEffect(() => {
     if (!countLeft) return;
     const id = setInterval(() => void readCount(), REMIND_MS);
@@ -337,7 +346,7 @@ export function DayClose(p: DayCloseProps) {
 
   // ⚠️ 05 v1.0.83 QA21-F2a: between a close and the next Start day the screen shows the last closed day, read-only
   // ("Closed · 10 Dec · DR-0001 · nothing can change"), with Closed days and Print again — never an empty checklist
-  const lastClosed = read === null && !failed ? (today?.closed ?? null) : null;
+  const lastClosed = (read === null || closedElsewhere) && !failed ? (today?.closed ?? null) : null;
   if (lastClosed !== null)
     return (
       <MgrRoot online={p.online} asOf={asOf} utcOffsetMs={p.utcOffsetMs}>
@@ -632,7 +641,9 @@ export function DayClose(p: DayCloseProps) {
             </div>
             <button type="button" className="tk-btn tk-btn--xl tk-btn--block tk-btn--danger" {...off(typed !== 'CLOSE' || busy || !p.online)} onClick={() => void closeDay()}>
               <Ico n="lock" />
-              <DtText k="close.btn" v={{ d: <Tm>{d}</Tm> }} />
+              <span>
+                <DtText k="close.btn" v={{ d: <Tm>{d}</Tm> }} />
+              </span>
             </button>
           </div>
         ) : (
