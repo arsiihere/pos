@@ -8,7 +8,7 @@ Method: `docs/plans/08e-loop.md`. Lane `lane-05/inventory-08e`. The lead writes 
 |---|---|
 | 1. S-1a screen design | DONE, on `main` |
 | 2. S-1b safe entry | DONE, on `main` |
-| 3. S-2, S-3, S-9 any item counted and received | built, QA next |
+| 3. S-2, S-3, S-9 any item counted and received | built, kit ready, QA tests |
 | 4 – 10 | not started |
 
 ## Phase 3: DONE list
@@ -76,6 +76,15 @@ Method: `docs/plans/08e-loop.md`. Lane `lane-05/inventory-08e`. The lead writes 
 - From the laptop, never pushed before: P1-33 and P1-34 (three commits, merged) and the start of P1-32 (finished here).
 
 ## QA (fixer fills)
+
+### Phase 3
+
+- **KIT READY, 2026-12-27, tested commit `0340d70ef`.** Bugs: none yet. Decisions: none open.
+- **The update on Phase 2's data, before any reset** (`798ee7a00` → `0340d70ef`, migration 0051): 18 business days, 6 closed sheets, 15 day sets, 31 items with a cost, 85 deliveries and wastes, 218 counts. Compared field by field, from the tables, from every day's and every sheet's answer and from the Live stock page: every quantity, every average cost, every count and every old sheet the same; only the new fields of E3-12 came (`kind`, `count_only`, `next_day_open`, `other_items`; `ignored_ticked` gone). No cost had a reason to change: no set there leaves an item out, and none comes more than 7 opened days after the one before it. Each of the 6 sheets opened on the screen with its 28 rows, without a range and without the new box.
+- **The data:** 100 stock items, 64 of them not counted daily (38 old deliveries on 20 Nov and 10 Dec); three count-only prepared items, one for each reason; Papad (Rs 40) and Halwa puri without a recipe, the karahi's "Spice level" option too; 25 Dec with 5 kg roast sold after its count and the rice Estimated.
+- **The fixer's own sum** (kit code, nothing read from the hub) against the hub, through the real screens: all 29 rows of the sheet of 25 Dec and all 29 of today's are equal; "Up to 5 kg more used than the recipes say, Rs 3,500" (picture 16's case) and the box as expected. The numbers are in the kit under "Seeded data".
+
+### Phases 1 and 2
 
 ### Phase 2
 
