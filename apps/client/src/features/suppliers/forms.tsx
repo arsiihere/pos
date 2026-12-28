@@ -92,11 +92,12 @@ export function SureDialog({ title, text, no, yes, send, onNo, onYes }: { title:
 const key = (name: string): string => name.trim().replace(/\s+/g, ' ').toLowerCase();
 
 /** P-19, KR-14: search the list; a name that is not in it can be added at once ("New supplier: Ali") */
-export function SupplierPicker({ list, value, bad = false, but, onPick, onNew }: { list: readonly SupplierWire[]; value: string | null; bad?: boolean; /** not this one (P-17) */ but?: string | null; onPick: (id: string | null) => void; onNew?: ((name: string) => void) | undefined }) {
-  const [text, setText] = useState('');
+export function SupplierPicker({ typed = null, name, list, value, bad = false, but, onPick, onNew }: { /** what stands in the search box, when the form keeps it */ typed?: { text: string; onText: (v: string) => void } | null; /** the picked one's name, while the list is not read */ name?: string; list: readonly SupplierWire[]; value: string | null; bad?: boolean; /** not this one (P-17) */ but?: string | null; onPick: (id: string | null) => void; onNew?: ((name: string) => void) | undefined }) {
+  const [own, setOwn] = useState('');
+  const [text, setText] = typed === null ? [own, setOwn] : [typed.text, typed.onText];
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLInputElement>(null);
-  const picked = value === null ? undefined : list.find((s) => s.supplier_id === value);
+  const picked = value === null ? undefined : (list.find((s) => s.supplier_id === value) ?? (name === undefined ? undefined : { name }));
   if (picked !== undefined) {
     return (
       <div className="inv-fld inv-pick is-on" data-supplier-pick="">
@@ -107,7 +108,7 @@ export function SupplierPicker({ list, value, bad = false, but, onPick, onNew }:
             type="button"
             onClick={() => {
               onPick(null);
-              setText('');
+              if (typed === null) setText('');
               setOpen(true);
               requestAnimationFrame(() => box.current?.focus());
             }}

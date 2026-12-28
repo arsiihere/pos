@@ -285,12 +285,12 @@ export function Field({ label, className = '', children }: { label: string; clas
   );
 }
 
-export function ReasonChips({ value, bad = false, onPick }: { value: WasteReason | null; /** none picked at Save (S1a-8) */ bad?: boolean; onPick: (r: WasteReason) => void }) {
+export function ReasonChips({ value, raw, bad = false, onPick }: { value: WasteReason | null; /** ⚠️ 14 v0.3 I-3: only goods as they came go back to a supplier */ raw: boolean; /** none picked at Save (S1a-8) */ bad?: boolean; onPick: (r: WasteReason) => void }) {
   return (
     <div className="inv-fld">
       <span className="inv-fld__l">{t('inventory.f.reason')}</span>
       <div className={`inv-chips${bad ? ' is-bad' : ''}`} role="group" aria-label={t('inventory.f.reason')}>
-        {WASTE_REASONS.map((r) => (
+        {WASTE_REASONS.filter((r) => raw || r !== 'sent_back').map((r) => (
           <button key={r} type="button" aria-pressed={value === r} onClick={() => onPick(r)}>
             {t(`inventory.reason.${r}` as MessageKey)}
           </button>

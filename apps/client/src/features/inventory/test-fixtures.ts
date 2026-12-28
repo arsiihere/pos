@@ -128,6 +128,13 @@ export function managerDayView(): InventoryDayResponse {
   });
 }
 
+/** 14 v0.3 P-1: the branch's suppliers */
+export const SUPPLIERS = [
+  { supplier_id: 'HAJI', name: 'Haji', cadence: 'weekly', late_after_days: 7, active: true },
+  { supplier_id: 'KARIM', name: 'Al-Karim', cadence: null, late_after_days: null, active: true },
+  { supplier_id: 'DAIRY', name: 'City Dairy', cadence: 'daily', late_after_days: 1, active: true },
+];
+
 export type Call = { m: keyof InventoryApi; arg: unknown; id?: string };
 type Reply = HubResult<unknown>;
 export const ok = <T,>(data: T): HubResult<T> => ({ ok: true, data });
@@ -150,6 +157,9 @@ export function fakeHub({ receipt: one, ...replies }: Partial<Record<keyof Inven
     count: (p, id) => answer('count', p, ok({ business_day_id: DAY_ID, counts: [] }), id),
     reverse: (p, id) => answer('reverse', p, ok({ reversed_event_id: 'EV-GRN', items: [] }), id),
     price: (p, id) => answer('price', p, ok({ event_id: 'EV-GRN', price_event_id: 'EV-P1', items: [] }), id),
+    suppliers: () => answer('suppliers', null, ok({ suppliers: SUPPLIERS })),
+    toPay: () => answer('toPay', null, ok({ limit_minor: 1_000_000, suppliers: [] })),
+    pay: (p, id) => answer('pay', p, ok({ entry_id: 'SP1' }), id),
     receipts: (q) => {
       if (!('event_id' in q)) return answer('receipts', q, ok({ total: 0, receipts: [], next_cursor: null }));
       calls.push({ m: 'receipts', arg: q });

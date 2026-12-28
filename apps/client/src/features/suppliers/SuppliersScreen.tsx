@@ -194,9 +194,9 @@ function Card({ s, onOpen }: { s: SupplierOwed; onOpen: () => void }) {
 }
 
 /** KR-14: the name alone; the owner app completes it */
-export function NewSupplier({ onClose, onDone }: { onClose: () => void; onDone: (s: { supplier_id: string; name: string }) => void }) {
+export function NewSupplier({ start = '', onClose, onDone }: { start?: string; onClose: () => void; onDone: (s: { supplier_id: string; name: string }) => void }) {
   const send = useSend();
-  const [name, setName] = useState('');
+  const [name, setName] = useState(start);
   const save = async () => {
     if (name.trim() === '') return send.say(t('kh.f.name_wrong'));
     const r = await send.run('AddSupplier', { name: name.trim() });
