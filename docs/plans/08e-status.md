@@ -2,7 +2,7 @@
 
 Method: `docs/plans/08e-loop.md`. Lane `lane-05/inventory-08e`. The lead writes this file until `READY FOR QA`; the fixer adds the kit's state with every push until `READY FOR MERGE`.
 
-**State: READY FOR QA. Phase 5** (S-5, S-7: the bill of a delivery, now or later, and a check of a rate that looks wrong). Tested commit `42cd30e63`. The fixer's turn: the kit for Phase 5 first (`08e-prompt-fixer.md`, step 1), then QA. From now until READY FOR MERGE only the fixer pushes code. Phases 1 to 4 are DONE and on `main`. Nothing runs in the restaurant yet; the trial (`08e-trial.md`) is on the owner's word. The owner approved the design and the rounding limit (Rs 100 and 2 %) on 2026-12-28.
+**State: READY FOR MERGE. Phase 5** (S-5, S-7: the bill of a delivery, now or later, and a check of a rate that looks wrong). Tested commit `eeaea7fb9` (`gate` 52240324329, `lane-e2e` 52240324270 green); after it the lane has only docs. The lead's turn: review, PRs, merge. Phases 1 to 4 are DONE and on `main`. Nothing runs in the restaurant yet; the trial (`08e-trial.md`) is on the owner's word. The owner approved the design and the rounding limit (Rs 100 and 2 %) on 2026-12-28.
 
 | Phase | State |
 |---|---|
@@ -10,7 +10,7 @@ Method: `docs/plans/08e-loop.md`. Lane `lane-05/inventory-08e`. The lead writes 
 | 2. S-1b safe entry | DONE, on `main` |
 | 3. S-2, S-3, S-9 any item counted and received | DONE, on `main` |
 | 4. S-4 day close reminds about the count | DONE, on `main` |
-| 5. S-5, S-7 bill total, late amount, wrong rate | READY FOR QA |
+| 5. S-5, S-7 bill total, late amount, wrong rate | READY FOR MERGE |
 | 6. S-6 the delivery's rate against the set price | spec v1.4.9 READY, pictures 30 – 34 approved by the owner 2026-12-28 (`docs/design/08e/phase-6/`), the supplier's name is shown without a phone number; the build starts when Phase 5 is on `main`; it also takes D-9 (E5-21) |
 | 7. N-3 suppliers and khata | the owner's decisions are in `docs/stories/14-suppliers-khata-g1-decisions.md` (every name, date and amount in it is invented); the stories are being attacked, then spec, then pictures |
 | 8 – 11 | not started |
@@ -23,7 +23,7 @@ Method: `docs/plans/08e-loop.md`. Lane `lane-05/inventory-08e`. The lead writes 
 | 1a | Pictures approved by the owner | approved 2026-12-28; a change after this is a new decision, not a bug | `docs/design/08e/phase-5/` |
 | 2 | Built with TDD | done: tests #72 – #82; a fresh reviewer found no BLOCKER or MAJOR, 5 MINOR, all fixed | domain `bill.test.ts`; hub `bills.int.test.ts`; client `Bills.test.tsx`, `bill.test.ts`; browser `e2e/08-inventory-d.spec.ts` (three sizes, en and ur). Screens compared with pictures 21 to 29 by the lead |
 | 3 | CI green | done | `42cd30e63`: `gate` run 52213579279, `lane-e2e` run 52213579227 |
-| 4 | Chrome QA clean | open; KIT READY 2026-12-28 | `42cd30e63` |
+| 4 | Chrome QA clean | done | `eeaea7fb9`: 14 of 14 bugs closed, all minor; D-9 answered, built with Phase 6. Last full round on `ce066b596`; what ran on which commit is under the bugs below |
 | 5 | Lead review | open | |
 | 6 | Merged to `main` | open | |
 
@@ -54,6 +54,9 @@ Method: `docs/plans/08e-loop.md`. Lane `lane-05/inventory-08e`. The lead writes 
   - 26b "Chicken was not counted on 9 Dec" goes when that item is taken out, as P5-01 (E5-20).
 - **`ce066b596` in the kit** (`gate` 52233636121, `lane-e2e` 52233636104 green): QA CLOSED P5-12 and P5-13, 26b passes; **QA's full round is done** (scenarios 1 to 31, own 32 to 54): one new bug, P5-14, and one question, D-9.
 - **Fourth push, 2026-12-28: P5-14, class A, MINOR.** The red line and box go when the unit is put right, in Receive, Transfer in, Waste and a correction (S1a-8).
+- **QA CLEAN, 2026-12-28, tested commit `eeaea7fb9`.** P5-01 to P5-14 closed, all class A and MINOR; none about stock, cost or a closed sheet.
+  - **What ran on which commit:** the full round (scenarios 1 to 31, own 32 to 54) on `ce066b596`. Between it and `eeaea7fb9` one function of product code changed (`valueAt` in `apps/client/src/features/inventory/forms.ts`: when a red line goes). On `eeaea7fb9` QA ran P5-14 in its four forms, a delivery, a correction, a waste and a late amount with a bill total (800 English, 390 Urdu), and the fixer his taps, 24 of 24 and 5 of 5. Not repeated by QA there: rounding, Save anyway, "Sure?", two tablets, lost answers, the refused delivery, closing and the next morning, rights, the pictures.
+  - **Known until Phase 6:** a person with "Receive stock: Never" can still correct a delivery through Undo (D-9). E5-21 is written with its tests, not on the lane; it is pushed when Phase 5 is on `main`.
 - **Class B: D-9, ANSWERED by the owner 2026-12-28, (a).** Their words: "only a person who may receive stock can correct a delivery's amount or quantity. Undo alone stays as it is today." The rule is **E5-21** in `08_Inventory_Costing_Spec_v1.4.8.md` (S19, test #82a): `ReverseInventoryEntry` with a `replacement` of a delivery or a transfer also needs `receive-stock`, own entry too, else `403 PERMISSION_DENIED { reason: 'may_not_receive' }`; the screen does not show "Enter the correct amount" to that person there. Undo alone and a waste correction do not change. **Moved to Phase 6 by the owner, 2026-12-28, so that Phase 5 does not wait for it.** The fixer has it ready with its tests and pushes it as one commit after Phase 5 is on `main`; Phase 6's QA re-tests it with Nida. Phase 5 is judged on `eeaea7fb9`.
 
 ## Phase 4: DONE list
