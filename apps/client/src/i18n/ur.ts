@@ -3480,6 +3480,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'alert.petty_cash.out_card': 'پیٹی کیش باہر · {name} · {amount}', // ⚠️ 05 v1.0.57 P11: draft
   'alert.discount.replaces': '{what} کی رعایت کی جگہ', // ⚠️ 05 v1.0.57 P9: draft
   'errors.DROP_OVER_DRAWER': 'یہ دراز اتنا نہیں دے سکتا — مینیجر سے پوچھیں۔',
+  'answer.error.supplier_changed': 'یہ ادائیگی اب ہمارے ادھار یا اپنے بل سے نہیں ملتی۔ اسے رد کریں، پھر نئی مانگی جا سکتی ہے۔', // ⚠️ 14 v0.3 P-24
   'answer.error.drop_over_drawer': 'یہ دراز اتنا نہیں دے سکتا۔', // ⚠️ 05 v1.0.57 P10: draft, docs/plans/05-urdu-todo.md
   'alert.petty_cash.drop_bag': 'تھیلا {bag}',
   'alert.petty_cash.drop_card': 'سیف میں نقد · {name} · {amount} · دراز میں {expected}',

@@ -241,6 +241,13 @@ describe('the counter (P-22 – P-25, P-28, P-29)', () => {
     expect(await statement('A')).toMatchObject({ waiting: null, last_refused: { why: 'declined', amount_minor: 22_000 } });
   });
 
+  it('[P-24, P7-03] the note of the one who asks is on the card of the one who answers', async () => {
+    await good(bill('A', 50_000));
+    const { pending } = (await good(pay('A', 22_000, { note: 'he waits outside' }))) as unknown as { pending: { alert_id: string } };
+    expect(await get(`request-note?alert_id=${pending.alert_id}`, kit.owner)).toMatchObject({ note: 'he waits outside' });
+    expect(JSON.stringify(db().prepare('SELECT * FROM alerts WHERE alert_id = ?').get(pending.alert_id))).not.toContain('he waits');
+  });
+
   it('[T-5] what was asked for no longer fits: the approval is refused; a bill that goes withdraws it', async () => {
     const { entry_id } = (await good(bill('A', 22_000))) as { entry_id: string };
     const { pending } = (await good(pay('A', 22_000, { bill_ids: [entry_id] }))) as unknown as { pending: { alert_id: string } };

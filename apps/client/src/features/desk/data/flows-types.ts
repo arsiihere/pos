@@ -37,6 +37,8 @@ export interface MyWaiting {
   text: string;
   /** ⚠️ 01d v1.3.41 QA26-5: who it waits for (my-requests `waiting_for`, shown through waitingForText); null / absent = not sent */
   waiting_for?: string[] | null;
+  /** ⚠️ 14 v0.3 P-24: a supplier's payment: the button says Withdraw, as the same request does under "Suppliers to pay" */
+  withdraw?: boolean;
 }
 
 /** who approved a reopen / return (UI gap U-6: 01d answer facts on the bill view — approver, device, time) */

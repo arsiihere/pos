@@ -3155,7 +3155,7 @@ export function DeskScreen(p: DeskScreenProps) {
                           </span>
                           <button type="button" className="tk-btn" {...off(offline)} onClick={() => !offline && void takeBack(x.alert_id)}>
                             <Ico n="undo" />
-                            {t('billing.desk.take_back')}
+                            {t(x.withdraw === true ? 'kh.withdraw' : 'billing.desk.take_back')}
                           </button>
                         </div>
                       ))}

@@ -1950,7 +1950,10 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
   // after 6 s and a newer one never replaces an older one; none on the phone's request lists (they list them)
   // (02b v1.0.30 QK-8 kept: what was waiting at this sign-in folds into the summary toast → the Inbox, not a card)
   const waitingAtSignIn = caughtUp.current;
-  const requestRows = deskStrip || me === null ? [] : phoneBannerRows(requestStack(snap.rows, (r) => waitingAtSignIn?.has(r.alert_id) !== true && answerableRow(r.alert_id) !== null), path, phone || device.type === 'phone');
+  const requestRows = deskStrip || me === null ? [] : phoneBannerRows(requestStack(snap.rows, (r) => waitingAtSignIn?.has(r.alert_id) !== true && answerableRow(r.alert_id) !== null), path, phone || device.type === 'phone').map((r) => {
+    const money = views.find((v) => v.alert_id === r.alert_id)?.money; // ⚠️ 14 v0.3 P-24: the pop-up names the supplier
+    return money === undefined ? r : { ...r, money };
+  });
   const banners = deskStrip ? (
     <DeskAlertStrip rows={stripRows} nowMs={nowMs} noApprover={noApprover} onOpen={(r) => tap(r, 'banner')} />
   ) : // ⚠️ 01d v1.3.11 §8.1 B01 (QA-R4 UX-8): none while the Switch user name tiles are open (never over the names)

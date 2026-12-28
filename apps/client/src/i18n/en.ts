@@ -6000,6 +6000,7 @@ export const en = {
   'billing.desk.comp_paid': 'The bill is paid — a free item is undone only on an open bill', // ⚠️ 05 v1.0.74 QA16-10: why not
   'billing.desk.comp_offline': 'Offline — undo a free item when the hub is back', // ⚠️ 05 v1.0.74 QA16-10: why not
   'errors.DROP_OVER_DRAWER': 'More than this drawer can drop — ask a manager.',
+  'answer.error.supplier_changed': 'This payment no longer fits what we owe them or the bills it was for. Reject it, then a new one can be asked for.', // ⚠️ 14 v0.3 P-24
   'answer.error.drop_over_drawer': 'More than this drawer can drop.', // ⚠️ 05 v1.0.61 QA8-NIT: to the approver // ⚠️ 05 v1.0.57 P10 (R6-13, lead ruling): no figure (blind count)
   'alert.petty_cash.drop_bag': 'Bag {bag}', // ⚠️ 05 v1.0.55 QA5-22 (R5-22): the drop's bag number on the approver's card
   'alert.petty_cash.drop_card': 'Cash to safe · {name} · {amount} · Drawer has {expected}', // ⚠️ 05 v1.0.52 QA4-2 (R4-8): never "Petty cash"; ⚠️ 05 v1.0.59 QA7-11: who asked, the drawer now
