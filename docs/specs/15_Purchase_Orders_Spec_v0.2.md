@@ -3,9 +3,9 @@
 | | |
 |---|---|
 | Module | 15: what to buy, how much, from whom; what came of it; petty cash joined to its goods. 08e Phase 8, parts A and B (N-6, N-7) |
-| Version | **v0.2** (2026-12-28): the attack (39 findings) and the first review (`docs/reviews/15-purchase-orders-review-1.md`: 4 BLOCKER, 15 MAJOR, 14 MINOR) are answered here; its cuts are taken. Next: the pictures for the owner. No screen is built before they are approved |
+| Version | **v0.2** (2026-12-28): the attack (39 findings) and the first review (`docs/reviews/15-purchase-orders-review-1.md`: 4 BLOCKER, 15 MAJOR, 14 MINOR) are answered here; its cuts are taken. Pictures 48 – 62 approved by the owner on 2026-12-28 ("design OK, Foundation haan"): `docs/design/08e/phase-8/`. Where a picture's text and the screens file differ, the picture wins |
 | Sources | `docs/stories/08f-purchase-orders.md`: Faislay, PO-1 to PO-10, PO-14, PO-15, R1 to R24. Every name, date and amount here is invented |
-| Inherits | Foundation v1.23 §6; not redefined here |
+| Inherits | Foundation v1.24 §6; not redefined here |
 | Depends on | 08 v1.4.10 (receiving, counts, usage, S19, E3-14, E5-1 to E5-21, E6-2, I-1 to I-4); 14 v0.3 (suppliers, bills, P-9 to P-19, P-42); 05 (`petty_cash`, advances, categories); 01a (snapshot); 07 (the push) |
 | Rigor | T2. Races: two tablets receive one order, order one item, join one petty cash entry; closed by the hub's single writer and "what you saw" numbers |
 | Parts | **8A**: O-1 to O-17. **8B**: O-18 to O-37. 8A is merged and useful alone before 8B is |
@@ -102,7 +102,7 @@ Comparing suppliers, money lying in the freezer, the three-tap urgent order (PO-
 
 | Row | Spec | Part | Change |
 |---|---|---|---|
-| F-1 | Foundation, version bump, owner's OK | A | §4.1 `stream_type` gains `'purchase'` (stream id = `order_id` or `join_id`); Zod only, no DB CHECK; `PurchaseOrder…` events are replayed by 15's projection, `PettyCashJoined` and `PettyCashUnjoined` by 14's |
+| F-1 | Foundation v1.24 (owner's OK 2026-12-28) | A | §4.1 `stream_type` gains `'purchase'` (stream id = `order_id` or `join_id`); Zod only, no DB CHECK; `PurchaseOrder…` events are replayed by 15's projection, `PettyCashJoined` and `PettyCashUnjoined` by 14's |
 | F-2 | Foundation §6.2 | A, B | the codes of §7, appended |
 | R-1 | 01b, 05a | A | permission `order-stock`; `inventory` gives six |
 | C-1 | 01a snapshot | A | inventory item `count_weekday?`; optional key `ordering { items: [{ stock_item_id, stock_unit, min_qty?, max_qty?, safety_bp?, suppliers }] }`; `engine_settings.order_approval_over_minor?`; B: petty category `for_goods?` |
