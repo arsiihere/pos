@@ -53,6 +53,11 @@ interface NewestDoc {
   as_of: number;
 }
 
+/** The document "Delivery prices" reads; ⚠️ 15 v0.3 O-1 reads each supplier's last rate from it too. */
+export async function selectNewestDeliveries(pool: pg.Pool, tenant: TenantContext, branchId: string): Promise<NewestDoc | undefined> {
+  return (await new TenantScopedRepository(tenant, pool).query<NewestDoc>(NEWEST_DOC_SQL, [branchId]))[0];
+}
+
 const DAY_MS = 86_400_000;
 const daysBetween = (from: string, to: string): number => (Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / DAY_MS;
 const rateOf = (l: OwnerDeliveryLine): Rate => ({ amount: BigInt(l.amount_minor), qty: BigInt(l.qty_stock_units) });
@@ -74,7 +79,7 @@ export async function readDeliveryPrices(deps: DeliveryPriceDeps, tenant: Tenant
   const level = new TenantLevelRepository(tenant, deps.pool);
   const now = deps.clock.branchNow();
   const canEditTenant = await coversEveryBranch(level, ownerUserId);
-  const [doc] = await new TenantScopedRepository(tenant, deps.pool).query<NewestDoc>(NEWEST_DOC_SQL, [branchId]);
+  const doc = await selectNewestDeliveries(deps.pool, tenant, branchId);
   const list = doc?.deliveries ?? null;
   const ids = list?.items.map((i) => i.stock_item_id) ?? [];
   const items = await selectStockItemsByIds(level, ids);

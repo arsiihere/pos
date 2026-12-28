@@ -1,4 +1,5 @@
 import { selectSnapshotDelivery } from '../delivery-settings/service.js';
+import { selectSnapshotOrdering } from '../stock-ordering/repository.js';
 import { selectSnapshotSuppliers } from '../suppliers/repository.js';
 import { BranchConfigSnapshotSchemaV4, InventorySnapshotSchema, SNAPSHOT_SCHEMA_VERSION, type InventorySnapshot } from '@pos/events';
 import type { FastifyBaseLogger } from 'fastify';
@@ -88,7 +89,7 @@ interface DrawRow {
   quantity_per_sale_unit: number;
 }
 
-// §6.1 step 3, §4.3 (01c §6.17, §4.6): 30 fixed statements (⚠️ 12 v1.3 A-1: + 1 delivery; ⚠️ 08c A-2: + 1 meal_people; ⚠️ 08b A-4: + 5 for the inventory key); was 23 (⚠️ 05 row A-1 (5): + the billing key), one builder (S28): 01a's 7 + variant groups, stock
+// §6.1 step 3, §4.3 (01c §6.17, §4.6): 32 fixed statements (⚠️ 15 v0.3 C-1: + 1 ordering; ⚠️ 14 v0.3 C-1: + 1 suppliers; ⚠️ 12 v1.3 A-1: + 1 delivery; ⚠️ 08c A-2: + 1 meal_people; ⚠️ 08b A-4: + 5 for the inventory key); was 23 (⚠️ 05 row A-1 (5): + the billing key), one builder (S28): 01a's 7 + variant groups, stock
 // items with this branch's rows, draws, modifier groups with options, this branch's option rows, links, this
 // branch's deal rows, the deals sold here with their active parts and choices, deal windows, schema 3's points,
 // alternates, carry times, engine settings, goes-with (01b v1.5 B-8), and schema 4's zones with their lists (01a v2.2
@@ -330,6 +331,8 @@ export async function buildSnapshotBody(
   const mealPeople = await selectMealPeople(level);
   // ⚠️ 14 v0.3 (01a row C-1): the branch's suppliers, never their phone; one statement. Always sent ([] when none).
   const suppliers = await selectSnapshotSuppliers(level, branchId);
+  // ⚠️ 15 v0.3 (01a row C-1; O-1, O-3): limits, safety and suppliers per item; one statement (32). Always sent.
+  const ordering = { items: await selectSnapshotOrdering(level, branchId) };
   // ⚠️ 12 v1.3 (01a row A-1): the delivery key, one statement (30); absent when the branch has no delivery config
   const delivery = await selectSnapshotDelivery(level, branchId);
 
@@ -577,6 +580,7 @@ export async function buildSnapshotBody(
     inventory,
     meal_people: mealPeople,
     suppliers,
+    ordering,
     ...(delivery !== undefined ? { delivery } : {}),
   };
 }

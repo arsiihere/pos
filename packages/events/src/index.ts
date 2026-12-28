@@ -265,6 +265,7 @@ export * from './inventory/wire.js';
 export * from './suppliers/wire.js';
 export * from './suppliers/push.js';
 export * from './admin/suppliers.js';
+export * from './admin/stock-ordering.js'; // 15 v0.3 O-1, O-3
 export * from './events/supplier/parts.js'; // ⚠️ 14 v0.3 §5
 export * from './events/supplier/SupplierAdded.v1.js'; // ⚠️ 14 v0.3 §5
 export * from './events/supplier/SupplierOpeningEntered.v1.js'; // ⚠️ 14 v0.3 §5
