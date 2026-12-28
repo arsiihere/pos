@@ -10,7 +10,7 @@ import { useBranchName } from '../branch';
 import { useCloudDown } from '../cloud';
 import { errorText } from '../form';
 import { Page } from '../Shell';
-import { asOfText, changes, dateText, iso, lineRate, ownRates, percentText, perText, questions, rupees, supplierText, untilText, updatePrice } from './prices';
+import { amountText, asOfText, changes, dateText, iso, lineRate, ownRates, percentText, perText, questions, rupees, supplierText, untilText, updatePrice } from './prices';
 import { UpdatePrice } from './UpdatePrice';
 
 // 08 v1.4.9 §8.8 (E6-15 – E6-18; pictures 30 – 32): #/delivery-prices, one branch at a time. First what differs from the
@@ -261,7 +261,7 @@ function Change({ item }: { item: DeliveryPriceWire }) {
       </div>
       <div className="dp-row__r">
         <b>
-          <span className="dp-nw">{was}</span> {arrow} <span className="dp-nw">{now}</span>
+          <span className="dp-nw">{amountText(lineRate(before, item.stock_unit))}</span> {arrow} <span className="dp-nw">{now}</span>
         </b>
         <span className={up ? 'dp-up' : 'dp-down'}>
           {up ? '▲' : '▼'} {item.change_bp === null ? '' : `${percentText(item.change_bp)} `}

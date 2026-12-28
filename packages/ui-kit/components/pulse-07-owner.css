@@ -358,7 +358,7 @@
 .dp-link b, .dp-link span { font-weight: 700; }
 .dp-link span { white-space: nowrap; }
 @media (max-width: 700px) {
-  .dp-row { grid-template-columns: minmax(0, 1fr) auto; }
+  .dp-row { grid-template-columns: minmax(0, 1fr) fit-content(55%); }
   .dp-row__r { text-align: end; }
   .dp-row__e, .dp-row__o { grid-column: 1 / 3; text-align: start; }
   .dp-top .pos-field { inline-size: 100%; }

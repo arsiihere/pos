@@ -1,0 +1,18 @@
+// S35 f keeps node:* out of the browser code; this test reads the owner pages' CSS from disk
+/* eslint-disable no-restricted-imports */
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+/* eslint-enable no-restricted-imports */
+import { describe, expect, it } from 'vitest';
+
+// 08 v1.4.9 E6-18, picture 30 on the phone (QA P6-01). A Chromium check at 390 px: with an `auto` price column
+// "Rs 1,900/kg → Rs 2,280/kg" took the row and the name broke inside a word ("Mozzar / ella"); with at most 55 % of the
+// row two long rates stand on two lines, two short ones on one, as in the picture.
+const css = readFileSync(join(__dirname, '../../../../../../packages/ui-kit/components/pulse-07-owner.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+
+describe('[08 v1.4.9 E6-18; QA P6-01] "What got dearer" on the phone', () => {
+  it('the rates never take more than 55 % of the row from the name', () => {
+    const phone = /@media \(max-width: 700px\) \{\s*\.dp-row \{([^}]*)\}/.exec(css)?.[1] ?? '';
+    expect(phone).toContain('grid-template-columns: minmax(0, 1fr) fit-content(55%)');
+  });
+});

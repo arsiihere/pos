@@ -11,8 +11,10 @@ export const iso = (text: string): string => `\u2068${text}\u2069`;
 
 const unitWord = (unit: DisplayPerWire['unit']) => (unit === 'kg' ? t('quantity.kg') : unit === 'l' ? t('quantity.l') : t('stock_unit.piece'));
 export const rupees = (minor: string): string => iso(`Rs\u00a0${rupeesText(minor)}`);
+/** the amount of a rate alone: "Rs 100 → Rs 130/kg" names the unit once (E6-18) */
+export const amountText = (d: DisplayPerWire): string => (d.below_one_minor ? iso(`<\u00a0Rs\u00a0${rupeesText(d.minor)}`) : rupees(d.minor));
 /** "Rs 800/kg"; "< Rs 0.01/piece" when the exact rate rounds to nothing */
-export const perText = (d: DisplayPerWire): string => `${d.below_one_minor ? iso(`<\u00a0Rs\u00a0${rupeesText(d.minor)}`) : rupees(d.minor)}/${unitWord(d.unit)}`;
+export const perText = (d: DisplayPerWire): string => `${amountText(d)}/${unitWord(d.unit)}`;
 export const lineRate = (line: DeliveryLineWire, unit: DeliveryPriceWire['stock_unit']): DisplayPerWire =>
   displayPer({ num: BigInt(line.amount_minor), den: BigInt(line.qty_stock_units) }, unit);
 export const supplierText = (line: DeliveryLineWire): string => (line.supplier === null ? t('dp.no_supplier') : iso(line.supplier));

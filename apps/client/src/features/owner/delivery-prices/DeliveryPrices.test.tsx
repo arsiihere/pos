@@ -205,8 +205,8 @@ describe('08 v1.4.9 E6-15 – E6-19 Delivery prices', () => {
     );
     const rows = [...m.container.querySelectorAll('[data-change]')].map(words);
     expect(rows).toEqual([
-      'ChickenKarim Meat21 Dec → 28 DecRs 700/kg → Rs 800/kg▲ 14% dearerRs 2,000 more on this delivery',
-      'Cooking oilKarim Meat28 Dec → 28 DecRs 560/L → Rs 532/L▼ 5% cheaperRs 560 less on this delivery',
+      'ChickenKarim Meat21 Dec → 28 DecRs 700 → Rs 800/kg▲ 14% dearerRs 2,000 more on this delivery',
+      'Cooking oilKarim Meat28 Dec → 28 DecRs 560 → Rs 532/L▼ 5% cheaperRs 560 less on this delivery',
       'OnionDifferent supplierAli: Rs 180/kg, 20 DecBashir: Rs 200/kg, 28 Dec',
     ]);
   });
