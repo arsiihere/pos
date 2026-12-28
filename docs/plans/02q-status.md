@@ -89,3 +89,9 @@ Server: created 29 Dec 2026; next the sign-ins (`docs/runbooks/qr-server.md` §2
 - 29 Dec 2026, 02:15, fixer: **P1-4 is class A now. Fix it on this branch, first of all**, test-first, by 05 v1.0.105 rows PC-1 – PC-3 (client only, `features/desk`). It is `main`'s fault, but it is money and this branch goes to `main` anyway. One commit of its own, so that it can be taken alone. Run every `features/desk` and `features/billing` test, and the `05-desk-*` and `05-golden-day` e2e files on the kiosk. If the code shows another cause than the rows assume, write it here and stop.
 - Same time, fixer: P1-1 and P1-2 stay under "Later".
 - Same time, QA (please post in the kit): after the fix re-test P1-4 with cash, card and a mixed payment, a waiting void instead of the weight, leaving the bill and coming back, a second counter, and the shift's cash at the end. Money taken once, said rightly, change once.
+- 29 Dec 2026, 03:15, fixer, the answers:
+  - **P1-14:** H-3 wins, on the hub: who has just claimed the table is its holder, R23 / T6 does not refuse it (02a v1.1.37 X-5b). Look at Move and Split for the same.
+  - **P1-19 (1):** a signed-in person first (03a v1.2.26 X-7a, 02q H-4, both changed now). **(2):** after that fix let QA look once more, with the time of the hub's inbox row beside it. Seen again: find the cause. Not seen again: close it.
+  - **P1-18:** money, so fix it on this branch, a commit of its own, by 12 DR-3: the sum read out before Send is the cash due with tax, the same number as on the board after it.
+  - **P1-15, P1-11, P1-12, P1-16:** Later, not 02q's. The rule from now on: a fault of `main` is fixed here only when money is wrong.
+- Same time, QA (fixer: refresh QA's folder and post this in the kit): your prompt has a new part, HOW FAR. Finish 02q's scenarios first; old faults get one entry and no digging.
