@@ -6,7 +6,7 @@ Method: `docs/plans/02q-loop.md`. The lead writes this file until `READY FOR QA`
 
 | Phase | State |
 |---|---|
-| 1. Ground | tasks 2, 3 done; 5: the hub part done, the tablet part open |
+| 1. Ground | tasks 2, 3 done; 5 done; reviews and full CI open |
 | 2. Scan and choose | – |
 | 3. To the kitchen | – |
 | 4. Bill and calls | – |
@@ -25,8 +25,8 @@ Server: not created (loop §3). Open Decisions: none. Later: –
 | 2. Ids, status words, codes, events | done | `packages/domain`, `packages/events` tests |
 | 3. `submitRound` out of `SubmitOrder` | done | every hub test under `test/orders` and `test/delivery` passes, none of them changed |
 | 5. Nobody's table, on the hub | done | `apps/hub/test/tables/claim-table.int.test.ts` (18), all of `test/tables` |
-| 5. Nobody's table, on the tablet: "Nobody's table · I'll take it", names in lists and the audit | open | – |
-| H-4: a late alert (`slip_warning`) for a guest's order; managers when nobody is there | open | – |
-| Task 1 rows: 02a X-5, 02b X-6, 03a X-7a | open | – |
+| 5. Nobody's table, on the tablet: "Nobody's table · I'll take it", names in lists and the audit | done | `actions.test.ts`, `TableSheet.test.tsx`, `FloorTile.test.tsx`, `api.test.ts` |
+| H-4: a late alert (`slip_warning`) for a guest's order; the assigned order taker, else a manager | done | `fires-alerts-tick.int.test.ts` [02q H-4] |
+| Task 1 rows: 02a X-5, 02b X-6, 03a X-7a | done | 02a v1.1.37, 02b v1.0.70, 03a v1.2.26, 02q v1.2 |
 | Two fresh reviews of tasks 3 and 5 | open | – |
 | Full CI by hand | open | the whole hub suite is too slow for this session (2 cores); `client-dist.int.test.ts` needs a client build and fails here for that reason only |
