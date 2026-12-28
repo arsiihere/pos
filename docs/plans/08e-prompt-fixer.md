@@ -62,7 +62,7 @@ STEP 2: BUGS
   or cloud migration 0040 without the lead. The balance is the sum of the lines: never store it. No phone number, bank reference
   or real name in an event, a log or the repo. If the spec itself looks wrong, stop and write it in the status file
   for the lead.
-- 3 to 5 bugs per push. Before a push: git fetch, merge the lane if it moved, merge origin/module-02b-tk,
+- 3 to 5 bugs per push. Before a push: git fetch, merge the lane if it moved, merge origin/main,
   pnpm -w typecheck, pnpm -w lint and the related tests as CLAUDE.md says. No amend, rebase or force-push.
   Never skip, delete or loosen a test.
 - A push to this lane starts no CI (owner 2026-12-28): it runs at the merge PR. So before the push run `pnpm -w typecheck && pnpm -w lint`, the related tests and the browser files of the screens you changed, all green. Then put the commit under test (`pos-qa kit build <sha>`), post "RESTART READY" with the commit.

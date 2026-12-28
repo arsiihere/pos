@@ -2,12 +2,12 @@
 
 Owner method, 26 December 2026. Every session on 08e reads this file first. Rules: `docs/stories/08e-g0.md`. Stories: `docs/stories/08e-stories.md`. State: `docs/plans/08e-status.md` (the lead creates it in Phase 1).
 
-- **Lane:** `lane-05/inventory-08e`. It must start with `lane-05/`: other lanes' CI runs for that name. **CI only at the merge (owner 2026-12-28):** a push to `lane-05/inventory-08e` starts no CI. The full set (`gate.yml`, its e2e set included) runs once QA is clean, on the PR lane → `module-02b-tk`, and again on the PR into `main`; both merge only when green.
-- **Route:** lane → `module-02b-tk` → `main`, merge commits, not squash.
+- **Lane:** `lane-05/inventory-08e`. It must start with `lane-05/`: other lanes' CI runs for that name. **CI only at the merge (owner 2026-12-28):** a push to `lane-05/inventory-08e` starts no CI. The full set (`gate.yml`, its e2e set included) runs once, when QA is clean, on the PR lane → `main`; it merges only when green.
+- **Route (owner 2026-12-28):** lane → `main`, one PR, one full CI, a merge commit, not squash. Not through `module-02b-tk`; if something really needs that branch, the owner is told in one line.
 
-## 1. One phase at a time
+## 1. One phase in QA, the next one in the build
 
-**The next phase starts only when the current one is DONE. No spec, plan or code of a later phase before that.** Ideas for a later phase go in one line under "Later" in the status file.
+**No waiting (owner 2026-12-28; replaces "the next phase starts only when the current one is DONE").** While QA tests a phase, the lead builds the next one on a branch of its own, cut from the commit under test. The fixer stays the only writer on `lane-05/inventory-08e` while QA runs. When the tested phase is on `main`, the lead merges `main` into the build branch, goes on, and brings it onto the lane when it is ready for its own QA. A phase goes to `main` only when the one before it is there. No time is saved on: tests, the attack on the stories, the review of the spec, QA's last clean round, the full CI before `main`. Ideas for a later phase go in one line under "Later" in the status file.
 
 | Phase | Stories | What | Rules |
 |---|---|---|---|
@@ -20,17 +20,21 @@ Owner method, 26 December 2026. Every session on 08e reads this file first. Rule
 | 7 | N-3 | Suppliers and khata | stories and rules first, agreed by the owner; T3-12 |
 | 8 A | PO-1 to PO-7 (with N-7 and N-6) | Purchase orders: make one and send it | `docs/stories/08f-purchase-orders.md`, R1 to R24 |
 | 8 B | PO-8 to PO-10, PO-14, PO-15 | Purchase orders: match what comes to the order | the same |
-| 8 C | PO-11 to PO-13 | Purchase orders: what they teach | the same |
+| – | – | **The restaurant trial** (`08e-trial.md`), after 8 B | the owner's word |
+| 8 C | PO-11 to PO-13 | Purchase orders: what they teach (vendor comparison) | the same; after the trial |
 | 9 | N-1 | Opening and closing lists | T4 |
 | 10 | N-2 | Batch entry | stories and rules first, agreed by the owner |
 | 11 | N-9 | One item into many: a whole chicken becomes legs, thighs and chest | stories and rules first, agreed by the owner |
 
-**Order and stops (owner, 2026-12-27):**
+**Order and stops (owner, 2026-12-27; the order changed 2026-12-28):**
+
+- **The order now: 7A, 7B, 8A, 8B, then the restaurant trial.** After the trial come 8 C, 9, 10 and 11; the owner decides their order then.
+- **8A and 8B are specified together** (one attack, one spec, one review) and their pictures go to the owner together, so that the owner is asked once.
 
 - **Phase 3 ends with a stop:** the owner tries it with real staff in the restaurant for 2 to 3 days. The lead prepares a one-page plan for that trial: how to install it safely, what the staff does each day, what to write down. Phase 4 starts when the owner says so. **2026-12-27:** the owner starts Phase 4 before the trial, because nothing runs in the restaurant yet; the trial keeps its plan (`08e-trial.md`) and waits for the owner's word.
 - **Phases 7, 10 and 11** do not start before their stories and rules are written and the owner has agreed.
 - **Phase 7 (owner, 2026-12-28):** the khata decisions are in `docs/stories/14-suppliers-khata-g1-decisions.md`, the owner's cleaned version. First attack the stories, then the spec, then pictures for the owner's OK. The real register holds real supplier names and debts: it never goes into this public repo, only a cleaned version does.
-- **Phase 8 (owner, 2026-12-28):** purchase orders, after the khata, in the three parts above; each part is merged before the next starts. First a fresh session attacks the stories and rules (missing cases, wrong sums, two tablets, no internet, a forgotten order, a changed recipe, a pack that does not divide), then the spec, then pictures for the owner's OK, then the build. The owner's decisions stand under "Faislay" in the stories file and are not asked again; only a new business question goes to the owner, with a rupee example.
+- **Phase 8 (owner, 2026-12-28):** purchase orders, after the khata, in the three parts above; each part is merged before the next one is. First a fresh session attacks the stories and rules (missing cases, wrong sums, two tablets, no internet, a forgotten order, a changed recipe, a pack that does not divide), then the spec, then pictures for the owner's OK, then the build. The owner's decisions stand under "Faislay" in the stories file and are not asked again; only a new business question goes to the owner, with a rupee example.
 - **What Phase 8 means for the phases before it (nothing is built twice, and no field for it is added before Phase 8):**
   - **Phase 5:** no change. Lines of a receipt have their own number (R11), the price check stays the only one (R12), an order's receipt is a plain receipt (R20).
   - **Phase 6:** T2-12 compares a delivery with the one before it. By R16 another supplier's delivery is not "dearer": compare with the same supplier's last one, or name both suppliers.
@@ -50,11 +54,11 @@ A phase is **DONE** when all of these are true, each with its proof in the statu
 
 ### 1.1 From one phase to the next (owner, 2026-12-27)
 
-1. When a phase is DONE and merged to `main`, the lead starts the next one without asking. Never before that.
+1. When a phase is DONE and merged to `main`, the lead tells the owner and goes on without asking; the next one is in the build already (§1).
 2. For each phase the lead updates `docs/plans/08e-prompt-fixer.md` and `docs/plans/08e-prompt-qa.md`, so the fixer and QA on the server go on by themselves.
 3. The lead stops for the owner only at: pictures of a new or changed screen, before it is built; a business decision (money, policy, legal, anything irreversible); the trial after Phase 3; the stories of Phases 7, 10 and 11.
 4. One line to the owner when a phase is merged, and one when the next one starts.
-5. **Merging:** the lead opens and merges the PRs lane → `module-02b-tk`, then `module-02b-tk` → `main`, for every phase that is DONE. The lead's own review comes first, all checks are green on the PR, merge commit, never squash, no `--admin`, no branch deleted. One line to the owner before each merge to `main`, then on without waiting. Only the lead merges; the fixer and QA are locked on the server. If a merge is refused, the owner is told in one line; the lead never changes `.claude/settings.json`.
+5. **Merging:** the lead opens and merges one PR, lane → `main`, for every phase that is DONE. The lead's own review comes first, all checks are green on the PR, merge commit, never squash, no `--admin`, no branch deleted. One line to the owner before each merge to `main`, then on without waiting. Only the lead merges; the fixer and QA are locked on the server. If a merge is refused, the owner is told in one line; the lead never changes `.claude/settings.json`.
 6. **A merge to `main` is not an install.** Nothing goes to the restaurant until the owner says so.
 
 ## 2. Who does what
@@ -64,7 +68,7 @@ A phase is **DONE** when all of these are true, each with its proof in the statu
 - **Fixer (Claude Code in the laptop terminal):** runs the QA kit and hub, takes class A bugs: failing test first, then the fix. Pushes 3 to 5 bugs at a time, runs the local checks (§6), restarts the QA hub, posts "RESTART READY" in the kit.
 - **Chrome QA (Claude Code in its own laptop terminal, driving the owner's real Chrome; §3.1):** tests the real screens against the spec, logs findings in the kit, re-verifies every fix. Asks the owner the open Decisions, in its own chat, and writes his exact words into the kit. Never answers one itself.
 
-**One writer at a time.** Until the status file says `READY FOR QA`, only the lead pushes code. From then until `READY FOR MERGE`, only the fixer does; the lead pushes specs only.
+**One writer at a time.** On the lane: until the status file says `READY FOR QA`, only the lead pushes code. From then until `READY FOR MERGE`, only the fixer does; the lead pushes specs only, and builds the next phase on its own branch.
 
 **The lead cannot open the kit:** it is on the laptop (`http://127.0.0.1:7777`). So the fixer copies the kit's state into `docs/plans/08e-status.md` with every push: bugs open and closed by class, open Decisions, answered ones with the owner's words, the tested commit, and `READY FOR MERGE` when Chrome says so. The lead checks the lane for that by itself, on a schedule if its session allows. The owner is not the messenger.
 
@@ -75,6 +79,7 @@ A phase is **DONE** when all of these are true, each with its proof in the statu
 - **Every phase re-tests the earlier phases' main path**, on tablet landscape, tablet portrait and phone, in English and Urdu.
 - **Triage.** A: the spec says X, the screen does Y → fixer. B: owner decision → the kit's Decisions page. C: setup → fixed in the kit, not in product code.
 - A bug that fails re-verification twice goes to the lead for its root cause. It goes to the owner only if a decision is behind it.
+- **Strict on the phase, on money and on stock (owner 2026-12-28).** A small fault that was there before the phase gets one entry and no digging. Minor bugs are fixed in one batch, not one round each. The last clean round stays whole.
 - Offline tests cut the hub in the kit, never the laptop's real network.
 
 ### 3.1 How Chrome QA runs (owner, 2026-12-26, every phase)
@@ -101,7 +106,7 @@ The owner follows QA from the phone, so QA is a Claude Code session with Remote 
 ## 5. Git
 
 - No amend, rebase or force-push. Never touch another session's commits. Cherry-picking a worktree commit is fine.
-- Before each push: `git fetch`; `git log origin/lane-05/inventory-08e..HEAD` shows only your own commits; if the lane moved, merge it. Merge `origin/module-02b-tk` before each push.
+- Before each push: `git fetch`; `git log origin/lane-05/inventory-08e..HEAD` shows only your own commits; if the lane moved, merge it. Merge `origin/main` when it moved.
 - Stage files by name. Small commits, one task each.
 
 ## 6. Tests and CI
