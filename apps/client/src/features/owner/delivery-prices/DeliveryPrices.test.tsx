@@ -7,7 +7,7 @@ import { BranchNames } from '../branch';
 import { GuardProvider } from '../guard';
 import { button, click, fail, fakeApi, mount, ok, type Call, type Mounted } from '../test-api';
 import { DeliveryPrices, DeliveryPricesLine } from './DeliveryPrices';
-import { percentText } from './prices';
+import { asOfText, dateText, percentText, perText, untilText } from './prices';
 
 // 08 v1.4.9 §10 test 91 (E6-15 – E6-19): the owner app's Delivery prices over a fake cloud.
 let m: Mounted;
@@ -34,8 +34,8 @@ const item = (over: Partial<DeliveryPriceWire> = {}): DeliveryPriceWire => ({
 const answer = (over: Partial<DeliveryPricesData> = {}): DeliveryPricesData => ({ can_edit_tenant: true, branch_id: B1, as_of: Date.UTC(2026, 11, 28, 11, 10), earlier_hub: false, alert_bp: 500, unpriced_receipts: 0, items: [item()], branch_rates: [], ...over });
 const ownRate = (branch_id: string, minor: number) => ({ stock_item_id: 'CHICKEN', branch_id, branch_name: NAMES.get(branch_id)!, display_per: { unit: 'kg' as const, minor: String(minor), below_one_minor: false }, valid_until_at: Date.UTC(2027, 0, 24) });
 
-/** the words without the isolates and with plain spaces */
-const words = (el: Element | null = m.container) => (el?.textContent ?? '').replace(/[\u2066-\u2069]/g, '').replace(/\s+/g, ' ');
+/** the words without the isolates and joiners and with plain spaces */
+const words = (el: Element | null = m.container) => (el?.textContent ?? '').replace(/[\u2060\u2066-\u2069]/g, '').replace(/\s+/g, ' ');
 const dialog = () => m.container.querySelector('[data-update-price]');
 async function show(first: DeliveryPricesData, post: (call: Call) => Response = () => ok({})) {
   const state = { data: first };
@@ -273,6 +273,16 @@ describe('08 v1.4.9 E6-15 – E6-19 Delivery prices', () => {
     await press(m.container.querySelector('[data-update]'));
     expect(bold(dialog()?.querySelector('.dp-lead'))[0]).toBe('Rs 800/کلو');
     expect([...m.container.querySelectorAll('[role="dialog"] button')].map((x) => words(x))).toContain('رہنے دیں');
+  });
+
+  it('[QA P6-11] a date and a rate never break, in any line of either language', () => {
+    for (const lang of ['en', 'ur'] as const) {
+      setLanguage(lang);
+      const at = new Date(2026, 11, 28, 16, 10).getTime();
+      for (const text of [dateText('2026-12-28'), untilText(at), asOfText(at)]) expect(text).not.toContain(' ');
+      expect(dateText('2026-12-28')).toBe('\u206828\u00a0Dec\u2069');
+      for (const unit of ['kg', 'l', 'piece'] as const) expect(perText({ unit, minor: '3500', below_one_minor: false })).toMatch(/^\u2068Rs\u00a035\u2069\/\u2060[^\s]+$/); // no break after the slash
+    }
   });
 
   it('[08 #91] Urdu', async () => {

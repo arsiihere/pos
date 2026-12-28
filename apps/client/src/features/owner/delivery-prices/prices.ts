@@ -9,16 +9,19 @@ import { dayMonth } from '../../owner-view/format';
 /** A name or an amount keeps its own direction inside a sentence of either language. */
 export const iso = (text: string): string => `\u2068${text}\u2069`;
 
+/** QA P6-11: a date stays on one line wherever it stands */
+const whole = (text: string): string => iso(text.replace(/\s/g, '\u00a0'));
+
 const unitWord = (unit: DisplayPerWire['unit']) => (unit === 'kg' ? t('quantity.kg') : unit === 'l' ? t('quantity.l') : t('dp.piece'));
 export const rupees = (minor: string): string => iso(`Rs\u00a0${rupeesText(minor)}`);
 /** the amount of a rate alone: "Rs 100 → Rs 130/kg" names the unit once (E6-18) */
 export const amountText = (d: DisplayPerWire): string => (d.below_one_minor ? iso(`<\u00a0Rs\u00a0${rupeesText(d.minor)}`) : rupees(d.minor));
-/** "Rs 800/kg"; "< Rs 0.01/piece" when the exact rate rounds to nothing */
-export const perText = (d: DisplayPerWire): string => `${amountText(d)}/${unitWord(d.unit)}`;
+/** "Rs 800/kg"; "< Rs 0.01/piece" when the exact rate rounds to nothing; the joiner keeps the unit on its line */
+export const perText = (d: DisplayPerWire): string => `${amountText(d)}/\u2060${unitWord(d.unit)}`;
 export const lineRate = (line: DeliveryLineWire, unit: DeliveryPriceWire['stock_unit']): DisplayPerWire =>
   displayPer({ num: BigInt(line.amount_minor), den: BigInt(line.qty_stock_units) }, unit);
 export const supplierText = (line: DeliveryLineWire): string => (line.supplier === null ? t('dp.no_supplier') : iso(line.supplier));
-export const dateText = (date: string): string => iso(dayMonth(date));
+export const dateText = (date: string): string => whole(dayMonth(date));
 
 /** "14%"; one decimal under 10 ("5.7%"), never "0%" for a real difference */
 export function percentText(bp: number): string {
@@ -30,9 +33,9 @@ export function percentText(bp: number): string {
 
 const localDate = (ms: number, options: Intl.DateTimeFormatOptions, locale = 'en-GB') => new Intl.DateTimeFormat(locale, options).format(ms);
 /** "27 Jan", the day a rate ends */
-export const untilText = (ms: number): string => iso(localDate(ms, { day: 'numeric', month: 'short' }));
+export const untilText = (ms: number): string => whole(localDate(ms, { day: 'numeric', month: 'short' }));
 /** "28 Dec, 4:10 PM" */
-export const asOfText = (ms: number): string => iso(`${localDate(ms, { day: 'numeric', month: 'short' })}, ${localDate(ms, { hour: 'numeric', minute: '2-digit' }, 'en-US')}`);
+export const asOfText = (ms: number): string => whole(`${localDate(ms, { day: 'numeric', month: 'short' })}, ${localDate(ms, { hour: 'numeric', minute: '2-digit' }, 'en-US')}`);
 
 const size = (n: number) => Math.abs(n);
 /** E6-16: the questions left to answer: the biggest gap first, those without a price last, by name. */

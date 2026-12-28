@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 
 // Pictures 30 – 32 (08 v1.4.9 §8.8): the rates and dates inside a sentence are bold. They are its isolates that hold an
 // amount ("Rs 700", "< Rs 0.01") or a day ("27 Jan", "28 Dec, 4:10 PM"); a name keeps the type of the sentence.
-const FIGURE = /\u2068(?:<\u00a0)?(?:Rs\u00a0[^\u2069]*|\d{1,2} \p{L}+(?:, [^\u2069]*)?)\u2069(\/\p{L}+)?/gu;
+const FIGURE = /\u2068(?:<\u00a0)?(?:Rs\u00a0[^\u2069]*|\d{1,2}\s\p{L}+(?:,\s[^\u2069]*)?)\u2069(\/\u2060?\p{L}+)?/gu;
 
 /** `unit`: whose "/kg" goes with its amount. `plain`: only kept in one piece, not bold. */
 export function Figures({ text, unit = 'none', plain = false }: { text: string; unit?: 'none' | 'first' | 'all'; plain?: boolean }): ReactNode {

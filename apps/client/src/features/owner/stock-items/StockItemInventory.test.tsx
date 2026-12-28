@@ -395,7 +395,7 @@ describe('[08 v1.4.9 #91; E6-8] a price for every branch names who does not hear
       </BranchNames.Provider>,
     );
     await click(button(m.container, 'Set price'));
-    const note = () => (m.container.querySelector('[data-own-rate]')?.textContent ?? '').replace(/[\u2066-\u2069]/g, '').replace(/\u00a0/g, ' ');
+    const note = () => (m.container.querySelector('[data-own-rate]')?.textContent ?? '').replace(/[\u2060\u2066-\u2069]/g, '').replace(/\u00a0/g, ' ');
     expect(note()).toBe('Johar Town keeps its own rate, Rs 800/kg, until 24 Jan.');
     await click(button(m.container, "Today's market rate"));
     expect(note()).not.toBe('');
