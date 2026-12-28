@@ -1,6 +1,7 @@
 import { waiterLate, type TableState } from '@pos/domain';
 import type { AlertCard, AlertLock } from '@pos/events';
 import type { MapPerson, MapTile, TableMapBody } from '../contracts';
+import { isNobodys, whose } from '../nobody';
 import { paidState, type PaidState } from '../paid-state';
 import { tileFace } from './FloorTile';
 
@@ -27,11 +28,14 @@ export function isMine(tile: MapTile, staffId: string | null): boolean {
 /**
  * The sections of the map for a floor (null = every configured floor): each floor's zones in setup order, the No-zone
  * tables of a floor after its named zones, and the archived pseudo-floor (`archived: true`, §6.17) as one group at the
- * end, even under a floor filter. Under Mine a section with none of my tables is left out.
+ * end, even under a floor filter. Under Mine a section with none of my tables is left out. 02q §3.5 H-2: Mine also
+ * shows nobody's tables on my floors: they are mine to take.
  */
 export function sectionsOf(map: TableMapBody | null, o: { floor_id: string | null; filter: MapFilter; staffId: string | null }): Section[] {
   if (map === null) return [];
-  const keep = (tiles: MapTile[]) => (o.filter === 'mine' ? tiles.filter((t) => isMine(t, o.staffId)) : tiles);
+  const floors = o.filter === 'mine' ? myFloors(map, o.staffId) : null;
+  const keep = (tiles: MapTile[], floor_id: string | null = null) =>
+    o.filter === 'mine' ? tiles.filter((t) => isMine(t, o.staffId) || (o.staffId !== null && isNobodys(t) && (floors === null || (floor_id !== null && floors.has(floor_id))))) : tiles;
   const out: Section[] = [];
   const archived: MapTile[] = [];
   for (const floor of map.floors) {
@@ -43,10 +47,10 @@ export function sectionsOf(map: TableMapBody | null, o: { floor_id: string | nul
     const named = floor.zones.filter((z) => z.zone_id !== null);
     const none = floor.zones.filter((z) => z.zone_id === null);
     for (const zone of named) {
-      const tiles = keep(zone.tables);
+      const tiles = keep(zone.tables, floor.floor_id);
       if (tiles.length > 0) out.push({ key: `${floor.floor_id}:${zone.zone_id ?? ''}`, kind: 'zone', name: zone.name, tiles });
     }
-    const loose = keep(none.flatMap((z) => z.tables));
+    const loose = keep(none.flatMap((z) => z.tables), floor.floor_id);
     if (loose.length > 0) out.push({ key: `${floor.floor_id}:none`, kind: 'none', name: null, tiles: loose });
   }
   const tail = keep(archived);
@@ -308,17 +312,17 @@ export function needsYou(o: {
     const mine = isMine(t, o.staffId);
     if (o.role === 'taker') {
       if (mine) faceRow(t, { mine: true });
-      else if (o.everyone === true) faceRow(t, { mine: false, who: t.holder?.name ?? null });
+      else if (o.everyone === true) faceRow(t, { mine: false, who: whose(t) });
       const promise = t.next_promise_ms ?? null;
       /* ⚠️ 02a v1.1.17 DN-32 (QA2 D2-7): only a naan-after-karahi round asks for "send naan" */ if (mine && (t.naan_held_orders ?? 0) > 0 && t.state !== 'NEEDS_CLEANING' && (promise === null || promise - o.nowMs <= NAAN_LEAD_MS)) add(t, 'naan', { at: promise, mine: true });
       if (billAsked(t) && mine) add(t, 'bill', { minutes: billAge(t), mine: true });
-      else if (billAsked(t) && o.everyone === true) add(t, 'bill', { minutes: billAge(t), mine: false, who: t.holder?.name ?? null });
+      else if (billAsked(t) && o.everyone === true) add(t, 'bill', { minutes: billAge(t), mine: false, who: whose(t) });
       if (t.lock !== null && !t.lock.mine && t.assignee?.staff_id === o.staffId && t.holder?.staff_id !== o.staffId) add(t, 'ordering', { who: t.lock.name });
     } else if (o.role === 'manager') {
-      faceRow(t, { mine, who: mine ? null : (t.holder?.name ?? null) });
-      if (billAsked(t)) add(t, 'bill', { minutes: billAge(t), mine: false, who: t.holder?.name ?? null });
+      faceRow(t, { mine, who: mine ? null : whose(t) });
+      if (billAsked(t)) add(t, 'bill', { minutes: billAge(t), mine: false, who: whose(t) });
     } else if (o.role === 'cashier') {
-      if (billAsked(t)) add(t, 'bill', { minutes: billAge(t), mine: false, who: t.holder?.name ?? null });
+      if (billAsked(t)) add(t, 'bill', { minutes: billAge(t), mine: false, who: whose(t) });
       if (t.state === 'NEEDS_CLEANING') faceRow(t);
     } else if (t.state === 'NEEDS_CLEANING') {
       faceRow(t);
@@ -435,10 +439,10 @@ export function myFloors(map: TableMapBody | null, staffId: string | null): Read
   return out.size === 0 ? null : out;
 }
 
-/** Mine on the dine-in floor = my tables (held or assigned) and the free tables — ⚠️ 02a v1.1.17 DN-41: on my floors only
+/** Mine on the dine-in floor = my tables (held or assigned), the free tables and nobody's (02q H-2) — ⚠️ 02a v1.1.17 DN-41: on my floors only
  *  (`onMyFloor` false = the tile's floor is not one of mine). */
 export const mineOrFree = (tile: MapTile, staffId: string | null, onMyFloor = true): boolean =>
-  (onMyFloor && tile.state === 'FREE' && !tile.archived) || isMine(tile, staffId);
+  (onMyFloor && (tile.state === 'FREE' || isNobodys(tile)) && !tile.archived) || isMine(tile, staffId);
 
 /**
  * ⚠️ 02a-DINE DN-1, DN-G15, DN-G17 (lane U1a): the floor's sections — per configured floor, its named zones in setup

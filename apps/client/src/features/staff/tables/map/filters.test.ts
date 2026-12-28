@@ -81,6 +81,22 @@ describe('[02a §8 Table map] filters', () => {
     expect(sectionsOf(MAP, { floor_id: 'F2', filter: 'all', staffId: null }).map((x) => x.kind)).toEqual(['zone', 'archived']);
   });
 
+  it("[02q §3.5 H-2] Mine shows nobody's tables on my floors, never on another floor", () => {
+    const nobody = { staff_id: 'unclaimed', name: null };
+    const open = { state: 'ORDERED', holder: nobody } as Partial<MapTile>;
+    const map: TableMapBody = {
+      as_of_seq: 1,
+      floors: [
+        { floor_id: 'F', name: 'F', archived: false, zones: [{ zone_id: 'Z', name: 'Z', tables: [tile('A', { holder: ALI }), tile('B', { ...open, seating_id: 'SB', primary_table_id: 'B' }), tile('C', { holder: BILAL })] }] },
+        { floor_id: 'G', name: 'G', archived: false, zones: [{ zone_id: 'Y', name: 'Y', tables: [tile('D', { ...open, seating_id: 'SD', primary_table_id: 'D' })] }] },
+      ],
+    };
+    expect(sectionsOf(map, { floor_id: null, filter: 'mine', staffId: 'ST-ALI' }).flatMap((s) => s.tiles.map((t) => t.table_id))).toEqual(['A', 'B']);
+    const floor = floorSections(map, { floor_id: null, filter: 'mine', staffId: 'ST-ALI', state: null }).flatMap((s) => s.tiles.map((t) => t.table_id));
+    expect(floor).toContain('B');
+    expect(floor).not.toContain('D');
+  });
+
   it('[02a §8 Table map] Mine = tables I hold or am assigned', () => {
     const mine = tile('A', { holder: ALI });
     const assigned = tile('B', { assignee: ALI, holder: BILAL });

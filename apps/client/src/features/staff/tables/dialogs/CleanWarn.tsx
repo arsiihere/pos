@@ -1,3 +1,4 @@
+import { UNCLAIMED_HOLDER } from '@pos/domain';
 import { t } from '../../../../i18n';
 import { fill } from '../../../../i18n/en';
 import { SheetFrame } from '../sheet/SheetFrame';
@@ -21,7 +22,7 @@ export const unservedLines = (lines: Unserved['lines']): string => lines.map((l)
  * Bilal or a manager can free it."; else (my table under another's lock) → "Ali is ordering at G3 — ask Ali or a manager."
  */
 export function notYoursText(code: string, ids: { holder: string | null; locker: string | null }, me: string | null, nameOf: (staff_id: string) => string): string {
-  if (ids.holder !== null && ids.holder !== me) return fill(t('dn.cw.not_yours'), { c: code, name: nameOf(ids.holder) });
+  if (ids.holder !== null && ids.holder !== UNCLAIMED_HOLDER && ids.holder !== me) return fill(t('dn.cw.not_yours'), { c: code, name: nameOf(ids.holder) });
   return fill(t('dn.cw.locked'), { c: code, name: ids.locker === null ? '' : nameOf(ids.locker) });
 }
 

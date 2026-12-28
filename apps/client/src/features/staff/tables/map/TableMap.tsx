@@ -108,7 +108,7 @@ export function TableMap({ alertRows = NONE, onNewOrder }: TableMapProps = {}) {
   // ⚠️ 02a v1.1.14 DN-G3: late from the hub's `late_min` for every reader (Q-17's slip rows replaced)
   const late: ReadonlyMap<string, number | null> = lateOfTiles(allTiles, nowMs); // ⚠️ 02a v1.1.17 DN-35: live
   const readyCount = readyRows(rows).length;
-  const mineCount = allTiles.filter((x) => x.holder?.staff_id === staffId || x.assignee?.staff_id === staffId).length;
+  const mineCount = sectionsOf(map, { floor_id: phoneFloor, filter: 'mine', staffId }).flatMap((s) => s.tiles).length; // the chip counts what it shows
 
   const openTile = (tile: MapTile) => {
     if (tile.state === 'FREE' && !canOrder) {

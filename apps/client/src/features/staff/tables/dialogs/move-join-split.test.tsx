@@ -272,6 +272,19 @@ describe('[02a §8 Table sheet] move, join, split', () => {
     expect(pickIn(frame('JoinPick')!, 'F10').getAttribute('aria-disabled')).toBeNull();
   });
 
+  it("[02q §3.5 H-3] JoinPick offers nobody's party to an order taker, by name", async () => {
+    const zone = MAP.floors[0]!.zones[0]!;
+    const at = zone.tables.indexOf(F10);
+    zone.tables[at] = { ...F10, holder: { staff_id: 'unclaimed', name: null } };
+    try {
+      await render(fakeShell({}).shell);
+      more('Join a table');
+      expect(pickIn(frame('JoinPick')!, 'F10').querySelector('small')?.textContent).toMatch(/^Nobody's table · /);
+    } finally {
+      zone.tables[at] = F10;
+    }
+  });
+
   it('[02a v1.1.17 DN-39] Split and Move offer the primary table\'s floor only: a party on Ground floor sees T4 ("2 seats · too small", no tag for my own), never Family hall\'s free tables', async () => {
     const G = seated('TG1', 'G1', 'SG', { party_size: 3 });
     const map: TableMapBody = { ...MAP, floors: MAP.floors.map((f) => (f.floor_id === 'FL2' ? { ...f, zones: [{ ...f.zones[0]!, tables: [...f.zones[0]!.tables, G] }] } : f)) };
