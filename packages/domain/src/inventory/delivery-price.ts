@@ -20,11 +20,16 @@ export function supplierKey(typed: string | null): string | null {
 // 7 or more digits of any script with no letter between them, with the sign and the brackets around them
 const PHONE = /[+(]*\p{Nd}(?:[^\p{L}\p{Nd}]*\p{Nd}){6,}\)*/gu;
 
+/** ⚠️ 14 v0.3 P-34: free text as it may leave the hub: its phone numbers cut, null when nothing is left. */
+export function withoutPhone(text: string | null): string | null {
+  const rest = (text ?? '').replace(PHONE, ' ').replace(/\s+/gu, ' ').trim();
+  return /[\p{L}\p{N}]/u.test(rest) ? rest : null;
+}
+
 /** E6-2: the typed name as it may leave the hub: without a phone number, at most 60 characters, null when nothing is left. */
 export function supplierShown(typed: string | null): string | null {
-  const rest = (typed ?? '').replace(PHONE, ' ').replace(/\s+/gu, ' ').trim();
-  if (!/[\p{L}\p{N}]/u.test(rest)) return null;
-  return [...rest].slice(0, SUPPLIER_SHOWN_MAX).join('').trim();
+  const rest = withoutPhone(typed);
+  return rest === null ? null : [...rest].slice(0, SUPPLIER_SHOWN_MAX).join('').trim();
 }
 
 /** E6-2: the line before the newest: the latest of the same supplier, else the latest of any other. `earlier` is newest first. */

@@ -14,6 +14,7 @@ import {
 import type Database from 'better-sqlite3';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
+import { itemNames } from '../../inventory/items.js';
 import { defineQuery, queryRegistry, type QueryCtx } from '../../queries/registry.js';
 import { counterLimit } from '../commands/counter.js';
 import { supplierList } from '../list.js';
@@ -159,7 +160,7 @@ export function supplierStatement(ctx: ReadCtx, me: string, q: SupplierStatement
   const shifts = new Map((db.prepare('SELECT shift_id, state, staff_id FROM shifts WHERE shift_id IN (SELECT value FROM json_each(?))').all(ids(rows.map((r) => r.line.shift_id))) as Array<{ shift_id: string; state: string; staff_id: string }>).map((s) => [s.shift_id, s])); // 6
   const receiptOf = (bill_id: string | null): string | null => (bill_id === null ? null : (bills.get(bill_id)?.receipt_event_id ?? null));
   const goods = new Map<string, SupplierLineWire['items']>(); // 7
-  const itemNames = new Map(((ctx.branchConfig?.inventory as { items?: Array<{ stock_item_id: string; name: string }> } | undefined)?.items ?? []).map((i): [string, string] => [i.stock_item_id, i.name]));
+  const names = itemNames(ctx.branchConfig);
   for (const g of db
     .prepare(
       `SELECT e.event_id, json_extract(l.value, '$.stock_item_id') AS stock_item_id, json_extract(l.value, '$.unit_name') AS unit_name, json_extract(l.value, '$.qty_num') AS qty_num, json_extract(l.value, '$.qty_den') AS qty_den
@@ -167,7 +168,7 @@ export function supplierStatement(ctx: ReadCtx, me: string, q: SupplierStatement
     )
     .all(ids(rows.map((r) => (r.line.kind === 'delivery' || r.line.kind === 'moved_in' ? receiptOf(r.line.bill_id) : null)))) as Array<{ event_id: string; stock_item_id: string; unit_name: string; qty_num: number; qty_den: number }>) {
     const { event_id, stock_item_id, ...qty } = g;
-    goods.set(event_id, [...(goods.get(event_id) ?? []), { name: itemNames.get(stock_item_id) ?? stock_item_id, ...qty }]);
+    goods.set(event_id, [...(goods.get(event_id) ?? []), { name: names.get(stock_item_id) ?? stock_item_id, ...qty }]);
   }
 
   const undone = new Set(lines.flatMap((l) => (l.undoes_entry_id === null ? [] : [l.undoes_entry_id])));

@@ -4,12 +4,14 @@
 //   gzipped batch ≤ 512 KB (the oldest docs wait for the next tick; one doc always goes). Nothing is pending → heartbeat.
 //   Nothing before the first reset (no owner_sync_state row), nothing while reset_required, heartbeats only while
 //   unauthorized.
-//   Statements: the pending read, the results update, the status update = 3.
+//   Statements: the pending read, the results update, the status update = 3; ⚠️ 14 v0.3 P-32: with `suppliers` + 3 (its
+//   reads), + 1 when the cloud confirmed lines.
 import { promisify } from 'node:util';
 import { gzip as gzipCb } from 'node:zlib';
 import { OWNER_PUSH_MAX_DOCS } from '@pos/events';
 import type Database from 'better-sqlite3';
 import type { Clock } from '../lib/clock.js';
+import { keepSupplierAck, supplierPart } from '../suppliers/push.js';
 import type { OwnerSyncClient } from './cloud-client.js';
 import { hubTime } from '../lib/hub-time.js';
 
@@ -79,6 +81,8 @@ export interface OwnerPushDeps {
   client: OwnerSyncClient;
   /** 10 A22b, 07 v0.9.12 O-2: meta.last_backup_at { local, usb } (the pairs' own times); absent → no meta */
   lastBackupAt?: () => { local: number | null; usb: number | null };
+  /** ⚠️ 14 v0.3 P-32: the suppliers' entries go with the days */
+  suppliers?: boolean;
 }
 
 /** `open`: the open session (step 1), and whether its doc is current after step 1 (C-1: then open_as_of = now, when the cloud holds it). */
@@ -93,17 +97,24 @@ export async function pushOwnerDays(deps: OwnerPushDeps, open: { id: string | nu
   // pending or set aside it stays at the held version's time, so the cloud's E15′ turns "Data delayed" after 5 min.
   const openAsOf = open.id === null ? null : head.open_held_current === 1 ? (open.current ? now : head.open_built_at) : head.open_held_at;
   const meta = deps.lastBackupAt === undefined ? '' : `"meta":${JSON.stringify({ last_backup_at: deps.lastBackupAt() })},`;
-  const envelope = `{"hub_time":${now},"utc_offset_ms":${hubTime(deps.clock).utc_offset_ms},"generation":${head.generation},"hub_seq":${head.hub_seq},"open_business_day_id":${JSON.stringify(open.id)},"open_as_of":${JSON.stringify(openAsOf)},${meta}"docs":[`;
+  const envelope = `{"hub_time":${now},"utc_offset_ms":${hubTime(deps.clock).utc_offset_ms},"generation":${head.generation},"hub_seq":${head.hub_seq},"open_business_day_id":${JSON.stringify(open.id)},"open_as_of":${JSON.stringify(openAsOf)},${meta}`;
+  const suppliers = deps.suppliers === true ? supplierPart(deps.db, head.generation) : null;
   // The stored doc_json goes into the body as it is (no parse and re-stringify).
   const entries = pending.map(
     (r) =>
       `{"business_day_id":${JSON.stringify(r.business_day_id)},"schema_version":${r.schema_version},"doc_hash":${JSON.stringify(r.doc_hash)},"built_seq":${r.built_seq},"as_of":${r.as_of},"doc":${r.doc_json}}`,
   );
   let count = entries.length;
-  let gz = await gzip(`${envelope}${entries.join(',')}]}`);
-  while (gz.length > OWNER_PUSH_PACK_BYTES && count > 1) {
-    count -= 1;
-    gz = await gzip(`${envelope}${entries.slice(0, count).join(',')}]}`);
+  let lines = suppliers?.lines.length ?? 0;
+  const pack = (): Promise<Buffer> => {
+    const part = suppliers === null ? '' : `"suppliers":{"added":[${suppliers.added.join(',')}],"lines":[${suppliers.lines.slice(0, lines).join(',')}],"head":${JSON.stringify(suppliers.head)}},`;
+    return gzip(`${envelope}${part}"docs":[${entries.slice(0, count).join(',')}]}`);
+  };
+  let gz = await pack();
+  while (gz.length > OWNER_PUSH_PACK_BYTES && (count > 1 || lines > 1)) {
+    if (count > 1) count -= 1;
+    else lines = Math.ceil(lines / 2);
+    gz = await pack();
   }
   const sent = pending.slice(0, count);
   const answer = await deps.client.push(gz);
@@ -118,6 +129,7 @@ export async function pushOwnerDays(deps: OwnerPushDeps, open: { id: string | nu
     return;
   }
   if (answer.data.status === 'reset_required') return void setStatus('reset_required');
+  keepSupplierAck(deps.db, head.generation, answer.data.supplier_ack);
   // Results come in the order of `docs`; a reply that does not match what was sent changes nothing (as offline).
   if (answer.data.results.length !== sent.length) return void setStatus('offline');
   if (sent.length > 0) {

@@ -71,8 +71,10 @@ describe('[01b v1.13 owner 2026-11-28 Q7] cloud migration 0024_cashier_boost_ord
     // rider-role-migration.int.test.ts)
     // ⚠️ 12 v1.5 DR-5 (01b v1.21): + 1 by 0035 on each tenant with an active Owner or Manager (pause-delivery-area; its own test:
     // delivery-settings migration test)
-    expect(after['tA']).toBe(before['tA']! + 5);
-    expect(after['tB']).toBe(before['tB']! + 4);
+    // ⚠️ 14 v0.3 R-1 (01b v1.23): + 1 by 0040 on each tenant with an active Owner or Manager (manage-suppliers; its own test:
+    // suppliers-migration.int.test.ts)
+    expect(after['tA']).toBe(before['tA']! + 6);
+    expect(after['tB']).toBe(before['tB']! + 5);
     expect(after['tC']).toBe(before['tC']! + 1); // no Owner / Manager: 0035 skips it
   });
 });

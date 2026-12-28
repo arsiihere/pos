@@ -145,6 +145,9 @@ export function isLate(bill_date: string, late_after_days: number | null, today:
   return late_after_days !== null && Date.parse(`${today}T00:00:00Z`) - Date.parse(`${bill_date}T00:00:00Z`) >= late_after_days * DAY_MS;
 }
 
+/** P-1: "late after" as the owner app fills it in. */
+export const SUPPLIER_LATE_AFTER = { daily: 2, weekly: 7, monthly: 30 } as const;
+
 export interface StatementRow<L extends SupplierLine> {
   line: L;
   debt_minor: number;
