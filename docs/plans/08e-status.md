@@ -2,7 +2,7 @@
 
 Method: `docs/plans/08e-loop.md`. Lane `lane-05/inventory-08e`. The lead writes this file until `READY FOR QA`; the fixer adds the kit's state with every push until `READY FOR MERGE`.
 
-**State: READY FOR MERGE. Phase 5** (S-5, S-7: the bill of a delivery, now or later, and a check of a rate that looks wrong). Tested commit `eeaea7fb9` (`gate` 52240324329, `lane-e2e` 52240324270 green); after it the lane has only docs. The lead's turn: review, PRs, merge. Phases 1 to 4 are DONE and on `main`. Nothing runs in the restaurant yet; the trial (`08e-trial.md`) is on the owner's word. The owner approved the design and the rounding limit (Rs 100 and 2 %) on 2026-12-28.
+**State: BUILD. Phase 6** (S-6, the delivery's rate against the set price, with D-9 / E5-21), spec `08_Inventory_Costing_Spec_v1.4.9.md` §3.7, §8.8. Phases 1 to 5 are DONE and on `main` (Phase 5: PR #747, #748, 2026-12-28). The lead builds; the fixer pushes the ready D-9 commit, then waits for READY FOR QA. Nothing runs in the restaurant yet; the trial (`08e-trial.md`) is on the owner's word.
 
 | Phase | State |
 |---|---|
@@ -10,8 +10,8 @@ Method: `docs/plans/08e-loop.md`. Lane `lane-05/inventory-08e`. The lead writes 
 | 2. S-1b safe entry | DONE, on `main` |
 | 3. S-2, S-3, S-9 any item counted and received | DONE, on `main` |
 | 4. S-4 day close reminds about the count | DONE, on `main` |
-| 5. S-5, S-7 bill total, late amount, wrong rate | READY FOR MERGE |
-| 6. S-6 the delivery's rate against the set price | spec v1.4.9 READY, pictures 30 – 34 approved by the owner 2026-12-28 (`docs/design/08e/phase-6/`), the supplier's name is shown without a phone number; the build starts when Phase 5 is on `main`; it also takes D-9 (E5-21) |
+| 5. S-5, S-7 bill total, late amount, wrong rate | DONE, on `main` |
+| 6. S-6 the delivery's rate against the set price | spec v1.4.9 READY, pictures 30 – 34 approved by the owner 2026-12-28 (`docs/design/08e/phase-6/`), the supplier's name is shown without a phone number; building since 2026-12-28; it also takes D-9 (E5-21) |
 | 7. N-3 suppliers and khata | the owner's decisions are in `docs/stories/14-suppliers-khata-g1-decisions.md` (every name, date and amount in it is invented); spec 14 v0.3 READY after two review rounds; pictures 35 – 47 approved by the owner 2026-12-28 (`docs/design/08e/phase-7/`); the build (7A, then 7B) starts when Phase 6 is on `main` |
 | 8 – 11 | not started |
 
@@ -25,7 +25,7 @@ Method: `docs/plans/08e-loop.md`. Lane `lane-05/inventory-08e`. The lead writes 
 | 3 | CI green | done | `42cd30e63`: `gate` run 52213579279, `lane-e2e` run 52213579227 |
 | 4 | Chrome QA clean | done | `eeaea7fb9`: 14 of 14 bugs closed, all minor; D-9 answered, built with Phase 6. Last full round on `ce066b596`; what ran on which commit is under the bugs below |
 | 5 | Lead review | done | 2026-12-28, all of `26ab21af8..eeaea7fb9` read: no test skipped or removed; the changed expectations are the message texts, the statement counts and the migration number that E5-1 – E5-20 change; one hub migration, 0052, as the spec says; the fixes P5-01 – P5-14 are client only. What QA did not repeat on the last commit is held by its own tests, green there |
-| 6 | Merged to `main` | open | |
+| 6 | Merged to `main` | done | PR #747, then PR #748 (`ff9ca44b0`), every check green |
 
 ## Phase 5: the kit and the bugs (written by the fixer)
 
