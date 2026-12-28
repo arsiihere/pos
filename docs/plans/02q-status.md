@@ -18,7 +18,14 @@ Method: `docs/plans/02q-loop.md`. The lead writes this file until `READY FOR QA`
 
 ## QA kit (the fixer writes this part)
 
-**KIT READY, Phase 1, 29 Dec 2026. Tested commit: `11ff8bc0126e`** (later commits on the branch are docs only until the next RESTART READY). Bugs: none yet. Decisions: none yet.
+**KIT READY, Phase 1, 29 Dec 2026. Tested commit: `11ff8bc0126e`** (later commits on the branch are docs only until the next RESTART READY). Decisions: none yet.
+
+**Bugs** (29 Dec 2026, 02:00). Open, class A, B or C: none. Closed: none. Later: P1-1, P1-2.
+
+**Later: faults that `main` has too, not 02q's** (`apps/client/src/features/staff/orders` on this branch is the same as on `main`; read in the code, not run on a build of `main`)
+
+- P1-1 (minor, 02a DN-103): a line on the table sheet still reads "Ready", not "Ready at the Pass" or "With you". Cause by the code: `OrdersPart.tsx` takes the tile from the last catch-up (`shell.live.part('tables')`), so a table opened after it has another `seating_id` there and `placeOf` gives null; the box and the Serve slot read the refreshed map. Idea: `TableSheet` hands its own tile down.
+- P1-2 (minor, near 02b QR3-3): the badge on a weighed dish's menu card counts grams ("1250") and covers the name. Cause: `unitsOf` in `order-screen/cart.ts` adds the quantity; `cartCount` counts a weighed line as 1. `unitsOf` is also the stock cap, where grams are right, so the badge needs its own count.
 
 - The kit is outside the repo, started as `pos-qa kit ...`; README in its folder. "Guest opens a table" is a stand-in: it calls `openSeatingForGuest` and `submitRound` inside the hub.
 - Checked: the six devices, the owner app, the frames, a guest's table with the round in the kitchen and on paper, "I'll take it" with its answer lost, one device cut and back, reset, hub-stop and hub-start, next-day, a restart with its data.
