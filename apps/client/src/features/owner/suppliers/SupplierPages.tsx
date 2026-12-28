@@ -99,9 +99,9 @@ export function OwnerSuppliers({ api, branchId, branchIds, onBranch }: Props) {
                       <bdi>{s.name}</bdi>
                     </b>
                     <br />
-                    {s.cadence !== null && <span className="kh-sub">{cadenceText(s)}</span>} {s.late_bills > 0 && <span className="kh-red">{t('kh.late')}</span>}
+                    {s.cadence !== null && <span className="kh-sub">{cadenceText(s)}</span>} {s.late_bills > 0 && <span className="kh-red kh-own">{t('kh.late')}</span>}
                     {s.same_name && <small className="kh-wrn"> {t('kh.owner.same_name')}</small>}
-                    {!s.active && <small className="kh-sub"> {t('kh.owner.off')}</small>}
+                    {!s.active && <small className="kh-sub kh-under">{t('kh.owner.off')}</small>}
                   </span>
                   <span className="kh-li__e">
                     <Balance minor={s.balance_minor} strong />

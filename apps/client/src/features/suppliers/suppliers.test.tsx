@@ -14,10 +14,12 @@ import { bill, fakeHub, line, owed, owedView, page, PERMS, supplierShell, TODAY,
 let m: Mounted;
 let hub: FakeHub;
 beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'], now: new Date(2026, 11, 28, 14, 5) }); // a day of long ago has its year (P7-22)
   m = mount();
   window.location.hash = '#/suppliers';
 });
 afterEach(() => {
+  vi.useRealTimers();
   m.unmount();
   setLanguage('en');
   vi.restoreAllMocks();

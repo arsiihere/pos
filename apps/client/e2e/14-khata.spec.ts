@@ -32,6 +32,23 @@ const row = (id: string) => page.locator(`[data-supplier="${id}"]`);
 /** what the page says, without the marks that keep figures in place */
 const says = (sel: string, text: string) => expect.poll(async () => plain((await page.locator(sel).allInnerTexts()).join(' ')).replace(/\s+/g, ' ')).toContain(text);
 const drawer = () => kit.hub.deps.db.prepare(`SELECT expected_cash_minor FROM shifts WHERE staff_id = 'S_MGR' AND state = 'open'`).pluck().get() as number;
+/** scrolled to as a person does (a script also scrolls what a finger cannot), it is what a finger there touches */
+const reach = async (sel: string) => {
+  const el = page.locator(sel).last();
+  const size = page.viewportSize()!;
+  await page.mouse.move(size.width / 4, size.height / 2);
+  const touched = () =>
+    el.evaluate((x) => {
+      const b = x.getBoundingClientRect();
+      const top = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2);
+      return b.left >= -1 && b.right <= window.innerWidth + 1 && b.bottom <= window.innerHeight + 1 && top !== null && (x.contains(top) || top.contains(x));
+    });
+  for (let i = 0; i < 30 && !(await touched()); i += 1) {
+    await page.mouse.wheel(0, 150);
+    await page.waitForTimeout(60);
+  }
+  expect(await touched(), sel).toBe(true);
+};
 
 async function open(hash: string, lang: Lang = 'en'): Promise<void> {
   await page.goto('about:blank');
@@ -62,7 +79,11 @@ async function receive(supplier: string, qty: string, price: string, settle?: st
   await button('inventory.action.receive').click();
   await box('supplier').fill(supplier);
   await page.locator('[data-supplier-pick] li button', { hasText: supplier }).click();
-  if (isNew) await page.locator('.dlg .btn--primary').click(); // "New supplier: …" is added at once (P-19)
+  if (isNew) {
+    await page.locator('.dlg .btn--primary').click(); // "New supplier: …" is added at once (P-19)
+    await expect(page.locator('.dlg')).toHaveCount(0); // a person cannot type behind it; a script can
+    await expect(page.locator('[data-supplier-pick].is-on')).toContainText(supplier);
+  }
   await box('search.0').fill('Flour');
   await page.locator('[data-picker="0"] [data-pick]', { hasText: 'Flour' }).click();
   await box('qty.0').fill(qty);
@@ -94,7 +115,7 @@ test.beforeAll(async ({ browser }) => {
   const { settings, jurisdiction, tax_profiles } = hubBilling(entry.config);
   const billing = { ...settings, petty_cash_limit_minor: 10_000 * RS, jurisdiction, tax_profiles: tax_profiles.map((t) => ({ tax_class_id: t.tax_profile_id, name: t.tax_profile_id, taxes: t.taxes })) };
   swapBranchConfig({ ...entry, config: { ...entry.config, billing: billing as never, suppliers: SUPPLIERS as never } });
-  const d = pairDevice(kit.hub, { type: 'tablet', name: 'Khata tablet', profile: { access: 'listed', staff_ids: ['S_MGR'], screens: ['cashier', 'inventory', 'suppliers'] } });
+  const d = pairDevice(kit.hub, { type: 'tablet', name: 'Khata tablet', profile: { access: 'listed', staff_ids: ['S_MGR'], screens: ['cashier', 'inventory', 'suppliers', 'manager'] } });
   page = (await ui.screenOn(browser, baseURL, { token: d.token, device_id: d.deviceId, device_type: 'tablet' }, { viewport: SIZES.tablet })).page;
 });
 test.afterAll(async () => {
@@ -143,6 +164,29 @@ test('[T-18; P-22, P-24, P-25] under the limit it is paid; over it, it asks, and
   expect(drawer()).toBe(before - 11_000 * RS);
 });
 
+test('[T-18; P-22, 08e P7-23] on a phone the words Counter, Owner and Bank stand inside their buttons', async () => {
+  for (const lang of ['en', 'ur'] as const) {
+    await on.sizeTo(page, SIZES.tablet);
+    await openSupplier('KT', lang);
+    await on.sizeTo(page, SIZES.phone);
+    await page.locator('[data-balance]').getByRole('button', { name: tr(lang, 'kh.pay'), exact: true }).click();
+    const options = page.locator('[data-form="pay"] label:has(input[name="source"])');
+    await expect(options).toHaveCount(3);
+    const room = await options.evaluateAll((all) =>
+      all.map((x) => {
+        const words = document.createRange();
+        words.selectNodeContents([...x.childNodes].filter((n) => !(n instanceof HTMLInputElement)).at(-1)!);
+        const [a, b] = [words.getBoundingClientRect(), x.getBoundingClientRect()];
+        return Math.min(a.left - b.left, b.right - a.right);
+      }),
+    );
+    for (const px of room) expect(px, `${lang}: ${room.join(', ')}`).toBeGreaterThanOrEqual(6);
+    await page.locator('[data-form="pay"] input[name="source"][value="bank"]').check();
+    await expect(box('reference')).toBeVisible();
+  }
+  await on.sizeTo(page, SIZES.tablet);
+});
+
 test('[T-18; P-26 – P-29] the statement adds up, line by line, at every size; its text and its paper', async () => {
   await everywhere('36-statement', (lang) => openSupplier('KT', lang));
   await openSupplier('KT');
@@ -174,6 +218,15 @@ test('[T-18; P-21, P-30] the Cash desk pays what is marked, and takes its own pa
     await open('#/bills', lang);
     await expect(desk.locator('[data-supplier="KT"]')).toBeVisible();
   });
+  // P7-26: on a phone too it can be reached and tapped
+  for (const lang of ['en', 'ur'] as const) {
+    await on.sizeTo(page, SIZES.tablet);
+    await open('#/bills', lang);
+    await expect(desk.locator('[data-supplier="KT"]')).toBeAttached();
+    await on.sizeTo(page, SIZES.phone);
+    await reach('[data-desk-suppliers] [data-supplier="KT"] .btn');
+  }
+  await on.sizeTo(page, SIZES.tablet);
   await open('#/bills');
   await says('[data-desk-suppliers] [data-supplier="KT"]', 'Rs 11,000');
   await desk.locator('[data-supplier="KT"]').getByRole('button', { name: tr('en', 'kh.pay'), exact: true }).click();
@@ -189,23 +242,38 @@ test('[T-18; P-21, P-30] the Cash desk pays what is marked, and takes its own pa
   expect(drawer()).toBe(before);
 });
 
-test('[T-18; P-46, 08e P7-16, P7-18] My shift with many petty cash lines: each line and the whole shift report can be reached', async () => {
-  /** scrolled to as a person does (a script also scrolls what a finger cannot), it is what a finger there touches */
-  const reach = async (sel: string) => {
-    const el = page.locator(sel).last();
-    const size = page.viewportSize()!;
-    await page.mouse.move(size.width / 4, size.height / 2);
-    await page.mouse.wheel(0, 5_000);
-    await page.waitForTimeout(300);
-    expect(
-      await el.evaluate((x) => {
-        const b = x.getBoundingClientRect();
-        const top = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2);
-        return b.bottom <= window.innerHeight + 1 && top !== null && (x.contains(top) || top.contains(x));
+test("[T-18; P-46, 08e P7-25] Today so far in Urdu: no letter of the suppliers' rows is crossed by a line or by the next words", async () => {
+  await open('#/reports', 'ur');
+  const rows = page.locator('[data-today-suppliers] [data-supplier-day]');
+  await expect(rows.first()).toBeVisible();
+  for (const v of Object.values(SIZES)) {
+    await on.sizeTo(page, v);
+    const near = await rows.evaluateAll((all) =>
+      all.flatMap((r) => {
+        const pen = document.createElement('canvas').getContext('2d')!;
+        const lines: { top: number; bottom: number }[] = [];
+        const walk = document.createTreeWalker(r.firstElementChild!, NodeFilter.SHOW_TEXT);
+        for (let n = walk.nextNode(); n !== null; n = walk.nextNode()) {
+          const s = getComputedStyle(n.parentElement!);
+          pen.font = `${s.fontWeight} ${s.fontSize} ${s.fontFamily}`;
+          const ink = pen.measureText(n.textContent!);
+          const range = document.createRange();
+          range.selectNodeContents(n);
+          const b = range.getBoundingClientRect();
+          const base = (b.top + b.bottom) / 2 + (ink.fontBoundingBoxAscent - ink.fontBoundingBoxDescent) / 2;
+          lines.push({ top: base - ink.actualBoundingBoxAscent, bottom: base + ink.actualBoundingBoxDescent });
+        }
+        const out = lines.slice(1).flatMap((x, i) => (x.top < lines[i]!.bottom - 1 ? [`${r.textContent}: its two lines touch`] : []));
+        const end = r.getBoundingClientRect().bottom - lines.at(-1)!.bottom;
+        return end < 2 ? [...out, `${r.textContent}: ${end.toFixed(1)} px over the line`] : out;
       }),
-      sel,
-    ).toBe(true);
-  };
+    );
+    expect(near, `${v.width}`).toEqual([]);
+  }
+  await on.sizeTo(page, SIZES.tablet);
+});
+
+test('[T-18; P-46, 08e P7-16, P7-18] My shift with many petty cash lines: each line and the whole shift report can be reached', async () => {
   await on.sizeTo(page, { width: 800, height: 1280 });
   await open('#/shift');
   await expect(page.locator('.b5-tk').last()).toBeVisible();

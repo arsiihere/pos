@@ -22,9 +22,11 @@ import { fakeHub, supplierShell, TODAY, type FakeHub } from './test-fixtures';
 let m: Mounted;
 let hub: FakeHub;
 beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'], now: new Date(2026, 11, 28, 14, 5) }); // a day of long ago has its year (P7-22)
   m = mount();
 });
 afterEach(() => {
+  vi.useRealTimers();
   m.unmount();
   document.querySelectorAll('.dlg, .scrim').forEach((x) => x.remove());
 });

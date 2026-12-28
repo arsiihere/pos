@@ -1,6 +1,6 @@
 import type { InventoryDayResponse, ReceiptWire } from '@pos/events';
 import { act } from 'react';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { flush, mount, type Mounted } from '../../../test/dom';
 import { setLanguage } from '../../i18n';
 import type { Resolution } from '../staff/api';
@@ -16,8 +16,12 @@ const clean = () => {
   window.localStorage.clear();
   window.location.hash = '';
 };
-beforeEach(clean);
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'], now: new Date(2026, 11, 28, 14, 5) }); // a day of long ago has its year (P7-22)
+  clean();
+});
 afterEach(() => {
+  vi.useRealTimers();
   m?.unmount();
   m = null;
   setLanguage('en');

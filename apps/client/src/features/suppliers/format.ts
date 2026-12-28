@@ -13,10 +13,11 @@ export const named = (text: string): string => `\u2068${text}\u2069`;
 export const figure = (minor: number): string => ltr(shownRupees(Math.abs(minor)));
 /** "Rs 14,000" */
 export const rs = (minor: number): string => ltr(`Rs\u00a0${shownRupees(Math.abs(minor))}`);
-/** "14 Dec", on one line */
-export const day = (date: string): string => named(statementDay(date, language()).replace(' ', '\u00a0'));
+const thisDay = (): string => new Intl.DateTimeFormat('en-CA', { year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+/** "14 Dec", on one line; an old one with its year (P7-22) */
+export const day = (date: string): string => named(statementDay(date, language(), thisDay()).replaceAll(' ', '\u00a0'));
 /** what happened, as on the paper (P-42) */
-export const happened = (row: StatementTextRow): string => statementWords(row, language(), figure);
+export const happened = (row: StatementTextRow): string => statementWords(row, language(), figure, thisDay());
 
 /** P-24: "Declined by Imran." */
 export const refusedText = (no: NonNullable<LastRefused>): string => (no.why === 'declined' && no.by_name !== null ? t('kh.refused.by').replace('{name}', named(no.by_name)) : t(`kh.refused.${no.why}`));

@@ -1,4 +1,6 @@
 import type { OwnerLoweredData, OwnerStatementData, OwnerSupplierRow, OwnerSuppliersData, SupplierLineWire } from '@pos/events';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { matchOwnerRoute } from '../../../app/router';
@@ -55,6 +57,16 @@ describe('14 v0.3 P-33 the owner app: Suppliers', () => {
     expect(matchOwnerRoute('/suppliers')).toEqual({ name: 'suppliers' });
     expect(matchOwnerRoute('/suppliers/lowered')).toEqual({ name: 'suppliers_lowered' });
     expect(matchOwnerRoute('/suppliers/S1')).toEqual({ name: 'supplier', id: 'S1' });
+  });
+
+  it('[P7-24] on a phone "Late" and "Not used now" stand on lines of their own', async () => {
+    await show('list', list([sup({ late_bills: 1, active: false })]));
+    const css = readFileSync(join(import.meta.dirname, '../../../../../../packages/ui-kit/components/suppliers-14.css'), 'utf8');
+    const phone = css.slice(css.indexOf('@media (max-width: 700px)'));
+    expect(m.container.querySelector('[data-supplier="S1"] .kh-red')?.classList.contains('kh-own')).toBe(true);
+    expect(phone).toMatch(/\.kh-own \{ display: block; \}/);
+    expect([...m.container.querySelectorAll('[data-supplier="S1"] .kh-under')].map(words)).toEqual(['Not used now']);
+    expect(css).toMatch(/\.kh-under \{ display: block; \}/);
   });
 
   it('[P7-21] the internet is back: the page reads again by itself, the words about it go', async () => {
