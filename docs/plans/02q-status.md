@@ -20,7 +20,7 @@ Method: `docs/plans/02q-loop.md`. The lead writes this file until `READY FOR QA`
 
 **KIT READY, Phase 1, 29 Dec 2026. Tested commit: `05a17d55a6d6`** since 29 Dec 2026, 02:59 (before it `11ff8bc0126e`; later commits are docs only until the next RESTART READY). Decisions: none yet.
 
-**Bugs** (29 Dec 2026). Open for the fixer: none. Fixed, waits for QA: P1-4 (A, major; 05 v1.0.105 PC-1 – PC-3), P1-13 (A, minor; 02q §3.5: Split showed an empty name for a guest's round). For the lead: P1-14, P1-15, P1-18, P1-19. Closed: P1-3 (C, kit). Later: P1-1, P1-2, P1-5 – P1-12, P1-16, P1-17, P1-20.
+**Bugs** (29 Dec 2026). Open for the fixer: none. Fixed, waits for QA: P1-4 (A, major; 05 v1.0.105 PC-1 – PC-3), P1-13 (A, minor; 02q §3.5: Split showed an empty name for a guest's round). For the lead: P1-14, P1-15, P1-18, P1-19. Closed: P1-3 (C, kit). Later: P1-1, P1-2, P1-5 – P1-12, P1-16, P1-17, P1-20. A later task: P1-21.
 
 **FOR THE LEAD: P1-14, which rule wins?** Kamran (takes orders anywhere, no manager) joins R2, a guest's table that nobody holds but that is assigned to Owais, who is not signed in. The list offers it as "Nobody's table"; the hub then refuses: "R2 is Owais's table". 02q H-3 lets Kamran claim R2 and pass as its holder; 02a R23 / T6 (`r23Offender` in `merge-tables.ts`) still wants the force right for a table assigned to somebody else. Nothing changes on a refused join. Either H-3 wins (hub), or the list marks the table and the text names a manager (client). Nothing done yet.
 
@@ -74,6 +74,7 @@ Server: created 29 Dec 2026; next the sign-ins (`docs/runbooks/qr-server.md` §2
 **Found by the two reviews and fixed:** nobody's bills missing from an order taker's bill list; nobody's tables hidden under "Mine"; a ready dish at nobody's table told nobody when no order taker was signed in (now the managers); "I'll take it" on a table somebody else was ordering at; a claim lost when my lock was on my other tablet; a handover asked for a table of nobody; corrections on a closed seating nobody took; Join and Clean without a name; the clock read twice in one order; the error codes missing from Foundation §6.2.
 
 **Carried to later tasks:**
+- 02q H-5, `TABLE_NOT_FREE.details.guest` (02a v1.1.37 says: its own task and bump). Until then a waiter with an open draft for a table that a guest just opened reads only "G5 was just seated", with Send grey (QA P1-21); the draft is kept. **For the lead:** `02q-plan.md` does not name H-5; please put it into a task.
 - Before the first writer of `TableQrCodeSet`, `GuestBillAsked`, `GuestOrdersPaused` (tasks 6, 13, 13b): their socket audience (`tables/audiences.ts`) and their audit words.
 - Task 21: "Needs you" rows of a table of nobody under Mine (its bill, its ready food).
 - Phase 3: `submitRound` gets the guest fields and its own name in the log.
