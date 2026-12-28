@@ -79,6 +79,11 @@ describe('errors', () => {
       INVENTORY_SHEET_NOT_FOUND: 404,
       INVENTORY_ENTRY_NOT_FOUND: 404,
       INVENTORY_ENTRY_REVERSED: 409,
+      // 08 v1.4.8 §9
+      INVENTORY_PRICE_CHANGED: 409,
+      INVENTORY_PRICE_LOST: 409,
+      INVENTORY_LARGE_PRICE: 422,
+      INVENTORY_BILL_MISMATCH: 422,
     };
     for (const [code, status] of Object.entries(expected)) expect(ErrorCatalogue, code).toHaveProperty(code, { status });
     expect(Object.keys(ErrorCatalogue).filter((c) => c.startsWith('INVENTORY_')).sort()).toEqual(Object.keys(expected).sort());

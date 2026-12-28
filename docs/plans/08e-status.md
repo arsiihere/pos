@@ -2,15 +2,62 @@
 
 Method: `docs/plans/08e-loop.md`. Lane `lane-05/inventory-08e`. The lead writes this file until `READY FOR QA`; the fixer adds the kit's state with every push until `READY FOR MERGE`.
 
-**State: PHASE 4 IS MERGING. Phase 4 (S-4)**, tested commit `fe914b8da`, Chrome QA clean, lead review done. PR #744 (lane to `module-02b-tk`) is merged, `c7a64e71a`; PR #745 (`module-02b-tk` to `main`) waits for its checks. Phases 1 to 3 are DONE and on `main` (PR #743, `9eeb3661b`). Nothing runs in the restaurant yet; the trial (`08e-trial.md`) is on the owner's word.
+**State: READY FOR MERGE. Phase 5** (S-5, S-7: the bill of a delivery, now or later, and a check of a rate that looks wrong). Tested commit `eeaea7fb9` (`gate` 52240324329, `lane-e2e` 52240324270 green); after it the lane has only docs. The lead's turn: review, PRs, merge. Phases 1 to 4 are DONE and on `main`. Nothing runs in the restaurant yet; the trial (`08e-trial.md`) is on the owner's word. The owner approved the design and the rounding limit (Rs 100 and 2 %) on 2026-12-28.
 
 | Phase | State |
 |---|---|
 | 1. S-1a screen design | DONE, on `main` |
 | 2. S-1b safe entry | DONE, on `main` |
 | 3. S-2, S-3, S-9 any item counted and received | DONE, on `main` |
-| 4. S-4 day close reminds about the count | QA clean, ready for merge |
-| 5 – 10 | not started |
+| 4. S-4 day close reminds about the count | DONE, on `main` |
+| 5. S-5, S-7 bill total, late amount, wrong rate | READY FOR MERGE |
+| 6. S-6 the delivery's rate against the set price | spec v1.4.9 READY, pictures 30 – 34 approved by the owner 2026-12-28 (`docs/design/08e/phase-6/`), the supplier's name is shown without a phone number; the build starts when Phase 5 is on `main`; it also takes D-9 (E5-21) |
+| 7. N-3 suppliers and khata | the owner's decisions are in `docs/stories/14-suppliers-khata-g1-decisions.md` (every name, date and amount in it is invented); the stories are being attacked, then spec, then pictures |
+| 8 – 11 | not started |
+
+## Phase 5: DONE list
+
+| # | Needs | State | Proof |
+|---|---|---|---|
+| 1 | Spec READY | rounds 1 (4 MAJOR, 8 MINOR) and 2, the last (4 MAJOR, 7 MINOR), fixed; READY | `docs/specs/08_Inventory_Costing_Spec_v1.4.8.md` Part D §3.6, §8.7 |
+| 1a | Pictures approved by the owner | approved 2026-12-28; a change after this is a new decision, not a bug | `docs/design/08e/phase-5/` |
+| 2 | Built with TDD | done: tests #72 – #82; a fresh reviewer found no BLOCKER or MAJOR, 5 MINOR, all fixed | domain `bill.test.ts`; hub `bills.int.test.ts`; client `Bills.test.tsx`, `bill.test.ts`; browser `e2e/08-inventory-d.spec.ts` (three sizes, en and ur). Screens compared with pictures 21 to 29 by the lead |
+| 3 | CI green | done | `42cd30e63`: `gate` run 52213579279, `lane-e2e` run 52213579227 |
+| 4 | Chrome QA clean | done | `eeaea7fb9`: 14 of 14 bugs closed, all minor; D-9 answered, built with Phase 6. Last full round on `ce066b596`; what ran on which commit is under the bugs below |
+| 5 | Lead review | done | 2026-12-28, all of `26ab21af8..eeaea7fb9` read: no test skipped or removed; the changed expectations are the message texts, the statement counts and the migration number that E5-1 – E5-20 change; one hub migration, 0052, as the spec says; the fixes P5-01 – P5-14 are client only. What QA did not repeat on the last commit is held by its own tests, green there |
+| 6 | Merged to `main` | open | |
+
+## Phase 5: the kit and the bugs (written by the fixer)
+
+- **KIT READY, 2026-12-28, tested commit `42cd30e63`** (`gate` 52213579279, `lane-e2e` 52213579227 green). No bug and no decision yet; new bugs are P5-01, …, new decisions start at D-9.
+- **The update on Phase 4's data** (`fe914b8da` to `42cd30e63`, migration 0052): every sheet, day, Live stock quantity, cost, last delivery, move and count of the hub and every table of the cloud are the same; only the new fields came. The same on copies of four older databases (up to 17 days, 12 sheets, 34 deliveries, 8 undone), to the last digit. The 3 old deliveries without a price stand under Deliveries, "Amount missing (3)".
+- **The data:** 24 deliveries, 8 with an amount missing: every kind of `08e-prompt-fixer.md` step 1. The fixer's own sum of today's cost equals the hub's for 6 items, and for 3 of them also after a late amount.
+- **Proved by taps in the kit:** 24 of 24: the row and both tabs, a late amount, a lost answer of it (one entry), a closed sheet that stays, "Sure?" on a rate, the refused delivery with and without the button. 5 of 5: a person who may not receive, and an amount with no day open.
+- Kit only (class C, done): "Lose the next answer" did not know the new command; it does now.
+- **First push of fixes, 2026-12-28: P5-01 to P5-06, all class A, all MINOR**, a failing test first for each. No decision open.
+  - P5-01 "Type the amount or the bill total." goes when any amount, rate or the total is typed (E5-14, E5-17).
+  - P5-02 Back and Save from "All" return to "All", as far as it was open; Back at the card one came from, Save at the green line on top (E5-16, E5-17).
+  - P5-03 "No rate: Bay leaves." without "The others make ..." when no other item has an amount; one new text, its Urdu to confirm (E5-14).
+  - P5-04 The box of a bill total stays while another total is typed, also with one item left (E5-14, E5-18).
+  - P5-05 An amount stays in one piece with its "Rs" and its unit, in the saved line and the questions (E5-15, E5-17).
+  - P5-06 A long item name is whole beside its rate on 800 x 1280; "Change" goes under it (E5-13).
+- **Second push of fixes, 2026-12-28: P5-07 to P5-11, all class A, all MINOR.** No decision open. QA's first full round is done: 11 bugs, none about stock, cost or a closed sheet.
+  - P5-07 The correction page and its button have the Urdu words of picture 26, "صحیح مقدار لکھیں" (E5-18).
+  - P5-08 A question in Urdu has no needless scrollbar (E5-15).
+  - P5-09 Opening Receive shows the last delivery as it is now, also one saved on another device; before, the grey rate could be old and a right bill read as different (E5-11, E5-13, S1b-9).
+  - P5-10, P5-11 On the phone "Add amount" stands under the text of Close sheet; its words and those of "Rounded by the seller" and "Take back" are in the middle (E5-19, E5-14; pictures 29, 22b).
+- CI of `4727e76dd`: `gate` 52222468278 green; `lane-e2e` 52222468248 cancelled by its 30 min limit, no test failed: on one runner (tablet-landscape 3/5) the checkout of the code took 21 min. Not re-run; the second push runs the whole set again.
+- **`aeb59efea` in the kit** (`gate` 52226601684, `lane-e2e` 52226601714 green): the fixer's taps again 24 of 24 and 5 of 5; QA CLOSED P5-01 to P5-11 on it.
+- **Third push of fixes, 2026-12-28: P5-12, P5-13 and QA's 26b, class A, MINOR.** No decision open.
+  - P5-12 The way back of a delivery's page names the page it goes to: "Deliveries", "Close sheet", else "Inventory" (S1a-7).
+  - P5-13 A weight stays in one piece with its unit in every line that names an item: Today's entries, Undo, the cards, Close sheet (S1a-14).
+  - 26b "Chicken was not counted on 9 Dec" goes when that item is taken out, as P5-01 (E5-20).
+- **`ce066b596` in the kit** (`gate` 52233636121, `lane-e2e` 52233636104 green): QA CLOSED P5-12 and P5-13, 26b passes; **QA's full round is done** (scenarios 1 to 31, own 32 to 54): one new bug, P5-14, and one question, D-9.
+- **Fourth push, 2026-12-28: P5-14, class A, MINOR.** The red line and box go when the unit is put right, in Receive, Transfer in, Waste and a correction (S1a-8).
+- **QA CLEAN, 2026-12-28, tested commit `eeaea7fb9`.** P5-01 to P5-14 closed, all class A and MINOR; none about stock, cost or a closed sheet.
+  - **What ran on which commit:** the full round (scenarios 1 to 31, own 32 to 54) on `ce066b596`. Between it and `eeaea7fb9` one function of product code changed (`valueAt` in `apps/client/src/features/inventory/forms.ts`: when a red line goes). On `eeaea7fb9` QA ran P5-14 in its four forms, a delivery, a correction, a waste and a late amount with a bill total (800 English, 390 Urdu), and the fixer his taps, 24 of 24 and 5 of 5. Not repeated by QA there: rounding, Save anyway, "Sure?", two tablets, lost answers, the refused delivery, closing and the next morning, rights, the pictures.
+  - **Known until Phase 6:** a person with "Receive stock: Never" can still correct a delivery through Undo (D-9). E5-21 is written with its tests, not on the lane; it is pushed when Phase 5 is on `main`.
+- **Class B: D-9, ANSWERED by the owner 2026-12-28, (a).** Their words: "only a person who may receive stock can correct a delivery's amount or quantity. Undo alone stays as it is today." The rule is **E5-21** in `08_Inventory_Costing_Spec_v1.4.8.md` (S19, test #82a): `ReverseInventoryEntry` with a `replacement` of a delivery or a transfer also needs `receive-stock`, own entry too, else `403 PERMISSION_DENIED { reason: 'may_not_receive' }`; the screen does not show "Enter the correct amount" to that person there. Undo alone and a waste correction do not change. **Moved to Phase 6 by the owner, 2026-12-28, so that Phase 5 does not wait for it.** The fixer has it ready with its tests and pushes it as one commit after Phase 5 is on `main`; Phase 6's QA re-tests it with Nida. Phase 5 is judged on `eeaea7fb9`.
 
 ## Phase 4: DONE list
 
@@ -22,8 +69,8 @@ Method: `docs/plans/08e-loop.md`. Lane `lane-05/inventory-08e`. The lead writes 
 | 2a | Code read by a fresh agent | 0 BLOCKER, 0 MAJOR, 5 MINOR | all fixed: a refused day is asked for once; the reminder reads one day's counts, not every day's; two days on one date are told apart; an open Undo does not cover the count; three missing test cases |
 | 3 | CI green | done | `fe914b8da`: `gate` run 52188918696 success, `lane-e2e` run 52188918751 success |
 | 4 | Chrome QA clean | done | `fe914b8da`: 9 of 9 bugs closed, all minor. Last full round on `8b5409b37`; what ran on which commit is under the bugs below |
-| 5 | Lead review | open | |
-| 6 | Merged to `main` | open | |
+| 5 | Lead review | done | see the Phase 4 notes below |
+| 6 | Merged to `main` | done | PR #744 (`c7a64e71a`), PR #746 (`26ab21af8`), PR #745 (`884119ed9`), all checks green |
 
 ## Phase 3: DONE list
 
@@ -263,10 +310,8 @@ None of D-1 to D-7 needs a hub change. The hub change of this phase is P1-32 alo
 - 07 (owner D-8): over several days the owner app weighs each day's recipe percentage by its whole revenue, the delivery charge included; exact for one day, a fraction of a point off over several. Needs a food-only revenue in the day document.
 - **Phases 5 and 7** (owner, 2026-12-27): a delivery that was refused because its day ended, and was already in that night's count, must not be entered again. Then its bill is recorded nowhere: 20 kg at Rs 700 is Rs 14,000 missing from cost and khata. There must be a way to record the bill without adding stock.
 - 08 (P4-01): an item made "Count daily" in the middle of a day could say "from tomorrow" on the count page instead of counting in "N of M" (needs a field of `inventory-day` and a new text).
-- App-wide, its own task: on an upright tablet Close the day is too narrow; in Urdu "Close this shift" runs out of its line (seen in Phase 4, older than it).
 - App-wide, its own task (owner, 2026-12-26): on a phone the empty alert band takes about a third of the screen, so Count shows one item at a time. The owner wants the band thin when there is no alert.
 - 10: a stop of the hub can take up to 30 s when a browser holds a connection it never used (Node waits for it; the launcher then ends the hub; no data is lost).
 - Seen by Chrome QA in Phase 3, no bugs of this phase: the count's unit starts on the last unit used on that tablet, so after eggs were received in dozens a count of 463 typed there means 5,556 (as S1a-5 says); after only an amount in a recipe changed, the next sheet can show one small difference (E3-6).
 - Seen by Chrome QA outside Inventory: owner app, Recipes list on a phone: "Version 1" lies over the dish name and price; Stock items list: the "A-item" tag looks like a box to type in; after a fresh sign-in the Dashboard names branches "...VEVJ"; hub admin, Food cost is blank when its sign-in has run out, until a reload.
 - Urdu to confirm: "کم از کم 1 کلو کم استعمال ہوا" has "کم" three times, right but slow to read.
-- Manager tools, "Close the day" at 800 x 1280 in English: the text runs out of its button (Chrome QA, outside Inventory).

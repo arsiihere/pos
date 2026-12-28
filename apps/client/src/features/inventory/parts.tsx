@@ -55,11 +55,28 @@ export function Priced({ text, price }: { text: string; price: string }) {
 }
 
 /** S1a-8: the state of the last send, in words. */
+/**
+ * a line with money or weights in it: each stays whole, "Rs" and unit with their number (QA P5-05, P5-13). An amount
+ * stands in its own direction; with a unit it keeps the line's order.
+ */
+export function Moneyed({ text }: { text: string }) {
+  return (
+    <>
+      {text.split(/(Rs [\d,.]*\d(?: ?\/ ?[^\s.,،۔]+)?|\d[\d,.]* (?:kg|g|L|ml|pieces|piece|عدد)(?![A-Za-z]))/).map((x, i) => {
+        if (i % 2 === 0) return x;
+        return x.includes('/') || !x.startsWith('Rs ') ? <span key={i} className="inv-price">{x}</span> : <bdi key={i} className="inv-price">{x}</bdi>;
+      })}
+    </>
+  );
+}
+
 export function StateLine({ tone, text, className }: { tone: 'ok' | 'danger' | 'warn'; text: string; className?: string }) {
   return (
     <div className={`msg c-${tone} inv__msg${className === undefined ? '' : ` ${className}`}`} role={tone === 'danger' ? 'alert' : 'status'}>
       <Ico name={tone === 'ok' ? 'checkc' : 'warn'} />
-      <span>{text}</span>
+      <span>
+        <Moneyed text={text} />
+      </span>
     </div>
   );
 }
@@ -127,7 +144,7 @@ export function Page({ title, onBack, backLabel = t('inventory.title'), busy = f
 
 /** an entry's items: each name and each amount in its own direction, the line in the page's (S1a-14, QA P1-09) */
 export function Summary({ text, names }: { text: string; names: readonly string[] }) {
-  return <>{summaryBits(text, names).map((b, i) => (i % 4 === 1 || i % 4 === 3 ? <bdi key={i}>{b}</bdi> : b))}</>;
+  return <>{summaryBits(text, names).map((b, i) => (i % 4 === 1 || i % 4 === 3 ? <bdi key={i} className={i % 4 === 3 ? 'inv-price' : undefined}>{b}</bdi> : <Moneyed key={i} text={b} />))}</>;
 }
 
 /**
@@ -179,6 +196,7 @@ export function FormDialog({
   error,
   cancel,
   onCancel = onClose,
+  cancelOff = false,
   submit,
   busy = false,
   lost = false,
@@ -191,6 +209,8 @@ export function FormDialog({
   cancel: string;
   /** the second button: what was typed is dropped */
   onCancel?: () => void;
+  /** ⚠️ 08 v1.4.8 E5-15: it sends too */
+  cancelOff?: boolean;
   submit: ReactNode;
   /** a send runs: nothing closes the dialog */
   busy?: boolean;
@@ -208,7 +228,9 @@ export function FormDialog({
       <Dialog sheet={shell.phone || shell.portrait} labelledBy={id} onClose={close} className="dlg--w inv-dlg">
         <div className="dlg__h">
           <div className="dlg__t">
-            <h2 id={id}>{title}</h2>
+            <h2 id={id}>
+              <Moneyed text={title} />
+            </h2>
           </div>
           <CloseX onClose={close} />
         </div>
@@ -220,7 +242,7 @@ export function FormDialog({
           {!canSend && <HubAway />}
           <EntryFirst />
           <div className="acts">
-            <button type="button" className="btn" disabled={busy} onClick={onCancel}>
+            <button type="button" className="btn" disabled={busy || cancelOff} onClick={onCancel}>
               {cancel}
             </button>
             {submit}
@@ -368,6 +390,29 @@ export function LargeDialog({ name, qty, max, disabled = false, onCancel, onConf
   return (
     <FormDialog title={t('inventory.large.title')} onClose={onCancel} error={null} cancel={t('common.cancel')} submit={<SendButton label={t('inventory.large.confirm')} busy={false} running={false} disabled={disabled} onClick={onConfirm} />}>
       <Msg tone="warn" icon="warn" text={fillLine(t('inventory.large.body'), { name, qty, max })} />
+    </FormDialog>
+  );
+}
+
+/** ⚠️ 08 v1.4.8 E5-14, E5-15, E5-17: a question whose careful answer comes first; the other one sends what stands */
+export function AskDialog({ title, text, yes, back, disabled = false, onYes, onBack }: { title: string; text?: string; yes: string; back: string; disabled?: boolean; onYes: () => void; onBack: () => void }) {
+  const canSend = useCanSend();
+  const { waiting } = useContext(EntrySlot);
+  return (
+    <FormDialog
+      title={title}
+      onClose={onBack}
+      error={null}
+      cancel={yes}
+      onCancel={onYes}
+      cancelOff={disabled || waiting || !canSend}
+      submit={
+        <button type="button" className="btn btn--primary" onClick={onBack}>
+          {back}
+        </button>
+      }
+    >
+      {text !== undefined && <p className="inv-dlg__p"><Moneyed text={text} /></p>}
     </FormDialog>
   );
 }

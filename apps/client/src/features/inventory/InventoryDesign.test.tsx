@@ -301,13 +301,14 @@ describe('[08e #38] pages, drafts, picker (S1a-3 – S1a-5, S1a-7)', () => {
     expect($('.inv-dlg__f')!.textContent).toContain('Write why');
     setValue(field('undo-note'), 'typed wrong');
     expect($('.inv-dlg__f')!.textContent).not.toContain('Write why');
+    // ⚠️ Changed by 08 v1.4.8 E5-18: a receipt's correction is a page, filled with the receipt
     press(en['inventory.undo.correct'], '[role="dialog"]');
-    pick(0, 'BEEF');
+    await flush();
     setValue(field('qty.0'), 'abc');
-    press('Undo', '[role="dialog"]');
-    expect($('.inv-dlg__f')!.textContent).toContain('Beef: enter a number');
+    press('Save');
+    expect(line()).toContain('Paye: enter a number');
     expect(bad()).toEqual(['qty.0']);
-    press('Cancel', '[role="dialog"]');
+    press('Cancel');
     // the count: the line goes with the mark
     setValue(field('count.BEEF'), 'abc');
     m!.click($('.inv__save'));
@@ -935,12 +936,14 @@ describe('[08e #44] owner decisions of QA round 1 (S1a-15)', () => {
     press('Cancel');
     m!.click($('.inv__undo'));
     setValue(field('undo-note'), 'typed wrong');
+    // ⚠️ Changed by 08 v1.4.8 E5-18: a receipt's correction is a page; its search row comes after the receipt's own
     press(en['inventory.undo.correct'], '[role="dialog"]');
-    pick(0, 'EGGS');
-    setValue(field('unit.0'), 'piece');
-    setValue(field('qty.0'), '2.5');
-    await save('[role="dialog"]');
-    expect($('.inv-dlg__f')!.textContent).toContain('Eggs: whole pieces only');
+    await flush();
+    pick(1, 'EGGS');
+    setValue(field('unit.1'), 'piece');
+    setValue(field('qty.1'), '2.5');
+    await save();
+    expect(line()).toContain('Eggs: whole pieces only');
     expect([hub.sent('transfer'), hub.sent('waste'), hub.sent('reverse')]).toEqual([[], [], []]);
   });
 

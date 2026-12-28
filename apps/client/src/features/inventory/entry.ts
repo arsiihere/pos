@@ -1,13 +1,13 @@
 import type { InventoryDayResponse, RecordCountRequest } from '@pos/events';
 import { qtyStockUnits } from '@pos/domain';
 import type { HubError, HubResult } from '../../api/hub-admin';
-import type { CountDraft, FormDay, OpenForm } from './draft';
+import type { CountDraft, FormDay, OpenForm, ReceiveForm } from './draft';
 
 // 08 v1.4.5 §8.4 S1b-6 – S1b-11 (T5-11): the one entry a tablet stores before it sends a command of this screen, and the
 // notice of a refused one. Both are per branch, not per person or device: they outlive a sign-out, a restart and a new
 // pairing. Browser storage; a store that fails keeps them in the page's memory.
 
-export type EntryCmd = 'receive' | 'transfer' | 'waste' | 'reverse' | 'count' | 'close';
+export type EntryCmd = 'receive' | 'transfer' | 'waste' | 'reverse' | 'count' | 'close' | /** ⚠️ 08 v1.4.8 E5-17, E5-20 */ 'price' | 'bill';
 
 export interface Entry {
   command_id: string;
@@ -39,6 +39,8 @@ export interface Refused {
   name: string;
   at: number;
   items: Entry['items'];
+  /** ⚠️ 08 v1.4.8 E5-20: a receive, as typed: its bill may still be saved, by whoever signs in */
+  form?: ReceiveForm;
 }
 
 /** the day an entry belongs to */

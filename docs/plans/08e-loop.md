@@ -18,16 +18,24 @@ Owner method, 26 December 2026. Every session on 08e reads this file first. Rule
 | 5 | S-5, S-7 | Bill total, late amount, wrong-rate check | T3, T2-11 |
 | 6 | S-6 | Delivery rate against the set price; dearer and cheaper | T2 |
 | 7 | N-3 | Suppliers and khata | stories and rules first, agreed by the owner; T3-12 |
-| 8 | N-1 | Opening and closing lists | T4 |
-| 9 | N-2 | Batch entry | stories and rules first, agreed by the owner |
-| 10 | N-9 | One item into many: a whole chicken becomes legs, thighs and chest | stories and rules first, agreed by the owner |
+| 8 A | PO-1 to PO-7 (with N-7 and N-6) | Purchase orders: make one and send it | `docs/stories/08f-purchase-orders.md`, R1 to R24 |
+| 8 B | PO-8 to PO-10, PO-14, PO-15 | Purchase orders: match what comes to the order | the same |
+| 8 C | PO-11 to PO-13 | Purchase orders: what they teach | the same |
+| 9 | N-1 | Opening and closing lists | T4 |
+| 10 | N-2 | Batch entry | stories and rules first, agreed by the owner |
+| 11 | N-9 | One item into many: a whole chicken becomes legs, thighs and chest | stories and rules first, agreed by the owner |
 
 **Order and stops (owner, 2026-12-27):**
 
 - **Phase 3 ends with a stop:** the owner tries it with real staff in the restaurant for 2 to 3 days. The lead prepares a one-page plan for that trial: how to install it safely, what the staff does each day, what to write down. Phase 4 starts when the owner says so. **2026-12-27:** the owner starts Phase 4 before the trial, because nothing runs in the restaurant yet; the trial keeps its plan (`08e-trial.md`) and waits for the owner's word.
-- **Phases 7, 9 and 10** do not start before their stories and rules are written and the owner has agreed.
-- **Phase 7:** ask the owner for the khata decisions file first. It holds real supplier names and debts: it never goes into this public repo, only a cleaned version does.
-- **Phase 10** also covers: the sheet names the part that is short, not only the chicken; and the same part can be bought separately too.
+- **Phases 7, 10 and 11** do not start before their stories and rules are written and the owner has agreed.
+- **Phase 7 (owner, 2026-12-28):** the khata decisions are in `docs/stories/14-suppliers-khata-g1-decisions.md`, the owner's cleaned version. First attack the stories, then the spec, then pictures for the owner's OK. The real register holds real supplier names and debts: it never goes into this public repo, only a cleaned version does.
+- **Phase 8 (owner, 2026-12-28):** purchase orders, after the khata, in the three parts above; each part is merged before the next starts. First a fresh session attacks the stories and rules (missing cases, wrong sums, two tablets, no internet, a forgotten order, a changed recipe, a pack that does not divide), then the spec, then pictures for the owner's OK, then the build. The owner's decisions stand under "Faislay" in the stories file and are not asked again; only a new business question goes to the owner, with a rupee example.
+- **What Phase 8 means for the phases before it (nothing is built twice, and no field for it is added before Phase 8):**
+  - **Phase 5:** no change. Lines of a receipt have their own number (R11), the price check stays the only one (R12), an order's receipt is a plain receipt (R20).
+  - **Phase 6:** T2-12 compares a delivery with the one before it. By R16 another supplier's delivery is not "dearer": compare with the same supplier's last one, or name both suppliers.
+  - **Phase 7:** its list of suppliers is the only one (R13). Goods paid from petty cash or the counter make no debt and leave the drawer once (R21), so a receipt alone must not become a debt nobody can take back; one amount never counts both as goods and as an expense, and what is joined is never more than the payment or the bill (R22).
+- **Phase 11** also covers: the sheet names the part that is short, not only the chicken; and the same part can be bought separately too.
 - **N-11** (goods to another branch) comes before a second branch uses this system.
 - **S-8** (shortage on the owner's phone) is not dropped: the owner decides its place after the Phase 3 trial.
 
@@ -44,7 +52,7 @@ A phase is **DONE** when all of these are true, each with its proof in the statu
 
 1. When a phase is DONE and merged to `main`, the lead starts the next one without asking. Never before that.
 2. For each phase the lead updates `docs/plans/08e-prompt-fixer.md` and `docs/plans/08e-prompt-qa.md`, so the fixer and QA on the server go on by themselves.
-3. The lead stops for the owner only at: pictures of a new or changed screen, before it is built; a business decision (money, policy, legal, anything irreversible); the trial after Phase 3; the stories of Phases 7, 9 and 10.
+3. The lead stops for the owner only at: pictures of a new or changed screen, before it is built; a business decision (money, policy, legal, anything irreversible); the trial after Phase 3; the stories of Phases 7, 10 and 11.
 4. One line to the owner when a phase is merged, and one when the next one starts.
 5. **Merging:** the lead opens and merges the PRs lane → `module-02b-tk`, then `module-02b-tk` → `main`, for every phase that is DONE. The lead's own review comes first, all checks are green on the PR, merge commit, never squash, no `--admin`, no branch deleted. One line to the owner before each merge to `main`, then on without waiting. Only the lead merges; the fixer and QA are locked on the server. If a merge is refused, the owner is told in one line; the lead never changes `.claude/settings.json`.
 6. **A merge to `main` is not an install.** Nothing goes to the restaurant until the owner says so.

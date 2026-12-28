@@ -1,3 +1,5 @@
+import type { ReceiptWire } from '@pos/events';
+import type { FormItem } from './forms';
 import type { WasteReason } from './qty';
 
 // 08 v1.4 Part D §6 ("the screen keeps typed, unsent values in localStorage per (branch, business_day_id, staff) as
@@ -9,7 +11,12 @@ export interface Line {
   unit: string;
   qty: string;
   pieces: string;
+  /** the amount of the whole line, as typed */
   price: string;
+  /** ⚠️ 08 v1.4.8 E5-13: the rate as typed; only one of `rate` and `price` is ever typed, the other is worked out */
+  rate?: string;
+  /** ⚠️ 08 v1.4.8 E5-18: the receipt's line this row was filled from */
+  from?: number;
   /** ⚠️ 08 v1.4.4 S1a-4: text typed in the item's search and not picked yet */
   search?: string;
 }
@@ -30,15 +37,24 @@ type Sent = { sent?: string | undefined; day?: FormDay | null };
 
 export type MoveForm = Sent &
   (
-    | { kind: 'receive'; supplier: string; lines: Line[] }
+    | { kind: 'receive'; supplier: string; lines: Line[]; /** ⚠️ 08 v1.4.8 E5-14 (./bill.ts) */ total?: string | undefined; rounded?: string | undefined }
     | { kind: 'transfer'; from: string; lines: Line[] }
     | { kind: 'waste'; stage: 'raw' | 'cooked'; line: Line; reason: WasteReason | null; note: string }
   );
 
 /** §8.1 Undo entry: a note, and the optional "Enter the correct amount" form that becomes the replacement. */
-export type UndoForm = Sent & { kind: 'undo'; event_id: string; entry_type: string; summary: string; note: string; correct: MoveForm | null };
+export type UndoForm = Sent & { kind: 'undo'; event_id: string; entry_type: string; summary: string; note: string; correct: MoveForm | null; /** ⚠️ 08 v1.4.8 E5-18: the receipt a correction was filled from */ receipt?: ReceiptWire; /** opened under Deliveries: of any day, so in the slot of the bills */ apart?: true };
 
-export type OpenForm = MoveForm | UndoForm;
+export type ReceiveForm = Extract<MoveForm, { kind: 'receive' }>;
+/** ⚠️ 08 v1.4.8 E5-17: a receipt's amounts */
+export type PriceForm = Sent & { kind: 'price'; receipt: ReceiptWire; goods: ReceiveForm; note: string };
+/** ⚠️ 08 v1.4.8 E5-20: only the bill of goods that night's count held; `of` = the refused entry */
+export type BillForm = Sent & { kind: 'bill'; of: string; night: FormDay; /** that night's items, for a tablet with no day open */ items: FormItem[]; goods: ReceiveForm };
+
+export type OpenForm = MoveForm | UndoForm | PriceForm | BillForm;
+/** the forms of no day (E5-16, E5-20): in their own slot, `BillsDraft` */
+export type ApartForm = UndoForm | PriceForm | BillForm;
+export const isApart = (f: OpenForm): boolean => f.kind === 'price' || f.kind === 'bill' || (f.kind === 'undo' && f.apart === true);
 
 export interface Draft {
   counts: Record<string, CountDraft>;
@@ -55,7 +71,7 @@ export const bare = (f: OpenForm): string => JSON.stringify({ ...f, sent: undefi
 
 export const EMPTY_DRAFT: Draft = { counts: {}, form: null, undo: null, kept: {} };
 
-export const keptKey = (f: OpenForm): string => (f.kind === 'undo' ? `undo:${f.event_id}` : f.kind);
+export const keptKey = (f: OpenForm): string => (f.kind === 'undo' ? `undo:${f.event_id}` : f.kind === 'price' ? `price:${f.receipt.event_id}` : f.kind === 'bill' ? `bill:${f.of}` : f.kind);
 
 const DRAFT_KEY = 'pos.inventory.draft';
 const UNIT_KEY = 'pos.inventory.unit';
@@ -75,7 +91,7 @@ export function loadDraft(key: string): Draft {
     const copies = [undo, form !== null && form.kind !== 'undo' && form.day === undefined ? form : null].flatMap((f) => (f === null ? [] : [keptKey(f)]));
     return {
       counts: v.counts !== null && typeof v.counts === 'object' ? v.counts : {},
-      form: form !== null && form.kind !== 'undo' ? form : null,
+      form: form !== null && form.kind !== 'undo' ? (form as MoveForm) : null,
       undo,
       kept: v.kept !== null && typeof v.kept === 'object' ? Object.fromEntries(Object.entries(v.kept).filter(([k]) => !copies.includes(k))) : {},
     };
@@ -87,6 +103,31 @@ export function loadDraft(key: string): Draft {
 export function saveDraft(key: string, d: Draft): void {
   try {
     if (Object.keys(d.counts).length === 0 && d.form === null && d.undo === null && Object.keys(d.kept).length === 0) window.localStorage.removeItem(key);
+    else window.localStorage.setItem(key, JSON.stringify(d));
+  } catch {
+    /* private window or a full store: the typed values stay on screen only */
+  }
+}
+
+/** ⚠️ 08 v1.4.8 E5-16 – E5-20: the forms about a delivery's bill, per (branch, staff): they stand with no day open too */
+export interface BillsDraft {
+  form: PriceForm | BillForm | null;
+  undo: UndoForm | null;
+  kept: Record<string, ApartForm>;
+}
+export const EMPTY_BILLS: BillsDraft = { form: null, undo: null, kept: {} };
+export const billsKey = (branchId: string, staffId: string): string => `pos.inventory.bills.${branchId}.${staffId}`;
+export function loadBills(key: string): BillsDraft {
+  try {
+    const v = JSON.parse(window.localStorage.getItem(key) ?? 'null') as Partial<BillsDraft> | null;
+    return v === null || typeof v !== 'object' ? EMPTY_BILLS : { form: v.form ?? null, undo: v.undo ?? null, kept: v.kept ?? {} };
+  } catch {
+    return EMPTY_BILLS;
+  }
+}
+export function saveBills(key: string, d: BillsDraft): void {
+  try {
+    if (d.form === null && d.undo === null && Object.keys(d.kept).length === 0) window.localStorage.removeItem(key);
     else window.localStorage.setItem(key, JSON.stringify(d));
   } catch {
     /* private window or a full store: the typed values stay on screen only */

@@ -74,6 +74,11 @@ export async function layout(page: Page, what: string, foot?: string): Promise<v
           if (wide > room) out.push(`cut count "${text}" in ${el.name}: ${wide} of ${room} px at ${hint.fontSize}`);
         }
       }
+      // QA P5-08: a dialog with nothing hidden has no scrollbar (a few px of an Urdu line below its last line)
+      if (root.matches('.inv-dlg')) for (const el of root.querySelectorAll<HTMLElement>('.dlg__body')) {
+        const under = el.scrollHeight - el.clientHeight;
+        if (under > 0 && under < 24) out.push(`a scrollbar for ${under} px in the dialog`);
+      }
       if (root.matches('.inv-dlg')) for (const el of root.querySelectorAll<HTMLElement>('.dlg__body')) if (el.scrollWidth > el.clientWidth + 1) out.push(`the dialog scrolls sideways: ${el.scrollWidth} > ${el.clientWidth}`);
       for (const el of root.querySelectorAll<HTMLElement>('button, h1, h2, h3, p, b, small, span')) {
         const s = getComputedStyle(el);

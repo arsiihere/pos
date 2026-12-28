@@ -215,6 +215,7 @@ export * from './events/hub/FiscalTokenSet.v1.js';
 
 // 08 v1.4 Part D §5.3 (S1): the inventory stream; in no engine replay list (C3)
 export * from './events/inventory/GoodsReceived.v1.js';
+export * from './events/inventory/ReceiptPriced.v1.js'; // ⚠️ 08 v1.4.8 E5-1
 export * from './events/inventory/StockTransferReceived.v1.js';
 export * from './events/inventory/WasteRecorded.v1.js';
 export * from './events/customer/parts.js'; // ⚠️ 13 v1.1 §6.0
