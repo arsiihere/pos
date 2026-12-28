@@ -1,6 +1,6 @@
 # 02q: how we work, and the phases
 
-Owner's method (28 Dec 2026), the same as 08e's (`docs/plans/08e-loop.md` on `lane-05/inventory-08e`). Every 02q session reads this file first. Rules: `docs/stories/02q-g0.md`. Spec: `docs/specs/02q_Table_QR_Spec_v1.0.md`. Tasks: `docs/plans/02q-plan.md`. State: `docs/plans/02q-status.md`.
+Owner's method (28 Dec 2026), the same as 08e's (`docs/plans/08e-loop.md` on `lane-05/inventory-08e`). Every 02q session reads this file first. Rules: `docs/stories/02q-g0.md`. Spec: `docs/specs/02q_Table_QR_Spec_v1.1.md`. Tasks: `docs/plans/02q-plan.md`. State: `docs/plans/02q-status.md`.
 
 ## 1. Phases
 

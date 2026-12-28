@@ -1,8 +1,8 @@
-# 02q Table QR ordering: build plan (spec v1.0)
+# 02q Table QR ordering: build plan (spec v1.1)
 
 Status: **in build since 28 Dec 2026 (D-51)**. PRs, merges and installs only on his word.
 
-**Spec:** `docs/specs/02q_Table_QR_Spec_v1.0.md`. **Stories:** `docs/stories/02q-stories.md` v0.9. **Pictures:** `docs/design/02q/round3/` (guest), `docs/design/02q/` (tablet, kitchen).
+**Spec:** `docs/specs/02q_Table_QR_Spec_v1.1.md`. **Stories:** `docs/stories/02q-stories.md` v0.9. **Pictures:** `docs/design/02q/round3/` (guest), `docs/design/02q/` (tablet, kitchen).
 
 ## Rules
 
