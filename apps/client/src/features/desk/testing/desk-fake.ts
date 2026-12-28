@@ -361,7 +361,8 @@ export function createFixtureDesk(o: FixtureOptions = {}): FixtureDesk {
       state: paid > 0 ? 'partly_paid' : 'open',
       total_default_minor: cash,
       paid_minor: paid,
-      due_minor: Math.max(0, cash - paid),
+      // as the hub: below 0 = to give back, at the rate it was paid
+      due_minor: paid > v.splits[0]!.totals.as_paid.total_minor ? v.splits[0]!.totals.as_paid.total_minor - paid : Math.max(0, cash - paid),
       open_total_minor: cash,
       open_paid_minor: paid,
       check_printed_at: b.asked_at,

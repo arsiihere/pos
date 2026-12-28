@@ -16,24 +16,25 @@ import { NoteField, noteNeeded, noteReady } from '../reason-note';
 // desk's own rule, the hub's RemovePayment decides); anyone else's — or a bill closed once — asks a manager (DG-5).
 // Fixing a card code = remove + add (one tap on one's own, else through a manager).
 
-export function PaymentsList({ payments, meId, ownRemovable, clock, onUndo, onFix, onAsk, kinds }: { payments: FlowPayment[]; meId: string | null; ownRemovable: boolean; kinds?: Record<string, string>; clock: (ms: number) => string; onUndo: (p: FlowPayment) => void; onFix: (p: FlowPayment) => void; onAsk: (p: FlowPayment) => void }) {
+export function PaymentsList({ payments, locked = false, meId, ownRemovable, clock, onUndo, onFix, onAsk, kinds }: { payments: FlowPayment[]; /** 02q QA P1-32: money went back out of this bill: the list shows it, nothing here is removed */ locked?: boolean; meId: string | null; ownRemovable: boolean; kinds?: Record<string, string>; clock: (ms: number) => string; onUndo: (p: FlowPayment) => void; onFix: (p: FlowPayment) => void; onAsk: (p: FlowPayment) => void }) {
   return (
     <>
       <div className="tk-sec">{dt('rm.title')}</div>
       {payments
-        .filter((p) => p.direction === 'in')
+        .filter((p) => p.direction === 'in' || locked)
         .map((p) => {
           // ⚠️ 05 v1.0.52 QA4-6 (R4-6): every card method is a card ("Card · HBL · code …"), not only the built-in id
           const card = (kinds?.[p.mode_id] ?? (p.mode_id === 'card' ? 'card' : null)) === 'card';
           const name = methodName({ mode_id: p.mode_id, name: p.mode_name, kind: kinds?.[p.mode_id] ?? null });
           const undo = ownRemovable && p.taken_by_staff_id === meId;
           return (
-            <div key={p.payment_id} className="dk-person dk-person--done" data-payment={p.payment_id}>
+            <div key={p.payment_id} className="dk-person dk-person--done" data-payment={p.payment_id} {...(p.direction === 'out' ? { 'data-given-back': '' } : {})}>
               <span className="dk-person__n">
                 <Ico n={p.mode_id === 'cash' ? 'cash' : card ? 'card' : 'qr'} />
               </span>
               <div>
                 <b>
+                  {p.direction === 'out' && `${t('billing.desk.rm.given_back')} · `}
                   {card ? (
                     <TText k="billing.desk.method_code" v={{ method: name, code: <span className="mono" dir="ltr">{p.reference ?? ''}</span> }} />
                   ) : (
@@ -50,8 +51,8 @@ export function PaymentsList({ payments, meId, ownRemovable, clock, onUndo, onFi
                   )}
                 </small>
               </div>
-              <Money m={p.amount_minor} />
-              {undo ? (
+              <Money m={p.direction === 'out' ? -p.amount_minor : p.amount_minor} />
+              {locked ? null : undo ? (
                 <button type="button" className="tk-btn dk-x-h48" data-remove-own onClick={() => onUndo(p)}>
                   <Ico n="undo" />
                   {t('billing.desk.rm.remove')}
@@ -73,7 +74,7 @@ export function PaymentsList({ payments, meId, ownRemovable, clock, onUndo, onFi
         })}
       <div className="tk-hint">
         <Ico n="shield" cls="ico ico--sm" />
-        {t('billing.desk.rm.note')}
+        {t(locked ? 'billing.desk.rm.locked' : 'billing.desk.rm.note')}
       </div>
     </>
   );

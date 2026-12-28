@@ -240,6 +240,51 @@ describe('[05 §3.5 (7), D-14] the bill costs less than the money already taken'
     expect(b.payments).toHaveLength(2);
   }, 15_000);
 
+  // 02q QA P1-32 (MAJOR, money): Remove took the Rs 597 away and left the Rs 548 given back: the desk asked Rs 597 for Rs 49
+  it('once money was given back no payment of the bill can be removed: the list shows what was given back and says why', async () => {
+    const d = await desk();
+    await overpaid(d);
+    const back = await refund(d);
+    m.click($('.dk-pay [data-refund-mode="cash"]'));
+    await flush(4);
+    m.click($('.dk-paid'));
+    await flush(16);
+    for (const again of [false, true]) {
+      if (again) {
+        await open('T9');
+        await open('T7');
+      }
+      expect($$('[data-payment]')).toHaveLength(2);
+      expect($$('[data-payment] button')).toHaveLength(0);
+      expect($('[data-given-back]')?.textContent).toContain(`Given back`);
+      expect($('[data-given-back]')?.textContent).toContain(rs(back));
+      expect(pay$()).toContain("can't be removed");
+      expect(pay$()).toContain('Nothing left to pay');
+    }
+  }, 15_000);
+
+  it('[02q QA P1-33] paid by card: the new total is the card total, and the list says Give back, never a minus', async () => {
+    const d = await desk();
+    await blockedAfterTheMoney(d, 'void_pending');
+    voided(d);
+    d.internals().bills.get('seat-T7')!.payments[0]!.mode_id = 'card';
+    d.setBlock(T7, null);
+    const total = await d.bill({ seating_id: 'seat-T7' });
+    const s = total.ok ? total.data.splits[0]!.totals : null;
+    expect(s!.digital.total_minor).not.toBe(s!.cash.total_minor);
+    await open('T9');
+    act(() => live?.());
+    await wait(2_500);
+    await open('T7');
+    expect(pay$()).toContain(rs(s!.digital.total_minor));
+    expect(pay$()).not.toContain(rs(s!.cash.total_minor));
+    expect($('.dk-paid')?.textContent).not.toContain('print'); // the paper comes with Close bill
+    const row = $$('.dk-row').find((r) => r.querySelector('.dk-id')?.textContent === 'T7')!;
+    expect(row.querySelector('[data-row-give-back]')).not.toBeNull();
+    expect(row.querySelector('.dk-row__r')?.textContent).toContain(rs(662_400 - s!.digital.total_minor));
+    expect(row.textContent).not.toMatch(/[-−]\s?Rs|Rs\s?[-−]/);
+  }, 15_000);
+
   it('the change of the first payment is still said beside it', async () => {
     const d = await desk();
     await overpaid(d, 1); // Rs 7,000 for Rs 6,624
