@@ -16,3 +16,11 @@ describe('[08 v1.4.9 E6-18; QA P6-01] "What got dearer" on the phone', () => {
     expect(phone).toContain('grid-template-columns: minmax(0, 1fr) fit-content(55%)');
   });
 });
+
+// E6-17 (QA P6-03): the line stood at the top of the page only, many screens above the card on the phone. A Chromium
+// check at 1280, 800 and 390 px: the box stays in view at the last card.
+describe('[08 v1.4.9 E6-17; QA P6-03] what was saved, or not, stays in view', () => {
+  it('the box is sticky', () => {
+    expect(/\.dp-said \{([^}]*)\}/.exec(css)?.[1] ?? '').toMatch(/position: sticky; inset-block-start: 8px;/);
+  });
+});

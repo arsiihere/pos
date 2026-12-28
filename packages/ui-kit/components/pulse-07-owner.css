@@ -316,6 +316,7 @@
 .ov-lang--hub { padding: 0 var(--space-4) var(--space-4); }
 
 /* ---------- ⚠️ 08 v1.4.9 §8.8: the owner app's Delivery prices (pictures 30 – 34) ---------- */
+.dp-said { position: sticky; inset-block-start: 8px; z-index: 2; display: flex; flex-direction: column; gap: 8px; } /* E6-17: in view wherever the page is scrolled */
 .dp { display: flex; flex-direction: column; gap: var(--space-4); }
 .dp > section { display: flex; flex-direction: column; gap: var(--space-3); min-inline-size: 0; }
 .dp h2 { margin: 8px 0 0; font: 700 22px/30px var(--font-sans); display: flex; gap: 10px; align-items: center; }

@@ -61,8 +61,12 @@ export function DeliveryPrices({ api, branchId, branchIds, onBranch }: { api: Cl
   const price = target === null ? null : updatePrice(target);
   return (
     <Page api={api} title={t('dp.title')}>
-      {saved !== null && <Banner tone="ok" text={saved} />}
-      {error !== null && <Banner tone="danger" text={error} />}
+      {(saved !== null || error !== null) && (
+        <div className="dp-said">
+          {saved !== null && <Banner tone="ok" text={saved} />}
+          {error !== null && <Banner tone="danger" text={error} />}
+        </div>
+      )}
       <div className="dp">
         <div className="dp-top">
           {branchIds.length > 1 && (

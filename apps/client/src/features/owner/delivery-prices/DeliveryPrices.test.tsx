@@ -116,6 +116,8 @@ describe('08 v1.4.9 E6-15 – E6-19 Delivery prices', () => {
     expect(page.sent().map((c) => c.body)).toEqual([{ kind: 'market_rate', branch_id: B1, valid_for_hours: 720, unit_name: 'kg', price_minor: 80_000 }]);
     expect(dialog()).toBeNull();
     expect(words()).toMatch(/Price of Chicken is now Rs 800\/kg in Gulberg, until \d+ \w+\./);
+    // QA P6-03: in the box that stays in view, also far down the page
+    expect(words(m.container.querySelector('.dp-said'))).toContain('Price of Chicken is now');
   });
 
   it('[08 #91] Every branch: this branch\'s own rate goes too, another one only when ticked', async () => {
