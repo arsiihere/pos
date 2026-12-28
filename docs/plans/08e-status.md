@@ -12,7 +12,7 @@ Method: `docs/plans/08e-loop.md`. Lane `lane-05/inventory-08e`. The lead writes 
 | 4. S-4 day close reminds about the count | DONE, on `main` |
 | 5. S-5, S-7 bill total, late amount, wrong rate | READY FOR MERGE |
 | 6. S-6 the delivery's rate against the set price | spec v1.4.9 READY, pictures 30 – 34 approved by the owner 2026-12-28 (`docs/design/08e/phase-6/`), the supplier's name is shown without a phone number; the build starts when Phase 5 is on `main`; it also takes D-9 (E5-21) |
-| 7. N-3 suppliers and khata | the owner's decisions are in `docs/stories/14-suppliers-khata-g1-decisions.md` (every name, date and amount in it is invented); the stories are being attacked, then spec, then pictures |
+| 7. N-3 suppliers and khata | the owner's decisions are in `docs/stories/14-suppliers-khata-g1-decisions.md` (every name, date and amount in it is invented); spec 14 v0.3 READY after two review rounds; pictures 35 – 47 approved by the owner 2026-12-28 (`docs/design/08e/phase-7/`); the build (7A, then 7B) starts when Phase 6 is on `main` |
 | 8 – 11 | not started |
 
 ## Phase 5: DONE list

@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | Module | 14: whom the branch buys from, what it owes them, what it paid; 08e Phase 7 (N-3) |
-| Version | **v0.3** (2026-12-28), both reviews done: v0.1 + round 1 (4 BLOCKER, 16 MAJOR, 12 MINOR) + round 2 (1 BLOCKER, 8 MAJOR, 11 MINOR), all fixed; waits for the owner's OK on pictures 35 – 47; not approved; nothing is built from it before the owner's OK on the pictures |
+| Version | **v0.3** (2026-12-28), both reviews done: v0.1 + round 1 (4 BLOCKER, 16 MAJOR, 12 MINOR) + round 2 (1 BLOCKER, 8 MAJOR, 11 MINOR), all fixed. **READY**: the owner approved pictures 35 – 47 on 2026-12-28 (`docs/design/08e/phase-7/`); a design change after that is a new decision. The build starts when 08e Phase 6 is on `main` |
 | Sources | `docs/stories/14-suppliers-khata-g1-decisions.md` (G1-K, K-1 – K-13), `docs/stories/14-suppliers-khata-rules.md` (KR-1 – KR-34, KO-1 – KO-3). Every name, date and amount here is invented |
 | Inherits | Foundation v1.22 §6; not redefined here |
 | Depends on | 08 v1.4.9 Part D (`GoodsReceived`, `ReceiptPriced`, S19, E5-1 – E5-21, E6-2); 05 (`petty_cash`, the approval kind, DG-6 "own open shift", the Z); 01b, 05a (screens give rights); 07 (the hub's push); 01a (config snapshot) |
