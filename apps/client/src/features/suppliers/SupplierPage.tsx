@@ -45,7 +45,7 @@ export function SupplierPage({ supplier_id, name, today, list, reach, onBack, on
   const [period, setPeriod] = usePeriod(today, readDay);
   const [view, setView] = useState<View>(PAGE);
   /** what was done, and the page as it was then: what we owe now is said once the page is read again */
-  const [said, setSaid] = useState<{ text: string; on: SupplierStatementResponse | null; waits: boolean; /** the page it was first shown with */ at?: string } | null>(null);
+  const [said, setSaid] = useState<{ text: string; on: SupplierStatementResponse | null; waits: boolean; /** more than one supplier is in the words: the balance names its own */ of?: string; /** the page it was first shown with */ at?: string } | null>(null);
   const [stock, setStock] = useState(false);
   const form = !['page', 'line', 'copy'].includes(view.k);
   const [read, again] = useSupplierRead(() => reads.statement({ supplier_id, from: period.from, to: period.to }), `${supplier_id}/${period.from}/${period.to}`, form);
@@ -72,8 +72,8 @@ export function SupplierPage({ supplier_id, name, today, list, reach, onBack, on
     setView(PAGE);
     void again();
   };
-  const done = (text: string, waits = false) => {
-    setSaid({ text, on: data, waits });
+  const done = (text: string, waits = false, of?: string) => {
+    setSaid({ text, on: data, waits, ...(of === undefined ? {} : { of }) });
     setView(PAGE);
     void again();
     onGone();
@@ -116,7 +116,7 @@ export function SupplierPage({ supplier_id, name, today, list, reach, onBack, on
     case 'opening':
       return inner(t('kh.opening'), <OpeningForm data={data} today={data.today} onCancel={toPage} onDone={done} />);
     case 'move':
-      return inner(t('kh.move'), <MoveForm list={list} of={view.of} onCancel={toPage} onDone={done} />);
+      return inner(t('kh.move'), <MoveForm list={list} of={view.of} onCancel={toPage} onDone={(text) => done(text, false, shown)} />);
     case 'undo':
       return inner(
         t('kh.undo'),
@@ -144,7 +144,7 @@ export function SupplierPage({ supplier_id, name, today, list, reach, onBack, on
   return (
     <Page key="page" title={named(shown)} onBack={onBack} backLabel={t('kh.title')}>
       <div className="kh">
-        {said !== null && <Said text={said.text} owe={said.on === data ? null : data.balance_minor} />}
+        {said !== null && <Said text={said.text} of={said.of} owe={said.on === data ? null : data.balance_minor} />}
         {stock && <StockNote reach={reach} onLater={() => setStock(false)} />}
         <Head data={data} onGo={go} />
         <Waiting data={data} onDone={done} />
@@ -180,8 +180,9 @@ export function Failed({ text, again }: { text: string; again: () => void }) {
   );
 }
 
-function Said({ text, owe }: { text: string; owe: number | null }) {
-  return <StateLine tone="ok" text={owe === null ? text : `${text} ${fill(t(owe < 0 ? 'kh.now_have' : 'kh.now_owe'), { amount: rs(owe) })}`} />;
+function Said({ text, of, owe }: { text: string; of: string | undefined; owe: number | null }) {
+  const now = of === undefined ? t(owe !== null && owe < 0 ? 'kh.now_have' : 'kh.now_owe') : t(owe !== null && owe < 0 ? 'kh.now_have_of' : 'kh.now_owe_of');
+  return <StateLine tone="ok" text={owe === null ? text : `${text} ${fill(now, { amount: rs(owe), name: named(of ?? '') })}`} />;
 }
 
 /** P-16: the bill moved, the goods did not */

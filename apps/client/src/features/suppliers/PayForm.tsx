@@ -67,6 +67,7 @@ export function usePay({ target, today, send, sources, back = false, picks = [],
     if (!counter && (s.paid_on === '' || s.paid_on > today)) return wrong('paid_on', t('kh.err.date'));
     if (s.source === 'bank' && s.reference.trim() === '') return wrong('reference', t('kh.err.reference'));
     if (s.source === 'owner' && s.note.trim() === '') return wrong('note', t('kh.err.note'));
+    send.say(null); // what was said of the last tap is not about this one
     if (more > 0 && !sure) return setOver(more);
     const note = s.note.trim() === '' ? {} : { note: s.note.trim() };
     const base = { supplier_id: target.supplier_id, amount_minor: amount, seen_seq: target.seen_seq, ...note };

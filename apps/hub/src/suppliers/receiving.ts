@@ -30,18 +30,20 @@ export function supplierOfNew(
 
 /**
  * P-19, after the delivery is appended: "Owner paid" pays what is open of this bill, an advance they hold first. Returns
- * the supplier's last line, for the next step of the form. 1 statement (+ the payment's).
+ * the supplier's last line and what is left of the bill, for the next step of the form. 2 statements (+ the payment's).
  */
-export function settleNew(ctx: CommandCtx, bill_id: string, supplier_id: string, settle: SupplierOfGoods['settle'], note: string | undefined): number {
+export function settleNew(ctx: CommandCtx, bill_id: string, supplier_id: string, settle: SupplierOfGoods['settle'], note: string | undefined): { seen_seq: number; open_minor: number | null } {
+  const bill = settleBills(linesOf(ctx.tx.db, supplier_id)).bills.find((b) => b.bill_id === bill_id)!;
+  let open_minor = bill.state === 'to_follow' ? null : bill.open_minor;
   if (settle === 'owner') {
-    const bill = settleBills(linesOf(ctx.tx.db, supplier_id)).bills.find((b) => b.bill_id === bill_id)!;
     if (bill.open_minor > 0) {
       const entry_id = ctx.ids.next();
       writeSupplierTexts(ctx, entry_id, { note });
       ctx.tx.append([paidDraft(ctx, { entry_id, supplier_id, source: 'owner', amount_minor: bill.open_minor, date: bill.date, bill_ids: [bill_id], requester_staff_id: ctx.actor.staffId! })]);
+      open_minor = 0;
     }
   }
-  return pageState(ctx.tx.db, supplier_id).last_seq;
+  return { seen_seq: pageState(ctx.tx.db, supplier_id).last_seq, open_minor };
 }
 
 /** P-15: the first whole amount written to a delivery is asked about as a new bill is. No statement when it had one. */

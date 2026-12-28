@@ -203,6 +203,12 @@ export function buildWaste(f: Extract<MoveForm, { kind: 'waste' }>, items: reado
 const goneLine = (minor: string, name: string): string => fillLine(t('inventory.gone.line'), { money: `Rs ${rupees(BigInt(minor))}`, name });
 const goneTotal = (minor: string): string => fillLine(t('inventory.gone.total'), { money: `Rs ${rupees(BigInt(minor))}` });
 
+/** 14 P-16: the change lowers the delivery; what was already taken off for goods sent back, else 0 */
+function lowered(r: ReceiptWire, now: Parameters<typeof wholeOf>[0]): number {
+  const whole = wholeOf(now);
+  return r.amount_minor !== null && whole !== null && whole < BigInt(r.amount_minor) ? (r.bill?.sent_back_minor ?? 0) : 0;
+}
+
 /** S19 replacement: the reversed command's payload without command fields (a waste takes the reversed event's day). */
 export function buildReplacement(f: UndoForm, items: readonly FormItem[], confirm: ReadonlySet<string>): Built<{ replacement: InventoryReplacement; gone: string[]; /** 14 P-16 */ sent_back: number }> {
   const c = f.correct!;
@@ -224,13 +230,11 @@ export function buildReplacement(f: UndoForm, items: readonly FormItem[], confir
   const lines = g.payload.lines.map((l, i) => ({ ...l, from_line_no: rows[i]?.from ?? null }));
   const gone = r.lines.flatMap((old) => (old.price_total_minor === null || lines.some((l) => l.from_line_no === old.line_no && l.price_total_minor !== undefined) ? [] : [goneLine(old.price_total_minor, old.name)]));
   if (r.bill_total_minor !== null && g.payload.bill_total_minor === undefined) gone.push(goneTotal(r.bill_total_minor));
-  const now = wholeOf(g.payload);
-  const lower = r.amount_minor !== null && now !== null && now < BigInt(r.amount_minor);
-  return is({ ...by.payload, ...g.payload, ...sure(confirm), lines, seen_price_event_id: r.price_event_id, ...(gone.length > 0 && { confirm_price_removed: true }) }, gone, lower ? (r.bill?.sent_back_minor ?? 0) : 0);
+  return is({ ...by.payload, ...g.payload, ...sure(confirm), lines, seen_price_event_id: r.price_event_id, ...(gone.length > 0 && { confirm_price_removed: true }) }, gone, lowered(r, g.payload));
 }
 
 /** E5-17: what changed on a receipt's amounts; `note` = a stored one changed, so why is asked */
-export function buildPrice(f: PriceForm, confirm: ReadonlySet<string>): Built<{ price: PriceReceiptRequest; gone: string[] }> {
+export function buildPrice(f: PriceForm, confirm: ReadonlySet<string>): Built<{ price: PriceReceiptRequest; gone: string[]; /** 14 P-16 */ sent_back: number }> {
   const r = f.receipt;
   const g = buildGoods(f.goods, withReceipt([], r), confirm);
   if (!g.ok) return g;
@@ -256,6 +260,7 @@ export function buildPrice(f: PriceForm, confirm: ReadonlySet<string>): Built<{ 
     ok: true,
     payload: {
       gone,
+      sent_back: lowered(r, g.payload),
       price: {
         event_id: r.event_id,
         seen_price_event_id: r.price_event_id,

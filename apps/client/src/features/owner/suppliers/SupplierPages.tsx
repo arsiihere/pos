@@ -10,10 +10,9 @@ import { PeriodPick, usePeriod } from '../../suppliers/PeriodPick';
 import { Balance, LineDetail, pairOf, StatementTable } from '../../suppliers/Statement';
 import '../../suppliers/styles';
 import { useCloudDown } from '../cloud';
-import { asOfText } from '../delivery-prices/prices';
 import { errorText } from '../form';
 import { Page } from '../Shell';
-import { BranchPick, Freshness, weOwe } from './parts';
+import { asOfText, BranchPick, Freshness, weOwe } from './parts';
 import { SupplierDialog } from './SupplierDialog';
 
 // 14 v0.3 P-31 – P-33 (pictures 45, 46): the owner app's suppliers of one branch: whom we owe, a supplier's page (read
@@ -256,6 +255,7 @@ export function OwnerLowered({ api, branchId, branchIds, onBranch }: Props) {
                 <div key={r.line_id} className="kh-li" data-lowered={r.what}>
                   <span>
                     <b>{t(`kh.lowered.${r.what}`)}</b> · <bdi>{r.supplier_name}</bdi>
+                    {r.undone && <b className="kh-wrn"> ({t('kh.undone')})</b>}
                     <br />
                     <span className="kh-sub">
                       {day(r.written_on)}

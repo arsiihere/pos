@@ -260,11 +260,16 @@ describe('14 v0.3 suppliers in the cloud', () => {
       line(s, 'paid', -7_000, { source: 'bank', date: '2026-11-30', written_on: '2026-11-30' }),
     ]);
     const data = await lowered();
-    expect(counter.count).toBe(4);
+    expect(counter.count).toBe(5);
     expect(data.rows).toMatchObject([
       { what: 'let_off', amount_minor: 500, supplier_name: 'Al-Noor Flour' },
       { what: 'owner_paid', amount_minor: 100_000, written_on: '2026-12-11', date: '2026-12-08', note: 'given at the shop' },
     ]);
+    expect(data.rows.map((r) => r.undone)).toEqual([false, false]);
+    // [P7-11] taken back later, also on another month's list
+    const gave = `E${seq - 2}`;
+    await push([line(s, 'undone', 100_000, { undoes_entry_id: gave, undoes_kind: 'paid', source: 'owner', written_on: '2027-01-02', date: '2026-12-08' })]);
+    expect((await lowered()).rows.map((r) => [r.what, r.undone])).toEqual([['let_off', false], ['owner_paid', true]]);
     expect((await lowered('2026-11-01', '2026-11-30')).rows).toMatchObject([{ what: 'bank_paid', amount_minor: 7_000 }]);
   });
 });

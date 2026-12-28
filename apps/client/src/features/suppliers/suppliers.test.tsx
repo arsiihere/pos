@@ -60,6 +60,8 @@ const openPage = async (over = {}, perms = PERMS, h: Partial<FakeHub> = {}) => {
   await click($('[data-supplier="KT"]'));
 };
 
+const loose = (receipt_event_id: string, date: string, amount_minor: number | null, more = {}) => ({ receipt_event_id, date, amount_minor, goods: ['Salt'], typed: null, by_name: 'Hamza', recorded_at: Date.UTC(2026, 11, 27, 9), ...more });
+
 describe('the list (picture 35)', () => {
   it('whom we owe in the hub\'s order, what waits, who has money of ours, and the deliveries without a supplier', async () => {
     await open({
@@ -72,7 +74,7 @@ describe('the list (picture 35)', () => {
           owed('V', 'Ali', -5_000, { open_bills: 0, oldest_open: null }),
           owed('Z', 'Zaid', 0, { open_bills: 0, oldest_open: null, active: false }),
         ],
-        { no_supplier: [{ receipt_event_id: 'R1', date: TODAY, amount_minor: null }, { receipt_event_id: 'R2', date: TODAY, amount_minor: 50_000 }] },
+        { no_supplier: [loose('R1', TODAY, null), loose('R2', TODAY, 50_000)] },
       ),
     });
     expect(say('[data-total]')).toContain('Rs 385,000');
@@ -85,9 +87,13 @@ describe('the list (picture 35)', () => {
   });
 
   it('a delivery without a supplier: whose it is and how it is paid, both asked (P-17, P-18)', async () => {
-    await open({ owed: owedView([owed('KT', 'Karim', 0)], { no_supplier: [{ receipt_event_id: 'R1', date: '2026-12-27', amount_minor: 50_000 }] }) });
+    await open({ owed: owedView([owed('KT', 'Karim', 0)], { no_supplier: [loose('R1', '2026-12-27', 50_000, { goods: ['Salt', 'Milk'], typed: 'Rafiq' })] }) });
     await tap('Look');
+    // [P7-08] two of one day are told apart
+    expect(say('[data-loose]')).toContain('Delivery of 27 Dec: Salt, Milk');
+    expect(say('[data-loose]')).toMatch(/Rafiq, Hamza, \d+:\d\d [AP]M/);
     await tap('Pick the supplier');
+    expect(say('[data-form="move"]')).toContain('Salt, Milk, Rafiq, Hamza');
     await tap('Save');
     expect(say('[role="alert"]')).toContain('Pick the supplier.');
     await act(async () => $('[name="supplier"]')!.focus());
@@ -279,6 +285,53 @@ describe('Pay (picture 39)', () => {
   it('a card says everything that stands: waiting, late, an amount to follow', async () => {
     await open({ owed: owedView([owed('H', 'Haji', 42_000, { late_minor: 2_000_000, late_bills: 1, to_follow: 1, waiting: { alert_id: 'AL', amount_minor: 1, direction: 'out', requester_staff_id: 'S-BILAL', requester_name: 'Bilal' } })]) });
     expect(say('.kh-sup__s')).toBe('Waiting for approvalLate: Rs 20,0001 amount to follow');
+  });
+
+  it('[P-3, P7-07] a name that is there already: the way to it, also when it is not used now; a number alone is no name', async () => {
+    await open({ pages: { KT: two(), Z: two({ supplier: { supplier_id: 'Z', name: 'Zaid', cadence: null, late_after_days: null, active: false } }) }, answers: { AddSupplier: [refused(409, 'SUPPLIER_NAME_TAKEN', { supplier_id: 'Z', active: false }), refused(409, 'SUPPLIER_NAME_TAKEN', { supplier_id: 'KT', active: true })] } });
+    await click($('.kh-new'));
+    type('name', '0300 1234567');
+    await tap('Save');
+    expect(say('.inv-dlg')).toContain('Write a name, not only a number.');
+    expect(hub.sent).toHaveLength(0);
+    type('name', 'zaid');
+    await tap('Save');
+    expect(say('.inv-dlg')).toContain('zaid is not used now. Switch it on in the owner app.');
+    type('name', 'Karim Traders');
+    expect(say('.inv-dlg')).not.toContain('Open ');
+    await tap('Save');
+    await tap('Open Karim Traders');
+    expect($('.inv-dlg')).toBeNull();
+    expect(say('h1')).toBe('Karim Traders');
+  });
+
+  it('[P7-15] the drawer is with somebody else: said with the name', async () => {
+    await openPage({}, PERMS, { answers: { PaySupplierFromCounter: [refused(409, 'SHIFT_NOT_OPEN', { reason: 'drawer_of_other', staff_name: 'Usman' }), refused(409, 'SHIFT_NOT_OPEN', { reason: 'no_shift' })] } });
+    await tap('Pay');
+    type('amount', '1000');
+    await tap('Pay', '[data-form]');
+    expect(say('[role="alert"]')).toContain('This drawer is with Usman.');
+    await tap('Pay', '[data-form]');
+    expect(say('[role="alert"]')).toContain('Open your shift first.');
+  });
+
+  it('[P7-06] the question about too much does not carry the words of the tap before', async () => {
+    await openPage({ balance_minor: 500_000 }, PERMS, { answers: { PaySupplierFromCounter: [refused(409, 'SUPPLIER_CHANGED', {})] } });
+    await tap('Pay');
+    type('amount', '5000');
+    hub.pages['KT'] = two({ seen_seq: 41, balance_minor: 450_000 });
+    await tap('Pay', '[data-form]');
+    expect(say('[data-form]')).toContain('Something new was written');
+    await tap('Pay', '[data-form]');
+    expect(say('.dlg, .inv-dlg')).toContain('500 more');
+    expect(say()).not.toContain('Something new was written');
+  });
+
+  it('[P7-10] a delivery that left the page says where it is now', async () => {
+    await openPage({ rows: [line('m1', '2026-12-20', 'moved_out', -1_910_000, { moved_to: 'City Wholesale', items: [{ name: 'Milk', unit_name: 'l', qty_num: 100, qty_den: 1 }], note: 'it was theirs' })] });
+    await click($('[data-line] button'));
+    expect(say('[data-line-detail]')).toContain('SupplierNow with City Wholesale');
+    expect(say('[data-line-detail]')).toContain('Milk');
   });
 
   it('[P-19] a supplier not used now, by name: said, never offered as new', async () => {

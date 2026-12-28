@@ -100,14 +100,14 @@ describe('receiving (P-19, P-15, P-14)', () => {
 
   it('[P-21] the Cash desk hears what an advance already covers of a marked bill', async () => {
     await good(owner('A', 5_000, { confirm_advance: true }));
-    await good(goods(9_500, { supplier_id: 'A', settle: 'counter' }));
+    expect(await good(goods(9_500, { supplier_id: 'A', settle: 'counter' }))).toMatchObject({ open_minor: 4_500 }); // [P7-17]
     const r = await get<SuppliersToPayResponse>('suppliers-to-pay');
     expect(r.suppliers).toMatchObject([{ bills: [{ kind: 'delivery', date: r.today, amount_minor: 9_500, open_minor: 4_500, advance_minor: 5_000 }] }]);
   });
 
   it('owner paid: an advance they hold comes off first', async () => {
     await good(owner('A', 2_000, { confirm_advance: true }));
-    await good(goods(5_000, { supplier_id: 'A', settle: 'owner', note: 'x' }));
+    expect(await good(goods(5_000, { supplier_id: 'A', settle: 'owner', note: 'x' }))).toMatchObject({ open_minor: 0 });
     expect(lineOf('A', 'paid').debt_minor).toBe(-3_000);
     expect(balance('A')).toBe(0);
   });
@@ -117,7 +117,9 @@ describe('receiving (P-19, P-15, P-14)', () => {
     await good(goods(null, { supplier_id: 'A', settle: 'later' }));
     await good(goods(900));
     const owed = await get<SuppliersOwedResponse>('suppliers-owed');
-    expect(owed).toMatchObject({ total_owed_minor: 0, to_follow: 1, no_supplier: [{ amount_minor: 900 }] });
+    expect(owed).toMatchObject({ total_owed_minor: 0, to_follow: 1, no_supplier: [{ amount_minor: 900, by_name: expect.any(String) as string, typed: null, goods: [expect.any(String) as string] }] });
+    // [P-4, P7-12] an inactive one with nothing open is still there, last
+    expect(owed.suppliers.at(-1)).toMatchObject({ supplier_id: 'OLD', active: false, balance_minor: 0 });
     expect(await code(goods(900, { supplier_id: 'OLD', settle: 'later' }))).toBe('SUPPLIER_INACTIVE');
     expect(await code(goods(900, { supplier_id: 'NOBODY', settle: 'later' }))).toBe('SUPPLIER_NOT_FOUND');
   });
@@ -178,6 +180,24 @@ describe('corrections of a delivery (P-10, P-16)', () => {
     expect([balance('A'), balance('B')]).toEqual([-22_000, 20_900]);
     await good(send('reverse-inventory-entry', 'ReverseInventoryEntry', { event_id: db().prepare('SELECT receipt_event_id FROM supplier_bills WHERE bill_id = ?').pluck().get(bill_id), note: 'never came' }, kit.storeKeeper));
     expect(balance('B')).toBe(0);
+  });
+
+  it('[P7-10, P7-11, P-33] 08\'s reason stands on the line; a moved delivery keeps its goods and says where it is', async () => {
+    const { bill_id } = await good(goods(22_000, { supplier_id: 'A', settle: 'later' }));
+    await good(send('price-receipt', 'PriceReceipt', { event_id: bill_id, seen_price_event_id: null, lines: [{ line_no: 1, price_total_minor: '21000', confirm_large_price: true }], note: 'sour milk' }, kit.storeKeeper));
+    const at = db().prepare('SELECT price_event_id FROM inventory_receipts WHERE event_id = ?').pluck().get(bill_id) as string | null;
+    await good(correct(bill_id, 20_900, { seen_price_event_id: at }));
+    const receipt = () => db().prepare('SELECT receipt_event_id FROM supplier_bills WHERE bill_id = ?').pluck().get(bill_id) as string;
+    await good(send('change-delivery-supplier', 'ChangeDeliverySupplier', { receipt_event_id: receipt(), supplier_id: 'B', note: 'it was theirs' }));
+    const a = (await statement('A')).rows;
+    expect(a.map((r) => [r.kind, r.note, r.items.length, r.moved_to ?? null])).toEqual([
+      ['delivery', null, 1, null],
+      ['amount_changed', 'sour milk', 1, null],
+      ['amount_changed', 'less came', 1, null],
+      ['moved_out', 'it was theirs', 1, 'Lahore Dairy'],
+    ]);
+    await good(send('reverse-inventory-entry', 'ReverseInventoryEntry', { event_id: receipt(), note: 'never came' }, kit.storeKeeper));
+    expect((await statement('B')).rows.at(-1)).toMatchObject({ kind: 'undone', note: 'never came' });
   });
 
   it('[P-16] a bill is reduced by at most itself; undone, it takes the reduction with it', async () => {
@@ -406,6 +426,11 @@ describe('the day (P-46)', () => {
     expect((await x()).suppliers).toMatchObject({ counter_minor: 0, put_right: [{ from_minor: 9_500, to_minor: 9_000 }], owed_minor: 31_000 });
     expect(z()).toEqual(closed);
   });
+});
+
+it('[P-14, P7-08] only the advance of an opening pays a bill, the old bill beside it does not', async () => {
+  await good(send('enter-opening-balance', 'EnterOpeningBalance', { supplier_id: 'A', bills: [{ date: kit.business_date, amount_minor: 3_000 }, { date: kit.business_date, amount_minor: 1_500 }], advance_minor: 500, note: 'old book' }));
+  expect((await statement('A')).rows.map((r) => [r.kind, r.paid.length])).toEqual([['opening', 0], ['opening', 0], ['advance_before', 1]]);
 });
 
 describe('what the review of 7A found', () => {

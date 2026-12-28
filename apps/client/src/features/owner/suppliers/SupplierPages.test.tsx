@@ -121,9 +121,9 @@ describe('14 v0.3 P-33 the owner app: Suppliers', () => {
   });
 
   it('[P-33] debt lowered: what, supplier, who, reason, amount; the period asked for', async () => {
-    const data: OwnerLoweredData = { today: '2026-12-28', as_of: AT, state: 'ok', rows: [{ line_id: 'L1', what: 'owner_paid', supplier_id: 'S1', supplier_name: 'Al-Noor', amount_minor: 10_000_000, written_on: '2026-12-23', date: '2026-12-22', by_name: 'Bilal', note: 'given at the shop' }] };
+    const data: OwnerLoweredData = { today: '2026-12-28', as_of: AT, state: 'ok', rows: [{ line_id: 'L1', what: 'owner_paid', supplier_id: 'S1', supplier_name: 'Al-Noor', amount_minor: 10_000_000, written_on: '2026-12-23', date: '2026-12-22', by_name: 'Bilal', note: 'given at the shop', undone: true }] };
     const calls = await show('lowered', data);
-    expect(words(m.container.querySelector('[data-lowered]'))).toBe('Owner paid · Al-Noor23 Dec, Bilal: given at the shop (about 22 Dec)Rs 100,000');
+    expect(words(m.container.querySelector('[data-lowered]'))).toBe('Owner paid · Al-Noor (undone)23 Dec, Bilal: given at the shop (about 22 Dec)Rs 100,000');
     expect(words()).toContain('As of 28 Dec, 2:05 PM');
     type('period', 'last_month');
     await act(async () => {});

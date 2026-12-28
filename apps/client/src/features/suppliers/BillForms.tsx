@@ -208,6 +208,8 @@ export interface Moving {
   amount_minor: number | null;
   /** null = it has no supplier yet (P-18) */
   from: string | null;
+  /** the goods and who wrote it, for one without a supplier (P-18) */
+  goods?: string;
   /** already paid of it: that money stays with who got it */
   paid_minor?: number;
 }
@@ -235,6 +237,7 @@ export function MoveForm({ list, of, onCancel, onDone }: Omit<FormProps, 'today'
     <section className="kh-card kh-narrow" data-form="move">
       <Lock send={send}>
       <p>
+        {of.goods !== undefined && <>{of.goods}<br /></>}
         <b>{of.amount_minor === null ? fill(t('kh.move.of_to_follow'), { day: day(of.date) }) : fill(t('kh.reduce.option'), { what: t('kh.kind.delivery'), day: day(of.date), amount: rs(of.amount_minor) })}</b>
       </p>
       <SupplierPicker list={list} value={f.supplier} but={of.from} bad={bad.at === 'supplier'} onPick={(supplier) => set({ supplier })} />

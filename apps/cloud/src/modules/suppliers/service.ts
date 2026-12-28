@@ -11,7 +11,7 @@ import type { IdGen } from '../../lib/ids.js';
 import { withIdempotency, type IdempotentResult } from '../../lib/idempotency.js';
 import type { CloudTestHooks } from '../../server.js';
 import { assertBranchAllowed, type OwnerRequest } from '../restaurant/service.js';
-import { insertSupplier, lockSupplier, sameName, selectLines, selectStaffNames, selectSuppliers, selectSupplierSync, updateSupplier, type SupplierRecord, type SupplierSync } from './repository.js';
+import { insertSupplier, lockSupplier, sameName, selectLines, selectStaffNames, selectSuppliers, selectSupplierSync, selectUndone, updateSupplier, type SupplierRecord, type SupplierSync } from './repository.js';
 
 // 14 v0.3 §3.8: the owner app's suppliers of one branch. The list is written here; the entries are the hub's, read only
 // (P-31), and every sum is worked out from them with the hub's own functions (P-8, P-11).
@@ -135,7 +135,7 @@ export async function readStatement(deps: SupplierDeps, tenant: TenantContext, q
         approved: l.approved,
         undoes: l.undoes_entry_id === null ? null : { kind: l.undoes_kind!, entry_id: l.undoes_entry_id },
         undone: undone.has(l.entry_id),
-        paid: settled.paid.filter((p) => p.entry_id === l.entry_id).map((p) => ({ bill_id: p.bill_id, date: billDates.get(p.bill_id)!, amount_minor: p.amount_minor })),
+        paid: !['paid', 'advance_before'].includes(l.kind) ? [] : settled.paid.filter((p) => p.entry_id === l.entry_id).map((p) => ({ bill_id: p.bill_id, date: billDates.get(p.bill_id)!, amount_minor: p.amount_minor })),
         items: [],
         receipt_event_id: null,
         can_undo: null,
@@ -150,7 +150,7 @@ export async function readStatement(deps: SupplierDeps, tenant: TenantContext, q
   };
 }
 
-/** P-33 (KR-28), by the day it was written, newest first. 4 statements. */
+/** P-33 (KR-28), by the day it was written, newest first. 5 statements. */
 export async function readLowered(deps: SupplierDeps, tenant: TenantContext, q: { branch_id: string; from: string; to: string }): Promise<OwnerLoweredData> {
   assertBranchAllowed(tenant, q.branch_id);
   const db = new TenantLevelRepository(tenant, deps.pool);
@@ -161,6 +161,7 @@ export async function readLowered(deps: SupplierDeps, tenant: TenantContext, q: 
     return is === null ? [] : [{ l, is }];
   });
   const staff = await selectStaffNames(db, found.map(({ l }) => l.actor_id));
+  const undone = await selectUndone(db, q.branch_id, sync?.generation ?? 0, found.map(({ l }) => l.entry_id));
   return {
     ...freshness(sync, deps.clock.branchNow()),
     rows: found.reverse().map(({ l, is }) => ({
@@ -172,6 +173,7 @@ export async function readLowered(deps: SupplierDeps, tenant: TenantContext, q: 
       date: l.date,
       by_name: l.actor_id === null ? null : (staff.get(l.actor_id) ?? null),
       note: l.note,
+      undone: undone.has(l.entry_id),
     })),
   };
 }
