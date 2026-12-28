@@ -1,5 +1,15 @@
 # 08e Phase 8: screens that need pictures for the owner's approval
 
+> **Out of date where it differs.** Written for v0.1. The approved pictures 48 – 62 (`docs/design/08e/phase-8/`) and spec 15 v0.3 hold. Not as below: "a difference of Rs 550", never "more to pay"; no "Approve" button, an approver uses the three ways to send, and "Decline"; Reduce says what was sent back and asks nothing; weights first, the bill after them; "Undo this join" instead of "Open the join".
+>
+> Added by the second review (state texts, no change of layout):
+>
+> | Where | English | Urdu |
+> |---|---|---|
+> | beside "On the way" | 24 kg waits for approval (Hamza, 16:00) | 24 کلو منظوری کے انتظار میں (حمزہ، 16:00) |
+> | changing a sent order above the limit | This order is above the limit. Ask somebody who may approve it. | یہ آرڈر حد سے اوپر ہے۔ جو منظوری دے سکتا ہے، اس سے کہیں۔ |
+> | day not closed for long | Monday's day is still open. Close it first, or check these numbers. | پیر کا دن ابھی کھلا ہے۔ پہلے اسے بند کریں، یا یہ گنتی دیکھ لیں۔ |
+
 Every name, date and amount is invented. Suppliers: Karim Traders, Bilal Foods, Naveed Store. People: Hamza, Sana. Day: Monday 28 Dec, buying for Tuesday 29 Dec. `{…}` is filled in. Each device screen in three sizes (phone, tablet, counter), English and Urdu, right to left; the owner app on phone and wide. Urdu to be confirmed by the owner. Item names come from the restaurant's own list; the ones here are only example data.
 
 **13 screens: 7 for 8A (P8-1 to P8-7), 6 for 8B (P8-8 to P8-13).** Where states are listed, each state is one more picture.
