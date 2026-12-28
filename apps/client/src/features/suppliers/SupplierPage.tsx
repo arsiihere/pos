@@ -45,7 +45,7 @@ export function SupplierPage({ supplier_id, name, today, list, reach, onBack, on
   const [period, setPeriod] = usePeriod(today, readDay);
   const [view, setView] = useState<View>(PAGE);
   /** what was done, and the page as it was then: what we owe now is said once the page is read again */
-  const [said, setSaid] = useState<{ text: string; on: SupplierStatementResponse | null } | null>(null);
+  const [said, setSaid] = useState<{ text: string; on: SupplierStatementResponse | null; waits: boolean; /** the page it was first shown with */ at?: string } | null>(null);
   const [stock, setStock] = useState(false);
   const form = !['page', 'line', 'copy'].includes(view.k);
   const [read, again] = useSupplierRead(() => reads.statement({ supplier_id, from: period.from, to: period.to }), `${supplier_id}/${period.from}/${period.to}`, form);
@@ -56,14 +56,24 @@ export function SupplierPage({ supplier_id, name, today, list, reach, onBack, on
   const data = kept.current;
   const day_now = data?.today ?? today;
   useEffect(() => setReadDay(day_now), [day_now]);
+  // what was done is said until something new is on the page: approved, declined, or written by somebody else
+  useEffect(() => {
+    if (data === null) return;
+    const at = `${data.seen_seq}/${data.waiting?.alert_id ?? ''}`;
+    setSaid((was) => {
+      if (was === null || was.on === data) return was;
+      if (was.at === undefined) return { ...was, at };
+      return was.at !== at || (was.waits && data.waiting === null) ? null : was;
+    });
+  }, [data]);
   const go = (v: View) => (setSaid(null), setStock(false), setView(v));
   // left while an answer was lost: it may have been written, so the page is read again
   const toPage = (): void => {
     setView(PAGE);
     void again();
   };
-  const done = (text: string) => {
-    setSaid({ text, on: data });
+  const done = (text: string, waits = false) => {
+    setSaid({ text, on: data, waits });
     setView(PAGE);
     void again();
     onGone();
@@ -288,7 +298,7 @@ function Waiting({ data, onDone }: { data: SupplierStatementResponse; onDone: (s
   );
 }
 
-function PayCard({ data, back, picks, onCancel, onDone, onStale }: { data: SupplierStatementResponse; back: boolean; picks: readonly string[]; onCancel: () => void; onDone: (said: string) => void; onStale: () => void }) {
+function PayCard({ data, back, picks, onCancel, onDone, onStale }: { data: SupplierStatementResponse; back: boolean; picks: readonly string[]; onCancel: () => void; onDone: (said: string, waits?: boolean) => void; onStale: () => void }) {
   const { permissions } = useShell();
   const send = useSend();
   const counter = permissions.allowed('record-petty-cash') || permissions.requiresApproval('record-petty-cash');

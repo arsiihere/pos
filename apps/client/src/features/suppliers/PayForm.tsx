@@ -30,7 +30,7 @@ export interface PayState {
   note: string;
 }
 
-export function usePay({ target, today, send, sources, back = false, picks = [], onDone, onStale }: { target: PayTarget; today: string; send: Send; sources: readonly Source[]; back?: boolean; picks?: readonly string[]; onDone: (said: string) => void; /** the page read again: something newer stands on it (P-28) */ onStale: () => void }) {
+export function usePay({ target, today, send, sources, back = false, picks = [], onDone, onStale }: { target: PayTarget; today: string; send: Send; sources: readonly Source[]; back?: boolean; picks?: readonly string[]; /** `waits`: nothing is paid yet */ onDone: (said: string, waits?: boolean) => void; /** the page read again: something newer stands on it (P-28) */ onStale: () => void }) {
   const shell = useShell();
   const openOf = (ids: readonly string[]) => target.bills.filter((b) => ids.includes(b.bill_id)).reduce((n, b) => n + b.open_minor, 0);
   const prefill = (ids: readonly string[]) => boxOf(ids.length > 0 ? openOf(ids) : (target.balance_minor ?? 0));
@@ -79,7 +79,7 @@ export function usePay({ target, today, send, sources, back = false, picks = [],
     if (r === null) return;
     if (r.ok) {
       const waits = (r.data as SupplierEntryResult).pending !== undefined;
-      return onDone(fill(t(waits ? 'kh.pay.sent' : back ? 'kh.back.saved' : 'kh.pay.saved'), { amount: rs(amount), name: named(target.name) }));
+      return onDone(fill(t(waits ? 'kh.pay.sent' : back ? 'kh.back.saved' : 'kh.pay.saved'), { amount: rs(amount), name: named(target.name) }), waits);
     }
     if (r.error.kind === 'api') {
       if (r.error.code === 'SUPPLIER_OVERPAID') {

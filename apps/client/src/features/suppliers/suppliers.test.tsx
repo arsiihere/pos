@@ -369,6 +369,28 @@ describe('Pay (picture 39)', () => {
     expect(say()).not.toMatch(/We owe Rs [\d,]+ now/);
   });
 
+  it('[P7-06] the green line goes when the page moves on: approved, declined, or something new was written', async () => {
+    const every = vi.spyOn(window, 'setInterval');
+    const again = async () => {
+      await act(async () => (every.mock.calls.at(-1)![0] as () => void)()); // the read of every 20 s
+      await flush(6);
+    };
+    const waiting = { alert_id: 'AL', amount_minor: 100_000, direction: 'out' as const, requester_staff_id: 'S', requester_name: 'Usman' };
+    await openPage({ used_minor: 1_000_000 });
+    await tap('Pay');
+    type('amount', '1000');
+    hub.answers['PaySupplierFromCounter'] = [ok({ entry_id: 'E', seen_seq: 40, pending: { alert_id: 'AL' } })];
+    hub.pages['KT'] = two({ waiting });
+    await tap('Ask for approval', '[data-form]');
+    expect(say()).toContain('Nothing is paid before it.');
+    await again();
+    expect(say(), 'it still waits').toContain('Nothing is paid before it.');
+    hub.pages['KT'] = two({ seen_seq: 41, balance_minor: 4_100_000 });
+    await again();
+    expect(say()).toContain('Rs 41,000');
+    expect(say()).not.toContain('Nothing is paid before it.');
+  });
+
   it('a right that is gone takes the page away; no answer does not', async () => {
     await openPage();
     hub.failRead = lost;
