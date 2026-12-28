@@ -2198,6 +2198,157 @@
           "type": "null"
         }
       ]
+    },
+    "deliveries": {
+      "type": "object",
+      "properties": {
+        "unpriced_receipts": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "stock_item_id": {
+                "type": "string",
+                "pattern": "^[0-9A-Za-z_-]{1,64}$"
+              },
+              "stock_unit": {
+                "type": "string",
+                "enum": [
+                  "g",
+                  "ml",
+                  "piece"
+                ]
+              },
+              "newest": {
+                "type": "object",
+                "properties": {
+                  "receipt_event_id": {
+                    "type": "string",
+                    "pattern": "^[0-9A-Za-z_-]{1,64}$"
+                  },
+                  "line_no": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "business_date": {
+                    "type": "string",
+                    "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                  },
+                  "amount_minor": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "qty_stock_units": {
+                    "type": "integer",
+                    "exclusiveMinimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "supplier": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 120
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "receipt_event_id",
+                  "line_no",
+                  "business_date",
+                  "amount_minor",
+                  "qty_stock_units",
+                  "supplier"
+                ],
+                "additionalProperties": false
+              },
+              "before": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "receipt_event_id": {
+                        "type": "string",
+                        "pattern": "^[0-9A-Za-z_-]{1,64}$"
+                      },
+                      "line_no": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      "business_date": {
+                        "type": "string",
+                        "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                      },
+                      "amount_minor": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      "qty_stock_units": {
+                        "type": "integer",
+                        "exclusiveMinimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      "supplier": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 120
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      }
+                    },
+                    "required": [
+                      "receipt_event_id",
+                      "line_no",
+                      "business_date",
+                      "amount_minor",
+                      "qty_stock_units",
+                      "supplier"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "before_same_supplier": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "stock_item_id",
+              "stock_unit",
+              "newest",
+              "before",
+              "before_same_supplier"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "unpriced_receipts",
+        "items"
+      ],
+      "additionalProperties": false
     }
   },
   "required": [

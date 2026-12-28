@@ -8,3 +8,4 @@ export * from './mwa.js';
 export * from './bill.js';
 export * from './sheet.js';
 export * from './reach.js';
+export * from './delivery-price.js';
