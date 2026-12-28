@@ -24,7 +24,7 @@ Method: `docs/plans/08e-loop.md`. Lane `lane-05/inventory-08e`. The lead writes 
 | 2 | Built with TDD | done: tests #72 – #82; a fresh reviewer found no BLOCKER or MAJOR, 5 MINOR, all fixed | domain `bill.test.ts`; hub `bills.int.test.ts`; client `Bills.test.tsx`, `bill.test.ts`; browser `e2e/08-inventory-d.spec.ts` (three sizes, en and ur). Screens compared with pictures 21 to 29 by the lead |
 | 3 | CI green | done | `42cd30e63`: `gate` run 52213579279, `lane-e2e` run 52213579227 |
 | 4 | Chrome QA clean | done | `eeaea7fb9`: 14 of 14 bugs closed, all minor; D-9 answered, built with Phase 6. Last full round on `ce066b596`; what ran on which commit is under the bugs below |
-| 5 | Lead review | open | |
+| 5 | Lead review | done | 2026-12-28, all of `26ab21af8..eeaea7fb9` read: no test skipped or removed; the changed expectations are the message texts, the statement counts and the migration number that E5-1 – E5-20 change; one hub migration, 0052, as the spec says; the fixes P5-01 – P5-14 are client only. What QA did not repeat on the last commit is held by its own tests, green there |
 | 6 | Merged to `main` | open | |
 
 ## Phase 5: the kit and the bugs (written by the fixer)
