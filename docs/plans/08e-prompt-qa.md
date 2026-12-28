@@ -106,15 +106,15 @@ Receive with a supplier (picture 38)
 Paying (pictures 39 to 41)
  9. From the counter under the limit: page, drawer, Cash desk, petty cash list. Exactly 10,000; 10,001; 6,000 + 5,000 over two bills, two
     people, two shifts; two suppliers of 6,000 each; 22,000 approved, then 500 passes.
-10. Approval: the card (supplier, amount, what is owed); approve, decline, take it back, close the shift while it waits, the debt changed
+10. Approval: the card (supplier, amount, what is owed); approve, decline, take it back (only who asked can), close the shift while it waits, the debt changed
     meanwhile. Nothing moves before the answer. A second payment to the same supplier while one waits.
 11. The Cash desk's "To pay": pay, part, after midnight, the next day, unmarked, bill undone. It never shows the whole balance.
 12. Owner and bank: no drawer, no shift needed; the note, the reference; a date before today, tomorrow refused.
 13. Which bill is paid: pick one, pick two and pay less, none picked = the oldest first. Then an older bill entered late.
 14. More than is owed: the second tap, the advance, the next bill uses it. Money back from the supplier: into the counter, to the
     owner, more than they have of ours.
-15. Two tablets on the same supplier, both Save. A double tap. "Lose the next answer", then Save again; then the same with the
-    amount changed. The hub stopped before Save. Never two payments, and never a wrong "not saved".
+15. Two tablets on the same supplier, both Save. A double tap. "Lose the next answer": the boxes lock and the next tap sends the same
+    entry, once; Cancel instead, and look what the page says. The hub stopped before Save. Never two payments, and never a wrong "not saved".
 16. No shift, another person's shift, a shift handed over or closed.
 Putting right (pictures 42, 43)
 17. Undo each kind: payment with the shift open and closed, approved, someone else's; bill; reduction; money back; opening. Twice. The
@@ -130,7 +130,7 @@ The day (pictures 45, 46)
 Paper and WhatsApp (picture 44)
 23. Print and copy, English and Urdu: the rows of the screen, they add up, no person's name, note or reason; more than 100 rows; paste it.
 The owner app (picture 47)
-24. Add, rename, inactive, phone, how often, late after; a taken name; "Complete this supplier" for one made at the door; both branches.
+24. Add (a phone number typed inside the name is cut), rename, inactive, phone, how often, late after; a taken name; "Complete this supplier" for one made at the door; both branches.
 25. Whom we owe, the statement, "Debt lowered, no cash from the drawer" against your paper, with "as of"; the hub stopped, then back; an
     owner of one branch sees that branch only. No bank reference anywhere, no phone number inside a note.
 26. Delivery prices (Phase 6): a supplier picked from the list and renamed is still the same one.

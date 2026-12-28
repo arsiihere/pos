@@ -2,7 +2,7 @@
 
 Method: `docs/plans/08e-loop.md`. Lane `lane-05/inventory-08e`. The lead writes this file until `READY FOR QA`; the fixer adds the kit's state with every push until `READY FOR MERGE`.
 
-**State: BUILDING. Phase 7A** (N-3, suppliers and khata, first part). Spec `docs/specs/14_*` v0.3, pictures `docs/design/08e/phase-7/`. The lead builds; the fixer and QA wait for READY FOR QA. Phases 1 to 6 are DONE and on `main`. Nothing runs in the restaurant yet; the trial (`08e-trial.md`) is on the owner's word.
+**State: READY FOR QA. Phase 7A** (N-3, suppliers and khata, first part). Commit under test: `ae07264d2`. Spec `docs/specs/14_*` v0.3 without P-35 to P-38, pictures `docs/design/08e/phase-7/`. The fixer makes the kit (`08e-prompt-fixer.md`), then QA tests (`08e-prompt-qa.md`). Phases 1 to 6 are DONE and on `main`. Nothing runs in the restaurant yet; the trial (`08e-trial.md`) is on the owner's word.
 
 | Phase | State |
 |---|---|
@@ -12,8 +12,21 @@ Method: `docs/plans/08e-loop.md`. Lane `lane-05/inventory-08e`. The lead writes 
 | 4. S-4 day close reminds about the count | DONE, on `main` |
 | 5. S-5, S-7 bill total, late amount, wrong rate | DONE, on `main` |
 | 6. S-6 the delivery's rate against the set price | DONE, on `main`; with D-9 (E5-21) |
-| 7. N-3 suppliers and khata | the owner's decisions are in `docs/stories/14-suppliers-khata-g1-decisions.md` (every name, date and amount in it is invented); spec 14 v0.3 READY after two review rounds; pictures 35 – 47 approved by the owner 2026-12-28 (`docs/design/08e/phase-7/`); 7A is being built, then 7B |
+| 7. N-3 suppliers and khata | the owner's decisions are in `docs/stories/14-suppliers-khata-g1-decisions.md` (every name, date and amount in it is invented); spec 14 v0.3 READY after two review rounds; pictures 35 – 47 approved by the owner 2026-12-28 (`docs/design/08e/phase-7/`); 7A READY FOR QA, then 7B |
 | 8 – 11 | not started |
+
+## Phase 7A: DONE list
+
+| # | Needs | State | Proof |
+|---|---|---|---|
+| 1 | Spec READY, pictures approved | done 2026-12-28 | `docs/specs/14_Suppliers_Khata_Spec_v0.3.md`; `docs/design/08e/phase-7/` (35 to 47) |
+| 2 | Built with TDD | done; two fresh reviewers (hub and cloud; screens and owner app), every point fixed with a test, except: a bill moved in from another supplier and the change of the day while a form is open, fixed without a test of their own | hub, cloud, domain, events and client `suppliers` tests |
+| 3 | Local checks (no CI on a lane push, owner 2026-12-28) | typecheck and lint clean; hub `suppliers`, `billing`, `audit`, `inventory`, `owner-view`, `alerts`, `config`, `db`; domain; events; cloud `suppliers`, `owner-view`; the related client folders; browser files `14-khata`, `08-inventory` a to d (tablet landscape), `05-golden-day` | the full set runs on the merge PRs |
+| 4 | Chrome QA clean | waits for the kit | |
+| 5 | Lead review | after QA | |
+| 6 | Merged to `main` | after QA | |
+
+Not checked before QA: print on real paper, `test:perf` (pilot PC only), the owner app against a real hub and cloud together. One change against picture 41: one's own payments of the shift stand under "Paid", so that the guests' bills stay in sight.
 
 ## Phase 6: DONE list
 
