@@ -109,7 +109,7 @@ test('[08 #64; E3-16] receive an item that is not counted: found among 200, its 
       if (lang === 'ur') return; // the English draft is still there
       await pick(0, 'flo', 'Flour');
       await page.locator('[name="qty.0"]').fill('20');
-      await expect(page.locator('.inv-rr__last')).toContainText('Last delivery: Rs 150/kg, ');
+      await expect(page.locator('.inv-rr__last')).toContainText('Last time: Rs 150/kg, ');
       await pick(1, 'chick', 'Chicken');
       await page.locator('[name="qty.1"]').fill('12');
     },

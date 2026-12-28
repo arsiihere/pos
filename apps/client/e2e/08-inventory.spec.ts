@@ -64,7 +64,7 @@ test('[08e #42] Receive three items at once by search, then a waste; both are in
   await pick(2, 'egg', 'Eggs');
   await page.locator('[name="qty.2"]').fill('90');
   await button('inventory.save').click();
-  await expect(page.locator('.inv__msg')).toHaveText(tr('en', 'inventory.saved'));
+  await expect(page.locator('.inv__msg')).toHaveText('Saved. Rate not confirmed: Ghee, Eggs. Add it under Deliveries.'); // ⚠️ Changed by 08 v1.4.8 E5-14: one line has its price
   await expect(page.locator('.inv__entry').first()).toContainText('Beef mince 10 kg, Ghee 16 kg, Eggs 90 pieces');
 
   await button('inventory.action.waste').click();
@@ -417,7 +417,7 @@ test('[08e #42; S1a-14; QA P1-09] an Urdu item name never turns its number round
   await page.locator('[name="qty.1"]').fill('34');
   await page.locator('[name="unit.1"]').selectOption('kg');
   await button('inventory.save').click();
-  await expect(page.locator('.inv__msg')).toHaveText(tr('en', 'inventory.saved'));
+  await expect(page.locator('.inv__msg')).toContainText('Saved. Rate not confirmed: Beef mince, '); // ⚠️ Changed by 08 v1.4.8 E5-14: one line has its price
   for (const lang of ['en', 'ur'] as const) {
     await open(lang);
     const entry = page.locator('.inv__entry').first();
@@ -513,7 +513,7 @@ test('[08e #42] the second sheet reads as a table and as cards, English and Urdu
   await pick(0, 'beef', 'Beef mince');
   await page.locator('[name="qty.0"]').fill('5');
   await button('inventory.save').click();
-  await expect(page.locator('.inv__msg')).toHaveText(tr('en', 'inventory.saved'));
+  await expect(page.locator('.inv__msg')).toHaveText('Saved. Rate not confirmed: Beef mince. Add it under Deliveries.'); // ⚠️ Changed by 08 v1.4.8 E5-14: the last price stands there in grey
   for (const [id, n] of [[SX.beef, '6.3'], [SX.ghee, '5.1'], [SX.paye, '3'], [SX.anday, '14'], [SX.packet, '0'], [SX.payeCooked, '6']] as const) await count(id).fill(n);
   await page.locator('.inv__save').click();
   await expect(page.locator('.inv__progress')).toHaveText('6 of 6 counted');
