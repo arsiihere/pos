@@ -240,6 +240,13 @@ describe('08 v1.4.9 E6-15 – E6-19 Delivery prices', () => {
     const card = words(m.container.querySelector('[data-ask]'));
     expect(card).toContain('14% زیادہ');
     expect(card).toContain('Rs 800/کلو');
+    m.unmount();
+    m = mount();
+    await show(answer({ items: [item({ stock_unit: 'piece', newest: line(3_500, { qty_stock_units: '1' }) })] }));
+    expect(words(m.container.querySelector('[data-ask]'))).toContain('Rs 35/عدد');
+    m.unmount();
+    m = mount();
+    await show(answer());
     expect(card).toContain('قیمت بدلیں');
     expect(m.container.querySelector('[data-ask]')!.textContent).toContain('\u2068Rs\u00a0800\u2069');
   });

@@ -1124,6 +1124,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'branches.count_close.warn_help': 'دن بند کرنے کی اسکرین بتاتی ہے کہ کتنی چیزیں نہیں گنی گئیں۔',
   'branches.count_close.off_help': 'کوئی یاد دہانی نہیں۔',
   'dp.title': 'ڈیلیوری کی قیمتیں',
+  'dp.piece': 'عدد', // as on the tablet; Urdu to confirm
   'dp.as_of': '{t} تک',
   'dp.unpriced': '{n} ڈیلیوری پر بل کی رقم نہیں لکھی، وہ یہاں شامل نہیں۔',
   'dp.unpriced_one': '1 ڈیلیوری پر بل کی رقم نہیں لکھی، وہ یہاں شامل نہیں۔',

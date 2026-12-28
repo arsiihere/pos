@@ -2187,6 +2187,7 @@ export const en = {
   'branches.count_close.off_help': 'No reminder.',
   // ⚠️ 08 v1.4.9 §8.8 (E6-15 – E6-20): the owner app's Delivery prices
   'dp.title': 'Delivery prices',
+  'dp.piece': 'piece',
   'dp.as_of': 'Up to {t}',
   'dp.unpriced': '{n} deliveries have no bill amount and are not in here.',
   'dp.unpriced_one': '1 delivery has no bill amount and is not in here.',

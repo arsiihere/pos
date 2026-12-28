@@ -9,7 +9,7 @@ import { dayMonth } from '../../owner-view/format';
 /** A name or an amount keeps its own direction inside a sentence of either language. */
 export const iso = (text: string): string => `\u2068${text}\u2069`;
 
-const unitWord = (unit: DisplayPerWire['unit']) => (unit === 'kg' ? t('quantity.kg') : unit === 'l' ? t('quantity.l') : t('stock_unit.piece'));
+const unitWord = (unit: DisplayPerWire['unit']) => (unit === 'kg' ? t('quantity.kg') : unit === 'l' ? t('quantity.l') : t('dp.piece'));
 export const rupees = (minor: string): string => iso(`Rs\u00a0${rupeesText(minor)}`);
 /** the amount of a rate alone: "Rs 100 → Rs 130/kg" names the unit once (E6-18) */
 export const amountText = (d: DisplayPerWire): string => (d.below_one_minor ? iso(`<\u00a0Rs\u00a0${rupeesText(d.minor)}`) : rupees(d.minor));
