@@ -65,7 +65,7 @@ STEP 2: BUGS
 - 3 to 5 bugs per push. Before a push: git fetch, merge the lane if it moved, merge origin/module-02b-tk,
   pnpm -w typecheck, pnpm -w lint and the related tests as CLAUDE.md says. No amend, rebase or force-push.
   Never skip, delete or loosen a test.
-- Wait for gate and lane-e2e green, put the commit under test (`pos-qa kit build <sha>`), post "RESTART READY" with the commit.
+- A push to this lane starts no CI (owner 2026-12-28): it runs at the merge PR. So before the push run `pnpm -w typecheck && pnpm -w lint`, the related tests and the browser files of the screens you changed, all green. Then put the commit under test (`pos-qa kit build <sha>`), post "RESTART READY" with the commit.
 - With every push copy the kit's state into docs/plans/08e-status.md: open and closed bugs by class, open Decisions,
   answered ones in the owner's exact words, the tested commit.
 - A bug that fails re-verification twice: write it in the status file as "FOR THE LEAD", with what you tried.

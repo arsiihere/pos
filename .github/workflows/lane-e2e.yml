@@ -11,7 +11,7 @@ name: lane-e2e
 
 on:
   push:
-    branches: ['lane-05/**']
+    branches: ['lane-05/**', '!lane-05/inventory-08e']   # 08e: only the merge PR runs CI, gate.yml with this same set (owner 2026-12-28)
   workflow_dispatch:
 
 concurrency:
