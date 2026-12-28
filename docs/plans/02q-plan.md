@@ -7,7 +7,7 @@ Status: **in build since 28 Dec 2026 (D-51)**. PRs, merges and installs only on 
 ## Rules
 
 - TDD: failing test first; one task, one commit, spec section in the message. Fresh review after each batch; tasks marked **R** (race or money) get a second one.
-- Build branch: `lane-05/table-qr-02q`, cut from `origin/module-02b-tk` at the start (after merging this docs branch), because `gate.yml` and `lane-e2e.yml` run on `lane-05/**`. `qr/02q-table-ordering` stays docs only. The route is `CLAUDE.md`'s: lane → `module-02b-tk` → `main`, merging `origin/module-02b-tk` before each push. No PR and no merge without the owner's word.
+- **Phases, roles, branch, CI and merging: `docs/plans/02q-loop.md`.** The batches below are the tasks; the loop says which phase takes which.
 - `lane-05/inventory-08e` is another lead's. Files both need: `packages/events/src/config.ts`, the snapshot builder, `packages/domain/src/errors.ts`, `apps/client/src/i18n/en.ts` and `ur.ts`, the owner app's `App.tsx` and `Shell.tsx`, `packages/events/src/owner-view/owner-day.ts`: small additions, never a reorder. Hub and cloud migrations are numbered separately, each with the next free number at merge time (08e holds cloud `0039`).
 - QR is off by default; with it off, the golden day gives the same texts and events as today. This is checked at the end of every batch.
 - A behaviour the spec does not cover: stop, spec first.
