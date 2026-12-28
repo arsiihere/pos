@@ -12,6 +12,7 @@ import { readOwnerInputs } from '../../src/owner-view/inputs';
 import { branchConfig, swapBranchConfig } from '../../src/sync/branch-config-holder';
 import { post, type Reply } from '../billing/fixtures';
 import { statementCounter } from '../helpers/statement-counter';
+import { seedDeliveryLines } from './fixtures/delivery-years';
 import { useInventory } from './fixtures/peak-day';
 import { closeSheetDay, openNextSheetDay, startSheetKit, type SheetKit } from './fixtures/sheet';
 
@@ -121,6 +122,19 @@ describe('[08 #84] in which document, and when it is read again', () => {
     } finally {
       kit.hub.deps.db.exec('ALTER TABLE gone RENAME TO inventory_receipts');
     }
+  });
+
+  it('stops 200 lines back: the same supplier there is found, one line further the latest other line stands', async () => {
+    seedDeliveryLines(kit.hub.deps.db, { items: ['MEAT'], days: 1, perDay: 306, supplier: (r) => (r < 17 ? 'Ali' : 'Bashir') }); // 102 of Ali, then 204 of Bashir
+    await receive('Ali', ['MEAT', 1_000, 90_000]);
+    const undone = (from: number) => {
+      kit.hub.deps.db.prepare("UPDATE inventory_moves SET reversed = 1 WHERE stock_item_id = 'MEAT' AND price_total_minor BETWEEN ? AND 70305").run(from);
+      read = deliveriesReader({ warn } as never);
+    };
+    undone(70_302); // 200 of Bashir
+    expect(await picked()).toEqual({ MEAT: [90_000, 'Ali', 70_301, 'Bashir', false] });
+    undone(70_301); // 199
+    expect(await picked()).toEqual({ MEAT: [90_000, 'Ali', 70_101, 'Ali', true] });
   });
 
   it('nothing new → no read of receipts and the same hash; a receipt, an amount, an undo, a config → read again', async () => {
