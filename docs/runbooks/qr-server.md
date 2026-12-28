@@ -13,7 +13,7 @@ The 02q kit, "FIXER 02q", "QA 02q" and their Chrome run on a rented Ubuntu machi
 - **Demo data only.** This repo is public: never write the server's address, a key or a password in it. The owner does every sign-in.
 - The command on the server is called `pos-qa` here too.
 - **Open one tunnel at a time on the laptop:** both use the same ports.
-- **Cost:** created on 29 December 2026 in South India as `Standard_D4as_v5`: about 190 USD a month, twice the estimate (6 USD a day when on, 0.5 when off). Always on, both servers together would use up the credit about 18 January and **both would stop**. So `bash qr.sh night` switches this one off every night at 3:00; `bash qr.sh start` in the morning. It uses the same 200 USD as 08e's server. The script prints the price before it creates anything. The budget mails that 08e's script set count both. When the 200 USD are used, or on 25 January 2027, both servers stop. **Never press Upgrade.**
+- **Cost:** created on 29 December 2026 in South India as `Standard_D4as_v5`: about 190 USD a month, twice the estimate (6 USD a day when on, 0.5 when off). The owner lets it run day and night (29 December 2026: 195 USD were left after 08e's first days). Look at the credit about once a week; if it falls too fast, `bash qr.sh night` switches this server off every night at 3:00 and `bash qr.sh start` brings it back. When the credit is used up, **both servers stop**. It uses the same 200 USD as 08e's server. The script prints the price before it creates anything. The budget mails that 08e's script set count both. When the 200 USD are used, or on 25 January 2027, both servers stop. **Never press Upgrade.**
 
 ## 1. Create it (phone is enough, 10 minutes)
 
