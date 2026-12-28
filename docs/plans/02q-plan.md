@@ -1,8 +1,8 @@
-# 02q Table QR ordering: build plan (spec v0.8)
+# 02q Table QR ordering: build plan (spec v0.9)
 
-Status: **waiting for hostile run 4 (D-46), then the owner's "start"**. No code before it.
+Status: **hostile run 4 answered; waiting for O-4 and the owner's "start"**. No code before it.
 
-**Spec:** `docs/specs/02q_Table_QR_Spec_v0.8.md`. **Stories:** `docs/stories/02q-stories.md` v0.7. **Pictures:** `docs/design/02q/round3/` (guest), `docs/design/02q/` (tablet, kitchen).
+**Spec:** `docs/specs/02q_Table_QR_Spec_v0.9.md`. **Stories:** `docs/stories/02q-stories.md` v0.8. **Pictures:** `docs/design/02q/round3/` (guest), `docs/design/02q/` (tablet, kitchen).
 
 ## Rules
 
@@ -11,6 +11,10 @@ Status: **waiting for hostile run 4 (D-46), then the owner's "start"**. No code 
 - `lane-05/inventory-08e` is another lead's. Files both need: `packages/events/src/config.ts`, the snapshot builder, `packages/domain/src/errors.ts`, `apps/client/src/i18n/en.ts` and `ur.ts`, the owner app's `App.tsx` and `Shell.tsx`, `packages/events/src/owner-view/owner-day.ts`: small additions, never a reorder. Hub and cloud migrations are numbered separately, each with the next free number at merge time (08e holds cloud `0039`).
 - QR is off by default; with it off, the golden day gives the same texts and events as today. This is checked at the end of every batch.
 - A behaviour the spec does not cover: stop, spec first.
+
+## The first floor trial (D-48)
+
+The trial comes before slice A is complete: batches 1 – 4, then 14, 16, 17 – 20 with template A, 21, 22 (the "QR" mark and "ABOUT 1 KG"), 23 and 24. The 10 – 15 photos are put on the hub by hand. **After the trial:** 15 (photo upload), 17a and template C, item time, `order` shortcuts, notes as a picture (until then an Urdu note prints "SEE SCREEN", as today). T-20a and T-21 must pass before any guest scans.
 
 ## Slice A: usable alone
 
@@ -22,14 +26,14 @@ Status: **waiting for hostile run 4 (D-46), then the owner's "start"**. No code 
 | | 4. Spike: listener on the hub's private IPv4, SSE and Urdu page on a real Android and iPhone; thrown away after | – | – | a note in `docs/plans/` |
 | **2 Visit** | 5. **R** Unclaimed holder, `ClaimTable`, `claimIfUnclaimed` | `apps/hub/src/tables` | 3 | claim parts of T-8, T-10 |
 | | 6. Migration; scan, join, names | `apps/hub/src/guest`, `apps/hub/src/db/migrations` | 5 | T-1, T-25 (names) |
-| | 7. **R** Folds: move, merge, split, paid, clean, repair | `apps/hub/src/guest` | 6 | T-3a; fold parts of T-2, T-3 |
+| | 7. **R** Parties, bills, folds, repair. **First the property test** from `docs/reviews/02q_visit_model.py`, red, then the code | `apps/hub/src/guest` | 6 | T-3b, T-3a; fold parts of T-2, T-3 |
 | **3 Order** | 8. Shared cart | `guest/cart.ts` | 6 | T-4 |
 | | 9. **R** Quote | `guest/quote.ts` | 3, 8 | T-9 |
 | | 10. **R** Send, 5 s undo, `submitGuestRound` | `guest/pending.ts`, `guest/submit.ts` | 7, 9 | T-5, T-6, T-7, T-15; send parts of T-2, T-3, T-8, T-10 |
 | **4 Door** | 11. Guest listener, limits, checks by state | `apps/hub/src/guest` | 10 | T-16, T-17, T-24 |
 | | 12. Stream, menu, availability, item time | same | 11 | T-22 (hub rows) |
 | | 13. Calls, ask-bill, bill | same, `apps/hub/src/billing` | 11 | T-12, T-13, T-14 |
-| | 13a. Desk lines, bill commands claim, receipt name | `apps/hub/src/billing`, desk screens | 10 | T-27, T-10 |
+| | 13a. Desk lines, bill commands claim, receipt name, "QR" line in the owner's day (X-10a) | `apps/hub/src/billing`, desk screens | 10 | T-27, T-10 |
 | | 13b. X-8: `wrong_qr_order`, audit words; 30-day clean-up; remove phone, pause a table (V-12), new code | `packages/domain/src/voids.ts`, `apps/hub/src/guest` | 11 | T-25, T-26 |
 | | 13c. **Load proof on the pilot PC**, script only. Fails → stop, spec first | owner's site | 12 | T-20a |
 | **5 Owner** | 14. `table_qr` settings, `serves` | `apps/cloud/src`, `apps/client/owner` | 2 | §5.3 round trip |
@@ -53,7 +57,7 @@ Batches 5 and 7 can run beside 3 and 4 once their needs are in.
 |---|---|---|
 | Batch 4 + task 17 | Two phones on one table, a plain page: add, send, undo, kitchen gets it | Is the flow right |
 | Batch 6 | The real design in both languages with real photos | Look and words |
-| Batch 8 | One floor, staff briefed, a week with times hidden | Turn times on; go to slice B |
+| The trial | One floor, staff briefed, a week with times hidden | Turn times on; go to slice B |
 
 ## Slice B
 
@@ -66,6 +70,7 @@ If time is short, cut from the end of this list: 29, then 26.
 | What | By |
 |---|---|
 | "Start" | before task 1 |
+| O-4: "Are you together?" | task 6 |
 | The pilot PC for an hour, restaurant closed | task 13c |
 | Photos of 10 – 15 best dishes | batch 6 |
 | One router and one access point for the test | task 24 |

@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | **Draft v0.7, 28 Dec 2026** (hostile review ke baad: `docs/reviews/02q-stories-hostile_run1.md`). Owner ke faisle: `02q-g0.md` (D-1 – D-41). Code `ff9ca44b` pe parkha gaya |
+| Status | **Draft v0.8, 28 Dec 2026** (hostile review ke baad: `docs/reviews/02q-stories-hostile_run1.md`). Owner ke faisle: `02q-g0.md` (D-1 – D-41). Code `ff9ca44b` pe parkha gaya |
 | Shakal | Har story: misaal, rules, "Mukammal jab". Rules ke number spec mein yehi rahenge |
 | Usool | **Guest ke raaste mein koi rukawat nahi** (D-21). System jhoot nahi bolta: jo hua nahi, wo "ho gaya" nahi dikhta |
 
@@ -22,7 +22,7 @@ Lafz: **visit** = ek party ka waqt: pehle scan se table Clean hone tak. Paid ke 
 - **R1-2** Naam optional. Khali chhore to "Guest 1", "Guest 2". Do Ali hon to "Ali", "Ali 2".
 - **R1-3** Log (1 – 50) optional, sirf pehle phone se, aur sirf tab jab table pe ginti na ho. Khali ho to ginti khali rehti hai, 1 nahi maani jati. Order taker badal sakta hai.
 - **R1-4** Scan se table seated **nahi** hoti. Pehla order hub pe pohanchte hi hoti hai.
-- **R1-5** Refresh, browser band, phone lock: dobara scan pe wohi naam, wohi cart.
+- **R1-5** Refresh, browser band, phone lock: dobara scan pe wohi naam, wohi cart. Pehle order se pehle naya phone ek dafa poocha jaye: "Ali yahan chun raha hai, aap sath hain?" (O-4).
 - **R1-6** Table "To clean" ho aur naya phone scan kare: us ki **apni nayi visit**, khali cart, purane guest ka bill nahi dikhta. Menu dikhe, Send band, "Table saaf ho rahi hai". Holder ko "T7 saaf karo · guest baith gaya", ek dafa. Clean hote hi ye visit table pe lag jati hai aur Send khud khulta hai. Paid se pehle wale phones sirf apna bill dekhte hain, card dobara scan karne pe bhi.
 - **R1-7** Restaurant ka din band ho, ya branch ne QR off kiya ho: page saaf bataye. QR off: "Order taker se order karein". Pehle se bheja order aur bill phir bhi dikhe.
 
@@ -58,7 +58,7 @@ Lafz: **visit** = ek party ka waqt: pehle scan se table Clean hone tak. Paid ke 
 - **R3-1** Cart hub pe hai, table ka ek. Har phone wohi dekhta hai.
 - **R3-2** Koi bhi kisi ki cheez badal sakta hai. Har line pe daalne wale ka naam, aur aakhri tabdeeli.
 - **R3-3** Do log ek sath naan +1 karein to 2 barhein, ek nahi. Ek ne line hata di aur doosra +1 kare: line wapis 1 se aaye.
-- **R3-4** Joined tables (T7 + T8) ka ek hi cart, kisi bhi QR se. Join: dono cart jurte hain, naam rehte hain. Table move: jis visit ka order ja chuka, us ke phones sath jate hain. Alag karna: phones aur cart asal visit ke sath, doosri table wale naya scan karein. Refresh visit ke peeche jata hai, naya scan card ke peeche.
+- **R3-4** Joined tables (T7 + T8) ka ek hi cart, kisi bhi QR se. Join: sab phones ek dafa dobara scan karein, apni daali hui cheezein sath aati hain (D-47). Table move: jis visit ka order ja chuka, us ke phones sath jate hain. Alag karna: phones aur cart asal visit ke sath, doosri table wale naya scan karein. Refresh visit ke peeche jata hai, naya scan card ke peeche.
 - **R3-5** Free table ka chhora hua cart aur us ke phones 15 minute baad khatam. Is dauran staff ko tile pe "2 phones chun rahe hain".
 - **R3-6** Cart mein cheez khatam ho jaye to line pe foran "Khatam"; baqi cart bheja ja sake.
 - **R3-7** Order taker ka tablet wala adhoora order alag rehta hai, guest ke cart mein nahi milta.
