@@ -217,6 +217,6 @@ test('[08 #82; E5-20] the refused delivery, counted that night: only its bill is
   }, '.inv-ft__s');
   await only.click();
   await button('inventory.save').click();
-  await expect(settled()).toHaveText('Bill saved for 20 Oct.');
+  await expect(settled()).toHaveText(`Bill saved for ${Number(night.date.slice(8))} Oct.`); // the kit's night, in any time zone
   await expect(page.locator('[data-refused]')).toHaveCount(0);
 });
