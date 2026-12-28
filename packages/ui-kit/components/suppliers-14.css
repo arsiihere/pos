@@ -1,0 +1,83 @@
+/* 14 v0.3 §8 (08e Phase 7): the suppliers' pages, to the approved pictures 35 - 46 in docs/design/08e/phase-7/. Used on
+   the device (Pulse staff kit) and in the owner app, whose colours have other names: the second one stands in. */
+.kh { --kh-mute: var(--ink-2, var(--ink-muted)); --kh-red: var(--danger-ink, var(--danger)); --kh-grn: var(--ok-ink, var(--ok)); --kh-wrn: var(--warn-ink, var(--warn)); --kh-warn-bg: var(--warn-bg, var(--warn-tint)); --kh-ok-bg: var(--ok-bg, var(--ok-tint)); --kh-on: var(--accent-bg, var(--accent-tint)); display: flex; flex-direction: column; gap: 16px; font-size: 16px; line-height: 1.5; color: var(--ink); min-inline-size: 0; }
+.kh :where(h2, h3, p) { margin: 0; }
+.kh h2 { font: 700 19px/28px var(--font-display); }
+.kh-nw { white-space: nowrap; }
+.kh-sub { color: var(--kh-mute); font-size: 15px; }
+.kh-red { color: var(--kh-red); font-weight: 700; }
+.kh-grn { color: var(--kh-grn); font-weight: 700; }
+.kh-wrn { color: var(--kh-wrn); font-weight: 700; }
+.kh-big { font: 700 30px/40px var(--font-display); }
+.kh-card { display: flex; flex-direction: column; gap: 10px; min-inline-size: 0; box-sizing: border-box; padding: 18px 20px; border: 1px solid var(--line); border-radius: 20px; background: var(--surface-raised); }
+.kh-narrow { max-inline-size: 720px; inline-size: 100%; }
+.kh-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+.kh-btns { display: flex; flex-wrap: wrap; gap: 10px; }
+.kh-btns > :is(.btn, .pos-btn) { min-block-size: 56px; padding: 8px 20px; justify-content: center; text-align: center; white-space: normal; }
+.kh-btns.is-fill > :is(.btn, .pos-btn) { flex: 1; }
+.kh-note { display: flex; flex-direction: column; gap: 6px; padding: 14px 18px; border: 1px solid var(--kh-wrn); border-radius: 16px; background: var(--kh-warn-bg); }
+.kh-note.is-ok { border-color: var(--kh-grn); background: var(--kh-ok-bg); }
+.kh-in { inline-size: 100%; min-block-size: 56px; box-sizing: border-box; padding: 0 14px; border: 1px solid var(--control-edge); border-radius: 14px; background: var(--surface-raised); color: var(--ink); font: 700 18px/26px var(--font-sans); }
+
+/* lines of a list: words, amount, button (pictures 39, 41, 45, 46) */
+.kh-li { display: flex; align-items: flex-start; gap: 12px; padding: 12px 0; border-block-start: 1px solid var(--line); }
+.kh-li > :first-child { flex: 1; min-inline-size: 0; overflow-wrap: anywhere; }
+.kh-li__e { display: flex; align-items: flex-start; gap: 12px; }
+.kh-li :is(.btn, .pos-btn) { flex: none; min-block-size: 56px; padding-inline: 20px; }
+.kh-li.is-off { opacity: 0.65; }
+
+/* the period */
+.kh-period { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; }
+.kh-period > .kh-in { inline-size: auto; min-inline-size: 190px; }
+.kh-period__d { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; }
+.kh-period__d label { display: flex; flex-direction: column; gap: 4px; font-weight: 600; }
+.kh-period__d .kh-in { inline-size: 180px; }
+
+/* the statement (pictures 36, 37) */
+.kh table { border-collapse: collapse; inline-size: 100%; }
+.kh table th { padding: 8px 10px; font: 600 14px/20px var(--font-sans); color: var(--kh-mute); text-align: start; }
+.kh table td { padding: 12px 10px; border-block-end: 1px solid var(--line); vertical-align: top; }
+.kh-stm thead th { border-block-end: 2px solid var(--line); }
+.kh .kh-stm .n { text-align: end; white-space: nowrap; }
+.kh-stm small { display: block; color: var(--kh-mute); font-size: 14px; }
+.kh-stm tbody tr { position: relative; }
+.kh-stm__o { padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: start; overflow-wrap: anywhere; cursor: pointer; }
+.kh-stm__o::after { content: ""; position: absolute; inset: 0; } /* the whole row is the target */
+.kh-stm__o:focus-visible { outline: 0; }
+.kh-stm__o:focus-visible::after { outline: 3px solid var(--accent); outline-offset: -3px; }
+.kh-stm .is-gone :is(.kh-stm__t, .kh-stm__a) { text-decoration: line-through; color: var(--kh-mute); }
+.kh-stm .is-head td { background: var(--surface-soft, var(--surface-2)); font-weight: 700; }
+.kh-lbl { display: none; }
+.kh-facts tr :is(th, td) { padding: 12px 10px; border-block-end: 1px solid var(--line); vertical-align: top; overflow-wrap: anywhere; }
+.kh .kh-facts th { inline-size: 32%; font-size: 15px; line-height: 24px; }
+
+[lang="ur"] .kh { font-family: var(--font-urdu); line-height: 34px; }
+[lang="ur"] .kh :is(h2, .kh-big) { font-family: var(--font-urdu); line-height: 46px; }
+[lang="ur"] .kh table th { font-family: var(--font-urdu); line-height: 34px; }
+[lang="ur"] .kh :is(.kh-in, .kh-stm__o) { font-family: var(--font-urdu); }
+
+@media (max-width: 700px) {
+  .kh { gap: 14px; }
+  .kh-card { padding: 16px; }
+  .kh-btns > :is(.btn, .pos-btn) { flex: 1 1 40%; min-inline-size: 0; padding-inline: 8px; }
+  .kh-period, .kh-period > .kh-in { inline-size: 100%; }
+  .kh-period__d label { flex: 1 1 40%; }
+  .kh-period__d .kh-in { inline-size: 100%; }
+  .kh-li__e { flex-direction: column; align-items: flex-end; gap: 6px; }
+}
+.kh-link { flex-flow: row wrap; color: inherit; text-decoration: none; }
+
+/* by the room the table has, not by the window: the owner app's menu takes a part of it */
+.kh-stmbox { container-type: inline-size; }
+@container (max-width: 640px) {
+  .kh-stm thead { display: none; }
+  .kh-stm tbody tr { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 0 10px; padding: 10px 0; border-block-end: 1px solid var(--line); }
+  .kh .kh-stm td { padding: 2px 0; border: 0; }
+  .kh-stm td:nth-child(2) { grid-column: 2 / 4; }
+  .kh .kh-stm td:nth-child(3), .kh .kh-stm td:nth-child(4) { grid-area: 2 / 1 / auto / 3; text-align: start; }
+  .kh-stm td.is-empty { display: none; }
+  .kh-stm td:nth-child(5) { grid-area: 2 / 3; }
+  .kh-lbl { display: inline; color: var(--kh-mute); font-size: 14px; }
+  .kh-stm .is-head { padding-inline: 10px; background: var(--surface-soft, var(--surface-2)); }
+  .kh .kh-stm .is-head td { background: none; }
+}

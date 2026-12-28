@@ -38,6 +38,12 @@ import type {
   DeliveryPricesData,
   KeepDeliveryPriceBody,
   DealWire,
+  CreateOwnerSupplierRequest,
+  OwnerLoweredData,
+  OwnerStatementData,
+  OwnerSupplier,
+  OwnerSuppliersData,
+  PatchOwnerSupplierRequest,
   PatchDealRequest,
   PutDealBranchRequest,
   ChangedVersions,
@@ -703,6 +709,12 @@ export function createCloudAdmin(options: CloudAdminOptions) {
       call<{ branch: BranchDetail }>('PATCH', `${branch(branchId)}/settings`, body),
     // 08 v1.4 Part C §6.8 Meal people (owner only): POST and PATCH both run withIdempotency, so both take an
     // Idempotency-Key; a PATCH carries { name?, phone?, archived? } (archived: false = restore).
+    // ⚠️ 14 v0.3 P-31, P-33: the branch's suppliers; the entries are read only
+    getSuppliers: (branchId: string) => call<OwnerSuppliersData>('GET', `/v1/admin/suppliers${queryString({ branch_id: branchId })}`),
+    getSupplierStatement: (q: { branch_id: string; supplier_id: string; from: string; to: string }) => call<OwnerStatementData>('GET', `/v1/admin/suppliers/statement${queryString(q)}`),
+    getSuppliersLowered: (q: { branch_id: string; from: string; to: string }) => call<OwnerLoweredData>('GET', `/v1/admin/suppliers/lowered${queryString(q)}`),
+    createSupplier: (body: CreateOwnerSupplierRequest, key: string) => call<{ supplier: OwnerSupplier }>('POST', '/v1/admin/suppliers', body, key),
+    patchSupplier: (supplierId: string, body: PatchOwnerSupplierRequest, key: string) => call<{ supplier: OwnerSupplier }>('PATCH', `/v1/admin/suppliers/${id(supplierId)}`, body, key),
     listMealPeople: () => call<MealPeopleListData>('GET', '/v1/admin/meal-people'),
     createMealPerson: (body: CreateMealPersonRequest, key: string) => call<MealPersonData>('POST', '/v1/admin/meal-people', body, key),
     patchMealPerson: (mealPersonId: string, body: PatchMealPersonRequest, key: string) =>

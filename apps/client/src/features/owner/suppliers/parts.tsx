@@ -1,0 +1,36 @@
+import { t } from '../../../i18n';
+import { fill } from '../../../i18n/en';
+import { useBranchName } from '../branch';
+import { asOfText } from '../delivery-prices/prices';
+
+/** P-31, P-32: until when the entries are here, and whether some are still missing */
+export interface Fresh {
+  as_of: number | null;
+  state: 'ok' | 'loading' | 'behind';
+}
+export function Freshness({ data }: { data: Fresh }) {
+  if (data.state === 'ok') return null;
+  return (
+    <p className="kh-note" role="status" data-fresh={data.state}>
+      {t(data.state === 'loading' ? 'kh.owner.loading' : 'kh.owner.behind')}
+    </p>
+  );
+}
+export const weOwe = (as_of: number | null): string => (as_of === null ? t('kh.we_owe') : fill(t('kh.owner.we_owe_at'), { t: asOfText(as_of) }));
+
+export function BranchPick({ branchId, branchIds, onBranch }: { branchId: string; branchIds: readonly string[]; onBranch: (id: string) => void }) {
+  const branchName = useBranchName();
+  if (branchIds.length < 2) return null;
+  return (
+    <label className="pos-field">
+      <span className="pos-field__label">{t('owner.branch')}</span>
+      <select className="pos-select" name="branch" value={branchId} onChange={(e) => onBranch(e.target.value)}>
+        {branchIds.map((id) => (
+          <option key={id} value={id}>
+            {branchName(id)}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}

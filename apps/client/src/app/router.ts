@@ -74,6 +74,10 @@ export type OwnerRoute =
   | { name: 'meal_people' }
   // ⚠️ 08 v1.4.9 E6-15: Menu → Delivery prices (per branch)
   | { name: 'delivery_prices' }
+  // ⚠️ 14 v0.3 P-33: Restaurant → Suppliers (per branch)
+  | { name: 'suppliers' }
+  | { name: 'suppliers_lowered' }
+  | { name: 'supplier'; id: string }
   // ⚠️ 12 v1.4 §11 task 2b: Restaurant → Delivery (per branch)
   | { name: 'delivery' };
 
@@ -93,6 +97,8 @@ const FIXED: Record<string, OwnerRoute> = {
   '/recipes': { name: 'recipes' },
   '/meal-people': { name: 'meal_people' },
   '/delivery-prices': { name: 'delivery_prices' },
+  '/suppliers': { name: 'suppliers' },
+  '/suppliers/lowered': { name: 'suppliers_lowered' },
   '/delivery': { name: 'delivery' },
 };
 
@@ -121,6 +127,8 @@ export function matchOwnerRoute(path: string): OwnerRoute | null {
   if (deal !== null) return { name: 'deal_edit', id: decodeURIComponent(deal[1]!) };
   const recipe = /^\/recipes\/([^/]+)$/.exec(path);
   if (recipe !== null) return { name: 'recipe_edit', id: decodeURIComponent(recipe[1]!) };
+  const supplier = /^\/suppliers\/([^/]+)$/.exec(path);
+  if (supplier !== null) return { name: 'supplier', id: decodeURIComponent(supplier[1]!) };
   const settings = /^\/branches\/([^/]+)\/settings$/.exec(path);
   if (settings !== null) return { name: 'branch_settings', id: decodeURIComponent(settings[1]!) };
   return null;
