@@ -9,6 +9,11 @@ export function isRealStaffId(id: string | null | undefined): id is string {
   return id != null && id !== '' && id !== GUEST_ACTOR_ID && id !== UNCLAIMED_HOLDER;
 }
 
+/** `own_tables` (02q H-3): the tables a person holds, and those a guest's order opened and nobody has taken yet. */
+export function coversOwnTable(holder_staff_id: string | null, staff_id: string): boolean {
+  return holder_staff_id === staff_id || holder_staff_id === UNCLAIMED_HOLDER;
+}
+
 /** What is known of one line, with who took each step: a person's tap, or the system's own guess. */
 export interface GuestLineFacts {
   live_units: number;

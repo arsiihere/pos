@@ -8,6 +8,9 @@ import { toKebab } from '../../src/commands/registry';
 import { swapBranchConfig } from '../../src/sync/branch-config-holder';
 import { openSeatingForGuest } from '../../src/tables/claim';
 import { requireLock } from '../../src/tables/lock';
+import { tableTeam } from '../../src/tables/resolvers';
+import { covers } from '../../src/billing/queries/bill';
+import { orderCovered } from '../../src/orders/commands/mark-served';
 import { aDirectory } from '../helpers/fixtures';
 import { createTestHub, openSession, pairDevice, seedDirectory, type TestHub } from '../helpers/test-hub';
 
@@ -266,5 +269,90 @@ describe('02q H-3 the first staff command takes the table by itself', () => {
     const seating_id = guestOpens('T1');
     expect(() => lockAs(signIn(BILAL), 'T1', seating_id)).toThrow('PERMISSION_DENIED');
     expect(holderOf(seating_id)).toBe(SARA);
+  });
+});
+
+/** An order on the seating, so that the bill can be asked for (the tables projection reads OrderPlaced). */
+function ordered(seating_id: string, order_id: string): void {
+  hub.deps.writer.run((tx) =>
+    tx.append([
+      {
+        stream_type: 'order',
+        stream_id: order_id,
+        event_type: 'OrderPlaced',
+        schema_version: 1,
+        payload: { order_id, order_type: 'dine_in', table_id: null, table_key: `dine_in:${seating_id}`, follow_up: false, pickup_at_ms: null, order_item_ids: [], groups: [], lines: [] },
+        occurred_at: hub.clock.branchNow(),
+        actor_id: 'guest',
+        device_id: 'guest',
+      } as EventDraft,
+    ]),
+  );
+}
+
+describe('02q H-3 move, join and split take nobody\'s table', () => {
+  it('MoveTable: the claim comes first, then the move', async () => {
+    const seating_id = guestOpens('T2');
+    expect((await post(signIn(BILAL), 'MoveTable', { from_table_id: 'T2', seating_id, to_table_id: 'T3', reason: 'window' })).error).toMatchObject({ details: { reason: 'other_owner' } });
+    expect(holderOf(seating_id)).toBe(UNCLAIMED_HOLDER);
+    expect((await post(signIn(OWEN), 'MoveTable', { from_table_id: 'T2', seating_id, to_table_id: 'T3', reason: 'window' })).status).toBe(200);
+    expect(holderOf(seating_id)).toBe(OWEN);
+    expect(events().slice(-2).map((e) => e.event_type)).toEqual(['TableHolderChanged', 'TableMoved']);
+  });
+
+  it('MergeTables claims both sides', async () => {
+    const [a, b] = [guestOpens('T1'), guestOpens('T2')];
+    const sara = signIn(SARA); // T1 is hers; she was not signed in when the guests ordered
+    const r = await post(sara, 'MergeTables', { into_table_id: 'T1', into_seating_id: a, table_id: 'T2', table_seating_id: b });
+    expect(r.status).toBe(200);
+    expect(events().slice(-3).map((e) => [e.event_type, e.stream_id])).toEqual([['TableHolderChanged', 'T1'], ['TableHolderChanged', 'T2'], ['TablesMerged', 'T1']]);
+    expect(holderOf(a)).toBe(SARA);
+  });
+
+  it('SplitSeating: both seatings are the caller\'s', async () => {
+    const seating_id = guestOpens('T2');
+    ordered(seating_id, 'O1');
+    ordered(seating_id, 'O2');
+    const r = await post(signIn(OWEN), 'SplitSeating', { from_table_id: 'T2', seating_id, to_table_id: 'T3', order_ids: ['O2'] });
+    expect(r.status).toBe(200);
+    expect(holderOf(seating_id)).toBe(OWEN);
+    expect(holderOf(r.data!.result.new_seating_id as string)).toBe(OWEN);
+  });
+});
+
+describe('02q H-3 a table of nobody is within everyone\'s own_tables, and stays nobody\'s', () => {
+  it('RequestBill and CallWaiter work and claim nothing', async () => {
+    const owen = signIn(OWEN);
+    const seating_id = guestOpens('T2');
+    ordered(seating_id, 'O1');
+    expect((await post(owen, 'CallWaiter', { table_id: 'T2', seating_id })).status).toBe(200);
+    expect((await post(owen, 'RequestBill', { table_id: 'T2', seating_id })).status).toBe(200);
+    expect(holderOf(seating_id)).toBe(UNCLAIMED_HOLDER);
+  });
+
+  it('the bill and the order scopes: own_tables covers his own and nobody\'s, never another person\'s', () => {
+    const directory = currentDirectory(hub.app);
+    for (const [holder, yes] of [[OWEN, true], [UNCLAIMED_HOLDER, true], [SARA, false]] as const) {
+      expect(covers(directory, config(), OWEN, 'own_tables', { seating: { holder_staff_id: holder, primary_table_id: 'T2' }, scope: 'seating', placed_by: [] }), `bill ${holder}`).toBe(yes);
+      const order = { order_id: 'O1', order_type: 'dine_in' as const, placed_by: 'guest', holder_staff_id: holder };
+      expect(orderCovered(order, { staffId: OWEN, resolution: { grant: 'allowed', scope: 'own_tables' } }, null, () => []), `order ${holder}`).toBe(yes);
+    }
+  });
+});
+
+describe('02q H-4 who hears about nobody\'s table', () => {
+  const team = (table_id: string, depth: 'owner' | 'direct') =>
+    hub.deps.writer.run((tx) => [...tableTeam(tx, [{ kind: 'table_team', table_id, depth }]).values()][0]).result;
+
+  it('everyone signed in who may take it there, for both depths; no holder is named', () => {
+    signIn(BILAL);
+    signIn(ZAIN); // floor F1 only
+    signIn(KAMI); // may not
+    guestOpens('T2');
+    guestOpens('T9');
+    for (const depth of ['owner', 'direct'] as const) {
+      expect(team('T2', depth)).toEqual({ staff_ids: [BILAL, ZAIN], device_ids: [] });
+      expect(team('T9', depth)).toMatchObject({ staff_ids: [ZAIN], owner_staff_id: ZAIN }); // assigned and signed in: he holds it
+    }
   });
 });

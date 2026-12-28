@@ -25,6 +25,7 @@ import {
   type ComputeRules,
   type ComputeTotals,
   type Identifier,
+  coversOwnTable,
 } from '@pos/domain';
 import type { BranchConfig } from '@pos/events';
 import type Database from 'better-sqlite3';
@@ -538,7 +539,7 @@ export function covers(
   if (scope === 'branch') return true;
   if (bill.scope === 'key') return bill.placed_by.includes(staffId);
   if (bill.seating === null) return false;
-  if (scope === 'own_tables') return bill.seating.holder_staff_id === staffId;
+  if (scope === 'own_tables') return coversOwnTable(bill.seating.holder_staff_id, staffId); // 02q H-3
   if (scope === 'my_floors') {
     const table = bill.seating.primary_table_id;
     const floor = config.floors.find((f) => f.tables.some((t) => t.table_id === table));

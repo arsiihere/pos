@@ -6,6 +6,7 @@ import type { CommandCtx } from '../../commands/registry.js';
 import { defineCommand } from '../../commands/registry.js';
 import { commandRegistry } from '../../commands/route.js';
 import { branchConfig } from '../../sync/branch-config-holder.js';
+import { claimIfUnclaimed } from '../claim.js';
 import { closeHandover } from '../handover.js';
 import { checkMergeGuard } from '../merge-guard.js';
 import { covers } from './move-table.js';
@@ -50,12 +51,15 @@ interface FromRow {
 
 function handle(ctx: CommandCtx, p: Payload): { events: EventDraft[]; result: { new_seating_id: string | null } } {
   const db = ctx.tx.db;
-  const from = db.prepare(FROM_SEATING).get(p.from_table_id) as FromRow | undefined;
+  const row = db.prepare(FROM_SEATING).get(p.from_table_id) as FromRow | undefined;
   // T18: no seating, or another one (the payload always names the seating shown).
-  if (from === undefined || from.seating_id !== p.seating_id) {
+  if (row === undefined || row.seating_id !== p.seating_id) {
     throw new DomainError('TABLE_SEATING_CHANGED', { table_id: p.from_table_id, seating_id: p.seating_id });
   }
-  if (from.state === 'NEEDS_CLEANING') throw new DomainError('TABLE_NEEDS_CLEANING', { table_id: p.from_table_id });
+  if (row.state === 'NEEDS_CLEANING') throw new DomainError('TABLE_NEEDS_CLEANING', { table_id: p.from_table_id });
+  // 02q H-3: nobody's table → the caller takes it in this batch and passes as the holder
+  const claim = claimIfUnclaimed(ctx, { ...row, primary_table_id: row.primary_table_id });
+  const from = { ...row, holder_staff_id: claim.holder_staff_id };
 
   const actor = ctx.actor.staffId;
   const holder = actor !== null && from.holder_staff_id === actor;
@@ -175,7 +179,7 @@ function handle(ctx: CommandCtx, p: Payload): { events: EventDraft[]; result: { 
   const closed = closeHandover(ctx, from.seating_id, `split: ${p.to_table_id} from ${p.from_table_id}`);
   // TQ1-6: S2's party changed too (as a merge, §3.11)
   const closedInto = into === null ? [] : closeHandover(ctx, into, `split: ${p.to_table_id} from ${p.from_table_id}`);
-  return { events: [event, ...closed, ...closedInto], result: { new_seating_id: newSeatingId } };
+  return { events: [...claim.drafts, event, ...closed, ...closedInto], result: { new_seating_id: newSeatingId } };
 }
 
 // TQ1-6: `t` (the seating of `to_table_id`) is an open seating split off from S: named by its primary table, same

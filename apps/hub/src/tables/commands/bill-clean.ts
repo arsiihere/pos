@@ -1,4 +1,4 @@
-import { DomainError, type TableState } from '@pos/domain';
+import { coversOwnTable, DomainError, type TableState } from '@pos/domain';
 import type { EventDraft } from '@pos/events';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
@@ -69,7 +69,7 @@ export function checkTakeOrderScope(ctx: CommandCtx, table_id: string, holder_st
   let covered = false;
   if (staffId !== null) {
     if (scope === 'branch') covered = true;
-    else if (scope === 'own_tables') covered = holder_staff_id === staffId;
+    else if (scope === 'own_tables') covered = coversOwnTable(holder_staff_id, staffId); // 02q H-3
     else if (scope === 'my_floors') {
       const floor = branchConfig()?.floors.find((f) => f.tables.some((t) => t.table_id === table_id));
       covered = floor !== undefined && ctx.directory.floorsOf(staffId).includes(floor.floor_id);
