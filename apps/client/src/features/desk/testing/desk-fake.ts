@@ -165,6 +165,8 @@ export interface FixtureDesk extends DeskData {
    *  no block). `held` = a line of the bill's round held for payment (its `-held` order): the closing request fires it;
    *  a line without it is planned and keeps its fire time */
   setUnsent(bill_id: string, lines: UnsentLine[]): void;
+  /** ⚠️ 05 v1.0.105 PC-1 – PC-3: a block of the bill's first line as the hub's `blocks` gives it (null = gone) */
+  setBlock(bill_id: string, reason: 'void_pending' | 'weight_pending' | 'tax_unresolved' | null): void;
   /** ⚠️ 05 v1.0.50 S6: the bill's lines still not sent (QA17-F5: the planned ones stay after the close) */
   unsentOf(bill_id: string): UnsentLine[];
 }
@@ -206,6 +208,7 @@ export function createFixtureDesk(o: FixtureOptions = {}): FixtureDesk {
   };
   // ⚠️ 05 v1.0.50 S2: the bill holds (live 60 s after the last heartbeat); this desk is Sana on `deviceName`
   const holds = new Map<string, BillHold>();
+  const blockOf = new Map<string, string>(); // PC-1: setBlock
   const myDeviceId = o.deviceId ?? `dev-${deviceName.replace(/\W+/g, '').toLowerCase()}`;
   const liveHold = (b: FBill): BillHold | null => {
     const h = holds.get(b.bill_id);
@@ -281,6 +284,8 @@ export function createFixtureDesk(o: FixtureOptions = {}): FixtureDesk {
     const balance = Math.max(0, (b.payments.length ? asPaid : cash).total_minor - paid);
     const s = b.seed;
     const blocks: Array<{ reason: string; split_no: number | null; details: Record<string, unknown> }> = s.void ? [{ reason: 'void_pending', split_no: null, details: { count: 1 } }] : [];
+    const set = blockOf.get(b.bill_id);
+    if (set !== undefined && !b.closed) blocks.push({ reason: set, split_no: set === 'void_pending' ? null : 1, details: { reason: set, order_item_ids: [`${b.bill_id}-l0`] } });
     return {
       bill_id: idOf(b),
       state: b.closed ? 'closed' : paid > 0 ? 'partly_paid' : 'open',
@@ -414,6 +419,10 @@ export function createFixtureDesk(o: FixtureOptions = {}): FixtureDesk {
     },
     lastShown: () => shown,
     sent: () => [...log],
+    setBlock(bill_id, reason) {
+      if (reason === null) blockOf.delete(bill_id);
+      else blockOf.set(bill_id, reason);
+    },
     setUnsent(bill_id, lines) {
       if (lines.length === 0) unsent.delete(bill_id);
       else unsent.set(bill_id, lines);

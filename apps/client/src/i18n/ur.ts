@@ -3880,6 +3880,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'billing.desk.pick_card': 'پہلے کارڈ کا بینک چنیں',
   'billing.shift.note_required': 'نوٹ (ضروری)', // ⚠️ 05 v1.0.62 QA9-13: draft
   'billing.desk.close_paid': 'بل بند کریں · پہلے ہی ادا ہو چکا',
+  'billing.desk.taken_blocked': '{amount} لے لیے گئے ہیں۔ بل ابھی بند نہیں ہو سکتا: {reasons}', // 05 v1.0.105 PC-2
   'billing.desk.settled_q': 'کچھ باقی نہیں',
   'billing.desk.settled_hint': 'یہ بل پہلے ہی ادا ہو چکا ہے۔ اسے بند کریں — نہ کوئی طریقہ، نہ کوئی رقم۔',
   'billing.desk.disc_add_note': 'نوٹ لکھیں',
