@@ -21,8 +21,9 @@ Built on `qr/02q-phase-2` (owner, 29 Dec 2026: go on while Phase 1 is in QA), me
 | 6. Migration 0053, codes, scan, "Are you together?", names | done, except V-9b (the timeout: with task 12, it needs to know who has the page open) and V-4's question on the tablet |
 | 7. Parties, bills, folds, repair (taken from Phase 3: a paid or cleaned table must end its visit before QA scans) | done. T-3b runs the real commands with random staff and guests; it found that a table with an old bill open for corrections let a new party's bill reach the old phones: spec row B-3. 700 seeds clean, 13 kept |
 | 8. Shared cart, and the snapshot key `table_qr` as the hub reads it (§5.3; the cloud half is task 14) | done: T-4, C-1 – C-3, V-1b |
-| 11. Guest door: own listener, limits, checks by state | next |
-| 12, 17 | – |
+| 11. Guest door: own listener, limits, checks by state | done: T-16, T-17, T-24 for the routes of this phase |
+| 12. Stream, menu, what is sold out, the timeout V-9b | done, built with 11 (one service); open: item time (Phase 4), V-4's question |
+| 17. The page | next |
 
 Migration number 0053 is free today; whoever merges second takes the next one.
 

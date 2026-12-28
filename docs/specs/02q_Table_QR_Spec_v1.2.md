@@ -5,7 +5,7 @@
 | | |
 |---|---|
 | Module | **02q**: guests order from their own phone by scanning the QR of their table |
-| Version | **v1.2** (2026-12-28; build row B-3, 2026-12-29: `qr_party_joins`, V-6, V-8a, V-9a as built): v1.1 + build row B-2 (H-4: the running-late alert needs one named person, so it asks the assigned order taker, else a manager; H-3: `CleanTable` counts among the commands that work on a table of nobody); v1.1 = v1.0 + build row B-1 (H-3 made simpler: only the commands that need the holder claim; `own_tables` covers a table of nobody for the rest); v1.0 = v0.9 + the owner's OK to V-1a (D-49), his timeout (D-50, V-9b) and his go-ahead for the build (D-51); v0.9 = v0.8 + hostile run 4 (`docs/reviews/02q_v0.8_hostile_run4.md`, K-1 – K-16; §12.5). **§3.2 is rewritten and shorter**: a visit belongs to one party of one seating, whether it may send is worked out from the table and never stored, and after joining tables everybody scans once more. Checked by a model (`docs/reviews/02q_visit_model.py`: every order of actions to depth 9, 610 356 states, and 12 000 000 random steps, no failure); v0.8 = v0.7 + D-45 (O-3: staff may pause one table, V-12), not reviewed; v0.7 = v0.6 + hostile run 3 in a separate session (`docs/reviews/02q_v0.6_hostile_run3.md`, H-1 – H-22; §12.4 says where each is answered; these answers were not reviewed again); v0.6 = v0.5 + hostile run 2 (`docs/reviews/02q_v0.5_hostile_run2.md`, Q-1 – Q-14, all answered; the answers themselves not reviewed again) and D-41 (design approved); v0.5 = v0.4 + owner rows D-38 – D-40 (quiet prices, no amount after sending, honest selling; §3.15, §5.3, §5.4, T-23), not reviewed; v0.4 = v0.3 + owner rows D-35 – D-37 (two templates, live item time, "for n people", where video plays; §3.14, §5.3, §5.4, §6.2, §8.1, T-22), not reviewed; v0.3 = v0.1 + hostile run 1 (`docs/reviews/02q_v0.1_hostile_run1.md`) + the recheck of v0.2 (`docs/reviews/02q_v0.2_recheck.md`), all findings fixed. Pictures approved (D-41). Nothing is built before the owner says so |
+| Version | **v1.2** (2026-12-28; build row B-3, 2026-12-29: `qr_party_joins`, V-6, V-8a, V-9a as built; build row B-4, 2026-12-29: §6.1 the menu's ETag, §6.2 `availability.menu` and `day_open`, §7.1 the question "Are you together?" costs the table no join): v1.1 + build row B-2 (H-4: the running-late alert needs one named person, so it asks the assigned order taker, else a manager; H-3: `CleanTable` counts among the commands that work on a table of nobody); v1.1 = v1.0 + build row B-1 (H-3 made simpler: only the commands that need the holder claim; `own_tables` covers a table of nobody for the rest); v1.0 = v0.9 + the owner's OK to V-1a (D-49), his timeout (D-50, V-9b) and his go-ahead for the build (D-51); v0.9 = v0.8 + hostile run 4 (`docs/reviews/02q_v0.8_hostile_run4.md`, K-1 – K-16; §12.5). **§3.2 is rewritten and shorter**: a visit belongs to one party of one seating, whether it may send is worked out from the table and never stored, and after joining tables everybody scans once more. Checked by a model (`docs/reviews/02q_visit_model.py`: every order of actions to depth 9, 610 356 states, and 12 000 000 random steps, no failure); v0.8 = v0.7 + D-45 (O-3: staff may pause one table, V-12), not reviewed; v0.7 = v0.6 + hostile run 3 in a separate session (`docs/reviews/02q_v0.6_hostile_run3.md`, H-1 – H-22; §12.4 says where each is answered; these answers were not reviewed again); v0.6 = v0.5 + hostile run 2 (`docs/reviews/02q_v0.5_hostile_run2.md`, Q-1 – Q-14, all answered; the answers themselves not reviewed again) and D-41 (design approved); v0.5 = v0.4 + owner rows D-38 – D-40 (quiet prices, no amount after sending, honest selling; §3.15, §5.3, §5.4, T-23), not reviewed; v0.4 = v0.3 + owner rows D-35 – D-37 (two templates, live item time, "for n people", where video plays; §3.14, §5.3, §5.4, §6.2, §8.1, T-22), not reviewed; v0.3 = v0.1 + hostile run 1 (`docs/reviews/02q_v0.1_hostile_run1.md`) + the recheck of v0.2 (`docs/reviews/02q_v0.2_recheck.md`), all findings fixed. Pictures approved (D-41). Nothing is built before the owner says so |
 | Sources | `docs/stories/02q-g0.md` (D-1 – D-51, T-1 – T-8), `docs/stories/02q-stories.md` v0.9 (R1-1 – R13-6), `docs/reviews/02q-stories-hostile_run1.md` (F-01 – F-25). Code read at `ff9ca44b` |
 | Inherits | Shared Standards of Foundation v1.22 §6; not redefined here |
 | Depends on | 00 HPA v1.25 (M97 – M100, not built), 01a v2.23, 01d v1.3.45, 02a v1.1.37, 02b v1.0.70, 03a v1.2.26, 03b v1.0.50, 03c v1.0.42, 04 v1.0.13, 05 v1.0.104, 07 v0.9.13 |
@@ -348,7 +348,7 @@ Cloud table `menu_media (tenant_id, media_id, item_id, kind 'photo' | 'video', c
 | 2 | `GET /g/assets/*` | its files, immutable names |
 | 3 | `POST /g/v1/join { code, token?, name?, party_size?, together? }` | V-1, V-1a, V-1b → `{ token, member_id, view }` or `{ ask: { name, items } }` |
 | 4 | `GET /g/v1/media/:sha256` | file, `Cache-Control: immutable`, byte ranges (iOS needs them for video) |
-| 5 | `GET /g/v1/menu` | the menu, `ETag` = config version + availability version; gzip |
+| 5 | `GET /g/v1/menu` | the menu, `ETag` = config hash + business date (B-4: what is sold out comes by the stream only); gzip |
 | 6 | `GET /g/v1/stream` | server-sent events (§6.2) |
 | 7 | `GET /g/v1/me`; `PATCH /g/v1/me { name?, party_size? }` | V-3 → `{ view }` or `{ ended: true, bill_until }`; V-10 |
 | 7a | `POST /g/v1/here` | V-9b; answers 204 |
@@ -379,7 +379,7 @@ A forbidden one → `409 QR_NOT_ALLOWED { reason }`.
 
 ### 6.2 Stream
 
-Events: `view` (the whole visit view, at once on connect and after each change, at most 5 a second per visit, the last always sent), `availability` (`{ version, unavailable: [{ item_id, why }], times?: { item_id: minutes }, best_item_id: string | null }`, the whole of it at once on connect, then at most one a second to all phones), `ping` every 20 s. The view:
+Events: `view` (the whole visit view, at once on connect and after each change, at most 5 a second per visit, the last always sent), `availability` (`{ version, menu, day_open, unavailable: [{ item_id, why }], times?: { item_id: minutes }, best_item_id: string | null }`, the whole of it at once on connect, then at most one a second to all phones), `ping` every 20 s. The view:
 
 ```json
 {
@@ -396,7 +396,7 @@ Events: `view` (the whole visit view, at once on connect and after each change, 
 }
 ```
 
-Rebuilt from: the visit and cart in memory; rounds in 2 statements by `seating_id` and the sources of §3.6 in 1; live stages from engine state; the rounds part is cached between order events, so a cart tap reads nothing. `again` = what this visit ordered (items and deals with their options), newest first, without what is unavailable (R6-1). The trigger is `addAfterCommit` with a `table`, `order` or `bill` event of a seating that has a visit, plus cart and member changes.
+`availability.menu` is the menu's present `ETag`: a page that holds another one loads the menu again (B-4). Rebuilt from: the visit and cart in memory; rounds in 2 statements by `seating_id` and the sources of §3.6 in 1; live stages from engine state; the rounds part is cached between order events, so a cart tap reads nothing. `again` = what this visit ordered (items and deals with their options), newest first, without what is unavailable (R6-1). The trigger is `addAfterCommit` with a `table`, `order` or `bill` event of a seating that has a visit, plus cart and member changes.
 
 ### 6.3 `submitGuestRound` (internal, no route)
 
@@ -454,7 +454,7 @@ Card and lock texts name the table and the call, never the guest's name (lock-sa
 | Streams | 2 per member, oldest closed | reload on a phone |
 | Requests | per address 60 burst, 30 / s; over → `429 RATE_LIMITED`, the socket stays | the first load of a menu with photos |
 | Cart, quote, send, call | per member 20 burst, 5 / s; per visit 60 burst, 15 / s | fast tapping passes, a script does not, nor many false phones |
-| `join` with a right code | new members: per table 20 burst, 10 / min; per address 5 burst, 5 / min | every join is a disk write on the one writer |
+| `join` with a right code | new members: per table 20 burst, 10 / min; per address 5 burst, 5 / min | every join is a disk write on the one writer; the answer "Are you together?" makes nobody and gives the table's join back, so a party of 20 gets in (B-4) |
 | `join` with a wrong code | per address 10 burst, 6 / min | guessing 60 bits |
 | `headersTimeout`, `requestTimeout` | 10 s, not for the stream | slow clients |
 
