@@ -12,6 +12,18 @@ Status: **in build since 28 Dec 2026 (D-51)**. PRs, merges and installs only on 
 - QR is off by default; with it off, the golden day gives the same texts and events as today. This is checked at the end of every batch.
 - A behaviour the spec does not cover: stop, spec first.
 
+## Phase 2, state (lead)
+
+Built on `qr/02q-phase-2` (owner, 29 Dec 2026: go on while Phase 1 is in QA), merged into `qr/02q-table-ordering` when Phase 1 is clean. The fixer never writes on this branch.
+
+| Task | State |
+|---|---|
+| 6. Migration 0053, codes, scan, "Are you together?", names | done, except V-9b (the timeout: with task 12, it needs to know who has the page open) and V-4's question on the tablet |
+| 7. Parties, bills, folds, repair | next: a paid or cleaned table must end its visit before QA scans (taken from Phase 3) |
+| 8, 11, 12, 17 | – |
+
+Migration number 0053 is free today; whoever merges second takes the next one.
+
 ## The first floor trial (D-48)
 
 The trial comes before slice A is complete: batches 1 – 4, then 14, 16, 17 – 20 with template A, 21, 22 (the "QR" mark and "ABOUT 1 KG"), 23 and 24. The 10 – 15 photos are put on the hub by hand. **After the trial:** 15 (photo upload), 17a and template C, item time, `order` shortcuts, notes as a picture (until then an Urdu note prints "SEE SCREEN", as today). T-20a and T-21 must pass before any guest scans.
