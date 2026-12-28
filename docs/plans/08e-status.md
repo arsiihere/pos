@@ -2,7 +2,7 @@
 
 Method: `docs/plans/08e-loop.md`. Lane `lane-05/inventory-08e`. The lead writes this file until `READY FOR QA`; the fixer adds the kit's state with every push until `READY FOR MERGE`.
 
-**State: READY FOR QA. Phase 6** (S-6, the delivery's rate against the set price in the owner app, with D-9 / E5-21). Tested commit `d6a379b48`. Spec `08_Inventory_Costing_Spec_v1.4.9.md` §3.7, §8.8. The fixer's turn: the kit for Phase 6 first (`08e-prompt-fixer.md`, step 1), then QA. From now until READY FOR MERGE only the fixer pushes code. Phases 1 to 5 are DONE and on `main`. Nothing runs in the restaurant yet; the trial (`08e-trial.md`) is on the owner's word.
+**State: BUILDING. Phase 7A** (N-3, suppliers and khata, first part). Spec `docs/specs/14_*` v0.3, pictures `docs/design/08e/phase-7/`. The lead builds; the fixer and QA wait for READY FOR QA. Phases 1 to 6 are DONE and on `main`. Nothing runs in the restaurant yet; the trial (`08e-trial.md`) is on the owner's word.
 
 | Phase | State |
 |---|---|
@@ -11,8 +11,8 @@ Method: `docs/plans/08e-loop.md`. Lane `lane-05/inventory-08e`. The lead writes 
 | 3. S-2, S-3, S-9 any item counted and received | DONE, on `main` |
 | 4. S-4 day close reminds about the count | DONE, on `main` |
 | 5. S-5, S-7 bill total, late amount, wrong rate | DONE, on `main` |
-| 6. S-6 the delivery's rate against the set price | READY FOR QA; it also takes D-9 (E5-21) |
-| 7. N-3 suppliers and khata | the owner's decisions are in `docs/stories/14-suppliers-khata-g1-decisions.md` (every name, date and amount in it is invented); spec 14 v0.3 READY after two review rounds; pictures 35 – 47 approved by the owner 2026-12-28 (`docs/design/08e/phase-7/`); the build (7A, then 7B) starts when Phase 6 is on `main` |
+| 6. S-6 the delivery's rate against the set price | DONE, on `main`; with D-9 (E5-21) |
+| 7. N-3 suppliers and khata | the owner's decisions are in `docs/stories/14-suppliers-khata-g1-decisions.md` (every name, date and amount in it is invented); spec 14 v0.3 READY after two review rounds; pictures 35 – 47 approved by the owner 2026-12-28 (`docs/design/08e/phase-7/`); 7A is being built, then 7B |
 | 8 – 11 | not started |
 
 ## Phase 6: DONE list
@@ -23,9 +23,11 @@ Method: `docs/plans/08e-loop.md`. Lane `lane-05/inventory-08e`. The lead writes 
 | 1a | Pictures approved by the owner | approved 2026-12-28; the supplier's name is shown, without a phone number | `docs/design/08e/phase-6/` (30 to 34) |
 | 2 | Built with TDD | done: tests #82a – #92; a fresh reviewer found 1 MAJOR (the Update dialog could be closed while it saved) and 1 MINOR (a difference of nothing called "dearer"), both fixed with a test | domain `delivery-price.test.ts`; hub `delivery-prices.int.test.ts`, `permissions.int.test.ts`; cloud `delivery-prices.int.test.ts`; client `DeliveryPrices.test.tsx`, `Bills.test.tsx`. Screens compared with pictures 30 to 34 by the lead, English and Urdu, over made-up data. `delivery-prices.perf.test.ts` is written and not run: `test:perf` is for the pilot PC |
 | 3 | CI green | done | `d6a379b48`: `gate` run 52305714290, `lane-e2e` run 52305714339. No browser test drives the owner app in CI: QA is the first to see it with a real hub and cloud together |
-| 4 | Chrome QA clean | open; KIT READY 2026-12-28 | `d6a379b48` |
-| 5 | Lead review | D-9's commit `f650dcd98` read; the rest at READY FOR MERGE | |
-| 6 | Merged to `main` | open | |
+| 4 | Chrome QA clean | done 2026-12-28 on `b3e53ece2`: all 27 scenarios and its own; 12 findings, 10 fixed, P6-04 and P6-09 answered with no change | QA's report |
+| 5 | Lead review | done 2026-12-28; no test removed or loosened | PR #749 |
+| 6 | Merged to `main` | done 2026-12-28 | PR #749, then #750 (`a20b27b78`) |
+
+- **CI of PR #750:** `08-inventory-d.spec.ts:141` (tablet 5/5) failed once: Save stayed off for the 10 s a tap waits. The same commit passed that shard in its other run, the re-run was green, and the file passed 12 of 12 rounds here. Cause not proven: Save is off by itself while a read has no answer (S1a-8) and the next poll is 10 s away. If it comes again, find the lost read first. Two more jobs were cut by slow GitHub machines, no test failed in them.
 
 ## Phase 6: the kit and the bugs (written by the fixer)
 
