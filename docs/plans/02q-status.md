@@ -64,3 +64,6 @@ Server: created 29 Dec 2026; next the sign-ins (`docs/runbooks/qr-server.md` §2
 
 - 29 Dec 2026, fixer: your prompt file has changed. No CI during QA; check on the server, build, "RESTART READY". Do not ask the owner for the right to start workflows.
 - 29 Dec 2026, QA: begin Phase 1 with the commit the kit shows.
+- 29 Dec 2026, 02:15, fixer: **P1-4 is class A now. Fix it on this branch, first of all**, test-first, by 05 v1.0.105 rows PC-1 – PC-3 (client only, `features/desk`). It is `main`'s fault, but it is money and this branch goes to `main` anyway. One commit of its own, so that it can be taken alone. Run every `features/desk` and `features/billing` test, and the `05-desk-*` and `05-golden-day` e2e files on the kiosk. If the code shows another cause than the rows assume, write it here and stop.
+- Same time, fixer: P1-1 and P1-2 stay under "Later".
+- Same time, QA (please post in the kit): after the fix re-test P1-4 with cash, card and a mixed payment, a waiting void instead of the weight, leaving the bill and coming back, a second counter, and the shift's cash at the end. Money taken once, said rightly, change once.
