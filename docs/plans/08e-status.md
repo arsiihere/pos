@@ -2,7 +2,7 @@
 
 Method: `docs/plans/08e-loop.md`. Lane `lane-05/inventory-08e`. The lead writes this file until `READY FOR QA`; the fixer adds the kit's state with every push until `READY FOR MERGE`.
 
-**State: PHASE 5 IS BEING BUILT by the lead (S-5, S-7).** Not ready for the fixer or QA. Phases 1 to 4 are DONE and on `main` (Phase 4: PR #745, `884119ed9`). Nothing runs in the restaurant yet; the trial (`08e-trial.md`) is on the owner's word. The owner said on 2026-12-28 to start Phase 5 while Phase 4 was merging, and approved its design and the rounding limit (Rs 100 and 2 %) the same day.
+**State: READY FOR QA. Phase 5** (S-5, S-7: the bill of a delivery, now or later, and a check of a rate that looks wrong). Tested commit `42cd30e63`. The fixer's turn: the kit for Phase 5 first (`08e-prompt-fixer.md`, step 1), then QA. From now until READY FOR MERGE only the fixer pushes code. Phases 1 to 4 are DONE and on `main`. Nothing runs in the restaurant yet; the trial (`08e-trial.md`) is on the owner's word. The owner approved the design and the rounding limit (Rs 100 and 2 %) on 2026-12-28.
 
 | Phase | State |
 |---|---|
@@ -10,8 +10,8 @@ Method: `docs/plans/08e-loop.md`. Lane `lane-05/inventory-08e`. The lead writes 
 | 2. S-1b safe entry | DONE, on `main` |
 | 3. S-2, S-3, S-9 any item counted and received | DONE, on `main` |
 | 4. S-4 day close reminds about the count | DONE, on `main` |
-| 5. S-5, S-7 bill total, late amount, wrong rate | building |
-| 6 – 10 | not started |
+| 5. S-5, S-7 bill total, late amount, wrong rate | READY FOR QA |
+| 6 – 11 | not started |
 
 ## Phase 5: DONE list
 
@@ -19,8 +19,8 @@ Method: `docs/plans/08e-loop.md`. Lane `lane-05/inventory-08e`. The lead writes 
 |---|---|---|---|
 | 1 | Spec READY | rounds 1 (4 MAJOR, 8 MINOR) and 2, the last (4 MAJOR, 7 MINOR), fixed; READY | `docs/specs/08_Inventory_Costing_Spec_v1.4.8.md` Part D §3.6, §8.7 |
 | 1a | Pictures approved by the owner | approved 2026-12-28; a change after this is a new decision, not a bug | `docs/design/08e/phase-5/` |
-| 2 | Built with TDD | open | |
-| 3 | CI green | open | |
+| 2 | Built with TDD | done: tests #72 – #82; a fresh reviewer found no BLOCKER or MAJOR, 5 MINOR, all fixed | domain `bill.test.ts`; hub `bills.int.test.ts`; client `Bills.test.tsx`, `bill.test.ts`; browser `e2e/08-inventory-d.spec.ts` (three sizes, en and ur). Screens compared with pictures 21 to 29 by the lead |
+| 3 | CI green | done | `42cd30e63`: `gate` run 52213579279, `lane-e2e` run 52213579227 |
 | 4 | Chrome QA clean | open | |
 | 5 | Lead review | open | |
 | 6 | Merged to `main` | open | |
