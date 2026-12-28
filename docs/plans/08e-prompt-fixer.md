@@ -32,6 +32,10 @@ STEP 1: THE KIT FOR PHASE 5 (class C work, in the kit only; through `pos-qa kit`
   gets a refused delivery whose items were counted that night ("lose the next answer" or hub-stop, count and close on the other
   tablet, then Try again).
 - Phases 1 to 4 stay readable; Phase 5 has its own lists, empty. "Lose the next answer" and the size page stay.
+- QA has no git (that stays so) and the owner has no terminal on the phone, so you refresh QA's read-only folder, before you
+  post KIT READY: `git -C ~/pos-08e-qa status --short` must be empty (if not, stop and tell the owner what is there), then
+  `git -C ~/pos-08e-qa fetch origin` and `git -C ~/pos-08e-qa checkout --detach origin/lane-05/inventory-08e`. Never --force. If your
+  session is not allowed to, say so to the owner in one line; do not look for another way.
 - Then post KIT READY with the commit in the kit and in the status file, and push.
 
 STEP 2: BUGS

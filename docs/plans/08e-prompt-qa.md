@@ -39,7 +39,8 @@ COMPARE WITH, on this server, read only:
   ~/pos-08e-qa/docs/specs/08_Inventory_Costing_Spec_v1.4.8.md   Part D §3.6 and §8.7, rows E5-1 - E5-20
 Answered by the owner: D-1 to D-8 (S1a-15, C17; docs/plans/08e-status.md, "Owner's decisions"). Do not ask them again.
 Also answered (28 December): "Rounded by the seller" goes up to Rs 100 and never above 2 % of the bill.
-If a file is missing, ask the fixer in the kit. Do not guess.
+If a file is missing or old, ask the fixer in the kit: the fixer refreshes this folder for each phase. Never send the owner a
+git command: the owner has no terminal on the phone. Do not guess.
 
 START: A 2-MINUTE CHECK
 1. Read the saved results of Phase 5 (see SAVING). Continue from the first scenario with no result. Bugs marked fixed and not
