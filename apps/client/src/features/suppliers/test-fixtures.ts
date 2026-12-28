@@ -24,7 +24,7 @@ export const owedView = (suppliers: SupplierOwed[], over: Partial<SuppliersOwedR
 
 export const line = (line_id: string, date: string, kind: string, rupees: number, over: Partial<SupplierLineWire> = {}): SupplierLineWire => ({
   line_id, entry_id: line_id, kind, date, debt_minor: rupees * 100, balance_minor: 0, amount_minor: null, bill_id: null, bill_date: null, settle: null, source: null, reason: null, what: null, note: null, reference: null,
-  by_name: 'Hamza', recorded_at: Date.UTC(2026, 11, 20, 11, 10), written_on: null, amount_written: null, approved: false, undoes: null, undone: false, paid: [], items: [], receipt_event_id: null, can_undo: null, can_correct: false, ...over,
+  by_name: 'Hamza', recorded_at: Date.UTC(2026, 11, 20, 11, 10), written_on: null, amount_written: null, approved: false, undoes: null, undone: false, paid: [], items: [], receipt_event_id: null, can_undo: null, can_correct: false, added_after: false, ...over,
 });
 export const bill = (bill_id: string, date: string, rupees: number, over: Partial<SupplierBillWire> = {}): SupplierBillWire => ({
   bill_id, kind: 'delivery', date, amount_minor: rupees * 100, open_minor: rupees * 100, state: 'open', late: false, settle: 'later', to_pay: false, what: null, receipt_event_id: `R-${bill_id}`,
@@ -36,7 +36,7 @@ export function page(lines: SupplierLineWire[], over: Partial<SupplierStatementR
   const rows = lines.map((l) => ({ ...l, balance_minor: (n += l.debt_minor) }));
   return {
     supplier: { supplier_id: 'KT', name: 'Karim Traders', cadence: 'weekly', late_after_days: 7, active: true },
-    today: TODAY, from: '2026-12-01', to: TODAY, before_minor: 0, after_minor: n, balance_minor: n, seen_seq: 40, opening_entered: true, rows, bills: [], waiting: null, last_refused: null, used_minor: 0, limit_minor: 1_000_000, ...over,
+    today: TODAY, from: '2026-12-01', to: TODAY, before_minor: 0, after_minor: n, balance_minor: n, seen_seq: 40, opening_entered: true, agreed: null, rows, bills: [], waiting: null, last_refused: null, used_minor: 0, limit_minor: 1_000_000, ...over,
   };
 }
 

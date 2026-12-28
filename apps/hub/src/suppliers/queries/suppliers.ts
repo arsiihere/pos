@@ -1,6 +1,6 @@
 // 14 v0.3 §6: the hub's four supplier queries. Each has a fixed number of statements, whatever the number of suppliers
 // or lines; every figure is worked out from the lines at the read (P-8, P-11), none is stored.
-import { balanceOf, DomainError, isLate, settleBills, statementRows, type Permission, type SettledBill } from '@pos/domain';
+import { agreedOf, balanceOf, DomainError, isLate, settleBills, statementRows, type Permission, type SettledBill } from '@pos/domain';
 import {
   SupplierStatementQuery,
   type LastRefused,
@@ -176,6 +176,8 @@ export function supplierStatement(ctx: ReadCtx, me: string, q: SupplierStatement
   if (rows.length > MAX_ROWS) throw invalid('from', `more than ${MAX_ROWS} lines: a shorter period`);
 
   const settled = settleBills(lines);
+  const agreed = agreedOf(lines);
+  const added = [...(agreed?.added ?? [])];
   const bills = new Map((db.prepare(BILLS).all(q.supplier_id) as Array<BillNow & { gone: number; day_has_sheet: number }>).map((b) => [b.bill_id, b])); // 3
   const ids = (list: Iterable<string | null>): string => JSON.stringify([...new Set(list)].filter((x) => x !== null));
   const texts = new Map<string, string>(); // 4
@@ -238,6 +240,7 @@ export function supplierStatement(ctx: ReadCtx, me: string, q: SupplierStatement
       items: receipt_event_id === null ? [] : (goods.get(receipt_event_id) ?? []),
       receipt_event_id,
       can_undo,
+      added_after: agreed !== null && (agreed.added.has(l) || (written !== null && agreed.added.has(written))),
       can_correct: can_undo === 'page' && l.kind === 'paid' && l.source === 'counter',
     };
   };
@@ -280,6 +283,7 @@ export function supplierStatement(ctx: ReadCtx, me: string, q: SupplierStatement
     balance_minor: balanceOf(lines),
     seen_seq: lines.at(-1)?.seq ?? 0,
     opening_entered,
+    agreed: agreed === null ? null : { up_to: agreed.line.date, added: added.length, added_minor: balanceOf(added), added_from: added.map((l) => l.date).sort()[0] ?? null },
     rows: rows.map(wire),
     bills: settled.bills.flatMap(billWire),
     waiting: waitingBySupplier(ctx).get(q.supplier_id) ?? null, // 9

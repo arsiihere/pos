@@ -8,7 +8,7 @@
 | Inherits | Foundation v1.22 §6; not redefined here |
 | Depends on | 08 v1.4.9 Part D (`GoodsReceived`, `ReceiptPriced`, S19, E5-1 – E5-21, E6-2); 05 (`petty_cash`, the approval kind, DG-6 "own open shift", the Z); 01b, 05a (screens give rights); 07 (the hub's push); 01a (config snapshot) |
 | Rigor | T2. Races: two tablets pay one debt; an approval that comes late; closed by the hub's single writer, `seen_seq` and one transaction |
-| Parts | **7A**: suppliers, bills, payments, the statement, its print and copy, the owner app. **7B**: "Settle up" (§3.9). 7A is merged before 7B starts |
+| Parts | **7A**: suppliers, bills, payments, the statement, its print and copy, the owner app. **7B**: "Settle up" (§3.9). 7A is merged before 7B is; 7B is built beside it while 7A is in QA (owner 2026-12-28) |
 
 ## 1. Not in this module
 
@@ -123,10 +123,11 @@ No screen says debit, credit, ledger, or a minus number for an advance.
 
 ### 3.9 "Settle up" (7B, KR-32)
 
-- **P-35** On the page, "Settle up": a day (preset yesterday) and "What does the supplier say we owe?". The screen shows our balance at the end of that day, theirs and the difference in words ("They say Rs 2,200 more"), and the lines since the last agreed day.
-- **P-36** Difference 0 → "**Agreed up to 31 Dec**": `AgreeSupplierBalance { supplier_id, up_to, claimed_minor, seen_seq }` writes an `agreed` line. Not 0 → it cannot be marked; the page offers "Add a bill", "Reduce the bill" and "Owner or bank paid", each with its own date up to that day, which are how a difference is put right. `up_to` not after today and after the last agreed day.
+- **P-35** On the page, "Settle up": a day (preset yesterday) and "What does the supplier say we owe?". The screen shows our balance at the end of that day, theirs and the difference in words ("They say Rs 2,200 more"), and the lines since the last agreed day (from the day of the oldest entry that was added after it, when there is one; the last three months when nothing was agreed yet). When they have money of ours that day, the box asks which it is: we owe, or an advance with them.
+- **P-36** Difference 0 → "**Agreed up to 31 Dec**": `AgreeSupplierBalance { supplier_id, up_to, claimed_minor, seen_seq }` writes an `agreed` line. Not 0 → it cannot be marked; the page offers "Add a bill", "Reduce the bill" and "Owner or bank paid", each with its own date up to that day, which are how a difference is put right. `up_to` not after today and after the last agreed day; `claimed_minor` below 0 is an advance and must be the balance of that day, else `400`; a line written meanwhile is `SUPPLIER_CHANGED`. A payment that waits for an approval does not stand in the way: it is on no page yet.
 - **P-37** A line dated on or before an agreed day and written after it is allowed; it carries "**Added after you agreed**", and the head says "1 entry was added after 31 Dec was agreed: Rs 2,200".
-- **P-38** The agreed line can be undone (P-30, no drawer).
+  The last agreed line that stands counts; a line that changes nothing (0) is not one of them, and a late amount is dated and counted with its delivery's row.
+- **P-38** The agreed line can be undone (P-30, no drawer); the one before it counts again.
 
 ### 3.10 The statement (K-11, KR-30, KR-33)
 

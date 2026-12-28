@@ -1,9 +1,10 @@
 // 14 v0.3 §3.1, §3.4, §3.5, P-21, P-26: the supplier commands that move no drawer. Order in each one: Zod, the grant
 // (pipeline), the supplier or bill (404), what stands against it (409), the dates and amounts (400), then the events.
-import { DomainError, supplierNameKey } from '@pos/domain';
+import { agreedOf, balanceOf, DomainError, supplierNameKey } from '@pos/domain';
 import {
   AddSupplierBillPayload,
   AddSupplierPayload,
+  AgreeSupplierBalancePayload,
   ChangeDeliverySupplierPayload,
   EnterOpeningBalancePayload,
   MarkSupplierBillPayload,
@@ -14,6 +15,7 @@ import { defineCommand, type CommandCtx } from '../../commands/registry.js';
 import { branchConfig } from '../../sync/branch-config-holder.js';
 import { moneyBackDraft, paidDraft, supplierDraft } from '../drafts.js';
 import { supplierList } from '../list.js';
+import { linesOf } from '../reads.js';
 import {
   billNow,
   closeWaitingFor,
@@ -172,5 +174,24 @@ export const RecordSupplierPayment = defineCommand({
     const entry = { entry_id: ctx.ids.next(), supplier_id: p.supplier_id, source: p.source, amount_minor: p.amount_minor, date: p.paid_on, requester_staff_id: ctx.actor.staffId! };
     writeSupplierTexts(ctx, entry.entry_id, { note: p.note, reference: p.reference });
     return { events: [p.direction === 'back' ? moneyBackDraft(ctx, entry) : paidDraft(ctx, { ...entry, bill_ids })], result: { entry_id: entry.entry_id } };
+  },
+});
+
+/** P-36 (7B): only what is the same on both sides can be agreed; a request that waits is on no page yet. */
+export const AgreeSupplierBalance = defineCommand({
+  commandType: 'AgreeSupplierBalance',
+  payloadSchema: AgreeSupplierBalancePayload,
+  ...manage,
+  handle(ctx, { seen_seq, ...p }) {
+    requireSupplier(ctx, p.supplier_id);
+    const lines = linesOf(ctx.tx.db, p.supplier_id);
+    const last = lines.at(-1)?.seq ?? 0;
+    if (last !== seen_seq) throw new DomainError('SUPPLIER_CHANGED', { seen_seq: last });
+    notAfterToday(ctx, p.up_to, 'up_to');
+    const before = agreedOf(lines);
+    if (before !== null && p.up_to <= before.line.date) throw invalid('up_to', 'agreed already');
+    if (balanceOf(lines.filter((l) => l.date <= p.up_to)) !== p.claimed_minor) throw invalid('claimed_minor', 'not our balance of that day');
+    const entry_id = ctx.ids.next();
+    return { events: [supplierDraft(ctx, 'SupplierBalanceAgreed', { entry_id, ...p })], result: { entry_id } };
   },
 });

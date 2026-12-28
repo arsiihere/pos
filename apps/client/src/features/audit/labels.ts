@@ -102,6 +102,7 @@ export const ACTION_META: Record<AuditAction, ActionMeta> = {
   supplier_opening_entered: { group: 'bills_payments', tone: 'info', icon: 'list' },
   supplier_bill_added: { group: 'bills_payments', tone: 'info', icon: 'list' },
   supplier_bill_reduced: { group: 'bills_payments', tone: 'warn', icon: 'list' },
+  supplier_balance_agreed: { group: 'bills_payments', tone: 'info', icon: 'check' },
   supplier_bill_marked: { group: 'bills_payments', tone: 'info', icon: 'list' },
   supplier_paid: { group: 'bills_payments', tone: 'info', icon: 'box' },
   supplier_money_back: { group: 'bills_payments', tone: 'info', icon: 'undo' },

@@ -11,6 +11,8 @@ import { billName } from './PayForm';
 
 interface FormProps {
   today: string;
+  /** the day it starts with, else today */
+  on?: string;
   onCancel: () => void;
   onDone: (said: string) => void;
 }
@@ -25,10 +27,10 @@ const sameOf = (details: Record<string, unknown>): Same => details as unknown as
 const sameText = (s: Same): string => fill(t('kh.same.there'), { amount: rs(s.amount_minor), day: day(s.date) });
 
 /** P-15 (picture 43): gas, charcoal, a repair */
-export function AddBillForm({ list, supplier_id, today, onCancel, onDone }: FormProps & { list: readonly SupplierWire[]; /** null = picked here */ supplier_id: string | null }) {
+export function AddBillForm({ list, supplier_id, today, on = today, onCancel, onDone }: FormProps & { list: readonly SupplierWire[]; /** null = picked here */ supplier_id: string | null }) {
   const send = useSend();
   const bad = useBad(send);
-  const [f, setF] = useState({ supplier: supplier_id, what: '', amount: '', date: today });
+  const [f, setF] = useState({ supplier: supplier_id, what: '', amount: '', date: on });
   const [same, setSame] = useState<Same | null>(null);
   const set = (p: Partial<typeof f>) => (bad.clear(), setF({ ...f, ...p }));
   const save = async (sure = false) => {
@@ -67,11 +69,11 @@ export function AddBillForm({ list, supplier_id, today, onCancel, onDone }: Form
 export const canReduce = (b: SupplierBillWire): boolean => b.bill_id !== null && b.kind !== 'money_back' && b.amount_minor !== null && b.amount_minor > 0 && b.settle !== 'petty_cash';
 
 /** P-16 (picture 40): money only. `onCorrect`: the delivery's own form, which lowers the stock and the bill together. */
-export function ReduceForm({ bills, bill_id, today, onCancel, onDone, onCorrect }: Omit<FormProps, 'onDone'> & { bills: readonly SupplierBillWire[]; bill_id: string | null; onDone: (p: { reason: 'sent_back' | 'let_off' }) => void; onCorrect: ((receipt_event_id: string) => void) | null }) {
+export function ReduceForm({ bills, bill_id, today, on = today, onCancel, onDone, onCorrect }: Omit<FormProps, 'onDone'> & { bills: readonly SupplierBillWire[]; bill_id: string | null; onDone: (p: { reason: 'sent_back' | 'let_off' }) => void; onCorrect: ((receipt_event_id: string) => void) | null }) {
   const send = useSend();
   const bad = useBad(send);
   const may = bills.filter(canReduce);
-  const [f, setF] = useState<{ bill: string; reason: 'sent_back' | 'let_off' | null; amount: string; date: string; note: string }>({ bill: bill_id ?? (may.length === 1 ? may[0]!.bill_id! : ''), reason: null, amount: '', date: today, note: '' });
+  const [f, setF] = useState<{ bill: string; reason: 'sent_back' | 'let_off' | null; amount: string; date: string; note: string }>({ bill: bill_id ?? (may.length === 1 ? may[0]!.bill_id! : ''), reason: null, amount: '', date: on, note: '' });
   const [sure, setSure] = useState(false);
   const set = (p: Partial<typeof f>) => (bad.clear(), setF({ ...f, ...p }));
   const bill = may.find((b) => b.bill_id === f.bill);

@@ -24,6 +24,7 @@ function notes(r: SupplierLineWire): string[] {
   const out: string[] = [];
   if (r.amount_written !== null) out.push(fill(t('kh.amount_written_on'), { day: day(r.amount_written.written_on) }));
   if (r.written_on !== null) out.push(fill(t('kh.written_on'), { day: day(r.written_on) }));
+  if (r.added_after) out.push(t('kh.agree.added_after'));
   if (r.undone) out.push(t('kh.undone'));
   return out;
 }
@@ -99,6 +100,7 @@ export function LineDetail({ line, at, children }: { line: SupplierLineWire; /**
   if (line.kind === 'reduced' && line.bill_date !== null && line.amount_minor !== null)
     facts.push([t('kh.bill'), fill(t('kh.bill_from_to'), { day: day(line.bill_date), from: rs(line.amount_minor - line.debt_minor), to: rs(line.amount_minor) })]);
   if (line.paid.length > 0) facts.push([t('kh.paid_bills'), line.paid.map((p) => <div key={p.bill_id}>{fill(t('kh.paid_bill'), { day: day(p.date), amount: rs(p.amount_minor) })}</div>)]);
+  if (line.kind === 'agreed' && line.amount_minor !== null) facts.push([t('kh.agree.agreed_amount'), <Balance key="b" minor={line.amount_minor} />]);
   if (line.reference !== null) facts.push([t('kh.reference'), named(line.reference)]);
   if (line.note !== null) facts.push([t('kh.reason'), named(line.note)]);
   if (line.approved) facts.push([t('kh.approval'), t('kh.approved')]);

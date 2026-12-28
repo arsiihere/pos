@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { SupplierDate, SupplierEntryId, SupplierId, SupplierMinor, SupplierPaySource, SupplierReduceReason, TypedSupplierName } from '../events/supplier/parts.js';
+import { SupplierClaimed } from '../events/supplier/SupplierBalanceAgreed.v1.js';
 
 // 14 v0.3 §3, §6: the supplier commands and queries, shared by the hub and apps/client (zod only). Command payloads are
 // `.strict()`. Amounts are integers in minor units; `debt_minor` below 0 lowers the debt, a balance below 0 is an advance.
@@ -89,6 +90,10 @@ export const UndoSupplierEntryPayload = z
   })
   .strict();
 export type UndoSupplierEntryPayload = z.infer<typeof UndoSupplierEntryPayload>;
+
+/** P-36 (7B) */
+export const AgreeSupplierBalancePayload = z.object({ supplier_id: SupplierId, up_to: SupplierDate, claimed_minor: SupplierClaimed, seen_seq: SeenSeq }).strict();
+export type AgreeSupplierBalancePayload = z.infer<typeof AgreeSupplierBalancePayload>;
 
 /** Every money command: the entry, and the request when it waits for an approval (P-24). */
 export const SupplierEntryResult = z.object({
@@ -199,6 +204,8 @@ export const SupplierLineWire = z.object({
   /** P-30: `drawer` = the open drawer is put right too; `page` = only this page; null = not by this person, or no more */
   can_undo: z.enum(['drawer', 'page']).nullable(),
   can_correct: z.boolean(),
+  /** P-37: it is about a day both sides had agreed already */
+  added_after: z.boolean(),
 });
 export type SupplierLineWire = z.infer<typeof SupplierLineWire>;
 
@@ -221,6 +228,8 @@ export const SupplierStatementResponse = z.object({
   balance_minor: z.number().int(),
   seen_seq: z.number().int(),
   opening_entered: z.boolean(),
+  /** P-37: the last agreed day, how many entries came behind it, what they make together, and the oldest one's day */
+  agreed: z.object({ up_to: SupplierDate, added: z.number().int(), added_minor: z.number().int(), added_from: SupplierDate.nullable() }).nullable(),
   rows: z.array(SupplierLineWire),
   bills: z.array(SupplierBillWire),
   waiting: Waiting.nullable(),

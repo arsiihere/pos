@@ -13,6 +13,7 @@ import { Choice, Foot } from './forms';
 import { cadenceText, day, happened, named, refusedText, rs } from './format';
 import { PayFields, PayOver, usePay, type Source } from './PayForm';
 import { PeriodPick, usePeriod } from './PeriodPick';
+import { AgreedNote, settlePeriod, SettleUp, startSettling, type Settling } from './SettleUp';
 import { LineDetail, StatementTable } from './Statement';
 
 // 14 v0.3 §3.10, §8 (pictures 36, 37, 39, 40, 43, 44): a supplier's page on the device, and what is written from it.
@@ -25,6 +26,7 @@ type View =
   | { k: 'reduce'; bill_id: string | null }
   | { k: 'opening' }
   | { k: 'move'; of: Moving }
+  | { k: 'settle' }
   | { k: 'undo'; line: SupplierLineWire }
   | { k: 'copy' };
 const PAGE: View = { k: 'page' };
@@ -46,10 +48,13 @@ export function SupplierPage({ supplier_id, name, today, list, reach, onBack, on
   /** what was done, and the page as it was then: what we owe now is said once the page is read again */
   const [said, setSaid] = useState<{ text: string; on: SupplierStatementResponse | null } | null>(null);
   const [stock, setStock] = useState(false);
-  const form = !['page', 'line', 'copy'].includes(view.k);
-  const [read, again] = useSupplierRead(() => reads.statement({ supplier_id, from: period.from, to: period.to }), `${supplier_id}/${period.from}/${period.to}`, form);
+  /** "Settle up" is open, also under a form it opened: the page is read for its days, and every form comes back to it */
+  const [settle, setSettle] = useState<Settling | null>(null);
+  const form = !['page', 'line', 'copy', 'settle'].includes(view.k);
   // the head and the forms keep the last read while another period is on its way
   const kept = useRef<SupplierStatementResponse | null>(null);
+  const { from, to } = (settle !== null && kept.current !== null && settlePeriod(settle.up_to, kept.current.today, kept.current.agreed)) || period;
+  const [read, again] = useSupplierRead(() => reads.statement({ supplier_id, from, to }), `${supplier_id}/${from}/${to}`, form);
   if (read.k === 'ready') kept.current = read.data;
   if (read.k === 'error' && isRefusal(read.error)) kept.current = null;
   const data = kept.current;
@@ -58,12 +63,12 @@ export function SupplierPage({ supplier_id, name, today, list, reach, onBack, on
   const go = (v: View) => (setSaid(null), setStock(false), setView(v));
   // left while an answer was lost: it may have been written, so the page is read again
   const toPage = (): void => {
-    setView(PAGE);
+    setView(settle === null ? PAGE : { k: 'settle' });
     void again();
   };
   const done = (text: string) => {
     setSaid({ text, on: data });
-    setView(PAGE);
+    setView(settle === null ? PAGE : { k: 'settle' });
     void again();
     onGone();
   };
@@ -76,6 +81,9 @@ export function SupplierPage({ supplier_id, name, today, list, reach, onBack, on
       </Page>
     );
   }
+  const settled = (): void => (setSettle(null), setView(PAGE));
+  /** under "Settle up" a form starts with its day */
+  const on = settle === null || settle.up_to === '' ? {} : { on: settle.up_to };
   const inner = (title: string, body: ReactNode, back = toPage) => (
     <Page key={view.k} title={title} onBack={back} backLabel={named(shown)}>
       <div className="kh">{body}</div>
@@ -83,10 +91,38 @@ export function SupplierPage({ supplier_id, name, today, list, reach, onBack, on
   );
   const bills = data.bills;
   switch (view.k) {
+    case 'settle':
+      if (settle === null) break;
+      return inner(
+        t('kh.agree'),
+        <>
+          {said !== null && <Said text={said.text} owe={null} />}
+          {stock && <StockNote reach={reach} onLater={() => setStock(false)} />}
+          {read.k === 'error' && <Failed text={whyNot(read.error)} again={() => void again()} />}
+          <SettleUp
+            data={data}
+            ready={read.k === 'ready'}
+            value={settle}
+            onChange={setSettle}
+            onOpen={(l) => go({ k: 'line', line_id: l.line_id })}
+            onBill={data.supplier.active ? () => go({ k: 'bill' }) : null}
+            onReduce={() => go({ k: 'reduce', bill_id: null })}
+            onPaid={() => go({ k: 'pay', back: false, picks: [] })}
+            onAgreed={(text) => {
+              settled();
+              setSaid({ text, on: data });
+              setStock(false);
+              onGone();
+            }}
+            onStale={() => void again()}
+          />
+        </>,
+        () => (setSaid(null), settled()),
+      );
     case 'pay':
-      return inner(t(view.back ? 'kh.back.title' : 'kh.pay'), <PayCard data={data} back={view.back} picks={view.picks} onCancel={toPage} onDone={done} onStale={() => void again()} />);
+      return inner(t(view.back ? 'kh.back.title' : 'kh.pay'), <PayCard data={data} back={view.back} picks={view.picks} {...on} onCancel={toPage} onDone={done} onStale={() => void again()} />);
     case 'bill':
-      return inner(t('kh.add_bill'), <AddBillForm list={list} supplier_id={supplier_id} today={data.today} onCancel={toPage} onDone={done} />);
+      return inner(t('kh.add_bill'), <AddBillForm list={list} supplier_id={supplier_id} today={data.today} {...on} onCancel={toPage} onDone={done} />);
     case 'reduce':
       return inner(
         t('kh.reduce'),
@@ -94,6 +130,7 @@ export function SupplierPage({ supplier_id, name, today, list, reach, onBack, on
           bills={bills}
           bill_id={view.bill_id}
           today={data.today}
+          {...on}
           onCancel={toPage}
           onCorrect={reach.inventory ? (id) => navigate(deliveryHref(id)) : null}
           onDone={({ reason }) => {
@@ -135,7 +172,8 @@ export function SupplierPage({ supplier_id, name, today, list, reach, onBack, on
       <div className="kh">
         {said !== null && <Said text={said.text} owe={said.on === data ? null : data.balance_minor} />}
         {stock && <StockNote reach={reach} onLater={() => setStock(false)} />}
-        <Head data={data} onGo={go} />
+        <Head data={data} onGo={go} onSettle={() => (setSettle(startSettling(data.today, data.agreed)), go({ k: 'settle' }))} />
+        {data.agreed !== null && <AgreedNote agreed={data.agreed} />}
         <Waiting data={data} onDone={done} />
         <section className="kh-card">
           <div className="kh-row">
@@ -197,7 +235,7 @@ function StockNote({ reach, onLater }: { reach: Reach; onLater: () => void }) {
   );
 }
 
-function Head({ data, onGo }: { data: SupplierStatementResponse; onGo: (v: View) => void }) {
+function Head({ data, onGo, onSettle }: { data: SupplierStatementResponse; onGo: (v: View) => void; onSettle: () => void }) {
   const [more, setMore] = useState(false);
   const owe = data.balance_minor;
   const oldest = data.bills.find((b) => b.open_minor > 0);
@@ -224,6 +262,9 @@ function Head({ data, onGo }: { data: SupplierStatementResponse; onGo: (v: View)
               {t('kh.add_bill')}
             </button>
           )}
+          <button type="button" className="btn" onClick={onSettle}>
+            {t('kh.agree')}
+          </button>
           <button type="button" className="btn" aria-expanded={more} onClick={() => setMore(!more)}>
             {t('kh.more')}
           </button>
@@ -287,11 +328,11 @@ function Waiting({ data, onDone }: { data: SupplierStatementResponse; onDone: (s
   );
 }
 
-function PayCard({ data, back, picks, onCancel, onDone, onStale }: { data: SupplierStatementResponse; back: boolean; picks: readonly string[]; onCancel: () => void; onDone: (said: string) => void; onStale: () => void }) {
+function PayCard({ data, back, picks, on, onCancel, onDone, onStale }: { data: SupplierStatementResponse; /** "Settle up": of that day, and not from the counter */ on?: string; back: boolean; picks: readonly string[]; onCancel: () => void; onDone: (said: string) => void; onStale: () => void }) {
   const { permissions } = useShell();
   const send = useSend();
   const counter = permissions.allowed('record-petty-cash') || permissions.requiresApproval('record-petty-cash');
-  const sources: Source[] = [...(counter ? (['counter'] as const) : []), 'owner', 'bank'];
+  const sources: Source[] = [...(counter && on === undefined ? (['counter'] as const) : []), 'owner', 'bank'];
   const bills = useMemo(() => data.bills.flatMap((b) => (b.bill_id === null ? [] : [{ ...b, bill_id: b.bill_id }])), [data.bills]);
   const pay = usePay({
     target: { supplier_id: data.supplier.supplier_id, name: data.supplier.name, balance_minor: data.balance_minor, seen_seq: data.seen_seq, bills, used_minor: data.used_minor, limit_minor: data.limit_minor },
@@ -300,6 +341,7 @@ function PayCard({ data, back, picks, onCancel, onDone, onStale }: { data: Suppl
     sources,
     back,
     picks,
+    ...(on === undefined ? {} : { paid_on: on }),
     onDone,
     onStale,
   });

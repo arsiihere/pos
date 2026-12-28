@@ -41,12 +41,14 @@ const WORDS = {
     opening: 'Old bill', advance_before: 'Advance from before', delivery: 'Delivery', bill: 'Bill', counter: 'Paid from the counter', owner: 'Owner paid', bank: 'Paid by bank',
     sent_back: 'Goods sent back', let_off: 'Price let off', money_back: 'Money given back', moved_out: 'Delivery taken off this page', amount_changed: 'Amount of a delivery corrected',
     amount_written: 'Amount of a delivery written', to_follow: 'amount to follow', paid_already: 'already paid', undone: (what: string, m: string, d: string) => `Undone: ${what}, ${m} of ${d}`, list: ', ',
+    agreed: (d: string) => `Agreed up to ${d}`, agreed_undone: (d: string) => `No longer agreed: up to ${d}`,
   },
   ur: {
     to: (a: string, b: string) => `${a} سے ${b} تک`, before: 'پچھلا باقی', balance: (d: string) => `باقی، ${d}`, advance: (m: string) => `${m} ایڈوانس`,
     opening: 'پرانا بل', advance_before: 'پچھلا ایڈوانس', delivery: 'مال آیا', bill: 'بل', counter: 'کاؤنٹر سے دیے', owner: 'مالک نے دیے', bank: 'بینک سے دیے',
     sent_back: 'مال واپس گیا', let_off: 'رعایت ملی', money_back: 'پیسے واپس ملے', moved_out: 'ڈیلیوری یہاں سے ہٹائی گئی', amount_changed: 'ڈیلیوری کی رقم درست کی گئی',
     amount_written: 'ڈیلیوری کی رقم لکھی گئی', to_follow: 'رقم باقی ہے لکھنی', paid_already: 'پیسے دیے جا چکے', undone: (what: string, m: string, d: string) => `واپس لیا: ${what}، ${d} کے ${m}`, list: '، ',
+    agreed: (d: string) => `${d} تک حساب برابر`, agreed_undone: (d: string) => `${d} تک کا حساب برابر، واپس لیا`,
   },
 } as const;
 
@@ -61,6 +63,8 @@ const kindWord = (w: Words, r: Pick<StatementTextRow, 'kind' | 'source' | 'reaso
 /** What happened, in words: the screen, the paper and the text say the same. */
 export function statementWords(r: StatementTextRow, lang: StatementLang, money: (minor: number) => string): string {
   const w = WORDS[lang];
+  if (r.kind === 'agreed') return w.agreed(statementDay(r.date, lang));
+  if (r.kind === 'undone' && r.undoes?.kind === 'agreed') return w.agreed_undone(statementDay(r.date, lang));
   if (r.kind === 'undone') return w.undone(kindWord(w, { ...r, kind: r.undoes?.kind ?? 'bill' }), money(Math.abs(r.debt_minor)), statementDay(r.date, lang));
   if (r.kind === 'bill' && r.what !== null) return r.what;
   const goods = r.kind === 'delivery' || r.kind === 'moved_in';

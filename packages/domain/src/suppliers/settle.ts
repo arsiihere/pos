@@ -13,6 +13,7 @@ export type SupplierLineKind =
   | 'advance_before'
   | 'moved_out'
   | 'moved_in'
+  | 'agreed'
   | 'undone';
 
 export type SupplierSettle = 'later' | 'counter' | 'owner' | 'petty_cash';
@@ -137,6 +138,22 @@ export function settleBills(lines: readonly SupplierLine[]): Settled {
   }));
   if (back > 0) out.push({ bill_id: null, date: backDate, amount_minor: back, open_minor: back, state: 'open' });
   return { bills: out, advance_minor: free.reduce((sum, f) => sum + f.left, 0), paid };
+}
+
+export interface Agreed<L extends SupplierLine> {
+  /** the last "agreed up to" that stands */
+  line: L;
+  /** written after it, about its day or an earlier one */
+  added: ReadonlySet<L>;
+}
+
+/** P-36 – P-38, 7B: what both sides agreed last, and what came onto the page behind it. Lines as written. */
+export function agreedOf<L extends SupplierLine>(lines: readonly L[]): Agreed<L> | null {
+  const gone = new Set(lines.flatMap((l) => (l.undoes_entry_id === null ? [] : [l.undoes_entry_id])));
+  const at = lines.reduce((best, l, i) => (l.kind === 'agreed' && !gone.has(l.entry_id) && (best < 0 || l.date >= lines[best]!.date) ? i : best), -1);
+  if (at < 0) return null;
+  const line = lines[at]!;
+  return { line, added: new Set(lines.slice(at + 1).filter((l) => l.date <= line.date && l.debt_minor !== 0)) };
 }
 
 const DAY_MS = 86_400_000;

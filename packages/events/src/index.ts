@@ -274,4 +274,5 @@ export * from './events/supplier/SupplierPaid.v1.js'; // ⚠️ 14 v0.3 §5
 export * from './events/supplier/SupplierMoneyBack.v1.js'; // ⚠️ 14 v0.3 §5
 export * from './events/supplier/SupplierEntryUndone.v1.js'; // ⚠️ 14 v0.3 §5
 export * from './events/supplier/SupplierBillMarked.v1.js'; // ⚠️ 14 v0.3 §5
+export * from './events/supplier/SupplierBalanceAgreed.v1.js'; // ⚠️ 14 v0.3 §3.9 (7B)
 export * from './events/supplier/DeliverySupplierChanged.v1.js'; // ⚠️ 14 v0.3 §5

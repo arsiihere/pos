@@ -5,6 +5,7 @@ import {
   SuppliersToPayResponse,
   type AddSupplierBillPayload,
   type AddSupplierPayload,
+  type AgreeSupplierBalancePayload,
   type ChangeDeliverySupplierPayload,
   type EnterOpeningBalancePayload,
   type MarkSupplierBillPayload,
@@ -31,6 +32,7 @@ export interface SupplierCommands {
   AddSupplierBill: AddSupplierBillPayload;
   ReduceSupplierBill: ReduceSupplierBillPayload;
   ChangeDeliverySupplier: ChangeDeliverySupplierPayload;
+  AgreeSupplierBalance: AgreeSupplierBalancePayload;
   MarkSupplierBill: MarkSupplierBillPayload;
   PaySupplierFromCounter: PaySupplierFromCounterPayload;
   RecordSupplierPayment: RecordSupplierPaymentRequest;

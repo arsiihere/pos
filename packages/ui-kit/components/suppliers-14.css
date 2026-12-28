@@ -125,3 +125,5 @@
 .kh-desk .kh-li { align-items: center; }
 .kh-desk .kh-li > .btn { min-block-size: 56px; }
 .kh-desk__bill { display: block; }
+/* "Settle up" (picture 47): our balance of the day, on one line with its words */
+.kh-ours { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 12px 10px; border-block-end: 1px solid var(--line); }
