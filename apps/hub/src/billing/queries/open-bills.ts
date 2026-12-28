@@ -7,7 +7,7 @@
 // `computeBill` (half up per tax of each profile's list,
 // capped discount spread), fed the same per-line rows in the same order through the bill view's `openComputeLines`, so
 // the total equals the bill view's — ⚠️ 05 v1.0.44 DB-41: both "before pending voids" (a waiting void is not applied).
-import { billCodeOf, computeBill, dayReportNo, DomainError, phoneNationalDigits, type ComputeBillInput, type ComputeBillResult, type ComputeDiscount, type ComputeLine, type ComputePayment, type ComputeRules, type Scope } from '@pos/domain';
+import { billCodeOf, computeBill, coversOwnTable, dayReportNo, DomainError, phoneNationalDigits, type ComputeBillInput, type ComputeBillResult, type ComputeDiscount, type ComputeLine, type ComputePayment, type ComputeRules, type Scope } from '@pos/domain';
 import { RETURN_CARRY_SQL, returnCarry } from '../return-carry.js';
 import { CHECK_OLD_AMOUNT, CHECK_PRINTED_AS_OF, CHECK_PRINTED_AT } from '../check-printed.js';
 import type { BranchConfig } from '@pos/events';
@@ -629,7 +629,7 @@ export function deskVisible(
   if (s.scope === 'branch') return true;
   if (x.order_type !== 'dine_in') return x.placed_by.includes(s.staffId as string);
   if (x.seating === null) return false;
-  if (s.scope === 'own_tables') return x.seating.holder_staff_id === s.staffId;
+  if (s.scope === 'own_tables') return coversOwnTable(x.seating.holder_staff_id, s.staffId ?? ''); // 02q H-3: and nobody's
   if (s.scope === 'my_floors') return s.myFloors.includes(s.floorOf.get(x.seating.primary_table_id) ?? '');
   return false;
 }

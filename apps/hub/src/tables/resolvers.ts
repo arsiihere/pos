@@ -1,6 +1,6 @@
 import { alertDirectoryOf } from '../alerts/raise.js';
 import { cachedPrepare } from '../alerts/statements.js';
-import { targetKey, type ResolvedTarget, type TargetResolver } from '../alerts/targets.js';
+import { managers, targetKey, type ResolvedTarget, type TargetResolver } from '../alerts/targets.js';
 import { UNCLAIMED_HOLDER } from '@pos/domain';
 import { mayClaim } from './claim.js';
 import { waiterTeam } from './team.js';
@@ -46,9 +46,10 @@ export const tableTeam: TargetResolver<'table_team'> = (tx, targets) => {
   for (const target of targets) {
     const seating = seatings.get(target.table_id);
     if (seating === undefined) continue;
-    // 02q H-4: nobody's table → everyone signed in who may take it, for either depth; no holder to name
+    // 02q H-4: nobody's table → everyone signed in who may take it, else the managers, for either depth; no holder to name
     if (seating.holder === UNCLAIMED_HOLDER) {
-      out.set(targetKey(target), { staff_ids: [...live].filter((id) => mayClaim(directory, id, seating.primary)).sort(), device_ids: [] });
+      const may = [...live].filter((id) => mayClaim(directory, id, seating.primary)).sort();
+      out.set(targetKey(target), { staff_ids: may.length > 0 ? may : managers(directory), device_ids: [] });
       continue;
     }
     const staff_ids =

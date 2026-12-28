@@ -1,8 +1,8 @@
-import { DomainError } from '@pos/domain';
+import { DomainError, UNCLAIMED_HOLDER } from '@pos/domain';
 import type { EventDraft } from '@pos/events';
 import type { CommandCtx } from '../commands/registry.js';
 import { branchConfig } from '../sync/branch-config-holder.js';
-import { claimIfUnclaimed } from './claim.js';
+import { claimIfUnclaimed, mayClaim } from './claim.js';
 import type { RequireLock } from './contracts.js';
 
 // 02a v1.1.1 §4.2 requireLock (+ P-1b), §2 (holder-only re-acquire, G4-3 #2, N-3), §3.15, T15, T18.
@@ -51,7 +51,7 @@ export const requireLock: RequireLock = (tx, ref, ctx, opts) => {
   if (actor !== null && claim.holder_staff_id === actor) {
     if (heldByMe) return claim.drafts;
     if (row.lock_staff_id === null) return queued ? [] : [...claim.drafts, tableLocked(ctx, actor, row)];
-    if (row.lock_staff_id === actor) return queued ? [] : [tableLocked(ctx, actor, row, row.lock_device_id ?? undefined)]; // T15
+    if (row.lock_staff_id === actor) return queued ? [] : [...claim.drafts, tableLocked(ctx, actor, row, row.lock_device_id ?? undefined)]; // T15
     throw alreadyLocked(ctx, ref.table_id, row.lock_staff_id);
   }
 
@@ -77,6 +77,8 @@ export const requireLock: RequireLock = (tx, ref, ctx, opts) => {
 export function requireLockHolder(ctx: CommandCtx, ref: { table_id: string; holder_staff_id: string }): void {
   const actor = ctx.actor.staffId;
   if (actor !== null && ref.holder_staff_id === actor) return;
+  // 02q H-3: a closed seating that nobody ever took: who might have taken it may correct it; there is nothing left to claim
+  if (actor !== null && ref.holder_staff_id === UNCLAIMED_HOLDER && mayClaim(ctx.directory, actor, ref.table_id)) return;
   checkAnywhereScope(ctx, anywhereGrant(ctx, actor, ref.table_id, ref.holder_staff_id), ref.table_id);
 }
 
@@ -120,7 +122,7 @@ function tableLocked(ctx: CommandCtx, staff_id: string, row: SeatingLockRow, rep
 }
 
 // The locker can be missing from the directory (removed by a 01b apply while his lock waits for the tick): name null.
-function alreadyLocked(ctx: CommandCtx, table_id: string, locked_by_staff_id: string): DomainError {
+export function alreadyLocked(ctx: CommandCtx, table_id: string, locked_by_staff_id: string): DomainError {
   return new DomainError('TABLE_ALREADY_LOCKED', {
     table_id,
     locked_by_staff_id,

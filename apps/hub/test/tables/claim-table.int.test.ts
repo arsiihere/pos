@@ -7,8 +7,10 @@ import type { CommandCtx } from '../../src/commands/registry';
 import { toKebab } from '../../src/commands/registry';
 import { swapBranchConfig } from '../../src/sync/branch-config-holder';
 import { openSeatingForGuest } from '../../src/tables/claim';
-import { requireLock } from '../../src/tables/lock';
+import { requireLock, requireLockHolder } from '../../src/tables/lock';
 import { tableTeam } from '../../src/tables/resolvers';
+import { managers } from '../../src/alerts/targets';
+import { deskVisible } from '../../src/billing/queries/open-bills';
 import { covers } from '../../src/billing/queries/bill';
 import { orderCovered } from '../../src/orders/commands/mark-served';
 import { aDirectory } from '../helpers/fixtures';
@@ -202,6 +204,15 @@ describe('02q H-1 openSeatingForGuest', () => {
   });
 });
 
+/** A lock without a claim: somebody who may order anywhere, but not take this table. */
+function lockOnly(staff_id: string, table_id: string, seating_id: string, device_id = 'DEV-OTHER'): void {
+  hub.deps.writer.run((tx) =>
+    tx.append([
+      { stream_type: 'table', stream_id: table_id, event_type: 'TableLocked', schema_version: 1, payload: { table_id, seating_id, staff_id }, occurred_at: hub.clock.branchNow(), actor_id: staff_id, device_id } as EventDraft,
+    ]),
+  );
+}
+
 describe('02q H-2 ClaimTable', () => {
   const claim = (who: Who, table_id: string, seating_id: string) => post(who, 'ClaimTable', { table_id, seating_id });
 
@@ -223,6 +234,13 @@ describe('02q H-2 ClaimTable', () => {
       const seating_id = open ?? guestOpens(table_id);
       expect((await claim(signIn(staff), table_id, seating_id)).status, `${staff} ${table_id}`).toBe(status);
     }
+  });
+
+  it('somebody works in its order screen → TABLE_ALREADY_LOCKED, and nothing changes', async () => {
+    const seating_id = guestOpens('T2');
+    lockOnly(ZAIN, 'T2', seating_id);
+    expect(await claim(signIn(BILAL), 'T2', seating_id)).toMatchObject({ status: 409, error: { code: 'TABLE_ALREADY_LOCKED', details: { locked_by_staff_id: ZAIN, locked_by_name: 'ZAIN' } } });
+    expect(holderOf(seating_id)).toBe(UNCLAIMED_HOLDER);
   });
 
   it('another seating than the one shown → TABLE_SEATING_CHANGED', async () => {
@@ -255,6 +273,13 @@ describe('02q H-3 the first staff command takes the table by itself', () => {
     expect(lockAs(bilal, 'T2', seating_id).map((d) => d.event_type)).toEqual(['TableHolderChanged', 'TableLocked']);
     expect(holderOf(seating_id)).toBe(BILAL);
     expect(lockAs(bilal, 'T2', seating_id)).toEqual([]);
+  });
+
+  it('requireLock: my lock on my other device moves here, and the table becomes mine', () => {
+    const seating_id = guestOpens('T2');
+    lockOnly(BILAL, 'T2', seating_id);
+    expect(lockAs(signIn(BILAL), 'T2', seating_id).map((d) => d.event_type)).toEqual(['TableHolderChanged', 'TableLocked']);
+    expect(holderOf(seating_id)).toBe(BILAL);
   });
 
   it('requireLock: a queued replay never claims, and one who may not claim is refused', () => {
@@ -335,6 +360,23 @@ describe('02q H-3 a table of nobody is within everyone\'s own_tables, and stays 
     expect((await post(signIn('S_MGR'), 'CleanTable', { table_id: 'T2', seating_id })).data?.result).toEqual({ reason: 'left_without_order' });
   });
 
+  it('RequestTableHandover: nobody has nothing to hand over, not even through a manager', async () => {
+    const seating_id = guestOpens('T2');
+    signIn(OWEN);
+    expect((await post(signIn('S_MGR'), 'RequestTableHandover', { table_id: 'T2', seating_id, to_staff_id: OWEN })).error).toMatchObject({ code: 'PERMISSION_DENIED', details: { reason: 'not_holder' } });
+  });
+
+  it('a closed seating nobody took: who might have taken it passes, the others do not', () => {
+    const check = (staffId: string) => () => requireLockHolder({ actor: { staffId }, directory: currentDirectory(hub.app) } as unknown as CommandCtx, { table_id: 'T2', holder_staff_id: UNCLAIMED_HOLDER });
+    expect(check(BILAL)).not.toThrow();
+    expect(check(KAMI)).toThrow('PERMISSION_DENIED');
+  });
+
+  it('the desk list: own_tables lists his own bills and nobody\'s', () => {
+    const seen = (holder_staff_id: string) => deskVisible({ scope: 'own_tables', staffId: OWEN, myFloors: [], floorOf: new Map() }, { order_type: 'dine_in', seating: { primary_table_id: 'T2', holder_staff_id }, placed_by: [] });
+    expect([OWEN, UNCLAIMED_HOLDER, SARA].map(seen)).toEqual([true, true, false]);
+  });
+
   it('the bill and the order scopes: own_tables covers his own and nobody\'s, never another person\'s', () => {
     const directory = currentDirectory(hub.app);
     for (const [holder, yes] of [[OWEN, true], [UNCLAIMED_HOLDER, true], [SARA, false]] as const) {
@@ -348,6 +390,13 @@ describe('02q H-3 a table of nobody is within everyone\'s own_tables, and stays 
 describe('02q H-4 who hears about nobody\'s table', () => {
   const team = (table_id: string, depth: 'owner' | 'direct') =>
     hub.deps.writer.run((tx) => [...tableTeam(tx, [{ kind: 'table_team', table_id, depth }]).values()][0]).result;
+
+  it('nobody signed in may take it → the managers', () => {
+    signIn(KAMI);
+    guestOpens('T2');
+    for (const depth of ['owner', 'direct'] as const) expect(team('T2', depth)?.staff_ids).toEqual(managers(currentDirectory(hub.app)));
+    expect(managers(currentDirectory(hub.app))).toContain('S_MGR');
+  });
 
   it('everyone signed in who may take it there, for both depths; no holder is named', () => {
     signIn(BILAL);
