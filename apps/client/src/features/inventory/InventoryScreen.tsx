@@ -830,6 +830,8 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
   };
 
   // ------------------------------------------------ 08 v1.4.8 §8.7: what stands with no day open too (E5-16 – E5-20)
+  /** S1a-7 (QA P5-12): the page under one of these, by its name; undefined = Inventory */
+  const under = dlOpen ? t('inventory.dl.title') : closePage === 'close' ? t('inventory.close.title') : closePage !== null ? t('inventory.sheets.title') : undefined;
   const raw = view === null ? [] : rawItems(view);
   const known: readonly { stock_item_id: string; name: string; stock_unit: string }[] = view === null ? [] : [...raw, ...view.cooked_items];
   /** S1a-5: the last unit used on this device, else kg / l, else the stock unit */
@@ -966,7 +968,7 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
   );
   const correcting = undo !== null && undo.correct?.kind === 'receive' ? { u: undo, goods: undo.correct, items: withReceipt(raw, undo.receipt!) } : null;
   const correctPage = correcting !== null && (
-    <Page key="correct" title={t('inventory.undo.correct')} onBack={() => leaveUndo(correcting.u, true)} busy={busy}>
+    <Page key="correct" title={t('inventory.undo.correct')} onBack={() => leaveUndo(correcting.u, true)} backLabel={under} busy={busy}>
       <div className="inv-pg inv-pg--one">
         <section className="inv-card inv-form">
           <p className="inv-info inv-form__info">{t('inventory.correct.hint')}</p>
@@ -982,7 +984,7 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
   const setGoods = (goods: ReceiveForm) => setBills((d) => (d.form === null ? d : { ...d, form: { ...d.form, goods } }));
   const missingOne = bill?.kind === 'price' && bill.receipt.lines.every((l) => l.price_total_minor !== null);
   const billPage = bill !== null && (
-    <Page key={bill.kind} title={bill.kind === 'bill' ? t('inventory.action.receive') : t(missingOne ? 'inventory.dl.change' : 'inventory.dl.add')} onBack={() => leaveBill(true)} backLabel={bill.kind === 'price' && dlOpen ? t('inventory.dl.title') : undefined} busy={busy} right={bill.kind === 'bill' ? <span>{fill(t('inventory.entry.for_day'), { date: shortDate(bill.night.date) })}</span> : undefined}>
+    <Page key={bill.kind} title={bill.kind === 'bill' ? t('inventory.action.receive') : t(missingOne ? 'inventory.dl.change' : 'inventory.dl.add')} onBack={() => leaveBill(true)} backLabel={under} busy={busy} right={bill.kind === 'bill' ? <span>{fill(t('inventory.entry.for_day'), { date: shortDate(bill.night.date) })}</span> : undefined}>
       <div className="inv-pg inv-pg--one">
         <section className="inv-card inv-form">
           {bill.kind === 'bill' ? (

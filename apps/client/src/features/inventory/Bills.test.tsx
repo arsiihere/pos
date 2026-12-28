@@ -391,6 +391,20 @@ describe('[08 #80; E5-16, E5-17] Deliveries, and an amount added later', () => {
     }
   });
 
+  it('QA P5-12: a correction opened from Deliveries says "Deliveries" on its way back', async () => {
+    await render(fakeHub({ day: [ok(day())], receipts: [missing(veg)] }).api);
+    await press('1 delivery has no bill amount');
+    await press('Undo', '[data-receipt]');
+    type('undo-note', 'x');
+    await press('Enter the correct amount');
+    expect($('.inv-bar h1')!.textContent).toBe('Enter the correct amount');
+    expect($('.inv-bar__back')!.textContent).toBe('Deliveries');
+    m!.click($('.inv-bar__back'));
+    await flush();
+    await flush();
+    expect($$('[data-receipt]')).toHaveLength(1);
+  });
+
   it('Undo under Deliveries: the same dialog', async () => {
     const hub = fakeHub({ day: [ok(day())], receipts: [missing(veg)] });
     await render(hub.api);
@@ -425,6 +439,7 @@ describe('[08 #80; E5-18] a corrected receipt keeps its amounts', () => {
   it('filled; the weight changed: the amount leads; a row taken out is asked', async () => {
     const hub = fakeHub({ day: [ok(own)], receipt: [ok({ total: 1, receipts: [priced], next_cursor: null })] });
     await open(hub);
+    expect($('.inv-bar__back')!.textContent).toBe('Inventory');
     expect([field('qty.0').value, field('price.0').value, field('price.1').value, field('total').value]).toEqual(['12', '1,920', '3,080', '5,000']);
     type('qty.0', '10');
     expect([field('rate.0').value, field('price.0').value]).toEqual(['192', '1,920']);
@@ -473,6 +488,7 @@ describe('[08 #80; E5-19] Close sheet', () => {
     expect($('.inv__nobill')!.textContent).toContain('No bill amount: Chicken 90 kg (9 Dec).');
     await press('Add amount', '.inv__nobill');
     expect(m!.text()).toContain('Delivery of 9 Dec');
+    expect($('.inv-bar__back')!.textContent, 'QA P5-12: the way back says where it goes').toBe('Close sheet');
     m!.click($('.inv-bar__back'));
     await flush();
     expect($('.inv__nobill')).not.toBeNull();
