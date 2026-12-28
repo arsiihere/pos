@@ -215,7 +215,28 @@ interface SubmitDeliveryResult {
   address_saved: boolean;
 }
 
-function handle(ctx: CommandCtx, payload: Payload, log: FastifyInstance['log'], deliveryReady: () => boolean): { events: EventDraft[]; result: SubmitResult & { delivery?: SubmitDeliveryResult } } {
+type SubmitOutcome = { events: EventDraft[]; result: SubmitResult & { delivery?: SubmitDeliveryResult } };
+
+/**
+ * 02q §4.3 X-6 (02b §3.2 steps 2b – 11): what the caller has settled before the round is built. `input` is the payload
+ * as the build reads it (the seating filled in, a delivery's charge line and pickup).
+ */
+export interface RoundInput {
+  payload: Payload;
+  input: SubmitInput;
+  delivery: { root: DeliveryRoot | null; charge: SubmitInput['delivery_charge'] };
+}
+
+/** 02q §4.3 X-6: the seat of the round. Dine-in only; the other order types pass `NO_SEAT`. */
+export interface RoundSeat {
+  /** the caller's table events (TableOpened, TableLocked), appended before OrderPlaced */
+  drafts: EventDraft[];
+  primary_table_id: string | null;
+  seating_id: string | null;
+}
+const NO_SEAT: RoundSeat = { drafts: [], primary_table_id: null, seating_id: null };
+
+function handle(ctx: CommandCtx, payload: Payload, log: FastifyInstance['log'], deliveryReady: () => boolean): SubmitOutcome {
   const state = ctx.state as EngineState;
   const db = ctx.tx.db;
   // ⚠️ 02b v1.0.42 DN-2 §3.2 step 2 (DN-G2): online only — a queued submit never opens a table (D1-42; 02a P-1b)
@@ -259,9 +280,7 @@ function handle(ctx: CommandCtx, payload: Payload, log: FastifyInstance['log'], 
   if (payload.bill_order_id !== undefined) requireSeenBillOpen(db, payload.bill_order_id);
 
   // Step 2: dine-in seating (T18) and the lock (02a requireLock; AD-1: a queued call never takes or moves a lock).
-  let lockDrafts: EventDraft[] = [];
-  let primary_table_id: string | null = null;
-  let seating_id: string | null = null;
+  let seat = NO_SEAT;
   if (payload.order_type === 'dine_in' && payload.open_table !== undefined) {
     // ⚠️ 02b v1.0.42 DN-2 step 2 (e): a held round needs an open bill, and a FREE table has none (S6b-1)
     if (payload.hold === true) throw new DomainError('BILL_NOT_OPEN', { bill_id: null, state: 'none' });
@@ -274,22 +293,37 @@ function handle(ctx: CommandCtx, payload: Payload, log: FastifyInstance['log'], 
     }
     // (b) – (d): 02a opens the seating in this batch; no requireLock (the lock is in its drafts)
     const opened = openSeatingForSubmit(ctx, { table_id, party_size: payload.open_table.party_size, staff_id: actor });
-    lockDrafts = opened.drafts;
-    primary_table_id = opened.primary_table_id;
-    seating_id = opened.seating_id;
+    seat = opened;
     const { open_table, ...rest } = payload;
     void open_table; // the event carries the opened table_id + seating_id, never the open_table input
-    payloadInput = { ...rest, table_id, seating_id };
+    payloadInput = { ...rest, table_id, seating_id: opened.seating_id };
   } else if (payload.order_type === 'dine_in') {
     const ref = { table_id: payload.table_id!, seating_id: payload.seating_id! };
     const seating = seatingOf(db, ref.table_id);
     if (seating === null || seating.seating_id !== ref.seating_id) throw new DomainError('TABLE_SEATING_CHANGED', ref);
     // ⚠️ Changed by 05 (row T-3 (3), H2-13), 02a v1.1.9 §4.2: a live submit passes a NEEDS_CLEANING seating (S-9 (b);
     // OrderPlaced re-occupies it); requireLock applies the live-only rule, so a queued replay keeps TABLE_NEEDS_CLEANING.
-    lockDrafts = requireLock(ctx.tx, ref, ctx, { allowBillClosed: true });
-    primary_table_id = seating.primary_table_id;
-    seating_id = seating.seating_id;
+    seat = { drafts: requireLock(ctx.tx, ref, ctx, { allowBillClosed: true }), primary_table_id: seating.primary_table_id, seating_id: seating.seating_id };
   }
+
+  return submitRound(ctx, { payload, input: payloadInput, delivery: { root, charge: deliveryCharge } }, seat, log);
+}
+
+/**
+ * 02q §4.3 X-6: the core of SubmitOrder (02b §3.2 from the addition's target to step 11), used by the staff command and
+ * by a guest's round. The caller has checked the open day, the seat and who may order; nothing here asks for a lock.
+ */
+export function submitRound(ctx: CommandCtx, round: RoundInput, seat: RoundSeat, log: FastifyInstance['log']): SubmitOutcome {
+  const { payload, input: payloadInput } = round;
+  const { root, charge: deliveryCharge } = round.delivery;
+  const { drafts: lockDrafts, primary_table_id, seating_id } = seat;
+  const state = ctx.state as EngineState;
+  const db = ctx.tx.db;
+  const dayStart = openDayStartMs(state);
+  const config = branchConfig();
+  if (dayStart === null || state.business_day === null || config === null) throw new DomainError('BUSINESS_DAY_NOT_OPEN');
+  const business_date = state.business_day.business_date;
+  const { now_ms: now, utc_offset_ms } = hubTime(ctx.clock);
 
   // ⚠️ Changed by 05 (row Q-6): a takeaway addition names an order of this business date, takeaway, not cancelled; the
   // same statement reads its token, which the addition keeps (step 9). No lock (takeaway has none). Owner ruling R-34
