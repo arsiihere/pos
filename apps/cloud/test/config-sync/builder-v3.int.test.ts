@@ -229,6 +229,7 @@ describe('buildSnapshotBody: schema 3', () => {
       dish_late_pct: 150, // 03b v1.0.46 KR3-18 (01a A-4): 0031's defaults
       pass_vibrate: true, // KR3-20
       pass_sound: false, // KR3-20
+      inventory_count_at_close: 'warn', // 08 v1.4.7 E4-1 (01a A-5): 0038's default
     });
     await sql(`DELETE FROM branch_engine_settings WHERE tenant_id = $1 AND branch_id = $2`, [a]);
     await expect(raw()).rejects.toThrow(/engine settings/);

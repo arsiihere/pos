@@ -142,6 +142,8 @@ export const BranchEngineSettings = z.object({
   dish_late_pct: z.number().int().min(110).max(400),
   pass_vibrate: z.boolean(),
   pass_sound: z.boolean(),
+  // ⚠️ Changed by 08 v1.4.7 E4-1 (01b row B-4; 01a A-5): closing the day reminds that items are not counted, or not.
+  inventory_count_at_close: z.enum(['off', 'warn']),
 });
 export type BranchEngineSettings = z.infer<typeof BranchEngineSettings>;
 // The columns the generic settings PATCH writes and the branch wire reads (08c B-1: comp_reason_chip_kinds included,

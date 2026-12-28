@@ -1,7 +1,7 @@
 import type { ReportDeliveryOpen } from '@pos/domain';
 import type { HubResult } from '../../../api/hub-admin';
 import type { MessageKey } from '../../../i18n/en';
-import type { BackupStatusView, CashNotes, CloseBusinessDayResult, CloseShiftResult, CountShiftResult, HandoverCountResult, KitchenOrderRow, NotReceivedReason, RecordCardSettlementResult, ZPrintView } from '../../billing/contracts';
+import type { BackupStatusView, CashNotes, CloseBusinessDayResult, CloseShiftResult, CountShiftResult, HandoverCountResult, KitchenOrderRow, NotReceivedReason, RecordCardSettlementResult, ZPrintView, InventoryCountView } from '../../billing/contracts';
 import type { CardSettlementRow, DeskShift, MoneyFlagRow, ToVerifyRow } from './types';
 
 // 05 v1.0.43 DU-20 – DU-24 (shift + Manager tools): what My shift and Manager tools read and write — desk-build's
@@ -191,6 +191,8 @@ export interface DayCheck {
   verify_from?: Array<{ business_date: string; z_no?: number; mode_name: string; name: string; amount_minor: number }>;
   /** ⚠️ 05 v1.0.76 QA17-13: today's wallet payments still to verify (already in `verify.count`), each named */
   verify_today?: Array<{ mode_name: string; name: string; amount_minor: number }>;
+  /** ⚠️ 08 v1.4.7 E4-6: the inventory count (the X's `inventory_count`), a reminder, never a blocker; absent = no row */
+  inventory?: InventoryCountView;
   fiscal_pending: number;
   /** ⚠️ 05 v1.0.47 QA-13 (F42): every invoice of the day is `not_required` (none sent, waiting or refused): "Not needed" */
   fiscal_not_needed?: boolean;
@@ -232,6 +234,8 @@ export interface ManagerData {
   moneyFlags(): Promise<HubResult<MoneyFlagRow[]>>;
   /** G-5 */
   dayCheck(): Promise<HubResult<DayCheck>>;
+  /** ⚠️ 08 v1.4.7 E4-7: that row alone (the X); undefined = no row */
+  inventoryCount(): Promise<HubResult<InventoryCountView | undefined>>;
   /** ⚠️ 05 v1.0.50 S1 / DB-28: per card method (a non-zero difference needs `note`: 400 VALIDATION_FAILED { field: 'note' }) */
   recordCardSettlement(p: { mode_id: string; typed_total_minor: number; typed_refunds_minor?: number; note?: string }): Promise<HubResult<RecordCardSettlementResult>>;
   carryOver(p: { order_ids: string[]; reason_code: string; note?: string }): Promise<HubResult<{ order_ids: string[] }>>;

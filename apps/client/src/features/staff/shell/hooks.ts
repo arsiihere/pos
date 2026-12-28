@@ -8,6 +8,7 @@ import type { ContextSlotStore } from './context-slot';
 import type { RushSlotStore } from './rush-slot';
 import type { BarSlotStore } from './bar-slot';
 import type { LiveBus } from './live';
+import type { InventoryReminder } from '../../inventory/reminder';
 import type { Permissions } from './permissions';
 import type { ToastBus } from './toast';
 import type { KeptUnsent } from '../orders/kept-unsent';
@@ -79,6 +80,8 @@ export interface Shell {
    * box (comp, void) and Floor now's "… waiting" row. Absent: nothing to answer here (tests, older shells).
    */
   answerHere?: { can(alert_id: string): boolean; open(alert_id: string): boolean };
+  /** ⚠️ 08 v1.4.7 E4-11: the latest closed day still without a daily sheet, and what this device and person may do about it */
+  inventory?: InventoryReminder;
 }
 
 /**

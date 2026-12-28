@@ -213,6 +213,7 @@ describe('buildSnapshot', () => {
         dish_late_pct: 150, // 03b v1.0.46 KR3-18 (01a A-4): 0031's defaults
         pass_vibrate: true, // KR3-20
         pass_sound: false, // KR3-20
+        inventory_count_at_close: 'warn', // 08 v1.4.7 E4-1 (01a A-5): 0038's default
       },
       goes_with: [],
       meal_people: [], // [08c A-2] always sent; none in this tenant

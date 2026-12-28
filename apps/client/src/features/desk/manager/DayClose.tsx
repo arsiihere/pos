@@ -22,6 +22,7 @@ import { itemText, type QtyLine } from '../../../i18n/line-qty';
 import type { ToVerifyRow } from '../data/types';
 import { listOrder, shownToVerify, type AnsweredHere } from '../data/to-verify-shown';
 import { useVerifyAnswer, VerifyButtons } from './verify-answer';
+import { inventoryHref, REMIND_MS, ReminderCard, type InventoryReminder } from '../../inventory/reminder';
 
 // 05 v1.0.43 DU-24 (frames DayCloseChecklist, DayCloseReady, DayCloseDone, DayCloseUrdu; gen/frames_mgr.py
 // `checklist`, `day_close*`; CHANGES D-14, D-22, D-25): every day-close blocker at once (GAPS G-5 check, read-only)
@@ -51,6 +52,10 @@ export interface DayCloseProps extends ReportProps {
   onClosed?: (business_date: string) => void;
   /** ⚠️ 05 v1.0.95 QA28-4b: the branch's `day_min_gap_hours` (the applied config), for when "opened too recently" lifts; absent = unknown */
   minGapHours?: number | null;
+  /** ⚠️ 08 v1.4.7 E4-9 (QA P4-04): the shell's day state; closed under an open checklist = closed on another device */
+  dayOpen?: 'open' | 'closed' | 'unknown';
+  /** ⚠️ 08 v1.4.7 E4-6 – E4-8: the inventory reminder; absent = none */
+  inventory?: InventoryReminder;
 }
 
 const REASON_KEY: Record<DiffReason, DeskKey> = {
@@ -189,13 +194,42 @@ export function DayClose(p: DayCloseProps) {
     setHub((h) => ({ ...(h.voids === undefined ? {} : { voids: h.voids }), ...(h.unbilled === undefined ? {} : { unbilled: h.unbilled }) }));
   }, [load]);
   useLiveReload(p.live, reload);
+  // ⚠️ 08 v1.4.7 E4-7: a count sends no live message, so the inventory row reads again by itself: on focus, every 60 s
+  // while it is amber, and beside the close. It is no read of the checklist (`reads`): a refusal of the close stays.
+  const readCount = useCallback(async () => {
+    const r = await data.inventoryCount();
+    if (r.ok) setRead((c) => (c === null ? c : { ...c, inventory: r.data }));
+  }, [data]);
+  useEffect(() => {
+    const seen = () => document.visibilityState === 'visible' && void readCount();
+    window.addEventListener('focus', seen);
+    document.addEventListener('visibilitychange', seen);
+    return () => {
+      window.removeEventListener('focus', seen);
+      document.removeEventListener('visibilitychange', seen);
+    };
+  }, [readCount]);
   // ⚠️ 05 v1.0.95 QA28-4a (QA27 #53): the wallet row ticks its payments here, the To verify way (verify-answer.tsx);
   // a row answered here keeps its place with its result (QA25-5's rule), the checklist reads again
   const verify = useVerifyAnswer(p, { after: load, onAnswered: (row, outcome) => setVerAnswered((m) => new Map(m).set(row.payment_id, { row, outcome })) });
   const verRows = ver === null ? null : shownToVerify(ver, verAnswered, listOrder);
 
+  // ⚠️ 08 v1.4.7 E4-9 (QA P4-04; 05 v1.0.83 QA21-F2a): the day closed on another device while its checklist stands here →
+  // the read-only page of the closed day, with the inventory card. A close from here waits for its own answer.
+  const closedElsewhere = p.dayOpen === 'closed' && read !== null && done === null && !busy;
+  useEffect(() => {
+    if (closedElsewhere) void load(); // a lost read: again on reconnect (useLiveReload)
+  }, [closedElsewhere, load]);
+
   const check: DayCheck | null = read === null ? null : { ...read, ...hub };
   const rows = check === null ? [] : checkRows(check, { carried: kCarried, ticked: kTicked });
+  const countLeft = done === null && !closedElsewhere && rows.some((r) => r.id === 'inventory' && r.state === 'warn');
+  useEffect(() => {
+    if (!countLeft) return;
+    const id = setInterval(() => void readCount(), REMIND_MS);
+    return () => clearInterval(id);
+  }, [countLeft, readCount]);
+  const mayCount = p.inventory !== undefined && p.inventory.device && p.inventory.sees && p.inventory.mayCount;
   // ⚠️ 05 v1.0.65 QA10-8 (R10-8): every red row blocks — the Close button never looks ready before the hub says no
   // ⚠️ 05 v1.0.76 QA17-19: and the kitchen warning until it is ticked
   const bad = rows.filter((r) => r.state === 'bad' || r.mustTick === true).length;
@@ -217,6 +251,7 @@ export function DayClose(p: DayCloseProps) {
     if (busy || !p.online || typed !== 'CLOSE' || bad > 0) return;
     setBusy(true);
     setRefusal(null);
+    void readCount(); // E4-7: beside the close, which never waits for it
     const r = await data.closeDay();
     if (!r.ok) {
       setBusy(false);
@@ -291,6 +326,7 @@ export function DayClose(p: DayCloseProps) {
                 <span>{backupText(backup)}</span>
               </div>
             )}
+            {p.inventory !== undefined && <ReminderCard reminder={p.inventory} />}
             {p.exits.reports && (
               <div className="row">
                 <button type="button" className="tk-btn tk-btn--lg" onClick={() => p.onNavigate('/days')}>
@@ -310,7 +346,7 @@ export function DayClose(p: DayCloseProps) {
 
   // ⚠️ 05 v1.0.83 QA21-F2a: between a close and the next Start day the screen shows the last closed day, read-only
   // ("Closed · 10 Dec · DR-0001 · nothing can change"), with Closed days and Print again — never an empty checklist
-  const lastClosed = read === null && !failed ? (today?.closed ?? null) : null;
+  const lastClosed = (read === null || closedElsewhere) && !failed ? (today?.closed ?? null) : null;
   if (lastClosed !== null)
     return (
       <MgrRoot online={p.online} asOf={asOf} utcOffsetMs={p.utcOffsetMs}>
@@ -324,6 +360,7 @@ export function DayClose(p: DayCloseProps) {
               {dt('close.title')} · <Tm>{closedDayLabel(lastClosed)}</Tm>
             </b>
             <DaySub v={today!} />
+            {p.inventory !== undefined && <ReminderCard reminder={p.inventory} />}
             {p.exits.reports && (
               <div className="row">
                 <button type="button" className="tk-btn tk-btn--lg" onClick={() => p.onNavigate('/days')}>
@@ -576,7 +613,7 @@ export function DayClose(p: DayCloseProps) {
       </div>
       {failed && <LoadFailed onRetry={() => void load()} />}
       {rows.map((r) => (
-        <CheckLine key={r.id} r={r}>
+        <CheckLine key={r.id} r={r} onCount={r.id === 'inventory' && r.state === 'warn' && mayCount ? () => p.onNavigate(inventoryHref('count', null)) : null}>
           {sub(r)}
         </CheckLine>
       ))}
@@ -604,7 +641,9 @@ export function DayClose(p: DayCloseProps) {
             </div>
             <button type="button" className="tk-btn tk-btn--xl tk-btn--block tk-btn--danger" {...off(typed !== 'CLOSE' || busy || !p.online)} onClick={() => void closeDay()}>
               <Ico n="lock" />
-              <DtText k="close.btn" v={{ d: <Tm>{d}</Tm> }} />
+              <span>
+                <DtText k="close.btn" v={{ d: <Tm>{d}</Tm> }} />
+              </span>
             </button>
           </div>
         ) : (
@@ -696,12 +735,12 @@ export function DayClose(p: DayCloseProps) {
   );
 }
 
-function CheckLine({ r, children }: { r: CheckRow; children: ReactNode }) {
+function CheckLine({ r, onCount, children }: { r: CheckRow; onCount: (() => void) | null; children: ReactNode }) {
   return (
     <>
       <div className={`dk-check dk-check--${r.state}`} data-check-row={r.id}>
         <span className="dk-check__ic">
-          <Ico n={ICON[r.state]} />
+          <Ico n={r.id === 'inventory' && r.state === 'warn' ? 'warn' : ICON[r.state]} />
         </span>
         <div>
           <b>{r.titleText !== undefined ? t(r.titleText) : dt(r.title)}</b>
@@ -713,6 +752,11 @@ function CheckLine({ r, children }: { r: CheckRow; children: ReactNode }) {
             r.text !== undefined && <small>{fill(t(r.text), { n: String(r.n), ...(r.vars ?? {}) })}</small>
           )}
         </div>
+        {onCount !== null && (
+          <button type="button" className="tk-btn" onClick={onCount}>
+            {t('inventory.close.count')}
+          </button>
+        )}
       </div>
       {children}
     </>

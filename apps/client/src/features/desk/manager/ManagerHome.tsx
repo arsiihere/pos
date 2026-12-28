@@ -14,6 +14,7 @@ import type {
 import { blockers } from "./day-check";
 import { DaySub, LoadFailed, MgrRoot, loadFailed } from "./parts";
 import { useLiveReload, type ReportProps } from "./TodaySoFar";
+import { ReminderLine, type InventoryReminder } from "../../inventory/reminder";
 
 // 05 v1.0.43 DU-21 (frames ManagerHome, ManagerHomeUrdu, ManagerOffline; gen/frames_mgr.py `mgr_home`): work above,
 // the end of day apart. Four KPIs (X §6.26 + §6.2 open bills, DG-12), the tools (Today so far · Money trail · Shifts ·
@@ -53,6 +54,8 @@ export interface ManagerHomeProps {
   answerPath?: string;
   /** ⚠️ 05 v1.0.47 QA-29 (F12): live bill frames */
   live?: ReportProps["live"];
+  /** ⚠️ 08 v1.4.7 E4-10: yesterday's sheet is still open; absent = no reminder */
+  inventory?: InventoryReminder;
 }
 
 interface Tool {
@@ -344,6 +347,9 @@ export function ManagerHome(p: ManagerHomeProps) {
             {today !== null && <DaySub v={today} />}
           </div>
         </div>
+        {p.dayOpen === "open" && p.inventory !== undefined && (
+          <ReminderLine reminder={p.inventory} at="home" />
+        )}
         {failed && <LoadFailed onRetry={() => void load()} />}
         {kpis}
         <div className="dk-grid3">

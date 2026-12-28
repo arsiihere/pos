@@ -2,6 +2,18 @@
 
 One phase at a time (`08e-loop.md` §1). Only the current phase is planned here.
 
+## Phase 4: S-4, closing the day reminds about the count [08 v1.4.7 Part D §3.5, §8.6; 01a v2.23, 01b v1.24, 05 v1.0.104]
+
+Built to match `docs/design/08e/phase-4/` (pictures 17 to 20). One cloud migration (0038), no hub migration, event, command, permission or error code. Failing test first; each commit cites its rows.
+
+| Task | Rows | Files | Test first |
+|---|---|---|---|
+| T1 The setting | E4-1 | `packages/events` (staff, config), cloud migration 0038, config-sync builder | #70 |
+| T2 What is not counted, on the two queries | E4-2 – E4-5 | hub `inventory/not-counted.ts`, `billing/queries/reports.ts` | #66 – #68 |
+| T3 The reminders | E4-6 – E4-11 | client `inventory/reminder.tsx`, `InventoryScreen.tsx`, `desk/manager/`, `staff/shell/`, `StaffApp.tsx`, i18n, CSS | #69 |
+| T4 The owner's choice | E4-12 | `owner/branches/BranchSettings.tsx` | #70 |
+| T5 Browser test, screenshots | #71 | `apps/client/e2e/08-inventory-c.spec.ts` (its own hub) | #71 |
+
 ## Phase 3: S-2, S-3, S-9, any item can be counted and received [08 v1.4.6 Part D §3.4, §8.5]
 
 Built to match `docs/design/08e/phase-3/` (pictures 12 to 16). One migration (`0051`), no new event, command, permission or error code. Failing test first; each commit cites its rows.

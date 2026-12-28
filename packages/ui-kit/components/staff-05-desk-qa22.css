@@ -7,3 +7,44 @@
   .dk-root.dk-mgr > .dk-page:has(> .dk-side) { flex-direction: column; }
   .dk-root.dk-mgr > .dk-page > .dk-side { width: auto; padding-top: 0; }
 }
+/* ⚠️ 08 v1.4.7 E4-6 (08e QA P4-03): Close the day on an upright tablet: beside its 480 px of figures the checklist had some
+   260 px of 800, and the red button's text ran out of it. The figures stand under it, as on a phone. */
+@media (max-width: 1000px) {
+  .dk-root.dk-mgr > .dk-page:has(> .dk-u3-side480) { flex-direction: column; }
+  .dk-root.dk-mgr > .dk-page > .dk-side.dk-u3-side480 { width: auto; padding-top: 0; }
+}
+/* ⚠️ 08e QA P4-05: "Close day {d} · print day report" is wider than a phone's button: it takes two lines, in Urdu too */
+.dk-zone > .tk-btn--block { white-space: normal; padding-block: 8px; line-height: 1.3; }
+[dir="rtl"] .dk-zone > .tk-btn--block { line-height: 1.8; }
+.dk-zone > .tk-btn--block > svg { flex: none; }
+/* ⚠️ 08e QA P4-06: the message on the Manager tools pages kept the counter's free middle (qa7: 446 px and 476 px from the
+   sides), so on an 800 px tablet it had no width left. There it stands in the middle, as wide as its words. */
+@media (min-width: 761px) and (max-width: 1000px) {
+  .pu:has(.dk-root.dk-mgr) .toast { inset-inline: 16px; width: fit-content; max-width: calc(100% - 32px); margin-inline: auto; }
+}
+/* ⚠️ 08e QA P4-07: with a shift open the buttons "Close the day…" (Manager tools) and "Close this shift" (the checklist)
+   ran out of their cards on a phone: they take a line of their own. The tools page was wider than the phone too: its
+   figures stand two in a row, its tools one. */
+@media (max-width: 720px) {
+  .dk-root.dk-mgr .dk-zone > .row { flex-wrap: wrap; row-gap: 10px; }
+  .dk-root.dk-mgr .dk-main .dk-sub > div:has(> .dk-u3-fix) { flex-wrap: wrap; row-gap: 6px; padding-block: 8px; min-width: 0; }
+  .dk-root.dk-mgr .dk-main .dk-sub > div:has(> .dk-u3-fix) > .time { margin-inline-start: 0; }
+  .dk-root.dk-mgr .dk-grid4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .dk-root.dk-mgr .dk-grid3 { grid-template-columns: minmax(0, 1fr); }
+}
+/* 08e QA P4-08: on an upright tablet three tools in a row were wider than the page ("Shifts" with its "1 open" was cut) */
+@media (min-width: 721px) and (max-width: 1000px) {
+  .dk-root.dk-mgr .dk-grid3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+/* …and a figure had some 140 px there, as on a phone: a busy day's "Rs 1,234,567" fits */
+@media (max-width: 1000px) {
+  .dk-root.dk-mgr .dk-grid4 > .dk-kpi { padding-inline: 12px; min-width: 0; }
+  .dk-root.dk-mgr .dk-grid4 > .dk-kpi .money, .dk-root.dk-mgr .dk-grid4 > .dk-kpi .num { font-size: 21px; white-space: nowrap; }
+}
+/* 08e QA P4-09: "Today so far" ran sideways on a phone: its cards stand under each other, and the title of a Manager tools
+   page has a line of its own under its buttons */
+@media (max-width: 720px) {
+  .dk-root.dk-mgr .dk-grid2.dk-u3-g3 { grid-template-columns: minmax(0, 1fr); }
+  .dk-root.dk-mgr .dk-h { flex-wrap: wrap; }
+  .dk-root.dk-mgr .dk-h > .tk-btn ~ div { order: 1; flex: 1 0 100%; }
+}

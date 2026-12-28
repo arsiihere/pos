@@ -18,6 +18,7 @@ import { adviceText, Bold, ENTRY_LABEL, lineText, NewDayLine, RefusedCard, Waiti
 import { EntryFirst, EntrySlot, Field, Fields, FormDialog, HubAway, Info, ItemPicker, LargeDialog, Page, Priced, ReasonChips, SendButton, StateLine, Summary, Toggle, keepFocus, useCanSend, useClearOfBar, type PickItem } from './parts';
 import { costLabel, costValue, entryParts, errorText, fillLine, firstUnit, isolated, lastPrice, MAX_PRICE, parseQty, qtyText, readQty, unitLabel } from './qty';
 import { closeApi } from './close/api';
+import { useHashRoute } from '../../app/router';
 import { CloseSection, type CloseAnswer, type ClosePage } from './close/CloseSection';
 import { useDayRead } from './use-day-read';
 import { DRAFT_CHANGED, useStoredDraft } from './use-stored-draft';
@@ -157,6 +158,11 @@ function buildReplacement(f: MoveForm, view: InventoryDayResponse, confirm: Read
 
 const isEmptyMove = (f: MoveForm): boolean => (f.kind === 'waste' ? isBlank(f.line) && f.reason === null && f.note === '' : f.lines.every(isBlank) && (f.kind === 'receive' ? f.supplier : f.from) === '');
 const without = (kept: Draft['kept'], k: string): Draft['kept'] => Object.fromEntries(Object.entries(kept).filter(([x]) => x !== k));
+/** nothing stands open over the count; what was typed is kept (S1a-4) */
+function putAway(d: Draft): Draft {
+  const kept = d.form === null ? d.kept : stash(d.kept, d.form);
+  return d.form === null && d.undo === null ? d : { ...d, form: null, undo: null, kept: d.undo === null ? kept : stash(kept, d.undo) };
+}
 /** S1a-4: Back keeps the form. A refused one can come back beside another kept one of its kind: neither is dropped */
 function stash(kept: Draft['kept'], f: OpenForm): Draft['kept'] {
   const k = keptKey(f);
@@ -339,6 +345,14 @@ function confirmedIn(payload: unknown): Set<string> {
   return new Set([...(p.lines ?? []), p].filter((x) => x.confirm_large === true).map((x) => x.stock_item_id!));
 }
 
+type Asked = { id: string | null; page: 'count' | 'close' };
+/** `#/inventory?day=…&page=count|close` */
+function askedOf(route: string): Asked | null {
+  const q = new URLSearchParams(route.split('?')[1] ?? '');
+  const page = q.get('page');
+  return page === 'count' || page === 'close' ? { id: q.get('day'), page } : null;
+}
+
 type Load = { status: 'loading' } | { status: 'error'; error: HubError } | { status: 'ready'; view: InventoryDayResponse };
 
 export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
@@ -352,7 +366,12 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
   const offset = shell.clock.utcOffsetMs;
 
   const [load, setLoad] = useState<Load>({ status: 'loading' });
-  const dayId = useRef<string | null>(null);
+  // ⚠️ 08 v1.4.7 E4-8a: the day and page a reminder's button asked for, kept until the hub answers for that day
+  const route = useHashRoute();
+  const [asked, setAsked] = useState<Asked | null>(() => askedOf(route));
+  const askedNow = useRef(asked);
+  askedNow.current = asked;
+  const dayId = useRef<string | null>(asked?.id ?? null);
   const alive = useRef(true);
   const readNo = useRef(0);
   const [open, setOpen] = useState<OpenDay>({ k: 'unread' });
@@ -408,7 +427,7 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
   useEffect(() => live?.subscribe((m) => m.kind === 'reconnect' && void read()), [live, read]);
   // S1a-9 (QA P1-26): no day to show and one opens, here or on another device → it is read once
   const noDay = load.status !== 'ready';
-  useEffect(() => (noDay ? live?.subscribe((m) => m.kind === 'event' && m.event.event_type === 'BusinessDayOpened' && void read(null)) : undefined), [live, read, noDay]);
+  useEffect(() => (noDay ? live?.subscribe((m) => m.kind === 'event' && m.event.event_type === 'BusinessDayOpened' && void read(askedNow.current === null ? null : undefined)) : undefined), [live, read, noDay]);
 
   // S1a-9 (QA P3-03): the open day on the page closes, here or on another device → it is read once, by its id
   const openShown = load.status === 'ready' && load.view.day_state === 'open';
@@ -605,7 +624,7 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
   const openDay = async (id: string): Promise<boolean> => {
     setMsg(null);
     // S1b-9, S1b-10: a move form left open on that day cannot be sent any more and must not cover its count
-    if (id !== dayId.current) patchDraft(draftKey(branchId, id, staffId), (d) => (d.form === null ? d : { ...d, form: null, kept: stash(d.kept, d.form) }));
+    if (id !== dayId.current) patchDraft(draftKey(branchId, id, staffId), putAway);
     if (!(await read(id, true))) {
       setMsg({ text: t('inventory.hub_down'), error: true, at: 'top' });
       return false;
@@ -613,6 +632,32 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
     setAway(true);
     return true;
   };
+  // E4-8a: a button tapped while this screen is open
+  useEffect(() => {
+    const a = askedOf(route);
+    if (a === null || a === askedNow.current || (a.id === askedNow.current?.id && a.page === askedNow.current?.page)) return;
+    setAsked(a);
+    dayId.current = a.id;
+    setLoad({ status: 'loading' });
+    void read();
+  }, [route, read]);
+  // E4-8a: the hub answered: that day and page, or its default day when it refuses the id or the day has a sheet by now
+  useEffect(() => {
+    if (asked === null || load.status === 'loading') return;
+    const refused = load.status === 'error' && load.error.kind === 'api' && (load.error.status === 404 || load.error.status === 400);
+    if (load.status === 'error' && !refused) return;
+    setAsked(null);
+    window.history.replaceState(null, '', '#/inventory');
+    if (load.status === 'error' || load.view.sheet !== null) {
+      if (asked.id === null) return;
+      dayId.current = null; // the default from here on, also when this read is lost
+      void read(null);
+      return;
+    }
+    // a form left open must not cover the count; what was typed is kept (S1a-4)
+    setDraft(putAway);
+    setClosePage(asked.page === 'close' && perm.allowed('close-daily-sheet') && load.view.day_state === 'closed' ? 'close' : null);
+  }, [asked, load]);
   /** S1a-3: back to the hub's default day (today); the shown day stays only when the read got no answer */
   const home = () => {
     setClosePage(null);
