@@ -15,7 +15,7 @@ describe('[02q §5.2] table QR events', () => {
     expect(schema.parse(examples[type])).toEqual(examples[type]);
     expect(schema.safeParse({ ...examples[type], extra: 1 }).success).toBe(false);
     for (const key of Object.keys(examples[type]!)) {
-      const { [key]: _dropped, ...rest } = examples[type]!;
+      const rest = Object.fromEntries(Object.entries(examples[type]!).filter(([k]) => k !== key));
       expect(schema.safeParse(rest).success, `${type} without ${key}`).toBe(false);
     }
   });

@@ -245,11 +245,10 @@ function handle(ctx: CommandCtx, payload: Payload, log: FastifyInstance['log'], 
   }
   let payloadInput: SubmitInput = payload;
 
-  // Step 1: an open day (O8); business_date from it.
+  // Step 1: an open day (O8).
   const dayStart = openDayStartMs(state);
   const config = branchConfig();
   if (dayStart === null || state.business_day === null || config === null) throw new DomainError('BUSINESS_DAY_NOT_OPEN');
-  const business_date = state.business_day.business_date;
   const { now_ms: now, utc_offset_ms } = hubTime(ctx.clock);
 
   // ⚠️ 12 v1.4 §3.3 (02b row Q-1 (c), (l)): a delivery — the billing gate and the branch setting first (409
