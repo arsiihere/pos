@@ -37,6 +37,10 @@ Method: `docs/plans/08e-loop.md`. Lane `lane-05/inventory-08e`. The lead writes 
   - P6-01 On the phone a name under "What got dearer" stays whole; two long rates stand on two lines (E6-18, picture 30).
   - P6-02 The unit stands once: "Rs 160 → Rs 130/kg" (E6-18, picture 30).
 - **Next push:** P6-03 What was saved, or not saved, stays in view wherever the page is scrolled (E6-17). Class A, MINOR.
+  P6-05 The figures of a sentence are bold and stay in one piece, Cancel in Urdu as drawn (pictures 30 – 32). Class A, MINOR.
+  P6-06 A price whose answer was lost was called "Not saved" though it may be saved (E6-8, E6-17). Class A, MINOR.
+  P6-07 "Rs 35/piece" was English and scrambled in the Urdu page, now "عدد" as on the tablet (E6-15). Class A, MINOR.
+- **P6-06, words FOR THE LEAD:** the spec has no text for a lost answer here. The fixer took S1b-8's idea: "No answer yet: Gulberg. It may be saved. Try again."; the choice is held; closing says "No answer came for the price of Chicken. It may be saved. Look at its price before you change it again." E6-17 could name them.
 - **P6-04, no code change, a question FOR THE LEAD:** the same Update open in two tabs and saved in both writes two equal rows into the price history; the price in force is one and right. E6-7 says the route is the existing one, "nothing new in it", so the fixer reads it as specified; QA's scenario 11 says "never two prices". If more is meant, the spec needs a row.
 - No decision open.
 
