@@ -12,7 +12,7 @@ import * as ui from './helpers/dine-ui';
 // Run by one project (tablet-landscape), which sets the three sizes itself, in English and Urdu.
 // `INV_SHOTS=<folder>` also saves every page.
 
-const NAMES: Record<string, string> = { [SX.beef]: 'Ginger', [SX.ghee]: 'Ghee', [SX.paye]: 'Chicken', [SX.anday]: 'Eggs', [SX.packet]: 'Spice packet', [SX.payeCooked]: 'Kebab mix', [SX.rice]: 'Onions' };
+const NAMES: Record<string, string> = { [SX.beef]: 'Ginger', [SX.ghee]: 'Ghee', [SX.paye]: 'Chicken', [SX.anday]: 'Eggs', [SX.packet]: 'Mozzarella cheese', [SX.payeCooked]: 'Kebab mix', [SX.rice]: 'Onions' };
 /** the sheet kit's key without set prices, so the last delivery alone says what is usual */
 function inventory(): unknown {
   const inv = sheetInventory() as { items: Array<Record<string, unknown>> };
@@ -102,6 +102,21 @@ test('[08 #82; E5-13, E5-14] a bill of three items that differs, matches after o
   await expect(page.locator('.inv-dlg')).toContainText('Onions was Rs 100 per kg last time'); // 60 % more: asked (E5-4)
   await page.locator('.inv-dlg').getByRole('button', { name: 'Yes, Rs 160' }).click();
   await expect(page.locator('.inv__top')).toHaveText('Saved');
+});
+
+test('[QA P5-06] a long name of an item is whole beside its rate and amount, at every size', async () => {
+  await open('en');
+  await button('inventory.action.receive').click();
+  await pick(0, 'Mozzarella cheese', '3');
+  await pick(1, 'Onions', '2');
+  await sizes('p5-06-names', 'en', '.inv-ft__s');
+  await open('ur');
+  await button('inventory.action.receive', 'ur').click();
+  await sizes('p5-06-names', 'ur', '.inv-ft__s');
+  await box('qty.0').waitFor();
+  await page.locator('.inv-rr__x').first().click();
+  await page.locator('.inv-rr__x').first().click();
+  await open('en');
 });
 
 test('[08 #82; E5-15] a rate ten times the last one is asked; "Change it" comes back to its box', async () => {
