@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | **Draft v0.4, 28 Dec 2026** (hostile review ke baad: `docs/reviews/02q-stories-hostile_run1.md`). Owner ke faisle: `02q-g0.md` (D-1 – D-40). Code `ff9ca44b` pe parkha gaya |
+| Status | **Draft v0.5, 28 Dec 2026** (hostile review ke baad: `docs/reviews/02q-stories-hostile_run1.md`). Owner ke faisle: `02q-g0.md` (D-1 – D-41). Code `ff9ca44b` pe parkha gaya |
 | Shakal | Har story: misaal, rules, "Mukammal jab". Rules ke number spec mein yehi rahenge |
 | Usool | **Guest ke raaste mein koi rukawat nahi** (D-21). System jhoot nahi bolta: jo hua nahi, wo "ho gaya" nahi dikhta |
 
@@ -42,9 +42,9 @@ Lafz: **visit** = ek party ka waqt: pehle scan se table Clean hone tak. Paid ke 
 - **R2-6** Item ka time sirf jab owner ne on kiya ho (R12-1). Ye **is waqt** ka andaza hai: pakne ka waqt aur kitchen ki line, 5 minute tak gol. Kitchen ka hisaab na mile to time nahi dikhta.
 - **R2-8** "Kitne logon ke liye" (maslan 2 – 3) owner item pe likhta hai; na likhe to nahi dikhta.
 - **R2-9** Do template, A aur C; maloomat aur rules dono mein ek jaise (D-35).
-- **R2-10** Qeemat chhoti, "Rs" ke baghair; "Qeematen rupay mein, tax alag" page pe likha ho. Menu pe cart ka jor nahi, sirf ginti (D-38). Koi bhi cheez qeemat dikhaye baghair add nahi hoti.
-- **R2-11** Size pe pehle "kitne logon ke liye", phir qeemat. Koi size pehle se chuna hua nahi. "3 log hon to ek ke 720" sirf jab owner ne logon ki ginti likhi ho.
-- **R2-12** "Aaj sab se zyada mangwayi gayi" sirf asal ginti se: aaj kam az kam 10, sab se upar wali ek cheez. Haath se nahi lagta.
+- **R2-10** Qeemat chhoti, "Rs" ke baghair; page pe likha ho: "Qeematen rupay mein", aur tax ya service charge alag ho to wo bhi. Menu pe cart ka jor nahi, sirf ginti (D-38). Koi bhi cheez qeemat dikhaye baghair add nahi hoti.
+- **R2-11** Size pe pehle "kitne logon ke liye", phir qeemat. Menu pe sab se sasta size: "1,150 se shuru". Koi size pehle se chuna hua nahi. "3 log hon to ek ke 720" sirf jab owner ne logon ki ginti likhi ho.
+- **R2-12** "Aaj sab se zyada mangwayi gayi" sirf asal ginti se: aaj kam az kam 10, sab se upar wali ek cheez, un categories mein se jo owner chune (roti, paani bahar; O-2). Hataya hua order ginti mein nahi. Haath se nahi lagta.
 - **R2-7** Har line pe note: owner ke tayar chips dono zabanon mein ("Kam mirch", "Nuts allergy"), aur khula note 80 harf tak. Note kitchen tak **hamesha parhne layak** pohanche, Urdu mein bhi, printer wale station pe bhi. Allergy chip order taker ko bhi dikhe.
 
 **Mukammal jab:** hub ki price aur guest ki price har item pe ek ho; item khatam hone ke baad phones pe 5 second mein "Khatam"; bina photo wale menu mein koi khali dabba na ho.
@@ -82,7 +82,7 @@ Lafz: **visit** = ek party ka waqt: pehle scan se table Clean hone tak. Paid ke 
 - **R4-7** "Order mil gaya" sirf hub ke pakka karne ke baad. Wi-Fi jaye to "bhej rahe hain"; wapis aate hi asal haal. Hub band ho kar chale to 5 second wala order **nahi** jata, cart wapis khulta hai.
 - **R4-8** Bhejte waqt koi cheez khatam ho chuki ho: kuch na jaye, "Raita khatam ho gaya, baqi bhejein?" Ek tap mein baqi jaye.
 - **R4-9** Popup ka total "is order ka total" hai, hub se, "Rs" ke sath aur saaf (D-40): har payment tareeqe ka jahan farq ho, service charge aur tax samet; kg wali cheez alag likhi ho.
-- **R4-10** Bill mangne ke baad bhi order ho sakta hai, Paid hone tak (D-23). Paid ke baad Send band: "Order taker ko bulayein". Order taker Paid ke baad naya order de to naya bill banta hai aur Send wapis khulta hai.
+- **R4-10** Bill mangne ke baad bhi order ho sakta hai, Paid hone tak (D-23). Paid ke baad Send band: "Order taker ko bulayein". Order taker Paid ke baad naya order de to naya bill banta hai; purane phones sirf purana bill dekhte hain, Send ke liye dobara scan (O-1).
 
 Undo ke 5 second mein kuch badal jaye:
 
@@ -104,7 +104,7 @@ Undo ke 5 second mein kuch badal jaye:
 
 **Misaal:** Karahi "Pak rahi hai", Pepsi "Counter se aa rahi hai", naan "Order mil gaya".
 
-- **R5-1** Har line: Order mil gaya → Pak raha hai → Tayyar → Aa gaya. Sirf staff ke asal tap se. System ka apna andaza ("khud done", "khud served") guest ko "Tayyar" ya "Aa gaya" ban kar nahi dikhta. Counter ya zone ki cheez: "Counter se aa rahi hai". Jis station pe sirf printer ho: "Kitchen mein", jab tak Pass ya serve ka tap na ho.
+- **R5-1** Har line: Baari mein → Pak raha hai → Tayyar → Aa gaya. Sirf staff ke asal tap se. System ka apna andaza ("khud done", "khud served") guest ko "Tayyar" ya "Aa gaya" ban kar nahi dikhta. Counter ya zone ki cheez: "Counter se aa rahi hai". Jis station pe sirf printer ho: "Kitchen mein", jab tak Pass ya serve ka tap na ho.
 - **R5-9** Status screen pe koi rakam nahi, sirf "Bill" ka lafz, hamesha maujood (D-39).
 - **R5-10** Sab kuch serve ho jaye: "Mazay se khayein", neeche zyada se zyada 2 cheezein dobara mangwane ko aur 1 meethi cheez (owner chunta hai), har ek apni qeemat ke sath. "Bill mangwayein" wahin, saaf button.
 - **R5-2** Staff ne hataya: line kati hui, "Hata diya gaya", bill se bahar.

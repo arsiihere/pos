@@ -1,0 +1,72 @@
+# 02q Table QR ordering: build plan (spec v0.6)
+
+Status: **waiting for the owner's "start"**. No code before it.
+
+**Spec:** `docs/specs/02q_Table_QR_Spec_v0.6.md`. **Stories:** `docs/stories/02q-stories.md` v0.5. **Pictures:** `docs/design/02q/round3/` (guest), `docs/design/02q/` (tablet, kitchen).
+
+## Rules
+
+- TDD: failing test first; one task, one commit, spec section in the message. Fresh review after each batch; tasks marked **R** (race or money) get a second one.
+- Build branch: `lane-05/table-qr-02q`, cut from `origin/main` at the start, because `gate.yml` and `lane-e2e.yml` run on `lane-05/**`. `qr/02q-table-ordering` stays docs only. No PR and no merge without the owner's word.
+- `lane-05/inventory-08e` is another lead's. Files both need (`packages/events/src/config.ts`, the snapshot builder, migrations): take the next free migration number at merge time, merge `origin/main` before each push.
+- QR is off by default; with it off, the golden day gives the same texts and events as today. This is checked at the end of every batch.
+- A behaviour the spec does not cover: stop, spec first.
+
+## Slice A: usable alone
+
+| Batch | Task | Where | Needs | Proof |
+|---|---|---|---|---|
+| **1 Ground** | 1. Spec bumps X-1 – X-9, X-7a | `docs/specs/` | – | review |
+| | 2. Reserved ids, `guestLineStatus`, codes, events | `packages/domain`, `packages/events` | 1 | T-11 |
+| | 3. **R** `submitRound` taken out of `SubmitOrder` | `apps/hub/src/orders/commands/submit-order.ts` | 2 | T-18: staff suite unchanged |
+| | 4. Spike: listener on the hub's private IPv4, SSE and Urdu page on a real Android and iPhone; thrown away after | – | – | a note in `docs/plans/` |
+| **2 Visit** | 5. **R** Unclaimed holder, `ClaimTable`, `claimIfUnclaimed` | `apps/hub/src/tables` | 3 | T-8, T-10 |
+| | 6. Migration; scan, join, names | `apps/hub/src/guest`, `apps/hub/src/db/migrations` | 5 | T-1 |
+| | 7. **R** Folds: move, merge, split, paid, clean, repair | `apps/hub/src/guest` | 6 | T-2, T-3, T-3a |
+| **3 Order** | 8. Shared cart | `guest/cart.ts` | 6 | T-4 |
+| | 9. **R** Quote | `guest/quote.ts` | 3, 8 | T-9 |
+| | 10. **R** Send, 5 s undo, `submitGuestRound` | `guest/pending.ts`, `guest/submit.ts` | 7, 9 | T-5, T-6, T-7, T-15 |
+| **4 Door** | 11. Guest listener, limits, checks by state | `apps/hub/src/guest` | 10 | T-16, T-17 |
+| | 12. Stream, menu, availability, item time | same | 11 | T-22 (hub rows) |
+| | 13. Calls, ask-bill, bill | same, `apps/hub/src/billing` | 11 | T-12, T-13, T-14 |
+| **5 Owner** | 14. `table_qr` settings, `serves` | `apps/cloud/src`, `apps/client/owner` | 2 | §5.3 round trip |
+| | 15. Photos, hub fetch | `apps/cloud/src`, `apps/hub/src/sync` | 14 | §5.4 limits |
+| | 16. Table cards (menu QR + Wi-Fi QR) | `apps/client/src`, hub admin | 6, 14 | print by eye |
+| **6 Phone** | 17. Page shell, scan, name, stream, reconnect | `apps/client/guest` | 12 | component tests |
+| | 18. Menu, dish page, prices, templates A and C | same | 17 | T-22, T-23 |
+| | 19. Cart, popup, undo | same | 17 | component tests |
+| | 20. Status, calls, bill | same | 13, 17 | T-23 |
+| **7 Staff** | 21. Tablet: tile, "I'll take it", Needs you, QR rounds, clash message | `apps/client/src/features/staff` | 5, 13 | e2e |
+| | 22. Kitchen and Pass: "QR", "ABOUT 1 KG", note as a picture | `apps/client/kds`, `apps/hub/src/print` | 10 | ticket by eye |
+| **8 Close** | 23. Whole journey, both languages, Wi-Fi cut | `apps/client/e2e/02q-*.spec.ts` | all | T-19 |
+| | 24. Pilot PC and router: 200 phones; isolation | owner's site | 23 | T-20, T-21 |
+
+Batches 5 and 7 can run beside 3 and 4 once their needs are in.
+
+## Where the owner looks
+
+| After | He tries | Decides |
+|---|---|---|
+| Batch 4 + task 17 | Two phones on one table, a plain page: add, send, undo, kitchen gets it | Is the flow right |
+| Batch 6 | The real design in both languages with real photos | Look and words |
+| Batch 8 | One floor, staff briefed, a week with times hidden | Turn times on; go to slice B |
+
+## Slice B
+
+25. Companions and one suggestion at a time (G-1, G-2). 26. Today's special and video (P-4, G-3). 27. "Most ordered today" and the after-meal screen (PR-4, PR-6). 28. Per-name sums. 29. PDF with "COPY". 30. Owner report: QR sales, what suggestions brought (X-10).
+
+If time is short, cut from the end of this list: 29, then 26.
+
+## Needed from the owner
+
+| What | By |
+|---|---|
+| "Start" | before task 1 |
+| O-1, O-2 (`docs/stories/02q-g0.md` §3) | task 7; task 27 |
+| Photos of 10 – 15 best dishes | batch 6 |
+| One router and one access point for the test | task 24 |
+| Accountant's word on the "COPY" PDF | task 29 |
+
+## Not proven yet
+
+Speed on the pilot PC (T-20) and guest Wi-Fi isolation (T-21) are known only on the real hardware. Task 4 checks the phone side first, because the whole module rests on it.
