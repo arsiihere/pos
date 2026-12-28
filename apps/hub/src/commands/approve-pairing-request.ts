@@ -121,6 +121,7 @@ const end = document.getElementById('approve_end');
 const back = document.getElementById('approve_back');
 const topBanner = document.getElementById('approve_banner');
 const KIND_KEY = { cashier_kiosk: 'approve.kind_cashier', tablet: 'approve.kind_tablet', phone: 'approve.kind_phone', kds: 'approve.kind_kitchen' };
+const LISTED_ONLY = ${scriptJson(LISTED_ONLY_SCREENS)};
 // ⚠️ 05a v1.0.14 HA-8: every SCREEN_KEYS key, through screenLabelKey (was a hand list missing the 7th key, QA27 #5)
 const SCREEN_KEY = ${scriptJson(Object.fromEntries(SCREEN_KEYS.map((key) => [key, screenLabelKey(key)])))};
 const KIND_ICON = { cashier_kiosk: 'screen', tablet: 'tablet', phone: 'phone', kds: 'flame' };
@@ -495,7 +496,7 @@ async function approveForm(auth, deviceId, values) {
       opt.type = 'button';
       opt.value = value;
       opt.setAttribute('aria-pressed', String(profile.access === value));
-      opt.addEventListener('click', () => { touched = true; profile.access = value; if (value === 'everyone') profile.staffIds = []; accessField.fail(''); paintProfile(); });
+      opt.addEventListener('click', () => { touched = true; profile.access = value; if (value === 'everyone') { profile.staffIds = []; profile.screens = profile.screens.filter((key) => !LISTED_ONLY.includes(key)); } accessField.fail(''); paintProfile(); });
       accessSeg.appendChild(opt);
     }
     chooser(peopleBox, staff.map((p) => [p.staff_id, p.display_name]), (id) => profile.staffIds.includes(id), (id) => {
@@ -505,7 +506,7 @@ async function approveForm(auth, deviceId, values) {
       if (kind === 'phone' && !nameEdited) { deviceName = suggestName(kind); nameInput.value = deviceName; }
       paintProfile();
     });
-    const offered = staffDevice ? ctx.offered[kind] || [] : [];
+    const offered = staffDevice ? (ctx.offered[kind] || []).filter((key) => profile.access === 'listed' || !LISTED_ONLY.includes(key)) : []; // 14 v0.3 P-43
     chooser(screensBox, offered.map((key) => [key, t(SCREEN_KEY[key])]), (key) => profile.screens.includes(key), (key) => {
       touched = true;
       profile.screens = toggle(profile.screens, key);
