@@ -57,6 +57,27 @@ describe('14 v0.3 P-33 the owner app: Suppliers', () => {
     expect(matchOwnerRoute('/suppliers/S1')).toEqual({ name: 'supplier', id: 'S1' });
   });
 
+  it('[P7-21] the internet is back: the page reads again by itself, the words about it go', async () => {
+    let cut = true;
+    const { api } = fakeApi(() => {
+      if (cut) throw new TypeError('Failed to fetch');
+      return ok(list([sup()]));
+    });
+    await m.render(
+      <GuardProvider>
+        <OwnerSuppliers api={api} branchId="B1" branchIds={['B1']} onBranch={() => {}} />
+      </GuardProvider>,
+    );
+    expect(m.container.querySelector('[data-supplier]')).toBeNull();
+    const said = m.container.querySelector('[role="alert"], .pos-banner--danger, .pos-banner--error')?.textContent;
+    expect(said).toBeTruthy();
+    cut = false;
+    await act(() => vi.waitFor(() => expect(api.cloudDown()).toBe(false), { timeout: 3_000 }));
+    await act(async () => void (await new Promise((r) => setTimeout(r, 20))));
+    expect(m.container.querySelector('[data-supplier="S1"]')).not.toBeNull();
+    expect(m.container.textContent).not.toContain(said);
+  });
+
   it('whom we owe: the total with its time, the most first, late in words, an advance as an advance, one at the door to complete', async () => {
     await show('list', list([sup(), sup({ supplier_id: 'S2', name: 'Al-Noor', cadence: 'monthly', late_after_days: 30, balance_minor: 30_000_000, late_bills: 1 }), sup({ supplier_id: 'S3', name: 'Ali', balance_minor: -500_000 }), sup({ supplier_id: 'S4', name: 'Bashir', cadence: null, late_after_days: null, balance_minor: 0 })], { to_follow: 1 }));
     expect(words(m.container.querySelector('[data-part="total"]'))).toBe('We owe, as of 28 Dec, 2:05 PMRs 465,000+ 1 bill without an amount');
