@@ -224,7 +224,7 @@ export const receiptLine = (over: Partial<ReceiptLine> = {}): ReceiptLine => ({
 });
 export const receipt = (over: Partial<ReceiptWire> = {}): ReceiptWire => ({
   event_id: 'R1', business_day_id: DAY_ID, business_date: '2026-12-09', supplier: 'Haji', received_by_name: 'Bilal', received_at: NOW, already_counted: false,
-  price_event_id: null, priced_by_name: null, priced_at: null, bill_total_minor: null, rounded: false, amount_minor: null, reversible: false,
+  price_event_id: null, priced_by_name: null, priced_at: null, bill_total_minor: null, rounded: false, amount_minor: null, reversible: false, bill: null,
   lines: [receiptLine()],
   ...over,
 });

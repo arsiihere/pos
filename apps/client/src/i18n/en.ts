@@ -5637,6 +5637,16 @@ export const en = {
   'audit.action.customer_name_changed': 'Customer name changed',
   'audit.action.customer_address_changed': 'Customer address changed',
   'audit.action.customer_address_removed': 'Customer address removed',
+  // ⚠️ 14 v0.3 row A-1
+  'audit.action.supplier_added': 'Supplier added',
+  'audit.action.supplier_opening_entered': 'Opening balance of a supplier entered',
+  'audit.action.supplier_bill_added': 'Supplier bill added',
+  'audit.action.supplier_bill_reduced': 'Supplier bill reduced',
+  'audit.action.supplier_bill_marked': 'Supplier bill marked to pay',
+  'audit.action.supplier_paid': 'Supplier paid',
+  'audit.action.supplier_money_back': 'Supplier gave money back',
+  'audit.action.supplier_entry_undone': 'Supplier entry undone',
+  'audit.action.delivery_supplier_changed': 'Supplier of a delivery changed',
   'audit.action.customer_archived': 'Customer archived',
   // ⚠️ 12 v1.3 row AU-1
   'audit.action.delivery_came_back': 'Delivery came back',
@@ -6220,6 +6230,7 @@ export const en = {
   'inventory.reason.expired': 'Expired',
   'inventory.reason.dropped': 'Dropped',
   'inventory.reason.burnt': 'Burnt',
+  'inventory.reason.sent_back': 'Sent back to the supplier', // ⚠️ 14 v0.3 I-3
   'inventory.reason.quality_reject': 'Quality reject',
   'inventory.reason.other': 'Other',
   'inventory.waste.cooked_hint': 'Prepared: voided plates are counted automatically. Do not enter them here.',

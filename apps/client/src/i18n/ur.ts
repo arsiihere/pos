@@ -3112,6 +3112,16 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'audit.action.customer_name_changed': 'کسٹمر کا نام بدلا',
   'audit.action.customer_address_changed': 'کسٹمر کا پتہ بدلا',
   'audit.action.customer_address_removed': 'کسٹمر کا پتہ ہٹایا گیا',
+  // ⚠️ 14 v0.3 row A-1
+  'audit.action.supplier_added': 'نیا سپلائر شامل ہوا',
+  'audit.action.supplier_opening_entered': 'سپلائر کا پرانا حساب لکھا گیا',
+  'audit.action.supplier_bill_added': 'سپلائر کا بل لکھا گیا',
+  'audit.action.supplier_bill_reduced': 'سپلائر کا بل کم کیا گیا',
+  'audit.action.supplier_bill_marked': 'سپلائر کے بل کی ادائیگی کا نشان بدلا',
+  'audit.action.supplier_paid': 'سپلائر کو ادائیگی ہوئی',
+  'audit.action.supplier_money_back': 'سپلائر نے پیسے واپس دیے',
+  'audit.action.supplier_entry_undone': 'سپلائر کی انٹری واپس لی گئی',
+  'audit.action.delivery_supplier_changed': 'ڈیلیوری کا سپلائر بدلا گیا',
   'audit.action.customer_archived': 'کسٹمر آرکائیو ہوا',
   // ⚠️ 12 v1.3 row AU-1 (Urdu drafts)
   'audit.action.delivery_came_back': 'ڈیلیوری واپس آئی',
@@ -3706,6 +3716,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'inventory.reason.expired': 'میعاد ختم', // not in strings-table.md; Urdu to confirm
   'inventory.reason.dropped': 'گر گیا', // not in strings-table.md; Urdu to confirm
   'inventory.reason.burnt': 'جل گیا', // not in strings-table.md; Urdu to confirm
+  'inventory.reason.sent_back': 'سپلائر کو واپس بھیجا', // ⚠️ 14 v0.3 I-3
   'inventory.reason.quality_reject': 'کوالٹی میں رد', // not in strings-table.md; Urdu to confirm
   'inventory.reason.other': 'دیگر', // not in strings-table.md; Urdu to confirm
   'inventory.waste.cooked_hint': 'تیار: منسوخ پلیٹیں خود گنی جاتی ہیں۔ انہیں یہاں درج نہ کریں۔', // not in strings-table.md; Urdu to confirm
