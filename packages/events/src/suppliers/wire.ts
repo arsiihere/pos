@@ -199,6 +199,14 @@ export const SupplierLineWire = z.object({
 });
 export type SupplierLineWire = z.infer<typeof SupplierLineWire>;
 
+/** P-42: at most 100 rows on one paper */
+export const STATEMENT_PRINT_MAX_ROWS = 100;
+export const PrintSupplierStatementPayload = z
+  .object({ supplier_id: SupplierId, from: SupplierDate, to: SupplierDate, lang: z.enum(['en', 'ur']) })
+  .strict()
+  .refine((q) => q.from <= q.to, { path: ['to'], message: 'to is before from' });
+export type PrintSupplierStatementPayload = z.infer<typeof PrintSupplierStatementPayload>;
+
 export const SupplierStatementResponse = z.object({
   supplier: SupplierWire,
   today: z.string(),

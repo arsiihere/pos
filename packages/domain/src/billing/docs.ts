@@ -1,3 +1,4 @@
+import type { SupplierDay } from '../suppliers/day.js';
 import type { Doc, DocBlock } from '../print.js';
 import { kvBlocks } from '../print-layout.js';
 import type {
@@ -1063,6 +1064,8 @@ export interface ReportDocInput {
   currency_code: string;
   /** ⚠️ 05 v1.0.102 DZ-2 (12 v1.6 task 10): RIDERS and DELIVERY OPEN; absent = none (R29 additive) */
   delivery?: ReportDelivery | undefined;
+  /** ⚠️ 14 v0.3 row M-2 (P-46; R29 additive): absent while nobody has a line */
+  suppliers?: SupplierDay | undefined;
   sales: {
     invoice_count: number;
     gross_minor: number;
@@ -1276,6 +1279,24 @@ function forwardBillsText(count: number): string {
 }
 
 /** ⚠️ 05 v1.0.102 DZ-4: the Z / X delivery sections; nothing when `delivery` is absent; zero lines left out. */
+/** 14 v0.3 P-46: the first two are inside PETTY CASH above, the rest never touched the drawer. */
+function supplierRows(s: SupplierDay | undefined, m: (v: number) => string, row: (left: string, right: string | number) => DocBlock[], section: (title: string) => DocBlock[]): DocBlock[] {
+  if (s === undefined) return [];
+  const some = (label: string, v: number) => (v === 0 ? [] : row(label, m(v)));
+  return [
+    ...section('SUPPLIERS'),
+    ...some('Paid from the counter (in petty cash)', s.counter_minor),
+    ...some('Money back to the counter (in petty cash)', s.counter_back_minor),
+    ...some('Paid by the owner (not from the drawer)', s.owner_minor),
+    ...some('Paid by bank (not from the drawer)', s.bank_minor),
+    ...some('Money back to the owner', s.owner_back_minor),
+    ...s.put_right.flatMap((p) => row('Put right from an earlier shift', `${m(p.from_minor)} -> ${p.to_minor === null ? '0' : m(p.to_minor)}`)),
+    ...row('We owe now', m(s.owed_minor)),
+    ...(s.to_follow === 0 ? [] : row('Bills without an amount', s.to_follow)),
+    ...some('They have money of ours', s.advance_minor),
+  ];
+}
+
 function deliveryLines(
   d: ReportDelivery | undefined,
   name: (id: string | null) => string,
@@ -1421,6 +1442,7 @@ export function buildReportDoc(
     ...section('PETTY CASH'),
     ...report.petty_cash.flatMap((p) => row(`${p.category_name} ${p.kind}`, m(p.amount_minor))),
     ...report.open_advances.flatMap((a) => row(`Advance ${name(a.staff_id)} ${a.age_minutes} min`, m(a.amount_minor))),
+    ...supplierRows(report.suppliers, m, row, section), // ⚠️ 14 v0.3 row M-2
     // ⚠️ 05 v1.0.102 DZ-4 (12 v1.6 §4.3 BL-4): RIDERS and DELIVERY OPEN, their own function (05 v1.0.101 FB-3's lines stay apart)
     ...deliveryLines(report.delivery, name, m, row, section),
     ...section('SHIFTS'),

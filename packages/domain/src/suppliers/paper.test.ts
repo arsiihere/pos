@@ -1,0 +1,43 @@
+// 14 v0.3 P-42, T-18: the words of the statement, and that the paper and the text have the same rows
+import { describe, expect, it } from 'vitest';
+import { statementDoc, statementText, type StatementTextInput, type StatementTextRow } from './paper.js';
+
+const row = (kind: string, date: string, debt_minor: number, balance_minor: number, over: Partial<StatementTextRow> = {}): StatementTextRow => ({ kind, date, debt_minor, balance_minor, amount_minor: null, settle: null, source: null, reason: null, what: null, items: [], undoes: null, ...over });
+const S: StatementTextInput = {
+  supplier_name: 'Karim Traders', from: '2026-12-16', to: '2026-12-28', before_minor: -3_500, after_minor: 600,
+  rows: [
+    row('delivery', '2026-12-16', 14_000, 10_500, { amount_minor: 14_000, items: [{ name: 'Rice' }, { name: 'Sugar' }, { name: 'Rice' }] }),
+    row('paid', '2026-12-18', -8_900, 1_600, { source: 'counter' }),
+    row('undone', '2026-12-18', 8_900, 10_500, { source: 'counter', undoes: { kind: 'paid' } }),
+    row('reduced', '2026-12-20', -1_000, 9_500, { reason: 'sent_back' }),
+    row('bill', '2026-12-21', 100, 9_600, { what: 'Gas' }),
+    row('delivery', '2026-12-22', 0, 9_600),
+    row('paid', '2026-12-23', -9_000, 600, { source: 'bank' }),
+  ],
+};
+const number = (m: number): string => m.toLocaleString('en-US');
+const f = (lang: 'en' | 'ur') => ({ lang, number, money: (m: number) => `Rs ${number(m)}` });
+
+describe('[14 P-42] the statement in words', () => {
+  it('English, for the clipboard', () => {
+    expect(statementText(S, f('en'))).toBe(
+      ['Karim Traders', '16 Dec to 28 Dec', 'Balance before: Rs 3,500 advance', '16 Dec Delivery: Rice, Sugar: +14,000', '18 Dec Paid from the counter: -8,900', '18 Dec Undone: Paid from the counter, 8,900 of 18 Dec: +8,900',
+        '20 Dec Goods sent back: -1,000', '21 Dec Gas: +100', '22 Dec Delivery (amount to follow): 0', '23 Dec Paid by bank: -9,000', 'Balance, 28 Dec: Rs 600'].join('\n'),
+    );
+  });
+  it('Urdu: every figure stands apart', () => {
+    const lines = statementText(S, f('ur')).split('\n');
+    expect(lines[1]).toBe('16 دسمبر سے 28 دسمبر تک');
+    expect(lines[2]).toBe('پچھلا باقی: \u2066Rs 3,500\u2069 ایڈوانس');
+    expect(lines[4]).toBe('18 دسمبر کاؤنٹر سے دیے: \u2066-8,900\u2069');
+  });
+  it('the paper has the same rows with the balance after each, and Urdu is a picture', () => {
+    const texts = (lang: 'en' | 'ur') => statementDoc(S, f(lang), 48, (t) => t).blocks.flatMap((b) => ('text' in b ? [b.text] : []));
+    const en = texts('en');
+    for (const line of statementText(S, f('en')).split('\n').slice(3, -1)) expect(en).toContain(line.slice(0, line.lastIndexOf(': ')));
+    expect(en).toContain('  -8,900                                Rs 1,600');
+    expect(statementDoc(S, f('en'), 48, (t) => t).picture).toBeUndefined();
+    expect(statementDoc(S, f('ur'), 48, (t) => t).picture).toBeDefined();
+    expect(texts('ur')).toHaveLength(en.length);
+  });
+});
