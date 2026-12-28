@@ -72,7 +72,8 @@ describe('08a audit, append-only routes and the cross-tenant sweep (§6.0, C7)',
         .filter((route) => route.url.startsWith('/v1/admin/stock-items/:stock_item_id/'))
         .map((route) => route.key)
         .sort(),
-    ).toEqual([...STOCK_ITEM_ROUTES, 'PUT /v1/admin/stock-items/:stock_item_id/branches/:branch_id'].sort());
+      // 15 v0.3 O-1, O-3: and the read and write of how the item is ordered at a branch
+    ).toEqual([...STOCK_ITEM_ROUTES, 'PUT /v1/admin/stock-items/:stock_item_id/branches/:branch_id', 'GET /v1/admin/stock-items/:stock_item_id/branches/:branch_id/ordering', 'PUT /v1/admin/stock-items/:stock_item_id/branches/:branch_id/ordering'].sort());
     // Only GET …/inventory and the three POSTs touch units / prices / yields; nothing anywhere else names them.
     const touching = routes.filter((route) => /\/(units|prices|yields|inventory)(\/|$)/.test(route.url));
     expect(touching.map((route) => route.key).sort()).toEqual([...STOCK_ITEM_ROUTES].sort());

@@ -63,7 +63,8 @@ describe('[08d #19] the five 08d keys in the roles API and the defaults (S15, B-
   };
 
   it('[08d #19] the five are the inventory keys (05a D-1 list), in the B-1 order', () => {
-    expect([...INVENTORY_PERMISSIONS]).toEqual([...FIVE]);
+    // 15 v0.3 R-1 (O-36): and order-stock, given by the same screen; its grants: test/db/ordering-migration.int.test.ts
+    expect([...INVENTORY_PERMISSIONS]).toEqual([...FIVE, 'order-stock']);
   });
 
   it('[08d #19] POST /roles: requires_approval for each of the five → 422 grants.N.grant_type (with approvers and with none); scope my_floors → 422 scope_not_allowed; nothing written', async () => {

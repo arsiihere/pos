@@ -147,6 +147,8 @@ export const BranchEngineSettings = z.object({
   // ⚠️ Changed by 08 v1.4.9 E6-6 (A-3): a delivery's rate this far from the set price asks the owner (bp, 0 = never).
   // Cloud only: it is not in the hub's snapshot.
   receipt_price_alert_bp: z.number().int().min(0).max(5_000),
+  // 15 v0.3 O-10 (01a row C-1): an order above this (minor units) waits for approval; null = off, and then absent in the snapshot.
+  order_approval_over_minor: z.number().int().min(1).max(1_000_000_000).nullable(),
 });
 export type BranchEngineSettings = z.infer<typeof BranchEngineSettings>;
 // The columns the generic settings PATCH writes and the branch wire reads (08c B-1: comp_reason_chip_kinds included,

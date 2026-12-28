@@ -85,6 +85,8 @@ import type {
   StaffWire,
   StockItemBranchWire,
   StockItemWire,
+  StockOrderingWire,
+  PutStockOrderingRequest,
   TeamNode,
   VariantGroupWire,
   CostWire,
@@ -615,6 +617,10 @@ export function createCloudAdmin(options: CloudAdminOptions) {
       ),
 
     // 08a §6.4–§6.7: the item page read, and its three appends (each with the form's Idempotency-Key)
+    /** 15 v0.3 O-1, O-3 (S-7): limits, safety and suppliers of an item at one branch; the whole row with its version, no key */
+    getStockOrdering: (stockItemId: string, branchId: string) => call<{ ordering: StockOrderingWire }>('GET', `/v1/admin/stock-items/${id(stockItemId)}/branches/${id(branchId)}/ordering`),
+    putStockOrdering: (stockItemId: string, branchId: string, body: PutStockOrderingRequest) =>
+      call<{ ordering: StockOrderingWire }>('PUT', `/v1/admin/stock-items/${id(stockItemId)}/branches/${id(branchId)}/ordering`, body),
     getStockItemInventory: (stockItemId: string, query: { branch_id?: string } = {}) =>
       call<StockItemInventoryData>('GET', `/v1/admin/stock-items/${id(stockItemId)}/inventory${queryString(query)}`),
     createItemUnit: (stockItemId: string, body: CreateItemUnitRequest, key: string) =>
