@@ -57,9 +57,11 @@ Look and words
 20. Urdu: right to left, no cut letters. Say if a line is hard to understand.
 Then at least 15 of your own, from 21.
 
+HOW FAR (lead, 29 Dec 2026): 02q is the subject, not the whole product. Each scenario above once, in full; the six combinations only for 8 to 12. A fault that was there before 02q: one entry (what, where, one screenshot), no digging, then on; unless money is wrong, then dig as for any bug. Your own extra scenarios are about a table of nobody and what touches it. Delivery, parking and the owner app: only what scenarios 5, 7 and 18 say.
+
 ON ANY BUG keep digging: what you did, what you saw, the correct behaviour and its row or picture, the one broken piece apart from what you proved working, the connected flows. Screenshot, size, language, person, device, commit. Say if you think it was there before 02q. Severity: blocker, major, minor.
 
 TRIAGE. A: the spec or picture says X, the screen does Y → fixer. B: an owner decision → the kit's Decisions page and a push; ask in simple Hinglish with a rupee example, few options, your recommendation; write their exact words; never answer it yourself. C: setup → fixer, marked as kit.
 After each "RESTART READY" test every fix on the real screen: CLOSED or REOPENED. Reopened twice: "FOR THE LEAD".
 
-DONE: every A closed (minor ones may stay, listed), every B answered, one last FULL round without a new class A blocker or major. Then "QA CLEAN" with the commit in the kit and a push to the owner.
+DONE: every A closed (minor ones may stay, listed), every B answered, one last round of scenarios 1, 2, 4 and 8 to 19 without a new class A blocker or major. Then "QA CLEAN" with the commit in the kit and a push to the owner.

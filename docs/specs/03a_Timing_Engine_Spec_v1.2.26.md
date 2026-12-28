@@ -6,7 +6,7 @@
 
 | Row | Rule | Where | Tests |
 |---|---|---|---|
-| X-7a | `slip_warning` needs one named receiver. The holder answers, as before. When nobody holds the table and a guest placed the order: the table's assigned order taker, else the first manager of the directory (owner included). Managers are told again at `escalate_ms`, as today. Was: no such person in the directory → the slip was skipped | hub `engine-host/fires-alerts-tick.ts` `receiverOf` | `fires-alerts-tick.int.test.ts` "[02q H-4]" |
+| X-7a | `slip_warning` needs one named receiver. The holder answers, as before. When nobody holds the table and a guest placed the order: the table's assigned order taker if he is signed in, else a manager who is signed in, else the first manager of the directory (owner included) (QA P1-19: an alert to somebody who is not there is no alert). Who is signed in is read once per tick, only when such a slip is due (+1 statement). Managers are told again at `escalate_ms`, as today. Was: no such person in the directory → the slip was skipped | hub `engine-host/fires-alerts-tick.ts` `receiverOf` | `fires-alerts-tick.int.test.ts` "[02q H-4]" |
 
 
 ## 10 Hub Appliance: stop requests before boot, IPC and Windows signals, hard exit — v1.2.25
