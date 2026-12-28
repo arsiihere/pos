@@ -636,7 +636,7 @@ describe('[08 v1.4.9 #91; E6-20] when a delivery\'s price asks', () => {
     for (const wrong of ['0', '50.01', 'x']) {
       setValue(box(), wrong);
       await save();
-      expect(group.textContent).toContain('Use 0.01 to 50 %.');
+      expect(group.textContent).toContain('Use 0.01 to 50\u00a0%.');
     }
     expect(sent()).toEqual([]);
     setValue(box(), '7.5');

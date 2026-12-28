@@ -1185,9 +1185,9 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'dp.line_differ_one': '1 ڈیلیوری کی قیمت الگ ہے',
   'dp.look': 'دیکھیں',
   'branches.price_alert': 'ڈیلیوری کی قیمت میں اس سے زیادہ فرق ہو تو مجھ سے پوچھیں',
-  'branches.price_alert.help': 'مثال: آپ کی قیمت Rs 700، ڈیلیوری Rs 740۔ فرق 5.7 % ہے، اس لیے 5 % پر پوچھا جائے گا۔',
+  'branches.price_alert.help': 'مثال: آپ کی قیمت Rs\u00a0700، ڈیلیوری Rs\u00a0740۔ فرق 5.7\u00a0% ہے، اس لیے 5\u00a0% پر پوچھا جائے گا۔',
   'branches.price_alert.never': 'کبھی نہ پوچھیں',
-  'branches.price_alert.range': '0.01 سے 50 % لکھیں۔',
+  'branches.price_alert.range': '0.01 سے 50\u00a0% لکھیں۔',
   'owner.nav.meal_people': 'کھانے والے لوگ',
   // ⚠️ 12 v1.4 §11 task 2b: Restaurant → Delivery
   'owner.nav.delivery': 'ڈیلیوری',

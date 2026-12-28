@@ -4,6 +4,8 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 /* eslint-enable no-restricted-imports */
 import { describe, expect, it } from 'vitest';
+import { en } from '../../../i18n/en';
+import { ur } from '../../../i18n/ur';
 
 // 08 v1.4.9 E6-18, picture 30 on the phone (QA P6-01). A Chromium check at 390 px: with an `auto` price column
 // "Rs 1,900/kg → Rs 2,280/kg" took the row and the name broke inside a word ("Mozzar / ella"); with at most 55 % of the
@@ -22,5 +24,15 @@ describe('[08 v1.4.9 E6-18; QA P6-01] "What got dearer" on the phone', () => {
 describe('[08 v1.4.9 E6-17; QA P6-03] what was saved, or not, stays in view', () => {
   it('the box is sticky', () => {
     expect(/\.dp-said \{([^}]*)\}/.exec(css)?.[1] ?? '').toMatch(/position: sticky; inset-block-start: 8px;/);
+  });
+});
+
+// Picture 34 (QA P6-10): on the phone "5.7" ended one line and "%" stood alone on the next.
+describe('[08 v1.4.9 E6-20; QA P6-10] a number keeps its Rs and its % on one line', () => {
+  it.each([['en', en], ['ur', ur]] as const)('%s', (_, texts) => {
+    for (const key of ['branches.price_alert.help', 'branches.price_alert.range'] as const) {
+      expect(texts[key]).toMatch(/\d\u00a0%/);
+      expect(texts[key]).not.toMatch(/\d %|Rs \d/);
+    }
   });
 });

@@ -2248,9 +2248,9 @@ export const en = {
   'dp.line_differ_one': '1 delivery price differs',
   'dp.look': 'Look',
   'branches.price_alert': "Ask me when a delivery's price differs by more than",
-  'branches.price_alert.help': 'Example: your price Rs 700, delivery Rs 740. That is 5.7 %, so with 5 % you are asked.',
+  'branches.price_alert.help': 'Example: your price Rs\u00a0700, delivery Rs\u00a0740. That is 5.7\u00a0%, so with 5\u00a0% you are asked.',
   'branches.price_alert.never': 'Never ask',
-  'branches.price_alert.range': 'Use 0.01 to 50 %.',
+  'branches.price_alert.range': 'Use 0.01 to 50\u00a0%.',
   'owner.nav.meal_people': 'Meal people',
   // ⚠️ 12 v1.4 §11 task 2b: Restaurant → Delivery
   'owner.nav.delivery': 'Delivery',
