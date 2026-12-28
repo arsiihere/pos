@@ -109,7 +109,7 @@ test('[T-18; P-10] a delivery with each way of paying: the debt, the drawer and 
   await receive('Ali Vegetables', '10', '2,200', 'owner');
   expect(drawer(), 'the owner paid: the drawer does not move').toBe(before);
   await receive('Ali Vegetables', '20', '4,400', 'counter');
-  expect(drawer(), 'paid with the same tap').toBe(before - 4_400 * RS);
+  await expect.poll(drawer, 'paid with the same tap: the payment follows the delivery').toBe(before - 4_400 * RS);
   await receive('New Gas Shop', '5', '1,100', 'later', true);
   await open('#/suppliers');
   await says('[data-supplier="KT"]', 'Rs 22,000');
@@ -122,7 +122,7 @@ test('[T-18; P-22, P-24, P-25] under the limit it is paid; over it, it asks, and
   const pay = async (amount: string) => {
     await page.locator('[data-balance]').getByRole('button', { name: tr('en', 'kh.pay'), exact: true }).click();
     await page.locator('[data-form="pay"] input[name="source"][value="counter"]').check();
-    await page.locator('[data-form="pay"] input[inputmode="numeric"]').first().fill(amount);
+    await page.locator('[data-form="pay"] input[name="amount"]').first().fill(amount);
   };
   await openSupplier('KT');
   await pay('6,000');
@@ -177,7 +177,7 @@ test('[T-18; P-21, P-30] the Cash desk pays what is marked, and takes its own pa
   await open('#/bills');
   await says('[data-desk-suppliers] [data-supplier="KT"]', 'Rs 11,000');
   await desk.locator('[data-supplier="KT"]').getByRole('button', { name: tr('en', 'kh.pay'), exact: true }).click();
-  await page.locator('.dlg input[inputmode="numeric"]').first().fill('1,000');
+  await page.locator('.dlg input[name="amount"]').first().fill('1,000');
   await page.locator('.dlg').getByRole('button', { name: tr('en', 'kh.pay'), exact: true }).click();
   await says('[data-desk-suppliers]', 'Paid Rs 1,000 to Karim Traders.');
   expect(drawer()).toBe(before - 1_000 * RS);
