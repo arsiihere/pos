@@ -23,9 +23,20 @@ Method: `docs/plans/08e-loop.md`. Lane `lane-05/inventory-08e`. The lead writes 
 | 1a | Pictures approved by the owner | approved 2026-12-28; the supplier's name is shown, without a phone number | `docs/design/08e/phase-6/` (30 to 34) |
 | 2 | Built with TDD | done: tests #82a – #92; a fresh reviewer found 1 MAJOR (the Update dialog could be closed while it saved) and 1 MINOR (a difference of nothing called "dearer"), both fixed with a test | domain `delivery-price.test.ts`; hub `delivery-prices.int.test.ts`, `permissions.int.test.ts`; cloud `delivery-prices.int.test.ts`; client `DeliveryPrices.test.tsx`, `Bills.test.tsx`. Screens compared with pictures 30 to 34 by the lead, English and Urdu, over made-up data. `delivery-prices.perf.test.ts` is written and not run: `test:perf` is for the pilot PC |
 | 3 | CI green | done | `d6a379b48`: `gate` run 52305714290, `lane-e2e` run 52305714339. No browser test drives the owner app in CI: QA is the first to see it with a real hub and cloud together |
-| 4 | Chrome QA clean | open | |
+| 4 | Chrome QA clean | open; KIT READY 2026-12-28 | `d6a379b48` |
 | 5 | Lead review | D-9's commit `f650dcd98` read; the rest at READY FOR MERGE | |
 | 6 | Merged to `main` | open | |
+
+## Phase 6: the kit and the bugs (written by the fixer)
+
+- **KIT READY, 2026-12-28, tested commit `d6a379b48`** (`gate` 52305714290, `lane-e2e` 52305714339 green). New bugs are P6-01, …, new decisions start at D-10.
+- **The update on Phase 5's data** (`eeaea7fb9` to `d6a379b48`, the cloud first with migration 0039, then the hub, no migration): every sheet, day, Live stock quantity, today's cost, move and count of the hub, and the recipes, prices and settings of the cloud are the same. New: the setting at 5 % in all three branches, the empty table of Keep my price, and the list of deliveries in the newest day's document only; the documents of the four older days were not sent again. The owner app had 62 items of Phase 5's deliveries when it was read a minute after the update.
+- **The data:** every kind of `08e-prompt-fixer.md` step 1. Gulberg 21 cards and 18 lines of dearer and cheaper; Johar Town has its own hub and tablet (3 cards); DHA is never paired. An owner of one branch only (the product has no screen to make one: the kit does it). Nida has one delivery and one transfer of her own, made before "Receive stock" was denied.
+- **Proved by taps in the kit:** 29 of 29: every card and each same-supplier line against the fixer's own sums, no phone number in the owner app, a lost answer of Update (one price, not two), a cut network, the owner without the right, Nida without "Enter the correct amount", a new delivery in the owner app after 47 s.
+- **First push of fixes, 2026-12-28, found by the fixer while proving the kit, class A, MINOR:**
+  - P6-01 On the phone a name under "What got dearer" stays whole; two long rates stand on two lines (E6-18, picture 30).
+  - P6-02 The unit stands once: "Rs 160 → Rs 130/kg" (E6-18, picture 30).
+- No decision open.
 
 ## Phase 5: DONE list
 
