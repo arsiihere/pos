@@ -2203,6 +2203,14 @@ export const en = {
   'branches.count_close.off': 'Off',
   'branches.count_close.warn_help': 'Close the day says how many items are not counted.',
   'branches.count_close.off_help': 'No reminder.',
+  // 15 v0.3 O-10 (picture 55)
+  'branches.order_approval': 'Big orders wait for approval',
+  'branches.order_approval.off': 'Off',
+  'branches.order_approval.above': 'Above an amount',
+  'branches.order_approval.amount': 'Orders above',
+  'branches.order_approval.off_help': 'Every order can be sent straight away.',
+  'branches.order_approval.above_help': 'A bigger order waits until it is approved. So does an order with an item without a rate.',
+  'branches.order_approval.range': 'Write an amount from Rs\u00a00.01 to 10,000,000.',
   // ⚠️ 08 v1.4.9 §8.8 (E6-15 – E6-20): the owner app's Delivery prices
   'dp.title': 'Delivery prices',
   'dp.piece': 'piece',

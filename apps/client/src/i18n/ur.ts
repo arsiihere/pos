@@ -1138,6 +1138,14 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'branches.count_close.off': 'بند',
   'branches.count_close.warn_help': 'دن بند کرنے کی اسکرین بتاتی ہے کہ کتنی چیزیں نہیں گنی گئیں۔',
   'branches.count_close.off_help': 'کوئی یاد دہانی نہیں۔',
+  // 15 v0.3 O-10 (picture 55)
+  'branches.order_approval': 'بڑے آرڈر منظوری کا انتظار کریں',
+  'branches.order_approval.off': 'بند',
+  'branches.order_approval.above': 'ایک رقم سے اوپر',
+  'branches.order_approval.amount': 'اس رقم سے اوپر کے آرڈر',
+  'branches.order_approval.off_help': 'ہر آرڈر فوراً بھیجا جا سکتا ہے۔',
+  'branches.order_approval.above_help': 'اس سے بڑا آرڈر منظوری کے بعد جاتا ہے۔ جس آرڈر میں کسی چیز کا ریٹ نہ ہو، وہ بھی۔',
+  'branches.order_approval.range': '0.01 سے 10,000,000 روپے تک کی رقم لکھیں۔',
   'dp.title': 'ڈیلیوری کی قیمتیں',
   'dp.piece': 'عدد', // as on the tablet; Urdu to confirm
   'dp.as_of': '{t} تک',
