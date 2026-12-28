@@ -36,3 +36,12 @@ describe('[08 v1.4.9 E6-20; QA P6-10] a number keeps its Rs and its % on one lin
     }
   });
 });
+
+// E6-7 (QA P6-12): the long text ran out of its half of the row at every size. A Chromium check at 360 – 1280 px, both
+// languages: the text stays inside its button.
+describe('[08 v1.4.9 E6-7; QA P6-12] "Set the price on the item\'s page" fits its button', () => {
+  it('it has a row of its own and may wrap', () => {
+    expect(/\.dp-btns \{([^}]*)\}/.exec(css)?.[1] ?? '').toContain('flex-wrap: wrap;');
+    expect(/\.dp-btns a\.pos-btn \{([^}]*)\}/.exec(css)?.[1] ?? '').toMatch(/flex-basis: 100%; white-space: normal;/);
+  });
+});
