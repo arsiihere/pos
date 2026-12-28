@@ -52,6 +52,7 @@ Nobody's table
 17. Sign out, change shift and close the day with a table of nobody open.
 18. The owner app and every report: a table of nobody never shows an empty name, "unclaimed" or "guest" as a person.
 19. The audit: who took which table, in words, in both languages.
+Known, not a bug: under the filter Mine, "Needs you" does not list a table of nobody yet (Phase 3).
 Look and words
 20. Urdu: right to left, no cut letters. Say if a line is hard to understand.
 Then at least 15 of your own, from 21.

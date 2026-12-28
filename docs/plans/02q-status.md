@@ -28,5 +28,16 @@ Server: not created (loop §3). Open Decisions: none. Later: –
 | 5. Nobody's table, on the tablet: "Nobody's table · I'll take it", names in lists and the audit | done | `actions.test.ts`, `TableSheet.test.tsx`, `FloorTile.test.tsx`, `api.test.ts` |
 | H-4: a late alert (`slip_warning`) for a guest's order; the assigned order taker, else a manager | done | `fires-alerts-tick.int.test.ts` [02q H-4] |
 | Task 1 rows: 02a X-5, 02b X-6, 03a X-7a | done | 02a v1.1.37, 02b v1.0.70, 03a v1.2.26, 02q v1.2 |
-| Two fresh reviews of tasks 3 and 5 | open | – |
+| Two fresh reviews of tasks 3 and 5 | done, 29 Dec 2026: no blocker; 4 major and 6 minor found and fixed (below) | `claim-table.int.test.ts`, `filters.test.ts`, `move-join-split.test.tsx` |
+| Server script, guide, prompts | done, tried only against a stand-in for Azure | `docs/runbooks/qr-server.md` |
 | Full CI by hand | open | the whole hub suite is too slow for this session (2 cores); `client-dist.int.test.ts` needs a client build and fails here for that reason only |
+
+**Found by the two reviews and fixed:** nobody's bills missing from an order taker's bill list; nobody's tables hidden under "Mine"; a ready dish at nobody's table told nobody when no order taker was signed in (now the managers); "I'll take it" on a table somebody else was ordering at; a claim lost when my lock was on my other tablet; a handover asked for a table of nobody; corrections on a closed seating nobody took; Join and Clean without a name; the clock read twice in one order; the error codes missing from Foundation §6.2.
+
+**Carried to later tasks:**
+- Before the first writer of `TableQrCodeSet`, `GuestBillAsked`, `GuestOrdersPaused` (tasks 6, 13, 13b): their socket audience (`tables/audiences.ts`) and their audit words.
+- Task 21: "Needs you" rows of a table of nobody under Mine (its bill, its ready food).
+- Phase 3: `submitRound` gets the guest fields and its own name in the log.
+- Before the first install: an older hub build does not know the new events, so an update that is rolled back after the first QR event cannot read its log. To be answered with 10's rollback rules.
+
+**CI:** the lead's session may not start a workflow (GitHub answers 403), and a push to this branch starts none by design. The owner starts `gate` and `lane-e2e` by hand on this branch, or allows a draft PR.
