@@ -55,10 +55,10 @@ export function itemUnitRecord(row: RawUnit): ItemUnitRecord {
   return { ...row, factor_num: big(row.factor_num), factor_den: big(row.factor_den), created_at: ms(row.created_at) };
 }
 
-const PRICE_COLUMNS =
+export const PRICE_COLUMNS =
   'price_id, branch_id, kind, unit_name, price_minor, stock_qty_num, stock_qty_den, stock_unit, created_at, valid_until_at, note, recorded_by';
 
-type RawPrice = Omit<ItemPriceRecord, 'price_minor' | 'stock_qty_num' | 'stock_qty_den' | 'created_at' | 'valid_until_at'> & {
+export type RawPrice = Omit<ItemPriceRecord, 'price_minor' | 'stock_qty_num' | 'stock_qty_den' | 'created_at' | 'valid_until_at'> & {
   price_minor: Big;
   stock_qty_num: Big;
   stock_qty_den: Big;
@@ -149,6 +149,22 @@ export async function selectPriceCandidates(
     [stockItemIds, now, branchId],
   );
   return rows.map((row) => ({ ...itemPriceRecord(row), stock_item_id: row.stock_item_id }));
+}
+
+// ⚠️ 08 v1.4.9 E6-8: every branch's own rates of these items that are in effect at `now`, with the branch's name.
+export async function selectBranchRates(
+  db: TenantSql,
+  stockItemIds: readonly string[],
+  now: number,
+): Promise<Array<ItemPriceRecord & { stock_item_id: string; branch_id: string; branch_name: string }>> {
+  const rows = await db.query<RawPrice & { stock_item_id: string; branch_id: string; branch_name: string }>(
+    `SELECT p.stock_item_id, b.name AS branch_name, ${PRICE_COLUMNS.split(', ').map((c) => `p.${c}`).join(', ')}
+       FROM item_prices p JOIN branches b ON b.tenant_id = p.tenant_id AND b.branch_id = p.branch_id
+      WHERE p.tenant_id = $1 AND p.stock_item_id = ANY($2) AND p.created_at <= $3 AND p.valid_until_at > $3
+      ORDER BY p.stock_item_id, b.name, b.branch_id`,
+    [stockItemIds, now],
+  );
+  return rows.map((row) => ({ ...itemPriceRecord(row), stock_item_id: row.stock_item_id, branch_id: row.branch_id, branch_name: row.branch_name }));
 }
 
 // §6.4 statement 6: the newest 20 yield profiles (created_at, then id; yield_profiles_item).

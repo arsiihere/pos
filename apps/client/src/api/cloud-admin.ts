@@ -35,6 +35,8 @@ import type {
   CreateVariantGroupRequest,
   CreateDealRequest,
   DealBranchWire,
+  DeliveryPricesData,
+  KeepDeliveryPriceBody,
   DealWire,
   PatchDealRequest,
   PutDealBranchRequest,
@@ -613,6 +615,9 @@ export function createCloudAdmin(options: CloudAdminOptions) {
       call<ItemUnitCreated>('POST', `/v1/admin/stock-items/${id(stockItemId)}/units`, body, key),
     createItemPrice: (stockItemId: string, body: CreateItemPriceRequest, key: string) =>
       call<ItemPriceCreated>('POST', `/v1/admin/stock-items/${id(stockItemId)}/prices`, body, key),
+    // ⚠️ 08 v1.4.9 §3.7: a branch's delivery rates against the set prices, and "Keep my price" (the same PUT twice is the same answer)
+    getDeliveryPrices: (branchId: string) => call<DeliveryPricesData>('GET', `/v1/admin/delivery-prices${queryString({ branch_id: branchId })}`),
+    keepDeliveryPrice: (body: KeepDeliveryPriceBody) => call<{ branch_id: string; stock_item_id: string }>('PUT', '/v1/admin/delivery-prices/keep', body),
     createYield: (stockItemId: string, body: CreateYieldRequest, key: string) =>
       call<YieldProfileCreated>('POST', `/v1/admin/stock-items/${id(stockItemId)}/yields`, body, key),
 

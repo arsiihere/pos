@@ -7,6 +7,7 @@ import {
   OWNER_HOURS_MAX,
   REASON_CODE_PATTERN,
   type OwnerDay,
+  type OwnerDeliveries,
   type OwnerEvidence,
   type OwnerItem,
   type OwnerItemsMeta,
@@ -61,6 +62,8 @@ export interface OwnerInputs {
   items: readonly OwnerItem[];
   /** Q07-1, Q07-9: Food cost's coverage + revenue and the units not yet charged (the hub works them out with items). */
   items_meta?: OwnerItemsMeta;
+  /** ⚠️ 08 v1.4.9 E6-3: the newest session's deliveries; absent on any other. */
+  deliveries?: OwnerDeliveries;
   /** Read 9: the session's audit rows of the 5 leak actions (C-3; owner G-6: not order_cancelled, nor item_removed before any print; v0.9.6 Q-5), oldest first. */
   audit: readonly OwnerAuditRow[];
   /** Read 11: the session's waste lines, valued by the hub. */
@@ -481,5 +484,6 @@ export function foldOwnerDay(i: OwnerInputs): OwnerDay {
       waste: wasteOf(i.waste),
     },
     live: liveOf(i),
+    ...(i.deliveries === undefined ? {} : { deliveries: i.deliveries }), // ⚠️ 08 v1.4.9 E6-3
   };
 }

@@ -55,6 +55,7 @@ export function OwnerView({
   api,
   branchName,
   start,
+  notice,
   every = OWNER_REREAD_MS,
 }: {
   api: OwnerApi;
@@ -62,6 +63,8 @@ export function OwnerView({
   branchName: string;
   /** Before the header: the hub page's "← Hub admin" link, or the owner app's menu button. */
   start?: ReactNode;
+  /** ⚠️ 08 v1.4.9 E6-19: the owner app's one line above Home (delivery prices to answer); the hub page has none. */
+  notice?: ReactNode;
   every?: number;
 }) {
   // Q07-12, Q07-28: tab, picked day, range and open kind live in the hash (ownerHash.ts); a choice writes it (a
@@ -262,6 +265,7 @@ export function OwnerView({
         </p>
       )}
       <main className="ov-page">
+        {tab === 'home' && notice}
         {tab === 'home' && (
           <HomeTab
             home={home}

@@ -6,6 +6,7 @@ import {
   OWNER_HOURS_MAX,
   OWNER_REF_PATTERN,
   REASON_CODE_PATTERN,
+  SUPPLIER_SHOWN_MAX,
   type OwnerLeakKind,
 } from '@pos/domain';
 
@@ -78,6 +79,16 @@ const itemFigures = { units: Count, sales_minor: Int, cost_minor: Int, uncosted_
 // v0.9.5 (Q07-23): a weighed item (config requires_weighing) says so; the screen shows its units as orders. kg deferred.
 const ItemRow = obj({ item_id: IdKey, line_kind: z.enum(['item', 'option_child']), category_id: IdKey.nullable(), ...itemFigures, weighed: z.literal(true).optional() });
 const DealRow = obj({ deal_id: IdKey, line_kind: z.literal('deal'), category_id: z.null(), ...itemFigures });
+
+// ⚠️ 08 v1.4.9 E6-2: a delivery line; the supplier's name without a phone number (the hub cuts it)
+const DeliveryLine = obj({
+  receipt_event_id: IdKey,
+  line_no: Count,
+  business_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  amount_minor: Count,
+  qty_stock_units: z.number().int().positive(),
+  supplier: z.string().min(1).max(SUPPLIER_SHOWN_MAX * 2).nullable(), // characters, which may be two code units each
+});
 
 export const OwnerDaySchemaV1 = obj({
   schema_version: z.literal(1),
@@ -160,4 +171,10 @@ export const OwnerDaySchemaV1 = obj({
     to_verify: obj({ count: Count, value_minor: Int, oldest_at: At.nullable() }),
     fiscal: obj({ pending: Count, acked: Count, rejected: Count }).nullable(), // acked: G-11; null = no fiscal adapter (QA1)
   }).nullable(),
+  // ⚠️ 08 v1.4.9 E6-2, E6-3: only in the newest session's document; optional under the pre-release clause as FB-O1 (the
+  // cloud is deployed before a hub that writes it)
+  deliveries: obj({
+    unpriced_receipts: Count,
+    items: z.array(obj({ stock_item_id: IdKey, stock_unit: z.enum(['g', 'ml', 'piece']), newest: DeliveryLine, before: DeliveryLine.nullable(), before_same_supplier: z.boolean() })),
+  }).optional(),
 });

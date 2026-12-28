@@ -1,5 +1,5 @@
-import { BUILTIN_UNITS, displayPer, pricePerStockUnit, type Unit } from '@pos/domain';
-import type { BuiltinUnitWire, ItemPriceWire, ItemUnitWire, MenuCostWire, YieldProfileWire } from '@pos/events';
+import { BUILTIN_UNITS, displayPer, effectiveMenuPrice, pricePerStockUnit, type Unit } from '@pos/domain';
+import type { BranchRateWire, BuiltinUnitWire, ItemPriceWire, ItemUnitWire, MenuCostWire, YieldProfileWire } from '@pos/events';
 import type { ItemPriceRecord, ItemUnitRecord, YieldProfileRecord } from './repository.js';
 
 // 08a §5.3: record → wire mappers, shared by the §6.4 detail and the §6.5–§6.7 POSTs. BIGINT values leave as
@@ -72,6 +72,17 @@ export function menuCostWire(row: ItemPriceRecord | null, stockUnit: Unit): Menu
     per_stock_unit: { num: per.num.toString(), den: per.den.toString() },
     display_per: displayPer(per, stockUnit),
   };
+}
+
+// ⚠️ 08 v1.4.9 E6-8: one line per branch with its own rate: the rate in force now, and the latest end among its rates
+// (it stays deaf to an every-branch price until then). `rows` = selectBranchRates of one item.
+export function branchRateWires(rows: ReadonlyArray<ItemPriceRecord & { branch_id: string; branch_name: string }>, stockUnit: Unit, now: number): BranchRateWire[] {
+  return [...new Set(rows.map((r) => r.branch_id))].flatMap((branch_id) => {
+    const own = rows.filter((r) => r.branch_id === branch_id && r.stock_unit === stockUnit);
+    const inForce = effectiveMenuPrice(own, branch_id, now, stockUnit);
+    if (inForce === null) return [];
+    return [{ branch_id, branch_name: own[0]!.branch_name, display_per: displayPer(pricePerStockUnit(inForce), stockUnit), valid_until_at: Math.max(...own.map((r) => r.valid_until_at!)) }];
+  });
 }
 
 export function yieldProfileWire(row: YieldProfileRecord, names: OwnerNames): YieldProfileWire {
