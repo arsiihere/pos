@@ -148,7 +148,8 @@ function cleanTable(ctx: CommandCtx, payload: z.infer<typeof CleanTablePayload>)
 
   const actor = ctx.actor.staffId;
   if (reason === 'left_without_order') {
-    const theirs = seating.holder_staff_id !== actor || (seating.lock_staff_id !== null && seating.lock_staff_id !== actor);
+    // 02q H-3: a table of nobody is not "theirs"
+    const theirs = !coversOwnTable(seating.holder_staff_id, actor ?? '') || (seating.lock_staff_id !== null && seating.lock_staff_id !== actor);
     if (theirs && !holdsForce(ctx)) {
       throw new DomainError('TABLE_NOT_YOURS', { table_id: payload.table_id, holder_staff_id: seating.holder_staff_id, locked_by_staff_id: seating.lock_staff_id });
     }

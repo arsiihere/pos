@@ -330,6 +330,11 @@ describe('02q H-3 a table of nobody is within everyone\'s own_tables, and stays 
     expect(holderOf(seating_id)).toBe(UNCLAIMED_HOLDER);
   });
 
+  it('CleanTable: guests who left without an order: anyone who may clean frees a table of nobody', async () => {
+    const seating_id = guestOpens('T2'); // seated, no live order
+    expect((await post(signIn('S_MGR'), 'CleanTable', { table_id: 'T2', seating_id })).data?.result).toEqual({ reason: 'left_without_order' });
+  });
+
   it('the bill and the order scopes: own_tables covers his own and nobody\'s, never another person\'s', () => {
     const directory = currentDirectory(hub.app);
     for (const [holder, yes] of [[OWEN, true], [UNCLAIMED_HOLDER, true], [SARA, false]] as const) {
