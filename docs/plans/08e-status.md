@@ -36,6 +36,8 @@ Method: `docs/plans/08e-loop.md`. Lane `lane-05/inventory-08e`. The lead writes 
 - **First push of fixes, 2026-12-28, found by the fixer while proving the kit, class A, MINOR:**
   - P6-01 On the phone a name under "What got dearer" stays whole; two long rates stand on two lines (E6-18, picture 30).
   - P6-02 The unit stands once: "Rs 160 → Rs 130/kg" (E6-18, picture 30).
+- **Next push:** P6-03 What was saved, or not saved, stays in view wherever the page is scrolled (E6-17). Class A, MINOR.
+- **P6-04, no code change, a question FOR THE LEAD:** the same Update open in two tabs and saved in both writes two equal rows into the price history; the price in force is one and right. E6-7 says the route is the existing one, "nothing new in it", so the fixer reads it as specified; QA's scenario 11 says "never two prices". If more is meant, the spec needs a row.
 - No decision open.
 
 ## Phase 5: DONE list
