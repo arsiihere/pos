@@ -4,6 +4,8 @@
 #   bash azure.sh            look for a size and region that fit, show the cost, create the server
 #   bash azure.sh status     how far the setup on the server is
 #   bash azure.sh restart    restart the server
+#   bash azure.sh night      Azure switches the server off every night at 3:00 (Karachi) by itself; off costs only the disk and the address
+#   bash azure.sh stop       switch it off now       bash azure.sh start   switch it on again (same address, nothing is lost)
 #   bash azure.sh delete     delete everything this file made
 # It creates nothing if nothing fits. Safe to run again: a server that is there is never touched. This file is public:
 # no address, key or password in it.
@@ -119,9 +121,13 @@ case "${1:-}" in
   '') main ;;
   status) free_account >/dev/null; on_server 'tail -n 25 /var/log/pos-qa-setup.log 2>/dev/null || echo "the setup has not begun yet; look again in 2 minutes"' ;;
   restart) free_account >/dev/null; az vm restart -g $RG -n $VM -o none; echo "restarted" ;;
+  night) free_account >/dev/null; az provider register -n Microsoft.DevTestLab --wait -o none
+    az vm auto-shutdown -g $RG -n $VM --time 2200 -o none; echo "set: the server goes off every night at 3:00. In the morning: bash $(basename "$0") start" ;;
+  stop) free_account >/dev/null; az vm deallocate -g $RG -n $VM -o none; echo "off" ;;
+  start) free_account >/dev/null; az vm start -g $RG -n $VM -o none; echo "on; everything is back in about 5 minutes" ;;
   delete) free_account
     read -r -p "This deletes the server of 02q (table QR) and everything on it. Is the backup done? Type DELETE: " a; [ "$a" = DELETE ] || stop "nothing was deleted"
     az group delete -n $RG -y
     echo "deleted" ;;
-  *) stop "bash $(basename "$0"), or with status, restart or delete" ;;
+  *) stop "bash $(basename "$0"), or with status, restart, night, stop, start or delete" ;;
 esac

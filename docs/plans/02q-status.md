@@ -2,7 +2,7 @@
 
 Method: `docs/plans/02q-loop.md`. The lead writes this file until `READY FOR QA`; the fixer adds the kit's state with every push until `READY FOR MERGE`.
 
-**State: READY FOR QA. Phase 1.** From now only the fixer pushes code; the server is not created yet (owner's yes to the phases, 28 Dec 2026).
+**State: READY FOR QA. Phase 1.** From now only the fixer pushes code; the server was created on 29 Dec 2026, sign-ins open (owner's yes to the phases, 28 Dec 2026).
 
 | Phase | State |
 |---|---|
@@ -16,7 +16,7 @@ Method: `docs/plans/02q-loop.md`. The lead writes this file until `READY FOR QA`
 | 7. Suggestions | – |
 | 8. PDF, report | – |
 
-Server: to be created by the owner (`docs/runbooks/qr-server.md` §1). Open Decisions: none. Later: –
+Server: created 29 Dec 2026; next the sign-ins (`docs/runbooks/qr-server.md` §2). Open Decisions: none. Later: –
 
 ## Phase 1: what is done and what is open
 
