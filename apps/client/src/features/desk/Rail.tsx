@@ -177,7 +177,7 @@ export interface RailProps {
   /** ⚠️ 12 v1.5 §8 desk Riders (task 11b): the Riders section (Q2 `rider-cash`), on To pay after the give-backs */
   riders?: ReactNode;
   /** ⚠️ 14 v0.3 P-21 */
-  suppliers?: ReactNode;
+  suppliers?: (seg: RailSeg) => ReactNode;
 }
 
 export function Rail(p: RailProps) {
@@ -361,7 +361,7 @@ export function Rail(p: RailProps) {
       <div className={`dk-list${p.rush && p.search === null ? ' dk-list--dense' : ''}`}>
         {p.seg === 'pay' && p.mode !== 'error' && p.giveBacks}
         {p.seg === 'pay' && p.mode !== 'error' && p.riders}
-        {p.seg === 'pay' && p.mode !== 'error' && p.suppliers}
+        {p.mode !== 'error' && p.suppliers?.(p.seg)}
         {body}
       </div>
       {p.mine}

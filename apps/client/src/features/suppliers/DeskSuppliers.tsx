@@ -33,7 +33,8 @@ function billText(b: Bill, today: string): string {
   ].join(t('kh.comma'));
 }
 
-export function DeskSuppliers() {
+/** `pay`: what is to pay and what waits, over the bills to pay; `paid`: my own entries of this shift, over the bills paid */
+export function DeskSuppliers({ part }: { part: 'pay' | 'paid' }) {
   const shell = useShell();
   const reads = useSupplierReads();
   const [open, setOpen] = useState<{ pay: ToPay } | { undo: Entry } | null>(null);
@@ -42,8 +43,8 @@ export function DeskSuppliers() {
   const billing = useMemo(() => billingApi(shell.api as unknown as BillingTransport), [shell.api]);
   // no open shift (404): nothing of mine to take back
   const [shift, shiftAgain] = useSupplierRead(() => billing.shift(), `shift/${shell.me?.staff_id ?? ''}`);
-  const list = toPay.k === 'ready' ? toPay.data.suppliers : [];
-  const mine = shift.k === 'ready' && shift.data.state === 'open' ? shift.data.petty.filter((p): p is Entry => p.supplier?.can_undo === true) : [];
+  const list = part === 'pay' && toPay.k === 'ready' ? toPay.data.suppliers : [];
+  const mine = part === 'paid' && shift.k === 'ready' && shift.data.state === 'open' ? shift.data.petty.filter((p): p is Entry => p.supplier?.can_undo === true) : [];
   if (list.length === 0 && mine.length === 0 && said === null && open === null) return null;
 
   const again = () => Promise.all([payAgain(), shiftAgain()]);

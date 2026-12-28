@@ -35,7 +35,12 @@ export async function layout(page: Page, what: string, foot?: string): Promise<v
     if (document.documentElement.scrollWidth > window.innerWidth) out.push(`page ${document.documentElement.scrollWidth} > ${window.innerWidth}`);
     for (const root of document.querySelectorAll('.inv, .inv-dlg')) {
       for (const el of root.querySelectorAll<HTMLElement>('button, a, input, select')) {
-        const r = el.getBoundingClientRect();
+        // what the finger may hit: a choice's whole label (14 v0.3 picture 38), a row its button covers (picture 36)
+        const cover = getComputedStyle(el, '::after');
+        const covers = cover.content !== 'none' && cover.position === 'absolute' && cover.inset === '0px';
+        let row: Element | null = covers ? el : null; // (offsetParent stops at a plain table cell)
+        while (row !== null && getComputedStyle(row).position === 'static') row = row.parentElement;
+        const r = ((el.matches('[type="radio"], [type="checkbox"]') ? el.closest('label') : row) ?? el).getBoundingClientRect();
         if (r.width > 0 && r.height < 44) out.push(`${el.className || el.getAttribute('name')} ${Math.round(r.height)} px high`);
         if (r.width > 0 && (r.left < -1 || r.right > window.innerWidth + 1)) out.push(`${el.className} outside`);
       }

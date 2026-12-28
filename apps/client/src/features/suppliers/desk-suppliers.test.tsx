@@ -40,11 +40,11 @@ const bashir = { supplier_id: 'S', name: 'Bashir Chickpeas', balance_minor: 1_80
 const toPay = (suppliers: unknown[]) => SuppliersToPayResponse.parse({ today: TODAY, limit_minor: 1_000_000, suppliers });
 const paid = (over = {}, supplier = {}) => ({ entry_id: 'P1', kind: 'out', amount_minor: 450_000, category_name: null, paid_to: null, advance_staff_name: null, settled: false, supplier: { name: 'Ali Vegetables', undone: false, undoes_entry_id: null, can_undo: true, ...supplier }, ...over });
 
-async function open(h: Partial<FakeHub>) {
+async function open(h: Partial<FakeHub>, part: 'pay' | 'paid' = 'pay') {
   hub = fakeHub(h);
   m.render(
     <ShellContext.Provider value={supplierShell(hub)}>
-      <DeskSuppliers />
+      <DeskSuppliers part={part} />
     </ShellContext.Provider>,
   );
   await flush(8);
@@ -97,7 +97,7 @@ describe('the Cash desk (P-21, picture 41)', () => {
   });
 
   it('[P-30] my own payment of this shift can be undone here, with a reason; what I may not undo is not offered', async () => {
-    await open({ shift: { petty: [paid(), paid({ entry_id: 'P2' }, { can_undo: false, name: 'Karim' })] } });
+    await open({ shift: { petty: [paid(), paid({ entry_id: 'P2' }, { can_undo: false, name: 'Karim' })] } }, 'paid');
     expect(say()).toContain('Paid in this shift');
     expect(say()).not.toContain('Karim');
     await tap('Undo it');

@@ -48,10 +48,10 @@ const send = (route: string, type: string, payload: unknown, who: Who = kit.mana
   kit.hub.clock.advance(1_000);
   return post(kit.hub, who, route, type, payload as never, id);
 };
-async function good(r: Promise<Reply>): Promise<Record<string, never> & Record<string, unknown>> {
+async function good(r: Promise<Reply>): Promise<Record<string, string>> {
   const got = await r;
   expect(got.status, JSON.stringify(got.error)).toBe(200);
-  return got.result as never;
+  return got.result as Record<string, string>;
 }
 async function code(r: Promise<Reply>): Promise<string> {
   const got = await r;

@@ -179,7 +179,7 @@ export function DeskRoute({ dayOpen, openRef, onTool }: { dayOpen: boolean | nul
         // ⚠️ 12 v1.5 §8 desk Riders (task 11b): Q2 `rider-cash` — delivery on and settle-rider-cash
         {...(ridersOnDesk(shell.config.snapshot(), (k) => shell.permissions.allowed(k)) ? { riders: <DeskRiders /> } : {})}
         // ⚠️ 14 v0.3 P-21: the bills to pay at the counter, for whoever may record petty cash (asking counts)
-        {...(shell.permissions.allowed('record-petty-cash') || shell.permissions.requiresApproval('record-petty-cash') ? { suppliers: <DeskSuppliers /> } : {})}
+        {...(shell.permissions.allowed('record-petty-cash') || shell.permissions.requiresApproval('record-petty-cash') ? { suppliers: (seg) => <DeskSuppliers key={seg} part={seg} /> } : {})}
         // ⚠️ 12 v1.6 note D-15 (owner D-15): the bill column's "Delivery charge" row finds the charge line by this name
         chargeName={chargeItemName(shell.config.snapshot())}
         // DB-1: the owner's uploaded QR of the picked wallet (the hub's asset route, fetched with this device's token)

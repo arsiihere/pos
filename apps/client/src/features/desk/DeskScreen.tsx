@@ -95,8 +95,8 @@ export interface DeskScreenProps {
   discountRight?: DiscountRight;
   /** ⚠️ 12 v1.5 §8 desk Riders (task 11b): the rail's Riders section (the route mounts it); absent = none */
   riders?: ReactNode;
-  /** ⚠️ 14 v0.3 P-21: the rail's suppliers to pay (the route mounts it); absent = none */
-  suppliers?: ReactNode;
+  /** ⚠️ 14 v0.3 P-21: the rail's suppliers: to pay, and paid in my shift (the route mounts it); absent = none */
+  suppliers?: (seg: RailSeg) => ReactNode;
   /** ⚠️ 12 v1.6 note D-15 (owner D-15): the snapshot's delivery charge item name (the bill column's own row); absent = none */
   chargeName?: string | null;
 }

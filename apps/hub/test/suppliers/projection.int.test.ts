@@ -6,14 +6,14 @@ import { suppliersProjection, SUPPLIERS_TABLES } from '../../src/suppliers/proje
 import { linesOf } from '../../src/suppliers/reads';
 import { swapBranchConfig } from '../../src/sync/branch-config-holder';
 import type { TestHub } from '../helpers/test-hub';
-import { openDay, startVoids, voidsMenu } from '../voids/fixtures';
+import { openDay, startVoids } from '../voids/fixtures';
 
 let hub: TestHub;
 let day: { id: string; date: string };
 let n = 0;
 
 beforeEach(async () => {
-  hub = await startVoids(voidsMenu());
+  hub = await startVoids();
   await openDay(hub);
   day = hub.deps.db.prepare(`SELECT event_id AS id, json_extract(payload, '$.business_date') AS date FROM events WHERE event_type = 'BusinessDayOpened' ORDER BY seq DESC LIMIT 1`).get() as typeof day;
 });
