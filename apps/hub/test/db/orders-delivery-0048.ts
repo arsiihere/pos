@@ -31,8 +31,17 @@ export function undoDelivery0049(db: Database.Database): void {
   );
 }
 
+/** Undoes 14 v0.3's 0053_suppliers: its tables and petty_cash's two columns. */
+function undoSuppliers0053(db: Database.Database): void {
+  db.exec(['supplier_lines', 'supplier_bills', 'suppliers_added', 'supplier_day', 'supplier_texts', 'supplier_push'].map((t) => `DROP TABLE IF EXISTS ${t};`).join(' '));
+  db.exec("DELETE FROM projection_checkpoints WHERE projection = 'suppliers'"); // a real hub before 0053 has none
+  const cols = (db.pragma('table_info(petty_cash)') as Array<{ name: string }>).map((c) => c.name);
+  for (const c of ['supplier_id', 'reverses_entry_id']) if (cols.includes(c)) db.exec(`ALTER TABLE petty_cash DROP COLUMN ${c}`);
+}
+
 /** Undoes 08 v1.4.6's 0051_inventory_reach: the opened days, the new columns and index of the 0043 tables. */
 function undoInventoryReach0051(db: Database.Database): void {
+  undoSuppliers0053(db); // ⚠️ 14 v0.3 §5: 0053 first
   // ⚠️ 08 v1.4.8 §5.2: 0052 first
   db.exec('DROP TABLE IF EXISTS inventory_receipts');
   if ((db.pragma('table_info(inventory_item_cost)') as Array<{ name: string }>).some((c) => c.name === 'unpriced_qty')) db.exec('ALTER TABLE inventory_item_cost DROP COLUMN unpriced_qty');

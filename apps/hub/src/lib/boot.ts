@@ -44,6 +44,7 @@ import { registerTablesProjection } from '../tables/index.js';
 import { warmCostInputsAtBoot } from '../inventory/inputs.js';
 import { registerSaleCostProjection } from '../inventory/sale-cost/projection.js';
 import { registerInventoryProjection } from '../inventory/projections/inventory.js';
+import { registerSuppliersProjection } from '../suppliers/projection.js';
 import { publisherFor } from '../ws/server.js';
 import { httpCloudClient, type CloudClient } from '../setup/cloud-client.js';
 import { startConfirmTask } from '../setup/confirm-task.js';
@@ -533,6 +534,7 @@ export function registerHubProjections(projections: ProjectionRegistry): void {
   projections.register(deviceProfilesProjection()); // 05a §5.1: after 03b device_roles (its point_id wins a catch-up)
   registerSaleCostProjection(projections); // 08c §5.1: OrderCosted only, reads no other projection (order free)
   registerInventoryProjection(projections); // 08 D§5.2 (Dp-13): the six D§5.2 tables, one projection; its own stream only
+  registerSuppliersProjection(projections); // 14 v0.3 §5: the supplier stream and 08's deliveries
   // ⚠️ 13 v1.1 §5: after `orders` — last, so 03b / 03c keep their place right after `orders` (03b §5, 03c §3.3); the
   // customer stream only, reads no other projection (order free)
   registerCustomersProjection(projections);

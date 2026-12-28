@@ -46,7 +46,7 @@ describe('[05 v1.0.41 DB-9, #65t] hub migration _petty_drop', () => {
     expect(result.applied).toContain(MIGRATION);
     expect(result.from).toBe(from);
 
-    expect(db.prepare('SELECT * FROM petty_cash ORDER BY entry_id').all()).toEqual(before.map((r) => ({ ...(r as object), bag_no: null })));
+    expect(db.prepare('SELECT * FROM petty_cash ORDER BY entry_id').all()).toEqual(before.map((r) => ({ ...(r as object), bag_no: null, supplier_id: null, reverses_entry_id: null /* ⚠️ 14 v0.3 §5: 0053 */ })));
     insertPetty(db, { entry_id: 'E3', shift_id: 'SH1', kind: 'drop', amount_minor: 5_000_000, bag_no: 'B-07', at: 7 });
     expect(db.prepare(`SELECT kind, bag_no, category_id FROM petty_cash WHERE entry_id = 'E3'`).get()).toEqual({ kind: 'drop', bag_no: 'B-07', category_id: null });
     expect(() => insertPetty(db, { entry_id: 'E4', shift_id: 'SH1', kind: 'refund', amount_minor: 1, at: 1 })).toThrow(/CHECK constraint failed/);
