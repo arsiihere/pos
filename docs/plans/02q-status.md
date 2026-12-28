@@ -18,9 +18,9 @@ Method: `docs/plans/02q-loop.md`. The lead writes this file until `READY FOR QA`
 
 ## QA kit (the fixer writes this part)
 
-**KIT READY, Phase 1, 29 Dec 2026. Tested commit: `05a17d55a6d6`** since 29 Dec 2026, 02:59 (before it `11ff8bc0126e`; later commits are docs only until the next RESTART READY). Decisions: none yet.
+**KIT READY, Phase 1, 29 Dec 2026. Tested commit: `53055fdde0e4`** since 29 Dec 2026, 04:17 (before it `05a17d55a6d6`, `11ff8bc0126e`; later commits are docs only until the next RESTART READY). Decisions: none yet.
 
-**Bugs** (29 Dec 2026). Open for the fixer: none. Fixed, waits for QA: P1-4 (A, major; only the shift's cash is left to look at), P1-14 (A; 02q §3.5 H-3, 02a X-5b: the hub no longer refuses a Join by who has just claimed the table), P1-18 (A, major, money; 12 DR-3), P1-19 (A, major; part 1, 02q H-4 / 03a X-7a: a signed-in person first; part 2: QA looks once more, with the time of the hub's inbox row beside it), P1-22 (A, minor; 02q T-26), P1-23 (A, major, money; 05 §3.5 (7), H17-1, D-14), P1-28 (A, major; 02q §8.2: the phone tile says "Nobody's table"). Closed: P1-3 (C, kit), P1-13. Later: P1-1, P1-2, P1-5 – P1-12, P1-15 – P1-17, P1-20, P1-24 – P1-27, P1-29, P1-30. A later task: P1-21.
+**Bugs** (29 Dec 2026). Open for the fixer: none. Fixed, waits for QA: P1-4 (A, major; only the shift's cash is left to look at), P1-14 (A; 02q §3.5 H-3, 02a X-5b: the hub no longer refuses a Join by who has just claimed the table), P1-18 (A, major, money; 12 DR-3), P1-19 (A, major; part 1, 02q H-4 / 03a X-7a: a signed-in person first; part 2: QA looks once more, with the time of the hub's inbox row beside it), P1-22 (A, minor; 02q T-26), P1-23 (A, major, money; 05 §3.5 (7), H17-1, D-14), P1-28 (A, major; 02q §8.2: the phone tile says "Nobody's table"). Closed: P1-3 (C, kit), P1-13. Later: P1-1, P1-2, P1-5 – P1-12, P1-15 – P1-17, P1-20, P1-24 – P1-27, P1-29 – P1-31. A later task: P1-21.
 
 **FOR THE LEAD, to know (nothing waits for an answer except P1-24):**
 
@@ -43,6 +43,7 @@ Method: `docs/plans/02q-loop.md`. The lead writes this file until `READY FOR QA`
 - P1-27 (minor, Urdu): the cash desk: cut letters, the word on Exact over its amount, the sums not in one column, "type" in English.
 - P1-29 (minor, Urdu): the closed line of a rejected request has a hole where the time should be; titles on five Manager tools cards touch the line below.
 - P1-30 (minor, 02b §8 Late cards): a table's sheet has no late card (Wait) for an alert that came while the sheet was closed, until the tablet connects again; the inbox's Answer opens a read-only card. By the code (not proved): `OrdersPart.tsx` collects `SlipWarned` only while the sheet is open.
+- P1-31 (minor, 02a Split / Move lists): on the phone the tag "Bilal's" covers the table's name in Split's list of free tables (`MiniTile` in `dialogs/MovePick.tsx`).
 - From P1-28: on the phone tile the line "Food 11:44 AM" can run out of the tile.
 - P1-6 (minor, no row known): the answer card on the tablet cuts its last word ("Rs 180 · Rej"). `features/alerts` is the same as on `main`.
 - P1-7 (minor, 02a DN-32): "Held" stays on the tile after Send now. Cause: `HeldOrderSent` is not in the list of `tables/map/map-store.ts`, same as on `main`.
