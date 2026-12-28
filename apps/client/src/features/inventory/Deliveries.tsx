@@ -78,6 +78,8 @@ function Card({ r, mayPrice, busy, onPrice, onUndo }: { r: ReceiptWire; mayPrice
 
 type Got = { k: 'loading' } | { k: 'failed'; error: HubError } | { k: 'ok'; total: number; rows: ReceiptWire[]; next: string | null };
 const PAGE = 20;
+/** how many pages of 50 are read for a delivery that is asked for by its link */
+const FAR = 10;
 /** QA P5-02: where the page stood when a form opened over it: its tab, how far it was open, the card */
 export interface DlPlace {
   show: 'missing' | 'all';
@@ -112,7 +114,19 @@ export function DeliveriesPage({ api, place, tick, missing, mayPrice, busy, onBa
       const mine = (no.current += 1);
       const r = await api.receipts({ show: tab, limit: Math.min(50, Math.max(PAGE, rows.current)) });
       if (mine !== no.current) return;
-      if (r.ok) setGot({ k: 'ok', total: r.data.total, rows: r.data.receipts, next: r.data.next_cursor });
+      if (r.ok) {
+        const list = [...r.data.receipts];
+        let next = r.data.next_cursor;
+        // 14 P-41: the delivery one came for may be an older one
+        for (let n = 0; n < FAR && tab === 'all' && next !== null && backTo.current !== null && !list.some((x) => x.event_id === backTo.current); n += 1) {
+          const older = await api.receipts({ show: tab, limit: 50, cursor: next });
+          if (mine !== no.current) return;
+          if (!older.ok) break;
+          list.push(...older.data.receipts.filter((x) => !list.some((y) => y.event_id === x.event_id)));
+          next = older.data.next_cursor;
+        }
+        setGot({ k: 'ok', total: r.data.total, rows: list, next });
+      }
       else setGot((g) => (g.k === 'ok' ? g : { k: 'failed', error: r.error }));
     },
     [api],

@@ -7,7 +7,7 @@ import { t } from '../../../i18n';
 import { fill } from '../../../i18n/en';
 import { cadenceText, day, named, rs } from '../../suppliers/format';
 import { PeriodPick, usePeriod } from '../../suppliers/PeriodPick';
-import { Balance, LineDetail, StatementTable } from '../../suppliers/Statement';
+import { Balance, LineDetail, pairOf, StatementTable } from '../../suppliers/Statement';
 import '../../suppliers/styles';
 import { useCloudDown } from '../cloud';
 import { asOfText } from '../delivery-prices/prices';
@@ -154,6 +154,7 @@ export function OwnerStatement({ api, branchId, supplierId }: Pick<Props, 'api' 
   const [line, setLine] = useState<SupplierLineWire | null>(null);
   const [editing, setEditing] = useState(false);
   const down = useCloudDown(api);
+  const pair = data === null || line === null ? undefined : pairOf(data.rows, line);
   const oldest = data?.bills.find((b) => b.open_minor > 0) ?? null;
   return (
     <Page api={api} title={data === null ? t('kh.title') : named(data.supplier.name)}>
@@ -173,7 +174,15 @@ export function OwnerStatement({ api, branchId, supplierId }: Pick<Props, 'api' 
         {data === null ? (
           error === null && <Skeleton lines={6} />
         ) : line !== null ? (
-          <LineDetail line={line} at={clock} />
+          <LineDetail line={line} pair={pair} at={clock}>
+            {pair !== undefined && (
+              <div className="kh-btns is-fill">
+                <button type="button" className="pos-btn" onClick={() => setLine(pair)}>
+                  {t(line.undone ? 'kh.open_undo' : 'kh.open_undone')}
+                </button>
+              </div>
+            )}
+          </LineDetail>
         ) : (
           <>
             <Freshness data={data} />

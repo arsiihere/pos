@@ -1,4 +1,4 @@
-import { ALERT_CONSTANTS, BILL_REOPEN_REASONS_READ, CHARGE_REMOVE_REASONS, MANAGER_REQUEST_KINDS as DOMAIN_MANAGER_REQUEST_KINDS, COMP_REMOVE_REASONS, RETURN_REASONS, VOID_REASON_CODES, type AlertFamily, type VoidReasonCode } from '@pos/domain';
+import { ALERT_CONSTANTS, BILL_REOPEN_REASONS_READ, CHARGE_REMOVE_REASONS, MANAGER_REQUEST_KINDS as DOMAIN_MANAGER_REQUEST_KINDS, COMP_REMOVE_REASONS, RETURN_REASONS, SUPPLIER_PAYMENT_CATEGORY, VOID_REASON_CODES, type AlertFamily, type VoidReasonCode } from '@pos/domain';
 import { withKitchenCard } from './kitchen-line';
 import { defaultBillingSettings } from '@pos/events';
 import { compReasonText } from '../staff/orders/actions/comp-reasons';
@@ -181,11 +181,16 @@ export function cardAmountText(amount: number, card: { kind_label_key: string } 
 function pettyText(a: Labelled, level: 'card' | 'lock'): string | null {
   const c = level === 'card' ? a.card : undefined;
   const supplier = c === undefined ? null : supplierTitle(a);
-  if (supplier !== null) return [supplier, a.money!.supplier!.name, c?.details?.amount === undefined ? null : amountText(c.details.amount)].filter((x) => x !== null).join(' · ');
+  if (supplier !== null) return supplierRequestText(a.money!.direction, a.money!.supplier!.name, c?.details?.amount);
   const dir = a.money?.direction;
   if (c === undefined || !c.kind_label_key.startsWith('alert.petty_cash.') || (dir !== 'in' && dir !== 'out')) return null;
   const d = c.details;
   return fillLine(t(dir === 'in' ? 'alert.petty_cash.in_card' : 'alert.petty_cash.out_card'), { name: c.requester_name ?? null, amount: d?.amount === undefined ? null : amountText(d.amount) });
+}
+
+/** ⚠️ 14 v0.3 P-24: "Pay a supplier from the counter · Karim Traders · Rs 12,000" */
+export function supplierRequestText(direction: string | undefined, name: string, amount: number | undefined): string {
+  return [t(direction === 'in' ? 'kh.card.in' : 'kh.card.out'), name, amount === undefined ? null : amountText(amount)].filter((x) => x !== null).join(' · ');
 }
 
 /** ⚠️ 14 v0.3 P-24 (picture 42): a supplier's payment, or money back from one; null = another request, or a lock text */
@@ -355,6 +360,8 @@ export function reasonText(reason: string | null | undefined, card: { kind_label
   if (card?.kind_label_key.startsWith('alert.petty_cash.') === true && reason === 'drop') return t('alert.petty_cash.reason.drop');
   // ⚠️ 05 v1.0.47 QA-7 (F31): an advance's reason `advance` → "Advance"
   if (card?.kind_label_key.startsWith('alert.petty_cash.') === true && reason === 'advance') return t('alert.petty_cash.reason.advance');
+  // ⚠️ 14 v0.3 P-24: a supplier's payment carries its fixed category; nobody typed it as a reason
+  if (card?.kind_label_key.startsWith('alert.petty_cash.') === true && reason === SUPPLIER_PAYMENT_CATEGORY) return null;
   const at = reason.indexOf(': ');
   const code = at < 0 ? reason : reason.slice(0, at);
   const note = at < 0 ? null : reason.slice(at + 2);
@@ -604,6 +611,9 @@ export function answerErrorText(
     // ⚠️ 05 v1.0.61 QA8-NIT: the approver IS the manager — never "ask a manager"
     case 'DROP_OVER_DRAWER':
       return t('answer.error.drop_over_drawer');
+    // ⚠️ 14 v0.3 P-24: we owe less by now, or a bill it was for is gone or paid
+    case 'SUPPLIER_CHANGED':
+      return t('answer.error.supplier_changed');
     case 'SERVICE_UNAVAILABLE':
       return t('answer.error.busy');
     // ⚠️ 05 v1.0.61 QA8-1 (R8-1): an answer the hub could not apply rolled back — the request still waits; say so

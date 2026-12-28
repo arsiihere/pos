@@ -1,5 +1,5 @@
 import type { SuppliersToPayResponse } from '@pos/events';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { t } from '../../i18n';
 import { fill } from '../../i18n/en';
 import type { BillingTransport } from '../billing/api';
@@ -38,20 +38,28 @@ export function DeskSuppliers({ part }: { part: 'pay' | 'paid' }) {
   const shell = useShell();
   const reads = useSupplierReads();
   const [open, setOpen] = useState<{ pay: ToPay } | { undo: Entry } | null>(null);
-  const [said, setSaid] = useState<string | null>(null);
+  const [said, setSaid] = useState<{ text: string; /** the supplier whose payment waits: said as long as it does */ waits: string | null; on: unknown; read: boolean } | null>(null);
   const [toPay, payAgain] = useSupplierRead(reads.toPay, 'to-pay', open !== null);
   const billing = useMemo(() => billingApi(shell.api as unknown as BillingTransport), [shell.api]);
   // no open shift (404): nothing of mine to take back
   const [shift, shiftAgain] = useSupplierRead(() => billing.shift(), `shift/${shell.me?.staff_id ?? ''}`);
-  const list = part === 'pay' && toPay.k === 'ready' ? toPay.data.suppliers : [];
+  const rows = toPay.k === 'ready' ? toPay.data.suppliers : null;
+  useEffect(() => {
+    if (rows === null) return;
+    setSaid((was) => {
+      if (was === null || was.waits === null || was.on === rows) return was;
+      return was.read && !rows.some((s) => s.supplier_id === was.waits && s.waiting !== null) ? null : { ...was, on: rows, read: true };
+    });
+  }, [rows]);
+  const list = part === 'pay' && rows !== null ? rows : [];
   const mine = part === 'paid' && shift.k === 'ready' && shift.data.state === 'open' ? shift.data.petty.filter((p): p is Entry => p.supplier?.can_undo === true) : [];
   if (list.length === 0 && mine.length === 0 && said === null && open === null) return null;
 
   const again = () => Promise.all([payAgain(), shiftAgain()]);
   const close = () => (setOpen(null), void again());
-  const done = (text: string) => {
+  const done = (text: string, waits: string | null = null) => {
     setOpen(null);
-    setSaid(text);
+    setSaid({ text, waits, on: rows, read: false });
     void again();
   };
   return (
@@ -66,7 +74,7 @@ export function DeskSuppliers({ part }: { part: 'pay' | 'paid' }) {
           ))}
         </>
       )}
-      {said !== null && <StateLine tone="ok" text={said} />}
+      {said !== null && <StateLine tone="ok" text={said.text} />}
       {(['out', 'in'] as const).map((kind) => {
         const rows = mine.filter((p) => p.kind === kind);
         return (
@@ -89,7 +97,7 @@ export function DeskSuppliers({ part }: { part: 'pay' | 'paid' }) {
           )
         );
       })}
-      {open !== null && 'pay' in open && <PayDialog s={list.find((x) => x.supplier_id === open.pay.supplier_id) ?? open.pay} limit={toPay.k === 'ready' ? toPay.data.limit_minor : 0} onClose={close} onDone={done} onStale={() => void again()} />}
+      {open !== null && 'pay' in open && <PayDialog s={list.find((x) => x.supplier_id === open.pay.supplier_id) ?? open.pay} limit={toPay.k === 'ready' ? toPay.data.limit_minor : 0} onClose={close} onDone={(text, waits) => done(text, waits === true ? open.pay.supplier_id : null)} onStale={() => void again()} />}
       {open !== null && 'undo' in open && <UndoDialog p={open.undo} onClose={close} onDone={done} onStale={() => void again()} />}
     </div>
   );
@@ -143,7 +151,7 @@ function SupplierRow({ s, today, onPay, onDone }: { s: ToPay; today: string; onP
   );
 }
 
-function PayDialog({ s, limit, onClose, onDone, onStale }: { s: ToPay; limit: number; onClose: () => void; onDone: (said: string) => void; onStale: () => void }) {
+function PayDialog({ s, limit, onClose, onDone, onStale }: { s: ToPay; limit: number; onClose: () => void; onDone: (said: string, waits?: boolean) => void; onStale: () => void }) {
   const send = useSend();
   const pay = usePay({
     target: { supplier_id: s.supplier_id, name: s.name, balance_minor: null, seen_seq: s.seen_seq, bills: s.bills, used_minor: s.used_minor, limit_minor: limit },

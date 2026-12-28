@@ -198,7 +198,7 @@ export const SupplierLineWire = z.object({
   undone: z.boolean(),
   /** `paid`: the bills it paid */
   paid: z.array(z.object({ bill_id: z.string(), date: z.string(), amount_minor: z.number().int() })),
-  /** a delivery's goods */
+  /** the goods of the delivery the line is about */
   items: z.array(z.object({ name: z.string(), unit_name: z.string(), qty_num: z.number().int(), qty_den: z.number().int() })),
   receipt_event_id: z.string().nullable(),
   /** P-30: `drawer` = the open drawer is put right too; `page` = only this page; null = not by this person, or no more */

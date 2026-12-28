@@ -1243,6 +1243,9 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'kh.what_for': 'کس چیز کا',
   'kh.bill': 'بل',
   'kh.bill_from_to': '{day} کا بل: پہلے {from}، اب {to}',
+  'kh.delivery_from_to': '{day} کی ڈیلیوری: {goods}۔ پہلے {from}، اب {to}',
+  'kh.petty_amount': '{amount}، پیٹی کیش سے دے چکے',
+  'kh.petty_to_follow': 'رقم باقی ہے لکھنی، پیسے پیٹی کیش سے دے چکے',
   'kh.paid_bills': 'کون سے بل پر لگے',
   'kh.paid_bill': '{day}: {amount}',
   'kh.reference': 'بینک کا نمبر',
@@ -1252,6 +1255,8 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'kh.stock': 'اسٹاک',
   'kh.stock_not_changed': 'اس اندراج سے نہیں بدلا',
   'kh.undo_state': 'حالت',
+  'kh.undone_by': 'کس نے واپس لیا',
+  'kh.undone_why': 'واپس لینے کی وجہ',
   'kh.f.name': 'نام',
   'kh.f.name_wrong': 'نام لکھیں، 60 حروف تک۔',
   'kh.f.phone': 'فون',
@@ -1415,6 +1420,8 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'kh.agree.less_amount': '{amount} کم',
   'kh.agree.added_after': 'حساب برابر ہونے کے بعد لکھا',
   'kh.agree.agreed_amount': 'برابر حساب',
+  'kh.open_undo': 'واپسی کا اندراج کھولیں',
+  'kh.open_undone': 'واپس لیا گیا اندراج کھولیں',
   'kh.reduce': 'بل کم کریں',
   'kh.reduce.option': '{what}، {day}: {amount}',
   'kh.reduce.sent_back': 'مال واپس گیا',
@@ -3498,6 +3505,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'alert.petty_cash.out_card': 'پیٹی کیش باہر · {name} · {amount}', // ⚠️ 05 v1.0.57 P11: draft
   'alert.discount.replaces': '{what} کی رعایت کی جگہ', // ⚠️ 05 v1.0.57 P9: draft
   'errors.DROP_OVER_DRAWER': 'یہ دراز اتنا نہیں دے سکتا — مینیجر سے پوچھیں۔',
+  'answer.error.supplier_changed': 'یہ ادائیگی اب ہمارے ادھار یا اپنے بل سے نہیں ملتی۔ اسے رد کریں، پھر نئی مانگی جا سکتی ہے۔', // ⚠️ 14 v0.3 P-24
   'answer.error.drop_over_drawer': 'یہ دراز اتنا نہیں دے سکتا۔', // ⚠️ 05 v1.0.57 P10: draft, docs/plans/05-urdu-todo.md
   'alert.petty_cash.drop_bag': 'تھیلا {bag}',
   'alert.petty_cash.drop_card': 'سیف میں نقد · {name} · {amount} · دراز میں {expected}',

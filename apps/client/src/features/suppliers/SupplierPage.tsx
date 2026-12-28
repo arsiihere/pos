@@ -14,7 +14,7 @@ import { cadenceText, day, happened, named, refusedText, rs } from './format';
 import { PayFields, PayOver, usePay, type Source } from './PayForm';
 import { PeriodPick, usePeriod } from './PeriodPick';
 import { AgreedNote, settlePeriod, SettleUp, startSettling, type Settling } from './SettleUp';
-import { LineDetail, StatementTable } from './Statement';
+import { LineDetail, pairOf, StatementTable } from './Statement';
 
 // 14 v0.3 §3.10, §8 (pictures 36, 37, 39, 40, 43, 44): a supplier's page on the device, and what is written from it.
 
@@ -33,7 +33,8 @@ const PAGE: View = { k: 'page' };
 
 /** where Inventory opens from here (08 §8, I-3): the Waste form with its reason, or the deliveries */
 export const WASTE_SENT_BACK = '/inventory?page=waste&reason=sent_back';
-export const deliveryHref = (receipt_event_id: string): string => `/inventory?page=deliveries&receipt=${encodeURIComponent(receipt_event_id)}`;
+/** its form (its amount, or its Undo with the correction); `look`: the delivery itself (P-41) */
+export const deliveryHref = (receipt_event_id: string, look = false): string => `/inventory?page=deliveries&receipt=${encodeURIComponent(receipt_event_id)}${look ? '&look=1' : ''}`;
 
 export interface Reach {
   /** this device has the Inventory screen */
@@ -46,7 +47,7 @@ export function SupplierPage({ supplier_id, name, today, list, reach, onBack, on
   const [period, setPeriod] = usePeriod(today, readDay);
   const [view, setView] = useState<View>(PAGE);
   /** what was done, and the page as it was then: what we owe now is said once the page is read again */
-  const [said, setSaid] = useState<{ text: string; on: SupplierStatementResponse | null } | null>(null);
+  const [said, setSaid] = useState<{ text: string; on: SupplierStatementResponse | null; waits: boolean; /** the page it was first shown with */ at?: string } | null>(null);
   const [stock, setStock] = useState(false);
   /** "Settle up" is open, also under a form it opened: the page is read for its days, and every form comes back to it */
   const [settle, setSettle] = useState<Settling | null>(null);
@@ -60,14 +61,24 @@ export function SupplierPage({ supplier_id, name, today, list, reach, onBack, on
   const data = kept.current;
   const day_now = data?.today ?? today;
   useEffect(() => setReadDay(day_now), [day_now]);
+  // what was done is said until something new is on the page: approved, declined, or written by somebody else
+  useEffect(() => {
+    if (data === null) return;
+    const at = `${data.seen_seq}/${data.waiting?.alert_id ?? ''}`;
+    setSaid((was) => {
+      if (was === null || was.on === data) return was;
+      if (was.at === undefined) return { ...was, at };
+      return was.at !== at || (was.waits && data.waiting === null) ? null : was;
+    });
+  }, [data]);
   const go = (v: View) => (setSaid(null), setStock(false), setView(v));
   // left while an answer was lost: it may have been written, so the page is read again
   const toPage = (): void => {
     setView(settle === null ? PAGE : { k: 'settle' });
     void again();
   };
-  const done = (text: string) => {
-    setSaid({ text, on: data });
+  const done = (text: string, waits = false) => {
+    setSaid({ text, on: data, waits });
     setView(settle === null ? PAGE : { k: 'settle' });
     void again();
     onGone();
@@ -110,7 +121,7 @@ export function SupplierPage({ supplier_id, name, today, list, reach, onBack, on
             onPaid={() => go({ k: 'pay', back: false, picks: [] })}
             onAgreed={(text) => {
               settled();
-              setSaid({ text, on: data });
+              setSaid({ text, on: data, waits: false });
               setStock(false);
               onGone();
             }}
@@ -164,7 +175,7 @@ export function SupplierPage({ supplier_id, name, today, list, reach, onBack, on
       return inner(t('kh.copy'), <CopyCard data={data} />);
     case 'line': {
       const line = data.rows.find((r) => r.line_id === view.line_id);
-      if (line !== undefined) return inner(happened(line), <LineCard supplier_id={supplier_id} line={line} bill={bills.find((b) => b.bill_id !== null && b.bill_id === line.bill_id)} reach={reach} onGo={go} />);
+      if (line !== undefined) return inner(happened(line), <LineCard key={line.line_id} supplier_id={supplier_id} line={line} pair={pairOf(data.rows, line)} bill={bills.find((b) => b.bill_id !== null && b.bill_id === line.bill_id)} reach={reach} onGo={go} />);
     }
   }
   return (
@@ -328,7 +339,7 @@ function Waiting({ data, onDone }: { data: SupplierStatementResponse; onDone: (s
   );
 }
 
-function PayCard({ data, back, picks, on, onCancel, onDone, onStale }: { data: SupplierStatementResponse; /** "Settle up": of that day, and not from the counter */ on?: string; back: boolean; picks: readonly string[]; onCancel: () => void; onDone: (said: string) => void; onStale: () => void }) {
+function PayCard({ data, back, picks, on, onCancel, onDone, onStale }: { data: SupplierStatementResponse; /** "Settle up": of that day, and not from the counter */ on?: string; back: boolean; picks: readonly string[]; onCancel: () => void; onDone: (said: string, waits?: boolean) => void; onStale: () => void }) {
   const { permissions } = useShell();
   const send = useSend();
   const counter = permissions.allowed('record-petty-cash') || permissions.requiresApproval('record-petty-cash');
@@ -354,7 +365,7 @@ function PayCard({ data, back, picks, on, onCancel, onDone, onStale }: { data: S
   );
 }
 
-function LineCard({ supplier_id, line, bill, reach, onGo }: { supplier_id: string; line: SupplierLineWire; bill: SupplierBillWire | undefined; reach: Reach; onGo: (v: View) => void }) {
+function LineCard({ supplier_id, line, pair, bill, reach, onGo }: { supplier_id: string; line: SupplierLineWire; pair: SupplierLineWire | undefined; bill: SupplierBillWire | undefined; reach: Reach; onGo: (v: View) => void }) {
   const { clock } = useShell();
   const send = useSend();
   const [mark, setMark] = useState<boolean | null>(null);
@@ -362,7 +373,7 @@ function LineCard({ supplier_id, line, bill, reach, onGo }: { supplier_id: strin
   const toPay = mark ?? bill?.to_pay ?? false;
   const receipt = line.receipt_event_id;
   return (
-    <LineDetail line={line} at={(ms) => timeText(ms, clock.utcOffsetMs)}>
+    <LineDetail line={line} pair={pair} at={(ms) => timeText(ms, clock.utcOffsetMs)}>
       {isBill && bill.state !== 'to_follow' && bill.settle !== 'petty_cash' && <p>{fill(t(bill.open_minor === 0 ? 'kh.bill.paid' : 'kh.bill.left'), { amount: rs(bill.open_minor) })}</p>}
       {send.error !== null && <StateLine tone="danger" text={send.error} />}
       <div className="kh-btns is-fill">
@@ -399,8 +410,13 @@ function LineCard({ supplier_id, line, bill, reach, onGo }: { supplier_id: strin
             {t('kh.undo')}
           </button>
         )}
+        {pair !== undefined && (
+          <button type="button" className="btn" onClick={() => onGo({ k: 'line', line_id: pair.line_id })}>
+            {t(line.undone ? 'kh.open_undo' : 'kh.open_undone')}
+          </button>
+        )}
         {receipt !== null && reach.inventory && (
-          <button type="button" className="btn" onClick={() => navigate(deliveryHref(receipt))}>
+          <button type="button" className="btn" onClick={() => navigate(deliveryHref(receipt, true))}>
             {t('kh.open_delivery')}
           </button>
         )}

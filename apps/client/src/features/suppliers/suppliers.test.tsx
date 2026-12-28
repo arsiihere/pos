@@ -172,6 +172,50 @@ describe('the page (picture 36)', () => {
   });
 });
 
+describe('one line opened (picture 37)', () => {
+  it('[P-6, P-41, P7-01] an undone entry says who took it back, when and why; a link both ways', async () => {
+    const paid = line('p1', '2026-12-20', 'paid', -3_000, { source: 'counter', by_name: 'Usman', undone: true });
+    const undo = line('u1', '2026-12-20', 'undone', 3_000, { undoes: { kind: 'paid', entry_id: 'p1' }, source: 'counter', by_name: 'Imran', note: 'paid twice', written_on: '2026-12-21' });
+    await openPage({ rows: page([DELIVERY, paid, undo]).rows });
+    await click($('[data-line="p1"] button'));
+    expect(say('[data-line-detail]')).toContain('Undone byImran, 21 Dec');
+    expect(say('[data-line-detail]')).toContain('Why undonepaid twice');
+    await tap('Open the undo');
+    expect($('[data-line-detail="u1"]')).not.toBeNull();
+    await tap('Open the undone entry');
+    expect($('[data-line-detail="p1"]')).not.toBeNull();
+  });
+
+  it('[P-41, P7-01] goods sent back: which delivery, its goods, and the way to it', async () => {
+    const back = line('r1', '2026-12-24', 'reduced', -1_000, { reason: 'sent_back', bill_id: 'B1', bill_date: '2026-12-16', amount_minor: 1_900_000, receipt_event_id: 'R-B1', items: [{ name: 'Rice', unit_name: 'kg', qty_num: 25, qty_den: 1 }] });
+    await openPage({ rows: page([DELIVERY, back]).rows });
+    await click($('[data-line="r1"] button'));
+    expect(say('[data-line-detail]')).toContain('Delivery of 16 Dec: Rice. Rs 20,000, now Rs 19,000');
+    expect(say('[data-line-detail]')).not.toContain('Goods'); // the whole delivery's, not what went back
+    await tap('Open the delivery');
+    expect(window.location.hash).toBe('#/inventory?page=deliveries&receipt=R-B1&look=1');
+  });
+
+  it('[P-41, P7-01] a corrected delivery: which one, the amount before and after', async () => {
+    const fixed = line('c1', '2026-12-16', 'amount_changed', -700, { bill_id: 'B1', bill_date: '2026-12-16', amount_minor: 1_930_000, receipt_event_id: 'R-B1', items: [{ name: 'Rice', unit_name: 'kg', qty_num: 25, qty_den: 1 }] });
+    await openPage({ rows: page([DELIVERY, fixed]).rows });
+    await click($('[data-line="c1"] button'));
+    expect(say('[data-line-detail]')).toContain('Delivery of 16 Dec: Rice. Rs 20,000, now Rs 19,300');
+    button('Open the delivery');
+  });
+
+  it('[P-7b, P7-02] already paid from petty cash: the amount stands beside the debt of 0; to follow says it too', async () => {
+    const petty = { settle: 'petty_cash', items: [{ name: 'Salt', unit_name: 'kg', qty_num: 2, qty_den: 1 }] };
+    await openPage({ rows: page([line('s1', '2026-12-20', 'delivery', 0, { ...petty, amount_minor: 120_000 }), line('s2', '2026-12-21', 'delivery', 0, petty)]).rows });
+    expect(say('[data-line="s1"]')).toContain('Delivery: Salt (already paid: 1,200)');
+    await click($('[data-line="s1"] button'));
+    expect(say('[data-line-detail]')).toContain('Rs 1,200, already paid from petty cash');
+    await tap('Karim Traders');
+    await click($('[data-line="s2"] button'));
+    expect(say('[data-line-detail]')).toContain('Amount to follow, already paid from petty cash');
+  });
+});
+
 describe('Pay (picture 39)', () => {
   it('the limit is said before the tap: 6,000 used + 5,000 asks; 4,000 does not (KO-3)', async () => {
     await openPage({ used_minor: 600_000 });
@@ -323,6 +367,28 @@ describe('Pay (picture 39)', () => {
     await tap('Pay', '[data-form]');
     expect(say()).toContain('Paid Rs 1,000 to Karim Traders.');
     expect(say()).not.toMatch(/We owe Rs [\d,]+ now/);
+  });
+
+  it('[P7-06] the green line goes when the page moves on: approved, declined, or something new was written', async () => {
+    const every = vi.spyOn(window, 'setInterval');
+    const again = async () => {
+      await act(async () => (every.mock.calls.at(-1)![0] as () => void)()); // the read of every 20 s
+      await flush(6);
+    };
+    const waiting = { alert_id: 'AL', amount_minor: 100_000, direction: 'out' as const, requester_staff_id: 'S', requester_name: 'Usman' };
+    await openPage({ used_minor: 1_000_000 });
+    await tap('Pay');
+    type('amount', '1000');
+    hub.answers['PaySupplierFromCounter'] = [ok({ entry_id: 'E', seen_seq: 40, pending: { alert_id: 'AL' } })];
+    hub.pages['KT'] = two({ waiting });
+    await tap('Ask for approval', '[data-form]');
+    expect(say()).toContain('Nothing is paid before it.');
+    await again();
+    expect(say(), 'it still waits').toContain('Nothing is paid before it.');
+    hub.pages['KT'] = two({ seen_seq: 41, balance_minor: 4_100_000 });
+    await again();
+    expect(say()).toContain('Rs 41,000');
+    expect(say()).not.toContain('Nothing is paid before it.');
   });
 
   it('a right that is gone takes the page away; no answer does not', async () => {

@@ -324,6 +324,9 @@ export function AnswerSheet({
       case 'VOID_NOT_ALLOWED':
         if (outcome.details['hint'] === 'withdraw_and_reask') setServed(true);
         break;
+      case 'SUPPLIER_CHANGED': // ⚠️ 14 v0.3 P-24: Approve off, Reject stays
+        setServed(true);
+        break;
       default:
         break;
     }

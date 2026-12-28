@@ -131,12 +131,12 @@ const keepBill = (d: BillsDraft, f: ApartForm): BillsDraft['kept'] => ({ ...d.ke
 const freshPrice = (r: ReceiptWire): PriceForm => ({ kind: 'price', receipt: r, goods: { kind: 'receive', ...goodsOfReceipt(r) }, note: '' });
 const omit = <T,>(kept: Record<string, T>, k: string): Record<string, T> => Object.fromEntries(Object.entries(kept).filter(([x]) => x !== k));
 
-type Asked = { id: string | null; page: 'count' | 'close' } | { id: null; page: 'waste' | 'deliveries'; /** a delivery to open */ receipt: string | null };
-/** `#/inventory?day=…&page=count|close`; ⚠️ 14 v0.3 P-9, P-16: `page=waste&reason=sent_back`, `page=deliveries&receipt=…` */
+type Asked = { id: string | null; page: 'count' | 'close' } | { id: null; page: 'waste' | 'deliveries'; /** a delivery to open */ receipt: string | null; /** P-41: to look at, no form */ look: boolean };
+/** `#/inventory?day=…&page=count|close`; ⚠️ 14 v0.3 P-9, P-16: `page=waste&reason=sent_back`, `page=deliveries&receipt=…[&look=1]` */
 function askedOf(route: string): Asked | null {
   const q = new URLSearchParams(route.split('?')[1] ?? '');
   const page = q.get('page');
-  if (page === 'waste' || page === 'deliveries') return { id: null, page, receipt: q.get('receipt') };
+  if (page === 'waste' || page === 'deliveries') return { id: null, page, receipt: q.get('receipt'), look: q.get('look') === '1' };
   return page === 'count' || page === 'close' ? { id: q.get('day'), page } : null;
 }
 
@@ -481,7 +481,7 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
     if (load.status === 'error' && !refused) return;
     setAsked(null);
     window.history.replaceState(null, '', '#/inventory');
-    if (asked.page === 'deliveries') return void openDeliveries(asked.receipt);
+    if (asked.page === 'deliveries') return void openDeliveries(asked.receipt, asked.look);
     if (asked.page === 'waste') {
       setClosePage(null);
       setDlOpen(false);
@@ -955,12 +955,12 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
     add(t(r.error.kind === 'api' ? 'kh.recv.marked' : 'kh.recv.check'));
   }
   /** ⚠️ 14 v0.3 P-9, P-16: from a supplier's page: the deliveries, with that one's form when there is something to do */
-  async function openDeliveries(receipt: string | null): Promise<void> {
+  async function openDeliveries(receipt: string | null, look: boolean): Promise<void> {
     setDraft(putAway);
     setClosePage(null);
     dlPlace.current = { show: 'all', rows: 50, at: receipt };
     setDlOpen(true);
-    if (receipt === null) return;
+    if (receipt === null || look) return;
     const got = await api.receipts({ event_id: receipt });
     const r = got.ok ? got.data.receipts[0] : undefined;
     if (r === undefined || left()) return;

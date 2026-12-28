@@ -242,6 +242,13 @@ describe('the counter (P-22 – P-25, P-28, P-29)', () => {
     expect(await statement('A')).toMatchObject({ waiting: null, last_refused: { why: 'declined', amount_minor: 22_000 } });
   });
 
+  it('[P-24, P7-03] the note of the one who asks is on the card of the one who answers', async () => {
+    await good(bill('A', 50_000));
+    const { pending } = (await good(pay('A', 22_000, { note: 'he waits outside' }))) as unknown as { pending: { alert_id: string } };
+    expect(await get(`request-note?alert_id=${pending.alert_id}`, kit.owner)).toMatchObject({ note: 'he waits outside' });
+    expect(JSON.stringify(db().prepare('SELECT * FROM alerts WHERE alert_id = ?').get(pending.alert_id))).not.toContain('he waits');
+  });
+
   it('[T-5] what was asked for no longer fits: the approval is refused; a bill that goes withdraws it', async () => {
     const { entry_id } = (await good(bill('A', 22_000))) as { entry_id: string };
     const { pending } = (await good(pay('A', 22_000, { bill_ids: [entry_id] }))) as unknown as { pending: { alert_id: string } };
@@ -342,6 +349,16 @@ describe('rights, names, reads', () => {
     expect(await statement('A', kit.business_date)).toMatchObject({ before_minor: 42_000, after_minor: 40_000 });
     const [a] = (await get<SuppliersOwedResponse>('suppliers-owed')).suppliers as [SupplierOwed];
     expect(a).toMatchObject({ supplier_id: 'A', balance_minor: 40_000, open_bills: 2, late_bills: 1, late_minor: 37_000, oldest_open: '2023-01-02' });
+  });
+
+  it('[P-41, P7-01] goods sent back knows its delivery and the goods, also when the delivery is not in the period', async () => {
+    const { bill_id } = await good(goods(3_000, { supplier_id: 'A', settle: 'later' }));
+    await good(send('reduce-supplier-bill', 'ReduceSupplierBill', { bill_id, amount_minor: 1_000, reason: 'sent_back', date: kit.business_date, note: '2 kg bad' }));
+    const rows = (await statement('A')).rows;
+    const [came, back] = ['delivery', 'reduced'].map((k) => rows.find((r) => r.kind === k)!);
+    expect(back!.receipt_event_id).toBe(came!.receipt_event_id);
+    expect(back!.items).toEqual(came!.items);
+    expect(back!.items).toHaveLength(1);
   });
 
   it('[P-42] the statement prints in both languages, without our notes; no printer is said, never an error', async () => {

@@ -20,7 +20,7 @@ export interface SupplierRecord extends OwnerSupplier {
 const record = ({ archived_at, ...r }: Raw): SupplierRecord => ({ ...r, active: archived_at === null, archived_at: archived_at === null ? null : Number(archived_at) });
 
 export async function selectSuppliers(db: TenantSql, branchId: string): Promise<SupplierRecord[]> {
-  const rows = await db.query<Raw>(`SELECT ${COLUMNS} FROM suppliers WHERE tenant_id = $1 AND branch_id = $2 ORDER BY lower(name), name, supplier_id`, [branchId]);
+  const rows = await db.query<Raw>(`SELECT ${COLUMNS} FROM suppliers WHERE tenant_id = $1 AND branch_id = $2 ORDER BY lower(name), name COLLATE "C", supplier_id`, [branchId]);
   return rows.map(record);
 }
 

@@ -5,7 +5,10 @@ import { NOW, requestRow } from '../../../test/alert-rows';
 import { flush, mount, type Mounted } from '../../../test/dom';
 import { createAnswerSender } from '../alerts/answer';
 import { AnswerSheet } from '../alerts/AnswerSheet';
-import { alertText } from '../alerts/labels';
+import { Banners } from '../alerts/Banner';
+import { alertText, answerErrorText } from '../alerts/labels';
+import type { AlertRow } from '../alerts/store';
+import { liveFlows } from '../desk/data/flows-live';
 import { FIXTURE_TODAY, createManagerFixture } from '../desk/testing/manager-fake';
 import { TodaySoFar } from '../desk/manager/TodaySoFar';
 import { ok, refused, setValue } from '../inventory/test-fixtures';
@@ -138,6 +141,30 @@ describe('the Cash desk (P-21, picture 41)', () => {
     UndoSupplierEntryPayload.parse(hub.sent[0]!.payload);
     expect(say()).toContain('The entry is undone.');
   });
+
+  it('[P7-03] "Your requests waiting" names the supplier and the amount, with the same word to take it back', async () => {
+    const lock = { kind_label_key: 'alert.petty_cash.lock', table_code: null, requester_name: 'Bilal' };
+    const mine = (alert_id: string) => ({ alert_id, kind: 'petty_cash', state: 'pending', raised_at: NOW, lock });
+    const query = vi.fn(async (path: string) => (path === '/queries/my-requests' ? ok({ requests: [mine('AL'), mine('OTHER')] }) : ok(toPay([ali, bashir]))));
+    const r = await liveFlows({ transport: { query } } as unknown as Parameters<typeof liveFlows>[0]).myRequests!();
+    expect(r.ok && r.data.map((x) => [plain(x.text), x.withdraw ?? false])).toEqual([['Pay a supplier from the counter · Bashir Chickpeas · Rs 18,000', true], ['Petty cash · Bilal', false]]);
+  });
+
+  it('[P7-06] "Asked for approval" goes when nothing waits any more', async () => {
+    const every = vi.spyOn(window, 'setInterval');
+    await open({ toPay: toPay([{ ...ali, used_minor: 1_000_000 }]) });
+    await tap('Pay');
+    hub.answers['PaySupplierFromCounter'] = [ok({ entry_id: 'E', seen_seq: 9, pending: { alert_id: 'AL2' } })];
+    hub.toPay = toPay([{ ...ali, bills: [], waiting: { ...bashir.waiting, alert_id: 'AL2', amount_minor: 450_000 } }]);
+    await tap('Ask for approval', '.dlg');
+    expect(say()).toContain('Nothing is paid before it.');
+    hub.toPay = toPay([bashir]);
+    await act(async () => every.mock.calls.filter((c) => c[1] === 20_000).slice(-2).forEach((c) => (c[0] as () => void)()));
+    every.mockRestore();
+    await flush(8);
+    expect(say()).toContain('Bashir');
+    expect(say()).not.toContain('Nothing is paid before it.');
+  });
 });
 
 describe('the approval card (P-24, picture 42)', () => {
@@ -163,6 +190,34 @@ describe('the approval card (P-24, picture 42)', () => {
     show(ask({ name: 'Haji', owed_minor: -500_000, bills: [] }, 'in'));
     expect(say('#dt')).toBe('Money back from a supplier');
     expect(say('[data-supplier-facts]')).toBe('SupplierHajiThey have money of oursRs 5,000');
+  });
+
+  it('[P7-03] the category is no reason: "supplier_payment" is on no card', () => {
+    const row = requestRow({ alert_id: 'R1', kind: 'petty_cash', card: { ...card, details: { amount: 100, reason: 'supplier_payment' } }, money: { direction: 'out', supplier: { name: 'Haji Charcoal', owed_minor: 100, bills: [] } } } as unknown as Parameters<typeof requestRow>[0]);
+    show(row);
+    expect(say()).toContain('Haji Charcoal');
+    expect(say()).not.toContain('supplier_payment');
+    expect(say()).not.toContain('Reason');
+  });
+
+  it('[P7-03] the pop-up names the supplier and the amount', () => {
+    const row = { ...ask({ name: 'Haji Charcoal', owed_minor: 100, bills: [] }), state: 'open' } as unknown as AlertRow;
+    m.render(<Banners banners={[]} requests={[row]} nowMs={NOW} lockOnly={false} onOpen={() => undefined} onOpenInbox={() => undefined} />);
+    expect(say('[data-request-stack]')).toContain('Pay a supplier from the counter');
+    expect(say('[data-request-stack]')).toContain('Haji Charcoal · Rs 22,000');
+  });
+
+  it('[P-24, P7-04] a payment that no longer fits says so, and only Reject is left', async () => {
+    const said = 'This payment no longer fits what we owe them or the bills it was for. Reject it, then a new one can be asked for.';
+    expect(answerErrorText('SUPPLIER_CHANGED', { seen_seq: 4 })).toBe(said);
+    const link = { isUp: () => true, subscribe: () => () => undefined };
+    const sender = { canSend: () => true, answer: async () => ({ ok: false as const, code: 'SUPPLIER_CHANGED', details: {}, message: said }) };
+    m.render(<AnswerSheet row={{ ...ask({ name: 'Haji', owed_minor: 100, bills: [] }), needs_pin: 'never' }} canAnswer me={{ staffId: 'S', name: 'Imran' }} sender={sender} link={link} nowMs={NOW} utcOffsetMs={0} sheet={false} onClose={() => undefined} onToast={() => undefined} />);
+    await tap('Approve');
+    expect(say()).toContain(said);
+    const b = (text: string) => [...document.querySelectorAll<HTMLButtonElement>('button')].find((x) => plain(x.textContent).trim() === text)!;
+    expect(b('Approve').getAttribute('aria-disabled')).toBe('true');
+    expect(b('Reject').disabled).toBe(false);
   });
 });
 

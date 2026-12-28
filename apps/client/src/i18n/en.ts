@@ -2308,6 +2308,9 @@ export const en = {
   'kh.what_for': 'What for',
   'kh.bill': 'Bill',
   'kh.bill_from_to': 'Bill of {day}: {from}, now {to}',
+  'kh.delivery_from_to': 'Delivery of {day}: {goods}. {from}, now {to}',
+  'kh.petty_amount': '{amount}, already paid from petty cash',
+  'kh.petty_to_follow': 'Amount to follow, already paid from petty cash',
   'kh.paid_bills': 'Bills it paid',
   'kh.paid_bill': '{day}: {amount}',
   'kh.reference': 'Bank reference',
@@ -2317,6 +2320,8 @@ export const en = {
   'kh.stock': 'Stock',
   'kh.stock_not_changed': 'Not changed by this entry',
   'kh.undo_state': 'State',
+  'kh.undone_by': 'Undone by',
+  'kh.undone_why': 'Why undone',
   'kh.f.name': 'Name',
   'kh.f.name_wrong': 'Write a name of up to 60 letters.',
   'kh.f.phone': 'Phone',
@@ -2480,6 +2485,8 @@ export const en = {
   'kh.agree.less_amount': '{amount} less',
   'kh.agree.added_after': 'added after you agreed',
   'kh.agree.agreed_amount': 'Agreed balance',
+  'kh.open_undo': 'Open the undo',
+  'kh.open_undone': 'Open the undone entry',
   'kh.reduce': 'Reduce the bill',
   'kh.reduce.option': '{what}, {day}: {amount}',
   'kh.reduce.sent_back': 'Goods sent back',
@@ -6018,6 +6025,7 @@ export const en = {
   'billing.desk.comp_paid': 'The bill is paid — a free item is undone only on an open bill', // ⚠️ 05 v1.0.74 QA16-10: why not
   'billing.desk.comp_offline': 'Offline — undo a free item when the hub is back', // ⚠️ 05 v1.0.74 QA16-10: why not
   'errors.DROP_OVER_DRAWER': 'More than this drawer can drop — ask a manager.',
+  'answer.error.supplier_changed': 'This payment no longer fits what we owe them or the bills it was for. Reject it, then a new one can be asked for.', // ⚠️ 14 v0.3 P-24
   'answer.error.drop_over_drawer': 'More than this drawer can drop.', // ⚠️ 05 v1.0.61 QA8-NIT: to the approver // ⚠️ 05 v1.0.57 P10 (R6-13, lead ruling): no figure (blind count)
   'alert.petty_cash.drop_bag': 'Bag {bag}', // ⚠️ 05 v1.0.55 QA5-22 (R5-22): the drop's bag number on the approver's card
   'alert.petty_cash.drop_card': 'Cash to safe · {name} · {amount} · Drawer has {expected}', // ⚠️ 05 v1.0.52 QA4-2 (R4-8): never "Petty cash"; ⚠️ 05 v1.0.59 QA7-11: who asked, the drawer now

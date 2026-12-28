@@ -28,6 +28,50 @@ describe('settleBills (P-11)', () => {
     expect(settleBills(lines).paid.map((p) => [p.bill_id, p.amount_minor])).toEqual([['B2', 22_000], ['B1', 3_000]]);
   });
 
+  it('[P7-05] a pick pays what its bill had open then: other money that was already on it stays there', () => {
+    // B0 40,000 and 10,000 of B1 are paid by 50,000 without a pick; the form shows B1 25,500, B2 20,000, B3 6,500
+    const before = [bill('B0', 40_000, '2026-10-20'), bill('B1', 35_500, '2026-11-01'), bill('B2', 20_000, '2026-11-28'), bill('B3', 6_500, '2026-12-10'), paid(50_000, '2026-12-24')];
+    expect(open(before)).toEqual({ B0: [0, 'paid'], B1: [25_500, 'part_paid'], B2: [20_000, 'open'], B3: [6_500, 'open'] });
+    const p = paid(28_000, '2026-12-29', ['B3', 'B1']);
+    const lines = [...before, p];
+    expect(open(lines)).toEqual({ B0: [0, 'paid'], B1: [0, 'paid'], B2: [20_000, 'open'], B3: [4_000, 'part_paid'] });
+    expect(settleBills(lines).paid.filter((x) => x.entry_id === p.entry_id).map((x) => [x.bill_id, x.amount_minor])).toEqual([['B1', 25_500], ['B3', 2_500]]);
+    // KR-19: the pick keeps its payment, the rest is worked out again: an older bill entered late takes the other money
+    expect(open([...lines, bill('A0', 10_000, '2026-10-01')])).toEqual({ A0: [0, 'paid'], B0: [0, 'paid'], B1: [10_000, 'part_paid'], B2: [20_000, 'open'], B3: [4_000, 'part_paid'] });
+    // the other money undone: what it had paid is open again, the pick stands
+    expect(open([...lines, undo(before[4]!)])).toEqual({ B0: [40_000, 'open'], B1: [10_000, 'part_paid'], B2: [20_000, 'open'], B3: [4_000, 'part_paid'] });
+  });
+
+  it('[P7-05] a picked bill to follow again, then written, still has its payment', () => {
+    const at = { bill_id: 'B1', bill_date: '2026-12-20', settle: 'later' as const };
+    const lines = [bill('B1', 10_000, '2026-12-20'), paid(10_000, '2026-12-20', ['B1']), line('amount_changed', -10_000, '2026-12-20', { ...at, amount_minor: null }), line('amount_written', 10_000, '2026-12-20', { ...at, amount_minor: 10_000 })];
+    expect(open([bill('B0', 5_000, '2026-12-01'), ...lines])).toEqual({ B0: [5_000, 'open'], B1: [0, 'paid'] });
+  });
+
+  it('[P7-05] a random history: a pick never takes more than its bill had open when it was given', () => {
+    let seed = 11;
+    const rnd = (max: number) => Math.floor((seed = (seed * 48_271) % 2_147_483_647) / 1_000) % max;
+    for (let round = 0; round < 200; round += 1) {
+      const lines: SupplierLine[] = [];
+      for (let i = 0; i < 20; i += 1) {
+        const ids = lines.filter((l) => l.kind === 'delivery').map((l) => l.bill_id!);
+        if (ids.length < 2 || rnd(3) === 0) lines.push(bill(`R${round}-${i}`, 1 + rnd(9_000), `2026-12-${String(1 + rnd(28)).padStart(2, '0')}`));
+        else {
+          const was = settleBills(lines).bills;
+          const picks = rnd(2) === 0 ? [] : [ids[rnd(ids.length)]!, ids[rnd(ids.length)]!];
+          const p = paid(1 + rnd(9_000), '2026-12-28', picks);
+          lines.push(p);
+          const now = settleBills(lines);
+          const sum = was.filter((b) => picks.includes(b.bill_id!)).reduce((n, b) => n + b.open_minor, 0);
+          const got = now.bills.filter((b) => picks.includes(b.bill_id!)).reduce((n, b) => n + b.open_minor, 0);
+          // what was paid went to the ticked bills, as far as they were open
+          if (picks.length > 0) expect(sum - got).toBeGreaterThanOrEqual(Math.min(sum, -p.debt_minor));
+          expect(now.bills.reduce((n, b) => n + b.open_minor, 0) - now.advance_minor).toBe(balanceOf(lines));
+        }
+      }
+    }
+  });
+
   it('an advance is used by the next bill; an undone payment leaves nothing behind', () => {
     const p = paid(5_000, '2026-12-01');
     expect(settleBills([p]).advance_minor).toBe(5_000);
