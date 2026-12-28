@@ -111,6 +111,17 @@ describe('[08 #80; E5-13, E5-14] Receive: a rate or an amount, and the bill', ()
     expect(m!.text()).not.toContain('Rate not confirmed');
   });
 
+  it('QA P5-09: opening Receive shows the last delivery as it is now, saved on another device meanwhile', async () => {
+    const since = day({ a_items: [item('CHICKEN', 'Chicken', { ...lastTime(750, 1_000), business_date: '2026-12-09' })] });
+    const hub = fakeHub({ day: [ok(day()), ok(since)] });
+    await render(hub.api);
+    await press('Receive');
+    pick(0, 'CHICKEN', '3');
+    expect($('.inv-rr__last')!.textContent).toBe('Last time: Rs 750/kg, 9 Dec');
+    expect([field('rate.0').placeholder, field('price.0').placeholder]).toEqual(['750', '2,250']);
+    expect(hub.sent('day'), 'one read for the page, one for the form').toHaveLength(2);
+  });
+
   it('QA P5-03: with no other item the line does not speak of "the others"', async () => {
     await render(fakeHub({ day: [ok(day({ a_items: [item('CHICKEN', 'Chicken', lastTime(700, 1_000)), item('GINGER', 'Ginger'), item('BAY', 'Bay leaves')] }))] }).api);
     await press('Receive');
@@ -404,6 +415,13 @@ describe('[08 #80; E5-18] a corrected receipt keeps its amounts', () => {
     type('undo-note', 'typed wrong');
     await press('Enter the correct amount');
   };
+  it('QA P5-07: the page and the button to it have the words of picture 26 in Urdu', async () => {
+    await open(fakeHub({ day: [ok(own)], receipt: [ok({ total: 1, receipts: [priced], next_cursor: null })] }));
+    setLanguage('ur');
+    type('qty.0', '10');
+    expect($('.inv-bar h1')!.textContent).toBe('صحیح مقدار لکھیں');
+  });
+
   it('filled; the weight changed: the amount leads; a row taken out is asked', async () => {
     const hub = fakeHub({ day: [ok(own)], receipt: [ok({ total: 1, receipts: [priced], next_cursor: null })] });
     await open(hub);

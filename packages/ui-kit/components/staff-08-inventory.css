@@ -419,7 +419,8 @@ li.inv-sr > .inv__name { grid-column: 1 / 3; }
   .inv-dl { grid-template-columns: minmax(0, 1fr); }
   .inv-dl__b { grid-row: 3; }
   .inv-dl__b > button { flex: 1; justify-content: center; text-align: center; }
-  .inv-tint:has(> button) { flex-direction: column; align-items: stretch; }
+  .inv-tint:has(> button), .inv__nobill { flex-direction: column; align-items: stretch; }
+  :is(.inv-tint, .inv__nobill) > button { justify-content: center; text-align: center; }
 }
 .pu[lang="ur"] :is(.inv, .inv-dlg) :is(.inv-tint, .inv-tint small, .inv-bill__sum, .inv-bill__total, .inv-dlrow, .inv-dl small, .inv-dl li, .inv-dl h3, .inv-dlg__p) { font-family: var(--font-urdu), var(--font-sans); line-height: 2; }
 /* QA P5-06: between phone and wide tablet a long name takes the whole box, "Change" goes under it */
@@ -427,3 +428,5 @@ li.inv-sr > .inv__name { grid-column: 1 / 3; }
   .inv-rl .inv-rr.has-price .inv-pick__on { flex-wrap: wrap; row-gap: 0; }
   .inv-rl .inv-rr.has-price .inv-pick__on button { margin-inline-start: auto; }
 }
+/* QA P5-08: an Urdu line reaches a little below itself: it has room there, else the dialog shows a scrollbar */
+.pu[lang="ur"] .inv-dlg .inv-dlg__b { padding-bottom: 10px; }
