@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | **Draft v0.6, 28 Dec 2026** (hostile review ke baad: `docs/reviews/02q-stories-hostile_run1.md`). Owner ke faisle: `02q-g0.md` (D-1 – D-41). Code `ff9ca44b` pe parkha gaya |
+| Status | **Draft v0.7, 28 Dec 2026** (hostile review ke baad: `docs/reviews/02q-stories-hostile_run1.md`). Owner ke faisle: `02q-g0.md` (D-1 – D-41). Code `ff9ca44b` pe parkha gaya |
 | Shakal | Har story: misaal, rules, "Mukammal jab". Rules ke number spec mein yehi rahenge |
 | Usool | **Guest ke raaste mein koi rukawat nahi** (D-21). System jhoot nahi bolta: jo hua nahi, wo "ho gaya" nahi dikhta |
 
@@ -190,7 +190,7 @@ Undo ke 5 second mein kuch badal jaye:
 - **R11-4** Hatana aaj ke rules se: slip chhapne se pehle order taker; baad mein manager ki OK; pak chuka to manager, aur khana stock mein ja sakta hai (D-16, D-19). Nayi wajah: "QR ghalat order".
 - **R11-5** Kitchen screen aur slip pe aam round, sath "QR". Guest ka naam slip pe nahi.
 - **R11-6** Bulana, bill, "saaf karo" aur QR order ek hi "Needs you" list mein.
-- **R11-7** Order taker visit se koi phone hata sake. Ye tanbeeh hai, rok nahi: wo dobara scan kar sakta hai (O-3).
+- **R11-7** Order taker visit se koi phone hata sake. Ye tanbeeh hai, rok nahi: wo dobara scan kar sakta hai. Rok ke liye order taker us table ka QR band kare; Clean pe khud khatam (D-45).
 - **R11-8** Staff ne bheji hui cheez hata di: guest ke phone pe foran "Raita nahi ban saka, bill se hata diya".
 
 **Mukammal jab:** QR round aur order taker ka round kitchen, bill aur din ke hisaab mein ek jaise chalein; bina assigned order taker wali table ka order bhi kitchen pohanche.

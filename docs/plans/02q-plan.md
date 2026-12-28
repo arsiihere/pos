@@ -1,8 +1,8 @@
-# 02q Table QR ordering: build plan (spec v0.7)
+# 02q Table QR ordering: build plan (spec v0.8)
 
-Status: **hostile review done and answered; waiting for the owner's "start"**. No code before it.
+Status: **waiting for hostile run 4 (D-46), then the owner's "start"**. No code before it.
 
-**Spec:** `docs/specs/02q_Table_QR_Spec_v0.7.md`. **Stories:** `docs/stories/02q-stories.md` v0.6. **Pictures:** `docs/design/02q/round3/` (guest), `docs/design/02q/` (tablet, kitchen).
+**Spec:** `docs/specs/02q_Table_QR_Spec_v0.8.md`. **Stories:** `docs/stories/02q-stories.md` v0.7. **Pictures:** `docs/design/02q/round3/` (guest), `docs/design/02q/` (tablet, kitchen).
 
 ## Rules
 
@@ -30,7 +30,7 @@ Status: **hostile review done and answered; waiting for the owner's "start"**. N
 | | 12. Stream, menu, availability, item time | same | 11 | T-22 (hub rows) |
 | | 13. Calls, ask-bill, bill | same, `apps/hub/src/billing` | 11 | T-12, T-13, T-14 |
 | | 13a. Desk lines, bill commands claim, receipt name | `apps/hub/src/billing`, desk screens | 10 | T-27, T-10 |
-| | 13b. X-8: `wrong_qr_order`, audit words; 30-day clean-up; remove phone, new code | `packages/domain/src/voids.ts`, `apps/hub/src/guest` | 11 | T-25, T-26 |
+| | 13b. X-8: `wrong_qr_order`, audit words; 30-day clean-up; remove phone, pause a table (V-12), new code | `packages/domain/src/voids.ts`, `apps/hub/src/guest` | 11 | T-25, T-26 |
 | | 13c. **Load proof on the pilot PC**, script only. Fails → stop, spec first | owner's site | 12 | T-20a |
 | **5 Owner** | 14. `table_qr` settings, `serves` | `apps/cloud/src`, `apps/client/owner` | 2 | §5.3 round trip |
 | | 15. Photos, hub fetch | `apps/cloud/src`, `apps/hub/src/sync` | 14 | §5.4 limits |
@@ -66,7 +66,6 @@ If time is short, cut from the end of this list: 29, then 26.
 | What | By |
 |---|---|
 | "Start" | before task 1 |
-| O-3: QR off for one table | task 13b |
 | The pilot PC for an hour, restaurant closed | task 13c |
 | Photos of 10 – 15 best dishes | batch 6 |
 | One router and one access point for the test | task 24 |
