@@ -108,8 +108,8 @@ Update (pictures 31, 32)
  9. Every branch, without and with the tick at a branch with its own rate. The branch you look at has its own rate: it gets the new
     one too, and the dialog says so. The message names who keeps their own rate. Check each branch's price page.
 10. No price set: "Use this price", both ways.
-11. Update at the same moment in two tabs; a double tap on Save; Cancel; Escape; the network cut before Save, then "Try again": never two
-    prices, and what was saved is told rightly. (http://localhost:3099/ cuts one device; for the owner app cut it as the kit says.)
+11. Update at the same moment in two tabs; a double tap on Save; Cancel; Escape; the network cut before Save, then "Try again": one row per dialog, never two
+    prices in force (two tabs may write two equal rows, E6-7), and what was saved is told rightly. (http://localhost:3099/ cuts one device; for the owner app cut it as the kit says.)
 12. Change the price on the item's own page meanwhile: the question goes at the next look. Set an every-branch price there: the note
     names the branches that keep their own rate.
 Keep my price
