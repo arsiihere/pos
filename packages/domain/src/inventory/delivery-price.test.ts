@@ -109,6 +109,7 @@ describe('[08 E6-12, test 90] dearer and cheaper', () => {
 
   it('equal rates are no change; from free of charge there is no percent', () => {
     expect(rateChange(r(200, 2), r(100, 1))).toBeNull();
+    expect(rateChange(r(3_333, 1), r(10_000, 3))).toBeNull(); // Rs 33.33 against a third of Rs 100: not "dearer", not "cheaper"
     expect(rateChange(r(200, 2), r(0, 1))).toEqual({ change_bp: null, effect_minor: 200n });
   });
 });

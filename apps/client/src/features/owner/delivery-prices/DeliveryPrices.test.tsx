@@ -1,4 +1,5 @@
 import type { DeliveryLineWire, DeliveryPricesData, DeliveryPriceWire } from '@pos/events';
+import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { setLanguage } from '../../../i18n';
 import { matchOwnerRoute } from '../../../app/router';
@@ -158,6 +159,24 @@ describe('08 v1.4.9 E6-15 – E6-19 Delivery prices', () => {
     expect(page.sent()).toHaveLength(1);
     expect(words(m.container.querySelector('[data-not-saved]'))).toContain('Not saved: Every branch, Gulberg.');
     expect(dialog()!.querySelector<HTMLInputElement>('input[value="branch"]')!.disabled).toBe(false);
+  });
+
+  it('[08 #91] while it saves, Cancel and Escape do nothing; closed after a lost answer, the page reads again', async () => {
+    let answerIt: (r: Response) => void = () => {};
+    const pending = new Promise<Response>((resolve) => { answerIt = resolve; });
+    const page = await show(answer(), () => pending as unknown as Response);
+    const reads = () => page.calls.filter((c) => c.method === 'GET').length;
+    await press(button(m.container, 'Update'));
+    await press(button(m.container, 'Save'));
+    expect(button(dialog()!.closest('.pos-dialog')!, 'Cancel').disabled).toBe(true);
+    await act(async () => { dialog()!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); });
+    expect(dialog()).not.toBeNull();
+    await act(async () => { answerIt(fail(500, 'INTERNAL')); await Promise.resolve(); });
+    expect(words(m.container.querySelector('[data-not-saved]'))).toContain('Not saved: Gulberg.');
+    const before = reads();
+    await press(button(m.container, 'Cancel'));
+    expect(dialog()).toBeNull();
+    expect(reads()).toBe(before + 1);
   });
 
   it('[08 #91] less than a paisa per kg: no Update, the way to the item\'s page', async () => {

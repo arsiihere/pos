@@ -33,7 +33,7 @@ export function UpdatePrice({
   price: NonNullable<ReturnType<typeof updatePrice>>;
   branchId: string;
   rates: readonly BranchRateWire[];
-  /** `changed`: something was saved before it was closed */
+  /** `changed`: something was sent before it was closed; an answer that was lost may still be a saved price */
   onClose: (changed: boolean) => void;
   onSaved: (text: string) => void;
 }) {
@@ -45,6 +45,10 @@ export function UpdatePrice({
   const [failed, setFailed] = useState<{ names: string[]; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [keys] = useState(() => new Map<string, string>());
+  // not while it saves: a branch that fails would go unnamed (E6-8)
+  const close = () => {
+    if (!busy) onClose(saved.size > 0 || failed !== null);
+  };
   const until = untilText(Date.now() + VALID_FOR_HOURS * 3_600_000);
   const ownHere = rates.some((r) => r.branch_id === branchId);
   const others = rates.filter((r) => r.branch_id !== branchId);
@@ -94,10 +98,10 @@ export function UpdatePrice({
   return (
     <Dialog
       title={fill(t('dp.update_title'), { name: iso(item.name) })}
-      onClose={() => onClose(saved.size > 0)}
+      onClose={close}
       footer={
         <>
-          <button type="button" className="pos-btn" onClick={() => onClose(saved.size > 0)}>
+          <button type="button" className="pos-btn" disabled={busy} onClick={close}>
             {t(saved.size > 0 ? 'common.close' : 'common.cancel')}
           </button>
           <BusyButton primary busy={busy} disabled={down} onClick={() => void save()}>

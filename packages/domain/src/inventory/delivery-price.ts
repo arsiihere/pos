@@ -70,9 +70,9 @@ export function priceQuestion(newest: Rate, set: Fraction | null, stock_unit: Un
   return { ask: a.minor === b.minor && a.below_one_minor === b.below_one_minor ? null : 'price_differs', gap_bp };
 }
 
-/** E6-12: the newest rate against the one before, of the same supplier; null when they are equal. */
+/** E6-12: the newest rate against the one before; null when they are equal, or so near that this delivery cost nothing more. */
 export function rateChange(newest: Rate, before: Rate): { change_bp: number | null; effect_minor: bigint } | null {
   const diff = newest.amount * before.qty - before.amount * newest.qty;
-  if (diff === 0n) return null;
-  return { change_bp: apartBp(newest, before), effect_minor: rounded(diff, before.qty) };
+  const effect_minor = rounded(diff, before.qty);
+  return effect_minor === 0n ? null : { change_bp: apartBp(newest, before), effect_minor };
 }
