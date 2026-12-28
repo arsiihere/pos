@@ -1,8 +1,8 @@
-# 02q Table QR ordering: build plan (spec v0.9)
+# 02q Table QR ordering: build plan (spec v1.0)
 
-Status: **hostile run 4 answered; waiting for O-4 and the owner's "start"**. No code before it.
+Status: **in build since 28 Dec 2026 (D-51)**. PRs, merges and installs only on his word.
 
-**Spec:** `docs/specs/02q_Table_QR_Spec_v0.9.md`. **Stories:** `docs/stories/02q-stories.md` v0.8. **Pictures:** `docs/design/02q/round3/` (guest), `docs/design/02q/` (tablet, kitchen).
+**Spec:** `docs/specs/02q_Table_QR_Spec_v1.0.md`. **Stories:** `docs/stories/02q-stories.md` v0.9. **Pictures:** `docs/design/02q/round3/` (guest), `docs/design/02q/` (tablet, kitchen).
 
 ## Rules
 
@@ -69,8 +69,6 @@ If time is short, cut from the end of this list: 29, then 26.
 
 | What | By |
 |---|---|
-| "Start" | before task 1 |
-| O-4: "Are you together?" | task 6 |
 | The pilot PC for an hour, restaurant closed | task 13c |
 | Photos of 10 – 15 best dishes | batch 6 |
 | One router and one access point for the test | task 24 |

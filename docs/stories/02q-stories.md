@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | **Draft v0.8, 28 Dec 2026** (hostile review ke baad: `docs/reviews/02q-stories-hostile_run1.md`). Owner ke faisle: `02q-g0.md` (D-1 – D-41). Code `ff9ca44b` pe parkha gaya |
+| Status | **v0.9, 28 Dec 2026** (hostile review ke baad: `docs/reviews/02q-stories-hostile_run1.md`). Owner ke faisle: `02q-g0.md` (D-1 – D-41). Code `ff9ca44b` pe parkha gaya |
 | Shakal | Har story: misaal, rules, "Mukammal jab". Rules ke number spec mein yehi rahenge |
 | Usool | **Guest ke raaste mein koi rukawat nahi** (D-21). System jhoot nahi bolta: jo hua nahi, wo "ho gaya" nahi dikhta |
 
@@ -22,7 +22,7 @@ Lafz: **visit** = ek party ka waqt: pehle scan se table Clean hone tak. Paid ke 
 - **R1-2** Naam optional. Khali chhore to "Guest 1", "Guest 2". Do Ali hon to "Ali", "Ali 2".
 - **R1-3** Log (1 – 50) optional, sirf pehle phone se, aur sirf tab jab table pe ginti na ho. Khali ho to ginti khali rehti hai, 1 nahi maani jati. Order taker badal sakta hai.
 - **R1-4** Scan se table seated **nahi** hoti. Pehla order hub pe pohanchte hi hoti hai.
-- **R1-5** Refresh, browser band, phone lock: dobara scan pe wohi naam, wohi cart. Pehle order se pehle naya phone ek dafa poocha jaye: "Ali yahan chun raha hai, aap sath hain?" (O-4).
+- **R1-5** Refresh, browser band, phone lock: dobara scan pe wohi naam, wohi cart. Pehle order se pehle naya phone ek dafa poocha jaye: "Ali yahan chun raha hai, aap sath hain?" (D-49). Koi na ho to chunna khud khatam (D-50).
 - **R1-6** Table "To clean" ho aur naya phone scan kare: us ki **apni nayi visit**, khali cart, purane guest ka bill nahi dikhta. Menu dikhe, Send band, "Table saaf ho rahi hai". Holder ko "T7 saaf karo · guest baith gaya", ek dafa. Clean hote hi ye visit table pe lag jati hai aur Send khud khulta hai. Paid se pehle wale phones sirf apna bill dekhte hain, card dobara scan karne pe bhi.
 - **R1-7** Restaurant ka din band ho, ya branch ne QR off kiya ho: page saaf bataye. QR off: "Order taker se order karein". Pehle se bheja order aur bill phir bhi dikhe.
 
