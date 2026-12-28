@@ -381,6 +381,17 @@ function assertReceivingFields(row: Pick<StockItemRecord, 'stock_unit' | 'kind' 
   }
 }
 
+// 15 v0.3 O-2 on a stock item (POST body or §6.8 merged row): 0041's CHECK answered as a 400 before the write. "Every day"
+// (is_a_item) and "once a week" exclude each other, and a prepared item is never weekly. On a PATCH the stored day counts
+// too: who ticks "every day" clears the day in the same PATCH.
+function assertCountWeekday(row: Pick<StockItemRecord, 'kind' | 'is_a_item' | 'count_weekday'>): void {
+  if (row.count_weekday !== null && (row.is_a_item || row.kind === 'prepared')) {
+    throw new DomainError('VALIDATION_FAILED', {
+      issues: [{ path: 'count_weekday', message: 'count_weekday needs is_a_item false and kind ingredient or packet' }],
+    });
+  }
+}
+
 // 08a §3.3 / R5: a packet is stocked in g (422 packet_unit).
 function assertPacketUnit(row: Pick<StockItemRecord, 'kind' | 'stock_unit'>): void {
   if (row.kind === 'packet' && row.stock_unit !== 'g') {
@@ -421,9 +432,11 @@ export async function createStockItem(
     is_a_item: body.is_a_item ?? false,
     must_weigh_on_receipt: body.must_weigh_on_receipt ?? false,
     track_piece_count: body.track_piece_count ?? false,
+    count_weekday: body.count_weekday ?? null,
   } as const;
   assertCarriesOverKind({ carries_over: body.carries_over, kind: fields.kind });
   assertReceivingFields({ stock_unit: body.stock_unit, ...fields });
+  assertCountWeekday(fields);
   return withIdempotency(
     { pool: deps.pool, clock: deps.clock, tenant: req.tenant, log: req.log, ...hooks(deps) },
     { key: req.idempotencyKey, method: req.method, path: req.path, body },
@@ -501,11 +514,13 @@ export async function patchStockItem(
       ...(body.is_a_item !== undefined ? { is_a_item: body.is_a_item } : {}),
       ...(body.must_weigh_on_receipt !== undefined ? { must_weigh_on_receipt: body.must_weigh_on_receipt } : {}),
       ...(body.track_piece_count !== undefined ? { track_piece_count: body.track_piece_count } : {}),
+      ...(body.count_weekday !== undefined ? { count_weekday: body.count_weekday } : {}),
     };
     if (canonicalJson(before) === canonicalJson(merged)) return { stock_item: toStockItemWire(before) };
-    // 400: R6; 08d C-1 (the merged row, so a stored flag counts)
+    // 400: R6; 08d C-1; 15 v0.3 O-2 (the merged row, so a stored flag counts)
     assertCarriesOverKind(merged);
     assertReceivingFields(merged);
+    assertCountWeekday(merged);
     const unitChanged = merged.stock_unit !== before.stock_unit;
     const archiving = before.archived_at === null && merged.archived_at !== null;
     const kindAway = before.kind === 'prepared' && merged.kind !== 'prepared';

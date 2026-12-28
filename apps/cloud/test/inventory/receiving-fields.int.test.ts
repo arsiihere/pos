@@ -133,6 +133,7 @@ describe('[08d cl2] stock-item receiving fields, A-item unit lock, variance sett
       is_a_item: true,
       must_weigh_on_receipt: false,
       track_piece_count: false,
+      count_weekday: null, // 15 v0.3 O-2
     };
     const plain = toStockItemWire(row).version;
     const weigh = toStockItemWire({ ...row, must_weigh_on_receipt: true }).version;

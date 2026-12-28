@@ -159,6 +159,7 @@ describe('menu-variants versions (01c §5.4, V13)', () => {
       is_a_item: false,
       must_weigh_on_receipt: false, // [08d cl2] C-1: + the two receiving fields
       track_piece_count: false, // [08d cl2]
+      count_weekday: null, // 15 v0.3 O-2
     };
     const wire = toStockItemWire(row);
     expect(wire).toEqual({ ...row, version: wire.version });
@@ -175,6 +176,7 @@ describe('menu-variants versions (01c §5.4, V13)', () => {
         is_a_item: false,
         must_weigh_on_receipt: false, // [08d cl2]
         track_piece_count: false, // [08d cl2]
+        count_weekday: null, // 15 v0.3 O-2
       }),
     );
   });
