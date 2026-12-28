@@ -46,7 +46,7 @@ describe('envelope', () => {
       expect(parsed.success, stream_id).toBe(true);
       expect(parsed.success && parsed.data.stream_type).toBe('inventory');
     }
-    expect(StreamTypeSchema.options).toEqual(['order', 'table', 'station', 'stock', 'shift', 'audit', 'hub', 'staff', 'bill', 'inventory', 'customer', 'delivery']); // ⚠️ 12 v1.3 F-1: + delivery
+    expect(StreamTypeSchema.options).toEqual(['order', 'table', 'station', 'stock', 'shift', 'audit', 'hub', 'staff', 'bill', 'inventory', 'customer', 'delivery', 'supplier']); // ⚠️ 12 v1.3 F-1: + delivery; 14 v0.3 F-1: + supplier
   });
 
   it('[13 v1.0 row F-1, Foundation v1.22] customer stream parses: stream_type customer, stream id = customer_id; Zod only', () => {
