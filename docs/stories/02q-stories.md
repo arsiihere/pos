@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | **Draft v0.2, 28 Dec 2026** (hostile review ke baad: `docs/reviews/02q-stories-hostile_run1.md`). Owner ke faisle: `02q-g0.md` (D-1 – D-32). Code `ff9ca44b` pe parkha gaya |
+| Status | **Draft v0.3, 28 Dec 2026** (hostile review ke baad: `docs/reviews/02q-stories-hostile_run1.md`). Owner ke faisle: `02q-g0.md` (D-1 – D-32). Code `ff9ca44b` pe parkha gaya |
 | Shakal | Har story: misaal, rules, "Mukammal jab". Rules ke number spec mein yehi rahenge |
 | Usool | **Guest ke raaste mein koi rukawat nahi** (D-21). System jhoot nahi bolta: jo hua nahi, wo "ho gaya" nahi dikhta |
 
@@ -36,10 +36,12 @@ Lafz: **visit** = ek party ka waqt: pehle scan se table Clean hone tak. Paid ke 
 
 - **R2-1** Wohi items, variants (Half / Full), options, deals aur prices jo order taker ko is branch mein milte hain. Alag menu nahi.
 - **R2-2** Zaban har phone ki apni: English ya Urdu. Dish ka naam jaisa owner ne likha.
-- **R2-3** Photo aur video optional. Na ho to card phir bhi poora. Video khud nahi chalti, dabane pe chalti hai.
+- **R2-3** Photo aur video optional. Na ho to card phir bhi poora. Video teen jagah (D-37): "Aaj ki khaas" khud chalti hai, baghair awaz; dish ke page aur intezar ki screen pe dabane se.
 - **R2-4** Khatam, band (Off), ya waqt se bahar item nazar aaye magar dab na sake: "Khatam", "7 baje se".
 - **R2-5** Kg wala item: "Rs 2,400 / kg · qeemat wazan ke baad". Guest andaza wazan chunta hai (½, 1, 2 kg); kitchen ko wohi dikhe. Asal wazan staff likhta hai, bill usi pe. (D-33)
-- **R2-6** Item ka time sirf jab owner ne on kiya ho (R12-1).
+- **R2-6** Item ka time sirf jab owner ne on kiya ho (R12-1). Ye **is waqt** ka andaza hai: pakne ka waqt aur kitchen ki line, 5 minute tak gol. Kitchen ka hisaab na mile to time nahi dikhta.
+- **R2-8** "Kitne logon ke liye" (maslan 2 – 3) owner item pe likhta hai; na likhe to nahi dikhta.
+- **R2-9** Do template, A aur C; maloomat aur rules dono mein ek jaise (D-35).
 - **R2-7** Har line pe note: owner ke tayar chips dono zabanon mein ("Kam mirch", "Nuts allergy"), aur khula note 80 harf tak. Note kitchen tak **hamesha parhne layak** pohanche, Urdu mein bhi, printer wale station pe bhi. Allergy chip order taker ko bhi dikhe.
 
 **Mukammal jab:** hub ki price aur guest ki price har item pe ek ho; item khatam hone ke baad phones pe 5 second mein "Khatam"; bina photo wale menu mein koi khali dabba na ho.
@@ -194,7 +196,7 @@ Undo ke 5 second mein kuch badal jaye:
 
 ### QR-12. Settings aur table cards
 
-- **R12-1** Har branch: QR on / off; popup; item ka time; promise time; status; phone pe bill aur PDF. Shuru mein: QR off, item time off, promise time off, baqi on.
+- **R12-1** Har branch: QR on / off; popup; item ka time; promise time; status; phone pe bill aur PDF. Shuru mein: QR off, item time off, promise time off, baqi on, template A.
 - **R12-2** QR off karte hi naye order band. Cart ki cheezein bheji nahi jatin, Undo wala order bhi nahi. Bheje hue order aur bill chalte rahein.
 - **R12-3** Table cards ki print: table ka naam, Wi-Fi QR, menu QR, do line hidayat, dono zabanein. Ek table ya sab.
 - **R12-4** Ek table ka QR badla ja sake (card chori ho jaye). Purana foran band.
