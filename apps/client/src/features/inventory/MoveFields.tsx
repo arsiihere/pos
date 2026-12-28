@@ -6,7 +6,7 @@ import { Ico } from '../alerts/ui';
 import { billView, boxesOf, rupees, type BillState } from './bill';
 import type { Line, MoveForm, ReceiveForm } from './draft';
 import { CHUNK, EMPTY_LINE, type FormItem } from './forms';
-import { Field, ItemPicker, Priced, ReasonChips } from './parts';
+import { Field, ItemPicker, Moneyed, Priced, ReasonChips } from './parts';
 import { isolated, lastPrice, unitLabel } from './qty';
 
 // 08 v1.4.4 §8.3 S1a-4, S1a-5 and v1.4.8 §8.7 E5-13, E5-14: the boxes of the Inventory forms, to the approved pictures
@@ -198,11 +198,6 @@ export function GoodsFields({ goods, items, bad, fixed = false, defaultUnit = ()
 /** E5-14: the seller left something, or wrote a little more */
 const roundText = (diff: bigint): string => fill(t(diff < 0n ? 'inventory.bill.round' : 'inventory.bill.round_up'), { money: rs(diff) });
 const rs = (minor: bigint): string => `Rs ${rupees(minor < 0n ? -minor : minor)}`;
-
-/** a line with money in it: each amount whole, in its own direction */
-export function Moneyed({ text }: { text: string }) {
-  return <>{text.split(/(Rs [\d,.]*\d)/).map((x, i) => (i % 2 === 1 ? <bdi key={i} className="inv-price">{x}</bdi> : x))}</>;
-}
 
 function Tint({ tone, state, title, sub, children }: { tone: 'ok' | 'warn'; state: BillState['k']; title: string; sub?: string | undefined; children?: ReactNode }) {
   return (

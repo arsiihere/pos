@@ -2,7 +2,7 @@ import type { InventoryDayResponse, ReceiptWire } from '@pos/events';
 import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { flush, mount, type Mounted } from '../../../test/dom';
-import { setLanguage } from '../../i18n';
+import { setLanguage, t } from '../../i18n';
 import type { Resolution } from '../staff/api';
 import { ShellContext, type Shell } from '../staff/shell/hooks';
 import type { InventoryApi } from './api';
@@ -239,6 +239,25 @@ describe('[08 #80; E5-16, E5-17] Deliveries, and an amount added later', () => {
       m = null;
       window.localStorage.clear();
     }
+  });
+
+  it('QA P5-05: an amount never breaks from its "Rs" or its unit: the saved line, the question', async () => {
+    const cost = (minor: string) => ({ unit_cost_micro: '1', source: 'mwa', display_per: { unit: 'piece', minor } });
+    const hub = fakeHub({ day: [ok(day())], receipts: [missing(veg)], price: [ok({ event_id: 'RVEG', price_event_id: 'P', items: [{ stock_item_id: 'TOMATO', before: cost('1250'), after: cost('1350') }] })] });
+    await render(hub.api);
+    await press('1 delivery has no bill amount');
+    await press('Add amount');
+    setLanguage('ur');
+    type('price.0', '');
+    type('price-note', 'x');
+    m!.click($$('.inv-ft .btn--primary')[0]!);
+    await flush();
+    await flush();
+    expect($('[role="dialog"] h2 .inv-price')!.textContent).toBe('Rs 1,920');
+    m!.click($$('[role="dialog"] button').find((x) => x.textContent === t('inventory.gone.yes'))!);
+    await flush();
+    await flush();
+    expect($('.inv__settled .inv-price')!.textContent).toBe('Rs 13.50 / عدد');
   });
 
   it('a stored amount changed asks why, and one taken away is asked first', async () => {

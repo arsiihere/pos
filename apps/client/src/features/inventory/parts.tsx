@@ -55,11 +55,25 @@ export function Priced({ text, price }: { text: string; price: string }) {
 }
 
 /** S1a-8: the state of the last send, in words. */
+/** a line with money in it: each amount whole, in its own direction; with "/ unit" it keeps the line's order (QA P5-05) */
+export function Moneyed({ text }: { text: string }) {
+  return (
+    <>
+      {text.split(/(Rs [\d,.]*\d(?: ?\/ ?[^\s.,،۔]+)?)/).map((x, i) => {
+        if (i % 2 === 0) return x;
+        return x.includes('/') ? <span key={i} className="inv-price">{x}</span> : <bdi key={i} className="inv-price">{x}</bdi>;
+      })}
+    </>
+  );
+}
+
 export function StateLine({ tone, text, className }: { tone: 'ok' | 'danger' | 'warn'; text: string; className?: string }) {
   return (
     <div className={`msg c-${tone} inv__msg${className === undefined ? '' : ` ${className}`}`} role={tone === 'danger' ? 'alert' : 'status'}>
       <Ico name={tone === 'ok' ? 'checkc' : 'warn'} />
-      <span>{text}</span>
+      <span>
+        <Moneyed text={text} />
+      </span>
     </div>
   );
 }
@@ -211,7 +225,9 @@ export function FormDialog({
       <Dialog sheet={shell.phone || shell.portrait} labelledBy={id} onClose={close} className="dlg--w inv-dlg">
         <div className="dlg__h">
           <div className="dlg__t">
-            <h2 id={id}>{title}</h2>
+            <h2 id={id}>
+              <Moneyed text={title} />
+            </h2>
           </div>
           <CloseX onClose={close} />
         </div>
@@ -393,7 +409,7 @@ export function AskDialog({ title, text, yes, back, disabled = false, onYes, onB
         </button>
       }
     >
-      {text !== undefined && <p className="inv-dlg__p">{text}</p>}
+      {text !== undefined && <p className="inv-dlg__p"><Moneyed text={text} /></p>}
     </FormDialog>
   );
 }
