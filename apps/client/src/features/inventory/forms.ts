@@ -58,6 +58,7 @@ export function valueAt(f: OpenForm | null, at: string): string | null {
   if (f.kind === 'undo') return at === 'undo-note' ? f.note : valueAt(f.correct, at);
   if (f.kind === 'price') return at === 'price-note' ? f.note : valueAt(f.goods, at);
   if (f.kind === 'bill') return valueAt(f.goods, at);
+  if (at === 'amounts') return f.kind === 'receive' ? JSON.stringify([f.total ?? '', ...f.lines.map((l) => [l.price, l.rate ?? ''])]) : null; // QA P5-01: any of them
   if (at === 'total') return f.kind === 'receive' ? (f.total ?? '') : null;
   if (at === 'reason') return f.kind === 'waste' ? f.reason : null;
   if (at === 'note') return f.kind === 'waste' ? `${f.reason} ${f.note}` : null;
@@ -193,7 +194,7 @@ export function buildPrice(f: PriceForm, confirm: ReadonlySet<string>): Built<{ 
   if (r.bill_total_minor !== null && total !== r.bill_total_minor) changed = true;
   const rounded = g.payload.rounded === true;
   const bill = total !== r.bill_total_minor || (lines.length === 0 && rounded !== r.rounded);
-  if (lines.length === 0 && !bill) return { ok: false, error: t('inventory.price.nothing'), at: 'price.0' };
+  if (lines.length === 0 && !bill) return { ok: false, error: t('inventory.price.nothing'), at: 'amounts' };
   if (changed && f.note.trim() === '') return { ok: false, error: t('inventory.undo.note_missing'), at: 'price-note' };
   return {
     ok: true,

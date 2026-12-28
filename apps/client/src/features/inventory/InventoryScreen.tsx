@@ -941,7 +941,7 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
   // S1b-12: v1.4.4 sent this same form and got no answer
   const oldSent = (f: OpenForm | null) => f !== null && f.sent !== undefined && f.sent === bare(f);
   const formMsg = shown?.text ?? (oldSent(onTop) ? t('inventory.entry.old_sent') : null);
-  const badBox = shown?.at ?? null;
+  const badBox = shown?.at === 'amounts' ? 'price.0' : (shown?.at ?? null);
 
   /** the foot of a delivery's form: its line, Cancel, Save (E5-14) */
   const goodsFoot = (f: OpenForm, goods: ReceiveForm, items: readonly FormItem[], add: boolean, change: (g: ReceiveForm) => void, cancel: () => void, save: () => void) => (

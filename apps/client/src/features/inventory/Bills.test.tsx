@@ -191,6 +191,25 @@ describe('[08 #80; E5-16, E5-17] Deliveries, and an amount added later', () => {
     expect($$('[data-receipt]'), 'back in the list').toHaveLength(2);
   });
 
+  it('QA P5-01: "Type the amount or the bill total." goes when the total, or the amount of any item, is typed', async () => {
+    const two = receipt({ event_id: 'R2', lines: [receiptLine({ line_no: 1 }), receiptLine({ line_no: 2, stock_item_id: 'ONION', name: 'Onions' })] });
+    for (const [box, text] of [['total', '4,650'], ['price.1', '900'], ['rate.0', '720']] as const) {
+      const hub = fakeHub({ day: [ok(day())], receipts: [missing(two)] });
+      await render(hub.api);
+      await press('1 delivery has no bill amount');
+      await press('Add amount');
+      await press('Save');
+      expect(m!.text()).toContain('Type the amount or the bill total.');
+      expect(field('price.0').getAttribute('aria-invalid')).toBe('true');
+      type(box, text);
+      expect(m!.text(), box).not.toContain('Type the amount or the bill total.');
+      expect(field('price.0').getAttribute('aria-invalid'), box).toBeNull();
+      m!.unmount();
+      m = null;
+      window.localStorage.clear();
+    }
+  });
+
   it('a stored amount changed asks why, and one taken away is asked first', async () => {
     const hub = fakeHub({ day: [ok(day())], receipts: [missing(veg)] });
     await render(hub.api);
