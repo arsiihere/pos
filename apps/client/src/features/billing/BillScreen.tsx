@@ -243,7 +243,8 @@ function TotalsTable({
   );
 }
 
-function blockText(b: BillBlock, bill: BillView, split: BillViewSplit, dues: SplitDues | null): string {
+/** ⚠️ 05 v1.0.105 PC-1: exported — the desk says a bill's blocks in the same words */
+export function blockText(b: BillBlock, bill: Pick<BillView, 'lines' | 'currency'>, split: Pick<BillViewSplit, 'split_no' | 'balance_minor'>, dues: SplitDues | null): string {
   const code = bill.currency.code;
   const nameOf = (id: string) => bill.lines.find((l) => l.order_item_id === id)?.name ?? '';
   const ids = Array.isArray(b.details['order_item_ids']) ? (b.details['order_item_ids'] as string[]) : [];
