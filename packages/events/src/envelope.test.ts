@@ -54,7 +54,7 @@ describe('envelope', () => {
     expect(parsed.success).toBe(true);
     expect(parsed.success && parsed.data.stream_type).toBe('customer');
     expect(StreamTypeSchema.options).toContain('customer');
-    expect(StreamTypeSchema.options.at(-1)).toBe('delivery'); // ⚠️ 12 v1.3 F-1: delivery is now last
+    expect(StreamTypeSchema.options.at(-1)).toBe('supplier'); // ⚠️ 14 v0.3 F-1: supplier is now last
   });
 
   it('[F §4.1] PosCommandSchema requires command_id and device_id', () => {
