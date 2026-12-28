@@ -16,6 +16,14 @@ Method: `docs/plans/02q-loop.md`. The lead writes this file until `READY FOR QA`
 | 7. Suggestions | – |
 | 8. PDF, report | – |
 
+## QA kit (the fixer writes this part)
+
+**KIT READY, Phase 1, 29 Dec 2026. Tested commit: `11ff8bc0126e`** (later commits on the branch are docs only until the next RESTART READY). Bugs: none yet. Decisions: none yet.
+
+- The kit is outside the repo, started as `pos-qa kit ...`; README in its folder. "Guest opens a table" is a stand-in: it calls `openSeatingForGuest` and `submitRound` inside the hub.
+- Checked: the six devices, the owner app, the frames, a guest's table with the round in the kitchen and on paper, "I'll take it" with its answer lost, one device cut and back, reset, hub-stop and hub-start, next-day, a restart with its data.
+- An order left unfinished overnight leaves the kitchen screen: the product's own rule (03a §3.3, abandoned), not a fault.
+
 Server: created 29 Dec 2026; next the sign-ins (`docs/runbooks/qr-server.md` §2). Open Decisions: none. Later: –
 
 ## Phase 1: what is done and what is open
