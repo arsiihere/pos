@@ -11,7 +11,9 @@ Method: `docs/plans/08e-loop.md`. Lane `lane-05/inventory-08e`. The lead writes 
 | 3. S-2, S-3, S-9 any item counted and received | DONE, on `main` |
 | 4. S-4 day close reminds about the count | DONE, on `main` |
 | 5. S-5, S-7 bill total, late amount, wrong rate | READY FOR QA |
-| 6 – 11 | not started |
+| 6. S-6 the delivery's rate against the set price | spec v1.4.9 READY, pictures 30 – 34 approved by the owner 2026-12-28 (`docs/design/08e/phase-6/`), the supplier's name is shown without a phone number; the build starts when Phase 5 is on `main` |
+| 7. N-3 suppliers and khata | the owner's decisions are in `docs/stories/14-suppliers-khata-g1-decisions.md` (every name, date and amount in it is invented); the stories are being attacked, then spec, then pictures |
+| 8 – 11 | not started |
 
 ## Phase 5: DONE list
 
@@ -52,7 +54,7 @@ Method: `docs/plans/08e-loop.md`. Lane `lane-05/inventory-08e`. The lead writes 
   - 26b "Chicken was not counted on 9 Dec" goes when that item is taken out, as P5-01 (E5-20).
 - **`ce066b596` in the kit** (`gate` 52233636121, `lane-e2e` 52233636104 green): QA CLOSED P5-12 and P5-13, 26b passes; **QA's full round is done** (scenarios 1 to 31, own 32 to 54): one new bug, P5-14, and one question, D-9.
 - **Fourth push, 2026-12-28: P5-14, class A, MINOR.** The red line and box go when the unit is put right, in Receive, Transfer in, Waste and a correction (S1a-8).
-- **Class B, OPEN, for the owner: D-9.** A person with "Receive stock: Never" has no "Add amount" (E5-5), but may Undo a delivery and type amount and quantity under "Enter the correct amount" (S19 / S1b-2 ask for the undo right only); the delivery then stands in that person's name. (a) A correction of a delivery only for who may receive, Undo alone for all as today (QA's recommendation); (b) as it is. The app does what the spec says today; nothing is built before the answer.
+- **Class B: D-9, ANSWERED by the owner 2026-12-28, (a).** Their words: "only a person who may receive stock can correct a delivery's amount or quantity. Undo alone stays as it is today." The rule is **E5-21** in `08_Inventory_Costing_Spec_v1.4.8.md` (S19, test #82a): `ReverseInventoryEntry` with a `replacement` of a delivery or a transfer also needs `receive-stock`, own entry too, else `403 PERMISSION_DENIED { reason: 'may_not_receive' }`; the screen does not show "Enter the correct amount" to that person there. Undo alone and a waste correction do not change. **The fixer builds it**, a failing test first (hub and client), then CI, the kit, and QA re-tests it with Nida and does the last round.
 
 ## Phase 4: DONE list
 
