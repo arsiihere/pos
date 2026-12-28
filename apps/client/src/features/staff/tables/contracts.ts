@@ -165,7 +165,7 @@ export interface CallWaiterPayload extends SeatingRef {
 }
 export type CallWaiterResult = { alert_id: string; repeated: true } | { alert_id: string; repeated: false; recipients: number };
 
-/** 02a §6.1–§6.14: the 13 commands and the two queries (`api.ts` createTablesApi). */
+/** 02a §6.1–§6.14 and 02q §6.4: the 14 commands and the two queries (`api.ts` createTablesApi). */
 export interface TablesApi {
   openTable(p: OpenTablePayload): Promise<HubResult<OpenTableResult>>;
   touchTableLock(p: SeatingRef): Promise<HubResult<{ touched: boolean }>>;
@@ -174,6 +174,8 @@ export interface TablesApi {
   markTableOrdering(p: { table_id: string; on: boolean }): Promise<HubResult<{ ordering: boolean; staff_id?: string }>>;
   forceReleaseTableLock(p: ForceReleasePayload): Promise<HubResult<{ released: boolean }>>;
   takeOverTable(p: SeatingRef): Promise<HubResult<{ changed: boolean }>>;
+  /** 02q §6.4: "I'll take it" on a table of nobody */
+  claimTable(p: SeatingRef): Promise<HubResult<{ holder_staff_id: string }>>;
   forceMoveTable(p: ForceMovePayload): Promise<HubResult<{ changed: boolean }>>;
   requestTableHandover(p: HandoverPayload): Promise<HubResult<{ alert_id: string }>>;
   moveTable(p: MoveTablePayload): Promise<HubResult<{ primary_table_id: string }>>;

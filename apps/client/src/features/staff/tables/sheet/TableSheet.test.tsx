@@ -296,6 +296,31 @@ describe('[02a §8 Table sheet] table sheet', () => {
     expect(calls.filter((c) => c.name === 'tableMap').length).toBeGreaterThan(before);
   });
 
+  it("[02q §3.5 H-2] nobody's table: the title says so, I'll take it sends ClaimTable and reads the map again", async () => {
+    const nobody = tile({ holder: { staff_id: 'unclaimed', name: null }, joined_table_names: ['F4'] });
+    const { shell, calls } = fakeShell({ maps: [mapOf([nobody])], answers: { claimTable: [{ ok: true, data: { holder_staff_id: ME } }] } });
+    await render(shell);
+    expect(m.text()).toContain("Nobody's table");
+    const before = calls.filter((c) => c.name === 'tableMap').length;
+    m.click(m.button("I'll take it"));
+    await flush();
+    expect(calls.find((c) => c.name === 'claimTable')?.payload).toEqual({ table_id: 'TB4', seating_id: 'S1' });
+    expect(calls.filter((c) => c.name === 'tableMap').length).toBeGreaterThan(before);
+    expect(calls.some((c) => c.name === 'openTable')).toBe(false);
+  });
+
+  it('[02q §3.5 H-2] somebody was faster: the toast names him', async () => {
+    const nobody = tile({ holder: { staff_id: 'unclaimed', name: null }, joined_table_names: ['F4'] });
+    const { shell } = fakeShell({
+      maps: [mapOf([nobody])],
+      answers: { claimTable: [{ ok: false, error: { kind: 'api', status: 409, code: 'TABLE_ALREADY_CLAIMED', details: { table_id: 'TB4', staff_id: 'ST-BIL', name: 'Bilal' } } }] },
+    });
+    await render(shell);
+    m.click(m.button("I'll take it"));
+    await flush();
+    expect(toast(shell)).toBe('Bilal has taken F4');
+  });
+
   it('[02a §8 Open] two quick taps send one OpenTable (review #161)', async () => {
     let release: (v: unknown) => void = () => {};
     const { shell, calls } = fakeShell({});

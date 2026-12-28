@@ -1292,6 +1292,12 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'tables.flag.call_sent': 'بلایا · {n} منٹ',
   'tables.flag.archived': 'آرکائیو',
   'sheet.your_table': 'آپ کی میز',
+  // 02q §3.5 — drafts, native read pending
+  'tables.nobody': 'کوئی نہیں',
+  'tables.nobodys': 'یہ میز کسی کی نہیں',
+  'sheet.claim': 'یہ میز میں لیتا ہوں',
+  'tables.err.TABLE_ALREADY_CLAIMED': '{table} اب {name} کے پاس ہے',
+  'audit.reason.claimed': 'آرڈر ٹیکر نے لی (فون کا آرڈر)',
   'sheet.take_order': 'آرڈر لیں',
   'sheet.add_items_round': 'آئٹم شامل · راؤنڈ {n}',
   // owner 2026-12-05 (GAPS DN-G32): the owner's Urdu

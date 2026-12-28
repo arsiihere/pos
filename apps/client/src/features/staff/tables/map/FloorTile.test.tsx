@@ -366,6 +366,11 @@ describe('[02a v1.1.16 §8, #91] a queued command dropped as TABLE_SEATING_CHANG
 });
 
 describe('[05 v1.0.68 QA11 NIT] no "ordering" on a paid table', () => {
+  it("[02q §8.2] a table that a guest's order opened and nobody has taken says Nobody's table", async () => {
+    const { tileWho } = await import('./FloorTile');
+    expect(tileWho(tile({ holder: { staff_id: 'unclaimed', name: null } }), ME.staff_id)).toEqual({ text: "Nobody's table", me: false, lock: false });
+  });
+
   it('a lock left from before the payment names nobody once the table is paid (NEEDS_CLEANING)', async () => {
     const { tileWho } = await import('./FloorTile');
     const lock = { staff_id: BILAL.staff_id, name: 'Bilal', mine: false } as unknown as MapTile['lock'];

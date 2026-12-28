@@ -29,6 +29,7 @@ import { TakeOver } from '../dialogs/TakeOver';
 import { tableErrorKey } from '../errors';
 import { routeFloor } from '../map/filters';
 import { pageMapStore } from '../map/map-store';
+import { holderName as holderNameOf } from '../nobody';
 import { paidState } from '../paid-state';
 import { faceText, tileFace, type TileFaceKind } from '../map/FloorTile';
 import { billHold } from './bill-hold';
@@ -299,7 +300,7 @@ export function TableSheet({ table_id, seating_id }: TableSheetProps) {
   const code = tile.joined_table_names.length > 1 ? tile.joined_table_names.join(' + ') : tile.name;
   /** the seating this sheet shows (T18): always the drawn tile's (null = free → OpenTable opens a new one) */
   const seat = tile.seating_id;
-  const holderName = tile.holder?.name ?? '';
+  const holderName = holderNameOf(tile);
   const ref: SeatingRef | null = seat === null ? null : { table_id, seating_id: seat };
   const seatingTiles = tile.seating_id === null ? [tile] : all.filter((x) => x.seating_id === tile.seating_id);
   const seats = seatingTiles.reduce((n, x) => n + (x.seats ?? 0), 0);
@@ -312,6 +313,11 @@ export function TableSheet({ table_id, seating_id }: TableSheetProps) {
     if (error.kind === 'api' && error.code === 'TABLE_SEATING_CHANGED') {
       toast('tables.changed', 'info');
       void refresh();
+      return;
+    }
+    if (error.kind === 'api' && error.code === 'TABLE_ALREADY_CLAIMED') {
+      const name = error.details['name'];
+      toasts.show({ text: fill(t('tables.err.TABLE_ALREADY_CLAIMED'), { name: typeof name === 'string' ? name : t('lock.someone'), table: code }), tone: 'info' });
       return;
     }
     if (error.kind === 'api' && error.code === 'TABLE_ALREADY_LOCKED') {
@@ -393,6 +399,12 @@ export function TableSheet({ table_id, seating_id }: TableSheetProps) {
     if (opened !== null) navigate(orderHref('dine_in', opened.seating_id, routeFloor(hash) ?? null, table_id));
   }
 
+  /** 02q §3.5 H-2: the sheet stays open and reads the map again: the table is mine, or somebody was faster. */
+  async function claim(shown: SeatingRef): Promise<void> {
+    await run(() => tables.claimTable(shown));
+    void refresh();
+  }
+
   /** TakeOverTable for the seating the dialog showed, then OpenTable for it; the sheet re-reads at once so a failed
    * open still shows the table as mine (a retry answers `changed: false`). */
   async function takeOver(shown: SeatingRef): Promise<void> {
@@ -436,6 +448,9 @@ export function TableSheet({ table_id, seating_id }: TableSheetProps) {
       case 'add_items':
         if (model.ownElsewhere) setDialog({ kind: 'own' });
         else void openHere();
+        return;
+      case 'claim':
+        if (ref !== null) void claim(ref);
         return;
       case 'take_over':
         if (ref !== null) setDialog({ kind: 'takeover', name: holderName, seating: ref });
@@ -492,6 +507,8 @@ export function TableSheet({ table_id, seating_id }: TableSheetProps) {
         return a.busy === true && model.lockedBy !== null
           ? fill(t('sheet.take_order_busy'), { name: model.lockedBy.name })
           : fill(t('sheet.add_items_round'), { n: String(tile.live_order_count + 1) });
+      case 'claim':
+        return t('sheet.claim');
       case 'take_over':
         return fill(t('sheet.take_over_from'), { name: tile.holder?.name ?? '' });
       case 'mark_clean':
@@ -565,9 +582,11 @@ export function TableSheet({ table_id, seating_id }: TableSheetProps) {
       ? t('sheet.your_table')
       : model.title.kind === 'theirs'
         ? fill(t('sheet.their_table'), { name: model.title.name })
-        : model.title.kind === 'clean'
-          ? t('sheet.clean_title')
-          : t('tables.state.free');
+        : model.title.kind === 'nobody'
+          ? t('tables.nobodys')
+          : model.title.kind === 'clean'
+            ? t('sheet.clean_title')
+            : t('tables.state.free');
   const minutes = tile.opened_at === null ? null : Math.max(0, Math.floor((clock.nowMs() - tile.opened_at) / 60_000));
 
   // ⚠️ 02a v1.1.15 §8 DN-22: the U3 sheet for a seated seating. ⚠️ 02a v1.1.18 DN-48 (QA12-1): a paid seating keeps it

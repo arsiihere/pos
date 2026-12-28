@@ -1,4 +1,5 @@
 import type { TableState } from '@pos/domain';
+import { isNobodys } from '../nobody';
 import type { ReactNode } from 'react';
 import { t, type MessageKey } from '../../../../i18n';
 import { fill } from '../../../../i18n/en';
@@ -268,6 +269,7 @@ export function tileWho(tile: MapTile, staffId: string | null): { text: string; 
   if (tile.state === 'FREE' && o !== null && !o.mine && o.staff_id !== staffId) return { text: fill(t('dn.t.ordering'), { name: o.name ?? '' }), me: false, lock: true };
   if (tile.holder === null) return null;
   if (tile.holder.staff_id === staffId) return { text: t('dn.t.you'), me: true, lock: false };
+  if (isNobodys(tile)) return { text: t('tables.nobodys'), me: false, lock: false }; // 02q §8.2
   return { text: tile.holder.name ?? '', me: false, lock: false };
 }
 

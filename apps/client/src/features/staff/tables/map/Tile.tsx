@@ -1,4 +1,5 @@
 import type { TableState } from '@pos/domain';
+import { isNobodys } from '../nobody';
 import type { ReactNode } from 'react';
 import { t } from '../../../../i18n';
 import { fill } from '../../../../i18n/en';
@@ -247,7 +248,7 @@ export function Tile({ tile, staffId, nowMs, utcOffsetMs = 0, late, waiting = fa
   const label = [
     name,
     word,
-    tile.holder?.name ?? null,
+    isNobodys(tile) ? t('tables.nobodys') : (tile.holder?.name ?? null),
     number,
     tile.party_size === null ? null : `${tile.party_size}`,
     tile.lock === null || tile.state === 'NEEDS_CLEANING' ? null : `${tile.lock.name ?? ''}`, // ⚠️ 05 v1.0.68 QA11 NIT: none on a paid table
@@ -270,7 +271,7 @@ export function Tile({ tile, staffId, nowMs, utcOffsetMs = 0, late, waiting = fa
               {initialOf(tile.assignee)}
             </span>
           )}
-          {tile.holder !== null && <span className={`tav${holderMe ? ' tav--me' : ''}`}>{initialOf(tile.holder)}</span>}
+          {tile.holder !== null && !isNobodys(tile) && <span className={`tav${holderMe ? ' tav--me' : ''}`}>{initialOf(tile.holder)}</span>}
         </span>
       </span>
       <span className={`tt__n${tile.joined_table_names.length > 1 ? ' j' : ''}`}>{name}</span>

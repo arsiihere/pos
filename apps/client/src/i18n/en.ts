@@ -2355,6 +2355,11 @@ export const en = {
   'tables.mine_empty': 'You have no tables right now.',
   'sheet.your_table': 'Your table',
   'sheet.their_table': "{name}'s table",
+  // 02q §3.5: a table that a guest's order opened and nobody has taken yet
+  'tables.nobody': 'Nobody',
+  'tables.nobodys': "Nobody's table",
+  'sheet.claim': "I'll take it",
+  'tables.err.TABLE_ALREADY_CLAIMED': '{name} has taken {table}',
   'sheet.open_for': 'Open {n} min',
   'sheet.since': 'since {time}',
   'sheet.take_order': 'Take order',

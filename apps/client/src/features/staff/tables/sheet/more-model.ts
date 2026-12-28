@@ -1,5 +1,6 @@
 import type { MessageKey } from '../../../../i18n';
 import type { Permissions } from '../../shell/permissions';
+import { isNobodys } from '../nobody';
 import type { MapTile } from '../contracts';
 
 // ⚠️ 02a v1.1.16 §8 More (DN-23, frame SheetMore; review H-7, H-8, H-17): the rows of the More sheet, always in this
@@ -56,7 +57,7 @@ export function moreRows({ tile, me, perms, online, canCancel }: MoreInput): Mor
   else if (force && !mine) row('give', null, { give: 'force' });
   if (takeOrder) row('call');
   if (perms.allowed('clean-table')) {
-    const theirs = !mine && !force ? { key: 'dn.mo.theirs' as const, name: tile.holder?.name ?? '' } : null;
+    const theirs = !mine && !force && !isNobodys(tile) ? { key: 'dn.mo.theirs' as const, name: tile.holder?.name ?? '' } : null;
     row('guests_left', hasOrders ? { key: 'dn.mo.release_s' } : theirs);
   }
   // a seating with no order: nothing to cancel (Guests left frees it)
