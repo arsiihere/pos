@@ -2,7 +2,7 @@
 
 Method: `docs/plans/02q-loop.md`. The lead writes this file until `READY FOR QA`; the fixer adds the kit's state with every push until `READY FOR MERGE`.
 
-**State: READY FOR QA. Phase 1.** From now only the fixer pushes code; the server was created on 29 Dec 2026, sign-ins open (owner's yes to the phases, 28 Dec 2026).
+**State: READY FOR QA. Phase 1.** From now only the fixer pushes code; the server was created on 29 Dec 2026, sign-ins done (owner's yes to the phases, 28 Dec 2026).
 
 | Phase | State |
 |---|---|
@@ -48,4 +48,4 @@ Server: created 29 Dec 2026; next the sign-ins (`docs/runbooks/qr-server.md` §2
 - Phase 3: `submitRound` gets the guest fields and its own name in the log.
 - Before the first install: an older hub build does not know the new events, so an update that is rolled back after the first QR event cannot read its log. To be answered with 10's rollback rules.
 
-**CI:** the lead's session may not start or re-run a workflow (GitHub answers 403), and a push to this branch starts none by design. The owner starts `gate` and `lane-e2e` by hand on this branch; the fixer's sign-in on the server can.
+**CI:** the lead's session may not start or re-run a workflow (GitHub answers 403), and a push to this branch starts none by design. The owner starts `gate` and `lane-e2e` by hand on this branch; the fixer may not either (`.claude/settings.json` denies it on purpose).
