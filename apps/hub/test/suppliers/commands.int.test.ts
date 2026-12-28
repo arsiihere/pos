@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { hubBilling } from '../../src/billing/defaults';
 import { resetFiscalAdapters } from '../../src/billing/fiscal/port';
 import { linesOf } from '../../src/suppliers/reads';
+import { undoFor } from '../../src/suppliers/undo-rules';
 import { currentConfigEntry, swapBranchConfig } from '../../src/sync/branch-config-holder';
 import { answer, post, type Reply, type Who } from '../billing/fixtures';
 import { closeSheetDay, openNextSheetDay, startSheetKit, SX, type SheetKit } from '../inventory/fixtures/sheet';
@@ -101,7 +102,7 @@ describe('receiving (P-19, P-15, P-14)', () => {
     await good(owner('A', 5_000, { confirm_advance: true }));
     await good(goods(9_500, { supplier_id: 'A', settle: 'counter' }));
     const r = await get<SuppliersToPayResponse>('suppliers-to-pay');
-    expect(r.suppliers).toMatchObject([{ balance_minor: 4_500, bills: [{ kind: 'delivery', date: r.today, amount_minor: 9_500, open_minor: 4_500, advance_minor: 5_000 }] }]);
+    expect(r.suppliers).toMatchObject([{ bills: [{ kind: 'delivery', date: r.today, amount_minor: 9_500, open_minor: 4_500, advance_minor: 5_000 }] }]);
   });
 
   it('owner paid: an advance they hold comes off first', async () => {
@@ -387,5 +388,138 @@ describe('the day (P-46)', () => {
     await good(undo(entry_id, { correct: { supplier_id: 'A', amount_minor: 9_000, seen_seq: seen('A') } }));
     expect((await x()).suppliers).toMatchObject({ counter_minor: 0, put_right: [{ from_minor: 9_500, to_minor: 9_000 }], owed_minor: 31_000 });
     expect(z()).toEqual(closed);
+  });
+});
+
+describe('what the review of 7A found', () => {
+  const change = (receipt_event_id: string, supplier_id: string, more: Record<string, unknown> = {}) => send('change-delivery-supplier', 'ChangeDeliverySupplier', { receipt_event_id, supplier_id, note: 'it was theirs', ...more });
+  const reduce = (bill_id: string, amount_minor: number, reason = 'sent_back') => send('reduce-supplier-bill', 'ReduceSupplierBill', { bill_id, amount_minor, reason, date: kit.business_date, note: 'x' });
+
+  it('[T-12, P-44] the Cash desk hears the marked bills, never what is owed in all', async () => {
+    await good(bill('A', 469_000));
+    await good(goods(4_000, { supplier_id: 'A', settle: 'counter' }));
+    const r = await get<SuppliersToPayResponse>('suppliers-to-pay');
+    expect(r.suppliers[0]!.bills).toMatchObject([{ open_minor: 4_000 }]);
+    expect(JSON.stringify(r)).not.toMatch(/balance|469000|473000/);
+  });
+
+  it('[P-24] the Cash desk hears why a request came back, and whose it is while it waits', async () => {
+    await good(goods(22_000, { supplier_id: 'A', settle: 'counter' }));
+    const { pending } = (await good(pay('A', 22_000))) as unknown as { pending: { alert_id: string } };
+    expect((await get<SuppliersToPayResponse>('suppliers-to-pay')).suppliers).toMatchObject([{ waiting: { requester_staff_id: kit.manager.staffId }, last_refused: null }]);
+    await answer(kit.hub, kit.owner, pending.alert_id, 'reject');
+    expect((await get<SuppliersToPayResponse>('suppliers-to-pay')).suppliers).toMatchObject([{ waiting: null, last_refused: { why: 'declined', amount_minor: 22_000 } }]);
+    await good(pay('A', 5_000));
+    expect((await get<SuppliersToPayResponse>('suppliers-to-pay')).suppliers).toMatchObject([{ last_refused: null }]);
+  });
+
+  it('[P-24] why a request ended does not change when the shift closes', async () => {
+    const { entry_id } = await good(bill('A', 22_000));
+    await good(pay('A', 22_000, { bill_ids: [entry_id] }));
+    await good(undo(entry_id!));
+    const why = async () => (await statement('A')).last_refused?.why;
+    expect(await why()).toBe('changed');
+    await closeSheetDay(kit);
+    expect(await why()).toBe('changed');
+  });
+
+  it('[P-34, T-15] a phone number typed with the name is cut; only a number is no name', async () => {
+    expect(await good(send('add-supplier', 'AddSupplier', { name: 'Ali 0300 1234567' }))).toMatchObject({ name: 'Ali' });
+    expect(await code(send('add-supplier', 'AddSupplier', { name: '0300-1234567' }))).toBe('VALIDATION_FAILED');
+    expect(db().prepare("SELECT group_concat(payload) FROM events WHERE event_type = 'SupplierAdded'").pluck().get()).not.toContain('123');
+  });
+
+  it('[P-22] the reports name the category', async () => {
+    await good(bill('A', 9_500));
+    await good(pay('A', 9_500));
+    const x = await get<{ report: { petty_cash: Array<{ category_name: string }> } }>('x-report', kit.owner);
+    expect(x.report.petty_cash.map((p) => p.category_name)).toContain('Supplier payment');
+    expect(JSON.stringify(x)).not.toContain('supplier_payment');
+  });
+
+  it('[P-7a, P-39] a reduction shows the bill after it, and undone it keeps its own words', async () => {
+    const { bill_id } = await good(goods(9_000, { supplier_id: 'A', settle: 'later' }));
+    const { entry_id } = await good(reduce(bill_id!, 1_000));
+    expect(lineOf('A', 'reduced')).toMatchObject({ debt_minor: -1_000, amount_minor: 8_000 });
+    await good(undo(entry_id!));
+    expect(lineOf('A', 'undone')).toMatchObject({ reason: 'sent_back', debt_minor: 1_000, amount_minor: 9_000 });
+  });
+
+  it('[P-21] the mark goes with a delivery to its right supplier; a paid one comes unmarked', async () => {
+    const marked = async () => (await get<SuppliersToPayResponse>('suppliers-to-pay')).suppliers.map((s) => s.supplier_id);
+    const one = await good(goods(4_000, { supplier_id: 'A', settle: 'counter' }));
+    await good(change(one.bill_id!, 'B'));
+    expect(await marked()).toEqual(['B']);
+    const two = await good(goods(5_000, { supplier_id: 'A', settle: 'counter' }));
+    await good(pay('A', 5_000, { bill_ids: [two.bill_id] }));
+    await good(change(two.bill_id!, 'B'));
+    expect((await get<SuppliersToPayResponse>('suppliers-to-pay')).suppliers).toMatchObject([{ supplier_id: 'B', bills: [{ open_minor: 4_000 }] }]);
+  });
+
+  it('[P-7] a day that does not exist is refused', async () => {
+    expect(await code(bill('A', 100, { date: '2023-02-31' }))).toBe('VALIDATION_FAILED');
+  });
+
+  it('[P-14] until the old balance is entered, the page has every bill, also an older paid one', async () => {
+    await good(bill('A', 700, { date: '2023-01-02' }));
+    await good(owner('A', 700));
+    const today = kit.business_date;
+    expect((await statement('A', today, today)).bills).toMatchObject([{ date: '2023-01-02', open_minor: 0 }]);
+    await good(send('enter-opening-balance', 'EnterOpeningBalance', { supplier_id: 'A', bills: [], advance_minor: 1 }));
+    expect((await statement('A', '2023-02-01', '2023-02-02')).bills).toEqual([]);
+  });
+});
+
+describe('the cases that were not tested yet', () => {
+  it('[T-4] the limit is over two bills and two people of the day', async () => {
+    await good(bill('A', 50_000));
+    await good(bill('A', 40_000, { what: 'Coal' }));
+    expect(await good(pay('A', 6_000))).not.toHaveProperty('pending');
+    // the same day, that shift is somebody else's
+    db().prepare("UPDATE shifts SET staff_id = 'S_ELSE' WHERE staff_id = ? AND state = 'open'").run(kit.manager.staffId);
+    await good(send('open-shift', 'OpenShift', { float_minor: 0, as_drawer: false }));
+    await good(send('record-petty-cash', 'RecordPettyCash', { kind: 'in', amount_minor: 9_000, category_id: 'other' }));
+    expect(await good(pay('A', 5_000))).toHaveProperty('pending');
+  });
+
+  it('[T-5] withdrawn: nothing is written, the page says so, and the next one may be asked', async () => {
+    await good(bill('A', 50_000));
+    const { pending } = (await good(pay('A', 22_000))) as unknown as { pending: { alert_id: string } };
+    await good(send('withdraw-request', 'WithdrawRequest', { alert_id: pending.alert_id }));
+    expect(await statement('A')).toMatchObject({ balance_minor: 50_000, waiting: null, last_refused: { why: 'withdrawn' } });
+    expect(await good(pay('A', 22_000))).toHaveProperty('pending');
+  });
+
+  it('[T-5] the shift closed under it: nothing is written, and that is the reason said', async () => {
+    await good(bill('A', 50_000));
+    await good(pay('A', 22_000));
+    await closeSheetDay(kit);
+    expect(await statement('A')).toMatchObject({ balance_minor: 50_000, waiting: null, last_refused: { why: 'shift_closed' } });
+  });
+
+  it.each([
+    ['their own in the open shift', {}, [], 'drawer'],
+    ['handed over', { shift_staff_id: 'NEXT' }, [], null],
+    ['approved', { approved: true }, [], null],
+    ['the shift is over', { shift_state: 'closed' }, [], null],
+    ['of another person, by who closes shifts for others', { shift_staff_id: 'NEXT' }, ['close-shift-for-others'], 'drawer'],
+    ['after the shift, by them', { shift_state: 'closed' }, ['close-shift-for-others'], 'page'],
+    ['the owner paid', { source: 'owner', shift_id: null }, [], null],
+    ['the owner paid, by who keeps the suppliers', { source: 'owner', shift_id: null }, ['manage-suppliers'], 'page'],
+  ])('[T-6] who may take a payment back: %s', (_, f, rights, want) => {
+    const has = ['record-petty-cash', ...rights];
+    const directory = { resolve: (_s: string, p: string) => ({ grant: has.includes(p) ? 'allowed' : 'not_granted' }) } as never;
+    expect(undoFor(directory, 'ME', { source: 'counter', approved: false, shift_id: 'SH', shift_state: 'open', shift_staff_id: 'ME', ...f })).toBe(want);
+  });
+
+  it('[T-9, P-14] a bill of a counted day, written after the opening: not onto that page', async () => {
+    const { business_day_id } = kit;
+    await good(send('record-count', 'RecordCount', { entries: [{ stock_item_id: SX.beef, qty: { unit_name: 'g', qty_num: 100 }, is_estimated: false }] }, kit.storeKeeper));
+    await closeSheetDay(kit);
+    await openNextSheetDay(kit);
+    useConfig({});
+    await good(send('enter-opening-balance', 'EnterOpeningBalance', { supplier_id: 'A', bills: [{ date: '2023-01-02', amount_minor: 900 }] }));
+    expect(await code(goods(700, { supplier_id: 'A', settle: 'later', counted_day_id: business_day_id }))).toBe('SUPPLIER_BILL_IN_OPENING');
+    expect(balance('A')).toBe(900);
   });
 });

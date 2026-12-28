@@ -3,6 +3,7 @@
 import { balanceOf, DomainError, isLate, settleBills, statementRows, type Permission, type SettledBill } from '@pos/domain';
 import {
   SupplierStatementQuery,
+  type LastRefused,
   type SupplierBillWire,
   type SupplierLineWire,
   type SupplierOwed,
@@ -45,8 +46,8 @@ function waitingBySupplier(ctx: ReadCtx): Map<string, Waiting> {
       `SELECT alert_id, requester_staff_id, json_extract(values_json, '$.supplier_id') AS supplier_id, json_extract(values_json, '$.amount_minor') AS amount_minor, json_extract(values_json, '$.kind') AS direction
          FROM alerts WHERE kind = 'petty_cash' AND state = 'open' AND json_extract(values_json, '$.supplier_id') IS NOT NULL`,
     )
-    .all() as Array<Omit<Waiting, 'requester_name'> & { requester_staff_id: string; supplier_id: string }>;
-  return new Map(rows.map(({ requester_staff_id, supplier_id, ...w }) => [supplier_id, { ...w, requester_name: nameOf(ctx, requester_staff_id) }]));
+    .all() as Array<Omit<Waiting, 'requester_name' | 'requester_staff_id'> & { requester_staff_id: string; supplier_id: string }>;
+  return new Map(rows.map(({ requester_staff_id, supplier_id, ...w }) => [supplier_id, { ...w, requester_staff_id, requester_name: nameOf(ctx, requester_staff_id) }]));
 }
 
 const openDayId = (db: Database.Database): string | null => (db.prepare('SELECT business_day_id FROM supplier_day').pluck().get() as string | null | undefined) ?? null;
@@ -101,7 +102,7 @@ export function suppliersOwed(ctx: QueryCtx): SuppliersOwedResponse {
   };
 }
 
-/** P-21, P-22: the marked bills with something open, and what waits. 5 statements. */
+/** P-21, P-22: the marked bills with something open, and what waits or came back; never what is owed in all (P-44). 6 statements. */
 export function suppliersToPay(ctx: QueryCtx): SuppliersToPayResponse {
   requireOneOf(ctx, ['record-petty-cash'], true);
   type Kind = SuppliersToPayResponse['suppliers'][number]['bills'][number]['kind'];
@@ -110,6 +111,7 @@ export function suppliersToPay(ctx: QueryCtx): SuppliersToPayResponse {
   const day = openDayId(ctx.db); // 3
   const names = new Map(supplierList(ctx.db, ctx.branchConfig).map((s) => [s.supplier_id, s.name])); // 4
   const lines = bySupplier(linesOf(ctx.db)); // 5
+  const refused = refusedOf(ctx, null, (id) => lines.get(id) ?? []); // 6
   const out: SuppliersToPayResponse['suppliers'] = [];
   for (const [supplier_id, own] of lines) {
     const settled = settleBills(own);
@@ -123,7 +125,7 @@ export function suppliersToPay(ctx: QueryCtx): SuppliersToPayResponse {
     });
     const waits = waiting.get(supplier_id) ?? null;
     if (bills.length === 0 && waits === null) continue;
-    out.push({ supplier_id, name: names.get(supplier_id) ?? supplier_id, balance_minor: balanceOf(own), seen_seq: own.at(-1)!.seq, bills, waiting: waits, used_minor: usedToday(own, day) });
+    out.push({ supplier_id, name: names.get(supplier_id) ?? supplier_id, seen_seq: own.at(-1)!.seq, bills, waiting: waits, last_refused: refused.get(supplier_id) ?? null, used_minor: usedToday(own, day) });
   }
   return { today: supplierToday(ctx.state.business_day, ctx.now), limit_minor: counterLimit(), suppliers: out.sort((a, b) => a.name.localeCompare(b.name)) };
 }
@@ -133,18 +135,34 @@ const BILLS = `SELECT b.*, COALESCE(CASE WHEN r.already_counted = 1
       ELSE EXISTS (SELECT 1 FROM daily_sheets s WHERE s.day_seq >= r.day_seq) END, 0) AS day_has_sheet
   FROM supplier_bills b LEFT JOIN inventory_receipts r ON r.event_id = b.receipt_event_id WHERE b.supplier_id = ?`;
 
-// P-24: the last request that was not approved, with whether its shift is over
-const REFUSED = `SELECT a.close_reason, a.closed_by_staff_id, a.closed_at, json_extract(a.values_json, '$.amount_minor') AS amount_minor, s.state AS shift_state
-  FROM alerts a LEFT JOIN shifts s ON s.shift_id = json_extract(a.values_json, '$.shift_id')
- WHERE a.kind = 'petty_cash' AND a.state = 'closed' AND json_extract(a.values_json, '$.supplier_id') = ?
+// P-24: the requests that were not approved, the last one first, with what the system closed them for
+const REFUSED = `SELECT json_extract(a.values_json, '$.supplier_id') AS supplier_id, a.close_reason, a.closed_by_staff_id, a.closed_at, json_extract(a.values_json, '$.amount_minor') AS amount_minor,
+    (SELECT json_extract(e.payload, '$.note') FROM events e WHERE e.stream_type = a.subject_stream_type AND e.stream_id = a.subject_stream_id
+        AND e.event_type = 'AlertClosed' AND json_extract(e.payload, '$.alert_id') = a.alert_id) AS note
+  FROM alerts a
+ WHERE a.kind = 'petty_cash' AND a.state = 'closed' AND json_extract(a.values_json, '$.supplier_id') = COALESCE(?, json_extract(a.values_json, '$.supplier_id'))
    AND NOT EXISTS (SELECT 1 FROM supplier_lines l WHERE l.entry_id = json_extract(a.values_json, '$.entry_id'))
- ORDER BY a.closed_at DESC LIMIT 1`;
+ ORDER BY a.closed_at DESC`;
 interface RefusedRow {
+  supplier_id: string;
   close_reason: string;
   closed_by_staff_id: string | null;
   closed_at: number;
   amount_minor: number;
-  shift_state: string | null;
+  note: string | null;
+}
+/** By supplier: the last one, unless it was paid since. 1 statement. */
+function refusedOf(ctx: ReadCtx, supplier_id: string | null, linesBy: (supplier_id: string) => readonly HubSupplierLine[]): Map<string, NonNullable<LastRefused>> {
+  const out = new Map<string, NonNullable<LastRefused>>();
+  const seen = new Set<string>();
+  for (const r of ctx.db.prepare(REFUSED).all(supplier_id) as RefusedRow[]) {
+    if (seen.has(r.supplier_id)) continue;
+    seen.add(r.supplier_id);
+    if (linesBy(r.supplier_id).some((l) => l.kind === 'paid' && l.recorded_at > r.closed_at)) continue;
+    const why = r.close_reason === 'answered' ? 'declined' : r.close_reason === 'withdrawn' ? 'withdrawn' : r.note === 'shift_closed' ? 'shift_closed' : 'changed';
+    out.set(r.supplier_id, { why, by_name: nameOf(ctx, r.closed_by_staff_id), amount_minor: r.amount_minor, at: r.closed_at });
+  }
+  return out;
 }
 
 /** P-39, P-41. 10 statements. The caller has checked the right; `me` is whose undo the rows offer. */
@@ -225,8 +243,11 @@ export function supplierStatement(ctx: ReadCtx, me: string, q: SupplierStatement
   };
 
   const inPeriod = new Set(rows.map((r) => r.line.bill_id));
+  const opening_entered = lines.some((l) => (l.kind === 'opening' || l.kind === 'advance_before') && !undone.has(l.entry_id));
+  // P-14: until the old balance is entered, the page says every bill that is on it already
+  const every = !opening_entered && settled.bills.length <= MAX_ROWS;
   const billWire = (b: SettledBill): SupplierBillWire[] => {
-    if (b.state === 'gone' || !(isOpen(b) || b.state === 'to_follow' || inPeriod.has(b.bill_id))) return [];
+    if (b.state === 'gone' || !(every || isOpen(b) || b.state === 'to_follow' || inPeriod.has(b.bill_id))) return [];
     const row = b.bill_id === null ? undefined : bills.get(b.bill_id);
     return [
       {
@@ -249,10 +270,6 @@ export function supplierStatement(ctx: ReadCtx, me: string, q: SupplierStatement
     ];
   };
 
-  const refused = db.prepare(REFUSED).get(q.supplier_id) as RefusedRow | undefined; // 8
-  const why = (r: RefusedRow): NonNullable<SupplierStatementResponse['last_refused']>['why'] =>
-    r.close_reason === 'answered' ? 'declined' : r.close_reason === 'withdrawn' ? 'withdrawn' : r.shift_state === 'closed' ? 'shift_closed' : 'changed';
-  const lastPaid = Math.max(0, ...lines.filter((l) => l.kind === 'paid').map((l) => l.recorded_at));
   return {
     supplier,
     today,
@@ -262,11 +279,11 @@ export function supplierStatement(ctx: ReadCtx, me: string, q: SupplierStatement
     after_minor,
     balance_minor: balanceOf(lines),
     seen_seq: lines.at(-1)?.seq ?? 0,
-    opening_entered: lines.some((l) => (l.kind === 'opening' || l.kind === 'advance_before') && !undone.has(l.entry_id)),
+    opening_entered,
     rows: rows.map(wire),
     bills: settled.bills.flatMap(billWire),
     waiting: waitingBySupplier(ctx).get(q.supplier_id) ?? null, // 9
-    last_refused: refused === undefined || refused.closed_at < lastPaid ? null : { why: why(refused), by_name: nameOf(ctx, refused.closed_by_staff_id), amount_minor: refused.amount_minor, at: refused.closed_at },
+    last_refused: refusedOf(ctx, q.supplier_id, () => lines).get(q.supplier_id) ?? null, // 8
     used_minor: usedToday(lines, openDayId(db)), // 10
     limit_minor: counterLimit(),
   };

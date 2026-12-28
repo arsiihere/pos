@@ -3,7 +3,7 @@
 // weighed before (`weightOf`), so the sum of the lines is the balance whatever order things happen in (P-8, P-9, P-7b).
 // 08's amounts are folded here from the receipt's own events, never read from an `inventory_*` table, which in a rebuild
 // is already at its end (P-9). Live and catch-up run the same code.
-import type { SupplierLineKind, SupplierSettle } from '@pos/domain';
+import { settleBills, type SupplierLineKind, type SupplierSettle } from '@pos/domain';
 import type {
   DeliverySupplierChangedPayload,
   GoodsReceivedPayload,
@@ -21,6 +21,7 @@ import type {
 } from '@pos/events';
 import type Database from 'better-sqlite3';
 import type { Projection, ProjectionRegistry } from '../projections/registry.js';
+import { linesOf } from './reads.js';
 
 export const SUPPLIERS_PROJECTION = 'suppliers';
 export const SUPPLIERS_EVENT_TYPES = [
@@ -73,7 +74,7 @@ interface LineRow {
   actor_id?: string | null;
   source?: string | null;
   picks?: readonly string[];
-  reason?: string;
+  reason?: string | null;
   shift_id?: string | null;
   approved?: boolean;
   corrects_entry_id?: string | null;
@@ -116,7 +117,7 @@ function applySuppliers(tx: Database.Database, e: PosEvent): void {
       bill_id: l.bill?.bill_id ?? null,
       bill_date: l.bill?.date ?? null,
       settle: l.bill?.settle ?? null,
-      amount_minor: l.bill?.amount_minor ?? null,
+      amount_minor: l.bill === undefined || l.bill.amount_minor === null ? null : l.bill.amount_minor - l.bill.reduced_minor, // P-7a: what the bill amounts to now
       picks_json: JSON.stringify(l.picks ?? []),
       reason: l.reason ?? null,
       shift_id: l.shift_id ?? null,
@@ -141,8 +142,10 @@ function applySuppliers(tx: Database.Database, e: PosEvent): void {
   /** P-17: what stands leaves one page and comes onto the other. A delivery without a supplier only comes. */
   const move = (b: BillRow, supplier_id: string, settle: SupplierSettle, entry_id: string): void => {
     const weight = weightOf({ ...b, settle });
+    // P-21: the mark goes along while there is something to pay
+    const open = b.to_pay === 1 && b.supplier_id !== null && settleBills(linesOf(tx, b.supplier_id)).bills.some((x) => x.bill_id === b.bill_id && x.open_minor > 0);
     if (b.supplier_id !== null) line({ kind: 'moved_out', supplier_id: b.supplier_id, debt_minor: -weightOf(b), date: b.date, entry_id, bill: b });
-    const now: BillRow = { ...b, supplier_id, settle, to_pay: 0, moved: b.supplier_id === null ? 0 : 1 };
+    const now: BillRow = { ...b, supplier_id, settle, to_pay: open ? 1 : 0, moved: b.supplier_id === null ? 0 : 1 };
     put(now);
     line({ kind: b.supplier_id === null ? 'delivery' : 'moved_in', supplier_id, debt_minor: weight, date: b.date, entry_id: b.bill_id, bill: now });
   };
@@ -174,9 +177,11 @@ function applySuppliers(tx: Database.Database, e: PosEvent): void {
         return;
       }
       if (p.supplier_id === undefined) return; // from before the list of suppliers (I-1)
+      // P-14: a correction of a delivery from before the list keeps the place of the one it corrects
+      const seq = p.replaces_event_id === undefined ? undefined : (tx.prepare('SELECT seq FROM events WHERE event_id = ?').pluck().get(p.replaces_event_id) as number | undefined);
       const bill: BillRow = {
         bill_id: e.event_id, supplier_id: p.supplier_id, kind: 'delivery', entry_id: e.event_id, receipt_event_id: e.event_id,
-        date: p.business_date, seq: e.seq, settle: p.settle ?? 'later', to_pay: p.settle === 'counter' ? 1 : 0,
+        date: p.business_date, seq: seq ?? e.seq, settle: p.settle ?? 'later', to_pay: p.settle === 'counter' ? 1 : 0,
         ...money, first_amount_minor: money.amount_minor, reduced_minor: 0, sent_back_minor: 0, moved: 0, gone: 0,
       };
       change({ ...bill, gone: 1 }, bill, { kind: 'delivery', entry_id: bill.bill_id });
@@ -247,7 +252,7 @@ function applySuppliers(tx: Database.Database, e: PosEvent): void {
       const p = e.payload as SupplierEntryUndonePayload;
       const undone = tx.prepare('SELECT kind, debt_minor, date, source, approved, bill_id, reason FROM supplier_lines WHERE entry_id = ? AND undoes_entry_id IS NULL ORDER BY seq, line_no').all(p.undone_entry_id) as Array<{ kind: SupplierLineKind; debt_minor: number; date: string; source: string | null; approved: number; bill_id: string | null; reason: string | null }>;
       for (const u of undone) {
-        const of = { kind: 'undone' as const, entry_id: p.entry_id, undoes_entry_id: p.undone_entry_id, undoes_kind: u.kind };
+        const of = { kind: 'undone' as const, entry_id: p.entry_id, undoes_entry_id: p.undone_entry_id, undoes_kind: u.kind, reason: u.reason };
         const b = u.bill_id === null ? undefined : billBy('bill_id', u.bill_id);
         if (u.kind === 'reduced' && b !== undefined) {
           const amount = reductionOf(tx, p.undone_entry_id);

@@ -24,7 +24,7 @@ import { suppliersReport } from '../../suppliers/report.js';
 import { deliveryReport } from './delivery-report.js';
 import { heldItems, kitchenOpen, unbilledOrders, type HeldBill, type KitchenOpen, type UnbilledOrder } from '../lanes/day-close.js';
 import { MANAGER_REQUEST_FILTER } from '../manager-requests.js';
-import { buildReport, creditDeliveryChargeMinor, DomainError, type ReportDeliveryOpen, type ReportDocInput, type ReportInput, type ReportWarning } from '@pos/domain';
+import { buildReport, creditDeliveryChargeMinor, DomainError, SUPPLIER_PAYMENT_CATEGORY, SUPPLIER_PAYMENT_NAME, type ReportDeliveryOpen, type ReportDocInput, type ReportInput, type ReportWarning } from '@pos/domain';
 import type { BranchConfig } from '@pos/events';
 import type Database from 'better-sqlite3';
 import type { FastifyInstance } from 'fastify';
@@ -414,7 +414,7 @@ export type LoadedReportInput = ReportInput & { open_bill_rows: readonly OpenBil
 export function loadReportInput(db: Database.Database, config: BranchConfig, day: ReportDay): LoadedReportInput {
   const billing = hubBilling(config);
   const modeName = new Map(billing.settings.payment_modes.map((m) => [m.mode_id, m.name]));
-  const categoryName = new Map(billing.settings.petty_categories.map((c) => [c.category_id, c.name]));
+  const categoryName = new Map([...billing.settings.petty_categories.map((c) => [c.category_id, c.name] as const), [SUPPLIER_PAYMENT_CATEGORY, SUPPLIER_PAYMENT_NAME] as const]); // ⚠️ 14 v0.3 P-22
   const tableName = new Map(config.floors.flatMap((f) => f.tables).map((t) => [t.table_id, t.name]));
   const p = { day: day.business_date, opened_at: day.opened_at };
   const forwardP = { ...p, z_no: day.z_no }; // R-85: the previous Z by number

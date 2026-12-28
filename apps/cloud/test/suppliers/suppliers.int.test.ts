@@ -57,7 +57,7 @@ describe('14 v0.3 suppliers in the cloud', () => {
     return {
       line_id: `${seq}:0`, supplier_id, kind, debt_minor, date: '2026-12-10', recorded_at: T, written_on: '2026-12-10', actor_id: null, source: null, entry_id: `E${seq}`, undoes_entry_id: null, undoes_kind: null,
       bill_id: makes ? `E${seq}` : null, bill_date: makes ? '2026-12-10' : null, settle: makes ? 'later' : null, amount_minor: makes ? debt_minor : null, picks: [], reason: null, approved: false,
-      corrects_entry_id: null, note: null, what: null, ...more,
+      corrects_entry_id: null, drawer: false, note: null, what: null, ...more,
     };
   };
   const push = async (lines: unknown[], o: { added?: unknown[]; head?: string | null; docs?: unknown[]; generation?: number } = {}) => {
@@ -173,6 +173,25 @@ describe('14 v0.3 suppliers in the cloud', () => {
     expect(await list()).toMatchObject({ state: 'loading', total_owed_minor: 0 });
     await push([a, b]);
     expect(await list()).toMatchObject({ state: 'ok', total_owed_minor: 1_200 });
+  });
+
+  it('[P-32] a hub restored from a backup that wrote on is asked for a reset, never mixed with the old lines', async () => {
+    const { supplier_id } = await create('Karim Meat');
+    const [a, b, c] = [line(supplier_id, 'bill', 500), line(supplier_id, 'bill', 700), line(supplier_id, 'bill', 900)];
+    await push([a, b, c]);
+    // a lost answer: the same lines again, one with its day known now
+    expect((await push([{ ...b!, written_on: '2026-12-11' }, c])).supplier_ack).toEqual({ up_to: c!.line_id });
+    // after the restore the same place holds something else
+    expect((await push([{ ...b!, debt_minor: 50, amount_minor: 50 }, line(supplier_id, 'bill', 10)])).supplier_ack).toBeNull();
+    expect((await list()).total_owed_minor).toBe(2_100);
+    expect((await push([], { head: null })).status).toBe('reset_required');
+    generation = (await reset(cloud, f.branchKey)).json().data.generation as number;
+    await push([a, { ...b!, debt_minor: 50, amount_minor: 50 }]);
+    expect(await list()).toMatchObject({ state: 'ok', total_owed_minor: 550 });
+  });
+
+  it('[P-34] a phone number typed with the name is cut', async () => {
+    expect((await create('Ali 0300 1234567')).name).toBe('Ali');
   });
 
   it('[P-32] 2,000 lines in one push are stored', async () => {

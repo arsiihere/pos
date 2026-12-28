@@ -3,3 +3,5 @@ export const supplierNameKey = (name: string): string => name.normalize('NFC').t
 
 /** P-22: the fixed petty cash category of a supplier's money; never in the settings' list. */
 export const SUPPLIER_PAYMENT_CATEGORY = 'supplier_payment';
+/** ⚠️ 14 v0.3 P-22: how reports, like the settings' categories, name it. */
+export const SUPPLIER_PAYMENT_NAME = 'Supplier payment';

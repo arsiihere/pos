@@ -20,7 +20,7 @@ const LINES = `SELECT l.*, json_extract(d.payload, '$.business_date') AS busines
  WHERE (l.seq, l.line_no) > (SELECT COALESCE(MAX(acked_seq), 0), COALESCE(MAX(acked_line_no), -1) FROM supplier_push WHERE generation = ?)
  ORDER BY l.seq, l.line_no LIMIT ${SUPPLIER_PUSH_MAX_LINES}`;
 
-type Raw = Omit<SupplierPushLine, 'line_id' | 'written_on' | 'picks' | 'approved'> & { seq: number; line_no: number; business_date: string | null; picks_json: string; approved: number };
+type Raw = Omit<SupplierPushLine, 'line_id' | 'written_on' | 'picks' | 'approved' | 'drawer'> & { shift_id: string | null; seq: number; line_no: number; business_date: string | null; picks_json: string; approved: number };
 
 const wire = (r: Raw): SupplierPushLine => ({
   line_id: `${r.seq}:${r.line_no}`,
@@ -43,6 +43,7 @@ const wire = (r: Raw): SupplierPushLine => ({
   reason: r.reason,
   approved: r.approved === 1,
   corrects_entry_id: r.corrects_entry_id,
+  drawer: r.shift_id !== null,
   note: withoutPhone(r.note),
   what: withoutPhone(r.what),
 });

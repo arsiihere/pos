@@ -35,6 +35,8 @@ export const SupplierPushLine = z
     reason: SupplierReduceReason.nullable(),
     approved: z.boolean(),
     corrects_entry_id: SupplierEntryId.nullable(),
+    /** cash went into or out of a drawer with it */
+    drawer: z.boolean(),
     note: z.string().max(200).nullable(),
     what: z.string().max(200).nullable(),
   })

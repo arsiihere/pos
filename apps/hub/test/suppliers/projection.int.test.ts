@@ -215,3 +215,12 @@ describe('the other entries', () => {
     expectSameAfterRebuild();
   });
 });
+
+it('[P-14, KR-8] a delivery from before the list of suppliers keeps its place when it is corrected onto a page', () => {
+  const [old] = write(grn([700], { supplier: undefined }));
+  const [open] = write(sup('SupplierOpeningEntered', { entry_id: id(), supplier_id: 'A', date: day.date, bills: [], advance_minor: 1 }));
+  write(reverse(old!, true), grn([700], { supplier: 'B', replaces: old!.event_id }));
+  expect(db().prepare("SELECT seq FROM supplier_bills WHERE supplier_id = 'B'").pluck().get()).toBe(old!.seq);
+  expect(old!.seq).toBeLessThan(open!.seq);
+  expectSameAfterRebuild();
+});

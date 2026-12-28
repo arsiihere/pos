@@ -1,6 +1,6 @@
 import { LOWERED, SUPPLIER_LATE_AFTER } from '@pos/domain';
 import { z } from 'zod';
-import { SupplierDate, SupplierId, SupplierName } from '../events/supplier/parts.js';
+import { SupplierDate, SupplierId, TypedSupplierName } from '../events/supplier/parts.js';
 import { SupplierBillWire, SupplierLineWire, SupplierOwed, SupplierWire } from '../suppliers/wire.js';
 
 // 14 v0.3 P-1, P-31, P-33: the owner app's suppliers of one branch: the list, whom we owe, a supplier's page and what
@@ -18,10 +18,10 @@ const Phone = z
   .pipe(z.string().regex(/^\+?[0-9]{7,19}$/, { message: 'a phone number of 7–19 digits, an optional leading +' }));
 const LateAfter = z.number().int().min(1).max(365);
 
-export const CreateOwnerSupplierBody = z.object({ branch_id: BranchId, name: SupplierName, phone: Phone.nullable(), cadence: SupplierCadence, late_after_days: LateAfter }).strict();
+export const CreateOwnerSupplierBody = z.object({ branch_id: BranchId, name: TypedSupplierName, phone: Phone.nullable(), cadence: SupplierCadence, late_after_days: LateAfter }).strict();
 export type CreateOwnerSupplierRequest = z.input<typeof CreateOwnerSupplierBody>;
 export const PatchOwnerSupplierBody = z
-  .object({ branch_id: BranchId, name: SupplierName.optional(), phone: Phone.nullable().optional(), cadence: SupplierCadence.optional(), late_after_days: LateAfter.optional(), active: z.boolean().optional() })
+  .object({ branch_id: BranchId, name: TypedSupplierName.optional(), phone: Phone.nullable().optional(), cadence: SupplierCadence.optional(), late_after_days: LateAfter.optional(), active: z.boolean().optional() })
   .strict()
   .refine((b) => Object.keys(b).length > 1, { message: 'at least one field is required' });
 export type PatchOwnerSupplierRequest = z.input<typeof PatchOwnerSupplierBody>;

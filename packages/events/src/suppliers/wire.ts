@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { SupplierDate, SupplierEntryId, SupplierId, SupplierMinor, SupplierName, SupplierPaySource, SupplierReduceReason } from '../events/supplier/parts.js';
+import { SupplierDate, SupplierEntryId, SupplierId, SupplierMinor, SupplierPaySource, SupplierReduceReason, TypedSupplierName } from '../events/supplier/parts.js';
 
 // 14 v0.3 §3, §6: the supplier commands and queries, shared by the hub and apps/client (zod only). Command payloads are
 // `.strict()`. Amounts are integers in minor units; `debt_minor` below 0 lowers the debt, a balance below 0 is an advance.
@@ -9,7 +9,7 @@ const Words = z.string().trim().min(1).max(60);
 const SeenSeq = z.number().int().min(0);
 const BillIds = z.array(SupplierEntryId).max(20).refine((ids) => new Set(ids).size === ids.length, 'one entry per bill');
 
-export const AddSupplierPayload = z.object({ name: SupplierName }).strict();
+export const AddSupplierPayload = z.object({ name: TypedSupplierName }).strict();
 export type AddSupplierPayload = z.infer<typeof AddSupplierPayload>;
 
 /** P-13 */
@@ -106,7 +106,10 @@ export type SupplierWire = z.infer<typeof SupplierWire>;
 export const SuppliersResponse = z.object({ suppliers: z.array(SupplierWire) });
 export type SuppliersResponse = z.infer<typeof SuppliersResponse>;
 
-const Waiting = z.object({ alert_id: z.string(), amount_minor: z.number().int(), direction: z.enum(['out', 'in']), requester_name: z.string().nullable() });
+const Waiting = z.object({ alert_id: z.string(), amount_minor: z.number().int(), direction: z.enum(['out', 'in']), /** only they may withdraw it (01d) */ requester_staff_id: z.string().nullable(), requester_name: z.string().nullable() });
+/** P-24: the last request that was not approved, while it is kept */
+const LastRefused = z.object({ why: z.enum(['declined', 'withdrawn', 'shift_closed', 'changed']), by_name: z.string().nullable(), amount_minor: z.number().int(), at: z.number() }).nullable();
+export type LastRefused = z.infer<typeof LastRefused>;
 /** P-23: what a counter payment may still be without an approval: `limit_minor` − `used_minor`. */
 const CounterLimit = { used_minor: z.number().int(), limit_minor: z.number().int() };
 
@@ -221,8 +224,7 @@ export const SupplierStatementResponse = z.object({
   rows: z.array(SupplierLineWire),
   bills: z.array(SupplierBillWire),
   waiting: Waiting.nullable(),
-  /** P-24: the last request that was not approved, while it is kept */
-  last_refused: z.object({ why: z.enum(['declined', 'withdrawn', 'shift_closed', 'changed']), by_name: z.string().nullable(), amount_minor: z.number().int(), at: z.number() }).nullable(),
+  last_refused: LastRefused,
   ...CounterLimit,
 });
 export type SupplierStatementResponse = z.infer<typeof SupplierStatementResponse>;
@@ -230,11 +232,11 @@ export type SupplierStatementResponse = z.infer<typeof SupplierStatementResponse
 export const SupplierToPay = z.object({
   supplier_id: z.string(),
   name: z.string(),
-  balance_minor: z.number().int(),
   seen_seq: z.number().int(),
   /** the marked ones with something open; `advance_minor`: what money given before the bill already covers (P-11) */
   bills: z.array(z.object({ bill_id: z.string(), kind: z.enum(['delivery', 'bill', 'opening']), date: z.string(), amount_minor: z.number().int(), open_minor: z.number().int(), advance_minor: z.number().int() })),
   waiting: Waiting.nullable(),
+  last_refused: LastRefused,
   used_minor: z.number().int(),
 });
 export const SuppliersToPayResponse = z.object({ today: z.string(), limit_minor: z.number().int(), suppliers: z.array(SupplierToPay) });

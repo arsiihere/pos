@@ -4,7 +4,7 @@ import { loweredOf, type LoweredLine } from './lowered.js';
 
 const line = (kind: LoweredLine['kind'], debt_minor: number, over: Partial<LoweredLine> = {}): LoweredLine => ({
   line_id: '1:0', kind, debt_minor, date: '2026-12-20', entry_id: 'E', undoes_entry_id: null, bill_id: null, bill_date: null, settle: null, amount_minor: null, picks: [],
-  source: null, reason: null, undoes_kind: null, corrects_entry_id: null, ...over,
+  source: null, reason: null, undoes_kind: null, corrects_entry_id: null, drawer: false, ...over,
 });
 
 describe('[14 P-33] debt lowered without cash from the drawer', () => {
@@ -20,6 +20,7 @@ describe('[14 P-33] debt lowered without cash from the drawer', () => {
     ['amount taken away', line('amount_changed', -700), 'amount_taken', 700],
     ['given to another supplier', line('moved_out', -700, { amount_minor: 700 }), 'moved', 700],
     ['marked already paid', line('delivery', 0, { settle: 'petty_cash', amount_minor: 2_600 }), 'already_paid', 2_600],
+    ['money back undone after its shift', line('undone', -400, { undoes_kind: 'money_back', source: 'counter' }), 'back_undone', 400],
     ['money back to the owner', line('money_back', 5_000, { source: 'owner' }), 'back_to_owner', 5_000],
   ])('%s', (_, l, what, amount_minor) => expect(loweredOf(l)).toEqual({ what, amount_minor }));
 
@@ -27,6 +28,7 @@ describe('[14 P-33] debt lowered without cash from the drawer', () => {
     ['paid from the counter', line('paid', -500, { source: 'counter' })],
     ['a counter payment undone', line('undone', 500, { undoes_kind: 'paid' })],
     ['money back into the counter', line('money_back', 500, { source: 'counter' })],
+    ['money back undone, out of the open drawer', line('undone', -400, { undoes_kind: 'money_back', source: 'counter', drawer: true })],
     ['a delivery that is owed', line('delivery', 700, { settle: 'later', amount_minor: 700 })],
     ['already paid, amount to follow', line('delivery', 0, { settle: 'petty_cash' })],
     ['an amount that went up', line('amount_changed', 300, { amount_minor: 1_000 })],

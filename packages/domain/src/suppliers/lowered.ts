@@ -12,6 +12,8 @@ export interface LoweredLine extends SupplierLine {
   reason: 'sent_back' | 'let_off' | null;
   undoes_kind: string | null;
   corrects_entry_id: string | null;
+  /** cash went into or out of a drawer with it */
+  drawer: boolean;
 }
 
 /** What a line is in that list, with its amount (never below 0); null = not in it. */
@@ -35,6 +37,7 @@ export function loweredOf(l: LoweredLine): { what: Lowered; amount_minor: number
     case 'amount_changed':
       return as(l.amount_minor === null ? 'amount_taken' : 'amount_lowered');
     case 'undone':
+      if (l.drawer) return null; // money back into the counter, given out again
       return as(l.undoes_kind === 'bill' ? 'bill_undone' : l.undoes_kind === 'opening' ? 'opening_undone' : l.undoes_kind === 'money_back' ? 'back_undone' : 'delivery_undone');
     default:
       return null;

@@ -93,6 +93,27 @@ export async function insertAdded(db: TenantSql, branchId: string, added: readon
   return rows.length;
 }
 
+/**
+ * P-32, 07 Q07-47: a line this generation already has, or should have, is another one now: the hub was restored from a
+ * backup and wrote on. The day a line was written on may be known later, so it is not compared. The owner sync then asks
+ * for a reset, and the lines start again under the next generation. True = asked; nothing of the batch is stored.
+ */
+export async function askResetIfRestored(db: TenantSql, branchId: string, generation: number, lines: readonly SupplierPushLine[]): Promise<boolean> {
+  const rows = await db.query<{ branch_id: string }>(
+    `UPDATE branch_owner_sync s SET needs_reset = true
+      WHERE s.tenant_id = $1 AND s.branch_id = $2 AND EXISTS (
+        SELECT 1 FROM jsonb_array_elements($4::jsonb) l
+         WHERE (split_part(l ->> 'line_id', ':', 1)::bigint, split_part(l ->> 'line_id', ':', 2)::int) <=
+               (SELECT o.seq, o.line_no FROM supplier_lines o WHERE o.tenant_id = $1 AND o.branch_id = $2 AND o.generation = $3::int ORDER BY o.seq DESC, o.line_no DESC LIMIT 1)
+           AND NOT EXISTS (SELECT 1 FROM supplier_lines o WHERE o.tenant_id = $1 AND o.branch_id = $2 AND o.generation = $3::int
+                 AND o.seq = split_part(l ->> 'line_id', ':', 1)::bigint AND o.line_no = split_part(l ->> 'line_id', ':', 2)::int
+                 AND o.line::jsonb - 'written_on' = l - 'written_on'))
+      RETURNING s.branch_id`,
+    [branchId, generation, JSON.stringify(lines)],
+  );
+  return rows.length > 0;
+}
+
 export async function insertLines(db: TenantSql, branchId: string, generation: number, lines: readonly SupplierPushLine[], now: number): Promise<void> {
   await db.query(
     `INSERT INTO supplier_lines (tenant_id, branch_id, generation, seq, line_no, supplier_id, written_on, line, received_at)
