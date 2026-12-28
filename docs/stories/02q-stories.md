@@ -38,7 +38,7 @@ Lafz: **visit** = ek party ka waqt: pehle scan se table Clean hone tak. Paid ke 
 - **R2-2** Zaban har phone ki apni: English ya Urdu. Dish ka naam jaisa owner ne likha.
 - **R2-3** Photo aur video optional. Na ho to card phir bhi poora. Video khud nahi chalti, dabane pe chalti hai.
 - **R2-4** Khatam, band (Off), ya waqt se bahar item nazar aaye magar dab na sake: "Khatam", "7 baje se".
-- **R2-5** Kg wala item: "Rs 2,400 / kg · qeemat wazan ke baad". Guest andaza wazan chunta hai (½, 1, 2 kg); kitchen ko wohi dikhe. Asal wazan staff likhta hai, bill usi pe. **Owner ka jawab baqi (S-1).**
+- **R2-5** Kg wala item: "Rs 2,400 / kg · qeemat wazan ke baad". Guest andaza wazan chunta hai (½, 1, 2 kg); kitchen ko wohi dikhe. Asal wazan staff likhta hai, bill usi pe. (D-33)
 - **R2-6** Item ka time sirf jab owner ne on kiya ho (R12-1).
 - **R2-7** Har line pe note: owner ke tayar chips dono zabanon mein ("Kam mirch", "Nuts allergy"), aur khula note 80 harf tak. Note kitchen tak **hamesha parhne layak** pohanche, Urdu mein bhi, printer wale station pe bhi. Allergy chip order taker ko bhi dikhe.
 
@@ -152,7 +152,7 @@ Undo ke 5 second mein kuch badal jaye:
 - **R9-2** Har payment tareeqe ka total alag, sirf jab farq ho. Tax off ho to tax ki line nahi (D-29). Ek se zyada bill hon to alag alag.
 - **R9-3** "Bill mangwao": branch ke chalu tareeqon mein se ek chuno (Cash, Card …). Sirf khabar; payment cashier hi darj karta hai. Badla ja sakta hai, aakhri wala chalta hai.
 - **R9-4** "Sara ne daala: Rs 640": jis ne jitni ginti barhayi us ke naam, tax se pehle. Ye bill ki taqseem nahi, aur page yehi likhe. Discount ho to ye hissa na dikhe.
-- **R9-5** PDF. Paid se pehle "PROVISIONAL - NOT A TAX INVOICE". Paid ke baad "COPY", invoice number ke sath. Staff ke naam aur buyer ka tax number kabhi nahi. **Owner ka jawab baqi (S-2).**
+- **R9-5** PDF. Paid se pehle "PROVISIONAL - NOT A TAX INVOICE". Paid ke baad "COPY", invoice number ke sath. Staff ke naam aur buyer ka tax number kabhi nahi. (D-34)
 - **R9-6** Paid ke baad 2 ghante tak bill aur PDF khule, sirf un phones pe jo Paid se pehle visit mein the, restaurant ke Wi-Fi pe. Bill dobara khule to naya haal dikhe. Page yaad dilaye: "Jane se pehle download kar lein".
 
 **Mukammal jab:** guest, order taker aur cashier teeno ko ek hi rakam dikhe; naya guest purane guest ka bill kabhi na dekh sake.
@@ -229,13 +229,6 @@ Undo ke 5 second mein kuch badal jaye:
 2. Suggestions, "Aaj ki khaas", video, PDF, naam wala jor.
 
 Sab phase 1 hai. Tarteeb sirf is liye ke hissa 1 akela bhi chal sake.
-
-## Owner ke sawal
-
-| # | Sawal | Raye |
-|---|---|---|
-| S-1 | Kg wali cheez ka wazan guest khud chune? | Haan: ½, 1, 2 kg, "qeemat wazan ke baad" |
-| S-2 | Paid ke baad PDF: asal tax raseed ya "COPY"? | COPY, accountant se pooch kar |
 
 ## Phase 1 mein nahi
 
