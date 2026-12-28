@@ -246,6 +246,7 @@ function SheetItems({ items, sum, coverageBp, older, leftOut, nameOf }: { items:
                         {r === 'sales_after_count' ? usedAfterWhy(it) : t(`inventory.why.${r}` as MessageKey)}
                       </small>
                     ))}
+                    {it.unpriced_qty !== undefined && <small className="inv__reason inv__unpriced">{fill(t('inventory.sheet.unpriced'), { qty: qtyText(it.unpriced_qty, u) })}</small>}
                     {leftOut !== undefined && leftOut.length > 0 && mayBeLeftOut(it) && <small className="inv__reason inv__maybe">{t('inventory.left_out.maybe')}</small>}
                   </span>
                 </div>
@@ -295,6 +296,7 @@ export function CloseSection({
   closing,
   onClose,
   answer = null,
+  noBill = null,
 }: {
   /** null = the hub has no day to show */
   view: InventoryDayResponse | null;
@@ -316,6 +318,8 @@ export function CloseSection({
   closing: boolean;
   onClose: (p: CloseDailySheetPayload) => Promise<Outcome<CloseDailySheetResult> | null>;
   answer?: CloseAnswer | null;
+  /** ⚠️ 08 v1.4.8 E5-19: tonight's ingredients that came without an amount, in words; `onAdd` null = may not add one */
+  noBill?: { items: string; onAdd: (() => void) | null } | null;
 }) {
   const shell = useShell();
   const api = useMemo(() => given ?? closeApi(shell.api), [given, shell.api]);
@@ -749,6 +753,19 @@ export function CloseSection({
               {onCount !== null && (
                 <button type="button" className="inv-sbtn" disabled={busy} onClick={() => onCount(notNeeded[0]!.stock_item_id)}>
                   {t('inventory.close.count')}
+                </button>
+              )}
+            </div>
+          )}
+          {noBill !== null && (
+            <div className="inv-warn inv__nobill">
+              <div>
+                <b>{fill(t('inventory.close.no_bill'), { items: noBill.items })}</b>
+                <p>{t('inventory.close.no_bill_sub')}</p>
+              </div>
+              {noBill.onAdd !== null && (
+                <button type="button" className="inv-sbtn" disabled={busy} onClick={noBill.onAdd}>
+                  {t('inventory.dl.add')}
                 </button>
               )}
             </div>

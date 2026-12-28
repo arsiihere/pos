@@ -1,4 +1,4 @@
-import type { InventoryDayResponse } from '@pos/events';
+import type { InventoryDayResponse, LastDeliveryWire, ReceiptWire } from '@pos/events';
 import { act } from 'react';
 import type { HubResult } from '../../api/hub-admin';
 import type { Resolution } from '../staff/api';
@@ -46,6 +46,7 @@ export function dayView(over: Partial<InventoryDayResponse> = {}): InventoryDayR
         user_waste_raw: 0,
         count: null,
         moves_after_count: false,
+        last_delivery: null,
       },
       {
         stock_item_id: 'BEEF',
@@ -66,6 +67,7 @@ export function dayView(over: Partial<InventoryDayResponse> = {}): InventoryDayR
         user_waste_raw: 500,
         count: { qty_stock_units: 1_200, is_estimated: true, counted_by_name: 'Bilal', counted_at: NOW - 60 * 60_000 },
         moves_after_count: true,
+        last_delivery: null,
       },
       {
         stock_item_id: 'TP1',
@@ -83,6 +85,7 @@ export function dayView(over: Partial<InventoryDayResponse> = {}): InventoryDayR
         user_waste_raw: 0,
         count: null,
         moves_after_count: false,
+        last_delivery: null,
       },
     ],
     cooked_items: [
@@ -131,7 +134,7 @@ export const ok = <T,>(data: T): HubResult<T> => ({ ok: true, data });
 export const refused = (status: number, code: string, details: Record<string, unknown> = {}): Reply => ({ ok: false, error: { kind: 'api', status, code, details } });
 
 /** A fake hub: each method answers from its queue (the last answer repeats); every call is recorded in order. */
-export function fakeHub(replies: Partial<Record<keyof InventoryApi, Reply[]>> = {}) {
+export function fakeHub({ receipt: one, ...replies }: Partial<Record<keyof InventoryApi, Reply[]>> & { /** the answers to a read of one receipt (E5-10 `event_id`) */ receipt?: Reply[] } = {}) {
   const calls: Call[] = [];
   const answer = (m: keyof InventoryApi, arg: unknown, fallback: Reply, id?: string): Promise<never> => {
     calls.push(id === undefined ? { m, arg } : { m, arg, id });
@@ -146,6 +149,13 @@ export function fakeHub(replies: Partial<Record<keyof InventoryApi, Reply[]>> = 
     waste: (p, id) => answer('waste', p, ok({ waste_id: 'W1', qty_stock_units: 1, unit_cost: null }), id),
     count: (p, id) => answer('count', p, ok({ business_day_id: DAY_ID, counts: [] }), id),
     reverse: (p, id) => answer('reverse', p, ok({ reversed_event_id: 'EV-GRN', items: [] }), id),
+    price: (p, id) => answer('price', p, ok({ event_id: 'EV-GRN', price_event_id: 'EV-P1', items: [] }), id),
+    receipts: (q) => {
+      if (!('event_id' in q)) return answer('receipts', q, ok({ total: 0, receipts: [], next_cursor: null }));
+      calls.push({ m: 'receipts', arg: q });
+      const paye = receipt({ event_id: q.event_id, supplier: null, reversible: true, lines: [receiptLine({ stock_item_id: 'PAYE', name: 'Paye', qty_num: 19, qty_stock_units: 19_000, piece_count: 90 })] });
+      return Promise.resolve((one === undefined ? ok({ total: 1, receipts: [paye], next_cursor: null }) : one.length > 1 ? one.shift()! : one[0]!) as never);
+    },
   };
   return {
     api,
@@ -198,3 +208,23 @@ export function setValue(el: Element | null, value: string): void {
     el.dispatchEvent(new Event('change', { bubbles: true }));
   });
 }
+
+/** 08 v1.4.8: `qty` stock units came for `rupees` */
+export const lastTime = (rupees: number, qty: number, unit: 'kg' | 'l' | 'piece' = 'kg', date = '2026-12-01'): LastDeliveryWire => ({
+  display_per: { unit, minor: String(Math.round((rupees * 100 * (unit === 'piece' ? 1 : 1_000)) / qty)) },
+  business_date: date,
+  price_total_minor: String(rupees * 100),
+  qty_stock_units: qty,
+});
+
+type ReceiptLine = ReceiptWire['lines'][number];
+export const receiptLine = (over: Partial<ReceiptLine> = {}): ReceiptLine => ({
+  line_no: 1, stock_item_id: 'BEEF', name: 'Beef', stock_unit: 'g', unit_name: 'kg', qty_num: 90, qty_den: 1, conv_num: 1_000, conv_den: 1, qty_stock_units: 90_000, piece_count: null, price_total_minor: null, last_delivery: null,
+  ...over,
+});
+export const receipt = (over: Partial<ReceiptWire> = {}): ReceiptWire => ({
+  event_id: 'R1', business_day_id: DAY_ID, business_date: '2026-12-09', supplier: 'Haji', received_by_name: 'Bilal', received_at: NOW, already_counted: false,
+  price_event_id: null, priced_by_name: null, priced_at: null, bill_total_minor: null, rounded: false, amount_minor: null, reversible: false,
+  lines: [receiptLine()],
+  ...over,
+});

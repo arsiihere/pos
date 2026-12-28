@@ -179,6 +179,7 @@ export function FormDialog({
   error,
   cancel,
   onCancel = onClose,
+  cancelOff = false,
   submit,
   busy = false,
   lost = false,
@@ -191,6 +192,8 @@ export function FormDialog({
   cancel: string;
   /** the second button: what was typed is dropped */
   onCancel?: () => void;
+  /** ⚠️ 08 v1.4.8 E5-15: it sends too */
+  cancelOff?: boolean;
   submit: ReactNode;
   /** a send runs: nothing closes the dialog */
   busy?: boolean;
@@ -220,7 +223,7 @@ export function FormDialog({
           {!canSend && <HubAway />}
           <EntryFirst />
           <div className="acts">
-            <button type="button" className="btn" disabled={busy} onClick={onCancel}>
+            <button type="button" className="btn" disabled={busy || cancelOff} onClick={onCancel}>
               {cancel}
             </button>
             {submit}
@@ -368,6 +371,29 @@ export function LargeDialog({ name, qty, max, disabled = false, onCancel, onConf
   return (
     <FormDialog title={t('inventory.large.title')} onClose={onCancel} error={null} cancel={t('common.cancel')} submit={<SendButton label={t('inventory.large.confirm')} busy={false} running={false} disabled={disabled} onClick={onConfirm} />}>
       <Msg tone="warn" icon="warn" text={fillLine(t('inventory.large.body'), { name, qty, max })} />
+    </FormDialog>
+  );
+}
+
+/** ⚠️ 08 v1.4.8 E5-14, E5-15, E5-17: a question whose careful answer comes first; the other one sends what stands */
+export function AskDialog({ title, text, yes, back, disabled = false, onYes, onBack }: { title: string; text?: string; yes: string; back: string; disabled?: boolean; onYes: () => void; onBack: () => void }) {
+  const canSend = useCanSend();
+  const { waiting } = useContext(EntrySlot);
+  return (
+    <FormDialog
+      title={title}
+      onClose={onBack}
+      error={null}
+      cancel={yes}
+      onCancel={onYes}
+      cancelOff={disabled || waiting || !canSend}
+      submit={
+        <button type="button" className="btn btn--primary" onClick={onBack}>
+          {back}
+        </button>
+      }
+    >
+      {text !== undefined && <p className="inv-dlg__p">{text}</p>}
     </FormDialog>
   );
 }

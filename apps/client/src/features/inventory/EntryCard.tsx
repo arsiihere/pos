@@ -29,6 +29,8 @@ const TITLE: Record<Entry['cmd'], MessageKey> = {
   reverse: 'inventory.entry.is_undo',
   count: 'inventory.count',
   close: 'inventory.entry.is_close',
+  price: 'inventory.entry.is_price',
+  bill: 'inventory.entry.is_bill',
 };
 
 /** "Receive · Chicken 20 kg + 2 more · Bilal · 2:10 PM" */
@@ -80,7 +82,7 @@ const figureOf = (cmd: Refused['cmd'], view: InventoryDayResponse, id: string): 
 
 export const ENTRY_LABEL: Record<string, MessageKey> = { GoodsReceived: 'inventory.received', StockTransferReceived: 'inventory.transfer_in', WasteRecorded: 'inventory.waste', CountRecorded: 'inventory.count' };
 
-const ENTRY_OF: Partial<Record<Entry['cmd'], string>> = { receive: 'GoodsReceived', transfer: 'StockTransferReceived', waste: 'WasteRecorded', count: 'CountRecorded' };
+const ENTRY_OF: Partial<Record<Entry['cmd'], string>> = { receive: 'GoodsReceived', transfer: 'StockTransferReceived', waste: 'WasteRecorded', count: 'CountRecorded', bill: 'GoodsReceived' };
 
 /** S1b-8a: what the hub has of that day, for the person to look in */
 function Look({ e, view, advice }: { e: Entry; view: InventoryDayResponse; advice: string | null }) {
@@ -93,6 +95,14 @@ function Look({ e, view, advice }: { e: Entry; view: InventoryDayResponse; advic
       <>
         <p>{fill(t('inventory.entry.look_sheet'), { date })}</p>
         <p className="inv-un__w">{t(view.sheet !== null ? 'inventory.sheet_closed' : 'inventory.entry.no_sheet')}</p>
+      </>
+    );
+  // ⚠️ 08 v1.4.8 E5-17: an amount is looked for under Deliveries
+  if (e.cmd === 'price')
+    return (
+      <>
+        <p>{fill(t('inventory.entry.look_price'), { date })}</p>
+        <p>{t('inventory.entry.look_price_what')}</p>
       </>
     );
   const no = advice ?? t(e.cmd === 'count' ? 'inventory.entry.again_count' : 'inventory.entry.again');
@@ -189,8 +199,9 @@ export function WaitingCard({
 }
 
 /** S1b-10: "It was not saved" and what to do */
-export function RefusedCard({ r, advice, today, lastDay, loading, offset, onCount, onOk }: { r: Refused; advice: Advised; today: FormDay | null; lastDay: string | null; loading: boolean; offset: number; onCount: () => void; onOk: () => void }) {
+export function RefusedCard({ r, advice, today, lastDay, loading, offset, onCount, onBill, onOk }: { r: Refused; advice: Advised; today: FormDay | null; lastDay: string | null; loading: boolean; offset: number; onCount: () => void; /** ⚠️ 08 v1.4.8 E5-20: only the bill can still be saved */ onBill: (() => void) | null; onOk: () => void }) {
   const date = shortDate(r.day.date);
+  const bill = !loading && advice.k === 'counted' ? onBill : null;
   return (
     <section className="inv-un is-no" role="alert" data-refused={r.command_id}>
       <div>
@@ -199,7 +210,7 @@ export function RefusedCard({ r, advice, today, lastDay, loading, offset, onCoun
         <p>{fill(t(today === null && r.closed ? 'inventory.entry.day_closed' : 'inventory.entry.new_day'), { date })}</p>
         {!loading && (
           <p className="inv-un__w inv-un__a">
-            <Bold text={adviceText(advice, r.cmd, r.day.date, today?.date ?? null, lastDay)} />
+            <Bold text={adviceText(bill === null ? advice : { ...advice, others: [] }, r.cmd, r.day.date, today?.date ?? null, lastDay)} />
           </p>
         )}
       </div>
@@ -207,6 +218,11 @@ export function RefusedCard({ r, advice, today, lastDay, loading, offset, onCoun
         {!loading && advice.k === 'count_first' && (
           <button type="button" className="btn btn--primary btn--lg" onClick={onCount}>
             {fill(t('inventory.entry.count_day'), { date })}
+          </button>
+        )}
+        {bill !== null && (
+          <button type="button" className="btn btn--lg inv-un__bill" onClick={bill}>
+            {isLastNight(r.day.date, today?.date ?? null, lastDay) ? t('inventory.bill_only.button') : fill(t('inventory.bill_only.button_day'), { date })}
           </button>
         )}
         <button type="button" className={`btn btn--lg${advice.k === 'count_first' && !loading ? '' : ' btn--primary'}`} onClick={onOk}>
