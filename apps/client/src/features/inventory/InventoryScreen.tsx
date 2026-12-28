@@ -186,7 +186,10 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
   const readOpen = useCallback(async () => {
     const mine = (openNo.current += 1);
     const r = await api.day(null);
-    if (alive.current && mine === openNo.current) learn(null, r);
+    if (!alive.current || mine !== openNo.current) return;
+    learn(null, r);
+    // the shown day, read again: its last deliveries are the form's grey rates (E5-13, QA P5-09)
+    if (r.ok && r.data.business_day_id === dayId.current) setLoad({ status: 'ready', view: r.data });
   }, [api, learn]);
   useEffect(() => {
     alive.current = true;
