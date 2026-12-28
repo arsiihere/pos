@@ -20,6 +20,8 @@ export interface StatementTextRow {
   undoes: { kind: string } | null;
 }
 export interface StatementTextInput {
+  /** the branch's day it is written on */
+  today: string;
   supplier_name: string;
   from: string;
   to: string;
@@ -32,8 +34,12 @@ const MONTHS: Record<StatementLang, readonly string[]> = {
   en: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'],
   ur: ['جنوری', 'فروری', 'مارچ', 'اپریل', 'مئی', 'جون', 'جولائی', 'اگست', 'ستمبر', 'اکتوبر', 'نومبر', 'دسمبر'],
 };
-/** "14 Dec" / "14 دسمبر" */
-export const statementDay = (date: string, lang: StatementLang): string => `${Number(date.slice(8, 10))} ${MONTHS[lang][Number(date.slice(5, 7)) - 1]!}`;
+const DAY_MS = 86_400_000;
+/** "14 Dec" / "14 دسمبر"; with its year when the day alone could be read as another year's: 11 months or more from `today` (P7-22) */
+export const statementDay = (date: string, lang: StatementLang, today: string): string => {
+  const far = Math.abs(Date.parse(today) - Date.parse(date)) >= 330 * DAY_MS;
+  return `${Number(date.slice(8, 10))} ${MONTHS[lang][Number(date.slice(5, 7)) - 1]!}${far ? ` ${date.slice(0, 4)}` : ''}`;
+};
 
 const WORDS = {
   en: {
@@ -59,12 +65,12 @@ const kindWord = (w: Words, r: Pick<StatementTextRow, 'kind' | 'source' | 'reaso
 };
 
 /** What happened, in words: the screen, the paper and the text say the same. */
-export function statementWords(r: StatementTextRow, lang: StatementLang, money: (minor: number) => string): string {
+export function statementWords(r: StatementTextRow, lang: StatementLang, money: (minor: number) => string, today: string): string {
   const w = WORDS[lang];
   const petty = r.settle === 'petty_cash'; // P-7b: no debt, so its amount stands in the words
   if (r.kind === 'undone') {
     const amount = petty && r.amount_minor !== null ? r.amount_minor : Math.abs(r.debt_minor);
-    return `${w.undone(kindWord(w, { ...r, kind: r.undoes?.kind ?? 'bill' }), money(amount), statementDay(r.date, lang))}${petty ? ` (${w.paid_already})` : ''}`;
+    return `${w.undone(kindWord(w, { ...r, kind: r.undoes?.kind ?? 'bill' }), money(amount), statementDay(r.date, lang, today))}${petty ? ` (${w.paid_already})` : ''}`;
   }
   if (r.kind === 'bill' && r.what !== null) return r.what;
   const goods = r.kind === 'delivery' || r.kind === 'moved_in';
@@ -92,10 +98,10 @@ export function statementText(s: StatementTextInput, f: StatementFormat): string
   const g: StatementFormat = { ...f, number: (m) => apart(f.number(m)), money: (m) => apart(f.money(m)) };
   return [
     s.supplier_name,
-    w.to(statementDay(s.from, f.lang), statementDay(s.to, f.lang)),
+    w.to(statementDay(s.from, f.lang, s.today), statementDay(s.to, f.lang, s.today)),
     `${w.before}: ${balanceText(s.before_minor, g)}`,
-    ...s.rows.map((r) => `${statementDay(r.date, f.lang)} ${statementWords(r, f.lang, g.number)}: ${apart(signed(r.debt_minor, f))}`),
-    `${w.balance(statementDay(s.to, f.lang))}: ${balanceText(s.after_minor, g)}`,
+    ...s.rows.map((r) => `${statementDay(r.date, f.lang, s.today)} ${statementWords(r, f.lang, g.number, s.today)}: ${apart(signed(r.debt_minor, f))}`),
+    `${w.balance(statementDay(s.to, f.lang, s.today))}: ${balanceText(s.after_minor, g)}`,
   ].join('\n');
 }
 
@@ -111,13 +117,13 @@ export function statementDoc(s: StatementTextInput, f: StatementFormat, cols: 32
     width_cols: cols,
     blocks: [
       { text: ur ? s.supplier_name : printable(s.supplier_name), h: 2, bold: true },
-      words(w.to(statementDay(s.from, f.lang), statementDay(s.to, f.lang))),
+      words(w.to(statementDay(s.from, f.lang, s.today), statementDay(s.to, f.lang, s.today))),
       { rule: true },
       ...total(w.before, s.before_minor),
       { rule: true },
-      ...s.rows.flatMap((r) => [words(`${statementDay(r.date, f.lang)} ${statementWords(r, f.lang, f.number)}`), ...figures(signed(r.debt_minor, f), balanceText(r.balance_minor, { ...f, lang: 'en' }))]),
+      ...s.rows.flatMap((r) => [words(`${statementDay(r.date, f.lang, s.today)} ${statementWords(r, f.lang, f.number, s.today)}`), ...figures(signed(r.debt_minor, f), balanceText(r.balance_minor, { ...f, lang: 'en' }))]),
       { rule: true },
-      ...total(w.balance(statementDay(s.to, f.lang)), s.after_minor),
+      ...total(w.balance(statementDay(s.to, f.lang, s.today)), s.after_minor),
       { cut: true },
     ],
     ...(ur ? { picture: { brand: '', initials: null, latin_digits: true } } : {}),
