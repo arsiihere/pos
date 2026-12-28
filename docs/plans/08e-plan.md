@@ -2,6 +2,22 @@
 
 One phase at a time (`08e-loop.md` §1). Only the current phase is planned here.
 
+## Phase 5: S-5 and S-7, the bill total and the wrong rate [08 v1.4.8 Part D §3.6, §8.7]
+
+Built to match `docs/design/08e/phase-5/` (pictures 21 to 29). One new event (`ReceiptPriced`), one hub migration (0052), three new error codes, no cloud change. Failing test first; each commit cites its rows.
+
+| Task | Rows | Files | Test first |
+|---|---|---|---|
+| T1 Pure rules | E5-3, E5-4, E5-9 | `packages/domain/src/inventory/` | bill check, price check, `unpriced_qty` in the fold |
+| T2 Events, wires, errors | E5-1, E5-2, §9 | `packages/events`, `packages/domain/src/errors.ts`, foundation §6.2 | fixtures, strict payloads |
+| T3 Migration and projection | §5.2, E5-6, E5-9 | `0052_inventory_bills.sql`, `projections/inventory.ts`, `item-steps.ts` | live = recompute = rebuild |
+| T4 Receive with a bill | E5-1 – E5-4, E5-12 | `commands/receive-goods.ts` | bill, large price, a counted day |
+| T5 Add or change the amount | E5-5, E5-7 | `commands/price-receipt.ts` | order of refusals, one price at a time |
+| T6 Correct and undo | E5-8, E5-12 | `commands/reverse-inventory-entry.ts` | amounts kept, asked before one is lost |
+| T7 Close and queries | E5-9 – E5-11 | `close-daily-sheet.ts`, `queries/` | fixed statements |
+| T8 Screens | E5-13 – E5-20 | `features/inventory/`, i18n, CSS | pictures 21 to 29 |
+| T9 Browser test, screenshots, prompts | all | `apps/client/e2e/`, `docs/plans/08e-prompt-*.md` | three sizes, en and ur |
+
 ## Phase 4: S-4, closing the day reminds about the count [08 v1.4.7 Part D §3.5, §8.6; 01a v2.23, 01b v1.24, 05 v1.0.104]
 
 Built to match `docs/design/08e/phase-4/` (pictures 17 to 20). One cloud migration (0038), no hub migration, event, command, permission or error code. Failing test first; each commit cites its rows.
