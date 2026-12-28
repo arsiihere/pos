@@ -72,17 +72,71 @@ interface Bill {
   open: number;
 }
 
-/** P-11: worked out anew from all lines at every read. What is open − the advance = the balance, always. */
+/** a payment or an advance from before; `picks`: the ticked bills in bill order, each with what it had open then */
+interface Money {
+  entry_id: string;
+  amount: number;
+  picks: Array<{ bill: Bill; most: number }>;
+}
+
+/** What is open of every bill (`b.open`), before the money that came back is known by entry. Money without a pick: oldest bill first. */
+function openNow(order: readonly Bill[], money: readonly Money[], back: number): void {
+  let free = -back;
+  for (const b of order) {
+    b.open = Math.max(b.net, 0);
+    free += Math.max(-b.net, 0);
+  }
+  for (const m of money) {
+    let left = m.amount;
+    for (const p of m.picks) {
+      const amount = Math.min(left, p.most, p.bill.open);
+      left -= amount;
+      p.bill.open -= amount;
+    }
+    free += left;
+  }
+  for (const b of order) {
+    if (free <= 0) return;
+    const amount = Math.min(free, b.open);
+    free -= amount;
+    b.open -= amount;
+  }
+}
+
+/**
+ * P-11: worked out anew from all lines at every read. What is open − the advance = the balance, always. A payment with
+ * ticked bills pays of each what was open when it was given, as its form showed, and keeps that (KR-19): money that was
+ * already on the bill stays there.
+ */
 export function settleBills(lines: readonly SupplierLine[]): Settled {
   const bills = new Map<string, Bill>();
-  const undone = new Set<string>(); // money entries taken back
+  const order: Bill[] = []; // by (bill date, as written)
+  let money: Money[] = [];
+  const backs = new Map<string, SupplierLine>();
   for (const l of lines) {
     if (l.bill_id === null) {
-      if (l.kind === 'undone') undone.add(l.undoes_entry_id!);
+      if (l.kind === 'undone') {
+        money = money.filter((m) => m.entry_id !== l.undoes_entry_id);
+        backs.delete(l.undoes_entry_id!);
+      } else if (l.kind === 'money_back') backs.set(l.entry_id, l);
+      else {
+        const m: Money = { entry_id: l.entry_id, amount: -l.debt_minor, picks: [] };
+        if (l.picks.length > 0) {
+          openNow(order, money, [...backs.values()].reduce((sum, b) => sum + b.debt_minor, 0));
+          m.picks = order.filter((b) => !b.gone && l.picks.includes(b.id)).map((bill) => ({ bill, most: bill.open }));
+        }
+        money.push(m);
+      }
       continue;
     }
-    const b = bills.get(l.bill_id) ?? { id: l.bill_id, date: l.bill_date!, made_by: l.entry_id, net: 0, to_follow: false, gone: false, open: 0 };
-    bills.set(l.bill_id, b);
+    let b = bills.get(l.bill_id);
+    if (b === undefined) {
+      b = { id: l.bill_id, date: l.bill_date!, made_by: l.entry_id, net: 0, to_follow: false, gone: false, open: 0 };
+      bills.set(l.bill_id, b);
+      let at = order.length;
+      while (at > 0 && order[at - 1]!.date > b.date) at -= 1;
+      order.splice(at, 0, b);
+    }
     if (MAKES_BILL.has(l.kind)) {
       b.made_by = l.entry_id;
       b.gone = false;
@@ -92,32 +146,32 @@ export function settleBills(lines: readonly SupplierLine[]): Settled {
     b.to_follow = l.amount_minor === null && l.settle !== 'petty_cash';
   }
 
-  const order = [...bills.values()].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0)); // stable: then as written
   const free: Array<{ entry_id: string | null; left: number }> = [];
   for (const b of order) {
     b.open = Math.max(b.net, 0);
     if (b.net < 0) free.push({ entry_id: null, left: -b.net });
   }
   const paid: Settled['paid'] = [];
-  const pay = (from: { entry_id: string | null; left: number }, b: Bill) => {
-    const amount = Math.min(from.left, b.open);
+  const pay = (from: { entry_id: string | null; left: number }, b: Bill, most = Infinity) => {
+    const amount = Math.min(from.left, b.open, most);
     if (amount <= 0) return;
     from.left -= amount;
     b.open -= amount;
-    if (from.entry_id !== null) paid.push({ entry_id: from.entry_id, bill_id: b.id, amount_minor: amount });
+    if (from.entry_id === null) return;
+    const same = paid.find((p) => p.entry_id === from.entry_id && p.bill_id === b.id); // a pick and the rest of it on one bill
+    if (same === undefined) paid.push({ entry_id: from.entry_id, bill_id: b.id, amount_minor: amount });
+    else same.amount_minor += amount;
   };
 
   let back = 0;
   let backDate = '';
-  for (const l of lines) {
-    if (l.bill_id !== null || l.kind === 'undone' || undone.has(l.entry_id)) continue;
-    if (l.kind === 'money_back') {
-      back += l.debt_minor;
-      backDate = l.date;
-      continue;
-    }
-    const from = { entry_id: l.entry_id, left: -l.debt_minor };
-    for (const b of order) if (!b.gone && l.picks.includes(b.id)) pay(from, b);
+  for (const l of backs.values()) {
+    back += l.debt_minor;
+    backDate = l.date;
+  }
+  for (const m of money) {
+    const from = { entry_id: m.entry_id, left: m.amount };
+    for (const p of m.picks) if (!p.bill.gone) pay(from, p.bill, p.most);
     free.push(from);
   }
   // money that came back is the money given last
