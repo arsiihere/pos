@@ -2,6 +2,7 @@ import { DomainError } from '@pos/domain';
 import type { EventDraft } from '@pos/events';
 import type { CommandCtx } from '../commands/registry.js';
 import { branchConfig } from '../sync/branch-config-holder.js';
+import { claimIfUnclaimed } from './claim.js';
 import type { RequireLock } from './contracts.js';
 
 // 02a v1.1.1 §4.2 requireLock (+ P-1b), §2 (holder-only re-acquire, G4-3 #2, N-3), §3.15, T15, T18.
@@ -45,9 +46,11 @@ export const requireLock: RequireLock = (tx, ref, ctx, opts) => {
   const device = ctx.actor.deviceId;
   const heldByMe = row.lock_staff_id === actor && row.lock_device_id === device;
 
-  if (actor !== null && row.holder_staff_id === actor) {
-    if (heldByMe) return [];
-    if (row.lock_staff_id === null) return queued ? [] : [tableLocked(ctx, actor, row)];
+  // 02q H-3: nobody's table (a guest's order opened it) → the caller takes it in this batch and passes as the holder
+  const claim = claimIfUnclaimed(ctx, row);
+  if (actor !== null && claim.holder_staff_id === actor) {
+    if (heldByMe) return claim.drafts;
+    if (row.lock_staff_id === null) return queued ? [] : [...claim.drafts, tableLocked(ctx, actor, row)];
     if (row.lock_staff_id === actor) return queued ? [] : [tableLocked(ctx, actor, row, row.lock_device_id ?? undefined)]; // T15
     throw alreadyLocked(ctx, ref.table_id, row.lock_staff_id);
   }

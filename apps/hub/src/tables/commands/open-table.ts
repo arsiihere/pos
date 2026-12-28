@@ -6,6 +6,7 @@ import type { CommandCtx } from '../../commands/registry.js';
 import { defineCommand } from '../../commands/registry.js';
 import { commandRegistry } from '../../commands/route.js';
 import { branchConfig } from '../../sync/branch-config-holder.js';
+import { claimIfUnclaimed } from '../claim.js';
 
 // 02a v1.1.3 §6.1 OpenTable, §3.2, §3.14 (archived = absent from branchConfig(), AD-2), §3.15, T15, T18.
 // Script: 1. one statement (the table's open seating and its lock, stored under the primary table, §3.2);
@@ -52,8 +53,11 @@ function handle(ctx: CommandCtx, payload: Payload): { events: EventDraft[]; resu
   // The route refuses a `take-order` command without a staff on the session; kept for the type.
   if (actor === null) throw new DomainError('PERMISSION_DENIED', { permission: 'take-order', grant: 'not_granted' });
   const { table_id } = payload;
-  const row = ctx.tx.db.prepare(SEATING_AND_LOCK).get(table_id) as SeatingLockRow | undefined;
-  if (row === undefined) return openFree(ctx, actor, payload);
+  const found = ctx.tx.db.prepare(SEATING_AND_LOCK).get(table_id) as SeatingLockRow | undefined;
+  if (found === undefined) return openFree(ctx, actor, payload);
+  // 02q H-3: nobody's table → the caller takes it in this batch, before the holder check below
+  const claim = claimIfUnclaimed(ctx, found);
+  const row = { ...found, holder_staff_id: claim.holder_staff_id };
 
   if (payload.seating_id !== undefined && payload.seating_id !== row.seating_id) {
     throw new DomainError('TABLE_SEATING_CHANGED', { table_id, seating_id: payload.seating_id });
@@ -95,6 +99,7 @@ function handle(ctx: CommandCtx, payload: Payload): { events: EventDraft[]; resu
   if (anywhereScope !== null && anywhereScope !== 'branch' && !coversFloor(ctx, actor, table_id)) {
     throw new DomainError('PERMISSION_DENIED', { reason: 'outside_scope', table_ids: [table_id] });
   }
+  events = [...claim.drafts, ...events];
   // owner 2026-11-10 (Q2): `opened` = an event was written (lock taken or moved, T15); false only for the no-op.
   // A party_size sent here is ignored: no event carries it (owner 2026-11-10, Q3).
   return {
