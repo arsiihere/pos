@@ -354,3 +354,21 @@ li.inv-sr > .inv__name { grid-column: 1 / 3; }
 @media (min-width: 1180px) {
   .pu[lang="ur"] .inv-sheet li.inv-sr > .inv__fig b { align-self: flex-end; }
 }
+
+/* ⚠️ 08 v1.4.7 §8.6: the count reminders (docs/design/08e/phase-4/) */
+.pu .inv-remind { flex-wrap: wrap; row-gap: 8px; }
+.pu .inv-remind > span { flex: 1 1 220px; min-width: 0; line-height: 1.45; }
+.pu .inv-remind > .tk-btn { flex: none; min-height: 56px; }
+.pu .inv-remind-card { display: flex; flex-direction: column; align-items: stretch; gap: 12px; width: min(420px, calc(100vw - 26px)); text-align: start; border: 1.5px solid var(--warn-fill); }
+.inv-remind__day { white-space: nowrap; }
+.pu .inv-remind-card > b { font-size: 19px; line-height: 1.45; }
+.pu .inv-remind-card > p { margin: 0; font-size: 16px; line-height: 1.45; }
+.pu .inv-remind-card > .inv-remind-card__other { font-weight: 700; }
+/* its two or three lines keep their height in a short window */
+.pu [data-check-row="inventory"] { flex: none; }
+.pu .dk-check > .tk-btn { flex: none; min-height: 56px; }
+.pu[lang="ur"] [data-check-row="inventory"] :is(b, small) { display: block; line-height: 1.9; }
+.pu[lang="ur"] :is(.inv-remind > span, .inv-remind-card > b, .inv-remind-card > p) { line-height: 2; }
+@media (max-width: 760px) {
+  .pu .inv-remind > .tk-btn { flex: 1 1 100%; }
+}

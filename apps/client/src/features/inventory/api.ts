@@ -30,6 +30,14 @@ export interface InventoryApi {
   reverse(p: ReverseInventoryEntryRequest, commandId: string): Promise<HubResult<ReverseInventoryEntryResult>>;
 }
 
+/** ⚠️ 08 v1.4.7 E4-11: a count or a sheet the hub took from this device: the shell's reminder reads again */
+export const INVENTORY_SAVED = 'pos.inventory.saved';
+export async function saved<T>(call: Promise<HubResult<T>>): Promise<HubResult<T>> {
+  const r = await call;
+  if (r.ok) window.dispatchEvent(new Event(INVENTORY_SAVED));
+  return r;
+}
+
 export function inventoryDayPath(businessDayId: string | null): string {
   return businessDayId === null ? '/queries/inventory-day' : `/queries/inventory-day?business_day_id=${encodeURIComponent(businessDayId)}`;
 }
@@ -40,7 +48,7 @@ export function inventoryApi(api: Pick<StaffApi, 'command' | 'query'>): Inventor
     receive: (p, commandId) => api.command('ReceiveGoods', p, { commandId }),
     transfer: (p, commandId) => api.command('ReceiveTransfer', p, { commandId }),
     waste: (p, commandId) => api.command('RecordWaste', p, { commandId }),
-    count: (p, commandId) => api.command('RecordCount', p, { commandId }),
+    count: (p, commandId) => saved(api.command('RecordCount', p, { commandId })),
     reverse: (p, commandId) => api.command('ReverseInventoryEntry', p, { commandId }),
   };
 }

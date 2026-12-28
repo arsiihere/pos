@@ -58,6 +58,8 @@ import { createInputActivity } from './shell/input-activity';
 import { readOwnShift, shiftEvent, type OwnShift } from './shell/own-shift';
 import { asksForShift, drawerless, ShellBanners, showsShiftBanner } from './shell/ShellBanners';
 import { createDayWatch } from './orders/order-screen/day-open';
+import type { BusinessDayView } from '../billing/contracts';
+import { useSheetLeft, type InventoryReminder } from '../inventory/reminder';
 import { startDayMode } from './orders/order-screen/DayNotStarted';
 import { money } from './orders/money';
 import { ShellContext, type Shell } from './shell/hooks';
@@ -1864,6 +1866,17 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
       : null;
   const shared = staffRoute.name === 'order_view' || staffRoute.name === 'zones' || staffRoute.name === 'held' || staffRoute.name === 'queue';
   const [lastTab, setLastTab] = useState<ScreenKey | null>(null);
+  // ⚠️ 08 v1.4.7 E4-9, E4-11 (08e S-4): the closed day still without a daily sheet, one reader for every reminder
+  const readBusinessDay = useCallback(() => api.query<BusinessDayView>('/queries/business-day'), [api]);
+  const remindAtStart = path !== '/day-close' && routeKey !== 'inventory' && (startDayMode(permissions) !== null || has('inventory'));
+  const sheetLeft = useSheetLeft({
+    read: readBusinessDay,
+    live: liveBus,
+    who: me !== null && me.permissions !== null ? me.staffId : null,
+    route: path,
+    shown: (s) => (dayOpen === 'closed' ? s.between && (remindAtStart || path === '/day-close') : path === '/manager'),
+  });
+  const inventory: InventoryReminder = { sheet: sheetLeft, device: profileScreens.includes('inventory'), sees: has('inventory'), mayCount: allowed.has('count-inventory'), mayClose: allowed.has('close-daily-sheet') };
   const routeScreen = routeKey !== null && routeKey !== 'me' && screens.includes(routeKey) ? routeKey : null;
   const currentTab: PhoneTab | null = routeKey === 'me' ? 'me' : (routeScreen ?? (shared && lastTab !== null && screens.includes(lastTab) ? lastTab : null));
   useEffect(() => {
@@ -2054,6 +2067,7 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
           {...(routeKey === 'cashier' ? { dayText: dt('shell.day.closed') } : {})}
           day={dayOpen}
           startDay={startDayMode(permissions)}
+          inventory={remindAtStart ? inventory : null}
           place={`${meta.branchName} · ${timeText(nowMs, offset)}`}
           // ⚠️ 05 v1.0.52 QA4-19 (R4-19, R3-31): never on a phone DEVICE, whatever its width (the manager's phone)
           // ⚠️ 05 v1.0.76 QA17-17: nor on a tablet (no drawer)
@@ -2188,6 +2202,7 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
     </div>
   );
   const shell: Shell = {
+    inventory,
     device,
     meta,
     api,

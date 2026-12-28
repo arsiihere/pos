@@ -427,6 +427,7 @@ export function liveManager(d: ManagerLiveDeps): ManagerData {
         verify = v.ok ? { count: v.data.data.payments.length, amount_minor: v.data.data.payments.reduce((a, p) => a + p.amount_minor, 0) } : { count: 0, amount_minor: 0 };
       }
       const check: DayCheck = {
+        ...(x.data.inventory_count === undefined ? {} : { inventory: x.data.inventory_count }), // ⚠️ 08 v1.4.7 E4-6
         // ⚠️ 05 v1.0.54 QA5-9 (R5-9): the hub's waiting requests (X `waiting`), red before Close is tried; ⚠️ 05 v1.0.57 P6
         // (R6-8): EVERY waiting request — voids, discounts, service-charge removals, reopens, comp and payment removals,
         // returns — each named (a void by its item, the others by their kind)
@@ -477,6 +478,10 @@ export function liveManager(d: ManagerLiveDeps): ManagerData {
     async carryOver(p) {
       const r = await api.carryOverOrders(p);
       return r.ok ? ok({ order_ids: r.data.order_ids }) : r;
+    },
+    async inventoryCount() {
+      const x = await api.xReport();
+      return x.ok ? ok(x.data.inventory_count) : x;
     },
     closeDay: () => api.closeBusinessDay(),
     async zOf(business_date) {

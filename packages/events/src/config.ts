@@ -367,6 +367,9 @@ const BranchConfigSnapshotSchemaV4Base = BranchConfigSnapshotSchemaV3Shape.exten
     dish_late_pct: int.optional(),
     pass_vibrate: z.boolean().optional(),
     pass_sound: z.boolean().optional(),
+    // ⚠️ Changed by 08 v1.4.7 E4-1 (01a row A-5): 'off' | 'warn'; optional, no version bump (R29). Loose on the hub: a
+    // value it does not know reads as 'warn'. The engine ignores it.
+    inventory_count_at_close: z.string().optional(),
   }),
 });
 
@@ -578,6 +581,7 @@ export const HUB_ENGINE_SETTING_DEFAULTS = Object.freeze({
   dish_late_pct: 150,
   pass_vibrate: true,
   pass_sound: false,
+  inventory_count_at_close: 'warn', // ⚠️ Changed by 08 v1.4.7 E4-1 (01a row A-5)
 } as const);
 
 export type BranchConfigSnapshotV4 = z.infer<typeof BranchConfigSnapshotSchemaV4>;

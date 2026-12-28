@@ -1116,6 +1116,13 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'branches.variance.pct_range': '0.01 سے 100 % لکھیں۔',
   'branches.variance.value': 'اور قیمت اس سے زیادہ',
   'branches.variance.value_range': 'Rs 0 سے Rs 1,000,000 لکھیں۔',
+  // ⚠️ 08 v1.4.7 §8.6 (08e S-4)
+  'branches.count_close': 'دن بند کرتے وقت گنتی',
+  'branches.count_close_help': 'دن ہر حال میں بند ہو سکتا ہے۔',
+  'branches.count_close.warn': 'یاد دلائیں',
+  'branches.count_close.off': 'بند',
+  'branches.count_close.warn_help': 'دن بند کرنے کی اسکرین بتاتی ہے کہ کتنی چیزیں نہیں گنی گئیں۔',
+  'branches.count_close.off_help': 'کوئی یاد دہانی نہیں۔',
   'owner.nav.meal_people': 'کھانے والے لوگ',
   // ⚠️ 12 v1.4 §11 task 2b: Restaurant → Delivery
   'owner.nav.delivery': 'ڈیلیوری',
@@ -3879,6 +3886,29 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'inventory.close.not_needed.recipe_incomplete': 'اس کی ترکیب نامکمل ہے، اس لیے یہ کسی حساب میں نہیں۔', // Urdu to confirm
   'inventory.close.not_needed.uses_no_counted_ingredient': 'اس کی ترکیب کی کوئی چیز روز نہیں گنی جاتی، اس لیے یہ کسی حساب میں نہیں۔', // Urdu to confirm
   'inventory.close.not_needed.many': 'یہ کسی حساب میں نہیں۔', // Urdu to confirm
+  // ⚠️ 08 v1.4.7 §8.6 (08e S-4)
+  'inventory.remind.row': 'انوینٹری کی گنتی',
+  'inventory.remind.not_counted': '{n} چیزیں نہیں گنی گئیں',
+  'inventory.remind.not_counted_one': '1 چیز نہیں گنی گئی',
+  'inventory.remind.comma': '، ',
+  'inventory.remind.row_warn': '{items}: {names}۔ گنتی کے بغیر آج اور کل کی کمی کا حساب نہیں بنے گا۔',
+  'inventory.remind.row_left': '{items}: {names}۔',
+  'inventory.remind.row_ok': 'تمام {n} چیزیں گنی جا چکی ہیں',
+  'inventory.remind.row_unreadable': 'گنتی چیک نہیں ہو سکی۔ انوینٹری میں دیکھیں۔',
+  'inventory.remind.for_day': '{day} کی {items}',
+  'inventory.remind.before_next': 'نیا دن شروع کرنے سے پہلے گن لیں۔ اس کے بعد کی گنتی صرف اندازہ مانی جائے گی۔',
+  'inventory.remind.sheet_open': '{day} کی شیٹ ابھی بند نہیں ہوئی',
+  'inventory.remind.stop': '۔',
+  'inventory.remind.all_counted': 'سب کچھ گنا جا چکا ہے۔',
+  'inventory.remind.can_close': '{items}، شیٹ پھر بھی بند ہو سکتی ہے۔',
+  'inventory.remind.see_short': 'کمی دیکھنے کے لیے شیٹ بند کریں۔',
+  'inventory.remind.unreadable': 'گنتی چیک نہیں ہو سکی۔',
+  'inventory.remind.other_device': 'انوینٹری اس ٹیبلٹ پر کھولیں جس پر وہ لگی ہوئی ہے۔',
+  'inventory.remind.start': 'گزشتہ رات کی {items}۔ دن شروع کرنے سے پہلے گن لیں، بعد کی گنتی صرف اندازہ مانی جائے گی۔',
+  'inventory.remind.start_day': '{day} کی {items}۔ دن شروع کرنے سے پہلے گن لیں، بعد کی گنتی صرف اندازہ مانی جائے گی۔',
+  'inventory.remind.start_sheet': 'گزشتہ رات کی شیٹ ابھی بند نہیں ہوئی۔',
+  'inventory.remind.next_day': '{day} کی شیٹ بند نہیں ہوئی۔ اسے آج کی شیٹ سے پہلے بند کریں، ورنہ دونوں دنوں کی کمی کا حساب نہیں بنے گا۔',
+  'inventory.remind.now_estimate': '{items}۔ اب کی گنتی اندازہ ہوگی۔',
   'inventory.sheet.up_to_more': 'ترکیبوں سے {qty} تک زیادہ استعمال ہوا', // Urdu to confirm
   'inventory.sheet.up_to_less': 'ترکیبوں سے {qty} تک کم استعمال ہوا', // Urdu to confirm
   'inventory.sheet.at_least_more': 'ترکیبوں سے کم از کم {qty} زیادہ استعمال ہوا', // Urdu to confirm

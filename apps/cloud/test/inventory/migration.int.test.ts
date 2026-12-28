@@ -73,7 +73,8 @@ describe('[08a §5.1, #27] cloud migration 0018_inventory_config.sql', () => {
     // 0029 (08d D§5.1) bumps every branch once more. [08d §5.1 release bump]
     // 0031 (03b v1.0.46 KR3-18/KR3-20) bumps every branch once more. [03b v1.0.46 release bump]
     // 0032 (01a v2.19 CR-1, QA28-3) bumps every branch once more. [01a v2.18 release bump]
-    expect(versions).toEqual(preVersions.map(([b, v]) => [b, v + 7n]));
+    // 0038 (08 v1.4.7 E4-1, 01a v2.23 A-5) bumps every branch once more. [08 v1.4.7 release bump]
+    expect(versions).toEqual(preVersions.map(([b, v]) => [b, v + 8n]));
     expect((await q(`SELECT count(*)::int AS n FROM config_audit`)).rows[0]).toEqual({ n: 0 });
   });
 

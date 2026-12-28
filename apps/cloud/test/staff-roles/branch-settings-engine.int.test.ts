@@ -45,6 +45,7 @@ const DEFAULTS = {
   dish_late_pct: 150,
   pass_vibrate: true,
   pass_sound: false,
+  inventory_count_at_close: 'warn', // 08 v1.4.7 E4-1 (01a A-5): 0038's default
 };
 const RANGES: Array<[string, number, number]> = [
   ['weight_dine_in_pct', 10, 1000],
@@ -360,6 +361,21 @@ describe('GET / PATCH /v1/admin/branches/:branch_id/settings: engine fields (01b
     expect(again.statusCode, again.body).toBe(200);
     expect(await configVersion()).toBe(held + 1);
     expect((await patchCurrent({ show_part_times_to_customers: 'no' })).statusCode).toBe(400);
+  });
+
+  it('[08 v1.4.7 #70; E4-1] inventory_count_at_close: default warn; off is returned, bumps once and reaches the snapshot; the same value again writes nothing; there is no block', async () => {
+    const held = await configVersion();
+    const directory = Number((await cloud.pool.query(`SELECT directory_version FROM tenants WHERE tenant_id = $1`, [f.tenantId])).rows[0].directory_version);
+    const off = await patchCurrent({ inventory_count_at_close: 'off' });
+    expect(off.statusCode, off.body).toBe(200);
+    expect(off.json().data.branch.inventory_count_at_close).toBe('off');
+    expect(await configVersion()).toBe(held + 1);
+    const next = await cloud.app.inject({ method: 'GET', url: `/v1/sync/config?config_version=${held}&directory_version=${directory}`, headers: { authorization: `Bearer ${f.branchKey}` } });
+    expect(BranchConfigSnapshotSchemaV4.parse(next.json().data.config.snapshot).engine_settings.inventory_count_at_close).toBe('off');
+    expect((await patchCurrent({ inventory_count_at_close: 'off' })).statusCode).toBe(200);
+    expect(await configVersion()).toBe(held + 1);
+    expect((await patchCurrent({ inventory_count_at_close: 'block' })).statusCode).toBe(400);
+    await expect(cloud.pool.query(`UPDATE branch_engine_settings SET inventory_count_at_close = 'block'`)).rejects.toMatchObject({ code: '23514' });
   });
 
   it('[01b v1.10.3 #115; 01a v2.7.5 #204] max_delay_default_ms: 600 000 → one audit row with the field, bump; null is stored and returned null; refusals are 400 at the field; the same value again writes nothing (STAB-7)', async () => {

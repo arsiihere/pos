@@ -1,3 +1,4 @@
+import { Segmented } from '../../../components/Segmented';
 import type { BranchSettingsPatchRequest } from '@pos/events';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { usePhone } from '../../../app/phone';
@@ -114,6 +115,7 @@ function SettingsForm({
   const [gap, setGap] = useState(String(stored.day_min_gap_hours));
   const [variancePct, setVariancePct] = useState(formatRupees(stored.inventory_variance_pct_bp));
   const [varianceValue, setVarianceValue] = useState(formatRupees(stored.inventory_variance_value_minor));
+  const [countReminder, setCountReminder] = useState(stored.inventory_count_at_close); // ⚠️ 08 v1.4.7 E4-12
   const [errors, setErrors] = useState<{ stale?: string; gap?: string; pct?: string; value?: string }>({});
   const [banner, setBanner] = useState<{ tone: 'ok' | 'danger'; text: string } | null>(null);
   const [engine, setEngine] = useState<EngineState>(() => engineState(stored));
@@ -140,6 +142,7 @@ function SettingsForm({
   const valueMinor = inRange(varianceValue, VARIANCE_VALUE_MINOR);
   if (pctBp !== stored.inventory_variance_pct_bp) patch.inventory_variance_pct_bp = pctBp;
   if (valueMinor !== stored.inventory_variance_value_minor) patch.inventory_variance_value_minor = valueMinor;
+  if (countReminder !== stored.inventory_count_at_close) patch.inventory_count_at_close = countReminder;
   const checked = enginePatch(engine, stored);
   Object.assign(patch, checked.patch);
   const checkedChips = chipsPatch(chips, storedChips);
@@ -152,6 +155,7 @@ function SettingsForm({
     comp_reason_chips: t('branches.chips'),
     inventory_variance_pct_bp: t('branches.variance.pct'),
     inventory_variance_value_minor: t('branches.variance.value'),
+    inventory_count_at_close: t('branches.count_close'),
   };
   // the kinds travel with the chips and are named once, as "Comp reasons"
   const changed = Object.keys(patch)
@@ -275,6 +279,22 @@ function SettingsForm({
           </span>
           {errors.value !== undefined && <span className="pos-field__error">{errors.value}</span>}
         </label>
+      </section>
+      <section className="pos-section pos-settings" data-group="inventory-count-at-close">
+        <div className="pos-section__head">
+          <h2>{t('branches.count_close')}</h2>
+          <p>{t('branches.count_close_help')}</p>
+        </div>
+        <Segmented
+          label={t('branches.count_close')}
+          options={[
+            { value: 'warn', label: t('branches.count_close.warn') },
+            { value: 'off', label: t('branches.count_close.off') },
+          ]}
+          value={countReminder}
+          onChange={setCountReminder}
+        />
+        <p className="pos-field__help">{t(countReminder === 'warn' ? 'branches.count_close.warn_help' : 'branches.count_close.off_help')}</p>
       </section>
       <CompChips chips={chips} onChange={setChips} error={chipsError} />
       {phone && (

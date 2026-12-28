@@ -24,7 +24,7 @@ Owner method, 26 December 2026. Every session on 08e reads this file first. Rule
 
 **Order and stops (owner, 2026-12-27):**
 
-- **Phase 3 ends with a stop:** the owner tries it with real staff in the restaurant for 2 to 3 days. The lead prepares a one-page plan for that trial: how to install it safely, what the staff does each day, what to write down. Phase 4 starts when the owner says so.
+- **Phase 3 ends with a stop:** the owner tries it with real staff in the restaurant for 2 to 3 days. The lead prepares a one-page plan for that trial: how to install it safely, what the staff does each day, what to write down. Phase 4 starts when the owner says so. **2026-12-27:** the owner starts Phase 4 before the trial, because nothing runs in the restaurant yet; the trial keeps its plan (`08e-trial.md`) and waits for the owner's word.
 - **Phases 7, 9 and 10** do not start before their stories and rules are written and the owner has agreed.
 - **Phase 7:** ask the owner for the khata decisions file first. It holds real supplier names and debts: it never goes into this public repo, only a cleaned version does.
 - **Phase 10** also covers: the sheet names the part that is short, not only the chicken; and the same part can be bought separately too.

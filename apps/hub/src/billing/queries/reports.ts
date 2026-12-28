@@ -38,6 +38,7 @@ import { deskReport, afterCloseOfShift, notReceivedOfShift } from './desk-money.
 import { deskIdentifier, openBills, type OpenBillRow } from './open-bills.js';
 import { NOT_PRINTED_WHEN } from '../../print/not-printed.js';
 import { NONE_ADAPTER_KEY } from '../fiscal/none.js';
+import { closedDayWithoutSheet, openDayCount, type InventoryCountView, type InventorySheetView, type ReminderFailed } from '../../inventory/not-counted.js';
 
 type Warn = (w: ReportWarning) => void;
 
@@ -714,6 +715,9 @@ export interface XReportLiveView extends XReportView {
   kitchen_open: KitchenOpen;
   /** ⚠️ 05 v1.0.102 DZ-3 (12 v1.6 §3.9; additive, R29): the day-close delivery warnings (never block); absent = none */
   delivery_open?: ReportDeliveryOpen;
+  /** ⚠️ 05 v1.0.104 DI-1 (08 v1.4.7 E4-3; additive, R29): what is not counted yet today, a reminder that never blocks;
+   *  absent = nothing to count, or the branch has the reminder off */
+  inventory_count?: InventoryCountView;
 }
 
 /** 05 v1.0.32 §6.26 (R-93): the state of a Z's latest print job; 'expired' = its 03c row was swept by retention. */
@@ -746,7 +750,7 @@ export function requireViewReports(directory: StaffDirectory, staffId: string | 
  * §6.26 X: the open day through `buildReport`. ⚠️ 05 v1.0.76 QA17-19: + the kitchen still working (1). ⚠️ 05 v1.0.74 QA16-17: + the held rounds (1). ⚠️ 05 v1.0.72 QA14-10: + the previous close (1). 12 statements (⚠️ 05 v1.0.47 QA-3: + the open shifts; ⚠️ 05 v1.0.41
  * DB-4 / DB-5: + 1; 05 v1.0.40 DG-12: was 8); 0 when refused.
  */
-export function xReport(ctx: QueryCtx, warn?: Warn): XReportLiveView {
+export function xReport(ctx: QueryCtx, warn?: Warn, reminderFailed?: ReminderFailed): XReportLiveView {
   requireViewReports(ctx.directory, ctx.session?.staff_id ?? null);
   const day = ctx.state.business_day;
   if (day === null || day.closed_at !== null || ctx.branchConfig === null) throw new DomainError('BUSINESS_DAY_NOT_OPEN');
@@ -769,7 +773,8 @@ export function xReport(ctx: QueryCtx, warn?: Warn): XReportLiveView {
   const prev_day = prev === undefined ? null : { business_date: prev.business_date, z_no: prev.z_no }; // ⚠️ 05 v1.0.72 QA14-21
   const held_orders = heldItems(ctx.db, ctx.state)?.details.orders ?? []; // 18 ⚠️ 05 v1.0.74 QA16-17
   const kitchen_open = kitchenOpen(ctx.db, ctx.state, ctx.now); // 19 ⚠️ 05 v1.0.76 QA17-19
-  return { report, staff_names, open_shifts: open.map((s) => ({ ...s, is_drawer: s.drawer_device_id !== null })), waiting, day_opened_at: day.opened_at, unbilled_orders, prev_closed_at, prev_day, held_orders, kitchen_open, ...(delivery.delivery === undefined ? {} : { delivery_open: delivery.delivery.open }) };
+  const inventory_count = openDayCount(ctx.db, ctx.branchConfig, reminderFailed); // 20 ⚠️ 05 v1.0.104 DI-1: 0 with nothing to count
+  return { report, staff_names, open_shifts: open.map((s) => ({ ...s, is_drawer: s.drawer_device_id !== null })), waiting, day_opened_at: day.opened_at, unbilled_orders, prev_closed_at, prev_day, held_orders, kitchen_open, ...(delivery.delivery === undefined ? {} : { delivery_open: delivery.delivery.open }), ...(inventory_count === undefined ? {} : { inventory_count }) };
 }
 
 export const XReportQuery = z.object({}).strict();
@@ -852,10 +857,13 @@ export interface BusinessDayView {
     /** ⚠️ 05 v1.0.84 QA22-8: the previous business day's report number (its Z); null = none (absent = an older hub) */
     prev_z_no?: number | null;
   } | null;
+  /** ⚠️ 05 v1.0.104 DI-2 (08 v1.4.7 E4-4; additive, R29): the latest closed day while it has no daily sheet and still
+   *  can get one, with what is not counted (null = could not be read); absent = nothing to remind of */
+  inventory_sheet?: InventorySheetView;
 }
 
-/** ⚠️ 05 v1.0.81: 1 statement (0 with no business day). */
-export function businessDay(ctx: QueryCtx): BusinessDayView {
+/** ⚠️ 05 v1.0.81: 1 statement (0 with no business day); ⚠️ 05 v1.0.104 DI-2: + 1 with items to count. */
+export function businessDay(ctx: QueryCtx, reminderFailed?: ReminderFailed): BusinessDayView {
   const day = ctx.state.business_day;
   if (day === null) return { day: null };
   const r = ctx.db
@@ -878,6 +886,7 @@ export function businessDay(ctx: QueryCtx): BusinessDayView {
     prev_day_closed_at: number | null;
     prev_z_no: number | null;
   };
+  const inventory_sheet = closedDayWithoutSheet(ctx.db, ctx.branchConfig, day.closed_at === null ? day.business_date : null, reminderFailed);
   return {
     day: {
       business_date: day.business_date,
@@ -890,19 +899,21 @@ export function businessDay(ctx: QueryCtx): BusinessDayView {
       prev_day_closed_at: r.prev_day_closed_at,
       prev_z_no: r.prev_z_no,
     },
+    ...(inventory_sheet === undefined ? {} : { inventory_sheet }),
   };
 }
 
 export function registerReportQueries(app: FastifyInstance): void {
   // R-84 (2): ids only, never a name or an amount
   const warn: Warn = (w) => app.log.warn({ code: w.code, reopen_id: w.reopen_id, credit_invoice_id: w.credit_invoice_id }, 'billing.report_warning');
+  const reminderFailed: ReminderFailed = (err) => app.log.warn({ err }, 'count_reminder.failed');
   queryRegistry(app).register(
     defineQuery({
       resource: 'x-report',
       sessionKind: 'device',
       session: 'required',
       querySchema: XReportQuery,
-      handle: (ctx) => ({ data: xReport(ctx, warn) }),
+      handle: (ctx) => ({ data: xReport(ctx, warn, reminderFailed) }),
     }),
   );
   queryRegistry(app).register(
@@ -911,7 +922,7 @@ export function registerReportQueries(app: FastifyInstance): void {
       sessionKind: 'device',
       session: 'required',
       querySchema: BusinessDayQuery,
-      handle: (ctx) => ({ data: businessDay(ctx) }),
+      handle: (ctx) => ({ data: businessDay(ctx, reminderFailed) }),
     }),
   );
   queryRegistry(app).register(
