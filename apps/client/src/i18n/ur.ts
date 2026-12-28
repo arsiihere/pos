@@ -3653,7 +3653,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'inventory.my_entries': 'آج کے اندراج', // not in strings-table.md; Urdu to confirm
   'inventory.undo.note_missing': 'وجہ لکھیں', // not in strings-table.md; Urdu to confirm
   'inventory.undo.note': 'کیوں (ضروری)', // not in strings-table.md; Urdu to confirm
-  'inventory.undo.correct': 'درست مقدار درج کریں', // not in strings-table.md; Urdu to confirm
+  'inventory.undo.correct': 'صحیح مقدار لکھیں', // docs/design/08e/phase-5/26 (QA P5-07); Urdu to confirm
   'inventory.undo.confirm': 'واپس لیں', // not in strings-table.md; Urdu to confirm
   'inventory.large.title': 'بڑی مقدار — یقین ہے؟', // not in strings-table.md; Urdu to confirm
   'inventory.large.body': '{name}: {qty} اب تک کی سب سے بڑی مقدار ({max}) کے 5 گنا سے زیادہ ہے۔', // not in strings-table.md; Urdu to confirm

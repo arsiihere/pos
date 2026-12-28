@@ -404,6 +404,13 @@ describe('[08 #80; E5-18] a corrected receipt keeps its amounts', () => {
     type('undo-note', 'typed wrong');
     await press('Enter the correct amount');
   };
+  it('QA P5-07: the page and the button to it have the words of picture 26 in Urdu', async () => {
+    await open(fakeHub({ day: [ok(own)], receipt: [ok({ total: 1, receipts: [priced], next_cursor: null })] }));
+    setLanguage('ur');
+    type('qty.0', '10');
+    expect($('.inv-bar h1')!.textContent).toBe('صحیح مقدار لکھیں');
+  });
+
   it('filled; the weight changed: the amount leads; a row taken out is asked', async () => {
     const hub = fakeHub({ day: [ok(own)], receipt: [ok({ total: 1, receipts: [priced], next_cursor: null })] });
     await open(hub);
