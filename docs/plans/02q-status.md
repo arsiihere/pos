@@ -59,7 +59,7 @@ Server: created 29 Dec 2026; next the sign-ins (`docs/runbooks/qr-server.md` §2
 - Phase 3: `submitRound` gets the guest fields and its own name in the log.
 - Before the first install: an older hub build does not know the new events, so an update that is rolled back after the first QR event cannot read its log. To be answered with 10's rollback rules.
 
-**CI:** once per phase, on the lead's pull request into `main` (loop §1). No CI in the QA rounds and no buttons for the owner.
+**CI and merge:** nothing goes into `main` until the owner says so (29 Dec 2026); the full CI runs then, on the pull request (loop §1). The next phase is built on this branch without waiting for it.
 
 ## From the lead
 
