@@ -311,6 +311,8 @@ export const RequestMoneyNow = z
     direction: z.enum(['in', 'out', 'advance', 'drop']).optional(),
     drawer_minor: int.optional(),
     replaces: z.object({ kind: z.enum(['amount', 'percent']), value: int.min(0) }).optional(),
+    /** ⚠️ 14 v0.3 P-24: whose money it is: the name, what is owed now (below 0 = an advance), the bills it was given for */
+    supplier: z.object({ name: z.string(), owed_minor: int, bills: z.array(z.object({ date: z.string(), amount_minor: int })) }).optional(),
   })
   .strict();
 export const RequestToAnswerRow = AlertViewSchema.extend({

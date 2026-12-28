@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { DailySheetClosedPayload, DailySheetItem, UncalculatedEntry } from '../events/inventory/DailySheetClosed.v1.js';
 import { WASTE_REASONS } from '../events/inventory/WasteRecorded.v1.js';
+import { SupplierId, SupplierSettleChoice } from '../events/supplier/parts.js';
 import { DecimalString, InventoryBusinessDate, InventoryId, MAX_QTY, PriceTotalMinor, Qty, QTY_DEN_MAX } from '../events/inventory/parts.js';
 
 // 08 v1.4 Part D §4.2, §6 (with the v1.0.1 patch Dp-2, Dp-4, Dp-7, Dp-9, Dp-12): TodaysCostWire, the six command
@@ -57,13 +58,28 @@ const BillFields = { rounded: z.literal(true).optional(), confirm_bill_differenc
 /** ⚠️ 08 v1.4.5 S1b-5 (T0-14): the open day the sender saw; another one open → `409 other_day_open`. Never in a `replacement`. */
 const ExpectedDay = { expected_open_day_id: InventoryId.optional() };
 
+/** ⚠️ 14 v0.3 P-15: "add it again" after `409 SUPPLIER_BILL_SAME`. */
+const ConfirmSame = { confirm_same: z.boolean().optional() };
+
 const GoodsFields = { supplier_name_freetext: z.string().max(60).optional(), bill_total_minor: PriceTotalMinor.optional(), ...BillFields };
 const GoodsLines = { lines: z.array(ReceiveGoodsLine).min(1).max(20) };
 
 export const ReceiveGoodsPayload = z
-  .object({ ...GoodsFields, ...GoodsLines, ...ExpectedDay, counted_day_id: InventoryId.optional() /* ⚠️ 08 v1.4.8 E5-12 */ })
+  .object({
+    ...GoodsFields,
+    ...GoodsLines,
+    ...ExpectedDay,
+    counted_day_id: InventoryId.optional() /* ⚠️ 08 v1.4.8 E5-12 */,
+    // ⚠️ 14 v0.3 P-19 (08 row I-1): the supplier, how it is settled, and the note of "Owner paid"
+    supplier_id: SupplierId.optional(),
+    settle: SupplierSettleChoice.optional(),
+    note: ReversalNote.optional(),
+    ...ConfirmSame,
+  })
   .strict()
   .superRefine((p, ctx) => {
+    if ((p.supplier_id === undefined) !== (p.settle === undefined)) ctx.addIssue({ code: 'custom', path: ['settle'], message: 'supplier_id and settle go together' });
+    if ((p.settle === 'owner') !== (p.note !== undefined)) ctx.addIssue({ code: 'custom', path: ['note'], message: "'owner' needs a note, no other choice takes one" });
     onePerItem(p.lines, ctx, 'lines');
     if (p.counted_day_id !== undefined && p.expected_open_day_id !== undefined) ctx.addIssue({ code: 'custom', path: ['counted_day_id'], message: 'not with expected_open_day_id' });
   });
@@ -76,7 +92,13 @@ export const InventoryMoveResultLine = z.object({
   todays_cost: TodaysCostWire.nullable(),
 });
 
-export const ReceiveGoodsResult = z.object({ grn_id: z.string(), lines: z.array(InventoryMoveResultLine) });
+export const ReceiveGoodsResult = z.object({
+  grn_id: z.string(),
+  lines: z.array(InventoryMoveResultLine),
+  /** ⚠️ 14 v0.3 P-19: with a supplier: its bill, and the last line of its page */
+  bill_id: z.string().optional(),
+  seen_seq: z.number().int().optional(),
+});
 export type ReceiveGoodsResult = z.infer<typeof ReceiveGoodsResult>;
 
 // ---------------------------------------------------------------------------------------- §6.2 ReceiveTransfer
@@ -119,7 +141,9 @@ const WasteFields = {
   confirm_large: z.boolean().optional(),
 };
 
-function otherNeedsNote(p: { reason: string; note?: string | undefined }, ctx: z.RefinementCtx): void {
+function otherNeedsNote(p: { reason: string; note?: string | undefined; stage: string }, ctx: z.RefinementCtx): void {
+  // ⚠️ 14 v0.3 I-3: goods go back as they came
+  if (p.reason === 'sent_back' && p.stage !== 'raw') ctx.addIssue({ code: 'custom', path: ['reason'], message: 'sent_back only with stage raw' });
   // §3.3: "Waste `reason = 'other'` without `note`" → 400; "any `note` ≤ 200" (no minimum, no trim)
   if (p.reason === 'other' && p.note === undefined) {
     ctx.addIssue({ code: 'custom', path: ['note'], message: "reason 'other' needs a note" });
@@ -194,6 +218,10 @@ const GoodsReplacement = z
     lines: z.array(ReceiveGoodsLine.extend({ from_line_no: z.number().int().nullable().optional() }).strict()).min(1).max(20),
     seen_price_event_id: InventoryId.nullable().optional(),
     confirm_price_removed: z.boolean().optional(),
+    // ⚠️ 14 v0.3 P-10 (08 row I-2): only when the correction names another supplier; `settle` when it had none
+    supplier_id: SupplierId.optional(),
+    settle: z.enum(['later', 'petty_cash']).optional(),
+    ...ConfirmSame,
   })
   .strict()
   .superRefine((p, ctx) => {
@@ -218,6 +246,7 @@ export const PriceReceiptPayload = z
     bill_total_minor: PriceTotalMinor.nullable().optional(),
     ...BillFields,
     note: ReversalNote.optional(),
+    ...ConfirmSame,
   })
   .strict()
   .superRefine((p, ctx) => {
@@ -417,6 +446,10 @@ export const ReceiptWire = z.object({
   /** the one amount of the delivery: the bill total, else the sum when every line has an amount */
   amount_minor: DecimalString.nullable(),
   reversible: z.boolean(),
+  /** ⚠️ 14 v0.3 I-2: its bill as it stands now; null = from before the list of suppliers */
+  bill: z
+    .object({ bill_id: z.string(), supplier_id: z.string().nullable(), settle: z.enum(['later', 'counter', 'owner', 'petty_cash']), sent_back_minor: z.number().int(), paid_minor: z.number().int() })
+    .nullable(),
   lines: z.array(
     z.object({
       line_no: z.number().int(),

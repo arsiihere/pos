@@ -262,6 +262,7 @@ export * from './events/inventory/InventoryEntryReversed.v1.js';
 export * from './events/inventory/DailySheetClosed.v1.js';
 // 08 v1.4 Part D §4.2, §6: TodaysCostWire, the command payloads / results and the device query wires
 export * from './inventory/wire.js';
+export * from './suppliers/wire.js';
 export * from './events/supplier/parts.js'; // ⚠️ 14 v0.3 §5
 export * from './events/supplier/SupplierAdded.v1.js'; // ⚠️ 14 v0.3 §5
 export * from './events/supplier/SupplierOpeningEntered.v1.js'; // ⚠️ 14 v0.3 §5
