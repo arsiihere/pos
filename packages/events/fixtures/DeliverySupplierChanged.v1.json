@@ -1,0 +1,21 @@
+{
+  "event_id": "01J00000000000000000000009",
+  "tenant_id": "01J00000000000000000000002",
+  "branch_id": "01J00000000000000000000003",
+  "schema_version": 1,
+  "occurred_at": 1761000000000,
+  "recorded_at": 1761000000000,
+  "actor_id": "01J00000000000000000000040",
+  "device_id": "01J00000000000000000000050",
+  "seq": 2,
+  "stream_type": "supplier",
+  "stream_id": "SUP_A",
+  "event_type": "DeliverySupplierChanged",
+  "payload": {
+    "entry_id": "E7",
+    "bill_id": "R1",
+    "from_supplier_id": null,
+    "supplier_id": "SUP_A",
+    "settle": "later"
+  }
+}
