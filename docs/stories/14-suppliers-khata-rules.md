@@ -37,10 +37,23 @@ What petty cash does today (05, read in the code): the limit counts per **shift*
 
 N-3's "chicken Rs 21,680 from the counter, khata 0" is true only after the approval, at a limit of Rs 10,000.
 
-## Asked of the owner (2026-12-28)
+## Answered by the owner (2026-12-28, "khata: teeno a")
 
-| # | Question | Recommendation | Answer |
-|---|---|---|---|
-| KO-1 | Paying more than is owed (bill 25,000, given 30,000) | allow after a second tap; Rs 5,000 stands as an advance and the next bill uses it | open |
-| KO-2 | Goods sent back, or the seller lets something off (22,000 becomes 19,800) | "Reduce the bill" with a reason, money only | open |
-| KO-3 | Does a payment a manager approved use up the day's limit? | no: approved 22,000 in the morning, Rs 500 in the evening goes through; 6,000 + 5,000 still asks | open |
+| # | Question | The owner's answer |
+|---|---|---|
+| KO-1 | Paying more than is owed | "Paying more than is owed is allowed after a second tap; the rest stands as an advance and the next bill uses it. An advance paid from the counter follows the same limit and approval as any other counter payment." |
+| KO-2 | Goods sent back, or the seller lets something off | "Build 'Reduce the bill' now, with a reason, money only." |
+| KO-3 | Does an approved payment use up the day's limit? | "A payment that was approved does not use up the day's limit. 6,000 + 5,000 still asks." |
+
+## Added by the owner (2026-12-28)
+
+| # | Rows | Rule |
+|---|---|---|
+| KR-27 | KO-2 | "Reduce the bill" has two reasons, **"Sent back"** and **"Price let off"**. On "Sent back" the screen says that the stock has not changed and leads to the right stock entry. A delivery that was itself corrected already lowered its bill (KR-5, KR-12): the same goods never lower it twice. |
+| KR-28 | K-8, K-10, KO-2 | What lowers a debt without money leaving the drawer (owner paid, bank payment, "Reduce the bill", undo of a bill) stands in a list of its own in the owner app: who, when, supplier, amount, reason. No approval, just visible. |
+| KR-29 | KO-1, KR-5 | The supplier gives money back. Cash into the counter goes through 05's petty cash in; cash or bank to the owner leaves the drawer alone. Either way what the supplier owes us goes down by the amount. |
+| KR-30 | K-11 | The supplier's page is a statement: one line per entry with date, what happened, debt up, debt down, balance after it; a period, starting with the balance brought forward; an advance is shown as an advance, not as a minus; simple words, no "debit" or "credit"; a tap shows who, when, the delivery or bill, the reason; an undone entry stays visible with its undo. |
+| KR-31 | K-11 | The balance is always the sum of the lines, never a number stored on its own; a test holds it. |
+| KR-32 | K-11 | **"Settle up":** type the balance the supplier claims, see the difference and the lines of the period, then mark "agreed up to 31/12". A later entry dated before that day is allowed, and shown clearly. It may be a second part of Phase 7. |
+| KR-33 | K-11 | Print the statement, or copy it as text for WhatsApp, in Urdu or English. |
+| KR-34 | all | No full accounting now: no bank book, profit and loss or tax. |
