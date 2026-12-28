@@ -42,6 +42,7 @@ Method: `docs/plans/08e-loop.md`. Lane `lane-05/inventory-08e`. The lead writes 
   P6-07 "Rs 35/piece" was English and scrambled in the Urdu page, now "عدد" as on the tablet (E6-15). Class A, MINOR.
   P6-08 "Open the setting" opened the branch, not its settings page (E6-16, E6-20). Class A, MAJOR.
 - **P6-06, words FOR THE LEAD:** the spec has no text for a lost answer here. The fixer took S1b-8's idea: "No answer yet: Gulberg. It may be saved. Try again."; the choice is held; closing says "No answer came for the price of Chicken. It may be saved. Look at its price before you change it again." E6-17 could name them.
+- **P6-09, no code change, a question FOR THE LEAD:** an owner of one branch only sees the other branches' rates in the price history of an item's own page (`GET …/stock-items/:id/inventory`, `prices`). That read is 08a's and Phase 6 did not touch it; Phase 6's own `branch_rates` are empty for this owner, as E6-8 says. 08a §12.4 leaves a branch-scoped owner for later. To close it, `prices` (and perhaps `menu_cost`) need a rule in the spec: which rows such an owner gets.
 - **P6-04, no code change, a question FOR THE LEAD:** the same Update open in two tabs and saved in both writes two equal rows into the price history; the price in force is one and right. E6-7 says the route is the existing one, "nothing new in it", so the fixer reads it as specified; QA's scenario 11 says "never two prices". If more is meant, the spec needs a row.
 - No decision open.
 
