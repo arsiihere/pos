@@ -124,7 +124,15 @@ export function BillRow({ r, now, sel, quiet, dense, extras, onPick }: { r: Desk
         )}
       </span>
       <span className="dk-row__r">
-        <Money m={extras?.amount ?? r.due_minor} />
+        {/* 02q QA P1-33 (05 §3.5 (7)): more is paid than the bill costs now — what goes back, never a minus */}
+        {extras?.amount === undefined && r.due_minor < 0 ? (
+          <>
+            <Money m={-r.due_minor} />
+            <small data-row-give-back="">{dt('reopen.give_back')}</small>
+          </>
+        ) : (
+          <Money m={extras?.amount ?? r.due_minor} />
+        )}
         {partPaid(r) && !dense && (
           <small>
             {dt('bill.paid_part')} <Rs m={r.paid_minor} />

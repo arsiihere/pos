@@ -15,6 +15,7 @@ import { pendingOf, waitFinalPermit } from './final-permit';
 import { FinalChoiceRow } from './FinalChoiceRow';
 import { useFinalChoice } from './useFinalChoice';
 import type { AddPaymentResult, BillBlock, BillRef, BillView, BillViewSplit, SplitDues, Totals } from './contracts';
+import { moneyGivenBack } from './given-back';
 import { BuyerSheet, canDiscount, DiscountSheet, RemovePaymentSheet, ReopenSheet, ServiceChargeRow, ServiceChargeSheet, type BuyerEntry, type BuyerIssue } from './BillSheets';
 import { BIco } from './icons';
 import { SplitEditor } from './SplitEditor';
@@ -827,7 +828,7 @@ export function BillScreen({ billRef, onBack }: { billRef: BillRef; onBack: () =
                 {p.taken_by_name !== null && <small>{fill(t('pad.payment.by'), { name: p.taken_by_name })}</small>}
                 {/* E-3, §6.10: before close (open split), online; another's payment needs close-shift-for-others too.
                     "Own" is the taker's staff id (R-90, §6.1 payments[].taken_by_staff_id) */}
-                {online && open && shell.permissions.allowed('take-payment') && (p.taken_by_staff_id === shell.me?.staff_id || shell.permissions.allowed('close-shift-for-others')) && (
+                {online && open && !(p.direction === 'in' && moneyGivenBack(split, bill.reopen_count)) && shell.permissions.allowed('take-payment') && (p.taken_by_staff_id === shell.me?.staff_id || shell.permissions.allowed('close-shift-for-others')) && (
                   <button
                     type="button"
                     className="btn"

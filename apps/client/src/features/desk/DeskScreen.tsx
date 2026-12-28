@@ -26,6 +26,7 @@ import { DiscountSheet, reasonLabel, type DiscountAsk } from './flows/Discount';
 import type { DiscountRight } from '../billing/discount-right';
 import { GiveBackPanel, methodOf, paidAtOf, PaidList, PaidPanel, ReopenSheet, ReturnGivePanel, ReturnSheet, type ReturnAsk } from './flows/Paid';
 import { asFlowBill, paymentsOf, type FlowPayment } from './data/flows-types';
+import { moneyGivenBack } from '../billing/given-back';
 import { FixCodeDialog, PaymentsList, RemoveReasonDialog, type RmReason } from './flows/Payments';
 import { DrawerDialog, DropSheet, PettySheet, SettleSheet } from './flows/Petty';
 import { NoteField, noteNeeded, noteReady } from './reason-note';
@@ -1148,7 +1149,8 @@ export function DeskScreen(p: DeskScreenProps) {
     hadBlock.current = moneyBlock !== null;
   }, [moneyBlock === null]);
   const personNo = bill === null ? null : (openSplit(bill)?.split_no ?? null);
-  const paidIn = bill === null || split ? [] : paymentsOf(bill).filter((x) => x.direction === 'in' && (openSplit(bill)?.payments as FlowPayment[] | undefined)?.includes(x));
+  const givenBack = bill !== null && moneyGivenBack(openSplit(bill), bill.reopen_count);
+  const paidIn = bill === null || split ? [] : paymentsOf(bill).filter((x) => (x.direction === 'in' || givenBack) && (openSplit(bill)?.payments as FlowPayment[] | undefined)?.includes(x));
   const splitTop =
     split && bill !== null ? (
       // ⚠️ 05 v1.0.91 QA26-4: person 1's "Give change" lies OVER the people list (`.dk-splittop`, its place kept) — never
@@ -1167,6 +1169,7 @@ export function DeskScreen(p: DeskScreenProps) {
     ) : p.flows !== undefined && paidIn.length > 0 && paidRow === null ? (
       <PaymentsList
         payments={paidIn}
+        locked={givenBack}
         kinds={kinds}
         meId={p.flows.me()?.staff_id ?? null}
         // ⚠️ 05 v1.0.50 S3: the holder's own part payment on an open bill (never closed) goes with one tap
@@ -2651,7 +2654,7 @@ export function DeskScreen(p: DeskScreenProps) {
     // ⚠️ 05 v1.0.81 QA21-35: bills, one each (a bill split in 2 is 1, as the day report); the Paid tab keeps its rows
     bills: shift !== null && shift !== 'none' ? (shift.paid_bills_count ?? shift.bills_count) : null,
     // ⚠️ 00 v1.16 CR-9 (QA14-16): not read yet → "—", never "Rs 0"
-    due_minor: read === 'loading' ? null : rows.reduce((a, r) => a + r.due_minor, 0),
+    due_minor: read === 'loading' ? null : rows.reduce((a, r) => a + Math.max(0, r.due_minor), 0), // 02q QA P1-33: money to give back is not money still to take
   };
   const railMode = read === 'error' ? 'error' : read === 'loading' ? 'loading' : offline ? 'offline' : rows.length === 0 ? 'empty' : 'normal'; // QA12-17
   const asOf = readAt === null ? null : clock(readAt);
@@ -2733,7 +2736,8 @@ export function DeskScreen(p: DeskScreenProps) {
     payCol = (
       <GiveBackPanel
         bill={fBill!}
-        newTotal={s.totals.cash.total_minor}
+        newTotal={s.totals.as_paid.total_minor} // 02q QA P1-33: at the rate it was paid, so paid − total = the give-back
+        closes={reopenedOpen}
         paid={paidIn}
         refund={refundDue}
         pick={{ modes: refundModes, mode_id: refundMode, reference: refundRef, onPick: (id) => (setRefundMode(id), setRefundRef('')), onReference: setRefundRef }}
