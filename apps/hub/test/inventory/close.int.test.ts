@@ -673,7 +673,7 @@ describe('[08d #16] CloseDailySheet — statements (D§6.7: 8 reads + 3 per busi
       /^WITH RECURSIVE d AS MATERIALIZED/, // theoreticalUsage: day lines
       /^SELECT i\.invoice_id, i\.bill_id/, // theoreticalUsage: invoice lines
       /^SELECT seq, stream_id, event_type, payload FROM events WHERE stream_type = 'order'/, // theoreticalUsage: order events
-      /^SELECT stock_item_id, avg_micro, max_seen, stock_unit FROM inventory_item_cost WHERE stock_item_id IN/,
+      /^SELECT stock_item_id, avg_micro, max_seen, stock_unit, unpriced_qty FROM inventory_item_cost WHERE stock_item_id IN/,
       /^SELECT COALESCE\(MAX\(seq\), 0\) AS seq FROM events/,
       /^INSERT INTO events /,
       /^SELECT seq FROM events WHERE event_id = \? AND event_type = 'BusinessDayOpened'$/,

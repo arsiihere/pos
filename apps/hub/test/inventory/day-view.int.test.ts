@@ -98,7 +98,7 @@ async function storeKeeperDay(k: SheetKit): Promise<void> {
     ]),
   );
   // G-6: a priced receipt of the packet moves its fold average, the view still shows the menu cost
-  ok(await receive(k.manager, [{ stock_item_id: SX.packet, unit_name: 'pkt', qty_num: 1, price_total_minor: '999999' }]));
+  ok(await receive(k.manager, [{ stock_item_id: SX.packet, unit_name: 'pkt', qty_num: 1, price_total_minor: '999999', confirm_large_price: true }]));
   ok(await transfer(k.manager, [{ stock_item_id: SX.packet, unit_name: 'pkt', qty_num: 2 }]));
   ok(await waste(k.storeKeeper, { stage: 'raw', stock_item_id: SX.beef, unit_name: 'g', qty_num: 500, reason: 'spoiled' }));
   ok(await waste(k.storeKeeper, { stage: 'cooked', stock_item_id: SX.payeCooked, unit_name: 'piece', qty_num: 2, reason: 'burnt' }));

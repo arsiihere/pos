@@ -142,7 +142,7 @@ describe('[08d #8] ReceiveGoods happy path', () => {
     expect(costRow(SX.ghee)).toMatchObject({ avg_micro: null, on_hand_stock_units: 2_000 });
   });
 
-  it('[08d #8] statements: handler 2 (open day + one IN read of the cost rows); fold 1 day_seq + 2 × lines', async () => {
+  it('[08d #8] statements: handler 3 (open day + one IN read of the cost rows + ⚠️ 08 v1.4.8 E5-4 the last deliveries); fold 1 day_seq + 1 receipt row + 2 × lines', async () => {
     kit = await startSheetKit();
     const meter = meterMoves(kit.hub, 'receive-goods');
     const sizes = [1, 2, 3];
@@ -150,8 +150,8 @@ describe('[08d #8] ReceiveGoods happy path', () => {
     for (const n of sizes) {
       const r = await receive(kit.storeKeeper, { lines: lines.slice(0, n) });
       expect(r.status, JSON.stringify(r.error)).toBe(200);
-      expect(meter.handler, `handler, ${n} lines`).toBe(2);
-      expect(meter.fold, `fold, ${n} lines`).toBe(1 + 2 * n); // h1: 1 day_seq + per line 1 move insert + 1 cost upsert
+      expect(meter.handler, `handler, ${n} lines`).toBe(3);
+      expect(meter.fold, `fold, ${n} lines`).toBe(1 + 1 + 2 * n); // h1: 1 day_seq + ⚠️ 08 v1.4.8 1 receipt row + per line 1 move insert + 1 cost upsert
     }
   });
 
@@ -201,7 +201,7 @@ describe('[08d #8] ReceiveGoods happy path', () => {
     const count = (re: RegExp) => runs.filter((q) => re.test(q)).length;
     expect(count(/^\s*INSERT INTO events\b/)).toBe(1);
     expect(count(/UPDATE projection_checkpoints/)).toBe(projections);
-    expect(meter.fold).toBe(1 + 2 * 2);
+    expect(meter.fold).toBe(1 + 1 + 2 * 2); // ⚠️ 08 v1.4.8 E5-6: + the receipt row
     expect(runs).toHaveLength(1 + 1 + meter.fold! + projections);
     const seq = db().prepare("SELECT seq FROM events WHERE event_type = 'GoodsReceived'").pluck().get() as number;
     expect(db().prepare("SELECT last_seq FROM projection_checkpoints WHERE projection = 'inventory'").pluck().get()).toBe(seq);

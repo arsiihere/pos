@@ -101,7 +101,7 @@ const tryCount = (counts: Record<string, number | null>, o: { day?: Day; estimat
   );
 const count = async (counts: Record<string, number | null>, o: { day?: Day; estimated?: boolean } = {}) => ok(await tryCount(counts, o));
 const receive = async (id: string, qty: number, price_total_minor?: string) =>
-  ok(await post(kit!.hub, kit!.storeKeeper, 'receive-goods', 'ReceiveGoods', { lines: [{ stock_item_id: id, unit_name: unitOf(id), qty_num: qty, confirm_large: true, ...(price_total_minor === undefined ? {} : { price_total_minor }) }] }, cid()));
+  ok(await post(kit!.hub, kit!.storeKeeper, 'receive-goods', 'ReceiveGoods', { lines: [{ stock_item_id: id, unit_name: unitOf(id), qty_num: qty, confirm_large: true, ...(price_total_minor === undefined ? {} : { price_total_minor, confirm_large_price: true }) }] }, cid()));
 const waste = async (id: string, qty: number, stage: 'raw' | 'cooked' = 'cooked', day?: Day) =>
   ok(await post(kit!.hub, day === undefined ? kit!.storeKeeper : kit!.manager, 'record-waste', 'RecordWaste', { stage, stock_item_id: id, unit_name: unitOf(id), qty_num: qty, reason: 'spoiled', confirm_large: true, ...(day === undefined ? {} : { business_day_id: day.business_day_id }) }, cid()));
 const undo = async (event_id: string, replacement?: unknown) =>
@@ -580,7 +580,7 @@ describe('[08 #60] the average restarts, through the commands', () => {
     await nextDay(kitchen());
     await count({ MEAT: 0, SALT: 1_000 });
     expect(cost('SALT')).toEqual({ avg_micro: '100000000', on_hand: 1_000 });
-    const r = await undo(typo, { lines: [{ stock_item_id: 'SALT', unit_name: 'g', qty_num: 1_000, price_total_minor: '110000' }] });
+    const r = await undo(typo, { lines: [{ stock_item_id: 'SALT', unit_name: 'g', qty_num: 1_000, price_total_minor: '110000', from_line_no: 1 }] });
     expect(cost('SALT').avg_micro).toBe('110000000');
     expect((r.result as { items: unknown }).items).toMatchObject([{ stock_item_id: 'SALT', todays_cost: { source: 'mwa', unit_cost_micro: '110000000' } }]);
   });
@@ -601,7 +601,7 @@ describe('[08 #61] the day view', () => {
     await receive('OIL', 1_000); // no price: the last delivery stays
     expect(oil((await view()).data)).toMatchObject({ received: 2_000, last_delivery: { display_per: { minor: '150000' } } });
     await receive('OIL', 1_000, '990000');
-    await undo(lastId('GoodsReceived'), { lines: [{ stock_item_id: 'OIL', unit_name: 'g', qty_num: 1_000, price_total_minor: '190000' }] });
+    await undo(lastId('GoodsReceived'), { lines: [{ stock_item_id: 'OIL', unit_name: 'g', qty_num: 1_000, price_total_minor: '190000', from_line_no: 1 }] });
     expect(oil((await view()).data).last_delivery).toMatchObject({ display_per: { minor: '190000' } });
     await undo(lastId('GoodsReceived'));
     expect(oil((await view()).data).last_delivery).toMatchObject({ display_per: { minor: '150000' } });

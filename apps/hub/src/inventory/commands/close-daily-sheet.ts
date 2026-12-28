@@ -68,7 +68,7 @@ const MOVES = `SELECT stock_item_id, move, stock_unit, qty_stock_units, order_se
   FROM inventory_moves WHERE business_day_id = ?`;
 
 /** 8. The remaining A-items' cost rows (`IN`), for `todaysCost` at the close (S13). */
-const COSTS = `SELECT stock_item_id, avg_micro, max_seen, stock_unit FROM inventory_item_cost
+const COSTS = `SELECT stock_item_id, avg_micro, max_seen, stock_unit, unpriced_qty FROM inventory_item_cost
   WHERE stock_item_id IN (SELECT value FROM json_each(?))`;
 
 interface DayRow {
@@ -344,7 +344,7 @@ function closeDailySheet(ctx: CommandCtx, p: CloseDailySheetPayload): { events: 
   const usage = theoreticalUsage(db, { business_day_id: p.business_day_id, count_seq_by_item: countSeq, uncalculated: { after_seq: earliest, charge_item_id: chargeItemId } }); // 3 statements, once (Dp-5)
 
   // S13: today's cost at the (first) close, in the item's current unit (G-10)
-  const costRows = new Map((db.prepare(COSTS).all(JSON.stringify(aIds)) as Array<ItemCostRow & { stock_item_id: string }>).map((r) => [r.stock_item_id, r])); // 8
+  const costRows = new Map((db.prepare(COSTS).all(JSON.stringify(aIds)) as Array<ItemCostRow & { stock_item_id: string; unpriced_qty: number }>).map((r) => [r.stock_item_id, r])); // 8
   const at = { branch_id: ctx.branch.branchId, now_ms: ctx.clock.branchNow() };
   const a_items: SheetItemInput[] = aIds.map((id) => {
     const stock_unit = inv.sets.a_items.get(id)!.stock_unit;
@@ -385,6 +385,12 @@ function closeDailySheet(ctx: CommandCtx, p: CloseDailySheetPayload): { events: 
     explode,
   });
 
+  // ⚠️ 08 v1.4.8 E5-9: valued at an average that some stock without an amount was blended into; figures and flag stay
+  const items = sheet.items.map((row) => {
+    const unpriced_qty = row.unit_cost_source === 'mwa' ? (costRows.get(row.stock_item_id)?.unpriced_qty ?? 0) : 0;
+    return unpriced_qty > 0 ? { ...row, unpriced_qty } : row;
+  });
+
   const uncalculated = notCalculated(inv, {
     dishes: usage.uncalculated,
     previous: prevSheet !== null && prevSheet.business_day_id === prevDay ? prevSheet.uncalculated : [],
@@ -401,7 +407,7 @@ function closeDailySheet(ctx: CommandCtx, p: CloseDailySheetPayload): { events: 
     ...(excluded.length === 0 ? {} : { excluded: excluded.map((stock_item_id) => ({ stock_item_id, reason: 'no_longer_tracked' as const })) }),
     settings: sheet.settings,
     coverage_bp: sheet.coverage_bp,
-    items: sheet.items,
+    items,
     cooked_reach: cookedReachNow(inv.sets).filter((r) => tonight.has(r.stock_item_id)), // E3-6
     ...(uncalculated.length === 0 ? {} : { uncalculated }), // E3-11
   };
@@ -418,7 +424,7 @@ function closeDailySheet(ctx: CommandCtx, p: CloseDailySheetPayload): { events: 
       device_id: ctx.actor.deviceId,
     },
   ]);
-  return { events: [], result: { event_id: event!.event_id, business_day_id: p.business_day_id, items: sheet.items, flag_summary: sheet.flag_summary, ...(uncalculated.length === 0 ? {} : { uncalculated }) } };
+  return { events: [], result: { event_id: event!.event_id, business_day_id: p.business_day_id, items, flag_summary: sheet.flag_summary, ...(uncalculated.length === 0 ? {} : { uncalculated }) } };
 }
 
 export const closeDailySheetCommand = defineCommand({

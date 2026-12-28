@@ -14,16 +14,17 @@ import type {
   GoodsReceivedPayload,
   InventoryEntryReversedPayload,
   PosEvent,
+  ReceiptPricedPayload,
   StockTransferReceivedPayload,
   WasteRecordedPayload,
 } from '@pos/events';
 import type Database from 'better-sqlite3';
-import { costHistories, IN_COOKED_SET, itemSteps, moveStep, type CostHistories, type MoveKind } from '../item-steps.js';
+import { costHistories, COUNTED_PLACE, IN_COOKED_SET, itemSteps, moveStep, type CostHistories, type MoveKind } from '../item-steps.js';
 import type { Projection, ProjectionRegistry } from '../../projections/registry.js';
 
 // 08 v1.4 Part D §5.2 "Projection group", Dp-13, Dp-2, S7, S9, S19, §6.1–§6.5 "apply" (D§11 step 6; 08d plan h1). ONE
 // projection `inventory` (one name, one checkpoint, one `reset`, one catch-up) over the six inventory event types into
-// the six tables of 0043 (⚠️ 08 v1.4.6: + 0051, `inventory_opened_days`). Apply order per event: moves / count history / counts / day set → item cost → sheets. Every
+// the six tables of 0043 (⚠️ 08 v1.4.6: + 0051, `inventory_opened_days`; ⚠️ 08 v1.4.8: + 0052, `inventory_receipts`). Apply order per event: moves / count history / counts / day set → item cost → sheets. Every
 // event's apply first reads its own `day_seq` (the BusinessDayOpened row's `seq`, looked up by the `event_id` PK,
 // 1 statement, v0.3 m-1). Live and catch-up (and so a
 // rebuild: `reset` + catch-up) run this same code, so the tables are a pure function of the events (test #22).
@@ -39,6 +40,9 @@ import type { Projection, ProjectionRegistry } from '../../projections/registry.
 //                                                             UPDATE; a restart set also + 1 + 3 per held item with a
 //                                                             cost row; a replacement and a reversal + 1 history read)
 //   BusinessDayOpened                                        1
+//   ⚠️ 08 v1.4.8: a GoodsReceived + 1 (its receipt row), a reversal + 1 (the row's mark); one whose goods were already
+//   counted (E5-12) is placed before that count and recomputed, as a replacement
+//   ReceiptPriced                                            1 + 1 (the row) + priced lines + 1 + 3 per priced item
 //   DailySheetClosed                                         1 + 1 (`daily_sheets` upsert, out_of_date = 0)
 // A live step needs the item's current fold state: the move / count-history INSERT returns it (`RETURNING` a scalar
 // subquery on `inventory_item_cost`), so the read is part of the insert statement (no extra statement). This holds
@@ -74,6 +78,7 @@ export const INVENTORY_EVENT_TYPES = [
   'CountRecorded',
   'InventoryEntryReversed',
   'DailySheetClosed',
+  'ReceiptPriced', // ⚠️ 08 v1.4.8 E5-6
   'BusinessDayOpened', // ⚠️ 08 v1.4.6 E3-14: the opened days, so a rebuild of `inventory` alone finds them
 ] as const;
 
@@ -85,6 +90,7 @@ export const INVENTORY_TABLES = [
   'inventory_item_cost',
   'daily_sheets',
   'inventory_opened_days',
+  'inventory_receipts',
 ] as const;
 
 /** Warnings (ids only, §7): a fallback taken. console.warn as JSON (the apply-directory.ts pattern; no logger binding). */
@@ -120,6 +126,20 @@ const INSERT_REPLACEMENT_MOVE = `INSERT INTO inventory_moves ${MOVE_COLUMNS} VAL
   COALESCE((SELECT MIN(order_seq) FROM inventory_moves WHERE event_id = @replaces_event_id), @seq))
   RETURNING (SELECT MIN(order_seq) FROM inventory_moves WHERE event_id = @replaces_event_id) IS NULL AS fell_back`;
 
+/** ⚠️ 08 v1.4.8 E5-12: a line whose goods were already counted stands before that count, else at its own seq. */
+const INSERT_COUNTED_MOVE = `INSERT INTO inventory_moves ${MOVE_COLUMNS} VALUES (${MOVE_VALUES},
+  COALESCE(${COUNTED_PLACE('@business_day_id', '@stock_item_id')}, @seq))`;
+
+const INSERT_RECEIPT = `INSERT INTO inventory_receipts
+  (event_id, business_day_id, business_date, day_seq, seq, actor_id, recorded_at, supplier, already_counted, bill_total_minor, rounded)
+  VALUES (@event_id, @business_day_id, @business_date, @day_seq, @seq, @actor_id, @at, @supplier, @already_counted, @bill_total, @rounded)`;
+
+/** E5-1: the bill total only when the price event names it; the rounding always as of the last one. */
+const PRICE_RECEIPT = `UPDATE inventory_receipts SET bill_total_minor = CASE WHEN @names_total THEN @bill_total ELSE bill_total_minor END,
+  rounded = @rounded, price_event_id = @event_id, priced_by = @actor_id, priced_at = @at WHERE event_id = @receipt`;
+
+const PRICE_LINE = 'UPDATE inventory_moves SET price_total_minor = ? WHERE event_id = ? AND line_no = ? RETURNING stock_item_id';
+
 const INSERT_COUNT_HISTORY = `INSERT INTO inventory_count_history
   (event_id, business_day_id, day_seq, stock_item_id, qty_stock_units, seq, stock_unit, is_estimated, reach_json)
   VALUES (@event_id, @business_day_id, @day_seq, @stock_item_id, @qty, @seq, @stock_unit, @is_estimated, @reach_json)
@@ -145,19 +165,20 @@ const INSERT_DAY_SET = `INSERT OR IGNORE INTO inventory_day_sets (business_day_i
 
 /** E3-14 (a): an item the day set does not hold among its A-items starts again; the S19 guard's `max_seen` stays. */
 const CLEAR_NOT_HELD = `UPDATE inventory_item_cost SET avg_micro = NULL, on_hand_stock_units = 0, updated_seq = @seq,
-    fold_state = json_set(fold_state, '$.avg_micro', NULL, '$.anchor', NULL, '$.pending', json('[]'))
+    unpriced_qty = 0, fold_state = json_set(fold_state, '$.avg_micro', NULL, '$.anchor', NULL, '$.pending', json('[]'), '$.unpriced_qty', 0)
   WHERE stock_item_id NOT IN (SELECT value FROM json_each(@a_item_ids))`;
 
 const INSERT_OPENED_DAY = 'INSERT OR IGNORE INTO inventory_opened_days (business_day_id, business_date, opened_seq) VALUES (?, ?, ?)';
 
 const UPSERT_COST = `INSERT INTO inventory_item_cost
-  (stock_item_id, fold_state, avg_micro, on_hand_stock_units, max_seen, stock_unit, unit_from_seq, updated_seq)
-  VALUES (@stock_item_id, @fold_state, @avg_micro, @on_hand, @max_seen, @stock_unit, @unit_from_seq, @seq)
+  (stock_item_id, fold_state, avg_micro, on_hand_stock_units, max_seen, stock_unit, unit_from_seq, unpriced_qty, updated_seq)
+  VALUES (@stock_item_id, @fold_state, @avg_micro, @on_hand, @max_seen, @stock_unit, @unit_from_seq, @unpriced_qty, @seq)
   ON CONFLICT (stock_item_id) DO UPDATE SET
     fold_state = excluded.fold_state, avg_micro = excluded.avg_micro, on_hand_stock_units = excluded.on_hand_stock_units,
     max_seen = excluded.max_seen, stock_unit = excluded.stock_unit, unit_from_seq = excluded.unit_from_seq,
-    updated_seq = excluded.updated_seq`;
+    unpriced_qty = excluded.unpriced_qty, updated_seq = excluded.updated_seq`;
 
+const MARK_RECEIPT_REVERSED = 'UPDATE inventory_receipts SET reversed = 1 WHERE event_id = ?';
 const MARK_REVERSED = 'UPDATE inventory_moves SET reversed = 1 WHERE event_id = ? RETURNING stock_item_id';
 
 const UPSERT_SHEET = `INSERT INTO daily_sheets
@@ -177,6 +198,7 @@ function stateJson(s: ItemFoldState): string {
     max_seen: s.max_seen,
     stock_unit: s.stock_unit,
     unit_from_seq: s.unit_from_seq,
+    unpriced_qty: s.unpriced_qty,
   });
 }
 
@@ -267,6 +289,7 @@ export function inventoryProjection(o: { warn?: InventoryWarn } = {}): Projectio
       max_seen: s.max_seen,
       stock_unit: s.stock_unit,
       unit_from_seq: s.unit_from_seq,
+      unpriced_qty: s.unpriced_qty,
       seq,
     });
   }
@@ -300,6 +323,25 @@ export function inventoryProjection(o: { warn?: InventoryWarn } = {}): Projectio
       unit_cost_micro: l.unit_cost_micro,
       unit_cost_source: l.unit_cost_source,
     });
+    const receipt = e.event_type === 'GoodsReceived' ? (e.payload as GoodsReceivedPayload) : undefined;
+    if (receipt !== undefined) {
+      const { already_counted, supplier_name_freetext, bill_total_minor, rounded } = receipt;
+      tx.prepare(INSERT_RECEIPT).run({
+        ...base,
+        at: e.recorded_at,
+        supplier: supplier_name_freetext ?? null,
+        already_counted: already_counted === true ? 1 : 0,
+        bill_total: priceBind(bill_total_minor ?? null),
+        rounded: rounded === true ? 1 : 0,
+      });
+    }
+    if (receipt?.already_counted === true) {
+      // E5-12: in the past of its items, so recomputed; a correction finds its own place, not the reversed entry's
+      const insert = tx.prepare(INSERT_COUNTED_MOVE);
+      for (const l of lines) insert.run(bind(l));
+      recomputeAll(tx, lines.map((l) => l.stock_item_id), e.seq);
+      return;
+    }
     if (replaces !== undefined) {
       // Dp-2 / S19: a replacement keeps the reversed entry's place in the fold; its items are recomputed, never stepped
       const insert = tx.prepare(INSERT_REPLACEMENT_MOVE);
@@ -369,7 +411,32 @@ export function inventoryProjection(o: { warn?: InventoryWarn } = {}): Projectio
     const p = e.payload as InventoryEntryReversedPayload;
     daySeq(tx, e, p.business_day_id); // (read, unused) Dp-2 / Dp-13: each event's apply reads its own day_seq
     const rows = tx.prepare(MARK_REVERSED).all(p.reversed_event_id) as Array<{ stock_item_id: string }>;
+    if (p.reversed_event_type === 'GoodsReceived') tx.prepare(MARK_RECEIPT_REVERSED).run(p.reversed_event_id);
     recomputeAll(tx, rows.map((r) => r.stock_item_id), e.seq);
+  }
+
+  /** ⚠️ 08 v1.4.8 E5-6: the amounts count at the receipt's own place, as if they had been typed that day. */
+  function applyPrice(tx: Database.Database, e: PosEvent): void {
+    const p = e.payload as ReceiptPricedPayload;
+    const known = tx.prepare(PRICE_RECEIPT).run({
+      event_id: e.event_id,
+      receipt: p.receipt_event_id,
+      names_total: p.bill_total_minor === undefined ? 0 : 1,
+      bill_total: priceBind(p.bill_total_minor ?? null),
+      rounded: p.rounded === true ? 1 : 0,
+      actor_id: e.actor_id ?? '',
+      at: e.recorded_at,
+    }).changes;
+    if (known === 0) {
+      warn({ event_id: e.event_id, receipt_event_id: p.receipt_event_id, seq: e.seq }, 'inventory.price_without_receipt');
+      return;
+    }
+    const line = tx.prepare(PRICE_LINE).pluck();
+    const ids = p.lines.flatMap((l) => {
+      const id = line.get(priceBind(l.price_total_minor), p.receipt_event_id, l.line_no) as string | undefined;
+      return id === undefined ? [] : [id];
+    });
+    if (ids.length > 0) recomputeAll(tx, ids, e.seq);
   }
 
   function applySheet(tx: Database.Database, e: PosEvent): void {
@@ -406,6 +473,9 @@ export function inventoryProjection(o: { warn?: InventoryWarn } = {}): Projectio
           return;
         case 'InventoryEntryReversed':
           applyReversal(tx, e);
+          return;
+        case 'ReceiptPriced':
+          applyPrice(tx, e);
           return;
         case 'DailySheetClosed':
           applySheet(tx, e);

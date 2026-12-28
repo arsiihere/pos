@@ -33,6 +33,9 @@ export function undoDelivery0049(db: Database.Database): void {
 
 /** Undoes 08 v1.4.6's 0051_inventory_reach: the opened days, the new columns and index of the 0043 tables. */
 function undoInventoryReach0051(db: Database.Database): void {
+  // ⚠️ 08 v1.4.8 §5.2: 0052 first
+  db.exec('DROP TABLE IF EXISTS inventory_receipts');
+  if ((db.pragma('table_info(inventory_item_cost)') as Array<{ name: string }>).some((c) => c.name === 'unpriced_qty')) db.exec('ALTER TABLE inventory_item_cost DROP COLUMN unpriced_qty');
   db.exec('DROP TABLE IF EXISTS inventory_opened_days; DROP INDEX IF EXISTS inventory_count_history_day;');
   for (const [table, column] of [['inventory_moves', 'business_date'], ['inventory_count_history', 'is_estimated'], ['inventory_count_history', 'reach_json'], ['inventory_day_sets', 'cooked_reach_json']]) {
     const cols = (db.pragma(`table_info(${table})`) as Array<{ name: string }>).map((c) => c.name);
