@@ -73,6 +73,9 @@ export const PERMISSIONS = [
   // ⚠️ Changed by 14 v0.3 (row R-1, 01b v1.23): suppliers and khata, given by the `suppliers` screen (P-43). Group bills,
   // scope branch, allowed-only; defaults Owner + Manager. Never in an approval alert (its frozen lists are unchanged).
   'manage-suppliers',
+  // ⚠️ Changed by 15 v0.3 (row R-1, O-36): order goods, given by the `inventory` screen beside its five. Group menu_stock,
+  // scope branch, allowed-only; defaults Owner + Manager. It sees rates, never what is owed.
+  'order-stock',
 ] as const;
 
 export type Permission = (typeof PERMISSIONS)[number];
@@ -178,6 +181,8 @@ const GROUPS: Record<Permission, PermissionGroup> = {
   'fiscalize-invoice-later': 'bills',
   // ⚠️ Changed by 14 v0.3 (row R-1): scope `branch` only (the default)
   'manage-suppliers': 'bills',
+  // ⚠️ Changed by 15 v0.3 (row R-1): scope `branch` only (the default)
+  'order-stock': 'menu_stock',
 };
 
 export const PERMISSION_CATALOGUE: readonly { key: Permission; group: PermissionGroup; scopes: readonly Scope[] }[] =
@@ -215,6 +220,8 @@ export const ALLOWED_ONLY_PERMISSIONS = [
   'pause-delivery-area',
   // ⚠️ Changed by 14 v0.3 (row R-1): allowed-only
   'manage-suppliers',
+  // ⚠️ Changed by 15 v0.3 (row R-1): allowed-only
+  'order-stock',
 ] as const satisfies readonly Permission[];
 
 // 01b B17: stable handles of the default roles (roles.default_key).
@@ -246,6 +253,7 @@ export const INVENTORY_PERMISSIONS = [
   'count-inventory',
   'close-daily-sheet',
   'reverse-inventory-entry',
+  'order-stock', // ⚠️ 15 v0.3 O-36
 ] as const satisfies readonly Permission[];
 
 /** ⚠️ 08 v1.4.5 S1b-1 (05a v1.0.16): what a device's screen gives everyone who signs in there; read by `SessionDirectory` only. */

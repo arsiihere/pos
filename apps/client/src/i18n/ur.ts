@@ -1007,6 +1007,9 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'errors.SUPPLIER_OVERPAID': 'یہ ادھار سے زیادہ ہے۔',
   'errors.SUPPLIER_BACK_TOO_MUCH': 'ہمارے اتنے پیسے ان کے پاس نہیں ہیں۔',
   'errors.SUPPLIER_ENTRY_UNDONE': 'یہ اندراج پہلے ہی واپس لیا جا چکا ہے۔',
+  // ⚠️ Changed by 15 v0.3 §7
+  'errors.PURCHASE_ORDER_NOT_FOUND': 'یہ آرڈر نہیں ملا۔',
+  'errors.PURCHASE_ORDER_CHANGED': 'اس دوران کچھ نیا لکھا گیا ہے۔ بھیجنے سے پہلے دوبارہ دیکھیں۔',
   // ⚠️ Changed by 12 v1.3 §9 (Delivery)
   'errors.DELIVERY_DISABLED': 'ڈیلیوری آرڈرز ابھی شروع نہیں ہوئے۔',
   'errors.DELIVERY_AREA_INVALID': 'یہ علاقہ ڈیلیوری فہرست میں نہیں۔ کوئی اور علاقہ چنیں۔',
@@ -2678,6 +2681,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'perm.pause-delivery-area': 'ڈیلیوری کا علاقہ روکیں',
   'perm.close-bill-system-only': 'فائنل بل بنائیں (ٹیکس اتھارٹی کو نہیں بھیجا جاتا)',
   'perm.manage-suppliers': 'سپلائرز: بل، ادائیگیاں اور ادھار', // ⚠️ 14 v0.3 R-1
+  'perm.order-stock': 'سپلائر سے مال منگوانا', // ⚠️ 15 v0.3 R-1
   'perm.fiscalize-invoice-later': 'فائنل بل بعد میں ٹیکس اتھارٹی کو بھیجیں',
   'roles.out_of_date': 'یہ ایپ پرانی ہے — رولز بدلنے کے لیے دوبارہ لوڈ کریں', // not in strings-table.md; Urdu to confirm
   'roles.out_of_date_body': 'اس رول میں ایسی اجازت ہے جو ایپ کا یہ ورژن نہیں جانتا۔ ابھی محفوظ کرنے سے وہ ہٹ سکتی ہے۔', // not in strings-table.md; Urdu to confirm

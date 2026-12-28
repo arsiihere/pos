@@ -704,6 +704,9 @@ export const en = {
   'errors.SUPPLIER_OVERPAID': 'This is more than we owe.',
   'errors.SUPPLIER_BACK_TOO_MUCH': 'They do not have that much of ours.',
   'errors.SUPPLIER_ENTRY_UNDONE': 'This entry was already undone.',
+  // ⚠️ Changed by 15 v0.3 §7
+  'errors.PURCHASE_ORDER_NOT_FOUND': 'This order was not found.',
+  'errors.PURCHASE_ORDER_CHANGED': 'Something new was written since. Look again before you send.',
   // ⚠️ Changed by 12 v1.3 §9 (Delivery)
   'errors.DELIVERY_DISABLED': 'Delivery orders are not on yet.',
   'errors.DELIVERY_AREA_INVALID': 'This area is not on the delivery list. Choose another area.',
@@ -1299,6 +1302,7 @@ export const en = {
   'perm.pause-delivery-area': 'Pause a delivery area',
   'perm.close-bill-system-only': 'Close as Final bill (not sent to the tax authority)',
   'perm.manage-suppliers': 'Suppliers: bills, payments and what you owe', // ⚠️ 14 v0.3 R-1
+  'perm.order-stock': 'Order goods from suppliers', // ⚠️ 15 v0.3 R-1
   'perm.fiscalize-invoice-later': 'Send a Final bill to the tax authority later',
   'errors.ROLE_NOT_FOUND': 'This role no longer exists. The page is refreshed.',
   'errors.STAFF_NAME_TAKEN': 'Someone working at this branch already has this name. Add a surname or an initial.',

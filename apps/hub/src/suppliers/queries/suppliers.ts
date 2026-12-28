@@ -62,7 +62,7 @@ const isOpen = (b: SettledBill): boolean => b.open_minor > 0;
 
 /** P-43, P-44: names only. 1 statement. */
 export function suppliers(ctx: QueryCtx): SuppliersResponse {
-  requireOneOf(ctx, ['manage-suppliers', 'receive-stock']);
+  requireOneOf(ctx, ['manage-suppliers', 'receive-stock', 'order-stock']); // ⚠️ 15 v0.3 S-4: names only, never what is owed
   return { suppliers: supplierList(ctx.db, ctx.branchConfig) };
 }
 
