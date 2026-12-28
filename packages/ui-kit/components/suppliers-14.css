@@ -10,6 +10,8 @@
 .kh-wrn { color: var(--kh-wrn); font-weight: 700; }
 .kh-big { font: 700 30px/40px var(--font-display); }
 .kh-card { display: flex; flex-direction: column; gap: 10px; min-inline-size: 0; box-sizing: border-box; padding: 18px 20px; border: 1px solid var(--line); border-radius: 20px; background: var(--surface-raised); }
+.kh-lock { display: contents; border: 0; }
+.kh-lock:disabled :is(input, select, label) { opacity: 0.65; }
 .kh-narrow { max-inline-size: 720px; inline-size: 100%; }
 .kh-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
 .kh-btns { display: flex; flex-wrap: wrap; gap: 10px; }
@@ -91,6 +93,7 @@
 .kh-sup > b { overflow-wrap: anywhere; font-size: 18px; line-height: 28px; }
 .kh-sup > .kh-sup__a { font-size: 20px; }
 .kh-sup :is(.kh-sup__a, .kh-sup__s) { text-align: end; }
+.kh-sup__s { display: flex; flex-direction: column; }
 .kh-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .kh-amt { display: flex; align-items: center; gap: 8px; }
 .kh-amt input { flex: 1; min-inline-size: 0; min-block-size: 52px; padding: 0; border: 0; outline: 0; background: none; color: inherit; font: inherit; }

@@ -39,6 +39,7 @@ const click = async (el: Element | null): Promise<void> => {
 const tap = (text: string, within?: string) => click(button(text, within));
 const type = (name: string, value: string) => setValue($(`[name="${name}"]`), value);
 const last = () => hub.sent.at(-1)!;
+const amount = () => ($('[name="amount"]') as HTMLInputElement).value;
 
 async function open(h: Partial<FakeHub> = {}, perms: Record<string, Resolution> = PERMS, over: Partial<Shell> = {}) {
   hub = fakeHub(h);
@@ -66,7 +67,7 @@ describe('the list (picture 35)', () => {
         [
           owed('A', 'Al-Noor', 300_000, { oldest_open: '2026-12-15' }),
           owed('H', 'Haji', 42_000, { open_bills: 2, late_minor: 2_000_000, late_bills: 1 }),
-          owed('S', 'Bashir', 18_000, { waiting: { alert_id: 'AL', amount_minor: 1_800_000, direction: 'out', requester_name: 'Bilal' } }),
+          owed('S', 'Bashir', 18_000, { waiting: { alert_id: 'AL', amount_minor: 1_800_000, direction: 'out', requester_staff_id: 'S-BILAL', requester_name: 'Bilal' } }),
           owed('K', 'Karim', 25_000, { to_follow: 1 }),
           owed('V', 'Ali', -5_000, { open_bills: 0, oldest_open: null }),
           owed('Z', 'Zaid', 0, { open_bills: 0, oldest_open: null, active: false }),
@@ -126,7 +127,7 @@ describe('the page (picture 36)', () => {
   });
 
   it('a waiting request: no second payment, and Withdraw (P-25); a declined one says who (P-24)', async () => {
-    await openPage({ waiting: { alert_id: 'AL', amount_minor: 2_200_000, direction: 'out', requester_name: 'Bilal' } });
+    await openPage({ waiting: { alert_id: 'AL', amount_minor: 2_200_000, direction: 'out', requester_staff_id: 'S-BILAL', requester_name: 'Bilal' } });
     expect(button('Pay').disabled).toBe(true);
     await tap('Withdraw');
     expect(last()).toMatchObject({ name: 'WithdrawRequest', payload: { alert_id: 'AL' } });
@@ -190,7 +191,6 @@ describe('Pay (picture 39)', () => {
   it('ticked bills fill the amount; a typed amount stays the person\'s own', async () => {
     await openPage();
     await tap('Pay');
-    const amount = () => ($('[name="amount"]') as HTMLInputElement).value;
     expect(amount()).toBe('42,000');
     await click($('[name="bill.B1"]'));
     expect(amount()).toBe('20,000');
@@ -232,13 +232,27 @@ describe('Pay (picture 39)', () => {
     RecordSupplierPaymentPayload.parse(last().payload);
   });
 
+  it('a card says everything that stands: waiting, late, an amount to follow', async () => {
+    await open({ owed: owedView([owed('H', 'Haji', 42_000, { late_minor: 2_000_000, late_bills: 1, to_follow: 1, waiting: { alert_id: 'AL', amount_minor: 1, direction: 'out', requester_staff_id: 'S-BILAL', requester_name: 'Bilal' } })]) });
+    expect(say('.kh-sup__s')).toBe('Waiting for approvalLate: Rs 20,0001 amount to follow');
+  });
+
+  it('[P-19] a supplier not used now, by name: said, never offered as new', async () => {
+    await open({ owed: owedView([owed('KT', 'Karim', 0), owed('Z', 'Zaid', 0, { active: false })]) });
+    await tap('Add a bill');
+    await act(async () => $('[name="supplier"]')!.focus());
+    type('supplier', 'zaid');
+    expect(say('[data-supplier-pick]')).toContain('Zaid is not used now. Switch it on in the owner app.');
+    expect($('[data-new-supplier]')).toBeNull();
+  });
+
   it('without petty cash there is no counter to pay from', async () => {
     await openPage({}, { ...PERMS, 'record-petty-cash': { grant: 'not_granted' } });
     await tap('Pay');
     expect([...document.querySelectorAll<HTMLInputElement>('[name="source"]')].map((x) => x.value)).toEqual(['owner', 'bank']);
   });
 
-  it('a lost answer: the same tap sends the same entry; another amount is another one (00 command id)', async () => {
+  it('a lost answer: the same tap sends the same entry, and nothing else can be sent before an answer (00 command id)', async () => {
     await openPage({}, PERMS, { answers: { PaySupplierFromCounter: [lost, lost, ok({ entry_id: 'E' })] } });
     await tap('Pay');
     type('amount', '1000');
@@ -246,9 +260,11 @@ describe('Pay (picture 39)', () => {
     expect(say('[role="alert"]')).toContain('trying again is safe');
     await tap('Pay', '[data-form]');
     expect(hub.sent[1]!.id).toBe(hub.sent[0]!.id);
-    type('amount', '2000');
+    // nobody knows yet whether it was written: another amount only after an answer
+    expect($('[name="amount"]')!.matches(':disabled')).toBe(true);
     await tap('Pay', '[data-form]');
-    expect(hub.sent[2]!.id).not.toBe(hub.sent[0]!.id);
+    expect(hub.sent[2]).toEqual(hub.sent[0]);
+    expect(say()).toContain('Paid Rs 1,000');
   });
 
   it('somebody wrote meanwhile: what was typed stays, the page is read again, and the next tap carries the new state (P-28)', async () => {
@@ -261,6 +277,65 @@ describe('Pay (picture 39)', () => {
     expect(say('[data-form]')).toContain('We owe Rs 1,000');
     await tap('Pay', '[data-form]');
     expect(last().payload).toMatchObject({ amount_minor: 100_000, seen_seq: 44 });
+  });
+
+  it('[P-28] a ticked bill stays ticked after "the page changed"; one that is paid meanwhile does not', async () => {
+    await openPage({}, PERMS, { answers: { PaySupplierFromCounter: [refused(409, 'SUPPLIER_CHANGED', { seen_seq: 44 })] } });
+    await tap('Pay');
+    await click($('[name="bill.B1"]'));
+    await click($('[name="bill.B2"]'));
+    type('amount', '1000');
+    hub.pages['KT'] = two({ seen_seq: 44, bills: [bill('B1', '2026-12-16', 20_000, { open_minor: 0, state: 'paid' }), bill('B2', '2026-12-23', 22_000), bill('B3', '2026-12-24', 1_000)] });
+    await tap('Pay', '[data-form]');
+    expect(($('[name="bill.B2"]') as HTMLInputElement).checked).toBe(true);
+    await tap('Pay', '[data-form]');
+    expect(last().payload).toMatchObject({ bill_ids: ['B2'], amount_minor: 100_000 });
+  });
+
+  it('paisa and Urdu digits are typed as they are; a bill with paisa is paid whole', async () => {
+    await openPage({ balance_minor: 105_750 });
+    await tap('Pay');
+    expect(amount()).toBe('1,057.50');
+    type('amount', '۱۲۳۴٫۵');
+    expect(amount()).toBe('1,234.5');
+    type('amount', '1057.509x');
+    await tap('Pay', '[data-form]');
+    expect(last().payload).toMatchObject({ amount_minor: 105_750 });
+  });
+
+  it('[P-40] paying whom we owe nothing says what they have of ours', async () => {
+    await openPage({ balance_minor: -500_000, bills: [] });
+    await tap('Pay');
+    expect(say('[data-form]')).toContain('They have of ours: Rs 5,000');
+    expect(say('[data-form]')).not.toContain('We owe');
+  });
+
+  it('what we owe now is said only from the page read after the save', async () => {
+    await openPage();
+    await tap('Pay');
+    type('amount', '1000');
+    hub.pages['KT'] = two({ seen_seq: 41, balance_minor: 4_100_000 });
+    await tap('Pay', '[data-form]');
+    expect(say()).toContain('We owe Rs 41,000 now.');
+    await tap('Pay');
+    type('amount', '1000');
+    hub.failRead = lost;
+    await tap('Pay', '[data-form]');
+    expect(say()).toContain('Paid Rs 1,000 to Karim Traders.');
+    expect(say()).not.toMatch(/We owe Rs [\d,]+ now/);
+  });
+
+  it('a right that is gone takes the page away; no answer does not', async () => {
+    await openPage();
+    hub.failRead = lost;
+    await tap('Pay');
+    await tap('Cancel');
+    expect(say('[data-balance]')).toContain('42,000');
+    hub.failRead = refused(403, 'PERMISSION_DENIED');
+    await tap('Pay');
+    await tap('Cancel');
+    expect($('[data-balance]')).toBeNull();
+    expect(say()).toContain('Try again');
   });
 
   it('money back: at most what they have, into the counter or to the owner (P-29)', async () => {

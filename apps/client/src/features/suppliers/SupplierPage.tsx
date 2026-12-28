@@ -6,13 +6,13 @@ import { fill } from '../../i18n/en';
 import { timeText } from '../alerts/labels';
 import { Page, StateLine } from '../inventory/parts';
 import { useShell } from '../staff/shell/hooks';
-import { useSend, useSupplierRead, useSupplierReads, whyNot } from './api';
+import { isRefusal, useSend, useSupplierRead, useSupplierReads, whyNot } from './api';
 import { AddBillForm, canReduce, MoveForm, OpeningForm, ReduceForm, UndoForm, type Moving } from './BillForms';
 import { copyFrom, copyText } from './copy';
 import { Choice, Foot } from './forms';
-import { cadenceText, day, happened, named, periodOf, rs, type Period } from './format';
+import { cadenceText, day, happened, named, refusedText, rs } from './format';
 import { PayFields, PayOver, usePay, type Source } from './PayForm';
-import { PeriodPick } from './PeriodPick';
+import { PeriodPick, usePeriod } from './PeriodPick';
 import { LineDetail, StatementTable } from './Statement';
 
 // 14 v0.3 §3.10, §8 (pictures 36, 37, 39, 40, 43, 44): a supplier's page on the device, and what is written from it.
@@ -40,20 +40,29 @@ export interface Reach {
 
 export function SupplierPage({ supplier_id, name, today, list, reach, onBack, onGone }: { supplier_id: string; name: string; today: string; list: readonly SupplierWire[]; reach: Reach; onBack: () => void; /** something was written: the list reads again */ onGone: () => void }) {
   const reads = useSupplierReads();
-  const [period, setPeriod] = useState<Period>(() => periodOf('month', today));
+  const [readDay, setReadDay] = useState(today);
+  const [period, setPeriod] = usePeriod(today, readDay);
   const [view, setView] = useState<View>(PAGE);
-  const [said, setSaid] = useState<string | null>(null);
+  /** what was done, and the page as it was then: what we owe now is said once the page is read again */
+  const [said, setSaid] = useState<{ text: string; on: SupplierStatementResponse | null } | null>(null);
   const [stock, setStock] = useState(false);
   const form = !['page', 'line', 'copy'].includes(view.k);
   const [read, again] = useSupplierRead(() => reads.statement({ supplier_id, from: period.from, to: period.to }), `${supplier_id}/${period.from}/${period.to}`, form);
   // the head and the forms keep the last read while another period is on its way
   const kept = useRef<SupplierStatementResponse | null>(null);
   if (read.k === 'ready') kept.current = read.data;
+  if (read.k === 'error' && isRefusal(read.error)) kept.current = null;
   const data = kept.current;
+  const day_now = data?.today ?? today;
+  useEffect(() => setReadDay(day_now), [day_now]);
   const go = (v: View) => (setSaid(null), setStock(false), setView(v));
-  const toPage = () => setView(PAGE);
+  // left while an answer was lost: it may have been written, so the page is read again
+  const toPage = (): void => {
+    setView(PAGE);
+    void again();
+  };
   const done = (text: string) => {
-    setSaid(text);
+    setSaid({ text, on: data });
     setView(PAGE);
     void again();
     onGone();
@@ -108,7 +117,7 @@ export function SupplierPage({ supplier_id, name, today, list, reach, onBack, on
             const r = await reads.statement({ supplier_id: id, from: data.today, to: data.today });
             return r.ok ? r.data : null;
           }}
-          onCancel={() => setView({ k: 'line', line_id: view.line.line_id })}
+          onCancel={() => (setView({ k: 'line', line_id: view.line.line_id }), void again())}
           onDone={done}
           onStale={() => void again()}
         />,
@@ -124,7 +133,7 @@ export function SupplierPage({ supplier_id, name, today, list, reach, onBack, on
   return (
     <Page key="page" title={named(shown)} onBack={onBack} backLabel={t('kh.title')}>
       <div className="kh">
-        {said !== null && <Said text={said} owe={data.balance_minor} />}
+        {said !== null && <Said text={said.text} owe={said.on === data ? null : data.balance_minor} />}
         {stock && <StockNote reach={reach} onLater={() => setStock(false)} />}
         <Head data={data} onGo={go} />
         <Waiting data={data} onDone={done} />
@@ -160,8 +169,8 @@ export function Failed({ text, again }: { text: string; again: () => void }) {
   );
 }
 
-function Said({ text, owe }: { text: string; owe: number }) {
-  return <StateLine tone="ok" text={`${text} ${fill(t(owe < 0 ? 'kh.now_have' : 'kh.now_owe'), { amount: rs(owe) })}`} />;
+function Said({ text, owe }: { text: string; owe: number | null }) {
+  return <StateLine tone="ok" text={owe === null ? text : `${text} ${fill(t(owe < 0 ? 'kh.now_have' : 'kh.now_owe'), { amount: rs(owe) })}`} />;
 }
 
 /** P-16: the bill moved, the goods did not */
@@ -253,7 +262,7 @@ function Waiting({ data, onDone }: { data: SupplierStatementResponse; onDone: (s
           <b>{fill(t(w.direction === 'out' ? 'kh.wait.out' : 'kh.wait.in'), { amount: rs(w.amount_minor) })}</b> {w.requester_name !== null && fill(t('kh.wait.by'), { name: named(w.requester_name) })}
         </p>
         {send.error !== null && <StateLine tone="danger" text={send.error} />}
-        <div className="kh-btns">
+        {w.requester_staff_id === shell.me?.staff_id && <div className="kh-btns">
           <button
             type="button"
             className="btn"
@@ -264,16 +273,15 @@ function Waiting({ data, onDone }: { data: SupplierStatementResponse; onDone: (s
           >
             {t('kh.withdraw')}
           </button>
-        </div>
+        </div>}
       </div>
     );
   }
   if (no === null) return null;
-  const text = no.why === 'declined' && no.by_name !== null ? fill(t('kh.refused.by'), { name: named(no.by_name) }) : t(`kh.refused.${no.why}`);
   return (
     <div className="kh-note" data-refused={no.why}>
       <p>
-        <b>{text}</b> {fill(t('kh.refused.not_paid'), { amount: rs(no.amount_minor) })}
+        <b>{refusedText(no)}</b> {fill(t('kh.refused.not_paid'), { amount: rs(no.amount_minor) })}
       </p>
     </div>
   );
@@ -308,7 +316,7 @@ function LineCard({ supplier_id, line, bill, reach, onGo }: { supplier_id: strin
   const { clock } = useShell();
   const send = useSend();
   const [mark, setMark] = useState<boolean | null>(null);
-  const isBill = !line.undone && bill !== undefined && line.debt_minor >= 0 && line.undoes === null && ['delivery', 'bill', 'opening'].includes(line.kind);
+  const isBill = !line.undone && bill !== undefined && line.debt_minor >= 0 && line.undoes === null && ['delivery', 'moved_in', 'bill', 'opening'].includes(line.kind);
   const toPay = mark ?? bill?.to_pay ?? false;
   const receipt = line.receipt_event_id;
   return (

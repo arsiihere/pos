@@ -9,8 +9,8 @@ import { Sec } from '../desk/parts';
 import { FormDialog, SendButton, StateLine } from '../inventory/parts';
 import { useShell } from '../staff/shell/hooks';
 import { useSend, useSupplierRead, useSupplierReads } from './api';
-import { day, named, rs } from './format';
-import { TextBox } from './forms';
+import { day, named, refusedText, rs } from './format';
+import { Lock, TextBox } from './forms';
 import { PayFields, PayOver, usePay } from './PayForm';
 import './styles';
 
@@ -48,6 +48,7 @@ export function DeskSuppliers({ part }: { part: 'pay' | 'paid' }) {
   if (list.length === 0 && mine.length === 0 && said === null && open === null) return null;
 
   const again = () => Promise.all([payAgain(), shiftAgain()]);
+  const close = () => (setOpen(null), void again());
   const done = (text: string) => {
     setOpen(null);
     setSaid(text);
@@ -88,8 +89,8 @@ export function DeskSuppliers({ part }: { part: 'pay' | 'paid' }) {
           )
         );
       })}
-      {open !== null && 'pay' in open && <PayDialog s={list.find((x) => x.supplier_id === open.pay.supplier_id) ?? open.pay} limit={toPay.k === 'ready' ? toPay.data.limit_minor : 0} onClose={() => setOpen(null)} onDone={done} onStale={() => void again()} />}
-      {open !== null && 'undo' in open && <UndoDialog p={open.undo} onClose={() => setOpen(null)} onDone={done} onStale={() => void again()} />}
+      {open !== null && 'pay' in open && <PayDialog s={list.find((x) => x.supplier_id === open.pay.supplier_id) ?? open.pay} limit={toPay.k === 'ready' ? toPay.data.limit_minor : 0} onClose={close} onDone={done} onStale={() => void again()} />}
+      {open !== null && 'undo' in open && <UndoDialog p={open.undo} onClose={close} onDone={done} onStale={() => void again()} />}
     </div>
   );
 }
@@ -112,14 +113,19 @@ function SupplierRow({ s, today, onPay, onDone }: { s: ToPay; today: string; onP
               </span>
             ))
           ) : (
-            <span className="kh-wrn kh-desk__bill">{t('kh.waiting')}</span>
+            <span className="kh-wrn kh-desk__bill">{w.direction === 'in' ? fill(t('kh.wait.in'), { amount: rs(w.amount_minor) }) : t('kh.waiting')}</span>
+          )}
+          {w === null && s.last_refused !== null && (
+            <span className="kh-wrn kh-desk__bill">
+              {refusedText(s.last_refused)} {fill(t('kh.refused.not_paid'), { amount: rs(s.last_refused.amount_minor) })}
+            </span>
           )}
         </span>
         {w === null ? (
           <button type="button" className="btn btn--primary" disabled={!shell.online} onClick={onPay}>
             {t('kh.pay')}
           </button>
-        ) : (
+        ) : w.requester_staff_id !== shell.me?.staff_id ? null : (
           <button
             type="button"
             className="btn"
@@ -140,7 +146,7 @@ function SupplierRow({ s, today, onPay, onDone }: { s: ToPay; today: string; onP
 function PayDialog({ s, limit, onClose, onDone, onStale }: { s: ToPay; limit: number; onClose: () => void; onDone: (said: string) => void; onStale: () => void }) {
   const send = useSend();
   const pay = usePay({
-    target: { supplier_id: s.supplier_id, name: s.name, balance_minor: s.balance_minor, seen_seq: s.seen_seq, bills: s.bills, used_minor: s.used_minor, limit_minor: limit },
+    target: { supplier_id: s.supplier_id, name: s.name, balance_minor: null, seen_seq: s.seen_seq, bills: s.bills, used_minor: s.used_minor, limit_minor: limit },
     today: '', // the counter pays now: no date is asked
     send,
     sources: ['counter'],
@@ -184,11 +190,13 @@ function UndoDialog({ p, onClose, onDone, onStale }: { p: Entry; onClose: () => 
   return (
     <FormDialog title={t('kh.undo')} onClose={onClose} error={send.error} cancel={t('common.cancel')} busy={send.busy} lost={send.lost} submit={<SendButton label={t('kh.undo.go')} busy={send.busy} running={send.busy} lost={send.lost} onClick={() => void go()} />}>
       <div className="kh" data-form="undo">
+        <Lock send={send}>
         <p>
           <b dir="auto">{p.supplier.name}</b> <b className="kh-nw">{rs(p.amount_minor)}</b>
         </p>
         <p>{t(p.kind === 'in' ? 'kh.undo.drawer_out' : 'kh.undo.drawer')}</p>
         <TextBox label={t('kh.reason')} name="note" max={200} value={note} bad={bad} onChange={(v) => (setBad(false), send.say(null), setNote(v))} />
+        </Lock>
       </div>
     </FormDialog>
   );

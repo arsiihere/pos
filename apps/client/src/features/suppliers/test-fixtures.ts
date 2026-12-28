@@ -45,6 +45,8 @@ export interface FakeHub {
   owed: SuppliersOwedResponse;
   pages: Record<string, SupplierStatementResponse>;
   toPay?: unknown;
+  /** every page is answered with this */
+  failRead?: HubResult<unknown>;
   /** my open shift; absent = none (404) */
   shift?: { petty: unknown[] };
   /** the answers to come, by command; none left = saved */
@@ -62,6 +64,7 @@ export function supplierShell(hub: FakeHub, perms: Record<string, Resolution> = 
       if (path === '/queries/suppliers') return ok({ suppliers: hub.owed.suppliers });
       if (path === '/queries/suppliers-to-pay') return ok(hub.toPay ?? { today: '2026-12-28', limit_minor: 1_000_000, suppliers: [] });
       if (path.startsWith('/queries/shift')) return hub.shift === undefined ? refused(404, 'SHIFT_NOT_FOUND') : ok({ state: 'open', ...hub.shift });
+      if (hub.failRead !== undefined) return hub.failRead;
       const q = new URLSearchParams(path.split('?')[1]);
       const p = hub.pages[q.get('supplier_id')!]!;
       return ok({ ...p, from: q.get('from')!, to: q.get('to')! });

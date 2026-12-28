@@ -35,8 +35,8 @@ const tap = async (text: string, within = 'body') => {
   await flush(8);
 };
 
-const ali = { supplier_id: 'V', name: 'Ali Vegetables', balance_minor: 450_000, seen_seq: 9, waiting: null, used_minor: 0, bills: [{ bill_id: 'B1', kind: 'delivery', date: TODAY, amount_minor: 950_000, open_minor: 450_000, advance_minor: 500_000 }] };
-const bashir = { supplier_id: 'S', name: 'Bashir Chickpeas', balance_minor: 1_800_000, seen_seq: 5, used_minor: 0, waiting: { alert_id: 'AL', amount_minor: 1_800_000, direction: 'out', requester_name: 'Bilal' }, bills: [] };
+const ali = { supplier_id: 'V', name: 'Ali Vegetables', seen_seq: 9, waiting: null, last_refused: null, used_minor: 0, bills: [{ bill_id: 'B1', kind: 'delivery', date: TODAY, amount_minor: 950_000, open_minor: 450_000, advance_minor: 500_000 }] };
+const bashir = { supplier_id: 'S', name: 'Bashir Chickpeas', seen_seq: 5, used_minor: 0, last_refused: null, waiting: { alert_id: 'AL', amount_minor: 1_800_000, direction: 'out', requester_staff_id: 'S-BILAL', requester_name: 'Bilal' }, bills: [] };
 const toPay = (suppliers: unknown[]) => SuppliersToPayResponse.parse({ today: TODAY, limit_minor: 1_000_000, suppliers });
 const paid = (over = {}, supplier = {}) => ({ entry_id: 'P1', kind: 'out', amount_minor: 450_000, category_name: null, paid_to: null, advance_staff_name: null, settled: false, supplier: { name: 'Ali Vegetables', undone: false, undoes_entry_id: null, can_undo: true, ...supplier }, ...over });
 
@@ -87,6 +87,34 @@ describe('the Cash desk (P-21, picture 41)', () => {
     expect($('.dlg [role="alert"], .dlg .kh, .dlg')!.textContent).toMatch(/shift/i);
     await tap('Ask for approval', '.dlg');
     expect(say()).toContain('Asked for approval: Rs 4,500. Nothing is paid before it.');
+  });
+
+  it('[P-44] what is owed in all is not said; more than that asks once more, with the hub\'s figure (P-27)', async () => {
+    await open({ toPay: toPay([ali]), answers: { PaySupplierFromCounter: [refused(409, 'SUPPLIER_OVERPAID', { advance_minor: 50_000 }), ok({ entry_id: 'E' })] } });
+    await tap('Pay');
+    expect(say('.dlg')).not.toContain('We owe');
+    expect(($('[name="amount"]') as HTMLInputElement).value).toBe('4,500');
+    await tap('Pay', '.dlg');
+    expect(say()).toContain('Rs 500 more than we owe.');
+    await tap('Yes, pay Rs 4,500');
+    expect(hub.sent.map((s) => s.payload['confirm_advance'])).toEqual([undefined, true]);
+  });
+
+  it('[P-24, P-25] money back says its way; only who asked may withdraw; one not approved says why', async () => {
+    await open({ toPay: toPay([{ ...bashir, waiting: { ...bashir.waiting, direction: 'in', requester_staff_id: 'OTHER' } }, { ...ali, last_refused: { why: 'declined', by_name: 'Imran', amount_minor: 450_000, at: 1 } }]) });
+    expect(say('[data-supplier="S"]')).toContain('Rs 18,000 back into the counter waits for approval.');
+    expect(say('[data-supplier="S"]')).not.toContain('Withdraw');
+    expect(say('[data-supplier="V"]')).toContain('Declined by Imran. Rs 4,500 was not written.');
+  });
+
+  it('the shift closed: its entries go, they do not stay from the last read', async () => {
+    await open({ shift: { petty: [paid()] } }, 'paid');
+    expect(say()).toContain('Paid in this shift');
+    delete hub.shift;
+    await tap('Undo it');
+    await tap('Cancel', '.dlg');
+    await flush(8);
+    expect(say()).not.toContain('Paid in this shift');
   });
 
   it('Withdraw takes the request back', async () => {

@@ -1,6 +1,15 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { t, type MessageKey } from '../../i18n';
 import { periodOf, PRESETS, type Period, type Preset } from './format';
+
+/** a named period goes along with the day: past midnight "This month" has the new day too; two dates stay as they are */
+export function usePeriod(start: string, today: string | undefined): [Period, (p: Period) => void] {
+  const [period, setPeriod] = useState<Period>(() => periodOf('month', start));
+  useEffect(() => {
+    if (today !== undefined) setPeriod((was) => (was.preset === 'dates' ? was : periodOf(was.preset, today)));
+  }, [today]);
+  return [period, setPeriod];
+}
 
 // 14 v0.3 P-39: this month, last month, last 3 months, or two dates (sent only while they are in order).
 export function PeriodPick({ value, today, onChange }: { value: Period; today: string; onChange: (p: Period) => void }) {

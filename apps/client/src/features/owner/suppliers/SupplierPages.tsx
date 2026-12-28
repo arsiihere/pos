@@ -5,11 +5,12 @@ import { Banner } from '../../../components/Banner';
 import { Skeleton } from '../../../components/Skeleton';
 import { t } from '../../../i18n';
 import { fill } from '../../../i18n/en';
-import { cadenceText, day, named, periodOf, rs, type Period } from '../../suppliers/format';
-import { PeriodPick } from '../../suppliers/PeriodPick';
+import { cadenceText, day, named, rs } from '../../suppliers/format';
+import { PeriodPick, usePeriod } from '../../suppliers/PeriodPick';
 import { Balance, LineDetail, StatementTable } from '../../suppliers/Statement';
 import '../../suppliers/styles';
 import { useCloudDown } from '../cloud';
+import { asOfText } from '../delivery-prices/prices';
 import { errorText } from '../form';
 import { Page } from '../Shell';
 import { BranchPick, Freshness, weOwe } from './parts';
@@ -25,14 +26,14 @@ interface Props {
   onBranch: (branchId: string) => void;
 }
 
-/** the newest read wins; a failed one keeps what stands and says so */
-function useRead<T>(read: () => Promise<CloudResult<T>>): { data: T | null; error: string | null; reload: () => void } {
-  const [state, setState] = useState<{ data: T | null; error: string | null }>({ data: null, error: null });
+/** the newest read wins; a failed one keeps what stands and says so. `fresh`: it is what is asked for now, not the period or branch before */
+function useRead<T>(read: () => Promise<CloudResult<T>>): { data: T | null; error: string | null; fresh: boolean; reload: () => void } {
+  const [state, setState] = useState<{ data: T | null; of: unknown; error: string | null }>({ data: null, of: null, error: null });
   const latest = useRef(0);
   const reload = useCallback(() => {
     const mine = ++latest.current;
     void read().then((r) => {
-      if (mine === latest.current) setState((s) => (r.ok ? { data: r.data, error: null } : { ...s, error: errorText(r.error) }));
+      if (mine === latest.current) setState((s) => (r.ok ? { data: r.data, of: read, error: null } : { ...s, error: errorText(r.error) }));
     });
   }, [read]);
   useEffect(() => {
@@ -41,7 +42,7 @@ function useRead<T>(read: () => Promise<CloudResult<T>>): { data: T | null; erro
       latest.current++;
     };
   }, [reload]);
-  return { ...state, reload };
+  return { data: state.data, error: state.error, fresh: state.of === read, reload };
 }
 
 const clock = (ms: number): string => new Intl.DateTimeFormat('en-US', { hour: 'numeric', minute: '2-digit' }).format(ms);
@@ -53,7 +54,8 @@ const listed = (rows: readonly OwnerSupplierRow[]): OwnerSupplierRow[] => [...ro
 
 export function OwnerSuppliers({ api, branchId, branchIds, onBranch }: Props) {
   const read = useCallback(() => api.getSuppliers(branchId), [api, branchId]);
-  const { data, error, reload } = useRead<OwnerSuppliersData>(read);
+  const { data: got, error, fresh, reload } = useRead<OwnerSuppliersData>(read);
+  const data = fresh ? got : null;
   const [editing, setEditing] = useState<OwnerSupplierRow | 'new' | null>(null);
   const down = useCloudDown(api);
   const rows = data === null ? [] : listed(data.suppliers);
@@ -142,10 +144,13 @@ export function OwnerSuppliers({ api, branchId, branchIds, onBranch }: Props) {
 }
 
 export function OwnerStatement({ api, branchId, supplierId }: Pick<Props, 'api' | 'branchId'> & { supplierId: string }) {
-  const [period, setPeriod] = useState<Period>(() => periodOf('month', localToday()));
+  const [today, setToday] = useState<string>();
+  const [period, setPeriod] = usePeriod(localToday(), today);
   const { from, to } = period;
   const read = useCallback(() => api.getSupplierStatement({ branch_id: branchId, supplier_id: supplierId, from, to }), [api, branchId, supplierId, from, to]);
-  const { data, error, reload } = useRead<OwnerStatementData>(read);
+  const { data: got, error, fresh, reload } = useRead<OwnerStatementData>(read);
+  const data = got?.supplier.supplier_id === supplierId ? got : null;
+  useEffect(() => setToday(got?.today), [got?.today]);
   const [line, setLine] = useState<SupplierLineWire | null>(null);
   const [editing, setEditing] = useState(false);
   const down = useCloudDown(api);
@@ -175,7 +180,7 @@ export function OwnerStatement({ api, branchId, supplierId }: Pick<Props, 'api' 
             <section className="kh-card">
               <div className="kh-row">
                 <div>
-                  <p className="kh-sub">{weOwe(data.as_of)}</p>
+                  <p className="kh-sub">{weOwe(data.as_of, data.balance_minor < 0)}</p>
                   <div className="kh-big">
                     <Balance minor={data.balance_minor} strong />
                   </div>
@@ -189,8 +194,8 @@ export function OwnerStatement({ api, branchId, supplierId }: Pick<Props, 'api' 
             </section>
             <section className="kh-card">
               <PeriodPick value={period} today={data.today} onChange={setPeriod} />
-              <StatementTable data={data} onOpen={setLine} />
-              {data.rows.length === 0 && <p className="kh-sub">{t('kh.no_rows')}</p>}
+              {!fresh ? error === null && <Skeleton lines={4} /> : <StatementTable data={data} onOpen={setLine} />}
+              {fresh && data.rows.length === 0 && <p className="kh-sub">{t('kh.no_rows')}</p>}
             </section>
           </>
         )}
@@ -212,10 +217,12 @@ export function OwnerStatement({ api, branchId, supplierId }: Pick<Props, 'api' 
 }
 
 export function OwnerLowered({ api, branchId, branchIds, onBranch }: Props) {
-  const [period, setPeriod] = useState<Period>(() => periodOf('month', localToday()));
+  const [today, setToday] = useState<string>();
+  const [period, setPeriod] = usePeriod(localToday(), today);
   const { from, to } = period;
   const read = useCallback(() => api.getSuppliersLowered({ branch_id: branchId, from, to }), [api, branchId, from, to]);
-  const { data, error } = useRead<OwnerLoweredData>(read);
+  const { data, error, fresh } = useRead<OwnerLoweredData>(read);
+  useEffect(() => setToday(data?.today), [data?.today]);
   return (
     <Page api={api} title={t('kh.lowered.title')}>
       {error !== null && <Banner tone="danger" text={error} />}
@@ -233,8 +240,10 @@ export function OwnerLowered({ api, branchId, branchIds, onBranch }: Props) {
             <Freshness data={data} />
             <section className="kh-card">
               <PeriodPick value={period} today={data.today} onChange={setPeriod} />
-              {data.rows.length === 0 && <p className="kh-sub">{t('kh.no_rows')}</p>}
-              {data.rows.map((r) => (
+              {!fresh && error === null && <Skeleton lines={4} />}
+              {fresh && data.as_of !== null && <p className="kh-sub">{fill(t('kh.owner.as_of'), { t: asOfText(data.as_of) })}</p>}
+              {fresh && data.rows.length === 0 && <p className="kh-sub">{t('kh.no_rows')}</p>}
+              {(fresh ? data.rows : []).map((r) => (
                 <div key={r.line_id} className="kh-li" data-lowered={r.what}>
                   <span>
                     <b>{t(`kh.lowered.${r.what}`)}</b> · <bdi>{r.supplier_name}</bdi>

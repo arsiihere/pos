@@ -124,9 +124,27 @@ describe('14 v0.3 P-33 the owner app: Suppliers', () => {
     const data: OwnerLoweredData = { today: '2026-12-28', as_of: AT, state: 'ok', rows: [{ line_id: 'L1', what: 'owner_paid', supplier_id: 'S1', supplier_name: 'Al-Noor', amount_minor: 10_000_000, written_on: '2026-12-23', date: '2026-12-22', by_name: 'Bilal', note: 'given at the shop' }] };
     const calls = await show('lowered', data);
     expect(words(m.container.querySelector('[data-lowered]'))).toBe('Owner paid · Al-Noor23 Dec, Bilal: given at the shop (about 22 Dec)Rs 100,000');
+    expect(words()).toContain('As of 28 Dec, 2:05 PM');
     type('period', 'last_month');
     await act(async () => {});
     expect(calls.at(-1)!.url).toContain('from=2026-11-01&to=2026-11-30');
+  });
+
+  it('an advance has its own head; the rows of another period never stand under the new one', async () => {
+    let answers = true;
+    const { api } = fakeApi(() => (answers ? ok({ ...page([row({})]), balance_minor: -500_000 }) : fail(503, 'UNKNOWN')));
+    await m.render(
+      <GuardProvider>
+        <OwnerStatement api={api} branchId="B1" supplierId="S1" />
+      </GuardProvider>,
+    );
+    expect(words()).toContain('They have money of ours, as of 28 Dec, 2:05 PMRs 5,000 advance');
+    expect(words()).not.toContain('We owe');
+    answers = false;
+    type('period', 'last_month');
+    await act(async () => {});
+    expect(m.container.querySelector('[data-line]')).toBeNull();
+    expect(m.container.querySelector('[name="period"]')).not.toBeNull();
   });
 
   it('periods are whole months, over a year end too', () => {

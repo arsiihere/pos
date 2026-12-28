@@ -4,26 +4,43 @@ import { t } from '../../i18n';
 import { fill } from '../../i18n/en';
 import { Ico } from '../alerts/ui';
 import { EntryFirst, Field, FormDialog, HubAway, keepFocus, SendButton, StateLine, useCanSend } from '../inventory/parts';
+import { formatRupees } from '../owner/money';
 import type { Send } from './api';
 import { named } from './format';
 
 // 14 v0.3 §8 (pictures 38 – 43): the boxes the suppliers' forms share.
 
-/** "22,000" while typing whole rupees, up to 99,99,99,999 */
+/** "22,000" or "1,057.50" while typing, up to 999,999,999; an Urdu or Arabic keyboard's digits are digits */
 export const typedRupees = (text: string): string => {
-  const d = text.replace(/\D/g, '').replace(/^0+(?=\d)/, '').slice(0, 9);
-  return d === '' ? '' : Number(d).toLocaleString('en-US');
+  const latin = text.replace(/[\u0660-\u0669\u06f0-\u06f9]/g, (d) => String(d.charCodeAt(0) & 15)).replace(/\u066b/g, '.');
+  const [whole = '', ...rest] = latin.split('.');
+  const d = whole.replace(/\D/g, '').replace(/^0+(?=\d)/, '').slice(0, 9);
+  const paisa = rest.length === 0 ? '' : `.${rest.join('').replace(/\D/g, '').slice(0, 2)}`;
+  return d === '' && paisa === '' ? '' : `${Number(d).toLocaleString('en-US')}${paisa}`;
 };
-export const minorOf = (text: string): number | null => (text === '' ? null : Number(text.replace(/,/g, '')) * 100);
-/** an amount that stands, as the box shows it; one with paisa is rounded down, never up */
-export const boxOf = (minor: number): string => (minor < 100 ? '' : typedRupees(String(Math.floor(minor / 100))));
+export const minorOf = (text: string): number | null => {
+  if (text === '') return null;
+  const [whole = '', paisa = ''] = text.replace(/,/g, '').split('.');
+  return Number(whole) * 100 + Number(paisa.padEnd(2, '0'));
+};
+/** an amount that stands, as the box shows it */
+export const boxOf = (minor: number): string => (minor <= 0 ? '' : typedRupees(formatRupees(minor)));
+
+/** what was typed stands still while nobody knows whether it was written: the next tap sends exactly that again */
+export function Lock({ send, children }: { send: Send; children: ReactNode }) {
+  return (
+    <fieldset className="kh-lock" disabled={send.lost}>
+      {children}
+    </fieldset>
+  );
+}
 
 export function AmountBox({ label, name = 'amount', value, bad = false, onChange }: { label: string; name?: string; value: string; bad?: boolean; onChange: (v: string) => void }) {
   return (
     <Field label={label}>
       <span className={`kh-in kh-amt${bad ? ' is-bad' : ''}`} dir="ltr">
         <span aria-hidden="true">Rs</span>
-        <input name={name} inputMode="numeric" autoComplete="off" aria-invalid={bad || undefined} value={value} onChange={(e) => onChange(typedRupees(e.target.value))} />
+        <input name={name} inputMode="decimal" autoComplete="off" aria-invalid={bad || undefined} value={value} onChange={(e) => onChange(typedRupees(e.target.value))} />
       </span>
     </Field>
   );
@@ -122,6 +139,7 @@ export function SupplierPicker({ typed = null, name, list, value, bad = false, b
   const needle = key(text);
   const may = list.filter((s) => s.active && s.supplier_id !== but);
   const found = may.filter((s) => needle === '' || key(s.name).includes(needle));
+  const off = needle === '' ? undefined : list.find((s) => !s.active && key(s.name) === needle);
   const isNew = onNew !== undefined && needle !== '' && !list.some((s) => key(s.name) === needle);
   return (
     <div className="inv-fld inv-pick" data-supplier-pick="" onBlur={(e) => e.relatedTarget !== null && !e.currentTarget.contains(e.relatedTarget) && setOpen(false)}>
@@ -148,7 +166,8 @@ export function SupplierPicker({ typed = null, name, list, value, bad = false, b
               </button>
             </li>
           )}
-          {found.length === 0 && !isNew && <li className="inv-pick__g">{t('kh.pick.none')}</li>}
+          {off !== undefined && <li className="inv-pick__g">{fill(t('kh.pick.off'), { name: named(off.name) })}</li>}
+          {found.length === 0 && !isNew && off === undefined && <li className="inv-pick__g">{t('kh.pick.none')}</li>}
         </ul>
       )}
     </div>

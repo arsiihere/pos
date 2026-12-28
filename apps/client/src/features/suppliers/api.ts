@@ -69,24 +69,30 @@ export interface Send {
   run: <K extends keyof SupplierCommands>(name: K, payload: SupplierCommands[K]) => Promise<HubResult<unknown> | null>;
 }
 
-/** One send at a time. The same payload keeps its command id after a lost answer, so it is written once. */
+/** no form stands behind these: after a lost answer the same payload is the same command, another one is its own */
+const BY_ITS_KEY: ReadonlySet<string> = new Set(['PrintSupplierStatement', 'WithdrawRequest', 'MarkSupplierBill']);
+
+/**
+ * One send at a time. After a lost answer the next tap sends that same entry once more, whatever the page behind the form
+ * says by now, so it is written once; the form's boxes are locked until an answer is here (`Lock`).
+ */
 export function useSend(): Send {
   const { api } = useShell();
   const [busy, setBusy] = useState(false);
   const [lost, setLost] = useState(false);
   const [error, say] = useState<string | null>(null);
   const running = useRef(false);
-  const last = useRef<{ key: string; id: string } | null>(null);
+  const last = useRef<{ key: string; id: string; name: keyof SupplierCommands; payload: unknown } | null>(null);
   const run = useCallback<Send['run']>(
     async (name, payload) => {
       if (running.current) return null;
       running.current = true;
       const key = `${name}:${JSON.stringify(payload)}`;
-      const id = last.current?.key === key ? last.current.id : newUlid();
-      last.current = { key, id };
+      const mine = last.current !== null && (last.current.key === key || !BY_ITS_KEY.has(name)) ? last.current : { key, id: newUlid(), name, payload };
+      last.current = mine;
       setBusy(true);
       say(null);
-      const r = await api.command(name, payload, { commandId: id });
+      const r = await api.command(mine.name, mine.payload, { commandId: mine.id });
       running.current = false;
       const noAnswer = !r.ok && r.error.kind !== 'api';
       if (!noAnswer) last.current = null;
@@ -102,11 +108,13 @@ export function useSend(): Send {
 
 export type Read<T> = { k: 'loading' } | { k: 'error'; error: HubError } | { k: 'ready'; data: T };
 const EVERY_MS = 20_000;
+/** the hub said no: what stood here is not this person's any more, or not there (no open shift) */
+export const isRefusal = (e: HubError): boolean => e.kind !== 'network' && (e.kind === 'signed_out' || (e.status >= 400 && e.status < 500));
 
 /**
  * A read kept fresh: again after a save here (`again`), when the hub or the page comes back, and every 20 s while the
  * page is seen, for what another tablet wrote. `still`: a form is open; what it was filled from does not move under the
- * person (P-28: the hub says when it is out of date). A failed read keeps what is shown.
+ * person (P-28: the hub says when it is out of date). Without an answer what is shown stays; a refusal takes it away.
  */
 export function useSupplierRead<T>(read: () => Promise<HubResult<T>>, key: string, still = false): [Read<T>, () => Promise<void>] {
   const shell = useShell();
@@ -120,7 +128,7 @@ export function useSupplierRead<T>(read: () => Promise<HubResult<T>>, key: strin
     if (mine !== no.current) return;
     setGot((was) => {
       if (r.ok) return { key, r: { k: 'ready', data: r.data } };
-      return was.key === key && was.r.k === 'ready' ? was : { key, r: { k: 'error', error: r.error } };
+      return was.key === key && was.r.k === 'ready' && !isRefusal(r.error) ? was : { key, r: { k: 'error', error: r.error } };
     });
   }, [key]);
   useEffect(() => {

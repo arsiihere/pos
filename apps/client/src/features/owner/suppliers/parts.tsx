@@ -16,7 +16,8 @@ export function Freshness({ data }: { data: Fresh }) {
     </p>
   );
 }
-export const weOwe = (as_of: number | null): string => (as_of === null ? t('kh.we_owe') : fill(t('kh.owner.we_owe_at'), { t: asOfText(as_of) }));
+/** `have`: it is the other way, they have money of ours (P-40) */
+export const weOwe = (as_of: number | null, have = false): string => (as_of === null ? t(have ? 'kh.list.they_have' : 'kh.we_owe') : fill(t(have ? 'kh.owner.have_at' : 'kh.owner.we_owe_at'), { t: asOfText(as_of) }));
 
 export function BranchPick({ branchId, branchIds, onBranch }: { branchId: string; branchIds: readonly string[]; onBranch: (id: string) => void }) {
   const branchName = useBranchName();

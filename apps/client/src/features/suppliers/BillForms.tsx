@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { t } from '../../i18n';
 import { fill } from '../../i18n/en';
 import { useSend, type Send } from './api';
-import { AmountBox, boxOf, Choice, DateBox, Foot, minorOf, SupplierPicker, SureDialog, TextBox } from './forms';
+import { AmountBox, boxOf, Choice, DateBox, Foot, Lock, minorOf, SupplierPicker, SureDialog, TextBox } from './forms';
 import { day, happened, named, rs } from './format';
 import { billName } from './PayForm';
 
@@ -48,6 +48,7 @@ export function AddBillForm({ list, supplier_id, today, onCancel, onDone }: Form
   };
   return (
     <section className="kh-card kh-narrow" data-form="bill">
+      <Lock send={send}>
       <p className="kh-sub">{t('kh.bill.about')}</p>
       {supplier_id === null && <SupplierPicker list={list} value={f.supplier} bad={bad.at === 'supplier'} onPick={(supplier) => set({ supplier })} />}
       <TextBox label={t('kh.what_for')} name="what" max={60} value={f.what} bad={bad.at === 'what'} onChange={(what) => set({ what })} />
@@ -55,6 +56,7 @@ export function AddBillForm({ list, supplier_id, today, onCancel, onDone }: Form
         <AmountBox label={t('kh.amount')} value={f.amount} bad={bad.at === 'amount'} onChange={(amount) => set({ amount })} />
         <DateBox label={t('kh.bill.date')} value={f.date} max={today} bad={bad.at === 'date'} onChange={(date) => set({ date })} />
       </div>
+      </Lock>
       <Foot send={send} label={t('kh.save')} onCancel={onCancel} onSend={() => void save()} />
       {same !== null && <SureDialog title={sameText(same)} text={t('kh.same.again')} no={t('kh.no')} yes={t('kh.same.yes')} send={send} onNo={() => setSame(null)} onYes={() => void save(true)} />}
     </section>
@@ -95,11 +97,13 @@ export function ReduceForm({ bills, bill_id, today, onCancel, onDone, onCorrect 
     return (
       <section className="kh-card kh-narrow">
         <p>{t('kh.reduce.none')}</p>
+        <p className="kh-sub">{t('kh.reduce.older')}</p>
       </section>
     );
   }
   return (
     <section className="kh-card kh-narrow" data-form="reduce">
+      <Lock send={send}>
       <label className="inv-fld">
         <span className="inv-fld__l">{t('kh.bill')}</span>
         <select className="kh-in" name="bill" value={f.bill} aria-invalid={bad.at === 'bill' || undefined} onChange={(e) => set({ bill: e.target.value })}>
@@ -132,6 +136,8 @@ export function ReduceForm({ bills, bill_id, today, onCancel, onDone, onCorrect 
       <TextBox label={t('kh.reason')} name="note" max={200} value={f.note} bad={bad.at === 'note'} onChange={(note) => set({ note })} />
       {left !== null && off > 0 && left >= 0 && <p>{fill(t('kh.reduce.becomes'), { amount: rs(left) })}</p>}
       <p className="kh-sub">{t('kh.reduce.twice')}</p>
+      {bill_id === null && <p className="kh-sub">{t('kh.reduce.older')}</p>}
+      </Lock>
       <Foot send={send} label={t('kh.save')} onCancel={onCancel} onSend={() => void save()} />
       {sure && bill !== undefined && <SureDialog title={correctedText(bill)} text={t('kh.reduce.sure')} no={t('kh.no')} yes={t('kh.reduce.yes')} send={send} onNo={() => setSure(false)} onYes={() => void save(true)} />}
     </section>
@@ -160,6 +166,7 @@ export function OpeningForm({ data, today, onCancel, onDone }: FormProps & { dat
   const here = data.bills.filter((b) => b.bill_id !== null);
   return (
     <section className="kh-card kh-narrow" data-form="opening">
+      <Lock send={send}>
       <p>{t('kh.opening.about')}</p>
       {bills.map((b, i) => (
         <div className="kh-two" key={i}>
@@ -189,6 +196,7 @@ export function OpeningForm({ data, today, onCancel, onDone }: FormProps & { dat
           <p key={b.bill_id}>{b.amount_minor === null ? fill(t('kh.opening.to_follow'), { what: billName(b), day: day(b.date) }) : fill(t('kh.reduce.option'), { what: billName(b), day: day(b.date), amount: rs(b.amount_minor) })}</p>
         ))}
       </div>
+      </Lock>
       <Foot send={send} label={t('kh.save')} onCancel={onCancel} onSend={() => void save()} />
     </section>
   );
@@ -225,6 +233,7 @@ export function MoveForm({ list, of, onCancel, onDone }: Omit<FormProps, 'today'
   };
   return (
     <section className="kh-card kh-narrow" data-form="move">
+      <Lock send={send}>
       <p>
         <b>{of.amount_minor === null ? fill(t('kh.move.of_to_follow'), { day: day(of.date) }) : fill(t('kh.reduce.option'), { what: t('kh.kind.delivery'), day: day(of.date), amount: rs(of.amount_minor) })}</b>
       </p>
@@ -247,6 +256,7 @@ export function MoveForm({ list, of, onCancel, onDone }: Omit<FormProps, 'today'
           <p>{fill(t('kh.move.paid'), { amount: rs(of.paid_minor!), name: named(list.find((s) => s.supplier_id === of.from)?.name ?? '') })}</p>
         </div>
       )}
+      </Lock>
       <Foot send={send} label={t('kh.save')} onCancel={onCancel} onSend={() => void save()} />
       {same !== null && <SureDialog title={sameText(same)} text={t('kh.same.again')} no={t('kh.no')} yes={t('kh.same.yes')} send={send} onNo={() => setSame(null)} onYes={() => void save(true)} />}
     </section>
@@ -287,6 +297,7 @@ export function UndoForm({ line, data, list, pageOf, onCancel, onDone, onStale }
   };
   return (
     <section className="kh-card kh-narrow" data-form="undo">
+      <Lock send={send}>
       <p>
         <b>{happened(line)}</b> <span className="kh-nw">{rs(line.debt_minor)}</span>, {day(line.date)}
       </p>
@@ -312,6 +323,7 @@ export function UndoForm({ line, data, list, pageOf, onCancel, onDone, onStale }
           <AmountBox label={t('kh.undo.right_amount')} value={f.amount} bad={bad.at === 'amount'} onChange={(amount) => set({ amount })} />
         </>
       )}
+      </Lock>
       <Foot send={send} label={t(f.right ? 'kh.undo.go_right' : 'kh.undo.go')} onCancel={onCancel} onSend={() => void save()} />
       {over !== null && <SureDialog title={fill(t('kh.pay.over'), { amount: rs(over) })} text={t('kh.pay.over_why')} no={t('kh.pay.change')} yes={t('kh.undo.over_yes')} send={send} onNo={() => setOver(null)} onYes={() => void save(true)} />}
     </section>

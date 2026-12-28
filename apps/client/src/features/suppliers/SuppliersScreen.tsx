@@ -5,7 +5,7 @@ import { fill } from '../../i18n/en';
 import { FormDialog, Page, SendButton, StateLine } from '../inventory/parts';
 import { useSend, useSupplierRead, useSupplierReads, whyNot } from './api';
 import { AddBillForm, MoveForm, type Moving } from './BillForms';
-import { TextBox } from './forms';
+import { Lock, TextBox } from './forms';
 import { day, rs } from './format';
 import { Failed, SupplierPage, type Reach } from './SupplierPage';
 import './styles';
@@ -41,7 +41,7 @@ export function SuppliersScreen({ inventory }: { /** this device has the Invento
     return (
       <Page key="bill" title={t('kh.add_bill')} onBack={() => setView(LIST)} backLabel={t('kh.title')}>
         <div className="kh">
-          <AddBillForm list={list} supplier_id={null} today={data.today} onCancel={() => setView(LIST)} onDone={done(LIST)} />
+          <AddBillForm list={list} supplier_id={null} today={data.today} onCancel={() => (setView(LIST), void again())} onDone={done(LIST)} />
         </div>
       </Page>
     );
@@ -50,7 +50,7 @@ export function SuppliersScreen({ inventory }: { /** this device has the Invento
     return (
       <Page key="move" title={t('kh.move')} onBack={() => setView({ k: 'loose' })} backLabel={t('kh.loose')}>
         <div className="kh">
-          <MoveForm list={list} of={view.of} onCancel={() => setView({ k: 'loose' })} onDone={done(data.no_supplier.length > 1 ? { k: 'loose' } : LIST)} />
+          <MoveForm list={list} of={view.of} onCancel={() => (setView({ k: 'loose' }), void again())} onDone={done(data.no_supplier.length > 1 ? { k: 'loose' } : LIST)} />
         </div>
       </Page>
     );
@@ -92,7 +92,7 @@ export function SuppliersScreen({ inventory }: { /** this device has the Invento
       />
       {adding && (
         <NewSupplier
-          onClose={() => setAdding(false)}
+          onClose={() => (setAdding(false), void again())}
           onDone={(s) => {
             setAdding(false);
             setView({ k: 'supplier', id: s.supplier_id, name: s.name });
@@ -173,22 +173,24 @@ function Card({ s, onOpen }: { s: SupplierOwed; onOpen: () => void }) {
       : s.open_bills === 1
         ? fill(t('kh.list.bill_one'), { day: s.oldest_open === null ? '' : day(s.oldest_open) })
         : fill(t(s.oldest_open === null ? 'kh.list.bills' : 'kh.list.bills_from'), { n: String(s.open_bills), day: s.oldest_open === null ? '' : day(s.oldest_open) });
-  const state =
-    s.waiting !== null ? (
-      <span className="kh-wrn">{t('kh.waiting')}</span>
-    ) : s.late_minor > 0 ? (
-      <span className="kh-red">{fill(t('kh.list.late'), { amount: rs(s.late_minor) })}</span>
-    ) : s.to_follow > 0 ? (
-      <span className="kh-wrn">{s.to_follow === 1 ? t('kh.list.follow_one') : fill(t('kh.list.follow'), { n: String(s.to_follow) })}</span>
-    ) : have ? (
-      <span className="kh-grn">{t('kh.advance')}</span>
-    ) : null;
+  const states: [string, string][] = [
+    ...(s.waiting !== null ? [['kh-wrn', t('kh.waiting')] as [string, string]] : []),
+    ...(s.late_minor > 0 ? [['kh-red', fill(t('kh.list.late'), { amount: rs(s.late_minor) })] as [string, string]] : []),
+    ...(s.to_follow > 0 ? [['kh-wrn', s.to_follow === 1 ? t('kh.list.follow_one') : fill(t('kh.list.follow'), { n: String(s.to_follow) })] as [string, string]] : []),
+    ...(have ? [['kh-grn', t('kh.advance')] as [string, string]] : []),
+  ];
   return (
     <button type="button" className="kh-card kh-sup" data-supplier={s.supplier_id} onClick={onOpen}>
       <b dir="auto">{s.name}</b>
       <b className={`kh-nw kh-sup__a${have ? ' kh-grn' : ''}`}>{rs(s.balance_minor)}</b>
       <span className="kh-sub">{s.active ? under : t('kh.owner.off')}</span>
-      <span className="kh-sup__s">{state}</span>
+      <span className="kh-sup__s">
+        {states.map(([tone, text]) => (
+          <span key={text} className={tone}>
+            {text}
+          </span>
+        ))}
+      </span>
     </button>
   );
 }
@@ -204,7 +206,9 @@ export function NewSupplier({ start = '', onClose, onDone }: { start?: string; o
   };
   return (
     <FormDialog title={t('kh.new_supplier')} cancel={t('common.cancel')} onClose={onClose} error={send.error} busy={send.busy} lost={send.lost} submit={<SendButton label={t('kh.save')} busy={send.busy} running={send.busy} lost={send.lost} onClick={() => void save()} />}>
-      <TextBox label={t('kh.f.name')} name="name" max={60} value={name} bad={send.error !== null} onChange={(v) => (send.say(null), setName(v))} />
+      <Lock send={send}>
+        <TextBox label={t('kh.f.name')} name="name" max={60} value={name} bad={send.error !== null} onChange={(v) => (send.say(null), setName(v))} />
+      </Lock>
       <p className="kh-sub">{t('kh.new.help')}</p>
     </FormDialog>
   );

@@ -1,3 +1,4 @@
+import type { LastRefused } from '@pos/events';
 import { statementDay, statementWords, type StatementTextRow } from '@pos/domain';
 import { language, t, type MessageKey } from '../../i18n';
 import { shownRupees } from '../owner/money';
@@ -16,6 +17,9 @@ export const rs = (minor: number): string => ltr(`Rs\u00a0${shownRupees(Math.abs
 export const day = (date: string): string => named(statementDay(date, language()).replace(' ', '\u00a0'));
 /** what happened, as on the paper (P-42) */
 export const happened = (row: StatementTextRow): string => statementWords(row, language(), figure);
+
+/** P-24: "Declined by Imran." */
+export const refusedText = (no: NonNullable<LastRefused>): string => (no.why === 'declined' && no.by_name !== null ? t('kh.refused.by').replace('{name}', named(no.by_name)) : t(`kh.refused.${no.why}`));
 
 export type Preset = 'month' | 'last_month' | 'three' | 'dates';
 export const PRESETS: readonly Preset[] = ['month', 'last_month', 'three', 'dates'];
