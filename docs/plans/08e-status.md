@@ -45,6 +45,11 @@ Method: `docs/plans/08e-loop.md`. Lane `lane-05/inventory-08e`. The lead writes 
   - P5-09 Opening Receive shows the last delivery as it is now, also one saved on another device; before, the grey rate could be old and a right bill read as different (E5-11, E5-13, S1b-9).
   - P5-10, P5-11 On the phone "Add amount" stands under the text of Close sheet; its words and those of "Rounded by the seller" and "Take back" are in the middle (E5-19, E5-14; pictures 29, 22b).
 - CI of `4727e76dd`: `gate` 52222468278 green; `lane-e2e` 52222468248 cancelled by its 30 min limit, no test failed: on one runner (tablet-landscape 3/5) the checkout of the code took 21 min. Not re-run; the second push runs the whole set again.
+- **`aeb59efea` in the kit** (`gate` 52226601684, `lane-e2e` 52226601714 green): the fixer's taps again 24 of 24 and 5 of 5; QA CLOSED P5-01 to P5-11 on it.
+- **Third push of fixes, 2026-12-28: P5-12, P5-13 and QA's 26b, class A, MINOR.** No decision open.
+  - P5-12 The way back of a delivery's page names the page it goes to: "Deliveries", "Close sheet", else "Inventory" (S1a-7).
+  - P5-13 A weight stays in one piece with its unit in every line that names an item: Today's entries, Undo, the cards, Close sheet (S1a-14).
+  - 26b "Chicken was not counted on 9 Dec" goes when that item is taken out, as P5-01 (E5-20).
 
 ## Phase 4: DONE list
 
