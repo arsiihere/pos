@@ -160,7 +160,9 @@ export function Split({ code, seating, body, onClose, onSplit, onFailed }: Split
                   <span>
                     <b>{fill(t('split.round'), { n: String(i + 1) })}</b>
                     <small>
-                      <span className="num">{timeText(o.placed_at, clock.utcOffsetMs)}</span> · {o.placed_by.name ?? ''} · {fill(t('split.items'), { n: String(itemCount(o)) })}
+                      <span className="num">{timeText(o.placed_at, clock.utcOffsetMs)}</span>
+                      {/* 02q §3.5: a guest's round has no name */}
+                      {o.placed_by.name !== null && ` · ${o.placed_by.name}`} · {fill(t('split.items'), { n: String(itemCount(o)) })}
                     </small>
                   </span>
                   <span className="amt num" dir="ltr">

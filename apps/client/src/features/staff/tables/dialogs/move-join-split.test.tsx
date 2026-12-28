@@ -68,7 +68,7 @@ const MAP: TableMapBody = {
   ],
 };
 
-function order(order_id: string, name: string, at: number, totals: number[]): SeatingOrder {
+function order(order_id: string, name: string | null, at: number, totals: number[]): SeatingOrder {
   return {
     order_id,
     placed_by: { staff_id: ME, name },
@@ -83,7 +83,7 @@ function order(order_id: string, name: string, at: number, totals: number[]): Se
 }
 
 type Call = { name: string; payload: unknown };
-function fakeShell(o: { perms?: string[]; online?: boolean; answers?: Record<string, Array<HubResult<unknown>>>; candidates?: HandoverCandidate[]; splitOff?: Array<{ seating_id: string; table_id: string }> }) {
+function fakeShell(o: { perms?: string[]; online?: boolean; answers?: Record<string, Array<HubResult<unknown>>>; candidates?: HandoverCandidate[]; splitOff?: Array<{ seating_id: string; table_id: string }>; orders?: SeatingOrder[] }) {
   const calls: Call[] = [];
   const answers = o.answers ?? {};
   const tables = new Proxy({} as TablesApi, {
@@ -100,7 +100,7 @@ function fakeShell(o: { perms?: string[]; online?: boolean; answers?: Record<str
       return {
         ok: true,
         data: {
-          orders: [order('O1', 'Ali', NOW - 30 * 60_000, [200_000, 140_000]), order('O2', 'Bilal', NOW - 5 * 60_000, [264_000]), { ...order('O3', 'Ali', NOW, [1]), cancelled: true }],
+          orders: o.orders ?? [order('O1', 'Ali', NOW - 30 * 60_000, [200_000, 140_000]), order('O2', 'Bilal', NOW - 5 * 60_000, [264_000]), { ...order('O3', 'Ali', NOW, [1]), cancelled: true }],
           total_minor: 604_000,
           ...(o.splitOff === undefined ? {} : { split_off: o.splitOff }),
         },
@@ -441,6 +441,17 @@ describe('[02a §8 Table sheet] move, join, split', () => {
     await flush();
     expect(other(calls)).toEqual([{ name: 'splitSeating', payload: { from_table_id: 'TB2', seating_id: 'S2', to_table_id: 'TB3', order_ids: ['O2'] } }]);
     expect(shell.toasts.current()?.text).toBe('1 order moved to F3');
+  });
+
+  it('[02q §3.5 H-1, QA P1-13] Split: a round a guest sent has no name — time · items, never an empty place between two dots', async () => {
+    const { shell } = fakeShell({ orders: [order('O1', null, NOW, [200_000]), order('O2', 'Bilal', NOW, [264_000])] });
+    await render(shell);
+    more('Split the party');
+    await flush();
+    m.click(pick('F1'));
+    const rows = [...dlg()!.querySelectorAll('[role="checkbox"] small')].map((x) => x.textContent ?? '');
+    expect(rows[0]!.split('·').map((x) => x.trim())).toEqual([expect.stringMatching(/\d/), '1 item']);
+    expect(rows[1]).toContain('· Bilal ·');
   });
 
   it('[02a §8 Offline] Hand over, Force move, Move, Join, Split disabled "Needs the hub"', async () => {
