@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | **Draft v0.5, 28 Dec 2026** (hostile review ke baad: `docs/reviews/02q-stories-hostile_run1.md`). Owner ke faisle: `02q-g0.md` (D-1 – D-41). Code `ff9ca44b` pe parkha gaya |
+| Status | **Draft v0.6, 28 Dec 2026** (hostile review ke baad: `docs/reviews/02q-stories-hostile_run1.md`). Owner ke faisle: `02q-g0.md` (D-1 – D-41). Code `ff9ca44b` pe parkha gaya |
 | Shakal | Har story: misaal, rules, "Mukammal jab". Rules ke number spec mein yehi rahenge |
 | Usool | **Guest ke raaste mein koi rukawat nahi** (D-21). System jhoot nahi bolta: jo hua nahi, wo "ho gaya" nahi dikhta |
 
@@ -23,7 +23,7 @@ Lafz: **visit** = ek party ka waqt: pehle scan se table Clean hone tak. Paid ke 
 - **R1-3** Log (1 – 50) optional, sirf pehle phone se, aur sirf tab jab table pe ginti na ho. Khali ho to ginti khali rehti hai, 1 nahi maani jati. Order taker badal sakta hai.
 - **R1-4** Scan se table seated **nahi** hoti. Pehla order hub pe pohanchte hi hoti hai.
 - **R1-5** Refresh, browser band, phone lock: dobara scan pe wohi naam, wohi cart.
-- **R1-6** Table "To clean" ho aur naya phone scan kare: us ki **apni nayi visit**, khali cart, purane guest ka bill nahi dikhta. Menu dikhe, Send band, "Table saaf ho rahi hai". Holder ko "T7 saaf karo · guest baith gaya", ek dafa. Clean hote hi ye visit table pe lag jati hai aur Send khud khulta hai. Paid se pehle wale phones sirf apna bill dekhte hain.
+- **R1-6** Table "To clean" ho aur naya phone scan kare: us ki **apni nayi visit**, khali cart, purane guest ka bill nahi dikhta. Menu dikhe, Send band, "Table saaf ho rahi hai". Holder ko "T7 saaf karo · guest baith gaya", ek dafa. Clean hote hi ye visit table pe lag jati hai aur Send khud khulta hai. Paid se pehle wale phones sirf apna bill dekhte hain, card dobara scan karne pe bhi.
 - **R1-7** Restaurant ka din band ho, ya branch ne QR off kiya ho: page saaf bataye. QR off: "Order taker se order karein". Pehle se bheja order aur bill phir bhi dikhe.
 
 **Mukammal jab:** Ali scan se menu tak 2 tap mein pohanche (naam aur log chhor ke); T7 ka QR kabhi T8 na khole; scan karke chale jane se map pe T7 free rahe.
@@ -62,7 +62,7 @@ Lafz: **visit** = ek party ka waqt: pehle scan se table Clean hone tak. Paid ke 
 - **R3-5** Free table ka chhora hua cart aur us ke phones 15 minute baad khatam. Is dauran staff ko tile pe "2 phones chun rahe hain".
 - **R3-6** Cart mein cheez khatam ho jaye to line pe foran "Khatam"; baqi cart bheja ja sake.
 - **R3-7** Order taker ka tablet wala adhoora order alag rehta hai, guest ke cart mein nahi milta.
-- **R3-8** Order se pehle wala cart kabhi kisi doosri party ke bill se na jure: T3 ki party T7 pe laayi jaye to T7 ke purane phones ko dobara scan karna hota hai.
+- **R3-8** Order se pehle wala cart kabhi kisi doosri party ke bill se na jure: T3 ki party T7 pe laayi jaye to T7 ke purane phones ko dobara scan karna hota hai. Order taker khud T7 khole aur wahan phones pehle se chun rahe hon to tablet poochta hai "wohi mehman hain?".
 - **R3-9** Cart mein 40 lines tak; us ke baad "Pehle ye bhej dein".
 
 **Mukammal jab:** 6 phones ek sath 100 tabdeeliyan karein aur sab pe ek hi cart ho; tabdeeli 1 second mein doosre phone pe nazar aaye.
@@ -190,7 +190,7 @@ Undo ke 5 second mein kuch badal jaye:
 - **R11-4** Hatana aaj ke rules se: slip chhapne se pehle order taker; baad mein manager ki OK; pak chuka to manager, aur khana stock mein ja sakta hai (D-16, D-19). Nayi wajah: "QR ghalat order".
 - **R11-5** Kitchen screen aur slip pe aam round, sath "QR". Guest ka naam slip pe nahi.
 - **R11-6** Bulana, bill, "saaf karo" aur QR order ek hi "Needs you" list mein.
-- **R11-7** Order taker visit se koi phone hata sake.
+- **R11-7** Order taker visit se koi phone hata sake. Ye tanbeeh hai, rok nahi: wo dobara scan kar sakta hai (O-3).
 - **R11-8** Staff ne bheji hui cheez hata di: guest ke phone pe foran "Raita nahi ban saka, bill se hata diya".
 
 **Mukammal jab:** QR round aur order taker ka round kitchen, bill aur din ke hisaab mein ek jaise chalein; bina assigned order taker wali table ka order bhi kitchen pohanche.
