@@ -144,6 +144,9 @@ export const BranchEngineSettings = z.object({
   pass_sound: z.boolean(),
   // ⚠️ Changed by 08 v1.4.7 E4-1 (01b row B-4; 01a A-5): closing the day reminds that items are not counted, or not.
   inventory_count_at_close: z.enum(['off', 'warn']),
+  // ⚠️ Changed by 08 v1.4.9 E6-6 (A-3): a delivery's rate this far from the set price asks the owner (bp, 0 = never).
+  // Cloud only: it is not in the hub's snapshot.
+  receipt_price_alert_bp: z.number().int().min(0).max(5_000),
 });
 export type BranchEngineSettings = z.infer<typeof BranchEngineSettings>;
 // The columns the generic settings PATCH writes and the branch wire reads (08c B-1: comp_reason_chip_kinds included,

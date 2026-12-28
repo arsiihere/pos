@@ -22,6 +22,7 @@ import { MenuView } from './menu/MenuView';
 import { Shell } from './Shell';
 import { SizeGroupForm } from './size-groups/SizeGroupForm';
 import { SizeGroupList } from './size-groups/SizeGroupList';
+import { DeliveryPrices } from './delivery-prices/DeliveryPrices';
 import { StockItemForm } from './stock-items/StockItemForm';
 import { StockItemInventory } from './stock-items/StockItemInventory';
 import { StockItemList } from './stock-items/StockItemList';
@@ -167,7 +168,7 @@ function Routes({
       </Shell>
     );
   }
-  const ownerNeedsBranch = owner?.name === 'teams' || owner?.name === 'stock_counting' || owner?.name === 'billing' || owner?.name === 'delivery';
+  const ownerNeedsBranch = owner?.name === 'teams' || owner?.name === 'stock_counting' || owner?.name === 'billing' || owner?.name === 'delivery' || owner?.name === 'delivery_prices';
   const needsBranch = route === '/floors' || route === '/stations' || route === '/points' || ownerNeedsBranch;
   if (owner !== null && (!ownerNeedsBranch || branchId !== null)) {
     return (
@@ -194,6 +195,10 @@ function Routes({
         {/* ⚠️ 12 v1.4 §11 task 2b: delivery settings, areas and charge rules of the picked branch */}
         {owner.name === 'delivery' && branchId !== null && (
           <DeliveryView key={branchId} api={api} branchId={branchId} branchIds={allowed} onBranch={chooseBranch} />
+        )}
+        {/* ⚠️ 08 v1.4.9 §8.8: the deliveries' rates against the owner's prices, of the picked branch */}
+        {owner.name === 'delivery_prices' && branchId !== null && (
+          <DeliveryPrices key={branchId} api={api} branchId={branchId} branchIds={allowed} onBranch={chooseBranch} />
         )}
         {owner.name === 'size_groups' && <SizeGroupList api={api} />}
         {owner.name === 'size_group_edit' && <SizeGroupForm key={owner.id} api={api} groupId={owner.id} />}
@@ -222,7 +227,7 @@ function Routes({
     const picked = dashboard[1] === undefined ? null : decodeURIComponent(dashboard[1]);
     return (
       <Shell route={route} userName={user.display_name} counts={{ branches: allowed.length }} onSignOut={signOut}>
-        <Dashboard api={api} branchIds={allowed} branchId={picked} />
+        <Dashboard api={api} branchIds={allowed} branchId={picked} onBranch={chooseBranch} />
       </Shell>
     );
   }

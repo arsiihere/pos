@@ -1,0 +1,66 @@
+import { z } from 'zod';
+import { BranchRateWire, DisplayPerWire } from './inventory.js';
+// 08 v1.4.9 Part D §3.7 (E6-4, E6-8, E6-10): a delivery's rate against the owner's set price. Shared by the cloud routes
+// and apps/client (browser-safe). BIGINT values travel as decimal strings (08a m-12).
+
+const Id = z.string().min(1);
+const Decimal = z.string().regex(/^\d+$/);
+
+export const DeliveryLineWire = z.object({
+  receipt_event_id: z.string(),
+  line_no: z.number().int(),
+  business_date: z.string(),
+  amount_minor: Decimal,
+  qty_stock_units: Decimal,
+  supplier: z.string().nullable(),
+});
+export type DeliveryLineWire = z.infer<typeof DeliveryLineWire>;
+
+export const DeliveryPriceWire = z.object({
+  stock_item_id: z.string(),
+  name: z.string(),
+  stock_unit: z.enum(['g', 'ml', 'piece']),
+  newest: DeliveryLineWire,
+  /** null = nothing to show as dearer or cheaper: no line before, the same rate, or older than 30 days (E6-12) */
+  before: DeliveryLineWire.nullable(),
+  before_same_supplier: z.boolean(),
+  change_bp: z.number().int().nullable(),
+  effect_minor: z.string().regex(/^-?\d+$/).nullable(),
+  set_price: z
+    .object({ price_id: z.string(), display_per: DisplayPerWire, scope: z.enum(['branch', 'every_branch']), valid_until_at: z.number().nullable() })
+    .nullable(),
+  gap_bp: z.number().int().nullable(),
+  ask: z.enum(['price_differs', 'no_price']).nullable(),
+  kept: z.boolean(),
+});
+export type DeliveryPriceWire = z.infer<typeof DeliveryPriceWire>;
+
+export const DeliveryPricesQuery = z.object({ branch_id: Id });
+export const DeliveryPricesResponse = z.object({
+  data: z.object({
+    can_edit_tenant: z.boolean(),
+    branch_id: z.string(),
+    /** null = no delivery prices from this branch yet (E6-4) */
+    as_of: z.number().nullable(),
+    earlier_hub: z.boolean(),
+    alert_bp: z.number().int(),
+    unpriced_receipts: z.number().int(),
+    items: z.array(DeliveryPriceWire),
+    branch_rates: z.array(BranchRateWire.extend({ stock_item_id: z.string() })),
+  }),
+});
+export type DeliveryPricesData = z.infer<typeof DeliveryPricesResponse>['data'];
+
+/** E6-10: the line, the amount and the price the owner was looking at. */
+export const KeepDeliveryPriceBody = z
+  .object({
+    branch_id: Id,
+    stock_item_id: Id,
+    receipt_event_id: Id.max(64),
+    line_no: z.number().int().min(0).max(1_000),
+    amount_minor: Decimal.max(16).refine((s) => Number.isSafeInteger(Number(s)), 'too large'),
+    price_id: Id.nullable(),
+  })
+  .strict();
+export type KeepDeliveryPriceBody = z.infer<typeof KeepDeliveryPriceBody>;
+export const KeepDeliveryPriceResponse = z.object({ data: z.object({ branch_id: z.string(), stock_item_id: z.string() }) });

@@ -2,7 +2,7 @@
 // of its table (whole word, table-qualified through the statement's own aliases, so `$.reason_code` is not `reason`), or a
 // forbidden payload path (`$.note`, `$.disposition_note`, AlertRaised `$.values` / `$.details`).
 import { readdirSync, readFileSync, statSync } from 'node:fs';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 const ROOT = join(__dirname, '../../src/owner-view');
@@ -12,8 +12,11 @@ const FORBIDDEN_COLUMNS: Record<string, readonly string[]> = {
   bills: ['table_key'],
   order_lines: ['kitchen_note'],
   audit_entries: ['reason', 'table_code', 'detail_json'],
+  inventory_receipts: ['supplier'], // ⚠️ 08 v1.4.9 O-1
 };
-const FORBIDDEN_PATHS = /\$\.(note|disposition_note|values|details)\b/;
+const FORBIDDEN_PATHS = /\$\.(note|disposition_note|values|details|supplier_name_freetext)\b/;
+/** ⚠️ 08 v1.4.9 O-1 (owner 2026-12-28): the one file that may read a supplier's name; it sends it without a phone number. */
+const SUPPLIER_READER = 'deliveries.ts';
 
 /** Every backtick template in a source file (the folder's SQL lives in them). */
 const templates = (src: string): string[] => [...src.matchAll(/`([^`]*)`/gs)].map((m) => m[1]!);
@@ -50,12 +53,14 @@ describe('[07 T24a, §7.5, C-17] static privacy scan of the owner-view SQL', () 
     expect(scan('SELECT o.customer_name FROM orders o')).toEqual(['orders.customer_name']);
     expect(scan('SELECT x FROM invoice_buyers')).toEqual(['invoice_buyers']);
     expect(scan("SELECT json_extract(e.payload, '$.note') FROM events e")).toEqual(['$.note']);
+    expect(scan('SELECT r.supplier FROM inventory_receipts r')).toEqual(['inventory_receipts.supplier']);
+    expect(scan("SELECT json_extract(e.payload, '$.supplier_name_freetext') FROM events e")).toEqual(['$.supplier_name_freetext']);
   });
 
   it('no file under apps/hub/src/owner-view selects a forbidden table, column or payload path', () => {
     const all = files(ROOT);
     expect(all.length).toBeGreaterThan(0);
-    const findings = all.flatMap((f) => templates(readFileSync(f, 'utf8')).flatMap((sql) => scan(sql).map((x) => `${f}: ${x}`)));
-    expect(findings).toEqual([]);
+    const findings = all.flatMap((f) => templates(readFileSync(f, 'utf8')).flatMap((sql) => scan(sql).map((x) => `${basename(f)}: ${x}`)));
+    expect(findings).toEqual([`${SUPPLIER_READER}: inventory_receipts.supplier`]);
   });
 });

@@ -27,6 +27,7 @@ import {
   insertItemPrice,
   selectItemUnits,
   selectItemUnitsNamed,
+  selectBranchRates,
   selectOwnerNames,
   selectPriceCandidates,
   selectPriceHistory,
@@ -37,7 +38,7 @@ import {
   insertYieldProfile,
   type StockItemRecord,
 } from './repository.js';
-import { builtinUnitWires, currentUnitRowIds, itemPriceWire, itemUnitWire, menuCostWire, yieldProfileWire } from './wires.js';
+import { branchRateWires, builtinUnitWires, currentUnitRowIds, itemPriceWire, itemUnitWire, menuCostWire, yieldProfileWire } from './wires.js';
 
 // 08a §6: owner routes. Reads are owner-level; the §6.5–§6.7 POSTs are tenant-level writes (I10, assertTenantWide),
 // append-only, audited, and bump the branches whose snapshot `inventory` key they change (08b B16, P-1; was I11's
@@ -52,8 +53,8 @@ export interface InventoryDeps {
 
 // ------------------------------------------------------------------------------------------ §6.4 detail GET
 
-// 7 fixed statements (M-3): coversEveryBranch, stock item, units, price history (100), price candidates (I7 input,
-// independent of the history LIMIT), yields (20), owner names. `branch_id` is C2-checked before any SQL.
+// 8 fixed statements (M-3; ⚠️ 08 v1.4.9 E6-8: were 7): coversEveryBranch, stock item, units, price history (100), price
+// candidates (I7 input, independent of the history LIMIT), the branches' own rates, yields (20), owner names. `branch_id` is C2-checked before any SQL.
 export async function getInventoryDetail(
   deps: InventoryDeps,
   tenant: TenantContext,
@@ -71,6 +72,7 @@ export async function getInventoryDetail(
   const units = await selectItemUnits(level, stockItemId);
   const prices = await selectPriceHistory(level, stockItemId);
   const candidates = await selectPriceCandidates(level, [stockItemId], branchId, now);
+  const rates = await selectBranchRates(level, [stockItemId], now);
   const yields = await selectYieldProfiles(level, stockItemId);
   const names = await selectOwnerNames(level, [...units, ...prices, ...yields].map((row) => row.recorded_by));
 
@@ -83,6 +85,7 @@ export async function getInventoryDetail(
     units: units.map((row) => itemUnitWire(row, current.has(row.unit_row_id), names)),
     prices: prices.map((row) => itemPriceWire(row, names)),
     menu_cost: menuCostWire(effectiveMenuPrice(candidates, branchId, now, item.stock_unit), item.stock_unit),
+    branch_rates: canEditTenant ? branchRateWires(rates, item.stock_unit, now) : [],
     yields: yields.map((row) => yieldProfileWire(row, names)),
     active_yield: active === null ? null : yieldProfileWire(active, names),
   };

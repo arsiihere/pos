@@ -464,6 +464,61 @@ describe('[08d #19] permissions sweep, 08d-2: ReverseInventoryEntry, CloseDailyS
     expect(eventCount('InventoryEntryReversed')).toBe(3);
   });
 
+  it('[08 #82a; E5-21] a correction of a delivery or a transfer needs receive-stock, own entry too → 403 may_not_receive, nothing written; Undo alone and a waste\'s correction do not', async () => {
+    kit = await startSheetKit();
+    const line = (qty_num: number) => ({ lines: [kg(SX.beef, qty_num)] });
+    const packets = (qty_num: number) => ({ lines: [{ stock_item_id: SX.packet, unit_name: 'pkt', qty_num }] });
+    const transfer = async (who: Who) => {
+      cmdSeq += 1;
+      const r = await post(kit!.hub, who, 'receive-transfer', 'ReceiveTransfer', { from_label: 'Central kitchen', ...packets(2) }, `perm-tr-${cmdSeq}`);
+      expect(r.status, JSON.stringify(r.error)).toBe(200);
+      return lastEventId('StockTransferReceived');
+    };
+    const delivery = async (who: Who) => {
+      expect((await receive(who, [kg(SX.beef, 2)])).status).toBe(200);
+      return lastEventId('GoodsReceived');
+    };
+    const correct = (who: Who, event_id: string, replacement: unknown) => {
+      cmdSeq += 1;
+      return post(kit!.hub, who, 'reverse-inventory-entry', 'ReverseInventoryEntry', { event_id, note: 'typo', replacement }, `perm-cor-${cmdSeq}`);
+    };
+    // entered while the store keeper still could
+    const own = await delivery(kit.storeKeeper);
+    const ownTransfer = await transfer(kit.storeKeeper);
+    const theirs = await delivery(kit.owner);
+    const waste = { stage: 'raw', stock_item_id: SX.beef, unit_name: 'kg', reason: 'spoiled' };
+    cmdSeq += 1;
+    expect((await post(kit.hub, kit.storeKeeper, 'record-waste', 'RecordWaste', { ...waste, qty_num: 1 }, `perm-w-${cmdSeq}`)).status).toBe(200);
+    const wasted = lastEventId('WasteRecorded');
+    const dir = await sheetDirectory();
+    const deny: string[] = [STAFF.manager, STORE.staff];
+    await seedDirectory(kit.hub, { ...dir, directory_version: dir.directory_version + 1, staff: dir.staff.map((x) => (deny.includes(x.staff_id) ? { ...x, denied_permissions: [...x.denied_permissions, 'receive-stock' as const] } : x)) });
+    const before = inventoryEvents();
+    const no = [403, { code: 'PERMISSION_DENIED', details: { reason: 'may_not_receive' } }];
+    for (const [who, event_id, replacement] of [
+      [kit.storeKeeper, own, line(3)],
+      [kit.storeKeeper, ownTransfer, { from_label: 'Central kitchen', ...packets(3) }],
+      [kit.manager, theirs, line(3)],
+    ] as const) {
+      const r = await correct(who, event_id, replacement);
+      expect([r.status, r.error]).toEqual(no);
+    }
+    // the own-entry rule speaks first
+    const others = await correct(kit.storeKeeper, theirs, line(3));
+    expect(others.error?.details).toEqual({ reason: 'not_own_entry' });
+    expect(inventoryEvents(), 'nothing is written').toBe(before);
+    // Undo alone, and a waste corrected, as before
+    for (const [who, event_id] of [[kit.storeKeeper, own], [kit.storeKeeper, ownTransfer]] as const) {
+      const r = await reverse(who, event_id);
+      expect(r.status, JSON.stringify(r.error)).toBe(200);
+    }
+    const w = await correct(kit.storeKeeper, wasted, { ...waste, qty_num: 2 });
+    expect(w.status, JSON.stringify(w.error)).toBe(200);
+    // who may receive corrects it as before
+    const yes = await correct(kit.owner, theirs, line(3));
+    expect(yes.events.map((e) => e.event_type), JSON.stringify(yes.error)).toEqual(['InventoryEntryReversed', 'GoodsReceived']);
+  });
+
   it('[08d #19] ReverseInventoryEntry: a person denied reverse-inventory-entry → 403 { permission: reverse-inventory-entry } before any read', async () => {
     kit = await startSheetKit();
     expect((await receive(kit.storeKeeper, [kg(SX.beef, 2)])).status).toBe(200);

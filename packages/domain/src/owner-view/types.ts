@@ -1,6 +1,8 @@
 // 07 v0.9.2 §5.3: the OwnerDay document (schema v1), one per day session. The Zod schema (`OwnerDaySchemaV1`, .strict())
 // lives in @pos/events; a type test there ties the two together. Browser-safe: the hash is in `@pos/domain/hash`.
 
+import type { Unit } from '../units.js';
+
 /** §3.6: every record key (ids, reason codes). Names are never keys, only array values (C-2). */
 export const ID_KEY_PATTERN = /^[0-9A-Za-z_-]{1,64}$/;
 /** §5.3: every reason code except a discount code. */
@@ -109,6 +111,21 @@ export interface OwnerFiscalSplit {
   sent_later_tax_minor: number;
 }
 
+/** ⚠️ 08 v1.4.9 E6-2: one delivery line, as the hub sends it. `supplier` is the typed name without a phone number. */
+export interface OwnerDeliveryLine {
+  receipt_event_id: string;
+  line_no: number;
+  business_date: string;
+  amount_minor: number;
+  qty_stock_units: number;
+  supplier: string | null;
+}
+/** ⚠️ 08 v1.4.9 E6-2: each item's newest priced delivery and the one before it, and how many deliveries have no amount. */
+export interface OwnerDeliveries {
+  unpriced_receipts: number;
+  items: Array<{ stock_item_id: string; stock_unit: Unit; newest: OwnerDeliveryLine; before: OwnerDeliveryLine | null; before_same_supplier: boolean }>;
+}
+
 export interface OwnerDay {
   schema_version: 1;
   meta: {
@@ -169,6 +186,8 @@ export interface OwnerDay {
     /** acked: G-11. null = the branch has no fiscal adapter (`none`): no fiscal row (QA1 MINOR). */
     fiscal: { pending: number; acked: number; rejected: number } | null;
   };
+  /** ⚠️ 08 v1.4.9 E6-3: only in the newest session's document; absent = a list that could not be built, or an older hub. */
+  deliveries?: OwnerDeliveries;
 }
 
 // ---------------------------------------------------------------------------------------------------------------------

@@ -21,6 +21,16 @@ describe('[07 §5.3] OwnerDaySchemaV1', () => {
     expect(parse(open).success).toBe(true);
   });
 
+  it('⚠️ [08 v1.4.9 E6-2, test 85] with and without the deliveries (a hub on v1.4.8), strict at every level', () => {
+    const line = { receipt_event_id: 'E1', line_no: 1, business_date: '2026-12-28', amount_minor: 80_000, qty_stock_units: 1_000, supplier: 'Ali' };
+    const doc = { ...ownerDayFixture(), deliveries: { unpriced_receipts: 2, items: [{ stock_item_id: 'S1', stock_unit: 'g', newest: line, before: { ...line, receipt_event_id: 'E0', supplier: null }, before_same_supplier: false }, { stock_item_id: 'S2', stock_unit: 'piece', newest: line, before: null, before_same_supplier: false }] } };
+    expect(parse(doc).data).toEqual(doc);
+    expect(parse({ ...doc, deliveries: { unpriced_receipts: 0, items: [] } }).success).toBe(true);
+    const [first] = doc.deliveries.items;
+    for (const bad of [{ ...first, phone: '1' }, { ...first, newest: { ...line, note: 'x' } }, { ...first, newest: { ...line, supplier: '' } }, { ...first, newest: { ...line, qty_stock_units: 0 } }])
+      expect(parse({ ...doc, deliveries: { unpriced_receipts: 0, items: [bad] } }).success).toBe(false);
+  });
+
   it('[T4] a discount code "Eid-Offer" passes as a key; a payment mode "Card · HBL" passes as a value (C-2)', () => {
     const doc = ownerDayFixture();
     expect(doc.sums.leaks.discount.by_reason).toHaveProperty('Eid-Offer');

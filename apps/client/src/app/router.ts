@@ -72,6 +72,8 @@ export type OwnerRoute =
   | { name: 'recipe_edit'; id: string }
   // 08 v1.4 Part C §8 item 3: Settings → Meal people (tenant-wide, no branch)
   | { name: 'meal_people' }
+  // ⚠️ 08 v1.4.9 E6-15: Menu → Delivery prices (per branch)
+  | { name: 'delivery_prices' }
   // ⚠️ 12 v1.4 §11 task 2b: Restaurant → Delivery (per branch)
   | { name: 'delivery' };
 
@@ -90,6 +92,7 @@ const FIXED: Record<string, OwnerRoute> = {
   '/deals': { name: 'deals' },
   '/recipes': { name: 'recipes' },
   '/meal-people': { name: 'meal_people' },
+  '/delivery-prices': { name: 'delivery_prices' },
   '/delivery': { name: 'delivery' },
 };
 

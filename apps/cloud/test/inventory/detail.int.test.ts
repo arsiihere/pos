@@ -85,7 +85,7 @@ describe('08a inventory detail (§6.4)', () => {
     return yieldId;
   };
 
-  it('[08a #30] 101 expired market rates + 1 older manual → menu_cost = the manual; history shows 100 rows; 7 statements', async () => {
+  it('[08a #30] 101 expired market rates + 1 older manual → menu_cost = the manual; history shows 100 rows; 8 statements (⚠️ 08 v1.4.9 E6-8: + own rates per branch)', async () => {
     const fx = await inventoryFixture(cloud);
     const ghee = fx.ids.ghee;
     // Rs 3,600 / kg manual, older than every market rate; then 101 market rates, each expired after 1 h
@@ -98,7 +98,7 @@ describe('08a inventory detail (§6.4)', () => {
 
     counter.reset();
     const data = await ok(fx, ghee);
-    expect(counter.count).toBe(7);
+    expect(counter.count).toBe(8);
 
     expect(data.menu_cost).toEqual({
       branch_id: null,
@@ -140,7 +140,7 @@ describe('08a inventory detail (§6.4)', () => {
 
     counter.reset();
     const atLakeCity = await ok(fx, beef, `?branch_id=${fx.lakeCity}`);
-    expect(counter.count).toBe(7);
+    expect(counter.count).toBe(8);
     expect(atLakeCity.menu_cost).toMatchObject({ branch_id: fx.lakeCity, price_id: branch, per_stock_unit: { num: '180', den: '1' } });
     expect((await ok(fx, beef)).menu_cost).toMatchObject({ branch_id: null, price_id: every });
     expect((await ok(fx, beef, `?branch_id=${fx.f.branches[1]}`)).menu_cost).toMatchObject({ price_id: every });
@@ -226,7 +226,7 @@ describe('08a inventory detail (§6.4)', () => {
 
     counter.reset();
     const data = await ok(fx, beef);
-    expect(counter.count).toBe(7);
+    expect(counter.count).toBe(8);
     expect(data.yields).toHaveLength(20);
     expect(data.yields.map((y) => y.yield_profile_id)).toEqual([latest, ...ids.slice(2).reverse()]);
     expect(data.active_yield).toEqual({
