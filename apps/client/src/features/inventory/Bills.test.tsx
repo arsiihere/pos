@@ -423,7 +423,9 @@ describe('[08 #80; E5-18] a corrected receipt keeps its amounts', () => {
   const priced = { ...veg, lines: [veg.lines[0]!, { ...veg.lines[1]!, price_total_minor: '308000' }] };
   const open = async (hub: ReturnType<typeof fakeHub>) => {
     await render(hub.api);
+    expect($('.inv__entry .inv-price')!.textContent, 'QA P5-13: a weight and its unit are one piece').toBe('12000 g');
     await press('Undo');
+    expect($('[role="dialog"] .inv-price')!.textContent).toBe('12000 g');
     await press('Enter the correct amount');
     expect(dialog(), 'why comes first').toContain('Write why');
     type('undo-note', 'typed wrong');
@@ -486,6 +488,7 @@ describe('[08 #80; E5-19] Close sheet', () => {
     m!.click($('.inv__closeopen'));
     await flush();
     expect($('.inv__nobill')!.textContent).toContain('No bill amount: Chicken 90 kg (9 Dec).');
+    expect($('.inv__nobill .inv-price')!.textContent, 'QA P5-13').toBe('90 kg');
     await press('Add amount', '.inv__nobill');
     expect(m!.text()).toContain('Delivery of 9 Dec');
     expect($('.inv-bar__back')!.textContent, 'QA P5-12: the way back says where it goes').toBe('Close sheet');
@@ -518,6 +521,7 @@ describe('[08 #80; E5-20] the refused delivery: only its bill', () => {
     window.localStorage.setItem('pos.inventory.refused.B1', JSON.stringify(notice));
     const hub = fakeHub({ day: [ok(night(true))], receive: [refused(409, 'INVENTORY_DAY_NOT_ALLOWED', { reason: 'item_not_counted', stock_item_ids: ['CHICKEN'] }), ok({ grn_id: 'G', lines: [] })] });
     await render(hub.api, me(KEEPER, 'S-IMRAN'));
+    expect($('[data-refused] .inv-price')!.textContent, 'QA P5-13').toBe('20 kg');
     await press(button);
     expect(m!.text()).toContain("For 9 Dec. These items are already in the count, so today's stock does not grow.");
     expect([field('qty.0').value, field('price.0').value, field('supplier').value]).toEqual(['20', '14,000', 'Al-Karim']);

@@ -7,7 +7,7 @@ import { timeText } from '../alerts/labels';
 import type { FormDay } from './draft';
 import { entryDay, isLastNight, isMove, type Advice, type Advised, type Entry, type Refused } from './entry';
 import { useShell } from '../staff/shell/hooks';
-import { useCanSend } from './parts';
+import { Moneyed, useCanSend } from './parts';
 import { entryParts, isolated, itemsText, itemText, qtyText } from './qty';
 
 // 08 v1.4.5 §8.4 S1b-8, S1b-8a, S1b-10, S1b-11: the cards on top of every Inventory page, to the approved pictures
@@ -40,7 +40,7 @@ function Line({ e, offset }: { e: Pick<Entry, 'cmd' | 'items' | 'name' | 'at' | 
   const what = e.cmd === 'close' ? shortDate(e.day.date) : e.items.slice(0, shown).map((x) => itemText(x.name, e.cmd === 'count' ? '' : x.qty)).join(', ');
   return (
     <p className="inv-un__w">
-      {t(TITLE[e.cmd])} · <bdi dir={e.cmd === 'close' ? undefined : 'ltr'}>{what}</bdi>
+      {t(TITLE[e.cmd])} · <bdi dir={e.cmd === 'close' ? undefined : 'ltr'}><Moneyed text={what} /></bdi>
       {rest > 0 && ` ${fill(t('inventory.entry.more'), { n: String(rest) })}`} · <bdi>{e.name}</bdi> · <bdi className="inv-un__at">{timeText(e.at, offset)}</bdi>
     </p>
   );
@@ -118,7 +118,7 @@ function Look({ e, view, advice }: { e: Entry; view: InventoryDayResponse; advic
             return (
               <li key={x.event_id}>
                 <b>
-                  <bdi dir="ltr">{itemsText(p.text, names)}</bdi>
+                  <bdi dir="ltr"><Moneyed text={itemsText(p.text, names)} /></bdi>
                 </b>
                 {e.cmd === 'reverse' && ` · ${t(ENTRY_LABEL[x.type] ?? 'inventory.count')}`} · <bdi>{p.who ?? me}</bdi>
               </li>

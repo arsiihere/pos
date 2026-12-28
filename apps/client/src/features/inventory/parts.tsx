@@ -55,13 +55,16 @@ export function Priced({ text, price }: { text: string; price: string }) {
 }
 
 /** S1a-8: the state of the last send, in words. */
-/** a line with money in it: each amount whole, in its own direction; with "/ unit" it keeps the line's order (QA P5-05) */
+/**
+ * a line with money or weights in it: each stays whole, "Rs" and unit with their number (QA P5-05, P5-13). An amount
+ * stands in its own direction; with a unit it keeps the line's order.
+ */
 export function Moneyed({ text }: { text: string }) {
   return (
     <>
-      {text.split(/(Rs [\d,.]*\d(?: ?\/ ?[^\s.,،۔]+)?)/).map((x, i) => {
+      {text.split(/(Rs [\d,.]*\d(?: ?\/ ?[^\s.,،۔]+)?|\d[\d,.]* (?:kg|g|L|ml|pieces|piece|عدد)(?![A-Za-z]))/).map((x, i) => {
         if (i % 2 === 0) return x;
-        return x.includes('/') ? <span key={i} className="inv-price">{x}</span> : <bdi key={i} className="inv-price">{x}</bdi>;
+        return x.includes('/') || !x.startsWith('Rs ') ? <span key={i} className="inv-price">{x}</span> : <bdi key={i} className="inv-price">{x}</bdi>;
       })}
     </>
   );
@@ -141,7 +144,7 @@ export function Page({ title, onBack, backLabel = t('inventory.title'), busy = f
 
 /** an entry's items: each name and each amount in its own direction, the line in the page's (S1a-14, QA P1-09) */
 export function Summary({ text, names }: { text: string; names: readonly string[] }) {
-  return <>{summaryBits(text, names).map((b, i) => (i % 4 === 1 || i % 4 === 3 ? <bdi key={i}>{b}</bdi> : b))}</>;
+  return <>{summaryBits(text, names).map((b, i) => (i % 4 === 1 || i % 4 === 3 ? <bdi key={i} className={i % 4 === 3 ? 'inv-price' : undefined}>{b}</bdi> : <Moneyed key={i} text={b} />))}</>;
 }
 
 /**

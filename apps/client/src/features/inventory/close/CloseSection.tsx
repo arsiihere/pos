@@ -11,7 +11,7 @@ import { Ico } from '../../alerts/ui';
 import { useShell } from '../../staff/shell/hooks';
 import type { InventoryApi } from '../api';
 import { draftKey, loadPending, savePending } from '../draft';
-import { EntryFirst, Field, FormDialog, HubAway, Info, LargeDialog, Page, ReasonChips, SendButton, StateLine, Toggle, useCanSend } from '../parts';
+import { EntryFirst, Field, FormDialog, HubAway, Info, LargeDialog, Moneyed, Page, ReasonChips, SendButton, StateLine, Toggle, useCanSend } from '../parts';
 import { brokenPieces, errorText, fillLine, isolated, parseQty, qtyText, readErrorText, sheetQty } from '../qty';
 import { useStoredDraft } from '../use-stored-draft';
 import type { Outcome } from '../entry';
@@ -760,7 +760,7 @@ export function CloseSection({
           {noBill !== null && (
             <div className="inv-warn inv__nobill">
               <div>
-                <b>{fill(t('inventory.close.no_bill'), { items: noBill.items })}</b>
+                <b><Moneyed text={fill(t('inventory.close.no_bill'), { items: noBill.items })} /></b>
                 <p>{t('inventory.close.no_bill_sub')}</p>
               </div>
               {noBill.onAdd !== null && (
