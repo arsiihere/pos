@@ -44,6 +44,6 @@ export const order = (order_no: number, over: Partial<PurchaseOrderWire> = {}): 
 });
 export const orderPage = (o: PurchaseOrderWire, over: Partial<PurchaseOrderResponse> = {}): PurchaseOrderResponse => ({
   today: TODAY, shop: 'Your restaurant', order: o, replaces_at: null, may_approve: false,
-  versions: [{ version: 1, at: o.sent_at, by_name: o.by_name, by: o.sent_by, waits: o.state === 'waiting', due_date: o.due_date, lines: o.lines.map(({ closed_reason: _c, pack_qty: _p, ...l }) => l) }],
+  versions: [{ version: 1, at: o.sent_at, by_name: o.by_name, by: o.sent_by, waits: o.state === 'waiting', due_date: o.due_date, lines: o.lines.map((l) => ({ order_line_id: l.order_line_id, stock_item_id: l.stock_item_id, name: l.name, stock_unit: l.stock_unit, qty: l.qty, proposed_qty: l.proposed_qty, rate_minor: l.rate_minor })) }],
   ...over,
 });

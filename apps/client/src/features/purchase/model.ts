@@ -115,7 +115,7 @@ export function rateOf(item: OrderNeedsItem, supplier_id: string | null, draft: 
   const typed = supplier_id === null ? undefined : draft.rates[rateKey(item.stock_item_id, supplier_id)];
   if (typed !== undefined) return { minor: minorOf(typed), date: null, wrong: typed.trim() !== '' && minorOf(typed) === null };
   const last = item.suppliers.find((s) => s.supplier_id === supplier_id)?.last_rate ?? null;
-  return { minor: last?.rate_minor ?? null, date: last?.business_date ?? null, wrong: false };
+  return last === null || last.rate_minor === 0 ? { minor: null, date: null, wrong: false } : { minor: last.rate_minor, date: last.business_date, wrong: false };
 }
 
 export const platesOf = (d: OrderNeedsResponse['dishes'][number], draft: Pick<OrderDraft, 'plates'>): number | null => {
@@ -207,3 +207,10 @@ export const totalOf = (lines: ReadonlyArray<{ stock_unit: Unit; qty: number; ra
   const t = orderTotal(lines.map((l) => ({ stock_unit: l.stock_unit, qty: BigInt(l.qty), rate_minor: l.rate_minor === null ? null : BigInt(l.rate_minor) })));
   return { minor: t.minor === null ? null : Number(t.minor), without_rate: t.without_rate };
 };
+
+/** in the order they came */
+export function groupBy<T>(list: readonly T[], key: (x: T) => string): T[][] {
+  const by = new Map<string, T[]>();
+  for (const x of list) by.set(key(x), [...(by.get(key(x)) ?? []), x]);
+  return [...by.values()];
+}

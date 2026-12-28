@@ -1,0 +1,330 @@
+import { ClosePurchaseOrderLinesPayload, MovePurchaseOrderPayload, OrderNeedsResponse, PrintPurchaseOrderPayload, PurchaseOrderResponse, PurchaseOrdersResponse, SendPurchaseOrderPayload, type PurchaseOrderWire } from '@pos/events';
+import { act } from 'react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { flush, mount, type Mounted } from '../../../test/dom';
+import type { HubResult } from '../../api/hub-admin';
+import { setLanguage } from '../../i18n';
+import { ALLOW, lost, ok, refused, setValue, shellFor } from '../inventory/test-fixtures';
+import { ShellContext, type Shell } from '../staff/shell/hooks';
+import { OrderGoods } from './OrderGoods';
+import { needs, openLine, order, orderPage, TODAY } from './test-fixtures';
+
+// 15 v0.3 §8 S-1 – S-5 (tests T-5 – T-8 on the tablet), to the pictures 48 – 53.
+
+let m: Mounted;
+let hub: { needs: OrderNeedsResponse; open: PurchaseOrderWire[]; done: PurchaseOrderWire[]; page: Record<string, PurchaseOrderResponse>; answers: Record<string, HubResult<unknown>[]>; sent: { name: string; payload: { order_id: string; lines: Record<string, unknown>[] }; id: string }[] };
+const SCHEMA: Record<string, { parse: (x: unknown) => unknown }> = { SendPurchaseOrder: SendPurchaseOrderPayload, MovePurchaseOrder: MovePurchaseOrderPayload, ClosePurchaseOrderLines: ClosePurchaseOrderLinesPayload, PrintPurchaseOrder: PrintPurchaseOrderPayload };
+const ORDER_ID = /^[0-9A-HJKMNP-TV-Z]{26}$/;
+beforeEach(() => {
+  m = mount();
+  localStorage.clear();
+  hub = { needs: needs(), open: [], done: [], page: {}, answers: {}, sent: [] };
+});
+afterEach(() => {
+  m.unmount();
+  setLanguage('en');
+  vi.restoreAllMocks();
+  document.querySelectorAll('.dlg, .scrim').forEach((x) => x.remove());
+});
+const plain = (s: string | null | undefined): string => (s ?? '').replace(/[\u2066-\u2069]/g, '').replace(/\u00a0/g, ' ');
+const $ = (sel: string): HTMLElement | null => document.querySelector<HTMLElement>(sel);
+const say = (sel = 'body'): string => plain($(sel)?.textContent);
+const find = (text: string, within = 'body') => [...document.querySelectorAll<HTMLButtonElement>(`${within} button`)].filter((x) => plain(x.textContent).trim() === text).at(-1);
+const tap = async (text: string, within?: string) => {
+  const b = find(text, within);
+  if (b === undefined) throw new Error(`no button "${text}" in: ${say(within).slice(0, 700)}`);
+  await act(async () => b.click());
+  await flush(8);
+};
+const click = async (sel: string) => {
+  const e = $(sel);
+  if (e === null) throw new Error(`no ${sel} in: ${say().slice(0, 700)}`);
+  await act(async () => e.click());
+  await flush(8);
+};
+const type = (name: string, value: string) => setValue($(`[name="${name}"]`), value);
+const last = () => hub.sent.at(-1)!;
+
+function shell(perms: string[]): Shell {
+  const api = {
+    query: async (path: string) => {
+      if (path.startsWith('/queries/order-needs')) return ok(OrderNeedsResponse.parse(hub.needs));
+      if (path.startsWith('/queries/purchase-orders')) return ok(PurchaseOrdersResponse.parse({ today: TODAY, orders: path.includes('state=done') ? hub.done : hub.open }));
+      const p = hub.page[new URLSearchParams(path.split('?')[1]).get('order_id')!] ?? Object.values(hub.page)[0];
+      return p === undefined ? refused(404, 'PURCHASE_ORDER_NOT_FOUND') : ok(PurchaseOrderResponse.parse(p));
+    },
+    command: async (name: string, payload: unknown, o?: { commandId?: string }) => {
+      if (name !== 'ClosePurchaseOrderLines' && name !== 'MovePurchaseOrder' && name !== 'PrintPurchaseOrder') SCHEMA[name]!.parse(payload);
+      hub.sent.push({ name, payload: payload as (typeof hub.sent)[number]['payload'], id: o?.commandId ?? '' });
+      return hub.answers[name]?.shift() ?? ok(name === 'SendPurchaseOrder' ? { order_id: 'X', order_no: 41, version: 1, waits: false } : {});
+    },
+  };
+  return { ...shellFor(Object.fromEntries(perms.map((p) => [p, ALLOW]))), api, live: { subscribe: () => () => {} } } as unknown as Shell;
+}
+async function open(start: 'order' | 'orders' = 'order', perms = ['order-stock', 'receive-stock']) {
+  m.render(
+    <ShellContext.Provider value={shell(perms)}>
+      <OrderGoods start={start} onBack={() => {}} />
+    </ShellContext.Provider>,
+  );
+  await flush(8);
+}
+
+describe('Order goods (pictures 48, 49)', () => {
+  it('the plates, what is left out, what to order, what to look at, what is enough', async () => {
+    await open();
+    expect(say('.og-plates')).toContain('100 plates, like last Tuesday (22 Dec)');
+    expect(say('.og-plates')).toContain('Not included, no recipe: Seekh platter (12), Lassi (30)');
+    expect(say('[data-item="CH"]')).toBe('Chickencounted last nightNeeded44 kgThere now20 kgOn the way0 gOrder24 kg');
+    expect(say('[data-item="GM"]')).toContain('5 kg to 20 kg');
+    expect(say('[data-item="GM"]')).toContain('Order16 kg');
+    expect(say('[data-look="TI"]')).toContain('Never counted.');
+    expect(say('[data-look="OIL"]')).toContain('18 L on 27 Dec. How much was used is not known.');
+    expect(($('[name="there.OIL"]') as HTMLInputElement).placeholder).toBe('18');
+    expect(say()).toContain('Enough, nothing to order (1)');
+    expect($('[data-item="RI"]')).toBeNull();
+    await tap('Look');
+    expect(say('[data-item="RI"]')).toContain('Order0 g');
+  });
+  it('plates changed → the sum follows, and is still there when the page is opened again', async () => {
+    await open();
+    await tap('Change');
+    await type('plates.D1', '85');
+    expect(say()).not.toContain('To order');
+    await tap('Done');
+    expect(say('.og-plates')).toContain('125 plates');
+    expect(say('[data-item="CH"]')).toContain('Order35 kg');
+    m.unmount();
+    m = mount();
+    await open();
+    expect(say('[data-item="CH"]')).toContain('Order35 kg');
+  });
+  it('what is there now is typed: the order beside it; not a number is refused at the end', async () => {
+    await open();
+    await type('there.TI', '8');
+    expect(say('[data-look="TI"]')).toContain('Order 30 pieces');
+    await type('there.OIL', '18');
+    expect(say('[data-look="OIL"]')).toContain('Enough. Nothing to order.');
+    await type('there.TI', '2.5');
+    await tap('See the orders');
+    expect(say()).toContain('Tissue: check the number.');
+  });
+  it('no sale to copy; a day open too long; a delivery and an order that waits', async () => {
+    const n = needs({ stale_day: '2026-12-21', open_lines: [openLine(42, 'NS', '2026-12-29', { waits: true })] });
+    hub.needs = { ...n, dishes: n.dishes.map((d) => ({ ...d, plates: null })), days: n.days.map((d) => ({ ...d, copied_from: null })), left_out: [] };
+    await open();
+    expect(say()).toContain("Monday's day is still open. Close it first, or check these numbers.");
+    expect(say('.og-plates')).toContain('No sale to copy. Write the numbers yourself.');
+    await tap('Look');
+    expect(say('[data-item="CH"]')).toContain('24 kg waits for approval (order 42, Hamza, 4:02 PM)');
+  });
+});
+
+describe('what was to come (O-12)', () => {
+  it('today and late, each with its three answers', async () => {
+    hub.needs = needs({ open_lines: [openLine(39, 'NS', TODAY), openLine(37, 'BF', '2026-12-27')] });
+    await open();
+    expect(say('[data-due="39"]')).toContain('Order 39, Naveed Store: comes today.');
+    expect(say('[data-due="37"]')).toContain('Order 37, Bilal Foods: was due on 27 Dec. Did it come?');
+    await tap('It came', '[data-due="37"]');
+    expect(last()).toMatchObject({ name: 'ClosePurchaseOrderLines', payload: { order_id: 'O37', line_ids: ['O37-1'], reason: 'came', seen_seq: 70 } });
+    expect(say()).toContain('Order 37 is finished. Not written in Receive yet? Write it there.');
+    await tap('Another day', '[data-due="39"]');
+    await tap('Save', '.dlg');
+    expect(last()).toMatchObject({ name: 'MovePurchaseOrder', payload: { order_id: 'O39', due_date: '2026-12-29', seen_seq: 70 } });
+    await tap('Will not come', '[data-due="39"]');
+    expect(say('.dlg')).toContain('Chicken 24 kg will not come. Why?');
+    await click('.dlg [value="elsewhere"]');
+    await tap('Save', '.dlg');
+    expect(last()).toMatchObject({ name: 'ClosePurchaseOrderLines', payload: { reason: 'elsewhere' } });
+  });
+  it('came without its order: asked first, and before the orders are made; "No" counts the line again', async () => {
+    hub.needs = needs({ open_lines: [openLine(41, 'KT', '2026-12-29', { qty: 12_000, came: { event_id: 'G1', qty: 12_000, at: Date.UTC(2026, 11, 28, 4, 5), supplier_id: null } })] });
+    await open();
+    expect(say('[data-came="41"]')).toContain('Chicken 12 kg came on 28 Dec at 9:05 AM. Is it order 41?');
+    await tap('See the orders');
+    expect(say()).toContain('First answer the questions at the top.');
+    await tap('No', '[data-came="41"]');
+    expect($('[data-came="41"]')).toBeNull();
+    expect(say('[data-item="CH"]')).toContain('Order12 kg');
+    expect(hub.sent).toEqual([]);
+  });
+});
+
+describe('one item (picture 50)', () => {
+  const split = async () => {
+    await open();
+    await click('[data-item="CH"] .og-it');
+    await type('qty.0', '12');
+    await tap('+ Another supplier');
+    await type('supplier', 'BF');
+    await type('qty.1', '12');
+  };
+  it('the parts of the sum, the split, whole packs, and "Keep 12 kg"', async () => {
+    await split();
+    expect(say('.og-sum')).toBe('Needed for the dishes40 kgExtra for safety, 10 %+ 4 kgThere nowCounted on 27 Dec 50 kg, came 0, used 30 kg− 20 kgOn the way− 0 g');
+    expect(say()).toContain('10 kg Marinated chicken is not included. It was counted on another day.');
+    expect(say('[data-from="KT"]')).toContain('Rs 1,700 per kg on 24 Dec');
+    expect(say('[data-from="BF"]')).toContain('5 kg packs: 15 kg');
+    expect(say('.kh-big')).toBe('27 kg');
+    await tap('Keep 12 kg');
+    expect(say('.kh-big')).toBe('24 kg');
+    await tap('Make it 15 kg');
+    expect(($('[name="qty.1"]') as HTMLInputElement).value).toBe('15');
+  });
+  it('two orders, Rs 42,000; each sent once, the second knows the first; then nothing is left to send', async () => {
+    await split();
+    await tap('Keep 12 kg');
+    await tap('Done');
+    await tap('See the orders');
+    expect(say('.inv-bar')).toContain('2 orders, Rs 42,000');
+    expect(say()).toContain('Not sent yet. Only on this device. Chicken: by the sum 24 kg, you order 24 kg.');
+    expect(say('[data-card="KT"]')).toContain('+ 1 item without a rate');
+    await tap('Told by phone', '[data-card="KT"]');
+    const first = last().payload;
+    expect(first).toMatchObject({ supplier_id: 'KT', due_date: '2026-12-29', as_of_seq: 100, by: 'phone', lines: [{ stock_item_id: 'CH', qty: 12_000, proposed_qty: 24_000, rate_minor: 170_000, rate_per: 'kg' }, { stock_item_id: 'GM', qty: 16_000 }] });
+    expect(first.lines[1]).not.toHaveProperty('rate_minor');
+    expect(first.order_id).toMatch(ORDER_ID);
+    expect(say('[data-card="KT"]')).toContain('Order 41 is on the way.');
+    await tap('Told by phone', '[data-card="BF"]');
+    expect(last().payload).toMatchObject({ supplier_id: 'BF', sent_here: [first.order_id] });
+    await tap('Finished');
+    expect(say('.inv-bar')).toContain('Orders');
+    expect(JSON.parse(Object.values(localStorage).find((x) => String(x).includes('cards'))!)).toMatchObject({ cards: [], lines: {} });
+  });
+  it('a rate is typed; an item nobody brings asks for a supplier', async () => {
+    hub.needs = needs({ items: [{ ...needs().items[0]!, suppliers: [] }] });
+    await open();
+    await tap('See the orders');
+    expect(say()).toContain('Chicken: choose a supplier.');
+    await click('[data-item="CH"] .og-it');
+    await type('supplier', 'NS');
+    await tap('Change');
+    await type('rate.0', '1650');
+    expect(say('[data-from="NS"]')).toContain('Rs 1,650 per kg');
+    await tap('Done');
+    await tap('See the orders');
+    expect(say('.inv-bar')).toContain('1 order, Rs 39,600');
+  });
+});
+
+describe('sending (picture 51)', () => {
+  const card = async () => {
+    hub.needs = needs({ items: [needs().items[0]!] });
+    await open();
+    await tap('See the orders');
+  };
+  it('no answer: the page is held, also when opened again, and the same order goes once more', async () => {
+    hub.answers['SendPurchaseOrder'] = [lost];
+    await card();
+    await tap('Told by phone');
+    const a = last();
+    expect(find('Print')).toBeUndefined();
+    expect(($('[name="due"]') as HTMLSelectElement).disabled).toBe(true);
+    m.unmount();
+    m = mount();
+    await open();
+    await tap('No answer yet. Try again');
+    expect(last().payload).toEqual(a.payload);
+    expect(say()).toContain('Order 41 is on the way.');
+  });
+  it('ordered already by somebody: asked, then sent with the confirmation', async () => {
+    hub.answers['SendPurchaseOrder'] = [refused(409, 'PURCHASE_ORDER_CHANGED', { orders: [{ order_id: 'O40', order_no: 40, stock_item_id: 'CH', name: 'Chicken', stock_unit: 'g', qty: 24_000, waits: false, at: Date.UTC(2026, 11, 28, 11, 2), by_name: 'Hamza' }], receipts: [] })];
+    await card();
+    await tap('Told by phone');
+    expect(say('.kh-note')).toContain('Chicken 24 kg is ordered already (Hamza, 4:02 PM, order 40). Send this too?');
+    await tap('Send anyway');
+    expect(last().payload).toMatchObject({ confirm_changed: true, by: 'phone' });
+  });
+  it('waits for approval: nothing is copied or printed', async () => {
+    hub.answers['SendPurchaseOrder'] = [ok({ order_id: 'X', order_no: 42, version: 1, waits: true })];
+    await card();
+    await tap('Print');
+    expect(say()).toContain('Order 42 waits for approval. The supplier is not told yet.');
+    expect(hub.sent.map((x) => x.name)).toEqual(['SendPurchaseOrder']);
+    expect($('[name="order_text"]')).toBeNull();
+  });
+  it('Print sends it, then prints; the text is there in the language chosen; later than needed is said', async () => {
+    hub.page = { X: orderPage(order(41)) };
+    await card();
+    await type('due', '2026-12-31');
+    expect(say()).toContain('Comes after you need it.');
+    await tap('Print');
+    expect(hub.sent.map((x) => x.name)).toEqual(['SendPurchaseOrder', 'PrintPurchaseOrder']);
+    expect(($('[name="order_text"]') as HTMLTextAreaElement).value).toContain('Total Rs 20,400 + 1 item without a rate');
+    await click('[name="paper_lang"][value="ur"]');
+    expect(($('[name="order_text"]') as HTMLTextAreaElement).value).toContain('آرڈر 41');
+  });
+});
+
+describe('the orders (picture 52)', () => {
+  const list = () => {
+    const o = order(41);
+    hub.open = [o, order(42, { state: 'waiting', supplier_name: 'Bilal Foods' }), order(37, { late: true, due_date: '2026-12-27' })];
+    hub.done = [order(30, { state: 'done', lines: order(30).lines.map((l) => ({ ...l, closed_reason: 'had_none' as const })) })];
+    hub.page = Object.fromEntries([...hub.open, ...hub.done].map((x) => [x.order_id, orderPage(x)]));
+  };
+  it('on the way, late and finished; the first one is open; its day, one item and all of it', async () => {
+    list();
+    await open('orders');
+    expect([...document.querySelectorAll('[role="tab"]')].map((x) => plain(x.textContent))).toEqual(['On the way (2)', 'Late (1)', 'Finished']);
+    expect(say('[data-order="42"]')).toContain('Waiting for approval');
+    expect(say('[data-order-page="41"]')).toContain('Sent by Hamza, 4:02 PM, on WhatsApp');
+    await tap('It will not come');
+    expect(say('.dlg')).toContain('It will not come. Why?');
+    await tap('Save', '.dlg');
+    expect(last().payload).toMatchObject({ order_id: 'O41', line_ids: ['O41-1', 'O41-2'], reason: 'had_none' });
+    await tap('Finished');
+    expect(say('[data-order-page="30"]')).toContain('The supplier had none');
+    expect(find('Change the day')).toBeUndefined();
+  });
+  it('one that waits: whoever may approve sends or declines it, anybody else may not', async () => {
+    list();
+    await open('orders');
+    await click('[data-order="42"]');
+    expect(find('Decline')).toBeUndefined();
+    expect(find('Told by phone')).toBeUndefined();
+    expect(find('Print and WhatsApp')).toBeUndefined();
+    hub.page['O42'] = { ...hub.page['O42']!, may_approve: true };
+    m.unmount();
+    m = mount();
+    await open('orders');
+    await click('[data-order="42"]');
+    await tap('Decline');
+    await tap('Decline', '.dlg');
+    expect(last().payload).toMatchObject({ order_id: 'O42', reason: 'declined', line_ids: ['O42-1', 'O42-2'] });
+    await tap('Told by phone');
+    expect(last().payload).toMatchObject({ order_id: 'O42', replaces_seen_seq: 70, by: 'phone' });
+  });
+  it('changed: its own numbers, the same order again; above the limit it says whom to ask', async () => {
+    list();
+    hub.answers['SendPurchaseOrder'] = [refused(403, 'PERMISSION_DENIED')];
+    await open('orders');
+    await tap('Change the order');
+    await type('qty.CH', '15');
+    await type('qty.TI', '');
+    await tap('Told by phone');
+    expect(last().payload).toMatchObject({ order_id: 'O41', replaces_seen_seq: 70, lines: [{ order_line_id: 'O41-1', qty: 15_000 }] });
+    expect(last().payload.lines).toHaveLength(1);
+    expect(say()).toContain('This order is above the limit. Ask somebody who may approve it.');
+  });
+  it('the earlier version, and the paper', async () => {
+    list();
+    const p = orderPage(order(41, { version: 2 }));
+    hub.page['O41'] = { ...p, versions: [{ ...p.versions[0]!, lines: [{ ...p.versions[0]!.lines[0]!, qty: 9_000 }] }, { ...p.versions[0]!, version: 2 }], replaces_at: Date.UTC(2026, 11, 28, 11, 2) };
+    hub.open[0] = hub.page['O41']!.order;
+    await open('orders');
+    expect(say('.og-old')).toBe('');
+    await tap('See the earlier one');
+    expect(say('.og-old')).toContain('9 kg');
+    await tap('Print and WhatsApp');
+    expect(say('.og-paper')).toContain('Replaces the order of 4:02 PM');
+  });
+  it('somebody who only receives sees the orders, closes, but does not change or print', async () => {
+    list();
+    await open('orders', ['receive-stock']);
+    expect(find('It will not come')).toBeDefined();
+    expect(find('Change the order')).toBeUndefined();
+    expect(find('Print and WhatsApp')).toBeUndefined();
+  });
+});

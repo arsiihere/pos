@@ -195,6 +195,10 @@ export const CONFIG_WITH_KINDS = {
 /** a command whose reply was lost (the hub may or may not have stored it) */
 export const lost: Reply = { ok: false, error: { kind: 'network' } };
 
+/** 15 v0.3 S-1: the page's row of orders reads them: none here */
+export const NO_ORDERS = Promise.resolve(ok({ today: '2026-12-09', orders: [] })) as Promise<never>;
+export const isOrders = (path: string): boolean => path.startsWith('/queries/purchase-orders');
+
 export function shellFor(perms: Record<string, Resolution> = KEEPER, staffId = 'S-BILAL', snapshot: unknown = CONFIG_WITH_KINDS): Shell {
   return {
     config: { snapshot: () => snapshot },
@@ -203,6 +207,7 @@ export function shellFor(perms: Record<string, Resolution> = KEEPER, staffId = '
     permissions: createPermissions(perms),
     clock: { nowMs: () => NOW, utcOffsetMs: OFFSET },
     me: { staff_id: staffId, name: staffId === 'S-BILAL' ? 'Bilal' : 'Imran' },
+    api: { query: () => NO_ORDERS },
     online: true,
     phone: false,
     portrait: false,

@@ -1,0 +1,343 @@
+import type { PurchaseOrderResponse, PurchaseOrderWire } from '@pos/events';
+import { useState } from 'react';
+import { newUlid } from '../../app/ulid';
+import { t } from '../../i18n';
+import { Field, FormDialog, ItemPicker, Page, SendButton, StateLine } from '../inventory/parts';
+import { useShell } from '../staff/shell/hooks';
+import { useSend, useSupplierRead, whyNot, type Send } from '../suppliers/api';
+import { Choice, Lock, typedRupees } from '../suppliers/forms';
+import { usePurchaseReads } from './api';
+import { boxText, minorOf, readBox, totalOf, type CardLine } from './model';
+import { LinesTable, PaperBox, SendBox } from './SendBox';
+import { amount, at, boxUnit, comingDays, linesText, longDay, named, num, perUnit, po, rs, weekday } from './words';
+
+// 15 v0.3 O-10 – O-14 (pictures 52, 53): the orders, one order, its day, what will not come, its change.
+
+type Reason = 'had_none' | 'elsewhere' | 'not_needed' | 'was_bad';
+const REASONS: readonly Reason[] = ['had_none', 'elsewhere', 'not_needed', 'was_bad'];
+export interface Closing {
+  order_id: string;
+  line_ids: string[];
+  seen_seq: number;
+  /** "12 kg"; null = more than one item */
+  qty: string | null;
+}
+
+function useDialogSend(onSaved: () => void): [Send, (r: Promise<Awaited<ReturnType<Send['run']>>>) => Promise<void>] {
+  const send = useSend();
+  return [send, async (r) => void ((await r)?.ok === true && onSaved())];
+}
+
+export function CloseDialog({ of, onClose, onSaved }: { of: Closing; onClose: () => void; onSaved: () => void }) {
+  const [reason, setReason] = useState<Reason>('had_none');
+  const [send, done] = useDialogSend(onSaved);
+  const go = () => void done(send.run('ClosePurchaseOrderLines', { order_id: of.order_id, line_ids: of.line_ids, reason, seen_seq: of.seen_seq }));
+  return (
+    <FormDialog title={of.qty === null ? po('why_not_all') : po('why_not', { qty: of.qty })} cancel={t('common.cancel')} onClose={onClose} error={send.error} busy={send.busy} lost={send.lost} submit={<SendButton label={po('save')} busy={send.busy} running={send.busy} lost={send.lost} onClick={go} />}>
+      <Lock send={send}>
+        <div className="og-reasons">
+          <Choice label={po('it_will_not')} name="reason" value={reason} options={REASONS.map((k) => ({ k, text: po(`r.${k}`) }))} onPick={setReason} />
+        </div>
+      </Lock>
+    </FormDialog>
+  );
+}
+
+export function MoveDialog({ order_id, seen_seq, due_date, today, onClose, onSaved }: { order_id: string; seen_seq: number; due_date: string; today: string; onClose: () => void; onSaved: () => void }) {
+  const days = comingDays(today, due_date).filter((d) => d !== due_date);
+  const [to, setTo] = useState(days.find((d) => d > today) ?? days[0]!);
+  const [send, done] = useDialogSend(onSaved);
+  return (
+    <FormDialog title={po('which_day')} cancel={t('common.cancel')} onClose={onClose} error={send.error} busy={send.busy} lost={send.lost} submit={<SendButton label={po('save')} busy={send.busy} running={send.busy} lost={send.lost} onClick={() => void done(send.run('MovePurchaseOrder', { order_id, due_date: to, seen_seq }))} />}>
+      <Lock send={send}>
+        <Field label={po('needed_on')}>
+          <select className="kh-in" name="move_to" value={to} onChange={(e) => setTo(e.target.value)}>
+            {days.map((d) => (
+              <option key={d} value={d}>
+                {longDay(d)}
+              </option>
+            ))}
+          </select>
+        </Field>
+      </Lock>
+    </FormDialog>
+  );
+}
+
+function DeclineDialog({ o, onClose, onSaved }: { o: PurchaseOrderWire; onClose: () => void; onSaved: () => void }) {
+  const [send, done] = useDialogSend(onSaved);
+  const line_ids = o.lines.filter((l) => l.closed_reason === null).map((l) => l.order_line_id);
+  return (
+    <FormDialog title={po('decline_ask', { no: num(o.order_no) })} cancel={t('common.cancel')} onClose={onClose} error={send.error} busy={send.busy} lost={send.lost} submit={<SendButton label={po('decline')} busy={send.busy} running={send.busy} lost={send.lost} onClick={() => void done(send.run('ClosePurchaseOrderLines', { order_id: o.order_id, line_ids, reason: 'declined', seen_seq: o.last_seq }))} />}>
+      <p className="inv-dlg__p">{linesText(o)}</p>
+    </FormDialog>
+  );
+}
+
+const openLines = (o: PurchaseOrderWire) => o.lines.filter((l) => l.closed_reason === null);
+const asCard = (o: PurchaseOrderWire): CardLine[] => openLines(o).map((l) => ({ order_line_id: l.order_line_id, stock_item_id: l.stock_item_id, name: l.name, stock_unit: l.stock_unit, qty: l.qty, proposed_qty: l.proposed_qty, rate_minor: l.rate_minor, pack_qty: l.pack_qty }));
+
+type Tab = 'way' | 'late' | 'done';
+
+export function OrdersPage({ onBack, onOrder }: { onBack: () => void; onOrder: () => void }) {
+  const { phone } = useShell();
+  const reads = usePurchaseReads();
+  const [tab, setTab] = useState<Tab>('way');
+  const [picked, setPicked] = useState<string | null>(null);
+  const [page, setPage] = useState<'list' | 'paper' | 'change'>('list');
+  const [first, setFirst] = useState<'copy' | 'print' | 'phone' | null>(null);
+  const [open, again] = useSupplierRead(() => reads.orders('open'), 'open', page !== 'list');
+  const [done, againDone] = useSupplierRead(() => reads.orders('done'), 'done', page !== 'list');
+  const read = tab === 'done' ? done : open;
+  const orders = open.k === 'ready' ? open.data.orders : [];
+  const by: Record<Tab, PurchaseOrderWire[]> = { way: orders.filter((o) => !o.late), late: orders.filter((o) => o.late), done: done.k === 'ready' ? done.data.orders : [] };
+  const list = by[tab];
+  const shown = list.find((o) => o.order_id === picked) ?? (picked === null ? list[0] : undefined);
+  const [key, setKey] = useState(0);
+  const refresh = () => {
+    setKey((n) => n + 1);
+    void again();
+    void againDone();
+  };
+  if (page === 'paper' && picked !== null) {
+    const o = [...orders, ...by.done].find((x) => x.order_id === picked);
+    return (
+      <Page key="paper" title={po('paper')} backLabel={o === undefined ? po('orders') : po('number', { no: num(o.order_no) })} onBack={() => (setPage('list'), setFirst(null))}>
+        <div className="kh og-pg">
+          <PaperBox order_id={picked} first={first} preview />
+        </div>
+      </Page>
+    );
+  }
+  if (page === 'change' && picked !== null)
+    return (
+      <ChangePage
+        order_id={picked}
+        onBack={() => (setPage('list'), refresh())}
+        onSent={(waits, way) => {
+          refresh();
+          setFirst(waits ? null : way);
+          setPage(waits ? 'list' : 'paper');
+        }}
+      />
+    );
+  return (
+    <Page key="orders" title={po('orders')} onBack={picked !== null && phone ? () => setPicked(null) : onBack} right={<button type="button" className="kh-new" onClick={onOrder}>+ {po('back')}</button>}>
+      <div className={`kh og-pg og-orders${picked === null ? '' : ' has-one'}`}>
+        <div className="og-tabs" role="tablist">
+          {(['way', 'late', 'done'] as const).map((k) => (
+            <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => (setTab(k), setPicked(null))}>
+              {k === 'done' ? po('tab.done') : po(`tab.${k}`, { n: num(by[k].length) })}
+            </button>
+          ))}
+        </div>
+        {read.k === 'loading' && <p className="kh-sub" role="status">{po('loading')}</p>}
+        {read.k === 'error' && <StateLine tone="danger" text={whyNot(read.error)} />}
+        {read.k === 'ready' && list.length === 0 && <p className="kh-card">{po('no_orders')}</p>}
+        <div className="og-cols">
+          <div className="og-list">
+            {list.map((o) => (
+              <button key={o.order_id} type="button" className={`kh-card og-ord${shown?.order_id === o.order_id ? ' is-on' : ''}`} data-order={o.order_no} onClick={() => setPicked(o.order_id)}>
+                <b>
+                  {po('number', { no: num(o.order_no) })} · <bdi>{o.supplier_name}</bdi>
+                </b>
+                <b className="og-ord__a">{o.total_minor === null ? <span className="kh-sub">{po('no_rate')}</span> : rs(o.total_minor)}</b>
+                <span className="kh-sub">
+                  {weekday(o.due_date)}. {linesText(o)}
+                </span>
+                {o.state === 'waiting' ? <span className="kh-wrn">{po('waiting')}</span> : o.late ? <span className="kh-red">{po('late')}</span> : <span />}
+              </button>
+            ))}
+          </div>
+          {shown !== undefined && <Detail key={`${shown.order_id}/${key}`} row={shown} onPaper={(w) => (setPicked(shown.order_id), setFirst(w), setPage('paper'))} onChange={() => (setPicked(shown.order_id), setPage('change'))} onDone={refresh} />}
+        </div>
+      </div>
+    </Page>
+  );
+}
+
+function Detail({ row, onPaper, onChange, onDone }: { row: PurchaseOrderWire; onPaper: (first: 'copy' | 'print' | 'phone' | null) => void; onChange: () => void; onDone: () => void }) {
+  const { clock, permissions } = useShell();
+  const reads = usePurchaseReads();
+  const [ask, setAsk] = useState<'move' | 'decline' | Closing | null>(null);
+  const [earlier, setEarlier] = useState(false);
+  const [due, setDue] = useState<string | null>(null);
+  const [read, again] = useSupplierRead(() => reads.order(row.order_id), row.order_id, ask !== null);
+  const data: PurchaseOrderResponse | null = read.k === 'ready' ? read.data : null;
+  const o = data?.order ?? row;
+  const time = (ms: number): string => at(ms, clock.utcOffsetMs);
+  const name = o.by_name === null ? po('somebody') : named(o.by_name);
+  const rest = openLines(o);
+  const may = permissions.allowed('order-stock');
+  const mayClose = may || permissions.allowed('receive-stock');
+  const told = o.state !== 'waiting';
+  const saved = () => (setAsk(null), void again(), onDone());
+  const approve = data !== null && !told && data.may_approve;
+  const today = data?.today ?? row.due_date;
+  return (
+    <section className="kh-card og-one" data-order-page={o.order_no}>
+      <h2>
+        {po('number', { no: num(o.order_no) })} · <bdi>{o.supplier_name}</bdi>
+      </h2>
+      <p className="kh-sub">
+        {told ? po(`sent.${o.sent_by}`, { name, time: time(o.sent_at) }) : po('written_by', { name, time: time(o.sent_at) })}
+        {o.version > 1 && (
+          <>
+            <br />
+            {po('changed_at', { time: time(o.sent_at) })}{' '}
+            <button type="button" className="inv-link" aria-expanded={earlier} onClick={() => setEarlier((x) => !x)}>
+              {po(earlier ? 'hide_earlier' : 'see_earlier')}
+            </button>
+          </>
+        )}
+      </p>
+      {earlier && data !== null && data.versions.slice(0, -1).reverse().map((v) => (
+        <div key={v.version} className="og-old">
+          <b>{po('earlier', { time: time(v.at) })}</b>
+          <LinesTable lines={v.lines.map((l) => ({ ...l, pack_qty: null }))} />
+        </div>
+      ))}
+      {!told && <p className="kh-wrn">{po('waiting')}</p>}
+      {o.late && <p className="kh-red">{po('late')}</p>}
+      <p>
+        {po('needed_on')}: <b>{longDay(o.due_date)}</b>
+      </p>
+      {rest.length > 0 && <LinesTable lines={rest} />}
+      {o.lines.some((l) => l.closed_reason !== null) && (
+        <ul className="og-sum">
+          {o.lines.flatMap((l) => (l.closed_reason === null ? [] : [<li key={l.order_line_id}><span><b dir="auto">{l.name}</b> {amount(l.qty, l.stock_unit)}</span><span className="kh-sub">{po(`r.${l.closed_reason}`)}</span></li>]))}
+        </ul>
+      )}
+      {o.total_minor !== null && rest.length > 0 && <p className="kh-big">{rs(totalOf(rest).minor ?? 0)}</p>}
+      {approve && (
+        <SendBox
+          order={{ order_id: o.order_id, supplier_id: o.supplier_id, due_date: due ?? (o.due_date < today ? today : o.due_date), lines: asCard(o), as_of_seq: o.last_seq, replaces_seen_seq: o.last_seq }}
+          today={today}
+          onDue={setDue}
+          onSent={(r, w) => (onDone(), r.waits ? void again() : onPaper(w))}
+          onAgain={() => void again()}
+          onStale={() => void again()}
+        />
+      )}
+      {o.state !== 'done' && data !== null && (
+        <div className="kh-btns">
+          {approve && <button type="button" className="btn" onClick={() => setAsk('decline')}>{po('decline')}</button>}
+          {may && rest.length === o.lines.length && <button type="button" className="btn" onClick={onChange}>{po('change_order')}</button>}
+          {mayClose && told && <button type="button" className="btn" onClick={() => setAsk('move')}>{po('change_day')}</button>}
+          {mayClose && <button type="button" className="btn" onClick={() => setAsk({ order_id: o.order_id, line_ids: rest.map((l) => l.order_line_id), seen_seq: o.last_seq, qty: rest.length === 1 ? amount(rest[0]!.qty, rest[0]!.stock_unit) : null })}>{po('it_will_not')}</button>}
+          {may && told && <button type="button" className="btn" onClick={() => onPaper(null)}>{po('paper')}</button>}
+        </div>
+      )}
+      {o.state !== 'done' && mayClose && rest.length > 1 && (
+        <ul className="og-sum">
+          {rest.map((l) => (
+            <li key={l.order_line_id}>
+              <span>
+                <b dir="auto">{l.name}</b> {amount(l.qty, l.stock_unit)}
+              </span>
+              <button type="button" className="btn" onClick={() => setAsk({ order_id: o.order_id, line_ids: [l.order_line_id], seen_seq: o.last_seq, qty: `${named(l.name)} ${amount(l.qty, l.stock_unit)}` })}>
+                {po('will_not')}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {ask === 'move' && <MoveDialog order_id={o.order_id} seen_seq={o.last_seq} due_date={o.due_date} today={today} onClose={() => (setAsk(null), void again())} onSaved={saved} />}
+      {ask === 'decline' && <DeclineDialog o={o} onClose={() => (setAsk(null), void again())} onSaved={saved} />}
+      {ask !== null && typeof ask === 'object' && <CloseDialog of={ask} onClose={() => (setAsk(null), void again())} onSaved={saved} />}
+    </section>
+  );
+}
+
+/** O-11: the order's own lines, with the numbers they were sent with */
+function ChangePage({ order_id, onBack, onSent }: { order_id: string; onBack: () => void; onSent: (waits: boolean, by: 'copy' | 'print' | 'phone') => void }) {
+  const reads = usePurchaseReads();
+  const [read, again] = useSupplierRead(() => reads.order(order_id), order_id, true);
+  const [needs] = useSupplierRead(() => reads.needs(null), 'needs', true);
+  const [typed, setTyped] = useState<Record<string, { qty?: string; rate?: string }>>({});
+  const [more, setMore] = useState<CardLine[]>([]);
+  const [adding, setAdding] = useState<string | null>(null);
+  const [due, setDue] = useState<string | null>(null);
+  if (read.k !== 'ready')
+    return (
+      <Page key="change" title={po('change_order')} backLabel={po('orders')} onBack={onBack}>
+        <div className="kh og-pg">{read.k === 'error' ? <StateLine tone="danger" text={whyNot(read.error)} /> : <p className="kh-sub">{po('loading')}</p>}</div>
+      </Page>
+    );
+  const { order: o, today } = read.data;
+  const all = [...asCard(o), ...more];
+  let wrong = false;
+  const lines = all.map((l): CardLine => {
+    const x = typed[l.order_line_id];
+    const qty = x?.qty === undefined ? l.qty : x.qty.trim() === '' ? 0 : readBox(x.qty, l.stock_unit);
+    const rate_minor = x?.rate === undefined ? l.rate_minor : x.rate.trim() === '' ? null : minorOf(x.rate);
+    if (qty === null || (x?.rate !== undefined && x.rate.trim() !== '' && rate_minor === null)) wrong = true;
+    return { ...l, qty: qty ?? 0, rate_minor };
+  });
+  const sent = lines.filter((l) => l.qty > 0);
+  const free = (needs.k === 'ready' ? needs.data.items : []).filter((i) => !all.some((l) => l.stock_item_id === i.stock_item_id));
+  const put = (id: string, v: { qty?: string; rate?: string }) => setTyped((s) => ({ ...s, [id]: { ...s[id], ...v } }));
+  return (
+    <Page key="change" title={po('change_order')} backLabel={po('number', { no: num(o.order_no) })} onBack={onBack}>
+      <div className="kh og-pg">
+        <section className="kh-card kh-narrow">
+          <h2>
+            {po('number', { no: num(o.order_no) })} · <bdi>{o.supplier_name}</bdi>
+          </h2>
+          {all.map((l) => (
+            <div key={l.order_line_id} className="og-edit" data-line={l.stock_item_id}>
+              <b dir="auto">{l.name}</b>
+              <label>
+                <small>{po('amount')}</small>
+                <span className="og-box">
+                  <input name={`qty.${l.stock_item_id}`} inputMode="decimal" autoComplete="off" value={typed[l.order_line_id]?.qty ?? (l.qty === 0 ? '' : boxText(l.qty, l.stock_unit))} onChange={(e) => put(l.order_line_id, { qty: e.target.value })} />
+                  <span>{boxUnit(l.stock_unit)}</span>
+                </span>
+              </label>
+              <label>
+                <small>{po('rate', { unit: perUnit(l.stock_unit) })}</small>
+                <span className="og-box" dir="ltr">
+                  <span>Rs</span>
+                  <input name={`rate.${l.stock_item_id}`} inputMode="decimal" autoComplete="off" value={typed[l.order_line_id]?.rate ?? (l.rate_minor === null ? '' : typedRupees(String(l.rate_minor / 100)))} onChange={(e) => put(l.order_line_id, { rate: typedRupees(e.target.value) })} />
+                </span>
+              </label>
+            </div>
+          ))}
+          {adding !== null ? (
+            <ItemPicker
+              i={0}
+              items={free}
+              value=""
+              search={adding}
+              onSearch={setAdding}
+              onPick={(id) => {
+                const i = free.find((x) => x.stock_item_id === id)!;
+                const s = i.suppliers.find((x) => x.supplier_id === o.supplier_id);
+                setMore((m) => [...m, { order_line_id: newUlid(), stock_item_id: id, name: i.name, stock_unit: i.stock_unit, qty: 0, proposed_qty: null, rate_minor: s?.last_rate?.rate_minor || null, pack_qty: s?.pack_qty ?? null }]);
+                setAdding(null);
+              }}
+            />
+          ) : (
+            all.length < 20 && (
+              <div className="kh-btns">
+                <button type="button" className="btn" onClick={() => setAdding('')}>
+                  + {po('add')}
+                </button>
+              </div>
+            )
+          )}
+          {wrong ? (
+            <StateLine tone="danger" text={po('bad_number')} />
+          ) : sent.length === 0 ? (
+            <p className="kh-sub">{po('nothing')}</p>
+          ) : (
+            <>
+              <p className="kh-big">{totalOf(sent).minor === null ? po('no_rate') : rs(totalOf(sent).minor!)}</p>
+              <SendBox order={{ order_id, supplier_id: o.supplier_id, due_date: due ?? (o.due_date < today ? today : o.due_date), lines: sent, as_of_seq: o.last_seq, replaces_seen_seq: o.last_seq }} today={today} onDue={setDue} onSent={(r, w) => onSent(r.waits, w)} onAgain={onBack} onStale={() => void again()} />
+            </>
+          )}
+        </section>
+      </div>
+    </Page>
+  );
+}

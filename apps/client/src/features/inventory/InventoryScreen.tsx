@@ -28,6 +28,8 @@ import { closeApi } from './close/api';
 import { useHashRoute } from '../../app/router';
 import { CloseSection, type CloseAnswer, type ClosePage } from './close/CloseSection';
 import { useDayRead } from './use-day-read';
+import { OrderGoods } from '../purchase/OrderGoods';
+import { OrderRow } from '../purchase/OrderRow';
 import { DRAFT_CHANGED, useStoredDraft } from './use-stored-draft';
 
 // 08 v1.4 Part D §8.1 (device screen "Inventory", 05a screen key `inventory`, D-1; works in the 05b staff tablet), S9,
@@ -247,6 +249,8 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
   const key = view === null ? null : draftKey(shell.meta.branchId, view.business_day_id, staffId);
   const [draft, setDraft] = useStoredDraft<Draft>(key, EMPTY_DRAFT, loadDraft, saveDraft);
 
+  const [weeklyToo, setWeeklyToo] = useState<readonly string[]>([]);
+  const [goodsPage, setGoodsPage] = useState<'order' | 'orders' | null>(null);
   const [msg, setMsg] = useState<{ text: string; error: boolean; at: 'top' | 'count' } | null>(null);
   const [formMsgNow, setFormMsg] = useState<FormMsg | null>(null);
   const [ask, setAsk] = useState<Ask | null>(null);
@@ -861,7 +865,7 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
   const raw = view === null ? [] : rawItems(view);
   const known: readonly { stock_item_id: string; name: string; stock_unit: string }[] = view === null ? [] : [...raw, ...view.cooked_items];
   /** S1a-5: the last unit used on this device, else kg / l, else the stock unit */
-  const unitFor = (items: readonly FormItem[]) => (id: string): string => {
+  const unitFor = (items: readonly Pick<FormItem, 'stock_item_id' | 'stock_unit' | 'units'>[]) => (id: string): string => {
     const item = items.find((x) => x.stock_item_id === id);
     if (item === undefined) return '';
     const names = item.units.map((u) => u.unit_name);
@@ -1110,7 +1114,20 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
       </div>
     </Page>
   );
-  const deliveries = dlOpen && (
+  // ⚠️ 15 v0.3 §8 S-1, S-4: the orders, a page of their own; they need no open day (O-16)
+  const canOrder = perm.allowed('order-stock');
+  const goods = goodsPage !== null && <OrderGoods key={goodsPage} start={goodsPage} onBack={() => setGoodsPage(null)} />;
+  const orderRow = (canOrder || canReceive) && (
+    <OrderRow
+      canOrder={canOrder}
+      onOpen={(p) => {
+        setMsg(null);
+        setEntryMsg(null);
+        setGoodsPage(p);
+      }}
+    />
+  );
+  const deliveries = goods !== false ? goods : dlOpen && (
     <DeliveriesPage
       api={api}
       place={dlPlace}
@@ -1256,6 +1273,7 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
                   {t('inventory.retry')}
                 </button>
                 {none && dlRow}
+                {none && orderRow}
               </div>
             </Page>
           )}
@@ -1274,11 +1292,16 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
   /** Dp-21: the shown closed day is the last one before today, as the hub names it (not read → as it was opened) */
   const ofLastNight = open.k === 'day' ? v.business_day_id === open.closable || isLastNight(v.business_date, open.date, null) : open.k !== 'none' || v.business_date === open.last;
 
-  const defaultUnit = (id: string): string => unitFor(raw)(id) || (v.cooked_items.find((x) => x.stock_item_id === id)?.stock_unit ?? '');
+  /** ⚠️ 15 v0.3 O-2 (picture 54): counted once a week: on its day, with a number of this day or typed, or picked here; outside "N of M" and the sheet */
+  const weekly = v.weekly_items.map((w) => ({ ...w, moves_after_count: false }));
+  const defaultUnit = (id: string): string => unitFor(raw)(id) || unitFor(weekly)(id) || (v.cooked_items.find((x) => x.stock_item_id === id)?.stock_unit ?? '');
   const notPacket = notPackets(shell.config.snapshot());
 
   /** what is counted: N of M, the count's rows; the count's items */
   const everyItem = [...v.a_items, ...v.cooked_items];
+  const dow = new Date(`${v.business_date}T00:00:00Z`).getUTCDay() || 7;
+  const weeklyNow = weekly.filter((w) => w.count_weekday === dow || w.count !== null || weeklyToo.includes(w.stock_item_id) || (draft.counts[w.stock_item_id]?.text ?? '') !== '');
+  const weeklyRest = weekly.filter((w) => !weeklyNow.includes(w));
   const shownDay: FormDay = { id: dayIdNow, date: v.business_date };
   /**
    * S14: a move (receive, transfer, waste) always lands on the open day. Shown the open day → read it again; shown a
@@ -1325,7 +1348,7 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
   async function saveCounts(): Promise<void> {
     setMsg(null);
     setBadRow(null);
-    const rows = [...v.a_items, ...v.cooked_items].map((x) => ({ id: x.stock_item_id, name: x.name, unit: x.stock_unit, item: x }));
+    const rows = [...v.a_items, ...v.cooked_items, ...weekly].map((x) => ({ id: x.stock_item_id, name: x.name, unit: x.stock_unit, item: x }));
     const entries: RecordCountRequest['entries'] = [];
     for (const r of rows) {
       const c = draft.counts[r.id];
@@ -1349,7 +1372,7 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
       const payload: RecordCountRequest = { business_day_id: dayIdNow, entries: chunk };
       const ids = chunk.map((e) => e.stock_item_id);
       const sent = Object.fromEntries(ids.flatMap((id) => (typedThen[id] === undefined ? [] : [[id, typedThen[id]] as const])));
-      const before = Object.fromEntries(ids.map((id) => [id, everyItem.find((x) => x.stock_item_id === id)?.count?.counted_at ?? null]));
+      const before = Object.fromEntries(ids.map((id) => [id, [...everyItem, ...weekly].find((x) => x.stock_item_id === id)?.count?.counted_at ?? null]));
       const o = await sendNew({ cmd: 'count', payload, day: shownDay, items: ids.map((id) => ({ id, name: nameOf(id), qty: '' })), counts: sent, before });
       if (o === null || o.k === 'kept') return; // the groups after it were not sent; their numbers stay typed
       if (o.k === 'refused') {
@@ -1373,11 +1396,11 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
     } else setMsg(notSaved); // S1a-8 (QA P1-31): "Saved" speaks of what is on the screen
     setDraft((d) => ({ ...d, counts: { ...d.counts, [id]: { ...(d.counts[id] ?? { text: '', unit, estimated: was }), ...patch } } }));
   };
-  const typed = everyItem.filter((x) => (draft.counts[x.stock_item_id]?.text ?? '').trim() !== '').length;
+  const typed = [...everyItem, ...weekly].filter((x) => (draft.counts[x.stock_item_id]?.text ?? '').trim() !== '').length;
   const counted = everyItem.filter(isCounted).length;
 
   /** S1a-7: one item of the count; `units` null = a prepared item, in its own unit only (S10) */
-  const countRow = (x: AItem | CookedItem, units: readonly string[] | null, figs: ReactNode, countOnly: CookedItem['count_only'] = null) => {
+  const countRow = (x: AItem | CookedItem | (typeof weekly)[number], units: readonly string[] | null, figs: ReactNode, countOnly: CookedItem['count_only'] = null, last: string | null = null) => {
     const id = x.stock_item_id;
     // a day that takes no counts shows the hub's, never what was typed before its sheet (QA P1-36)
     const c = canCount ? draft.counts[id] : undefined;
@@ -1409,6 +1432,7 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
           <Ico name="down" />
         </button>
         <div className="inv-cr__by">
+          {last !== null && <span className="inv-wk__last">{last}</span>}
           {countOnly !== null && <span className="inv__only">{t('inventory.count_only')}</span>}
           <span className={`inv__counted${(saved === null && !isTyped) || retype ? ' is-open' : ''}`}>
             {isTyped ? (
@@ -1569,6 +1593,7 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
           </div>
         )}
         {dlRow}
+        {orderRow}
 
         <section className="inv-card inv__count">
           <h2 className="inv__day">{fill(t(v.day_state === 'open' ? 'inventory.count.night' : 'inventory.count.night_closed'), { date: day })}</h2>
@@ -1606,6 +1631,37 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
           </ul>
           {v.cooked_items.length > 0 && <h3>{t('inventory.cooked_items')}</h3>}
           <ul className="inv-crs">{v.cooked_items.map((c) => countRow(c, null, figure('inv__waste', t('inventory.waste'), qtyText(c.user_waste, c.stock_unit)), c.count_only))}</ul>
+          {(weeklyNow.length > 0 || (canCount && weeklyRest.length > 0)) && (
+            <div className="inv-wk">
+              {weeklyNow.length > 0 && (
+                <>
+                  <h3>{t('inventory.weekly.title')}</h3>
+                  <ul className="inv-crs">
+                    {weeklyNow.map((w) =>
+                      countRow(
+                        w,
+                        w.units.map((u) => u.unit_name),
+                        null,
+                        null,
+                        w.last_count === null ? t('inventory.weekly.never') : fill(t('inventory.weekly.last'), { day: shortDate(w.last_count.business_date), qty: qtyText(w.last_count.qty_stock_units, w.stock_unit) }),
+                      ),
+                    )}
+                  </ul>
+                  {canCount && <p className="inv-hint">{t('inventory.weekly.skip')}</p>}
+                </>
+              )}
+              {canCount && weeklyRest.length > 0 && (
+                <select className="inp inv-wk__more" name="weekly-more" aria-label={t('inventory.weekly.another')} value="" onChange={(e) => setWeeklyToo((x) => [...x, e.target.value])}>
+                  <option value="">{t('inventory.weekly.another')}</option>
+                  {weeklyRest.map((w) => (
+                    <option key={w.stock_item_id} value={w.stock_item_id}>
+                      {w.name}
+                    </option>
+                  ))}
+                </select>
+              )}
+            </div>
+          )}
           {/* S1a-8 (QA P1-36): the refusal stays where Save was, also when the day read after it takes no counts */}
           {!canCount && msg !== null && msg.at === 'count' && msg.error && (
             <div className="inv__savebar">

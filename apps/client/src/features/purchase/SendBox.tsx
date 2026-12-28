@@ -1,0 +1,223 @@
+import { orderDoc } from '@pos/domain';
+import { PurchaseChangedDetails, SendPurchaseOrderResult, type PurchaseOrderResponse } from '@pos/events';
+import { useEffect, useRef, useState } from 'react';
+import { t } from '../../i18n';
+import { Field, HubAway, StateLine, useCanSend } from '../inventory/parts';
+import { shownRupees } from '../owner/money';
+import { useShell } from '../staff/shell/hooks';
+import { useSend, useSupplierRead, whyNot } from '../suppliers/api';
+import { copyFrom } from '../suppliers/copy';
+import { Choice } from '../suppliers/forms';
+import { usePurchaseReads } from './api';
+import { totalOf, type Card, type CardLine } from './model';
+import './styles';
+import { amount, at, comingDays, keepLang, longDay, named, num, paperLang, perUnit, po, rs, supplierText, textInput } from './words';
+
+// 15 v0.3 O-9 – O-11, O-17 (pictures 51, 53): an order goes out in one of three ways; then its words.
+
+type By = 'print' | 'copy' | 'phone';
+const WAYS: readonly By[] = ['copy', 'print', 'phone'];
+
+export function LinesTable({ lines }: { lines: ReadonlyArray<Pick<CardLine, 'order_line_id' | 'name' | 'stock_unit' | 'qty' | 'rate_minor' | 'pack_qty'>> }) {
+  const total = totalOf(lines);
+  return (
+    <>
+      <ul className="og-sum">
+        {lines.map((l) => (
+          <li key={l.order_line_id}>
+            <span>
+              <b dir="auto">{l.name}</b> {amount(l.qty, l.stock_unit)}
+              {l.rate_minor !== null && <small>{po('rate_typed', { rate: rs(l.rate_minor), unit: perUnit(l.stock_unit) })}</small>}
+            </span>
+            {l.rate_minor === null ? <span className="kh-sub">{po('no_rate')}</span> : <b className="kh-nw">{rs(totalOf([l]).minor ?? 0)}</b>}
+          </li>
+        ))}
+      </ul>
+      {total.without_rate > 0 && total.minor !== null && <p className="kh-sub">{total.without_rate === 1 ? po('without_one') : po('without', { n: num(total.without_rate) })}</p>}
+    </>
+  );
+}
+
+export interface Sending {
+  order_id: string;
+  supplier_id: string;
+  due_date: string;
+  lines: readonly CardLine[];
+  as_of_seq: number;
+  sent_here?: readonly string[];
+  /** O-11: the version it takes the place of */
+  replaces_seen_seq?: number;
+}
+
+export function SendBox({ order, today, after = null, locked = null, onDue, onLock, onSent, onAgain, onStale }: {
+  order: Sending;
+  today: string;
+  after?: string | null;
+  locked?: Card['locked'];
+  onDue: (date: string) => void;
+  /** sent, and no answer yet: kept on the device, so that a page opened again sends the same (P-28) */
+  onLock?: (l: Card['locked']) => void;
+  onSent: (r: SendPurchaseOrderResult, by: By) => void;
+  onAgain: () => void;
+  /** the order itself is not as it stood here */
+  onStale?: () => void;
+}) {
+  const { clock } = useShell();
+  const send = useSend();
+  const [by, setBy] = useState<By | null>(null);
+  const [there, setThere] = useState<PurchaseChangedDetails | null>(null);
+  const held = send.lost || locked !== null;
+  const canSend = useCanSend(held);
+  const go = async (way: By, confirm: boolean) => {
+    setBy(way);
+    onLock?.({ by: way, confirm });
+    const r = await send.run('SendPurchaseOrder', {
+      order_id: order.order_id,
+      supplier_id: order.supplier_id,
+      due_date: order.due_date,
+      lines: order.lines.map((l) => ({
+        order_line_id: l.order_line_id, stock_item_id: l.stock_item_id, stock_unit: l.stock_unit, qty: l.qty, proposed_qty: l.proposed_qty,
+        ...(l.rate_minor !== null && { rate_minor: l.rate_minor, rate_per: l.stock_unit === 'piece' ? ('piece' as const) : l.stock_unit === 'g' ? ('kg' as const) : ('l' as const) }),
+      })),
+      as_of_seq: order.as_of_seq,
+      ...(order.sent_here !== undefined && order.sent_here.length > 0 && { sent_here: order.sent_here.slice(-20) }),
+      by: way,
+      ...(confirm && { confirm_changed: true }),
+      ...(order.replaces_seen_seq !== undefined && { replaces_seen_seq: order.replaces_seen_seq }),
+    });
+    if (r === null) return;
+    if (!r.ok && r.error.kind !== 'api') return; // no answer: the same order waits
+    onLock?.(null);
+    if (r.ok) return onSent(SendPurchaseOrderResult.parse(r.data), way);
+    if (r.error.kind !== 'api') return;
+    if (r.error.code === 'PERMISSION_DENIED' && order.replaces_seen_seq !== undefined) return send.say(po('over_limit'));
+    if (r.error.code !== 'PURCHASE_ORDER_CHANGED') return;
+    const d = PurchaseChangedDetails.safeParse(r.error.details);
+    if (d.success && (d.data.orders?.length ?? 0) + (d.data.receipts?.length ?? 0) > 0) {
+      send.say(null);
+      setThere(d.data);
+    } else onStale?.();
+  };
+  const days = comingDays(today, order.due_date);
+  const due = days.includes(order.due_date) ? order.due_date : '';
+  const late = after !== null && order.due_date > after;
+  const nameOf = (id: string): string => named(order.lines.find((l) => l.stock_item_id === id)?.name ?? '');
+  const who = (name: string | null): string => (name === null ? po('somebody') : named(name));
+  const way = locked?.by ?? by;
+  return (
+    <>
+      <Field label={po('needed_on')}>
+        <select className="kh-in" name="due" disabled={held || send.busy} value={due} onChange={(e) => (send.say(null), onDue(e.target.value))}>
+          {due === '' && <option value="">{longDay(order.due_date)}</option>}
+          {days.map((d) => (
+            <option key={d} value={d}>
+              {longDay(d)}
+            </option>
+          ))}
+        </select>
+      </Field>
+      {late && <p className="kh-wrn">{po('too_late')}</p>}
+      {there !== null && !held && (
+        <div className="kh-note" role="alert">
+          {(there.orders ?? []).map((o) => (
+            <b key={`${o.order_id}${o.stock_item_id}`}>{po('already', { name: named(o.name), qty: amount(o.qty, o.stock_unit), who: who(o.by_name), time: at(o.at, clock.utcOffsetMs), no: num(o.order_no) })}</b>
+          ))}
+          {(there.receipts ?? []).map((g) => (
+            <b key={g.event_id + g.stock_item_id}>{po('already_came', { name: nameOf(g.stock_item_id), qty: amount(g.qty, g.stock_unit), who: who(g.by_name), time: at(g.at, clock.utcOffsetMs) })}</b>
+          ))}
+          <div className="kh-btns">
+            <button type="button" className="btn" disabled={send.busy} onClick={onAgain}>
+              {po('sum_again')}
+            </button>
+            <button type="button" className="btn" disabled={send.busy || !canSend} onClick={() => void go(by ?? 'phone', true)}>
+              {po('anyway')}
+            </button>
+          </div>
+        </div>
+      )}
+      {send.error !== null && <StateLine tone="danger" text={send.error} />}
+      {!canSend && <HubAway />}
+      {held && !send.busy ? (
+        <div className="kh-btns is-fill">
+          <button type="button" className="btn btn--primary" onClick={() => void go(way ?? 'phone', locked?.confirm ?? there !== null)}>
+            {po('again')}
+          </button>
+        </div>
+      ) : (
+        <div className="kh-btns is-fill">
+          {WAYS.map((w) => (
+            <button key={w} type="button" className={`btn${w === 'copy' ? ' btn--primary' : ''}`} disabled={send.busy || !canSend || due === ''} aria-busy={(send.busy && by === w) || undefined} onClick={() => void go(w, false)}>
+              {send.busy && by === w ? t('inventory.saving') : po(w)}
+            </button>
+          ))}
+        </div>
+      )}
+    </>
+  );
+}
+
+/** O-17: the order as it goes to the supplier; `first` = what the person tapped to send it, done as soon as the text is here */
+export function PaperBox({ order_id, first = null, preview = false }: { order_id: string; first?: By | null; preview?: boolean }) {
+  const reads = usePurchaseReads();
+  const [read] = useSupplierRead(() => reads.order(order_id), order_id, true);
+  if (read.k === 'loading') return <p className="kh-sub" role="status">{po('loading')}</p>;
+  if (read.k === 'error') return <StateLine tone="danger" text={whyNot(read.error)} />;
+  return <PaperOf data={read.data} first={first} preview={preview} />;
+}
+
+function PaperOf({ data, first, preview }: { data: PurchaseOrderResponse; first: By | null; preview: boolean }) {
+  const { clock } = useShell();
+  const send = useSend();
+  const canSend = useCanSend(send.lost);
+  const [lang, setLang] = useState<'en' | 'ur'>(paperLang);
+  const [said, setSaid] = useState<'copied' | 'refused' | 'printed' | null>(null);
+  const box = useRef<HTMLTextAreaElement>(null);
+  const o = textInput(data, clock.utcOffsetMs);
+  const text = supplierText(o, lang);
+  const copy = async () => box.current !== null && setSaid((await copyFrom(box.current)) ? 'copied' : 'refused');
+  const print = async () => {
+    setSaid(null);
+    const r = await send.run('PrintPurchaseOrder', { order_id: data.order.order_id, lang });
+    if (r?.ok === true) setSaid('printed');
+  };
+  const did = useRef(false);
+  useEffect(() => {
+    if (did.current) return;
+    did.current = true;
+    if (first === 'copy') void copy();
+    if (first === 'print') void print();
+    // once, when the text is first here
+  }, []);
+  const paper = !preview ? null : orderDoc(o, { lang, number: shownRupees, money: (m) => `Rs ${shownRupees(m)}` }, 32, (x) => x);
+  const words = (
+    <>
+      <Choice label={po('lang')} name="paper_lang" value={lang} options={[{ k: 'en', text: 'English' }, { k: 'ur', text: 'اردو' }]} onPick={(l) => (setLang(l), keepLang(l), setSaid(null))} />
+      <textarea ref={box} className="kh-in kh-wa" name="order_text" aria-label={po('for_whatsapp')} readOnly lang={lang} dir={lang === 'ur' ? 'rtl' : 'ltr'} rows={Math.min(text.split('\n').length + 1, 16)} value={text} />
+      {said !== null && <StateLine tone={said === 'refused' ? 'warn' : 'ok'} text={said === 'printed' ? po('printed') : t(`kh.copy.${said}`)} />}
+      {send.error !== null && <StateLine tone="danger" text={send.error} />}
+      <div className="kh-btns is-fill">
+        <button type="button" className="btn btn--primary" onClick={() => void copy()}>
+          {po('copy')}
+        </button>
+        <button type="button" className="btn" disabled={send.busy || !canSend} onClick={() => void print()}>
+          {po('print')}
+        </button>
+      </div>
+    </>
+  );
+  if (paper === null) return words;
+  return (
+    <div className="og-cols">
+      <section className="kh-card">
+        <h2>{po('on_paper')}</h2>
+        <div className="og-paper" lang={lang} dir={lang === 'ur' ? 'rtl' : 'ltr'}>
+          {paper.blocks.map((b, i) => ('rule' in b ? <hr key={i} /> : 'text' in b ? <div key={i} className={'h' in b && b.h === 2 ? 'is-big' : 'bold' in b && b.bold === true ? 'is-b' : undefined}>{b.text}</div> : null))}
+        </div>
+      </section>
+      <section className="kh-card">
+        <h2>{po('for_whatsapp')}</h2>
+        {words}
+      </section>
+    </div>
+  );
+}

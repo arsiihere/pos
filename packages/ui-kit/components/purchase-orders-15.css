@@ -1,0 +1,92 @@
+/* 15 v0.3 §8 S-1 - S-6 (08e Phase 8): the order pages on the device, to the approved pictures 48 - 54 in
+   docs/design/08e/phase-8/. Cards, notes and buttons are the suppliers' (`kh-*`, suppliers-14.css). */
+.og-pg { display: flex; flex-direction: column; gap: 16px; }
+.og-cols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; align-items: start; }
+.og-cols > .og-list, .og-list { display: flex; flex-direction: column; gap: 14px; min-inline-size: 0; }
+.og-rows, .og-sum { margin: 0; padding: 0; list-style: none; }
+.og-rows > li { border-block-start: 1px solid var(--line); }
+.og-rows > li:not([data-item]) { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 0; }
+.og-rows li > span:first-child { min-inline-size: 0; overflow-wrap: anywhere; }
+.og-rows small, .og-sum small { display: block; color: var(--kh-mute); font: inherit; font-size: 15px; }
+.og-rows small.kh-red { color: var(--kh-red); font-weight: 700; }
+.og-rows small.kh-grn { color: var(--kh-grn); font-weight: 700; }
+.og-rows > li > .kh-wrn { margin-block-end: 10px; }
+
+/* an item to order: all on a wide page; on a phone "There now" and "Order", the rest on a tap */
+.og-it { appearance: none; display: grid; grid-template-columns: minmax(0, 1.5fr) repeat(4, minmax(0, 1fr)); gap: 10px; align-items: center; inline-size: 100%; padding: 12px 0; border: 0; background: none; color: inherit; font: inherit; text-align: start; cursor: pointer; }
+.og-it:focus-visible, .og-come__t:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; border-radius: 8px; }
+.og-it > * { min-inline-size: 0; }
+.og-it > :first-child { overflow-wrap: anywhere; }
+.og-it__c { text-align: end; }
+.og-it__c > small { font-size: 14px; }
+
+.og-plates > .kh-row { flex-wrap: nowrap; }
+.og-plates > .kh-row > .btn { flex: none; }
+
+/* a number with its unit */
+.og-box { display: inline-flex; align-items: center; justify-content: center; gap: 6px; flex: none; min-inline-size: 110px; min-block-size: 56px; box-sizing: border-box; padding: 0 14px; border: 1px solid var(--control-edge); border-radius: 14px; background: var(--surface-raised); font: 700 18px/26px var(--font-sans); white-space: nowrap; }
+.og-box input { inline-size: 6ch; min-block-size: 52px; padding: 0; border: 0; outline: 0; background: none; color: inherit; font: inherit; text-align: end; }
+.pu .og-box input:is(:focus, :focus-visible) { outline: 0; box-shadow: none; }
+.og-box:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in oklab, var(--accent) 13%, transparent); }
+/* a typed number stands as typed in Urdu too, at the box's right edge (QA P1-23) */
+.pu[lang="ur"] .og-box input { direction: ltr; text-align: right; }
+.og-box input::placeholder { color: var(--kh-mute); opacity: 0.8; }
+.og-box.is-on, .og-from .og-box { border: 2px solid var(--accent); }
+.og-box.is-bad { border-color: var(--danger-ink); }
+
+.og-come { flex-flow: row wrap; align-items: center; justify-content: space-between; gap: 12px; }
+.og-come > :first-child { flex: 1 1 280px; min-inline-size: 0; }
+.og-come.is-late { border-color: var(--kh-red); background: var(--danger-bg, var(--danger-tint)); }
+.og-come__t { appearance: none; min-block-size: 48px; padding: 0; border: 0; background: none; color: inherit; font: inherit; font-weight: 700; text-align: start; cursor: pointer; }
+
+.og-sum > li { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 12px 10px; border-block-end: 1px solid var(--line); }
+.og-sum > li > :first-child { min-inline-size: 0; overflow-wrap: anywhere; }
+.og-sum .btn { flex: none; min-block-size: 56px; }
+.og-from { display: flex; flex-direction: column; gap: 10px; padding-block-start: 12px; border-block-start: 1px solid var(--line); }
+.og-from .kh-row { flex-wrap: nowrap; }
+.og-from .kh-row > :first-child { min-inline-size: 0; overflow-wrap: anywhere; }
+
+.og-tabs { display: flex; flex-wrap: wrap; gap: 8px; }
+.og-tabs button { min-block-size: 48px; padding: 8px 18px; border: 1px solid var(--control-edge); border-radius: 999px; background: var(--surface-raised); color: var(--ink); font: 600 16px/24px var(--font-sans); cursor: pointer; }
+.og-tabs button[aria-selected="true"] { border-color: var(--accent); background: var(--accent-tint); }
+.og-ord { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; color: var(--ink); font: inherit; text-align: start; cursor: pointer; }
+.og-ord.is-on { border-color: var(--accent); }
+.og-ord > * { overflow-wrap: anywhere; }
+.og-ord > :nth-child(even) { text-align: end; }
+.og-ord__a { font-size: 20px; line-height: 28px; white-space: nowrap; }
+.og-old { padding: 10px 14px; border-radius: 14px; background: var(--surface-soft, var(--surface-2)); }
+.og-reasons .kh-seg { grid-template-columns: minmax(0, 1fr); }
+.og-edit { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 12px; align-items: end; padding-block-start: 12px; border-block-start: 1px solid var(--line); }
+.og-edit > b { align-self: center; overflow-wrap: anywhere; }
+.og-edit label { display: flex; flex-direction: column; gap: 4px; }
+.og-edit small { color: var(--kh-mute); font-size: 14px; }
+
+/* the paper (picture 53): black on white, as it comes out of the printer */
+.og-paper { inline-size: 320px; max-inline-size: 100%; box-sizing: border-box; padding: 20px; border: 1px solid #ccc; background: #fff; color: #000; font: 500 14px/22px ui-monospace, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+.og-paper hr { margin: 8px 0; border: 0; border-block-start: 1px dashed #000; }
+.og-paper .is-b { font-weight: 700; }
+.og-paper .is-big { font-weight: 700; font-size: 20px; line-height: 30px; }
+
+/* S-6: the weekly items under the daily ones */
+.inv-wk { display: flex; flex-direction: column; gap: 10px; margin-block-start: 14px; padding-block-start: 14px; border-block-start: 1px solid var(--line); }
+.inv-wk__last { color: var(--ink-2); }
+.inv-wk__more { align-self: flex-start; max-inline-size: 100%; }
+
+[lang="ur"] .og-pg :is(.og-box, .og-tabs button, .og-rows small, .og-sum small, .og-it, .og-ord) { font-family: var(--font-urdu); line-height: 34px; }
+[lang="ur"] .og-paper[lang="ur"] { font: 500 16px/34px var(--font-urdu); }
+[lang="ur"] .og-paper[lang="ur"] .is-big { font-size: 20px; line-height: 40px; }
+.og-paper[lang="ur"] { font-family: var(--font-urdu); line-height: 34px; }
+.pu .og-pg .kh-wa[lang="ur"] { line-height: 40px; }
+.og-paper[lang="en"] { line-height: 22px; }
+
+@media (max-width: 700px) {
+  .og-cols { grid-template-columns: minmax(0, 1fr); }
+  .og-it { grid-template-columns: minmax(0, 1fr) auto auto; }
+  .og-it .is-wide { display: none; }
+  .og-box { min-inline-size: 84px; padding: 0 10px; }
+  .og-orders:not(.has-one) .og-one { display: none; }
+  .og-orders.has-one :is(.og-list, .og-tabs) { display: none; }
+  .og-edit { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .og-edit > b { grid-column: 1 / -1; }
+  .og-edit .og-box { inline-size: 100%; }
+}
