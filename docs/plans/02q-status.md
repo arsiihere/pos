@@ -2,11 +2,11 @@
 
 Method: `docs/plans/02q-loop.md`. The lead writes this file until `READY FOR QA`; the fixer adds the kit's state with every push until `READY FOR MERGE`.
 
-**State: BUILDING. Phase 1.** The lead builds; there is no server yet (owner's yes to the phases, 28 Dec 2026).
+**State: READY FOR QA. Phase 1.** From now only the fixer pushes code; the server is not created yet (owner's yes to the phases, 28 Dec 2026).
 
 | Phase | State |
 |---|---|
-| 1. Ground | tasks 2, 3 done; 5 done; reviews and full CI open |
+| 1. Ground | tasks 2, 3 done; 5 done; reviewed; full CI green |
 | 2. Scan and choose | – |
 | 3. To the kitchen | – |
 | 4. Bill and calls | – |
@@ -16,7 +16,7 @@ Method: `docs/plans/02q-loop.md`. The lead writes this file until `READY FOR QA`
 | 7. Suggestions | – |
 | 8. PDF, report | – |
 
-Server: not created (loop §3). Open Decisions: none. Later: –
+Server: to be created by the owner (`docs/runbooks/qr-server.md` §1). Open Decisions: none. Later: –
 
 ## Phase 1: what is done and what is open
 
@@ -30,7 +30,7 @@ Server: not created (loop §3). Open Decisions: none. Later: –
 | Task 1 rows: 02a X-5, 02b X-6, 03a X-7a | done | 02a v1.1.37, 02b v1.0.70, 03a v1.2.26, 02q v1.2 |
 | Two fresh reviews of tasks 3 and 5 | done, 29 Dec 2026: no blocker; 4 major and 6 minor found and fixed (below) | `claim-table.int.test.ts`, `filters.test.ts`, `move-join-split.test.tsx` |
 | Server script, guide, prompts | done, tried only against a stand-in for Azure | `docs/runbooks/qr-server.md` |
-| Full CI by hand | open | the whole hub suite is too slow for this session (2 cores); `client-dist.int.test.ts` needs a client build and fails here for that reason only |
+| Full CI by hand | green at `8f02723c`, 29 Dec 2026 | gate 52367555714 ("test hub (1/2)" hung at checkout on GitHub's side, run again: green); lane-e2e 52367620051 (05-desk-qa6-screens R6-22 failed once, green on its one re-run and 4 of 4 in the lead's session: flaky) |
 
 **Found by the two reviews and fixed:** nobody's bills missing from an order taker's bill list; nobody's tables hidden under "Mine"; a ready dish at nobody's table told nobody when no order taker was signed in (now the managers); "I'll take it" on a table somebody else was ordering at; a claim lost when my lock was on my other tablet; a handover asked for a table of nobody; corrections on a closed seating nobody took; Join and Clean without a name; the clock read twice in one order; the error codes missing from Foundation §6.2.
 
@@ -40,4 +40,4 @@ Server: not created (loop §3). Open Decisions: none. Later: –
 - Phase 3: `submitRound` gets the guest fields and its own name in the log.
 - Before the first install: an older hub build does not know the new events, so an update that is rolled back after the first QR event cannot read its log. To be answered with 10's rollback rules.
 
-**CI:** the lead's session may not start a workflow (GitHub answers 403), and a push to this branch starts none by design. The owner starts `gate` and `lane-e2e` by hand on this branch, or allows a draft PR.
+**CI:** the lead's session may not start or re-run a workflow (GitHub answers 403), and a push to this branch starts none by design. The owner starts `gate` and `lane-e2e` by hand on this branch; the fixer's sign-in on the server can.
