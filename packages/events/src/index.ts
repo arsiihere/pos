@@ -276,3 +276,7 @@ export * from './events/supplier/SupplierEntryUndone.v1.js'; // ⚠️ 14 v0.3 �
 export * from './events/supplier/SupplierBillMarked.v1.js'; // ⚠️ 14 v0.3 §5
 export * from './events/supplier/SupplierBalanceAgreed.v1.js'; // ⚠️ 14 v0.3 §3.9 (7B)
 export * from './events/supplier/DeliverySupplierChanged.v1.js'; // ⚠️ 14 v0.3 §5
+export * from './events/purchase/parts.js'; // ⚠️ 15 v0.3 §5
+export * from './events/purchase/PurchaseOrderSent.v1.js'; // ⚠️ 15 v0.3 §5
+export * from './events/purchase/PurchaseOrderMoved.v1.js'; // ⚠️ 15 v0.3 §5
+export * from './events/purchase/PurchaseOrderLinesClosed.v1.js'; // ⚠️ 15 v0.3 §5
