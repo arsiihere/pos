@@ -6,6 +6,7 @@ import { setLanguage } from '../../i18n';
 import type { Resolution } from '../staff/api';
 import { ShellContext, type Shell } from '../staff/shell/hooks';
 import type { InventoryApi } from './api';
+import { afterChange, goodsOfReceipt } from './bill';
 import { InventoryScreen } from './InventoryScreen';
 import { ALLOW, DAY_ID, dayView, fakeHub, KEEPER, lastTime, lost, MANAGER, NOW, ok, receipt, receiptLine, refused, setValue, shellFor } from './test-fixtures';
 
@@ -158,6 +159,8 @@ describe('[08 #80; E5-13, E5-14] Receive: a rate or an amount, and the bill', ()
 const chicken90 = receipt({ event_id: 'R90', supplier: 'Al-Karim', lines: [receiptLine({ stock_item_id: 'CHICKEN', name: 'Chicken' })] });
 const veg = receipt({ event_id: 'RVEG', supplier: null, reversible: true, bill_total_minor: '500000', lines: [receiptLine({ stock_item_id: 'TOMATO', name: 'Tomatoes', qty_num: 12, qty_stock_units: 12_000, price_total_minor: '192000' }), receiptLine({ line_no: 2, stock_item_id: 'ONION', name: 'Onions', qty_num: 10, qty_stock_units: 10_000 })] });
 
+const priced2 = { ...veg, lines: [veg.lines[0]!, { ...veg.lines[1]!, price_total_minor: '308000' }] };
+
 describe('[08 #80; E5-16, E5-17] Deliveries, and an amount added later', () => {
   it('the row says how many; the page shows them; adding an amount says what the cost is now', async () => {
     const cost = (minor: string) => ({ unit_cost_micro: '1', source: 'mwa', display_per: { unit: 'kg', minor } });
@@ -206,6 +209,12 @@ describe('[08 #80; E5-16, E5-17] Deliveries, and an amount added later', () => {
     await press('Take it out');
     expect(hub.sent('price')).toEqual([{ event_id: 'RVEG', seen_price_event_id: null, lines: [{ line_no: 1, price_total_minor: null }], note: 'wrong delivery' }]);
     expect($('.inv__settled')!.textContent).toBe("Saved. Today's cost does not change.");
+  });
+
+  it('a typed bill total stays when only the rounding changed under it', () => {
+    const typed = { ...goodsOfReceipt(veg), total: '5,100' };
+    expect(afterChange(typed, veg, { ...veg, rounded: true }).total).toBe('5,100');
+    expect(afterChange(goodsOfReceipt(priced2), priced2, { ...priced2, rounded: true })).toMatchObject({ total: '5,000', rounded: '0' });
   });
 
   it('someone else added an amount: read again; what was typed on the other lines stays', async () => {
@@ -291,6 +300,23 @@ describe('[08 #80; E5-18] a corrected receipt keeps its amounts', () => {
       { event_id: 'RVEG', note: 'typed wrong', replacement: { lines: [{ stock_item_id: 'TOMATO', unit_name: 'kg', qty_num: 10, qty_den: 1, price_total_minor: '192000', from_line_no: 1 }], bill_total_minor: '192000', seen_price_event_id: null, confirm_price_removed: true } },
     ]);
   });
+  it('a correction stored before the update does not know its receipt: a question of the hub opens the Undo again', async () => {
+    const wrong = refused(422, 'INVENTORY_LARGE_PRICE', { line_no: 1, stock_item_id: 'CHICKEN', display_per: { unit: 'kg', minor: '1' }, reference: { kind: 'set_price', display_per: { unit: 'kg', minor: '2' } } });
+    const hub = fakeHub({ day: [ok(own)], receipt: [ok({ total: 1, receipts: [priced], next_cursor: null })], reverse: [lost, wrong] });
+    await open(hub);
+    await press('Save');
+    const key = 'pos.inventory.entry.B1';
+    const e = JSON.parse(window.localStorage.getItem(key)!) as { draft: { form: { receipt?: unknown } } };
+    delete e.draft.form.receipt;
+    window.localStorage.setItem(key, JSON.stringify(e));
+    m!.unmount();
+    m = null;
+    await render(hub.api);
+    await press('Try again');
+    expect(dialog()).toContain('Tomatoes 12000 g');
+    expect(field('undo-note').value).toBe('typed wrong');
+    expect(btn('Enter the correct amount')).toBeDefined();
+  });
   it('the receipt cannot be read: said, and Undo alone still works', async () => {
     const hub = fakeHub({ day: [ok(own)], receipt: [lost] });
     await open(hub);
@@ -313,6 +339,18 @@ describe('[08 #80; E5-19] Close sheet', () => {
     m!.click($('.inv-bar__back'));
     await flush();
     expect($('.inv__nobill')).not.toBeNull();
+  });
+  it('more than one page of deliveries without an amount: tonight\'s is named too', async () => {
+    const old = receipt({ event_id: 'ROLD', lines: [receiptLine({ stock_item_id: 'FLOUR', name: 'Flour' })] });
+    const hub = fakeHub({ day: [ok(day({ day_state: 'closed' }))] });
+    const api: InventoryApi = { ...hub.api, receipts: (q) => ('cursor' in q ? hub.api.receipts(q).then(() => ok({ total: 51, receipts: [chicken90], next_cursor: null })) : Promise.resolve(ok({ total: 51, receipts: [old], next_cursor: 'C2' }))) };
+    await render(api, me(MANAGER));
+    expect(hub.sent('receipts'), 'the home needs only the number').toEqual([]);
+    m!.click($('.inv__closeopen'));
+    await flush();
+    await flush();
+    expect(hub.sent('receipts')).toEqual([{ show: 'missing', limit: 50, cursor: 'C2' }]);
+    expect($('.inv__nobill')!.textContent).toContain('No bill amount: Chicken 90 kg (9 Dec).');
   });
 });
 
@@ -337,6 +375,30 @@ describe('[08 #80; E5-20] the refused delivery: only its bill', () => {
     expect($('.inv__settled')!.textContent).toBe('Bill saved for 9 Dec.');
     expect($('[data-refused]')).toBeNull();
     expect(window.localStorage.getItem('pos.inventory.refused.B1')).toBeNull();
+  });
+  it('the bill opened over a half-typed amount: the amount is there again afterwards', async () => {
+    window.localStorage.setItem('pos.inventory.refused.B1', JSON.stringify(notice));
+    await render(fakeHub({ day: [ok(night(true))], receipts: [missing(chicken90)] }).api);
+    await press('1 delivery has no bill amount');
+    await press('Add amount');
+    type('price.0', '64,800');
+    await press(button);
+    expect(field('price.0').value).toBe('14,000');
+    await press('Cancel');
+    await press('Add amount');
+    expect(field('price.0').value).toBe('64,800');
+  });
+  it('the bill opened over a correction: it is in front, and the correction is kept', async () => {
+    window.localStorage.setItem('pos.inventory.refused.B1', JSON.stringify(notice));
+    await render(fakeHub({ day: [ok(night(true))], receipts: [missing(veg)], receipt: [ok({ total: 1, receipts: [priced2], next_cursor: null })] }).api);
+    await press('1 delivery has no bill amount');
+    await press('Undo', '[data-receipt]');
+    type('undo-note', 'typed wrong');
+    await press('Enter the correct amount');
+    type('qty.0', '10');
+    await press(button);
+    expect(m!.text()).toContain('These items are already in the count');
+    expect(field('qty.0').value).toBe('20');
   });
   it('not counted that night, or no right to receive: no button', async () => {
     window.localStorage.setItem('pos.inventory.refused.B1', JSON.stringify(notice));

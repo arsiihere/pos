@@ -159,7 +159,8 @@ export function goodsOfReceipt(r: ReceiptWire): { supplier: string; lines: Line[
 export function afterChange<G extends { lines: Line[]; total?: string | undefined; rounded?: string | undefined }>(g: G, was: ReceiptWire, now: ReceiptWire): G {
   const fresh = goodsOfReceipt(now);
   const stored = (r: ReceiptWire, no: number | undefined) => r.lines.find((l) => l.line_no === no)?.price_total_minor ?? null;
-  const moved = was.bill_total_minor !== now.bill_total_minor || was.rounded !== now.rounded;
+  // a total the person typed over stays; the seller's rounding belongs to the stored one
+  const moved = was.bill_total_minor !== now.bill_total_minor || (was.rounded !== now.rounded && g.total === goodsOfReceipt(was).total);
   return {
     ...g,
     lines: g.lines.map((l) => (l.from === undefined || stored(was, l.from) === stored(now, l.from) ? l : { ...l, rate: '', price: fresh.lines.find((x) => x.from === l.from)?.price ?? '' })),

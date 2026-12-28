@@ -392,14 +392,24 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
   // E5-16: the deliveries without an amount, read with the day; a failed read = the row without a number
   const [missing, setMissing] = useState<{ total: number; receipts: ReceiptWire[] } | null>(null);
   const loaded = load.status;
+  const closing = closePage !== null;
   useEffect(() => {
     if (loaded === 'loading') return;
     let on = true;
-    void api.receipts({ show: 'missing', limit: 50 }).then((r) => on && setMissing(r.ok ? r.data : null));
+    const next = async (cursor: string | null, before: ReceiptWire[]): Promise<void> => {
+      const r = await api.receipts({ show: 'missing', limit: 50, ...(cursor !== null && { cursor }) });
+      if (!on) return;
+      if (!r.ok) return before.length === 0 ? setMissing(null) : undefined;
+      const receipts = [...before, ...r.data.receipts];
+      setMissing({ total: r.data.total, receipts });
+      // E5-19: Close names tonight's deliveries, wherever they stand in the list
+      if (closing && r.data.next_cursor !== null) await next(r.data.next_cursor, receipts);
+    };
+    void next(null, []);
     return () => {
       on = false;
     };
-  }, [api, view, loaded, dlTick]);
+  }, [api, view, loaded, dlTick, closing]);
 
   /** a day read beside the shown one: the same day → the page shows it too (S1a-9, one read) */
   const seen = (x: InventoryDayResponse) => {
@@ -616,6 +626,11 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
       setClosePage(null);
       setDlOpen(false);
     }
+    // E5-18: a receipt's correction from before v1.4.8 does not know its receipt: the Undo opens again without it
+    if (f.kind === 'undo' && f.correct?.kind === 'receive' && f.receipt === undefined) {
+      putBack({ ...f, correct: null }, staffId, keyNow.current ?? '');
+      return setFormMsg({ text: refusalText(f, error), at: null, was: null });
+    }
     putBack(f, staffId, keyNow.current ?? '');
     const receipt = f.kind === 'price' || f.kind === 'undo' ? f.receipt : undefined;
     const again = (word: string) => () => {
@@ -735,7 +750,12 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
     delete goods.day;
     delete goods.sent;
     const f: BillForm = { kind: 'bill', of: r.command_id, night: r.day, items, goods };
-    setBills((d) => ({ ...d, form: (d.kept[keptKey(f)] as BillForm | undefined) ?? f, kept: omit(d.kept, keptKey(f)) }));
+    // S1a-4: what is open under the card is kept, and the bill stands in front of it
+    if (undo !== null) leaveUndo(undo, true);
+    setBills((d) => {
+      const kept = d.form === null ? d.kept : keepBill(d, d.form);
+      return { ...d, form: (kept[keptKey(f)] as BillForm | undefined) ?? f, kept: omit(kept, keptKey(f)) };
+    });
   };
   const billOf = bills.form?.kind === 'bill' ? bills.form.of : sendingForm?.kind === 'bill' ? sendingForm.of : null;
   const slot = {
