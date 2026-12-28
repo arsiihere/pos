@@ -28,6 +28,18 @@ Method: `docs/plans/08e-loop.md`. Lane `lane-05/inventory-08e`. The lead writes 
 
 Not checked before QA: print on real paper, `test:perf` (pilot PC only), the owner app against a real hub and cloud together. One change against picture 41: one's own payments of the shift stand under "Paid", so that the guests' bills stay in sight.
 
+## Phase 7A: the kit and the bugs (written by the fixer)
+
+- **KIT READY, 2026-12-29, tested commit `ae07264d2`.** New bugs are P7-01, …, new decisions start at D-10.
+- **The update on Phase 6's data** (`b3e53ece2` to `ae07264d2`, the cloud first with migration 0040, then the hubs with 0053). Before it the old hub got petty cash in and out, one petty cash request that waited, and two deliveries with a typed name. Compared to the last digit, before and after: every sheet and day, Live stock, today's cost, moves and counts, prices, recipes and settings, 6 shifts, the petty cash, 5 closed Z, the X, the open drawer (Rs 47,650) and every cloud day document: all the same. Nobody owed anything. New: empty supplier tables, two empty columns in petty cash, `manage-suppliers` in the cloud's roles.
+- After the update the waiting request was approved (the drawer moved by its amount), and the amount written to an old delivery made no line on anybody's page.
+- **A new hub with the old cloud for four minutes:** a new supplier, a delivery and a payment made in that time all reached the owner app after the cloud's update, each once. While the cloud was old, it stored no day document either (its last one stayed the one from before): the order "cloud first" matters.
+- **The data:** 18 suppliers in Gulberg and 2 in Johar Town, every kind of `08e-prompt-fixer.md` step 1; the first two days run on the hub of Phase 6 and are then updated, as in a real branch. My own paper, written by hand, against the tablet and the owner app: 182 of 182 the same (each row, balance, open bill, late or not, advance). The drawer holds Rs 60,000.
+- **Paper:** the kit has a report printer whose paper stands as a picture on a page; the statement in English and Urdu and three day reports came out, and the day reports agree with my sums.
+- **For the lead, a step for the release, no bug of the screens:** in the order "cloud, then hub" the old hub reads the new roles once, skips `manage-suppliers` as an unknown right and keeps the version number, so after its own update it still does not have it (seen on the kit; 01b §5.1c says the same of `hand-over-unpaid`). The Suppliers screen gives the right to everyone who signs in there, so the work goes on. But a "Never allow: Manage suppliers" set between the two updates would be lost in the same way, until the next change of a person or role. For the runbook: after the hub's update save any change under People, and set "Never allow" only after it.
+- **From QA at the end of Phase 6, for the lead, no bug of Phase 6:** when the owner answers a price a minute for some minutes, "Branches and settings" says "The hub checks in but hasn't taken the latest changes. Call support if this stays.", though the hub took every one (01b).
+- No bug and no decision open.
+
 ## Phase 6: DONE list
 
 | # | Needs | State | Proof |
