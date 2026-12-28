@@ -189,6 +189,12 @@ test('[08 #82; E5-19, E5-17] Close names what came without an amount; the sheet 
     await expect(page.locator('.inv__nobill')).toContainText('Chicken 90 kg');
   });
   await page.locator('.inv__closeopen').click();
+  // QA P5-10, picture 29: on the phone the button stands under the text, both over the full width
+  await on.sizeTo(page, SIZES.phone);
+  const [words, add] = await Promise.all([page.locator('.inv__nobill > div').boundingBox(), page.locator('.inv__nobill button').boundingBox()]);
+  expect(add!.y).toBeGreaterThanOrEqual(words!.y + words!.height);
+  expect(add!.width).toBeGreaterThan(300);
+  await on.sizeTo(page, SIZES.tablet);
   await page.locator('.inv__nobill button').click();
   await expect(page.locator('.inv-form h2')).toContainText('Al-Karim Poultry');
   await page.locator('.inv-bar__back').click();
