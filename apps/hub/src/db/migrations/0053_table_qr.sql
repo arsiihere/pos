@@ -22,10 +22,16 @@ CREATE UNIQUE INDEX qr_visits_seating ON qr_visits (seating_id) WHERE state = 'S
 CREATE UNIQUE INDEX qr_visits_table ON qr_visits (table_id) WHERE state = 'CHOOSING';     -- V-2; join
 CREATE TABLE qr_parties (                -- V-8a, V-6; a seating without a row is party 1
   seating_id     TEXT PRIMARY KEY,
-  party_no       INTEGER NOT NULL,
-  awaiting_clean INTEGER NOT NULL DEFAULT 0
+  party_no       INTEGER NOT NULL
 );
-CREATE TABLE qr_bills (                  -- which parties a bill belongs to (V-8b); two rows or more after a join
+CREATE TABLE qr_party_joins (            -- V-6: after a join of tables the old parties also read the joined party's bills
+  seating_id      TEXT NOT NULL,
+  party_no        INTEGER NOT NULL,
+  into_seating_id TEXT NOT NULL,
+  into_party_no   INTEGER NOT NULL,
+  PRIMARY KEY (seating_id, party_no)
+);
+CREATE TABLE qr_bills (                  -- which parties a bill belongs to (V-8b)
   bill_id         TEXT NOT NULL,
   seating_id      TEXT NOT NULL,
   party_no        INTEGER NOT NULL,

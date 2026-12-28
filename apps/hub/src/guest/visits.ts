@@ -86,13 +86,30 @@ interface PartyBills {
   last_closed_at: number | null;
 }
 
+/** V-6: the party, and every party it was joined into since (a chain: each join of tables adds one step). */
+const PARTIES = `WITH RECURSIVE parties (seating_id, party_no) AS (
+    SELECT @seating_id, @party_no
+    UNION
+    SELECT j.into_seating_id, j.into_party_no FROM parties p JOIN qr_party_joins j ON j.seating_id = p.seating_id AND j.party_no = p.party_no)`;
+
+/** V-8b: the bills a party may read, oldest first; a bill that was joined into another is gone (05 §3.9). */
+export const billIdsOfParty = (db: Db, seating_id: string, party_no: number): string[] =>
+  db
+    .prepare(
+      `${PARTIES} SELECT b.bill_id FROM bills b WHERE b.absorbed_into IS NULL
+          AND b.bill_id IN (SELECT q.bill_id FROM parties p JOIN qr_bills q ON q.seating_id = p.seating_id AND q.party_no = p.party_no)
+        ORDER BY b.opened_at, b.bill_id`,
+    )
+    .pluck()
+    .all({ seating_id, party_no }) as string[];
+
 /** V-8b: what is known of a party's own bills. `paid` = closed as paid at least once (never only "closed empty", K-8). */
 export const partyBills = (db: Db, seating_id: string, party_no: number): PartyBills =>
   db
     .prepare(
       `SELECT COUNT(*) AS bills, COALESCE(SUM(b.state <> 'closed'), 0) AS open,
               COALESCE(SUM(EXISTS (SELECT 1 FROM invoices i WHERE i.bill_id = q.bill_id)), 0) AS paid, MAX(q.last_closed_at) AS last_closed_at
-         FROM qr_bills q JOIN bills b ON b.bill_id = q.bill_id WHERE q.seating_id = ? AND q.party_no = ?`,
+         FROM qr_bills q JOIN bills b ON b.bill_id = q.bill_id AND b.absorbed_into IS NULL WHERE q.seating_id = ? AND q.party_no = ?`,
     )
     .get(seating_id, party_no) as PartyBills;
 
@@ -255,3 +272,13 @@ function isPartyBill(db: Db, bill_id: string, seating_id: string, party_no: numb
 
 const paused = (db: Db, table_ids: string[]): boolean =>
   db.prepare('SELECT 1 FROM qr_pauses WHERE table_id IN (SELECT value FROM json_each(?)) LIMIT 1').get(JSON.stringify(table_ids)) !== undefined;
+
+/** A CHOOSING visit becomes the party's (V-4 "same guests", §6.3 step 6). In the transaction that opens the seating, before its folds run. */
+export function seatVisit(db: Db, visit_id: string, seating: { seating_id: string; primary_table_id: string }): void {
+  db.prepare(`UPDATE qr_visits SET state = 'SEATED', seating_id = ?, table_id = ?, party_no = ? WHERE visit_id = ? AND state = 'CHOOSING'`).run(
+    seating.seating_id,
+    seating.primary_table_id,
+    partyNoOf(db, seating.seating_id),
+    visit_id,
+  );
+}

@@ -19,7 +19,7 @@ Built on `qr/02q-phase-2` (owner, 29 Dec 2026: go on while Phase 1 is in QA), me
 | Task | State |
 |---|---|
 | 6. Migration 0053, codes, scan, "Are you together?", names | done, except V-9b (the timeout: with task 12, it needs to know who has the page open) and V-4's question on the tablet |
-| 7. Parties, bills, folds, repair | next: a paid or cleaned table must end its visit before QA scans (taken from Phase 3) |
+| 7. Parties, bills, folds, repair (taken from Phase 3: a paid or cleaned table must end its visit before QA scans) | done. T-3b runs the real commands with random staff and guests; it found that a table with an old bill open for corrections let a new party's bill reach the old phones: spec row B-3. 700 seeds clean, 13 kept |
 | 8, 11, 12, 17 | – |
 
 Migration number 0053 is free today; whoever merges second takes the next one.

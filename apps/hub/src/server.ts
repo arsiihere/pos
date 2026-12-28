@@ -289,7 +289,7 @@ export function buildHubServer(deps: HubDeps, options: BuildHubOptions = {}): Fa
   registerAppUpdateRoutes(app, deps);
   registerAlerts(app, deps);
   registerTables(app, deps);
-  registerGuest(app); // 02q §6.4
+  registerGuest(app, deps); // 02q §3.2, §6.4
   registerOrders(app, deps);
   registerDeliveryCommands(app); // ⚠️ 12 v1.4 §6.1: the delivery commands
   registerDeliveryBoardQuery(app); // ⚠️ 12 v1.4 Q1 (task 8)
