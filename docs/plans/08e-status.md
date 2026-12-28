@@ -32,6 +32,13 @@ Method: `docs/plans/08e-loop.md`. Lane `lane-05/inventory-08e`. The lead writes 
 - **The data:** 24 deliveries, 8 with an amount missing: every kind of `08e-prompt-fixer.md` step 1. The fixer's own sum of today's cost equals the hub's for 6 items, and for 3 of them also after a late amount.
 - **Proved by taps in the kit:** 24 of 24: the row and both tabs, a late amount, a lost answer of it (one entry), a closed sheet that stays, "Sure?" on a rate, the refused delivery with and without the button. 5 of 5: a person who may not receive, and an amount with no day open.
 - Kit only (class C, done): "Lose the next answer" did not know the new command; it does now.
+- **First push of fixes, 2026-12-28: P5-01 to P5-06, all class A, all MINOR**, a failing test first for each. No decision open.
+  - P5-01 "Type the amount or the bill total." goes when any amount, rate or the total is typed (E5-14, E5-17).
+  - P5-02 Back and Save from "All" return to "All", as far as it was open; Back at the card one came from, Save at the green line on top (E5-16, E5-17).
+  - P5-03 "No rate: Bay leaves." without "The others make ..." when no other item has an amount; one new text, its Urdu to confirm (E5-14).
+  - P5-04 The box of a bill total stays while another total is typed, also with one item left (E5-14, E5-18).
+  - P5-05 An amount stays in one piece with its "Rs" and its unit, in the saved line and the questions (E5-15, E5-17).
+  - P5-06 A long item name is whole beside its rate on 800 x 1280; "Change" goes under it (E5-13).
 
 ## Phase 4: DONE list
 
