@@ -46,6 +46,7 @@ const DEFAULTS = {
   pass_vibrate: true,
   pass_sound: false,
   inventory_count_at_close: 'warn', // 08 v1.4.7 E4-1 (01a A-5): 0038's default
+  receipt_price_alert_bp: 500, // ⚠️ 08 v1.4.9 E6-6
 };
 const RANGES: Array<[string, number, number]> = [
   ['weight_dine_in_pct', 10, 1000],
@@ -246,7 +247,8 @@ describe('GET / PATCH /v1/admin/branches/:branch_id/settings: engine fields (01b
   it('[01b B-6; 03b §4.5 B-2] the fields are exactly engine_settings of BranchConfigSnapshotSchemaV4 (served_estimate_ms, ready_window_ms, kds_offline_ms included)', () => {
     // [08c B-1] (AD-20): comp_reason_chip_kinds is on both the snapshot schema and the settings wire
     const snapshotKeys = Object.keys(BranchConfigSnapshotSchemaV4.shape.engine_settings.shape);
-    expect(Object.keys(DEFAULTS).sort()).toEqual(snapshotKeys.sort());
+    // ⚠️ 08 v1.4.9 E6-6 (A-3): receipt_price_alert_bp is the cloud's own setting, never in the hub's snapshot
+    expect(Object.keys(DEFAULTS).sort()).toEqual([...snapshotKeys, 'receipt_price_alert_bp'].sort());
   });
 
   it('[01b B-6] a missing settings row on read is an error, not a default', async () => {
@@ -534,8 +536,9 @@ describe('GET / PATCH /v1/admin/branches/:branch_id/settings: engine fields (01b
     const snapshot = BranchConfigSnapshotSchemaV4.parse(next.json().data.config.snapshot);
     expect(snapshot.config_version).toBe(held + 1);
     // [08c A-1] the snapshot's engine_settings carries comp_reason_chip_kinds, as the settings wire does
+    const { receipt_price_alert_bp: _cloudOnly, ...HUB_DEFAULTS } = DEFAULTS; // ⚠️ 08 v1.4.9 E6-6
     expect(snapshot.engine_settings).toEqual({
-      ...DEFAULTS,
+      ...HUB_DEFAULTS,
       served_estimate_ms: null,
       ready_window_ms: 60_000, // 03b A-1
       kds_offline_ms: 30_000, // 03b A-1

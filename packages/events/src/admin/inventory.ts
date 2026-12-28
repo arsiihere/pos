@@ -55,11 +55,13 @@ export const ItemPriceWire = z.object({
 export type ItemPriceWire = z.infer<typeof ItemPriceWire>;
 
 // §5.3: display only, never stored or reused in a calculation; below_one_minor → "< Rs 0.01" (m-1)
+export const DisplayPerWire = z.object({ unit: z.enum(['kg', 'l', 'piece']), minor: DecimalString, below_one_minor: z.boolean() });
+export type DisplayPerWire = z.infer<typeof DisplayPerWire>;
 export const MenuCostWire = z.object({
   branch_id: z.string().nullable(),
   price_id: z.string(),
   per_stock_unit: z.object({ num: DecimalString, den: DecimalString }),
-  display_per: z.object({ unit: z.enum(['kg', 'l', 'piece']), minor: DecimalString, below_one_minor: z.boolean() }),
+  display_per: DisplayPerWire,
 });
 export type MenuCostWire = z.infer<typeof MenuCostWire>;
 
@@ -100,6 +102,10 @@ export const StockItemListResponse = z.object({
 
 // ---------------------------------------------------------------------------------------------- §6.4 detail
 
+/** ⚠️ 08 v1.4.9 E6-8: a branch's own rate that an every-branch price does not reach: the rate in force and the latest end of its rates. */
+export const BranchRateWire = z.object({ branch_id: z.string(), branch_name: z.string(), display_per: DisplayPerWire, valid_until_at: z.number() });
+export type BranchRateWire = z.infer<typeof BranchRateWire>;
+
 export const InventoryDetailQuery = z.object({ branch_id: Id.optional() });
 
 export const BuiltinUnitWire = z.object({ unit_name: z.string(), base: Unit, num: z.number().int(), den: z.number().int() });
@@ -112,6 +118,8 @@ export const InventoryDetailResponse = z.object({
     units: z.array(ItemUnitWire),
     prices: z.array(ItemPriceWire),
     menu_cost: MenuCostWire.nullable(),
+    // ⚠️ 08 v1.4.9 E6-8: the branches an every-branch price does not reach now; [] without the tenant right
+    branch_rates: z.array(BranchRateWire),
     yields: z.array(YieldProfileWire),
     active_yield: YieldProfileWire.nullable(),
   }),

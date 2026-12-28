@@ -178,6 +178,12 @@ export const ROUTE_CASES: Record<string, (ids: BIds) => { url: string; payload?:
   'POST /v1/admin/recipes/:recipe_id/publish': (ids) => ({ url: `/v1/admin/recipes/${ids.recipeId}/publish`, payload: { expected_version: 'stale' } }), // 08b §6.5 (AD-2)
   'PATCH /v1/admin/recipes/:recipe_id': (ids) => ({ url: `/v1/admin/recipes/${ids.recipeId}`, payload: { expected_version: 'stale', archived: true } }), // 08b §6.6 (AD-2)
   // 08c §6.8 (C11a)
+  // 08 v1.4.9 §3.7: tenant B's branch → 404 before any statement
+  'GET /v1/admin/delivery-prices': (ids) => ({ url: `/v1/admin/delivery-prices?branch_id=${ids.branchId}` }),
+  'PUT /v1/admin/delivery-prices/keep': (ids) => ({
+    url: '/v1/admin/delivery-prices/keep',
+    payload: { branch_id: ids.branchId, stock_item_id: ids.stockItemId, receipt_event_id: 'E1', line_no: 1, amount_minor: '1', price_id: null },
+  }),
   'GET /v1/admin/meal-people': () => ({ url: '/v1/admin/meal-people' }),
   'POST /v1/admin/meal-people': () => ({ url: '/v1/admin/meal-people', payload: { name: 'Abbu', phone: '+923001234567' } }),
   'PATCH /v1/admin/meal-people/:meal_person_id': (ids) => ({ url: `/v1/admin/meal-people/${ids.mealPersonId}`, payload: { archived: true } }),

@@ -34,7 +34,8 @@ export type AuditEntity =
   | 'delivery_settings'
   | 'delivery_areas'
   | 'delivery_charge_rules'
-  | 'delivery_charge_item';
+  | 'delivery_charge_item'
+  | 'delivery_price_keep'; // 08 v1.4.9 A-3 (0039; entity id = stock_item_id)
 export type AuditAction =
   | 'create'
   | 'update'
