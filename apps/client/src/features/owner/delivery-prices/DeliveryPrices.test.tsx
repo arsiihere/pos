@@ -91,7 +91,11 @@ describe('08 v1.4.9 E6-15 – E6-19 Delivery prices', () => {
     expect(await text({ items: [item({ kept: true }), item({ stock_item_id: 'B', kept: true })] })).toBe('Nothing needs your answer. You kept your price on 2 items.');
     m.unmount(); m = mount();
     expect(await text({ alert_bp: 0, items: [item({ ask: null })] })).toBe('Questions are off for this branch. Open the setting');
-    expect(m.container.querySelector('[data-state] a')?.getAttribute('href')).toBe(`#/branches/${B1}`);
+    // QA P6-08: the branch's settings page itself (E6-20), not the branch; in the app's own link style
+    const way = m.container.querySelector('[data-state] a')!;
+    expect(way.getAttribute('href')).toBe(`#/branches/${B1}/settings`);
+    expect(matchOwnerRoute(way.getAttribute('href')!.slice(1))).toEqual({ name: 'branch_settings', id: B1 });
+    expect(way.className).toBe('pos-link');
     m.unmount(); m = mount();
     expect(await text({ as_of: null, items: [] })).toBe('No delivery prices from this branch yet.');
     expect(m.container.querySelector('[data-part]')).toBeNull();

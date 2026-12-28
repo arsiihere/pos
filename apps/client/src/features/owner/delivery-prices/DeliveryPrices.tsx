@@ -165,7 +165,7 @@ function NothingToAsk({ data }: { data: DeliveryPricesData }) {
   if (data.alert_bp === 0) {
     return (
       <p className="pos-note" data-state="off">
-        {t('dp.off')} <a href={`#/branches/${encodeURIComponent(data.branch_id)}`}>{t('dp.off_open')}</a>
+        {t('dp.off')} <a className="pos-link" href={`#/branches/${encodeURIComponent(data.branch_id)}/settings`}>{t('dp.off_open')}</a>
       </p>
     );
   }
