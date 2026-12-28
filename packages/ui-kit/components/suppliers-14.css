@@ -117,3 +117,8 @@
   .kh-seg.is-3 label { gap: 6px; padding-inline: 6px; }
   .kh-two .kh-in { padding-inline: 8px; font-size: 16px; }
 }
+/* P-21 (picture 41): the Cash desk's rail */
+.kh.kh-desk { gap: 0; padding-block-end: 8px; }
+.kh-desk .kh-li { align-items: center; }
+.kh-desk .kh-li > .btn { min-block-size: 56px; }
+.kh-desk__bill { display: block; }

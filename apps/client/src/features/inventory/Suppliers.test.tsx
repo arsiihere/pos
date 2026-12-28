@@ -133,7 +133,7 @@ describe('[14 P-19] Receive: whose delivery, and how it is paid', () => {
 describe('[14 P-19, P-22] "Pay from the counter": the same tap pays when it can', () => {
   const saved = ok({ grn_id: 'G', lines: [], bill_id: 'B1', seen_seq: 7 });
   const toPay = (waiting: unknown = null) =>
-    ok({ limit_minor: 1_000_000, suppliers: [{ supplier_id: 'DAIRY', name: 'City Dairy', balance_minor: 1_700_000, seen_seq: 7, bills: [{ bill_id: 'B1', date: '2026-12-09', open_minor: 1_700_000 }], waiting, used_minor: 0 }] });
+    ok({ today: '2026-12-09', limit_minor: 1_000_000, suppliers: [{ supplier_id: 'DAIRY', name: 'City Dairy', balance_minor: 1_700_000, seen_seq: 7, bills: [{ bill_id: 'B1', kind: 'delivery', date: '2026-12-09', amount_minor: 2_200_000, open_minor: 1_700_000, advance_minor: 500_000 }], waiting, used_minor: 0 }] });
   const run = async (hub: ReturnType<typeof fakeHub>, perms: Record<string, Resolution>) => {
     await render(hub.api, perms);
     await flourFrom('DAIRY', '22,000');

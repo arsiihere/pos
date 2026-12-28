@@ -97,6 +97,13 @@ describe('receiving (P-19, P-15, P-14)', () => {
     expect(suppliers).toMatchObject([{ supplier_id: 'A', name: 'Karim Meat', bills: [{ open_minor: 4_000 }] }]);
   });
 
+  it('[P-21] the Cash desk hears what an advance already covers of a marked bill', async () => {
+    await good(owner('A', 5_000, { confirm_advance: true }));
+    await good(goods(9_500, { supplier_id: 'A', settle: 'counter' }));
+    const r = await get<SuppliersToPayResponse>('suppliers-to-pay');
+    expect(r.suppliers).toMatchObject([{ balance_minor: 4_500, bills: [{ kind: 'delivery', date: r.today, amount_minor: 9_500, open_minor: 4_500, advance_minor: 5_000 }] }]);
+  });
+
   it('owner paid: an advance they hold comes off first', async () => {
     await good(owner('A', 2_000, { confirm_advance: true }));
     await good(goods(5_000, { supplier_id: 'A', settle: 'owner', note: 'x' }));

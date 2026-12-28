@@ -40,7 +40,7 @@ interface Labelled {
   request_label_key?: string | null | undefined;
   answers?: readonly string[] | null | undefined;
   /** ⚠️ 05 v1.0.57 P9–P11: a money request's facts read now (requests-to-answer `money`) */
-  money?: { direction?: 'in' | 'out' | 'advance' | 'drop' | undefined; drawer_minor?: number | undefined; replaces?: { kind: 'amount' | 'percent'; value: number } | undefined } | undefined;
+  money?: { direction?: 'in' | 'out' | 'advance' | 'drop' | undefined; drawer_minor?: number | undefined; replaces?: { kind: 'amount' | 'percent'; value: number } | undefined; /** ⚠️ 14 v0.3 P-24 */ supplier?: { name: string; owed_minor: number; bills: Array<{ kind: 'delivery' | 'bill' | 'opening'; date: string; amount_minor: number }> } | undefined } | undefined;
 }
 
 const isKey = (key: string): key is MessageKey => key in en;
@@ -180,10 +180,18 @@ export function cardAmountText(amount: number, card: { kind_label_key: string } 
  */
 function pettyText(a: Labelled, level: 'card' | 'lock'): string | null {
   const c = level === 'card' ? a.card : undefined;
+  const supplier = c === undefined ? null : supplierTitle(a);
+  if (supplier !== null) return [supplier, a.money!.supplier!.name, c?.details?.amount === undefined ? null : amountText(c.details.amount)].filter((x) => x !== null).join(' · ');
   const dir = a.money?.direction;
   if (c === undefined || !c.kind_label_key.startsWith('alert.petty_cash.') || (dir !== 'in' && dir !== 'out')) return null;
   const d = c.details;
   return fillLine(t(dir === 'in' ? 'alert.petty_cash.in_card' : 'alert.petty_cash.out_card'), { name: c.requester_name ?? null, amount: d?.amount === undefined ? null : amountText(d.amount) });
+}
+
+/** ⚠️ 14 v0.3 P-24 (picture 42): a supplier's payment, or money back from one; null = another request, or a lock text */
+export function supplierTitle(a: Pick<Labelled, 'money'>): string | null {
+  if (a.money?.supplier === undefined) return null;
+  return t(a.money.direction === 'in' ? 'kh.card.in' : 'kh.card.out');
 }
 
 /** ⚠️ 05 v1.0.57 P9 (R6-11): a discount request on a bill that has one says what it replaces ("Replaces the Rs 500 discount"). */
@@ -266,7 +274,7 @@ export function titleText(row: Labelled): string {
   const level = a.card !== undefined ? 'card' : 'lock';
   const display: AlertLock = level === 'card' && a.card !== undefined ? a.card : a.lock;
   if (compTakeaway(a, display)) return compCustomerText(display);
-  const advance = advanceText(a, level) ?? dropText(a, level);
+  const advance = advanceText(a, level) ?? dropText(a, level) ?? (level === 'card' ? supplierTitle(a) : null);
   if (advance !== null) return advance;
   const result = resultText(a, a.lock);
   if (result !== null) return result;

@@ -1,3 +1,4 @@
+import { supplierDayRows } from '../../suppliers/day-rows';
 import { useCallback, useEffect, useState } from 'react';
 import { t } from '../../../i18n';
 import { fill } from '../../../i18n/en';
@@ -281,6 +282,29 @@ export function TodaySoFar(p: ReportProps) {
               </div>
             )}
           </div>
+          {/* ⚠️ 14 v0.3 P-46 (picture 42): the suppliers' part, as on the X */}
+          {v.suppliers !== undefined && (
+            <div className="dk-card" data-today-suppliers="">
+              <h2>
+                <Ico n="cash" />
+                {t('kh.day.title')}
+              </h2>
+              {supplierDayRows(v.suppliers).map((x) => (
+                <div key={x.k} className={`dk-kv dk-kv--sup${x.change === true ? ' is-change' : ''}`} data-supplier-day={x.k}>
+                  <div>
+                    {x.text}
+                    {x.sub !== undefined && (
+                      <div>
+                        <small>{x.sub}</small>
+                      </div>
+                    )}
+                  </div>
+                  {/* "8,900 → 9,000" reads in the language's own direction, so never the left-to-right figure class */}
+                  <span className={x.change === true ? undefined : 'money num'}>{x.change === true ? <b>{x.amount}</b> : x.amount}</span>
+                </div>
+              ))}
+            </div>
+          )}
           {/* ⚠️ 12 v1.6 (QA 2026-12-21, R3-19 (3)): the X's Riders here too, as the Reports screen and the paper (05 DZ-4) */}
           {v.riders !== undefined && (
             <div className="dk-card" data-today-riders="">

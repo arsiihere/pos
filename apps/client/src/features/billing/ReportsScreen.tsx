@@ -1,3 +1,4 @@
+import { supplierDayRows } from '../suppliers/day-rows';
 import type { ReportDocInput } from '@pos/domain';
 import { withShortDate } from '../../i18n/token-label';
 import { riderMoneyLines } from './rider-lines';
@@ -606,6 +607,17 @@ export function ReportBody({ report: r, names, offset, retry }: { report: Report
               <Row key={`a${i}`} k={t('billing.report.open_advances')} v={`${name(a.staff_id)} · ${amt(a.amount_minor)} · ${durationText(a.age_minutes)}`} />
             ))}
           </Card>
+          {/* ⚠️ 14 v0.3 P-46 (row M-2) */}
+          {r.suppliers !== undefined && (
+            <Card title={t('kh.day.title')} icon="wallet">
+              {supplierDayRows(r.suppliers).map((x) => (
+                <Row key={x.k} k={x.sub === undefined ? x.text : `${x.text} (${x.sub})`} v={x.amount}>
+                  {/* "8,900 → 9,000" reads in the language's own direction, never the left-to-right figure class */}
+                  {x.change === true ? <b>{x.amount}</b> : undefined}
+                </Row>
+              ))}
+            </Card>
+          )}
           <Card title={t('billing.report.cvr')} icon="bill">
             <Row k={t('billing.report.comps')} v={amt(r.comps.value_minor)} />
             {r.comps.voided_minor > 0 && <Row k={t('billing.report.comps_voided')} v={amt(r.comps.voided_minor)} />}

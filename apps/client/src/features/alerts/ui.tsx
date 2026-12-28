@@ -1,4 +1,4 @@
-import { itemQty } from './labels';
+import { itemQty, supplierTitle } from './labels';
 import { createContext, useContext, useEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
 import type { AlertFamily } from '@pos/domain';
 import type { AlertCard, AlertLinkTarget, AlertLock, RequestOutcome } from '@pos/events';
@@ -284,6 +284,8 @@ export interface RowLike extends Tagged {
   /** ⚠️ 01d v1.3.8 (Q10): why it closed (the frame's note) */
   close_note?: string | null | undefined;
   seen_by_me?: boolean | undefined;
+  /** ⚠️ 14 v0.3 P-24: read now (requests-to-answer) */
+  money?: Parameters<typeof supplierTitle>[0]['money'];
 }
 
 /** A request: it has answers, or is urgent (lock views carry no `answers`, AD-23). */
@@ -470,7 +472,7 @@ export function OpenCard({
   const table = readyTitle03b(row) !== null || servedTitle03b(row) !== null ? null : (tableOf(row) ?? bill);
   const shown = table !== null && table === bill && tableOf(row) === null ? title.split(' · ').filter((part) => part !== bill).join(' · ') || title : title;
   const amount = row.card?.details?.amount;
-  const det = detailLine(row.card, false);
+  const det = row.money?.supplier !== undefined ? <bdi>{row.money.supplier.name}</bdi> : detailLine(row.card, false);
   return (
     <article
       className={`ac c-${tone}${fresh ? ' is-new' : ''}${readOnly ? ' is-ro' : ''}`}

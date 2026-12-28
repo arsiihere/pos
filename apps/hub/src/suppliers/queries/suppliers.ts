@@ -104,19 +104,28 @@ export function suppliersOwed(ctx: QueryCtx): SuppliersOwedResponse {
 /** P-21, P-22: the marked bills with something open, and what waits. 5 statements. */
 export function suppliersToPay(ctx: QueryCtx): SuppliersToPayResponse {
   requireOneOf(ctx, ['record-petty-cash'], true);
-  const marked = new Set(ctx.db.prepare('SELECT bill_id FROM supplier_bills WHERE to_pay = 1 AND gone = 0 AND supplier_id IS NOT NULL').pluck().all() as string[]); // 1
+  type Kind = SuppliersToPayResponse['suppliers'][number]['bills'][number]['kind'];
+  const marked = new Map(ctx.db.prepare('SELECT bill_id, kind FROM supplier_bills WHERE to_pay = 1 AND gone = 0 AND supplier_id IS NOT NULL').raw().all() as Array<[string, Kind]>); // 1
   const waiting = waitingBySupplier(ctx); // 2
   const day = openDayId(ctx.db); // 3
   const names = new Map(supplierList(ctx.db, ctx.branchConfig).map((s) => [s.supplier_id, s.name])); // 4
   const lines = bySupplier(linesOf(ctx.db)); // 5
   const out: SuppliersToPayResponse['suppliers'] = [];
   for (const [supplier_id, own] of lines) {
-    const bills = settleBills(own).bills.flatMap((b) => (b.bill_id !== null && marked.has(b.bill_id) && isOpen(b) ? [{ bill_id: b.bill_id, date: b.date, open_minor: b.open_minor }] : []));
+    const settled = settleBills(own);
+    const at = (is: (l: HubSupplierLine) => boolean) => own.findIndex(is);
+    const bills = settled.bills.flatMap((b) => {
+      const kind = b.bill_id === null ? undefined : marked.get(b.bill_id);
+      if (b.bill_id === null || b.amount_minor === null || kind === undefined || !isOpen(b)) return [];
+      const made = at((l) => l.bill_id === b.bill_id);
+      const before = settled.paid.filter((p) => p.bill_id === b.bill_id && at((l) => l.entry_id === p.entry_id) < made);
+      return [{ bill_id: b.bill_id, kind, date: b.date, amount_minor: b.amount_minor, open_minor: b.open_minor, advance_minor: before.reduce((sum, p) => sum + p.amount_minor, 0) }];
+    });
     const waits = waiting.get(supplier_id) ?? null;
     if (bills.length === 0 && waits === null) continue;
     out.push({ supplier_id, name: names.get(supplier_id) ?? supplier_id, balance_minor: balanceOf(own), seen_seq: own.at(-1)!.seq, bills, waiting: waits, used_minor: usedToday(own, day) });
   }
-  return { limit_minor: counterLimit(), suppliers: out.sort((a, b) => a.name.localeCompare(b.name)) };
+  return { today: supplierToday(ctx.state.business_day, ctx.now), limit_minor: counterLimit(), suppliers: out.sort((a, b) => a.name.localeCompare(b.name)) };
 }
 
 const BILLS = `SELECT b.*, COALESCE(CASE WHEN r.already_counted = 1

@@ -41,7 +41,7 @@ const MONEY_NOW_COLUMN = `CASE a.kind
         'supplier_id', json_extract(a.values_json, '$.supplier_id'),
         'name', (SELECT s.name FROM suppliers_added s WHERE s.supplier_id = json_extract(a.values_json, '$.supplier_id')),
         'owed_minor', (SELECT COALESCE(SUM(l.debt_minor), 0) FROM supplier_lines l WHERE l.supplier_id = json_extract(a.values_json, '$.supplier_id')),
-        'bills', json((SELECT json_group_array(json_object('date', b.date, 'amount_minor', b.amount_minor - b.reduced_minor)) FROM supplier_bills b
+        'bills', json((SELECT json_group_array(json_object('kind', b.kind, 'date', b.date, 'amount_minor', b.amount_minor - b.reduced_minor)) FROM supplier_bills b
           WHERE b.gone = 0 AND b.amount_minor IS NOT NULL AND b.bill_id IN (SELECT value FROM json_each(a.values_json, '$.bill_ids'))))) END)
     WHEN 'discount' THEN (SELECT CASE WHEN b.discount_json IS NULL THEN NULL
         ELSE json_object('replaces', json_object('kind', json_extract(b.discount_json, '$.kind'), 'value', json_extract(b.discount_json, '$.value'))) END

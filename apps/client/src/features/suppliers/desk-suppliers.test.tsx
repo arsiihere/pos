@@ -1,0 +1,171 @@
+import { PaySupplierFromCounterPayload, SuppliersToPayResponse, UndoSupplierEntryPayload } from '@pos/events';
+import { act } from 'react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { NOW, requestRow } from '../../../test/alert-rows';
+import { flush, mount, type Mounted } from '../../../test/dom';
+import { createAnswerSender } from '../alerts/answer';
+import { AnswerSheet } from '../alerts/AnswerSheet';
+import { alertText } from '../alerts/labels';
+import { FIXTURE_TODAY, createManagerFixture } from '../desk/testing/manager-fake';
+import { TodaySoFar } from '../desk/manager/TodaySoFar';
+import { ok, refused, setValue } from '../inventory/test-fixtures';
+import { ShellContext } from '../staff/shell/hooks';
+import { DeskSuppliers } from './DeskSuppliers';
+import { supplierDayRows } from './day-rows';
+import { fakeHub, supplierShell, TODAY, type FakeHub } from './test-fixtures';
+
+// 14 v0.3 P-21 – P-25, P-30, P-46 (pictures 41, 42): suppliers on the Cash desk, on the approval card and in the day.
+
+let m: Mounted;
+let hub: FakeHub;
+beforeEach(() => {
+  m = mount();
+});
+afterEach(() => {
+  m.unmount();
+  document.querySelectorAll('.dlg, .scrim').forEach((x) => x.remove());
+});
+const plain = (s: string | null | undefined): string => (s ?? '').replace(/[\u2066-\u2069]/g, '').replace(/\u00a0/g, ' ');
+const $ = (sel: string): HTMLElement | null => document.querySelector<HTMLElement>(sel);
+const say = (sel = 'body'): string => plain($(sel)?.textContent);
+const tap = async (text: string, within = 'body') => {
+  const b = [...document.querySelectorAll<HTMLButtonElement>(`${within} button`)].filter((x) => plain(x.textContent).trim() === text).at(-1);
+  if (b === undefined) throw new Error(`no button "${text}" in: ${say(within).slice(0, 500)}`);
+  await act(async () => b.click());
+  await flush(8);
+};
+
+const ali = { supplier_id: 'V', name: 'Ali Vegetables', balance_minor: 450_000, seen_seq: 9, waiting: null, used_minor: 0, bills: [{ bill_id: 'B1', kind: 'delivery', date: TODAY, amount_minor: 950_000, open_minor: 450_000, advance_minor: 500_000 }] };
+const bashir = { supplier_id: 'S', name: 'Bashir Chickpeas', balance_minor: 1_800_000, seen_seq: 5, used_minor: 0, waiting: { alert_id: 'AL', amount_minor: 1_800_000, direction: 'out', requester_name: 'Bilal' }, bills: [] };
+const toPay = (suppliers: unknown[]) => SuppliersToPayResponse.parse({ today: TODAY, limit_minor: 1_000_000, suppliers });
+const paid = (over = {}, supplier = {}) => ({ entry_id: 'P1', kind: 'out', amount_minor: 450_000, category_name: null, paid_to: null, advance_staff_name: null, settled: false, supplier: { name: 'Ali Vegetables', undone: false, undoes_entry_id: null, can_undo: true, ...supplier }, ...over });
+
+async function open(h: Partial<FakeHub>) {
+  hub = fakeHub(h);
+  m.render(
+    <ShellContext.Provider value={supplierShell(hub)}>
+      <DeskSuppliers />
+    </ShellContext.Provider>,
+  );
+  await flush(8);
+}
+
+describe('the Cash desk (P-21, picture 41)', () => {
+  it('who is to pay, what an advance covers, and what waits; nothing to pay and nothing to undo shows nothing', async () => {
+    await open({ toPay: toPay([ali, bashir]) });
+    expect(say()).toContain('Suppliers to pay2');
+    expect(say('[data-supplier="V"]')).toBe('Ali VegetablesRs 4,500Delivery today Rs 9,500, Rs 5,000 from the advancePay');
+    expect(say('[data-supplier="S"]')).toBe('Bashir ChickpeasRs 18,000Waiting for approvalWithdraw');
+    m.unmount();
+    m = mount();
+    await open({});
+    expect(m.container.textContent).toBe('');
+  });
+
+  it('a bill of another day, partly paid', async () => {
+    await open({ toPay: toPay([{ ...ali, bills: [{ bill_id: 'B', kind: 'bill', date: '2026-12-23', amount_minor: 800_000, open_minor: 300_000, advance_minor: 0 }] }]) });
+    expect(say('[data-supplier="V"]')).toContain('Bill, 23 Dec: Rs 8,000, Rs 5,000 paid');
+  });
+
+  it('Pay sends what is open of the marked bill from the counter, once, and says so', async () => {
+    await open({ toPay: toPay([ali]) });
+    await tap('Pay');
+    expect(say('.dlg')).toContain('Pay Ali Vegetables');
+    expect($('input[name="source"]'), 'the counter only').toBeNull();
+    await tap('Pay', '.dlg');
+    expect(hub.sent.map((s) => [s.name, s.payload])).toEqual([['PaySupplierFromCounter', { supplier_id: 'V', amount_minor: 450_000, seen_seq: 9, bill_ids: ['B1'] }]]);
+    PaySupplierFromCounterPayload.parse(hub.sent[0]!.payload);
+    expect($('.dlg')).toBeNull();
+    expect(say()).toContain('Paid Rs 4,500 to Ali Vegetables.');
+  });
+
+  it('above the day\'s limit for this supplier it says it will ask; with no open shift it says why', async () => {
+    await open({ toPay: toPay([{ ...ali, used_minor: 600_000 }]), answers: { PaySupplierFromCounter: [refused(409, 'SHIFT_NOT_OPEN'), ok({ entry_id: 'E', pending: { alert_id: 'X' } })] } });
+    await tap('Pay');
+    expect(say('.dlg')).toContain('This will ask for approval.');
+    await tap('Ask for approval', '.dlg');
+    expect($('.dlg [role="alert"], .dlg .kh, .dlg')!.textContent).toMatch(/shift/i);
+    await tap('Ask for approval', '.dlg');
+    expect(say()).toContain('Asked for approval: Rs 4,500. Nothing is paid before it.');
+  });
+
+  it('Withdraw takes the request back', async () => {
+    await open({ toPay: toPay([bashir]) });
+    await tap('Withdraw');
+    expect(hub.sent.map((s) => [s.name, s.payload])).toEqual([['WithdrawRequest', { alert_id: 'AL' }]]);
+    expect(say()).toContain('The request is withdrawn.');
+  });
+
+  it('[P-30] my own payment of this shift can be undone here, with a reason; what I may not undo is not offered', async () => {
+    await open({ shift: { petty: [paid(), paid({ entry_id: 'P2' }, { can_undo: false, name: 'Karim' })] } });
+    expect(say()).toContain('Paid in this shift');
+    expect(say()).not.toContain('Karim');
+    await tap('Undo it');
+    expect(say('.dlg')).toContain('The money goes back into the open drawer.');
+    await tap('Undo it', '.dlg');
+    expect(hub.sent, 'a reason first').toEqual([]);
+    await setValue($('[name="note"]'), 'wrong supplier');
+    await tap('Undo it', '.dlg');
+    expect(hub.sent.map((s) => [s.name, s.payload])).toEqual([['UndoSupplierEntry', { entry_id: 'P1', note: 'wrong supplier' }]]);
+    UndoSupplierEntryPayload.parse(hub.sent[0]!.payload);
+    expect(say()).toContain('The entry is undone.');
+  });
+});
+
+describe('the approval card (P-24, picture 42)', () => {
+  const card = { kind_label_key: 'alert.petty_cash.card', table_code: null, requester_name: 'Bilal', details: { amount: 2_200_000, reason: null } };
+  const ask = (supplier: object, direction: 'in' | 'out' = 'out') => requestRow({ alert_id: 'R1', kind: 'petty_cash', card, money: { direction, supplier } } as unknown as Parameters<typeof requestRow>[0]);
+  const show = (row: ReturnType<typeof ask>) => {
+    const link = { isUp: () => true, subscribe: () => () => undefined };
+    m.render(<AnswerSheet row={row} canAnswer me={{ staffId: 'S', name: 'Imran' }} sender={createAnswerSender({ link, context: () => ({ deviceToken: 'd', sessionToken: 's', tenantId: 'T', branchId: 'B', deviceId: 'D', staffId: 'S' }), fetch: vi.fn(), newCommandId: () => 'C' })} link={link} nowMs={NOW} utcOffsetMs={0} sheet={false} onClose={() => undefined} onToast={() => undefined} />);
+  };
+
+  it('names the supplier, the bill and what is owed now', () => {
+    const row = ask({ name: 'Haji Charcoal', owed_minor: 4_200_000, bills: [{ kind: 'delivery', date: '2026-12-23', amount_minor: 2_200_000 }] });
+    show(row);
+    expect(say('#dt')).toBe('Pay a supplier from the counter');
+    expect(say()).toContain('Rs 22,000');
+    expect(say('[data-supplier-facts]')).toBe('SupplierHaji CharcoalBillDelivery, 23 DecWe owe them nowRs 42,000');
+    expect(alertText(row)).toBe('Pay a supplier from the counter · Haji Charcoal · Rs 22,000');
+  });
+
+  it('no bill ticked: the oldest first; money back says what they have of ours', () => {
+    show(ask({ name: 'Haji', owed_minor: 100, bills: [] }));
+    expect(say('[data-supplier-facts]')).toContain('BillThe oldest first');
+    show(ask({ name: 'Haji', owed_minor: -500_000, bills: [] }, 'in'));
+    expect(say('#dt')).toBe('Money back from a supplier');
+    expect(say('[data-supplier-facts]')).toBe('SupplierHajiThey have money of oursRs 5,000');
+  });
+});
+
+describe('the day (P-46, picture 42)', () => {
+  const none = { counter_minor: 0, counter_back_minor: 0, owner_minor: 0, bank_minor: 0, owner_back_minor: 0, put_right: [], owed_minor: 0, advance_minor: 0, to_follow: 0 };
+  const day = { ...none, counter_minor: 2_650_000, owner_minor: 10_000_000, bank_minor: 5_000_000, owed_minor: 44_300_000, advance_minor: 500_000, to_follow: 1, put_right: [{ from_minor: 890_000, to_minor: 900_000 }, { from_minor: 100, to_minor: null }] };
+
+  it('what came from the drawer and what did not, what we owe, and an older shift put right; zeros are left out', () => {
+    expect(supplierDayRows(day).map((x) => plain([x.text, x.sub, x.amount].join(' | ')))).toEqual([
+      'Paid from the counter | inside petty cash | Rs 26,500',
+      'Paid by the owner | not from the drawer | Rs 100,000',
+      'Paid by bank | not from the drawer | Rs 50,000',
+      'A counter payment of an older shift was corrected | not from the drawer | Rs 8,900 → Rs 9,000',
+      'A counter payment of an older shift was corrected | not from the drawer | Rs 1 undone',
+      'We owe now | + 1 bill without an amount | Rs 443,000',
+      'They have of ours |  | Rs 5,000',
+    ]);
+    expect(supplierDayRows(none).map((x) => x.k)).toEqual(['owe']);
+  });
+
+  it('is a card of its own in "Today so far"; none without a supplier\'s line', async () => {
+    const data = createManagerFixture();
+    data.today = vi.fn(async () => ({ ok: true as const, data: { ...FIXTURE_TODAY, suppliers: day } }));
+    m.render(<TodaySoFar data={data} online now={() => NOW} utcOffsetMs={0} onNavigate={() => undefined} toast={() => undefined} />);
+    await flush(8);
+    expect(say('[data-supplier-day="counter"]')).toBe('Paid from the counterinside petty cashRs 26,500');
+    m.unmount();
+    m = mount();
+    data.today = vi.fn(async () => ({ ok: true as const, data: FIXTURE_TODAY }));
+    m.render(<TodaySoFar data={data} online now={() => NOW} utcOffsetMs={0} onNavigate={() => undefined} toast={() => undefined} />);
+    await flush(8);
+    expect($('[data-supplier-day]')).toBeNull();
+  });
+});

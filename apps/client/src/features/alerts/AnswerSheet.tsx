@@ -7,6 +7,7 @@ import { alertText, cardAmountText, closedText, inPersonTitle, reasonText, timeT
 import { PinStep, type OpenerTap, type PinError } from './PinStep';
 import { usePadKeys } from './pad-keys';
 import { VoidFacts } from '../voids/VoidFacts';
+import { day } from '../suppliers/format';
 import { RequestFactsLine } from './request-facts';
 import { CloseX, Dialog, FamilyPill, FromLine, Ico, Msg, Ring, Tag, Tags, amountText, tableOf, toneOf, type RowLike } from './ui';
 
@@ -129,6 +130,31 @@ function HandoverFacts({ d }: { d: NonNullable<NonNullable<SheetRow['card']>['de
   );
 }
 
+/** ⚠️ 14 v0.3 P-24 (picture 42): whose money it is, the bills it is for and what is owed, as they are now */
+function SupplierFacts({ s }: { s: NonNullable<NonNullable<SheetRow['money']>['supplier']> }) {
+  const bills = s.bills.map((b) => `${t(`kh.kind.${b.kind}`)}${t('kh.comma')}${day(b.date)}`);
+  return (
+    <div data-supplier-facts="">
+      <div className="fact">
+        <span>{t('kh.supplier')}</span>
+        <b>
+          <bdi>{s.name}</bdi>
+        </b>
+      </div>
+      {s.owed_minor > 0 && (
+        <div className="fact">
+          <span>{t('kh.card.bill')}</span>
+          <b>{bills.length === 0 ? t('kh.card.oldest') : bills.map((b, i) => <div key={i}>{b}</div>)}</b>
+        </div>
+      )}
+      <div className="fact">
+        <span>{t(s.owed_minor < 0 ? 'kh.card.have' : 'kh.card.owe')}</span>
+        <b className="num">{amountText(Math.abs(s.owed_minor))}</b>
+      </div>
+    </div>
+  );
+}
+
 function Facts({ row }: { row: SheetRow }) {
   const d = row.card?.details;
   if (d === null || d === undefined) return null;
@@ -159,6 +185,7 @@ function Facts({ row }: { row: SheetRow }) {
           <b className="num">{cardAmountText(d.amount, row.card)}</b>
         </div>
       )}
+      {row.money?.supplier !== undefined && <SupplierFacts s={row.money.supplier} />}
       {/* ⚠️ 05 v1.0.65 QA10-3 / QA10-4 (R10-3, R10-4): the request's facts (reason, note, paid by), the line every surface shows */}
       {/* ⚠️ 05 v1.0.79 QA18-19: the Reason row below names the reason — the facts line never repeats it */}
       <RequestFactsLine alert_id={row.alert_id} kind={row.kind} amount_minor={d.amount} className="fact" noReason={reasonText(d.reason, row.card) !== null} />

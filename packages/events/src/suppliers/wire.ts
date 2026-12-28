@@ -232,9 +232,10 @@ export const SupplierToPay = z.object({
   name: z.string(),
   balance_minor: z.number().int(),
   seen_seq: z.number().int(),
-  bills: z.array(z.object({ bill_id: z.string(), date: z.string(), open_minor: z.number().int() })),
+  /** the marked ones with something open; `advance_minor`: what money given before the bill already covers (P-11) */
+  bills: z.array(z.object({ bill_id: z.string(), kind: z.enum(['delivery', 'bill', 'opening']), date: z.string(), amount_minor: z.number().int(), open_minor: z.number().int(), advance_minor: z.number().int() })),
   waiting: Waiting.nullable(),
   used_minor: z.number().int(),
 });
-export const SuppliersToPayResponse = z.object({ limit_minor: z.number().int(), suppliers: z.array(SupplierToPay) });
+export const SuppliersToPayResponse = z.object({ today: z.string(), limit_minor: z.number().int(), suppliers: z.array(SupplierToPay) });
 export type SuppliersToPayResponse = z.infer<typeof SuppliersToPayResponse>;

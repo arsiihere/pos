@@ -158,7 +158,7 @@ export function fakeHub({ receipt: one, ...replies }: Partial<Record<keyof Inven
     reverse: (p, id) => answer('reverse', p, ok({ reversed_event_id: 'EV-GRN', items: [] }), id),
     price: (p, id) => answer('price', p, ok({ event_id: 'EV-GRN', price_event_id: 'EV-P1', items: [] }), id),
     suppliers: () => answer('suppliers', null, ok({ suppliers: SUPPLIERS })),
-    toPay: () => answer('toPay', null, ok({ limit_minor: 1_000_000, suppliers: [] })),
+    toPay: () => answer('toPay', null, ok({ today: '2026-12-09', limit_minor: 1_000_000, suppliers: [] })),
     pay: (p, id) => answer('pay', p, ok({ entry_id: 'SP1' }), id),
     receipts: (q) => {
       if (!('event_id' in q)) return answer('receipts', q, ok({ total: 0, receipts: [], next_cursor: null }));

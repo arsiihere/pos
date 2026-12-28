@@ -2,7 +2,7 @@ import type { SupplierBillWire, SupplierLineWire, SupplierOwed, SuppliersOwedRes
 import type { HubResult } from '../../api/hub-admin';
 import type { Resolution } from '../staff/api';
 import type { Shell } from '../staff/shell/hooks';
-import { ALLOW, ok, shellFor } from '../inventory/test-fixtures';
+import { ALLOW, ok, refused, shellFor } from '../inventory/test-fixtures';
 
 // 14 v0.3: a hub for the suppliers' screens (tests and pictures): every read answers from `hub`, every command is kept.
 
@@ -45,6 +45,8 @@ export interface FakeHub {
   owed: SuppliersOwedResponse;
   pages: Record<string, SupplierStatementResponse>;
   toPay?: unknown;
+  /** my open shift; absent = none (404) */
+  shift?: { petty: unknown[] };
   /** the answers to come, by command; none left = saved */
   answers: Record<string, HubResult<unknown>[]>;
   sent: Sent[];
@@ -58,7 +60,8 @@ export function supplierShell(hub: FakeHub, perms: Record<string, Resolution> = 
       hub.asked.push(path);
       if (path === '/queries/suppliers-owed') return ok(hub.owed);
       if (path === '/queries/suppliers') return ok({ suppliers: hub.owed.suppliers });
-      if (path === '/queries/suppliers-to-pay') return ok(hub.toPay ?? { limit_minor: 1_000_000, suppliers: [] });
+      if (path === '/queries/suppliers-to-pay') return ok(hub.toPay ?? { today: '2026-12-28', limit_minor: 1_000_000, suppliers: [] });
+      if (path.startsWith('/queries/shift')) return hub.shift === undefined ? refused(404, 'SHIFT_NOT_FOUND') : ok({ state: 'open', ...hub.shift });
       const q = new URLSearchParams(path.split('?')[1]);
       const p = hub.pages[q.get('supplier_id')!]!;
       return ok({ ...p, from: q.get('from')!, to: q.get('to')! });
