@@ -417,7 +417,7 @@ test('[08e #42; S1a-14; QA P1-09] an Urdu item name never turns its number round
   await page.locator('[name="qty.1"]').fill('34');
   await page.locator('[name="unit.1"]').selectOption('kg');
   await button('inventory.save').click();
-  await expect(page.locator('.inv__msg')).toContainText('Saved. Rate not confirmed: Beef mince, '); // ⚠️ Changed by 08 v1.4.8 E5-14: one line has its price
+  await expect(page.locator('.inv__msg')).toHaveText('Saved. Rate not confirmed: Beef mince, \u2068پیاز\u2069. Add it under Deliveries.'); // ⚠️ Changed by 08 v1.4.8 E5-14: one line has its price
   for (const lang of ['en', 'ur'] as const) {
     await open(lang);
     const entry = page.locator('.inv__entry').first();

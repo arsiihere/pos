@@ -22,6 +22,8 @@ function inventory(): unknown {
 let kit: SheetKit;
 let baseURL = '';
 let page: Page;
+/** the evening of the bills */
+let night: { id: string; date: string };
 let device: on.Station['device'];
 const open = (lang: Lang = 'en') => on.open(page, baseURL, lang);
 const button = (key: keyof typeof en, lang: Lang = 'en', values: Record<string, string> = {}) => page.getByRole('button', { name: tr(lang, key, values), exact: true });
@@ -165,6 +167,7 @@ test('[08 #82; E5-19, E5-17] Close names what came without an amount; the sheet 
   for (const [id, q] of Object.entries(counts)) await box(`count.${id}`).fill(q);
   await page.locator('.inv__save').click();
   await expect(box(`count.${SX.paye}`)).toHaveValue('');
+  night = { id: kit.business_day_id, date: kit.business_date };
   await closeSheetDay(kit);
   await on.everywhere(page, baseURL, '29-close', async () => {
     await page.locator('.inv__closeopen').click();
@@ -197,4 +200,23 @@ test('[08 #82; E5-19, E5-17] Close names what came without an amount; the sheet 
   await expect(page.locator('[data-receipt]')).toHaveCount(1);
   await button('inventory.dl.all').click();
   await expect(page.locator('[data-receipt]', { hasText: 'Rs 64,800' })).toContainText('Amount added by Owner');
+});
+
+test('[08 #82; E5-20] the refused delivery, counted that night: only its bill is saved', async () => {
+  // the card S1b-10 keeps on the device; how a receive comes to it is 08-inventory.spec.ts's
+  const form = { kind: 'receive', supplier: 'Al-Karim Poultry', lines: [{ stock_item_id: SX.paye, unit: 'kg', qty: '20', pieces: '', price: '14,000' }] };
+  const notice = { command_id: 'E2E-REFUSED', cmd: 'receive', day: night, closed: true, staff_id: 'S_OWNER', name: 'Owner', at: 1_792_500_000_000, items: [{ id: SX.paye, name: 'Chicken', qty: '20 kg' }], form };
+  await page.evaluate((v) => window.localStorage.setItem('pos.inventory.refused.branch-1', v), JSON.stringify(notice));
+  const only = page.locator('.inv-un__bill');
+  await on.everywhere(page, baseURL, '27-refused', async (lang) => {
+    await expect(only).toHaveText(tr(lang, 'inventory.bill_only.button'));
+  });
+  await on.everywhere(page, baseURL, '27b-only-bill', async () => {
+    await only.click();
+    await expect(box('price.0')).toHaveValue('14,000');
+  }, '.inv-ft__s');
+  await only.click();
+  await button('inventory.save').click();
+  await expect(settled()).toHaveText('Bill saved for 20 Oct.');
+  await expect(page.locator('[data-refused]')).toHaveCount(0);
 });
