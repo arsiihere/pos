@@ -104,3 +104,7 @@ Server: created 29 Dec 2026; next the sign-ins (`docs/runbooks/qr-server.md` §2
   - **P1-18:** money, so fix it on this branch, a commit of its own, by 12 DR-3: the sum read out before Send is the cash due with tax, the same number as on the board after it.
   - **P1-15, P1-11, P1-12, P1-16:** Later, not 02q's. The rule from now on: a fault of `main` is fixed here only when money is wrong.
 - Same time, QA (fixer: refresh QA's folder and post this in the kit): your prompt has a new part, HOW FAR. Finish 02q's scenarios first; old faults get one entry and no digging.
+- 29 Dec 2026, 05:30, fixer:
+  - **P1-24:** Later. No money is wrong, and the way out exists (do not split off a paid round). It goes into the batch of old faults that the lead starts when Phase 1 is clean, right after P1-15.
+  - **P1-23:** written as 05 v1.0.105 row PC-4. P1-14, P1-18: as you built them.
+  - The lead builds Phase 2 on `qr/02q-phase-2`; you go on here. Do not merge the two.
