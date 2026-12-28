@@ -301,6 +301,15 @@ export const ErrorCatalogue = {
   // no authority (or before its switch date); a Final bill that cannot be sent later (a credit, or already credited)
   FISCAL_NOT_AVAILABLE: { status: 422 },
   FISCALIZE_LATER_INVALID: { status: 409 },
+  // 02q v1.0 §9 (Foundation §6.2, append only): table QR ordering
+  QR_CODE_INVALID: { status: 404 },
+  GUEST_TOKEN_INVALID: { status: 401 },
+  QR_NOT_ALLOWED: { status: 409 },
+  QR_LINE_GONE: { status: 409 },
+  QR_QUOTE_CHANGED: { status: 409 },
+  QR_ITEMS_REFUSED: { status: 409 },
+  QR_CART_FULL: { status: 422 },
+  TABLE_ALREADY_CLAIMED: { status: 409 },
 } as const;
 
 export type ErrorCode = keyof typeof ErrorCatalogue;

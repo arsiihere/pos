@@ -128,6 +128,9 @@ export * from './events/table/TableOrderingEnded.v1.js'; // ⚠️ 02a v1.1.25 D
 export * from './events/table/TableHolderChanged.v1.js';
 export * from './events/table/TableMoved.v1.js';
 export * from './events/table/TablesMerged.v1.js';
+export * from './events/table/TableQrCodeSet.v1.js'; // 02q §5.2
+export * from './events/table/GuestBillAsked.v1.js';
+export * from './events/table/GuestOrdersPaused.v1.js';
 export * from './events/table/SeatingSplit.v1.js';
 export * from './events/table/BillRequested.v1.js';
 export * from './events/table/TableCleaned.v1.js';
