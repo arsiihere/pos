@@ -39,6 +39,12 @@ Method: `docs/plans/08e-loop.md`. Lane `lane-05/inventory-08e`. The lead writes 
   - P5-04 The box of a bill total stays while another total is typed, also with one item left (E5-14, E5-18).
   - P5-05 An amount stays in one piece with its "Rs" and its unit, in the saved line and the questions (E5-15, E5-17).
   - P5-06 A long item name is whole beside its rate on 800 x 1280; "Change" goes under it (E5-13).
+- **Second push of fixes, 2026-12-28: P5-07 to P5-11, all class A, all MINOR.** No decision open. QA's first full round is done: 11 bugs, none about stock, cost or a closed sheet.
+  - P5-07 The correction page and its button have the Urdu words of picture 26, "صحیح مقدار لکھیں" (E5-18).
+  - P5-08 A question in Urdu has no needless scrollbar (E5-15).
+  - P5-09 Opening Receive shows the last delivery as it is now, also one saved on another device; before, the grey rate could be old and a right bill read as different (E5-11, E5-13, S1b-9).
+  - P5-10, P5-11 On the phone "Add amount" stands under the text of Close sheet; its words and those of "Rounded by the seller" and "Take back" are in the middle (E5-19, E5-14; pictures 29, 22b).
+- CI of `4727e76dd`: `gate` 52222468278 green; `lane-e2e` 52222468248 cancelled by its 30 min limit, no test failed: on one runner (tablet-landscape 3/5) the checkout of the code took 21 min. Not re-run; the second push runs the whole set again.
 
 ## Phase 4: DONE list
 
