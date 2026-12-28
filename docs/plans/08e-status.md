@@ -37,8 +37,9 @@ Method: `docs/plans/08e-loop.md`. Lane `lane-05/inventory-08e`. The lead writes 
   - P6-01 On the phone a name under "What got dearer" stays whole; two long rates stand on two lines (E6-18, picture 30).
   - P6-02 The unit stands once: "Rs 160 → Rs 130/kg" (E6-18, picture 30).
 - **CI of `6a0fe7d87` (P6-01, P6-02):** gate green; lane-e2e red: `05-manager-qa23.spec.ts:243` (QA23-12, To verify, tablet 5/5) did not see its second row in 15 s, and kiosk 4/6 hung at the checkout step. Phase 6 does not touch that screen; the same test was green on `d6a379b48` and passed 3 of 3 here: a flaky failure, reported. That commit was not put under test; the next push carries its fixes and runs everything again.
-- **Under test: `a0629ccaf`** (2026-12-28 20:07; gate 52317904760 and lane-e2e 52317904709 green), with P6-01, P6-02 and the second push below. QA finished day 2 on `d6a379b48` before the reset.
+- **Under test: `a0629ccaf`** (2026-12-28 20:07; gate 52317904760 and lane-e2e 52317904709 green), with P6-01, P6-02 and the second push below. QA finished day 2 on `d6a379b48` before the reset. QA closed P6-01, 02, 03, 05, 06, 07 and 08 on it and runs the full round.
 - **Next push:** P6-10 The setting's example broke between "5.7" and "%" on the phone (E6-20, picture 34). Class A, MINOR.
+  P6-11 A date broke in two in the saved line on the phone; dates and rates are now one piece everywhere (pictures 30 – 32). Class A, MINOR.
 - **Second push:** P6-03 What was saved, or not saved, stays in view wherever the page is scrolled (E6-17). Class A, MINOR.
   P6-05 The figures of a sentence are bold and stay in one piece, Cancel in Urdu as drawn (pictures 30 – 32). Class A, MINOR.
   P6-06 A price whose answer was lost was called "Not saved" though it may be saved (E6-8, E6-17). Class A, MINOR.
