@@ -8,7 +8,11 @@ import { dropScratchDatabases, migrationsUpTo, scratchDatabaseAt } from '../help
 const T = 1_761_000_000_000;
 let pool: pg.Pool;
 let before: unknown[];
+let directory: Record<string, number>;
 const q = (sql: string, params: unknown[] = []) => pool.query(sql, params);
+const role = (tenant: string, id: string, key: string | null, archived: number | null = null) =>
+  q(`INSERT INTO roles (tenant_id, role_id, name, session_idle_ttl_ms, default_key, archived_at) VALUES ($1, $2, $2, 900000, $3, $4)`, [tenant, id, key, archived]);
+const directoryVersions = async () => Object.fromEntries((await q('SELECT tenant_id, directory_version::int AS v FROM tenants')).rows.map((r) => [r.tenant_id, r.v])) as Record<string, number>;
 const fails = (sql: string, constraint?: string) => expect(q(sql)).rejects.toMatchObject({ code: '23514', ...(constraint === undefined ? {} : { constraint }) });
 
 beforeAll(async () => {
@@ -22,6 +26,16 @@ beforeAll(async () => {
     [T],
   );
   await q(`INSERT INTO suppliers (tenant_id, branch_id, supplier_id, name, name_key, created_at, updated_at) VALUES ('t', 'b1', 's1', 'one', 'one', $1, $1), ('t', 'b2', 's2', 'two', 'two', $1, $1)`, [T]);
+  // R-1: tenants t (Owner, Manager, Cashier), u (only an archived Manager and a custom role), v (its Owner has the grant already)
+  await q(`INSERT INTO tenants (tenant_id, name, currency_code, created_at) VALUES ('u', 'u', 'PKR', $1), ('v', 'v', 'PKR', $1)`, [T]);
+  await role('t', 't-own', 'owner');
+  await role('t', 't-man', 'manager');
+  await role('t', 't-cash', 'cashier');
+  await role('u', 'u-man', 'manager', T);
+  await role('u', 'u-own', null);
+  await role('v', 'v-own', 'owner');
+  await q(`INSERT INTO role_permissions (tenant_id, role_id, permission, grant_type, approver_role_id, scope) VALUES ('v', 'v-own', 'order-stock', 'allowed', NULL, 'branch')`);
+  directory = await directoryVersions();
   before = (await q('SELECT branch_id, config_version FROM branches ORDER BY branch_id')).rows;
   await migrate(pool, migrationsUpTo(41), fixedClock(T));
 }, 40_000);
@@ -34,6 +48,12 @@ describe('[15 v0.3 §5, C-1] cloud migration 0041', () => {
     expect((await q('SELECT DISTINCT count_weekday FROM stock_items')).rows).toEqual([{ count_weekday: null }]);
     expect((await q(`SELECT DISTINCT order_approval_over_minor AS o FROM branch_engine_settings`)).rows).toEqual([{ o: null }]);
     expect((await q('SELECT branch_id, config_version FROM branches ORDER BY branch_id')).rows).toEqual(before);
+  });
+
+  it('[R-1] order-stock for the active default Owner and Manager; the directory moves once, only where a grant came', async () => {
+    const { rows } = await q(`SELECT role_id, grant_type, scope FROM role_permissions WHERE permission = 'order-stock' ORDER BY role_id`);
+    expect(rows).toEqual(['t-man', 't-own', 'v-own'].map((role_id) => ({ role_id, grant_type: 'allowed', scope: 'branch' })));
+    expect(await directoryVersions()).toEqual({ ...directory, t: directory['t']! + 1 });
   });
 
   it('[O-2] weekly only 1 – 7, never with the daily list, never on a prepared item', async () => {
