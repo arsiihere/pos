@@ -320,7 +320,8 @@
 .dp { display: flex; flex-direction: column; gap: var(--space-4); }
 .dp > section { display: flex; flex-direction: column; gap: var(--space-3); min-inline-size: 0; }
 .dp h2 { margin: 8px 0 0; font: 700 22px/30px var(--font-sans); display: flex; gap: 10px; align-items: center; }
-.dp-nw { white-space: nowrap; }
+.dp-nw, .dp .dp-fig, [data-update-price] .dp-fig { white-space: nowrap; }
+.dp .dp-fig, [data-update-price] .dp-fig { display: inline; font: inherit; font-weight: 700; }
 .dp-top { display: flex; gap: 24px; align-items: end; flex-wrap: wrap; }
 .dp-sub { color: var(--ink-muted); font: 500 15px/22px var(--font-sans); margin: 0; }
 .dp .pos-cards { grid-template-columns: repeat(auto-fill, minmax(min(330px, 100%), 1fr)); }
@@ -345,7 +346,8 @@
 .dp-row .dp-down { color: var(--ok); font-weight: 700; }
 .dp-row__e { text-align: end; font: 600 16px/24px var(--font-sans); }
 .dp-row__o { grid-column: 2 / 4; display: flex; flex-direction: column; min-inline-size: 0; }
-.dp-row__o > span { color: var(--ink); overflow-wrap: anywhere; }
+.dp-row__o > span { overflow-wrap: anywhere; }
+.dp-row__o span { color: var(--ink); }
 .dp-lead { margin: 0; font: 500 17px/28px var(--font-sans); }
 .dp-pick { display: flex; flex-direction: column; gap: 8px; }
 .dp-pick label, .dp-own { display: flex; gap: 12px; align-items: flex-start; padding: 14px; border-radius: 14px; box-shadow: inset 0 0 0 1.5px var(--line-strong); }

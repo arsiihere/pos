@@ -2231,6 +2231,7 @@ export const en = {
   'dp.own_rate': '{branch} keeps its own rate, {price}, until {until}.',
   'dp.change_too': 'Change it too?',
   'dp.save': 'Save',
+  'dp.cancel': 'Cancel',
   'dp.try_again': 'Try again',
   'dp.not_saved': 'Not saved: {names}.',
   'dp.not_saved_rest': 'Not saved: {names}. The rest is saved.',

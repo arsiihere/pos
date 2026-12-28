@@ -10,6 +10,7 @@ import { fill } from '../../../i18n/en';
 import { useBranchName } from '../branch';
 import { useCloudDown } from '../cloud';
 import { errorText, isKeyMismatch } from '../form';
+import { Figures } from './Figures';
 import { iso, perText, untilText, type updatePrice } from './prices';
 
 // 08 v1.4.9 §8.8 E6-17 with E6-7, E6-8: the price of one item from its newest delivery. "This branch" is a 30-day rate;
@@ -102,7 +103,7 @@ export function UpdatePrice({
       footer={
         <>
           <button type="button" className="pos-btn" disabled={busy} onClick={close}>
-            {t(saved.size > 0 ? 'common.close' : 'common.cancel')}
+            {t(saved.size > 0 ? 'common.close' : 'dp.cancel')}
           </button>
           <BusyButton primary busy={busy} disabled={down} onClick={() => void save()}>
             {t(failed === null ? 'dp.save' : 'dp.try_again')}
@@ -117,14 +118,16 @@ export function UpdatePrice({
           </div>
         )}
         <p className="dp-lead">
-          {fill(t(item.set_price === null ? 'dp.lead_first' : 'dp.lead'), { price: perText(price.shown), now: item.set_price === null ? '' : perText(item.set_price.display_per) })}
+          <Figures unit="first" text={fill(t(item.set_price === null ? 'dp.lead_first' : 'dp.lead'), { price: perText(price.shown), now: item.set_price === null ? '' : perText(item.set_price.display_per) })} />
         </p>
         <div className="dp-pick" role="radiogroup" aria-label={t('dp.for_whom')}>
           <label className={every ? undefined : 'is-on'}>
             <input type="radio" name="dp-scope" value="branch" checked={!every} disabled={locked} onChange={() => setEvery(false)} />
             <span>
               <b>{t('dp.this_branch')}</b>
-              <small>{fill(t(item.set_price === null ? 'dp.this_branch_help_first' : 'dp.this_branch_help'), { branch: iso(name(branchId)), until })}</small>
+              <small>
+                <Figures text={fill(t(item.set_price === null ? 'dp.this_branch_help_first' : 'dp.this_branch_help'), { branch: iso(name(branchId)), until })} />
+              </small>
             </span>
           </label>
           <label className={every ? 'is-on' : undefined}>
@@ -133,7 +136,7 @@ export function UpdatePrice({
               <b>{t('dp.every_branch')}</b>
               <small>
                 {t('dp.every_branch_help')}
-                {every && ownHere && ` ${fill(t('dp.here_too'), { branch: iso(name(branchId)), until })}`}
+                {every && ownHere && <Figures text={` ${fill(t('dp.here_too'), { branch: iso(name(branchId)), until })}`} />}
               </small>
             </span>
           </label>
@@ -148,7 +151,7 @@ export function UpdatePrice({
                 onChange={(e) => setTicked((prev) => new Set(e.target.checked ? [...prev, r.branch_id] : [...prev].filter((id) => id !== r.branch_id)))}
               />
               <span>
-                {fill(t('dp.own_rate'), { branch: iso(r.branch_name), price: perText(r.display_per), until: untilText(r.valid_until_at) })} <b>{t('dp.change_too')}</b>
+                <Figures text={fill(t('dp.own_rate'), { branch: iso(r.branch_name), price: perText(r.display_per), until: untilText(r.valid_until_at) })} /> <b>{t('dp.change_too')}</b>
               </span>
             </label>
           ))}

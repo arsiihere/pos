@@ -11,6 +11,7 @@ import { useCloudDown } from '../cloud';
 import { errorText } from '../form';
 import { Page } from '../Shell';
 import { amountText, asOfText, changes, dateText, iso, lineRate, ownRates, percentText, perText, questions, rupees, supplierText, untilText, updatePrice } from './prices';
+import { Figures } from './Figures';
 import { UpdatePrice } from './UpdatePrice';
 
 // 08 v1.4.9 §8.8 (E6-15 – E6-18; pictures 30 – 32): #/delivery-prices, one branch at a time. First what differs from the
@@ -83,7 +84,7 @@ export function DeliveryPrices({ api, branchId, branchIds, onBranch }: { api: Cl
           )}
           {data !== null && data.as_of !== null && (
             <p className="dp-sub" data-as-of>
-              {fill(t('dp.as_of'), { t: asOfText(data.as_of) })}
+              <Figures text={fill(t('dp.as_of'), { t: asOfText(data.as_of) })} />
               {data.earlier_hub && ` · ${t('owner_view.earlier_hub')}`}
               {data.unpriced_receipts > 0 && (
                 <>
@@ -202,11 +203,11 @@ function Question({ item, canAnswer, disabled, busy, onUpdate, onKeep }: { item:
         )}
       </div>
       <p className="dp-sub">
-        {supplierText(item.newest)} · {dateText(item.newest.business_date)}
+        {supplierText(item.newest)} · <Figures text={dateText(item.newest.business_date)} />
         {set !== null && set.valid_until_at !== null && (
           <>
             <br />
-            {fill(t('dp.ends'), { until: untilText(set.valid_until_at) })}
+            <Figures text={fill(t('dp.ends'), { until: untilText(set.valid_until_at) })} />
           </>
         )}
       </p>
@@ -247,8 +248,8 @@ function Change({ item }: { item: DeliveryPriceWire }) {
           <span>{t('dp.other_supplier')}</span>
         </div>
         <div className="dp-row__o">
-          <span>{fill(t('dp.who_rate'), { who: supplierText(before), price: was, date: dateText(before.business_date) })}</span>
-          <span>{fill(t('dp.who_rate'), { who: supplierText(item.newest), price: now, date: dateText(item.newest.business_date) })}</span>
+          <span><Figures plain unit="all" text={fill(t('dp.who_rate'), { who: supplierText(before), price: was, date: dateText(before.business_date) })} /></span>
+          <span><Figures plain unit="all" text={fill(t('dp.who_rate'), { who: supplierText(item.newest), price: now, date: dateText(item.newest.business_date) })} /></span>
         </div>
       </li>
     );

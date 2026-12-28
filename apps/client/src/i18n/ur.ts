@@ -1168,6 +1168,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'dp.own_rate': '{branch} پر اپنی قیمت لگی ہے: {price}، {until} تک۔',
   'dp.change_too': 'وہ بھی بدل دیں؟',
   'dp.save': 'محفوظ کریں',
+  'dp.cancel': 'رہنے دیں',
   'dp.try_again': 'دوبارہ کوشش کریں',
   'dp.not_saved': 'محفوظ نہیں ہوا: {names}۔',
   'dp.not_saved_rest': 'محفوظ نہیں ہوا: {names}۔ باقی محفوظ ہے۔',

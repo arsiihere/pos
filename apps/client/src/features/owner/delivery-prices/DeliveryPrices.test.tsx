@@ -213,6 +213,27 @@ describe('08 v1.4.9 E6-15 – E6-19 Delivery prices', () => {
     ]);
   });
 
+  it('[QA P6-05; pictures 30 – 32] the rates and dates of a sentence are bold; a rate and a date never break; Cancel in Urdu as in the picture', async () => {
+    const bold = (el: Element | null | undefined) => [...(el?.querySelectorAll('b.dp-fig') ?? [])].map((x) => words(x));
+    await show(answer({ items: [item({ set_price: setPrice(70_000, { scope: 'branch', valid_until_at: Date.UTC(2027, 0, 4, 7) }) }), item({ stock_item_id: 'ONION', name: 'Onion', newest: line(20_000, { supplier: 'Bashir' }), before: line(18_000, { supplier: 'Ali', business_date: '2026-12-20' }), ask: null })], branch_rates: [ownRate(B2, 75_000)] }));
+    expect(bold(m.container.querySelector('[data-as-of]'))[0]).toMatch(/^28 Dec, /);
+    expect(bold(m.container.querySelector('[data-ask] .dp-sub'))).toEqual(['28 Dec', '4 Jan']);
+    expect([...m.container.querySelectorAll('.dp-row__o .dp-nw')].map((x) => words(x))).toEqual(['Rs 180/kg', '20 Dec', 'Rs 200/kg', '28 Dec']);
+    await press(m.container.querySelector('[data-update]'));
+    expect(bold(dialog()?.querySelector('.dp-lead'))).toEqual(['Rs 800/kg', 'Rs 700']);
+    await press(dialog()?.querySelector('input[value="every"]'));
+    expect(bold(dialog()?.querySelector('.dp-pick'))).toHaveLength(1);
+    expect(bold(dialog()?.querySelector('[data-own-rate]'))[0]).toBe('Rs 750');
+    expect(bold(dialog()?.querySelector('[data-own-rate]'))).toHaveLength(2);
+    m.unmount();
+    m = mount();
+    setLanguage('ur');
+    await show(answer());
+    await press(m.container.querySelector('[data-update]'));
+    expect(bold(dialog()?.querySelector('.dp-lead'))[0]).toBe('Rs 800/کلو');
+    expect([...m.container.querySelectorAll('[role="dialog"] button')].map((x) => words(x))).toContain('رہنے دیں');
+  });
+
   it('[08 #91] Urdu', async () => {
     setLanguage('ur');
     await show(answer());
