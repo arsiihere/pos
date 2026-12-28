@@ -2234,6 +2234,8 @@ export const en = {
   'dp.save': 'Save',
   'dp.cancel': 'Cancel',
   'dp.try_again': 'Try again',
+  'dp.no_answer': 'No answer yet: {names}. It may be saved. Try again.',
+  'dp.may_be_saved': 'No answer came for the price of {name}. It may be saved. Look at its price before you change it again.',
   'dp.not_saved': 'Not saved: {names}.',
   'dp.not_saved_rest': 'Not saved: {names}. The rest is saved.',
   'dp.and': ', ',

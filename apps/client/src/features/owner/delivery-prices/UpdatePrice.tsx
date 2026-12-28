@@ -16,7 +16,8 @@ import { iso, perText, untilText, type updatePrice } from './prices';
 // 08 v1.4.9 §8.8 E6-17 with E6-7, E6-8: the price of one item from its newest delivery. "This branch" is a 30-day rate;
 // "Every branch" is the price every branch hears that has no rate of its own: the branch looked at gets the new rate
 // too, another one only when it is ticked. One request each with its own key, the every-branch price first; what was
-// saved stays saved, and "Try again" sends only what is left.
+// saved stays saved, and "Try again" sends only what is left. QA P6-06: a request whose answer was lost may be saved, so it
+// is never called "Not saved", and the choice is held until its answer is known.
 const VALID_FOR_HOURS = 720;
 const EVERY = 'every';
 
@@ -34,8 +35,8 @@ export function UpdatePrice({
   price: NonNullable<ReturnType<typeof updatePrice>>;
   branchId: string;
   rates: readonly BranchRateWire[];
-  /** `changed`: something was sent before it was closed; an answer that was lost may still be a saved price */
-  onClose: (changed: boolean) => void;
+  /** `changed`: something was sent before it was closed; `unsure`: an answer was lost, that price may be saved */
+  onClose: (changed: boolean, unsure: boolean) => void;
   onSaved: (text: string) => void;
 }) {
   const name = useBranchName();
@@ -43,12 +44,13 @@ export function UpdatePrice({
   const [every, setEvery] = useState(false);
   const [ticked, setTicked] = useState<ReadonlySet<string>>(new Set());
   const [saved, setSaved] = useState<ReadonlySet<string>>(new Set());
-  const [failed, setFailed] = useState<{ names: string[]; text: string } | null>(null);
+  const [failed, setFailed] = useState<{ ids: string[]; text: string } | null>(null);
+  const [unsure, setUnsure] = useState<ReadonlySet<string>>(new Set()); // sent, no answer yet
   const [busy, setBusy] = useState(false);
   const [keys] = useState(() => new Map<string, string>());
   // not while it saves: a branch that fails would go unnamed (E6-8)
   const close = () => {
-    if (!busy) onClose(saved.size > 0 || failed !== null);
+    if (!busy) onClose(saved.size > 0 || failed !== null, unsure.size > 0);
   };
   const until = untilText(Date.now() + VALID_FOR_HOURS * 3_600_000);
   const ownHere = rates.some((r) => r.branch_id === branchId);
@@ -58,6 +60,7 @@ export function UpdatePrice({
   async function save() {
     const targets = every ? [EVERY, ...(ownHere ? [branchId] : []), ...others.filter((r) => ticked.has(r.branch_id)).map((r) => r.branch_id)] : [branchId];
     const done = new Set(saved);
+    const open = new Set(unsure);
     const left: string[] = [];
     let text = '';
     setBusy(true);
@@ -74,8 +77,11 @@ export function UpdatePrice({
       );
       if (result.ok) {
         done.add(id);
+        open.delete(id);
         continue;
       }
+      if (result.error.kind === 'network') open.add(id);
+      else if (result.error.kind === 'api' && result.error.status < 500) open.delete(id); // a refusal is an answer
       if (isKeyMismatch(result.error)) keys.delete(id);
       left.push(id);
       text = errorText(result.error) ?? '';
@@ -86,8 +92,9 @@ export function UpdatePrice({
     }
     setBusy(false);
     setSaved(done);
+    setUnsure(open);
     if (left.length > 0) {
-      setFailed({ names: left.map(label), text });
+      setFailed({ ids: left, text });
       return;
     }
     const v = { name: iso(item.name), price: perText(price.shown), branch: iso(name(branchId)), until };
@@ -95,7 +102,10 @@ export function UpdatePrice({
     onSaved(!every ? fill(t('dp.saved_branch'), v) : kept.length === 0 ? fill(t('dp.saved_every'), v) : fill(t('dp.saved_every_but'), { ...v, names: kept.join(t('dp.and')) }));
   }
 
-  const locked = busy || saved.size > 0;
+  const locked = busy || saved.size > 0 || unsure.size > 0;
+  const names = (ids: readonly string[]) => ids.map(label).join(t('dp.and'));
+  const noAnswer = failed === null ? [] : failed.ids.filter((id) => unsure.has(id));
+  const notSaved = failed === null ? [] : failed.ids.filter((id) => !unsure.has(id));
   return (
     <Dialog
       title={fill(t('dp.update_title'), { name: iso(item.name) })}
@@ -103,7 +113,7 @@ export function UpdatePrice({
       footer={
         <>
           <button type="button" className="pos-btn" disabled={busy} onClick={close}>
-            {t(saved.size > 0 ? 'common.close' : 'dp.cancel')}
+            {t(saved.size > 0 || unsure.size > 0 ? 'common.close' : 'dp.cancel')}
           </button>
           <BusyButton primary busy={busy} disabled={down} onClick={() => void save()}>
             {t(failed === null ? 'dp.save' : 'dp.try_again')}
@@ -112,9 +122,18 @@ export function UpdatePrice({
       }
     >
       <div className="pos-stack" data-update-price={item.stock_item_id}>
-        {failed !== null && (
+        {failed !== null && noAnswer.length > 0 && (
+          <div data-no-answer>
+            <Banner tone="warn" text={fill(t('dp.no_answer'), { names: names(noAnswer) })} detail={failed.text} />
+          </div>
+        )}
+        {failed !== null && notSaved.length > 0 && (
           <div data-not-saved>
-            <Banner tone="danger" text={fill(t(saved.size > 0 ? 'dp.not_saved_rest' : 'dp.not_saved'), { names: failed.names.join(t('dp.and')) })} detail={failed.text} />
+            <Banner
+              tone="danger"
+              text={fill(t(saved.size > 0 && noAnswer.length === 0 ? 'dp.not_saved_rest' : 'dp.not_saved'), { names: names(notSaved) })}
+              {...(noAnswer.length === 0 ? { detail: failed.text } : {})}
+            />
           </div>
         )}
         <p className="dp-lead">

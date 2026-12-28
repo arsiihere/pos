@@ -1171,6 +1171,8 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'dp.save': 'محفوظ کریں',
   'dp.cancel': 'رہنے دیں',
   'dp.try_again': 'دوبارہ کوشش کریں',
+  'dp.no_answer': 'ابھی جواب نہیں آیا: {names}۔ ہو سکتا ہے محفوظ ہو گیا ہو۔ دوبارہ کوشش کریں۔', // Urdu to confirm
+  'dp.may_be_saved': '{name} کی قیمت پر جواب نہیں آیا۔ ہو سکتا ہے محفوظ ہو گئی ہو۔ دوبارہ بدلنے سے پہلے اس کی قیمت دیکھ لیں۔', // Urdu to confirm
   'dp.not_saved': 'محفوظ نہیں ہوا: {names}۔',
   'dp.not_saved_rest': 'محفوظ نہیں ہوا: {names}۔ باقی محفوظ ہے۔',
   'dp.and': '، ',

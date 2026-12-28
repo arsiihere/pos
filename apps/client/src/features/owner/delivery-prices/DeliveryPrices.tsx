@@ -21,6 +21,7 @@ export function DeliveryPrices({ api, branchId, branchIds, onBranch }: { api: Cl
   const [data, setData] = useState<DeliveryPricesData | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState<string | null>(null);
+  const [unsure, setUnsure] = useState<string | null>(null); // QA P6-06: closed without an answer
   const [updating, setUpdating] = useState<string | null>(null);
   const [keeping, setKeeping] = useState<string | null>(null);
   const branchName = useBranchName();
@@ -43,6 +44,7 @@ export function DeliveryPrices({ api, branchId, branchIds, onBranch }: { api: Cl
   async function keep(item: DeliveryPriceWire) {
     setKeeping(item.stock_item_id);
     setSaved(null);
+    setUnsure(null);
     const result = await api.keepDeliveryPrice({
       branch_id: branchId,
       stock_item_id: item.stock_item_id,
@@ -62,9 +64,10 @@ export function DeliveryPrices({ api, branchId, branchIds, onBranch }: { api: Cl
   const price = target === null ? null : updatePrice(target);
   return (
     <Page api={api} title={t('dp.title')}>
-      {(saved !== null || error !== null) && (
+      {(saved !== null || unsure !== null || error !== null) && (
         <div className="dp-said">
           {saved !== null && <Banner tone="ok" text={saved} />}
+          {unsure !== null && <Banner tone="warn" text={unsure} />}
           {error !== null && <Banner tone="danger" text={error} />}
         </div>
       )}
@@ -110,7 +113,7 @@ export function DeliveryPrices({ api, branchId, branchIds, onBranch }: { api: Cl
               {asks.length > 0 ? (
                 <div className="pos-cards">
                   {asks.map((i) => (
-                    <Question key={i.stock_item_id} item={i} canAnswer={data.can_edit_tenant} disabled={down || keeping !== null} busy={keeping === i.stock_item_id} onUpdate={() => { setSaved(null); setUpdating(i.stock_item_id); }} onKeep={() => void keep(i)} />
+                    <Question key={i.stock_item_id} item={i} canAnswer={data.can_edit_tenant} disabled={down || keeping !== null} busy={keeping === i.stock_item_id} onUpdate={() => { setSaved(null); setUnsure(null); setUpdating(i.stock_item_id); }} onKeep={() => void keep(i)} />
                   ))}
                 </div>
               ) : (
@@ -141,8 +144,9 @@ export function DeliveryPrices({ api, branchId, branchIds, onBranch }: { api: Cl
           price={price}
           branchId={branchId}
           rates={ownRates(data, target.stock_item_id)}
-          onClose={(changed) => {
+          onClose={(changed, noAnswer) => {
             setUpdating(null);
+            if (noAnswer) setUnsure(fill(t('dp.may_be_saved'), { name: iso(target.name) }));
             if (changed) void load();
           }}
           onSaved={(text) => {

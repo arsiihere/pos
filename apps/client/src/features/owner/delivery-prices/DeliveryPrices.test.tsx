@@ -1,6 +1,6 @@
 import type { DeliveryLineWire, DeliveryPricesData, DeliveryPriceWire } from '@pos/events';
 import { act } from 'react';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setLanguage } from '../../../i18n';
 import { matchOwnerRoute } from '../../../app/router';
 import { BranchNames } from '../branch';
@@ -179,6 +179,43 @@ describe('08 v1.4.9 E6-15 – E6-19 Delivery prices', () => {
     await press(button(m.container, 'Cancel'));
     expect(dialog()).toBeNull();
     expect(reads()).toBe(before + 1);
+  });
+
+  it('[QA P6-06] a lost answer is not "Not saved": it may be saved, the choice is held, Try again has the same key, and closing says so', async () => {
+    let lost = true;
+    const page = await show(answer({ branch_rates: [ownRate(B1, 72_000)] }), () => {
+      if (lost) throw new TypeError('Failed to fetch');
+      return created();
+    });
+    const later = () => act(async () => { await new Promise((r) => setTimeout(r, 50)); });
+    await press(button(m.container, 'Update'));
+    await press(dialog()!.querySelector('input[value="every"]'));
+    await press(button(m.container, 'Save'));
+    await later();
+    // the every-branch price has no answer; Gulberg's was never sent
+    expect(words(m.container.querySelector('[data-no-answer]'))).toContain('No answer yet: Every branch. It may be saved. Try again.');
+    expect(words(m.container.querySelector('[data-not-saved]'))).toContain('Not saved: Gulberg.');
+    expect(words(m.container.querySelector('[data-not-saved]'))).not.toContain('Every branch');
+    // another choice now could leave two prices
+    expect(dialog()!.querySelector<HTMLInputElement>('input[value="branch"]')!.disabled).toBe(true);
+    await press(button(dialog()!.closest('.pos-dialog')!, 'Close'));
+    expect(dialog()).toBeNull();
+    expect(words(m.container.querySelector('.dp-said'))).toContain('No answer came for the price of Chicken. It may be saved.');
+
+    await press(button(m.container, 'Update'));
+    await press(button(m.container, 'Save'));
+    await later();
+    expect(words(m.container.querySelector('[data-no-answer]'))).toContain('No answer yet: Gulberg.');
+    expect(m.container.querySelector('[data-not-saved]')).toBeNull();
+    lost = false;
+    // off until the client has found the cloud again
+    await act(() => vi.waitFor(() => { expect(button(m.container, 'Try again').disabled).toBe(false); }, { timeout: 5_000 }));
+    await press(button(m.container, 'Try again'));
+    const sent = page.sent();
+    expect(sent).toHaveLength(3);
+    expect(sent.at(-1)!.key).toBe(sent.at(-2)!.key);
+    expect(words(m.container.querySelector('.dp-said'))).toMatch(/Price of Chicken is now Rs 800\/kg in Gulberg/);
+    expect(words(m.container.querySelector('.dp-said'))).not.toContain('No answer came');
   });
 
   it('[08 #91] less than a paisa per kg: no Update, the way to the item\'s page', async () => {
