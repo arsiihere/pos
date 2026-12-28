@@ -54,6 +54,7 @@ const dialog = () => $('[role="dialog"]')?.textContent ?? null;
 type A = InventoryDayResponse['a_items'][number];
 const item = (id: string, name: string, last: A['last_delivery'] = null): A => ({ ...dayView().a_items.find((x) => x.stock_item_id === 'BEEF')!, stock_item_id: id, name, code: null, count: null, last_delivery: last });
 const day = (over: Partial<InventoryDayResponse> = {}) => dayView({ a_items: [item('CHICKEN', 'Chicken', lastTime(700, 1_000)), item('ONION', 'Onions', lastTime(100, 1_000)), item('GINGER', 'Ginger')], cooked_items: [], my_entries: [], ...over });
+const noReceive = Object.fromEntries(Object.entries(KEEPER).filter(([key]) => key !== 'receive-stock'));
 const missing = (...receipts: ReceiptWire[]) => ok({ total: receipts.length, receipts, next_cursor: null });
 const noDay = refused(404, 'BUSINESS_DAY_NOT_FOUND', { business_day_id: null });
 
@@ -470,6 +471,45 @@ describe('[08 #80; E5-18] a corrected receipt keeps its amounts', () => {
     expect(dialog()).toContain('Tomatoes 12000 g');
     expect(field('undo-note').value).toBe('typed wrong');
     expect(btn('Enter the correct amount')).toBeDefined();
+  });
+  it('[08 #82a; E5-21] who may not receive: Undo of a delivery or a transfer has no "Enter the correct amount", a waste has it; who may receive has it everywhere', async () => {
+    const entry = (event_id: string, type: string) => ({ event_id, type, summary: 'Chicken 2 kg', reversible: true }) as InventoryDayResponse['my_entries'][number];
+    const mine = day({ my_entries: [entry('E1', 'GoodsReceived'), entry('E2', 'StockTransferReceived'), entry('E3', 'WasteRecorded')] });
+    for (const [perms, want] of [[noReceive, [false, false, true]], [KEEPER, [true, true, true]]] as const) {
+      const hub = fakeHub({ day: [ok(mine)] });
+      await render(hub.api, me(perms));
+      const got: boolean[] = [];
+      // the newest stands first
+      for (const i of [2, 1, 0]) {
+        m!.click($$('.inv__entry .inv__undo')[i]!);
+        await flush();
+        expect(field('undo-note')).not.toBeNull();
+        got.push(btn('Enter the correct amount', '[role="dialog"]') !== undefined);
+        await press('Cancel', '[role="dialog"]');
+      }
+      expect(got).toEqual(want);
+      m!.unmount();
+      m = null;
+      window.localStorage.clear();
+    }
+  });
+  it('[08 #82a; E5-21] the right taken away while a correction is open: the hub says so, the form stays; opened again it is Undo alone', async () => {
+    const hub = fakeHub({ day: [ok(own)], receipt: [ok({ total: 1, receipts: [priced], next_cursor: null })], reverse: [refused(403, 'PERMISSION_DENIED', { reason: 'may_not_receive' })] });
+    await open(hub);
+    type('qty.0', '10');
+    await press('Save');
+    expect(m!.text()).toContain('Not allowed for you');
+    expect(field('qty.0').value).toBe('10');
+    await render(hub.api, me(noReceive));
+    expect(field('qty.0').value, 'the form stays').toBe('10');
+    m!.click($('.inv-bar__back'));
+    await flush();
+    await press('Undo');
+    expect(field('qty.0')).toBeNull();
+    expect(field('undo-note').value).not.toBe('');
+    expect(btn('Enter the correct amount', '[role="dialog"]')).toBeUndefined();
+    await press('Undo', '[role="dialog"]');
+    expect(hub.sent('reverse').at(-1)).toEqual({ event_id: 'RVEG', note: expect.any(String) });
   });
   it('the receipt cannot be read: said, and Undo alone still works', async () => {
     const hub = fakeHub({ day: [ok(own)], receipt: [lost] });
