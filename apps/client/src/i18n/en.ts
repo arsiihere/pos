@@ -3711,6 +3711,7 @@ export const en = {
   'audit.reason.take_over': 'Taken over',
   'audit.reason.handover': 'Handed over',
   'audit.reason.force_move': 'Moved by force',
+  'audit.reason.claimed': 'Taken by the order taker (phone order)', // 02q H-2
   'audit.method.in_person': 'In person',
   'audit.method.on_requester_device': "On requester's device",
   'audit.method.in_person.inline': 'in person',

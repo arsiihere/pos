@@ -59,6 +59,11 @@ export const ItemAddedPayload = z.object({
   // 01c v1.1.4 §4.3, 03a v1.2.10 §3.5.7 PR-1 (STAB-7): the D25 copy of the effective max delay (02b v1.0.24 §3.2 step
   // 4b); null = no limit; absent on an older event (= null). Additive at v1, no upcaster.
   max_delay_ms: z.number().int().min(60_000).max(1_800_000).nullable().optional(),
+  // 02q §5.2, additive at v1, absent on a staff line: the weight a guest asked for (grams), the item whose suggestion
+  // brought the line, and how many of its units each phone added (before `expandParts` they sum to the line's units).
+  wanted_g: z.number().int().min(1).optional(),
+  suggested_from: z.string().optional(),
+  guest_units: z.array(z.object({ member_id: z.string(), units: z.number().int().min(1) })).optional(),
 });
 export type ItemAddedPayload = z.infer<typeof ItemAddedPayload>;
 

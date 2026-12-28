@@ -10,6 +10,7 @@ export * from './menu-lines.js';
 export * from './alert-constants.js';
 export * from './kds.js';
 export * from './late.js';
+export * from './guest.js'; // 02q §4.2
 export * from './print.js';
 export * from './print-render.js';
 export * from './print-layout.js';

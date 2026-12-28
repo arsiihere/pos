@@ -254,7 +254,7 @@ export function outcomeOf(outcome: string | null): { text: string; tone: AuditTo
 
 // ------------------------------------------------------------------------------------------------ reason
 
-const HOLDER_REASONS = ['take_over', 'handover', 'force_move'];
+const HOLDER_REASONS = ['take_over', 'handover', 'force_move', 'claimed'];
 
 /**
  * §5 `reason` = `reason_code[: note]`: a V12 void code shows its words (the note after it); a comp reason is the
