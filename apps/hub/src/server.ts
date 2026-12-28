@@ -14,6 +14,7 @@ import type { Clock } from './lib/clock.js';
 import type { IdGen } from './lib/ids.js';
 import type { SecretGen } from './lib/secrets.js';
 import { registerAlerts } from './alerts/index.js';
+import { registerGuest } from './guest/index.js';
 import { registerTables } from './tables/index.js';
 import { registerCustomers } from './customers/index.js';
 import { registerOrders } from './orders/index.js';
@@ -288,6 +289,7 @@ export function buildHubServer(deps: HubDeps, options: BuildHubOptions = {}): Fa
   registerAppUpdateRoutes(app, deps);
   registerAlerts(app, deps);
   registerTables(app, deps);
+  registerGuest(app); // 02q §6.4
   registerOrders(app, deps);
   registerDeliveryCommands(app); // ⚠️ 12 v1.4 §6.1: the delivery commands
   registerDeliveryBoardQuery(app); // ⚠️ 12 v1.4 Q1 (task 8)

@@ -193,6 +193,7 @@ describe('02a tables projection', () => {
         'LineComped',
         'BillClosed',
         'SeatingReopened',
+      'TableQrCodeSet' /* 02q §5.1 */,
         'BillClosedEmpty',
       ].sort(),
     );
