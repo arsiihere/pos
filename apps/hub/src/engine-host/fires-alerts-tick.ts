@@ -1,9 +1,12 @@
+import { GUEST_ACTOR_ID } from '@pos/domain';
 import { getAlertIntents, nextPriorityDueAt, nextSlipDueAt, pressureBand, type AlertIntents, type Diagnostic, type EngineState } from '@pos/engine';
 import type { EventDraft, PosEvent } from '@pos/events';
 import type Database from 'better-sqlite3';
 import { kindOf } from '../alerts/kinds.js';
 import { alertDirectoryOf, alerts, type CloseItem, type RaiseInput } from '../alerts/raise.js';
+import { managers } from '../alerts/targets.js';
 import type { TickDef } from '../alerts/tick.js';
+import type { StaffDirectory } from '../auth/staff-directory.js';
 import { hostFlags, type DroppedLine } from './host-flags.js';
 import { ENGINE_ALERT_KINDS, readSlipFacts, slipDetails } from './kinds.js';
 import { unsentApplies } from '../billing/unsent.js';
@@ -200,11 +203,17 @@ function readSlipSeats(db: Database.Database, state: EngineState, oldest: readon
 // not in the hub directory → placed_by too, owner ruling 2026-11-09 AD-E2, so the slip is still raised and escalates);
 // takeaway / delivery / parking → placed_by. The caller's defensive check then skips a placed_by that is missing or not
 // in the directory.
-function receiverOf(state: EngineState, seats: SlipSeats, oldest: string, inDirectory: (staff_id: string) => boolean): string | null {
+// 02q H-4 (row X-7a): a guest's order at a table nobody holds → the table's assigned order taker, else the first manager:
+// the answer needs one named person, and the managers are told again at `escalate_ms`.
+function receiverOf(state: EngineState, seats: SlipSeats, oldest: string, directory: StaffDirectory): string | null {
   const order = state.orders[oldest];
   if (order === undefined) return null;
   const holder = order.order_type === 'dine_in' ? seats.holders.get(oldest) : undefined;
-  if (holder !== undefined && inDirectory(holder)) return holder;
+  if (holder !== undefined && directory.get(holder) !== undefined) return holder;
+  if (order.placed_by === GUEST_ACTOR_ID) {
+    const table = seats.tables.get(oldest)?.primary_table_id ?? seats.placed.get(oldest);
+    return (table === undefined ? null : directory.assignedOrderTaker(table)) ?? managers(directory)[0] ?? null;
+  }
   return order.placed_by ?? null;
 }
 
@@ -281,7 +290,7 @@ export const firesAlertsTick: TickDef = {
     // Q-1, R-1: ≤ 2 statements for every dine_in slip of the pass (none without the kind: nothing would be raised).
     const seats = slipKind === undefined ? NO_SEATS : readSlipSeats(tx.db, state, toRaise.map((slip) => slip.order_ids[0] as string));
     for (const slip of toRaise) {
-      const receiver = receiverOf(state, seats, slip.order_ids[0] as string, (id) => directory.get(id) !== undefined);
+      const receiver = receiverOf(state, seats, slip.order_ids[0] as string, directory);
       const values = { table_key: slip.table_key, order_ids: slip.order_ids, escalate_ms: state.config?.settings.slip_escalate_ms ?? 0 };
       let reason: string | null = null;
       if (slipKind === undefined) reason = 'kind_not_registered';

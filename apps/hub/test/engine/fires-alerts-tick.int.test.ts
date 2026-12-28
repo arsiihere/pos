@@ -436,6 +436,16 @@ describe('03a task 22a: the fires_alerts tick', () => {
     expect(skipLogs()).toEqual([]);
   });
 
+  // 02q H-4 (row X-7a): a guest's order at nobody's table: one person must be able to answer it
+  it("[02q H-4] nobody's table, ordered by a guest → a manager; an assigned order taker first", async () => {
+    kitchen(config({ S1: { capacity: 8 } }));
+    floor([['T4', '4']]);
+    registerFakes({ holders: { O1: 'unclaimed' }, tables: { O1: seating('SEAT1', 'T4') } });
+    await raiseAll([{ ...dineIn('O1', 'SEAT1'), actor_id: 'guest' }]);
+    expect(slipOf('dine_in:SEAT1')).toMatchObject({ state: 'open', receiver: 'S_MGR', target: { kind: 'person', staff_id: 'S_MGR' } });
+    expect(skipLogs()).toEqual([]);
+  });
+
   it('[03a #120] holder and placed_by both not in the directory → skipped receiver_not_in_directory', async () => {
     kitchen(config({ S1: { capacity: 8 } }));
     floor([['T4', '4']]);
