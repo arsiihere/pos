@@ -1,0 +1,87 @@
+import { OrderNeedsResponse } from '@pos/events';
+import { describe, expect, it } from 'vitest';
+import { boxText, cameLines, cardsOf, EMPTY_ORDER, homeless, itemStates, minorOf, ofToday, readBox, totalOf, type OrderDraft } from './model';
+import { needs, openLine, TODAY } from './test-fixtures';
+
+// 15 v0.3 O-4 – O-9, O-12 (tests T-1, T-5 on the tablet)
+const draft = (over: Partial<OrderDraft> = {}): OrderDraft => ({ ...EMPTY_ORDER, ...over });
+const states = (d = needs(), o = draft()) => Object.fromEntries(itemStates(OrderNeedsResponse.parse(d), o).map((s) => [s.item.stock_item_id, s]));
+let n = 0;
+const id = () => `ID${(n += 1)}`;
+
+describe('the sum on the tablet', () => {
+  it('40 kg + 4 − 20 = 24 kg; limits 5 / 20 with 4 there = 16 kg; what is not known is asked; enough; by hand', () => {
+    const s = states();
+    expect([s['CH']!.proposed, s['CH']!.at, s['CH']!.sum.safety]).toEqual([24_000, 'order', 4_000n]);
+    expect([s['GM']!.proposed, s['GM']!.at]).toEqual([16_000, 'order']);
+    expect([s['TI']!.at, s['TI']!.qty]).toEqual(['look', null]);
+    expect([s['OIL']!.at, s['OIL']!.qty]).toEqual(['look', null]);
+    expect([s['RI']!.at, s['RI']!.qty]).toEqual(['enough', 0]);
+    expect(s['FO']!.at).toBe('by_hand');
+  });
+  it('plates changed: the sum follows; none written = nothing needed', () => {
+    expect(states(needs(), draft({ plates: { D1: '85' } }))['CH']!.proposed).toBe(35_000);
+    expect(states(needs(), draft({ plates: { D1: '', D2: '0' } }))['CH']!).toMatchObject({ proposed: 0, at: 'enough' });
+  });
+  it('what a person wrote as there now goes into the sum, and the row stays where it is', () => {
+    expect(states(needs(), draft({ there: { TI: '8', OIL: '18' } }))).toMatchObject({ TI: { at: 'look', proposed: 22, qty: 30 }, OIL: { at: 'look', proposed: 0 } });
+    expect(states(needs(), draft({ there: { TI: '0' } }))['TI']!.proposed).toBe(30);
+  });
+  it('on the way: due by the last day; late, waiting and unanswered goods are not counted', () => {
+    const at = (l: ReturnType<typeof openLine>, o = draft()) => states(needs({ open_lines: [l] }), o)['CH']!;
+    expect(at(openLine(39, 'NS', TODAY, { qty: 10_000 })).proposed).toBe(14_000);
+    expect(at(openLine(39, 'NS', '2026-12-30')).proposed).toBe(24_000);
+    expect(at(openLine(37, 'NS', '2026-12-27')).proposed).toBe(24_000);
+    expect(at(openLine(42, 'NS', '2026-12-29', { waits: true }))).toMatchObject({ proposed: 24_000, waits: [{ order_no: 42 }] });
+    const came = openLine(39, 'NS', TODAY, { came: { event_id: 'G1', qty: 12_000, at: 1, supplier_id: null } });
+    expect(at(came).proposed).toBe(24_000);
+    expect(cameLines(needs({ open_lines: [came] }), draft())).toHaveLength(1);
+    const no = draft({ not_it: ['O39-1|G1'] });
+    expect(at(came, no).proposed).toBe(0);
+    expect(cameLines(needs({ open_lines: [came] }), no)).toEqual([]);
+  });
+  it('less than nothing left counts as 0 and says so', () => {
+    const d = needs();
+    d.items[0] = { ...d.items[0]!, there: { ...d.items[0]!.there!, qty: -3_000 } };
+    expect(states(d)['CH']!).toMatchObject({ there: 0, below_zero: true, proposed: 44_000 });
+    expect(states(d, draft({ there: { CH: '1' } }))['CH']!).toMatchObject({ there: 1_000, below_zero: false });
+  });
+});
+
+describe('who brings it [O-8]', () => {
+  const split = (keep = false) => draft({ lines: { CH: [{ supplier_id: 'KT', text: '12', keep: false }, { supplier_id: 'BF', text: '12', keep }] } });
+  it('all to the first; a split; whole packs once, or "Keep 12 kg"', () => {
+    expect(states()['CH']!.lines).toMatchObject([{ supplier_id: 'KT', qty: 24_000, packs: null, rate_minor: 170_000 }]);
+    expect(states(needs(), split())['CH']!.lines).toMatchObject([{ qty: 12_000 }, { qty: 15_000, packs: 15_000 }]);
+    expect(states(needs(), split(true))['CH']!).toMatchObject({ qty: 24_000, lines: [{ qty: 12_000 }, { qty: 12_000, packs: 15_000 }] });
+  });
+  it('one card per supplier, its sum, its day; an archived supplier gets nothing by itself', () => {
+    const cards = cardsOf(needs(), itemStates(needs(), split(true)), id);
+    expect(cards.map((c) => [c.supplier_id, c.due_date, totalOf(c.lines)])).toEqual([['KT', '2026-12-29', { minor: 2_040_000, without_rate: 1 }], ['BF', '2026-12-29', { minor: 2_160_000, without_rate: 0 }]]);
+    const d = needs({ suppliers: needs().suppliers.map((s) => ({ ...s, active: s.supplier_id === 'BF' })) });
+    expect(states(d)['CH']!.lines[0]).toMatchObject({ supplier_id: 'BF', qty: 25_000 });
+  });
+  it('an item nobody brings is named, not lost; more than 20 lines make a second order', () => {
+    const d = needs({ items: Array.from({ length: 21 }, (_, i) => ({ ...needs().items[1]!, stock_item_id: `X${i}` })) });
+    expect(cardsOf(d, itemStates(d, draft()), id).map((c) => c.lines.length)).toEqual([20, 1]);
+    const none = needs({ items: [{ ...needs().items[1]!, suppliers: [] }] });
+    expect([homeless(itemStates(none, draft())).length, cardsOf(none, itemStates(none, draft()), id).length]).toEqual([1, 0]);
+  });
+  it('a typed rate holds; not a number is wrong', () => {
+    expect(states(needs(), draft({ rates: { 'CH|KT': '1,650.50' } }))['CH']!.lines[0]).toMatchObject({ rate_minor: 165_050, rate_date: null });
+    expect(states(needs(), draft({ rates: { 'CH|KT': 'x' } }))['CH']!.wrong).toBe(true);
+    expect(states(needs(), draft({ rates: { 'CH|KT': '' } }))['CH']!).toMatchObject({ wrong: false, lines: [{ rate_minor: null }] });
+  });
+});
+
+it('the boxes: kg, litres, pieces', () => {
+  expect([readBox('12.5', 'g'), readBox('1,000', 'piece'), readBox('2.5', 'piece'), readBox('', 'g'), readBox('9999999', 'g')]).toEqual([12_500, 1_000, null, null, null]);
+  expect([boxText(24_000, 'g'), boxText(1_250, 'ml'), boxText(30, 'piece'), boxText(100_000, 'g')]).toEqual(['24', '1.25', '30', '100']);
+  expect([minorOf('1,700'), minorOf('0'), minorOf('-1')]).toEqual([170_000, null, null]);
+});
+it('a sum of yesterday is dropped, an order without an answer is not', () => {
+  const old = draft({ today: '2026-12-27', plates: { D1: '9' } });
+  expect(ofToday(old, TODAY)).toBe(EMPTY_ORDER);
+  const kept = { ...old, cards: [{ order_id: 'P', supplier_id: 'KT', due_date: TODAY, after: null, lines: [], sent: null, locked: { by: 'copy' as const, confirm: false } }] };
+  expect(ofToday(kept, TODAY)).toBe(kept);
+});
