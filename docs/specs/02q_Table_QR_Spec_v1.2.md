@@ -479,7 +479,7 @@ Guest Wi-Fi has internet, with a speed cap per phone (a phone on a Wi-Fi without
 ### 8.1 Guest page (`apps/client/guest`, its own Vite entry)
 
 - The popup says "only the **staff** can remove an item" (D-16). Budget: first load ≤ 200 KB gzip without photos. No service worker (plain HTTP). Photos lazy, 2 columns; video as P-4, muted, `playsinline`.
-- Token in `localStorage` under `qr:<visit_id>`, with the last visit; private mode falls back to memory.
+- Token in `localStorage` (`qr:token`, the last visit; the tokens of paid visits of K-4 are kept beside it once the bill is built, B-4); private mode falls back to memory.
 - The stream is read with `fetch` (EventSource cannot send the header). Lost → "Reconnecting…", retry 1, 2, 4, then every 5 s, and at once on `visibilitychange`. While lost, Send is off and the cart is read-only.
 - English and Urdu (RTL, Nastaliq as in the staff app), Latin digits; the choice is per phone.
 - Tabs: Menu · Cart · Our table (status, bill, calls). The table's name is on every screen (D-22). Where a picture and this spec differ, the spec wins.

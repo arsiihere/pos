@@ -4,6 +4,7 @@ import Fastify, { LogController, type FastifyInstance, type FastifyReply, type F
 import { hasZodFastifySchemaValidationErrors, serializerCompiler, validatorCompiler, type ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import type { Clock } from '../lib/clock.js';
+import { CSP, GUEST_DIST_DIR, loadClientFiles } from '../lib/client-dist.js';
 import type { IdGen } from '../lib/ids.js';
 import { CartOpSchema } from './cart.js';
 import { guestLimits, type Buckets, type GuestLimits } from './limits.js';
@@ -31,6 +32,8 @@ export interface GuestDoorOptions {
   host: string;
   log: FastifyInstance['log'];
   limits?: GuestLimits;
+  /** tests: a build of their own */
+  pageDir?: string;
 }
 
 const bearer = (request: FastifyRequest): string | undefined => /^Bearer (\S+)$/.exec(request.headers.authorization ?? '')?.[1];
@@ -89,6 +92,17 @@ export function buildGuestDoor(o: GuestDoorOptions): FastifyInstance {
     spend(limits.visit, w.visit.visit_id);
     return w;
   };
+
+  // the page and its files: read once at the start, so a page load never waits for the disk (§7.2)
+  const files = loadClientFiles(app as unknown as FastifyInstance, o.pageDir ?? GUEST_DIST_DIR);
+  const file = (reply: FastifyReply, name: string): FastifyReply => {
+    const f = files.get(name);
+    if (f === undefined) throw new DomainError('ROUTE_NOT_FOUND');
+    return reply.header('content-security-policy', CSP).header('referrer-policy', 'no-referrer').header('cache-control', f.cache).type(f.type).send(f.body);
+  };
+  app.get('/q', async (_request, reply) => file(reply, 'index.html'));
+  app.get('/q/:code', async (_request, reply) => file(reply, 'index.html'));
+  app.get('/g/assets/*', async (request, reply) => file(reply, `assets/${(request.params as { '*': string })['*']}`));
 
   app.post('/g/v1/join', { schema: { body: JoinBody } }, async (request) => {
     const table_id = service.tableOfCode(request.body.code);

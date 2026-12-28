@@ -1,0 +1,107 @@
+import { GuestError, send, type Availability, type Ended, type View } from './api';
+
+// 02q §6.2, §8.1: the live line to the hub, read with fetch (EventSource cannot send the token). Lost: 1, 2, 4, then
+// every 5 s, and at once when the page is looked at again.
+
+const WAITS = [1000, 2000, 4000, 5000];
+/** the hub pings every 20 s; a phone back from sleep has a dead socket that never says so */
+const SILENT_MS = 45_000;
+
+export interface StreamEvents {
+  view(view: View): void;
+  availability(a: Availability): void;
+  ended(e: Ended): void;
+  live(live: boolean): void;
+  /** the token is dead, or this visit is over: do not try again */
+  over(err: GuestError): void;
+}
+
+/** One text/event-stream block at a time. */
+export function blocks(onEvent: (event: string, data: unknown) => void): (text: string) => void {
+  let rest = '';
+  return (text) => {
+    rest += text;
+    for (let at = rest.indexOf('\n\n'); at >= 0; at = rest.indexOf('\n\n')) {
+      const lines = rest.slice(0, at).split('\n');
+      rest = rest.slice(at + 2);
+      const event = lines.find((l) => l.startsWith('event: '))?.slice(7);
+      const data = lines.find((l) => l.startsWith('data: '))?.slice(6);
+      if (event !== undefined && data !== undefined) onEvent(event, JSON.parse(data));
+    }
+  };
+}
+
+export function openStream(token: string, on: StreamEvents): () => void {
+  let stopped = false;
+  let tries = 0;
+  let current: AbortController | null = null;
+  let retry: ReturnType<typeof setTimeout> | undefined;
+  let silent: ReturnType<typeof setTimeout> | undefined;
+  let heard = Date.now();
+
+  const again = (): void => {
+    if (stopped) return;
+    on.live(false);
+    clearTimeout(retry);
+    retry = setTimeout(() => void run(), WAITS[Math.min(tries, WAITS.length - 1)]);
+    tries += 1;
+  };
+  const alive = (abort: AbortController): void => {
+    heard = Date.now();
+    clearTimeout(silent);
+    silent = setTimeout(() => abort.abort(), SILENT_MS);
+  };
+  async function run(): Promise<void> {
+    clearTimeout(retry);
+    current?.abort();
+    const abort = new AbortController();
+    current = abort;
+    alive(abort);
+    try {
+      const res = await send('GET', '/stream', token, undefined, abort.signal);
+      const reader = res.body!.getReader();
+      const text = new TextDecoder();
+      const feed = blocks((event, data) => {
+        if (stopped || current !== abort) return;
+        if (event === 'view') {
+          tries = 0;
+          on.live(true);
+          on.view(data as View);
+        } else if (event === 'availability') on.availability(data as Availability);
+        else if (event === 'ended') {
+          stop();
+          on.ended(data as Ended);
+        }
+      });
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        alive(abort);
+        feed(text.decode(value, { stream: true }));
+      }
+    } catch (err) {
+      if (!stopped && current === abort && err instanceof GuestError && (err.code === 'GUEST_TOKEN_INVALID' || err.reason === 'ended')) {
+        stop();
+        on.over(err);
+        return;
+      }
+    }
+    if (current === abort) again();
+  }
+  const seen = (): void => {
+    if (document.visibilityState === 'visible' && !stopped && (tries > 0 || Date.now() - heard > SILENT_MS / 2)) {
+      tries = 0;
+      void run();
+    }
+  };
+  function stop(): void {
+    stopped = true;
+    clearTimeout(retry);
+    clearTimeout(silent);
+    document.removeEventListener('visibilitychange', seen);
+    current?.abort();
+  }
+  document.addEventListener('visibilitychange', seen);
+  void run();
+  return stop;
+}

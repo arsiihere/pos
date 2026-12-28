@@ -1,5 +1,8 @@
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { request as httpRequest, type IncomingMessage } from 'node:http';
 import { connect, type AddressInfo } from 'node:net';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { SnapshotTableQrSchema, type BranchConfig, type EventDraft } from '@pos/events';
 import type { FastifyInstance } from 'fastify';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -64,7 +67,7 @@ async function call(method: 'GET' | 'POST' | 'PATCH', url: string, o: { token?: 
 }
 let ip = 10;
 /** each new phone at its own address, as on a routed guest network */
-async function join(name: string, table: 'T1' | 'T2' = 'T2'): Promise<{ token: string; member_id: string; ip: string; view: any }> /* eslint-disable-line @typescript-eslint/no-explicit-any */ {
+async function enter(name: string, table: 'T1' | 'T2' = 'T2'): Promise<{ token: string; member_id: string; ip: string; view: any }> /* eslint-disable-line @typescript-eslint/no-explicit-any */ {
   const address = `10.0.1.${(ip += 1) % 250}`;
   const r = await call('POST', '/g/v1/join', { ip: address, body: { code: CODE[table], name, together: true } });
   expect(r.status).toBe(200);
@@ -90,7 +93,7 @@ describe('02q §6.1: who gets in (T-17)', () => {
   });
 
   it('no token, a false one, a removed phone → 401 everywhere; nothing says which', async () => {
-    const ali = await join('Ali');
+    const ali = await enter('Ali');
     db().prepare('UPDATE qr_members SET removed_at = 1 WHERE member_id = ?').run(ali.member_id);
     for (const token of [undefined, 'nonsense', ali.token])
       for (const [method, url, body] of [['GET', '/g/v1/me'], ['GET', '/g/v1/menu'], ['GET', '/g/v1/stream'], ['PATCH', '/g/v1/me', { name: 'x' }], ['POST', '/g/v1/here'], ['POST', '/g/v1/cart', { op_id: 'a', op: { kind: 'remove', line_id: 'x' } }]] as const)
@@ -98,11 +101,31 @@ describe('02q §6.1: who gets in (T-17)', () => {
   });
 
   it('a body over 4 KB and an unknown field are refused; no answer sets a cookie', async () => {
-    const ali = await join('Ali');
+    const ali = await enter('Ali');
     expect((await call('PATCH', '/g/v1/me', { token: ali.token, body: { name: 'x'.repeat(5000) } })).status).toBe(413);
     const r = await call('PATCH', '/g/v1/me', { token: ali.token, body: { name: 'x', admin: true } });
     expect([r.status, r.code]).toEqual([400, 'VALIDATION_FAILED']);
     expect(r.headers['set-cookie']).toBeUndefined();
+  });
+
+  it('the page at /q and /q/<code>, its files for ever; nothing else of the disk; the staff server has no /q', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'guest-page-'));
+    mkdirSync(join(dir, 'assets'));
+    writeFileSync(join(dir, 'index.html'), '<title>Menu</title>');
+    writeFileSync(join(dir, 'assets', 'a-1.js'), '1');
+    writeFileSync(join(dir, 'assets', 'notes.txt'), 'no');
+    const own = buildGuestDoor({ service, clock: hub.clock, ids: hub.deps.ids, host: HOST, log: hub.app.log, pageDir: dir });
+    const get = (url: string) => own.inject({ url, headers: { host: HOST } });
+    for (const url of ['/q', `/q/${CODE.T1}`]) {
+      const res = await get(url);
+      expect([res.statusCode, res.body, res.headers['cache-control'], res.headers['referrer-policy']], url).toEqual([200, '<title>Menu</title>', 'no-cache', 'no-referrer']);
+      expect(res.headers['content-security-policy']).toContain("default-src 'self'");
+    }
+    expect((await get('/g/assets/a-1.js')).headers['cache-control']).toContain('immutable');
+    for (const url of ['/g/assets/notes.txt', '/g/assets/../index.html', '/g/assets/%2e%2e/index.html', '/g/index.html', '/g/']) expect((await get(url)).statusCode, url).toBe(404);
+    expect(visitRow(), 'opening the page joins nobody').toEqual([]);
+    await own.close();
+    rmSync(dir, { recursive: true });
   });
 
   it('opens only when the installer said so and the address is this machine’s', async () => {
@@ -126,8 +149,8 @@ describe('02q §6.1: who gets in (T-17)', () => {
 
 describe('02q §6.1: join, cart, menu', () => {
   it('two phones share one cart; each sees who added what; the token is only in the join answer', async () => {
-    const ali = await join('Ali');
-    const sara = await join('Sara');
+    const ali = await enter('Ali');
+    const sara = await enter('Sara');
     expect((await add(ali.token)).data.cart.lines).toMatchObject([{ name: 'Naan', quantity: 1, added_by: 'Ali', blocked: null }]);
     expect((await add(sara.token)).data.cart.lines).toMatchObject([{ quantity: 2, added_by: 'Ali', last_change: { by: 'Sara', what: 'quantity' } }]);
     const { view } = (await call('GET', '/g/v1/me', { token: sara.token })).data;
@@ -137,8 +160,8 @@ describe('02q §6.1: join, cart, menu', () => {
   });
 
   it('a rename and the party size; only the first phone is asked how many they are', async () => {
-    const ali = await join('Ali');
-    const sara = await join('Sara');
+    const ali = await enter('Ali');
+    const sara = await enter('Sara');
     const me = async (token: string) => (await call('GET', '/g/v1/me', { token })).data.view;
     expect([(await me(ali.token)).ask_party_size, (await me(sara.token)).ask_party_size]).toEqual([true, false]);
     const r = await call('PATCH', '/g/v1/me', { token: ali.token, body: { name: 'Ali Khan', party_size: 4 } });
@@ -146,7 +169,7 @@ describe('02q §6.1: join, cart, menu', () => {
   });
 
   it('the menu: ETag, 304, gzip, and nothing of the kitchen, the stock or the costs', async () => {
-    const { token } = await join('Ali');
+    const { token } = await enter('Ali');
     const r = await call('GET', '/g/v1/menu', { token });
     expect(r.data.items.map((i: { item_id: string }) => i.item_id)).toEqual(expect.arrayContaining([FX.naan, FX.piece]));
     expect(JSON.stringify(r.data)).not.toMatch(/station|stock|cook|buffer|program|alternate|tax_class|threshold|cost/i);
@@ -160,7 +183,7 @@ describe('02q §6.1: join, cart, menu', () => {
   });
 
   it('a dish taken off the menu stays in the cart, marked, and can be removed (C-5)', async () => {
-    const { token } = await join('Ali');
+    const { token } = await enter('Ali');
     const { lines } = (await add(token)).data.cart;
     setConfig({ ...config(), items: config().items.filter((i) => i.item_id !== FX.naan) }, 'k');
     expect((await call('GET', '/g/v1/me', { token })).data.view.cart.lines).toMatchObject([{ blocked: 'gone', price_minor: null }]);
@@ -179,27 +202,27 @@ describe('02q §6.1: allowed by state (T-16)', () => {
   const pause = () => db().prepare(`INSERT INTO qr_pauses (table_id, by_staff_id, paused_at) VALUES ('T2', 'S_MGR', 1)`).run();
 
   it('open', async () => {
-    const { token } = await join('Ali');
+    const { token } = await enter('Ali');
     expect(await tries(token)).toEqual({ menu: 200, cart: 'ok', name: 'ok' });
   });
 
   it('paused: no cart; menu and name stay', async () => {
     seat();
-    const { token } = await join('Ali');
+    const { token } = await enter('Ali');
     pause();
     expect((await call('GET', '/g/v1/me', { token })).data.view.shown).toBe('paused');
     expect(await tries(token)).toEqual({ menu: 200, cart: 'paused', name: 'ok' });
   });
 
   it('QR switched off mid-visit: no new visit and no cart; the page stays', async () => {
-    const { token } = await join('Ali');
+    const { token } = await enter('Ali');
     setConfig(config({ enabled: false }));
     expect(await tries(token)).toEqual({ menu: 200, cart: 'off', name: 'ok' });
     expect((await call('POST', '/g/v1/join', { ip: '10.0.2.1', body: { code: CODE.T1 } })).reason).toBe('off');
   });
 
   it('ended: only "this visit is over"', async () => {
-    const { token } = await join('Ali');
+    const { token } = await enter('Ali');
     db().prepare(`UPDATE qr_visits SET state = 'ENDED', end_reason = 'timeout', ended_at = 1`).run();
     expect((await call('GET', '/g/v1/me', { token })).data).toEqual({ ended: true, reason: 'timeout', bill_until: null });
     expect(await tries(token)).toEqual({ menu: 409, cart: 'ended', name: 'ended' });
@@ -224,14 +247,14 @@ describe('02q §7.1: limits (T-24)', () => {
   });
 
   it('20 taps of one phone; 60 of one visit', async () => {
-    const ali = await join('Ali');
+    const ali = await enter('Ali');
     for (let i = 0; i < 20; i += 1) expect((await call('POST', '/g/v1/here', { token: ali.token })).status).toBe(204);
     expect((await call('POST', '/g/v1/here', { token: ali.token })).code).toBe('RATE_LIMITED');
     for (const name of ['Sara', 'Omar']) {
-      const p = await join(name);
+      const p = await enter(name);
       for (let i = 0; i < 20; i += 1) expect((await call('POST', '/g/v1/here', { token: p.token, ip: p.ip })).status).toBe(204);
     }
-    const last = await join('Zain');
+    const last = await enter('Zain');
     expect((await call('POST', '/g/v1/here', { token: last.token, ip: last.ip })).code).toBe('RATE_LIMITED');
   });
 
@@ -247,7 +270,7 @@ describe('02q §7.1: limits (T-24)', () => {
   });
 
   it('"Are you together?" costs the table nothing: a party of 20 gets in', async () => {
-    await join('Ali');
+    await enter('Ali');
     for (let i = 0; i < 19; i += 1) {
       const ip = `10.0.5.${i}`;
       expect((await call('POST', '/g/v1/join', { ip, body: { code: CODE.T2 } })).data.ask).toEqual({ name: 'Ali', items: 0 });
@@ -304,8 +327,8 @@ describe('02q §6.2: the stream', () => {
   const lastView = (p: Phone) => p.events.filter((e) => e.event === 'view').at(-1)!.data;
 
   it('the whole view and the availability at once; a tap of one phone reaches the other; "here" follows the page', async () => {
-    const ali = await join('Ali');
-    const sara = await join('Sara');
+    const ali = await enter('Ali');
+    const sara = await enter('Sara');
     const a = await open(ali.token);
     expect(a.events.slice(0, 2).map((e) => e.event)).toEqual(['view', 'availability']);
     const s = await open(sara.token);
@@ -319,7 +342,7 @@ describe('02q §6.2: the stream', () => {
   });
 
   it('the third page of one phone closes the first', async () => {
-    const { token } = await join('Ali');
+    const { token } = await enter('Ali');
     const [one, two, three] = [await open(token), await open(token), await open(token)];
     await one.until((p) => p.closed);
     expect([two.closed, three.closed, service.streams()]).toEqual([false, false, 2]);
@@ -328,7 +351,7 @@ describe('02q §6.2: the stream', () => {
   });
 
   it('staff switch a dish off: every phone hears it, and the line in the cart is marked', async () => {
-    const { token } = await join('Ali');
+    const { token } = await enter('Ali');
     await add(token);
     const a = await open(token);
     expect(a.events[1]!.data).toMatchObject({ day_open: true, unavailable: [] });
@@ -340,7 +363,7 @@ describe('02q §6.2: the stream', () => {
   });
 
   it('staff open the table: the phones see it seated', async () => {
-    const { token } = await join('Ali');
+    const { token } = await enter('Ali');
     const a = await open(token);
     append(draft('table', 'TableOpened', 'T2', { table_id: 'T2', seating_id: 'SEAT', holder_staff_id: 'S_MGR', party_size: 3 }));
     await a.until((p) => p.events.some((e) => e.event === 'ended') || lastView(p).state === 'SEATED');
@@ -368,7 +391,7 @@ describe('02q V-9b, C-1: once a second', () => {
   };
 
   it('nobody has the page open for 15 minutes: the visit ends', async () => {
-    const { token } = await join('Ali');
+    const { token } = await enter('Ali');
     hub.clock.advance(15 * MIN - 1);
     service.tick();
     expect(visitRow()[0]).toMatchObject({ state: 'CHOOSING' });
@@ -379,7 +402,7 @@ describe('02q V-9b, C-1: once a second', () => {
   });
 
   it('a page left open: asked at 28 minutes, over at 30; one touch starts the time again', async () => {
-    const { token } = await join('Ali');
+    const { token } = await enter('Ali');
     const phone = stay(token);
     const asked = async () => (await call('GET', '/g/v1/me', { token })).data.view.still_choosing;
     hub.clock.advance(28 * MIN - 1);
@@ -398,14 +421,14 @@ describe('02q V-9b, C-1: once a second', () => {
 
   it('a seated party is never timed out', async () => {
     append(draft('table', 'TableOpened', 'T2', { table_id: 'T2', seating_id: 'SEAT', holder_staff_id: 'S_MGR', party_size: 2 }));
-    await join('Ali');
+    await enter('Ali');
     hub.clock.advance(300 * MIN);
     service.tick();
     expect(visitRow()[0]).toMatchObject({ state: 'SEATED' });
   });
 
   it('the cart is on the disk within a second, and at a stop of the hub', async () => {
-    const { token } = await join('Ali');
+    const { token } = await enter('Ali');
     await add(token);
     const saved = () => db().prepare('SELECT COUNT(*) FROM qr_carts').pluck().get();
     expect(saved()).toBe(0);

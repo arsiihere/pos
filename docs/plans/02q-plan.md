@@ -23,7 +23,8 @@ Built on `qr/02q-phase-2` (owner, 29 Dec 2026: go on while Phase 1 is in QA), me
 | 8. Shared cart, and the snapshot key `table_qr` as the hub reads it (§5.3; the cloud half is task 14) | done: T-4, C-1 – C-3, V-1b |
 | 11. Guest door: own listener, limits, checks by state | done: T-16, T-17, T-24 for the routes of this phase |
 | 12. Stream, menu, what is sold out, the timeout V-9b | done, built with 11 (one service); open: item time (Phase 4), V-4's question |
-| 17. The page | next |
+| 17. The page: scan, name, "Are you together?", plain menu, live cart, reconnect, English and Urdu | done; seen in a real browser with two phones (Chromium only, not yet a real phone). Dishes that need a choice, and deals, say "Ask the order taker" until task 18. For task 18: the Urdu fonts are 317 KB, over the 200 KB budget of the first load |
+| 12b. V-4's question on the tablet ("Same guests?") | next |
 
 Migration number 0053 is free today; whoever merges second takes the next one.
 

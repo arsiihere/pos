@@ -1,0 +1,234 @@
+import { act } from 'react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { flush, mount, reply, type Mounted } from '../../../test/dom';
+import { GuestApp } from './GuestApp';
+import { store } from './store';
+import { blocks } from './stream';
+
+// 02q §8.1 (plan task 17): scan, name, "Are you together?", the shared cart, a lost line, a reload.
+
+const line = (o: object = {}) => ({ line_id: 'L1', item_id: 'I1', deal_id: null, name: 'Naan', options: [], quantity: 2, wanted_g: null, price_minor: 8000, added_by: 'Sara', last_change: null, blocked: null, ...o });
+const view = (o: object = {}) => ({ state: 'CHOOSING', shown: 'open', tables: ['7'], ask_party_size: false, still_choosing: false, me: { member_id: 'M1', name: 'Ali' }, members: [{ member_id: 'M1', name: 'Ali', here: true }, { member_id: 'M2', name: 'Sara', here: true }], cart: { lines: [line()] }, ...o });
+const MENU = {
+  prices: { currency: 'PKR', exponent: 2, tax_extra: true, service_charge_bp: 0 },
+  categories: [{ category_id: 'C1', name: 'Bread' }],
+  items: [
+    { item_id: 'I1', category_id: 'C1', name: 'Naan', size: null, description: null, price_minor: 4000, unit: 'piece', weighed: false, option_groups: [], order: 1 },
+    { item_id: 'I2', category_id: 'C1', name: 'Karahi', size: 'Full', description: null, price_minor: 216000, unit: 'piece', weighed: false, option_groups: ['G1'], order: 2 },
+  ],
+  option_groups: [{ group_id: 'G1', min: 1, options: [{ option_id: 'O1', is_default: false }] }],
+  deals: [],
+};
+const refused = (status: number, code: string, reason?: string) => reply(status, { error: { code, message: code, details: reason === undefined ? {} : { reason } } });
+
+let dom: Mounted;
+let calls: Array<{ method: string; path: string; body: any; token: string | null }>; // eslint-disable-line @typescript-eslint/no-explicit-any -- test JSON
+let answers: Record<string, () => Response | Promise<Response>>;
+/** the open streams, newest last */
+let lines: Array<{ say(event: string, data: unknown): Promise<void>; cut(): Promise<void> }>;
+
+beforeEach(() => {
+  store.forget();
+  window.localStorage.clear();
+  calls = [];
+  lines = [];
+  answers = {
+    'POST /join': () => reply(200, { data: { token: 'TOK', member_id: 'M1', view: view() } }),
+    'GET /me': () => reply(200, { data: { view: view() } }),
+    'GET /menu': () => reply(200, { data: MENU }),
+    'POST /here': () => new Response(null, { status: 204 }),
+    'POST /cart': () => reply(200, { data: { cart: { lines: [line({ quantity: 3 })] } } }),
+    'GET /stream': () => {
+      let c!: ReadableStreamDefaultController<Uint8Array>;
+      const body = new ReadableStream<Uint8Array>({ start: (x) => void (c = x) });
+      lines.push({
+        say: async (event, data) => {
+          c.enqueue(new TextEncoder().encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`));
+          await flush(8);
+        },
+        cut: async () => {
+          c.close();
+          await flush(8);
+        },
+      });
+      return new Response(body, { status: 200 });
+    },
+  };
+  vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+    const path = url.replace('/g/v1', '');
+    calls.push({ method: init.method!, path, body: init.body === undefined ? undefined : JSON.parse(init.body as string), token: (init.headers as Record<string, string>)['authorization'] ?? null });
+    return answers[`${init.method} ${path}`]!();
+  });
+  dom = mount();
+});
+afterEach(() => {
+  dom.unmount();
+  vi.unstubAllGlobals();
+  vi.useRealTimers();
+});
+async function open(path: string): Promise<void> {
+  window.history.replaceState(null, '', path);
+  dom.render(<GuestApp />);
+  await flush(8);
+}
+const joins = () => calls.filter((c) => c.path === '/join').map((c) => c.body);
+async function tap(label: string): Promise<void> {
+  dom.click(dom.button(label));
+  await flush(8);
+}
+const seated = async () => {
+  store.setToken('TOK');
+  await open('/q');
+  await lines[0]!.say('view', view());
+  await lines[0]!.say('availability', { version: 1, menu: '"a"', day_open: true, unavailable: [] });
+};
+
+describe('02q §8.1: a scan', () => {
+  it('a new phone: name and party, then the table; the code leaves the address, so a reload never joins', async () => {
+    await open('/q/AAAAAAAAAAA1');
+    expect(joins()).toEqual([]);
+    const input = dom.container.querySelector('input')!;
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, 'Ali');
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await tap('4');
+    act(() => dom.container.querySelector('form')!.requestSubmit());
+    await flush(8);
+    expect(joins()).toEqual([{ code: 'AAAAAAAAAAA1', name: 'Ali', party_size: 4 }]);
+    expect(window.location.pathname).toBe('/q');
+    expect(dom.text()).toContain('7');
+    expect(calls.find((c) => c.path === '/stream')?.token).toBe('Bearer TOK');
+  });
+
+  it('both can be skipped', async () => {
+    await open('/q/AAAAAAAAAAA1');
+    act(() => dom.container.querySelector('form')!.requestSubmit());
+    await flush(8);
+    expect(joins()).toEqual([{ code: 'AAAAAAAAAAA1' }]);
+  });
+
+  it.each([['Yes, together', true], ['No', false]])('"Are you together?" → %s', async (label, together) => {
+    store.setToken('OLD');
+    store.setName('Sara');
+    let n = 0;
+    answers['POST /join'] = () => reply(200, { data: (n += 1) === 1 ? { ask: { name: 'Ali', items: 3 } } : { token: 'TOK', member_id: 'M1', view: view() } });
+    await open('/q/AAAAAAAAAAA1');
+    expect(dom.text()).toMatch(/Ali.*is choosing here \(3 items\)\. Are you together\?/);
+    await tap(label);
+    expect(joins()).toEqual([{ code: 'AAAAAAAAAAA1', token: 'OLD', name: 'Sara' }, { code: 'AAAAAAAAAAA1', token: 'OLD', name: 'Sara', together }]);
+    expect(store.token()).toBe('TOK');
+  });
+
+  it('a card that does not work says so; no Wi-Fi offers another try, which goes on', async () => {
+    store.setToken('OLD');
+    answers['POST /join'] = () => refused(404, 'QR_CODE_INVALID');
+    await open('/q/ZZZZZZZZZZZZ');
+    expect(dom.text()).toContain('This card does not work');
+    dom.unmount();
+    dom = mount();
+    answers['POST /join'] = () => Promise.reject(new TypeError('network'));
+    await open('/q/AAAAAAAAAAA1');
+    expect(dom.text()).toContain('No connection');
+    answers['POST /join'] = () => reply(200, { data: { token: 'TOK', member_id: 'M1', view: view() } });
+    await tap('Try again');
+    expect(window.location.pathname).toBe('/q');
+  });
+
+  it('a reload reads the kept token; a dead one is forgotten; an ended visit says why', async () => {
+    store.setToken('TOK');
+    await open('/q');
+    expect([joins(), calls[0]?.path]).toEqual([[], '/me']);
+    for (const [answer, words] of [
+      [refused(401, 'GUEST_TOKEN_INVALID'), 'Scan the card on your table'],
+      [reply(200, { data: { ended: true, reason: 'timeout', bill_until: null } }), 'You were away for a while'],
+    ] as const) {
+      dom.unmount();
+      dom = mount();
+      store.setToken('TOK');
+      answers['GET /me'] = () => answer;
+      await open('/q');
+      expect(dom.text()).toContain(words);
+    }
+  });
+});
+
+describe('02q §8.1: at the table', () => {
+  it('a tap on + sends one op and shows the hub’s cart; a dish that needs a choice has no + yet', async () => {
+    await seated();
+    expect(dom.buttons().filter((b) => b.getAttribute('aria-label')?.startsWith('Add')).length).toBe(1);
+    await tap('+');
+    const sent = calls.filter((c) => c.path === '/cart');
+    expect(sent.map((c) => c.body.op)).toEqual([{ kind: 'add', item_id: 'I1', options: [], deal_choices: [], chips: [], note: '' }]);
+    expect(dom.text()).toContain('(3)');
+  });
+
+  it('a lost answer is asked again with the same op_id', async () => {
+    await seated();
+    let n = 0;
+    answers['POST /cart'] = () => ((n += 1) === 1 ? Promise.reject(new TypeError('network')) : reply(200, { data: { cart: { lines: [line()] } } }));
+    await tap('+');
+    const ids = calls.filter((c) => c.path === '/cart').map((c) => c.body.op_id);
+    expect(ids).toHaveLength(2);
+    expect(ids[0]).toBe(ids[1]);
+  });
+
+  it('the other phone’s change comes by the stream; the last − removes the line', async () => {
+    await seated();
+    await tap('Our order');
+    expect(dom.text()).toMatch(/added by .?Sara/);
+    await lines[0]!.say('view', view({ cart: { lines: [line({ quantity: 1, last_change: { by: 'Omar', what: 'quantity' } })] } }));
+    expect(dom.text()).toMatch(/changed by .?Omar/);
+    await tap('−');
+    expect(calls.at(-1)!.body.op).toEqual({ kind: 'remove', line_id: 'L1' });
+  });
+
+  it('a line lost: "Reconnecting…", the cart is read-only, and it comes back by itself', async () => {
+    await seated();
+    vi.useFakeTimers();
+    await lines[0]!.cut();
+    expect(dom.text()).toContain('Reconnecting');
+    expect((dom.button('+') as HTMLButtonElement).disabled).toBe(true);
+    await act(async () => vi.advanceTimersByTimeAsync(1000));
+    expect(lines).toHaveLength(2);
+    await lines[1]!.say('view', view());
+    expect(dom.text()).not.toContain('Reconnecting');
+  });
+
+  it('sold out while looking: the word instead of the +', async () => {
+    await seated();
+    await lines[0]!.say('availability', { version: 2, menu: '"a"', day_open: true, unavailable: [{ item_id: 'I1', why: 'sold_out' }] });
+    expect(dom.text()).toContain('Sold out');
+    expect(calls.filter((c) => c.path === '/menu')).toHaveLength(1);
+    await lines[0]!.say('availability', { version: 3, menu: '"b"', day_open: true, unavailable: [] });
+    expect(calls.filter((c) => c.path === '/menu')).toHaveLength(2);
+  });
+
+  it('"Still choosing?" is answered with one tap; the end of the visit stops the line', async () => {
+    await seated();
+    await lines[0]!.say('view', view({ still_choosing: true }));
+    const before = calls.filter((c) => c.path === '/here').length;
+    await tap('Yes, still choosing');
+    expect(calls.filter((c) => c.path === '/here').length).toBe(before + 1);
+    await lines[0]!.say('ended', { ended: true, reason: 'not_together', bill_until: null });
+    expect(dom.text()).toContain('Someone else is at this table now');
+    expect(lines).toHaveLength(1);
+  });
+
+  it('Urdu: right to left, remembered on this phone', async () => {
+    await seated();
+    await tap('اردو');
+    expect([document.documentElement.dir, store.lang()]).toEqual(['rtl', 'ur']);
+    expect(dom.text()).toContain('مینو');
+  });
+});
+
+it('an event cut in two by the network is read once, whole', () => {
+  const got: unknown[] = [];
+  const feed = blocks((event, data) => got.push([event, data]));
+  feed('retry: 2000\n\nevent: vi');
+  feed('ew\ndata: {"a":1}\n');
+  expect(got).toEqual([]);
+  feed('\nevent: ping\ndata: {}\n\n');
+  expect(got).toEqual([['view', { a: 1 }], ['ping', {}]]);
+});
