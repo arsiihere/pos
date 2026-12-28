@@ -5360,6 +5360,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'dl.v15.paid_first': 'پہلے ادائیگی',
   'dl.v15.kitchen_ride': 'کچن {kitchen} + راستہ {ride} منٹ',
   'dl.v15.delivery_line': 'ڈیلیوری',
+  'dl.v15.tax_line': 'ٹیکس',
   'dl.deliver_at': 'دروازے پر',
   'dl.soonest': 'جلد از جلد',
   'dl.missing.phone': 'پہلے فون نمبر لکھیں',

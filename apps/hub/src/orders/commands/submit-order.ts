@@ -13,6 +13,7 @@ import { queueTakeawaySlipOnSubmit, type SubmitSlipResult } from '../../print/sl
 import { commandRegistry } from '../../commands/route.js';
 import { hubTime } from '../../lib/hub-time.js';
 import { itemAvailability } from '../../projections/item-availability.js';
+import { newOrderCashDue } from '../../billing/defaults.js';
 import { branchConfig } from '../../sync/branch-config-holder.js';
 import { openSeatingForSubmit, staffCoversTableFloor } from '../../tables/commands/open-table.js';
 import { requireLock } from '../../tables/lock.js';
@@ -394,7 +395,7 @@ function handle(ctx: CommandCtx, payload: Payload, log: FastifyInstance['log'], 
   const delivered =
     root === null || link === null || charge === undefined || promised_at === null
       ? null
-      : deliveryDrafts(ctx, { root, order_id: payload.order_id, customer_id: link.customer_id, charge_line_id: charge.order_item_id, charge_minor: charge.line_total_minor ?? 0, promised_at, business_date, due_minor: itemAdded.reduce((sum, a) => sum + (a.line_kind === 'deal_part' ? 0 : (a.line_total_minor ?? 0)), 0) });
+      : deliveryDrafts(ctx, { root, order_id: payload.order_id, customer_id: link.customer_id, charge_line_id: charge.order_item_id, charge_minor: charge.line_total_minor ?? 0, promised_at, business_date, due_minor: submitCashDue(config, business_date, itemAdded) });
   const events: EventDraft[] = [
     ...lockDrafts,
     onOrder('OrderPlaced', placed),
@@ -713,4 +714,10 @@ function requireOpenBillForHold(db: Database.Database, seating_id: string | null
     .get({ seating_id, bill_key }) as { open_n: number; all_n: number };
   if (r.open_n > 0) return;
   throw new DomainError('BILL_NOT_OPEN', { bill_id: null, state: r.all_n > 0 ? 'closed' : 'none' });
+}
+
+/** 12 DR-3 (02q QA P1-18): the key's cash due at submit, with its tax and rounding, as its bill will ask (0 statements). */
+function submitCashDue(config: BranchConfig, business_date: string, items: readonly ItemAddedPayload[]): number {
+  const lines = items.filter((a) => a.line_kind !== 'deal_part').map((a) => ({ amount_minor: a.line_total_minor ?? 0, tax_class_id: a.tax_class_id ?? null }));
+  return newOrderCashDue(config, business_date, lines)?.due_minor ?? lines.reduce((sum, l) => sum + l.amount_minor, 0);
 }
