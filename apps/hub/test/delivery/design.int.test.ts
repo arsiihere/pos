@@ -4,6 +4,8 @@
 import type { BranchConfig, DirectoryInput, SnapshotDelivery } from '@pos/events';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { swapBranchConfig } from '../../src/sync/branch-config-holder';
+import { builtInBillingDefaults, hubBilling, MIN_EFFECTIVE_FROM } from '../../src/billing/defaults';
+import { keyCashDue } from '../../src/billing/delivery-reads';
 import { signInOn } from '../billing/fixtures';
 import { customersDirectory, grant, ok, startCustomers, ulid, type CustomersHub, type Who } from '../customers/fixtures';
 import { pairDevice, seedDirectory } from '../helpers/test-hub';
@@ -81,6 +83,39 @@ describe('[12 v1.5 test 63, DR-3] tender at intake', () => {
     expect(low.error).toMatchObject({ code: 'VALIDATION_FAILED', details: { issues: [{ path: 'delivery.pays_with_minor', message: 'below_due' }] } });
     const pre = await submit({ pays_with_minor: 500_000, pay_plan: 'prepaid' });
     expect(pre.error).toMatchObject({ code: 'VALIDATION_FAILED', details: { issues: [{ path: 'delivery.pays_with_minor', message: 'cod_only' }] } });
+  });
+});
+
+// ⚠️ 02q QA P1-18 (money): the hub took a tender of the untaxed sum: "exact" at the door was short of the bill by the tax
+describe('[12 DR-3] the tender covers the cash due with tax', () => {
+  it.each([false, true])('prices include tax: %s — one rupee under the bill is below_due, the bill itself passes', async (included) => {
+    const menu = { ...fixtureMenu(), delivery: DELIVERY } as BranchConfig;
+    const taxed = 'TC_16';
+    const billing = builtInBillingDefaults({ currency_code: 'PKR', currency_exponent: 2 });
+    const rows = (['cash', 'digital'] as const).flatMap((payment_class) => ['integrated', 'not_integrated'].map((integration_status) => ({ payment_class, integration_status, effective_from: MIN_EFFECTIVE_FROM, rate_bp: 1_600, ref: null })));
+    const rules = hubBilling({ currency_code: 'PKR', tax_classes: [] } as unknown as BranchConfig).jurisdiction.rules.map((r) => ({ ...r, prices_include_tax: included }));
+    const config = {
+      ...menu,
+      currency_code: 'PKR',
+      tax_enabled: true,
+      tax_classes: [{ tax_class_id: taxed, name: 'GST', rate_bp: 1_600 }],
+      items: menu.items.map((i) => ({ ...i, tax_class_id: taxed })),
+      delivery: { ...DELIVERY, charge_item: { ...DELIVERY.charge_item!, tax_class_id: taxed } },
+      billing: {
+        ...billing,
+        payment_modes: billing.payment_modes.map((m) => ({ ...m, tax_rate_bp: 1_600 })),
+        jurisdiction: { ...billing.jurisdiction, rules },
+        tax_profiles: [{ tax_class_id: taxed, taxes: [{ seq: 1, tax_code: 'GST', label: 'GST', compound: false, rates: rows }] }],
+      },
+    } as unknown as BranchConfig;
+    swapBranchConfig({ config, snapshotHash: 'e'.repeat(64), configVersion: menu.config_version, snapshotSchemaVersion: 4, appliedAt: h.hub.clock.branchNow() });
+    const key = (r: Awaited<ReturnType<typeof submit>>) => `delivery:${(ok(r).events.find((e) => e.event_type === 'OrderPlaced')!.payload as { order_id: string }).order_id}`;
+    const first = key(await submit({}));
+    const due = keyCashDue(db(), [first]).get(first)!.cash_due_minor;
+    const items = db().prepare("SELECT SUM(line_total_minor) FROM order_lines WHERE order_id = ? AND line_kind != 'deal_part'").pluck().get(first.slice('delivery:'.length)) as number;
+    expect(due > items).toBe(!included);
+    expect((await submit({ pays_with_minor: due - 100 })).error).toMatchObject({ code: 'VALIDATION_FAILED', details: { issues: [{ message: 'below_due' }] } });
+    expect((await submit({ pays_with_minor: due })).status).toBe(200);
   });
 });
 

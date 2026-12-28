@@ -6932,6 +6932,7 @@ export const en = {
   'dl.v15.paid_first': 'paid first',
   'dl.v15.kitchen_ride': 'Kitchen {kitchen} + ride {ride} min',
   'dl.v15.delivery_line': 'Delivery',
+  'dl.v15.tax_line': 'Tax',
   'dl.deliver_at': 'At the door',
   'dl.soonest': 'Soonest',
   'dl.missing.phone': 'Add the phone first',
