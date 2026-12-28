@@ -21,9 +21,17 @@ Method: `docs/plans/08e-loop.md`. Lane `lane-05/inventory-08e`. The lead writes 
 | 1a | Pictures approved by the owner | approved 2026-12-28; a change after this is a new decision, not a bug | `docs/design/08e/phase-5/` |
 | 2 | Built with TDD | done: tests #72 – #82; a fresh reviewer found no BLOCKER or MAJOR, 5 MINOR, all fixed | domain `bill.test.ts`; hub `bills.int.test.ts`; client `Bills.test.tsx`, `bill.test.ts`; browser `e2e/08-inventory-d.spec.ts` (three sizes, en and ur). Screens compared with pictures 21 to 29 by the lead |
 | 3 | CI green | done | `42cd30e63`: `gate` run 52213579279, `lane-e2e` run 52213579227 |
-| 4 | Chrome QA clean | open | |
+| 4 | Chrome QA clean | open; KIT READY 2026-12-28 | `42cd30e63` |
 | 5 | Lead review | open | |
 | 6 | Merged to `main` | open | |
+
+## Phase 5: the kit and the bugs (written by the fixer)
+
+- **KIT READY, 2026-12-28, tested commit `42cd30e63`** (`gate` 52213579279, `lane-e2e` 52213579227 green). No bug and no decision yet; new bugs are P5-01, …, new decisions start at D-9.
+- **The update on Phase 4's data** (`fe914b8da` to `42cd30e63`, migration 0052): every sheet, day, Live stock quantity, cost, last delivery, move and count of the hub and every table of the cloud are the same; only the new fields came. The same on copies of four older databases (up to 17 days, 12 sheets, 34 deliveries, 8 undone), to the last digit. The 3 old deliveries without a price stand under Deliveries, "Amount missing (3)".
+- **The data:** 24 deliveries, 8 with an amount missing: every kind of `08e-prompt-fixer.md` step 1. The fixer's own sum of today's cost equals the hub's for 6 items, and for 3 of them also after a late amount.
+- **Proved by taps in the kit:** 24 of 24: the row and both tabs, a late amount, a lost answer of it (one entry), a closed sheet that stays, "Sure?" on a rate, the refused delivery with and without the button. 5 of 5: a person who may not receive, and an amount with no day open.
+- Kit only (class C, done): "Lose the next answer" did not know the new command; it does now.
 
 ## Phase 4: DONE list
 
