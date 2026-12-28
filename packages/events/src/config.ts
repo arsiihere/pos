@@ -1,4 +1,5 @@
 import { SnapshotDeliverySchema } from './config-delivery.js';
+import { SnapshotTableQrSchema } from './config-table-qr.js';
 import {
   CREDIT_SUPPORT,
   MIXED_CLASS_RULES,
@@ -565,6 +566,8 @@ export const BranchConfigSnapshotSchemaV4 = BranchConfigSnapshotSchemaV4Base.ext
   // ⚠️ Changed by 12 v1.3 (01a row A-1): the branch's delivery settings, areas, charge rules and the tenant's charge
   // item; absent = delivery off on this branch
   delivery: SnapshotDeliverySchema.optional(),
+  // 02q §5.3: the branch's table QR ordering; absent = off
+  table_qr: SnapshotTableQrSchema.optional(),
 });
 
 export { BUSINESS_DAY_END_LOCAL_MS_DEFAULT } from '@pos/domain';
