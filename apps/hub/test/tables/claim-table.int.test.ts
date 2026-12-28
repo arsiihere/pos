@@ -334,6 +334,30 @@ describe('02q H-3 move, join and split take nobody\'s table', () => {
     expect(holderOf(a)).toBe(SARA);
   });
 
+  it('[02q H-3, 02a X-5b, QA P1-14] MergeTables: a table he has just claimed is his, whoever it is assigned to; a free or a held one of somebody else is still refused', async () => {
+    const bilal = signIn(BILAL); // branch; T1 is assigned to Sara, T3 to Owen
+    const mine = guestOpens('T2');
+    const free = await post(bilal, 'MergeTables', { into_table_id: 'T2', into_seating_id: mine, table_id: 'T1', table_seating_id: null });
+    expect(free.error).toMatchObject({ code: 'PERMISSION_DENIED', details: { reason: 'other_owner', table_id: 'T1', assigned_staff_id: SARA } });
+    expect(holderOf(mine)).toBe(UNCLAIMED_HOLDER);
+
+    const saras = guestOpens('T1'); // she is not signed in: nobody's
+    expect((await post(bilal, 'MergeTables', { into_table_id: 'T2', into_seating_id: mine, table_id: 'T1', table_seating_id: saras })).status).toBe(200);
+    expect(holderOf(mine)).toBe(BILAL);
+
+    signIn(OWEN);
+    const owens = guestOpens('T3'); // he is signed in: his
+    const held = await post(bilal, 'MergeTables', { into_table_id: 'T2', into_seating_id: mine, table_id: 'T3', table_seating_id: owens });
+    expect(held.error).toMatchObject({ code: 'PERMISSION_DENIED', details: { reason: 'other_owner' } });
+    expect(holderOf(owens)).toBe(OWEN);
+  });
+
+  it('[02q H-3, 02a X-5b, QA P1-14] MergeTables into a table he has just claimed', async () => {
+    const [into, other] = [guestOpens('T1'), guestOpens('T2')];
+    expect((await post(signIn(BILAL), 'MergeTables', { into_table_id: 'T1', into_seating_id: into, table_id: 'T2', table_seating_id: other })).status).toBe(200);
+    expect(holderOf(into)).toBe(BILAL);
+  });
+
   it('SplitSeating: both seatings are the caller\'s', async () => {
     const seating_id = guestOpens('T2');
     ordered(seating_id, 'O1');
