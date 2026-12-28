@@ -293,4 +293,24 @@ describe("[14 P-9, P-16, I-3] from a supplier's page", () => {
     expect(field('undo-note')).not.toBeNull();
     expect(said()).toContain('Deliveries');
   });
+
+  it('[14 P-41, P7-02] "Open the delivery" shows the delivery, no form over it, also when it is older than the first page', async () => {
+    const seen: string[] = [];
+    const was = HTMLElement.prototype.scrollIntoView;
+    HTMLElement.prototype.scrollIntoView = function (this: HTMLElement) {
+      seen.push(this.getAttribute('data-receipt') ?? '');
+    };
+    try {
+      window.location.hash = '#/inventory?page=deliveries&receipt=R1&look=1';
+      const newer = old({ event_id: 'R2', received_at: NOW });
+      const list = (q: { cursor?: string; show?: string }) => (q.show !== 'all' ? { total: 0, receipts: [], next_cursor: null } : q.cursor === undefined ? { total: 2, receipts: [newer], next_cursor: 'c1' } : { total: 2, receipts: [old({ received_at: NOW - 1 })], next_cursor: null });
+      const api = fakeHub({ day: [day] }).api;
+      await render({ ...api, receipts: (async (q: object) => ok(list(q))) as unknown as InventoryApi['receipts'] });
+      expect(field('undo-note')).toBeNull();
+      expect($$('[data-receipt]').map((x) => x.getAttribute('data-receipt'))).toEqual(['R2', 'R1']);
+      expect(seen).toContain('R1');
+    } finally {
+      HTMLElement.prototype.scrollIntoView = was;
+    }
+  });
 });

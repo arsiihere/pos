@@ -31,7 +31,8 @@ const PAGE: View = { k: 'page' };
 
 /** where Inventory opens from here (08 §8, I-3): the Waste form with its reason, or the deliveries */
 export const WASTE_SENT_BACK = '/inventory?page=waste&reason=sent_back';
-export const deliveryHref = (receipt_event_id: string): string => `/inventory?page=deliveries&receipt=${encodeURIComponent(receipt_event_id)}`;
+/** its form (its amount, or its Undo with the correction); `look`: the delivery itself (P-41) */
+export const deliveryHref = (receipt_event_id: string, look = false): string => `/inventory?page=deliveries&receipt=${encodeURIComponent(receipt_event_id)}${look ? '&look=1' : ''}`;
 
 export interface Reach {
   /** this device has the Inventory screen */
@@ -363,7 +364,7 @@ function LineCard({ supplier_id, line, pair, bill, reach, onGo }: { supplier_id:
           </button>
         )}
         {receipt !== null && reach.inventory && (
-          <button type="button" className="btn" onClick={() => navigate(deliveryHref(receipt))}>
+          <button type="button" className="btn" onClick={() => navigate(deliveryHref(receipt, true))}>
             {t('kh.open_delivery')}
           </button>
         )}

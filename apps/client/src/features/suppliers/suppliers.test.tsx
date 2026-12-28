@@ -193,7 +193,7 @@ describe('one line opened (picture 37)', () => {
     expect(say('[data-line-detail]')).toContain('Delivery of 16 Dec: Rice. Rs 20,000, now Rs 19,000');
     expect(say('[data-line-detail]')).not.toContain('Goods'); // the whole delivery's, not what went back
     await tap('Open the delivery');
-    expect(window.location.hash).toContain('receipt=R-B1');
+    expect(window.location.hash).toBe('#/inventory?page=deliveries&receipt=R-B1&look=1');
   });
 
   it('[P-41, P7-01] a corrected delivery: which one, the amount before and after', async () => {
