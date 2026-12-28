@@ -154,6 +154,12 @@ export const PettyCashValues = z.object({
   has_note: z.boolean(),
   // ⚠️ 05 v1.0.41 DB-9: a drop's safe-bag number (≤ 20) or null; absent on every other kind
   bag_no: z.string().max(20).nullable().optional(),
+  // ⚠️ 14 v0.3 P-24 (row M-1): a supplier's payment ('out') or money back ('in'); ids and amounts only
+  supplier_id: Id.optional(),
+  bill_ids: z.array(Id).max(20).optional(),
+  confirm_advance: z.boolean().optional(),
+  /** what the picked bills were to get when it was asked: they must still have that much open */
+  picked_minor: z.number().int().min(0).optional(),
 })
   .refine((v) => (v.kind === 'advance') === (v.advance_staff_id !== null), { message: 'advance_staff_id is set on an advance only', path: ['advance_staff_id'] })
   .refine((v) => (v.kind === 'drop') === (v.category_id === null), { message: 'category_id is null on a drop only', path: ['category_id'] })

@@ -20,6 +20,7 @@
 // The Z list is 1 statement with a cursor (F §6.3), the stored `ZReportIssued.report` and its staff names, and
 // (05 v1.0.32 R-93) each Z's `print` state in the same statement.
 // Logs carry ids only: `buildReport`'s warnings go to the hub log as { code, reopen_id, credit_invoice_id }.
+import { suppliersReport } from '../../suppliers/report.js';
 import { deliveryReport } from './delivery-report.js';
 import { heldItems, kitchenOpen, unbilledOrders, type HeldBill, type KitchenOpen, type UnbilledOrder } from '../lanes/day-close.js';
 import { MANAGER_REQUEST_FILTER } from '../manager-requests.js';
@@ -762,7 +763,7 @@ export function xReport(ctx: QueryCtx, warn?: Warn, reminderFailed?: ReminderFai
   const built = buildReport(input, warn === undefined ? undefined : { warn });
   // ⚠️ 12 v1.6 (QA R3-13, owner D-16): the X's credit notes' delivery charges (statement 1's column; +0), absent when 0
   const creditCharge = creditDeliveryChargeMinor(input);
-  const report: ReportDocInput = { ...built, ...(creditCharge === 0 ? {} : { credits: { ...built.credits, delivery_charge_minor: creditCharge } }), ...desk, ...delivery };
+  const report: ReportDocInput = { ...built, ...(creditCharge === 0 ? {} : { credits: { ...built.credits, delivery_charge_minor: creditCharge } }), ...desk, ...delivery, ...suppliersReport(ctx.db) }; // ⚠️ 14 v0.3 M-2: + 1, + 2 with a supplier's line
   const staff_names = staffNamesOf(ctx.db, reportStaffIds(report)); // 11
   const open = ctx.db.prepare(OPEN_SHIFTS).all() as Array<Omit<XOpenShift, 'is_drawer'>>; // 12
   const waiting = ctx.db.prepare(WAITING).all() as XWaitingRequest[]; // 13 ⚠️ 05 v1.0.54 QA5-9

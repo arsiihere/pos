@@ -1,5 +1,5 @@
 // 14 v0.3: the reads that the commands, the queries and the push share about a supplier's page.
-import type { SupplierLine, SupplierSettle } from '@pos/domain';
+import { settleBills, type SupplierLine, type SupplierSettle } from '@pos/domain';
 import type Database from 'better-sqlite3';
 
 /** A line as the hub keeps it: the domain's line and what only the hub shows. */
@@ -27,9 +27,40 @@ const toLine = ({ line_no, picks_json, approved, settle, ...r }: Raw): HubSuppli
   approved: approved === 1,
 });
 
-/** One supplier's lines, or everybody's, as written. 1 statement. */
-export function linesOf(db: Database.Database, supplier_id?: string): HubSupplierLine[] {
-  const where = supplier_id === undefined ? '' : 'WHERE supplier_id = ?';
-  const rows = db.prepare(`SELECT * FROM supplier_lines ${where} ORDER BY seq, line_no`).all(...(supplier_id === undefined ? [] : [supplier_id])) as Raw[];
+/** The lines of one supplier, of some, or of everybody, as written. 1 statement. */
+export function linesOf(db: Database.Database, supplier_id?: string | readonly string[]): HubSupplierLine[] {
+  const where = supplier_id === undefined ? '' : typeof supplier_id === 'string' ? 'WHERE supplier_id = ?' : 'WHERE supplier_id IN (SELECT value FROM json_each(?))';
+  const of = supplier_id === undefined ? [] : [typeof supplier_id === 'string' ? supplier_id : JSON.stringify(supplier_id)];
+  const rows = db.prepare(`SELECT * FROM supplier_lines ${where} ORDER BY seq, line_no`).all(...of) as Raw[];
   return rows.map(toLine);
+}
+
+/** The same lines, supplier by supplier. */
+export function bySupplier(lines: readonly HubSupplierLine[]): Map<string, HubSupplierLine[]> {
+  const out = new Map<string, HubSupplierLine[]>();
+  for (const l of lines) {
+    const own = out.get(l.supplier_id);
+    if (own === undefined) out.set(l.supplier_id, [l]);
+    else own.push(l);
+  }
+  return out;
+}
+
+export interface DeliveryBill {
+  bill_id: string;
+  supplier_id: string | null;
+  settle: SupplierSettle;
+  sent_back_minor: number;
+  paid_minor: number;
+}
+
+/** 08 row I-2: the bills of some deliveries as they stand, with what is paid of each. 2 statements. */
+export function deliveryBills(db: Database.Database, receipt_event_ids: readonly string[]): Map<string, DeliveryBill> {
+  const rows = db
+    .prepare('SELECT receipt_event_id, bill_id, supplier_id, settle, sent_back_minor FROM supplier_bills WHERE gone = 0 AND receipt_event_id IN (SELECT value FROM json_each(?))')
+    .all(JSON.stringify(receipt_event_ids)) as Array<Omit<DeliveryBill, 'paid_minor'> & { receipt_event_id: string }>;
+  const paid = new Map<string, number>();
+  const suppliers = [...new Set(rows.flatMap((r) => (r.supplier_id === null ? [] : [r.supplier_id])))];
+  for (const lines of bySupplier(linesOf(db, suppliers)).values()) for (const p of settleBills(lines).paid) paid.set(p.bill_id, (paid.get(p.bill_id) ?? 0) + p.amount_minor);
+  return new Map(rows.map(({ receipt_event_id, ...b }) => [receipt_event_id, { ...b, paid_minor: paid.get(b.bill_id) ?? 0 }]));
 }

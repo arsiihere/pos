@@ -1,0 +1,384 @@
+// 14 v0.3 §9 (T-4 – T-13): the supplier commands and queries through the real hub. Names and amounts are invented; the
+// counter limit is Rs 10,000, written here as 10_000 minor.
+import { balanceOf } from '@pos/domain';
+import type { SupplierOwed, SuppliersOwedResponse, SupplierStatementResponse, SuppliersToPayResponse } from '@pos/events';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { hubBilling } from '../../src/billing/defaults';
+import { resetFiscalAdapters } from '../../src/billing/fiscal/port';
+import { linesOf } from '../../src/suppliers/reads';
+import { currentConfigEntry, swapBranchConfig } from '../../src/sync/branch-config-holder';
+import { answer, post, type Reply, type Who } from '../billing/fixtures';
+import { closeSheetDay, openNextSheetDay, startSheetKit, SX, type SheetKit } from '../inventory/fixtures/sheet';
+
+let kit: SheetKit;
+let n = 0;
+const cid = () => `sup-${(n += 1)}`;
+const db = () => kit.hub.deps.db;
+const LIMIT = 10_000;
+
+beforeEach(async () => {
+  kit = await startSheetKit();
+  await good(send('record-petty-cash', 'RecordPettyCash', { kind: 'in', amount_minor: 500_000, category_id: 'other' }));
+  useConfig({});
+});
+afterEach(async () => {
+  swapBranchConfig(null);
+  resetFiscalAdapters();
+  await kit.hub.close();
+});
+
+function useConfig(more: Record<string, unknown>): void {
+  const entry = currentConfigEntry()!;
+  const now = entry.config;
+  const { settings, jurisdiction, tax_profiles } = hubBilling(now);
+  const config = {
+    ...now,
+    billing: { ...settings, petty_cash_limit_minor: LIMIT, jurisdiction, tax_profiles: tax_profiles.map((t) => ({ tax_class_id: t.tax_profile_id, name: t.tax_profile_id, taxes: t.taxes })) } as never,
+    suppliers: [
+      { supplier_id: 'A', name: 'Karim Meat', cadence: 'weekly', late_after_days: 7, active: true },
+      { supplier_id: 'B', name: 'Lahore Dairy', cadence: 'daily', late_after_days: null, active: true },
+      { supplier_id: 'OLD', name: 'Old Shop', cadence: null, late_after_days: null, active: false },
+    ],
+    ...more,
+  };
+  swapBranchConfig({ ...entry, config });
+}
+
+const send = (route: string, type: string, payload: unknown, who: Who = kit.manager, id = cid()): Promise<Reply> => {
+  kit.hub.clock.advance(1_000);
+  return post(kit.hub, who, route, type, payload as never, id);
+};
+async function good(r: Promise<Reply>): Promise<Record<string, never> & Record<string, unknown>> {
+  const got = await r;
+  expect(got.status, JSON.stringify(got.error)).toBe(200);
+  return got.result as never;
+}
+async function code(r: Promise<Reply>): Promise<string> {
+  const got = await r;
+  expect(got.status).not.toBe(200);
+  return got.error!.code;
+}
+async function get<T>(path: string, who: Who = kit.manager): Promise<T> {
+  const res = await kit.hub.app.inject({ method: 'GET', url: `/queries/${path}`, headers: { authorization: `Bearer ${who.token}`, 'x-session-token': who.sessionToken } });
+  if (res.statusCode !== 200) throw Object.assign(new Error(res.body), { status: res.statusCode, code: (res.json() as { error: { code: string } }).error.code });
+  return (res.json() as { data: T }).data;
+}
+const seen = (s: string) => linesOf(db(), s).at(-1)?.seq ?? 0;
+const balance = (s: string) => balanceOf(linesOf(db(), s));
+const drawer = (who: Who) => db().prepare(`SELECT expected_cash_minor FROM shifts WHERE staff_id = ? AND state = 'open'`).pluck().get(who.staffId) as number;
+const count = (type: string) => db().prepare('SELECT COUNT(*) FROM events WHERE event_type = ?').pluck().get(type) as number;
+const lineOf = (s: string, kind: string) => linesOf(db(), s).filter((l) => l.kind === kind).at(-1)!;
+
+const goods = (amount: number | null, more: Record<string, unknown> = {}, who: Who = kit.storeKeeper) =>
+  send('receive-goods', 'ReceiveGoods', { lines: [{ stock_item_id: SX.beef, unit_name: 'kg', qty_num: 1, confirm_large: true, ...(amount === null ? {} : { price_total_minor: String(amount), confirm_large_price: true }) }], ...more }, who);
+const bill = (supplier_id: string, amount_minor: number, more: Record<string, unknown> = {}) => send('add-supplier-bill', 'AddSupplierBill', { supplier_id, date: kit.business_date, amount_minor, what: 'Gas cylinder', ...more });
+const pay = (supplier_id: string, amount_minor: number, more: Record<string, unknown> = {}, who: Who = kit.manager) =>
+  send('pay-supplier-from-counter', 'PaySupplierFromCounter', { supplier_id, amount_minor, seen_seq: seen(supplier_id), ...more }, who);
+const owner = (supplier_id: string, amount_minor: number, more: Record<string, unknown> = {}) =>
+  send('record-supplier-payment', 'RecordSupplierPayment', { supplier_id, source: 'owner', amount_minor, paid_on: kit.business_date, seen_seq: seen(supplier_id), note: 'cash at home', ...more });
+const undo = (entry_id: string, more: Record<string, unknown> = {}, who: Who = kit.manager) => send('undo-supplier-entry', 'UndoSupplierEntry', { entry_id, note: 'typed wrong', ...more }, who);
+const statement = (supplier_id: string, from = '2020-01-01', to = '2099-12-31') => get<SupplierStatementResponse>(`supplier-statement?supplier_id=${supplier_id}&from=${from}&to=${to}`);
+
+describe('receiving (P-19, P-15, P-14)', () => {
+  it('[T-8] pay later, from the counter, owner paid, already paid: each leaves the right debt and moves no drawer', async () => {
+    const before = drawer(kit.manager);
+    const a = await good(goods(3_000, { supplier_id: 'A', settle: 'later' }));
+    expect(balance('A')).toBe(3_000);
+    expect(a).toMatchObject({ bill_id: expect.any(String) as string, seen_seq: seen('A') });
+    await good(goods(4_000, { supplier_id: 'A', settle: 'counter' }));
+    expect(balance('A')).toBe(7_000);
+    await good(goods(5_000, { supplier_id: 'A', settle: 'owner', note: 'he paid at home' }));
+    expect(balance('A')).toBe(7_000);
+    expect(lineOf('A', 'paid')).toMatchObject({ source: 'owner', debt_minor: -5_000, shift_id: null });
+    await good(goods(6_000, { supplier_id: 'A', settle: 'petty_cash' }));
+    expect(balance('A')).toBe(7_000);
+    expect(drawer(kit.manager)).toBe(before);
+    const { suppliers } = await get<SuppliersToPayResponse>('suppliers-to-pay');
+    expect(suppliers).toMatchObject([{ supplier_id: 'A', name: 'Karim Meat', bills: [{ open_minor: 4_000 }] }]);
+  });
+
+  it('owner paid: an advance they hold comes off first', async () => {
+    await good(owner('A', 2_000, { confirm_advance: true }));
+    await good(goods(5_000, { supplier_id: 'A', settle: 'owner', note: 'x' }));
+    expect(lineOf('A', 'paid').debt_minor).toBe(-3_000);
+    expect(balance('A')).toBe(0);
+  });
+
+  it('an amount to follow is paid later or was paid already; no supplier owes nothing and stands apart', async () => {
+    expect(await code(goods(null, { supplier_id: 'A', settle: 'counter' }))).toBe('VALIDATION_FAILED');
+    await good(goods(null, { supplier_id: 'A', settle: 'later' }));
+    await good(goods(900));
+    const owed = await get<SuppliersOwedResponse>('suppliers-owed');
+    expect(owed).toMatchObject({ total_owed_minor: 0, to_follow: 1, no_supplier: [{ amount_minor: 900 }] });
+    expect(await code(goods(900, { supplier_id: 'OLD', settle: 'later' }))).toBe('SUPPLIER_INACTIVE');
+    expect(await code(goods(900, { supplier_id: 'NOBODY', settle: 'later' }))).toBe('SUPPLIER_NOT_FOUND');
+  });
+
+  it('[P-15] the same amount on the same day asks once; a typed bill asks against yesterday\'s delivery too', async () => {
+    await good(goods(2_000, { supplier_id: 'B', settle: 'later' }));
+    expect(await code(goods(2_000, { supplier_id: 'B', settle: 'later' }))).toBe('SUPPLIER_BILL_SAME');
+    await good(goods(2_000, { supplier_id: 'B', settle: 'later', confirm_same: true }));
+    await closeSheetDay(kit);
+    await openNextSheetDay(kit);
+    useConfig({});
+    await good(goods(2_000, { supplier_id: 'B', settle: 'later' })); // milk every morning
+    expect(await code(bill('B', 2_000))).toBe('SUPPLIER_BILL_SAME');
+    await good(bill('B', 2_000, { confirm_same: true }));
+    // the first amount written later
+    const late = await good(goods(null, { supplier_id: 'B', settle: 'later' }));
+    const write = (more = {}) => send('price-receipt', 'PriceReceipt', { event_id: late.bill_id, seen_price_event_id: null, lines: [{ line_no: 1, price_total_minor: '2000', confirm_large_price: true }], ...more }, kit.storeKeeper);
+    expect(await code(write())).toBe('SUPPLIER_BILL_SAME');
+    await good(write({ confirm_same: true }));
+    expect(balance('B')).toBe(10_000);
+  });
+
+  it('[T-9, P-14] an older delivery never comes onto a page with an opening balance', async () => {
+    const loose = await good(goods(700));
+    const receipt = db().prepare('SELECT event_id FROM inventory_receipts ORDER BY seq DESC LIMIT 1').pluck().get() as string;
+    expect(loose.bill_id).toBeUndefined();
+    const opening = (more = {}) => send('enter-opening-balance', 'EnterOpeningBalance', { supplier_id: 'A', bills: [{ date: '2023-01-02', amount_minor: 42_000 }], advance_minor: 2_000, ...more });
+    const { entry_id } = (await good(opening())) as { entry_id: string };
+    expect(balance('A')).toBe(40_000);
+    expect(await code(opening())).toBe('SUPPLIER_OPENING_EXISTS');
+    const change = { receipt_event_id: receipt, supplier_id: 'A', note: 'it was his', settle: 'later' };
+    expect(await code(send('change-delivery-supplier', 'ChangeDeliverySupplier', change))).toBe('SUPPLIER_BILL_IN_OPENING');
+    await good(undo(entry_id));
+    expect(balance('A')).toBe(0);
+    await good(send('change-delivery-supplier', 'ChangeDeliverySupplier', change));
+    expect(balance('A')).toBe(700);
+  });
+});
+
+describe('corrections of a delivery (P-10, P-16)', () => {
+  const correct = (event_id: unknown, amount: number, more: Record<string, unknown> = {}, who: Who = kit.storeKeeper) =>
+    send('reverse-inventory-entry', 'ReverseInventoryEntry', {
+      event_id, note: 'less came',
+      replacement: { lines: [{ stock_item_id: SX.beef, unit_name: 'kg', qty_num: 1, confirm_large: true, price_total_minor: String(amount), confirm_large_price: true, from_line_no: 1 }], seen_price_event_id: null, ...more },
+    }, who);
+
+  it('[T-7] keeps its supplier and is one line; paid money stays; the next correction follows', async () => {
+    const { bill_id } = await good(goods(22_000, { supplier_id: 'A', settle: 'later' }));
+    await good(owner('A', 22_000));
+    const { replacement_ref } = (await good(correct(bill_id, 20_900))) as unknown as { replacement_ref: { grn_id: string } };
+    expect(replacement_ref.grn_id).toBeDefined();
+    expect(balance('A')).toBe(-1_100);
+    expect(linesOf(db(), 'A').map((l) => [l.kind, l.debt_minor])).toEqual([['delivery', 22_000], ['paid', -22_000], ['amount_changed', -1_100]]);
+    const [now] = (await get<{ receipts: Array<{ event_id: string; supplier: string; bill: unknown }> }>('receipts?show=all', kit.storeKeeper)).receipts;
+    expect(now).toMatchObject({ supplier: 'Karim Meat', bill: { bill_id, supplier_id: 'A', settle: 'later', paid_minor: 20_900, sent_back_minor: 0 } });
+    // to another supplier: the debt goes with it, the payment stays
+    await good(correct(now!.event_id, 20_900, { supplier_id: 'B' }));
+    expect([balance('A'), balance('B')]).toEqual([-22_000, 20_900]);
+    await good(send('reverse-inventory-entry', 'ReverseInventoryEntry', { event_id: db().prepare('SELECT receipt_event_id FROM supplier_bills WHERE bill_id = ?').pluck().get(bill_id), note: 'never came' }, kit.storeKeeper));
+    expect(balance('B')).toBe(0);
+  });
+
+  it('[P-16] a bill is reduced by at most itself; undone, it takes the reduction with it', async () => {
+    const { bill_id } = await good(goods(22_000, { supplier_id: 'A', settle: 'later' }));
+    const reduce = (amount_minor: number, more = {}) => send('reduce-supplier-bill', 'ReduceSupplierBill', { bill_id, amount_minor, reason: 'sent_back', date: kit.business_date, note: '2 kg bad', ...more });
+    const { entry_id } = (await good(reduce(2_200))) as { entry_id: string };
+    expect(balance('A')).toBe(19_800);
+    expect(await code(reduce(19_801))).toBe('VALIDATION_FAILED');
+    expect(await code(reduce(1, { date: '2020-01-01' }))).toBe('VALIDATION_FAILED');
+    await good(send('reverse-inventory-entry', 'ReverseInventoryEntry', { event_id: bill_id, note: 'never came' }, kit.storeKeeper));
+    expect(balance('A')).toBe(0);
+    expect(await code(undo(entry_id))).toBe('SUPPLIER_ENTRY_UNDONE');
+    expect(await code(reduce(1))).toBe('SUPPLIER_BILL_NOT_FOUND');
+  });
+
+  it('[T-13, I-3] "sent back" takes the goods out of the stock, raw only', async () => {
+    await good(goods(1_000, { supplier_id: 'A', settle: 'later' }));
+    const waste = (stage: string) => send('record-waste', 'RecordWaste', { stage, stock_item_id: SX.beef, unit_name: 'g', qty_num: 200, reason: 'sent_back' }, kit.storeKeeper);
+    await good(waste('raw'));
+    expect(db().prepare(`SELECT move || ' ' || qty_stock_units FROM inventory_moves ORDER BY seq DESC LIMIT 1`).pluck().get()).toBe('waste_raw 200');
+    expect(await code(waste('cooked'))).toBe('VALIDATION_FAILED');
+    expect(balance('A')).toBe(1_000);
+  });
+});
+
+describe('the counter (P-22 – P-25, P-28, P-29)', () => {
+  it('[T-4] the limit is one supplier\'s, over the whole day: 6,000 + 5,000 asks, two suppliers of 6,000 do not', async () => {
+    await good(bill('A', 50_000));
+    await good(bill('B', 50_000));
+    const before = drawer(kit.manager);
+    expect(await good(pay('A', 6_000))).not.toHaveProperty('pending');
+    expect(await good(pay('B', 6_000))).not.toHaveProperty('pending');
+    expect(drawer(kit.manager)).toBe(before - 12_000);
+    expect(await good(pay('A', 5_000))).toHaveProperty('pending');
+    expect(balance('A')).toBe(44_000);
+    expect(count('SupplierPaid')).toBe(2);
+    // the page says so before the tap
+    expect(await statement('A')).toMatchObject({ used_minor: 6_000, limit_minor: LIMIT, waiting: { amount_minor: 5_000, direction: 'out' } });
+  });
+
+  it('[T-5] approved: both are written, and it does not use the day\'s limit up (KO-3)', async () => {
+    const { entry_id } = (await good(bill('A', 50_000))) as { entry_id: string };
+    const asked = (await good(pay('A', 22_000, { bill_ids: [entry_id], note: 'for the gas' }))) as unknown as { entry_id: string; pending: { alert_id: string } };
+    expect(await code(pay('A', 100))).toBe('SUPPLIER_PAYMENT_WAITING');
+    expect(await code(owner('A', 100))).toBe('SUPPLIER_PAYMENT_WAITING');
+    await good(bill('A', 1_000)); // bills go on
+    const cards = await get<{ requests: Array<{ alert_id: string; money: unknown; note_now?: string }> }>('requests-to-answer', kit.owner);
+    expect(cards.requests).toMatchObject([{ alert_id: asked.pending.alert_id, note_now: 'for the gas', money: { direction: 'out', supplier: { name: 'Karim Meat', owed_minor: 51_000, bills: [{ date: kit.business_date, amount_minor: 50_000 }] } } }]);
+    expect((await answer(kit.hub, kit.owner, asked.pending.alert_id, 'approve')).status).toBe(200);
+    expect(balance('A')).toBe(29_000);
+    expect(lineOf('A', 'paid')).toMatchObject({ entry_id: asked.entry_id, approved: true, picks: [entry_id] });
+    expect(count('PettyCashOut')).toBe(1);
+    expect(await good(pay('A', 500))).not.toHaveProperty('pending');
+  });
+
+  it('[T-5] declined: nothing is written, and the page says who', async () => {
+    await good(bill('A', 50_000));
+    const { pending } = (await good(pay('A', 22_000))) as unknown as { pending: { alert_id: string } };
+    expect((await answer(kit.hub, kit.owner, pending.alert_id, 'reject')).status).toBe(200);
+    expect(count('SupplierPaid')).toBe(0);
+    expect(await statement('A')).toMatchObject({ waiting: null, last_refused: { why: 'declined', amount_minor: 22_000 } });
+  });
+
+  it('[T-5] what was asked for no longer fits: the approval is refused; a bill that goes withdraws it', async () => {
+    const { entry_id } = (await good(bill('A', 22_000))) as { entry_id: string };
+    const { pending } = (await good(pay('A', 22_000, { bill_ids: [entry_id] }))) as unknown as { pending: { alert_id: string } };
+    const less = (await good(send('reduce-supplier-bill', 'ReduceSupplierBill', { bill_id: entry_id, amount_minor: 2_000, reason: 'let_off', date: kit.business_date, note: 'x' }))) as { entry_id: string };
+    expect(await answer(kit.hub, kit.owner, pending.alert_id, 'approve')).toMatchObject({ status: 409, error: { code: 'SUPPLIER_CHANGED' } });
+    await good(undo(less.entry_id));
+    await good(undo(entry_id));
+    expect(db().prepare('SELECT close_reason FROM alerts WHERE alert_id = ?').pluck().get(pending.alert_id)).toBe('obsolete');
+    expect(await statement('A')).toMatchObject({ balance_minor: 0, last_refused: { why: 'changed' } });
+  });
+
+  it('[T-10] two tablets pay: the second sees that the page changed; the same command twice is one', async () => {
+    await good(bill('A', 8_000));
+    const seen_seq = seen('A');
+    const id = cid();
+    const first = await good(pay('A', 3_000, { seen_seq }, kit.manager));
+    expect(await code(pay('A', 3_000, { seen_seq }))).toBe('SUPPLIER_CHANGED');
+    const body = { supplier_id: 'A', amount_minor: 1_000, seen_seq: seen('A') };
+    const one = await good(send('pay-supplier-from-counter', 'PaySupplierFromCounter', body, kit.manager, id));
+    const again = await good(send('pay-supplier-from-counter', 'PaySupplierFromCounter', body, kit.manager, id));
+    expect(again).toEqual(one);
+    expect(first.entry_id).not.toBe(one.entry_id);
+    expect(balance('A')).toBe(4_000);
+  });
+
+  it('[P-27] more than is owed needs the second tap and stands as an advance', async () => {
+    await good(bill('A', 1_000));
+    expect(await code(pay('A', 1_500))).toBe('SUPPLIER_OVERPAID');
+    await good(pay('A', 1_500, { confirm_advance: true }));
+    expect(balance('A')).toBe(-500);
+    expect(await get<SuppliersOwedResponse>('suppliers-owed')).toMatchObject({ total_owed_minor: 0, total_advance_minor: 500 });
+  });
+
+  it('[T-11] money back: at most their advance; into the drawer or to the owner', async () => {
+    await good(owner('A', 9_000, { confirm_advance: true }));
+    const back = (amount_minor: number) => send('take-supplier-money-back', 'TakeSupplierMoneyBack', { supplier_id: 'A', amount_minor, seen_seq: seen('A') });
+    expect(await code(back(9_001))).toBe('SUPPLIER_BACK_TOO_MUCH');
+    const before = drawer(kit.manager);
+    await good(back(4_000));
+    expect([balance('A'), drawer(kit.manager)]).toEqual([-5_000, before + 4_000]);
+    await good(send('record-supplier-payment', 'RecordSupplierPayment', { supplier_id: 'A', direction: 'back', source: 'bank', reference: 'TX-1', amount_minor: 5_000, paid_on: kit.business_date, seen_seq: seen('A') }));
+    expect([balance('A'), drawer(kit.manager)]).toEqual([0, before + 4_000]);
+  });
+});
+
+describe('undo (P-30)', () => {
+  it('[T-6] in an open shift the drawer and the limit come back; once only', async () => {
+    await good(bill('A', 50_000));
+    const before = drawer(kit.manager);
+    const { entry_id } = (await good(pay('A', 6_000))) as { entry_id: string };
+    expect(await code(undo(entry_id, {}, kit.storeKeeper))).toBe('PERMISSION_DENIED');
+    expect(await code(undo(entry_id, { correct: { supplier_id: 'A', amount_minor: 5, seen_seq: seen('A') } }))).toBe('VALIDATION_FAILED');
+    await good(undo(entry_id));
+    expect([balance('A'), drawer(kit.manager)]).toEqual([50_000, before]);
+    expect(await code(undo(entry_id))).toBe('SUPPLIER_ENTRY_UNDONE');
+    expect(await good(pay('A', 9_000))).not.toHaveProperty('pending');
+  });
+
+  it('[T-6] after the shift only the page changes, and the right entry comes with it, in no limit', async () => {
+    await good(bill('A', 50_000));
+    const { entry_id } = (await good(pay('A', 8_900))) as { entry_id: string };
+    const date = kit.business_date;
+    await closeSheetDay(kit);
+    await openNextSheetDay(kit);
+    useConfig({});
+    const out = count('PettyCashOut') + count('PettyCashIn');
+    const row = (await statement('A')).rows.find((r) => r.entry_id === entry_id)!;
+    expect(row).toMatchObject({ can_undo: 'page', can_correct: true, balance_minor: 41_100 });
+    await good(undo(entry_id, { correct: { supplier_id: 'A', amount_minor: 9_000, seen_seq: seen('A') } }));
+    expect(balance('A')).toBe(41_000);
+    expect(count('PettyCashOut') + count('PettyCashIn')).toBe(out);
+    expect(lineOf('A', 'paid')).toMatchObject({ date, shift_id: null, corrects_entry_id: entry_id, source: 'counter' });
+    expect(await statement('A')).toMatchObject({ used_minor: 0 });
+    expect(await good(pay('A', 10_000))).not.toHaveProperty('pending');
+  });
+});
+
+describe('rights, names, reads', () => {
+  it('[T-12] the store keeper names a supplier and sees no money', async () => {
+    const added = (await good(send('add-supplier', 'AddSupplier', { name: '  Ali   Sabzi ' }, kit.storeKeeper))) as { supplier_id: string; name: string };
+    expect(added.name).toBe('Ali Sabzi');
+    expect(await code(send('add-supplier', 'AddSupplier', { name: 'ALI SABZI' }))).toBe('SUPPLIER_NAME_TAKEN');
+    const list = await get<{ suppliers: Array<Record<string, unknown>> }>('suppliers', kit.storeKeeper);
+    expect(list.suppliers.map((s) => s.name)).toEqual(['Ali Sabzi', 'Karim Meat', 'Lahore Dairy', 'Old Shop']);
+    await good(goods(500, { supplier_id: added.supplier_id, settle: 'later' }));
+  });
+
+  it('[P-39] each row follows from the one above; the head is the sum of all', async () => {
+    await good(send('enter-opening-balance', 'EnterOpeningBalance', { supplier_id: 'A', bills: [{ date: '2023-01-02', amount_minor: 42_000 }] }));
+    const { bill_id } = await good(goods(3_000, { supplier_id: 'A', settle: 'later' }));
+    await good(pay('A', 5_000));
+    const all = await statement('A');
+    let running = all.before_minor;
+    for (const r of all.rows) expect(r.balance_minor).toBe((running += r.debt_minor));
+    expect(all).toMatchObject({ balance_minor: 40_000, after_minor: 40_000, opening_entered: true, seen_seq: seen('A') });
+    expect(all.rows.at(-1)!.paid).toMatchObject([{ date: '2023-01-02', amount_minor: 5_000 }]);
+    expect(all.rows.find((r) => r.bill_id === bill_id)!.items).toMatchObject([{ unit_name: 'kg', qty_num: 1 }]);
+    expect(await statement('A', kit.business_date)).toMatchObject({ before_minor: 42_000, after_minor: 40_000 });
+    const [a] = (await get<SuppliersOwedResponse>('suppliers-owed')).suppliers as [SupplierOwed];
+    expect(a).toMatchObject({ supplier_id: 'A', balance_minor: 40_000, open_bills: 2, late_bills: 1, late_minor: 37_000, oldest_open: '2023-01-02' });
+  });
+
+  it('[P-42] the statement prints in both languages, without our notes; no printer is said, never an error', async () => {
+    await good(bill('A', 1_000, { what: 'Gas' }));
+    await good(owner('A', 100, { note: 'OURNOTE' }));
+    const print = (lang: string) => send('print-supplier-statement', 'PrintSupplierStatement', { supplier_id: 'A', from: '2020-01-01', to: '2099-12-31', lang });
+    const paper = () => db().prepare("SELECT payload FROM print_jobs WHERE json_extract(payload, '$.kind_label') = 'Supplier statement' ORDER BY rowid DESC LIMIT 1").pluck().get() as string | undefined;
+    expect(await good(print('en'))).toMatchObject({ printed: false });
+    db().prepare(`INSERT INTO printers (printer_id, name, connection, address, paper_width_mm, archived_at, updated_at) VALUES ('PR_R', 'Office', 'lan', '192.168.1.50:9100', 80, NULL, 1)`).run();
+    db().prepare(`INSERT INTO bill_routes (scope, ref_id, printer_id) VALUES ('report', '', 'PR_R')`).run();
+    expect(await good(print('en'))).toMatchObject({ printed: true });
+    expect(paper()).toContain('Gas');
+    expect(paper()).not.toContain('OURNOTE');
+    expect(await good(print('ur'))).toMatchObject({ printed: true });
+    expect(paper()).toContain('باقی');
+  });
+
+  it('[T-15] no note, word or reference is in an event or a log table', async () => {
+    await good(bill('A', 1_000, { what: 'SECRETWORD gas' }));
+    await good(send('record-supplier-payment', 'RecordSupplierPayment', { supplier_id: 'A', source: 'bank', reference: 'SECRETWORD-1', note: 'SECRETWORD', amount_minor: 1_000, paid_on: kit.business_date, seen_seq: seen('A') }));
+    const tables = db().prepare(`SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'`).pluck().all() as string[];
+    const holding = tables.filter((t) => JSON.stringify(db().prepare(`SELECT * FROM "${t}"`).all()).includes('SECRETWORD'));
+    expect(holding).toEqual(['supplier_texts']);
+    expect((await statement('A')).rows.map((r) => [r.what, r.reference])).toEqual([['SECRETWORD gas', null], [null, 'SECRETWORD-1']]);
+  });
+});
+
+describe('the day (P-46)', () => {
+  it('[T-16] Today so far and the Z say the same, and a closed Z stays as it was', async () => {
+    const x = async () => (await get<{ report: { suppliers?: Record<string, unknown>; petty_cash: Array<{ kind: string; amount_minor: number }> } }>('x-report', kit.owner)).report;
+    expect((await x()).suppliers).toBeUndefined();
+    await good(bill('A', 50_000));
+    await good(goods(null, { supplier_id: 'B', settle: 'later' }));
+    const { entry_id } = (await good(pay('A', 9_500))) as { entry_id: string };
+    await good(owner('A', 10_000));
+    const want = { counter_minor: 9_500, owner_minor: 10_000, bank_minor: 0, put_right: [], owed_minor: 30_500, advance_minor: 0, to_follow: 1 };
+    expect((await x()).suppliers).toMatchObject(want);
+    await closeSheetDay(kit);
+    const z = () => JSON.parse(db().prepare('SELECT report_json FROM z_reports ORDER BY z_no DESC LIMIT 1').pluck().get() as string) as Awaited<ReturnType<typeof x>>;
+    const closed = z();
+    expect(closed.suppliers).toMatchObject(want);
+    expect(closed.petty_cash.filter((p) => p.kind === 'out').reduce((sum, p) => sum + p.amount_minor, 0)).toBe(9_500);
+    await openNextSheetDay(kit);
+    useConfig({});
+    await good(undo(entry_id, { correct: { supplier_id: 'A', amount_minor: 9_000, seen_seq: seen('A') } }));
+    expect((await x()).suppliers).toMatchObject({ counter_minor: 0, put_right: [{ from_minor: 9_500, to_minor: 9_000 }], owed_minor: 31_000 });
+    expect(z()).toEqual(closed);
+  });
+});

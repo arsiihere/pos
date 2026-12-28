@@ -1,5 +1,5 @@
 import { DomainError } from '@pos/domain';
-import { RequestToAnswerRow, RequestsToAnswerResponse } from '@pos/events';
+import { RequestToAnswerRow, RequestsToAnswerResponse, type BranchConfig } from '@pos/events';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { defineQuery, queryRegistry, type QueryCtx } from '../../queries/registry.js';
@@ -35,7 +35,14 @@ const MONEY_NOW_COLUMN = `CASE a.kind
       'direction', json_extract(a.values_json, '$.kind'),
       -- ⚠️ 05 v1.0.59 QA7-5 (R7-5): the drawer's expected cash now (approved drops already out) — what the approval checks
       'drawer_minor', CASE WHEN json_extract(a.values_json, '$.kind') = 'drop' THEN (
-        SELECT s.expected_cash_minor FROM shifts s WHERE s.shift_id = json_extract(a.values_json, '$.shift_id')) END)
+        SELECT s.expected_cash_minor FROM shifts s WHERE s.shift_id = json_extract(a.values_json, '$.shift_id')) END,
+      -- ⚠️ 14 v0.3 P-24: the supplier as it stands now; the name is resolved in memory (the owner's list wins)
+      'supplier', CASE WHEN json_extract(a.values_json, '$.supplier_id') IS NOT NULL THEN json_object(
+        'supplier_id', json_extract(a.values_json, '$.supplier_id'),
+        'name', (SELECT s.name FROM suppliers_added s WHERE s.supplier_id = json_extract(a.values_json, '$.supplier_id')),
+        'owed_minor', (SELECT COALESCE(SUM(l.debt_minor), 0) FROM supplier_lines l WHERE l.supplier_id = json_extract(a.values_json, '$.supplier_id')),
+        'bills', json((SELECT json_group_array(json_object('date', b.date, 'amount_minor', b.amount_minor - b.reduced_minor)) FROM supplier_bills b
+          WHERE b.gone = 0 AND b.amount_minor IS NOT NULL AND b.bill_id IN (SELECT value FROM json_each(a.values_json, '$.bill_ids'))))) END)
     WHEN 'discount' THEN (SELECT CASE WHEN b.discount_json IS NULL THEN NULL
         ELSE json_object('replaces', json_object('kind', json_extract(b.discount_json, '$.kind'), 'value', json_extract(b.discount_json, '$.value'))) END
       FROM bills b WHERE b.bill_id = json_extract(a.values_json, '$.bill_id'))
@@ -46,6 +53,8 @@ const MONEY_NOW_COLUMN = `CASE a.kind
 const NOTE_NOW_COLUMN = `CASE a.kind
     WHEN 'rider_short' THEN (SELECT t.text FROM delivery_texts t
       WHERE t.subject_id = json_extract(a.values_json, '$.attempt_id') AND t.field = 'short_reason')
+    WHEN 'petty_cash' THEN (SELECT t.text FROM supplier_texts t -- ⚠️ 14 v0.3 P-24
+      WHERE t.subject_id = json_extract(a.values_json, '$.entry_id') AND t.field = 'note')
   END AS note_now`;
 
 // (1) every open request
@@ -78,9 +87,13 @@ interface DbRow extends ViewRow {
 }
 
 /** ⚠️ 05 v1.0.57 P9–P11: the money facts without their nulls (json_object keeps a NULL value). */
-function moneyNow(json: string | null): { money?: Record<string, unknown> } {
+function moneyNow(json: string | null, suppliers: BranchConfig['suppliers']): { money?: Record<string, unknown> } {
   if (json === null) return {};
   const o = Object.fromEntries(Object.entries(JSON.parse(json) as Record<string, unknown>).filter(([, v]) => v !== null));
+  if (o.supplier !== undefined) {
+    const { supplier_id, name, ...now } = o.supplier as { supplier_id: string; name: string | null };
+    o.supplier = { ...now, name: suppliers?.find((s) => s.supplier_id === supplier_id)?.name ?? name ?? '' };
+  }
   return Object.keys(o).length === 0 ? {} : { money: o };
 }
 
@@ -117,7 +130,7 @@ function build(ctx: QueryCtx, branchId: string): z.infer<typeof RequestsToAnswer
         can_answer: can,
         seen_by_me: seenByMe(kind, 'open', row.seen),
         from_business_day: fromBusinessDay(row.from_day, row.raised_at),
-        ...(card ? moneyNow(row.money_json) : {}),
+        ...(card ? moneyNow(row.money_json, ctx.branchConfig?.suppliers) : {}),
         ...(can && row.note_now !== null ? { note_now: row.note_now } : {}), // ⚠️ 12 v1.6 D-1 (a): answerers only
       }),
     );
