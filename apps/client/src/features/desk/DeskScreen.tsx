@@ -292,7 +292,9 @@ const closeErrText = (e: HubError, bill: DeskBill | null, split: DeskSplit | nul
     if (e.code === 'BILL_CLOSE_BLOCKED' && typeof d['reason'] === 'string' && bill !== null && split !== null) reasons = blockWords({ reason: d['reason'], split_no: split.split_no, details: d } as DeskBill['blocks'][number], bill, split);
     else if (e.code !== 'BILL_CLOSE_BLOCKED' && key !== 'errors.UNKNOWN') {
       const n = d['total_minor'] ?? d['balance_minor'];
-      reasons = fill(t(key), { name: refusalName(d), amount: typeof n === 'number' ? money(n) : '', n: String(d['split_no'] ?? split?.split_no ?? '') });
+      // §3.5 (7) (02q QA P1-23): the bill got cheaper than its money — "Give back Rs 146 first", never "−Rs 146 still to take"
+      if (e.code === 'BILL_BALANCE_DUE' && typeof n === 'number' && n < 0) reasons = fill(t('billing.blocks.refund_due'), { amount: money(-n) });
+      else reasons = fill(t(key), { name: refusalName(d), amount: typeof n === 'number' ? money(n) : '', n: String(d['split_no'] ?? split?.split_no ?? '') });
     }
   }
   return taken === null ? fill(t('errors.BILL_CLOSE_BLOCKED'), { reasons }) : fill(t('billing.desk.taken_blocked'), { amount: money(taken), reasons });
@@ -1679,6 +1681,14 @@ export function DeskScreen(p: DeskScreenProps) {
       setFlowBusy(false);
       return setFlowErr(errText(add.error));
     }
+    // §3.5 (7) (02q QA P1-23): a bill never closed before: the difference is back, so nothing is left to pay — read again,
+    // it closes by its own button ("Close bill · already paid", with its Final bill choice and its receipt)
+    if (!reopenedOpen && add.data.bill_closed !== true) {
+      setFlowBusy(false);
+      setRefundMode(null);
+      setRefundRef('');
+      return void (await reread());
+    }
     // ⚠️ 05 v1.0.93 D7F-6: the money back closed the bill itself (every order cancelled) — no CloseSplit after it, so
     // never a red "This bill is already closed" over a refund that went through
     if (add.data.bill_closed !== true) {
@@ -1787,7 +1797,10 @@ export function DeskScreen(p: DeskScreenProps) {
   // ⚠️ 05 v1.0.103 D-14 (owner D-14, 2026-12-21; was the split's cash refund due only): each rated mode's refund due —
   // shown while any mode owes one; the amount is the picked mode's (before a pick: the largest). An older hub without
   // `dues_by_mode`: its cash refund due, by cash
-  const reopenSplit = reopenedOpen ? openSplit(fBill!) : null;
+  // ⚠️ §3.5 (7), H17-1 (02q QA P1-23): not only a reopened bill — a void approved after the money makes any open bill cost
+  // less than what is in; the same panel gives the difference back (never on a bill another counter is taking payment for)
+  const refundOpen = reopenedOpen || (fBill !== null && fBill.state !== 'closed' && done === null && !frozen);
+  const reopenSplit = refundOpen ? openSplit(fBill!) : null;
   const refundDueOf = (mode_id: string): number => {
     if (reopenSplit === null) return 0;
     const byMode = reopenSplit.dues_by_mode;
@@ -2714,7 +2727,7 @@ export function DeskScreen(p: DeskScreenProps) {
         {...(sendAuthority !== null && data.fiscalizeLater !== undefined ? { sendLater: { authority: sendAuthority.toUpperCase(), busy: sendBusy, onSend: (id: string) => void sendLater(id) } } : {})}
       />
     );
-  else if (reopenedOpen && refundDue > 0) {
+  else if (refundOpen && refundDue > 0) {
     const s = openSplit(fBill!)!;
     const paidIn = s.payments.reduce((a, x) => a + (x.direction === 'in' ? x.amount_minor : -x.amount_minor), 0);
     payCol = (
@@ -2727,6 +2740,7 @@ export function DeskScreen(p: DeskScreenProps) {
         clock={clock}
         busy={flowBusy}
         err={flowErr}
+        top={takenNote}
         onGive={() => giveRef.current?.()}
       />
     );
@@ -2985,7 +2999,7 @@ export function DeskScreen(p: DeskScreenProps) {
         </button>
       </div>
     );
-  const colBill = bill === null ? null : split ? wholeBill(bill) : reopenedOpen && refundDue > 0 ? { ...bill, splits: bill.splits.map((x) => ({ ...x, payments: [] })) } : bill;
+  const colBill = bill === null ? null : split ? wholeBill(bill) : refundOpen && refundDue > 0 ? { ...bill, splits: bill.splits.map((x) => ({ ...x, payments: [] })) } : bill;
   const billCol =
     bill === null || colBill === null ? (
       <IdleCol banner={pre} />

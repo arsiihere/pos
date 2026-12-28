@@ -465,7 +465,7 @@ export function ReopenSheet({ bill, invoiceRef, waitingMin, busy, err, onClose, 
  * 2026-12-21; was cash only, in notes): by ANY active mode the cashier picks (none picked), D-10's pieces — how the bill
  * was paid, the mode chips, a card's machine code; `refund` is the picked mode's refund due (before a pick: the largest).
  */
-export function GiveBackPanel({ bill, newTotal, paid, refund, pick, clock, busy, err, onGive }: { bill: DeskBill & { reopened?: { credit_invoice_ref: string; approved: ApprovalFacts | null } | null }; newTotal: number; paid: number; refund: number; pick: RefundPick; clock: (ms: number) => string; busy: boolean; err: ReactNode | null; onGive: () => void }) {
+export function GiveBackPanel({ bill, newTotal, paid, refund, pick, clock, busy, err, top, onGive }: { /** 05 PC-2: the money just taken and its change */ top?: ReactNode; bill: DeskBill & { reopened?: { credit_invoice_ref: string; approved: ApprovalFacts | null } | null }; newTotal: number; paid: number; refund: number; pick: RefundPick; clock: (ms: number) => string; busy: boolean; err: ReactNode | null; onGive: () => void }) {
   const r = bill.reopened ?? null;
   const ready = refundPickReady(pick);
   const give = () => {
@@ -475,6 +475,7 @@ export function GiveBackPanel({ bill, newTotal, paid, refund, pick, clock, busy,
     <PayShell
       body={
         <>
+          {top}
           {err !== null && (
             <div className="tk-banner tk-banner--danger dk-x-r14">
               <Ico n="warn" />
