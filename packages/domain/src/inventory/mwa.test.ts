@@ -52,7 +52,7 @@ describe('[08d §10.1] MWA fold (packages/domain/src/inventory/mwa.ts)', () => {
     expect(view(s1)).toEqual({ avg_micro: '180000000', on_hand: 18_500, max_seen: 18_500 });
 
     // on_hand ≤ 0 → landed price: counted 0, then 4 g for 10 minor → 10 × 10⁶ / 4 = 2 500 000
-    const zero: ItemFoldState = { avg_micro: '5', anchor: { day_seq: 10, order_seq: 5, qty: 0 }, pending: [], max_seen: 7, stock_unit: 'g', unit_from_seq: 1 };
+    const zero: ItemFoldState = { avg_micro: '5', anchor: { day_seq: 10, order_seq: 5, qty: 0 }, pending: [], max_seen: 7, stock_unit: 'g', unit_from_seq: 1, unpriced_qty: 0 };
     expect(stepItemCost(zero, move(6, 10, 4, '10')).avg_micro).toBe('2500000');
     // negative on_hand (waste after a 0 count) → landed too
     const negative = stepItemCost(zero, move(6, 10, -3));
@@ -61,7 +61,7 @@ describe('[08d §10.1] MWA fold (packages/domain/src/inventory/mwa.ts)', () => {
 
     // one divRound per update: on_hand 1 at 2 µ, 3 g for 1 minor → (1 × 2 + 1 × 10⁶) / 4 = 250 000.5 → 250 001
     // (rounding the line's unit price first would give (2 + 3 × 333 333) / 4 = 250 000.25 → 250 000)
-    const small: ItemFoldState = { avg_micro: '2', anchor: { day_seq: 10, order_seq: 1, qty: 1 }, pending: [], max_seen: 1, stock_unit: 'g', unit_from_seq: 1 };
+    const small: ItemFoldState = { avg_micro: '2', anchor: { day_seq: 10, order_seq: 1, qty: 1 }, pending: [], max_seen: 1, stock_unit: 'g', unit_from_seq: 1, unpriced_qty: 0 };
     expect(stepItemCost(small, move(2, 10, 3, '1')).avg_micro).toBe('250001');
 
     // max values stay exact as strings: 1 g for 10¹⁰ minor → 10¹⁶ µ (> 2⁵³); then 10⁹ g for 10¹⁰ minor
@@ -187,6 +187,7 @@ describe('[08d §10.1] MWA fold (packages/domain/src/inventory/mwa.ts)', () => {
       max_seen: 20,
       stock_unit: 'piece',
       unit_from_seq: 4,
+      unpriced_qty: 0,
     });
     expect(afterP4).toEqual(foldItemCost([m3, p4, c2, m1]));
     const p5 = count(5, 20, 18, 'piece');
@@ -203,6 +204,7 @@ describe('[08d §10.1] MWA fold (packages/domain/src/inventory/mwa.ts)', () => {
       max_seen: 300,
       stock_unit: 'g',
       unit_from_seq: 6,
+      unpriced_qty: 0,
     });
     // live = fold = shuffled rebuild
     const all = [m1, c2, m3, p4, p5, m6];
@@ -222,6 +224,7 @@ describe('[08d §10.1] MWA fold (packages/domain/src/inventory/mwa.ts)', () => {
       max_seen: 18,
       stock_unit: 'piece',
       unit_from_seq: 5,
+      unpriced_qty: 0,
     });
     expect(unitRun([m1, c2, m3, p5]).steps).toEqual([p5]);
     // …and with both piece steps reversed, the g history is whole again (one unit, no boundary)

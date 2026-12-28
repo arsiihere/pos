@@ -4,7 +4,7 @@ One phase at a time (`08e-loop.md` §1). Only the current phase is planned here.
 
 ## Phase 5: S-5 and S-7, the bill total and the wrong rate [08 v1.4.8 Part D §3.6, §8.7]
 
-Built to match `docs/design/08e/phase-5/` (pictures 21 to 29). One new event (`ReceiptPriced`), one hub migration (0052), three new error codes, no cloud change. Failing test first; each commit cites its rows.
+Built to match `docs/design/08e/phase-5/` (pictures 21 to 29). One new event (`ReceiptPriced`), one hub migration (0052), four new error codes, no cloud change. Failing test first; each commit cites its rows.
 
 | Task | Rows | Files | Test first |
 |---|---|---|---|

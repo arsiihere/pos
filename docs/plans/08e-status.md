@@ -2,15 +2,28 @@
 
 Method: `docs/plans/08e-loop.md`. Lane `lane-05/inventory-08e`. The lead writes this file until `READY FOR QA`; the fixer adds the kit's state with every push until `READY FOR MERGE`.
 
-**State: PHASE 4 IS MERGING. Phase 4 (S-4)**, tested commit `fe914b8da`, Chrome QA clean, lead review done. PR #744 (lane to `module-02b-tk`) is merged, `c7a64e71a`; PR #745 (`module-02b-tk` to `main`) waits for its checks. Phases 1 to 3 are DONE and on `main` (PR #743, `9eeb3661b`). Nothing runs in the restaurant yet; the trial (`08e-trial.md`) is on the owner's word.
+**State: PHASE 5 IS BEING BUILT by the lead (S-5, S-7).** Not ready for the fixer or QA. Phases 1 to 4 are DONE and on `main` (Phase 4: PR #745, `884119ed9`). Nothing runs in the restaurant yet; the trial (`08e-trial.md`) is on the owner's word. The owner said on 2026-12-28 to start Phase 5 while Phase 4 was merging, and approved its design and the rounding limit (Rs 100 and 2 %) the same day.
 
 | Phase | State |
 |---|---|
 | 1. S-1a screen design | DONE, on `main` |
 | 2. S-1b safe entry | DONE, on `main` |
 | 3. S-2, S-3, S-9 any item counted and received | DONE, on `main` |
-| 4. S-4 day close reminds about the count | QA clean, ready for merge |
-| 5 – 10 | not started |
+| 4. S-4 day close reminds about the count | DONE, on `main` |
+| 5. S-5, S-7 bill total, late amount, wrong rate | building |
+| 6 – 10 | not started |
+
+## Phase 5: DONE list
+
+| # | Needs | State | Proof |
+|---|---|---|---|
+| 1 | Spec READY | rounds 1 (4 MAJOR, 8 MINOR) and 2, the last (4 MAJOR, 7 MINOR), fixed; READY | `docs/specs/08_Inventory_Costing_Spec_v1.4.8.md` Part D §3.6, §8.7 |
+| 1a | Pictures approved by the owner | approved 2026-12-28; a change after this is a new decision, not a bug | `docs/design/08e/phase-5/` |
+| 2 | Built with TDD | open | |
+| 3 | CI green | open | |
+| 4 | Chrome QA clean | open | |
+| 5 | Lead review | open | |
+| 6 | Merged to `main` | open | |
 
 ## Phase 4: DONE list
 
@@ -22,8 +35,8 @@ Method: `docs/plans/08e-loop.md`. Lane `lane-05/inventory-08e`. The lead writes 
 | 2a | Code read by a fresh agent | 0 BLOCKER, 0 MAJOR, 5 MINOR | all fixed: a refused day is asked for once; the reminder reads one day's counts, not every day's; two days on one date are told apart; an open Undo does not cover the count; three missing test cases |
 | 3 | CI green | done | `fe914b8da`: `gate` run 52188918696 success, `lane-e2e` run 52188918751 success |
 | 4 | Chrome QA clean | done | `fe914b8da`: 9 of 9 bugs closed, all minor. Last full round on `8b5409b37`; what ran on which commit is under the bugs below |
-| 5 | Lead review | open | |
-| 6 | Merged to `main` | open | |
+| 5 | Lead review | done | see the Phase 4 notes below |
+| 6 | Merged to `main` | done | PR #744 (`c7a64e71a`), PR #746 (`26ab21af8`), PR #745 (`884119ed9`), all checks green |
 
 ## Phase 3: DONE list
 
@@ -263,10 +276,8 @@ None of D-1 to D-7 needs a hub change. The hub change of this phase is P1-32 alo
 - 07 (owner D-8): over several days the owner app weighs each day's recipe percentage by its whole revenue, the delivery charge included; exact for one day, a fraction of a point off over several. Needs a food-only revenue in the day document.
 - **Phases 5 and 7** (owner, 2026-12-27): a delivery that was refused because its day ended, and was already in that night's count, must not be entered again. Then its bill is recorded nowhere: 20 kg at Rs 700 is Rs 14,000 missing from cost and khata. There must be a way to record the bill without adding stock.
 - 08 (P4-01): an item made "Count daily" in the middle of a day could say "from tomorrow" on the count page instead of counting in "N of M" (needs a field of `inventory-day` and a new text).
-- App-wide, its own task: on an upright tablet Close the day is too narrow; in Urdu "Close this shift" runs out of its line (seen in Phase 4, older than it).
 - App-wide, its own task (owner, 2026-12-26): on a phone the empty alert band takes about a third of the screen, so Count shows one item at a time. The owner wants the band thin when there is no alert.
 - 10: a stop of the hub can take up to 30 s when a browser holds a connection it never used (Node waits for it; the launcher then ends the hub; no data is lost).
 - Seen by Chrome QA in Phase 3, no bugs of this phase: the count's unit starts on the last unit used on that tablet, so after eggs were received in dozens a count of 463 typed there means 5,556 (as S1a-5 says); after only an amount in a recipe changed, the next sheet can show one small difference (E3-6).
 - Seen by Chrome QA outside Inventory: owner app, Recipes list on a phone: "Version 1" lies over the dish name and price; Stock items list: the "A-item" tag looks like a box to type in; after a fresh sign-in the Dashboard names branches "...VEVJ"; hub admin, Food cost is blank when its sign-in has run out, until a reload.
 - Urdu to confirm: "کم از کم 1 کلو کم استعمال ہوا" has "کم" three times, right but slow to read.
-- Manager tools, "Close the day" at 800 x 1280 in English: the text runs out of its button (Chrome QA, outside Inventory).

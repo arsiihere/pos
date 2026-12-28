@@ -214,7 +214,7 @@ export const ErrorCatalogue = {
   // 08 v1.4 Part D §9 (row F-3; foundation v1.18 §6.2 append; Dp-10, Dp-23). An unknown business_day_id is 08c's
   // BUSINESS_DAY_NOT_FOUND above (Dp-10). Reasons (details.reason, untyped here): INVENTORY_ITEM_NOT_TRACKED
   // 'not_a_item' | 'not_cooked_item' | 'not_packet'; INVENTORY_DAY_NOT_ALLOWED 'not_closed' | 'has_sheet' | 'later_sheet'
-  // | 'other_day_open' (08 v1.4.5 S1b-5) (no 'unknown', Dp-10); new reasons 'weigh_required' on CONFIG_REFERENCE_INVALID (S4) and 'not_own_entry' on
+  // | 'other_day_open' (08 v1.4.5 S1b-5) | 'day_open' | 'item_not_counted' (08 v1.4.8 E5-12) (no 'unknown', Dp-10); new reasons 'weigh_required' on CONFIG_REFERENCE_INVALID (S4) and 'not_own_entry' on
   // PERMISSION_DENIED (S19).
   INVENTORY_NOT_CONFIGURED: { status: 409 },
   INVENTORY_ITEM_NOT_TRACKED: { status: 422 },
@@ -226,6 +226,11 @@ export const ErrorCatalogue = {
   INVENTORY_SHEET_NOT_FOUND: { status: 404 },
   INVENTORY_ENTRY_NOT_FOUND: { status: 404 },
   INVENTORY_ENTRY_REVERSED: { status: 409 },
+  // 08 v1.4.8 Part D §9 (E5-3 – E5-8; foundation v1.21 §6.2 append): the bill of a delivery
+  INVENTORY_PRICE_CHANGED: { status: 409 },
+  INVENTORY_PRICE_LOST: { status: 409 },
+  INVENTORY_LARGE_PRICE: { status: 422 },
+  INVENTORY_BILL_MISMATCH: { status: 422 },
   // 07 v0.9.1 §9 (owner R3-m-2; foundation v1.19 §6.2, the first 413 row): the cloud owner-days ingest's body limit,
   // details { limit_bytes } (1 048 576 compressed from bodyLimit; 8 388 608 decoded from the gzip parser)
   PAYLOAD_TOO_LARGE: { status: 413 },
