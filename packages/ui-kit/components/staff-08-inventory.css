@@ -427,3 +427,5 @@ li.inv-sr > .inv__name { grid-column: 1 / 3; }
   .inv-rl .inv-rr.has-price .inv-pick__on { flex-wrap: wrap; row-gap: 0; }
   .inv-rl .inv-rr.has-price .inv-pick__on button { margin-inline-start: auto; }
 }
+/* QA P5-08: an Urdu line reaches a little below itself: it has room there, else the dialog shows a scrollbar */
+.pu[lang="ur"] .inv-dlg .inv-dlg__b { padding-bottom: 10px; }
