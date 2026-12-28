@@ -408,6 +408,21 @@ export const InventoryDayResponse = z.object({
       last_delivery: LastDeliveryWire.nullable(),
     }),
   ),
+  /** ⚠️ 15 v0.3 O-2, I-1: counted once a week, outside the sheet (each is in `other_items` too) */
+  weekly_items: z.array(
+    z.object({
+      stock_item_id: z.string(),
+      name: z.string(),
+      stock_unit: Unit,
+      units: z.array(InventoryUnitWire),
+      /** 1 = Monday … 7 */
+      count_weekday: z.number().int().min(1).max(7),
+      /** this day's count */
+      count: InventoryCountWire.nullable(),
+      /** the last count that holds a number, of a day before this one */
+      last_count: z.object({ business_date: InventoryBusinessDate, qty_stock_units: z.number().int().nonnegative() }).nullable(),
+    }),
+  ),
   dropped: z.number().int().nonnegative(),
   my_entries: z.array(
     z.object({

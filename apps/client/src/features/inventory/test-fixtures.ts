@@ -100,6 +100,7 @@ export function dayView(over: Partial<InventoryDayResponse> = {}): InventoryDayR
       },
     ],
     other_items: [],
+    weekly_items: [],
     next_day_open: false,
     dropped: 0,
     my_entries: [
