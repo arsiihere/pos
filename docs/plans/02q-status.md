@@ -18,7 +18,7 @@ Method: `docs/plans/02q-loop.md`. The lead writes this file until `READY FOR QA`
 
 ## QA kit (the fixer writes this part)
 
-**KIT READY, Phase 1, 29 Dec 2026. Tested commit: `11ff8bc0126e`** (later commits on the branch are docs only until the next RESTART READY). Decisions: none yet.
+**KIT READY, Phase 1, 29 Dec 2026. Tested commit: `05a17d55a6d6`** since 29 Dec 2026, 02:59 (before it `11ff8bc0126e`; later commits are docs only until the next RESTART READY). Decisions: none yet.
 
 **Bugs** (29 Dec 2026). Open for the fixer: none. Fixed, waits for QA: P1-4 (A, major; 05 v1.0.105 PC-1 – PC-3), P1-13 (A, minor; 02q §3.5: Split showed an empty name for a guest's round). For the lead: P1-14, P1-15, P1-18, P1-19. Closed: P1-3 (C, kit). Later: P1-1, P1-2, P1-5 – P1-12, P1-16, P1-17, P1-20.
 
