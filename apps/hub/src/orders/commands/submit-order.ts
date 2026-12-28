@@ -222,6 +222,8 @@ type SubmitOutcome = { events: EventDraft[]; result: SubmitResult & { delivery?:
  * as the build reads it (the seating filled in, a delivery's charge line and pickup).
  */
 export interface RoundInput {
+  /** the caller's one clock read, so that its checks and the plan use the same moment */
+  time: ReturnType<typeof hubTime>;
   payload: Payload;
   input: SubmitInput;
   delivery: { root: DeliveryRoot | null; charge: SubmitInput['delivery_charge'] };
@@ -305,7 +307,7 @@ function handle(ctx: CommandCtx, payload: Payload, log: FastifyInstance['log'], 
     seat = { drafts: requireLock(ctx.tx, ref, ctx, { allowBillClosed: true }), primary_table_id: seating.primary_table_id, seating_id: seating.seating_id };
   }
 
-  return submitRound(ctx, { payload, input: payloadInput, delivery: { root, charge: deliveryCharge } }, seat, log);
+  return submitRound(ctx, { time: { now_ms: now, utc_offset_ms }, payload, input: payloadInput, delivery: { root, charge: deliveryCharge } }, seat, log);
 }
 
 /**
@@ -322,7 +324,7 @@ export function submitRound(ctx: CommandCtx, round: RoundInput, seat: RoundSeat,
   const config = branchConfig();
   if (dayStart === null || state.business_day === null || config === null) throw new DomainError('BUSINESS_DAY_NOT_OPEN');
   const business_date = state.business_day.business_date;
-  const { now_ms: now, utc_offset_ms } = hubTime(ctx.clock);
+  const { now_ms: now, utc_offset_ms } = round.time;
 
   // ⚠️ Changed by 05 (row Q-6): a takeaway addition names an order of this business date, takeaway, not cancelled; the
   // same statement reads its token, which the addition keeps (step 9). No lock (takeaway has none). Owner ruling R-34
