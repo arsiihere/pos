@@ -82,6 +82,20 @@ describe('the Cash desk (P-21, picture 41)', () => {
     expect(say()).toContain('Paid Rs 4,500 to Ali Vegetables.');
   });
 
+  it('[P7-20] what was paid is said above those still to pay, not under the last of them', async () => {
+    const at = vi.fn();
+    const was = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = at;
+    await open({ toPay: toPay([ali, bashir]) });
+    await tap('Pay');
+    await tap('Pay', '[role="dialog"]');
+    const text = say();
+    expect(text).toContain('Paid Rs 4,500 to Ali Vegetables.');
+    expect(text.indexOf('Paid Rs 4,500')).toBeLessThan(text.indexOf('Suppliers to pay'));
+    Element.prototype.scrollIntoView = was;
+    expect(at).toHaveBeenCalled();
+  });
+
   it('above the day\'s limit for this supplier it says it will ask; with no open shift it says why', async () => {
     await open({ toPay: toPay([{ ...ali, used_minor: 600_000 }]), answers: { PaySupplierFromCounter: [refused(409, 'SHIFT_NOT_OPEN'), ok({ entry_id: 'E', pending: { alert_id: 'X' } })] } });
     await tap('Pay');

@@ -1,5 +1,5 @@
 import type { SuppliersToPayResponse } from '@pos/events';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { t } from '../../i18n';
 import { fill } from '../../i18n/en';
 import type { BillingTransport } from '../billing/api';
@@ -51,6 +51,12 @@ export function DeskSuppliers({ part }: { part: 'pay' | 'paid' }) {
       return was.read && !rows.some((s) => s.supplier_id === was.waits && s.waiting !== null) ? null : { ...was, on: rows, read: true };
     });
   }, [rows]);
+  // P7-20: above the list and in sight, also when the row paid stood far down in it
+  const saidAt = useRef<HTMLDivElement>(null);
+  const words = said?.text;
+  useEffect(() => {
+    if (words !== undefined) saidAt.current?.scrollIntoView?.({ block: 'nearest' });
+  }, [words]);
   const list = part === 'pay' && rows !== null ? rows : [];
   const mine = part === 'paid' && shift.k === 'ready' && shift.data.state === 'open' ? shift.data.petty.filter((p): p is Entry => p.supplier?.can_undo === true) : [];
   if (list.length === 0 && mine.length === 0 && said === null && open === null) return null;
@@ -64,6 +70,11 @@ export function DeskSuppliers({ part }: { part: 'pay' | 'paid' }) {
   };
   return (
     <div className="kh kh-desk" data-desk-suppliers="">
+      {said !== null && (
+        <div ref={saidAt} data-said="">
+          <StateLine tone="ok" text={said.text} />
+        </div>
+      )}
       {list.length > 0 && (
         <>
           <Sec icon="bill" count={list.length}>
@@ -74,7 +85,6 @@ export function DeskSuppliers({ part }: { part: 'pay' | 'paid' }) {
           ))}
         </>
       )}
-      {said !== null && <StateLine tone="ok" text={said.text} />}
       {(['out', 'in'] as const).map((kind) => {
         const rows = mine.filter((p) => p.kind === kind);
         return (
