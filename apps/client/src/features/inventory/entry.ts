@@ -97,7 +97,9 @@ export function outcomeOf<T>(r: HubResult<T>): Outcome<T> {
   const issues = e.details['issues'];
   // "command_id already used": the payload is exact, so the hub has it from before a new pairing
   if (e.code === 'VALIDATION_FAILED' && Array.isArray(issues) && issues.some((i) => (i as { path?: unknown } | null)?.path === 'command_id')) return { k: 'saved', data: null };
-  const definite = e.status >= 400 && e.status < 500 && ![401, 403, 426].includes(e.status) && e.code !== 'HUB_NOT_PROVISIONED';
+  // E5-21: the command's own handler says it, after the hub looked for a stored command: nothing is written
+  const mayNotReceive = e.status === 403 && e.details['reason'] === 'may_not_receive';
+  const definite = mayNotReceive || (e.status >= 400 && e.status < 500 && ![401, 403, 426].includes(e.status) && e.code !== 'HUB_NOT_PROVISIONED');
   return definite ? { k: 'refused', error: e } : { k: 'kept', error: e };
 }
 
