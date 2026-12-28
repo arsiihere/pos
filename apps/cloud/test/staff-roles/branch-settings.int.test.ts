@@ -43,6 +43,7 @@ const ENGINE_DEFAULTS = {
   pass_vibrate: true,
   pass_sound: false,
   inventory_count_at_close: 'warn', // 08 v1.4.7 E4-1 (01a A-5): 0038's default
+  receipt_price_alert_bp: 500, // ⚠️ 08 v1.4.9 E6-6
 };
 
 describe('GET / PATCH /v1/admin/branches/:branch_id/settings (01b §6.10, B16)', () => {

@@ -12,6 +12,7 @@ const inv = (over: Partial<StockItemInventoryData['stock_item']>, menu: string |
     prices: [],
     menu_cost: menu === null ? null : { branch_id: null, price_id: 'P', per_stock_unit: { num: menu, den: '1' }, display_per: { unit: 'kg', minor: '0', below_one_minor: false } },
     yields: [],
+    branch_rates: [],
     active_yield: yieldBp === null ? null : { yield_profile_id: 'Y', yield_bp: yieldBp, test_ap_qty: null, test_ep_qty: null, test_unit: null, note: null, recorded_by: 'O', recorded_by_name: 'O', created_at: 0 },
   }) as StockItemInventoryData;
 

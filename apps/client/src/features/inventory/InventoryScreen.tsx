@@ -913,13 +913,19 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
       return { ...d, form: kept === undefined ? freshPrice(r) : { ...kept, receipt: r, goods: afterChange(kept.goods, kept.receipt, r) }, kept: omit(d.kept, k) };
     });
   };
+  /** E5-21: a delivery or a transfer is corrected by who may receive; its Undo alone by who may undo */
+  const mayCorrect = (type: string): boolean => MOVE_OF_ENTRY[type] === 'waste' || (canReceive && MOVE_OF_ENTRY[type] !== undefined);
+  const keptUndo = (f: OpenForm | undefined): UndoForm | undefined => {
+    const u = f as UndoForm | undefined;
+    return u === undefined || mayCorrect(u.entry_type) ? u : { ...u, correct: null };
+  };
   const openReceiptUndo = (r: ReceiptWire) => {
     if (waiting?.cmd === 'reverse' && (waiting.payload as ReverseInventoryEntryRequest).event_id === r.event_id) return setNudge(true);
     setFormMsg(null);
     setEntryMsg(null);
     setBills((d) => {
       const k = `undo:${r.event_id}`;
-      return { ...d, undo: (d.kept[k] as UndoForm | undefined) ?? { kind: 'undo', event_id: r.event_id, entry_type: 'GoodsReceived', summary: receiptText(r), note: '', correct: null, receipt: r, apart: true }, kept: omit(d.kept, k) };
+      return { ...d, undo: keptUndo(d.kept[k]) ?? { kind: 'undo', event_id: r.event_id, entry_type: 'GoodsReceived', summary: receiptText(r), note: '', correct: null, receipt: r, apart: true }, kept: omit(d.kept, k) };
     });
   };
   /** S19; E5-18: a receipt's correction opens as a page, filled with the receipt as it is now */
@@ -1084,7 +1090,7 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
               {undo.correct.kind === 'waste' && <Info text={t('inventory.waste.cooked_hint')} />}
             </>
           ) : (
-            MOVE_OF_ENTRY[undo.entry_type] !== undefined && (
+            mayCorrect(undo.entry_type) && (
               <button type="button" className="btn" onClick={() => void openCorrect(undo)}>
                 {t('inventory.undo.correct')}
               </button>
@@ -1384,7 +1390,7 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
     if (waiting?.cmd === 'reverse' && (waiting.payload as ReverseInventoryEntryRequest).event_id === e.event_id) return setNudge(true);
     setFormMsg(null);
     setEntryMsg(null);
-    setDraft((d) => ({ ...d, kept: without(d.kept, `undo:${e.event_id}`), undo: (d.kept[`undo:${e.event_id}`] as UndoForm | undefined) ?? { kind: 'undo', event_id: e.event_id, entry_type: e.type, summary: e.summary, note: '', correct: null } }));
+    setDraft((d) => ({ ...d, kept: without(d.kept, `undo:${e.event_id}`), undo: keptUndo(d.kept[`undo:${e.event_id}`]) ?? { kind: 'undo', event_id: e.event_id, entry_type: e.type, summary: e.summary, note: '', correct: null } }));
   };
 
   const names = known.map((x) => x.name);

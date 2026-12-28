@@ -2,11 +2,11 @@
 
 Method: `docs/plans/02q-loop.md`. The lead writes this file until `READY FOR QA`; the fixer adds the kit's state with every push until `READY FOR MERGE`.
 
-**State: PLANNED. Phase 1 has not begun** (waits for the owner's yes to the phases).
+**State: BUILDING. Phase 1.** The lead builds; there is no server yet (owner's yes to the phases, 28 Dec 2026).
 
 | Phase | State |
 |---|---|
-| 1. Ground | next. A draft of task 2 is on `qr/02q-task2-draft`: its tests and those of `packages/domain` and `packages/events` pass (1524); typecheck, lint and review are open |
+| 1. Ground | being built: tasks 2, 3, 5 |
 | 2. Scan and choose | – |
 | 3. To the kitchen | – |
 | 4. Bill and calls | – |

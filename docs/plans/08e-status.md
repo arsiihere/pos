@@ -2,7 +2,7 @@
 
 Method: `docs/plans/08e-loop.md`. Lane `lane-05/inventory-08e`. The lead writes this file until `READY FOR QA`; the fixer adds the kit's state with every push until `READY FOR MERGE`.
 
-**State: READY FOR MERGE. Phase 5** (S-5, S-7: the bill of a delivery, now or later, and a check of a rate that looks wrong). Tested commit `eeaea7fb9` (`gate` 52240324329, `lane-e2e` 52240324270 green); after it the lane has only docs. The lead's turn: review, PRs, merge. Phases 1 to 4 are DONE and on `main`. Nothing runs in the restaurant yet; the trial (`08e-trial.md`) is on the owner's word. The owner approved the design and the rounding limit (Rs 100 and 2 %) on 2026-12-28.
+**State: READY FOR QA. Phase 6** (S-6, the delivery's rate against the set price in the owner app, with D-9 / E5-21). Tested commit `d6a379b48`. Spec `08_Inventory_Costing_Spec_v1.4.9.md` §3.7, §8.8. The fixer's turn: the kit for Phase 6 first (`08e-prompt-fixer.md`, step 1), then QA. From now until READY FOR MERGE only the fixer pushes code. Phases 1 to 5 are DONE and on `main`. Nothing runs in the restaurant yet; the trial (`08e-trial.md`) is on the owner's word.
 
 | Phase | State |
 |---|---|
@@ -10,10 +10,49 @@ Method: `docs/plans/08e-loop.md`. Lane `lane-05/inventory-08e`. The lead writes 
 | 2. S-1b safe entry | DONE, on `main` |
 | 3. S-2, S-3, S-9 any item counted and received | DONE, on `main` |
 | 4. S-4 day close reminds about the count | DONE, on `main` |
-| 5. S-5, S-7 bill total, late amount, wrong rate | READY FOR MERGE |
-| 6. S-6 the delivery's rate against the set price | spec v1.4.9 READY, pictures 30 – 34 approved by the owner 2026-12-28 (`docs/design/08e/phase-6/`), the supplier's name is shown without a phone number; the build starts when Phase 5 is on `main`; it also takes D-9 (E5-21) |
-| 7. N-3 suppliers and khata | the owner's decisions are in `docs/stories/14-suppliers-khata-g1-decisions.md` (every name, date and amount in it is invented); the stories are being attacked, then spec, then pictures |
+| 5. S-5, S-7 bill total, late amount, wrong rate | DONE, on `main` |
+| 6. S-6 the delivery's rate against the set price | READY FOR QA; it also takes D-9 (E5-21) |
+| 7. N-3 suppliers and khata | the owner's decisions are in `docs/stories/14-suppliers-khata-g1-decisions.md` (every name, date and amount in it is invented); spec 14 v0.3 READY after two review rounds; pictures 35 – 47 approved by the owner 2026-12-28 (`docs/design/08e/phase-7/`); the build (7A, then 7B) starts when Phase 6 is on `main` |
 | 8 – 11 | not started |
+
+## Phase 6: DONE list
+
+| # | Needs | State | Proof |
+|---|---|---|---|
+| 1 | Spec READY | two review rounds, fixed; READY | `docs/specs/08_Inventory_Costing_Spec_v1.4.9.md` Part D §3.7, §8.8, row E5-21 |
+| 1a | Pictures approved by the owner | approved 2026-12-28; the supplier's name is shown, without a phone number | `docs/design/08e/phase-6/` (30 to 34) |
+| 2 | Built with TDD | done: tests #82a – #92; a fresh reviewer found 1 MAJOR (the Update dialog could be closed while it saved) and 1 MINOR (a difference of nothing called "dearer"), both fixed with a test | domain `delivery-price.test.ts`; hub `delivery-prices.int.test.ts`, `permissions.int.test.ts`; cloud `delivery-prices.int.test.ts`; client `DeliveryPrices.test.tsx`, `Bills.test.tsx`. Screens compared with pictures 30 to 34 by the lead, English and Urdu, over made-up data. `delivery-prices.perf.test.ts` is written and not run: `test:perf` is for the pilot PC |
+| 3 | CI green | done | `d6a379b48`: `gate` run 52305714290, `lane-e2e` run 52305714339. No browser test drives the owner app in CI: QA is the first to see it with a real hub and cloud together |
+| 4 | Chrome QA clean | open; KIT READY 2026-12-28 | `d6a379b48` |
+| 5 | Lead review | D-9's commit `f650dcd98` read; the rest at READY FOR MERGE | |
+| 6 | Merged to `main` | open | |
+
+## Phase 6: the kit and the bugs (written by the fixer)
+
+- **KIT READY, 2026-12-28, tested commit `d6a379b48`** (`gate` 52305714290, `lane-e2e` 52305714339 green). New bugs are P6-01, …, new decisions start at D-10.
+- **The update on Phase 5's data** (`eeaea7fb9` to `d6a379b48`, the cloud first with migration 0039, then the hub, no migration): every sheet, day, Live stock quantity, today's cost, move and count of the hub, and the recipes, prices and settings of the cloud are the same. New: the setting at 5 % in all three branches, the empty table of Keep my price, and the list of deliveries in the newest day's document only; the documents of the four older days were not sent again. The owner app had 62 items of Phase 5's deliveries when it was read a minute after the update.
+- **The data:** every kind of `08e-prompt-fixer.md` step 1. Gulberg 21 cards and 18 lines of dearer and cheaper; Johar Town has its own hub and tablet (3 cards); DHA is never paired. An owner of one branch only (the product has no screen to make one: the kit does it). Nida has one delivery and one transfer of her own, made before "Receive stock" was denied.
+- **Proved by taps in the kit:** 29 of 29: every card and each same-supplier line against the fixer's own sums, no phone number in the owner app, a lost answer of Update (one price, not two), a cut network, the owner without the right, Nida without "Enter the correct amount", a new delivery in the owner app after 47 s.
+- **First push of fixes, 2026-12-28, found by the fixer while proving the kit, class A, MINOR:**
+  - P6-01 On the phone a name under "What got dearer" stays whole; two long rates stand on two lines (E6-18, picture 30).
+  - P6-02 The unit stands once: "Rs 160 → Rs 130/kg" (E6-18, picture 30).
+- **CI of `6a0fe7d87` (P6-01, P6-02):** gate green; lane-e2e red: `05-manager-qa23.spec.ts:243` (QA23-12, To verify, tablet 5/5) did not see its second row in 15 s, and kiosk 4/6 hung at the checkout step. Phase 6 does not touch that screen; the same test was green on `d6a379b48` and passed 3 of 3 here: a flaky failure, reported. That commit was not put under test; the next push carries its fixes and runs everything again.
+- **Under test: `a0629ccaf`** (2026-12-28 20:07; gate 52317904760 and lane-e2e 52317904709 green), with P6-01, P6-02 and the second push below. QA finished day 2 on `d6a379b48` before the reset. QA closed P6-01, 02, 03, 05, 06, 07 and 08 on it and runs the full round.
+- **Third push:** P6-10 The setting's example broke between "5.7" and "%" on the phone (E6-20, picture 34). Class A, MINOR.
+  P6-11 A date broke in two in the saved line on the phone; dates and rates are now one piece everywhere (pictures 30 – 32). Class A, MINOR.
+  P6-12 "Set the price on the item's page" ran out of its button (E6-7). Class A, MINOR.
+- **Second push:** P6-03 What was saved, or not saved, stays in view wherever the page is scrolled (E6-17). Class A, MINOR.
+  P6-05 The figures of a sentence are bold and stay in one piece, Cancel in Urdu as drawn (pictures 30 – 32). Class A, MINOR.
+  P6-06 A price whose answer was lost was called "Not saved" though it may be saved (E6-8, E6-17). Class A, MINOR.
+  P6-07 "Rs 35/piece" was English and scrambled in the Urdu page, now "عدد" as on the tablet (E6-15). Class A, MINOR.
+  P6-08 "Open the setting" opened the branch, not its settings page (E6-16, E6-20). Class A, MAJOR.
+- **P6-06, words for the lead:** the spec has no text for a lost answer here. The fixer took S1b-8's idea: "No answer yet: Gulberg. It may be saved. Try again."; the choice is held; closing says "No answer came for the price of Chicken. It may be saved. Look at its price before you change it again." E6-17 could name them.
+  - **Lead, answered 2026-12-28:** approved as built; the words are now in E6-17.
+- **P6-09, no code change, a question for the lead:** an owner of one branch only sees the other branches' rates in the price history of an item's own page (`GET …/stock-items/:id/inventory`, `prices`). That read is 08a's and Phase 6 did not touch it; Phase 6's own `branch_rates` are empty for this owner, as E6-8 says. 08a §12.4 leaves a branch-scoped owner for later. To close it, `prices` (and perhaps `menu_cost`) need a rule in the spec: which rows such an owner gets.
+  - **Lead, answered 2026-12-28:** leave it. That read is 08a's, nobody has a one-branch owner today, and Phase 6 added nothing to what it shows. E6-8 says so now; it is one line under "Later", to be settled before the first one-branch owner is made. QA marks it "answered, no change".
+- **P6-04, no code change, a question for the lead:** the same Update open in two tabs and saved in both writes two equal rows into the price history; the price in force is one and right. E6-7 says the route is the existing one, "nothing new in it", so the fixer reads it as specified; QA's scenario 11 says "never two prices". If more is meant, the spec needs a row.
+  - **Lead, answered 2026-12-28:** the fixer reads it right. Two tabs are two taps; the price in force is one and right, and the history is append-only. E6-7 says so now, and QA's scenario 11 means one price in force, and one row from one dialog. QA marks it "answered, no change".
+- No decision open.
 
 ## Phase 5: DONE list
 
@@ -25,7 +64,7 @@ Method: `docs/plans/08e-loop.md`. Lane `lane-05/inventory-08e`. The lead writes 
 | 3 | CI green | done | `42cd30e63`: `gate` run 52213579279, `lane-e2e` run 52213579227 |
 | 4 | Chrome QA clean | done | `eeaea7fb9`: 14 of 14 bugs closed, all minor; D-9 answered, built with Phase 6. Last full round on `ce066b596`; what ran on which commit is under the bugs below |
 | 5 | Lead review | done | 2026-12-28, all of `26ab21af8..eeaea7fb9` read: no test skipped or removed; the changed expectations are the message texts, the statement counts and the migration number that E5-1 – E5-20 change; one hub migration, 0052, as the spec says; the fixes P5-01 – P5-14 are client only. What QA did not repeat on the last commit is held by its own tests, green there |
-| 6 | Merged to `main` | open | |
+| 6 | Merged to `main` | done | PR #747, then PR #748 (`ff9ca44b0`), every check green |
 
 ## Phase 5: the kit and the bugs (written by the fixer)
 
@@ -315,3 +354,4 @@ None of D-1 to D-7 needs a hub change. The hub change of this phase is P1-32 alo
 - Seen by Chrome QA in Phase 3, no bugs of this phase: the count's unit starts on the last unit used on that tablet, so after eggs were received in dozens a count of 463 typed there means 5,556 (as S1a-5 says); after only an amount in a recipe changed, the next sheet can show one small difference (E3-6).
 - Seen by Chrome QA outside Inventory: owner app, Recipes list on a phone: "Version 1" lies over the dish name and price; Stock items list: the "A-item" tag looks like a box to type in; after a fresh sign-in the Dashboard names branches "...VEVJ"; hub admin, Food cost is blank when its sign-in has run out, until a reload.
 - Urdu to confirm: "کم از کم 1 کلو کم استعمال ہوا" has "کم" three times, right but slow to read.
+- Before the first owner who has only one branch: which rows of `GET …/stock-items/:id/inventory` (`prices`, `menu_cost`) that owner sees; today all of them (08a §12.4, QA P6-09).

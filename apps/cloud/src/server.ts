@@ -16,6 +16,7 @@ import { registerHealthRoutes } from './modules/health/routes.js';
 import { registerHubRegistrationRoutes } from './modules/hub-registration/routes.js';
 import { registerInventoryRoutes } from './modules/inventory/routes.js';
 import { registerDeliverySettingsRoutes } from './modules/delivery-settings/routes.js';
+import { registerDeliveryPriceRoutes } from './modules/delivery-prices/routes.js';
 import { registerMealPeopleRoutes } from './modules/meal-people/routes.js';
 import { registerMenuVariantRoutes } from './modules/menu-variants/routes.js';
 import { registerOwnerAuthRoutes } from './modules/owner-auth/routes.js';
@@ -112,6 +113,7 @@ export function buildCloudServer(deps: CloudDeps): FastifyInstance {
   registerStaffRolesRoutes(app, deps);
   registerMenuVariantRoutes(app, deps);
   registerInventoryRoutes(app, deps); // 08a §6.4–§6.7
+  registerDeliveryPriceRoutes(app, deps); // 08 v1.4.9 §3.7
   registerRecipeRoutes(app, deps); // 08b §6
   registerMealPeopleRoutes(app, deps); // 08c §6.8 (C11a)
   registerBillingSettingsRoutes(app, deps); // 05 row A-1 (4)

@@ -10,7 +10,8 @@
 // read) → inventory configured (409, in memory) → the event lookup: its lines in `inventory_moves` (1 read; an unknown
 // id, a count, a sheet or any other type has none → `404 INVENTORY_ENTRY_NOT_FOUND`; a reversed line → `409
 // INVENTORY_ENTRY_REVERSED`) → own entry (`actor_id`) or `close-daily-sheet` through `ctx.directory` (05a session
-// rules), else `403 PERMISSION_DENIED { reason: 'not_own_entry' }` → day rule S19 / Dp-7: the sheets of that day and
+// rules), else `403 PERMISSION_DENIED { reason: 'not_own_entry' }` → E5-21: a replacement of a receipt or a transfer
+// needs `receive-stock` (`403` `may_not_receive`) → day rule S19 / Dp-7: the sheets of that day and
 // later days (1 read; `409 INVENTORY_DAY_NOT_ALLOWED` `has_sheet` / `later_sheet`) → `replacement`: its shape against the
 // reversed type (400), S2–S4 per line (h2 / h3 helpers: 404 / 422 / 400), the S19 guard against the item's fold WITHOUT
 // the reversed lines (v0.4 n-6: 1 moves read + 1 count-history read per replacement item) → drafts in Dp-2's order:
@@ -300,6 +301,11 @@ function reverseEntry(ctx: CommandCtx, p: ReverseInventoryEntryPayload): { event
   if (staffId === null || first.actor_id !== staffId) {
     const grant = staffId === null ? 'not_granted' : ctx.directory.resolve(staffId, 'close-daily-sheet').grant;
     if (grant !== 'allowed') throw new DomainError('PERMISSION_DENIED', { reason: 'not_own_entry' });
+  }
+  // ⚠️ 08 v1.4.8 E5-21 (owner, D-9): what is entered with receive-stock is corrected with it, own entry too
+  if (p.replacement !== undefined && type !== 'WasteRecorded') {
+    const grant = staffId === null ? 'not_granted' : ctx.directory.resolve(staffId, 'receive-stock').grant;
+    if (grant !== 'allowed') throw new DomainError('PERMISSION_DENIED', { reason: 'may_not_receive' });
   }
 
   // S19 / Dp-7 when: no sheet on that day nor on a later one (1)

@@ -215,7 +215,7 @@ export const ErrorCatalogue = {
   // BUSINESS_DAY_NOT_FOUND above (Dp-10). Reasons (details.reason, untyped here): INVENTORY_ITEM_NOT_TRACKED
   // 'not_a_item' | 'not_cooked_item' | 'not_packet'; INVENTORY_DAY_NOT_ALLOWED 'not_closed' | 'has_sheet' | 'later_sheet'
   // | 'other_day_open' (08 v1.4.5 S1b-5) | 'day_open' | 'item_not_counted' (08 v1.4.8 E5-12) (no 'unknown', Dp-10); new reasons 'weigh_required' on CONFIG_REFERENCE_INVALID (S4) and 'not_own_entry' on
-  // PERMISSION_DENIED (S19).
+  // PERMISSION_DENIED (S19), 'may_not_receive' (08 v1.4.8 E5-21).
   INVENTORY_NOT_CONFIGURED: { status: 409 },
   INVENTORY_ITEM_NOT_TRACKED: { status: 422 },
   INVENTORY_LARGE_QUANTITY: { status: 422 },

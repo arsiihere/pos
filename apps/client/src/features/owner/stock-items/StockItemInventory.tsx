@@ -19,6 +19,7 @@ import { useCloudDown } from '../cloud';
 import { errorText, isKeyMismatch, useIdempotencyKey } from '../form';
 import { parseRupees, shownRupees } from '../money';
 import { Page } from '../Shell';
+import { iso, perText, untilText } from '../delivery-prices/prices';
 import { MenuCostCell } from './StockItemList';
 import { enteredLabel, enteredUnits, parseYieldPercent, unitFactor, unitSentence, yieldText, type EnteredUnit } from './inventory';
 import { unitWord } from './stock';
@@ -499,6 +500,8 @@ function PriceSheet({
   const [busy, setBusy] = useState(false);
   const { key, renew } = useIdempotencyKey();
 
+  // ⚠️ 08 v1.4.9 E6-8: a price for every branch does not reach a branch with its own rate
+  const deaf = kind === 'manual' || branch === '' ? data.branch_rates : [];
   const unitLabel = (u: string) => (u === base ? t(`stock_unit.${base}`) : u === 'l' ? t('quantity.l') : u);
 
   async function save() {
@@ -576,6 +579,11 @@ function PriceSheet({
           )}
         </>
       )}
+      {deaf.map((r) => (
+        <p key={r.branch_id} className="pos-note" data-own-rate={r.branch_id}>
+          {fill(t('dp.own_rate'), { branch: iso(r.branch_name), price: perText(r.display_per), until: untilText(r.valid_until_at) })}
+        </p>
+      ))}
       <div className="pos-grid">
         <label className={`pos-field${errors.unit_name !== undefined ? ' pos-field--error' : ''}`}>
           <span className="pos-field__label">{t('stock_inv.price_unit')}</span>

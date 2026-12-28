@@ -22,6 +22,7 @@ import { deskReport } from '../billing/queries/desk-money.js';
 import { loadReportInput } from '../billing/queries/reports.js';
 import { FOOD_COST_DAY_RETURNS_SQL, foodCostDayFrom, type DayReturnRow, type FoodCostDay, type FoodCostReads } from '../inventory/queries/food-cost.js';
 import { costInputsFor } from '../inventory/inputs.js';
+import type { ReadDeliveries } from './deliveries.js';
 import { readDayInvoiceLines, readDayLines, readDayOrderEvents } from '../inventory/usage.js';
 
 // 07 v0.9.2 §7.1 (R6): the owner build's reads, in order, on `ownerReadDb` only, in ONE read transaction (one
@@ -229,7 +230,7 @@ export async function readOwnerInputs(
   db: Database.Database,
   config: BranchConfig,
   business_day_id: string,
-  o: { now: number; utc_offset_ms: number },
+  o: { now: number; utc_offset_ms: number; deliveries?: ReadDeliveries },
 ): Promise<OwnerRead | null> {
   db.exec('BEGIN');
   try {
@@ -331,9 +332,11 @@ export async function readOwnerInputs(
       items = [];
       items_meta = undefined;
     }
+    // ⚠️ 08 v1.4.9 E6-3: only the newest session's document carries the deliveries
+    const deliveries = session.end_seq === null ? await o.deliveries?.(db, config) : undefined;
     return {
       built_seq,
-      inputs: { branch_id: config.branch_id, utc_offset_ms: o.utc_offset_ms, session, report, names: namesOf(config, staff), invoices, items, ...(items_meta === undefined ? {} : { items_meta }), audit, waste, labels, live },
+      inputs: { branch_id: config.branch_id, utc_offset_ms: o.utc_offset_ms, session, report, names: namesOf(config, staff), invoices, items, ...(items_meta === undefined ? {} : { items_meta }), ...(deliveries === undefined ? {} : { deliveries }), audit, waste, labels, live },
     };
   } finally {
     db.exec('COMMIT');
