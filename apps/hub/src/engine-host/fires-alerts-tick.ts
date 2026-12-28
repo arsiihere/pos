@@ -31,7 +31,8 @@ import type { WarnLog } from './reducer.js';
 //   6. the drafts: this tick's own transaction (a throw rolls back only this tick, 01d isolation).
 // Statements with work (03a v1.2 §6.2a, §10.5; R-1, test 121): 2 + ≤ 2 (02a's holdersOfOrders and currentTableOf, one
 // each over every dine_in slip of the pass; 0 while unregistered, §4.4, or with no dine_in slip) + ≤ 1 (the slips'
-// ItemAdded facts for their details, kinds.ts readLineFacts; only in a pass with a slip to raise) + closeMany's 1 +
+// ItemAdded facts for their details, kinds.ts readLineFacts; only in a pass with a slip to raise) + ≤ 1 (02q X-7a: who is
+// signed in, only with a guest's slip at a table of nobody) + closeMany's 1 +
 // raiseMany's ≤ 6 + R + T, plus the appends.
 
 // The kinds this tick raises, registered in kinds.ts (task 23, §6.4); re-exported for the tick's callers.
@@ -199,20 +200,26 @@ function readSlipSeats(db: Database.Database, state: EngineState, oldest: readon
   return { holders, tables, placed };
 }
 
+const SIGNED_IN = `SELECT DISTINCT staff_id FROM staff_sessions WHERE ended_at IS NULL AND kind = 'staff' AND staff_id IS NOT NULL`;
+
 // §3.8 receiver: dine_in → the holder of the oldest order (no holder, or readers stubbed → placed_by, G4-2 #17; a holder
 // not in the hub directory → placed_by too, owner ruling 2026-11-09 AD-E2, so the slip is still raised and escalates);
 // takeaway / delivery / parking → placed_by. The caller's defensive check then skips a placed_by that is missing or not
 // in the directory.
-// 02q H-4 (row X-7a): a guest's order at a table nobody holds → the table's assigned order taker, else the first manager:
-// the answer needs one named person, and the managers are told again at `escalate_ms`.
-function receiverOf(state: EngineState, seats: SlipSeats, oldest: string, directory: StaffDirectory): string | null {
+// 02q H-4 (row X-7a): a guest's order at a table nobody holds → the table's assigned order taker if signed in, else a
+// manager who is signed in, else the first manager: the answer needs one named person, and the managers are told again at
+// `escalate_ms`. `signedIn` reads once per pass, only when such a slip is due.
+function receiverOf(state: EngineState, seats: SlipSeats, oldest: string, directory: StaffDirectory, signedIn: () => ReadonlySet<string>): string | null {
   const order = state.orders[oldest];
   if (order === undefined) return null;
   const holder = order.order_type === 'dine_in' ? seats.holders.get(oldest) : undefined;
   if (holder !== undefined && directory.get(holder) !== undefined) return holder;
   if (order.placed_by === GUEST_ACTOR_ID) {
     const table = seats.tables.get(oldest)?.primary_table_id ?? seats.placed.get(oldest);
-    return (table === undefined ? null : directory.assignedOrderTaker(table)) ?? managers(directory)[0] ?? null;
+    const assigned = table === undefined ? null : directory.assignedOrderTaker(table);
+    if (assigned !== null && signedIn().has(assigned)) return assigned;
+    const all = managers(directory);
+    return all.find((m) => signedIn().has(m)) ?? all[0] ?? null;
   }
   return order.placed_by ?? null;
 }
@@ -289,8 +296,10 @@ export const firesAlertsTick: TickDef = {
     const toRaise = intents.slips.filter((slip) => !hostFlags.skipped.has(slip.table_key));
     // Q-1, R-1: ≤ 2 statements for every dine_in slip of the pass (none without the kind: nothing would be raised).
     const seats = slipKind === undefined ? NO_SEATS : readSlipSeats(tx.db, state, toRaise.map((slip) => slip.order_ids[0] as string));
+    let present: Set<string> | null = null;
+    const signedIn = (): ReadonlySet<string> => (present ??= new Set(tx.db.prepare(SIGNED_IN).pluck().all() as string[]));
     for (const slip of toRaise) {
-      const receiver = receiverOf(state, seats, slip.order_ids[0] as string, directory);
+      const receiver = receiverOf(state, seats, slip.order_ids[0] as string, directory, signedIn);
       const values = { table_key: slip.table_key, order_ids: slip.order_ids, escalate_ms: state.config?.settings.slip_escalate_ms ?? 0 };
       let reason: string | null = null;
       if (slipKind === undefined) reason = 'kind_not_registered';
