@@ -2,7 +2,7 @@
 
 Method: `docs/plans/08e-loop.md`. Lane `lane-05/inventory-08e`. The lead writes this file until `READY FOR QA`; the fixer adds the kit's state with every push until `READY FOR MERGE`.
 
-**State: BUILD. Phase 6** (S-6, the delivery's rate against the set price, with D-9 / E5-21), spec `08_Inventory_Costing_Spec_v1.4.9.md` §3.7, §8.8. Phases 1 to 5 are DONE and on `main` (Phase 5: PR #747, #748, 2026-12-28). The lead builds; the fixer pushes the ready D-9 commit, then waits for READY FOR QA. Nothing runs in the restaurant yet; the trial (`08e-trial.md`) is on the owner's word.
+**State: READY FOR QA. Phase 6** (S-6, the delivery's rate against the set price in the owner app, with D-9 / E5-21). Tested commit `d6a379b48`. Spec `08_Inventory_Costing_Spec_v1.4.9.md` §3.7, §8.8. The fixer's turn: the kit for Phase 6 first (`08e-prompt-fixer.md`, step 1), then QA. From now until READY FOR MERGE only the fixer pushes code. Phases 1 to 5 are DONE and on `main`. Nothing runs in the restaurant yet; the trial (`08e-trial.md`) is on the owner's word.
 
 | Phase | State |
 |---|---|
@@ -11,9 +11,21 @@ Method: `docs/plans/08e-loop.md`. Lane `lane-05/inventory-08e`. The lead writes 
 | 3. S-2, S-3, S-9 any item counted and received | DONE, on `main` |
 | 4. S-4 day close reminds about the count | DONE, on `main` |
 | 5. S-5, S-7 bill total, late amount, wrong rate | DONE, on `main` |
-| 6. S-6 the delivery's rate against the set price | spec v1.4.9 READY, pictures 30 – 34 approved by the owner 2026-12-28 (`docs/design/08e/phase-6/`), the supplier's name is shown without a phone number; building since 2026-12-28; it also takes D-9 (E5-21) |
+| 6. S-6 the delivery's rate against the set price | READY FOR QA; it also takes D-9 (E5-21) |
 | 7. N-3 suppliers and khata | the owner's decisions are in `docs/stories/14-suppliers-khata-g1-decisions.md` (every name, date and amount in it is invented); spec 14 v0.3 READY after two review rounds; pictures 35 – 47 approved by the owner 2026-12-28 (`docs/design/08e/phase-7/`); the build (7A, then 7B) starts when Phase 6 is on `main` |
 | 8 – 11 | not started |
+
+## Phase 6: DONE list
+
+| # | Needs | State | Proof |
+|---|---|---|---|
+| 1 | Spec READY | two review rounds, fixed; READY | `docs/specs/08_Inventory_Costing_Spec_v1.4.9.md` Part D §3.7, §8.8, row E5-21 |
+| 1a | Pictures approved by the owner | approved 2026-12-28; the supplier's name is shown, without a phone number | `docs/design/08e/phase-6/` (30 to 34) |
+| 2 | Built with TDD | done: tests #82a – #92; a fresh reviewer found 1 MAJOR (the Update dialog could be closed while it saved) and 1 MINOR (a difference of nothing called "dearer"), both fixed with a test | domain `delivery-price.test.ts`; hub `delivery-prices.int.test.ts`, `permissions.int.test.ts`; cloud `delivery-prices.int.test.ts`; client `DeliveryPrices.test.tsx`, `Bills.test.tsx`. Screens compared with pictures 30 to 34 by the lead, English and Urdu, over made-up data. `delivery-prices.perf.test.ts` is written and not run: `test:perf` is for the pilot PC |
+| 3 | CI green | done | `d6a379b48`: `gate` run 52305714290, `lane-e2e` run 52305714339. No browser test drives the owner app in CI: QA is the first to see it with a real hub and cloud together |
+| 4 | Chrome QA clean | open | |
+| 5 | Lead review | D-9's commit `f650dcd98` read; the rest at READY FOR MERGE | |
+| 6 | Merged to `main` | open | |
 
 ## Phase 5: DONE list
 
