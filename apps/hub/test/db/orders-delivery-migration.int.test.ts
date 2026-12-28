@@ -39,8 +39,9 @@ describe('[12 Q-1 (a), (b)] 0048_orders_delivery', () => {
     insert(db, 'O1', 'takeaway', 7);
     db.prepare("INSERT OR REPLACE INTO projection_checkpoints (branch_id, projection, last_seq) VALUES ('b1', 'orders', 9), ('b1', 'alerts', 9)").run();
     const before = { columns: columns(db), indexes: indexes(db) };
-    expect(await runMigrations(db, { dir: migrations, clock: fixedClock(T) })).toMatchObject({ from: 47, to: 52, applied: ['0048_orders_delivery.sql', '0049_delivery.sql', '0050_delivery_design.sql', '0051_inventory_reach.sql', '0052_inventory_bills.sql'] });
-    expect(columns(db)).toEqual(before.columns);
+    expect(await runMigrations(db, { dir: migrations, clock: fixedClock(T) })).toMatchObject({ from: 47, to: 53, applied: ['0048_orders_delivery.sql', '0049_delivery.sql', '0050_delivery_design.sql', '0051_inventory_reach.sql', '0052_inventory_bills.sql', '0053_table_qr.sql'] });
+    // ⚠️ 02q §5.1: 0053 runs after it and adds one column at the end
+    expect((columns(db) as Array<{ name: string }>).filter((c) => c.name !== 'guest_member_id')).toEqual(before.columns);
     expect(indexes(db)).toEqual([...before.indexes, 'orders_token_delivery', 'orders_token_other'].sort());
     expect({ columns: columns(db), indexes: indexes(db) }).toEqual(after);
     expect(db.prepare("SELECT order_id, token FROM orders").all()).toEqual([{ order_id: 'O1', token: 7 }]);
