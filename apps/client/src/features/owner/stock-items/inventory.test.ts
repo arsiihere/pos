@@ -75,6 +75,9 @@ describe('[08a §8.4] strings', () => {
       'stock_inv.menu_cost_help',
       // [08d u1] S18 "Today's cost" label (Part D S18, 08a I12; owner G-17)
       'inventory.todays_cost',
+      // ⚠️ Changed by 08 v1.4.8 E5-17: what a late amount did to it
+      'inventory.price.now',
+      'inventory.price.no_change',
     ]);
     expect(en['stock_inv.menu_cost_help']).toBe("Price you set. Today's cost from deliveries is on the hub (coming)");
     const ours = Object.keys(en).filter(

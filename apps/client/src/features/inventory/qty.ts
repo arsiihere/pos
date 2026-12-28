@@ -173,6 +173,9 @@ export function lastPrice(per: TodaysCostWire['display_per']): string {
   return URDU.test(unit) ? `\u2068${shown}\u2069/${unit}` : `${shown}/${unit}`;
 }
 
+/** ⚠️ 08 v1.4.8 E5-15: "Rs 7,000 per kg" in words */
+export const perWords = (per: TodaysCostWire['display_per']): { money: string; unit: string } => ({ money: money(Number(per.minor)), unit: t(`inventory.per_word.${per.unit}`) });
+
 /** §9 and the shared codes: the line a refused command shows (BUSINESS_DAY_NOT_OPEN: "Start the day first", S14). */
 export function errorText(e: HubError): string {
   // a lost reply: the hub may have stored it (the retry re-sends the same command_id, §6.1); never "Not saved"
@@ -194,6 +197,10 @@ export function errorText(e: HubError): string {
       return t('inventory.err.day_not_allowed');
     case 'BUSINESS_DAY_NOT_FOUND':
       return t('inventory.err.day_not_found');
+    case 'INVENTORY_ENTRY_NOT_FOUND':
+      return t('inventory.err.entry_gone');
+    case 'INVENTORY_PRICE_CHANGED':
+      return t('inventory.price.changed');
     case 'INVENTORY_ENTRY_REVERSED':
       return t('inventory.err.reversed');
     case 'PERMISSION_DENIED':

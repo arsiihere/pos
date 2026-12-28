@@ -47,18 +47,26 @@ export const ReceiveGoodsLine = z
     piece_count: z.number().int().min(1).max(100_000).optional(),
     price_total_minor: PriceTotalMinor.optional(),
     confirm_large: z.boolean().optional(),
+    confirm_large_price: z.boolean().optional(), // ⚠️ 08 v1.4.8 E5-4
   })
   .strict();
+
+/** ⚠️ 08 v1.4.8 E5-2: the paper bill of a receipt. */
+const BillFields = { rounded: z.literal(true).optional(), confirm_bill_difference: z.boolean().optional() };
 
 /** ⚠️ 08 v1.4.5 S1b-5 (T0-14): the open day the sender saw; another one open → `409 other_day_open`. Never in a `replacement`. */
 const ExpectedDay = { expected_open_day_id: InventoryId.optional() };
 
-const GoodsFields = { supplier_name_freetext: z.string().max(60).optional(), lines: z.array(ReceiveGoodsLine).min(1).max(20) };
+const GoodsFields = { supplier_name_freetext: z.string().max(60).optional(), bill_total_minor: PriceTotalMinor.optional(), ...BillFields };
+const GoodsLines = { lines: z.array(ReceiveGoodsLine).min(1).max(20) };
 
 export const ReceiveGoodsPayload = z
-  .object({ ...GoodsFields, ...ExpectedDay })
+  .object({ ...GoodsFields, ...GoodsLines, ...ExpectedDay, counted_day_id: InventoryId.optional() /* ⚠️ 08 v1.4.8 E5-12 */ })
   .strict()
-  .superRefine((p, ctx) => onePerItem(p.lines, ctx, 'lines'));
+  .superRefine((p, ctx) => {
+    onePerItem(p.lines, ctx, 'lines');
+    if (p.counted_day_id !== undefined && p.expected_open_day_id !== undefined) ctx.addIssue({ code: 'custom', path: ['counted_day_id'], message: 'not with expected_open_day_id' });
+  });
 export type ReceiveGoodsPayload = z.infer<typeof ReceiveGoodsPayload>;
 export type ReceiveGoodsRequest = z.input<typeof ReceiveGoodsPayload>;
 
@@ -179,10 +187,54 @@ export type RecordCountResult = z.infer<typeof RecordCountResult>;
 export const WasteReplacement = z.object(WasteFields).strict().superRefine(otherNeedsNote);
 
 /** The reversed command's payload without command fields; matched to the reversed type by the handler (else 400). */
-const GoodsReplacement = z.object(GoodsFields).strict().superRefine((p, ctx) => onePerItem(p.lines, ctx, 'lines'));
+// ⚠️ 08 v1.4.8 E5-8: a receipt's correction says which old line each line was, and which amounts it had seen.
+const GoodsReplacement = z
+  .object({
+    ...GoodsFields,
+    lines: z.array(ReceiveGoodsLine.extend({ from_line_no: z.number().int().nullable().optional() }).strict()).min(1).max(20),
+    seen_price_event_id: InventoryId.nullable().optional(),
+    confirm_price_removed: z.boolean().optional(),
+  })
+  .strict()
+  .superRefine((p, ctx) => {
+    onePerItem(p.lines, ctx, 'lines');
+    const named = p.lines.map((l) => l.from_line_no ?? null);
+    named.forEach((n, i) => {
+      if (n !== null && named.indexOf(n) !== i) ctx.addIssue({ code: 'custom', path: ['lines', i, 'from_line_no'], message: 'one line per old line' });
+    });
+  });
+export type GoodsReplacement = z.infer<typeof GoodsReplacement>;
 const TransferReplacement = z.object(TransferFields).strict().superRefine((p, ctx) => onePerItem(p.lines, ctx, 'lines'));
 export const InventoryReplacement = z.union([GoodsReplacement, TransferReplacement, WasteReplacement]);
 export type InventoryReplacement = z.infer<typeof InventoryReplacement>;
+
+// ---------------------------------------------------------------------------- ⚠️ 08 v1.4.8 E5-5 PriceReceipt
+
+export const PriceReceiptPayload = z
+  .object({
+    event_id: InventoryId, // the receipt
+    seen_price_event_id: InventoryId.nullable(),
+    lines: z.array(z.object({ line_no: z.number().int(), price_total_minor: PriceTotalMinor.nullable(), confirm_large_price: z.boolean().optional() }).strict()).max(20),
+    bill_total_minor: PriceTotalMinor.nullable().optional(),
+    ...BillFields,
+    note: ReversalNote.optional(),
+  })
+  .strict()
+  .superRefine((p, ctx) => {
+    if (p.lines.length === 0 && p.bill_total_minor === undefined) ctx.addIssue({ code: 'custom', path: ['lines'], message: 'a line or a bill total' });
+    p.lines.forEach((l, i) => {
+      if (p.lines.findIndex((o) => o.line_no === l.line_no) !== i) ctx.addIssue({ code: 'custom', path: ['lines', i, 'line_no'], message: 'one entry per line' });
+    });
+  });
+export type PriceReceiptPayload = z.infer<typeof PriceReceiptPayload>;
+export type PriceReceiptRequest = z.input<typeof PriceReceiptPayload>;
+
+export const PriceReceiptResult = z.object({
+  event_id: z.string(),
+  price_event_id: z.string(),
+  items: z.array(z.object({ stock_item_id: z.string(), before: TodaysCostWire.nullable(), after: TodaysCostWire.nullable() })),
+});
+export type PriceReceiptResult = z.infer<typeof PriceReceiptResult>;
 
 export const ReverseInventoryEntryPayload = z
   .object({
@@ -250,6 +302,15 @@ export type InventoryCountWire = z.infer<typeof InventoryCountWire>;
 /** A unit the item can be entered in (08a resolveUnit): num / den stock units per unit, decimal strings (BIGINT). */
 export const InventoryUnitWire = z.object({ unit_name: z.string(), num: DecimalString, den: DecimalString });
 
+/** ⚠️ 08 v1.4.8 E5-11: an item's latest priced delivery: the amount and quantity behind `display_per`. */
+export const LastDeliveryWire = z.object({
+  display_per: TodaysCostWire.shape.display_per,
+  business_date: InventoryBusinessDate,
+  price_total_minor: DecimalString,
+  qty_stock_units: Qty,
+});
+export type LastDeliveryWire = z.infer<typeof LastDeliveryWire>;
+
 /** ⚠️ 08 v1.4.6 E3-1 */
 export const CountOnlyReason = z.enum(['no_recipe', 'recipe_incomplete', 'uses_no_counted_ingredient']);
 export type CountOnlyReason = z.infer<typeof CountOnlyReason>;
@@ -285,6 +346,7 @@ export const InventoryDayResponse = z.object({
       user_waste_raw: z.number().int(),
       count: InventoryCountWire.nullable(),
       moves_after_count: z.boolean(),
+      last_delivery: LastDeliveryWire.nullable(), // ⚠️ 08 v1.4.8 E5-11
     }),
   ),
   cooked_items: z.array(
@@ -314,7 +376,7 @@ export const InventoryDayResponse = z.object({
       received_pieces: z.number().int(),
       transfer_in: z.number().int(),
       user_waste_raw: z.number().int(),
-      last_delivery: z.object({ display_per: TodaysCostWire.shape.display_per, business_date: InventoryBusinessDate }).nullable(),
+      last_delivery: LastDeliveryWire.nullable(),
     }),
   ),
   dropped: z.number().int().nonnegative(),
@@ -328,6 +390,54 @@ export const InventoryDayResponse = z.object({
   ),
 });
 export type InventoryDayResponse = z.infer<typeof InventoryDayResponse>;
+
+// --------------------------------------------- ⚠️ 08 v1.4.8 E5-10 GET /queries/receipts (device): deliveries and bills
+
+export const ReceiptsQuery = z.object({
+  show: z.enum(['missing', 'all']).default('missing'),
+  event_id: InventoryId.optional(),
+  cursor: z.string().optional(),
+  limit: z.coerce.number().int().min(1).max(50).default(20),
+});
+export type ReceiptsQuery = z.infer<typeof ReceiptsQuery>;
+
+export const ReceiptWire = z.object({
+  event_id: z.string(),
+  business_day_id: z.string(),
+  business_date: InventoryBusinessDate,
+  supplier: z.string().nullable(),
+  received_by_name: z.string().nullable(),
+  received_at: z.number().int(),
+  already_counted: z.boolean(),
+  price_event_id: z.string().nullable(),
+  priced_by_name: z.string().nullable(),
+  priced_at: z.number().int().nullable(),
+  bill_total_minor: DecimalString.nullable(),
+  rounded: z.boolean(),
+  /** the one amount of the delivery: the bill total, else the sum when every line has an amount */
+  amount_minor: DecimalString.nullable(),
+  reversible: z.boolean(),
+  lines: z.array(
+    z.object({
+      line_no: z.number().int(),
+      stock_item_id: z.string(),
+      name: z.string(),
+      stock_unit: Unit,
+      unit_name: z.string(),
+      qty_num: z.number().int(),
+      qty_den: z.number().int(),
+      conv_num: z.number().int(),
+      conv_den: z.number().int(),
+      qty_stock_units: Qty,
+      piece_count: z.number().int().nullable(),
+      price_total_minor: DecimalString.nullable(),
+      last_delivery: LastDeliveryWire.nullable(),
+    }),
+  ),
+});
+export type ReceiptWire = z.infer<typeof ReceiptWire>;
+export const ReceiptsResponse = z.object({ total: z.number().int().nonnegative(), receipts: z.array(ReceiptWire), next_cursor: z.string().nullable() });
+export type ReceiptsResponse = z.infer<typeof ReceiptsResponse>;
 
 // ------------------------------------------- §6.8 GET /queries/daily-sheets?from=&to= (device; Dp-9: last 14 default)
 

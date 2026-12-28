@@ -9,7 +9,7 @@ import type { InventoryApi } from './api';
 import { closeResult, fakeCloseHub, sheetDetail, sheetItem } from './close/test-fixtures';
 import { leftOutText, openingText, wordsOf } from './close/figures';
 import { InventoryScreen } from './InventoryScreen';
-import { DAY_ID, dayView, fakeHub, KEEPER, MANAGER, NOW, ok, setValue, shellFor } from './test-fixtures';
+import { DAY_ID, dayView, fakeHub, KEEPER, MANAGER, NOW, ok, setValue, shellFor, lastTime } from './test-fixtures';
 
 // 08 v1.4.6 §8.5 (08e S-2, S-3, S-9), test #63: any item, on the screens (docs/design/08e/phase-3/).
 
@@ -62,7 +62,7 @@ const other = (over: Partial<Other>): Other => ({
   received_pieces: 0,
   transfer_in: 0,
   user_waste_raw: 0,
-  last_delivery: { display_per: { unit: 'kg', minor: '15000' }, business_date: '2026-12-20' },
+  last_delivery: lastTime(1_500, 10_000, 'kg', '2026-12-20'),
   ...over,
 });
 const OTHERS = [other({}), other({ stock_item_id: 'NAPKINS', name: 'Paper napkins', stock_unit: 'piece', units: [{ unit_name: 'piece', num: '1', den: '1' }], last_delivery: null }), other({ stock_item_id: 'CUPS', name: 'Cup packet', kind: 'packet', last_delivery: null })];
@@ -126,7 +126,7 @@ describe('[08 #63] Receive, Transfer in, Waste (E3-16)', () => {
     expect(list(0)).toEqual(['Paye']);
     setValue(field('search.0'), 'flo');
     pick(0, 'FLOUR');
-    expect($('[data-line="0"] .inv-rr__last')!.textContent).toBe('Last delivery: Rs 150/kg, 20 Dec');
+    expect($('[data-line="0"] .inv-rr__last')!.textContent).toBe('Last time: Rs 150/kg, 20 Dec');
     expect($('.inv-rr__last .inv-price')!.textContent).toBe('Rs 150/kg');
     expect((field('unit.0') as unknown as HTMLSelectElement).value).toBe('kg');
     setValue(field('qty.0'), '10');
@@ -139,7 +139,7 @@ describe('[08 #63] Receive, Transfer in, Waste (E3-16)', () => {
     expect(m!.text()).toContain('Paper napkins: whole pieces only');
     setValue(field('qty.1'), '200');
     pick(2, 'BEEF');
-    expect($('[data-line="2"] .inv-rr__last'), 'a counted item: nothing').toBeNull();
+    expect($('[data-line="2"] .inv-rr__last'), 'a counted item with no delivery yet: nothing').toBeNull();
     setValue(field('qty.2'), '3');
     press('Save');
     await flush();

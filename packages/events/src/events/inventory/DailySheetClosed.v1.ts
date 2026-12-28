@@ -87,6 +87,7 @@ export const DailySheetItem = z
       .optional(),
     baseline_cause: z.enum(['link_changed']).optional(), // E3-6
     late_count: z.literal(true).optional(), // E3-10
+    unpriced_qty: Qty.min(1).optional(), // ⚠️ 08 v1.4.8 E5-9: stock in the average that came without an amount
   })
   .strict()
   .superRefine(costPairIssue); // S13: unit_cost_* = todaysCost at the first close, or null / null

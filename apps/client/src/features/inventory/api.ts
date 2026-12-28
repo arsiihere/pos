@@ -1,5 +1,8 @@
 import {
   InventoryDayResponse,
+  ReceiptsResponse,
+  type PriceReceiptRequest,
+  type PriceReceiptResult,
   type ReceiveGoodsRequest,
   type ReceiveGoodsResult,
   type ReceiveTransferRequest,
@@ -28,7 +31,13 @@ export interface InventoryApi {
   waste(p: RecordWasteRequest, commandId: string): Promise<HubResult<RecordWasteResult>>;
   count(p: RecordCountRequest, commandId: string): Promise<HubResult<RecordCountResult>>;
   reverse(p: ReverseInventoryEntryRequest, commandId: string): Promise<HubResult<ReverseInventoryEntryResult>>;
+  /** ⚠️ 08 v1.4.8 E5-5 */
+  price(p: PriceReceiptRequest, commandId: string): Promise<HubResult<PriceReceiptResult>>;
+  /** ⚠️ 08 v1.4.8 E5-10 `GET /queries/receipts` */
+  receipts(q: ReceiptsAsk): Promise<HubResult<ReceiptsResponse>>;
 }
+export type ReceiptsAsk = { show: 'missing' | 'all'; limit?: number; cursor?: string } | { event_id: string };
+export const receiptsPath = (q: ReceiptsAsk): string => `/queries/receipts?${new URLSearchParams(Object.entries(q).map(([k, v]) => [k, String(v)])).toString()}`;
 
 /** ⚠️ 08 v1.4.7 E4-11: a count or a sheet the hub took from this device: the shell's reminder reads again */
 export const INVENTORY_SAVED = 'pos.inventory.saved';
@@ -50,5 +59,7 @@ export function inventoryApi(api: Pick<StaffApi, 'command' | 'query'>): Inventor
     waste: (p, commandId) => api.command('RecordWaste', p, { commandId }),
     count: (p, commandId) => saved(api.command('RecordCount', p, { commandId })),
     reverse: (p, commandId) => api.command('ReverseInventoryEntry', p, { commandId }),
+    price: (p, commandId) => api.command('PriceReceipt', p, { commandId }),
+    receipts: (q) => api.query(receiptsPath(q), ReceiptsResponse),
   };
 }

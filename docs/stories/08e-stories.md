@@ -18,9 +18,10 @@ Kul 38 stories hain: 17 ban chuki hain (B), 9 adhoori hain (S) aur 12 bani hi na
 | 4 | S-5, S-7 | Bill ki raqam baad mein, aur ghalat rate pe sawal | T3, T2-11 | Shuru nahi |
 | 5 | S-6 | Rate ka farq | T2 | Shuru nahi |
 | 6 | N-3 | Supplier aur khata | Pehle stories aur rules, owner ki haan (T3-12 tay hai) | Shuru nahi |
-| 7 | N-1 | Opening aur closing ki list | T4 | Shuru nahi |
-| 8 | N-2 | Batch entry | Pehle stories aur rules, owner ki haan | Shuru nahi |
-| 9 | N-9 | Ek cheez se kai hisse: poora chicken se leg, thigh aur chest | Pehle stories aur rules, owner ki haan | Shuru nahi |
+| 7 | PO-1 se PO-15 (N-6 aur N-7 in mein) | Purchase order, teen hisse: A, B, C | `08f-purchase-orders.md` | Shuru nahi |
+| 8 | N-1 | Opening aur closing ki list | T4 | Shuru nahi |
+| 9 | N-2 | Batch entry | Pehle stories aur rules, owner ki haan | Shuru nahi |
+| 10 | N-9 | Ek cheez se kai hisse: poora chicken se leg, thigh aur chest | Pehle stories aur rules, owner ki haan | Shuru nahi |
 
 **Owner, 27 December 2026:** line 2 (`docs/plans/08e-loop.md` ka Phase 3) ke baad restaurant mein 2 se 3 din ka trial, phir aage. Is table ki line 1 loop ke Phase 1 aur 2 hain, is liye loop ka number yahan se ek zyada hai.
 
@@ -28,7 +29,7 @@ Kul 38 stories hain: 17 ban chuki hain (B), 9 adhoori hain (S) aur 12 bani hi na
 
 - **S-8**, kami owner ke phone pe: chhori nahi gayi, jagah owner Phase 3 ke trial ke baad tay karega.
 - **N-11**, doosri branch ko maal: doosri branch ke system pe aane se **pehle** zaroor.
-- N-4, N-5, N-6, N-7, N-8, N-10, N-12.
+- N-4, N-5, N-8, N-10, N-12.
 
 ## Jo ban chuka hai
 
@@ -205,6 +206,8 @@ In 12 stories ka code repo mein nahi hai. “Jure ga” se murad wo jagah hai ja
 
 ### N-6. Kal ka order
 
+**Owner, 28 December 2026:** ye ab purchase order module ka hissa hai (`08f-purchase-orders.md`, PO-3 se PO-7). Wahan ka text chalega.
+
 **Story:** Manager ke taur pe main kal ki andazan sale likhoon aur system bataye kya mangwana hai.
 
 - **Pehle chahiye:** S-2, S-3, N-7 aur zyada tar dishes ki recipes
@@ -212,6 +215,8 @@ In 12 stories ka code repo mein nahi hai. “Jure ga” se murad wo jagah hai ja
 - **Mukammal jab:** 40 kg chahiye, 4 kg ehtiyat, Store mein 15 aur Kitchen mein 5 ho to order 24 kg bane. Manager bhejne se pehle badal sake.
 
 ### N-7. Ginti ka waqfa: roz, hafte ya mahine
+
+**Owner, 28 December 2026:** ye ab purchase order module ka hissa hai (`08f-purchase-orders.md`, PO-2). Wahan ka text chalega.
 
 **Story:** Owner ke taur pe main chawal hafte mein ek baar ginna chahta hoon, taake order ko pata ho kitna para hai.
 

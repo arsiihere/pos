@@ -3626,7 +3626,6 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'inventory.f.unit': 'اکائی', // not in strings-table.md; Urdu to confirm
   'inventory.f.qty': 'مقدار', // not in strings-table.md; Urdu to confirm
   'inventory.f.pieces': 'عدد', // not in strings-table.md; Urdu to confirm
-  'inventory.f.price': 'کل قیمت (اختیاری)', // not in strings-table.md; Urdu to confirm
   'inventory.f.supplier': 'سپلائر (اختیاری)', // not in strings-table.md; Urdu to confirm
   'inventory.f.from': 'کہاں سے', // not in strings-table.md; Urdu to confirm
   'inventory.f.add_line': 'آئٹم شامل کریں', // not in strings-table.md; Urdu to confirm
@@ -3654,7 +3653,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'inventory.my_entries': 'آج کے اندراج', // not in strings-table.md; Urdu to confirm
   'inventory.undo.note_missing': 'وجہ لکھیں', // not in strings-table.md; Urdu to confirm
   'inventory.undo.note': 'کیوں (ضروری)', // not in strings-table.md; Urdu to confirm
-  'inventory.undo.correct': 'درست مقدار درج کریں', // not in strings-table.md; Urdu to confirm
+  'inventory.undo.correct': 'صحیح مقدار لکھیں', // docs/design/08e/phase-5/26 (QA P5-07); Urdu to confirm
   'inventory.undo.confirm': 'واپس لیں', // not in strings-table.md; Urdu to confirm
   'inventory.large.title': 'بڑی مقدار — یقین ہے؟', // not in strings-table.md; Urdu to confirm
   'inventory.large.body': '{name}: {qty} اب تک کی سب سے بڑی مقدار ({max}) کے 5 گنا سے زیادہ ہے۔', // not in strings-table.md; Urdu to confirm
@@ -3838,7 +3837,6 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'inventory.f.reason_missing': 'وجہ چنیں', // not in strings-table.md; Urdu to confirm
   'inventory.f.whole_pieces': '{name}: صرف پورے عدد لکھیں', // not in strings-table.md; Urdu to confirm
   'inventory.f.unpicked': 'فہرست سے آئٹم چنیں، یا تلاش خالی کریں', // not in strings-table.md; Urdu to confirm
-  'inventory.receive.price_hint': 'قیمت نہیں لکھی؟ اسٹاک پھر بھی بڑھے گا، آج کی لاگت وہی رہے گی۔', // not in strings-table.md; Urdu to confirm
   'inventory.close.last_night_text': 'گزشتہ رات ({date}) کی شیٹ ابھی نہیں بنی۔', // not in strings-table.md; Urdu to confirm
   'inventory.close.this_day_text': 'اس دن ({date}) کی شیٹ ابھی نہیں بنی۔', // not in strings-table.md; Urdu to confirm
   'inventory.close.open': '{date} کی شیٹ بند کریں', // not in strings-table.md; Urdu to confirm
@@ -3876,7 +3874,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'inventory.count.late': '*نیا دن شروع ہو چکا ہے، اس لیے یہ گنتی اندازہ مانی جائے گی۔* اگلی بار نیا دن شروع کرنے سے پہلے گنیں۔', // Urdu to confirm
   'inventory.pick.others': 'روز نہیں گنی جاتیں', // Urdu to confirm
   'inventory.pick.last': 'پچھلی ڈیلیوری {price}', // Urdu to confirm
-  'inventory.f.last_delivery': 'پچھلی ڈیلیوری: {price}، {date}', // Urdu to confirm
+  'inventory.f.last_delivery': 'پچھلی بار: {price}، {date}', // Urdu to confirm
   'inventory.entry.again_today': 'آج دوبارہ لکھیں۔', // Urdu to confirm
   'inventory.entry.again_later': 'نیا دن شروع ہونے پر دوبارہ لکھیں۔', // Urdu to confirm
   'inventory.entry.again_named_today': '{names}: آج دوبارہ لکھیں۔', // Urdu to confirm
@@ -3935,6 +3933,82 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'inventory.left_out.old_recipe': 'پرانی ترکیب', // Urdu to confirm
   'inventory.left_out.recipe_incomplete': 'ترکیب نامکمل', // Urdu to confirm
   'inventory.left_out.not_counted': 'گنا نہیں گیا', // Urdu to confirm
+  // 08 v1.4.8 §8.7 (08e S-5, S-7): the bill of a delivery, late amounts, a rate that looks wrong
+  'inventory.f.rate': 'ریٹ (Rs)', // Urdu to confirm
+  'inventory.f.rate_per': 'ریٹ (\u2066Rs/{unit}\u2069)', // Urdu to confirm
+  'inventory.f.amount': 'رقم (Rs)', // Urdu to confirm
+  'inventory.f.amount_bill': 'بل کی رقم', // Urdu to confirm
+  'inventory.bill.total': 'بل کا ٹوٹل', // Urdu to confirm
+  'inventory.bill.together': 'سب آئٹم ملا کر', // Urdu to confirm
+  'inventory.bill.more': 'بل آئٹمز سے {money} زیادہ ہے۔ کس کا ریٹ بدلا ہے؟', // Urdu to confirm
+  'inventory.bill.less': 'بل آئٹمز سے {money} کم ہے۔ کس کا ریٹ بدلا ہے؟', // Urdu to confirm
+  'inventory.bill.grey_sub': 'ہلکا لکھا ہوا = پچھلی بار کا ریٹ۔ جس کا ریٹ بدلا ہے صرف اس کا نیا ریٹ لکھیں۔', // Urdu to confirm
+  'inventory.bill.match': 'بل سے برابر ہے۔', // Urdu to confirm
+  'inventory.bill.match_sub': 'سب ریٹ محفوظ ہو جائیں گے۔', // Urdu to confirm
+  'inventory.bill.round': 'دکاندار نے {money} چھوڑ دیے', // Urdu to confirm
+  'inventory.bill.round_up': 'دکاندار نے {money} زیادہ لکھے', // Urdu to confirm
+  'inventory.bill.unround': 'واپس لیں', // Urdu to confirm
+  'inventory.bill.no_rate_any': 'ریٹ نہیں لکھا: {names}۔', // Urdu to confirm
+  'inventory.bill.no_rate': 'ریٹ نہیں لکھا: {names}۔ باقی آئٹم {sum} بنتے ہیں، بل {total} کا ہے۔', // Urdu to confirm
+  'inventory.bill.typed_sum': 'جن کی رقم لکھی ہے: {money}۔', // Urdu to confirm
+  'inventory.bill.grey_off': 'ہلکے لکھے ریٹ محفوظ نہیں ہوتے۔ انہیں لکھیں، یا بل کا ٹوٹل لکھیں۔', // Urdu to confirm
+  'inventory.bill.one_grey': 'ہلکی لکھی ہوئی رقم پچھلی بار کی ہے۔ بل پر لکھی رقم لکھیں۔', // Urdu to confirm
+  'inventory.bill.ask_title': 'آئٹم {items} بنتے ہیں، بل پر {bill} لکھا ہے۔ پھر بھی محفوظ کریں؟', // Urdu to confirm
+  'inventory.bill.ask_yes': 'پھر بھی محفوظ کریں', // Urdu to confirm
+  'inventory.go_back': 'واپس جائیں', // Urdu to confirm
+  'inventory.price.sure': '{money} فی {unit}۔ پکا؟', // Urdu to confirm
+  'inventory.price.was_last': '{name} پچھلی بار {money} فی {unit} تھا ({date})۔', // Urdu to confirm
+  'inventory.price.was_set': '{name}: آپ کا مقرر ریٹ {money} فی {unit} ہے۔', // Urdu to confirm
+  'inventory.price.yes': 'ہاں، {money}', // Urdu to confirm
+  'inventory.price.fix': 'درست کریں', // Urdu to confirm
+  'inventory.per_word.kg': 'کلو', // Urdu to confirm
+  'inventory.per_word.l': 'لیٹر', // Urdu to confirm
+  'inventory.per_word.piece': 'عدد', // Urdu to confirm
+  'inventory.saved_unpriced': 'ریٹ پکا نہیں: {names}۔ ڈیلیوریوں میں جا کر لکھیں۔', // Urdu to confirm
+  'inventory.dl.title': 'ڈیلیوریاں', // Urdu to confirm
+  'inventory.dl.row_one': '1 ڈیلیوری کے بل کی رقم نہیں لکھی', // Urdu to confirm
+  'inventory.dl.row_many': '{n} ڈیلیوریوں کے بل کی رقم نہیں لکھی', // Urdu to confirm
+  'inventory.dl.missing': 'رقم باقی', // Urdu to confirm
+  'inventory.dl.missing_n': 'رقم باقی ({n})', // Urdu to confirm
+  'inventory.dl.all': 'سب', // Urdu to confirm
+  'inventory.dl.by': 'وصول کیا: {name}', // Urdu to confirm
+  'inventory.dl.added_by': 'رقم لکھی: {name}', // Urdu to confirm
+  'inventory.dl.no_supplier': 'سپلائر کا نام نہیں', // Urdu to confirm
+  'inventory.dl.already': 'گنے ہوئے مال کا بل', // Urdu to confirm
+  'inventory.dl.no_amount': 'رقم نہیں لکھی', // Urdu to confirm
+  'inventory.dl.not_confirmed': 'ریٹ پکا نہیں', // Urdu to confirm
+  'inventory.dl.add': 'رقم لکھیں', // Urdu to confirm
+  'inventory.dl.change': 'رقم بدلیں', // Urdu to confirm
+  'inventory.dl.more': 'مزید دکھائیں', // Urdu to confirm
+  'inventory.dl.none_missing': 'ہر ڈیلیوری کی رقم لکھی ہوئی ہے۔', // Urdu to confirm
+  'inventory.price.of': '{date} کی ڈیلیوری', // Urdu to confirm
+  'inventory.price.fixed': 'یہاں مقدار نہیں بدلتی۔', // Urdu to confirm
+  'inventory.price.sheets': 'جو شیٹ بند ہو چکی، وہ نہیں بدلے گی۔', // Urdu to confirm
+  'inventory.price.nothing': 'رقم یا بل کا ٹوٹل لکھیں۔', // Urdu to confirm
+  'inventory.price.now': '{name} کی آج کی لاگت اب {cost} ہے۔', // Urdu to confirm
+  'inventory.price.no_change': 'محفوظ ہو گیا۔ آج کی لاگت نہیں بدلی۔', // Urdu to confirm
+  'inventory.price.changed': 'کسی نے ابھی اس ڈیلیوری کی رقم لکھی ہے۔ دوبارہ دیکھ لیں۔', // Urdu to confirm
+  'inventory.gone.line': '{name} کے {money}', // Urdu to confirm
+  'inventory.gone.total': 'بل کا ٹوٹل {money}', // Urdu to confirm
+  'inventory.gone.title': '{what} ہٹ جائیں گے۔ ہٹا دیں؟', // Urdu to confirm
+  'inventory.gone.yes': 'ہٹا دیں', // Urdu to confirm
+  'inventory.correct.hint': 'جو محفوظ ہوا تھا وہی لکھا ہے۔ صرف غلط چیز بدلیں۔', // Urdu to confirm
+  'inventory.correct.unread': 'یہ ڈیلیوری نہیں کھل سکی۔ دوبارہ کوشش کریں۔', // Urdu to confirm
+  'inventory.close.no_bill': 'بل کی رقم نہیں لکھی: {items}۔', // Urdu to confirm
+  'inventory.close.no_bill_sub': 'روپے کا حساب غلط ہو سکتا ہے۔ شیٹ پھر بھی بند ہو سکتی ہے۔', // Urdu to confirm
+  'inventory.sheet.unpriced': 'روپے کا حساب غلط ہو سکتا ہے: {qty} کے بل کی رقم نہیں لکھی تھی۔', // Urdu to confirm
+  'inventory.bill_only.button': 'یہ کل رات کی گنتی میں تھا: صرف بل محفوظ کریں', // Urdu to confirm
+  'inventory.bill_only.button_day': 'یہ {date} کی گنتی میں تھا: صرف بل محفوظ کریں', // Urdu to confirm
+  'inventory.bill_only.head': '{date} کے لیے۔ یہ مال پہلے ہی گنتی میں ہے، اس لیے آج کا سٹاک نہیں بڑھے گا۔', // Urdu to confirm
+  'inventory.bill_only.saved': '{date} کا بل محفوظ ہو گیا۔', // Urdu to confirm
+  'inventory.bill_only.not_counted_one': '{names} کی گنتی {date} کو نہیں ہوئی تھی۔ اسے مال وصول میں لکھیں۔', // Urdu to confirm
+  'inventory.bill_only.not_counted': '{names} کی گنتی {date} کو نہیں ہوئی تھی۔ انہیں مال وصول میں لکھیں۔', // Urdu to confirm
+  'inventory.err.entry_gone': 'یہ ڈیلیوری اب فہرست میں نہیں ہے۔', // Urdu to confirm
+  'inventory.entry.is_price': 'بل کی رقم', // Urdu to confirm
+  'inventory.entry.is_bill': 'صرف بل', // Urdu to confirm
+  'inventory.entry.look_price': 'ڈیلیوریوں میں {date} پر دیکھیں: کیا رقم لکھی ہوئی ہے؟', // Urdu to confirm
+  'inventory.entry.look_price_what': 'اگر لکھی ہے تو محفوظ ہے۔ اگر نہیں، تو دوبارہ لکھیں۔', // Urdu to confirm
+  'inventory.entry.look_bill': '{date} کی وصولیاں یہ ہیں:', // Urdu to confirm
   'inventory.batch_note': 'اگر یہ چیز روز گنی جاتی ہے اور اس کے اجزاء بدلتے ہیں، تو اگلی شیٹ ان چیزوں کا فرق نہیں دکھائے گی۔ بیچ ترکیبیں ایک ساتھ شائع کریں۔', // Urdu to confirm
   // ⚠️ 02a v1.1.29 DN-88 (QA21-23): every key the dine screens read (tables, the table's orders, serve / comp / remove /
   // send back, late, zones, voids) has Urdu; a test fails on a missing one (i18n/dine-urdu.test.ts). Drafts — a native

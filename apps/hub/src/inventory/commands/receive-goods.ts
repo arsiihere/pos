@@ -7,19 +7,21 @@
 // line S3 resolve with the S4 weigh rule (422), the S4 piece count (400) and `qty_stock_units` 1 … 10⁹ (§3.3, 400) →
 // 1 read of the lines' `inventory_item_cost` rows (`IN`; the fold state holds on_hand and max_seen, v0.3 m-4) → S19
 // guard (422) → `GoodsReceived` (h1's projection applies it in the append: 1 day_seq read + per line 1 move insert + 1
-// cost upsert). Handler statements: 2. Device session, not queueable (§6); free text is never hashed (00 H-4).
+// cost upsert). Handler statements: 3 (⚠️ 08 v1.4.8: + the last deliveries, E5-4); with `counted_day_id` (E5-12) 5 + 2 per item. Device session, not queueable (§6); free text is never hashed (00 H-4).
 // G-7: every event line carries the item's `stock_unit` from the snapshot applied now (the wire does not carry it).
 // The result's `todays_cost` = the item's cost after this receipt: the line's step (`stepItemCost`, the fold the
 // projection runs) on the fold state read above, read through `todaysCostFromRow` (G-6 kind, G-10 unit, at read
 // time) — no read after the append.
-import { DomainError, initialFoldState, qtyStockUnits, stepItemCost, type ItemFoldState, type ItemStep } from '@pos/domain';
+import { DomainError, foldItemCost, initialFoldState, qtyStockUnits, stepItemCost, type ItemFoldState, type ItemStep } from '@pos/domain';
 import { draftOf, GoodsReceived, ReceiveGoodsPayload, type GoodsReceivedPayload, type ReceiveGoodsResult, type TodaysCostWire } from '@pos/events';
 import type Database from 'better-sqlite3';
 import type { FastifyInstance } from 'fastify';
 import { defineCommand, type CommandCtx } from '../../commands/registry.js';
 import { commandRegistry } from '../../commands/route.js';
 import { branchConfig } from '../../sync/branch-config-holder.js';
+import { countedPlaces, guardBill, guardLargePrice, lastDeliveries } from '../bills.js';
 import { guardLargeQuantity, todaysCostFromRow, toTodaysCostWire, type CostAt, type ItemCostRow } from '../cost.js';
+import { costHistories, itemSteps, moveStep } from '../item-steps.js';
 import { checkLineItem, checkPieceCount, requireInventory, resolveLineUnit, type InventoryContext, type TrackedItem } from '../items.js';
 
 /** §3.3: `qty_stock_units` ≤ 10⁹ (and ≥ 1 for receipts / transfers / waste). */
@@ -46,6 +48,20 @@ export function openMoveDay(ctx: CommandCtx, expected?: string): MoveDay {
   if (row === undefined) throw new DomainError('BUSINESS_DAY_NOT_OPEN');
   if (expected !== undefined && expected !== row.event_id) throw new DomainError('INVENTORY_DAY_NOT_ALLOWED', { business_day_id: row.event_id, reason: 'other_day_open' });
   return { business_day_id: row.event_id, business_date: row.business_date, day_seq: row.seq };
+}
+
+/** ⚠️ 08 v1.4.8 E5-12: a business day by id, `closed` = a BusinessDayClosed before the next open. */
+const COUNTED_DAY = `SELECT o.event_id AS business_day_id, json_extract(o.payload, '$.business_date') AS business_date, o.seq AS day_seq,
+       EXISTS (SELECT 1 FROM events c WHERE c.stream_type = 'hub' AND c.stream_id = o.stream_id AND c.event_type = 'BusinessDayClosed' AND c.seq > o.seq
+                 AND NOT EXISTS (SELECT 1 FROM events n WHERE n.stream_type = 'hub' AND n.stream_id = o.stream_id AND n.event_type = 'BusinessDayOpened' AND n.seq > o.seq AND n.seq < c.seq)) AS closed
+  FROM events o WHERE o.event_id = ? AND o.event_type = 'BusinessDayOpened' AND o.stream_type = 'hub'`;
+
+/** E5-12: the closed day whose count already held the goods, sheet or no sheet, a day open or not. 1 statement. */
+function countedDay(ctx: CommandCtx, business_day_id: string): MoveDay {
+  const row = ctx.tx.db.prepare(COUNTED_DAY).get(business_day_id) as (MoveDay & { closed: number }) | undefined;
+  if (row === undefined) throw new DomainError('BUSINESS_DAY_NOT_FOUND', { business_day_id });
+  if (row.closed !== 1) throw new DomainError('INVENTORY_DAY_NOT_ALLOWED', { business_day_id, reason: 'day_open' });
+  return { business_day_id, business_date: row.business_date, day_seq: row.day_seq };
 }
 
 /** An `inventory_item_cost` row as the moves read it: the h2 read fields and the §5.2 fold state. */
@@ -157,17 +173,27 @@ export function registerReceiveGoods(app: FastifyInstance): void {
       handle(ctx, payload) {
         const inv = requireInventory(branchConfig());
         const tracked = payload.lines.map((l) => checkLineItem(inv, l.stock_item_id, 'raw').tracked);
-        const day = openMoveDay(ctx, payload.expected_open_day_id);
+        const counted_day_id = payload.counted_day_id;
+        const day = counted_day_id === undefined ? openMoveDay(ctx, payload.expected_open_day_id) : countedDay(ctx, counted_day_id);
         const qtys = payload.lines.map((l, i) => {
           const t = tracked[i]!;
           const q = lineQty(inv, t, l, { prefix: `lines.${i}.`, weigh: true });
           checkPieceCount(t, l.piece_count, `lines.${i}.piece_count`);
           return q;
         });
-        const rows = readCostRows(ctx.tx.db, payload.lines.map((l) => l.stock_item_id));
+        const ids = payload.lines.map((l) => l.stock_item_id);
+        const places = counted_day_id === undefined ? null : countedPlaces(ctx.tx.db, inv, counted_day_id, ids); // E5-12
+        const rows = readCostRows(ctx.tx.db, ids);
         payload.lines.forEach((l, i) => {
           guardLargeQuantity({ stock_item_id: l.stock_item_id, qty_stock_units: qtys[i]!.qty_stock_units, confirm_large: l.confirm_large }, rows.get(l.stock_item_id), tracked[i]!.stock_unit);
         });
+        // ⚠️ 08 v1.4.8 E5-4, E5-3: the rates, then the bill
+        const at = costAt(ctx);
+        const amounts = payload.lines.map((l) => (l.price_total_minor === undefined ? null : BigInt(l.price_total_minor)));
+        const priced = payload.lines.map((l, i) => ({ ...l, line_no: i + 1, stock_unit: tracked[i]!.stock_unit, qty_stock_units: qtys[i]!.qty_stock_units, amount: amounts[i]! }));
+        guardLargePrice(inv, priced, lastDeliveries(ctx.tx.db, ids), at);
+        const bill_total = payload.bill_total_minor === undefined ? null : BigInt(payload.bill_total_minor);
+        guardBill({ bill_total, rounded: payload.rounded === true, amounts }, payload.confirm_bill_difference);
         const grn_id = ctx.ids.next();
         const event: GoodsReceivedPayload = {
           grn_id,
@@ -175,6 +201,10 @@ export function registerReceiveGoods(app: FastifyInstance): void {
           business_date: day.business_date,
           mode: 'quick_receive',
           ...(payload.supplier_name_freetext === undefined ? {} : { supplier_name_freetext: payload.supplier_name_freetext }),
+          ...(bill_total === null ? {} : { bill_total_minor: bill_total.toString() }),
+          ...(payload.rounded === undefined ? {} : { rounded: payload.rounded }),
+          ...(payload.confirm_bill_difference === undefined ? {} : { confirm_bill_difference: payload.confirm_bill_difference }),
+          ...(places === null ? {} : { already_counted: true as const }),
           lines: payload.lines.map((l, i) => ({
             line_no: i + 1,
             stock_item_id: l.stock_item_id,
@@ -182,17 +212,27 @@ export function registerReceiveGoods(app: FastifyInstance): void {
             ...qtys[i]!,
             ...(l.piece_count === undefined ? {} : { piece_count: l.piece_count }),
             // §5.3 decimal string, stored canonically ("000160000" → "160000"; 1 … 10¹⁰ checked by the wire)
-            ...(l.price_total_minor === undefined ? {} : { price_total_minor: BigInt(l.price_total_minor).toString() }),
+            ...(amounts[i] === null ? {} : { price_total_minor: amounts[i]!.toString() }),
             ...(l.confirm_large === undefined ? {} : { confirm_large: l.confirm_large }),
+            ...(l.confirm_large_price === undefined ? {} : { confirm_large_price: l.confirm_large_price }),
           })),
         };
-        const at = costAt(ctx);
+        // E5-12: in the past of the item, so its whole fold is read, as the projection's recompute does
+        const histories = places === null ? null : costHistories(ctx.tx.db);
+        const costAfter = (i: number): TodaysCostWire | null => {
+          const t = tracked[i]!;
+          const { qty_stock_units, amount, stock_item_id } = priced[i]!;
+          if (histories === null) return costAfterMove(inv, t, rows.get(stock_item_id), { day, qty_signed: qty_stock_units, price_total_minor: amount?.toString() }, at);
+          const step = moveStep('received', qty_stock_units, amount?.toString() ?? null, { day_seq: day.day_seq, order_seq: places!.get(stock_item_id) ?? AFTER_ALL, seq: AFTER_ALL, line_no: i + 1, stock_unit: t.stock_unit });
+          const s = foldItemCost([...itemSteps(ctx.tx.db, stock_item_id), step], histories.of(stock_item_id));
+          return toTodaysCostWire(todaysCostFromRow(inv.inputs, stock_item_id, s, at), t.stock_unit);
+        };
         const result: ReceiveGoodsResult = {
           grn_id,
           lines: payload.lines.map((l, i) => ({
             stock_item_id: l.stock_item_id,
             qty_stock_units: qtys[i]!.qty_stock_units,
-            todays_cost: costAfterMove(inv, tracked[i]!, rows.get(l.stock_item_id), { day, qty_signed: qtys[i]!.qty_stock_units, price_total_minor: l.price_total_minor }, at),
+            todays_cost: costAfter(i),
           })),
         };
         return {

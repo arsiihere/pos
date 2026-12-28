@@ -280,7 +280,7 @@ describe('[08d #28, D§10.3] ReverseInventoryEntry (with replacement) ∥ a new 
 
       const [rev, r3] = await race(
         mode,
-        () => send(kit!.storeKeeper, 'reverse-inventory-entry', 'ReverseInventoryEntry', { event_id: r2, note: 'wrong qty', replacement: { lines: [kg(SX.beef, 6, '1080000')] } }),
+        () => send(kit!.storeKeeper, 'reverse-inventory-entry', 'ReverseInventoryEntry', { event_id: r2, note: 'wrong qty', replacement: { lines: [{ ...kg(SX.beef, 6, '1080000'), from_line_no: 1 }] } }),
         'InventoryEntryReversed',
         () => receive(kit!.manager, [kg(SX.beef, 4, '1000000')]),
         'GoodsReceived',

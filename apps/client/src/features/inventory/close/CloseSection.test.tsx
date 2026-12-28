@@ -241,7 +241,7 @@ describe('[08d #35] Close (D§8.2, same screen as Inventory)', () => {
   it('[08d #35; §6; 08 #47] a lost close: the card, after a remount too, sends the same command_id and opens the sheet; its last answer decides', async () => {
     const calls: string[] = [];
     let answer: unknown = lost;
-    const staffApi = (view: InventoryDayResponse) => ({ query: () => Promise.resolve(ok(view)), command: (type: string, p: object, o: { commandId: string }) => (calls.push(`${type} ${JSON.stringify(p)} ${o.commandId}`), Promise.resolve(answer)) }) as unknown as StaffApi;
+    const staffApi = (view: InventoryDayResponse) => ({ query: (path: string) => Promise.resolve(ok(path.startsWith('/queries/receipts') ? { total: 0, receipts: [], next_cursor: null } : view)), command: (type: string, p: object, o: { commandId: string }) => (calls.push(`${type} ${JSON.stringify(p)} ${o.commandId}`), Promise.resolve(answer)) }) as unknown as StaffApi;
     const show = async () => {
       m = mount();
       m.render(

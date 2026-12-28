@@ -10,6 +10,14 @@ export type MoveKind = 'received' | 'transfer_in' | 'waste_raw' | 'waste_cooked'
 export const IN_COOKED_SET = (day: string, item: string) =>
   `EXISTS (SELECT 1 FROM inventory_day_sets d, json_each(d.cooked_item_ids) j WHERE d.business_day_id = ${day} AND j.value = ${item})`;
 
+/**
+ * ⚠️ 08 v1.4.8 E5-12: the `order_seq` of a line whose goods were in that day's count: just before the item's first count
+ * of the day, and before the day set that holds the item, so a restart (E3-14) never leaves it out. NULL = no count.
+ */
+export const COUNTED_PLACE = (day: string, item: string) =>
+  `(SELECT MIN(c.first, COALESCE((SELECT s.frozen_seq FROM inventory_day_sets s, json_each(s.a_item_ids) j WHERE s.business_day_id = ${day} AND j.value = ${item}), c.first)) - 1
+     FROM (SELECT MIN(seq) AS first FROM inventory_count_history WHERE business_day_id = ${day} AND stock_item_id = ${item}) c)`;
+
 /** An item's moves, reversed lines out; `event_id <> ?`: an entry about to be reversed is not marked yet (v0.4 n-6). */
 const ITEM_MOVES = `SELECT move, stock_unit, qty_stock_units, price_total_minor, day_seq, order_seq, seq, line_no
   FROM inventory_moves WHERE stock_item_id = ? AND reversed = 0 AND event_id <> ? ORDER BY order_seq, seq, line_no`;

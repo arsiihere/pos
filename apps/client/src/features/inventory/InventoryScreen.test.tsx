@@ -323,7 +323,7 @@ describe('[08d #34] Inventory screen (D§8.1)', () => {
     m!.click(m!.button('Burnt', $(FORM)!));
     m!.click(m!.button('Save', $(FORM)!));
     await flush();
-    expect(hub.calls.filter((c) => c.m !== 'day').map((c) => ({ m: c.m, arg: c.arg }))).toEqual([
+    expect(hub.calls.filter((c) => c.m !== 'day' && c.m !== 'receipts').map((c) => ({ m: c.m, arg: c.arg }))).toEqual([
       { m: 'waste', arg: { expected_open_day_id: DAY_ID, stage: 'cooked', stock_item_id: 'PAYE-COOKED', unit_name: 'piece', qty_num: 6, qty_den: 1, reason: 'burnt' } },
     ]);
   });
@@ -340,14 +340,16 @@ describe('[08d #34] Inventory screen (D§8.1)', () => {
     await flush();
     expect(hub.sent('reverse')).toEqual([]); // the note is required (1 … 200)
     setValue(field('undo-note'), 'typed kg for g');
+    // ⚠️ Changed by 08 v1.4.8 E5-18: a receipt's correction is a page, filled with the receipt
     m!.click(m!.button('Enter the correct amount'));
-    pick(0, 'PAYE');
+    await flush();
+    expect([field('qty.0')!.value, field('pieces.0')!.value]).toEqual(['19', '90']);
     setValue(field('qty.0'), '18.5');
     setValue(field('pieces.0'), '92');
-    m!.click(m!.button('Undo', $('[role="dialog"] .acts')!));
+    m!.click(m!.button('Save'));
     await flush();
     expect(hub.sent('reverse')).toEqual([
-      { event_id: 'EV-GRN', note: 'typed kg for g', replacement: { lines: [{ stock_item_id: 'PAYE', unit_name: 'kg', qty_num: 185, qty_den: 10, piece_count: 92 }] } },
+      { event_id: 'EV-GRN', note: 'typed kg for g', replacement: { lines: [{ stock_item_id: 'PAYE', unit_name: 'kg', qty_num: 185, qty_den: 10, piece_count: 92, from_line_no: 1 }], seen_price_event_id: null } },
     ]);
   });
 

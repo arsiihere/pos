@@ -57,6 +57,8 @@ export interface ItemFoldState {
   stock_unit: Unit | null;
   /** G-7 (b): the `seq` of the first step (by `seq`) of the current unit run; null before the first step */
   unit_from_seq: number | null;
+  /** ⚠️ 08 v1.4.8 E5-9: stock units that came in without an amount and are still blended into the average */
+  unpriced_qty: number;
 }
 
 export const INITIAL_FOLD_STATE: Readonly<ItemFoldState> = Object.freeze({
@@ -66,6 +68,7 @@ export const INITIAL_FOLD_STATE: Readonly<ItemFoldState> = Object.freeze({
   max_seen: null,
   stock_unit: null,
   unit_from_seq: null,
+  unpriced_qty: 0,
 });
 
 export const MICRO_PER_MINOR = 1_000_000n;
@@ -74,7 +77,7 @@ export const MICRO_PER_MINOR = 1_000_000n;
 export const LARGE_QTY_FACTOR = 5;
 
 export function initialFoldState(): ItemFoldState {
-  return { avg_micro: null, anchor: null, pending: [], max_seen: null, stock_unit: null, unit_from_seq: null };
+  return { avg_micro: null, anchor: null, pending: [], max_seen: null, stock_unit: null, unit_from_seq: null, unpriced_qty: 0 };
 }
 
 // §5.2: on_hand = anchor.qty + Σ pending after the anchor (later business day, or the anchor day ordered after it).
@@ -142,18 +145,21 @@ function applyStep(state: ItemFoldState, step: ItemStep): ItemFoldState {
       case 'move': {
         if (!isInt(step.qty_signed) || !isInt(step.day_seq) || !isInt(step.order_seq)) return state;
         let avg = state.avg_micro;
+        let unpriced = state.unpriced_qty;
         const price = priceOf(step.price_total_minor);
         if (price !== null && step.qty_signed > 0) {
           const qty = BigInt(step.qty_signed);
           const oh = BigInt(onHand(state));
+          if (oh <= 0n) unpriced = 0; // E5-9: nothing of the unpriced stock is left in the average
           avg =
             oh <= 0n || avg === null
               ? divRound(price * MICRO_PER_MINOR, qty).toString()
               : divRound(oh * BigInt(avg) + price * MICRO_PER_MINOR, oh + qty).toString();
-        }
+        } else if (step.qty_signed > 0) unpriced += step.qty_signed;
         return {
           ...state,
           avg_micro: avg,
+          unpriced_qty: unpriced,
           pending: [...state.pending, { day_seq: step.day_seq, order_seq: step.order_seq, qty_signed: step.qty_signed }],
           max_seen: step.qty_signed > 0 ? seen(state.max_seen, step.qty_signed) : state.max_seen,
         };
