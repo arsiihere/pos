@@ -3948,6 +3948,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'inventory.bill.round': 'دکاندار نے {money} چھوڑ دیے', // Urdu to confirm
   'inventory.bill.round_up': 'دکاندار نے {money} زیادہ لکھے', // Urdu to confirm
   'inventory.bill.unround': 'واپس لیں', // Urdu to confirm
+  'inventory.bill.no_rate_any': 'ریٹ نہیں لکھا: {names}۔', // Urdu to confirm
   'inventory.bill.no_rate': 'ریٹ نہیں لکھا: {names}۔ باقی آئٹم {sum} بنتے ہیں، بل {total} کا ہے۔', // Urdu to confirm
   'inventory.bill.typed_sum': 'جن کی رقم لکھی ہے: {money}۔', // Urdu to confirm
   'inventory.bill.grey_off': 'ہلکے لکھے ریٹ محفوظ نہیں ہوتے۔ انہیں لکھیں، یا بل کا ٹوٹل لکھیں۔', // Urdu to confirm

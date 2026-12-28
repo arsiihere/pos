@@ -6463,6 +6463,7 @@ export const en = {
   'inventory.bill.round': 'Rounded by the seller: {money}',
   'inventory.bill.round_up': 'Rounded by the seller: {money}',
   'inventory.bill.unround': 'Take back',
+  'inventory.bill.no_rate_any': 'No rate: {names}.',
   'inventory.bill.no_rate': 'No rate: {names}. The others make {sum} of {total}.',
   'inventory.bill.typed_sum': 'Items with an amount: {money}.',
   'inventory.bill.grey_off': 'Grey rates are not saved. Type them, or type the bill total.',

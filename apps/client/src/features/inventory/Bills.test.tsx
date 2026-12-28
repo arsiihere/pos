@@ -111,6 +111,37 @@ describe('[08 #80; E5-13, E5-14] Receive: a rate or an amount, and the bill', ()
     expect(m!.text()).not.toContain('Rate not confirmed');
   });
 
+  it('QA P5-03: with no other item the line does not speak of "the others"', async () => {
+    await render(fakeHub({ day: [ok(day({ a_items: [item('CHICKEN', 'Chicken', lastTime(700, 1_000)), item('GINGER', 'Ginger'), item('BAY', 'Bay leaves')] }))] }).api);
+    await press('Receive');
+    pick(0, 'GINGER', '2');
+    pick(1, 'BAY', '1');
+    type('total', '500');
+    expect(state(), 'several, and none has a rate').toBe('No rate: Ginger, Bay leaves.');
+    m!.click($$('.inv-rr__x')[0]!);
+    expect(state(), 'one is left').toBe('No rate: Bay leaves.');
+  });
+
+  it('QA P5-04: a total that was shown stays shown while another one is typed, also with one item left', async () => {
+    const hub = fakeHub({ day: [ok(day())] });
+    await render(hub.api);
+    await press('Receive');
+    pick(0, 'CHICKEN', '20');
+    expect(field('total'), 'one item: no total is asked').toBeNull();
+    pick(1, 'ONION', '10');
+    type('total', '2,000');
+    m!.click($$('.inv-rr__x')[1]!);
+    const box = field('total');
+    act(() => box.focus());
+    type('total', '');
+    expect(field('total'), 'the same box').toBe(box);
+    expect(document.activeElement).toBe(box);
+    type('total', '14,000');
+    expect(state()).toContain('Adds up to the bill.');
+    await press('Save');
+    expect(hub.sent('receive')[0]).toMatchObject({ bill_total_minor: '1400000', lines: [{ price_total_minor: '1400000' }] });
+  });
+
   it('rounded by the seller: a match that can be taken back; an item with no rate is named', async () => {
     const hub = fakeHub({ day: [ok(day())] });
     await render(hub.api);
@@ -278,6 +309,56 @@ describe('[08 #80; E5-16, E5-17] Deliveries, and an amount added later', () => {
     await press('Deliveries');
     expect($$('[data-receipt]')).toHaveLength(1);
     expect(btn('Add amount')).toBeUndefined();
+  });
+
+  it('QA P5-02: Back and Save return to the tab, as far as it was open, Back at the card one came from; a new opening starts at "Amount missing"', async () => {
+    const priced = (n: number) => receipt({ event_id: `P${n}`, supplier: `Trader ${n}`, lines: [receiptLine({ price_total_minor: '100000' })] });
+    const all = Array.from({ length: 23 }, (_, i) => priced(i));
+    const hub = fakeHub({ day: [ok(day())], price: [ok({ event_id: 'P21', price_event_id: 'E', items: [] })] });
+    const asked: Array<{ show?: string; limit?: number }> = [];
+    hub.api.receipts = async (q) => {
+      asked.push(q as { show?: string; limit?: number });
+      const { show, limit = 20, cursor } = q as { show?: string; limit?: number; cursor?: string };
+      if (show === 'missing') return missing(chicken90);
+      const from = cursor === undefined ? 0 : Number(cursor);
+      return ok({ total: 23, receipts: all.slice(from, from + limit), next_cursor: from + limit < 23 ? String(from + limit) : null });
+    };
+    const seen: Array<string | null> = [];
+    const was = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollIntoView');
+    Element.prototype.scrollIntoView = function (this: Element) {
+      seen.push(this.getAttribute('data-receipt'));
+    };
+    try {
+      await render(hub.api);
+      await press('1 delivery has no bill amount');
+      await press('All');
+      await press('Show more');
+      expect($$('[data-receipt]')).toHaveLength(23);
+      const there = () => [btn('All')!.getAttribute('aria-pressed'), $$('[data-receipt]').length, seen.at(-1)];
+      await press('Change amount', '[data-receipt="P21"]');
+      m!.click($('.inv-bar__back')!);
+      await flush();
+      await flush();
+      expect(there(), 'Back').toEqual(['true', 23, 'P21']);
+      await press('Change amount', '[data-receipt="P21"]');
+      type('price.0', '1,100');
+      type('price-note', 'typed wrong');
+      await press('Save');
+      expect($('.inv__settled')).not.toBeNull();
+      expect(there(), 'Save: the green line on top is in view, not the card').toEqual(['true', 23, null]);
+      // a read later on does not move the page
+      const n = seen.length;
+      await act(async () => void window.dispatchEvent(new Event('focus')));
+      await flush();
+      expect(seen).toHaveLength(n);
+      m!.click($('.inv-bar__back')!);
+      await flush();
+      await press('1 delivery has no bill amount');
+      expect(btn('All')!.getAttribute('aria-pressed')).toBe('false');
+    } finally {
+      if (was === undefined) delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView;
+      else Object.defineProperty(Element.prototype, 'scrollIntoView', was);
+    }
   });
 
   it('Undo under Deliveries: the same dialog', async () => {

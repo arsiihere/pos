@@ -1,5 +1,5 @@
 import type { ReceiptWire } from '@pos/events';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useContext, useEffect, useRef, useState, type RefObject } from 'react';
 import type { HubError } from '../../api/hub-admin';
 import { t } from '../../i18n';
 import { fill } from '../../i18n/en';
@@ -8,7 +8,7 @@ import { Ico } from '../alerts/ui';
 import { money } from '../staff/orders/money';
 import { useShell } from '../staff/shell/hooks';
 import type { InventoryApi } from './api';
-import { Page, StateLine } from './parts';
+import { EntrySlot, Page, StateLine } from './parts';
 import { fillLine, qtyText, readErrorText } from './qty';
 
 // 08 v1.4.8 §8.7 E5-16 (08e S-5): the deliveries and their amounts, to the approved pictures 24 and 28. The hub's list,
@@ -78,15 +78,34 @@ function Card({ r, mayPrice, busy, onPrice, onUndo }: { r: ReceiptWire; mayPrice
 
 type Got = { k: 'loading' } | { k: 'failed'; error: HubError } | { k: 'ok'; total: number; rows: ReceiptWire[]; next: string | null };
 const PAGE = 20;
+/** QA P5-02: where the page stood when a form opened over it: its tab, how far it was open, the card */
+export interface DlPlace {
+  show: 'missing' | 'all';
+  rows: number;
+  at: string | null;
+}
+export const DL_START: DlPlace = { show: 'missing', rows: 0, at: null };
 
-export function DeliveriesPage({ api, tick, missing, mayPrice, busy, onBack, onPrice, onUndo }: { api: InventoryApi; /** a delivery was saved, priced or undone here */ tick: number; missing: number | null; mayPrice: boolean; busy: boolean; onBack: () => void; onPrice: (r: ReceiptWire) => void; onUndo: (r: ReceiptWire) => void }) {
+export function DeliveriesPage({ api, place, tick, missing, mayPrice, busy, onBack, onPrice, onUndo }: { api: InventoryApi; place: RefObject<DlPlace>; /** a delivery was saved, priced or undone here */ tick: number; missing: number | null; mayPrice: boolean; busy: boolean; onBack: () => void; onPrice: (r: ReceiptWire) => void; onUndo: (r: ReceiptWire) => void }) {
   const live = useShell().live as ReturnType<typeof useShell>['live'] | undefined;
-  const [show, setShow] = useState<'missing' | 'all'>('missing');
+  const [show, setShow] = useState(place.current.show);
   const [got, setGot] = useState<Got>({ k: 'loading' });
   const [more, setMore] = useState(false);
   const no = useRef(0);
-  const rows = useRef(0);
-  rows.current = got.k === 'ok' ? got.rows.length : 0;
+  const rows = useRef(place.current.rows);
+  if (got.k === 'ok') rows.current = got.rows.length;
+  // the way back is to the card one came from; a line on top (saved, no answer) is read first
+  const { card } = useContext(EntrySlot);
+  const backTo = useRef(card === null ? place.current.at : null);
+  useEffect(() => {
+    if (got.k !== 'ok' || backTo.current === null) return;
+    document.querySelector(`[data-receipt="${backTo.current}"]`)?.scrollIntoView?.({ block: 'center' });
+    backTo.current = null;
+  }, [got]);
+  const leave = (r: ReceiptWire, open: (r: ReceiptWire) => void) => {
+    place.current = { show, rows: rows.current, at: r.event_id };
+    open(r);
+  };
   /** the list from its start, as far as it is open; a read without an answer leaves what is shown */
   const read = useCallback(
     async (tab: 'missing' | 'all') => {
@@ -152,7 +171,7 @@ export function DeliveriesPage({ api, tick, missing, mayPrice, busy, onBack, onP
           </>
         )}
         {got.k === 'ok' && got.rows.length === 0 && <p className="inv-hint inv-dl__none">{t(show === 'missing' ? 'inventory.dl.none_missing' : 'inventory.entries.none')}</p>}
-        {got.k === 'ok' && got.rows.map((r) => <Card key={r.event_id} r={r} mayPrice={mayPrice} busy={busy} onPrice={() => onPrice(r)} onUndo={() => onUndo(r)} />)}
+        {got.k === 'ok' && got.rows.map((r) => <Card key={r.event_id} r={r} mayPrice={mayPrice} busy={busy} onPrice={() => leave(r, onPrice)} onUndo={() => leave(r, onUndo)} />)}
         {got.k === 'ok' && got.next !== null && (
           <button type="button" className="btn inv-dl__more" disabled={more} onClick={() => void readMore((got as { next: string }).next)}>
             {t('inventory.dl.more')}

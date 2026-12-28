@@ -167,6 +167,9 @@ function Lines({ lines, items, goods, fixed = false, bad, defaultUnit, onLines }
 /** E5-13, E5-14: a delivery: supplier, items with a rate or an amount, the bill total from two items on */
 export function GoodsFields({ goods, items, bad, fixed = false, defaultUnit = () => '', onChange }: { goods: ReceiveForm; items: readonly FormItem[]; bad: string | null; fixed?: boolean; defaultUnit?: (id: string) => string; onChange: (f: ReceiveForm) => void }) {
   const bill = billView(goods, items);
+  // QA P5-04: a total that was there keeps its box while another one is typed
+  const hadTotal = useRef(false);
+  if ((goods.total ?? '') !== '') hadTotal.current = true;
   return (
     <>
       {!fixed && (
@@ -175,7 +178,7 @@ export function GoodsFields({ goods, items, bad, fixed = false, defaultUnit = ()
         </Field>
       )}
       <Lines lines={goods.lines} items={items} goods fixed={fixed} bad={bad} defaultUnit={defaultUnit} onLines={(lines) => onChange({ ...goods, lines })} />
-      {bill.ask && (
+      {(bill.ask || hadTotal.current) && (
         <div className="inv-bill">
           {bill.together > 0n && (
             <p className="inv-bill__sum">
@@ -231,7 +234,7 @@ export function BillLine({ goods, items, busy, onChange }: { goods: ReceiveForm;
   if (s.k === 'idle') return null;
   if (s.k === 'one_grey') return hint(t('inventory.bill.one_grey'));
   if (s.k === 'sum') return hint([s.sum > 0n ? fill(t('inventory.bill.typed_sum'), { money: rs(s.sum) }) : '', s.grey ? t('inventory.bill.grey_off') : ''].filter((x) => x !== '').join(' '));
-  if (s.k === 'no_rate') return <Tint tone="warn" state={s.k} title={fill(t('inventory.bill.no_rate'), { names: s.names.map(isolated).join(', '), sum: rs(s.sum), total: rs(s.total) })} />;
+  if (s.k === 'no_rate') return <Tint tone="warn" state={s.k} title={fill(t(s.sum === 0n ? 'inventory.bill.no_rate_any' : 'inventory.bill.no_rate'), { names: s.names.map(isolated).join(', '), sum: rs(s.sum), total: rs(s.total) })} />;
   if (s.k === 'match')
     return (
       <Tint tone="ok" state={s.k} title={t('inventory.bill.match')} sub={s.rounded === null ? t('inventory.bill.match_sub') : roundText(s.rounded)}>

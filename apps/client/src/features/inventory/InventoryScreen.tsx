@@ -14,7 +14,7 @@ import { useShell } from '../staff/shell/hooks';
 import { inventoryApi, type InventoryApi } from './api';
 import { afterChange, goodsOfReceipt } from './bill';
 import { bare, billsKey, draftKey, EMPTY_BILLS, EMPTY_DRAFT, isApart, keptKey, lastUnit, loadBills, loadDraft, rememberUnit, saveBills, saveDraft, type ApartForm, type BillForm, type BillsDraft, type CountDraft, type Draft, type FormDay, type Line, type MoveForm, type OpenForm, type PriceForm, type ReceiveForm, type UndoForm } from './draft';
-import { DeliveriesPage, DeliveriesRow } from './Deliveries';
+import { DeliveriesPage, DeliveriesRow, DL_START, type DlPlace } from './Deliveries';
 import { adviceFor, countsNotSaved, endEntry, entryDay, ENTRY_CHANGED, ENTRY_SAVED, isLastNight, isMove, isStuck, loadEntry, loadRefused, OLD_MS, outcomeOf, saveEntry, saveRefused, type Entry, type Outcome, type Refused } from './entry';
 import { adviceText, Bold, ENTRY_LABEL, lineText, NewDayLine, RefusedCard, WaitingCard } from './EntryCard';
 import { buildGoods, buildLines, buildPrice, buildReplacement, buildWaste, CHUNK, cookedItems, EMPTY_LINE, isEmptyMove, newMove, priceNeedsNote, rawItems, receiptText, unpricedNames, valueAt, withReceipt, type FormItem } from './forms';
@@ -237,6 +237,7 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
   // ⚠️ 08 v1.4.8 E5-16: the page of the deliveries; `dlTick`: one was saved, priced or undone here
   const [dlOpen, setDlOpen] = useState(false);
   const [dlTick, setDlTick] = useState(0);
+  const dlPlace = useRef<DlPlace>(DL_START);
 
   // ------------------------------------------------------------------------------- 08 v1.4.5 §8.4: the stored entry
   const branchId = shell.meta.branchId;
@@ -1017,6 +1018,7 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
   const deliveries = dlOpen && (
     <DeliveriesPage
       api={api}
+      place={dlPlace}
       tick={dlTick}
       missing={missing?.total ?? null}
       mayPrice={canReceive}
@@ -1035,6 +1037,7 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
       onOpen={() => {
         setMsg(null);
         setEntryMsg(null);
+        dlPlace.current = DL_START;
         setDlOpen(true);
       }}
     />
