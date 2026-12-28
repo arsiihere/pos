@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { afterChange, amountOf, billView, boxesOf, goodsOfReceipt, type BillItem } from './bill';
-import type { Line } from './draft';
+import type { Line, OpenForm } from './draft';
+import { valueAt } from './forms';
 import { lastTime, receipt, receiptLine } from './test-fixtures';
 
 // 08 v1.4.8 §8.7 E5-13, E5-14, test #80: the money of a Receive form, without a screen.
@@ -83,5 +84,27 @@ describe('[08 #80; E5-17, E5-18] a form filled from the hub', () => {
     expect(got.lines.map((l) => [l.price, l.rate ?? ''])).toEqual([['14,500', ''], ['1,200', '']]);
     expect(got.total).toBe('15,500');
     expect(afterChange(typed, was, { ...now, bill_total_minor: '1600000', rounded: false })).toMatchObject({ total: '16,000', rounded: undefined });
+  });
+});
+
+describe('[08 S1a-8] which change makes a red line go: valueAt', () => {
+  const base = line({ qty: '2.5', unit: 'g', price: '450', pieces: '3' });
+  const forms = {
+    receive: (l: Line): OpenForm => ({ kind: 'receive', supplier: '', lines: [l] }),
+    transfer: (l: Line): OpenForm => ({ kind: 'transfer', from: '', lines: [l] }),
+    waste: (l: Line): OpenForm => ({ kind: 'waste', stage: 'raw', reason: null, note: '', line: l }),
+    undo: (l: Line): OpenForm => ({ kind: 'undo', event_id: 'E', entry_type: 'GoodsReceived', summary: '', note: '', correct: { kind: 'receive', supplier: '', lines: [l] } }),
+  };
+  it('QA P5-14: the unit put right, in Receive, Transfer in, Waste and a correction', () => {
+    for (const [name, form] of Object.entries(forms)) expect(valueAt(form({ ...base, unit: 'kg' }), 'qty.0'), name).not.toBe(valueAt(form(base), 'qty.0'));
+  });
+  it('a line about money goes with the quantity and the unit it was worked out from; one about the quantity stays while money is typed', () => {
+    const at = (l: Partial<Line>, box: string) => valueAt(forms.receive({ ...base, ...l }), box);
+    for (const box of ['price.0', 'rate.0']) {
+      expect(at({ unit: 'kg' }, box)).not.toBe(at({}, box));
+      expect(at({ qty: '3' }, box)).not.toBe(at({}, box));
+    }
+    expect(at({ price: '500' }, 'qty.0')).toBe(at({}, 'qty.0'));
+    expect(at({ unit: 'kg' }, 'pieces.0')).toBe(at({}, 'pieces.0'));
   });
 });

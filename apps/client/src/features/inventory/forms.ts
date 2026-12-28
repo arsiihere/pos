@@ -67,7 +67,9 @@ export function valueAt(f: OpenForm | null, at: string): string | null {
   const [box, i] = at.split('.');
   const l = f.kind === 'waste' ? f.line : f.lines[Number(i)];
   if (l === undefined) return null;
-  return `${l.stock_item_id} ${box === 'search' ? (l.search ?? '') : box === 'price' || box === 'rate' ? `${l.price} ${l.rate ?? ''}` : box === 'pieces' ? l.pieces : l.qty}`;
+  // QA P5-14: a quantity is read with its unit, an amount and a rate with both
+  const qty = `${l.qty} ${l.unit}`;
+  return `${l.stock_item_id} ${box === 'search' ? (l.search ?? '') : box === 'price' || box === 'rate' ? `${l.price} ${l.rate ?? ''} ${qty}` : box === 'pieces' ? l.pieces : qty}`;
 }
 
 /** S3 lines from the form, as typed; `receive` = with pieces and amounts */
