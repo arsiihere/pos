@@ -6,7 +6,7 @@
 |---|---|
 | Module | **02q**: guests order from their own phone by scanning the QR of their table |
 | Version | **v0.6 DRAFT** (2026-12-28): v0.5 + hostile run 2 (`docs/reviews/02q_v0.5_hostile_run2.md`, Q-1 – Q-14, all answered; the answers themselves not reviewed again) and D-41 (design approved); v0.5 = v0.4 + owner rows D-38 – D-40 (quiet prices, no amount after sending, honest selling; §3.15, §5.3, §5.4, T-23), not reviewed; v0.4 = v0.3 + owner rows D-35 – D-37 (two templates, live item time, "for n people", where video plays; §3.14, §5.3, §5.4, §6.2, §8.1, T-22), not reviewed; v0.3 = v0.1 + hostile run 1 (`docs/reviews/02q_v0.1_hostile_run1.md`) + the recheck of v0.2 (`docs/reviews/02q_v0.2_recheck.md`), all findings fixed. Pictures approved (D-41). Nothing is built before the owner says so |
-| Sources | `docs/stories/02q-g0.md` (D-1 – D-41, T-1 – T-8), `docs/stories/02q-stories.md` v0.5 (R1-1 – R13-6), `docs/reviews/02q-stories-hostile_run1.md` (F-01 – F-25). Code read at `ff9ca44b` |
+| Sources | `docs/stories/02q-g0.md` (D-1 – D-44, T-1 – T-8), `docs/stories/02q-stories.md` v0.5 (R1-1 – R13-6), `docs/reviews/02q-stories-hostile_run1.md` (F-01 – F-25). Code read at `ff9ca44b` |
 | Inherits | Shared Standards of Foundation v1.22 §6; not redefined here |
 | Depends on | 00 HPA v1.25 (M97 – M100, not built), 01a v2.23, 01d v1.3.45, 02a v1.1.36, 02b v1.0.69, 03a v1.2.25, 03b v1.0.50, 03c v1.0.42, 04 v1.0.13, 05 v1.0.104, 07 v0.9.13 |
 | Rigor | T2. Real races: two phones send at once; a guest and an order taker open one table; stock, payment, move or day close inside the 5 s undo. All are closed by the hub's single writer and one transaction |
@@ -517,7 +517,7 @@ Every rule of the stories has a passing test; CI green; T-20 and T-21 on file fr
 
 ### 12.2 Open questions
 
-For the owner, both written here as recommended: **O-1** the same family orders again through staff after paying → they scan again (V-8a); **O-2** which categories compete for "Most ordered today" (PR-4). For the build: (1) a new round after one share of a split bill is paid must follow 05's rule for staff rounds; confirm with a test before task 7. (2) The guest page's private address changes when the hub's does: confirm the fixed address at the pilot site.
+None for the owner: O-1 → scan again (D-42, V-8a); O-2 → the restaurant's owner picks the categories in the owner panel, §6.6 (D-43, PR-4). For the build: (1) a new round after one share of a split bill is paid must follow 05's rule for staff rounds; confirm with a test before task 7. (2) The guest page's private address changes when the hub's does: confirm the fixed address at the pilot site.
 
 ### 12.3 Deferred until needed
 

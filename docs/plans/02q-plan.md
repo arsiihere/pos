@@ -1,6 +1,6 @@
 # 02q Table QR ordering: build plan (spec v0.6)
 
-Status: **waiting for the owner's "start"**. No code before it.
+Status: **waiting for the hostile review (D-44), then the owner's "start"**. No code before it.
 
 **Spec:** `docs/specs/02q_Table_QR_Spec_v0.6.md`. **Stories:** `docs/stories/02q-stories.md` v0.5. **Pictures:** `docs/design/02q/round3/` (guest), `docs/design/02q/` (tablet, kitchen).
 
@@ -62,7 +62,6 @@ If time is short, cut from the end of this list: 29, then 26.
 | What | By |
 |---|---|
 | "Start" | before task 1 |
-| O-1, O-2 (`docs/stories/02q-g0.md` §3) | task 7; task 27 |
 | Photos of 10 – 15 best dishes | batch 6 |
 | One router and one access point for the test | task 24 |
 | Accountant's word on the "COPY" PDF | task 29 |
