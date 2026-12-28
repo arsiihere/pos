@@ -3466,6 +3466,9 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'audit.action.supplier_money_back': 'سپلائر نے پیسے واپس دیے',
   'audit.action.supplier_entry_undone': 'سپلائر کی انٹری واپس لی گئی',
   'audit.action.delivery_supplier_changed': 'ڈیلیوری کا سپلائر بدلا گیا',
+  'audit.action.purchase_order_sent': 'سپلائر کو آرڈر بھیجا گیا',
+  'audit.action.purchase_order_moved': 'آرڈر کا دن بدلا گیا',
+  'audit.action.purchase_order_lines_closed': 'آرڈر یا اس کا کچھ حصہ بند کیا گیا',
   'audit.action.customer_archived': 'کسٹمر آرکائیو ہوا',
   // ⚠️ 12 v1.3 row AU-1 (Urdu drafts)
   'audit.action.delivery_came_back': 'ڈیلیوری واپس آئی',

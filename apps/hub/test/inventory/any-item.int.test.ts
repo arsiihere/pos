@@ -593,7 +593,7 @@ describe('[08 #61] the day view', () => {
     await receive('OIL', 1_000, '150000');
     const first = lastId('GoodsReceived');
     const v = await view();
-    expect(v.statements).toBe(7);
+    expect(v.statements).toBe(8); // ⚠️ 15 v0.3 O-2: + the weekly items' last counts
     expect(v.data.other_items.map((o) => [o.stock_item_id, o.kind])).toEqual([['BOX', 'packet'], ['OIL', 'ingredient']]);
     expect(v.data.a_items.map((a) => a.kind)).toEqual(['ingredient', 'ingredient']);
     expect(v.data.next_day_open).toBe(false);
@@ -612,10 +612,10 @@ describe('[08 #61] the day view', () => {
     expect(oil((await view()).data).last_delivery).toBeNull();
   });
 
-  it('200 uncounted items: still 7 statements; the size of the answer is in the plan', async () => {
+  it('200 uncounted items: still 8 statements; the size of the answer is in the plan', async () => {
     await start(kitchen({ items: Array.from({ length: 200 }, (_, i) => stock(`X${String(i).padStart(3, '0')}`, 'ingredient', 'g', false)) }));
     const v = await view();
-    expect(v.statements).toBe(7);
+    expect(v.statements).toBe(8); // ⚠️ 15 v0.3 O-2: + the weekly items' last counts
     expect(v.data.other_items).toHaveLength(201);
     expect(v.bytes).toBeLessThan(150_000);
   });

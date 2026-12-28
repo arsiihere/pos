@@ -3,11 +3,10 @@
 //   1 the business days of the last weeks · 2 each item's last count · 3 the moves after them · 4 the sold lines (after
 //   the counts, and of the days copied) · 5 their voids · 6 the lines no bill has costed yet · 7 the open order lines ·
 //   8 who brought what · 9 who was sent an order for what · 10 the last event. (+ 1 for the hub's own suppliers)
-import { DEFAULT_DAY_STALE_AFTER_HOURS, divRound, DomainError, explodeStockItem, usageShares, type CostInputs, type Fraction, type SaleUnit, type Unit } from '@pos/domain';
+import { divRound, DomainError, explodeStockItem, usageShares, type CostInputs, type Fraction, type SaleUnit, type Unit } from '@pos/domain';
 import { OrderNeedsQuery, type OrderNeedsDish, type OrderNeedsItem, type OrderNeedsOpenLine, type OrderNeedsResponse } from '@pos/events';
 import type Database from 'better-sqlite3';
 import type { FastifyInstance } from 'fastify';
-import { localDate } from '../../commands/open-business-day.js';
 import { narrowStockUnit } from '../../inventory/cost.js';
 import { requireInventory, resolvableUnits, type InventoryContext, type TrackedItem } from '../../inventory/items.js';
 import { BILL_CLOSE_READ } from '../../inventory/sale-cost/bill-close.js';
@@ -16,6 +15,7 @@ import { add, chargeItemOf, explodeLine, isFixLine, readDayOrderEvents, readLine
 import { defineQuery, queryRegistry, type QueryCtx } from '../../queries/registry.js';
 import { supplierList } from '../../suppliers/list.js';
 import { requirePurchase } from '../rights.js';
+import { orderDayOf } from '../today.js';
 
 const LAST = Number.MAX_SAFE_INTEGER;
 const DAY_MS = 86_400_000;
@@ -61,15 +61,11 @@ interface Target {
 
 /** O-4, O-12: today, whether the open day is stale, and the whole days that can be bought for. */
 function calendar(ctx: QueryCtx, days: readonly OpenedDay[]) {
-  const day = ctx.state.business_day;
-  const open = day !== null && day.closed_at === null ? day : null;
-  const local = localDate(ctx.now);
-  const stale = open !== null && ctx.now - open.opened_at > (ctx.branchConfig?.day_stale_after_hours ?? DEFAULT_DAY_STALE_AFTER_HOURS) * 3_600_000;
-  const today = open === null || stale ? local : open.business_date;
+  const { today, open, stale } = orderDayOf(ctx.state.business_day, ctx.branchConfig, ctx.now);
   const taken = new Set(days.map((d) => d.business_date));
-  let first = open === null ? local : addDays(today, 1);
+  let first = open === null ? today : addDays(today, 1);
   if (open === null) while (taken.has(first)) first = addDays(first, 1);
-  return { today, stale_day: stale ? open.business_date : null, rest: open === null ? null : today, choices: Array.from({ length: MAX_WHOLE_DAYS }, (_, i) => addDays(first, i)) };
+  return { today, stale_day: stale ? open!.business_date : null, rest: open === null ? null : today, choices: Array.from({ length: MAX_WHOLE_DAYS }, (_, i) => addDays(first, i)) };
 }
 
 /** O-4: the same weekday last week, up to 4 weeks back: closed, and something was sold. All days of that date together. */

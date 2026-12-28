@@ -5991,6 +5991,9 @@ export const en = {
   'audit.action.supplier_money_back': 'Supplier gave money back',
   'audit.action.supplier_entry_undone': 'Supplier entry undone',
   'audit.action.delivery_supplier_changed': 'Supplier of a delivery changed',
+  'audit.action.purchase_order_sent': 'Order sent to a supplier',
+  'audit.action.purchase_order_moved': 'Day of an order changed',
+  'audit.action.purchase_order_lines_closed': 'Order, or a part of it, closed',
   'audit.action.customer_archived': 'Customer archived',
   // ⚠️ 12 v1.3 row AU-1
   'audit.action.delivery_came_back': 'Delivery came back',

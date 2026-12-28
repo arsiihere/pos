@@ -316,7 +316,7 @@ export function buildHubServer(deps: HubDeps, options: BuildHubOptions = {}): Fa
   registerInventoryDayQuery(app); // 08 Part D §6.6 day view (08d h6)
   registerReceiptsQuery(app); // 08 v1.4.8 E5-10
   registerSuppliers(app); // 14 v0.3
-  registerPurchase(app); // 15 v0.3
+  registerPurchase(app, deps); // 15 v0.3
   registerDailySheetQueries(app); // 08 Part D §6.8, §6.9 GET /queries/daily-sheets, daily-sheet (08d c2)
   registerUiAssets(app);
   // §7.1: the built /admin/stock page; no credentials, like 00's admin pages (M79).

@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { InventoryBusinessDate } from '../events/inventory/parts.js';
+import { PurchaseCloseReason, PurchaseDate, PurchaseLineId, PurchaseOrderId, PurchaseQty, PurchaseRateMinor, PurchaseRatePer, PurchaseSentBy, PurchaseSupplierId, ratePerFits } from '../events/purchase/parts.js';
 import { InventoryUnitWire } from '../inventory/wire.js';
 
 // 15 v0.3 §6: the purchase order queries and commands, shared by the hub and apps/client (zod only). Quantities are whole
@@ -108,3 +109,119 @@ export const OrderNeedsResponse = z.object({
   suppliers: z.array(z.object({ supplier_id: z.string(), name: z.string(), active: z.boolean() })),
 });
 export type OrderNeedsResponse = z.infer<typeof OrderNeedsResponse>;
+
+// ------------------------------------------------------------------------------------------------ §3.3 the order
+
+const SeenSeq = z.number().int().nonnegative();
+/** the unit decides what a rate is per; the hub checks it against the item's */
+const SendLine = z
+  .object({
+    order_line_id: PurchaseLineId,
+    stock_item_id: z.string().min(1).max(64),
+    stock_unit: Unit,
+    qty: PurchaseQty,
+    proposed_qty: z.number().int().nonnegative().nullable(),
+    rate_minor: PurchaseRateMinor.optional(),
+    rate_per: PurchaseRatePer.optional(),
+  })
+  .strict()
+  .refine(ratePerFits, { path: ['rate_per'], message: 'a rate per the unit of the item' });
+const unique = (ids: readonly string[]): boolean => new Set(ids).size === ids.length;
+
+/** O-9, O-10, O-11: `as_of_seq` = `order-needs`' answer; `sent_here` = this tablet's other orders of the same sum. */
+export const SendPurchaseOrderPayload = z
+  .object({
+    order_id: PurchaseOrderId,
+    supplier_id: PurchaseSupplierId,
+    due_date: PurchaseDate,
+    lines: z.array(SendLine).min(1).max(20).refine((l) => unique(l.map((x) => x.stock_item_id)) && unique(l.map((x) => x.order_line_id)), 'one line per item'),
+    as_of_seq: SeenSeq,
+    sent_here: z.array(PurchaseOrderId).max(20).optional(),
+    by: PurchaseSentBy,
+    confirm_changed: z.boolean().optional(),
+    replaces_seen_seq: SeenSeq.optional(),
+  })
+  .strict();
+export type SendPurchaseOrderPayload = z.infer<typeof SendPurchaseOrderPayload>;
+export const SendPurchaseOrderResult = z.object({ order_id: z.string(), order_no: z.number().int(), version: z.number().int(), waits: z.boolean() });
+export type SendPurchaseOrderResult = z.infer<typeof SendPurchaseOrderResult>;
+
+/** `PURCHASE_ORDER_CHANGED`: what came to be since (O-9), or the order itself as it is now (O-11 – O-13). */
+export const PurchaseChangedDetails = z.object({
+  order_id: z.string().optional(),
+  last_seq: z.number().int().optional(),
+  orders: z.array(z.object({ order_id: z.string(), order_no: z.number().int(), stock_item_id: z.string(), name: z.string(), stock_unit: Unit, qty: Qty, waits: z.boolean(), at: z.number().int(), by_name: z.string().nullable() })).optional(),
+  receipts: z.array(z.object({ event_id: z.string(), stock_item_id: z.string(), stock_unit: Unit, qty: Qty, at: z.number().int(), by_name: z.string().nullable() })).optional(),
+});
+export type PurchaseChangedDetails = z.infer<typeof PurchaseChangedDetails>;
+
+/** O-12 */
+export const MovePurchaseOrderPayload = z.object({ order_id: PurchaseOrderId, due_date: PurchaseDate, seen_seq: SeenSeq }).strict();
+export type MovePurchaseOrderPayload = z.infer<typeof MovePurchaseOrderPayload>;
+
+/** O-13; `declined` = not approved (O-10) */
+export const ClosePurchaseOrderLinesPayload = z
+  .object({ order_id: PurchaseOrderId, line_ids: z.array(PurchaseLineId).min(1).max(20).refine(unique, 'one entry per line'), reason: PurchaseCloseReason, seen_seq: SeenSeq })
+  .strict();
+export type ClosePurchaseOrderLinesPayload = z.infer<typeof ClosePurchaseOrderLinesPayload>;
+
+/** O-17: a print, no event */
+export const PrintPurchaseOrderPayload = z.object({ order_id: PurchaseOrderId, lang: z.enum(['en', 'ur']) }).strict();
+export type PrintPurchaseOrderPayload = z.infer<typeof PrintPurchaseOrderPayload>;
+
+/** `open` = on the way, waiting and late, all of them; `done` = by its day, the last 30 days unless a period is given */
+export const PurchaseOrdersQuery = z
+  .object({ state: z.enum(['open', 'done']).default('open'), supplier_id: PurchaseSupplierId.optional(), from: PurchaseDate.optional(), to: PurchaseDate.optional() })
+  .strict();
+export type PurchaseOrdersQuery = z.infer<typeof PurchaseOrdersQuery>;
+export const PURCHASE_ORDERS_MAX = 200;
+
+const OrderLine = z.object({
+  order_line_id: z.string(),
+  stock_item_id: z.string(),
+  name: z.string(),
+  stock_unit: Unit,
+  qty: Qty,
+  proposed_qty: Qty.nullable(),
+  rate_minor: z.number().int().nullable(),
+});
+export const PurchaseOrderWire = z.object({
+  order_id: z.string(),
+  order_no: z.number().int(),
+  supplier_id: z.string(),
+  supplier_name: z.string().nullable(),
+  due_date: InventoryBusinessDate,
+  first_due_date: InventoryBusinessDate,
+  version: z.number().int(),
+  state: z.enum(['waiting', 'sent', 'done']),
+  /** due before today and not finished */
+  late: z.boolean(),
+  sent_by: PurchaseSentBy,
+  sent_at: z.number().int(),
+  by_name: z.string().nullable(),
+  /** the supplier was told of an earlier version or of this one */
+  first_sent_at: z.number().int().nullable(),
+  /** null = no line has a rate */
+  total_minor: z.number().int().nullable(),
+  without_rate: Qty,
+  lines: z.array(OrderLine.extend({ closed_reason: PurchaseCloseReason.nullable(), pack_qty: z.number().int().positive().nullable() })),
+  last_seq: z.number().int(),
+});
+export type PurchaseOrderWire = z.infer<typeof PurchaseOrderWire>;
+export const PurchaseOrdersResponse = z.object({ today: InventoryBusinessDate, orders: z.array(PurchaseOrderWire) });
+export type PurchaseOrdersResponse = z.infer<typeof PurchaseOrdersResponse>;
+
+export const PurchaseOrderQuery = z.object({ order_id: PurchaseOrderId }).strict();
+export const PurchaseOrderResponse = z.object({
+  today: InventoryBusinessDate,
+  /** the restaurant, for the text (O-17) */
+  shop: z.string(),
+  order: PurchaseOrderWire,
+  /** oldest first, the one that stands last (O-11) */
+  versions: z.array(z.object({ version: z.number().int(), at: z.number().int(), by_name: z.string().nullable(), by: PurchaseSentBy, waits: z.boolean(), due_date: InventoryBusinessDate, lines: z.array(OrderLine) })),
+  /** when the version the supplier was told of before this one was sent; null = none */
+  replaces_at: z.number().int().nullable(),
+  /** this person may approve (O-10) */
+  may_approve: z.boolean(),
+});
+export type PurchaseOrderResponse = z.infer<typeof PurchaseOrderResponse>;
