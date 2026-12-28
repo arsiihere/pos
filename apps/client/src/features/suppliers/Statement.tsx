@@ -88,22 +88,34 @@ function Side({ minor, label }: { minor: number | null; label: string }) {
 const qty = (i: { qty_num: number; qty_den: number; unit_name: string }): string =>
   `\u2068${(i.qty_num / i.qty_den).toLocaleString('en-US', { maximumFractionDigits: 3 })}\u00a0${i.unit_name}\u2069`;
 
+/** P-6: the undo of an entry, or the entry an undo takes back. An undo has the date of what it undoes, so both stand in the period. */
+export function pairOf(rows: readonly SupplierLineWire[], line: SupplierLineWire): SupplierLineWire | undefined {
+  const all = rows.filter((r) => (line.undone ? r.undoes?.entry_id === line.entry_id : line.undoes !== null && r.entry_id === line.undoes.entry_id));
+  return all.find((r) => r.bill_id === line.bill_id) ?? all[0];
+}
+
 /** P-41: who, when, the goods or the words, the reason, the bills it paid, its undo; `children`: what this person may do. */
-export function LineDetail({ line, at, children }: { line: SupplierLineWire; /** the time of day */ at: (ms: number) => string; children?: ReactNode }) {
+export function LineDetail({ line, pair, at, children }: { line: SupplierLineWire; /** `pairOf` it */ pair: SupplierLineWire | undefined; /** the time of day */ at: (ms: number) => string; children?: ReactNode }) {
   const wrote = line.written_on ?? line.date;
   const by = (name: string | null, on: string, ms: number | null) => [...(name === null ? [] : [named(name)]), day(on), ...(ms === null ? [] : [named(at(ms))])].join(t('kh.comma'));
+  /** the bill was one amount and is another; a bill paid from petty cash has no debt to tell the first one by (P-7b) */
+  const changed = line.kind === 'reduced' || (line.kind === 'amount_changed' && line.debt_minor !== 0);
   const facts: [string, ReactNode][] = [[t('kh.by'), by(line.by_name, wrote, line.recorded_at)]];
   if (line.amount_written !== null) facts.push([t('kh.amount_by'), by(line.amount_written.by_name, line.amount_written.written_on, null)]);
-  if (line.items.length > 0) facts.push([t('kh.goods'), line.items.map((i, n) => <div key={n}>{named(i.name)} {qty(i)}</div>)]);
+  if (line.items.length > 0 && !changed) facts.push([t('kh.goods'), line.items.map((i, n) => <div key={n}>{named(i.name)} {qty(i)}</div>)]);
   if (line.what !== null) facts.push([t('kh.what_for'), named(line.what)]);
-  if (line.kind === 'reduced' && line.bill_date !== null && line.amount_minor !== null)
-    facts.push([t('kh.bill'), fill(t('kh.bill_from_to'), { day: day(line.bill_date), from: rs(line.amount_minor - line.debt_minor), to: rs(line.amount_minor) })]);
+  if (changed && line.bill_date !== null && line.amount_minor !== null)
+    facts.push([t('kh.bill'), fill(t(line.items.length > 0 ? 'kh.delivery_from_to' : 'kh.bill_from_to'), { day: day(line.bill_date), goods: [...new Set(line.items.map((i) => i.name))].map(named).join(t('kh.comma')), from: rs(line.amount_minor - line.debt_minor), to: rs(line.amount_minor) })]);
   if (line.paid.length > 0) facts.push([t('kh.paid_bills'), line.paid.map((p) => <div key={p.bill_id}>{fill(t('kh.paid_bill'), { day: day(p.date), amount: rs(p.amount_minor) })}</div>)]);
   if (line.reference !== null) facts.push([t('kh.reference'), named(line.reference)]);
   if (line.note !== null) facts.push([t('kh.reason'), named(line.note)]);
   if (line.approved) facts.push([t('kh.approval'), t('kh.approved')]);
   if (line.kind === 'reduced' && line.reason === 'sent_back') facts.push([t('kh.stock'), t('kh.stock_not_changed')]);
   if (line.undone) facts.push([t('kh.undo_state'), t('kh.undone')]);
+  if (line.undone && pair !== undefined) {
+    facts.push([t('kh.undone_by'), by(pair.by_name, pair.written_on ?? pair.date, pair.recorded_at)]);
+    if (pair.note !== null) facts.push([t('kh.undone_why'), named(pair.note)]);
+  }
   const down = line.debt_minor < 0;
   return (
     <section className="kh-card kh-narrow" data-line-detail={line.line_id}>

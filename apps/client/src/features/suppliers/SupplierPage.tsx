@@ -13,7 +13,7 @@ import { Choice, Foot } from './forms';
 import { cadenceText, day, happened, named, refusedText, rs } from './format';
 import { PayFields, PayOver, usePay, type Source } from './PayForm';
 import { PeriodPick, usePeriod } from './PeriodPick';
-import { LineDetail, StatementTable } from './Statement';
+import { LineDetail, pairOf, StatementTable } from './Statement';
 
 // 14 v0.3 §3.10, §8 (pictures 36, 37, 39, 40, 43, 44): a supplier's page on the device, and what is written from it.
 
@@ -127,7 +127,7 @@ export function SupplierPage({ supplier_id, name, today, list, reach, onBack, on
       return inner(t('kh.copy'), <CopyCard data={data} />);
     case 'line': {
       const line = data.rows.find((r) => r.line_id === view.line_id);
-      if (line !== undefined) return inner(happened(line), <LineCard supplier_id={supplier_id} line={line} bill={bills.find((b) => b.bill_id !== null && b.bill_id === line.bill_id)} reach={reach} onGo={go} />);
+      if (line !== undefined) return inner(happened(line), <LineCard key={line.line_id} supplier_id={supplier_id} line={line} pair={pairOf(data.rows, line)} bill={bills.find((b) => b.bill_id !== null && b.bill_id === line.bill_id)} reach={reach} onGo={go} />);
     }
   }
   return (
@@ -312,7 +312,7 @@ function PayCard({ data, back, picks, onCancel, onDone, onStale }: { data: Suppl
   );
 }
 
-function LineCard({ supplier_id, line, bill, reach, onGo }: { supplier_id: string; line: SupplierLineWire; bill: SupplierBillWire | undefined; reach: Reach; onGo: (v: View) => void }) {
+function LineCard({ supplier_id, line, pair, bill, reach, onGo }: { supplier_id: string; line: SupplierLineWire; pair: SupplierLineWire | undefined; bill: SupplierBillWire | undefined; reach: Reach; onGo: (v: View) => void }) {
   const { clock } = useShell();
   const send = useSend();
   const [mark, setMark] = useState<boolean | null>(null);
@@ -320,7 +320,7 @@ function LineCard({ supplier_id, line, bill, reach, onGo }: { supplier_id: strin
   const toPay = mark ?? bill?.to_pay ?? false;
   const receipt = line.receipt_event_id;
   return (
-    <LineDetail line={line} at={(ms) => timeText(ms, clock.utcOffsetMs)}>
+    <LineDetail line={line} pair={pair} at={(ms) => timeText(ms, clock.utcOffsetMs)}>
       {isBill && bill.state !== 'to_follow' && bill.settle !== 'petty_cash' && <p>{fill(t(bill.open_minor === 0 ? 'kh.bill.paid' : 'kh.bill.left'), { amount: rs(bill.open_minor) })}</p>}
       {send.error !== null && <StateLine tone="danger" text={send.error} />}
       <div className="kh-btns is-fill">
@@ -355,6 +355,11 @@ function LineCard({ supplier_id, line, bill, reach, onGo }: { supplier_id: strin
         {line.can_undo !== null && (
           <button type="button" className="btn" onClick={() => onGo({ k: 'undo', line })}>
             {t('kh.undo')}
+          </button>
+        )}
+        {pair !== undefined && (
+          <button type="button" className="btn" onClick={() => onGo({ k: 'line', line_id: pair.line_id })}>
+            {t(line.undone ? 'kh.open_undo' : 'kh.open_undone')}
           </button>
         )}
         {receipt !== null && reach.inventory && (

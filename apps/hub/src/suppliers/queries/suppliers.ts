@@ -165,6 +165,7 @@ function refusedOf(ctx: ReadCtx, supplier_id: string | null, linesBy: (supplier_
   return out;
 }
 
+const WITH_DELIVERY: ReadonlySet<string> = new Set(['delivery', 'moved_in', 'amount_written', 'amount_changed', 'reduced']);
 /** P-39, P-41. 10 statements. The caller has checked the right; `me` is whose undo the rows offer. */
 export function supplierStatement(ctx: ReadCtx, me: string, q: SupplierStatementQuery): SupplierStatementResponse {
   const { db } = ctx;
@@ -185,7 +186,8 @@ export function supplierStatement(ctx: ReadCtx, me: string, q: SupplierStatement
   const text = (id: string, field: string): string | null => texts.get(`${id}:${field}`) ?? null;
   const days = new Map(db.prepare(`SELECT event_id, json_extract(payload, '$.business_date') FROM events WHERE event_id IN (SELECT value FROM json_each(?))`).raw().all(ids(lines.map((l) => l.business_day_id))) as Array<[string, string]>); // 5
   const shifts = new Map((db.prepare('SELECT shift_id, state, staff_id FROM shifts WHERE shift_id IN (SELECT value FROM json_each(?))').all(ids(rows.map((r) => r.line.shift_id))) as Array<{ shift_id: string; state: string; staff_id: string }>).map((s) => [s.shift_id, s])); // 6
-  const receiptOf = (bill_id: string | null): string | null => (bill_id === null ? null : (bills.get(bill_id)?.receipt_event_id ?? null));
+  /** P-41: the delivery a line is about; a typed bill has none */
+  const receiptOf = (l: HubSupplierLine): string | null => (l.bill_id === null || !WITH_DELIVERY.has(l.kind) ? null : (bills.get(l.bill_id)?.receipt_event_id ?? null));
   const goods = new Map<string, SupplierLineWire['items']>(); // 7
   const names = itemNames(ctx.branchConfig);
   for (const g of db
@@ -193,7 +195,7 @@ export function supplierStatement(ctx: ReadCtx, me: string, q: SupplierStatement
       `SELECT e.event_id, json_extract(l.value, '$.stock_item_id') AS stock_item_id, json_extract(l.value, '$.unit_name') AS unit_name, json_extract(l.value, '$.qty_num') AS qty_num, json_extract(l.value, '$.qty_den') AS qty_den
          FROM json_each(?) j JOIN events e ON e.event_id = j.value JOIN json_each(e.payload, '$.lines') l ORDER BY e.event_id, l.key`,
     )
-    .all(ids(rows.map((r) => (r.line.kind === 'delivery' || r.line.kind === 'moved_in' ? receiptOf(r.line.bill_id) : null)))) as Array<{ event_id: string; stock_item_id: string; unit_name: string; qty_num: number; qty_den: number }>) {
+    .all(ids(rows.map((r) => receiptOf(r.line)))) as Array<{ event_id: string; stock_item_id: string; unit_name: string; qty_num: number; qty_den: number }>) {
     const { event_id, stock_item_id, ...qty } = g;
     goods.set(event_id, [...(goods.get(event_id) ?? []), { name: names.get(stock_item_id) ?? stock_item_id, ...qty }]);
   }
@@ -210,7 +212,7 @@ export function supplierStatement(ctx: ReadCtx, me: string, q: SupplierStatement
     const over = undone.has(l.entry_id) || !isUndoable(l.kind) || (l.kind === 'reduced' && (bill === undefined || bill.gone === 1 || movedAfter(l)));
     const can_undo = over ? null : undoFor(ctx.directory, me, { source: l.source, approved: l.approved, shift_id: l.shift_id, shift_state: shift?.state ?? null, shift_staff_id: shift?.staff_id ?? null });
     const on = writtenOn(l);
-    const receipt_event_id = l.kind === 'delivery' || l.kind === 'moved_in' ? receiptOf(l.bill_id) : null;
+    const receipt_event_id = receiptOf(l);
     return {
       line_id: l.line_id,
       entry_id: l.entry_id,

@@ -343,6 +343,16 @@ describe('rights, names, reads', () => {
     expect(a).toMatchObject({ supplier_id: 'A', balance_minor: 40_000, open_bills: 2, late_bills: 1, late_minor: 37_000, oldest_open: '2023-01-02' });
   });
 
+  it('[P-41, P7-01] goods sent back knows its delivery and the goods, also when the delivery is not in the period', async () => {
+    const { bill_id } = await good(goods(3_000, { supplier_id: 'A', settle: 'later' }));
+    await good(send('reduce-supplier-bill', 'ReduceSupplierBill', { bill_id, amount_minor: 1_000, reason: 'sent_back', date: kit.business_date, note: '2 kg bad' }));
+    const rows = (await statement('A')).rows;
+    const [came, back] = ['delivery', 'reduced'].map((k) => rows.find((r) => r.kind === k)!);
+    expect(back!.receipt_event_id).toBe(came!.receipt_event_id);
+    expect(back!.items).toEqual(came!.items);
+    expect(back!.items).toHaveLength(1);
+  });
+
   it('[P-42] the statement prints in both languages, without our notes; no printer is said, never an error', async () => {
     await good(bill('A', 1_000, { what: 'Gas' }));
     await good(owner('A', 100, { note: 'OURNOTE' }));
