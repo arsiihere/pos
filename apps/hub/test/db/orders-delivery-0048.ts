@@ -31,8 +31,15 @@ export function undoDelivery0049(db: Database.Database): void {
   );
 }
 
+/** Undoes 15 v0.3's 0054_purchase_orders. */
+function undoPurchase0054(db: Database.Database): void {
+  db.exec(['purchase_orders', 'purchase_order_lines', 'purchase_number'].map((t) => `DROP TABLE IF EXISTS ${t};`).join(' '));
+  db.exec("DELETE FROM projection_checkpoints WHERE projection = 'purchase'"); // a real hub before 0054 has none
+}
+
 /** Undoes 14 v0.3's 0053_suppliers: its tables and petty_cash's two columns. */
 function undoSuppliers0053(db: Database.Database): void {
+  undoPurchase0054(db); // ⚠️ 15 v0.3 §5: 0054 first
   db.exec(['supplier_lines', 'supplier_bills', 'suppliers_added', 'supplier_day', 'supplier_texts', 'supplier_push'].map((t) => `DROP TABLE IF EXISTS ${t};`).join(' '));
   db.exec("DELETE FROM projection_checkpoints WHERE projection = 'suppliers'"); // a real hub before 0053 has none
   const cols = (db.pragma('table_info(petty_cash)') as Array<{ name: string }>).map((c) => c.name);
