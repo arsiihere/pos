@@ -28,7 +28,7 @@ import {
   WasteRecordedPayload,
 } from '../../index.js';
 
-const TYPES = ['GoodsReceived', 'StockTransferReceived', 'WasteRecorded', 'CountRecorded', 'InventoryEntryReversed', 'DailySheetClosed'] as const;
+const TYPES = ['GoodsReceived', 'StockTransferReceived', 'WasteRecorded', 'CountRecorded', 'InventoryEntryReversed', 'DailySheetClosed', 'ReceiptPriced'] as const;
 const STREAM_PREFIX: Record<(typeof TYPES)[number], RegExp> = {
   GoodsReceived: /^grn:/,
   StockTransferReceived: /^xfer:/,
@@ -36,6 +36,7 @@ const STREAM_PREFIX: Record<(typeof TYPES)[number], RegExp> = {
   CountRecorded: /^sheet:/,
   InventoryEntryReversed: /^(grn|xfer|waste):/, // the reversed event's stream (S1)
   DailySheetClosed: /^sheet:/,
+  ReceiptPriced: /^grn:/, // the receipt's own stream (08 v1.4.8 E5-1)
 };
 
 type Fixture = { stream_type: string; stream_id: string; event_type: string; schema_version: number; payload: Record<string, unknown> };
@@ -360,5 +361,17 @@ describe('[08d P0.3] inventory wires (§4.2, §6)', () => {
     expect(ok(CloseDailySheetPayload, { business_day_id: 'BD1', supersedes: 'E1' })).toBe(false);
     expect(ok(CloseDailySheetPayload, { business_day_id: 'BD1', note: 'n' })).toBe(false);
     expect(ok(CloseDailySheetPayload, {})).toBe(false);
+  });
+
+  it('[08e #81] E5-1: a receipt with and without its bill; ReceiptPriced takes an amount away with null, and nothing unknown', () => {
+    const grn = fixture('GoodsReceived').payload as { lines: Record<string, unknown>[] };
+    const bill = { bill_total_minor: '5250000', rounded: true, confirm_bill_difference: true, already_counted: true };
+    expect(ok(GoodsReceivedPayload, { ...grn, ...bill, lines: [{ ...grn.lines[0], confirm_large_price: true }] })).toBe(true);
+    for (const bad of [{ bill_total_minor: '0' }, { bill_total_minor: '10000000001' }, { rounded: false }, { already_counted: false }]) expect(ok(GoodsReceivedPayload, { ...grn, ...bad }), JSON.stringify(bad)).toBe(false);
+
+    const p = fixture('ReceiptPriced').payload as { lines: Record<string, unknown>[] };
+    expect(ok(payloadSchema('ReceiptPriced', 1), { ...p, lines: [], bill_total_minor: null, rounded: undefined })).toBe(true);
+    for (const bad of [{ extra: 1 }, { note: '' }, { lines: [{ ...p.lines[0], price_total_minor: undefined }] }, { lines: Array.from({ length: 21 }, (_, i) => ({ ...p.lines[0], line_no: i })) }])
+      expect(ok(payloadSchema('ReceiptPriced', 1), { ...p, ...bad }), JSON.stringify(bad).slice(0, 60)).toBe(false);
   });
 });

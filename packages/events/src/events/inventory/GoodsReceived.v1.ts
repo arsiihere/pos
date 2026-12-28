@@ -14,6 +14,7 @@ export const GoodsReceivedLine = z
     piece_count: z.number().int().min(1).max(100_000).optional(), // S4: track_piece_count items only
     price_total_minor: PriceTotalMinor.optional(), // S5: the line is the price observation, 1 … 10¹⁰ (§3.3)
     confirm_large: z.boolean().optional(), // S19
+    confirm_large_price: z.boolean().optional(), // ⚠️ 08 v1.4.8 E5-4
   })
   .strict();
 
@@ -25,6 +26,11 @@ export const GoodsReceivedPayload = z
     mode: z.enum(['quick_receive']),
     supplier_name_freetext: z.string().max(60).optional(),
     replaces_event_id: InventoryId.optional(), // set when written as a reversal's replacement (S19)
+    // ⚠️ 08 v1.4.8 E5-1: additive, optional
+    bill_total_minor: PriceTotalMinor.optional(), // the paper's own total
+    rounded: z.literal(true).optional(), // "Rounded by the seller"
+    confirm_bill_difference: z.boolean().optional(),
+    already_counted: z.literal(true).optional(), // E5-12: the goods were in that day's count
     lines: z.array(GoodsReceivedLine).min(1).max(20),
   })
   .strict();
