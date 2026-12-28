@@ -71,7 +71,7 @@ Lafz: **visit** = ek party ka waqt: pehle scan se table Clean hone tak. Paid ke 
 - **R4-1** Popup har dafa (D-24). Owner ise off kar sakta hai (R12-1).
 - **R4-2** Popup mein sab ki cheezein naam ke sath. Koi doosra abhi chun raha ho to "Sara abhi chun rahi hai". Rokta nahi.
 - **R4-3** Koi bhi bhej sakta hai. Do log ek sath dabayen: ek hi order, doosre ko "Ali ne bhej diya".
-- **R4-4** Send pe hub jaanch karta hai aur price jama deta hai, phir 5 second Undo. Us dauran cart band. 5 second baad dobara jaanch: sab theek to order jata hai, Ali ka phone band ho tab bhi. Baqi surtein neeche ki list mein.
+- **R4-4** Send pe hub jaanch karta hai, phir 5 second Undo. Us dauran cart band. 5 second baad dobara jaanch: sab theek to order jata hai, Ali ka phone band ho tab bhi. Baqi surtein neeche ki list mein.
 - **R4-5** Seedha kitchen. Koi confirm nahi, koi rupee ki had nahi (D-21).
 - **R4-6** "Drinks pehle" ya "Sab sath": order taker wala chunao. Default owner ka.
 - **R4-7** "Order mil gaya" sirf hub ke pakka karne ke baad. Wi-Fi jaye to "bhej rahe hain"; wapis aate hi asal haal. Hub band ho kar chale to 5 second wala order **nahi** jata, cart wapis khulta hai.
@@ -85,6 +85,7 @@ Undo ke 5 second mein kuch badal jaye:
 |---|---|
 | Undo dabaya | Kuch nahi jata, cart jaisa tha |
 | Cheez khatam ho gayi | Kuch nahi jata, cart khulta hai, sab phones pe "Nahi gaya: raita khatam", order taker ko "T7 ka order nahi gaya" |
+| Price badal gayi | Kuch nahi jata, naya total dikhe aur dobara poocha jaye |
 | Bill Paid, din band, ya QR off | Kuch nahi jata, wajah likhi aaye |
 | Table move ya join | Order nayi jagah ke bill mein jata hai |
 | Hub band ho kar chala | Kuch nahi jata, cart wapis |
@@ -202,7 +203,7 @@ Undo ke 5 second mein kuch badal jaye:
 
 **Misaal:** Owner "Rooftop" ki 20 tables ke cards ek sath print karta hai.
 
-**Mukammal jab:** nayi branch bina code badle QR chala le; har setting badalne ke 1 minute mein phones pe asar ho.
+**Mukammal jab:** nayi branch bina code badle QR chala le; har setting badalne ke 2 minute mein phones pe asar ho (internet chalta ho).
 
 ---
 
