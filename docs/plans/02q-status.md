@@ -20,14 +20,15 @@ Method: `docs/plans/02q-loop.md`. The lead writes this file until `READY FOR QA`
 
 **KIT READY, Phase 1, 29 Dec 2026. Tested commit: `11ff8bc0126e`** (later commits on the branch are docs only until the next RESTART READY). Decisions: none yet.
 
-**Bugs** (29 Dec 2026, 02:10). Open, class A or B: none. Class C: P1-3 fixed in the kit (a dish that runs out), waits for QA. Closed: none. Later: P1-1, P1-2, P1-4.
+**Bugs** (29 Dec 2026, 02:15). Open: none. Closed: P1-3 (C, kit: a dish that runs out). Later: P1-1, P1-2, P1-4, P1-5.
 
 **FOR THE LEAD: P1-4 is a money fault and `main` has it** (major). It is not 02q's, so it is not fixed here; it looks worth a fix of its own soon. A cashier who believes the line gives the money back or takes it twice.
 
-**Later: faults that `main` has too, not 02q's** (P1-1, P1-2: `apps/client/src/features/staff/orders` on this branch is the same as on `main`; read in the code, not run on a build of `main`)
+**Later: faults that `main` has too, not 02q's** (P1-1, P1-2, P1-5: `apps/client/src/features/staff/orders` on this branch is the same as on `main`; read in the code, not run on a build of `main`)
 
 - P1-4 (**major**, near 05 QA4-3, QB-12, QA21-1): a dine-in bill with a dish not weighed yet, Cash, Final bill. The payment is written (`addPayment`), then `closeSplit` is refused with BILL_CLOSE_BLOCKED, and the desk says "Not paid — nothing was taken · Can't close yet: {reasons}". The money is on the bill, and the amount field stays full, so the desk also offers the whole sum as change. Cause: `DeskScreen.tsx` sends both steps in one go and shows a refused close with the payment's `errText`, which does not fill `{reasons}` (`BillScreen.tsx` does). `features/desk` and the hub's billing commands on this branch are the same as on `main`.
 - P1-1 (minor, 02a DN-103): a line on the table sheet still reads "Ready", not "Ready at the Pass" or "With you". Cause by the code: `OrdersPart.tsx` takes the tile from the last catch-up (`shell.live.part('tables')`), so a table opened after it has another `seating_id` there and `placeOf` gives null; the box and the Serve slot read the refreshed map. Idea: `TableSheet` hands its own tile down.
+- P1-5 (minor, 02b DN-B24): Mark served of a line that waits for its weight is on, and the hub's refusal reads "This item has moved on". Cause: `servedCandidatesOf` and Mark served in `view/LineActions.tsx` do not leave out a weight-pending line, and ITEM_WRONG_STAGE always reads `line.err.stage`, whatever its `stage`. The hub is right: nothing is served.
 - P1-2 (minor, near 02b QR3-3): the badge on a weighed dish's menu card counts grams ("1250") and covers the name. Cause: `unitsOf` in `order-screen/cart.ts` adds the quantity; `cartCount` counts a weighed line as 1. `unitsOf` is also the stock cap, where grams are right, so the badge needs its own count.
 
 - The kit is outside the repo, started as `pos-qa kit ...`; README in its folder. "Guest opens a table" is a stand-in: it calls `openSeatingForGuest` and `submitRound` inside the hub.
