@@ -38,7 +38,18 @@ Not checked before QA: print on real paper, `test:perf` (pilot PC only), the own
 - **Paper:** the kit has a report printer whose paper stands as a picture on a page; the statement in English and Urdu and three day reports came out, and the day reports agree with my sums.
 - **For the lead, a step for the release, no bug of the screens:** in the order "cloud, then hub" the old hub reads the new roles once, skips `manage-suppliers` as an unknown right and keeps the version number, so after its own update it still does not have it (seen on the kit; 01b §5.1c says the same of `hand-over-unpaid`). The Suppliers screen gives the right to everyone who signs in there, so the work goes on. But a "Never allow: Manage suppliers" set between the two updates would be lost in the same way, until the next change of a person or role. For the runbook: after the hub's update save any change under People, and set "Never allow" only after it.
 - **From QA at the end of Phase 6, for the lead, no bug of Phase 6:** when the owner answers a price a minute for some minutes, "Branches and settings" says "The hub checks in but hasn't taken the latest changes. Call support if this stays.", though the hub took every one (01b).
-- No bug and no decision open.
+- **First push of fixes, 2026-12-29** (QA's findings on `ae07264d2`, all class A):
+  - P7-01 An opened line names its delivery (goods, what it was and is now), and an undone one who undid it, when and why, with a button both ways (P-6, P-41, picture 37). MINOR.
+  - P7-02 A delivery already paid from petty cash shows its amount, also on the paper, and says so while the amount is to follow; "Open the delivery" shows that delivery, an older one too (P-7b, P-19, P-41). MINOR.
+  - P7-03 A supplier's payment that waits is named with supplier, amount and the asker's note on the card, in the pop-up and on the desk, not only "Petty cash" (P-24). MINOR.
+  - P7-04 Approving a payment that no longer fits says why, and only Reject stays (P-24). MAJOR.
+  - P7-05 Ticked bills are paid as the form shows them (P-11, KR-19). MAJOR.
+  - P7-06 "Asked for approval … Nothing is paid before it" goes once the payment is answered (P-24). MINOR.
+  - Not from QA: `session-device`, `session-directory` and `approve-pairing-request-v2` (hub) did not know the Suppliers screen (P-43, R-1) and would have stopped the merge PR's gate; they do now, nothing loosened. The cloud's list orders two suppliers of one name the same way on every database.
+  - Local checks: typecheck, lint, all related tests, 74 browser tests (`14-khata`, `08-inventory*`, `05-golden-day`, `05-manager-qa*`, desk files), tablet landscape.
+- **P7-05, words for the lead:** P-11 says a pick is "never above what they are open", but not open when. The code took the whole bill, so older money without a pick that was already on it moved on to a bill nobody had ticked. Now a pick pays at most what its bill had open when the payment was written, and keeps that; the other money is still worked out anew, oldest first. No balance changes, only which bill is open. P-11 could say "open at that moment".
+- **No bug, a note:** after "next day" in the kit the owner app's Update dialog still counts its dates from the browser's clock, one day behind the kit's day (class C, the kit cannot move Chrome's clock).
+- No decision open.
 
 ## Phase 6: DONE list
 
