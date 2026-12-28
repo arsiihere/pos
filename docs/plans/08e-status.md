@@ -50,6 +50,9 @@ Method: `docs/plans/08e-loop.md`. Lane `lane-05/inventory-08e`. The lead writes 
   - P5-12 The way back of a delivery's page names the page it goes to: "Deliveries", "Close sheet", else "Inventory" (S1a-7).
   - P5-13 A weight stays in one piece with its unit in every line that names an item: Today's entries, Undo, the cards, Close sheet (S1a-14).
   - 26b "Chicken was not counted on 9 Dec" goes when that item is taken out, as P5-01 (E5-20).
+- **`ce066b596` in the kit** (`gate` 52233636121, `lane-e2e` 52233636104 green): QA CLOSED P5-12 and P5-13, 26b passes; **QA's full round is done** (scenarios 1 to 31, own 32 to 54): one new bug, P5-14, and one question, D-9.
+- **Fourth push, 2026-12-28: P5-14, class A, MINOR.** The red line and box go when the unit is put right, in Receive, Transfer in, Waste and a correction (S1a-8).
+- **Class B, OPEN, for the owner: D-9.** A person with "Receive stock: Never" has no "Add amount" (E5-5), but may Undo a delivery and type amount and quantity under "Enter the correct amount" (S19 / S1b-2 ask for the undo right only); the delivery then stands in that person's name. (a) A correction of a delivery only for who may receive, Undo alone for all as today (QA's recommendation); (b) as it is. The app does what the spec says today; nothing is built before the answer.
 
 ## Phase 4: DONE list
 
