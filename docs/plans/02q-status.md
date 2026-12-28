@@ -20,7 +20,7 @@ Method: `docs/plans/02q-loop.md`. The lead writes this file until `READY FOR QA`
 
 **KIT READY, Phase 1, 29 Dec 2026. Tested commit: `05a17d55a6d6`** since 29 Dec 2026, 02:59 (before it `11ff8bc0126e`; later commits are docs only until the next RESTART READY). Decisions: none yet.
 
-**Bugs** (29 Dec 2026). Open for the fixer: none. Fixed, waits for QA: P1-4 (A, major; 05 v1.0.105 PC-1 – PC-3), P1-13 (A, minor; 02q §3.5: Split showed an empty name for a guest's round). For the lead: P1-14, P1-15, P1-18, P1-19. Closed: P1-3 (C, kit). Later: P1-1, P1-2, P1-5 – P1-12, P1-16, P1-17, P1-20. A later task: P1-21.
+**Bugs** (29 Dec 2026). Open for the fixer: none. Fixed, waits for QA: P1-4 (A, major; 05 v1.0.105 PC-1 – PC-3), P1-13 (A, minor; 02q §3.5: Split showed an empty name for a guest's round). Fixed, in the next build: P1-22 (A, minor; 02q T-26: the activity log called "I'll take it" a phone order; now "Took a table that a guest opened". The Urdu of "Table holder changed" stays on `main`'s Urdu to-do list). For the lead: P1-14, P1-15, P1-18, P1-19. Closed: P1-3 (C, kit). Later: P1-1, P1-2, P1-5 – P1-12, P1-16, P1-17, P1-20. A later task: P1-21.
 
 **FOR THE LEAD: P1-14, which rule wins?** Kamran (takes orders anywhere, no manager) joins R2, a guest's table that nobody holds but that is assigned to Owais, who is not signed in. The list offers it as "Nobody's table"; the hub then refuses: "R2 is Owais's table". 02q H-3 lets Kamran claim R2 and pass as its holder; 02a R23 / T6 (`r23Offender` in `merge-tables.ts`) still wants the force right for a table assigned to somebody else. Nothing changes on a refused join. Either H-3 wins (hub), or the list marks the table and the text names a manager (client). Nothing done yet.
 
