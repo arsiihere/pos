@@ -2309,6 +2309,8 @@ export const en = {
   'kh.bill': 'Bill',
   'kh.bill_from_to': 'Bill of {day}: {from}, now {to}',
   'kh.delivery_from_to': 'Delivery of {day}: {goods}. {from}, now {to}',
+  'kh.petty_amount': '{amount}, already paid from petty cash',
+  'kh.petty_to_follow': 'Amount to follow, already paid from petty cash',
   'kh.paid_bills': 'Bills it paid',
   'kh.paid_bill': '{day}: {amount}',
   'kh.reference': 'Bank reference',

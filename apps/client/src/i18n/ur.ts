@@ -1244,6 +1244,8 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'kh.bill': 'بل',
   'kh.bill_from_to': '{day} کا بل: پہلے {from}، اب {to}',
   'kh.delivery_from_to': '{day} کی ڈیلیوری: {goods}۔ پہلے {from}، اب {to}',
+  'kh.petty_amount': '{amount}، پیٹی کیش سے دے چکے',
+  'kh.petty_to_follow': 'رقم باقی ہے لکھنی، پیسے پیٹی کیش سے دے چکے',
   'kh.paid_bills': 'کون سے بل پر لگے',
   'kh.paid_bill': '{day}: {amount}',
   'kh.reference': 'بینک کا نمبر',

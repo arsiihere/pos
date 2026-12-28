@@ -25,6 +25,16 @@ describe('[14 P-42] the statement in words', () => {
         '20 Dec Goods sent back: -1,000', '21 Dec Gas: +100', '22 Dec Delivery (amount to follow): 0', '23 Dec Paid by bank: -9,000', 'Balance, 28 Dec: Rs 600'].join('\n'),
     );
   });
+  it('[P-7b, P7-02] already paid from petty cash: no debt, but its amount, on every line of the bill', () => {
+    const petty = (kind: string, amount_minor: number | null, over: Partial<StatementTextRow> = {}) => row(kind, '2026-12-22', 0, 0, { settle: 'petty_cash', amount_minor, items: [{ name: 'Salt' }], ...over });
+    const said = (lang: 'en' | 'ur', r: StatementTextRow) => statementText({ ...S, rows: [r] }, f(lang)).split('\n')[3];
+    expect(said('en', petty('delivery', null))).toBe('22 Dec Delivery: Salt (amount to follow, already paid): 0');
+    expect(said('en', petty('delivery', 2_600))).toBe('22 Dec Delivery: Salt (already paid: 2,600): 0');
+    expect(said('en', petty('amount_changed', 2_400))).toBe('22 Dec Amount of a delivery corrected (already paid: 2,400): 0');
+    expect(said('en', petty('moved_out', 2_400))).toBe('22 Dec Delivery taken off this page (already paid: 2,400): 0');
+    expect(said('en', petty('undone', 2_400, { undoes: { kind: 'delivery' } }))).toBe('22 Dec Undone: Delivery, 2,400 of 22 Dec (already paid): 0');
+    expect(said('ur', petty('delivery', 2_600))).toBe('22 دسمبر مال آیا: Salt (پیسے دیے جا چکے: \u20662,600\u2069): \u20660\u2069');
+  });
   it('Urdu: every figure stands apart', () => {
     const lines = statementText(S, f('ur')).split('\n');
     expect(lines[1]).toBe('16 دسمبر سے 28 دسمبر تک');

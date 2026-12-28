@@ -203,6 +203,17 @@ describe('one line opened (picture 37)', () => {
     expect(say('[data-line-detail]')).toContain('Delivery of 16 Dec: Rice. Rs 20,000, now Rs 19,300');
     button('Open the delivery');
   });
+
+  it('[P-7b, P7-02] already paid from petty cash: the amount stands beside the debt of 0; to follow says it too', async () => {
+    const petty = { settle: 'petty_cash', items: [{ name: 'Salt', unit_name: 'kg', qty_num: 2, qty_den: 1 }] };
+    await openPage({ rows: page([line('s1', '2026-12-20', 'delivery', 0, { ...petty, amount_minor: 120_000 }), line('s2', '2026-12-21', 'delivery', 0, petty)]).rows });
+    expect(say('[data-line="s1"]')).toContain('Delivery: Salt (already paid: 1,200)');
+    await click($('[data-line="s1"] button'));
+    expect(say('[data-line-detail]')).toContain('Rs 1,200, already paid from petty cash');
+    await tap('Karim Traders');
+    await click($('[data-line="s2"] button'));
+    expect(say('[data-line-detail]')).toContain('Amount to follow, already paid from petty cash');
+  });
 });
 
 describe('Pay (picture 39)', () => {

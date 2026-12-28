@@ -61,11 +61,16 @@ const kindWord = (w: Words, r: Pick<StatementTextRow, 'kind' | 'source' | 'reaso
 /** What happened, in words: the screen, the paper and the text say the same. */
 export function statementWords(r: StatementTextRow, lang: StatementLang, money: (minor: number) => string): string {
   const w = WORDS[lang];
-  if (r.kind === 'undone') return w.undone(kindWord(w, { ...r, kind: r.undoes?.kind ?? 'bill' }), money(Math.abs(r.debt_minor)), statementDay(r.date, lang));
+  const petty = r.settle === 'petty_cash'; // P-7b: no debt, so its amount stands in the words
+  if (r.kind === 'undone') {
+    const amount = petty && r.amount_minor !== null ? r.amount_minor : Math.abs(r.debt_minor);
+    return `${w.undone(kindWord(w, { ...r, kind: r.undoes?.kind ?? 'bill' }), money(amount), statementDay(r.date, lang))}${petty ? ` (${w.paid_already})` : ''}`;
+  }
   if (r.kind === 'bill' && r.what !== null) return r.what;
   const goods = r.kind === 'delivery' || r.kind === 'moved_in';
   const names = goods && r.items.length > 0 ? `: ${[...new Set(r.items.map((i) => i.name))].join(w.list)}` : '';
-  const more = goods && r.amount_minor === null ? ` (${w.to_follow})` : goods && r.settle === 'petty_cash' ? ` (${w.paid_already})` : '';
+  const paid = r.amount_minor === null ? `${w.to_follow}${w.list}${w.paid_already}` : `${w.paid_already}: ${money(r.amount_minor)}`;
+  const more = petty ? ` (${paid})` : goods && r.amount_minor === null ? ` (${w.to_follow})` : '';
   return `${kindWord(w, r)}${names}${more}`;
 }
 
