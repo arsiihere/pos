@@ -33,6 +33,9 @@ const whole = (text: string) => (/^\d+$/.test(text.trim()) ? Number(text.trim())
 // so money.ts's parse / format serve both.
 const VARIANCE_PCT_BP = { min: 1, max: 10_000 } as const;
 const VARIANCE_VALUE_MINOR = { min: 0, max: 100_000_000 } as const;
+// ⚠️ 08 v1.4.9 E6-6, E6-20: 0 is "Never ask", so the box starts at 1 bp
+const PRICE_ALERT_BP = { min: 1, max: 5_000 } as const;
+const PRICE_ALERT_DEFAULT_BP = 500;
 const inRange = (text: string, range: { min: number; max: number }): number => {
   const parsed = parseRupees(text);
   return parsed.ok && parsed.value >= range.min && parsed.value <= range.max ? parsed.value : NaN;
@@ -116,7 +119,9 @@ function SettingsForm({
   const [variancePct, setVariancePct] = useState(formatRupees(stored.inventory_variance_pct_bp));
   const [varianceValue, setVarianceValue] = useState(formatRupees(stored.inventory_variance_value_minor));
   const [countReminder, setCountReminder] = useState(stored.inventory_count_at_close); // ⚠️ 08 v1.4.7 E4-12
-  const [errors, setErrors] = useState<{ stale?: string; gap?: string; pct?: string; value?: string }>({});
+  const [neverAsk, setNeverAsk] = useState(stored.receipt_price_alert_bp === 0); // ⚠️ 08 v1.4.9 E6-20
+  const [alertPct, setAlertPct] = useState(formatRupees(stored.receipt_price_alert_bp || PRICE_ALERT_DEFAULT_BP));
+  const [errors, setErrors] = useState<{ stale?: string; gap?: string; pct?: string; value?: string; alert?: string }>({});
   const [banner, setBanner] = useState<{ tone: 'ok' | 'danger'; text: string } | null>(null);
   const [engine, setEngine] = useState<EngineState>(() => engineState(stored));
   const [engineErrors, setEngineErrors] = useState<Record<string, string>>({});
@@ -143,6 +148,8 @@ function SettingsForm({
   if (pctBp !== stored.inventory_variance_pct_bp) patch.inventory_variance_pct_bp = pctBp;
   if (valueMinor !== stored.inventory_variance_value_minor) patch.inventory_variance_value_minor = valueMinor;
   if (countReminder !== stored.inventory_count_at_close) patch.inventory_count_at_close = countReminder;
+  const alertBp = neverAsk ? 0 : inRange(alertPct, PRICE_ALERT_BP);
+  if (alertBp !== stored.receipt_price_alert_bp) patch.receipt_price_alert_bp = alertBp;
   const checked = enginePatch(engine, stored);
   Object.assign(patch, checked.patch);
   const checkedChips = chipsPatch(chips, storedChips);
@@ -156,6 +163,7 @@ function SettingsForm({
     inventory_variance_pct_bp: t('branches.variance.pct'),
     inventory_variance_value_minor: t('branches.variance.value'),
     inventory_count_at_close: t('branches.count_close'),
+    receipt_price_alert_bp: t('dp.title'),
   };
   // the kinds travel with the chips and are named once, as "Comp reasons"
   const changed = Object.keys(patch)
@@ -170,6 +178,7 @@ function SettingsForm({
     else if (found.stale === undefined && !(staleValue > gapValue)) found.gap = fill(t('branches.gap_not_less'), { n: String(staleValue) });
     if (Number.isNaN(pctBp)) found.pct = t('branches.variance.pct_range');
     if (Number.isNaN(valueMinor)) found.value = t('branches.variance.value_range');
+    if (Number.isNaN(alertBp)) found.alert = t('branches.price_alert.range');
     setErrors(found);
     setEngineErrors(checked.errors);
     setChipsError(checkedChips.error ?? undefined);
@@ -278,6 +287,23 @@ function SettingsForm({
             <input className="pos-input pos-input--mono" name="inventory_variance_value_minor" inputMode="decimal" value={varianceValue} onChange={(e) => setVarianceValue(e.target.value)} />
           </span>
           {errors.value !== undefined && <span className="pos-field__error">{errors.value}</span>}
+        </label>
+      </section>
+      <section className="pos-section pos-settings" data-group="delivery-prices">
+        <div className="pos-section__head">
+          <h2>{t('dp.title')}</h2>
+        </div>
+        <label className={`pos-field${errors.alert !== undefined ? ' pos-field--error' : ''}`}>
+          <span className="pos-field__label">{t('branches.price_alert')}</span>
+          <span className="pos-input-affix pos-settings__hours">
+            <input className="pos-input pos-input--mono" name="receipt_price_alert_bp" inputMode="decimal" value={alertPct} disabled={neverAsk} onChange={(e) => setAlertPct(e.target.value)} />
+            <span>{t('branches.timing.unit_pct')}</span>
+          </span>
+          {errors.alert !== undefined ? <span className="pos-field__error">{errors.alert}</span> : <span className="pos-field__help">{t('branches.price_alert.help')}</span>}
+        </label>
+        <label className="dp-check">
+          <input type="checkbox" name="never_ask" checked={neverAsk} onChange={(e) => setNeverAsk(e.target.checked)} />
+          {t('branches.price_alert.never')}
         </label>
       </section>
       <section className="pos-section pos-settings" data-group="inventory-count-at-close">

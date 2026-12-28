@@ -106,6 +106,7 @@ function detail(over: Record<string, unknown> = {}) {
       priceRow({ price_id: 'P1', unit_name: 'piece', stock_unit: 'piece', price_minor: 90000, created_at: T0 }),
     ],
     menu_cost: COST,
+    branch_rates: [],
     yields: [active, yieldRow({ yield_profile_id: 'Y1', yield_bp: 7000, test_ap_qty: null, test_ep_qty: null, test_unit: null, created_at: T0 })],
     active_yield: active,
     ...over,
@@ -378,5 +379,28 @@ describe('[08a §8.3] item page: read-only and gone', () => {
     const gone = fakeApi(() => fail(404, 'STOCK_ITEM_NOT_FOUND'));
     await render(gone.api);
     expect(m.container.querySelector('.pos-gone h2')?.textContent).toBe("This stock item isn't here any more");
+  });
+});
+
+describe('[08 v1.4.9 #91; E6-8] a price for every branch names who does not hear it', () => {
+  it('shown for Manual and for every branch; not when one branch is picked', async () => {
+    const { api } = fakeApi(() =>
+      ok(detail({ branch_rates: [{ branch_id: B2, branch_name: 'Johar Town', display_per: { unit: 'kg', minor: '80000', below_one_minor: false }, valid_until_at: new Date(2027, 0, 24).getTime() }] })),
+    );
+    await m.render(
+      <BranchNames.Provider value={NAMES}>
+        <GuardProvider>
+          <StockItemInventory api={api} stockItemId="SI-BEEF" branchIds={[B1, B2]} />
+        </GuardProvider>
+      </BranchNames.Provider>,
+    );
+    await click(button(m.container, 'Set price'));
+    const note = () => (m.container.querySelector('[data-own-rate]')?.textContent ?? '').replace(/[\u2066-\u2069]/g, '').replace(/\u00a0/g, ' ');
+    expect(note()).toBe('Johar Town keeps its own rate, Rs 800/kg, until 24 Jan.');
+    await click(button(m.container, "Today's market rate"));
+    expect(note()).not.toBe('');
+    const select = m.container.querySelector<HTMLSelectElement>('select[name="branch_id"]')!;
+    setValue(select, B1);
+    expect(note()).toBe('');
   });
 });

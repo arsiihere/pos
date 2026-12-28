@@ -536,7 +536,7 @@ describe('GET / PATCH /v1/admin/branches/:branch_id/settings: engine fields (01b
     const snapshot = BranchConfigSnapshotSchemaV4.parse(next.json().data.config.snapshot);
     expect(snapshot.config_version).toBe(held + 1);
     // [08c A-1] the snapshot's engine_settings carries comp_reason_chip_kinds, as the settings wire does
-    const { receipt_price_alert_bp: _cloudOnly, ...HUB_DEFAULTS } = DEFAULTS; // ⚠️ 08 v1.4.9 E6-6
+    const HUB_DEFAULTS = Object.fromEntries(Object.entries(DEFAULTS).filter(([k]) => k !== 'receipt_price_alert_bp')); // ⚠️ 08 v1.4.9 E6-6
     expect(snapshot.engine_settings).toEqual({
       ...HUB_DEFAULTS,
       served_estimate_ms: null,

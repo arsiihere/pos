@@ -47,10 +47,9 @@ async function readAll(db: Database.Database, items: readonly { stock_item_id: s
   const out: OwnerDeliveries = { unpriced_receipts: db.prepare(UNPRICED).pluck().get() as number, items: [] };
   for (const [i, { stock_item_id, stock_unit }] of items.entries()) {
     if (i % DELIVERY_ITEMS_CHUNK === 0) await yieldNow();
-    let newest: OwnerDeliveryLine | null = null;
     const rows = lines.iterate(stock_item_id, stock_unit) as IterableIterator<OwnerDeliveryLine>;
     try {
-      newest = (rows.next().value as OwnerDeliveryLine | undefined) ?? null;
+      const newest = (rows.next().value as OwnerDeliveryLine | undefined) ?? null;
       if (newest === null) continue;
       const before = lineBefore(newest, rows);
       out.items.push({ stock_item_id, stock_unit, newest: shown(newest), before: before === null ? null : shown(before.line), before_same_supplier: before?.same_supplier ?? false });
