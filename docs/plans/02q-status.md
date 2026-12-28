@@ -48,4 +48,9 @@ Server: created 29 Dec 2026; next the sign-ins (`docs/runbooks/qr-server.md` §2
 - Phase 3: `submitRound` gets the guest fields and its own name in the log.
 - Before the first install: an older hub build does not know the new events, so an update that is rolled back after the first QR event cannot read its log. To be answered with 10's rollback rules.
 
-**CI:** the lead's session may not start or re-run a workflow (GitHub answers 403), and a push to this branch starts none by design. The owner starts `gate` and `lane-e2e` by hand on this branch; the fixer may not either (`.claude/settings.json` denies it on purpose).
+**CI:** once per phase, on the lead's pull request into `main` (loop §1). No CI in the QA rounds and no buttons for the owner.
+
+## From the lead
+
+- 29 Dec 2026, fixer: your prompt file has changed. No CI during QA; check on the server, build, "RESTART READY". Do not ask the owner for the right to start workflows.
+- 29 Dec 2026, QA: begin Phase 1 with the commit the kit shows.

@@ -26,7 +26,7 @@ Task 1 (spec bumps of other modules) is done row by row, in the phase that first
 
 1. The spec covers it (a change is a new version, reviewed by a fresh agent), and task 1's rows for it are written.
 2. Built test-first, one task per commit, each naming its spec section. Tasks marked **R** in the plan have two fresh reviews.
-3. Typecheck, lint and related tests green in the session; the **full CI** (`gate` and `lane-e2e`, by hand with `workflow_dispatch`) green once before QA starts and once on the last commit, never while `lane-05/inventory-08e` has CI running.
+3. Typecheck, lint and related tests green in the session, and on the server before each push of the fixer. **The full CI runs once per phase, on the pull request into `main`** (owner, 29 Dec 2026: no CI time where it is not needed). A PR starts it by itself, so nobody presses a button. In between only when the lead asks for it: a change to money, the writer, migrations or the lock that the related tests cannot prove.
 4. Chrome QA clean: every class A bug closed on the real screen, every class B answered, one last full round with no new blocker or major.
 5. Lead's review: no skipped test, no loosened assertion, no unexpected migration. With QR off, the golden day has the same texts and events.
 6. Merged to `main` by the lead. **The first merge waits for the owner's yes**; after it, one line to him before each. A merge is not an install: nothing goes to the restaurant until he says so.
@@ -41,6 +41,8 @@ Task 1 (spec bumps of other modules) is done row by row, in the phase that first
 | **Chrome QA** | "QA 02q", server | only tests, by real taps; logs, closes, asks the owner class B |
 
 - **One writer.** Until the status file says `READY FOR QA`, only the lead pushes code; from then until `READY FOR MERGE`, only the fixer. The status file carries the state; the lead looks for it by itself.
+- **The owner talks to the lead only** (29 Dec 2026). What the fixer or QA must know, the lead writes under "From the lead" in the status file; the fixer reads it every 15 minutes (`git pull --ff-only`) and posts what is for QA in the kit's Messages. The owner is asked only class B questions.
+- **The next phase begins by itself:** clean → the lead reviews, opens the PR, CI green, merge, and builds the next phase. The lead looks at the status file by itself, at least every two hours while a phase is in QA.
 - **Triage.** A: the spec or picture says X, the screen does Y → fixer. B: owner's decision → the kit's Decisions page. C: setup → the kit. A bug that fails twice goes to the lead.
 - The rest (saving results, waiting, a dead Chrome, sizes, pushes to the owner) as `08e-loop.md` §3 and §3.1.
 
