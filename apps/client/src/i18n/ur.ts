@@ -2338,6 +2338,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'perm.settle-rider-cash': 'رائیڈر کا کیش حساب',
   'perm.pause-delivery-area': 'ڈیلیوری کا علاقہ روکیں',
   'perm.close-bill-system-only': 'فائنل بل بنائیں (ٹیکس اتھارٹی کو نہیں بھیجا جاتا)',
+  'perm.manage-suppliers': 'سپلائرز: بل، ادائیگیاں اور ادھار', // ⚠️ 14 v0.3 R-1
   'perm.fiscalize-invoice-later': 'فائنل بل بعد میں ٹیکس اتھارٹی کو بھیجیں',
   'roles.out_of_date': 'یہ ایپ پرانی ہے — رولز بدلنے کے لیے دوبارہ لوڈ کریں', // not in strings-table.md; Urdu to confirm
   'roles.out_of_date_body': 'اس رول میں ایسی اجازت ہے جو ایپ کا یہ ورژن نہیں جانتا۔ ابھی محفوظ کرنے سے وہ ہٹ سکتی ہے۔', // not in strings-table.md; Urdu to confirm
@@ -2485,6 +2486,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'alerts.screen.pass': 'پاس',
   'alerts.screen.manager': 'مینیجر ٹولز',
   'alerts.screen.inventory': 'انوینٹری', // [08d P0.5] 05a v1.0.6 D-1 (owner ruling G-2); not in strings-table.md; Urdu to confirm
+  'alerts.screen.suppliers': 'سپلائرز', // ⚠️ 14 v0.3 R-1
   'alerts.screen.delivery': 'ڈیلیوری', // ⚠️ 12 v1.4 (05a v1.0.15 row S-1); Urdu to confirm
   'alerts.device.tablet': 'ٹیبلٹ',
   'alerts.device.cashier_kiosk': 'کیشیئر کیوسک',

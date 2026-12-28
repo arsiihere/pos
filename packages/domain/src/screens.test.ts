@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { LISTED_ONLY_PERMISSIONS, MONEY_PERMISSIONS, isPermission } from './permissions';
-import { SCREEN_KEYS, screensOffered } from './screens';
+import { LISTED_ONLY_SCREENS, SCREEN_KEYS, screensOffered } from './screens';
 
 describe('device screens and permission lists', () => {
   it('[05a §3.3] LISTED_ONLY_PERMISSIONS is exact', () => {
@@ -26,8 +26,8 @@ describe('device screens and permission lists', () => {
     expect(LISTED_ONLY_PERMISSIONS.filter((p) => (MONEY_PERMISSIONS as readonly string[]).includes(p))).toEqual([]);
   });
 
-  it('[05a §3.6] SCREEN_KEYS are the eight keys in order (08d D-1: + inventory after manager; 12 S-1: + delivery last)', () => {
-    expect([...SCREEN_KEYS]).toEqual(['dine_in', 'takeaway', 'parking', 'cashier', 'pass', 'manager', 'inventory', 'delivery']);
+  it('[05a §3.6] SCREEN_KEYS are the nine keys in order (08d D-1: + inventory after manager; 12 S-1: + delivery; 14 R-1: + suppliers last)', () => {
+    expect([...SCREEN_KEYS]).toEqual(['dine_in', 'takeaway', 'parking', 'cashier', 'pass', 'manager', 'inventory', 'delivery', 'suppliers']);
   });
 
   it('[12 S-1] delivery is offered on cashier_kiosk and tablet only (05a v1.0.15)', () => {
@@ -35,6 +35,12 @@ describe('device screens and permission lists', () => {
     expect(screensOffered('tablet')).toContain('delivery');
     expect(screensOffered('phone')).not.toContain('delivery');
     expect(screensOffered('kds')).not.toContain('delivery');
+  });
+
+  it('[14 P-43] suppliers is offered on cashier_kiosk and tablet only, and needs a listed device', () => {
+    for (const t of ['cashier_kiosk', 'tablet'] as const) expect(screensOffered(t), t).toContain('suppliers');
+    for (const t of ['phone', 'kds'] as const) expect(screensOffered(t), t).not.toContain('suppliers');
+    expect([...LISTED_ONLY_SCREENS]).toEqual(['suppliers']);
   });
 
   it('[08d P0.5] inventory is offered on every staff device type, never on kds (05a v1.0.6 D-1)', () => {

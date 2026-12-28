@@ -1286,6 +1286,7 @@ export const en = {
   'perm.settle-rider-cash': "Settle riders' cash",
   'perm.pause-delivery-area': 'Pause a delivery area',
   'perm.close-bill-system-only': 'Close as Final bill (not sent to the tax authority)',
+  'perm.manage-suppliers': 'Suppliers: bills, payments and what you owe', // ⚠️ 14 v0.3 R-1
   'perm.fiscalize-invoice-later': 'Send a Final bill to the tax authority later',
   'errors.ROLE_NOT_FOUND': 'This role no longer exists. The page is refreshed.',
   'errors.STAFF_NAME_TAKEN': 'Someone working at this branch already has this name. Add a surname or an initial.',
@@ -1843,6 +1844,7 @@ export const en = {
   'alerts.screen.pass': 'Pass',
   'alerts.screen.manager': 'Manager tools',
   'alerts.screen.inventory': 'Inventory', // [08d P0.5] 05a v1.0.6 D-1: the 7th screen key (owner ruling G-2)
+  'alerts.screen.suppliers': 'Suppliers', // ⚠️ 14 v0.3 R-1
   'alerts.screen.delivery': 'Delivery', // ⚠️ 12 v1.4 (05a v1.0.15 row S-1): the 8th screen key
   // 05a §8 (D-2): no "Approve here"; an everyone device cannot answer a money card; the downgraded request's text
   'answer.approve_on_listed': 'Approve on a listed device',

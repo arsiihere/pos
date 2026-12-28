@@ -1,4 +1,4 @@
-import { adminEndedLine, DomainError, profileForKind, suggestDeviceName, SCREEN_KEYS, screenLabelKey, screensOffered, type DeviceType, type ScreenKey } from '@pos/domain';
+import { adminEndedLine, DomainError, LISTED_ONLY_SCREENS, profileForKind, suggestDeviceName, SCREEN_KEYS, screenLabelKey, screensOffered, type DeviceType, type ScreenKey } from '@pos/domain';
 import type { EventDraft } from '@pos/events';
 import type { FastifyInstance } from 'fastify';
 import type Database from 'better-sqlite3';
@@ -74,6 +74,10 @@ export function validateStaffProfile(p: StaffProfileInput, directory: Pick<Sessi
       field: 'screens',
       issues: [{ path: 'screens', message: `not offered on ${p.device_type}` }],
     });
+  }
+  // ⚠️ 14 v0.3 P-43 (05a v1.0.17 row R-1)
+  if (p.access !== 'listed' && p.screens.some((screen) => LISTED_ONLY_SCREENS.includes(screen))) {
+    throw new DomainError('VALIDATION_FAILED', { field: 'screens', issues: [{ path: 'screens', message: 'suppliers needs a listed device' }] });
   }
   if (p.screens.includes('pass') !== (p.point_id !== null)) {
     throw new DomainError('VALIDATION_FAILED', {
