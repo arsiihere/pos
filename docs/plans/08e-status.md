@@ -2,7 +2,7 @@
 
 Method: `docs/plans/08e-loop.md`. Lane `lane-05/inventory-08e`. The lead writes this file until `READY FOR QA`; the fixer adds the kit's state with every push until `READY FOR MERGE`.
 
-**State: READY FOR MERGE. Phase 4 (S-4), tested commit `fe914b8da`** (after it only this file changed). Chrome QA is clean, 9 of 9 bugs closed, all minor; no owner decision was needed. Next: the lead's review, the PRs and the merges. Phases 1 to 3 are DONE and on `main` (PR #743, `9eeb3661b`). Nothing runs in the restaurant yet; the trial (`08e-trial.md`) is on the owner's word.
+**State: PHASE 4 IS MERGING. Phase 4 (S-4)**, tested commit `fe914b8da`, Chrome QA clean, lead review done. PR #744 (lane to `module-02b-tk`) is merged, `c7a64e71a`; PR #745 (`module-02b-tk` to `main`) waits for its checks. Phases 1 to 3 are DONE and on `main` (PR #743, `9eeb3661b`). Nothing runs in the restaurant yet; the trial (`08e-trial.md`) is on the owner's word.
 
 | Phase | State |
 |---|---|
@@ -104,6 +104,8 @@ Method: `docs/plans/08e-loop.md`. Lane `lane-05/inventory-08e`. The lead writes 
   - `fe914b8da`: P4-09, the heads of the Manager tools pages, the checklist row. The day was not closed again on it: between `8b5409b37` and `fe914b8da` only `staff-05-desk-qa22.css` changed in the product, all of it up to 1000 px wide.
   - Not tested: the X and the day report on paper (the kit has no printer). On the screen they have no new line.
   - The only change of behaviour by the fixer is P4-04 (`DayClose.tsx`, `ManagerRoute.tsx`); P4-02 is a wrapper in `reminder.tsx`, the rest is CSS. No test skipped, removed or loosened; nothing stops or delays a close or a start.
+- **Lead review, 2026-12-28, on `7e5a3d51c`: pass.** The fixer's diff read line by line; no test skipped, removed or loosened. `08-inventory-b` and `08-inventory-c` run again in the browser, 7 of 7, which closes a day on the last commit (Chrome QA did not repeat that there). Close the day and Manager tools looked at in Urdu: upright tablet, landscape tablet, phone; landscape matches picture 17.
+- **CI, `c7a64e71a`:** on one commit two `gate` runs. The PR's run 52193646579 is green, its job `test hub (1/2)` with 313 of 313 files in 8 min 24 s. In the push run 52193640884 the same job was still printing passed tests when it reached the 30 minute limit and was cancelled; no test failed. A slow runner. Seen once; a second time, find the cause.
 - Seen once by Chrome QA, not repeated on a second try: after a sideways scroll the page in Urdu did not move down (phone, "Today so far").
 - **P4-01 to P4-06 CLOSED by Chrome QA on `a2ede5c45`** (`gate` 52177962118, `lane-e2e` 52177962062 green). **Decisions:** none asked in Phase 4.
 - **P4-09, minor, CLOSED by Chrome QA on `fe914b8da`:** "Today so far" ran sideways on a phone. Its cards stand under each other up to 720 px, and the title of a Manager tools page has its own line under the buttons. Older than Phase 4.
