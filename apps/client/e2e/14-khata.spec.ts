@@ -188,3 +188,44 @@ test('[T-18; P-21, P-30] the Cash desk pays what is marked, and takes its own pa
   await says('[data-desk-suppliers]', 'The entry is undone.');
   expect(drawer()).toBe(before);
 });
+
+test('[T-18; P-46, 08e P7-16, P7-18] My shift with many petty cash lines: each line and the whole shift report can be reached', async () => {
+  /** scrolled to as a person does (a script also scrolls what a finger cannot), it is what a finger there touches */
+  const reach = async (sel: string) => {
+    const el = page.locator(sel).last();
+    const size = page.viewportSize()!;
+    await page.mouse.move(size.width / 4, size.height / 2);
+    await page.mouse.wheel(0, 5_000);
+    await page.waitForTimeout(300);
+    expect(
+      await el.evaluate((x) => {
+        const b = x.getBoundingClientRect();
+        const top = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2);
+        return b.bottom <= window.innerHeight + 1 && top !== null && (x.contains(top) || top.contains(x));
+      }),
+      sel,
+    ).toBe(true);
+  };
+  await on.sizeTo(page, { width: 800, height: 1280 });
+  await open('#/shift');
+  await expect(page.locator('.b5-tk').last()).toBeVisible();
+  for (let i = 0; i < 6; i += 1) {
+    const paid = await post(kit.hub, kit.manager, 'record-petty-cash', 'RecordPettyCash', { kind: 'out', amount_minor: 100 * RS, category_id: 'other' }, `kh-out-${i}`);
+    expect(paid.status, JSON.stringify(paid.error)).toBe(200);
+  }
+  await open('#/shift');
+  await expect(page.locator('.b5-tk').nth(12)).toBeAttached();
+  await reach('.b5-tk');
+  await reach('.b5-countbox .btn');
+  await on.sizeTo(page, SIZES.tablet);
+  await open('#/shift');
+  const coins = page.locator('.dk-cnt').filter({ has: page.locator('.dk-u3-coins') });
+  await coins.click();
+  await page.keyboard.type(String(drawer() / RS));
+  await page.keyboard.press('Enter');
+  const dlg = page.locator('.tk-dlg[role="dialog"]');
+  await dlg.locator('.tk-dlg__acts .tk-btn--primary').click();
+  await expect(page.locator('[data-shift-report]')).toBeVisible();
+  await reach('[data-shift-slip]');
+  await reach('.dk-main > .tk-btn--primary');
+});
