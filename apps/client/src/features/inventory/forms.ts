@@ -62,6 +62,8 @@ export function valueAt(f: OpenForm | null, at: string): string | null {
   if (at === 'total') return f.kind === 'receive' ? (f.total ?? '') : null;
   if (at === 'reason') return f.kind === 'waste' ? f.reason : null;
   if (at === 'note') return f.kind === 'waste' ? `${f.reason} ${f.note}` : null;
+  // QA 26b: a line that names items ("has:A,B") stands while they do
+  if (at.startsWith('has:')) return at.slice(4).split(',').filter((id) => f.kind !== 'waste' && f.lines.some((l) => l.stock_item_id === id)).join(',');
   const [box, i] = at.split('.');
   const l = f.kind === 'waste' ? f.line : f.lines[Number(i)];
   if (l === undefined) return null;

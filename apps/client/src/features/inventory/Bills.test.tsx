@@ -513,6 +513,20 @@ describe('[08 #80; E5-20] the refused delivery: only its bill', () => {
     expect($('[data-refused]')).toBeNull();
     expect(window.localStorage.getItem('pos.inventory.refused.B1')).toBeNull();
   });
+  it('QA 26b (as P5-01): the line that names an item goes when that item is taken out, not when another one is', async () => {
+    const two = { ...notice, form: { ...notice.form, lines: [...notice.form.lines, { stock_item_id: 'ONION', unit: 'kg', qty: '5', pieces: '', price: '500' }] } };
+    window.localStorage.setItem('pos.inventory.refused.B1', JSON.stringify(two));
+    const hub = fakeHub({ day: [ok(night(true))], receive: [refused(409, 'INVENTORY_DAY_NOT_ALLOWED', { reason: 'item_not_counted', stock_item_ids: ['CHICKEN'] })] });
+    await render(hub.api, me(KEEPER, 'S-IMRAN'));
+    await press(button);
+    await press('Save');
+    const line = 'Chicken was not counted on 9 Dec.';
+    expect(m!.text()).toContain(line);
+    type('price.1', '600');
+    expect(m!.text(), 'the item is still there').toContain(line);
+    m!.click($('[data-line="0"] .inv-rr__x'));
+    expect(m!.text()).not.toContain(line);
+  });
   it('the bill opened over a half-typed amount: the amount is there again afterwards', async () => {
     window.localStorage.setItem('pos.inventory.refused.B1', JSON.stringify(notice));
     await render(fakeHub({ day: [ok(night(true))], receipts: [missing(chicken90)] }).api);

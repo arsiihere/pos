@@ -650,7 +650,8 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
     // E5-15, E5-14: the hub's questions about the money
     if (error.code === 'INVENTORY_LARGE_PRICE') return setAsk({ k: 'price', stock_item_id: id, per: d['display_per'] as TodaysCostWire['display_per'], ref: d['reference'] as Extract<Ask, { k: 'price' }>['ref'], yes: again(`price:${id}`) });
     if (error.code === 'INVENTORY_BILL_MISMATCH') return setAsk({ k: 'bill', items: money(Number(d['items_total_minor'])), bill: money(Number(d['bill_total_minor'])), yes: again('bill') });
-    setFormMsg({ text: refusalText(f, error), at: null, was: null });
+    const named = f.kind === 'bill' && d['reason'] === 'item_not_counted' && Array.isArray(d['stock_item_ids']) ? `has:${d['stock_item_ids'].join(',')}` : null;
+    setFormMsg({ text: refusalText(f, error), at: named, was: named === null ? null : valueAt(f, named) });
     if (error.code === 'INVENTORY_PRICE_CHANGED' && receipt !== undefined) void readAgain(f as PriceForm | UndoForm, receipt);
   }
   /** a refused form's line; E5-20 names what that night's count does not hold */
