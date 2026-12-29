@@ -1,4 +1,4 @@
-import { formatQuantity, parseQuantity } from '@pos/domain';
+import { parseQuantity } from '@pos/domain';
 import type { CostCategory, PatchStockItemRequest } from '@pos/events';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import type { CloudAdmin, CloudError, StockItem, StockItemBranch, StockItemKind, StockUnit } from '../../../api/cloud-admin';
@@ -31,6 +31,7 @@ import { recipeInUseIds } from '../recipes/recipes';
 import { useDirtyForm, useLeave } from '../guard';
 import { Page } from '../Shell';
 import { loadStations, quantityAffix, quantityInput, unitOption, type StationsByBranch } from './stock';
+import { quantityText } from '../../../i18n/units';
 
 // 01c-S07 (§8 "Views", §6.6–§6.9; Q15, Q18): name, "Counted in" and "Keeps overnight" (POST with the form's
 // Idempotency-Key; PATCH with expected_version and only the changed fields), the unit-change notice before
@@ -737,7 +738,7 @@ function Editor({
                     <div className="pos-list__name">
                       <strong>{drawer.name}</strong>
                       <span>
-                        {fill(t('stock_item.uses'), { qty: formatQuantity(drawer.quantity_per_sale_unit, item.stock_unit) })}
+                        {fill(t('stock_item.uses'), { qty: quantityText(drawer.quantity_per_sale_unit, item.stock_unit) })}
                       </span>
                     </div>
                     <a
@@ -901,7 +902,7 @@ function StockBranchRow({
         </span>
         {stored.low_stock_threshold !== null && (
           <span className="pos-chip">
-            {t('stock_item.alert_below')} <span className="num">{formatQuantity(stored.low_stock_threshold, unit)}</span>
+            {t('stock_item.alert_below')} <span className="num">{quantityText(stored.low_stock_threshold, unit)}</span>
           </span>
         )}
       </>

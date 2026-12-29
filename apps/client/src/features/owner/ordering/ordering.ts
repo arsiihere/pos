@@ -1,4 +1,4 @@
-import { formatQuantity, parseQuantity, supplierShown } from '@pos/domain';
+import { parseQuantity, supplierShown } from '@pos/domain';
 import { ORDERING_KEEP_DAYS_MAX, ORDERING_LEAD_DAYS_PRESET, ORDERING_QTY_MAX, ORDERING_SAFETY_BP_MAX, ORDERING_SAFETY_BP_PRESET, type LastRateWire, type PutStockOrderingRequest, type StockOrderingWire } from '@pos/events';
 import type { StockUnit } from '../../../api/cloud-admin';
 import { t } from '../../../i18n';
@@ -6,6 +6,7 @@ import { fill } from '../../../i18n/en';
 import { day } from '../../suppliers/format';
 import { iso, perText } from '../delivery-prices/prices';
 import { quantityInput } from '../stock-items/stock';
+import { quantityText } from '../../../i18n/units';
 
 // 15 v0.3 O-1, O-3 (S-7, picture 55): the pure texts and checks of an item's limits, safety and suppliers at one branch.
 
@@ -81,7 +82,7 @@ export function checked(draft: OrderingDraft, unit: StockUnit): { errors: Orderi
   return { body: { stock_unit: unit, min_qty, max_qty, safety_bp, keep_days, suppliers: draft.suppliers.map((s) => ({ supplier_id: s.supplier_id, pack_qty: qtyOf(s.pack, unit, 1), lead_days: s.days })) } };
 }
 
-const qtyText = (n: number, unit: StockUnit) => iso(unit === 'piece' ? `${formatQuantity(n, unit)} ${t('quantity.pcs')}` : `${quantityInput(n, unit)} ${t(unit === 'g' ? 'quantity.kg' : 'quantity.l')}`);
+const qtyText = (n: number, unit: StockUnit) => iso(unit === 'piece' ? `${quantityText(n, unit)} ${t('quantity.pcs')}` : `${quantityInput(n, unit)} ${t(unit === 'g' ? 'quantity.kg' : 'quantity.l')}`);
 
 /** "When it falls to 5 kg, we order up to 20 kg."; null while the two limits do not make a sentence */
 export function limitsText(draft: OrderingDraft, unit: StockUnit): string | null {

@@ -1,4 +1,3 @@
-import { formatQuantity } from '@pos/domain';
 import type { PatchVariantGroupRequest } from '@pos/events';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import type { CloudAdmin, CloudError, MenuItem, StockItem, VariantGroup } from '../../../api/cloud-admin';
@@ -23,6 +22,7 @@ import { useDirtyForm, useLeave } from '../guard';
 import { loadEveryItem, type WholeMenu } from '../menu-pages';
 import { shownRupees } from '../money';
 import { Page } from '../Shell';
+import { quantityText } from '../../../i18n/units';
 
 // 01c-S09 (§8 "Views", §6.1, §6.2; Q16): name, category, and (folded) description and order; the sizes are
 // listed read-only with Open, and "Add a size" opens a new item form with the group and its category filled
@@ -277,7 +277,7 @@ function Editor({
     const draw = item.stock_draws[0];
     const source = draw === undefined ? undefined : stockById.get(draw.stock_item_id);
     if (draw === undefined || source === undefined) return null;
-    return fill(t('size_group.draws'), { qty: formatQuantity(draw.quantity_per_sale_unit, source.stock_unit), stock: source.name });
+    return fill(t('size_group.draws'), { qty: quantityText(draw.quantity_per_sale_unit, source.stock_unit), stock: source.name });
   };
 
   return (

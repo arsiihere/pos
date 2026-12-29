@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { setLanguage } from '../../i18n';
-import { entryParts, fillLine, firstUnit, parseQty, qtyText, summaryBits, sheetQty, unitLabel, wholePieces, itemsText, itemText } from './qty';
+import { entryParts, fillLine, firstUnit, lastPrice, parseQty, qtyText, summaryBits, sheetQty, unitLabel, wholePieces, itemsText, itemText } from './qty';
 
 // 08 v1.4.4 §8.3 S1a-5, S1a-6, test #37: quantities and units as people read them (display only).
 
@@ -76,5 +76,19 @@ describe('[08e #44] typed quantities (S1a-15)', () => {
   it('[08e #44; S1a-15 D-6] whole pieces by the unit: 2.5 × 1 no, 0.5 × 12 yes, a unit of a part of a piece', () => {
     const whole = (x: string, num: string, den: string) => wholePieces(parseQty(x)!, { num, den });
     expect([whole('2.5', '1', '1'), whole('2.0', '1', '1'), whole('0.5', '12', '1'), whole('0.3', '12', '1'), whole('2', '1', '2'), whole('1', '1', '2'), whole('0', '1', '1')]).toEqual([false, true, true, false, true, false, true]);
+  });
+});
+
+describe('[08e, owner 2026-12-30] weights in Urdu', () => {
+  afterEach(() => setLanguage('en'));
+  it('the unit is Urdu, and a sign stays on the left of its number', () => {
+    setLanguage('ur');
+    expect([qtyText(18_500, 'g'), qtyText(950, 'g'), qtyText(1_234, 'ml'), qtyText(50, 'ml')]).toEqual(['18.5 کلو', '950 گرام', '1.234 لیٹر', '50 ملی لیٹر']);
+    expect([sheetQty(-300, 'g'), sheetQty(300, 'g'), sheetQty(0, 'g')]).toEqual(['\u2066−0.3\u2069 کلو', '0.3 کلو', '0']);
+    expect(['kg', 'g', 'l', 'ml', 'piece', 'peti'].map(unitLabel)).toEqual(['کلو', 'گرام', 'لیٹر', 'ملی لیٹر', 'عدد', 'peti']);
+    expect(lastPrice({ unit: 'kg', minor: '15000', below_one_minor: false })).toBe('\u2068Rs 150\u2069/کلو');
+  });
+  it('English is as before', () => {
+    expect([sheetQty(-300, 'g'), qtyText(18_500, 'g'), unitLabel('l')]).toEqual(['−0.3 kg', '18.5 kg', 'L']);
   });
 });

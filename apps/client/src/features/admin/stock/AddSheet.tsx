@@ -1,10 +1,11 @@
-import { formatQuantity, parseQuantity } from '@pos/domain';
+import { parseQuantity } from '@pos/domain';
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { Icon } from '../../../components/Icon';
 import { QuantityInput } from '../../../components/QuantityInput';
 import { t } from '../../../i18n';
 import { fill } from '../../../i18n/en';
 import type { StockRow } from './badges';
+import { quantityText } from '../../../i18n/units';
 
 // 01a-S11 StockAddSheet (S54 c): on a phone, Add opens a bottom sheet with quick chips in the display
 // unit (pieces, kg or L); the quantity is sent in the stock unit (S44), for the row's stock item (01c §8).
@@ -49,7 +50,7 @@ export function AddSheet({ row, onAdd, onClose }: { row: StockRow; onAdd: (quant
         <div className="pos-section__head">
           <h2 className="pos-sheet__title">{t('admin_stock.sheet.title')}</h2>
           <p className="pos-sheet__sub">
-            {fill(t('admin_stock.sheet.now'), { name: meta.name, left: formatQuantity(stock.available, meta.stock_unit) })}
+            {fill(t('admin_stock.sheet.now'), { name: meta.name, left: quantityText(stock.available, meta.stock_unit) })}
           </p>
         </div>
         <div className="pos-field" data-field="sheet-add">
@@ -79,7 +80,7 @@ export function AddSheet({ row, onAdd, onClose }: { row: StockRow; onAdd: (quant
             <Icon name="check" />
             <span>
               {afterLead}
-              <strong className="pos-ltr">{formatQuantity(stock.available + quantity, meta.stock_unit)}</strong>
+              <strong className="pos-ltr">{quantityText(stock.available + quantity, meta.stock_unit)}</strong>
               {afterTail}
             </span>
           </div>
@@ -90,7 +91,7 @@ export function AddSheet({ row, onAdd, onClose }: { row: StockRow; onAdd: (quant
           disabled={quantity === null || quantity <= 0}
           onClick={() => quantity !== null && onAdd(quantity)}
         >
-          {fill(t('admin_stock.sheet.add_n'), { n: quantity === null ? '' : formatQuantity(quantity, meta.stock_unit) })}
+          {fill(t('admin_stock.sheet.add_n'), { n: quantity === null ? '' : quantityText(quantity, meta.stock_unit) })}
         </button>
         <button type="button" className="pos-btn pos-btn--block" onClick={onClose}>
           {t('common.cancel')}

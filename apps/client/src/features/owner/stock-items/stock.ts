@@ -1,6 +1,7 @@
 import { formatQuantity } from '@pos/domain';
 import type { CloudAdmin, Station, StockDrawer, StockUnit } from '../../../api/cloud-admin';
 import { t } from '../../../i18n';
+import { quantityText } from '../../../i18n/units';
 
 // 01c-S06, S07: the stations of each of the owner's branches, read once per view (one §6.8 GET per branch;
 // a failed read leaves that branch's stations unnamed).
@@ -25,7 +26,7 @@ export function unitOption(unit: StockUnit): string {
 
 // A drawer's amount, in the stock item's unit (01a S44: kg / L for g / ml).
 export function drawerText(drawer: StockDrawer, unit: StockUnit): string {
-  return `${drawer.variant_name ?? drawer.name} ${formatQuantity(drawer.quantity_per_sale_unit, unit)}`;
+  return `${drawer.variant_name ?? drawer.name} ${quantityText(drawer.quantity_per_sale_unit, unit)}`;
 }
 
 // The threshold input shows the number without the kg / L word (the affix shows it).

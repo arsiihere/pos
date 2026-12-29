@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import { t } from '../../i18n';
 import { fill } from '../../i18n/en';
 import { day, figure, happened, named, rs } from './format';
+import { unitWord } from '../../i18n/units';
 import './styles';
 
 // 14 v0.3 §3.10 (K-11; pictures 36, 37): a supplier's statement, one row per line, and one line opened. The balance is
@@ -92,7 +93,7 @@ function Side({ minor, label }: { minor: number | null; label: string }) {
 }
 
 export const qty = (i: { qty_num: number; qty_den: number; unit_name: string }): string =>
-  `\u2068${(i.qty_num / i.qty_den).toLocaleString('en-US', { maximumFractionDigits: 3 })}\u00a0${i.unit_name}\u2069`;
+  `\u2068${(i.qty_num / i.qty_den).toLocaleString('en-US', { maximumFractionDigits: 3 })}\u00a0${unitWord(i.unit_name).replace(' ', '\u00a0')}\u2069`;
 
 /** P-6: the undo of an entry, or the entry an undo takes back. An undo has the date of what it undoes, so both stand in the period. */
 export function pairOf(rows: readonly SupplierLineWire[], line: SupplierLineWire): SupplierLineWire | undefined {
