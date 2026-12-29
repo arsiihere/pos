@@ -163,6 +163,7 @@ export class Hub {
 
   // ---------------------------------------------------------- #8 SettleRider
   settle({ rider, shift_id, order_ids, given, ticks = [], seen_ids = [], extra_for = [], short, dues }) { return this.tx(() => {
+    if (given < 0) throw err('VALIDATION_FAILED');                               // a count of cash is never below 0
     const keys = order_ids.map((o) => this.key(o));
     for (const k of keys) if (!['out', 'delivered'].includes(k.state) || k.rider !== rider) throw err('DELIVERY_NOT_SETTLEABLE');
     if (this.get("SELECT 1 FROM delivery_keys WHERE rider=? AND state='came_back' AND bag='waiting'", rider)) throw err('bag_not_checked');   // RC-8
@@ -356,7 +357,7 @@ export function evening(seed, trace) {
       if (wait) continue;
       ids.push(o.id); seen_ids.push(...rows.map((x) => x.door_payment_id)); if (tick) ticks.push(tick); else if (!h.isPaid(o.id)) should += o.due.cash - h.freeExtra(o.id, rider).reduce((a, x) => a + x.amount, 0); }
     if (!ids.length) return;
-    should = Math.max(0, should); let given = Math.min(truth.pocket[rider], should); if (given < should && p(0.6)) given = should;     // he may add from his own money
+    should = Math.max(0, should); let given = Math.min(truth.pocket[rider], should); if (given < should && p(0.6)) given = should; given = Math.max(0, given);     // he may add from his own money; out of pocket already, he hands in nothing, never less
     const extra_for = []; if (truth.pocket[rider] > should && p(0.85)) { let ex = truth.pocket[rider] - should; given = truth.pocket[rider];   // hands in all he has, and says for which order
       for (const o of orders) { const k = h.key(o.id), cameBack = k.state === 'came_back' && k.rider === rider, ticked = ticks.some((t) => t.order_id === o.id), had = o.cashTo.filter((c) => c.rider === rider).length * o.due.cash - (o.extraNamed ?? 0); const amount = Math.min(ex, had); if ((cameBack || ticked) && amount > 0) { extra_for.push({ order_id: o.id, amount }); ex -= amount; } }
       if (ex > 0) given -= ex; }                                                // what he cannot explain he keeps (the drawer never takes money nobody can name; "I don't know" is tested by hand)
