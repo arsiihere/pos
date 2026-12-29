@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { hubBilling } from '../../hub/src/billing/defaults';
 import { currentConfigEntry, swapBranchConfig } from '../../hub/src/sync/branch-config-holder';
 import { answer, post } from '../../hub/test/billing/fixtures';
@@ -164,6 +164,17 @@ test('[T-18; P-22, P-24, P-25] under the limit it is paid; over it, it asks, and
   expect(drawer()).toBe(before - 11_000 * RS);
 });
 
+/** px left between the words of a button and its edge, the smaller side (below 0 = the words run over it) */
+const wordRoom = (all: Locator) =>
+  all.evaluateAll((els) =>
+    els.map((x) => {
+      const words = document.createRange();
+      words.selectNodeContents([...x.childNodes].filter((n) => !(n instanceof HTMLInputElement)).at(-1)!);
+      const [a, b] = [words.getBoundingClientRect(), x.getBoundingClientRect()];
+      return Math.min(a.left - b.left, b.right - a.right);
+    }),
+  );
+
 test('[T-18; P-22, 08e P7-23] on a phone the words Counter, Owner and Bank stand inside their buttons', async () => {
   for (const lang of ['en', 'ur'] as const) {
     await on.sizeTo(page, SIZES.tablet);
@@ -172,17 +183,28 @@ test('[T-18; P-22, 08e P7-23] on a phone the words Counter, Owner and Bank stand
     await page.locator('[data-balance]').getByRole('button', { name: tr(lang, 'kh.pay'), exact: true }).click();
     const options = page.locator('[data-form="pay"] label:has(input[name="source"])');
     await expect(options).toHaveCount(3);
-    const room = await options.evaluateAll((all) =>
-      all.map((x) => {
-        const words = document.createRange();
-        words.selectNodeContents([...x.childNodes].filter((n) => !(n instanceof HTMLInputElement)).at(-1)!);
-        const [a, b] = [words.getBoundingClientRect(), x.getBoundingClientRect()];
-        return Math.min(a.left - b.left, b.right - a.right);
-      }),
-    );
+    const room = await wordRoom(options);
     for (const px of room) expect(px, `${lang}: ${room.join(', ')}`).toBeGreaterThanOrEqual(6);
     await page.locator('[data-form="pay"] input[name="source"][value="bank"]').check();
     await expect(box('reference')).toBeVisible();
+  }
+  await on.sizeTo(page, SIZES.tablet);
+});
+
+test('[T-18; P-6, 08e P7-29] an opened line on a phone: its buttons stand two in a row, the words inside them (picture 37)', async () => {
+  for (const lang of ['en', 'ur'] as const) {
+    await on.sizeTo(page, SIZES.tablet);
+    await openSupplier('KT', lang);
+    await on.sizeTo(page, SIZES.phone);
+    await page.locator('.kh-stm tr:not(.is-gone) .kh-stm__o').filter({ hasText: 'Flour' }).first().click();
+    const buttons = page.locator('.kh-btns.is-fill .btn');
+    await expect(buttons.filter({ hasText: tr(lang, 'kh.move') })).toBeVisible();
+    const room = await wordRoom(buttons);
+    expect(room.length, 'the buttons of a delivery').toBeGreaterThanOrEqual(3);
+    for (const px of room) expect(px, `${lang}: ${room.join(', ')}`).toBeGreaterThanOrEqual(6);
+    const wide = await buttons.evaluateAll((els) => els.map((x) => x.getBoundingClientRect().width));
+    for (const px of wide) expect(px, `${lang}: ${wide.join(', ')}`).toBeGreaterThanOrEqual(140);
+    await on.shot(page, `37-line-phone-${lang}`);
   }
   await on.sizeTo(page, SIZES.tablet);
 });
