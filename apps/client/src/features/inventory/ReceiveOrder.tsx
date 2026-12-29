@@ -14,7 +14,7 @@ import { BadDialog } from './BadGoods';
 import { Bold } from './EntryCard';
 import { type FormItem } from './forms';
 import { BillLine, BillTotal, Lines, LineMoney, Pieces } from './MoveFields';
-import { atOrderRates, differenceOf, goodStock, leftOf, offItems, orderedItems, pickedOf, restDay, unwritten, withOrders, withoutOrders, type ItemOrdered } from './order-goods';
+import { atOrderRates, differenceOf, goodStock, leftOf, offItems, orderedItems, outside, pickedOf, restDay, unwritten, withOrders, withoutOrders, withRoom, type ItemOrdered } from './order-goods';
 import { Field, FormDialog, SendButton, useCanSend } from './parts';
 import { readQty, unitLabel } from './qty';
 
@@ -84,7 +84,7 @@ interface Props {
   onGone: () => void;
 }
 
-export function ReceiveOrder({ goods, items: plain, bad, day, filled, busy, running, off, unitFor, say, settle, onChange, onRefuse, onSave, onCancel, onGone }: Props) {
+export function ReceiveOrder({ goods, items: plain, bad, day, filled, busy, running, off, unitFor, say, settle, onChange, onRefuse, onSave: save, onCancel, onGone }: Props) {
   const reads = usePurchaseReads();
   const canSend = useCanSend();
   const [read] = useSupplierRead(() => reads.receive(goods.supplier_id ?? ''), `receive/${goods.supplier_id ?? ''}`);
@@ -98,7 +98,11 @@ export function ReceiveOrder({ goods, items: plain, bad, day, filled, busy, runn
   const ordered = orderedItems(orders);
   const of = (id: string) => ordered.find((o) => o.stock_item_id === id);
   const item = (id: string) => items.find((x) => x.stock_item_id === id);
-  const setLine = (i: number, l: Line) => onChange({ ...goods, lines: goods.lines.map((x, j) => (j === i ? l : x)) });
+  const setLines = (lines: Line[]) => onChange(withRoom({ ...goods, lines }, plain, unitFor, filled));
+  const setLine = (i: number, l: Line) => setLines(goods.lines.map((x, j) => (j === i ? l : x)));
+  /** O-18a: they come in the next entry, so the order stays with today until then */
+  const more = outside(goods, plain);
+  const onSave = (f: ReceiveForm) => save(more.length === 0 ? f : { ...f, rest: { due_date: today } });
   const mine = goods.lines.flatMap((l, i) => (of(l.stock_item_id) === undefined || item(l.stock_item_id) === undefined ? [] : [{ l, i, o: of(l.stock_item_id)!, item: item(l.stock_item_id)! }]));
   const said = mine.some(({ l }) => l.seen === true || l.absent === true);
   const left = leftOf(goods, items);
@@ -138,6 +142,11 @@ export function ReceiveOrder({ goods, items: plain, bad, day, filled, busy, runn
               {po('recv.off', { name: named(o.name) })}
             </p>
           ))}
+          {more.length > 0 && (
+            <p className="kh-note" role="note" data-more="">
+              {po('recv.no_room', { list: joined(more.map((o) => named(o.name))) })}
+            </p>
+          )}
           {nothing ? (
             <div className="kh-note" role="status" data-nothing="">
               <p>
@@ -161,6 +170,7 @@ export function ReceiveOrder({ goods, items: plain, bad, day, filled, busy, runn
               )}
             </div>
           ) : (
+            more.length === 0 &&
             left !== null &&
             left.items.length > 0 && (
               <div className="kh-note og-rest" role="status" data-rest="">
@@ -185,7 +195,7 @@ export function ReceiveOrder({ goods, items: plain, bad, day, filled, busy, runn
             hide={(l, i) => (l.stock_item_id === '' ? !adding && bad !== `search.${i}` && (l.search ?? '') === '' : of(l.stock_item_id) !== undefined)}
             bad={bad}
             defaultUnit={unitFor}
-            onLines={(lines) => (setAdding(false), onChange({ ...goods, lines }))}
+            onLines={(lines) => (setAdding(false), setLines(lines))}
           />
           {!adding && (
             <div className="kh-btns">
