@@ -12,6 +12,7 @@ import { majorOf, minorOf } from '../../../../desk/format';
 import { useShell } from '../../../shell/hooks';
 import { money } from '../../money';
 import { riderCashApi } from './api';
+import { CameBackRow } from './CameBackRow';
 import { nextRider, RiderSettle } from './RiderSettle';
 import { cashModes, repayCheck, riderRows, WRITE_OFF_REASONS, writeOffCheck, type RiderCash, type WriteOffReason } from './model';
 
@@ -106,7 +107,7 @@ export function DeskRiders() {
       {settle !== null && (
         <RiderSettle
           key={settle.staff_id}
-          rider={settle}
+          rider={list.find((x) => x.staff_id === settle.staff_id) ?? settle /* ⚠️ 12r v0.10 RC-5: the fresh Q2 */}
           next={nextRider(list, settle.staff_id)}
           onClose={() => (setSettle(null), setOpen(null))}
           onNext={(id) => {
@@ -126,6 +127,7 @@ type Action = { kind: 'repay' | 'write_off'; receivable_id: string; open_minor: 
 function RiderSheet(p: { rider: RiderCash; now: number; api: ReturnType<typeof riderCashApi>; onClose(): void; onChanged(): void; onSettle(): void }) {
   const shell = useShell();
   const [act, setAct] = useState<Action | null>(null);
+  const [noBag, setNoBag] = useState<string | null>(null); // ⚠️ 12r v0.10 RC-8
   const r = p.rider;
   const own = shell.me?.staff_id === r.staff_id;
   const canRepay = !own && shell.permissions.allowed('settle-rider-cash');
@@ -160,13 +162,7 @@ function RiderSheet(p: { rider: RiderCash; now: number; api: ReturnType<typeof r
             </div>
           ))}
           {r.came_back.map((c) => (
-            <div key={c.order_id} className="dk-row" data-rd-back={c.order_id}>
-              <span className="dk-id" dir="ltr">{carriedTag(c.token_label)}</span>
-              <span className="dk-row__m">
-                <b>{c.area_name}</b>
-                <small>{t('dc.came_back')}</small>
-              </span>
-            </div>
+            <CameBackRow key={c.order_id} rider={r.name} c={c} noBag={noBag === c.order_id} onNoBag={(on) => setNoBag(on ? c.order_id : null)} onChanged={p.onChanged} />
           ))}
           {r.floats.map((f) => (
             <div key={f.trip_id} className="dk-row" data-rd-float={f.trip_id}>

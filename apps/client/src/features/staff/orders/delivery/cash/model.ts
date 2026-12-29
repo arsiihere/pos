@@ -4,6 +4,7 @@
 
 export interface RiderCashDelivery {
   order_id: string;
+  trip_id: string;
   bill_id: string | null;
   token_label: string;
   state: 'out' | 'delivered';
@@ -12,7 +13,19 @@ export interface RiderCashDelivery {
   paid: boolean;
   cash_due_minor: number;
   delivered_at: number | null;
+  /** 12r v0.10 RC-7: what the rider said on his phone about the money */
+  rider_said: 'cash' | 'already_paid' | null;
   blocker?: string;
+}
+
+/** `bag` 12r v0.10 RC-8: `waiting` = the rider marked it, the counter must look for the bag (#18) before he settles */
+export interface RiderCameBack {
+  order_id: string;
+  trip_id: string;
+  token_label: string;
+  area_name: string;
+  reason: string | null;
+  bag: 'waiting' | 'here' | 'missing' | null;
 }
 
 /** Q2's rider (no address, no phone) */
@@ -21,8 +34,10 @@ export interface RiderCash {
   name: string;
   out_since: number | null;
   out_now: number;
+  /** 12r v0.10 RC-5: his phone fetched the trip of an OUT order, so its tap may still wait there */
+  phone_has_trip: boolean;
   deliveries: RiderCashDelivery[];
-  came_back: Array<{ order_id: string; token_label: string; area_name: string; reason: string | null }>;
+  came_back: RiderCameBack[];
   floats: Array<{ trip_id: string; float_minor: number; dispatched_at: number }>;
   should_bring_minor: number;
   short_today_minor: number;

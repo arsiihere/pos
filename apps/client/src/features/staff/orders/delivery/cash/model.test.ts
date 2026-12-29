@@ -9,9 +9,10 @@ const rider = (o: Partial<RiderCash> = {}): RiderCash => ({
   name: 'Faisal',
   out_since: 1_000,
   out_now: 2,
+  phone_has_trip: false,
   deliveries: [
-    { order_id: 'O3', bill_id: 'B3', token_label: 'D3', state: 'delivered', door_dues: [], area_name: 'Garden Block', paid: false, cash_due_minor: 132_000, delivered_at: 2_000 },
-    { order_id: 'O5', bill_id: 'B5', token_label: 'D5', state: 'out', door_dues: [], area_name: 'University Road', paid: true, cash_due_minor: 0, delivered_at: null },
+    { order_id: 'O3', trip_id: 'T1', rider_said: null, bill_id: 'B3', token_label: 'D3', state: 'delivered', door_dues: [], area_name: 'Garden Block', paid: false, cash_due_minor: 132_000, delivered_at: 2_000 },
+    { order_id: 'O5', trip_id: 'T1', rider_said: null, bill_id: 'B5', token_label: 'D5', state: 'out', door_dues: [], area_name: 'University Road', paid: true, cash_due_minor: 0, delivered_at: null },
   ],
   came_back: [],
   floats: [{ trip_id: 'T1', float_minor: 200_000, dispatched_at: 1_000 }],
@@ -25,7 +26,7 @@ describe('[12 v1.5 §8 desk Riders] riderRows', () => {
   it('one row per rider: orders (out + delivered + came back), back when nothing is out, should bring, owes', () => {
     const rows = riderRows([
       rider(),
-      rider({ staff_id: 'S_N', name: 'Naveed', out_now: 0, out_since: null, came_back: [{ order_id: 'O9', token_label: 'D9', area_name: 'Old Town', reason: 'refused' }], receivables: [{ receivable_id: 'R1', open_minor: 15_000, business_date: '2026-12-08' }, { receivable_id: 'R2', open_minor: 5_000, business_date: '2026-12-10' }] }),
+      rider({ staff_id: 'S_N', name: 'Naveed', out_now: 0, out_since: null, came_back: [{ order_id: 'O9', trip_id: 'T1', bag: 'here', token_label: 'D9', area_name: 'Old Town', reason: 'refused' }], receivables: [{ receivable_id: 'R1', open_minor: 15_000, business_date: '2026-12-08' }, { receivable_id: 'R2', open_minor: 5_000, business_date: '2026-12-10' }] }),
     ]);
     expect(rows).toEqual([
       { staff_id: 'S_F', name: 'Faisal', orders: 2, back: false, out_since: 1_000, bring_minor: 332_000, owes_minor: 0, came_back: 0 },

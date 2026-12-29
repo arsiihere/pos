@@ -36,6 +36,8 @@ export interface Actions {
   cancel: Offer;
   delivered: Offer;
   cameBack: Offer;
+  /** ⚠️ 12r v0.10 RC-9: "It was delivered after all" */
+  afterAll: Offer;
   /** ⚠️ 12 v1.5 DR-6 #13 Print slip again (⚠️ 12-Q49: `take-order` or `dispatch-delivery`, the Delivery screen's) */
   reprint: Offer;
   /** ⚠️ 12 v1.5 DR-7 #14 Collect at the door instead */
@@ -57,12 +59,13 @@ export function actionsOf(r: BoardDelivery, may: (permission: string) => boolean
   const cancel: Offer = !takes ? hidden : { show: true, why: settledOut };
   const charge: Offer = { show: true, why: settledOut ?? (may('remove-service-charge') ? null : 'manager') };
   const road: Offer = r.state === 'out' && r.trip_id !== undefined && may('dispatch-delivery') ? { show: true, why: null } : hidden;
+  const afterAll: Offer = r.state === 'came_back' && r.trip_id !== undefined && may('dispatch-delivery') ? { show: true, why: null } : hidden;
   // ⚠️ 12 v1.5 DR-6: #13 on any delivery the board shows (the hub refuses CANCELLED only); ⚠️ owner 12-Q49
   // (2026-12-20, 00 v1.25 H-B2, replaces 12-Q46): whoever has the Delivery screen — take-order or dispatch-delivery
   const reprint: Offer = may('take-order') || may('dispatch-delivery') ? { show: true, why: null } : hidden;
   // ⚠️ 12 v1.5 DR-7: #14 an unpaid PREPAID delivery, WAITING / CAME_BACK (else DELIVERY_PAY_PLAN_INVALID `state`)
   const payPlan: Offer = !takes || r.pay_plan !== 'prepaid' || r.paid ? hidden : { show: true, why: settledOut };
-  return { add, address, charge, cancel, delivered: road, cameBack: road, reprint, payPlan };
+  return { add, address, charge, cancel, delivered: road, cameBack: road, afterAll, reprint, payPlan };
 }
 
 /** ⚠️ 12 v1.5 DR-1: the customer's name, phone, address and landmark — Q1 gives them on a Delivery-screen device only. */

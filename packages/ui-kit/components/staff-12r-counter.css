@@ -1,0 +1,13 @@
+/* 12r v0.10 §3.6 RC-5, RC-8, RC-9 (frames RiderBag, RiderNoBag): the bag question under an order that came back, and
+   "Delivered or Came back?" on an OUT stop, inside the desk's rider sheet and settle sheet. */
+.pu .dk-row.dl-bagrow { flex-wrap: wrap; }
+.pu .dk-row.dl-bagrow[data-bag-state="waiting"] { border-color: var(--action); }
+.pu .dl-bagq { flex: 1 0 100%; display: flex; flex-direction: column; gap: 10px; padding-block: 4px 8px; }
+.pu .dl-bagq > b { font-size: 19px; }
+.pu .dl-bagq small { font-size: 15px; color: var(--ink-muted); }
+.pu .dl-ask { display: flex; flex-wrap: wrap; gap: 10px; }
+.pu .dl-ask > .tk-btn { flex: 1 1 auto; min-height: 48px; justify-content: center; white-space: normal; }
+.pu .dl-bagq .dl-ask > .tk-btn { flex: 1 1 220px; min-height: 64px; }
+.pu .dl-ask > .tk-btn[aria-pressed="true"] { border-color: var(--action); box-shadow: inset 0 0 0 1px var(--action); font-weight: 700; }
+.pu .dl-ask > .tk-field { flex: 1 0 100%; }
+[dir="rtl"] .pu .dl-bagq label, .pu [dir="rtl"] .dl-bagq label, .pu[dir="rtl"] .dl-bagq label { line-height: 1.9; }
