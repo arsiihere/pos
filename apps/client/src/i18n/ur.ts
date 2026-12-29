@@ -3226,7 +3226,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'billing.desk.rm.remove': 'ہٹائیں',
   'billing.desk.rm.note': 'اس کھلے بل پر آپ کی اپنی ادائیگی فوراً ہٹ جاتی ہے۔ کسی اور کی ادائیگی کے لیے مینیجر۔',
   'billing.desk.rm.given_back': 'واپس دیے', // 02q QA P1-32
-  'billing.desk.rm.locked': 'اس بل پر پیسے واپس دیے جا چکے ہیں، اس لیے ادائیگی نہیں ہٹ سکتی۔ بل بند کریں۔', // 02q QA P1-32
+  'billing.desk.rm.locked': 'اس بل پر پیسے واپس دیے جا چکے ہیں، اس لیے ادائیگی نہیں ہٹ سکتی۔ واپسی غلطی سے لکھی گئی؟ پہلے مینیجر سے کہہ کر اسے ہٹوائیں۔', // 02q QA P1-32, P2-4
   // ---- end 05 v1.0.50 S2 / S3 ----
   // ⚠️ 05 v1.0.51 QE-1: drafts, docs/plans/05-urdu-todo.md
   'alerts.strip.n': 'جواب کے لیے {n} درخواستیں',

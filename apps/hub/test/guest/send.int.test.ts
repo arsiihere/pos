@@ -274,11 +274,14 @@ describe('02q §3.4 (4), T-6: what may happen in the five seconds', () => {
   it('QR switched off; the table paused', async () => {
     await send(ali);
     setConfig(menu({ enabled: false }));
-    await goesNot('off');
+    await goesNot('off', { back: false }); // no cart is shown while phones may not order (§3.2)
     setConfig(menu());
+    expect(await cartNames(ali)).toEqual(['2 Naan']);
     await send(ali);
     hub.deps.db.prepare(`INSERT INTO qr_pauses VALUES (?, 'S_MGR', 1)`).run(T);
-    await goesNot('paused');
+    await goesNot('paused', { back: false });
+    hub.deps.db.prepare('DELETE FROM qr_pauses').run();
+    expect(await cartNames(ali)).toEqual(['2 Naan']);
   });
 
   it('T-15: the day closes with carts and a waiting send, and sends nothing; a refused close changes nothing for the guests', async () => {

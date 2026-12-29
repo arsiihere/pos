@@ -238,6 +238,33 @@ describe('02q §6.1: allowed by state (T-16)', () => {
     expect((await call('POST', '/g/v1/join', { ip: '10.0.2.1', body: { code: CODE.T2, token } })).status, 'the phone that is there already').toBe(200);
   });
 
+  it('[QA P2-2, P2-3] paid, paused or switched off: the view says so and has no cart; the unsent lines are kept for when it goes on', async () => {
+    seat();
+    const { token } = await enter('Ali');
+    await add(token);
+    const now = async () => {
+      const { shown, cart } = (await call('GET', '/g/v1/me', { token })).data.view;
+      return [shown, cart.lines.length];
+    };
+    expect(await now()).toEqual(['open', 1]);
+    setConfig(config({ enabled: false }));
+    expect(await now()).toEqual(['paused', 0]);
+    setConfig(config());
+    expect(await now()).toEqual(['open', 1]);
+    pause();
+    expect(await now()).toEqual(['paused', 0]);
+    db().prepare('DELETE FROM qr_pauses').run();
+
+    db().prepare(`INSERT INTO bills (bill_id, scope, seating_id, order_type, state, opened_at, prices_include_tax, rounding_json) VALUES ('B1', 'seating', 'SEAT', 'dine_in', 'closed', 1, 0, '{}')`).run();
+    db().prepare(`INSERT INTO qr_bills (bill_id, seating_id, party_no, first_closed_at, last_closed_at) VALUES ('B1', 'SEAT', 1, 1, 1)`).run();
+    const cols = (db().pragma('table_info(invoices)') as Array<{ name: string; type: string; notnull: number }>).filter((c) => c.notnull === 1 || c.name === 'invoice_id');
+    const value = (c: { name: string; type: string }) => (c.name === 'bill_id' ? 'B1' : c.name === 'series' ? 'sale' : c.type === 'INTEGER' ? 0 : 'x');
+    db().prepare(`INSERT INTO invoices (${cols.map((c) => c.name).join(', ')}) VALUES (${cols.map(() => '?').join(', ')})`).run(...cols.map(value));
+    expect(await now()).toEqual(['paid', 0]);
+    setConfig(config({ enabled: false }));
+    expect(await now(), 'paid says more than off').toEqual(['paid', 0]);
+  });
+
   it('ended: only "this visit is over"', async () => {
     const { token } = await enter('Ali');
     db().prepare(`UPDATE qr_visits SET state = 'ENDED', end_reason = 'timeout', ended_at = 1`).run();
@@ -429,6 +456,20 @@ describe('02q §6.2: the stream', () => {
     service.tick();
     await a.until((p) => p.events.some((e) => e.event === 'availability' && e.data.unavailable.some((u: { item_id: string; why: string }) => u.item_id === FX.naan && u.why === 'off')));
     await a.until((p) => lastView(p).cart.lines[0].blocked === 'off');
+    a.res.destroy();
+  });
+
+  it('[QA P2-3] phone ordering is switched off and on: a phone with an empty cart hears it too, without a tap', async () => {
+    const { token } = await enter('Ali');
+    const a = await open(token);
+    expect(lastView(a).shown).toBe('open');
+    service.tick();
+    for (const [enabled, shown] of [[false, 'paused'], [true, 'open']] as const) {
+      setConfig(config({ enabled }), enabled ? 'b' : 'a');
+      append(draft('stock', 'ItemMadeUnavailable', FX.naan, { item_id: FX.naan })); // any commit, as the config's own
+      service.tick();
+      await a.until((p) => lastView(p).shown === shown);
+    }
     a.res.destroy();
   });
 

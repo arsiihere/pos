@@ -5726,7 +5726,7 @@ export const en = {
   'billing.desk.rm.remove': 'Remove', // S3: the holder's own part payment, one tap
   'billing.desk.rm.note': "Your own payment on this open bill is removed at once. Anyone else's needs a manager.", // S3: replaces the 2-minute undo note
   'billing.desk.rm.given_back': 'Given back', // 02q QA P1-32
-  'billing.desk.rm.locked': "Money was given back on this bill, so its payments can't be removed. Close the bill.", // 02q QA P1-32
+  'billing.desk.rm.locked': "Money was given back on this bill, so the payment can't be removed. Was the give-back a mistake? Ask a manager to remove it first.", // 02q QA P1-32, P2-4
   // ---- end 05 v1.0.50 S2 / S3 ----
   // ⚠️ 05 v1.0.51 QE-1 (R3-16): the cashier desk's alert strip at the top of the rail
   // ⚠️ 05 v1.0.76 QA17 NIT 27: the requests to ANSWER here, never read as "Your requests waiting"

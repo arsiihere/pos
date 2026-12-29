@@ -20,7 +20,10 @@ type Screen =
 
 type Asking = Omit<JoinInput, 'new_token'>;
 
-const endedWord = (e: Ended): Key => (e.notice != null ? (e.notice.reason === 'bill_paid' ? 'not_sent_bill_paid' : 'ended_not_sent') : e.reason === 'timeout' ? 'ended_timeout' : e.reason === 'not_together' ? 'ended_not_together' : e.reason === 'merged' ? 'ended_merged' : 'ended');
+/** V-4 – V-8a: a visit that others ended says so; one that ended with the meal (or the day) says thank you */
+const ENDED: Record<string, Key> = { timeout: 'ended_timeout', merged: 'ended_merged', not_together: 'ended_not_together', others_seated: 'ended_not_together', table_taken: 'ended_not_together', new_party: 'ended_not_together' };
+// who has paid is thanked, whoever came after them
+const endedWord = (e: Ended): Key => (e.notice != null ? (e.notice.reason === 'bill_paid' ? 'not_sent_bill_paid' : 'ended_not_sent') : e.bill_until === null ? ENDED[e.reason ?? ''] : undefined) ?? 'ended';
 /** V-3: the code is used once; a reload or "back" must never join again */
 const codeOf = (path: string): string | null => /^\/q\/([^/]+)$/.exec(path)?.[1] ?? null;
 
@@ -282,6 +285,8 @@ function Table({ t, token, view, setView, over }: TableProps) {
   };
 
   const canChoose = live && ['open', 'being_cleaned', 'ask_staff', 'removed'].includes(view.shown);
+  // §3.2: paid, paused or switched off: no cart at all, the menu is only to look at
+  const noCart = view.shown === 'paid' || view.shown === 'paused';
   const shownKey = `shown_${view.shown}`;
   const count = view.cart.lines.reduce((sum, l) => sum + (l.quantity ?? 1), 0);
   const why = new Map(availability?.unavailable.map((u) => [u.item_id, u.why]));
@@ -297,8 +302,8 @@ function Table({ t, token, view, setView, over }: TableProps) {
       )}
       {problem !== null && <p className="gq__note" role="alert">{t(problem)}</p>}
       <main className="gq__main" aria-busy={waiting > 0}>
-        {tab === 'menu' ? (
-          menu === null ? <p role="status">{t('loading')}</p> : <MenuList t={t} menu={menu} why={why} can={canChoose} tap={tap} />
+        {noCart || tab === 'menu' ? (
+          menu === null ? <p role="status">{t('loading')}</p> : <MenuList t={t} menu={menu} why={why} can={canChoose} look={noCart} tap={tap} />
         ) : (
           <>
             <Cart t={t} view={view} menu={menu} can={canChoose} busy={waiting > 0} tap={tap} />
@@ -308,10 +313,12 @@ function Table({ t, token, view, setView, over }: TableProps) {
         )}
       </main>
       <nav className="gq__tabs">
-        <button type="button" aria-pressed={tab === 'menu'} onClick={() => setTab('menu')}>{t('menu')}</button>
-        <button type="button" aria-pressed={tab === 'cart'} onClick={() => setTab('cart')}>
-          {t('cart')} ({count})
-        </button>
+        <button type="button" aria-pressed={noCart || tab === 'menu'} onClick={() => setTab('menu')}>{t('menu')}</button>
+        {!noCart && (
+          <button type="button" aria-pressed={tab === 'cart'} onClick={() => setTab('cart')}>
+            {t('cart')} ({count})
+          </button>
+        )}
       </nav>
     </>
   );
@@ -326,7 +333,7 @@ function Table({ t, token, view, setView, over }: TableProps) {
 
 const whyKey = (why: Why): Key => `why_${why}`;
 
-function MenuList({ t, menu, why, can, tap }: { t: T; menu: Menu; why: ReadonlyMap<string, Why>; can: boolean; tap: (op: CartOp) => Promise<void> }) {
+function MenuList({ t, menu, why, can, look, tap }: { t: T; menu: Menu; why: ReadonlyMap<string, Why>; can: boolean; /** only to look at: no + */ look: boolean; tap: (op: CartOp) => Promise<void> }) {
   const mustChoose = new Set(menu.option_groups.filter((g) => g.min > g.options.filter((o) => o.is_default).length).map((g) => g.group_id));
   const defaults = new Map(menu.option_groups.map((g) => [g.group_id, g.options.filter((o) => o.is_default).map((o) => ({ option_id: o.option_id, quantity: 1 }))]));
   return (
@@ -358,7 +365,7 @@ function MenuList({ t, menu, why, can, tap }: { t: T; menu: Menu; why: ReadonlyM
                       {off !== undefined && <p>{t(whyKey(off))}</p>}
                       {off === undefined && !x.simple && <p className="gq__soft">{t('ask_staff')}</p>}
                     </div>
-                    {off === undefined && x.simple && (
+                    {off === undefined && x.simple && !look && (
                       <div className="gq__count">
                         <button
                           type="button"
