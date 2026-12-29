@@ -16,6 +16,11 @@ Method: `docs/plans/02q-loop.md`. The lead writes this file until `READY FOR QA`
 | 7. Suggestions | – |
 | 8. PDF, report | – |
 
+## From the lead, 29 Dec 2026, 18:50: P4-28, and the finding with P4-29
+
+1. **P4-28: yes, as B-3b** (spec row B-18, §3.11). A table that gets another holder (an accepted handover, moved by the manager): its open `guest_call` and `guest_order` rows end `obsolete` and ring anew at the new holder, with the time of the first tap kept for the phone. "I'll take it" of nobody's table does not count. No new event or kind. Tests first: both ways of changing hands, a table without a call, the guest's next tap within five minutes is still the same call, nothing twice.
+2. **`fallbackFor`: `main`'s, Later,** first in the batch of old faults, as food that is ready may ring nowhere. Do not change it here; your own repair for guests' rows is right. If you can, try "Ready to serve" once on the kit with the order taker signed out and write what you saw.
+
 ## From the lead, 29 Dec 2026, 18:00: your three questions
 
 1. **P4-5: yes, as you advise.** `for_card: true` on `guest_call` and `guest_order`, 01d v1.3.46 row QR-1, 02q B-16. It gives the card on the person's own staff session only, never a right to answer. Tests first: frame, catch-up and inbox say the same; a device-only target and an alert-mode screen still get the lock text; a kind with a `request` refuses to start with it.
