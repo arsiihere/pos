@@ -128,6 +128,7 @@ describe('[08d #8] ReceiveGoods happy path', () => {
         { stock_item_id: SX.paye, qty_stock_units: 18_500, todays_cost: { unit_cost_micro: '180000000', source: 'mwa', display_per: { unit: 'kg', minor: '180000' } } },
         { stock_item_id: SX.beef, qty_stock_units: 12_000, todays_cost: { unit_cost_micro: '160000000', source: 'menu', display_per: { unit: 'kg', minor: '160000' } } },
       ],
+      after_order_no: 1, // 15 v0.3 O-20 (I-3): the order that was made afterwards
     });
   });
 
