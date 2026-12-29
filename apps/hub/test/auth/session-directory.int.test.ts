@@ -1,4 +1,4 @@
-import { INVENTORY_PERMISSIONS, LISTED_ONLY_PERMISSIONS, MONEY_PERMISSIONS, PERMISSIONS, type Permission, type Scope } from '@pos/domain';
+import { INVENTORY_PERMISSIONS, LISTED_ONLY_PERMISSIONS, MONEY_PERMISSIONS, PERMISSIONS, SCREEN_PERMISSIONS, type Permission, type Scope } from '@pos/domain';
 import { afterEach, describe, expect, it } from 'vitest';
 import { deviceProfile, type DeviceProfile } from '../../src/auth/device-profile';
 import { currentDirectory } from '../../src/auth/guards';
@@ -13,8 +13,8 @@ import { createTestHub, pairDevice, seedDirectory, type TestHub } from '../helpe
 
 const LISTED = new Set<Permission>(LISTED_ONLY_PERMISSIONS);
 const MONEY = new Set<Permission>(MONEY_PERMISSIONS);
-/** 08 v1.4.5 S1b-1: the five the Inventory screen gives; none of these devices has it */
-const SCREEN = new Set<Permission>(INVENTORY_PERMISSIONS);
+/** 08 v1.4.5 S1b-1, 14 v0.3 P-43: what the Inventory and the Suppliers screen give; none of these devices has one */
+const SCREEN = new Set<Permission>(Object.values(SCREEN_PERMISSIONS).flat());
 const OTHER = PERMISSIONS.filter((p) => !LISTED.has(p) && !MONEY.has(p) && !SCREEN.has(p));
 
 const S_ALL = 'S_ALL'; // every permission allowed, scope my_floors
@@ -167,7 +167,8 @@ describe('[08 #45; S1b-1, 05a v1.0.16] the Inventory screen gives the five', () 
 
   it('every other permission is as without the screen', () => {
     const [a, b] = ['D_EVERYONE', 'D_STORE'].map((device_id) => dir.forSession({ staff_id: S_ALL, device_id }, (id) => by[id]));
-    for (const p of PERMISSIONS.filter((x) => !SCREEN.has(x))) expect(b!.resolve(S_ALL, p), p).toEqual(a!.resolve(S_ALL, p));
+    const five = new Set<Permission>(INVENTORY_PERMISSIONS);
+    for (const p of PERMISSIONS.filter((x) => !five.has(x))) expect(b!.resolve(S_ALL, p), p).toEqual(a!.resolve(S_ALL, p));
   });
 });
 

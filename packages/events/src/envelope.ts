@@ -15,6 +15,7 @@ export const StreamTypeSchema = z.enum([
   // ⚠️ Changed by 12 v1.3 (row F-1, Foundation v1.22 §4.1): stream id = the root order_id, trip_id, settlement_id,
   // receivable_id or the permit's alert_id (12 §6.1); Zod only, no DB CHECK; replayed by 12's projection only
   'delivery',
+  'supplier', // ⚠️ Changed by 14 v0.3 (row F-1, Foundation v1.23 §4.1): stream id = supplier_id; Zod only, no DB CHECK; replayed by 14's projection only
 ]);
 
 export const PosEventSchema = z.object({

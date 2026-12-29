@@ -250,6 +250,21 @@ export const SetPresenceResult = z.object({ business_day_id: Id, staff_ids: z.ar
 
 // ----------------------------------------------------------------------------------------- query responses
 
+/**
+ * ⚠️ 05 v1.0.57 P9 / P10 / P11 (R6-11, R6-13, R6-14): a money request's facts read NOW (never stored on the alert):
+ * a petty card's direction (`in` / `out` / `advance` / `drop`), a drop's drawer as it is (⚠️ 05 v1.0.59 QA7-5: the shift's
+ * expected cash — what the approval checks), the discount a discount request replaces (the bill's applied one). Absent = none.
+ */
+export const RequestMoneyNow = z
+  .object({
+    direction: z.enum(['in', 'out', 'advance', 'drop']).optional(),
+    drawer_minor: int.optional(),
+    replaces: z.object({ kind: z.enum(['amount', 'percent']), value: int.min(0) }).optional(),
+    /** ⚠️ 14 v0.3 P-24: whose money it is: the name, what is owed now (below 0 = an advance), the bills it was given for */
+    supplier: z.object({ name: z.string(), owed_minor: int, bills: z.array(z.object({ kind: z.enum(['delivery', 'bill', 'opening']), date: z.string(), amount_minor: int })) }).optional(),
+  })
+  .strict();
+
 // §6.7 (F §6.1 envelope, F §6.3 paging). AD-22 (additive): the inbox lists today's closed alerts too, so each
 // row carries its state and close reason.
 export const AlertInboxRow = AlertViewSchema.extend({
@@ -265,6 +280,8 @@ export const AlertInboxRow = AlertViewSchema.extend({
   // ⚠️ 01d v1.3.24 (05 v1.0.76 QA17 NIT 28; additive): when it closed, so "Approved by Imran" reads the answer's time,
   // never the request's
   closed_at: z.number().int().nullable().optional(),
+  // ⚠️ 14 v0.3 P-24 (08e P7-28; additive): a supplier's payment, or the answer to one, names the supplier; else absent
+  money: RequestMoneyNow.optional(),
 });
 export const AlertsInboxResponse = z.object({
   data: z.object({ alerts: z.array(AlertInboxRow) }),
@@ -301,18 +318,6 @@ export const MyRequestsResponse = z.object({ data: z.object({ requests: z.array(
 
 // §6.9: rows I may answer now (can_answer true) plus read-only inbox rows with my latest set; BF-4
 // `from_business_day` (AD-5, additive).
-/**
- * ⚠️ 05 v1.0.57 P9 / P10 / P11 (R6-11, R6-13, R6-14): a money request's facts read NOW (never stored on the alert):
- * a petty card's direction (`in` / `out` / `advance` / `drop`), a drop's drawer as it is (⚠️ 05 v1.0.59 QA7-5: the shift's
- * expected cash — what the approval checks), the discount a discount request replaces (the bill's applied one). Absent = none.
- */
-export const RequestMoneyNow = z
-  .object({
-    direction: z.enum(['in', 'out', 'advance', 'drop']).optional(),
-    drawer_minor: int.optional(),
-    replaces: z.object({ kind: z.enum(['amount', 'percent']), value: int.min(0) }).optional(),
-  })
-  .strict();
 export const RequestToAnswerRow = AlertViewSchema.extend({
   can_answer: z.boolean(),
   seen_by_me: z.boolean(),

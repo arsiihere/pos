@@ -97,6 +97,16 @@ export const ACTION_META: Record<AuditAction, ActionMeta> = {
   customer_address_changed: { group: 'orders_tables', tone: 'info', icon: 'list' },
   customer_address_removed: { group: 'orders_tables', tone: 'warn', icon: 'trashx' },
   customer_archived: { group: 'orders_tables', tone: 'warn', icon: 'box' },
+  // ⚠️ 14 v0.3 row A-1: suppliers
+  supplier_added: { group: 'bills_payments', tone: 'ok', icon: 'user' },
+  supplier_opening_entered: { group: 'bills_payments', tone: 'info', icon: 'list' },
+  supplier_bill_added: { group: 'bills_payments', tone: 'info', icon: 'list' },
+  supplier_bill_reduced: { group: 'bills_payments', tone: 'warn', icon: 'list' },
+  supplier_bill_marked: { group: 'bills_payments', tone: 'info', icon: 'list' },
+  supplier_paid: { group: 'bills_payments', tone: 'info', icon: 'box' },
+  supplier_money_back: { group: 'bills_payments', tone: 'info', icon: 'undo' },
+  supplier_entry_undone: { group: 'bills_payments', tone: 'warn', icon: 'undo' },
+  delivery_supplier_changed: { group: 'bills_payments', tone: 'warn', icon: 'user' },
   // ⚠️ 12 v1.3 row AU-1 (04 v1.0.12): delivery
   delivery_came_back: { group: 'orders_tables', tone: 'warn', icon: 'undo' },
   delivery_address_changed: { group: 'orders_tables', tone: 'info', icon: 'list' },

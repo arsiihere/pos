@@ -12,6 +12,7 @@ import type { FastifyInstance } from 'fastify';
 import { defineCommand, type CommandCtx } from '../../commands/registry.js';
 import { commandRegistry } from '../../commands/route.js';
 import { branchConfig } from '../../sync/branch-config-holder.js';
+import { guardFirstAmount, wholeAmount } from '../../suppliers/receiving.js';
 import { guardBill, guardLargePrice, lastDeliveries } from '../bills.js';
 import { narrowStockUnit, todaysCostFromRow, toTodaysCostWire } from '../cost.js';
 import { costHistories, itemSteps } from '../item-steps.js';
@@ -74,6 +75,8 @@ function priceReceipt(ctx: CommandCtx, p: PriceReceiptPayload): PriceReceiptResu
   guardLargePrice(inv, priced, lastDeliveries(db, ids), at, p.event_id); // 2
   const after = latestAmounts({ amounts: new Map(lines.map((l) => [l.line_no, big(l.price_total_minor)])), bill_total: big(receipt.bill_total_minor), rounded: receipt.rounded === 1 }, p);
   guardBill({ ...after, amounts: [...after.amounts.values()] }, p.confirm_bill_difference);
+  // ⚠️ 14 v0.3 P-15
+  guardFirstAmount(ctx, p.event_id, wholeAmount(lines.map((l) => big(l.price_total_minor)), big(receipt.bill_total_minor)), wholeAmount([...after.amounts.values()], after.bill_total), p.confirm_same);
 
   const histories = costHistories(db); // 3
   const items = ids.map((stock_item_id) => {

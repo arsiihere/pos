@@ -106,6 +106,7 @@ describe('[08d #8] ReceiveGoods happy path', () => {
       business_date: kit.business_date,
       mode: 'quick_receive',
       supplier_name_freetext: 'Ali meat shop',
+      supplier_id: null, // ⚠️ 14 v0.3 I-1: none chosen
       lines: [
         { line_no: 1, stock_item_id: SX.paye, stock_unit: 'g', unit_name: 'kg', qty_num: 185, qty_den: 10, conv_num: 1000, conv_den: 1, qty_stock_units: 18_500, piece_count: 92, price_total_minor: '3330000' },
         { line_no: 2, stock_item_id: SX.beef, stock_unit: 'g', unit_name: 'kg', qty_num: 12, qty_den: 1, conv_num: 1000, conv_den: 1, qty_stock_units: 12_000 },
@@ -202,7 +203,7 @@ describe('[08d #8] ReceiveGoods happy path', () => {
     expect(count(/^\s*INSERT INTO events\b/)).toBe(1);
     expect(count(/UPDATE projection_checkpoints/)).toBe(projections);
     expect(meter.fold).toBe(1 + 1 + 2 * 2); // ⚠️ 08 v1.4.8 E5-6: + the receipt row
-    expect(runs).toHaveLength(1 + 1 + meter.fold! + projections);
+    expect(runs).toHaveLength(1 + 1 + meter.fold! + projections + 1); // ⚠️ 14 v0.3: + the bill of the suppliers projection
     const seq = db().prepare("SELECT seq FROM events WHERE event_type = 'GoodsReceived'").pluck().get() as number;
     expect(db().prepare("SELECT last_seq FROM projection_checkpoints WHERE projection = 'inventory'").pluck().get()).toBe(seq);
   });

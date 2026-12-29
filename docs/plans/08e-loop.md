@@ -2,7 +2,7 @@
 
 Owner method, 26 December 2026. Every session on 08e reads this file first. Rules: `docs/stories/08e-g0.md`. Stories: `docs/stories/08e-stories.md`. State: `docs/plans/08e-status.md` (the lead creates it in Phase 1).
 
-- **Lane:** `lane-05/inventory-08e`. It must start with `lane-05/`: `gate.yml` and `lane-e2e.yml` run only for that name.
+- **Lane:** `lane-05/inventory-08e`. It must start with `lane-05/`: other lanes' CI runs for that name. **CI only at the merge (owner 2026-12-28):** a push to `lane-05/inventory-08e` starts no CI. The full set (`gate.yml`, its e2e set included) runs once QA is clean, on the PR lane → `module-02b-tk`, and again on the PR into `main`; both merge only when green.
 - **Route:** lane → `module-02b-tk` → `main`, merge commits, not squash.
 
 ## 1. One phase at a time
@@ -43,7 +43,7 @@ A phase is **DONE** when all of these are true, each with its proof in the statu
 
 1. **Spec READY.** Version bumped with "Changed by" markers, `docs/specs/README.md` updated. A fresh agent attacked it, at most 2 rounds, no BLOCKER or MAJOR open.
 2. **Built with TDD**, one task per commit, each citing its spec section.
-3. **CI green** on the pushed head: `gate` and `lane-e2e`. In Phase 1 add `08-` to `SET` in `tools/ci/e2e-shard.mjs`, or the new browser test never runs.
+3. **Local checks green** on the pushed head: typecheck, lint, the related tests and the phase's own browser files (§6). CI runs at the merge. In Phase 1 add `08-` to `SET` in `tools/ci/e2e-shard.mjs`, or the new browser test never runs.
 4. **Chrome QA clean.** Every class A bug is CLOSED on the real screen, every class B is answered, and one last full round finds no new class A bug of blocker or major severity. Minor ones are listed, with the lead's reason for leaving them.
 5. **Lead review passed:** no skipped test, no loosened assertion, no unexpected migration.
 6. **Merged to `main`**, all PR checks green. The owner is told in one line before it.
@@ -61,7 +61,7 @@ A phase is **DONE** when all of these are true, each with its proof in the statu
 
 - **Owner (Arslan):** business decisions only: money rules, policy, legal or tax, anything irreversible. He never relays messages, pastes outputs or types "continue". He starts a session when a phase needs one, and answers Decisions.
 - **Lead (cloud Claude Code session):** spec, attack, plan, build, review, merge. Writes the Chrome QA prompt for each phase.
-- **Fixer (Claude Code in the laptop terminal):** runs the QA kit and hub, takes class A bugs: failing test first, then the fix. Pushes 3 to 5 bugs at a time, waits for green CI, restarts the QA hub, posts "RESTART READY" in the kit.
+- **Fixer (Claude Code in the laptop terminal):** runs the QA kit and hub, takes class A bugs: failing test first, then the fix. Pushes 3 to 5 bugs at a time, runs the local checks (§6), restarts the QA hub, posts "RESTART READY" in the kit.
 - **Chrome QA (Claude Code in its own laptop terminal, driving the owner's real Chrome; §3.1):** tests the real screens against the spec, logs findings in the kit, re-verifies every fix. Asks the owner the open Decisions, in its own chat, and writes his exact words into the kit. Never answers one itself.
 
 **One writer at a time.** Until the status file says `READY FOR QA`, only the lead pushes code. From then until `READY FOR MERGE`, only the fixer does; the lead pushes specs only.
@@ -107,7 +107,7 @@ The owner follows QA from the phone, so QA is a Claude Code session with Remote 
 ## 6. Tests and CI
 
 - Never skip, delete or loosen a test or assertion. A test changes only when the spec changed, and the commit names the row.
-- Before a push: `pnpm -w typecheck && pnpm -w lint`, and the tests related to the changed files (`vitest related`, `TMPDIR=/dev/shm`, `flock /tmp/pos-gate.lock`). The full suite runs in CI.
+- Before a push: `pnpm -w typecheck && pnpm -w lint`, and the tests related to the changed files (`vitest related`, `TMPDIR=/dev/shm`, `flock /tmp/pos-gate.lock`). Also the browser files of the screens that changed. The full suite runs in CI at the merge PR. If CI finds a bug there, the fixer or lead fixes it on the lane; a change of product code goes back to QA for the scenarios it touches before the merge.
 - A flaky failure is re-run once and reported with evidence. A second failure: find the cause before merging.
 - Not in cloud or CI: `pnpm test:perf`, printer, hardware and power-loss checks. They run on the owner's machine; the status file lists what is due.
 

@@ -70,6 +70,9 @@ export const PERMISSIONS = [
   // approval alert needs a new AlertRaised permission list (v11 keeps v10's frozen list).
   'close-bill-system-only',
   'fiscalize-invoice-later',
+  // ⚠️ Changed by 14 v0.3 (row R-1, 01b v1.23): suppliers and khata, given by the `suppliers` screen (P-43). Group bills,
+  // scope branch, allowed-only; defaults Owner + Manager. Never in an approval alert (its frozen lists are unchanged).
+  'manage-suppliers',
 ] as const;
 
 export type Permission = (typeof PERMISSIONS)[number];
@@ -173,6 +176,8 @@ const GROUPS: Record<Permission, PermissionGroup> = {
   // ⚠️ Changed by 05 v1.0.101 (rows FB-5, FB-10): scope `branch` only (the default)
   'close-bill-system-only': 'bills',
   'fiscalize-invoice-later': 'bills',
+  // ⚠️ Changed by 14 v0.3 (row R-1): scope `branch` only (the default)
+  'manage-suppliers': 'bills',
 };
 
 export const PERMISSION_CATALOGUE: readonly { key: Permission; group: PermissionGroup; scopes: readonly Scope[] }[] =
@@ -208,6 +213,8 @@ export const ALLOWED_ONLY_PERMISSIONS = [
   'settle-rider-cash',
   // ⚠️ Changed by 12 v1.5 (row DR-5, 01b v1.21): allowed-only
   'pause-delivery-area',
+  // ⚠️ Changed by 14 v0.3 (row R-1): allowed-only
+  'manage-suppliers',
 ] as const satisfies readonly Permission[];
 
 // 01b B17: stable handles of the default roles (roles.default_key).
@@ -242,7 +249,10 @@ export const INVENTORY_PERMISSIONS = [
 ] as const satisfies readonly Permission[];
 
 /** ⚠️ 08 v1.4.5 S1b-1 (05a v1.0.16): what a device's screen gives everyone who signs in there; read by `SessionDirectory` only. */
-export const SCREEN_PERMISSIONS: Partial<Record<ScreenKey, readonly Permission[]>> = { inventory: INVENTORY_PERMISSIONS };
+export const SCREEN_PERMISSIONS: Partial<Record<ScreenKey, readonly Permission[]>> = {
+  inventory: INVENTORY_PERMISSIONS,
+  suppliers: ['manage-suppliers'], // ⚠️ 14 v0.3 P-43
+};
 
 export const MONEY_PERMISSIONS: readonly Permission[] = [
   'void-item',

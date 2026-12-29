@@ -20,23 +20,37 @@ export function supplierKey(typed: string | null): string | null {
 // 7 or more digits of any script with no letter between them, with the sign and the brackets around them
 const PHONE = /[+(]*\p{Nd}(?:[^\p{L}\p{Nd}]*\p{Nd}){6,}\)*/gu;
 
-/** E6-2: the typed name as it may leave the hub: without a phone number, at most 60 characters, null when nothing is left. */
-export function supplierShown(typed: string | null): string | null {
-  const rest = (typed ?? '').replace(PHONE, ' ').replace(/\s+/gu, ' ').trim();
-  if (!/[\p{L}\p{N}]/u.test(rest)) return null;
-  return [...rest].slice(0, SUPPLIER_SHOWN_MAX).join('').trim();
+/** ⚠️ 14 v0.3 P-34: free text as it may leave the hub: its phone numbers cut, null when nothing is left. */
+export function withoutPhone(text: string | null): string | null {
+  const rest = (text ?? '').replace(PHONE, ' ').replace(/\s+/gu, ' ').trim();
+  return /[\p{L}\p{N}]/u.test(rest) ? rest : null;
 }
 
-/** E6-2: the line before the newest: the latest of the same supplier, else the latest of any other. `earlier` is newest first. */
-export function lineBefore<T extends { supplier: string | null }>(newest: { supplier: string | null }, earlier: Iterable<T>): { line: T; same_supplier: boolean } | null {
+/** E6-2: the typed name as it may leave the hub: without a phone number, at most 60 characters, null when nothing is left. */
+export function supplierShown(typed: string | null): string | null {
+  const rest = withoutPhone(typed);
+  return rest === null ? null : [...rest].slice(0, SUPPLIER_SHOWN_MAX).join('').trim();
+}
+
+interface OfSupplier {
+  supplier: string | null;
+  /** ⚠️ 14 v0.3 P-5: from the list, as the delivery stands now; absent or null = only typed */
+  supplier_id?: string | null;
+}
+
+/** E6-2: the line before the newest: the latest of the same supplier, else the latest of any other. `earlier` is newest first.
+ * ⚠️ 14 v0.3 P-5: two picked from the list are compared by their id; one only typed, by the name. */
+export function lineBefore<T extends OfSupplier>(newest: OfSupplier, earlier: Iterable<T>): { line: T; same_supplier: boolean } | null {
   const key = supplierKey(newest.supplier);
+  const id = newest.supplier_id ?? null;
+  const same = (l: T) => (id !== null && (l.supplier_id ?? null) !== null ? l.supplier_id === id : key !== null && supplierKey(l.supplier) === key);
   let other: T | null = null;
   let seen = 0;
   for (const line of earlier) {
-    if (key !== null && supplierKey(line.supplier) === key) return { line, same_supplier: true };
+    if (same(line)) return { line, same_supplier: true };
     other ??= line;
     seen += 1;
-    if (key === null || seen === DELIVERY_LINES_MAX) break;
+    if ((key === null && id === null) || seen === DELIVERY_LINES_MAX) break;
   }
   return other === null ? null : { line: other, same_supplier: false };
 }

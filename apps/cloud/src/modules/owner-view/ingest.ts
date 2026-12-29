@@ -20,6 +20,7 @@ import { TenantScopedRepository, type TenantContext } from '../../db/tenant-scop
 import type { Clock } from '../../lib/clock.js';
 import { inTransaction } from '../../lib/idempotency.js';
 import type { CloudTestHooks } from '../../server.js';
+import { ingestSuppliers } from '../suppliers/ingest.js';
 
 
 // 07 v0.9.3 §6.2, §7.3 (Y-1): POST /v1/sync/owner-days (contract: OwnerPushRequest / OwnerPushResponse, @pos/events)
@@ -40,7 +41,10 @@ export function registerOwnerDaysIngest(app: FastifyInstance, deps: { pool: pg.P
         if (request.tenant === undefined) throw new DomainError('BRANCH_API_KEY_INVALID');
         const parsed = OwnerPushRequest.safeParse(request.body);
         if (!parsed.success) throw new DomainError('VALIDATION_FAILED', { field: 'body' });
-        return { data: await ingestOwnerDays(deps.pool, deps.clock, request.tenant, parsed.data) };
+        const data = await ingestOwnerDays(deps.pool, deps.clock, request.tenant, parsed.data);
+        // ⚠️ 14 v0.3 P-32: the suppliers' entries apart, after the days; the answer names them only to a hub that sent them
+        if (parsed.data.suppliers === undefined || data.status !== 'ok') return { data };
+        return { data: { ...data, supplier_ack: await ingestSuppliers(deps.pool, deps.clock, request.tenant, parsed.data, request.log) } };
       },
     );
   });

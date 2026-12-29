@@ -1,4 +1,5 @@
 import { selectSnapshotDelivery } from '../delivery-settings/service.js';
+import { selectSnapshotSuppliers } from '../suppliers/repository.js';
 import { BranchConfigSnapshotSchemaV4, InventorySnapshotSchema, SNAPSHOT_SCHEMA_VERSION, type InventorySnapshot } from '@pos/events';
 import type { FastifyBaseLogger } from 'fastify';
 import type pg from 'pg';
@@ -327,6 +328,8 @@ export async function buildSnapshotBody(
   const inventory = await buildInventoryKey(level, branchId);
   // 08c A-2, C11a: names only, archived kept with active: false; one statement. Always sent ([] when none).
   const mealPeople = await selectMealPeople(level);
+  // ⚠️ 14 v0.3 (01a row C-1): the branch's suppliers, never their phone; one statement. Always sent ([] when none).
+  const suppliers = await selectSnapshotSuppliers(level, branchId);
   // ⚠️ 12 v1.3 (01a row A-1): the delivery key, one statement (30); absent when the branch has no delivery config
   const delivery = await selectSnapshotDelivery(level, branchId);
 
@@ -573,6 +576,7 @@ export async function buildSnapshotBody(
     ...(billing !== undefined ? { billing } : {}),
     inventory,
     meal_people: mealPeople,
+    suppliers,
     ...(delivery !== undefined ? { delivery } : {}),
   };
 }

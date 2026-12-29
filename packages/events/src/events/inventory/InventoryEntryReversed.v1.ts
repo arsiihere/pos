@@ -12,6 +12,7 @@ export const InventoryEntryReversedPayload = z
     business_day_id: InventoryId,
     business_date: InventoryBusinessDate,
     note: z.string().min(1).max(200),
+    replaced: z.literal(true).optional(), // ⚠️ 14 v0.3 I-1 (P-10): a correction; its replacement makes the one line
   })
   .strict();
 export type InventoryEntryReversedPayload = z.infer<typeof InventoryEntryReversedPayload>;

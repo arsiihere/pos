@@ -227,6 +227,7 @@ describe('ApprovePairingRequest v2 (05a §6.3)', () => {
       [{ device_type: 'tablet', access: 'everyone', screens: ['pass', 'dine_in'] }, 400, 'VALIDATION_FAILED', { field: 'point_id' }],
       [{ device_type: 'tablet', access: 'everyone', screens: ['dine_in'], point_id: 'P1' }, 400, 'VALIDATION_FAILED', { field: 'point_id' }],
       [{ device_type: 'phone', access: 'listed', staff_ids: ['S_WAIT'], screens: ['cashier'] }, 400, 'VALIDATION_FAILED', { field: 'screens' }],
+      [{ device_type: 'tablet', access: 'everyone', screens: ['dine_in', 'suppliers'] }, 400, 'VALIDATION_FAILED', { field: 'screens' }], // 14 v0.3 P-43
       [{ device_type: 'phone', access: 'listed', staff_ids: ['S_NOBODY'], screens: ['dine_in'] }, 404, 'STAFF_NOT_FOUND', { staff_id: 'S_NOBODY' }],
       [{ device_type: 'tablet', access: 'everyone', screens: ['pass'], point_id: 'P_OLD' }, 404, 'POINT_NOT_FOUND', { point_id: 'P_OLD' }],
       [{ device_type: 'tablet', access: 'everyone', screens: ['pass'], point_id: 'P_NONE' }, 404, 'POINT_NOT_FOUND', { point_id: 'P_NONE' }],
@@ -506,7 +507,12 @@ describe('/admin/approve form (05a §6.3, §8, D-3; plan task 33)', () => {
     const page = await runPage(html, { session, fetch: realFetch(hub, sent) });
     await page.click(page.find('device_type')!.children[1]!);
     // [08d P0.5] seventh screen key (G-2)
-    expect(page.find('screens')!.children.map((el) => el.value)).toEqual(['dine_in', 'takeaway', 'parking', 'cashier', 'pass', 'manager', 'inventory', 'delivery']); // 12 S-1: + delivery
+    const all = ['dine_in', 'takeaway', 'parking', 'cashier', 'pass', 'manager', 'inventory', 'delivery', 'suppliers']; // 12 S-1: + delivery; 14 R-1: + suppliers
+    const offered = () => page.find('screens')!.children.map((el) => el.value);
+    expect(offered()).toEqual(all.slice(0, -1)); // 14 P-43: suppliers only on a listed device
+    await page.click(tile(page, 'access', 'listed'));
+    expect(offered()).toEqual(all);
+    await page.click(tile(page, 'access', 'everyone'));
     // 08 #50 (S1b-3): the line under the screens while Inventory is ticked
     const note = page.find('inventory_note')!;
     const inventory = () => page.click(page.find('screens')!.children.find((el) => el.value === 'inventory')!);

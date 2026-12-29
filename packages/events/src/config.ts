@@ -562,6 +562,11 @@ export const BranchConfigSnapshotSchemaV4 = BranchConfigSnapshotSchemaV4Base.ext
   // ⚠️ Changed by 08c (01a row A-2; 08 C11a; AD-5): the tenant's Meal people, names only (the phone never leaves the
   // cloud); archived people kept with active: false. Optional, elements .passthrough(); absent → an empty list.
   meal_people: z.array(z.object({ meal_person_id: z.string(), name: z.string(), active: z.boolean() }).passthrough()).optional(),
+  // ⚠️ Changed by 14 v0.3 (01a row C-1, P-1): the branch's suppliers, never their phone; null = the owner has not
+  // completed one made at the door (P-2). Optional, elements .passthrough(); absent → only the hub's own.
+  suppliers: z
+    .array(z.object({ supplier_id: z.string(), name: z.string(), cadence: z.string().nullable(), late_after_days: z.number().int().nullable(), active: z.boolean() }).passthrough())
+    .optional(),
   // ⚠️ Changed by 12 v1.3 (01a row A-1): the branch's delivery settings, areas, charge rules and the tenant's charge
   // item; absent = delivery off on this branch
   delivery: SnapshotDeliverySchema.optional(),

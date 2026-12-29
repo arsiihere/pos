@@ -1,4 +1,4 @@
-import { AUDIT_ACTIONS, DomainError, lineShareOf, type AuditMethod, type LineShare } from '@pos/domain';
+import { AUDIT_ACTIONS, DomainError, SUPPLIER_PAYMENT_CATEGORY, SUPPLIER_PAYMENT_NAME, lineShareOf, type AuditMethod, type LineShare } from '@pos/domain';
 import type { BranchConfig } from '@pos/events';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
@@ -277,7 +277,7 @@ function auditLog(ctx: QueryCtx, q: AuditLogQuery): { data: unknown; meta: unkno
   const categoryOf = (row: Row): string | null => {
     if (row.action !== 'petty_cash') return null;
     const id = (JSON.parse(row.detail_json) as { category_id?: unknown }).category_id;
-    return typeof id === 'string' ? (categoryNames.get(id) ?? id) : null;
+    return typeof id === 'string' ? (categoryNames.get(id) ?? (id === SUPPLIER_PAYMENT_CATEGORY ? SUPPLIER_PAYMENT_NAME : id)) : null;
   };
   const modeOf = (row: Row): string | null => {
     if (row.subject_type !== 'bill') return null;

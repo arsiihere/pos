@@ -68,7 +68,7 @@ export function registerOpenBusinessDay(app: FastifyInstance): void {
 }
 
 // S33: a label only, the hub's local date at the open.
-function localDate(ms: number): string {
+export function localDate(ms: number): string {
   const d = new Date(ms);
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }

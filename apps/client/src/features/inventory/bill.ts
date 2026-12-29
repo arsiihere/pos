@@ -135,10 +135,11 @@ function decimal(num: number, den: number): string | null {
 }
 
 /** E5-17, E5-18: a form's rows as the hub has the receipt: the amounts lead; each row knows its old line */
-export function goodsOfReceipt(r: ReceiptWire): { supplier: string; lines: Line[]; total: string; rounded?: string } {
+export function goodsOfReceipt(r: ReceiptWire): { supplier: string; supplier_id?: string; lines: Line[]; total: string; rounded?: string } {
   const sum = r.lines.reduce((s, l) => s + BigInt(l.price_total_minor ?? 0), 0n);
   return {
     supplier: r.supplier ?? '',
+    ...(r.bill?.supplier_id != null && { supplier_id: r.bill.supplier_id }),
     lines: r.lines.map((l) => {
       const qty = decimal(l.qty_num, l.qty_den);
       return {

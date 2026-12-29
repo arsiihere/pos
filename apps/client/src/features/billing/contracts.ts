@@ -460,6 +460,8 @@ export interface ShiftPetty {
   paid_to: string | null;
   advance_staff_name: string | null;
   settled: boolean;
+  /** ⚠️ 14 v0.3 (row M-1): a supplier's payment ('out') or money back ('in'); `can_undo`: by the reader, P-30 */
+  supplier?: { name: string; undone: boolean; undoes_entry_id: string | null; can_undo: boolean };
 }
 
 export interface ShiftHandover {

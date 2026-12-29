@@ -35,9 +35,11 @@ export type FormDay = { id: string; date: string };
  */
 type Sent = { sent?: string | undefined; day?: FormDay | null };
 
+export type Settle = 'later' | 'counter' | 'owner' | 'petty_cash';
+
 export type MoveForm = Sent &
   (
-    | { kind: 'receive'; supplier: string; lines: Line[]; /** ⚠️ 08 v1.4.8 E5-14 (./bill.ts) */ total?: string | undefined; rounded?: string | undefined }
+    | { kind: 'receive'; /** ⚠️ 14 v0.3 P-19: the picked supplier's name; without `supplier_id` what stands in its search box */ supplier: string; supplier_id?: string | undefined; /** paid daily: the preset is the counter */ daily?: boolean | undefined; /** how it is paid, once chosen */ settle?: Settle | undefined; paid_note?: string | undefined; lines: Line[]; /** ⚠️ 08 v1.4.8 E5-14 (./bill.ts) */ total?: string | undefined; rounded?: string | undefined }
     | { kind: 'transfer'; from: string; lines: Line[] }
     | { kind: 'waste'; stage: 'raw' | 'cooked'; line: Line; reason: WasteReason | null; note: string }
   );

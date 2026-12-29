@@ -629,13 +629,13 @@ describe('[05 §6.25 appender] open requests refuse the close; the appender writ
       }
       throw new Error('no rollback');
     };
-    expect(n()).toBe(8); // ⚠️ 05 v1.0.59 QA7-1 (R7-1): 9 → 8 (the open-request list is gone)
+    expect(n()).toBe(9); // ⚠️ 14 v0.3 M-2: 8 → 9, `suppliersReport`; ⚠️ 05 v1.0.59 QA7-1 (R7-1): 9 → 8 (the open-request list is gone)
     openRequests(cashier);
     for (let i = 0; i < 5; i += 1) {
       const { order_id } = takeawayOrder(hub, { prefix: `B${i}` });
       billOrders([order_id]);
     }
-    expect(n()).toBe(8); // ⚠️ 05 v1.0.59 QA7-1 (R7-1): the appender never reads the requests
+    expect(n()).toBe(9); // ⚠️ 05 v1.0.59 QA7-1 (R7-1): the appender never reads the requests
     expect(guardNow().statements + 8).toBeLessThanOrEqual(15); // ⚠️ 05 v1.0.59 QA7-1 (R7-1): guard ≤ 6 + 8; ⚠️ 05 v1.0.72 QA14-12: guard ≤ 7
   });
 });

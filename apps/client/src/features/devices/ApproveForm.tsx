@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { profileForKind, screensOffered, suggestDeviceName, type DeviceType, type ScreenKey } from '@pos/domain';
+import { LISTED_ONLY_SCREENS, profileForKind, screensOffered, suggestDeviceName, type DeviceType, type ScreenKey } from '@pos/domain';
 import type { HubError } from '../../api/hub-admin';
 import { SLOW_AFTER_MS } from '../../components/BusyButton';
 import { t } from '../../i18n';
@@ -103,7 +103,9 @@ export function ProfileFields({
   people: PickPerson[];
   points: PickPoint[];
 }) {
-  const offered = screensOffered(hardware);
+  // ⚠️ 14 v0.3 P-43: some screens are only for a device with its own list of people
+  const only = (a: Profile['access']) => (s: ScreenKey) => a === 'listed' || !LISTED_ONLY_SCREENS.includes(s);
+  const offered = screensOffered(hardware).filter(only(value.access));
   const toggle = <V,>(list: V[], v: V) => (list.includes(v) ? list.filter((x) => x !== v) : [...list, v]);
   return (
     <>
@@ -111,7 +113,7 @@ export function ProfileFields({
         <legend>{t('devices.form.access')}</legend>
         {(['everyone', 'listed'] as const).map((a) => (
           <label key={a}>
-            <input type="radio" name="dv-access" checked={value.access === a} onChange={() => onChange({ ...value, access: a })} />
+            <input type="radio" name="dv-access" checked={value.access === a} onChange={() => onChange({ ...value, access: a, screens: value.screens.filter(only(a)) })} />
             {t(a === 'everyone' ? 'devices.everyone' : 'devices.form.listed')}
           </label>
         ))}

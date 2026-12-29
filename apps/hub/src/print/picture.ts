@@ -1,7 +1,7 @@
 import { readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { createRequire } from 'node:module';
-import { SLIP_PICTURE_WIDTH, slipSvg, type Doc } from '@pos/domain';
+import { SLIP_PICTURE_WIDTH, slipSvg, type Doc, type MeasureUrdu } from '@pos/domain';
 import { appPath } from '../lib/app-path.js';
 import { qrModules } from '../lib/qr.js';
 
@@ -12,8 +12,9 @@ export { qrModules };
 
 interface ResvgLike {
   render(): { width: number; height: number; pixels: Buffer };
+  getBBox(): { x: number; width: number } | undefined;
 }
-type ResvgCtor = new (svg: string, o: { fitTo: { mode: 'width'; value: number }; font: { fontFiles: string[]; loadSystemFonts: false; defaultFontFamily: string }; background: string }) => ResvgLike;
+type ResvgCtor = new (svg: string, o: { fitTo?: { mode: 'width'; value: number }; font: { fontFiles: string[]; loadSystemFonts: false; defaultFontFamily: string }; background?: string }) => ResvgLike;
 
 let resvg: ResvgCtor | null = null;
 let fontFiles: string[] | null = null;
@@ -62,8 +63,25 @@ export function rasterBands(p: { width: number; height: number; bits: Uint8Array
   return Buffer.concat(parts);
 }
 
+const urduInk = new Map<string, { dx: number; width: number }>();
+/** ⚠️ 14 v0.3 P-42 (03c IM-6): the ink of one Urdu word as resvg draws it; about 1 ms, kept. */
+export const measureUrdu: MeasureUrdu = (word, size) => {
+  const key = `${size}:${word}`;
+  let ink = urduInk.get(key);
+  if (ink === undefined) {
+    const { Resvg, fonts } = engine();
+    const text = word.replace(/&/g, '&amp;').replace(/</g, '&lt;');
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="200"><text x="300" y="100" font-family="Noto Nastaliq Urdu" font-weight="700" font-size="${size}">${text}</text></svg>`;
+    const box = new Resvg(svg, { font: { fontFiles: fonts.filter((f) => f.includes('nastaliq')), loadSystemFonts: false, defaultFontFamily: 'Noto Nastaliq Urdu' } }).getBBox();
+    ink = box === undefined ? { dx: 0, width: 0 } : { dx: box.x - 300, width: box.width };
+    if (urduInk.size > 2_000) urduInk.clear();
+    urduInk.set(key, ink);
+  }
+  return ink;
+};
+
 /** IM-1: the picture slip's raster bands (no JOB_START, feed or cut: the encoder adds them). */
 export function pictureBytes(doc: Doc): Buffer {
-  const { svg } = slipSvg(doc, qrModules);
+  const { svg } = slipSvg(doc, qrModules, measureUrdu);
   return rasterBands(renderPicture(svg));
 }

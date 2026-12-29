@@ -1,4 +1,4 @@
-import { adminEndedLine, adminIdleNote, deviceKindLine, SCREEN_KEYS, screenLabelKey, screensOffered } from '@pos/domain';
+import { adminEndedLine, adminIdleNote, deviceKindLine, SCREEN_KEYS, screenLabelKey, screensOffered, LISTED_ONLY_SCREENS } from '@pos/domain';
 import { encodeCrockford128 } from '../auth/pair-page.js';
 import { signInClient } from '../auth/signin-client.js';
 import { globalStateClient } from '../lib/global-state.js';
@@ -29,6 +29,7 @@ ${deviceKindLine.toString()}
 ${clientPrelude()}
 ${globalStateClient()}
 ${signInClient()}
+const LISTED_ONLY = ${scriptJson(LISTED_ONLY_SCREENS)};
 const ctx = ${scriptJson({ ...ctx, offered: ctx.offered ?? { cashier_kiosk: screensOffered('cashier_kiosk'), tablet: screensOffered('tablet'), phone: screensOffered('phone') } })};
 const screen = document.getElementById('screen');
 const KDS_SILENT_MS = 120000; // Q8: a kitchen screen unseen for 2 min gets a warning
@@ -1394,12 +1395,12 @@ function editView() {
     opt.type = 'button';
     opt.value = value;
     opt.setAttribute('aria-pressed', String(e.access === value));
-    opt.addEventListener('click', () => { e.access = value; if (value === 'everyone') e.staffIds = []; paint(); });
+    opt.addEventListener('click', () => { e.access = value; if (value === 'everyone') { e.staffIds = []; e.screens = e.screens.filter((key) => !LISTED_ONLY.includes(key)); } paint(); });
     seg.appendChild(opt);
   }
   form.appendChild(field('approve.access_label', seg));
   if (e.access === 'listed') form.appendChild(field('approve.people_label', tiles('edit_people', staff.map((p) => [p.staff_id, p.display_name]), (id) => e.staffIds.includes(id), (id) => { e.staffIds = toggle(e.staffIds, id); })));
-  const offered = ctx.offered[d.device_type] || [];
+  const offered = (ctx.offered[d.device_type] || []).filter((key) => e.access === 'listed' || !LISTED_ONLY.includes(key)); // 14 v0.3 P-43
   form.appendChild(field('approve.screens_label', tiles('edit_screens', offered.map((key) => [key, t(SCREEN_KEY[key])]), (key) => e.screens.includes(key), (key) => { e.screens = toggle(e.screens, key); if (!e.screens.includes('pass')) e.pointId = null; })));
   if (e.screens.includes('inventory')) {
     const note = node('div', 'pos-banner pos-banner--info'); // the line alone, no icon (picture 10)

@@ -286,10 +286,10 @@ describe('[08 #74] the amount of a delivery, added later', () => {
     const body = { event_id: r, seen_price_event_id: null, lines: [{ line_no: 1, price_total_minor: '100000' }], bill_total_minor: '250000' };
     const send = (note: string) => post(kit!.hub, kit!.manager, 'price-receipt', 'PriceReceipt', { ...body, note }, 'bill-twice');
     const first = ok(await send('one'));
-    expect(meter.handler).toBe(3 + 2);
+    expect(meter.handler).toBe(3 + 2 + 1); // ⚠️ 14 v0.3 P-15: + its bill, on the first amount
     const projections = db().prepare('SELECT COUNT(*) FROM projection_checkpoints').pluck().get() as number;
     // seq, event, checkpoints; the bill, the line, the history, and per item its steps (2) and its cost
-    expect(meter.folds).toBe(1 + 1 + projections + 1 + 1 + 1 + 3);
+    expect(meter.folds).toBe(1 + 1 + projections + 1 + 1 + 1 + 3 + 2); // ⚠️ 14 v0.3: + its bill in the suppliers projection, read and written
     expect(ok(await send('two')).result).toEqual(first.result);
     expect(db().prepare("SELECT COUNT(*) FROM events WHERE event_type = 'ReceiptPriced'").pluck().get()).toBe(1);
   });
@@ -444,14 +444,14 @@ describe('[08 #78] GET /queries/receipts', () => {
     expect(await receipts()).toEqual({ total: 0, receipts: [], next_cursor: null });
   });
 
-  it('403 without the five; 3 statements for one receipt and for fifty', async () => {
+  it('403 without the five; 6 statements for one receipt and for fifty (⚠️ 14 v0.3 I-2: + the bills, the lines of their suppliers, the names)', async () => {
     await start();
     expect((await read('/queries/receipts', kit!.cashier)).status).toBe(403);
     await receive([{ id: 'MEAT', qty: 1_000 }]);
     const few = await read<ReceiptsResponse>('/queries/receipts?limit=50');
     for (let i = 1; i < 50; i += 1) await receive([{ id: 'MEAT', qty: 1_000 }, { id: 'SALT', qty: 1_000 }]);
     const many = await read<ReceiptsResponse>('/queries/receipts?limit=50');
-    expect([few.data.receipts.length, few.statements, many.data.receipts.length, many.statements]).toEqual([1, 3, 50, 3]);
+    expect([few.data.receipts.length, few.statements, many.data.receipts.length, many.statements]).toEqual([1, 6, 50, 6]);
   });
 });
 

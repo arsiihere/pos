@@ -161,7 +161,7 @@ describe('[08d #14] ReverseInventoryEntry — the typo fixed on its own day', ()
     const original = movesOf(receipt);
     expect(original).toHaveLength(1);
     expect(rev).toMatchObject({ event_type: 'InventoryEntryReversed', stream_type: 'inventory', stream_id: (db().prepare('SELECT stream_id FROM events WHERE event_id = ?').pluck().get(receipt) as string), actor_id: kit.storeKeeper.staffId });
-    expect(rev!.payload).toEqual({ reversed_event_id: receipt, reversed_event_type: 'GoodsReceived', business_day_id: closed.business_day_id, business_date: closed.business_date, note: 'kg for g' });
+    expect(rev!.payload).toEqual({ reversed_event_id: receipt, reversed_event_type: 'GoodsReceived', business_day_id: closed.business_day_id, business_date: closed.business_date, note: 'kg for g', replaced: true });
     const grn_id = (r.result as { replacement_ref: { grn_id: string } }).replacement_ref.grn_id;
     expect(rep).toMatchObject({ event_type: 'GoodsReceived', stream_id: `grn:${grn_id}` });
     expect(rep!.payload).toEqual({
@@ -170,6 +170,7 @@ describe('[08d #14] ReverseInventoryEntry — the typo fixed on its own day', ()
       business_date: closed.business_date,
       mode: 'quick_receive',
       replaces_event_id: receipt,
+      supplier_id: null, // ⚠️ 14 v0.3 P-10: as it stands
       lines: [{ line_no: 1, stock_item_id: SX.beef, stock_unit: 'g', unit_name: 'kg', qty_num: 185, qty_den: 10, conv_num: 1000, conv_den: 1, qty_stock_units: 18_500, price_total_minor: '2960000' }],
     });
     // the reversed line is absent; yesterday's received = 20 000 + 18 500; the replacement keeps the original's place
@@ -200,35 +201,37 @@ describe('[08d #14] ReverseInventoryEntry — the typo fixed on its own day', ()
     const meter = meterReverse();
     const checkpoints = db().prepare("SELECT COUNT(*) FROM projection_checkpoints WHERE branch_id = 'branch-1'").pluck().get() as number;
     const writer = (events: number, applies: number) => 1 + events + checkpoints + applies;
+    // ⚠️ 14 v0.3 P-10: + 1 read of its bill in the handler; the suppliers projection reads and writes it (2)
+    const BILL = 2;
     const sum = (a: Array<{ statements: number }>) => a.reduce((s, x) => s + x.statements, 0);
 
     // one item reversed, the same item replaced
     ok(await receive(kit.storeKeeper, [kg(SX.beef, 2)]));
     ok(await reverse(kit.storeKeeper, { event_id: lastEventId('GoodsReceived'), note: 'x', replacement: { lines: [kg(SX.beef, 3)] } }));
     expect({ handler: meter.handler, applies: meter.applies, append: meter.append }).toEqual({
-      handler: 4 + 2 * 1, // ⚠️ 08 v1.4.8 E5-4: + the last deliveries, with a replacement; each apply + the receipt row (E5-6)
+      handler: 4 + 2 * 1 + 1, // ⚠️ 08 v1.4.8 E5-4: + the last deliveries, with a replacement; each apply + the receipt row (E5-6)
       applies: [
         { event_type: 'InventoryEntryReversed', statements: 1 + 1 + 1 + 1 + 3 * 1 },
         { event_type: 'GoodsReceived', statements: 1 + 1 + 1 + 1 + 3 * 1 },
       ],
-      append: writer(2, 14),
+      append: writer(2, 14 + BILL),
     });
 
     // two items reversed, two replaced
     ok(await receive(kit.storeKeeper, [kg(SX.beef, 2), kg(SX.ghee, 2)]));
     ok(await reverse(kit.storeKeeper, { event_id: lastEventId('GoodsReceived'), note: 'x', replacement: { lines: [kg(SX.beef, 1), kg(SX.ghee, 1)] } }));
-    expect({ handler: meter.handler, applies: meter.applies.map((a) => a.statements) }).toEqual({ handler: 4 + 2 * 2, applies: [1 + 1 + 1 + 1 + 3 * 2, 1 + 1 + 2 + 1 + 3 * 2] });
-    expect(meter.append).toBe(writer(2, sum(meter.applies)));
+    expect({ handler: meter.handler, applies: meter.applies.map((a) => a.statements) }).toEqual({ handler: 4 + 2 * 2 + 1, applies: [1 + 1 + 1 + 1 + 3 * 2, 1 + 1 + 2 + 1 + 3 * 2] });
+    expect(meter.append).toBe(writer(2, sum(meter.applies) + BILL));
 
     // two items reversed, no replacement: each reversed item's todays_cost reads its history (Dp-13, counted)
     ok(await receive(kit.storeKeeper, [kg(SX.beef, 2), kg(SX.ghee, 2)]));
     ok(await reverse(kit.storeKeeper, { event_id: lastEventId('GoodsReceived'), note: 'x' }));
-    expect({ handler: meter.handler, applies: meter.applies.map((a) => a.statements), append: meter.append }).toEqual({ handler: 3 + 2 * 2, applies: [1 + 1 + 1 + 1 + 3 * 2], append: writer(1, 10) });
+    expect({ handler: meter.handler, applies: meter.applies.map((a) => a.statements), append: meter.append }).toEqual({ handler: 3 + 2 * 2 + 1, applies: [1 + 1 + 1 + 1 + 3 * 2], append: writer(1, 10 + BILL) });
 
     // two reversed, one of them replaced, plus a new item: affected = reversed ∪ replacement = 3
     ok(await receive(kit.storeKeeper, [kg(SX.beef, 2), kg(SX.ghee, 2)]));
     ok(await reverse(kit.storeKeeper, { event_id: lastEventId('GoodsReceived'), note: 'x', replacement: { lines: [kg(SX.beef, 1), { stock_item_id: SX.anday, unit_name: 'darjan', qty_num: 1 }] } }));
-    expect({ handler: meter.handler, applies: meter.applies.map((a) => a.statements) }).toEqual({ handler: 4 + 2 * 3, applies: [1 + 1 + 1 + 1 + 3 * 2, 1 + 1 + 2 + 1 + 3 * 2] });
+    expect({ handler: meter.handler, applies: meter.applies.map((a) => a.statements) }).toEqual({ handler: 4 + 2 * 3 + 1, applies: [1 + 1 + 1 + 1 + 3 * 2, 1 + 1 + 2 + 1 + 3 * 2] });
     expect(meter.calls).toBe(4);
   });
 });
