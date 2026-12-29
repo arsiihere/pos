@@ -67,6 +67,7 @@ Not checked before QA: print on real paper, `test:perf` (pilot PC only), the own
   - P7-26 On a phone the Cash desk's column scrolls, so the suppliers to pay can be reached and paid (P-21, picture 41). MINOR.
   - P7-27 No shift open: the refusal is in the page's language and about money given out (same cause as P7-15). MINOR.
 - **Tested by QA on `75dd29480`, 2026-12-29** (both pushes and P-47): **P7-01 to P7-27 all CLOSED**, none reopened, D-10 among them. No decision open. Two new, both class A, MINOR:
+- **Under test since 2026-12-29: `f9a078a9a`** (the third push); the kit's data was reset and agrees with the fixer's own paper (182 of 182). Open: P7-28 and P7-29, READY-TO-RETEST; then QA's last full round.
 - **Third push of fixes, 2026-12-29:**
   - P7-28 A supplier's payment names the supplier and the amount in the inbox too: the open request, the answered one, and the answer that comes back to who asked; English and Urdu. MINOR. **For the lead:** the row of `GET /queries/alerts-inbox` (01d §6.7) gains the optional `money` that `requests-to-answer` already has, only on a supplier's payment and its `request_result`, only on a signed-in card. Read then, never stored (P-24); no event, no error code, still 2 statements.
   - P7-29 On a phone the buttons of an opened line stand two in a row, the words inside them (picture 37), both languages. MINOR.
