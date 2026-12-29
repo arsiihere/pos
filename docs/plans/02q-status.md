@@ -57,8 +57,15 @@ Method: `docs/plans/02q-loop.md`. The lead writes this file until `READY FOR QA`
 | P5-32 | A, minor | The only dish sold out: a dead button | CLOSED at `c5af038cf207` |
 | P5-33 | A, **major** | One guest sends: the open dish of every other guest is thrown away | CLOSED at `d9a1827708e9` |
 | P5-34 | A, minor | A price changes: the total under it stays old | CLOSED at `15484f6ae1eb` |
-| P5-35 | A, **major** | A second tap where a dish was tapped away adds one more of the next dish | fixed in build 5, waits for QA |
-| P5-36 | A, minor | A changed switch does not reach a phone with an empty cart; an open cart keeps the total of the old tax | fixed in build 5, waits for QA |
+| P5-35 | A, **major** | A second tap where a dish was tapped away adds one more of the next dish | CLOSED at `e0826a30e1f0` |
+| P5-36 | A, minor | A changed switch does not reach a phone with an empty cart; an open cart keeps the total of the old tax | CLOSED at `e0826a30e1f0` |
+| P5-37 | A, minor | Rounding "none": cart and popup say 483.20, the phone's bill and the desk 483 (05 R5-17: screens say whole rupees) | fixed in build 6, waits for QA |
+| P5-38 | A, **major, an allergy** | Kitchen screen: a note under the Start button | LATER (`main`'s); **for the lead, below** |
+
+**FOR THE LEAD, P5-38 (major, `main`'s, please decide): on a full kitchen screen a note, also "Nut allergy", lies under the Start button and cannot be read.** Seen by QA at `e0826a30e1f0` with a guest's fish, two extras and "Nut allergy". 02q changed none of the sheets that make it. Reproduced in Chromium (1316x898) with the sheets of `origin/main` alone: a staff order with three options and a note is right with 2 cards on the screen and covered with 16.
+- Cause: 03b KQ28-2 wants a card never shorter than its content, by `grid-auto-rows: minmax(var(--card-h), auto)` (`kds-03-additions.css`). A grid lets such rows grow only while it has room left; once the cards fill the screen every row stays at the least height, and the note runs over the buttons. The e2e of KQ28-2 has few cards, so it is green.
+- 02q's part: its line "ABOUT 1 KG" pushes the note one line further down, so a guest's weighed dish meets it with fewer options.
+- A repair that holds in the same trial, for the staff's and the guest's card: `grid-auto-rows: max-content` on `.kcards--fixed`, `min-height: var(--card-h)` on its cards. It changes what `css-qa28.test.ts` pins, so I did not touch it: by your rule a fault of `main` is repaired here only when money is wrong. Say so if you want it here, as it is about an allergy. The paper slip has the note, whole.
 
 **For the lead to know, no question:** P5-28: no row says what the phone's Back does. It now closes what lies on top (dish, popup, bill); from the menu it leaves as before. Nothing else of the page's address or history changed. P5-33: the five seconds of §3.5 lie over the page on every phone, and "Order received" names who sent it.
 
