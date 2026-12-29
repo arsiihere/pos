@@ -1,6 +1,7 @@
 import { join } from 'node:path';
 import { DomainError, GUEST_ACTOR_ID } from '@pos/domain';
 import { openDayStartMs, type EngineState } from '@pos/engine';
+import { BillPdfs } from './bill-pdf.js';
 import { itemMinutes } from './item-time.js';
 import { mostOrdered, specialsNow, unitsToday } from './today.js';
 import { tableQrOf, type BranchConfig, type GuestsNow, type GuestBillAskedPayload, type PosEvent, type SnapshotTableQr } from '@pos/events';
@@ -493,6 +494,21 @@ export class GuestService {
     const bills = guestBills({ db, config, directory: this.directory(), openDay: this.state.business_day?.business_date ?? null, now: this.now }, visit, { projected, nameOf: (id) => this.nameOfFormer(id) });
     const { currency, exponent } = this.menu().menu.prices;
     return { bills, prices: { currency, exponent } };
+  }
+
+  private readonly pdfs = new BillPdfs();
+  /** §3.12: a page for each of the party's bills; null = there is none yet */
+  billPdf(w: Who): Promise<Buffer> | null {
+    const { bills, prices } = this.bill(w);
+    if (bills.length === 0) return null;
+    const { receipt } = hubBilling(this.config()).settings;
+    return this.pdfs.of(bills, {
+      name: (this.deps.config.provisioned?.branch_name ?? '').trim(),
+      lines: [receipt.address, receipt.phone].flatMap((x) => (x == null || x.trim() === '' ? [] : [x.trim()])),
+      table: `Table ${this.nameOfTable(w.visit.table_id)}`,
+      at: new Date(this.now + hubTime(this.deps.clock).utc_offset_ms).toISOString().slice(0, 16).replace('T', ' '),
+      ...prices,
+    });
   }
 
   /** B-4. A scan never fails because of it. */

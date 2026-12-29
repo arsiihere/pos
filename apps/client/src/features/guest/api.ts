@@ -185,6 +185,8 @@ export const guestApi = {
   /** G-4: only a count; nothing waits for it */
   suggestionShown: (token: string, from_item_id: string, item_id: string) => void send('POST', '/suggestion-shown', token, { from_item_id, item_id }).catch(() => undefined),
   bill: (token: string) => data<Bills>(send('GET', '/bill', token)),
+  /** §3.12 */
+  billPdf: async (token: string): Promise<Blob> => (await send('GET', '/bill.pdf', token)).blob(),
   undo: (token: string, send_id: string) => data<{ undone: boolean; state: 'undone' | 'sent' | 'not_sent' | 'unknown' }>(send('POST', '/undo', token, { send_id })),
   /** A lost answer is asked again with the same op_id: the hub does it once (C-2). */
   async cart(token: string, op: CartOp): Promise<{ version: number; lines: ViewLine[] }> {

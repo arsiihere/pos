@@ -28,6 +28,8 @@ export interface GuestBill {
   sums: Array<{ mode_id: string | null; name: string | null } & GuestSum>;
   /** after Paid, the numbers of its invoices */
   invoices: string[];
+  /** their fiscal numbers, where the authority has given one */
+  fiscal: string[];
   /** §3.8 */
   by_name: GuestByName | null;
 }
@@ -104,6 +106,7 @@ export function guestBillOf(v: BillView, modes: ReadonlyArray<{ mode_id: string;
     lines: [...lines.values()],
     sums: paid ? [{ mode_id: null, name: null, ...sumOf(v.summary, v, 'cash') }] : modes.flatMap((m) => (v.summary_by_mode[m.mode_id] === undefined ? [] : [{ mode_id: m.mode_id, name: m.name, ...sumOf(v.summary_by_mode[m.mode_id]!, v, m.payment_class) }])),
     invoices: v.splits.flatMap((s) => (s.invoice === null ? [] : [s.invoice.invoice_ref])),
+    fiscal: v.splits.flatMap((s) => (s.invoice?.fiscal_number == null ? [] : [s.invoice.fiscal_number])),
     by_name,
   };
 }

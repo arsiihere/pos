@@ -258,7 +258,38 @@ function BillPages({ t, token, version, chosen, gone, off, children }: { t: T; t
       {problem !== null && <p className="gq__note" role="alert">{t(problem)}</p>}
       {bills.bills.length === 0 && <p>{t('no_bill')}</p>}
       {bills.bills.map((b, i) => <BillPage key={i} t={t} bill={b} prices={bills.prices} chosen={chosen} />)}
+      {bills.bills.length > 0 && <Keep t={t} token={token} />}
       {children?.(bills.bills.find((b) => b.state === 'open') ?? null, bills.prices)}
+    </>
+  );
+}
+
+/** §3.12: fetched with the token and then handed to the phone as a file */
+function Keep({ t, token }: { t: T; token: string }) {
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<Key | null>(null);
+  const keep = async () => {
+    setBusy(true);
+    setProblem(null);
+    try {
+      const url = URL.createObjectURL(await guestApi.billPdf(token));
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'bill.pdf';
+      document.body.append(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    } catch (err) {
+      setProblem(wordOf(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <>
+      <button type="button" className="gq__wide" disabled={busy} onClick={() => void keep()}>{t('keep_bill')}</button>
+      {problem !== null && <p className="gq__note" role="alert">{t(problem)}</p>}
     </>
   );
 }

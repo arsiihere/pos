@@ -426,7 +426,7 @@ describe('02q T-12, M-4: the bill on the phone', () => {
     await payAll(seating_id);
     const { data } = await bill(ali);
     expect([...new Set(keysOf(data))].sort()).toEqual(
-      ['amount_minor', 'bills', 'by_name', 'currency', 'exponent', 'included', 'invoices', 'kind', 'left_minor', 'lines', 'minor', 'mode_id', 'modes', 'name', 'options', 'paid_minor', 'prices', 'quantity', 'rate_bp', 'returned_minor', 'returned_units', 'rows', 'sale_unit', 'state', 'sums', 'total_minor', 'units'].sort(),
+      ['amount_minor', 'bills', 'by_name', 'currency', 'exponent', 'fiscal', 'included', 'invoices', 'kind', 'left_minor', 'lines', 'minor', 'mode_id', 'modes', 'name', 'options', 'paid_minor', 'prices', 'quantity', 'rate_bp', 'returned_minor', 'returned_units', 'rows', 'sale_unit', 'state', 'sums', 'total_minor', 'units'].sort(),
     );
     const text = JSON.stringify(data);
     for (const s of hub.deps.db.prepare('SELECT * FROM staff_names').all() as Array<Record<string, string>>) for (const v of Object.values(s)) if (typeof v === 'string' && v.length > 2) expect(text).not.toContain(v);
@@ -456,6 +456,19 @@ describe('02q T-12, M-4: the bill on the phone', () => {
     const one = hub.deps.db.prepare('SELECT order_id, order_item_id FROM order_lines ORDER BY rowid LIMIT 1 OFFSET 1').get() as { order_id: string; order_item_id: string };
     ok(await post(hub, manager, 'remove-items', 'RemoveItems', { order_id: one.order_id, seating_id, lines: [{ order_item_id: one.order_item_id, units: 1 }] }));
     expect(await names(), 'a dish was taken off').toBeNull();
+  });
+
+  it('[02q §3.12] to keep: a page for each bill; provisional until it is paid, then a copy with its number; nothing of the staff; no token, no bill', async () => {
+    const get = (token?: string) => door.inject({ url: '/g/v1/bill.pdf', remoteAddress: '10.2.0.1', headers: { host: HOST, ...(token === undefined ? {} : { authorization: `Bearer ${token}` }) } });
+    const empty = await enter('Sara');
+    expect((await get(empty)).statusCode).toBe(404);
+    const ali = await ordered();
+    const res = await get(ali);
+    expect([res.statusCode, res.headers['content-type'], res.headers['cache-control'], res.rawPayload.toString('latin1', 0, 8)]).toEqual([200, 'application/pdf', 'no-store', '%PDF-1.4']);
+    expect(res.rawPayload.toString('latin1')).toContain('/Count 1 ');
+    expect((await get()).statusCode).toBe(401);
+    setConfig(menu({ show_bill: false }));
+    expect((await get(ali)).statusCode, 'the owner shows no bill').toBe(409);
   });
 
   it('paid: as it was paid, with its invoice number, for two hours after Clean; then no more', async () => {

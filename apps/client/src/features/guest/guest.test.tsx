@@ -382,6 +382,25 @@ describe('02q §8.1: at the table', () => {
     expect([...names.querySelectorAll('p')].map((p) => p.textContent!.replace(/[\u2066-\u2069]/g, ''))).toEqual(['added by Ali2,000', 'added by Sara300', 'By the order taker100', 'Dishes only. Tax and service are for the whole table.']);
   });
 
+  it('[02q §3.12] the bill to keep comes with the token, never by an address', async () => {
+    const made: Blob[] = [];
+    vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: (b: Blob) => (made.push(b), 'blob:x'), revokeObjectURL: () => undefined }));
+    answers['GET /bill.pdf'] = () => new Response('%PDF', { status: 200, headers: { 'content-type': 'application/pdf' } });
+    await seated();
+    await lines[0]!.say('view', view({ version: 6, rounds: [round] }));
+    await tap('Our table');
+    await tap('See the bill, or ask for it');
+    await read();
+    const saved: string[] = [];
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) { saved.push(this.download); });
+    await tap('Keep the bill (PDF)');
+    expect([calls.at(-1)!.path, calls.at(-1)!.token, saved, made.length]).toEqual(['/bill.pdf', 'Bearer TOK', ['bill.pdf'], 1]);
+    answers['GET /bill.pdf'] = () => Promise.reject(new TypeError('network'));
+    await tap('Keep the bill (PDF)');
+    expect(dom.text()).toContain('No connection');
+    vi.restoreAllMocks();
+  });
+
   it('a lost answer is asked again with the same op_id', async () => {
     await seated();
     let n = 0;

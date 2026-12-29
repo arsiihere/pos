@@ -245,6 +245,15 @@ export function buildGuestDoor(o: GuestDoorOptions): FastifyInstance {
     return { data: service.bill(w) };
   });
 
+  // §3.12: the same, to keep. The page fetches it with its token, so no address opens a bill
+  app.get('/g/v1/bill.pdf', async (request, reply) => {
+    const w = tapping(request);
+    service.allow(w.visit, 'bill');
+    const pdf = service.billPdf(w);
+    if (pdf === null) throw new DomainError('ROUTE_NOT_FOUND');
+    return reply.header('cache-control', 'no-store').header('x-content-type-options', 'nosniff').type('application/pdf').send(await pdf);
+  });
+
   let packed: { etag: string; plain: Buffer; gzip: Buffer } | null = null;
   app.get('/g/v1/menu', async (request, reply) => {
     service.allow(who(request).visit, 'menu');
