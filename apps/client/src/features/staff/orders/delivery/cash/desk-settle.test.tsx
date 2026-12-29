@@ -24,8 +24,8 @@ const faisal: RiderCash = {
   out_now: 0,
   phone_has_trip: false,
   deliveries: [
-    { order_id: 'O3', trip_id: 'T1', rider_said: null, bill_id: null, token_label: 'D3', state: 'delivered', door_dues: [{ mode_ids: ['jazz'], due_minor: 132_000 }], area_name: 'Garden Block', paid: false, cash_due_minor: 132_000, delivered_at: NOW - 30 * MIN },
-    { order_id: 'O5', trip_id: 'T1', rider_said: null, bill_id: 'B5', token_label: 'D5', state: 'delivered', door_dues: [], area_name: 'University Road', paid: true, cash_due_minor: 0, delivered_at: NOW - 20 * MIN },
+    { order_id: 'O3', trip_id: 'T1', rider_said: null, extra_minor: 0, door_payments: [], bill_id: null, token_label: 'D3', state: 'delivered', door_dues: [{ mode_ids: ['jazz'], due_minor: 132_000 }], area_name: 'Garden Block', paid: false, cash_due_minor: 132_000, delivered_at: NOW - 30 * MIN },
+    { order_id: 'O5', trip_id: 'T1', rider_said: null, extra_minor: 0, door_payments: [], bill_id: 'B5', token_label: 'D5', state: 'delivered', door_dues: [], area_name: 'University Road', paid: true, cash_due_minor: 0, delivered_at: NOW - 20 * MIN },
   ],
   came_back: [],
   floats: [{ trip_id: 'T1', float_minor: 200_000, dispatched_at: NOW - 70 * MIN }],
@@ -59,6 +59,7 @@ function harness(o: { command?: (type: string, p: Record<string, unknown>) => un
         if (path === '/queries/fiscal-status') return o.finalChoice === undefined ? { ok: false, error: { kind: 'api', status: 404, code: 'NOT_FOUND', details: {} } } : { ok: true, data: { final_choice: o.finalChoice } };
         return { ok: true, data: { riders: typeof o.riders === 'function' ? o.riders() : (o.riders ?? [faisal]) } };
       },
+      doorPhoto: async () => null, // 12r v0.10 §6.5
       command: async (type: string, payload: Record<string, unknown>) => {
         commands.push({ type, payload });
         return o.command?.(type, payload) ?? { ok: true, data: { settlement_id: payload['settlement_id'], short_minor: 0, extra_minor: 0 } };
@@ -524,5 +525,210 @@ describe('[12r RC-5] Delivered or Came back?', () => {
     await open(harness({ riders: [out()], allowed: (p) => p !== 'dispatch-delivery' }));
     expect((q('[data-settle-stop="came_back"]') as HTMLButtonElement).disabled).toBe(true);
     expect((q('[data-settle-stop="delivered"]') as HTMLButtonElement).disabled).toBe(false);
+  });
+});
+
+// ⚠️ 12r v0.10 §3.7 DP-5, DP-9, DP-14, DP-16 (12r-plan 3.10; frames SettleDoor, DoorCheck, ExtraFor)
+describe('[12r 3.10] payments taken at the door', () => {
+  type Door = RiderCash['deliveries'][number]['door_payments'][number];
+  const pay = (o: Partial<Door> = {}): Door => ({ door_payment_id: 'P1', trip_id: 'T1', state: 'live', mode_id: 'jazz', shown_minor: 120_000, reference: '0412', has_photo: true, ...o });
+  /** D3 (cash 1,320, JazzCash 1,200) with a payment; D5 is paid; no change money */
+  const rider = (o: Partial<RiderCash['deliveries'][number]> = {}, r: Partial<RiderCash> = {}): RiderCash => ({
+    ...faisal,
+    floats: [],
+    deliveries: [{ ...faisal.deliveries[0]!, door_dues: [{ mode_ids: ['jazz'], due_minor: 120_000 }, { mode_ids: ['cash'], due_minor: 132_000 }], door_payments: [pay()], ...o }, faisal.deliveries[1]!],
+    ...r,
+  });
+  const act_ = (what: string) => click(`[data-settle-row="O3"] [data-door-act="${what}"]`);
+  const should = () => q('[data-settle-should]')!.textContent;
+  const body = (h: ReturnType<typeof harness>) => h.commands.find((c) => c.type === 'SettleRider')!.payload;
+
+  it.each(['en', 'ur'] as const)('(%s) the settle stops at "First check D3"; It is there → number and amount are filled in from the phone → Checked → #8', async (lang) => {
+    const h = harness({ riders: [rider()] });
+    await open(h);
+    act(() => setLanguage(lang));
+    expect(q('[data-settle-go]')!.textContent).toContain('D3');
+    expect(goOff()).toBe('true');
+    expect(q('[data-door-payment="P1"]')!.textContent).toContain('0412');
+    await act_('there');
+    expect([...document.querySelectorAll('[data-door-mode]')].map((x) => x.getAttribute('data-door-mode'))).toEqual(['jazz']); // never cash
+    expect((q('[data-door-ref]') as HTMLInputElement).value).toBe('0412');
+    expect((q('[data-door-seen]') as HTMLInputElement).value).toBe('1200');
+    setInput(q('[data-door-ref]')!, ' 0412 7788 ');
+    await click('[data-door-checked]');
+    expect(q('[data-settle-row="O3"]')!.textContent).toContain(t('ds.door.again'));
+    expect(q('[data-door="ticked"]')!.textContent).toContain('0412 7788');
+    expect(should()).toContain('Rs 0');
+    await click('[data-settle-go]');
+    expect(body(h)).toMatchObject({ order_ids: ['O3', 'O5'], given_minor: 0, door_payments_seen: ['P1'], door_paid: [{ order_id: 'O3', mode_id: 'jazz', reference: '0412 7788', door_payment_id: 'P1', seen_minor: 120_000 }] });
+  });
+
+  it('too little in the account cannot be checked, and it says by how much; without a number neither', async () => {
+    await open(harness({ riders: [rider({ door_payments: [pay({ reference: null })] })] }));
+    await act_('there');
+    const off = () => q('[data-door-checked]')!.getAttribute('aria-disabled');
+    expect(off()).toBe('true');
+    setInput(q('[data-door-ref]')!, '55');
+    expect(off()).toBe('false');
+    setInput(q('[data-door-seen]')!, '1190');
+    expect(off()).toBe('true');
+    expect(q('[data-door-low]')!.textContent).toBe('Rs 10 too little');
+    await click('[data-door-back]');
+    expect(q('[data-door="open"]')).not.toBeNull();
+  });
+
+  it('Not there → he brings the cash price; Check again takes it back', async () => {
+    const h = harness({ riders: [rider()] });
+    await open(h);
+    await act_('not_there');
+    expect(q('[data-door-not-there]')!.textContent).toBe('JazzCash was not there: Faisal brings cash');
+    expect(should()).toContain('1,320');
+    await click('[data-door-again]');
+    expect(q('[data-door-act="there"]')).not.toBeNull();
+    await act_('not_there');
+    typeAmount('1320');
+    await click('[data-settle-go]');
+    expect(body(h)).toMatchObject({ given_minor: 132_000, door_payments_seen: ['P1'] });
+    expect(body(h)).not.toHaveProperty('door_paid');
+  });
+
+  it('Check later leaves it out; one still OUT is marked Delivered (#3) first, once', async () => {
+    let refuse = true;
+    const h = harness({ riders: [rider({ state: 'out', delivered_at: null }, { floats: faisal.floats })], command: (type) => (type === 'SettleRider' && refuse ? { ok: false, error: { kind: 'network' } } : { ok: true, data: { short_minor: 0 } }) });
+    await open(h);
+    expect(q('[data-door]')).toBeNull(); // first: delivered or came back
+    await click('[data-settle-stop="delivered"]');
+    await act_('later');
+    typeAmount('2000');
+    await click('[data-settle-go]');
+    refuse = false;
+    await click('[data-settle-go]');
+    expect(h.commands.map((c) => c.type)).toEqual(['MarkDeliveryDelivered', 'SettleRider', 'SettleRider']);
+    expect(h.commands[0]!.payload).toEqual({ order_id: 'O3', trip_id: 'T1' });
+    expect(body(h)).toMatchObject({ order_ids: ['O5'], given_minor: 200_000 });
+  });
+
+  it('an earlier trip of a rider who said nothing: "Did Faisal take cash for D3?"; No → ticked; Yes → his cash', async () => {
+    const h = harness({ riders: [rider({ door_payments: [pay({ trip_id: 'T0', state: 'unmatched' })] })] });
+    await open(h);
+    const ask = async () => {
+      await act_('there');
+      await click('[data-door-checked]');
+    };
+    await ask();
+    expect(q('[data-door-cash]')!.textContent).toContain('Did Faisal take cash for D3?');
+    expect(goOff()).toBe('true');
+    await click('[data-door-cash-yes]');
+    expect(should()).toContain('1,320');
+    await click('[data-door-again]');
+    await ask();
+    await click('[data-door-cash-no]');
+    expect(q('[data-door-cash]')).toBeNull();
+    await click('[data-settle-go]');
+    expect(body(h)).toMatchObject({ door_paid: [{ order_id: 'O3', door_payment_id: 'P1', rider_took_cash: false }] });
+  });
+
+  it('he said cash: the earlier payment only says that it stays; no second one is typed beside it', async () => {
+    await open(harness({ riders: [rider({ rider_said: 'cash', door_payments: [pay({ trip_id: 'T0', state: 'unmatched' })] })] }));
+    expect(q('[data-door-stays="P1"]')!.textContent).toContain('Faisal said cash');
+    expect(q('[data-door-act]')).toBeNull();
+    expect(should()).toContain('1,320');
+    await click('[data-settle-row="O3"] [data-settle-fix]');
+    expect(q('[data-settle-door-mode]')).toBeNull();
+  });
+
+  it('the picture is read with the session; one that is gone says so', async () => {
+    const make = URL.createObjectURL;
+    const drop = URL.revokeObjectURL;
+    URL.createObjectURL = () => 'blob:pic';
+    URL.revokeObjectURL = () => {};
+    try {
+      for (const [blob, sel] of [[new Blob(['x']), '[data-door-picture]'], [null, '[data-door-picture-none]']] as const) {
+        const h = harness({ riders: [rider()] });
+        const asked: string[] = [];
+        Object.assign(h.shell.api, { doorPhoto: async (id: string) => (asked.push(id), blob) });
+        await open(h);
+        await act_('picture');
+        await flush();
+        expect(asked).toEqual(['P1']);
+        expect(q(sel)).not.toBeNull();
+        if (blob === null) expect(q(sel)!.textContent).toBe('Picture not available');
+        await click('[data-door-back]');
+        expect(q('[data-settle]')).not.toBeNull();
+        m!.unmount();
+      }
+    } finally {
+      URL.createObjectURL = make;
+      URL.revokeObjectURL = drop;
+    }
+  });
+
+  it('more than is due: which order is it for? A came-back one, a ticked one or "I don\'t know"; then the settle', async () => {
+    const back = { order_id: 'O9', trip_id: 'T1', token_label: 'D9', area_name: 'Old Town', reason: 'refused', bag: 'here' as const };
+    const h = harness({ riders: [rider({}, { came_back: [back] })] });
+    await open(h);
+    await act_('there');
+    await click('[data-door-checked]');
+    typeAmount('1740');
+    await click('[data-settle-go]');
+    expect(h.commands).toEqual([]);
+    expect(q('[role="dialog"]')!.textContent).toContain('Which order is this Rs 1,740 for?');
+    expect([...document.querySelectorAll('[data-extra]')].map((x) => x.getAttribute('data-extra'))).toEqual(['O9', 'O3', 'unknown']);
+    await click('[data-extra="unknown"]');
+    await click('[data-extra-save]');
+    expect(q('[data-settle-extra-for]')!.textContent).toContain('no order named');
+    await click('[data-settle-extra-change]');
+    await click('[data-extra="O9"]');
+    await click('[data-extra-save]');
+    expect(q('[data-settle-extra-for]')!.textContent).toContain('Extra Rs 1,740 is for D9');
+    await click('[data-settle-go]');
+    expect(body(h)).toMatchObject({ given_minor: 174_000, extra_for: [{ order_id: 'O9', amount_minor: 174_000 }] });
+  });
+
+  it('He has no cash: a short of all of it, with a reason, to a manager', async () => {
+    const h = harness({ command: () => ({ ok: true, data: { pending: { alert_id: 'AL1' } } }) });
+    await open(h);
+    expect(goOff()).toBe('true');
+    await click('[data-settle-no-cash]');
+    expect(q('[data-settle-verdict]')!.textContent).toContain('Short by');
+    await click('[data-settle-reason="lost"]');
+    await click('[data-settle-go]');
+    expect(body(h)).toMatchObject({ given_minor: 0, short_reason_code: 'lost' });
+  });
+
+  it('refused as changed: what is new is shown, what she typed stays; a used number and an old card code are told', async () => {
+    let now = rider({ door_payments: [] });
+    let reply: unknown = { ok: false, error: { kind: 'api', code: 'DELIVERY_NOT_SETTLEABLE', status: 409, details: { order_id: 'O3', state: 'delivered', blocker: 'door_payment_changed' } } };
+    const h = harness({ riders: () => [now], command: () => reply });
+    await open(h);
+    typeAmount('1320');
+    now = rider();
+    await click('[data-settle-go]');
+    await flush();
+    expect(q('[data-settle] [role="alert"]')!.textContent).toContain(t('errors.door_payment_changed'));
+    expect(q('[data-door="open"]')).not.toBeNull();
+    expect((q('[data-settle-typed]') as HTMLInputElement).value).toBe('1320');
+    typeAmount('0');
+    await act_('there');
+    await click('[data-door-checked]');
+    reply = { ok: false, error: { kind: 'api', code: 'DELIVERY_NOT_SETTLEABLE', status: 409, details: { order_id: 'O3', state: 'delivered', blocker: 'door_payment_invalid', reason: 'duplicate_reference' } } };
+    await click('[data-settle-go]');
+    expect(q('[data-settle] [role="alert"]')!.textContent).toContain(t('ds.err.duplicate_reference'));
+    reply = { ok: true, data: { short_minor: 0, card_code_used_before: ['O3'] } };
+    await click('[data-settle-go]');
+    expect(q('[data-settle-card-used]')!.textContent).toContain('D3');
+  });
+
+  it("the rider's own sheet lists what is not checked yet, with its age", async () => {
+    const h = harness({ riders: [rider()] });
+    m = mount();
+    m.render(
+      <ShellContext.Provider value={h.shell}>
+        <DeskRiders />
+      </ShellContext.Provider>,
+    );
+    await flush();
+    await click('[data-rider-row="S_F"]');
+    expect(q('[data-rd-door="P1"]')!.textContent).toMatch(/^Not checked yet: JazzCash Rs 1,200, since /);
   });
 });

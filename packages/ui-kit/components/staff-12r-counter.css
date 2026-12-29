@@ -11,3 +11,42 @@
 .pu .dl-ask > .tk-btn[aria-pressed="true"] { border-color: var(--action); box-shadow: inset 0 0 0 1px var(--action); font-weight: 700; }
 .pu .dl-ask > .tk-field { flex: 1 0 100%; }
 [dir="rtl"] .pu .dl-bagq label, .pu [dir="rtl"] .dl-bagq label, .pu[dir="rtl"] .dl-bagq label { line-height: 1.9; }
+
+/* 12r v0.10 §3.7 DP-5, DP-14, DP-16 (frames SettleDoor, DoorCheck, ExtraFor): the door payments under their order, the check sheet
+   and the order extra cash is for. */
+.pu .dk-row.dl-doored { flex-wrap: wrap; }
+.pu .dk-row.dl-doored:has([data-door="open"]) { border-color: var(--action); }
+.pu .dl-door { flex: 1 0 100%; display: flex; flex-direction: column; gap: 10px; padding-block: 2px 8px; }
+.pu .dl-door small { font-size: 16px; font-weight: 600; color: var(--ink-muted); }
+.pu .dl-door__p { display: flex; flex-direction: column; gap: 10px; }
+.pu .dl-door .dl-ask > .tk-btn { flex: 1 1 150px; min-height: 56px; }
+.pu .dl-door .dl-ask > b { flex: 1 0 100%; font-size: 18px; }
+.pu .dl-door__done { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.pu .dl-door__done .tk-chip { height: auto; min-height: 34px; white-space: normal; }
+.pu .dl-door__done > .tk-btn { margin-inline-start: auto; min-height: 48px; }
+.pu .dl-chk { display: flex; flex-wrap: wrap; gap: 24px; padding-block: 12px; }
+.pu .dl-chk__f { flex: 1 1 320px; min-width: 0; display: flex; flex-direction: column; gap: 16px; }
+.pu .dl-chk__f .tk-field { flex: none; }
+.pu .dl-chk__f .tk-input { height: 60px; font-size: 20px; }
+.pu .dl-chk__f p { margin: 0; font-size: 17px; font-weight: 600; line-height: 1.45; }
+.pu .dl-pic { flex: 0 1 300px; width: 300px; max-width: 100%; height: 420px; object-fit: contain; border-radius: 14px; border: 1.5px solid var(--control-edge); background: var(--surface-sunken); }
+.pu .dl-pic--none { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; font-weight: 700; font-size: 15px; color: var(--ink-muted); }
+.pu .dl-picbox { display: flex; justify-content: center; padding-block: 12px; }
+.pu .dl-picbox .dl-pic { flex-basis: auto; width: 100%; height: min(640px, 65vh); }
+.pu .dk-reasons.dl-extra { grid-template-columns: 1fr; padding-block: 12px; }
+.pu .dk-reasons.dl-extra button { display: flex; align-items: center; justify-content: flex-start; gap: 14px; min-height: 84px; padding: 0 16px; text-align: start; }
+.pu .dl-extra button > span:not(.money) { flex: 1; min-width: 0; }
+.pu .dl-extra b { display: block; font-size: 20px; }
+.pu .dl-extra small { display: block; font-size: 15px; font-weight: 600; color: var(--ink-muted); }
+.pu .dl-extra .money { font-size: 22px; font-weight: 800; }
+[dir="rtl"] .pu .dl-door small, .pu[dir="rtl"] .dl-door small, .pu [dir="rtl"] .dl-door small { line-height: 1.9; }
+/* the settle sheet's buttons stay in view under a long list, the main one wider (frames SettleDoor, DoorCheck, ExtraFor) */
+.pu .dlg.dl-settle-dlg :is(.dl-foot, .dlg__f) { position: sticky; bottom: -22px; z-index: 2; margin-bottom: -22px; padding: 12px 0 22px; background: var(--surface); }
+.pu .dlg.dl-settle-dlg .dlg__f { display: flex; gap: 12px; }
+.pu .dl-foot { display: flex; flex-direction: column; gap: 10px; }
+.pu .dlg.dl-settle-dlg .dlg__f > .tk-btn { flex: 1 1 0; min-height: 72px; font-size: 20px; white-space: normal; }
+.pu .dlg.dl-settle-dlg .dlg__f > .tk-btn + .tk-btn { flex-grow: 2; }
+.pu .dlg.dl-settle-dlg .dlg__f > .tk-btn[aria-pressed="true"] { border-color: var(--action); box-shadow: inset 0 0 0 1px var(--action); }
+.pu .scrim--sheet > .dlg.dl-settle-dlg :is(.dl-foot, .dlg__f) { bottom: -26px; margin-bottom: -26px; padding-bottom: 26px; }
+.pu .dlg.dl-settle-dlg .dl-foot .dlg__f { position: static; margin: 0; padding: 0; }
+.pu .scrim--sheet > .dlg.dl-settle-dlg .dl-foot .dlg__f { margin: 0; padding: 0; }

@@ -1,8 +1,7 @@
 // 12r v0.10 §3.7: a branch whose door prices differ by method (cash 16 %, JazzCash and card 5 %: a food of Rs 1,500 is
 // Rs 1,740 in cash and Rs 1,575 by JazzCash, + Rs 100 delivery charge), two riders with their phones, two counters. Every
 // row comes from real commands on the hub.
-import { rateBpRates, type BranchConfig, type DirectoryInput, type SnapshotBilling, type SnapshotDelivery } from '@pos/events';
-import { hubBilling } from '../../src/billing/defaults';
+import type { BranchConfig, DirectoryInput, SnapshotBilling, SnapshotDelivery } from '@pos/events';
 import { keyCashDue } from '../../src/billing/delivery-reads';
 
 import { branchConfig, swapBranchConfig } from '../../src/sync/branch-config-holder';
@@ -12,15 +11,14 @@ import { PIN } from '../helpers/fixtures';
 import { riderOn } from '../helpers/rider-device';
 import { pairDevice, seedDirectory } from '../helpers/test-hub';
 import { fixtureMenu, FX, openDay } from '../orders/fixtures';
+import { billingDoc, CARD, EP, JC } from './door-billing';
 
 export const OWAIS = 'S_OWAIS';
 export const BILAL = 'S_BILAL';
 export const SANA = 'S_SANA';
 export const ALI = 'S_ALI2';
 export const MANAGER = 'S_MGR';
-export const JC = 'jazzcash';
-export const EP = 'easypaisa';
-export const CARD = 'card';
+export { CARD, EP, JC };
 export const MIN = 60_000;
 
 const DELIVERY: SnapshotDelivery = {
@@ -31,22 +29,6 @@ const DELIVERY: SnapshotDelivery = {
   charge_rules: [],
   charge_item: { item_id: 'IT_DELIVERY', name: 'Delivery charge', tax_class_id: 'TC_NONE', category_id: 'delivery_charge' },
 };
-
-function billingDoc(): SnapshotBilling {
-  const pk = hubBilling({ currency_code: 'PKR', tax_classes: [], billing: undefined });
-  const cash = pk.settings.payment_modes[0]!;
-  const digital = (mode_id: string, name: string, kind: 'card' | 'wallet', sort_order: number) => ({ mode_id, name, kind, payment_class: 'digital' as const, reference_required: true, is_active: true, sort_order, authority_codes: [], tax_rate_bp: 500 });
-  const rates = [...rateBpRates(1_600).filter((x) => x.payment_class === 'cash'), ...rateBpRates(500).filter((x) => x.payment_class === 'digital')];
-  return {
-    ...pk.settings,
-    payment_modes: [{ ...cash, tax_rate_bp: 1_600 }, digital(JC, 'JazzCash', 'wallet', 1), digital(EP, 'Easypaisa', 'wallet', 2), digital(CARD, 'Card', 'card', 3)],
-    jurisdiction: { ...pk.jurisdiction, rules: pk.jurisdiction.rules.map((r) => ({ ...r, buyer_id: { ...r.buyer_id, threshold_minor: null } })) },
-    tax_profiles: [
-      { tax_class_id: 'tc-food', taxes: [{ seq: 1, tax_code: 'TAX', label: 'Sales tax', compound: false, rates }] },
-      { tax_class_id: 'TC_NONE', taxes: [{ seq: 1, tax_code: 'TAX', label: 'No tax', compound: false, rates: rateBpRates(0) }] },
-    ],
-  } as SnapshotBilling;
-}
 
 function menu(o: { price_minor: number; charge_minor: number }): BranchConfig {
   const m = fixtureMenu();

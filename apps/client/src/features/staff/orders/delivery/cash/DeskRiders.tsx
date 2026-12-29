@@ -135,6 +135,7 @@ function RiderSheet(p: { rider: RiderCash; now: number; api: ReturnType<typeof r
   // 12 v1.6 S-1: #8 needs settle-rider-cash + take-payment, caller ≠ rider; something to settle (a key or a float)
   const canSettle = !own && shell.permissions.allowed('settle-rider-cash') && shell.permissions.allowed('take-payment') && (r.deliveries.length > 0 || r.floats.length > 0);
   const at = (ms: number) => timeText(ms, shell.clock.utcOffsetMs);
+  const modeName = (id: string) => shell.config.snapshot()?.billing?.payment_modes.find((x) => x.mode_id === id)?.name ?? id;
   if (act !== null)
     return act.kind === 'repay' ? (
       <RepaySheet rider={r} act={act} api={p.api} onBack={() => setAct(null)} onDone={() => (setAct(null), p.onChanged())} />
@@ -157,6 +158,13 @@ function RiderSheet(p: { rider: RiderCash; now: number; api: ReturnType<typeof r
               <span className="dk-row__m">
                 <b>{d.area_name}</b>
                 <small>{t(d.state === 'out' ? 'dc.st.out' : 'dc.st.delivered')}</small>
+                {/* ⚠️ 12r v0.10 DP-14: a payment at the door nobody has checked yet ("Check later"), with its age */}
+                {!d.paid &&
+                  d.door_payments.map((x) => (
+                    <small key={x.door_payment_id} data-rd-door={x.door_payment_id}>
+                      {fill(t(d.delivered_at === null ? 'dc.not_checked_out' : 'dc.not_checked'), { mode: modeName(x.mode_id), amount: money(x.shown_minor), t: d.delivered_at === null ? '' : at(d.delivered_at) })}
+                    </small>
+                  ))}
               </span>
               <span className="dk-row__r">{d.paid ? <Chip tone="ok" icon="check">{t('dc.paid')}</Chip> : <Money m={d.cash_due_minor} />}</span>
             </div>

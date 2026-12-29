@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { RiderCash } from './model';
-import { cameBackStops, settleCount, settlePayload, settleReady, type SettleTaps } from './settle-model';
+import { asksOf, cameBackStops, doorAnswer, extraChoices, extraFor, laterStops, NO_TAPS, settleCount, settlePayload, settleReady, tickOf, type SettleTaps } from './settle-model';
 
 // 12 v1.6 §3.8 S-1 – S-12, §6.1 #8 SettleRider, §8 desk Riders (frames RiderReturn, RiderReturnFix, SettleExact,
 // SettleShort, BuyerId): what the cashier tapped → what the rider should bring, the count's verdict, #8's payload.
@@ -12,10 +12,10 @@ const rider: RiderCash = {
   out_now: 1,
   phone_has_trip: false,
   deliveries: [
-    { order_id: 'D3', trip_id: 'T1', rider_said: null, bill_id: null, token_label: 'D3', state: 'delivered', door_dues: [{ mode_ids: ['JAZZ'], due_minor: 132_000 }], area_name: 'Garden', paid: false, cash_due_minor: 132_000, delivered_at: 2_000 },
-    { order_id: 'D4', trip_id: 'T1', rider_said: null, bill_id: null, token_label: 'D4', state: 'delivered', door_dues: [{ mode_ids: ['JAZZ', 'BANK'], due_minor: 248_000 }], area_name: 'Garden', paid: false, cash_due_minor: 248_000, delivered_at: 2_000 },
-    { order_id: 'D5', trip_id: 'T1', rider_said: null, bill_id: 'B5', token_label: 'D5', state: 'delivered', door_dues: [], area_name: 'Uni', paid: true, cash_due_minor: 0, delivered_at: 2_000 },
-    { order_id: 'D6', trip_id: 'T1', rider_said: null, bill_id: null, token_label: 'D6', state: 'out', door_dues: [{ mode_ids: [], due_minor: 165_000 }], area_name: 'Uni', paid: false, cash_due_minor: 165_000, delivered_at: null },
+    { order_id: 'D3', trip_id: 'T1', rider_said: null, extra_minor: 0, door_payments: [], bill_id: null, token_label: 'D3', state: 'delivered', door_dues: [{ mode_ids: ['JAZZ'], due_minor: 132_000 }], area_name: 'Garden', paid: false, cash_due_minor: 132_000, delivered_at: 2_000 },
+    { order_id: 'D4', trip_id: 'T1', rider_said: null, extra_minor: 0, door_payments: [], bill_id: null, token_label: 'D4', state: 'delivered', door_dues: [{ mode_ids: ['JAZZ', 'BANK'], due_minor: 248_000 }], area_name: 'Garden', paid: false, cash_due_minor: 248_000, delivered_at: 2_000 },
+    { order_id: 'D5', trip_id: 'T1', rider_said: null, extra_minor: 0, door_payments: [], bill_id: 'B5', token_label: 'D5', state: 'delivered', door_dues: [], area_name: 'Uni', paid: true, cash_due_minor: 0, delivered_at: 2_000 },
+    { order_id: 'D6', trip_id: 'T1', rider_said: null, extra_minor: 0, door_payments: [], bill_id: null, token_label: 'D6', state: 'out', door_dues: [{ mode_ids: [], due_minor: 165_000 }], area_name: 'Uni', paid: false, cash_due_minor: 165_000, delivered_at: null },
   ],
   came_back: [],
   floats: [{ trip_id: 'T1', float_minor: 200_000, dispatched_at: 1_000 }],
@@ -25,7 +25,7 @@ const rider: RiderCash = {
 };
 
 // ⚠️ 12r v0.10 RC-5: D6 is OUT, so it is answered first
-const none: SettleTaps = { door_paid: {}, buyers: {}, stops: { D6: { kind: 'delivered' } } };
+const none: SettleTaps = { ...NO_TAPS, stops: { D6: { kind: 'delivered' } } };
 
 describe('[12 v1.6 S-4, S-12, §8] settle model', () => {
   it('should bring = Σ cash due of the unpaid keys not paid at the door + Σ floats (the hub formula)', () => {
@@ -90,7 +90,7 @@ describe('[12r RC-5, RC-8] what is asked before the total', () => {
   });
 
   it('a stop that came back is not in the settle: not in the total, not in #8, whatever else was tapped on it', () => {
-    const taps: SettleTaps = { door_paid: { D6: { mode_id: 'JAZZ', reference: '' } }, buyers: { D6: { name: 'A', type: 'NTN', value: '1' } }, stops: { D6: { kind: 'came_back', reason: 'refused', note: '' } } };
+    const taps: SettleTaps = { ...NO_TAPS, door_paid: { D6: { mode_id: 'JAZZ', reference: '' } }, buyers: { D6: { name: 'A', type: 'NTN', value: '1' } }, stops: { D6: { kind: 'came_back', reason: 'refused', note: '' } } };
     expect(settleCount(rider, taps, 0).should_minor).toBe(132_000 + 248_000 + 200_000);
     expect(settleReady(rider, taps, 580_000, quiet)).toBe('ok');
     const p = settlePayload(rider, taps, 580_000, quiet, { settlement_id: 'S1', attempt_id: 'A1', mode_id: 'CASH' });
@@ -112,5 +112,136 @@ describe('[12r RC-5, RC-8] what is asked before the total', () => {
     const taps = stop({ kind: 'came_back', reason: 'refused', note: '' });
     expect(settleReady(one, taps, 0, quiet)).toBe('ok');
     expect(settleReady(one, taps, 100, quiet)).toBe('nothing');
+  });
+});
+
+// ⚠️ 12r v0.10 §3.7 DP-5, DP-9, DP-14, DP-16 (12r pseudocode 02 `settleCount`, `settleReady`): the door payments of a settle
+describe('[12r DP-5, DP-14, DP-16] payments taken at the door', () => {
+  const quiet = { reason: null, note: '' };
+  const pay = (id: string, o: Partial<RiderCash['deliveries'][number]['door_payments'][number]> = {}) => ({ door_payment_id: id, trip_id: 'T1', state: 'live' as const, mode_id: 'JAZZ', shown_minor: 132_000, reference: null, has_photo: false, ...o });
+  /** D3 as given; D4 and D6 left out, no change money */
+  const one = (o: Partial<RiderCash['deliveries'][number]> = {}, r: Partial<RiderCash> = {}): RiderCash => ({ ...rider, out_now: 0, floats: [], deliveries: [{ ...rider.deliveries[0]!, cash_due_minor: 145_000, door_payments: [pay('P1')], ...o }], ...r });
+  const tick = (o: Partial<SettleTaps['door_paid'][string]> = {}): SettleTaps => ({ ...NO_TAPS, door_paid: { D3: { mode_id: 'JAZZ', reference: '0412', door_payment_id: 'P1', seen_minor: 132_000, ...o } } });
+  const d3 = (r: RiderCash) => r.deliveries[0]!;
+  const ids = { settlement_id: 'S1', attempt_id: 'A1', mode_id: 'CASH' };
+
+  it('an open one is answered first and is in no total before that; It is there → no cash; Not there → the cash price', () => {
+    const r = one();
+    expect(settleReady(r, NO_TAPS, 0, quiet)).toBe('doors');
+    expect(settleCount(r, NO_TAPS, 0).should_minor).toBe(0);
+    expect([settleCount(r, tick(), 0).should_minor, settleReady(r, tick(), 0, quiet)]).toEqual([0, 'ok']);
+    const not: SettleTaps = { ...NO_TAPS, passed: ['P1'] };
+    expect([doorAnswer(d3(r), not), settleCount(r, not, 0).should_minor, settleReady(r, not, 0, quiet)]).toEqual(['not_there', 145_000, 'count']);
+  });
+
+  it('#8 names every payment she saw, the ticked one with its number and the amount she saw', () => {
+    const r = one({ door_payments: [pay('P1'), pay('P0', { trip_id: 'T0', state: 'unmatched' })] });
+    expect(settleReady(r, tick(), 0, quiet)).toBe('ok'); // one tick for an order: the other stays in Door payments
+    const p = settlePayload(r, tick(), 0, quiet, ids);
+    expect(p.door_payments_seen).toEqual(['P1', 'P0']);
+    expect(p.door_paid).toEqual([{ order_id: 'D3', mode_id: 'JAZZ', reference: '0412', door_payment_id: 'P1', seen_minor: 132_000 }]);
+  });
+
+  it('two open ones: Not there on one still asks for the other', () => {
+    const r = one({ door_payments: [pay('P1'), pay('P0', { trip_id: 'T0' })] });
+    expect(settleReady(r, { ...NO_TAPS, passed: ['P1'] }, 0, quiet)).toBe('doors');
+    expect(settleReady(r, { ...NO_TAPS, passed: ['P1', 'P0'] }, 145_000, quiet)).toBe('ok');
+  });
+
+  it('too little is not a tick; a mode Q2 has no price for is left to the hub', () => {
+    expect(settleReady(one(), tick({ seen_minor: 131_000 }), 0, quiet)).toBe('door_low');
+    expect(settleReady(one(), tick({ seen_minor: 140_000 }), 0, quiet)).toBe('ok');
+    expect(settleReady(one(), tick({ mode_id: 'OFF', seen_minor: 100 }), 0, quiet)).toBe('ok');
+    expect(settleReady(one(), tick({ reference: ' ' }), 0, quiet)).toBe('door_reference');
+  });
+
+  describe('a payment of an earlier trip', () => {
+    const old = (said: 'cash' | 'already_paid' | null) => one({ rider_said: said, door_payments: [pay('P0', { trip_id: 'T0', state: 'unmatched' })] });
+    const t = (cash?: false) => tick({ door_payment_id: 'P0', ...(cash === undefined ? {} : { rider_took_cash: cash }) });
+
+    it('he said nothing: she asks if he took cash, and No goes to the hub', () => {
+      expect(settleReady(old(null), t(), 0, quiet)).toBe('took_cash');
+      expect(settleReady(old(null), t(false), 0, quiet)).toBe('ok');
+      expect(settlePayload(old(null), t(false), 0, quiet, ids).door_paid![0]).toMatchObject({ door_payment_id: 'P0', rider_took_cash: false });
+    });
+    it('he said already paid: nothing more is asked', () => expect(settleReady(old('already_paid'), t(), 0, quiet)).toBe('ok'));
+    it('he said cash: it cannot be ticked, so nothing is asked and the cash is due; a tick made before his tap falls away', () => {
+      const r = old('cash');
+      expect([asksOf(d3(r)), tickOf(d3(r), t(false)), settleReady(r, t(false), 145_000, quiet)]).toEqual([[], null, 'ok']);
+      const p = settlePayload(r, t(false), 145_000, quiet, ids);
+      expect(p).not.toHaveProperty('door_paid');
+      expect(p.door_payments_seen).toEqual(['P0']);
+    });
+  });
+
+  it('he said already paid and nothing is recorded: it is asked too; the tick is one typed by hand', () => {
+    const r = one({ rider_said: 'already_paid', door_payments: [] });
+    expect(settleReady(r, NO_TAPS, 0, quiet)).toBe('doors');
+    const taps: SettleTaps = { ...NO_TAPS, door_paid: { D3: { mode_id: 'JAZZ', reference: '77', seen_minor: 132_000 } } };
+    expect(settleReady(r, taps, 0, quiet)).toBe('ok');
+    expect(settlePayload(r, taps, 0, quiet, ids).door_paid).toEqual([{ order_id: 'D3', mode_id: 'JAZZ', reference: '77', seen_minor: 132_000 }]);
+  });
+
+  it('typed by hand, then his phone sends the payment: the recorded one is asked (DP-9)', () => {
+    const taps: SettleTaps = { ...NO_TAPS, door_paid: { D3: { mode_id: 'JAZZ', reference: '77' } } };
+    expect(settleReady(one({ door_payments: [] }), taps, 0, quiet)).toBe('ok');
+    expect(settleReady(one(), taps, 0, quiet)).toBe('doors');
+  });
+
+  it('Check later leaves the order out; one still OUT is marked Delivered first; alone, only the mark is sent', () => {
+    const later: SettleTaps = { ...NO_TAPS, later: ['D3'] };
+    const two = one({}, { deliveries: [{ ...rider.deliveries[0]!, door_payments: [pay('P1')] }, rider.deliveries[1]!] });
+    expect(settleCount(two, later, 0).should_minor).toBe(248_000);
+    const p = settlePayload(two, later, 248_000, quiet, ids);
+    expect(p.order_ids).toEqual(['D4']);
+    expect(p).not.toHaveProperty('door_payments_seen');
+    expect(laterStops(two, later)).toEqual([]);
+    expect(settleReady(one(), later, 0, quiet)).toBe('nothing');
+    const out = one({ state: 'out' });
+    const said: SettleTaps = { ...later, stops: { D3: { kind: 'delivered' } } };
+    expect(laterStops(out, said).map((d) => d.order_id)).toEqual(['D3']);
+    expect(settleReady(out, said, 0, quiet)).toBe('ok');
+  });
+
+  it('extra cash he handed in before for this order: he brings that much less, never below 0', () => {
+    expect(settleCount(one({ door_payments: [], extra_minor: 45_000 }), NO_TAPS, 0).should_minor).toBe(100_000);
+    expect(settleCount(one({ door_payments: [], extra_minor: 200_000 }), NO_TAPS, 0).should_minor).toBe(0);
+    expect(settleCount(one({ extra_minor: 45_000 }), tick(), 0).should_minor).toBe(0);
+  });
+
+  it('He has no cash: 0 counted is a short with its reason, not "left to count" (P-13)', () => {
+    const r = one({ door_payments: [] });
+    expect(settleReady(r, NO_TAPS, 0, quiet)).toBe('count');
+    const no: SettleTaps = { ...NO_TAPS, no_cash: true };
+    expect(settleCount(r, no, 0).verdict).toEqual({ kind: 'short', minor: 145_000 });
+    expect(settleReady(r, no, 0, quiet)).toBe('short_reason');
+    expect(settlePayload(r, no, 0, { reason: 'lost', note: '' }, ids)).toMatchObject({ given_minor: 0, short_reason_code: 'lost' });
+  });
+
+  describe('extra cash gets an order', () => {
+    const back = { order_id: 'D9', trip_id: 'T1', token_label: 'D9', area_name: 'Old Town', reason: 'refused', bag: 'here' as const };
+    it('it is asked when he brings more and an order can be named; his came-back ones and the ticked ones', () => {
+      const r = one({}, { came_back: [back] });
+      expect(extraChoices(r, tick()).map((x) => [x.order_id, x.why, x.amount_minor])).toEqual([['D9', 'came_back', null], ['D3', 'ticked', 145_000]]);
+      expect(settleReady(r, tick(), 145_000, quiet)).toBe('extra');
+      expect(settleReady(r, { ...tick(), extra_for: { order_id: null } }, 145_000, quiet)).toBe('ok');
+      expect(settleReady(one({ door_payments: [] }), NO_TAPS, 150_000, quiet)).toBe('ok'); // nothing to name
+    });
+    it('at most the cash price of that order goes to it; "I don\'t know" sends nothing', () => {
+      const r = one({}, { came_back: [back] });
+      const named = (order_id: string | null): SettleTaps => ({ ...tick(), extra_for: { order_id } });
+      expect(extraFor(r, named('D3'), 200_000)).toEqual([{ order_id: 'D3', amount_minor: 145_000 }]);
+      expect(extraFor(r, named('D9'), 200_000)).toEqual([{ order_id: 'D9', amount_minor: 200_000 }]);
+      expect(settlePayload(r, named('D3'), 100_000, quiet, ids).extra_for).toEqual([{ order_id: 'D3', amount_minor: 100_000 }]);
+      expect(settlePayload(r, named(null), 100_000, quiet, ids)).not.toHaveProperty('extra_for');
+      expect(settlePayload(r, named('D3'), 0, quiet, ids)).not.toHaveProperty('extra_for');
+    });
+    it('a stop marked Came back in this sheet can be named; an order that is no choice any more is asked again', () => {
+      const r = one({ state: 'out', door_payments: [] }, { floats: rider.floats });
+      const taps: SettleTaps = { ...NO_TAPS, stops: { D3: { kind: 'came_back', reason: 'refused', note: '' } } };
+      expect(settleReady(r, taps, 345_000, quiet)).toBe('extra');
+      expect(settleReady(r, { ...taps, extra_for: { order_id: 'D3' } }, 345_000, quiet)).toBe('ok');
+      expect(settleReady(r, { ...taps, extra_for: { order_id: 'D8' } }, 345_000, quiet)).toBe('extra');
+    });
   });
 });
