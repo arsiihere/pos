@@ -59,7 +59,7 @@ export function PhotoField({ api, targetId, readOnly, shrink = shrinkPhoto }: { 
     });
 
   return (
-    <div className="pos-field" data-photo>
+    <div className={`pos-field${problem === null ? '' : ' pos-field--error'}`} data-photo>
       <span className="pos-field__label">{t('photo.title')}</span>
       {targetId === null ? (
         <span className="pos-field__help">{t('photo.after_save')}</span>

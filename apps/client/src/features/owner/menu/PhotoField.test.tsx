@@ -71,6 +71,17 @@ describe('the field', () => {
     expect(m.container.querySelector('[role="alert"]')!.textContent).toBe(t('photo.not_a_photo'));
     expect(calls.some((c) => c.method === 'PUT')).toBe(false);
   });
+  it('from line B (P7-3): the reason is seen: the kit shows a field’s error only inside `pos-field--error`; gone with the next photo', async () => {
+    let good = false;
+    await render({ answer: () => (good ? ok({ photo: { sha256: 'a' } }) : fail(413, 'PAYLOAD_TOO_LARGE')) });
+    const field = () => m.container.querySelector('[data-photo]')!.className;
+    expect(field()).toBe('pos-field');
+    await choose();
+    expect(field()).toBe('pos-field pos-field--error');
+    good = true;
+    await choose();
+    expect(field()).toBe('pos-field');
+  });
   it('a dish that is not saved yet, a page to read only: nothing to press', async () => {
     await render({ targetId: null });
     expect(m.container.textContent).toContain(t('photo.after_save'));
