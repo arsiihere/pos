@@ -122,7 +122,6 @@ export function SupplierPage({ supplier_id, name, today, list, reach, onBack, on
             onAgreed={(text) => {
               settled();
               setSaid({ text, on: data, waits: false });
-              setStock(false);
               onGone();
             }}
             onStale={() => void again()}

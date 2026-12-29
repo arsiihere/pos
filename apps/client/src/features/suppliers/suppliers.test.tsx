@@ -757,6 +757,30 @@ describe('"Settle up" (P-35 – P-38, picture 47)', () => {
     expect($('[data-form="settle"]')).not.toBeNull();
   });
 
+  it('[08e P7B-01] back from a form that made both the same, a second tap on Save agrees nothing; the stock is still asked about after the days are agreed', async () => {
+    await settle({ after_minor: 2_500_000, bills: [bill('B1', '2026-12-16', 14_000)] });
+    await says('24500');
+    await tap('Reduce the bill');
+    await click($('[name="reason"][value="sent_back"]'));
+    type('amount', '500');
+    type('note', 'one was sour');
+    await flush(4);
+    hub.pages['KT'] = { ...hub.pages['KT']!, after_minor: 2_450_000 };
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'], now: new Date(2026, 11, 28, 14, 5) });
+    await tap('Save');
+    expect(last().name).toBe('ReduceSupplierBill');
+    expect(say()).toContain('Both say Rs 24,500.');
+    const n = hub.sent.length;
+    expect(button('Agreed up to 27 Dec').disabled).toBe(true);
+    await tap('Agreed up to 27 Dec');
+    expect(hub.sent.length).toBe(n);
+    await act(async () => void vi.advanceTimersByTime(1_500));
+    await tap('Agreed up to 27 Dec');
+    expect(last().name).toBe('AgreeSupplierBalance');
+    expect($('[data-form="settle"]')).toBeNull();
+    expect(say()).toContain('The stock has not changed');
+  });
+
   it('an agreed day is not picked again; the lines start after it, or with what came behind it', async () => {
     const agreed = { up_to: '2026-12-20', added: 1, added_minor: 220_000, added_from: '2026-12-18' };
     await settle({ agreed, after_minor: 4_200_000 });

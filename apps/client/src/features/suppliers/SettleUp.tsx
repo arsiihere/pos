@@ -1,4 +1,5 @@
 import type { SupplierLineWire, SupplierStatementResponse } from '@pos/events';
+import { useEffect, useRef, useState } from 'react';
 import { t } from '../../i18n';
 import { fill } from '../../i18n/en';
 import { StateLine, useCanSend } from '../inventory/parts';
@@ -44,7 +45,9 @@ export function SettleUp({ data, ready, value, onChange, onOpen, onBill, onReduc
   const typed = minorOf(value.claimed);
   const theirs = typed === null ? null : side === 'advance' ? 0 - typed : typed;
   const more = theirs === null ? null : theirs - ours;
-  const set = (p: Partial<Settling>) => (send.say(null), onChange({ ...value, ...p }));
+  /** nothing was entered since "Settle up" was opened, or a form came back to it */
+  const back = useRef(true);
+  const set = (p: Partial<Settling>) => ((back.current = false), send.say(null), onChange({ ...value, ...p }));
   const agree = async () => {
     const r = await send.run('AgreeSupplierBalance', { supplier_id: data.supplier.supplier_id, up_to: value.up_to, claimed_minor: theirs!, seen_seq: data.seen_seq });
     if (r?.ok === true) return onAgreed(fill(t('kh.agree.done'), { day: day(value.up_to) }));
@@ -97,9 +100,7 @@ export function SettleUp({ data, ready, value, onChange, onOpen, onBill, onReduc
           <>
             <StateLine tone="ok" text={fill(t('kh.agree.same'), { amount: ours < 0 ? fill(t('kh.advance_of'), { amount: rs(ours) }) : rs(ours) })} />
             <div className="kh-btns is-fill">
-              <button type="button" className="btn btn--primary" disabled={send.busy || !canSend} onClick={() => void agree()}>
-                {send.lost ? t('kh.try_again') : fill(t('kh.agree.agreed'), { day: day(value.up_to) })}
-              </button>
+              <AgreeButton rest={back.current} disabled={send.busy || !canSend} text={send.lost ? t('kh.try_again') : fill(t('kh.agree.agreed'), { day: day(value.up_to) })} onTap={() => void agree()} />
             </div>
           </>
         )}
@@ -111,6 +112,25 @@ export function SettleUp({ data, ready, value, onChange, onOpen, onBill, onReduc
         </section>
       )}
     </>
+  );
+}
+
+const AGREE_REST_MS = 1_500;
+/**
+ * 08e P7B-01: a form that made both the same leaves this button where its Save stood. For a moment it takes no tap (`rest`)
+ * and shows it, so that a second tap on Save agrees nothing.
+ */
+function AgreeButton({ rest, disabled, text, onTap }: { rest: boolean; disabled: boolean; text: string; onTap: () => void }) {
+  const [resting, setResting] = useState(rest);
+  useEffect(() => {
+    if (!resting) return undefined;
+    const timer = setTimeout(() => setResting(false), AGREE_REST_MS);
+    return () => clearTimeout(timer);
+  }, [resting]);
+  return (
+    <button type="button" className="btn btn--primary" disabled={disabled || resting} onClick={onTap}>
+      {text}
+    </button>
   );
 }
 
