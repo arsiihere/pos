@@ -86,6 +86,8 @@ QA closed P8A-24 to 26 on `905b4d5fa` / `8c9e43dc0`. **Fixed in `330a69e5e`** (f
 - **P8A-27 MAJOR:** after "It came" the next order moved under the finger, and a second tap finished it too. Now the buttons of the lines at the top, and of an opened order, are off for one second after the lines moved or a window over them was saved (O-12, O-13).
 - **P8A-28 MINOR:** the red line at "See the orders" says what is in the way now, and goes with it (O-12).
 
+QA closed P8A-27 and 28 on `951b3c3b3`. **P8A-29 MINOR**, fixed in `fabd7f023` (failing test first): while the answer to a change is unknown, its amounts and rates are held like the day, because "Try again" sends the same (O-11, O-16).
+
 **Later (no bug of 8A, noted by QA):** with the hub off, the order pages say "maybe not saved, check the connection" though nothing was being saved, and the tabs show (0).
 
 **Later (lead, a question):** today's entries, Receive, Close and the sheets still show kg, g and L in Urdu, as their approved pictures do (3, 12 to 18). Picture 54 is newer and has them in Urdu. One rule for all pages is the owner's or the lead's word; it is a change of four words in `ur.ts` and `unitLabel`.
