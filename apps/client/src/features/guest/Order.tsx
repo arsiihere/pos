@@ -9,8 +9,9 @@ import type { Key, T } from './text';
 export type Serve = Menu['settings']['default_serve'];
 const QUOTE_MS = 500;
 const RETRY_MS = 2000;
-/** a button that became another one by itself rests so long (QA P5-11) */
+/** a button that became another one by itself rests so long (QA P5-11); after this guest's own tap, as long as a double tap (P5-22) */
 const REST_MS = 1500;
+const DOUBLE_TAP_MS = 600;
 const UNDO_MS = 5000;
 
 /** whole, or with every digit of the currency: 1,340 and 800.40, never 800.4 */
@@ -96,11 +97,11 @@ export function SendPart({ t, token, view, menu, live, day_open, stock, onQuote,
   const own = useRef(false);
   useEffect(() => {
     if (seen === refused) return;
-    if (!asking || own.current) {
+    if (!asking) return setSeen(refused);
+    const wait = setTimeout(() => {
       own.current = false;
-      return setSeen(refused);
-    }
-    const wait = setTimeout(() => setSeen(refused), REST_MS);
+      setSeen(refused);
+    }, own.current ? DOUBLE_TAP_MS : REST_MS);
     return () => clearTimeout(wait);
   }, [asking, refused, seen, quote]);
   /** what the popup said cannot be had, since it opened */
@@ -173,7 +174,7 @@ export function SendPart({ t, token, view, menu, live, day_open, stock, onQuote,
             <p role="status">{t('loading')}</p>
           ) : (
             <>
-              <ul>
+              <ul className="gq__asklist">
                 {quote.lines.map((l) => (
                   <li key={l.line_id} className={l.blocked === null ? 'gq__row' : 'gq__row gq__row--off'}>
                     <div>
@@ -201,9 +202,36 @@ export function SendPart({ t, token, view, menu, live, day_open, stock, onQuote,
   );
 }
 
+/** QA P5-28: the phone's Back closes what lies on top; only from the menu itself does it leave */
+const sheets: Array<() => void> = [];
+/** steps back that a closed sheet took itself */
+let own_steps = 0;
+const onBack = () => {
+  if (own_steps > 0) own_steps -= 1;
+  else sheets.at(-1)?.();
+};
+
 export function Sheet({ label, onClose, children, full }: { label: string; onClose: () => void; children: React.ReactNode; /** the whole screen, the dish's page */ full?: boolean }) {
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => box.current?.focus(), []);
+  const latest = useRef(onClose);
+  latest.current = onClose;
+  useEffect(() => {
+    let back = false;
+    const close = () => {
+      back = true;
+      latest.current();
+    };
+    sheets.push(close);
+    window.addEventListener('popstate', onBack); // the same function: once, however many sheets
+    window.history.pushState(null, '');
+    return () => {
+      sheets.splice(sheets.indexOf(close), 1);
+      if (back) return;
+      own_steps += 1;
+      window.history.back();
+    };
+  }, []);
   return (
     <div className="gq__veil" onClick={(e) => e.target === e.currentTarget && onClose()}>
       <div ref={box} className={full === true ? 'gq__sheet gq__sheet--full' : 'gq__sheet'} role="dialog" aria-modal="true" aria-label={label} tabIndex={-1} onKeyDown={(e) => e.key === 'Escape' && onClose()}>
@@ -264,11 +292,11 @@ const OVER: ReadonlySet<string> = new Set(['paused', 'off', 'ask_staff']);
 /** After the five seconds: "Order received" only when the hub's view has the round (S-3), or why it did not go. */
 export function Outcome({ t, view }: { t: T; view: View }) {
   const known = useRef(new Set(view.rounds.map((r) => r.order_id)));
-  const [received, setReceived] = useState<string | null>(null);
+  const [received, setReceived] = useState<View['rounds'][number] | null>(null);
   useEffect(() => {
     const fresh = view.rounds.filter((r) => r.source === 'qr' && !known.current.has(r.order_id));
     for (const r of view.rounds) known.current.add(r.order_id);
-    if (fresh.length > 0) setReceived(fresh.at(-1)!.order_id);
+    if (fresh.length > 0) setReceived(fresh.at(-1)!);
   }, [view.rounds]);
   useEffect(() => {
     if (received === null) return;
@@ -284,7 +312,7 @@ export function Outcome({ t, view }: { t: T; view: View }) {
       </p>
     );
   }
-  return received === null ? null : <div className="gq__over"><p className="gq__note gq__note--good" role="status">{t('received')}</p></div>;
+  return received === null ? null : <div className="gq__over"><p className="gq__note gq__note--good" role="status">{received.by === null ? t('received') : [t('received'), t('sent_by', { name: received.by })].join(t('comma'))}</p></div>;
 }
 
 /** §3.6: what the table has ordered and how far it is, no amounts (PR-3). A dish taken off stays, struck through (R11-8). */

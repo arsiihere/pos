@@ -374,7 +374,7 @@ function Table({ t, lang, token, view, setView, over }: TableProps) {
               <MenuList t={t} lang={lang} view={view} menu={menu} why={why} can={canChoose} look={noCart} problem={problem} tap={tap} />
             </>
           )
-        ) : (
+        ) : view.pending === null && (
           <>
             <Cart t={t} lang={lang} view={view} menu={menu} quote={quote} can={canChoose} busy={waiting > 0} tap={tap} />
             {menu !== null && <SendPart chosen={serve?.order === order ? serve.as : null} setServe={(as) => setServe({ order, as })} onQuote={setQuote} t={t} token={token} view={view} menu={menu} live={live && waiting === 0} day_open={availability?.day_open !== false} stock={JSON.stringify(availability?.unavailable ?? [])} />}
@@ -394,9 +394,11 @@ function Table({ t, lang, token, view, setView, over }: TableProps) {
   );
   return (
     <>
-      {!live && <p className="gq__note" role="status">{t('reconnecting')}</p>}
+      {!live && <p className="gq__note gq__lost" role="status">{t('reconnecting')}</p>}
       <Outcome t={t} view={view} />
-      {view.pending === null ? table : <Going key={view.pending.send_id} t={t} token={token} view={view} menu={menu} pending={view.pending} />}
+      {/* QA P5-33: the seconds lie over the page: whoever is choosing finds the dish, the choices and the note as they were */}
+      <div className="gq__table" inert={view.pending !== null}>{table}</div>
+      {view.pending !== null && <Going key={view.pending.send_id} t={t} token={token} view={view} menu={menu} pending={view.pending} />}
     </>
   );
 }
@@ -443,8 +445,8 @@ function Cart({ t, lang, view, menu, quote, can, busy, tap }: { t: T; lang: Lang
         {l.options.length > 0 && <p><bdi>{l.options.join(', ')}</bdi></p>}
         {notes !== '' && <p><i><bdi>{notes}</bdi></i></p>}
         <p className="gq__by">
-          <span>{t('added_by', { name: l.added_by })}</span>
-          {l.last_change !== null && l.last_change.by !== l.added_by && <span>{`\u00a0· ${t('changed_by', { name: l.last_change.by })}`}</span>}
+          <span>{t('added_by', { name: l.added_by })}{l.last_change !== null && l.last_change.by !== l.added_by && '\u00a0·\u00a0'}</span>
+          {l.last_change !== null && l.last_change.by !== l.added_by && <span className="gq__last">{t('changed_by', { name: l.last_change.by })}</span>}
         </p>
         {l.price_minor !== null && menu !== null && <p>{money(l.price_minor, menu.prices.exponent)}</p>}
         {kilo !== null && <p>{t('per_kg', { price: money(kilo, menu!.prices.exponent) })}</p>}

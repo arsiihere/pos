@@ -24,17 +24,34 @@ const QrCode = ({ qr, label }: { qr: Qr; label: string }) => (
   </svg>
 );
 
+/** QA P5-23: the paper does not grow, so a long name gets smaller letters, by its length and its longest word */
+function nameSize(name: string): string | undefined {
+  const word = Math.max(...name.split(/\s+/).map((w) => w.length));
+  if (name.length <= 9) return undefined;
+  if (name.length <= 20 && word <= 12) return 'tc-name--m';
+  return name.length <= 36 && word <= 16 ? 'tc-name--s' : 'tc-name--xs';
+}
+
 function Card({ table, wifi }: { table: TableCard & { card: NonNullable<TableCard['card']> }; wifi: TableCardsData['wifi'] }) {
   return (
     <article className="tc-card" dir="ltr">
-      <h3><bdi>{table.name}</bdi></h3>
+      <h3 className={nameSize(table.name)}><bdi>{table.name}</bdi></h3>
       <div className={`tc-steps${wifi === null ? ' tc-steps--one' : ''}`}>
         {wifi !== null && (
           <section>
             <p lang="en">1. Join our Wi-Fi</p>
             <p lang="ur" dir="rtl">وائی فائی سے جڑیں</p>
             <QrCode qr={wifi.qr} label={`Wi-Fi ${wifi.ssid}`} />
-            <small><bdi>{wifi.ssid}</bdi>{wifi.password !== null && <><br /><bdi>{wifi.password}</bdi></>}</small>
+            <small className={wifi.ssid.length + (wifi.password?.length ?? 0) > 40 ? 'tc-wifi--long' : 'tc-wifi'}>
+              <span>Wi-Fi / <span lang="ur">وائی فائی</span></span>
+              <b><bdi>{wifi.ssid}</bdi></b>
+              {wifi.password !== null && (
+                <>
+                  <span>Password / <span lang="ur">پاس ورڈ</span></span>
+                  <b><bdi>{wifi.password}</bdi></b>
+                </>
+              )}
+            </small>
           </section>
         )}
         <section>

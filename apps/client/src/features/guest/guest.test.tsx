@@ -493,6 +493,8 @@ describe('02q §3.4, plan task 19: Send', () => {
     await tap('Leave that out');
     await flush(20);
     expect(dom.text()).not.toContain('Only 3 left');
+    expect(disabled('Yes, send it')).toBe(true); // QA P5-22: not within a double tap
+    await act(async () => { await new Promise((r) => setTimeout(r, 650)); });
     expect(disabled('Yes, send it')).toBe(false);
   });
 
@@ -1099,6 +1101,40 @@ describe('02q §3.14, §3.15, B-13: the menu and the page of a dish', () => {
     expect(foot()).toBeNull();
     await tap('Close');
     expect(dom.container.querySelector('[role="dialog"]')).toBeNull();
+  });
+
+  it('QA P5-33: another guest sends: the open dish keeps its choices and its note; who sent is named', async () => {
+    await seated();
+    dom.click([...dom.container.querySelectorAll<HTMLElement>('.gq__open')].find((x) => x.textContent?.startsWith('Naan'))!);
+    const note = () => dom.container.querySelector<HTMLTextAreaElement>('.gq__field--note textarea')!;
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(note(), 'no mayo please');
+      note().dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await lines[0]!.say('view', view({ version: 8, pending: { send_id: 'S1', by: 'Sara', remaining_ms: 5000, lines: [{ name: 'Raita', quantity: 1, wanted_g: null }] } }));
+    expect(dom.container.querySelector('.gq__going')).not.toBeNull();
+    expect(note().closest('[inert]')).not.toBeNull();
+    await lines[0]!.say('view', view({ version: 9, rounds: [{ order_id: 'O9', source: 'qr', by: 'Sara', placed_at: 1, promise_ms: null, lines: [] }] }));
+    expect(dom.container.querySelector('.gq__going')).toBeNull();
+    expect(note().value).toBe('no mayo please');
+    expect(note().closest('[inert]')).toBeNull();
+    expect(dom.text().replace(/[\u2066-\u2069]/g, '')).toContain('Order received, Sara sent it');
+  });
+
+  it('QA P5-30: near its end the note says how many letters are left', async () => {
+    await seated();
+    dom.click([...dom.container.querySelectorAll<HTMLElement>('.gq__open')].find((x) => x.textContent?.startsWith('Naan'))!);
+    const note = dom.container.querySelector<HTMLTextAreaElement>('.gq__field--note textarea')!;
+    const type = (text: string) => act(() => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(note, text);
+      note.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    type('less oil');
+    expect(dom.text()).not.toContain('letters left');
+    type('x'.repeat(65));
+    expect(dom.text()).toContain('15 letters left');
+    type('x'.repeat(80));
+    expect(dom.text()).toContain('0 letters left');
   });
 
   it('a dish that goes keeps its place for a moment', async () => {

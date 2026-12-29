@@ -247,6 +247,9 @@ export function MenuList(p: MenuProps) {
   );
 }
 
+/** §3.9 */
+const NOTE_MAX = 80;
+
 type Picks = ReadonlyMap<string, ReadonlySet<string>>;
 const startOf = (groups: readonly Group[]): Picks => new Map(groups.map((g) => [g.group_id, new Set(given(g).map((o) => o.option_id))]));
 const optionsOf = (groups: readonly Group[], picks: Picks) => groups.flatMap((g) => g.options.filter((o) => picks.get(g.group_id)?.has(o.option_id) === true));
@@ -428,7 +431,8 @@ function Dish({ t, lang, menu, why, can, look, problem, tap, card, groups, onClo
             )}
             <label className="gq__field gq__field--note">
               <span className="gq__soft">{t('note')}</span>
-              <input value={note} maxLength={80} onChange={(e) => setNote(e.target.value)} />
+              <textarea rows={2} value={note} maxLength={NOTE_MAX} onChange={(e) => setNote(e.target.value.replace(/\n/g, ' '))} />
+              {note.length > NOTE_MAX - 20 && <small className={note.length >= NOTE_MAX ? 'gq__need' : 'gq__soft'} role="status">{t('note_left', { n: NOTE_MAX - note.length })}</small>}
             </label>
           </>
         )}
