@@ -1,0 +1,149 @@
+// Throwaway model of 12r v0.6 §3.7a, #8, #17, DP-10, DP-12 and the 12 short ledger. Rupees. Honest cashier/manager
+// (seen = what really arrived) except "careless" ticks. FIX flags: absent = the spec's literal text.
+const rng = s => () => { s |= 0; s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296 };
+const cashDue = f => Math.round(f * 1.16), walDue = f => Math.round(f * 1580 / 1500);
+export const ALL = ['ownNumber', 'unusedNumber', 'low', 'handRow', 'chargeLink', 'lateReal', 'laterTrip', 'excess5', 'doublePaid', 'freeNR'];
+export function run(seed, fixes) {
+  const F = new Set(fixes), r = rng(seed), P = p => r() < p, pick = a => a[Math.floor(r() * a.length)];
+  const log = [], bad = [], cov = {}, hit = k => cov[k] = (cov[k] || 0) + 1, L = s => log.push(s), V = (k, s) => bad.push([k, s]);
+  const riders = { Owais: { pocket: 0 }, Bilal: { pocket: 0 } };
+  let n = 0; const id = p => p + (++n);
+  const rows = [], settles = [], recv = [], pay05 = [], orders = [], real = []; // real = wallet transfers that truly arrived
+  const no = pick([1, 1, 2, 2, 3]);
+  for (let i = 0; i < no; i++) orders.push({ id: 'D' + (10 + i), f: pick([1000, 1500, 1500, 2000]), state: 'waiting', trips: [], ate: false, cust: 0, back: 0, st: null });
+  let trip = 0;
+  const known = { }; // numbers
+  const used = (num, self) => {
+    for (const p of pay05) if (p.ref === num && !(F.has('ownNumber') && p.row === self) && !(F.has('freeNR') && p.v === 'no')) return true;
+    for (const w of rows) if (w !== self && w.ref === num && (!F.has('unusedNumber') || w.used) && !(F.has('freeNR') && pay05.some(p => p.row === w && p.v === 'no'))) return true;
+    return false;
+  };
+  const arrive = t => { // #16
+    const o = t.o, st = settles.find(s => s.orders.some(x => x.o === o && x.trip === t.trip)), so = st?.orders.find(x => x.o === o);
+    if (rows.some(w => w.o === o && w.trip === t.trip)) { hit('tap merged with typed row'); return; }
+    const w = { id: id('p'), o, trip: t.trip, rider: t.rider, shown: t.shown, seen: null, state: 'live', reason: null, to: null, owed: 0, ref: t.num, t, used: false };
+    const own = o.trips.at(-1) === t.trip;
+    if (so) { if (so.booked === 'door' && F.has('doublePaid') && so.door && so.door.trip !== t.trip) { Object.assign(w, { state: 'unmatched', reason: 'paid', to: 'customer', owed: t.shown }); hit('row6 but another trip was ticked') } else if (so.booked === 'door') { w.state = 'settled'; hit('row6') } else if (so.booked === 'cash') { Object.assign(w, { state: 'unmatched', reason: 'settled', to: 'rider' }); hit('row5 late tap') } else { Object.assign(w, { state: 'unmatched', reason: 'paid', to: 'customer', owed: t.shown }); hit('row9') } }
+    else if (!own || o.state === 'settled') { Object.assign(w, { state: 'unmatched', reason: 'other_trip', to: 'customer', owed: t.shown }); hit('row8') }
+    else if (o.state === 'came_back' || o.state === 'cancelled') { Object.assign(w, { state: 'unmatched', reason: o.state, to: 'customer', owed: t.shown }); hit('row7') }
+    else hit('live tap');
+    rows.push(w); L(`${t.rider}'s tap for ${o.id} (trip ${t.trip}) JazzCash Rs ${t.shown}${t.num ? ' no. ' + t.num : ''} arrives -> ${w.state}/${w.reason || '-'}/${w.to || '-'}`);
+  };
+  const taps = [];
+  const openOf = o => rows.filter(w => w.o === o && (w.state === 'live' || (w.state === 'unmatched' && (w.owed > 0 || w.to === 'rider'))));
+  const cb = o => { o.state = 'came_back'; for (const w of rows) if (w.o === o && w.state === 'live') { Object.assign(w, { state: 'unmatched', reason: 'came_back', to: 'customer', owed: w.shown }); hit('row7') } };
+  const flush = p => { for (const t of [...taps]) if (P(p)) { taps.splice(taps.indexOf(t), 1); arrive(t) } };
+  const dispatch = (rider, os) => { const t = ++trip; for (const o of os) { o.state = 'out'; o.trips.push(t); o.rider = rider; o.saidCash = false } L(`Trip ${t}: ${rider} takes ${os.map(o => o.id)}`);
+    for (const o of os) visit(rider, o, t) };
+  const visit = (rider, o, t) => {
+    const w = walDue(o.f), c = cashDue(o.f); const paidBefore = real.filter(x => x.o === o && !x.refunded).reduce((a, x) => a + x.amt, 0);
+    let took = o.ate || P(.8), how = 'none';
+    if (o.ate && o.cust - o.back > 0) { hit('visit: already has the food'); L(`${o.id}: customer already has the food and paid`); o.visit = { took: true, how: 'none', t }; return }
+    if (took) how = paidBefore >= w && P(.7) ? 'none' : pick(['cash', 'wallet', 'wallet', 'wallet', 'lie']);
+    else how = P(.25) ? 'wallet' : 'none';
+    let amt = 0, num = null;
+    if (how === 'wallet') { amt = P(.12) ? w - 300 : P(.08) ? w + 200 : w; num = 'N' + (++n); real.push({ o, amt, num, rider, trip: t, visible: P(.55) }); o.cust += amt; hit(amt < w ? 'wallet low' : amt > w ? 'wallet over' : 'wallet exact'); L(`${o.id}: customer really pays Rs ${amt} by JazzCash (${num}) ${took ? 'and takes the food' : 'but the food goes back'}`) }
+    else if (how === 'cash' || how === 'lie') { o.cust += c; riders[rider].pocket += c; (o.cashBy ??= []).push([rider, c]); if (how === 'lie') num = 'F' + (++n); hit('visit ' + how); L(`${o.id}: customer pays ${rider} Rs ${c} cash${how === 'lie' ? '; he taps JazzCash with an invented number' : ''}`) }
+    else L(`${o.id}: ${took ? 'food given, nothing collected (paid earlier)' : 'refused, food comes back'}`);
+    if (took) o.ate = true; o.visit = { took, how, t, num, amt };
+    if (took && P(.1) && o.f > 400) { o.f -= 300; hit('comp after the tap'); L(`${o.id}: a Rs 300 dish is taken off the bill (new JazzCash price ${walDue(o.f)}, cash ${cashDue(o.f)})`); }
+    if ((how === 'wallet' || how === 'lie') && P(.85)) taps.push({ o, trip: t, rider, shown: w, num: P(.55) ? num : P(.15) && real.length > 1 ? pick(real).num : null });
+    if (how === 'cash' && P(.7)) o.saidCash = true;
+  };
+  const settle = rider => {
+    const os = orders.filter(o => o.rider === rider && (o.state === 'out' || o.state === 'delivered')); if (!os.length) return;
+    const s = { id: id('S'), rider, orders: [], short: 0, repaid: 0, used: 0, owed: false, rec: null }; let should = 0;
+    for (const o of os) {
+      if (o.billed) { s.orders.push({ o, trip: o.trips.at(-1), booked: 'none', cash: 0, due: 0 }); o.state = 'settled'; continue }
+      const w = walDue(o.f), c = cashDue(o.f), so = { o, trip: o.trips.at(-1), booked: 'cash', cash: c, due: w };
+      const open = openOf(o); let tick = null;
+      for (const x of open) { const m = real.find(z => z.o === o && z.trip === x.trip); const seen = m?.visible ? m.amt : null;
+        if (!tick && ((seen !== null && seen >= w && !used(m.num, x)) || (seen === null && !m && P(.12)))) { tick = x; x.seen = seen ?? w; if (seen === null) hit('careless tick'); x.ref = m?.num ?? x.ref ?? 'F' + (++n) }
+        else if (seen !== null && seen >= w && used(m.num, x) && !tick) { hit('tick refused: number used elsewhere') }
+        else if (x.state === 'live' && seen !== null && seen < w) { x.lowSeen = seen } }
+      if (tick) { so.booked = 'door'; so.cash = 0; so.door = tick; Object.assign(tick, { state: 'settled', to: tick.seen > w ? 'customer' : null, owed: tick.seen - w, used: true }); hit(tick.seen > w ? 'row2' : 'row1');
+        pay05.push({ o, amt: w, ref: tick.ref, row: tick, rider, sid: s, real: !!real.find(z => z.o === o && z.trip === tick.trip) }); L(`Settle ${rider}: ${o.id} ticked, seen Rs ${tick.seen}, booked Rs ${w}`) }
+      else if (!open.length) { const m = real.find(z => z.o === o && z.visible && z.amt >= w && z.trip === so.trip); if (m && P(.6) && !used(m.num, null)) { so.booked = 'door'; so.cash = 0; const p = { o, amt: w, ref: m.num, row: null, rider, sid: s, real: true }; pay05.push(p); hit('hand-typed'); L(`Settle ${rider}: ${o.id} typed by hand, seen Rs ${m.amt}, booked Rs ${w}`);
+          if (F.has('handRow')) { const x = { id: id('p'), o, trip: so.trip, rider, shown: w, seen: m.amt, state: 'settled', reason: null, to: m.amt > w ? 'customer' : null, owed: m.amt - w, ref: m.num, used: true }; rows.push(x); p.row = x } else p.typedSeen = m.amt } }
+      for (const x of open) if (x !== tick && x.state === 'live') { x.state = x.lowSeen && F.has('low') ? 'unmatched' : 'not_counted'; if (x.state === 'unmatched') { x.reason = 'low'; x.to = 'rider'; hit('row3') } else hit('row4') }
+      if (so.booked === 'cash') { should += c; L(`Settle ${rider}: ${o.id} booked as his cash Rs ${c}`) }
+      o.state = 'settled'; o.st = so; s.orders.push(so);
+    }
+    const have = Math.max(0, riders[rider].pocket); let give = Math.min(should, have); if (give < should && P(.5)) give = should; else if (give < should && P(.3)) give += Math.round((should - give) / 2);
+    riders[rider].pocket -= give; s.short = should - give; if (s.short) { s.owed = P(.6); hit(s.owed ? 'short owed' : 'short loss'); if (s.owed) { s.rec = { id: id('R'), rider, s, amt: s.short, repaid: 0, woff: 0, cov: 0, charge: false }; recv.push(s.rec) } }
+    L(`${rider} hands in Rs ${give} of Rs ${should}${s.short ? `, short Rs ${s.short} ${s.owed ? 'booked as owed' : 'approved as a loss'}` : ''}`); settles.push(s);
+  };
+  const openR = x => x.amt - x.repaid - x.woff - x.cov;
+  const ledger = () => { for (const x of recv) if (openR(x) > 0 && P(.3)) { const a = P(.6) ? openR(x) : Math.max(1, Math.round(openR(x) / 2)); if (P(.7)) { x.repaid += a; riders[x.rider].pocket -= a; hit('repaid'); L(`${x.rider} repays Rs ${a}`) } else { x.woff += a; hit('written off'); L(`Manager writes off Rs ${a} of ${x.rider}`) } } };
+  const repaidOf = s => recv.filter(x => x.s === s && (!x.charge || !F.has('chargeLink'))).reduce((a, x) => a + x.repaid, 0);
+  const compute = (w, seen) => { // §3.7a payee + cash
+    const s = settles.find(s => s.orders.some(x => x.o === w.o && x.trip === w.trip)), so = s?.orders.find(x => x.o === w.o);
+    let S = s, SO = so;
+    if (w.state === 'settled') return w.owed > 0 ? { to: 'customer', cash: w.owed } : null;
+    if (F.has('laterTrip') && !so && w.reason && ['other_trip', 'came_back'].includes(w.reason) && w.o.st?.booked === 'cash' && !w.o.st.backTo && w.o.state === 'settled') { S = settles.find(q => q.orders.includes(w.o.st)); SO = w.o.st;
+      // the manager is asked: did the later rider get cash from the customer too?
+      if (w.o.visit.how === 'cash' || w.o.visit.how === 'lie') return { to: 'customer', cash: seen }; hit('row8 -> later rider') }
+    if (!SO || SO.booked !== 'cash' || (SO.backTo && F.has('laterTrip'))) { if (w.state === 'not_counted' && !(F.has('doublePaid') && (SO?.booked === 'door' || SO?.backTo))) return null; if (w.state === 'not_counted') hit('row4 paid twice -> customer'); return { to: 'customer', cash: seen } }
+    const unpaid = Math.max(0, S.short - repaidOf(S) - S.used); let cash, use;
+    const low = seen < SO.due;
+    if (F.has('low')) { const val = low ? Math.min(SO.cash, seen) : SO.cash; use = Math.min(val, unpaid); cash = val - use }
+    else { use = Math.min(SO.cash, unpaid); cash = Math.max(0, SO.cash - unpaid); if (w.reason === 'low') cash = Math.min(cash, seen) }
+    return { to: 'rider', cash, use, S, rider: S.rider, excess: Math.max(0, seen - SO.due) };
+  };
+  const pending = [];
+  const ask = () => { for (const w of rows) { if (w.state === 'closed' || pending.some(q => q.w === w) || w.state === 'live') continue; const m = real.find(z => z.o === w.o && z.trip === w.trip);
+      if (['out', 'delivered', 'waiting', 'came_back'].includes(w.o.state) && w.state === 'unmatched' && w.o.ate) continue; // will be settled
+      if (!m) { if (w.state !== 'settled' && P(.5)) { w.state = 'closed'; w.owed = 0; hit('resolved') } continue }
+      if (!m.visible || !P(.6)) continue; if (w.state === 'settled' && !w.owed) continue;
+      if (['out', 'waiting'].includes(w.o.state)) continue;
+      const q = compute(w, m.amt); if (!q) continue;
+      if (used(m.num, w)) { w.stuck = `${w.o.id}: return of Rs ${q.cash} to the ${q.to} refused: number ${m.num} is "already used"`; continue } w.stuck = null;
+      pending.push({ w, q, m }) } };
+  const answer = () => { for (const p of [...pending]) if (P(.6)) { pending.splice(pending.indexOf(p), 1); if (P(.1)) { hit('return rejected'); continue } const q = compute(p.w, p.m.amt);
+      if (p.w.state === 'closed' || !q || q.to !== p.q.to || q.cash !== p.q.cash) { hit('approval refused: changed'); continue }
+      if (q.to === 'customer') { p.w.o.back += q.cash; p.m.refunded = q.cash >= p.m.amt; hit('returned to customer'); L(`Rs ${q.cash} returned in cash to the customer of ${p.w.o.id}`) }
+      else { riders[q.rider].pocket += q.cash; (q.S.orders.find(x => x.o === p.w.o)).backTo = 1; { const t = Math.max(0, q.S.short - recv.filter(x => x.s === q.S && !x.charge).reduce((a, x) => a + x.repaid, 0) - q.S.used); if (q.cash > 0 && t > q.use) V('CASH_WHILE_SHORT', `${q.rider} gets Rs ${q.cash} back although Rs ${t - q.use} of that settle's short was never paid`) } q.S.used += q.use; const x = q.S.rec; if (x) { if (q.use > openR(x)) hit('CHECK would fail: used > open debt'); x.cov += Math.min(q.use, openR(x)) } if (q.S.rider !== p.w.rider) hit('paid to later rider'); hit(q.cash ? 'returned to rider' : 'returned cash 0'); L(`Rs ${q.cash} returned to ${q.rider} for ${p.w.o.id} (short used Rs ${q.use})`) }
+      if (q.excess && F.has('excess5')) { p.w.state = 'settled'; p.w.owed = q.excess; p.w.to = 'customer'; hit('row5 excess -> customer') } else { p.w.state = p.w.state === 'settled' ? 'settled' : 'closed'; p.w.owed = 0 } p.w.used = true; p.w.ref = p.m.num; p.w.ret = q } };
+  const verify = () => { for (const p of pay05) { const m = p.real && real.find(z => z.num === p.ref);
+      if (!p.v && P(.5)) { if (m && P(.9)) { p.v = 'ok'; continue } p.v = 'no'; p.charge = pick(['cashier', 'rider', 'restaurant']); hit('not received: ' + p.charge); L(`${p.o.id}: marked not received, charged to the ${p.charge}`); if (p.charge === 'rider') { p.rec = { id: id('R'), rider: p.rider, s: p.sid, amt: p.amt, repaid: 0, woff: 0, cov: 0, charge: true }; recv.push(p.rec) } }
+      else if (p.v === 'no' && m && P(.5)) { if (p.charge !== 'rider') { p.v = 'ok'; hit('late real: cashier/restaurant undone') } else if (F.has('lateReal')) { p.v = 'ok'; const back = p.rec.repaid; riders[p.rider].pocket += back; p.rec.repaid = 0; p.rec.cov += openR(p.rec); p.rec.undone = true; hit('late real: rider undone') } } } };
+  // ---- the history
+  const main = pick(['Owais', 'Bilal']); dispatch(main, orders); flush(.5);
+  for (const o of orders) { if (!o.visit.took) { cb(o); if (o.visit.how !== 'none' || P(.6)) hit('came back') } else if (P(.12)) { cb(o); if (['cash','lie'].includes(o.visit.how)) o.outside = true; hit('wrongly marked came back'); L(`${o.id}: the counter marks Came back by mistake`) } else o.state = 'delivered' }
+  flush(.3); if (P(.8)) settle(main); flush(.4); ask(); ledger();
+  for (const o of orders) if (o.state === 'came_back' && !pending.some(q => q.w.o === o)) { if (!o.ate && P(.35)) { o.state = 'cancelled'; for (const w of rows) if (w.o === o && w.state === 'live') { w.state = 'unmatched'; w.to = 'customer'; w.owed = w.shown } hit('cancelled') } }
+  answer();
+  const again = orders.filter(o => o.state === 'came_back' && !pending.some(q => q.w.o === o)); if (again.length) { hit('re-sent'); dispatch(pick(['Owais', 'Bilal']), again); flush(.5); for (const o of again) if (!o.visit.took) cb(o); else o.state = 'delivered' }
+  for (let k = 0; k < 40; k++) { if (k > 1) for (const x of ['Owais', 'Bilal']) settle(x); flush(.4); if (k > 3) for (const m of real) if (P(.4)) m.visible = true; ask(); if (P(.5)) ledger(); answer(); verify();
+    if (k === 20) for (const o of orders) if (o.state === 'came_back' && !pending.some(q => q.w.o === o)) { if (o.ate) { dispatch(main, [o]); o.state = 'delivered'; hit('re-sent') } else { o.state = 'cancelled'; hit('cancelled') } } }
+  // ---- checks
+  for (const w of rows) if (w.stuck) V('NUMBER', w.stuck);
+  for (const p of pay05) if (p.v === 'no' && p.real && p.charge === 'rider' && !p.rec.undone && p.rec.repaid + openR(p.rec) > 0) V('CHARGED_FOR_REAL', `${p.o.id}: Rs ${p.amt} did arrive, yet ${p.rider} was charged and has paid Rs ${p.rec.repaid}`);
+  for (const p of pay05) if (p.typedSeen > p.amt) V('UNLISTED_EXCESS', `${p.o.id}: Rs ${p.typedSeen} arrived, Rs ${p.amt} booked, Rs ${p.typedSeen - p.amt} is nowhere`);
+  for (const w of rows) { if (w.state === 'live') V('OPEN', `${w.o.id} still live`); const m = real.find(z => z.o === w.o && z.trip === w.trip); if (m && w.state !== 'closed' && w.owed > 0 && !w.stuck) V('OPEN', `${w.o.id} Rs ${w.owed} still owed to ${w.to}`); if (m && w.state === 'not_counted' && !w.stuck) V('OPEN', `${w.o.id} real but not counted`) }
+  if (!rows.some(w => w.stuck) && !bad.some(b => b[0] === 'UNLISTED_EXCESS' || b[0] === 'NUMBER')) {
+    for (const o of orders) { // customer: every wallet transfer must be booked, returned to him, or have refunded a rider
+      const price = o.ate ? 0 : 0; const trans = real.filter(z => z.o === o);
+      for (const m of trans) { const w = rows.find(x => x.o === o && x.trip === m.trip), p = pay05.find(x => x.ref === m.num); m.listed = !!(w || p) }
+      if (o.outside) { hit('wrong Came back after cash (outside)'); continue } if (!trans.every(m => m.listed)) { hit('payment nobody recorded (outside)'); continue }
+      const kept = o.cust - o.back, cashPaid = o.cust - trans.reduce((a, m) => a + m.amt, 0);
+      if (!o.ate && kept !== 0) V('CUSTOMER', `${o.id}: no food, yet the restaurant keeps Rs ${kept}`);
+      if (o.ate) { const ok = [walDue(o.f), cashDue(o.f)]; const low = trans.some(m => m.amt < walDue(o.f)); const wasCash = cashPaid > 0; if (!ok.includes(kept) && !low && !wasCash) V('CUSTOMER', `${o.id}: ate, should pay Rs ${ok[0]}, ends at Rs ${kept}`); if (kept <= 0) V('CUSTOMER', `${o.id}: ate and paid, but got everything back (ends at Rs ${kept})`) }
+    }
+    for (const who of ['Owais', 'Bilal']) { // rider: pocket must equal what is still allowed to be missing
+      let fair = 0; for (const s of settles) if (s.rider === who) { const rep = recv.filter(x => x.s === s && !x.charge).reduce((a, x) => a + x.repaid, 0); fair += s.short - rep - s.used }
+      for (const x of recv) if (x.charge && x.rider === who) fair -= x.repaid;
+      let exp = 0, skip = orders.some(o => o.outside);
+      for (const o of orders) for (const [who2, c] of o.cashBy || []) if (who2 === who) exp += c;
+      for (const s of settles) if (s.rider === who) for (const so of s.orders) if (so.booked === 'cash') {
+        if ((so.o.cashBy || []).some(([q]) => q === who)) { exp -= so.cash; continue }
+        const m = real.filter(z => z.o === so.o && z.listed && !z.refunded); if (!m.length) { exp -= so.cash; continue }
+        const best = Math.max(...m.map(z => z.amt)); exp -= best >= so.due ? 0 : Math.max(0, so.cash - best) }
+      for (const o of orders) for (const m of real) if (m.o === o && !m.listed) skip = true;
+      const d = riders[who].pocket - fair - exp; if (skip) hit('rider check skipped'); else { hit('rider check done'); if (d) V(d > 0 ? 'RIDER_GAINS' : 'RIDER_LOSES', `${who} ends Rs ${Math.abs(d)} ${d > 0 ? 'too rich' : 'too poor'}`) }
+    }
+  }
+  for (const s of settles) if (s.used > s.short) V('SHORT_TWICE', `${s.id} short ${s.short} used ${s.used}`);
+  for (const x of recv) if (openR(x) < 0) V('NEGATIVE_DEBT', x.id);
+  return { bad, log, cov };
+}
