@@ -378,3 +378,60 @@ test('[T-18; P-46, 08e P7-16, P7-18] My shift with many petty cash lines: each l
   await reach('[data-shift-slip]');
   await reach('.dk-main > .tk-btn--primary');
 });
+
+/** Nastaliq letters reach far over and under their line: every two lines of `.kh` that stand one above the other, by the ink of their letters */
+const touching = () =>
+  page.locator('.kh').first().evaluate((kh) => {
+    const pen = document.createElement('canvas').getContext('2d')!;
+    const lines: { text: string; left: number; right: number; mid: number; top: number; bottom: number }[] = [];
+    const walk = document.createTreeWalker(kh, NodeFilter.SHOW_TEXT);
+    for (let n = walk.nextNode(); n !== null; n = walk.nextNode()) {
+      const text = n.textContent!.trim();
+      if (text === '' || n.parentElement!.closest('option, textarea') !== null) continue;
+      const s = getComputedStyle(n.parentElement!);
+      pen.font = `${s.fontWeight} ${s.fontSize} ${s.fontFamily}`;
+      const ink = pen.measureText(text);
+      const range = document.createRange();
+      range.selectNodeContents(n);
+      for (const b of range.getClientRects()) {
+        if (b.width < 2) continue;
+        const base = (b.top + b.bottom) / 2 + (ink.fontBoundingBoxAscent - ink.fontBoundingBoxDescent) / 2;
+        lines.push({ text: text.slice(0, 40), left: b.left, right: b.right, mid: (b.top + b.bottom) / 2, top: base - ink.actualBoundingBoxAscent, bottom: base + ink.actualBoundingBoxDescent });
+      }
+    }
+    return lines.flatMap((a) =>
+      lines.flatMap((b) => (b.mid - a.mid > 8 && a.left < b.right - 1 && b.left < a.right - 1 && b.top < a.bottom - 1 ? [`"${a.text}" / "${b.text}": ${(a.bottom - b.top).toFixed(1)} px`] : [])),
+    );
+  });
+
+test("[T-18; P-20, 08e P7-32] in Urdu no line of the suppliers' pages runs into the one above it (pictures 35 - 37)", async () => {
+  const today = kit.business_date;
+  const old = new Date(Date.parse(today) - 5 * 86_400_000).toISOString().slice(0, 10);
+  const bill = await post(kit.hub, kit.manager, 'add-supplier-bill', 'AddSupplierBill', { supplier_id: 'AV', date: old, amount_minor: 4_100 * RS, what: 'Mint' }, `kh-${(n += 1)}`);
+  expect(bill.status, JSON.stringify(bill.error)).toBe(200);
+  const goods = { lines: [{ stock_item_id: SX.beef, unit_name: 'kg', qty_num: 3, confirm_large: true }], supplier_id: 'AV', settle: 'later' };
+  const came = await post(kit.hub, kit.storeKeeper, 'receive-goods', 'ReceiveGoods', goods, `kh-${(n += 1)}`);
+  expect(came.status, JSON.stringify(came.error)).toBe(200);
+  const near: string[] = [];
+  const look = async (name: string, go: () => Promise<void>) => {
+    for (const [size, v] of Object.entries(SIZES)) {
+      await on.sizeTo(page, SIZES.tablet);
+      await go();
+      await on.sizeTo(page, v);
+      near.push(...(await touching()).map((x) => `${name} ${size}: ${x}`));
+      await on.shot(page, `${name}-${size}-ur`);
+    }
+  };
+  await look('p32-list', async () => {
+    await open('#/suppliers', 'ur');
+    await expect(row('AV').locator('.kh-sup__s > span')).toHaveCount(2);
+  });
+  await look('p32-page', () => openSupplier('AV', 'ur'));
+  await look('p32-line', async () => {
+    await openSupplier('AV', 'ur');
+    await page.locator('.kh-stm__o').last().click();
+    await expect(page.locator('[data-line-detail]')).toBeVisible();
+  });
+  await on.sizeTo(page, SIZES.tablet);
+  expect(near).toEqual([]);
+});
