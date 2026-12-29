@@ -1,6 +1,7 @@
 import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { flush, mount, reply, type Mounted } from '../../../test/dom';
+import { guestApi } from './api';
 import { GuestApp } from './GuestApp';
 import { money } from './Order';
 import { store } from './store';
@@ -9,7 +10,7 @@ import { blocks } from './stream';
 // 02q §8.1 (plan task 17): scan, name, "Are you together?", the shared cart, a lost line, a reload.
 
 const line = (o: object = {}) => ({ line_id: 'L1', item_id: 'I1', deal_id: null, name: 'Naan', options: [], quantity: 2, wanted_g: null, chips: [], note: null, price_minor: 8000, added_by: 'Sara', last_change: null, blocked: null, ...o });
-const view = (o: object = {}) => ({ version: 5, state: 'CHOOSING', shown: 'open', tables: ['7'], ask_party_size: false, still_choosing: false, me: { member_id: 'M1', name: 'Ali' }, members: [{ member_id: 'M1', name: 'Ali', here: true }, { member_id: 'M2', name: 'Sara', here: true }], cart: { lines: [line()] }, pending: null, rounds: [], calls: [], bill_asked: null, notice: null, ...o });
+const view = (o: object = {}) => ({ version: 5, state: 'CHOOSING', shown: 'open', tables: ['7'], ask_party_size: false, still_choosing: false, me: { member_id: 'M1', name: 'Ali' }, members: [{ member_id: 'M1', name: 'Ali', here: true }, { member_id: 'M2', name: 'Sara', here: true }], cart: { lines: [line()] }, pending: null, rounds: [], calls: [], bill_asked: null, notice: null, settings: { show_status: true, show_bill: true }, ...o });
 const quote = (o: object = {}) => ({ quote_hash: 'H1', lines: [{ ...line(), left: null }], totals: [{ total_minor: 928000, modes: ['Cash'] }, { total_minor: 840000, modes: ['Card', 'Wallet'] }], choosing: [], promise_ms: null, ...o });
 const MENU = {
   settings: { confirm_popup: true, default_serve: 'sync', show_bill: true, shortcuts: [{ shortcut_id: 'water', kind: 'call', name_en: 'Water', name_ur: 'پانی' }, { shortcut_id: 'roti', kind: 'order', name_en: '4 roti', name_ur: '4 روٹی' }] },
@@ -600,6 +601,13 @@ describe('02q §3.4, plan task 19: Send', () => {
     expect(dom.text()).toMatch(/Not sent: .?Raita.? is finished/);
     await lines[0]!.say('view', view({ version: 7, notice: { kind: 'not_sent', reason: 'bill_paid', items: [], at: 1 } }));
     expect(dom.text()).toContain('the bill is paid');
+    // QA P4-10: allowed again → "send it again", not "order with the order taker" above an open Send
+    const paused = { kind: 'not_sent', reason: 'paused', items: [], at: 1 };
+    await lines[0]!.say('view', view({ version: 8, shown: 'paused', notice: paused }));
+    expect(dom.text()).toContain('Please order with the order taker');
+    await lines[0]!.say('view', view({ version: 9, notice: paused }));
+    expect(dom.text()).toContain('Not sent. Please send it again.');
+    expect(dom.text()).not.toContain('Please order with the order taker');
     await lines[0]!.say('ended', { ended: true, reason: 'others_seated', bill_until: null, notice: { kind: 'not_sent', reason: 'ask_staff', items: [], at: 1 } });
     expect(dom.text()).toContain('Your order was not sent');
   });
@@ -631,6 +639,19 @@ describe('02q §3.7 M-4, §3.11: our table', () => {
     expect(dom.text()).toMatch(/Called at .*(AM|PM)/);
     await lines[0]!.say('view', view({ version: 8, rounds: [round], calls: [{ shortcut_id: 'water', at: round.placed_at, done: true }] }));
     expect(dom.text()).toContain('Somebody has seen it');
+  });
+
+  it('QA P4-9: "a little longer" goes by the hub’s time, also on a phone whose clock is wrong', async () => {
+    const hub = Date.now() + 3_600_000;
+    const dated = (ms: number) => () => new Response(JSON.stringify({ data: MENU }), { status: 200, headers: { date: new Date(ms).toUTCString() } });
+    answers['GET /menu'] = dated(hub);
+    await ours();
+    await lines[0]!.say('view', view({ version: 8, rounds: [{ ...round, promise_ms: hub - 60_000 }] }));
+    expect(dom.text()).toContain('A little longer');
+    await lines[0]!.say('view', view({ version: 9, rounds: [{ ...round, promise_ms: hub + 60_000 }] }));
+    expect(dom.text()).toContain('About');
+    answers['GET /menu'] = dated(Date.now());
+    await guestApi.menu('TOK'); // the page keeps what it heard last
   });
 
   it('how far each dish is; a dish taken off stays, struck through; the time only while it is ahead (§3.6, R5-3, R11-8)', async () => {
@@ -700,7 +721,7 @@ describe('02q §3.7 M-4, §3.11: our table', () => {
 
   it('the owner keeps the bill off the phone: it can still be asked for, without a figure (PR-6)', async () => {
     answers['GET /menu'] = () => reply(200, { data: { ...MENU, settings: { ...MENU.settings, show_bill: false } } });
-    await ours();
+    await ours({ settings: { show_status: true, show_bill: false } });
     await tap('Cash');
     expect(calls.at(-1)).toMatchObject({ path: '/ask-bill', body: { mode_id: 'cash' } });
     expect(calls.some((c) => c.path === '/bill')).toBe(false);
@@ -713,6 +734,29 @@ describe('02q §3.7 M-4, §3.11: our table', () => {
     await read();
     expect(dom.text()).toMatch(/Paid\. Thank you!.*A-0012.*2,784/);
     expect(dom.container.querySelector('.gq__modes')).toBeNull();
+  });
+
+  it('QA P4-11: the owner takes the bill off the phones: an open one closes, and no button leads to an old one', async () => {
+    store.keepBill({ token: 'OLD', table: '3' });
+    await ours();
+    await tap('See the bill, or ask for it');
+    await read();
+    expect(dom.text()).toContain('2,784');
+    await lines[0]!.say('view', view({ version: 7, rounds: [round], settings: { show_status: true, show_bill: false } }));
+    expect(dom.text()).not.toMatch(/2,784|See the bill/);
+    expect(dom.container.querySelector('.gq__old')).toBeNull();
+    await lines[0]!.say('view', view({ version: 8, rounds: [round] }));
+    expect(dom.container.querySelector('.gq__old')).not.toBeNull();
+    dom.unmount();
+    // no table on this phone: only the hub's answer says so
+    dom = mount();
+    store.setToken(null);
+    await open('/q');
+    answers['GET /bill'] = () => refused(409, 'QR_NOT_ALLOWED', 'off');
+    dom.click(dom.container.querySelector('.gq__old')!);
+    await read();
+    expect(dom.container.querySelector('.gq__old')).toBeNull();
+    expect(store.oldBills(), 'it is kept for when he shows it again').toHaveLength(1);
   });
 
   it('after the visit the paid bill stays, also when the phone scans another table; it goes when the hub shows it no more (K-4)', async () => {

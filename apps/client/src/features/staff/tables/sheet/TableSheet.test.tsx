@@ -253,6 +253,19 @@ describe('[02a §8 Table sheet] table sheet', () => {
     }
   });
 
+  it('02q §3.11 (QA P4-8): the guests said how they pay → the box does not tell the order taker to ask it', async () => {
+    const calls = [{ alert_id: 'A3', reason: 'bill', word: 'Card', dishes: [], raised_at: 0 }];
+    const asked = mapOf([tile({ state: 'BILL_REQUESTED', bill_requested_at: NOW - 60_000 })]);
+    const answer = (list: unknown[]) => ({ ok: true, data: { choosing: null, party: null, paused: false, calls: list } }) as const;
+    for (const [list, says] of [[calls, 'Wants to pay: Card'], [[], 'Ask: cash or card?']] as const) {
+      await render(fakeShell({ qr: true, maps: [asked], answers: { tableGuests: [answer([...list])] } }).shell);
+      const box = m.container.querySelector('[data-promise="bill"]')?.textContent;
+      expect(box).toContain(says);
+      expect(box?.includes('Ask: cash or card?')).toBe(list.length === 0);
+      m.unmount();
+    }
+  });
+
   describe('02q V-11, V-12: the phones at a table', () => {
     const party = { visit_id: 'V9', items: 3, phones: [{ member_id: 'M1', name: 'Hamza', here: true }, { member_id: 'M2', name: 'Guest 2', here: false }] };
     const answer = (paused: boolean, o: object = {}) => ({ ok: true, data: { choosing: null, party, paused, ...o } }) as const;
@@ -271,6 +284,27 @@ describe('[02a §8 Table sheet] table sheet', () => {
       await flush();
       expect(calls.find((c) => c.name === 'pauseGuestOrders')?.payload).toEqual({ table_id: 'TB4', paused: true });
       expect(m.text()).toMatch(/Phone orders are stopped here.*Allow phone orders at/);
+    });
+
+    it('QA P4-7: while it stands open it shows who came and what was sent', async () => {
+      vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+      try {
+        const alone = answer(false, { party: { ...party, phones: party.phones.slice(0, 1) } });
+        const [came, sent] = [answer(false), answer(false, { party: { ...party, items: 0 } })];
+        const f = fakeShell({ qr: true, answers: { tableGuests: [alone, alone, came, came, sent, sent] } }); // the sheet's calls and the panel read side by side
+        await render(f.shell);
+        m.click(inMore('Phones at this table'));
+        await flush();
+        expect(m.text()).not.toContain('Guest 2');
+        f.shell.live.frame({ type: 'guests', tables: [] } as never);
+        await flush();
+        expect(m.text()).toMatch(/3 items chosen.*Guest 2/);
+        vi.advanceTimersByTime(10_000);
+        await flush();
+        expect(m.text()).not.toContain('items chosen');
+      } finally {
+        vi.useRealTimers();
+      }
     });
 
     it('a free table has them on the seat sheet; without QR neither sheet says a word of phones', async () => {

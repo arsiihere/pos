@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { newUlid } from '../../app/ulid';
-import { GuestError, guestApi, wordOf, type Menu, type Quote, type View } from './api';
+import { GuestError, guestApi, hubNow, wordOf, type Menu, type Quote, type View } from './api';
 import type { Key, T } from './text';
 
 // 02q §3.4, §8.1 (plan task 19): the total, the popup, five seconds to take it back, and what became of it. Every word
@@ -229,6 +229,8 @@ export function Going({ t, token, view, pending }: { t: T; token: string; view: 
   );
 }
 
+const OVER: ReadonlySet<string> = new Set(['paused', 'off', 'ask_staff']);
+
 /** After the five seconds: "Order received" only when the hub's view has the round (S-3), or why it did not go. */
 export function Outcome({ t, view }: { t: T; view: View }) {
   const known = useRef(new Set(view.rounds.map((r) => r.order_id)));
@@ -244,9 +246,11 @@ export function Outcome({ t, view }: { t: T; view: View }) {
     return () => clearTimeout(wait);
   }, [received]);
   if (view.notice !== null) {
+    // what stopped it is over (the table is allowed again): the lines are in the cart, and Send works
+    const reason = view.shown === 'open' && OVER.has(view.notice.reason) ? 'restart' : view.notice.reason;
     return (
       <p className="gq__note" role="alert">
-        {view.notice.items.length > 0 ? t('not_sent_items', { name: view.notice.items.join(', ') }) : t(`not_sent_${view.notice.reason}`)}
+        {view.notice.items.length > 0 ? t('not_sent_items', { name: view.notice.items.join(', ') }) : t(`not_sent_${reason}`)}
       </p>
     );
   }
@@ -284,10 +288,10 @@ export function Rounds({ t, view }: { t: T; view: View }) {
 
 /** R5-3: "About 8:27 PM"; once that is over, "A little longer" and no old time. */
 function ReadyAt({ t, at }: { t: T; at: number }) {
-  const [now, setNow] = useState(Date.now);
+  const [, look] = useState(0);
   useEffect(() => {
-    const tick = setInterval(() => setNow(Date.now()), 15_000);
+    const tick = setInterval(() => look((n) => n + 1), 15_000);
     return () => clearInterval(tick);
   }, []);
-  return <p>{at > now ? t('about', { time: `\u2066${clockTime(at)}\u2069` }) : t('little_longer')}</p>;
+  return <p>{at > hubNow() ? t('about', { time: `\u2066${clockTime(at)}\u2069` }) : t('little_longer')}</p>;
 }

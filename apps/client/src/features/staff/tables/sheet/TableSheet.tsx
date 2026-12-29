@@ -38,6 +38,7 @@ import { MoreSheet, offText, seatingLine } from './MoreSheet';
 import { QuickAdd } from './QuickAdd';
 import { GuestCalls } from './GuestCalls';
 import { PhonesSheet } from './PhonesSheet';
+import { useTableCalls } from './table-calls';
 import { SeatSheet } from './SeatSheet';
 import { ApprovalCard, AtPassRow, askForBill, BillPart, LockCard, LostAsk, PromiseView, ServeBar, SlotsRow, undoAsk, useHeldAsk, useLostAsk, useServe } from './U3Parts';
 import { promiseBox, serveGroups, slotsOf, type Slot } from './u3-model';
@@ -247,6 +248,7 @@ export function TableSheet({ table_id, seating_id, alertRows = [] }: TableSheetP
   // ⚠️ 02a v1.1.16 DN-23 (frame SheetMore): More's own sheet in place of the table sheet
   const [moreSheet, setMoreSheet] = useState(false);
   const [phonesSheet, setPhonesSheet] = useState(false); // 02q V-11, V-12
+  const guestCalls = useTableCalls(table_id, alertRows); // 02q B-14
   const served = useServe();
   const [busy, setBusy] = useState(false);
   /** one command at a time: a ref, so two taps before the re-render cannot both send */
@@ -849,7 +851,7 @@ export function TableSheet({ table_id, seating_id, alertRows = [] }: TableSheetP
     return (
       <div className={scrim}>
         <section className="tv dn-sh" role="dialog" aria-modal="true" data-route-sheet="" aria-label={fill(t('dn.seat.title'), { c: code })}>
-          <SeatSheet tile={tile} map={body} floor={routeFloor(hash) ?? null} onClose={close} onPhones={qr ? () => setPhonesSheet(true) : undefined} calls={<GuestCalls rows={alertRows} table_id={table_id} off={!online} />} />
+          <SeatSheet tile={tile} map={body} floor={routeFloor(hash) ?? null} onClose={close} onPhones={qr ? () => setPhonesSheet(true) : undefined} calls={<GuestCalls {...guestCalls} off={!online} />} />
         </section>
       </div>
     );
@@ -926,7 +928,7 @@ export function TableSheet({ table_id, seating_id, alertRows = [] }: TableSheetP
                 <Ico name="x" />
               </button>
             </div>
-            <GuestCalls rows={alertRows} table_id={table_id} off={!online} />
+            <GuestCalls {...guestCalls} off={!online} />
             {tile.seating_id !== null && <WaitingCard table_id={table_id} seating_id={tile.seating_id} table_code={code} />}
             {model.note !== null && (
               <div className="ro" role="status">
@@ -968,7 +970,7 @@ export function TableSheet({ table_id, seating_id, alertRows = [] }: TableSheetP
                 </div>
               )}
               {u3 && model.lockedBy !== null && <LockCard name={model.lockedBy.name} />}
-              {u3 && box !== null && <PromiseView box={box} groups={groups} offset={clock.utcOffsetMs} onUndoAsk={() => void (shownSeating !== null && undoAsk(shownSeating))} />}
+              {u3 && box !== null && <PromiseView box={box} pays={guestCalls.calls.find((c) => c.reason === 'bill')?.word ?? null} groups={groups} offset={clock.utcOffsetMs} onUndoAsk={() => void (shownSeating !== null && undoAsk(shownSeating))} />}
               {/* ⚠️ 02a v1.1.31 DN-96 (QA23-1 with QA16-2): the dishes still at the Pass, each with "Served (I took it)" */}
               {u3 && !groups.legacy && (
                 <AtPassRow
