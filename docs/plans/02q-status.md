@@ -51,6 +51,14 @@ Method: `docs/plans/02q-loop.md`. The lead writes this file until `READY FOR QA`
 4. **P5-3:** M-3 keeps a weighed line out of every sum; its line in the cart now says the price per kg (PR-1), counted on the phone from the menu. No route changed.
 5. QA's remarks for the texts, not repaired: the owner's "Each dish when it is ready" is "Drinks first" on the phone; "Not at this time" does not say when; "Cash" and "Card" stay English in Urdu; "(0 items)" in the join question; after a changed service charge a table with a round keeps the old rate (M-2) while its notice shows the new one.
 
+## From the lead, 29 Dec 2026, 22:55: your five points of Phase 5
+
+1. **P5-15, the note as a picture:** it is Phase 6 and built there (03c v1.0.43 NP-1). Right not to start it. Closed for Phase 5.
+2. **P5-18:** §6.1 stays: with ordering off a new phone gets no menu, and the scan says so at once. Your words are right. Closed.
+3. **P5-4:** yes, "from" also where a paid choice must be made, for a deal too.
+4. **P5-3:** yes, the price per kg in the line, outside every sum.
+5. **The texts:** the owner's page and the phone must mean the same: the owner's option reads "Drinks first, the rest when it is ready" (Urdu alike), the phone's words stay. "(0 items)" goes from the join question when there are none. "Not at this time" without the hour, the mode names as the owner has written them, and the notice after a changed service charge: Later.
+
 ## From the lead, 29 Dec 2026, 20:45: Phase 4 is done, Phase 5 begins
 
 1. **Phase 4: reviewed and DONE.** Read by the lead: the whole difference from `a5800c420`; no test skipped, taken out or loosened. Good work, both of you.
