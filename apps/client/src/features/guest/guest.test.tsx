@@ -362,6 +362,30 @@ describe('02q §8.1: at the table', () => {
     expect(dom.text()).not.toMatch(/ask for (it|the bill)/i);
   });
 
+  it('[02q PR-6] QA P7-10: a dish that is in the order, sold out or on its way keeps its row, so that no other comes under the finger; twice tapped is once added', async () => {
+    const tea = { ...MENU.items[0]!, item_id: 'T1', category_id: 'C9', name: 'Tea', price_minor: 10000 };
+    answers['GET /menu'] = () => reply(200, { data: { ...MENU, settings: { ...MENU.settings, repeat_category_ids: ['C1'], after_meal_item_id: 'T1' }, items: [...MENU.items, tea] } });
+    await seated();
+    const rounds = [{ ...round, lines: [{ item_id: 'I1', name: 'Naan', quantity: 6, wanted_g: null, status: 'served' }] }];
+    await lines[0]!.say('view', view({ version: 6, cart: { lines: [] }, rounds, after_meal: 'served' }));
+    await tap('Our table');
+    const rows = () => [...dom.container.querySelectorAll<HTMLButtonElement>('.gq__modes button')].map((b) => [b.textContent, b.disabled]);
+    expect(rows()).toEqual([['6 × Naan+240', false], ['Tea+100', false]]);
+    const adds = () => calls.filter((c) => c.path === '/cart').length;
+    const before = adds();
+    const first = dom.container.querySelector('.gq__modes button');
+    dom.click(first);
+    dom.click(first);
+    await flush(8);
+    expect(adds() - before).toBe(1);
+    await lines[0]!.say('view', view({ version: 60, cart: { lines: [line({ quantity: 6 })] }, rounds, after_meal: 'served' }));
+    expect(rows()).toEqual([['6 × Naan6 in our order', true], ['Tea+100', false]]);
+    await lines[0]!.say('availability', { version: 9, menu: '"a"', day_open: true, unavailable: [{ item_id: 'T1', why: 'sold_out' }], special: [], most_ordered: null });
+    expect(rows()[1]).toEqual(['TeaSold out', true]);
+    await lines[0]!.say('view', view({ version: 61, cart: { lines: [] }, rounds, after_meal: 'served' }));
+    expect(rows()[0], 'taken out of the order again').toEqual(['6 × Naan+240', false]);
+  });
+
   it('[02q P-4, B-32] only the first dish of the day moves by itself, silent, if its file is small and the phone does not save data; elsewhere a tap plays it', async () => {
     const [big, small] = ['b'.repeat(64), 'c'.repeat(64)];
     const say = (n: number, special: string[]) => lines[0]!.say('availability', { version: n, menu: '"a"', day_open: true, unavailable: [], special, most_ordered: null });

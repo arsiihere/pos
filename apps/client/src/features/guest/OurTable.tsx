@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { GuestError, guestApi, hubNow, wordOf, type Bill, type Bills, type BillSum, type CartOp, type Menu, type View, type Why } from './api';
 import { clockTime, money, Rounds, Sheet, sign } from './Order';
 import { Film, videoOf } from './Film';
@@ -95,33 +95,48 @@ function After({ t, view, menu, why, can, tap, open }: More & { t: T; view: View
     for (const l of r.lines) if (l.item_id !== null && l.status !== 'removed') sent.set(l.item_id, (sent.get(l.item_id) ?? 0) + l.quantity);
     for (const [id, n] of sent) if (!had.has(id)) had.set(id, n);
   }
-  const free = (id: string) => !why.has(id) && !view.cart.lines.some((l) => l.item_id === id);
   const dish = (id: string) => menu.items.find((i) => i.item_id === id);
   const again = [...had].flatMap(([id, quantity]) => {
     const item = dish(id);
-    return item !== undefined && !item.weighed && menu.settings.repeat_category_ids.includes(item.category_id) && free(id) ? [{ item, quantity }] : [];
+    return item !== undefined && !item.weighed && menu.settings.repeat_category_ids.includes(item.category_id) ? [{ item, quantity }] : [];
   });
   const last = menu.settings.after_meal_item_id === null ? undefined : dish(menu.settings.after_meal_item_id);
-  const offers = [...again.slice(0, 2), ...(last !== undefined && free(last.item_id) && !again.slice(0, 2).some((a) => a.item === last) ? [{ item: last, quantity: 1 }] : [])];
-  if (!can || offers.length === 0) return null;
+  // QA P7-10: chosen once for these rounds. A dish that goes into the order, or is sold out, keeps its row: else the next
+  // one comes under the finger
+  const [chosen, setChosen] = useState<{ rounds: number; ids: string[] } | null>(null);
+  if (chosen === null || chosen.rounds !== view.rounds.length) {
+    const two = again.filter((a) => !why.has(a.item.item_id)).slice(0, 2).map((a) => a.item.item_id);
+    setChosen({ rounds: view.rounds.length, ids: last === undefined || why.has(last.item_id) || two.includes(last.item_id) ? two : [...two, last.item_id] });
+  }
+  const going = useRef(false); // a double tap adds it once
+  const offers = (chosen?.ids ?? []).flatMap((id) => again.find((a) => a.item.item_id === id) ?? (last?.item_id === id ? { item: last, quantity: 1 } : []));
+  if (view.shown === 'paid' || view.shown === 'paused' || offers.length === 0) return null;
   return (
     <section>
       <h2>{t('more_of_it')}</h2>
-      <div className="gq__modes">
-        {offers.map(({ item, quantity }) => (
-          <button
-            key={item.item_id}
-            type="button"
-            onClick={() => {
-              const op = item.weighed ? null : asIs(menu, item);
-              if (op === null) open(item.item_id);
-              else void tap({ ...op, quantity });
-            }}
-          >
-            <bdi>{quantity > 1 && `${quantity} × `}{item.name}{item.size === null ? '' : ` ${item.size}`}</bdi>
-            <b><bdi dir="ltr">+{money(item.price_minor * quantity, menu.prices.exponent)}</bdi></b>
-          </button>
-        ))}
+      <div className="gq__modes gq__again">
+        {offers.map(({ item, quantity }) => {
+          const units = view.cart.lines.reduce((n, l) => (l.item_id === item.item_id ? n + (l.quantity ?? 1) : n), 0);
+          const off = why.get(item.item_id);
+          return (
+            <button
+              key={item.item_id}
+              type="button"
+              disabled={!can || units > 0 || off !== undefined}
+              onClick={() => {
+                const op = item.weighed ? null : asIs(menu, item);
+                if (op === null) return open(item.item_id);
+                if (going.current) return;
+                going.current = true;
+                void tap({ ...op, quantity }).finally(() => (going.current = false));
+              }}
+            >
+              <bdi>{quantity > 1 && `${quantity} × `}{item.name}{item.size === null ? '' : ` ${item.size}`}</bdi>
+              {/* the widest it can say keeps the row as high as it is */}
+              <b data-wide={t('have', { n: quantity })}>{units > 0 ? t('have', { n: units }) : off !== undefined ? t(`why_${off}`) : <bdi dir="ltr">+{money(item.price_minor * quantity, menu.prices.exponent)}</bdi>}</b>
+            </button>
+          );
+        })}
       </div>
     </section>
   );

@@ -57,6 +57,11 @@
 .gq__asked > [aria-hidden] { visibility: hidden; }
 .gq .gq__wide { inline-size: 100%; min-height: 52px; margin-block-start: 8px; }
 .gq__modes button { display: flex; justify-content: space-between; gap: 12px; min-height: 48px; align-items: center; }
+/* after the meal: what is in the order keeps its row and says so (QA P7-10) */
+.gq .gq__again button:disabled { opacity: 1; border-color: var(--gq-line); background: #f7f3f1; color: var(--gq-soft); }
+.gq__again button > bdi { text-align: start; }
+.gq__again b { flex: none; text-align: end; }
+.gq__again b::after { content: attr(data-wide); display: block; height: 0; overflow: hidden; visibility: hidden; white-space: nowrap; }
 .gq__bill + .gq__bill { border-block-start: 1px solid currentColor; }
 .gq__old { display: block; inline-size: 100%; min-height: 44px; }
 .gq__two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
