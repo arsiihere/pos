@@ -1,5 +1,6 @@
 import type { OwnerShortage } from '@pos/domain';
 import type { StockShortageData, StockShortageDay } from '@pos/events';
+import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { matchOwnerRoute } from '../../../app/router';
 import { setLanguage } from '../../../i18n';
@@ -99,12 +100,21 @@ describe('16 v0.2 K-8 the page', () => {
     expect(await one(sheet({ items: 0 }))).toBe('Monday 28 DecThe sheet has no items.');
   });
 
-  it('"First sheet" only when no sheet stands before it', async () => {
+  // PS8-04: "no count" is only said where there was no day before; a day that was counted but whose sheet was not closed
+  // is not a day nobody counted. The words of the first sheet: picture 65.
+  it('no opening: "First sheet" only when no sheet stands before it; a sheet before it that was not closed is said so', async () => {
     const none = sheet({ items: 2, unreliable: [{ stock_item_id: 'A', reason: 'baseline' }, { stock_item_id: 'B', reason: 'baseline' }] });
     for (const before of [day('2026-12-26', 'sheet', sheet()), day('2026-12-26', 'unknown')]) {
       await show(answer([day('2026-12-28', 'sheet', none), day('2026-12-27', 'no_sheet_late'), before]));
-      expect(cards()[0]).toBe('Monday 28 DecNot reliable: all 2 itemsThere was no count the night before.');
+      expect(cards()[0]).toBe('Monday 28 DecNot reliable: all 2 itemsThe sheet before this one was not closed, so there was no opening count.');
     }
+    await show(answer([day('2026-12-28', 'sheet', none), day('2026-12-27', 'no_sheet_late')]));
+    expect(cards()[0]).toBe('Monday 28 DecNot reliable: all 2 itemsFirst sheet: there was no opening count.');
+    await show(answer([day('2026-12-28', 'sheet', none), day('2026-12-27', 'unknown')]));
+    expect(cards()[0]).toBe('Monday 28 DecNot reliable: all 2 itemsThere was no opening count.');
+    // an item new on the list: its own line, on a day whose other items have one
+    await show(answer([day('2026-12-28', 'sheet', sheet({ items: 2, unreliable: [{ stock_item_id: 'A', reason: 'baseline' }] })), day('2026-12-27', 'sheet', sheet())]));
+    expect(cards()[0]).toContain('Chicken: there was no opening count');
   });
 
   it('[K-T4, K-T5] the days without a sheet, each in its own words; two sessions on one date', async () => {
@@ -129,7 +139,10 @@ describe('16 v0.2 K-8 the page', () => {
   it('[K-T7] no items to count every day: the page says so, and shows no day; a failed read says so', async () => {
     await show(answer([day('2026-12-28', 'no_sheet')], { has_items: false }));
     expect(cards()).toEqual([]);
-    expect(words(m.container)).toContain('This branch has no items to count every day.');
+    // K-5b, PS8-03: and where to set it, by the name the switch has there
+    expect(words(m.container)).toContain(`This branch has no items to count every day. Turn on "${en['stock_inv.a_item']}" for each item to count every day.`);
+    const link = m.container.querySelector('.ss a');
+    expect([words(link), link?.getAttribute('href')]).toEqual(['Stock items', '#/stock-items']);
     m.unmount(); m = mount();
     await show(fail(404, 'BRANCH_NOT_FOUND'));
     expect(m.container.querySelector('.pos-banner--danger')).not.toBeNull();
@@ -140,6 +153,12 @@ describe('16 v0.2 K-8 the page', () => {
     expect(await one(SEVEN)).toContain('پیر 28 دسمبرRs 10,050ریسیپی سے کم سے کم اتنا زیادہ مال لگا۔آپ کی حد سے اوپر: 3 % اور Rs 500Chicken2.4 کلو زیادہRs 3,360Beefکم سے کم 1.5 کلو زیادہ');
     const raw = m.container.textContent!;
     for (const piece of ['Rs\u00a010,050', '3\u00a0%', 'Rs\u00a0500', '28\u00a0دسمبر', '2.4\u00a0کلو', 'Rs\u00a01,240']) expect(raw).toContain(`\u2068${piece}\u2069`);
+  });
+
+  it('[K-T8] small amounts have their unit in Urdu too, PS8-05', async () => {
+    setLanguage('ur');
+    const text = await one(sheet({ count: 3, value_minor: 600, top: [top('A', 1, 300, { stock_unit: 'piece' }), top('B', 5, 200), top('C', 5, 100, { stock_unit: 'ml' })] }));
+    for (const qty of ['1 عدد', '5 گرام', '5 ملی لیٹر']) expect(text).toContain(`${qty} زیادہ`);
   });
 });
 
@@ -179,7 +198,89 @@ describe('16 v0.2 K-8 the home row (picture 66)', () => {
   });
 });
 
+describe('[16 v0.2 K-6] an open page and an open home follow the branch', () => {
+  // PS8-01: both read once, so a sheet closed late stayed "not closed" beside live figures
+  const before = answer([day('2026-12-28', 'no_sheet')]);
+  const after = answer([day('2026-12-28', 'sheet', SEVEN)]);
+  beforeEach(() => void vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] }));
+  afterEach(() => void vi.useRealTimers());
+  const minute = () => act(async () => void (await vi.advanceTimersByTimeAsync(60_000)));
+  const open = async (what: 'page' | 'row') => {
+    const now: { answer: StockShortageData | Response } = { answer: before };
+    const { api, calls } = fakeApi(() => (now.answer instanceof Response ? now.answer : ok(now.answer)));
+    await m.render(
+      what === 'row' ? (
+        <StockShortageLine api={api} branchId="B1" onOpen={() => {}} />
+      ) : (
+        <GuardProvider>
+          <StockShortage api={api} branchId="B1" branchIds={['B1']} onBranch={() => {}} />
+        </GuardProvider>
+      ),
+    );
+    return { now, calls };
+  };
+
+  it.each(['page', 'row'] as const)('the %s: a sheet closed late shows within a minute', async (what) => {
+    const { now } = await open(what);
+    expect(words(m.container)).toMatch(/sheet not closed/i);
+    now.answer = after;
+    await minute();
+    expect(words(m.container)).toContain('Rs 10,050');
+    expect(words(m.container)).not.toMatch(/sheet not closed/i);
+  });
+
+  it.each(['page', 'row'] as const)('the %s: it is read again at once when the phone shows it again, never while hidden', async (what) => {
+    const { now, calls } = await open(what);
+    const hidden = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+    await minute();
+    expect(calls).toHaveLength(1);
+    hidden.mockRestore();
+    now.answer = after;
+    await act(async () => void document.dispatchEvent(new Event('visibilitychange')));
+    expect(words(m.container)).toContain('Rs 10,050');
+  });
+
+  it('a later read that fails keeps the days and says so; the next good one takes the message away', async () => {
+    const { now } = await open('page');
+    now.answer = fail(503, 'INTERNAL');
+    await minute();
+    expect(cards()).toHaveLength(1);
+    expect(m.container.querySelector('[role="alert"]')).not.toBeNull();
+    now.answer = after;
+    await minute();
+    expect(m.container.querySelector('[role="alert"]')).toBeNull();
+    expect(words(m.container)).toContain('Rs 10,050');
+  });
+
+  it('a later read that fails keeps the home row', async () => {
+    const { now } = await open('row');
+    now.answer = fail(503, 'INTERNAL');
+    await minute();
+    expect(words(m.container)).toContain('sheet not closed');
+  });
+
+  it('an access taken away takes the days away', async () => {
+    const { now } = await open('page');
+    now.answer = fail(403, 'PERMISSION_DENIED');
+    await minute();
+    expect(cards()).toHaveLength(0);
+  });
+
+  it('a closed page reads no more', async () => {
+    const { calls } = await open('page');
+    await m.render(<></>);
+    await minute();
+    expect(calls).toHaveLength(1);
+  });
+});
+
 describe('[16 §1] the words', () => {
+  // PS8-04: a night that was counted is never said to be uncounted, or half counted, for another reason
+  it('no reason says that the count itself was missing or not complete', () => {
+    for (const why of ['baseline', 'opening_incomplete'] as const) expect(en[`ss.why.${why}`]).not.toMatch(/no count|the count .*not complete/);
+    expect(en['ss.why.cooked_excluded']).toMatch(/prepared item or its recipe/);
+  });
+
   it('no theft, no loss, no role, no "no shortage"', () => {
     const own = (texts: Record<string, string>) => Object.entries(texts).filter(([k]) => k.startsWith('ss.')).map(([, v]) => v).join('\n');
     expect(own(en)).not.toMatch(/theft|stol|steal|\bloss\b|\blost\b|missing|manager|keeper|cashier|staff|no shortage/i);
