@@ -23,7 +23,7 @@ Method: `docs/plans/08e-loop.md`. Lane `lane-05/inventory-08e`. The lead writes 
 | 2 | Built with TDD | done | hub, domain, events, cloud and client `suppliers` tests; an "Agreed up to" of long ago stands with its year, like every day of the khata (P7-22) |
 | 3 | Local checks (no CI on a lane push) | done on `cb88b54ce` | typecheck; lint of the changed files; hub `suppliers`, `alerts`, `inventory`, domain and events 1,551; client 2,116; cloud 106; browser `14-khata` and `08-inventory` a to d 41 of 41 (tablet landscape) |
 | 4 | Chrome QA clean | done 2026-12-29 on `dad1d80fd` | P7B-01 to P7B-09 all CLOSED (1 MAJOR, there since 7A; 8 MINOR), D-11 answered and built (P-39); the last full round on `e32e8a907`, then the last two bugs and the flows next to them on `dad1d80fd` |
-| 5 | Lead review | next | |
+| 5 | Lead review | done 2026-12-29 | every push since `5e35e8b21` read against P-35 to P-42; no test loosened, no event, table or migration changed by the fixes |
 | 6 | Merged to `main` | after the lead's review | |
 
 No new migration. The cloud goes out before the hubs: a cloud of 7A refuses an "agreed" line. Not checked before QA: print on real paper; the owner app against a real hub and cloud together.
