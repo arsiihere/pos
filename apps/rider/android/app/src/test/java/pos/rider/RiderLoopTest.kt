@@ -35,6 +35,7 @@ class RiderLoopTest {
         var onPin: (JSONObject) -> HubAnswer = { ok("""{"session_token":"st2","staff_id":"${it.getString("staff_id")}","display_name":"Kashif"}""") }
         var tracking = false
         var onTrack: (JSONObject) -> HubAnswer = { b -> ok("""{"chunks":[${b.getJSONArray("chunks").objects().joinToString(",") { """{"chunk_id":"${it.getString("chunk_id")}","result":"stored"}""" }}]}""") }
+        var onPhoto: (HubRequest) -> HubAnswer = { ok("""{"photo_at":1}""") }
         var during: () -> Unit = {}
         fun paths() = calls.map { it.path }.also { calls.clear() }
         fun sent() = calls.filter { it.path.startsWith("/commands/") }.map { JSONObject(it.body!!).getString("command_id") }
@@ -49,6 +50,7 @@ class RiderLoopTest {
                 request.path == "/queries/my-trips" -> onTrips?.invoke() ?: ok(myTrips())
                 request.path == "/auth/pin" -> onPin(JSONObject(request.body!!))
                 request.path == "/auth/logout" -> ok("{}")
+                request.path.endsWith("/photo") -> onPhoto(request)
                 request.path == "/delivery/track" -> onTrack(JSONObject(request.body!!))
                 else -> onCommand(request)
             }
@@ -60,11 +62,14 @@ class RiderLoopTest {
     private val hub = Hub()
     private val tracker = Tracker(store, phone, { Ulid.next(phone.wall()) }, store::hubTime)
     private val cloud = Cloud()
+    private val pictures = java.nio.file.Files.createTempDirectory("photos").toFile()
+    private val photos = Photos(store, pictures, phone, { Ulid.next(phone.wall()) }, { open -> open()?.use { it.readBytes() } })
+    @org.junit.After fun clean() { pictures.deleteRecursively() }
     private val loop = RiderLoop(store, vault, phone, hub, { wifi }, sink = object : LoopSink {
         override fun tripSaved(trip: Trip) { said += "trip ${trip.stops.size}"; assertTrue("saved before it is said", store.trips().any { it.tripId == trip.tripId }) }
         override fun pinNeeded(taps: Int) { said += "pin $taps" }
         override fun pinDone() { said += "pin done" }
-    }, updates = { idle += it }, relay = RelayPath(phone, { Ulid.next(phone.wall()) }, cloud), tracker = tracker) { ev, f -> logged += "$ev $f" }
+    }, updates = { idle += it }, relay = RelayPath(phone, { Ulid.next(phone.wall()) }, cloud), tracker = tracker, photos = photos) { ev, f -> logged += "$ev $f" }
     private val taps = Taps(store, phone) { Ulid.next(phone.wall()) }
 
     private val relayKey = ByteArray(32) { it.toByte() }
@@ -146,6 +151,92 @@ class RiderLoopTest {
     /** A tap whose 10 s are over. */
     private fun tapped(order: String, staff: String? = null) = taps.deliver(order, "cash", staff).also { phone.pass(Taps.UNDO_MS) }
     private fun onRoad(vararg stops: Stop, staff: String = "A") { hub.trips = listOf(trip("T1", *stops, staff = staff)); store.saveTrips(hub.trips) }
+
+    // ---- door payments and their pictures (§3.7, §3.8)
+
+    private val wallet = stop("D12", dues = listOf(Due("CASH", "Cash", "cash", 174_000), Due("JC", "JazzCash", "static_qr", 158_000)))
+    private fun paid(picture: Boolean = true, number: String? = "0412 7788 31"): String {
+        val photo = if (picture) { photos.begin("D12", "JC", null); photos.finish { "jpeg".byteInputStream() }!!.photoId } else null
+        return taps.deliver(DeliverCall("D12", "JC", false, number, photo), null).also { phone.pass(Taps.UNDO_MS) }
+    }
+
+    @Test fun thePaymentThenDeliveredThenThePicture_toTheRowThatStands() {
+        onRoad(wallet); loop.tick(); hub.paths()
+        paid()
+        hub.onCommand = { if (it.path.endsWith("record-door-payment")) hub.ok("""{"result":{"changed":false,"door_payment_id":"THEIRS","state":"live"}}""") else hub.ok("{}") }
+        loop.tick()
+        val calls = hub.calls.toList()
+        assertEquals(listOf("/commands/record-door-payment", "/commands/mark-delivery-delivered", "/delivery/door-payments/THEIRS/photo", "/queries/my-trips"), hub.paths())
+        assertEquals("st", calls[2].headers["X-Session-Token"])
+        assertTrue(calls[2].jpeg != null && calls[2].body == null)
+        assertTrue(store.photos().isEmpty() && store.queue().isEmpty())
+        assertEquals("the file goes too", 0, pictures.walkTopDown().count { it.isFile })
+        assertFalse(logged.any { "0412" in it || "THEIRS" in it })
+    }
+
+    @Test fun aRefusedPaymentDoesNotStopDelivered_andItsPictureGoes() {
+        onRoad(wallet); paid()
+        hub.onCommand = { if (it.path.endsWith("record-door-payment")) hub.no(409, "DELIVERY_STATE_CHANGED", """{"state":"delivered"}""") else hub.ok("{}") }
+        loop.tick()
+        assertEquals(2, hub.sent().size)
+        assertSameJson("""{"token_label":"D12","what":"door","amount_minor":158000,"mode":"JazzCash"}""", card().getJSONObject("tap"))
+        assertFalse("never the number", "0412" in store.notices()[0].json)
+        assertTrue(store.photos().isEmpty() && hub.calls.none { it.path.endsWith("/photo") })
+    }
+
+    @Test fun aPictureThatFailsHoldsNothingUp() {
+        onRoad(wallet); paid()
+        hub.onPhoto = { hub.no(503, "INTERNAL_ERROR") }
+        loop.tick()
+        assertEquals("/queries/my-trips", hub.paths().last())
+        loop.tick()
+        assertFalse("not every 10 s", hub.paths().any { it.endsWith("/photo") })
+        phone.pass(60_000)
+        hub.onPhoto = { HubAnswer.none(0, 0) }
+        assertFalse(loop.tick().onWifi)
+        assertEquals(1, store.photos().size)
+        hub.onPhoto = { hub.no(404, "DOOR_PAYMENT_NOT_FOUND") }
+        loop.tick()
+        assertTrue("404 is final", store.photos().isEmpty())
+        assertTrue("and no card", store.notices().isEmpty())
+    }
+
+    @Test fun onTheRoadThePaymentGoesByRelay_thePictureWaitsForTheWifi() {
+        onRoad(wallet); ride(); paid()
+        rounds(4)
+        assertTrue(store.queue().isEmpty())
+        assertEquals(Photo.SEND, store.photos().single().state)
+        assertTrue(hub.calls.none { it.path.endsWith("/photo") })
+        wifi = 3; loop.tick()
+        assertTrue(hub.calls.any { it.path.endsWith("/photo") })
+    }
+
+    @Test fun aPictureGoesOnlyUnderItsOwnRider_andWithHimWhenHeLeaves() {
+        onRoad(wallet); ride(); paid(); rounds(4)
+        vault.session = Session("B", "Kashif", "stb"); vault.relay = null
+        wifi = 3; loop.tick()
+        assertTrue(hub.calls.none { it.path.endsWith("/photo") })
+        assertEquals(1, store.photos().size)
+        hub.roster = listOf("B"); wifi = 4; loop.tick()
+        assertTrue(store.photos().isEmpty())
+    }
+
+    @Test fun aRevokeTakesThePictures_andTheCardHasOneLinePerTap() {
+        onRoad(wallet); paid()
+        hub.onCommand = { hub.no(401, "DEVICE_REVOKED") }
+        loop.tick()
+        assertEquals(0, pictures.walkTopDown().count { it.isFile })
+        assertSameJson("""{"token_label":"D12","what":"door","amount_minor":158000,"mode":"JazzCash"}""", card().getJSONArray("taps").objects().single())
+    }
+
+    @Test fun theRulesAreReadOncePerPersonAndPhone() {
+        assertFalse(Rules.read(store, "A"))
+        Rules.understood(store, "A"); Rules.understood(store, "A"); Rules.understood(store, "B")
+        hub.onTrips = { hub.no(401, "DEVICE_REVOKED") }
+        loop.tick()
+        assertTrue(vault.pairing == null && Rules.read(store, "A") && Rules.read(store, "B"))
+        assertFalse(Rules.read(store, "C"))
+    }
 
     // ---- path, token
 
@@ -429,11 +520,11 @@ class RiderLoopTest {
     }
 
     @Test fun aRevokeKeepsTheLanguageAndTheAddress() {
-        store.set(Prefs.LANGUAGE, "ur"); store.set(Prefs.HUB, "http://192.168.1.10:3000"); store.set(Prefs.LOCATION_TOLD, "1")
+        store.set(Prefs.LANGUAGE, "ur"); store.set(Prefs.HUB, "http://192.168.1.10:3000"); store.set(Prefs.LOCATION_TOLD, "1"); Rules.understood(store, "A")
         hub.onTrips = { hub.no(401, "DEVICE_TOKEN_INVALID") }
         loop.tick()
         assertNull(vault.pairing)
-        assertEquals(listOf("ur", "http://192.168.1.10:3000", "1"), Prefs.KEPT.map { store.get(it) })
+        assertEquals(listOf("ur", "http://192.168.1.10:3000", "1", """["A"]"""), Prefs.KEPT.map { store.get(it) })
         assertTrue(People.of(store).isEmpty())
     }
 

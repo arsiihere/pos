@@ -61,6 +61,17 @@
             </intent-filter>
         </receiver>
 
+        <!-- DP-4: the camera app writes its picture through this; only that one file, only while it is open -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.camera"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/camera_paths" />
+        </provider>
+
         <receiver android:name=".WatchdogReceiver" android:exported="false" />
         <receiver android:name=".InstallResultReceiver" android:exported="false" />
     </application>

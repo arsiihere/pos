@@ -20,9 +20,10 @@ object RiderState {
             .put("paired", vault.pairing != null)
             .put("pairing", JSONObject().put("code", vault.pending?.code.orNull()).put("error", pairError.orNull()))
             .put("people", JSONArray(People.of(store).map { JSONObject().put("staff_id", it.staffId).put("name", it.name) }))
-            .put("session", vault.session?.let { JSONObject().put("staff_id", it.staffId).put("name", it.name).put("signed_in", it.token != null) }.orNull())
+            .put("session", vault.session?.let { JSONObject().put("staff_id", it.staffId).put("name", it.name).put("signed_in", it.token != null).put("rules_read", Rules.read(store, it.staffId)) }.orNull())
             .put("trips", JSONArray(store.trips().map(TripJson::json)))
             .put("queue", JSONArray(taps(store, phone)))
+            .put("photos", JSONArray(store.photos().filter { it.draft }.map { JSONObject().put("photo_id", it.photoId).put("order_id", it.orderId).put("mode_id", it.modeId).put("reference", it.reference).put("at", it.at).put("ready", it.state == Photo.READY) }))
             .put("notices", JSONArray(store.notices().map { JSONObject(it.json).put("id", it.id) }))
     }
 

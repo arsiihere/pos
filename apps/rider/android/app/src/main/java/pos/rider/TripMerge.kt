@@ -5,6 +5,9 @@ data class Contact(val name: String?, val phone: String?, val area: String?, val
 data class Item(val qty: Int, val name: String)
 data class Due(val modeId: String, val label: String, val kind: String, val dueMinor: Long)
 
+/** RT-4: what he recorded for a wallet or the card: "D12 JazzCash Rs 1,580", not cash. */
+data class PaidBy(val label: String, val kind: String, val amountMinor: Long)
+
 /** [state] = the hub's word (`out`, `delivered`, …), or [DELIVERED_HERE] / [CAME_BACK_HERE] while only the phone knows. */
 data class Stop(
     val orderId: String,
@@ -20,6 +23,7 @@ data class Stop(
     val dues: List<Due>,
     val paysWithMinor: Long?,
     val changeMinor: Long?,
+    val paidBy: PaidBy? = null,
 ) {
     fun wiped(): Stop = copy(contact = null, items = emptyList())
 
@@ -52,7 +56,8 @@ object TripMerge {
             val stops = trip.stops.map { a ->
                 val mine = here[a.orderId]
                 val kept = if (mine != null && (trip.tripId to a.orderId) in queued) a.copy(state = mine.state) else a
-                kept.copy(said = mine?.said).let { if (a.state == Stop.OUT) it else it.wiped() }
+                kept.copy(said = mine?.said, paidBy = if (mine?.said != null) null else a.paidBy ?: mine?.paidBy)
+                    .let { if (a.state == Stop.OUT) it else it.wiped() }
             }
             val inAnswer = trip.stops.mapTo(HashSet()) { it.orderId }
             trip.copy(stops = stops + before.filter { it.orderId !in inAnswer && (trip.tripId to it.orderId) in queued })

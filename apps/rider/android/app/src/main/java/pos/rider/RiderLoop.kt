@@ -47,6 +47,7 @@ class RiderLoop(
     private val updates: (Long) -> Unit = {},
     private val relay: RelayPath,
     private val tracker: Tracker,
+    private val photos: Photos,
     /** §7: order id, command type and code only. */
     private val log: (String, Map<String, Any?>) -> Unit,
 ) {
@@ -56,6 +57,8 @@ class RiderLoop(
         const val ELSEWHERE_MS = 15_000L
         /** RA-3: `my-trips` over the relay, while a trip is open. */
         const val RELAY_TRIPS_MS = 60_000L
+        /** After a 5xx answer to a picture. */
+        private const val PHOTO_WAIT_MS = 60_000L
         private const val WIFI_CHUNKS = 5
         private const val RELAY_CHUNKS = 2
         private const val TRACK_CALLS = 4
@@ -73,6 +76,7 @@ class RiderLoop(
     private var relayTripsAt: Long? = null
     private var trackAt: Long? = null
     private var trackSingly = false
+    private var photoFailed: Long? = null
 
     private class SentTap(val commandId: String, val at: Long)
 
@@ -86,6 +90,7 @@ class RiderLoop(
 
     fun tick(): Tick {
         wipeOld()
+        photos.sweep()
         if (!wanted()) return Tick(running = false, nextMs = 0, locks = false, onWifi = false)
         val connection = path()
         if (connection != null) round(connection) else if (wanted()) relayRound()
@@ -175,7 +180,7 @@ class RiderLoop(
             sendTrack(connection)
             return
         }
-        if (sendTaps(s, s.token, connection) == Step.Ok && readTrips(s, s.token, connection) == Step.Ok) {
+        if (sendTaps(s, s.token, connection) == Step.Ok && sendPhotos(s, s.token, connection) == Step.Ok && readTrips(s, s.token, connection) == Step.Ok) {
             sendTrack(connection)
             if (!store.stopsOut()) updates(connection)
         }
@@ -201,11 +206,14 @@ class RiderLoop(
         when (o) {
             is Outcome.Done -> store.tx {
                 store.remove(tap.seq)
+                photoOf(tap)?.let { // DP-9: the counter may have typed this payment first; then its row stands
+                    store.savePhoto(it.copy(state = Photo.SEND, doorPaymentId = a.data?.optJSONObject("result")?.str("door_payment_id") ?: it.doorPaymentId))
+                }
                 // RT-3: accepted, so the customer goes now and not at the next poll
                 val left = store.queue().any { it.tripId == tap.tripId && it.orderId == tap.orderId }
                 if (!left) store.saveTrips(store.trips().map { t -> if (t.tripId != tap.tripId) t else t.copy(stops = t.stops.map { if (it.orderId == tap.orderId) it.wiped() else it }) })
             }
-            is Outcome.Refused -> store.tx { store.addNotice(Cards.refused(tap, a, at)); store.remove(tap.seq) }
+            is Outcome.Refused -> store.tx { store.addNotice(Cards.refused(tap, a, at)); store.remove(tap.seq); photoOf(tap)?.let { store.removePhoto(it.photoId) } }
             Outcome.Retry -> store.tx { store.update(QueuePlan.failed(tap, a.status, phone.elapsed(), phone.bootId())) }
             Outcome.NeedPin, Outcome.Revoked -> Unit
         }
@@ -213,6 +221,28 @@ class RiderLoop(
         // an answer to a my-trips asked before this tap still says "out"
         if (vault.pairing != null) store.tx { store.set(APPLIED, lastSeq.toString()) }
         return true
+    }
+
+    private fun photoOf(tap: Tap): Photo? = tap.doorPaymentId?.let { id -> store.photos().firstOrNull { it.state == Photo.TAPPED && it.doorPaymentId == id } }
+
+    /** PH-2, RL-6: after their payments, over the staff Wi-Fi only. The hub's no is final, and nothing waits for a picture. */
+    private fun sendPhotos(s: Session, token: String, connection: Long): Step {
+        if (!over(photoFailed, PHOTO_WAIT_MS)) return Step.Ok
+        for (photo in store.photos().filter { it.state == Photo.SEND && it.staffId == s.staffId }) {
+            val p = vault.pairing ?: return Step.Stop
+            val file = photos.file(photo.photoId)
+            val o = if (file.length() == 0L) Outcome.Done else {
+                val a = hub.call(HubRequests.photo(p, token, photo.doorPaymentId ?: continue, file), connection)
+                log("photo", mapOf("order_id" to photo.orderId, "status" to a.status, "code" to a.code))
+                if (a.status != null && AnswerRule.of(a.status, a.code) == Outcome.Retry) { photoFailed = phone.elapsed(); return Step.Ok }
+                settle(a)
+            }
+            if (o != Outcome.Done && o !is Outcome.Refused) return Step.Stop
+            photoFailed = null
+            store.tx { store.removePhoto(photo.photoId) }
+            photos.sweep()
+        }
+        return Step.Ok
     }
 
     private fun readTrips(s: Session, token: String, connection: Long): Step {
@@ -359,7 +389,7 @@ class RiderLoop(
     /** RS-6: what a person who left the phone's list still has here can never be sent: a card for the counter. */
     private fun checkRoster(connection: Long): Step {
         val live = vault.session?.takeIf { it.token != null }?.staffId
-        val owners = (store.queue().map { it.staffId } + store.trips().map { it.staffId }).toSet() - setOfNotNull(live)
+        val owners = (store.queue().map { it.staffId } + store.trips().map { it.staffId } + store.photos().map { it.staffId }).toSet() - setOfNotNull(live)
         if (owners.isEmpty()) return Step.Ok
         val a = hub.call(HubRequests.roster(vault.pairing ?: return Step.Stop), connection)
         when (AnswerRule.of(a.status, a.code)) {
@@ -377,6 +407,7 @@ class RiderLoop(
                 val name = vault.session?.takeIf { it.staffId == gone }?.name ?: store.get(nameKey(gone))
                 if (taps.isNotEmpty()) store.addNotice(Cards.notSent(name, taps))
                 taps.forEach { store.remove(it.seq) }
+                store.photos().filter { it.staffId == gone }.forEach { store.removePhoto(it.photoId) }
                 store.saveTrips(store.trips().filter { it.staffId != gone })
             }
             if (vault.session?.staffId == gone) vault.session = null
@@ -399,6 +430,7 @@ class RiderLoop(
             store.wipe()
             kept.forEach { (k, v) -> store.set(k, v) }
         }
+        photos.sweep()
         vault.clear()
         relay.reset()
         sink.pinDone()

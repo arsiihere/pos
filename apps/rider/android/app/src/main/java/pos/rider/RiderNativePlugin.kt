@@ -1,14 +1,18 @@
 package pos.rider
 
 import android.Manifest
+import android.app.Activity
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
+import android.os.Bundle
+import androidx.activity.result.ActivityResult
 import com.getcapacitor.JSObject
 import com.getcapacitor.PermissionState
 import com.getcapacitor.Plugin
 import com.getcapacitor.PluginCall
 import com.getcapacitor.PluginMethod
+import com.getcapacitor.annotation.ActivityCallback
 import com.getcapacitor.annotation.CapacitorPlugin
 import com.getcapacitor.annotation.Permission
 import com.getcapacitor.annotation.PermissionCallback
@@ -161,12 +165,61 @@ class RiderNativePlugin : Plugin() {
     @PluginMethod
     fun installUpdate(call: PluginCall) = call.resolve(JSObject().put("started", rider.updates.install()))
 
-    /** Pictures come with the door payments (12r-plan 3.9). */
+    /** DP-15 "I understand", once per person and phone. */
     @PluginMethod
-    fun takePhoto(call: PluginCall) = call.reject("not_built", "not_built")
+    fun understoodRules(call: PluginCall) {
+        rider.understoodRules()
+        call.resolve()
+    }
+
+    /** `{ photo_id }`: null = he closed the camera without a picture. */
+    @PluginMethod
+    fun takePhoto(call: PluginCall) = picture(call, "photoTaken", "no_camera") { PhotoApps.camera(context, rider.photos, it) }
 
     @PluginMethod
-    fun pickPhoto(call: PluginCall) = call.reject("not_built", "not_built")
+    fun pickPhoto(call: PluginCall) = picture(call, "photoPicked", "no_gallery") { PhotoApps.picker() }
+
+    @PluginMethod
+    fun dropPhoto(call: PluginCall) {
+        rider.photos.drop(call.getString("photo_id") ?: "")
+        call.resolve()
+        rider.changed()
+    }
+
+    /** The row is on the disk before the other app opens: Android may end this one meanwhile. */
+    private fun picture(call: PluginCall, answer: String, missing: String, intent: (Photo) -> Intent) {
+        val order = call.getString("order_id") ?: return call.reject("bad_choice", "bad_choice")
+        val photo = try {
+            rider.photos.begin(order, call.getString("mode_id") ?: "", call.getString("reference"))
+        } catch (e: TapRefused) {
+            return call.reject(e.why, e.why)
+        } catch (e: Exception) {
+            RiderLog.error("picture_failed", e)
+            return call.reject("not_saved", "not_saved")
+        }
+        if (PhotoApps.open { startActivityForResult(call, intent(photo), answer) }) return
+        rider.photos.drop(photo.photoId)
+        call.reject(missing, missing)
+    }
+
+    /** [call] is null, or of a page that is gone, when Android ended the app meanwhile: `state` has the picture then. */
+    @ActivityCallback
+    private fun photoTaken(call: PluginCall?, result: ActivityResult) = closed(call, result.resultCode == Activity.RESULT_OK, null)
+
+    @ActivityCallback
+    private fun photoPicked(call: PluginCall?, result: ActivityResult) = closed(call, result.resultCode == Activity.RESULT_OK && result.data?.data != null, result.data?.data)
+
+    private fun closed(call: PluginCall?, ok: Boolean, picked: Uri?) = rider.picture {
+        val photo = when {
+            !ok -> { rider.photos.cancel(); null }
+            picked == null -> rider.photos.finish()
+            else -> rider.photos.finish { context.contentResolver.openInputStream(picked) }
+        }
+        if (ok && photo == null) call?.reject("bad_photo", "bad_photo") else call?.resolve(JSObject().put("photo_id", photo?.photoId ?: JSONObject.NULL))
+    }
+
+    /** Capacitor would keep a call's options, a payment number among them, in Android's hands. The store has all we need. */
+    override fun saveInstanceState(): Bundle? = null
 
     private fun tap(call: PluginCall, make: (String, String?) -> String) {
         val order = call.getString("order_id") ?: return call.reject("bad_choice", "bad_choice")

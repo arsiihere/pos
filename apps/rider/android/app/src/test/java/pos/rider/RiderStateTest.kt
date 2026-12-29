@@ -15,7 +15,7 @@ class RiderStateTest {
 
     @Test fun aNewPhone() {
         val s = state(wifi = false)
-        assertEquals(setOf("tracking", "version", "permissions", "language", "network", "hub", "paired", "pairing", "people", "session", "trips", "queue", "notices"), s.keys().asSequence().toSet())
+        assertEquals(setOf("tracking", "version", "permissions", "language", "network", "hub", "paired", "pairing", "people", "session", "trips", "queue", "photos", "notices"), s.keys().asSequence().toSet())
         assertSameJson("""{"name":"0.1.7","code":7,"update":"ready"}""", s.getJSONObject("version"))
         assertSameJson("""{"notifications":true,"battery":false,"exact_alarms":true,"location":false}""", s.getJSONObject("permissions"))
         assertSameJson("""{"on":false,"told":false,"recording":false}""", s.getJSONObject("tracking"))
@@ -35,14 +35,17 @@ class RiderStateTest {
         store.saveTrips(listOf(trip("T1", stop("D11"), stop("D12"))))
         val id = Taps(store, phone) { Ulid.next(1) }.deliver("D11", "cash", "A")
         store.addNotice(Cards.notSent("Kashif", listOf(tap(1, "D9"))))
+        store.savePhoto(Photo("P1", "A", "D12", "JC", "0412", 5, Photo.READY, null)); store.savePhoto(Photo("P2", "A", "D11", "JC", null, 5, Photo.SEND, "DP"))
         phone.pass(4_000)
         val s = state()
-        assertSameJson("""{"staff_id":"A","name":"Owais","signed_in":true}""", s.getJSONObject("session"))
+        assertSameJson("""{"staff_id":"A","name":"Owais","signed_in":true,"rules_read":false}""", s.getJSONObject("session"))
         assertEquals("K7M2QX", s.getJSONObject("pairing").getString("code"))
         assertEquals(listOf("wifi", "ur", "http://192.168.1.10:3000"), listOf("network", "language", "hub").map { s.getString(it) })
         val t = s.getJSONArray("trips").getJSONObject(0)
         assertEquals("A", t.getString("staff_id"))
         assertEquals(listOf("delivered_here", "out"), t.getJSONArray("stops").objects().map { it.getString("state") })
+        val p = s.getJSONArray("photos").objects().single() // not the one that is on a tap already
+        assertSameJson("""{"photo_id":"P1","order_id":"D12","mode_id":"JC","reference":"0412","at":5,"ready":true}""", p)
         val q = s.getJSONArray("queue").getJSONObject(0)
         assertEquals(id, q.getString("command_id"))
         assertEquals(6_000L, q.getLong("undo_ms"))

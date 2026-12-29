@@ -75,7 +75,9 @@ class Rider private constructor(private val app: Context) {
     val notifier = Notifier(app) { store.get(Prefs.LANGUAGE) }
     private val phone = AndroidPhone(app)
     val taps = Taps(store, phone) { Ulid.next(phone.wall()) }
+    val photos = Photos(store, File(app.filesDir, "photos"), phone, { Ulid.next(phone.wall()) }, JpegShrink)
     private val worker = thread("rider")
+    private val pictures = thread("rider-photo")
     private val wifi: WifiNet = WifiNet(app) { wake(); refreshPeople() }
     private val hub = HubHttp({ vault.pairing?.origin }, { wifi.network(it) }, phone)
 
@@ -87,7 +89,7 @@ class Rider private constructor(private val app: Context) {
     private val gps = GpsDevice(app, phone) { fix, at -> work { if (tracker.onFix(fix, at)) gpsStep() } }
     @Volatile private var onScreen = false
     private var waitSaid = false
-    private val loop = RiderLoop(store, vault, phone, hub, { wifi.connection }, notifier, updates::tick, RelayPath(phone, { Ulid.next(phone.wall()) }, RelayHttp(app)), tracker, RiderLog::ev)
+    private val loop = RiderLoop(store, vault, phone, hub, { wifi.connection }, notifier, updates::tick, RelayPath(phone, { Ulid.next(phone.wall()) }, RelayHttp(app)), tracker, photos, RiderLog::ev)
     private val pairing = PairFlow(vault, store, { origin -> HubHttp({ origin }, { wifi.network(it) }, phone) }, { wifi.connection }, RiderLog::ev)
     private var next: ScheduledFuture<*>? = null
     private var nextPoll: ScheduledFuture<*>? = null
@@ -139,6 +141,7 @@ class Rider private constructor(private val app: Context) {
 
     /** The screens were opened: a code that still waits is asked for again, and the PIN screen gets its names. */
     fun opened() {
+        picture { photos.recover() }
         work { if (vault.pending != null) pollPairing() }
         refreshPeople()
     }
@@ -200,7 +203,24 @@ class Rider private constructor(private val app: Context) {
         round()
     }
 
+    /** On a thread of its own: a picture must not hold up the taps, nor they the screens. */
+    fun picture(block: () -> Unit) = pictures.execute {
+        try {
+            block()
+        } catch (e: Exception) {
+            RiderLog.error("picture_failed", e)
+        }
+        changed()
+    }
+
+    /** DP-15. */
+    fun understoodRules() {
+        vault.session?.let { Rules.understood(store, it.staffId) }
+        changed()
+    }
+
     fun untapped(commandId: String) = work {
+        photos.sweep()
         tracker.onUndo(commandId)
         gpsStep()
     }

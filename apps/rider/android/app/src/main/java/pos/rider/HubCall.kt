@@ -1,12 +1,16 @@
 package pos.rider
 
 import org.json.JSONObject
+import java.io.File
 import java.net.URI
 
 /** What the approval gave this phone (RP-1, H-5): the hub's address and who it is there. */
 data class Pairing(val origin: String, val deviceId: String, val deviceToken: String, val tenantId: String, val branchId: String)
 
-data class HubRequest(val method: String, val path: String, val headers: Map<String, String> = emptyMap(), val body: String? = null)
+data class HubRequest(val method: String, val path: String, val headers: Map<String, String> = emptyMap(), val body: String? = null,
+    /** A picture instead of [body], as `image/jpeg`. */
+    val jpeg: File? = null,
+)
 
 /** [status] null = no answer. The two times are the running clock's. Never logged: [data] has customer details. */
 data class HubAnswer(val status: Int?, val code: String?, val details: JSONObject?, val data: JSONObject?, val sentElapsed: Long, val gotElapsed: Long) {
@@ -98,6 +102,9 @@ object HubRequests {
         JSONObject()
             .put("command_id", t.commandId).put("command_type", t.type).put("tenant_id", p.tenantId).put("branch_id", p.branchId)
             .put("device_id", p.deviceId).put("actor_id", t.staffId).put("occurred_at", at).put("payload", JSONObject(t.payload))
+
+    /** §6.5, PH-2. [doorPaymentId]: the row that stands at the hub (DP-9). */
+    fun photo(p: Pairing, session: String, doorPaymentId: String, jpeg: File) = HubRequest("POST", "/delivery/door-payments/$doorPaymentId/photo", session(p, session), jpeg = jpeg)
 
     /** §6.9: the device token is enough, an ended session must not lose the trail. */
     fun track(p: Pairing, body: String) = HubRequest("POST", "/delivery/track", device(p), body)

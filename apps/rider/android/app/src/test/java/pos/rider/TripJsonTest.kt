@@ -7,6 +7,15 @@ import org.junit.Test
 
 /** 12r §6.6: the `my-trips` answer, and the same trip as the phone stores it. */
 class TripJsonTest {
+    @Test fun theDoorPaymentOfTheHub() {
+        fun read(door: String) = TripJson.fromAnswer(JSONObject("""{"trips":[{"trip_id":"T","dispatched_at":1,"stops":[{"order_id":"O","token_label":"D12","state":"delivered","dues":[{"mode_id":"JC","label":"JazzCash","kind":"static_qr","due_minor":158000}],"door_payment":$door}]}]}"""), "A")[0].stops[0]
+        val s = read("""{"door_payment_id":"DP","state":"live","mode_id":"JC","shown_minor":150000,"has_reference":true,"has_photo":false}""")
+        assertEquals(PaidBy("JazzCash", "static_qr", 150_000), s.paidBy)
+        assertEquals(s, TripJson.decode(TripJson.encode(trip("T", s))).stops[0])
+        assertEquals(null, read("null").paidBy)
+        assertEquals("a mode the phone has no name for", null, read("""{"mode_id":"X","shown_minor":1}""").paidBy)
+    }
+
     private val answer = """{ "now_ms": 1798500000000, "tracking": true,
       "trips": [{ "trip_id": "T1", "dispatched_at": 1798499000000, "float_minor": 100000,
         "stops": [{ "order_id": "O12", "token_label": "D12", "state": "out",

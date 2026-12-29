@@ -66,11 +66,14 @@ class TapsTest {
     @Test fun theScreensCall() {
         val wallet = Due("JC", "JazzCash", "static_qr", 158_000)
         val s = stop("D11").let { it.copy(dues = it.dues + wallet, sentAgain = true) }
-        store.saveTrips(listOf(trip("T1", s, stop("D12").copy(paid = true), s.copy(orderId = "D13"))))
+        store.saveTrips(listOf(trip("T1", s, stop("D12").copy(paid = true, dues = s.dues), s.copy(orderId = "D13"))))
         fun call(order: String, mode: String? = null, paid: Boolean = false, ref: String? = null, photo: String? = null) = DeliverCall(order, mode, paid, ref, photo)
-        refused("not_built") { taps.deliver(call("D11", "JC"), null) }
-        refused("not_built") { taps.deliver(call("D11", "CASH", ref = "123"), null) }
-        refused("not_built") { taps.deliver(call("D11", "CASH", photo = "P"), null) }
+        refused("bad_choice") { taps.deliver(call("D11", "CASH", ref = "123"), null) }
+        refused("bad_choice") { taps.deliver(call("D11", "CASH", photo = "P"), null) }
+        refused("bad_choice") { taps.deliver(call("D11", "JC", paid = true), null) }
+        refused("bad_choice") { taps.deliver(call("D11", "JC", ref = "1".repeat(41)), null) }
+        refused("bad_choice") { taps.deliver(call("D11", "JC", photo = "P"), null) }
+        refused("bad_choice") { taps.deliver(call("D12", "JC"), null) }
         refused("bad_choice") { taps.deliver(call("D11", "NO"), null) }
         refused("bad_choice") { taps.deliver(call("D11", "CASH", paid = true), null) }
         refused("bad_choice") { taps.deliver(call("D11"), null) }
@@ -78,6 +81,52 @@ class TapsTest {
         taps.deliver(call("D12"), null)
         taps.deliver(call("D13", paid = true), null)
         assertEquals(listOf("cash", "delivered", "already_paid"), store.queue().map { it.card.what })
+    }
+
+    private fun wallet(order: String) = stop(order, dues = listOf(Due("CASH", "Cash", "cash", 174_000), Due("JC", "JazzCash", "static_qr", 158_000)))
+    private fun photo(id: String, order: String, state: String = Photo.READY) = Photo(id, "A", order, "JC", null, 1, state, null).also(store::savePhoto)
+
+    @Test fun aWalletPaymentIsTwoCommandsOfOneTap() {
+        store.saveTrips(listOf(trip("T1", wallet("D12"))))
+        photo("P1", "D12")
+        val before = store.commits
+        val id = taps.deliver(DeliverCall("D12", "JC", false, " 0412 7788 31 ", "P1"), null)
+        assertEquals(before + 1, store.commits)
+        val (pay, done) = store.queue()
+        assertEquals(listOf(Commands.DOOR_PAYMENT, Commands.DELIVERED), listOf(pay.type, done.type))
+        assertEquals(listOf(id, id), listOf(pay.tapId, done.tapId))
+        assertEquals(id, done.commandId)
+        assertTrue(pay.commandId != done.commandId)
+        assertEquals(pay.stamp to pay.sendAfter, done.stamp to done.sendAfter)
+        assertSameJson("""{"order_id":"D12","trip_id":"T1","door_payment_id":"${pay.doorPaymentId}","mode_id":"JC","shown_minor":158000,"reference":"0412 7788 31"}""", JSONObject(pay.payload))
+        assertSameJson("""{"order_id":"D12","trip_id":"T1"}""", JSONObject(done.payload))
+        assertEquals("the card never has the number", TapCard("D12", "door", 158_000, "JazzCash"), pay.card)
+        assertEquals(TapCard("D12", "delivered", null), done.card)
+        assertEquals(PaidBy("JazzCash", "static_qr", 158_000), store.trips()[0].stops[0].paidBy)
+        assertNull(store.trips()[0].stops[0].said)
+        assertEquals(Photo.TAPPED to pay.doorPaymentId, store.photos().single().let { it.state to it.doorPaymentId })
+    }
+
+    @Test fun undoTakesThePaymentAndItsPictureBack() {
+        store.saveTrips(listOf(trip("T1", wallet("D12"), wallet("D13"))))
+        photo("P1", "D12"); photo("P2", "D13")
+        val id = taps.deliver(DeliverCall("D12", "JC", false, null, "P1"), null)
+        assertFalse(JSONObject(store.queue()[0].payload).has("reference"))
+        assertTrue(taps.undo(id))
+        assertTrue(store.queue().isEmpty())
+        assertEquals(listOf("P2"), store.photos().map { it.photoId })
+        assertNull(store.trips()[0].stops[0].paidBy)
+        assertEquals("out", stateOf("D12"))
+    }
+
+    @Test fun aPictureIsUsedOnceForItsOwnOrder_andLeftOverOnesGo() {
+        store.saveTrips(listOf(trip("T1", wallet("D12"), wallet("D13"), wallet("D14"))))
+        photo("P1", "D12"); photo("P2", "D13", Photo.NEW)
+        refused("bad_choice") { taps.deliver(DeliverCall("D13", "JC", false, null, "P1"), null) }
+        refused("bad_choice") { taps.deliver(DeliverCall("D13", "JC", false, null, "P2"), null) }
+        taps.deliver("D12", "cash", null)
+        taps.cameBack("D13", "refused", null, null)
+        assertTrue(store.photos().isEmpty())
     }
 
     @Test fun cameBackHasAReasonAndForOtherANote() {

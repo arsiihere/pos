@@ -33,6 +33,11 @@ interface Store {
     fun chunks(): List<Chunk>
     fun addChunk(chunk: Chunk)
     fun removeChunk(chunkId: String)
+    /** §3.8, oldest first. */
+    fun photos(): List<Photo>
+    /** A new row, or the same [Photo.photoId] again. */
+    fun savePhoto(photo: Photo)
+    fun removePhoto(photoId: String)
     /** A revoke: everything but the notices. */
     fun wipe()
 }
@@ -43,7 +48,15 @@ object Prefs {
     const val HUB = "hub"
     /** GT-7: "I understand", once per phone; before it nothing is recorded. */
     const val LOCATION_TOLD = "location_told"
-    val KEPT = listOf(LANGUAGE, HUB, LOCATION_TOLD)
+    /** DP-15: "I understand", once per person and phone: their staff ids. */
+    const val RULES_READ = "rules_read"
+    val KEPT = listOf(LANGUAGE, HUB, LOCATION_TOLD, RULES_READ)
+}
+
+object Rules {
+    fun read(store: Store, staffId: String): Boolean = staffId in ids(store)
+    fun understood(store: Store, staffId: String) = store.tx { store.set(Prefs.RULES_READ, JSONArray((ids(store) + staffId).distinct()).toString()) }
+    private fun ids(store: Store): List<String> = store.get(Prefs.RULES_READ)?.let { JSONArray(it) }?.let { a -> (0 until a.length()).map(a::getString) }.orEmpty()
 }
 
 /** One name of the phone's own people (RP-2). */

@@ -63,13 +63,26 @@ abstract class StoreContract {
         assertEquals("B", s.chunks().single().chunkId)
     }
 
+    @Test fun picturesAreSavedOnceAndChanged() {
+        val s = open()
+        val a = Photo("P1", "A", "D12", "JC", "0412 7788 31", 5, Photo.NEW, null)
+        val b = Photo("P2", "B", "D13", "CARD", null, 6, Photo.READY, null)
+        s.savePhoto(a); s.savePhoto(b)
+        assertEquals(listOf(a, b), s.photos())
+        s.savePhoto(a.copy(reference = null, state = Photo.SEND, doorPaymentId = "DP1"))
+        assertEquals(listOf(a.copy(reference = null, state = Photo.SEND, doorPaymentId = "DP1"), b), s.photos())
+        s.removePhoto("P1")
+        assertEquals(listOf(b), s.photos())
+    }
+
     @Test fun aWipeLeavesOnlyTheNotices() {
         val s = open()
+        s.savePhoto(Photo("P1", "A", "D12", "JC", null, 5, Photo.NEW, null))
         s.addTrack(TrackRow(0, "T1", "A", Stamp(1, 2, 3), Stamp(4, 5, 6), null, null, "no_gps")); s.addChunk(Chunk("X", "{}", 5))
         s.set("k", "v"); s.add(tap(0, "D11")); s.saveTrips(listOf(trip("T1"))); s.addNotice("""{"a":1}""")
         s.wipe()
         assertNull(s.get("k"))
-        assertTrue(s.queue().isEmpty() && s.trips().isEmpty() && s.track().isEmpty() && s.chunks().isEmpty())
+        assertTrue(s.queue().isEmpty() && s.trips().isEmpty() && s.track().isEmpty() && s.chunks().isEmpty() && s.photos().isEmpty())
         val n = s.notices().single()
         assertEquals("""{"a":1}""", n.json)
         s.removeNotice(n.id)
