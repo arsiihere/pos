@@ -9,6 +9,7 @@ import type { BranchConfig } from '@pos/events';
 import type Database from 'better-sqlite3';
 import type { FastifyBaseLogger } from 'fastify';
 import { inventoryConfigured, requireInventory } from '../inventory/items.js';
+import { movedSince } from '../inventory/moved.js';
 import { costInputsFor } from '../inventory/inputs.js';
 import { add } from '../inventory/usage.js';
 import { ceilOf, onHand, readOpened, type DaySales, type OpenedDay } from '../purchase/queries/order-needs.js';
@@ -18,9 +19,6 @@ const yieldNow = (): Promise<void> => new Promise((resolve) => setImmediate(reso
 
 const SALE_DATES = 14;
 const HOUR_MS = 3_600_000;
-
-const SINCE = `SELECT (SELECT COALESCE(MAX(seq), 0) FROM events) AS head,
-  EXISTS (SELECT 1 FROM events WHERE branch_id = (SELECT branch_id FROM events LIMIT 1) AND seq > ? AND (stream_type = 'inventory' OR event_type IN ('BusinessDayOpened', 'BusinessDayClosed'))) AS moved`;
 
 /** The dates among the last 14 that are closed and sold something, oldest first, each with all its days. */
 function saleDates(opened: readonly OpenedDay[], today: string): Array<{ date: string; days: OpenedDay[] }> {
@@ -82,7 +80,7 @@ async function readStock(db: Database.Database, config: BranchConfig, today: str
   };
 }
 
-/** `undefined`: no inventory here, or it could not be read, and the day's document goes without it. */
+/** `undefined`: no stock is kept here, or it could not be read, and the day's document goes without it. */
 export type ReadStock = (db: Database.Database, config: BranchConfig, day: EngineState['business_day'], now: number) => Promise<OwnerStock | undefined>;
 
 export function stockReader(log: Pick<FastifyBaseLogger, 'warn'>): ReadStock {
@@ -91,8 +89,8 @@ export function stockReader(log: Pick<FastifyBaseLogger, 'warn'>): ReadStock {
     try {
       if (!inventoryConfigured(config, costInputsFor(config))) return undefined;
       const { today } = orderDayOf(day, config, now);
-      const { head, moved } = db.prepare(SINCE).get(kept?.seq ?? 0) as { head: number; moved: number };
-      if (kept === null || kept.config !== config || kept.today !== today || moved === 1 || now - kept.stock.at >= HOUR_MS || now < kept.stock.at) kept = { config, today, seq: head, stock: await readStock(db, config, today, now, head) };
+      const { head, moved } = movedSince(db, kept?.seq ?? 0);
+      if (kept === null || kept.config !== config || kept.today !== today || moved || now - kept.stock.at >= HOUR_MS || now < kept.stock.at) kept = { config, today, seq: head, stock: await readStock(db, config, today, now, head) };
       kept.seq = head;
       return kept.stock;
     } catch (err) {
