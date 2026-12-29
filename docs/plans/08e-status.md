@@ -68,6 +68,7 @@ Not checked before QA: print on real paper, `test:perf` (pilot PC only), the own
   - P7-27 No shift open: the refusal is in the page's language and about money given out (same cause as P7-15). MINOR.
 - **Tested by QA on `75dd29480`, 2026-12-29** (both pushes and P-47): **P7-01 to P7-27 all CLOSED**, none reopened, D-10 among them. No decision open. Two new, both class A, MINOR:
 - **Tested by QA on `f9a078a9a`, 2026-12-29:** P7-28 and P7-29 CLOSED; the last full round (scenarios 1 to 30 and QA's own) is finished: every figure agrees with QA's paper, the day closed. No decision open. Three new, all class A, MINOR:
+- **Under test since 2026-12-29: `239f35c78`** (the fourth push); the kit's data was reset and agrees with the fixer's own paper (182 of 182). Open: P7-30, P7-31 and P7-32, READY-TO-RETEST.
 - **Fourth push of fixes, 2026-12-29:**
   - P7-30 The reason of a delivery that got its supplier, or came from another one, stands on its line and in the owner's list "Debt lowered", also when its amount comes later. It was kept, but shown nowhere. MINOR.
   - P7-31 A counter payment put right after its shift stands in that list with its reason. MINOR.
