@@ -82,6 +82,17 @@ describe('the field', () => {
     await choose();
     expect(field()).toBe('pos-field');
   });
+  it('QA P6-8: the button is one of the app, with its words; the browser’s own is not seen, and opens with it', async () => {
+    await render();
+    const input = m.container.querySelector<HTMLInputElement>('input[type="file"]')!;
+    let opened = 0;
+    input.addEventListener('click', () => void (opened += 1));
+    expect(input.hidden).toBe(true);
+    await click(button(m.container, t('photo.add')));
+    expect(opened).toBe(1);
+    await choose();
+    expect(button(m.container, t('photo.replace')).className).toContain('pos-btn');
+  });
   it('a dish that is not saved yet, a page to read only: nothing to press', async () => {
     await render({ targetId: null });
     expect(m.container.textContent).toContain(t('photo.after_save'));

@@ -24,7 +24,7 @@ const HIGHLIGHT = { item_id: 'I9', windows: [] };
 const wire = (o: Partial<TableQrWire> = {}): TableQrWire => ({ ...TableQrDocument.parse({ enabled: false }), branch_id: 'BR1', version: 'v1', saved: false, ...o });
 async function render(table_qr: TableQrWire, put?: (body: Record<string, unknown>) => Response): Promise<Call[]> {
   const { api, calls } = fakeApi((call) => {
-    if (call.url.includes('/v1/admin/menu')) return ok({ can_edit_tenant: true, tax_classes: [], categories: [], variant_groups: [], next_cursor: null, items: [{ item_id: 'I1', name: 'Roti', variant_name: null, requires_weighing: false }, { item_id: 'I2', name: 'Fish', variant_name: null, requires_weighing: true }] });
+    if (call.url.includes('/v1/admin/menu')) return ok({ can_edit_tenant: true, tax_classes: [], categories: [], variant_groups: [], next_cursor: null, items: [{ item_id: 'I1', name: 'Roti', variant_name: null, requires_weighing: false }, { item_id: 'I2', name: 'Fish', variant_name: null, requires_weighing: true }, { item_id: 'I3', name: 'Karahi Full', variant_name: 'Full', requires_weighing: false }] });
     if (call.method === 'GET') return ok({ table_qr });
     const doc = TableQrDocument.strip().parse(call.body);
     return put?.(doc) ?? ok({ table_qr: { ...table_qr, ...doc, version: 'v2', saved: true } });
@@ -115,11 +115,17 @@ describe('02q §6.6: the owner’s page', () => {
     expect(calls.some((c) => c.url.includes('/v1/admin/menu'))).toBe(false);
     setValue(field('shortcut_kind'), 'order');
     await flush();
-    expect([...field('shortcut_item').querySelectorAll('option')].map((o) => o.textContent)).toEqual([t('table_qr.dish_pick'), 'Roti']);
+    expect([...field('shortcut_item').querySelectorAll('option')].map((o) => o.textContent)).toEqual([t('table_qr.dish_pick'), 'Roti', 'Karahi Full']);
     setValue(field('shortcut_quantity'), '4');
     await click(save());
     expect(m.container.textContent).toContain(t('table_qr.err.order'));
+    const red = (name: string) => field(name).closest('.pos-field')!.classList.contains('pos-field--error');
+    expect([red('shortcut_item'), red('shortcut_quantity')]).toEqual([true, false]);
     setValue(field('shortcut_item'), 'I1');
+    setValue(field('shortcut_quantity'), '0'); // QA P6-6
+    await click(save());
+    expect([red('shortcut_item'), red('shortcut_quantity')]).toEqual([false, true]);
+    setValue(field('shortcut_quantity'), '4');
     await click(save());
     expect(sent(calls)[0]!.shortcuts).toMatchObject([{ kind: 'order', name_en: '4 roti', item_id: 'I1', quantity: 4 }]);
   });

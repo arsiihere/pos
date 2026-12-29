@@ -9,6 +9,7 @@ import { base64Of, shrinkPhoto } from './photo';
 
 export function PhotoField({ api, targetId, readOnly, shrink = shrinkPhoto }: { api: CloudAdmin; targetId: string | null; readOnly: boolean; shrink?: typeof shrinkPhoto }) {
   const canvas = useRef<HTMLCanvasElement>(null);
+  const input = useRef<HTMLInputElement>(null);
   const [photo, setPhoto] = useState<Blob | null>(null);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
@@ -68,11 +69,18 @@ export function PhotoField({ api, targetId, readOnly, shrink = shrinkPhoto }: { 
           {photo !== null && <canvas ref={canvas} role="img" aria-label={t('photo.title')} width={320} height={200} />}
           <span className="pos-field__help">{busy ? t('photo.sending') : t(photo === null ? 'photo.none' : 'photo.help')}</span>
           {!readOnly && (
+            <button type="button" className="pos-btn" disabled={busy} onClick={() => input.current?.click()}>
+              {t(photo === null ? 'photo.add' : 'photo.replace')}
+            </button>
+          )}
+          {!readOnly && (
+            // QA P6-8: the browser's own button is small, and in the browser's language
             <input
+              ref={input}
+              hidden
               type="file"
               name="photo"
               accept="image/*"
-              aria-label={t(photo === null ? 'photo.add' : 'photo.replace')}
               disabled={busy}
               onChange={(e) => {
                 const file = e.target.files?.[0];

@@ -59,7 +59,7 @@ function documentOf(stored: TableQrWire, d: Draft): { ok: true; value: TableQrDo
   for (const r of d.shortcuts) {
     if (r.order === null) continue;
     const n = Number(r.order.quantity.trim());
-    if (r.order.item_id === '' || !Number.isInteger(n) || n < 1 || n > 99) return { ok: false, field: `${r.id}.order` };
+    if (r.order.item_id === '' || !Number.isInteger(n) || n < 1 || n > 99) return { ok: false, field: `${r.id}.${r.order.item_id === '' ? 'order' : 'quantity'}` };
   }
   const icons = new Map(stored.shortcuts.map((s) => [s.shortcut_id, s.icon]));
   return {
@@ -139,7 +139,7 @@ export function TableQrView({ api, branchId, branchIds, onBranch }: { api: Cloud
     if (!needsDishes) return;
     let live = true;
     void loadWholeMenu(api).then((r) => {
-      if (live && r.ok) setDishes(r.data.items.filter((i) => !i.requires_weighing).map((i) => ({ item_id: i.item_id, name: i.variant_name === null ? i.name : `${i.name} ${i.variant_name}` })));
+      if (live && r.ok) setDishes(r.data.items.filter((i) => !i.requires_weighing).map((i) => ({ item_id: i.item_id, name: i.variant_name === null || i.name.toLowerCase().includes(i.variant_name.toLowerCase()) ? i.name : `${i.name} ${i.variant_name}` })));
     });
     return () => {
       live = false;
@@ -166,7 +166,7 @@ export function TableQrView({ api, branchId, branchIds, onBranch }: { api: Cloud
     const doc = documentOf(stored.wire, draft);
     if (!doc.ok) {
       setBad(doc.field);
-      setError(t(doc.field === 'timeout' ? 'table_qr.err.timeout' : doc.field.endsWith('.order') ? 'table_qr.err.order' : 'table_qr.err.words'));
+      setError(t(doc.field === 'timeout' ? 'table_qr.err.timeout' : /\.(order|quantity)$/.test(doc.field) ? 'table_qr.err.order' : 'table_qr.err.words'));
       return;
     }
     setBusy(true);
@@ -224,7 +224,7 @@ export function TableQrView({ api, branchId, branchIds, onBranch }: { api: Cloud
                     {dishes?.map((x) => <option key={x.item_id} value={x.item_id}>{x.name}</option>)}
                   </select>
                 </label>
-                <label className="pos-field">
+                <label className={`pos-field${bad === `${r.id}.quantity` ? ' pos-field--error' : ''}`}>
                   <span className="pos-field__label">{t('table_qr.how_many')}</span>
                   <input className="pos-input pos-input--mono" name="shortcut_quantity" inputMode="numeric" dir="ltr" value={r.order.quantity} onChange={(e) => change(i, { order: { ...r.order!, quantity: e.target.value } })} />
                 </label>
