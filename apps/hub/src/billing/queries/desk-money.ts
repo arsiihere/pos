@@ -309,15 +309,17 @@ export const notReceivedOfShift = (shift: string): string =>
  * ⚠️ 05 v1.0.57 P8 (R6-10): a closed shift's "After close" lines — its payments charged to the cashier AFTER it closed.
  * ⚠️ 05 v1.0.59 QA7-1 (R7-1): the manager who marked it is the sign-off (`by_staff_id`, no request). JSON array, oldest
  * first; one SQL expression.
+ * ⚠️ Changed by 12r v0.10 (DP-12b): + a minus for each charge of before the close that was taken off her since.
  */
 export const afterCloseOfShift = (shift: string): string =>
   `(SELECT json_group_array(json_object('payment_id', y.payment_id, 'mode_id', y.mode_id, 'amount_minor', y.amount_minor, 'at', y.at, 'by_staff_id', y.by_staff_id)) FROM (
-     SELECT acp.payment_id, acp.mode_id, acp.amount_minor, acv.cashier_from AS at, acv.by_staff_id
+     SELECT acp.payment_id, acp.mode_id, CASE WHEN acv.cashier_until IS NULL THEN acp.amount_minor ELSE -acp.amount_minor END AS amount_minor,
+            COALESCE(acv.cashier_until, acv.cashier_from) AS at, acv.by_staff_id
        FROM bill_payments acp JOIN payment_verifications acv ON acv.payment_id = acp.payment_id
        JOIN shifts acs ON acs.shift_id = acp.shift_id
       WHERE acp.shift_id = ${shift} AND acp.removed_at IS NULL AND acs.closed_at IS NOT NULL
-        AND acv.cashier_from > acs.closed_at AND acv.cashier_until IS NULL
-      ORDER BY acv.cashier_from, acp.payment_id) y)`;
+        AND ((acv.cashier_from > acs.closed_at AND acv.cashier_until IS NULL) OR (acv.cashier_from <= acs.closed_at AND acv.cashier_until > acs.closed_at))
+      ORDER BY at, acp.payment_id) y)`;
 
 
 const SHIFT_UNVERIFIED = `

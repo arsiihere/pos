@@ -211,16 +211,16 @@ describe('[12r DP-12b, R9b] every answer can be corrected', () => {
     expect(await figures()).toEqual([0, []]);
   });
 
-  it('a closed shift never changes: taken off it later it still reads the same; put on it later is a line after close; put on and off after the close is nothing', async () => {
+  it('a closed shift never changes: taken off it later is a minus after close; put on it later a plus; put on and off after the close is nothing', async () => {
     const [a, b, c] = [await ticked(), await ticked(), await ticked()];
     ok(await lost(a.payment_id, 'cashier'));
     await closeShift();
     expect(await figures()).toEqual([a.due, []]);
     ok(await lost(a.payment_id, 'restaurant'));
-    expect((await figures())[0]).toBe(a.due);
+    expect(await figures()).toEqual([a.due, [-a.due]]);
     d.h.hub.clock.advance(60_000);
     ok(await received(a.payment_id));
-    expect((await figures())[0]).toBe(a.due);
+    expect(await figures()).toEqual([a.due, [-a.due]]); // the first end stands
     ok(await lost(a.payment_id, 'cashier')); // hers again: as if nothing had happened
     ok(await lost(b.payment_id, 'cashier'));
     ok(await lost(c.payment_id, 'cashier'));
