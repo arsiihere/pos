@@ -5,7 +5,7 @@
 | | |
 |---|---|
 | Module | 12r Rider App: a separate Android app for the restaurant's own riders, door payments, and 13's `ArchiveCustomer` (the "L" slice of 12, task 12) |
-| Version | **v0.5** (2026-12-29), **waiting for the owner's approval**. Three review rounds fixed: `docs/reviews/12r_v0.1_hostile_run1.md`, `12r_v0.2_targeted_check.md`, `12r_v0.4_hostile_run2.md` (maps §12.2). Live location, GPS trail and online sync came with v0.4 (owner 12-Q58) |
+| Version | **v0.5 DRAFT** (2026-12-29), **not approved**: the owner wants a hostile review in a fresh chat first (`docs/reviews/12r_v0.5_hostile_run3.md`). Three review rounds fixed: `docs/reviews/12r_v0.1_hostile_run1.md`, `12r_v0.2_targeted_check.md`, `12r_v0.4_hostile_run2.md` (maps §12.2). Live location, GPS trail and online sync came with v0.4 (owner 12-Q58) |
 | Inherits | Shared Standards from **Foundation v1.22** §6; not redefined here |
 | Depends on | 12 Delivery v1.7; 13 Customers v1.2; 05 v1.0.104; 05a v1.0.16; 05b v1.0.3 (patterns only); 00 HPA v1.25; 01a v2.23; 03c; 04 |
 | Replaces | 12 v1.7 §6.4, §6.5 and tests L1 – L5 |
@@ -48,6 +48,8 @@ The pilot does not wait for this app: the paper slip and the dispatcher's button
 | **12-Q56** | Money taken at the door that is owed back is returned **in cash after a manager approves** | DP-10, #17 |
 | **12-Q57** | A blacklisted customer **cannot be archived**; a manager lifts the blacklist first | §6.8 |
 | **12-Q58** | **The app also works online:** the counter sees where a rider is when a customer calls. With his internet off, the phone keeps recording, and the restaurant later sees where he went, where he stopped and for how long, and where each delivery was marked. **Reading taken from the lead's proposal:** only during a trip; kept 30 days; the past trail for managers only | §3.10 – §3.12 |
+| **12-Q59** | A rider who paid cash for a wallet payment that later proves real gets **the amount paid back**, with the number and a manager's approval | DP-10 |
+| **12-Q60** | A rider without location **may still deliver**; the board says "Location off" | GT-6 |
 
 ### 3.2 The app
 
@@ -117,7 +119,7 @@ The pilot does not wait for this app: the paper slip and the dispatcher's button
 | DP-6 | **One door payment per order per trip.** The same mode and amount again → `{ changed: false }`; a different one → `409 DELIVERY_STATE_CHANGED`, so the rider gets a card and tells the counter. On a re-sent order each trip keeps its own, and both show, so a customer who paid twice is seen |
 | DP-7 | **Money that was paid is always recorded.** #16 is refused only for an unknown order, a trip this rider did not ride with that order, a cash mode, or a mode id the branch never had. When it cannot count now it is stored as `unmatched` with a reason: `came_back`, `cancelled`, `other_trip`, `settled`, `paid`, `mode_off`. Coming back or a cancel also turns a `live` one into `unmatched`. If that same order is sent again and settled, it may be ticked there. A mode or card setting switched off after the tap does not stop the tick |
 | DP-9 | **The amount is what the customer paid**, as shown on the phone; the settle uses the fresh due (S-12). Paid more than the due → the settle books the due, and the rest is **owed back**. Paid less → it cannot be ticked (`door_payment_low`); the settle makes it `unmatched`, reason `low`. **Open** = `live`, or `unmatched` with money owed back. Settling never clears an `unmatched` one: only a tick or #17 does |
-| DP-10 | **Owed-back money has one way out**, #17 `CloseDoorPayment`: `returned` (cash from the cashier's own drawer shift, **after a manager approves**; the shift's expected cash falls by that amount; Z line "Door payment returned") or `resolved` (a manager, with a note; no cash). Until then it is a day-close **warning** and stays on RiderSettle: "D12: JazzCash Rs 1,580 taken at the door, order cancelled". **Whose money:** the card names the **rider** only when the order was booked as **his cash** in his own settle, with no short, and he had not tapped Cash (RC-7); every other case, a paid-too-much rest included, is the **customer's**. If his settle was short, `returned` is refused: "Owais was short in this settle. Correct that first." A return also needs the cashier's number and passes the same duplicate checks as a tick; without a number only `resolved` is possible. **Proved later:** a payment she did not tick (`not_counted`), whose money then shows up in the account, may be returned the same way for the amount paid, from Rider cash → Door payments; it is not a day-close warning. *(12-Q59)* (Replaces §6.5's `DoorPaymentOwedBack`.) (Owner 12-Q56) |
+| DP-10 | **Owed-back money has one way out**, #17 `CloseDoorPayment`: `returned` (cash from the cashier's own drawer shift, **after a manager approves**; the shift's expected cash falls by that amount; Z line "Door payment returned") or `resolved` (a manager, with a note; no cash). Until then it is a day-close **warning** and stays on RiderSettle: "D12: JazzCash Rs 1,580 taken at the door, order cancelled". **Whose money:** the card names the **rider** only when the order was booked as **his cash** in his own settle, with no short, and he had not tapped Cash (RC-7); every other case, a paid-too-much rest included, is the **customer's**. If his settle was short, `returned` is refused: "Owais was short in this settle. Correct that first." A return also needs the cashier's number and passes the same duplicate checks as a tick; without a number only `resolved` is possible. **Proved later:** a payment she did not tick (`not_counted`), whose money then shows up in the account, may be returned the same way for the amount paid, from Rider cash → Door payments; it is not a day-close warning. (Owner 12-Q59) (Replaces §6.5's `DoorPaymentOwedBack`.) (Owner 12-Q56) |
 | DP-11 | **A card approval code counts once.** A door-paid card number already used on that mode that business day, at the door or the counter, or twice in one settle → `door_payment_invalid { reason: 'duplicate_reference' }`. Counter card payments keep their rule |
 | DP-8 | A paid order never asks for payment on the phone |
 
@@ -156,7 +158,7 @@ The pilot does not wait for this app: the paper slip and the dispatcher's button
 | GT-3 | Position comes from the phone's own GPS (`LocationManager`), which needs no internet and no Google services. One point every **15 s** while moving, every **60 s** while still; one extra point at every tap. A point = time (hub clock), latitude, longitude, accuracy, speed, "mock" flag, tap's `command_id` | |
 | GT-4 | **A gap is always explained as far as the phone knows:** `gps_off`, `permission_off` (approximate location counts as off), `battery_saver`, `needs_open`, `no_fix`, `phone_off` (seen at the next start), `battery_low` (last level), `signed_out`. The screens never draw a line across a gap longer than 2 min | A guessed route shown as fact |
 | GT-5 | Points are written to the phone's database first, then sent: **the newest every 30 s** while there is a path, then the backlog in chunks of ≤ 100. Kept on the phone until the hub has them, at most 7 days | |
-| GT-6 | Location off or refused **never blocks** a trip, a tap or a dispatch. The board says "Location off" *(12-Q60)* | Deliveries stopping over a permission |
+| GT-6 | Location off or refused **never blocks** a trip, a tap or a dispatch. The board says "Location off" (Owner 12-Q60) | Deliveries stopping over a permission |
 | GT-7 | **The rider is told.** First sign-in explains in his language what is recorded, when, who sees it and for how long; "I understand" is needed once per phone. During a trip a permanent notification says "Location is on for this trip" | Secret tracking |
 | GT-8 | Branch setting **`rider_tracking_enabled`**, default off; it cannot be switched on without the restaurant's point (MP-3). The phone learns it from `my-trips.tracking`. Off → no location permission is asked, nothing is recorded | |
 
@@ -625,10 +627,7 @@ B-1 → RS-3, H-4, R16. B-2 → DP-7, RC-1, §6.2. B-3 → DP-10, #17, K-1. M-1 
 
 ### 12.3 Open questions (owner)
 
-| # | Question | Written here as |
-|---|---|---|
-| 12-Q59 | The rider paid Rs 1,740 cash because the JazzCash could not be checked, and the Rs 1,580 arrived later. Does he get it back? | Yes, Rs 1,580, with the number and a manager's approval (DP-10) |
-| 12-Q60 | A rider refuses location on his own phone. May he still deliver? | Yes; the board says "Location off" (GT-6) |
+None. 12-Q53 – 12-Q60 are answered (§3.1).
 
 ### 12.4 Taken without asking, and deferred
 
