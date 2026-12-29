@@ -365,6 +365,8 @@ describe('undo (P-30)', () => {
     const row = (await statement('A')).rows.find((r) => r.entry_id === entry_id)!;
     expect(row).toMatchObject({ can_undo: 'page', can_correct: true, balance_minor: 41_100 });
     await good(undo(entry_id, { correct: { supplier_id: 'A', amount_minor: 9_000, seen_seq: seen('A') } }));
+    // P7-31: the reason stands on the entry that is right now too, the one the owner's list shows (P-33)
+    expect((await statement('A')).rows.filter((r) => r.note === 'typed wrong').map((r) => [r.kind, r.debt_minor])).toEqual([['undone', 8_900], ['paid', -9_000]]);
     expect(balance('A')).toBe(41_000);
     expect(count('PettyCashOut') + count('PettyCashIn')).toBe(out);
     expect(lineOf('A', 'paid')).toMatchObject({ date, shift_id: null, corrects_entry_id: entry_id, source: 'counter' });
