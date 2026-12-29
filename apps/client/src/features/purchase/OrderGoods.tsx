@@ -310,7 +310,7 @@ function MainPage({ data, draft, states, supplier, edit, onBack, onOrders, again
             <b dir="auto">{i.name}</b>
             <small>
               {draft.there[i.stock_item_id] !== undefined && s.there !== null ? po('written') : countAge(i, data.today)}
-              {i.there?.about === true && ` · ${po('about')}`}
+              {(i.need_about || i.there?.about === true) && ` · ${po('about')}`}
             </small>
             {s.below_zero && <small className="kh-red">{po('below')}</small>}
           </span>
@@ -466,7 +466,7 @@ function ItemPage({ s, data, draft, supplier, edit, onNamed, onBack }: Shared & 
             <p className="kh-sub">{po('order')}</p>
             <p className="kh-big">{s.wrong ? '?' : q(s.qty ?? 0)}</p>
             <ul className="og-sum">
-              {s.sum.by === 'recipe' && line(po('dish_need'), q(s.sum.need!))}
+              {s.sum.by === 'recipe' && line(po('dish_need'), `${i.need_about ? `${po('about')} ` : ''}${q(s.sum.need!)}`)}
               {s.sum.by === 'recipe' && line(po('safety', { n: num(i.safety_bp / 100) }), `+ ${q(s.sum.safety!)}`)}
               {s.sum.by === 'limits' && line(po('keep_between'), po('between', { min: q(i.limits!.min), max: q(i.limits!.max) }))}
               {line(po('there'), s.there === null ? '–' : `${s.sum.by === 'recipe' ? '− ' : ''}${q(s.there)}`, typedThere ? po('written') : s.there === null ? po(`why.${i.why_not ?? 'never'}`, i.last_count === null ? {} : { qty: q(i.last_count.qty), day: day(i.last_count.business_date) }) : facts)}

@@ -149,7 +149,8 @@ export function itemStates(d: OrderNeedsResponse, draft: OrderDraft): ItemState[
       safety_bp: item.safety_bp,
       limits: item.limits === null ? null : { min: BigInt(item.limits.min), max: BigInt(item.limits.max) },
     });
-    const nothing = sum.by === 'recipe' && sum.need === 0n;
+    // O-6: needed by a dish with a gap in its recipe is not "nothing needed"
+    const nothing = sum.by === 'recipe' && sum.need === 0n && !item.need_about;
     const proposed = nothing ? 0 : sum.qty === null ? null : Number(sum.qty);
     const first = item.suppliers.find((s) => active.has(s.supplier_id));
     const given = draft.lines[id];

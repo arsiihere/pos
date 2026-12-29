@@ -160,6 +160,13 @@ describe('one item (picture 50)', () => {
     await type('supplier', 'BF');
     await type('qty.1', '12');
   };
+  it('[QA P8A-01] a dish with a gap uses it too: the row and the need say "about"', async () => {
+    hub.needs = needs({ items: needs().items.map((i) => (i.stock_item_id === 'CH' ? { ...i, need_about: true } : i)) });
+    await open();
+    expect(say('[data-item="CH"]')).toContain('counted last night · about');
+    await click('[data-item="CH"] .og-it');
+    expect(say('.og-sum')).toContain('Needed for the dishesabout 40 kg');
+  });
   it('the parts of the sum, the split, whole packs, and "Keep 12 kg"', async () => {
     await split();
     expect(say('.og-sum')).toBe('Needed for the dishes40 kgExtra for safety, 10 %+ 4 kgThere nowCounted on 27 Dec 50 kg, came 0, used 30 kg− 20 kgOn the way− 0 kg');

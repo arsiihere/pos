@@ -23,6 +23,15 @@ describe('the sum on the tablet', () => {
     expect(states(needs(), draft({ plates: { D1: '85' } }))['CH']!.proposed).toBe(35_000);
     expect(states(needs(), draft({ plates: { D1: '', D2: '0' } }))['CH']!).toMatchObject({ proposed: 0, at: 'enough' });
   });
+  it('[QA P8A-01] a dish with a gap uses it: never counted is asked, not "enough"; what is there then counts', () => {
+    const d = needs();
+    d.items[4] = { ...d.items[4]!, there: null, why_not: 'never', need_about: true };
+    d.dishes[1] = { ...d.dishes[1]!, usage: [d.dishes[1]!.usage[0]!] };
+    expect(states(d)['RI']!).toMatchObject({ at: 'look', proposed: null, qty: null });
+    expect(states(d, draft({ there: { RI: '2' } }))['RI']!).toMatchObject({ at: 'look', proposed: 0 });
+    d.items[4] = { ...d.items[4]!, need_about: false };
+    expect(states(d)['RI']!).toMatchObject({ at: 'enough', proposed: 0 });
+  });
   it('what a person wrote as there now goes into the sum, and the row stays where it is', () => {
     expect(states(needs(), draft({ there: { TI: '8', OIL: '18' } }))).toMatchObject({ TI: { at: 'look', proposed: 22, qty: 30 }, OIL: { at: 'look', proposed: 0 } });
     expect(states(needs(), draft({ there: { TI: '0' } }))['TI']!.proposed).toBe(30);
