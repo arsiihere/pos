@@ -275,7 +275,7 @@ function SheetItems({ items, sum, coverageBp, older, leftOut, nameOf }: { items:
 }
 
 /** S1a-15 D-4: no day to show: nothing to close or count, only the past sheets */
-const NO_DAY: InventoryDayResponse = { business_day_id: '', business_date: '', day_state: 'closed', sheet: null, closable_day: null, required_frozen: false, no_longer_tracked: [], a_items: [], cooked_items: [], other_items: [], next_day_open: false, dropped: 0, my_entries: [] };
+const NO_DAY: InventoryDayResponse = { business_day_id: '', business_date: '', day_state: 'closed', sheet: null, closable_day: null, required_frozen: false, no_longer_tracked: [], a_items: [], cooked_items: [], other_items: [], weekly_items: [], next_day_open: false, dropped: 0, my_entries: [] };
 
 /**
  * `onOpenDay`: the Inventory screen shows another day by its id (G-18 (a): last night's day, `closable_day`), so the

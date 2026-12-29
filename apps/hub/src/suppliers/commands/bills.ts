@@ -56,7 +56,7 @@ export const AddSupplier = defineCommand({
   permission: 'checked-in-handler',
   handle(ctx, p) {
     const me = ctx.actor.staffId;
-    if (me === null || !(['manage-suppliers', 'receive-stock'] as const).some((x) => ctx.directory.resolve(me, x).grant === 'allowed')) {
+    if (me === null || !(['manage-suppliers', 'receive-stock', 'order-stock'] as const).some((x) => ctx.directory.resolve(me, x).grant === 'allowed')) {
       throw new DomainError('PERMISSION_DENIED', { permission: 'manage-suppliers', grant: 'not_granted' });
     }
     const name = p.name.replace(/\s+/g, ' ');

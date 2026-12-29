@@ -264,8 +264,10 @@ export * from './events/inventory/DailySheetClosed.v1.js';
 // 08 v1.4 Part D §4.2, §6: TodaysCostWire, the command payloads / results and the device query wires
 export * from './inventory/wire.js';
 export * from './suppliers/wire.js';
+export * from './purchase/wire.js';
 export * from './suppliers/push.js';
 export * from './admin/suppliers.js';
+export * from './admin/stock-ordering.js'; // 15 v0.3 O-1, O-3
 export * from './events/supplier/parts.js'; // ⚠️ 14 v0.3 §5
 export * from './events/supplier/SupplierAdded.v1.js'; // ⚠️ 14 v0.3 §5
 export * from './events/supplier/SupplierOpeningEntered.v1.js'; // ⚠️ 14 v0.3 §5
@@ -277,3 +279,7 @@ export * from './events/supplier/SupplierEntryUndone.v1.js'; // ⚠️ 14 v0.3 �
 export * from './events/supplier/SupplierBillMarked.v1.js'; // ⚠️ 14 v0.3 §5
 export * from './events/supplier/SupplierBalanceAgreed.v1.js'; // ⚠️ 14 v0.3 §3.9 (7B)
 export * from './events/supplier/DeliverySupplierChanged.v1.js'; // ⚠️ 14 v0.3 §5
+export * from './events/purchase/parts.js'; // ⚠️ 15 v0.3 §5
+export * from './events/purchase/PurchaseOrderSent.v1.js'; // ⚠️ 15 v0.3 §5
+export * from './events/purchase/PurchaseOrderMoved.v1.js'; // ⚠️ 15 v0.3 §5
+export * from './events/purchase/PurchaseOrderLinesClosed.v1.js'; // ⚠️ 15 v0.3 §5

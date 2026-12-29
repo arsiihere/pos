@@ -41,6 +41,7 @@ export interface StockItemRow {
   // 08d C-1
   must_weigh_on_receipt: boolean;
   track_piece_count: boolean;
+  count_weekday: number | null; // 15 v0.3 O-2
 }
 
 export interface StockItemBranchRow {
@@ -151,6 +152,7 @@ export function toStockItemWire(row: StockItemRow): StockItemWire {
     // 08d C-1: the receiving fields are in the version input
     must_weigh_on_receipt: row.must_weigh_on_receipt,
     track_piece_count: row.track_piece_count,
+    count_weekday: row.count_weekday, // 15 v0.3 O-2
   };
   return {
     stock_item_id: input.stock_item_id,
@@ -164,6 +166,7 @@ export function toStockItemWire(row: StockItemRow): StockItemWire {
     is_a_item: input.is_a_item,
     must_weigh_on_receipt: input.must_weigh_on_receipt,
     track_piece_count: input.track_piece_count,
+    count_weekday: input.count_weekday,
     version: hash(input),
   };
 }

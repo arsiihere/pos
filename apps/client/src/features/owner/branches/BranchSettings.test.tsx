@@ -68,6 +68,7 @@ const STORED = {
   inventory_variance_value_minor: 50_000,
   receipt_price_alert_bp: 500, // ⚠️ 08 v1.4.9 E6-20: 5 %
   inventory_count_at_close: 'warn', // ⚠️ 08 v1.4.7 E4-12: two choices, not a box
+  order_approval_over_minor: null, // 15 v0.3 O-10: two choices and a box of its own
   // ⚠️ 03b v1.0.46 KR3-18 / KR3-20 (01a v2.17 A-4, 01b v1.19 B-3): the Pass's dish-late percent, buzz and sound
   dish_late_pct: 150,
   pass_vibrate: true,
@@ -155,7 +156,7 @@ describe('[01b §8] branch settings', () => {
       // [08c B-1] (AD-20): comp_reason_chip_kinds is on the settings wire; its "Kind" select per chip is u1's (01a A-1), not a number input
       // [08d cl1] (B-2): the two variance thresholds are on the settings wire; shown on the branch settings page (u0), not here
       // ⚠️ 03b v1.0.46 KR3-20 (01a v2.17 A-4): pass_vibrate and pass_sound are switches; dish_late_pct a percent box
-      [...new Set([...BRANCH_ENGINE_SETTING_KEYS, ...ordering])].filter((k) => k !== 'receipt_price_alert_bp' && k !== 'returns_boost' && k !== 'comp_reason_chips' && k !== 'comp_reason_chip_kinds' && k !== 'show_part_times_to_customers' && k !== 'takeaway_slip_on_send' && k !== 'inventory_variance_pct_bp' && k !== 'inventory_variance_value_minor' && k !== 'inventory_count_at_close' && k !== 'pass_vibrate' && k !== 'pass_sound').sort(),
+      [...new Set([...BRANCH_ENGINE_SETTING_KEYS, ...ordering])].filter((k) => k !== 'receipt_price_alert_bp' && k !== 'order_approval_over_minor' && k !== 'returns_boost' && k !== 'comp_reason_chips' && k !== 'comp_reason_chip_kinds' && k !== 'show_part_times_to_customers' && k !== 'takeaway_slip_on_send' && k !== 'inventory_variance_pct_bp' && k !== 'inventory_variance_value_minor' && k !== 'inventory_count_at_close' && k !== 'pass_vibrate' && k !== 'pass_sound').sort(),
     );
     const value = (name: string) => group.querySelector<HTMLInputElement>(`input[name="${name}"]`)!.value;
     expect(value('weight_follow_up_pct')).toBe('300');
@@ -621,6 +622,38 @@ describe('[08 v1.4.7 #70; E4-12] count at day close', () => {
     expect(group().textContent).toContain('No reminder.');
     await click(button(m.container, t('branches.save_settings')));
     expect(calls.filter((c) => c.method === 'PATCH').map((c) => c.body)).toEqual([{ expected_version: 'v1', inventory_count_at_close: 'off' }]);
+  });
+});
+
+describe('[15 v0.3 O-10, S-7] big orders wait for approval', () => {
+  const group = () => m.container.querySelector<HTMLElement>('[data-group="order-approval"]')!;
+  const box = () => group().querySelector<HTMLInputElement>('input[name="order_approval_over_minor"]');
+  const pressed = () => group().querySelector('[aria-pressed="true"]')?.textContent;
+  const save = () => click(button(m.container, t('branches.save_settings')));
+
+  it('off is stored; an amount is needed for "above", typed in rupees and sent alone in minor units', async () => {
+    const calls = await render();
+    const sent = () => calls.filter((c) => c.method === 'PATCH').map((c) => c.body);
+    expect([pressed(), box()]).toEqual(['Off', null]);
+    await click(button(group(), 'Above an amount'));
+    expect(box()!.value).toBe(''); // not known yet, so no 0
+    for (const wrong of ['', '0', 'x', '10000001']) {
+      setValue(box(), wrong);
+      await save();
+      expect(group().textContent, wrong).toContain('Write an amount from Rs\u00a00.01 to 10,000,000.');
+    }
+    expect(sent()).toEqual([]);
+    setValue(box(), '25,000');
+    await save();
+    expect(sent()).toEqual([{ expected_version: 'v1', order_approval_over_minor: 2_500_000 }]);
+  });
+
+  it('a stored amount is shown; Off sends null', async () => {
+    const calls = await render(undefined, { ...STORED, order_approval_over_minor: 2_500_000 });
+    expect([pressed(), box()!.value]).toEqual(['Above an amount', '25000']);
+    await click(button(group(), 'Off'));
+    await save();
+    expect(calls.filter((c) => c.method === 'PATCH').map((c) => c.body)).toEqual([{ expected_version: 'v1', order_approval_over_minor: null }]);
   });
 });
 

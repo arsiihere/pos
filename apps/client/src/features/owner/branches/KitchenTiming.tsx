@@ -17,7 +17,7 @@ import { formatMinutes, parseMinutes } from '../minutes';
 // 01a v2.7.3 §8.1 PT-4 (STAB-5): show_part_times_to_customers is a switch, like returns_boost
 // ⚠️ 08c (01b row B-1): comp_reason_chip_kinds is not a number either (type only; the chips editor is 08c u1's)
 type NumericKey = Exclude<keyof BranchEngineSettings, 'returns_boost' | 'comp_reason_chips' | 'comp_reason_chip_kinds' | 'served_estimate_ms' | 'show_part_times_to_customers' | 'max_delay_default_ms' | 'takeaway_slip_on_send'
-  | 'inventory_variance_pct_bp' | 'inventory_variance_value_minor' | 'inventory_count_at_close' | 'receipt_price_alert_bp' | 'pass_vibrate' | 'pass_sound'>; // [08d cl1] variance thresholds: the branch settings page's (u0), not kitchen timing
+  | 'inventory_variance_pct_bp' | 'inventory_variance_value_minor' | 'inventory_count_at_close' | 'receipt_price_alert_bp' | 'order_approval_over_minor' | 'pass_vibrate' | 'pass_sound'>; // [08d cl1] variance thresholds: the branch settings page's (u0), not kitchen timing
 const storedOf = (base: BranchEngineSettings, key: NumericKey): number => base[key];
 interface Spec {
   key: NumericKey;

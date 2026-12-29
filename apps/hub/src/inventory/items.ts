@@ -25,6 +25,8 @@ export interface TrackedSets {
   a_items: Map<string, TrackedItem>;
   /** ⚠️ 08 v1.4.6 E3-1: every ticked prepared item with a readable unit, linked or count-only. */
   cooked: Map<string, PreparedItem>;
+  /** ⚠️ 15 v0.3 O-2, I-1: ingredients and packets counted once a week. In no required set, on no sheet. */
+  weekly: Map<string, TrackedItem & { count_weekday: number }>;
   /**
    * §6.6: `CostInputs.dropped` + every item whose stock unit is unreadable (as-built AD), ticked or not — like 08b's
    * element parse, which drops and counts any bad element, not only A-items.
@@ -43,7 +45,7 @@ export interface RequiredSet {
   cooked_item_ids: string[];
 }
 
-/** raw: receive, raw waste · cooked: cooked waste · transfer: S8 packets · count: an A-item or a tracked cooked item. */
+/** raw: receive, raw waste · cooked: cooked waste · transfer: S8 packets · count: an A-item, a tracked cooked item or a weekly one. */
 export type LineKind = 'raw' | 'cooked' | 'transfer' | 'count';
 
 const byCodePoint = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
@@ -54,6 +56,7 @@ const memo = new WeakMap<CostInputs, TrackedSets>();
 function build(inputs: CostInputs): TrackedSets {
   const a_items = new Map<string, TrackedItem>();
   const ticked: TrackedItem[] = [];
+  const weekly: TrackedSets['weekly'] = new Map();
   let unreadable = 0;
   for (const item of inputs.items.values()) {
     const stock_unit = narrowStockUnit(item.stock_unit);
@@ -64,13 +67,16 @@ function build(inputs: CostInputs): TrackedSets {
     // G-6 (owner): the kind is read here, from the config applied now — never from what an event or fold recorded.
     // S2: is_a_item alone is not "tracked": an A-item is also an ingredient or packet; a ticked prepared item is
     // tracked only as a cooked item (below).
-    if (!item.is_a_item) continue;
+    if (!item.is_a_item) {
+      if (item.count_weekday !== undefined && (item.kind === 'ingredient' || item.kind === 'packet')) weekly.set(item.stock_item_id, { item, stock_unit, count_weekday: item.count_weekday });
+      continue;
+    }
     if (item.kind === 'ingredient' || item.kind === 'packet') a_items.set(item.stock_item_id, { item, stock_unit });
     else if (item.kind === 'prepared') ticked.push({ item, stock_unit });
   }
   const aIds = [...a_items.keys()].sort(byCodePoint);
   const cooked = new Map(ticked.map((t) => [t.item.stock_item_id, preparedItem(inputs, t, aIds)]));
-  return { a_items, cooked, dropped: inputs.dropped + unreadable };
+  return { a_items, cooked, weekly, dropped: inputs.dropped + unreadable };
 }
 
 /** ⚠️ 08 v1.4.6 E3-1, E3-3: a ticked prepared item, exploded for 1: linked (its reach), or count-only and why. */
@@ -134,10 +140,13 @@ export function checkLineItem(ctx: InventoryContext, stockItemId: string, kind: 
       // S8 (v0.3 m-19): packets only — any other kind is `not_packet`; ⚠️ 08 v1.4.6 E3-2: ticked or not
       if (item.kind !== 'packet') throw notTracked(stockItemId, 'not_packet');
       return { tracked: a ?? { item, stock_unit }, stage: 'raw' };
-    case 'count':
+    case 'count': {
       if (a !== undefined) return { tracked: a, stage: 'raw' };
       if (cooked !== undefined) return { tracked: cooked, stage: 'cooked' };
+      const weekly = ctx.sets.weekly.get(stockItemId);
+      if (weekly !== undefined) return { tracked: weekly, stage: 'raw' }; // ⚠️ 15 v0.3 I-1
       throw notTracked(stockItemId, item.kind === 'prepared' ? 'not_cooked_item' : 'not_a_item');
+    }
   }
 }
 
