@@ -8,7 +8,7 @@ import { useSend, useSupplierRead, whyNot, type Send } from '../suppliers/api';
 import { Choice, Lock, typedRupees } from '../suppliers/forms';
 import { usePurchaseReads } from './api';
 import { useMoved } from './useMoved';
-import { boxText, minorOf, readBox, totalOf, type CardLine } from './model';
+import { boxText, minorOf, readBox, totalOf, type Card, type CardLine } from './model';
 import { LinesTable, PaperBox, SendBox, Unpriced } from './SendBox';
 import { amount, boxUnit, comingDays, joined, linesText, longDay, named, nearDay, num, perUnit, po, rs, stop, when } from './words';
 
@@ -341,6 +341,8 @@ function ChangePage({ order_id, onBack, onSent }: { order_id: string; onBack: ()
   const [more, setMore] = useState<CardLine[]>([]);
   const [adding, setAdding] = useState<string | null>(null);
   const [due, setDue] = useState<string | null>(null);
+  // sent, and no answer yet: the same goes again, so nothing here can be changed (O-16)
+  const [locked, setLocked] = useState<Card['locked']>(null);
   const was = useOpened(read.k === 'ready' ? read.data : null);
   if (read.k !== 'ready' || was === null)
     return (
@@ -375,48 +377,50 @@ function ChangePage({ order_id, onBack, onSent }: { order_id: string; onBack: ()
             {po('number', { no: num(o.order_no) })} · <bdi>{o.supplier_name}</bdi>
           </h2>
           <News was={was} now={read.data} />
-          {all.map((l) => (
-            <div key={l.order_line_id} className="og-edit" data-line={l.stock_item_id}>
-              <b dir="auto">{l.name}</b>
-              <label>
-                <small>{po('amount')}</small>
-                <span className="og-box">
-                  <input name={`qty.${l.stock_item_id}`} inputMode="decimal" autoComplete="off" value={typed[l.stock_item_id]?.qty ?? (l.qty === 0 ? '' : boxText(l.qty, l.stock_unit))} onChange={(e) => put(l.stock_item_id, { qty: e.target.value })} />
-                  <span>{boxUnit(l.stock_unit)}</span>
-                </span>
-              </label>
-              <label>
-                <small>{po('rate', { unit: perUnit(l.stock_unit) })}</small>
-                <span className="og-box" dir="ltr">
-                  <span>Rs</span>
-                  <input name={`rate.${l.stock_item_id}`} inputMode="decimal" autoComplete="off" value={typed[l.stock_item_id]?.rate ?? (l.rate_minor === null ? '' : typedRupees(String(l.rate_minor / 100)))} onChange={(e) => put(l.stock_item_id, { rate: typedRupees(e.target.value) })} />
-                </span>
-              </label>
-            </div>
-          ))}
-          {adding !== null ? (
-            <ItemPicker
-              i={0}
-              items={free}
-              value=""
-              search={adding}
-              onSearch={setAdding}
-              onPick={(id) => {
-                const i = free.find((x) => x.stock_item_id === id)!;
-                const s = i.suppliers.find((x) => x.supplier_id === o.supplier_id);
-                setMore((m) => [...m, { order_line_id: newUlid(), stock_item_id: id, name: i.name, stock_unit: i.stock_unit, qty: 0, proposed_qty: null, rate_minor: s?.last_rate?.rate_minor || null, pack_qty: s?.pack_qty ?? null }]);
-                setAdding(null);
-              }}
-            />
-          ) : (
-            all.length < 20 && (
-              <div className="kh-btns">
-                <button type="button" className="btn" onClick={() => setAdding('')}>
-                  + {po('add')}
-                </button>
+          <fieldset className="kh-lock" disabled={locked !== null}>
+            {all.map((l) => (
+              <div key={l.order_line_id} className="og-edit" data-line={l.stock_item_id}>
+                <b dir="auto">{l.name}</b>
+                <label>
+                  <small>{po('amount')}</small>
+                  <span className="og-box">
+                    <input name={`qty.${l.stock_item_id}`} inputMode="decimal" autoComplete="off" value={typed[l.stock_item_id]?.qty ?? (l.qty === 0 ? '' : boxText(l.qty, l.stock_unit))} onChange={(e) => put(l.stock_item_id, { qty: e.target.value })} />
+                    <span>{boxUnit(l.stock_unit)}</span>
+                  </span>
+                </label>
+                <label>
+                  <small>{po('rate', { unit: perUnit(l.stock_unit) })}</small>
+                  <span className="og-box" dir="ltr">
+                    <span>Rs</span>
+                    <input name={`rate.${l.stock_item_id}`} inputMode="decimal" autoComplete="off" value={typed[l.stock_item_id]?.rate ?? (l.rate_minor === null ? '' : typedRupees(String(l.rate_minor / 100)))} onChange={(e) => put(l.stock_item_id, { rate: typedRupees(e.target.value) })} />
+                  </span>
+                </label>
               </div>
-            )
-          )}
+            ))}
+            {adding !== null ? (
+              <ItemPicker
+                i={0}
+                items={free}
+                value=""
+                search={adding}
+                onSearch={setAdding}
+                onPick={(id) => {
+                  const i = free.find((x) => x.stock_item_id === id)!;
+                  const s = i.suppliers.find((x) => x.supplier_id === o.supplier_id);
+                  setMore((m) => [...m, { order_line_id: newUlid(), stock_item_id: id, name: i.name, stock_unit: i.stock_unit, qty: 0, proposed_qty: null, rate_minor: s?.last_rate?.rate_minor || null, pack_qty: s?.pack_qty ?? null }]);
+                  setAdding(null);
+                }}
+              />
+            ) : (
+              all.length < 20 && (
+                <div className="kh-btns">
+                  <button type="button" className="btn" onClick={() => setAdding('')}>
+                    + {po('add')}
+                  </button>
+                </div>
+              )
+            )}
+          </fieldset>
           {shut ? (
             <StateLine tone="danger" text={po('no_change')} />
           ) : wrong ? (
@@ -427,7 +431,7 @@ function ChangePage({ order_id, onBack, onSent }: { order_id: string; onBack: ()
             <>
               <p className="kh-big">{totalOf(sent).minor === null ? po('no_rate') : rs(totalOf(sent).minor!)}</p>
               <Unpriced lines={sent} />
-              <SendBox same={same} order={{ order_id, supplier_id: o.supplier_id, due_date: day, lines: sent, as_of_seq: o.last_seq, replaces_seen_seq: o.last_seq }} today={today} onDue={setDue} onSent={(r, w) => onSent(r.waits, w)} onAgain={onBack} onStale={() => void again()} />
+              <SendBox same={same} locked={locked} onLock={setLocked} order={{ order_id, supplier_id: o.supplier_id, due_date: day, lines: sent, as_of_seq: o.last_seq, replaces_seen_seq: o.last_seq }} today={today} onDue={setDue} onSent={(r, w) => onSent(r.waits, w)} onAgain={onBack} onStale={() => void again()} />
             </>
           )}
         </section>

@@ -615,6 +615,18 @@ describe('the orders (picture 52)', () => {
     await tap('Told by phone');
     expect(last().payload).toMatchObject({ replaces_seen_seq: 90, lines: [{ qty: 15_000 }, { qty: 20 }] });
   });
+  it('[QA P8A-29] no answer to a change: its numbers are held, and "again" sends the same', async () => {
+    list();
+    await open('orders');
+    await tap('Change the order');
+    await type('qty.CH', '10');
+    hub.answers['SendPurchaseOrder'] = [lost];
+    await tap('Told by phone');
+    for (const n of ['qty.CH', 'rate.CH', 'qty.TI', 'due']) expect($(`[name="${n}"]`)!.matches(':disabled'), n).toBe(true);
+    expect(find('+ Add an item')?.matches(':disabled')).not.toBe(false);
+    await tap('No answer yet. Try again');
+    expect(hub.sent[1]).toEqual(hub.sent[0]);
+  });
   it('[QA P8A-24] an item put away in the owner app: it is named, and the rest can be sent without it', async () => {
     list();
     await open('orders');
