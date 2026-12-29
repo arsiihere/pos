@@ -2289,6 +2289,7 @@ export const en = {
   'ss.unknown_why': 'The branch did not send it for this day.',
   'ss.no_days': 'No days from this branch yet.',
   'ss.not_set_up': 'This branch has no items to count every day.',
+  'ss.set_up': 'Turn on "{mark}" for each item to count every day.', // K-5b; {mark} = the switch's own name
   'ss.first_sheet': 'First sheet: there was no count the night before.',
   'ss.why.baseline': 'there was no count the night before',
   'ss.why.coverage': 'some sales are not in the calculation',

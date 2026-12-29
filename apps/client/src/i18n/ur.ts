@@ -1224,6 +1224,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'ss.unknown_why': 'برانچ نے اس دن کا حساب نہیں بھیجا۔',
   'ss.no_days': 'اس برانچ سے ابھی کوئی دن نہیں آیا۔',
   'ss.not_set_up': 'اس برانچ میں روز گننے والی کوئی چیز نہیں۔',
+  'ss.set_up': 'جو چیز روز گننی ہے، اس پر "{mark}" آن کریں۔',
   'ss.first_sheet': 'پہلی شیٹ: پچھلی رات کی گنتی نہیں تھی۔',
   'ss.why.baseline': 'پچھلی رات کی گنتی نہیں تھی',
   'ss.why.coverage': 'کچھ سیل اس حساب میں نہیں',

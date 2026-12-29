@@ -130,7 +130,10 @@ describe('16 v0.2 K-8 the page', () => {
   it('[K-T7] no items to count every day: the page says so, and shows no day; a failed read says so', async () => {
     await show(answer([day('2026-12-28', 'no_sheet')], { has_items: false }));
     expect(cards()).toEqual([]);
-    expect(words(m.container)).toContain('This branch has no items to count every day.');
+    // K-5b, PS8-03: and where to set it, by the name the switch has there
+    expect(words(m.container)).toContain(`This branch has no items to count every day. Turn on "${en['stock_inv.a_item']}" for each item to count every day.`);
+    const link = m.container.querySelector('.ss a');
+    expect([words(link), link?.getAttribute('href')]).toEqual(['Stock items', '#/stock-items']);
     m.unmount(); m = mount();
     await show(fail(404, 'BRANCH_NOT_FOUND'));
     expect(m.container.querySelector('.pos-banner--danger')).not.toBeNull();

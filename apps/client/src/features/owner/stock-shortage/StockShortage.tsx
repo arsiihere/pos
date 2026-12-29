@@ -3,6 +3,7 @@ import type { StockShortageData, StockShortageDay } from '@pos/events';
 import { useEffect, useState } from 'react';
 import type { CloudAdmin } from '../../../api/cloud-admin';
 import { Banner } from '../../../components/Banner';
+import { Icon } from '../../../components/Icon';
 import { Skeleton } from '../../../components/Skeleton';
 import { t } from '../../../i18n';
 import { fill } from '../../../i18n/en';
@@ -70,8 +71,20 @@ export function StockShortage({ api, branchId, branchIds, onBranch }: { api: Clo
         )}
         {data === null ? (
           error === null && <Skeleton lines={6} />
-        ) : !data.has_items || data.days.length === 0 ? (
-          <p className="pos-note">{t(data.has_items ? 'ss.no_days' : 'ss.not_set_up')}</p>
+        ) : !data.has_items ? (
+          <>
+            <p className="pos-note">
+              {t('ss.not_set_up')} {fill(t('ss.set_up'), { mark: iso(t('stock_inv.a_item')) })}
+            </p>
+            <p className="pos-linkline">
+              <a href="#/stock-items">
+                {t('owner.nav.stock_items')}
+                <Icon name="forward" flip />
+              </a>
+            </p>
+          </>
+        ) : data.days.length === 0 ? (
+          <p className="pos-note">{t('ss.no_days')}</p>
         ) : (
           <div className="ss-days">
             {data.days.map((d, i) => (
