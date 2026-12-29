@@ -805,6 +805,23 @@ describe('"Settle up" (P-35 – P-38, picture 47)', () => {
     expect(say()).toContain('Agreed up to 27 Dec.');
   });
 
+  it.each([[0], [1], [2], [3]])('[08e P7B-09] after a lost answer the statement loads: %i fresh reads before the second tap', async (reads) => {
+    vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'], now: new Date(2026, 11, 28, 14, 5) });
+    await settle({ after_minor: 2_500_000 }, { answers: { AgreeSupplierBalance: [lost] } });
+    await says('25000');
+    await tap('Agreed up to 27 Dec');
+    hub.pages['KT'] = { ...hub.pages['KT']!, agreed: { up_to: '2026-12-27', added: 0, added_minor: 0, added_from: null } };
+    for (let i = 0; i < reads; i += 1) {
+      await act(async () => void vi.advanceTimersByTime(20_000));
+      await flush(6);
+    }
+    await tap('Try again');
+    await flush(6);
+    expect(say()).not.toContain('Loading');
+    expect($('[data-before]')).not.toBeNull();
+    expect(say()).toMatch(/We owe .* now/);
+  });
+
   it('[08e P7B-04] they say less: "Owner or bank paid" starts with the difference, not with the whole debt; they say more: with nothing', async () => {
     await settle({ after_minor: 1_250_000 });
     await says('7500');

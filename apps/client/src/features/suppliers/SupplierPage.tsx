@@ -57,12 +57,12 @@ export function SupplierPage({ supplier_id, name, today, list, reach, onBack, on
   const [settle, setSettle] = useState<Settling | null>(null);
   const form = !['page', 'line', 'copy', 'settle'].includes(view.k);
   // the head and the forms keep the last read while another period is on its way
-  const kept = useRef<SupplierStatementResponse | null>(null);
-  const { from, to } = (settle !== null && kept.current !== null && settlePeriod(settle.up_to, kept.current.today, kept.current.agreed)) || period;
+  // P7B-09: state, not a ref: the days to read follow from it, and a render React throws away must not move them
+  const [data, setData] = useState<SupplierStatementResponse | null>(null);
+  const { from, to } = (settle !== null && data !== null && settlePeriod(settle.up_to, data.today, data.agreed)) || period;
   const [read, again] = useSupplierRead(() => reads.statement({ supplier_id, from, to }), `${supplier_id}/${from}/${to}`, form);
-  if (read.k === 'ready') kept.current = read.data;
-  if (read.k === 'error' && isRefusal(read.error)) kept.current = null;
-  const data = kept.current;
+  const kept = read.k === 'ready' ? read.data : read.k === 'error' && isRefusal(read.error) ? null : data;
+  if (kept !== data) setData(kept);
   const day_now = data?.today ?? today;
   useEffect(() => setReadDay(day_now), [day_now]);
   // what was done is said until something new is on the page: approved, declined, or written by somebody else
@@ -126,6 +126,7 @@ export function SupplierPage({ supplier_id, name, today, list, reach, onBack, on
             onAgreed={(text) => {
               settled();
               setSaid({ text, on: data, waits: false });
+              void again();
               onGone();
             }}
             onStale={() => void again()}

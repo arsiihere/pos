@@ -136,8 +136,13 @@ export function statementDoc(s: StatementTextInput, f: StatementFormat, cols: 32
     return [words(`${day} ${said.slice(0, -amount.length).trimEnd()}`), words(amount)];
   };
   // P7B-06: "advance" is a word, so in Urdu the line is drawn as words, from the right: what moved, then the balance
-  const after = (r: StatementTextRow & { balance_minor: number }): DocBlock[] =>
-    ur && r.balance_minor < 0 ? [words(`${signed(r.debt_minor, f)}، ${w.left}: ${balanceText(r.balance_minor, f)}`, true)] : figures(signed(r.debt_minor, f), balanceText(r.balance_minor, f));
+  const after = (r: StatementTextRow & { balance_minor: number }): DocBlock[] => {
+    const [moved, balance] = [signed(r.debt_minor, f), balanceText(r.balance_minor, f)];
+    const drawnWords = ur && r.balance_minor < 0;
+    if (!isAgreed(r)) return drawnWords ? [words(`${moved}، ${w.left}: ${balance}`, true)] : figures(moved, balance);
+    // P7B-08: it moves nothing, so no 0 beside it: the balance alone, on its own side
+    return [drawnWords ? words(`${w.left}: ${balance}`, true) : { text: balance, bold: true, align: ur ? 'left' : 'right' }];
+  };
   const total = (label: string, minor: number): DocBlock[] => (ur ? [words(`${label}: ${balanceText(minor, f)}`, true)] : kvBlocks(label, balanceText(minor, f), cols, { bold: true }));
   return {
     width_cols: cols,

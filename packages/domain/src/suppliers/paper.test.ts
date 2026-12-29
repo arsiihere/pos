@@ -97,7 +97,15 @@ describe('[14 P-42] the statement in words', () => {
     expect(text('ur', agreed(-5_000))).toBe('28 دسمبر 28 دسمبر تک حساب برابر: \u2066Rs 5,000\u2069 ایڈوانس');
     expect(text('ur', gone(12_200))).toBe('28 دسمبر 28 دسمبر تک کا حساب برابر، واپس لیا: \u2066Rs 12,200\u2069');
     const paper = (lang: 'en' | 'ur', r: StatementTextRow) => statementDoc({ ...S, rows: [r] }, f(lang), 48, (t) => t).blocks.flatMap((b) => ('text' in b ? [b.text] : [])).slice(3, 5);
-    expect(paper('en', agreed(12_200))).toEqual(['28 Dec Agreed up to 28 Dec: Rs 12,200', expect.stringMatching(/^ {2}0 +Rs 12,700$/)]);
+    expect(paper('en', agreed(12_200))).toEqual(['28 Dec Agreed up to 28 Dec: Rs 12,200', 'Rs 12,700']);
+    // P7B-08: no 0 beside it or beside its undo; the balance after it stays where it stands in every row
+    const under = (lang: 'en' | 'ur', cols: 32 | 48, r: StatementTextRow) => statementDoc({ ...S, rows: [r] }, f(lang), cols, (t) => t).blocks.slice(-4)[0];
+    for (const r of [agreed(12_200), gone(12_200)]) {
+      for (const cols of [32, 48] as const) expect(under('en', cols, r)).toEqual({ text: 'Rs 12,700', bold: true, align: 'right' });
+      expect(under('ur', 48, r)).toEqual({ text: 'Rs 12,700', bold: true, align: 'left' });
+      expect(under('ur', 48, { ...r, balance_minor: -5_000 })).toEqual({ text: 'باقی: Rs 5,000 ایڈوانس', bold: true });
+    }
+    expect(under('en', 48, row('delivery', '2026-12-22', 0, 9_600))).toMatchObject({ text: expect.stringMatching(/^ {2}0 +Rs 9,600$/) });
     // on 58 mm the amount stands on its own line, never "Rs" on one and the figure on the next
     const narrow = (r: StatementTextRow) => statementDoc({ ...S, rows: [r] }, f('en'), 32, (t) => t).blocks.flatMap((b) => ('text' in b ? [b.text] : [])).slice(3, 5);
     expect(narrow(agreed(12_200))).toEqual(['28 Dec Agreed up to 28 Dec:', 'Rs 12,200']);
