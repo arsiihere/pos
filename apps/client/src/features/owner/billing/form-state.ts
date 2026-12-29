@@ -457,5 +457,7 @@ export function validationErrors(details: Record<string, unknown>): FieldErrors 
 /** The names of the fields that differ from the loaded document, for the unsaved-changes guard. */
 export function changedFields(draft: Draft, doc: BillingDocument): string[] {
   const base = toDraft(doc);
-  return (Object.keys(base) as (keyof Draft)[]).filter((k) => JSON.stringify(base[k]) !== JSON.stringify(draft[k])).map(String);
+  // the ticks are a set: tapped in another order they are the same (QA P8B-21)
+  const now: Draft = { ...draft, petty_goods: doc.petty_categories.map((c) => c.category_id).filter((id) => draft.petty_goods.includes(id)) };
+  return (Object.keys(base) as (keyof Draft)[]).filter((k) => JSON.stringify(base[k]) !== JSON.stringify(now[k])).map(String);
 }

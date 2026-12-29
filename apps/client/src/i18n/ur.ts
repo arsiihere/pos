@@ -3312,6 +3312,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'billing.mode_tax_rate': 'ٹیکس ریٹ %',
   'billing.mode_tax_rate_unset': 'ٹیکس ریٹ لگائیں — اس کے بغیر یہ طریقہ ادائیگی نہیں لے سکتا۔',
   'billing.err.tax_rate': '0 سے 100 تک فیصد لکھیں، جیسے 16 یا 5.5۔',
+  'billing.field.petty_goods': 'پیٹی کیش: یہ مال کے پیسے ہیں',
   'billing.field.tax_rates': 'ادائیگی کے طریقے کا ٹیکس ریٹ',
   'errors.BILL_DUE_CHANGED': 'بل بدل گیا — اب {amount}۔ کچھ نہیں لیا گیا؛ رقم دیکھ کر دوبارہ لیں',
   'p.bill_changed': 'بل بدل گیا — اب {amount}',
