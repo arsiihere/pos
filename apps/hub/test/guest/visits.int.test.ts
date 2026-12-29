@@ -40,7 +40,8 @@ afterEach(async () => {
 const tryScan = (input: ScanInput): ScanResult =>
   hub.deps.writer.run((tx) => scan({ ...tx, secrets: cryptoSecrets }, input, { unitsOf: (v) => units[v] ?? 0, locked: (v) => lockedVisits.has(v) })).result;
 function joined(input: ScanInput): Extract<ScanResult, { visit_id: string }> & { token: string } {
-  const r = tryScan(input);
+  let r = tryScan(input);
+  if (r.ask !== undefined && input.together !== undefined) r = tryScan({ ...input, asked: r.ask.visit_id });
   if (r.ask !== undefined) throw new Error('asked');
   return { ...r, token: r.token ?? input.token! };
 }
@@ -58,6 +59,12 @@ const visit = (id: string) => visitById(db(), id)!;
 const dirty = (seating_id: string) => db().prepare(`UPDATE seatings SET state = 'NEEDS_CLEANING', bill_closed = 1 WHERE seating_id = ?`).run(seating_id);
 const bill = (bill_id: string, seating_id: string, state: string) =>
   db().prepare(`INSERT INTO bills (bill_id, scope, seating_id, order_type, state, opened_at, prices_include_tax, rounding_json) VALUES (?, 'seating', ?, 'dine_in', ?, 1, 0, '{}')`).run(bill_id, seating_id, state);
+/** what a paid bill leaves behind; only that the row is there matters here */
+const invoice = (bill_id: string): void => {
+  const cols = (db().pragma('table_info(invoices)') as Array<{ name: string; type: string; notnull: number }>).filter((c) => c.notnull === 1 || c.name === 'invoice_id');
+  const value = (c: { name: string; type: string }) => (c.name === 'bill_id' ? bill_id : c.name === 'series' ? 'sale' : c.type === 'INTEGER' ? 0 : 'x');
+  db().prepare(`INSERT INTO invoices (${cols.map((c) => c.name).join(', ')}) VALUES (${cols.map(() => '?').join(', ')})`).run(...cols.map(value));
+};
 const link = (bill_id: string, seating_id: string, party_no: number, closed: number | null) =>
   db().prepare('INSERT INTO qr_bills (bill_id, seating_id, party_no, first_closed_at, last_closed_at) VALUES (?, ?, ?, ?, ?)').run(bill_id, seating_id, party_no, closed, closed);
 
@@ -134,7 +141,7 @@ describe('02q V-1a: "Are you together?"', () => {
   it('asks a new phone with the first one’s name and its cart, and makes no member yet', () => {
     const a = joined({ code: CODE.T1, name: 'Ali' });
     units[a.visit_id] = 3;
-    expect(tryScan({ code: CODE.T1, name: 'Sara' })).toEqual({ ask: { name: 'Ali', items: 3 } });
+    expect(tryScan({ code: CODE.T1, name: 'Sara' })).toEqual({ ask: { visit_id: a.visit_id, name: 'Ali', items: 3 } });
     expect(membersOf(db(), a.visit_id)).toHaveLength(1);
   });
 
@@ -152,6 +159,15 @@ describe('02q V-1a: "Are you together?"', () => {
     expect(shownOf(db(), visit(a.visit_id))).toBe('ended');
   });
 
+  it('an answer about a visit that is over is asked again: a family that came meanwhile is neither joined nor thrown out (B-5)', () => {
+    const a = joined({ code: CODE.T1, name: 'Ali' });
+    endVisit(db(), a.visit_id, 'timeout', hub.clock.branchNow());
+    const z = joined({ code: CODE.T1, name: 'Zara' });
+    for (const together of [true, false]) expect(tryScan({ code: CODE.T1, name: 'Omar', together, asked: a.visit_id })).toEqual({ ask: { visit_id: z.visit_id, name: 'Zara', items: 0 } });
+    expect(visit(z.visit_id).state).toBe('CHOOSING');
+    expect(membersOf(db(), z.visit_id)).toHaveLength(1);
+  });
+
   it('while a send of that visit is in its 5 s the answer waits', () => {
     const a = joined({ code: CODE.T1, name: 'Ali' });
     lockedVisits.add(a.visit_id);
@@ -160,7 +176,40 @@ describe('02q V-1a: "Are you together?"', () => {
   });
 });
 
+describe('02q V-1: a join whose answer was lost (B-5)', () => {
+  const NEW = 'ab'.repeat(32);
+  it('the same new_token again is the same phone: no question, nobody new', () => {
+    const a = joined({ code: CODE.T1, name: 'Ali', new_token: NEW });
+    expect(a.token).toBe(NEW);
+    expect(joined({ code: CODE.T1, name: 'Ali', new_token: NEW })).toMatchObject({ visit_id: a.visit_id, member_id: a.member_id, token: NEW });
+    expect(membersOf(db(), a.visit_id)).toHaveLength(1);
+  });
+
+  it('also after a move from another table, whose token is dead by then', () => {
+    const a = joined({ code: CODE.T1, name: 'Ali' });
+    const b = joined({ code: CODE.T2, token: a.token, new_token: NEW });
+    expect(joined({ code: CODE.T2, token: a.token, new_token: NEW })).toMatchObject({ visit_id: b.visit_id, member_id: b.member_id, brings: null });
+  });
+
+  it('that visit ended before the second try: a new one, with another token', () => {
+    const a = joined({ code: CODE.T1, new_token: NEW });
+    endVisit(db(), a.visit_id, 'timeout', hub.clock.branchNow());
+    const b = joined({ code: CODE.T1, new_token: NEW });
+    expect(b.visit_id).not.toBe(a.visit_id);
+    expect(b.token).not.toBe(NEW);
+  });
+});
+
 describe('02q V-1b: what comes along', () => {
+  it('the last phone leaves a table: the next guests get a visit of their own, not its number of people (B-5)', () => {
+    const a = joined({ code: CODE.T1, name: 'Ali', party_size: 9 });
+    joined({ code: CODE.T2, token: a.token });
+    const z = joined({ code: CODE.T1, name: 'Zara' });
+    expect(z.visit_id).not.toBe(a.visit_id);
+    expect(visit(z.visit_id).party_size).toBeNull();
+    expect(visit(a.visit_id).state).toBe('ENDED');
+  });
+
   it('to another table: the phone’s own lines come, and its old token is dead (K-2)', () => {
     const a = joined({ code: CODE.T1, name: 'Ali' });
     const b = joined({ code: CODE.T2, token: a.token });
@@ -169,8 +218,8 @@ describe('02q V-1b: what comes along', () => {
     expect(membersOf(db(), b.visit_id).map((m) => m.name)).toEqual(['Ali']); // the name too
     expect(memberOfToken(db(), a.token)).toBeUndefined();
     expect(membersOf(db(), a.visit_id)).toHaveLength(0);
-    // the next guests at T1 are not asked about a phone that left
-    expect(joined({ code: CODE.T1, name: 'Zara' }).visit_id).toBe(a.visit_id);
+    // the next guests at T1 are not asked about a phone that left, and start anew (B-5)
+    expect(joined({ code: CODE.T1, name: 'Zara' }).visit_id).not.toBe(a.visit_id);
   });
 
   it('from a visit that ended unpaid: for 15 minutes', () => {
@@ -191,8 +240,18 @@ describe('02q V-1b: what comes along', () => {
     expect(memberOfToken(db(), a.token)).toBeDefined();
     bill('B1', 'S1', 'closed');
     link('B1', 'S1', 1, 5);
+    invoice('B1');
     hub.deps.writer.run((tx) => endVisit(tx.db, a.visit_id, 'cleaned', tx.clock.branchNow()));
     expect(joined({ code: CODE.T3, token: a.token }).brings).toBeNull();
+  });
+
+  it('a bill that was closed empty was never paid: the lines come (K-8, B-5)', () => {
+    seat('T1', 'S1');
+    const a = joined({ code: CODE.T1 });
+    bill('B1', 'S1', 'closed');
+    link('B1', 'S1', 1, 5);
+    hub.deps.writer.run((tx) => endVisit(tx.db, a.visit_id, 'cleaned', tx.clock.branchNow()));
+    expect(joined({ code: CODE.T3, token: a.token }).brings).toEqual({ visit_id: a.visit_id, member_id: a.member_id });
   });
 });
 

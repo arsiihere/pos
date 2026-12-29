@@ -28,6 +28,8 @@ Built on `qr/02q-phase-2` (owner, 29 Dec 2026: go on while Phase 1 is in QA), me
 
 The prompts of the fixer and of QA for Phase 2 stand on this branch and begin to count when it is merged into `qr/02q-table-ordering`. The owner's ten minutes with a real Android and iPhone (task 4): `tools/phone-test/run.sh`, one command on his Linux laptop; it opens a page with two cards and eight steps.
 
+Left from the review of Phase 2 for task 9 (quote): the cart marks a dish "Sold out" only when none is left, not when fewer are left than the line asks for (C-5); the quote reserves the real quantities and marks the line then.
+
 Migration number 0053 is free today; whoever merges second takes the next one.
 
 ## The first floor trial (D-48)

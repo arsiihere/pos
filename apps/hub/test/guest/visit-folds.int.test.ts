@@ -101,8 +101,9 @@ const clean = async (t: string, seating_id: string) => ok(await post(hub, manage
 const move = (from: string, seating_id: string, to: string) => post(hub, manager, 'move-table', 'MoveTable', { from_table_id: from, seating_id, to_table_id: to, reason: 'test' });
 const merge = (into: string, into_seating_id: string, table_id: string, table_seating_id: string | null) =>
   post(hub, manager, 'merge-tables', 'MergeTables', { into_table_id: into, into_seating_id, table_id, table_seating_id });
-function scanAt(t: string, o: { token?: string; together?: boolean; name?: string } = {}): { visit_id: string; member_id: string; token: string } {
+function scanAt(t: string, o: { token?: string; together?: boolean; asked?: string; name?: string } = {}): { visit_id: string; member_id: string; token: string } {
   const r = hub.deps.writer.run((tx) => scan({ ...tx, secrets: cryptoSecrets }, { code: CODE[t]!, ...o }, { unitsOf: () => 1, locked: () => false })).result;
+  if (r.ask !== undefined && o.together !== undefined && o.asked === undefined) return scanAt(t, { ...o, asked: r.ask.visit_id });
   if (r.ask !== undefined) throw new Error('asked');
   return { visit_id: r.visit_id, member_id: r.member_id, token: r.token ?? o.token! };
 }
@@ -344,14 +345,14 @@ describe('02q T-3b: no phone ever reads or orders onto another party’s bill, a
       } else if (action === 'scan') {
         if (sit[t].has(party)) {
           const before = tokens[phone]!.at(-1);
-          const run = (together?: boolean) =>
-            hub.deps.writer.run((tx) => scan({ ...tx, secrets: cryptoSecrets }, { code: CODE[t]!, ...(before === undefined ? {} : { token: before }), ...(together === undefined ? {} : { together }) }, { unitsOf: () => 1, locked: () => false })).result;
+          const run = (together?: boolean, asked = '') =>
+            hub.deps.writer.run((tx) => scan({ ...tx, secrets: cryptoSecrets }, { code: CODE[t]!, ...(before === undefined ? {} : { token: before }), ...(together === undefined ? {} : { together, asked }) }, { unitsOf: () => 1, locked: () => false })).result;
           let r = run();
           if (r.ask !== undefined) {
             const choosing = db().prepare(`SELECT visit_id FROM qr_visits WHERE table_id = ? AND state = 'CHOOSING'`).pluck().get(t) as string;
             const ids = new Set(membersOf(db(), choosing).map((m) => m.member_id));
             const owners = [0, 1, 2].filter((p) => (db().prepare('SELECT member_id FROM qr_members WHERE visit_id = ?').pluck().all(choosing) as string[]).some((m) => ids.has(m) && memberPhone.get(m) === p));
-            r = run(owners.every((p) => PARTY_OF[p] === party));
+            r = run(owners.every((p) => PARTY_OF[p] === party), r.ask.visit_id);
           }
           if (r.ask !== undefined) throw new Error('asked twice');
           if (r.token !== null) {

@@ -17,6 +17,7 @@ export interface ViewLine {
   blocked: Why | null;
 }
 export interface View {
+  version: number;
   state: 'CHOOSING' | 'SEATED' | 'ENDED';
   shown: 'open' | 'being_cleaned' | 'ask_staff' | 'paid' | 'removed' | 'paused' | 'ended';
   tables: string[];
@@ -45,7 +46,7 @@ export interface Menu {
 }
 export type CartOp =
   | { kind: 'add'; item_id: string; options: Array<{ option_id: string; quantity: number }>; deal_choices: never[]; chips: never[]; note: ''; quantity?: number; wanted_g?: number }
-  | { kind: 'set_quantity'; line_id: string; quantity: number }
+  | { kind: 'step'; line_id: string; by: number }
   | { kind: 'set_weight'; line_id: string; wanted_g: number }
   | { kind: 'remove'; line_id: string };
 
@@ -83,11 +84,14 @@ async function data<R>(res: Promise<Response>): Promise<R> {
 export interface JoinInput {
   code: string;
   token?: string;
+  /** made here, before the call: the same one again is the same phone, when an answer was lost */
+  new_token: string;
   name?: string;
   party_size?: number;
   together?: boolean;
+  asked?: string;
 }
-export type JoinAnswer = { ask: { name: string; items: number } } | { ask?: undefined; token: string; view: View };
+export type JoinAnswer = { ask: { visit_id: string; name: string; items: number } } | { ask?: undefined; token: string; view: View };
 
 export const guestApi = {
   join: (input: JoinInput) => data<JoinAnswer>(send('POST', '/join', null, input)),
@@ -95,9 +99,9 @@ export const guestApi = {
   here: async (token: string) => void (await send('POST', '/here', token)),
   menu: (token: string) => data<Menu>(send('GET', '/menu', token)),
   /** A lost answer is asked again with the same op_id: the hub does it once (C-2). */
-  async cart(token: string, op: CartOp): Promise<ViewLine[]> {
+  async cart(token: string, op: CartOp): Promise<{ version: number; lines: ViewLine[] }> {
     const body = { op_id: newUlid(), op };
-    const go = async () => (await data<{ cart: { lines: ViewLine[] } }>(send('POST', '/cart', token, body))).cart.lines;
+    const go = async () => (await data<{ cart: { version: number; lines: ViewLine[] } }>(send('POST', '/cart', token, body))).cart;
     try {
       return await go();
     } catch (err) {

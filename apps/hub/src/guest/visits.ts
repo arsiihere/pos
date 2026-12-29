@@ -66,6 +66,9 @@ export function memberOfToken(db: Db, token: string | undefined): MemberRow | un
   return row === undefined || row.left_at !== null || row.removed_at !== null ? undefined : row;
 }
 
+/** Also of a phone that has left or was removed: a token is never given twice. */
+const knownToken = (db: Db, token: string): boolean => db.prepare('SELECT 1 FROM qr_members WHERE token_hash = ?').get(hashOf(token)) !== undefined;
+
 /** A seating without a row is party 1 (§5.1). */
 export const partyNoOf = (db: Db, seating_id: string): number =>
   (db.prepare('SELECT party_no FROM qr_parties WHERE seating_id = ?').pluck().get(seating_id) as number | undefined) ?? 1;
@@ -128,10 +131,14 @@ export function endVisit(db: Db, visit_id: string, reason: EndReason, now: numbe
 export interface ScanInput {
   code: string;
   token?: string;
+  /** made by the page before it calls: the same one again is a join whose answer was lost */
+  new_token?: string;
   name?: string;
   party_size?: number;
   /** V-1a: the answer to "Are you together?" */
   together?: boolean;
+  /** the visit that answer is about; another one is asked about again */
+  asked?: string;
 }
 
 export interface ScanCarts {
@@ -139,10 +146,12 @@ export interface ScanCarts {
   unitsOf(visit_id: string): number;
   /** a send of the visit is in its 5 s (§3.4): the answer waits */
   locked(visit_id: string): boolean;
+  /** the restaurant has switched phone ordering off: only a phone that is at the table already goes on */
+  off?: boolean;
 }
 
 export type ScanResult =
-  | { ask: { name: string; items: number } }
+  | { ask: { visit_id: string; name: string; items: number } }
   | {
       ask?: undefined;
       visit_id: string;
@@ -165,7 +174,8 @@ export function scan(tx: Tx, input: ScanInput, carts: ScanCarts): ScanResult {
 
   const seating = seatingOf(db, table_id);
   const party_no = seating === null ? 0 : partyNoOf(db, seating.seating_id);
-  const before = memberOfToken(db, input.token);
+  const again = memberOfToken(db, input.new_token);
+  const before = again ?? memberOfToken(db, input.token);
   const beforeVisit = before === undefined ? undefined : visitById(db, before.visit_id);
 
   // Row 2: the same phone at the same table
@@ -173,8 +183,9 @@ export function scan(tx: Tx, input: ScanInput, carts: ScanCarts): ScanResult {
     const here =
       (beforeVisit.state === 'CHOOSING' && beforeVisit.table_id === table_id) ||
       (beforeVisit.state === 'SEATED' && seating !== null && beforeVisit.seating_id === seating.seating_id && beforeVisit.party_no === party_no);
-    if (here) return { visit_id: beforeVisit.visit_id, member_id: before.member_id, token: null, brings: null, ended: null };
+    if (here) return { visit_id: beforeVisit.visit_id, member_id: before.member_id, token: again === undefined ? null : input.new_token!, brings: null, ended: null };
   }
+  if (carts.off === true) throw new DomainError('QR_NOT_ALLOWED', { reason: 'off' });
 
   let ended: string | null = null;
   let visit: VisitRow | undefined;
@@ -185,9 +196,14 @@ export function scan(tx: Tx, input: ScanInput, carts: ScanCarts): ScanResult {
     visit = choosingVisit(db, table_id);
     // V-1a: another phone is choosing here already
     const others = visit === undefined ? [] : membersOf(db, visit.visit_id);
-    if (visit !== undefined && others.length > 0) {
+    if (visit !== undefined && others.length === 0) {
+      // all its phones have left (V-1b): the next guests get neither their cart nor their number
+      endVisit(db, visit.visit_id, 'not_together', now);
+      ended = visit.visit_id;
+      visit = undefined;
+    } else if (visit !== undefined) {
       if (carts.locked(visit.visit_id)) throw new DomainError('QR_NOT_ALLOWED', { reason: 'cart_locked' });
-      if (input.together === undefined) return { ask: { name: shownName(others[0]!), items: carts.unitsOf(visit.visit_id) } };
+      if (input.together === undefined || input.asked !== visit.visit_id) return { ask: { visit_id: visit.visit_id, name: shownName(others[0]!), items: carts.unitsOf(visit.visit_id) } };
       if (!input.together) {
         endVisit(db, visit.visit_id, 'not_together', now);
         ended = visit.visit_id;
@@ -207,7 +223,7 @@ export function scan(tx: Tx, input: ScanInput, carts: ScanCarts): ScanResult {
 
   const last = db.prepare('SELECT COALESCE(MAX(n), 0) FROM qr_members WHERE visit_id = ?').pluck().get(visit_id) as number;
   const member_id = tx.ids.next();
-  const token = tx.secrets.token256();
+  const token = again === undefined && input.new_token !== undefined && !knownToken(db, input.new_token) ? input.new_token : tx.secrets.token256();
   const name = freeName(cleanName(input.name) ?? before?.name ?? null, present.map((m) => m.name));
   db.prepare('INSERT INTO qr_members (member_id, visit_id, token_hash, name, n, joined_at) VALUES (?, ?, ?, ?, ?, ?)').run(member_id, visit_id, hashOf(token), name, last + 1, now);
   setPartySize(db, visit_id, member_id, input.party_size);
@@ -221,7 +237,7 @@ function bringsOf(db: Db, before: MemberRow | undefined, visit: VisitRow | undef
   if (visit.state === 'CHOOSING') {
     db.prepare('UPDATE qr_members SET left_at = ? WHERE member_id = ?').run(now, before.member_id);
   } else {
-    const paid = visit.seating_id !== null && visit.party_no !== null && partyBills(db, visit.seating_id, visit.party_no).last_closed_at !== null;
+    const paid = visit.seating_id !== null && visit.party_no !== null && partyBills(db, visit.seating_id, visit.party_no).paid > 0;
     if (visit.state !== 'ENDED' || paid || now - (visit.ended_at ?? 0) > BRING_MS) return null;
   }
   return { visit_id: visit.visit_id, member_id: before.member_id };

@@ -51,6 +51,7 @@ Lost and found
 14. Stop the hub for a minute and start it: every phone comes back with its cart. Stop it one second after a tap: at most that last tap is missing.
 Time
 15. Everybody closes the page: after 15 minutes the visit is over. A page left open and not touched: "Still choosing?" at 28 minutes, over at 30; one tap keeps it. A visit at a table that staff have opened never ends by time.
+Known, not a bug: 9 of a dish in the cart while 2 are left is not marked yet; only none left is (Phase 3).
 Staff
 16. Staff open a table where phones choose: the seat sheet asks "Same guests?" with the right number, name and items, in both languages. Same: the phones stay with their cart, for "Start order" and for "Seat now". Other: the phones read why it is over. No answer yet: the sheet says so and opens nothing.
 17. Staff open the table, order, move it, join it, split it, pay, clean it, with phones on it: the phones at the right table, or "scan again", by §3.2 V-4 to V-8a. After Clean a new family's scan sees nothing of the old one.

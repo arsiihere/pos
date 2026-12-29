@@ -14,8 +14,10 @@ type Screen =
   | { at: 'scan'; why: Key }
   | { at: 'failed'; key: Key; retry: () => void }
   | { at: 'hello'; code: string }
-  | { at: 'ask'; input: JoinInput; name: string; items: number }
+  | { at: 'ask'; input: Asking; visit_id: string; name: string; items: number }
   | { at: 'table'; token: string };
+
+type Asking = Omit<JoinInput, 'new_token'>;
 
 const wordOf = (err: unknown): Key => {
   if (!(err instanceof GuestError)) return 'unknown';
@@ -23,7 +25,7 @@ const wordOf = (err: unknown): Key => {
   if (err.code === 'QR_CART_FULL') return 'cart_full';
   return hasKey(err.code) ? err.code : 'unknown';
 };
-const endedWord = (e: Ended): Key => (e.reason === 'timeout' ? 'ended_timeout' : e.reason === 'not_together' ? 'ended_not_together' : 'ended');
+const endedWord = (e: Ended): Key => (e.reason === 'timeout' ? 'ended_timeout' : e.reason === 'not_together' ? 'ended_not_together' : e.reason === 'merged' ? 'ended_merged' : 'ended');
 /** V-3: the code is used once; a reload or "back" must never join again */
 const codeOf = (path: string): string | null => /^\/q\/([^/]+)$/.exec(path)?.[1] ?? null;
 
@@ -44,15 +46,15 @@ export function GuestApp() {
     setScreen({ at: 'scan', why });
   }, []);
 
-  const join = useCallback(async (input: JoinInput) => {
+  const join = useCallback(async (input: Asking) => {
     setBusy(true);
     try {
-      const r = await guestApi.join(input);
+      const r = await guestApi.join({ ...input, new_token: store.nextToken() });
       if (r.ask !== undefined) {
         setScreen({ at: 'ask', input, ...r.ask });
         return;
       }
-      store.setToken(r.token);
+      store.joined(r.token);
       window.history.replaceState(null, '', '/q');
       setView(r.view);
       setScreen({ at: 'table', token: r.token });
@@ -83,7 +85,7 @@ export function GuestApp() {
       setScreen({ at: 'table', token });
     } catch (err) {
       if (err instanceof GuestError && err.code === 'GUEST_TOKEN_INVALID') {
-        store.setToken(null);
+        store.dead(token);
         return over('scan');
       }
       setScreen({ at: 'failed', key: wordOf(err), retry: () => void start() });
@@ -151,8 +153,8 @@ export function GuestApp() {
         <main className="gq__main gq__main--center">
           <h2>{t('together', { name: screen.name, n: screen.items === 1 ? t('items_one') : t('items', { n: screen.items }) })}</h2>
           <div className="gq__pair">
-            <button type="button" className="gq__go" disabled={busy} onClick={() => void join({ ...screen.input, together: true })}>{t('yes_together')}</button>
-            <button type="button" disabled={busy} onClick={() => void join({ ...screen.input, together: false })}>{t('no_together')}</button>
+            <button type="button" className="gq__go" disabled={busy} onClick={() => void join({ ...screen.input, together: true, asked: screen.visit_id })}>{t('yes_together')}</button>
+            <button type="button" disabled={busy} onClick={() => void join({ ...screen.input, together: false, asked: screen.visit_id })}>{t('no_together')}</button>
           </div>
         </main>,
       );
@@ -213,8 +215,15 @@ function Table({ t, token, view, setView, over }: TableProps) {
         live: setLive,
         ended: (e) => over(endedWord(e)),
         over: (err) => {
-          if (err.code === 'GUEST_TOKEN_INVALID') store.setToken(null);
-          over(err.reason === 'ended' ? 'ended' : 'scan');
+          if (err.reason !== 'ended') {
+            store.dead(token);
+            return over('scan');
+          }
+          // the visit ended while this phone slept: the hub knows why
+          guestApi.me(token).then(
+            (r) => over('ended' in r ? endedWord(r) : 'scan'),
+            () => over('ended'),
+          );
         },
       }),
     [token, setView, over],
@@ -265,9 +274,10 @@ function Table({ t, token, view, setView, over }: TableProps) {
   const tap = async (op: CartOp): Promise<void> => {
     setWaiting((n) => n + 1);
     try {
-      const lines = await guestApi.cart(token, op);
+      const cart = await guestApi.cart(token, op);
       setProblem(null);
-      setView((v) => (v === null ? v : { ...v, cart: { lines } }));
+      // a view that came by the stream meanwhile may be newer than this answer
+      setView((v) => (v === null || cart.version < v.version ? v : { ...v, version: cart.version, cart: { lines: cart.lines } }));
     } catch (err) {
       // the other phone removed that line a moment ago: its view is on the way
       if (!(err instanceof GuestError) || err.code !== 'QR_LINE_GONE') setProblem(wordOf(err));
@@ -277,7 +287,7 @@ function Table({ t, token, view, setView, over }: TableProps) {
   };
 
   const canChoose = live && ['open', 'being_cleaned', 'ask_staff', 'removed'].includes(view.shown);
-  const shownKey = `shown_${view.shown === 'removed' ? 'ask_staff' : view.shown}`;
+  const shownKey = `shown_${view.shown}`;
   const count = view.cart.lines.reduce((sum, l) => sum + (l.quantity ?? 1), 0);
   const why = new Map(availability?.unavailable.map((u) => [u.item_id, u.why]));
 
@@ -382,15 +392,14 @@ function Cart({ t, view, menu, can, busy, tap }: { t: T; view: View; menu: Menu 
         {l.blocked !== null && <p>{t(whyKey(l.blocked))}</p>}
       </div>
       <div className="gq__count">
-        {/* one tap at a time: each count is set from the one on the screen */}
         <button
           type="button"
           aria-label={t('less', { name: l.name })}
-          disabled={!can || busy}
+          disabled={!can || (busy && l.quantity === null)}
           onClick={() => {
             const at = WEIGHTS.indexOf(l.wanted_g ?? 0);
-            if (l.quantity !== null) void tap(l.quantity > 1 ? { kind: 'set_quantity', line_id: l.line_id, quantity: l.quantity - 1 } : { kind: 'remove', line_id: l.line_id });
-            else void tap(at > 0 ? { kind: 'set_weight', line_id: l.line_id, wanted_g: WEIGHTS[at - 1]! } : { kind: 'remove', line_id: l.line_id });
+            if (l.quantity !== null) void tap({ kind: 'step', line_id: l.line_id, by: -1 });
+            else void tap(at > 0 && l.blocked !== 'gone' ? { kind: 'set_weight', line_id: l.line_id, wanted_g: WEIGHTS[at - 1]! } : { kind: 'remove', line_id: l.line_id });
           }}
         >
           −
@@ -399,9 +408,9 @@ function Cart({ t, view, menu, can, busy, tap }: { t: T; view: View; menu: Menu 
         <button
           type="button"
           aria-label={t('more', { name: l.name })}
-          disabled={!can || busy || l.blocked !== null || l.wanted_g === WEIGHTS.at(-1)}
+          disabled={!can || (busy && l.quantity === null) || l.blocked !== null || l.wanted_g === WEIGHTS.at(-1)}
           onClick={() => {
-            if (l.quantity !== null) void tap({ kind: 'set_quantity', line_id: l.line_id, quantity: l.quantity + 1 });
+            if (l.quantity !== null) void tap({ kind: 'step', line_id: l.line_id, by: 1 });
             else void tap({ kind: 'set_weight', line_id: l.line_id, wanted_g: WEIGHTS[WEIGHTS.indexOf(l.wanted_g ?? 0) + 1]! });
           }}
         >

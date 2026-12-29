@@ -38,11 +38,13 @@ export function openStream(token: string, on: StreamEvents): () => void {
   let retry: ReturnType<typeof setTimeout> | undefined;
   let silent: ReturnType<typeof setTimeout> | undefined;
   let heard = Date.now();
+  let waiting = false;
 
   const again = (): void => {
     if (stopped) return;
     on.live(false);
     clearTimeout(retry);
+    if (waiting) return;
     retry = setTimeout(() => void run(), WAITS[Math.min(tries, WAITS.length - 1)]);
     tries += 1;
   };
@@ -53,6 +55,7 @@ export function openStream(token: string, on: StreamEvents): () => void {
   };
   async function run(): Promise<void> {
     clearTimeout(retry);
+    waiting = false;
     current?.abort();
     const abort = new AbortController();
     current = abort;
@@ -67,6 +70,9 @@ export function openStream(token: string, on: StreamEvents): () => void {
           tries = 0;
           on.live(true);
           on.view(data as View);
+        } else if (event === 'replaced') {
+          // this phone has the page open twice more: this one waits until somebody looks at it again
+          waiting = true;
         } else if (event === 'availability') on.availability(data as Availability);
         else if (event === 'ended') {
           stop();
@@ -89,7 +95,7 @@ export function openStream(token: string, on: StreamEvents): () => void {
     if (current === abort) again();
   }
   const seen = (): void => {
-    if (document.visibilityState === 'visible' && !stopped && (tries > 0 || Date.now() - heard > SILENT_MS / 2)) {
+    if (document.visibilityState === 'visible' && !stopped && (waiting || tries > 0 || Date.now() - heard > SILENT_MS / 2)) {
       tries = 0;
       void run();
     }

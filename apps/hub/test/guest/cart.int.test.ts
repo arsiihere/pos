@@ -77,16 +77,43 @@ describe('02q C-2: taps', () => {
   it('a minus takes the last added unit (§3.8)', () => {
     add('ALI', FX.naan, { quantity: 2 });
     add('SARA', FX.naan, { quantity: 2 });
-    tap('ALI', { kind: 'set_quantity', line_id: lines()[0]!.line_id, quantity: 1 });
+    tap('ALI', { kind: 'step', line_id: lines()[0]!.line_id, by: -3 });
     expect(lines()[0]).toMatchObject({ quantity: 1, units: [{ member_id: 'ALI', units: 1 }] });
   });
 
-  it('a line somebody else removed: a new quantity → QR_LINE_GONE; removing it again is fine', () => {
-    add('ALI', FX.naan);
+  it('R3-3: + on a line somebody has just removed brings it back with 1; − and remove are fine; an unknown line → QR_LINE_GONE', () => {
+    add('ALI', FX.naan, { quantity: 4 });
     const { line_id } = lines()[0]!;
     tap('SARA', { kind: 'remove', line_id });
-    expect(codeOf(() => tap('ALI', { kind: 'set_quantity', line_id, quantity: 2 }))).toBe('QR_LINE_GONE');
     expect(codeOf(() => tap('ALI', { kind: 'remove', line_id }))).toBe('ok');
+    tap('ALI', { kind: 'step', line_id, by: -1 });
+    expect(brief()).toEqual([]);
+    tap('ALI', { kind: 'step', line_id, by: 1 });
+    tap('SARA', { kind: 'step', line_id, by: 1 });
+    expect(brief()).toEqual([[FX.naan, 2, 'ALI']]);
+    expect(codeOf(() => tap('ALI', { kind: 'step', line_id: 'NEVER', by: 1 }))).toBe('QR_LINE_GONE');
+  });
+
+  it('two phones press + on the same line at the same moment: both count', () => {
+    add('ALI', FX.naan, { quantity: 2 });
+    const { line_id } = lines()[0]!;
+    tap('ALI', { kind: 'step', line_id, by: 1 });
+    tap('SARA', { kind: 'step', line_id, by: 1 });
+    expect(brief()).toEqual([[FX.naan, 4, 'ALI']]);
+    expect(codeOf(() => tap('ALI', { kind: 'step', line_id, by: 96 }))).toBe('QR_CART_FULL');
+  });
+
+  it('a dish that left the menu: fewer, then none; not more', () => {
+    add('ALI', FX.naan, { quantity: 3 });
+    const { line_id } = lines()[0]!;
+    const config = branchConfig()!;
+    swapBranchConfig({ config: { ...config, items: config.items.filter((i) => i.item_id !== FX.naan) }, snapshotHash: 'k'.repeat(64), configVersion: 2, snapshotSchemaVersion: 4, appliedAt: 0 });
+    expect(codeOf(() => tap('ALI', { kind: 'step', line_id, by: 1 }))).toBe('MENU_ITEM_NOT_FOUND');
+    add('SARA', FX.ready); // the others go on
+    tap('ALI', { kind: 'step', line_id, by: -1 });
+    expect(brief()).toEqual([[FX.naan, 2, 'ALI'], [FX.ready, 1, 'SARA']]);
+    tap('ALI', { kind: 'step', line_id, by: -2 });
+    expect(brief()).toEqual([[FX.ready, 1, 'SARA']]);
   });
 
   it('a weighed dish: always its own line, a weight and no quantity', () => {
@@ -97,7 +124,7 @@ describe('02q C-2: taps', () => {
     expect(lines()[1]!.wanted_g).toBe(2000);
     expect(codeOf(() => add('ALI', FX.gram))).toBe('VALIDATION_FAILED');
     expect(codeOf(() => add('ALI', FX.naan, { wanted_g: 500 }))).toBe('VALIDATION_FAILED');
-    expect(codeOf(() => tap('ALI', { kind: 'set_quantity', line_id: lines()[0]!.line_id, quantity: 2 }))).toBe('VALIDATION_FAILED');
+    expect(codeOf(() => tap('ALI', { kind: 'step', line_id: lines()[0]!.line_id, by: 1 }))).toBe('VALIDATION_FAILED');
   });
 
   it('what the kitchen could not cook never gets in: an unknown dish, option, deal choice or note', () => {
@@ -164,8 +191,10 @@ describe('02q C-1: the cart outlives a restart', () => {
   it('written when changed, read back; a send that was waiting comes back into the cart', () => {
     add('ALI', FX.naan, { quantity: 2 });
     expect(carts.hasChanges()).toBe(true);
-    expect(carts.flush(db(), 5)).toBe(1);
-    expect(carts.flush(db(), 6)).toBe(0);
+    expect(carts.flush(db(), 5)).toEqual([V]);
+    expect(carts.flush(db(), 6), 'not saved until the commit').toEqual([V]);
+    carts.saved([V]);
+    expect(carts.flush(db(), 7)).toEqual([]);
     expect(new GuestCarts(db()).linesOf(V)).toEqual(lines());
     const json = JSON.parse(db().prepare('SELECT cart_json FROM qr_carts').pluck().get() as string) as { lines: CartLine[] };
     db().prepare('UPDATE qr_carts SET cart_json = ?').run(JSON.stringify({ lines: [], pending: [{ send_id: 'S1', lines: json.lines }] }));
@@ -185,12 +214,12 @@ describe('02q V-1b: a phone takes its own lines along', () => {
     expect(lines('V2')[0]!.units).toEqual([{ member_id: 'ALI2', units: 2 }]);
   });
 
-  it('as many as fit', () => {
+  it('as many as fit; the others stay where they were (B-5)', () => {
     add('ALI', FX.naan, { quantity: 10 });
     for (const note of ['a', 'b']) tap('SARA', { kind: 'add', item_id: FX.naan, quantity: 97, note }, undefined, 'V2');
     carts.bring({ visit_id: V, member_id: 'ALI' }, { visit_id: 'V2', member_id: 'ALI2' }, ctx());
     expect(lines('V2')).toHaveLength(2);
-    expect(lines()).toHaveLength(0);
+    expect(brief()).toEqual([[FX.naan, 10, 'ALI']]);
   });
 });
 
@@ -208,7 +237,7 @@ describe('02q T-4: six phones, 100 taps in random order, with repeats', () => {
           ? { kind: 'add', item_id: [FX.naan, FX.piece, FX.ready][rnd(3)], quantity: 1 + rnd(2), chips: rnd(4) === 0 ? ['C_SPICY'] : [] }
           : rnd(3) === 0
             ? { kind: 'remove', line_id: some.line_id }
-            : { kind: 'set_quantity', line_id: some.line_id, quantity: 1 + rnd(4) };
+            : { kind: 'step', line_id: some.line_id, by: rnd(6) - 3 };
       const before = JSON.stringify(lines());
       const id = `t4-${seed}-${i}`;
       try {

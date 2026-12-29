@@ -25,7 +25,7 @@ const PING_MS = 20_000;
 const STREAMS_PER_MEMBER = 2;
 
 export interface GuestStream {
-  send(event: 'view' | 'availability' | 'ended' | 'ping', data: unknown): void;
+  send(event: 'view' | 'availability' | 'ended' | 'replaced' | 'ping', data: unknown): void;
   close(): void;
 }
 
@@ -189,8 +189,9 @@ export class GuestService {
   }
 
   endedOf(visit: VisitRow): Ended {
-    const last = visit.seating_id === null || visit.party_no === null ? null : partyBills(this.deps.db, visit.seating_id, visit.party_no).last_closed_at;
-    return { ended: true, reason: visit.end_reason, bill_until: last === null ? null : last + BILL_READABLE_MS };
+    const bills = visit.seating_id === null || visit.party_no === null ? null : partyBills(this.deps.db, visit.seating_id, visit.party_no);
+    // K-8: a bill closed as empty was never paid: there is nothing to read
+    return { ended: true, reason: visit.end_reason, bill_until: bills === null || bills.paid === 0 || bills.last_closed_at === null ? null : bills.last_closed_at + BILL_READABLE_MS };
   }
 
   // ---------------------------------------------------------------------------------------------- commands
@@ -208,10 +209,10 @@ export class GuestService {
     return visit.table_id === table_id || (visit.seating_id !== null && seatingOf(this.deps.db, table_id)?.seating_id === visit.seating_id);
   }
 
-  join(input: ScanInput): { ask: { name: string; items: number } } | { token: string; member_id: string; view: GuestView } {
+  join(input: ScanInput): { ask: { visit_id: string; name: string; items: number } } | { token: string; member_id: string; view: GuestView } {
     this.repair();
-    if (!this.settings().enabled) throw new DomainError('QR_NOT_ALLOWED', { reason: 'off' });
-    const { result: r } = this.deps.writer.run((tx) => scan({ ...tx, secrets: this.deps.secrets }, input, { unitsOf: (v) => this.carts.unitsOf(v), locked: (v) => this.carts.locked(v) }));
+    const off = !this.settings().enabled;
+    const { result: r } = this.deps.writer.run((tx) => scan({ ...tx, secrets: this.deps.secrets }, input, { unitsOf: (v) => this.carts.unitsOf(v), locked: (v) => this.carts.locked(v), off }));
     if (r.ask !== undefined) return { ask: r.ask };
     const visit = visitById(this.deps.db, r.visit_id)!;
     if (r.brings !== null) {
@@ -236,12 +237,12 @@ export class GuestService {
     return this.view(again, membersOf(this.deps.db, visit.visit_id).find((m) => m.member_id === member.member_id)!);
   }
 
-  cartOp({ member, visit }: Who, op_id: string, op: CartOp): { lines: ViewLine[] } {
+  cartOp({ member, visit }: Who, op_id: string, op: CartOp): { version: number; lines: ViewLine[] } {
     if (this.carts.apply(visit.visit_id, member.member_id, op_id, op, this.lineContext(visit), this.deps.ids, this.now)) {
       this.touch(visit.visit_id);
       this.changed(visit.visit_id);
     }
-    return { lines: this.viewLines(visit, membersOf(this.deps.db, visit.visit_id)) };
+    return { version: this.live.get(visit.visit_id)?.version ?? 0, lines: this.viewLines(visit, membersOf(this.deps.db, visit.visit_id)) };
   }
 
   /** V-9b: a touch or a scroll, at most once a minute from the page. */
@@ -363,7 +364,11 @@ export class GuestService {
     const list = live.streams.get(member.member_id) ?? [];
     list.push(stream);
     live.streams.set(member.member_id, list);
-    while (list.length > STREAMS_PER_MEMBER) list.shift()!.close();
+    while (list.length > STREAMS_PER_MEMBER) {
+      const oldest = list.shift()!;
+      oldest.send('replaced', {});
+      oldest.close();
+    }
     live.last_open = this.now;
     stream.send('view', this.view(visit, member));
     stream.send('availability', JSON.parse(this.currentAvailability().json));
@@ -479,9 +484,14 @@ export class GuestService {
   // ---------------------------------------------------------------------------------------------- once a second
 
   tick(): void {
-    this.flushCarts();
-    this.pushAvailability();
-    this.endIdle();
+    // one that fails must not stop the others: without the ping every phone would drop
+    for (const step of [() => this.flushCarts(), () => this.pushAvailability(), () => this.endIdle()]) {
+      try {
+        step();
+      } catch (err) {
+        this.log.error({ err }, 'guest door: a step of the tick failed');
+      }
+    }
     const now = this.now;
     if (now - this.pinged >= PING_MS) {
       this.pinged = now;
@@ -491,7 +501,7 @@ export class GuestService {
 
   /** C-1: all changed carts in one transaction. */
   flushCarts(): void {
-    if (this.carts.hasChanges()) this.deps.writer.run((tx) => this.carts.flush(tx.db, tx.clock.branchNow()));
+    if (this.carts.hasChanges()) this.carts.saved(this.deps.writer.run((tx) => this.carts.flush(tx.db, tx.clock.branchNow())).result);
     for (const visit_id of this.over) this.carts.forget(visit_id);
     this.over.clear();
   }

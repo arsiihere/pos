@@ -10,7 +10,7 @@ import { CART_MAX_QUANTITY, CartChoiceShape, CartLineSchema, checkFull, checkLin
 const Id = z.string().min(1).max(64);
 export const CartOpSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('add'), ...CartChoiceShape, quantity: z.number().int().min(1).max(CART_MAX_QUANTITY).optional(), wanted_g: WantedG.optional(), suggested_from: Id.optional() }).strict(),
-  z.object({ kind: z.literal('set_quantity'), line_id: Id, quantity: z.number().int().min(1).max(CART_MAX_QUANTITY) }).strict(),
+  z.object({ kind: z.literal('step'), line_id: Id, by: z.number().int().min(-CART_MAX_QUANTITY).max(CART_MAX_QUANTITY) }).strict(),
   z.object({ kind: z.literal('remove'), line_id: Id }).strict(),
   z.object({ kind: z.literal('set_note'), line_id: Id, chips: CartChoiceShape.chips, note: CartChoiceShape.note }).strict(),
   z.object({ kind: z.literal('set_weight'), line_id: Id, wanted_g: WantedG }).strict(),
@@ -25,6 +25,8 @@ const OPS_KEPT = 200;
 
 interface Cart extends StoredCart {
   ops: Set<string>;
+  /** the last removed lines: a + pressed at the same moment brings one back (R3-3) */
+  removed: Map<string, CartLine>;
   dirty: boolean;
   /** when each member last changed the cart: "Sara is still choosing" (§3.4) */
   touched: Map<string, number>;
@@ -78,7 +80,7 @@ export function applyOp(lines: readonly CartLine[], op: CartOp, member_id: strin
   }
   const line = lines.find((l) => l.line_id === op.line_id);
   if (line === undefined) {
-    if (op.kind === 'remove') return [...lines]; // it is gone already
+    if (op.kind === 'remove' || (op.kind === 'step' && op.by <= 0)) return [...lines]; // it is gone already
     throw new DomainError('QR_LINE_GONE', { line_id: op.line_id });
   }
   const replace = (next: CartLine): CartLine[] => {
@@ -88,8 +90,14 @@ export function applyOp(lines: readonly CartLine[], op: CartOp, member_id: strin
   switch (op.kind) {
     case 'remove':
       return lines.filter((l) => l !== line);
-    case 'set_quantity':
-      return replace({ ...line, quantity: op.quantity, units: changeUnits(line.units, member_id, op.quantity - totalOf(line)), last: { by: member_id, what: 'quantity' } });
+    case 'step': {
+      if (line.quantity === null) throw new DomainError('VALIDATION_FAILED', { issues: [{ path: 'by', message: 'a weighed dish has no quantity' }] });
+      const quantity = line.quantity + op.by;
+      if (quantity <= 0) return lines.filter((l) => l !== line);
+      const next: CartLine = { ...line, quantity, units: changeUnits(line.units, member_id, op.by), last: { by: member_id, what: 'quantity' } };
+      // fewer of a dish always works, also when the menu does not have it any more
+      return op.by < 0 ? lines.map((l) => (l === line ? next : l)) : replace(next);
+    }
     case 'set_weight':
       return replace({ ...line, wanted_g: op.wanted_g, last: { by: member_id, what: 'weight' } });
     case 'set_note': {
@@ -109,9 +117,10 @@ function checked(lines: CartLine[], ctx: LineContext): CartLine[] {
   return lines;
 }
 
-/** V-1b: the lines another cart's member brings, as far as they fit (C-3); the units become the phone's new self. */
-export function takeAlong(into: readonly CartLine[], brought: readonly CartLine[], member_id: string, ctx: LineContext): CartLine[] {
+/** V-1b: the lines another cart's member brings, as far as they fit (C-3); the units become the phone's new self. `left` = the ones that stay. */
+export function takeAlong(into: readonly CartLine[], brought: readonly CartLine[], member_id: string, ctx: LineContext): { lines: CartLine[]; left: Set<CartLine> } {
   const out = [...into];
+  const left = new Set(brought);
   let units = kitchenUnits(ctx, out);
   for (const old of brought) {
     if (out.length >= CART_MAX_LINES) break;
@@ -125,9 +134,21 @@ export function takeAlong(into: readonly CartLine[], brought: readonly CartLine[
     if (units + more > CART_MAX_UNITS) continue;
     units += more;
     out.push(line);
+    left.delete(old);
   }
-  return out;
+  return { lines: out, left };
 }
+
+const addAgain = (l: CartLine, quantity: number): CartOp => ({
+  kind: 'add',
+  ...(l.item_id === undefined ? {} : { item_id: l.item_id }),
+  ...(l.deal_id === undefined ? {} : { deal_id: l.deal_id }),
+  options: l.options,
+  deal_choices: l.deal_choices,
+  chips: l.chips,
+  note: l.note,
+  quantity,
+});
 
 export class GuestCarts {
   private readonly carts = new Map<string, Cart>();
@@ -141,7 +162,7 @@ export class GuestCarts {
       const stored = json === undefined ? undefined : StoredCart.safeParse(JSON.parse(json));
       // C-1: a send that was waiting when the hub stopped was not sent: its lines are back
       const lines = stored?.success === true ? [...stored.data.pending.flatMap((p) => p.lines), ...stored.data.lines] : [];
-      cart = { lines, pending: [], ops: new Set(), dirty: false, touched: new Map() };
+      cart = { lines, pending: [], ops: new Set(), removed: new Map(), dirty: false, touched: new Map() };
       this.carts.set(visit_id, cart);
     }
     return cart;
@@ -170,7 +191,11 @@ export class GuestCarts {
     const cart = this.cart(visit_id);
     if (cart.ops.has(op_id)) return false;
     if (cart.pending.length > 0) throw new DomainError('QR_NOT_ALLOWED', { reason: 'cart_locked' });
-    cart.lines = applyOp(cart.lines, op, member_id, ctx, ids);
+    const back = op.kind === 'step' && op.by > 0 && !cart.lines.some((l) => l.line_id === op.line_id) ? cart.removed.get(op.line_id) : undefined;
+    const before = cart.lines;
+    cart.lines = applyOp(before, back === undefined || op.kind !== 'step' ? op : addAgain(back, op.by), member_id, ctx, ids);
+    for (const l of before) if (l.quantity !== null && !cart.lines.some((x) => x.line_id === l.line_id)) cart.removed.set(l.line_id, l);
+    while (cart.removed.size > CART_MAX_LINES) cart.removed.delete(cart.removed.keys().next().value!);
     cart.ops.add(op_id);
     if (cart.ops.size > OPS_KEPT) cart.ops.delete(cart.ops.values().next().value!);
     cart.touched.set(member_id, now);
@@ -185,9 +210,10 @@ export class GuestCarts {
     const mine = source.lines.filter((l) => l.by === from.member_id);
     if (mine.length === 0) return;
     const target = this.cart(to.visit_id);
-    target.lines = takeAlong(target.lines, mine, to.member_id, ctx);
+    const { lines, left } = takeAlong(target.lines, mine, to.member_id, ctx);
+    target.lines = lines;
     target.dirty = true;
-    source.lines = source.lines.filter((l) => l.by !== from.member_id);
+    source.lines = source.lines.filter((l) => l.by !== from.member_id || left.has(l));
     source.dirty = true;
   }
 
@@ -200,17 +226,23 @@ export class GuestCarts {
     cart.dirty = true;
   }
 
-  /** C-1: all changed carts in the caller's one transaction. */
-  flush(db: Database.Database, now: number): number {
+  /** C-1: all changed carts in the caller's one transaction. They count as saved only when it has committed: call `saved` then. */
+  flush(db: Database.Database, now: number): string[] {
     const save = db.prepare('INSERT INTO qr_carts (visit_id, cart_json, updated_at) VALUES (?, ?, ?) ON CONFLICT (visit_id) DO UPDATE SET cart_json = excluded.cart_json, updated_at = excluded.updated_at');
-    let n = 0;
+    const written: string[] = [];
     for (const [visit_id, cart] of this.carts) {
       if (!cart.dirty) continue;
       save.run(visit_id, JSON.stringify({ lines: cart.lines, pending: cart.pending } satisfies StoredCart), now);
-      cart.dirty = false;
-      n += 1;
+      written.push(visit_id);
     }
-    return n;
+    return written;
+  }
+
+  saved(visit_ids: readonly string[]): void {
+    for (const id of visit_ids) {
+      const cart = this.carts.get(id);
+      if (cart !== undefined) cart.dirty = false;
+    }
   }
 
   /** carts in the memory */

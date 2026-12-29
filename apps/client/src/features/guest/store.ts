@@ -24,6 +24,22 @@ function write(key: string, value: string | null): void {
 export const store = {
   token: () => read('qr:token'),
   setToken: (token: string | null) => write('qr:token', token),
+  /** the token of a join that has no answer yet; kept until one comes */
+  nextToken: (): string => {
+    const kept = read('qr:next');
+    if (kept !== null) return kept;
+    const made = [...crypto.getRandomValues(new Uint8Array(32))].map((b) => b.toString(16).padStart(2, '0')).join('');
+    write('qr:next', made);
+    return made;
+  },
+  joined: (token: string) => {
+    write('qr:token', token);
+    write('qr:next', null);
+  },
+  /** another tab may have moved on to a new visit: its token stays */
+  dead: (token: string) => {
+    if (read('qr:token') === token) write('qr:token', null);
+  },
   name: () => read('qr:name') ?? '',
   setName: (name: string) => write('qr:name', name),
   lang: (): Lang => {

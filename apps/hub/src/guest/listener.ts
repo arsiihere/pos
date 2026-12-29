@@ -20,7 +20,7 @@ const SLOW_CLIENT_MS = 10_000;
 
 const Name = z.string().max(200); // cut to 20 characters by V-10
 const PartySize = z.number().int().min(1).max(50);
-const JoinBody = z.object({ code: z.string().min(1).max(40), token: z.string().max(200).optional(), name: Name.optional(), party_size: PartySize.optional(), together: z.boolean().optional() }).strict();
+const JoinBody = z.object({ code: z.string().min(1).max(40), token: z.string().max(200).optional(), new_token: z.string().regex(/^[0-9a-f]{64}$/).optional(), name: Name.optional(), party_size: PartySize.optional(), together: z.boolean().optional(), asked: z.string().max(64).optional() }).strict();
 const MeBody = z.object({ name: Name.optional(), party_size: PartySize.optional() }).strict();
 const CartBody = z.object({ op_id: z.string().min(1).max(64), op: CartOpSchema }).strict();
 
@@ -110,13 +110,13 @@ export function buildGuestDoor(o: GuestDoorOptions): FastifyInstance {
       spend(limits.wrongCode, request.ip);
       throw new DomainError('QR_CODE_INVALID');
     }
-    const isNew = !service.isHere(request.body.token, table_id);
+    const { token, new_token, name, party_size, together, asked, code } = request.body;
+    const isNew = !service.isHere(new_token, table_id) && !service.isHere(token, table_id);
     if (isNew) {
       spend(limits.joinAddress, request.ip);
       spend(limits.joinTable, table_id);
     }
-    const { token, name, party_size, together, code } = request.body;
-    const joined = service.join({ code, ...(token === undefined ? {} : { token }), ...(name === undefined ? {} : { name }), ...(party_size === undefined ? {} : { party_size }), ...(together === undefined ? {} : { together }) });
+    const joined = service.join({ code, ...(token === undefined ? {} : { token }), ...(new_token === undefined ? {} : { new_token }), ...(asked === undefined ? {} : { asked }), ...(name === undefined ? {} : { name }), ...(party_size === undefined ? {} : { party_size }), ...(together === undefined ? {} : { together }) });
     // "Are you together?" made nobody: a big party must not use up its table's joins with the question
     if (isNew && 'ask' in joined) limits.joinTable.giveBack(table_id);
     return { data: joined };

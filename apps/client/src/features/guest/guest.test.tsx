@@ -8,7 +8,7 @@ import { blocks } from './stream';
 // 02q §8.1 (plan task 17): scan, name, "Are you together?", the shared cart, a lost line, a reload.
 
 const line = (o: object = {}) => ({ line_id: 'L1', item_id: 'I1', deal_id: null, name: 'Naan', options: [], quantity: 2, wanted_g: null, price_minor: 8000, added_by: 'Sara', last_change: null, blocked: null, ...o });
-const view = (o: object = {}) => ({ state: 'CHOOSING', shown: 'open', tables: ['7'], ask_party_size: false, still_choosing: false, me: { member_id: 'M1', name: 'Ali' }, members: [{ member_id: 'M1', name: 'Ali', here: true }, { member_id: 'M2', name: 'Sara', here: true }], cart: { lines: [line()] }, ...o });
+const view = (o: object = {}) => ({ version: 5, state: 'CHOOSING', shown: 'open', tables: ['7'], ask_party_size: false, still_choosing: false, me: { member_id: 'M1', name: 'Ali' }, members: [{ member_id: 'M1', name: 'Ali', here: true }, { member_id: 'M2', name: 'Sara', here: true }], cart: { lines: [line()] }, ...o });
 const MENU = {
   prices: { currency: 'PKR', exponent: 2, tax_extra: true, service_charge_bp: 0 },
   categories: [{ category_id: 'C1', name: 'Bread' }],
@@ -19,6 +19,7 @@ const MENU = {
   option_groups: [{ group_id: 'G1', min: 1, options: [{ option_id: 'O1', is_default: false }] }],
   deals: [],
 };
+const HEX = expect.stringMatching(/^[0-9a-f]{64}$/) as string;
 const refused = (status: number, code: string, reason?: string) => reply(status, { error: { code, message: code, details: reason === undefined ? {} : { reason } } });
 
 let dom: Mounted;
@@ -37,7 +38,7 @@ beforeEach(() => {
     'GET /me': () => reply(200, { data: { view: view() } }),
     'GET /menu': () => reply(200, { data: MENU }),
     'POST /here': () => new Response(null, { status: 204 }),
-    'POST /cart': () => reply(200, { data: { cart: { lines: [line({ quantity: 3 })] } } }),
+    'POST /cart': () => reply(200, { data: { cart: { version: 6, lines: [line({ quantity: 3 })] } } }),
     'GET /stream': () => {
       let c!: ReadableStreamDefaultController<Uint8Array>;
       const body = new ReadableStream<Uint8Array>({ start: (x) => void (c = x) });
@@ -95,7 +96,7 @@ describe('02q §8.1: a scan', () => {
     await tap('4');
     act(() => dom.container.querySelector('form')!.requestSubmit());
     await flush(8);
-    expect(joins()).toEqual([{ code: 'AAAAAAAAAAA1', name: 'Ali', party_size: 4 }]);
+    expect(joins()).toEqual([{ code: 'AAAAAAAAAAA1', name: 'Ali', party_size: 4, new_token: HEX }]);
     expect(window.location.pathname).toBe('/q');
     expect(dom.text()).toContain('7');
     expect(calls.find((c) => c.path === '/stream')?.token).toBe('Bearer TOK');
@@ -105,18 +106,18 @@ describe('02q §8.1: a scan', () => {
     await open('/q/AAAAAAAAAAA1');
     act(() => dom.container.querySelector('form')!.requestSubmit());
     await flush(8);
-    expect(joins()).toEqual([{ code: 'AAAAAAAAAAA1' }]);
+    expect(joins()).toEqual([{ code: 'AAAAAAAAAAA1', new_token: HEX }]);
   });
 
   it.each([['Yes, together', true], ['No', false]])('"Are you together?" → %s', async (label, together) => {
     store.setToken('OLD');
     store.setName('Sara');
     let n = 0;
-    answers['POST /join'] = () => reply(200, { data: (n += 1) === 1 ? { ask: { name: 'Ali', items: 3 } } : { token: 'TOK', member_id: 'M1', view: view() } });
+    answers['POST /join'] = () => reply(200, { data: (n += 1) === 1 ? { ask: { visit_id: 'V1', name: 'Ali', items: 3 } } : { token: 'TOK', member_id: 'M1', view: view() } });
     await open('/q/AAAAAAAAAAA1');
     expect(dom.text()).toMatch(/Ali.*is choosing here \(3 items\)\. Are you together\?/);
     await tap(label);
-    expect(joins()).toEqual([{ code: 'AAAAAAAAAAA1', token: 'OLD', name: 'Sara' }, { code: 'AAAAAAAAAAA1', token: 'OLD', name: 'Sara', together }]);
+    expect(joins()).toEqual([{ code: 'AAAAAAAAAAA1', token: 'OLD', name: 'Sara', new_token: HEX }, { code: 'AAAAAAAAAAA1', token: 'OLD', name: 'Sara', together, asked: 'V1', new_token: HEX }]);
     expect(store.token()).toBe('TOK');
   });
 
@@ -133,6 +134,9 @@ describe('02q §8.1: a scan', () => {
     answers['POST /join'] = () => reply(200, { data: { token: 'TOK', member_id: 'M1', view: view() } });
     await tap('Try again');
     expect(window.location.pathname).toBe('/q');
+    const [, first, second] = joins();
+    expect(second.new_token, 'the same phone, if only the answer was lost').toBe(first.new_token);
+    expect(store.nextToken()).not.toBe(first.new_token);
   });
 
   it('a reload reads the kept token; a dead one is forgotten; an ended visit says why', async () => {
@@ -166,7 +170,7 @@ describe('02q §8.1: at the table', () => {
   it('a lost answer is asked again with the same op_id', async () => {
     await seated();
     let n = 0;
-    answers['POST /cart'] = () => ((n += 1) === 1 ? Promise.reject(new TypeError('network')) : reply(200, { data: { cart: { lines: [line()] } } }));
+    answers['POST /cart'] = () => ((n += 1) === 1 ? Promise.reject(new TypeError('network')) : reply(200, { data: { cart: { version: 6, lines: [line()] } } }));
     await tap('+');
     const ids = calls.filter((c) => c.path === '/cart').map((c) => c.body.op_id);
     expect(ids).toHaveLength(2);
@@ -180,7 +184,53 @@ describe('02q §8.1: at the table', () => {
     await lines[0]!.say('view', view({ cart: { lines: [line({ quantity: 1, last_change: { by: 'Omar', what: 'quantity' } })] } }));
     expect(dom.text()).toMatch(/changed by .?Omar/);
     await tap('−');
-    expect(calls.at(-1)!.body.op).toEqual({ kind: 'remove', line_id: 'L1' });
+    expect(calls.at(-1)!.body.op).toEqual({ kind: 'step', line_id: 'L1', by: -1 });
+  });
+
+  it('an answer that comes late does not undo a newer view', async () => {
+    await seated();
+    let go!: () => void;
+    answers['POST /cart'] = () => new Promise((ok) => (go = () => ok(reply(200, { data: { cart: { version: 6, lines: [line({ quantity: 3 })] } } }))));
+    await tap('+');
+    await lines[0]!.say('view', view({ version: 7, cart: { lines: [line({ quantity: 7 })] } }));
+    go();
+    await flush(8);
+    expect(dom.text()).toContain('(7)');
+  });
+
+  it('an old tab whose visit was left does not forget the token of the new one', async () => {
+    await seated();
+    store.setToken('NEWER');
+    answers['GET /stream'] = () => refused(401, 'GUEST_TOKEN_INVALID');
+    vi.useFakeTimers();
+    await lines[0]!.cut();
+    await act(async () => vi.advanceTimersByTimeAsync(1000));
+    expect(dom.text()).toContain('Scan the card on your table');
+    expect(store.token()).toBe('NEWER');
+  });
+
+  it('a phone that slept through the end reads why', async () => {
+    await seated();
+    answers['GET /stream'] = () => refused(409, 'QR_NOT_ALLOWED', 'ended');
+    answers['GET /me'] = () => reply(200, { data: { ended: true, reason: 'timeout', bill_until: null } });
+    vi.useFakeTimers();
+    await lines[0]!.cut();
+    await act(async () => vi.advanceTimersByTimeAsync(1000));
+    vi.useRealTimers();
+    await flush(8);
+    expect(dom.text()).toContain('You were away for a while');
+  });
+
+  it('the page is open three times: the oldest waits until somebody looks at it, and does not push the others out', async () => {
+    await seated();
+    vi.useFakeTimers();
+    await lines[0]!.say('replaced', {});
+    await lines[0]!.cut();
+    await act(async () => vi.advanceTimersByTimeAsync(30_000));
+    expect(lines).toHaveLength(1);
+    await act(async () => void document.dispatchEvent(new Event('visibilitychange')));
+    await flush(4);
+    expect(lines).toHaveLength(2);
   });
 
   it('a line lost: "Reconnecting…", the cart is read-only, and it comes back by itself', async () => {
