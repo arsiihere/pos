@@ -102,11 +102,23 @@ async function render(h: ReturnType<typeof harness>, node: React.ReactNode) {
 }
 
 describe('[12r §8.3] the board as a map', () => {
-  it('tracking off: the board is as it was, and nothing about riders is read', async () => {
-    const h = harness({ on: false });
+  it('tracking off and no trail kept: the board is as it was; one question, nothing about where riders are', async () => {
+    const h = harness({ on: false, pages: { '': { data: { today: null, kept: false, trips: [] }, next_cursor: null } } });
     await render(h, <DeliveryBoard />);
     expect(q('[data-seg="map"]')).toBeNull();
-    expect(h.reads.filter((r) => r.includes('rider'))).toEqual([]);
+    expect(h.reads.filter((r) => r.includes('rider'))).toEqual(['/queries/rider-trips']);
+  });
+
+  it('[12-Q69] tracking off while a trail is kept: Map shows the trips only, and nothing asks where the riders are', async () => {
+    const h = harness({ on: false, pages: { '': { data: { today: '2026-12-29', kept: true, trips: [row('T1')] }, next_cursor: null } } });
+    await render(h, <DeliveryBoard />);
+    await tap(q('[data-seg="map"]'));
+    expect([q('[data-riders-map="trips"]') !== null, q('[data-seg="now"]')]).toEqual([true, null]);
+    await tap(q('[data-trip="T1"]'));
+    expect(q('[data-trail="T1"]')).not.toBeNull();
+    await tap(q('[data-seg="board"]'));
+    expect(q('.dl-board')).not.toBeNull();
+    expect(h.reads.filter((r) => r.includes('rider-live'))).toEqual([]);
   });
 
   it('a person who may neither take orders nor send riders has no Map', async () => {
