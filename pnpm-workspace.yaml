@@ -2,6 +2,7 @@ packages:
   - "packages/*"
   - "apps/*"
   - "!apps/tablet" # 05b plan AD-2: own npm lockfile, built by tablet.yml
+  - "!apps/rider" # 12r §7: own npm lockfile, built by rider.yml
 
 allowBuilds:
   esbuild: true

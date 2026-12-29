@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Arif Rider</string>
+    <string name="title_activity_main">Arif Rider</string>
+    <string name="package_name">pk.arifchatkhara.rider</string>
+    <string name="custom_url_scheme">pk.arifchatkhara.rider</string>
+</resources>
