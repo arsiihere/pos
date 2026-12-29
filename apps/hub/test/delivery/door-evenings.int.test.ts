@@ -9,7 +9,7 @@ const FROM = Number(process.env['DOOR_SEED'] ?? 1);
 // charge and refusal the generator can make (its first 20 reach almost none of the rare ones), and
 // so that 14 rules broken one at a time in the model each change at least one of them.
 // Seed 18: a payment given back twice (§3.7a row 6b: the rider's cash, then "too much" to the customer) still has its number.
-const GATE = [2, 3, 18, 25, 32, 37, 40, 41, 82, 88, 166, 210, 431, 583, 730, 1743, 1873, 1887, 2528, 2726, 3454, 4044, 4536, 7038, 8103, 9036, 10021, 11661, 14136, 16132, 16490, 17982];
+const GATE = [2, 3, 18, 25, 32, 37, 40, 41, 82, 88, 166, 210, 431, 583, 730, 1052, 1743, 1873, 1887, 2528, 2726, 3454, 4044, 4536, 7038, 8103, 9036, 10021, 11661, 14136, 16132, 16490, 17982];
 const seeds = N > 0 ? Array.from({ length: N }, (_, i) => FROM + i) : GATE;
 
 it('[12r R8b] every evening ends right: customers, riders, both drawers, a rebuild', { timeout: 60_000 + seeds.length * 30_000 }, async () => {
