@@ -43,7 +43,7 @@ function billingDoc(): SnapshotBilling {
     jurisdiction: { ...pk.jurisdiction, rules: pk.jurisdiction.rules.map((r) => ({ ...r, buyer_id: { ...r.buyer_id, threshold_minor: null } })) },
     tax_profiles: [
       { tax_class_id: 'tc-food', taxes: [{ seq: 1, tax_code: 'TAX', label: 'Sales tax', compound: false, rates }] },
-      { tax_class_id: 'TC_NONE', taxes: [] },
+      { tax_class_id: 'TC_NONE', taxes: [{ seq: 1, tax_code: 'TAX', label: 'No tax', compound: false, rates: rateBpRates(0) }] },
     ],
   } as SnapshotBilling;
 }
@@ -195,7 +195,7 @@ export async function startDoor() {
     swapBranchConfig(null);
     await h.hub.close();
   };
-  return { h, db, counter, phone, dues, price, placed, ready, go, out, done, back, tap, door, key, shift, expected, settle, settleShort, modes, switchOff, stop };
+  return { h, db, pin: PIN.b, counter, phone, dues, price, placed, ready, go, out, done, back, tap, door, key, shift, expected, settle, settleShort, modes, switchOff, stop };
 }
 export type DoorHub = Awaited<ReturnType<typeof startDoor>>;
 export { newId as ulid, ok };
