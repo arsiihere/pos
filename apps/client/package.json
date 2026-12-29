@@ -13,6 +13,8 @@
     "@pos/domain": "workspace:*",
     "@pos/engine": "workspace:*",
     "@pos/events": "workspace:*",
+    "maplibre-gl": "6.23.1",
+    "pmtiles": "4.5.0",
     "react": "19.3.1",
     "react-dom": "19.3.1"
   },

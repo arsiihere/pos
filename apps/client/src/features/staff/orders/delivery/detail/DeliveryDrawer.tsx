@@ -28,6 +28,7 @@ import { ltr } from '../../sheets/TkSheetParts';
 import '../../takeaway/styles';
 import { useCashPermit, useDeliveryCard } from '../intake/use-intake';
 import type { CartDelivery } from '../shared/intake-model';
+import { OrderRiderLine } from '../map/RiderLine';
 import { deliveryDetailApi } from './api';
 import { PaidCancel } from './PaidCancel';
 import type { BillView } from '../../../../billing/contracts';
@@ -56,6 +57,8 @@ export interface DeliveryDrawerProps {
   onAddItems?: ((row: BoardDelivery) => void) | undefined;
   /** ⚠️ 12 v1.6 (QA, owner D-24, R3-26): Needs a look's Cancel opens the drawer on its Cancel (D-5, a paid key D-6) */
   start?: 'cancel' | undefined;
+  /** 12r v0.10 GL-2: the board's map with this delivery's rider; absent = the line without the button */
+  onShowMap?: ((trip_id: string) => void) | undefined;
 }
 
 /** A hub refusal's words: the delivery codes' own text, else the order screens' (02b) mapping. */
@@ -101,7 +104,7 @@ function lineChip(l: SeatingLine): MessageKey {
   return 'v.waiting';
 }
 
-export function DeliveryDrawer({ order_id, onClose, onSend, onAddItems, start }: DeliveryDrawerProps) {
+export function DeliveryDrawer({ order_id, onClose, onSend, onAddItems, start, onShowMap }: DeliveryDrawerProps) {
   const shell = useShell();
   const shellRef = useRef(shell);
   shellRef.current = shell;
@@ -314,6 +317,7 @@ export function DeliveryDrawer({ order_id, onClose, onSend, onAddItems, start }:
               <b dir="auto">{row.rider?.name ?? '—'}</b>
             </div>
           </div>
+          {row.state === 'out' && <OrderRiderLine order_id={row.order_id} onShowMap={onShowMap} />}
           {contact !== null && (
             <div className="tk-fact" data-dd-contact="">
               <small dir="auto">{row.area_name}</small>

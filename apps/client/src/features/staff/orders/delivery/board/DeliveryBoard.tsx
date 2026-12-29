@@ -22,6 +22,10 @@ const place = (at: number, w?: number) => (el: HTMLElement | null) => {
   if (w !== undefined) el.style.setProperty('--w', `${w}%`);
 };
 import { changeHint, changeNeed, FLOAT_STEP_MINOR, loadCheck, picked, prune, startFloat, toggle, toggleArea } from './pick';
+import { RiderLine, useSeesRiders } from '../map/RiderLine';
+import { RidersMap, ViewSeg } from '../map/RidersMap';
+import type { RiderLive } from '../map/api';
+import { useRiderLive } from '../map/use-riders';
 import './styles';
 
 // ⚠️ 12 v1.4 §8 "Delivery — Board" (§11 task 11; owner sign-off of the design round 2026-12-20; frames Board,
@@ -45,7 +49,7 @@ import './styles';
 
 export interface DeliveryBoardProps {
   /** lane DETAIL's `DeliveryDrawer({ order_id, onClose })`; absent = the bags do not open */
-  renderDrawer?: (order_id: string, onClose: () => void, start?: 'cancel') => ReactNode;
+  renderDrawer?: (order_id: string, onClose: () => void, start?: 'cancel', onShowMap?: (trip_id: string) => void) => ReactNode;
   /** lane ORDER's New order; absent = no button */
   onNewOrder?: () => void;
   /** ⚠️ 12 v1.6 §8 (QA item 5): this counter's held delivery drafts — "Held · n" opens Held */
@@ -540,7 +544,7 @@ function AreasSheet(p: { areas: AreaRow[]; paused: ReadonlyMap<string, number>; 
 }
 
 /** ⚠️ 12 v1.5 DR-1 (frame BoardFind, test 75): "Where is my order?" — the matches with their state, rider and times. */
-function FindResults(p: { found: BoardDelivery[]; utcOffsetMs: number; onOpen?: (id: string) => void }) {
+function FindResults(p: { found: BoardDelivery[]; utcOffsetMs: number; onOpen?: (id: string) => void; riders: RiderLive | null; onShowMap(trip_id: string): void }) {
   if (p.found.length === 0) return <p className="dl-idle" role="status">{t('dl.board.find_none')}</p>;
   return (
     <ul className="dl-found" role="list">
@@ -572,6 +576,8 @@ function FindResults(p: { found: BoardDelivery[]; utcOffsetMs: number; onOpen?: 
                 <PayMark x={x} />
               </i>
             </button>
+            {/* 12r v0.10 GL-2: where the rider is, for the customer on the phone */}
+            <RiderLine live={p.riders} order_id={x.order_id} onShowMap={p.onShowMap} />
           </li>
         );
       })}
@@ -707,6 +713,14 @@ export function DeliveryBoard({ renderDrawer, onNewOrder, part, held }: Delivery
   const [busy, setBusy] = useState<string | null>(null);
   const [query, setQuery] = useState('');
   const found = useMemo(() => findDeliveries(all, query), [all, query]);
+  // 12r v0.10 §8.3: the board as a map; only while the branch's riders are tracked (off = the board as it was)
+  const seesRiders = useSeesRiders() && !sendOnly;
+  const [mapOn, setMapOn] = useState(false);
+  const [mapTrip, setMapTrip] = useState<string | null>(null);
+  const view = seesRiders && mapOn ? 'map' : 'board';
+  const findRiders = useRiderLive(seesRiders && query.trim() !== '');
+  const setView = (v: 'board' | 'map') => (setMapTrip(null), setMapOn(v === 'map'));
+  const showOnMap = (trip_id: string) => (setOpen(null), setQuery(''), setMapTrip(trip_id), setMapOn(true));
   const areaRows: AreaRow[] = useMemo(() => (snapshot?.delivery?.areas ?? []).filter((a) => a.is_active).map((a) => ({ area_id: a.area_id, name: a.name, travel_ms: a.travel_ms })), [snapshot]);
   // a refetch keeps only bags still pickable
   useEffect(() => setSel((s) => prune(s, all)), [data]);
@@ -761,7 +775,7 @@ export function DeliveryBoard({ renderDrawer, onNewOrder, part, held }: Delivery
   useEffect(() => (sendOnly ? undefined : () => shellRef.current.rush?.set(null)), [sendOnly]);
 
   // the top bar: "Delivery board · 19 open · 4 late"
-  const sub = model === null ? null : fill(t('dl.board.sub'), { open: String(model.counts.open), late: String(model.counts.late) });
+  const sub = view === 'map' ? t('dl.view.map') : model === null ? null : fill(t('dl.board.sub'), { open: String(model.counts.open), late: String(model.counts.late) });
   useEffect(() => {
     if (sendOnly) return;
     shellRef.current.contextSlot?.set({ label: t('dl.board.title'), token: null, name: null, sub, screen: 'delivery' });
@@ -963,10 +977,20 @@ export function DeliveryBoard({ renderDrawer, onNewOrder, part, held }: Delivery
     </section>
   );
 
+  if (view === 'map') {
+    const free = model.lanes.filter((l) => l.state === 'free').map((l) => ({ staff_id: l.staff_id, name: l.name }));
+    return (
+      <div className="osc dl dl-s--map">
+        <RidersMap at="board" head={<ViewSeg value="map" onPick={setView} />} free={free} show={mapTrip} />
+      </div>
+    );
+  }
+
   return (
     // the canvas's three layouts: kiosk dl--k (three columns), landscape tablet dl--l (two), portrait / phone dl--p (tabs)
     <div className={`osc dl ${tabs ? 'dl--p' : shell.device.type === 'cashier_kiosk' ? 'dl--k' : 'dl--l'} dl-s--board${rush ? ' dl--rush' : ''}`} data-rush={rush ? '' : undefined}>
       <div className="dl-tools" hidden={sendOnly && p.bags.length === 0}>
+        {seesRiders && !tabs && <ViewSeg value="board" onPick={setView} />}
         {p.bags.length > 0 && (
           <div className="dl-sum" role="status">
             <b>{f('dl.board.picked_n', { n: p.bags.length })}</b>
@@ -1016,7 +1040,7 @@ export function DeliveryBoard({ renderDrawer, onNewOrder, part, held }: Delivery
           ))}
         </p>
       )}
-      {query.trim() !== '' && <FindResults found={found} utcOffsetMs={utcOffsetMs} {...(onOpen === undefined ? {} : { onOpen })} />}
+      {query.trim() !== '' && <FindResults found={found} utcOffsetMs={utcOffsetMs} riders={findRiders.data} onShowMap={showOnMap} {...(onOpen === undefined ? {} : { onOpen })} />}
       {tabs && (
         <nav className="tk-tabs dl-tabs" role="tablist">
           {(['kitchen', 'ready', 'road'] as const).map((k) => (
@@ -1024,6 +1048,11 @@ export function DeliveryBoard({ renderDrawer, onNewOrder, part, held }: Delivery
               {t(`dl.board.tab.${k}`)}
             </button>
           ))}
+          {seesRiders && (
+            <button type="button" role="tab" aria-selected={false} className="tk-tab" onClick={() => setView('map')}>
+              {t('dl.view.map')}
+            </button>
+          )}
         </nav>
       )}
       {model.empty ? (
@@ -1053,7 +1082,7 @@ export function DeliveryBoard({ renderDrawer, onNewOrder, part, held }: Delivery
       )}
       {sheet === 'riders' && <RosterSheet roster={model.roster} utcOffsetMs={utcOffsetMs} phone={shell.phone || shell.portrait} may={may('dispatch-delivery')} busy={busy} onMark={(r, present) => void mark(r, present)} onClose={() => setSheet(null)} />}
       {sheet === 'areas' && <AreasSheet areas={areaRows} paused={model.paused} utcOffsetMs={utcOffsetMs} phone={shell.phone || shell.portrait} may={may('pause-delivery-area')} busy={busy} onPause={(a, m2) => void pause(a, m2)} onClose={() => setSheet(null)} />}
-      {open !== null && renderDrawer?.(open, () => setOpen(null), openStart)}
+      {open !== null && renderDrawer?.(open, () => setOpen(null), openStart, showOnMap)}
     </div>
   );
 }
