@@ -1,0 +1,94 @@
+package pos.rider
+
+import android.content.Context
+import android.database.Cursor
+import android.database.sqlite.SQLiteDatabase
+import android.database.sqlite.SQLiteOpenHelper
+import org.json.JSONObject
+
+/**
+ * 12r RA-2, RA-6: the app-private database. Android's default journal with synchronous FULL is kept: a commit is on
+ * the disk before [tx] returns. `photo`, `point` and `chunk` come with their phases (12r-plan 3 and 6) as version 2, 3.
+ */
+class SqliteStore(ctx: Context) : Store {
+    private val helper = object : SQLiteOpenHelper(ctx.applicationContext, "rider.db", null, 1) {
+        override fun onCreate(db: SQLiteDatabase) = SCHEMA.forEach { db.execSQL(it) }
+        override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
+    }
+    private val db: SQLiteDatabase get() = helper.writableDatabase
+
+    @Synchronized
+    override fun <T> tx(block: () -> T): T {
+        val d = db
+        d.beginTransaction()
+        try {
+            return block().also { d.setTransactionSuccessful() }
+        } finally {
+            d.endTransaction()
+        }
+    }
+
+    override fun get(key: String): String? = rows("SELECT value FROM kv WHERE key = ?", key) { it.getString(0) }.firstOrNull()
+
+    override fun set(key: String, value: String?) {
+        if (value == null) run("DELETE FROM kv WHERE key = ?", key) else run("INSERT OR REPLACE INTO kv (key, value) VALUES (?, ?)", key, value)
+    }
+
+    override fun trips(): List<Trip> = rows("SELECT json FROM trip ORDER BY rowid") { TripJson.decode(it.getString(0)) }
+
+    override fun saveTrips(trips: List<Trip>) = tx {
+        run("DELETE FROM trip")
+        trips.forEach { run("INSERT INTO trip (trip_id, json) VALUES (?, ?)", it.tripId, TripJson.encode(it)) }
+    }
+
+    override fun queue(): List<Tap> = rows(
+        "SELECT seq, command_id, tap_id, staff_id, order_id, trip_id, type, payload, card, elapsed, boot_id, wall, send_after, fails, retry_at, timer_boot FROM queue ORDER BY seq",
+    ) {
+        Tap(
+            seq = it.getLong(0), commandId = it.getString(1), tapId = it.getString(2), staffId = it.getString(3), orderId = it.getString(4),
+            tripId = it.getString(5), type = it.getString(6), payload = it.getString(7), card = Cards.tapCard(JSONObject(it.getString(8))),
+            stamp = Stamp(it.getLong(9), it.getInt(10), it.getLong(11)), sendAfter = it.getLong(12), fails = it.getInt(13),
+            retryAt = it.getLong(14), timerBoot = it.getInt(15),
+        )
+    }
+
+    override fun add(tap: Tap) = run(
+        "INSERT INTO queue (command_id, tap_id, staff_id, order_id, trip_id, type, payload, card, elapsed, boot_id, wall, send_after, fails, retry_at, timer_boot) " +
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        tap.commandId, tap.tapId, tap.staffId, tap.orderId, tap.tripId, tap.type, tap.payload, Cards.tapJson(tap.card).toString(),
+        tap.stamp.elapsed, tap.stamp.bootId, tap.stamp.wall, tap.sendAfter, tap.fails, tap.retryAt, tap.timerBoot,
+    )
+
+    /** Only the sending of a tap ever changes, never what he tapped. */
+    override fun update(tap: Tap) =
+        run("UPDATE queue SET send_after = ?, fails = ?, retry_at = ?, timer_boot = ? WHERE seq = ?", tap.sendAfter, tap.fails, tap.retryAt, tap.timerBoot, tap.seq)
+
+    override fun remove(seq: Long) = run("DELETE FROM queue WHERE seq = ?", seq)
+
+    override fun notices(): List<Notice> = rows("SELECT id, json FROM notice ORDER BY id") { Notice(it.getLong(0), it.getString(1)) }
+    override fun addNotice(json: String) = run("INSERT INTO notice (json) VALUES (?)", json)
+    override fun removeNotice(id: Long) = run("DELETE FROM notice WHERE id = ?", id)
+
+    override fun wipe() = tx {
+        for (t in listOf("kv", "trip", "queue")) run("DELETE FROM $t")
+    }
+
+    @Synchronized
+    private fun run(sql: String, vararg args: Any) = db.execSQL(sql, args)
+
+    @Synchronized
+    private fun <T> rows(sql: String, vararg args: String, read: (Cursor) -> T): List<T> =
+        db.rawQuery(sql, args).use { c -> buildList { while (c.moveToNext()) add(read(c)) } }
+
+    private companion object {
+        val SCHEMA = listOf(
+            "CREATE TABLE kv (key TEXT PRIMARY KEY, value TEXT NOT NULL)",
+            "CREATE TABLE trip (trip_id TEXT PRIMARY KEY, json TEXT NOT NULL)",
+            "CREATE TABLE queue (seq INTEGER PRIMARY KEY AUTOINCREMENT, command_id TEXT NOT NULL UNIQUE, tap_id TEXT NOT NULL, staff_id TEXT NOT NULL, " +
+                "order_id TEXT NOT NULL, trip_id TEXT NOT NULL, type TEXT NOT NULL, payload TEXT NOT NULL, card TEXT NOT NULL, " +
+                "elapsed INTEGER NOT NULL, boot_id INTEGER NOT NULL, wall INTEGER NOT NULL, " +
+                "send_after INTEGER NOT NULL, fails INTEGER NOT NULL, retry_at INTEGER NOT NULL, timer_boot INTEGER NOT NULL)",
+            "CREATE TABLE notice (id INTEGER PRIMARY KEY AUTOINCREMENT, json TEXT NOT NULL)",
+        )
+    }
+}
