@@ -44,7 +44,7 @@ export interface DeliveryPriceDeps {
 
 /** E6-4: the branch's newest visible document. A day that is still open is as new as the hub's last push of it. */
 const newestDocSql = (keys: readonly DocKey[]) => `
-SELECT v.business_date, ${keys.map((k) => `v.doc -> '${k}' AS ${k}`).join(', ')}, v.earlier_hub,
+SELECT v.business_day_id, v.business_date, ${keys.map((k) => `v.doc -> '${k}' AS ${k}`).join(', ')}, v.earlier_hub,
        (CASE WHEN s.open_business_day_id = v.business_day_id THEN COALESCE(s.open_as_of, v.as_of) ELSE v.as_of END)::float8 AS as_of
   FROM ${visibleOwnerDaysSql('$3')} v
   LEFT JOIN branch_owner_sync s ON s.tenant_id = v.tenant_id AND s.branch_id = v.branch_id
@@ -58,7 +58,7 @@ interface DocKeys {
   stock: OwnerStock | null;
 }
 type DocKey = keyof DocKeys;
-type NewestDoc<K extends DocKey> = { business_date: string; earlier_hub: boolean; as_of: number } & Pick<DocKeys, K>;
+type NewestDoc<K extends DocKey> = { business_day_id: string; business_date: string; earlier_hub: boolean; as_of: number } & Pick<DocKeys, K>;
 
 /** Those keys of the newest document: "Delivery prices"; ⚠️ 15 v0.3 O-1: each supplier's last rate; ⚠️ 15 v0.4 O-47: "Money in stock". */
 export async function selectNewestDoc<K extends DocKey>(pool: pg.Pool, tenant: TenantContext, branchId: string, keys: readonly K[]): Promise<NewestDoc<K> | undefined> {
