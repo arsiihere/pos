@@ -47,9 +47,40 @@ Not checked before QA: print on real paper, `test:perf` (pilot PC only), the own
   - P7-06 "Asked for approval … Nothing is paid before it" goes once the payment is answered (P-24). MINOR.
   - Not from QA: `session-device`, `session-directory` and `approve-pairing-request-v2` (hub) did not know the Suppliers screen (P-43, R-1) and would have stopped the merge PR's gate; they do now, nothing loosened. The cloud's list orders two suppliers of one name the same way on every database.
   - Local checks: typecheck, lint, all related tests, 74 browser tests (`14-khata`, `08-inventory*`, `05-golden-day`, `05-manager-qa*`, desk files), tablet landscape.
+- **Second push of fixes, 2026-12-29** (QA's findings on `ae07264d2`, all class A; the kit gets both pushes in one reset):
+  - P7-07 A name that is there already, also one not used now, offers the way to that supplier; a number alone is no name (P-3). MINOR.
+  - P7-08 "Deliveries without a supplier" says what came and when; only a payment or an advance says which bills it paid (P-14, P-17). MINOR.
+  - P7-09 Lowering a delivery with goods already sent back asks first, with the amount, in both ways to do it (P-16). MAJOR.
+  - P7-10 A delivery moved to another supplier says where it is now; the answer names whose balance it says (P-10). MINOR.
+  - P7-11 A lowered or undone delivery carries the reason written in the inventory, on the tablet and in the owner app (P-33). MAJOR.
+  - P7-12 A supplier not used now and with nothing open stays in the list, last (P-3). MINOR.
+  - P7-13, P7-14 The owner app's "as of" is in the page's language; the tick and its words stand apart (P-31). MINOR.
+  - P7-15 A payment that the drawer refuses says why: no shift, or the drawer is with somebody, by name. MINOR.
+  - P7-16, P7-18 My shift and the shift report scroll when they are longer than the screen (05 §6.25). MINOR.
+  - P7-17 A delivery an advance has paid says so and sends nobody to the Cash desk; `ReceiveGoods` answers with `open_minor`, optional (P-11, P-19). MINOR.
+  - P7-20 What the Cash desk paid is said above the list (P-21). MINOR.
+  - P7-21 The owner app's three suppliers' pages read again when the internet is back. MINOR.
+  - P7-22 A day 11 months or more away stands with its year, on the screen, in the copied text and on paper (P-39 – P-42); a nearer one is written as in the pictures. The question about an old date is D-10, below. MINOR.
+  - P7-23 On a phone Counter, Owner and Bank stand inside their buttons (picture 39). MINOR.
+  - P7-24 The owner app on a phone: "Late" and "Not used now" on lines of their own (picture 45). MINOR.
+  - P7-25 "Today so far" in Urdu: no letter of the suppliers' rows touches a line or the next words (picture 42). MINOR.
+  - P7-26 On a phone the Cash desk's column scrolls, so the suppliers to pay can be reached and paid (P-21, picture 41). MINOR.
+  - P7-27 No shift open: the refusal is in the page's language and about money given out (same cause as P7-15). MINOR.
+- **Tested by QA on `75dd29480`, 2026-12-29** (both pushes and P-47): **P7-01 to P7-27 all CLOSED**, none reopened, D-10 among them. No decision open. Two new, both class A, MINOR:
+- **Under test since 2026-12-29: `f9a078a9a`** (the third push); the kit's data was reset and agrees with the fixer's own paper (182 of 182). Open: P7-28 and P7-29, READY-TO-RETEST; then QA's last full round.
+- **Third push of fixes, 2026-12-29:**
+  - P7-28 A supplier's payment names the supplier and the amount in the inbox too: the open request, the answered one, and the answer that comes back to who asked; English and Urdu. MINOR. **For the lead:** the row of `GET /queries/alerts-inbox` (01d §6.7) gains the optional `money` that `requests-to-answer` already has, only on a supplier's payment and its `request_result`, only on a signed-in card. Read then, never stored (P-24); no event, no error code, still 2 statements.
+  - P7-29 On a phone the buttons of an opened line stand two in a row, the words inside them (picture 37), both languages. MINOR.
+  - Checks: typecheck and lint; related tests 12,047 passed and 78 browser tests on P7-28's first half; after its second half (the open request) and P7-29: the alerts' and staff app's 581 tests and the khata's 9 browser tests. `boot-budget.int.test.ts` failed in the big run beside a second test run once more, alone it passed.
+- **P7-19, no code change, closed by QA:** the shift report does not say "of which to suppliers"; P-46 names X, Z and "Today so far" only. If the shift report and its slip should say it too, the spec needs a row.
+- **The owner app in general, for the lead (seen with P7-21):** I looked at the suppliers' pages only. Other pages of the owner app that read once may stay on the same red line; not checked.
 - **P7-05, words for the lead:** P-11 says a pick is "never above what they are open", but not open when. The code took the whole bill, so older money without a pick that was already on it moved on to a bill nobody had ticked. Now a pick pays at most what its bill had open when the payment was written, and keeps that; the other money is still worked out anew, oldest first. No balance changes, only which bill is open. P-11 could say "open at that moment".
 - **No bug, a note:** after "next day" in the kit the owner app's Update dialog still counts its dates from the browser's clock, one day behind the kit's day (class C, the kit cannot move Chrome's clock).
-- No decision open.
+- **D-10 (from P7-22), answered by the owner 2026-12-29, built.** Question: "A bill, a payment or an old bill can carry a date many years back by a slip (2006 for 2026). Should the screen ask once before it saves such a date?" The owner's words: "1, ek dafa poochein. Bill ki tareekh ek saal se purani ho to app poori tareekh saal ke sath dikha kar pooche: "29 December 2006, pakka?". Haan pe save ho jaye." The lead wrote the row P-47 (spec 14); it is in this push, on the three forms it names.
+- **From the lead, in this push:** the payment's source is "The owner" in English (`role-names.test.ts`, 01b #55, green). Found with P-47's browser check: in Urdu a typed amount stood at the left of its box, now "Rs 22,000" together at the right edge (picture 39).
+- **Local checks of this push:** typecheck and lint; related tests 13,863 passed; 77 browser tests, then the khata's file again with P-47 (8 passed) and the client's tests of the last changes (455 passed). One test failed in the two big runs only, `boot-budget.int.test.ts` (1 M events within 5 s: 5.03 s and 5.8 s with a second test run beside it); alone it passed three times of three. The pushes do not touch the boot.
+- **Later (lead, 2026-12-29, no bug of Phase 7A):** the Cash desk on a phone: P7-26 makes its list reachable, but the guest's bill beside it has no phone layout and is cut at the side (05).
+- No decision waits for the owner.
 
 ## Phase 6: DONE list
 

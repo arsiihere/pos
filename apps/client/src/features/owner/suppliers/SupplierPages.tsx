@@ -10,10 +10,9 @@ import { PeriodPick, usePeriod } from '../../suppliers/PeriodPick';
 import { Balance, LineDetail, pairOf, StatementTable } from '../../suppliers/Statement';
 import '../../suppliers/styles';
 import { useCloudDown } from '../cloud';
-import { asOfText } from '../delivery-prices/prices';
 import { errorText } from '../form';
 import { Page } from '../Shell';
-import { BranchPick, Freshness, weOwe } from './parts';
+import { asOfText, BranchPick, Freshness, weOwe } from './parts';
 import { SupplierDialog } from './SupplierDialog';
 
 // 14 v0.3 P-31 – P-33 (pictures 45, 46): the owner app's suppliers of one branch: whom we owe, a supplier's page (read
@@ -27,7 +26,7 @@ interface Props {
 }
 
 /** the newest read wins; a failed one keeps what stands and says so. `fresh`: it is what is asked for now, not the period or branch before */
-function useRead<T>(read: () => Promise<CloudResult<T>>): { data: T | null; error: string | null; fresh: boolean; reload: () => void } {
+function useRead<T>(api: CloudAdmin, read: () => Promise<CloudResult<T>>): { data: T | null; error: string | null; fresh: boolean; reload: () => void } {
   const [state, setState] = useState<{ data: T | null; of: unknown; error: string | null }>({ data: null, of: null, error: null });
   const latest = useRef(0);
   const reload = useCallback(() => {
@@ -42,6 +41,16 @@ function useRead<T>(read: () => Promise<CloudResult<T>>): { data: T | null; erro
       latest.current++;
     };
   }, [reload]);
+  // P7-21: the internet is back: what could not be read is read again, nobody has to leave the page for it
+  const down = useCloudDown(api);
+  const missed = useRef(false);
+  useEffect(() => {
+    if (down) missed.current = true;
+    else if (missed.current) {
+      missed.current = false;
+      reload();
+    }
+  }, [down, reload]);
   return { data: state.data, error: state.error, fresh: state.of === read, reload };
 }
 
@@ -54,7 +63,7 @@ const listed = (rows: readonly OwnerSupplierRow[]): OwnerSupplierRow[] => [...ro
 
 export function OwnerSuppliers({ api, branchId, branchIds, onBranch }: Props) {
   const read = useCallback(() => api.getSuppliers(branchId), [api, branchId]);
-  const { data: got, error, fresh, reload } = useRead<OwnerSuppliersData>(read);
+  const { data: got, error, fresh, reload } = useRead<OwnerSuppliersData>(api, read);
   const data = fresh ? got : null;
   const [editing, setEditing] = useState<OwnerSupplierRow | 'new' | null>(null);
   const down = useCloudDown(api);
@@ -90,9 +99,9 @@ export function OwnerSuppliers({ api, branchId, branchIds, onBranch }: Props) {
                       <bdi>{s.name}</bdi>
                     </b>
                     <br />
-                    {s.cadence !== null && <span className="kh-sub">{cadenceText(s)}</span>} {s.late_bills > 0 && <span className="kh-red">{t('kh.late')}</span>}
+                    {s.cadence !== null && <span className="kh-sub">{cadenceText(s)}</span>} {s.late_bills > 0 && <span className="kh-red kh-own">{t('kh.late')}</span>}
                     {s.same_name && <small className="kh-wrn"> {t('kh.owner.same_name')}</small>}
-                    {!s.active && <small className="kh-sub"> {t('kh.owner.off')}</small>}
+                    {!s.active && <small className="kh-sub kh-under">{t('kh.owner.off')}</small>}
                   </span>
                   <span className="kh-li__e">
                     <Balance minor={s.balance_minor} strong />
@@ -148,7 +157,7 @@ export function OwnerStatement({ api, branchId, supplierId }: Pick<Props, 'api' 
   const [period, setPeriod] = usePeriod(localToday(), today);
   const { from, to } = period;
   const read = useCallback(() => api.getSupplierStatement({ branch_id: branchId, supplier_id: supplierId, from, to }), [api, branchId, supplierId, from, to]);
-  const { data: got, error, fresh, reload } = useRead<OwnerStatementData>(read);
+  const { data: got, error, fresh, reload } = useRead<OwnerStatementData>(api, read);
   const data = got?.supplier.supplier_id === supplierId ? got : null;
   useEffect(() => setToday(got?.today), [got?.today]);
   const [line, setLine] = useState<SupplierLineWire | null>(null);
@@ -230,7 +239,7 @@ export function OwnerLowered({ api, branchId, branchIds, onBranch }: Props) {
   const [period, setPeriod] = usePeriod(localToday(), today);
   const { from, to } = period;
   const read = useCallback(() => api.getSuppliersLowered({ branch_id: branchId, from, to }), [api, branchId, from, to]);
-  const { data, error, fresh } = useRead<OwnerLoweredData>(read);
+  const { data, error, fresh } = useRead<OwnerLoweredData>(api, read);
   useEffect(() => setToday(data?.today), [data?.today]);
   return (
     <Page api={api} title={t('kh.lowered.title')}>
@@ -256,6 +265,7 @@ export function OwnerLowered({ api, branchId, branchIds, onBranch }: Props) {
                 <div key={r.line_id} className="kh-li" data-lowered={r.what}>
                   <span>
                     <b>{t(`kh.lowered.${r.what}`)}</b> · <bdi>{r.supplier_name}</bdi>
+                    {r.undone && <b className="kh-wrn"> ({t('kh.undone')})</b>}
                     <br />
                     <span className="kh-sub">
                       {day(r.written_on)}

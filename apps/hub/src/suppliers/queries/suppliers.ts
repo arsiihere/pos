@@ -20,10 +20,12 @@ import { defineQuery, queryRegistry, type QueryCtx } from '../../queries/registr
 import { counterLimit } from '../commands/counter.js';
 import { supplierList } from '../list.js';
 import { invalid, supplierToday, type BillNow } from '../page.js';
-import { bySupplier, linesOf, type HubSupplierLine } from '../reads.js';
+import { bySupplier, linesOf, REASON_08, type HubSupplierLine } from '../reads.js';
 import { isUndoable, undoFor } from '../undo-rules.js';
 
 const MAX_ROWS = 500;
+/** an old bill and the advance before it are one entry: only money pays a bill */
+const PAYS: ReadonlySet<string> = new Set(['paid', 'advance_before']);
 
 function requireOneOf(ctx: QueryCtx, permissions: readonly Permission[], asking = false): string {
   const staff_id = ctx.session?.staff_id ?? null;
@@ -66,6 +68,11 @@ export function suppliers(ctx: QueryCtx): SuppliersResponse {
   return { suppliers: supplierList(ctx.db, ctx.branchConfig) };
 }
 
+// P-18: whose it is, the goods and the one who wrote it tell; 08's typed name, when there was one
+const LOOSE = `SELECT b.receipt_event_id, b.date, b.amount_minor, e.actor_id, e.recorded_at, json_extract(e.payload, '$.supplier_name_freetext') AS typed,
+    (SELECT json_group_array(json_extract(l.value, '$.stock_item_id')) FROM json_each(e.payload, '$.lines') l) AS items_json
+  FROM supplier_bills b JOIN events e ON e.event_id = b.receipt_event_id WHERE b.supplier_id IS NULL AND b.gone = 0 ORDER BY b.date DESC, b.seq DESC LIMIT 200`;
+
 /** 4 statements. */
 export function suppliersOwed(ctx: QueryCtx): SuppliersOwedResponse {
   requireOneOf(ctx, ['manage-suppliers']);
@@ -73,7 +80,9 @@ export function suppliersOwed(ctx: QueryCtx): SuppliersOwedResponse {
   const list = supplierList(ctx.db, ctx.branchConfig); // 1
   const lines = bySupplier(linesOf(ctx.db)); // 2
   const waiting = waitingBySupplier(ctx); // 3
-  const no_supplier = ctx.db.prepare('SELECT receipt_event_id, date, amount_minor FROM supplier_bills WHERE supplier_id IS NULL AND gone = 0 ORDER BY date DESC, seq DESC LIMIT 200').all() as SuppliersOwedResponse['no_supplier']; // 4
+  const itemName = itemNames(ctx.branchConfig);
+  const loose = ctx.db.prepare(LOOSE).all() as Array<{ receipt_event_id: string; date: string; amount_minor: number | null; actor_id: string | null; recorded_at: number; typed: string | null; items_json: string }>; // 4
+  const no_supplier = loose.map(({ actor_id, items_json, ...r }) => ({ ...r, by_name: nameOf(ctx, actor_id), goods: [...new Set((JSON.parse(items_json) as string[]).map((id) => itemName.get(id) ?? id))] }));
   const all = list.map((s): SupplierOwed => {
     const own = lines.get(s.supplier_id) ?? [];
     const { bills } = settleBills(own);
@@ -90,14 +99,15 @@ export function suppliersOwed(ctx: QueryCtx): SuppliersOwedResponse {
       waiting: waiting.get(s.supplier_id) ?? null,
     };
   });
-  const shown = all.filter((s) => s.active || s.balance_minor !== 0 || s.open_bills > 0 || s.to_follow > 0 || s.waiting !== null);
-  shown.sort((a, b) => (a.oldest_open ?? '9').localeCompare(b.oldest_open ?? '9')); // stable: then by name
+  // P-4: an inactive one's page stays; with nothing open it comes last
+  const rank = (s: SupplierOwed): string => s.oldest_open ?? (s.active || s.balance_minor !== 0 || s.to_follow > 0 || s.waiting !== null ? '9' : '99');
+  all.sort((a, b) => rank(a).localeCompare(rank(b))); // stable: then by name
   return {
     today,
     total_owed_minor: all.reduce((sum, s) => sum + Math.max(s.balance_minor, 0), 0),
     total_advance_minor: all.reduce((sum, s) => sum + Math.max(-s.balance_minor, 0), 0),
     to_follow: all.reduce((sum, s) => sum + s.to_follow, 0),
-    suppliers: shown,
+    suppliers: all,
     no_supplier,
   };
 }
@@ -130,10 +140,11 @@ export function suppliersToPay(ctx: QueryCtx): SuppliersToPayResponse {
   return { today: supplierToday(ctx.state.business_day, ctx.now), limit_minor: counterLimit(), suppliers: out.sort((a, b) => a.name.localeCompare(b.name)) };
 }
 
-const BILLS = `SELECT b.*, COALESCE(CASE WHEN r.already_counted = 1
+// `moves_json`: where it went, by the event that moved it. A bill that left this page is read too, for the lines it left here
+const BILLS = `SELECT b.*, (SELECT json_group_array(json_array(m.seq, m.supplier_id)) FROM supplier_lines m WHERE m.bill_id = b.bill_id AND m.kind = 'moved_in') AS moves_json, COALESCE(CASE WHEN r.already_counted = 1
       THEN EXISTS (SELECT 1 FROM daily_sheets s WHERE s.business_day_id = r.business_day_id AND s.seq > r.seq)
       ELSE EXISTS (SELECT 1 FROM daily_sheets s WHERE s.day_seq >= r.day_seq) END, 0) AS day_has_sheet
-  FROM supplier_bills b LEFT JOIN inventory_receipts r ON r.event_id = b.receipt_event_id WHERE b.supplier_id = ?`;
+  FROM supplier_bills b LEFT JOIN inventory_receipts r ON r.event_id = b.receipt_event_id WHERE b.supplier_id = @id OR b.bill_id IN (SELECT bill_id FROM supplier_lines WHERE supplier_id = @id)`;
 
 // P-24: the requests that were not approved, the last one first, with what the system closed them for
 const REFUSED = `SELECT json_extract(a.values_json, '$.supplier_id') AS supplier_id, a.close_reason, a.closed_by_staff_id, a.closed_at, json_extract(a.values_json, '$.amount_minor') AS amount_minor,
@@ -165,11 +176,15 @@ function refusedOf(ctx: ReadCtx, supplier_id: string | null, linesBy: (supplier_
   return out;
 }
 
-const WITH_DELIVERY: ReadonlySet<string> = new Set(['delivery', 'moved_in', 'amount_written', 'amount_changed', 'reduced']);
+// 08's reasons first: where 14 has a note of its own, that one stands
+const TEXTS = `SELECT * FROM (SELECT l.entry_id AS subject_id, 'note' AS field, ${REASON_08} AS text FROM supplier_lines l WHERE l.supplier_id = @id) WHERE text IS NOT NULL
+  UNION ALL SELECT subject_id, field, text FROM supplier_texts WHERE subject_id IN (SELECT value FROM json_each(@ids))`;
+const WITH_DELIVERY: ReadonlySet<string> = new Set(['delivery', 'moved_in', 'amount_written', 'amount_changed', 'reduced', 'moved_out', 'undone']);
 /** P-39, P-41. 10 statements. The caller has checked the right; `me` is whose undo the rows offer. */
 export function supplierStatement(ctx: ReadCtx, me: string, q: SupplierStatementQuery): SupplierStatementResponse {
   const { db } = ctx;
-  const supplier = supplierList(db, ctx.branchConfig).find((s) => s.supplier_id === q.supplier_id); // 1
+  const all = supplierList(db, ctx.branchConfig); // 1
+  const supplier = all.find((s) => s.supplier_id === q.supplier_id);
   if (supplier === undefined) throw new DomainError('SUPPLIER_NOT_FOUND', { supplier_id: q.supplier_id });
   const today = supplierToday(ctx.state.business_day, ctx.now);
   const lines = linesOf(db, q.supplier_id); // 2
@@ -179,10 +194,10 @@ export function supplierStatement(ctx: ReadCtx, me: string, q: SupplierStatement
   const settled = settleBills(lines);
   const agreed = agreedOf(lines);
   const added = [...(agreed?.added ?? [])];
-  const bills = new Map((db.prepare(BILLS).all(q.supplier_id) as Array<BillNow & { gone: number; day_has_sheet: number }>).map((b) => [b.bill_id, b])); // 3
+  const bills = new Map((db.prepare(BILLS).all({ id: q.supplier_id }) as Array<BillNow & { gone: number; day_has_sheet: number; moves_json: string }>).map((b) => [b.bill_id, b])); // 3
   const ids = (list: Iterable<string | null>): string => JSON.stringify([...new Set(list)].filter((x) => x !== null));
   const texts = new Map<string, string>(); // 4
-  for (const t of db.prepare('SELECT subject_id, field, text FROM supplier_texts WHERE subject_id IN (SELECT value FROM json_each(?))').all(ids(lines.map((l) => l.entry_id))) as Array<{ subject_id: string; field: string; text: string }>) {
+  for (const t of db.prepare(TEXTS).all({ ids: ids(lines.map((l) => l.entry_id)), id: q.supplier_id }) as Array<{ subject_id: string; field: string; text: string }>) {
     texts.set(`${t.subject_id}:${t.field}`, t.text);
   }
   const text = (id: string, field: string): string | null => texts.get(`${id}:${field}`) ?? null;
@@ -205,6 +220,11 @@ export function supplierStatement(ctx: ReadCtx, me: string, q: SupplierStatement
   const undone = new Set(lines.flatMap((l) => (l.undoes_entry_id === null ? [] : [l.undoes_entry_id])));
   const billDates = new Map(settled.bills.map((b) => [b.bill_id, b.date]));
   const movedAfter = (l: HubSupplierLine): boolean => lines.some((m) => m.kind === 'moved_out' && m.bill_id === l.bill_id && m.seq > l.seq);
+  const movedTo = (l: HubSupplierLine): string | null => {
+    if (l.kind !== 'moved_out') return null;
+    const to = (JSON.parse(bills.get(l.bill_id!)?.moves_json ?? '[]') as Array<[number, string]>).find(([seq]) => seq === l.seq)?.[1];
+    return all.find((s) => s.supplier_id === to)?.name ?? null;
+  };
   /** P-7: the day it was written on, when that is another one. */
   const writtenOn = (l: HubSupplierLine): string => (l.business_day_id === null ? undefined : days.get(l.business_day_id)) ?? supplierToday(null, l.recorded_at);
 
@@ -238,7 +258,8 @@ export function supplierStatement(ctx: ReadCtx, me: string, q: SupplierStatement
       approved: l.approved,
       undoes: l.undoes_entry_id === null ? null : { kind: l.undoes_kind!, entry_id: l.undoes_entry_id },
       undone: undone.has(l.entry_id),
-      paid: settled.paid.filter((p) => p.entry_id === l.entry_id).map((p) => ({ bill_id: p.bill_id, date: billDates.get(p.bill_id)!, amount_minor: p.amount_minor })),
+      moved_to: movedTo(l),
+      paid: !PAYS.has(l.kind) ? [] : settled.paid.filter((p) => p.entry_id === l.entry_id).map((p) => ({ bill_id: p.bill_id, date: billDates.get(p.bill_id)!, amount_minor: p.amount_minor })),
       items: receipt_event_id === null ? [] : (goods.get(receipt_event_id) ?? []),
       receipt_event_id,
       can_undo,

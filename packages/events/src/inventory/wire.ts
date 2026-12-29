@@ -98,6 +98,8 @@ export const ReceiveGoodsResult = z.object({
   /** ⚠️ 14 v0.3 P-19: with a supplier: its bill, and the last line of its page */
   bill_id: z.string().optional(),
   seen_seq: z.number().int().optional(),
+  /** what is left to pay of it, an advance they hold taken off (P-11); null = its amount is to follow */
+  open_minor: z.number().int().nullable().optional(),
 });
 export type ReceiveGoodsResult = z.infer<typeof ReceiveGoodsResult>;
 

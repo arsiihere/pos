@@ -1,6 +1,6 @@
 import type { InventoryDayResponse, ReceiptWire } from '@pos/events';
 import { act } from 'react';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { flush, mount, type Mounted } from '../../../test/dom';
 import { setLanguage } from '../../i18n';
 import type { Resolution } from '../staff/api';
@@ -16,8 +16,12 @@ const clean = () => {
   window.localStorage.clear();
   window.location.hash = '';
 };
-beforeEach(clean);
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'], now: new Date(2026, 11, 28, 14, 5) }); // a day of long ago has its year (P7-22)
+  clean();
+});
 afterEach(() => {
+  vi.useRealTimers();
   m?.unmount();
   m = null;
   setLanguage('en');
@@ -150,6 +154,13 @@ describe('[14 P-19, P-22] "Pay from the counter": the same tap pays when it can'
     expect(said()).toContain('Saved. Paid Rs 17,000 to City Dairy.');
   });
 
+  it('[P-11, P7-17] an advance they hold has paid it: nobody is sent to the Cash desk', async () => {
+    const hub = fakeHub({ day: [day], receive: [ok({ grn_id: 'G', lines: [], bill_id: 'B1', seen_seq: 7, open_minor: 0 })], toPay: [toPay()] });
+    await run(hub, KEEPER);
+    expect(said()).toContain('Saved. The money they have of ours pays it. Nothing to pay.');
+    expect(hub.sent('pay')).toEqual([]);
+  });
+
   it('without the right for petty cash, or with no shift: the mark stays, and it says who sees it', async () => {
     const hub = fakeHub({ day: [day], receive: [saved], toPay: [toPay()] });
     await run(hub, KEEPER);
@@ -253,6 +264,21 @@ describe('[14 P-10, P-16] a correction', () => {
     expect(said()).toContain('Rs 2,200 was already taken off for goods sent back.');
     await press('Yes, other goods went back');
     expect(sent(hub)).toHaveLength(1);
+  });
+
+  it('[P7-09] "Change amount" of one with goods sent back asks the same', async () => {
+    window.location.hash = '#/inventory?page=deliveries&receipt=R1&look=1';
+    const one = ok({ total: 1, receipts: [old({ received_at: NOW, bill: bill({ sent_back_minor: 220_000 }) })], next_cursor: null });
+    const hub = fakeHub({ day: [day] });
+    await render({ ...hub.api, receipts: (async () => one) as unknown as InventoryApi['receipts'] });
+    await press('Change amount', '[data-receipt="R1"]');
+    setValue(field('price.0'), '19,800');
+    setValue(field('price-note'), 'sour milk');
+    await press('Save');
+    expect(hub.sent('price')).toEqual([]);
+    expect(said()).toContain('Rs 2,200 was already taken off for goods sent back.');
+    await press('Yes, other goods went back');
+    expect(hub.sent('price')).toHaveLength(1);
   });
 
   it('the Undo itself says what is already paid', async () => {
