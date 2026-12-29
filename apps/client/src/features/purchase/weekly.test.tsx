@@ -24,7 +24,7 @@ const weekly = (id: string, name: string, count_weekday: number, last = true): I
   ({ stock_item_id: id, name, stock_unit: 'g', units: [{ unit_name: 'kg', num: '1000', den: '1' }, { unit_name: 'g', num: '1', den: '1' }], count_weekday, count: null, last_count: last ? { business_date: '2026-12-02', qty_stock_units: 50_000 } : null }) as never;
 async function open(items: InventoryDayResponse['weekly_items'], perms: string[] = [], orders: PurchaseOrderWire[] = []) {
   hub = fakeHub({ day: [ok(dayView({ weekly_items: items }))] });
-  const api = { query: async () => ok({ today: '2026-12-09', orders }) };
+  const api = { query: async (path: string) => ok(path === '/queries/forms' ? { left_out: 0, forms: [] } : { today: '2026-12-09', orders }) };
   m.render(
     <ShellContext.Provider value={{ ...shellFor({ ...KEEPER, ...Object.fromEntries(perms.map((p) => [p, ALLOW])) }), api } as never}>
       <InventoryScreen api={hub.api} />
