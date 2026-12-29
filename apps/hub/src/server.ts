@@ -113,6 +113,8 @@ import { registerRestoreConfirm } from './restore/confirm.js';
 import { bindRestoreFollowUps, createRestoreFollowUps } from './restore/follow-ups.js';
 import { httpOwnerSyncClient, type OwnerSyncClient } from './owner-view/cloud-client.js';
 import { bindOwnerSync, createOwnerSync, registerOwnerSyncRoutes } from './owner-view/sync.js';
+import { httpRelayClient } from './rider-relay/client.js';
+import { bindRelayWorker, createRelayWorker } from './rider-relay/worker.js';
 import { bindOwnerWorker, createOwnerWorker } from './owner-view/worker.js';
 import { bindConfigPoller, createConfigPoller } from './sync/config-poller.js';
 // §6.22: registers the station validator at module load, before the server listens.
@@ -394,6 +396,18 @@ export function buildHubServer(deps: HubDeps, options: BuildHubOptions = {}): Fa
     createOwnerWorker({ db: deps.db, ownerReadDb: deps.ownerReadDb, clock: deps.clock, state: deps.state, sync: ownerSyncOf, log: app.log, lastBackupAt: () => backupService(app).lastBackupAt() }),
   );
   registerOwnerSyncRoutes(app);
+  // 12r v0.10 RL-1: the riders' relay worker (its loop starts at boot step 6, sync/boot-steps.ts)
+  bindRelayWorker(
+    app,
+    createRelayWorker({
+      app,
+      db: deps.db,
+      clock: deps.clock,
+      port: deps.config.http_port,
+      client: httpRelayClient(deps.config.cloud_base_url, deps.config.provisioned?.branch_api_key ?? ''),
+      log: app.log,
+    }),
+  );
   registerRestoreConfirm(app, deps); // 10 A24e: ConfirmRestore + the Confirm screen's facts
   // 10 A24e2: the follow-ups after a restore (07's reset, a backup pair), started at boot step 8
   bindRestoreFollowUps(

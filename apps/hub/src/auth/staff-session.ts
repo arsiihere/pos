@@ -5,6 +5,8 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { HubDeps } from '../server.js';
 import type { Semaphore } from '../lib/semaphore.js';
 import type { WriterTx } from '../engine-host/writer.js';
+import { relayPhoneUrl } from '../rider-relay/client.js';
+import { makeRelayKey, riderOnline } from '../rider-relay/keys.js';
 import { deviceProfile } from './device-profile.js';
 import { currentDirectory, type RequestDevice } from './guards.js';
 import { checkDeviceAccess, checkPin } from './pin.js';
@@ -65,13 +67,16 @@ export function registerStaffSessionRoutes(app: FastifyInstance, deps: HubDeps, 
         return {
           opened: openStaffSession(app, tx, device.device_id, body.staff_id, body.takeover),
           device: { screens: profile?.screens ?? [], access: profile?.access ?? 'everyone', point_id: profile?.point_id ?? null },
+          // ⚠️ 12r v0.10 §6.12, RL-3: a rider phone's relay key, new at each sign-in; null while the branch has it off (RL-8)
+          ...(device.device_type !== 'rider'
+            ? {}
+            : { relay: riderOnline() === true ? { url: relayPhoneUrl(deps.config.cloud_base_url), ...makeRelayKey(tx.db, deps, device.device_id, tx.clock.branchNow()) } : null }),
         };
       },
     );
     if ('refused' in outcome) throw outcome.refused;
     activity.touch(outcome.opened.session_id, deps.clock.branchNow());
-    // 12r v0.9 §6.12: a rider phone's relay key; null until the relay is built (§11 step 18)
-    return { data: { ...outcome.opened, device: outcome.device, ...(device.device_type === 'rider' ? { relay: null } : {}) } };
+    return { data: { ...outcome.opened, device: outcome.device, ...('relay' in outcome ? { relay: outcome.relay } : {}) } };
   });
 
   app.post(
