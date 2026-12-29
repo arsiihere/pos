@@ -12,7 +12,7 @@ import { connectWs } from '../helpers/ws-client';
 
 const ROUTES = ['POST /auth/pin', 'POST /auth/logout', 'GET /queries/:resource', 'POST /commands/:name', 'GET /app/android/latest', 'GET /app/android/:file'];
 const QUERIES = ['staff-roster', 'my-trips'];
-const COMMANDS = ['mark-delivery-delivered', 'mark-delivery-came-back'];
+const COMMANDS = ['mark-delivery-delivered', 'mark-delivery-came-back', 'record-door-payment']; // 12r v0.10 §6.2: + #16
 
 let h: TestHub;
 afterEach(async () => {
@@ -56,7 +56,7 @@ describe('[12r R5] the rider allow-list (RP-4)', () => {
     expect(open.sort()).toEqual(ROUTES.filter((r) => !r.includes('/queries/') && !r.includes('/commands/')).sort());
   });
 
-  it('every query except staff-roster and my-trips, and every command except the two outcomes → 403', async () => {
+  it('every query except staff-roster and my-trips, and every command except the two outcomes and #16 → 403', async () => {
     const { headers } = await start();
     const queries = queryRegistry(h.app).names();
     const commands = commandRegistry(h.app).names();
