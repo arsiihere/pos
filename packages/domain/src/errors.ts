@@ -314,6 +314,8 @@ export const ErrorCatalogue = {
   SUPPLIER_OVERPAID: { status: 409 },
   SUPPLIER_BACK_TOO_MUCH: { status: 409 },
   SUPPLIER_ENTRY_UNDONE: { status: 409 },
+  // ⚠️ Changed by 12r v0.9 §9 (Foundation §6.2, append only): the cloud relay does not know this phone's token (yet)
+  RELAY_TOKEN_INVALID: { status: 401 },
 } as const;
 
 export type ErrorCode = keyof typeof ErrorCatalogue;

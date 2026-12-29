@@ -277,3 +277,4 @@ export * from './events/supplier/SupplierEntryUndone.v1.js'; // ⚠️ 14 v0.3 �
 export * from './events/supplier/SupplierBillMarked.v1.js'; // ⚠️ 14 v0.3 §5
 export * from './events/supplier/SupplierBalanceAgreed.v1.js'; // ⚠️ 14 v0.3 §3.9 (7B)
 export * from './events/supplier/DeliverySupplierChanged.v1.js'; // ⚠️ 14 v0.3 §5
+export * from './rider-relay/wire.js'; // ⚠️ 12r v0.9 §6.12
