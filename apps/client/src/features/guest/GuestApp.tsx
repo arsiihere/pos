@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { GuestError, guestApi, wordOf, type Availability, type CartOp, type Ended, type JoinInput, type Menu, type Quote, type View, type ViewLine, type Why } from './api';
 import { Going, money, Outcome, SendPart, type Serve } from './Order';
-import { colourOf, MenuList, photoUrl } from './Menu';
+import { colourOf, MenuList, photoUrl, perKilo } from './Menu';
 import { Calls, OldBills, OurTable } from './OurTable';
 import { store } from './store';
 import { openStream } from './stream';
@@ -422,6 +422,7 @@ function Cart({ t, lang, view, menu, quote, can, busy, tap }: { t: T; lang: Lang
   const rows = useStill(view.cart.lines);
   const short = new Map(quote?.lines.flatMap((l) => (l.blocked !== null && l.left !== null && l.left > 0 ? [[l.line_id, l.left] as const] : [])));
   const line = (l: ViewLine, over: boolean) => {
+    const kilo = l.wanted_g === null || menu === null ? null : perKilo(menu, l.item_id, l.options);
     const card = cards?.get(l.item_id ?? l.deal_id ?? '');
     const words = menu?.settings.note_chips.filter((c) => l.chips.includes(c.chip_id)).map((c) => (lang === 'ur' ? c.ur : c.en)) ?? [];
     const notes = [...words, ...(l.note === null ? [] : [l.note])].join(t('comma'));
@@ -432,11 +433,12 @@ function Cart({ t, lang, view, menu, quote, can, busy, tap }: { t: T; lang: Lang
         <h3><bdi>{l.name}</bdi></h3>
         {l.options.length > 0 && <p><bdi>{l.options.join(', ')}</bdi></p>}
         {notes !== '' && <p><i><bdi>{notes}</bdi></i></p>}
-        <p>
-          {t('added_by', { name: l.added_by })}
-          {l.last_change !== null && l.last_change.by !== l.added_by && ` · ${t('changed_by', { name: l.last_change.by })}`}
+        <p className="gq__by">
+          <span>{t('added_by', { name: l.added_by })}</span>
+          {l.last_change !== null && l.last_change.by !== l.added_by && <span>{`\u00a0· ${t('changed_by', { name: l.last_change.by })}`}</span>}
         </p>
         {l.price_minor !== null && menu !== null && <p>{money(l.price_minor, menu.prices.exponent)}</p>}
+        {kilo !== null && <p>{t('per_kg', { price: money(kilo, menu!.prices.exponent) })}</p>}
         {l.blocked !== null ? <p><b>{t(whyKey(l.blocked))}</b></p> : short.has(l.line_id) && <p role="status"><b>{t('only_left', { n: short.get(l.line_id)! })}</b></p>}
       </div>
       {over ? <b role="status">{t('taken_off')}</b> : (

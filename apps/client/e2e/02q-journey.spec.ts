@@ -74,6 +74,19 @@ test('[02q T-19] two phones, one order, the kitchen, the waiter, the bill, Paid'
   const mark = g.mark();
   await tap(ali, /^Our order/);
   await expect(ali.getByText(/added by .?Sara/)).toBeVisible();
+  // QA P5-8: somebody else's tap moves no button; QA P5-7: two lines never run into one block
+  await tap(sara, /\(2\)/);
+  const lines = ali.locator('.gq__line');
+  await ali.setViewportSize({ width: 280, height: 640 }); // as narrow as beside a photo
+  const heights = () => lines.locator('> div:first-of-type').evaluateAll((l) => l.map((x) => x.getBoundingClientRect().height));
+  const before = await heights();
+  await sara.locator('.gq__line').first().locator('.gq__count button').last().click();
+  await expect(ali.getByText(/changed by .?Sara/)).toBeVisible();
+  expect(await heights()).toEqual(before);
+  await sara.locator('.gq__line').first().locator('.gq__count button').first().click();
+  await expect(lines.first().locator('output')).toHaveText('1');
+  await ali.setViewportSize({ width: 390, height: 844 });
+  expect(await lines.nth(1).evaluate((x) => getComputedStyle(x).borderTopWidth)).toBe('2px');
   await tap(ali, 'Send to kitchen');
   await tap(ali, 'Yes, send it');
   await expect(sara.getByText('کچن', { exact: false }).first()).toBeVisible();
@@ -107,6 +120,19 @@ test('[02q T-19] two phones, one order, the kitchen, the waiter, the bill, Paid'
 test('[02q T-19, S-3] the Wi-Fi goes while an order is sent: it goes once, and the phone finds out by itself', async ({ browser, request }) => {
   const ali = await scan(browser, 'T2', 'en-US');
   await tap(ali, 'Open the menu');
+  // QA P5-1: a tapped category is the marked one, also the last and short one; by hand the marks go on as before
+  const cats = ali.locator('.gq__cats button');
+  const marked = ali.locator('.gq__cats [aria-current]');
+  for (const n of [2, (await cats.count()) - 1, 1]) {
+    const name = await cats.nth(n).innerText();
+    await cats.nth(n).click();
+    await ali.waitForTimeout(1200); // the page glides there
+    await expect(marked).toHaveText(name);
+  }
+  // nothing of the category before stands under the bar
+  expect(await ali.evaluate(() => Math.abs(Math.round(document.querySelectorAll('.gq__menu section')[1]!.getBoundingClientRect().top - document.querySelector('.gq__cats')!.getBoundingClientRect().bottom)))).toBe(0);
+  await ali.evaluate(() => { window.dispatchEvent(new Event('touchmove')); window.scrollTo(0, 0); });
+  await expect(marked).toHaveText(await cats.first().innerText());
   await plus(ali, 'Malai Boti');
   await tap(ali, /^Our order/);
   const mark = g.mark();

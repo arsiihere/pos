@@ -107,7 +107,6 @@
 .gq .gq__cats [aria-current] { color: var(--gq-ink); border-color: var(--gq-red); }
 .gq__notice { padding: 8px 20px !important; color: var(--gq-soft); font-size: 15px; }
 .gq__dish .gq__notice { padding: 0 !important; }
-.gq__menu section { scroll-margin-top: 52px; }
 .gq__menu section > h2 { padding: 18px 20px 10px; }
 .gq__cards { display: grid; grid-template-columns: 1fr 1fr; }
 .gq__card { position: relative; overflow: hidden; display: flex; flex-direction: column; justify-content: space-between; gap: 14px; min-height: 118px; padding: 14px 14px 12px; background: var(--c); color: var(--k); overflow-wrap: anywhere; }
@@ -149,6 +148,11 @@
 .gq__who h2 { font-size: 17px; font-weight: 600; letter-spacing: 0; font-stretch: 100%; }
 .gq__lines { margin: 0 -16px !important; }
 .gq__line { display: flex; align-items: center; gap: 12px; padding: 12px 16px; background: var(--c); color: var(--k); }
+.gq__line + .gq__line { border-block-start: 2px solid #fff; }
+/* one row, whoever changes the line: nothing under it moves; the last one's name is cut last */
+.gq__by { display: flex; white-space: nowrap; }
+.gq__by span { overflow: hidden; text-overflow: ellipsis; flex: 0 1 auto; }
+.gq__by span:first-child:not(:last-child) { flex-shrink: 20; }
 .gq__line img { flex: none; width: 76px; height: 76px; border-radius: 50%; object-fit: cover; }
 .gq__line > div:not(.gq__count) { flex: 1; min-width: 0; overflow-wrap: anywhere; font-size: 16px; }
 .gq__line .gq__count { flex-direction: column-reverse; gap: 0; }

@@ -366,7 +366,7 @@ describe('02q §8.1: at the table', () => {
     expect(dom.text()).toContain('for \u20664\u2009–\u20096\u2069 people');
     expect(dom.text()).not.toContain('each when');
     dom.click([...dom.container.querySelectorAll('.gq__opts--two button')].find((x) => x.textContent?.startsWith('Full'))!);
-    expect(dom.text()).toContain('360 each when 6 share, tax is extra');
+    expect(dom.text()).toContain('360 each when 6 share, before tax');
     dom.click([...dom.container.querySelectorAll('.gq__opts--two button')].find((x) => x.textContent?.startsWith('Half'))!);
     expect(dom.text()).toContain('367 each when 3 share');
   });
@@ -933,17 +933,72 @@ describe('02q §3.14, §3.15, B-13: the menu and the page of a dish', () => {
     expect(dom.container.querySelector('[role="dialog"]')).toBeNull();
   });
 
+  it.each([
+    [true, 500, 'each when 4 share, before tax and service'],
+    [true, 0, 'each when 4 share, before tax'],
+    [false, 500, 'each when 4 share, before service'],
+    [false, 0, 'each when 4 share'],
+  ])('QA P5-2: the share of each says what is not in it (PR-5): tax extra %s, service %s', async (tax_extra, service_charge_bp, words) => {
+    await withMenu({ prices: { ...MENU.prices, tax_extra, service_charge_bp }, items: [item('K', { price_minor: 270000, serves: { min: 3, max: 4 } })] });
+    dom.click(dom.container.querySelector('.gq__open')!);
+    expect([...dom.container.querySelectorAll('.gq__dish p')].map((x) => x.textContent)).toContain(`675 ${words}`);
+  });
+
+  it('QA P5-3: a weighed dish is asked how much, nothing is chosen for the guest, and the cart says its price per kg (D-33, PR-1)', async () => {
+    const fish = item('W', { name: 'Fish', price_minor: 320000, unit: 'g', weighed: true, option_groups: ['S'] });
+    answers['POST /cart'] = () => reply(200, { data: { cart: { version: 6, lines: [line({ item_id: 'W', name: 'Fish', options: ['Masala'], quantity: null, wanted_g: 500, price_minor: null })] } } });
+    await withMenu({ items: [fish], option_groups: [{ group_id: 'S', name: 'Style', min: 0, max: 1, options: [{ option_id: 'M', name: 'Masala', is_default: false, price_minor: 10000 }] }] });
+    await tap('+');
+    expect(op()).toBeUndefined();
+    expect(dom.container.querySelector('.gq__sheet [aria-pressed="true"]')).toBeNull();
+    expect(foot().disabled).toBe(true);
+    await tap('½ kg');
+    dom.click(foot());
+    await flush(8);
+    expect(op()).toMatchObject({ kind: 'add', item_id: 'W', wanted_g: 500 });
+    dom.click(dom.buttons().find((b) => b.textContent?.startsWith('Our order'))!);
+    expect(dom.container.querySelector('.gq__line')?.textContent).toContain('3,300 per kg');
+  });
+
+  it('QA P5-4: where a paid choice must be made, the card and the button say what the dish costs at least (PR-7)', async () => {
+    const cheese = { group_id: 'CH', name: 'Cheese', min: 1, max: 1, options: [{ option_id: 'TWO', name: 'Two slices', is_default: false, price_minor: 9000 }, { option_id: 'ONE', name: 'One slice', is_default: false, price_minor: 5000 }] };
+    const deal = { deal_id: 'D', category_id: 'C1', name: 'Lunch', description: null, price_minor: 100000, order: 9, photo: null, parts: [{ deal_part_id: 'P1', quantity: 2, choices: [{ item_id: 'Z', extra_price_minor: 1000 }] }] };
+    await withMenu({ items: [item('Z', { name: 'Zinger', price_minor: 60000, option_groups: ['CH'] }), item('N')], option_groups: [cheese], deals: [deal] });
+    const card = (name: string) => [...dom.container.querySelectorAll('.gq__card')].find((x) => x.querySelector('h3')?.textContent === name)!;
+    expect(card('Zinger').textContent).toContain('from 650');
+    expect(card('N').textContent).not.toContain('from');
+    expect(card('Lunch').textContent).toContain('from 1,120'); // 1,000 + 2 × (10 + 50)
+    dom.click(card('Zinger').querySelector('.gq__plus')!);
+    expect(foot().textContent).toContain('from 650');
+    await tap('Two slices +90');
+    expect(foot().textContent).toMatch(/[^m] ?690$/);
+  });
+
   it('a deal: one choice per part, its extra price in the button', async () => {
     const deal = { deal_id: 'D', category_id: 'C1', name: 'Family', description: null, price_minor: 300000, order: 0, serves: null, photo: null, parts: [{ deal_part_id: 'P1', quantity: 2, choices: [{ item_id: 'I1', extra_price_minor: 0 }, { item_id: 'G', extra_price_minor: 5000 }] }, { deal_part_id: 'P2', quantity: 1, choices: [{ item_id: 'I1', extra_price_minor: 0 }] }] };
     await withMenu({ items: [MENU.items[0]!, item('G', { name: 'Garlic naan' })], deals: [deal] });
     await tap('+');
     expect(foot().disabled).toBe(true);
-    await tap('Garlic naan +50');
+    await tap('Garlic naan +100');
     expect(foot().textContent).toContain('3,100');
     dom.click(foot());
     await flush(8);
     expect(op()).toMatchObject({ deal_id: 'D', deal_choices: [{ deal_part_id: 'P1', item_id: 'G', options: [] }, { deal_part_id: 'P2', item_id: 'I1', options: [] }] });
     expect(op()).not.toHaveProperty('item_id');
+  });
+
+  it('QA P5-5, P5-6: in a deal a paid choice says what it adds for all its pieces; a part says what it is, a size once', async () => {
+    const cheese = { group_id: 'CH', name: 'Cheese', min: 0, max: 1, options: [{ option_id: 'ONE', name: 'One slice', is_default: false, price_minor: 5000 }] };
+    const parts = [{ deal_part_id: 'P1', quantity: 1, choices: [{ item_id: 'F', extra_price_minor: 0 }] }, { deal_part_id: 'P2', quantity: 4, choices: [{ item_id: 'I1', extra_price_minor: 0 }, { item_id: 'R', extra_price_minor: 3000 }] }];
+    await withMenu({ items: [item('F', { name: 'Karahi Full', size: 'Full' }), MENU.items[0]!, item('R', { name: 'Roghni Naan', option_groups: ['CH'] })], option_groups: [cheese], deals: [{ deal_id: 'D', category_id: 'C1', name: 'Family deal', description: null, price_minor: 320000, order: 0, photo: null, parts }] });
+    dom.click([...dom.container.querySelectorAll('.gq__card')].find((x) => x.querySelector('h3')?.textContent === 'Family deal')!.querySelector('.gq__plus')!);
+    const heads = () => [...dom.container.querySelectorAll('.gq__part > p, .gq__part > .gq__pick:first-child > p')].map((x) => x.textContent);
+    expect(heads()).toEqual(['1 × Karahi Full', '4 × Choose 1']);
+    await tap('Roghni Naan +120');
+    expect(heads()[1]?.trim()).toBe('4 × Roghni Naan');
+    expect(foot().textContent).toContain('3,320');
+    await tap('One slice +200');
+    expect(foot().textContent).toContain('3,520');
   });
 
   it('the hub says no: the page of the dish stays open and says why', async () => {
