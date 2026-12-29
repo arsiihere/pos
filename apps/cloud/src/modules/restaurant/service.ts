@@ -1619,6 +1619,7 @@ function itemFields(
     adjust_time_ms: item.adjust_time_ms,
     max_delay_ms: item.max_delay_ms,
     max_delay_unlimited: item.max_delay_unlimited,
+    serves: item.serves,
     goes_with: [...links],
     archived_at: item.archived_at,
   };

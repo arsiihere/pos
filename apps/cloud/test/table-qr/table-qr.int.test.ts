@@ -1,7 +1,7 @@
 import { BranchConfigSnapshotSchemaV4, TableQrDocument } from '@pos/events';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { buildSnapshot, type SnapshotHeader } from '../../src/modules/config-sync/builder';
-import { owner, restaurantFixture, type RestaurantFixture } from '../helpers/restaurant';
+import { owner, restaurantFixture, seedMenu, type RestaurantFixture } from '../helpers/restaurant';
 import { createTestCloud, type TestCloud } from '../helpers/test-cloud';
 
 const HEADER: SnapshotHeader = { config_version: 42, currency_code: 'PKR', tax_enabled: false, day_stale_after_hours: 16, day_min_gap_hours: 4, business_day_end_local_ms: 14_400_000 };
@@ -42,6 +42,23 @@ describe('02q §5.3, §6.6: the owner’s settings of table QR ordering', () => 
     expect(snap.table_qr).toEqual(TableQrDocument.parse({ enabled: true, shortcuts: [WATER], note_chips: [CHIP] }));
     expect(BranchConfigSnapshotSchemaV4.safeParse(snap).success).toBe(true);
     if (f.branches[1] !== undefined) expect((await snapshotOf(f, 1)).table_qr).toBeUndefined();
+  });
+
+  it('[02q P-3] for how many people a dish is: kept, changed, taken away; in the snapshot only when it is said', async () => {
+    const f = await restaurantFixture(cloud);
+    const menu = await seedMenu(cloud.pool, f, { items: 1 });
+    const id = menu.itemIds[0]!;
+    const patch = async (serves: unknown) => cloud.app.inject({ method: 'PATCH', url: `/v1/admin/menu-items/${id}`, headers: owner(f).headers, payload: { serves } });
+    const sent = async () => (await snapshotOf(f)).items.find((i) => i.item_id === id) as Record<string, unknown>;
+    expect('serves' in (await sent())).toBe(false);
+    const res = await patch({ min: 4, max: 6 });
+    expect(res.json().data.item.serves).toEqual({ min: 4, max: 6 });
+    expect((await sent())['serves']).toEqual({ min: 4, max: 6 });
+    expect(BranchConfigSnapshotSchemaV4.parse(await snapshotOf(f)).items[0]).toMatchObject({ serves: { min: 4, max: 6 } });
+    for (const bad of [{ min: 0, max: 2 }, { min: 3, max: 2 }, { min: 1, max: 21 }, { min: 2 }]) expect((await patch(bad)).statusCode, JSON.stringify(bad)).toBe(400);
+    expect((await patch(null)).json().data.item.serves).toBeNull();
+    const made = await cloud.app.inject({ method: 'POST', url: '/v1/admin/menu-items', headers: owner(f).headers, payload: { category_id: menu.categoryIds[0], tax_class_id: null, name: 'Karahi', price_minor: 216000, serve_mode: 'sync', cook_time_ms: 1_200_000, serves: { min: 2, max: 2 } } });
+    expect(made.json().data.item.serves).toEqual({ min: 2, max: 2 });
   });
 
   it('one audit row and one new version per change; the same again writes nothing; an old version is refused', async () => {

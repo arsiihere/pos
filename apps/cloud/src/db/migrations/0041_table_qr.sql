@@ -6,6 +6,10 @@ CREATE TABLE table_qr_settings (
   PRIMARY KEY (tenant_id, branch_id),
   FOREIGN KEY (tenant_id, branch_id) REFERENCES branches (tenant_id, branch_id));
 
+-- P-3: for how many people a dish is, { "min", "max" }; NULL = not said
+ALTER TABLE menu_items ADD COLUMN serves JSONB
+  CHECK ((serves->>'min')::int BETWEEN 1 AND 20 AND (serves->>'max')::int BETWEEN (serves->>'min')::int AND 20);
+
 ALTER TABLE config_audit DROP CONSTRAINT config_audit_entity_check;
 ALTER TABLE config_audit ADD CONSTRAINT config_audit_entity_check CHECK (entity IN (
   'floor','table','station','batch_program','tax_class','category','menu_item','item_route','branch_settings',

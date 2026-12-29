@@ -401,6 +401,15 @@ describe('owner item and category forms', () => {
     expect(ready()?.getAttribute('aria-checked')).toBe('true');
     await submitForm();
     expect(edit.calls.filter((c) => c.method === 'PATCH')).toEqual([]);
+    // 02q P-3: "4-6" or "4"; anything else is said and not sent
+    setValue(field('serves'), '6-4');
+    await submitForm();
+    expect(container.textContent).toContain(t('item.need_serves'));
+    expect(edit.calls.filter((c) => c.method === 'PATCH')).toEqual([]);
+    setValue(field('serves'), '4-6');
+    await submitForm();
+    expect(edit.calls.filter((c) => c.method === 'PATCH').map((c) => c.body)).toEqual([{ serves: { min: 4, max: 6 } }]);
+    edit.calls.length = 0;
     click(ready());
     await submitForm();
     expect(edit.calls.find((c) => c.method === 'PATCH')?.body).toEqual({ is_ready_item: false });

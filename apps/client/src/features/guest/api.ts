@@ -89,7 +89,7 @@ export interface Menu {
   prices: { currency: string; exponent: number; tax_extra: boolean; service_charge_bp: number };
   categories: Array<{ category_id: string; name: string }>;
   groups: Array<{ group_id: string; name: string; description: string | null; item_ids: string[] }>;
-  items: Array<{ item_id: string; category_id: string; name: string; size: string | null; description: string | null; price_minor: number; unit: string; weighed: boolean; option_groups: string[]; order: number; photo: string | null }>;
+  items: Array<{ item_id: string; category_id: string; name: string; size: string | null; description: string | null; price_minor: number; unit: string; weighed: boolean; option_groups: string[]; serves: { min: number; max: number } | null; order: number; photo: string | null }>;
   option_groups: Array<{ group_id: string; name: string; min: number; max: number; options: Array<{ option_id: string; name: string; is_default: boolean; price_minor: number }> }>;
   deals: Array<{ deal_id: string; category_id: string; name: string; description: string | null; price_minor: number; order: number; photo: string | null; parts: Array<{ deal_part_id: string; quantity: number; choices: Array<{ item_id: string; extra_price_minor: number }> }> }>;
 }

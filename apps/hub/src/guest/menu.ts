@@ -34,6 +34,7 @@ export interface GuestMenu {
     unit: 'piece' | 'g' | 'ml';
     weighed: boolean;
     option_groups: string[];
+    serves: { min: number; max: number } | null;
     order: number;
     /** §5.4: `/g/v1/media/<photo>` */
     photo: string | null;
@@ -88,6 +89,7 @@ export function guestMenu(config: BranchConfig, business_date: string, photo: (i
       weighed: i.requires_weighing,
       option_groups: i.modifier_group_ids,
       order: i.sort_order,
+      serves: i.serves ?? null,
       photo: photo(i.item_id),
     })),
     option_groups: config.modifier_groups.map((g) => ({

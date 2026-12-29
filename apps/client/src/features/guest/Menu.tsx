@@ -51,6 +51,21 @@ export const colourOf = (menu: Menu): Map<string, Card> => new Map(cardsOf(menu)
 const given = (g: Group) => g.options.filter((o) => o.is_default && o.price_minor === 0);
 const mustChoose = (groups: readonly Group[]) => groups.some((g) => g.min > given(g).length);
 
+/** P-3: "for 2 people", "for 2 – 6 people": of a dish with sizes from its smallest to its largest */
+export function forPeople(t: T, items: readonly Item[]): string | null {
+  const said = items.flatMap((i) => (i.serves === null ? [] : [i.serves]));
+  if (said.length === 0) return null;
+  const min = Math.min(...said.map((s) => s.min));
+  const max = Math.max(...said.map((s) => s.max));
+  return max === 1 ? t('for_one') : t('for_people', { n: min === max ? max : `\u2066${min}\u2009–\u2009${max}\u2069` });
+}
+/** PR-5: "Rs 550 each when 4 share", rounded up to a whole rupee; a weight has no share */
+export function eachShare(t: T, menu: Menu, i: Item): string | null {
+  if (i.serves === null || i.serves.max < 2 || i.weighed) return null;
+  const whole = 10 ** menu.prices.exponent;
+  return [t('each_share', { price: money(Math.ceil(i.price_minor / i.serves.max / whole) * whole, menu.prices.exponent), n: i.serves.max }), menu.prices.tax_extra ? t('prices_tax') : null].filter((x) => x !== null).join(t('comma'));
+}
+
 export const photoUrl = (sha: string): string => `/g/v1/media/${sha}`;
 
 export function PriceNotice({ t, menu }: { t: T; menu: Menu }) {
@@ -125,6 +140,7 @@ export function MenuList(p: MenuProps) {
         <button type="button" className="gq__open" onClick={() => setOpen(c.id)}>
           <h3><bdi>{c.name}</bdi></h3>
           {c.photo !== null && c.description !== null && <span className="gq__about"><bdi>{c.description}</bdi></span>}
+          {forPeople(t, c.sizes) !== null && <span className="gq__serves">{forPeople(t, c.sizes)}</span>}
         </button>
         <div className="gq__buy">
           {off === undefined && !look && (
@@ -299,12 +315,15 @@ function Dish({ t, lang, menu, why, can, look, problem, tap, card, groups, onClo
                   }}
                 >
                   <bdi>{s.size ?? s.name}</bdi>
+                  {forPeople(t, [s]) !== null && <small>{forPeople(t, [s])}</small>}
                   <span>{why.has(s.item_id) ? t(`why_${why.get(s.item_id)!}`) : s.weighed ? t('per_kg', { price: money(s.price_minor, menu.prices.exponent) }) : money(s.price_minor, menu.prices.exponent)}</span>
                 </button>
               ))}
             </div>
           </div>
         )}
+        {card.sizes.length === 1 && forPeople(t, card.sizes) !== null && <p>{forPeople(t, card.sizes)}</p>}
+        {item !== null && eachShare(t, menu, item) !== null && <p className="gq__soft">{eachShare(t, menu, item)}</p>}
         {item?.weighed === true && (
           <div className="gq__pick" role="group" aria-label={t('about_how_much')}>
             <p><b>{t('about_how_much')}</b></p>

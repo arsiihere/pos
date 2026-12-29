@@ -18,8 +18,8 @@ const MENU = {
   categories: [{ category_id: 'C1', name: 'Bread' }],
   groups: [],
   items: [
-    { item_id: 'I1', category_id: 'C1', name: 'Naan', size: null, description: null, price_minor: 4000, unit: 'piece', weighed: false, option_groups: [], order: 1, photo: null },
-    { item_id: 'I2', category_id: 'C1', name: 'Karahi', size: 'Full', description: null, price_minor: 216000, unit: 'piece', weighed: false, option_groups: ['G1'], order: 2, photo: null },
+    { item_id: 'I1', category_id: 'C1', name: 'Naan', size: null, description: null, price_minor: 4000, unit: 'piece', weighed: false, option_groups: [], order: 1, serves: null, photo: null },
+    { item_id: 'I2', category_id: 'C1', name: 'Karahi', size: 'Full', description: null, price_minor: 216000, unit: 'piece', weighed: false, option_groups: ['G1'], order: 2, serves: null, photo: null },
   ],
   option_groups: [{ group_id: 'G1', name: 'Spice', min: 1, max: 1, options: [{ option_id: 'O1', name: 'Hot', is_default: false, price_minor: 0 }] }],
   deals: [],
@@ -354,6 +354,20 @@ describe('02q §8.1: at the table', () => {
     await lines[0]!.say('ended', { ended: true, reason: 'not_together', bill_until: null });
     expect(dom.text()).toContain('Someone else is at this table now');
     expect(lines).toHaveLength(1);
+  });
+
+  it('[02q P-3, PR-5] for how many people: on the card from the smallest size to the largest, by each size, and each one’s share', async () => {
+    const size = (item_id: string, name: string, price_minor: number, serves: object | null) => ({ ...MENU.items[0]!, item_id, name: `Karahi ${name}`, size: name, price_minor, serves });
+    answers['GET /menu'] = () => reply(200, { data: { ...MENU, groups: [{ group_id: 'K', name: 'Karahi', description: null, item_ids: ['H', 'F'] }], items: [size('H', 'Half', 110000, { min: 2, max: 3 }), size('F', 'Full', 216000, { min: 4, max: 6 }), MENU.items[0]!] } });
+    await seated();
+    expect(dom.text()).toContain('for \u20662\u2009–\u20096\u2069 people');
+    dom.click([...dom.container.querySelectorAll<HTMLButtonElement>('.gq__open')].find((x) => x.textContent?.startsWith('Karahi'))!);
+    expect(dom.text()).toContain('for \u20664\u2009–\u20096\u2069 people');
+    expect(dom.text()).not.toContain('each when');
+    dom.click([...dom.container.querySelectorAll('.gq__opts--two button')].find((x) => x.textContent?.startsWith('Full'))!);
+    expect(dom.text()).toContain('360 each when 6 share, tax is extra');
+    dom.click([...dom.container.querySelectorAll('.gq__opts--two button')].find((x) => x.textContent?.startsWith('Half'))!);
+    expect(dom.text()).toContain('367 each when 3 share');
   });
 
   it('Urdu: right to left, remembered on this phone', async () => {
@@ -800,7 +814,7 @@ describe('02q §3.14, §3.15, B-13: the menu and the page of a dish', () => {
   });
 
   it('a deal: one choice per part, its extra price in the button', async () => {
-    const deal = { deal_id: 'D', category_id: 'C1', name: 'Family', description: null, price_minor: 300000, order: 0, photo: null, parts: [{ deal_part_id: 'P1', quantity: 2, choices: [{ item_id: 'I1', extra_price_minor: 0 }, { item_id: 'G', extra_price_minor: 5000 }] }, { deal_part_id: 'P2', quantity: 1, choices: [{ item_id: 'I1', extra_price_minor: 0 }] }] };
+    const deal = { deal_id: 'D', category_id: 'C1', name: 'Family', description: null, price_minor: 300000, order: 0, serves: null, photo: null, parts: [{ deal_part_id: 'P1', quantity: 2, choices: [{ item_id: 'I1', extra_price_minor: 0 }, { item_id: 'G', extra_price_minor: 5000 }] }, { deal_part_id: 'P2', quantity: 1, choices: [{ item_id: 'I1', extra_price_minor: 0 }] }] };
     await withMenu({ items: [MENU.items[0]!, item('G', { name: 'Garlic naan' })], deals: [deal] });
     await tap('+');
     expect(foot().disabled).toBe(true);

@@ -447,6 +447,14 @@ const RouteInput = z.object({
   price_minor_override: PriceMinor.nullable().default(null),
 });
 
+// 02q P-3: for how many people the dish is; null = not said
+export const Serves = z
+  .object({ min: z.number().int().min(1).max(20), max: z.number().int().min(1).max(20) })
+  .strict()
+  .refine((s) => s.min <= s.max, { message: 'min above max' })
+  .nullable();
+export type Serves = z.infer<typeof Serves>;
+
 // §6.14 (01c §6.4): tax_class_id is a required key (null = never taxed, S34); at most one route per branch.
 // variant_group_id and variant_name go together (§3.3); requires_weighing only with sale_unit g or ml (V18).
 // The deprecated fields (group_label, stock_unit, stock_per_sale_unit, low_stock_threshold, carries_over) are
@@ -459,6 +467,7 @@ export const CreateMenuItemBody = z
     variant_group_id: z.string().min(1).nullable().default(null),
     variant_name: VariantName.nullable().default(null),
     description: Description.default(null),
+    serves: Serves.default(null),
     sort_order: SortOrder.default(0),
     price_minor: PriceMinor,
     serve_mode: ServeMode,
@@ -510,6 +519,7 @@ export const PatchMenuItemBody = z
     variant_group_id: z.string().min(1).nullable().optional(),
     variant_name: VariantName.nullable().optional(),
     description: Description.optional(),
+    serves: Serves.optional(),
     sort_order: SortOrder.optional(),
     price_minor: PriceMinor.optional(),
     serve_mode: ServeMode.optional(),
@@ -600,6 +610,7 @@ const MenuItem = z.object({
   // 01a v2.7.5 §6.11 row MD-4 (STAB-7)
   max_delay_ms: z.number().nullable(),
   max_delay_unlimited: z.boolean(),
+  serves: Serves.optional(), // 02q P-3; an older cloud does not send it
   goes_with: z.array(GoesWithLink),
   archived_at: z.number().nullable(),
   routes: z.array(Route),

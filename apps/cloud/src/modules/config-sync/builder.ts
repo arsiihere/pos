@@ -212,6 +212,7 @@ export async function buildSnapshotBody(
       variant_group_id: string | null;
       sale_unit: string;
       requires_weighing: boolean;
+      serves?: { min: number; max: number } | null;
       station_id: string;
       stock_time_ms: number | null;
       stock_program_id: string | null;
@@ -222,13 +223,15 @@ export async function buildSnapshotBody(
             m.tax_class_id, m.serve_mode, m.prep_buffer_ms, m.cook_time_ms, m.stock_time_ms, m.out_of_stock_behaviour,
             m.sale_unit, m.requires_weighing, r.station_id, r.program_id, r.stock_program_id,
             m.weight_pct, m.max_early_ms, m.max_carry_ms, m.max_late_ms, m.adjust_time_ms, m.is_ready_item,
-            m.max_delay_ms, m.max_delay_unlimited -- 01a v2.7.5 MD-5 (STAB-7): always sent
+            m.max_delay_ms, m.max_delay_unlimited, -- 01a v2.7.5 MD-5 (STAB-7): always sent
+            m.serves -- 02q P-3
        FROM item_routes r
        JOIN menu_items m ON m.tenant_id = r.tenant_id AND m.item_id = r.item_id
       WHERE r.tenant_id = $1 AND r.branch_id = ANY($2) AND r.branch_id = $3 AND m.archived_at IS NULL
       ORDER BY m.sort_order, m.item_id`,
     [branchId],
   );
+  for (const item of items) if (item.serves === null) delete item.serves; // 02q P-3: absent = not said
   const windows = await scoped.query<WindowRow>(
     `SELECT w.item_id, w.category_id, w.start_ms, w.end_ms FROM availability_windows w
       WHERE w.tenant_id = $1
