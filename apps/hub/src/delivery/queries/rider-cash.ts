@@ -16,6 +16,7 @@ import { closeBlockers, keyCashDue, type CloseBlocker } from '../../billing/deli
 import { defineQuery, queryRegistry, type QueryCtx } from '../../queries/registry.js';
 import { branchConfig } from '../../sync/branch-config-holder.js';
 import { doorModes } from '../door-modes.js';
+import type { PhoneTrips } from '../phone-trips.js';
 
 export const RIDER_CASH_LIMIT = 60;
 
@@ -23,6 +24,8 @@ export const RIDER_CASH_LIMIT = 60;
 // whether every live order of the key is billed
 const KEYS = `
 SELECT k.bill_key, k.root_order_id, k.state, k.area_name, k.rider_staff_id, k.dispatched_at, k.delivered_at, k.came_back_reason, k.trip_id, k.rider_said, k.bag,
+       (SELECT MAX(d.last_seen_at) FROM device_people dp JOIN devices d ON d.device_id = dp.device_id
+         WHERE dp.staff_id = k.rider_staff_id AND d.device_type = 'rider' AND d.revoked_at IS NULL) AS phone_seen_at,
        o.token, o.business_date,
        NOT EXISTS (SELECT 1 FROM delivery_orders d WHERE d.bill_key = k.bill_key AND d.cancelled = 0 AND d.billed = 0) AS paid
   FROM delivery_keys k JOIN orders o ON o.order_id = k.root_order_id
@@ -69,6 +72,7 @@ interface KeyRow {
   trip_id: string;
   rider_said: 'cash' | 'already_paid' | null;
   bag: 'waiting' | 'here' | 'missing' | null;
+  phone_seen_at: number | null;
   token: number | null;
   business_date: string;
   paid: number;
@@ -95,6 +99,8 @@ export interface RiderCashRider {
   name: string;
   out_since: number | null;
   out_now: number;
+  /** 12r v0.10 RC-5: an OUT order's trip is on his phone, so its tap may still wait there */
+  phone_has_trip: boolean;
   deliveries: RiderCashDelivery[];
   /** `bag` 12r v0.9 RC-8: `waiting` = the counter must look for it (#18) before he settles */
   came_back: Array<{ order_id: string; trip_id: string; token_label: string; area_name: string; reason: string | null; bag: 'waiting' | 'here' | 'missing' | null }>;
@@ -115,7 +121,7 @@ function requireSettle(ctx: QueryCtx): void {
 /** Q2 body. 5 statements (fewer when a rider has no key). */
 export function riderCash(
   db: Database.Database,
-  ctx: Pick<QueryCtx, 'state' | 'directory' | 'now'> & { device_id: string },
+  ctx: Pick<QueryCtx, 'state' | 'directory' | 'now'> & { device_id: string; phones?: PhoneTrips },
   rider: string | null,
 ): { data: { riders: RiderCashRider[] }; meta: { truncated: boolean } } {
   const today = ctx.state.business_day?.business_date ?? null;
@@ -136,7 +142,7 @@ export function riderCash(
   const riderOf = (staff_id: string): RiderCashRider => {
     let r = byRider.get(staff_id);
     if (r === undefined) {
-      r = { staff_id, name: ctx.directory.get(staff_id)?.display_name ?? staff_id, out_since: null, out_now: 0, deliveries: [], came_back: [], floats: [], should_bring_minor: 0, short_today_minor: 0, receivables: [] };
+      r = { staff_id, name: ctx.directory.get(staff_id)?.display_name ?? staff_id, out_since: null, out_now: 0, phone_has_trip: false, deliveries: [], came_back: [], floats: [], should_bring_minor: 0, short_today_minor: 0, receivables: [] };
       byRider.set(staff_id, r);
     }
     return r;
@@ -173,6 +179,7 @@ export function riderCash(
     r.should_bring_minor += cash_due_minor;
     if (k.state === 'out') {
       r.out_now += 1;
+      if (ctx.phones?.has(k.rider_staff_id, k.trip_id, k.dispatched_at ?? 0, k.phone_seen_at) === true) r.phone_has_trip = true;
       if (k.dispatched_at !== null && (r.out_since === null || k.dispatched_at < r.out_since)) r.out_since = k.dispatched_at;
     }
   }
@@ -194,7 +201,7 @@ export function riderCash(
   return { data: { riders }, meta: { truncated } };
 }
 
-export function registerRiderCashQuery(app: FastifyInstance): void {
+export function registerRiderCashQuery(app: FastifyInstance, phones: PhoneTrips): void {
   queryRegistry(app).register(
     defineQuery({
       resource: 'rider-cash',
@@ -203,7 +210,7 @@ export function registerRiderCashQuery(app: FastifyInstance): void {
       querySchema: z.object({ rider_staff_id: z.string().min(1).max(64).optional() }).strict(),
       handle(ctx, q) {
         requireSettle(ctx);
-        return riderCash(ctx.db, { ...ctx, device_id: ctx.device?.device_id ?? '' }, q.rider_staff_id ?? null);
+        return riderCash(ctx.db, { ...ctx, device_id: ctx.device?.device_id ?? '', phones }, q.rider_staff_id ?? null);
       },
     }),
   );
