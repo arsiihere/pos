@@ -8,7 +8,6 @@
 .tf-form > .kh-note { margin-block-end: 6px; }
 .kh-card.tf-list { gap: 0; }
 .tf-list .kh-li { align-items: center; }
-.tf-list h2 + .kh-li { border-block-start: 0; }
 
 .tf-fld { display: flex; flex-direction: column; gap: 10px; padding: 16px 0; border-block-start: 1px solid var(--line); }
 .tf-form > .tf-fld:first-child, .tf-form > .kh-note + .tf-fld { border-block-start: 0; padding-block-start: 4px; }
@@ -71,3 +70,6 @@
 [lang="ur"] .kh-card.tf-sent > .tf-fld { gap: 6px; }
 @media (max-width: 700px) { .tf-tickrow > .btn, .tf-by .btn { padding-inline: 14px; } }
 .tf-slot:empty { display: none; }
+.tf-when { display: flex; align-items: center; gap: 10px; }
+.tf-when > .kh-in { flex: 1; min-inline-size: 0; }
+.tf-when > .kh-btns { flex: none; }

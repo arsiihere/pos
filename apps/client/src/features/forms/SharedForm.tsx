@@ -214,12 +214,14 @@ function Field({ f, day, of, saved, onLost, again }: { f: FormField; day: Props[
     );
   } else {
     const cur = x ?? NOTHING;
+    const beside = has === null && (f.type === 'date' || f.type === 'time');
     body = (
       <>
-        <FieldInput f={f} x={cur} off={busy} error={error} onChange={type} />
+        {/* picture 84: Save stands beside a date or a time, under everything else */}
+        <FieldInput f={f} x={cur} off={busy} error={error} onChange={type} beside={beside && saveRow(cur)} />
         {under}
         {noteOf(cur)}
-        {saveRow(cur)}
+        {!beside && saveRow(cur)}
       </>
     );
   }

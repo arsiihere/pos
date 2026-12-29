@@ -101,7 +101,7 @@ export const Wrong = ({ error }: { error: FieldError }) => (
 );
 
 /** the controls of a field that nobody has answered, or that is being changed; a tick only in an any-time form */
-export function FieldInput({ f, x, off, error, onChange, tickSub }: { f: FormField; x: Typed; off: boolean; error: FieldError | null; onChange: (x: Typed) => void; tickSub?: ReactNode }) {
+export function FieldInput({ f, x, off, error, onChange, tickSub, beside }: { f: FormField; x: Typed; off: boolean; error: FieldError | null; onChange: (x: Typed) => void; tickSub?: ReactNode; /** a button beside a date or a time */ beside?: ReactNode }) {
   const name = useId();
   const bad = error !== null && error !== 'note' && error !== 'note_long';
   const box = (type: 'text' | 'date' | 'time') => (
@@ -117,7 +117,13 @@ export function FieldInput({ f, x, off, error, onChange, tickSub }: { f: FormFie
       {f.type === 'tick' ? <TickBox f={f} on={x.tick} off={off} bad={bad} labelled={name} onTap={() => onChange({ ...x, tick: !x.tick })} sub={tickSub} /> : <FieldHead f={f} name={name} />}
       {f.type === 'number' && <NumberBox f={f} v={x.v} bad={bad} off={off} labelledBy={name} onChange={(v) => onChange({ ...x, v })} />}
       {f.type === 'choice' && <Ops f={f} ids={x.ids} bad={bad} off={off} labelledBy={name} onPick={pick} />}
-      {(f.type === 'text' || f.type === 'date' || f.type === 'time') && box(f.type)}
+      {f.type === 'text' && box(f.type)}
+      {(f.type === 'date' || f.type === 'time') && (
+        <div className="tf-when">
+          {box(f.type)}
+          {beside}
+        </div>
+      )}
       {bad && <Wrong error={error} />}
     </>
   );
