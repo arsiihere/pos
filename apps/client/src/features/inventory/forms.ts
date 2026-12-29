@@ -3,6 +3,7 @@ import { t, type MessageKey } from '../../i18n';
 import { parseRupees } from '../owner/money';
 import { amountOf, billView, goodOf, isOut, rupees, type BillItem, type Goods } from './bill';
 import type { Line, MoveForm, OpenForm, PriceForm, ReceiveForm, Settle, UndoForm } from './draft';
+import { unwritten } from './order-goods';
 import type { PickItem } from './parts';
 import { fillLine, itemText, lastPrice, parseQty, qtyText, readQty } from './qty';
 
@@ -181,6 +182,9 @@ const sure = (confirm: ReadonlySet<string>) => confirm.has('same') && { confirm_
 /** ⚠️ 14 v0.3 P-19: a new delivery with its supplier. A name that is typed and not picked is not dropped unseen. */
 export function buildReceive(f: ReceiveForm, items: readonly FormItem[], confirm: ReadonlySet<string>): Built<GoodsBody & SupplierPart> {
   if (f.supplier_id === undefined && f.supplier.trim() !== '') return noSupplier();
+  // ⚠️ 15 v0.3 O-18a: of the picked orders every item is written, or it did not come
+  const at = unwritten(f);
+  if (at >= 0) return { ok: false, error: fillLine(t('po.recv.empty'), { name: items.find((x) => x.stock_item_id === f.lines[at]!.stock_item_id)?.name ?? '' }), at: `qty.${at}` };
   const g = buildGoods(f, items, confirm);
   if (!g.ok || f.supplier_id === undefined) return g;
   const settle = settleOf(f, settleChoices(f, items));

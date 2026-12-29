@@ -46,16 +46,21 @@ const known = (o: ItemOrdered, items: readonly FormItem[]): FormItem | undefined
 /** O-25: switched off, or counted in another unit now: only the order can close it */
 export const offItems = (f: ForOrders, items: readonly FormItem[]): ItemOrdered[] => orderedItems(f.orders ?? []).filter((o) => o.rest > 0 && known(o, items) === undefined);
 
-/** O-18: the orders are picked. `fill` = their rests become the rows; else what is typed stays alone (O-23 "Yes, order 41") */
-export function withOrders(f: ReceiveForm, orders: PickedOrder[], items: readonly FormItem[], unitFor: (id: string) => string, fill = true): ReceiveForm {
-  const typed = f.lines.filter((l) => !isBlank(l));
+/**
+ * O-18: the orders are picked. `rows`: 'write' = each item stands with an empty quantity (O-18a, unless the branch says
+ * otherwise), 'filled' = its rest stands in it, 'none' = what is typed stays alone (O-23 "Yes, order 41")
+ */
+export function withOrders(f: ReceiveForm, orders: PickedOrder[], items: readonly FormItem[], unitFor: (id: string) => string, rows: 'write' | 'filled' | 'none' = 'write'): ReceiveForm {
+  // what is written already hides nothing any more
+  const typed = f.lines.filter((l) => !isBlank(l)).map((l) => (l.qty.trim() === '' ? l : { ...l, seen: true as const }));
   const had = new Set(orderedItems(f.orders ?? []).map((o) => o.stock_item_id));
-  const add = !fill
+  const add = rows === 'none'
     ? []
     : orderedItems(orders).flatMap((o): Line[] => {
         const item = known(o, items);
         if (item === undefined || o.rest === 0 || had.has(o.stock_item_id) || typed.some((l) => l.stock_item_id === o.stock_item_id)) return [];
-        return [{ ...EMPTY_LINE, stock_item_id: o.stock_item_id, ...inUnit(o.rest, item, unitFor(o.stock_item_id)) }];
+        const at = { ...EMPTY_LINE, stock_item_id: o.stock_item_id, ...inUnit(o.rest, item, unitFor(o.stock_item_id)) };
+        return [rows === 'filled' ? { ...at, seen: true as const } : { ...at, qty: '', unit: unitFor(o.stock_item_id) || item.stock_unit }];
       });
   const lines = [...typed, ...add].slice(0, CHUNK);
   return { ...f, orders, separate: undefined, lines: lines.length < CHUNK ? [...lines, EMPTY_LINE] : lines };
@@ -90,21 +95,32 @@ export interface Left {
   of: number;
   qty: number;
 }
-/** O-24: what stays open once this is saved; null = a number is still missing */
+/** O-18a: an item of the picked orders with nothing said yet: the row to write in */
+export const unwritten = (f: ReceiveForm): number => {
+  const of = new Set(orderedItems(f.orders ?? []).map((o) => o.stock_item_id));
+  return f.lines.findIndex((l) => of.has(l.stock_item_id) && l.absent !== true && l.qty.trim() === '');
+};
+/** O-24: what stays open once this is saved, of the items with a number that was left (O-18a: the others would tell it); null = none has one */
 export function leftOf(f: ReceiveForm, items: readonly FormItem[]): { orders: Array<{ order: PickedOrder; line_ids: string[] }>; items: Left[] } | null {
   const orders = f.orders ?? [];
   if (orders.length === 0) return { orders: [], items: [] };
   const goods: Array<{ stock_item_id: string; qty: number }> = [];
+  const unknown = new Set<string>();
   for (const l of f.lines) {
-    if (l.stock_item_id === '' || isOut(l)) continue;
+    if (l.stock_item_id === '') continue;
+    if (l.absent !== true && l.seen !== true) unknown.add(l.stock_item_id);
+    else if (isOut(l)) continue;
+    if (unknown.has(l.stock_item_id)) continue;
     const qty = goodStock(l, items.find((x) => x.stock_item_id === l.stock_item_id));
-    if (qty === null) return null;
-    goods.push({ stock_item_id: l.stock_item_id, qty });
+    if (qty === null) unknown.add(l.stock_item_id);
+    else goods.push({ stock_item_id: l.stock_item_id, qty });
   }
+  if (orderedItems(orders).every((o) => unknown.has(o.stock_item_id))) return null;
   const got = fillOrders(orders, goods).flat();
   const left = new Map<string, Left>();
   const open = orders.flatMap((order) => {
     const line_ids = order.lines.flatMap((l) => {
+      if (unknown.has(l.stock_item_id)) return [];
       const qty = got.reduce((n, x) => (x.order_id === order.order_id && x.order_line_id === l.order_line_id ? n + x.qty : n), 0);
       const arrived = l.arrived + qty;
       // goods open a closed line again (R24); one that nobody touched stays closed

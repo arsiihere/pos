@@ -22,6 +22,8 @@ export interface Line {
   bad?: { qty: string; charged: boolean } | undefined;
   /** ⚠️ 15 v0.3 O-18: ordered, and it did not come */
   absent?: true | undefined;
+  /** ⚠️ 15 v0.3 O-18a: its number was written and its box left: only then the ordered weight is shown */
+  seen?: true | undefined;
   /** ⚠️ 08 v1.4.4 S1a-4: text typed in the item's search and not picked yet */
   search?: string;
 }

@@ -3,7 +3,7 @@ import { order } from '../purchase/test-fixtures';
 import { billView, boxesOf, goodOf, goodsOfReceipt, isOut } from './bill';
 import type { Line, PickedOrder, ReceiveForm, UndoForm } from './draft';
 import { buildReceive, buildReplacement, type FormItem } from './forms';
-import { atOrderRates, chargedStock, differenceOf, goodStock, leftOf, offItems, orderedItems, pickedOf, restDay, withOrders } from './order-goods';
+import { atOrderRates, chargedStock, differenceOf, goodStock, leftOf, offItems, orderedItems, pickedOf, restDay, unwritten, withOrders } from './order-goods';
 import { lastTime, receipt, receiptLine } from './test-fixtures';
 
 // 15 v0.3 §3.4 (O-18 – O-27, O-29): goods against orders, without a screen. Every name and amount is invented.
@@ -13,9 +13,9 @@ const thing = (stock_item_id: string, name: string, over: Partial<FormItem> = {}
 const ITEMS = [thing('CH', 'Chicken', { last_delivery: lastTime(1_600, 1_000) }), thing('TI', 'Tissue', { stock_unit: 'piece', units: [{ unit_name: 'piece', num: '1', den: '1' }, { unit_name: 'dozen', num: '12', den: '1' }] }), thing('SA', 'Salt')];
 const FORM: ReceiveForm = { kind: 'receive', supplier: 'Karim Traders', supplier_id: 'KT', lines: [{ stock_item_id: '', unit: '', qty: '', pieces: '', price: '' }], total: '', day: null } as ReceiveForm;
 const unit = (id: string): string => (id === 'TI' ? 'piece' : 'kg');
-const row = (over: Partial<Line> = {}): Line => ({ stock_item_id: 'CH', unit: 'kg', qty: '12', pieces: '', price: '', ...over });
+const row = (over: Partial<Line> = {}): Line => ({ stock_item_id: 'CH', unit: 'kg', qty: '12', pieces: '', price: '', seen: true, ...over });
 const picked = (no: number, over: Parameters<typeof order>[1] = {}): PickedOrder => pickedOf(order(no, over));
-const form = (orders: PickedOrder[], over: Partial<ReceiveForm> = {}): ReceiveForm => ({ ...withOrders(FORM, orders, ITEMS, unit), ...over });
+const form = (orders: PickedOrder[], over: Partial<ReceiveForm> = {}): ReceiveForm => ({ ...withOrders(FORM, orders, ITEMS, unit, 'filled'), ...over });
 const real = (f: ReceiveForm): Line[] => f.lines.filter((l) => l.stock_item_id !== '');
 const sent = (f: ReceiveForm, confirm: ReadonlySet<string> = new Set()) => {
   const b = buildReceive(f, ITEMS, confirm);
@@ -26,7 +26,7 @@ const sent = (f: ReceiveForm, confirm: ReadonlySet<string> = new Set()) => {
 describe('[15 O-18] the picked orders fill the form', () => {
   it('each rest in the usual unit, or in the stock unit when that one cannot hold it', () => {
     expect(real(form([picked(41)]))).toMatchObject([{ stock_item_id: 'CH', qty: '12', unit: 'kg' }, { stock_item_id: 'TI', qty: '20', unit: 'piece' }]);
-    const f = withOrders(FORM, [picked(41)], ITEMS, (id) => (id === 'TI' ? 'dozen' : 'kg'));
+    const f = withOrders(FORM, [picked(41)], ITEMS, (id) => (id === 'TI' ? 'dozen' : 'kg'), 'filled');
     expect(real(f)[1]).toMatchObject({ qty: '20', unit: 'piece' });
   });
   it('two orders of one item are one row; what came before is not filled again', () => {
@@ -39,7 +39,7 @@ describe('[15 O-18] the picked orders fill the form', () => {
   it('what is typed stays, and answering "yes" adds no row', () => {
     const typed: ReceiveForm = { ...FORM, lines: [row({ qty: '11' })] };
     expect(real(withOrders(typed, [picked(41)], ITEMS, unit))).toMatchObject([{ stock_item_id: 'CH', qty: '11' }, { stock_item_id: 'TI' }]);
-    expect(real(withOrders(typed, [picked(41)], ITEMS, unit, false))).toMatchObject([{ stock_item_id: 'CH', qty: '11' }]);
+    expect(real(withOrders(typed, [picked(41)], ITEMS, unit, 'none'))).toMatchObject([{ stock_item_id: 'CH', qty: '11' }]);
   });
   it('[O-25] a switched-off item, or one in another unit now, is no row but is named', () => {
     const f = withOrders(FORM, [picked(41)], [ITEMS[0]!], unit);
@@ -56,6 +56,30 @@ describe('[15 O-18] the picked orders fill the form', () => {
     expect(sent(f).lines[0]).not.toHaveProperty('price_total_minor');
     const b = buildReceive({ ...f, total: '20,400' }, items, new Set());
     expect(b.ok && b.payload.lines[0]).toMatchObject({ price_total_minor: '2040000' });
+  });
+});
+
+describe('[15 O-18a, T-10a] the receiver writes the weight', () => {
+  const blind = (over: Partial<ReceiveForm> = {}): ReceiveForm => ({ ...withOrders(FORM, [picked(41)], ITEMS, unit), ...over });
+  const write = (f: ReceiveForm, id: string, over: Partial<Line>): ReceiveForm => ({ ...f, lines: f.lines.map((l) => (l.stock_item_id === id ? { ...l, ...over } : l)) });
+  it('each item stands with an empty box in its usual unit', () => {
+    expect(real(blind())).toEqual([row({ qty: '', seen: undefined }), row({ stock_item_id: 'TI', unit: 'piece', qty: '', seen: undefined })]);
+    expect(leftOf(blind(), ITEMS)).toBeNull();
+  });
+  it('nothing is told while a number is typed; once its box is left, only of that item', () => {
+    expect(leftOf(write(blind(), 'CH', { qty: '1' }), ITEMS)).toBeNull();
+    expect(leftOf(write(blind(), 'CH', { qty: '11', seen: true }), ITEMS)).toMatchObject({ orders: [{ line_ids: ['O41-1'] }], items: [{ name: 'Chicken', qty: 1_000 }] });
+    expect(leftOf(write(blind(), 'TI', { absent: true }), ITEMS)!.items).toMatchObject([{ name: 'Tissue', qty: 20 }]);
+  });
+  it('an empty box is refused by name, until it is written or did not come', () => {
+    const f = write(blind(), 'CH', { qty: '11' });
+    expect(unwritten(f)).toBe(1);
+    expect(buildReceive(f, ITEMS, new Set())).toEqual({ ok: false, error: 'Tissue: write what came, or tap “Did not come”.', at: 'qty.1' });
+    expect(sent(write(f, 'TI', { absent: true })).lines).toMatchObject([{ stock_item_id: 'CH', qty_num: 11 }]);
+  });
+  it('a second order adds no box for an item that has one, and what is written stays', () => {
+    const f = withOrders(write(blind(), 'CH', { qty: '15' }), [picked(41), picked(42)], ITEMS, unit);
+    expect(real(f)).toMatchObject([{ stock_item_id: 'CH', qty: '15', seen: true }, { stock_item_id: 'TI', qty: '' }]);
   });
 });
 
