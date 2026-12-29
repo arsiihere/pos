@@ -3,7 +3,11 @@
 import type { ReceiveGoodsPayload, SendPurchaseOrderPayload } from '@pos/events';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { resetFiscalAdapters } from '../../src/billing/fiscal/port';
+import { foldOwnerDay } from '@pos/domain';
+import { OwnerDaySchemaV1 } from '@pos/events';
 import { buyingReader } from '../../src/owner-view/buying';
+import { readOwnerInputs } from '../../src/owner-view/inputs';
+import { stockReader } from '../../src/owner-view/stock';
 import { addDays } from '../../src/purchase/today';
 import { branchConfig, currentConfigEntry, swapBranchConfig } from '../../src/sync/branch-config-holder';
 import { post, STAFF, type Reply } from '../billing/fixtures';
@@ -157,4 +161,29 @@ it('[O-38, T-29] 3 statements whatever there is, none while nothing happened; it
   expect(seq()).toBe(before);
   expect(reader({ prepare: () => { throw new Error('x'); } } as never, branchConfig()!, today())).toBeUndefined();
   expect(warn).toHaveBeenCalled();
+});
+
+describe('[15 v0.4 T-26, O-38] in the document of the day', () => {
+  const doc = async (business_day_id: string, buying = buyingReader({ warn } as never), stock = stockReader({ warn } as never)) => {
+    const { deps, clock } = kit.hub;
+    const r = await readOwnerInputs(deps.ownerReadDb, branchConfig()!, business_day_id, { now: clock.branchNow(), utc_offset_ms: 0, buying, stock, day: deps.state.get().business_day });
+    return OwnerDaySchemaV1.parse(JSON.parse(JSON.stringify(foldOwnerDay(r!.inputs))));
+  };
+  const newest = () => db().prepare("SELECT event_id FROM events WHERE event_type = 'BusinessDayOpened' ORDER BY seq DESC LIMIT 1").pluck().get() as string;
+
+  it('the newest day carries both, ids and numbers only; an older one none; one that could not be read leaves the day\'s money', async () => {
+    await goods('A', [kg(6, 10_500)]);
+    await goods('B', [kg(2, 4_000)]);
+    const was = newest();
+    const d = await doc(was);
+    expect(d.buying!.items).toHaveLength(1);
+    expect(d.stock!.items.map((i) => i.stock_item_id)).toContain(SX.beef);
+    expect(JSON.stringify([d.buying, d.stock])).not.toMatch(/Supplier |"name"|phone/);
+    const none = await doc(was, () => undefined, async () => undefined);
+    expect(none).toEqual({ ...d, buying: undefined, stock: undefined });
+    await nextDay();
+    expect(await doc(was)).not.toHaveProperty('buying');
+    expect(await doc(was)).not.toHaveProperty('stock');
+    expect(await doc(newest())).toHaveProperty('stock');
+  });
 });

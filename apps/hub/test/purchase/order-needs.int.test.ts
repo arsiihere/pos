@@ -1,5 +1,6 @@
 // 15 v0.3 §3.2, O-12, §6 (tests T-2, T-3): `order-needs`. Every name and number is invented. The hub's clock and the days are
 // driven by hand (Karachi time): Monday 22 and Tuesday 23 December 2025 are "last week".
+import type { OwnerStock } from '@pos/domain';
 import type { BranchConfig, OrderNeedsResponse, PosEvent } from '@pos/events';
 import { payloadSchema } from '@pos/events';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -11,6 +12,7 @@ import { startSheetKit, STORE, type SheetKit } from '../inventory/fixtures/sheet
 import { statementCounter } from '../helpers/statement-counter';
 import { keptDays } from '../../src/purchase/queries/order-needs';
 import { theoreticalUsage } from '../../src/inventory/usage';
+import { stockReader } from '../../src/owner-view/stock';
 import { append, openDay } from '../voids/fixtures';
 
 let kit: SheetKit | undefined;
@@ -26,7 +28,8 @@ afterEach(async () => {
 
 type U = 'g' | 'ml' | 'piece';
 type Line = [id: string, qty: number, unit?: U];
-const stock = (id: string, kind: 'ingredient' | 'packet' | 'prepared', stock_unit: U = 'g', more: Record<string, unknown> = {}) => ({ stock_item_id: id, kind, name: id, code: null, stock_unit, cost_category: 'food', is_a_item: true, ...more });
+const stock_ = (id: string, kind: 'ingredient' | 'packet' | 'prepared', stock_unit: U = 'g', more: Record<string, unknown> = {}) => ({ stock_item_id: id, kind, name: id, code: null, stock_unit, cost_category: 'food', is_a_item: true, ...more });
+const stockOf = (id: string) => stock_(id, 'ingredient');
 const price = (id: string, stock_unit: U = 'g') => ({ price_id: `P-${id}`, stock_item_id: id, branch_id: null, kind: 'manual', unit_name: stock_unit, stock_unit, price_minor: '100000', stock_qty_num: '1000', stock_qty_den: '1', created_at: 1, valid_until_at: null });
 const recipe = (owner_type: string, owner_id: string, l: Line[], more: Record<string, unknown> = {}) => ({
   recipe_version_id: `R-${owner_id}`, status: 'published', owner_type, owner_id, basis: 'per_unit', base_qty: null, measure_unit: null, recipe_archived: false, batch_yield_qty: null, batch_stock_unit: null, misc_allowance_bp: 0, published_at: 1,
@@ -35,7 +38,7 @@ const recipe = (owner_type: string, owner_id: string, l: Line[], more: Record<st
 });
 /** 1 000 g SAUCE from 2 000 g MEAT; the naan: 100 g MEAT + 100 g SAUCE, so 300 g of raw MEAT a plate. */
 const kitchen = () => ({
-  items: [stock('MEAT', 'ingredient'), stock('SAUCE', 'prepared'), stock('CUPS', 'ingredient', 'piece', { is_a_item: false, count_weekday: 1 })],
+  items: [stock_('MEAT', 'ingredient'), stock_('SAUCE', 'prepared'), stock_('CUPS', 'ingredient', 'piece', { is_a_item: false, count_weekday: 1 })],
   units: [],
   prices: [price('MEAT'), price('CUPS', 'piece')],
   yields: [],
@@ -115,8 +118,25 @@ async function needs(until?: string, who: Who = store()): Promise<OrderNeedsResp
   // §6: what is kept of the days that are over never says anything else than working all of it out again
   keptDays.delete(kit!.hub.deps.db);
   expect((await get(until, who)).body.data).toEqual(r.body.data);
+  // [15 T-24, O-44] the owner's stock says the same "there now", read day by day on the owner's own connection
+  const owner = await stock();
+  for (const i of r.body.data.items) {
+    const s = owner.items.find((x) => x.stock_item_id === i.stock_item_id)!;
+    if (i.there !== null) expect(s).toMatchObject(i.there.qty < 0 ? { there: null, why: 'below' } : { there: i.there.qty });
+    else if (i.why_not !== 'used_not_known') expect(s).toMatchObject({ there: null, why: i.why_not });
+  }
   return r.body.data;
 }
+const warned: unknown[] = [];
+const owners = () => stockReader({ warn: (x: unknown) => void warned.push(x) } as never);
+/** a new reader each time: nothing kept, unless one is given */
+async function stock(read = owners()): Promise<OwnerStock> {
+  const { deps, clock } = kit!.hub;
+  const s = await read(deps.ownerReadDb, branchConfig()!, deps.state.get().business_day, clock.branchNow());
+  expect(warned).toEqual([]);
+  return s!;
+}
+const held = (s: OwnerStock, id = 'MEAT') => s.items.find((i) => i.stock_item_id === id)!;
 /** without forgetting: the next read answers from what this one kept */
 const warm = async (until?: string) => void expect((await get(until)).status).toBe(200);
 const item = (d: OrderNeedsResponse, id: string) => d.items.find((i) => i.stock_item_id === id)!;
@@ -327,7 +347,7 @@ describe('[15 T-2, O-6] what is there now', () => {
   it('a transfer in counts as goods that came; a bill for goods already in the count does not, for a weekly item too', async () => {
     const inv: Kitchen = kitchen();
     inv.recipes[1] = recipe('menu_item', FX.naan, [['MEAT', 100], ['SAUCE', 100], ['CUPS', 1, 'piece']]);
-    inv.items[0] = stock('MEAT', 'packet'); // only a packet is transferred (08 S8)
+    inv.items[0] = stock_('MEAT', 'packet'); // only a packet is transferred (08 S8)
     await start({ inventory: inv });
     open('2025-12-28T12:00:00');
     const sunday = day;
@@ -396,7 +416,7 @@ describe('[15 T-2, O-6] what is there now', () => {
 describe('[15 O-6, QA P8A-01] a dish bought for has a gap in its recipe', () => {
   it('what it uses is needed in an amount nobody knows, through prepared goods too; a dish not bought for says nothing', async () => {
     const inv: Kitchen = kitchen();
-    inv.items.push(stock('HONEY', 'ingredient'), stock('GINGER', 'ingredient'));
+    inv.items.push(stock_('HONEY', 'ingredient'), stock_('GINGER', 'ingredient'));
     inv.recipes.push(recipe('menu_item', FX.ready, [['SAUCE', 10], ['HONEY', 5], ['GONE', 5]]), recipe('menu_item', KX.karahiG, [['GINGER', 5], ['GONE', 5]], { basis: 'per_measure', base_qty: 1_000, measure_unit: 'g' }));
     await start({ inventory: inv });
     past('2025-12-23', [['20:00', 8, FX.ready], ['20:10', 10]]);
@@ -477,5 +497,126 @@ describe('[15 O-1, O-3, O-7, O-12] orders, suppliers and limits', () => {
     expect((await get('2025-12-29')).body.error).toMatchObject({ code: 'VALIDATION_FAILED' });
     expect((await get(undefined, as(kit!.cashier))).body.error).toMatchObject({ code: 'PERMISSION_DENIED' });
     expect(branchConfig()).not.toBeNull();
+  });
+});
+
+describe('[15 v0.4 T-24, O-44, O-46] the owner\'s stock', () => {
+  /** `days` closed days before 29 December, one naan (300 g MEAT) more each day than `quantity` says */
+  async function weeks(days: number, quantity = 10, o?: Parameters<typeof start>[0]): Promise<void> {
+    await start(o);
+    for (let d = days; d >= 1; d -= 1) past(new Date(Date.UTC(2025, 11, 29 - d)).toISOString().slice(0, 10), [['13:00', quantity]]);
+    open('2025-12-29T12:00:00');
+    at('2025-12-29T16:00:00');
+  }
+
+  it('what the dishes used on the sale days: 6 and 7 of them; today is not one; a day without a sale and one older than 14 dates are not', async () => {
+    await weeks(6);
+    sell(50);
+    expect(held(await stock())).toEqual({ stock_item_id: 'MEAT', stock_unit: 'g', there: null, why: 'never', counted: null, used: 6 * 3_000, sale_days: 6 });
+    closeDay();
+    past('2025-12-30', []);
+    open('2025-12-31T12:00:00');
+    expect(held(await stock())).toMatchObject({ used: 6 * 3_000 + 50 * 300, sale_days: 7 });
+    closeDay();
+    open('2026-01-08T12:00:00');
+    // 25 December to 7 January: four of the ten a day, and the 50
+    expect(held(await stock())).toMatchObject({ used: 4 * 3_000 + 50 * 300, sale_days: 5 });
+  });
+
+  it('two days of one date are one sale day', async () => {
+    await start();
+    past('2025-12-27', [['13:00', 10]]);
+    past('2025-12-27', [['20:00', 5]], '19:00');
+    open('2025-12-29T12:00:00');
+    expect(held(await stock())).toMatchObject({ used: 15 * 300, sale_days: 1 });
+  });
+
+  it('an item\'s days begin with the first one that used it; one no dish used has them all; the figure is of all days, rounded up once', async () => {
+    const k = kitchen();
+    k.items.push(stockOf('RICE'), stockOf('SALT'));
+    k.recipes.push(recipe('menu_item', FX.ready, [['RICE', 1]]), recipe('menu_item', FX.optionItem, [['SALT', 5]]));
+    await start({ inventory: k as unknown as Kitchen });
+    past('2025-12-25', [['13:00', 1]]);
+    past('2025-12-26', [['13:00', 1]]);
+    past('2025-12-27', [['13:00', 1], ['14:00', 3, FX.ready]]);
+    past('2025-12-28', [['13:00', 1]]);
+    open('2025-12-29T12:00:00');
+    const s = await stock();
+    expect(held(s)).toMatchObject({ used: 1_200, sale_days: 4 });
+    expect(held(s, 'RICE')).toMatchObject({ used: 3, sale_days: 2 });
+    expect(held(s, 'SALT')).toMatchObject({ used: 0, sale_days: 4 });
+    expect(held(s, 'CUPS')).toMatchObject({ used: null });
+  });
+
+  it('an item no recipe uses: its count and what came, less what was thrown away, the same that night and the next noon', async () => {
+    await weeks(1);
+    await count({ CUPS: 5 });
+    await receive('CUPS', 40);
+    await waste('CUPS', 15, 'raw');
+    expect(held(await stock(), 'CUPS')).toEqual({ stock_item_id: 'CUPS', stock_unit: 'piece', there: 30, counted: '2025-12-29', used: null, sale_days: 1 });
+    closeDay();
+    open('2025-12-30T12:00:00');
+    expect(held(await stock(), 'CUPS')).toMatchObject({ there: 30, counted: '2025-12-29', used: null });
+    closeDay();
+    open('2026-01-13T12:00:00');
+    expect(held(await stock(), 'CUPS')).toMatchObject({ there: null, why: 'old', counted: null });
+  });
+
+  it('less than nothing is no figure; it says the day of the count', async () => {
+    await weeks(1);
+    await count({ MEAT: 1_000 });
+    sell(10);
+    expect(held(await stock())).toMatchObject({ there: null, why: 'below', counted: '2025-12-29' });
+  });
+
+  it('dishes without a whole recipe are counted once each, and what one with a gap uses is "more"', async () => {
+    const k = kitchen();
+    k.recipes.push(recipe('menu_item', FX.ready, [['MEAT', 50], ['GONE', 10]]));
+    await start({ inventory: k as unknown as Kitchen });
+    past('2025-12-27', [['13:00', 2], ['14:00', 1, FX.ready], ['15:00', 1, FX.optionItem]]);
+    past('2025-12-28', [['13:00', 2], ['14:00', 1, FX.ready]]);
+    open('2025-12-29T12:00:00');
+    const s = await stock();
+    expect(s.dishes_left_out).toBe(2);
+    expect(held(s)).toMatchObject({ used: 1_200, more_used: true });
+    expect(held(s, 'CUPS')).not.toHaveProperty('more_used');
+  });
+
+  it('worked out once an hour; at once after a count, a delivery, its undo, a new day, a new config', async () => {
+    await weeks(2);
+    const read = owners();
+    const first = await stock(read);
+    sell(3);
+    at('2025-12-29T16:59:59');
+    expect(await stock(read)).toBe(first);
+    at('2025-12-29T17:00:00');
+    const second = await stock(read);
+    expect(second.at).toBe(first.at + 3_600_000);
+    await count({ MEAT: 9_000 });
+    const third = await stock(read);
+    expect(held(third)).toMatchObject({ there: 9_000 });
+    await receive('MEAT', 4_000);
+    expect(held(await stock(read))).toMatchObject({ there: 13_000 });
+    ok(await post(kit!.hub, store(), 'reverse-inventory-entry', 'ReverseInventoryEntry', { event_id: lastReceipt(), note: 'x' }, cid()));
+    expect(held(await stock(read))).toMatchObject({ there: 9_000 });
+    const before = await stock(read);
+    publish();
+    expect(await stock(read)).not.toBe(before);
+    closeDay();
+    open('2025-12-30T12:00:00');
+    expect(held(await stock(read))).toMatchObject({ sale_days: 3 });
+  });
+
+  it('writes nothing; no inventory: no answer; one that throws is a warning', async () => {
+    await weeks(2);
+    const { deps, clock } = kit!.hub;
+    const events = () => deps.db.prepare('SELECT COUNT(*) FROM events').pluck().get();
+    const was = events();
+    await stock();
+    expect(events()).toBe(was);
+    expect(await owners()(deps.ownerReadDb, { ...branchConfig()!, inventory: undefined }, null, clock.branchNow())).toBeUndefined();
+    const said: unknown[] = [];
+    expect(await stockReader({ warn: (x: unknown) => void said.push(x) } as never)({ prepare: () => { throw new Error('gone'); } } as never, branchConfig()!, null, clock.branchNow())).toBeUndefined();
+    expect(said).toHaveLength(1);
   });
 });
