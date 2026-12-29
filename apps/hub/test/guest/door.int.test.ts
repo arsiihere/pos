@@ -428,6 +428,17 @@ describe('02q V-9b, C-1: once a second', () => {
     expect(visitRow()[0]).toMatchObject({ state: 'SEATED' });
   });
 
+  it('an ended visit leaves the memory; its phone still brings its own lines back within 15 minutes (V-1b)', async () => {
+    const { token } = await enter('Ali');
+    await add(token);
+    append(draft('table', 'TableOpened', 'T2', { table_id: 'T2', seating_id: 'SEAT', holder_staff_id: 'S_MGR', party_size: 2 }));
+    await new Promise(setImmediate); // the end of a visit is told right after the commit
+    service.tick();
+    expect(service.carts.size()).toBe(0);
+    const back = await call('POST', '/g/v1/join', { ip: '10.0.8.1', body: { code: CODE.T1, token } });
+    expect(back.data.view.cart.lines).toMatchObject([{ name: 'Naan', quantity: 1 }]);
+  });
+
   it('the cart is on the disk within a second, and at a stop of the hub', async () => {
     const { token } = await enter('Ali');
     await add(token);

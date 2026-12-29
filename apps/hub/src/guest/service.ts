@@ -93,6 +93,8 @@ type ServiceDeps = Pick<HubDeps, 'db' | 'writer' | 'clock' | 'ids' | 'secrets' |
 export class GuestService {
   readonly carts: GuestCarts;
   private readonly live = new Map<string, Live>();
+  /** ended visits whose carts leave the memory at the next flush */
+  private readonly over = new Set<string>();
   private menuCache: { config: BranchConfig; date: string; etag: string; menu: GuestMenu } | null = null;
   private availability: { version: number; json: string; map: Map<string, Why>; day_open: boolean } | null = null;
   private stale = true;
@@ -421,12 +423,14 @@ export class GuestService {
   private visitsEnded(changes: readonly VisitChange[]): void {
     for (const { visit_id } of changes) {
       const visit = visitById(this.deps.db, visit_id);
-      const live = this.live.get(visit_id);
-      if (visit === undefined || live === undefined) continue;
-      if (live.timer !== null) clearTimeout(live.timer);
-      this.live.delete(visit_id);
+      if (visit === undefined) continue;
+      this.over.add(visit_id);
       const ended = this.endedOf(visit);
       if (ended.bill_until !== null) this.carts.drop(visit_id); // V-10a: paid → dropped; unpaid → kept for V-1b
+      const live = this.live.get(visit_id);
+      if (live === undefined) continue;
+      if (live.timer !== null) clearTimeout(live.timer);
+      this.live.delete(visit_id);
       for (const list of live.streams.values())
         for (const s of [...list]) {
           s.send('ended', ended);
@@ -487,8 +491,9 @@ export class GuestService {
 
   /** C-1: all changed carts in one transaction. */
   flushCarts(): void {
-    if (!this.carts.hasChanges()) return;
-    this.deps.writer.run((tx) => this.carts.flush(tx.db, tx.clock.branchNow()));
+    if (this.carts.hasChanges()) this.deps.writer.run((tx) => this.carts.flush(tx.db, tx.clock.branchNow()));
+    for (const visit_id of this.over) this.carts.forget(visit_id);
+    this.over.clear();
   }
 
   private currentAvailability(): NonNullable<GuestService['availability']> {

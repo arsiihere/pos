@@ -213,6 +213,11 @@ export class GuestCarts {
     return n;
   }
 
+  /** carts in the memory */
+  size(): number {
+    return this.carts.size;
+  }
+
   hasChanges(): boolean {
     for (const cart of this.carts.values()) if (cart.dirty) return true;
     return false;
