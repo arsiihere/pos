@@ -1,10 +1,11 @@
-import { MENU_PHOTO_MAX_BYTES, MenuPhotoBody } from '@pos/events';
+import { MENU_PHOTO_MAX_BYTES, MENU_VIDEO_MAX_BYTES, MenuPhotoBody } from '@pos/events';
 import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { t } from '../../../i18n';
 import { button, click, fail, fakeApi, flush, mount, ok, type Call, type Mounted } from '../test-api';
 import { base64Of, fitted, smallEnough } from './photo';
 import { PhotoField } from './PhotoField';
+import { VideoField } from './VideoField';
 
 // 02q §5.4 (B-17): the owner's photo of a dish.
 describe('making it small', () => {
@@ -78,5 +79,56 @@ describe('the field', () => {
     m = mount();
     await render({ readOnly: true });
     expect(m.container.querySelector('input')).toBeNull();
+  });
+});
+
+describe('02q B-32: the video', () => {
+  let m: Mounted;
+  beforeEach(() => {
+    sessionStorage.setItem('owner_access_token', 'A1');
+    m = mount();
+  });
+  afterEach(() => {
+    m.unmount();
+    sessionStorage.clear();
+  });
+  const render = async (answer: (c: Call) => Response) => {
+    const { api, calls } = fakeApi((c) => (c.method === 'GET' ? ok({ video: null }) : answer(c)));
+    await m.render(<VideoField api={api} targetId="I1" readOnly={false} />);
+    await flush();
+    return calls;
+  };
+  const choose = async (size = 3) => {
+    const input = m.container.querySelector<HTMLInputElement>('input[type="file"]')!;
+    const file = new File(['mp4'], 'karahi.mov', { type: 'video/quicktime' });
+    Object.defineProperty(file, 'size', { value: size });
+    Object.defineProperty(input, 'files', { value: [file], configurable: true });
+    await act(async () => void input.dispatchEvent(new Event('change', { bubbles: true })));
+    await flush();
+  };
+  const alert = () => m.container.querySelector('[role="alert"]')?.textContent;
+
+  it('sent as the file it is; how long and how big it is stands there; taken away again', async () => {
+    const calls = await render((c) => ok({ video: c.method === 'PUT' ? { sha256: 'a', bytes: 3 * 1024 * 1024, seconds: 9 } : null }));
+    expect(m.container.textContent).toContain(t('video.none'));
+    await choose();
+    const put = calls.find((c) => c.method === 'PUT')!;
+    expect([put.url.endsWith('/v1/admin/menu-videos/I1'), (put.body as Blob).type]).toEqual([true, 'video/mp4']);
+    expect(m.container.textContent).toContain('9 seconds, 3.0 MB');
+    expect(m.container.textContent).toContain(t('video.help_big'));
+    await click(button(m.container, t('video.remove')));
+    expect(m.container.textContent).toContain(t('video.none'));
+  });
+  it.each([['codec', 'video.err.codec'], ['too_long', 'video.err.too_long'], ['not_mp4', 'video.err.not_mp4']] as const)('%s: said with what to do', async (reason, key) => {
+    await render(() => fail(400, 'VALIDATION_FAILED', { field: 'video', reason }));
+    await choose();
+    expect(alert()).toBe(t(key));
+  });
+  it('too big is not sent; no room left is said', async () => {
+    const calls = await render(() => fail(413, 'PAYLOAD_TOO_LARGE', { limit_bytes: 300 * 1024 * 1024 }));
+    await choose(MENU_VIDEO_MAX_BYTES + 1);
+    expect([alert(), calls.some((c) => c.method === 'PUT')]).toEqual([t('video.err.too_big'), false]);
+    await choose();
+    expect(alert()).toBe(t('video.err.full'));
   });
 });

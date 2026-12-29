@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { guestApi, type CartOp, type Menu, type View, type Why } from './api';
+import { Film, mayPlay, Moving, videoOf } from './Film';
 import { money, Sheet, sign } from './Order';
 import { store } from './store';
 import type { Key, Lang, T } from './text';
@@ -184,7 +185,10 @@ export function MenuList(p: MenuProps) {
     const at = item === undefined ? undefined : all.find((c) => c.sizes.includes(item));
     return item === undefined || at === undefined ? [] : [{ s, item, at }];
   });
-  const card = (c: Card, wide: boolean) => {
+  // P-4: only the first dish of the day moves by itself
+  const first = specials[0];
+  const moving = first === undefined ? null : videoOf(menu, [first.id, ...first.sizes.map((s) => s.item_id)]);
+  const card = (c: Card, wide: boolean, film: typeof moving = null) => {
     const sizes = c.sizes.filter((s) => !why.has(s.item_id));
     const off = c.deal !== null ? why.get(c.deal.deal_id) : sizes.length > 0 ? undefined : why.get(c.sizes[0]!.item_id);
     const from = (sizes.length > 0 ? sizes : c.sizes).reduce((min, s) => Math.min(min, s.price_minor), c.deal?.price_minor ?? Infinity);
@@ -193,8 +197,8 @@ export function MenuList(p: MenuProps) {
     const simple = only === null ? null : asIs(menu, only);
     const n = [c.id, ...c.sizes.map((s) => s.item_id)].reduce((sum, id, k, ids) => (ids.indexOf(id) === k ? sum + (inCart.get(id) ?? 0) : sum), 0);
     return (
-      <li key={c.id} className={`gq__card gq-c${c.colour}${c.photo !== null ? ' gq__card--photo' : wide ? ' gq__card--wide' : ''}${off === undefined ? '' : ' gq__card--off'}`}>
-        {c.photo !== null && <img src={photoUrl(c.photo)} alt="" loading="lazy" decoding="async" />}
+      <li key={c.id} className={`gq__card gq-c${c.colour}${c.photo !== null || film !== null ? ' gq__card--photo' : wide ? ' gq__card--wide' : ''}${off === undefined ? '' : ' gq__card--off'}`}>
+        {film !== null ? <Moving video={film} photo={c.photo} /> : c.photo !== null && <img src={photoUrl(c.photo)} alt="" loading="lazy" decoding="async" />}
         <button type="button" className="gq__open" onClick={() => setOpen(c.id)}>
           <h3><bdi>{c.name}</bdi></h3>
           {c.id === mostOrdered && <b className="gq__tag">{t('most_ordered')}</b>}
@@ -262,7 +266,7 @@ export function MenuList(p: MenuProps) {
       {specials.length > 0 && (
         <section className="gq__special">
           <h2>{t('special')}</h2>
-          <ul className="gq__cards">{specials.map((c) => card(c, true))}</ul>
+          <ul className="gq__cards">{specials.map((c, k) => card(c, true, k === 0 && moving?.small === true && mayPlay() ? moving : null))}</ul>
         </section>
       )}
       {categories.map((c) => {
@@ -391,6 +395,7 @@ function Dish({ t, lang, menu, minutes, why, can, look, problem, tap, card, grou
   const enough = (gs: readonly Group[], p: Picks) => gs.every((g) => (p.get(g.group_id)?.size ?? 0) >= g.min);
   const sum = (os: ReadonlyArray<{ price_minor: number }>) => os.reduce((n, o) => n + o.price_minor, 0);
   const deal = card.deal;
+  const video = videoOf(menu, [card.id, ...(item === null ? card.sizes.map((s) => s.item_id) : [item.item_id])]);
   const off = deal !== null ? why.get(deal.deal_id) : free.length === 0 ? why.get(card.sizes[0]!.item_id) : undefined;
   const about = aboutMinutes(t, minutes, deal !== null ? [deal.deal_id] : item !== null ? [item.item_id] : free.map((s) => s.item_id));
   const ready = deal !== null ? deal.parts.every((x) => parts.has(x.deal_part_id) && enough(groupsOf(byId.get(parts.get(x.deal_part_id)!.item_id)), parts.get(x.deal_part_id)!.picks)) : item !== null && !why.has(item.item_id) && enough(groupsOf(item), picks);
@@ -425,8 +430,9 @@ function Dish({ t, lang, menu, minutes, why, can, look, problem, tap, card, grou
 
   return (
     <Sheet label={card.name} onClose={onClose} full>
-      <div className={`gq__hero gq-c${card.colour}${card.photo === null ? ' gq__hero--plain' : ''}`}>
+      <div className={`gq__hero gq-c${card.colour}${card.photo === null && video === null ? ' gq__hero--plain' : ''}`}>
         {card.photo !== null && <img src={photoUrl(card.photo)} alt="" />}
+        {video !== null && <Film key={video.sha256} t={t} video={video} photo={card.photo} />}
         <button type="button" className="gq__x" aria-label={t('close')} onClick={onClose}>×</button>
       </div>
       <div className="gq__dish">

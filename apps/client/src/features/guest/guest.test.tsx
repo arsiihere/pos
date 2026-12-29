@@ -24,6 +24,7 @@ const MENU = {
   ],
   option_groups: [{ group_id: 'G1', name: 'Spice', min: 1, max: 1, options: [{ option_id: 'O1', name: 'Hot', is_default: false, price_minor: 0 }] }],
   deals: [],
+  videos: [] as Array<{ target_id: string; sha256: string; small: boolean }>,
 };
 const sum = (mode_id: string | null, name: string | null, tax: number, o: object = {}) => ({ mode_id, name, rows: [{ kind: 'items', minor: 240000, rate_bp: null, modes: [], included: false }, { kind: 'tax', minor: tax, rate_bp: tax / 24, modes: [name ?? 'Cash'], included: false }], total_minor: 240000 + tax, paid_minor: 0, left_minor: 240000 + tax, returned_minor: 0, ...o });
 const bill = (o: object = {}) => ({
@@ -337,6 +338,35 @@ describe('02q §8.1: at the table', () => {
     await lines[0]!.say('view', view({ version: 9, shown: 'paid', cart: { lines: [] }, rounds, after_meal: 'served' }));
     await tap('Our table');
     expect(dom.text(), 'paid: nothing is offered').not.toContain('Something more?');
+  });
+
+  it('[02q P-4, B-32] only the first dish of the day moves by itself, silent, if its file is small and the phone does not save data; elsewhere a tap plays it', async () => {
+    const [big, small] = ['b'.repeat(64), 'c'.repeat(64)];
+    const say = (n: number, special: string[]) => lines[0]!.say('availability', { version: n, menu: '"a"', day_open: true, unavailable: [], special, most_ordered: null });
+    answers['GET /menu'] = () => reply(200, { data: { ...MENU, videos: [{ target_id: 'I2', sha256: big, small: false }, { target_id: 'I1', sha256: small, small: true }] } });
+    await seated();
+    const films = () => [...dom.container.querySelectorAll('video')].map((v) => [v.getAttribute('src')!.slice(-3), v.hasAttribute('controls'), v.muted]);
+    await say(2, ['I1', 'I2']);
+    expect(films()).toEqual([['ccc', false, true]]);
+    await say(3, ['I2', 'I1']);
+    expect(films(), 'too big to go to every phone by itself').toEqual([]);
+    vi.stubGlobal('matchMedia', () => ({ matches: true }));
+    await say(4, ['I1']);
+    expect(films(), 'reduce motion').toEqual([]);
+    dom.click(dom.container.querySelector('.gq__special .gq__open'));
+    await tap('▶ Watch');
+    expect(films()).toEqual([['ccc', true, true]]);
+    await tap('×');
+    // while it cooks: the longest-cooking dish that is awaited
+    const cooking = (status: string) => ({ ...round, lines: [{ ...round.lines[0], status: 'cooking' }, { ...round.lines[0], item_id: 'I2', name: 'Karahi', status }] });
+    await lines[0]!.say('view', view({ version: 6, rounds: [cooking('cooking')] }));
+    await tap('Our table');
+    await tap('▶ Watch');
+    expect(films()).toEqual([['bbb', true, true]]);
+    await lines[0]!.say('view', view({ version: 7, rounds: [cooking('served')] }));
+    expect(films(), 'another dish, another video').toEqual([]);
+    await tap('▶ Watch');
+    expect(films()).toEqual([['ccc', true, true]]);
   });
 
   it('a lost answer is asked again with the same op_id', async () => {

@@ -115,7 +115,7 @@
 .gq__card--photo, .gq__card--wide { grid-column: 1 / -1; padding-inline: 20px; }
 .gq__card--photo { min-height: 218px; padding-inline-end: 47%; }
 .gq__card--wide { min-height: 104px; }
-.gq__card img { position: absolute; inset-block: 0; inset-inline-end: 0; width: 56%; height: 100%; object-fit: cover; }
+.gq__card :is(img, video) { position: absolute; inset-block: 0; inset-inline-end: 0; width: 56%; height: 100%; object-fit: cover; }
 .gq__card--photo::before { content: ""; position: absolute; z-index: 1; inset-block: 0; inset-inline-end: 32%; width: 25%; background: linear-gradient(to left, transparent, var(--c) 88%); }
 [dir='rtl'] .gq__card--photo::before { background: linear-gradient(to right, transparent, var(--c) 88%); }
 .gq .gq__open { position: static; min-height: 0; border: 0; border-radius: 0; background: none; padding: 0; text-align: start; font-weight: 500; }
@@ -198,7 +198,7 @@
 .gq--plain .gq__card--photo { min-height: 128px; padding-inline-end: 140px; }
 .gq--plain .gq__card--photo::before { content: none; }
 .gq--plain .gq__card h3 { font-size: 19px; }
-.gq--plain .gq__card img { inset-block: auto; inset-block-start: calc(50% - 50px); inset-inline-end: 24px; width: 100px; height: 100px; border-radius: 50%; }
+.gq--plain .gq__card :is(img, video) { inset-block: auto; inset-block-start: calc(50% - 50px); inset-inline-end: 24px; width: 100px; height: 100px; border-radius: 50%; }
 .gq--plain .gq__card :is(.gq__about, .gq__serves) { color: var(--gq-soft); margin-block-start: 2px; }
 .gq--plain .gq__card .gq__about { -webkit-line-clamp: 2; }
 .gq--plain .gq__buy { position: static; }
@@ -226,3 +226,8 @@
 .gq--plain .gq__round li { font-weight: 600; font-size: 17px; }
 /* the one-tap orders stand inside the menu, which has its own edges */
 .gq__menu .gq__calls--top { margin: 8px 0 0; padding-inline: 20px; }
+/* P-4: a button over the picture, then the video in its place */
+.gq .gq__play { position: absolute; z-index: 2; inset-block-end: 16px; inset-inline-end: 16px; min-height: 44px; border: 0; background: #fff; color: #1d0b08; font-weight: 750; }
+.gq__film { position: absolute; z-index: 2; inset: 0; width: 100%; height: 100%; object-fit: cover; background: #000; }
+.gq__welcome:has(.gq__film) { min-height: 44vh; }
+.gq__welcome > .gq__play { position: relative; align-self: flex-start; inset: auto; }

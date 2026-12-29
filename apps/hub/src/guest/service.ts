@@ -532,7 +532,7 @@ export class GuestService {
     // tax rules go by the business day; without one, by today
     const date = this.state.business_day?.business_date ?? localDate(this.deps.clock);
     if (this.menuCache === null || this.menuCache.config !== config || this.menuCache.date !== date) {
-      this.menuCache = { config, date, etag: `"${currentConfigEntry()?.snapshotHash.slice(0, 32) ?? 'none'}-${date}-${this.photos.version}"`, menu: guestMenu(config, date, (id) => this.photos.of(id)) };
+      this.menuCache = { config, date, etag: `"${currentConfigEntry()?.snapshotHash.slice(0, 32) ?? 'none'}-${date}-${this.photos.version}"`, menu: guestMenu(config, date, { photo: (id) => this.photos.of(id), video: (id) => this.photos.video(id) }) };
     }
     return { etag: this.menuCache.etag, menu: this.menuCache.menu };
   }
@@ -929,7 +929,7 @@ export class GuestService {
     if (this.scanning) return; // the first look at a full menu may take longer than a minute
     this.scanning = true;
     try {
-      if (!(await this.photos.scan(this.settings().media.filter((m) => m.kind === 'photo'), this.now))) return;
+      if (!(await this.photos.scan(this.settings().media, this.now))) return;
       this.menuCache = null;
       this.stale = true;
     } catch (err) {

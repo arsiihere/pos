@@ -1,4 +1,5 @@
 import { PhotoField } from './PhotoField';
+import { VideoField } from './VideoField';
 import { formatQuantity, parseQuantity, type Unit } from '@pos/domain';
 import { useEffect, useId, useState, type FormEvent } from 'react';
 import { flushSync } from 'react-dom';
@@ -1507,6 +1508,7 @@ export function ItemForm({
               <TextField name="description" label={t('owner.item.description')} value={description} onChange={setDescription} />
               <TextField name="serves" label={t('owner.item.serves')} help={t('owner.item.serves_help')} value={serves} onChange={setServes} error={problemFor('item-serves')} />
               <PhotoField api={api} targetId={base?.item_id ?? null} readOnly={readOnly} />
+              {base !== null && <VideoField api={api} targetId={base.item_id} readOnly={readOnly} />}
             </div>
             {base !== null && (
               <CompanionsPicker value={beside} onChange={setBeside} items={everyItem.items ?? []} disabled={everyItem.items === null} failed={everyItem.failed} self={base.item_id} error={problemFor('item-companions')} />

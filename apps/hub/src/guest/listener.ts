@@ -47,6 +47,15 @@ export interface GuestDoorOptions {
 const takesGzip = (request: FastifyRequest): boolean => /\bgzip\b/.test(String(request.headers['accept-encoding'] ?? ''));
 const bearer = (request: FastifyRequest): string | undefined => /^Bearer (\S+)$/.exec(request.headers.authorization ?? '')?.[1];
 
+/** one piece, as players ask for it; null = outside the file */
+export function pieceOf(range: string | undefined, bytes: number): { from: number; to: number } | null {
+  const m = /^bytes=(\d*)-(\d*)$/.exec(range ?? '');
+  if (m === null || (m[1] === '' && m[2] === '')) return { from: 0, to: bytes - 1 };
+  const from = m[1] === '' ? Math.max(0, bytes - Number(m[2])) : Number(m[1]);
+  const to = m[1] === '' || m[2] === '' ? bytes - 1 : Math.min(bytes - 1, Number(m[2]));
+  return from > to ? null : { from, to };
+}
+
 export function buildGuestDoor(o: GuestDoorOptions): FastifyInstance {
   const { service, clock } = o;
   const limits = o.limits ?? guestLimits();
@@ -137,9 +146,19 @@ export function buildGuestDoor(o: GuestDoorOptions): FastifyInstance {
   });
 
   app.get('/g/v1/media/:sha256', async (request, reply) => {
-    const photo = service.photos.file((request.params as { sha256: string }).sha256);
-    if (photo === undefined) throw new DomainError('ROUTE_NOT_FOUND');
-    return reply.header('cache-control', 'public, max-age=31536000, immutable').header('x-content-type-options', 'nosniff').type(photo.type).send(photo.body);
+    const { sha256 } = request.params as { sha256: string };
+    const photo = service.photos.file(sha256);
+    void reply.header('cache-control', 'public, max-age=31536000, immutable').header('x-content-type-options', 'nosniff');
+    if (photo === undefined) {
+      // B-32: a video goes out in the pieces the phone asks for; an iPhone plays nothing without them
+      const film = service.photos.film(sha256);
+      if (film === undefined) throw new DomainError('ROUTE_NOT_FOUND');
+      const piece = pieceOf(request.headers.range, film.bytes);
+      if (piece === null) return reply.status(416).header('content-range', `bytes */${film.bytes}`).send();
+      if (request.headers.range !== undefined) void reply.status(206).header('content-range', `bytes ${piece.from}-${piece.to}/${film.bytes}`);
+      return reply.header('accept-ranges', 'bytes').header('content-length', piece.to - piece.from + 1).type(film.type).send(film.read(piece.from, piece.to));
+    }
+    return reply.type(photo.type).send(photo.body);
   });
 
   app.post('/g/v1/join', { schema: { body: JoinBody } }, async (request) => {

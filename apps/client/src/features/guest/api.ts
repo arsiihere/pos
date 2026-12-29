@@ -101,6 +101,8 @@ export interface Menu {
   items: Array<{ item_id: string; category_id: string; name: string; size: string | null; description: string | null; price_minor: number; unit: string; weighed: boolean; option_groups: string[]; serves: { min: number; max: number } | null; with: Array<{ item_id: string; quantity: number }>; order: number; photo: string | null }>;
   option_groups: Array<{ group_id: string; name: string; min: number; max: number; options: Array<{ option_id: string; name: string; is_default: boolean; price_minor: number }> }>;
   deals: Array<{ deal_id: string; category_id: string; name: string; description: string | null; price_minor: number; order: number; photo: string | null; parts: Array<{ deal_part_id: string; quantity: number; choices: Array<{ item_id: string; extra_price_minor: number }> }> }>;
+  /** P-4: the longest-cooking first; `small` may play by itself */
+  videos: Array<{ target_id: string; sha256: string; small: boolean }>;
 }
 interface PickedOption {
   option_id: string;

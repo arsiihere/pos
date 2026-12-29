@@ -68,6 +68,7 @@ describe('tenant scope', () => {
       ['/v1/owner/staff', 'jwt'],
       ['/v1/sync/pull', 'branch-key'],
       ['/v1/sample/register', 'registration-code'],
+      ['/v1/admin/menu-videos/:target_id', 'jwt'], // 02q B-32: its own scope too, as its body is a file
       ['/v1/sync/owner-days', 'branch-key'],
     ]);
     // …and its guard is real: no key → 401 before the body is read

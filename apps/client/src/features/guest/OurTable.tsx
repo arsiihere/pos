@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { GuestError, guestApi, hubNow, wordOf, type Bill, type Bills, type BillSum, type CartOp, type Menu, type View, type Why } from './api';
 import { clockTime, money, Rounds, Sheet, sign } from './Order';
+import { Film, videoOf } from './Film';
 import { asIs, photoUrl } from './Menu';
 import { store, type OldBill } from './store';
 import type { Key, Lang, T } from './text';
@@ -137,10 +138,13 @@ function Head({ t, view, menu }: { t: T; view: View; menu: Menu }) {
   const last = ends.length === 0 ? null : Math.max(...ends);
   const names = new Set(view.rounds.at(-1)!.lines.map((l) => l.name));
   const photo = [...menu.items, ...menu.deals].find((i) => i.photo !== null && names.has(i.name))?.photo ?? null;
+  // P-4: something to look at while it cooks: of what is awaited, the longest-cooking dish that has one
+  const video = videoOf(menu, view.rounds.flatMap((r) => r.lines.flatMap((l) => (l.item_id !== null && (l.status === null || !['served', 'counter', 'removed'].includes(l.status)) ? [l.item_id] : []))));
   return (
     <div className={photo === null ? 'gq__welcome gq__welcome--low' : 'gq__welcome gq__welcome--low gq__welcome--photo'}>
       {photo !== null && <img src={photoUrl(photo)} alt="" />}
       <h2>{last !== null && last > now ? t('to_go', { n: Math.ceil((last - now) / 60_000) }) : t(view.after_meal === 'served' ? 'all_served' : view.after_meal === 'over' ? 'enjoy' : 'your_food')}</h2>
+      {view.after_meal === null && video !== null && <Film key={video.sha256} t={t} video={video} photo={photo} />}
     </div>
   );
 }

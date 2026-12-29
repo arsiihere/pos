@@ -46,11 +46,16 @@ export interface GuestMenu {
   }>;
   option_groups: Array<{ group_id: string; name: string; min: number; max: number; options: Array<{ option_id: string; name: string; price_minor: number; max: number; is_default: boolean; linked: boolean }> }>;
   deals: Array<{ deal_id: string; category_id: string; name: string; description: string | null; price_minor: number; order: number; photo: string | null; parts: Array<{ deal_part_id: string; quantity: number; choices: Array<{ item_id: string; extra_price_minor: number }> }> }>;
+  /** P-4: the dishes and deals with a video, the longest-cooking first; `small` = may play by itself */
+  videos: Array<{ target_id: string; sha256: string; small: boolean }>;
 }
 
 const bySort = <T extends { sort_order: number }>(xs: readonly T[]): T[] => [...xs].sort((a, b) => a.sort_order - b.sort_order);
 
-export function guestMenu(config: BranchConfig, business_date: string, photo: (id: string) => string | null = () => null): GuestMenu {
+export function guestMenu(config: BranchConfig, business_date: string, files: { photo(id: string): string | null; video(id: string): { sha256: string; small: boolean } | null } = { photo: () => null, video: () => null }): GuestMenu {
+  const photo = files.photo;
+  const cook = new Map(config.items.map((i) => [i.item_id, i.cook_time_ms]));
+  const longest = (d: BranchConfig['deals'][number]) => Math.max(0, ...d.parts.flatMap((p) => p.choices.map((c) => cook.get(c.item_id) ?? 0)));
   const qr = tableQrOf(config);
   const billing = hubBilling(config);
   const rules = computeRulesAt(billing, { business_date, tax_enabled: config.tax_enabled });
@@ -117,6 +122,13 @@ export function guestMenu(config: BranchConfig, business_date: string, photo: (i
       photo: photo(d.deal_id),
       parts: bySort(d.parts).map((p) => ({ deal_part_id: p.deal_part_id, quantity: p.quantity, choices: bySort(p.choices).map((c) => ({ item_id: c.item_id, extra_price_minor: c.extra_price_minor })) })),
     })),
+    videos: [...items.map((i) => ({ target_id: i.item_id, ms: i.cook_time_ms })), ...deals.map((d) => ({ target_id: d.deal_id, ms: longest(d) }))]
+      .flatMap(({ target_id, ms }) => {
+        const film = files.video(target_id);
+        return film === null ? [] : [{ target_id, ...film, ms }];
+      })
+      .sort((a, b) => b.ms - a.ms)
+      .map(({ target_id, sha256, small }) => ({ target_id, sha256, small })),
   };
 }
 
