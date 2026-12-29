@@ -1,0 +1,130 @@
+import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
+import { SnapshotTableQrSchema, type EventDraft } from '@pos/events';
+import { startGuestDoor } from '../../hub/src/guest';
+import { floorOf, tableId } from './02-dine-fixture';
+import { bilal, g, goldenService, minutes, payAtHub, sana, screens, tickets, tileOf } from './02-golden-service-shared';
+import * as ui from './helpers/dine-ui';
+
+// 02q §10 T-19: the whole evening of a table that orders from its phones: two phones (English and Urdu), Bilal's tablet,
+// the kitchen screens and the Pass of the golden service's hub (02-golden-service-shared.ts), with the real guest door on a
+// port of its own. Each test takes its own table.
+
+const CODES: Record<string, string> = { T1: 'AAAAAAAAAAA1', T2: 'AAAAAAAAAAA2' };
+let door = '';
+let server: Awaited<ReturnType<typeof startGuestDoor>> = null;
+let ticking: ReturnType<typeof setInterval> | undefined;
+let phones: BrowserContext[] = [];
+
+goldenService({
+  menu: (m) => ({ ...m, table_qr: SnapshotTableQrSchema.parse({ enabled: true, shortcuts: [{ shortcut_id: 'water', kind: 'call', name_en: 'Water', name_ur: 'پانی', icon: '' }], note_chips: [{ chip_id: 'mild', en: 'Less spicy', ur: 'کم مرچ', allergy: false }] }) }),
+});
+test.beforeAll(async ({ request }, info) => {
+  void request;
+  if (info.project.name !== 'tablet-landscape') return;
+  g.hub.deps.writer.run((tx) =>
+    void tx.append(Object.entries(CODES).map(([t, code]) => ({ stream_type: 'table', stream_id: tableId(t), event_type: 'TableQrCodeSet', schema_version: 1, payload: { table_id: tableId(t), code, by_staff_id: 'S_IMRAN' }, occurred_at: tx.clock.branchNow(), actor_id: 'S_IMRAN', device_id: 'hub-admin' }) as unknown as EventDraft)),
+  );
+  const port = 20_000 + (process.pid % 20_000);
+  g.hub.deps.ownIPv4 = ['127.0.0.1'];
+  g.hub.deps.config.guest = { enabled: true, address: '127.0.0.1', port };
+  server = await startGuestDoor(g.hub.app, g.hub.deps);
+  expect(server, 'the guest door is open').not.toBeNull();
+  door = `http://127.0.0.1:${port}`;
+  // five seconds to take an order back are five real seconds: the hub's clock goes with them
+  ticking = setInterval(() => g.hub.clock.advance(250), 250);
+});
+test.afterAll(async () => {
+  clearInterval(ticking);
+  for (const c of phones) await c.close().catch(() => undefined);
+  phones = [];
+});
+
+async function scan(browser: Browser, table: string, locale: 'en-US' | 'ur-PK'): Promise<Page> {
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, locale });
+  phones.push(context);
+  const page = await context.newPage();
+  await page.goto(`${door}/q/${CODES[table]}`);
+  return page;
+}
+/** names stand between marks that keep left and right apart */
+const plain = (s: string): RegExp => new RegExp(`^${s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/ /g, '[ \\u2066-\\u2069]+')}[\\u2066-\\u2069]*$`);
+const tap = (page: Page, name: string | RegExp) => page.getByRole('button', { name: typeof name === 'string' ? plain(name) : name }).first().click();
+const plus = (page: Page, dish: string) => page.locator('.gq__card', { has: page.getByRole('heading', { name: dish, exact: true }) }).locator('.gq__plus').click();
+
+test('[02q T-19] two phones, one order, the kitchen, the waiter, the bill, Paid', async ({ browser, request }) => {
+  const ali = await scan(browser, 'T1', 'en-US');
+  await ali.getByLabel('Your name').fill('Ali');
+  await tap(ali, 'Open the menu');
+  const sara = await scan(browser, 'T1', 'en-US');
+  await sara.getByLabel('Your name').fill('Sara');
+  await tap(sara, 'Open the menu');
+  await expect(sara.getByText(/Ali.? is choosing here/)).toBeVisible();
+  await tap(sara, 'Yes, together');
+  await tap(sara, 'اردو');
+  await expect(sara.locator('html')).toHaveAttribute('dir', 'rtl');
+
+  // each phone sees what the other one takes
+  await plus(ali, 'Chicken Karahi — Half');
+  await plus(sara, 'Garlic Naan');
+  for (const p of [ali, sara]) await expect(p.getByRole('button', { name: /\(2\)/ })).toBeVisible();
+  const map = async () => tileOf(request, bilal, 'T1');
+  expect((await map()).state).toBe('FREE');
+
+  // sent from the phone; the table is Bilal's, whose part of the hall it is
+  const mark = g.mark();
+  await tap(ali, /^Our order/);
+  await expect(ali.getByText(/added by .?Sara/)).toBeVisible();
+  await tap(ali, 'Send to kitchen');
+  await tap(ali, 'Yes, send it');
+  await expect(sara.getByText('کچن', { exact: false }).first()).toBeVisible();
+  await expect.poll(async () => (await map()).state, { timeout: 15_000 }).toBe('ORDERED');
+  await expect(ali.getByText('Order received')).toBeVisible();
+  expect(tickets(mark, 'karahi')).toHaveLength(1);
+  const t1 = screens['tablet1']!.page;
+  await ui.openTable(t1, 'T1', floorOf('T1'));
+  await expect(ui.sheet(t1)).toContainText('Your table');
+  await expect(ui.sheet(t1)).toContainText('QR · Ali');
+
+  // the kitchen cooks, the Pass has it ready, Bilal serves: the phones say so
+  await ui.cook(screens['kds:karahi']!.page, 'T1', 'Chicken Karahi');
+  for (let i = 0; i < 18; i += 1) await minutes(1);
+  await ui.cook(screens['kds:tandoor']!.page, 'T1', 'Garlic Naan');
+  await tap(ali, 'Our table');
+  await expect(ali.getByText('Ready', { exact: true }).first()).toBeVisible();
+
+  // water, seen by the waiter; the bill, asked for from the phone, paid at the counter
+  await tap(ali, /^Water/);
+  await expect(ali.getByText(/Called at/)).toBeVisible();
+  await tap(ali, /See the bill|^Bill/);
+  await expect(ali.getByRole('dialog', { name: 'Bill' })).toContainText('Garlic Naan');
+  await expect(ali.getByRole('dialog', { name: 'Bill' })).toContainText('Rs 1,913'); // 1,450 + 120, service 5%, tax 16%
+  await ali.getByRole('group', { name: 'Ask for the bill' }).getByRole('button', { name: /^Cash/ }).click();
+  await expect(ali.getByText(/The bill is asked for: .?Cash/).first()).toBeVisible();
+  await payAtHub(request, sana, 'T1');
+  await expect(ali.getByText(/Paid\. Thank you|The bill is paid/).first()).toBeVisible({ timeout: 15_000 });
+});
+
+test('[02q T-19, S-3] the Wi-Fi goes while an order is sent: it goes once, and the phone finds out by itself', async ({ browser, request }) => {
+  const ali = await scan(browser, 'T2', 'en-US');
+  await tap(ali, 'Open the menu');
+  await plus(ali, 'Malai Boti');
+  await tap(ali, /^Our order/);
+  const mark = g.mark();
+  await tap(ali, 'Send to kitchen');
+  // the hub hears "yes"; its answer and the line are lost
+  await ali.route('**/g/v1/send', async (route) => {
+    await route.fetch();
+    await ali.context().setOffline(true);
+    server!.server.closeAllConnections();
+    await route.abort();
+  }, { times: 1 });
+  await tap(ali, 'Yes, send it');
+  await expect(ali.getByText('We do not know yet if it went', { exact: false }).or(ali.getByText('Reconnecting…')).first()).toBeVisible();
+  await expect.poll(async () => (await tileOf(request, bilal, 'T2')).state, { timeout: 15_000 }).toBe('ORDERED');
+  await ali.context().setOffline(false);
+  await expect(ali.getByText('Order received')).toBeVisible({ timeout: 20_000 });
+  await tap(ali, 'Our table');
+  await expect(ali.getByText('Malai Boti').first()).toBeVisible();
+  expect(tickets(mark, 'bbq')).toHaveLength(1);
+  expect(Object.values(g.state().orders).filter((o) => o.table_id === tableId('T2'))).toHaveLength(1);
+});
