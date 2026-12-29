@@ -20,6 +20,37 @@ Method: `docs/plans/02q-loop.md`. The lead writes this file until `READY FOR QA`
 
 **KIT READY, Phase 5, 29 Dec 2026, at `e6497b808ef0`** (the merge itself; every later commit so far is docs only). The kit's old data took cloud 0041 without a reset; then a new restaurant was built for the new menu. Looked at by the fixer in Chromium, no error on any page: hello page and menu in English (390x844) and Urdu (360x740) with photos, the owner's page, the cards (12 cards = 3 pages as PDF), 150 dishes on a phone, a Wi-Fi with `;`, one order from the phone to the kitchen screen and its slip. First page without photos, on the wire: English 118 KB, Urdu 237 KB. The kit's own switches for the settings are gone: `reset` saves them through the owner's route, `new-owner` leaves them unsaved. Not possible in the kit: dark mode and letters at 200 % inside a frame (QA uses Chrome's settings); a dish's name has at most 60 letters, so the long names have 60 and 58.
 
+**Builds.** First: `1fcaebd4ce9a` (P5-1 – P5-15), in the kit since 29 Dec 22:01; typecheck, lint, 5,731 related tests (2 skipped, as before), `02q-journey` 2 of 2. Second: P5-16 – P5-20. Each repair has a test that failed without it, but for the height of the Urdu fields (P5-14) and the colours of P5-12.
+
+| Bug | Class | What | State |
+|---|---|---|---|
+| P5-1 | A, minor | A tapped category marks the one before it (also on a real phone where the last ones are short) | fixed, waits for QA |
+| P5-2 | A, minor | "675 each when 4 share" leaves out the service charge | fixed, waits for QA |
+| P5-3 | A, **major** | + of a weighed dish orders 1 kg unasked; no price in the cart | fixed, waits for QA |
+| P5-4 | A, minor | A dish with a paid must says its bare price | fixed: "from 650", waits for QA |
+| P5-5 | A, **major** | A deal's choice says +30 and adds 120 | fixed, waits for QA |
+| P5-6 | A, minor | "Karahi Full Full"; a deal's part without a name | fixed, waits for QA |
+| P5-7, P5-8 | A, minor | Cart: neighbours in one colour; a line grows when somebody else taps | fixed, wait for QA |
+| P5-9 | A, **major** | After Send: "Nothing chosen yet", the food behind another button | fixed: "Our table" opens, waits for QA |
+| P5-10 | A, minor | The five seconds without photo, bar and question | fixed, waits for QA |
+| P5-11 | A, minor | "Leave that out" becomes "Yes, send it" under the finger | fixed: 1.5 s rest, "Available again", waits for QA |
+| P5-12 | A, minor | Pale words on a dish that is off; two reasons for one deal | fixed, waits for QA |
+| P5-13 | A, **major** | "796 min to go": the phone's clock | fixed, waits for QA |
+| P5-14 | A, minor | The owner's Urdu fields cut the letters | fixed, waits for QA |
+| P5-15 | A, minor | Ticket: a stray comma; an Urdu note is no picture | comma fixed; the picture: for the lead |
+| P5-16 | A, minor | Table QR opened while the cloud is away stays empty | fixed, next build |
+| P5-17 | A, minor | Table cards after the 3 minutes: no PIN asked | fixed, next build |
+| P5-18 | A, **major** | Ordering off: a new phone is invited, then refused | fixed: said at the scan, next build; one question for the lead |
+| P5-19 | A, minor | A dish that left the menu loses its name in the cart | fixed, next build |
+| P5-20 | A, minor | First page: words on the photo, no red ground, cut at 320 | fixed, next build |
+
+**FOR THE LEAD (nothing waits for it):**
+1. **P5-15, §3.10 "a picture of the line":** no build task names it, and no code does it. Today's pictures are whole slips (`print/picture.ts`); a picture inside a text ticket needs a new kind of block in the document, in the ESC/POS writer and in the 58 mm layout, all `main`'s (03c). I did not start it. Which phase? Until then the ticket says "NOTE IN URDU - SEE SCREEN", as before 02q.
+2. **P5-18:** the owner's page promised "a scan shows the menu to look at"; §6.1 refuses `join` of a new phone while ordering is off, and the menu needs a token. I kept §6.1: the page of the scan carries `<meta name="qr-off">` and says "Ordering from the phone is off now. Please order with the order taker.", and the owner's sentence says so. If a new guest should see the menu, that is a change of §6.1.
+3. **P5-4:** PR-5 knows "from" only for sizes. I read PR-7 (no hidden charge) as "from" also where a paid choice must be made, for a deal too.
+4. **P5-3:** M-3 keeps a weighed line out of every sum; its line in the cart now says the price per kg (PR-1), counted on the phone from the menu. No route changed.
+5. QA's remarks for the texts, not repaired: the owner's "Each dish when it is ready" is "Drinks first" on the phone; "Not at this time" does not say when; "Cash" and "Card" stay English in Urdu; "(0 items)" in the join question; after a changed service charge a table with a round keeps the old rate (M-2) while its notice shows the new one.
+
 ## From the lead, 29 Dec 2026, 20:45: Phase 4 is done, Phase 5 begins
 
 1. **Phase 4: reviewed and DONE.** Read by the lead: the whole difference from `a5800c420`; no test skipped, taken out or loosened. Good work, both of you.
