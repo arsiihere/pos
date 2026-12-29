@@ -2,7 +2,7 @@
 
 Method: `docs/plans/08e-loop.md`. Lane `lane-05/inventory-08e`. The lead writes this file until `READY FOR QA`; the fixer adds the kit's state with every push until `READY FOR MERGE`.
 
-**State: READY FOR MERGE. Phase 7B** ("Settle up", spec 14 P-35 to P-39). Tested commit: `dad1d80fd`, QA CLEAN 2026-12-29; after it only this file changed. Picture 47 in `docs/design/08e/phase-7/`. For the lead: the review, then the merge PR with the full CI. Phases 1 to 7A are DONE and on `main`. Built and waiting behind it, each on its own branch: S-8, 8A, 8B. Nothing runs in the restaurant yet; the trial (`08e-trial.md`) is on the owner's word.
+**State: READY FOR QA. Phase S-8** (the owner app's "Stock shortage", spec 16 v0.2). Commit under test: `e409db7a4`. Pictures 65 and 66 in `docs/design/08e/phase-s8/`. The fixer makes the kit (`08e-prompt-fixer.md`), then QA tests (`08e-prompt-qa.md`). Phases 1 to 7 are DONE and on `main`. Built and waiting behind it, each on its own branch: 8A, 8B. Nothing runs in the restaurant yet; the trial (`08e-trial.md`) is on the owner's word.
 
 | Phase | State |
 |---|---|
@@ -12,8 +12,24 @@ Method: `docs/plans/08e-loop.md`. Lane `lane-05/inventory-08e`. The lead writes 
 | 4. S-4 day close reminds about the count | DONE, on `main` |
 | 5. S-5, S-7 bill total, late amount, wrong rate | DONE, on `main` |
 | 6. S-6 the delivery's rate against the set price | DONE, on `main`; with D-9 (E5-21) |
-| 7. N-3 suppliers and khata | the owner's decisions are in `docs/stories/14-suppliers-khata-g1-decisions.md` (every name, date and amount in it is invented); spec 14 v0.3 READY after two review rounds; pictures 35 – 47 approved by the owner 2026-12-28 (`docs/design/08e/phase-7/`); 7A DONE, on `main`; 7B READY FOR MERGE |
+| 7. N-3 suppliers and khata | the owner's decisions are in `docs/stories/14-suppliers-khata-g1-decisions.md` (every name, date and amount in it is invented); spec 14 v0.3 READY after two review rounds; pictures 35 – 47 approved by the owner 2026-12-28 (`docs/design/08e/phase-7/`); DONE, on `main` (7A and 7B) |
+| S-8 the shortage on the owner's phone | spec 16 v0.2 READY; pictures 65 and 66 approved by the owner 2026-12-29; READY FOR QA |
 | 8 – 11 | not started |
+
+## Phase S-8: DONE list
+
+| # | Needs | State | Proof |
+|---|---|---|---|
+| 1 | Spec READY, pictures approved | done 2026-12-29 | `docs/specs/16_Stock_Shortage_Spec_v0.2.md` K-1 to K-10; `docs/design/08e/phase-s8/` |
+| 2 | Built with TDD | done | K-T1 to K-T8: domain `owner-view/shortage`, hub `owner-view/shortage`, cloud `stock-shortage`, client `StockShortage` |
+| 3 | Local checks (no CI on a lane push) | done, with all of 7B in it | typecheck; lint of the changed files; hub 633; domain and events 1,571; client 1,319; cloud 1,256; the built page and the home row drawn in three sizes and both languages and looked at |
+| 4 | Chrome QA clean | waits for the kit | |
+| 5 | Lead review | after QA | |
+| 6 | Merged to `main` | after QA | |
+
+No new migration, no new event. The cloud goes out before the hubs: an older cloud refuses a day that carries the shortage. Not checked before QA: a real hub and cloud together.
+
+## Phase S-8: the kit and the bugs (written by the fixer)
 
 ## Phase 7B: DONE list
 
@@ -24,7 +40,7 @@ Method: `docs/plans/08e-loop.md`. Lane `lane-05/inventory-08e`. The lead writes 
 | 3 | Local checks (no CI on a lane push) | done on `cb88b54ce` | typecheck; lint of the changed files; hub `suppliers`, `alerts`, `inventory`, domain and events 1,551; client 2,116; cloud 106; browser `14-khata` and `08-inventory` a to d 41 of 41 (tablet landscape) |
 | 4 | Chrome QA clean | done 2026-12-29 on `dad1d80fd` | P7B-01 to P7B-09 all CLOSED (1 MAJOR, there since 7A; 8 MINOR), D-11 answered and built (P-39); the last full round on `e32e8a907`, then the last two bugs and the flows next to them on `dad1d80fd` |
 | 5 | Lead review | done 2026-12-29 | every push since `5e35e8b21` read against P-35 to P-42; no test loosened, no event, table or migration changed by the fixes |
-| 6 | Merged to `main` | after the lead's review | |
+| 6 | Merged to `main` | done 2026-12-29 18:21 PKT | PR #752, merge commit `726dc2d2a`, all checks green |
 
 No new migration. The cloud goes out before the hubs: a cloud of 7A refuses an "agreed" line. Not checked before QA: print on real paper; the owner app against a real hub and cloud together.
 
