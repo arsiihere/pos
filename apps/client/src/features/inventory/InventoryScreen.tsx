@@ -1221,6 +1221,7 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
     <OrderRow
       canOrder={canOrder}
       filled={prefilled}
+      onMoved={() => void read(undefined, true)}
       onCame={canReceive && view !== null ? (id) => void cameFor(id) : null}
       onOpen={(p) => {
         setMsg(null);

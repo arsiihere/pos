@@ -39,6 +39,7 @@ interface Set_ {
   filled?: boolean;
   perms?: Record<string, Resolution>;
 }
+let live: ((x: { kind: string }) => void)[] = [];
 async function render(api: InventoryApi, { open = [O41], receive = open, pages = {}, filled = false, perms = KEEPER }: Set_ = {}) {
   m ??= mount();
   const snapshot = { ...CONFIG_WITH_KINDS, engine_settings: { receive_prefilled: filled } };
@@ -50,7 +51,7 @@ async function render(api: InventoryApi, { open = [O41], receive = open, pages =
     if (q !== undefined) return ok(q.length > 1 ? q.shift()! : q[0]!);
     return ok(orderPage([...open, ...receive].find((o) => o.order_id === id)!));
   };
-  const s = { ...base, api: { query }, live: { part: () => null, subscribe: () => () => {} } } as unknown as Shell;
+  const s = { ...base, api: { query }, live: { part: () => null, subscribe: (f: (x: { kind: string }) => void) => (live.push(f), () => void (live = live.filter((x) => x !== f))) } } as unknown as Shell;
   m.render(
     <ShellContext.Provider value={s}>
       <InventoryScreen api={api} />
@@ -157,6 +158,24 @@ describe('15 O-18a: the receiver writes the weight', () => {
   });
 });
 
+it('[QA P8B-02] goods of an order written on another tablet: the row of the order and the day beside it move together', async () => {
+  const open = [mine(41)];
+  const hub = hubOf();
+  await render(hub.api, { open });
+  const days = () => hub.calls.filter((c) => c.m === 'day').length;
+  const visible = async () => {
+    await act(async () => live.forEach((f) => f({ kind: 'visible' }))); // the orders alone are read by it, as every minute
+    await settle();
+  };
+  const was = days();
+  await visible();
+  expect(days(), 'nothing came').toBe(was);
+  open.splice(0);
+  await visible();
+  expect($('[data-came-order]')).toBeNull();
+  expect(days(), 'the day is read once').toBe(was + 1);
+});
+
 describe('15 O-19, O-24: the bill and the rest', () => {
   it('a rate over the order: the difference in words, and what is sent', async () => {
     const hub = hubOf();
@@ -170,6 +189,24 @@ describe('15 O-19, O-24: the bill and the rest', () => {
     expect(plain($('[data-difference]')!.textContent)).toBe('1 kg less. Rs 50 per kg dearer: a difference of Rs 550');
     await press('Save', '[data-bill-card]');
     expect(sent(hub)[0]!['lines']).toEqual([{ stock_item_id: 'CH', unit_name: 'kg', qty_num: 11, qty_den: 1, price_total_minor: '1925000' }]);
+  });
+  it('[QA P8B-01] the grey of the bill is called the order\'s rate, not last time\'s', async () => {
+    await render(hubOf().api);
+    await itCame();
+    await write('qty.0', '11');
+    await tap($('[data-bill-now]'));
+    expect(said()).toContain("Grey is the amount at the order's rate. Type the one on the bill.");
+    expect(said()).not.toContain('last time');
+  });
+  it('[QA P8B-01] so too under a bill of two items that does not agree', async () => {
+    await render(hubOf().api, { open: [TWO] });
+    await itCame();
+    await write('qty.0', '12');
+    await write('qty.1', '10');
+    await tap($('[data-bill-now]'));
+    await write('total', '25000');
+    expect(said()).toContain("Grey = the order's rate. Type the new rate for the item that changed.");
+    expect(said()).not.toContain('last time');
   });
   it('Cancel on the bill keeps the goods and drops the amounts', async () => {
     const hub = hubOf();
