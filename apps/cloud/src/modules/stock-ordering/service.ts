@@ -10,7 +10,7 @@ import { bumpConfigVersion } from '../../lib/config-version.js';
 import { inTransaction } from '../../lib/idempotency.js';
 import type { IdGen } from '../../lib/ids.js';
 import type { CloudTestHooks } from '../../server.js';
-import { selectNewestDeliveries } from '../delivery-prices/service.js';
+import { selectNewestDoc } from '../delivery-prices/service.js';
 import { assertBranchAllowed } from '../restaurant/service.js';
 import { selectSuppliers } from '../suppliers/repository.js';
 import { deleteOrdering, replaceSuppliers, selectOrdering, upsertOrdering, type OrderingRecord, type StockUnit } from './repository.js';
@@ -55,7 +55,7 @@ export async function readOrdering(deps: StockOrderingDeps, tenant: TenantContex
   if (found === undefined) throw new DomainError('STOCK_ITEM_NOT_FOUND', { stock_item_id: stockItemId });
   const { item, stored } = found;
   const all = await selectSuppliers(db, branchId);
-  const pushed = (await selectNewestDeliveries(deps.pool, tenant, branchId))?.deliveries?.items.find((i) => i.stock_item_id === stockItemId && i.stock_unit === item.stock_unit);
+  const pushed = (await selectNewestDoc(deps.pool, tenant, branchId, ['deliveries']))?.deliveries?.items.find((i) => i.stock_item_id === stockItemId && i.stock_unit === item.stock_unit);
   const rateOf = lastRates([pushed?.newest ?? null, pushed?.before ?? null], item.stock_unit, all.map((s) => s.name));
   const byId = new Map(all.map((s) => [s.supplier_id, s]));
   const listed = stored?.suppliers ?? [];
