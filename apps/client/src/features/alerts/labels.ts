@@ -206,12 +206,13 @@ export function replacesText(a: Pick<Labelled, 'kind' | 'money'>): string | null
   return fill(t('alert.discount.replaces'), { what: r.kind === 'percent' ? `${Number((r.value / 100).toFixed(2))}%` : amountText(r.value) });
 }
 
+export const GIVE_BACK_LOCK = 'alert.remove_give_back.lock';
 /**
  * ⚠️ 05 v1.0.106 PC-6 (02q QA P2-6): a request to remove a payment `out` (a give-back typed by mistake). The raise put the
  * kind's second lock key on it, and the lock line is on every view; its signed-in words follow from it.
  */
 export function isGiveBack(a: Pick<Labelled, 'kind' | 'lock'>): boolean {
-  return a.kind === 'remove_payment' && a.lock.kind_label_key === 'alert.remove_give_back.lock';
+  return a.kind === 'remove_payment' && a.lock.kind_label_key === GIVE_BACK_LOCK;
 }
 const displayKey = (a: Labelled, display: AlertLock): string => (isGiveBack(a) && display !== a.lock ? 'alert.remove_give_back.card' : display.kind_label_key);
 

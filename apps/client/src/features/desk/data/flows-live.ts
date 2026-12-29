@@ -4,7 +4,9 @@ import { t, type MessageKey } from '../../../i18n';
 import { en, fill } from '../../../i18n/en';
 import type { DeskMe, FlowsData, RequestAnswer } from './flows-types';
 import { waitingForOf } from '../../alerts/waiting-for';
-import { supplierRequestText } from '../../alerts/labels';
+import { GIVE_BACK_LOCK, supplierRequestText } from '../../alerts/labels';
+import { factsOf } from '../../alerts/request-facts';
+import { rs } from '../format';
 import type { SuppliersToPayResponse } from '@pos/events';
 
 // 05 v1.0.43 DU-4, DU-15 – DU-19 (PHASE 2): the desk flows over the hub — lane-05/desk-build's billing api (05 v1.0.41:
@@ -60,6 +62,15 @@ export function liveFlows(d: FlowsLiveDeps): FlowsData {
           if (s.waiting !== null) paying.set(s.waiting.alert_id, supplierRequestText(s.waiting.direction, s.name, s.waiting.amount_minor));
         }
       }
+      // ⚠️ 05 v1.0.106 PC-6: a give-back to take back says its amount and method (the note's query; one of these at a time)
+      const given = new Map<string, string>();
+      for (const x of rows) {
+        const lock = x['lock'] as { kind_label_key?: unknown } | null | undefined;
+        if (x['state'] !== 'pending' || typeof x['alert_id'] !== 'string' || lock?.kind_label_key !== GIVE_BACK_LOCK) continue;
+        const note = await billingApi(d.transport).requestNote(x['alert_id']);
+        const pay = note.ok ? factsOf('remove_payment', note.data).payment_of : null;
+        if (pay !== null) given.set(x['alert_id'], ` · ${rs(pay.amount_minor)} · ${pay.method}`);
+      }
       return {
         ok: true,
         data: rows
@@ -69,7 +80,7 @@ export function liveFlows(d: FlowsLiveDeps): FlowsData {
             const key = typeof lock.kind_label_key === 'string' ? lock.kind_label_key : '';
             const text = key in en ? fill(t(key as MessageKey), { table: typeof lock.table_code === 'string' ? lock.table_code : '—', requester: typeof lock.requester_name === 'string' ? lock.requester_name : '', point: '' }) : String(x['kind'] ?? '');
             const supplier = paying.get(x['alert_id'] as string);
-            return { alert_id: x['alert_id'] as string, kind: String(x['kind'] ?? ''), raised_at: typeof x['raised_at'] === 'number' ? x['raised_at'] : 0, text: supplier ?? text, waiting_for: waitingForOf(x), ...(supplier === undefined ? {} : { withdraw: true }) };
+            return { alert_id: x['alert_id'] as string, kind: String(x['kind'] ?? ''), raised_at: typeof x['raised_at'] === 'number' ? x['raised_at'] : 0, text: supplier ?? `${text}${given.get(x['alert_id'] as string) ?? ''}`, waiting_for: waitingForOf(x), ...(supplier === undefined ? {} : { withdraw: true }) };
           }),
       };
     },

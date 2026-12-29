@@ -10,6 +10,7 @@ import { tokenBookOf, type TokenBook } from '../staff/orders/takeaway/book';
 import type { AlertRow } from './store';
 import { amountText, FromLine, Ico, Tags, WaitRing, chipOf, detailLine, tableOf, toneOf, type RowLike } from './ui';
 import { handoverDetailsText, titleText } from './labels';
+import { GiveBackMethod } from './request-facts';
 import { counterReady03b, escalatedWho03b } from './labels-03b';
 import { oneNoApprover } from './one-state';
 
@@ -418,7 +419,7 @@ export function Banners({
           ) : (
             <div className="ac__who">{who03b}</div>
           )}
-          {det !== null && <div className="ac__det">{det}</div>}
+          {det !== null && <div className="ac__det">{det}{!lockOnly && <GiveBackMethod row={b} />}</div>}
           {/* ⚠️ 01d v1.3.38 QA25-3: the older requests under this one */}
           {waiting !== null && waiting > 0 && (
             <div className="abn__waiting" data-stack-waiting="">
