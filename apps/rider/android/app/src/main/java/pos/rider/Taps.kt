@@ -2,8 +2,11 @@ package pos.rider
 
 import org.json.JSONObject
 
-/** Why a tap was not taken: `already_done`, `not_found`, `other_rider`, `bad_choice`. Nothing was written. */
+/** Why a tap was not taken: `already_done`, `not_found`, `other_rider`, `bad_choice`, `not_built`. Nothing was written. */
 class TapRefused(val why: String) : Exception(why)
+
+/** §8.2 `deliver`: how the order was paid, as the screens say it. */
+data class DeliverCall(val orderId: String, val modeId: String?, val alreadyPaid: Boolean, val reference: String?, val photoId: String?)
 
 /**
  * 12r RA-6: a tap is in the database before the screen says "Saved": the caller answers only when these return.
@@ -17,6 +20,16 @@ class Taps(private val store: Store, private val phone: Phone, private val newId
         const val ALREADY_PAID = "already_paid"
         private val REASONS = setOf("customer_not_found", "refused", "wrong_address", "customer_cancelled", "other")
         private const val NOTE_MAX = 200
+    }
+
+    /** §8.2: a cash mode of the stop, "already paid", or neither on a paid order. Other modes come with #16 (12r-plan 3.9). */
+    fun deliver(call: DeliverCall, signedIn: String?): String {
+        if (call.reference != null || call.photoId != null) throw TapRefused("not_built")
+        if (call.modeId == null) return deliver(call.orderId, if (call.alreadyPaid) ALREADY_PAID else null, signedIn)
+        val mode = store.trips().flatMap { it.stops }.filter { it.orderId == call.orderId }.flatMap { it.dues }.firstOrNull { it.modeId == call.modeId }
+        if (mode == null || call.alreadyPaid) throw TapRefused("bad_choice")
+        if (mode.kind != "cash") throw TapRefused("not_built")
+        return deliver(call.orderId, CASH, signedIn)
     }
 
     /** [said]: [CASH] or [ALREADY_PAID] (only an order sent again, DP-3); null for a paid order. Answers the command_id, for [undo]. */

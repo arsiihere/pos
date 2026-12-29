@@ -24,8 +24,14 @@ class Vault(private val secrets: Secrets) {
         get() = read("session") { Session(it.getString("staff_id"), it.getString("name"), it.str("token")) }
         set(s) = write("session", s?.let { JSONObject().put("staff_id", it.staffId).put("name", it.name).put("token", it.token) })
 
+    /** RP-1: a pairing request that waits for its approval. */
+    var pending: Pending?
+        get() = read("pending") { Pending(it.getString("origin"), it.getString("request_id"), it.getString("secret"), it.getString("code")) }
+        set(p) = write("pending", p?.let { JSONObject().put("origin", it.origin).put("request_id", it.requestId).put("secret", it.secret).put("code", it.code) })
+
     fun clear() {
         session = null
+        pending = null
         pairing = null
     }
 

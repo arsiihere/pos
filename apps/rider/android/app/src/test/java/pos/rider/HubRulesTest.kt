@@ -19,12 +19,17 @@ class HubRulesTest {
             assertNull(origin, HubUrl.of(origin, "/health"))
     }
 
+    @Test fun theAddressAsHeTypesIt() {
+        for (t in listOf("192.168.1.10:3000", " http://192.168.1.10:3000/ ")) assertEquals("http://192.168.1.10:3000", HubUrl.typed(t))
+        for (t in listOf(null, "", "192.168.1.10", "https://192.168.1.10:3000", "a b:3000")) assertNull(t, HubUrl.typed(t))
+    }
+
     @Test fun healthCarriesNoToken() = assertTrue(HubRequests.health().headers.isEmpty())
 
     @Test fun noCallCarriesAClientVersion() {
         val all = listOf(
             HubRequests.health(), HubRequests.roster(pairing), HubRequests.myTrips(pairing, "s"), HubRequests.logout(pairing, "s"),
-            HubRequests.pin(pairing, "A", "1234", false), HubRequests.command(tap(1, "D11"), pairing, "s", 5),
+            HubRequests.pin(pairing, "A", "1234", false), PairRequests.create("x"), PairRequests.poll("R", "s"), HubRequests.latestApk(pairing), HubRequests.apk(pairing, 7), HubRequests.command(tap(1, "D11"), pairing, "s", 5),
         )
         for (r in all) assertFalse(r.path, r.headers.keys.any { it.equals("X-Client-Version", ignoreCase = true) })
     }

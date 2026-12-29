@@ -19,10 +19,12 @@ class RiderLoopTest {
     private var wifi: Long? = 1L
     private val said = ArrayList<String>()
     private val logged = ArrayList<String>()
+    private val idle = ArrayList<Long>()
 
     /** What the hub has and how it answers; every call is kept. */
     private inner class Hub : HubCall {
         val calls = ArrayList<HubRequest>()
+        val connections = ArrayList<Long>()
         var branch: String? = "BR1"
         /** How far the phone's wall clock is behind the hub's. */
         var ahead = 0L
@@ -35,12 +37,13 @@ class RiderLoopTest {
         fun paths() = calls.map { it.path }.also { calls.clear() }
         fun sent() = calls.filter { it.path.startsWith("/commands/") }.map { JSONObject(it.body!!).getString("command_id") }
 
-        override fun call(request: HubRequest): HubAnswer {
+        override fun call(request: HubRequest, connection: Long): HubAnswer {
+            connections += connection
             calls += request
             during()
             return when {
                 request.path == "/health" -> if (branch == null) HubAnswer.none(0, 0) else ok("""{"status":"ready","branch_id":"$branch"}""")
-                request.path == "/queries/staff-roster" -> ok("""{"staff":[${roster.joinToString(",") { """{"staff_id":"$it"}""" }}]}""")
+                request.path == "/queries/staff-roster" -> ok("""{"staff":[${roster.joinToString(",") { """{"staff_id":"$it","display_name":"Name $it"}""" }}]}""")
                 request.path == "/queries/my-trips" -> onTrips?.invoke() ?: ok(myTrips())
                 request.path == "/auth/pin" -> onPin(JSONObject(request.body!!))
                 request.path == "/auth/logout" -> ok("{}")
@@ -52,11 +55,11 @@ class RiderLoopTest {
         fun no(status: Int, code: String, details: String = "{}") = HubAnswer.of(status, """{"error":{"code":"$code","details":$details}}""", 0, 0)
     }
     private val hub = Hub()
-    private val loop = RiderLoop(store, vault, phone, hub, { wifi }, object : LoopSink {
+    private val loop = RiderLoop(store, vault, phone, hub, { wifi }, sink = object : LoopSink {
         override fun tripSaved(trip: Trip) { said += "trip ${trip.stops.size}"; assertTrue("saved before it is said", store.trips().any { it.tripId == trip.tripId }) }
         override fun pinNeeded(taps: Int) { said += "pin $taps" }
         override fun pinDone() { said += "pin done" }
-    }) { ev, f -> logged += "$ev $f" }
+    }, updates = { idle += it }) { ev, f -> logged += "$ev $f" }
     private val taps = Taps(store, phone) { Ulid.next(phone.wall()) }
 
     private fun saved() = said.toList().also { said.clear() }
@@ -327,6 +330,46 @@ class RiderLoopTest {
         hub.onTrips = { hub.ok("""{"now_ms":1,"trips":[{"trip_id":"T1"}]}""") }
         loop.tick()
         assertEquals(1, store.trips()[0].stops.size)
+    }
+
+    // ---- people, updates
+
+    @Test fun aCallNamesTheConnectionThatHealthWasAskedOn() {
+        hub.during = { if (hub.calls.last().path == "/health") wifi = 2 } // he walks into another Wi-Fi meanwhile
+        loop.tick()
+        assertEquals(listOf(1L, 1L), hub.connections)
+    }
+
+    @Test fun thePhonesPeopleAreReadForThePinScreen_andSurviveNoAnswer() {
+        vault.session = null
+        assertTrue(loop.readPeople())
+        assertEquals(listOf(Person("A", "Name A"), Person("B", "Name B")), People.of(store))
+        wifi = null
+        assertFalse(loop.readPeople())
+        assertEquals(2, People.of(store).size)
+    }
+
+    @Test fun aRevokeKeepsTheLanguageAndTheAddress() {
+        store.set(Prefs.LANGUAGE, "ur"); store.set(Prefs.HUB, "http://192.168.1.10:3000")
+        hub.onTrips = { hub.no(401, "DEVICE_TOKEN_INVALID") }
+        loop.tick()
+        assertNull(vault.pairing)
+        assertEquals(listOf("ur", "http://192.168.1.10:3000"), Prefs.KEPT.map { store.get(it) })
+        assertTrue(People.of(store).isEmpty())
+    }
+
+    @Test fun anUpdateIsLookedForOnlyOnTheWifiWithNoStopOut() {
+        onRoad(stop("D11"))
+        loop.tick()
+        assertTrue(idle.isEmpty())
+        tapped("D11")
+        hub.onCommand = { hub.no(500, "INTERNAL_ERROR") }
+        repeat(5) { loop.tick() }
+        hub.trips = listOf(trip("T1", stop("D11", state = "out")))
+        loop.tick()
+        assertEquals("a stuck tap never blocks it", listOf(1L), idle)
+        wifi = null; loop.tick()
+        assertEquals(1, idle.size)
     }
 
     // ---- locks, logs

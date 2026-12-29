@@ -63,6 +63,23 @@ class TapsTest {
         assertEquals("already_paid", JSONObject(store.queue().single().payload).getString("rider_said"))
     }
 
+    @Test fun theScreensCall() {
+        val wallet = Due("JC", "JazzCash", "static_qr", 158_000)
+        val s = stop("D11").let { it.copy(dues = it.dues + wallet, sentAgain = true) }
+        store.saveTrips(listOf(trip("T1", s, stop("D12").copy(paid = true), s.copy(orderId = "D13"))))
+        fun call(order: String, mode: String? = null, paid: Boolean = false, ref: String? = null, photo: String? = null) = DeliverCall(order, mode, paid, ref, photo)
+        refused("not_built") { taps.deliver(call("D11", "JC"), null) }
+        refused("not_built") { taps.deliver(call("D11", "CASH", ref = "123"), null) }
+        refused("not_built") { taps.deliver(call("D11", "CASH", photo = "P"), null) }
+        refused("bad_choice") { taps.deliver(call("D11", "NO"), null) }
+        refused("bad_choice") { taps.deliver(call("D11", "CASH", paid = true), null) }
+        refused("bad_choice") { taps.deliver(call("D11"), null) }
+        taps.deliver(call("D11", "CASH"), null)
+        taps.deliver(call("D12"), null)
+        taps.deliver(call("D13", paid = true), null)
+        assertEquals(listOf("cash", "delivered", "already_paid"), store.queue().map { it.card.what })
+    }
+
     @Test fun cameBackHasAReasonAndForOtherANote() {
         store.saveTrips(listOf(trip("T1", stop("D11"), stop("D12"))))
         refused("bad_choice") { taps.cameBack("D11", "bored", null, null) }
