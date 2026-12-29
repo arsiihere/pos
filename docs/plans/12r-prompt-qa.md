@@ -81,7 +81,8 @@ B. The delivery path of today, with no rider's phone paired. NOTHING may look or
 15. A Came back from the counter asks NO bag question: the bag is in front of her. It can be sent again or cancelled at once.
 16. Send again: new trip, new slip, the first trip is history. Change the address before it. Two orders of three sent again with Bilal.
 17. Cancel an unpaid Came back: cooked (the manager's void) and not cooked. Nothing owed, drawer unchanged, the order gone from the board.
-18. Cancel a paid one (Rs 1,580 by JazzCash before it left): the return to the manager; the refund is Rs 1,580 in CASH, owed until it is handed out, then drawer minus 1,580.
+18. Cancel a paid one (Rs 1,580 by JazzCash before it left): the return to the manager; the Rs 1,580 stay owed until handed out, by any mode the cashier picks (05 D-10).
+    In cash: drawer minus 1,580. By card or wallet: drawer unchanged, that mode's total minus 1,580.
 19. Settle EXACT. Two unpaid orders and one paid, Rs 1,000 change money: he must bring 1,740 + 1,740 + 1,000 = Rs 4,480. The whole trip adds Rs 3,480 to the drawer of before Send.
 20. Settle SHORT: he gives Rs 4,380. Reason, manager. "Owes it": Rs 100 on his name; "loss": nothing on his name. Drawer Rs 3,380 above before Send, both times.
     Rejected: nothing is settled. Withdrawn and counted again: Rs 4,480 goes through. Repay Rs 40, then write off Rs 60.
