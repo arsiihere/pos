@@ -75,7 +75,7 @@ describe('Order goods (pictures 48, 49)', () => {
     await open();
     expect(say('.og-plates')).toContain('100 plates, like last Tuesday (22 Dec)');
     expect(say('.og-plates')).toContain('Not included, no recipe: Seekh platter (12), Lassi (30)');
-    expect(say('[data-item="CH"]')).toBe('Chickencounted last nightNeeded44 kgThere now20 kgOn the way0 gOrder24 kg');
+    expect(say('[data-item="CH"]')).toBe('Chickencounted last nightNeeded44 kgThere now20 kgOn the way0 kgOrder24 kg');
     expect(say('[data-item="GM"]')).toContain('5 kg to 20 kg');
     expect(say('[data-item="GM"]')).toContain('Order16 kg');
     expect(say('[data-look="TI"]')).toContain('Never counted.');
@@ -84,7 +84,7 @@ describe('Order goods (pictures 48, 49)', () => {
     expect(say()).toContain('Enough, nothing to order (1)');
     expect($('[data-item="RI"]')).toBeNull();
     await tap('Look');
-    expect(say('[data-item="RI"]')).toContain('Order0 g');
+    expect(say('[data-item="RI"]')).toContain('Order0 kg');
   });
   it('plates changed → the sum follows, and is still there when the page is opened again', async () => {
     await open();
@@ -162,7 +162,7 @@ describe('one item (picture 50)', () => {
   };
   it('the parts of the sum, the split, whole packs, and "Keep 12 kg"', async () => {
     await split();
-    expect(say('.og-sum')).toBe('Needed for the dishes40 kgExtra for safety, 10 %+ 4 kgThere nowCounted on 27 Dec 50 kg, came 0, used 30 kg− 20 kgOn the way− 0 g');
+    expect(say('.og-sum')).toBe('Needed for the dishes40 kgExtra for safety, 10 %+ 4 kgThere nowCounted on 27 Dec 50 kg, came 0, used 30 kg− 20 kgOn the way− 0 kg');
     expect(say()).toContain('10 kg Marinated chicken is not included. It was counted on another day.');
     expect(say('[data-from="KT"]')).toContain('Rs 1,700 per kg on 24 Dec');
     expect(say('[data-from="BF"]')).toContain('5 kg packs: 15 kg');

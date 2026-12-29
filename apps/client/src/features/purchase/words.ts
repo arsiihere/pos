@@ -14,7 +14,7 @@ export const po = (key: string, values: Record<string, string> = {}): string => 
 const ltr = (x: string): string => `\u2066${x}\u2069`;
 export const at = (ms: number, offset: number): string => ltr(timeText(ms, offset));
 export const num = (n: number): string => ltr(String(n));
-export const amount = (qty: number, unit: Unit): string => named(qtyText(qty, unit).replace(' ', '\u00a0'));
+export const amount = (qty: number, unit: Unit): string => named(qtyText(qty, unit, qty === 0 ? 0 : undefined).replace(' ', '\u00a0'));
 export const longDay = (date: string): string => named(orderDay(date, language()));
 export const weekday = (date: string): string => orderDay(date, language()).split(' ')[0]!;
 /** what one rate is for */
