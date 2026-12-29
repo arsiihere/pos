@@ -2,6 +2,7 @@
 // no "there now", no proposal. Pure.
 import type { Doc, DocBlock } from '../print.js';
 import { kvBlocks } from '../print-layout.js';
+import { isUrduText } from '../slip-svg.js';
 import { statementDay, type StatementFormat, type StatementLang } from '../suppliers/paper.js';
 import type { Unit } from '../units.js';
 import { orderTotal } from './need.js';
@@ -74,12 +75,15 @@ export function orderText(o: OrderTextInput, f: StatementFormat): string {
   ].join('\n');
 }
 
-/** On paper. Urdu is drawn as a picture (03c IM-1). */
+/** On paper. Urdu is drawn as a picture (03c IM-1); so is an English paper with a name typed in Urdu, on 80 mm (14 P-42). */
 export function orderDoc(o: OrderTextInput, f: StatementFormat, cols: 32 | 48, printable: (text: string) => string): Doc {
   const w = WORDS[f.lang];
   const ur = f.lang === 'ur';
-  const words = (text: string, bold = false): DocBlock => ({ text: ur ? text : printable(text), ...(bold ? { bold: true } : {}) });
-  const pair = (a: string, b: string): DocBlock[] => (ur ? [words(`${a}: ${b}`, true)] : kvBlocks(printable(a), b, cols, { bold: true }));
+  const drawn = !ur && cols === 48 && [o.shop, o.supplier_name, ...o.lines.map((l) => l.name)].some(isUrduText);
+  const asTyped = (text: string): boolean => drawn && isUrduText(text);
+  const words = (text: string, bold = false): DocBlock => ({ text: ur || asTyped(text) ? text : printable(text), ...(bold ? { bold: true } : {}), ...(asTyped(text) ? { align: 'right' as const } : {}) });
+  const pair = (a: string, b: string): DocBlock[] =>
+    ur ? [words(`${a}: ${b}`, true)] : asTyped(a) ? [words(a, true), ...kvBlocks('', b, cols, { bold: true })] : kvBlocks(printable(a), b, cols, { bold: true });
   const total = totalOf(o);
   return {
     width_cols: cols,
@@ -96,6 +100,6 @@ export function orderDoc(o: OrderTextInput, f: StatementFormat, cols: 32 | 48, p
       ...(o.replaces === null ? [] : [words(w.replaces(o.replaces))]),
       { cut: true },
     ],
-    ...(ur ? { picture: { brand: '', initials: null, latin_digits: true } } : {}),
+    ...(ur || drawn ? { picture: { brand: '', initials: null, latin_digits: true } } : {}),
   };
 }

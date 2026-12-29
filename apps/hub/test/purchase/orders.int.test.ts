@@ -265,6 +265,11 @@ describe('the paper [T-9, O-17] and the record [A-1]', () => {
     expect(paper()).not.toContain((await one('P1')).order.by_name!);
     expect(await print('ur')).toMatchObject({ printed: true });
     expect(paper()).toContain('کب چاہیے');
+    // 14 P-42: the 58 mm paper takes no picture; it says where words typed in Urdu are left out
+    db().prepare("UPDATE printers SET paper_width_mm = 58 WHERE printer_id = 'PR_R'").run();
+    db().prepare("UPDATE purchase_order_lines SET name = 'مرغی' WHERE order_id = 'P1'").run();
+    await print('en');
+    expect(paper()).toContain('(Urdu)');
     expect(events()).toBe(was);
     // the screen copies the same words
     const { order: o, shop } = await one('P1');

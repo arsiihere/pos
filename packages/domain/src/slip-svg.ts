@@ -3,6 +3,7 @@
 // bundled fonts (`apps/hub/assets/fonts`) and sends it as GS v 0 bands. The look is the 05 Billing canvas
 // "SlipsRaster" (owner 2026-12-23): pure black and white, no grey.
 import type { Doc, DocBlock } from './print.js';
+import { printablePart } from './print-render.js';
 import { SLIP_FONT_WIDTHS, type SlipFontKey } from './slip-metrics.js';
 
 export const SLIP_PICTURE_WIDTH = 576;
@@ -29,6 +30,12 @@ const URDU_DIGITS = '۰۱۲۳۴۵۶۷۸۹';
 /** IM-6: an Arabic-script text draws in Nastaliq; its Latin digits as Urdu digits (the font has no Latin digits). */
 export function isUrduText(text: string): boolean {
   return URDU.test(text);
+}
+
+/** For the 58 mm paper, which takes no picture: words typed in Urdu are left out, and the paper says so (14 P-42). */
+export function withoutUrdu(text: string): string {
+  const p = printablePart(text);
+  return p.lost && isUrduText(text) ? `${p.text} (Urdu)`.trim() : p.text;
 }
 
 export function urduDigits(text: string): string {
