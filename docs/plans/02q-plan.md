@@ -48,6 +48,8 @@ Built on `qr/02q-phase-3` (Phase 2 as given to QA, with `qr/02q-later` in it), m
 | 22. Kitchen and Pass: "QR", "ABOUT 1 KG" | done: kitchen screen, Pass, ticket ("QR" on the line with the guests). The weight sheet says what was asked and stays empty (spec B-6). A note as a picture: after the trial (D-48). Not yet printed on the real printer |
 | Fresh review of tasks 9 and 10, two of them | done, 29 Dec: 8 major, 16 minor, no blocker. All major ones and 12 minor ones fixed, each with a test. Left on purpose: a `send_id` known to another table reads "sent" (both ids cannot be guessed); "Order received" can come late after a lost line (S-3); the reason word when the timer is ahead of a fold; a discount already on the bill (M-2) |
 
+The prompts of the fixer and of QA for Phase 3 stand on this branch and begin to count when it is merged into `qr/02q-table-ordering`.
+
 ## The first floor trial (D-48)
 
 The trial comes before slice A is complete: batches 1 – 4, then 14, 16, 17 – 20 with template A, 21, 22 (the "QR" mark and "ABOUT 1 KG"), 23 and 24. The 10 – 15 photos are put on the hub by hand. **After the trial:** 15 (photo upload), 17a and template C, item time, `order` shortcuts, notes as a picture (until then an Urdu note prints "SEE SCREEN", as today). T-20a and T-21 must pass before any guest scans.
