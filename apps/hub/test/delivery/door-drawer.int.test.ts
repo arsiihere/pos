@@ -102,14 +102,15 @@ describe('[12r R8] the drawer, the shift paper, the X and Z', () => {
   });
 
   it('the day-close warnings: money to give back, and "Not checked at the door"; gone once given back or closed', async () => {
-    const [a, b, c] = [await tapped(), await tapped(), await tapped()];
+    const [a, b, c, e] = [await tapped(), await tapped(), await tapped(), await tapped()];
     ok(await d.back(a)); // the customer's
     ok(await d.settle([b.order_id], 0, tick(b, b.jc + 20_000))); // Rs 200 too much
-    ok(await d.settle([c.order_id], c.cash, { door_payments_seen: [c.id] })); // not found
-    expect((await xReport()).delivery!.open).toMatchObject({ door_open: { count: 2, amount_minor: a.jc + 20_000 }, door_not_checked: { count: 1, amount_minor: c.jc } });
+    ok(await d.settle([c.order_id, e.order_id], c.cash * 2, { door_payments_seen: [c.id, e.id] })); // not found
+    expect((await xReport()).delivery!.open).toMatchObject({ door_open: { count: 2, amount_minor: a.jc + 20_000 }, door_not_checked: { count: 2, amount_minor: c.jc * 2 } });
     await d.giveBack({ door_payment_id: a.id }, { reference: ref(), seen_minor: a.jc });
     await d.giveBack({ door_payment_id: b.id });
     ok(await d.h.call(d.h.who(MANAGER), 'ResolveDoorPayment', { door_payment_id: c.id, note: 'He never sent it' }));
+    await d.giveBack({ door_payment_id: e.id }, { reference: ref(), seen_minor: e.jc });
     const open = (await xReport()).delivery!.open;
     expect(open.door_open).toBeUndefined();
     expect(open.door_not_checked).toBeUndefined();

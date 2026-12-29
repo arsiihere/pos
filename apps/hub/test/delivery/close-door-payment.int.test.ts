@@ -213,7 +213,6 @@ describe('[12r R8] the customer\'s money: rows 2, 4, 7', () => {
       expect(code(await d.ask({ door_payment_id: ids[0]! }, found))).toMatchObject({ code: 'DELIVERY_STATE_CHANGED', reason: 'payment_not_received' });
     }
     ok(await verify('rider'));
-    // the settled trip's own payment: correct that one, never a question (nobody recorded a second one there)
     const asked = ok(await d.ask({ door_payment_id: ids[0]! }, found));
     expect(asked.result).toMatchObject({ ask_whose: true, to: null, customer_minor: jc - 500, rider_minor: 0 });
     const { alert_id } = (asked.result as { pending: { alert_id: string } }).pending;
@@ -223,6 +222,20 @@ describe('[12r R8] the customer\'s money: rows 2, 4, 7', () => {
     expect(d.expected()).toBe(before - (jc - 500));
     expect(d.door(ids[0]!)).toMatchObject({ state: 'closed', to_customer_minor: jc - 500, to_rider_minor: 0 });
     expect(debts()).toEqual([{ kind: 'door_payment', amount_minor: cash, repaid_minor: 0, written_off_minor: 0, covered_minor: 0 }]);
+  });
+
+  it('P-20 the other way round: the false one is the earlier trip\'s, and this money is of the settled trip itself → no question, correct that one first', async () => {
+    const a = await d.out();
+    const first = ulid();
+    const jc = d.price(a.order_id, JC);
+    ok(await d.tap(a, { id: first }));
+    ok(await d.back(a));
+    const trip_id = await d.go([a.order_id], BILAL);
+    ok(await d.settle([a.order_id], 0, { door_paid: [{ order_id: a.order_id, mode_id: JC, reference: ref(), door_payment_id: first, rider_took_cash: false }], door_payments_seen: [first] }, { rider: BILAL }));
+    ok(await d.h.call(d.h.who(MANAGER), 'VerifyPayment', { payment_id: d.door(first)!['payment_id'], outcome: 'not_received', reason_code: 'other', note: 'x', charge: 'rider' }));
+    const late = ulid();
+    ok(await d.tap({ order_id: a.order_id, trip_id }, { id: late, who: d.phone(BILAL), shown_minor: jc }));
+    expect(code(await d.ask({ door_payment_id: late }, { reference: ref(), seen_minor: jc }))).toMatchObject({ code: 'DELIVERY_STATE_CHANGED', reason: 'payment_not_received' });
   });
 
   it('row 7: the counted one was marked not received → correct that one first', async () => {
@@ -500,6 +513,12 @@ describe('[12r R8] the request', () => {
       },
     ]);
     expect(JSON.stringify(await rows(d.counter()))).not.toContain('SEE-ME');
+    // one who is told of it but may not answer (here: he asked himself) sees the request, never the number
+    d.db().prepare('UPDATE alerts SET requester_staff_id = ? WHERE alert_id = ?').run(MANAGER, alert_id);
+    const told = await rows(d.h.who(MANAGER));
+    expect(told).toMatchObject([{ can_answer: false }]);
+    expect(JSON.stringify(told)).not.toContain('SEE-ME');
+    d.db().prepare('UPDATE alerts SET requester_staff_id = ? WHERE alert_id = ?').run(SANA, alert_id);
     // the list of the last 30 days shows it once it is given back
     ok(await d.answer(alert_id));
     const list = (await d.h.query(d.counter(), 'door-payments', {})).body.data as { payments: Array<{ reference: string | null }> };
