@@ -23,17 +23,24 @@ Method: `docs/plans/02q-loop.md`. The lead writes this file until `READY FOR QA`
 
 | Bug | Class | What | State |
 |---|---|---|---|
-| P2-4 | A, major, money | 05 PC-5, DG-5: a give-back typed by mistake had no button on the cashier's desk (the lead's `d870e4c84` changed the hub and the bill screen, not the desk's list). Now "Ask a manager to change it", never one tap; then the give-back panel shows the payment again, so that it can go too | fixed `68333a2a2`, to be tested |
-| P2-1 | A, minor | V-4 – V-8a: a phone whose table went to others read only "Thank you" | fixed `73f0b80bd`, `79c3208e0`, to be tested |
-| P2-2 | A, minor | §3.2: a paid table still showed the unsent cart | fixed `79c3208e0`, to be tested |
-| P2-3 | A, minor | §6.1: phone ordering switched off: + and the cart looked live. The view now says `paused` (existing word and sentence) and has no lines; the lines are kept for when it goes on | fixed `79c3208e0`, to be tested |
-| P2-5 | A, minor | "Are you together?" answered No after the staff have seated the table: the phone joins that party | **FOR THE LEAD** |
+| P2-4 | A, major, money | 05 PC-5, DG-5: a give-back typed by mistake had no button on the cashier's desk (the lead's `d870e4c84` changed the hub and the bill screen, not the desk's list). Now "Ask a manager to change it", never one tap; then the give-back panel shows the payment again, so that it can go too | CLOSED by QA on `1006a1fba11b`, drawer right to the rupee (with the lead's P1-32 check) |
+| P2-1 | A, minor | V-4 – V-8a: a phone whose table went to others read only "Thank you" | CLOSED by QA on `1006a1fba11b` |
+| P2-2 | A, minor | §3.2: a paid table still showed the unsent cart | CLOSED by QA on `1006a1fba11b` |
+| P2-3 | A, minor | §6.1: phone ordering switched off: + and the cart looked live. The view now says `paused` (existing word and sentence) and has no lines; the lines are kept for when it goes on | CLOSED by QA on `1006a1fba11b` |
+| P2-5 | A, minor | "Are you together?" answered No after the staff have seated the table: the phone joins that party. Now `ask_staff`, by the lead's row B-7 | fixed in this push, to be tested |
+| P2-6 | A, minor | The manager's request to take back a give-back reads "Remove payment, Rs 548, Cash", as for a real payment | **FOR THE LEAD** |
 
 **FOR THE LEAD, P2-5:** V-1 lets a new phone into a table opened by staff without a question, and V-1a's No speaks of a `CHOOSING` visit only, so the hub does what is written. Proposal: a No about a visit that has been seated since (`asked` = the seated visit) joins nothing and reads "Please ask the order taker". It needs your row and the reason word, so nothing is changed.
 
 **Lead's answer, P2-5 (29 Dec, 10:10):** yes, as proposed; spec row B-7 in V-1a. The reason is the existing `ask_staff` with its existing sentence, no new word. When `asked` names a visit that is `SEATED` at this table now: `together: false` → the refusal, nobody is made and the table's join is given back; `together: true` → the phone joins the party. A phone that comes with no answer at a seated table joins as today (V-1). Test first in `visits.int.test.ts` and one row at the door. Then round 2.
 
 **Lead, on the remarks:** none stops Phase 2. "Send this first" and the full order get their words with Phase 3, where Send exists. The list that moves under a finger, and a dead card noticed late, go to plan task 18. The number of guests on every phone stays: it can be skipped, and only the first answer counts. The day-close sentence and "those guests have left" on the tablet: Phase 4 list.
+
+**FOR THE LEAD, P2-6:** the money is right, the words are not: the banner, the card, the PIN page and the cashier's waiting list do not say that it is money given back. The `remove_payment` request carries amount, reason and bill, no direction, so it needs a new field in its details (05 DG-5, 01d) and words in both languages. Not changed.
+
+**QA CLEAN, Phase 2, 29 Dec 2026, 10:22, commit `1006a1fba11b`.** The last round (1, 2, 5 to 9, 13, 14, 16, 17) is OK, no new blocker or major, no question for the owner. The build with P2-5 comes after it: QA tests P2-5 and scenarios 5, 6, 16 on it.
+
+Checks for P2-5, on this server: typecheck, lint (0 errors), the tests related to the changed files: 5,458 passed.
 
 **QA's remarks, no bugs, for the lead to weigh:** the number of guests is asked on every phone (V-10 wants it of the first; the page cannot know before the scan); a dead card is noticed only after "Open the menu"; the weighed line shows no price in the cart; at 99 of one dish it says "The order is full"; "Send this first" while nothing can be sent yet (Phase 3); when a line goes, the list moves up and a finger already on its way hits the next dish; after the day close the phone says "Scan the card again to order"; staff who answered "Same guests" are not told that those guests had left meanwhile (V-4).
 
