@@ -127,6 +127,7 @@ export function ProfileFields({
       {value.access === 'listed' && (
         <fieldset className="dv__field" data-field="people">
           <legend>{t('devices.form.people')}</legend>
+          {rider && people.length === 0 && <p>{t('devices.form.no_riders')}</p>}
           {people.map((p) => (
             <label key={p.staff_id}>
               <input type="checkbox" checked={value.staffIds.includes(p.staff_id)} onChange={() => onChange({ ...value, staffIds: toggle(value.staffIds, p.staff_id) })} />
@@ -285,9 +286,10 @@ export function ApproveForm({
     // ⚠️ Changed by 05a v1.0.14 (HA-10, QA28 #7): was setProfile(defaultsFor(h)) on every switch, silently
     const current = { ...profile, pointId: profile.pointId === '' ? null : profile.pointId };
     const next = profileForKind(current, touched && h !== 'kds', { ...defaultsFor(h), pointId: null }, screensOffered(h));
-    setProfile({ ...next.profile, screens: next.profile.screens as ScreenKey[], pointId: next.profile.pointId ?? '' });
+    const staffIds = h === 'rider' ? next.profile.staffIds.filter((id) => people.some((x) => x.staff_id === id && x.may_ride === true)) : next.profile.staffIds;
+    setProfile({ ...next.profile, staffIds, screens: next.profile.screens as ScreenKey[], pointId: next.profile.pointId ?? '' });
     setNote(droppedNote(h, next.dropped as ScreenKey[], next.fellBack));
-    const first = people.find((x) => x.staff_id === next.profile.staffIds[0]);
+    const first = people.find((x) => x.staff_id === staffIds[0]);
     if (!edited) setName(suggestName(h, named(h) && first !== undefined ? first.display_name : null, existingNames));
   };
   const isKds = hardware === 'kds';
@@ -362,7 +364,7 @@ export function ApproveForm({
             const first = people.find((x) => x.staff_id === next.staffIds[0]);
             if (!edited && named(hardware) && first !== undefined) setName(suggestName(hardware, first.display_name));
           }}
-          people={people}
+          people={hardware === 'rider' ? people.filter((p) => p.may_ride === true) : people} // 05a v1.0.19 §6.8
           points={points}
         />
       )}

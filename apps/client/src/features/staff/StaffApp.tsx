@@ -91,6 +91,7 @@ import { TopBar } from './tables/TopBar';
 import { createPrintSkipDismiss } from '../alerts/labels-03b';
 import { AuditLog } from '../audit/AuditLog';
 import { createDevicesApi } from '../devices/api';
+import { CustomersScreen } from '../customers/CustomersScreen';
 import { DeviceList } from '../devices/DeviceList';
 import { checkTarget } from '../alerts/deeplink-check';
 import { canAnswer as canAnswerRow, tapAlert } from '../alerts/deeplink-tap';
@@ -1328,6 +1329,8 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
   const showAudit = has('manager') && allowed.has('view-audit-log');
   // 05a §8 (task 31): the device list, manage-devices unmasked (a listed device); width never decides (C-1)
   const showDevices = has('manager') && allowed.has('manage-devices');
+  // 13 v1.3 §8 (12r v0.10 §6.8): listed-only, so never allowed on a shared device
+  const showCustomers = has('manager') && allowed.has('blacklist-customer');
   const devicesApi = useMemo(() => createDevicesApi(api), [api]);
   // 05 §8 Cashier screen (task 34, R5): the open-bills list with take-payment, kiosk and tablet
   const showBills = has('cashier') && allowed.has('take-payment');
@@ -1364,6 +1367,7 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
     '/to-verify': showVerify,
     '/audit': showAudit,
     '/devices': showDevices,
+    '/customers': showCustomers,
     '/test-alert': showTest,
     '/pass': has('pass'),
     // ⚠️ 02b v1.0.27 §8 (owner 2026-11-28 Q11): taking orders needs take-order
@@ -1459,6 +1463,7 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
     const path = routePath(rec.from);
     if (path === '/audit') return showAudit ? rec.from : null;
     if (path === '/devices') return showDevices ? rec.from : null;
+    if (path === '/customers') return showCustomers ? rec.from : null;
     if (path === '/bills' || path === '/bill') return showBills ? rec.from : null;
     if (path === '/shift') return showShift ? rec.from : null;
     if (path === '/reports') return showReports ? rec.from : null;
@@ -1704,7 +1709,7 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
         onNavigate={navigate}
         dayOpen={dayOpen === 'open' ? 'open' : dayOpen === 'closed' ? 'closed' : 'unknown'}
         requests={views}
-        can={{ today: showReports, trail: showReports, shifts: showDayClose, days: showReports, verify: showVerify, audit: showAudit, devices: showDevices, test: showTest, close: showDayClose }}
+        can={{ today: showReports, trail: showReports, shifts: showDayClose, days: showReports, verify: showVerify, audit: showAudit, devices: showDevices, test: showTest, close: showDayClose, customers: showCustomers }}
         {...(allowed.has('close-business-day') ? { startDay: <StartDayButton className="tk-btn tk-btn--lg dk-u3-zonebtn" /> } : {})}
         // ⚠️ 05 v1.0.47 QA-28 (F25): "approve on your own phone — this kiosk is shared" only on a shared (everyone) device
         shared={deviceView?.access === 'everyone'}
@@ -1719,6 +1724,8 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
     page = <DeliveryBoardPage />; // ⚠️ 12 v1.4 §8 Board (§11 task 11): 05a screen key `delivery`
   } else if (path === '/audit' && showAudit) {
     page = <AuditLog />;
+  } else if (path === '/customers' && showCustomers) {
+    page = <CustomersScreen onBack={() => navigate('/manager')} />;
   } else if (path === '/devices' && showDevices) {
     // §8: the QR / link `#/devices?r=<request_id>` opens that request's approve form (code still typed)
     const devicesQuery = new URLSearchParams(route.split('?')[1] ?? '');

@@ -33,6 +33,8 @@ export interface ManagerCan {
   devices: boolean;
   test: boolean;
   close: boolean;
+  /** 13 v1.3 §8 (12r-plan 5.1): `blacklist-customer` on a listed device */
+  customers?: boolean;
 }
 
 export interface ManagerHomeProps {
@@ -159,6 +161,14 @@ export function ManagerHome(p: ManagerHomeProps) {
       path: "/audit",
       icon: "list",
       title: dt("mgr.audit"),
+      sub: null,
+      chip: null,
+    },
+    {
+      on: p.can.customers === true,
+      path: "/customers",
+      icon: "user",
+      title: t("cust.title"),
       sub: null,
       chip: null,
     },

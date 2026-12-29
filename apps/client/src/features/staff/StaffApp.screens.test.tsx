@@ -376,7 +376,7 @@ describe('[BUG-18; 05a §3.6 O-16] a screen the person may not use says "Not all
   const COOK = () => ({ 'run-pass': ALLOWED, 'reprint-ticket': ALLOWED });
   const notAllowed = () => m.container.querySelector('[data-not-allowed]');
 
-  for (const hash of ['#/bills', '#/bill?bill_id=B1', '#/manager', '#/reports', '#/day-close', '#/audit', '#/devices', '#/test-alert']) {
+  for (const hash of ['#/bills', '#/bill?bill_id=B1', '#/manager', '#/reports', '#/day-close', '#/audit', '#/devices', '#/customers', '#/test-alert']) {
     it(`[05a §3.6] Cook on a kiosk: ${hash} shows Not allowed`, async () => {
       render(KIOSK, hub({ profile: () => ({ screens: ['takeaway', 'cashier', 'manager'], access: 'everyone' }), permissions: COOK }).fetch);
       await signIn();

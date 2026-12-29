@@ -99,11 +99,14 @@ function refuse(order_id: string, reason: NotDispatchable): never {
 }
 
 /** R-1: holds `deliver-orders` (allowed) and does not hold `dispatch-delivery`. 0 statements (directory in memory). */
-export function requireRider(ctx: CommandCtx, rider_staff_id: string): void {
-  const rider = ctx.directory.resolve(rider_staff_id, 'deliver-orders');
-  const dispatcher = ctx.directory.resolve(rider_staff_id, 'dispatch-delivery');
-  const holdsDispatch = dispatcher.grant === 'allowed' || dispatcher.grant === 'requires_approval';
-  if (rider.grant !== 'allowed' || holdsDispatch) throw new DomainError('RIDER_INVALID', { rider_staff_id });
+export function requireRider(ctx: Pick<CommandCtx, 'directory'>, rider_staff_id: string): void {
+  if (!mayRide(ctx.directory, rider_staff_id)) throw new DomainError('RIDER_INVALID', { rider_staff_id });
+}
+
+/** The rule itself, memory only; 05a §6.8 `may_ride` reads it for the rider phone's people picker. */
+export function mayRide(directory: Pick<CommandCtx['directory'], 'resolve'>, staff_id: string): boolean {
+  const dispatcher = directory.resolve(staff_id, 'dispatch-delivery').grant;
+  return directory.resolve(staff_id, 'deliver-orders').grant === 'allowed' && dispatcher !== 'allowed' && dispatcher !== 'requires_approval';
 }
 
 // ⚠️ 12 v1.5: the slips moved to delivery/slips.ts (shared with #13); the label is re-exported here

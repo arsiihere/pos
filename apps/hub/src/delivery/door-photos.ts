@@ -19,6 +19,10 @@ export const DOOR_PHOTO_KEEP_MS = 30 * 86_400_000;
 const JPEG = 'image/jpeg';
 const URL = '/delivery/door-payments/:id/photo';
 
+const PAYMENT = `SELECT d.rider_staff_id, c.archived_at IS NOT NULL AS archived
+  FROM delivery_door_payments d LEFT JOIN delivery_keys k ON k.bill_key = d.bill_key LEFT JOIN customers c ON c.customer_id = k.customer_id
+ WHERE d.door_payment_id = ?`;
+
 const photoDir = (dataDir: string) => join(dataDir, 'door-photos');
 
 export function registerDoorPhotos(app: FastifyInstance, deps: Pick<HubDeps, 'config' | 'readDb' | 'writer' | 'clock'>): void {
@@ -44,8 +48,9 @@ export function registerDoorPhotos(app: FastifyInstance, deps: Pick<HubDeps, 'co
         if (device_type !== 'rider') throw new DomainError('DEVICE_TYPE_NOT_ALLOWED', { device_type: device_type ?? null, allowed: ['rider'] });
         const id = idOf(request);
         // the payment and its rider: the row stands in `delivery_door_payments` (a proof row exists only with a number)
-        const row = deps.readDb.prepare('SELECT rider_staff_id FROM delivery_door_payments WHERE door_payment_id = ?').get(id) as { rider_staff_id: string } | undefined; // 1
-        if (row === undefined || row.rider_staff_id !== request.session?.staff_id) throw notFound(id);
+        const row = deps.readDb.prepare(PAYMENT).get(id) as { rider_staff_id: string; archived: 0 | 1 } | undefined; // 1
+        // §6.8: a picture that comes after the customer was archived is not kept (404 is final for the phone)
+        if (row === undefined || row.archived === 1 || row.rider_staff_id !== request.session?.staff_id) throw notFound(id);
         const body = request.body;
         if (!Buffer.isBuffer(body) || body[0] !== 0xff || body[1] !== 0xd8 || body[2] !== 0xff) throw new DomainError('DOOR_PHOTO_INVALID');
         // The file, then its time, with nothing awaited between them: no sweep and no second upload can come in the middle.
@@ -131,6 +136,19 @@ function readPhoto(dataDir: string, id: string): Buffer | undefined {
   }
 }
 
+/** §6.8, after the commit that cleared their rows. A file that cannot be deleted now has no row: the sweep takes it. */
+export function deleteDoorPhotos(dataDir: string, ids: readonly string[]): void {
+  for (const id of ids) removeQuietly(join(photoDir(dataDir), `${id}.jpg`));
+}
+
+function removeQuietly(path: string): void {
+  try {
+    rmSync(path, { force: true });
+  } catch {
+    // held open (Windows)
+  }
+}
+
 /**
  * PH-5, at 00's maintenance hour (auth/session-sweeper.ts): pictures older than 30 days, then every file that no payment
  * claims (an expired or erased one, a cut-off upload). A file that cannot be deleted now goes on a later day.
@@ -148,12 +166,7 @@ export function purgeDoorPhotos(deps: Pick<HubDeps, 'config' | 'db' | 'writer'>,
   }
   const kept = new Set((deps.db.prepare('SELECT door_payment_id FROM door_payment_proofs WHERE photo_at IS NOT NULL').pluck().all() as string[]).map((id) => `${id}.jpg`));
   for (const file of files) {
-    if (kept.has(file)) continue;
-    try {
-      rmSync(join(dir, file), { force: true });
-    } catch {
-      // held open (Windows)
-    }
+    if (!kept.has(file)) removeQuietly(join(dir, file));
   }
   return cleared;
 }

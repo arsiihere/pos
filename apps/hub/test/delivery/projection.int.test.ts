@@ -254,19 +254,20 @@ describe('[12 §3.2] delivery fold', () => {
     expect(dump()).toEqual(before);
   });
 
-  it('[12 #23, D6-n7] eraseCustomerDeliveryTexts: only that customer\'s roots, only address_text / landmark, 1 statement', () => {
+  it('[12 #23, D6-n7] eraseCustomerDeliveryTexts: only that customer\'s roots: address, landmark, notes (12r v0.10 §6.8), not a staff reason; 1 statement', () => {
     placed('O1', 'O1');
     details('O1', 'C1');
     placed('O2', 'O2');
     details('O2', 'C2');
     const text = db.prepare('INSERT INTO delivery_texts (subject_id, field, text) VALUES (?, ?, ?)');
-    for (const [s, f] of [['O1', 'address_text'], ['O1', 'landmark'], ['O1', 'note'], ['O2', 'address_text']]) text.run(s, f, 'x');
+    for (const [s, f] of [['O1', 'address_text'], ['O1', 'landmark'], ['O1', 'note'], ['O1', 'bag_note'], ['N1', 'charge_reason'], ['O2', 'note'], ['O2', 'address_text']]) text.run(s, f, 'x');
     const counter = statementCounter(db);
-    expect(eraseCustomerDeliveryTexts({ tx: { db } } as never, 'C1')).toBe(2);
+    expect(eraseCustomerDeliveryTexts({ tx: { db } } as never, 'C1')).toBe(4);
     expect(counter.count).toBe(1);
     expect(db.prepare('SELECT subject_id, field FROM delivery_texts ORDER BY 1, 2').all()).toEqual([
-      { subject_id: 'O1', field: 'note' },
+      { subject_id: 'N1', field: 'charge_reason' },
       { subject_id: 'O2', field: 'address_text' },
+      { subject_id: 'O2', field: 'note' },
     ]);
   });
 
