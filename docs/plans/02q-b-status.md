@@ -25,7 +25,20 @@ Method: `docs/plans/02q-loop.md` §2, "Two lines". Line A's state is in `02q-sta
 - **In Google Chrome, on the phone page:** the video of the dish of the day (H.264) moves by itself, without sound; "Raita with it?" with + 120 after a Karahi, counted once.
 - **Memory:** both lines at rest 11.6 GB free of 16 (`free -m`: used 4,378 MB, available 11,609). During one `pos-heavy pnpm -w typecheck`, with both kits up: 6.1 GB free at the lowest; my kit was building its restaurant and a Chromium was open in the same minute, so the typecheck alone needs less. `/srv/pos-heavy/lowest`: 6260 MB free, 2026-12-30 02:41:10 (its own reading, every 20 seconds). Disk: 22 GB free.
 
-**Kit's state:** 0 bugs, 0 decisions, 0 results.
+**Kit's state, 30 Dec 2026, 03:23** (QA has tested up to `1ce42eea3f02`): 6 bugs, all class A. 0 decisions, no scenario finished yet.
+
+| Bug | Severity | State |
+|---|---|---|
+| P7-1 Table QR: the category boxes stick to the name before them | minor | closed |
+| P7-2 Owner app: a size stands twice in the lists of dishes | minor | closed |
+| P7-3 A refused video says nothing on the screen | major | closed |
+| P7-4 Watch takes the X of the dish's page away | major | repaired, QA tests it |
+| P7-5 The mark "Most ordered today" moves the list | minor | repaired with this push |
+| P7-6 After Paid the red button still says "See the bill, or ask for it" | minor | repaired with this push |
+
+P7-5: the mark lies over the photo; without a photo in the card's upper edge (6 px more there in design A, on every card, so that nothing moves). Measured in Chromium with and without the mark: designs A and C, English and Urdu, 390 and 320 wide, all cards the same height.
+P7-6: one step of `guest.test.tsx` ("paid: the bill as it was paid") now looks for "See the bill", because that is the button's new word after Paid.
+`/srv/pos-heavy/lowest`: 5525 MB free, 2026-12-30 03:05:11. Disk 19 GB free.
 
 **With this push (tests only, the product is as tested):**
 - `pnpm -w typecheck` was not clean here: five errors in two test files of the cloud (`menu-photos.int.test.ts`, `table-qr.int.test.ts`: `buildSnapshot` answers `Record<string, unknown>`). Types added, no assertion changed; now clean.
@@ -39,6 +52,10 @@ First backup of line B: 30 Dec 2026, 02:44.
 
 (faults of Phases 1 to 6 that this line met: one line each)
 
+- Owner app, item form, the photo field: why a photo was refused is in the page but hidden (`PhotoField.tsx`: `pos-field__error` shows only inside `pos-field--error`; same fault as P7-3 in the video field). Seen in the code, not tried on the screen.
+
 ## Later
 
 (faults that `main` has too)
+
+- Staff queue: a size stands twice in the name of a refused dish (`QueuedPaidNotice.tsx`, `QueueLog.tsx`: name + size, but the name has its size already, 01c §3.2). Seen in the code.
