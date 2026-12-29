@@ -79,6 +79,10 @@ QA closed P8A-20 to 23 on `cbadd4622`. **P8A-24 MINOR**, fixed in `2baab2f8d` (f
 
 **P8A-25 MINOR**, fixed in `97b5a8057` (failing test first): the red line "above the limit" goes when the amount, the rate or the day is changed (O-10, O-11).
 
+**P8A-26 MINOR**, fixed in `f4b265738` (failing test first; 521 client tests; browser `15-purchase-orders` and `08-inventory*`): the units of the count rows are Urdu, as in picture 54.
+
+**Later (lead, a question):** today's entries, Receive, Close and the sheets still show kg, g and L in Urdu, as their approved pictures do (3, 12 to 18). Picture 54 is newer and has them in Urdu. One rule for all pages is the owner's or the lead's word; it is a change of four words in `ur.ts` and `unitLabel`.
+
 **D-12, ANSWERED by the owner 2026-12-29, in the lead's chat:** "bata kar poochein. Dikhaye "20 kg parson aa raha hai, kal ke liye nahi gina". Khud na ghataye, manager chahe to order kam kar de." So: it is said beside the item, the sum does not change, no question that needs an answer; whoever orders lowers the amount by hand. The rule is in **O-7** of spec 15. Built in `a6340e3a1` (tablet only, failing test first; 514 client tests and browser `15-purchase-orders`); QA tests it. Two readings for the lead: the rest of the open day is no day of its own, so today's rest and tomorrow say "not counted for tomorrow"; on an item's own page the line stands also when it is enough, because there it replaces "Comes after you need it". The next decision is D-13. Not on a real 58 mm printer.
 
 
