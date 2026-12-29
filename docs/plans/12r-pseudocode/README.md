@@ -52,4 +52,5 @@ The five in bold cost somebody money.
 | P-16 | The phone never learns its tenant and branch | No command could be sent | In the pairing answer |
 | P-18 | No id for the new ledger moves | A rebuild would differ | The event's id |
 | P-19 | The customer's "too much" after a rider's return asked for the number again | Omar's Rs 200 could not be given back | Not asked again |
+| **P-20** | "Received under another number" took the money of an earlier trip without asking about cash | Omar paid Owais by JazzCash, then Bilal Rs 1,740 in cash; Bilal's false JazzCash was ticked. The manager finds Omar's: Bilal keeps the cash (`door-money.mjs 0 12682`) | The manager asks as the cashier does; if he took cash, Not received → Rider, and #17 returns Omar's payment by row 8's question |
 | P-17 | The hub forgets a `command_id` after 7 days | A tap sent on day 8 | No change: the state rules answer "same" |
