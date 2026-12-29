@@ -17,7 +17,7 @@ const BASE = `
 CREATE TABLE delivery_keys (root_order_id TEXT PRIMARY KEY, state TEXT, trip_id TEXT, rider TEXT, came_back_at INT, delivered_at INT, rider_said TEXT, bag TEXT, settlement_id TEXT);
 CREATE TABLE rider_settlements (settlement_id TEXT PRIMARY KEY, rider TEXT, shift_id TEXT, should INT, given INT, short_minor INT, extra_minor INT, owed INT DEFAULT 0, short_used_minor INT DEFAULT 0);
 CREATE TABLE rider_receivable_moves (move_id TEXT PRIMARY KEY, receivable_id TEXT, kind TEXT CHECK (kind IN ('repaid','written_off','covered','lifted','returned')), amount_minor INT);
-CREATE TABLE bill_payments (payment_id TEXT PRIMARY KEY, order_id TEXT, mode TEXT, amount INT, ref TEXT, removed INT DEFAULT 0, shift_id TEXT);      -- 05's
+CREATE TABLE bill_payments (payment_id TEXT PRIMARY KEY, order_id TEXT, mode TEXT, amount INT, ref TEXT, removed INT DEFAULT 0, shift_id TEXT, at INT);      -- 05's
 CREATE TABLE payment_verifications (payment_id TEXT PRIMARY KEY, outcome TEXT, charge TEXT, cashier_from INT, cashier_until INT);                   -- 05's
 CREATE TABLE shifts (shift_id TEXT PRIMARY KEY, expected INT DEFAULT 0, closed_at INT);
 CREATE TABLE delivery_door_returns (alert_id TEXT PRIMARY KEY, door_payment_id TEXT);`;   // every approved return (hub migration 0059)                                                          // 05's
@@ -59,7 +59,7 @@ export class Hub {
         if (this.run("UPDATE delivery_keys SET state='came_back', came_back_at=?, bag=? WHERE root_order_id=? AND state='out'", e.came_back_at, e.by === 'rider' ? 'waiting' : 'here', e.order_id).changes) unmatch(e.order_id, 'came_back'); return;
       case 'DeliveryBagChecked': return this.run('UPDATE delivery_keys SET bag=? WHERE root_order_id=?', e.here ? 'here' : 'missing', e.order_id);
       case 'OrderCancelled': this.run("UPDATE delivery_keys SET state='cancelled' WHERE root_order_id=?", e.order_id); return unmatch(e.order_id, 'cancelled');   // the hub: once after EVERY place that cancels, healFoodCounts included
-      case 'PaymentAdded': this.run('INSERT INTO bill_payments (payment_id, order_id, mode, amount, ref, shift_id) VALUES (?,?,?,?,?,?)', e.payment_id, e.order_id, e.mode, e.amount, e.ref ?? null, e.shift_id); if (e.mode === 'cash') cash(e.shift_id, e.amount); return;
+      case 'PaymentAdded': this.run('INSERT INTO bill_payments (payment_id, order_id, mode, amount, ref, shift_id, at) VALUES (?,?,?,?,?,?,?)', e.payment_id, e.order_id, e.mode, e.amount, e.ref ?? null, e.shift_id, at); if (e.mode === 'cash') cash(e.shift_id, e.amount); return;
       case 'PaymentRemoved': {
         const p = this.get('SELECT * FROM bill_payments WHERE payment_id=?', e.payment_id); this.run('UPDATE bill_payments SET removed=1 WHERE payment_id=?', e.payment_id); if (p.mode === 'cash') cash(p.shift_id, -p.amount);
         this.run("UPDATE delivery_door_payments SET state='unmatched', reason='removed', owed_to=NULL, owed_minor=0, payment_id=NULL WHERE payment_id=?", e.payment_id);
@@ -281,6 +281,9 @@ export class Hub {
       ev.push({ t: 'DoorPaymentChargedToRider', receivable_id: this.id('R'), payment_id, rider, settlement_id: so.settlement_id, amount, extra_used }); }
     this.append(ev); return { changed: true }; }); }
 
+  /** 05 §6.10 (H1-9, owner R4): a payment of a shift closed since is never taken off its bill */
+  mayTakeOff(payment_id) { const x = this.get('SELECT p.at, s.closed_at FROM bill_payments p JOIN shifts s ON s.shift_id=p.shift_id WHERE p.payment_id=?', payment_id); if (x.closed_at !== null && x.at <= x.closed_at) throw err('SHIFT_NOT_OPEN'); }
+
   rebuild() { const h = new Hub(); for (const l of this.log) h.fold(JSON.parse(l)); return h; }
   dump() { return JSON.stringify(PROJECTIONS.map((t) => [t, this.db.prepare(`SELECT * FROM ${t} ORDER BY 1, 2`).all()])); }
 }
@@ -385,6 +388,7 @@ export function evening(seed, trace) {
       if (p(0.15) && x.kind === 'short') { h.append([{ t: 'RiderShortWrittenOff', receivable_id: x.receivable_id, amount }]); continue; } h.append([{ t: 'RiderShortRepaid', receivable_id: x.receivable_id, amount, shift_id: shift }]); truth.pocket[x.rider_staff_id] -= amount; truth.drawer[shift] += amount; say('   repaid', x.receivable_id, amount); } };
   /** a settled bill is reopened: the wallet line comes off, and somebody pays cash (or the bill waits) */
   const reopen = () => { const d = pick([...h.all('SELECT * FROM delivery_door_payments WHERE payment_id IS NOT NULL'), null]); if (!d || !rare(0.3)) return; const o = O(d.root_order_id), shift = pick(['Sana', 'Ali']); 
+    if (!attempt('reopen ' + o.id, () => h.mayTakeOff(d.payment_id), ['SHIFT_NOT_OPEN'])) return;
     const rider = h.get('SELECT rider FROM rider_settlements WHERE settlement_id=?', h.key(o.id).settlement_id).rider; h.append([{ t: 'PaymentRemoved', payment_id: d.payment_id }, { t: 'PaymentAdded', payment_id: h.id('P'), order_id: o.id, mode: 'cash', amount: o.due.cash, shift_id: shift }]);
     o.deskCash = 'rider'; truth.pocket[rider] -= o.due.cash; truth.drawer[shift] += o.due.cash; say('   reopened', o.id, 'cash by', rider); };
   const cancel = () => { for (const o of orders) { const k = h.key(o.id); if (k.state === 'came_back' && !o.ate && k.bag !== 'waiting' && p(0.4)) { h.append([{ t: 'OrderCancelled', order_id: o.id }]); say('   cancelled', o.id); } } };
@@ -473,6 +477,8 @@ export function cases() {
   c((h) => { h.go('T1', 'Owais', 'D1'); h.jc('P1', 'D1', 'T1'); h.done('D1', 'T1'); h.pay('Owais', ['D1'], 0, { seen_ids: ['P1'], ticks: [tick('D1', 'P1', 'F1', { seen: 1780 })] }); eq('Rs 200 too much', h.ret({ door_payment_id: 'P1' }), ['customer', 200]);      // more is found after a part was given back
     const pid = h.get('SELECT payment_id FROM delivery_door_payments').payment_id; h.append([{ t: 'PaymentRemoved', payment_id: pid }, { t: 'PaymentAdded', payment_id: 'C1', order_id: 'D1', mode: 'cash', amount: 1740, shift_id: 'Sana' }]);
     eq('found Rs 300 too much: his cash', h.ret({ door_payment_id: 'P1', seen: 1880, ref: 'N1' }, 'rider'), ['rider', 1740]); eq('and the Rs 100 left is the customer\'s', h.ret({ door_payment_id: 'P1' }), ['customer', 100]); });
+  c((h) => { h.go('T1', 'Owais', 'D1', 'D2'); h.done('D1', 'T1'); h.done('D2', 'T1'); h.pay('Owais', ['D1'], 0, { ticks: [tick('D1', 'HAND', 'N1')] }); const pay = (o) => h.get('SELECT payment_id FROM bill_payments WHERE order_id=?', o).payment_id;
+    h.mayTakeOff(pay('D1')); h.append([{ t: 'ShiftClosed', shift_id: 'Sana' }]); no('its shift is closed: it stays on the bill', 'SHIFT_NOT_OPEN', () => h.mayTakeOff(pay('D1'))); });
   c((h) => { h.go('T1', 'Owais', 'D1'); h.done('D1', 'T1'); h.pay('Owais', ['D1'], 1740); eq('nobody recorded it', h.ret({ door_payment_id: 'NEW', order_id: 'D1', trip_id: 'T1', mode: 'jc', ref: 'N1', seen: 1580 }), ['rider', 1740]); no('a second row for the trip', 'DELIVERY_ID_ALREADY_EXISTS', () => h.askReturn({ door_payment_id: 'NEW2', order_id: 'D1', trip_id: 'T1', mode: 'jc', ref: 'N2', seen: 1580 })); });
   return out;
 }

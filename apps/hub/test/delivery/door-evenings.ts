@@ -96,8 +96,6 @@ export interface Played {
   story: string[];
   /** where both refused, with which codes: "model → hub" */
   refusals: string[];
-  /** the real hub has a rule the model has not: why the evening ends here, unchecked */
-  stopped?: string;
 }
 /** the model's amount in the hub's money; a word stays a word, nothing is 0 */
 const minor = (x: unknown) => (typeof x === 'number' ? x * P : (x ?? 0));
@@ -123,8 +121,6 @@ export async function play(seed: number): Promise<Played | null> {
     await d.stop();
   }
 }
-
-class NotPlayable extends Error {}
 
 class Evening {
   /** the model's ids → the hub's */
@@ -198,7 +194,6 @@ class Evening {
       }
       if (this.bad.length === 0) await this.atTheEnd();
     } catch (e) {
-      if (e instanceof NotPlayable) return { seed: this.seed, bad: [], calls: i, story: this.story, refusals: [], stopped: e.message };
       this.bad.push(`call ${i} ${this.calls[i]?.m}: ${(e as Error).message}`);
       if (i < this.calls.length) this.story.push(`${i} ${this.calls[i]!.m} ${JSON.stringify(this.calls[i]!.args)}\n      ${(e as Error).message}`);
     }
@@ -420,8 +415,6 @@ class Evening {
         const bill_id = this.db.prepare('SELECT bill_id FROM bill_payments WHERE payment_id = ?').pluck().get(payment_id) as string;
         await this.must('ReopenBill', this.call(this.d.h.who(MANAGER), 'ReopenBill', { bill_id, reason_code: 'wrong_payment_mode' }));
         const r = await this.call(this.d.counter(), 'RemovePayment', { payment_id, reason_code: 'wrong_mode' });
-        // 05: a payment of a closed shift is never taken off its bill. The model does it: the rest of its evening cannot happen
-        if (r.error?.details['reason'] === 'payment_shift_closed') throw new NotPlayable('a payment of a closed shift taken off its bill');
         if (r.status !== 200) throw new Error(`RemovePayment: ${r.error?.code} ${JSON.stringify(r.error?.details)}`);
         const alert_id = (r.result?.['pending'] as { alert_id: string } | undefined)?.alert_id;
         if (alert_id !== undefined) await this.must('RemovePayment, approved', this.approve(alert_id));
