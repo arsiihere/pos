@@ -2,5 +2,6 @@
   "appId": "pk.arifchatkhara.rider",
   "appName": "Arif Rider",
   "webDir": "www",
+  "loggingBehavior": "none",
   "android": { "allowMixedContent": false }
 }
