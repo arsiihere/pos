@@ -52,6 +52,7 @@ Method: `docs/plans/02q-loop.md` §2, "Two lines". Line A's state is in `02q-sta
 
 P7-5: the mark lies over the photo; without a photo in the card's upper edge (6 px more there in design A, on every card, so that nothing moves). Measured in Chromium with and without the mark: designs A and C, English and Urdu, 390 and 320 wide, all cards the same height.
 P7-6: one step of `guest.test.tsx` ("paid: the bill as it was paid") now looks for "See the bill", because that is the button's new word after Paid.
+The lead's merge of 03:29 is in (378 tests, `02q-journey` and `03b-lf2-notes` 3 of 3 on the tablet project). QA's kit still stands at `5e7f2cb26c7b`, without it: it comes with the next batch, so that QA is not stopped twice in ten minutes.
 `/srv/pos-heavy/lowest`: 5465 MB free, 2026-12-30 03:43:12. Disk 19 GB free.
 
 **With this push (tests only, the product is as tested):**
