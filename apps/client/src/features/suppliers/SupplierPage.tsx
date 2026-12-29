@@ -12,6 +12,7 @@ import { copyFrom, copyText } from './copy';
 import { Choice, Foot } from './forms';
 import { cadenceText, day, happened, named, refusedText, rs } from './format';
 import { PayFields, PayOver, usePay, type Source } from './PayForm';
+import { BillPetty, NotPaidForm, UnjoinForm } from './Petty';
 import { PeriodPick, usePeriod } from './PeriodPick';
 import { AgreedNote, settlePeriod, SettleUp, startSettling, type Settling } from './SettleUp';
 import { LineDetail, pairOf, StatementTable } from './Statement';
@@ -28,6 +29,9 @@ type View =
   | { k: 'move'; of: Moving }
   | { k: 'settle' }
   | { k: 'undo'; line: SupplierLineWire }
+  /** ⚠️ 15 v0.3 O-33, O-34 */
+  | { k: 'unjoin'; line: SupplierLineWire }
+  | { k: 'not_paid'; line: SupplierLineWire; receipt_event_id: string }
   | { k: 'copy' };
 const PAGE: View = { k: 'page' };
 
@@ -171,6 +175,15 @@ export function SupplierPage({ supplier_id, name, today, list, reach, onBack, on
         />,
         () => setView({ k: 'line', line_id: view.line.line_id }),
       );
+    case 'unjoin':
+    case 'not_paid': {
+      const { line } = view;
+      const back = () => (setView({ k: 'line', line_id: line.line_id }), void again());
+      const title = `${happened(line)}${t('kh.comma')}${day(line.date)}`;
+      return view.k === 'unjoin'
+        ? inner(t('pj.undo'), <UnjoinForm join_id={line.entry_id} title={title} onCancel={back} onDone={done} />, back)
+        : inner(t('pj.not_paid'), <NotPaidForm supplier_id={supplier_id} receipt_event_id={view.receipt_event_id} title={title} onCancel={back} onDone={done} />, back);
+    }
     case 'copy':
       return inner(t('kh.copy'), <CopyCard data={data} />);
     case 'line': {
@@ -375,6 +388,7 @@ function LineCard({ supplier_id, line, pair, bill, reach, onGo }: { supplier_id:
   return (
     <LineDetail line={line} pair={pair} at={(ms) => timeText(ms, clock.utcOffsetMs)}>
       {isBill && bill.state !== 'to_follow' && bill.settle !== 'petty_cash' && <p>{fill(t(bill.open_minor === 0 ? 'kh.bill.paid' : 'kh.bill.left'), { amount: rs(bill.open_minor) })}</p>}
+      {isBill && <BillPetty bill={bill} />}
       {send.error !== null && <StateLine tone="danger" text={send.error} />}
       <div className="kh-btns is-fill">
         {isBill && bill.open_minor > 0 && (
@@ -403,6 +417,16 @@ function LineCard({ supplier_id, line, pair, bill, reach, onGo }: { supplier_id:
         {isBill && bill.kind === 'delivery' && receipt !== null && (
           <button type="button" className="btn" onClick={() => onGo({ k: 'move', of: { receipt_event_id: receipt, date: bill.date, amount_minor: bill.amount_minor, from: supplier_id, paid_minor: Math.max((bill.amount_minor ?? 0) - bill.open_minor, 0) } })}>
             {t('kh.move')}
+          </button>
+        )}
+        {isBill && bill.kind === 'delivery' && bill.settle === 'petty_cash' && receipt !== null && (
+          <button type="button" className="btn" onClick={() => onGo({ k: 'not_paid', line, receipt_event_id: receipt })}>
+            {t('pj.not_paid')}
+          </button>
+        )}
+        {line.kind === 'petty' && !line.undone && (
+          <button type="button" className="btn" onClick={() => onGo({ k: 'unjoin', line })}>
+            {t('pj.undo')}
           </button>
         )}
         {line.can_undo !== null && (

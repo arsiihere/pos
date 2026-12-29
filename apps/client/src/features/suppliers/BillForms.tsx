@@ -80,7 +80,7 @@ export function ReduceForm({ bills, bill_id, today, on = today, onCancel, onDone
   const off = minorOf(f.amount) ?? 0;
   const left = bill === undefined ? null : bill.amount_minor! - off;
   // P-16: never twice for the same goods
-  const corrected = bill !== undefined && bill.kind === 'delivery' && bill.first_amount_minor !== null && bill.first_amount_minor > bill.amount_minor! + bill.reduced_minor;
+  const corrected = bill !== undefined && bill.kind === 'delivery' && bill.first_amount_minor !== null && bill.first_amount_minor > bill.amount_minor! + bill.reduced_minor + bill.petty_minor - bill.petty_over_minor;
   const correctFirst = f.reason === 'sent_back' && bill?.kind === 'delivery' && !bill.day_has_sheet && bill.receipt_event_id !== null && onCorrect !== null;
   const save = async (yes = false) => {
     if (bill === undefined) return bad.wrong('bill', t('kh.err.bill'));
@@ -145,7 +145,7 @@ export function ReduceForm({ bills, bill_id, today, on = today, onCancel, onDone
     </section>
   );
 }
-const correctedText = (b: SupplierBillWire): string => fill(t('kh.reduce.corrected'), { from: rs(b.first_amount_minor!), to: rs(b.amount_minor! + b.reduced_minor) });
+const correctedText = (b: SupplierBillWire): string => fill(t('kh.reduce.corrected'), { from: rs(b.first_amount_minor!), to: rs(b.amount_minor! + b.reduced_minor + b.petty_minor - b.petty_over_minor) });
 
 /** P-13, P-14 (picture 43): what was owed before the start */
 export function OpeningForm({ data, today, onCancel, onDone }: FormProps & { data: SupplierStatementResponse }) {
