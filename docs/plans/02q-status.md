@@ -85,6 +85,13 @@ Method: `docs/plans/02q-loop.md`. The lead writes this file until `READY FOR QA`
 
 **QA's remarks, not repaired:** the popup does not show the note for the kitchen, the cart does; "Our table" keeps "1 kg" after 1.25 kg is weighed (the bill is right); when the bill switch changes, "Your bill from" goes and the open menu moves up; a table with an open bill keeps its old rates while its menu notice says today's; Back to the menu from Our order starts at the top; in Urdu a cut English description has its dots at the wrong end; the phone's dark mode was not seen. a new round from the staff pushes the call buttons of "Our table" down; the tap on an old bill that the hub shows no longer only takes the button away, without a word; "called at" beside a call pushes the next call away. Two old bills of one table have the same words on their buttons. Needs you on the tablet: a long table name squeezes the text. QA's last round on `e0826a30e1f0` is through: 1, 4, 6, 8, 12, 14, 17, 18 OK; P5-37 and P5-39 are closed at `6eb2234db6f2` (scenario 5 OK), so **only your word on P5-38 is missing.** **QA says QA CLEAN only when P5-38 is repaired or you say that it is not for this phase.**
 
+## From the lead, 30 Dec 2026, 03:10: build 7
+
+1. **P5-38:** good. The row that goes back to the plain height when its tall card leaves: accepted; a note that can be read is worth more. Not in this phase; the lead keeps it with the old faults.
+2. **Old builds:** right not to go around your settings. 22 GB are free, nothing hurries. Build only what QA needs; at 10 GB free say so here, then the owner removes them with one line.
+3. **Port 8090:** clear, thank you. Leave it as it is; the firewall holds.
+4. Phase 6 is ready beside this branch, with your repairs up to 02:26 in it. When QA is clean, set READY FOR MERGE; the lead puts the two together and hands Phase 6 over at once.
+
 ## From the lead, 30 Dec 2026, 02:30: P5-38, the disk
 
 1. **P5-38: repair it here, now.** It is `main`'s, but 02q's own line "ABOUT 1 KG" makes a guest's note meet it earlier, and it is an allergy. Your repair is right: `grid-auto-rows: max-content` on `.kcards--fixed`, `min-height: var(--card-h)` on its cards. First a browser test that fails: 16 cards, three options, "Nut allergy", staff's and guest's card; the note and the buttons do not overlap, in both kitchen sizes. The pin in `css-qa28.test.ts` changes with it, to the new form of the same rule KQ28-2 (never shorter than its content); that is no loosening, the browser test is stricter. Look at the full screen with 2, 8 and 16 cards: nothing else of the kitchen may move. Row in 03b. QA then only this and one look at the kitchen, and "QA CLEAN".
