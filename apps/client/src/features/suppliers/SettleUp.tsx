@@ -34,13 +34,17 @@ export function settlePeriod(up_to: string, today: string, agreed: AgreedDay): {
   return { from: agreed === null ? periodOf('three', up_to).from : (agreed.added_from ?? move(agreed.up_to, 1)), to: up_to };
 }
 
-export function SettleUp({ data, ready, value, onChange, onOpen, onBill, onReduce, onPaid, onAgreed, onStale }: { data: SupplierStatementResponse; /** `data` is of this period */ ready: boolean; value: Settling; onChange: (v: Settling) => void; onOpen: (l: SupplierLineWire) => void; onBill: (() => void) | null; onReduce: () => void; onPaid: () => void; onAgreed: (said: string) => void; onStale: () => void }) {
+export function SettleUp({ data: fresh, ready, value, onChange, onOpen, onBill, onReduce, onPaid, onAgreed, onStale }: { data: SupplierStatementResponse; /** `data` is of this period */ ready: boolean; value: Settling; onChange: (v: Settling) => void; onOpen: (l: SupplierLineWire) => void; onBill: (() => void) | null; onReduce: () => void; onPaid: () => void; onAgreed: (said: string) => void; onStale: () => void }) {
   const send = useSend();
   const canSend = useCanSend(send.lost);
+  // P7B-03: until the answer is here the page stands as it was sent: a fresh one may bring this very line already
+  const sent = useRef(fresh);
+  const waits = send.busy || send.lost;
+  const data = waits ? sent.current : fresh;
   const { agreed, today } = data;
   const fits = settlePeriod(value.up_to, today, agreed) !== null;
   const ours = data.after_minor;
-  const shown = fits && ready;
+  const shown = fits && (ready || waits);
   const side = value.side ?? (shown && ours < 0 ? 'advance' : 'owe');
   const typed = minorOf(value.claimed);
   const theirs = typed === null ? null : side === 'advance' ? 0 - typed : typed;
@@ -49,6 +53,7 @@ export function SettleUp({ data, ready, value, onChange, onOpen, onBill, onReduc
   const back = useRef(true);
   const set = (p: Partial<Settling>) => ((back.current = false), send.say(null), onChange({ ...value, ...p }));
   const agree = async () => {
+    sent.current = data;
     const r = await send.run('AgreeSupplierBalance', { supplier_id: data.supplier.supplier_id, up_to: value.up_to, claimed_minor: theirs!, seen_seq: data.seen_seq });
     if (r?.ok === true) return onAgreed(fill(t('kh.agree.done'), { day: day(value.up_to) }));
     if (r !== null && !r.ok && r.error.kind === 'api') onStale();
@@ -66,7 +71,7 @@ export function SettleUp({ data, ready, value, onChange, onOpen, onBill, onReduc
           </div>
         </Lock>
         {!fits && <p className="kh-red" role="alert">{agreed !== null && value.up_to !== '' && value.up_to <= agreed.up_to ? fill(t('kh.agree.already'), { day: day(agreed.up_to) }) : t('kh.err.date')}</p>}
-        {fits && !ready && <p>{t('kh.loading')}</p>}
+        {fits && !shown && <p>{t('kh.loading')}</p>}
         {shown && (
           <div className="kh-ours" data-ours={ours}>
             <span>{fill(t('kh.agree.ours'), { day: day(value.up_to) })}</span>

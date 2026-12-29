@@ -781,6 +781,25 @@ describe('"Settle up" (P-35 – P-38, picture 47)', () => {
     expect(say()).toContain('The stock has not changed');
   });
 
+  it('[P-28, 08e P7B-03] the answer is lost and the fresh page brings the agreed line: the button stays, sends the same entry again and says it is agreed', async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'], now: new Date(2026, 11, 28, 14, 5) });
+    await settle({ after_minor: 2_500_000 }, { answers: { AgreeSupplierBalance: [lost] } });
+    await says('25000');
+    await tap('Agreed up to 27 Dec');
+    const first = last();
+    hub.pages['KT'] = { ...hub.pages['KT']!, agreed: { up_to: '2026-12-27', added: 0, added_minor: 0, added_from: null } };
+    const n = hub.asked.length;
+    await act(async () => void vi.advanceTimersByTime(20_000));
+    await flush(6);
+    expect(hub.asked.length).toBeGreaterThan(n);
+    expect(say()).not.toContain('already');
+    expect(say('[data-ours]')).toContain('Rs 25,000');
+    await tap('Try again');
+    expect(last()).toEqual(first);
+    expect($('[data-form="settle"]')).toBeNull();
+    expect(say()).toContain('Agreed up to 27 Dec.');
+  });
+
   it('an agreed day is not picked again; the lines start after it, or with what came behind it', async () => {
     const agreed = { up_to: '2026-12-20', added: 1, added_minor: 220_000, added_from: '2026-12-18' };
     await settle({ agreed, after_minor: 4_200_000 });
