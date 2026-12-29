@@ -307,6 +307,23 @@ describe('[02b v1.0.42 DN-2; 02a v1.1.14 DN-G2] the first Send of a free table o
       expect(r.toasts).toEqual([]);
     });
 
+    it('QA P4-30: after a reload the unsent order waits for Resume: no "Add to it" before that, then it goes along', async () => {
+      const drafts = createMemoryDraftStore();
+      await drafts.put({ draft_id: 'D_H', device_id: 'DV1', staff_id: 'ST1', order_type: 'dine_in', table_id: 'T5', table_name: 'T5', free_table: true, party_size: 6, cart: { lines: [{ key: 'L1', item_id: 'I5', quantity: 1, options: [] }] }, updated_at: T, held: true });
+      const r = rig({ opened: [], may: true, tile: { seating_id: 'S_G', holder: { staff_id: 'ST1', name: 'Bilal' }, guest: { last_round_at: T, last_round_items: 1, items: 1, name: 'Zara' } } as never });
+      const { m } = await screen(r, {}, drafts);
+      await flush(20);
+      const bar = m.container.querySelector<HTMLElement>('[data-held-here]')!;
+      expect(bar.textContent).toContain('1 order not sent');
+      expect(m.text()).toContain('Zara has ordered at T5');
+      expect(m.container.querySelector('[data-add-to-guests]')).toBeNull();
+      m.click(m.button('Resume', bar));
+      await flush(12);
+      m.click(m.button('Add to it'));
+      await flush(14);
+      expect(await drafts.list('DV1', 'ST1')).toMatchObject([{ seating_id: 'S_G', cart: { lines: [{ item_id: 'I5' }] } }]);
+    });
+
     it('with another order taker: who has it, the cart kept, no button', async () => {
       const { r, m, drafts } = await start({ staff_id: 'ST2', name: 'Ali' }, false);
       expect(r.toasts).toEqual([]);
