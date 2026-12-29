@@ -1,0 +1,49 @@
+import type { FastifyInstance } from 'fastify';
+import type { HubDeps } from '../server.js';
+import { registerTableCodeCommands } from './commands/table-codes.js';
+import { buildGuestDoor } from './listener.js';
+import { registerGuestQueries } from './queries.js';
+import { GuestService } from './service.js';
+import { registerVisitFolds } from './visit-folds.js';
+
+// 02q wiring. On the staff's server: the commands of §6.4 and the folds of V-9a, always. The guest door itself is a
+// server of its own (§6.1), started by boot only where the installer has set it up.
+
+const guests = new WeakMap<FastifyInstance, { service: GuestService; door: FastifyInstance | null }>();
+export const guestServiceOf = (app: FastifyInstance): GuestService => guests.get(app)!.service;
+
+export function registerGuest(app: FastifyInstance, deps: HubDeps): void {
+  registerTableCodeCommands(app);
+  const folds = registerVisitFolds(deps.writer, deps.db, (line) => app.log.error(line, 'guest visits: a fold failed'));
+  const service = new GuestService(deps, folds, app.log);
+  registerGuestQueries(app, service);
+  const guest: { service: GuestService; door: FastifyInstance | null } = { service, door: null };
+  guests.set(app, guest);
+  app.addHook('onClose', async () => {
+    service.stop();
+    await guest.door?.close();
+  });
+}
+
+/** §6.1: only with `guest.enabled` and an address this machine has. Null = no guest door, with the reason in the log. */
+export async function startGuestDoor(app: FastifyInstance, deps: HubDeps): Promise<FastifyInstance | null> {
+  const guest = deps.config.guest;
+  if (guest?.enabled !== true) return null;
+  if (!deps.ownIPv4.includes(guest.address)) {
+    app.log.error({ guest_address: guest.address }, 'guest door: this machine does not have that address; it stays closed');
+    return null;
+  }
+  const { service } = guests.get(app)!;
+  const door = buildGuestDoor({ service, clock: deps.clock, ids: deps.ids, host: guest.port === 80 ? guest.address : `${guest.address}:${guest.port}`, log: app.log });
+  try {
+    await door.listen({ host: guest.address, port: guest.port });
+  } catch (err) {
+    // the restaurant works without it
+    app.log.error({ err }, 'guest door: cannot listen; it stays closed');
+    await door.close();
+    return null;
+  }
+  service.start();
+  guests.get(app)!.door = door; // closed with the staff's server
+  return door;
+}

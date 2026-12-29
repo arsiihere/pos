@@ -1,0 +1,436 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { GuestError, guestApi, type Availability, type CartOp, type Ended, type JoinInput, type Menu, type View, type ViewLine, type Why } from './api';
+import { store } from './store';
+import { openStream } from './stream';
+import { hasKey, translator, type Key, type Lang, type T } from './text';
+
+// 02q §8.1, plan task 17: scan, name, "Are you together?", one live cart, reconnect. Plain on purpose: photos, options
+// and the templates are plan tasks 18 – 20, sending is Phase 3.
+
+const HERE_MS = 60_000;
+
+type Screen =
+  | { at: 'loading' }
+  | { at: 'scan'; why: Key }
+  | { at: 'failed'; key: Key; retry: () => void }
+  | { at: 'hello'; code: string }
+  | { at: 'ask'; input: Asking; visit_id: string; name: string; items: number }
+  | { at: 'table'; token: string };
+
+type Asking = Omit<JoinInput, 'new_token'>;
+
+const wordOf = (err: unknown): Key => {
+  if (!(err instanceof GuestError)) return 'unknown';
+  if (err.reason !== undefined && hasKey(err.reason)) return err.reason;
+  if (err.code === 'QR_CART_FULL') return 'cart_full';
+  return hasKey(err.code) ? err.code : 'unknown';
+};
+const endedWord = (e: Ended): Key => (e.reason === 'timeout' ? 'ended_timeout' : e.reason === 'not_together' ? 'ended_not_together' : e.reason === 'merged' ? 'ended_merged' : 'ended');
+/** V-3: the code is used once; a reload or "back" must never join again */
+const codeOf = (path: string): string | null => /^\/q\/([^/]+)$/.exec(path)?.[1] ?? null;
+
+export function GuestApp() {
+  const [lang, setLang] = useState<Lang>(store.lang);
+  const t = useMemo(() => translator(lang), [lang]);
+  const [screen, setScreen] = useState<Screen>({ at: 'loading' });
+  const [view, setView] = useState<View | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    document.documentElement.lang = lang;
+    document.documentElement.dir = lang === 'ur' ? 'rtl' : 'ltr';
+  }, [lang]);
+
+  const over = useCallback((why: Key) => {
+    setView(null);
+    setScreen({ at: 'scan', why });
+  }, []);
+
+  const join = useCallback(async (input: Asking) => {
+    setBusy(true);
+    try {
+      const r = await guestApi.join({ ...input, new_token: store.nextToken() });
+      if (r.ask !== undefined) {
+        setScreen({ at: 'ask', input, ...r.ask });
+        return;
+      }
+      store.joined(r.token);
+      window.history.replaceState(null, '', '/q');
+      setView(r.view);
+      setScreen({ at: 'table', token: r.token });
+    } catch (err) {
+      const key = wordOf(err);
+      if (key === 'QR_CODE_INVALID') window.history.replaceState(null, '', '/q');
+      setScreen(key === 'QR_CODE_INVALID' ? { at: 'scan', why: key } : { at: 'failed', key, retry: () => void join(input) });
+    } finally {
+      setBusy(false);
+    }
+  }, []);
+
+  const start = useCallback(async () => {
+    setScreen({ at: 'loading' });
+    const code = codeOf(window.location.pathname);
+    const token = store.token();
+    if (code !== null) {
+      // a phone the restaurant's page knows is not asked its name again
+      if (token === null) setScreen({ at: 'hello', code });
+      else await join({ code, token, ...(store.name() === '' ? {} : { name: store.name() }) });
+      return;
+    }
+    if (token === null) return over('scan');
+    try {
+      const r = await guestApi.me(token);
+      if ('ended' in r) return over(endedWord(r));
+      setView(r.view);
+      setScreen({ at: 'table', token });
+    } catch (err) {
+      if (err instanceof GuestError && err.code === 'GUEST_TOKEN_INVALID') {
+        store.dead(token);
+        return over('scan');
+      }
+      setScreen({ at: 'failed', key: wordOf(err), retry: () => void start() });
+    }
+  }, [join, over]);
+
+  const started = useRef(false);
+  useEffect(() => {
+    if (started.current) return;
+    started.current = true;
+    void start();
+  }, [start]);
+
+  const language = (
+    <button
+      type="button"
+      lang={lang === 'en' ? 'ur' : 'en'}
+      onClick={() => {
+        const next = lang === 'en' ? 'ur' : 'en';
+        store.setLang(next);
+        setLang(next);
+      }}
+    >
+      {t('other_language')}
+    </button>
+  );
+  const page = (title: string, body: React.ReactNode) => (
+    <div className="gq" dir={lang === 'ur' ? 'rtl' : 'ltr'} lang={lang}>
+      <header className="gq__top">
+        <h1>{title}</h1>
+        {language}
+      </header>
+      {body}
+    </div>
+  );
+
+  switch (screen.at) {
+    case 'loading':
+      return page('', <main className="gq__main gq__main--center" role="status">{t('loading')}</main>);
+    case 'scan':
+      return page('', <main className="gq__main gq__main--center"><p role="status">{t(screen.why)}</p></main>);
+    case 'failed':
+      return page(
+        '',
+        <main className="gq__main gq__main--center">
+          <p role="alert">{t(screen.key)}</p>
+          <button type="button" className="gq__go" disabled={busy} onClick={screen.retry}>{t('try_again')}</button>
+        </main>,
+      );
+    case 'hello':
+      return page(
+        '',
+        <Hello
+          t={t}
+          busy={busy}
+          onOpen={(name, party_size) => {
+            store.setName(name);
+            void join({ code: screen.code, ...(name === '' ? {} : { name }), ...(party_size === null ? {} : { party_size }) });
+          }}
+        />,
+      );
+    case 'ask':
+      return page(
+        '',
+        <main className="gq__main gq__main--center">
+          <h2>{t('together', { name: screen.name, n: screen.items === 1 ? t('items_one') : t('items', { n: screen.items }) })}</h2>
+          <div className="gq__pair">
+            <button type="button" className="gq__go" disabled={busy} onClick={() => void join({ ...screen.input, together: true, asked: screen.visit_id })}>{t('yes_together')}</button>
+            <button type="button" disabled={busy} onClick={() => void join({ ...screen.input, together: false, asked: screen.visit_id })}>{t('no_together')}</button>
+          </div>
+        </main>,
+      );
+    case 'table':
+      return view === null ? null : page(t('table', { name: view.tables.join(' + ') }), <Table key={screen.token} t={t} token={screen.token} view={view} setView={setView} over={over} />);
+  }
+}
+
+function Hello({ t, busy, onOpen }: { t: T; busy: boolean; onOpen: (name: string, party_size: number | null) => void }) {
+  const [name, setName] = useState(store.name);
+  const [size, setSize] = useState<number | null>(null);
+  return (
+    <form
+      className="gq__main"
+      onSubmit={(e) => {
+        e.preventDefault();
+        onOpen(name.trim(), size);
+      }}
+    >
+      <label className="gq__field">
+        {t('your_name')}
+        <input value={name} maxLength={20} autoComplete="given-name" enterKeyHint="go" onChange={(e) => setName(e.target.value)} />
+      </label>
+      <div className="gq__field" role="group" aria-label={t('how_many')}>
+        {t('how_many')}
+        <div className="gq__sizes">
+          {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 15].map((n) => (
+            <button key={n} type="button" aria-pressed={size === n} onClick={() => setSize(size === n ? null : n)}>{n}</button>
+          ))}
+        </div>
+      </div>
+      <p className="gq__soft">{t('skip_both')}</p>
+      <button type="submit" className="gq__go" disabled={busy}>{t('open_menu')}</button>
+    </form>
+  );
+}
+
+interface TableProps {
+  t: T;
+  token: string;
+  view: View;
+  setView: (f: (v: View | null) => View | null) => void;
+  over: (why: Key) => void;
+}
+function Table({ t, token, view, setView, over }: TableProps) {
+  const [tab, setTab] = useState<'menu' | 'cart'>('menu');
+  const [live, setLive] = useState(true);
+  const [availability, setAvailability] = useState<Availability | null>(null);
+  const [menu, setMenu] = useState<Menu | null>(null);
+  const [problem, setProblem] = useState<Key | null>(null);
+  const [waiting, setWaiting] = useState(0);
+
+  useEffect(
+    () =>
+      openStream(token, {
+        view: (v) => setView(() => v),
+        availability: setAvailability,
+        live: setLive,
+        ended: (e) => over(endedWord(e)),
+        over: (err) => {
+          if (err.reason !== 'ended') {
+            store.dead(token);
+            return over('scan');
+          }
+          // the visit ended while this phone slept: the hub knows why
+          guestApi.me(token).then(
+            (r) => over('ended' in r ? endedWord(r) : 'scan'),
+            () => over('ended'),
+          );
+        },
+      }),
+    [token, setView, over],
+  );
+
+  // the menu again when the hub says it is another one, and after a lost line
+  const etag = availability?.menu;
+  useEffect(() => {
+    if (etag === undefined) return;
+    let gone = false;
+    let retry: ReturnType<typeof setTimeout> | undefined;
+    const load = () =>
+      guestApi.menu(token).then(
+        (m) => {
+          if (!gone) setMenu(m);
+        },
+        () => {
+          if (!gone) retry = setTimeout(load, 3000);
+        },
+      );
+    void load();
+    return () => {
+      gone = true;
+      clearTimeout(retry);
+    };
+  }, [token, etag]);
+
+  // V-9b: "somebody is looking at this", at most once a minute
+  const told = useRef(0);
+  const here = useCallback(
+    (now: boolean) => {
+      if (!now && Date.now() - told.current < HERE_MS) return;
+      told.current = Date.now();
+      guestApi.here(token).catch(() => undefined); // the next touch says it again
+    },
+    [token],
+  );
+  useEffect(() => {
+    const touch = () => here(false);
+    window.addEventListener('pointerdown', touch, { passive: true });
+    window.addEventListener('scroll', touch, { passive: true });
+    return () => {
+      window.removeEventListener('pointerdown', touch);
+      window.removeEventListener('scroll', touch);
+    };
+  }, [here]);
+
+  const tap = async (op: CartOp): Promise<void> => {
+    setWaiting((n) => n + 1);
+    try {
+      const cart = await guestApi.cart(token, op);
+      setProblem(null);
+      // a view that came by the stream meanwhile may be newer than this answer
+      setView((v) => (v === null || cart.version < v.version ? v : { ...v, version: cart.version, cart: { lines: cart.lines } }));
+    } catch (err) {
+      // the other phone removed that line a moment ago: its view is on the way
+      if (!(err instanceof GuestError) || err.code !== 'QR_LINE_GONE') setProblem(wordOf(err));
+    } finally {
+      setWaiting((n) => n - 1);
+    }
+  };
+
+  const canChoose = live && ['open', 'being_cleaned', 'ask_staff', 'removed'].includes(view.shown);
+  const shownKey = `shown_${view.shown}`;
+  const count = view.cart.lines.reduce((sum, l) => sum + (l.quantity ?? 1), 0);
+  const why = new Map(availability?.unavailable.map((u) => [u.item_id, u.why]));
+
+  return (
+    <>
+      {!live && <p className="gq__note" role="status">{t('reconnecting')}</p>}
+      {hasKey(shownKey) && <p className="gq__note">{t(shownKey)}</p>}
+      {availability?.day_open === false && <p className="gq__note">{t('closed')}</p>}
+      {view.still_choosing && (
+        <div className="gq__note" role="alert">
+          {t('still_choosing')} <button type="button" onClick={() => here(true)}>{t('yes_choosing')}</button>
+        </div>
+      )}
+      {problem !== null && <p className="gq__note" role="alert">{t(problem)}</p>}
+      <main className="gq__main" aria-busy={waiting > 0}>
+        {tab === 'menu' ? (
+          menu === null ? <p role="status">{t('loading')}</p> : <MenuList t={t} menu={menu} why={why} can={canChoose} tap={tap} />
+        ) : (
+          <Cart t={t} view={view} menu={menu} can={canChoose} busy={waiting > 0} tap={tap} />
+        )}
+      </main>
+      <nav className="gq__tabs">
+        <button type="button" aria-pressed={tab === 'menu'} onClick={() => setTab('menu')}>{t('menu')}</button>
+        <button type="button" aria-pressed={tab === 'cart'} onClick={() => setTab('cart')}>
+          {t('cart')} ({count})
+        </button>
+      </nav>
+    </>
+  );
+}
+
+const money = (minor: number, exponent: number): string => (minor / 10 ** exponent).toLocaleString('en-US', { maximumFractionDigits: exponent });
+const whyKey = (why: Why): Key => `why_${why}`;
+
+function MenuList({ t, menu, why, can, tap }: { t: T; menu: Menu; why: ReadonlyMap<string, Why>; can: boolean; tap: (op: CartOp) => Promise<void> }) {
+  const mustChoose = new Set(menu.option_groups.filter((g) => g.min > g.options.filter((o) => o.is_default).length).map((g) => g.group_id));
+  const defaults = new Map(menu.option_groups.map((g) => [g.group_id, g.options.filter((o) => o.is_default).map((o) => ({ option_id: o.option_id, quantity: 1 }))]));
+  return (
+    <>
+      <p className="gq__soft">
+        {menu.prices.currency}
+        {menu.prices.tax_extra && ` · ${t('prices_tax')}`}
+        {menu.prices.service_charge_bp > 0 && ` · ${t('prices_service')}`}
+      </p>
+      {menu.categories.map((c) => (
+        <section key={c.category_id}>
+          <h2><bdi>{c.name}</bdi></h2>
+          <ul>
+            {[
+              ...menu.items.filter((i) => i.category_id === c.category_id).map((i) => ({ ...i, id: i.item_id, simple: !i.option_groups.some((g) => mustChoose.has(g)) })),
+              ...menu.deals.filter((d) => d.category_id === c.category_id).map((d) => ({ ...d, id: d.deal_id, size: null, weighed: false, option_groups: [], simple: false })),
+            ]
+              .sort((a, b) => a.order - b.order)
+              .map((x) => {
+                const off = why.get(x.id);
+                const name = x.size === null ? x.name : `${x.name} ${x.size}`;
+                const price = money(x.price_minor, menu.prices.exponent);
+                return (
+                  <li key={x.id} className={off === undefined ? 'gq__row' : 'gq__row gq__row--off'}>
+                    <div>
+                      <h3><bdi>{name}</bdi></h3>
+                      {x.description !== null && <p className="gq__soft"><bdi>{x.description}</bdi></p>}
+                      <p>{x.weighed ? t('per_kg', { price }) : price}</p>
+                      {off !== undefined && <p>{t(whyKey(off))}</p>}
+                      {off === undefined && !x.simple && <p className="gq__soft">{t('ask_staff')}</p>}
+                    </div>
+                    {off === undefined && x.simple && (
+                      <div className="gq__count">
+                        <button
+                          type="button"
+                          aria-label={t('add', { name })}
+                          disabled={!can}
+                          onClick={() => void tap({ kind: 'add', item_id: x.id, options: x.option_groups.flatMap((g) => defaults.get(g) ?? []), deal_choices: [], chips: [], note: '', ...(x.weighed ? { wanted_g: 1000 } : {}) })}
+                        >
+                          +
+                        </button>
+                      </div>
+                    )}
+                  </li>
+                );
+              })}
+          </ul>
+        </section>
+      ))}
+    </>
+  );
+}
+
+const WEIGHTS = [500, 1000, 2000];
+
+function Cart({ t, view, menu, can, busy, tap }: { t: T; view: View; menu: Menu | null; can: boolean; busy: boolean; tap: (op: CartOp) => Promise<void> }) {
+  const line = (l: ViewLine) => (
+    <li key={l.line_id} className={l.blocked === null ? 'gq__row' : 'gq__row gq__row--off'}>
+      <div>
+        <h3><bdi>{l.name}</bdi></h3>
+        {l.options.length > 0 && <p><bdi>{l.options.join(', ')}</bdi></p>}
+        <p className="gq__soft">
+          {t('added_by', { name: l.added_by })}
+          {l.last_change !== null && l.last_change.by !== l.added_by && ` · ${t('changed_by', { name: l.last_change.by })}`}
+        </p>
+        {l.price_minor !== null && menu !== null && <p>{money(l.price_minor, menu.prices.exponent)}</p>}
+        {l.blocked !== null && <p>{t(whyKey(l.blocked))}</p>}
+      </div>
+      <div className="gq__count">
+        <button
+          type="button"
+          aria-label={t('less', { name: l.name })}
+          disabled={!can || (busy && l.quantity === null)}
+          onClick={() => {
+            const at = WEIGHTS.indexOf(l.wanted_g ?? 0);
+            if (l.quantity !== null) void tap({ kind: 'step', line_id: l.line_id, by: -1 });
+            else void tap(at > 0 && l.blocked !== 'gone' ? { kind: 'set_weight', line_id: l.line_id, wanted_g: WEIGHTS[at - 1]! } : { kind: 'remove', line_id: l.line_id });
+          }}
+        >
+          −
+        </button>
+        <output>{l.quantity ?? <bdi>{(l.wanted_g ?? 0) / 1000} kg</bdi>}</output>
+        <button
+          type="button"
+          aria-label={t('more', { name: l.name })}
+          disabled={!can || (busy && l.quantity === null) || l.blocked !== null || l.wanted_g === WEIGHTS.at(-1)}
+          onClick={() => {
+            if (l.quantity !== null) void tap({ kind: 'step', line_id: l.line_id, by: 1 });
+            else void tap({ kind: 'set_weight', line_id: l.line_id, wanted_g: WEIGHTS[WEIGHTS.indexOf(l.wanted_g ?? 0) + 1]! });
+          }}
+        >
+          +
+        </button>
+      </div>
+    </li>
+  );
+  return (
+    <>
+      <section>
+        <h2>{t('at_table')}</h2>
+        <ul>
+          {view.members.map((m) => (
+            <li key={m.member_id} className={m.here ? '' : 'gq__soft'}>{m.member_id === view.me.member_id ? t('you', { name: m.name }) : <bdi>{m.name}</bdi>}</li>
+          ))}
+        </ul>
+      </section>
+      {view.cart.lines.length === 0 ? <p>{t('empty')}</p> : <ul>{view.cart.lines.map(line)}</ul>}
+      <p className="gq__soft">{t('cannot_send_yet')}</p>
+    </>
+  );
+}

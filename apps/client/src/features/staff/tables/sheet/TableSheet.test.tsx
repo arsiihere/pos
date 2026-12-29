@@ -209,6 +209,40 @@ describe('[02a §8 Table sheet] table sheet', () => {
     expect(m.container.querySelector('[data-seat-pick-first]')).toBeNull();
   });
 
+  describe('02q V-4: phones choose at the free table', () => {
+    const free = tile({ state: 'FREE', seating_id: null, holder: null, live_order_count: 0, opened_at: null, joined_table_names: ['F4'], party_size: null });
+    const choosing = { visit_id: 'V9', phones: 2, name: 'Hamza', items: 3 };
+    const show = async () => {
+      window.location.hash = '/tables/TB4?floor=FL1';
+      const f = fakeShell({ maps: [mapOf([free])], answers: { tableGuests: [{ ok: true, data: { choosing } }], openTable: [{ ok: true, data: { seating_id: 'S9', primary_table_id: 'TB4', opened: true, holder_staff_id: ME } }] } });
+      await render(f.shell, null);
+      return f;
+    };
+
+    it('asks "Same guests?"; nothing opens before the answer', async () => {
+      const { calls } = await show();
+      expect(m.text()).toContain('2 phones are choosing here (Hamza, items: 3). Same guests?');
+      m.click(m.button('6'));
+      m.click(m.button('Start order · 6 guests'));
+      m.click(m.button('Seat now, order later'));
+      await flush();
+      expect(m.container.querySelector('[data-seat-answer-first]')?.getAttribute('role')).toBe('alert');
+      expect(calls.some((c) => c.name === 'openTable')).toBe(false);
+      expect(window.location.hash).toBe('#/tables/TB4?floor=FL1');
+    });
+
+    it.each([['Same guests', '#/order/dine_in/TB4?free=1&guests=6&floor=FL1&visit=V9', { table_id: 'TB4', party_size: 6, guest_visit: 'V9' }], ['Other guests', '#/order/dine_in/TB4?free=1&guests=6&floor=FL1', { table_id: 'TB4', party_size: 6 }]])('%s: to the order screen, and to Seat now', async (label, hash, payload) => {
+      const { calls } = await show();
+      m.click(m.button('6'));
+      m.click(m.button(label));
+      m.click(m.button('Start order · 6 guests'));
+      expect(window.location.hash).toBe(hash);
+      m.click(m.button('Seat now, order later'));
+      await flush();
+      expect(calls.find((c) => c.name === 'openTable')?.payload).toEqual(payload);
+    });
+  });
+
   it('[02a v1.1.25 DN-78 · QA17-7] Bilal has the free table\'s order screen open: "Bilal is ordering at F4 · Seat anyway?" — Cancel is the default and goes back; Seat anyway → the seat sheet', async () => {
     const free = tile({ state: 'FREE', seating_id: null, holder: null, live_order_count: 0, opened_at: null, joined_table_names: ['F4'], party_size: null, ordering: { staff_id: 'ST-BILAL', name: 'Bilal', mine: false } });
     window.location.hash = '/tables/TB4?floor=FL1';

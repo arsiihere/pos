@@ -1,0 +1,568 @@
+import { DomainError } from '@pos/domain';
+import { openDayStartMs, type EngineState } from '@pos/engine';
+import { tableQrOf, type BranchConfig, type PosEvent, type SnapshotTableQr } from '@pos/events';
+import { hubTime } from '../lib/hub-time.js';
+import type { HubDeps } from '../server.js';
+import { branchConfig, currentConfigEntry } from '../sync/branch-config-holder.js';
+import { seatingOf } from '../tables/reads.js';
+import { GuestCarts, type CartOp } from './cart.js';
+import { priceLine, type CartLine, type LineContext } from './cart-lines.js';
+import { guestMenu, unavailableNow, type GuestMenu, type Why } from './menu.js';
+import { shownName } from './names.js';
+import { reconcileVisits, type VisitChange, type VisitFolds } from './visit-folds.js';
+import { endVisit, membersOf, memberOfToken, partyBills, renameMember, scan, setPartySize, shownOf, visitById, type EndReason, type MemberRow, type ScanInput, type Shown, type VisitRow } from './visits.js';
+
+// 02q §3.2, §6.1, §6.2: everything behind the guest door that is not HTTP. One instance per hub. The visits are in SQLite,
+// the carts and who has the page open in memory; a view is built once per change for all phones of a visit (§7.2).
+
+const BILL_READABLE_MS = 2 * 3_600_000;
+const MIN_MS = 60_000;
+/** §6.2: at most five views a second per visit, the last one always */
+const VIEW_GAP_MS = 200;
+const TICK_MS = 1_000;
+const PING_MS = 20_000;
+/** §7.1 */
+const STREAMS_PER_MEMBER = 2;
+
+export interface GuestStream {
+  send(event: 'view' | 'availability' | 'ended' | 'replaced' | 'ping', data: unknown): void;
+  close(): void;
+}
+
+export interface Who {
+  member: MemberRow;
+  visit: VisitRow;
+}
+
+export interface GuestView {
+  version: number;
+  state: VisitRow['state'];
+  shown: Shown;
+  tables: string[];
+  party_size: number | null;
+  ask_party_size: boolean;
+  /** V-9b: "Still choosing?" */
+  still_choosing: boolean;
+  me: { member_id: string; name: string };
+  members: Array<{ member_id: string; name: string; here: boolean }>;
+  cart: { lines: ViewLine[] };
+  pending: null;
+  rounds: never[];
+  again: never[];
+  calls: never[];
+  bill_asked: null;
+  notice: null;
+  settings: { show_status: boolean; show_bill: boolean };
+}
+interface ViewLine {
+  line_id: string;
+  item_id: string | null;
+  deal_id: string | null;
+  name: string;
+  options: string[];
+  quantity: number | null;
+  wanted_g: number | null;
+  chips: string[];
+  note: string | null;
+  price_minor: number | null;
+  added_by: string;
+  last_change: { by: string; what: 'quantity' | 'note' | 'weight' } | null;
+  blocked: Why | 'gone' | null;
+}
+export interface Ended {
+  ended: true;
+  reason: EndReason | null;
+  bill_until: number | null;
+}
+
+/** Who has the page of a visit open, and when somebody last touched it. Memory only (V-9b). */
+interface Live {
+  streams: Map<string, GuestStream[]>;
+  version: number;
+  last_open: number;
+  last_touch: number;
+  asked: boolean;
+  timer: NodeJS.Timeout | null;
+  sent_at: number;
+}
+
+export type GuestAction = 'cart' | 'name' | 'menu' | 'stream';
+
+type ServiceDeps = Pick<HubDeps, 'db' | 'writer' | 'clock' | 'ids' | 'secrets' | 'state'>;
+
+export class GuestService {
+  readonly carts: GuestCarts;
+  private readonly live = new Map<string, Live>();
+  /** ended visits whose carts leave the memory at the next flush */
+  private readonly over = new Set<string>();
+  private menuCache: { config: BranchConfig; date: string; etag: string; menu: GuestMenu } | null = null;
+  private availability: { version: number; json: string; map: Map<string, Why>; day_open: boolean } | null = null;
+  private stale = true;
+  private timers: NodeJS.Timeout[] = [];
+  private pinged = 0;
+  /** what the hub knew before it started: every open visit counts as open from now on */
+  private readonly started: number;
+
+  constructor(
+    private readonly deps: ServiceDeps,
+    private readonly folds: VisitFolds,
+    private readonly log: { error(obj: object, msg: string): void },
+  ) {
+    this.carts = new GuestCarts(deps.db);
+    this.started = deps.clock.branchNow();
+    folds.onChanges((changes) => this.visitsEnded(changes));
+    deps.writer.addAfterCommit((appended) => this.afterCommit(appended));
+  }
+
+  start(): void {
+    if (this.timers.length > 0) return;
+    this.timers.push(
+      setInterval(() => {
+        try {
+          this.tick();
+        } catch (err) {
+          this.log.error({ err }, 'guest door: tick failed');
+        }
+      }, TICK_MS),
+    );
+    for (const t of this.timers) t.unref();
+  }
+
+  stop(): void {
+    for (const t of this.timers.splice(0)) clearInterval(t);
+    this.flushCarts();
+    for (const live of this.live.values()) {
+      if (live.timer !== null) clearTimeout(live.timer);
+      for (const list of live.streams.values()) for (const s of list) s.close();
+    }
+    this.live.clear();
+  }
+
+  // ---------------------------------------------------------------------------------------------- reads
+
+  private get now(): number {
+    return this.deps.clock.branchNow();
+  }
+  private get state(): EngineState {
+    return this.deps.state.get() as EngineState;
+  }
+  private config(): BranchConfig {
+    const config = branchConfig();
+    if (config === null) throw new DomainError('QR_NOT_ALLOWED', { reason: 'off' });
+    return config;
+  }
+  settings(): SnapshotTableQr {
+    return tableQrOf(branchConfig());
+  }
+
+  /** V-9a: at boot and after a failed fold, before anything a guest asks. */
+  repair(): void {
+    if (!this.folds.needsRepair()) return;
+    const { result } = this.deps.writer.run((tx) => reconcileVisits(tx.db, tx.clock.branchNow()));
+    this.folds.repaired();
+    this.visitsEnded(result);
+  }
+
+  /** §6.1: token → member not removed. */
+  who(token: string | undefined): Who {
+    this.repair();
+    const member = memberOfToken(this.deps.db, token);
+    if (member === undefined) throw new DomainError('GUEST_TOKEN_INVALID');
+    return { member, visit: visitById(this.deps.db, member.visit_id)! };
+  }
+
+  /** §6.1 "Allowed by state", for what this phase has. */
+  allow(visit: VisitRow, action: GuestAction): void {
+    const shown = shownOf(this.deps.db, visit);
+    const no = (reason: string): never => {
+      throw new DomainError('QR_NOT_ALLOWED', { reason });
+    };
+    if (action === 'cart' && !this.settings().enabled) no('off');
+    if (shown === 'ended') no('ended');
+    if (action !== 'cart') return;
+    if (shown === 'paid') no('bill_paid');
+    if (shown === 'paused') no('paused');
+  }
+
+  private lineContext(visit: VisitRow): LineContext {
+    return { config: this.config(), state: this.state, table_id: visit.table_id };
+  }
+
+  endedOf(visit: VisitRow): Ended {
+    const bills = visit.seating_id === null || visit.party_no === null ? null : partyBills(this.deps.db, visit.seating_id, visit.party_no);
+    // K-8: a bill closed as empty was never paid: there is nothing to read
+    return { ended: true, reason: visit.end_reason, bill_until: bills === null || bills.paid === 0 || bills.last_closed_at === null ? null : bills.last_closed_at + BILL_READABLE_MS };
+  }
+
+  // ---------------------------------------------------------------------------------------------- commands
+
+  /** §6.1 (3): V-1. The table of a right code, for the limiter; undefined for a wrong one. */
+  tableOfCode(code: string): string | undefined {
+    return this.deps.db.prepare('SELECT table_id FROM table_qr_codes WHERE code = ?').pluck().get(code.toUpperCase()) as string | undefined;
+  }
+
+  /** Is this phone at this table already? Then its scan makes nobody new (R1-5). */
+  isHere(token: string | undefined, table_id: string): boolean {
+    const member = memberOfToken(this.deps.db, token);
+    const visit = member === undefined ? undefined : visitById(this.deps.db, member.visit_id);
+    if (visit === undefined || visit.state === 'ENDED') return false;
+    return visit.table_id === table_id || (visit.seating_id !== null && seatingOf(this.deps.db, table_id)?.seating_id === visit.seating_id);
+  }
+
+  join(input: ScanInput): { ask: { visit_id: string; name: string; items: number } } | { token: string; member_id: string; view: GuestView } {
+    this.repair();
+    const off = !this.settings().enabled;
+    const { result: r } = this.deps.writer.run((tx) => scan({ ...tx, secrets: this.deps.secrets }, input, { unitsOf: (v) => this.carts.unitsOf(v), locked: (v) => this.carts.locked(v), off }));
+    if (r.ask !== undefined) return { ask: r.ask };
+    const visit = visitById(this.deps.db, r.visit_id)!;
+    if (r.brings !== null) {
+      this.carts.bring(r.brings, { visit_id: r.visit_id, member_id: r.member_id }, this.lineContext(visit));
+      this.changed(r.brings.visit_id);
+    }
+    if (r.ended !== null) this.visitsEnded([{ visit_id: r.ended, reason: 'not_together' }]);
+    this.touch(r.visit_id);
+    this.changed(r.visit_id);
+    const member = membersOf(this.deps.db, r.visit_id).find((m) => m.member_id === r.member_id)!;
+    return { token: r.token ?? input.token!, member_id: r.member_id, view: this.view(visit, member) };
+  }
+
+  patchMe({ member, visit }: Who, patch: { name?: string | undefined; party_size?: number | undefined }): GuestView {
+    this.deps.writer.run((tx) => {
+      if (patch.name !== undefined) renameMember(tx.db, member, patch.name);
+      setPartySize(tx.db, visit.visit_id, member.member_id, patch.party_size);
+    });
+    this.touch(visit.visit_id);
+    this.changed(visit.visit_id);
+    const again = visitById(this.deps.db, visit.visit_id)!;
+    return this.view(again, membersOf(this.deps.db, visit.visit_id).find((m) => m.member_id === member.member_id)!);
+  }
+
+  cartOp({ member, visit }: Who, op_id: string, op: CartOp): { version: number; lines: ViewLine[] } {
+    if (this.carts.apply(visit.visit_id, member.member_id, op_id, op, this.lineContext(visit), this.deps.ids, this.now)) {
+      this.touch(visit.visit_id);
+      this.changed(visit.visit_id);
+    }
+    return { version: this.live.get(visit.visit_id)?.version ?? 0, lines: this.viewLines(visit, membersOf(this.deps.db, visit.visit_id)) };
+  }
+
+  /** V-9b: a touch or a scroll, at most once a minute from the page. */
+  touch(visit_id: string): void {
+    const live = this.liveOf(visit_id);
+    live.last_touch = this.now;
+    live.last_open = this.now;
+    if (live.asked) {
+      live.asked = false;
+      this.changed(visit_id);
+    }
+  }
+
+  // ---------------------------------------------------------------------------------------------- views
+
+  menu(): { etag: string; menu: GuestMenu } {
+    const config = this.config();
+    // tax rules go by the business day; without one, by today
+    const date = this.state.business_day?.business_date ?? localDate(this.deps.clock);
+    if (this.menuCache === null || this.menuCache.config !== config || this.menuCache.date !== date) {
+      this.menuCache = { config, date, etag: `"${currentConfigEntry()?.snapshotHash.slice(0, 32) ?? 'none'}-${date}"`, menu: guestMenu(config, date) };
+    }
+    return { etag: this.menuCache.etag, menu: this.menuCache.menu };
+  }
+
+  view(visit: VisitRow, me: MemberRow): GuestView {
+    return this.personal(this.shared(visit), me);
+  }
+
+  private personal(shared: Omit<GuestView, 'me'> & { first: string | null }, me: MemberRow): GuestView {
+    const { first, ...view } = shared;
+    return { ...view, ask_party_size: view.ask_party_size && first === me.member_id, me: { member_id: me.member_id, name: shownName(me) } };
+  }
+
+  /** What every phone of the visit sees, but `me`. */
+  private shared(visit: VisitRow): Omit<GuestView, 'me'> & { first: string | null } {
+    const { db } = this.deps;
+    const members = membersOf(db, visit.visit_id);
+    const live = this.live.get(visit.visit_id);
+    const qr = this.settings();
+    const seating = visit.seating_id === null ? null : (db.prepare('SELECT party_size FROM seatings WHERE seating_id = ?').get(visit.seating_id) as { party_size: number | null } | undefined);
+    const table_ids = visit.state === 'SEATED' ? (db.prepare('SELECT table_id FROM seating_tables WHERE seating_id = ? ORDER BY joined_at, table_id').pluck().all(visit.seating_id) as string[]) : [visit.table_id];
+    const names = new Map((branchConfig()?.floors ?? []).flatMap((f) => f.tables.map((t) => [t.table_id, t.name] as const)));
+    const party_size = seating?.party_size ?? visit.party_size;
+    return {
+      version: live?.version ?? 0,
+      state: visit.state,
+      shown: shownOf(db, visit),
+      tables: table_ids.map((id) => names.get(id) ?? id),
+      party_size,
+      ask_party_size: party_size === null,
+      still_choosing: live?.asked ?? false,
+      members: members.map((m) => ({ member_id: m.member_id, name: shownName(m), here: (live?.streams.get(m.member_id)?.length ?? 0) > 0 })),
+      cart: { lines: this.viewLines(visit, members) },
+      pending: null,
+      rounds: [],
+      again: [],
+      calls: [],
+      bill_asked: null,
+      notice: null,
+      settings: { show_status: qr.show_status, show_bill: qr.show_bill },
+      first: members[0]?.member_id ?? null,
+    };
+  }
+
+  private viewLines(visit: VisitRow, members: readonly MemberRow[]): ViewLine[] {
+    const lines = this.carts.linesOf(visit.visit_id);
+    if (lines.length === 0) return [];
+    const ctx = this.lineContext(visit);
+    const names = new Map(members.map((m) => [m.member_id, shownName(m)]));
+    const nameOf = (id: string) => names.get(id) ?? this.nameOfFormer(id);
+    const why = this.currentAvailability().map;
+    return lines.map((l) => ({
+      line_id: l.line_id,
+      item_id: l.item_id ?? null,
+      deal_id: l.deal_id ?? null,
+      ...this.priced(ctx, l, why),
+      quantity: l.quantity,
+      wanted_g: l.wanted_g,
+      chips: l.chips,
+      note: l.note === '' ? null : l.note,
+      added_by: nameOf(l.by),
+      last_change: l.last === null ? null : { by: nameOf(l.last.by), what: l.last.what },
+    }));
+  }
+
+  /** C-5. A menu change may leave a line that can no longer be made: it stays, marked, until somebody removes it. */
+  private priced(ctx: LineContext, l: CartLine, why: ReadonlyMap<string, Why>): Pick<ViewLine, 'name' | 'options' | 'price_minor' | 'blocked'> {
+    try {
+      const p = priceLine(ctx, l);
+      const parts = [l.item_id ?? l.deal_id!, ...l.deal_choices.map((c) => c.item_id)];
+      return { ...p, blocked: parts.map((id) => why.get(id)).find((w) => w !== undefined) ?? null };
+    } catch (err) {
+      if (!(err instanceof DomainError)) throw err;
+      const name = ctx.config.items.find((i) => i.item_id === l.item_id)?.name ?? ctx.config.deals.find((d) => d.deal_id === l.deal_id)?.name ?? '';
+      return { name, options: [], price_minor: null, blocked: 'gone' };
+    }
+  }
+
+  private nameOfFormer(member_id: string): string {
+    const row = this.deps.db.prepare('SELECT name, n FROM qr_members WHERE member_id = ?').get(member_id) as { name: string | null; n: number } | undefined;
+    return row === undefined ? '' : shownName(row);
+  }
+
+  // ---------------------------------------------------------------------------------------------- streams (§6.2)
+
+  private liveOf(visit_id: string): Live {
+    let live = this.live.get(visit_id);
+    if (live === undefined) {
+      live = { streams: new Map(), version: 1, last_open: this.now, last_touch: this.now, asked: false, timer: null, sent_at: 0 };
+      this.live.set(visit_id, live);
+    }
+    return live;
+  }
+
+  /** Connect: the view and the availability at once, the whole of both. Returns what to call when the socket closes. */
+  open({ member, visit }: Who, stream: GuestStream): () => void {
+    const live = this.liveOf(visit.visit_id);
+    const list = live.streams.get(member.member_id) ?? [];
+    list.push(stream);
+    live.streams.set(member.member_id, list);
+    while (list.length > STREAMS_PER_MEMBER) {
+      const oldest = list.shift()!;
+      oldest.send('replaced', {});
+      oldest.close();
+    }
+    live.last_open = this.now;
+    stream.send('view', this.view(visit, member));
+    stream.send('availability', JSON.parse(this.currentAvailability().json));
+    this.changed(visit.visit_id); // the others see "here"
+    return () => {
+      const at = list.indexOf(stream);
+      if (at < 0) return;
+      list.splice(at, 1);
+      if (list.length === 0) live.streams.delete(member.member_id);
+      live.last_open = this.now;
+      this.changed(visit.visit_id);
+    };
+  }
+
+  streams(): number {
+    let n = 0;
+    for (const live of this.live.values()) for (const list of live.streams.values()) n += list.length;
+    return n;
+  }
+
+  /** A visit changed: its phones get the new view, at most five times a second, the last one always. */
+  changed(visit_id: string): void {
+    const live = this.live.get(visit_id);
+    if (live === undefined) return;
+    live.version += 1;
+    if (live.streams.size === 0 || live.timer !== null) return;
+    const wait = Math.max(0, live.sent_at + VIEW_GAP_MS - this.now);
+    live.timer = setTimeout(() => {
+      live.timer = null;
+      live.sent_at = this.now;
+      try {
+        this.push(visit_id, live);
+      } catch (err) {
+        this.log.error({ err, visit_id }, 'guest door: view failed');
+      }
+    }, Math.min(wait, VIEW_GAP_MS));
+    live.timer.unref();
+  }
+
+  private push(visit_id: string, live: Live): void {
+    const visit = visitById(this.deps.db, visit_id);
+    if (visit === undefined || visit.state === 'ENDED') return;
+    const shared = this.shared(visit);
+    const members = new Map(membersOf(this.deps.db, visit_id).map((m) => [m.member_id, m]));
+    for (const [member_id, list] of live.streams) {
+      const member = members.get(member_id);
+      if (member === undefined) {
+        for (const s of [...list]) s.close(); // left or removed
+        continue;
+      }
+      const view = this.personal(shared, member);
+      for (const s of list) s.send('view', view);
+    }
+  }
+
+  /** The staff ended visits, or the timeout did: their phones read why, and the stream closes. */
+  private visitsEnded(changes: readonly VisitChange[]): void {
+    for (const { visit_id } of changes) {
+      const visit = visitById(this.deps.db, visit_id);
+      if (visit === undefined) continue;
+      this.over.add(visit_id);
+      const ended = this.endedOf(visit);
+      if (ended.bill_until !== null) this.carts.drop(visit_id); // V-10a: paid → dropped; unpaid → kept for V-1b
+      const live = this.live.get(visit_id);
+      if (live === undefined) continue;
+      if (live.timer !== null) clearTimeout(live.timer);
+      this.live.delete(visit_id);
+      for (const list of live.streams.values())
+        for (const s of [...list]) {
+          s.send('ended', ended);
+          s.close();
+        }
+    }
+  }
+
+  // ---------------------------------------------------------------------------------------------- what the staff do
+
+  /** Only notes; a throw here would skip the later hooks and the publish of a saved command (V-9a). */
+  private afterCommit(appended: readonly PosEvent[]): void {
+    if (appended.length === 0) return;
+    this.stale = true;
+    if (this.live.size === 0) return;
+    setImmediate(() => {
+      try {
+        for (const visit_id of this.visitsOf(appended)) this.changed(visit_id);
+      } catch (err) {
+        this.log.error({ err }, 'guest door: after commit failed');
+      }
+    });
+  }
+
+  /** The visits an event may have changed, by table or seating; bills by their seating. */
+  private visitsOf(appended: readonly PosEvent[]): Set<string> {
+    const keys = new Set<string>();
+    for (const e of appended) {
+      if (!['table', 'order', 'bill'].includes(e.stream_type)) continue;
+      const p = e.payload as Record<string, unknown>;
+      for (const k of ['table_id', 'seating_id', 'into_seating_id', 'from_seating_id', 'new_seating_id', 'to_table_id', 'from_table_id', 'into_table_id']) if (typeof p[k] === 'string') keys.add(p[k]);
+      if (typeof p['table_key'] === 'string') keys.add(p['table_key'].replace(/^dine_in:/, ''));
+      for (const id of Array.isArray(p['table_ids']) ? (p['table_ids'] as string[]) : []) keys.add(id);
+      if (typeof p['bill_id'] === 'string') {
+        const seating = this.deps.db.prepare('SELECT seating_id FROM bills WHERE bill_id = ?').pluck().get(p['bill_id']) as string | null | undefined;
+        if (typeof seating === 'string') keys.add(seating);
+      }
+    }
+    const out = new Set<string>();
+    if (keys.size === 0) return out;
+    const rows = this.deps.db.prepare(`SELECT visit_id, table_id, seating_id FROM qr_visits WHERE state <> 'ENDED'`).all() as Array<{ visit_id: string; table_id: string; seating_id: string | null }>;
+    for (const r of rows) if (keys.has(r.table_id) || (r.seating_id !== null && keys.has(r.seating_id))) out.add(r.visit_id);
+    return out;
+  }
+
+  // ---------------------------------------------------------------------------------------------- once a second
+
+  tick(): void {
+    // one that fails must not stop the others: without the ping every phone would drop
+    for (const step of [() => this.flushCarts(), () => this.pushAvailability(), () => this.endIdle()]) {
+      try {
+        step();
+      } catch (err) {
+        this.log.error({ err }, 'guest door: a step of the tick failed');
+      }
+    }
+    const now = this.now;
+    if (now - this.pinged >= PING_MS) {
+      this.pinged = now;
+      for (const live of this.live.values()) for (const list of live.streams.values()) for (const s of list) s.send('ping', {});
+    }
+  }
+
+  /** C-1: all changed carts in one transaction. */
+  flushCarts(): void {
+    if (this.carts.hasChanges()) this.carts.saved(this.deps.writer.run((tx) => this.carts.flush(tx.db, tx.clock.branchNow())).result);
+    for (const visit_id of this.over) this.carts.forget(visit_id);
+    this.over.clear();
+  }
+
+  private currentAvailability(): NonNullable<GuestService['availability']> {
+    const { now_ms, utc_offset_ms } = hubTime(this.deps.clock);
+    // hours change without an event: looked at again every minute
+    const minute = Math.floor(now_ms / MIN_MS);
+    if (this.availability !== null && !this.stale && this.availabilityMinute === minute) return this.availability;
+    this.stale = false;
+    this.availabilityMinute = minute;
+    const map = unavailableNow(this.deps.db, this.state, this.config(), now_ms, utc_offset_ms);
+    const day_open = openDayStartMs(this.state) !== null;
+    const body = { menu: this.menu().etag, day_open, unavailable: [...map].map(([item_id, why]) => ({ item_id, why })) };
+    const same = this.availability !== null && JSON.stringify({ ...JSON.parse(this.availability.json), version: undefined }) === JSON.stringify(body);
+    if (same) return this.availability!;
+    const version = (this.availability?.version ?? 0) + 1;
+    this.availability = { version, json: JSON.stringify({ version, ...body }), map, day_open };
+    return this.availability;
+  }
+  private availabilityMinute = -1;
+  private pushed = 0;
+
+  private pushAvailability(): void {
+    if (this.streams() === 0) return;
+    const a = this.currentAvailability();
+    if (a.version === this.pushed) return;
+    this.pushed = a.version;
+    for (const [visit_id, live] of this.live) {
+      for (const list of live.streams.values()) for (const s of list) s.send('availability', JSON.parse(a.json));
+      if (this.carts.linesOf(visit_id).length > 0) this.changed(visit_id); // its lines may be marked now (C-5)
+    }
+  }
+
+  /** V-9b: a CHOOSING visit nobody looks at for N minutes, or nobody touches for 2 N. */
+  private endIdle(): void {
+    const now = this.now;
+    const n = this.settings().choosing_timeout_min * MIN_MS;
+    const rows = this.deps.db.prepare(`SELECT visit_id FROM qr_visits WHERE state = 'CHOOSING'`).pluck().all() as string[];
+    const over: string[] = [];
+    for (const visit_id of rows) {
+      if (this.carts.locked(visit_id)) continue; // a pending send is let go first
+      const live = this.live.get(visit_id);
+      const open = live !== undefined && live.streams.size > 0;
+      const last_open = live?.last_open ?? this.started;
+      const last_touch = live?.last_touch ?? this.started;
+      if ((!open && now - last_open >= n) || (open && now - last_touch >= 2 * n)) over.push(visit_id);
+      else if (open && !live.asked && now - last_touch >= 2 * n - 2 * MIN_MS) {
+        live.asked = true;
+        this.changed(visit_id);
+      }
+    }
+    if (over.length === 0) return;
+    this.deps.writer.run((tx) => {
+      for (const visit_id of over) endVisit(tx.db, visit_id, 'timeout', now);
+    });
+    this.visitsEnded(over.map((visit_id) => ({ visit_id, reason: 'timeout' as const })));
+  }
+}
+
+function localDate(clock: HubDeps['clock']): string {
+  const { now_ms, utc_offset_ms } = hubTime(clock);
+  return new Date(now_ms + utc_offset_ms).toISOString().slice(0, 10);
+}

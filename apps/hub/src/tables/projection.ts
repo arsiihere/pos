@@ -12,6 +12,7 @@ import type {
   TableLockTouchedPayload,
   TableMovedPayload,
   TableOpenedPayload,
+  TableQrCodeSetPayload,
   TablesMergedPayload,
 } from '@pos/events';
 import type Database from 'better-sqlite3';
@@ -35,6 +36,7 @@ const TABLE_EVENTS = [
   'BillRequested',
   'TableCleaned',
   'SeatingReopened',
+  'TableQrCodeSet', // 02q §5.1
 ] as const;
 
 // §5 (P-1, P-1c, P-1d): 02b's order events and 05's BillClosed. Not ItemServed (AD-4). ⚠️ 02a v1.1.8 (05 row T-3 (7)):
@@ -119,6 +121,7 @@ export function tablesProjection(projections: ProjectionRegistry): Projection {
       tx.prepare('DELETE FROM seating_tables').run();
       tx.prepare('DELETE FROM seating_orders').run();
       tx.prepare('DELETE FROM table_locks').run();
+      tx.prepare('DELETE FROM table_qr_codes').run();
     },
   };
 }
@@ -135,6 +138,15 @@ function applyState(tx: Database.Database, event: PosEvent, log: (line: UnknownS
          VALUES (?, ?, 'SEATED', ?, ?, ?)`,
       ).run(p.seating_id, p.table_id, p.holder_staff_id, p.party_size, at);
       tx.prepare('INSERT INTO seating_tables (table_id, seating_id, joined_at) VALUES (?, ?, ?)').run(p.table_id, p.seating_id, at);
+      return;
+    }
+    case 'TableQrCodeSet': {
+      // 02q §5.1 (Q-6): one code per table; a new one takes the old card's place
+      const p = event.payload as TableQrCodeSetPayload;
+      tx.prepare(
+        `INSERT INTO table_qr_codes (table_id, code, set_at) VALUES (?, ?, ?)
+         ON CONFLICT (table_id) DO UPDATE SET code = excluded.code, set_at = excluded.set_at`,
+      ).run(p.table_id, p.code, at);
       return;
     }
     case 'TableLocked': {

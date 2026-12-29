@@ -1,0 +1,51 @@
+import type { BranchConfig } from '@pos/events';
+import { aBranchConfig } from '@pos/events/testing';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { swapBranchConfig } from '../../src/sync/branch-config-holder';
+import { commandAs } from './support';
+import { createTestHub, seedDirectory, type TestHub } from '../helpers/test-hub';
+
+// 02q §6.4, Q-6, R12-4 (T-25): the codes on the cards.
+let hub: TestHub;
+beforeEach(async () => {
+  hub = await createTestHub();
+  await seedDirectory(hub);
+  const table = (table_id: string, sort_order: number) => ({ table_id, name: table_id, seats: 4, sort_order, zone_id: null });
+  swapBranchConfig({
+    config: aBranchConfig({ floors: [{ floor_id: 'F1', name: 'Ground', sort_order: 0, zones: [], tables: [table('T1', 0), table('T2', 1)] }] } as unknown as Partial<BranchConfig>),
+    snapshotHash: 'h'.repeat(64), configVersion: 1, snapshotSchemaVersion: 4, appliedAt: 0,
+  });
+});
+afterEach(async () => {
+  swapBranchConfig(null);
+  await hub.close();
+});
+const codes = () => Object.fromEntries((hub.deps.db.prepare('SELECT table_id, code FROM table_qr_codes ORDER BY table_id').all() as Array<{ table_id: string; code: string }>).map((r) => [r.table_id, r.code]));
+
+describe('02q §6.4 table codes', () => {
+  it('EnsureTableQrCodes makes only the missing ones; SetTableQrCode replaces one', async () => {
+    const admin = commandAs(hub, 'admin', 'S_MGR');
+    expect(await admin('EnsureTableQrCodes', { table_ids: ['T1'] })).toMatchObject({ status: 200, result: { made: 1 } });
+    const first = codes();
+    expect(first['T1']).toMatch(/^[0-9A-HJKMNP-TV-Z]{12}$/);
+    expect(await admin('EnsureTableQrCodes', { table_ids: ['T1', 'T2', 'T2'] })).toMatchObject({ result: { made: 1 } });
+    expect(codes()['T1']).toBe(first['T1']);
+    const r = await admin('SetTableQrCode', { table_id: 'T1' });
+    expect(r).toMatchObject({ status: 200, result: { code: codes()['T1'] } });
+    expect(codes()['T1']).not.toBe(first['T1']);
+  });
+
+  it('an unknown table, a person without manage-devices', async () => {
+    expect(await commandAs(hub, 'admin', 'S_MGR')('SetTableQrCode', { table_id: 'T9' })).toMatchObject({ status: 404, code: 'TABLE_NOT_FOUND' });
+    expect(await commandAs(hub, 'admin', 'S_CASH')('SetTableQrCode', { table_id: 'T1' })).toMatchObject({ status: 403 });
+    expect(codes()).toEqual({});
+  });
+
+  it('a rebuild of the projection brings the codes back', async () => {
+    await commandAs(hub, 'admin', 'S_MGR')('EnsureTableQrCodes', { table_ids: ['T1', 'T2'] });
+    const before = codes();
+    hub.deps.db.exec(`DELETE FROM projection_checkpoints WHERE projection = 'tables'; DELETE FROM table_qr_codes`);
+    hub.deps.projections.catchUp(hub.deps.db, 'branch-1');
+    expect(codes()).toEqual(before);
+  });
+});

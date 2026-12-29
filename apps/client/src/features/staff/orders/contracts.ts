@@ -288,7 +288,7 @@ export interface SubmitOrderPayload {
   table_id?: string;
   seating_id?: string;
   /** ⚠️ 02b v1.0.42 DN-2 (DN-G2): a FREE table opened by this submit, in place of table_id + seating_id (online only) */
-  open_table?: { table_id: string; party_size: number };
+  open_table?: { table_id: string; party_size: number; guest_visit?: string };
   /** ⚠️ 02b v1.0.25 §3.2 step 2b (03c Q-TK-1): `print_slip` = Send · pay later (the token slip, 03c §3.11) */
   takeaway?: { customer_name?: string; phone?: string; print_slip?: boolean };
   /** 02b §6.1 (05 row Q-6): a takeaway addition to this order of the same day; it keeps that order's token */

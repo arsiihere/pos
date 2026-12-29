@@ -38,7 +38,7 @@ const TYPES: Record<string, string> = {
 };
 const IMMUTABLE = 'public, max-age=31536000, immutable';
 
-interface ClientFile {
+export interface ClientFile {
   type: string;
   cache: string;
   body: Buffer;
@@ -79,7 +79,7 @@ function withMeta(body: Buffer, meta: Record<string, string> | null): Buffer {
 // The cloud has the same helper (§7.1: moved to a shared place only if the two copies drift, §12.4).
 // 05b H-1 (M-13): it returns the sha256 (hex) of the index.html it loaded, or null when the build has none.
 export function registerClientDist(app: FastifyInstance, o: ClientDistOptions): { indexSha256: string | null } {
-  const files = load(app, o.dir);
+  const files = loadClientFiles(app, o.dir);
   const index = files.get('index.html');
   const indexSha256 = index === undefined ? null : createHash('sha256').update(index.body).digest('hex');
   const worker = o.serviceWorker === undefined ? undefined : files.get(o.serviceWorker);
@@ -101,7 +101,7 @@ export function registerClientDist(app: FastifyInstance, o: ClientDistOptions): 
   return { indexSha256 };
 }
 
-function load(app: FastifyInstance, dir: string): Map<string, ClientFile> {
+export function loadClientFiles(app: Pick<FastifyInstance, 'log'>, dir: string): Map<string, ClientFile> {
   const files = new Map<string, ClientFile>();
   let entries;
   try {
@@ -124,3 +124,5 @@ function load(app: FastifyInstance, dir: string): Map<string, ClientFile> {
 // ⚠️ 13 v1.1 row H-2 (00 HPA): the built Backfill customers admin entry (/admin/customers/backfill/), served the same way.
 // ⚠️ merge 2026-12-20: on 10 A3c's appPath like every other dist folder (the installed app's own folder, not import.meta.url).
 export const ADMIN_CUSTOMERS_DIST_DIR = appPath('client/dist/admin-customers/');
+// 02q §6.1: the guest's page; served by the guest door only (/q, /g/assets/), never by the staff's server.
+export const GUEST_DIST_DIR = appPath('client/dist/guest/');

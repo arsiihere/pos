@@ -5,6 +5,7 @@ import { z } from 'zod';
 import type { CommandCtx } from '../../commands/registry.js';
 import { defineCommand } from '../../commands/registry.js';
 import { commandRegistry } from '../../commands/route.js';
+import { seatSameGuests } from '../../guest/visits.js';
 import { branchConfig } from '../../sync/branch-config-holder.js';
 import { claimIfUnclaimed } from '../claim.js';
 
@@ -21,6 +22,8 @@ const OpenTablePayload = z
     table_id: z.string().min(1),
     seating_id: z.string().min(1).optional(),
     party_size: z.number().int().min(1).max(50).optional(),
+    /** 02q V-4: "same guests": the visit the question showed; absent = others */
+    guest_visit: z.string().min(1).max(64).optional(),
   })
   .strict();
 type Payload = z.infer<typeof OpenTablePayload>;
@@ -139,6 +142,7 @@ function openFree(ctx: CommandCtx, actor: string, payload: Payload): { events: E
     },
     tableLocked(ctx, actor, table_id, seating_id),
   ];
+  seatSameGuests(ctx.tx.db, payload.guest_visit, { seating_id, primary_table_id: table_id });
   return { events, result: { seating_id, primary_table_id: table_id, opened: true, holder_staff_id: actor } };
 }
 
@@ -152,7 +156,7 @@ function openFree(ctx: CommandCtx, actor: string, payload: Payload): { events: E
  */
 export function openSeatingForSubmit(
   ctx: Pick<CommandCtx, 'tx' | 'ids' | 'clock' | 'actor'>,
-  o: { table_id: string; party_size: number; staff_id: string },
+  o: { table_id: string; party_size: number; staff_id: string; guest_visit?: string | undefined },
 ): { seating_id: string; primary_table_id: string; drafts: EventDraft[] } {
   const { table_id, staff_id } = o;
   const row = ctx.tx.db.prepare(SEATING_AND_LOCK).get(table_id) as SeatingLockRow | undefined;
@@ -176,6 +180,7 @@ export function openSeatingForSubmit(
     },
     tableLocked(ctx, staff_id, table_id, seating_id),
   ];
+  seatSameGuests(ctx.tx.db, o.guest_visit, { seating_id, primary_table_id: table_id });
   return { seating_id, primary_table_id: table_id, drafts };
 }
 

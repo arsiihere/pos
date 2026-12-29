@@ -1,0 +1,35 @@
+/* ==========================================================
+   02q §8.1: the guest's page (/q on the guest door). Phase 2: plain, one column; the templates A and C come with the
+   menu's photos (plan tasks 18 – 20). Works from 320 px, in English and Urdu (logical properties only).
+   ========================================================== */
+.guest-body { margin: 0; background: #fff; color: #17110f; }
+.gq { --gq-red: #d62b14; --gq-ink: #17110f; --gq-soft: #6a5d58; --gq-line: #e4dcd8; max-width: 560px; margin: 0 auto; min-height: 100dvh; display: flex; flex-direction: column; font: 400 17px/1.4 Figtree, system-ui, sans-serif; }
+.gq[dir='rtl'] { font-family: "Noto Nastaliq Urdu", Figtree, serif; line-height: 2.1; }
+.gq button, .gq input { font: inherit; color: inherit; }
+.gq button { min-height: 44px; border: 2px solid var(--gq-ink); border-radius: 10px; background: #fff; padding: 6px 14px; font-weight: 600; cursor: pointer; }
+.gq button:disabled { opacity: .4; cursor: default; }
+.gq :focus-visible { outline: 3px solid #1c6fd6; outline-offset: 2px; }
+.gq h1, .gq h2, .gq h3, .gq p, .gq ul { margin: 0; padding: 0; }
+.gq ul { list-style: none; }
+.gq__top { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: 12px; padding: 10px 16px; background: #fff; border-bottom: 2px solid var(--gq-ink); }
+.gq__top h1 { flex: 1; font-size: 22px; line-height: inherit; }
+.gq__main { flex: 1; padding: 16px 16px 32px; display: flex; flex-direction: column; gap: 20px; }
+.gq__main--center { justify-content: center; }
+.gq__note { padding: 10px 16px; background: #ffe08a; font-weight: 600; }
+.gq__soft { color: var(--gq-soft); }
+.gq__field { display: flex; flex-direction: column; gap: 6px; font-weight: 600; }
+.gq__field input { min-height: 48px; border: 0; border-bottom: 3px solid var(--gq-ink); border-radius: 0; background: none; font-size: 22px; padding: 0; }
+.gq__sizes { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; }
+.gq .gq__sizes button { padding: 6px 0; }
+.gq button[aria-pressed='true'] { background: var(--gq-ink); color: #fff; }
+.gq .gq__go { background: var(--gq-red); border-color: var(--gq-red); color: #fff; font-size: 19px; min-height: 56px; }
+.gq__pair { display: grid; gap: 10px; }
+.gq__row { display: flex; align-items: center; gap: 12px; padding: 12px 0; border-top: 1px solid var(--gq-line); }
+.gq__row > :first-child { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.gq__row--off { color: var(--gq-soft); }
+.gq__count { display: flex; align-items: center; gap: 8px; }
+.gq .gq__count button { width: 44px; padding: 0; font-size: 22px; }
+.gq__count output { min-width: 34px; text-align: center; font-weight: 700; }
+.gq__tabs { position: sticky; bottom: 0; display: grid; grid-template-columns: 1fr 1fr; background: var(--gq-ink); padding-bottom: env(safe-area-inset-bottom); }
+.gq .gq__tabs button { min-height: 58px; border: 0; border-radius: 0; background: var(--gq-ink); color: #fff; }
+.gq .gq__tabs button[aria-pressed='true'] { background: var(--gq-red); }

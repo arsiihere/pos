@@ -5849,6 +5849,12 @@ export const en = {
   'dn.seat.start': 'Start order · {g} guests',
   'dn.seat.start_pick': 'Start order',
   'dn.seat.pick_first': 'Pick how many guests first', // ⚠️ 02a v1.1.29 DN-89 (QA21-24)
+  // 02q V-4
+  'dn.seat.choosing': '{n} phones are choosing here ({who}, items: {i}). Same guests?',
+  'dn.seat.choosing_one': '1 phone is choosing here ({who}, items: {i}). Same guests?',
+  'dn.seat.same': 'Same guests',
+  'dn.seat.other': 'Other guests',
+  'dn.seat.answer_first': 'Say first if they are the same guests',
   'dn.seat.only': 'Seat now, order later',
   'dn.seat.use': 'Use {t} instead',
   // ⚠️ 02a v1.1.15 DN-22 / DN-19c (U3 table sheet; strings-table.md sl.*, bl.*, sh.*, lk.*, ap.*)
