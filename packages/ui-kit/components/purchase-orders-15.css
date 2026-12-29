@@ -118,6 +118,7 @@
 .og-one-from { border-block-start: 1px solid var(--line); padding-block-start: 12px; }
 .og-one-from > :first-child { min-inline-size: 0; overflow-wrap: anywhere; }
 .og-one-from .btn { flex: none; }
+.kh-btns.is-fill.og-ways > .btn--primary { flex: 1 1 100%; } /* picture 77 */
 [lang="ur"] .og-ones :is(span, small) { font-family: var(--font-urdu), var(--font-sans); line-height: 2; }
 
 /* S-6: the weekly items under the daily ones */

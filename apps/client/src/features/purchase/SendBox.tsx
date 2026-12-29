@@ -153,7 +153,7 @@ export function SendBox({ order, today, after = null, one = false, closed = fals
           </button>
         </div>
       ) : (
-        <div className="kh-btns is-fill">
+        <div className={`kh-btns is-fill${one ? ' og-ways' : ''}`}>
           {WAYS.map((w) => (
             <button key={w} type="button" className={`btn${w === 'copy' ? ' btn--primary' : ''}`} disabled={send.busy || !canSend || closed || due === ''} aria-busy={(send.busy && by === w) || undefined} onClick={() => void go(w, false)}>
               {send.busy && by === w ? t('inventory.saving') : po(w)}
