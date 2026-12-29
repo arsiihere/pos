@@ -1,0 +1,150 @@
+# 12r §7 CI: builds the rider APK and runs its native unit tests (the dev box has no Android SDK). Modelled on tablet.yml.
+# No push trigger at all (owner 2026-12-29: no CI while working): by hand on any branch, and on a PR into main, where the
+# `changes` job decides. A PR that touches nothing of the rider app skips the build job, which GitHub counts as passed.
+# Until apps/rider exists (12r phase 2) the build job is skipped on every run and the workflow is green.
+# GitHub offers "Run workflow" only for a file that is on main, so this file goes there with phase 1 (12r-plan §2).
+name: rider
+
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      release:
+        description: 'Also build the release-signed APK (needs the RIDER_RELEASE_* secrets)'
+        type: boolean
+        default: false
+
+concurrency:
+  group: rider-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read                # the APKs are run artifacts; nothing is published to a GitHub release
+
+jobs:
+  changes:
+    runs-on: ubuntu-24.04
+    outputs:
+      rider: ${{ steps.diff.outputs.rider }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: diff
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          if [ ! -d apps/rider ]; then
+            echo "::notice title=Rider build skipped::apps/rider does not exist yet (12r phase 2)."
+            echo rider=false >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          if [ "${{ github.event_name }}" != pull_request ]; then echo rider=true >> "$GITHUB_OUTPUT"; exit 0; fi
+          # three dots: what the PR changes, not what main got since
+          files=$(git diff --name-only "$BASE...$HEAD")
+          if grep -qE '^(apps/rider/|apps/client/src/features/rider/|\.github/workflows/rider\.yml$)' <<< "$files"; then
+            echo rider=true >> "$GITHUB_OUTPUT"
+          else
+            echo rider=false >> "$GITHUB_OUTPUT"
+          fi
+
+  rider:
+    name: rider (unit tests + APK)
+    needs: changes
+    if: needs.changes.outputs.rider == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      RIDER_VERSION_CODE: ${{ github.run_number }}
+      RIDER_VERSION_NAME: 0.1.${{ github.run_number }}-${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@v4
+      # first, so that a release without its key fails in seconds and not after the build
+      - name: Release key
+        if: github.event_name == 'workflow_dispatch' && inputs.release
+        env:
+          KS_B64: ${{ secrets.RIDER_RELEASE_KEYSTORE_B64 }}
+          KS_PASS: ${{ secrets.RIDER_RELEASE_STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.RIDER_RELEASE_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.RIDER_RELEASE_KEY_PASSWORD }}
+        run: |
+          missing=
+          [ -n "$KS_B64" ]    || missing="$missing RIDER_RELEASE_KEYSTORE_B64"
+          [ -n "$KS_PASS" ]   || missing="$missing RIDER_RELEASE_STORE_PASSWORD"
+          [ -n "$KEY_ALIAS" ] || missing="$missing RIDER_RELEASE_KEY_ALIAS"
+          [ -n "$KEY_PASS" ]  || missing="$missing RIDER_RELEASE_KEY_PASSWORD"
+          if [ -n "$missing" ]; then
+            echo "::error title=No release build::These repository secrets are not set:$missing. Run again without 'release' for a debug APK."
+            exit 1
+          fi
+          umask 077
+          echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/rider-release.jks"
+      - uses: pnpm/action-setup@v6          # version from package.json "packageManager"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: false   # as tablet.yml: Maven Central 429s on cold runs
+      - run: pnpm install --frozen-lockfile
+      # 12r RA-1: the screens are inside the APK. The script comes with the rider's client entry (12r-plan 2.1, 2.6).
+      - name: Rider web bundle
+        run: |
+          if [ "$(node -p "Boolean(require('./apps/client/package.json').scripts['build:rider'])")" = true ]; then
+            pnpm --filter @pos/client build:rider
+          else
+            echo "::warning title=No rider web bundle::apps/client has no build:rider script yet; the APK is built without the screens."
+          fi
+      # as apps/tablet: its own npm lockfile outside the pnpm workspace, if the project has one
+      - name: App dependencies
+        if: hashFiles('apps/rider/package-lock.json') != ''
+        working-directory: apps/rider
+        run: |
+          npm ci --no-audit --no-fund
+          npx cap sync android
+      - name: Native unit tests
+        working-directory: apps/rider/android
+        run: ./gradlew --no-daemon testDebugUnitTest || { echo 'retry once (network flake)'; sleep 20; ./gradlew --no-daemon testDebugUnitTest; }
+      - name: Build debug APK
+        working-directory: apps/rider/android
+        run: ./gradlew --no-daemon assembleDebug || { sleep 20; ./gradlew --no-daemon assembleDebug; }
+      - run: cp apps/rider/android/app/build/outputs/apk/debug/app-debug.apk "pos-rider-${GITHUB_RUN_NUMBER}.apk"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: rider-test-reports
+          path: apps/rider/android/app/build/reports/tests/
+          retention-days: 14
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pos-rider-apk
+          path: pos-rider-*.apk
+          retention-days: 30
+      - name: Build release APK
+        if: github.event_name == 'workflow_dispatch' && inputs.release
+        working-directory: apps/rider/android
+        env:
+          RIDER_RELEASE_KEYSTORE: ${{ runner.temp }}/rider-release.jks
+          RIDER_RELEASE_STORE_PASSWORD: ${{ secrets.RIDER_RELEASE_STORE_PASSWORD }}
+          RIDER_RELEASE_KEY_ALIAS: ${{ secrets.RIDER_RELEASE_KEY_ALIAS }}
+          RIDER_RELEASE_KEY_PASSWORD: ${{ secrets.RIDER_RELEASE_KEY_PASSWORD }}
+        run: |
+          ./gradlew --no-daemon assembleRelease || { sleep 20; ./gradlew --no-daemon assembleRelease; }
+          apk=app/build/outputs/apk/release/app-release.apk
+          test -f "$apk" || { echo "::error::release APK not signed (app-release.apk missing)"; ls -R app/build/outputs/apk; exit 1; }
+          cp "$apk" "$GITHUB_WORKSPACE/rider-release-${GITHUB_RUN_NUMBER}.apk"
+      - name: Remove the release key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/rider-release.jks"
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'workflow_dispatch' && inputs.release
+        with:
+          name: rider-release-apk
+          path: rider-release-*.apk
+          retention-days: 90
