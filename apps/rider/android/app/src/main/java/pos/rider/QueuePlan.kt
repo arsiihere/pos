@@ -4,10 +4,18 @@ package pos.rider
 object Commands {
     const val DELIVERED = "MarkDeliveryDelivered"
     const val CAME_BACK = "MarkDeliveryCameBack"
+    const val DOOR_PAYMENT = "RecordDoorPayment"
+
+    /** `mark-delivery-delivered`: the last part of its route, and its name on the relay. */
+    fun path(type: String) = type.replace(Regex("(?<=[a-z])(?=[A-Z])"), "-").lowercase()
 }
 
 /** What a card may say about a tap: never a name, phone, address, note or number. */
-data class TapCard(val tokenLabel: String, val what: String, val amountMinor: Long?)
+data class TapCard(
+    val tokenLabel: String, val what: String, val amountMinor: Long?,
+    /** "JazzCash", with [what] = `door`. */
+    val mode: String? = null,
+)
 
 /**
  * One queued command. [sendAfter] and [retryAt] are on the running clock of the boot [timerBoot].
@@ -31,6 +39,9 @@ data class Tap(
 ) {
     /** The running clock starts again at a reboot: a wait set before it is over, or it could last for days. */
     fun onBoot(bootId: Int): Tap = if (timerBoot == bootId) this else copy(sendAfter = 0, retryAt = 0, timerBoot = bootId)
+
+    /** Of a [Commands.DOOR_PAYMENT]: the id this phone gave the payment. */
+    val doorPaymentId: String? get() = if (type == Commands.DOOR_PAYMENT) org.json.JSONObject(payload).getString("door_payment_id") else null
 
     /** RS-4: it goes on being tried, but holds up neither other orders nor the sign-out. */
     val stuck: Boolean get() = fails >= QueuePlan.STUCK_FAILS

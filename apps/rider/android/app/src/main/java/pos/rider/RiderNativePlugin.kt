@@ -1,14 +1,18 @@
 package pos.rider
 
 import android.Manifest
+import android.app.Activity
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
+import android.os.Bundle
+import androidx.activity.result.ActivityResult
 import com.getcapacitor.JSObject
 import com.getcapacitor.PermissionState
 import com.getcapacitor.Plugin
 import com.getcapacitor.PluginCall
 import com.getcapacitor.PluginMethod
+import com.getcapacitor.annotation.ActivityCallback
 import com.getcapacitor.annotation.CapacitorPlugin
 import com.getcapacitor.annotation.Permission
 import com.getcapacitor.annotation.PermissionCallback
@@ -20,7 +24,10 @@ import org.json.JSONObject
  */
 @CapacitorPlugin(
     name = "RiderNative",
-    permissions = [Permission(alias = PhoneSettings.NOTIFICATIONS, strings = [Manifest.permission.POST_NOTIFICATIONS])],
+    permissions = [
+        Permission(alias = PhoneSettings.NOTIFICATIONS, strings = [Manifest.permission.POST_NOTIFICATIONS]),
+        Permission(alias = PhoneSettings.LOCATION, strings = [Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION]),
+    ],
 )
 class RiderNativePlugin : Plugin() {
     private lateinit var rider: Rider
@@ -33,7 +40,7 @@ class RiderNativePlugin : Plugin() {
     }
 
     /** Back from one of Android's pages: [PhoneSettings] may read differently now. */
-    override fun handleOnResume() = rider.changed()
+    override fun handleOnResume() = rider.screen(true)
 
     override fun handleOnDestroy() {
         rider.screens.remove(push)
@@ -88,6 +95,7 @@ class RiderNativePlugin : Plugin() {
     fun undo(call: PluginCall) {
         val undone = rider.taps.undo(call.getString("command_id") ?: "")
         call.resolve(JSObject().put("undone", undone))
+        if (undone) rider.untapped(call.getString("command_id") ?: "")
         rider.changed()
     }
 
@@ -122,15 +130,14 @@ class RiderNativePlugin : Plugin() {
         call.resolve()
     }
 
-    /** The first run. Android asks once by itself for notifications (13+); after a no, and for the others, its page opens. */
+    /** The first run. Android asks once by itself for notifications (13+) and the location; after a no, and for the others, its page opens. */
     @PluginMethod
     fun openSetting(call: PluginCall) {
         val which = call.getString("which")
-        if (which == PhoneSettings.NOTIFICATIONS && Build.VERSION.SDK_INT >= 33) {
-            val s = getPermissionState(PhoneSettings.NOTIFICATIONS)
-            if (s == PermissionState.PROMPT || s == PermissionState.PROMPT_WITH_RATIONALE) {
-                return requestPermissionForAlias(PhoneSettings.NOTIFICATIONS, call, "notificationsAnswered")
-            }
+        if (which == PhoneSettings.LOCATION && !rider.trackingOn) return call.reject("bad_choice", "bad_choice") // GT-8: off → never asked
+        if ((which == PhoneSettings.NOTIFICATIONS && Build.VERSION.SDK_INT >= 33) || which == PhoneSettings.LOCATION) {
+            val s = getPermissionState(which)
+            if (s == PermissionState.PROMPT || s == PermissionState.PROMPT_WITH_RATIONALE) return requestPermissionForAlias(which, call, "permissionAnswered")
         }
         val page = PhoneSettings.page(context, which) ?: return call.reject("bad_choice", "bad_choice")
         try {
@@ -142,21 +149,77 @@ class RiderNativePlugin : Plugin() {
     }
 
     @PermissionCallback
-    private fun notificationsAnswered(call: PluginCall) {
+    private fun permissionAnswered(call: PluginCall) {
         call.resolve()
-        rider.changed()
+        rider.screen(true)
+    }
+
+    /** GT-7: he has read what is recorded, when, who sees it and for how long. Once per phone; before it nothing is recorded. */
+    @PluginMethod
+    fun understoodLocation(call: PluginCall) {
+        rider.understoodLocation()
+        call.resolve()
     }
 
     /** `{ started }`: false = no update, or a trip is open. */
     @PluginMethod
     fun installUpdate(call: PluginCall) = call.resolve(JSObject().put("started", rider.updates.install()))
 
-    /** Pictures come with the door payments (12r-plan 3.9). */
+    /** DP-15 "I understand", once per person and phone. */
     @PluginMethod
-    fun takePhoto(call: PluginCall) = call.reject("not_built", "not_built")
+    fun understoodRules(call: PluginCall) {
+        rider.understoodRules()
+        call.resolve()
+    }
+
+    /** `{ photo_id }`: null = he closed the camera without a picture. */
+    @PluginMethod
+    fun takePhoto(call: PluginCall) = picture(call, "photoTaken", "no_camera") { PhotoApps.camera(context, rider.photos, it) }
 
     @PluginMethod
-    fun pickPhoto(call: PluginCall) = call.reject("not_built", "not_built")
+    fun pickPhoto(call: PluginCall) = picture(call, "photoPicked", "no_gallery") { PhotoApps.picker() }
+
+    @PluginMethod
+    fun dropPhoto(call: PluginCall) {
+        rider.photos.drop(call.getString("photo_id") ?: "")
+        call.resolve()
+        rider.changed()
+    }
+
+    /** The row is on the disk before the other app opens: Android may end this one meanwhile. */
+    private fun picture(call: PluginCall, answer: String, missing: String, intent: (Photo) -> Intent) {
+        val order = call.getString("order_id") ?: return call.reject("bad_choice", "bad_choice")
+        val photo = try {
+            rider.photos.begin(order, call.getString("mode_id") ?: "", call.getString("reference"))
+        } catch (e: TapRefused) {
+            return call.reject(e.why, e.why)
+        } catch (e: Exception) {
+            RiderLog.error("picture_failed", e)
+            return call.reject("not_saved", "not_saved")
+        }
+        if (PhotoApps.open { startActivityForResult(call, intent(photo), answer) }) return
+        rider.photos.drop(photo.photoId)
+        call.reject(missing, missing)
+    }
+
+    /** [call] is null, or of a page that is gone, when Android ended the app meanwhile: `state` has the picture then. */
+    @ActivityCallback
+    private fun photoTaken(call: PluginCall?, result: ActivityResult) = closed(call, result.resultCode == Activity.RESULT_OK, null)
+
+    @ActivityCallback
+    private fun photoPicked(call: PluginCall?, result: ActivityResult) = closed(call, result.resultCode == Activity.RESULT_OK && result.data?.data != null, result.data?.data)
+
+    private fun closed(call: PluginCall?, ok: Boolean, picked: Uri?) = rider.picture {
+        val photo = when {
+            !ok -> { rider.photos.cancel(); null }
+            picked == null -> rider.photos.finish()
+            else -> rider.photos.finish { context.contentResolver.openInputStream(picked) }
+        }
+        if (ok && photo == null) call?.reject("bad_photo", "bad_photo") else call?.resolve(JSObject().put("photo_id", photo?.photoId ?: JSONObject.NULL))
+    }
+
+    /** Capacitor would keep a call's options, a payment number among them, in Android's hands. The store has all we need. */
+    override fun saveInstanceState(): Bundle? = null
 
     private fun tap(call: PluginCall, make: (String, String?) -> String) {
         val order = call.getString("order_id") ?: return call.reject("bad_choice", "bad_choice")
@@ -170,7 +233,7 @@ class RiderNativePlugin : Plugin() {
         }
         call.resolve(JSObject().put("command_id", id))
         rider.changed()
-        rider.wake()
+        rider.tapped(id)
     }
 
     private fun reason(why: String?) = JSObject().put("reason", why ?: JSONObject.NULL)

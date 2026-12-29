@@ -20,7 +20,7 @@ class TextsTest {
     @Test fun urduHasTheSameCounts() {
         assertTrue(ur.tripSaved(3).contains("3"))
         assertTrue(ur.pinNeeded(3).contains("3") && ur.pinNeeded(3).contains("PIN"))
-        for (t in listOf(ur.tripSaved(1), ur.pinNeeded(0), ur.pinNeeded(1), ur.status(true), ur.status(false), ur.updateReady, ur.statusChannel, ur.newsChannel))
+        for (t in listOf(ur.tripSaved(1), ur.pinNeeded(0), ur.pinNeeded(1), ur.status(true), ur.status(false), ur.updateReady, ur.locationOn, ur.openForLocation, ur.statusChannel, ur.newsChannel))
             assertTrue(t, t.any { it in '\u0600'..'\u06ff' })
     }
 

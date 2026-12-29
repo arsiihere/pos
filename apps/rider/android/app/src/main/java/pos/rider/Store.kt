@@ -24,6 +24,20 @@ interface Store {
     fun notices(): List<Notice>
     fun addNotice(json: String)
     fun removeNotice(id: Long)
+    /** GT-3: the points and gaps not yet in a chunk, in the order they came. */
+    fun track(): List<TrackRow>
+    /** The store gives [TrackRow.seq]. */
+    fun addTrack(row: TrackRow)
+    fun removeTrack(seqs: List<Long>)
+    /** Oldest first. */
+    fun chunks(): List<Chunk>
+    fun addChunk(chunk: Chunk)
+    fun removeChunk(chunkId: String)
+    /** §3.8, oldest first. */
+    fun photos(): List<Photo>
+    /** A new row, or the same [Photo.photoId] again. */
+    fun savePhoto(photo: Photo)
+    fun removePhoto(photoId: String)
     /** A revoke: everything but the notices. */
     fun wipe()
 }
@@ -32,7 +46,17 @@ interface Store {
 object Prefs {
     const val LANGUAGE = "language"
     const val HUB = "hub"
-    val KEPT = listOf(LANGUAGE, HUB)
+    /** GT-7: "I understand", once per phone; before it nothing is recorded. */
+    const val LOCATION_TOLD = "location_told"
+    /** DP-15: "I understand", once per person and phone: their staff ids. */
+    const val RULES_READ = "rules_read"
+    val KEPT = listOf(LANGUAGE, HUB, LOCATION_TOLD, RULES_READ)
+}
+
+object Rules {
+    fun read(store: Store, staffId: String): Boolean = staffId in ids(store)
+    fun understood(store: Store, staffId: String) = store.tx { store.set(Prefs.RULES_READ, JSONArray((ids(store) + staffId).distinct()).toString()) }
+    private fun ids(store: Store): List<String> = store.get(Prefs.RULES_READ)?.let { JSONArray(it) }?.let { a -> (0 until a.length()).map(a::getString) }.orEmpty()
 }
 
 /** One name of the phone's own people (RP-2). */
@@ -47,6 +71,13 @@ object People {
 
 /** §7: "a trip is open" for an app update; a tap that is not sent yet does not count, it survives the update. */
 fun Store.stopsOut(): Boolean = trips().any { t -> t.stops.any { it.state == Stop.OUT } }
+
+private const val CLOCK = "clock"
+
+/** RC-2: what the last good Wi-Fi answer said about the time. */
+fun Store.clock(): ClockState? = get(CLOCK)?.let { JSONObject(it) }?.let { ClockState(it.getLong("offset"), it.getInt("boot"), it.getLong("wall")) }
+fun Store.saveClock(c: ClockState) = set(CLOCK, JSONObject().put("offset", c.offset).put("boot", c.offsetBoot).put("wall", c.wallOffset).toString())
+fun Store.hubTime(s: Stamp): Long = HubClock.toHub(clock(), s)
 
 /** The phone's clocks. */
 interface Phone {

@@ -29,8 +29,14 @@ class Vault(private val secrets: Secrets) {
         get() = read("pending") { Pending(it.getString("origin"), it.getString("request_id"), it.getString("secret"), it.getString("code")) }
         set(p) = write("pending", p?.let { JSONObject().put("origin", it.origin).put("request_id", it.requestId).put("secret", it.secret).put("code", it.code) })
 
+    /** RL-3: the relay's key and token; as the session, only from a sign-in on the staff Wi-Fi. */
+    var relay: RelayKey?
+        get() = read("relay") { RelayKey.of(it.getString("url"), it.getString("token"), it.getString("key_id"), B64.decode(it.getString("key"))) }
+        set(k) = write("relay", k?.let { JSONObject().put("url", it.url).put("token", it.token).put("key_id", it.keyId).put("key", B64.encode(it.key)) })
+
     fun clear() {
         session = null
+        relay = null
         pending = null
         pairing = null
     }

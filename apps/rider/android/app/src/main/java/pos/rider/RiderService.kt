@@ -13,7 +13,7 @@ import androidx.core.app.ServiceCompat
 
 /**
  * 12r RA-3: the foreground service. Android glue only: [RiderLoop] decides, [Rider] runs it on its worker thread. Always
- * type `specialUse`; `location` is added only by GT-2 (12r-plan phase 6).
+ * type `specialUse`; `location` is added only while [Tracker] says so (GT-2).
  */
 class RiderService : Service() {
     companion object {
@@ -35,6 +35,8 @@ class RiderService : Service() {
     private lateinit var rider: Rider
     @Volatile private var lastStart = 0
     private var onWifi: Boolean? = null
+    /** The service has the type `location` now. */
+    @Volatile private var located = false
     private var wakeLock: PowerManager.WakeLock? = null
     private var wifiLock: WifiManager.WifiLock? = null
 
@@ -57,6 +59,7 @@ class RiderService : Service() {
         }
         Watchdog.schedule(this)
         rider.onTick = ::onTick
+        rider.onLocated = ::onLocated
         rider.wake()
         return START_STICKY
     }
@@ -70,6 +73,8 @@ class RiderService : Service() {
     override fun onDestroy() {
         running = false
         rider.onTick = null
+        rider.onLocated = null
+        rider.gpsStopped()
         locks(false)
         RiderLog.ev("service_destroyed")
         super.onDestroy()
@@ -85,13 +90,25 @@ class RiderService : Service() {
         locks(tick.locks)
         if (tick.onWifi != onWifi) {
             onWifi = tick.onWifi
-            rider.notifier.updateStatus(tick.onWifi)
+            rider.notifier.updateStatus(tick.onWifi, located)
         }
     }
 
+    /** On the worker. false = Android did not allow it; the service goes on without. */
+    private fun onLocated(on: Boolean): Boolean {
+        if (!running) return !on
+        if (on == located) return true
+        located = on
+        if (goForeground()) return true
+        located = false
+        goForeground()
+        return false
+    }
+
     private fun goForeground(): Boolean = try {
-        val type = if (Build.VERSION.SDK_INT >= 34) ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE else 0
-        ServiceCompat.startForeground(this, Notifier.STATUS_ID, rider.notifier.status(onWifi == true), type)
+        val special = if (Build.VERSION.SDK_INT >= 34) ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE else 0
+        val location = if (located && Build.VERSION.SDK_INT >= 29) ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION else 0
+        ServiceCompat.startForeground(this, Notifier.STATUS_ID, rider.notifier.status(onWifi == true, located), special or location)
         true
     } catch (e: Exception) {
         RiderLog.error("start_foreground_failed", e)

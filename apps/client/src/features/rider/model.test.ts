@@ -1,16 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import type { RiderState, RiderStop } from './native';
-import { screenOf, toBring, unsentOf, withPort, type Open } from './model';
+import { notCash, screenOf, toBring, unsentOf, withPort, type Open } from './model';
 import { EN, UR } from './strings';
 
 const stop = (order_id: string, over: Partial<RiderStop> = {}): RiderStop => ({ order_id, token_label: order_id, state: 'out', paid: false, sent_again: false, dues: [{ mode_id: 'C', label: 'Cash', kind: 'cash', due_minor: 174_000 }], ...over });
 const state = (over: Partial<RiderState> = {}): RiderState => ({
-  version: { name: '1', code: 1, update: 'none' }, permissions: { notifications: true, battery: true, exact_alarms: true }, language: 'en', network: 'wifi', hub: null, paired: true,
-  pairing: { code: null, error: null }, people: [], session: { staff_id: 'A', name: 'Owais', signed_in: true }, trips: [], queue: [], notices: [], ...over,
+  version: { name: '1', code: 1, update: 'none' }, permissions: { notifications: true, battery: true, exact_alarms: true, location: false }, tracking: { on: false, told: false, recording: false }, language: 'en', network: 'wifi', hub: null, paired: true,
+  pairing: { code: null, error: null }, people: [], session: { staff_id: 'A', name: 'Owais', signed_in: true, rules_read: true }, trips: [], queue: [], photos: [], notices: [], ...over,
 });
 const trip = (...stops: RiderStop[]) => ({ trip_id: 'T1', staff_id: 'A', dispatched_at: 5, float_minor: 50_000, stops });
 const at = (s: RiderState, open: Open = { at: 'home' }, first = true) => screenOf(s, open, first).at;
-const ended = { staff_id: 'A', name: 'Owais', signed_in: false };
+const ended = { staff_id: 'A', name: 'Owais', signed_in: false, rules_read: false };
 const tapOf = (order_id: string, stuck = false) => ({ command_id: order_id, staff_id: 'A', order_id, trip_id: 'T1', undo_ms: 0, stuck });
 
 describe('[12r §8.1] which screen', () => {
@@ -22,7 +22,7 @@ describe('[12r §8.1] which screen', () => {
   });
 
   it('the first run comes once, before the PIN, only when something is missing', () => {
-    const missing = state({ session: null, permissions: { notifications: true, battery: false, exact_alarms: true } });
+    const missing = state({ session: null, permissions: { notifications: true, battery: false, exact_alarms: true, location: false } });
     expect(at(missing, { at: 'home' }, false)).toBe('first_run');
     expect(at(missing)).toBe('pin');
     expect(at(state({ session: null }), { at: 'home' }, false)).toBe('pin');
@@ -37,17 +37,34 @@ describe('[12r §8.1] which screen', () => {
   });
 
   it('another rider sees only his own trips', () => {
-    const s = state({ session: { staff_id: 'B', name: 'Kashif', signed_in: true }, trips: [trip(stop('D11'))] });
+    const s = state({ session: { staff_id: 'B', name: 'Kashif', signed_in: true, rules_read: true }, trips: [trip(stop('D11'))] });
     expect(at(s)).toBe('no_trip');
   });
 
   it('a card comes before the trip; a stop the counter marked closes itself', () => {
     const s = state({ trips: [trip(stop('D11'), stop('D12', { state: 'delivered' }))] });
     expect(at({ ...s, notices: [{ id: 1, kind: 'not_sent', taps: [] }] }, { at: 'stop', order_id: 'D11' })).toBe('notice');
-    for (const open of ['stop', 'cash', 'tell', 'why'] as const) {
+    for (const open of ['stop', 'cash', 'paid', 'why'] as const) {
       expect(at(s, { at: open, order_id: 'D11' })).toBe(open);
       expect(at(s, { at: open, order_id: 'D12' })).toBe('list');
     }
+  });
+
+  it('[DP-4] the number: only for a mode of the stop that is not cash', () => {
+    const s = state({ trips: [trip(stop('D11', { dues: [{ mode_id: 'C', label: 'Cash', kind: 'cash', due_minor: 1 }, { mode_id: 'JC', label: 'JazzCash', kind: 'wallet', due_minor: 1 }] }))] });
+    expect(at(s, { at: 'number', order_id: 'D11', mode_id: 'JC' })).toBe('number');
+    for (const mode_id of ['C', 'X']) expect(at(s, { at: 'number', order_id: 'D11', mode_id })).toBe('paid');
+  });
+
+  it('[DP-15] the rules come right after his sign-in, before a trip and a card; never without a session', () => {
+    const s = state({ session: { staff_id: 'A', name: 'Owais', signed_in: true, rules_read: false }, trips: [trip(stop('D11'))], notices: [{ id: 1, kind: 'not_sent', taps: [] }] });
+    expect(at(s)).toBe('rules');
+    expect(at({ ...s, session: ended })).toBe('notice');
+  });
+
+  it('[GT-7, GT-8] the location is told once per phone, after the rules, and only while the branch has it on', () => {
+    const s = (on: boolean, told: boolean) => state({ trips: [trip(stop('D11'))], tracking: { on, told, recording: false } });
+    expect([at(s(false, false)), at(s(true, true)), at(s(true, false)), at({ ...s(true, false), session: ended })]).toEqual(['list', 'list', 'location', 'list']);
   });
 
   it('no stop left → finished', () => expect(at(state({ trips: [trip(stop('D11', { state: 'delivered_here' }))] }))).toBe('finished'));
@@ -66,6 +83,16 @@ describe('[12r RT-4] cash to bring', () => {
       trips: [trip(stop('D11', { state: 'delivered_here', said: 'cash' }), stop('D12', { state: 'delivered', said: 'cash' }), stop('D13', { state: 'delivered', said: 'already_paid' }), stop('D14', { state: 'came_back' }), stop('D15', { state: 'settled', said: 'cash' }), stop('D16', { state: 'came_back', said: 'cash' }))],
     });
     expect(toBring(s)).toMatchObject({ cash: 522_000, float: 50_000, bags: [{ order_id: 'D14' }] });
+  });
+
+  it('[DP-14] wallet and card payments are "not cash"; "the counter is checking" once another stop of the trip is settled', () => {
+    const jc = { paid_by: { label: 'JazzCash', kind: 'wallet', amount_minor: 158_000 } };
+    const s = (d13: RiderStop['state']) =>
+      state({ trips: [trip(stop('D11', { state: 'delivered', ...jc }), stop('D12', { state: 'delivered_here', ...jc }), stop('D13', { state: d13, said: 'cash' }), stop('D14', { state: 'settled', ...jc }))] });
+    expect(notCash(s('settled')).map((x) => [x.stop.order_id, x.checking])).toEqual([['D11', true], ['D12', false]]);
+    const none = state({ trips: [trip(stop('D11', { state: 'delivered', ...jc }), stop('D13', { state: 'delivered', said: 'cash' }))] });
+    expect(notCash(none).map((x) => x.checking)).toEqual([false]);
+    expect(toBring(none).cash).toBe(174_000);
   });
 });
 

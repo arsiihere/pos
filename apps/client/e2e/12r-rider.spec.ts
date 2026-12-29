@@ -5,13 +5,16 @@ import { expect, test, type APIRequestContext, type Browser, type BrowserContext
 import { activeSessionsOf, endSession } from '../../hub/src/auth/session-store';
 import type { StandIn } from '../src/features/rider/stand-in';
 import { EN } from '../src/features/rider/strings';
+import { hubBilling } from '../../hub/src/billing/defaults';
+import { branchConfig, swapBranchConfig } from '../../hub/src/sync/branch-config-holder';
 import { openSession, pairDevice } from '../../hub/test/helpers/test-hub';
 import { AREAS, d, deliveryFile, ids, keyOf, PEOPLE, Person, plain, type Reply } from './12-delivery-shared';
 
 // 12r §8.1, §8.2 (12r-plan 2.7): the rider's own screens in a browser, over the stand-in for RiderNative, on a REAL hub: pair
-// by code, PIN, a trip, cash, came back, taps made without Wi-Fi, a tap the counter was
+// by code, PIN, the rules, a trip, cash, JazzCash with its number and picture, already paid, came back, taps made without Wi-Fi, a tap the counter was
 // faster than, the settle in cash. On its OWN delivery hub (12-delivery-shared.ts), on the kiosk project; the phone is a
 // 390 × 844 context. The page (`build:rider-browser`) is served from the hub's origin by a route here: no hub serves it.
+// The hub has cash, JazzCash and, at the door, Card (`takeWallets`). The stand-in's camera always takes the same dot.
 // `/health` is answered here too, in lib/health.ts's shape: the test hub registers no such route (the real boot does).
 // The counter's settle screen is 12r-counter's; here it settles through #18 and #8.
 // Every screen is looked at in English and Urdu, at 390 × 844 and 360 × 640: nothing scrolls sideways, no button is cut
@@ -89,6 +92,20 @@ async function look(page: Page, name: string, info: TestInfo): Promise<void> {
   await page.evaluate(() => (window as W).riderStandIn.setLanguage('en'));
 }
 
+/** JazzCash and Card beside cash, the card at the door too (DP-1) */
+function takeWallets(): void {
+  const cfg = branchConfig()!;
+  const { settings, jurisdiction } = hubBilling(cfg);
+  const cash = settings.payment_modes.find((m) => m.payment_class === 'cash')!;
+  const digital = (mode_id: string, name: string, kind: 'wallet' | 'card', sort_order: number) => ({ mode_id, name, kind, payment_class: 'digital' as const, reference_required: true, is_active: true, sort_order, authority_codes: [], tax_rate_bp: 0 });
+  const billing = { ...cfg.billing!, ...settings, jurisdiction, payment_modes: [cash, digital('jazzcash', 'JazzCash', 'wallet', 1), digital('card', 'Card', 'card', 2)] };
+  swapBranchConfig({ config: { ...cfg, billing, delivery: { ...cfg.delivery!, door_card_enabled: true } }, snapshotHash: 'd'.repeat(64), configVersion: cfg.config_version, snapshotSchemaVersion: 4, appliedAt: d.hub.clock.branchNow() });
+}
+const doorPayment = (order_id: string) =>
+  d.hub.deps.db
+    .prepare('SELECT x.door_payment_id AS id, x.state, x.mode_id, x.shown_minor, p.reference, p.photo_at IS NOT NULL AS photo FROM delivery_door_payments x LEFT JOIN door_payment_proofs p USING (door_payment_id) WHERE x.root_order_id = ?')
+    .get(order_id) as { id: string; state: string; mode_id: string; shown_minor: number; reference: string | null; photo: 0 | 1 };
+
 async function typePin(page: Page, pin: string): Promise<void> {
   for (const c of pin) await page.locator('.tk-keypad').getByRole('button', { name: c, exact: true }).click();
   await press(page, 'pin_ok');
@@ -100,8 +117,9 @@ async function command(request: APIRequestContext, by: Person, type: string, pay
   return r;
 }
 
-test('[12r §8.1, G1-4, G1-5] a rider’s trip on his phone: code, PIN, cash, came back, no Wi-Fi, the counter was faster, settled in cash', async ({ browser, request }, info) => {
+test('[12r §8.1, G1-4, G1-5] a rider’s trip on his phone: code, PIN, cash, JazzCash, came back, no Wi-Fi, the counter was faster, settled in cash', async ({ browser, request }, info) => {
   test.setTimeout(420_000);
+  takeWallets();
   const cashier = new Person('cashier', d.tablet).open();
   await command(request, new Person('cashier', d.counter).open(), 'OpenShift', { float_minor: 0, as_drawer: true });
   const { context, page } = await openPhone(browser);
@@ -157,6 +175,11 @@ test('[12r §8.1, G1-4, G1-5] a rider’s trip on his phone: code, PIN, cash, ca
     await look(page, 'take-over', info);
     await page.getByRole('button', { name: `Yes, I am ${PEOPLE.rider.name}` }).click();
 
+    // ---- the rules, once per person and phone (DP-15)
+    await expect(at(page, 'rules')).toContainText('Read once, Bilal');
+    await look(page, 'rules', info);
+    await press(page, 'rules_ok');
+
     await expect(at(page, 'no_trip')).toBeVisible();
     await look(page, 'no-trip', info);
     await page.locator('[data-setting="battery"]').click();
@@ -198,17 +221,43 @@ test('[12r §8.1, G1-4, G1-5] a rider’s trip on his phone: code, PIN, cash, ca
     await expect(page.locator('.dl-stopc__a')).toContainText('Lift on the left, Call at the gate');
     await look(page, 'stop', info);
 
+    const cash = () => page.locator('[data-mode="cash"]').click();
+    // ---- the owner switches the location on: told once, and never in the way (GT-6 – GT-8)
+    const cfg = branchConfig()!;
+    swapBranchConfig({ config: { ...cfg, delivery: { ...cfg.delivery!, rider_tracking_enabled: true, branch_lat: 31.52, branch_lng: 74.36 } }, snapshotHash: 'c'.repeat(64), configVersion: cfg.config_version, snapshotSchemaVersion: 4, appliedAt: d.hub.clock.branchNow() });
+    await expect(at(page, 'location')).toContainText(EN.loc_title, { timeout: 15_000 });
+    await look(page, 'location', info);
+    await press(page, 'rules_ok');
+    await expect(at(page, 'stop')).toBeVisible();
+    await press(page, 'back');
+    await expect(page.locator('.rd-locoff')).toHaveCount(0); // Android asked, he allowed
+    await page.evaluate(() => (window as W).riderStandIn.locationOff());
+    await expect(page.locator('.rd-locoff')).toContainText(EN.loc_off);
+    await look(page, 'location-off', info);
+    await page.locator('.rd-locoff').click();
+    await expect(page.locator('.rd-locoff')).toHaveCount(0);
+    // the chunk apps/rider makes (TrackerTest.aChunkAsTheHubReadsIt), under the device token alone
+    const token = await page.evaluate(() => (JSON.parse(sessionStorage.getItem('rider-stand-in')!) as { pairing: { device_token: string } }).pairing.device_token);
+    const t = d.hub.clock.branchNow();
+    const track = await request.post(`${d.baseURL}/delivery/track`, {
+      headers: { Authorization: `Bearer ${token}` },
+      data: { chunks: [{ chunk_id: ids.next(), trip_id, staff_id: PEOPLE.rider.staff_id, points: [{ t, lat: 31.52041, lng: 74.35871, acc: 12, spd: 4.3, mock: true, tap: 'C1' }, { t, lat: 31.52, lng: 74.36, acc: 8 }], gaps: [{ from: t, to: t + 5_000, reason: 'no_gps' }] }] },
+    });
+    expect(await track.json()).toMatchObject({ data: { chunks: [{ result: 'stored' }] } });
+    expect(JSON.parse(d.hub.deps.db.prepare('SELECT points_json FROM rider_track_chunks WHERE trip_id = ?').pluck().get(trip_id) as string)).toMatchObject({ points: [{ lat: 31.52041, tap: 'C1' }, { lat: 31.52 }], gaps: [{ reason: 'no_gps' }] });
+    await row(page, omar).click();
+
     // ---- on the road: no Wi-Fi. Cash, undone once, then kept
     await online(false);
     await press(page, 'delivered');
+    await expect(page.locator('[data-mode]')).toHaveText([/^Cash/, /^JazzCash/, /^Card/]);
+    await look(page, 'paid', info);
+    await cash();
     await expect(at(page, 'cash')).toBeVisible();
     await look(page, 'cash', info);
     await press(page, 'cash_no');
-    await look(page, 'cash-something-else', info);
-    await press(page, 'tell_ok');
-    await expect(row(page, omar)).toHaveAttribute('data-state', 'out');
-    await row(page, omar).click();
-    await press(page, 'delivered');
+    await expect(at(page, 'paid')).toBeVisible();
+    await cash();
     await press(page, 'cash_yes');
     await expect(row(page, omar)).toHaveAttribute('data-state', 'delivered_here');
     await look(page, 'saved-undo', info);
@@ -216,7 +265,31 @@ test('[12r §8.1, G1-4, G1-5] a rider’s trip on his phone: code, PIN, cash, ca
     await expect(row(page, omar)).toHaveAttribute('data-state', 'out');
     await row(page, omar).click();
     await press(page, 'delivered');
+    await cash();
     await press(page, 'cash_yes');
+
+    // JazzCash: its number and a picture; Android ends the app behind the camera, and both are still there
+    await row(page, long).click();
+    await press(page, 'delivered');
+    await page.locator('[data-mode="card"]').click();
+    await look(page, 'number-card', info);
+    await press(page, 'back');
+    await page.locator('[data-mode="jazzcash"]').click();
+    await page.locator('#number').fill('0412 7788 31');
+    await press(page, 'num_pick');
+    await expect(page.locator('[data-photo]')).toBeVisible();
+    await press(page, 'num_remove');
+    await expect(page.locator('[data-photo]')).toHaveCount(0);
+    await press(page, 'num_take');
+    await expect(page.locator('[data-photo]')).toBeVisible();
+    await page.reload();
+    await online(false);
+    await expect(at(page, 'number')).toBeVisible();
+    await expect(page.locator('#number')).toHaveValue('0412 7788 31');
+    await expect(page.locator('[data-photo]')).toBeVisible();
+    await look(page, 'number', info);
+    await press(page, 'num_save');
+    await expect(row(page, long)).toContainText('Delivered, JazzCash Rs 160');
 
     await row(page, refused).click();
     await press(page, 'could_not');
@@ -225,11 +298,10 @@ test('[12r §8.1, G1-4, G1-5] a rider’s trip on his phone: code, PIN, cash, ca
     await page.locator('#note').fill('Gate closed, guard sent me back');
     await look(page, 'what-happened', info);
     await press(page, 'why_save');
-    for (const id of [long, faster]) {
-      await row(page, id).click();
-      await press(page, 'delivered');
-      await press(page, 'cash_yes');
-    }
+    await row(page, faster).click();
+    await press(page, 'delivered');
+    await cash();
+    await press(page, 'cash_yes');
     await expect(at(page, 'finished')).toBeVisible();
     await expect(page.locator('.rd-undo')).toBeVisible();
     await look(page, 'finished-undo', info);
@@ -255,9 +327,12 @@ test('[12r §8.1, G1-4, G1-5] a rider’s trip on his phone: code, PIN, cash, ca
     const said = d.hub.deps.db.prepare('SELECT rider_said FROM delivery_keys WHERE root_order_id = ?').pluck().get(omar);
     expect(said).toBe('cash');
     await expect(at(page, 'finished')).toBeVisible();
-    // he brings the cash of three: Sara's too, though the counter marked hers Came back; only Hina's bag
+    expect(doorPayment(long)).toMatchObject({ state: 'live', mode_id: 'jazzcash', shown_minor: 16_000, reference: '0412 7788 31' });
+    await expect.poll(() => doorPayment(long).photo, { timeout: 15_000 }).toBe(1);
+    // he brings the cash of two: Sara's too, though the counter marked hers Came back; JazzCash is not cash; only Hina's bag
     const due = 160;
-    await expect(page.locator('.dl-hand .money')).toHaveText(`Rs ${due * 3}`);
+    await expect(page.locator('.dl-hand .money')).toHaveText(`Rs ${due * 2}`);
+    await expect(page.locator(`[data-not-cash="${long}"]`)).toHaveText(`${keyOf(long).token_label} JazzCashRs ${due}`);
     await expect(page.locator('.dl-note--pf')).toContainText(`Bring 1 bag back${keyOf(refused).token_label}`);
     await look(page, 'finished', info);
 
@@ -274,15 +349,34 @@ test('[12r §8.1, G1-4, G1-5] a rider’s trip on his phone: code, PIN, cash, ca
 
     // ---- the counter: the bag is here, the cash is exact
     await command(request, cashier, 'ConfirmBag', { order_id: refused, trip_id, here: true });
+
+    // ---- Hina's order goes out again: this time he had already paid
+    await command(request, cashier, 'DispatchTrip', { trip_id: ids.next(), rider_staff_id: PEOPLE.rider.staff_id, order_ids: [refused] });
+    await row(page, refused).and(page.locator('[data-state="out"]')).click({ timeout: 15_000 });
+    await press(page, 'delivered');
+    await expect(page.locator('.dl-ph')).toContainText('Sent again');
+    await look(page, 'paid-again', info);
+    await page.getByRole('button', { name: EN.paid_already }).click();
+    await expect.poll(() => keyOf(refused).state, { timeout: 20_000 }).toBe('delivered');
+    expect(d.hub.deps.db.prepare('SELECT rider_said FROM delivery_keys WHERE root_order_id = ?').pluck().get(refused)).toBe('already_paid');
+
+    // ---- the counter settles the cash and leaves JazzCash for later (DP-14)
     const settled = await command(request, new Person('cashier', d.counter).open(), 'SettleRider', {
-      settlement_id: ids.next(), attempt_id: ids.next(), rider_staff_id: PEOPLE.rider.staff_id, order_ids: [omar, long], trip_ids: [], given_minor: due * 2 * 100, mode_id: 'cash',
+      settlement_id: ids.next(), attempt_id: ids.next(), rider_staff_id: PEOPLE.rider.staff_id, order_ids: [omar, refused], trip_ids: [], given_minor: due * 2 * 100, mode_id: 'cash',
     });
     expect(settled.body.data?.result).toMatchObject({ short_minor: 0, extra_minor: 0 });
-    expect([omar, long].map((o) => keyOf(o).state)).toEqual(['settled', 'settled']);
+    expect([omar, refused, long].map((o) => keyOf(o).state)).toEqual(['settled', 'settled', 'delivered']);
+    await expect(page.locator(`[data-not-cash="${long}"]`)).toContainText(`${keyOf(long).token_label}: the counter is checking the payment`, { timeout: 15_000 });
+    await look(page, 'check-later', info);
+    await command(request, new Person('cashier', d.counter).open(), 'SettleRider', {
+      settlement_id: ids.next(), attempt_id: ids.next(), rider_staff_id: PEOPLE.rider.staff_id, order_ids: [long], trip_ids: [], given_minor: 0, mode_id: 'cash',
+      door_paid: [{ order_id: long, mode_id: 'jazzcash', reference: '0412 7788 31', door_payment_id: doorPayment(long).id }], door_payments_seen: [doorPayment(long).id],
+    });
+    expect(keyOf(long).state).toBe('settled');
 
     // ---- nothing left on the phone; he signs out
     await expect(at(page, 'no_trip')).toBeVisible({ timeout: 20_000 });
-    expect(await page.evaluate(() => JSON.stringify([{ ...localStorage }, { ...sessionStorage }]))).not.toMatch(/Omar|Tower 2|0300777/);
+    expect(await page.evaluate(() => JSON.stringify([{ ...localStorage }, { ...sessionStorage }]))).not.toMatch(/Omar|Tower 2|0300777|0412/);
     await press(page, 'sign_out');
     await expect(at(page, 'pin')).toBeVisible();
     expect(errors).toEqual([]);

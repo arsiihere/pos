@@ -19,7 +19,17 @@ object TripJson {
     private fun trip(o: JSONObject, staffId: String) =
         Trip(o.getString("trip_id"), staffId, o.getLong("dispatched_at"), o.long("float_minor") ?: 0, o.getJSONArray("stops").objects().map(::stop))
 
-    private fun stop(o: JSONObject) = Stop(
+    private fun stop(o: JSONObject): Stop = stopOf(o).let { it.copy(paidBy = paidBy(o, it.dues)) }
+
+    /** As stored, or from the hub's `door_payment`, which names the mode by its id only. */
+    private fun paidBy(o: JSONObject, dues: List<Due>): PaidBy? {
+        o.optJSONObject("paid_by")?.let { return PaidBy(it.getString("label"), it.getString("kind"), it.getLong("amount_minor")) }
+        val d = o.optJSONObject("door_payment") ?: return null
+        val mode = dues.firstOrNull { it.modeId == d.str("mode_id") } ?: return null
+        return PaidBy(mode.label, mode.kind, d.getLong("shown_minor"))
+    }
+
+    private fun stopOf(o: JSONObject) = Stop(
         orderId = o.getString("order_id"),
         tokenLabel = o.getString("token_label"),
         state = o.getString("state"),
@@ -45,6 +55,7 @@ object TripJson {
         .put("paid", s.paid).put("sent_again", s.sentAgain)
         .put("dues", JSONArray(s.dues.map { JSONObject().put("mode_id", it.modeId).put("label", it.label).put("kind", it.kind).put("due_minor", it.dueMinor) }))
         .put("pays_with_minor", s.paysWithMinor).put("change_minor", s.changeMinor)
+        .put("paid_by", s.paidBy?.let { JSONObject().put("label", it.label).put("kind", it.kind).put("amount_minor", it.amountMinor) })
 }
 
 fun JSONObject.str(key: String): String? = if (isNull(key)) null else getString(key)

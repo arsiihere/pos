@@ -35,6 +35,8 @@ export interface RiderStop {
   dues: RiderDue[];
   pays_with_minor?: number | null;
   change_minor?: number | null;
+  /** RT-4: what he recorded for a wallet or the card: not cash. */
+  paid_by?: { label: string; kind: string; amount_minor: number } | null;
 }
 
 export interface RiderTrip {
@@ -45,11 +47,13 @@ export interface RiderTrip {
   stops: RiderStop[];
 }
 
-/** `what`: `cash`, `already_paid`, `delivered` (a paid order) or `came_back`. */
+/** `what`: `cash`, `already_paid`, `door` (a wallet or card payment, by `mode`), `delivered` (a paid order) or `came_back`. */
 export interface TapCard {
   token_label: string;
   what: string;
   amount_minor?: number | null;
+  /** "JazzCash"; never the payment's number. */
+  mode?: string | null;
 }
 
 /** RC-3 `refused`: the hub said no to a tap. RS-6, §3.9 `not_sent`: taps that can never be sent; `rider` absent = this phone's own. */
@@ -68,25 +72,39 @@ export interface RiderQueued {
   stuck: boolean;
 }
 
+/** §3.8: a picture he has not saved with a payment yet. `ready: false` = the camera is open, or was when Android ended the app. */
+export interface RiderPhoto {
+  photo_id: string;
+  order_id: string;
+  mode_id: string;
+  /** What he had typed when the camera opened. */
+  reference?: string | null;
+  at: number;
+  ready: boolean;
+}
+
 export type PhoneSetting = 'notifications' | 'battery' | 'exact_alarms';
 export type UpdateState = 'none' | 'downloading' | 'ready' | 'installing';
 
 export interface RiderState {
   version: { name: string; code: number; update: UpdateState };
   /** The first run: true = granted, or this Android does not ask for it. */
-  permissions: Record<PhoneSetting, boolean>;
+  permissions: Record<PhoneSetting | 'location', boolean>;
+  /** §3.10. `on` = the branch's setting (off → never ask for the location); `told` = he pressed "I understand" (GT-7). */
+  tracking: { on: boolean; told: boolean; recording: boolean };
   language: Language;
-  /** `wifi` = the paired hub answers. */
-  network: 'wifi' | 'none';
+  /** `wifi` = the paired hub answers; `relay` = his taps reach it over the internet (§3.11). */
+  network: 'wifi' | 'relay' | 'none';
   hub: string | null;
   paired: boolean;
   /** `code` = shown until somebody approves it. `error`: `not_rider` ("Approve this phone as a Rider phone") or `expired`. */
   pairing: { code: string | null; error: string | null };
   people: Array<{ staff_id: string; name: string }>;
   /** `signed_in: false` = the session ended; his trip stays open without a PIN (RS-2). */
-  session: { staff_id: string; name: string; signed_in: boolean } | null;
+  session: { staff_id: string; name: string; signed_in: boolean; /** DP-15 */ rules_read: boolean } | null;
   trips: RiderTrip[];
   queue: RiderQueued[];
+  photos: RiderPhoto[];
   notices: RiderNotice[];
 }
 
@@ -102,8 +120,16 @@ export interface DeliverArgs {
   mode_id?: string;
   /** Only on an order that was sent again (DP-3). */
   already_paid?: boolean;
+  /** The payment's number and picture, with a mode that is not cash (DP-4). */
   reference?: string;
   photo_id?: string;
+}
+
+/** `reference` = typed so far: written down with the picture, so both survive the app being killed. */
+export interface PhotoArgs {
+  order_id: string;
+  mode_id: string;
+  reference?: string;
 }
 
 /** `deliver`, `cameBack`, `call`, `openSetting`, `takePhoto` and `pickPhoto` reject with {@link RiderRefused}; nothing was written then. */
@@ -120,21 +146,27 @@ export interface RiderNative {
   cameBack(a: { order_id: string; reason: CameBackReason; note?: string }): Promise<string>;
   /** false = the 10 s are over. */
   undo(commandId: string): Promise<boolean>;
-  /** With the door payments (12r-plan 3.9); `not_built` until then. */
-  takePhoto(): Promise<string>;
-  pickPhoto(): Promise<string>;
+  /** The phone's camera; its photo_id, or null = closed without one. `state.photos` has it too, also after a restart. */
+  takePhoto(a: PhotoArgs): Promise<string | null>;
+  /** The phone's photo picker. */
+  pickPhoto(a: PhotoArgs): Promise<string | null>;
+  dropPhoto(photoId: string): Promise<void>;
+  /** DP-15 "I understand", once per person and phone. */
+  understoodRules(): Promise<void>;
   closeNotice(id: number): Promise<void>;
   /** Opens the dialler. */
   call(orderId: string): Promise<void>;
   /** The notifications speak it too (RA-8). */
   setLanguage(language: Language): Promise<void>;
   /** Android's own question or page for it; `state` says afterwards whether it is granted. */
-  openSetting(which: PhoneSetting): Promise<void>;
+  openSetting(which: PhoneSetting | 'location'): Promise<void>;
+  /** GT-7 "I understand", once per phone; before it nothing is recorded. */
+  understoodLocation(): Promise<void>;
   /** false = no update, or a trip is open. */
   installUpdate(): Promise<boolean>;
 }
 
-/** `why`: `already_done`, `not_found`, `other_rider`, `bad_choice`, `not_built`, `not_saved`, `no_dialler`, `no_setting`, or `unknown`. */
+/** `why`: `already_done`, `not_found`, `other_rider`, `bad_choice`, `not_saved`, `no_camera`, `no_gallery`, `bad_photo`, `no_dialler`, `no_setting`, or `unknown`. */
 export class RiderRefused extends Error {
   constructor(readonly why: string) {
     super(why);
@@ -172,12 +204,15 @@ function wrap(plugin: RawPlugin): RiderNative {
     deliver: async (a) => (await ask<{ command_id: string }>('deliver', a)).command_id,
     cameBack: async (a) => (await ask<{ command_id: string }>('cameBack', a)).command_id,
     undo: async (commandId) => (await ask<{ undone: boolean }>('undo', { command_id: commandId })).undone,
-    takePhoto: async () => (await ask<{ photo_id: string }>('takePhoto')).photo_id,
-    pickPhoto: async () => (await ask<{ photo_id: string }>('pickPhoto')).photo_id,
+    takePhoto: async (a) => (await ask<{ photo_id: string | null }>('takePhoto', a)).photo_id ?? null,
+    pickPhoto: async (a) => (await ask<{ photo_id: string | null }>('pickPhoto', a)).photo_id ?? null,
+    dropPhoto: (photoId) => ask('dropPhoto', { photo_id: photoId }),
+    understoodRules: () => ask('understoodRules'),
     closeNotice: (id) => ask('closeNotice', { id }),
     call: (orderId) => ask('call', { order_id: orderId }),
     setLanguage: (language) => ask('setLanguage', { language }),
     openSetting: (which) => ask('openSetting', { which }),
+    understoodLocation: () => ask('understoodLocation'),
     installUpdate: async () => (await ask<{ started: boolean }>('installUpdate')).started,
   };
 }

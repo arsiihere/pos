@@ -8,6 +8,16 @@ import org.junit.Test
 
 /** 12r RT-1, RT-3, RL-6: the hub's trips on top of the phone's. */
 class TripMergeTest {
+    /** RT-4: "not cash" is known from the tap, and from the hub on a phone that did not make it. */
+    @Test fun howHePaidStays() {
+        val jc = PaidBy("JazzCash", "static_qr", 158_000)
+        fun paid(mine: Stop, answer: Stop) = TripMerge.apply(Stored(0, listOf(trip("T1", mine))), listOf(trip("T1", answer)), emptyList(), 1, 0)!!.stored.trips[0].stops[0].paidBy
+        val delivered = stop("D12", state = "delivered")
+        assertEquals(jc, paid(stop("D12", state = Stop.DELIVERED_HERE).copy(paidBy = jc), delivered))
+        assertEquals(jc, paid(stop("D12"), delivered.copy(paidBy = jc)))
+        assertEquals("he said cash; the counter typed a wallet", null, paid(stop("D12", state = Stop.DELIVERED_HERE, said = "cash"), delivered.copy(paidBy = jc)))
+    }
+
     private val now = 1_798_500_000_000L
     private fun merge(stored: Stored, answer: List<Trip>, taps: List<Tap> = emptyList(), seq: Long = stored.appliedSeq + 1) =
         TripMerge.apply(stored, answer, taps, seq, now)

@@ -27,6 +27,12 @@ class MainActivity : BridgeActivity() {
     /** Android may have refused the last start from the background; with the app on screen it is allowed. */
     override fun onStart() {
         super.onStart()
+        Rider.of(this).screen(true)
         if (!RiderService.running && Rider.of(this).wanted()) RiderService.start(this, "app_opened")
+    }
+
+    override fun onStop() {
+        Rider.of(this).screen(false)
+        super.onStop()
     }
 }

@@ -9,15 +9,15 @@ import { EN } from './strings';
 
 const STOP: RiderStop = { order_id: 'O12', token_label: 'D12', state: 'out', customer_name: 'Omar', phone: '03001234567', address_text: 'Tower 2', area_name: 'Lake View', paid: false, sent_again: false, dues: [{ mode_id: 'C', label: 'Cash', kind: 'cash', due_minor: 284_000 }] };
 const base = (stops: RiderStop[], over: Partial<RiderState> = {}): RiderState => ({
-  version: { name: '1', code: 1, update: 'none' }, permissions: { notifications: true, battery: true, exact_alarms: true }, language: 'en', network: 'wifi', hub: null, paired: true, pairing: { code: null, error: null },
-  people: [], session: { staff_id: 'A', name: 'Owais', signed_in: true }, trips: stops.length === 0 ? [] : [{ trip_id: 'T', staff_id: 'A', dispatched_at: 1, float_minor: 0, stops }], queue: [], notices: [], ...over,
+  version: { name: '1', code: 1, update: 'none' }, permissions: { notifications: true, battery: true, exact_alarms: true, location: false }, tracking: { on: false, told: false, recording: false }, language: 'en', network: 'wifi', hub: null, paired: true, pairing: { code: null, error: null },
+  people: [], session: { staff_id: 'A', name: 'Owais', signed_in: true, rules_read: true }, trips: stops.length === 0 ? [] : [{ trip_id: 'T', staff_id: 'A', dispatched_at: 1, float_minor: 0, stops }], queue: [], photos: [], notices: [], ...over,
 });
 
 let m: Mounted;
 let listener: (s: RiderState) => void;
 const native = {
-  state: vi.fn(), onState: vi.fn(), deliver: vi.fn(), cameBack: vi.fn(), undo: vi.fn(), closeNotice: vi.fn(), call: vi.fn(), installUpdate: vi.fn(), signOut: vi.fn(), openSetting: vi.fn(), setLanguage: vi.fn(),
-  setHub: vi.fn(), pair: vi.fn(), signIn: vi.fn(), takePhoto: vi.fn(), pickPhoto: vi.fn(),
+  state: vi.fn(), onState: vi.fn(), deliver: vi.fn(), cameBack: vi.fn(), undo: vi.fn(), closeNotice: vi.fn(), call: vi.fn(), installUpdate: vi.fn(), signOut: vi.fn(), openSetting: vi.fn(), understoodLocation: vi.fn(), setLanguage: vi.fn(),
+  setHub: vi.fn(), pair: vi.fn(), signIn: vi.fn(), takePhoto: vi.fn(), pickPhoto: vi.fn(), dropPhoto: vi.fn(), understoodRules: vi.fn(),
 } satisfies Record<keyof RiderNative, unknown>;
 
 async function show(s: RiderState): Promise<void> {
@@ -29,6 +29,11 @@ const press = async (label: string) => {
   m.click(m.button(label));
   await act(async () => undefined);
 };
+const type = (el: HTMLInputElement, text: string) =>
+  act(() => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(el, text);
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+  });
 const at = () => m.container.querySelector('.rd')?.getAttribute('data-screen');
 
 beforeEach(() => {
@@ -56,11 +61,46 @@ describe('[12r §8.1] one stop', () => {
     await show(base([STOP]));
     await press('D12');
     await press(EN.delivered);
-    await press(EN.cash_no);
-    expect(m.text()).not.toContain(EN.tell_already);
+    expect(at()).toBe('cash'); // the only answer there is
+    expect(m.text()).not.toContain(EN.cash_no);
     act(() => listener(base([{ ...STOP, sent_again: true }])));
-    await press(EN.tell_already);
+    await press(EN.cash_no);
+    expect(m.text()).toContain('Sent again');
+    await press(EN.paid_already);
     expect(native.deliver).toHaveBeenCalledWith({ order_id: 'O12', already_paid: true });
+  });
+
+  it('[DP-3, DP-4] JazzCash: its own price, number and picture; each may be left out', async () => {
+    const jc = { ...STOP, dues: [...STOP.dues, { mode_id: 'JC', label: 'JazzCash', kind: 'wallet', due_minor: 158_000 }] };
+    await show(base([jc]));
+    await press('D12');
+    await press(EN.delivered);
+    expect(at()).toBe('paid');
+    expect(m.text()).not.toContain(EN.paid_already);
+    await press('JazzCash');
+    expect(m.container.querySelector('.dl-hand .money')?.textContent).toBe('Rs 1,580');
+    type(m.container.querySelector<HTMLInputElement>('#number')!, ' 0412 77 ');
+    native.takePhoto.mockRejectedValueOnce(new RiderRefused('no_camera'));
+    await press(EN.num_take);
+    expect(m.container.querySelector('[role="alert"]')?.textContent).toBe(EN.err_no_camera);
+    native.takePhoto.mockResolvedValue('P1');
+    await press(EN.num_take);
+    expect(native.takePhoto).toHaveBeenLastCalledWith({ order_id: 'O12', mode_id: 'JC', reference: '0412 77' });
+    act(() => listener(base([jc], { photos: [{ photo_id: 'P1', order_id: 'O12', mode_id: 'JC', reference: '0412 77', at: 0, ready: true }] })));
+    await press(EN.num_save);
+    expect(native.deliver).toHaveBeenCalledWith({ order_id: 'O12', mode_id: 'JC', reference: '0412 77', photo_id: 'P1' });
+  });
+
+  it('[§8.2] the app was killed behind the camera: the same screen again, with the number and the picture', async () => {
+    const jc = { ...STOP, dues: [...STOP.dues, { mode_id: 'JC', label: 'JazzCash', kind: 'wallet', due_minor: 158_000 }] };
+    await show(base([jc], { photos: [{ photo_id: 'P1', order_id: 'O12', mode_id: 'JC', reference: '0412', at: 0, ready: false }] }));
+    expect(at()).toBe('number');
+    expect(m.container.querySelector<HTMLInputElement>('#number')!.value).toBe('0412');
+    expect(m.text()).toContain(EN.num_no_pic);
+    act(() => listener(base([jc], { photos: [{ photo_id: 'P1', order_id: 'O12', mode_id: 'JC', reference: '0412', at: 0, ready: true }] })));
+    native.dropPhoto.mockResolvedValue(undefined);
+    await press(EN.num_remove);
+    expect(native.dropPhoto).toHaveBeenCalledWith('P1');
   });
 
   it('[RA-6] a tap that was not written never looks saved', async () => {
@@ -91,6 +131,13 @@ describe('[12r RS-4 - RS-6] taps that did not go', () => {
     expect(at()).toBe('finished');
   });
 
+  it('[§3.9] a refused payment names the mode and the amount, and what to do', async () => {
+    await show(base([], { notices: [{ id: 5, kind: 'refused', tap: { token_label: 'D12', what: 'door', amount_minor: 158_000, mode: 'JazzCash' }, at: 0, code: 'DELIVERY_STATE_CHANGED', state: 'delivered' }] }));
+    expect(m.text()).toContain('D12: the counter must look at this');
+    expect(m.text()).toContain('You tapped JazzCash Rs 1,580 at');
+    expect(m.text()).toContain(EN.read_door_p);
+  });
+
   it('the card of a rider who left: his name, labels and amounts; closed by OK', async () => {
     await show(base([], { notices: [{ id: 4, kind: 'not_sent', rider: 'Kashif', taps: [{ token_label: 'D11', what: 'cash', amount_minor: 158_000 }, { token_label: 'D12', what: 'came_back' }] }] }));
     expect(m.text()).toContain('2 taps were never sent');
@@ -98,6 +145,42 @@ describe('[12r RS-4 - RS-6] taps that did not go', () => {
     expect(m.text()).toContain('Rs 1,580');
     await press(EN.read_ok);
     expect(native.closeNotice).toHaveBeenCalledWith(4);
+  });
+});
+
+it('[12r §3.11] the strip "no restaurant Wi-Fi" is there only while his taps wait on the phone', async () => {
+  await show(base([STOP], { network: 'none' }));
+  expect(m.text()).toContain(EN.no_signal);
+  act(() => listener(base([STOP], { network: 'relay' })));
+  expect(m.text()).not.toContain(EN.no_signal);
+});
+
+describe('[12r GT-6, GT-7] the location', () => {
+  const tracking = (told: boolean, location: boolean) => ({ tracking: { on: true, told, recording: false }, permissions: { notifications: true, battery: true, exact_alarms: true, location } });
+
+  it('"I understand", then Android asks; it is not asked for a permission that is there', async () => {
+    native.understoodLocation.mockResolvedValue(undefined);
+    native.openSetting.mockResolvedValue(undefined);
+    await show(base([STOP], tracking(false, true)));
+    expect(m.text()).toContain(EN.loc_title);
+    await press(EN.rules_ok);
+    expect(native.understoodLocation).toHaveBeenCalledOnce();
+    expect(native.openSetting).not.toHaveBeenCalled();
+    act(() => listener(base([STOP], tracking(false, false))));
+    await press(EN.rules_ok);
+    expect(native.openSetting).toHaveBeenCalledWith('location');
+  });
+
+  it('off: a line on the list that opens the setting; the stop opens as before', async () => {
+    native.openSetting.mockResolvedValue(undefined);
+    await show(base([STOP], tracking(true, false)));
+    await press(EN.loc_off);
+    expect(native.openSetting).toHaveBeenCalledWith('location');
+    await press('D12');
+    expect(at()).toBe('stop');
+    act(() => listener(base([STOP], tracking(true, true))));
+    await press(EN.back);
+    expect(m.text()).not.toContain(EN.loc_off);
   });
 });
 

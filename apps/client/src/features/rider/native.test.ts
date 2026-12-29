@@ -13,10 +13,10 @@ describe('[12r §8.2] riderNative, the plugin typed', () => {
     const answers: Record<string, unknown> = {
       setHub: { reason: 'no_hub' }, pair: { reason: null }, signIn: { result: 'take_over', name: 'Kashif' }, signOut: { result: 'unsent', taps: 2 },
       deliver: { command_id: 'C1' }, cameBack: { command_id: 'C2' }, undo: { undone: true }, installUpdate: { started: false }, state: { paired: false },
-      takePhoto: { photo_id: 'P1' }, pickPhoto: { photo_id: 'P2' },
+      takePhoto: { photo_id: 'P1' }, pickPhoto: {},
     };
     const plugin = Object.fromEntries(
-      ['state', 'setHub', 'pair', 'signIn', 'signOut', 'deliver', 'cameBack', 'undo', 'takePhoto', 'pickPhoto', 'closeNotice', 'call', 'setLanguage', 'openSetting', 'installUpdate'].map((m) => [
+      ['state', 'setHub', 'pair', 'signIn', 'signOut', 'deliver', 'cameBack', 'undo', 'takePhoto', 'pickPhoto', 'dropPhoto', 'understoodRules', 'closeNotice', 'call', 'setLanguage', 'openSetting', 'understoodLocation', 'installUpdate'].map((m) => [
         m,
         async (a: unknown) => {
           calls.push([m, a]);
@@ -34,16 +34,19 @@ describe('[12r §8.2] riderNative, the plugin typed', () => {
     expect(await n.deliver({ order_id: 'O', mode_id: 'CASH' })).toBe('C1');
     expect(await n.cameBack({ order_id: 'O', reason: 'refused' })).toBe('C2');
     expect(await n.undo('C2')).toBe(true);
-    expect([await n.takePhoto(), await n.pickPhoto()]).toEqual(['P1', 'P2']);
+    expect([await n.takePhoto({ order_id: 'O', mode_id: 'JC', reference: '04' }), await n.pickPhoto({ order_id: 'O', mode_id: 'JC' })]).toEqual(['P1', null]);
+    await n.dropPhoto('P1');
+    await n.understoodRules();
     await n.closeNotice(3);
     await n.call('O');
     await n.setLanguage('ur');
     await n.openSetting('battery');
+    await n.understoodLocation();
     expect(await n.installUpdate()).toBe(false);
     expect(calls).toEqual([
       ['state', undefined], ['setHub', { address: '1.2.3.4:3000' }], ['pair', {}], ['pair', { device_name: 'Owais' }], ['signIn', { staff_id: 'A', pin: '1234' }], ['signOut', undefined],
-      ['deliver', { order_id: 'O', mode_id: 'CASH' }], ['cameBack', { order_id: 'O', reason: 'refused' }], ['undo', { command_id: 'C2' }], ['takePhoto', undefined], ['pickPhoto', undefined],
-      ['closeNotice', { id: 3 }], ['call', { order_id: 'O' }], ['setLanguage', { language: 'ur' }], ['openSetting', { which: 'battery' }], ['installUpdate', undefined],
+      ['deliver', { order_id: 'O', mode_id: 'CASH' }], ['cameBack', { order_id: 'O', reason: 'refused' }], ['undo', { command_id: 'C2' }], ['takePhoto', { order_id: 'O', mode_id: 'JC', reference: '04' }], ['pickPhoto', { order_id: 'O', mode_id: 'JC' }], ['dropPhoto', { photo_id: 'P1' }], ['understoodRules', undefined],
+      ['closeNotice', { id: 3 }], ['call', { order_id: 'O' }], ['setLanguage', { language: 'ur' }], ['openSetting', { which: 'battery' }], ['understoodLocation', undefined], ['installUpdate', undefined],
     ]);
   });
 

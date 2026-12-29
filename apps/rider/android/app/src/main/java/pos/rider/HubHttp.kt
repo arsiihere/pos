@@ -6,6 +6,7 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
+import okhttp3.RequestBody.Companion.asRequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
 import java.io.File
 import java.util.concurrent.TimeUnit
@@ -20,7 +21,7 @@ class HubHttp(private val origin: () -> String?, private val network: (Long) -> 
     override fun call(request: HubRequest, connection: Long): HubAnswer {
         val sent = phone.elapsed()
         return try {
-            execute(request, connection, 10)?.use { HubAnswer.of(it.code, it.body?.string(), sent, phone.elapsed()) } ?: HubAnswer.none(sent, sent)
+            execute(request, connection, if (request.jpeg == null) 10 else 30)?.use { HubAnswer.of(it.code, it.body?.string(), sent, phone.elapsed()) } ?: HubAnswer.none(sent, sent)
         } catch (_: Exception) {
             HubAnswer.none(sent, phone.elapsed())
         }
@@ -46,7 +47,7 @@ class HubHttp(private val origin: () -> String?, private val network: (Long) -> 
     private fun execute(request: HubRequest, connection: Long, seconds: Long): Response? {
         val url = HubUrl.of(origin(), request.path) ?: return null
         val network = network(connection) ?: return null
-        val b = Request.Builder().url(url).method(request.method, request.body?.toRequestBody(JSON))
+        val b = Request.Builder().url(url).method(request.method, request.jpeg?.asRequestBody(JPEG) ?: request.body?.toRequestBody(JSON))
         request.headers.forEach { (k, v) -> b.header(k, v) }
         return client(network).newBuilder().callTimeout(seconds, TimeUnit.SECONDS).build().newCall(b.build()).execute()
     }
@@ -65,5 +66,6 @@ class HubHttp(private val origin: () -> String?, private val network: (Long) -> 
 
     private companion object {
         val JSON = "application/json".toMediaType()
+        val JPEG = "image/jpeg".toMediaType()
     }
 }

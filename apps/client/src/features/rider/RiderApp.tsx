@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useState, type ReactNode } from 'react';
 import { Icon, type IconName } from './icons';
-import { cashDue, isOut, queuedOf, screenOf, SETTINGS, signedIn, stopOf, stopsOf, toBring, unsentOf, withPort, type Open } from './model';
-import { RiderRefused, type CameBackReason, type PhoneSetting, type RiderNative, type RiderNotice, type RiderState, type RiderStop, type TapCard, type Why } from './native';
+import { askHow, cashDue, isOut, locationOff, notCash, photoOf, queuedOf, screenOf, SETTINGS, signedIn, stopOf, stopsOf, toBring, unsentOf, withPort, type Open } from './model';
+import { RiderRefused, type CameBackReason, type PhoneSetting, type RiderNative, type PhotoArgs, type RiderDue, type RiderNotice, type RiderState, type RiderStop, type TapCard, type Why } from './native';
 import type { Word } from './strings';
 import { Count, LanguageContext, Money, Time, Tok, useWord, W } from './words';
 
@@ -24,7 +24,12 @@ export function RiderApp({ native, now, firstRun }: RiderAppProps) {
 
   useEffect(() => {
     const off = native.onState((state) => setGot({ state, at: now() }));
-    void native.state().then((state) => setGot((g) => g ?? { state, at: now() }));
+    void native.state().then((state) => {
+      setGot((g) => g ?? { state, at: now() });
+      // Android ended the app behind the camera: back to where he was
+      const photo = state.photos.at(-1);
+      if (photo !== undefined) setOpen({ at: 'number', order_id: photo.order_id, mode_id: photo.mode_id });
+    });
     return off;
   }, [native, now]);
 
@@ -54,6 +59,8 @@ export function RiderApp({ native, now, firstRun }: RiderAppProps) {
           />
         )}
         {screen.at === 'pin' && <Pin {...p} now={now} />}
+        {screen.at === 'rules' && <Rules {...p} />}
+        {screen.at === 'location' && <LocationNotice {...p} />}
         {screen.at === 'no_trip' && <NoTrip {...p} />}
         {screen.at === 'list' && <List {...p} at={got.at} now={now} />}
         {screen.at === 'finished' && <Finished {...p} at={got.at} now={now} />}
@@ -61,7 +68,8 @@ export function RiderApp({ native, now, firstRun }: RiderAppProps) {
         {screen.at === 'notice' && <Notice key={screen.notice.id} {...p} notice={screen.notice} />}
         {screen.at === 'stop' && <Stop key={screen.stop.order_id} {...p} stop={screen.stop} />}
         {screen.at === 'cash' && <Cash {...p} stop={screen.stop} />}
-        {screen.at === 'tell' && <Tell {...p} stop={screen.stop} />}
+        {screen.at === 'paid' && <HowPaid {...p} stop={screen.stop} />}
+        {screen.at === 'number' && <PaymentNumber key={`${screen.stop.order_id} ${screen.due.mode_id}`} {...p} stop={screen.stop} due={screen.due} />}
         {screen.at === 'why' && <WhyBack {...p} stop={screen.stop} />}
       </div>
     </LanguageContext.Provider>
@@ -124,6 +132,8 @@ const WHY: Record<string, Word> = {
 };
 const whyWord = (why: string): Word => WHY[why] ?? 'why_other';
 
+const REFUSED: Record<string, Word> = { already_done: 'err_already_done', other_rider: 'err_other_rider', no_dialler: 'err_no_dialler', no_camera: 'err_no_camera', no_gallery: 'err_no_gallery', bad_photo: 'err_bad_photo' };
+
 /** One call at a time; a tap that was not written says why, and nothing else moves on. */
 function useTap(): { busy: boolean; problem: Word | null; run: (job: () => Promise<void>) => void } {
   const [busy, setBusy] = useState(false);
@@ -135,7 +145,7 @@ function useTap(): { busy: boolean; problem: Word | null; run: (job: () => Promi
     job()
       .catch((e: unknown) => {
         const why = e instanceof RiderRefused ? e.why : '';
-        setProblem(why === 'already_done' ? 'err_already_done' : why === 'other_rider' ? 'err_other_rider' : why === 'no_dialler' ? 'err_no_dialler' : 'err_not_saved');
+        setProblem(REFUSED[why] ?? 'err_not_saved');
       })
       .finally(() => setBusy(false));
   };
@@ -271,7 +281,7 @@ function FirstRun({ native, state, close }: P & { close: () => void }) {
 }
 
 /** A phone without that page: the line simply stays "not set up". */
-const openSetting = (native: RiderNative, which: PhoneSetting) => void native.openSetting(which).catch(() => undefined);
+const openSetting = (native: RiderNative, which: PhoneSetting | 'location') => void native.openSetting(which).catch(() => undefined);
 
 // ---------------------------------------------------------------------------------------------- PIN
 
@@ -489,7 +499,7 @@ function PinNote({ state, go }: P) {
 }
 
 function NoSignal({ state }: { state: RiderState }) {
-  if (state.network === 'wifi') return null;
+  if (state.network !== 'none') return null;
   return (
     <div className="dl-raoff">
       <Icon name="wifi" />
@@ -500,19 +510,19 @@ function NoSignal({ state }: { state: RiderState }) {
   );
 }
 
-const cardWord = (what: string): Word => (what === 'cash' ? 'row_cash' : what === 'already_paid' ? 'row_already' : what === 'came_back' ? 'row_back' : 'row_paid');
+const cardWord = (what: string): Word => (what === 'door' ? 'row_door' : what === 'cash' ? 'row_cash' : what === 'already_paid' ? 'row_already' : what === 'came_back' ? 'row_back' : 'row_paid');
 
 /** "Delivered, cash Rs 2,840" while only the phone knows; "Delivered, sent" once the hub has it. */
 function DoneRow({ state, stop, waiting = false }: { state: RiderState; stop: RiderStop; waiting?: boolean }) {
   const q = queuedOf(state, stop.order_id);
   const back = stop.state === 'came_back' || stop.state === 'came_back_here';
   const sent = stop.state === 'cancelled' ? 'row_cancelled' : back ? (stop.said == null ? 'row_back_sent' : 'row_back') : 'row_sent';
-  const here = back ? 'row_back' : stop.said === 'cash' ? 'row_cash' : stop.said === 'already_paid' ? 'row_already' : 'row_paid';
+  const here = back ? 'row_back' : stop.said === 'cash' ? 'row_cash' : stop.said === 'already_paid' ? 'row_already' : stop.paid_by != null ? 'row_door' : 'row_paid';
   return (
     <div className={`dl-ras dl-ras--done${q?.stuck === true ? ' dl-ras--stuck' : back ? ' dl-ras--back' : ''}`} data-order={stop.order_id} data-state={stop.state}>
       <Icon name={waiting ? 'clock' : q?.stuck === true ? 'info' : back ? 'undo' : 'done'} />
       <b dir="ltr">{stop.token_label}</b>
-      <small>{q?.stuck === true ? <W k="row_stuck" /> : q === undefined ? <W k={sent} /> : <W k={here} v={{ amount: <Money minor={cashDue(stop)} /> }} />}</small>
+      <small>{q?.stuck === true ? <W k="row_stuck" /> : q === undefined ? <W k={sent} /> : <W k={here} v={{ mode: <bdi>{stop.paid_by?.label}</bdi>, amount: <Money minor={stop.paid_by?.amount_minor ?? cashDue(stop)} /> }} />}</small>
     </div>
   );
 }
@@ -592,6 +602,19 @@ function List(p: P & { at: number; now: () => number }) {
       <Head icon="bike" title={<bdi>{nameOf(state)}</bdi>} sub={<Count k="left" n={stopsOf(state).filter(isOut).length} />} native={native} />
       <NoSignal state={state} />
       <div className="dl-ap">
+        {locationOff(state) && (
+          <button type="button" className="dl-note rd-locoff" onClick={() => openSetting(native, 'location')}>
+            <Icon name="place_off" />
+            <span>
+              <b>
+                <W k="loc_off" />
+              </b>
+              <small>
+                <W k="loc_off_p" />
+              </small>
+            </span>
+          </button>
+        )}
         <PinNote {...p} />
         <Rows state={state} go={go} />
       </div>
@@ -603,6 +626,7 @@ function List(p: P & { at: number; now: () => number }) {
 function Finished(p: P & { at: number; now: () => number }) {
   const { native, state, go } = p;
   const b = toBring(state);
+  const other = notCash(state);
   return (
     <>
       <Head icon="bike" title={<bdi>{nameOf(state)}</bdi>} sub={<W k="end_head" />} native={native} />
@@ -628,6 +652,26 @@ function Finished(p: P & { at: number; now: () => number }) {
               <W k="end_float" />
               <Money minor={b.float} />
             </div>
+          </div>
+        )}
+        {other.length > 0 && (
+          <div className="rd-sum rd-other">
+            <b>
+              <W k="end_not_cash" />
+            </b>
+            {other.map(({ stop, checking }) => (
+              <div key={stop.order_id} data-not-cash={stop.order_id}>
+                <span>
+                  <Tok>{stop.token_label}</Tok> <bdi>{stop.paid_by?.label}</bdi>
+                  {checking && (
+                    <small>
+                      <W k="end_checking" v={{ order: <Tok>{stop.token_label}</Tok> }} />
+                    </small>
+                  )}
+                </span>
+                <Money minor={stop.paid_by?.amount_minor ?? 0} />
+              </div>
+            ))}
           </div>
         )}
         {b.bags.length > 0 && (
@@ -690,7 +734,7 @@ function Stop({ native, state, stop, home, go }: P & { stop: RiderStop }) {
   const n = (stop.items ?? []).reduce((sum, i) => sum + i.qty, 0);
   const hint = [stop.landmark, stop.note].filter((x) => x != null && x !== '').join(', ');
   const deliver = () => {
-    if (!stop.paid) return go({ at: 'cash', order_id: stop.order_id });
+    if (!stop.paid) return go({ at: askHow(stop) ? 'paid' : 'cash', order_id: stop.order_id });
     tap.run(async () => {
       await native.deliver({ order_id: stop.order_id });
       home();
@@ -824,52 +868,201 @@ function Cash({ native, stop, home, go }: P & { stop: RiderStop }) {
         <Big kind="ok" block icon="check" disabled={tap.busy} onClick={yes}>
           <W k="cash_yes" />
         </Big>
-        <Big onClick={() => go({ at: 'stop', order_id: stop.order_id })}>
+        <Big block={!askHow(stop)} onClick={() => go({ at: 'stop', order_id: stop.order_id })}>
           <W k="back" />
         </Big>
-        <Big onClick={() => go({ at: 'tell', order_id: stop.order_id })}>
-          <W k="cash_no" />
+        {askHow(stop) && (
+          <Big onClick={() => go({ at: 'paid', order_id: stop.order_id })}>
+            <W k="cash_no" />
+          </Big>
+        )}
+      </div>
+    </>
+  );
+}
+
+const modeIcon = (d: RiderDue): IconName => (d.kind === 'cash' ? 'cash' : d.kind === 'card' ? 'card' : 'phone_device');
+
+/** DP-3: one button for each way the counter takes, with its own price; "already paid" only on an order sent again. */
+function HowPaid({ native, stop, home, go }: P & { stop: RiderStop }) {
+  const tap = useTap();
+  const already = () =>
+    tap.run(async () => {
+      await native.deliver({ order_id: stop.order_id, already_paid: true });
+      home();
+    });
+  return (
+    <>
+      <Head
+        icon="cash"
+        title={<W k="paid_head" v={{ order: <Tok>{stop.token_label}</Tok> }} />}
+        sub={stop.sent_again ? <W k="paid_again" v={{ who: whoWhere(stop) }} /> : whoWhere(stop)}
+      />
+      <div className="dl-ap">
+        <div className="dk-reasons rd-ways">
+          {stop.dues.map((d) => (
+            <button type="button" key={d.mode_id} data-mode={d.mode_id} onClick={() => go(d.kind === 'cash' ? { at: 'cash', order_id: stop.order_id } : { at: 'number', order_id: stop.order_id, mode_id: d.mode_id })}>
+              <Icon name={modeIcon(d)} />
+              <b>
+                <bdi>{d.label}</bdi>
+              </b>
+              <Money minor={d.due_minor} />
+            </button>
+          ))}
+          {stop.sent_again && (
+            <button type="button" disabled={tap.busy} onClick={already}>
+              <Icon name="done" />
+              <b>
+                <W k="paid_already" />
+                <small>
+                  <W k="paid_already_p" />
+                </small>
+              </b>
+            </button>
+          )}
+        </div>
+        {tap.problem !== null && <Problem k={tap.problem} />}
+      </div>
+      <div className="dl-apf">
+        <Big block onClick={() => go({ at: 'stop', order_id: stop.order_id })}>
+          <W k="back" />
         </Big>
       </div>
     </>
   );
 }
 
-/** 12r-plan phase 2: another way of paying is said at the counter, until this phone can save it (3.9). Nothing is written. */
-function Tell({ native, stop, home, go }: P & { stop: RiderStop }) {
+/** DP-4: the number and the picture, each or neither. Both are asked before he saves; nothing is added afterwards (§8.2). */
+function PaymentNumber({ native, state, stop, due, home, go }: P & { stop: RiderStop; due: RiderDue }) {
   const tap = useTap();
+  const [number, setNumber] = useState(() => state.photos.findLast((p) => p.order_id === stop.order_id && p.mode_id === due.mode_id)?.reference ?? '');
+  const photo = photoOf(state, stop.order_id);
+  const reference = number.trim() === '' ? {} : { reference: number.trim() };
+  const args: PhotoArgs = { order_id: stop.order_id, mode_id: due.mode_id, ...reference };
+  const mode = <bdi>{due.label}</bdi>;
+  const save = () =>
+    tap.run(async () => {
+      await native.deliver({ ...args, ...(photo === undefined ? {} : { photo_id: photo.photo_id }) });
+      home();
+    });
   return (
     <>
-      <Head icon="cash" title={<W k="cash_head" v={{ order: <Tok>{stop.token_label}</Tok> }} />} sub={whoWhere(stop)} />
+      <Head icon={modeIcon(due)} title={<><Tok>{stop.token_label}</Tok>: {mode}</>} sub={whoWhere(stop)} />
+      <div className="dl-ap">
+        <div className="dl-hand">
+          <small>
+            <W k="num_by" v={{ mode }} />
+          </small>
+          <Money minor={due.due_minor} />
+        </div>
+        <div className="tk-field">
+          <label htmlFor="number">
+            <W k={due.kind === 'card' ? 'num_card' : 'num_wallet'} />
+          </label>
+          <div className="tk-input">
+            <input id="number" dir="ltr" maxLength={40} autoCapitalize="characters" autoComplete="off" value={number} onChange={(e) => setNumber(e.target.value)} />
+          </div>
+        </div>
+        <div className="rd-pic">
+          <div data-photo={photo?.photo_id}>
+            <span>
+              <Icon name="picture" />
+              <W k={photo === undefined ? 'num_no_pic' : 'num_pic'} />
+              {photo !== undefined && <Time at={photo.at} />}
+            </span>
+          </div>
+          <div>
+            <Big icon="camera" disabled={tap.busy} onClick={() => tap.run(async () => void (await native.takePhoto(args)))}>
+              <W k={photo === undefined ? 'num_take' : 'num_again'} />
+            </Big>
+            {photo === undefined ? (
+              <Big icon="picture" disabled={tap.busy} onClick={() => tap.run(async () => void (await native.pickPhoto(args)))}>
+                <W k="num_pick" />
+              </Big>
+            ) : (
+              <Big icon="close" disabled={tap.busy} onClick={() => tap.run(() => native.dropPhoto(photo.photo_id))}>
+                <W k="num_remove" />
+              </Big>
+            )}
+          </div>
+        </div>
+        <p className="rd-p rd-p--quiet">
+          <W k="num_help" />
+        </p>
+      </div>
+      {tap.problem !== null && <Problem k={tap.problem} foot />}
+      <div className="dl-raf">
+        <Big kind="ok" block icon="check" disabled={tap.busy} onClick={save}>
+          <W k="num_save" />
+        </Big>
+        <Big onClick={() => go({ at: 'paid', order_id: stop.order_id })}>
+          <W k="back" />
+        </Big>
+        <Big onClick={() => go({ at: 'cash', order_id: stop.order_id })}>
+          <W k="num_cash" />
+        </Big>
+      </div>
+    </>
+  );
+}
+
+const RULES: ReadonlyArray<[IconName, Word, Word]> = [
+  ['cash', 'rules_cash', 'rules_cash_p'],
+  ['phone_device', 'rules_own', 'rules_own_p'],
+  ['bag', 'rules_bag', 'rules_bag_p'],
+];
+
+/** DP-15: once per person and phone, after his first sign-in. */
+const Rules = ({ native, state }: P) => <ReadOnce state={state} icon="shield" head="rules_head" title="rules_title" lines={RULES} read={() => void native.understoodRules()} />;
+
+const LOCATION: ReadonlyArray<[IconName, Word, Word]> = [
+  ['bike', 'loc_when', 'loc_when_p'],
+  ['shield', 'loc_who', 'loc_who_p'],
+  ['clock', 'loc_long', 'loc_long_p'],
+  ['info', 'loc_can', 'loc_can_p'],
+];
+
+/** GT-7: once per phone, only while the branch has it on (GT-8). Then Android asks its own question; a no changes nothing else (GT-6). */
+const LocationNotice = ({ native, state }: P) => (
+  <ReadOnce
+    state={state}
+    icon="place"
+    head="loc_head"
+    title="loc_title"
+    lines={LOCATION}
+    read={() =>
+      void native.understoodLocation().then(() => {
+        if (!state.permissions.location) openSetting(native, 'location');
+      })
+    }
+  />
+);
+
+function ReadOnce({ state, icon, head, title, lines, read }: { state: RiderState; icon: IconName; head: Word; title: Word; lines: typeof RULES; read: () => void }) {
+  return (
+    <>
+      <Head icon={icon} title={<W k={head} />} sub={<W k="rules_sub" v={{ name: <bdi>{nameOf(state)}</bdi> }} />} />
       <div className="dl-ap">
         <h1>
-          <W k="tell_title" />
+          <W k={title} />
         </h1>
-        <p className="rd-p">
-          <W k="tell_help" v={{ order: <Tok>{stop.token_label}</Tok> }} />
-        </p>
-        {tap.problem !== null && <Problem k={tap.problem} />}
+        {lines.map(([sign, what, text]) => (
+          <div className="dl-note rd-rule" key={what}>
+            <Icon name={sign} />
+            <span>
+              <b>
+                <W k={what} />
+              </b>
+              <small>
+                <W k={text} />
+              </small>
+            </span>
+          </div>
+        ))}
       </div>
       <div className="dl-apf">
-        <Big kind="primary" block onClick={home}>
-          <W k="tell_ok" />
-        </Big>
-        {stop.sent_again && (
-          <Big
-            block
-            disabled={tap.busy}
-            onClick={() =>
-              tap.run(async () => {
-                await native.deliver({ order_id: stop.order_id, already_paid: true });
-                home();
-              })
-            }
-          >
-            <W k="tell_already" />
-          </Big>
-        )}
-        <Big block onClick={() => go({ at: 'cash', order_id: stop.order_id })}>
-          <W k="back" />
+        <Big kind="primary" block onClick={read}>
+          <W k="rules_ok" />
         </Big>
       </div>
     </>
@@ -944,11 +1137,15 @@ function WhyBack({ native, stop, home, go }: P & { stop: RiderStop }) {
 
 const STATE_WORD: Record<string, Word> = { out: 'state_out', delivered: 'state_delivered', came_back: 'state_came_back', settled: 'state_settled', cancelled: 'state_cancelled' };
 
-const cardLine = (c: TapCard) => <W k={cardWord(c.what)} v={{ amount: <Money minor={c.amount_minor ?? 0} /> }} />;
+const cardLine = (c: TapCard) => <W k={cardWord(c.what)} v={{ mode: <bdi>{c.mode}</bdi>, amount: <Money minor={c.amount_minor ?? 0} /> }} />;
+
+const TappedWord = ({ tap }: { tap: TapCard }) =>
+  tap.what === 'door' ? <><bdi>{tap.mode}</bdi> <Money minor={tap.amount_minor ?? 0} /></> : <W k={tap.what === 'came_back' ? 'state_came_back' : 'delivered'} />;
 
 function Notice({ native, notice }: P & { notice: RiderNotice }) {
   const order = useMemo(() => (notice.kind === 'refused' ? <Tok>{notice.tap.token_label}</Tok> : null), [notice]);
-  const state = notice.kind === 'refused' ? STATE_WORD[notice.state ?? ''] : undefined;
+  // a refused payment says nothing about the stop: his Delivered goes by itself (§3.9)
+  const state = notice.kind === 'refused' && notice.tap.what !== 'door' ? STATE_WORD[notice.state ?? ''] : undefined;
   return (
     <>
       <Head icon="info" title={<W k="read_head" />} sub={<W k="read_sub" />} />
@@ -957,17 +1154,17 @@ function Notice({ native, notice }: P & { notice: RiderNotice }) {
           <>
             <h1>{state === undefined ? <W k="read_other" v={{ order }} /> : <W k="read_state" v={{ order, state: <W k={state} /> }} />}</h1>
             <p className="rd-p">
-              <W k="read_not_used" v={{ what: <W k={notice.tap.what === 'came_back' ? 'state_came_back' : 'delivered'} />, time: <Time at={notice.at} /> }} />
+              <W k="read_not_used" v={{ what: <TappedWord tap={notice.tap} />, time: <Time at={notice.at} /> }} />
             </p>
-            {notice.tap.what === 'cash' && (
+            {(notice.tap.what === 'cash' || notice.tap.what === 'door') && (
               <div className="dl-note">
-                <Icon name="cash" />
+                <Icon name={notice.tap.what === 'cash' ? 'cash' : 'phone_device'} />
                 <span>
                   <b>
                     <W k="read_paid" />
                   </b>
                   <small>
-                    <W k="read_paid_p" />
+                    <W k={notice.tap.what === 'cash' ? 'read_paid_p' : 'read_door_p'} />
                   </small>
                 </span>
               </div>

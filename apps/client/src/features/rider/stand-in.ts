@@ -4,7 +4,7 @@
 //
 // The page must be served from the hub's own origin (a browser test fulfils it there with `page.route`): `/health` has
 // no CORS answer, so from any other origin this phone never finds its hub.
-import { RiderRefused, type CameBackReason, type DeliverArgs, type Language, type RiderNative, type RiderNotice, type RiderState, type RiderStop, type RiderTrip, type SignInResult, type SignOutResult, type TapCard, type Why } from './native';
+import { RiderRefused, type CameBackReason, type DeliverArgs, type Language, type PhotoArgs, type RiderDue, type RiderNative, type RiderNotice, type RiderState, type RiderStop, type RiderTrip, type SignInResult, type SignOutResult, type TapCard, type Why } from './native';
 
 export interface StandInDeps {
   fetch: typeof fetch;
@@ -21,14 +21,18 @@ export interface StandIn extends RiderNative {
   start(ms?: number): () => void;
   /** false = he left the staff Wi-Fi. */
   setOnline(online: boolean): void;
+  /** He switched the location off in Android. */
+  locationOff(): void;
 }
 
 interface Tap {
   command_id: string;
+  /** The commands of one tap: the id of its outcome. */
+  tap_id: string;
   staff_id: string;
   order_id: string;
   trip_id: string;
-  type: 'MarkDeliveryDelivered' | 'MarkDeliveryCameBack';
+  type: 'RecordDoorPayment' | 'MarkDeliveryDelivered' | 'MarkDeliveryCameBack';
   payload: Record<string, unknown>;
   card: TapCard;
   at: number;
@@ -36,8 +40,21 @@ interface Tap {
   retry_at: number;
 }
 
+/** As Photo in apps/rider; the picture itself is always {@link PICTURE}. */
+interface Photo extends PhotoArgs {
+  photo_id: string;
+  staff_id: string;
+  at: number;
+  state: 'ready' | 'tapped' | 'send';
+  door_payment_id: string | null;
+}
+
 interface Disk {
   permissions: RiderState['permissions'];
+  tracking_on: boolean;
+  told: boolean;
+  /** DP-15: the staff ids who pressed "I understand". */
+  rules: string[];
   language: Language;
   hub: string | null;
   pairing: { device_id: string; device_token: string; tenant_id: string; branch_id: string } | null;
@@ -47,6 +64,7 @@ interface Disk {
   session: { staff_id: string; name: string; token: string | null } | null;
   trips: RiderTrip[];
   queue: Tap[];
+  photos: Photo[];
   notices: RiderNotice[];
   last_notice: number;
   /** hub time − this clock */
@@ -66,7 +84,9 @@ const UNDO_MS = 10_000;
 const CONTACT_MS = 12 * 3_600_000;
 const STUCK_FAILS = 5;
 const STUCK_RETRY_MS = 5 * 60_000;
-const EMPTY: Disk = { permissions: { notifications: false, battery: false, exact_alarms: false }, language: 'en', hub: null, pairing: null, pending: null, pair_error: null, people: [], session: null, trips: [], queue: [], notices: [], last_notice: 0, offset: 0 };
+const EMPTY: Disk = { permissions: { notifications: false, battery: false, exact_alarms: false, location: false }, tracking_on: false, told: false, rules: [], language: 'en', hub: null, pairing: null, pending: null, pair_error: null, people: [], session: null, trips: [], queue: [], photos: [], notices: [], last_notice: 0, offset: 0 };
+/** What the stand-in's camera takes: one grey dot, a JPEG as far as the hub looks. */
+const PICTURE = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 16, 0x4a, 0x46, 0x49, 0x46, 0, 1, 1, 0, 0, 1, 0, 1, 0, 0, 0xff, 0xd9]);
 const WAIT = new Set(['GUEST_NETWORK_FORBIDDEN', 'HUB_NOT_PROVISIONED', 'HOST_NOT_ALLOWED']);
 
 /** RC-3, as AnswerRule.kt. */
@@ -82,8 +102,15 @@ function outcome(a: Answer): 'done' | 'retry' | 'need_pin' | 'revoked' | 'refuse
 /** RT-3: what stays of a stop when the customer's details go. */
 const wiped = (s: RiderStop): RiderStop => ({
   order_id: s.order_id, token_label: s.token_label, state: s.state, said: s.said ?? null, promised_at: s.promised_at ?? null, paid: s.paid, sent_again: s.sent_again,
-  dues: s.dues, pays_with_minor: s.pays_with_minor ?? null, change_minor: s.change_minor ?? null,
+  dues: s.dues, pays_with_minor: s.pays_with_minor ?? null, change_minor: s.change_minor ?? null, paid_by: s.paid_by ?? null,
 });
+
+type HubStop = RiderStop & { door_payment?: { mode_id: string; shown_minor: number } | null };
+
+function paidBy(dues: RiderDue[], door: HubStop['door_payment']): RiderStop['paid_by'] {
+  const due = door == null ? undefined : dues.find((d) => d.mode_id === door.mode_id);
+  return due === undefined ? null : { label: due.label, kind: due.kind, amount_minor: door!.shown_minor };
+}
 
 export function riderStandIn(deps: StandInDeps): StandIn {
   const saved = deps.storage.getItem(KEY);
@@ -111,24 +138,27 @@ export function riderStandIn(deps: StandInDeps): StandIn {
     return {
       version: { name: 'browser', code: 0, update: 'none' },
       permissions: disk.permissions,
+      tracking: { on: disk.tracking_on, told: disk.told, recording: false }, // a browser records no road
       language: disk.language,
       network: online && healthy ? 'wifi' : 'none',
       hub: disk.hub,
       paired: disk.pairing !== null,
       pairing: { code: disk.pending?.code ?? null, error: disk.pair_error },
       people: disk.people,
-      session: disk.session === null ? null : { staff_id: disk.session.staff_id, name: disk.session.name, signed_in: disk.session.token !== null },
+      session: disk.session === null ? null : { staff_id: disk.session.staff_id, name: disk.session.name, signed_in: disk.session.token !== null, rules_read: disk.rules.includes(disk.session.staff_id) },
       trips: disk.trips,
-      queue: disk.queue.map((t) => ({ command_id: t.command_id, staff_id: t.staff_id, order_id: t.order_id, trip_id: t.trip_id, undo_ms: Math.max(0, t.at + UNDO_MS - now), stuck: t.fails >= STUCK_FAILS })),
+      // one per tap: its outcome stands for it, or the last command that is left
+      queue: disk.queue.filter((t, i) => !disk.queue.slice(i + 1).some((x) => x.tap_id === t.tap_id)).map((t) => ({ command_id: t.tap_id, staff_id: t.staff_id, order_id: t.order_id, trip_id: t.trip_id, undo_ms: Math.max(0, t.at + UNDO_MS - now), stuck: disk.queue.some((x) => x.tap_id === t.tap_id && x.fails >= STUCK_FAILS) })),
+      photos: disk.photos.filter((p) => p.state === 'ready').map(({ photo_id, order_id, mode_id, reference, at }) => ({ photo_id, order_id, mode_id, reference: reference ?? null, at, ready: true })),
       notices: disk.notices,
     };
   }
 
-  async function ask(method: 'GET' | 'POST', path: string, headers: Record<string, string> = {}, body?: object): Promise<Answer> {
+  async function ask(method: 'GET' | 'POST', path: string, headers: Record<string, string> = {}, body?: object | Uint8Array<ArrayBuffer>): Promise<Answer> {
     const none: Answer = { status: null, code: null, details: {}, data: {} };
     if (!online) return none;
     try {
-      const res = await deps.fetch(path, { method, headers: body === undefined ? headers : { ...headers, 'Content-Type': 'application/json' }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
+      const res = await deps.fetch(path, { method, headers: body === undefined ? headers : { ...headers, 'Content-Type': body instanceof Uint8Array ? 'image/jpeg' : 'application/json' }, ...(body === undefined ? {} : { body: body instanceof Uint8Array ? body : JSON.stringify(body) }) });
       const json = (await res.json().catch(() => null)) as { data?: Record<string, unknown>; error?: { code?: string; details?: Record<string, unknown> } } | null;
       // not `{ data }` or `{ error: { code } }` = somebody else's page = no answer
       if (res.status < 500 && (res.ok ? json?.data === undefined : json?.error?.code === undefined)) return none;
@@ -153,8 +183,8 @@ export function riderStandIn(deps: StandInDeps): StandIn {
     if (o === 'retry') healthy = false;
     if (o === 'need_pin' && disk.session !== null) write({ session: { ...disk.session, token: null } });
     if (o === 'revoked') {
-      const kept = { permissions: disk.permissions, language: disk.language, hub: disk.hub, notices: disk.notices, last_notice: disk.last_notice };
-      const card = disk.queue.length === 0 ? {} : notice({ kind: 'not_sent', taps: disk.queue.map((t) => t.card) });
+      const kept = { permissions: disk.permissions, told: disk.told, rules: disk.rules, language: disk.language, hub: disk.hub, notices: disk.notices, last_notice: disk.last_notice };
+      const card = disk.queue.length === 0 ? {} : notice({ kind: 'not_sent', taps: disk.queue.filter((t, i) => disk.queue.findIndex((x) => x.tap_id === t.tap_id) === i).map((t) => t.card) });
       healthy = false;
       write({ ...EMPTY, ...kept, ...card });
     }
@@ -193,8 +223,10 @@ export function riderStandIn(deps: StandInDeps): StandIn {
       );
       const o = settle(a);
       const rest = () => disk.queue.filter((x) => x.command_id !== tap.command_id);
-      if (o === 'done') write({ queue: rest() });
-      else if (o === 'refused') write({ queue: rest(), ...notice({ kind: 'refused', tap: tap.card, at, code: a.code, state: (a.details['state'] as string | undefined) ?? null }) });
+      const own = (p: Photo) => p.state === 'tapped' && p.door_payment_id === tap.payload['door_payment_id'];
+      const row = (a.data['result'] as { door_payment_id?: string } | undefined)?.door_payment_id; // DP-9: the row that stands
+      if (o === 'done') write({ queue: rest(), photos: disk.photos.map((p) => (own(p) ? { ...p, state: 'send', door_payment_id: row ?? p.door_payment_id } : p)) });
+      else if (o === 'refused') write({ queue: rest(), photos: disk.photos.filter((p) => !own(p)), ...notice({ kind: 'refused', tap: tap.card, at, code: a.code, state: (a.details['state'] as string | undefined) ?? null }) });
       else {
         if (o === 'retry' && a.status !== null && a.status >= 500) {
           const fails = tap.fails + 1;
@@ -206,24 +238,36 @@ export function riderStandIn(deps: StandInDeps): StandIn {
     return true;
   }
 
+  /** PH-2: after their payments; the hub's no is final. false = the round is over. */
+  async function sendPhotos(staff: string, token: string): Promise<boolean> {
+    for (const p of disk.photos.filter((x) => x.state === 'send' && x.staff_id === staff)) {
+      const a = await ask('POST', `/delivery/door-payments/${p.door_payment_id}/photo`, { ...device(), 'X-Session-Token': token }, PICTURE);
+      if (a.status !== null && outcome(a) === 'retry') return true;
+      const o = settle(a);
+      if (o !== 'done' && o !== 'refused') return false;
+      write({ photos: disk.photos.filter((x) => x.photo_id !== p.photo_id) });
+    }
+    return true;
+  }
+
   /** RT-1, RT-3, as TripMerge.kt. */
   async function readTrips(staff: string, token: string): Promise<void> {
     const a = await ask('GET', '/queries/my-trips', { ...device(), 'X-Session-Token': token });
     if (settle(a) !== 'done') return;
-    const { now_ms, trips } = a.data as unknown as { now_ms: number; trips: Array<Omit<RiderTrip, 'staff_id'>> };
+    const { now_ms, tracking, trips } = a.data as unknown as { now_ms: number; tracking: boolean; trips: Array<Omit<RiderTrip, 'staff_id' | 'stops'> & { stops: HubStop[] }> };
     const queued = (trip: string, order: string) => disk.queue.some((t) => t.trip_id === trip && t.order_id === order);
     const fresh = trips.map((t): RiderTrip => {
       const before = disk.trips.find((x) => x.trip_id === t.trip_id)?.stops ?? [];
-      const stops = t.stops.map((s): RiderStop => {
+      const stops = t.stops.map(({ door_payment, ...s }): RiderStop => {
         const mine = before.find((x) => x.order_id === s.order_id);
-        const merged: RiderStop = { ...s, said: mine?.said ?? null, state: mine !== undefined && queued(t.trip_id, s.order_id) ? mine.state : s.state };
+        const merged: RiderStop = { ...s, said: mine?.said ?? null, paid_by: mine?.said != null ? null : (paidBy(s.dues, door_payment) ?? mine?.paid_by ?? null), state: mine !== undefined && queued(t.trip_id, s.order_id) ? mine.state : s.state };
         return s.state === 'out' ? merged : wiped(merged);
       });
       const gone = before.filter((x) => !t.stops.some((s) => s.order_id === x.order_id) && queued(t.trip_id, x.order_id));
       return { ...t, staff_id: staff, stops: [...stops, ...gone] };
     });
     const kept = disk.trips.filter((t) => !trips.some((x) => x.trip_id === t.trip_id) && disk.queue.some((q) => q.trip_id === t.trip_id));
-    write({ offset: now_ms - deps.now(), trips: wipeOld([...fresh, ...kept], now_ms) });
+    write({ tracking_on: tracking, offset: now_ms - deps.now(), trips: wipeOld([...fresh, ...kept], now_ms) });
   }
 
   const wipeOld = (trips: RiderTrip[], hubNow: number) => trips.map((t) => (hubNow - t.dispatched_at < CONTACT_MS ? t : { ...t, stops: t.stops.map(wiped) }));
@@ -253,51 +297,100 @@ export function riderStandIn(deps: StandInDeps): StandIn {
       if (settle(a) === 'done') write({ people: (a.data['staff'] as Array<{ staff_id: string; display_name: string }>).map((p) => ({ staff_id: p.staff_id, name: p.display_name })) });
       return;
     }
-    if (await sendTaps(s.staff_id, s.token)) await readTrips(s.staff_id, s.token);
+    if ((await sendTaps(s.staff_id, s.token)) && (await sendPhotos(s.staff_id, s.token))) await readTrips(s.staff_id, s.token);
   }
 
-  /** RA-6: the tap and the stop's new state in one write, before the answer. */
-  function tap(orderId: string, state: RiderStop['state'], said: RiderStop['said'], build: (stop: RiderStop) => { type: Tap['type']; extra: Record<string, unknown>; what: string; amount: number | null }): string {
+  interface Command {
+    type: Tap['type'];
+    extra: Record<string, unknown>;
+    card: Omit<TapCard, 'token_label'>;
+  }
+
+  const newest = (orderId: string): { trip: RiderTrip; stop: RiderStop } | null => {
     const trip = disk.trips.filter((t) => t.stops.some((s) => s.order_id === orderId)).sort((a, b) => b.dispatched_at - a.dispatched_at)[0];
     const stop = trip?.stops.find((s) => s.order_id === orderId);
-    if (trip === undefined || stop === undefined) throw new RiderRefused('not_found');
+    return trip === undefined || stop === undefined ? null : { trip, stop };
+  };
+
+  /** RA-6: the tap and the stop's new state in one write, before the answer. The last command is the outcome; its id is the tap's. */
+  function tap(orderId: string, after: Pick<RiderStop, 'state' | 'said' | 'paid_by'>, build: (stop: RiderStop) => Command[], photos: (all: Photo[]) => Photo[] = (all) => all): string {
+    const at = newest(orderId);
+    if (at === null) throw new RiderRefused('not_found');
+    const { trip, stop } = at;
     if (disk.session !== null && disk.session.staff_id !== trip.staff_id) throw new RiderRefused('other_rider');
     if (stop.state !== 'out') throw new RiderRefused('already_done');
-    const b = build(stop);
-    const command_id = deps.newId();
+    const commands = build(stop).map((c) => ({ ...c, command_id: deps.newId() }));
+    const tap_id = commands.at(-1)!.command_id;
     write({
-      trips: mark(trip.trip_id, orderId, state, said),
+      trips: mark(trip.trip_id, orderId, after),
+      photos: photos(disk.photos).filter((p) => p.order_id !== orderId || p.state !== 'ready'), // one he took and did not use
       queue: [
         ...disk.queue,
-        {
-          command_id, staff_id: trip.staff_id, order_id: orderId, trip_id: trip.trip_id, type: b.type, payload: { order_id: orderId, trip_id: trip.trip_id, ...b.extra },
-          card: { token_label: stop.token_label, what: b.what, ...(b.amount === null ? {} : { amount_minor: b.amount }) }, at: deps.now(), fails: 0, retry_at: 0,
-        },
+        ...commands.map((c) => ({
+          command_id: c.command_id, tap_id, staff_id: trip.staff_id, order_id: orderId, trip_id: trip.trip_id, type: c.type, payload: { order_id: orderId, trip_id: trip.trip_id, ...c.extra },
+          card: { token_label: stop.token_label, ...c.card }, at: deps.now(), fails: 0, retry_at: 0,
+        })),
       ],
     });
-    return command_id;
+    return tap_id;
   }
 
-  const mark = (tripId: string, orderId: string, state: RiderStop['state'], said: RiderStop['said']) =>
-    disk.trips.map((t) => (t.trip_id !== tripId ? t : { ...t, stops: t.stops.map((s) => (s.order_id === orderId ? { ...s, state, said: said ?? null } : s)) }));
+  const mark = (tripId: string, orderId: string, after: Pick<RiderStop, 'state' | 'said' | 'paid_by'>) =>
+    disk.trips.map((t) => (t.trip_id !== tripId ? t : { ...t, stops: t.stops.map((s) => (s.order_id === orderId ? { ...s, ...after } : s)) }));
+
+  function numberOf(typed: string | undefined): string | null {
+    const n = typed?.trim() ?? '';
+    if (n.length > 40) throw new RiderRefused('bad_choice');
+    return n === '' ? null : n;
+  }
 
   function deliver(a: DeliverArgs): string {
-    if (a.reference !== undefined || a.photo_id !== undefined) throw new RiderRefused('not_built');
-    const stop = disk.trips.flatMap((t) => t.stops).filter((s) => s.order_id === a.order_id).at(-1);
-    const due = a.mode_id === undefined ? undefined : stop?.dues.find((d) => d.mode_id === a.mode_id);
-    if (due !== undefined && due.kind !== 'cash') throw new RiderRefused('not_built');
+    const reference = numberOf(a.reference);
+    const due = a.mode_id === undefined ? undefined : newest(a.order_id)?.stop.dues.find((d) => d.mode_id === a.mode_id);
+    if (due !== undefined && due.kind !== 'cash' && a.already_paid !== true) return door(a, due, reference);
     const said = due !== undefined ? 'cash' : a.already_paid === true ? 'already_paid' : null;
-    return tap(a.order_id, 'delivered_here', said, (s) => {
-      const bad = (a.mode_id !== undefined && (due === undefined || a.already_paid === true)) || (s.paid ? said !== null : said === null || (said === 'already_paid' && !s.sent_again));
+    return tap(a.order_id, { state: 'delivered_here', said, paid_by: null }, (s) => {
+      const bad = reference !== null || a.photo_id !== undefined || (a.mode_id !== undefined && (due === undefined || a.already_paid === true)) || (s.paid ? said !== null : said === null || (said === 'already_paid' && !s.sent_again));
       if (bad) throw new RiderRefused('bad_choice');
-      return { type: 'MarkDeliveryDelivered', extra: said === null ? {} : { rider_said: said }, what: said ?? 'delivered', amount: due?.due_minor ?? null };
+      return [{ type: 'MarkDeliveryDelivered', extra: said === null ? {} : { rider_said: said }, card: { what: said ?? 'delivered', ...(due === undefined ? {} : { amount_minor: due.due_minor }) } }];
     });
+  }
+
+  /** DP-3: #16, then #3 without `rider_said`. */
+  function door(a: DeliverArgs, due: RiderDue, reference: string | null): string {
+    const door_payment_id = deps.newId();
+    return tap(
+      a.order_id,
+      { state: 'delivered_here', said: null, paid_by: { label: due.label, kind: due.kind, amount_minor: due.due_minor } },
+      (s) => {
+        if (s.paid || (a.photo_id !== undefined && !disk.photos.some((p) => p.photo_id === a.photo_id && p.order_id === a.order_id && p.state === 'ready'))) throw new RiderRefused('bad_choice');
+        return [
+          { type: 'RecordDoorPayment', extra: { door_payment_id, mode_id: due.mode_id, shown_minor: due.due_minor, ...(reference === null ? {} : { reference }) }, card: { what: 'door', amount_minor: due.due_minor, mode: due.label } },
+          { type: 'MarkDeliveryDelivered', extra: {}, card: { what: 'delivered' } },
+        ];
+      },
+      (all) => all.map((p) => (p.photo_id === a.photo_id ? { ...p, state: 'tapped', door_payment_id } : p)),
+    );
+  }
+
+  function photo(a: PhotoArgs): string {
+    const at = newest(a.order_id);
+    if (at === null) throw new RiderRefused('not_found');
+    if (at.stop.state !== 'out') throw new RiderRefused('already_done');
+    const reference = numberOf(a.reference);
+    if (!at.stop.dues.some((d) => d.mode_id === a.mode_id && d.kind !== 'cash')) throw new RiderRefused('bad_choice');
+    const photo_id = deps.newId();
+    const one: Photo = { photo_id, staff_id: at.trip.staff_id, order_id: a.order_id, mode_id: a.mode_id, ...(reference === null ? {} : { reference }), at: deps.now(), state: 'ready', door_payment_id: null };
+    write({ photos: [...disk.photos.filter((p) => p.order_id !== a.order_id || p.state !== 'ready'), one] });
+    return photo_id;
   }
 
   function cameBack(a: { order_id: string; reason: CameBackReason; note?: string }): string {
     const note = a.note?.trim() ?? '';
     if ((a.reason === 'other' && note === '') || note.length > 200) throw new RiderRefused('bad_choice');
-    return tap(a.order_id, 'came_back_here', null, () => ({ type: 'MarkDeliveryCameBack', extra: { came_back_id: deps.newId(), reason: a.reason, ...(note === '' ? {} : { note }) }, what: 'came_back', amount: null }));
+    return tap(a.order_id, { state: 'came_back_here', said: null, paid_by: null }, () => [
+      { type: 'MarkDeliveryCameBack', extra: { came_back_id: deps.newId(), reason: a.reason, ...(note === '' ? {} : { note }) }, card: { what: 'came_back' } },
+    ]);
   }
 
   async function setHub(address: string): Promise<Why> {
@@ -347,7 +440,7 @@ export function riderStandIn(deps: StandInDeps): StandIn {
   async function signOut(): Promise<SignOutResult> {
     const s = disk.session;
     if (s === null) return { result: 'done' };
-    const unsent = disk.queue.filter((t) => t.staff_id === s.staff_id && t.fails < STUCK_FAILS).length;
+    const unsent = disk.queue.filter((t) => t.staff_id === s.staff_id && t.command_id === t.tap_id && t.fails < STUCK_FAILS).length;
     if (unsent > 0) return { result: 'unsent', taps: unsent };
     if (s.token !== null && (await reach())) await ask('POST', '/auth/logout', { ...device(), 'X-Session-Token': s.token }, {});
     write({ session: null });
@@ -367,18 +460,23 @@ export function riderStandIn(deps: StandInDeps): StandIn {
     deliver: async (a) => deliver(a),
     cameBack: async (a) => cameBack(a),
     async undo(commandId) {
-      const t = disk.queue.find((x) => x.command_id === commandId);
+      const rows = disk.queue.filter((x) => x.tap_id === commandId);
+      const t = rows[0];
       if (t === undefined || t.at + UNDO_MS <= deps.now()) return false;
-      write({ queue: disk.queue.filter((x) => x !== t), trips: mark(t.trip_id, t.order_id, 'out', null) });
+      const paid = rows.map((x) => x.payload['door_payment_id']);
+      write({ queue: disk.queue.filter((x) => !rows.includes(x)), photos: disk.photos.filter((p) => p.door_payment_id === null || !paid.includes(p.door_payment_id)), trips: mark(t.trip_id, t.order_id, { state: 'out', said: null, paid_by: null }) });
       return true;
     },
-    takePhoto: async () => Promise.reject(new RiderRefused('not_built')),
-    pickPhoto: async () => Promise.reject(new RiderRefused('not_built')),
+    takePhoto: async (a) => photo(a),
+    pickPhoto: async (a) => photo(a),
+    dropPhoto: async (id) => write({ photos: disk.photos.filter((p) => p.photo_id !== id || p.state !== 'ready') }),
+    understoodRules: async () => write({ rules: [...new Set([...disk.rules, ...(disk.session === null ? [] : [disk.session.staff_id])])] }),
     closeNotice: async (id) => write({ notices: disk.notices.filter((n) => n.id !== id) }),
     async call(orderId) {
       if (!disk.trips.some((t) => t.stops.some((s) => s.order_id === orderId && s.phone != null))) throw new RiderRefused('not_found');
     },
     setLanguage: async (language) => write({ language }),
+    understoodLocation: async () => write({ told: true }),
     openSetting: async (which) => write({ permissions: { ...disk.permissions, [which]: true } }),
     installUpdate: async () => false,
     round: () => worker(round),
@@ -386,6 +484,7 @@ export function riderStandIn(deps: StandInDeps): StandIn {
       const timer = setInterval(() => void worker(round), ms);
       return () => clearInterval(timer);
     },
+    locationOff: () => write({ permissions: { ...disk.permissions, location: false } }),
     setOnline(on) {
       online = on;
       if (!on) healthy = false;
