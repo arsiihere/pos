@@ -36,6 +36,7 @@ export function save(data, what, f) {
     const x = data.findings.find((y) => y.id === f.id);
     if (x === undefined) throw new Error(`no finding ${f.id}`);
     let state = need(f.state, 'a state');
+    if (state === 'MONEY') { x.money = true; state = x.state === 'FIXED' ? 'FOR REVIEW' : x.state; } // only ever towards more care
     if (!(state in STATES)) throw new Error(`a state is one of: ${Object.keys(STATES).join(', ')}`);
     const text = (f.text ?? '').trim();
     if (['FIXED', 'ANSWERED', 'REOPENED'].includes(state)) need(text, state === 'FIXED' ? 'the commit and the cause' : state === 'ANSWERED' ? 'the owner\'s exact words' : 'what is still wrong');

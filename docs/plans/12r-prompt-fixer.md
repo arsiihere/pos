@@ -32,7 +32,7 @@ STEP 2: BUGS (the round of 12r-loop.md §4)
   removes uncooked lines; Wi-Fi and relay; the staff and the admin route; the fold and its rebuild; the counter, the tablet and the manager's phone.
 - pos-rider kit set R-07 FIXED "<commit> the cause in one sentence".
   Money, permission or customer data: the kit makes it FOR REVIEW. That is right. The lead reads the commit on GitHub and writes REVIEWED; your next sync brings it.
-  Give him what he needs in that sentence: the cause, the test's name, what else you looked at. If QA put "no" and it is money after all, say so in Messages, and it waits too.
+  Give him what he needs in that sentence: the cause, the test's name, what else you looked at. If QA put "no" and it is money after all: pos-rider kit set R-07 MONEY first.
 - Never go around the lead's mark: do not set such a finding by another way, do not write under "From the lead", do not edit the kit's data files.
 - BACK from the lead: the finding is OPEN again; his words are in it.
 - Class B: not yours. QA asks the owner. Do not build an answer before it stands there as ANSWERED, and then only if it changes no spec: a change of the spec is the lead's.

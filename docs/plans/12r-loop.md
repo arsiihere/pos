@@ -42,7 +42,7 @@ LATER: the lead leaves it.   ANSWERED: a B, in the owner's words.
 ```
 
 - The kit keeps these rules itself: no FIXED without a commit, no CLOSED before FIXED, no way past FOR REVIEW but the lead's line for **that** commit.
-- **When in doubt, it is money.** The fixer says so with `pos-rider kit say "R-07 touches money"` if QA put "no"; the lead then reads it too.
+- **When in doubt, it is money.** If QA put "no", the fixer sets it: `pos-rider kit set R-07 MONEY`; nobody can take it back.
 - While a finding waits for the lead, QA and the fixer go on with everything else.
 - The lead's lines (`R-07 REVIEWED abc1234: …`) stand in `12r-findings.md`, which says how.
 
