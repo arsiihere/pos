@@ -36,6 +36,7 @@ const bill = (o: object = {}) => ({
   ],
   sums: [sum('cash', 'Cash', 38400), sum('card', 'Card', 12000)],
   invoices: [],
+  by_name: null as Array<{ name: string | null; minor: number }> | null,
   ...o,
 });
 const round = { order_id: 'O1', source: 'qr', by: 'Sara', placed_at: 1_798_475_640_000, promise_ms: null, lines: [{ item_id: 'I1', name: 'Naan', quantity: 2, wanted_g: null, status: 'queued' }] };
@@ -367,6 +368,18 @@ describe('02q §8.1: at the table', () => {
     expect(films(), 'another dish, another video').toEqual([]);
     await tap('▶ Watch');
     expect(films()).toEqual([['ccc', true, true]]);
+  });
+
+  it('[02q §3.8] who added what: closed until it is asked for, "added by", never "owes"; tax is the table’s', async () => {
+    answers['GET /bill'] = () => reply(200, { data: { bills: [bill({ by_name: [{ name: 'Ali', minor: 200000 }, { name: 'Sara', minor: 30000 }, { name: null, minor: 10000 }] })], prices: { currency: 'PKR', exponent: 2 } } });
+    await seated();
+    await lines[0]!.say('view', view({ version: 6, rounds: [round] }));
+    await tap('Our table');
+    await tap('See the bill, or ask for it');
+    await read();
+    const names = dom.container.querySelector<HTMLDetailsElement>('.gq__names')!;
+    expect(names.open).toBe(false);
+    expect([...names.querySelectorAll('p')].map((p) => p.textContent!.replace(/[\u2066-\u2069]/g, ''))).toEqual(['added by Ali2,000', 'added by Sara300', 'By the order taker100', 'Dishes only. Tax and service are for the whole table.']);
   });
 
   it('a lost answer is asked again with the same op_id', async () => {

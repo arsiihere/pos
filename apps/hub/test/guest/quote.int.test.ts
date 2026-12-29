@@ -167,7 +167,7 @@ it('M-4, P4-4: a share paid in cash, the rest by card: on the phone each tax row
   const total = (await totals(seating_id)).get('cash')!;
   ok(await post(hub, manager, 'add-payment', 'AddPayment', { bill_ref: { seating_id }, split_no: 1, mode_id: 'cash', direction: 'in', amount_minor: 10_000, expected_due_minor: total, tendered_minor: 10_000 }));
   const res = await hub.app.inject({ url: `/queries/bill?seating_id=${seating_id}`, headers: { authorization: `Bearer ${manager.token}`, 'x-session-token': manager.sessionToken } });
-  const phone = guestBillOf((res.json() as { data: BillView }).data, [{ mode_id: 'card', name: 'Card', payment_class: 'digital' }]);
+  const phone = guestBillOf((res.json() as { data: BillView }).data, [{ mode_id: 'card', name: 'Card', payment_class: 'digital' }], null);
   expect(phone.sums[0]!.rows.filter((r) => r.kind === 'tax').map((r) => [r.rate_bp, r.modes])).toEqual([[1_600, ['Cash']], [500, ['Card']]]);
 });
 
@@ -177,7 +177,7 @@ it.each([[500, true], [0, true], [500, false]])('QA P4-20: the phone’s bill, s
   ok(await post(hub, manager, 'submit-order', 'SubmitOrder', { order_id: hub.deps.ids.next(), order_type: 'dine_in', table_id: VX.tables.T4, seating_id, lines: submitLines(branchConfig()!, [line({ item_id: FX.naan, quantity: 139 })]) }));
   const phone = async () => {
     const res = await hub.app.inject({ url: `/queries/bill?seating_id=${seating_id}`, headers: { authorization: `Bearer ${manager.token}`, 'x-session-token': manager.sessionToken } });
-    return guestBillOf((res.json() as { data: BillView }).data, [{ mode_id: 'cash', name: 'Cash', payment_class: 'cash' }, { mode_id: 'card', name: 'Card', payment_class: 'digital' }]);
+    return guestBillOf((res.json() as { data: BillView }).data, [{ mode_id: 'cash', name: 'Cash', payment_class: 'cash' }, { mode_id: 'card', name: 'Card', payment_class: 'digital' }], null);
   };
   const open = await phone();
   const total = open.sums[0]!.total_minor;

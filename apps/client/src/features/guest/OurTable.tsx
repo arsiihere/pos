@@ -306,6 +306,13 @@ function BillPage({ t, bill, prices, chosen }: { t: T; bill: Bill; prices: Bills
         </div>
       )}
       {sum !== undefined && sum.returned_minor > 0 && <div className="gq__totals"><p><span>{t('bill_returned')}</span>{show(sum.returned_minor)}</p></div>}
+      {bill.by_name !== null && (
+        <details className="gq__names">
+          <summary>{t('by_name')}</summary>
+          <div className="gq__totals">{bill.by_name.map((n, i) => <p key={i}><span>{n.name === null ? t('by_staff') : t('added_by', { name: n.name })}</span>{show(n.minor)}</p>)}</div>
+          {sum?.rows.some((r) => !r.included && r.kind !== 'items' && r.kind !== 'rounding') === true && <p className="gq__soft">{t('by_name_dishes')}</p>}
+        </details>
+      )}
     </article>
   );
 }

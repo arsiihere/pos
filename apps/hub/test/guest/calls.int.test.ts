@@ -426,11 +426,36 @@ describe('02q T-12, M-4: the bill on the phone', () => {
     await payAll(seating_id);
     const { data } = await bill(ali);
     expect([...new Set(keysOf(data))].sort()).toEqual(
-      ['amount_minor', 'bills', 'currency', 'exponent', 'included', 'invoices', 'kind', 'left_minor', 'lines', 'minor', 'mode_id', 'modes', 'name', 'options', 'paid_minor', 'prices', 'quantity', 'rate_bp', 'returned_minor', 'returned_units', 'rows', 'sale_unit', 'state', 'sums', 'total_minor', 'units'].sort(),
+      ['amount_minor', 'bills', 'by_name', 'currency', 'exponent', 'included', 'invoices', 'kind', 'left_minor', 'lines', 'minor', 'mode_id', 'modes', 'name', 'options', 'paid_minor', 'prices', 'quantity', 'rate_bp', 'returned_minor', 'returned_units', 'rows', 'sale_unit', 'state', 'sums', 'total_minor', 'units'].sort(),
     );
     const text = JSON.stringify(data);
     for (const s of hub.deps.db.prepare('SELECT * FROM staff_names').all() as Array<Record<string, string>>) for (const v of Object.values(s)) if (typeof v === 'string' && v.length > 2) expect(text).not.toContain(v);
     expect(text).not.toContain(seating_id);
+  });
+
+  it('[02q §3.8] who added what: each unit by whose tap it was, what the staff took down apart; it adds up to the dishes; nothing where nobody can say', async () => {
+    const [ali, sara] = [await enter('Ali'), await enter('Sara')];
+    const names = async () => (await bill(ali)).data.bills[0].by_name as Array<{ name: string | null; minor: number }> | null;
+    await add(ali, FX.naan, { quantity: 1 });
+    await send(ali);
+    later();
+    expect(await names(), 'one name says nothing').toBeNull();
+    // one line of three: two taps of Ali, one of Sara; Sara presses Send
+    await add(ali, FX.naan, { quantity: 2 });
+    await add(sara, FX.naan, { quantity: 1 });
+    await add(sara, FX.piece, { quantity: 1 });
+    await send(sara);
+    later();
+    const { data } = await bill(ali);
+    const price = (id: string) => menu().items.find((i) => i.item_id === id)!.price_minor;
+    expect(await names()).toEqual(expect.arrayContaining([{ name: 'Ali', minor: 3 * price(FX.naan) }, { name: 'Sara', minor: price(FX.naan) + price(FX.piece) }]));
+    expect((await names())!.reduce((n, x) => n + x.minor, 0)).toBe(data.bills[0].lines.reduce((n: number, l: { amount_minor: number }) => n + l.amount_minor, 0));
+    const { seating_id } = seatingNow();
+    ok(await post(hub, manager, 'submit-order', 'SubmitOrder', { order_id: hub.deps.ids.next(), order_type: 'dine_in', table_id: T, seating_id, lines: [{ order_item_id: hub.deps.ids.next(), item_id: FX.naan, quantity: 2 }] }));
+    expect(await names()).toContainEqual({ name: null, minor: 2 * price(FX.naan) });
+    const one = hub.deps.db.prepare('SELECT order_id, order_item_id FROM order_lines ORDER BY rowid LIMIT 1 OFFSET 1').get() as { order_id: string; order_item_id: string };
+    ok(await post(hub, manager, 'remove-items', 'RemoveItems', { order_id: one.order_id, seating_id, lines: [{ order_item_id: one.order_item_id, units: 1 }] }));
+    expect(await names(), 'a dish was taken off').toBeNull();
   });
 
   it('paid: as it was paid, with its invoice number, for two hours after Clean; then no more', async () => {

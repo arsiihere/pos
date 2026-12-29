@@ -490,7 +490,7 @@ export class GuestService {
     const config = this.config();
     const shown = shownOf(db, visit);
     const projected = shown === 'open' || shown === 'paused' || shown === 'ended' ? this.unbilledOf(visit) : null;
-    const bills = guestBills({ db, config, directory: this.directory(), openDay: this.state.business_day?.business_date ?? null, now: this.now }, visit, { projected });
+    const bills = guestBills({ db, config, directory: this.directory(), openDay: this.state.business_day?.business_date ?? null, now: this.now }, visit, { projected, nameOf: (id) => this.nameOfFormer(id) });
     const { currency, exponent } = this.menu().menu.prices;
     return { bills, prices: { currency, exponent } };
   }

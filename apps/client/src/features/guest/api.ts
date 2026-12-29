@@ -57,6 +57,8 @@ export interface Bill {
   lines: Array<{ name: string; options: string[]; units: number; sale_unit: string; quantity: number | null; amount_minor: number | null; returned_units: number }>;
   sums: BillSum[];
   invoices: string[];
+  /** §3.8: dishes only; `name` null = by the staff; null = not said */
+  by_name: Array<{ name: string | null; minor: number }> | null;
 }
 export interface Bills {
   bills: Bill[];
