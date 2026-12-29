@@ -236,7 +236,7 @@ export class Hub {
     const s = so && this.get('SELECT * FROM rider_settlements WHERE settlement_id=?', so.settlement_id), rec = so && this.get("SELECT * FROM rider_receivables WHERE settlement_id=? AND kind='short'", so.settlement_id);
     const dues = so ? JSON.parse(so.dues_json) : {};
     const m = doorMoney({ seen_minor: seen, already_to_customer_minor: row.to_customer_minor, key: k.state,
-      ticked: row.payment_id ? { due_minor: seen - row.owed_minor - row.to_customer_minor } : row.state === 'settled' ? { due_minor: seen - row.owed_minor } : null,
+      ticked: known ? { due_minor: seen - row.owed_minor - row.to_customer_minor } : null,   // what it counts for: seen, less what is still owed, less what was given back
       cover, cash_minor: liveCash?.amount ?? 0, due_minor: dues[mode] ?? 0, same_settle_trip: so?.trip_id === row.trip_id, cash_back_done: so?.cash_back_at != null,
       short: { minor: s?.short_minor ?? 0, repaid_minor: rec?.repaid_minor ?? 0, used_minor: s?.short_used_minor ?? 0, open_minor: rec ? rec.amount_minor - rec.repaid_minor - rec.written_off_minor - rec.covered_minor : 0 }, cash_whose: a.cash_whose ?? null });
     if (m.to === null && !m.ask_whose) return null;
@@ -470,6 +470,9 @@ export function cases() {
   for (const [whose, want] of [['customer', ['customer', 1580]], ['rider', ['rider', 1740]]]) c((h) => { h.go('T1', 'Owais', 'D1'); h.jc('P1', 'D1', 'T1'); h.done('D1', 'T1'); h.pay('Owais', ['D1'], 0, { seen_ids: ['P1'], ticks: [tick('D1', 'P1', 'F1', { seen: 1780 })] }); eq('too much', h.ret({ door_payment_id: 'P1' }), ['customer', 200]);   // v0.10: Rs 200 already given back, then taken off the bill and paid in cash
     const pid = h.get('SELECT payment_id FROM delivery_door_payments').payment_id; h.append([{ t: 'PaymentRemoved', payment_id: pid }, { t: 'PaymentAdded', payment_id: 'C1', order_id: 'D1', mode: 'cash', amount: 1740, shift_id: 'Sana' }]);
     eq('the Rs 200 is not paid again: ' + whose, h.ret({ door_payment_id: 'P1', seen: 1780, ref: 'N1' }, whose), want); eq('nothing left: ' + whose, h.get("SELECT owed_minor FROM delivery_door_payments").owed_minor, 0); });
+  c((h) => { h.go('T1', 'Owais', 'D1'); h.jc('P1', 'D1', 'T1'); h.done('D1', 'T1'); h.pay('Owais', ['D1'], 0, { seen_ids: ['P1'], ticks: [tick('D1', 'P1', 'F1', { seen: 1780 })] }); eq('Rs 200 too much', h.ret({ door_payment_id: 'P1' }), ['customer', 200]);      // more is found after a part was given back
+    const pid = h.get('SELECT payment_id FROM delivery_door_payments').payment_id; h.append([{ t: 'PaymentRemoved', payment_id: pid }, { t: 'PaymentAdded', payment_id: 'C1', order_id: 'D1', mode: 'cash', amount: 1740, shift_id: 'Sana' }]);
+    eq('found Rs 300 too much: his cash', h.ret({ door_payment_id: 'P1', seen: 1880, ref: 'N1' }, 'rider'), ['rider', 1740]); eq('and the Rs 100 left is the customer\'s', h.ret({ door_payment_id: 'P1' }), ['customer', 100]); });
   c((h) => { h.go('T1', 'Owais', 'D1'); h.done('D1', 'T1'); h.pay('Owais', ['D1'], 1740); eq('nobody recorded it', h.ret({ door_payment_id: 'NEW', order_id: 'D1', trip_id: 'T1', mode: 'jc', ref: 'N1', seen: 1580 }), ['rider', 1740]); no('a second row for the trip', 'DELIVERY_ID_ALREADY_EXISTS', () => h.askReturn({ door_payment_id: 'NEW2', order_id: 'D1', trip_id: 'T1', mode: 'jc', ref: 'N2', seen: 1580 })); });
   return out;
 }
