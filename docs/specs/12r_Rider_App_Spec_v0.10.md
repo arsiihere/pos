@@ -167,7 +167,7 @@ Three amounts: **shown** = the phone's price when he tapped; **seen** = what the
 
 "Seen" is known only when somebody has looked. Until then lists and sums show the phone's price with "not checked yet".
 
-An order's cash goes back to a rider **once**.
+An order's cash goes back to a rider **once**. ⚠️ v0.10: after that the cash payment stays on its bill: `RemovePayment` of it is refused, at the ask and at the approval, `409 DELIVERY_STATE_CHANGED { reason: 'cash_given_back' }`, because that cash has already left the drawer.
 
 - **Unpaid short (row 6)** = that settle's short − what he repaid − what an earlier return already used. A written-off or lost short counts as unpaid: he never brought that money. A debt from *not received* (DP-12) is not a short and is never mixed in. The part taken off also closes what is **still open** of an owed short, at most that part, so he is not charged twice. *Example: D12 booked as cash Rs 1,740, short Rs 1,740, nothing repaid → cash 0, and his debt of Rs 1,740 is closed. Short Rs 100 on D10 → cash Rs 1,640, and the Rs 100 is closed. Omar sent Rs 1,570 → Rs 1,730; Rs 1,280 with a short of Rs 300 → Rs 1,140.*
 - **Two ways out:** #17 `CloseDoorPayment` = cash from the cashier's own drawer shift **after a manager approves** (12-Q56, 12-Q61). #19 `ResolveDoorPayment` = a manager's note, no cash. Open rows are a day-close **warning**; row 3 is one line there: "Not checked at the door: 2 payments, Rs 3,160".

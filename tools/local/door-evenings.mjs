@@ -10,7 +10,7 @@ import { fileURLToPath, URL } from 'node:url';
 const root = fileURLToPath(new URL('../..', import.meta.url));
 const BATCH = 200;
 const run = (env) =>
-  spawnSync('flock', ['/tmp/pos-gate2.lock', 'pnpm', 'vitest', 'run', 'apps/hub/test/delivery/door-evenings.int'], { cwd: root, env: { ...process.env, TMPDIR: '/dev/shm', ...env }, encoding: 'utf8', maxBuffer: 1 << 30 });
+  spawnSync('flock', ['/tmp/pos-gate2.lock', 'pnpm', 'vitest', 'run', '--reporter=default', 'apps/hub/test/delivery/door-evenings.int'], { cwd: root, env: { ...process.env, TMPDIR: '/dev/shm', ...env }, encoding: 'utf8', maxBuffer: 1 << 30 });
 const say = (s) => process.stdout.write(`${s}\n`);
 
 if (process.argv[2] === 'story') {

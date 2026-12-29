@@ -1045,6 +1045,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'errors.RIDER_INVALID': 'یہ رائیڈر ابھی ٹرپ نہیں لے سکتا۔ کوئی اور رائیڈر چنیں۔',
   'errors.DELIVERY_NOT_OUT': 'یہ آرڈر کسی رائیڈر کے پاس باہر نہیں۔',
   'errors.DELIVERY_STATE_CHANGED': 'یہ آرڈر کسی اور ڈیوائس پر بدل گیا۔ دوبارہ دیکھیں۔',
+  'errors.DELIVERY_STATE_CHANGED.cash_given_back': 'یہ نقد رائیڈر کو واپس دیا جا چکا ہے، اس لیے بل پر ہی رہے گا۔ بل کو اسی طرح دوبارہ بند کریں۔', // 12r v0.10 §3.7a
   'errors.DELIVERY_NOT_EDITABLE': 'یہ آرڈر اب بدلا نہیں جا سکتا۔',
   'errors.ORDER_NOT_DELIVERY': 'یہ ڈیلیوری آرڈر نہیں۔',
   'errors.DELIVERY_CHARGE_LOCKED': 'ڈیلیوری چارج اب بدلا نہیں جا سکتا۔',

@@ -26,7 +26,7 @@ describe('[12 v1.5 §8 desk Riders] riderRows', () => {
   it('one row per rider: orders (out + delivered + came back), back when nothing is out, should bring, owes', () => {
     const rows = riderRows([
       rider(),
-      rider({ staff_id: 'S_N', name: 'Naveed', out_now: 0, out_since: null, came_back: [{ order_id: 'O9', trip_id: 'T1', bag: 'here', token_label: 'D9', area_name: 'Old Town', reason: 'refused' }], receivables: [{ receivable_id: 'R1', open_minor: 15_000, business_date: '2026-12-08' }, { receivable_id: 'R2', open_minor: 5_000, business_date: '2026-12-10' }] }),
+      rider({ staff_id: 'S_N', name: 'Naveed', out_now: 0, out_since: null, came_back: [{ order_id: 'O9', trip_id: 'T1', bag: 'here', token_label: 'D9', area_name: 'Old Town', reason: 'refused', cash_due_minor: 100_000 }], receivables: [{ receivable_id: 'R1', open_minor: 15_000, business_date: '2026-12-08' }, { receivable_id: 'R2', open_minor: 5_000, business_date: '2026-12-10' }] }),
     ]);
     expect(rows).toEqual([
       { staff_id: 'S_F', name: 'Faisal', orders: 2, back: false, out_since: 1_000, bring_minor: 332_000, owes_minor: 0, came_back: 0 },

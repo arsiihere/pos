@@ -76,7 +76,7 @@ const NOTE_NOW_COLUMN = `CASE a.kind
 // the cashier found (`door_return_requests`, else what is known of a counted payment), the phone's price, the picture, what
 // the rider tapped; the amounts are the request's own (the approval refuses if they changed). Same statement, answerers only.
 const DOOR_RETURN_COLUMN = `CASE a.kind WHEN 'door_payment_return' THEN (
-    SELECT json_object('door_payment_id', q.door_payment_id, 'mode_id', COALESCE(q.mode_id, d.mode_id), 'reference', COALESCE(q.reference, p.reference),
+    SELECT json_object('door_payment_id', q.door_payment_id, 'mode_id', COALESCE(q.mode_id, d.mode_id), 'reference', COALESCE(q.reference, (SELECT x.reference FROM delivery_door_returns r JOIN door_return_requests x ON x.alert_id = r.alert_id WHERE r.door_payment_id = d.door_payment_id AND x.reference IS NOT NULL ORDER BY r.at DESC, r.alert_id DESC LIMIT 1), p.reference),
         'seen_minor', COALESCE(q.seen_minor, d.seen_minor), 'shown_minor', CASE d.source WHEN 'rider' THEN d.shown_minor END, 'shown_mode_id', CASE d.source WHEN 'rider' THEN d.mode_id END,
         'photo_at', p.photo_at, 'trip_rider', t.rider_staff_id, 'rider_said', k.rider_said, 'customer_name', o.customer_name)
       FROM door_return_requests q LEFT JOIN delivery_door_payments d ON d.door_payment_id = q.door_payment_id LEFT JOIN door_payment_proofs p ON p.door_payment_id = q.door_payment_id

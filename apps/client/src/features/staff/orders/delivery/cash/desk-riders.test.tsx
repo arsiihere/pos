@@ -21,7 +21,7 @@ const faisal: RiderCash = {
     { order_id: 'O3', trip_id: 'T1', rider_said: null, extra_minor: 0, door_payments: [], bill_id: 'B3', token_label: 'D3', state: 'delivered', door_dues: [], area_name: 'Garden Block', paid: false, cash_due_minor: 132_000, delivered_at: NOW - 30 * MIN },
     { order_id: 'O5', trip_id: 'T1', rider_said: null, extra_minor: 0, door_payments: [], bill_id: 'B5', token_label: 'D5', state: 'delivered', door_dues: [], area_name: 'University Road', paid: true, cash_due_minor: 0, delivered_at: NOW - 20 * MIN },
   ],
-  came_back: [{ order_id: 'O6', trip_id: 'T1', token_label: 'D6', area_name: 'University Road', reason: 'refused', bag: 'here' }],
+  came_back: [{ order_id: 'O6', trip_id: 'T1', token_label: 'D6', area_name: 'University Road', reason: 'refused', bag: 'here', cash_due_minor: 165_000 }],
   floats: [{ trip_id: 'T1', float_minor: 200_000, dispatched_at: NOW - 70 * MIN }],
   should_bring_minor: 332_000,
   short_today_minor: 0,

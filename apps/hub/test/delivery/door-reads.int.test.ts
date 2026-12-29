@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { DoorPaymentList } from '../../src/delivery/queries/door-payments';
 import type { MyTrips } from '../../src/delivery/queries/my-trips';
 import type { RiderCashRider } from '../../src/delivery/queries/rider-cash';
+import { NO_TAPS, settleCount } from '../../../client/src/features/staff/orders/delivery/cash/settle-model';
 import { queryRegistry } from '../../src/queries/registry';
 import type { Who } from '../customers/fixtures';
 import { statementCounter } from '../helpers/statement-counter';
@@ -177,12 +178,39 @@ describe('[12r R7, R8, §6.7] rider-cash with door payments', () => {
     const owais = await riderOf();
     expect(owais.deliveries).toMatchObject([{ order_id: b.order_id, cash_due_minor: cash, extra_minor: 30_000, door_payments: [] }]);
     expect(owais.should_bring_minor).toBe(cash - 30_000);
-    expect(bilal.should_bring_minor).toBe(cash);
+    expect(bilal.should_bring_minor).toBe(0); // its payments wait for the cashier's answer, as in the settle
     // the same order with Bilal: Owais's cash is not his
     d.db().prepare("UPDATE delivery_keys SET rider_staff_id = ? WHERE root_order_id = ?").run(BILAL, b.order_id);
     const both = await riderOf(BILAL);
     expect(both.deliveries.find((x) => x.order_id === b.order_id)).toMatchObject({ extra_minor: 0 });
-    expect(both.should_bring_minor).toBe(cash * 2);
+    expect(both.should_bring_minor).toBe(cash);
+  });
+
+  it('the list says what the settle opens with: an order whose door payment must be answered first adds nothing; a came-back order carries its cash price', async () => {
+    // the client's own settle model, opened with nothing tapped
+    const opens = async (rider = OWAIS) => {
+      const r = await riderOf(rider);
+      expect(r.should_bring_minor).toBe(settleCount(r as never, NO_TAPS, 0).should_minor);
+      return r.should_bring_minor;
+    };
+    const plain = await d.out();
+    const cash = d.price(plain.order_id, 'cash');
+    expect(await opens()).toBe(cash);
+    const paid = await d.out();
+    ok(await d.tap(paid));
+    expect(await opens()).toBe(cash);
+    ok(await d.done(plain, d.phone(), { rider_said: 'already_paid' })); // he says so, nothing is recorded: she must look
+    expect(await opens()).toBe(0);
+    // an earlier trip's payment: to be answered, unless this trip's rider said cash
+    ok(await d.back(paid));
+    const second = await d.go([paid.order_id], BILAL);
+    expect(await opens(BILAL)).toBe(0);
+    ok(await d.done({ order_id: paid.order_id, trip_id: second }, d.phone(BILAL), { rider_said: 'cash' }));
+    expect(await opens(BILAL)).toBe(cash);
+    const back = await d.out(BILAL);
+    ok(await d.back(back));
+    expect((await riderOf(BILAL)).came_back).toMatchObject([{ order_id: back.order_id, cash_due_minor: cash }]);
+    expect(await opens(BILAL)).toBe(cash);
   });
 
   it('what is owed for a payment nobody used: per rider, with the order\'s state, why and to whom; the phone\'s price until somebody looked, then what was seen; "too much" after a tick', async () => {

@@ -107,14 +107,14 @@ export interface ExtraChoice {
   token_label: string;
   area_name: string;
   why: 'came_back' | 'ticked';
-  /** its cash price; null = Q2 does not say (an order that came back before) */
-  amount_minor: number | null;
+  /** its cash price */
+  amount_minor: number;
 }
 /** DP-16: the orders extra cash may be for: his that came back, and the ones ticked here */
 export function extraChoices(r: RiderCash, taps: SettleTaps): ExtraChoice[] {
   const of = (d: RiderCashDelivery, why: ExtraChoice['why']): ExtraChoice => ({ order_id: d.order_id, token_label: d.token_label, area_name: d.area_name, why, amount_minor: d.cash_due_minor });
   return [
-    ...r.came_back.map((c) => ({ order_id: c.order_id, token_label: c.token_label, area_name: c.area_name, why: 'came_back' as const, amount_minor: null })),
+    ...r.came_back.filter((c) => c.cash_due_minor > 0).map((c) => ({ order_id: c.order_id, token_label: c.token_label, area_name: c.area_name, why: 'came_back' as const, amount_minor: c.cash_due_minor })),
     ...cameBackStops(r, taps).map((d) => of(d, 'came_back')),
     ...settledHere(r, taps).filter((d) => tickOf(d, taps) !== null).map((d) => of(d, 'ticked')),
   ];
@@ -122,7 +122,7 @@ export function extraChoices(r: RiderCash, taps: SettleTaps): ExtraChoice[] {
 /** #8 `extra_for`: at most the cash price of the order she named; the rest stays plain extra */
 export function extraFor(r: RiderCash, taps: SettleTaps, extra_minor: number): Array<{ order_id: string; amount_minor: number }> {
   const c = extraChoices(r, taps).find((x) => x.order_id === taps.extra_for?.order_id);
-  const amount_minor = c === undefined ? 0 : Math.min(extra_minor, c.amount_minor ?? extra_minor);
+  const amount_minor = c === undefined ? 0 : Math.min(extra_minor, c.amount_minor);
   return amount_minor > 0 ? [{ order_id: c!.order_id, amount_minor }] : [];
 }
 

@@ -2,7 +2,8 @@
 // last 30 days for the asked modes; the match is in memory, because two spellings of one number ("tx-90 12", "TX9012") are
 // the same and SQLite cannot normalise them. What counts: a live 05 payment `in` that is not marked "not received" (every
 // ticked door payment is one), a ticked door payment of an order with nothing due (it has no 05 payment), and a return that
-// is asked and still open, or approved. Scope 'door' (#8, #17, the correction to Received): all of it. Scope 'counter' (05's
+// is asked and still open, or approved: every approved one (`delivery_door_returns`), not only a payment's last (row 6b gives back
+// twice, and the second time no number is asked). Scope 'door' (#8, #17, the correction to Received): all of it. Scope 'counter' (05's
 // AddPayment): 05's own one-day rule as before, else only the door side; a card has no one-day rule of 05 ('counter_card').
 // A leaf: SQL only, so `billing` and `delivery` both import it.
 import type Database from 'better-sqlite3';
@@ -27,14 +28,16 @@ SELECT pr.reference AS reference, bp.mode_id, bp.payment_id, d.door_payment_id, 
 UNION ALL
 SELECT p.reference, d.mode_id, NULL, d.door_payment_id, NULL, d.root_order_id, d.recorded_at >= @opened_at
   FROM delivery_door_payments d JOIN door_payment_proofs p ON p.door_payment_id = d.door_payment_id
- WHERE d.state = 'settled' AND d.payment_id IS NULL AND d.returned_alert_id IS NULL AND p.reference IS NOT NULL
+ WHERE d.state = 'settled' AND d.payment_id IS NULL AND p.reference IS NOT NULL
+   -- given back with a number of its own: the next part counts that one
+   AND NOT EXISTS (SELECT 1 FROM delivery_door_returns x JOIN door_return_requests q ON q.alert_id = x.alert_id WHERE x.door_payment_id = d.door_payment_id AND q.reference IS NOT NULL)
    AND d.recorded_at >= @from_ms AND d.mode_id IN (SELECT value FROM json_each(@modes))
 UNION ALL
 SELECT r.reference, r.mode_id, NULL, r.door_payment_id, NULL, r.order_id, r.asked_at >= @opened_at
   FROM door_return_requests r
  WHERE r.reference IS NOT NULL AND r.asked_at >= @from_ms AND r.mode_id IN (SELECT value FROM json_each(@modes))
    AND (EXISTS (SELECT 1 FROM alerts a WHERE a.alert_id = r.alert_id AND a.state = 'open')
-     OR EXISTS (SELECT 1 FROM delivery_door_payments x WHERE x.returned_alert_id = r.alert_id))`;
+     OR EXISTS (SELECT 1 FROM delivery_door_returns x WHERE x.alert_id = r.alert_id))`;
 
 export interface NumberHit {
   /** used on the open business day (a card code: refused; an older one is a warning, codes are short and repeat) */

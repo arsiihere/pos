@@ -11,7 +11,7 @@ export const DOOR_PAYMENTS_DAYS = 30;
 const LIST = `
 SELECT d.door_payment_id, d.root_order_id, d.trip_id, d.rider_staff_id, d.mode_id, d.shown_minor, d.seen_minor, d.state, d.reason, d.owed_to, d.owed_minor,
        d.source, d.recorded_at, d.returned_at, d.returned_alert_id, d.to_customer_minor, d.to_rider_minor, k.state AS order_state, o.token, o.business_date, o.customer_name,
-       COALESCE((SELECT q.reference FROM door_return_requests q WHERE q.alert_id = d.returned_alert_id), p.reference) AS reference, p.photo_at IS NOT NULL AS has_photo
+       COALESCE((SELECT x.reference FROM delivery_door_returns r JOIN door_return_requests x ON x.alert_id = r.alert_id WHERE r.door_payment_id = d.door_payment_id AND x.reference IS NOT NULL ORDER BY r.at DESC, r.alert_id DESC LIMIT 1), p.reference) AS reference, p.photo_at IS NOT NULL AS has_photo
   FROM delivery_door_payments d
   JOIN delivery_keys k ON k.bill_key = d.bill_key
   JOIN orders o ON o.order_id = d.root_order_id

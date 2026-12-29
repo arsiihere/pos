@@ -139,6 +139,8 @@ export function billingErrorKey(
     if (code === 'DAY_CLOSE_BLOCKED') return one === '' ? 'admin_stock.errors.DAY_CLOSE_BLOCKED' : 'admin_stock.errors.DAY_CLOSE_BLOCKED_one';
     return 'errors.UNKNOWN';
   }
+  // ⚠️ 12r v0.10 §3.7a: RemovePayment of cash that already went back to its rider
+  if (code === 'DELIVERY_STATE_CHANGED' && details['reason'] === 'cash_given_back') return 'errors.DELIVERY_STATE_CHANGED.cash_given_back';
   // ⚠️ 05 v1.0.41 DB-6: SetServiceCharge on a takeaway / parking bill
   if (code === 'VALIDATION_FAILED' && details['reason'] === 'not_dine_in') return 'errors.VALIDATION_FAILED.not_dine_in';
   // ⚠️ 05 v1.0.41 DB-10: a count by notes whose typed amount differs from the notes' sum

@@ -28,11 +28,14 @@ async function paidAtCounter(reference: string, mode_id = JC): Promise<{ order_i
 /** the payment's shift moved to another business day */
 const ageShift = (business_date: string) => d.db().prepare('UPDATE shifts SET business_date = ?').run(business_date);
 const daysAgo = (n: number) => new Date(Date.parse(`${day().business_date}T00:00:00Z`) - n * DAY).toISOString().slice(0, 10);
-const doorRow = (id: string, o: { order_id: string; mode_id?: string; state?: string; payment_id?: string | null; alert?: string; recorded_at?: number }) =>
+const doorRow = (id: string, o: { order_id: string; mode_id?: string; state?: string; payment_id?: string | null; alert?: string; recorded_at?: number }) => {
+  // an approved return is a row of its own: that is what counts
+  if (o.alert !== undefined) d.db().prepare("INSERT INTO delivery_door_returns (alert_id, door_payment_id, root_order_id, to_whom, cash_minor, shift_id, business_date, at) VALUES (?, ?, ?, 'customer', 1, 'S', '2026-01-01', 1)").run(o.alert, id, o.order_id);
   d
     .db()
     .prepare("INSERT INTO delivery_door_payments (door_payment_id, bill_key, root_order_id, trip_id, rider_staff_id, mode_id, shown_minor, state, payment_id, returned_alert_id, source, recorded_at) VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?, ?, 'rider', ?)")
     .run(id, `delivery:${o.order_id}`, o.order_id, id, OWAIS, o.mode_id ?? JC, o.state ?? 'settled', o.payment_id ?? null, o.alert ?? null, o.recorded_at ?? d.h.hub.clock.branchNow());
+};
 const request = (alert_id: string, o: { order_id: string; reference: string; door_payment_id?: string; mode_id?: string; state?: 'open' | 'closed'; asked_at?: number }) => {
   d.db().prepare('INSERT INTO door_return_requests (alert_id, door_payment_id, order_id, mode_id, reference, reference_key, seen_minor, asked_at) VALUES (?, ?, ?, ?, ?, ?, 1, ?)').run(alert_id, o.door_payment_id ?? null, o.order_id, o.mode_id ?? JC, o.reference, o.reference, o.asked_at ?? d.h.hub.clock.branchNow());
   if (o.state !== undefined) {
