@@ -67,9 +67,11 @@ export function useOrdering({ api, stockItemId, unit, branchIds, startBranch, en
     setBranchId,
     entry: entries.get(branchId),
     loadError,
+    /** typed for a branch that is not shown */
+    othersDirty: [...entries].some(([id, e]) => id !== branchId && changed(e)),
     dirty: enabled && [...entries.values()].some(changed),
     /** drops what was typed for the branch shown and reads it again */
-    reload: () => void load(branchId),
+    reload: (): void => void load(branchId),
     edit: (next: Partial<OrderingDraft>) => put(branchId, (e) => ({ ...e!, draft: { ...e!.draft, ...next }, errors: {} })),
     save,
   };

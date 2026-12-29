@@ -105,6 +105,8 @@ export interface ItemState {
   need_about: boolean;
   /** the plates of a dish that uses it cannot be read: no number stands for it */
   unread: boolean;
+  /** nobody knows how much to order: `unread`, or none is needed for sure and what is there was only just written */
+  open: boolean;
   wrong: boolean;
 }
 
@@ -130,6 +132,9 @@ export const platesOf = (d: OrderNeedsResponse['dishes'][number], draft: Pick<Or
 /** O-4: a number that cannot be read, or one taken out: never 0. Nothing to copy and nothing written is no mistake. */
 export const wrongPlates = (d: OrderNeedsResponse, draft: Pick<OrderDraft, 'plates'>): OrderNeedsResponse['dishes'] =>
   d.dishes.filter((x) => platesOf(x, draft) === null && (x.plates !== null || (draft.plates[x.item_id] ?? '').trim() !== ''));
+
+/** O-7, D-12: sent, and due after the last day bought for: said, never taken off */
+export const lateLines = (s: ItemState, until: string): ItemState['way'] => (s.sum.by === 'recipe' ? s.way.filter((l) => l.due_date > until) : []);
 
 export function itemStates(d: OrderNeedsResponse, draft: OrderDraft): ItemState[] {
   const need = usageNeed(
@@ -185,6 +190,7 @@ export function itemStates(d: OrderNeedsResponse, draft: OrderDraft): ItemState[
       item, sum, there, below_zero: item.there !== null && item.there.qty < 0 && written === null, way, waits: mine.filter((l) => l.waits), proposed, lines,
       qty: raw.length === 0 ? proposed : lines.reduce((n, l) => n + l.qty, 0), at, wrong,
       need_about: byRecipe && unsure, unread,
+      open: unread || (item.there === null && byRecipe && unsure && given === undefined && (proposed ?? 0) === 0),
     };
   });
 }

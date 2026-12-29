@@ -31,6 +31,7 @@ const NOTHING: StockOrderingWire = { ...ORDERING, branch_id: B2, typed_unit: nul
 
 let m: Mounted;
 let put: (call: Call) => Response;
+let patch: (() => Response) | null = null;
 beforeEach(() => {
   sessionStorage.setItem('owner_access_token', 'A1');
   window.location.hash = '#/stock-items/SI';
@@ -38,6 +39,7 @@ beforeEach(() => {
   put = () => ok({ ordering: { ...ORDERING, version: 'o9' } });
 });
 afterEach(() => {
+  patch = null;
   m.unmount();
   sessionStorage.clear();
 });
@@ -46,6 +48,7 @@ async function open(o: { item?: object; first?: Partial<StockOrderingWire>; bran
   const item = { ...ITEM, ...o.item };
   const { api, calls } = fakeApi((call) => {
     if (call.method === 'PUT') return put(call);
+    if (call.method === 'PATCH' && patch !== null) return patch();
     if (call.method === 'PATCH' || call.method === 'POST') return ok({ stock_item: item });
     if (call.url.endsWith(`/branches/${B2}/ordering`)) return ok({ ordering: NOTHING });
     if (call.url.endsWith('/ordering')) return ok({ ordering: { ...ORDERING, ...o.first } });
@@ -167,6 +170,37 @@ describe('[15 v0.3 O-3] limits and safety', () => {
     expect(input('min_qty').value).toBe('5');
   });
 
+  it('[QA P8A-16] loaded again at the limits: with nothing else typed the whole item is read again, at the same branch', async () => {
+    const item = { ...ITEM, count_weekday: 4 };
+    const calls = await open({ item, branches: [B1, B2] });
+    setValue(select('branch'), B2);
+    await click(m.container); // the other branch is read
+    put = () => fail(409, 'CONFIG_STALE');
+    setValue(input('min_qty'), '6');
+    setValue(input('max_qty'), '9');
+    await save();
+    const reads = () => calls.filter((c) => c.method === 'GET' && c.url.includes('/stock-items') && !c.url.includes('ordering')).length;
+    const was = reads();
+    await click(button(m.container, 'Load again'));
+    expect(reads()).toBeGreaterThan(was);
+    expect(input('min_qty').value).toBe('');
+    await click(m.container);
+    expect(select('branch').value).toBe(B2);
+  });
+  it('[QA P8A-15] the item itself changed elsewhere: the page goes to where that is said', async () => {
+    const went: Array<string | undefined> = [];
+    const was = HTMLElement.prototype.scrollIntoView;
+    HTMLElement.prototype.scrollIntoView = function (this: HTMLElement) {
+      went.push(this.dataset['stale']);
+    };
+    patch = () => fail(409, 'CONFIG_STALE');
+    await open({ item: { count_weekday: 3 } });
+    setValue(select('count_weekday'), '7');
+    await save();
+    HTMLElement.prototype.scrollIntoView = was;
+    expect($('[data-stale]')).not.toBeNull();
+    expect(went).toEqual(['']);
+  });
   it('each branch has its own; what was typed for one stays while the other is shown, and one Save sends both', async () => {
     const calls = await open({ branches: [B1, B2] });
     setValue(input('min_qty'), '6');
