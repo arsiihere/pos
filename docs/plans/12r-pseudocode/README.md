@@ -1,6 +1,6 @@
 # 12r Rider App: pseudocode
 
-Between the spec (`docs/specs/12r_Rider_App_Spec_v0.9.md`) and the build plan. If they disagree, the spec wins and this is corrected.
+Between the spec (`docs/specs/12r_Rider_App_Spec_v0.10.md`) and the build plan. If they disagree, the spec wins and this is corrected.
 
 | File | Build steps | What |
 |---|---|---|

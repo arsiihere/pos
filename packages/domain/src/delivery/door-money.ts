@@ -1,4 +1,4 @@
-// ⚠️ 12r v0.9 §3.7a, §6.4 step 3: who gets how much back for a door payment, pure (browser-safe; no node imports).
+// ⚠️ 12r v0.10 §3.7a, §6.4 step 3: who gets how much back for a door payment, pure (browser-safe; no node imports).
 // The #17 ask, the manager's card and the approval all call this one function.
 
 /** 12r v0.9 §6.4: what pays the order now. Live payments only; one marked *not received* covers nothing. */
@@ -12,7 +12,7 @@ export type DoorCover =
 
 export interface DoorMoneyInput {
   seen_minor: number;
-  /** "too much" already handed to the customer; read only while `ticked` (rows 2, 6b) */
+  /** of this payment already handed back to the customer: never paid again, in any row (v0.10) */
   already_to_customer_minor: number;
   key: 'came_back' | 'cancelled' | 'settled';
   /** rows 1, 2: it counts on the bill. Also row 6b's second return: its "too much" is known */
@@ -55,26 +55,27 @@ function toCustomer(cash_minor: number): DoorMoneyResult {
 }
 
 export function doorMoney(i: DoorMoneyInput): DoorMoneyResult {
+  const seen = Math.max(0, i.seen_minor - i.already_to_customer_minor);
   // rows 1, 2, 6b: it counts, only "too much" can go back
   if (i.ticked !== null) {
-    return { ...toCustomer(Math.max(0, i.seen_minor - i.ticked.due_minor - i.already_to_customer_minor)), state_after: 'settled' };
+    return { ...toCustomer(Math.max(0, seen - i.ticked.due_minor)), state_after: 'settled' };
   }
   // row 4: it came back or was cancelled
-  if (i.key !== 'settled') return toCustomer(i.seen_minor);
+  if (i.key !== 'settled') return toCustomer(seen);
   // row 7: already covered by another payment, or its cash already went back to a rider
-  if (i.cover === 'other' || i.cash_back_done) return toCustomer(i.seen_minor);
+  if (i.cover === 'other' || i.cash_back_done) return toCustomer(seen);
   if (i.cover === 'none') {
     // row 4: it had nothing due. Row 9: the bill is open again, the desk books it there
-    return i.due_minor === 0 ? toCustomer(i.seen_minor) : NOTHING;
+    return i.due_minor === 0 ? toCustomer(seen) : NOTHING;
   }
   // rows 8, 9: only the manager can say whose the cash was
   if (i.cover === 'desk_cash' || !i.same_settle_trip) {
     if (i.cash_whose === null) return { ...NOTHING, ask_whose: true };
-    if (i.cash_whose === 'customer') return toCustomer(i.seen_minor);
+    if (i.cash_whose === 'customer') return toCustomer(seen);
   }
   // row 6 (and the rider's answer of rows 8, 9): his cash − what is missing (12-Q68) − his unpaid short, never below 0
-  const missing = Math.max(0, i.due_minor - i.seen_minor);
-  const over = Math.max(0, i.seen_minor - i.due_minor); // row 6b
+  const missing = Math.max(0, i.due_minor - seen);
+  const over = Math.max(0, seen - i.due_minor); // row 6b
   const cash = Math.max(0, i.cash_minor - missing);
   // cash taken at the desk belongs to no settle, so no short is taken off it (row 9)
   const unpaid = i.cover === 'rider_cash' ? Math.max(0, i.short.minor - i.short.repaid_minor - i.short.used_minor) : 0;

@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 import { URL } from 'node:url';
 import console from 'node:console';
 import process from 'node:process';
-const SPEC = new URL('../../specs/12r_Rider_App_Spec_v0.9.md', import.meta.url);
+const SPEC = new URL('../../specs/12r_Rider_App_Spec_v0.10.md', import.meta.url);
 
 // ============================================================ tables: §5 of the spec, plus the few existing ones it touches
 const specSql = readFileSync(SPEC, 'utf8').match(/```sql\n([\s\S]*?)```/)[1];
@@ -279,14 +279,15 @@ export class Hub {
 
 /** §6.4 step 3, the one pure money function (→ packages/domain/src/delivery/door-money.ts). */
 export function doorMoney(i) {
+  const seen = Math.max(0, i.seen_minor - i.already_to_customer_minor);   // what is left of it: money he already has back is never paid again (spec v0.10)
   const none = { ask_whose: false, to: null, cash_minor: 0, short_used_minor: 0, covered_minor: 0, state_after: 'closed', customer_owed_after_minor: 0 };
   const customer = (c) => ({ ...none, to: c > 0 ? 'customer' : null, cash_minor: c });
-  if (i.ticked) { const over = Math.max(0, i.seen_minor - i.ticked.due_minor - i.already_to_customer_minor); return over ? { ...customer(over), state_after: 'settled' } : none; }   // rows 1, 2, 6b
-  if (i.key !== 'settled') return customer(i.seen_minor);                                                                                                               // row 4
+  if (i.ticked) { const over = Math.max(0, seen - i.ticked.due_minor); return over ? { ...customer(over), state_after: 'settled' } : none; }   // rows 1, 2, 6b
+  if (i.key !== 'settled') return customer(seen);                                                                                                               // row 4
   if (i.cover === 'none') return none;                                                                                                                                  // row 9, bill still open: book it there
-  if (i.cover === 'other' || i.cash_back_done) return customer(i.seen_minor);                                                                                          // row 7
-  if (i.cover === 'desk_cash' || !i.same_settle_trip) { if (i.cash_whose === null) return { ...none, ask_whose: true }; if (i.cash_whose === 'customer') return customer(i.seen_minor); }   // rows 8, 9
-  const missing = Math.max(0, i.due_minor - i.seen_minor), over = Math.max(0, i.seen_minor - i.due_minor), base = Math.max(0, i.cash_minor - missing);                   // row 6
+  if (i.cover === 'other' || i.cash_back_done) return customer(seen);                                                                                          // row 7
+  if (i.cover === 'desk_cash' || !i.same_settle_trip) { if (i.cash_whose === null) return { ...none, ask_whose: true }; if (i.cash_whose === 'customer') return customer(seen); }   // rows 8, 9
+  const missing = Math.max(0, i.due_minor - seen), over = Math.max(0, seen - i.due_minor), base = Math.max(0, i.cash_minor - missing);                   // row 6
   const unpaid = i.cover === 'rider_cash' ? Math.max(0, i.short.minor - i.short.repaid_minor - i.short.used_minor) : 0, u = Math.min(base, unpaid);
   return { ask_whose: false, to: 'rider', cash_minor: base - u, short_used_minor: u, covered_minor: Math.min(u, i.short.open_minor), state_after: over ? 'settled' : 'closed', customer_owed_after_minor: over };
 }
@@ -372,7 +373,7 @@ export function evening(seed, trace) {
   const repay = () => { for (const x of h.all('SELECT * FROM rider_receivables WHERE lifted_at IS NULL AND repaid_minor+written_off_minor+covered_minor < amount_minor')) if (p(0.4)) { const open = x.amount_minor - x.repaid_minor - x.written_off_minor - x.covered_minor, amount = pick([open, Math.ceil(open / 2)]), shift = pick(['Sana', 'Ali']);
       if (p(0.15) && x.kind === 'short') { h.append([{ t: 'RiderShortWrittenOff', receivable_id: x.receivable_id, amount }]); continue; } h.append([{ t: 'RiderShortRepaid', receivable_id: x.receivable_id, amount, shift_id: shift }]); truth.pocket[x.rider_staff_id] -= amount; truth.drawer[shift] += amount; say('   repaid', x.receivable_id, amount); } };
   /** a settled bill is reopened: the wallet line comes off, and somebody pays cash (or the bill waits) */
-  const reopen = () => { const d = pick([...h.all('SELECT * FROM delivery_door_payments WHERE payment_id IS NOT NULL'), null]); if (!d || !rare(0.3)) return; const o = O(d.root_order_id), shift = pick(['Sana', 'Ali']); if (d.to_customer_minor) return;
+  const reopen = () => { const d = pick([...h.all('SELECT * FROM delivery_door_payments WHERE payment_id IS NOT NULL'), null]); if (!d || !rare(0.3)) return; const o = O(d.root_order_id), shift = pick(['Sana', 'Ali']); 
     const rider = h.get('SELECT rider FROM rider_settlements WHERE settlement_id=?', h.key(o.id).settlement_id).rider; h.append([{ t: 'PaymentRemoved', payment_id: d.payment_id }, { t: 'PaymentAdded', payment_id: h.id('P'), order_id: o.id, mode: 'cash', amount: o.due.cash, shift_id: shift }]);
     o.deskCash = 'rider'; truth.pocket[rider] -= o.due.cash; truth.drawer[shift] += o.due.cash; say('   reopened', o.id, 'cash by', rider); };
   const cancel = () => { for (const o of orders) { const k = h.key(o.id); if (k.state === 'came_back' && !o.ate && k.bag !== 'waiting' && p(0.4)) { h.append([{ t: 'OrderCancelled', order_id: o.id }]); say('   cancelled', o.id); } } };
@@ -449,6 +450,9 @@ export function cases() {
     h.verify({ payment_id: pid, outcome: 'not_received', charge: 'cashier' }); eq('on her shift', v(), [1, 0]); h.verify({ payment_id: pid, outcome: 'received' }); eq('open shift: gone', v(), [0, 0]); h.verify({ payment_id: pid, outcome: 'not_received', charge: 'cashier' }); h.append([{ t: 'ShiftClosed', shift_id: 'Sana' }]); h.verify({ payment_id: pid, outcome: 'not_received', charge: 'restaurant' }); eq('closed shift: stays, with an end', v(), [1, 1]); });
   c((h) => { h.go('T1', 'Owais', 'D1', 'D2'); h.done('D1', 'T1'); h.done('D2', 'T1'); h.pay('Owais', ['D1', 'D2'], 3480); const ask = (id, o) => h.askReturn({ door_payment_id: id, order_id: o, trip_id: 'T1', mode: 'jc', ref: 'N1', seen: 1580 }), q = ask('A', 'D1');      // one JazzCash message shown for two orders
     no('the number is in an open request', 'duplicate_reference', () => ask('B', 'D2')); h.closeRequest(q.pending.alert_id); const q2 = ask('B', 'D2'); eq('rejected: free again', q2.pending.shown.cash, 1740); h.approve(q2.pending, 'Sana'); no('approved: used', 'duplicate_reference', () => ask('A', 'D1')); });
+  for (const [whose, want] of [['customer', ['customer', 1580]], ['rider', ['rider', 1740]]]) c((h) => { h.go('T1', 'Owais', 'D1'); h.jc('P1', 'D1', 'T1'); h.done('D1', 'T1'); h.pay('Owais', ['D1'], 0, { seen_ids: ['P1'], ticks: [tick('D1', 'P1', 'F1', { seen: 1780 })] }); eq('too much', h.ret({ door_payment_id: 'P1' }), ['customer', 200]);   // v0.10: Rs 200 already given back, then taken off the bill and paid in cash
+    const pid = h.get('SELECT payment_id FROM delivery_door_payments').payment_id; h.append([{ t: 'PaymentRemoved', payment_id: pid }, { t: 'PaymentAdded', payment_id: 'C1', order_id: 'D1', mode: 'cash', amount: 1740, shift_id: 'Sana' }]);
+    eq('the Rs 200 is not paid again: ' + whose, h.ret({ door_payment_id: 'P1', seen: 1780, ref: 'N1' }, whose), want); eq('nothing left: ' + whose, h.get("SELECT owed_minor FROM delivery_door_payments").owed_minor, 0); });
   c((h) => { h.go('T1', 'Owais', 'D1'); h.done('D1', 'T1'); h.pay('Owais', ['D1'], 1740); eq('nobody recorded it', h.ret({ door_payment_id: 'NEW', order_id: 'D1', trip_id: 'T1', mode: 'jc', ref: 'N1', seen: 1580 }), ['rider', 1740]); no('a second row for the trip', 'DELIVERY_ID_ALREADY_EXISTS', () => h.askReturn({ door_payment_id: 'NEW2', order_id: 'D1', trip_id: 'T1', mode: 'jc', ref: 'N2', seen: 1580 })); });
   return out;
 }

@@ -96,6 +96,14 @@ describe('[12r §3.7a] doorMoney, row by row', () => {
     expect(doorMoney({ ...cash, cash_whose: 'rider' })).toEqual(rider(1730)); // no short: this cash is of no settle
   });
 
+  it('[v0.10] too much was already given back, then the payment left the bill: that part is never paid again', () => {
+    const back = d12({ seen_minor: rs(1780), already_to_customer_minor: rs(200), cover: 'desk_cash' });
+    expect(doorMoney({ ...back, cash_whose: 'customer' })).toEqual(customer(1580));
+    expect(doorMoney({ ...back, cash_whose: 'rider' })).toEqual(rider(1740)); // and nothing more for the customer
+    expect(doorMoney({ ...back, cover: 'other' })).toEqual(customer(1580));
+    expect(doorMoney({ ...back, cover: 'other', already_to_customer_minor: rs(1780) })).toEqual(nothing('closed'));
+  });
+
   it('[row 10] nobody recorded it: the same rows, as if the tap had come late', () => {
     expect(doorMoney(d12({ key: 'cancelled', cover: 'none', cash_minor: 0 }))).toEqual(customer(1580));
     expect(doorMoney(d12({ key: 'came_back', cover: 'none', cash_minor: 0 }))).toEqual(customer(1580));
@@ -124,13 +132,10 @@ function randomInput(r: () => number): DoorMoneyInput {
   // written off or lost counts as unpaid: open ≤ short − repaid, and what was used is no longer open
   const repaid_minor = r() < 0.5 ? 0 : upTo(minor);
   const used_minor = r() < 0.6 ? 0 : upTo(minor - repaid_minor);
-  // OPEN (reported to the lead): a ticked payment whose "too much" was handed out and that was then taken off its bill
-  // reaches rows 7 and 9 with already_to_customer_minor > 0. The spec says "customer: seen" there, so that part would go
-  // out twice. Not generated here until the spec decides.
   const ticked = r() < 0.15 ? { due_minor: r() < 0.5 ? seen : upTo(seen) } : null;
   return {
     seen_minor: seen,
-    already_to_customer_minor: ticked === null ? 0 : r() < 0.5 ? 0 : upTo(seen - ticked.due_minor),
+    already_to_customer_minor: r() < 0.5 ? 0 : upTo(ticked === null ? seen : seen - ticked.due_minor),
     key: pick(['settled', 'settled', 'settled', 'settled', 'came_back', 'cancelled']),
     ticked,
     cover: pick(['rider_cash', 'rider_cash', 'desk_cash', 'none', 'other']),
@@ -200,12 +205,13 @@ function fromTheText(i: DoorMoneyInput): DoorMoneyResult {
     const left = i.seen_minor - i.ticked!.due_minor - i.already_to_customer_minor;
     return left > 0 ? out('customer', left, 0, 0, 'settled', 0) : out(null, 0, 0, 0, 'settled', 0);
   }
+  const seenLeft = i.seen_minor - i.already_to_customer_minor; // v0.10: "minus what the customer already got back"
   const whose = row === '4' || row === '7' ? 'customer' : row === '6' ? 'rider' : i.cash_whose;
   if (whose === null) return out(null, 0, 0, 0, 'closed', 0, true);
-  if (whose === 'customer') return out('customer', i.seen_minor, 0, 0, 'closed', 0);
+  if (whose === 'customer') return out(seenLeft > 0 ? 'customer' : null, seenLeft, 0, 0, 'closed', 0);
   // the rider: "the cash booked − what is missing − his unpaid short of that settle. Never below 0"
   let left = i.cash_minor;
-  if (i.seen_minor < i.due_minor) left -= i.due_minor - i.seen_minor;
+  if (seenLeft < i.due_minor) left -= i.due_minor - seenLeft;
   if (left < 0) left = 0;
   let used = 0;
   if (row !== '9 cash') {
@@ -215,8 +221,8 @@ function fromTheText(i: DoorMoneyInput): DoorMoneyResult {
     used = neverBrought > left ? left : neverBrought;
   }
   const covered = used > i.short.open_minor ? i.short.open_minor : used;
-  const tooMuch = i.seen_minor > i.due_minor;
-  return out('rider', left - used, used, covered, tooMuch ? 'settled' : 'closed', tooMuch ? i.seen_minor - i.due_minor : 0);
+  const tooMuch = seenLeft > i.due_minor;
+  return out('rider', left - used, used, covered, tooMuch ? 'settled' : 'closed', tooMuch ? seenLeft - i.due_minor : 0);
 }
 
 const same = (a: DoorMoneyResult, b: DoorMoneyResult) => a.ask_whose === b.ask_whose && a.to === b.to && a.cash_minor === b.cash_minor && a.short_used_minor === b.short_used_minor
