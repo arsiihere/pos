@@ -495,6 +495,28 @@ describe('sending (picture 51)', () => {
     expect(last().payload).toEqual(a.payload);
     expect(say()).toContain('Order 41 is on the way.');
   });
+  it('[QA P8A-32] no answer over the night: the order goes once more, and nothing else of yesterday counts today', async () => {
+    await open();
+    await type('there.TI', '8');
+    await tap('See the orders');
+    hub.answers['SendPurchaseOrder'] = [lost];
+    await tap('Told by phone', '[data-card="KT"]');
+    const a = last();
+    m.unmount();
+    m = mount();
+    hub.needs = needs({ today: '2026-12-29', until: '2026-12-30', choices: ['2026-12-30', '2026-12-31'], days: [{ date: '2026-12-30', rest: false, copied_from: '2026-12-23' }] });
+    await open();
+    expect(document.querySelectorAll('[data-card]')).toHaveLength(1);
+    await tap('No answer yet. Try again');
+    expect(last().payload).toEqual(a.payload);
+    expect(say()).toContain('Order 41 is on the way.');
+    await tap('Finished');
+    m.unmount();
+    m = mount();
+    await open();
+    expect(($('[name="there.TI"]') as HTMLInputElement).value).toBe('');
+    expect(($('[name="until"]') as HTMLSelectElement).value).toBe('2026-12-30');
+  });
   it('ordered already by somebody: asked, then sent with the confirmation', async () => {
     hub.answers['SendPurchaseOrder'] = [refused(409, 'PURCHASE_ORDER_CHANGED', { orders: [{ order_id: 'O40', order_no: 40, stock_item_id: 'CH', name: 'Chicken', stock_unit: 'g', qty: 24_000, waits: false, at: Date.UTC(2026, 11, 28, 11, 2), by_name: 'Hamza' }], receipts: [] })];
     await card();

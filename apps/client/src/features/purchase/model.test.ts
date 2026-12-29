@@ -108,6 +108,10 @@ it('the boxes: kg, litres, pieces', () => {
 it('a sum of yesterday is dropped, an order without an answer is not', () => {
   const old = draft({ today: '2026-12-27', plates: { D1: '9' } });
   expect(ofToday(old, TODAY)).toBe(EMPTY_ORDER);
-  const kept = { ...old, cards: [{ order_id: 'P', supplier_id: 'KT', due_date: TODAY, after: null, lines: [], sent: null, locked: { by: 'copy' as const, confirm: false } }] };
-  expect(ofToday(kept, TODAY)).toBe(kept);
+  const locked = { order_id: 'P', supplier_id: 'KT', due_date: TODAY, after: null, lines: [], sent: null, locked: { by: 'copy' as const, confirm: false } };
+  const kept = { ...old, cards: [locked, { ...locked, order_id: 'Q', locked: null }], as_of_seq: 7, sent_here: ['O'] };
+  // QA P8A-32: that order alone, with what it was sent with
+  const now = ofToday(kept, TODAY);
+  expect(now).toEqual({ ...EMPTY_ORDER, today: TODAY, cards: [locked], as_of_seq: 7, sent_here: ['O'] });
+  expect(ofToday(now, TODAY)).toBe(now);
 });

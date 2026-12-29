@@ -59,7 +59,7 @@ function Goods({ onBack, onOrders }: { onBack: () => void; onOrders: (at?: Order
   // begun on another day: put away before anything of it is shown, with the last day picked then; the page opens with the
   // day it proposes now (O-4)
   if (read.k === 'ready' && ofToday(stored, read.data.today) !== stored) {
-    last.current = null;
+    if (!mustFinish(stored)) last.current = null;
     setStored((d) => ofToday(d, read.data.today));
   }
   // another day is on its way: what stands here stays until it is here
