@@ -23,6 +23,19 @@ Method: `docs/plans/02q-loop.md`. The lead writes this file until `READY FOR QA`
 | Bug | Class | What | State |
 |---|---|---|---|
 | line B P7-3 | A, **major** | The photo field says nothing when a photo is refused | repaired in `80af2ff666c1` (test first), 155 related tests; for QA in scenario 10 |
+| P6-1 | A, **major** | Design C, Urdu: the description's first letters lie on the plate | FIXED `1ff0cd93b`, for QA |
+| P6-2 | A, **major** | Design C at 200 %: names fall apart, words on the photo, our order one letter a line | FIXED `1ff0cd93b`, for QA |
+| P6-3 | A, minor | Design C: "Stop, take it back" white on white | FIXED `1ff0cd93b`, for QA |
+| P6-4 | A, **major** | One-tap "2 biryani" with a must puts in 1 | FIXED `1ff0cd93b`; its page says "Add to our order (2)" and the price of two, for QA |
+| P6-5 | A, minor | Urdu: a long name in "who added it" loses its beginning and the word | FIXED `1ff0cd93b`, for QA |
+| P6-6 | A, minor | Table QR: the dish is red though the number is wrong; "Full Full" | FIXED `f7ec977a8`, for QA |
+| P6-7 | A, **major** | Ticket: English words with a comma or figure in an Urdu note change places | FIXED `e1b088e81`, for QA |
+| P6-8 | A, minor | The photo's button is the browser's own | FIXED `f7ec977a8`, for QA |
+| P6-9 | A, minor | A phone number beside Urdu stands the wrong way round | FIXED phones: `1ff0cd93b`; kitchen screen: LATER, see below, for QA |
+
+**Tested commit now: `1ff0cd93b7cb`.** Each repair has a test that was red first; design C is measured in `02q-journey.spec.ts`: no word on a plate, none broken, 180 to 390 px, both directions. Scenarios with a result on `80af2ff666c1`: 1 to 12 and 15; open: 13, 14. No Decision is open.
+
+**LATER (`main` has it too):** the kitchen screen shows a waiter's note "0300 1234567" beside Urdu as "1234567 0300" (P6-9). The phones and the paper are right.
 
 **For the lead to know:** QA's scenario 4 says a dish "from the counter" has no minutes. The rows P-2 do not say so and the code does not do it: in the kit Raita, Soft drink and Chai read "about 4 min" (1 minute of work and the padding); only a dish marked ready-made reads "ready now". I leave it as the spec has it. If the counter shall have none, a line in P-2, please.
 
