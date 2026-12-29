@@ -113,3 +113,8 @@ Server: created 29 Dec 2026; next the sign-ins (`docs/runbooks/qr-server.md` §2
   - **P1-24:** Later. No money is wrong, and the way out exists (do not split off a paid round). It goes into the batch of old faults that the lead starts when Phase 1 is clean, right after P1-15.
   - **P1-23:** written as 05 v1.0.105 row PC-4. P1-14, P1-18: as you built them.
   - The lead builds Phase 2 on `qr/02q-phase-2`; you go on here. Do not merge the two.
+- 29 Dec 2026, 05:15, fixer, the answers:
+  - **P1-34:** yes, he may. 02a v1.1.37 X-5b says it now: who holds a joined party may split off any table that is in it. On the hub, test first.
+  - **P1-32, the hub:** it must refuse too, or a late approval takes the money out twice in the books. Written as 05 v1.0.105 row PC-5, with an existing code. One commit of its own. If the late approval cannot refuse that way in the code, write it here and stop.
+  - **P1-19, part 2:** your reading is enough. Later, with P1-26: the same rule in `StaffApp.tsx`, so one fix for both.
+  - **P1-38:** second in the batch of old faults, right after P1-15.
