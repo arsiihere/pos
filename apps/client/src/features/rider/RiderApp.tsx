@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Icon, type IconName } from './icons';
 import { askHow, cashDue, isOut, locationOff, notCash, photoOf, queuedOf, screenOf, SETTINGS, signedIn, stopOf, stopsOf, toBring, unsentOf, withPort, type Open } from './model';
 import { RiderRefused, type CameBackReason, type PhoneSetting, type RiderNative, type PhotoArgs, type RiderDue, type RiderNotice, type RiderState, type RiderStop, type TapCard, type Why } from './native';
@@ -111,6 +111,22 @@ function LanguageButton({ native, label }: { native: RiderNative; label: string 
   );
 }
 
+/** Held for a second it opens the last crash report, for the developer; nothing says so. */
+function Version({ native, state }: { native: RiderNative; state: RiderState }) {
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const stop = () => clearTimeout(timer.current);
+  useEffect(() => () => clearTimeout(timer.current), []);
+  const start = () => {
+    stop();
+    timer.current = setTimeout(() => void native.showCrash(), 1_000);
+  };
+  return (
+    <p className="rd-ver" dir="ltr" onPointerDown={start} onPointerUp={stop} onPointerLeave={stop} onPointerCancel={stop} onContextMenu={(e) => e.preventDefault()}>
+      {state.version.name}
+    </p>
+  );
+}
+
 function Big({ kind = '', block = false, icon, onClick, disabled = false, children }: { kind?: '' | 'primary' | 'ok'; block?: boolean; icon?: IconName; onClick: () => void; disabled?: boolean; children: ReactNode }) {
   return (
     <button type="button" className={`tk-btn tk-btn--xl${kind === '' ? '' : ` tk-btn--${kind}`}${block ? ' tk-btn--block' : ''}`} onClick={onClick} disabled={disabled}>
@@ -192,6 +208,7 @@ function Address({ native, state, home }: P) {
           </div>
         </div>
         {why !== null && <Problem k={whyWord(why)} />}
+        <Version native={native} state={state} />
       </form>
       <div className="dl-apf">
         <Big kind="primary" block disabled={busy} onClick={() => void connect()}>
@@ -473,6 +490,7 @@ function NoTrip(p: P) {
             </span>
           </button>
         ))}
+        <Version native={native} state={state} />
       </div>
       <div className="dl-apf">
         <SignOut {...p} />

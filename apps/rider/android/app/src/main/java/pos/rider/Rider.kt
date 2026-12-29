@@ -66,7 +66,7 @@ class Rider private constructor(private val app: Context) {
         @Volatile private var instance: Rider? = null
 
         fun of(ctx: Context): Rider = instance ?: synchronized(this) {
-            instance ?: ctx.applicationContext.let { RiderLog.init(it.filesDir); Rider(it) }.also { instance = it }
+            instance ?: ctx.applicationContext.let { CrashLog.install(it); RiderLog.init(it.filesDir); Rider(it) }.also { instance = it }
         }
     }
 
@@ -86,7 +86,8 @@ class Rider private constructor(private val app: Context) {
         { notifier.update(it); changed() }, RiderLog::ev,
     )
     private val tracker = Tracker(store, phone, { Ulid.next(phone.wall()) }, store::hubTime)
-    private val gps = GpsDevice(app, phone) { fix, at -> work { if (tracker.onFix(fix, at)) gpsStep() } }
+    private val gps = GpsDevice(app, phone) { fix, at -> work { restart.onFix(); if (tracker.onFix(fix, at)) gpsStep() } }
+    private val restart = LocationRestart(BuildConfig.LOCATION_RESTART)
     @Volatile private var onScreen = false
     private var waitSaid = false
     private val loop = RiderLoop(store, vault, phone, hub, { wifi.connection }, notifier, updates::tick, RelayPath(phone, { Ulid.next(phone.wall()) }, RelayHttp(app)), tracker, photos, RiderLog::ev)
@@ -185,6 +186,7 @@ class Rider private constructor(private val app: Context) {
     /** GT-2: the app came to the screen or left it, or a permission changed. */
     fun screen(on: Boolean) = work {
         onScreen = on
+        restart.screen(on)
         gpsStep()
         changed()
     }
@@ -235,7 +237,13 @@ class Rider private constructor(private val app: Context) {
     private fun gpsStep() {
         val located = onLocated ?: return
         val g = tracker.step(vault.session?.staffId, loop.onWifi(), gps.env(onScreen))
-        if (g is Gps.On && located(true)) {
+        val got = g is Gps.On && located(true)
+        if (restart.due(g is Gps.On, !got, phone.elapsed())) {
+            RiderLog.ev("location_restart")
+            RiderService.restart(app)
+            return
+        }
+        if (g is Gps.On && got) {
             gps.set(g.everyMs)
         } else {
             if (g is Gps.On) tracker.notStarted()

@@ -44,6 +44,9 @@
             </intent-filter>
         </activity>
 
+        <!-- the last crash, for the developer -->
+        <activity android:name=".CrashActivity" android:exported="false" android:theme="@android:style/Theme.Material.Light.NoActionBar" />
+
         <!-- RA-3 -->
         <service
             android:name=".RiderService"

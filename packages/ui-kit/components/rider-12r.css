@@ -134,3 +134,4 @@ html,body{margin:0;height:100%}
   .rd[data-screen=location][dir=rtl] .dl-note :is(b,small){line-height:1.65}
   .rd[data-screen=location][dir=rtl] .dl-note small{font-size:15px}
 }
+.rd-ver{align-self:center;margin:auto 0 0;padding:14px 24px;font:600 13px/1.2 var(--font-sans);color:var(--ink-muted);touch-action:manipulation;-webkit-touch-callout:none}

@@ -18,7 +18,7 @@ Spec: `docs/specs/12r_Rider_App_Spec_v0.10.md` §3.2 to §3.7, §7, MP-2. **Not 
 
 **Each phone (5 minutes, Android 7 or newer, on the staff Wi-Fi, not the guest one)**
 7. Copy the file to the phone, open it, allow "install unknown apps" for it. Open **Arif Rider**.
-8. Type the hub's address (Admin home → Hub checks → Hub address; the app says "under Devices", which does not show it). Tap **Connect**. A code appears.
+8. Type the hub's address (Hub admin → Hub checks → Hub address). Tap **Connect**. A code appears.
 9. At the counter, someone who may add screens: Screens and phones → **Approve a screen** → the code → **Rider phone** → pick the rider. A restaurant phone: pick everyone who uses it, up to 20.
 10. On the phone: name, PIN, then **Allow** for notifications, battery and exact alarms. On cheap brands also allow auto-start in the phone's own settings.
 11. **Test before the first real order:** lock the phone, send one test trip. It must ring within 15 seconds.
