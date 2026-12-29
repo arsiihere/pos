@@ -4,7 +4,7 @@ import { statementDoc, statementText, type StatementTextInput, type StatementTex
 
 const row = (kind: string, date: string, debt_minor: number, balance_minor: number, over: Partial<StatementTextRow> = {}): StatementTextRow => ({ kind, date, debt_minor, balance_minor, amount_minor: null, settle: null, source: null, reason: null, what: null, items: [], undoes: null, ...over });
 const S: StatementTextInput = {
-  supplier_name: 'Karim Traders', from: '2026-12-16', to: '2026-12-28', before_minor: -3_500, after_minor: 600,
+  today: '2026-12-28', supplier_name: 'Karim Traders', from: '2026-12-16', to: '2026-12-28', before_minor: -3_500, after_minor: 600,
   rows: [
     row('delivery', '2026-12-16', 14_000, 10_500, { amount_minor: 14_000, items: [{ name: 'Rice' }, { name: 'Sugar' }, { name: 'Rice' }] }),
     row('paid', '2026-12-18', -8_900, 1_600, { source: 'counter' }),
@@ -60,5 +60,15 @@ describe('[14 P-42] the statement in words', () => {
     expect(statementDoc(S, f('en'), 48, (t) => t).picture).toBeUndefined();
     expect(statementDoc(S, f('ur'), 48, (t) => t).picture).toBeDefined();
     expect(texts('ur')).toHaveLength(en.length);
+  });
+
+  it('[P7-22] a day of long ago stands with its year, on the line, in the period and on paper; one of last month never does', () => {
+    const old = { ...S, today: '2027-01-05', from: '2006-12-01', to: '2027-01-05', rows: [{ ...S.rows[0]!, date: '2006-12-30' }, { ...S.rows[0]!, date: '2026-12-30' }] };
+    const text = statementText(old, f('en')).split('\n');
+    expect(text[1]).toBe('1 Dec 2006 to 5 Jan');
+    expect(text[3]).toMatch(/^30 Dec 2006 /);
+    expect(text[4]).toMatch(/^30 Dec (?!2)/);
+    expect(statementText(old, f('ur'))).toContain('30 دسمبر 2006 ');
+    expect(statementDoc(old, f('en'), 48, (t) => t).blocks.some((b) => 'text' in b && b.text.startsWith('30 Dec 2006 '))).toBe(true);
   });
 });

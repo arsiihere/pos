@@ -29,8 +29,8 @@ const DAYS: Record<StatementLang, readonly string[]> = {
   en: ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'],
   ur: ['اتوار', 'پیر', 'منگل', 'بدھ', 'جمعرات', 'جمعہ', 'ہفتہ'],
 };
-/** "Tuesday 29 Dec" / "منگل 29 دسمبر" */
-export const orderDay = (date: string, lang: StatementLang): string => `${DAYS[lang][new Date(`${date}T00:00:00Z`).getUTCDay()]!} ${statementDay(date, lang)}`;
+/** never with a year: an order is of these days. "Tuesday 29 Dec" / "منگل 29 دسمبر" */
+export const orderDay = (date: string, lang: StatementLang): string => `${DAYS[lang][new Date(`${date}T00:00:00Z`).getUTCDay()]!} ${statementDay(date, lang, date)}`;
 
 const WORDS = {
   en: {

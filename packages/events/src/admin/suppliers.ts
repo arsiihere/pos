@@ -83,6 +83,8 @@ export const OwnerLoweredRow = z.object({
   date: z.string(),
   by_name: z.string().nullable(),
   note: z.string().nullable(),
+  /** taken back since */
+  undone: z.boolean(),
 });
 export type OwnerLoweredRow = z.infer<typeof OwnerLoweredRow>;
 export const OwnerLoweredResponse = z.object({ data: z.object({ today: z.string(), ...Freshness, rows: z.array(OwnerLoweredRow) }) });

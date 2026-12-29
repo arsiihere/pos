@@ -30,6 +30,7 @@ import { t } from '../../i18n';
 import { errorKey } from '../../i18n/en';
 import type { StaffApi } from '../staff/api';
 import { useShell } from '../staff/shell/hooks';
+import { named } from './format';
 
 // 14 v0.3 §6 and the commands of §3: the device's supplier calls, over the shell's fetch, session and envelope.
 
@@ -72,7 +73,11 @@ export function whyNot(e: HubError): string {
   if (e.kind === 'signed_out') return t('inventory.err.signed_out');
   if (e.code === 'PERMISSION_DENIED') return t('inventory.err.permission');
   if (e.code === 'VALIDATION_FAILED') return t('inventory.err.validation');
-  if (e.code === 'SHIFT_NOT_OPEN') return t('errors.SHIFT_NOT_OPEN.no_shift');
+  if (e.code === 'SHIFT_NOT_OPEN') {
+    if (e.details['reason'] !== 'drawer_of_other') return t('kh.err.no_shift');
+    const name = e.details['staff_name'];
+    return typeof name === 'string' ? t('kh.err.drawer_of').replace('{name}', named(name)) : t('kh.err.drawer_other');
+  }
   const key = errorKey(e.code);
   return key === 'errors.UNKNOWN' ? t('inventory.err.generic').replace('{code}', e.code) : t(key);
 }

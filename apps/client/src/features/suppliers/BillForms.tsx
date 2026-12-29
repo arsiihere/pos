@@ -6,6 +6,7 @@ import { amount as qtyWords, po } from '../purchase/words';
 import { useSend, type Send } from './api';
 import { AmountBox, boxOf, Choice, DateBox, Foot, Lock, minorOf, SupplierPicker, SureDialog, TextBox } from './forms';
 import { day, happened, named, rs } from './format';
+import { useOldDates } from './old-date';
 import { billName } from './PayForm';
 
 // 14 v0.3 P-13 – P-17, P-30 (pictures 37, 40, 43): the forms that write on a supplier's page and move no drawer.
@@ -31,6 +32,7 @@ const sameText = (s: Same): string => fill(t('kh.same.there'), { amount: rs(s.am
 export function AddBillForm({ list, supplier_id, today, on = today, onCancel, onDone }: FormProps & { list: readonly SupplierWire[]; /** null = picked here */ supplier_id: string | null }) {
   const send = useSend();
   const bad = useBad(send);
+  const old = useOldDates(send, today);
   const [f, setF] = useState({ supplier: supplier_id, what: '', amount: '', date: on });
   const [same, setSame] = useState<Same | null>(null);
   const set = (p: Partial<typeof f>) => (bad.clear(), setF({ ...f, ...p }));
@@ -40,6 +42,7 @@ export function AddBillForm({ list, supplier_id, today, on = today, onCancel, on
     if (f.what.trim() === '') return bad.wrong('what', t('kh.err.what'));
     if (amount === null || amount === 0) return bad.wrong('amount', t('kh.err.amount'));
     if (f.date === '' || f.date > today) return bad.wrong('date', t('kh.err.date'));
+    if (old.ask([{ name: 'date', date: f.date }], () => void save(sure))) return;
     const r = await send.run('AddSupplierBill', { supplier_id: f.supplier, date: f.date, amount_minor: amount, what: f.what.trim(), ...(sure ? { confirm_same: true } : {}) });
     if (r === null) return;
     if (r.ok) return onDone(fill(t('kh.bill.saved'), { amount: rs(amount) }));
@@ -61,6 +64,7 @@ export function AddBillForm({ list, supplier_id, today, on = today, onCancel, on
       </div>
       </Lock>
       <Foot send={send} label={t('kh.save')} onCancel={onCancel} onSend={() => void save()} />
+      {old.question}
       {same !== null && <SureDialog title={sameText(same)} text={t('kh.same.again')} no={t('kh.no')} yes={t('kh.same.yes')} send={send} onNo={() => setSame(null)} onYes={() => void save(true)} />}
     </section>
   );
@@ -157,6 +161,7 @@ const correctedText = (b: SupplierBillWire): string => fill(t('kh.reduce.correct
 export function OpeningForm({ data, today, onCancel, onDone }: FormProps & { data: SupplierStatementResponse }) {
   const send = useSend();
   const bad = useBad(send);
+  const old = useOldDates(send, today);
   const [bills, setBills] = useState([{ date: '', amount: '' }]);
   const [advance, setAdvance] = useState<string | null>(null);
   const put = (i: number, p: Partial<(typeof bills)[number]>) => (bad.clear(), setBills(bills.map((b, n) => (n === i ? { ...b, ...p } : b))));
@@ -168,6 +173,7 @@ export function OpeningForm({ data, today, onCancel, onDone }: FormProps & { dat
       if (b.date === '' || b.date > today) return bad.wrong(`date.${b.i}`, t('kh.err.date'));
     }
     if (typed.length === 0 && (money ?? 0) === 0) return bad.wrong(advance === null ? 'amount.0' : 'advance', t('kh.err.amount'));
+    if (old.ask(typed.map((b) => ({ name: `date.${b.i}`, date: b.date })), () => void save())) return;
     const r = await send.run('EnterOpeningBalance', { supplier_id: data.supplier.supplier_id, bills: typed.map((b) => ({ date: b.date, amount_minor: minorOf(b.amount)! })), ...((money ?? 0) > 0 ? { advance_minor: money! } : {}) });
     if (r?.ok === true) onDone(t('kh.opening.saved'));
   };
@@ -206,6 +212,7 @@ export function OpeningForm({ data, today, onCancel, onDone }: FormProps & { dat
       </div>
       </Lock>
       <Foot send={send} label={t('kh.save')} onCancel={onCancel} onSend={() => void save()} />
+      {old.question}
     </section>
   );
 }
@@ -216,6 +223,8 @@ export interface Moving {
   amount_minor: number | null;
   /** null = it has no supplier yet (P-18) */
   from: string | null;
+  /** the goods and who wrote it, for one without a supplier (P-18) */
+  goods?: string;
   /** already paid of it: that money stays with who got it */
   paid_minor?: number;
 }
@@ -243,6 +252,7 @@ export function MoveForm({ list, of, onCancel, onDone }: Omit<FormProps, 'today'
     <section className="kh-card kh-narrow" data-form="move">
       <Lock send={send}>
       <p>
+        {of.goods !== undefined && <>{of.goods}<br /></>}
         <b>{of.amount_minor === null ? fill(t('kh.move.of_to_follow'), { day: day(of.date) }) : fill(t('kh.reduce.option'), { what: t('kh.kind.delivery'), day: day(of.date), amount: rs(of.amount_minor) })}</b>
       </p>
       <SupplierPicker list={list} value={f.supplier} but={of.from} bad={bad.at === 'supplier'} onPick={(supplier) => set({ supplier })} />

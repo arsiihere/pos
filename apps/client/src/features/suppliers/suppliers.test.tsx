@@ -6,6 +6,8 @@ import { setLanguage } from '../../i18n';
 import type { Resolution } from '../staff/api';
 import { ALLOW, lost, ok, refused, setValue } from '../inventory/test-fixtures';
 import { ShellContext, type Shell } from '../staff/shell/hooks';
+import { fullDay } from './format';
+import { isOldDate } from './old-date';
 import { SuppliersScreen } from './SuppliersScreen';
 import { bill, fakeHub, line, owed, owedView, page, PERMS, supplierShell, TODAY, type FakeHub } from './test-fixtures';
 
@@ -14,10 +16,12 @@ import { bill, fakeHub, line, owed, owedView, page, PERMS, supplierShell, TODAY,
 let m: Mounted;
 let hub: FakeHub;
 beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'], now: new Date(2026, 11, 28, 14, 5) }); // a day of long ago has its year (P7-22)
   m = mount();
   window.location.hash = '#/suppliers';
 });
 afterEach(() => {
+  vi.useRealTimers();
   m.unmount();
   setLanguage('en');
   vi.restoreAllMocks();
@@ -60,6 +64,8 @@ const openPage = async (over = {}, perms = PERMS, h: Partial<FakeHub> = {}) => {
   await click($('[data-supplier="KT"]'));
 };
 
+const loose = (receipt_event_id: string, date: string, amount_minor: number | null, more = {}) => ({ receipt_event_id, date, amount_minor, goods: ['Salt'], typed: null, by_name: 'Hamza', recorded_at: Date.UTC(2026, 11, 27, 9), ...more });
+
 describe('the list (picture 35)', () => {
   it('whom we owe in the hub\'s order, what waits, who has money of ours, and the deliveries without a supplier', async () => {
     await open({
@@ -72,7 +78,7 @@ describe('the list (picture 35)', () => {
           owed('V', 'Ali', -5_000, { open_bills: 0, oldest_open: null }),
           owed('Z', 'Zaid', 0, { open_bills: 0, oldest_open: null, active: false }),
         ],
-        { no_supplier: [{ receipt_event_id: 'R1', date: TODAY, amount_minor: null }, { receipt_event_id: 'R2', date: TODAY, amount_minor: 50_000 }] },
+        { no_supplier: [loose('R1', TODAY, null), loose('R2', TODAY, 50_000)] },
       ),
     });
     expect(say('[data-total]')).toContain('Rs 385,000');
@@ -85,9 +91,13 @@ describe('the list (picture 35)', () => {
   });
 
   it('a delivery without a supplier: whose it is and how it is paid, both asked (P-17, P-18)', async () => {
-    await open({ owed: owedView([owed('KT', 'Karim', 0)], { no_supplier: [{ receipt_event_id: 'R1', date: '2026-12-27', amount_minor: 50_000 }] }) });
+    await open({ owed: owedView([owed('KT', 'Karim', 0)], { no_supplier: [loose('R1', '2026-12-27', 50_000, { goods: ['Salt', 'Milk'], typed: 'Rafiq' })] }) });
     await tap('Look');
+    // [P7-08] two of one day are told apart
+    expect(say('[data-loose]')).toContain('Delivery of 27 Dec: Salt, Milk');
+    expect(say('[data-loose]')).toMatch(/Rafiq, Hamza, \d+:\d\d [AP]M/);
     await tap('Pick the supplier');
+    expect(say('[data-form="move"]')).toContain('Salt, Milk, Rafiq, Hamza');
     await tap('Save');
     expect(say('[role="alert"]')).toContain('Pick the supplier.');
     await act(async () => $('[name="supplier"]')!.focus());
@@ -279,6 +289,53 @@ describe('Pay (picture 39)', () => {
   it('a card says everything that stands: waiting, late, an amount to follow', async () => {
     await open({ owed: owedView([owed('H', 'Haji', 42_000, { late_minor: 2_000_000, late_bills: 1, to_follow: 1, waiting: { alert_id: 'AL', amount_minor: 1, direction: 'out', requester_staff_id: 'S-BILAL', requester_name: 'Bilal' } })]) });
     expect(say('.kh-sup__s')).toBe('Waiting for approvalLate: Rs 20,0001 amount to follow');
+  });
+
+  it('[P-3, P7-07] a name that is there already: the way to it, also when it is not used now; a number alone is no name', async () => {
+    await open({ pages: { KT: two(), Z: two({ supplier: { supplier_id: 'Z', name: 'Zaid', cadence: null, late_after_days: null, active: false } }) }, answers: { AddSupplier: [refused(409, 'SUPPLIER_NAME_TAKEN', { supplier_id: 'Z', active: false }), refused(409, 'SUPPLIER_NAME_TAKEN', { supplier_id: 'KT', active: true })] } });
+    await click($('.kh-new'));
+    type('name', '0300 1234567');
+    await tap('Save');
+    expect(say('.inv-dlg')).toContain('Write a name, not only a number.');
+    expect(hub.sent).toHaveLength(0);
+    type('name', 'zaid');
+    await tap('Save');
+    expect(say('.inv-dlg')).toContain('zaid is not used now. Switch it on in the owner app.');
+    type('name', 'Karim Traders');
+    expect(say('.inv-dlg')).not.toContain('Open ');
+    await tap('Save');
+    await tap('Open Karim Traders');
+    expect($('.inv-dlg')).toBeNull();
+    expect(say('h1')).toBe('Karim Traders');
+  });
+
+  it('[P7-15] the drawer is with somebody else: said with the name', async () => {
+    await openPage({}, PERMS, { answers: { PaySupplierFromCounter: [refused(409, 'SHIFT_NOT_OPEN', { reason: 'drawer_of_other', staff_name: 'Usman' }), refused(409, 'SHIFT_NOT_OPEN', { reason: 'no_shift' })] } });
+    await tap('Pay');
+    type('amount', '1000');
+    await tap('Pay', '[data-form]');
+    expect(say('[role="alert"]')).toContain('This drawer is with Usman.');
+    await tap('Pay', '[data-form]');
+    expect(say('[role="alert"]')).toContain('Open your shift first.');
+  });
+
+  it('[P7-06] the question about too much does not carry the words of the tap before', async () => {
+    await openPage({ balance_minor: 500_000 }, PERMS, { answers: { PaySupplierFromCounter: [refused(409, 'SUPPLIER_CHANGED', {})] } });
+    await tap('Pay');
+    type('amount', '5000');
+    hub.pages['KT'] = two({ seen_seq: 41, balance_minor: 450_000 });
+    await tap('Pay', '[data-form]');
+    expect(say('[data-form]')).toContain('Something new was written');
+    await tap('Pay', '[data-form]');
+    expect(say('.dlg, .inv-dlg')).toContain('500 more');
+    expect(say()).not.toContain('Something new was written');
+  });
+
+  it('[P7-10] a delivery that left the page says where it is now', async () => {
+    await openPage({ rows: [line('m1', '2026-12-20', 'moved_out', -1_910_000, { moved_to: 'City Wholesale', items: [{ name: 'Milk', unit_name: 'l', qty_num: 100, qty_den: 1 }], note: 'it was theirs' })] });
+    await click($('[data-line] button'));
+    expect(say('[data-line-detail]')).toContain('SupplierNow with City Wholesale');
+    expect(say('[data-line-detail]')).toContain('Milk');
   });
 
   it('[P-19] a supplier not used now, by name: said, never offered as new', async () => {
@@ -493,6 +550,102 @@ describe('a bill, the opening balance, a move, an undo (pictures 37, 43)', () =>
     await tap('Yes, it is another bill');
     expect(last().payload).toMatchObject({ confirm_same: true, what: 'Gas', amount_minor: 8_000_000, date: TODAY });
     expect(hub.sent[1]!.id).not.toBe(hub.sent[0]!.id);
+  });
+
+  // the fixtures' today is 2026-12-28
+  const oldBill = async (date: string, h: Partial<FakeHub> = {}) => {
+    await openPage({}, PERMS, h);
+    await tap('Add a bill');
+    type('what', 'Gas');
+    type('amount', '80000');
+    type('date', date);
+    await tap('Save');
+  };
+
+  it('[P-47, D-10] a bill of more than a year ago is asked about once, with its year; Yes sends it once', async () => {
+    await oldBill('2006-12-29');
+    expect(say('.inv-dlg')).toContain('29 December 2006, sure?');
+    expect(hub.sent).toHaveLength(0);
+    const yes = button('Yes, save', '.inv-dlg')!;
+    await act(async () => {
+      yes.click();
+      yes.click();
+    });
+    await flush(8);
+    expect(hub.sent.map((x) => x.payload)).toEqual([{ supplier_id: 'KT', date: '2006-12-29', amount_minor: 8_000_000, what: 'Gas' }]);
+    expect(say()).toContain('Bill of Rs 80,000 saved.');
+  });
+
+  it('[P-47] the same day of last year is not asked about, the day before it is', async () => {
+    await oldBill('2025-12-28');
+    expect(hub.sent).toHaveLength(1);
+    expect([isOldDate('2025-12-28', TODAY), isOldDate('2025-12-27', TODAY)]).toEqual([false, true]);
+    // a leap day: 29 Feb counts as 28 Feb, and a year with one has 366 days
+    expect([isOldDate('2027-02-28', '2028-02-29'), isOldDate('2027-02-27', '2028-02-29')]).toEqual([false, true]);
+    expect([isOldDate('2028-03-01', '2029-03-01'), isOldDate('2028-02-29', '2029-03-01'), isOldDate('2027-03-01', '2028-03-01'), isOldDate('2027-02-28', '2028-03-01')]).toEqual([false, true, false, true]);
+  });
+
+  it('[P-47] "Change the date" keeps what was typed and goes back to the date; another old date is asked about again', async () => {
+    await oldBill('2006-12-20');
+    await tap('Change the date', '.inv-dlg');
+    await act(async () => void (await new Promise((r) => setTimeout(r, 20))));
+    expect($('.inv-dlg')).toBeNull();
+    expect(document.activeElement?.getAttribute('name')).toBe('date');
+    expect(['what', 'amount', 'date'].map((n) => ($(`[name="${n}"]`) as HTMLInputElement).value)).toEqual(['Gas', '80,000', '2006-12-20']);
+    type('date', '2016-12-20');
+    await tap('Save');
+    expect(say('.inv-dlg')).toContain('20 December 2016, sure?');
+    expect(hub.sent).toHaveLength(0);
+    await tap('Change the date', '.inv-dlg');
+    type('date', '2026-12-20');
+    await tap('Save');
+    expect(last().payload).toMatchObject({ date: '2026-12-20' });
+  });
+
+  it('[P-47] it comes before the hub asks about the same bill; neither that nor a lost answer asks about the date again', async () => {
+    await oldBill('2006-12-18', { answers: { AddSupplierBill: [lost, refused(409, 'SUPPLIER_BILL_SAME', { bill_id: 'X', date: '2006-12-18', amount_minor: 8_000_000 })] } });
+    await tap('Yes, save', '.inv-dlg');
+    expect(hub.sent).toHaveLength(1);
+    await tap('Save', '[data-form]');
+    expect(hub.sent, 'the retry').toHaveLength(2);
+    expect(say('.inv-dlg')).toContain('Already there: Rs 80,000 on 18 Dec 2006.');
+    await tap('Yes, it is another bill', '.inv-dlg');
+    expect(last().payload).toMatchObject({ confirm_same: true, date: '2006-12-18' });
+  });
+
+  it('[P-47] older bills: one question names each old date; Urdu says it in Urdu', async () => {
+    await openPage({ opening_entered: false });
+    await tap('More');
+    await tap('Opening balance');
+    for (const [i, date] of ['2006-12-10', '2019-03-03', '2026-11-05'].entries()) {
+      if (i > 0) await tap('+ One more bill');
+      type(`date.${i}`, date);
+      type(`amount.${i}`, '500');
+    }
+    await tap('Save', '[data-form]');
+    expect(say('.inv-dlg')).toContain('10 December 2006, 3 March 2019, sure?');
+    expect(say('.inv-dlg')).not.toContain('November');
+    await tap('Yes, save', '.inv-dlg');
+    expect(hub.sent).toHaveLength(1);
+    setLanguage('ur');
+    expect(fullDay('2006-12-29').replace(/[\u2066-\u2069]/g, '').replace(/\u00a0/g, ' ')).toBe('29 دسمبر 2006');
+    setLanguage('en');
+  });
+
+  it('[P-47] a payment by bank: the date first, then "more than we owe"; the counter has no date', async () => {
+    await openPage({ balance_minor: 500_000 });
+    await tap('Pay');
+    await click($('[name="source"][value="bank"]'));
+    type('amount', '6000');
+    type('reference', 'TT-1');
+    type('paid_on', '2025-12-27');
+    await tap('Pay', '[data-form]');
+    expect(say('.inv-dlg')).toContain('27 December 2025, sure?');
+    await tap('Yes, save', '.inv-dlg');
+    expect(say('.inv-dlg')).toContain('1,000 more');
+    expect(hub.sent).toHaveLength(0);
+    await click([...document.querySelectorAll('.inv-dlg button')].at(-1) ?? null);
+    expect(hub.sent.map((x) => x.payload)).toEqual([expect.objectContaining({ paid_on: '2025-12-27', source: 'bank', confirm_advance: true })]);
   });
 
   it('the opening balance: older bills and an advance; what is already here is named, a bill to follow by its words (P-13, P-14)', async () => {
