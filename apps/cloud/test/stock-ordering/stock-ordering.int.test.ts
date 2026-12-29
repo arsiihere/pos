@@ -45,7 +45,7 @@ describe('[15 v0.3 O-1, O-3] limits, safety and suppliers of an item', () => {
     expect(r.statusCode, r.body).toBe(200);
     return r.json().data.ordering;
   };
-  const NONE = { stock_unit: 'g', min_qty: null, max_qty: null, safety_bp: null, suppliers: [] as object[] };
+  const NONE = { stock_unit: 'g', min_qty: null, max_qty: null, safety_bp: null, keep_days: null, suppliers: [] as object[] };
   const put = async (changes: object, branch?: string, item?: string, version?: string, as = owner(fx.f)) =>
     cloud.app.inject({ method: 'PUT', url: url(branch, item), headers: as.headers, payload: { ...NONE, expected_version: version ?? (await read(branch, item)).version, ...changes } });
   const saved = async (changes: object, branch?: string): Promise<StockOrderingWire> => {
@@ -78,7 +78,7 @@ describe('[15 v0.3 O-1, O-3] limits, safety and suppliers of an item', () => {
   it('nothing set: every number is null, not 0, and the safety is the preset', async () => {
     const name = await supplier('Karim Meat');
     expect(await read()).toEqual({
-      stock_item_id: beef, branch_id: here, stock_unit: 'g', typed_unit: null, unit_changed: false, min_qty: null, max_qty: null, safety_bp: null,
+      stock_item_id: beef, branch_id: here, stock_unit: 'g', typed_unit: null, unit_changed: false, min_qty: null, max_qty: null, safety_bp: null, keep_days: null,
       suppliers: [], not_listed: [{ supplier_id: name, name: 'Karim Meat', brought: false, last_rate: null }], version: expect.any(String),
     });
   });
@@ -228,6 +228,55 @@ describe('[15 v0.3 O-1, O-3] limits, safety and suppliers of an item', () => {
     expect((await snapshot()).ordering).toEqual({ items: [{ stock_item_id: beef, stock_unit: 'g', min_qty: 5_000, max_qty: 20_000, suppliers: [{ supplier_id: a, pack_qty: 5_000, lead_days: 1 }] }] });
     expect(code(await put({ min_qty: 5_000, max_qty: 20_000 })).code).toBe('CONFIG_STALE');
     expect(await saved({ stock_unit: 'piece', min_qty: 5, max_qty: 20, suppliers: [{ supplier_id: a }] })).toMatchObject({ typed_unit: 'piece', unit_changed: false, max_qty: 20 });
+  });
+
+  // ------------------------------------------------------------------------------------------ "Enough for how many days?"
+
+  it('[15 v0.4 O-45, T-27] 1 to 90 days or none: alone in a row, in the version and the audit; cleared, the row is gone', async () => {
+    for (const keep_days of [0, 91, 1.5, '3']) expect([(await put({ keep_days })).statusCode, keep_days]).toEqual([400, keep_days]);
+    const { keep_days: _, ...old } = NONE;
+    // a page of before that does not know the field must not wipe it
+    expect((await cloud.app.inject({ method: 'PUT', url: url(), headers: owner(fx.f).headers, payload: { ...old, expected_version: (await read()).version } })).statusCode).toBe(400);
+    const before = await read();
+    const three = await saved({ keep_days: 3 });
+    expect(three).toMatchObject({ keep_days: 3, min_qty: null, max_qty: null, safety_bp: null, suppliers: [], unit_changed: false });
+    expect(code(await put({ keep_days: 4 }, here, beef, before.version))).toMatchObject({ code: 'CONFIG_STALE', details: { entity: 'stock_item_ordering', id: beef } });
+    expect((await saved({ keep_days: 90 })).version).not.toBe(three.version);
+    expect((await saved({ keep_days: 1 })).keep_days).toBe(1);
+    expect((await read(there)).keep_days).toBeNull();
+    expect(await saved({})).toMatchObject({ keep_days: null, typed_unit: null });
+    expect((await audits()).map((a) => [a.action, a.before?.keep_days ?? null, a.after?.keep_days ?? null])).toEqual([['branch_set', null, 3], ['branch_set', 3, 90], ['branch_set', 90, 1], ['branch_removed', 1, null]]);
+    expect((await cloud.pool.query('SELECT 1 FROM stock_item_ordering WHERE tenant_id = $1', [fx.f.tenantId])).rowCount).toBe(0);
+  });
+
+  it('[15 v0.4 §5, C-2, T-27] the hub does not get it: the snapshot is byte for byte the same; only the version moves', async () => {
+    const whole = async () => JSON.stringify((await snapshot()).whole);
+    const [bare, v] = [await whole(), (await versions())[here]!];
+    await saved({ keep_days: 3 });
+    expect(await whole()).toBe(bare);
+    expect((await versions())[here]).toBe(v + 1);
+    const a = await supplier('Azam Store');
+    for (const more of [{ min_qty: 5_000, max_qty: 20_000 }, { safety_bp: 0 }, { suppliers: [{ supplier_id: a }] }]) {
+      await saved(more);
+      const without = await whole();
+      expect(without).toContain(beef);
+      expect(JSON.parse(without).ordering.items).toHaveLength(1);
+      await saved({ ...more, keep_days: 3 });
+      expect(await whole()).toBe(without);
+    }
+  });
+
+  it('[15 v0.4 §5] the days say nothing about a unit: they survive its change, and alone they ask nothing again', async () => {
+    await saved({ keep_days: 3 });
+    await cloud.pool.query(`UPDATE stock_items SET stock_unit = 'piece' WHERE stock_item_id = $1`, [beef]);
+    expect(await read()).toMatchObject({ keep_days: 3, unit_changed: false, typed_unit: 'g' });
+    await cloud.pool.query(`UPDATE stock_items SET stock_unit = 'g' WHERE stock_item_id = $1`, [beef]);
+    for (const more of [{ min_qty: 5, max_qty: 20 }, { safety_bp: 0 }, { suppliers: [{ supplier_id: await supplier('Azam Store') }] }]) {
+      await saved({ ...more, keep_days: 3 });
+      await cloud.pool.query(`UPDATE stock_items SET stock_unit = 'piece' WHERE stock_item_id = $1`, [beef]);
+      expect(await read()).toMatchObject({ keep_days: 3, unit_changed: true });
+      await cloud.pool.query(`UPDATE stock_items SET stock_unit = 'g' WHERE stock_item_id = $1`, [beef]);
+    }
   });
 
   // ------------------------------------------------------------------------------------------ the snapshot and the statements

@@ -12,10 +12,13 @@ export const ORDERING_LEAD_DAYS_PRESET = 1;
 export const ORDERING_SAFETY_BP_MAX = 5_000;
 /** O-3: what an item without its own `safety_bp` gets */
 export const ORDERING_SAFETY_BP_PRESET = 1_000;
+/** 15 v0.4 O-45 */
+export const ORDERING_KEEP_DAYS_MAX = 90;
 
 const MinQty = z.number().int().min(0).max(ORDERING_QTY_MAX).nullable();
 const Qty = z.number().int().min(1).max(ORDERING_QTY_MAX).nullable();
 const SafetyBp = z.number().int().min(0).max(ORDERING_SAFETY_BP_MAX).nullable();
+const KeepDays = z.number().int().min(1).max(ORDERING_KEEP_DAYS_MAX).nullable();
 const LeadDays = z.number().int().min(0).max(ORDERING_LEAD_DAYS_MAX);
 
 export const PutStockOrderingBody = z
@@ -26,6 +29,8 @@ export const PutStockOrderingBody = z
     min_qty: MinQty,
     max_qty: Qty,
     safety_bp: SafetyBp,
+    /** ⚠️ 15 v0.4 O-45: "Enough for how many days?"; only for "Money in stock", the hub never gets it */
+    keep_days: KeepDays,
     /** the first choice first */
     suppliers: z
       .array(z.object({ supplier_id: z.string().min(1).max(64), pack_qty: Qty.default(null), lead_days: LeadDays.default(ORDERING_LEAD_DAYS_PRESET) }).strict())
@@ -49,12 +54,14 @@ export const StockOrderingWire = z.object({
   stock_unit: Unit,
   /** the unit the stored numbers were typed in; null = nothing is stored */
   typed_unit: Unit.nullable(),
-  /** typed in another unit than the item has now: the hub ignores the row, "Enter the limits again" */
+  /** limits, a safety or packs typed in another unit than the item has now: the hub ignores the row, "Enter the limits again" */
   unit_changed: z.boolean(),
   min_qty: MinQty,
   max_qty: Qty,
   /** null = the preset */
   safety_bp: SafetyBp,
+  /** null = not set */
+  keep_days: KeepDays,
   suppliers: z.array(
     z.object({
       supplier_id: z.string(),

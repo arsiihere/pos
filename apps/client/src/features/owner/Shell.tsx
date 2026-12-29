@@ -67,6 +67,7 @@ export function Shell({
     // ⚠️ 08 v1.4.9 E6-15: no number here (it would need a read on every page)
     { href: '#/delivery-prices', icon: 'pot', label: t('dp.title'), current: route === '/delivery-prices', group: menu },
     { href: '#/stock-shortage', icon: 'clipboard', label: t('ss.title'), current: route === '/stock-shortage', group: menu }, // ⚠️ 16 v0.2 K-8
+    { href: '#/stock-money', icon: 'archive', label: t('sm.title'), current: route === '/stock-money', group: menu }, // ⚠️ 15 v0.4 O-47
     // 08b §8.1: Recipes (plate cost and coverage)
     { href: '#/recipes', icon: 'box', label: t('owner.nav.recipes'), current: route.startsWith('/recipes'), group: menu },
     {

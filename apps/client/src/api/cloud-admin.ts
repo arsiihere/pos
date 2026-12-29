@@ -36,6 +36,7 @@ import type {
   CreateDealRequest,
   DealBranchWire,
   DeliveryPricesData,
+  StockMoneyData,
   StockShortageData,
   KeepDeliveryPriceBody,
   DealWire,
@@ -629,6 +630,7 @@ export function createCloudAdmin(options: CloudAdminOptions) {
     createItemPrice: (stockItemId: string, body: CreateItemPriceRequest, key: string) =>
       call<ItemPriceCreated>('POST', `/v1/admin/stock-items/${id(stockItemId)}/prices`, body, key),
     // ⚠️ 08 v1.4.9 §3.7: a branch's delivery rates against the set prices, and "Keep my price" (the same PUT twice is the same answer)
+    getStockMoney: (branchId: string) => call<StockMoneyData>('GET', `/v1/admin/stock-money${queryString({ branch_id: branchId })}`), // 15 v0.4 O-47
     getStockShortage: (branchId: string) => call<StockShortageData>('GET', `/v1/admin/stock-shortage${queryString({ branch_id: branchId })}`), // 16 v0.2 K-9
     getDeliveryPrices: (branchId: string) => call<DeliveryPricesData>('GET', `/v1/admin/delivery-prices${queryString({ branch_id: branchId })}`),
     keepDeliveryPrice: (body: KeepDeliveryPriceBody) => call<{ branch_id: string; stock_item_id: string }>('PUT', '/v1/admin/delivery-prices/keep', body),
