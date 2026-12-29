@@ -18,6 +18,8 @@ Method: `docs/plans/02q-loop.md`. The lead writes this file until `READY FOR QA`
 
 ## QA kit (the fixer writes this part)
 
+**KIT READY, Phase 2, 29 Dec 2026, 08:15. Tested commit: `c53f5c72b893`.** Decisions: none yet. New in the kit: six guest phones (each its own address at the door), the page Cards, `table_qr` added to the snapshot on its way into the hub, the clock that moves while hub and cloud run. Tried by the fixer in a browser: scan, name, "Are you together?", one cart on two phones, a cut phone and its return, a lost answer counted once, a wrong and a replaced card, phone ordering off and on, the end by time after 30 minutes, hub stop and start, "Same guests?" on the tablet. No Phase 2 bug yet.
+
 **KIT READY, Phase 1, 29 Dec 2026. Tested commit: `69c3a1c466c6`** since 29 Dec 2026, 05:43 (before it `d9140cf08e6b`, `53055fdde0e4`, `05a17d55a6d6`, `11ff8bc0126e`; later commits are docs only until the next RESTART READY). Decisions: none yet.
 
 **QA CLEAN, Phase 1, 29 Dec 2026, 06:45, commit `69c3a1c466c6`.** The last round (1, 2, 4, 8 to 19) is OK on this commit, no new blocker or major. No class B question came up, so there is no Decision. What the lead should know before the merge:
