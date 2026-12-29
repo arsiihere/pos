@@ -59,7 +59,7 @@ export function versionsOf(db: Database.Database, order_id: string): Array<{ seq
   return rows.map((r) => ({ seq: r.seq, at: r.recorded_at, actor_id: r.actor_id, payload: JSON.parse(r.payload) as PurchaseOrderSentPayload }));
 }
 
-const DELIVERIES = `SELECT f.receipt_event_id AS event_id, f.order_line_id, f.qty, m.line_no, m.stock_item_id, m.stock_unit, m.qty_stock_units AS came,
+const DELIVERIES = `SELECT f.receipt_event_id AS event_id, f.order_line_id, f.qty, m.stock_item_id, m.stock_unit, m.qty_stock_units AS came,
        COALESCE(m.charged_qty, m.qty_stock_units) AS charged, m.price_total_minor, m.business_date, e.recorded_at AS at, e.actor_id, e.payload
   FROM purchase_fills f JOIN inventory_moves m ON m.event_id = f.receipt_event_id AND m.line_no = f.line_no JOIN events e ON e.event_id = f.receipt_event_id
  WHERE f.order_id = ? AND f.undone = 0 ORDER BY e.seq, m.line_no`;
@@ -67,9 +67,9 @@ type Delivery = PurchaseOrderResponse['deliveries'][number];
 
 /** O-19, O-21: what stands for an order, with the amounts as they are now. 1 statement. */
 export function deliveriesOf(db: Database.Database, order_id: string): Array<Omit<Delivery, 'by_name'> & { actor_id: string | null }> {
-  const rows = db.prepare(DELIVERIES).all(order_id) as Array<Omit<Delivery['lines'][number], 'name'> & { event_id: string; line_no: number; business_date: string; at: number; actor_id: string | null; payload: string }>;
+  const rows = db.prepare(DELIVERIES).all(order_id) as Array<Omit<Delivery['lines'][number], 'name'> & { event_id: string; business_date: string; at: number; actor_id: string | null; payload: string }>;
   const out = new Map<string, Omit<Delivery, 'by_name'> & { actor_id: string | null }>();
-  for (const { event_id, line_no: _, business_date, at, actor_id, payload, ...l } of rows) {
+  for (const { event_id, business_date, at, actor_id, payload, ...l } of rows) {
     if (!out.has(event_id)) {
       const refused = ((JSON.parse(payload) as GoodsReceivedPayload).refused ?? []).map((r) => ({ stock_item_id: r.stock_item_id, stock_unit: r.stock_unit, qty: r.qty_stock_units, charged: r.charged }));
       out.set(event_id, { event_id, business_date, at, actor_id, lines: [], refused });
