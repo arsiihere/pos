@@ -107,8 +107,8 @@ describe('[12r DP-12, R9b] who carries it', () => {
     const [w, c] = [await ticked(), await ticked({ mode_id: CARD })];
     const list = (await d.h.query(d.h.who(MANAGER), 'to-verify', {})).body.data as { payments: Array<Record<string, unknown>> };
     expect(list.payments.map((x) => [x['payment_id'], x['mode_id'], x['door']])).toEqual([
-      [w.payment_id, JC, { door_payment_id: w.id, order_id: w.order_id, rider_staff_id: OWAIS, rider_name: 'Owais', seen_minor: w.due, has_photo: false, charge: null }],
-      [c.payment_id, CARD, { door_payment_id: c.id, order_id: c.order_id, rider_staff_id: OWAIS, rider_name: 'Owais', seen_minor: c.due, has_photo: false, charge: null }],
+      [w.payment_id, JC, { door_payment_id: w.id, order_id: w.order_id, rider_staff_id: OWAIS, rider_name: 'Owais', seen_minor: w.due, has_photo: false, charge: null, rider_owes_minor: w.cash }],
+      [c.payment_id, CARD, { door_payment_id: c.id, order_id: c.order_id, rider_staff_id: OWAIS, rider_name: 'Owais', seen_minor: c.due, has_photo: false, charge: null, rider_owes_minor: c.cash }],
     ]);
     const before = eventsNow();
     expect((await lost(w.payment_id)).error?.code).toBe('VALIDATION_FAILED');

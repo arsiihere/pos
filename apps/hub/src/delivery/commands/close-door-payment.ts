@@ -50,6 +50,8 @@ type CloseResult =
       already_asked?: true;
       to?: 'customer' | 'rider' | null;
       cash_minor?: number;
+      /** the rider it goes to, or would go to: not always the one who recorded the payment (row 8) */
+      rider_name?: string;
       /** the manager will say whose the cash was: what each answer pays */
       ask_whose?: boolean;
       customer_minor?: number;
@@ -144,6 +146,7 @@ export const CloseDoorPayment = defineCommand({
         pending: { alert_id: raised.alert_id },
         to: plan.to,
         cash_minor: plan.cash_minor,
+        ...(who === undefined ? {} : { rider_name: who }),
         ...(plan.ask_whose ? { ask_whose: true, customer_minor: plan.customer_minor, rider_minor: plan.rider_minor } : {}),
         ...(older ? { card_code_used_before: true as const } : {}),
       },
