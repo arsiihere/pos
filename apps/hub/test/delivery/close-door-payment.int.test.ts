@@ -196,6 +196,35 @@ describe('[12r R8] the customer\'s money: rows 2, 4, 7', () => {
     }
   });
 
+  it('P-20: the counted one is charged to its rider, and this money is of another trip: the manager says whose the cash was; "the customer\'s" → what was seen, and the debt stands; "the rider\'s own" → refused', async () => {
+    const a = await d.out();
+    const ids = [ulid(), ulid()];
+    const [jc, cash] = [d.price(a.order_id, JC), d.price(a.order_id, 'cash')];
+    ok(await d.tap(a, { id: ids[0]! }));
+    ok(await d.back(a));
+    const trip_id = await d.go([a.order_id], BILAL);
+    ok(await d.tap({ order_id: a.order_id, trip_id }, { id: ids[1]!, who: d.phone(BILAL) }));
+    ok(await d.settle([a.order_id], 0, { door_paid: [{ order_id: a.order_id, mode_id: JC, reference: 'FALSE1', door_payment_id: ids[1] }], door_payments_seen: ids }, { rider: BILAL }));
+    const payment_id = d.door(ids[1]!)!['payment_id'];
+    const verify = (charge: string) => d.h.call(d.h.who(MANAGER), 'VerifyPayment', { payment_id, outcome: 'not_received', reason_code: 'other', note: 'x', charge });
+    const found = { reference: ref(), seen_minor: jc - 500 };
+    for (const charge of ['cashier', 'restaurant']) {
+      ok(await verify(charge));
+      expect(code(await d.ask({ door_payment_id: ids[0]! }, found))).toMatchObject({ code: 'DELIVERY_STATE_CHANGED', reason: 'payment_not_received' });
+    }
+    ok(await verify('rider'));
+    // the settled trip's own payment: correct that one, never a question (nobody recorded a second one there)
+    const asked = ok(await d.ask({ door_payment_id: ids[0]! }, found));
+    expect(asked.result).toMatchObject({ ask_whose: true, to: null, customer_minor: jc - 500, rider_minor: 0 });
+    const { alert_id } = (asked.result as { pending: { alert_id: string } }).pending;
+    expect(code(await d.answer(alert_id, { whose: 'rider' }))).toMatchObject({ code: 'DELIVERY_STATE_CHANGED', reason: 'payment_not_received' });
+    const before = d.expected();
+    ok(await d.answer(alert_id, { whose: 'customer' }));
+    expect(d.expected()).toBe(before - (jc - 500));
+    expect(d.door(ids[0]!)).toMatchObject({ state: 'closed', to_customer_minor: jc - 500, to_rider_minor: 0 });
+    expect(debts()).toEqual([{ kind: 'door_payment', amount_minor: cash, repaid_minor: 0, written_off_minor: 0, covered_minor: 0 }]);
+  });
+
   it('row 7: the counted one was marked not received → correct that one first', async () => {
     const a = await d.out();
     const ids = [ulid(), ulid()];
@@ -280,6 +309,14 @@ describe('[12r R8] rows 8 and 9: the manager says whose the cash was (K-2)', () 
     expect(ok(await d.ask({ door_payment_id: a.id }, { reference: ref(), seen_minor: a.jc })).result).toEqual({ changed: false });
     await payAtDesk(a.order_id, bill_id, CARD);
     expect(await d.giveBack({ door_payment_id: a.id }, { reference: ref(), seen_minor: a.jc })).toMatchObject({ to: 'customer', cash_minor: a.jc });
+
+    // an add-on paid in cash on a bill of its own pays nothing of this one: still nothing to give back
+    const c = await ticked();
+    await takeOff(c.order_id);
+    d.db().prepare("INSERT INTO delivery_bills (bill_id, bill_key) VALUES ('OTHER', ?)").run(`delivery:${c.order_id}`);
+    d.db().prepare("INSERT INTO bill_payments (payment_id, bill_id, split_no, mode_id, payment_class, direction, amount_minor, taken_by_staff_id, shift_id, added_at) VALUES ('PX', 'OTHER', 1, 'cash', 'cash', 'in', 500, 'S', 'S', 1)").run();
+    expect(ok(await d.ask({ door_payment_id: c.id }, { reference: ref(), seen_minor: c.jc })).result).toEqual({ changed: false });
+    d.db().exec("DELETE FROM delivery_bills WHERE bill_id = 'OTHER'; DELETE FROM bill_payments WHERE payment_id = 'PX'");
 
     for (const whose of ['rider', 'customer'] as const) {
       const b = await ticked();
@@ -432,6 +469,15 @@ describe('[12r R8] the request', () => {
     // the obsolete request's number is free
     expect(await d.giveBack({ door_payment_id: a.id }, { reference: 'Q1', seen_minor: a.jc }, { who: d.counter(ALI) })).toMatchObject({ cash_minor: a.cash });
     expect(d.expected(ALI)).toBe(-a.cash - b.cash);
+  });
+
+  it('the drawer that would pay is closed: refused, whatever left the request open', async () => {
+    const a = await booked();
+    const alert_id = await d.askId({ door_payment_id: a.id }, { reference: ref(), seen_minor: a.jc });
+    d.db().prepare("UPDATE shifts SET state = 'closed'").run();
+    expect(code(await d.answer(alert_id))).toMatchObject({ code: 'SHIFT_NOT_OPEN' });
+    d.db().prepare("UPDATE shifts SET state = 'open'").run();
+    ok(await d.answer(alert_id));
   });
 
   it('the manager who rode the other trip may not approve it either', async () => {

@@ -59,6 +59,8 @@ interface LivePayment {
   cash: 0 | 1;
   minor: number;
   outcome: 'verified' | 'flagged' | 'not_received' | null;
+  /** who carries one that never came (DP-12) */
+  charge: 'cashier' | 'rider' | 'restaurant' | null;
   verify: string | null;
 }
 interface DoorRow {
@@ -67,6 +69,8 @@ interface DoorRow {
   settled_via: string | null;
   token: number | null;
   business_date: string;
+  /** the trip of its last outcome */
+  key_trip: string | null;
   trip_id: string | null;
   trip_rider: string | null;
   other_id: string | null;
@@ -94,14 +98,14 @@ interface DoorRow {
 }
 
 // the live `in` payments of a delivery's bills, with the manager's answer
-const PAYMENTS = `(SELECT json_group_array(json_object('id', p.payment_id, 'bill', p.bill_id, 'cash', p.payment_class = 'cash', 'minor', p.amount_minor, 'outcome', v.outcome, 'verify', p.verify_state))
+const PAYMENTS = `(SELECT json_group_array(json_object('id', p.payment_id, 'bill', p.bill_id, 'cash', p.payment_class = 'cash', 'minor', p.amount_minor, 'outcome', v.outcome, 'charge', v.charge, 'verify', p.verify_state))
     FROM delivery_bills b JOIN bill_payments p ON p.bill_id = b.bill_id LEFT JOIN payment_verifications v ON v.payment_id = p.payment_id
    WHERE b.bill_key = k.bill_key AND p.direction = 'in' AND p.removed_at IS NULL) AS payments_json`;
 
 // 1: the delivery, the payment (or the trip nobody recorded one for), how its last rider settle booked it, that settle's short
 // with its debt, and what pays the bill now
 const DOOR = `
-SELECT k.root_order_id, k.state, k.settled_via, o.token, o.business_date,
+SELECT k.root_order_id, k.state, k.trip_id AS key_trip, k.settled_via, o.token, o.business_date,
   t.trip_id, t.rider_staff_id AS trip_rider,
   (SELECT x.door_payment_id FROM delivery_door_payments x WHERE x.bill_key = k.bill_key AND x.trip_id = @trip_id) AS other_id,
   d.door_payment_id AS row_id, d.state AS row_state, d.mode_id AS row_mode, d.seen_minor AS row_seen, COALESCE(d.owed_minor, 0) AS owed_minor, d.payment_id, COALESCE(d.to_customer_minor, 0) AS to_customer_minor,
@@ -131,7 +135,7 @@ function coverOf(r: DoorRow, live: readonly LivePayment[]): { cover: DoorCover; 
   if (booked !== undefined) return booked.cash === 1 ? { cover: 'rider_cash', cash_minor: booked.minor } : { cover: 'other', cash_minor: 0 };
   // the settle's payment was taken off its bill: cash on that bill took its place, and nobody but the manager knows whose.
   // An order no settle booked was paid at the counter or before dispatch: row 4
-  const instead = r.settle_payment === null ? [] : live.filter((p) => p.cash === 1 && p.bill === r.settle_bill);
+  const instead = r.settle_payment === null ? [] : live.filter((p) => p.cash === 1);
   return instead.length === 0 ? { cover: 'other', cash_minor: 0 } : { cover: 'desk_cash', cash_minor: instead.reduce((a, p) => a + p.minor, 0) };
 }
 
@@ -157,10 +161,14 @@ function planDoor(db: Database.Database, t: Extract<ReturnTarget, { door_payment
   const seen_minor = known ? r.row_seen! : found.seen_minor;
   if (mode_id === undefined || seen_minor === undefined) throw new DomainError('VALIDATION_FAILED', { issues: [{ path: mode_id === undefined ? 'mode_id' : 'seen_minor', message: 'required: what was found in the account' }] });
 
-  const payments = JSON.parse(r.payments_json) as LivePayment[];
+  // what pays the order: once a rider's settle booked it, only the bill of that settle (an add-on may have a bill of its own)
+  const payments = (JSON.parse(r.payments_json) as LivePayment[]).filter((p) => r.settle_bill === null || p.bill === r.settle_bill);
   const live = payments.filter((p) => p.outcome !== 'not_received');
-  // row 7: the counted one was marked not received — correct that first (DP-12b), else the order is paid by nothing
-  if (!known && r.state === 'settled' && payments.length > 0 && live.length === 0) throw changed(r.state, 'payment_not_received');
+  // row 7: the counted one never came, so nothing pays the order: correct that one first (DP-12b, `found`). P-20: unless the
+  // settled trip's rider carries it and this money is of another trip. His debt is then the cash he took at the door, if he
+  // took it: the manager is asked. "The customer's" = he did, and the customer paid twice; "the rider's own" = he took none
+  const allFalse = !known && r.state === 'settled' && payments.length > 0 && live.length === 0;
+  if (allFalse && (r.trip_id === r.key_trip || payments.some((p) => p.charge !== 'rider') || whose === 'rider')) throw changed(r.state, 'payment_not_received');
   const { cover, cash_minor } = coverOf(r, live);
   const dues = JSON.parse(r.dues_json ?? '{}') as Record<string, number>;
   // a method the settle had no price for (added since): what is missing cannot be told, and 0 would mean "nothing was due"
@@ -181,7 +189,10 @@ function planDoor(db: Database.Database, t: Extract<ReturnTarget, { door_payment
       short: { minor: r.short_minor ?? 0, repaid_minor: r.short_repaid_minor, used_minor: r.short_used_minor ?? 0, open_minor: r.short_open_minor },
       cash_whose,
     });
-  const m = money(whose);
+  const back = seen_minor - r.to_customer_minor;
+  const m: DoorMoneyResult = allFalse
+    ? { ask_whose: whose === null, to: whose, cash_minor: whose === null ? 0 : back, short_used_minor: 0, covered_minor: 0, state_after: 'closed', customer_owed_after_minor: 0 }
+    : money(whose);
   if (m.to === null && !m.ask_whose) return null;
   const door: DoorPart = {
     door_payment_id: t.door_payment_id,
@@ -206,9 +217,9 @@ function planDoor(db: Database.Database, t: Extract<ReturnTarget, { door_payment
     ask_whose: m.ask_whose,
     to: m.to,
     cash_minor: m.cash_minor,
-    customer_minor: m.ask_whose ? money('customer').cash_minor : m.to === 'customer' ? m.cash_minor : 0,
-    rider_minor: m.ask_whose ? money('rider').cash_minor : m.to === 'rider' ? m.cash_minor : 0,
-    order_cash_minor: cash_minor,
+    customer_minor: m.ask_whose ? (allFalse ? back : money('customer').cash_minor) : m.to === 'customer' ? m.cash_minor : 0,
+    rider_minor: m.ask_whose ? (allFalse ? 0 : money('rider').cash_minor) : m.to === 'rider' ? m.cash_minor : 0,
+    order_cash_minor: allFalse ? (dues['cash'] ?? 0) : cash_minor,
     door,
   };
 }
