@@ -32,8 +32,8 @@ Owner method, 26 December 2026. Every session on 08e reads this file first. Rule
 - **The order now: 7A, 7B, S-8, 8A, 8B, then the restaurant trial** (S-8 added by the owner, 2026-12-29). The rest is prepared beside it (next line).
 - **Beside the QA of 8A and 8B (owner, 2026-12-29).** QA, the fixer and their fixes always come first.
   - **Phase 9 and Phase 8 C:** attack on the stories, spec, review, pictures for the owner's OK, then the build, each on a branch of its own. 8 C only shows and suggests; it never changes stock, cost or the khata. Nothing of 9 or 8 C goes to `main` before 8A and 8B are there.
-  - **Phases 10 and 11:** only stories, rules, spec, review and pictures; no code before the restaurant trial. The owner is asked first how the kitchen really does it; nothing is guessed. **Answered 2026-12-29** (`docs/stories/08g-batch-and-parts.md`): Phase 10 goes on; **Phase 11 is not needed now** (no whole chicken is bought), so it gets its spec only, no pictures and no build.
-  - **Pictures** go to the owner in two sets: 9 and 8 C together, then Phase 10 alone. Only business questions, with a rupee example and the lead's opinion.
+  - **Phases 10 and 11:** only stories, rules, spec, review and pictures; no code before the restaurant trial. The owner is asked first how the kitchen really does it; nothing is guessed. **Answered 2026-12-29** (`docs/stories/08g-batch-and-parts.md`): both phases get stories, rules, spec, review and pictures. **Both are for every restaurant, not for one:** what differs between restaurants is a setting or a free choice, never fixed in code.
+  - **Pictures** go to the owner in two sets: 9 and 8 C together, then 10 and 11 together. Only business questions, with a rupee example and the lead's opinion.
   - **The trial does not wait for any of this.** It comes after 8B is on `main`, on the owner's word.
   - **Stop:** when 9 and 8 C are built and wait for QA, the lead stops building and tells the owner.
   - **This repo is public:** no real recipe, spice, supplier, yield or price of the restaurant in any file, test, picture or commit; examples are invented.
