@@ -1,4 +1,4 @@
-import { SupplierStatementResponse, SuppliersOwedResponse, AddSupplierBillPayload, ChangeDeliverySupplierPayload, EnterOpeningBalancePayload, PaySupplierFromCounterPayload, RecordSupplierPaymentPayload, ReduceSupplierBillPayload, TakeSupplierMoneyBackPayload, UndoSupplierEntryPayload } from '@pos/events';
+import { SupplierStatementResponse, SuppliersOwedResponse, AddSupplierBillPayload, AgreeSupplierBalancePayload, ChangeDeliverySupplierPayload, EnterOpeningBalancePayload, PaySupplierFromCounterPayload, RecordSupplierPaymentPayload, ReduceSupplierBillPayload, TakeSupplierMoneyBackPayload, UndoSupplierEntryPayload } from '@pos/events';
 import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { flush, mount, type Mounted } from '../../../test/dom';
@@ -126,14 +126,14 @@ describe('the list (picture 35)', () => {
 });
 
 describe('the page (picture 36)', () => {
-  it('head, statement and "More"; no "Settle up" in this part', async () => {
+  it('head, statement and "More"', async () => {
     await openPage({ opening_entered: false });
     expect(say('[data-balance]')).toContain('Rs 42,000');
     expect(say('[data-balance]')).toContain('Oldest open bill: 16 Dec');
     expect(document.querySelectorAll('[data-line]')).toHaveLength(2);
     await tap('More');
     expect([...document.querySelectorAll('[data-more] button')].map((x) => [x.textContent, (x as HTMLButtonElement).disabled])).toEqual([['Reduce the bill', false], ['They gave money back', true], ['Opening balance', false]]);
-    expect(say()).not.toContain('Settle up');
+    expect(button('Settle up').disabled).toBe(false);
   });
 
   it('a waiting request: no second payment, and Withdraw (P-25); a declined one says who (P-24)', async () => {
@@ -706,4 +706,211 @@ it('nothing can be sent while the hub is away; what was typed stays', async () =
   type('what', 'Gas');
   expect(button('Save').disabled).toBe(true);
   expect(($('[name="what"]') as HTMLInputElement).value).toBe('Gas');
+});
+
+describe('"Settle up" (P-35 – P-38, picture 47)', () => {
+  const settle = async (over = {}, h: Partial<FakeHub> = {}) => {
+    await openPage(over, PERMS, h);
+    await tap('Settle up');
+  };
+  const says = async (v: string) => (type('claimed', v), await flush(4));
+
+  it('yesterday, our balance, the difference in words; nothing to agree before both say the same', async () => {
+    await settle({ after_minor: 2_500_000 });
+    expect(($('[name="up_to"]') as HTMLInputElement).value).toBe('2026-12-27');
+    expect(hub.asked.at(-1)).toContain('from=2026-10-01&to=2026-12-27');
+    expect(say('[data-ours]')).toBe('Our balance, 27 DecRs 25,000');
+    expect($('[data-difference]')).toBeNull();
+    await says('27200');
+    expect(say('[data-difference]')).toContain('They say Rs 2,200 more.');
+    expect(say()).not.toContain('Agreed up to');
+    await says('24000');
+    expect(say('[data-difference]')).toContain('They say Rs 1,000 less.');
+    await says('25000');
+    expect($('[data-difference]')).toBeNull();
+    expect(say()).toContain('Both say Rs 25,000.');
+    await tap('Agreed up to 27 Dec');
+    expect(last().name).toBe('AgreeSupplierBalance');
+    expect(AgreeSupplierBalancePayload.parse(last().payload)).toEqual({ supplier_id: 'KT', up_to: '2026-12-27', claimed_minor: 2_500_000, seen_seq: 40 });
+    expect($('[data-form="settle"]')).toBeNull();
+    expect(say('[data-balance]')).toContain('Rs 42,000');
+  });
+
+  it('a difference is put right with the forms: they start with that day, and come back to what was typed', async () => {
+    await settle({ after_minor: 2_500_000 });
+    await says('27200');
+    await tap('Add a bill');
+    expect(($('[name="date"]') as HTMLInputElement).value).toBe('2026-12-27');
+    type('what', 'Gas');
+    type('amount', '2200');
+    await flush(4);
+    await tap('Save');
+    expect(last().payload).toMatchObject({ date: '2026-12-27', amount_minor: 220_000 });
+    expect(($('[name="claimed"]') as HTMLInputElement).value).toBe('27,200');
+    await tap('Owner or bank paid');
+    expect(($('[name="paid_on"]') as HTMLInputElement).value).toBe('2026-12-27');
+    expect($('[value="counter"]')).toBeNull();
+    await tap('Cancel');
+    await tap('Reduce the bill');
+    expect(($('[name="date"]') as HTMLInputElement).value).toBe('2026-12-27');
+    await tap('Cancel');
+    expect($('[data-form="settle"]')).not.toBeNull();
+  });
+
+  it('[08e P7B-01] back from a form that made both the same, a second tap on Save agrees nothing; the stock is still asked about after the days are agreed', async () => {
+    await settle({ after_minor: 2_500_000, bills: [bill('B1', '2026-12-16', 14_000)] });
+    await says('24500');
+    await tap('Reduce the bill');
+    await click($('[name="reason"][value="sent_back"]'));
+    type('amount', '500');
+    type('note', 'one was sour');
+    await flush(4);
+    hub.pages['KT'] = { ...hub.pages['KT']!, after_minor: 2_450_000 };
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'], now: new Date(2026, 11, 28, 14, 5) });
+    await tap('Save');
+    expect(last().name).toBe('ReduceSupplierBill');
+    expect(say()).toContain('Both say Rs 24,500.');
+    const n = hub.sent.length;
+    expect(button('Agreed up to 27 Dec').disabled).toBe(true);
+    await tap('Agreed up to 27 Dec');
+    expect(hub.sent.length).toBe(n);
+    await act(async () => void vi.advanceTimersByTime(1_500));
+    await tap('Agreed up to 27 Dec');
+    expect(last().name).toBe('AgreeSupplierBalance');
+    expect($('[data-form="settle"]')).toBeNull();
+    expect(say()).toContain('The stock has not changed');
+  });
+
+  it('[P-28, 08e P7B-03] the answer is lost and the fresh page brings the agreed line: the button stays, sends the same entry again and says it is agreed', async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'], now: new Date(2026, 11, 28, 14, 5) });
+    await settle({ after_minor: 2_500_000 }, { answers: { AgreeSupplierBalance: [lost] } });
+    await says('25000');
+    await tap('Agreed up to 27 Dec');
+    const first = last();
+    hub.pages['KT'] = { ...hub.pages['KT']!, agreed: { up_to: '2026-12-27', added: 0, added_minor: 0, added_from: null } };
+    const n = hub.asked.length;
+    await act(async () => void vi.advanceTimersByTime(20_000));
+    await flush(6);
+    expect(hub.asked.length).toBeGreaterThan(n);
+    expect(say()).not.toContain('already');
+    expect(say('[data-ours]')).toContain('Rs 25,000');
+    await tap('Try again');
+    expect(last()).toEqual(first);
+    expect($('[data-form="settle"]')).toBeNull();
+    expect(say()).toContain('Agreed up to 27 Dec.');
+  });
+
+  it.each([[0], [1], [2], [3]])('[08e P7B-09] after a lost answer the statement loads: %i fresh reads before the second tap', async (reads) => {
+    vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'], now: new Date(2026, 11, 28, 14, 5) });
+    await settle({ after_minor: 2_500_000 }, { answers: { AgreeSupplierBalance: [lost] } });
+    await says('25000');
+    await tap('Agreed up to 27 Dec');
+    hub.pages['KT'] = { ...hub.pages['KT']!, agreed: { up_to: '2026-12-27', added: 0, added_minor: 0, added_from: null } };
+    for (let i = 0; i < reads; i += 1) {
+      await act(async () => void vi.advanceTimersByTime(20_000));
+      await flush(6);
+    }
+    await tap('Try again');
+    await flush(6);
+    expect(say()).not.toContain('Loading');
+    expect($('[data-before]')).not.toBeNull();
+    expect(say()).toMatch(/We owe .* now/);
+  });
+
+  it('[08e P7B-04] they say less: "Owner or bank paid" starts with the difference, not with the whole debt; they say more: with nothing', async () => {
+    await settle({ after_minor: 1_250_000 });
+    await says('7500');
+    await tap('Owner or bank paid');
+    expect(m.container.querySelector('h1, h2')?.textContent ?? say()).toContain('Owner or bank paid');
+    expect(amount()).toBe('5,000');
+    await tap('Cancel');
+    await says('15000');
+    await tap('Owner or bank paid');
+    expect(amount()).toBe('');
+  });
+
+  it('[08e P7B-04] a bill without an amount up to that day is said beside our balance', async () => {
+    const late = { ...bill('B9', '2026-12-28', 0), amount_minor: null, open_minor: 0, state: 'to_follow' as const };
+    await settle({ after_minor: 1_250_000, bills: [{ ...late, bill_id: 'B8', date: '2026-12-20' }, late] });
+    expect(say('[data-form="settle"]')).toContain('+ 1 bill without an amount');
+  });
+
+  it('[08e P7B-04] agreed up to today: it says so, and no later day is asked for', async () => {
+    await settle({ agreed: { up_to: TODAY, added: 0, added_minor: 0, added_from: null } });
+    expect(say('[data-form="settle"]')).toContain('Agreed up to today already.');
+    expect(say('[data-form="settle"]')).not.toContain('Pick a later day');
+  });
+
+  it('[08e P7B-04] the agreed line opened, and its undo, say what was agreed, not Rs 0', async () => {
+    const agreed = line('a1', '2026-12-20', 'agreed', 0, { amount_minor: 1_220_000, can_undo: 'page' });
+    await open({ pages: { KT: page([agreed]) } });
+    await click($('[data-supplier="KT"]'));
+    await click($('[data-line="a1"] button'));
+    expect(say('[data-line-detail]')).toContain('Rs 12,200');
+    expect(say('[data-line-detail]')).not.toMatch(/Rs 0(?!\d)/);
+    await tap('Undo this entry');
+    expect(say('[data-form="undo"]')).toContain('Rs 12,200');
+    expect(say('[data-form="undo"]')).not.toMatch(/Rs 0(?!\d)/);
+  });
+
+  it('[P-39, D-11] the row says what was agreed, not the balance of now; the undo form says it once', async () => {
+    const at = line('g1', '2026-12-28', 'agreed', 0, { amount_minor: 1_220_000, can_undo: 'page' });
+    const rows = page([line('b1', '2026-12-20', 'bill', 12_700, { what: 'Gas' }), at, line('g2', '2026-12-28', 'agreed', 0, { amount_minor: -500_000, undone: true }), line('g3', '2026-12-28', 'undone', 0, { amount_minor: -500_000, undoes: { kind: 'agreed', entry_id: 'g2' } })]).rows;
+    await openPage({ rows });
+    const row = (id: string) => say(`[data-line="${id}"] button`);
+    expect([row('g1'), row('g2'), row('g3')]).toEqual(['Agreed up to 28 Dec: Rs 12,200', 'Agreed up to 28 Dec: Rs 5,000 advance', 'No longer agreed: up to 28 Dec, Rs 5,000 advance']);
+    await click($('[data-line="g1"] button'));
+    await tap('Undo this entry');
+    expect(say('[data-form="undo"] p')).toBe('Agreed up to 28 Dec: Rs 12,200');
+    m.unmount();
+    m = mount();
+    window.location.hash = '#/suppliers';
+    setLanguage('ur');
+    await openPage({ rows });
+    expect(row('g1')).toBe('28 دسمبر تک حساب برابر: Rs 12,200');
+  });
+
+  it('[08e P7B-04] Urdu, picture 47: it WAS agreed, when something came after it', async () => {
+    setLanguage('ur');
+    await openPage({ agreed: { up_to: '2026-12-20', added: 1, added_minor: 220_000, added_from: '2026-12-18' } });
+    expect(say('[data-agreed]')).toContain('تک حساب برابر تھا۔ اس کے بعد');
+  });
+
+  it('an agreed day is not picked again; the lines start after it, or with what came behind it', async () => {
+    const agreed = { up_to: '2026-12-20', added: 1, added_minor: 220_000, added_from: '2026-12-18' };
+    await settle({ agreed, after_minor: 4_200_000 });
+    expect(hub.asked.at(-1)).toContain('from=2026-12-18&to=2026-12-27');
+    setValue($('[name="up_to"]'), '2026-12-20');
+    await flush(4);
+    expect(say()).toContain('Agreed up to 20 Dec already. Pick a later day.');
+    expect($('[data-ours]')).toBeNull();
+  });
+
+  it('an advance: what they hold of ours, never a minus', async () => {
+    await settle({ after_minor: -500_000, balance_minor: -500_000 });
+    expect(say('[data-ours]')).toContain('Rs 5,000');
+    await says('3000');
+    expect(say('[data-difference]')).toContain('They say Rs 2,000 less advance.');
+    await says('5000');
+    await tap('Agreed up to 27 Dec');
+    expect(last().payload).toMatchObject({ claimed_minor: -500_000 });
+  });
+
+  it('[P-28] somebody wrote meanwhile: nothing is agreed, the page is read again', async () => {
+    await settle({ after_minor: 2_500_000 }, { answers: { AgreeSupplierBalance: [refused(409, 'SUPPLIER_CHANGED')] } });
+    await says('25000');
+    const n = hub.asked.length;
+    await tap('Agreed up to 27 Dec');
+    expect(hub.asked.length).toBeGreaterThan(n);
+    expect($('[data-form="settle"]')).not.toBeNull();
+    expect(say('[role="alert"]')).not.toBe('');
+  });
+
+  it('[P-37] the head says what came behind the agreed day, and the line is marked', async () => {
+    await open({ pages: { KT: page([DELIVERY, { ...DELIVERY2, added_after: true }], { agreed: { up_to: '2026-12-27', added: 1, added_minor: 220_000, added_from: '2026-12-23' } }) } });
+    await click($('[data-supplier="KT"]'));
+    expect(say('[data-agreed]')).toBe('Agreed up to 27 Dec. 1 entry was added after that: Rs 2,200.');
+    expect(say('[data-line="d2"]')).toContain('added after you agreed');
+    expect(say('[data-line="d1"]')).not.toContain('added after you agreed');
+  });
 });

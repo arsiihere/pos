@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { balanceOf, isLate, settleBills, statementRows, type SupplierLine } from './settle.js';
+import { agreedOf, balanceOf, isLate, settleBills, statementRows, type SupplierLine } from './settle.js';
 
 // 14 v0.3 P-8, P-11, P-12, P-39; tests T-1, T-2, T-3. Every name, date and amount is invented.
 let n = 0;
@@ -184,5 +184,39 @@ describe('statementRows (P-39)', () => {
     const at = { bill_id: 'B1', bill_date: '2026-12-20', settle: 'later' as const };
     const again = [...lines, line('amount_changed', -22_000, '2026-12-20', { ...at, amount_minor: null }), line('amount_written', 21_000, '2026-12-20', { ...at, amount_minor: 21_000 })];
     expect(statementRows(again, '2026-12-01', '2026-12-31').rows.map((r) => r.line.kind)).toEqual(['delivery', 'paid', 'amount_changed', 'amount_written', 'paid', 'undone']);
+  });
+});
+
+describe('agreedOf (P-36 – P-38, 7B)', () => {
+  it('[P-39, D-11] the undo of an agreed line carries the amount that was agreed', () => {
+    const at = line('agreed', 0, '2026-12-28', { amount_minor: 12_200 });
+    const lines = [bill('B1', 12_200, '2026-12-20'), at, undo(at), bill('B2', 500, '2026-12-29')];
+    expect(statementRows(lines, '2026-12-01', '2026-12-31').rows.map((r) => r.amount_minor)).toEqual([12_200, 12_200, 12_200, 500]);
+  });
+
+  const agreed = (date: string) => line('agreed', 0, date);
+  const a = agreed('2026-11-30');
+  const b = agreed('2026-12-31');
+  const before = [bill('B1', 1_000, '2026-11-20'), a, bill('B2', 500, '2026-12-10'), b];
+
+  it('nothing agreed: null; else the last one that stands, and one taken back gives the one before it', () => {
+    expect(agreedOf([before[0]!])).toBeNull();
+    expect(agreedOf(before)!.line).toBe(b);
+    expect(agreedOf([...before, undo(b)])!.line).toBe(a);
+    expect(agreedOf([before[0]!, a, undo(a)])).toBeNull();
+  });
+
+  it('what was written after it about its day or earlier is marked; later days and lines of 0 are not', () => {
+    const late = bill('B3', 2_200, '2026-12-31');
+    const lines = [...before, late, bill('B4', null, '2026-12-01'), bill('B5', 900, '2027-01-01')];
+    expect([...agreedOf(lines)!.added]).toEqual([late]);
+  });
+
+  it('it is no money: the balance and the bills stay', () => {
+    const p = paid(700, '2026-12-11');
+    const s = settleBills([...before, p]);
+    expect(balanceOf([...before, p])).toBe(800);
+    expect(s.advance_minor).toBe(0);
+    expect(s.bills.map((x) => x.open_minor)).toEqual([300, 500]);
   });
 });

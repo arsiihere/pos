@@ -1,6 +1,6 @@
 // 14 v0.3 §6: the hub's four supplier queries. Each has a fixed number of statements, whatever the number of suppliers
 // or lines; every figure is worked out from the lines at the read (P-8, P-11), none is stored.
-import { balanceOf, DomainError, isLate, settleBills, statementRows, type Permission, type SettledBill } from '@pos/domain';
+import { agreedOf, balanceOf, DomainError, isLate, settleBills, statementRows, type Permission, type SettledBill } from '@pos/domain';
 import {
   SupplierStatementQuery,
   type LastRefused,
@@ -192,6 +192,8 @@ export function supplierStatement(ctx: ReadCtx, me: string, q: SupplierStatement
   if (rows.length > MAX_ROWS) throw invalid('from', `more than ${MAX_ROWS} lines: a shorter period`);
 
   const settled = settleBills(lines);
+  const agreed = agreedOf(lines);
+  const added = [...(agreed?.added ?? [])];
   const bills = new Map((db.prepare(BILLS).all({ id: q.supplier_id }) as Array<BillNow & { gone: number; day_has_sheet: number; moves_json: string }>).map((b) => [b.bill_id, b])); // 3
   const ids = (list: Iterable<string | null>): string => JSON.stringify([...new Set(list)].filter((x) => x !== null));
   const texts = new Map<string, string>(); // 4
@@ -199,7 +201,7 @@ export function supplierStatement(ctx: ReadCtx, me: string, q: SupplierStatement
     texts.set(`${t.subject_id}:${t.field}`, t.text);
   }
   const text = (id: string, field: string): string | null => texts.get(`${id}:${field}`) ?? null;
-  const days = new Map(db.prepare(`SELECT event_id, json_extract(payload, '$.business_date') FROM events WHERE event_id IN (SELECT value FROM json_each(?))`).raw().all(ids(lines.map((l) => l.business_day_id))) as Array<[string, string]>); // 5
+  const days = new Map((db.prepare(`SELECT event_id, seq, json_extract(payload, '$.business_date') AS date FROM events WHERE event_id IN (SELECT value FROM json_each(?))`).all(ids(lines.map((l) => l.business_day_id))) as Array<{ event_id: string; seq: number; date: string }>).map((d) => [d.event_id, d])); // 5
   const shifts = new Map((db.prepare('SELECT shift_id, state, staff_id FROM shifts WHERE shift_id IN (SELECT value FROM json_each(?))').all(ids(rows.map((r) => r.line.shift_id))) as Array<{ shift_id: string; state: string; staff_id: string }>).map((s) => [s.shift_id, s])); // 6
   /** P-41: the delivery a line is about; a typed bill has none */
   const receiptOf = (l: HubSupplierLine): string | null => (l.bill_id === null || !WITH_DELIVERY.has(l.kind) ? null : (bills.get(l.bill_id)?.receipt_event_id ?? null));
@@ -223,10 +225,13 @@ export function supplierStatement(ctx: ReadCtx, me: string, q: SupplierStatement
     const to = (JSON.parse(bills.get(l.bill_id!)?.moves_json ?? '[]') as Array<[number, string]>).find(([seq]) => seq === l.seq)?.[1];
     return all.find((s) => s.supplier_id === to)?.name ?? null;
   };
-  /** P-7: the day it was written on, when that is another one. */
-  const writtenOn = (l: HubSupplierLine): string => (l.business_day_id === null ? undefined : days.get(l.business_day_id)) ?? supplierToday(null, l.recorded_at);
+  /** P-7: the day it was written on. One written between two days counts for the next (P-46), but was written before that opened (08e P7B-05). */
+  const writtenOn = (l: HubSupplierLine): string => {
+    const d = l.business_day_id === null ? undefined : days.get(l.business_day_id);
+    return d !== undefined && d.seq < l.seq ? d.date : supplierToday(null, l.recorded_at);
+  };
 
-  const wire = ({ line: l, debt_minor, balance_minor, written }: (typeof rows)[number]): SupplierLineWire => {
+  const wire = ({ line: l, debt_minor, balance_minor, amount_minor, written }: (typeof rows)[number]): SupplierLineWire => {
     const shift = l.shift_id === null ? undefined : shifts.get(l.shift_id);
     const bill = l.bill_id === null ? undefined : bills.get(l.bill_id);
     const over = undone.has(l.entry_id) || !isUndoable(l.kind) || (l.kind === 'reduced' && (bill === undefined || bill.gone === 1 || movedAfter(l)));
@@ -240,7 +245,7 @@ export function supplierStatement(ctx: ReadCtx, me: string, q: SupplierStatement
       date: l.date,
       debt_minor,
       balance_minor,
-      amount_minor: written?.amount_minor ?? l.amount_minor,
+      amount_minor,
       bill_id: l.bill_id,
       bill_date: l.bill_date,
       settle: l.settle,
@@ -261,6 +266,7 @@ export function supplierStatement(ctx: ReadCtx, me: string, q: SupplierStatement
       items: receipt_event_id === null ? [] : (goods.get(receipt_event_id) ?? []),
       receipt_event_id,
       can_undo,
+      added_after: agreed !== null && (agreed.added.has(l) || (written !== null && agreed.added.has(written))),
       can_correct: can_undo === 'page' && l.kind === 'paid' && l.source === 'counter',
     };
   };
@@ -303,6 +309,7 @@ export function supplierStatement(ctx: ReadCtx, me: string, q: SupplierStatement
     balance_minor: balanceOf(lines),
     seen_seq: lines.at(-1)?.seq ?? 0,
     opening_entered,
+    agreed: agreed === null ? null : { up_to: agreed.line.date, added: added.length, added_minor: balanceOf(added), added_from: added.map((l) => l.date).sort()[0] ?? null },
     rows: rows.map(wire),
     bills: settled.bills.flatMap(billWire),
     waiting: waitingBySupplier(ctx).get(q.supplier_id) ?? null, // 9

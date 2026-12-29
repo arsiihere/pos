@@ -14,6 +14,11 @@ export function Balance({ minor, strong = false }: { minor: number; strong?: boo
   return strong ? <b className="kh-nw">{rs(minor)}</b> : <span className="kh-nw">{rs(minor)}</span>;
 }
 
+/** the amount a line is about: what it moved, or the balance both sides agreed (it moves nothing, P-36) */
+export function Moved({ line }: { line: SupplierLineWire }) {
+  return line.kind === 'agreed' && line.amount_minor !== null ? <Balance minor={line.amount_minor} /> : <>{rs(line.debt_minor)}</>;
+}
+
 export interface StatementData {
   from: string;
   before_minor: number;
@@ -24,6 +29,7 @@ function notes(r: SupplierLineWire): string[] {
   const out: string[] = [];
   if (r.amount_written !== null) out.push(fill(t('kh.amount_written_on'), { day: day(r.amount_written.written_on) }));
   if (r.written_on !== null) out.push(fill(t('kh.written_on'), { day: day(r.written_on) }));
+  if (r.added_after) out.push(t('kh.agree.added_after'));
   if (r.undone) out.push(t('kh.undone'));
   return out;
 }
@@ -121,8 +127,10 @@ export function LineDetail({ line, pair, at, children }: { line: SupplierLineWir
   const down = line.debt_minor < 0;
   return (
     <section className="kh-card kh-narrow" data-line-detail={line.line_id}>
-      <div className={`kh-big${down ? ' kh-grn' : ''}`}>{rs(line.debt_minor)}</div>
-      <p className="kh-sub">{fill(t(line.debt_minor === 0 ? 'kh.no_change_on' : down ? 'kh.down_on' : 'kh.up_on'), { day: day(line.date) })}</p>
+      <div className={`kh-big${down ? ' kh-grn' : ''}`}>
+        <Moved line={line} />
+      </div>
+      <p className="kh-sub">{line.kind === 'agreed' ? `${t('kh.agree.agreed_amount')}${t('kh.comma')}${day(line.date)}` : fill(t(line.debt_minor === 0 ? 'kh.no_change_on' : down ? 'kh.down_on' : 'kh.up_on'), { day: day(line.date) })}</p>
       <table className="kh-facts">
         <tbody>
           {facts.map(([k, v]) => (

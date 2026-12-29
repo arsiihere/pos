@@ -1,14 +1,14 @@
-# Prompt: CHROME QA, 08e Phase 7A (khata)
+# Prompt: CHROME QA, 08e Phase 7B ("Settle up")
 
 The QA session on the server reads this file at its start and after every restart (`docs/runbooks/qa-server.md`). The lead changes it for each phase.
 
-You are CHROME QA for 08e Inventory, Phase 7A: the khata (suppliers, what is owed, paying them, the statement). It is about money:
-be harsh and rigid: your job is to break it.
+You are CHROME QA for 08e Inventory, Phase 7B: "Settle up" on a supplier's page. The supplier says what we owe him up to a day, the
+screen shows the difference, it is put right, and both sides agree. It is about money: be harsh and rigid: your job is to break it.
 You run in Claude Code on the QA server (docs/runbooks/qa-server.md), in tmux, and drive the real Chrome on its desktop
 (Claude in Chrome). The owner follows you from a phone. Talk to them in short, simple Hinglish.
 
 IS IT YOUR TURN?
-Open the kit. Its Messages must say KIT READY for Phase 7A with a commit. Until then test nothing: wait with a shell timer and
+Open the kit. Its Messages must say KIT READY for Phase 7B with a commit. Until then test nothing: wait with a shell timer and
 look every 15 minutes, without ending your turn. After QA CLEAN do the same, and read this file again
 (~/pos-08e-qa/docs/plans/08e-prompt-qa.md) when the kit names another phase: the lead has changed it.
 
@@ -34,20 +34,20 @@ The logins and PINs are demo values.
 Tested commit: the one the kit shows.
 
 COMPARE WITH, on this server, read only:
-  ~/pos-08e-qa/docs/design/08e/phase-7/   the approved pictures 35 to 47 (the earlier phases beside them)
-  ~/pos-08e-qa/docs/specs/14_Suppliers_Khata_Spec_v0.3.md   all but P-35 to P-38 ("Settle up" is the next part)
+  ~/pos-08e-qa/docs/design/08e/phase-7/   the approved picture 47 (settle), and 35 to 46 (the earlier phases beside them)
+  ~/pos-08e-qa/docs/specs/14_Suppliers_Khata_Spec_v0.3.md   P-35 to P-38, and P-26 to P-30 for the page and the undo
   ~/pos-08e-qa/docs/stories/14-suppliers-khata-rules.md   the owner's rules behind it
-Answered by the owner: D-1 to D-9, and for the khata: more than is owed is allowed after a second tap and stands as an advance;
+Answered by the owner: everything on the kit's Decisions page, and for the khata: more than is owed is allowed after a second tap and stands as an advance;
 "Reduce the bill" moves money only, with a reason; an approved payment does not use up the day's limit; the limit counts per
 supplier over the whole day; no full accounting. Do not ask them again.
 If a file is missing or old, ask the fixer in the kit: the fixer refreshes this folder for each phase. Never send the owner a
 git command: the owner has no terminal on the phone. Do not guess.
 
 START: A 2-MINUTE CHECK
-1. Read the saved results of Phase 7A (see SAVING). Continue from the first scenario with no result. Bugs marked fixed and not
+1. Read the saved results of Phase 7B (see SAVING). Continue from the first scenario with no result. Bugs marked fixed and not
    yet CLOSED come first.
 2. Open the kit. Open the Store tablet and sign in. Open the owner app and sign in; if you cannot, tell the owner now.
-3. Take one screenshot of a supplier's statement in the owner app at 390x844 (see SIZES).
+3. Take one screenshot of "Settle up" of one supplier on the Store tablet's app at 390x844 (see SIZES).
 4. Tell the owner in one line what works and what does not. Go on without waiting for an answer.
 
 SIZES: 1280x800, 800x1280, 390x844. LANGUAGES: English and Urdu. The main path runs in all six combinations. The Suppliers
@@ -61,7 +61,7 @@ screen runs on the tablet and the Counter; the owner app on a phone and a laptop
 
 SAVING
 - Save each scenario's result as soon as it is done: number, size, language, result, commit. Never in batches.
-- Use the kit's Checklist if it can hold all five. If not, use ~/qa-08e/phase-7a-results.md, one line per result.
+- Use the kit's Checklist if it can hold all five. If not, use ~/qa-08e/phase-7b-results.md, one line per result.
   Say in that file which of the two you use.
 - Before your first reset, find out whether a reset clears results in the kit. If it does, use the file.
 - Bugs always go in the kit.
@@ -85,70 +85,48 @@ PUSH THE OWNER ONLY FOR: a class B question, a dead browser, QA CLEAN. Everythin
 NOT BUGS: the app's own top bar and alert strip above the page; the empty alert band taking much of the phone screen; one empty
 search row under the items of Receive; a closed sheet or a closed day report that does not change afterwards; English words on the
 owner app's OLDER pages in Urdu (its Suppliers pages must be Urdu); an entry that reaches the owner app after a minute, or up to 15
-minutes with no day open; names shown as they were typed; no "Settle up" button yet; no bill photo; too little cash in the drawer is
+minutes with no day open; names shown as they were typed; no bill photo; too little cash in the drawer is
 not refused; one's own payments of the shift under "Paid" at the Cash desk (picture 41 shows them under "To pay": moved so that
-the bills of the guests stay in sight); old deliveries with a typed name that are on nobody's page; bugs and decisions closed in Phases 1 to 6.
+the bills of the guests stay in sight); old deliveries with a typed name that are on nobody's page; bugs and decisions closed in Phases 1 to 7A;
+"Settle up" stands on the tablet only, the owner app shows the agreed line in the statement.
 
-SCENARIOS (keep your own paper khata: write every entry, your own balance and the drawer before you press Save, and compare)
-The list and the page (pictures 35 to 37)
- 1. Every seeded supplier: balance, open bills, late since when; the total on top; an advance in words, never a minus. Search. Inactive
-    ones. A long and an Urdu name.
- 2. The statement: every row's debt up or down and the balance after it, by your own adding. This month, last month, 3 months, from - to,
-    an empty period: "Balance before" plus the rows = the last row; today's head the same in each.
- 3. A tap on each kind of line: who, when, items or words, the reason, which bills it paid. An undone line stays, struck through.
-Receive with a supplier (picture 38)
- 4. The four choices, each with an amount: the debt, the drawer, the mark, and what is preset for a daily, weekly, new supplier.
- 5. Amount to follow: only two choices. Write the amount later: the debt comes then, once. "Already paid from petty cash" to follow,
-    then written, then corrected, then undone: 0 on the page at every step, no drawer.
- 6. "New supplier" at the door, also with the internet cut; the same name again, other capitals, two spaces, the name of an inactive one.
- 7. No supplier: no choices, no debt, listed under "No supplier". Give it one later, both ways.
- 8. The same bill twice: typed, then received; received, then typed; 2,000 of milk on two mornings asks nothing.
-Paying (pictures 39 to 41)
- 9. From the counter under the limit: page, drawer, Cash desk, petty cash list. Exactly 10,000; 10,001; 6,000 + 5,000 over two bills, two
-    people, two shifts; two suppliers of 6,000 each; 22,000 approved, then 500 passes.
-10. Approval: the card (supplier, amount, what is owed); approve, decline, take it back (only who asked can), close the shift while it waits, the debt changed
-    meanwhile. Nothing moves before the answer. A second payment to the same supplier while one waits.
-11. The Cash desk's "To pay": pay, part, after midnight, the next day, unmarked, bill undone. It never shows the whole balance.
-12. Owner and bank: no drawer, no shift needed; the note, the reference; a date before today, tomorrow refused.
-13. Which bill is paid: pick one, pick two and pay less, none picked = the oldest first. Then an older bill entered late.
-14. More than is owed: the second tap, the advance, the next bill uses it. Money back from the supplier: into the counter, to the
-    owner, more than they have of ours.
-15. Two tablets on the same supplier, both Save. A double tap. "Lose the next answer": the boxes lock and the next tap sends the same
-    entry, once; Cancel instead, and look what the page says. The hub stopped before Save. Never two payments, and never a wrong "not saved".
-16. No shift, another person's shift, a shift handed over or closed.
-Putting right (pictures 42, 43)
-17. Undo each kind: payment with the shift open and closed, approved, someone else's; bill; reduction; money back; opening. Twice. The
-    drawer moves only while the shift is open. Put a payment of a closed shift right: 8,900 to 9,000, and the right supplier.
-18. "Reduce the bill": sent back and price let off; more than the bill; a paid bill; "The stock has not changed" and the way to Waste;
-    after a delivery that was already corrected; correct a delivery after a reduction: both warnings.
-19. A delivery with money paid on it: correct 22,000 to 20,900; undo it; another supplier; take its amount away and write it again.
-20. Opening balance: several bills, an advance, once only, undone and entered again; an older delivery that is already in it.
-The day (pictures 45, 46)
-21. After a mixed day: the shift's petty cash "of which to suppliers", owner and bank apart, money back, "We owe now"; Today so far, the day
-    report, the shift's close to the rupee; the closed day before unchanged.
-22. Inventory: Live stock, sheet and cost are the same as without the khata; "Sent back to the supplier" lowers the stock once.
-Paper and WhatsApp (picture 44)
-23. Print and copy, English and Urdu: the rows of the screen, they add up, no person's name, note or reason; more than 100 rows; paste it.
-The owner app (picture 47)
-24. Add (a phone number typed inside the name is cut), rename, inactive, phone, how often, late after; a taken name; "Complete this supplier" for one made at the door; both branches.
-25. Whom we owe, the statement, "Debt lowered, no cash from the drawer" against your paper, with "as of"; the hub stopped, then back; an
-    owner of one branch sees that branch only. No bank reference anywhere, no phone number inside a note.
-26. Delivery prices (Phase 6): a supplier picked from the list and renamed is still the same one.
-Rights
-27. Nida; Usman without the screen; the Kitchen tablet; "Suppliers" offered in a device's form only with a list of people, and taken off when
-    it is set to everyone. No balance on the Inventory screen or at the Cash desk.
-Look and words
-28. Every page beside its picture, both languages, three sizes: right to left, amounts never reversed, no cut letters, no sideways scroll.
-    Say if an Urdu line is hard to understand. No "debit" or "credit", no text that names a role.
+SCENARIOS (keep your own paper khata: write the balance of the day before you open the page, and compare)
+The day and the two balances (picture 47)
+ 1. Preset yesterday. Our balance at the end of the chosen day, by your own adding: today, yesterday, a day with three entries, a day with none, the
+    day before the first entry. Tomorrow cannot be chosen.
+ 2. What they say: more, less, the same, 0, an advance with them while we owe, an advance on both sides. The words say who says more and how much.
+ 3. The lines under it: from the last agreed day, or three months; the first row "Balance before" plus the rows = our balance. An entry added
+    after the last agreed day is always among them.
+ 4. Amounts with a comma, a space, decimals, Urdu digits, a minus, very large, empty.
+Putting it right
+ 5. They say 2,200 more: "Add a bill" from there, with its own day up to that day; back on "Settle up" the claim is still there and both say the same.
+ 6. They say less: "Reduce the bill", and "Owner or bank paid". No money from the counter is offered there; the drawer never moves.
+ 7. The form cancelled, Back, the page left and opened again; the bill given a day after the chosen one: the difference stays, and says so.
+ 8. The difference cannot be agreed while it is not 0.
+Agreed
+ 9. Agree: the line in the statement, the note on the page, the audit trail; the balance is the same before and after, on the tablet, in the owner app,
+    on the paper and in the WhatsApp text, English and Urdu.
+10. Agree a later day afterwards; an earlier or the same day again: refused with the day it is agreed up to.
+11. After that, enter something of an earlier day: a bill, a payment, a correction of a delivery, an undo of a payment inside the agreed days. Each is allowed,
+    carries "added after you agreed", and the note counts them and their sum. An entry of a later day does not count.
+12. Undo the agreed line: the one before it counts again, or none. Undo twice. Who may: Hamza, Usman, Nida.
+Two at once, and no connection
+13. Two tablets on one supplier: one agrees while the other enters a bill of that day; both agree at once. Never agreed with a balance that is not the page's.
+14. A double tap; "lose the next answer"; the hub stopped before Save. One agreed line, and never a wrong "not saved".
+15. A payment that waits for approval is approved after the days were agreed: it says it was added after.
+16. Around midnight, and with yesterday's business day still open.
 What worked before and must still work
-29. Ordinary petty cash in and out, its limit and approval; cash drop; shift close; a full evening and morning: receive with a bill total,
-    waste, count, close the day and the sheet, Start day, an order, payment.
-30. Amounts typed with a comma, a space, decimals, Urdu digits, 0, a minus, very large.
-Then add at least 15 scenarios of your own, numbered from 31.
+17. Phase 7A's main path in the three sizes: receive with a supplier, pay from the counter under and over the limit, reduce, undo, statement, print, copy.
+18. The shift's close, the day report and Inventory: the same as without "Settle up".
+Look and words
+19. Every page beside its picture, both languages, three sizes: right to left, amounts never reversed, no cut letters, no sideways scroll. Say if an
+    Urdu line is hard to understand. No "debit" or "credit", no text that names a role.
+Then add at least 10 scenarios of your own, numbered from 20.
 
 ON ANY BUG keep digging: what you did, what you saw, the correct behaviour with numbers and its row or picture, the one
 broken piece apart from what you proved working, and the connected flows. Screenshot, size, language, person, device, commit.
-Severity: blocker, major or minor.
+Severity: blocker, major or minor. Strict on this phase, on money and on stock. A small fault that was there before this phase and touches neither
+money nor stock gets one entry marked "old", and no digging. Minor bugs are fixed together in one batch: go on testing, do not wait for each.
 
 TRIAGE
 A: the spec or a picture says X, the screen does Y. To the fixer.

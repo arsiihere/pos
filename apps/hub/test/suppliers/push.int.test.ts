@@ -1,13 +1,14 @@
 // 14 v0.3 P-32, P-34, §9 T-14, T-15 (hub side): the suppliers' entries go up with the days, in order, each until confirmed.
 import { gunzipSync } from 'node:zlib';
-import { OwnerPushRequest, SupplierPushAdded, SupplierPushLine, type SupplierAck } from '@pos/events';
+import { OwnerPushRequest, SupplierPushAdded, SupplierPushLine, type SupplierAck, type SupplierStatementResponse } from '@pos/events';
 import { afterEach, beforeEach, expect, it } from 'vitest';
+import { localDate } from '../../src/commands/open-business-day';
 import type { OwnerSyncClient } from '../../src/owner-view/cloud-client';
 import { OWNER_PUSH_PACK_BYTES, pushOwnerDays } from '../../src/owner-view/push';
 import { currentConfigEntry, swapBranchConfig } from '../../src/sync/branch-config-holder';
 import { post } from '../billing/fixtures';
 import { statementCounter } from '../helpers/statement-counter';
-import { startSheetKit, SX, type SheetKit } from '../inventory/fixtures/sheet';
+import { closeSheetDay, openNextSheetDay, startSheetKit, SX, type SheetKit } from '../inventory/fixtures/sheet';
 
 let kit: SheetKit;
 let sent: Array<{ bytes: number; body: OwnerPushRequest; lines: SupplierPushLine[] }>;
@@ -124,4 +125,20 @@ it('[T-14] 4,500 lines go in three pushes, in order, none twice, each inside the
   expect(sent.map((s) => s.lines.length)).toEqual([2_000, 2_000, 500, 0]);
   expect(sent.flatMap((s) => s.lines.map((l) => l.entry_id))).toEqual(Array.from({ length: 4_500 }, (_, i) => `E${i}`));
   for (const s of sent) expect(s.bytes).toBeLessThanOrEqual(OWNER_PUSH_PACK_BYTES);
+});
+
+it("[P-7, 08e P7B-05] an entry written between two days keeps the day it was written on, on the tablet and in the push, after the next day has opened", async () => {
+  const about = kit.business_date;
+  await closeSheetDay(kit);
+  await send('add-supplier-bill', 'AddSupplierBill', { supplier_id: 'A', date: about, amount_minor: 500, what: 'Gas' });
+  const wrote = localDate(kit.hub.clock.branchNow());
+  await openNextSheetDay(kit);
+  suppliers([{ supplier_id: 'A', name: 'Karim Meat' }]);
+  expect(kit.business_date).not.toBe(wrote);
+  await push();
+  expect(sent.at(-1)!.lines.map((l) => l.written_on)).toEqual([wrote]);
+  const res = await kit.hub.app.inject({ url: `/queries/supplier-statement?supplier_id=A&from=${about}&to=${kit.business_date}`, headers: { authorization: `Bearer ${kit.manager.token}`, 'x-session-token': kit.manager.sessionToken } });
+  expect(res.statusCode, res.body).toBe(200);
+  const [row] = (res.json() as { data: SupplierStatementResponse }).data.rows;
+  expect(row!.written_on ?? row!.date).toBe(wrote);
 });

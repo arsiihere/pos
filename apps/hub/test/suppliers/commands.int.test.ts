@@ -5,6 +5,7 @@ import type { SupplierOwed, SuppliersOwedResponse, SupplierStatementResponse, Su
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { hubBilling } from '../../src/billing/defaults';
 import { resetFiscalAdapters } from '../../src/billing/fiscal/port';
+import { AgreeSupplierBalance } from '../../src/suppliers/commands/bills';
 import { linesOf } from '../../src/suppliers/reads';
 import { undoFor } from '../../src/suppliers/undo-rules';
 import { currentConfigEntry, swapBranchConfig } from '../../src/sync/branch-config-holder';
@@ -423,6 +424,14 @@ describe('rights, names, reads', () => {
     expect(paper()).not.toContain('OURNOTE');
     expect(await good(print('ur'))).toMatchObject({ printed: true });
     expect(paper()).toContain('باقی');
+    // 08e P7B-07: words typed in Urdu stand on the English paper too; the 58 mm paper, which takes no picture, says that some are in Urdu
+    await good(bill('A', 700, { what: 'شاپر بڑے' }));
+    await good(print('en'));
+    expect(paper()).toContain('شاپر بڑے');
+    db().prepare(`UPDATE printers SET paper_width_mm = 58 WHERE printer_id = 'PR_R'`).run();
+    await good(print('en'));
+    expect(paper()).not.toContain('شاپر بڑے');
+    expect(paper()).toContain(' (Urdu)');
   });
 
   it('[T-15] no note, word or reference is in an event or a log table', async () => {
@@ -593,5 +602,61 @@ describe('the cases that were not tested yet', () => {
     await good(send('enter-opening-balance', 'EnterOpeningBalance', { supplier_id: 'A', bills: [{ date: '2023-01-02', amount_minor: 900 }] }));
     expect(await code(goods(700, { supplier_id: 'A', settle: 'later', counted_day_id: business_day_id }))).toBe('SUPPLIER_BILL_IN_OPENING');
     expect(balance('A')).toBe(900);
+  });
+});
+
+describe('"Settle up" (P-35 – P-38, 7B)', () => {
+  const agree = (up_to: string, claimed_minor: number, more: Record<string, unknown> = {}, who: Who = kit.manager) => send('agree-supplier-balance', 'AgreeSupplierBalance', { supplier_id: 'A', up_to, claimed_minor, seen_seq: seen('A'), ...more }, who);
+  const back = (days: number) => new Date(Date.parse(`${kit.business_date}T00:00:00Z`) - days * 86_400_000).toISOString().slice(0, 10);
+
+  it('[T-17] agreed only at a difference of 0; 465,000 against 460,000 is put right by a reduction of that day', async () => {
+    const { entry_id } = (await good(bill('A', 465_000, { date: back(9) }))) as { entry_id: string };
+    await good(bill('A', 7_000));
+    const day = back(3);
+    expect(await code(agree(day, 460_000))).toBe('VALIDATION_FAILED');
+    await good(send('reduce-supplier-bill', 'ReduceSupplierBill', { bill_id: entry_id, amount_minor: 5_000, reason: 'let_off', date: day, note: 'x' }));
+    expect(await code(agree(day, 460_000, { seen_seq: seen('A') - 1 }))).toBe('SUPPLIER_CHANGED');
+    expect(AgreeSupplierBalance.permission).toBe('manage-suppliers');
+    expect(await code(agree(back(-1), 467_000))).toBe('VALIDATION_FAILED');
+    await good(agree(day, 460_000));
+    expect(lineOf('A', 'agreed')).toMatchObject({ date: day, debt_minor: 0, amount_minor: 460_000 });
+    expect(balance('A')).toBe(467_000);
+    expect(await statement('A')).toMatchObject({ agreed: { up_to: day, added: 0, added_minor: 0, added_from: null } });
+    expect(await code(agree(day, 460_000))).toBe('VALIDATION_FAILED'); // up to that day it is agreed already
+  });
+
+  it('[T-17, P-37] an entry about an agreed day, written later, is allowed and marked; undone, the agreement is gone (P-38)', async () => {
+    await good(bill('A', 25_000, { date: back(9) }));
+    const { entry_id } = (await good(agree(back(3), 25_000))) as { entry_id: string };
+    await good(bill('A', 2_200, { date: back(5) }));
+    await good(bill('A', 900));
+    const s = await statement('A');
+    expect(s.agreed).toEqual({ up_to: back(3), added: 1, added_minor: 2_200, added_from: back(5) });
+    expect(s.rows.map((r) => [r.kind, r.debt_minor, r.added_after])).toEqual([['bill', 25_000, false], ['bill', 2_200, true], ['agreed', 0, false], ['bill', 900, false]]);
+    expect(s.rows[2]).toMatchObject({ can_undo: 'page', can_correct: false });
+    await good(undo(entry_id));
+    expect((await statement('A')).agreed).toBeNull();
+    expect(balance('A')).toBe(28_100);
+    // P-39, D-11: both lines keep what was agreed, whatever came after
+    expect((await statement('A')).rows.filter((r) => r.kind === 'agreed' || r.undoes?.kind === 'agreed').map((r) => [r.kind, r.amount_minor])).toEqual([['agreed', 25_000], ['undone', 25_000]]);
+    expect(await code(undo(entry_id))).toBe('SUPPLIER_ENTRY_UNDONE');
+    await good(agree(back(3), 27_200));
+  });
+
+  it('[T-17, P-7] 8,900 typed for 9,000 and put right on a later day: 91,000 on the day it is about', async () => {
+    await good(bill('A', 100_000));
+    const date = kit.business_date;
+    const { entry_id } = (await good(pay('A', 8_900))) as { entry_id: string };
+    await closeSheetDay(kit);
+    await openNextSheetDay(kit);
+    useConfig({});
+    await good(undo(entry_id, { correct: { supplier_id: 'A', amount_minor: 9_000, seen_seq: seen('A') } }));
+    await good(agree(date, 91_000));
+  });
+
+  it('an advance is agreed below 0, and a payment that waits is not in the way', async () => {
+    await good(owner('A', 5_000, { confirm_advance: true }));
+    await good(agree(kit.business_date, -5_000));
+    expect((await statement('A')).agreed).toMatchObject({ up_to: kit.business_date, added: 0 });
   });
 });

@@ -35,7 +35,7 @@ export const FROM_05 = [
   'customer_blacklisted', 'customer_blacklist_lifted', 'customer_phone_removed', 'customer_name_changed',
   'customer_address_changed', 'customer_address_removed', 'customer_archived',
   // ⚠️ 14 v0.3 row A-1: suppliers' registerAuditAction (apps/hub/src/suppliers/audit-map.ts)
-  'supplier_added', 'supplier_opening_entered', 'supplier_bill_added', 'supplier_bill_reduced', 'supplier_bill_marked', 'supplier_paid', 'supplier_money_back', 'supplier_entry_undone', 'delivery_supplier_changed',
+  'supplier_added', 'supplier_opening_entered', 'supplier_bill_added', 'supplier_bill_reduced', 'supplier_bill_marked', 'supplier_paid', 'supplier_money_back', 'supplier_entry_undone', 'supplier_balance_agreed', 'delivery_supplier_changed',
   // ⚠️ 12 v1.3 row AU-1 (04 v1.0.12): delivery's registerAuditAction / registerRequestAction (apps/hub/src/delivery/audit-map.ts)
   'delivery_came_back', 'delivery_address_changed', 'delivery_marked_by_desk', 'rider_settled', 'rider_short_booked', 'rider_short_repaid', 'rider_short_written_off', 'delivery_charge_set', 'blacklisted_cod_requested', 'blacklisted_cod_answered',
   // ⚠️ 12 v1.5 (04 v1.0.13): delivery's design-round maps (apps/hub/src/delivery/audit-map.ts)

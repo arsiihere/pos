@@ -2,7 +2,7 @@
 
 Method: `docs/plans/08e-loop.md`. Lane `lane-05/inventory-08e`. The lead writes this file until `READY FOR QA`; the fixer adds the kit's state with every push until `READY FOR MERGE`.
 
-**State: READY FOR MERGE. Phase 7A** (N-3, suppliers and khata, first part). Tested commit: `239f35c78`, QA CLEAN 2026-12-29; after it only this file changed. Spec `docs/specs/14_*` v0.3 without P-35 to P-38, pictures `docs/design/08e/phase-7/`. For the lead: the review, then the merge PRs with the full CI. Phases 1 to 6 are DONE and on `main`. Nothing runs in the restaurant yet; the trial (`08e-trial.md`) is on the owner's word.
+**State: READY FOR MERGE. Phase 7B** ("Settle up", spec 14 P-35 to P-39). Tested commit: `dad1d80fd`, QA CLEAN 2026-12-29; after it only this file changed. Picture 47 in `docs/design/08e/phase-7/`. For the lead: the review, then the merge PR with the full CI. Phases 1 to 7A are DONE and on `main`. Built and waiting behind it, each on its own branch: S-8, 8A, 8B. Nothing runs in the restaurant yet; the trial (`08e-trial.md`) is on the owner's word.
 
 | Phase | State |
 |---|---|
@@ -12,8 +12,58 @@ Method: `docs/plans/08e-loop.md`. Lane `lane-05/inventory-08e`. The lead writes 
 | 4. S-4 day close reminds about the count | DONE, on `main` |
 | 5. S-5, S-7 bill total, late amount, wrong rate | DONE, on `main` |
 | 6. S-6 the delivery's rate against the set price | DONE, on `main`; with D-9 (E5-21) |
-| 7. N-3 suppliers and khata | the owner's decisions are in `docs/stories/14-suppliers-khata-g1-decisions.md` (every name, date and amount in it is invented); spec 14 v0.3 READY after two review rounds; pictures 35 – 47 approved by the owner 2026-12-28 (`docs/design/08e/phase-7/`); 7A READY FOR MERGE, then 7B |
+| 7. N-3 suppliers and khata | the owner's decisions are in `docs/stories/14-suppliers-khata-g1-decisions.md` (every name, date and amount in it is invented); spec 14 v0.3 READY after two review rounds; pictures 35 – 47 approved by the owner 2026-12-28 (`docs/design/08e/phase-7/`); 7A DONE, on `main`; 7B READY FOR MERGE |
 | 8 – 11 | not started |
+
+## Phase 7B: DONE list
+
+| # | Needs | State | Proof |
+|---|---|---|---|
+| 1 | Spec READY, picture approved | done 2026-12-28 | `docs/specs/14_Suppliers_Khata_Spec_v0.3.md` P-35 to P-38; `docs/design/08e/phase-7/47-settle-*` |
+| 2 | Built with TDD | done | hub, domain, events, cloud and client `suppliers` tests; an "Agreed up to" of long ago stands with its year, like every day of the khata (P7-22) |
+| 3 | Local checks (no CI on a lane push) | done on `cb88b54ce` | typecheck; lint of the changed files; hub `suppliers`, `alerts`, `inventory`, domain and events 1,551; client 2,116; cloud 106; browser `14-khata` and `08-inventory` a to d 41 of 41 (tablet landscape) |
+| 4 | Chrome QA clean | done 2026-12-29 on `dad1d80fd` | P7B-01 to P7B-09 all CLOSED (1 MAJOR, there since 7A; 8 MINOR), D-11 answered and built (P-39); the last full round on `e32e8a907`, then the last two bugs and the flows next to them on `dad1d80fd` |
+| 5 | Lead review | done 2026-12-29 | every push since `5e35e8b21` read against P-35 to P-42; no test loosened, no event, table or migration changed by the fixes |
+| 6 | Merged to `main` | after the lead's review | |
+
+No new migration. The cloud goes out before the hubs: a cloud of 7A refuses an "agreed" line. Not checked before QA: print on real paper; the owner app against a real hub and cloud together.
+
+## Phase 7B: the kit and the bugs (written by the fixer)
+
+- **KIT READY, 2026-12-29, tested commit `5e35e8b21`** (the code of `cb88b54ce`; after it only this file changed). QA's folder is on the same commit. New bugs are P7B-01, …, new decisions start at D-11.
+- **The update on 7A's data** (`239f35c78` to `5e35e8b21`, the cloud first, then the hubs; no migration), on the data QA had left. Compared before and after: each of the 18 suppliers' pages on the tablet and in the owner app (every row, balance, open bill, advance), all 169 lines and 88 bills, 6 shifts, the petty cash, 5 closed Z, stock, cost, sheets and settings: all the same. New are only the fields "agreed" (empty for everyone) and "added after" (no for every row). Nobody was agreed by himself.
+- Then one balance was agreed on that data: Rs 1 off was refused, the right one was written, the balance did not move, and the line reached the owner app.
+- **The data:** 23 suppliers in Gulberg, five of them new: four months of lines and nothing agreed; one who says Rs 2,200 more, one Rs 5,000 less; two agreed up to 18 Dec, one of them with a bill of an earlier day written since. An advance, exactly 0, a payment that waits and an inactive one with a debt were there. "Seeded data" has what each says and the balance of each of the last 15 days, by the fixer's own adding: 373 of 373 the same on the tablet (rows, heads and open bills in the owner app too).
+- The fixer's own round by taps, 15 of 15: both differences put right from "Settle up" and agreed, no counter among the payments there, the advance, exactly 0.
+
+- **QA's first round on `5e35e8b21`, 2026-12-29:** scenarios 1 to 19 and twelve of its own; every figure agrees with QA's paper, shift difference 0, the day report right. No blocker, no major.
+- **First push of fixes, 2026-12-29** (class A, all MINOR):
+  - P7B-01 A second tap on a form's Save agreed the days, because "Agreed up to" stood where Save had been. Coming back from a form the button now rests for 1.5 s and shows it; "The stock has not changed" stays after the days are agreed (P-36).
+  - P7B-03 After a lost answer the fresh page brought the agreed line and took the button away. The page now stands as it was sent until the answer is here, and the next tap sends the same entry (P-28).
+  - P7B-04 "Owner or bank paid" starts with the difference when they say less, and with nothing when they say more (it was the whole debt); a bill without an amount up to that day is said; "Agreed up to today already"; the agreed line and its undo show the agreed amount, not Rs 0; Urdu as in picture 47 when something came after. For the lead: the spec has no row for the preset amount; the difference follows from P-36.
+  - Checks: typecheck, lint, related tests 5,053 passed, 0 failed, the khata's 11 browser tests.
+- Class C: P7B-02, the kit could not lose the answer of "Settle up"; it can now. CLOSED.
+- **QA's last full round on `832717339`, 2026-12-29:** P7B-01, 03 and 04 CLOSED, no blocker, no major, every figure right. Two new, MINOR:
+- **Second push of fixes, 2026-12-29:**
+  - P7B-05 An entry written between two days (one closed, the next not started) said, once the next day had started, that it was written on that later day. The tablet and the push now say the day of its clock time; the block of the day report (P-46) is as before. It was there in 7A too.
+  - P7B-06 The Urdu paper said "advance" in English beside each row; the line is Urdu now, and was looked at as the printer draws it.
+  - Checks: typecheck, lint, all related tests (hub, client, domain, cloud), the khata's 11 browser tests; the boot budget test failed once beside another run (5.01 s of 5) and passed alone.
+- **QA on `d296fca20`, 2026-12-29:** P7B-05 and P7B-06 CLOSED. One new, MAJOR, there since 7A:
+- **Third push of fixes, 2026-12-29:**
+  - P7B-07 The English paper left out everything typed in Urdu, so a supplier with an Urdu name got a paper without a name. On 80 mm such a paper is now drawn as a picture, as the Urdu one, with those words as typed, on a line of their own; an all-English paper is text as before. The 58 mm paper takes no picture: it says "(Urdu)" where words are left out (**for the lead:** P-42 has no row for this; say if other words are wanted).
+  - Checks: typecheck, lint, all related tests (hub, client, domain, cloud), the khata's 11 browser tests.
+- **QA on `a1a31078d`, 2026-12-29:** P7B-07 CLOSED; no bug of 7B is open.
+- **Fourth push, 2026-12-29: D-11 is built (P-39).** The agreed line and its undo name the amount that was agreed, in both languages, on the tablet, in the owner app, on paper and in the copied text, where the line ends with it. The undo has the amount from the agreed line itself, so lines written before this say it too; no event, table or migration changed. Where the line is too long for the paper, the amount stands on a line of its own. The undo form says the amount and the day once.
+  - Checks: typecheck, lint, all related tests (hub, client, domain, cloud: 13,922), the khata's 11 browser tests. `boot-budget.int.test.ts` missed its 5 s by 0.1 s with another run beside it (the second time today, no supplier code in it) and passed alone; **for the lead:** it is a timing assert in the normal gate.
+- **P7B-08 (MINOR, QA on `e32e8a907`), one word needed before READY FOR MERGE:** on paper a line "0 ... Rs 12,700" stands under "Agreed up to 28 Dec: Rs 12,200". Option 1 of D-11, as it stood on the kit's Decisions page when the owner said "Ok", reads: "The agreed amount: 'Agreed up to 28 Dec: Rs 12,200', **no 0**, on the screen, **the paper** and in WhatsApp". P-39 says "the columns beside it stay as they are", and it is built so. Which one counts? **(a)** the 0 goes, the balance after it stays (the screen shows it so: both debt columns empty, the balance there), and P-39 says so; **(b)** the paper stays as built. The fixer's advice is (a). Nothing is changed for it until the row says so. **Lead, 2026-12-29: (a).** P-39 says so now.
+- **QA's last full round on `e32e8a907`, 2026-12-29:** D-11's amount is right everywhere. Two new, MINOR: P7B-08 and P7B-09.
+- **Fifth push, 2026-12-29:**
+  - P7B-08 Built as decided: on paper no 0 beside the agreed line or its undo, the balance after it stays; both languages, 80 and 58 mm.
+  - P7B-09 After a lost answer to "Agreed up to", when a fresh read had brought the line already, the second tap left the statement on "Loading…". The entry was written once and right. The page now reads the days of now, and says "We owe Rs … now" at once.
+  - Checks: typecheck, lint, the khata's 11 browser tests, all related tests (hub, client, domain, cloud), then those of P7B-09's files. One old inventory test (`Entry.test.tsx`, S1b-7) went over its 5 s twice beside other work and passed twice alone; nothing of it changed here.
+- **QA CLEAN, 2026-12-29, tested commit `dad1d80fd`:** P7B-08 and P7B-09 CLOSED. Nothing open, no decision open. The kit agrees with the fixer's own paper (381 of 381). Not seen: a real 58 mm printer.
+- **D-11, ANSWERED by the owner 2026-12-29, in the lead's chat:** "Ok", to the recommended option 1: the agreed line says the amount, "Agreed up to 28 Dec: Rs 12,200", for the paper and the WhatsApp text that go to the supplier; the same line stands on the screens, so the rows stay the same (P-42). The rule is in **P-39** of spec 14, the test in T-17. **The fixer builds it**, then QA re-tests it and does its last full round. The "(Urdu)" of the 58 mm paper is right as built (P-42), and the amount that "Owner or bank paid" starts with is written down (P-36).
+- **Later (no bug of 7B):** in the Activity log an entry made between two days is in neither of them when one business day is picked, only in a range of days; a typed minus sign is dropped without a word in every amount box (-500 becomes 500).
 
 ## Phase 7A: DONE list
 
@@ -24,7 +74,7 @@ Method: `docs/plans/08e-loop.md`. Lane `lane-05/inventory-08e`. The lead writes 
 | 3 | Local checks (no CI on a lane push, owner 2026-12-28) | typecheck and lint clean; hub `suppliers`, `billing`, `audit`, `inventory`, `owner-view`, `alerts`, `config`, `db`; domain; events; cloud `suppliers`, `owner-view`; the related client folders; browser files `14-khata`, `08-inventory` a to d (tablet landscape), `05-golden-day` | the full set runs on the merge PRs |
 | 4 | Chrome QA clean | done 2026-12-29 on `239f35c78` | P7-01 to P7-32 all CLOSED (4 MAJOR, 28 MINOR), D-10 answered and built (P-47); the last full round on `f9a078a9a`, then the last three bugs and the flows next to them on `239f35c78` |
 | 5 | Lead review | done 2026-12-29 | the fixer's four pushes read against spec 14: no test removed, skipped or loosened; a ticked bill keeps what was open on it when it was paid, and what is open less the advance is the balance (random histories); no point open |
-| 6 | Merged to `main` | after the lead's review | |
+| 6 | Merged to `main` | done 2026-12-29 | PR #751, `2c2e96693`, every check green |
 
 Not checked before QA: print on real paper, `test:perf` (pilot PC only), the owner app against a real hub and cloud together. One change against picture 41: one's own payments of the shift stand under "Paid", so that the guests' bills stay in sight.
 

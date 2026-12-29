@@ -5,6 +5,7 @@
 // is already at its end (P-9). Live and catch-up run the same code.
 import { settleBills, type SupplierLineKind, type SupplierSettle } from '@pos/domain';
 import type {
+  SupplierBalanceAgreedPayload,
   DeliverySupplierChangedPayload,
   GoodsReceivedPayload,
   InventoryEntryReversedPayload,
@@ -33,6 +34,7 @@ export const SUPPLIERS_EVENT_TYPES = [
   'SupplierMoneyBack',
   'SupplierEntryUndone',
   'SupplierBillMarked',
+  'SupplierBalanceAgreed',
   'DeliverySupplierChanged',
   'GoodsReceived',
   'ReceiptPriced',
@@ -78,6 +80,8 @@ interface LineRow {
   shift_id?: string | null;
   approved?: boolean;
   corrects_entry_id?: string | null;
+  /** `agreed`: what both said */
+  amount_minor?: number;
 }
 
 const BILL_COLUMNS = ['bill_id', 'supplier_id', 'kind', 'entry_id', 'receipt_event_id', 'date', 'seq', 'settle', 'to_pay', 'amounts_json', 'bill_total_minor', 'amount_minor', 'first_amount_minor', 'reduced_minor', 'sent_back_minor', 'moved', 'gone'] as const;
@@ -117,7 +121,7 @@ function applySuppliers(tx: Database.Database, e: PosEvent): void {
       bill_id: l.bill?.bill_id ?? null,
       bill_date: l.bill?.date ?? null,
       settle: l.bill?.settle ?? null,
-      amount_minor: l.bill === undefined || l.bill.amount_minor === null ? null : l.bill.amount_minor - l.bill.reduced_minor, // P-7a: what the bill amounts to now
+      amount_minor: l.bill === undefined ? (l.amount_minor ?? null) : l.bill.amount_minor === null ? null : l.bill.amount_minor - l.bill.reduced_minor, // P-7a: what the bill amounts to now
       picks_json: JSON.stringify(l.picks ?? []),
       reason: l.reason ?? null,
       shift_id: l.shift_id ?? null,
@@ -238,6 +242,11 @@ function applySuppliers(tx: Database.Database, e: PosEvent): void {
       tx.prepare('UPDATE supplier_bills SET to_pay = ? WHERE bill_id = ?').run(p.to_pay ? 1 : 0, p.bill_id);
       return;
     }
+    case 'SupplierBalanceAgreed': {
+      const p = e.payload as SupplierBalanceAgreedPayload;
+      line({ kind: 'agreed', supplier_id: p.supplier_id, debt_minor: 0, date: p.up_to, entry_id: p.entry_id, amount_minor: p.claimed_minor });
+      return;
+    }
     case 'SupplierPaid': {
       const p = e.payload as SupplierPaidPayload;
       line({ kind: 'paid', supplier_id: p.supplier_id, debt_minor: -p.amount_minor, date: p.date, entry_id: p.entry_id, actor_id: p.requester_staff_id, source: p.source, picks: p.bill_ids, shift_id: p.shift_id, approved: p.alert_id !== null, corrects_entry_id: p.corrects_entry_id });
@@ -258,7 +267,7 @@ function applySuppliers(tx: Database.Database, e: PosEvent): void {
           const amount = reductionOf(tx, p.undone_entry_id);
           change(b, { ...b, reduced_minor: b.reduced_minor - amount, sent_back_minor: b.sent_back_minor - (u.reason === 'sent_back' ? amount : 0) }, { ...of, date: u.date });
         } else if (b !== undefined) change(b, { ...b, gone: 1, to_pay: 0 }, of);
-        else line({ ...of, supplier_id: p.supplier_id, debt_minor: -u.debt_minor, date: u.date, source: u.source, shift_id: p.shift_id, approved: u.approved === 1 });
+        else line({ ...of, supplier_id: p.supplier_id, debt_minor: 0 - u.debt_minor, date: u.date, source: u.source, shift_id: p.shift_id, approved: u.approved === 1 });
       }
       return;
     }

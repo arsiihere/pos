@@ -136,6 +136,8 @@
 .kh-desk .kh-li { align-items: center; }
 .kh-desk .kh-li > .btn { min-block-size: 56px; }
 .kh-desk__bill { display: block; }
+/* "Settle up" (picture 47): our balance of the day, on one line with its words */
+.kh-ours { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 12px 10px; border-block-end: 1px solid var(--line); }
 /* 08e P7-26, picture 41: on a phone the Cash desk's list had no height left: the whole column scrolls there, as wide as the screen */
 @media (max-width: 720px) {
   .dk-root .dk-body > .dk-rail.dk-rail { inline-size: 100%; overflow-y: auto; overscroll-behavior: contain; }
