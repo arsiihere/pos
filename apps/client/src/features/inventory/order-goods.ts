@@ -95,7 +95,7 @@ export function withoutOrders(f: ReceiveForm, items: readonly FormItem[], filled
     return l.qty.trim() === '' || l.absent === true || (filled && item !== undefined && l.bad === undefined && l.qty === inUnit(o.rest, item, l.unit).qty);
   };
   const lines = f.lines.filter((l) => !isBlank(l) && !untouched(l));
-  return { ...f, orders: undefined, separate: undefined, only_typed: undefined, rest: undefined, billing: undefined, lines: lines.length < CHUNK ? [...lines, EMPTY_LINE] : lines };
+  return { ...f, orders: undefined, separate: undefined, only_typed: undefined, picked_here: undefined, rest: undefined, billing: undefined, lines: lines.length < CHUNK ? [...lines, EMPTY_LINE] : lines };
 }
 
 /** O-18: the order's rate stands where last time's would, grey */

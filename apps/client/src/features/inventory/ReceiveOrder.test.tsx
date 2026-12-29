@@ -215,6 +215,22 @@ describe('15 O-19, O-24: the bill and the rest', () => {
     await press('Save', '[data-bill-card]');
     expect(sent(hub)[0]!['lines']).toEqual([{ stock_item_id: 'CH', unit_name: 'kg', qty_num: 11, qty_den: 1, price_total_minor: '1925000' }]);
   });
+  it('[QA P8B-07] typed and tapped at once: the box is not left before the tap, so no button moves away under it; the line counts as left', async () => {
+    const hub = hubOf();
+    await render(hub.api);
+    await itCame();
+    act(() => field('qty.0').focus());
+    setValue(field('qty.0'), '11');
+    await settle();
+    const down = new MouseEvent('mousedown', { bubbles: true, cancelable: true });
+    act(() => void $('[data-bill-now]')!.dispatchEvent(down));
+    expect(down.defaultPrevented).toBe(true);
+    expect(said()).toContain('Weigh it and write what came.');
+    await tap($('[data-bill-now]'));
+    expect($('[data-bill-card]')).not.toBeNull();
+    expect(plain($('[data-item="CH"]')!.textContent)).toContain('ordered 12 kg');
+    expect(plain($('[data-rest] b')!.textContent)).toContain('1 kg left');
+  });
   it('[QA P8B-01] the grey of the bill is called the order\'s rate, not last time\'s', async () => {
     await render(hubOf().api);
     await itCame();
@@ -247,6 +263,17 @@ describe('15 O-19, O-24: the bill and the rest', () => {
     await write('total', '25000');
     expect(said()).toContain("Grey = the order's rate. Type the new rate for the item that changed.");
     expect(said()).not.toContain('last time');
+  });
+  it('[QA P8B-09] the bill is written later: the difference to the order\'s rate comes with the amount', async () => {
+    const r = receipt({ event_id: 'R9', supplier: 'Al-Karim', purchase: { orders: [{ order_id: O41.order_id, order_no: 41, last_seq: 1 }], after: null }, lines: [receiptLine({ stock_item_id: 'CH', name: 'Chicken', qty_num: 11, qty_stock_units: 11_000 })] });
+    await render(hubOf({ receipts: [ok({ total: 1, receipts: [r], next_cursor: null })] }).api, { open: [], receive: [O41] });
+    await press('1 delivery has no bill amount');
+    await press('Add amount');
+    expect($('[data-order-rates]')).toBeNull();
+    await write('rate.0', '1700');
+    expect(plain($('[data-order-rates]')!.textContent)).toBe('order: 1,700');
+    await write('rate.0', '1750');
+    expect(plain($('[data-order-rates]')!.textContent)).toBe('order: 1,700Rs 50 per kg dearer: a difference of Rs 550');
   });
   it('Cancel on the bill keeps the goods and drops the amounts', async () => {
     const hub = hubOf();
@@ -343,6 +370,26 @@ describe('15 O-18, O-22, O-23, O-29: which order', () => {
     await tap($('[data-pick-order="none"]'));
     await press('Save');
     expect(sent(hub)[0]!['purchase']).toEqual({ separate: true });
+  });
+  it('[QA P8B-11] the only order, picked in the form, can be taken away again; what was typed stays', async () => {
+    const hub = hubOf();
+    await render(hub.api);
+    await plainGoods('KARIM', '11');
+    await tap($('[data-pick-order="41"]'));
+    expect($('[data-pick-order="41"]')!.getAttribute('aria-pressed')).toBe('true');
+    await tap($('[data-pick-order="41"]'));
+    expect($('.og-recv h2')).toBeNull();
+    expect(field('qty.0').value).toBe('11');
+    await tap($('[data-pick-order="41"]'));
+    await tap($('[data-pick-order="none"]'));
+    expect(field('qty.0').value).toBe('11');
+    await press('Save');
+    expect(sent(hub)[0]!['purchase']).toEqual({ separate: true });
+  });
+  it('"It came" on the only order: no list, the order is the head', async () => {
+    await render(hubOf().api);
+    await itCame();
+    expect($('[data-order-picks]')).toBeNull();
   });
   it('nobody said: the hub asks, "No" sends the goods on their own', async () => {
     const hub = hubOf({ receive: [OPEN, ok({ grn_id: 'G1', lines: [] })] });
