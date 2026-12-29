@@ -77,6 +77,14 @@ export function SendBox({ order, today, after = null, locked = null, same = fals
   const [gone, setGone] = useState<string | null>(null);
   const held = send.lost || locked !== null;
   const canSend = useCanSend(held);
+  // a refusal is of what was sent: another amount, rate or day takes it away
+  const content = JSON.stringify([order.due_date, order.lines.map((l) => [l.stock_item_id, l.qty, l.rate_minor])]);
+  const { say } = send;
+  const lost = useRef(send.lost);
+  lost.current = send.lost; // "no answer" stays until there is one
+  useEffect(() => {
+    if (!lost.current) say(null);
+  }, [content, say]);
   const go = async (way: By, confirm: boolean) => {
     setBy(way);
     setGone(null);

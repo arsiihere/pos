@@ -482,6 +482,8 @@ describe('the orders (picture 52)', () => {
     expect(last().payload).toMatchObject({ order_id: 'O41', replaces_seen_seq: 70, lines: [{ order_line_id: 'O41-1', qty: 15_000 }] });
     expect(last().payload.lines).toHaveLength(1);
     expect(say()).toContain('This order is above the limit. Ask somebody who may approve it.');
+    await type('qty.CH', '11'); // QA P8A-25: said of what was sent, not of what stands there now
+    expect(say()).not.toContain('above the limit');
   });
   it('[QA P8A-19] nothing changed: there is nothing to tell the supplier; one that still waits may be sent as it is', async () => {
     const off = () => ['Copy for WhatsApp', 'Print', 'Told by phone'].map((b) => find(b)!.disabled);
