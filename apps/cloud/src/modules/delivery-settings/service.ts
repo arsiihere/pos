@@ -64,6 +64,11 @@ export function deliveryDefaults(currencyCode: string): Required<DeliverySetting
     slow_kitchen_ms: DELIVERY_SLOW_KITCHEN_MS_DEFAULT,
     rush_open_orders: DELIVERY_RUSH_OPEN_ORDERS_DEFAULT,
     door_card_enabled: false, // ⚠️ 12r v0.10 DP-1
+    // ⚠️ 12r v0.10 S-1 (01a v2.26)
+    rider_tracking_enabled: false,
+    rider_online_enabled: false,
+    branch_lat: null,
+    branch_lng: null,
   };
 }
 
@@ -85,6 +90,12 @@ export async function getDeliverySettings(deps: DeliverySettingsDeps, tenant: Te
   return { settings: { ...(stored.settings ?? deliveryDefaults(stored.currency_code)), branch_id: branchId, saved: stored.settings !== null } };
 }
 
+/** ⚠️ 12r v0.10 GT-8, MP-3: the restaurant's point is both numbers or none, and tracking needs it. */
+function assertPoint(s: Required<DeliverySettingsBody>): void {
+  if ((s.branch_lat === null) !== (s.branch_lng === null)) throw new DomainError('VALIDATION_FAILED', { issues: [{ path: 'branch_lat', message: 'both numbers of the point, or none' }] });
+  if (s.rider_tracking_enabled && s.branch_lat === null) throw new DomainError('VALIDATION_FAILED', { issues: [{ path: 'branch_lat', message: 'tracking needs the restaurant\'s point' }] });
+}
+
 /** PUT: 404 branch → enabling needs the tenant's charge item (422 DELIVERY_CHARGE_TAX_CLASS_REQUIRED) → no-op or upsert + audit + bump. */
 export async function putDeliverySettings(deps: DeliverySettingsDeps, req: DeliveryOwnerRequest, branchId: string, body: DeliverySettingsBody) {
   assertBranchAllowed(req.tenant, branchId);
@@ -95,6 +106,7 @@ export async function putDeliverySettings(deps: DeliverySettingsDeps, req: Deliv
     // ⚠️ 12 v1.5 DR-14: an absent setting keeps the stored value (or the default)
     const base = { ...deliveryDefaults(stored.currency_code), ...(stored.settings ?? {}) };
     const full = { ...base, ...Object.fromEntries(Object.entries(body).filter(([, v]) => v !== undefined)) } as Required<DeliverySettingsBody>;
+    assertPoint(full);
     const wire = { ...full, branch_id: branchId, saved: true };
     if (stored.settings !== null && same(stored.settings, full)) return { settings: wire };
     await upsertSettings(repo, branchId, full, deps.clock.branchNow());
@@ -205,7 +217,8 @@ export async function selectSnapshotDelivery(level: TenantSql, branchId: string)
     `SELECT t.currency_code,
             (SELECT json_build_object('enabled', s.enabled, 'default_charge_minor', s.default_charge_minor,
                                       'float_max_minor', s.float_max_minor, 'slow_kitchen_ms', s.slow_kitchen_ms, 'rush_open_orders', s.rush_open_orders,
-                                      'door_card_enabled', s.door_card_enabled)
+                                      'door_card_enabled', s.door_card_enabled, 'rider_tracking_enabled', s.rider_tracking_enabled,
+                                      'rider_online_enabled', s.rider_online_enabled, 'branch_lat', s.branch_lat, 'branch_lng', s.branch_lng)
                FROM delivery_settings s WHERE s.tenant_id = t.tenant_id AND s.branch_id = $2) AS settings,
             COALESCE((SELECT json_agg(json_build_object('area_id', a.area_id, 'name', a.name, 'travel_ms', a.travel_ms, 'min_order_minor', a.min_order_minor,
                                                         'is_active', a.is_active, 'sort', a.sort, 'aliases', to_json(a.aliases)) ORDER BY a.sort, a.area_id COLLATE "C")
@@ -221,10 +234,14 @@ export async function selectSnapshotDelivery(level: TenantSql, branchId: string)
   const r = rows[0];
   if (r === undefined || (r.settings === null && r.item === null)) return undefined;
   const num = (v: unknown) => (v === null ? null : Number(v));
-  const { door_card_enabled, ...settings } = r.settings === null ? deliveryDefaults(r.currency_code) : { ...r.settings, default_charge_minor: Number(r.settings.default_charge_minor), float_max_minor: Number(r.settings.float_max_minor) };
+  const { door_card_enabled, rider_tracking_enabled, rider_online_enabled, branch_lat, branch_lng, ...settings } = r.settings === null ? deliveryDefaults(r.currency_code) : { ...r.settings, default_charge_minor: Number(r.settings.default_charge_minor), float_max_minor: Number(r.settings.float_max_minor) };
   return {
     ...settings,
     ...(door_card_enabled === true ? { door_card_enabled } : {}), // ⚠️ 12r v0.10 DP-1: absent = off
+    // ⚠️ 12r v0.10 S-1: absent = off / no point
+    ...(rider_tracking_enabled === true ? { rider_tracking_enabled } : {}),
+    ...(rider_online_enabled === true ? { rider_online_enabled } : {}),
+    ...(branch_lat == null || branch_lng == null ? {} : { branch_lat, branch_lng }),
     areas: r.areas.map((a) => ({ ...a, min_order_minor: num(a.min_order_minor) })),
     charge_rules: r.rules.map((x) => ({ ...x, min_amount_minor: num(x.min_amount_minor), max_amount_minor: num(x.max_amount_minor), charge_minor: Number(x.charge_minor) })),
     charge_item: r.item,
