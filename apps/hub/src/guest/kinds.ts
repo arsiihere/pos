@@ -43,6 +43,8 @@ export const guestCallKind = defineAlertKind({
     reason: z.enum(['shortcut', 'bill', 'dirty', 'not_sent']),
     shortcut_id: z.string().min(1).optional(),
     mode_id: z.string().min(1).optional(),
+    /** B-3c: the first tap, when the call rings anew at another table or person */
+    first_at: z.number().int().optional(),
     table_label: z.string(),
     /** 'floor': raised to all who may take orders; only those who may claim this table get it */
     reach: z.literal('floor').optional(),

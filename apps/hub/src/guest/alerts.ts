@@ -62,6 +62,9 @@ type Reason = 'shortcut' | 'bill' | 'dirty' | 'not_sent';
 const openCalls = (ctx: CommandCtx, is: (values: Record<string, unknown>) => boolean) => alerts.listOpen(ctx.tx.db, { kind: guestCallKind.kind }).filter((a) => is(a.values));
 const obsolete = (ctx: CommandCtx, open: ReturnType<typeof openCalls>): EventDraft[] => (open.length === 0 ? [] : alerts.closeMany(ctx, open.map((a) => ({ alert_id: a.alert_id, reason: 'obsolete' as const }))));
 
+/** The guest's tap, also after the call rang anew elsewhere (B-3b, B-3c). */
+export const calledAt = (a: { raised_at: number; values: Record<string, unknown> }): number => (a.values['first_at'] as number | undefined) ?? a.raised_at;
+
 export interface TableCall {
   alert_id: string;
   reason: Reason;
@@ -83,8 +86,9 @@ export function callsAt(db: Database.Database, table_id: string): TableCall[] {
       reason: a.values['reason'] as Reason,
       word: a.details?.reason ?? null,
       dishes: (a.details?.lines ?? []).map((l) => ({ name: l.name, quantity: l.quantity })),
-      raised_at: a.raised_at,
-    }));
+      raised_at: calledAt(a),
+    }))
+    .sort((a, b) => a.raised_at - b.raised_at);
 }
 
 /**
@@ -97,7 +101,7 @@ export function shortcutCalls(db: Database.Database, visit: { visit_id: string; 
   return alerts
     .listOpen(db, { kind: guestCallKind.kind })
     .filter(({ values: v }) => v['reason'] === 'shortcut' && (v['visit_id'] === visit.visit_id || (tables.includes(v['table_id'] as string) && joined.get(v['visit_id']) !== undefined)))
-    .sort((a, b) => a.raised_at - b.raised_at);
+    .sort((a, b) => calledAt(a) - calledAt(b));
 }
 
 /** The open "did not go" cards of a visit: an order that went, or a newer card, takes their place. */
@@ -123,19 +127,20 @@ export function closeCleaned(ctx: CommandCtx, seating: { seating_id: string; tab
 export const closeOver = (ctx: CommandCtx, over: ReadonlyMap<string, string>): EventDraft[] =>
   obsolete(ctx, openCalls(ctx, (v) => (v['reason'] === 'bill' || v['reason'] === 'shortcut') && over.has(v['visit_id'] as string) && (v['reason'] === 'bill' || over.get(v['visit_id'] as string) !== 'merged')));
 
-/** B-3b: the party sits at another table now; its open calls and the news of its orders ring there. Appends by itself, as `ring`. */
-export function moveCalls(ctx: CommandCtx, config: BranchConfig, moved: { seating_id: string; to_table_id: string }): void {
+/** B-3b, B-3c: the party sits at another table now, or its table has another holder: its open calls and the news of its orders ring there. Appends by itself, as `ring`. */
+export function moveCalls(ctx: CommandCtx, config: BranchConfig, moved: { seating_id: string; to_table_id?: string }): void {
   const open = openCalls(ctx, (v) => v['seating_id'] === moved.seating_id && v['reason'] !== 'dirty');
   const orders = ordersOpen(ctx, moved.seating_id);
   ctx.tx.append(obsolete(ctx, [...orders, ...open]));
-  for (const a of orders) ctx.tx.append(raiseOrder(ctx, config, { order_id: a.values['order_id'] as string, table_id: moved.to_table_id, seating_id: moved.seating_id }, a.details ?? {}));
+  for (const a of orders) ctx.tx.append(raiseOrder(ctx, config, { order_id: a.values['order_id'] as string, table_id: moved.to_table_id ?? (a.values['table_id'] as string), seating_id: moved.seating_id }, a.details ?? {}));
   for (const a of open) {
-    const v = a.values as { visit_id: string; reason: Reason; shortcut_id?: string; mode_id?: string };
+    const v = a.values as { visit_id: string; table_id: string; reason: Reason; shortcut_id?: string; mode_id?: string };
     ctx.tx.append(
       raiseCall(ctx, config, {
         visit_id: v.visit_id,
-        table_id: moved.to_table_id,
+        table_id: moved.to_table_id ?? v.table_id,
         reason: v.reason,
+        first_at: calledAt(a),
         key: a.dedupe_key!.split(':').slice(3).join(':'),
         ...(v.shortcut_id === undefined ? {} : { shortcut_id: v.shortcut_id }),
         ...(v.mode_id === undefined ? {} : { mode_id: v.mode_id }),
@@ -148,7 +153,7 @@ export function moveCalls(ctx: CommandCtx, config: BranchConfig, moved: { seatin
 function raiseCall(
   ctx: CommandCtx,
   config: BranchConfig,
-  o: { visit_id: string; table_id: string; reason: Reason; key: string; shortcut_id?: string; mode_id?: string; details?: AlertDetails },
+  o: { visit_id: string; table_id: string; reason: Reason; key: string; shortcut_id?: string; mode_id?: string; first_at?: number; details?: AlertDetails },
 ): EventDraft[] {
   const seating_id = seatingOf(ctx.tx.db, o.table_id)?.seating_id ?? null;
   const table = nameOfTable(config, o.table_id);
@@ -165,6 +170,7 @@ function raiseCall(
       reason: o.reason,
       ...(o.shortcut_id === undefined ? {} : { shortcut_id: o.shortcut_id }),
       ...(o.mode_id === undefined ? {} : { mode_id: o.mode_id }),
+      ...(o.first_at === undefined ? {} : { first_at: o.first_at }),
       table_label: tableLabel(table),
       ...(target.kind === 'permission' ? { reach: 'floor' } : {}),
     },
@@ -204,8 +210,8 @@ export function ring(
     o.reason === 'bill'
       ? openCalls(ctx, (v) => v['visit_id'] === o.visit_id && v['reason'] === 'bill')
       : shortcutCalls(ctx.tx.db, o).filter((a) => a.values['shortcut_id'] === o.shortcut_id);
-  const same = open.find((a) => now - a.raised_at < SAME_CALL_MS && (o.reason === 'shortcut' || a.values['mode_id'] === o.mode_id));
-  if (same !== undefined) return { first_at: same.raised_at, repeated: true };
+  const same = open.find((a) => now - calledAt(a) < SAME_CALL_MS && (o.reason === 'shortcut' || a.values['mode_id'] === o.mode_id));
+  if (same !== undefined) return { first_at: calledAt(same), repeated: true };
   ctx.tx.append(obsolete(ctx, open));
   ctx.tx.append(raiseCall(ctx, config, { ...call, key: o.reason === 'shortcut' ? o.shortcut_id : '', details: { reason: word } }));
   return { first_at: now, repeated: false };

@@ -688,6 +688,54 @@ describe('02q, the two reviews of Phase 4', () => {
     expect(JSON.parse(rows[0]!['details_json']!)).toEqual({ quantity: 2 });
   });
 
+  it('QA P4-28: a table that gets another holder: its calls and the news of its order ring anew at whoever has it now, once, with the time of the first tap (B-3c)', async () => {
+    const seating_id = ok(await post(hub, manager, 'open-table', 'OpenTable', { table_id: T, party_size: 2 })).result!['seating_id'] as string;
+    const ali = await ordered();
+    const first_at = (await ring(ali, 'water')).data.first_at as number;
+    await ask(ali, 'visa');
+    hub.clock.advance(MIN);
+    const rows = () =>
+      (hub.deps.db.prepare(`SELECT alert_id, kind FROM alerts WHERE kind IN ('guest_call', 'guest_order') AND state = 'open' ORDER BY kind, alert_id`).all() as Array<{ alert_id: string; kind: string }>).map((a) => {
+        const step = events('AttemptSent').map((e) => e.payload as { alert_id: string; recipients: Array<{ staff_id: string }> }).find((x) => x.alert_id === a.alert_id)!;
+        return [a.kind, step.recipients.map((r) => r.staff_id)];
+      });
+    const all = (staff_id: string) => [['guest_call', [staff_id]], ['guest_call', [staff_id]], ['guest_order', [staff_id]]];
+    expect(rows()).toEqual(all(STAFF.manager));
+    // moved by the manager
+    const taker = signIn(hub, STAFF.orderTaker);
+    ok(await post(hub, manager, 'force-move-table', 'ForceMoveTable', { table_id: T, seating_id, to_staff_id: STAFF.orderTaker, reason: 'Break' }));
+    await settle();
+    expect(rows()).toEqual(all(STAFF.orderTaker));
+    expect(open('bill')[0]!.values).toMatchObject({ mode_id: 'visa', table_id: T });
+    // an accepted handover, back again
+    const asked = ok(await post(hub, taker, 'request-table-handover', 'RequestTableHandover', { table_id: T, seating_id, to_staff_id: STAFF.manager })).result!['alert_id'] as string;
+    ok(await post(hub, manager, 'answer-request', 'AnswerRequest', { alert_id: asked, decision: 'accept', method: 'session' }));
+    await settle();
+    expect(rows()).toEqual(all(STAFF.manager));
+    // the phone and the next tap within five minutes: still the first one
+    expect((await view(ali)).calls).toMatchObject([{ shortcut_id: 'water', at: first_at, done: false }]);
+    hub.clock.advance(3 * MIN);
+    expect((await ring(ali, 'water')).data).toEqual({ first_at, repeated: true });
+    hub.clock.advance(2 * MIN);
+    expect((await ring(ali, 'water')).data).toMatchObject({ repeated: false });
+  });
+
+  it('P4-28: a table without a call changes hands: nothing rings; claiming nobody\'s table rings nothing anew', async () => {
+    const ali = await ordered();
+    await ring(ali, 'water');
+    const [{ alert_id }] = open('shortcut') as [{ alert_id: string }];
+    const { seating_id } = seatingNow();
+    ok(await post(hub, manager, 'claim-table', 'ClaimTable', { table_id: T, seating_id }));
+    await settle();
+    expect(open('shortcut').map((a) => a.alert_id)).toEqual([alert_id]);
+    await done(alert_id);
+    signIn(hub, STAFF.orderTaker);
+    const calls = () => hub.deps.db.prepare(`SELECT COUNT(*) FROM alerts WHERE kind = 'guest_call' AND state = 'open'`).pluck().get();
+    ok(await post(hub, manager, 'force-move-table', 'ForceMoveTable', { table_id: T, seating_id, to_staff_id: STAFF.orderTaker, reason: 'Break' }));
+    await settle();
+    expect(calls()).toBe(0);
+  });
+
   it('QA P4-13: a dish returned, the bill opened again and paid: the returned one counts nothing, the lines add up to Items', async () => {
     const ali = await ordered();
     const { seating_id } = seatingNow();
