@@ -661,6 +661,9 @@ describe('the orders (picture 52)', () => {
     await tap('Told by phone');
     expect(say('[data-news]')).toContain('Tissue 20 pieces: The supplier had none');
     expect(say()).toContain('This order cannot be changed any more.');
+    // QA P8A-34: nothing left to change either
+    expect(find('+ Add an item')).toBeUndefined();
+    expect($('[name="qty.CH"]')!.matches(':disabled')).toBe(true);
     expect(find('Told by phone')).toBeUndefined();
   });
   it('[QA P8A-22] a waiting order open at the one who approves, changed meanwhile: the same is said there', async () => {

@@ -377,7 +377,7 @@ function ChangePage({ order_id, onBack, onSent }: { order_id: string; onBack: ()
             {po('number', { no: num(o.order_no) })} · <bdi>{o.supplier_name}</bdi>
           </h2>
           <News was={was} now={read.data} />
-          <fieldset className="kh-lock" disabled={locked !== null}>
+          <fieldset className="kh-lock" disabled={locked !== null || shut}>
             {all.map((l) => (
               <div key={l.order_line_id} className="og-edit" data-line={l.stock_item_id}>
                 <b dir="auto">{l.name}</b>
@@ -397,7 +397,7 @@ function ChangePage({ order_id, onBack, onSent }: { order_id: string; onBack: ()
                 </label>
               </div>
             ))}
-            {adding !== null ? (
+            {shut ? null : adding !== null ? (
               <ItemPicker
                 i={0}
                 items={free}
