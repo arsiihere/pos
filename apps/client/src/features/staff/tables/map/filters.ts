@@ -195,13 +195,15 @@ export interface GuestItem {
   kind: 'qr' | 'qr_not_sent';
   raised_at: number;
   items: number | null;
+  /** what did not go (QA P3-6) */
+  dishes: ReadonlyArray<{ name: string; quantity: number }>;
 }
 const GUEST_KINDS: Record<string, GuestItem['kind']> = { guest_order: 'qr', guest_call: 'qr_not_sent' };
 export function guestItemsOf(rows: readonly MapAlertRow[], tiles: readonly MapTile[]): GuestItem[] {
   return rows.flatMap((row) => {
     const kind = GUEST_KINDS[row.kind];
     const tile = kind === undefined || row.state !== 'open' ? null : byTableCode(row.lock.table_code, tiles);
-    return kind === undefined || tile === null ? [] : [{ alert_id: row.alert_id, table_id: tile.table_id, kind, raised_at: row.raised_at, items: row.card?.details?.quantity ?? null }];
+    return kind === undefined || tile === null ? [] : [{ alert_id: row.alert_id, table_id: tile.table_id, kind, raised_at: row.raised_at, items: row.card?.details?.quantity ?? null, dishes: row.card?.details?.lines ?? [] }];
   });
 }
 
@@ -223,6 +225,8 @@ export interface NeedsItem {
   mine?: boolean;
   /** who: the holder (bill, for tables that are not mine), the caller (call), the person ordering (ordering) */
   who?: string | null;
+  /** 02q §3.4 (QA P3-6): qr_not_sent — what did not go */
+  dishes?: GuestItem['dishes'];
   /** ⚠️ DN-G3: ready — the dishes at the pass; clean while food is pending — the items still to come */
   count?: number;
   /** ⚠️ DN-G3 (02a v1.1.13 TQ1-3 `food_pending`): a paid seating's one row reads "Paid · food coming · n items" until
@@ -352,7 +356,7 @@ export function needsYou(o: {
     for (const g of o.guests ?? []) {
       const t = o.tiles.find((x) => x.table_id === g.table_id);
       if (t === undefined || t.archived || (g.kind === 'qr' && isNobodys(t))) continue; // that table has its own row
-      add(t, g.kind, { minutes: minutesSince(g.raised_at, o.nowMs), alert_id: g.alert_id, ...(g.items === null ? {} : { count: g.items }) });
+      add(t, g.kind, { minutes: minutesSince(g.raised_at, o.nowMs), alert_id: g.alert_id, ...(g.items === null ? {} : { count: g.items }), ...(g.dishes.length === 0 ? {} : { dishes: g.dishes }) });
     }
   }
   if (o.role === 'manager') {

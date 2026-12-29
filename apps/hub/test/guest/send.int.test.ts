@@ -530,6 +530,10 @@ describe('02q, the review of tasks 9 and 10: races and losses', () => {
     await fail();
     expect(openCalls()).toBe(1);
     expect(raised('guest_call').at(-1)).toMatchObject({ details: { lines: [{ quantity: 3 }] } });
+    // QA P3-6: a weighed dish says how much was asked for
+    await add(ali, FX.gram, { wanted_g: 2000 });
+    await fail();
+    expect(raised('guest_call').at(-1)!.details).toMatchObject({ lines: [{ name: 'Naan' }, { name: expect.stringMatching(/ 2 kg$/) as string }] });
   });
 
   it('a phone cannot walk away to another table while its order waits; afterwards it can', async () => {

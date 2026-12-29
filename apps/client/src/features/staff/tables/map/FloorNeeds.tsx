@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { t, type MessageKey } from '../../../../i18n';
 import { fill } from '../../../../i18n/en';
-import { timeText } from '../../../alerts/labels';
+import { dishesText, timeText } from '../../../alerts/labels';
 import type { LegendKey, NeedsItem, NeedsKind, StateFilter } from './filters';
 import { DN_TONE, DN_WORD, DnIco, withYouRowText, type DnIconName } from './FloorTile';
 import { paidWordKey } from '../paid-state';
@@ -75,7 +75,7 @@ function sub(item: NeedsItem, asOf: string | null, utcOffsetMs: number): string 
     case 'qr':
       return fill(t('tables.ny.ago'), { n });
     case 'qr_not_sent':
-      return t('dn.ny.qr_not_sent_sub');
+      return item.dishes === undefined ? t('dn.ny.qr_not_sent_sub') : `${t('dn.ny.qr_not_sent_sub')} · ${dishesText(item.dishes)}`;
     case 'nobody':
       return t('dn.ny.nobody_sub');
     case 'ordering':

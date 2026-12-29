@@ -392,6 +392,28 @@ describe("[02q §8.2] guests' orders on the floor", () => {
     expect(rows('taker')).toEqual([['qr_not_sent', 'C'], ['nobody', 'B'], ['qr', 'A']]);
     expect(rows('cashier')).toEqual([]);
   });
+
+  it('[02q §6.5, R2-7; QA P3-8] the card of a new order: its items and the allergy, on the banner and in the inbox', async () => {
+    m = mount();
+    const { detailLine } = await import('../../../alerts/ui');
+    const card = { kind_label_key: 'alert.guest_order.card', table_code: 'C', details: { quantity: 4, reason: 'No nuts (allergy)' } } as never;
+    m.render(<>{[true, false].map((banner) => <p key={String(banner)}>{detailLine(card, banner)}</p>)}</>);
+    expect(m.text()).toBe('4 items · “No nuts (allergy)”'.repeat(2));
+  });
+
+  it('[02q §3.4; QA P3-6] what did not go: the dishes, in Needs you and on the alert card', async () => {
+    m = mount();
+    const { guestItemsOf, needsYou } = await import('./filters');
+    const { NeedsRow } = await import('./FloorNeeds');
+    const { detailLine } = await import('../../../alerts/ui');
+    const card = { kind_label_key: 'alert.guest_call.card', table_code: 'C', details: { lines: [{ name: 'Karahi', quantity: 1, state: 'not_sent' }, { name: 'Naan', quantity: 6, state: 'not_sent' }] } };
+    const tiles = [tile({ table_id: 'C', name: 'C', joined_table_names: ['C'], seating_id: null, state: 'FREE' })];
+    const guests = guestItemsOf([{ alert_id: '3', kind: 'guest_call', state: 'open', raised_at: NOW, lock: { kind_label_key: 'x', table_code: 'C' }, card } as never], tiles);
+    const [item] = needsYou({ tiles, staffId: ME.staff_id, role: 'taker', nowMs: NOW, calls: [], guests });
+    m.render(<><NeedsRow item={item!} asOf={null} onOpen={() => {}} /><p>{detailLine(card as never, false)}</p></>);
+    expect(m.text()).toContain('Please go to the table · Karahi ×1 · Naan ×6');
+    expect(m.text().match(/Karahi ×1 · Naan ×6/g)).toHaveLength(2);
+  });
 });
 
 describe('[05 v1.0.68 QA11 NIT] no "ordering" on a paid table', () => {

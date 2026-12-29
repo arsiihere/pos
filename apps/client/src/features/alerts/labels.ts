@@ -643,3 +643,6 @@ export function itemQty(item: string, quantity: number | undefined): string {
   if (quantity === undefined) return item;
   return /×\s*\d+\s*$/.test(item) ? `${quantity} × ${item}` : `${item} ×${quantity}`;
 }
+
+/** "Seekh kebab ×2 · Naan ×4": the dishes of an alert */
+export const dishesText = (lines: ReadonlyArray<{ name: string; quantity: number }>): string => lines.map((l) => itemQty(l.name, l.quantity)).join(' · ');

@@ -47,7 +47,7 @@ export function notSentDrafts(ctx: CommandCtx, config: BranchConfig, o: { visit_
     target,
     values: { visit_id: o.visit_id, table_id: o.table_id, seating_id, reason: 'not_sent', table_label: tableLabel(table), ...(target.kind === 'permission' ? { reach: 'floor' } : {}) },
     display: { kind_label_key: guestCallKind.labels.lock, table_code: table },
-    details: { lines: o.lines.map((l) => ({ name: o.names.get(l.line_id) || '?', quantity: l.quantity ?? 1, state: 'not_sent' })) },
+    details: { lines: o.lines.map((l) => ({ name: `${o.names.get(l.line_id) || '?'}${l.wanted_g === null ? '' : ` ${l.wanted_g / 1000} kg`}`, quantity: l.quantity ?? 1, state: 'not_sent' })) },
     dedupe_key: `guest:${o.visit_id}:not_sent:${o.send_id}`,
   });
   return [...closeNotSent(ctx, o.visit_id), ...raised.events];
