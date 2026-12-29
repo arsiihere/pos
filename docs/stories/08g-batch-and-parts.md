@@ -1,6 +1,6 @@
 # Batch entry (N-2) and one item into parts (N-9): what the owner said
 
-Owner, 2026-12-29 (his second answer of that day; it replaces the first). Cleaned: the restaurant's own recipes, spices, suppliers, yields and prices are not here and do not belong in this public repo. Every figure in the stories, the spec, the tests and the pictures is invented.
+Owner, 2026-12-29 (the second answer of that day; it replaces the first). Cleaned: the restaurant's own recipes, spices, suppliers, yields and prices are not here and do not belong in this public repo. Every figure in the stories, the spec, the tests and the pictures is invented.
 
 **The first rule: the module is for every restaurant.** What one kitchen does is an example, not a rule. What differs from restaurant to restaurant is a setting or a free choice, never fixed in code.
 
