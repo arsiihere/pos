@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | Module | 16: story S-8 of 08e |
-| Version | **v0.2** (2026-12-29), DRAFT: the first review (1 BLOCKER, 5 MAJOR, 6 MINOR) is fixed here; pictures 65 and 66 wait for the owner's OK |
+| Version | **v0.2** (2026-12-29), **READY**: the first review (1 BLOCKER, 5 MAJOR, 6 MINOR) is fixed here; pictures 65 and 66 (`docs/design/08e/phase-s8/`) approved by the owner on 2026-12-29 |
 | Extends | 07 (owner day document, owner app), 08 (the closed sheet, S13, E3-6 to E3-19) |
 | Owner's words (2026-12-29) | "The five biggest shortages in rupees for each day, and clearly 'sheet not closed' where it was not. Show unreliable lines as unreliable, never as a loss." |
 
