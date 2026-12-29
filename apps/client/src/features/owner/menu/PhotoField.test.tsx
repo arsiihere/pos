@@ -119,6 +119,17 @@ describe('02q B-32: the video', () => {
     await click(button(m.container, t('video.remove')));
     expect(m.container.textContent).toContain(t('video.none'));
   });
+  it('QA P7-3: the reason is seen: the kit shows a field’s error only inside `pos-field--error`; gone with the next file', async () => {
+    let good = false;
+    await render(() => (good ? ok({ video: { sha256: 'a', bytes: 1024, seconds: 5 } }) : fail(400, 'VALIDATION_FAILED', { field: 'video', reason: 'codec' })));
+    const field = () => m.container.querySelector('[data-video]')!.className;
+    expect(field()).toBe('pos-field');
+    await choose(8);
+    expect(field()).toBe('pos-field pos-field--error');
+    good = true;
+    await choose(8);
+    expect(field()).toBe('pos-field');
+  });
   it.each([['codec', 'video.err.codec'], ['too_long', 'video.err.too_long'], ['not_mp4', 'video.err.not_mp4']] as const)('%s: said with what to do', async (reason, key) => {
     await render(() => fail(400, 'VALIDATION_FAILED', { field: 'video', reason }));
     await choose();

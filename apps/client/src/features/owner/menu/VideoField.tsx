@@ -37,7 +37,7 @@ export function VideoField({ api, targetId, readOnly }: { api: CloudAdmin; targe
   };
   const upload = (file: File) => (file.size > MENU_VIDEO_MAX_BYTES ? setProblem(t('video.err.too_big')) : void run(() => api.putMenuVideo(targetId, new Blob([file], { type: MENU_VIDEO_TYPE }))));
   return (
-    <div className="pos-field" data-video>
+    <div className={`pos-field${problem === null ? '' : ' pos-field--error'}`} data-video>
       <span className="pos-field__label">{t('video.title')}</span>
       {video !== null && <span>{fill(t('video.there'), { seconds: String(video.seconds), mb: mb(video.bytes) })}</span>}
       <span className="pos-field__help">{t(busy ? 'photo.sending' : video === null ? 'video.none' : video.bytes > MENU_VIDEO_SMALL_BYTES ? 'video.help_big' : 'video.help')}</span>
