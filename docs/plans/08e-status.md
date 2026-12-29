@@ -91,6 +91,8 @@ QA closed P8A-27 and 28 on `951b3c3b3`. **P8A-29 MINOR**, fixed in `fabd7f023` (
 
 QA closed P8A-29 on `000a54f65`. P8A-30 MINOR (plates that were changed are still called "like last Sunday", O-4) is fixed here with a failing test first; it goes in with the next build, after QA's round (08e-loop §3.2).
 
+QA's full round on `000a54f65` was clean; P8A-30 went in with `ac260cf38`. In the full round on that build QA found **P8A-31 MAJOR**, an old fault of 8A: with a last day picked yesterday, "Order goods" opened with that day and jumped to tomorrow at the first tap, so numbers typed for a week counted for one day. Fixed in `2f4316438` (failing test first): what was begun on another day is put away before anything of it is shown, and the page opens with the day it proposes (O-4). An order that waits for an answer still stays. QA goes on with its full round on the new build.
+
 **Phase 8B is prepared beside it** (`d71bee90c`, detached, own ports and data; nothing pushed to its branch):
 
 - The update rehearsed on 8A's data with an open day: sheets, Live stock, balances, open bill, shift, drawer, X, petty cash and every order are the same before and after; the only differences are 8B's new fields (0, none or empty) and `receive_prefilled` = off. Cloud before hub works too. The Z of closed days was compared as stored rows.

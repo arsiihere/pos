@@ -56,6 +56,12 @@ function Goods({ onBack, onOrders, onCame }: { onBack: () => void; onOrders: (at
   const [read, again] = useSupplierRead(() => reads.needs(stored.until), stored.until ?? '', view.k === 'send');
   const last = useRef<OrderNeedsResponse | null>(null);
   if (read.k === 'ready') last.current = read.data;
+  // begun on another day: put away before anything of it is shown, with the last day picked then; the page opens with the
+  // day it proposes now (O-4)
+  if (read.k === 'ready' && ofToday(stored, read.data.today) !== stored) {
+    last.current = null;
+    setStored((d) => ofToday(d, read.data.today));
+  }
   // another day is on its way: what stands here stays until it is here
   const data = read.k === 'ready' ? read.data : read.k === 'loading' ? last.current : null;
   const [names, setNames] = useState<Record<string, string>>({});
@@ -145,16 +151,22 @@ function QtyBox({ name, value, unit, hint = '', label, bad = false, onChange }: 
 function Plates({ data, draft, edit, open, onOpen }: Pick<Shared, 'data' | 'draft' | 'edit'> & { open: boolean; onOpen: (v: boolean) => void }) {
   const [refused, setRefused] = useState(false);
   const plates = data.dishes.map((d) => ({ d, n: platesOf(d, draft) }));
-  const sum = (unit: string): number => plates.reduce((n, x) => n + (x.d.sale_unit === unit ? (x.n ?? 0) : 0), 0);
-  const total = joined([
-    ...(sum('piece') > 0 || (sum('g') === 0 && sum('ml') === 0) ? [po('plates', { n: num(sum('piece')) })] : []),
-    ...(['g', 'ml'] as const).flatMap((u) => (sum(u) > 0 ? [amount(sum(u), u)] : [])),
-  ]);
+  const totalOf = (l: readonly { d: { sale_unit: string }; n: number | null }[]): string => {
+    const sum = (unit: string): number => l.reduce((n, x) => n + (x.d.sale_unit === unit ? (x.n ?? 0) : 0), 0);
+    return joined([
+      ...(sum('piece') > 0 || (sum('g') === 0 && sum('ml') === 0) ? [po('plates', { n: num(sum('piece')) })] : []),
+      ...(['g', 'ml'] as const).flatMap((u) => (sum(u) > 0 ? [amount(sum(u), u)] : [])),
+    ]);
+  };
+  const total = totalOf(plates);
+  // a number the person changed is no copy any more
+  const changed = plates.some((x) => x.n !== x.d.plates);
+  const was = totalOf(data.dishes.map((d) => ({ d, n: d.plates })));
   const from = data.days.flatMap((d) => (d.copied_from === null ? [] : [{ of: d.date, from: d.copied_from }]));
   const lastWeek = from.length === 1 && Date.parse(from[0]!.of) - Date.parse(from[0]!.from) === 7 * 86_400_000;
   const wrong = wrongPlates(data, draft);
   const gaps = plates.filter((x) => x.n === null && !wrong.includes(x.d));
-  const title = data.dishes.length > 0 && gaps.length === data.dishes.length ? po('plates_none') : from.length === 0 ? total : lastWeek ? po('plates_like', { n: total, weekday: weekday(from[0]!.from), day: day(from[0]!.from) }) : po('plates_from', { n: total, days: joined([...new Set(from.map((x) => x.from))].map(day)) });
+  const title = data.dishes.length > 0 && gaps.length === data.dishes.length ? po('plates_none') : from.length === 0 ? total : lastWeek ? po(changed ? 'plates_like_not' : 'plates_like', { n: total, was, weekday: weekday(from[0]!.from), day: day(from[0]!.from) }) : po(changed ? 'plates_from_not' : 'plates_from', { n: total, was, days: joined([...new Set(from.map((x) => x.from))].map(day)) });
   const out = (reason: 'no_recipe' | 'recipe_incomplete') => data.left_out.filter((x) => x.reason === reason && x.plates > 0);
   const note = (reason: 'no_recipe' | 'recipe_incomplete') => out(reason).length > 0 && (
     <div className="kh-note">
@@ -188,11 +200,12 @@ function Plates({ data, draft, edit, open, onOpen }: Pick<Shared, 'data' | 'draf
         <>
           <p className="kh-sub">{po('plates_help')}</p>
           <ul className="og-rows">
-            {plates.map(({ d }) => (
+            {plates.map(({ d, n }) => (
               <li key={d.item_id} data-dish={d.item_id}>
                 <span>
                   <b dir="auto">{d.name}</b>
                   {d.plates === null && draft.plates[d.item_id] === undefined && <small>{po('plates_none')}</small>}
+                  {d.plates !== null && n !== d.plates && <small>{po('plates_then', { n: d.sale_unit === 'piece' ? num(d.plates) : amount(d.plates, d.sale_unit) })}</small>}
                 </span>
                 <span className={`og-box is-on${wrong.includes(d) ? ' is-bad' : ''}`}>
                   <input name={`plates.${d.item_id}`} inputMode="decimal" autoComplete="off" aria-label={d.name} aria-invalid={wrong.includes(d) || undefined} value={draft.plates[d.item_id] ?? (d.plates === null ? '' : boxText(d.plates, d.sale_unit))} onChange={(e) => edit((x) => ({ ...x, plates: { ...x.plates, [d.item_id]: e.target.value } }))} />
