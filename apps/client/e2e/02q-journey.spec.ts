@@ -142,7 +142,11 @@ test('[02q T-19] two phones, one order, the kitchen, the waiter, the bill, Paid'
 test('[02q T-19, S-3] the Wi-Fi goes while an order is sent: it goes once, and the phone finds out by itself', async ({ browser, request }) => {
   const ali = await scan(browser, 'T2', 'en-US');
   // QA P5-20: on a small phone too the guest sees that name and number can be skipped
+  await tap(ali, 'اردو');
   await ali.setViewportSize({ width: 320, height: 640 });
+  const urdu = await ali.getByText('دونوں چھوڑ سکتے ہیں').boundingBox();
+  expect(urdu!.y + urdu!.height).toBeLessThanOrEqual((await ali.locator('.gq__go--foot').boundingBox())!.y);
+  await tap(ali, 'English');
   const foot = await ali.getByRole('button', { name: 'Open the menu' }).boundingBox();
   const skip = await ali.getByText('You can skip both').boundingBox();
   expect(skip!.y + skip!.height).toBeLessThanOrEqual(foot!.y);

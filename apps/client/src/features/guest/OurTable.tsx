@@ -306,7 +306,7 @@ export function OldBills({ t, current }: { t: T; current: string | null }) {
   if (hidden || others.length === 0) return null;
   return (
     <>
-      {others.map((b) => <button key={b.token} type="button" className="gq__old" onClick={() => setOpen(b)}>{t('old_bill', { name: b.table })}</button>)}
+      <div className="gq__olds">{others.map((b) => <button key={b.token} type="button" className="gq__old" onClick={() => setOpen(b)}>{t('old_bill', { name: b.table })}</button>)}</div>
       {open !== null && (
         <Sheet label={t('old_bill', { name: open.table })} onClose={() => setOpen(null)}>
           <BillPages t={t} token={open.token} version={0} chosen={null} gone={gone} off={off} />

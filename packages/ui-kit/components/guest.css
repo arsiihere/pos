@@ -125,6 +125,15 @@
   .gq__hello .gq__welcome p:not(.gq__where) { font-size: 17px; }
   .gq__hello .gq__main { gap: 10px; padding-block: 12px; }
 }
+/* bills of paid visits: one row, however many (QA P5-20) */
+.gq__olds { flex: none; display: flex; gap: 6px; padding: 0 16px 8px; overflow-x: auto; scrollbar-width: none; }
+.gq .gq__olds .gq__old { flex: 1 0 auto; inline-size: auto; white-space: nowrap; }
+@media (max-height: 780px) {
+  .gq[dir='rtl'] .gq__hello { line-height: 1.7; }
+  .gq[dir='rtl'] .gq__hello .gq__welcome { min-height: 27vh; padding-block: 52px 8px; gap: 0; }
+  .gq[dir='rtl'] .gq__hello .gq__main { gap: 6px; padding-block: 6px 8px; }
+  .gq .gq__olds ~ .gq__hello .gq__welcome { min-height: 0; }
+}
 /* the words over the menu */
 .gq__calls--top { margin: -16px -16px -12px; padding: 0 16px; }
 .gq__calls--top ul { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; }

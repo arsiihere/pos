@@ -67,7 +67,7 @@ export function GuestApp() {
     } catch (err) {
       const key = wordOf(err);
       if (key === 'QR_CODE_INVALID') window.history.replaceState(null, '', '/q');
-      setScreen(key === 'QR_CODE_INVALID' ? { at: 'scan', why: key } : { at: 'failed', key, retry: () => void join(input) });
+      setScreen(key === 'QR_CODE_INVALID' || key === 'off_now' ? { at: 'scan', why: key } : { at: 'failed', key, retry: () => void join(input) });
     } finally {
       setBusy(false);
     }
@@ -167,7 +167,7 @@ export function GuestApp() {
       return page(
         '',
         <main className="gq__main gq__main--center">
-          <h2>{t('together', { name: screen.name, n: screen.items === 1 ? t('items_one') : t('items', { n: screen.items }) })}</h2>
+          <h2>{screen.items === 0 ? t('together_none', { name: screen.name }) : t('together', { name: screen.name, n: screen.items === 1 ? t('items_one') : t('items', { n: screen.items }) })}</h2>
           <div className="gq__pair">
             <button type="button" className="gq__go" disabled={busy} onClick={() => void join({ ...screen.input, together: true, asked: screen.visit_id })}>{t('yes_together')}</button>
             <button type="button" disabled={busy} onClick={() => void join({ ...screen.input, together: false, asked: screen.visit_id })}>{t('no_together')}</button>

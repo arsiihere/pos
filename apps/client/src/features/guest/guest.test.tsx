@@ -151,6 +151,23 @@ describe('02q §8.1: a scan', () => {
     expect(store.token()).toBe('TOK');
   });
 
+  it('QA P5-18: switched off while the first page was open: the same words, and no Try again', async () => {
+    answers['POST /join'] = () => refused(409, 'QR_NOT_ALLOWED', 'off');
+    await open('/q/AAAAAAAAAAA1');
+    act(() => dom.container.querySelector('form')!.requestSubmit());
+    await flush(8);
+    expect(dom.text()).toContain('Ordering from the phone is off now');
+    expect(dom.buttons().some((b) => b.textContent === 'Try again')).toBe(false);
+  });
+
+  it('02q-status 29 Dec, 22:55 (5): nothing chosen yet: no "(0 items)" in the question', async () => {
+    answers['POST /join'] = () => reply(200, { data: { ask: { visit_id: 'V1', name: 'Ali', items: 0 } } });
+    await open('/q/AAAAAAAAAAA1');
+    act(() => dom.container.querySelector('form')!.requestSubmit());
+    await flush(8);
+    expect(dom.text().replace(/[\u2066-\u2069]/g, '')).toContain('Ali is choosing here. Are you together?');
+  });
+
   it('a card that does not work says so; no Wi-Fi offers another try, which goes on', async () => {
     store.setToken('OLD');
     answers['POST /join'] = () => refused(404, 'QR_CODE_INVALID');
@@ -510,6 +527,14 @@ describe('02q §3.4, plan task 19: Send', () => {
     expect(disabled('Yes, send it')).toBe(true);
     await act(async () => vi.advanceTimersByTimeAsync(1500));
     expect(disabled('Yes, send it')).toBe(false);
+  });
+
+  it('QA P5-34: the price of a line changes: its total is asked for again', async () => {
+    await inCart();
+    const before = quotes().length;
+    await lines[0]!.say('view', view({ version: 6, cart: { lines: [line({ price_minor: 46000 })] } }));
+    await act(async () => { await new Promise((r) => setTimeout(r, 600)); });
+    expect(quotes().length).toBe(before + 1);
   });
 
   it('QA P5-19: also the only line can be left out', async () => {

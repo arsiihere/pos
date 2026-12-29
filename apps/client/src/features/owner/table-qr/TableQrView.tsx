@@ -108,7 +108,10 @@ export function TableQrView({ api, branchId, branchIds, onBranch }: { api: Cloud
     void api.getTableQr(branchId).then((r) => {
       if (!live) return;
       if (r.ok) take(r.data.table_qr);
-      else setLoadError(errorText(r.error) ?? t('errors.UNKNOWN'));
+      else {
+        const text = errorText(r.error) ?? t('errors.UNKNOWN');
+        setLoadError(text === t('errors.network') ? t('table_qr.not_loaded') : text); // nothing was typed yet
+      }
     });
     return () => {
       live = false;
@@ -124,7 +127,7 @@ export function TableQrView({ api, branchId, branchIds, onBranch }: { api: Cloud
       {body}
     </Page>
   );
-  if (loadError !== null) return shell(<><Banner tone="danger" text={loadError} /><button type="button" className="pos-btn" onClick={again}>{t('choice_groups.retry')}</button></>);
+  if (loadError !== null) return shell(<><Banner tone="danger" text={loadError} /><button type="button" className="pos-btn" onClick={again}>{t('tables.retry')}</button></>);
   if (stored === null || draft === null) return shell(<Skeleton lines={6} />);
   const set = (patch: Partial<Draft>) => setDraft({ ...draft, ...patch });
 

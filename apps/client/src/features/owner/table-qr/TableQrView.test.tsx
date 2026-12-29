@@ -3,6 +3,7 @@ import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { matchOwnerRoute } from '../../../app/router';
 import { setLanguage, t } from '../../../i18n';
+import { ur } from '../../../i18n/ur';
 import { GuardProvider } from '../guard';
 import { button, click, fail, fakeApi, mount, ok, setValue, type Call, type Mounted } from '../test-api';
 import { TableQrView } from './TableQrView';
@@ -61,8 +62,10 @@ describe('02q §6.6: the owner’s page', () => {
     const show = async () => m.render(<GuardProvider><TableQrView api={seen} branchId="BR1" branchIds={['BR1']} onBranch={() => {}} /></GuardProvider>);
     await show();
     expect(m.container.querySelector('[role="alert"], .pos-banner--danger')).not.toBeNull();
+    expect(m.container.textContent).not.toContain('typed');
+    expect(ur['tables.retry']).toBeDefined(); // the word stands in Urdu too
     away = false;
-    await click(button(m.container, t('choice_groups.retry')));
+    await click(button(m.container, t('tables.retry')));
     expect(field('timeout').value).toBe('15');
     m.unmount();
     m = mount();
