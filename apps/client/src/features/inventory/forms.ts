@@ -187,6 +187,8 @@ export function buildReceive(f: ReceiveForm, items: readonly FormItem[], confirm
   // ⚠️ 15 v0.3 O-18a: of the picked orders every item is written, or it did not come
   const at = unwritten(f);
   if (at >= 0) return { ok: false, error: fillLine(t('po.recv.empty'), { name: items.find((x) => x.stock_item_id === f.lines[at]!.stock_item_id)?.name ?? '' }), at: `qty.${at}` };
+  const active = f.lines.flatMap((l, i) => (isBlank(l) || l.absent === true ? [] : [i]));
+  if (active.length > CHUNK) return { ok: false, error: t('inventory.f.max_lines'), at: `qty.${active.at(-1)}` };
   const g = buildGoods(f, items, confirm);
   if (!g.ok || f.supplier_id === undefined) return g;
   const settle = settleOf(f, settleChoices(f, items));
