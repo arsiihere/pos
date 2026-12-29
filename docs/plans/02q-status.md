@@ -2,7 +2,7 @@
 
 Method: `docs/plans/02q-loop.md`. The lead writes this file until `READY FOR QA`; the fixer adds the kit's state with every push until `READY FOR MERGE`.
 
-**State: READY FOR QA. Phase 5.** Phases 1 to 4 are DONE (Phase 4: QA CLEAN at `282884e01a76`, reviewed by the lead, 29 Dec 2026). Phase 5 is merged into this branch. From now only the fixer pushes code here, until `READY FOR MERGE`. Both prompt files are new: read them again.
+**State: READY FOR MERGE. Phase 5.** Tested commit `fe07b073ddb3`, QA CLEAN 30 Dec 2026, 03:02; no decision open. Before that: Phases 1 to 4 are DONE (Phase 4: QA CLEAN at `282884e01a76`, reviewed by the lead, 29 Dec 2026). Phase 5 is merged into this branch. From now only the fixer pushes code here, until `READY FOR MERGE`. Both prompt files are new: read them again.
 
 | Phase | State |
 |---|---|
@@ -60,8 +60,11 @@ Method: `docs/plans/02q-loop.md`. The lead writes this file until `READY FOR QA`
 | P5-35 | A, **major** | A second tap where a dish was tapped away adds one more of the next dish | CLOSED at `e0826a30e1f0` |
 | P5-36 | A, minor | A changed switch does not reach a phone with an empty cart; an open cart keeps the total of the old tax | CLOSED at `e0826a30e1f0` |
 | P5-37 | A, minor | Rounding "none": cart and popup say 483.20, the phone's bill and the desk 483 (05 R5-17: screens say whole rupees) | CLOSED at `6eb2234db6f2` |
-| P5-38 | A, **major, an allergy** | Kitchen screen: a note under the Start button | repaired here by the lead's word (03b v1.0.52 LF-2), in build 7, waits for QA |
+| P5-38 | A, **major, an allergy** | Kitchen screen: a note under the Start button | repaired here by the lead's word (03b v1.0.52 LF-2), CLOSED at `fe07b073ddb3` |
+| P5-40 | A, minor | Kitchen screen on an upright tablet (800x1280): Start, Done and Reprint run out of their buttons | LATER: `main`'s, 02q changed neither these buttons nor the columns |
 | P5-39 | A, minor | A weighed dish with a paid extra: the phone says "3,250 per kg", the bill takes 3,200 per kg and 50 once | CLOSED at `6eb2234db6f2` |
+
+**QA CLEAN, in QA's words:** "Phase 5, fe07b073ddb3. [...] the last round (1, 4, 5, 6, 8, 12, 14, 17, 18, 19) ran on e0826a30e1f0; on 6eb2234db6f2 and fe07b073ddb3 I tested only the repairs and the kitchen screen, as the lead said, not the whole round again." Not seen: the phone's dark mode. Later from the earlier phases: 36, of them majors P4-31, P1-38, P1-24, P1-15. All 40 of Phase 5: 39 closed, P5-40 later. The full CI has not run on this phase.
 
 **P5-38 is repaired, as you said** (03b v1.0.52 LF-2). The browser test `03b-lf2-notes.spec.ts` (2, 8, 16 cards; staff's and guest's card with three options and "Nut allergy") was red at 1920 x 1080 and at 1316 x 898, QA's window, and is green. At 1333 x 728 one card fills the height, so the fault was never there. Pictures: with 2 cards the same to the last dot; plain cards keep the screen's height.
 - **To know:** with a full screen a row can now be taller than the others. When its tall card leaves, the row goes back to the plain height and the rows below move up, as they already did on a screen that was not full. Before, on a full screen, nothing moved. If you want the empty slot to keep the height of the card that left until the grid tidies itself, say so; it is not in this repair.
