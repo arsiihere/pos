@@ -315,6 +315,8 @@ test('[T-17; P-35 – P-38] "Settle up": the difference in words, put right ther
   await says('[data-agreed]', '1 entry was added after that: Rs 900.');
   await everywhere('47-agreed', (lang) => openSupplier('KT', lang));
   await openSupplier('KT');
+  // P-39, D-11: the amount that was agreed, not the balance after the bill that came behind it
+  await expect(page.locator('[data-line]').filter({ hasText: 'Agreed up to' }).getByRole('button')).toHaveText(/: \u2066?Rs\u00a013,200/);
   await page.locator('[data-line]').filter({ hasText: 'Agreed up to' }).getByRole('button').click();
   await button('kh.undo').click();
   await box('note').fill('they counted again');

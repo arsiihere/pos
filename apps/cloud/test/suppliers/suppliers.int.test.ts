@@ -250,6 +250,13 @@ describe('14 v0.3 suppliers in the cloud', () => {
     expect(none.json().error.code).toBe('SUPPLIER_NOT_FOUND');
   });
 
+  it('[P-39, D-11] the agreed line and its undo carry the amount that was agreed', async () => {
+    const s = (await create('Gulab Sweets')).supplier_id;
+    const agreed = line(s, 'agreed', 0, { date: '2026-12-11', amount_minor: 12_200 });
+    await push([line(s, 'bill', 12_200), agreed, line(s, 'undone', 0, { date: '2026-12-11', undoes_entry_id: agreed.entry_id, undoes_kind: 'agreed' }), line(s, 'bill', 500, { date: '2026-12-12' })]);
+    expect((await statement(s)).rows.slice(1, 3).map((r) => [r.kind, r.amount_minor, r.balance_minor])).toEqual([['agreed', 12_200, 12_200], ['undone', 12_200, 12_200]]);
+  });
+
   it('[T-15, KR-28] debt lowered without cash from the drawer: by the day written, newest first; a counter payment is not in it', async () => {
     const { supplier_id: s } = await create('Al-Noor Flour');
     await push([

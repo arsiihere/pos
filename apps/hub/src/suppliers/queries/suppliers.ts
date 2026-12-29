@@ -203,7 +203,7 @@ export function supplierStatement(ctx: ReadCtx, me: string, q: SupplierStatement
     texts.set(`${t.subject_id}:${t.field}`, t.text);
   }
   const text = (id: string, field: string): string | null => texts.get(`${id}:${field}`) ?? null;
-  const days = new Map(db.prepare(`SELECT event_id, json_extract(payload, '$.business_date') FROM events WHERE event_id IN (SELECT value FROM json_each(?))`).raw().all(ids(lines.map((l) => l.business_day_id))) as Array<[string, string]>); // 5
+  const days = new Map((db.prepare(`SELECT event_id, seq, json_extract(payload, '$.business_date') AS date FROM events WHERE event_id IN (SELECT value FROM json_each(?))`).all(ids(lines.map((l) => l.business_day_id))) as Array<{ event_id: string; seq: number; date: string }>).map((d) => [d.event_id, d])); // 5
   const shifts = new Map((db.prepare('SELECT shift_id, state, staff_id FROM shifts WHERE shift_id IN (SELECT value FROM json_each(?))').all(ids(rows.map((r) => r.line.shift_id))) as Array<{ shift_id: string; state: string; staff_id: string }>).map((s) => [s.shift_id, s])); // 6
   /** P-41: the delivery a line is about; a typed bill has none */
   const receiptOf = (l: HubSupplierLine): string | null => (l.bill_id === null || !WITH_DELIVERY.has(l.kind) ? null : (bills.get(l.bill_id)?.receipt_event_id ?? null));
@@ -233,10 +233,13 @@ export function supplierStatement(ctx: ReadCtx, me: string, q: SupplierStatement
     const to = (JSON.parse(bills.get(l.bill_id!)?.moves_json ?? '[]') as Array<[number, string]>).find(([seq]) => seq === l.seq)?.[1];
     return all.find((s) => s.supplier_id === to)?.name ?? null;
   };
-  /** P-7: the day it was written on, when that is another one. */
-  const writtenOn = (l: HubSupplierLine): string => (l.business_day_id === null ? undefined : days.get(l.business_day_id)) ?? supplierToday(null, l.recorded_at);
+  /** P-7: the day it was written on. One written between two days counts for the next (P-46), but was written before that opened (08e P7B-05). */
+  const writtenOn = (l: HubSupplierLine): string => {
+    const d = l.business_day_id === null ? undefined : days.get(l.business_day_id);
+    return d !== undefined && d.seq < l.seq ? d.date : supplierToday(null, l.recorded_at);
+  };
 
-  const wire = ({ line: l, debt_minor, balance_minor, written }: (typeof rows)[number]): SupplierLineWire => {
+  const wire = ({ line: l, debt_minor, balance_minor, amount_minor, written }: (typeof rows)[number]): SupplierLineWire => {
     const shift = l.shift_id === null ? undefined : shifts.get(l.shift_id);
     const bill = l.bill_id === null ? undefined : bills.get(l.bill_id);
     const over = undone.has(l.entry_id) || !isUndoable(l.kind) || (l.kind === 'reduced' && (bill === undefined || bill.gone === 1 || movedAfter(l)));
@@ -250,7 +253,7 @@ export function supplierStatement(ctx: ReadCtx, me: string, q: SupplierStatement
       date: l.date,
       debt_minor,
       balance_minor,
-      amount_minor: written?.amount_minor ?? l.amount_minor,
+      amount_minor,
       bill_id: l.bill_id,
       bill_date: l.bill_date,
       settle: l.settle,

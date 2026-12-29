@@ -2,6 +2,7 @@
 // two can never differ. No name of ours, no note, no reason. Pure.
 import type { Doc, DocBlock } from '../print.js';
 import { kvBlocks } from '../print-layout.js';
+import { isUrduText } from '../slip-svg.js';
 
 export type StatementLang = 'en' | 'ur';
 
@@ -43,18 +44,18 @@ export const statementDay = (date: string, lang: StatementLang, today: string): 
 
 const WORDS = {
   en: {
-    to: (a: string, b: string) => `${a} to ${b}`, before: 'Balance before', balance: (d: string) => `Balance, ${d}`, advance: (m: string) => `${m} advance`,
+    to: (a: string, b: string) => `${a} to ${b}`, before: 'Balance before', left: 'Balance', balance: (d: string) => `Balance, ${d}`, advance: (m: string) => `${m} advance`,
     opening: 'Old bill', advance_before: 'Advance from before', delivery: 'Delivery', bill: 'Bill', counter: 'Paid from the counter', owner: 'Owner paid', bank: 'Paid by bank',
     sent_back: 'Goods sent back', let_off: 'Price let off', money_back: 'Money given back', moved_out: 'Delivery taken off this page', amount_changed: 'Amount of a delivery corrected',
     amount_written: 'Amount of a delivery written', to_follow: 'amount to follow', paid_already: 'already paid', petty: 'Paid from petty cash', later_now: 'Not paid from petty cash, pay later', undone: (what: string, m: string, d: string) => `Undone: ${what}, ${m} of ${d}`, list: ', ',
-    agreed: (d: string) => `Agreed up to ${d}`, agreed_undone: (d: string) => `No longer agreed: up to ${d}`,
+    agreed: (d: string, m: string) => `Agreed up to ${d}: ${m}`, agreed_undone: (d: string, m: string) => `No longer agreed: up to ${d}, ${m}`,
   },
   ur: {
-    to: (a: string, b: string) => `${a} سے ${b} تک`, before: 'پچھلا باقی', balance: (d: string) => `باقی، ${d}`, advance: (m: string) => `${m} ایڈوانس`,
+    to: (a: string, b: string) => `${a} سے ${b} تک`, before: 'پچھلا باقی', left: 'باقی', balance: (d: string) => `باقی، ${d}`, advance: (m: string) => `${m} ایڈوانس`,
     opening: 'پرانا بل', advance_before: 'پچھلا ایڈوانس', delivery: 'مال آیا', bill: 'بل', counter: 'کاؤنٹر سے دیے', owner: 'مالک نے دیے', bank: 'بینک سے دیے',
     sent_back: 'مال واپس گیا', let_off: 'رعایت ملی', money_back: 'پیسے واپس ملے', moved_out: 'ڈیلیوری یہاں سے ہٹائی گئی', amount_changed: 'ڈیلیوری کی رقم درست کی گئی',
     amount_written: 'ڈیلیوری کی رقم لکھی گئی', to_follow: 'رقم باقی ہے لکھنی', paid_already: 'پیسے دیے جا چکے', petty: 'پیٹی کیش سے دیے', later_now: 'پیٹی کیش سے نہیں دیے، بعد میں دیں گے', undone: (what: string, m: string, d: string) => `واپس لیا: ${what}، ${d} کے ${m}`, list: '، ',
-    agreed: (d: string) => `${d} تک حساب برابر`, agreed_undone: (d: string) => `${d} تک کا حساب برابر، واپس لیا`,
+    agreed: (d: string, m: string) => `${d} تک حساب برابر: ${m}`, agreed_undone: (d: string, m: string) => `${d} تک کا حساب برابر، واپس لیا: ${m}`,
   },
 } as const;
 
@@ -67,11 +68,15 @@ const kindWord = (w: Words, r: Pick<StatementTextRow, 'kind' | 'source' | 'reaso
   return (w as unknown as Record<string, string>)[r.kind] ?? r.kind;
 };
 
+/** `agreed`, or its undo */
+const isAgreed = (r: StatementTextRow): boolean => r.kind === 'agreed' || (r.kind === 'undone' && r.undoes?.kind === 'agreed');
+
 /** What happened, in words: the screen, the paper and the text say the same. */
-export function statementWords(r: StatementTextRow, lang: StatementLang, money: (minor: number) => string, today: string): string {
+export function statementWords(r: StatementTextRow, f: StatementFormat, today: string): string {
+  const { lang, number: money } = f;
   const w = WORDS[lang];
-  if (r.kind === 'agreed') return w.agreed(statementDay(r.date, lang, today));
-  if (r.kind === 'undone' && r.undoes?.kind === 'agreed') return w.agreed_undone(statementDay(r.date, lang, today));
+  // P-39, D-11: with the balance that was agreed, never the one of now
+  if (isAgreed(r)) return w[r.kind === 'agreed' ? 'agreed' : 'agreed_undone'](statementDay(r.date, lang, today), balanceText(r.amount_minor ?? 0, f));
   const petty = r.settle === 'petty_cash'; // P-7b: no debt, so its amount stands in the words
   if (r.kind === 'undone') {
     const amount = petty && r.amount_minor !== null ? r.amount_minor : Math.abs(r.debt_minor);
@@ -105,7 +110,7 @@ export function statementText(s: StatementTextInput, f: StatementFormat): string
     s.supplier_name,
     w.to(statementDay(s.from, f.lang, s.today), statementDay(s.to, f.lang, s.today)),
     `${w.before}: ${balanceText(s.before_minor, g)}`,
-    ...s.rows.map((r) => `${statementDay(r.date, f.lang, s.today)} ${statementWords(r, f.lang, g.number, s.today)}: ${apart(signed(r.debt_minor, f))}`),
+    ...s.rows.map((r) => `${statementDay(r.date, f.lang, s.today)} ${statementWords(r, g, s.today)}${isAgreed(r) ? '' : `: ${apart(signed(r.debt_minor, f))}`}`),
     `${w.balance(statementDay(s.to, f.lang, s.today))}: ${balanceText(s.after_minor, g)}`,
   ].join('\n');
 }
@@ -116,21 +121,37 @@ export function statementDoc(s: StatementTextInput, f: StatementFormat, cols: 32
   const ur = f.lang === 'ur';
   // the figures of a line: in Urdu the first one stands on the right
   const figures = (a: string, b: string): DocBlock[] => (ur ? kvBlocks(b, a, cols, { bold: true }) : kvBlocks(`  ${a}`, b, cols, { bold: true }));
-  const words = (text: string, bold = false): DocBlock => ({ text: ur ? text : printable(text), ...(bold ? { bold: true } : {}) });
+  /** P7B-07: a name or words typed in Urdu on the English paper: the paper is drawn, and they stand on a line of their own. 58 mm takes no picture. */
+  const drawn = !ur && cols === 48 && [s.supplier_name, ...s.rows.map((r) => statementWords(r, f, s.today))].some(isUrduText);
+  const words = (text: string, bold = false): DocBlock => ({ text: ur || (drawn && isUrduText(text)) ? text : printable(text), ...(bold ? { bold: true } : {}) });
+  const told = (day: string, said: string): DocBlock[] => {
+    if (!drawn || !isUrduText(said)) return [words(`${day} ${said}`)];
+    const at = said.lastIndexOf(': ', said.split('').findIndex(isUrduText));
+    return at < 0 ? [words(day), { ...words(said), align: 'right' }] : [words(`${day} ${said.slice(0, at + 1)}`), { ...words(said.slice(at + 2)), align: 'right' }];
+  };
+  /** D-11: an agreed line too long for the paper has its amount on a line of its own, never cut in two */
+  const line = (r: StatementTextRow): DocBlock[] => {
+    const [day, said, amount] = [statementDay(r.date, f.lang, s.today), statementWords(r, f, s.today), balanceText(r.amount_minor ?? 0, f)];
+    if (ur || !isAgreed(r) || `${day} ${said}`.length <= cols) return told(day, said);
+    return [words(`${day} ${said.slice(0, -amount.length).trimEnd()}`), words(amount)];
+  };
+  // P7B-06: "advance" is a word, so in Urdu the line is drawn as words, from the right: what moved, then the balance
+  const after = (r: StatementTextRow & { balance_minor: number }): DocBlock[] =>
+    ur && r.balance_minor < 0 ? [words(`${signed(r.debt_minor, f)}، ${w.left}: ${balanceText(r.balance_minor, f)}`, true)] : figures(signed(r.debt_minor, f), balanceText(r.balance_minor, f));
   const total = (label: string, minor: number): DocBlock[] => (ur ? [words(`${label}: ${balanceText(minor, f)}`, true)] : kvBlocks(label, balanceText(minor, f), cols, { bold: true }));
   return {
     width_cols: cols,
     blocks: [
-      { text: ur ? s.supplier_name : printable(s.supplier_name), h: 2, bold: true },
+      { ...words(s.supplier_name, true), h: 2, ...(drawn && isUrduText(s.supplier_name) ? { align: 'right' as const } : {}) },
       words(w.to(statementDay(s.from, f.lang, s.today), statementDay(s.to, f.lang, s.today))),
       { rule: true },
       ...total(w.before, s.before_minor),
       { rule: true },
-      ...s.rows.flatMap((r) => [words(`${statementDay(r.date, f.lang, s.today)} ${statementWords(r, f.lang, f.number, s.today)}`), ...figures(signed(r.debt_minor, f), balanceText(r.balance_minor, { ...f, lang: 'en' }))]),
+      ...s.rows.flatMap((r) => [...line(r), ...after(r)]),
       { rule: true },
       ...total(w.balance(statementDay(s.to, f.lang, s.today)), s.after_minor),
       { cut: true },
     ],
-    ...(ur ? { picture: { brand: '', initials: null, latin_digits: true } } : {}),
+    ...(ur || drawn ? { picture: { brand: '', initials: null, latin_digits: true } } : {}),
   };
 }

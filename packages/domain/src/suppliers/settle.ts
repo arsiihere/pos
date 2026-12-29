@@ -224,6 +224,8 @@ export interface StatementRow<L extends SupplierLine> {
   line: L;
   debt_minor: number;
   balance_minor: number;
+  /** what the row is about: the bill's amount; `agreed` and its undo: the balance that was agreed (P-39, D-11) */
+  amount_minor: number | null;
   /** the amount of a delivery that came later, shown in the delivery's row */
   written: L | null;
 }
@@ -233,6 +235,7 @@ export function statementRows<L extends SupplierLine>(lines: readonly L[], from:
   const lateAmount = new Map<L, L>();
   const last = new Map<string, L>();
   const folded = new Set<L>();
+  const agreed = new Map(lines.flatMap((l) => (l.kind === 'agreed' ? [[l.entry_id, l.amount_minor] as const] : [])));
   for (const l of lines) {
     if (l.bill_id === null) continue;
     const before = last.get(l.bill_id);
@@ -251,7 +254,8 @@ export function statementRows<L extends SupplierLine>(lines: readonly L[], from:
       const written = lateAmount.get(line) ?? null;
       const debt_minor = line.debt_minor + (written?.debt_minor ?? 0);
       balance += debt_minor;
-      return { line, debt_minor, balance_minor: balance, written };
+      const amount_minor = agreed.get(line.undoes_entry_id ?? line.entry_id) ?? written?.amount_minor ?? line.amount_minor;
+      return { line, debt_minor, balance_minor: balance, amount_minor, written };
     });
   return { before_minor, rows, after_minor: balance };
 }

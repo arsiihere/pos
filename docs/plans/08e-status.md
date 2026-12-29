@@ -28,6 +28,36 @@ Method: `docs/plans/08e-loop.md`. Lane `lane-05/inventory-08e`. The lead writes 
 
 No new migration. The cloud goes out before the hubs: a cloud of 7A refuses an "agreed" line. Not checked before QA: print on real paper; the owner app against a real hub and cloud together.
 
+## Phase 7B: the kit and the bugs (written by the fixer)
+
+- **KIT READY, 2026-12-29, tested commit `5e35e8b21`** (the code of `cb88b54ce`; after it only this file changed). QA's folder is on the same commit. New bugs are P7B-01, …, new decisions start at D-11.
+- **The update on 7A's data** (`239f35c78` to `5e35e8b21`, the cloud first, then the hubs; no migration), on the data QA had left. Compared before and after: each of the 18 suppliers' pages on the tablet and in the owner app (every row, balance, open bill, advance), all 169 lines and 88 bills, 6 shifts, the petty cash, 5 closed Z, stock, cost, sheets and settings: all the same. New are only the fields "agreed" (empty for everyone) and "added after" (no for every row). Nobody was agreed by himself.
+- Then one balance was agreed on that data: Rs 1 off was refused, the right one was written, the balance did not move, and the line reached the owner app.
+- **The data:** 23 suppliers in Gulberg, five of them new: four months of lines and nothing agreed; one who says Rs 2,200 more, one Rs 5,000 less; two agreed up to 18 Dec, one of them with a bill of an earlier day written since. An advance, exactly 0, a payment that waits and an inactive one with a debt were there. "Seeded data" has what each says and the balance of each of the last 15 days, by the fixer's own adding: 373 of 373 the same on the tablet (rows, heads and open bills in the owner app too).
+- The fixer's own round by taps, 15 of 15: both differences put right from "Settle up" and agreed, no counter among the payments there, the advance, exactly 0.
+
+- **QA's first round on `5e35e8b21`, 2026-12-29:** scenarios 1 to 19 and twelve of its own; every figure agrees with QA's paper, shift difference 0, the day report right. No blocker, no major.
+- **First push of fixes, 2026-12-29** (class A, all MINOR):
+  - P7B-01 A second tap on a form's Save agreed the days, because "Agreed up to" stood where Save had been. Coming back from a form the button now rests for 1.5 s and shows it; "The stock has not changed" stays after the days are agreed (P-36).
+  - P7B-03 After a lost answer the fresh page brought the agreed line and took the button away. The page now stands as it was sent until the answer is here, and the next tap sends the same entry (P-28).
+  - P7B-04 "Owner or bank paid" starts with the difference when they say less, and with nothing when they say more (it was the whole debt); a bill without an amount up to that day is said; "Agreed up to today already"; the agreed line and its undo show the agreed amount, not Rs 0; Urdu as in picture 47 when something came after. For the lead: the spec has no row for the preset amount; the difference follows from P-36.
+  - Checks: typecheck, lint, related tests 5,053 passed, 0 failed, the khata's 11 browser tests.
+- Class C: P7B-02, the kit could not lose the answer of "Settle up"; it can now. CLOSED.
+- **QA's last full round on `832717339`, 2026-12-29:** P7B-01, 03 and 04 CLOSED, no blocker, no major, every figure right. Two new, MINOR:
+- **Second push of fixes, 2026-12-29:**
+  - P7B-05 An entry written between two days (one closed, the next not started) said, once the next day had started, that it was written on that later day. The tablet and the push now say the day of its clock time; the block of the day report (P-46) is as before. It was there in 7A too.
+  - P7B-06 The Urdu paper said "advance" in English beside each row; the line is Urdu now, and was looked at as the printer draws it.
+  - Checks: typecheck, lint, all related tests (hub, client, domain, cloud), the khata's 11 browser tests; the boot budget test failed once beside another run (5.01 s of 5) and passed alone.
+- **QA on `d296fca20`, 2026-12-29:** P7B-05 and P7B-06 CLOSED. One new, MAJOR, there since 7A:
+- **Third push of fixes, 2026-12-29:**
+  - P7B-07 The English paper left out everything typed in Urdu, so a supplier with an Urdu name got a paper without a name. On 80 mm such a paper is now drawn as a picture, as the Urdu one, with those words as typed, on a line of their own; an all-English paper is text as before. The 58 mm paper takes no picture: it says "(Urdu)" where words are left out (**for the lead:** P-42 has no row for this; say if other words are wanted).
+  - Checks: typecheck, lint, all related tests (hub, client, domain, cloud), the khata's 11 browser tests.
+- **QA on `a1a31078d`, 2026-12-29:** P7B-07 CLOSED; no bug of 7B is open.
+- **Fourth push, 2026-12-29: D-11 is built (P-39).** The agreed line and its undo name the amount that was agreed, in both languages, on the tablet, in the owner app, on paper and in the copied text, where the line ends with it. The undo has the amount from the agreed line itself, so lines written before this say it too; no event, table or migration changed. Where the line is too long for the paper, the amount stands on a line of its own. The undo form says the amount and the day once.
+  - Checks: typecheck, lint, all related tests (hub, client, domain, cloud: 13,922), the khata's 11 browser tests. `boot-budget.int.test.ts` missed its 5 s by 0.1 s with another run beside it (the second time today, no supplier code in it) and passed alone; **for the lead:** it is a timing assert in the normal gate.
+- **D-11, ANSWERED by the owner 2026-12-29, in the lead's chat:** "Ok", to the recommended option 1: the agreed line says the amount, "Agreed up to 28 Dec: Rs 12,200", for the paper and the WhatsApp text that go to the supplier; the same line stands on the screens, so the rows stay the same (P-42). The rule is in **P-39** of spec 14, the test in T-17. **The fixer builds it**, then QA re-tests it and does its last full round. The "(Urdu)" of the 58 mm paper is right as built (P-42), and the amount that "Owner or bank paid" starts with is written down (P-36).
+- **Later (no bug of 7B):** in the Activity log an entry made between two days is in neither of them when one business day is picked, only in a range of days; a typed minus sign is dropped without a word in every amount box (-500 becomes 500).
+
 ## Phase 7A: DONE list
 
 | # | Needs | State | Proof |
