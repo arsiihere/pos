@@ -1,14 +1,14 @@
 // 12r v0.10 §6.10 `rider-live` (GL-1 – GL-3, R22): where the riders are now. `take-order` or `dispatch-delivery` on a device that
 // shows the Delivery screen. The open trips (a key of theirs OUT) with their stops in dispatch order: 1 statement; positions
 // from memory (track/live.ts). No phone, address or money.
-import { DomainError, type LatLng, type TrailGapReason } from '@pos/domain';
+import type { LatLng, TrailGapReason } from '@pos/domain';
 import type Database from 'better-sqlite3';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
-import { showsScreen } from '../../alerts/targets.js';
 import { defineQuery, queryRegistry, type QueryCtx } from '../../queries/registry.js';
-import type { RiderPositions } from '../track/live.js';
-import { restaurantPoint } from '../track/store.js';
+import { requireLive } from '../track/access.js';
+import type { LivePosition, RiderPositions } from '../track/live.js';
+import { restaurantPoint, tappedAt } from '../track/store.js';
 
 const OPEN_TRIPS = `
 SELECT t.trip_id, t.rider_staff_id, t.dispatched_at, k.root_order_id, k.state,
@@ -43,30 +43,37 @@ export interface RiderLive {
     point: (LatLng & { acc: number; at: number; mock: boolean }) | null;
     /** why nothing newer came, when the phone told */
     gap: TrailGapReason | null;
-    stops: Array<{ order_id: string; token_label: string; state: string; at: number | null }>;
+    /** 12-Q69: where he stood for 3 min or more, the latest; `still` = not left at his last point */
+    stop: LivePosition['stop'];
+    /** `point`: where he tapped the outcome; a stop that is not done has none */
+    stops: Array<{ order_id: string; token_label: string; state: string; at: number | null; point: LatLng | null }>;
   }>;
 }
 
 export function riderLive(db: Database.Database, ctx: Pick<QueryCtx, 'state' | 'directory' | 'now' | 'branchConfig'>, positions: RiderPositions): RiderLive {
   const today = ctx.state.business_day?.business_date ?? null;
+  const restaurant = restaurantPoint(ctx.branchConfig);
   const trips = new Map<string, RiderLive['trips'][number]>();
+  const points = new Map<string, LivePosition['points']>();
   for (const r of db.prepare(OPEN_TRIPS).all() as Row[]) {
     let trip = trips.get(r.trip_id);
     if (trip === undefined) {
-      const { point = null, gap = null } = positions.of(r.trip_id) ?? {};
+      const { last = null, gap = null, stop = null, points: his = [] } = positions.of(r.trip_id, restaurant) ?? {};
+      points.set(r.trip_id, his);
       trip = {
         trip_id: r.trip_id,
         rider: { staff_id: r.rider_staff_id, name: ctx.directory.get(r.rider_staff_id)?.display_name ?? r.rider_staff_id },
         dispatched_at: r.dispatched_at,
-        point: point === null ? null : { lat: point.lat, lng: point.lng, acc: point.acc, at: point.t, mock: point.mock === true },
-        gap: gap !== null && (point === null || gap.to > point.t) ? gap.reason : null,
+        point: last === null ? null : { lat: last.lat, lng: last.lng, acc: last.acc, at: last.t, mock: last.mock === true },
+        gap,
+        stop,
         stops: [],
       };
       trips.set(r.trip_id, trip);
     }
-    trip.stops.push({ order_id: r.root_order_id, token_label: `D${r.token ?? 0}${r.business_date === today ? '' : ` ${r.business_date}`}`, state: r.state, at: r.at });
+    trip.stops.push({ order_id: r.root_order_id, token_label: `D${r.token ?? 0}${r.business_date === today ? '' : ` ${r.business_date}`}`, state: r.state, at: r.at, point: r.at === null ? null : tappedAt(points.get(r.trip_id)!, r.at) });
   }
-  return { now_ms: ctx.now, restaurant: restaurantPoint(ctx.branchConfig), trips: [...trips.values()] };
+  return { now_ms: ctx.now, restaurant, trips: [...trips.values()] };
 }
 
 export function registerRiderLiveQuery(app: FastifyInstance, positions: RiderPositions): void {
@@ -78,9 +85,7 @@ export function registerRiderLiveQuery(app: FastifyInstance, positions: RiderPos
       countsAsActivity: false,
       querySchema: z.object({}).strict(),
       handle(ctx) {
-        const staff = ctx.session?.staff_id ?? null;
-        const may = staff !== null && (['take-order', 'dispatch-delivery'] as const).some((p) => ctx.directory.resolve(staff, p).grant === 'allowed');
-        if (!may || ctx.device === undefined || !showsScreen(ctx.device.device_id, 'delivery')) throw new DomainError('PERMISSION_DENIED', { permission: 'dispatch-delivery' });
+        requireLive(ctx);
         return { data: riderLive(ctx.db, ctx, positions) };
       },
     }),

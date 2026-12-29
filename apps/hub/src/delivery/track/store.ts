@@ -19,6 +19,14 @@ export function joined(rows: readonly string[]): TrackBody {
   return { points: bodies.flatMap((b) => b.points), gaps: bodies.flatMap((b) => b.gaps) };
 }
 
+const TAP_NEAR_MS = 2 * 60_000;
+
+/** GH-2: where he tapped an outcome; null when the phone had no position there. */
+export function tappedAt(points: readonly TrailPoint[], at: number): LatLng | null {
+  const near = points.filter((p) => p.tap !== undefined && Math.abs(p.t - at) <= TAP_NEAR_MS).sort((a, b) => Math.abs(a.t - at) - Math.abs(b.t - at))[0];
+  return near === undefined ? null : { lat: near.lat, lng: near.lng };
+}
+
 /** GT-8; absent = off. */
 export const trackingOn = (config: BranchConfig | null): boolean => config?.delivery?.rider_tracking_enabled === true;
 

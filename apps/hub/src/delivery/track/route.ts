@@ -57,7 +57,7 @@ export function registerRiderTrack(app: FastifyInstance, deps: Pick<HubDeps, 're
         }>
       ).map((t) => [t.trip_id, t]),
     ); // 1
-    const kept: Array<{ row: object; trip_id: string; track: TrackBody }> = [];
+    const kept: Array<{ row: object; chunk_id: string; trip_id: string; track: TrackBody }> = [];
     const answer = chunks.map((c) => {
       const trip = trips.get(c.trip_id);
       if (trip === undefined || trip.rider_staff_id !== c.staff_id) return { chunk_id: c.chunk_id, result: 'not_your_trip' as const };
@@ -67,7 +67,7 @@ export function registerRiderTrack(app: FastifyInstance, deps: Pick<HubDeps, 're
       if (points.length > 0 || gaps.length > 0) {
         const times = [...points.map((p) => p.t), ...gaps.flatMap((g) => [g.from, g.to])];
         const track = { points, gaps };
-        kept.push({ trip_id: c.trip_id, track, row: { chunk_id: c.chunk_id, trip_id: c.trip_id, staff_id: c.staff_id, from_ms: Math.min(...times), to_ms: Math.max(...times), points_json: JSON.stringify(track) } });
+        kept.push({ chunk_id: c.chunk_id, trip_id: c.trip_id, track, row: { chunk_id: c.chunk_id, trip_id: c.trip_id, staff_id: c.staff_id, from_ms: Math.min(...times), to_ms: Math.max(...times), points_json: JSON.stringify(track) } });
       }
       return { chunk_id: c.chunk_id, result: 'stored' as const };
     });
@@ -75,7 +75,7 @@ export function registerRiderTrack(app: FastifyInstance, deps: Pick<HubDeps, 're
       const rows = JSON.stringify(kept.map((k) => k.row));
       deps.writer.run((tx) => tx.db.prepare(INSERT).run({ rows, now })); // 1
       positions.forgetOld(now);
-      if (kept.map((k) => positions.note(k.trip_id, k.track)).includes(true)) moved(now);
+      if (kept.map((k) => positions.note(k.trip_id, k.chunk_id, k.track)).includes(true)) moved(now);
     }
     return { data: { chunks: answer } };
   });

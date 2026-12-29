@@ -168,8 +168,8 @@ describe('[12r §6.10; R22] rider-live', () => {
       now_ms: now(),
       restaurant: PLACE,
       trips: [
-        { trip_id: a.trip_id, rider: { staff_id: OWAIS, name: 'Owais' }, dispatched_at: expect.any(Number), point: { lat: 31.37, lng: 74.26, acc: 12, at: now() - 15_000, mock: true }, gap: null, stops: [{ order_id: a.order_id, token_label: expect.stringMatching(/^D\d+$/), state: 'out', at: null }] },
-        { trip_id: b.trip_id, rider: { staff_id: BILAL, name: 'Bilal' }, dispatched_at: expect.any(Number), point: null, gap: 'location_off', stops: [expect.objectContaining({ order_id: b.order_id, state: 'out' })] },
+        { trip_id: a.trip_id, rider: { staff_id: OWAIS, name: 'Owais' }, dispatched_at: expect.any(Number), point: { lat: 31.37, lng: 74.26, acc: 12, at: now() - 15_000, mock: true }, gap: null, stop: null, stops: [{ order_id: a.order_id, token_label: expect.stringMatching(/^D\d+$/), state: 'out', at: null, point: null }] },
+        { trip_id: b.trip_id, rider: { staff_id: BILAL, name: 'Bilal' }, dispatched_at: expect.any(Number), point: null, gap: 'location_off', stop: null, stops: [expect.objectContaining({ order_id: b.order_id, state: 'out' })] },
       ],
     });
     for (const secret of ['03001234567', 'Omar', 'Flat 504', '_minor']) expect(r.raw).not.toContain(secret);
@@ -188,10 +188,35 @@ describe('[12r §6.10; R22] rider-live', () => {
     ok(await d.done({ order_id: trip.order_id, trip_id }));
     const r = await live();
     expect(r.body.data).toMatchObject({ trips: [{ stops: [{ order_id: trip.order_id, state: 'delivered', at: now() }, { order_id: second.order_id, state: 'out', at: null }] }] });
-    expect(new RiderPositions(d.db()).of(trip_id)).toMatchObject({ point: { t: now(), lat: 31.36 } });
+    expect(new RiderPositions(d.db()).of(trip_id)).toMatchObject({ last: { t: now(), lat: 31.36 } });
     ok(await d.done({ order_id: second.order_id, trip_id }));
     expect((await live()).body.data).toMatchObject({ trips: [] });
     expect(new RiderPositions(d.db()).of(trip_id)).toBeUndefined();
+  });
+
+  it('[12-Q69] stood still for 3 min: since when, while he stands and after he left; never the wait at the restaurant; a done stop is pinned where he tapped it, one not done nowhere', async () => {
+    const [x, y] = [await d.placed(), await d.placed()];
+    for (const o of [x, y]) d.ready(o.order_id);
+    const trip_id = await d.go([x.order_id, y.order_id]);
+    const stop = async () => ((await live()).body.data as { trips: Array<{ stop: unknown }> }).trips[0]!.stop;
+    const step = async (o: Partial<TrackPoint>, minutes = 1) => {
+      d.h.hub.clock.advance(minutes * MIN);
+      await results(d.phone(), chunk(trip_id, [at(now(), o)]));
+    };
+    for (let i = 0; i < 5; i += 1) await step(PLACE);
+    expect(await stop()).toBeNull();
+    await step({ lat: 31.355 });
+    await step({ lat: 31.36 });
+    const from = now();
+    await step({ lat: 31.36 }, 2);
+    expect(await stop()).toBeNull();
+    await step({ lat: 31.36, tap: 'cmd-1' });
+    expect(await stop()).toEqual({ from, to: now(), still: true });
+    d.db().prepare("UPDATE delivery_keys SET state = 'delivered', delivered_at = ? WHERE root_order_id = ?").run(now(), x.order_id);
+    const to = now();
+    await step({ lat: 31.365 });
+    expect(await stop()).toEqual({ from, to, still: false });
+    expect((await live()).body.data).toMatchObject({ trips: [{ stops: [{ order_id: x.order_id, point: { lat: 31.36, lng: 74.26 } }, { order_id: y.order_id, state: 'out', point: null }] }] });
   });
 
   it('403 without a Delivery screen, without the right, and on a rider\'s phone', async () => {
@@ -229,12 +254,13 @@ describe('[12r §6.11; GH-1, GH-2, R22] rider-trips, rider-trail', () => {
     expect(r.status, r.raw).toBe(200);
     const { trips } = r.body.data as { trips: Array<Record<string, unknown>> };
     expect(trips).toEqual([
-      { trip_id: b.trip_id, rider: { staff_id: BILAL, name: 'Bilal' }, business_date: expect.any(String), dispatched_at: expect.any(Number), orders: 1, tracked: false, back_at: null, distance_m: 0, stops: 0, without_location_ms: 0 },
-      { trip_id: a.trip_id, rider: { staff_id: OWAIS, name: 'Owais' }, business_date: expect.any(String), dispatched_at: expect.any(Number), orders: 1, tracked: true, back_at: a.back, distance_m: expect.any(Number), stops: 1, without_location_ms: 0 },
+      { trip_id: b.trip_id, rider: { staff_id: BILAL, name: 'Bilal' }, business_date: expect.any(String), dispatched_at: expect.any(Number), orders: 1, open: true, tracked: false, gap: null, back_at: null, last_outcome_at: null, distance_m: 0, stops: 0, without_location_ms: 0 },
+      { trip_id: a.trip_id, rider: { staff_id: OWAIS, name: 'Owais' }, business_date: expect.any(String), dispatched_at: expect.any(Number), orders: 1, open: false, tracked: true, gap: null, back_at: a.back, last_outcome_at: a.delivered, distance_m: expect.any(Number), stops: 1, without_location_ms: 0 },
     ]);
     expect(trips[1]!['distance_m']).toBeGreaterThan(2_000);
     expect(trips[1]!['distance_m']).toBeLessThan(2_400);
     expect(r.body.meta).toEqual({ next_cursor: null });
+    expect((r.body.data as { today: string }).today).toBe(trips[0]!['business_date']);
   });
 
   it('one trip: the line, the stop named by the order tapped there, the outcome at its point, back', async () => {
@@ -244,7 +270,7 @@ describe('[12r §6.11; GH-1, GH-2, R22] rider-trips, rider-trail', () => {
     expect(r.body.data).toMatchObject({
       trip: { trip_id: a.trip_id, rider: { staff_id: OWAIS, name: 'Owais' }, back_at: a.back },
       restaurant: PLACE,
-      orders: [{ order_id: a.order_id, state: 'delivered', at: a.delivered, point: { lat: 31.36, lng: PLACE.lng } }],
+      orders: [{ order_id: a.order_id, state: 'delivered', came_back_reason: null, at: a.delivered, point: { lat: 31.36, lng: PLACE.lng } }],
       stops: [{ from: a.left + 2 * MIN, to: a.left + 6 * MIN, name: { kind: 'orders', order_ids: [a.order_id] } }],
       gaps: [],
       mock_count: 0,
@@ -254,19 +280,37 @@ describe('[12r §6.11; GH-1, GH-2, R22] rider-trips, rider-trail', () => {
     for (const secret of ['03001234567', 'Omar', 'Flat 504', '_minor']) expect(r.raw).not.toContain(secret);
   });
 
-  it('a cashier → 403; an unknown trip, one older than 30 days → 404 TRIP_NOT_FOUND', async () => {
+  it('[12-Q69] whoever may see the live map sees the trails too; a manager on any device; neither → 403', async () => {
     const a = await rode();
-    for (const [resource, params] of [['rider-trips', {}], ['rider-trail', { trip_id: a.trip_id }]] as const) {
-      const r = await d.h.query(d.counter(), resource, params);
-      expect(r.status).toBe(403);
-      expect(r.body.error).toMatchObject({ code: 'PERMISSION_DENIED', details: { permission: 'close-shift-for-others' } });
-    }
+    const on = (staff: string, name: string, screen: 'delivery' | 'dine_in') => signInOn(d.h.hub, staff, pairDevice(d.h.hub, { type: 'cashier_kiosk', name, profile: { access: 'everyone', screens: [screen] } })) as unknown as Who;
+    const status = async (who: Who) => [(await d.h.query(who, 'rider-trips', {})).status, (await d.h.query(who, 'rider-trail', { trip_id: a.trip_id })).status];
+    expect(await status(on(SANA, 'Desk', 'delivery'))).toEqual([200, 200]);
+    expect(await status(manager())).toEqual([200, 200]);
+    expect(await status(on(SANA, 'Hall', 'dine_in'))).toEqual([403, 403]);
+    expect(await status(on('S_C_NONE', 'Desk 2', 'delivery'))).toEqual([403, 403]);
+    expect(await status(d.phone())).toEqual([403, 403]);
+  });
+
+  it('an open trip comes first, however old; the pages keep that order', async () => {
+    const open = await d.out(BILAL);
+    d.h.hub.clock.advance(3 * 60 * MIN);
+    const insert = d.db().prepare('INSERT INTO delivery_trips (trip_id, rider_staff_id, dispatched_at) VALUES (?, ?, ?)');
+    for (let i = 0; i < 55; i += 1) insert.run(`T${String(i).padStart(2, '0')}`, OWAIS, now() - i);
+    const first = (await d.h.query(manager(), 'rider-trips', {})).body as unknown as { data: { trips: Array<{ trip_id: string; open: boolean }> }; meta: { next_cursor: string } };
+    expect(first.data.trips[0]).toMatchObject({ trip_id: open.trip_id, open: true });
+    expect(first.data.trips[1]).toMatchObject({ trip_id: 'T00', open: false });
+    const next = (await d.h.query(manager(), 'rider-trips', { cursor: first.meta.next_cursor })).body as unknown as typeof first;
+    expect(next.data.trips.map((t) => t.trip_id)).toEqual(['T49', 'T50', 'T51', 'T52', 'T53', 'T54']);
+  });
+
+  it('an unknown trip, one older than 30 days → 404 TRIP_NOT_FOUND', async () => {
+    const a = await rode();
     const gone = await d.h.query(manager(), 'rider-trail', { trip_id: 'NOPE' });
     expect(gone.status).toBe(404);
     expect(gone.body.error).toMatchObject({ code: 'TRIP_NOT_FOUND', details: { trip_id: 'NOPE' } });
     d.db().prepare('UPDATE delivery_trips SET dispatched_at = dispatched_at - ?').run(31 * DAY);
     expect((await d.h.query(manager(), 'rider-trail', { trip_id: a.trip_id })).status).toBe(404);
-    expect((await d.h.query(manager(), 'rider-trips', {})).body.data).toEqual({ trips: [] });
+    expect((await d.h.query(manager(), 'rider-trips', {})).body.data).toMatchObject({ trips: [] });
   });
 
   it('50 a page by cursor, the newest first', async () => {
