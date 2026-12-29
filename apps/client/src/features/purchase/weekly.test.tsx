@@ -46,6 +46,14 @@ it('[15 S-6] on its weekday an item stands under the daily ones with its last co
   expect(hub.sent('count')).toMatchObject([{ entries: [{ stock_item_id: 'RICE', qty: { qty_num: 48, unit_name: 'kg' } }] }]);
 });
 
+it('[QA P8A-26] in Urdu the units of the count rows are Urdu, as in picture 54', async () => {
+  setLanguage('ur');
+  await open([weekly('RICE', 'Rice', 3)]);
+  expect($('.inv-wk')!.textContent).toContain('پچھلی گنتی 2 دسمبر: 50 کلو');
+  expect([...$('[name="count-unit.RICE"]')!.querySelectorAll('option')].map((x) => [x.value, x.textContent])).toEqual([['kg', 'کلو'], ['g', 'گرام']]);
+  for (const x of m.container.querySelectorAll('.inv-cr__u')) expect(x.textContent).not.toMatch(/[a-zA-Z]/);
+});
+
 it('[15 S-6] another weekly item is picked and counted on any day', async () => {
   await open([weekly('SUGAR', 'Sugar', 5)]);
   expect($('[name="count.SUGAR"]')).toBeNull();
