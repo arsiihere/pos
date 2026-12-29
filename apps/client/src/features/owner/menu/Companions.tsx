@@ -13,7 +13,6 @@ const MOST = 4;
 const NUMBERS = Array.from({ length: 20 }, (_, n) => n + 1);
 
 const sellable = (i: MenuItem) => i.archived_at === null && i.sale_unit === 'piece' && !i.requires_weighing;
-export const nameOfItem = (i: MenuItem): string => [i.name, i.variant_name].filter((w) => w != null && w !== '').join(' ');
 
 /** Only one that is known to be gone is left out; the next save sends the list without it. */
 export const companionsState = (stored: readonly Companion[], items: readonly MenuItem[]): Companion[] =>
@@ -29,10 +28,8 @@ export function CompanionsPicker({ value, onChange, items, self, disabled, faile
   error?: string | undefined;
 }) {
   const byId = new Map(items.map((i) => [i.item_id, i]));
-  const nameOf = (id: string) => {
-    const item = byId.get(id);
-    return item === undefined ? id : nameOfItem(item);
-  };
+  // 01c §3.2: the item's own name has its size already
+  const nameOf = (id: string) => byId.get(id)?.name ?? id;
   const free = items.filter((i) => sellable(i) && i.item_id !== self && !value.some((c) => c.item_id === i.item_id));
   return (
     <section className={`pos-section${error === undefined ? '' : ' pos-field--error'}`} data-section="companions" id="item-companions" tabIndex={-1}>
@@ -61,7 +58,7 @@ export function CompanionsPicker({ value, onChange, items, self, disabled, faile
           <span className="pos-field__label">{t('companions.add')}</span>
           <select className="pos-select" name="companions_add" disabled={disabled} value="" onChange={(e) => e.target.value !== '' && onChange([...value, { item_id: e.target.value, quantity: 1 }])}>
             <option value="">{t('companions.pick')}</option>
-            {free.map((i) => <option key={i.item_id} value={i.item_id}>{nameOfItem(i)}</option>)}
+            {free.map((i) => <option key={i.item_id} value={i.item_id}>{i.name}</option>)}
           </select>
         </label>
       )}

@@ -257,6 +257,18 @@ describe('owner item Timing group and goes-with', () => {
     expect(patches(calls)).toEqual([{ companions: [{ item_id: 'I3', quantity: 2 }, { item_id: 'I2', quantity: 4 }] }]);
   });
 
+  it('QA P7-2: a size is written once in the list of dishes to offer and on the chosen one', async () => {
+    const full = dish('I5', 'Chicken Karahi Full', { variant_group_id: 'V1', variant_name: 'Full' });
+    const { api } = server((call) =>
+      call.url.startsWith('/v1/admin/menu') && !call.url.includes('status=archived')
+        ? ok({ can_edit_tenant: true, tax_classes: [], categories: CATEGORIES, variant_groups: [], items: [...ITEMS.filter((i) => i.archived_at === null), full], next_cursor: null })
+        : undefined);
+    await renderItem(api, dish('I1', 'Chicken Karahi'));
+    expect([...(field('companions_add') as HTMLSelectElement).options].map((o) => o.textContent)).toContain('Chicken Karahi Full');
+    setValue(field('companions_add'), 'I5');
+    expect(q('[data-companion="I5"] strong')!.textContent).toBe('Chicken Karahi Full');
+  });
+
   it('[01a A-13] a target the menu read did not return stays, with its exclude, after an add', async () => {
     const { api, calls } = server();
     await renderItem(api, dish('I1', 'Chicken Karahi', { goes_with: [link('item', 'I77', true), link('category', 'C88')] }));

@@ -22,9 +22,9 @@ afterEach(() => {
 
 const HIGHLIGHT = { item_id: 'I1', windows: [] };
 const wire = (o: Partial<TableQrWire> = {}): TableQrWire => ({ ...TableQrDocument.parse({ enabled: false }), branch_id: 'BR1', version: 'v1', saved: false, ...o });
-async function render(table_qr: TableQrWire, put?: (body: Record<string, unknown>) => Response): Promise<Call[]> {
+async function render(table_qr: TableQrWire, put?: (body: Record<string, unknown>) => Response, more: object[] = []): Promise<Call[]> {
   const { api, calls } = fakeApi((call) => {
-    if (call.url.includes('/v1/admin/menu')) return ok({ can_edit_tenant: true, tax_classes: [], categories: [{ category_id: 'C1', name: 'Bread', archived_at: null }, { category_id: 'C2', name: 'Karahi', archived_at: null }], variant_groups: [], next_cursor: null, items: [{ item_id: 'I1', name: 'Roti', variant_name: null, requires_weighing: false }, { item_id: 'I2', name: 'Fish', variant_name: null, requires_weighing: true }] });
+    if (call.url.includes('/v1/admin/menu')) return ok({ can_edit_tenant: true, tax_classes: [], categories: [{ category_id: 'C1', name: 'Bread', archived_at: null }, { category_id: 'C2', name: 'Karahi', archived_at: null }], variant_groups: [], next_cursor: null, items: [{ item_id: 'I1', name: 'Roti', variant_name: null, requires_weighing: false }, { item_id: 'I2', name: 'Fish', variant_name: null, requires_weighing: true }, ...more] });
     if (call.method === 'GET') return ok({ table_qr });
     const doc = TableQrDocument.strip().parse(call.body);
     return put?.(doc) ?? ok({ table_qr: { ...table_qr, ...doc, version: 'v2', saved: true } });
@@ -138,6 +138,18 @@ describe('02q §6.6: the owner’s page', () => {
     setValue(field('after_meal'), 'I1');
     await click(save());
     expect(sent(calls)[0]).toMatchObject({ highlights: [{ item_id: 'I1', windows: [] }], best_seller_category_ids: ['C1'], repeat_category_ids: ['C1'], after_meal_item_id: 'I1' });
+  });
+
+  it('QA P7-1: the categories stand in a row with space between them, as the other choices of the owner app', async () => {
+    await render(wire({ saved: true }));
+    await flush();
+    for (const name of ['popular', 'repeat']) expect(m.container.querySelector(`[data-category="${name}:C1"]`)!.parentElement!.className).toBe('pos-row');
+  });
+
+  it('QA P7-2: a size is written once, as in the dish’s own name', async () => {
+    await render(wire({ saved: true }), undefined, [{ item_id: 'I3', name: 'Chicken Karahi Full', variant_name: 'Full', requires_weighing: false }]);
+    await flush();
+    expect([...(field('after_meal') as unknown as HTMLSelectElement).options].map((o) => o.textContent)).toContain('Chicken Karahi Full');
   });
 
   it('[02q P-1] the look is chosen here', async () => {

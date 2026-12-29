@@ -14,7 +14,6 @@ import { fill } from '../../../i18n/en';
 import { useCloudDown } from '../cloud';
 import { errorText } from '../form';
 import { useDirtyForm } from '../guard';
-import { nameOfItem } from '../menu/Companions';
 import { WindowsField } from '../menu/WindowsField';
 import { loadWholeMenu } from '../menu-pages';
 import { BranchSelect, Page } from '../Shell';
@@ -161,7 +160,7 @@ export function TableQrView({ api, branchId, branchIds, onBranch }: { api: Cloud
     void loadWholeMenu(api).then((r) => {
       if (!live) return;
       if (!r.ok) return setNoMenu(errorText(r.error) ?? t('errors.UNKNOWN'));
-      setMenu({ items: r.data.items.map((i) => ({ item_id: i.item_id, name: nameOfItem(i), weighed: i.requires_weighing })), categories: r.data.categories.filter((c) => c.archived_at == null).map((c) => ({ category_id: c.category_id, name: c.name })) });
+      setMenu({ items: r.data.items.map((i) => ({ item_id: i.item_id, name: i.name, weighed: i.requires_weighing })), categories: r.data.categories.filter((c) => c.archived_at == null).map((c) => ({ category_id: c.category_id, name: c.name })) });
     });
     return () => {
       live = false;
@@ -221,7 +220,7 @@ export function TableQrView({ api, branchId, branchIds, onBranch }: { api: Cloud
     </select>
   );
   const categories = (name: 'popular' | 'repeat') => (
-    <div className="pos-settings__switches" role="group" aria-label={t(`table_qr.${name}.title`)}>
+    <div className="pos-row" role="group" aria-label={t(`table_qr.${name}.title`)}>
       {menu === null && <span className="pos-field__help">{t('table_qr.dish_loading')}</span>}
       {menu?.categories.map((c) => {
         const on = draft[name].includes(c.category_id);
