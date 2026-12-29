@@ -64,7 +64,7 @@ const en = {
   send_unknown: 'No connection. We do not know yet if it went. Wait here, or press again: it is never sent twice.',
   received: 'Order received',
   ordered: 'Ordered',
-  by_staff: 'Order taker',
+  by_staff: 'By the order taker',
   status_queued: 'In the queue',
   status_in_kitchen: 'In the kitchen',
   status_cooking: 'Cooking',
