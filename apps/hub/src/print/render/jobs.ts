@@ -148,6 +148,8 @@ interface Row {
   weight_pending: number; // ⚠️ 03c v1.0.19 PQ1-4 (D1-9): 1 = a weighed line waiting for its weight
   served_at: number | null; // ⚠️ 03c v1.0.19 PQ1-5 (D1-1 guard)
   quantity: number | null; // ⚠️ 03c v1.0.19 PQ1-4: g / ml of a weighed line, null while pending
+  wanted_g: number | null; // 02q §3.9: "ABOUT 1 KG"
+  qr: number; // 02q §8.2: 1 = a guest's round
 }
 
 interface OrderPart {
@@ -164,7 +166,7 @@ const TICKET_SQL = `
 SELECT t.ticket_id, t.station_id, t.order_id, t.fired_at, so.show_taker, so.show_order_id, so.mode AS output_mode,
        tl.order_item_id, tl.done_at,
        l.line_kind, l.name, l.sale_unit, l.units, l.units - l.removed_units - l.voided_units AS live_units, l.kitchen_note,
-       l.options_json, l.part_of, (l.line_total_minor IS NULL) AS weight_pending, l.served_at, l.quantity,
+       l.options_json, l.part_of, (l.line_total_minor IS NULL) AS weight_pending, l.served_at, l.quantity, l.wanted_g, (o.guest_member_id IS NOT NULL) AS qr,
        -- ⚠️ 03c v1.0.24 PQ2-2 (QA2 D2-40): the part's group size and its index in it (added_at, order_item_id)
        (SELECT COUNT(*) FROM order_lines g WHERE g.order_id = l.order_id AND g.part_of = l.part_of) AS part_count,
        (SELECT COUNT(*) FROM order_lines g WHERE g.order_id = l.order_id AND g.part_of = l.part_of
@@ -260,6 +262,8 @@ interface TicketLine {
   served: boolean;
   /** ⚠️ 03c v1.0.19 PQ1-4: the WEIGHED slip's weight ("1.25 kg", "750 g"); null while pending or a piece line */
   weight_text: string | null;
+  /** 02q §3.9: what the guest asked for, while the weight is pending */
+  wanted_text: string | null;
 }
 
 interface Ticket {
@@ -269,6 +273,8 @@ interface Ticket {
   identifier: Identifier;
   order_type: LineDetail['order_type'];
   placed_by_name: string | null;
+  /** 02q §8.2 */
+  qr: boolean;
   party_size: number | null;
   customer_name: string | null;
   /** ⚠️ 12 v1.4 rows P-1, P-2: a delivery's area and paid state; null on every other ticket */
@@ -340,6 +346,7 @@ function readTicket(db: Database.Database, state: EngineState, ticket_id: string
     identifier: any?.identifier ?? fallbackIdentifier(first, state),
     order_type: first.order_type,
     placed_by_name: first.placed_by_name,
+    qr: first.qr === 1,
     party_size: first.party_size,
     customer_name: first.customer_name,
     delivery: first.order_type === 'delivery' ? { area: first.d_area ?? '', paid: first.d_paid === 1, cod: first.d_plan === 'cod' } : null,
@@ -386,6 +393,7 @@ function readTicket(db: Database.Database, state: EngineState, ticket_id: string
         weight_pending: r.weight_pending === 1,
         served: r.served_at !== null || state.lines[r.order_item_id]?.stage === 'served',
         weight_text: r.sale_unit === 'piece' || r.quantity === null ? null : weightText(r.quantity, r.sale_unit),
+        wanted_text: r.weight_pending !== 1 || r.wanted_g === null ? null : `ABOUT ${weightText(r.wanted_g, 'g').toUpperCase()}`,
       };
     }),
   };
@@ -486,6 +494,7 @@ function whoOf(t: Ticket): string | null {
   if (t.delivery !== null) {
     if (t.delivery.area !== '') parts.push(t.delivery.area);
   } else if (t.order_type !== 'dine_in' && first !== '') parts.push(first.slice(0, 16));
+  if (t.qr) parts.push('QR');
   if (t.show_taker && t.placed_by_name !== null) parts.push(t.placed_by_name);
   if (t.order_type === 'dine_in' && t.party_size !== null && t.party_size > 0) parts.push(`${t.party_size} guests`);
   return parts.length === 0 ? null : parts.join(' - ');
@@ -529,6 +538,7 @@ function itemOnPaper(l: TicketLine): KitchenTicketInput['items'][number] {
       ...options.flatMap((o) => (o.text === null ? [] : [o.text])),
       ...(note.text !== '' ? [`NOTE: ${note.text}`] : []),
       ...(name.lost || note.lost || options.some((o) => o.lost) ? [NOTE_URDU] : []),
+      ...(l.wanted_text === null ? [] : [l.wanted_text]),
       ...(l.weight_pending ? [WEIGH_FIRST] : []), // ⚠️ PQ1-4
       // ⚠️ 02b v1.0.64 DN-B91 (07 QA4: a 0.7 kg line had no weight on the ticket): the weight under a weighed line's name
       ...(!l.weight_pending && l.weight_text !== null ? [l.weight_text] : []),

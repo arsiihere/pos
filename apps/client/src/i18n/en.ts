@@ -3105,6 +3105,8 @@ export const en = {
   'kds.mark.moved': 'Moved',
   'kds.mark.paid': 'Paid', // ⚠️ 03b v1.0.23 KQ1-3 (D1-3)
   'kds.weigh_first': 'Weigh first', // ⚠️ 03b v1.0.23 KQ1-4 (D1-9)
+  'kds.about': 'ABOUT {w}', // 02q §3.9
+  'weight.asked': 'The guest asked for {w}',
   'pass.paid': 'PAID', // ⚠️ 03b v1.0.23 KQ1-3 (D1-3)
   'pass.of_done': '{done} of {all} done', // ⚠️ 03b v1.0.23 KQ1-1 (D1-1)
   'kds.for_parent': 'for {item}',

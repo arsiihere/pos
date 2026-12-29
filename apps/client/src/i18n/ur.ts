@@ -3552,6 +3552,8 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'ph.serve': 'میں نے {c} کو دے دیا · {n} ڈشیں',
   'ph.who': '{holder} کو ‘{me} نے دیا’ دکھے گا',
   'ph.already': 'پہلے ہی پیش ہو گیا',
+  'kds.about': 'تقریباً {w}',
+  'weight.asked': 'مہمان نے {w} مانگا',
   'ph.weigh_first': 'پہلے وزن کریں — پھر سرو کریں',
   // ⚠️ 02a v1.1.16 §8 More (DN-23, frame SheetMore; strings-table.md mo.*; 02a-dine/urdu-todo.md)
   'dn.mo.title': '{c} کیلئے مزید',

@@ -99,6 +99,8 @@ export interface LineView {
   ticket_printed?: boolean;
   is_food: boolean;
   kitchen_note: string | null;
+  /** 02q §3.9: the weight a guest asked for, on a line that waits to be weighed */
+  wanted_g?: number;
   /** H2 (Q-7); absent until H2 lands → no options line */
   options?: LineOption[];
   /** H6 (Q-11); absent until H6 lands → the waiting card from this device's memory */

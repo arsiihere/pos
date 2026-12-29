@@ -65,6 +65,7 @@ describe('[02b §4.2] contracts', () => {
       served_by?: string | null; // ⚠️ 02b v1.0.42 DN-4 (built v1.0.43)
       is_food: boolean;
       kitchen_note: string | null;
+      wanted_g?: number; // 02q §3.9
       options: Array<{ name: string; quantity: number }>; // 02b v1.0.11 §4.2 (Q-7)
       tax_profile_id: string | null; // ⚠️ 02b v1.0.16 §4.2 (05 row Q-1)
       unit_price_minor: number | null; // ⚠️ 02b v1.0.16 §4.2 (05 R-7, R-17)

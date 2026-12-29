@@ -161,7 +161,7 @@ Each unit belongs to the member whose tap added it; a −1 takes the last added 
 
 ### 3.9 Weighed items (D-33)
 
-A guest picks ½, 1 or 2 kg. The line goes as `SubmitOrder` takes it today (no quantity) plus `wanted_g`: the kitchen reads "ABOUT 1 KG", the weight dialog is preset to it, and the bill waits for the real weight as today (`weight_pending`).
+A guest picks ½, 1 or 2 kg. The line goes as `SubmitOrder` takes it today (no quantity) plus `wanted_g`: the kitchen reads "ABOUT 1 KG", the weight dialog says it ("The guest asked for 1 kg") and stays empty (B-6: filled in, one tap would bill a dish nobody has weighed), and the bill waits for the real weight as today (`weight_pending`).
 
 ### 3.10 Notes
 

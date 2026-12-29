@@ -146,6 +146,9 @@ export const LineDetailSchema = z.object({
   sale_unit: z.enum(['piece', 'g', 'ml']).nullable().optional(),
   quantity: z.number().int().nonnegative().nullable().optional(),
   paid: z.boolean().optional(),
+  // 02q §8.2, §3.9: a guest's round and the weight it asked for. Additive, optional
+  qr: z.literal(true).optional(),
+  wanted_g: z.number().int().min(1).optional(),
 });
 
 // 03b §6.16: details for the line ids a commit gained, per station socket set / per point (Pass) socket set.

@@ -1,11 +1,13 @@
 import { GUEST_ACTOR_ID } from '@pos/domain';
-import { SnapshotTableQrSchema, type BranchConfig, type EventDraft, type PosEvent } from '@pos/events';
+import type { EngineState } from '@pos/engine';
+import { LineDetailSchema, SnapshotTableQrSchema, type BranchConfig, type EventDraft, type PosEvent } from '@pos/events';
 import type { FastifyInstance } from 'fastify';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { guestServiceOf } from '../../src/guest';
 import { UNDO_MS } from '../../src/guest/pending';
 import { buildGuestDoor } from '../../src/guest/listener';
 import { GuestService } from '../../src/guest/service';
+import { buildLineDetails } from '../../src/kds/details';
 import { cryptoSecrets } from '../../src/lib/secrets';
 import { currentConfigEntry, swapBranchConfig } from '../../src/sync/branch-config-holder';
 import { drawerDevice, FX, post, sendToKitchen, signInOn, STAFF, startBilling, VX, type Reply, type Who } from '../billing/fixtures';
@@ -152,6 +154,9 @@ describe('02q §3.4: from Send to the kitchen', () => {
     later();
     expect((await view(ali)).rounds[0].lines).toMatchObject([{ quantity: 1, wanted_g: 2000 }]);
     expect(events('ItemAdded')[0]!.payload).toMatchObject({ wanted_g: 2000, quantity: null });
+    const id = (events('ItemAdded')[0]!.payload as { order_item_id: string }).order_item_id;
+    const detail = buildLineDetails(hub.deps.db, hub.deps.state.get() as EngineState, [id]).get(id);
+    expect(LineDetailSchema.parse(detail), 'the kitchen and the Pass').toMatchObject({ qr: true, wanted_g: 2000, weight_pending: true });
   });
 
   it('Undo by any member: the lines are back; a second Undo says so again; too late says no', async () => {
