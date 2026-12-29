@@ -234,7 +234,7 @@ describe('[15 v0.3 O-1, O-3] limits, safety and suppliers of an item', () => {
 
   it('[15 v0.4 O-45, T-27] 1 to 90 days or none: alone in a row, in the version and the audit; cleared, the row is gone', async () => {
     for (const keep_days of [0, 91, 1.5, '3']) expect([(await put({ keep_days })).statusCode, keep_days]).toEqual([400, keep_days]);
-    const { keep_days: _, ...old } = NONE;
+    const old = Object.fromEntries(Object.entries(NONE).filter(([key]) => key !== 'keep_days'));
     // a page of before that does not know the field must not wipe it
     expect((await cloud.app.inject({ method: 'PUT', url: url(), headers: owner(fx.f).headers, payload: { ...old, expected_version: (await read()).version } })).statusCode).toBe(400);
     const before = await read();
