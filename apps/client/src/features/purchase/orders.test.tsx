@@ -103,6 +103,18 @@ describe('Order goods (pictures 48, 49)', () => {
     await open();
     expect(say('[data-item="CH"]')).toContain('Order35 kg');
   });
+  it('[QA P8A-30] plates that were changed are not "like last Tuesday": the line and the dish say what was sold then', async () => {
+    await open();
+    await tap('Change');
+    await type('plates.D1', '85');
+    expect(say('.og-plates')).toContain('125 plates, changed (last Tuesday, 22 Dec: 100 plates)');
+    expect(say('.og-plates')).not.toContain('like last');
+    expect(say('[data-dish="D1"]')).toContain('60 sold then');
+    expect(say('[data-dish="D2"]')).not.toContain('sold then');
+    await type('plates.D1', '60'); // the same again
+    expect(say('.og-plates')).toContain('100 plates, like last Tuesday (22 Dec)');
+    expect(say('[data-dish="D1"]')).not.toContain('sold then');
+  });
   it('[QA P8A-02] a number of plates that cannot be read: "Done" stays and names the dish; so does "See the orders"', async () => {
     await open();
     await tap('Change');
