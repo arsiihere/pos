@@ -34,6 +34,20 @@ H-5 (`TABLE_NOT_FREE.details.guest`: a waiter with a draft for a table a guest h
 
 Migration number 0053 is free today; whoever merges second takes the next one.
 
+## Phase 3, state (lead)
+
+Built on `qr/02q-phase-3` (Phase 2 as given to QA, with `qr/02q-later` in it), merged into `qr/02q-table-ordering` when Phase 2 is clean.
+
+| Task | State |
+|---|---|
+| 9. **R** Quote | done: T-9 (24 random runs of menu, tax, charge, rounding, a changed config, a removed charge), refusals with how many are left (closes C-5). Open in T-9: one share of a split already paid |
+| 10. **R** Send, 5 s undo, `submitGuestRound` | done: T-5, T-6, T-7, T-15. Open in T-6: tables joined while a send waits |
+| 10b. Alerts `guest_order` and `guest_call { not_sent }`; audience and audit words of the new events | open |
+| 19. Cart, popup, undo on the page | open |
+| 21. Tablet, with H-5 | open |
+| 22. Kitchen and Pass: "QR", "ABOUT 1 KG" | open |
+| Fresh review of tasks 9 and 10, two of them | open |
+
 ## The first floor trial (D-48)
 
 The trial comes before slice A is complete: batches 1 – 4, then 14, 16, 17 – 20 with template A, 21, 22 (the "QR" mark and "ABOUT 1 KG"), 23 and 24. The 10 – 15 photos are put on the hub by hand. **After the trial:** 15 (photo upload), 17a and template C, item time, `order` shortcuts, notes as a picture (until then an Urdu note prints "SEE SCREEN", as today). T-20a and T-21 must pass before any guest scans.
