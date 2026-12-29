@@ -345,8 +345,11 @@ function leaksOf(i: OwnerInputs) {
   );
   const nrRows: Attributed[] = [];
   for (const sh of r.shifts) {
-    if ((sh.not_received_minor ?? 0) > 0) nrRows.push(att({ value_minor: sh.not_received_minor ?? 0, requester_id: sh.staff_id, approver_id: null, reason_code: null }, (a) => ev(shiftAt(sh), refOf('shift', sh.shift_id), label.shift(sh.staff_id), a)));
-    for (const ac of sh.after_close ?? []) nrRows.push({ value_minor: ac.amount_minor, requester_id: sh.staff_id, approver_id: ac.by_staff_id ?? null, reason_code: null, evidence: null });
+    // ⚠️ Changed by 12r v0.10 (07 v0.9.16 row O-2): what was taken off the cashier after her shift closed (a minus line) names
+    // her no more; the loss itself stays in the kind's value, unattributed
+    const standing = (sh.not_received_minor ?? 0) + (sh.after_close ?? []).reduce((n, ac) => n + Math.min(0, ac.amount_minor), 0);
+    if (standing > 0) nrRows.push(att({ value_minor: standing, requester_id: sh.staff_id, approver_id: null, reason_code: null }, (a) => ev(shiftAt(sh), refOf('shift', sh.shift_id), label.shift(sh.staff_id), a)));
+    for (const ac of sh.after_close ?? []) if (ac.amount_minor > 0) nrRows.push({ value_minor: ac.amount_minor, requester_id: sh.staff_id, approver_id: ac.by_staff_id ?? null, reason_code: null, evidence: null });
   }
   const not_received = leakOf(r.not_received?.amount_minor ?? 0, r.not_received?.count ?? 0, nrRows);
 
