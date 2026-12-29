@@ -13,6 +13,8 @@
 import { seatingCode, seatingTableIds, SEATING_TABLES_JSON } from '../identifier.js';
 import { computeBill, DomainError, refundRateParts, type ComputeBillResult, type ComputePayment } from '@pos/domain';
 import { draftOf, PaymentAdded, PaymentAddedPayload, PaymentRemovedPayload, PaymentRemovedPayloadV3, PaymentRemovedV3, type AlertDetails, type AlertDisplay, type EventDraft } from '@pos/events';
+import type { EngineState } from '@pos/engine';
+import type Database from 'better-sqlite3';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import type { AlertApplyCtx, AnswerFacts } from '../../alerts/kinds.js';
@@ -45,8 +47,10 @@ import type { StaffDirectory } from '../../auth/staff-directory.js';
 import { CANCELLED_ORDERS_OF_BILL, emptyCloseDrafts } from './close-split.js';
 import { firePaidStep } from '../unsent.js';
 import { MONEY_SHIFT_COLUMNS, moneyShiftOf, type MoneyShiftColumns } from './money-shift.js';
+import { withModesOn } from '../defaults.js';
 import { billingForBill, BillRef, ensureBill, type BillHead } from './ensure-bill.js';
-import { requireDeliveryNotFrozen } from '../delivery-locks.js';
+import { deliveryLabel, requireDeliveryNotFrozen } from '../delivery-locks.js';
+import { numberCountsAt, numbersThatCount, type NumberHit } from '../number-counts.js';
 import { BILL_HOLD_JSON, holdFrames, liveHold, parseHold, requireHoldFree, takeHold } from '../hold.js';
 import { deskPaymentFacts, normalizedReference } from './payment-desk.js';
 
@@ -56,22 +60,8 @@ const Minor = z.number().int().min(1).max(MAX_MINOR);
 
 // ------------------------------------------------------------------------------------------------ AddPayment
 
-/**
- * ⚠️ 05 v1.0.47 R-Q3: a live `in` of the mode holding the reference in the business day (its money shift's day), with
- * its bill's identifier facts; no row → free. payment_references has no index on `reference` (hub-only, a day's few
- * hundred rows). ⚠️ 05 v1.0.48 R2-Q3 (QB-3, R2-5): the references are compared normalised (`referenceKey`), which SQLite
- * cannot do, so the statement returns every live `in` reference of the mode in the day and the match is in memory
- * (still 1 statement; the bill's facts are read only for the matching row's bill).
- */
-const REFERENCES_OF_DAY = `SELECT pr.reference, bp.bill_id
-  FROM payment_references pr JOIN bill_payments bp ON bp.payment_id = pr.payment_id JOIN shifts sh ON sh.shift_id = bp.shift_id
-  WHERE bp.mode_id = @mode_id AND bp.direction = 'in' AND bp.removed_at IS NULL AND sh.business_date = @day`;
+/** ⚠️ 05 v1.0.47 R-Q3: the identifier facts of the bill that already holds a reference (the refusal path only). */
 const BILL_FACTS = `SELECT ${BILL_IDENTIFIER_JSON('@bill_id')} AS facts`;
-
-/** ⚠️ 05 v1.0.48 R2-Q3 (QB-3, R2-5): a wallet reference's duplicate key — upper-case, only A–Z / 0–9 kept. */
-export function referenceKey(reference: string): string {
-  return reference.toUpperCase().replace(/[^A-Z0-9]/g, '');
-}
 
 /** §6.9: `reference` 1–60 (never echoed: hashOmit); `tendered_minor` only on an `in`, ≥ the amount (cash: handler). */
 export const AddPaymentPayload = z
@@ -127,6 +117,19 @@ function notOpen(head: Pick<BillHead, 'bill_id' | 'absorbed' | 'state'>, splitCl
 export interface AddPaymentInnerOpts {
   settle?: boolean;
   collected_by_staff_id?: string;
+  /**
+   * ⚠️ Changed by 12r v0.10 (05 v1.0.106 row B-3, v1.0.107 row B-1 (a)): a payment taken at the door that the cashier ticked at the
+   * rider's settle. A mode switched off since is priced and taken; every mode kind lands in To verify; its number was
+   * checked by #8 (30 days, DP-10), so the one-day check here is skipped.
+   */
+  door?: boolean;
+}
+
+/** The refusal path only (nothing is written after it): the bill, or the delivery, that already holds the number. 1 statement. */
+function whereUsed(db: Database.Database, hit: NumberHit, names: ReturnType<typeof tableNamesOf>, today: string): string | null {
+  if (hit.bill_id !== null) return billIdentifierOf((db.prepare(BILL_FACTS).get({ bill_id: hit.bill_id }) as { facts: string | null }).facts, names, today);
+  const o = db.prepare('SELECT token, business_date FROM orders WHERE order_id = ?').get(hit.order_id) as { token: number | null; business_date: string } | undefined;
+  return o === undefined ? null : deliveryLabel(o.token, o.business_date === today ? null : o.business_date);
 }
 
 export const AddPayment = defineCommand({
@@ -161,7 +164,8 @@ export function addPaymentInTx(ctx: CommandCtx, p: AddPaymentPayload, opts: AddP
     if (split === undefined || split.state !== 'open') throw notOpen(head, true, splits, ctx.directory, p.split_no);
 
     // mode active in settings → tender only on a cash in (H2-28)
-    const { billing, rules: atDay } = billingForBill(db, config, head);
+    const { billing: live, rules: atDay } = billingForBill(db, config, head);
+    const billing = opts.door === true ? withModesOn(live, [p.mode_id]) : live; // ⚠️ 12r v0.10 (05 v1.0.106 B-3)
     const mode = billing.settings.payment_modes.find((m) => m.mode_id === p.mode_id && m.is_active);
     if (mode === undefined) throw new DomainError('PAYMENT_MODE_NOT_FOUND', { mode_id: p.mode_id });
     // ⚠️ 05 v1.0.41 DB-2 (5): a mode with no tax rate takes no payment (in or out) — before every money check
@@ -180,20 +184,18 @@ export function addPaymentInTx(ctx: CommandCtx, p: AddPaymentPayload, opts: AddP
     // "card on the machine" refusal) any more — a card method's own pattern is the whole card rule
     const reference = normalizedReference(mode, p.reference);
     if (mode.reference_required && reference === undefined) throw new DomainError('PAYMENT_REFERENCE_REQUIRED', { mode_id: mode.mode_id });
-    const desk = deskPaymentFacts(mode, { direction: p.direction, reference });
+    const desk = deskPaymentFacts(mode, { direction: p.direction, reference, door: opts.door });
     // ⚠️ 05 v1.0.47 R-Q3 (QA-8, F26): a wallet reference is unique per mode per business day — an `in` whose reference a
     // live (not removed) `in` of the same mode already holds in the open business day → 409 PAYMENT_REFERENCE_DUPLICATE
     // { mode_id, identifier } (the bill that holds it, DB-40 form). Card approval codes are not checked (+1 statement,
-    // only for a non-card `in` with a reference).
-    if (reference !== undefined && mode.kind !== 'card' && p.direction === 'in') {
-      const key = referenceKey(reference);
-      const rowsOfDay = db.prepare(REFERENCES_OF_DAY).all({ mode_id: mode.mode_id, day: head.business_date }) as Array<{ reference: string; bill_id: string }>; // +1
-      const held = rowsOfDay.find((r) => referenceKey(r.reference) === key);
-      if (held !== undefined) {
-        // the refusal path only: the holding bill's identifier facts (+1, nothing is written after a refusal)
-        const facts = (db.prepare(BILL_FACTS).get({ bill_id: held.bill_id }) as { facts: string | null }).facts;
-        throw new DomainError('PAYMENT_REFERENCE_DUPLICATE', { mode_id: mode.mode_id, identifier: billIdentifierOf(facts, tableNamesOf(config), head.business_date) });
-      }
+    // only for a non-card `in` with a reference). The key and the read: number-counts.ts, as `referenceKey` normalises them.
+    // ⚠️ Changed by 12r v0.10 (DP-10; row B-1 (a)): the same one statement also asks the door side of the last 30 days: a number
+    // of a ticked door payment, or of one returned (or asked back), is refused with its order's label. A card code (+1
+    // statement now) is refused only when the door used it on this business day: codes are short and repeat by chance.
+    if (reference !== undefined && p.direction === 'in' && opts.door !== true) {
+      const opened_at = (ctx.state as EngineState).business_day?.opened_at ?? now;
+      const hit = numberCountsAt(numbersThatCount(db, { mode_ids: [mode.mode_id], business_date: head.business_date, opened_at, scope: mode.kind === 'card' ? 'counter_card' : 'counter' }), mode.mode_id, reference); // +1
+      if (hit !== null && (mode.kind !== 'card' || hit.today)) throw new DomainError('PAYMENT_REFERENCE_DUPLICATE', { mode_id: mode.mode_id, identifier: whereUsed(db, hit, tableNamesOf(config), head.business_date) });
     }
 
     // the money shift (B11; ⚠️ 05 v1.0.40 DG-6: the caller's own open shift only — never the device's drawer shift of

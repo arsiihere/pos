@@ -10,7 +10,7 @@ import { DoorPaymentRecorded, DoorPaymentRecordedPayload, draftOf, type EventDra
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { hubBilling } from '../../billing/defaults.js';
-import { referenceKey } from '../../billing/commands/payments.js';
+import { referenceKey } from '../../billing/number-counts.js';
 import { defineCommand, type CommandCtx } from '../../commands/registry.js';
 import { commandRegistry } from '../../commands/route.js';
 import { branchConfig } from '../../sync/branch-config-holder.js';
