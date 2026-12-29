@@ -3,7 +3,7 @@ import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { flush, mount, type Mounted } from '../../../test/dom';
 import { setLanguage } from '../../i18n';
-import { ok, setValue } from '../inventory/test-fixtures';
+import { setValue } from '../inventory/test-fixtures';
 import { ShellContext, type Shell } from '../staff/shell/hooks';
 import { ClosingFormsRow, FormsCard } from './FormsCard';
 import { FormsPage } from './FormsPage';
@@ -456,7 +456,7 @@ describe('the card and the row (pictures 82, 88 – 90)', () => {
       await put('row', { day: day({ forms }) });
       expect($('[data-check-row="forms"]')).toBeNull();
     }
-    await put('row', { failRead: ok({} as never) as never, day: null });
+    await put('row', { day: null });
     expect($('[data-check-row="forms"]')).toBeNull();
     await put('row', { failRead: LOST });
     expect(say('[data-check-row="forms"]')).toContain('The forms could not be checked.');

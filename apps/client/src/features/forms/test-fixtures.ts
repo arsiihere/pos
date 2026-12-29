@@ -63,10 +63,11 @@ export const LOST: HubResult<never> = { ok: false, error: { kind: 'network' } };
 export const no = (code: string, details: Record<string, unknown> = {}): HubResult<never> => ({ ok: false, error: { kind: 'api', status: 409, code, details } });
 export function formsShell(hub: FakeForms, over: Partial<Shell> = {}, perms: Record<string, Resolution> = { 'record-waste': ALLOW }): Shell {
   const api = {
-    query: async (path: string) => {
+    // as the real one: the reply's `data`, checked with the schema given
+    query: async (path: string, schema: { parse(v: unknown): unknown }) => {
       if (hub.failRead !== undefined) return hub.failRead;
-      if (path === '/queries/forms') return ok({ data: structuredClone(hub.day) });
-      return ok({ data: hub.day === null ? null : { business_day_id: hub.day.business_day_id, submissions: structuredClone(hub.subs) } });
+      if (path === '/queries/forms') return ok(schema.parse(structuredClone(hub.day)));
+      return ok(schema.parse(hub.day === null ? null : { business_day_id: hub.day.business_day_id, submissions: structuredClone(hub.subs) }));
     },
     command: async (name: string, payload: unknown) => {
       hub.sent.push({ name, payload: payload as Record<string, unknown> });

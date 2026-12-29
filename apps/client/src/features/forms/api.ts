@@ -1,24 +1,24 @@
 import { FormsResponse, FormSubmissionsResponse, type AnswerFormFieldRequest, type SubmitFormRequest } from '@pos/events';
 import { useMemo } from 'react';
-import type { HubError, HubResult } from '../../api/hub-admin';
+import type { HubError } from '../../api/hub-admin';
 import { t } from '../../i18n';
 import { useShell } from '../staff/shell/hooks';
 import { useSupplierRead } from '../suppliers/api';
 
 // 17 v0.4 §5: the forms' reads and commands on the device. Every press is a new command (C-24).
 
+// `api.query` gives the reply's `data`, and checks that part
 /** C-27 */
 export const EVERY_MS = 60_000;
 /** C-24: a press had no answer: read as soon as the hub answers */
 export const LOST_MS = 3_000;
 
-const inner = <T,>(r: HubResult<{ data: T | null }>): HubResult<T | null> => (r.ok ? { ok: true, data: r.data.data ?? null } : r);
 export function useFormsApi() {
   const { api } = useShell();
   return useMemo(
     () => ({
-      forms: async () => inner(await api.query('/queries/forms', FormsResponse)),
-      submissions: async (form_id: string) => inner(await api.query(`/queries/form-submissions?form_id=${encodeURIComponent(form_id)}`, FormSubmissionsResponse)),
+      forms: () => api.query('/queries/forms', FormsResponse.shape.data),
+      submissions: (form_id: string) => api.query(`/queries/form-submissions?form_id=${encodeURIComponent(form_id)}`, FormSubmissionsResponse.shape.data),
       answer: (p: AnswerFormFieldRequest) => api.command<{ changed: boolean }>('AnswerFormField', p),
       submit: (p: SubmitFormRequest) => api.command<{ changed: boolean }>('SubmitForm', p),
     }),

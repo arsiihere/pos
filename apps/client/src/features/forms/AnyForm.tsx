@@ -47,6 +47,7 @@ export function AnyForm({ day, of, againForms }: { day: Day; of: AnyFormWire; ag
   /** the presses whose answer never came: by submission, what was sent */
   const lost = useRef(new Map<string, FormAnswer[] | null>());
   const [waiting, setWaiting] = useState(false);
+  const handled = useRef<unknown>(null);
   const box = useRef<HTMLElement>(null);
   const canSend = useCanSend(true);
   const [read, again] = useSupplierRead(() => api.submissions(form.form_id), `sent:${form.form_id}`, false, waiting ? LOST_MS : EVERY_MS);
@@ -72,7 +73,9 @@ export function AnyForm({ day, of, againForms }: { day: Day; of: AnyFormWire; ag
 
   // C-19, C-24: what the hub has of a press that had no answer
   useEffect(() => {
-    if (subs === null || running.current) return;
+    // each read once, and never during a press: one that came meanwhile is looked at when the press is over
+    if (subs === null || running.current || handled.current === read) return;
+    handled.current = read;
     if (waiting) setWaiting(false);
     const mine = subs.find((s) => s.submission_id === draft.submission_id);
     const sent = lost.current.get(draft.submission_id);
@@ -94,7 +97,7 @@ export function AnyForm({ day, of, againForms }: { day: Day; of: AnyFormWire; ag
       if (was !== undefined) setSaidAt(null);
     } else setSaidAt((s) => (s !== null && lost.current.has(s.id) ? null : s));
     lost.current.clear();
-  }, [read]);
+  }, [read, busy]);
 
   /** somebody changed it: what the hub has is shown, what was typed stays, the next Send replaces it knowingly */
   const meanwhile = (now: FormSubmissionWire) => {
