@@ -18,6 +18,12 @@ export const DeliverySettingsBody = z
     rush_open_orders: z.number().int().min(1).max(300).optional(),
     // ⚠️ 12r v0.10 DP-1 (01a v2.25 S-1): card at the door. Absent in a body = keep; in the snapshot only while it is on.
     door_card_enabled: z.boolean().optional(),
+    // ⚠️ 12r v0.10 GT-8, RL-8, MP-3 (01a v2.26 S-1): where the riders are, riders online, the restaurant's own point (both
+    // numbers or none; null clears it). Absent in a body = keep; in the snapshot only when on, or set.
+    rider_tracking_enabled: z.boolean().optional(),
+    rider_online_enabled: z.boolean().optional(),
+    branch_lat: z.number().min(-90).max(90).nullable().optional(),
+    branch_lng: z.number().min(-180).max(180).nullable().optional(),
   })
   .strict();
 export type DeliverySettingsBody = z.infer<typeof DeliverySettingsBody>;
@@ -86,7 +92,5 @@ export const SnapshotDeliverySchema = DeliverySettingsBody.extend({
   areas: z.array(DeliveryAreaWire),
   charge_rules: z.array(DeliveryChargeRuleWire),
   charge_item: DeliveryChargeItemWire.nullable(),
-  // ⚠️ 12r v0.10 RL-8 (01a S-1): the riders' online relay; absent = off. The owner's switch comes with 12r-plan phase 7.
-  rider_online_enabled: z.boolean().optional(),
 }).passthrough();
 export type SnapshotDelivery = z.infer<typeof SnapshotDeliverySchema>;

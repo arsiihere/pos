@@ -1615,6 +1615,14 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'delivery.settings.float_max_help': 'ایک ٹرپ کے لیے رائیڈر کو دیا گیا کھلا اس سے زیادہ نہیں ہو سکتا۔',
   'delivery.settings.door_card': 'دروازے پر کارڈ', // ⚠️ 12r v0.10 DP-1
   'delivery.settings.door_card_help': 'رائیڈر دروازے پر کارڈ سے پیمنٹ لے سکتا ہے، اور کارڈ کی قیمت رائیڈر سلپ اور ڈیلیوری بل پر چھپتی ہے۔',
+  // ⚠️ 12r v0.10 S-1 (MP-3, GT-8, RL-8)
+  'delivery.settings.point': 'نقشے پر ریسٹورنٹ',
+  'delivery.settings.point_help': 'دو نمبر، جیسے 31.36984, 74.18512۔ گوگل میپس میں ریسٹورنٹ پر انگلی دبا کر رکھیں، پھر جو نمبر آئیں وہ کاپی کریں۔',
+  'delivery.settings.tracking': 'رائیڈر کہاں ہیں',
+  'delivery.settings.tracking_help': 'رائیڈر ٹرپ پر ہو تو ڈیلیوری اسکرین دکھاتی ہے کہ وہ کہاں ہے، اور مینیجر 30 دن تک اس کا راستہ دیکھ سکتا ہے۔ رائیڈر کو یہ بتایا جاتا ہے۔',
+  'delivery.settings.online': 'رائیڈر آن لائن',
+  'delivery.settings.online_help': 'راستے میں رائیڈر ایپ فون کے اپنے انٹرنیٹ سے بھی ریسٹورنٹ سے جڑتی ہے، صرف اسٹاف وائی فائی سے نہیں۔',
+  'delivery.err.point_first': 'پہلے نقشے پر ریسٹورنٹ کی جگہ لکھیں: اس کے بغیر رائیڈر نہیں دکھائے جا سکتے۔',
   'delivery.item.title': 'بل پر چارج',
   'delivery.item.help': 'بل اور رسید پر ڈیلیوری چارج کا نام، اور اس کی ٹیکس کلاس۔ ہر برانچ کے لیے ایک۔ اسے محفوظ کیے بغیر ڈیلیوری آن نہیں ہو سکتی۔',
   'delivery.item.default_name': 'ڈیلیوری چارج',

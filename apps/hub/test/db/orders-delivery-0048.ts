@@ -33,7 +33,7 @@ export function undoDelivery0049(db: Database.Database): void {
 
 /** 12r v0.10 §5: undoes 0056_rider_money: its new tables and columns (the two ledger tables run again as they are). */
 function undoRiderMoney0056(db: Database.Database): void {
-  db.exec(['delivery_settled_orders', 'delivery_extra_cash', 'delivery_door_payments', 'door_payment_proofs', 'door_return_requests', 'rider_relay_keys' /* 0057 */].map((t) => `DROP TABLE IF EXISTS ${t};`).join(' '));
+  db.exec(['delivery_settled_orders', 'delivery_extra_cash', 'delivery_door_payments', 'door_payment_proofs', 'door_return_requests', 'rider_relay_keys' /* 0057 */, 'rider_track_chunks' /* 0058 */].map((t) => `DROP TABLE IF EXISTS ${t};`).join(' '));
   for (const [table, columns] of [['rider_settlements', ['short_used_minor']], ['payment_verifications', ['charge', 'cashier_from', 'cashier_until']]] as const) {
     const cols = (db.pragma(`table_info(${table})`) as Array<{ name: string }>).map((c) => c.name);
     for (const c of columns) if (cols.includes(c)) db.exec(`ALTER TABLE ${table} DROP COLUMN ${c}`);

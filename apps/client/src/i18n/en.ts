@@ -2681,6 +2681,14 @@ export const en = {
   'delivery.settings.float_max_help': 'The change given to a rider for a trip cannot be more than this.',
   'delivery.settings.door_card': 'Card at the door', // ⚠️ 12r v0.10 DP-1
   'delivery.settings.door_card_help': 'The rider can take a card payment at the door, and the card price prints on the rider slip and the delivery bill.',
+  // ⚠️ 12r v0.10 S-1 (MP-3, GT-8, RL-8)
+  'delivery.settings.point': 'Restaurant on the map',
+  'delivery.settings.point_help': 'Two numbers, like 31.36984, 74.18512. In Google Maps, press and hold on the restaurant, then copy the numbers it shows.',
+  'delivery.settings.tracking': 'Where riders are',
+  'delivery.settings.tracking_help': 'While a rider is on a trip, the Delivery screen shows where he is, and a manager can see his road for 30 days. The rider is told.',
+  'delivery.settings.online': 'Riders online',
+  'delivery.settings.online_help': 'On the road, the rider app reaches the restaurant over the phone’s own internet, not only on the staff Wi-Fi.',
+  'delivery.err.point_first': 'Set the restaurant on the map first: riders cannot be shown without it.',
   'delivery.item.title': 'Charge on the bill',
   'delivery.item.help': 'The name the delivery charge has on bills and receipts, and its tax class. The same for every branch. Delivery cannot be turned on until this is saved.',
   'delivery.item.default_name': 'Delivery charge',

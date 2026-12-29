@@ -4,6 +4,7 @@ import type { HubDeps } from '../server.js';
 import type { WriterTx } from '../engine-host/writer.js';
 import { purgeAlerts } from '../alerts/retention.js';
 import { purgeDoorPhotos } from '../delivery/door-photos.js';
+import { TRAIL_KEEP_MS } from '../delivery/track/store.js';
 import { purgePrint } from '../print/retention.js';
 import { branchConfig } from '../sync/branch-config-holder.js';
 import { alerts } from '../alerts/raise.js';
@@ -159,6 +160,12 @@ function purge(deps: HubDeps, now: number): number {
         LIMIT ${BATCH}
       )`,
       args: (tx) => [tx.branchId, now, one],
+    },
+    {
+      // 12r v0.10 GH-5: the riders' trails, 30 days
+      probe: 'SELECT 1 FROM rider_track_chunks WHERE to_ms < ? LIMIT 1',
+      remove: `DELETE FROM rider_track_chunks WHERE chunk_id IN (SELECT chunk_id FROM rider_track_chunks WHERE to_ms < ? LIMIT ${BATCH})`,
+      args: () => [now - TRAIL_KEEP_MS],
     },
   ];
   const branchId = deps.config.provisioned?.branch_id;

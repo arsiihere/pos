@@ -40,6 +40,11 @@ describe('errors', () => {
     expect(ErrorCatalogue).toHaveProperty('MEAL_PERSON_NOT_FOUND', { status: 404 });
   });
 
+  it('[12r v0.10 §9; F §6.2] registers RIDER_TRACKING_OFF (409) and TRIP_NOT_FOUND (404)', () => {
+    expect(ErrorCatalogue).toHaveProperty('RIDER_TRACKING_OFF', { status: 409 });
+    expect(ErrorCatalogue).toHaveProperty('TRIP_NOT_FOUND', { status: 404 });
+  });
+
   it('[12r v0.9 §9; F §6.2] registers RELAY_TOKEN_INVALID (401), the cloud relay\'s unknown token', () => {
     expect(ErrorCatalogue).toHaveProperty('RELAY_TOKEN_INVALID', { status: 401 });
   });

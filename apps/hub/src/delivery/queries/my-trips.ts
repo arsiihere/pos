@@ -4,7 +4,7 @@
 // items only on OUT stops (RT-3). Dues by the door's modes, as the rider slip prints them (R-6).
 // Statements 6, fixed for any number of stops: trips + keys + orders 1; texts 1; lines 1; BL-0 `keyCashDue` 1 (its pricing
 // read cached); the door payment of each stop's own trip 1; cash returned to him in 7 days 1. A payment's number is never sent
-// back to a phone. `tracking` (phase 6) keeps its place in the answer.
+// back to a phone. `tracking` = the branch's setting (GT-8).
 import { DomainError } from '@pos/domain';
 import type Database from 'better-sqlite3';
 import type { FastifyInstance } from 'fastify';
@@ -17,6 +17,7 @@ import { defineQuery, queryRegistry, type QueryCtx } from '../../queries/registr
 import { branchConfig } from '../../sync/branch-config-holder.js';
 import { doorModes } from '../door-modes.js';
 import type { PhoneTrips } from '../phone-trips.js';
+import { trackingOn } from '../track/store.js';
 
 export const MY_TRIPS_LIMIT = 10;
 export const MY_STOPS_LIMIT = 60;
@@ -187,7 +188,7 @@ export function myTrips(db: Database.Database, ctx: Pick<QueryCtx, 'state' | 'no
     })
     .sort((a, b) => a.dispatched_at - b.dispatched_at || (a.trip_id < b.trip_id ? -1 : 1));
   const returned = back.map((b) => ({ token_label: labelOf(b), cash_minor: b.cash_minor, at: b.at, by_name: b.by_staff_id === null ? null : (ctx.directory.get(b.by_staff_id)?.display_name ?? b.by_staff_id) }));
-  return { data: { now_ms: ctx.now, tracking: false, trips, returned }, meta: { truncated } };
+  return { data: { now_ms: ctx.now, tracking: trackingOn(branchConfig()), trips, returned }, meta: { truncated } };
 }
 
 export function registerMyTripsQuery(app: FastifyInstance, phones: PhoneTrips): void {

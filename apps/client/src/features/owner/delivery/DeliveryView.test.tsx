@@ -106,7 +106,7 @@ describe('[12 v1.4 §11 2b] owner app — Restaurant → Delivery', () => {
     expect(field(part('settings'), 'default_charge').closest('.pos-field')!.classList.contains('pos-field--error')).toBe(true);
     setValue(field(part('settings'), 'default_charge'), '150');
     await click(save('settings'));
-    expect(puts(calls)).toEqual([[`/branches/${BR}/delivery-settings`, { enabled: true, default_charge_minor: 15_000, float_max_minor: 200_000, door_card_enabled: false }]]); // ⚠️ 12r DP-1: + the card switch
+    expect(puts(calls)).toEqual([[`/branches/${BR}/delivery-settings`, { enabled: true, default_charge_minor: 15_000, float_max_minor: 200_000, door_card_enabled: false, rider_tracking_enabled: false, rider_online_enabled: false, branch_lat: null, branch_lng: null }]]); // ⚠️ 12r DP-1: + the card switch; S-1: + the map's
     expect(save('settings').disabled).toBe(true);
   });
 
@@ -128,7 +128,55 @@ describe('[12 v1.4 §11 2b] owner app — Restaurant → Delivery', () => {
 
   it('[12r DP-1] a stored "on" shows on', async () => {
     await render({ settings: { door_card_enabled: true } });
-    expect([...part('settings').querySelectorAll('[role="switch"]')].map((s) => s.getAttribute('aria-checked'))).toEqual(['false', 'true']);
+    expect([...part('settings').querySelectorAll('[role="switch"]')].map((s) => s.getAttribute('aria-checked'))).toEqual(['false', 'true', 'false', 'false']); // ⚠️ 12r S-1: + where riders are, riders online
+  });
+
+  // ⚠️ 12r v0.10 S-1 (01a v2.26; GT-8, MP-3, RL-8; R21)
+  const toggle = (key: 'tracking' | 'online') => part('settings').querySelector<HTMLButtonElement>(`[role="switch"][aria-label="${t(`delivery.settings.${key}`)}"]`)!;
+  const mapPart = (calls: Call[]) => puts(calls).map(([, b]) => { const { rider_tracking_enabled: tracking, rider_online_enabled: online, branch_lat: lat, branch_lng: lng } = b as Record<string, unknown>; return { tracking, online, lat, lng }; });
+
+  it.each(['en', 'ur'] as const)('[12r S-1] the restaurant on the map, where riders are, riders online (%s): each with its sentence; off and empty when the cloud does not say; saved', async (lang) => {
+    setLanguage(lang);
+    const calls = await render();
+    for (const key of ['point_help', 'tracking_help', 'online_help'] as const) expect(part('settings').textContent).toContain(t(`delivery.settings.${key}`));
+    expect([toggle('tracking'), toggle('online')].map((x) => x.getAttribute('aria-checked'))).toEqual(['false', 'false']);
+    expect(field(part('settings'), 'branch_point').value).toBe('');
+    setValue(field(part('settings'), 'branch_point'), ' 31.36984, 74.18512 ');
+    await click(toggle('tracking'));
+    await click(save('settings'));
+    await click(toggle('online'));
+    await click(save('settings'));
+    await click(toggle('tracking'));
+    setValue(field(part('settings'), 'branch_point'), '');
+    await click(save('settings'));
+    expect(mapPart(calls)).toEqual([
+      { tracking: true, online: false, lat: 31.36984, lng: 74.18512 },
+      { tracking: true, online: true, lat: 31.36984, lng: 74.18512 },
+      { tracking: false, online: true, lat: null, lng: null },
+    ]);
+  });
+
+  it('[12r GT-8] tracking without the point is not sent and says why; a point that does not parse is marked', async () => {
+    const calls = await render();
+    await click(toggle('tracking'));
+    await click(save('settings'));
+    expect(part('settings').textContent).toContain(t('delivery.err.point_first'));
+    const marked = () => field(part('settings'), 'branch_point').closest('.pos-field')!.classList.contains('pos-field--error');
+    expect(marked()).toBe(true);
+    for (const text of ['31.36984', 'Lake City', '31.4, 74.2, 5', '91, 74', '31, 181', 'https://maps.app.goo.gl/x']) {
+      setValue(field(part('settings'), 'branch_point'), text);
+      await click(save('settings'));
+      expect(marked(), text).toBe(true);
+      expect(part('settings').textContent, text).toContain(t('delivery.err.check_field'));
+    }
+    expect(puts(calls)).toEqual([]);
+  });
+
+  it('[12r S-1] what is stored shows', async () => {
+    await render({ settings: { branch_lat: 31.36984, branch_lng: 74.18512, rider_tracking_enabled: true, rider_online_enabled: true } });
+    expect(field(part('settings'), 'branch_point').value).toBe('31.36984, 74.18512');
+    expect([toggle('tracking'), toggle('online')].map((x) => x.getAttribute('aria-checked'))).toEqual(['true', 'true']);
+    expect(save('settings').disabled).toBe(true);
   });
 
   it('turning delivery on before the charge item is saved shows the cloud refusal', async () => {

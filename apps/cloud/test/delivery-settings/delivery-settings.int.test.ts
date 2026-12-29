@@ -46,6 +46,7 @@ describe('[12 row A-1] delivery config', () => {
   };
   const noId = (rules: Array<Record<string, unknown>>) => rules.map((r) => Object.fromEntries(Object.entries(r).filter(([k]) => k !== 'rule_id')));
   const SETTINGS = { enabled: true, default_charge_minor: 10_000, float_max_minor: 300_000 };
+  const NO_MAP = { rider_tracking_enabled: false, rider_online_enabled: false, branch_lat: null, branch_lng: null }; // ⚠️ 12r v0.10 S-1
   const snapshotOf = async (f: RestaurantFixture, i = 0) => {
     const client = await cloud.pool.connect();
     try {
@@ -64,7 +65,7 @@ describe('[12 row A-1] delivery config', () => {
     const pk = await call(f, 'GET', branchUrl(f, 'delivery-settings'));
     expect(pk.statusCode, pk.body).toBe(200);
     // ⚠️ Changed by 12 v1.5 DR-14 (test 74): + the two settings' defaults, 25 min and 10
-    expect(pk.json().data.settings).toEqual({ branch_id: f.branches[0], saved: false, enabled: false, default_charge_minor: 0, float_max_minor: 200_000, slow_kitchen_ms: 1_500_000, rush_open_orders: 10, door_card_enabled: false }); // ⚠️ 12r DP-1: + card at the door, off
+    expect(pk.json().data.settings).toEqual({ branch_id: f.branches[0], saved: false, enabled: false, default_charge_minor: 0, float_max_minor: 200_000, slow_kitchen_ms: 1_500_000, rush_open_orders: 10, door_card_enabled: false, ...NO_MAP }); // ⚠️ 12r DP-1: + card at the door, off; S-1: + the map's
     await cloud.pool.query(`UPDATE tenants SET currency_code = 'KWD' WHERE tenant_id = $1`, [f.tenantId]);
     expect((await call(f, 'GET', branchUrl(f, 'delivery-settings'))).json().data.settings.float_max_minor).toBe(2_000_000);
     expect((await snapshotOf(f)).delivery).toBeUndefined();
@@ -87,7 +88,7 @@ describe('[12 row A-1] delivery config', () => {
     expect(renamed.item_id).toBe(wire.item_id);
     const saved = await call(f, 'PUT', branchUrl(f, 'delivery-settings'), SETTINGS);
     expect(saved.statusCode, saved.body).toBe(200);
-    expect(saved.json().data.settings).toEqual({ ...SETTINGS, slow_kitchen_ms: 1_500_000, rush_open_orders: 10, door_card_enabled: false, branch_id: f.branches[0], saved: true }); // ⚠️ 12 v1.5 DR-14, 12r DP-1: the defaults filled
+    expect(saved.json().data.settings).toEqual({ ...SETTINGS, slow_kitchen_ms: 1_500_000, rush_open_orders: 10, door_card_enabled: false, ...NO_MAP, branch_id: f.branches[0], saved: true }); // ⚠️ 12 v1.5 DR-14, 12r DP-1: the defaults filled
     const v = await versions(f);
     expect((await call(f, 'PUT', branchUrl(f, 'delivery-settings'), SETTINGS)).statusCode).toBe(200); // the same → no write
     expect(await versions(f)).toEqual(v);
@@ -209,5 +210,53 @@ describe('[12 row A-1] delivery config', () => {
     expect(await put({ door_card_enabled: false })).toBe(false);
     expect(await inSnapshot()).toBe('absent');
     expect((await call(f, 'PUT', branchUrl(f, 'delivery-settings'), { ...SETTINGS, door_card_enabled: 'yes' })).statusCode).toBe(400);
+  });
+
+  it('[12r v0.10 GT-8, MP-3, RL-8; 01a v2.26 S-1; R21] tracking needs the restaurant\'s point; the point is both numbers or none; each key is in the snapshot only when on, or set', async () => {
+    const f = await restaurantFixture(cloud);
+    await call(f, 'PUT', '/v1/admin/delivery/charge-item', { name: 'Delivery charge', tax_class_id: await taxClass(f) });
+    const url = branchUrl(f, 'delivery-settings');
+    const put = (more: object) => call(f, 'PUT', url, { ...SETTINGS, ...more });
+    const mapOf = (o: object) => Object.fromEntries(Object.entries(o).filter(([k]) => k in NO_MAP));
+    const saved = async () => mapOf((await call(f, 'GET', url)).json().data.settings as object);
+    const snap = async () => {
+      const s = await snapshotOf(f);
+      expect(BranchConfigSnapshotSchemaV4.safeParse(s).success).toBe(true);
+      return mapOf(s.delivery!);
+    };
+    const refused = async (more: object) => {
+      const before = [await saved(), await versions(f)];
+      const r = await put(more);
+      expect(r.statusCode, r.body).toBe(400);
+      expect(r.json().error).toMatchObject({ code: 'VALIDATION_FAILED', details: { issues: [{ path: 'branch_lat' }] } });
+      expect([await saved(), await versions(f)]).toEqual(before);
+    };
+    const PLACE = { branch_lat: 31.36984, branch_lng: 74.18512 };
+    await put({});
+    expect(await snap()).toEqual({});
+
+    await refused({ rider_tracking_enabled: true });
+    await refused({ branch_lat: 31.4 });
+    await refused({ branch_lat: 31.4, branch_lng: null });
+    expect((await put({ branch_lat: 90.1, branch_lng: 74 })).statusCode).toBe(400);
+    expect((await put({ branch_lat: 31, branch_lng: '74' })).statusCode).toBe(400);
+
+    expect((await put({ ...PLACE, rider_tracking_enabled: true })).statusCode).toBe(200);
+    expect(await saved()).toEqual({ ...PLACE, rider_tracking_enabled: true, rider_online_enabled: false });
+    expect(await snap()).toEqual({ ...PLACE, rider_tracking_enabled: true });
+    await refused({ branch_lat: null, branch_lng: null }); // tracking is still on
+    // an older owner page sends none of them: kept, and nothing is written
+    const v = await versions(f);
+    expect((await put({})).statusCode).toBe(200);
+    expect(await versions(f)).toEqual(v);
+
+    // online stands alone; the point stays without tracking
+    expect((await put({ rider_tracking_enabled: false, rider_online_enabled: true })).statusCode).toBe(200);
+    expect(await snap()).toEqual({ ...PLACE, rider_online_enabled: true });
+    expect((await put({ rider_online_enabled: false, branch_lat: null, branch_lng: null })).statusCode).toBe(200);
+    expect(await snap()).toEqual({});
+    // the table holds the rule too
+    await expect(cloud.pool.query(`UPDATE delivery_settings SET rider_tracking_enabled = true WHERE tenant_id = $1`, [f.tenantId])).rejects.toThrow(/check constraint/);
+    await expect(cloud.pool.query(`UPDATE delivery_settings SET branch_lat = 1 WHERE tenant_id = $1`, [f.tenantId])).rejects.toThrow(/check constraint/);
   });
 });
