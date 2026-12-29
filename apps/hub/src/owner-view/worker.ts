@@ -20,6 +20,7 @@ import type { FastifyBaseLogger, FastifyInstance } from 'fastify';
 import type { EngineState } from '@pos/engine';
 import type { StateHolder } from '../engine-host/state-holder.js';
 import type { Clock } from '../lib/clock.js';
+import { sheetEventJoin } from '../inventory/sheet-event.js';
 import { hubTime } from '../lib/hub-time.js';
 import { branchConfig } from '../sync/branch-config-holder.js';
 import { deliveriesReader } from './deliveries.js';
@@ -51,7 +52,7 @@ SELECT business_day_id FROM (
   SELECT business_day_id, 3, -open_seq FROM owner_days WHERE closed = 1 AND schema_version < @version
   UNION ALL
   SELECT d.business_day_id, 4, s.seq FROM owner_days d
-    JOIN events s ON s.stream_type = 'inventory' AND s.stream_id = 'sheet:' || d.business_day_id AND s.seq > d.built_seq
+    ${sheetEventJoin('s', 'd.business_day_id')} AND s.seq > d.built_seq
    WHERE d.closed = 1
   UNION ALL
   SELECT business_day_id, 5, built_at FROM owner_days
