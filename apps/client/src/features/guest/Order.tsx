@@ -9,6 +9,9 @@ import type { Key, T } from './text';
 export type Serve = Menu['settings']['default_serve'];
 const QUOTE_MS = 500;
 const RETRY_MS = 2000;
+/** a button that became another one by itself rests so long (QA P5-11) */
+const REST_MS = 1500;
+const UNDO_MS = 5000;
 
 /** whole, or with every digit of the currency: 1,340 and 800.40, never 800.4 */
 export const money = (minor: number, exponent: number): string => (minor / 10 ** exponent).toLocaleString('en-US', { minimumFractionDigits: minor % 10 ** exponent === 0 ? 0 : exponent, maximumFractionDigits: exponent });
@@ -87,6 +90,25 @@ export function SendPart({ t, token, view, menu, live, day_open, stock, onQuote,
   useEffect(() => onQuote(quote ?? null), [onQuote, quote]);
   const fresh = can && quoted?.cart === cart;
   const refused = quote?.lines.some((l) => l.blocked !== null) ?? false;
+  // QA P5-11: "Leave that out" and "Yes, send it" stand in one place. When it changes without a tap of this guest, it rests
+  const asking = popup || !menu.settings.confirm_popup;
+  const [seen, setSeen] = useState(refused);
+  const own = useRef(false);
+  useEffect(() => {
+    if (seen === refused) return;
+    if (!asking || own.current) {
+      own.current = false;
+      return setSeen(refused);
+    }
+    const wait = setTimeout(() => setSeen(refused), REST_MS);
+    return () => clearTimeout(wait);
+  }, [asking, refused, seen, quote]);
+  /** what the popup said cannot be had, since it opened */
+  const [missed, setMissed] = useState<ReadonlySet<string>>(new Set());
+  useEffect(() => {
+    if (popup) setMissed((m) => new Set([...m, ...(quote?.lines.filter((l) => l.blocked !== null).map((l) => l.line_id) ?? [])]));
+    else setMissed(new Set());
+  }, [popup, quote]);
 
   const send = async () => {
     if (quote === undefined) return;
@@ -105,6 +127,7 @@ export function SendPart({ t, token, view, menu, live, day_open, stock, onQuote,
     }
   };
   const rest = async () => {
+    own.current = true;
     setBusy(true);
     try {
       await guestApi.quote(token, { drop_refused: true });
@@ -121,9 +144,9 @@ export function SendPart({ t, token, view, menu, live, day_open, stock, onQuote,
   const last = <p>{t('only_staff_remove')}</p>;
   const go = (label: Key) =>
     refused ? (
-      <button type="button" className="gq__go" disabled={!fresh || busy || quote?.lines.every((l) => l.blocked !== null)} onClick={() => void rest()}>{t('send_rest')}</button>
+      <button type="button" className="gq__go" disabled={!fresh || busy || seen !== refused || quote?.lines.every((l) => l.blocked !== null)} onClick={() => void rest()}>{t('send_rest')}</button>
     ) : (
-      <button type="button" className="gq__go" disabled={!fresh || busy} onClick={() => void send()}>{t(label)}</button>
+      <button type="button" className="gq__go" disabled={!fresh || busy || seen !== refused} onClick={() => void send()}>{t(label)}</button>
     );
   const said = problem ?? quoteProblem;
   const problems = said !== null && <p className="gq__note" role="alert">{t(said)}</p>;
@@ -157,6 +180,7 @@ export function SendPart({ t, token, view, menu, live, day_open, stock, onQuote,
                       <h3><Amount l={l} /> <bdi>{l.name}</bdi></h3>
                       {l.options.length > 0 && <p><bdi>{l.options.join(', ')}</bdi></p>}
                       {l.blocked !== null && <p>{l.left !== null && l.left > 0 ? t('only_left', { n: l.left }) : t(`why_${l.blocked}`)}</p>}
+                      {l.blocked === null && missed.has(l.line_id) && <p role="status"><b>{t('back_again')}</b></p>}
                     </div>
                     {l.price_minor !== null && <span>{money(l.price_minor, menu.prices.exponent)}</span>}
                   </li>
@@ -190,7 +214,7 @@ export function Sheet({ label, onClose, children, full }: { label: string; onClo
 }
 
 /** On every phone of the table while the order waits. */
-export function Going({ t, token, view, pending }: { t: T; token: string; view: View; pending: NonNullable<View['pending']> }) {
+export function Going({ t, token, view, menu, pending }: { t: T; token: string; view: View; menu: Menu | null; pending: NonNullable<View['pending']> }) {
   const [ends] = useState(() => Date.now() + pending.remaining_ms);
   const [now, setNow] = useState(Date.now);
   const [busy, setBusy] = useState(false);
@@ -200,6 +224,8 @@ export function Going({ t, token, view, pending }: { t: T; token: string; view: 
     return () => clearInterval(tick);
   }, []);
   const left = Math.max(0, Math.ceil((ends - now) / 1000));
+  const names = new Set(pending.lines.map((l) => l.name));
+  const photo = [...(menu?.items ?? []), ...(menu?.deals ?? [])].find((x) => x.photo !== null && names.has(x.name))?.photo ?? null;
   const undo = async () => {
     setBusy(true);
     setProblem(null);
@@ -214,17 +240,21 @@ export function Going({ t, token, view, pending }: { t: T; token: string; view: 
   };
   return (
     <main className="gq__main gq__going">
-      <div>
+      <div className="gq__fly">{photo !== null && <img src={`/g/v1/media/${photo}`} alt="" />}</div>
+      <div className="gq__beat">
         <p className="gq__left" aria-hidden="true">{left}</p>
         <h2 role="status">{t('going')}</h2>
-        <p>{t('sent_by', { name: pending.by })}</p>
-        <ul>
-          {pending.lines.map((l, i) => <li key={i}><Amount l={l} /> <bdi>{l.name}</bdi></li>)}
-        </ul>
       </div>
-      <p className="gq__soft">{t('table', { name: view.tables.join(' + ') })}</p>
-      {problem !== null && <p className="gq__note" role="alert">{t(problem)}</p>}
-      <button type="button" className="gq__go" disabled={busy} onClick={() => void undo()}>{t('take_back')}</button>
+      <p>{[t('table', { name: view.tables.join(' + ') }), t('sent_by', { name: pending.by })].join(t('comma'))}</p>
+      <progress className="gq__run" aria-hidden="true" max={UNDO_MS} value={Math.min(UNDO_MS, Math.max(0, ends - now))} />
+      <ul>
+        {pending.lines.map((l, i) => <li key={i}><Amount l={l} /> <bdi>{l.name}</bdi></li>)}
+      </ul>
+      <div className="gq__mind">
+        {problem !== null && <p className="gq__note" role="alert">{t(problem)}</p>}
+        <p><b>{t('changed_mind')}</b></p>
+        <button type="button" className="gq__go" disabled={busy} onClick={() => void undo()}>{t('take_back')}</button>
+      </div>
     </main>
   );
 }

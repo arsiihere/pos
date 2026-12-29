@@ -524,6 +524,8 @@ export function weightText(quantity: number, unit: 'g' | 'ml'): string {
 function itemOnPaper(l: TicketLine): KitchenTicketInput['items'][number] {
   const name = printablePart(lineText(l.live_units, l.name, l.for_parent, l.deal_name).replace(/^\d+ x /, ''));
   const note = printablePart(l.kitchen_note ?? '');
+  // 02q §3.10 (QA P5-15): the commas around an Urdu part that is not on the paper go with it
+  if (note.lost) note.text = note.text.split(',').map((x) => x.trim()).filter((x) => x !== '').join(', ');
   // ⚠️ 03c v1.0.24 PQ2-1 (lead H-15): an option name the same — its printable part ("2 x" kept), none left → no line
   const options = l.options.map((o) => {
     const m = /^(\d+ x )(.+)$/.exec(o);

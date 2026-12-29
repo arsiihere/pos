@@ -49,7 +49,7 @@ describe('02q §5.3, §6.6: the owner’s settings of table QR ordering', () => 
     const menu = await seedMenu(cloud.pool, f, { items: 1 });
     const id = menu.itemIds[0]!;
     const patch = async (serves: unknown) => cloud.app.inject({ method: 'PATCH', url: `/v1/admin/menu-items/${id}`, headers: owner(f).headers, payload: { serves } });
-    const sent = async () => (await snapshotOf(f)).items.find((i) => i.item_id === id) as Record<string, unknown>;
+    const sent = async () => ((await snapshotOf(f)).items as Array<Record<string, unknown>>).find((i) => i['item_id'] === id)!;
     expect('serves' in (await sent())).toBe(false);
     const res = await patch({ min: 4, max: 6 });
     expect(res.json().data.item.serves).toEqual({ min: 4, max: 6 });

@@ -341,6 +341,13 @@ function Table({ t, lang, token, view, setView, over }: TableProps) {
   const at = noCart && tab === 'cart' ? 'menu' : tab;
   // S-2 (QA P3-13): the choice stays until the order has gone; the next one starts anew
   const order = view.rounds.filter((r) => r.source === 'qr').length;
+  // QA P5-9: it went: whoever stands on the empty "Our order" sees the food instead
+  const gone = useRef(order);
+  const nothing = view.cart.lines.length === 0;
+  useEffect(() => {
+    if (order > gone.current && nothing) setTab((x) => (x === 'cart' ? 'ours' : x));
+    gone.current = order;
+  }, [order, nothing]);
   const shownKey = `shown_${view.shown}`;
   const count = view.cart.lines.reduce((sum, l) => sum + (l.quantity ?? 1), 0);
   const why = new Map(availability?.unavailable.map((u) => [u.item_id, u.why]));
@@ -387,7 +394,7 @@ function Table({ t, lang, token, view, setView, over }: TableProps) {
     <>
       {!live && <p className="gq__note" role="status">{t('reconnecting')}</p>}
       <Outcome t={t} view={view} />
-      {view.pending === null ? table : <Going key={view.pending.send_id} t={t} token={token} view={view} pending={view.pending} />}
+      {view.pending === null ? table : <Going key={view.pending.send_id} t={t} token={token} view={view} menu={menu} pending={view.pending} />}
     </>
   );
 }

@@ -765,6 +765,16 @@ describe('[03c v1.0.24 PQ2] dine-in QA round 2', () => {
     expect(doc.blocks).toContainEqual({ text: `- ${URDU}`, bold: true });
   });
 
+  it('[02q §3.10; QA P5-15] what is left of a note after its Urdu parts has no stray comma', async () => {
+    await start();
+    const { order_id } = dine(['نمک کم, Nut allergy', 'Nut allergy, نمک کم', 'Less oil, نمک کم, Nut allergy', 'Less oil, Nut allergy'].map((kitchen_note, i) => ({ order_item_id: `N${i}`, item_id: FX.naan, item: { kitchen_note } })));
+    const t = fireTicket(FX.station, order_id, ['N0', 'N1', 'N2', 'N3']);
+    const exited: EngineState = { ...engine(), orders: {}, lines: {} };
+    const text = lines(renderJob(ctx(48, offsetFor(t.fired_at), exited), kitchen(t.ticket_id))!);
+    expect(text.filter((l) => l.startsWith('- NOTE:'))).toEqual(['- NOTE: Nut allergy', '- NOTE: Nut allergy', '- NOTE: Less oil, Nut allergy', '- NOTE: Less oil, Nut allergy']);
+    expect(text.filter((l) => l === `- ${URDU}`)).toHaveLength(3);
+  });
+
   it('[03c v1.0.24 PQ2-2] a line pulled in parts prints "1 x NAAN (1 of 2)" then "(2 of 2)"; the whole group on one ticket prints once, full quantity, no part label', async () => {
     await start();
     const part = (order_item_id: string, part_of: string) => ({ order_item_id, item_id: FX.naan, item: { part_of } });

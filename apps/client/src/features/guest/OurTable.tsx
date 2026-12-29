@@ -73,14 +73,15 @@ export function OurTable({ t, lang, token, view, menu, live }: { t: T; lang: Lan
 
 /** Design A: how long still, over the picture of what is coming. The time only where the owner shows it (R5-3). */
 function Head({ t, view, menu }: { t: T; view: View; menu: Menu }) {
-  const [now, setNow] = useState(Date.now);
+  const [, look] = useState(0);
   useEffect(() => {
-    const tick = setInterval(() => setNow(Date.now()), 15_000);
+    const tick = setInterval(() => look((n) => n + 1), 15_000);
     return () => clearInterval(tick);
   }, []);
   if (view.rounds.length === 0) return null;
   const ends = view.rounds.flatMap((r) => (r.promise_ms === null ? [] : [r.promise_ms]));
   const last = ends.length === 0 ? null : Math.max(...ends);
+  const now = hubNow(); // QA P5-13: never the phone's own clock
   const names = new Set(view.rounds.at(-1)!.lines.map((l) => l.name));
   const photo = [...menu.items, ...menu.deals].find((i) => i.photo !== null && names.has(i.name))?.photo ?? null;
   return (

@@ -64,9 +64,18 @@
 .gq__veil { position: fixed; inset: 0; z-index: 5; display: flex; align-items: flex-end; justify-content: center; background: rgb(0 0 0 / .66); }
 .gq__sheet { width: 100%; max-width: 560px; max-height: 92dvh; overflow-y: auto; box-sizing: border-box; background: #fff; padding: 20px 16px calc(20px + env(safe-area-inset-bottom)); }
 .gq__sheet:focus { outline: none; }
-.gq__going { background: var(--gq-red); color: #fff; justify-content: space-between; }
+.gq__going { background: var(--gq-red); color: #fff; gap: 12px; }
+.gq__fly { position: relative; flex: 1; min-height: 60px; margin: -16px -16px 0; overflow: hidden; }
+.gq__fly img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.gq__beat { display: flex; align-items: flex-end; gap: 14px; }
+.gq__beat h2 { padding-block-end: 8px; }
+.gq__run { appearance: none; display: block; width: 100%; height: 7px; border: 0; background: rgb(255 255 255 / .35); }
+.gq__run::-webkit-progress-bar { background: none; }
+.gq__run::-webkit-progress-value { background: var(--gq-yellow); }
+.gq__run::-moz-progress-bar { background: var(--gq-yellow); }
+.gq__mind { display: flex; flex-direction: column; gap: 10px; margin: 4px -16px -32px; padding: 14px 16px calc(20px + env(safe-area-inset-bottom)); background: #fff; color: var(--gq-ink); }
 .gq__going .gq__soft { color: inherit; }
-.gq .gq__left { font-size: 120px; line-height: 1; margin-bottom: 16px; font-weight: 800; }
+.gq .gq__left { font-size: 120px; line-height: .9; font-weight: 800; }
 .gq .gq__going .gq__go { background: var(--gq-ink); border-color: var(--gq-ink); }
 .gq__round { padding: 8px 0; border-top: 1px solid var(--gq-line); }
 .gq__round li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 12px; overflow-wrap: anywhere; }
@@ -125,7 +134,9 @@
 .gq__buy > span { display: flex; flex-direction: column; min-width: 0; }
 .gq__have { font-size: 14px; }
 .gq .gq__plus { flex: none; width: 48px; height: 48px; border: 0; border-radius: 50%; padding: 0; background: #fff; color: #111; font-size: 30px; line-height: 1; pointer-events: auto; }
-.gq__card--off { filter: grayscale(1); opacity: .62; }
+/* grey, and its words easy to read (QA P5-12) */
+.gq .gq__card--off { --c: #dedad7; --k: #453f3b; }
+.gq__card--off img { filter: grayscale(1); opacity: .55; }
 /* the signs: the page's own font draws them very small */
 .gq .gq__plus, .gq .gq__x, .gq .gq__count button { font-family: system-ui, sans-serif; font-weight: 500; }
 /* a dish */
@@ -140,6 +151,7 @@
 .gq__serves { position: relative; z-index: 2; display: block; margin-block-start: 4px; font-size: 14px; }
 .gq__opts--two { display: grid; grid-template-columns: 1fr 1fr; }
 .gq .gq__opts--two button { display: flex; flex-direction: column; align-items: flex-start; text-align: start; }
+.gq .gq__opts--two button:disabled { opacity: 1; background: #dedad7; color: #453f3b; border-color: #b9b2ad; }
 .gq__need { color: #b3200b; font-weight: 700; }
 .gq__part { border-block-start: 2px solid var(--gq-line); padding-block-start: 12px; display: flex; flex-direction: column; gap: 12px; }
 .gq__field--note input { font-size: 18px; border-block-end-width: 2px; }

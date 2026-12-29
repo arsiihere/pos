@@ -496,6 +496,20 @@ describe('02q §3.4, plan task 19: Send', () => {
     expect(disabled('Yes, send it')).toBe(false);
   });
 
+  it('QA P5-11: a dish comes back while the popup is open: its row says so, and the button that is another one now rests for a moment', async () => {
+    answers['POST /quote'] = () => reply(200, { data: quote({ lines: [{ ...line({ blocked: 'off' }), left: null }, { ...line({ line_id: 'L2', name: 'Karahi' }), left: null }] }) });
+    await popup();
+    expect(disabled('Leave that out')).toBe(false);
+    vi.useFakeTimers();
+    answers['POST /quote'] = () => reply(200, { data: quote({ lines: [{ ...line(), left: null }, { ...line({ line_id: 'L2', name: 'Karahi' }), left: null }] }) });
+    await lines[0]!.say('availability', { version: 3, menu: '"a"', day_open: true, unavailable: [{ item_id: 'I9', why: 'off' }] });
+    await act(async () => vi.advanceTimersByTimeAsync(100));
+    expect(dom.container.querySelector('[role="dialog"] li')?.textContent).toContain('Available again');
+    expect(disabled('Yes, send it')).toBe(true);
+    await act(async () => vi.advanceTimersByTimeAsync(1500));
+    expect(disabled('Yes, send it')).toBe(false);
+  });
+
   it('a total that could not be asked for is asked again by itself, and its message goes', async () => {
     await seated();
     vi.useFakeTimers();
@@ -562,6 +576,28 @@ describe('02q §3.4, plan task 19: Send', () => {
     expect(dom.text()).toContain('Order received');
     await tap('Our table');
     expect(dom.text()).toMatch(/Ordered.*Sara.*2 .?Naan.*1\.5 kg .?Fish/);
+  });
+
+  it('QA P5-10: while it goes: the photo of a dish that is in it, the table and who, a bar that runs down, Stop below its question', async () => {
+    answers['GET /menu'] = () => reply(200, { data: { ...MENU, items: [MENU.items[0]!, { ...MENU.items[1]!, name: 'Fish', photo: 'ab12' }] } });
+    await seated();
+    await lines[0]!.say('view', view({ version: 6, pending: { ...waiting, lines: [...waiting.lines, { name: 'Fish', quantity: 1, wanted_g: null }] }, cart: { lines: [] } }));
+    expect(dom.container.querySelector('.gq__going img')?.getAttribute('src')).toBe('/g/v1/media/ab12');
+    expect(dom.text().replace(/[\u2066-\u2069]/g, '')).toMatch(/Table 7, Sara sent it.*Changed your mind\?.*Stop, take it back/);
+    expect(dom.container.querySelector<HTMLProgressElement>('progress')?.value).toBeGreaterThan(4_000);
+  });
+
+  it('QA P5-9: the order went: the phone that stood on "Our order" shows the food; one that looks at the menu stays there', async () => {
+    const pressed = () => dom.container.querySelector('.gq__tabs [aria-pressed="true"]')?.textContent;
+    await seated();
+    await lines[0]!.say('view', view({ version: 6, rounds: [round], cart: { lines: [] } }));
+    expect(pressed()).toBe('Menu');
+    await tap('Our order');
+    await lines[0]!.say('view', view({ version: 7, rounds: [round], pending: { ...waiting, send_id: 'S2' }, cart: { lines: [] } }));
+    await lines[0]!.say('view', view({ version: 8, rounds: [round, { ...round, order_id: 'O2' }], cart: { lines: [] } }));
+    expect(pressed()).toBe('Our table');
+    expect(dom.text()).toContain('Order received');
+    expect(dom.text()).not.toContain('Nothing chosen yet');
   });
 
   it('[02q PR-1, PR-7; QA P3-11] a paid extra is never chosen for the guest; where one is needed he picks it himself', async () => {
@@ -675,8 +711,9 @@ describe('02q §3.7 M-4, §3.11: our table', () => {
     await ours();
     await lines[0]!.say('view', view({ version: 8, rounds: [{ ...round, promise_ms: hub - 60_000 }] }));
     expect(dom.text()).toContain('A little longer');
-    await lines[0]!.say('view', view({ version: 9, rounds: [{ ...round, promise_ms: hub + 60_000 }] }));
+    await lines[0]!.say('view', view({ version: 9, rounds: [{ ...round, promise_ms: hub + 779_000 }] }));
     expect(dom.text()).toContain('About');
+    expect(dom.text()).toContain('13 min to go'); // QA P5-13: the big words too
     answers['GET /menu'] = dated(Date.now());
     await guestApi.menu('TOK'); // the page keeps what it heard last
   });

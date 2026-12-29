@@ -5,6 +5,7 @@ import type { BillView } from '../../src/billing/queries/bill';
 import { hubBilling } from '../../src/billing/defaults';
 import { guestBillOf } from '../../src/guest/bill';
 import { submitLines, type CartLine } from '../../src/guest/cart-lines';
+import { unavailableNow } from '../../src/guest/menu';
 import { checkCart, quoteCart } from '../../src/guest/quote';
 import { resetPricingCache } from '../../src/billing/pricing';
 import { branchConfig, currentConfigEntry, swapBranchConfig } from '../../src/sync/branch-config-holder';
@@ -239,6 +240,17 @@ describe('02q §3.4 (1): refusals name their line; the others go on', () => {
     expect([...checkCart(check(), [nine, one]).refused]).toEqual([[nine.line_id, { why: 'sold_out', left: 3 }]]);
     const deals = line({ ...deal(), quantity: 4 });
     expect([...checkCart(check(), [deals]).refused]).toEqual([[deals.line_id, { why: 'sold_out' }]]);
+  });
+
+  it('QA P5-12: a deal without one of its dishes gives the same reason on the menu and in the popup', async () => {
+    await start(PLAIN);
+    const l = line(deal());
+    const base = branchConfig()!;
+    const why = () => [unavailableNow(hub.deps.db, hub.deps.state.get() as EngineState, branchConfig()!, hub.clock.branchNow(), 0).get(l.deal_id!), checkCart(check(), [l]).refused.get(l.line_id)?.why];
+    const parts = base.deals.find((d) => d.deal_id === l.deal_id)!.parts;
+    expect(why()).toEqual([undefined, undefined]);
+    for (const c of parts[0]!.choices) hub.deps.db.prepare('INSERT INTO item_availability (item_id, is_available, changed_at, changed_by) VALUES (?, 0, 0, ?)').run(c.item_id, 'S');
+    expect(why()).toEqual(['off', 'off']);
   });
 
   it('an option that was switched off is "not now", not "no longer on the menu"', async () => {
