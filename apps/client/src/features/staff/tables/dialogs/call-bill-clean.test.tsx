@@ -303,7 +303,7 @@ describe('[02a §3.13] call waiter, ask for bill, clean', () => {
 
   it('[02a Q-16] a Clean that is sent clears this device\'s "Call sent" flag for the table (review #172)', async () => {
     const { shell } = fakeShell({ tile: tile({ state: 'NEEDS_CLEANING', live_order_count: 0 }), queue: [{ status: 'sent', result: { reason: 'cleaned' } }] });
-    shell.localFlags.markCallSent('TB4', NOW - 60_000);
+    shell.localFlags.markCallSent('TB4', NOW - 60_000, 'S1');
     await render(shell);
     m.click(m.button('Mark clean'));
     m.click(m.button('Mark clean', dlg()!));

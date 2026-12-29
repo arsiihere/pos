@@ -8,6 +8,7 @@
 |---|---|---|---|
 | LF-1 | **A paid round is never split off** (QA P1-24, P1-35; §3.12): its bill is closed and stays where it was paid. `SplitSeating` refuses it with `409 SPLIT_INVALID { reason: 'paid', order_ids }`; `all_orders` counts the unpaid rounds only, so at least one unpaid round stays. The tablet's list shows the unpaid rounds only, with the round numbers of the table's sheet, and the line that sums up the split is there from the start, so nothing moves under the finger. Was: a paid round moved to a table that then had a bill of Rs 0 and no way to be cleaned | §3.12, §8 | `split-seating.int.test.ts`, `move-join-split.test.tsx` |
 | LF-2 | **Join and Split refused because a bill has a payment** (`BILL_HAS_PAYMENTS`, 05 row T-1; QA P1-9) say so, not "That did not work" | §8 | `errors` in `move-join-split.test.tsx` |
+| LF-3 | **"Call sent · n min"** (QA P1-20; §3.13 Q-16) stands on the tile only while the call is open: 5 minutes, and only for the seating it was made for. Was: until this device cleaned the table, so also on the next guests | §3.13 | `TableMap.test.tsx` |
 
 ## 02q Table QR ordering: a table of nobody — v1.1.37
 

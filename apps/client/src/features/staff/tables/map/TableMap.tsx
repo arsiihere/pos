@@ -144,7 +144,7 @@ export function TableMap({ alertRows = NONE, onNewOrder }: TableMapProps = {}) {
               zoneAssignee={section.kind === 'zone' ? zoneAssignee(section.tiles) : null}
               waiting={queueOf(tile)}
               held={heldMine.tables.get(tile.table_id) ?? 0}
-              callSentAt={shell.localFlags.callSentAt(tile.table_id)}
+              callSentAt={shell.localFlags.callSentAt(tile.table_id, { seating_id: tile.seating_id, now_ms: nowMs })}
               onTap={openTile}
             />
           ))}

@@ -323,9 +323,9 @@ export interface SeatingRound {
 
 /** Q-16: "Call sent · n min" lives on the calling device only, in memory (lost on reload). */
 export interface LocalFlags {
-  /** hub-clock ms of the last call sent from this device for the table */
-  callSentAt(table_id: string): number | null;
-  markCallSent(table_id: string, at_ms: number): void;
+  /** hub-clock ms of the last call sent from this device for the table. `now`: only while that call is open (5 min, the same guests) */
+  callSentAt(table_id: string, now?: { seating_id: string | null; now_ms: number }): number | null;
+  markCallSent(table_id: string, at_ms: number, seating_id: string): void;
   clearCallSent(table_id: string): void;
   subscribe(listener: () => void): () => void;
 }
