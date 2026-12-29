@@ -623,8 +623,8 @@ In one transaction: `CustomerArchived`; the fold wipes name, phones, addresses, 
 
 Rider device; the device token is enough, because an ended session must not lose the trail. Body `{ chunks: [{ chunk_id, trip_id, staff_id, points: [{ t, lat, lng, acc, spd?, mock?, tap? }], gaps: [{ from, to, reason }] }] }`, ≤ 5 chunks, ≤ 100 points each.
 1. Setting on, else `409 RIDER_TRACKING_OFF` (the phone stops and deletes its points).
-2. The trips (1 read): each trip's rider = `staff_id`, else that chunk is refused as `not_your_trip`, which is final: the phone drops it.
-3. Points before `dispatched_at`, in the future or out of range are dropped.
+2. The trips (1 read): each trip's rider = `staff_id`, ⚠️ v0.10 (build review 1 m-1) **and he has signed in on this phone** (a session of his on it, open or ended: an ended session must not lose the trail, nor must the next rider of a restaurant phone), else that chunk is refused as `not_your_trip`, which is final: the phone drops it.
+3. Points before `dispatched_at`, in the future or out of range are dropped, ⚠️ v0.10 (build review 1 m-1) and so are points after GT-1's end: 4 h after `dispatched_at`, or 1 h after the last outcome once every order of the trip has one. 1 min of slack on each side, for the clocks. A gap is cut to the same time. A chunk with nothing left is answered `stored`, so it is final too.
 4. ⚠️ v0.10 (attack 2026-12-30): one trip keeps at most **10,000** points and gaps together (more than 40 h at one every 15 s; counted in step 2's read). A chunk that would go past it is refused as `trip_full`, also final: the phone drops it. A chunk that is stored already stays `stored`.
 5. Insert, same `chunk_id` ignored (1).
 Answer: per chunk `stored` / `not_your_trip` / `trip_full`. After commit: contentless `rider_moved` to Delivery screens, at most every 5 s.
@@ -752,7 +752,7 @@ New `blocker` values `door_payment_changed`, `door_payment_low`, `bag_not_checke
 | R16 | Hub up 5 h, rider device paired before the boot: sign in, sweep twice → still signed in; 4 h without a tap → ended |
 | R17 | #8 / #17 with a payment whose mode or card setting was switched off after the tap: may be ticked, or returned; a switched-off mode at the counter is still refused |
 | R18 | RC-7: "said cash" and "already paid" shown and audited; an earlier trip's payment with "said cash" → refused, with "already paid" → ticked |
-| R19 | Track: another rider's trip → final refusal; two open trips → the newest; before dispatch, future, setting off, chunk twice; ended session still stored; revoked device refused; nothing in events |
+| R19 | Track: another rider's trip → final refusal; two open trips → the newest; before dispatch, future, setting off, chunk twice; after 4 h or 1 h after the last outcome → dropped; from a phone he never signed in on → final refusal; ended session still stored; revoked device refused; nothing in events |
 | R20 | Stops function: moving, 2 min 59 s / 3 min, drift inside 50 m, stop across two chunks, gap inside a stop, tap names the stop, restaurant, unnamed stop says only its length, mock; no line over a gap |
 | R21 | Settings: tracking without the restaurant's point → refused; `my-trips.tracking` follows the setting |
 | R22 | `rider-live` without a Delivery screen → 403; no phone, address or money in it; `rider-trail` with neither the Delivery screen nor `close-shift-for-others` → 403, with either → 200 (12-Q69); 30-day sweep |

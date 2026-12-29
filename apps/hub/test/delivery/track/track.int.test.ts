@@ -68,6 +68,43 @@ describe('[12r §6.9; R19] POST /delivery/track', () => {
     expect(stored().filter((r) => (r as unknown as Bag).trip_id === a.trip_id).reduce((sum, r) => sum + r.points.length + r.gaps.length, 0)).toBe(10_000);
   });
 
+  it('[build review 1 m-1] GT-1\'s end: nothing later than 1 h after the last outcome; one order still out → not yet; a gap is cut there', async () => {
+    const trip = await d.placed();
+    const second = await d.placed();
+    for (const o of [trip, second]) d.ready(o.order_id);
+    const trip_id = await d.go([trip.order_id, second.order_id]);
+    const out = now();
+    const times = () => stored().flatMap((r) => r.points.map((p) => p.t - out));
+    d.h.hub.clock.advance(10 * MIN);
+    ok(await d.done({ order_id: trip.order_id, trip_id }));
+    d.h.hub.clock.advance(80 * MIN);
+    await results(d.phone(), chunk(trip_id, [at(now())])); // 80 min after one outcome, the other still out
+    expect(times()).toEqual([90 * MIN]);
+    ok(await d.done({ order_id: second.order_id, trip_id })); // at 90 min: the end is 150 min
+    d.h.hub.clock.advance(10 * 60 * MIN);
+    expect(await results(d.phone(), chunk(trip_id, [at(out + 151 * MIN), at(out + 151 * MIN + 1), at(now())], { gaps: [{ from: out + 140 * MIN, to: now(), reason: 'app_closed' }] }))).toEqual(['stored']);
+    expect(times()).toEqual([90 * MIN, 151 * MIN]);
+    expect(stored().at(-1)!.gaps).toEqual([{ from: out + 140 * MIN, to: out + 151 * MIN, reason: 'app_closed' }]);
+  });
+
+  it('[build review 1 m-1] an order that never got an outcome: 4 h and no more', async () => {
+    const open = await d.out();
+    const left = now();
+    d.h.hub.clock.advance(6 * 60 * MIN);
+    expect(await results(d.phone(), chunk(open.trip_id, [at(left + 241 * MIN), at(left + 241 * MIN + 1)]), chunk(open.trip_id, [at(now())]))).toEqual(['stored', 'stored']);
+    expect(stored().filter((r) => (r as unknown as Bag).trip_id === open.trip_id).map((r) => r.points.map((p) => p.t - left))).toEqual([[241 * MIN]]);
+  });
+
+  it('[build review 1 m-1] only from a phone he has signed in on: another rider\'s phone in his name → not_your_trip; the next rider of a shared phone still sends his backlog', async () => {
+    const bag = await d.out();
+    expect(await results(d.phone(BILAL), chunk(bag.trip_id, [at(now())]))).toEqual(['not_your_trip']);
+    const phone = d.phone();
+    endSessionNow(d.h.hub, phone.sessionId);
+    signInOn(d.h.hub, BILAL, phone); // Bilal has the phone now
+    expect(await results(phone, chunk(bag.trip_id, [at(now())]))).toEqual(['stored']);
+    expect(stored()).toHaveLength(1);
+  });
+
   it('two open trips: each chunk stays with the trip the phone names', async () => {
     const [a, b] = [await d.out(), await d.out()];
     expect(await results(d.phone(), chunk(a.trip_id, [at(now() - 1_000)]), chunk(b.trip_id, [at(now())]))).toEqual(['stored', 'stored']);
