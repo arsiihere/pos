@@ -40,6 +40,10 @@ describe('errors', () => {
     expect(ErrorCatalogue).toHaveProperty('MEAL_PERSON_NOT_FOUND', { status: 404 });
   });
 
+  it('[12r v0.9 §9; F §6.2] registers RELAY_TOKEN_INVALID (401), the cloud relay\'s unknown token', () => {
+    expect(ErrorCatalogue).toHaveProperty('RELAY_TOKEN_INVALID', { status: 401 });
+  });
+
   it('[07 §9; F v1.19 §6.2] registers PAYLOAD_TOO_LARGE (413), the cloud ingest\'s body limit (owner R3-m-2)', () => {
     expect(ErrorCatalogue).toHaveProperty('PAYLOAD_TOO_LARGE', { status: 413 });
     expect(statusOf('PAYLOAD_TOO_LARGE')).toBe(413);
