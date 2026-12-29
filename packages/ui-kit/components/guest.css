@@ -202,6 +202,10 @@
 .gq__line .gq__count { flex-direction: column-reverse; gap: 0; }
 .gq .gq__line .gq__count button { border: 0; background: none; color: inherit; min-height: 44px; font-size: 28px; line-height: 1; }
 .gq__line output { font-size: 21px; }
+/* taken off: the buttons keep their room unseen, so the line keeps its height (QA P5-35) */
+.gq__line { position: relative; }
+.gq__gone { position: absolute; inset-block-start: 50%; inset-inline-end: 16px; transform: translateY(-50%); padding: 4px 0 4px 8px; background: var(--c); }
+.gq__gone + .gq__count { visibility: hidden; }
 /* how far the food is */
 .gq__round .gq__status { background: #e4e4e4; color: #111; border-radius: 8px; padding: 2px 9px; font-weight: 700; font-size: 15px; }
 .gq__round .gq__status--cooking { background: var(--gq-yellow); }

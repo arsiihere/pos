@@ -1162,6 +1162,19 @@ describe('02q §3.14, §3.15, B-13: the menu and the page of a dish', () => {
     expect(dom.text()).toContain('0 letters left');
   });
 
+  it('QA P5-35: who goes on tapping at the place of a dish that went keeps it there a little longer', async () => {
+    await seated();
+    await tap('Our order');
+    await lines[0]!.say('view', view({ version: 9, cart: { lines: [line({ line_id: 'L2', name: 'Karahi' })] } }));
+    const wait = () => act(async () => { await new Promise((r) => setTimeout(r, 1000)); });
+    await wait();
+    act(() => void dom.container.querySelector('.gq__line')!.dispatchEvent(new Event('pointerdown', { bubbles: true })));
+    await wait();
+    expect(dom.container.querySelectorAll('.gq__line')).toHaveLength(2);
+    await wait();
+    expect(dom.container.querySelectorAll('.gq__line')).toHaveLength(1);
+  });
+
   it('a dish that goes keeps its place for a moment', async () => {
     await seated();
     await tap('Our order');

@@ -91,7 +91,23 @@ test('[02q T-19] two phones, one order, the kitchen, the waiter, the bill, Paid'
   await ali.setViewportSize({ width: 280, height: 640 });
   await sara.locator('.gq__line').first().locator('.gq__count button').first().click();
   await expect(lines.first().locator('output')).toHaveText('1');
+  // QA P5-35: a dish tapped away keeps its whole height: the next tap at that place adds nothing of the dish below
   await ali.setViewportSize({ width: 390, height: 844 });
+  const tall = await lines.first().evaluate((x) => x.getBoundingClientRect().height);
+  const minus = (await lines.first().locator('.gq__count button').first().boundingBox())!;
+  const again = () => ali.mouse.click(minus.x + minus.width / 2, minus.y + minus.height / 2);
+  await again();
+  await expect(lines.first()).toContainText('Removed');
+  expect(await lines.first().evaluate((x) => x.getBoundingClientRect().height)).toBe(tall);
+  await again();
+  await ali.waitForTimeout(300);
+  await again();
+  await expect(lines).toHaveCount(1, { timeout: 5000 });
+  await expect(lines.first().locator('output')).toHaveText('1');
+  await tap(ali, /^Menu/);
+  await plus(ali, 'Chicken Karahi — Half');
+  await tap(ali, /^Our order/);
+  await expect(lines).toHaveCount(2);
   expect(await lines.nth(1).evaluate((x) => getComputedStyle(x).borderTopWidth)).toBe('2px');
   await tap(ali, 'Send to kitchen');
   // QA P5-27: thirteen dishes: the total and the button stay on the screen, the dishes scroll between them

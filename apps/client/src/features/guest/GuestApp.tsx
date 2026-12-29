@@ -409,7 +409,8 @@ const WEIGHTS = [500, 1000, 2000];
 
 const STILL_MS = 1500;
 /** A dish that goes keeps its place for a moment: the list never moves up under a finger that is on its way (QA, Phase 2). */
-function useStill(lines: readonly ViewLine[]): Array<{ line: ViewLine; over: boolean }> {
+function useStill(lines: readonly ViewLine[]): { rows: Array<{ line: ViewLine; over: boolean }>; /** a finger is still at work there: it stays a little longer (QA P5-35) */ stay: () => void } {
+  const [taps, setTaps] = useState(0);
   const [rows, setRows] = useState(() => lines.map((line) => ({ line, over: false })));
   const [from, setFrom] = useState(lines);
   if (from !== lines) {
@@ -424,13 +425,13 @@ function useStill(lines: readonly ViewLine[]): Array<{ line: ViewLine; over: boo
     if (going === '') return;
     const wait = setTimeout(() => setRows((all) => all.filter((r) => !r.over)), STILL_MS);
     return () => clearTimeout(wait);
-  }, [going]);
-  return rows;
+  }, [going, taps]);
+  return { rows, stay: () => setTaps((n) => n + 1) };
 }
 
 function Cart({ t, lang, view, menu, quote, can, busy, tap }: { t: T; lang: Lang; view: View; menu: Menu | null; quote: Quote | null; can: boolean; busy: boolean; tap: (op: CartOp) => Promise<boolean> }) {
   const cards = useMemo(() => (menu === null ? null : colourOf(menu)), [menu]);
-  const rows = useStill(view.cart.lines);
+  const { rows, stay } = useStill(view.cart.lines);
   const short = new Map(quote?.lines.flatMap((l) => (l.blocked !== null && l.left !== null && l.left > 0 ? [[l.line_id, l.left] as const] : [])));
   const line = (l: ViewLine, over: boolean) => {
     const kilo = l.wanted_g === null || menu === null ? null : perKilo(menu, l.item_id, l.options);
@@ -438,7 +439,7 @@ function Cart({ t, lang, view, menu, quote, can, busy, tap }: { t: T; lang: Lang
     const words = menu?.settings.note_chips.filter((c) => l.chips.includes(c.chip_id)).map((c) => (lang === 'ur' ? c.ur : c.en)) ?? [];
     const notes = [...words, ...(l.note === null ? [] : [l.note])].join(t('comma'));
     return (
-    <li key={l.line_id} className={`gq__line gq-c${card?.colour ?? 7}${l.blocked === null && !over ? '' : ' gq__card--off'}`}>
+    <li key={l.line_id} className={`gq__line gq-c${card?.colour ?? 7}${l.blocked === null && !over ? '' : ' gq__card--off'}`} onPointerDown={over ? stay : undefined}>
       {card?.photo != null && <img src={photoUrl(card.photo)} alt="" loading="lazy" />}
       <div>
         <h3><bdi>{l.name}</bdi></h3>
@@ -452,12 +453,12 @@ function Cart({ t, lang, view, menu, quote, can, busy, tap }: { t: T; lang: Lang
         {kilo !== null && <p>{t('per_kg', { price: money(kilo, menu!.prices.exponent) })}</p>}
         {l.blocked !== null ? <p><b>{t(whyKey(l.blocked))}</b></p> : short.has(l.line_id) && <p role="status"><b>{t('only_left', { n: short.get(l.line_id)! })}</b></p>}
       </div>
-      {over ? <b role="status">{t('taken_off')}</b> : (
+      {over && <b className="gq__gone" role="status">{t('taken_off')}</b>}
       <div className="gq__count">
         <button
           type="button"
           aria-label={t('less', { name: l.name })}
-          disabled={!can || (busy && l.quantity === null)}
+          disabled={over || !can || (busy && l.quantity === null)}
           onClick={() => {
             const at = WEIGHTS.indexOf(l.wanted_g ?? 0);
             if (l.quantity !== null) void tap({ kind: 'step', line_id: l.line_id, by: -1 });
@@ -470,7 +471,7 @@ function Cart({ t, lang, view, menu, quote, can, busy, tap }: { t: T; lang: Lang
         <button
           type="button"
           aria-label={t('more', { name: l.name })}
-          disabled={!can || (busy && l.quantity === null) || l.blocked !== null || l.wanted_g === WEIGHTS.at(-1)}
+          disabled={over || !can || (busy && l.quantity === null) || l.blocked !== null || l.wanted_g === WEIGHTS.at(-1)}
           onClick={() => {
             if (l.quantity !== null) void tap({ kind: 'step', line_id: l.line_id, by: 1 });
             else void tap({ kind: 'set_weight', line_id: l.line_id, wanted_g: WEIGHTS[WEIGHTS.indexOf(l.wanted_g ?? 0) + 1]! });
@@ -479,7 +480,6 @@ function Cart({ t, lang, view, menu, quote, can, busy, tap }: { t: T; lang: Lang
           +
         </button>
       </div>
-      )}
     </li>
     );
   };
