@@ -4,12 +4,15 @@
 
 | Lane (branch) | Now | Done |
 |---|---|---|
-| A `rider/p1-devices` | 5.1 | 1.2, 1.3, 1.9, 3.7 |
-| B `rider/p1-outcomes` | 4.1, 4.4, 4.2 | 1.5 - 1.8, 3.2 - 3.5, 3.8 |
+| A `rider/p1-devices` | - | 1.2, 1.3, 1.9, 3.7, 4.5, 4.7 (harness; the 20,000 run waits for B), 5.1, 5.2 (automated half), 5.4 |
+| B `rider/p1-outcomes` | a JazzCash number usable twice (seed 18) | 1.5 - 1.8, 3.2 - 3.5, 3.8, 4.1, 4.2, 4.4 |
 | C `rider/p1-counter` | - | 1.0, 1.11, spec rows 3.0 and 4.0 |
-| D `rider/ahead-pure` | 4.3, then 3.10 and 4.6 | 1.10, 3.1, 3.6, 6.2, 7.1 (TypeScript) |
-| E `rider/ahead-kotlin` | 7.4, 6.4, then 3.9 | 2.1 - 2.8, 7.1 (Kotlin) |
-| F `rider/ahead-cloud` | 6.1, 6.3 | 7.2, 7.3, 6.5 (hub side) |
+| D `rider/ahead-pure` | 4.6 | 1.10, 3.1, 3.6, 3.10, 4.3, 6.2, 7.1 (TypeScript) |
+| E `rider/ahead-kotlin` | browser files on the merged lane | 2.1 - 2.8, 3.9, 6.4, 7.1 (Kotlin), 7.4 |
+| F `rider/ahead-cloud` | cap of 10,000 points a trip | 6.1, 6.3, 6.5, 6.6, 7.0, 7.2, 7.3, 7.5 (its own attack; a fresh one is in the review) |
+| Review `rider/review1` | a fresh hostile review of the built code | |
+
+Written: 53 of 59. Left: 4.6, 4.7's big run, 5.2 by hand, and the phone tests (2.9, 5.3, 7.6).
 
 **For the owner:** on `main` today "Paid at the door" by a wallet fails with `BILL_TOTAL_CHANGED` when its tax rate differs from cash. Fixed in `93d508afb`; it goes to `main` with the rest, after QA (owner 2026-12-30).
 
@@ -23,6 +26,9 @@
 - STOP 1: the Urdu texts (approve page, owner switch, notifications) get a native read by the owner.
 - CLAUDE.md's e2e list does not name `12r-` yet; `e2e-shard.mjs` does.
 - Merge day: spec versions and migration numbers clash with 08e and 02q; whoever merges second renumbers.
+
+- Foundation v1.24 DRAFT (relay token) needs the owner's yes before online is switched on.
+- Release: cloud first, then hub (Z reports may carry a minus after close).
 
 **Owner's to-do:** Google developer account (STOP 1).
 **Machine:** 7 GB, 2 cores: one heavy command at a time (`flock /tmp/pos-gate.lock`), `turbo --concurrency=1`. Android cannot be built here: `rider.yml` on GitHub.
