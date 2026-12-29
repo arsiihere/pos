@@ -71,6 +71,8 @@ The prompts of the fixer and of QA for Phase 3 stand on this branch and begin to
 
 ## The first floor trial (D-48)
 
+⚠️ **Changed by the owner, 29 Dec 2026: "Nahi sary phases puray karky phr trial hoga".** The trial comes after all eight phases, not after Phase 5. What this section left for after the trial (15, 17a and template C, item time, `order` shortcuts, notes as a picture, slice B) is built before it. T-20a (load) and T-21 (isolation) still come before any guest scans; T-20a may run as soon as the pilot PC is free for an hour.
+
 The trial comes before slice A is complete: batches 1 – 4, then 14, 16, 17 – 20 with template A, 21, 22 (the "QR" mark and "ABOUT 1 KG"), 23 and 24. The 10 – 15 photos are put on the hub by hand. **After the trial:** 15 (photo upload), 17a and template C, item time, `order` shortcuts, notes as a picture (until then an Urdu note prints "SEE SCREEN", as today). T-20a and T-21 must pass before any guest scans.
 
 ## Slice A: usable alone
