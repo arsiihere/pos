@@ -415,6 +415,22 @@ describe('02q §3.4, plan task 19: Send', () => {
     expect(sent()[0].quote_hash).toBe('H3');
   });
 
+  it('[02q S-2; QA P3-13] "Drinks first" stays until the order has gone: after the menu, after Stop; the next order starts anew', async () => {
+    const chosen = () => [...dom.container.querySelectorAll('.gq__two button')].map((b) => b.getAttribute('aria-pressed'));
+    await inCart();
+    await tap('Drinks first');
+    await tap('Menu');
+    await tap('Our order');
+    expect(chosen()).toEqual(['false', 'true']);
+    const wait = { send_id: 'S1', by: 'Ali', remaining_ms: 5000, lines: [] };
+    await lines[0]!.say('view', view({ version: 21, pending: wait, cart: { lines: [] } }));
+    await lines[0]!.say('view', view({ version: 22 }));
+    expect(chosen()).toEqual(['false', 'true']);
+    await lines[0]!.say('view', view({ version: 23, pending: wait, cart: { lines: [] } }));
+    await lines[0]!.say('view', view({ version: 24, rounds: [{ order_id: 'O1', source: 'qr', by: 'Ali', placed_at: 1, lines: [] }] }));
+    expect(chosen()).toEqual(['true', 'false']);
+  });
+
   it('[02q C-5, B-6; QA P3-7] fewer left than asked for: the cart says it too, so that the smaller total is explained', async () => {
     answers['POST /quote'] = () => reply(200, { data: quote({ lines: [{ ...line({ blocked: 'sold_out' }), left: 3 }] }) });
     await inCart();

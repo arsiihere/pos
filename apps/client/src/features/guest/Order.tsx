@@ -6,6 +6,7 @@ import type { Key, T } from './text';
 // 02q §3.4, §8.1 (plan task 19): the total, the popup, five seconds to take it back, and what became of it. Every word
 // about an order comes from a view of the hub, never from a tap (S-3).
 
+export type Serve = Menu['settings']['default_serve'];
 const QUOTE_MS = 500;
 const RETRY_MS = 2000;
 
@@ -35,13 +36,13 @@ function Totals({ t, quote, menu, big }: { t: T; quote: Quote; menu: Menu; big?:
 }
 
 /** Below the cart: totals, "All together / Drinks first", Send, and the popup. */
-export function SendPart({ t, token, view, menu, live, day_open, stock, onQuote }: { /** the cart above says what the quote found (C-5) */ onQuote: (quote: Quote | null) => void; t: T; token: string; view: View; menu: Menu; live: boolean; day_open: boolean; /** changes when something was switched off or on */ stock: string }) {
+export function SendPart({ t, token, view, menu, live, day_open, stock, onQuote, chosen, setServe }: { /** S-2: what this phone chose for the order that is being made; null = the branch's own */ chosen: Serve | null; setServe: (serve: Serve) => void; /** the cart above says what the quote found (C-5) */ onQuote: (quote: Quote | null) => void; t: T; token: string; view: View; menu: Menu; live: boolean; day_open: boolean; /** changes when something was switched off or on */ stock: string }) {
   const lines = view.cart.lines;
   const cart = JSON.stringify([lines.map((l) => [l.line_id, l.quantity, l.wanted_g, l.chips, l.note]), stock, view.shown]);
   const can = live && day_open && view.shown === 'open' && lines.length > 0;
   const [popup, setPopup] = useState(false);
   const [quoted, setQuoted] = useState<{ cart: string; quote: Quote } | null>(null);
-  const [serve, setServe] = useState(menu.settings.default_serve);
+  const serve = chosen ?? menu.settings.default_serve;
   const [problem, setProblem] = useState<Key | null>(null);
   /** why there is no total yet; asked again by itself */
   const [quoteProblem, setQuoteProblem] = useState<Key | null>(null);
