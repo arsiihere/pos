@@ -1,6 +1,6 @@
 import { arrivedEnough } from '@pos/domain';
 import type { PurchaseOrderWire } from '@pos/events';
-import { useState, type MouseEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import { t } from '../../i18n';
 import { usePurchaseReads } from '../purchase/api';
 import { addDays } from '../purchase/model';
@@ -114,6 +114,15 @@ export function ReceiveOrder({ goods, items: plain, bad, day, filled, busy, runn
   /** nothing that came goes into the stock: the order itself is what is left to settle (O-26) */
   const nothing = mine.length > 0 && !extra && mine.every(({ l }) => isOut(l));
   const billing = goods.billing === true;
+  // on a phone the bill opens below the screen (QA P8B-13); a form that is opened with its bill does not move
+  const billAt = useRef<HTMLElement>(null);
+  const wasBilling = useRef(billing);
+  useEffect(() => {
+    if (billing && !wasBilling.current) {
+      billAt.current?.scrollIntoView?.({ block: 'start' });
+    }
+    wasBilling.current = billing;
+  }, [billing]);
   /** a button does not take the box away before its tap: what goes with it would move the button from under the finger (QA P8B-07) */
   const still = (e: MouseEvent) => (e.target as Element).closest('button') !== null && keepFocus(e);
   /** its tap says that the boxes are left */
@@ -231,7 +240,7 @@ export function ReceiveOrder({ goods, items: plain, bad, day, filled, busy, runn
         )}
       </section>
       {billing && !nothing && (
-        <section className="inv-card inv-form og-bill" data-bill-card="">
+        <section ref={billAt} className="inv-card inv-form og-bill" data-bill-card="">
           <fieldset className="inv-fs" disabled={busy}>
             <h2>{po('recv.bill')}</h2>
             <BillRows goods={goods} items={items} of={of} bad={bad} setLine={setLine} />

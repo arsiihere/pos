@@ -138,7 +138,8 @@ export function leftOf(f: ReceiveForm, items: readonly FormItem[]): { orders: Ar
   const orders = f.orders ?? [];
   if (orders.length === 0) return { orders: [], items: [] };
   const goods: Array<{ stock_item_id: string; qty: number }> = [];
-  const unknown = new Set(outside(f, items).map((o) => o.stock_item_id));
+  // one that is switched off cannot come in here: only the order closes it (O-25), so no day and no weight is said of it
+  const unknown = new Set([...outside(f, items), ...offItems(f, items)].map((o) => o.stock_item_id));
   for (const l of f.lines) {
     if (l.stock_item_id === '') continue;
     if (l.absent !== true && l.seen !== true) unknown.add(l.stock_item_id);

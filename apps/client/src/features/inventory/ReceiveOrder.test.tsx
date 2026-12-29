@@ -146,6 +146,37 @@ describe('15 O-18a: the receiver writes the weight', () => {
     await tap($('[data-item="ON"] [data-absent]'));
     expect(plain($('[data-rest] b')!.textContent)).toBe('Onion: 10 kg left, comes tomorrow.');
   });
+  it('[QA P8B-12] an item that is switched off: it says so, without its weight and without a day', async () => {
+    const O = mine(41, { lines: [line(41, 'CH', 'Chicken', 12, 170_000), line(41, 'OFF', 'Gloves', 37, null)] });
+    const hub = hubOf();
+    await render(hub.api, { open: [O] });
+    await itCame();
+    expect(plain($('[data-off="OFF"]')!.textContent)).toContain('Gloves is switched off');
+    expect($('[data-rest]')).toBeNull();
+    expect(plain($('.og-recv')!.textContent)).not.toContain('37');
+    await write('qty.0', '11');
+    expect(plain($('[data-rest] b')!.textContent)).toBe('Chicken: 1 kg left, comes tomorrow.');
+  });
+  it('[QA P8B-13] "Write the bill now" brings the bill into view, once', async () => {
+    const seen: string[] = [];
+    const had = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollIntoView');
+    Element.prototype.scrollIntoView = function (this: Element) {
+      seen.push(this.hasAttribute('data-bill-card') ? 'bill' : 'other');
+    };
+    try {
+      await render(hubOf().api);
+      await itCame();
+      await write('qty.0', '11');
+      seen.length = 0;
+      await tap($('[data-bill-now]'));
+      expect(seen).toEqual(['bill']);
+      await write('rate.0', '1750');
+      expect(seen).toEqual(['bill']);
+    } finally {
+      if (had === undefined) delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView;
+      else Object.defineProperty(Element.prototype, 'scrollIntoView', had);
+    }
+  });
   it('an order of 22 items: the two without a row are named without a weight; saved, the order stays with today', async () => {
     const all = Array.from({ length: 22 }, (_, i) => ({ id: `X${i}`, name: `Item ${i + 1}.` }));
     const big = mine(41, { lines: all.map((x) => line(41, x.id, x.name, 37, null)) });
