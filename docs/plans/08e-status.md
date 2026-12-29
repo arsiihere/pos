@@ -16,7 +16,8 @@ Method: `docs/plans/08e-loop.md`. Lane `lane-05/inventory-08e`. The lead writes 
 | S-8 the shortage on the owner's phone | spec 16 v0.2 READY; pictures 65 and 66 approved by the owner 2026-12-29; DONE, on `main` |
 | 8A orders to suppliers | spec 15 v0.3 READY after two review rounds; pictures 48 to 62 approved by the owner 2026-12-28; READY FOR QA |
 | 8B goods against the order, petty cash joined | same spec, O-18 to O-37; pictures 56, 63, 64 approved 2026-12-29; built, waits for 8A |
-| 8C, 9 – 11 | after the trial, in the order the owner then says |
+| 8C and 9 | built beside the QA of 8A and 8B; one common QA round on one build and one merge, after 8B (owner 2026-12-30). 8C is built (`claude/08e-compare-8c`); 9 waits for the owner's OK of its pictures |
+| 10, 11 | only stories, spec, review and pictures; no code before the trial |
 
 ## Phase 8A: DONE list
 

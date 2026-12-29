@@ -51,15 +51,26 @@ STEP 2: BUGS
   migration (hub up to 0054, cloud up to 0041). An order moves no stock, no cost and no debt. The balance is the sum of the lines: never store it. No phone number, bank reference
   or real name in an event, a log or the repo. Rows of 15 marked B (receiving with an order, bad goods, "did not come", petty cash joined) are Phase 8B: not a bug, not built now. If the spec itself looks wrong, stop and write it in the status file
   for the lead.
-- Blockers and majors at once; all minor bugs together in one push, not one round each. A small fault that was there before this phase and
+- **One build for many fixes (owner 2026-12-30).** Collect minor bugs and push 4 or 5 at once: one push, one new build of the kit for all. Only a blocker, a major, or
+  something that stops QA is pushed alone, and what is ready by then goes with it. If QA has nothing else left to test, push what you have: never let QA wait for a fifth bug.
+- **Looks only:** a minor bug that is only about looks and stops nobody may stay for the common round of 8C and 9. List it in the status file under
+  "For the common round". Never one about money, stock or a wrong number; not a word or figure that cannot be read or says something wrong. In doubt, fix it now.
+- A small fault that was there before this phase and
   touches neither money nor stock: one line under "Later" in the status file, no digging.
-- 3 to 5 bugs per push. Before a push: git fetch, merge the lane if it moved, merge origin/main,
+- Before a push: git fetch, merge the lane if it moved, merge origin/main,
   pnpm -w typecheck, pnpm -w lint and the related tests as CLAUDE.md says. No amend, rebase or force-push.
   Never skip, delete or loosen a test.
 - A push to this lane starts no CI (owner 2026-12-28): it runs at the merge PR. So before the push run `pnpm -w typecheck && pnpm -w lint`, the related tests and the browser files of the screens you changed, all green. Then put the commit under test (`pos-qa kit build <sha>`), post "RESTART READY" with the commit.
 - With every push copy the kit's state into docs/plans/08e-status.md: open and closed bugs by class, open Decisions,
   answered ones in the owner's exact words, the tested commit.
 - A bug that fails re-verification twice: write it in the status file as "FOR THE LEAD", with what you tried.
+- **Prepare Phase 8B while QA finishes 8A (owner 2026-12-30; 08e-loop §3.2).** Only when no bug of 8A waits for you. Read `git show origin/claude/08e-purchase-8b:docs/plans/08e-prompt-fixer.md`
+  and `...:docs/plans/08e-prompt-qa.md`. In a worktree of its own (detached; never commit or push on that branch), on other ports, 127.0.0.1 only, on a copy of 8A's data, never in QA's kit:
+  rehearse the update and its comparison, build the data of its STEP 1 by a script that can run again, and put the seeded data on paper and the empty 8B checklist (its 27 scenarios) into the kit,
+  marked "next phase". Stop the second hub when you do not need it. A bug you find in 8B: "FOR THE LEAD, 8B" in the status file; the lead fixes it.
+  When it is ready, say so there with the commit.
+- After QA CLEAN of 8A and READY FOR MERGE: keep a copy of 8A's kit data, then put the 8B build and data into the kit. Do not post KIT READY for 8B before the State line says "READY FOR QA. Phase 8B".
+  If the merge's CI finds a bug, put 8A back.
 - While QA tests, the lead builds the next phase on another branch. You stay the only writer on this lane; the lead merges your fixes there.
 - When Chrome QA reports a clean last full round and every class B is answered, set the State line of the status file to
   "READY FOR MERGE. Phase 8A" with the tested commit, and push. Do not open or merge a PR; that is the lead's.
