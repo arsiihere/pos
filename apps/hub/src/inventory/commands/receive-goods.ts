@@ -242,7 +242,7 @@ export function registerReceiveGoods(app: FastifyInstance): void {
         if (payload.supplier_id === undefined) return { events: [received], result };
         // appended here: the bill's id is this event's (minted at append)
         const bill_id = ctx.tx.append([received])[0]!.event_id;
-        return { events: [], result: { ...result, bill_id, seen_seq: settleNew(ctx, bill_id, payload.supplier_id, payload.settle, payload.note) } };
+        return { events: [], result: { ...result, bill_id, ...settleNew(ctx, bill_id, payload.supplier_id, payload.settle, payload.note) } };
       },
     }),
   );

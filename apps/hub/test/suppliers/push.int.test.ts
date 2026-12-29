@@ -7,7 +7,7 @@ import { OWNER_PUSH_PACK_BYTES, pushOwnerDays } from '../../src/owner-view/push'
 import { currentConfigEntry, swapBranchConfig } from '../../src/sync/branch-config-holder';
 import { post } from '../billing/fixtures';
 import { statementCounter } from '../helpers/statement-counter';
-import { startSheetKit, type SheetKit } from '../inventory/fixtures/sheet';
+import { startSheetKit, SX, type SheetKit } from '../inventory/fixtures/sheet';
 
 let kit: SheetKit;
 let sent: Array<{ bytes: number; body: OwnerPushRequest; lines: SupplierPushLine[] }>;
@@ -32,8 +32,8 @@ const suppliers = (list: Array<{ supplier_id: string; name: string }>) => {
   swapBranchConfig({ ...entry, config: { ...entry.config, suppliers: list.map((s) => ({ ...s, cadence: null, late_after_days: null, active: true })) } });
 };
 let n = 0;
-async function send(route: string, type: string, payload: unknown): Promise<Record<string, unknown>> {
-  const r = await post(kit.hub, kit.manager, route, type, payload as never, `sp-${(n += 1)}`);
+async function send(route: string, type: string, payload: unknown, who = kit.manager): Promise<Record<string, unknown>> {
+  const r = await post(kit.hub, who, route, type, payload as never, `sp-${(n += 1)}`);
   expect(r.status, JSON.stringify(r.error)).toBe(200);
   return r.result as never;
 }
@@ -75,6 +75,15 @@ it('[P-32, P-34] a new supplier and its line go up once; words without a phone n
   suppliers([{ supplier_id: 'A', name: 'Karim Meat' }, { supplier_id, name: 'Bashir Chickpeas' }]);
   await push();
   expect(sent[2]!.body.suppliers!.added).toEqual([]);
+});
+
+it('[P-33, P7-11] the reason of a lowered and of an undone delivery goes up with its line, without a phone number', async () => {
+  const { event_id } = (await send('receive-goods', 'ReceiveGoods', { lines: [{ stock_item_id: SX.beef, unit_name: 'kg', qty_num: 1, confirm_large: true, price_total_minor: '22000', confirm_large_price: true }], supplier_id: 'A', settle: 'later' }, kit.storeKeeper)) as { event_id?: string; bill_id: string } & Record<string, string>;
+  const id = event_id ?? (db().prepare("SELECT receipt_event_id FROM supplier_bills").pluck().get() as string);
+  await send('price-receipt', 'PriceReceipt', { event_id: id, seen_price_event_id: null, lines: [{ line_no: 1, price_total_minor: '20900', confirm_large_price: true }], note: 'sour milk 0300 1234567' }, kit.storeKeeper);
+  await send('reverse-inventory-entry', 'ReverseInventoryEntry', { event_id: id, note: 'never came' }, kit.storeKeeper);
+  await push();
+  expect(sent[0]!.lines.map((l) => [l.kind, l.note])).toEqual([['delivery', null], ['amount_changed', 'sour milk'], ['undone', 'never came']]);
 });
 
 it('[T-14] a refused batch, a lost answer and an old cloud: the same lines again; a reset starts them again', async () => {

@@ -170,6 +170,15 @@ export async function selectLines(db: TenantSql, branchId: string, generation: n
   return rows.map((r) => r.line);
 }
 
+/** which of these entries were taken back since, whenever that was */
+export async function selectUndone(db: TenantSql, branchId: string, generation: number, entryIds: readonly string[]): Promise<Set<string>> {
+  const rows = await db.query<{ id: string }>(
+    `SELECT line->>'undoes_entry_id' AS id FROM supplier_lines WHERE tenant_id = $1 AND branch_id = $2 AND generation = $3::int AND line->>'undoes_entry_id' = ANY($4)`,
+    [branchId, generation, entryIds],
+  );
+  return new Set(rows.map((r) => r.id));
+}
+
 export async function selectStaffNames(db: TenantSql, ids: readonly (string | null)[]): Promise<Map<string, string>> {
   const rows = await db.query<{ staff_id: string; display_name: string }>('SELECT staff_id, display_name FROM staff WHERE tenant_id = $1 AND staff_id = ANY($2)', [[...new Set(ids)].filter((x) => x !== null)]);
   return new Map(rows.map((r) => [r.staff_id, r.display_name]));

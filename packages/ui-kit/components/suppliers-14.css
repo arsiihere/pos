@@ -61,7 +61,7 @@
 @media (max-width: 700px) {
   .kh { gap: 14px; }
   .kh-card { padding: 16px; }
-  .kh-btns > :is(.btn, .pos-btn) { flex: 1 1 40%; min-inline-size: 0; padding-inline: 8px; }
+  .kh-btns > :is(.btn, .pos-btn), .kh-btns.is-fill > :is(.btn, .pos-btn) /* P7-29, picture 37 */ { flex: 1 1 40%; min-inline-size: 0; padding-inline: 8px; }
   .kh-period, .kh-period > .kh-in { inline-size: 100%; }
   .kh-period__d label { flex: 1 1 40%; }
   .kh-period__d .kh-in { inline-size: 100%; }
@@ -96,9 +96,12 @@
 .kh-sup__s { display: flex; flex-direction: column; }
 .kh-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .kh-amt { display: flex; align-items: center; gap: 8px; }
+.kh-under { display: block; }
 .kh-amt input { flex: 1; min-inline-size: 0; min-block-size: 52px; padding: 0; border: 0; outline: 0; background: none; color: inherit; font: inherit; }
-:is(.kh, .inv-dlg) .kh-amt input:focus-visible { outline: 0; } /* the box around it has the ring */
-.pu[lang="ur"] .kh-amt input { text-align: right; } /* QA P1-23: a typed number stands at the right edge */
+/* picture 39 in Urdu: "Rs 22,000" stands together at the right edge, as typed */
+[lang="ur"] .kh-amt { justify-content: flex-end; }
+[lang="ur"] .kh-amt input { flex: 0 1 auto; field-sizing: content; min-inline-size: 2ch; text-align: right; }
+.kh-in.kh-amt input:focus-visible { outline: 0; box-shadow: none; } /* the box itself shows it */
 .kh-amt:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in oklab, var(--accent) 13%, transparent); }
 .kh :is(.kh-in[aria-invalid="true"], .kh-amt.is-bad), .inv-dlg .kh-in[aria-invalid="true"] { border-color: var(--danger-ink); }
 .kh-seg { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
@@ -118,8 +121,10 @@
 @media (max-width: 700px) {
   .inv > .kh { padding: 14px; }
   .kh-grid { grid-template-columns: minmax(0, 1fr); }
+  .kh-own { display: block; } /* P7-24, picture 45: "Late" apart from "late after 7 days" */
   .kh-seg.is-3 { gap: 8px; }
-  .kh-seg.is-3 label { gap: 6px; padding-inline: 6px; }
+  .kh-seg.is-3 label { position: relative; padding-inline: 14px 6px; }
+  .kh-seg.is-3 input { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; margin: 0; opacity: 0; cursor: pointer; } /* P7-23, picture 39: the word has the room, the frame says which one */
   .kh-two .kh-in { padding-inline: 8px; font-size: 16px; }
 }
 /* P-21 (picture 41): the Cash desk's rail */
@@ -129,3 +134,9 @@
 .kh-desk__bill { display: block; }
 /* "Settle up" (picture 47): our balance of the day, on one line with its words */
 .kh-ours { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 12px 10px; border-block-end: 1px solid var(--line); }
+/* 08e P7-26, picture 41: on a phone the Cash desk's list had no height left: the whole column scrolls there, as wide as the screen */
+@media (max-width: 720px) {
+  .dk-root .dk-body > .dk-rail.dk-rail { inline-size: 100%; overflow-y: auto; overscroll-behavior: contain; }
+  .dk-root .dk-rail > .dk-list.dk-list { flex: none; overflow: visible; }
+  .dk-root .dk-rail > .dk-alerts, .dk-root .dk-rail > .dk-take, .dk-root .dk-rail > .dk-dock { flex: none; }
+}

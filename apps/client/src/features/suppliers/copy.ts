@@ -4,7 +4,7 @@ import { shownRupees } from '../owner/money';
 
 // 14 v0.3 P-42: the statement as plain text, the same rows as the screen; no who, no notes, no reasons of ours.
 export const copyText = (s: SupplierStatementResponse, lang: 'en' | 'ur'): string =>
-  statementText({ supplier_name: s.supplier.name, from: s.from, to: s.to, before_minor: s.before_minor, after_minor: s.after_minor, rows: s.rows }, { lang, number: (m) => shownRupees(Math.abs(m)), money: (m) => `Rs ${shownRupees(Math.abs(m))}` });
+  statementText({ today: s.today, supplier_name: s.supplier.name, from: s.from, to: s.to, before_minor: s.before_minor, after_minor: s.after_minor, rows: s.rows }, { lang, number: (m) => shownRupees(Math.abs(m)), money: (m) => `Rs ${shownRupees(Math.abs(m))}` });
 
 /**
  * The restaurant's hub is plain HTTP, where `navigator.clipboard` does not exist: the box itself is copied then.

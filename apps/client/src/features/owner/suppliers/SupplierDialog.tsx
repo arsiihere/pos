@@ -108,7 +108,7 @@ export function SupplierDialog({ api, branchId, supplier, onSaved, onClose }: { 
             <input type="checkbox" name="active" checked={f.active} onChange={(e) => set({ active: e.target.checked })} />
             <span>
               {t('kh.f.active')}
-              <span className="pos-field__help">{t('kh.f.active_help')}</span>
+              <span className="pos-field__help kh-under">{t('kh.f.active_help')}</span>
             </span>
           </label>
         )}

@@ -7,6 +7,7 @@ import { defineQuery, queryRegistry, type QueryCtx } from '../../queries/registr
 import { placeOf, seenByMe } from '../catch-up.js';
 import { kindOf, PERSONAL_NOTICE_KINDS } from '../kinds.js';
 import { deviceAllowed, mayAnswer, staffAllowed, valuesOf, type AlertRequestPart } from '../targets.js';
+import { moneyNow, SUPPLIER_MONEY_COLUMN } from './requests-to-answer.js';
 import { cardRule, counterRow, lockOnlyView, safeBuild, signedInView, type ViewRow } from '../ws-frames.js';
 
 // 01d §6.7 `GET /queries/alerts-inbox` (AD-13 containers `data.alerts`, `meta.next_cursor`; AD-22 state and
@@ -59,7 +60,8 @@ const VIEWS_SQL = `
              AND r.step = (SELECT MAX(r2.step) FROM alert_recipients r2 WHERE r2.alert_id = a.alert_id AND r2.staff_id = @staff_id)
          ) AS mine_json,
          (EXISTS (SELECT 1 FROM request_seen s WHERE s.alert_id = a.alert_id AND s.staff_id = @staff_id)
-          OR EXISTS (SELECT 1 FROM alert_receipts k WHERE k.alert_id = a.alert_id AND k.staff_id = @staff_id AND k.kind = 'seen')) AS seen
+          OR EXISTS (SELECT 1 FROM alert_receipts k WHERE k.alert_id = a.alert_id AND k.staff_id = @staff_id AND k.kind = 'seen')) AS seen,
+         ${SUPPLIER_MONEY_COLUMN}
   FROM alerts a JOIN alert_inbox i ON i.alert_id = a.alert_id AND i.staff_id = @staff_id
   WHERE a.alert_id IN (SELECT value FROM json_each(@ids))`;
 
@@ -81,6 +83,8 @@ interface ViewDbRow extends ViewRow {
   to_device: 0 | 1;
   mine_json: string | null;
   seen: 0 | 1;
+  /** ⚠️ 14 v0.3 P-24 (08e P7-28) */
+  money_json: string | null;
 }
 
 interface Cursor {
@@ -176,6 +180,7 @@ function buildInbox(ctx: QueryCtx): z.infer<typeof AlertsInboxResponse> {
         decision: v.decision ?? null,
         closed_by_name: v.closed_by_staff_id === null ? null : nameOf(directory, names(), v.closed_by_staff_id),
         closed_at: v.closed_at, // ⚠️ 05 v1.0.76 QA17 NIT 28
+        ...(card ? moneyNow(v.money_json, ctx.branchConfig?.suppliers) : {}), // ⚠️ 14 v0.3 P-24 (08e P7-28): signed-in card only
       }),
     );
   }

@@ -130,7 +130,7 @@ export const SupplierOwed = SupplierWire.extend({
 });
 export type SupplierOwed = z.infer<typeof SupplierOwed>;
 /** P-18: a delivery without a supplier. */
-export const NoSupplierDelivery = z.object({ receipt_event_id: z.string(), date: z.string(), amount_minor: z.number().int().nullable() });
+export const NoSupplierDelivery = z.object({ receipt_event_id: z.string(), date: z.string(), amount_minor: z.number().int().nullable(), goods: z.array(z.string()), /** the supplier's name as it was typed at the door */ typed: z.string().nullable(), by_name: z.string().nullable(), recorded_at: z.number() });
 export const SuppliersOwedResponse = z.object({
   today: z.string(),
   total_owed_minor: z.number().int(),
@@ -196,7 +196,9 @@ export const SupplierLineWire = z.object({
   /** `undone`: what it takes back */
   undoes: z.object({ kind: z.string(), entry_id: z.string() }).nullable(),
   undone: z.boolean(),
-  /** `paid`: the bills it paid */
+  /** `moved_out`: whose page it is on now; only on the device */
+  moved_to: z.string().nullish(),
+  /** `paid`, `advance_before`: the bills it paid */
   paid: z.array(z.object({ bill_id: z.string(), date: z.string(), amount_minor: z.number().int() })),
   /** the goods of the delivery the line is about */
   items: z.array(z.object({ name: z.string(), unit_name: z.string(), qty_num: z.number().int(), qty_den: z.number().int() })),

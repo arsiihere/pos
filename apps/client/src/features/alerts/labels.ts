@@ -180,7 +180,7 @@ export function cardAmountText(amount: number, card: { kind_label_key: string } 
  */
 function pettyText(a: Labelled, level: 'card' | 'lock'): string | null {
   const c = level === 'card' ? a.card : undefined;
-  const supplier = c === undefined ? null : supplierTitle(a);
+  const supplier = c === undefined || a.kind === 'request_result' ? null : supplierTitle(a);
   if (supplier !== null) return supplierRequestText(a.money!.direction, a.money!.supplier!.name, c?.details?.amount);
   const dir = a.money?.direction;
   if (c === undefined || !c.kind_label_key.startsWith('alert.petty_cash.') || (dir !== 'in' && dir !== 'out')) return null;
@@ -222,7 +222,7 @@ function textOf(row: Labelled, level: 'card' | 'lock'): string {
     const base = isKey(key) ? fillLine(t(key), params(display)) : t('alerts.unknown.request');
     return `${withKindName(a.kind, t(isKey(key) ? key : 'alerts.unknown.request').split(' · '), base)} · ${replaces}`;
   }
-  const result = resultText(a, a.lock);
+  const result = resultText(a, a.lock, level);
   if (result !== null) return result;
   // AD-82: a request_result reads by its outcome (lock-safe, so on both levels)
   const outcomeKey = a.kind === 'request_result' && a.outcome != null ? `alert.request_result.${a.outcome}` : null;
@@ -240,7 +240,7 @@ function textOf(row: Labelled, level: 'card' | 'lock'): string {
  * the requester's history before and after a reload — the catch-up row carries `outcome` and `by_name`) reads it.
  * null when the request's kind is unknown (the AD-82 outcome text stays).
  */
-function resultText(a: Labelled, display: AlertLock): string | null {
+function resultText(a: Labelled, display: AlertLock, level: 'card' | 'lock'): string | null {
   if (a.kind !== 'request_result' || a.outcome == null) return null;
   const key = a.request_label_key ?? display.kind_label_key;
   if (!isKey(key) || key.startsWith('alert.request_result.')) return null;
@@ -261,6 +261,8 @@ function resultText(a: Labelled, display: AlertLock): string | null {
       : decided
         ? t(a.outcome === 'approved' ? 'alerts.result.approved' : 'alerts.result.rejected')
         : (t(`alert.request_result.${a.outcome}` as MessageKey).split(' · ')[0] ?? '');
+  // ⚠️ 14 v0.3 P-24 (08e P7-28): a supplier's payment says whom it was for; signed in only, never on a lock line
+  if (level === 'card' && a.card !== undefined && a.money?.supplier !== undefined) return `${supplierRequestText(a.money.direction, a.money.supplier.name, d?.amount)} · ${verdict}`;
   return [head, bill, amount, verdict].filter((x): x is string => x !== null && x !== '').join(' · ');
 }
 
@@ -279,9 +281,9 @@ export function titleText(row: Labelled): string {
   const level = a.card !== undefined ? 'card' : 'lock';
   const display: AlertLock = level === 'card' && a.card !== undefined ? a.card : a.lock;
   if (compTakeaway(a, display)) return compCustomerText(display);
-  const advance = advanceText(a, level) ?? dropText(a, level) ?? (level === 'card' ? supplierTitle(a) : null);
+  const advance = advanceText(a, level) ?? dropText(a, level) ?? (level === 'card' && a.kind !== 'request_result' ? supplierTitle(a) : null);
   if (advance !== null) return advance;
-  const result = resultText(a, a.lock);
+  const result = resultText(a, a.lock, level);
   if (result !== null) return result;
   const outcomeKey = a.kind === 'request_result' && a.outcome != null ? `alert.request_result.${a.outcome}` : null;
   const key = outcomeKey ?? display.kind_label_key;

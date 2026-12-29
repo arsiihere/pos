@@ -3,6 +3,15 @@ import { settleBills, type SupplierLine, type SupplierSettle } from '@pos/domain
 import type Database from 'better-sqlite3';
 
 /** A line as the hub keeps it: the domain's line and what only the hub shows. */
+/**
+ * P-33: 08's own reason (a changed amount, an undone or a corrected delivery) stands in its event, for a correction in the
+ * reversal written just before it; 14's own notes are in `supplier_texts`. `l` = the line.
+ */
+export const REASON_08 = `(SELECT COALESCE(CASE WHEN e.event_type = 'GoodsReceived' THEN NULL ELSE json_extract(e.payload, '$.note') END, json_extract(r.payload, '$.note'))
+    FROM events e LEFT JOIN events r ON e.event_type = 'GoodsReceived' AND r.branch_id = e.branch_id AND r.seq = e.seq - 1 AND r.event_type = 'InventoryEntryReversed'
+     AND json_extract(r.payload, '$.reversed_event_id') = json_extract(e.payload, '$.replaces_event_id')
+   WHERE e.event_id = l.entry_id AND l.kind IN ('undone', 'amount_changed', 'moved_out'))`;
+
 export interface HubSupplierLine extends SupplierLine {
   seq: number;
   supplier_id: string;

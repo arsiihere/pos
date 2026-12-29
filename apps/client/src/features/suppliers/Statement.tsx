@@ -114,6 +114,7 @@ export function LineDetail({ line, pair, at, children }: { line: SupplierLineWir
   if (line.note !== null) facts.push([t('kh.reason'), named(line.note)]);
   if (line.approved) facts.push([t('kh.approval'), t('kh.approved')]);
   if (line.kind === 'reduced' && line.reason === 'sent_back') facts.push([t('kh.stock'), t('kh.stock_not_changed')]);
+  if (line.moved_to != null) facts.push([t('kh.supplier'), fill(t('kh.now_with'), { name: named(line.moved_to) })]);
   if (line.undone) facts.push([t('kh.undo_state'), t('kh.undone')]);
   if (line.undone && pair !== undefined) {
     facts.push([t('kh.undone_by'), by(pair.by_name, pair.written_on ?? pair.date, pair.recorded_at)]);
