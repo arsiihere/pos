@@ -74,6 +74,33 @@ POST /v1/rider-relay/hub     scope 'branch-key':
 timer 1 min: drop messages older than 1 h; a branch not seen for 24 h
 ```
 
+### The wire (built in 7.2; `packages/events/src/rider-relay/wire.ts`)
+
+```
+POST /v1/rider-relay/phone   Bearer <relay token>
+  { up?: { slot: 'tap'|'trips'|'track', msg_id, key_id, sealed }, ack: [msg_id…] }
+  → { data: { down: [ { msg_id, key_id, sealed } | { msg_id, error: 'unknown_key' } … ] } }
+POST /v1/rider-relay/hub     Bearer <branch key>
+  { ack: [ { device_id, msg_id }… ], down: [ { device_id, …one of the two above }… ], devices?: [ { device_id, token_hash }… ] }
+  → { data: { up: [ { device_id, slot, msg_id, key_id, sealed }… ], need_devices } }
+```
+
+- `sealed` = base64 of nonce ‖ ciphertext ‖ tag. Ids: 1 – 64 of `A-Z a-z 0-9 _ -`. `token_hash` = sha256 of the token, lower-case hex. Any other field → `400`.
+- Asking again after a lost answer: **the same `msg_id`**, sealed again with a fresh nonce. Another tap or track while one waits → `429`.
+- `devices` is the full list; a device may be on it twice (newest and last used key). A device that is not on it loses its messages. Online switched off → the hub sends `devices: []` once (7.3).
+
+| Limit | Value | Over it |
+|---|---|---|
+| Phone calls | 60 a minute per device, collecting included | `429 RATE_LIMITED { retry_after_ms }`, until the oldest call is a minute old |
+| Another tap or track while one waits | 1 of each | `429 RATE_LIMITED`, 5 s |
+| Phone's whole call | 64 KB (65,536 bytes) | `413 PAYLOAD_TOO_LARGE` |
+| One answer's `sealed` | 64 KB of base64, about 48 KB before sealing | `400` for the **whole** hub call: the worker checks the size before it sends |
+| Hub call | ≤ 50 answers, about 4.2 MB | `400` / `413` |
+| Answer to the hub | ≤ 50 messages, taps first, then oldest first | the rest at the next ask |
+| Life | message 1 h; a branch whose hub has not called for 24 h | gone; then `401` and `need_devices` |
+
+Not limited: uncollected answers per phone (only by the 1 h), wrong tokens per address (7.5).
+
 One cloud process (09), so memory is enough. The logger gets device id, sizes, slot; never a body.
 
 ## Hub worker  `rider-relay/worker.ts`
