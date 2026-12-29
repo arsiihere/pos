@@ -18,8 +18,8 @@ export const dayText = (d: StockShortageDay): string => `${weekdayName(new Date(
 
 /** as the branch's sheet shows it: kg / L from 100 g / ml up ("0.6 kg") */
 export function qtyText(qty: number, unit: 'g' | 'ml' | 'piece'): string {
-  if (unit === 'piece') return whole(`${qty.toLocaleString('en-US')} ${t(qty === 1 ? 'stock_unit.piece' : 'quantity.pieces')}`);
-  if (qty < 100) return whole(`${qty} ${t(`stock_unit.${unit}`)}`);
+  if (unit === 'piece') return whole(`${qty.toLocaleString('en-US')} ${t(qty === 1 ? 'ss.unit.piece' : 'quantity.pieces')}`);
+  if (qty < 100) return whole(`${qty} ${t(`ss.unit.${unit}`)}`);
   return whole(`${(qty / 1_000).toLocaleString('en-US', { maximumFractionDigits: 3 })} ${t(unit === 'g' ? 'quantity.kg' : 'quantity.l')}`);
 }
 

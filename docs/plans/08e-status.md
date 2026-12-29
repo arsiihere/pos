@@ -2,7 +2,7 @@
 
 Method: `docs/plans/08e-loop.md`. Lane `lane-05/inventory-08e`. The lead writes this file until `READY FOR QA`; the fixer adds the kit's state with every push until `READY FOR MERGE`.
 
-**State: READY FOR QA. Phase S-8** (the owner app's "Stock shortage", spec 16 v0.2). Commit under test: `e409db7a4`. Pictures 65 and 66 in `docs/design/08e/phase-s8/`. The fixer makes the kit (`08e-prompt-fixer.md`), then QA tests (`08e-prompt-qa.md`). Phases 1 to 7 are DONE and on `main`. Built and waiting behind it, each on its own branch: 8A, 8B. Nothing runs in the restaurant yet; the trial (`08e-trial.md`) is on the owner's word.
+**State: READY FOR MERGE. Phase S-8** (the owner app's "Stock shortage", spec 16 v0.2). Tested commit: `0f947b938`; what came after it on the lane is this file alone. QA's last full round on it is clean (2026-12-29): scenarios 1 to 20, no new bug, no open decision. Next: the lead's review, then the PR lane → `main` with the full CI (none has run on S-8 yet). Phases 1 to 7 are DONE and on `main`. Built and waiting behind it, each on its own branch: 8A, 8B. Nothing runs in the restaurant yet; the trial (`08e-trial.md`) is on the owner's word.
 
 | Phase | State |
 |---|---|
@@ -23,13 +23,43 @@ Method: `docs/plans/08e-loop.md`. Lane `lane-05/inventory-08e`. The lead writes 
 | 1 | Spec READY, pictures approved | done 2026-12-29 | `docs/specs/16_Stock_Shortage_Spec_v0.2.md` K-1 to K-10; `docs/design/08e/phase-s8/` |
 | 2 | Built with TDD | done | K-T1 to K-T8: domain `owner-view/shortage`, hub `owner-view/shortage`, cloud `stock-shortage`, client `StockShortage` |
 | 3 | Local checks (no CI on a lane push) | done, with all of 7B in it | typecheck; lint of the changed files; hub 633; domain and events 1,571; client 1,319; cloud 1,256; the built page and the home row drawn in three sizes and both languages and looked at |
-| 4 | Chrome QA clean | waits for the kit | |
+| 4 | Chrome QA clean | done 2026-12-29 on `0f947b938` | 4 bugs found and closed (2 MAJOR, 2 MINOR); PS8-02 is old and under "Later" |
 | 5 | Lead review | after QA | |
 | 6 | Merged to `main` | after QA | |
 
 No new migration, no new event. The cloud goes out before the hubs: an older cloud refuses a day that carries the shortage. Not checked before QA: a real hub and cloud together.
 
 ## Phase S-8: the kit and the bugs (written by the fixer)
+
+**KIT READY for Phase S-8, 2026-12-29, commit `af93e934f`** (the code of `e409db7a4`). QA's read-only folder stands on the same commit.
+
+| What | Result |
+|---|---|
+| The update on Phase 7B's data, no reset, cloud first, then the hub | sheets, stock, costs, shifts, Z, khata, the staff tablets' reads: all the same; in the owner's day documents only the key `shortage` was added |
+| A real hub and cloud together (not checked before) | the cloud took every day; the two days with a sheet came first, then the days without one, one a minute: 6 days in 5 minutes |
+| New days, by real counts and sales | the fixer's own paper against the sheet and the owner app: 91 of 91, to the paisa |
+| A sheet closed late (4 Jan) | on the phone after 35 s, 99 of 99 |
+| By taps, three sizes, English | 17 of 17; no page error. Urdu is for QA |
+| Phase 7B's khata on this code | 381 of 381 |
+
+For the lead, two things of the kit, no bugs:
+- "Count daily" is a mark of the item, the same for every branch, so "a branch without items to count every day" (K-5b) can only be a restaurant where nothing is marked. The kit has a second restaurant for it.
+- After a start of the hub, the branch reads "not closed when the branch last reported" for up to a minute, until its first report (07's rule).
+
+| Bug | Class | Severity | State | What |
+|---|---|---|---|---|
+| PS8-01 | A | MAJOR | CLOSED `2019d603b` | An open page and an open home stayed "not closed" after a sheet was closed late: both read once. They read again every minute while seen (K-6, K-8). 22 tests of the page, 838 of the owner app; on the real cloud both changed by themselves after 60 s |
+| PS8-02 | A, old | MINOR | open, for "Later" | After a session that ended by itself and a new sign in as the same person, the branches show "…E9Q6" until a reload (the names are read again only when the person changes, `App.tsx` `WithBranchNames`). In the app since before Phase 3 |
+| PS8-03 | A | MINOR | CLOSED `2e903ffdb` | Where nothing is counted every day the page did not say where to set it (K-5b). It names the switch and links to Stock items |
+| PS8-04 | A | MAJOR | CLOSED `2e903ffdb` | "There was no count the night before" on a day whose night before was fully counted, only its sheet not closed: it accused the staff of something untrue. Now "The sheet before this one was not closed, so there was no opening count." Picture 65's words of the first sheet stay for a branch's very first day; with older days before it "First sheet: there was no opening count." Two more reasons were untrue in the same way (`opening_incomplete`, `cooked_excluded`) and say what the tablet's sheet says |
+| PS8-05 | A | MINOR | CLOSED `0f947b938` | In Urdu 1 piece, and amounts under 100 g or ml, had the unit in English |
+
+**Tested commit in the kit:** `0f947b938`. **QA CLEAN** on it.
+
+**Checks of the fixes:** each with a failing test first; typecheck; lint; the owner app's and the words' tests 938 of 938; every fix looked at in the kit. The fixes touch only the page, its words and its tests (`apps/client`): no hub, cloud, event or migration.
+
+**For the lead's eye:** the words of the reasons changed from the built ones (PS8-04), and three sentences are new (`ss.first_sheet_later`, `ss.sheet_before`, `ss.set_up`). Picture 65's sentence of the first sheet stays only where no older day stands on the page.
+ **Open decisions:** none. The next one is D-12.
 
 ## Phase 7B: DONE list
 
@@ -485,6 +515,7 @@ None of D-1 to D-7 needs a hub change. The hub change of this phase is P1-32 alo
 
 ## Later (one line each, not now)
 
+- Owner app: after a session that ended by itself, signing in again as the same person shows the branches as "…E9Q6" until a reload (PS8-02, old).
 - **Release step for 7A (the runbook, before any install):** the cloud first, then the hubs; after a hub's update save any change under People, and set "Never allow: Manage suppliers" only after that (01b §5.1c).
 - **01b, from QA of Phase 6:** when the owner answers prices for some minutes, "Branches and settings" says the hub has not taken the latest changes, though it took every one: the words should look at the age of the oldest change not taken.
 
