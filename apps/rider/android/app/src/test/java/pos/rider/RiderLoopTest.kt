@@ -166,9 +166,9 @@ class RiderLoopTest {
         hub.onCommand = { if (it.path.endsWith("record-door-payment")) hub.ok("""{"result":{"changed":false,"door_payment_id":"THEIRS","state":"live"}}""") else hub.ok("{}") }
         loop.tick()
         val calls = hub.calls.toList()
-        assertEquals(listOf("/commands/record-door-payment", "/commands/mark-delivery-delivered", "/delivery/door-payments/THEIRS/photo", "/queries/my-trips"), hub.paths())
-        assertEquals("st", calls[2].headers["X-Session-Token"])
-        assertTrue(calls[2].jpeg != null && calls[2].body == null)
+        assertEquals(listOf("/commands/record-door-payment", "/commands/mark-delivery-delivered", "/queries/my-trips", "/delivery/door-payments/THEIRS/photo"), hub.paths())
+        assertEquals("st", calls[3].headers["X-Session-Token"])
+        assertTrue(calls[3].jpeg != null && calls[3].body == null)
         assertTrue(store.photos().isEmpty() && store.queue().isEmpty())
         assertEquals("the file goes too", 0, pictures.walkTopDown().count { it.isFile })
         assertFalse(logged.any { "0412" in it || "THEIRS" in it })
@@ -188,17 +188,34 @@ class RiderLoopTest {
         onRoad(wallet); paid()
         hub.onPhoto = { hub.no(503, "INTERNAL_ERROR") }
         loop.tick()
-        assertEquals("/queries/my-trips", hub.paths().last())
+        assertTrue("/queries/my-trips" in hub.paths())
         loop.tick()
         assertFalse("not every 10 s", hub.paths().any { it.endsWith("/photo") })
         phone.pass(60_000)
         hub.onPhoto = { HubAnswer.none(0, 0) }
         assertFalse(loop.tick().onWifi)
         assertEquals(1, store.photos().size)
+        phone.pass(60_000)
         hub.onPhoto = { hub.no(404, "DOOR_PAYMENT_NOT_FOUND") }
         loop.tick()
         assertTrue("404 is final", store.photos().isEmpty())
         assertTrue("and no card", store.notices().isEmpty())
+    }
+
+    /** M-2 of docs/reviews/12r_build_review1.md: small calls pass, the picture times out after 30 s. */
+    @Test fun aPictureThatGetsNoAnswerDoesNotKeepTripsAway() {
+        onRoad(wallet); paid()
+        hub.trips = hub.trips + trip("T2", stop("D20"))
+        var tried = 0
+        hub.onPhoto = { tried++; phone.pass(30_000); HubAnswer.none(0, 0) }
+        loop.tick()
+        assertEquals(listOf("T1", "T2"), store.trips().map { it.tripId })
+        assertEquals("trip 1", saved().last())
+        hub.paths()
+        repeat(20) { phone.pass(loop.tick().nextMs) }
+        assertEquals("the trips at every round", 20, hub.paths().count { it == "/queries/my-trips" })
+        assertTrue("$tried", tried in 2..6)
+        assertEquals("kept", 1, store.photos().size)
     }
 
     @Test fun onTheRoadThePaymentGoesByRelay_thePictureWaitsForTheWifi() {

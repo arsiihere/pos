@@ -133,10 +133,10 @@ describe('[12r §8.2] riderStandIn', () => {
     answer = (r) => (r.path === '/commands/record-door-payment' ? ok({ result: { changed: false, door_payment_id: 'THEIRS' } }) : null);
     trips = [{ ...trips[0]!, stops: [{ ...OPEN, state: 'delivered' }] }];
     await phone.round();
-    expect(calls.map((c) => c.path)).toEqual(['/commands/record-door-payment', '/commands/mark-delivery-delivered', '/delivery/door-payments/THEIRS/photo', '/queries/my-trips']);
+    expect(calls.map((c) => c.path)).toEqual(['/commands/record-door-payment', '/commands/mark-delivery-delivered', '/queries/my-trips', '/delivery/door-payments/THEIRS/photo']);
     expect(calls[0]!.body!['payload']).toEqual({ order_id: 'O11', trip_id: 'T1', door_payment_id: expect.any(String) as string, mode_id: 'M_JC', shown_minor: 158_000, reference: '0412 77' });
     expect(calls[1]!.body!['payload']).toEqual({ order_id: 'O11', trip_id: 'T1' });
-    expect(calls[2]).toMatchObject({ headers: { 'Content-Type': 'image/jpeg', 'X-Session-Token': 'st' }, body: { bytes: [0xff, 0xd8, 0xff] } });
+    expect(calls[3]).toMatchObject({ headers: { 'Content-Type': 'image/jpeg', 'X-Session-Token': 'st' }, body: { bytes: [0xff, 0xd8, 0xff] } });
     s = await phone.state();
     expect(s.trips[0]!.stops[0]).toMatchObject({ state: 'delivered', paid_by: { label: 'JazzCash' } });
     calls = [];
