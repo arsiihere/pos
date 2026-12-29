@@ -18,7 +18,7 @@ Look at the State line at the top of docs/plans/08e-status.md (git fetch, git pu
 - When the state later names another phase, read this file again: the lead has changed it.
 
 STEP 1: THE KIT FOR PHASE 8B (class C work, in the kit only; through `pos-qa kit`)
-- No reset at first: put the tested commit on 8A's data (`pos-qa kit build <sha>`), the cloud before the hub. New migrations: one on the hub (0055),
+- No reset at first: put the tested commit on 8A's data (`pos-qa kit build <sha>`), the cloud before the hub. New migrations: two on the hub (0055, 0056),
   one on the cloud (0042). Compare before and after: every closed sheet, Live stock, balance, open bill, shift, drawer, X, Z, petty cash report and open order the same;
   deliveries from before have no order; no category is ticked "Goods"; the receiver writes the weight (the branch setting is off).
 - Then build the data, by real commands or taps:
@@ -44,7 +44,7 @@ STEP 2: BUGS
 - Class C (setup): fix it in the kit, not in product code.
 - The approved design does not change. A wish for another design is class B, not a bug.
 - No other event, command, permission, error code or migration than the spec's, and never change a merged
-  migration (hub up to 0055, cloud up to 0042). An order moves no stock, no cost and no debt. The balance is the sum of the lines: never store it. No phone number, bank reference
+  migration (hub up to 0056, cloud up to 0042). An order moves no stock, no cost and no debt. The balance is the sum of the lines: never store it. No phone number, bank reference
   or real name in an event, a log or the repo. Joining petty cash moves no money: drawer, shift, X, Z and the petty cash report stay byte for byte the same. If the spec itself looks wrong, stop and write it in the status file
   for the lead.
 - Blockers and majors at once; all minor bugs together in one push, not one round each. A small fault that was there before this phase and
