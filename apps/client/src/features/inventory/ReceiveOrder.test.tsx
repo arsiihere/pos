@@ -120,6 +120,19 @@ describe('15 O-18a: the receiver writes the weight', () => {
     await press('Save, bill later');
     expect(sent(hub)[0]!['lines']).toEqual([{ stock_item_id: 'CH', unit_name: 'kg', qty_num: 12, qty_den: 1 }]);
   });
+  it('an order of 22 items: the two without a row are named without a weight; saved, the order stays with today', async () => {
+    const all = Array.from({ length: 22 }, (_, i) => ({ id: `X${i}`, name: `Item ${i + 1}.` }));
+    const big = mine(41, { lines: all.map((x) => line(41, x.id, x.name, 37, null)) });
+    const hub = fakeHub({ day: [ok(dayView({ a_items: all.map((x) => goods(x.id, x.name)) }))] });
+    await render(hub.api, { open: [big], filled: true });
+    await itCame();
+    expect(plain($('[data-more]')!.textContent)).toBe('Also ordered: Item 21., Item 22.. There is no room for them here. Save this, then tap “It came” again.');
+    await write('qty.0', '30');
+    expect($('[data-rest]')).toBeNull();
+    await press('Save, bill later');
+    expect(sent(hub)[0]).toMatchObject({ purchase: { orders: [seen(big)], rest: { due_date: TODAY } } });
+    expect(sent(hub)[0]!['lines']).toHaveLength(20);
+  });
   it('the branch setting fills the weights in, on the Inventory page too', async () => {
     const hub = hubOf();
     await render(hub.api, { filled: true });

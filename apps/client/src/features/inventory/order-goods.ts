@@ -54,16 +54,35 @@ export function withOrders(f: ReceiveForm, orders: PickedOrder[], items: readonl
   // what is written already hides nothing any more
   const typed = f.lines.filter((l) => !isBlank(l)).map((l) => (l.qty.trim() === '' ? l : { ...l, seen: true as const }));
   const had = new Set(orderedItems(f.orders ?? []).map((o) => o.stock_item_id));
-  const add = rows === 'none'
-    ? []
-    : orderedItems(orders).flatMap((o): Line[] => {
-        const item = known(o, items);
-        if (item === undefined || o.rest === 0 || had.has(o.stock_item_id) || typed.some((l) => l.stock_item_id === o.stock_item_id)) return [];
-        const at = { ...EMPTY_LINE, stock_item_id: o.stock_item_id, ...inUnit(o.rest, item, unitFor(o.stock_item_id)) };
-        return [rows === 'filled' ? { ...at, seen: true as const } : { ...at, qty: '', unit: unitFor(o.stock_item_id) || item.stock_unit }];
-      });
-  const lines = [...typed, ...add].slice(0, CHUNK);
-  return { ...f, orders, separate: undefined, lines: lines.length < CHUNK ? [...lines, EMPTY_LINE] : lines };
+  const next: ReceiveForm = { ...f, orders, separate: undefined, only_typed: rows === 'none' ? true : undefined, lines: typed };
+  const lines = rows === 'none' ? typed : withRoom(next, items, unitFor, rows === 'filled', (o) => !had.has(o.stock_item_id)).lines;
+  return { ...next, lines: lines.length < CHUNK && lines.every((l) => !isBlank(l)) ? [...lines, EMPTY_LINE] : lines };
+}
+
+/** rows that go into the delivery: at most CHUNK; one that "did not come" takes no place */
+const taken = (lines: readonly Line[]): number => lines.filter((l) => !isBlank(l) && l.absent !== true).length;
+/** O-18a: ordered items without a row: nothing is said of them, and nothing may be told (their goods may lie at the door) */
+export const outside = (f: ReceiveForm, items: readonly FormItem[]): ItemOrdered[] =>
+  f.only_typed === true ? [] : orderedItems(f.orders ?? []).filter((o) => o.rest > 0 && known(o, items) !== undefined && !f.lines.some((l) => l.stock_item_id === o.stock_item_id));
+
+/** O-18a: a place that got free goes to the next ordered item; one too many ("it came after all") takes the last empty row's */
+export function withRoom(f: ReceiveForm, items: readonly FormItem[], unitFor: (id: string) => string, filled: boolean, wanted: (o: ItemOrdered) => boolean = () => true): ReceiveForm {
+  const lines = [...f.lines];
+  const of = new Set(orderedItems(f.orders ?? []).map((o) => o.stock_item_id));
+  while (taken(lines) > CHUNK) {
+    const at = lines.findLastIndex((l) => of.has(l.stock_item_id) && l.absent !== true && l.qty.trim() === '');
+    if (at < 0) break;
+    lines.splice(at, 1);
+  }
+  const add = outside({ ...f, lines }, items).filter(wanted).slice(0, Math.max(0, CHUNK - taken(lines))).map((o): Line => {
+    const item = known(o, items)!;
+    const at = { ...EMPTY_LINE, stock_item_id: o.stock_item_id, ...inUnit(o.rest, item, unitFor(o.stock_item_id)) };
+    return filled ? { ...at, seen: true as const } : { ...at, qty: '', unit: unitFor(o.stock_item_id) || item.stock_unit };
+  });
+  if (add.length === 0) return lines.length === f.lines.length ? f : { ...f, lines };
+  const written = lines.filter((l) => !isBlank(l));
+  const all = [...written, ...add];
+  return { ...f, lines: written.length < lines.length && taken(all) < CHUNK ? [...all, EMPTY_LINE] : all };
 }
 
 /** the form without its orders: a row nobody wrote in goes, what was written stays (`filled`: also a row still as it was filled) */
@@ -76,7 +95,7 @@ export function withoutOrders(f: ReceiveForm, items: readonly FormItem[], filled
     return l.qty.trim() === '' || l.absent === true || (filled && item !== undefined && l.bad === undefined && l.qty === inUnit(o.rest, item, l.unit).qty);
   };
   const lines = f.lines.filter((l) => !isBlank(l) && !untouched(l));
-  return { ...f, orders: undefined, separate: undefined, rest: undefined, billing: undefined, lines: lines.length < CHUNK ? [...lines, EMPTY_LINE] : lines };
+  return { ...f, orders: undefined, separate: undefined, only_typed: undefined, rest: undefined, billing: undefined, lines: lines.length < CHUNK ? [...lines, EMPTY_LINE] : lines };
 }
 
 /** O-18: the order's rate stands where last time's would, grey */
@@ -118,7 +137,7 @@ export function leftOf(f: ReceiveForm, items: readonly FormItem[]): { orders: Ar
   const orders = f.orders ?? [];
   if (orders.length === 0) return { orders: [], items: [] };
   const goods: Array<{ stock_item_id: string; qty: number }> = [];
-  const unknown = new Set<string>();
+  const unknown = new Set(outside(f, items).map((o) => o.stock_item_id));
   for (const l of f.lines) {
     if (l.stock_item_id === '') continue;
     if (l.absent !== true && l.seen !== true) unknown.add(l.stock_item_id);
