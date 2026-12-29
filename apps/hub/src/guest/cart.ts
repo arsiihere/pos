@@ -203,6 +203,14 @@ export class GuestCarts {
     return true;
   }
 
+  /** R4-8 "send the rest": the refused lines leave the cart. */
+  remove(visit_id: string, member_id: string, line_ids: ReadonlySet<string>, now: number): void {
+    const cart = this.cart(visit_id);
+    cart.lines = cart.lines.filter((l) => !line_ids.has(l.line_id));
+    cart.touched.set(member_id, now);
+    cart.dirty = true;
+  }
+
   /** V-1b, after the scan's commit. */
   bring(from: { visit_id: string; member_id: string }, to: { visit_id: string; member_id: string }, ctx: LineContext): void {
     if (from.visit_id === to.visit_id) return;

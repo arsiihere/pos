@@ -23,6 +23,7 @@ const PartySize = z.number().int().min(1).max(50);
 const JoinBody = z.object({ code: z.string().min(1).max(40), token: z.string().max(200).optional(), new_token: z.string().regex(/^[0-9a-f]{64}$/).optional(), name: Name.optional(), party_size: PartySize.optional(), together: z.boolean().optional(), asked: z.string().max(64).optional() }).strict();
 const MeBody = z.object({ name: Name.optional(), party_size: PartySize.optional() }).strict();
 const CartBody = z.object({ op_id: z.string().min(1).max(64), op: CartOpSchema }).strict();
+const QuoteBody = z.object({ drop_refused: z.boolean().optional(), for: z.literal('popup').optional() }).strict();
 
 export interface GuestDoorOptions {
   service: GuestService;
@@ -143,6 +144,12 @@ export function buildGuestDoor(o: GuestDoorOptions): FastifyInstance {
     const w = tapping(request);
     service.allow(w.visit, 'cart');
     return { data: { cart: service.cartOp(w, request.body.op_id, request.body.op) } };
+  });
+
+  app.post('/g/v1/quote', { schema: { body: QuoteBody } }, async (request) => {
+    const w = tapping(request);
+    service.allow(w.visit, 'quote');
+    return { data: service.quote(w, request.body) };
   });
 
   let packed: { etag: string; plain: Buffer; gzip: Buffer } | null = null;

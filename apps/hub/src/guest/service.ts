@@ -9,6 +9,7 @@ import { GuestCarts, type CartOp } from './cart.js';
 import { priceLine, type CartLine, type LineContext } from './cart-lines.js';
 import { guestMenu, unavailableNow, type GuestMenu, type Why } from './menu.js';
 import { shownName } from './names.js';
+import { quoteCart, type Quote } from './quote.js';
 import { reconcileVisits, type VisitChange, type VisitFolds } from './visit-folds.js';
 import { endVisit, membersOf, memberOfToken, partyBills, renameMember, scan, setPartySize, shownOf, visitById, type EndReason, type MemberRow, type ScanInput, type Shown, type VisitRow } from './visits.js';
 
@@ -69,6 +70,17 @@ interface ViewLine {
   last_change: { by: string; what: 'quantity' | 'note' | 'weight' } | null;
   blocked: Why | 'gone' | null;
 }
+/** §3.4 (1): what the popup shows, and with `confirm_popup` off the cart. */
+export interface GuestQuote {
+  quote_hash: string;
+  /** `blocked` = why this one would be refused now; `left` = how many there still are, when some are */
+  lines: Array<ViewLine & { left: number | null }>;
+  /** M-1: one figure per payment mode that differs; an empty cart or a mode without a tax rate has none */
+  totals: Array<{ total_minor: number; modes: string[] }>;
+  /** the others who changed the cart in the last 20 s */
+  choosing: string[];
+  promise_ms: number | null;
+}
 export interface Ended {
   ended: true;
   reason: EndReason | null;
@@ -86,7 +98,7 @@ interface Live {
   sent_at: number;
 }
 
-export type GuestAction = 'cart' | 'name' | 'menu' | 'stream';
+export type GuestAction = 'cart' | 'name' | 'menu' | 'stream' | 'quote';
 
 type ServiceDeps = Pick<HubDeps, 'db' | 'writer' | 'clock' | 'ids' | 'secrets' | 'state'>;
 
@@ -177,11 +189,15 @@ export class GuestService {
     const no = (reason: string): never => {
       throw new DomainError('QR_NOT_ALLOWED', { reason });
     };
-    if (action === 'cart' && !this.settings().enabled) no('off');
+    if ((action === 'cart' || action === 'quote') && !this.settings().enabled) no('off');
     if (shown === 'ended') no('ended');
-    if (action !== 'cart') return;
+    if (action !== 'cart' && action !== 'quote') return;
     if (shown === 'paid') no('bill_paid');
     if (shown === 'paused') no('paused');
+    if (action === 'cart') return;
+    if (shown === 'being_cleaned') no('table_dirty');
+    if (shown !== 'open') no('ask_staff');
+    if (openDayStartMs(this.state) === null) no('day_closed');
   }
 
   private lineContext(visit: VisitRow): LineContext {
@@ -243,6 +259,44 @@ export class GuestService {
       this.changed(visit.visit_id);
     }
     return { version: this.live.get(visit.visit_id)?.version ?? 0, lines: this.viewLines(visit, membersOf(this.deps.db, visit.visit_id)) };
+  }
+
+  // ---------------------------------------------------------------------------------------------- the order (§3.4)
+
+  private quoteOf(visit: VisitRow): Quote {
+    const { now_ms, utc_offset_ms } = hubTime(this.deps.clock);
+    const config = this.config();
+    return quoteCart(
+      { db: this.deps.db, config, state: this.state, table_id: visit.table_id, now: now_ms, utc_offset_ms },
+      { lines: this.carts.linesOf(visit.visit_id), seating_id: visit.seating_id, business_date: this.state.business_day!.business_date, config_hash: currentConfigEntry()!.snapshotHash },
+    );
+  }
+
+  /** §3.4 (1). `drop_refused`: "send the rest" takes the refused lines out of the cart first. */
+  quote({ member, visit }: Who, o: { drop_refused?: boolean | undefined; for?: 'popup' | undefined }): GuestQuote {
+    if (this.carts.locked(visit.visit_id)) throw new DomainError('QR_NOT_ALLOWED', { reason: 'cart_locked' });
+    let q = this.quoteOf(visit);
+    if (o.drop_refused === true && q.refused.size > 0) {
+      this.carts.remove(visit.visit_id, member.member_id, new Set(q.refused.keys()), this.now);
+      this.touch(visit.visit_id);
+      this.changed(visit.visit_id);
+      q = this.quoteOf(visit);
+    }
+    return this.quoteView(visit, member, q, o.for === 'popup' && this.settings().show_promise);
+  }
+
+  private quoteView(visit: VisitRow, me: MemberRow, q: Quote, promise: boolean): GuestQuote {
+    const members = membersOf(this.deps.db, visit.visit_id);
+    const totals = new Map<number, string[]>();
+    if (q.items.length > 0) for (const t of q.totals) if (t.total_minor !== null) totals.set(t.total_minor, [...(totals.get(t.total_minor) ?? []), t.name]);
+    const choosing = new Set(this.carts.stillChoosing(visit.visit_id, me.member_id, this.now));
+    return {
+      quote_hash: q.quote_hash,
+      lines: this.viewLines(visit, members).map((l) => ({ ...l, blocked: q.refused.get(l.line_id)?.why ?? null, left: q.refused.get(l.line_id)?.left ?? null })),
+      totals: [...totals].map(([total_minor, modes]) => ({ total_minor, modes })),
+      choosing: members.filter((m) => choosing.has(m.member_id)).map(shownName),
+      promise_ms: promise ? q.promise() : null,
+    };
   }
 
   /** V-9b: a touch or a scroll, at most once a minute from the page. */

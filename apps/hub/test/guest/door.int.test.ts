@@ -247,6 +247,59 @@ describe('02q §6.1: allowed by state (T-16)', () => {
   });
 });
 
+describe('02q §3.4 (1): the quote over HTTP', () => {
+  const quote = (token: string, body: Record<string, unknown> = {}) => call('POST', '/g/v1/quote', { token, body });
+  const off = (item_id: string) => append(draft('stock', 'ItemMadeUnavailable', item_id, { item_id }));
+
+  it('the lines, one total where all payment modes ask the same, who still chooses; the time only for the popup and only when the owner shows it', async () => {
+    const [ali, sara] = [await enter('Ali'), await enter('Sara')];
+    expect((await quote(ali.token)).data).toMatchObject({ lines: [], totals: [], choosing: [], promise_ms: null });
+    await add(ali.token);
+    await add(sara.token);
+    const q = (await quote(ali.token, { for: 'popup' })).data;
+    expect(q).toMatchObject({ lines: [{ name: 'Naan', quantity: 2, blocked: null, left: null }], choosing: ['Sara'], promise_ms: null });
+    expect(q.totals).toEqual([{ total_minor: q.lines[0].price_minor, modes: expect.any(Array) }]);
+    setConfig(config({ show_promise: true }), 'p');
+    expect((await quote(ali.token)).data.promise_ms).toBeNull();
+    expect((await quote(ali.token, { for: 'popup' })).data.promise_ms).toBeGreaterThan(hub.clock.branchNow());
+    hub.clock.advance(20_000);
+    expect((await quote(ali.token)).data.choosing).toEqual([]);
+  });
+
+  it('a refused line is marked and costs nothing; "send the rest" takes it out for everybody (R4-8)', async () => {
+    const ali = await enter('Ali');
+    await add(ali.token);
+    await add(ali.token, FX.piece);
+    off(FX.naan);
+    const q = (await quote(ali.token)).data;
+    expect(q.lines.map((l: { name: string; blocked: string | null }) => [l.name, l.blocked])).toEqual([['Naan', 'off'], [expect.any(String), null]]);
+    expect(q.totals[0].total_minor).toBe(q.lines[1].price_minor);
+    const rest = (await quote(ali.token, { drop_refused: true })).data;
+    expect(rest.lines).toHaveLength(1);
+    expect(rest.totals).toEqual(q.totals);
+    expect((await call('GET', '/g/v1/me', { token: ali.token })).data.view.cart.lines).toHaveLength(1);
+  });
+
+  it('only where an order may be sent: paused, off, ended', async () => {
+    const ali = await enter('Ali', 'T1');
+    await add(ali.token);
+    const why = async () => (await quote(ali.token)).reason;
+    expect(await why()).toBeUndefined();
+    append(draft('table', 'TableOpened', 'T1', { table_id: 'T1', seating_id: 'S1', holder_staff_id: 'S_OT', party_size: 2 }));
+    const bilal = await enter('Bilal', 'T1'); // the visit of before ended: others were seated
+    await add(bilal.token);
+    expect((await quote(bilal.token)).status).toBe(200);
+    db().prepare(`INSERT INTO qr_pauses VALUES ('T1', 'S_MGR', 1)`).run();
+    expect((await quote(bilal.token)).reason).toBe('paused');
+    db().prepare('DELETE FROM qr_pauses').run();
+    setConfig(config({ enabled: false }), 'q');
+    expect((await quote(bilal.token)).reason).toBe('off');
+    expect(await why()).toBe('off');
+    setConfig(config(), 'r');
+    expect(await why()).toBe('ended');
+  });
+});
+
 describe('02q §7.1: limits (T-24)', () => {
   it('a bucket: the burst, then its rate; a refused call takes nothing', () => {
     const b = new Buckets(2, 1);
