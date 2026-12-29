@@ -7,6 +7,8 @@ import { store } from './store';
 import { openStream } from './stream';
 import { hasKey, translator, type Key, type Lang, type T } from './text';
 
+const NO_MINUTES = {};
+
 // 02q §8.1, plan tasks 17 and 19: scan, name, "Are you together?", one live cart, reconnect; Send is in Order.tsx. Plain
 // on purpose: photos, options, the templates and the status are plan tasks 18 and 20.
 
@@ -30,7 +32,7 @@ const endedWord = (e: Ended): Key => (e.notice != null ? (e.notice.reason === 'b
 const codeOf = (path: string): string | null => /^\/q\/([^/]+)$/.exec(path)?.[1] ?? null;
 
 /** B-13: what the hub wrote into the page it served for this card; undefined = nothing, ask */
-const said = (name: 'qr-table' | 'qr-photo' | 'qr-off'): string | undefined => document.querySelector<HTMLMetaElement>(`meta[name="${name}"]`)?.content;
+const said = (name: 'qr-table' | 'qr-photo' | 'qr-template' | 'qr-off'): string | undefined => document.querySelector<HTMLMetaElement>(`meta[name="${name}"]`)?.content;
 
 export function GuestApp() {
   const [lang, setLang] = useState<Lang>(store.lang);
@@ -128,7 +130,7 @@ export function GuestApp() {
     </button>
   );
   const page = (title: string, body: React.ReactNode) => (
-    <div className="gq" dir={lang === 'ur' ? 'rtl' : 'ltr'} lang={lang}>
+    <div className={said('qr-template') === 'plain' ? 'gq gq--plain' : 'gq'} dir={lang === 'ur' ? 'rtl' : 'ltr'} lang={lang}>
       <header className="gq__top">
         <h1>{title}</h1>
         {language}
@@ -371,7 +373,7 @@ function Table({ t, lang, token, view, setView, over }: TableProps) {
           menu === null ? <p role="status">{t('loading')}</p> : (
             <>
               <Calls t={t} lang={lang} token={token} view={view} menu={menu} live={live} compact />
-              <MenuList t={t} lang={lang} view={view} menu={menu} why={why} can={canChoose} look={noCart} problem={problem} tap={tap} />
+              <MenuList t={t} lang={lang} view={view} menu={menu} minutes={availability?.minutes ?? NO_MINUTES} why={why} can={canChoose} look={noCart} problem={problem} tap={tap} />
             </>
           )
         ) : view.pending === null && (

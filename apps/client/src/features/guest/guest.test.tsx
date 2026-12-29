@@ -374,6 +374,35 @@ describe('02q §8.1: at the table', () => {
     expect(lines).toHaveLength(1);
   });
 
+  it('[02q P-2] the time of a dish: on its card and its page, none for one that is sold out, gone when the owner takes it away', async () => {
+    await seated();
+    expect(dom.text()).not.toContain(' min');
+    await lines[0]!.say('availability', { version: 2, menu: '"a"', day_open: true, unavailable: [], minutes: { I1: 0, I2: 25 } });
+    expect(dom.text()).toContain('ready now');
+    expect(dom.text()).toContain('about 25 min');
+    dom.click([...dom.container.querySelectorAll<HTMLButtonElement>('.gq__open')].find((x) => x.textContent?.startsWith('Karahi'))!);
+    expect(dom.container.querySelector('[role="dialog"]')!.textContent).toContain('about 25 min');
+    await lines[0]!.say('availability', { version: 3, menu: '"a"', day_open: true, unavailable: [{ item_id: 'I2', why: 'sold_out' }], minutes: { I1: 0, I2: 25 } });
+    expect(dom.text()).not.toContain('about 25 min');
+  });
+
+  it('[02q B-2] a one-tap order: its price stands on it, it goes into the cart; one that needs a choice opens the dish; sold out: the word', async () => {
+    const order = (shortcut_id: string, item_id: string, quantity: number) => ({ shortcut_id, kind: 'order', name_en: `${quantity} ${item_id}`, name_ur: 'روٹی', item_id, quantity });
+    answers['GET /menu'] = () => reply(200, { data: { ...MENU, settings: { ...MENU.settings, shortcuts: [order('A', 'I1', 4), order('B', 'I2', 1), order('C', 'GONE', 1)] } } });
+    await seated();
+    const quick = () => [...dom.container.querySelectorAll<HTMLButtonElement>('[aria-label="One tap"] button')];
+    expect(quick().map((b) => b.textContent)).toEqual(['4 I1 +160', '1 I2 +2,160']);
+    dom.click(quick()[0]!);
+    await flush(8);
+    expect(calls.filter((c) => c.path === '/cart').map((c) => c.body.op)).toEqual([{ kind: 'add', item_id: 'I1', quantity: 4, options: [], deal_choices: [], chips: [], note: '' }]);
+    dom.click(quick()[1]!);
+    expect(dom.container.querySelector('[role="dialog"]')?.getAttribute('aria-label')).toBe('Karahi Full');
+    await tap('×');
+    await lines[0]!.say('availability', { version: 2, menu: '"a"', day_open: true, unavailable: [{ item_id: 'I1', why: 'sold_out' }] });
+    expect(quick()[0]!.disabled).toBe(true);
+    expect(quick()[0]!.textContent).toContain('Sold out');
+  });
+
   it('[02q P-3, PR-5] for how many people: on the card from the smallest size to the largest, by each size, and each one’s share', async () => {
     const size = (item_id: string, name: string, price_minor: number, serves: object | null) => ({ ...MENU.items[0]!, item_id, name: `Karahi ${name}`, size: name, price_minor, serves });
     answers['GET /menu'] = () => reply(200, { data: { ...MENU, groups: [{ group_id: 'K', name: 'Karahi', description: null, item_ids: ['H', 'F'] }], items: [size('H', 'Half', 110000, { min: 2, max: 3 }), size('F', 'Full', 216000, { min: 4, max: 6 }), MENU.items[0]!] } });
@@ -1111,6 +1140,22 @@ describe('02q §3.14, §3.15, B-13: the menu and the page of a dish', () => {
     meta.remove();
     expect(joins()).toEqual([]);
     expect(dom.text()).toContain('This card does not work');
+  });
+
+  it('[02q P-1] both looks have the same words: only the class differs', async () => {
+    await seated();
+    const words = dom.text();
+    expect(dom.container.querySelector('.gq--plain')).toBeNull();
+    dom.unmount();
+    dom = mount();
+    const meta = Object.assign(document.createElement('meta'), { name: 'qr-template', content: 'plain' });
+    document.head.append(meta);
+    await open('/q');
+    await lines.at(-1)!.say('view', view());
+    await lines.at(-1)!.say('availability', { version: 1, menu: '"a"', day_open: true, unavailable: [] });
+    meta.remove();
+    expect(dom.container.querySelector('.gq--plain')).not.toBeNull();
+    expect(dom.text()).toBe(words);
   });
 
   it('QA P5-18: ordering is switched off: a new phone reads it at once, is not invited, and joins nothing', async () => {

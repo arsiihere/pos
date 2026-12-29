@@ -115,13 +115,15 @@ export function buildGuestDoor(o: GuestDoorOptions): FastifyInstance {
     if (f === undefined) throw new DomainError('ROUTE_NOT_FOUND');
     return reply.header('content-security-policy', CSP).header('referrer-policy', 'no-referrer').header('cache-control', f.cache).type(f.type).send(body ?? withMeta(f.body, meta));
   };
-  app.get('/q', async (_request, reply) => file(reply, 'index.html'));
+  // P-1: which of the two looks; the page is read before any menu is
+  const look = () => ({ 'qr-template': service.settings().template });
+  app.get('/q', async (_request, reply) => file(reply, 'index.html', look()));
   // B-13: a dead card says so at once, and the first screen names the table; the page still joins only by its own request
   app.get('/q/:code', async (request, reply) => {
     const table_id = service.tableOfCode((request.params as { code: string }).code);
     // who guesses gets the page without a word about the code
-    if (table_id === undefined && limits.wrongCode.take(request.ip, clock.branchNow()) > 0) return file(reply, 'index.html');
-    return file(reply, 'index.html', { 'qr-table': table_id === undefined ? '' : service.nameOfTable(table_id), 'qr-photo': service.photos.any() ?? '', ...(service.settings().enabled ? {} : { 'qr-off': '1' }) });
+    if (table_id === undefined && limits.wrongCode.take(request.ip, clock.branchNow()) > 0) return file(reply, 'index.html', look());
+    return file(reply, 'index.html', { 'qr-table': table_id === undefined ? '' : service.nameOfTable(table_id), 'qr-photo': service.photos.any() ?? '', ...look(), ...(service.settings().enabled ? {} : { 'qr-off': '1' }) });
   });
   // §8.1: the script and the styles go packed, once for all phones; fonts and photos are packed already
   const small = new Map([...files].filter(([name]) => /^assets\/.*\.(js|css)$/.test(name)).map(([name, f]) => [name, gzipSync(f.body)]));

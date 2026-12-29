@@ -1,6 +1,7 @@
 import { join } from 'node:path';
 import { DomainError, GUEST_ACTOR_ID } from '@pos/domain';
 import { openDayStartMs, type EngineState } from '@pos/engine';
+import { itemMinutes } from './item-time.js';
 import { tableQrOf, type BranchConfig, type GuestsNow, type GuestBillAskedPayload, type PosEvent, type SnapshotTableQr } from '@pos/events';
 import { hubBilling } from '../billing/defaults.js';
 import type { CommandCtx } from '../commands/registry.js';
@@ -30,6 +31,8 @@ import { endVisit, membersOf, memberOfToken, partyBills, partyNoOf, partyNow, re
 
 const BILL_READABLE_MS = 2 * 3_600_000;
 const MIN_MS = 60_000;
+/** P-2 */
+const ITEM_TIME_MS = 30_000;
 /** §6.2: at most five views a second per visit, the last one always */
 const VIEW_GAP_MS = 200;
 const TICK_MS = 1_000;
@@ -127,6 +130,7 @@ export class GuestService {
   readonly sends: PendingSends;
   readonly photos: GuestPhotos;
   private photosAt = 0;
+  private scanning = false;
   private readonly live = new Map<string, Live>();
   /** ended visits whose carts leave the memory at the next flush */
   private readonly over = new Set<string>();
@@ -149,9 +153,11 @@ export class GuestService {
     private readonly folds: VisitFolds,
     private readonly log: SubmitDeps['log'],
     private readonly directory: SubmitDeps['directory'],
+    /** §5.4: a photo from the cloud, or null for now */
+    fetchMedia: (sha256: string) => Promise<Buffer | null> = () => Promise.resolve(null),
   ) {
     this.carts = new GuestCarts(deps.db);
-    this.photos = new GuestPhotos(join(deps.config.data_dir, 'media', 'items'), log);
+    this.photos = new GuestPhotos(join(deps.config.data_dir, 'media'), log, fetchMedia);
     this.sends = new PendingSends({
       clock: deps.clock,
       carts: this.carts,
@@ -887,12 +893,18 @@ export class GuestService {
     const { now_ms, utc_offset_ms } = hubTime(this.deps.clock);
     // hours change without an event: looked at again every minute
     const minute = Math.floor(now_ms / MIN_MS);
-    if (this.availability !== null && !this.stale && this.availabilityMinute === minute) return this.availability;
+    const timed = this.settings().show_item_time;
+    const due = timed && now_ms - this.timesAt >= ITEM_TIME_MS;
+    if (this.availability !== null && !this.stale && !due && this.availabilityMinute === minute) return this.availability;
     this.stale = false;
     this.availabilityMinute = minute;
     const map = unavailableNow(this.deps.db, this.state, this.config(), now_ms, utc_offset_ms);
     const day_open = openDayStartMs(this.state) !== null;
-    const body = { menu: this.menu().etag, day_open, unavailable: [...map].map(([item_id, why]) => ({ item_id, why })) };
+    if (due) {
+      this.timesAt = now_ms;
+      this.times = itemMinutes(this.state, this.config(), now_ms);
+    }
+    const body = { menu: this.menu().etag, day_open, unavailable: [...map].map(([item_id, why]) => ({ item_id, why })), ...(timed && day_open ? { minutes: this.times } : {}) };
     const same = this.availability !== null && JSON.stringify({ ...JSON.parse(this.availability.json), version: undefined }) === JSON.stringify(body);
     if (same) return this.availability!;
     const version = (this.availability?.version ?? 0) + 1;
@@ -902,10 +914,21 @@ export class GuestService {
   /** B-13: a photo put into the folder is on the phones within a minute */
   async scanPhotos(): Promise<void> {
     this.photosAt = this.now;
-    if (!(await this.photos.scan())) return;
-    this.menuCache = null;
-    this.stale = true;
+    if (this.scanning) return; // the first look at a full menu may take longer than a minute
+    this.scanning = true;
+    try {
+      if (!(await this.photos.scan(this.settings().media.filter((m) => m.kind === 'photo'), this.now))) return;
+      this.menuCache = null;
+      this.stale = true;
+    } catch (err) {
+      this.log.error({ err }, 'guest door: photos could not be read');
+    } finally {
+      this.scanning = false;
+    }
   }
+  /** P-2: read at most every 30 seconds, and only while a phone looks */
+  private times: Record<string, number> = {};
+  private timesAt = -Infinity;
   private availabilityMinute = -1;
   private pushed = 0;
   private pushedSettings: string | null = null;

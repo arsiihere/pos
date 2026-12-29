@@ -2,7 +2,7 @@
 
 Method: `docs/plans/02q-loop.md`. The lead writes this file until `READY FOR QA`; the fixer adds the kit's state with every push until `READY FOR MERGE`.
 
-**State: READY FOR MERGE. Phase 5.** Tested commit `fe07b073ddb3`, QA CLEAN 30 Dec 2026, 03:02; no decision open. Before that: Phases 1 to 4 are DONE (Phase 4: QA CLEAN at `282884e01a76`, reviewed by the lead, 29 Dec 2026). Phase 5 is merged into this branch. From now only the fixer pushes code here, until `READY FOR MERGE`. Both prompt files are new: read them again.
+**State: READY FOR QA. Phase 6.** Phases 1 to 5 are DONE (Phase 5: QA CLEAN at `fe07b073ddb3`, reviewed by the lead, 30 Dec 2026). Phase 6 is merged into this branch. From now only the fixer pushes code here, until `READY FOR MERGE`. Both prompt files are new: read them again.
 
 | Phase | State |
 |---|---|
@@ -10,11 +10,11 @@ Method: `docs/plans/02q-loop.md`. The lead writes this file until `READY FOR QA`
 | 2. Scan and choose | DONE, 29 Dec 2026. Its full CI comes with the PR into `main`, when the owner says so |
 | 3. To the kitchen | DONE, 29 Dec 2026. Its full CI comes with the PR into `main`, when the owner says so |
 | 4. Bill and calls | DONE, 29 Dec 2026. Its full CI comes with the PR into `main`, when the owner says so |
-| 5. The look | built, in QA |
+| 5. The look | DONE, 30 Dec 2026. Its full CI comes with the PR into `main`, when the owner says so |
 | Load, isolation, trial | – |
-| 6. Design C and comforts | built, waits for its QA (`qr/02q-phase-6`) |
-| 7. Suggestions | built, waits for its QA (`qr/02q-phase-7`) |
-| 8. PDF, report | built, waits for its QA (`qr/02q-phase-8`) |
+| 6. Design C and comforts | built, in QA |
+| 7. Suggestions | in QA on line B (`qr/02q-line-b`) |
+| 8. PDF, report | after Phase 7, on line B |
 
 ## Phase 5, the fixer
 
@@ -87,6 +87,15 @@ Method: `docs/plans/02q-loop.md`. The lead writes this file until `READY FOR QA`
 **The server, as you asked** (30 Dec, 01:24, at most 2 workers from now on, also in the kit's build; `pos-heavy` is used as soon as it is there). At rest: 15,987 MB, 3,411 used, 12,576 available, swap 3,005 of 6,143 used; `/` 61 GB, 27 free; load 1.70, 3.88, 4.52. During a typecheck: 5,760 used, 10,227 available; load 3.22, 3.96, 4.51.
 
 **QA's remarks, not repaired:** the popup does not show the note for the kitchen, the cart does; "Our table" keeps "1 kg" after 1.25 kg is weighed (the bill is right); when the bill switch changes, "Your bill from" goes and the open menu moves up; a table with an open bill keeps its old rates while its menu notice says today's; Back to the menu from Our order starts at the top; in Urdu a cut English description has its dots at the wrong end; the phone's dark mode was not seen. a new round from the staff pushes the call buttons of "Our table" down; the tap on an old bill that the hub shows no longer only takes the button away, without a word; "called at" beside a call pushes the next call away. Two old bills of one table have the same words on their buttons. Needs you on the tablet: a long table name squeezes the text. QA's last round on `e0826a30e1f0` is through: 1, 4, 6, 8, 12, 14, 17, 18 OK; P5-37 and P5-39 are closed at `6eb2234db6f2` (scenario 5 OK), so **only your word on P5-38 is missing.** **QA says QA CLEAN only when P5-38 is repaired or you say that it is not for this phase.**
+
+## From the lead, 30 Dec 2026, 03:20: Phase 5 is done, Phase 6 begins
+
+1. **Phase 5: reviewed and DONE.** Read by the lead: the whole difference from `e6497b808`; no test skipped, taken out or loosened. Good work, both of you.
+2. **Phase 6 is in this branch**, with every repair of Phase 5. Cloud migration `0042_menu_media`, the cloud before the hub. New prompts for both.
+3. **P1-38** was repaired in 03b LF-1. **P1-15 and P1-24** are repaired by the lead on `fix/02q-old-faults`; not here, do not test them.
+4. **P5-40** (the kitchen's buttons on an upright tablet): Later, right.
+5. Heavy jobs through `pos-heavy`; at most 2 workers by vitest's option.
+6. Phases 7 and 8 are line B's. A fault you meet there: one line, no digging.
 
 ## From the lead, 30 Dec 2026, 03:10: build 7
 

@@ -1,7 +1,7 @@
 import { readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { createRequire } from 'node:module';
-import { SLIP_PICTURE_WIDTH, slipSvg, type Doc, type MeasureUrdu } from '@pos/domain';
+import { noteSvg, SLIP_PICTURE_WIDTH, slipSvg, type Doc, type MeasureUrdu } from '@pos/domain';
 import { appPath } from '../lib/app-path.js';
 import { qrModules } from '../lib/qr.js';
 
@@ -32,9 +32,9 @@ function engine(): { Resvg: ResvgCtor; fonts: string[] } {
 }
 
 /** IM-4: the SVG drawn 576 wide; a pixel at least half dark (alpha over white) is a black dot. */
-export function renderPicture(svg: string): { width: number; height: number; bits: Uint8Array } {
+export function renderPicture(svg: string, dots: number = SLIP_PICTURE_WIDTH): { width: number; height: number; bits: Uint8Array } {
   const { Resvg, fonts } = engine();
-  const img = new Resvg(svg, { fitTo: { mode: 'width', value: SLIP_PICTURE_WIDTH }, font: { fontFiles: fonts, loadSystemFonts: false, defaultFontFamily: 'Figtree' }, background: '#ffffff' }).render();
+  const img = new Resvg(svg, { fitTo: { mode: 'width', value: dots }, font: { fontFiles: fonts, loadSystemFonts: false, defaultFontFamily: 'Figtree' }, background: '#ffffff' }).render();
   const { width, height, pixels } = img;
   const rowBytes = width / 8;
   const bits = new Uint8Array(rowBytes * height);
@@ -84,4 +84,9 @@ export const measureUrdu: MeasureUrdu = (word, size) => {
 export function pictureBytes(doc: Doc): Buffer {
   const { svg } = slipSvg(doc, qrModules, measureUrdu);
   return rasterBands(renderPicture(svg));
+}
+
+/** ⚠️ 03c v1.0.43 NP-1: a note's line, 576 dots on 80 mm paper and 384 on 58 mm. */
+export function noteBytes(text: string, width_cols: 32 | 48): Buffer {
+  return rasterBands(renderPicture(noteSvg(text, width_cols, measureUrdu), width_cols === 48 ? SLIP_PICTURE_WIDTH : 384));
 }
