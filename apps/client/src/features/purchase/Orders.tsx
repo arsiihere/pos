@@ -1,5 +1,5 @@
 import type { PurchaseOrderResponse, PurchaseOrderWire } from '@pos/events';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { newUlid } from '../../app/ulid';
 import { t } from '../../i18n';
 import { Field, FormDialog, ItemPicker, Page, SendButton, StateLine } from '../inventory/parts';
@@ -104,6 +104,15 @@ export function OrdersPage({ onBack, onOrder }: { onBack: () => void; onOrder: (
   const list = by[tab];
   const shown = list.find((o) => o.order_id === picked) ?? (picked === null ? list[0] : undefined);
   const [key, setKey] = useState(0);
+  const onOne = picked !== null && phone;
+  // phone: an order opens at its top, and the list comes back where one was
+  const left = useRef<string | null>(null);
+  useEffect(() => {
+    if (!phone) return;
+    if (picked !== null) document.querySelector('.og-orders')?.closest('main')?.scrollIntoView?.({ block: 'start' });
+    else if (left.current !== null) document.querySelector(`[data-order="${left.current}"]`)?.scrollIntoView?.({ block: 'center' });
+    left.current = shown === undefined || picked === null ? null : String(shown.order_no);
+  }, [picked]);
   const refresh = () => {
     setKey((n) => n + 1);
     void again();
@@ -132,7 +141,7 @@ export function OrdersPage({ onBack, onOrder }: { onBack: () => void; onOrder: (
       />
     );
   return (
-    <Page key="orders" title={po('orders')} onBack={picked !== null && phone ? () => setPicked(null) : onBack} right={<button type="button" className="kh-new" onClick={onOrder}>+ {po('back')}</button>}>
+    <Page key="orders" title={po('orders')} {...(onOne && { backLabel: po('orders') })} onBack={onOne ? () => setPicked(null) : onBack} right={<button type="button" className="kh-new" onClick={onOrder}>+ {po('back')}</button>}>
       <div className={`kh og-pg og-orders${picked === null ? '' : ' has-one'}`}>
         <div className="og-tabs" role="tablist">
           {(['way', 'late', 'done'] as const).map((k) => (
@@ -184,41 +193,49 @@ function Detail({ row, listToday, onPaper, onChange, onDone }: { row: PurchaseOr
   const data: PurchaseOrderResponse | null = read.k === 'ready' ? read.data : null;
   const o = data?.order ?? row;
   const time = (ms: number): string => when(ms, clock.utcOffsetMs, today);
-  const told = o.state !== 'waiting';
   const today = data?.today ?? listToday;
-  // the first line says who told the supplier first; a later version stands under it
-  const first = data?.versions.find((v) => !told || !v.waits) ?? { at: o.first_sent_at ?? o.sent_at, by: o.sent_by, by_name: o.by_name };
-  const name = first.by_name === null ? po('somebody') : named(first.by_name);
+  // declined or closed while it waited: the supplier never heard of it
+  const told = o.first_sent_at !== null && o.state !== 'waiting';
+  const versions = data?.versions ?? [];
+  // who wrote one that had to wait, then who told the supplier first; a later version stands under them
+  const wrote = versions[0]?.waits === true ? versions[0] : told ? null : { at: o.sent_at, by_name: o.by_name };
+  const first = !told ? null : (versions.find((v) => !v.waits) ?? { at: o.first_sent_at ?? o.sent_at, by: o.sent_by, by_name: o.by_name });
+  // approved as it was written is no change
+  const same = (a: (typeof versions)[number], b: (typeof versions)[number]) => a.waits && !b.waits && JSON.stringify(a.lines.map((l) => [l.stock_item_id, l.qty, l.rate_minor])) === JSON.stringify(b.lines.map((l) => [l.stock_item_id, l.qty, l.rate_minor]));
+  const before = versions.slice(0, -1).filter((v, i) => !same(v, versions[i + 1]!)).reverse();
+  const who = (x: string | null): string => (x === null ? po('somebody') : named(x));
   const rest = openLines(o);
   const self: Named = { order_no: o.order_no, supplier: o.supplier_name ?? '' };
   const may = permissions.allowed('order-stock');
   const mayClose = may || permissions.allowed('receive-stock');
   const saved = () => (setAsk(null), void again(), onDone());
-  const approve = data !== null && !told && data.may_approve;
+  const approve = data !== null && o.state === 'waiting' && data.may_approve;
   return (
     <section className="kh-card og-one" data-order-page={o.order_no}>
       <h2>
         {po('number', { no: num(o.order_no) })} · <bdi>{o.supplier_name}</bdi>
       </h2>
       <p className="kh-sub">
-        {told ? po(`sent.${first.by}`, { name, time: time(first.at) }) : po('written_by', { name, time: time(first.at) })}
-        {o.version > 1 && (
+        {wrote !== null && po('written_by', { name: who(wrote.by_name), time: time(wrote.at) })}
+        {wrote !== null && first !== null && <br />}
+        {first !== null && po(`sent.${first.by}`, { name: who(first.by_name), time: time(first.at) })}
+        {before.length > 0 && (
           <>
             <br />
-            {first.at !== o.sent_at && `${po('changed_at', { time: time(o.sent_at) })} `}
+            {po('changed_at', { time: time(o.sent_at) })}{' '}
             <button type="button" className="inv-link" aria-expanded={earlier} onClick={() => setEarlier((x) => !x)}>
               {po(earlier ? 'hide_earlier' : 'see_earlier')}
             </button>
           </>
         )}
       </p>
-      {earlier && data !== null && data.versions.slice(0, -1).reverse().map((v) => (
+      {earlier && before.map((v) => (
         <div key={v.version} className="og-old">
           <b>{po('earlier', { time: time(v.at) })}</b>
           <LinesTable lines={v.lines.map((l) => ({ ...l, pack_qty: null }))} />
         </div>
       ))}
-      {!told && <p className="kh-wrn">{po('waiting')}</p>}
+      {o.state === 'waiting' && <p className="kh-wrn">{po('waiting')}</p>}
       {o.late && <p className="kh-red">{po('late')}</p>}
       <p>
         {po('needed_on')}: <b>{longDay(o.due_date)}</b>

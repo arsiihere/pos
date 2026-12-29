@@ -188,7 +188,7 @@ test('[QA P8A-07, P8A-10] a long list: the order tapped low in it stands in view
   kit.hub.deps.writer.run((tx) =>
     tx.append(
       Array.from({ length: 14 }, (_, i) => ({
-        stream_type: 'purchase' as const, stream_id: `LONG${i}`, event_type: 'PurchaseOrderSent', schema_version: 1, occurred_at: Date.now(), actor_id: 'S_MGR', device_id: 'D1',
+        stream_type: 'purchase' as const, stream_id: `LONG${i}`, event_type: 'PurchaseOrderSent', schema_version: 1, occurred_at: kit.hub.clock.branchNow(), actor_id: 'S_MGR', device_id: 'D1',
         payload: { order_id: `LONG${i}`, order_no: 50 + i, version: 1, supplier_id: 'KT', due_date: today, lines: [{ order_line_id: `LONG${i}-1`, stock_item_id: SX.rice, name: 'Rice', stock_unit: 'g', proposed_qty: null, qty: 1_000 }], by: 'copy', waits: false },
       })) as never,
     ),

@@ -20,7 +20,9 @@ beforeEach(() => {
   localStorage.clear();
   hub = { needs: needs(), open: [], done: [], page: {}, answers: {}, sent: [] };
 });
+let small = false;
 afterEach(() => {
+  small = false;
   m.unmount();
   setLanguage('en');
   vi.restoreAllMocks();
@@ -59,7 +61,7 @@ function shell(perms: string[]): Shell {
       return hub.answers[name]?.shift() ?? ok(name === 'SendPurchaseOrder' ? { order_id: 'X', order_no: 41, version: 1, waits: false } : {});
     },
   };
-  return { ...shellFor(Object.fromEntries(perms.map((p) => [p, ALLOW]))), api, live: { subscribe: () => () => {} } } as unknown as Shell;
+  return { ...shellFor(Object.fromEntries(perms.map((p) => [p, ALLOW]))), api, phone: small, live: { subscribe: () => () => {} } } as unknown as Shell;
 }
 async function open(start: 'order' | 'orders' = 'order', perms = ['order-stock', 'receive-stock']) {
   m.render(
@@ -419,6 +421,48 @@ describe('the orders (picture 52)', () => {
       expect(say('.dlg'), b).toContain('Order 41 · Karim Traders');
       await tap('Cancel', '.dlg');
     }
+  });
+  it('[QA P8A-12, P8A-14] who wrote one that waited stays; approved as it was is no change; declined was never sent', async () => {
+    const v = (version: number, more: object) => ({ ...orderPage(order(42)).versions[0]!, version, ...more });
+    const wrote = v(1, { waits: true, by_name: 'Bilal', by: 'copy', at: Date.UTC(2026, 11, 28, 7, 6) });
+    const told = v(2, { by_name: 'Arif', by: 'phone', at: Date.UTC(2026, 11, 28, 8, 25) });
+    const show = async (o: Partial<Parameters<typeof order>[1]>, versions: unknown[]) => {
+      const p = orderPage(order(42, o), { versions: versions as never });
+      hub.open = [p.order];
+      hub.page = { O42: p };
+      m.unmount();
+      m = mount();
+      await open('orders');
+      return say('[data-order-page="42"]');
+    };
+    const now = { version: 2, by_name: 'Arif', sent_by: 'phone' as const, sent_at: told.at, first_sent_at: told.at };
+    const approved = await show(now, [wrote, told]);
+    expect(approved).toContain('Written by Bilal, 12:06 PMTold by Arif, 1:25 PM, by phone');
+    expect(approved).not.toMatch(/Changed|earlier/);
+    // approved with another number: what was written can be seen
+    const other = await show(now, [wrote, { ...told, lines: [{ ...told.lines[0]!, qty: 9_000 }] }]);
+    expect(other).toContain('Changed at 1:25 PM. See the earlier one');
+    const declined = await show({ state: 'done', by_name: 'Bilal', sent_at: wrote.at, first_sent_at: null, lines: order(42).lines.map((l) => ({ ...l, closed_reason: 'declined' as const })) }, [wrote]);
+    expect(declined).toContain('Written by Bilal, 12:06 PM');
+    expect(declined).toContain('Declined');
+    expect(declined).not.toContain('Sent by');
+  });
+  it('[QA P8A-13] phone: the way back from an order says where it goes, and the list stands at that order', async () => {
+    list();
+    small = true;
+    await open('orders');
+    expect(say('.inv-bar__back')).toBe('Inventory');
+    await click('[data-order="42"]');
+    expect(say('.inv-bar__back')).toBe('Orders');
+    const was = HTMLElement.prototype.scrollIntoView;
+    const went: Array<string | undefined> = [];
+    HTMLElement.prototype.scrollIntoView = function (this: HTMLElement) {
+      went.push(this.dataset['order']);
+    };
+    await click('.inv-bar__back');
+    HTMLElement.prototype.scrollIntoView = was;
+    expect(say('.inv-bar__back')).toBe('Inventory');
+    expect(went).toEqual(['42']);
   });
   it('[QA P8A-03] sent today, changed today: the first line keeps who told the supplier first', async () => {
     list();
