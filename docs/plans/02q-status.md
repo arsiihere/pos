@@ -28,26 +28,27 @@ Method: `docs/plans/02q-loop.md`. The lead writes this file until `READY FOR QA`
 
 **KIT READY, Phase 3, 29 Dec 2026, 12:07. Tested commit: `0629ae4ce2ff`.** The restaurant is seeded anew (migration `0054_table_qr`). New in the kit: one page with two phones, the tablet and the kitchen side by side, and actions that do one thing at once or by themselves some seconds after the next Send (a dish off, its price, the last one sold, phone ordering off, the hub stopped or without power, Stop tapped by the other phone, a phone cut); "Lose the next answer" for Send and Stop too; tax, rates, service charge and rounding through the owner's API as real new snapshots; a dish with a paid option chosen by default. "Guest opens a table" is gone. Tried by the fixer in a browser: Send on two phones and the round on the kitchen screen with "QR"; Stop from the other phone at 4.6 s; in the five seconds a dish off, a new price, the hub stopped, phone ordering off: nothing went, the lines were back, the reason was right. Decisions: none. P2-6 (05 PC-6) comes with the first push.
 
-### Phase 3 in QA: the kit's state, 29 Dec 2026, 13:50
+### Phase 3 in QA: the kit's state, 29 Dec 2026, 13:38
 
 First push of the phase. Own checks: typecheck, lint, all related tests (10,679 passed, 2 skipped), and in the browser (kiosk) `02a-map`, `02b-dine-floor`, `05-desk-qa5-money`, `05-qa7-screens` (28 passed, 3 skipped). QA's scenarios 1 - 35 and 37 have a result; no blocker. Decisions: none.
 
 | Bug | Class | What | State |
 |---|---|---|---|
-| P2-6 | A, minor | The request to take back a give-back now says so (PC-6) | **FIXED, test it** |
+| P2-6 | A, minor | The request to take back a give-back now says so (PC-6); reopened once (amount and method were missing on the banner, the PIN page and the cashier's list) | **FIXED again, test it** |
 | P3-1 | C (kit), major | The kit's page Five seconds | CLOSED |
 | P3-2 | A, minor | The desk's Cash / Card buttons name today's tax rate | LATER (`main`'s) |
 | P3-3 | A, minor | The desk does not say that an order is on its way | LATER (Phase 4, task 13a) |
-| P3-4 | A, minor | "800.4" on the phone | **FIXED, test it** |
-| P3-5 | A, minor | Paid or ordering off: what was ordered could not be read, an empty half bar | **FIXED, test it** |
-| P3-6 | A, minor | "QR order did not go" did not say what | **FIXED, test it** |
-| P3-7 | A, major | The cart did not say "Only 3 left", the total was silently smaller | **FIXED, test it** |
-| P3-8 | A, minor | The card "QR order" had no number of items and no allergy | **FIXED, test it** |
-| P3-9 | A, minor | Needs you: a late table of nobody in two rows | OPEN, next push |
-| P3-10 | C (kit), minor | Slips showed no picture of the bill | **FIXED, test it** |
-| P3-11 | A, major | + adds a paid extra that is preselected (PR-7: never) | OPEN, next push |
-| P3-12 | A, minor | Stop without a connection: white on yellow | OPEN, next push |
+| P3-4 | A, minor | "800.4" on the phone | CLOSED by QA on `25ba4162bb64` |
+| P3-5 | A, minor | Paid or ordering off: what was ordered could not be read, an empty half bar | CLOSED by QA on `25ba4162bb64` |
+| P3-6 | A, minor | "QR order did not go" did not say what | CLOSED by QA on `25ba4162bb64` |
+| P3-7 | A, major | The cart did not say "Only 3 left", the total was silently smaller | CLOSED by QA on `25ba4162bb64` |
+| P3-8 | A, minor | The card "QR order" had no number of items and no allergy | CLOSED by QA on `25ba4162bb64` |
+| P3-9 | A, minor | Needs you: a late table of nobody in two rows | **FIXED, test it** |
+| P3-10 | C (kit), minor | Slips showed no picture of the bill | CLOSED by QA on `25ba4162bb64` |
+| P3-11 | A, major | + adds a paid extra that is preselected (PR-7: never) | **FIXED, test it** |
+| P3-12 | A, minor | Stop without a connection: white on yellow | **FIXED, test it** |
 
+Second push, 14:12: P2-6 (the rest), P3-9, P3-11, P3-12. Own checks: typecheck, lint, related tests (3,872 passed), in the browser `02a-map`, `02b-dine-floor`, `05-desk-qa5-money` (10 passed, 3 skipped).
 
 **KIT READY, Phase 2, 29 Dec 2026, 08:11. Tested commit: `c53f5c72b893`.** Decisions: none yet. New in the kit: six guest phones (each its own address at the door), the page Cards, `table_qr` added to the snapshot on its way into the hub, the clock that moves while hub and cloud run. Tried by the fixer in a browser: scan, name, "Are you together?", one cart on two phones, a cut phone and its return, a lost answer counted once, a wrong and a replaced card, phone ordering off and on, the end by time after 30 minutes, hub stop and start, "Same guests?" on the tablet. 
 **Phase 2, round 1, 29 Dec 2026, 08:15 to 09:09, on `c53f5c72b893`:** scenarios 1 to 21 and 15 of QA's own (22 to 36). No blocker. Decisions: none. Bugs:
