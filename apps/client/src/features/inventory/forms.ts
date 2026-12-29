@@ -1,7 +1,7 @@
 import type { InventoryDayResponse, InventoryReplacement, PriceReceiptRequest, ReceiptWire, ReceiveGoodsRequest, RecordWasteRequest } from '@pos/events';
 import { t, type MessageKey } from '../../i18n';
 import { parseRupees } from '../owner/money';
-import { amountOf, billView, goodOf, isOut, rupees, type BillItem, type Goods } from './bill';
+import { amountOf, billView, goodOf, isOut, moreBad, rupees, type BillItem, type Goods } from './bill';
 import type { Line, MoveForm, OpenForm, PriceForm, ReceiveForm, Settle, UndoForm } from './draft';
 import { unwritten } from './order-goods';
 import type { PickItem } from './parts';
@@ -74,7 +74,7 @@ export function valueAt(f: OpenForm | null, at: string): string | null {
   if (l === undefined) return null;
   // QA P5-14: a quantity is read with its unit, an amount and a rate with both; "Did not come" answers it too (QA P8B-17)
   const qty = `${l.qty} ${l.unit}`;
-  return `${l.stock_item_id} ${box === 'search' ? (l.search ?? '') : box === 'price' || box === 'rate' ? `${l.price} ${l.rate ?? ''} ${qty}` : box === 'pieces' ? l.pieces : l.absent === true ? 'absent' : qty}`;
+  return `${l.stock_item_id} ${box === 'search' ? (l.search ?? '') : box === 'price' || box === 'rate' ? `${l.price} ${l.rate ?? ''} ${qty}` : box === 'pieces' ? l.pieces : l.absent === true ? 'absent' : `${qty} ${l.bad?.qty ?? ''}`}`;
 }
 
 /** S3 lines from the form, as typed; `receive` = with pieces and amounts */
@@ -95,6 +95,7 @@ export function buildLines(lines: readonly Line[], items: readonly FormItem[], r
       // ⚠️ 15 v0.3 O-26: the bad is a number of the same unit, and never more than what came
       const b = readQty(l.bad.qty, of, l.unit);
       if (!b.ok) return bad('qty', b.why);
+      if (moreBad(l)) return bad('qty', 'po.bad.more_than');
     }
     const line: ReceiveGoodsRequest['lines'][number] = { stock_item_id: l.stock_item_id, unit_name: l.unit, ...(l.bad === undefined ? read.q : goodOf(l)!) };
     if (receive && of !== undefined) {

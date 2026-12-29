@@ -934,6 +934,7 @@ export const en = {
   'po.bad.new_day': 'A new day',
   'po.bad.close': 'Close the order',
   'po.bad.too_much': 'More bad than came.',
+  'po.bad.more_than': '{name}: more bad than came.',
   'po.bad.line': '{qty} bad, sent back',
   'po.bad.reduce': '{qty} was sent back at the door. The amount is already without it.',
   'po.bad.reduce_paid': '{qty} was sent back at the door. They charged for it: it is still in the amount.',

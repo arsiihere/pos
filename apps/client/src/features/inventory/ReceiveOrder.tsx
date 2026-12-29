@@ -8,7 +8,7 @@ import { CloseDialog, MoveDialog, openLines, REASONS } from '../purchase/Orders'
 import { amount, comingDays, countUnit, joined, longDay, named, num, perUnit, po, rs } from '../purchase/words';
 import { useSupplierRead } from '../suppliers/api';
 import { Choice } from '../suppliers/forms';
-import { isOut, rupees } from './bill';
+import { isOut, moreBad, rupees } from './bill';
 import type { Line, OrderRest, ReceiveForm } from './draft';
 import { BadDialog, useTookMoney } from './BadGoods';
 import { Bold } from './EntryCard';
@@ -135,9 +135,10 @@ export function ReceiveOrder({ goods, items: plain, bad, day, filled, busy, runn
   /** its tap says that the boxes are left */
   const written = (f: ReceiveForm): ReceiveForm => ({ ...f, lines: f.lines.map((l) => (of(l.stock_item_id) !== undefined && l.seen !== true && l.absent !== true && item(l.stock_item_id) !== undefined && readQty(l.qty, item(l.stock_item_id)!, l.unit).ok ? { ...l, seen: true as const } : l)) });
   const check = (): boolean => {
-    const at = unwritten(goods);
+    const empty = unwritten(goods);
+    const at = empty >= 0 ? empty : goods.lines.findIndex(moreBad);
     if (at < 0) return true;
-    onRefuse({ error: po('recv.empty', { name: named(item(goods.lines[at]!.stock_item_id)?.name ?? '') }), at: `qty.${at}` });
+    onRefuse({ error: po(empty >= 0 ? 'recv.empty' : 'bad.more_than', { name: named(item(goods.lines[at]!.stock_item_id)?.name ?? '') }), at: `qty.${at}` });
     return false;
   };
   const noBill = (f: ReceiveForm): ReceiveForm => ({ ...f, billing: undefined, total: undefined, rounded: undefined, settle: undefined, paid_note: undefined, lines: f.lines.map((l) => ({ ...l, price: '', rate: undefined })) });

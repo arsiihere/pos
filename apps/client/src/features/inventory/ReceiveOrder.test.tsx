@@ -366,6 +366,27 @@ describe('15 O-26, O-27: bad goods', () => {
     setValue(field('bad-back'), back);
     await settle();
   };
+  it('[QA P8B-22] the weight goes under what was bad: refused at its line, not "all of it was bad"', async () => {
+    const hub = hubOf();
+    await render(hub.api, { open: [mine(41, { lines: [line(41, 'CH', 'Chicken', 4, 170_000)] })] });
+    await itCame();
+    await bad('0.5', '0.5');
+    await tap($('[data-bad-done]'));
+    expect($('[data-nothing]')).not.toBeNull();
+    await write('qty.0', '0.3');
+    expect($('[data-nothing]')).toBeNull();
+    for (const name of ['Save, bill later', 'Write the bill now']) {
+      await press(name);
+      expect(said()).toContain('Chicken: more bad than came.');
+      expect($('.og-box.is-bad input')!.getAttribute('name')).toBe('qty.0');
+      expect($('[data-bill-card]')).toBeNull();
+    }
+    expect(sent(hub)).toHaveLength(0);
+    await write('qty.0', '2');
+    expect(said()).not.toContain('more bad than came');
+    await press('Save, bill later');
+    expect(sent(hub)[0]).toMatchObject({ lines: [{ qty_num: 15, qty_den: 10 }], refused: [{ qty_num: 5, qty_den: 10 }] });
+  });
   it('only the good goes into the stock, and the bad is sent beside it', async () => {
     const hub = hubOf();
     await render(hub.api, { open: [mine(41, { lines: [line(41, 'CH', 'Chicken', 4, 170_000)] })] });

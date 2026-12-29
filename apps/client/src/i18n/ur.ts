@@ -1237,6 +1237,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'po.bad.new_day': 'نیا دن',
   'po.bad.close': 'آرڈر بند کریں',
   'po.bad.too_much': 'خراب مال آئے ہوئے سے زیادہ ہے۔',
+  'po.bad.more_than': '{name}: خراب مال آئے ہوئے سے زیادہ ہے۔',
   'po.bad.line': '{qty} خراب، واپس کیا',
   'po.bad.reduce': '{qty} دروازے پر ہی واپس ہو گیا تھا۔ رقم میں یہ شامل نہیں۔',
   'po.bad.reduce_paid': '{qty} دروازے پر ہی واپس ہو گیا تھا۔ اس کے پیسے لیے گئے: یہ رقم میں شامل ہے۔',

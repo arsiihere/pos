@@ -36,8 +36,13 @@ export function goodOf(l: Line): Fraction | null {
   const qty_num = came.qty_num * (qty_den / came.qty_den) - bad.qty_num * (qty_den / bad.qty_den);
   return qty_num > 0 ? { qty_num, qty_den } : null;
 }
+/** the weight was made smaller than what was bad of it (QA P8B-22): no delivery until one of them is put right */
+export function moreBad(l: Line): boolean {
+  const [came, bad] = [parseQty(l.qty), l.bad === undefined ? null : parseQty(l.bad.qty)];
+  return l.absent !== true && came !== null && bad !== null && bad.qty_num * came.qty_den > came.qty_num * bad.qty_den;
+}
 /** nothing of this row goes into the stock: it did not come, or all of it was bad */
-export const isOut = (l: Line): boolean => l.absent === true || (l.bad !== undefined && parseQty(l.qty) !== null && parseQty(l.bad.qty) !== null && goodOf(l) === null);
+export const isOut = (l: Line): boolean => l.absent === true || (l.bad !== undefined && parseQty(l.qty) !== null && parseQty(l.bad.qty) !== null && goodOf(l) === null && !moreBad(l));
 
 const stockText = (qty: number, unit: { num: string; den: string }): string | null => {
   const [num, den] = [BigInt(qty) * BigInt(unit.den), BigInt(unit.num)];
