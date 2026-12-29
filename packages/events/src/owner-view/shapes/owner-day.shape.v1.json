@@ -2349,6 +2349,164 @@
         "items"
       ],
       "additionalProperties": false
+    },
+    "shortage": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "closed_at": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            },
+            "items": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "limits": {
+              "type": "object",
+              "properties": {
+                "pct_bp": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "value_minor": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                }
+              },
+              "required": [
+                "pct_bp",
+                "value_minor"
+              ],
+              "additionalProperties": false
+            },
+            "value_minor": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "count": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "at_least": {
+              "type": "boolean",
+              "const": true
+            },
+            "top": {
+              "maxItems": 5,
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "stock_item_id": {
+                    "type": "string",
+                    "pattern": "^[0-9A-Za-z_-]{1,64}$"
+                  },
+                  "qty": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "stock_unit": {
+                    "type": "string",
+                    "enum": [
+                      "g",
+                      "ml",
+                      "piece"
+                    ]
+                  },
+                  "value_minor": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "at_least": {
+                    "type": "boolean",
+                    "const": true
+                  },
+                  "unpriced": {
+                    "type": "boolean",
+                    "const": true
+                  },
+                  "maybe_left_out": {
+                    "type": "boolean",
+                    "const": true
+                  }
+                },
+                "required": [
+                  "stock_item_id",
+                  "qty",
+                  "stock_unit",
+                  "value_minor"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "unreliable": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "stock_item_id": {
+                    "type": "string",
+                    "pattern": "^[0-9A-Za-z_-]{1,64}$"
+                  },
+                  "reason": {
+                    "type": "string",
+                    "enum": [
+                      "baseline",
+                      "coverage",
+                      "estimated",
+                      "no_cost",
+                      "cooked_excluded",
+                      "cooked_partial",
+                      "usage_partial",
+                      "moves_after_count",
+                      "sales_after_count",
+                      "link_changed",
+                      "late_count",
+                      "opening_estimated",
+                      "opening_used_after",
+                      "opening_incomplete"
+                    ]
+                  }
+                },
+                "required": [
+                  "stock_item_id",
+                  "reason"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "under": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            }
+          },
+          "required": [
+            "closed_at",
+            "items",
+            "limits",
+            "value_minor",
+            "count",
+            "top",
+            "unreliable",
+            "under"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "null"
+        }
+      ]
     }
   },
   "required": [
