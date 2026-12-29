@@ -761,8 +761,11 @@ describe('[03c v1.0.24 PQ2] dine-in QA round 2', () => {
       expect(text.some((l) => l.startsWith('NOTE:'))).toBe(false);
     }
     const doc = renderJob(ctx(48, offsetFor(t.fired_at), exited), kitchen(t.ticket_id))!;
-    expect(doc.blocks).toContainEqual({ text: URDU, bold: true });
-    expect(doc.blocks).toContainEqual({ text: `- ${URDU}`, bold: true });
+    // ⚠️ 03c v1.0.43 NP-1: each Urdu note is a picture that has these bold lines in its place
+    expect(doc.blocks).toContainEqual({ picture: 'جلدی 🙏', instead: [{ text: URDU, bold: true }] });
+    expect(doc.blocks).toContainEqual({ picture: 'kam namak 🌶️ نمک کم', instead: [{ text: '- NOTE: kam namak', bold: true }, { text: `- ${URDU}`, bold: true }] });
+    expect(doc.blocks).toContainEqual({ picture: 'نمک کم', instead: [{ text: `- ${URDU}`, bold: true }] });
+    expect(doc.blocks, 'a dish’s name keeps the line').toContainEqual({ text: `- ${URDU}`, bold: true });
   });
 
   it('[03c v1.0.24 PQ2-2] a line pulled in parts prints "1 x NAAN (1 of 2)" then "(2 of 2)"; the whole group on one ticket prints once, full quantity, no part label', async () => {

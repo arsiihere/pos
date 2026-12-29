@@ -180,7 +180,8 @@ class Canvas {
 export function noteSvg(text: string, cols: 32 | 48, measureUrdu: MeasureUrdu): string {
   const c = new Canvas(measureUrdu);
   c.y = 14; // the strokes above the first line
-  c.urdu(text, cols === 48 ? 38 : 54, 'left', '#000', true);
+  // no font on the hub has the little pictures of a phone
+  c.urdu(text.replace(/[\p{Extended_Pictographic}\p{Emoji_Modifier}\uFE0F\u200D]/gu, ' '), cols === 48 ? 38 : 54, 'left', '#000', true);
   c.y += 4;
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${SLIP_PICTURE_WIDTH}" height="${c.y}" viewBox="0 0 ${SLIP_PICTURE_WIDTH} ${c.y}">${c.parts.join('')}</svg>`;
 }

@@ -43,6 +43,8 @@ describe('03c v1.0.43 NP-1', () => {
     expect(rows(`${URDU} ${URDU} ${URDU} ${URDU}`)).toBeGreaterThan(rows(URDU));
   });
 
+  it('the little pictures of a phone leave no mark', () => expect(noteBytes(`${URDU} 🙏🏽🌶️`, 48).equals(noteBytes(URDU, 48))).toBe(true));
+
   it('pictures switched off, or one that cannot be drawn: the line "SEE SCREEN" as before, and the fault is told', () => {
     const off = encodeDoc(ticket(48), 48, { notePictures: false });
     expect(bands(off)).toEqual([]);
