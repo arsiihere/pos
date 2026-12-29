@@ -666,6 +666,8 @@ describe('02q §3.7 M-4, §3.11: our table', () => {
     const text = dom.text();
     expect(text).toMatch(/2 ×.*Naan.*80/);
     expect(text).toMatch(/1\.25 kg.*Mutton.*2,320/);
+    // P4-2: a left-to-right box of its own turns "1 ×" round on an Urdu phone; the page's direction puts it right
+    expect([...dom.container.querySelectorAll('.gq__bill h3 [dir]')].map((e) => e.textContent)).toEqual(['1.25 kg']);
     expect(text).toMatch(/Fish.*priced after weighing/);
     expect(text).toMatch(/Cash.*Rs 2,784.*Card.*Rs 2,520/);
     const card = [...dom.container.querySelectorAll<HTMLButtonElement>('.gq__modes button')].find((b) => b.textContent!.includes('Card'))!;
