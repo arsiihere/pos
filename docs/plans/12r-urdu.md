@@ -10,12 +10,12 @@ Spec: `docs/specs/12r_Rider_App_Spec_v0.10.md` RA-8. State 2026-12-30: everythin
 
 | # | Text | Why |
 |---|---|---|
-| 1 | "Lock the phone and keep it on you": فون بند کر کے اپنے پاس رکھیں | **Wrong meaning.** It can be read as "switch the phone off"; then no trip arrives. Proposal: اسکرین لاک کر کے فون اپنے پاس رکھیں |
-| 2 | "The number that is on the counter screen under Devices" (both languages) | The Devices page shows no address today. The hub address is on Admin home. Either the page shows it, or this text changes |
-| 3 | "Counter: Devices, New device" (both languages) | No button is called "New device". The counter has "Devices" (ڈیوائسیں) with "Approve"; the hub's own page is "Screens and phones" with "Approve a screen" |
-| 4 | "A trip may arrive late. Tap to fix": ٹھیک کرنے کے لیے دبائیں | The Urdu leaves out that a trip may arrive late |
-| 5 | "Yes, I am {name}. Take over": ہاں، میں {name} ہوں | The Urdu leaves out "Take over" |
-| 6 | "{name}'s rider phone" | Still English in the Urdu version (the name proposed for a new phone) |
+| 1 | "Lock the phone and keep it on you": اسکرین لاک کر کے فون اپنے پاس رکھیں | **Changed 2026-12-30.** It said فون بند کر کے, which can be read as "switch the phone off" |
+| 2 | "Type the Hub address. The manager finds it in Hub admin, under Hub checks" | **Changed.** It named the Devices page, which shows no address |
+| 3 | "Counter: Devices, Approve": کاؤنٹر: ڈیوائسیں، منظور کریں | **Changed.** No button is called "New device" |
+| 4 | "A trip may arrive late. Tap to fix": ٹرپ دیر سے آ سکتا ہے۔ ٹھیک کرنے کے لیے دبائیں | **Changed.** The first half was missing |
+| 5 | "Yes, I am {name}. Take over": ہاں، میں {name} ہوں۔ فون میں لوں گا | **Changed.** "Take over" was missing |
+| 6 | "{name}'s rider phone" | English in the Urdu version, as every proposed device name today ("{name}'s phone", "Tablet 2"). Left so |
 | 7 | Customer: گاہک on the rider's phone, کسٹمر at the counter | One word for both? |
 | 8 | Delivered: پہنچا دیا, پہنچ گیا and ڈیلیور ہوا | One word for all? |
 | 9 | A saved tap: اندراج | Does a rider understand it? |
@@ -31,11 +31,11 @@ Spec: `docs/specs/12r_Rider_App_Spec_v0.10.md` RA-8. State 2026-12-30: everythin
 | اردو | English | General |
 | Back | واپس | General |
 | Connect this phone | یہ فون جوڑیں | Connect, code |
-| Join the staff Wi-Fi first. Then type the number that is on the counter screen under Devices. | پہلے اسٹاف وائی فائی سے جڑیں۔ پھر وہ نمبر لکھیں جو کاؤنٹر کی اسکرین پر Devices میں ہے۔ | Connect, code |
-| Restaurant address | ریسٹورنٹ کا پتہ | Connect, code |
+| Join the staff Wi-Fi first. Then type the Hub address. The manager finds it in Hub admin, under Hub checks. | پہلے اسٹاف وائی فائی سے جڑیں۔ پھر Hub address لکھیں۔ مینیجر کو یہ ”ہب ایڈمن“ میں Hub checks کے نیچے ملے گا۔ | Connect, code |
+| Hub address | ہب کا پتہ (Hub address) | Connect, code |
 | Connect | جوڑیں | Connect, code |
 | Waiting for approval | منظوری کا انتظار | Connect, code |
-| Counter: Devices, New device | کاؤنٹر: Devices، New device | Connect, code |
+| Counter: Devices, Approve | کاؤنٹر: ڈیوائسیں، منظور کریں | Connect, code |
 | Show this code at the counter | یہ کوڈ کاؤنٹر پر دکھائیں | Connect, code |
 | Code | کوڈ | Connect, code |
 | The manager picks “Rider phone” and your name. This screen goes on by itself. | مینیجر ”رائیڈر کا فون“ اور آپ کا نام چنے گا۔ یہ اسکرین خود آگے بڑھے گی۔ | Connect, code |
@@ -45,7 +45,7 @@ Spec: `docs/specs/12r_Rider_App_Spec_v0.10.md` RA-8. State 2026-12-30: everythin
 | Nothing answers at this address. Check the number and the Wi-Fi. | اس پتے سے جواب نہیں آیا۔ نمبر اور وائی فائی دیکھیں۔ | Connect, code |
 | This is the guest Wi-Fi. Join the staff Wi-Fi. | یہ مہمانوں کا وائی فائی ہے۔ اسٹاف وائی فائی سے جڑیں۔ | Connect, code |
 | This is not the restaurant’s computer. Check the number. | یہ ریسٹورنٹ کا کمپیوٹر نہیں۔ نمبر دیکھیں۔ | Connect, code |
-| Use the number shown on the counter screen. | وہی نمبر لکھیں جو کاؤنٹر کی اسکرین پر ہے۔ | Connect, code |
+| Use the Hub address from Hub admin. | وہی Hub address لکھیں جو ”ہب ایڈمن“ میں ہے۔ | Connect, code |
 | The restaurant’s computer is starting. Try again in a minute. | ریسٹورنٹ کا کمپیوٹر چل رہا ہے۔ ایک منٹ بعد کوشش کریں۔ | Connect, code |
 | This is another branch. Your phone belongs to its own. | یہ دوسری برانچ ہے۔ آپ کا فون اپنی برانچ کا ہے۔ | Connect, code |
 | It was approved as another kind of screen. Ask again, as a “Rider phone”. | اسے کسی اور اسکرین کے طور پر منظور کیا گیا۔ دوبارہ کہیں: ”رائیڈر کا فون“۔ | Connect, code |
@@ -68,7 +68,7 @@ Spec: `docs/specs/12r_Rider_App_Spec_v0.10.md` RA-8. State 2026-12-30: everythin
 | Take over? | فون آپ لیں گے؟ | PIN, take over |
 | {name} is signed in on this phone | اس فون پر {name} سائن اِن ہے | PIN, take over |
 | If you go on, {name} is signed out here. His unsent taps stay saved and go when he signs in again. | آگے بڑھیں گے تو {name} یہاں سے سائن آؤٹ ہو جائے گا۔ اس کے باقی اندراج محفوظ رہیں گے اور اس کے دوبارہ سائن اِن کرنے پر جائیں گے۔ | PIN, take over |
-| Yes, I am {name}. Take over | ہاں، میں {name} ہوں | PIN, take over |
+| Yes, I am {name}. Take over | ہاں، میں {name} ہوں۔ فون میں لوں گا | PIN, take over |
 | Set up this phone | یہ فون تیار کریں | First run |
 | Once, about a minute | صرف ایک بار، تقریباً ایک منٹ | First run |
 | So a new trip always reaches you | تاکہ ہر نیا ٹرپ آپ تک پہنچے | First run |
@@ -85,12 +85,12 @@ Spec: `docs/specs/12r_Rider_App_Spec_v0.10.md` RA-8. State 2026-12-30: everythin
 | Connected to the restaurant | ریسٹورنٹ سے رابطہ ہے | No trip |
 | Not on the restaurant Wi-Fi | ریسٹورنٹ کے وائی فائی پر نہیں | No trip |
 | No trip yet | ابھی کوئی ٹرپ نہیں | No trip |
-| Lock the phone and keep it on you. It rings when a trip is saved here. | فون بند کر کے اپنے پاس رکھیں۔ ٹرپ آنے پر گھنٹی بجے گی۔ | No trip |
+| Lock the phone and keep it on you. It rings when a trip is saved here. | اسکرین لاک کر کے فون اپنے پاس رکھیں۔ ٹرپ آنے پر گھنٹی بجے گی۔ | No trip |
 | Come to the restaurant Wi-Fi to get a trip. | ٹرپ لینے کے لیے ریسٹورنٹ کے وائی فائی پر آئیں۔ | No trip |
 | Notifications are not set up | اطلاعات کی اجازت نہیں | No trip |
 | Battery is not set up | بیٹری کی اجازت نہیں | No trip |
 | Exact alarms are not set up | الارم کی اجازت نہیں | No trip |
-| A trip may arrive late. Tap to fix | ٹھیک کرنے کے لیے دبائیں | No trip |
+| A trip may arrive late. Tap to fix | ٹرپ دیر سے آ سکتا ہے۔ ٹھیک کرنے کے لیے دبائیں | No trip |
 | New app ready | نئی ایپ تیار ہے | No trip |
 | Tap to install | لگانے کے لیے دبائیں | No trip |
 | Sign out | سائن آؤٹ | No trip |

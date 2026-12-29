@@ -675,19 +675,21 @@ At sign-in on Wi-Fi `/auth/pin` answers a rider device with `relay: { url, token
 | First run: notifications, battery, exact alarms | to draw | 05b M-20's steps, one per screen; "Not done" stays visible on No trip |
 | No trip | to draw | "No trip yet. Keep this phone on the restaurant Wi-Fi." |
 | Next stop | RiderStop | by-time, token, name, items, address, landmark, note, Collect, Give back; Call; Couldn't deliver; Delivered. A paid stop shows PAID |
-| Rider's rules | to draw | DP-15, one page, en + ur |
-| How did they pay? | to draw | one button per `dues` row with its amount, and "Already paid" on an order sent again. After a non-cash choice: number and picture, both skippable |
+| Rider's rules | RiderRules | DP-15, one page, en + ur; right after his first sign-in |
+| How did they pay? | RiderPaid, RiderPaidAgain | one button per `dues` row with its amount, and "Already paid" on an order sent again. With cash as the only row and no earlier trip, Delivered opens "Did you take the cash?" at once |
+| Number and picture | RiderNumber | after a non-cash choice; both skippable |
 | What happened? | RiderWhy | five reasons; Other opens a note |
 | Stops | RiderList | stops left, "Saved on this phone", no-signal strip, Undo for 10 s |
-| Trip finished | RiderEnd | RT-4; wallet and card payments listed under it as "not cash" |
+| Trip finished | RiderEnd | RT-4; wallet and card payments listed under it as "not cash". "The counter is checking the payment" shows on one of them once another stop of its trip is settled: the hub does not tell the phone of Check later (DP-14) |
 | Counter changed this | to draw | RC-3 card |
-| Location notice, "Location off" | to draw | GT-7, GT-6 (v0.4) |
+| Location notice, "Location is off" | RiderLocNotice, RiderLocOff | GT-7 once per phone, then Android's own question; GT-6 a line on Stops that opens the setting |
+| Version | – | on Hub address and No trip; held for 1 s it opens the last crash report (classes and code lines, no texts) |
 
 Before the client batch the owner signs off the missing frames on the delivery canvas. RiderSettle's door payment row with Check later, its picture view, the "phone has not sent" line, the bag tick, "Which order is this for?", the return card's "Whose was the cash?", "Return a payment nobody recorded" "He has no cash" (today a count of 0 can never be sent) and "It was delivered after all" are drawn there too.
 
 ### 8.2 `RiderNative`
 
-`state()` and event `state` (one object: people, session, trips, queue, notices, network, version); `setHub`, `pair`, `signIn`, `signOut`, `deliver({ order_id, mode_id? | already_paid?, reference?, photo_id? })`, `cameBack({ order_id, reason, note? })`, `undo(command_id)`, `takePhoto` / `pickPhoto()` → `photo_id`, `closeNotice(id)`, `call(order_id)` (opens the dialler; no call permission), `installUpdate`; ⚠️ v0.10: `setLanguage('en' | 'ur')` (the notifications follow it) and `openSetting('notifications' | 'battery' | 'exact_alarms')`, with `permissions: { notifications, battery, exact_alarms }` (true = granted) in `state()`, for the first run. A camera capture is written down before the camera opens, so it survives the app being killed. `undo` also deletes the door payment and its picture. Number and picture are asked for before Save, so nothing is added afterwards.
+`state()` and event `state` (one object: people, session, trips, queue, notices, network, version); `setHub`, `pair`, `signIn`, `signOut`, `deliver({ order_id, mode_id? | already_paid?, reference?, photo_id? })`, `cameBack({ order_id, reason, note? })`, `undo(command_id)`, `takePhoto` / `pickPhoto({ order_id, mode_id, reference? })` → `photo_id`, null = closed without a picture, `dropPhoto(photo_id)`, `closeNotice(id)`, `call(order_id)` (opens the dialler; no call permission), `installUpdate`; ⚠️ v0.10: `setLanguage('en' | 'ur')` (the notifications follow it) and `openSetting('notifications' | 'battery' | 'exact_alarms')`, with `permissions: { notifications, battery, exact_alarms }` (true = granted) in `state()`, for the first run; `understoodRules()` (DP-15); `understoodLocation()` (GT-7; before it nothing is recorded), `openSetting('location')` (refused while the branch has it off, GT-8) and `permissions.location` (exact, and switched on); `showCrash()`. In `state()` also: `session.rules_read`; `photos: [{ photo_id, order_id, mode_id, reference?, at, ready }]` = pictures not yet on a tap; `stop.paid_by: { label, kind, amount_minor }` = what he recorded for a wallet or the card; `tracking: { on, told, recording }`; `network` is `wifi`, `relay` or `none`. A camera capture is written down before the camera opens, with the number typed so far, so both survive the app being killed. A picture not sent yet does not hold up the sign-out; it goes when he signs in again. `undo` also deletes the door payment and its picture. Number and picture are asked for before Save, so nothing is added afterwards.
 
 The screens are a separate entry in `apps/client` (`features/rider/`), copied into `apps/rider` at build. For tests and Chrome QA a browser stand-in for `RiderNative` runs the same screens against a real hub. It tests **screens and hub rules only**; the real queue, Wi-Fi and restart behaviour are proved by Gradle tests and on a phone (§10.3).
 
