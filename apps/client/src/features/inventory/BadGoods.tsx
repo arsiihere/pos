@@ -1,13 +1,13 @@
 import { useState } from 'react';
 import { t } from '../../i18n';
-import { amount, named, perUnit, po, rs } from '../purchase/words';
+import { amount, countUnit, named, perUnit, po, rs } from '../purchase/words';
 import { Choice } from '../suppliers/forms';
 import { amountOf, goodOf } from './bill';
 import type { Line } from './draft';
 import type { FormItem } from './forms';
 import { goodStock } from './order-goods';
 import { Field, FormDialog } from './parts';
-import { parseQty, readQty, unitLabel } from './qty';
+import { parseQty, readQty } from './qty';
 
 /** O-26, picture 58: how much was bad, and whether it is in the bill all the same */
 export function BadDialog({ line, item, onClose, onDone }: { line: Line; item: FormItem; onClose: () => void; onDone: (l: Line) => void }) {
@@ -42,7 +42,7 @@ export function BadDialog({ line, item, onClose, onDone }: { line: Line; item: F
     <Field label={label}>
       <span className="kh-in kh-amt" dir="ltr">
         <input name={name} inputMode="decimal" autoComplete="off" value={value} onChange={(e) => (setNo(null), set(e.target.value))} />
-        <span>{unitLabel(line.unit)}</span>
+        <span>{countUnit(line.unit)}</span>
       </span>
     </Field>
   );

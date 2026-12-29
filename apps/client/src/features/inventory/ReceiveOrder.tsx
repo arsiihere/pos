@@ -5,7 +5,7 @@ import { t } from '../../i18n';
 import { usePurchaseReads } from '../purchase/api';
 import { addDays } from '../purchase/model';
 import { CloseDialog, MoveDialog, openLines, REASONS } from '../purchase/Orders';
-import { amount, comingDays, joined, longDay, named, num, perUnit, po, rs } from '../purchase/words';
+import { amount, comingDays, countUnit, joined, longDay, named, num, perUnit, po, rs } from '../purchase/words';
 import { useSupplierRead } from '../suppliers/api';
 import { Choice } from '../suppliers/forms';
 import { isOut, rupees } from './bill';
@@ -16,7 +16,7 @@ import { type FormItem } from './forms';
 import { BillLine, BillTotal, Lines, LineMoney, Pieces } from './MoveFields';
 import { atOrderRates, differenceOf, goodStock, leftOf, offItems, orderedItems, outside, pickedOf, restDay, unwritten, withOrders, withoutOrders, withRoom, type ItemOrdered } from './order-goods';
 import { Field, FormDialog, SendButton, useCanSend } from './parts';
-import { readQty, unitLabel } from './qty';
+import { readQty } from './qty';
 
 // 15 v0.3 §8 S-8, S-9 (O-18 – O-26; pictures 56 – 58, 63, 64): Receive with the orders the goods are for. The receiver
 // writes the weight: what was ordered shows only after a number stands and its box is left (O-18a).
@@ -283,12 +283,12 @@ function OrderedRow({ i, line, of, item, bad, onChange, onBad }: { i: number; li
           >
             <input name={`qty.${i}`} aria-label={`${of.name}: ${t('inventory.f.qty')}`} aria-invalid={bad === `qty.${i}` || undefined} inputMode="decimal" autoComplete="off" value={line.qty} onChange={(e) => onChange({ ...line, qty: e.target.value })} />
             {item.units.length < 2 ? (
-              <span>{unitLabel(line.unit)}</span>
+              <span>{countUnit(line.unit)}</span>
             ) : (
               <select name={`unit.${i}`} aria-label={t('inventory.f.unit')} value={line.unit} onChange={(e) => onChange({ ...line, unit: e.target.value })}>
                 {item.units.map((u) => (
                   <option key={u.unit_name} value={u.unit_name}>
-                    {unitLabel(u.unit_name)}
+                    {countUnit(u.unit_name)}
                   </option>
                 ))}
               </select>
@@ -297,7 +297,7 @@ function OrderedRow({ i, line, of, item, bad, onChange, onBad }: { i: number; li
         )}
       </div>
       {line.absent !== true && item.track_piece_count && <Pieces i={i} line={line} bad={bad} onChange={onChange} />}
-      {line.bad !== undefined && line.absent !== true && <p className="kh-wrn">{po(line.bad.charged ? 'bad.charged' : 'bad.line', { qty: `${num(Number(line.bad.qty))} ${unitLabel(line.unit)}` })}</p>}
+      {line.bad !== undefined && line.absent !== true && <p className="kh-wrn">{po(line.bad.charged ? 'bad.charged' : 'bad.line', { qty: `${num(Number(line.bad.qty))} ${countUnit(line.unit)}` })}</p>}
       {diff !== null && diff !== 0 && (
         <p className="kh-note" role="status" data-diff={diff}>
           <b>{po(diff < 0 ? 'recv.less' : 'recv.more', { qty: amount(Math.abs(diff), of.stock_unit) })}</b>
@@ -339,7 +339,7 @@ function BillRows({ goods, items, of, bad, setLine }: { goods: ReceiveForm; item
         return (
           <div key={l.stock_item_id} className="kh og-bill__row" data-bill-item={l.stock_item_id}>
             {rows.length > 1 && <b dir="auto">{item.name}</b>}
-            <LineMoney i={i} line={l} item={item} alone={rows.length === 1} bad={bad} onChange={(n) => setLine(i, n)} />
+            <LineMoney inWords={countUnit} i={i} line={l} item={item} alone={rows.length === 1} bad={bad} onChange={(n) => setLine(i, n)} />
             {rate !== null && (l.rate ?? '') + l.price !== '' && <small className="kh-sub">{po('recv.rate', { rate: named(rupees(BigInt(rate))) })}</small>}
             {dear !== null && (
               <p className="kh-note" role="status" data-difference="">

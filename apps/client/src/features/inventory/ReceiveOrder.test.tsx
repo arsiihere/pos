@@ -198,6 +198,21 @@ describe('15 O-19, O-24: the bill and the rest', () => {
     expect(said()).toContain("Grey is the amount at the order's rate. Type the one on the bill.");
     expect(said()).not.toContain('last time');
   });
+  it('[QA P8B-03] in Urdu every unit of the page is Urdu, as in pictures 63 and 64', async () => {
+    setLanguage('ur');
+    await render(hubOf().api);
+    await itCame();
+    await write('qty.0', '11');
+    const boxes = () => [...document.querySelectorAll('.og-box, .kh-amt')].map((x) => plain(x.textContent));
+    expect(boxes().length).toBeGreaterThan(0);
+    for (const x of boxes()) expect(x).not.toMatch(/[a-z]/i);
+    expect(boxes()[0]).toContain('کلو');
+    await tap($('[data-bill-now]'));
+    expect(plain($('[data-bill-item="CH"]')!.textContent)).toContain('کلو');
+    expect(plain($('[data-bill-item="CH"]')!.textContent)).not.toMatch(/kg/);
+    await tap($('[data-bad]'));
+    expect(document.querySelector('[name="bad-came"]')!.parentElement!.textContent).toBe('کلو');
+  });
   it('[QA P8B-01] so too under a bill of two items that does not agree', async () => {
     await render(hubOf().api, { open: [TWO] });
     await itCame();
