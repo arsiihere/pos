@@ -1036,7 +1036,7 @@ describe('02q §3.14, §3.15, B-13: the menu and the page of a dish', () => {
     await flush(8);
     expect(op()).toMatchObject({ kind: 'add', item_id: 'W', wanted_g: 500 });
     dom.click(dom.buttons().find((b) => b.textContent?.startsWith('Our order'))!);
-    expect(dom.container.querySelector('.gq__line')?.textContent).toContain('3,300 per kg');
+    expect(dom.container.querySelector('.gq__line')?.textContent).toContain('3,200 per kg + 100'); // QA P5-39: the bill takes the extra once, not per kilo
   });
 
   it('QA P5-4: where a paid choice must be made, the card and the button say what the dish costs at least (PR-7)', async () => {

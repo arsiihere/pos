@@ -434,7 +434,7 @@ function Cart({ t, lang, view, menu, quote, can, busy, tap }: { t: T; lang: Lang
   const { rows, stay } = useStill(view.cart.lines);
   const short = new Map(quote?.lines.flatMap((l) => (l.blocked !== null && l.left !== null && l.left > 0 ? [[l.line_id, l.left] as const] : [])));
   const line = (l: ViewLine, over: boolean) => {
-    const kilo = l.wanted_g === null || menu === null ? null : perKilo(menu, l.item_id, l.options);
+    const kilo = l.wanted_g === null || menu === null ? null : perKilo(t, menu, l.item_id, l.options);
     const card = cards?.get(l.item_id ?? l.deal_id ?? '');
     const words = menu?.settings.note_chips.filter((c) => l.chips.includes(c.chip_id)).map((c) => (lang === 'ur' ? c.ur : c.en)) ?? [];
     const notes = [...words, ...(l.note === null ? [] : [l.note])].join(t('comma'));
@@ -450,7 +450,7 @@ function Cart({ t, lang, view, menu, quote, can, busy, tap }: { t: T; lang: Lang
           {l.last_change !== null && l.last_change.by !== l.added_by && <span className="gq__last">{t('changed_by', { name: l.last_change.by })}</span>}
         </p>
         {l.price_minor !== null && menu !== null && <p>{money(l.price_minor, menu.prices.exponent)}</p>}
-        {kilo !== null && <p>{t('per_kg', { price: money(kilo, menu!.prices.exponent) })}</p>}
+        {kilo !== null && <p>{kilo}</p>}
         {l.blocked !== null ? <p><b>{t(whyKey(l.blocked))}</b></p> : short.has(l.line_id) && <p role="status"><b>{t('only_left', { n: short.get(l.line_id)! })}</b></p>}
       </div>
       {over && <b className="gq__gone" role="status">{t('taken_off')}</b>}

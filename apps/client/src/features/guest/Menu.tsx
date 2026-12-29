@@ -78,12 +78,14 @@ export function eachShare(t: T, menu: Menu, i: Item): string | null {
   const without = tax_extra ? (service_charge_bp > 0 ? 'before_tax_service' : 'before_tax') : service_charge_bp > 0 ? 'before_service' : null;
   return [t('each_share', { price: money(Math.ceil(i.price_minor / i.serves.max / whole) * whole, exponent), n: i.serves.max }), without === null ? null : t(without)].filter((x) => x !== null).join(t('comma'));
 }
-/** PR-1: a weighed dish in the cart, per kilo with its options; null = no longer on the menu */
-export function perKilo(menu: Menu, item_id: string | null, options: readonly string[]): number | null {
+/** as the bill counts it: the kilo's price times the weight, a paid extra once (QA P5-39): "3,200 per kg + 50" */
+const kiloWords = (t: T, menu: Menu, kilo: number, extra: number): string => `${t('per_kg', { price: money(kilo, menu.prices.exponent) })}${extra > 0 ? ` + ${money(extra, menu.prices.exponent)}` : ''}`;
+/** PR-1: a weighed dish in the cart; null = no longer on the menu */
+export function perKilo(t: T, menu: Menu, item_id: string | null, options: readonly string[]): string | null {
   const i = menu.items.find((x) => x.item_id === item_id);
   if (i === undefined) return null;
   const has = menu.option_groups.filter((g) => i.option_groups.includes(g.group_id)).flatMap((g) => g.options);
-  return i.price_minor + options.reduce((n, name) => n + (has.find((o) => o.name === name)?.price_minor ?? 0), 0);
+  return kiloWords(t, menu, i.price_minor, options.reduce((n, name) => n + (has.find((o) => o.name === name)?.price_minor ?? 0), 0));
 }
 
 export const photoUrl = (sha: string): string => `/g/v1/media/${sha}`;
@@ -196,7 +198,7 @@ export function MenuList(p: MenuProps) {
             </button>
           )}
           <span>
-            {off !== undefined ? <b>{t(`why_${off}`)}</b> : only?.weighed === true ? t('per_kg', { price }) : open_ended ? t('from', { price }) : price}
+            {off !== undefined ? <b>{t(`why_${off}`)}</b> : only?.weighed === true ? kiloWords(t, menu, only.price_minor, least(only) - only.price_minor) : open_ended ? t('from', { price }) : price}
             {n > 0 && <b className="gq__have">{t('have', { n })}</b>}
           </span>
         </div>
@@ -442,7 +444,7 @@ function Dish({ t, lang, menu, why, can, look, problem, tap, card, groups, onClo
       {!look && off === undefined && (
         <button type="button" className="gq__go gq__go--foot" disabled={!can || !ready || busy} onClick={() => void add()}>
           <span>{t('add_to_order')}</span>
-          {price !== null && <span>{item?.weighed === true ? t('per_kg', { price: money(price, menu.prices.exponent) }) : more_to_pay ? t('from', { price: money(price, menu.prices.exponent) }) : money(price, menu.prices.exponent)}</span>}
+          {price !== null && <span>{item?.weighed === true ? kiloWords(t, menu, item.price_minor, price - item.price_minor) : more_to_pay ? t('from', { price: money(price, menu.prices.exponent) }) : money(price, menu.prices.exponent)}</span>}
         </button>
       )}
     </Sheet>
