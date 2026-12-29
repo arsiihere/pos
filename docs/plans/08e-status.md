@@ -2,7 +2,7 @@
 
 Method: `docs/plans/08e-loop.md`. Lane `lane-05/inventory-08e`. The lead writes this file until `READY FOR QA`; the fixer adds the kit's state with every push until `READY FOR MERGE`.
 
-**State: READY FOR QA. Phase 7A** (N-3, suppliers and khata, first part). Commit under test: `ae07264d2`. Spec `docs/specs/14_*` v0.3 without P-35 to P-38, pictures `docs/design/08e/phase-7/`. The fixer makes the kit (`08e-prompt-fixer.md`), then QA tests (`08e-prompt-qa.md`). Phases 1 to 6 are DONE and on `main`. Nothing runs in the restaurant yet; the trial (`08e-trial.md`) is on the owner's word.
+**State: READY FOR MERGE. Phase 7A** (N-3, suppliers and khata, first part). Tested commit: `239f35c78`, QA CLEAN 2026-12-29; after it only this file changed. Spec `docs/specs/14_*` v0.3 without P-35 to P-38, pictures `docs/design/08e/phase-7/`. For the lead: the review, then the merge PRs with the full CI. Phases 1 to 6 are DONE and on `main`. Nothing runs in the restaurant yet; the trial (`08e-trial.md`) is on the owner's word.
 
 | Phase | State |
 |---|---|
@@ -12,7 +12,7 @@ Method: `docs/plans/08e-loop.md`. Lane `lane-05/inventory-08e`. The lead writes 
 | 4. S-4 day close reminds about the count | DONE, on `main` |
 | 5. S-5, S-7 bill total, late amount, wrong rate | DONE, on `main` |
 | 6. S-6 the delivery's rate against the set price | DONE, on `main`; with D-9 (E5-21) |
-| 7. N-3 suppliers and khata | the owner's decisions are in `docs/stories/14-suppliers-khata-g1-decisions.md` (every name, date and amount in it is invented); spec 14 v0.3 READY after two review rounds; pictures 35 – 47 approved by the owner 2026-12-28 (`docs/design/08e/phase-7/`); 7A READY FOR QA, then 7B |
+| 7. N-3 suppliers and khata | the owner's decisions are in `docs/stories/14-suppliers-khata-g1-decisions.md` (every name, date and amount in it is invented); spec 14 v0.3 READY after two review rounds; pictures 35 – 47 approved by the owner 2026-12-28 (`docs/design/08e/phase-7/`); 7A READY FOR MERGE, then 7B |
 | 8 – 11 | not started |
 
 ## Phase 7A: DONE list
@@ -22,9 +22,9 @@ Method: `docs/plans/08e-loop.md`. Lane `lane-05/inventory-08e`. The lead writes 
 | 1 | Spec READY, pictures approved | done 2026-12-28 | `docs/specs/14_Suppliers_Khata_Spec_v0.3.md`; `docs/design/08e/phase-7/` (35 to 47) |
 | 2 | Built with TDD | done; two fresh reviewers (hub and cloud; screens and owner app), every point fixed with a test, except: a bill moved in from another supplier and the change of the day while a form is open, fixed without a test of their own | hub, cloud, domain, events and client `suppliers` tests |
 | 3 | Local checks (no CI on a lane push, owner 2026-12-28) | typecheck and lint clean; hub `suppliers`, `billing`, `audit`, `inventory`, `owner-view`, `alerts`, `config`, `db`; domain; events; cloud `suppliers`, `owner-view`; the related client folders; browser files `14-khata`, `08-inventory` a to d (tablet landscape), `05-golden-day` | the full set runs on the merge PRs |
-| 4 | Chrome QA clean | waits for the kit | |
-| 5 | Lead review | after QA | |
-| 6 | Merged to `main` | after QA | |
+| 4 | Chrome QA clean | done 2026-12-29 on `239f35c78` | P7-01 to P7-32 all CLOSED (4 MAJOR, 28 MINOR), D-10 answered and built (P-47); the last full round on `f9a078a9a`, then the last three bugs and the flows next to them on `239f35c78` |
+| 5 | Lead review | done 2026-12-29 | the fixer's four pushes read against spec 14: no test removed, skipped or loosened; a ticked bill keeps what was open on it when it was paid, and what is open less the advance is the balance (random histories); no point open |
+| 6 | Merged to `main` | after the lead's review | |
 
 Not checked before QA: print on real paper, `test:perf` (pilot PC only), the owner app against a real hub and cloud together. One change against picture 41: one's own payments of the shift stand under "Paid", so that the guests' bills stay in sight.
 
@@ -67,7 +67,13 @@ Not checked before QA: print on real paper, `test:perf` (pilot PC only), the own
   - P7-26 On a phone the Cash desk's column scrolls, so the suppliers to pay can be reached and paid (P-21, picture 41). MINOR.
   - P7-27 No shift open: the refusal is in the page's language and about money given out (same cause as P7-15). MINOR.
 - **Tested by QA on `75dd29480`, 2026-12-29** (both pushes and P-47): **P7-01 to P7-27 all CLOSED**, none reopened, D-10 among them. No decision open. Two new, both class A, MINOR:
-- **Under test since 2026-12-29: `f9a078a9a`** (the third push); the kit's data was reset and agrees with the fixer's own paper (182 of 182). Open: P7-28 and P7-29, READY-TO-RETEST; then QA's last full round.
+- **Tested by QA on `f9a078a9a`, 2026-12-29:** P7-28 and P7-29 CLOSED; the last full round (scenarios 1 to 30 and QA's own) is finished: every figure agrees with QA's paper, the day closed. No decision open. Three new, all class A, MINOR:
+- **Under test since 2026-12-29: `239f35c78`** (the fourth push); the kit's data was reset and agrees with the fixer's own paper (182 of 182). QA closed P7-30, P7-31 and P7-32 on it: **QA CLEAN**. Nothing open, no decision open.
+- **Fourth push of fixes, 2026-12-29:**
+  - P7-30 The reason of a delivery that got its supplier, or came from another one, stands on its line and in the owner's list "Debt lowered", also when its amount comes later. It was kept, but shown nowhere. MINOR.
+  - P7-31 A counter payment put right after its shift stands in that list with its reason. MINOR.
+  - P7-32 Urdu: "1 amount to follow" ran into the late amount above it. A browser test now measures every line of the list, the supplier's page and an opened line at three sizes; it found two more places (the total, a button of two lines), put right too. MINOR.
+  - Checks: typecheck and lint; related tests 5,321 passed, 0 failed; the khata's 10 browser tests.
 - **Third push of fixes, 2026-12-29:**
   - P7-28 A supplier's payment names the supplier and the amount in the inbox too: the open request, the answered one, and the answer that comes back to who asked; English and Urdu. MINOR. **For the lead:** the row of `GET /queries/alerts-inbox` (01d §6.7) gains the optional `money` that `requests-to-answer` already has, only on a supplier's payment and its `request_result`, only on a signed-in card. Read then, never stored (P-24); no event, no error code, still 2 statements.
   - P7-29 On a phone the buttons of an opened line stand two in a row, the words inside them (picture 37), both languages. MINOR.
@@ -412,6 +418,9 @@ None of D-1 to D-7 needs a hub change. The hub change of this phase is P1-32 alo
 - `vitest related` with a change in `i18n/en.ts` runs 471 test files (9 minutes on the server).
 
 ## Later (one line each, not now)
+
+- **Release step for 7A (the runbook, before any install):** the cloud first, then the hubs; after a hub's update save any change under People, and set "Never allow: Manage suppliers" only after that (01b §5.1c).
+- **01b, from QA of Phase 6:** when the owner answers prices for some minutes, "Branches and settings" says the hub has not taken the latest changes, though it took every one: the words should look at the age of the oldest change not taken.
 
 - "Money trail" and "Closed days" (05, Manager tools) scroll sideways on a phone: tables of many columns at 390 px. They need a phone layout of their own, so a design first. Seen while fixing P4-09; older than 08e. The other Manager tools pages fit at 390 and 800 px.
 - Count (after the trial, owner decision): the unit of a count starts on the last unit used on that tablet, so 463 eggs typed on "dozen" are 5,556. The trial plan tells the staff to look at the unit.

@@ -20,7 +20,7 @@ import { defineQuery, queryRegistry, type QueryCtx } from '../../queries/registr
 import { counterLimit } from '../commands/counter.js';
 import { supplierList } from '../list.js';
 import { invalid, supplierToday, type BillNow } from '../page.js';
-import { bySupplier, linesOf, REASON_08, type HubSupplierLine } from '../reads.js';
+import { bySupplier, linesOf, LINE_REASON, type HubSupplierLine } from '../reads.js';
 import { isUndoable, undoFor } from '../undo-rules.js';
 
 const MAX_ROWS = 500;
@@ -176,8 +176,8 @@ function refusedOf(ctx: ReadCtx, supplier_id: string | null, linesBy: (supplier_
   return out;
 }
 
-// 08's reasons first: where 14 has a note of its own, that one stands
-const TEXTS = `SELECT * FROM (SELECT l.entry_id AS subject_id, 'note' AS field, ${REASON_08} AS text FROM supplier_lines l WHERE l.supplier_id = @id) WHERE text IS NOT NULL
+// by entry, and by line for a reason that is not under the line's own entry (one bill can come to a page twice)
+const TEXTS = `SELECT * FROM (SELECT l.seq || ':' || l.line_no AS subject_id, 'note' AS field, ${LINE_REASON} AS text FROM supplier_lines l WHERE l.supplier_id = @id) WHERE text IS NOT NULL
   UNION ALL SELECT subject_id, field, text FROM supplier_texts WHERE subject_id IN (SELECT value FROM json_each(@ids))`;
 const WITH_DELIVERY: ReadonlySet<string> = new Set(['delivery', 'moved_in', 'amount_written', 'amount_changed', 'reduced', 'moved_out', 'undone']);
 /** P-39, P-41. 10 statements. The caller has checked the right; `me` is whose undo the rows offer. */
@@ -249,7 +249,7 @@ export function supplierStatement(ctx: ReadCtx, me: string, q: SupplierStatement
       source: l.source,
       reason: l.reason,
       what: text(l.entry_id, 'what') ?? (l.bill_id === null ? null : text(l.bill_id, 'what')),
-      note: text(l.entry_id, 'note'),
+      note: text(l.entry_id, 'note') ?? text(l.line_id, 'note'),
       reference: text(l.entry_id, 'reference'),
       by_name: nameOf(ctx, l.actor_id),
       recorded_at: l.recorded_at,

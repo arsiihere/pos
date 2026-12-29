@@ -62,6 +62,7 @@ function undoSupplierEntry(ctx: CommandCtx, p: UndoSupplierEntryPayload): { even
   const page = requireSeen(ctx, p.correct.supplier_id, p.correct.seen_seq);
   requireNotOver(p.correct.amount_minor, page.balance_minor - (p.correct.supplier_id === supplier_id ? first.debt_minor : 0), p.correct.confirm_advance);
   const correct_entry_id = ctx.ids.next();
+  writeSupplierTexts(ctx, correct_entry_id, { note: p.note }); // P-33: the owner's list shows this one, with the reason (P7-31)
   events.push(paidDraft(ctx, { entry_id: correct_entry_id, supplier_id: p.correct.supplier_id, source: 'counter', amount_minor: p.correct.amount_minor, date: first.date, requester_staff_id: me!, corrects_entry_id: p.entry_id }));
   return { events, result: { entry_id, correct_entry_id } };
 }

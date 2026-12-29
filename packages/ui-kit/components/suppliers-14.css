@@ -57,6 +57,10 @@
 [lang="ur"] .kh :is(h2, .kh-big) { font-family: var(--font-urdu); line-height: 46px; }
 [lang="ur"] .kh table th { font-family: var(--font-urdu); line-height: 34px; }
 [lang="ur"] .kh :is(.kh-in, .kh-stm__o) { font-family: var(--font-urdu); }
+/* P7-32, pictures 35 - 37: the letters of "لکھنی" reach far above their line: room between it and the line over it */
+[lang="ur"] .kh :is(.kh-big, .kh-sub) + :is(.kh-sub, .kh-wrn) { margin-block-start: 9px; }
+[lang="ur"] .kh .kh-sup__s { gap: 6px; }
+[lang="ur"] .kh .kh-btns > :is(.btn, .pos-btn) { line-height: 40px; }
 
 @media (max-width: 700px) {
   .kh { gap: 14px; }
