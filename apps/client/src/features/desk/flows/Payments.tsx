@@ -16,7 +16,7 @@ import { NoteField, noteNeeded, noteReady } from '../reason-note';
 // desk's own rule, the hub's RemovePayment decides); anyone else's — or a bill closed once — asks a manager (DG-5).
 // Fixing a card code = remove + add (one tap on one's own, else through a manager).
 
-export function PaymentsList({ payments, locked = false, meId, ownRemovable, clock, onUndo, onFix, onAsk, kinds }: { payments: FlowPayment[]; /** 02q QA P1-32: money went back out of this bill: the list shows it, nothing here is removed */ locked?: boolean; meId: string | null; ownRemovable: boolean; kinds?: Record<string, string>; clock: (ms: number) => string; onUndo: (p: FlowPayment) => void; onFix: (p: FlowPayment) => void; onAsk: (p: FlowPayment) => void }) {
+export function PaymentsList({ payments, locked = false, meId, ownRemovable, clock, onUndo, onFix, onAsk, kinds }: { payments: FlowPayment[]; /** 02q QA P1-32: money went back out of this bill: the list shows it, and no `in` is removed while it stands (PC-5) */ locked?: boolean; meId: string | null; ownRemovable: boolean; kinds?: Record<string, string>; clock: (ms: number) => string; onUndo: (p: FlowPayment) => void; onFix: (p: FlowPayment) => void; onAsk: (p: FlowPayment) => void }) {
   return (
     <>
       <div className="tk-sec">{dt('rm.title')}</div>
@@ -52,12 +52,12 @@ export function PaymentsList({ payments, locked = false, meId, ownRemovable, clo
                 </small>
               </div>
               <Money m={p.direction === 'out' ? -p.amount_minor : p.amount_minor} />
-              {locked ? null : undo ? (
+              {locked && p.direction === 'in' ? null : undo && p.direction === 'in' ? (
                 <button type="button" className="tk-btn dk-x-h48" data-remove-own onClick={() => onUndo(p)}>
                   <Ico n="undo" />
                   {t('billing.desk.rm.remove')}
                 </button>
-              ) : card ? (
+              ) : card && p.direction === 'in' ? (
                 <button type="button" className="tk-btn dk-x-h48" onClick={() => onFix(p)}>
                   <Ico n="edit" />
                   {dt('fixref.go')}
@@ -187,6 +187,8 @@ export function FixCodeDialog({ payment, waitingMin, busy, onClose, onAsk, onWit
 /** ⚠️ 05 v1.0.58 QA6-12: "Cash · Rs 500 · taken by Ali. A manager has to say yes; …" */
 export function rmSubText(payment: FlowPayment, kinds?: Record<string, string>): string {
   const method = methodName({ mode_id: payment.mode_id, name: payment.mode_name, kind: kinds?.[payment.mode_id] ?? null });
+  // 02q QA P2-4: a give-back was not "taken by" anybody
+  if (payment.direction === 'out') return fill(t('billing.desk.rm.sub_anon'), { method: `${t('billing.desk.rm.given_back')} · ${method}`, amount: money(payment.amount_minor) });
   const v = { method, amount: money(payment.amount_minor) };
   return payment.taken_by_name ? fill(t('billing.desk.rm.sub'), { ...v, name: payment.taken_by_name }) : fill(t('billing.desk.rm.sub_anon'), v);
 }
