@@ -3,6 +3,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createCloudAdmin, type Category, type MenuItem, type TaxClass } from '../../../api/cloud-admin';
 import { t } from '../../../i18n';
+import { ur } from '../../../i18n/ur';
 import { CategoryForm } from './CategoryForm';
 import { ItemForm } from './ItemForm';
 
@@ -405,6 +406,7 @@ describe('owner item and category forms', () => {
     setValue(field('serves'), '6-4');
     await submitForm();
     expect(container.textContent).toContain(t('item.need_serves'));
+    for (const key of ['item.need_serves', 'owner.item.serves_help'] as const) expect(ur[key]).toContain('\u20664-6\u2069'); // QA P5-26: not turned round in Urdu
     expect(edit.calls.filter((c) => c.method === 'PATCH')).toEqual([]);
     setValue(field('serves'), '4-6');
     await submitForm();

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { GuestError, guestApi, wordOf, type Availability, type CartOp, type Ended, type JoinInput, type Menu, type Quote, type View, type ViewLine, type Why } from './api';
 import { Going, money, Outcome, SendPart, type Serve } from './Order';
-import { colourOf, MenuList, photoUrl } from './Menu';
+import { colourOf, MenuList, photoUrl, perKilo } from './Menu';
 import { Calls, OldBills, OurTable } from './OurTable';
 import { store } from './store';
 import { openStream } from './stream';
@@ -33,7 +33,7 @@ const endedWord = (e: Ended): Key => (e.notice != null ? (e.notice.reason === 'b
 const codeOf = (path: string): string | null => /^\/q\/([^/]+)$/.exec(path)?.[1] ?? null;
 
 /** B-13: what the hub wrote into the page it served for this card; undefined = nothing, ask */
-const said = (name: 'qr-table' | 'qr-photo' | 'qr-template'): string | undefined => document.querySelector<HTMLMetaElement>(`meta[name="${name}"]`)?.content;
+const said = (name: 'qr-table' | 'qr-photo' | 'qr-template' | 'qr-off'): string | undefined => document.querySelector<HTMLMetaElement>(`meta[name="${name}"]`)?.content;
 
 export function GuestApp() {
   const [lang, setLang] = useState<Lang>(store.lang);
@@ -70,7 +70,7 @@ export function GuestApp() {
     } catch (err) {
       const key = wordOf(err);
       if (key === 'QR_CODE_INVALID') window.history.replaceState(null, '', '/q');
-      setScreen(key === 'QR_CODE_INVALID' ? { at: 'scan', why: key } : { at: 'failed', key, retry: () => void join(input) });
+      setScreen(key === 'QR_CODE_INVALID' || key === 'off_now' ? { at: 'scan', why: key } : { at: 'failed', key, retry: () => void join(input) });
     } finally {
       setBusy(false);
     }
@@ -86,7 +86,9 @@ export function GuestApp() {
         window.history.replaceState(null, '', '/q');
         return over('QR_CODE_INVALID');
       }
-      if (token === null) setScreen({ at: 'hello', code });
+      // QA P5-18: ordering is off: nobody new can join, so nobody is invited (§6.1)
+      if (token === null && said('qr-off') !== undefined) setScreen({ at: 'scan', why: 'off_now' });
+      else if (token === null) setScreen({ at: 'hello', code });
       else await join({ code, token, ...(store.name() === '' ? {} : { name: store.name() }) });
       return;
     }
@@ -168,7 +170,7 @@ export function GuestApp() {
       return page(
         '',
         <main className="gq__main gq__main--center">
-          <h2>{t('together', { name: screen.name, n: screen.items === 1 ? t('items_one') : t('items', { n: screen.items }) })}</h2>
+          <h2>{screen.items === 0 ? t('together_none', { name: screen.name }) : t('together', { name: screen.name, n: screen.items === 1 ? t('items_one') : t('items', { n: screen.items }) })}</h2>
           <div className="gq__pair">
             <button type="button" className="gq__go" disabled={busy} onClick={() => void join({ ...screen.input, together: true, asked: screen.visit_id })}>{t('yes_together')}</button>
             <button type="button" disabled={busy} onClick={() => void join({ ...screen.input, together: false, asked: screen.visit_id })}>{t('no_together')}</button>
@@ -345,6 +347,13 @@ function Table({ t, lang, token, view, setView, over }: TableProps) {
   const at = noCart && tab === 'cart' ? 'menu' : tab;
   // S-2 (QA P3-13): the choice stays until the order has gone; the next one starts anew
   const order = view.rounds.filter((r) => r.source === 'qr').length;
+  // QA P5-9: it went: whoever stands on the empty "Our order" sees the food instead
+  const gone = useRef(order);
+  const nothing = view.cart.lines.length === 0;
+  useEffect(() => {
+    if (order > gone.current && nothing) setTab((x) => (x === 'cart' ? 'ours' : x));
+    gone.current = order;
+  }, [order, nothing]);
   const shownKey = `shown_${view.shown}`;
   const count = view.cart.lines.reduce((sum, l) => sum + (l.quantity ?? 1), 0);
   const why = new Map(availability?.unavailable.map((u) => [u.item_id, u.why]));
@@ -372,10 +381,10 @@ function Table({ t, lang, token, view, setView, over }: TableProps) {
               <MenuList t={t} lang={lang} token={token} view={view} menu={menu} minutes={availability?.minutes ?? NO_MINUTES} special={availability?.special ?? NONE} mostOrdered={availability?.most_ordered ?? null} start={start} why={why} can={canChoose} look={noCart} problem={problem} tap={tap} />
             </>
           )
-        ) : (
+        ) : view.pending === null && (
           <>
             <Cart t={t} lang={lang} view={view} menu={menu} quote={quote} can={canChoose} busy={waiting > 0} tap={tap} />
-            {menu !== null && <SendPart chosen={serve?.order === order ? serve.as : null} setServe={(as) => setServe({ order, as })} onQuote={setQuote} t={t} token={token} view={view} menu={menu} live={live && waiting === 0} day_open={availability?.day_open !== false} stock={JSON.stringify(availability?.unavailable ?? [])} />}
+            {menu !== null && <SendPart chosen={serve?.order === order ? serve.as : null} setServe={(as) => setServe({ order, as })} onQuote={setQuote} t={t} token={token} view={view} menu={menu} live={live && waiting === 0} day_open={availability?.day_open !== false} stock={JSON.stringify([availability?.menu, availability?.unavailable])} />}
           </>
         )}
       </main>
@@ -395,9 +404,11 @@ function Table({ t, lang, token, view, setView, over }: TableProps) {
   );
   return (
     <>
-      {!live && <p className="gq__note" role="status">{t('reconnecting')}</p>}
+      {!live && <p className="gq__note gq__lost" role="status">{t('reconnecting')}</p>}
       <Outcome t={t} view={view} />
-      {view.pending === null ? table : <Going key={view.pending.send_id} t={t} token={token} view={view} pending={view.pending} />}
+      {/* QA P5-33: the seconds lie over the page: whoever is choosing finds the dish, the choices and the note as they were */}
+      <div className="gq__table" inert={view.pending !== null}>{table}</div>
+      {view.pending !== null && <Going key={view.pending.send_id} t={t} token={token} view={view} menu={menu} pending={view.pending} />}
     </>
   );
 }
@@ -408,7 +419,8 @@ const WEIGHTS = [500, 1000, 2000];
 
 const STILL_MS = 1500;
 /** A dish that goes keeps its place for a moment: the list never moves up under a finger that is on its way (QA, Phase 2). */
-function useStill(lines: readonly ViewLine[]): Array<{ line: ViewLine; over: boolean }> {
+function useStill(lines: readonly ViewLine[]): { rows: Array<{ line: ViewLine; over: boolean }>; /** a finger is still at work there: it stays a little longer (QA P5-35) */ stay: () => void } {
+  const [taps, setTaps] = useState(0);
   const [rows, setRows] = useState(() => lines.map((line) => ({ line, over: false })));
   const [from, setFrom] = useState(lines);
   if (from !== lines) {
@@ -423,38 +435,40 @@ function useStill(lines: readonly ViewLine[]): Array<{ line: ViewLine; over: boo
     if (going === '') return;
     const wait = setTimeout(() => setRows((all) => all.filter((r) => !r.over)), STILL_MS);
     return () => clearTimeout(wait);
-  }, [going]);
-  return rows;
+  }, [going, taps]);
+  return { rows, stay: () => setTaps((n) => n + 1) };
 }
 
 function Cart({ t, lang, view, menu, quote, can, busy, tap }: { t: T; lang: Lang; view: View; menu: Menu | null; quote: Quote | null; can: boolean; busy: boolean; tap: (op: CartOp) => Promise<boolean> }) {
   const cards = useMemo(() => (menu === null ? null : colourOf(menu)), [menu]);
-  const rows = useStill(view.cart.lines);
+  const { rows, stay } = useStill(view.cart.lines);
   const short = new Map(quote?.lines.flatMap((l) => (l.blocked !== null && l.left !== null && l.left > 0 ? [[l.line_id, l.left] as const] : [])));
   const line = (l: ViewLine, over: boolean) => {
+    const kilo = l.wanted_g === null || menu === null ? null : perKilo(menu, l.item_id, l.options);
     const card = cards?.get(l.item_id ?? l.deal_id ?? '');
     const words = menu?.settings.note_chips.filter((c) => l.chips.includes(c.chip_id)).map((c) => (lang === 'ur' ? c.ur : c.en)) ?? [];
     const notes = [...words, ...(l.note === null ? [] : [l.note])].join(t('comma'));
     return (
-    <li key={l.line_id} className={`gq__line gq-c${card?.colour ?? 7}${l.blocked === null && !over ? '' : ' gq__card--off'}`}>
+    <li key={l.line_id} className={`gq__line gq-c${card?.colour ?? 7}${l.blocked === null && !over ? '' : ' gq__card--off'}`} onPointerDown={over ? stay : undefined}>
       {card?.photo != null && <img src={photoUrl(card.photo)} alt="" loading="lazy" />}
       <div>
         <h3><bdi>{l.name}</bdi></h3>
         {l.options.length > 0 && <p><bdi>{l.options.join(', ')}</bdi></p>}
         {notes !== '' && <p><i><bdi>{notes}</bdi></i></p>}
-        <p>
-          {t('added_by', { name: l.added_by })}
-          {l.last_change !== null && l.last_change.by !== l.added_by && ` · ${t('changed_by', { name: l.last_change.by })}`}
+        <p className="gq__by">
+          <span>{t('added_by', { name: l.added_by })}{l.last_change !== null && l.last_change.by !== l.added_by && '\u00a0·\u00a0'}</span>
+          {l.last_change !== null && l.last_change.by !== l.added_by && <span className="gq__last">{t('changed_by', { name: l.last_change.by })}</span>}
         </p>
         {l.price_minor !== null && menu !== null && <p>{money(l.price_minor, menu.prices.exponent)}</p>}
+        {kilo !== null && <p>{t('per_kg', { price: money(kilo, menu!.prices.exponent) })}</p>}
         {l.blocked !== null ? <p><b>{t(whyKey(l.blocked))}</b></p> : short.has(l.line_id) && <p role="status"><b>{t('only_left', { n: short.get(l.line_id)! })}</b></p>}
       </div>
-      {over ? <b role="status">{t('taken_off')}</b> : (
+      {over && <b className="gq__gone" role="status">{t('taken_off')}</b>}
       <div className="gq__count">
         <button
           type="button"
           aria-label={t('less', { name: l.name })}
-          disabled={!can || (busy && l.quantity === null)}
+          disabled={over || !can || (busy && l.quantity === null)}
           onClick={() => {
             const at = WEIGHTS.indexOf(l.wanted_g ?? 0);
             if (l.quantity !== null) void tap({ kind: 'step', line_id: l.line_id, by: -1 });
@@ -467,7 +481,7 @@ function Cart({ t, lang, view, menu, quote, can, busy, tap }: { t: T; lang: Lang
         <button
           type="button"
           aria-label={t('more', { name: l.name })}
-          disabled={!can || (busy && l.quantity === null) || l.blocked !== null || l.wanted_g === WEIGHTS.at(-1)}
+          disabled={over || !can || (busy && l.quantity === null) || l.blocked !== null || l.wanted_g === WEIGHTS.at(-1)}
           onClick={() => {
             if (l.quantity !== null) void tap({ kind: 'step', line_id: l.line_id, by: 1 });
             else void tap({ kind: 'set_weight', line_id: l.line_id, wanted_g: WEIGHTS[WEIGHTS.indexOf(l.wanted_g ?? 0) + 1]! });
@@ -476,7 +490,6 @@ function Cart({ t, lang, view, menu, quote, can, busy, tap }: { t: T; lang: Lang
           +
         </button>
       </div>
-      )}
     </li>
     );
   };

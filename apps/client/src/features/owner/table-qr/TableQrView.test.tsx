@@ -1,7 +1,9 @@
 import { PutTableQrBody, TableQrDocument, type TableQrWire } from '@pos/events';
+import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { matchOwnerRoute } from '../../../app/router';
 import { setLanguage, t } from '../../../i18n';
+import { ur } from '../../../i18n/ur';
 import { GuardProvider } from '../guard';
 import { button, click, fail, fakeApi, flush, mount, ok, setValue, type Call, type Mounted } from '../test-api';
 import { TableQrView } from './TableQrView';
@@ -50,6 +52,31 @@ describe('02q §6.6: the owner’s page', () => {
     expect(doc).toMatchObject({ enabled: false, expected_version: 'v1' });
     expect(doc!.shortcuts.map((s) => [s.kind, s.name_en])).toEqual([['call', 'Call the waiter'], ['call', 'Water'], ['call', 'Tissues'], ['call', 'Clean the table']]);
     expect(doc!.note_chips.filter((c) => c.allergy).map((c) => c.en)).toEqual(['Nut allergy']);
+  });
+
+  it('QA P5-16: opened while the cloud is away: Try again, and by itself when the cloud is back', async () => {
+    let away = true;
+    const { api } = fakeApi(() => (away ? fail(503, 'CLOUD_UNREACHABLE') : ok({ table_qr: wire() })));
+    let down = true;
+    let tell = () => {};
+    const seen = Object.assign(Object.create(api) as typeof api, { cloudDown: () => down, onCloudDown: (f: () => void) => ((tell = f), () => {}) });
+    const show = async () => m.render(<GuardProvider><TableQrView api={seen} branchId="BR1" branchIds={['BR1']} onBranch={() => {}} /></GuardProvider>);
+    await show();
+    expect(m.container.querySelector('[role="alert"], .pos-banner--danger')).not.toBeNull();
+    expect(m.container.textContent).not.toContain('typed');
+    expect(ur['tables.retry']).toBeDefined(); // the word stands in Urdu too
+    away = false;
+    await click(button(m.container, t('tables.retry')));
+    expect(field('timeout').value).toBe('15');
+    m.unmount();
+    m = mount();
+    away = down = true;
+    await show();
+    expect(m.container.querySelector('[name="timeout"]')).toBeNull();
+    away = down = false;
+    await act(async () => tell());
+    await act(async () => {});
+    expect(field('timeout').value).toBe('15');
   });
 
   it('what is not on the page stays as it is stored; a row keeps its id', async () => {

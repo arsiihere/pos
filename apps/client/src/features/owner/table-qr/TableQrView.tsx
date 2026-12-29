@@ -131,17 +131,31 @@ export function TableQrView({ api, branchId, branchIds, onBranch }: { api: Cloud
     setStored({ wire, draft: d });
     setDraft(d);
   };
+  // QA P5-16: opened while the cloud was away, the page comes by itself when the cloud is back
+  const [tries, setTries] = useState(0);
+  const again = () => {
+    setLoadError(null);
+    setTries((n) => n + 1);
+  };
+  const [wasDown, setWasDown] = useState(down);
+  if (wasDown !== down) {
+    setWasDown(down);
+    if (!down && loadError !== null) again();
+  }
   useEffect(() => {
     let live = true;
     void api.getTableQr(branchId).then((r) => {
       if (!live) return;
       if (r.ok) take(r.data.table_qr);
-      else setLoadError(errorText(r.error) ?? t('errors.UNKNOWN'));
+      else {
+        const text = errorText(r.error) ?? t('errors.UNKNOWN');
+        setLoadError(text === t('errors.network') ? t('table_qr.not_loaded') : text); // nothing was typed yet
+      }
     });
     return () => {
       live = false;
     };
-  }, [api, branchId]);
+  }, [api, branchId, tries]);
   useEffect(() => {
     let live = true;
     void loadWholeMenu(api).then((r) => {
@@ -163,7 +177,7 @@ export function TableQrView({ api, branchId, branchIds, onBranch }: { api: Cloud
       {body}
     </Page>
   );
-  if (loadError !== null) return shell(<Banner tone="danger" text={loadError} />);
+  if (loadError !== null) return shell(<><Banner tone="danger" text={loadError} /><button type="button" className="pos-btn" onClick={again}>{t('tables.retry')}</button></>);
   if (stored === null || draft === null) return shell(<Skeleton lines={6} />);
   const set = (patch: Partial<Draft>) => setDraft({ ...draft, ...patch });
 

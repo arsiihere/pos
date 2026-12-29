@@ -9,6 +9,10 @@ import type { Key, T } from './text';
 export type Serve = Menu['settings']['default_serve'];
 const QUOTE_MS = 500;
 const RETRY_MS = 2000;
+/** a button that became another one by itself rests so long (QA P5-11); after this guest's own tap, as long as a double tap (P5-22) */
+const REST_MS = 1500;
+const DOUBLE_TAP_MS = 600;
+const UNDO_MS = 5000;
 
 /** whole, or with every digit of the currency: 1,340 and 800.40, never 800.4 */
 export const money = (minor: number, exponent: number): string => (minor / 10 ** exponent).toLocaleString('en-US', { minimumFractionDigits: minor % 10 ** exponent === 0 ? 0 : exponent, maximumFractionDigits: exponent });
@@ -38,7 +42,7 @@ function Totals({ t, quote, menu, big }: { t: T; quote: Quote; menu: Menu; big?:
 /** Below the cart: totals, "All together / Drinks first", Send, and the popup. */
 export function SendPart({ t, token, view, menu, live, day_open, stock, onQuote, chosen, setServe }: { /** S-2: what this phone chose for the order that is being made; null = the branch's own */ chosen: Serve | null; setServe: (serve: Serve) => void; /** the cart above says what the quote found (C-5) */ onQuote: (quote: Quote | null) => void; t: T; token: string; view: View; menu: Menu; live: boolean; day_open: boolean; /** changes when something was switched off or on */ stock: string }) {
   const lines = view.cart.lines;
-  const cart = JSON.stringify([lines.map((l) => [l.line_id, l.quantity, l.wanted_g, l.chips, l.note]), stock, view.shown]);
+  const cart = JSON.stringify([lines.map((l) => [l.line_id, l.quantity, l.wanted_g, l.chips, l.note, l.price_minor, l.blocked]), stock, view.shown]);
   const can = live && day_open && view.shown === 'open' && lines.length > 0;
   const [popup, setPopup] = useState(false);
   const [quoted, setQuoted] = useState<{ cart: string; quote: Quote } | null>(null);
@@ -87,6 +91,25 @@ export function SendPart({ t, token, view, menu, live, day_open, stock, onQuote,
   useEffect(() => onQuote(quote ?? null), [onQuote, quote]);
   const fresh = can && quoted?.cart === cart;
   const refused = quote?.lines.some((l) => l.blocked !== null) ?? false;
+  // QA P5-11: "Leave that out" and "Yes, send it" stand in one place. When it changes without a tap of this guest, it rests
+  const asking = popup || !menu.settings.confirm_popup;
+  const [seen, setSeen] = useState(refused);
+  const own = useRef(false);
+  useEffect(() => {
+    if (seen === refused) return;
+    if (!asking) return setSeen(refused);
+    const wait = setTimeout(() => {
+      own.current = false;
+      setSeen(refused);
+    }, own.current ? DOUBLE_TAP_MS : REST_MS);
+    return () => clearTimeout(wait);
+  }, [asking, refused, seen, quote]);
+  /** what the popup said cannot be had, since it opened */
+  const [missed, setMissed] = useState<ReadonlySet<string>>(new Set());
+  useEffect(() => {
+    if (popup) setMissed((m) => new Set([...m, ...(quote?.lines.filter((l) => l.blocked !== null).map((l) => l.line_id) ?? [])]));
+    else setMissed(new Set());
+  }, [popup, quote]);
 
   const send = async () => {
     if (quote === undefined) return;
@@ -105,6 +128,7 @@ export function SendPart({ t, token, view, menu, live, day_open, stock, onQuote,
     }
   };
   const rest = async () => {
+    own.current = true;
     setBusy(true);
     try {
       await guestApi.quote(token, { drop_refused: true });
@@ -121,9 +145,9 @@ export function SendPart({ t, token, view, menu, live, day_open, stock, onQuote,
   const last = <p>{t('only_staff_remove')}</p>;
   const go = (label: Key) =>
     refused ? (
-      <button type="button" className="gq__go" disabled={!fresh || busy || quote?.lines.every((l) => l.blocked !== null)} onClick={() => void rest()}>{t('send_rest')}</button>
+      <button type="button" className="gq__go" disabled={!fresh || busy || seen !== refused} onClick={() => void rest()}>{t('send_rest')}</button>
     ) : (
-      <button type="button" className="gq__go" disabled={!fresh || busy} onClick={() => void send()}>{t(label)}</button>
+      <button type="button" className="gq__go" disabled={!fresh || busy || seen !== refused} onClick={() => void send()}>{t(label)}</button>
     );
   const said = problem ?? quoteProblem;
   const problems = said !== null && <p className="gq__note" role="alert">{t(said)}</p>;
@@ -150,13 +174,14 @@ export function SendPart({ t, token, view, menu, live, day_open, stock, onQuote,
             <p role="status">{t('loading')}</p>
           ) : (
             <>
-              <ul>
+              <ul className="gq__asklist">
                 {quote.lines.map((l) => (
                   <li key={l.line_id} className={l.blocked === null ? 'gq__row' : 'gq__row gq__row--off'}>
                     <div>
                       <h3><Amount l={l} /> <bdi>{l.name}</bdi></h3>
                       {l.options.length > 0 && <p><bdi>{l.options.join(', ')}</bdi></p>}
                       {l.blocked !== null && <p>{l.left !== null && l.left > 0 ? t('only_left', { n: l.left }) : t(`why_${l.blocked}`)}</p>}
+                      {l.blocked === null && missed.has(l.line_id) && <p role="status"><b>{t('back_again')}</b></p>}
                     </div>
                     {l.price_minor !== null && <span>{money(l.price_minor, menu.prices.exponent)}</span>}
                   </li>
@@ -177,9 +202,36 @@ export function SendPart({ t, token, view, menu, live, day_open, stock, onQuote,
   );
 }
 
+/** QA P5-28: the phone's Back closes what lies on top; only from the menu itself does it leave */
+const sheets: Array<() => void> = [];
+/** steps back that a closed sheet took itself */
+let own_steps = 0;
+const onBack = () => {
+  if (own_steps > 0) own_steps -= 1;
+  else sheets.at(-1)?.();
+};
+
 export function Sheet({ label, onClose, children, full }: { label: string; onClose: () => void; children: React.ReactNode; /** the whole screen, the dish's page */ full?: boolean }) {
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => box.current?.focus(), []);
+  const latest = useRef(onClose);
+  latest.current = onClose;
+  useEffect(() => {
+    let back = false;
+    const close = () => {
+      back = true;
+      latest.current();
+    };
+    sheets.push(close);
+    window.addEventListener('popstate', onBack); // the same function: once, however many sheets
+    window.history.pushState(null, '');
+    return () => {
+      sheets.splice(sheets.indexOf(close), 1);
+      if (back) return;
+      own_steps += 1;
+      window.history.back();
+    };
+  }, []);
   return (
     <div className="gq__veil" onClick={(e) => e.target === e.currentTarget && onClose()}>
       <div ref={box} className={full === true ? 'gq__sheet gq__sheet--full' : 'gq__sheet'} role="dialog" aria-modal="true" aria-label={label} tabIndex={-1} onKeyDown={(e) => e.key === 'Escape' && onClose()}>
@@ -190,7 +242,7 @@ export function Sheet({ label, onClose, children, full }: { label: string; onClo
 }
 
 /** On every phone of the table while the order waits. */
-export function Going({ t, token, view, pending }: { t: T; token: string; view: View; pending: NonNullable<View['pending']> }) {
+export function Going({ t, token, view, menu, pending }: { t: T; token: string; view: View; menu: Menu | null; pending: NonNullable<View['pending']> }) {
   const [ends] = useState(() => Date.now() + pending.remaining_ms);
   const [now, setNow] = useState(Date.now);
   const [busy, setBusy] = useState(false);
@@ -200,6 +252,8 @@ export function Going({ t, token, view, pending }: { t: T; token: string; view: 
     return () => clearInterval(tick);
   }, []);
   const left = Math.max(0, Math.ceil((ends - now) / 1000));
+  const names = new Set(pending.lines.map((l) => l.name));
+  const photo = [...(menu?.items ?? []), ...(menu?.deals ?? [])].find((x) => x.photo !== null && names.has(x.name))?.photo ?? null;
   const undo = async () => {
     setBusy(true);
     setProblem(null);
@@ -214,17 +268,21 @@ export function Going({ t, token, view, pending }: { t: T; token: string; view: 
   };
   return (
     <main className="gq__main gq__going">
-      <div>
+      <div className="gq__fly">{photo !== null && <img src={`/g/v1/media/${photo}`} alt="" />}</div>
+      <div className="gq__beat">
         <p className="gq__left" aria-hidden="true">{left}</p>
         <h2 role="status">{t('going')}</h2>
-        <p>{t('sent_by', { name: pending.by })}</p>
-        <ul>
-          {pending.lines.map((l, i) => <li key={i}><Amount l={l} /> <bdi>{l.name}</bdi></li>)}
-        </ul>
       </div>
-      <p className="gq__soft">{t('table', { name: view.tables.join(' + ') })}</p>
-      {problem !== null && <p className="gq__note" role="alert">{t(problem)}</p>}
-      <button type="button" className="gq__go" disabled={busy} onClick={() => void undo()}>{t('take_back')}</button>
+      <p>{[t('table', { name: view.tables.join(' + ') }), t('sent_by', { name: pending.by })].join(t('comma'))}</p>
+      <progress className="gq__run" aria-hidden="true" max={UNDO_MS} value={Math.min(UNDO_MS, Math.max(0, ends - now))} />
+      <ul>
+        {pending.lines.map((l, i) => <li key={i}><Amount l={l} /> <bdi>{l.name}</bdi></li>)}
+      </ul>
+      <div className="gq__mind">
+        {problem !== null && <p className="gq__note" role="alert">{t(problem)}</p>}
+        <p><b>{t('changed_mind')}</b></p>
+        <button type="button" className="gq__go" disabled={busy} onClick={() => void undo()}>{t('take_back')}</button>
+      </div>
     </main>
   );
 }
@@ -234,11 +292,11 @@ const OVER: ReadonlySet<string> = new Set(['paused', 'off', 'ask_staff']);
 /** After the five seconds: "Order received" only when the hub's view has the round (S-3), or why it did not go. */
 export function Outcome({ t, view }: { t: T; view: View }) {
   const known = useRef(new Set(view.rounds.map((r) => r.order_id)));
-  const [received, setReceived] = useState<string | null>(null);
+  const [received, setReceived] = useState<View['rounds'][number] | null>(null);
   useEffect(() => {
     const fresh = view.rounds.filter((r) => r.source === 'qr' && !known.current.has(r.order_id));
     for (const r of view.rounds) known.current.add(r.order_id);
-    if (fresh.length > 0) setReceived(fresh.at(-1)!.order_id);
+    if (fresh.length > 0) setReceived(fresh.at(-1)!);
   }, [view.rounds]);
   useEffect(() => {
     if (received === null) return;
@@ -254,7 +312,7 @@ export function Outcome({ t, view }: { t: T; view: View }) {
       </p>
     );
   }
-  return received === null ? null : <div className="gq__over"><p className="gq__note gq__note--good" role="status">{t('received')}</p></div>;
+  return received === null ? null : <div className="gq__over"><p className="gq__note gq__note--good" role="status">{received.by === null ? t('received') : [t('received'), t('sent_by', { name: received.by })].join(t('comma'))}</p></div>;
 }
 
 /** §3.6: what the table has ordered and how far it is, no amounts (PR-3). A dish taken off stays, struck through (R11-8). */

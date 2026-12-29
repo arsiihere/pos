@@ -133,7 +133,7 @@ export function buildGuestDoor(o: GuestDoorOptions): FastifyInstance {
     const table_id = service.tableOfCode((request.params as { code: string }).code);
     // who guesses gets the page without a word about the code
     if (table_id === undefined && limits.wrongCode.take(request.ip, clock.branchNow()) > 0) return file(reply, 'index.html', look());
-    return file(reply, 'index.html', { 'qr-table': table_id === undefined ? '' : service.nameOfTable(table_id), 'qr-photo': service.photos.any() ?? '', ...look() });
+    return file(reply, 'index.html', { 'qr-table': table_id === undefined ? '' : service.nameOfTable(table_id), 'qr-photo': service.photos.any() ?? '', ...look(), ...(service.settings().enabled ? {} : { 'qr-off': '1' }) });
   });
   // §8.1: the script and the styles go packed, once for all phones; fonts and photos are packed already
   const small = new Map([...files].filter(([name]) => /^assets\/.*\.(js|css)$/.test(name)).map(([name, f]) => [name, gzipSync(f.body)]));

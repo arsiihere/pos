@@ -74,8 +74,55 @@ test('[02q T-19] two phones, one order, the kitchen, the waiter, the bill, Paid'
   const mark = g.mark();
   await tap(ali, /^Our order/);
   await expect(ali.getByText(/added by .?Sara/)).toBeVisible();
+  // QA P5-8: somebody else's tap moves no button; QA P5-7: two lines never run into one block
+  await tap(sara, /\(2\)/);
+  const lines = ali.locator('.gq__line');
+  await ali.setViewportSize({ width: 280, height: 640 }); // as narrow as beside a photo
+  const heights = () => lines.locator('> div:first-of-type').evaluateAll((l) => l.map((x) => x.getBoundingClientRect().height));
+  const before = await heights();
+  await sara.locator('.gq__line').first().locator('.gq__count button').last().click();
+  await expect(ali.getByText(/changed by .?Sara/)).toBeVisible();
+  expect(await heights()).toEqual(before);
+  // too narrow for both names: the last one who touched it, whole, and nothing of the other
+  const by = () => lines.first().locator('.gq__by').evaluate((x) => { const box = x.getBoundingClientRect(); return [...x.children].filter((c) => { const r = c.getBoundingClientRect(); return r.top < box.bottom - 1 && r.bottom > box.top + 1 && c.scrollWidth <= c.clientWidth; }).map((c) => c.textContent!.replace(/[\u2066-\u2069\u00a0·]/g, '')); });
+  expect(await by()).toEqual(['changed by Sara']);
+  await ali.setViewportSize({ width: 560, height: 844 });
+  expect(await by()).toEqual(['added by Ali', 'changed by Sara']);
+  await ali.setViewportSize({ width: 280, height: 640 });
+  await sara.locator('.gq__line').first().locator('.gq__count button').first().click();
+  await expect(lines.first().locator('output')).toHaveText('1');
+  // QA P5-35: a dish tapped away keeps its whole height: the next tap at that place adds nothing of the dish below
+  await ali.setViewportSize({ width: 390, height: 844 });
+  const tall = await lines.first().evaluate((x) => x.getBoundingClientRect().height);
+  const minus = (await lines.first().locator('.gq__count button').first().boundingBox())!;
+  const again = () => ali.mouse.click(minus.x + minus.width / 2, minus.y + minus.height / 2);
+  await again();
+  await expect(lines.first()).toContainText('Removed');
+  expect(await lines.first().evaluate((x) => x.getBoundingClientRect().height)).toBe(tall);
+  await again();
+  await ali.waitForTimeout(300);
+  await again();
+  await expect(lines).toHaveCount(1, { timeout: 5000 });
+  await expect(lines.first().locator('output')).toHaveText('1');
+  await tap(ali, /^Menu/);
+  await plus(ali, 'Chicken Karahi — Half');
+  await tap(ali, /^Our order/);
+  await expect(lines).toHaveCount(2);
+  expect(await lines.nth(1).evaluate((x) => getComputedStyle(x).borderTopWidth)).toBe('2px');
   await tap(ali, 'Send to kitchen');
+  // QA P5-27: thirteen dishes: the total and the button stay on the screen, the dishes scroll between them
+  await ali.setViewportSize({ width: 320, height: 640 });
+  const thirteen = (list: string) => ali.evaluate((q) => { const ul = document.querySelector(q)!; for (let i = 0; i < 11; i += 1) ul.append(ul.firstElementChild!.cloneNode(true)); }, list);
+  await thirteen('[role="dialog"] ul');
+  await expect(ali.getByRole('button', { name: 'Yes, send it' })).toBeInViewport({ ratio: 1 });
+  await expect(ali.locator('[role="dialog"] .gq__totals')).toBeInViewport({ ratio: 1 });
   await tap(ali, 'Yes, send it');
+  await expect(ali.locator('.gq__going')).toBeVisible();
+  await ali.evaluate(() => window.scrollTo(0, 0));
+  await thirteen('.gq__going ul');
+  await expect(ali.getByRole('button', { name: 'Stop, take it back' })).toBeInViewport({ ratio: 1 });
+  expect(await ali.locator('.gq__run').evaluate((x) => x.getBoundingClientRect().height)).toBe(7);
+  await ali.setViewportSize({ width: 390, height: 844 });
   await expect(sara.getByText('کچن', { exact: false }).first()).toBeVisible();
   await expect.poll(async () => (await map()).state, { timeout: 15_000 }).toBe('ORDERED');
   await expect(ali.getByText('Order received')).toBeVisible();
@@ -95,6 +142,10 @@ test('[02q T-19] two phones, one order, the kitchen, the waiter, the bill, Paid'
   // water, seen by the waiter; the bill, asked for from the phone, paid at the counter
   await tap(ali, /^Water/);
   await expect(ali.getByText(/Called at/)).toBeVisible();
+  // QA P5-21: beside the answer the button's word stays whole, also where there is little room
+  await ali.setViewportSize({ width: 200, height: 640 });
+  expect(await ali.locator('.gq__calls:not(.gq__calls--top) button bdi').first().evaluate((x) => x.getClientRects().length)).toBe(1);
+  await ali.setViewportSize({ width: 390, height: 844 });
   await tap(ali, /See the bill|^Bill/);
   await expect(ali.getByRole('dialog', { name: 'Bill' })).toContainText('Garlic Naan');
   await expect(ali.getByRole('dialog', { name: 'Bill' })).toContainText('Rs 1,913'); // 1,450 + 120, service 5%, tax 16%
@@ -106,10 +157,63 @@ test('[02q T-19] two phones, one order, the kitchen, the waiter, the bill, Paid'
 
 test('[02q T-19, S-3] the Wi-Fi goes while an order is sent: it goes once, and the phone finds out by itself', async ({ browser, request }) => {
   const ali = await scan(browser, 'T2', 'en-US');
+  // QA P5-20: on a small phone too the guest sees that name and number can be skipped
+  await tap(ali, 'اردو');
+  await ali.setViewportSize({ width: 320, height: 640 });
+  const urdu = await ali.getByText('دونوں چھوڑ سکتے ہیں').boundingBox();
+  expect(urdu!.y + urdu!.height).toBeLessThanOrEqual((await ali.locator('.gq__go--foot').boundingBox())!.y);
+  await tap(ali, 'English');
+  const foot = await ali.getByRole('button', { name: 'Open the menu' }).boundingBox();
+  const skip = await ali.getByText('You can skip both').boundingBox();
+  expect(skip!.y + skip!.height).toBeLessThanOrEqual(foot!.y);
+  await ali.setViewportSize({ width: 390, height: 844 });
   await tap(ali, 'Open the menu');
+  // QA P5-1: a tapped category is the marked one, also the last and short one; by hand the marks go on as before
+  const cats = ali.locator('.gq__cats button');
+  const marked = ali.locator('.gq__cats [aria-current]');
+  for (const n of [2, (await cats.count()) - 1, 1]) {
+    const name = await cats.nth(n).innerText();
+    await cats.nth(n).click();
+    await ali.waitForTimeout(1200); // the page glides there
+    await expect(marked).toHaveText(name);
+  }
+  // nothing of the category before stands under the bar
+  expect(await ali.evaluate(() => Math.abs(Math.round(document.querySelectorAll('.gq__menu section')[1]!.getBoundingClientRect().top - document.querySelector('.gq__cats')!.getBoundingClientRect().bottom)))).toBe(0);
+  await ali.evaluate(() => { window.dispatchEvent(new Event('touchmove')); window.scrollTo(0, 0); });
+  await expect(marked).toHaveText(await cats.first().innerText());
+  // QA P5-28: the phone's Back closes the dish, and the menu stands where it stood
+  await ali.evaluate(() => window.scrollTo(0, 300));
+  await ali.waitForTimeout(300);
+  const stood = await ali.evaluate(() => window.scrollY);
+  await ali.locator('.gq__open').nth(3).click();
+  await expect(ali.getByRole('dialog')).toBeVisible();
+  await ali.goBack();
+  await expect(ali.getByRole('dialog')).toHaveCount(0);
+  await expect(cats.first()).toBeVisible();
+  expect(await ali.evaluate(() => window.scrollY)).toBe(stood);
+  // QA P5-25: letters at 200 % leave half the width: a price is never a column of digits, nothing slides sideways
+  await ali.setViewportSize({ width: 160, height: 320 });
+  await ali.evaluate(() => document.querySelectorAll('.gq__card').forEach((c) => c.classList.add('gq__card--photo')));
+  const broken = await ali.evaluate(() => [...document.querySelectorAll('.gq__buy > span')].filter((x) => {
+    const r = document.createRange();
+    r.selectNodeContents(x);
+    return new Set([...r.getClientRects()].map((q) => Math.round(q.top))).size > x.textContent!.trim().split(/\s+/).length;
+  }).map((x) => x.textContent));
+  expect(broken).toEqual([]);
+  expect(await ali.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+  await ali.setViewportSize({ width: 390, height: 844 });
   await plus(ali, 'Malai Boti');
   await tap(ali, /^Our order/);
   const mark = g.mark();
+  // QA P5-22: a double tap opens the popup and answers nothing in it
+  await ali.setViewportSize({ width: 320, height: 640 });
+  await ali.getByRole('button', { name: 'Send to kitchen' }).click();
+  const yes = (await ali.getByRole('button', { name: 'Yes, send it' }).boundingBox())!;
+  await ali.mouse.click(yes.x + yes.width / 2, yes.y + yes.height / 2);
+  await ali.waitForTimeout(700);
+  await expect(ali.getByRole('button', { name: 'Yes, send it' })).toBeVisible();
+  await tap(ali, 'Go back');
+  await ali.setViewportSize({ width: 390, height: 844 });
   await tap(ali, 'Send to kitchen');
   // the hub hears "yes"; its answer and the line are lost
   await ali.route('**/g/v1/send', async (route) => {
@@ -121,6 +225,9 @@ test('[02q T-19, S-3] the Wi-Fi goes while an order is sent: it goes once, and t
   await tap(ali, 'Yes, send it');
   await expect(ali.getByText('We do not know yet if it went', { exact: false }).or(ali.getByText('Reconnecting…')).first()).toBeVisible();
   await expect.poll(async () => (await tileOf(request, bilal, 'T2')).state, { timeout: 15_000 }).toBe('ORDERED');
+  // QA P5-29: it is said wherever the guest stands, and lies over the page
+  await expect(ali.getByText('Reconnecting…')).toBeVisible();
+  expect(await ali.getByText('Reconnecting…').evaluate((x) => getComputedStyle(x.closest('.gq__lost') ?? x).position)).toBe('fixed');
   await ali.context().setOffline(false);
   await expect(ali.getByText('Order received')).toBeVisible({ timeout: 20_000 });
   await tap(ali, 'Our table');

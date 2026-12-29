@@ -14,6 +14,9 @@ type Item = Menu['items'][number];
 type Deal = Menu['deals'][number];
 type Group = Menu['option_groups'][number];
 
+/** A dish of a size is usually named with it ("Karahi Full"); where it is not, the size is added */
+const fullName = (i: Item): string => (i.size === null || i.name.toLowerCase().includes(i.size.toLowerCase()) ? i.name : `${i.name} ${i.size}`);
+
 /** One card: a dish, the sizes of one dish, or a deal. */
 export interface Card {
   id: string;
@@ -41,7 +44,7 @@ export function cardsOf(menu: Menu): Array<{ category_id: string; name: string; 
         card.photo ??= i.photo;
         continue;
       }
-      cards.set(id, { id, name: group?.name ?? (i.size === null ? i.name : `${i.name} ${i.size}`), description: group?.description ?? i.description, photo: i.photo, order: i.order, sizes: [i], deal: null });
+      cards.set(id, { id, name: group?.name ?? fullName(i), description: group?.description ?? i.description, photo: i.photo, order: i.order, sizes: [i], deal: null });
     }
     for (const d of menu.deals.filter((x) => x.category_id === c.category_id)) cards.set(d.deal_id, { id: d.deal_id, name: d.name, description: d.description, photo: d.photo, order: d.order, sizes: [], deal: d });
     return { ...c, cards: [...cards.values()].sort((a, b) => a.order - b.order).map((x, n) => ({ ...x, colour: (at + n) % COLOURS })) };
@@ -57,6 +60,14 @@ export function asIs(menu: Menu, item: Item): CartOp & { kind: 'add' } | null {
 }
 /** PR-7: a paid extra is never chosen for the guest */
 const given = (g: Group) => g.options.filter((o) => o.is_default && o.price_minor === 0);
+/** PR-7: the paid part of what is chosen and, where the guest still must choose, of the cheapest he can */
+const atLeast = (groups: readonly Group[], picked: (g: Group) => ReadonlySet<string>) =>
+  groups.reduce((n, g) => {
+    const on = picked(g);
+    const rest = g.options.filter((o) => !on.has(o.option_id)).map((o) => o.price_minor).sort((a, b) => a - b);
+    return n + g.options.reduce((m, o) => m + (on.has(o.option_id) ? o.price_minor : 0), 0) + rest.slice(0, Math.max(0, g.min - on.size)).reduce((m, x) => m + x, 0);
+  }, 0);
+const givenIds = (g: Group): ReadonlySet<string> => new Set(given(g).map((o) => o.option_id));
 const mustChoose = (groups: readonly Group[]) => groups.some((g) => g.min > given(g).length);
 
 /** P-3: "for 2 people", "for 2 – 6 people": of a dish with sizes from its smallest to its largest */
@@ -67,11 +78,20 @@ export function forPeople(t: T, items: readonly Item[]): string | null {
   const max = Math.max(...said.map((s) => s.max));
   return max === 1 ? t('for_one') : t('for_people', { n: min === max ? max : `\u2066${min}\u2009–\u2009${max}\u2069` });
 }
-/** PR-5: "Rs 550 each when 4 share", rounded up to a whole rupee; a weight has no share */
+/** PR-5: "550 each when 4 share, before tax and service", rounded up to a whole rupee; a weight has no share */
 export function eachShare(t: T, menu: Menu, i: Item): string | null {
   if (i.serves === null || i.serves.max < 2 || i.weighed) return null;
-  const whole = 10 ** menu.prices.exponent;
-  return [t('each_share', { price: money(Math.ceil(i.price_minor / i.serves.max / whole) * whole, menu.prices.exponent), n: i.serves.max }), menu.prices.tax_extra ? t('prices_tax') : null].filter((x) => x !== null).join(t('comma'));
+  const { exponent, tax_extra, service_charge_bp } = menu.prices;
+  const whole = 10 ** exponent;
+  const without = tax_extra ? (service_charge_bp > 0 ? 'before_tax_service' : 'before_tax') : service_charge_bp > 0 ? 'before_service' : null;
+  return [t('each_share', { price: money(Math.ceil(i.price_minor / i.serves.max / whole) * whole, exponent), n: i.serves.max }), without === null ? null : t(without)].filter((x) => x !== null).join(t('comma'));
+}
+/** PR-1: a weighed dish in the cart, per kilo with its options; null = no longer on the menu */
+export function perKilo(menu: Menu, item_id: string | null, options: readonly string[]): number | null {
+  const i = menu.items.find((x) => x.item_id === item_id);
+  if (i === undefined) return null;
+  const has = menu.option_groups.filter((g) => i.option_groups.includes(g.group_id)).flatMap((g) => g.options);
+  return i.price_minor + options.reduce((n, name) => n + (has.find((o) => o.name === name)?.price_minor ?? 0), 0);
 }
 
 /** P-2: of a dish with sizes, the longest */
@@ -132,7 +152,7 @@ export function MenuList(p: MenuProps) {
   const { t, lang, token, menu, view, why, can, look, tap, minutes, special, mostOrdered, start } = p;
   const categories = useMemo(() => cardsOf(menu).filter((c) => c.cards.length > 0), [menu]);
   const groups = useMemo(() => new Map(menu.option_groups.map((g) => [g.group_id, g])), [menu]);
-  const [open, setOpen] = useState<string | null>(() => (start === null ? null : (colourOf(menu).get(start)?.id ?? null)));
+  const [open, setOpen] = useState<Pick<Card, 'id' | 'name'> | null>(() => (start === null ? null : (colourOf(menu).get(start) ?? null)));
   // G-2: one suggestion after an add; what a suggestion added brings no other
   const [offer, setOffer] = useState<Offer | null>(null);
   const [taking, setTaking] = useState<Offer | null>(null);
@@ -145,22 +165,34 @@ export function MenuList(p: MenuProps) {
   const [at, setAt] = useState(categories[0]?.category_id ?? '');
   const bar = useRef<HTMLElement>(null);
   const sections = useRef(new Map<string, HTMLElement>());
-  // the word of the part of the menu that is under the bar
+  // the word of the part of the menu that is under the bar; a tapped word stays until the guest moves the page (QA P5-1: the
+  // last part may be too short to reach the bar)
+  const tapped = useRef(false);
   useEffect(() => {
-    if (typeof IntersectionObserver === 'undefined') return;
-    const seen = new Set<string>();
-    const eye = new IntersectionObserver(
-      (entries) => {
-        for (const e of entries) if (e.isIntersecting) seen.add(e.target.id);
-          else seen.delete(e.target.id);
-        const first = categories.find((c) => seen.has(`c-${c.category_id}`));
-        if (first !== undefined) setAt(first.category_id);
-      },
-      { rootMargin: '-64px 0px -60% 0px' },
-    );
-    for (const el of sections.current.values()) eye.observe(el);
-    return () => eye.disconnect();
+    const look = () => {
+      if (tapped.current || bar.current === null) return;
+      const line = bar.current.getBoundingClientRect().bottom + 16;
+      const under = categories.filter((c) => (sections.current.get(c.category_id)?.getBoundingClientRect().top ?? Infinity) <= line);
+      const now = under.at(-1) ?? categories[0];
+      if (now !== undefined) setAt(now.category_id);
+    };
+    const moves = () => void (tapped.current = false);
+    const HANDS = ['touchmove', 'wheel', 'pointerdown', 'keydown'] as const;
+    window.addEventListener('scroll', look, { passive: true });
+    for (const h of HANDS) window.addEventListener(h, moves, { passive: true });
+    return () => {
+      window.removeEventListener('scroll', look);
+      for (const h of HANDS) window.removeEventListener(h, moves);
+    };
   }, [categories]);
+  const goTo = (id: string) => {
+    const el = sections.current.get(id);
+    if (el === undefined) return;
+    tapped.current = true;
+    setAt(id);
+    el.style.scrollMarginTop = `${bar.current?.offsetHeight ?? 0}px`; // Urdu makes the bar higher
+    el.scrollIntoView({ behavior: 'smooth' });
+  };
   useEffect(() => {
     const word = bar.current?.querySelector<HTMLElement>('[aria-current]');
     const box = bar.current;
@@ -168,13 +200,18 @@ export function MenuList(p: MenuProps) {
     box.scrollTo({ left: word.offsetLeft - (box.clientWidth - word.clientWidth) / 2, behavior: 'smooth' });
   }, [at]);
 
+  const byId = useMemo(() => new Map(menu.items.map((i) => [i.item_id, i])), [menu]);
+  const groupsOf = (i: Item | undefined): Group[] => i?.option_groups.flatMap((g) => groups.get(g) ?? []) ?? [];
+  /** what a dish costs at least, with what must be chosen */
+  const least = (i: Item) => i.price_minor + atLeast(groupsOf(i), givenIds);
+  const leastDeal = (d: Deal) => d.price_minor + d.parts.reduce((n, x) => n + Math.min(...x.choices.map((c) => (c.extra_price_minor + atLeast(groupsOf(byId.get(c.item_id)), givenIds)) * (byId.get(c.item_id)?.unit === 'piece' ? x.quantity : 1))), 0);
   const inCart = new Map<string, number>();
   for (const l of view.cart.lines) {
     const id = l.item_id ?? l.deal_id;
     if (id !== null) inCart.set(id, (inCart.get(id) ?? 0) + (l.quantity ?? 1));
   }
   const all = categories.flatMap((c) => c.cards);
-  const dish = all.find((c) => c.id === open);
+  const dish = all.find((c) => c.id === open?.id);
 
   // G-3: a dish of the day stands first, and in its own place too
   const specials = special.flatMap((id) => all.filter((c) => c.sizes.some((s) => s.item_id === id))).filter((c, k, cs) => cs.indexOf(c) === k).map((c, k) => ({ ...c, colour: k }));
@@ -191,15 +228,16 @@ export function MenuList(p: MenuProps) {
   const card = (c: Card, wide: boolean, film: typeof moving = null) => {
     const sizes = c.sizes.filter((s) => !why.has(s.item_id));
     const off = c.deal !== null ? why.get(c.deal.deal_id) : sizes.length > 0 ? undefined : why.get(c.sizes[0]!.item_id);
-    const from = (sizes.length > 0 ? sizes : c.sizes).reduce((min, s) => Math.min(min, s.price_minor), c.deal?.price_minor ?? Infinity);
+    const from = (sizes.length > 0 ? sizes : c.sizes).reduce((min, s) => Math.min(min, least(s)), c.deal === null ? Infinity : leastDeal(c.deal));
     const price = money(from, menu.prices.exponent);
+    const open_ended = c.sizes.length > 1 || from > (c.deal ?? c.sizes[0]!).price_minor;
     const only = c.sizes.length === 1 ? c.sizes[0]! : null;
-    const simple = only === null ? null : asIs(menu, only);
+    const simple = only === null || only.weighed ? null : asIs(menu, only);
     const n = [c.id, ...c.sizes.map((s) => s.item_id)].reduce((sum, id, k, ids) => (ids.indexOf(id) === k ? sum + (inCart.get(id) ?? 0) : sum), 0);
     return (
       <li key={c.id} className={`gq__card gq-c${c.colour}${c.photo !== null || film !== null ? ' gq__card--photo' : wide ? ' gq__card--wide' : ''}${off === undefined ? '' : ' gq__card--off'}`}>
         {film !== null ? <Moving video={film} photo={c.photo} /> : c.photo !== null && <img src={photoUrl(c.photo)} alt="" loading="lazy" decoding="async" />}
-        <button type="button" className="gq__open" onClick={() => setOpen(c.id)}>
+        <button type="button" className="gq__open" onClick={() => setOpen(c)}>
           <h3><bdi>{c.name}</bdi></h3>
           {c.id === mostOrdered && <b className="gq__tag">{t('most_ordered')}</b>}
           {c.photo !== null && c.description !== null && <span className="gq__about"><bdi>{c.description}</bdi></span>}
@@ -213,15 +251,15 @@ export function MenuList(p: MenuProps) {
               aria-label={t('add', { name: c.name })}
               disabled={!can}
               onClick={() => {
-                if (only === null || simple === null) return setOpen(c.id);
-                void tap({ ...simple, ...(only.weighed ? { wanted_g: 1000 } : {}) }).then((ok) => ok && added(only.item_id, 1));
+                if (simple === null) return setOpen(c);
+                void tap(simple).then((ok) => ok && added(simple.item_id!, 1));
               }}
             >
               +
             </button>
           )}
           <span>
-            {off !== undefined ? <b>{t(`why_${off}`)}</b> : only?.weighed === true ? t('per_kg', { price }) : c.sizes.length > 1 ? t('from', { price }) : price}
+            {off !== undefined ? <b>{t(`why_${off}`)}</b> : only?.weighed === true ? t('per_kg', { price }) : open_ended ? t('from', { price }) : price}
             {n > 0 && <b className="gq__have">{t('have', { n })}</b>}
           </span>
         </div>
@@ -233,7 +271,7 @@ export function MenuList(p: MenuProps) {
     <div className="gq__menu">
       <nav className="gq__cats" ref={bar} aria-label={t('menu')}>
         {categories.map((c) => (
-          <button key={c.category_id} type="button" aria-current={c.category_id === at ? 'true' : undefined} onClick={() => sections.current.get(c.category_id)?.scrollIntoView({ behavior: 'smooth' })}>
+          <button key={c.category_id} type="button" aria-current={c.category_id === at ? 'true' : undefined} onClick={() => goTo(c.category_id)}>
             <bdi>{c.name}</bdi>
           </button>
         ))}
@@ -250,7 +288,7 @@ export function MenuList(p: MenuProps) {
                     type="button"
                     disabled={!can || no !== undefined}
                     onClick={() => {
-                      if (item.weighed || op === null) return setOpen(at.id);
+                      if (item.weighed || op === null) return setOpen(at);
                       void tap({ ...op, quantity: s.quantity ?? 1 }).then((ok) => ok && added(item.item_id, s.quantity ?? 1));
                     }}
                   >
@@ -310,7 +348,7 @@ export function MenuList(p: MenuProps) {
               setOffer(null);
               if (op === null) {
                 setTaking(stands);
-                return setOpen(all.find((c) => c.sizes.includes(stands.item))?.id ?? null);
+                return setOpen(all.find((c) => c.sizes.includes(stands.item)) ?? null);
               }
               void tap({ ...op, quantity: stands.quantity, suggested_from: stands.from });
             }}
@@ -333,16 +371,27 @@ export function MenuList(p: MenuProps) {
           }}
         />
       )}
+      {dish === undefined && open !== null && (
+        // QA P5-19: it left the menu while its page was open: the page does not vanish under the finger
+        <Sheet label={open.name} onClose={() => setOpen(null)}>
+          <h2><bdi>{open.name}</bdi></h2>
+          <p>{t('why_gone')}</p>
+          <button type="button" onClick={() => setOpen(null)}>{t('close')}</button>
+        </Sheet>
+      )}
     </div>
   );
 }
+
+/** §3.9 */
+const NOTE_MAX = 80;
 
 type Picks = ReadonlyMap<string, ReadonlySet<string>>;
 const startOf = (groups: readonly Group[]): Picks => new Map(groups.map((g) => [g.group_id, new Set(given(g).map((o) => o.option_id))]));
 const optionsOf = (groups: readonly Group[], picks: Picks) => groups.flatMap((g) => g.options.filter((o) => picks.get(g.group_id)?.has(o.option_id) === true));
 
 /** The options of one dish: one of a group replaces the other, several are ticked up to the most the owner allows. */
-function Options({ t, menu, groups, picks, onPick }: { t: T; menu: Menu; groups: readonly Group[]; picks: Picks; onPick: (p: Picks) => void }) {
+function Options({ t, menu, groups, times = 1, picks, onPick }: { t: T; menu: Menu; groups: readonly Group[]; times?: number; picks: Picks; onPick: (p: Picks) => void }) {
   return groups.map((g) => {
     const on = picks.get(g.group_id) ?? new Set<string>();
     return (
@@ -365,7 +414,7 @@ function Options({ t, menu, groups, picks, onPick }: { t: T; menu: Menu; groups:
               }}
             >
               <bdi>{o.name}</bdi>
-              {o.price_minor > 0 && <>{' '}<bdi dir="ltr">+{money(o.price_minor, menu.prices.exponent)}</bdi></>}
+              {o.price_minor > 0 && <>{' '}<bdi dir="ltr">+{money(o.price_minor * times, menu.prices.exponent)}</bdi></>}
             </button>
           ))}
         </div>
@@ -381,7 +430,7 @@ function Dish({ t, lang, menu, minutes, why, can, look, problem, tap, card, grou
   const item = card.sizes.find((s) => s.item_id === size) ?? null;
   const groupsOf = (i: Item | null | undefined): Group[] => i?.option_groups.flatMap((g) => groups.get(g) ?? []) ?? [];
   const [picks, setPicks] = useState<Picks>(() => startOf(groupsOf(item)));
-  const [grams, setGrams] = useState(1000);
+  const [grams, setGrams] = useState<number | null>(null); // D-33: the guest says how much
   const [chips, setChips] = useState<ReadonlySet<string>>(new Set());
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
@@ -393,24 +442,25 @@ function Dish({ t, lang, menu, minutes, why, can, look, problem, tap, card, grou
   );
 
   const enough = (gs: readonly Group[], p: Picks) => gs.every((g) => (p.get(g.group_id)?.size ?? 0) >= g.min);
-  const sum = (os: ReadonlyArray<{ price_minor: number }>) => os.reduce((n, o) => n + o.price_minor, 0);
   const deal = card.deal;
   const video = videoOf(menu, [card.id, ...(item === null ? card.sizes.map((s) => s.item_id) : [item.item_id])]);
   const off = deal !== null ? why.get(deal.deal_id) : free.length === 0 ? why.get(card.sizes[0]!.item_id) : undefined;
   const about = aboutMinutes(t, minutes, deal !== null ? [deal.deal_id] : item !== null ? [item.item_id] : free.map((s) => s.item_id));
-  const ready = deal !== null ? deal.parts.every((x) => parts.has(x.deal_part_id) && enough(groupsOf(byId.get(parts.get(x.deal_part_id)!.item_id)), parts.get(x.deal_part_id)!.picks)) : item !== null && !why.has(item.item_id) && enough(groupsOf(item), picks);
+  const ready = deal !== null ? deal.parts.every((x) => parts.has(x.deal_part_id) && enough(groupsOf(byId.get(parts.get(x.deal_part_id)!.item_id)), parts.get(x.deal_part_id)!.picks)) : item !== null && !why.has(item.item_id) && (!item.weighed || grams !== null) && enough(groupsOf(item), picks);
+  const paid = (gs: readonly Group[], p: Picks) => atLeast(gs, (g) => p.get(g.group_id) ?? new Set());
   const price =
     deal !== null
       ? deal.price_minor + deal.parts.reduce((n, x) => {
           const c = parts.get(x.deal_part_id);
-          if (c === undefined) return n;
-          const of = byId.get(c.item_id);
           // as the hub prices it: per piece, once for a weight
-          return n + ((x.choices.find((y) => y.item_id === c.item_id)?.extra_price_minor ?? 0) + sum(optionsOf(groupsOf(of), c.picks))) * (of?.unit === 'piece' ? x.quantity : 1);
+          const cost = (y: (typeof x.choices)[number], p: Picks) => (y.extra_price_minor + paid(groupsOf(byId.get(y.item_id)), p)) * (byId.get(y.item_id)?.unit === 'piece' ? x.quantity : 1);
+          return n + Math.min(...x.choices.filter((y) => c === undefined || y.item_id === c.item_id).map((y) => cost(y, c?.picks ?? startOf(groupsOf(byId.get(y.item_id))))));
         }, 0)
       : item === null
         ? null
-        : item.price_minor + sum(optionsOf(groupsOf(item), picks));
+        : item.price_minor + paid(groupsOf(item), picks);
+  /** PR-7: something that costs is still to be chosen */
+  const more_to_pay = !ready && price !== null && price > (deal !== null ? deal.price_minor : item!.price_minor);
   const choice = (gs: readonly Group[], p: Picks) => optionsOf(gs, p).map((o) => ({ option_id: o.option_id, quantity: 1 }));
 
   const add = async () => {
@@ -420,7 +470,7 @@ function Dish({ t, lang, menu, minutes, why, can, look, problem, tap, card, grou
     const ok = await tap(
       deal !== null
         ? { kind: 'add', deal_id: deal.deal_id, options: [], deal_choices: deal.parts.map((x) => ({ deal_part_id: x.deal_part_id, item_id: parts.get(x.deal_part_id)!.item_id, options: choice(groupsOf(byId.get(parts.get(x.deal_part_id)!.item_id)), parts.get(x.deal_part_id)!.picks) })), ...more }
-        : { kind: 'add', item_id: item!.item_id, options: choice(groupsOf(item), picks), deal_choices: [], ...more, ...(item!.weighed ? { wanted_g: grams } : {}), ...(offer !== null && offer.item === item ? { suggested_from: offer.from, quantity: offer.quantity } : {}) },
+        : { kind: 'add', item_id: item!.item_id, options: choice(groupsOf(item), picks), deal_choices: [], ...more, ...(item!.weighed ? { wanted_g: grams! } : {}), ...(offer !== null && offer.item === item ? { suggested_from: offer.from, quantity: offer.quantity } : {}) },
     );
     setBusy(false);
     if (!ok) return setFailed(true);
@@ -467,7 +517,7 @@ function Dish({ t, lang, menu, minutes, why, can, look, problem, tap, card, grou
         {item !== null && eachShare(t, menu, item) !== null && <p className="gq__soft">{eachShare(t, menu, item)}</p>}
         {item?.weighed === true && (
           <div className="gq__pick" role="group" aria-label={t('about_how_much')}>
-            <p><b>{t('about_how_much')}</b></p>
+            <p><b>{t('about_how_much')}</b> {grams === null && <span className="gq__need">{t('choose', { n: 1 })}</span>}</p>
             <div className="gq__opts">
               {WEIGHTS.map((g) => <button key={g} type="button" aria-pressed={grams === g} onClick={() => setGrams(g)}><bdi dir="ltr">{g === 500 ? '½' : g / 1000} kg</bdi></button>)}
             </div>
@@ -477,25 +527,26 @@ function Dish({ t, lang, menu, minutes, why, can, look, problem, tap, card, grou
         {deal?.parts.map((x) => {
           const chosen = parts.get(x.deal_part_id);
           const dish = byId.get(chosen?.item_id ?? '');
-          const nameOf = (id: string) => [byId.get(id)?.name, byId.get(id)?.size].filter((w) => w != null).join(' ');
+          const nameOf = (id: string) => (byId.has(id) ? fullName(byId.get(id)!) : '');
+          const times = (id: string) => (byId.get(id)?.unit === 'piece' ? x.quantity : 1); // PR-7: what it adds, for all pieces of the part
           return (
             <div key={x.deal_part_id} className="gq__part">
               {x.choices.length === 1 ? (
                 <p><b><bdi>{x.quantity} × {nameOf(x.choices[0]!.item_id)}</bdi></b></p>
               ) : (
                 <div className="gq__pick" role="group" aria-label={x.choices.map((c) => nameOf(c.item_id)).join(', ')}>
-                  <p><b><bdi>{x.quantity} ×</bdi></b> {chosen === undefined && <span className="gq__need">{t('choose', { n: 1 })}</span>}</p>
+                  <p><b><bdi>{x.quantity} ×{chosen !== undefined && ` ${nameOf(chosen.item_id)}`}</bdi></b> {chosen === undefined && <span className="gq__need">{t('choose', { n: 1 })}</span>}</p>
                   <div className="gq__opts">
                     {x.choices.map((c) => (
                       <button key={c.item_id} type="button" aria-pressed={chosen?.item_id === c.item_id} disabled={why.has(c.item_id)} onClick={() => setParts(new Map(parts).set(x.deal_part_id, { item_id: c.item_id, picks: startOf(groupsOf(byId.get(c.item_id))) }))}>
                         <bdi>{nameOf(c.item_id)}</bdi>
-                        {c.extra_price_minor > 0 && <>{' '}<bdi dir="ltr">+{money(c.extra_price_minor, menu.prices.exponent)}</bdi></>}
+                        {c.extra_price_minor > 0 && <>{' '}<bdi dir="ltr">+{money(c.extra_price_minor * times(c.item_id), menu.prices.exponent)}</bdi></>}
                       </button>
                     ))}
                   </div>
                 </div>
               )}
-              {chosen !== undefined && <Options t={t} menu={menu} groups={groupsOf(dish)} picks={chosen.picks} onPick={(next) => setParts(new Map(parts).set(x.deal_part_id, { ...chosen, picks: next }))} />}
+              {chosen !== undefined && <Options t={t} menu={menu} groups={groupsOf(dish)} times={times(chosen.item_id)} picks={chosen.picks} onPick={(next) => setParts(new Map(parts).set(x.deal_part_id, { ...chosen, picks: next }))} />}
             </div>
           );
         })}
@@ -521,7 +572,8 @@ function Dish({ t, lang, menu, minutes, why, can, look, problem, tap, card, grou
             )}
             <label className="gq__field gq__field--note">
               <span className="gq__soft">{t('note')}</span>
-              <input value={note} maxLength={80} onChange={(e) => setNote(e.target.value)} />
+              <textarea rows={2} value={note} maxLength={NOTE_MAX} onChange={(e) => setNote(e.target.value.replace(/\n/g, ' '))} />
+              {note.length > NOTE_MAX - 20 && <small className={note.length >= NOTE_MAX ? 'gq__need' : 'gq__soft'} role="status">{t('note_left', { n: NOTE_MAX - note.length })}</small>}
             </label>
           </>
         )}
@@ -531,7 +583,7 @@ function Dish({ t, lang, menu, minutes, why, can, look, problem, tap, card, grou
       {!look && off === undefined && (
         <button type="button" className="gq__go gq__go--foot" disabled={!can || !ready || busy} onClick={() => void add()}>
           <span>{offer !== null && offer.item === item && offer.quantity > 1 && <bdi dir="ltr">{offer.quantity} × </bdi>}{t('add_to_order')}</span>
-          {price !== null && <span>{item?.weighed === true ? t('per_kg', { price: money(price, menu.prices.exponent) }) : money(price, menu.prices.exponent)}</span>}
+          {price !== null && <span>{item?.weighed === true ? t('per_kg', { price: money(price, menu.prices.exponent) }) : more_to_pay ? t('from', { price: money(price, menu.prices.exponent) }) : money(price, menu.prices.exponent)}</span>}
         </button>
       )}
     </Sheet>

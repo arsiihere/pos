@@ -154,6 +154,23 @@ describe('02q §8.1: a scan', () => {
     expect(store.token()).toBe('TOK');
   });
 
+  it('QA P5-18: switched off while the first page was open: the same words, and no Try again', async () => {
+    answers['POST /join'] = () => refused(409, 'QR_NOT_ALLOWED', 'off');
+    await open('/q/AAAAAAAAAAA1');
+    act(() => dom.container.querySelector('form')!.requestSubmit());
+    await flush(8);
+    expect(dom.text()).toContain('Ordering from the phone is off now');
+    expect(dom.buttons().some((b) => b.textContent === 'Try again')).toBe(false);
+  });
+
+  it('02q-status 29 Dec, 22:55 (5): nothing chosen yet: no "(0 items)" in the question', async () => {
+    answers['POST /join'] = () => reply(200, { data: { ask: { visit_id: 'V1', name: 'Ali', items: 0 } } });
+    await open('/q/AAAAAAAAAAA1');
+    act(() => dom.container.querySelector('form')!.requestSubmit());
+    await flush(8);
+    expect(dom.text().replace(/[\u2066-\u2069]/g, '')).toContain('Ali is choosing here. Are you together?');
+  });
+
   it('a card that does not work says so; no Wi-Fi offers another try, which goes on', async () => {
     store.setToken('OLD');
     answers['POST /join'] = () => refused(404, 'QR_CODE_INVALID');
@@ -537,7 +554,7 @@ describe('02q §8.1: at the table', () => {
     expect(dom.text()).toContain('for \u20664\u2009–\u20096\u2069 people');
     expect(dom.text()).not.toContain('each when');
     dom.click([...dom.container.querySelectorAll('.gq__opts--two button')].find((x) => x.textContent?.startsWith('Full'))!);
-    expect(dom.text()).toContain('360 each when 6 share, tax is extra');
+    expect(dom.text()).toContain('360 each when 6 share, before tax');
     dom.click([...dom.container.querySelectorAll('.gq__opts--two button')].find((x) => x.textContent?.startsWith('Half'))!);
     expect(dom.text()).toContain('367 each when 3 share');
   });
@@ -664,7 +681,46 @@ describe('02q §3.4, plan task 19: Send', () => {
     await tap('Leave that out');
     await flush(20);
     expect(dom.text()).not.toContain('Only 3 left');
+    expect(disabled('Yes, send it')).toBe(true); // QA P5-22: not within a double tap
+    await act(async () => { await new Promise((r) => setTimeout(r, 650)); });
     expect(disabled('Yes, send it')).toBe(false);
+  });
+
+  it('QA P5-11: a dish comes back while the popup is open: its row says so, and the button that is another one now rests for a moment', async () => {
+    answers['POST /quote'] = () => reply(200, { data: quote({ lines: [{ ...line({ blocked: 'off' }), left: null }, { ...line({ line_id: 'L2', name: 'Karahi' }), left: null }] }) });
+    await popup();
+    expect(disabled('Leave that out')).toBe(false);
+    vi.useFakeTimers();
+    answers['POST /quote'] = () => reply(200, { data: quote({ lines: [{ ...line(), left: null }, { ...line({ line_id: 'L2', name: 'Karahi' }), left: null }] }) });
+    await lines[0]!.say('availability', { version: 3, menu: '"a"', day_open: true, unavailable: [{ item_id: 'I9', why: 'off' }] });
+    await act(async () => vi.advanceTimersByTimeAsync(100));
+    expect(dom.container.querySelector('[role="dialog"] li')?.textContent).toContain('Available again');
+    expect(disabled('Yes, send it')).toBe(true);
+    await act(async () => vi.advanceTimersByTimeAsync(1500));
+    expect(disabled('Yes, send it')).toBe(false);
+  });
+
+  it('QA P5-36: the owner changes tax or service: no price moves, and the total is asked for again', async () => {
+    await inCart();
+    const before = quotes().length;
+    await lines[0]!.say('availability', { version: 2, menu: '"b"', day_open: true, unavailable: [] });
+    await act(async () => { await new Promise((r) => setTimeout(r, 600)); });
+    expect(quotes().length).toBe(before + 1);
+  });
+
+  it('QA P5-34: the price of a line changes: its total is asked for again', async () => {
+    await inCart();
+    const before = quotes().length;
+    await lines[0]!.say('view', view({ version: 6, cart: { lines: [line({ price_minor: 46000 })] } }));
+    await act(async () => { await new Promise((r) => setTimeout(r, 600)); });
+    expect(quotes().length).toBe(before + 1);
+  });
+
+  it('QA P5-19: also the only line can be left out', async () => {
+    answers['POST /quote'] = () => reply(200, { data: quote({ totals: [], lines: [{ ...line({ blocked: 'gone' }), left: null }] }) });
+    await popup();
+    await tap('Leave that out');
+    expect(quotes().filter((q) => q.drop_refused)).toHaveLength(1);
   });
 
   it('a total that could not be asked for is asked again by itself, and its message goes', async () => {
@@ -733,6 +789,28 @@ describe('02q §3.4, plan task 19: Send', () => {
     expect(dom.text()).toContain('Order received');
     await tap('Our table');
     expect(dom.text()).toMatch(/Ordered.*Sara.*2 .?Naan.*1\.5 kg .?Fish/);
+  });
+
+  it('QA P5-10: while it goes: the photo of a dish that is in it, the table and who, a bar that runs down, Stop below its question', async () => {
+    answers['GET /menu'] = () => reply(200, { data: { ...MENU, items: [MENU.items[0]!, { ...MENU.items[1]!, name: 'Fish', photo: 'ab12' }] } });
+    await seated();
+    await lines[0]!.say('view', view({ version: 6, pending: { ...waiting, lines: [...waiting.lines, { name: 'Fish', quantity: 1, wanted_g: null }] }, cart: { lines: [] } }));
+    expect(dom.container.querySelector('.gq__going img')?.getAttribute('src')).toBe('/g/v1/media/ab12');
+    expect(dom.text().replace(/[\u2066-\u2069]/g, '')).toMatch(/Table 7, Sara sent it.*Changed your mind\?.*Stop, take it back/);
+    expect(dom.container.querySelector<HTMLProgressElement>('progress')?.value).toBeGreaterThan(4_000);
+  });
+
+  it('QA P5-9: the order went: the phone that stood on "Our order" shows the food; one that looks at the menu stays there', async () => {
+    const pressed = () => dom.container.querySelector('.gq__tabs [aria-pressed="true"]')?.textContent;
+    await seated();
+    await lines[0]!.say('view', view({ version: 6, rounds: [round], cart: { lines: [] } }));
+    expect(pressed()).toBe('Menu');
+    await tap('Our order');
+    await lines[0]!.say('view', view({ version: 7, rounds: [round], pending: { ...waiting, send_id: 'S2' }, cart: { lines: [] } }));
+    await lines[0]!.say('view', view({ version: 8, rounds: [round, { ...round, order_id: 'O2' }], cart: { lines: [] } }));
+    expect(pressed()).toBe('Our table');
+    expect(dom.text()).toContain('Order received');
+    expect(dom.text()).not.toContain('Nothing chosen yet');
   });
 
   it('[02q PR-1, PR-7; QA P3-11] a paid extra is never chosen for the guest; where one is needed he picks it himself', async () => {
@@ -846,8 +924,9 @@ describe('02q §3.7 M-4, §3.11: our table', () => {
     await ours();
     await lines[0]!.say('view', view({ version: 8, rounds: [{ ...round, promise_ms: hub - 60_000 }] }));
     expect(dom.text()).toContain('A little longer');
-    await lines[0]!.say('view', view({ version: 9, rounds: [{ ...round, promise_ms: hub + 60_000 }] }));
+    await lines[0]!.say('view', view({ version: 9, rounds: [{ ...round, promise_ms: hub + 779_000 }] }));
     expect(dom.text()).toContain('About');
+    expect(dom.text()).toContain('13 min to go'); // QA P5-13: the big words too
     answers['GET /menu'] = dated(Date.now());
     await guestApi.menu('TOK'); // the page keeps what it heard last
   });
@@ -1104,17 +1183,72 @@ describe('02q §3.14, §3.15, B-13: the menu and the page of a dish', () => {
     expect(dom.container.querySelector('[role="dialog"]')).toBeNull();
   });
 
+  it.each([
+    [true, 500, 'each when 4 share, before tax and service'],
+    [true, 0, 'each when 4 share, before tax'],
+    [false, 500, 'each when 4 share, before service'],
+    [false, 0, 'each when 4 share'],
+  ])('QA P5-2: the share of each says what is not in it (PR-5): tax extra %s, service %s', async (tax_extra, service_charge_bp, words) => {
+    await withMenu({ prices: { ...MENU.prices, tax_extra, service_charge_bp }, items: [item('K', { price_minor: 270000, serves: { min: 3, max: 4 } })] });
+    dom.click(dom.container.querySelector('.gq__open')!);
+    expect([...dom.container.querySelectorAll('.gq__dish p')].map((x) => x.textContent)).toContain(`675 ${words}`);
+  });
+
+  it('QA P5-3: a weighed dish is asked how much, nothing is chosen for the guest, and the cart says its price per kg (D-33, PR-1)', async () => {
+    const fish = item('W', { name: 'Fish', price_minor: 320000, unit: 'g', weighed: true, option_groups: ['S'] });
+    answers['POST /cart'] = () => reply(200, { data: { cart: { version: 6, lines: [line({ item_id: 'W', name: 'Fish', options: ['Masala'], quantity: null, wanted_g: 500, price_minor: null })] } } });
+    await withMenu({ items: [fish], option_groups: [{ group_id: 'S', name: 'Style', min: 0, max: 1, options: [{ option_id: 'M', name: 'Masala', is_default: false, price_minor: 10000 }] }] });
+    await tap('+');
+    expect(op()).toBeUndefined();
+    expect(dom.container.querySelector('.gq__sheet [aria-pressed="true"]')).toBeNull();
+    expect(foot().disabled).toBe(true);
+    await tap('½ kg');
+    dom.click(foot());
+    await flush(8);
+    expect(op()).toMatchObject({ kind: 'add', item_id: 'W', wanted_g: 500 });
+    dom.click(dom.buttons().find((b) => b.textContent?.startsWith('Our order'))!);
+    expect(dom.container.querySelector('.gq__line')?.textContent).toContain('3,300 per kg');
+  });
+
+  it('QA P5-4: where a paid choice must be made, the card and the button say what the dish costs at least (PR-7)', async () => {
+    const cheese = { group_id: 'CH', name: 'Cheese', min: 1, max: 1, options: [{ option_id: 'TWO', name: 'Two slices', is_default: false, price_minor: 9000 }, { option_id: 'ONE', name: 'One slice', is_default: false, price_minor: 5000 }] };
+    const deal = { deal_id: 'D', category_id: 'C1', name: 'Lunch', description: null, price_minor: 100000, order: 9, photo: null, parts: [{ deal_part_id: 'P1', quantity: 2, choices: [{ item_id: 'Z', extra_price_minor: 1000 }] }] };
+    await withMenu({ items: [item('Z', { name: 'Zinger', price_minor: 60000, option_groups: ['CH'] }), item('N')], option_groups: [cheese], deals: [deal] });
+    const card = (name: string) => [...dom.container.querySelectorAll('.gq__card')].find((x) => x.querySelector('h3')?.textContent === name)!;
+    expect(card('Zinger').textContent).toContain('from 650');
+    expect(card('N').textContent).not.toContain('from');
+    expect(card('Lunch').textContent).toContain('from 1,120'); // 1,000 + 2 × (10 + 50)
+    dom.click(card('Zinger').querySelector('.gq__plus')!);
+    expect(foot().textContent).toContain('from 650');
+    await tap('Two slices +90');
+    expect(foot().textContent).toMatch(/[^m] ?690$/);
+  });
+
   it('a deal: one choice per part, its extra price in the button', async () => {
     const deal = { deal_id: 'D', category_id: 'C1', name: 'Family', description: null, price_minor: 300000, order: 0, serves: null, photo: null, parts: [{ deal_part_id: 'P1', quantity: 2, choices: [{ item_id: 'I1', extra_price_minor: 0 }, { item_id: 'G', extra_price_minor: 5000 }] }, { deal_part_id: 'P2', quantity: 1, choices: [{ item_id: 'I1', extra_price_minor: 0 }] }] };
     await withMenu({ items: [MENU.items[0]!, item('G', { name: 'Garlic naan' })], deals: [deal] });
     await tap('+');
     expect(foot().disabled).toBe(true);
-    await tap('Garlic naan +50');
+    await tap('Garlic naan +100');
     expect(foot().textContent).toContain('3,100');
     dom.click(foot());
     await flush(8);
     expect(op()).toMatchObject({ deal_id: 'D', deal_choices: [{ deal_part_id: 'P1', item_id: 'G', options: [] }, { deal_part_id: 'P2', item_id: 'I1', options: [] }] });
     expect(op()).not.toHaveProperty('item_id');
+  });
+
+  it('QA P5-5, P5-6: in a deal a paid choice says what it adds for all its pieces; a part says what it is, a size once', async () => {
+    const cheese = { group_id: 'CH', name: 'Cheese', min: 0, max: 1, options: [{ option_id: 'ONE', name: 'One slice', is_default: false, price_minor: 5000 }] };
+    const parts = [{ deal_part_id: 'P1', quantity: 1, choices: [{ item_id: 'F', extra_price_minor: 0 }] }, { deal_part_id: 'P2', quantity: 4, choices: [{ item_id: 'I1', extra_price_minor: 0 }, { item_id: 'R', extra_price_minor: 3000 }] }];
+    await withMenu({ items: [item('F', { name: 'Karahi Full', size: 'Full' }), MENU.items[0]!, item('R', { name: 'Roghni Naan', option_groups: ['CH'] })], option_groups: [cheese], deals: [{ deal_id: 'D', category_id: 'C1', name: 'Family deal', description: null, price_minor: 320000, order: 0, photo: null, parts }] });
+    dom.click([...dom.container.querySelectorAll('.gq__card')].find((x) => x.querySelector('h3')?.textContent === 'Family deal')!.querySelector('.gq__plus')!);
+    const heads = () => [...dom.container.querySelectorAll('.gq__part > p, .gq__part > .gq__pick:first-child > p')].map((x) => x.textContent);
+    expect(heads()).toEqual(['1 × Karahi Full', '4 × Choose 1']);
+    await tap('Roghni Naan +120');
+    expect(heads()[1]?.trim()).toBe('4 × Roghni Naan');
+    expect(foot().textContent).toContain('3,320');
+    await tap('One slice +200');
+    expect(foot().textContent).toContain('3,520');
   });
 
   it('the hub says no: the page of the dish stays open and says why', async () => {
@@ -1164,6 +1298,76 @@ describe('02q §3.14, §3.15, B-13: the menu and the page of a dish', () => {
     meta.remove();
     expect(dom.container.querySelector('.gq--plain')).not.toBeNull();
     expect(dom.text()).toBe(words);
+  });
+
+  it('QA P5-18: ordering is switched off: a new phone reads it at once, is not invited, and joins nothing', async () => {
+    const metas = [['qr-table', '7'], ['qr-off', '1']].map(([name, content]) => Object.assign(document.createElement('meta'), { name, content }));
+    document.head.append(...metas);
+    await open('/q/AAAAAAAAAAA1');
+    for (const m of metas) m.remove();
+    expect(joins()).toEqual([]);
+    expect(dom.text()).toContain('Ordering from the phone is off now. Please order with the order taker.');
+    expect(dom.text()).not.toContain('Order from here');
+    expect(dom.text()).not.toContain('Try again');
+  });
+
+  it('QA P5-19: the dish whose page is open leaves the menu: the page says so and waits to be closed', async () => {
+    await seated();
+    dom.click([...dom.container.querySelectorAll<HTMLElement>('.gq__open')].find((x) => x.textContent?.startsWith('Naan'))!);
+    answers['GET /menu'] = () => reply(200, { data: { ...MENU, items: MENU.items.slice(1) } });
+    await lines[0]!.say('availability', { version: 2, menu: '"b"', day_open: true, unavailable: [] });
+    await flush(8);
+    expect(dom.container.querySelector('[role="dialog"]')?.textContent).toMatch(/Naan.*No longer on the menu/);
+    expect(foot()).toBeNull();
+    await tap('Close');
+    expect(dom.container.querySelector('[role="dialog"]')).toBeNull();
+  });
+
+  it('QA P5-33: another guest sends: the open dish keeps its choices and its note; who sent is named', async () => {
+    await seated();
+    dom.click([...dom.container.querySelectorAll<HTMLElement>('.gq__open')].find((x) => x.textContent?.startsWith('Naan'))!);
+    const note = () => dom.container.querySelector<HTMLTextAreaElement>('.gq__field--note textarea')!;
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(note(), 'no mayo please');
+      note().dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await lines[0]!.say('view', view({ version: 8, pending: { send_id: 'S1', by: 'Sara', remaining_ms: 5000, lines: [{ name: 'Raita', quantity: 1, wanted_g: null }] } }));
+    expect(dom.container.querySelector('.gq__going')).not.toBeNull();
+    expect(note().closest('[inert]')).not.toBeNull();
+    await lines[0]!.say('view', view({ version: 9, rounds: [{ order_id: 'O9', source: 'qr', by: 'Sara', placed_at: 1, promise_ms: null, lines: [] }] }));
+    expect(dom.container.querySelector('.gq__going')).toBeNull();
+    expect(note().value).toBe('no mayo please');
+    expect(note().closest('[inert]')).toBeNull();
+    expect(dom.text().replace(/[\u2066-\u2069]/g, '')).toContain('Order received, Sara sent it');
+  });
+
+  it('QA P5-30: near its end the note says how many letters are left', async () => {
+    await seated();
+    dom.click([...dom.container.querySelectorAll<HTMLElement>('.gq__open')].find((x) => x.textContent?.startsWith('Naan'))!);
+    const note = dom.container.querySelector<HTMLTextAreaElement>('.gq__field--note textarea')!;
+    const type = (text: string) => act(() => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(note, text);
+      note.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    type('less oil');
+    expect(dom.text()).not.toContain('letters left');
+    type('x'.repeat(65));
+    expect(dom.text()).toContain('15 letters left');
+    type('x'.repeat(80));
+    expect(dom.text()).toContain('0 letters left');
+  });
+
+  it('QA P5-35: who goes on tapping at the place of a dish that went keeps it there a little longer', async () => {
+    await seated();
+    await tap('Our order');
+    await lines[0]!.say('view', view({ version: 9, cart: { lines: [line({ line_id: 'L2', name: 'Karahi' })] } }));
+    const wait = () => act(async () => { await new Promise((r) => setTimeout(r, 1000)); });
+    await wait();
+    act(() => void dom.container.querySelector('.gq__line')!.dispatchEvent(new Event('pointerdown', { bubbles: true })));
+    await wait();
+    expect(dom.container.querySelectorAll('.gq__line')).toHaveLength(2);
+    await wait();
+    expect(dom.container.querySelectorAll('.gq__line')).toHaveLength(1);
   });
 
   it('a dish that goes keeps its place for a moment', async () => {

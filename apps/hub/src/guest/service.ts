@@ -628,9 +628,14 @@ export class GuestService {
     return { send_id: p.send_id, by: this.nameOfFormer(p.member_id), remaining_ms: p.remaining_ms, lines: p.lines.map((l) => ({ name: p.names.get(l.line_id) ?? '', quantity: l.quantity, wanted_g: l.wanted_g })) };
   }
 
+  /** QA P5-19: what the dishes in the carts were called when they were last on the menu */
+  private readonly names = new Map<string, string>();
   private nameOfLine(l: CartLine): string {
+    const id = l.item_id ?? l.deal_id!;
     const config = branchConfig();
-    return config?.items.find((i) => i.item_id === l.item_id)?.name ?? config?.deals.find((d) => d.deal_id === l.deal_id)?.name ?? '';
+    const now = config?.items.find((i) => i.item_id === id)?.name ?? config?.deals.find((d) => d.deal_id === id)?.name;
+    if (now !== undefined) this.names.set(id, now);
+    return now ?? this.names.get(id) ?? '';
   }
 
   private viewLines(visit: VisitRow, members: readonly MemberRow[]): ViewLine[] {
@@ -640,6 +645,7 @@ export class GuestService {
     const names = new Map(members.map((m) => [m.member_id, shownName(m)]));
     const nameOf = (id: string) => names.get(id) ?? this.nameOfFormer(id);
     const why = this.currentAvailability().map;
+    for (const l of lines) this.nameOfLine(l);
     return lines.map((l) => ({
       line_id: l.line_id,
       item_id: l.item_id ?? null,
@@ -969,16 +975,17 @@ export class GuestService {
   private timesAt = -Infinity;
   private availabilityMinute = -1;
   private pushed = 0;
-  private pushedEnabled: boolean | null = null;
+  private pushedSettings: string | null = null;
 
   private pushAvailability(): void {
     if (this.streams() === 0) return;
     const a = this.currentAvailability();
-    if (a.version === this.pushed) return;
+    // every switch of the owner's shows in the view, also of a phone without a dish in the cart (QA P5-36)
+    const settings = JSON.stringify(this.settings());
+    const switched = this.pushedSettings !== null && this.pushedSettings !== settings;
+    this.pushedSettings = settings;
+    if (a.version === this.pushed && !switched) return;
     this.pushed = a.version;
-    const { enabled } = this.settings();
-    const switched = this.pushedEnabled !== null && this.pushedEnabled !== enabled;
-    this.pushedEnabled = enabled;
     for (const [visit_id, live] of this.live) {
       for (const list of live.streams.values()) for (const s of list) s.send('availability', JSON.parse(a.json));
       if (switched || this.carts.linesOf(visit_id).length > 0) this.changed(visit_id); // its lines may be marked now (C-5)

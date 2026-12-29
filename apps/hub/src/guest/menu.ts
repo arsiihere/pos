@@ -167,7 +167,11 @@ export function unavailableNow(db: Database.Database, state: EngineState, config
   }
   for (const deal of config.deals) {
     if (!inHours(deal)) out.set(deal.deal_id, 'out_of_hours');
-    else if (!isDealOrderable(deal, 1, groups, items, available, true)) out.set(deal.deal_id, 'sold_out');
+    else if (!isDealOrderable(deal, 1, groups, items, available, true)) {
+      // the reason of the part that cannot be had, as the quote says it, when all its choices share one (QA P5-12)
+      const part = deal.parts.map((p) => new Set(p.choices.map((c) => out.get(c.item_id)))).find((w) => !w.has(undefined));
+      out.set(deal.deal_id, part?.size === 1 ? [...part][0]! : 'sold_out');
+    }
   }
   return out;
 }

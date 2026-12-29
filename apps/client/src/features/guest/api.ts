@@ -128,6 +128,7 @@ export class GuestError extends Error {
 }
 export const wordOf = (err: unknown): Key => {
   if (!(err instanceof GuestError)) return 'unknown';
+  if (err.reason === 'off') return 'off_now';
   if (err.reason !== undefined && hasKey(err.reason)) return err.reason;
   if (err.code === 'QR_CART_FULL') return 'cart_full';
   return hasKey(err.code) ? err.code : 'unknown';
