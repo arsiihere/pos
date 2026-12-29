@@ -258,8 +258,8 @@ for (const lang of ['en', 'ur'] as const)
         await page.locator(`[data-list="trips"] [data-trip="${bilal.trip_id}"]`).click();
         await expect(page.locator('[data-trail] li')).not.toHaveCount(0);
         await expect(page.locator('[data-trail] [data-row="gap"]')).toContainText('8');
+        await mapReady(page); // before it, the empty place of the map is swapped for the map
         await page.locator('.rm-map').scrollIntoViewIfNeeded();
-        await mapReady(page);
         await drawn(page);
         await shot(page, info, `12r-trip-${name}-${lang}`);
         clean();

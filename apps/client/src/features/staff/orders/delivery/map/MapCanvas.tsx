@@ -58,7 +58,7 @@ export interface MapCanvasProps {
 
 function pinElement(pin: Pin, onPin: MapCanvasProps['onPin']): HTMLElement {
   const el = document.createElement(pin.trip_id === undefined || onPin === undefined ? 'div' : 'button');
-  el.className = `rm-pin rm-pin--${pin.kind}`;
+  el.className = `rm-pin rm-pin--${pin.kind}${pin.selected === true ? ' rm-pin--sel' : ''}`;
   el.dataset['pin'] = pin.id;
   const label = document.createElement('span');
   label.className = 'rm-pin__l';

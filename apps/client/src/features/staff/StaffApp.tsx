@@ -1353,8 +1353,7 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
   const showDayClose = has('manager') && allowed.has('close-business-day');
   // ⚠️ 05 v1.0.43 DU-23 (owner 2026-11-29 DESK-UI): To verify for the manager holders of §3.14 (05 v1.0.41 DB-4)
   const showVerify = has('manager') && allowed.has('close-shift-for-others');
-  // 12r v0.10 GH-1: past trips stay readable for 30 days, so the tile follows the switch only
-  const showRiderTrips = showVerify && shellConfig.snapshot()?.delivery?.rider_tracking_enabled === true;
+  const showRiderTrips = showVerify; // 12r v0.10 §6.11; whether the tile stands: ManagerRoute (tracked, or a trail still kept)
   // BUG-18 (05a §3.6 O-16): the routes of a permission-gated screen; once the session read answered, one the person may
   // not use on this device shows Not allowed (never an empty Pass, a skeleton or the inbox in its place)
   const gated: Record<string, boolean> = {

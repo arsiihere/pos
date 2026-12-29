@@ -202,13 +202,15 @@ describe('client-dist', () => {
     expect((await hub2.app.inject({ method: 'GET', url: '/p/sw.js' })).body).toContain('/*POS_PRECACHE*/ null');
   });
 
-  it('[12r v0.10 W-1; R27] serves map fonts, JSON and .mjs with their types; nothing under a dot folder or a dot name; the precache leaves map-fonts/ out', async () => {
+  it('[12r v0.10 W-1; R27] serves map fonts, JSON and .mjs with their types; nothing under a dot folder or a dot name; the precache leaves map-fonts/ and the map library out', async () => {
     const own = buildDir({
       'index.html': '<!doctype html><head></head>',
       'sw.js': 'const PRECACHE = /*POS_PRECACHE*/ null;',
       'map-fonts/Noto Sans Regular/0-255.pbf': 'glyphs',
       'map-style.json': '{"version":8}',
       'assets/worker-a1.mjs': 'self.x=1;',
+      'assets/MapCanvas-Ab_1-x9.js': 'map',
+      'assets/maplibre-gl-worker-CLgq.mjs': 'map',
       '.vite/manifest.json': '{}',
       '.secret.json': '{}',
       'assets/.map/x.json': '{}',

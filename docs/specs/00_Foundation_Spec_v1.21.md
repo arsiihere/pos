@@ -1698,6 +1698,8 @@ Paginated lists add `"meta": { "next_cursor": "<opaque>" | null }` (§6.3).
 
 > 12 v1.6 (row D-18, owner 2026-12-21 and 09:31 answer 1; QA R3-22): `CLIENT_RELOAD_REQUIRED` (426) appended — **client-only**: a hub-served page that finds it runs an older build than the hub (05b H-1 `staff_build` in `/health`) refuses a command on the device with it (`details.local: true`), never sends it, and says "Reload first"; the hub never returns it. Appended, no bump, R34.
 
+> 12r v0.10 §9: 401 `RELAY_TOKEN_INVALID` (cloud); 404 `TRIP_NOT_FOUND`, `DOOR_PAYMENT_NOT_FOUND`; 409 `RIDER_TRACKING_OFF`, `CUSTOMER_HAS_OPEN_DELIVERY`, `CUSTOMER_BLACKLISTED`; 422 `DOOR_PHOTO_INVALID` appended. Appended, no bump, R34.
+
 > 03a v1.0: `STATION_PAUSED`, `STATION_PAUSE_DISABLED`, `ORDER_NOT_IN_ENGINE`, `RETURN_ALREADY_OPEN` (409) appended (03a §9); 01a v2.1: `POINT_NOT_FOUND` (404) appended (01a §9, Q-v2.1-1). Appended, no bump, R34.
 
 > ⚠️ Changed by 04 (row F-4): appended from 04 §9 — 409 `VOID_NOT_ALLOWED` (`{ order_item_id, reason: 'not_movable_stage' | 'stock_not_tracked' | 'day_closed', hint?: 'withdraw_and_reask' }`), 409 `DAY_CLOSE_BLOCKED` (`{ reason: 'void_pending', voids: [{ alert_id, identifier, item, requester_name }], count }`, ≤ 40 listed); `VOID_PENDING` (409, exists, D11) has details `{ alert_id, order_item_id }`. No bump on its own (R34); listed in the v1.13 changes because it lands in the same change.

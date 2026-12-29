@@ -261,6 +261,7 @@ describe('[12r §6.11; GH-1, GH-2, R22] rider-trips, rider-trail', () => {
     expect(trips[1]!['distance_m']).toBeLessThan(2_400);
     expect(r.body.meta).toEqual({ next_cursor: null });
     expect((r.body.data as { today: string }).today).toBe(trips[0]!['business_date']);
+    expect((r.body.data as { kept: boolean }).kept).toBe(true);
   });
 
   it('one trip: the line, the stop named by the order tapped there, the outcome at its point, back', async () => {
@@ -310,7 +311,7 @@ describe('[12r §6.11; GH-1, GH-2, R22] rider-trips, rider-trail', () => {
     expect(gone.body.error).toMatchObject({ code: 'TRIP_NOT_FOUND', details: { trip_id: 'NOPE' } });
     d.db().prepare('UPDATE delivery_trips SET dispatched_at = dispatched_at - ?').run(31 * DAY);
     expect((await d.h.query(manager(), 'rider-trail', { trip_id: a.trip_id })).status).toBe(404);
-    expect((await d.h.query(manager(), 'rider-trips', {})).body.data).toMatchObject({ trips: [] });
+    expect((await d.h.query(manager(), 'rider-trips', {})).body.data).toMatchObject({ trips: [], kept: false });
   });
 
   it('50 a page by cursor, the newest first', async () => {

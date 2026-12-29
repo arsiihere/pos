@@ -46,7 +46,7 @@ type DownMessage = RelayHubRequest['down'][number];
 export interface RelayWorker {
   /** One step; the time to wait before the next. */
   tick(): Promise<number>;
-  /** Messages that could not be opened or name no call of RL-2, since the start. */
+  /** Messages that could not be opened or run, or name no call of RL-2, since the start. */
   dropped(): number;
   start(): void;
   stop(): void;
@@ -132,7 +132,10 @@ export function createRelayWorker(deps: RelayWorkerDeps): RelayWorker {
     for (const message of got.up) {
       if (stopped || riderOnline() !== true) return ASK_MS;
       done.push({ device_id: message.device_id, msg_id: message.msg_id });
-      const answer = await handle(message);
+      const answer = await handle(message).catch((): null => {
+        dropped += 1; // one rider's message never holds up the others; why is not logged, it could quote the message
+        return null;
+      });
       if (answer !== null) answers.push(answer);
     }
     if (dropped > before) deps.log.warn({ dropped: dropped - before, total: dropped }, 'rider_relay.dropped');
