@@ -9,6 +9,7 @@ import type { Clock } from '../lib/clock.js';
 import { sha256hex } from '../lib/hash.js';
 import { createHostMatcher, createNetMatcher } from '../lib/net.js';
 import { deviceProfile } from './device-profile.js';
+import { riderMayCall } from './rider-allow-list.js';
 import { StaffDirectory } from './staff-directory.js';
 import { activity, endSession, findSessionByToken, idlePause, isIdleExpired, type SessionRow } from './session-store.js';
 
@@ -216,6 +217,10 @@ function requireDevice(request: FastifyRequest, deps: GuardDeps): void {
     owner_staff_id: device.owner_staff_id,
     station_id: device.station_id,
   };
+  // 12r v0.9 RP-4 (row H-2): a rider phone calls only its allow-list; every other device or admin route is closed to it.
+  if (device.device_type === 'rider' && !riderMayCall(request.method, request.routeOptions.url, request.params)) {
+    throw new DomainError('DEVICE_TYPE_NOT_ALLOWED', { device_type: 'rider', allowed: ['tablet', 'cashier_kiosk', 'kds', 'phone'] });
+  }
   request.authGen = deps.authGeneration.current();
 }
 
