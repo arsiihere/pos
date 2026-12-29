@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { GuestError, guestApi, wordOf, type Availability, type CartOp, type Ended, type JoinInput, type Menu, type View, type ViewLine, type Why } from './api';
+import { GuestError, guestApi, wordOf, type Availability, type CartOp, type Ended, type JoinInput, type Menu, type Quote, type View, type ViewLine, type Why } from './api';
 import { Going, money, Outcome, SendPart } from './Order';
 import { OldBills, OurTable } from './OurTable';
 import { store } from './store';
@@ -223,6 +223,7 @@ function Table({ t, lang, token, view, setView, over }: TableProps) {
   const [menu, setMenu] = useState<Menu | null>(null);
   const [problem, setProblem] = useState<Key | null>(null);
   const [waiting, setWaiting] = useState(0);
+  const [quote, setQuote] = useState<Quote | null>(null);
 
   useEffect(
     () =>
@@ -336,8 +337,8 @@ function Table({ t, lang, token, view, setView, over }: TableProps) {
           menu === null ? <p role="status">{t('loading')}</p> : <MenuList t={t} menu={menu} why={why} can={canChoose} look={noCart} tap={tap} />
         ) : (
           <>
-            <Cart t={t} view={view} menu={menu} can={canChoose} busy={waiting > 0} tap={tap} />
-            {menu !== null && <SendPart t={t} token={token} view={view} menu={menu} live={live && waiting === 0} day_open={availability?.day_open !== false} stock={JSON.stringify(availability?.unavailable ?? [])} />}
+            <Cart t={t} view={view} menu={menu} quote={quote} can={canChoose} busy={waiting > 0} tap={tap} />
+            {menu !== null && <SendPart onQuote={setQuote} t={t} token={token} view={view} menu={menu} live={live && waiting === 0} day_open={availability?.day_open !== false} stock={JSON.stringify(availability?.unavailable ?? [])} />}
           </>
         )}
       </main>
@@ -364,8 +365,10 @@ function Table({ t, lang, token, view, setView, over }: TableProps) {
 const whyKey = (why: Why): Key => `why_${why}`;
 
 function MenuList({ t, menu, why, can, look, tap }: { t: T; menu: Menu; why: ReadonlyMap<string, Why>; can: boolean; /** only to look at: no + */ look: boolean; tap: (op: CartOp) => Promise<void> }) {
-  const mustChoose = new Set(menu.option_groups.filter((g) => g.min > g.options.filter((o) => o.is_default).length).map((g) => g.group_id));
-  const defaults = new Map(menu.option_groups.map((g) => [g.group_id, g.options.filter((o) => o.is_default).map((o) => ({ option_id: o.option_id, quantity: 1 }))]));
+  // PR-7: a paid extra is never chosen for the guest (QA P3-11)
+  const given = (g: Menu['option_groups'][number]) => g.options.filter((o) => o.is_default && o.price_minor === 0);
+  const mustChoose = new Set(menu.option_groups.filter((g) => g.min > given(g).length).map((g) => g.group_id));
+  const defaults = new Map(menu.option_groups.map((g) => [g.group_id, given(g).map((o) => ({ option_id: o.option_id, quantity: 1 }))]));
   return (
     <>
       <p className="gq__soft">
@@ -419,7 +422,8 @@ function MenuList({ t, menu, why, can, look, tap }: { t: T; menu: Menu; why: Rea
 
 const WEIGHTS = [500, 1000, 2000];
 
-function Cart({ t, view, menu, can, busy, tap }: { t: T; view: View; menu: Menu | null; can: boolean; busy: boolean; tap: (op: CartOp) => Promise<void> }) {
+function Cart({ t, view, menu, quote, can, busy, tap }: { t: T; view: View; menu: Menu | null; quote: Quote | null; can: boolean; busy: boolean; tap: (op: CartOp) => Promise<void> }) {
+  const short = new Map(quote?.lines.flatMap((l) => (l.blocked !== null && l.left !== null && l.left > 0 ? [[l.line_id, l.left] as const] : [])));
   const line = (l: ViewLine) => (
     <li key={l.line_id} className={l.blocked === null ? 'gq__row' : 'gq__row gq__row--off'}>
       <div>
@@ -430,7 +434,7 @@ function Cart({ t, view, menu, can, busy, tap }: { t: T; view: View; menu: Menu 
           {l.last_change !== null && l.last_change.by !== l.added_by && ` · ${t('changed_by', { name: l.last_change.by })}`}
         </p>
         {l.price_minor !== null && menu !== null && <p>{money(l.price_minor, menu.prices.exponent)}</p>}
-        {l.blocked !== null && <p>{t(whyKey(l.blocked))}</p>}
+        {l.blocked !== null ? <p>{t(whyKey(l.blocked))}</p> : short.has(l.line_id) && <p role="status"><b>{t('only_left', { n: short.get(l.line_id)! })}</b></p>}
       </div>
       <div className="gq__count">
         <button

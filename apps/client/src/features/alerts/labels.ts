@@ -211,6 +211,15 @@ function guestCallText(a: Labelled, level: 'card' | 'lock'): string | null {
   const key = a.lock.kind_label_key.replace('.lock_', '.card_');
   return a.kind === 'guest_call' && level === 'card' && key !== a.lock.kind_label_key && isKey(key) ? t(key) : null;
 }
+export const GIVE_BACK_LOCK = 'alert.remove_give_back.lock';
+/**
+ * ⚠️ 05 v1.0.106 PC-6 (02q QA P2-6): a request to remove a payment `out` (a give-back typed by mistake). The raise put the
+ * kind's second lock key on it, and the lock line is on every view; its signed-in words follow from it.
+ */
+export function isGiveBack(a: Pick<Labelled, 'kind' | 'lock'>): boolean {
+  return a.kind === 'remove_payment' && a.lock.kind_label_key === GIVE_BACK_LOCK;
+}
+const displayKey = (a: Labelled, display: AlertLock): string => (isGiveBack(a) && display !== a.lock ? 'alert.remove_give_back.card' : display.kind_label_key);
 
 function textOf(row: Labelled, level: 'card' | 'lock'): string {
   // ⚠️ 03b v1.0.35 KQ21-7 (QA21-7): a kitchen notice on the screen that operates its station reads its card text, from
@@ -232,7 +241,7 @@ function textOf(row: Labelled, level: 'card' | 'lock'): string {
   if (result !== null) return result;
   // AD-82: a request_result reads by its outcome (lock-safe, so on both levels)
   const outcomeKey = a.kind === 'request_result' && a.outcome != null ? `alert.request_result.${a.outcome}` : null;
-  const key = outcomeKey ?? display.kind_label_key;
+  const key = outcomeKey ?? displayKey(a, display);
   const template = isKey(key)
     ? t(key)
     : t(a.family === 'urgent' || (a.answers?.length ?? 0) > 0 ? 'alerts.unknown.request' : 'alerts.unknown.alert');
@@ -292,7 +301,7 @@ export function titleText(row: Labelled): string {
   const result = resultText(a, a.lock, level);
   if (result !== null) return result;
   const outcomeKey = a.kind === 'request_result' && a.outcome != null ? `alert.request_result.${a.outcome}` : null;
-  const key = outcomeKey ?? display.kind_label_key;
+  const key = outcomeKey ?? displayKey(a, display);
   const template = isKey(key)
     ? t(key)
     : t(a.family === 'urgent' || (a.answers?.length ?? 0) > 0 ? 'alerts.unknown.request' : 'alerts.unknown.alert');
@@ -640,3 +649,6 @@ export function itemQty(item: string, quantity: number | undefined): string {
   if (quantity === undefined) return item;
   return /×\s*\d+\s*$/.test(item) ? `${quantity} × ${item}` : `${item} ×${quantity}`;
 }
+
+/** "Seekh kebab ×2 · Naan ×4": the dishes of an alert */
+export const dishesText = (lines: ReadonlyArray<{ name: string; quantity: number }>): string => lines.map((l) => itemQty(l.name, l.quantity)).join(' · ');

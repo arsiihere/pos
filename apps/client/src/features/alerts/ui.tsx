@@ -1,4 +1,4 @@
-import { itemQty, supplierRequestText, supplierTitle } from './labels';
+import { dishesText, supplierRequestText, supplierTitle } from './labels';
 import { createContext, useContext, useEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
 import type { AlertFamily } from '@pos/domain';
 import type { AlertCard, AlertLinkTarget, AlertLock, RequestOutcome } from '@pos/events';
@@ -365,8 +365,9 @@ export function detailLine(card: AlertCard | undefined, withAmount: boolean): Re
   if (d === null || d === undefined) return null;
   const parts: ReactNode[] = [];
   // 03b v1.0.10 §3.5 step 5 (STAB-2): a ready card lists what is ready, "Seekh kebab ×2 · Naan ×4"
-  if (card?.kind_label_key === 'alert.ready_to_serve.card' && d.lines !== undefined && d.lines.length > 0) {
-    parts.push(<bdi key="l">{d.lines.map((l) => itemQty(l.name, l.quantity)).join(' · ')}</bdi>);
+  // 02q §3.4 (QA P3-6): a guests' order that did not go says what it was, so that nobody asks them again
+  if ((card?.kind_label_key === 'alert.ready_to_serve.card' || card?.kind_label_key === 'alert.guest_call.card') && d.lines !== undefined && d.lines.length > 0) {
+    parts.push(<bdi key="l">{dishesText(d.lines)}</bdi>);
   }
   if (d.item !== undefined) {
     parts.push(
@@ -393,7 +394,10 @@ export function detailLine(card: AlertCard | undefined, withAmount: boolean): Re
   const ofTotal = discountOfTotalText(d);
   if (ofTotal !== null) parts.push(<span key="t" className="num">{ofTotal}</span>);
   else if (withAmount && d.amount !== undefined) parts.push(<span key="a" className="num">{cardAmountText(d.amount, card)}</span>);
-  const reason = withAmount ? null : reasonText(d.reason, card);
+  // 02q §6.5 (QA P3-8): a guests' order says how many items; its reason is an allergy, so it is on the banner too
+  const guests = card?.kind_label_key === 'alert.guest_order.card';
+  if (guests && d.quantity !== undefined) parts.push(<span key="q">{fill(t('dn.t.items'), { n: String(d.quantity) })}</span>);
+  const reason = withAmount && !guests ? null : reasonText(d.reason, card);
   if (reason !== null) parts.push(<bdi key="r">“{reason}”</bdi>);
   if (parts.length === 0) return null;
   return parts.flatMap((p, i) => (i === 0 ? [p] : [' · ', p]));

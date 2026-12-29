@@ -1,5 +1,6 @@
 import { t } from '../../../../i18n';
 import { fill } from '../../../../i18n/en';
+import { dishesText } from '../../../alerts/labels';
 import { useShell } from '../../shell/hooks';
 import type { MapTile } from '../contracts';
 import { tableErrorKey } from '../errors';
@@ -21,7 +22,7 @@ export function GuestCalls({ rows, tile, off }: { rows: readonly MapAlertRow[]; 
         <div key={c.alert_id} className="dn-gcalls__r">
           <span>
             <b>{needsTitle({ kind: c.kind, ...(c.word === null ? {} : { word: c.word }) })}</b>
-            <small>{fill(t('tables.ny.ago'), { n: String(Math.max(0, Math.floor((clock.nowMs() - c.raised_at) / 60_000))) })}</small>
+            <small>{fill(t('tables.ny.ago'), { n: String(Math.max(0, Math.floor((clock.nowMs() - c.raised_at) / 60_000))) })}{c.dishes.length === 0 ? '' : ` · ${dishesText(c.dishes)}`}</small>
           </span>
           <button type="button" className="btn" data-done={c.alert_id} disabled={off} onClick={() => done(c.alert_id)}>
             {t('dn.ny.done')}

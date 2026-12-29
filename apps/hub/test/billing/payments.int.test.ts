@@ -918,6 +918,7 @@ describe('[05 v1.0.50 S3, §6.10, D-2] RemovePayment — a manager approves, exc
     expect(asked.events.map((e) => e.event_type)).not.toContain('PaymentRemoved');
     expect(handled['remove-payment']! - inRaise).toBe(3);
     expect(db().prepare(`SELECT kind FROM alerts WHERE alert_id = ?`).pluck().get(alert_id)).toBe('remove_payment');
+    expect(JSON.parse(db().prepare(`SELECT display_json FROM alerts WHERE alert_id = ?`).pluck().get(alert_id) as string)).toMatchObject({ kind_label_key: 'alert.remove_payment.lock' }); // 05 v1.0.106 PC-6: an `in` as before
     expect(shiftRow(a.shift_id)).toBe(40_000);
     // the bill view lists the open request
     expect((await view(a.who, ref)).open_requests).toEqual([{ kind: 'remove_payment', alert_id }]);
@@ -1070,6 +1071,12 @@ describe('[05 §3.7, §3.5 (7), H10-2] an out on a negative open balance under c
     // the Manager approves its removal
     const asked = await removePayment(a.who, { payment_id: pout.result!['payment_id'], reason_code: 'wrong_amount' });
     expect(asked.status, JSON.stringify(asked.error)).toBe(200);
+    // ⚠️ 05 v1.0.106 PC-6 (02q QA P2-6): the request says what it takes back: the kind's second lock key, on the lock line
+    // and in the asker's own list; the note query tells the signed-in card its direction
+    const outAlert = (asked.result!['pending'] as { alert_id: string }).alert_id;
+    const ask = async (url: string) => (await hub.app.inject({ method: 'GET', url, headers: { authorization: `Bearer ${a.who.token}`, 'x-session-token': a.who.sessionToken } })).json().data;
+    expect((await ask('/queries/my-requests')).requests.find((x: { alert_id: string }) => x.alert_id === outAlert)).toMatchObject({ kind: 'remove_payment', lock: { kind_label_key: 'alert.remove_give_back.lock' } });
+    expect((await ask(`/queries/request-note?alert_id=${outAlert}`)).payment).toMatchObject({ direction: 'out', amount_minor: 3_500, mode_id: 'cash' });
     const r1 = await answer(hub, signIn(hub, STAFF.manager), (asked.result!['pending'] as { alert_id: string }).alert_id, 'approve');
     expect(r1.status, JSON.stringify(r1.error)).toBe(200);
     expect(r1.events.find((e) => e.event_type === 'PaymentRemoved')!.payload).toMatchObject({ direction: 'out', amount_minor: 3_500, change_minor: 0, payment_class: 'cash' });

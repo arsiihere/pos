@@ -2332,6 +2332,10 @@ export const ur: Partial<Record<MessageKey, string>> = {
   // ⚠️ 05 v1.0.41 DB-31 — the 05-DESK hand-off's `petty.title` words; draft, review in docs/plans/05-urdu-todo.md.
   // `alert.petty_cash.lock` stays in 05/urdu-todo.md: it feeds the tablet's generated lock-strings.json (05b M-9).
   'alert.petty_cash.name': 'چھوٹا خرچ',
+  // ⚠️ 05 v1.0.106 PC-6 (02q QA P2-6)
+  'alert.remove_give_back.name': 'دی ہوئی واپسی منسوخ کریں',
+  'alert.remove_give_back.card': 'دی ہوئی واپسی منسوخ کریں · {identifier} · {amount} · {reason}',
+  'alert.remove_give_back.lock': '{table} · دی ہوئی واپسی منسوخ کریں · {requester}',
   'alert.cash_drop.lock': 'سیف میں نقد · {requester}',
   'alert.petty_cash.card': 'چھوٹا خرچ · {amount} · {reason}',
   'billing.drop.title': 'سیف میں نقد',
@@ -3608,6 +3612,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'billing.desk.rm.sub': '{method} · {amount} · {name} نے لی۔ مینیجر کی منظوری چاہیے؛ تب تک ادائیگی بل پر رہے گی۔',
   'billing.desk.rm.sub_anon': '{method} · {amount}۔ مینیجر کی منظوری چاہیے؛ تب تک ادائیگی بل پر رہے گی۔',
   'billing.desk.rm.payment_of': '{method} · {name} نے {time} پر لی',
+  'billing.desk.rm.give_back_of': '{method} · {name} نے {time} پر واپس دیے', // ⚠️ 05 v1.0.106 PC-6
   'billing.desk.ret.paid_by': 'ادائیگی: {method}',
   // 02a-DINE floor (lane U1a): strings-table.md Urdu; new keys (dn.ctx.* with {floor}, dn.f.dense, dn.seat.pick,
   // dn.seat.none) are listed in docs/design/handoff/02a-dine/urdu-todo.md

@@ -73,7 +73,7 @@ function raiseCall(
 /** §6.3: an order that did not go although the guests pressed Send: somebody should walk over. */
 export function notSentDrafts(ctx: CommandCtx, config: BranchConfig, o: { visit_id: string; table_id: string; send_id: string; lines: readonly CartLine[]; names: ReadonlyMap<string, string> }): EventDraft[] {
   const { visit_id, table_id } = o;
-  const details = { lines: o.lines.map((l) => ({ name: o.names.get(l.line_id) || '?', quantity: l.quantity ?? 1, state: 'not_sent' })) };
+  const details = { lines: o.lines.map((l) => ({ name: `${o.names.get(l.line_id) || '?'}${l.wanted_g === null ? '' : ` ${l.wanted_g / 1000} kg`}`, quantity: l.quantity ?? 1, state: 'not_sent' })) };
   const raised = raiseCall(ctx, config, { visit_id, table_id, reason: 'not_sent', key: o.send_id, details });
   return [...closeNotSent(ctx, visit_id), ...raised];
 }

@@ -2,6 +2,7 @@ import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { flush, mount, reply, type Mounted } from '../../../test/dom';
 import { GuestApp } from './GuestApp';
+import { money } from './Order';
 import { store } from './store';
 import { blocks } from './stream';
 
@@ -19,7 +20,7 @@ const MENU = {
     { item_id: 'I1', category_id: 'C1', name: 'Naan', size: null, description: null, price_minor: 4000, unit: 'piece', weighed: false, option_groups: [], order: 1 },
     { item_id: 'I2', category_id: 'C1', name: 'Karahi', size: 'Full', description: null, price_minor: 216000, unit: 'piece', weighed: false, option_groups: ['G1'], order: 2 },
   ],
-  option_groups: [{ group_id: 'G1', min: 1, options: [{ option_id: 'O1', is_default: false }] }],
+  option_groups: [{ group_id: 'G1', min: 1, options: [{ option_id: 'O1', is_default: false, price_minor: 0 }] }],
   deals: [],
 };
 const sum = (mode_id: string | null, name: string | null, tax: number, o: object = {}) => ({ mode_id, name, rows: [{ kind: 'items', minor: 240000, rate_bp: null }, { kind: 'tax', minor: tax, rate_bp: tax / 24 }], total_minor: 240000 + tax, paid_minor: 0, left_minor: 240000 + tax, returned_minor: 0, ...o });
@@ -196,6 +197,13 @@ describe('02q §8.1: a scan', () => {
       expect(text).not.toContain('Our order');
       expect(text).not.toContain('Choosing at this table');
       expect([...dom.container.querySelectorAll('button')].filter((b) => b.textContent === '+')).toEqual([]);
+      // QA P3-5: what is coming to the table can still be read; since Phase 4 in "Our table", which is always there
+      await lines.at(-1)!.say('view', view({ version: 10, shown, cart: { lines: [] }, rounds: [{ order_id: 'O1', source: 'qr', by: 'Ali', placed_at: 0, promise_ms: null, lines: [{ name: 'Raita', quantity: 2, wanted_g: null, status: 'cooking' }] }] }));
+      const ordered = [...dom.container.querySelectorAll<HTMLElement>('.gq__tabs button')];
+      expect(ordered.map((b) => b.textContent)).toEqual(['Menu', 'Our table']);
+      dom.click(ordered[1]);
+      expect(dom.container.querySelector('.gq__round')?.textContent).toMatch(/Raita.*Cooking/);
+      for (const no of ['Choosing at this table', 'Send to kitchen', 'Nothing chosen yet']) expect(dom.container.textContent).not.toContain(no);
       dom.unmount();
       dom = mount();
     }
@@ -428,6 +436,14 @@ describe('02q §3.4, plan task 19: Send', () => {
     expect(sent()[0].quote_hash).toBe('H3');
   });
 
+  it('[02q C-5, B-6; QA P3-7] fewer left than asked for: the cart says it too, so that the smaller total is explained', async () => {
+    answers['POST /quote'] = () => reply(200, { data: quote({ lines: [{ ...line({ blocked: 'sold_out' }), left: 3 }] }) });
+    await inCart();
+    await flush(8);
+    expect(dom.container.querySelector('[role="dialog"]')).toBeNull();
+    expect(dom.container.querySelector('.gq__row')?.textContent).toContain('Only 3 left');
+  });
+
   it('fewer left than asked for: named, and "Leave that out" in the place of Yes', async () => {
     answers['POST /quote'] = () => reply(200, { data: quote({ lines: [{ ...line({ blocked: 'sold_out' }), left: 3 }, { ...line({ line_id: 'L2', name: 'Karahi' }), left: null }] }) });
     await popup();
@@ -509,6 +525,25 @@ describe('02q §3.4, plan task 19: Send', () => {
     expect(dom.text()).toContain('Order received');
     await tap('Our table');
     expect(dom.text()).toMatch(/Ordered.*Sara.*2 .?Naan.*1\.5 kg .?Fish/);
+  });
+
+  it('[02q PR-1, PR-7; QA P3-11] a paid extra is never chosen for the guest; a dish that needs one is for the order taker', async () => {
+    const group = (group_id: string, min: number) => ({ group_id, min, options: [{ option_id: 'PAID', is_default: true, price_minor: 5000 }, ...(min === 0 ? [{ option_id: 'FREE', is_default: true, price_minor: 0 }] : [])] });
+    answers['GET /menu'] = () => reply(200, { data: { ...MENU, items: [{ ...MENU.items[0]!, option_groups: ['A'] }, { ...MENU.items[1]!, option_groups: ['B'] }], option_groups: [group('A', 0), group('B', 1)] } });
+    await seated();
+    expect(dom.container.querySelectorAll('.gq__row .gq__count button')).toHaveLength(1);
+    expect(dom.text()).toContain('Ask the order taker');
+    dom.click(dom.container.querySelector<HTMLElement>('.gq__row .gq__count button')!);
+    await flush(8);
+    expect(calls.at(-1)!.body.op.options).toEqual([{ option_id: 'FREE', quantity: 1 }]);
+  });
+
+  it('[QA P3-12] Stop with no connection at 0: not known yet if it went', async () => {
+    await seated();
+    answers['POST /undo'] = () => Promise.reject(new TypeError('offline'));
+    await lines[0]!.say('view', view({ version: 6, pending: { ...waiting, remaining_ms: 0 }, cart: { lines: [] } }));
+    await tap('Stop, take it back');
+    expect(dom.text()).toContain('We do not know yet if it went');
   });
 
   it('too late to stop: it says so', async () => {
@@ -680,4 +715,9 @@ describe('02q §3.7 M-4, §3.11: our table', () => {
     await lines[0]!.say('ended', { ended: true, reason: 'timeout', bill_until: null, notice: null });
     expect(dom.container.querySelector('.gq__old')).toBeNull();
   });
+});
+
+it('[02q PR-2, M-1; QA P3-4] an amount with paisa has both digits, a whole one has none', () => {
+  expect([80_040, 57_915, 53_460, 134_000, 5].map((m) => money(m, 2))).toEqual(['800.40', '579.15', '534.60', '1,340', '0.05']);
+  expect(money(1_340, 0)).toBe('1,340');
 });

@@ -197,6 +197,8 @@ export interface GuestItem {
   items: number | null;
   /** a call: the owner's word for it ("Water") */
   word: string | null;
+  /** what did not go (QA P3-6) */
+  dishes: ReadonlyArray<{ name: string; quantity: number }>;
 }
 /** by the lock key the hub chose (§6.5); "Guest wants the bill" has its row already: Bill asked */
 const guestKind = (row: MapAlertRow): GuestItem['kind'] | undefined => {
@@ -208,7 +210,7 @@ export function guestItemsOf(rows: readonly MapAlertRow[], tiles: readonly MapTi
   return rows.flatMap((row) => {
     const kind = guestKind(row);
     const tile = kind === undefined || row.state !== 'open' ? null : byTableCode(row.lock.table_code, tiles);
-    return kind === undefined || tile === null ? [] : [{ alert_id: row.alert_id, table_id: tile.table_id, kind, raised_at: row.raised_at, items: row.card?.details?.quantity ?? null, word: kind === 'guest' ? (row.card?.details?.reason ?? null) : null }];
+    return kind === undefined || tile === null ? [] : [{ alert_id: row.alert_id, table_id: tile.table_id, kind, raised_at: row.raised_at, items: row.card?.details?.quantity ?? null, word: kind === 'guest' ? (row.card?.details?.reason ?? null) : null, dishes: row.card?.details?.lines ?? [] }];
   });
 }
 
@@ -230,6 +232,8 @@ export interface NeedsItem {
   mine?: boolean;
   /** who: the holder (bill, for tables that are not mine), the caller (call), the person ordering (ordering) */
   who?: string | null;
+  /** 02q §3.4 (QA P3-6): qr_not_sent — what did not go */
+  dishes?: GuestItem['dishes'];
   /** ⚠️ DN-G3: ready — the dishes at the pass; clean while food is pending — the items still to come */
   count?: number;
   /** ⚠️ DN-G3 (02a v1.1.13 TQ1-3 `food_pending`): a paid seating's one row reads "Paid · food coming · n items" until
@@ -366,7 +370,7 @@ export function needsYou(o: {
         items.push({ key: `guest:${g.alert_id}`, kind: 'guest', table_id: t.table_id, seating_id: t.seating_id, name: tileName(t), minutes: minutesSince(g.raised_at, o.nowMs), alert_id: g.alert_id, ...(g.word === null ? {} : { word: g.word }) });
         continue;
       }
-      add(t, g.kind, { minutes: minutesSince(g.raised_at, o.nowMs), alert_id: g.alert_id, ...(g.items === null ? {} : { count: g.items }) });
+      add(t, g.kind, { minutes: minutesSince(g.raised_at, o.nowMs), alert_id: g.alert_id, ...(g.items === null ? {} : { count: g.items }), ...(g.dishes.length === 0 ? {} : { dishes: g.dishes }) });
     }
   }
   if (o.role === 'manager') {
@@ -391,7 +395,8 @@ export function needsYou(o: {
   const lateRow = new Set(items.filter((i) => i.kind === 'late' || i.kind === 'ready' || i.kind === 'with_you').map((i) => o.tiles.find((x) => x.table_id === i.table_id)?.seating_id ?? i.table_id));
   const once = items.filter((item) => {
     const tile = o.tiles.find((x) => x.table_id === item.table_id);
-    if (item.kind === 'clean' && item.food === true && lateRow.has(tile?.seating_id ?? item.table_id)) return false;
+    // 02q §8.2 (QA P3-9): and nobody's table: that row says whose it is
+    if ((item.kind === 'nobody' || (item.kind === 'clean' && item.food === true)) && lateRow.has(tile?.seating_id ?? item.table_id)) return false;
     const key = item.kind === 'call' || item.kind === 'approval' || item.kind === 'guest' ? item.key : `${item.kind}:${tile?.seating_id ?? item.table_id}`;
     if (seenRow.has(key)) return false;
     seenRow.add(key);

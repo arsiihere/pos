@@ -9,7 +9,8 @@ import type { Key, T } from './text';
 const QUOTE_MS = 500;
 const RETRY_MS = 2000;
 
-export const money = (minor: number, exponent: number): string => (minor / 10 ** exponent).toLocaleString('en-US', { maximumFractionDigits: exponent });
+/** whole, or with every digit of the currency: 1,340 and 800.40, never 800.4 */
+export const money = (minor: number, exponent: number): string => (minor / 10 ** exponent).toLocaleString('en-US', { minimumFractionDigits: minor % 10 ** exponent === 0 ? 0 : exponent, maximumFractionDigits: exponent });
 /** "2", or "1 kg" in its own direction */
 function Amount({ l }: { l: { quantity: number | null; wanted_g: number | null } }) {
   return l.wanted_g === null ? <>{l.quantity}</> : <bdi dir="ltr">{l.wanted_g / 1000} kg</bdi>;
@@ -34,7 +35,7 @@ function Totals({ t, quote, menu, big }: { t: T; quote: Quote; menu: Menu; big?:
 }
 
 /** Below the cart: totals, "All together / Drinks first", Send, and the popup. */
-export function SendPart({ t, token, view, menu, live, day_open, stock }: { t: T; token: string; view: View; menu: Menu; live: boolean; day_open: boolean; /** changes when something was switched off or on */ stock: string }) {
+export function SendPart({ t, token, view, menu, live, day_open, stock, onQuote }: { /** the cart above says what the quote found (C-5) */ onQuote: (quote: Quote | null) => void; t: T; token: string; view: View; menu: Menu; live: boolean; day_open: boolean; /** changes when something was switched off or on */ stock: string }) {
   const lines = view.cart.lines;
   const cart = JSON.stringify([lines.map((l) => [l.line_id, l.quantity, l.wanted_g, l.chips, l.note]), stock, view.shown]);
   const can = live && day_open && view.shown === 'open' && lines.length > 0;
@@ -82,6 +83,7 @@ export function SendPart({ t, token, view, menu, live, day_open, stock }: { t: T
   }, [empty]);
 
   const quote = quoted?.quote;
+  useEffect(() => onQuote(quote ?? null), [onQuote, quote]);
   const fresh = can && quoted?.cart === cart;
   const refused = quote?.lines.some((l) => l.blocked !== null) ?? false;
 
@@ -204,7 +206,7 @@ export function Going({ t, token, view, pending }: { t: T; token: string; view: 
       // not undone and not sent either: the next view says why it did not go
       if ((await guestApi.undo(token, pending.send_id)).state === 'sent') setProblem('too_late');
     } catch (err) {
-      setProblem(wordOf(err));
+      setProblem(left === 0 && err instanceof GuestError && err.code === 'offline' ? 'send_unknown' : wordOf(err));
     } finally {
       setBusy(false);
     }
