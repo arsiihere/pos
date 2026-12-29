@@ -1,15 +1,17 @@
 # 12r status
 
-**State:** phases 1 - 3 building in five lanes. Pictures A approved by the owner on 2026-12-29 ("build now").
+**State:** phases 1 - 3 merged on the lane except the payment screens; 4 - 7 building. Pictures A approved 2026-12-29, pictures B 2026-12-30. The APK builds on GitHub (`git push origin <commit>:apk/rider`); never yet run on a phone.
 
 | Lane (branch) | Now | Done |
 |---|---|---|
-| A `rider/p1-devices` | 3.7 pictures | 1.2, 1.3, 1.9 |
-| B `rider/p1-outcomes` | 3.5, 3.8 | 1.5 - 1.8, 3.2, 3.3, 3.4 |
+| A `rider/p1-devices` | 5.1 | 1.2, 1.3, 1.9, 3.7 |
+| B `rider/p1-outcomes` | 4.1, 4.4, 4.2 | 1.5 - 1.8, 3.2 - 3.5, 3.8 |
 | C `rider/p1-counter` | - | 1.0, 1.11, spec rows 3.0 and 4.0 |
-| D `rider/ahead-pure` | 1.10 counter screens | 3.1, 3.6, 6.2, 7.1 (TypeScript) |
-| E `rider/ahead-kotlin` | 2.6 phone screens, 2.7 | 2.1 - 2.5, 2.8, 7.1 (Kotlin); never built by Gradle yet |
-| F `rider/ahead-cloud` | 7.3 | 7.2, 6.5 (hub side) |
+| D `rider/ahead-pure` | 4.3, then 3.10 and 4.6 | 1.10, 3.1, 3.6, 6.2, 7.1 (TypeScript) |
+| E `rider/ahead-kotlin` | 7.4, 6.4, then 3.9 | 2.1 - 2.8, 7.1 (Kotlin) |
+| F `rider/ahead-cloud` | 6.1, 6.3 | 7.2, 7.3, 6.5 (hub side) |
+
+**For the owner:** on `main` today "Paid at the door" by a wallet fails with `BILL_TOTAL_CHANGED` when its tax rate differs from cash. Fixed in `93d508afb`; whether it goes to `main` alone is his call.
 
 **Open points for later tasks (lead):**
 - 3.1: the money hole "too much is paid twice" is fixed in spec v0.10, the function, its tests and `door-money.mjs`.

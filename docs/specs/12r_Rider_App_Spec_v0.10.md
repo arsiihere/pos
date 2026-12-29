@@ -5,7 +5,7 @@
 | | |
 |---|---|
 | Module | 12r Rider App: a separate Android app for the restaurant's own riders, door payments, and 13's `ArchiveCustomer` (the "L" slice of 12, task 12) |
-| Version | **v0.10** (2026-12-29). v0.10 = one correction found while building `doorMoney`: money already given back to the customer is never paid again (§3.7a, §6.4), and three small additions to `RiderNative` (§8.2); no owner ruling changed. **The owner approved pictures A (15 screens, canvas page "Rider app") on 2026-12-29.** **v0.8 was approved by the owner on 2026-12-29.** v0.9 = the technical corrections found while writing the pseudocode against the code (`docs/plans/12r-pseudocode/`, P-1 – P-19, map §12.2); no owner ruling changed. Earlier rounds: `docs/reviews/12r_*` |
+| Version | **v0.10** (2026-12-29). v0.10 = one correction found while building `doorMoney`: money already given back to the customer is never paid again (§3.7a, §6.4), and three small additions to `RiderNative` (§8.2); no owner ruling changed. **The owner approved pictures A (15 screens, canvas page "Rider app") on 2026-12-29 and pictures B (11 screens, page "Rider payments") on 2026-12-30.** **v0.8 was approved by the owner on 2026-12-29.** v0.9 = the technical corrections found while writing the pseudocode against the code (`docs/plans/12r-pseudocode/`, P-1 – P-19, map §12.2); no owner ruling changed. Earlier rounds: `docs/reviews/12r_*` |
 | Inherits | Shared Standards from **Foundation v1.22** §6; not redefined here |
 | Depends on | 12 Delivery v1.7; 13 Customers v1.2; 05 v1.0.104; 05a v1.0.16; 05b v1.0.3 (patterns only); 00 HPA v1.25; 01a v2.23; 03c; 04 |
 | Replaces | 12 v1.7 §6.4, §6.5 and tests L1 – L5 |
