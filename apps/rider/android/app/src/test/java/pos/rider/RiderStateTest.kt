@@ -11,12 +11,13 @@ class RiderStateTest {
     private val store = MemStore()
     private val vault = Vault(MemSecrets())
     private val phone = FakePhone()
-    private fun state(wifi: Boolean = true) = JSONObject(RiderState.of(store, vault, phone, wifi, "expired", RiderState.Version("0.1.7", 7, UpdateState.READY)).toString())
+    private fun state(wifi: Boolean = true) = JSONObject(RiderState.of(store, vault, phone, wifi, "expired", RiderState.Version("0.1.7", 7, UpdateState.READY), RiderState.Permissions(true, false, true)).toString())
 
     @Test fun aNewPhone() {
         val s = state(wifi = false)
-        assertEquals(setOf("version", "language", "network", "hub", "paired", "pairing", "people", "session", "trips", "queue", "notices"), s.keys().asSequence().toSet())
+        assertEquals(setOf("version", "permissions", "language", "network", "hub", "paired", "pairing", "people", "session", "trips", "queue", "notices"), s.keys().asSequence().toSet())
         assertEquals("""{"name":"0.1.7","code":7,"update":"ready"}""", s.getJSONObject("version").toString())
+        assertEquals("""{"notifications":true,"battery":false,"exact_alarms":true}""", s.getJSONObject("permissions").toString())
         assertEquals(listOf("en", "none"), listOf(s.getString("language"), s.getString("network")))
         assertTrue(s.isNull("hub") && s.isNull("session"))
         assertFalse(s.getBoolean("paired"))

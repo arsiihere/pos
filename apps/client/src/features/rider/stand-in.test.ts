@@ -157,7 +157,7 @@ describe('[12r §8.2] riderStandIn', () => {
     await phone.round();
     const s = await phone.state();
     expect(s.queue).toEqual([]);
-    expect(s.notices).toEqual([{ id: 1, kind: 'refused', tap: { token_label: 'D11', what: 'cash', amount_minor: 174_000 }, code: 'DELIVERY_STATE_CHANGED', state: 'came_back' }]);
+    expect(s.notices).toEqual([{ id: 1, kind: 'refused', tap: { token_label: 'D11', what: 'cash', amount_minor: 174_000 }, at: T0, code: 'DELIVERY_STATE_CHANGED', state: 'came_back' }]);
     await phone.closeNotice(1);
     expect((await phone.state()).notices).toEqual([]);
   });
@@ -231,6 +231,12 @@ describe('[12r §8.2] riderStandIn', () => {
     expect(await why(phone.takePhoto())).toBe('not_built');
     expect(await why(phone.deliver({ order_id: 'O12' }))).toBe('saved');
     expect(await why(phone.deliver({ order_id: 'O12' }))).toBe('already_done');
+  });
+
+  it('the first run: a setting opened here counts as granted', async () => {
+    expect((await phone.state()).permissions).toEqual({ notifications: false, battery: false, exact_alarms: false });
+    await phone.openSetting('battery');
+    expect((await phone.state()).permissions).toEqual({ notifications: false, battery: true, exact_alarms: false });
   });
 
   it('onState tells of every change until it is removed', async () => {

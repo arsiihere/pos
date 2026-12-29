@@ -54,7 +54,7 @@ export interface TapCard {
 
 /** RC-3 `refused`: the hub said no to a tap. RS-6, §3.9 `not_sent`: taps that can never be sent; `rider` absent = this phone's own. */
 export type RiderNotice =
-  | { id: number; kind: 'refused'; tap: TapCard; code?: string | null; state?: string | null }
+  | { id: number; kind: 'refused'; tap: TapCard; /** when he tapped, hub time */ at: number; code?: string | null; state?: string | null }
   | { id: number; kind: 'not_sent'; rider?: string | null; taps: TapCard[] };
 
 export interface RiderQueued {
@@ -68,10 +68,13 @@ export interface RiderQueued {
   stuck: boolean;
 }
 
+export type PhoneSetting = 'notifications' | 'battery' | 'exact_alarms';
 export type UpdateState = 'none' | 'downloading' | 'ready' | 'installing';
 
 export interface RiderState {
   version: { name: string; code: number; update: UpdateState };
+  /** The first run: true = granted, or this Android does not ask for it. */
+  permissions: Record<PhoneSetting, boolean>;
   language: Language;
   /** `wifi` = the paired hub answers. */
   network: 'wifi' | 'none';
@@ -103,7 +106,7 @@ export interface DeliverArgs {
   photo_id?: string;
 }
 
-/** `deliver`, `cameBack`, `call`, `takePhoto` and `pickPhoto` reject with {@link RiderRefused}; nothing was written then. */
+/** `deliver`, `cameBack`, `call`, `openSetting`, `takePhoto` and `pickPhoto` reject with {@link RiderRefused}; nothing was written then. */
 export interface RiderNative {
   state(): Promise<RiderState>;
   /** Event `state`; returns its removal. */
@@ -125,11 +128,13 @@ export interface RiderNative {
   call(orderId: string): Promise<void>;
   /** The notifications speak it too (RA-8). */
   setLanguage(language: Language): Promise<void>;
+  /** Android's own question or page for it; `state` says afterwards whether it is granted. */
+  openSetting(which: PhoneSetting): Promise<void>;
   /** false = no update, or a trip is open. */
   installUpdate(): Promise<boolean>;
 }
 
-/** `why`: `already_done`, `not_found`, `other_rider`, `bad_choice`, `not_built`, `not_saved`, `no_dialler`, or `unknown`. */
+/** `why`: `already_done`, `not_found`, `other_rider`, `bad_choice`, `not_built`, `not_saved`, `no_dialler`, `no_setting`, or `unknown`. */
 export class RiderRefused extends Error {
   constructor(readonly why: string) {
     super(why);
@@ -172,6 +177,7 @@ function wrap(plugin: RawPlugin): RiderNative {
     closeNotice: (id) => ask('closeNotice', { id }),
     call: (orderId) => ask('call', { order_id: orderId }),
     setLanguage: (language) => ask('setLanguage', { language }),
+    openSetting: (which) => ask('openSetting', { which }),
     installUpdate: async () => (await ask<{ started: boolean }>('installUpdate')).started,
   };
 }

@@ -102,7 +102,7 @@ class Rider private constructor(private val app: Context) {
 
     /** §8.2 `state()`. From the store, so the app opens to the trip while a call is still running. */
     fun state(): JSONObject = RiderState.of(
-        store, vault, phone, loop.onWifi(), pairing.error, RiderState.Version(BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE, updates.state),
+        store, vault, phone, loop.onWifi(), pairing.error, RiderState.Version(BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE, updates.state), PhoneSettings.read(app),
     )
 
     fun changed() = screens.forEach { it() }

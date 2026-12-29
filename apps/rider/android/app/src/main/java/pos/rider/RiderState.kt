@@ -5,11 +5,14 @@ import org.json.JSONObject
 
 /** 12r §8.2 `state()` and event `state`: one object for the screens, never a token. Typed in apps/client/src/features/rider/native.ts. */
 object RiderState {
+    /** The first run (RA-3): true = granted, or this Android does not ask for it. */
+    data class Permissions(val notifications: Boolean, val battery: Boolean, val exactAlarms: Boolean)
     data class Version(val name: String, val code: Int, val update: UpdateState)
 
-    fun of(store: Store, vault: Vault, phone: Phone, onWifi: Boolean, pairError: String?, version: Version): JSONObject = store.tx {
+    fun of(store: Store, vault: Vault, phone: Phone, onWifi: Boolean, pairError: String?, version: Version, permissions: Permissions): JSONObject = store.tx {
         JSONObject()
             .put("version", JSONObject().put("name", version.name).put("code", version.code).put("update", version.update.wire))
+            .put("permissions", JSONObject().put("notifications", permissions.notifications).put("battery", permissions.battery).put("exact_alarms", permissions.exactAlarms))
             .put("language", store.get(Prefs.LANGUAGE) ?: "en")
             .put("network", if (onWifi) "wifi" else "none")
             .put("hub", store.get(Prefs.HUB).orNull())
