@@ -1,5 +1,8 @@
 package pos.rider
 
+import org.json.JSONArray
+import org.json.JSONObject
+
 /** A card the rider must close (RC-3) or show at the counter (RS-6). [json]: [Cards]; never customer details. */
 data class Notice(val id: Long, val json: String)
 
@@ -24,6 +27,26 @@ interface Store {
     /** A revoke: everything but the notices. */
     fun wipe()
 }
+
+/** What the rider and the phone chose; it outlives a revoke, unlike the rest of `kv`. */
+object Prefs {
+    const val LANGUAGE = "language"
+    const val HUB = "hub"
+    val KEPT = listOf(LANGUAGE, HUB)
+}
+
+/** One name of the phone's own people (RP-2). */
+data class Person(val staffId: String, val name: String)
+
+object People {
+    private const val KEY = "people"
+
+    fun of(store: Store): List<Person> = store.get(KEY)?.let { JSONArray(it) }.objects().map { Person(it.getString("staff_id"), it.getString("name")) }
+    fun save(store: Store, people: List<Person>) = store.set(KEY, JSONArray(people.map { JSONObject().put("staff_id", it.staffId).put("name", it.name) }).toString())
+}
+
+/** §7: "a trip is open" for an app update; a tap that is not sent yet does not count, it survives the update. */
+fun Store.stopsOut(): Boolean = trips().any { t -> t.stops.any { it.state == Stop.OUT } }
 
 /** The phone's clocks. */
 interface Phone {

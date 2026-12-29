@@ -30,11 +30,18 @@ data class HubAnswer(val status: Int?, val code: String?, val details: JSONObjec
 
 /** One blocking call to the paired hub. [HubHttp] on the phone, a script in tests. */
 fun interface HubCall {
-    fun call(request: HubRequest): HubAnswer
+    /**
+     * Only over the Wi-Fi [connection] that `/health` was asked on: when the phone has moved to another one since, there is
+     * no answer, and no token went out (RA-7).
+     */
+    fun call(request: HubRequest, connection: Long): HubAnswer
 }
 
 /** RA-7: Android's cleartext setting is fixed at build time, so the address is held here. */
 object HubUrl {
+    /** As a person types it: `192.168.1.10:3000`, with or without `http://`. */
+    fun typed(input: String?): String? = input?.trim()?.let { origin(if ("://" in it) it else "http://$it") }
+
     /** `http://host:port` and nothing more, else null. */
     fun origin(input: String?): String? {
         val u = try { URI(input?.trim() ?: return null) } catch (_: Exception) { return null }
@@ -53,6 +60,16 @@ object HubUrl {
     }
 }
 
+/** RP-1: before there is a device token. */
+object PairRequests {
+    private const val NAME_MAX = 40
+
+    fun create(deviceName: String) =
+        HubRequest("POST", "/pair/requests", body = JSONObject().put("device_name", deviceName.trim().take(NAME_MAX).ifEmpty { "Rider phone" }).put("hardware_hint", "rider").toString())
+
+    fun poll(requestId: String, secret: String) = HubRequest("GET", "/pair/requests/$requestId", mapOf("X-Poll-Secret" to secret))
+}
+
 /** The calls of 12r-plan phase 2. RA-9: none of them has an `X-Client-Version`. */
 object HubRequests {
     /** RA-7: no token, it is asked before one may be sent. */
@@ -61,6 +78,10 @@ object HubRequests {
     fun roster(p: Pairing) = HubRequest("GET", "/queries/staff-roster", device(p))
 
     fun myTrips(p: Pairing, session: String) = HubRequest("GET", "/queries/my-trips", session(p, session))
+
+    /** §7, RP-4: the hub picks the rider app's releases from the device's type. */
+    fun latestApk(p: Pairing) = HubRequest("GET", "/app/android/latest", device(p))
+    fun apk(p: Pairing, versionCode: Long) = HubRequest("GET", "/app/android/$versionCode.apk", device(p))
 
     fun pin(p: Pairing, staffId: String, pin: String, takeover: Boolean) =
         HubRequest("POST", "/auth/pin", device(p), JSONObject().put("staff_id", staffId).put("pin", pin).put("takeover", takeover).toString())
@@ -85,7 +106,7 @@ object HubRequests {
  * call. Another Wi-Fi with the same address range has another hub, or none.
  */
 class HubGate {
-    private var good: Long? = null
+    @Volatile private var good: Long? = null
 
     fun open(connection: Long): Boolean = good == connection
 

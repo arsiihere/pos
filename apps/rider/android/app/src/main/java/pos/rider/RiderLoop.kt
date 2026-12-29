@@ -45,6 +45,8 @@ class RiderLoop(
     /** The number of the current Wi-Fi connection, null without one. */
     private val wifi: () -> Long?,
     private val sink: LoopSink,
+    /** §7: signed in on the hub's Wi-Fi with no stop out: the moment for an app update. */
+    private val updates: (Long) -> Unit = {},
     /** §7: order id, command type and code only. */
     private val log: (String, Map<String, Any?>) -> Unit,
 ) {
@@ -81,8 +83,8 @@ class RiderLoop(
 
     fun signIn(staffId: String, pin: String, takeover: Boolean): SignIn {
         val p = vault.pairing ?: return SignIn.NoWifi
-        if (path() == null) return SignIn.NoWifi
-        val a = hub.call(HubRequests.pin(p, staffId, pin, takeover))
+        val connection = path() ?: return SignIn.NoWifi
+        val a = hub.call(HubRequests.pin(p, staffId, pin, takeover), connection)
         return when (val o = AnswerRule.of(a.status, a.code)) {
             is Outcome.Done -> {
                 val session = Session(staffId, a.data!!.str("display_name") ?: "", a.data.getString("session_token"))
@@ -112,8 +114,9 @@ class RiderLoop(
         val unsent = unsentTaps(s.staffId)
         if (unsent > 0) return SignOut.Unsent(unsent)
         val p = vault.pairing
-        if (p != null && s.token != null && path() != null) {
-            val a = hub.call(HubRequests.logout(p, s.token))
+        val connection = if (p != null && s.token != null) path() else null
+        if (p != null && s.token != null && connection != null) {
+            val a = hub.call(HubRequests.logout(p, s.token), connection)
             if (AnswerRule.of(a.status, a.code) == Outcome.Revoked) { revoke(); return SignOut.Done }
         }
         // the phone is signed out also when the hub did not hear it: there the session ends by itself (RS-3)
@@ -123,30 +126,44 @@ class RiderLoop(
         return SignOut.Done
     }
 
+    /** The paired hub answered at the last call on this Wi-Fi. */
+    fun onWifi(): Boolean = wifi()?.let(gate::open) ?: false
+
+    /** RP-2: the names for the PIN screen; false = no answer, the old ones stand. */
+    fun readPeople(): Boolean {
+        val p = vault.pairing ?: return false
+        val connection = path() ?: return false
+        val a = hub.call(HubRequests.roster(p), connection)
+        return when (settle(a)) {
+            is Outcome.Done -> savePeople(a) != null
+            else -> false
+        }
+    }
+
     // ---------------------------------------------------------------- one round
 
     /** The Wi-Fi connection on which the paired hub answers, or null. No token was sent to find out (RA-7). */
     private fun path(): Long? {
         val branch = vault.pairing?.branchId ?: return null
         val connection = wifi() ?: return null
-        return connection.takeIf { gate.open(it) || gate.onHealth(it, hub.call(HubRequests.health()), branch) }
+        return connection.takeIf { gate.open(it) || gate.onHealth(it, hub.call(HubRequests.health(), it), branch) }
     }
 
     private fun round(connection: Long) {
         if (rosterAsked != connection && checkRoster(connection) == Step.Stop) return
         val s = vault.session
         if (s?.token == null) return askPin(connection)
-        if (sendTaps(s, s.token) == Step.Ok) readTrips(s, s.token)
+        if (sendTaps(s, s.token, connection) == Step.Ok && readTrips(s, s.token, connection) == Step.Ok && !store.stopsOut()) updates(connection)
     }
 
     /** RS-4: one at a time; the first answer that is not final ends the round. */
-    private fun sendTaps(s: Session, token: String): Step {
+    private fun sendTaps(s: Session, token: String, connection: Long): Step {
         while (true) {
             val p = vault.pairing ?: return Step.Stop
             val now = phone.elapsed()
             val next = QueuePlan.next(store.queue().map { it.onBoot(phone.bootId()) }, s.staffId, now)
             val tap = (next as? Next.Send)?.tap ?: return Step.Ok
-            val a = hub.call(HubRequests.command(tap, p, token, HubClock.toHub(clock(), tap.stamp)))
+            val a = hub.call(HubRequests.command(tap, p, token, HubClock.toHub(clock(), tap.stamp)), connection)
             log("tap", mapOf("order_id" to tap.orderId, "type" to tap.type, "status" to a.status, "code" to a.code))
             when (settle(a)) {
                 is Outcome.Done -> store.tx { store.remove(tap.seq) }
@@ -157,10 +174,10 @@ class RiderLoop(
         }
     }
 
-    private fun readTrips(s: Session, token: String) {
-        val p = vault.pairing ?: return
-        val a = hub.call(HubRequests.myTrips(p, token))
-        if (settle(a) != Outcome.Done) { log("my_trips", mapOf("status" to a.status, "code" to a.code)); return }
+    private fun readTrips(s: Session, token: String, connection: Long): Step {
+        val p = vault.pairing ?: return Step.Stop
+        val a = hub.call(HubRequests.myTrips(p, token), connection)
+        if (settle(a) != Outcome.Done) { log("my_trips", mapOf("status" to a.status, "code" to a.code)); return Step.Stop }
         val now: Long
         val trips: List<Trip>
         try {
@@ -168,7 +185,7 @@ class RiderLoop(
             trips = TripJson.fromAnswer(a.data, s.staffId)
         } catch (_: Exception) { // its text may quote the answer: never logged
             log("my_trips", mapOf("code" to "UNREADABLE"))
-            return
+            return Step.Stop
         }
         val new = store.tx {
             val stored = Stored(store.get(APPLIED)?.toLong() ?: 0, store.trips())
@@ -180,6 +197,7 @@ class RiderLoop(
             m.newTrips
         }
         new.forEach { log("trip_saved", mapOf("stops" to it.stops.size)); sink.tripSaved(it) }
+        return Step.Ok
     }
 
     /** What every answer under a session means for the phone itself. */
@@ -206,7 +224,7 @@ class RiderLoop(
         val live = vault.session?.takeIf { it.token != null }?.staffId
         val owners = (store.queue().map { it.staffId } + store.trips().map { it.staffId }).toSet() - setOfNotNull(live)
         if (owners.isEmpty()) return Step.Ok
-        val a = hub.call(HubRequests.roster(vault.pairing ?: return Step.Stop))
+        val a = hub.call(HubRequests.roster(vault.pairing ?: return Step.Stop), connection)
         when (AnswerRule.of(a.status, a.code)) {
             is Outcome.Done -> Unit
             Outcome.Revoked -> { revoke(); return Step.Stop }
@@ -214,7 +232,7 @@ class RiderLoop(
             else -> return Step.Ok
         }
         rosterAsked = connection
-        val listed = try { a.data!!.getJSONArray("staff").objects().map { it.getString("staff_id") } } catch (_: Exception) { return Step.Ok }
+        val listed = savePeople(a)?.map { it.staffId } ?: return Step.Ok
         if (listed.isEmpty()) return Step.Ok // an emptied list revokes the phone (RP-3); this is a hub that has not read its people yet
         for (gone in owners - listed.toSet()) {
             store.tx {
@@ -229,12 +247,20 @@ class RiderLoop(
         return Step.Ok
     }
 
+    private fun savePeople(a: HubAnswer): List<Person>? {
+        val people = try { a.data!!.getJSONArray("staff").objects().map { Person(it.getString("staff_id"), it.getString("display_name")) } } catch (_: Exception) { return null }
+        if (people != People.of(store)) store.tx { People.save(store, people) }
+        return people
+    }
+
     /** §7, §3.9: only an answer of the hub leads here. One card stays for what was not sent. */
     private fun revoke() {
         store.tx {
             val taps = store.queue()
             if (taps.isNotEmpty()) store.addNotice(Cards.notSent(null, taps))
+            val kept = Prefs.KEPT.associateWith { store.get(it) }
             store.wipe()
+            kept.forEach { (k, v) -> store.set(k, v) }
         }
         vault.clear()
         sink.pinDone()
@@ -254,7 +280,7 @@ class RiderLoop(
     private fun unsentTaps(staffId: String?): Int =
         store.queue().filter { !it.stuck && (staffId == null || it.staffId == staffId) }.map { it.tapId }.toSet().size
 
-    private fun tripOpen(): Boolean = store.trips().any { t -> t.stops.any { it.state == Stop.OUT } } || store.queue().any { !it.stuck }
+    private fun tripOpen(): Boolean = store.stopsOut() || store.queue().any { !it.stuck }
 
     private fun wait(on: Boolean): Long {
         val usual = if (on) ON_WIFI_MS else ELSEWHERE_MS
