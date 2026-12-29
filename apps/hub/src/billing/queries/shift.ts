@@ -476,7 +476,7 @@ SELECT (SELECT COALESCE(SUM(float_minor), 0) FROM delivery_trips WHERE float_shi
        st.loss_minor + (SELECT COALESCE(SUM(m.amount_minor), 0) FROM rider_receivable_moves m
           JOIN rider_receivables rv ON rv.receivable_id = m.receivable_id
           JOIN rider_settlements rs ON rs.settlement_id = rv.settlement_id
-         WHERE m.kind = 'written_off' AND rs.shift_id = :s) AS written_off_minor
+         WHERE m.kind = 'written_off' AND rv.kind = 'short' AND rs.shift_id = :s) AS written_off_minor -- ⚠️ 12r v0.10 (row B-4)
   FROM (SELECT COALESCE(SUM(drawer_delta_minor), 0) AS cash_back_minor, COALESCE(SUM(given_minor), 0) AS handed_in_minor,
                COALESCE(SUM(float_minor), 0) AS floats_back_minor, COALESCE(SUM(short_minor), 0) AS short_minor,
                COALESCE(SUM(extra_minor), 0) AS extra_minor,

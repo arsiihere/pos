@@ -212,6 +212,10 @@ export const ZReportSchema = obj({
         delivered: Count,
         came_back: Count,
         avg_delivered_minutes: Count.nullable(),
+        // ⚠️ 12r v0.10 (05 v1.0.107 B-1 (h), R29 additive)
+        owed_covered_minor: NonNegativeMinor.optional(),
+        owed_lifted_minor: NonNegativeMinor.optional(),
+        owed_returned_minor: NonNegativeMinor.optional(),
       }),
     ),
     open: obj({

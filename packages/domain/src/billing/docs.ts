@@ -1039,6 +1039,11 @@ export interface ReportRider {
   came_back: number;
   /** order placed → delivered, whole minutes; null = none delivered */
   avg_delivered_minutes: number | null;
+  /** ⚠️ 12r v0.10 (05 v1.0.107 B-1 (h); R29 additive): his ledger's other moves of the day — closed by a return, a charge taken
+   *  off him, money he had repaid on one given back; absent = none */
+  owed_covered_minor?: number | undefined;
+  owed_lifted_minor?: number | undefined;
+  owed_returned_minor?: number | undefined;
 }
 
 /** ⚠️ 05 v1.0.102 DZ-2, DZ-3 (12 §3.9 warnings, §4.3 BL-4 Z "Delivery open"). */
@@ -1316,6 +1321,10 @@ function deliveryLines(
       ['Owed repaid', r.owed_repaid_minor],
       ['Owed written off', r.owed_written_off_minor],
       ['Extra', r.extra_minor],
+      // ⚠️ 12r v0.10 (05 v1.0.107 B-1 (h))
+      ['Owed closed by a return', r.owed_covered_minor ?? 0],
+      ['Charge taken off', r.owed_lifted_minor ?? 0],
+      ['Repaid, given back', r.owed_returned_minor ?? 0],
     ] as const).flatMap(([label, v]) => (v === 0 ? [] : row(`  ${label}`, m(v)))),
     { text: `  Trips ${r.trips} - delivered ${r.delivered} - came back ${r.came_back}` } as DocBlock,
     ...(r.avg_delivered_minutes === null ? [] : row('  Avg to door', `${r.avg_delivered_minutes} min`)),

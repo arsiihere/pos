@@ -5126,6 +5126,10 @@ export const en = {
   'billing.report.rider.repaid': 'Owed repaid',
   'billing.report.rider.written_off': 'Owed written off',
   'billing.report.rider.extra': 'Extra',
+  // ⚠️ 12r v0.10 (05 v1.0.107)
+  'billing.report.rider.covered': 'Owed, closed by a return',
+  'billing.report.rider.lifted': 'Charge taken off him',
+  'billing.report.rider.returned': 'Repaid, given back',
   'billing.report.rider.trips': 'Trips {trips} · delivered {delivered} · came back {back}',
   'billing.report.rider.avg': 'Avg to door',
   'billing.report.rider.minutes': '{n} min',

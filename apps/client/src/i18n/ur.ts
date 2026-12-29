@@ -3232,6 +3232,10 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'billing.report.rider.repaid': 'واجب ادا',
   'billing.report.rider.written_off': 'واجب معاف',
   'billing.report.rider.extra': 'زائد',
+  // ⚠️ 12r v0.10 (05 v1.0.107)
+  'billing.report.rider.covered': 'واجب، واپسی سے ختم',
+  'billing.report.rider.lifted': 'اس کے ذمے سے ہٹایا',
+  'billing.report.rider.returned': 'ادا کیا ہوا، واپس دیا',
   'billing.report.rider.trips': 'چکر {trips} · پہنچائے {delivered} · واپس {back}',
   'billing.report.rider.avg': 'دروازے تک اوسط',
   'billing.report.rider.minutes': '{n} منٹ',

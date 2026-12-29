@@ -385,6 +385,8 @@ interface PaymentOfRow {
   placed_by_json: string;
   /** ⚠️ 05 v1.0.50 S2: BILL_HOLD_JSON of the payment's bill */
   hold_json: string | null;
+  /** ⚠️ 12r v0.10 DP-12b: a Rider charge stands on it (lifted when it is taken off its bill) */
+  rider_charge: 0 | 1;
 }
 
 // The payment with its bill, split, shift and seating, and the placers of the bill's orders (ORDERS_OF_BILL's
@@ -405,7 +407,8 @@ SELECT p.payment_id, p.bill_id, p.split_no, p.mode_id, p.payment_class, p.direct
                  OR (b.table_key IS NOT NULL AND o.bill_key = b.table_key))
                AND NOT EXISTS (SELECT 1 FROM bill_orders bo WHERE bo.order_id = o.order_id AND bo.bill_id IS NOT b.bill_id)))) AS placed_by_json,
        ${BILL_HOLD_JSON('b.bill_id')} AS hold_json,
-       sh.business_date AS shift_day, ${BILL_IDENTIFIER_JSON('b.bill_id')} AS ident_json
+       sh.business_date AS shift_day, ${BILL_IDENTIFIER_JSON('b.bill_id')} AS ident_json,
+       EXISTS (SELECT 1 FROM rider_receivables rv WHERE rv.payment_id = p.payment_id AND rv.lifted_at IS NULL) AS rider_charge
 FROM bill_payments p
 JOIN bills b ON b.bill_id = p.bill_id
 LEFT JOIN bill_splits s ON s.bill_id = p.bill_id AND s.split_no = p.split_no
@@ -459,6 +462,8 @@ function removedDraft(
     taken_by_staff_id: row.taken_by_staff_id,
     approver_staff_id: who.approver,
     alert_id: who.alert_id,
+    // ⚠️ 12r v0.10 DP-12b: the day the charge is lifted on (12's ledger move)
+    ...(row.rider_charge === 1 ? { business_date: (ctx.state as EngineState).business_day!.business_date } : {}),
   });
   return draftOf(PaymentRemovedV3, { stream_type: 'bill', stream_id: row.bill_id, payload, occurred_at: ctx.clock.branchNow(), actor_id: who.actor, device_id: ctx.actor.deviceId });
 }

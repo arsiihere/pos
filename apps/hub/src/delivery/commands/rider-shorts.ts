@@ -39,7 +39,8 @@ export const WriteOffRiderShortPayload = z
   });
 
 // 1: the receivable, what is left of it, and (⚠️ 12 v1.5 §6.1 common, review F-2) the move already under the client id
-const RECEIVABLE = `SELECT r.rider_staff_id, r.amount_minor - r.repaid_minor - r.written_off_minor AS open_minor,
+// ⚠️ Changed by 12r v0.10 DP-12b: less what a return covered; a lifted charge is no longer owed (closed)
+const RECEIVABLE = `SELECT r.rider_staff_id, CASE WHEN r.lifted_at IS NULL THEN r.amount_minor - r.repaid_minor - r.written_off_minor - r.covered_minor ELSE 0 END AS open_minor,
   (SELECT m.receivable_id FROM rider_receivable_moves m WHERE m.move_id = @move_id) AS move_receivable,
   (SELECT m.kind FROM rider_receivable_moves m WHERE m.move_id = @move_id) AS move_kind
   FROM rider_receivables r WHERE r.receivable_id = @receivable_id`;
@@ -48,7 +49,7 @@ interface Receivable {
   rider_staff_id: string;
   open_minor: number;
   move_receivable: string | null;
-  move_kind: 'repaid' | 'written_off' | null;
+  move_kind: 'repaid' | 'written_off' | 'covered' | 'lifted' | 'returned' | null;
 }
 
 /**

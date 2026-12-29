@@ -36,6 +36,8 @@ const MOVES = `SELECT rv.rider_staff_id AS r, m.kind AS k, SUM(m.amount_minor) A
     AND NOT EXISTS (SELECT 1 FROM shifts s WHERE s.shift_id = m.shift_id AND s.opened_at < @opened_at)
     AND NOT EXISTS (SELECT 1 FROM events e WHERE e.event_type = 'RiderShortWrittenOff' AND e.stream_type = 'delivery' AND e.stream_id = m.receivable_id
                       AND json_extract(e.payload, '$.write_off_id') = m.move_id AND e.recorded_at < @opened_at)
+    -- ⚠️ 12r v0.10: a move written by an event of its own (covered, lifted, returned): its id names the event
+    AND NOT EXISTS (SELECT 1 FROM events e WHERE e.event_id = substr(m.move_id, 1, instr(m.move_id, ':') - 1) AND e.recorded_at < @opened_at)
   GROUP BY rv.rider_staff_id, m.kind`;
 
 // net live money on a key's bills (in − out, removed payments left out)
@@ -64,8 +66,8 @@ const OPEN = `
   SELECT 'float', rider_staff_id, float_minor, dispatched_at, NULL, trip_id
     FROM delivery_trips WHERE float_minor > 0 AND float_settlement_id IS NULL
   UNION ALL
-  SELECT 'owed', rider_staff_id, amount_minor - repaid_minor - written_off_minor, NULL, NULL, business_date
-    FROM rider_receivables WHERE repaid_minor + written_off_minor < amount_minor`;
+  SELECT 'owed', rider_staff_id, amount_minor - repaid_minor - written_off_minor - covered_minor, NULL, NULL, business_date
+    FROM rider_receivables WHERE lifted_at IS NULL AND repaid_minor + written_off_minor + covered_minor < amount_minor -- ⚠️ 12r v0.10 (05 v1.0.107 B-1 (h))`;
 
 interface Row {
   r: string;
@@ -129,7 +131,11 @@ export function deliveryReport(db: Database.Database, config: BranchConfig, d: D
   for (const m of moves) {
     const r = rider(m.r);
     if (m.k === 'repaid') r.owed_repaid_minor = num(m.amt);
-    else r.owed_written_off_minor = num(m.amt);
+    else if (m.k === 'written_off') r.owed_written_off_minor = num(m.amt);
+    // ⚠️ 12r v0.10 (05 v1.0.107 B-1 (h)): each kind of move by its own name
+    else if (m.k === 'covered') r.owed_covered_minor = num(m.amt);
+    else if (m.k === 'lifted') r.owed_lifted_minor = num(m.amt);
+    else r.owed_returned_minor = num(m.amt);
   }
   const out: ReportDeliveryOpen = { paid_out: { count: 0, amount_minor: 0 }, refunds_owed: { count: 0, amount_minor: 0 }, money_held: { count: 0, amount_minor: 0 }, floats: [], receivables: [] };
   const floats: Array<{ rider_staff_id: string; amount_minor: number; age_minutes: number; trip_id: string }> = [];

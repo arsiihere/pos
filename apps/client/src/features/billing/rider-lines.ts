@@ -14,6 +14,10 @@ export function riderMoneyLines(x: ReportRider): Array<{ key: MessageKey; minor:
       ['billing.report.rider.repaid', x.owed_repaid_minor],
       ['billing.report.rider.written_off', x.owed_written_off_minor],
       ['billing.report.rider.extra', x.extra_minor],
+      // ⚠️ 12r v0.10 (05 v1.0.107 B-1 (h))
+      ['billing.report.rider.covered', x.owed_covered_minor ?? 0],
+      ['billing.report.rider.lifted', x.owed_lifted_minor ?? 0],
+      ['billing.report.rider.returned', x.owed_returned_minor ?? 0],
     ] as const
   )
     .filter(([, v]) => v !== 0)
