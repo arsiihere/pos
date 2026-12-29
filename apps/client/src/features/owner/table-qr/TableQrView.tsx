@@ -18,11 +18,11 @@ import { loadWholeMenu } from '../menu-pages';
 import { BranchSelect, Page } from '../Shell';
 
 // 02q §5.3, §6.6: Restaurant → Table QR (#/table-qr), per branch: one form, saved whole. What a later phase brings
-// (design C, highlights, suggestions) is kept as it is stored and not shown.
+// (highlights, suggestions) is kept as it is stored and not shown.
 
 /** `order` = the dish that one tap puts into the guests' order (B-2); null = it calls the waiter, or it is a note */
 type Row = { id: string; en: string; ur: string; allergy: boolean; order: { item_id: string; quantity: string } | null };
-interface Draft extends Pick<TableQrDocument, 'enabled' | 'confirm_popup' | 'default_serve' | 'show_item_time' | 'show_promise' | 'show_status' | 'show_bill'> {
+interface Draft extends Pick<TableQrDocument, 'enabled' | 'template' | 'confirm_popup' | 'default_serve' | 'show_item_time' | 'show_promise' | 'show_status' | 'show_bill'> {
   timeout: string;
   shortcuts: Row[];
   chips: Row[];
@@ -39,6 +39,7 @@ const usual = (): Pick<Draft, 'shortcuts' | 'chips'> => {
 };
 const draftOf = (d: TableQrWire): Draft => ({
   enabled: d.enabled,
+  template: d.template,
   confirm_popup: d.confirm_popup,
   default_serve: d.default_serve,
   show_item_time: d.show_item_time,
@@ -70,7 +71,7 @@ function documentOf(stored: TableQrWire, d: Draft): { ok: true; value: TableQrDo
       show_promise: d.show_promise,
       show_status: d.show_status,
       show_bill: d.show_bill,
-      template: stored.template,
+      template: d.template,
       show_item_time: d.show_item_time,
       after_meal_item_id: stored.after_meal_item_id,
       best_seller_category_ids: stored.best_seller_category_ids,
@@ -251,6 +252,16 @@ export function TableQrView({ api, branchId, branchIds, onBranch }: { api: Cloud
             <span className="pos-field__help">{t('table_qr.timeout_help')}</span>
           </label>
         </>,
+      )}
+      {section(
+        'look',
+        <label className="pos-field">
+          <span className="pos-field__label">{t('table_qr.template')}</span>
+          <select className="pos-select" name="template" value={draft.template} onChange={(e) => set({ template: e.target.value as Draft['template'] })}>
+            <option value="bands">{t('table_qr.look_bands')}</option>
+            <option value="plain">{t('table_qr.look_plain')}</option>
+          </select>
+        </label>,
       )}
       {section('seen', <div className="pos-settings__switches">{onOff('show_item_time')}{onOff('show_status')}{onOff('show_promise')}{onOff('show_bill')}</div>)}
       {list('shortcuts')}

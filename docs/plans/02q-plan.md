@@ -79,8 +79,7 @@ Both prompts for Phase 5 stand on this branch; they begin to count when the lead
 | Item time (P-2) | done: `guest/item-time.ts`, sent with the availability at most every 30 s; the owner's switch |
 | 22. A note as a picture | done: 03c v1.0.43 NP-1, 80 and 58 mm; not yet on real paper |
 | 15. Photos | done: B-17, cloud 0042, the photo on the dish's and the deal's form, the hub's fetch. **The cloud before the hub** |
-| 17a. Pictures of design C | open |
-| 18. Design C | open |
+| 17a, 18. Design C | done: `template: plain`, styles only (`gq--plain`), as the approved picture; seen in Chromium with invented pictures, English and Urdu, 390 and 320 px: `docs/design/02q/round4`. The owner chooses it on his page Table QR; he has not seen the built pages yet |
 
 ## The first floor trial (D-48)
 

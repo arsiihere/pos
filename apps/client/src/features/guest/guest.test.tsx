@@ -954,6 +954,22 @@ describe('02q §3.14, §3.15, B-13: the menu and the page of a dish', () => {
     expect(dom.text()).toContain('This card does not work');
   });
 
+  it('[02q P-1] both looks have the same words: only the class differs', async () => {
+    await seated();
+    const words = dom.text();
+    expect(dom.container.querySelector('.gq--plain')).toBeNull();
+    dom.unmount();
+    dom = mount();
+    const meta = Object.assign(document.createElement('meta'), { name: 'qr-template', content: 'plain' });
+    document.head.append(meta);
+    await open('/q');
+    await lines.at(-1)!.say('view', view());
+    await lines.at(-1)!.say('availability', { version: 1, menu: '"a"', day_open: true, unavailable: [] });
+    meta.remove();
+    expect(dom.container.querySelector('.gq--plain')).not.toBeNull();
+    expect(dom.text()).toBe(words);
+  });
+
   it('a dish that goes keeps its place for a moment', async () => {
     await seated();
     await tap('Our order');

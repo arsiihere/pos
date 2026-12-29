@@ -125,7 +125,7 @@ describe('02q §6.1: who gets in (T-17)', () => {
     const get = (url: string) => own.inject({ url, headers: { host: HOST } });
     for (const url of ['/q', `/q/${CODE.T1}`]) {
       const res = await get(url);
-      const body = url === '/q' ? '<title>Menu</title>' : '<meta name="qr-table" content="1"><meta name="qr-photo" content=""><title>Menu</title>';
+      const body = `${url === '/q' ? '' : '<meta name="qr-table" content="1"><meta name="qr-photo" content="">'}<meta name="qr-template" content="bands"><title>Menu</title>`;
       expect([res.statusCode, res.body.replace(/content="[^"]*"><meta name="qr-photo/, 'content="1"><meta name="qr-photo'), res.headers['cache-control'], res.headers['referrer-policy']], url).toEqual([200, body, 'no-cache', 'no-referrer']);
       expect(res.headers['content-security-policy']).toContain("default-src 'self'");
     }
@@ -148,6 +148,11 @@ describe('02q §6.1: who gets in (T-17)', () => {
     expect(await table('AAAAAAAAAAZZ')).toBeUndefined();
     await own.close();
     rmSync(dir, { recursive: true });
+  });
+
+  it('[02q P-1] the page says which look the owner chose, before any menu is read', async () => {
+    setConfig(config({ template: 'plain' }), 'p');
+    for (const url of ['/q', `/q/${CODE.T1}`, '/q/AAAAAAAAAAZZ']) expect((await door.inject({ url, headers: { host: HOST } })).body).toContain('<meta name="qr-template" content="plain">');
   });
 
   it('photos put on the hub by hand: on the menu, served for ever; a wrong or too big file is left out; a new one makes a new menu', async () => {

@@ -154,3 +154,68 @@
 .gq__round .gq__status--removed { background: none; border: 1px solid currentColor; }
 .gq__round li { padding: 7px 0; font-weight: 700; font-size: 18px; }
 @media (prefers-reduced-motion: no-preference) { .gq .gq__plus:active { transform: scale(.92); } }
+
+/* ==========================================================
+   Design C (§3.14 P-1, `template: plain`): the same page, quiet: white, one dark red, the photo as a round plate beside
+   the words. Only looks change here; no rule may hide or add a word.
+   ========================================================== */
+@font-face { font-family: "Instrument Guest"; src: url("../fonts/InstrumentSansGuest-var.woff2") format("woff2"); font-weight: 400 700; font-display: swap; }
+.gq--plain { --gq-red: #8a130e; --gq-ink: #171412; --gq-soft: #67605c; --gq-line: #e8e5e2; font-family: "Instrument Guest", system-ui, sans-serif; font-size: 16px; }
+.gq--plain[dir='rtl'] { font-family: "Instrument Guest", "Nastaliq Guest", serif; }
+.gq--plain :is(h1, h2, h3, .gq__go) { font-family: inherit; font-weight: 700; font-stretch: 100%; letter-spacing: -.02em; line-height: 1.15; }
+.gq--plain[dir='rtl'] :is(h1, h2, h3, .gq__go) { font-family: "Instrument Guest", "Nastaliq Guest", serif; line-height: 2; }
+.gq--plain [class*='gq-c'] { --c: #fff; --k: var(--gq-ink); }
+.gq--plain button { border-width: 1.5px; border-color: #cfc9c5; border-radius: 12px; }
+.gq--plain button[aria-pressed='true'] { background: #fff; color: var(--gq-red); border-color: var(--gq-red); box-shadow: inset 0 0 0 1px var(--gq-red); }
+.gq--plain .gq__top h1 { font-size: 26px; }
+.gq--plain .gq__top button { background: none; color: var(--gq-red); border: 0; }
+.gq--plain .gq__field input { border-block-end: 1.5px solid #cfc9c5; }
+.gq--plain .gq__go { border-radius: 14px; font-size: 18px; min-height: 56px; }
+.gq--plain .gq__go--foot { width: calc(100% - 32px); margin: 0 16px calc(12px + env(safe-area-inset-bottom)); bottom: calc(12px + env(safe-area-inset-bottom)); padding: 16px 20px; border-radius: 14px; font-size: 18px; }
+.gq--plain .gq__go--foot span + span { font-size: 17px; }
+.gq--plain .gq__sheet { border-radius: 20px 20px 0 0; }
+.gq--plain .gq__sheet--full { border-radius: 0; }
+.gq--plain .gq__welcome { background: #1d0b08; }
+.gq--plain .gq__welcome h2 { font-size: 36px; }
+.gq--plain .gq__welcome .gq__where { font-size: 22px; font-weight: 700; }
+.gq--plain .gq__welcome--low { min-height: 128px; }
+.gq--plain .gq__calls--top button { background: none; padding-inline: 0; margin-inline-end: 10px; }
+.gq--plain .gq__cats { border-block-end: 1px solid var(--gq-line); }
+.gq--plain .gq__cats button { font-size: 17px; font-weight: 600; border-block-end-width: 2px; }
+.gq--plain .gq__cats [aria-current] { color: var(--gq-red); }
+.gq--plain .gq__menu section > h2 { font-size: 22px; padding-block-end: 4px; }
+/* one dish a row: the words, then the plate with the + on its rim */
+.gq--plain .gq__cards { grid-template-columns: 1fr; }
+.gq--plain .gq__card { grid-column: 1; min-height: 96px; justify-content: center; gap: 4px; padding: 16px 84px 16px 20px; border-block-end: 1px solid var(--gq-line); }
+.gq--plain[dir='rtl'] .gq__card { padding-inline: 20px 84px; }
+.gq--plain .gq__card--photo { min-height: 128px; padding-inline-end: 140px; }
+.gq--plain .gq__card--photo::before { content: none; }
+.gq--plain .gq__card h3 { font-size: 19px; }
+.gq--plain .gq__card img { inset-block: auto; inset-block-start: calc(50% - 50px); inset-inline-end: 24px; width: 100px; height: 100px; border-radius: 50%; }
+.gq--plain .gq__card :is(.gq__about, .gq__serves) { color: var(--gq-soft); margin-block-start: 2px; }
+.gq--plain .gq__card .gq__about { -webkit-line-clamp: 2; }
+.gq--plain .gq__buy { position: static; }
+.gq--plain .gq__plus { position: absolute; z-index: 3; inset-inline-end: 16px; inset-block-start: calc(50% - 24px); background: var(--gq-red); color: #fff; box-shadow: 0 0 0 4px #fff; }
+.gq--plain .gq__card--photo .gq__plus { inset-block-start: calc(50% + 10px); }
+.gq--plain .gq__buy > span { color: var(--gq-ink); }
+.gq--plain .gq__have { color: var(--gq-red); }
+.gq--plain .gq__dish h2 { font-size: 28px; }
+.gq--plain .gq__hero--plain { height: 68px; }
+.gq--plain .gq__hero--plain .gq__x { background: #f3f0ee; }
+.gq--plain .gq__opts--two button { padding-block: 12px; }
+.gq--plain .gq__need { color: var(--gq-red); }
+.gq--plain .gq__line { border-block-end: 1px solid var(--gq-line); }
+.gq--plain .gq__line img { width: 60px; height: 60px; }
+.gq--plain .gq__line .gq__count { flex-direction: row; }
+.gq--plain .gq__going { background: #1d0b08; }
+.gq--plain .gq__going .gq__go { background: #fff; border-color: #fff; color: #1d0b08; }
+.gq--plain .gq__left { font-weight: 700; }
+.gq--plain .gq__tabs { background: #fff; border-block-start: 1px solid var(--gq-line); }
+.gq--plain .gq__tabs button { background: #fff; color: var(--gq-soft); }
+.gq--plain .gq__tabs button[aria-pressed='true'] { background: #fff; color: var(--gq-red); box-shadow: inset 0 3px 0 var(--gq-red); }
+.gq--plain .gq__round .gq__status { background: none; padding: 0; color: var(--gq-soft); }
+.gq--plain .gq__round .gq__status--cooking { color: #9a5a00; }
+.gq--plain .gq__round :is(.gq__status--ready, .gq__status--served) { background: none; color: var(--gq-green); }
+.gq--plain .gq__round li { font-weight: 600; font-size: 17px; }
+/* the one-tap orders stand inside the menu, which has its own edges */
+.gq__menu .gq__calls--top { margin: 8px 0 0; padding-inline: 20px; }

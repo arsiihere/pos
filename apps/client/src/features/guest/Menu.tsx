@@ -207,7 +207,7 @@ export function MenuList(p: MenuProps) {
                       void tap({ kind: 'add', item_id: item.item_id, quantity: s.quantity ?? 1, options: own.flatMap((g) => given(g).map((o) => ({ option_id: o.option_id, quantity: 1 }))), deal_choices: [], chips: [], note: '' });
                     }}
                   >
-                    <bdi>{lang === 'ur' ? s.name_ur : s.name_en}</bdi> <span className="gq__soft">{no !== undefined ? t(`why_${no}`) : item.weighed ? t('per_kg', { price: money(item.price_minor, menu.prices.exponent) }) : `+${money(item.price_minor * (s.quantity ?? 1), menu.prices.exponent)}`}</span>
+                    <bdi>{lang === 'ur' ? s.name_ur : s.name_en}</bdi> <span className="gq__soft">{no !== undefined ? t(`why_${no}`) : item.weighed ? t('per_kg', { price: money(item.price_minor, menu.prices.exponent) }) : <bdi dir="ltr">+{money(item.price_minor * (s.quantity ?? 1), menu.prices.exponent)}</bdi>}</span>
                   </button>
                 </li>
               );

@@ -32,7 +32,7 @@ const endedWord = (e: Ended): Key => (e.notice != null ? (e.notice.reason === 'b
 const codeOf = (path: string): string | null => /^\/q\/([^/]+)$/.exec(path)?.[1] ?? null;
 
 /** B-13: what the hub wrote into the page it served for this card; undefined = nothing, ask */
-const said = (name: 'qr-table' | 'qr-photo'): string | undefined => document.querySelector<HTMLMetaElement>(`meta[name="${name}"]`)?.content;
+const said = (name: 'qr-table' | 'qr-photo' | 'qr-template'): string | undefined => document.querySelector<HTMLMetaElement>(`meta[name="${name}"]`)?.content;
 
 export function GuestApp() {
   const [lang, setLang] = useState<Lang>(store.lang);
@@ -128,7 +128,7 @@ export function GuestApp() {
     </button>
   );
   const page = (title: string, body: React.ReactNode) => (
-    <div className="gq" dir={lang === 'ur' ? 'rtl' : 'ltr'} lang={lang}>
+    <div className={said('qr-template') === 'plain' ? 'gq gq--plain' : 'gq'} dir={lang === 'ur' ? 'rtl' : 'ltr'} lang={lang}>
       <header className="gq__top">
         <h1>{title}</h1>
         {language}

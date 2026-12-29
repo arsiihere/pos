@@ -97,6 +97,13 @@ describe('02q §6.6: the owner’s page', () => {
     expect(sent(calls)[0]!.shortcuts).toMatchObject([{ kind: 'order', name_en: '4 roti', item_id: 'I1', quantity: 4 }]);
   });
 
+  it('[02q P-1] the look is chosen here', async () => {
+    const calls = await render(wire({ saved: true }));
+    setValue(field('template'), 'plain');
+    await click(save());
+    expect(sent(calls)[0]!.template).toBe('plain');
+  });
+
   it('the switches go with it', async () => {
     const calls = await render(wire({ saved: true }));
     for (const name of ['enabled', 'show_promise'] as const) await click(toggle(name));
