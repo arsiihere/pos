@@ -9,14 +9,14 @@ import { EN } from './strings';
 
 const STOP: RiderStop = { order_id: 'O12', token_label: 'D12', state: 'out', customer_name: 'Omar', phone: '03001234567', address_text: 'Tower 2', area_name: 'Lake View', paid: false, sent_again: false, dues: [{ mode_id: 'C', label: 'Cash', kind: 'cash', due_minor: 284_000 }] };
 const base = (stops: RiderStop[], over: Partial<RiderState> = {}): RiderState => ({
-  version: { name: '1', code: 1, update: 'none' }, permissions: { notifications: true, battery: true, exact_alarms: true }, language: 'en', network: 'wifi', hub: null, paired: true, pairing: { code: null, error: null },
+  version: { name: '1', code: 1, update: 'none' }, permissions: { notifications: true, battery: true, exact_alarms: true, location: false }, tracking: { on: false, told: false, recording: false }, language: 'en', network: 'wifi', hub: null, paired: true, pairing: { code: null, error: null },
   people: [], session: { staff_id: 'A', name: 'Owais', signed_in: true }, trips: stops.length === 0 ? [] : [{ trip_id: 'T', staff_id: 'A', dispatched_at: 1, float_minor: 0, stops }], queue: [], notices: [], ...over,
 });
 
 let m: Mounted;
 let listener: (s: RiderState) => void;
 const native = {
-  state: vi.fn(), onState: vi.fn(), deliver: vi.fn(), cameBack: vi.fn(), undo: vi.fn(), closeNotice: vi.fn(), call: vi.fn(), installUpdate: vi.fn(), signOut: vi.fn(), openSetting: vi.fn(), setLanguage: vi.fn(),
+  state: vi.fn(), onState: vi.fn(), deliver: vi.fn(), cameBack: vi.fn(), undo: vi.fn(), closeNotice: vi.fn(), call: vi.fn(), installUpdate: vi.fn(), signOut: vi.fn(), openSetting: vi.fn(), understoodLocation: vi.fn(), setLanguage: vi.fn(),
   setHub: vi.fn(), pair: vi.fn(), signIn: vi.fn(), takePhoto: vi.fn(), pickPhoto: vi.fn(),
 } satisfies Record<keyof RiderNative, unknown>;
 
@@ -99,6 +99,13 @@ describe('[12r RS-4 - RS-6] taps that did not go', () => {
     await press(EN.read_ok);
     expect(native.closeNotice).toHaveBeenCalledWith(4);
   });
+});
+
+it('[12r §3.11] the strip "no restaurant Wi-Fi" is there only while his taps wait on the phone', async () => {
+  await show(base([STOP], { network: 'none' }));
+  expect(m.text()).toContain(EN.no_signal);
+  act(() => listener(base([STOP], { network: 'relay' })));
+  expect(m.text()).not.toContain(EN.no_signal);
 });
 
 it('[12r §7] an app update is offered on No trip', async () => {

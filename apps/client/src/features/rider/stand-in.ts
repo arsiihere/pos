@@ -38,6 +38,8 @@ interface Tap {
 
 interface Disk {
   permissions: RiderState['permissions'];
+  tracking_on: boolean;
+  told: boolean;
   language: Language;
   hub: string | null;
   pairing: { device_id: string; device_token: string; tenant_id: string; branch_id: string } | null;
@@ -66,7 +68,7 @@ const UNDO_MS = 10_000;
 const CONTACT_MS = 12 * 3_600_000;
 const STUCK_FAILS = 5;
 const STUCK_RETRY_MS = 5 * 60_000;
-const EMPTY: Disk = { permissions: { notifications: false, battery: false, exact_alarms: false }, language: 'en', hub: null, pairing: null, pending: null, pair_error: null, people: [], session: null, trips: [], queue: [], notices: [], last_notice: 0, offset: 0 };
+const EMPTY: Disk = { permissions: { notifications: false, battery: false, exact_alarms: false, location: false }, tracking_on: false, told: false, language: 'en', hub: null, pairing: null, pending: null, pair_error: null, people: [], session: null, trips: [], queue: [], notices: [], last_notice: 0, offset: 0 };
 const WAIT = new Set(['GUEST_NETWORK_FORBIDDEN', 'HUB_NOT_PROVISIONED', 'HOST_NOT_ALLOWED']);
 
 /** RC-3, as AnswerRule.kt. */
@@ -111,6 +113,7 @@ export function riderStandIn(deps: StandInDeps): StandIn {
     return {
       version: { name: 'browser', code: 0, update: 'none' },
       permissions: disk.permissions,
+      tracking: { on: disk.tracking_on, told: disk.told, recording: false }, // a browser records no road
       language: disk.language,
       network: online && healthy ? 'wifi' : 'none',
       hub: disk.hub,
@@ -153,7 +156,7 @@ export function riderStandIn(deps: StandInDeps): StandIn {
     if (o === 'retry') healthy = false;
     if (o === 'need_pin' && disk.session !== null) write({ session: { ...disk.session, token: null } });
     if (o === 'revoked') {
-      const kept = { permissions: disk.permissions, language: disk.language, hub: disk.hub, notices: disk.notices, last_notice: disk.last_notice };
+      const kept = { permissions: disk.permissions, told: disk.told, language: disk.language, hub: disk.hub, notices: disk.notices, last_notice: disk.last_notice };
       const card = disk.queue.length === 0 ? {} : notice({ kind: 'not_sent', taps: disk.queue.map((t) => t.card) });
       healthy = false;
       write({ ...EMPTY, ...kept, ...card });
@@ -210,7 +213,7 @@ export function riderStandIn(deps: StandInDeps): StandIn {
   async function readTrips(staff: string, token: string): Promise<void> {
     const a = await ask('GET', '/queries/my-trips', { ...device(), 'X-Session-Token': token });
     if (settle(a) !== 'done') return;
-    const { now_ms, trips } = a.data as unknown as { now_ms: number; trips: Array<Omit<RiderTrip, 'staff_id'>> };
+    const { now_ms, tracking, trips } = a.data as unknown as { now_ms: number; tracking: boolean; trips: Array<Omit<RiderTrip, 'staff_id'>> };
     const queued = (trip: string, order: string) => disk.queue.some((t) => t.trip_id === trip && t.order_id === order);
     const fresh = trips.map((t): RiderTrip => {
       const before = disk.trips.find((x) => x.trip_id === t.trip_id)?.stops ?? [];
@@ -223,7 +226,7 @@ export function riderStandIn(deps: StandInDeps): StandIn {
       return { ...t, staff_id: staff, stops: [...stops, ...gone] };
     });
     const kept = disk.trips.filter((t) => !trips.some((x) => x.trip_id === t.trip_id) && disk.queue.some((q) => q.trip_id === t.trip_id));
-    write({ offset: now_ms - deps.now(), trips: wipeOld([...fresh, ...kept], now_ms) });
+    write({ tracking_on: tracking, offset: now_ms - deps.now(), trips: wipeOld([...fresh, ...kept], now_ms) });
   }
 
   const wipeOld = (trips: RiderTrip[], hubNow: number) => trips.map((t) => (hubNow - t.dispatched_at < CONTACT_MS ? t : { ...t, stops: t.stops.map(wiped) }));
@@ -379,6 +382,7 @@ export function riderStandIn(deps: StandInDeps): StandIn {
       if (!disk.trips.some((t) => t.stops.some((s) => s.order_id === orderId && s.phone != null))) throw new RiderRefused('not_found');
     },
     setLanguage: async (language) => write({ language }),
+    understoodLocation: async () => write({ told: true }),
     openSetting: async (which) => write({ permissions: { ...disk.permissions, [which]: true } }),
     installUpdate: async () => false,
     round: () => worker(round),

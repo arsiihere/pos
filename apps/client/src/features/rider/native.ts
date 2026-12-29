@@ -74,10 +74,12 @@ export type UpdateState = 'none' | 'downloading' | 'ready' | 'installing';
 export interface RiderState {
   version: { name: string; code: number; update: UpdateState };
   /** The first run: true = granted, or this Android does not ask for it. */
-  permissions: Record<PhoneSetting, boolean>;
+  permissions: Record<PhoneSetting | 'location', boolean>;
+  /** §3.10. `on` = the branch's setting (off → never ask for the location); `told` = he pressed "I understand" (GT-7). */
+  tracking: { on: boolean; told: boolean; recording: boolean };
   language: Language;
-  /** `wifi` = the paired hub answers. */
-  network: 'wifi' | 'none';
+  /** `wifi` = the paired hub answers; `relay` = his taps reach it over the internet (§3.11). */
+  network: 'wifi' | 'relay' | 'none';
   hub: string | null;
   paired: boolean;
   /** `code` = shown until somebody approves it. `error`: `not_rider` ("Approve this phone as a Rider phone") or `expired`. */
@@ -129,7 +131,9 @@ export interface RiderNative {
   /** The notifications speak it too (RA-8). */
   setLanguage(language: Language): Promise<void>;
   /** Android's own question or page for it; `state` says afterwards whether it is granted. */
-  openSetting(which: PhoneSetting): Promise<void>;
+  openSetting(which: PhoneSetting | 'location'): Promise<void>;
+  /** GT-7 "I understand", once per phone; before it nothing is recorded. */
+  understoodLocation(): Promise<void>;
   /** false = no update, or a trip is open. */
   installUpdate(): Promise<boolean>;
 }
@@ -178,6 +182,7 @@ function wrap(plugin: RawPlugin): RiderNative {
     call: (orderId) => ask('call', { order_id: orderId }),
     setLanguage: (language) => ask('setLanguage', { language }),
     openSetting: (which) => ask('openSetting', { which }),
+    understoodLocation: () => ask('understoodLocation'),
     installUpdate: async () => (await ask<{ started: boolean }>('installUpdate')).started,
   };
 }

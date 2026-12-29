@@ -5,7 +5,7 @@ import { EN, UR } from './strings';
 
 const stop = (order_id: string, over: Partial<RiderStop> = {}): RiderStop => ({ order_id, token_label: order_id, state: 'out', paid: false, sent_again: false, dues: [{ mode_id: 'C', label: 'Cash', kind: 'cash', due_minor: 174_000 }], ...over });
 const state = (over: Partial<RiderState> = {}): RiderState => ({
-  version: { name: '1', code: 1, update: 'none' }, permissions: { notifications: true, battery: true, exact_alarms: true }, language: 'en', network: 'wifi', hub: null, paired: true,
+  version: { name: '1', code: 1, update: 'none' }, permissions: { notifications: true, battery: true, exact_alarms: true, location: false }, tracking: { on: false, told: false, recording: false }, language: 'en', network: 'wifi', hub: null, paired: true,
   pairing: { code: null, error: null }, people: [], session: { staff_id: 'A', name: 'Owais', signed_in: true }, trips: [], queue: [], notices: [], ...over,
 });
 const trip = (...stops: RiderStop[]) => ({ trip_id: 'T1', staff_id: 'A', dispatched_at: 5, float_minor: 50_000, stops });
@@ -22,7 +22,7 @@ describe('[12r §8.1] which screen', () => {
   });
 
   it('the first run comes once, before the PIN, only when something is missing', () => {
-    const missing = state({ session: null, permissions: { notifications: true, battery: false, exact_alarms: true } });
+    const missing = state({ session: null, permissions: { notifications: true, battery: false, exact_alarms: true, location: false } });
     expect(at(missing, { at: 'home' }, false)).toBe('first_run');
     expect(at(missing)).toBe('pin');
     expect(at(state({ session: null }), { at: 'home' }, false)).toBe('pin');

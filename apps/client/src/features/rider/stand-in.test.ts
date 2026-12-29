@@ -234,9 +234,12 @@ describe('[12r §8.2] riderStandIn', () => {
   });
 
   it('the first run: a setting opened here counts as granted', async () => {
-    expect((await phone.state()).permissions).toEqual({ notifications: false, battery: false, exact_alarms: false });
+    expect((await phone.state()).permissions).toEqual({ notifications: false, battery: false, exact_alarms: false, location: false });
     await phone.openSetting('battery');
-    expect((await phone.state()).permissions).toEqual({ notifications: false, battery: true, exact_alarms: false });
+    expect((await phone.state()).permissions).toEqual({ notifications: false, battery: true, exact_alarms: false, location: false });
+    expect((await phone.state()).tracking).toEqual({ on: false, told: false, recording: false });
+    await phone.understoodLocation();
+    expect((await phone.state()).tracking.told).toBe(true);
   });
 
   it('onState tells of every change until it is removed', async () => {

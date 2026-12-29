@@ -489,7 +489,7 @@ function PinNote({ state, go }: P) {
 }
 
 function NoSignal({ state }: { state: RiderState }) {
-  if (state.network === 'wifi') return null;
+  if (state.network !== 'none') return null;
   return (
     <div className="dl-raoff">
       <Icon name="wifi" />
