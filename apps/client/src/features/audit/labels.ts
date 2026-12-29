@@ -308,6 +308,7 @@ const REASON_KEYS: Readonly<Record<string, string>> = {
   invoice_credited: 'billing.report.credit_reason.',
   bill_items_returned: 'billing.return_reason.',
   item_returned: 'billing.return_reason.',
+  customer_archived: 'cust.why.', // 12r v0.10 §6.8
 };
 const DISCOUNT_ACTIONS: ReadonlySet<string> = new Set(['discount_requested', 'discount_answered', 'discount_applied', 'discount_removed']);
 

@@ -319,6 +319,9 @@ export const ErrorCatalogue = {
   // ⚠️ Changed by 12r v0.10 §9 (Foundation §6.2, append only): the picture of a door payment (§6.5)
   DOOR_PAYMENT_NOT_FOUND: { status: 404 },
   DOOR_PHOTO_INVALID: { status: 422 },
+  // 12r v0.10 §6.8 (13 v1.3 L-5): ArchiveCustomer is refused
+  CUSTOMER_HAS_OPEN_DELIVERY: { status: 409 },
+  CUSTOMER_BLACKLISTED: { status: 409 },
 } as const;
 
 export type ErrorCode = keyof typeof ErrorCatalogue;

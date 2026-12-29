@@ -19,13 +19,13 @@ const proof = (id: string) => d.db().prepare('SELECT reference, reference_key, p
 const rows = () => d.db().prepare('SELECT COUNT(*) FROM delivery_door_payments').pluck().get();
 
 describe('[12r R6] #16 RecordDoorPayment', () => {
-  it('live, with the phone\'s price; the number only in door_payment_proofs; 2 statements with a number, 1 without; audited', async () => {
+  it('live, with the phone\'s price; the number only in door_payment_proofs; 2 statements with a number (+ 1 for an archived customer), 1 without; audited', async () => {
     const [a, b] = [await d.out(), await d.out()];
     expect(d.price(a.order_id, JC)).toBeLessThan(d.price(a.order_id, 'cash'));
     const m = meterCommand(d.h.hub, 'record-door-payment');
     const id = ulid();
     const r = ok(await d.tap(a, { id, reference: ' tx-90 12 ' }));
-    expect(m.handler).toBe(2);
+    expect(m.handler).toBe(3); // ⚠️ 12r v0.10 §6.8: #16's own 2, + 1 with a number: is this customer archived since
     expect(r.result).toEqual({ changed: true, door_payment_id: id, state: 'live' });
     expect(r.events).toEqual([
       expect.objectContaining({ event_type: 'DoorPaymentRecorded', stream_type: 'delivery', stream_id: a.order_id, payload: { door_payment_id: id, order_id: a.order_id, trip_id: a.trip_id, rider_staff_id: OWAIS, mode_id: JC, shown_minor: d.price(a.order_id, JC), state: 'live', source: 'rider', has_reference: true, recorded_at: d.h.hub.clock.branchNow() } }),
