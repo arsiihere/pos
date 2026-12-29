@@ -92,9 +92,18 @@ function urduRuns(text: string, latinDigits: boolean): UrduRun[] {
   return text.trim().split(/\s+/).flatMap((word) =>
     (word.match(RUNS) ?? []).map((run, k): UrduRun => {
       if (/^[0-9]+$/.test(run) && !latinDigits) return { text: urduDigits(run), latin: false, word: false, glued: k > 0 };
-      return { text: MIRROR[run] ?? run, latin: /^[!-~]/.test(run), word: /[A-Za-z0-9]/.test(run), glued: k > 0 };
+      return { text: run, latin: /^[!-~]/.test(run), word: /[A-Za-z0-9]/.test(run), glued: k > 0 };
     }),
   );
+}
+
+/** QA P6-7: from a Latin word, the end of the words that are read from the left with it: the signs between them too, and the bracket that closes one opened there. */
+function latinEnd(line: readonly UrduRun[], from: number): number {
+  let end = from + 1;
+  if (!line[from]!.word) return end;
+  for (let k = end; k < line.length && line[k]!.latin; k += 1) if (line[k]!.word) end = k + 1;
+  const open = line.slice(from, end).reduce((n, r) => n + (r.text === '(' ? 1 : r.text === ')' ? -1 : 0), 0);
+  return open > 0 && line[end]?.text === ')' ? end + 1 : end;
 }
 
 class Canvas {
@@ -155,12 +164,11 @@ class Canvas {
       const step = (r: Run, k: number): number => (k === 0 ? 0 : r.glued ? 2 : gap);
       for (let k = 0; k < line.length; ) {
         // words of a Latin name read from the left among themselves
-        let end = k + 1;
-        while (end < line.length && line[k]!.word && line[end]!.word && !line[end]!.glued) end += 1;
+        const end = latinEnd(line, k);
         const group = line.slice(k, end);
         x -= step(line[k]!, k);
         const wide = widthOf(group.map((r, n) => (n === 0 ? { ...r, glued: false } : r)));
-        if (group[0]!.latin) this.text(x, y, group.map((r) => r.text).join(' '), 'figtree700', latin, { anchor: 'end' });
+        if (group[0]!.latin) this.text(x, y, group.length === 1 ? (MIRROR[group[0]!.text] ?? group[0]!.text) : group.map((r, n) => (n === 0 || r.glued ? r.text : ` ${r.text}`)).join(''), 'figtree700', latin, { anchor: 'end' });
         else this.parts.push(`<text x="${(x - wide - group[0]!.dx).toFixed(1)}" y="${y.toFixed(1)}" font-family="Noto Nastaliq Urdu" font-weight="700" font-size="${size}">${esc(group[0]!.text)}</text>`);
         x -= wide;
         k = end;

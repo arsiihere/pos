@@ -1,4 +1,4 @@
-import { layoutDoc, renderText, type Doc } from '@pos/domain';
+import { layoutDoc, noteSvg, renderText, type Doc } from '@pos/domain';
 import { describe, expect, it } from 'vitest';
 import { encodeDoc, ESCPOS } from '../../src/print/escpos';
 import { noteBytes, RASTER_BAND_ROWS } from '../../src/print/picture';
@@ -41,6 +41,13 @@ describe('03c v1.0.43 NP-1', () => {
     const one = noteBytes(URDU, 48);
     expect(one.subarray(8).some((x) => x !== 0)).toBe(true);
     expect(rows(`${URDU} ${URDU} ${URDU} ${URDU}`)).toBeGreaterThan(rows(URDU));
+  });
+
+  it('QA P6-7: English words with a comma, a bracket or a figure between them stay in their order; a sign beside the Urdu stays with it', () => {
+    const drawn = (note: string) => [...noteSvg(note, 48, (w) => ({ dx: 0, width: w.length * 10 })).matchAll(/<text x="([\d.]+)"[^>]*>([^<]*)<\/text>/g)].map((m) => m[2]);
+    expect(drawn('مرچ کم please, 2 plates')).toEqual(['مرچ', 'کم', 'please, 2 plates']);
+    expect(drawn('مرچ no oil (at all) thanks')).toEqual(['مرچ', 'no oil (at all) thanks']);
+    expect(drawn('no oil, مرچ')).toEqual(['no oil', ',', 'مرچ']);
   });
 
   it('the little pictures of a phone leave no mark', () => expect(noteBytes(`${URDU} 🙏🏽🌶️`, 48).equals(noteBytes(URDU, 48))).toBe(true));
