@@ -1216,6 +1216,8 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'po.bad.close': 'آرڈر بند کریں',
   'po.bad.too_much': 'خراب مال آئے ہوئے سے زیادہ ہے۔',
   'po.bad.line': '{qty} خراب، واپس کیا',
+  'po.bad.reduce': '{qty} دروازے پر ہی واپس ہو گیا تھا۔ رقم میں یہ شامل نہیں۔',
+  'po.bad.reduce_paid': '{qty} دروازے پر ہی واپس ہو گیا تھا۔ اس کے پیسے لیے گئے: یہ رقم میں شامل ہے۔',
   'po.bad.charged': '{qty} خراب، واپس کیا، مگر پیسے دیے',
   'po.home.row': '{lines} · آج',
   'po.home.late': '{lines} · {day} کو آنا تھا',

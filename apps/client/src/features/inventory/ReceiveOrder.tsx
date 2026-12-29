@@ -1,3 +1,4 @@
+import { arrivedEnough } from '@pos/domain';
 import type { PurchaseOrderWire } from '@pos/events';
 import { useState, type ReactNode } from 'react';
 import { t } from '../../i18n';
@@ -7,14 +8,15 @@ import { CloseDialog, MoveDialog, openLines, REASONS } from '../purchase/Orders'
 import { amount, comingDays, joined, longDay, named, num, perUnit, po, rs } from '../purchase/words';
 import { useSupplierRead } from '../suppliers/api';
 import { Choice } from '../suppliers/forms';
-import { amountOf, goodOf, isOut, rupees } from './bill';
+import { isOut, rupees } from './bill';
 import type { Line, OrderRest, ReceiveForm } from './draft';
+import { BadDialog } from './BadGoods';
 import { Bold } from './EntryCard';
 import { type FormItem } from './forms';
 import { BillLine, BillTotal, Lines, LineMoney, Pieces } from './MoveFields';
 import { atOrderRates, differenceOf, goodStock, leftOf, offItems, orderedItems, pickedOf, restDay, unwritten, withOrders, withoutOrders, type ItemOrdered } from './order-goods';
 import { Field, FormDialog, SendButton, useCanSend } from './parts';
-import { parseQty, readQty, unitLabel } from './qty';
+import { readQty, unitLabel } from './qty';
 
 // 15 v0.3 §8 S-8, S-9 (O-18 – O-26; pictures 56 – 58, 63, 64): Receive with the orders the goods are for. The receiver
 // writes the weight: what was ordered shows only after a number stands and its box is left (O-18a).
@@ -31,7 +33,7 @@ export function OrderPick({ goods, items, unitFor, filled, onChange }: { goods: 
   const has = (o: PurchaseOrderWire) => picked.some((x) => x.order_id === o.order_id);
   // the one picked order is the form's head already
   if (orders.length === 0 || (picked.length > 0 && orders.every(has))) return null;
-  const open = orders.filter((o) => o.lines.some((l) => l.closed_reason === null));
+  const open = orders.filter((o) => openLines(o).length > 0);
   const tap = (o: PurchaseOrderWire) => {
     const next = has(o) ? picked.filter((x) => x.order_id !== o.order_id) : [...picked, pickedOf(o)];
     const bare = withoutOrders(goods, items, filled);
@@ -112,7 +114,7 @@ export function ReceiveOrder({ goods, items: plain, bad, day, filled, busy, runn
   };
   const noBill = (f: ReceiveForm): ReceiveForm => ({ ...f, billing: undefined, total: undefined, rounded: undefined, settle: undefined, paid_note: undefined, lines: f.lines.map((l) => ({ ...l, price: '', rate: undefined })) });
   const one = orders.length === 1 ? orders[0]! : null;
-  const openIds = one === null ? [] : one.lines.filter((l) => l.closed_reason === null).map((l) => l.order_line_id);
+  const openIds = one === null ? [] : one.lines.filter((l) => l.closed_reason === null && !arrivedEnough(l.qty, l.arrived)).map((l) => l.order_line_id);
   const allBad = nothing && mine.some(({ l }) => l.absent !== true);
   return (
     <>
@@ -136,23 +138,6 @@ export function ReceiveOrder({ goods, items: plain, bad, day, filled, busy, runn
               {po('recv.off', { name: named(o.name) })}
             </p>
           ))}
-          <Lines
-            lines={goods.lines}
-            items={plain}
-            goods={false}
-            weights
-            hide={(l, i) => (l.stock_item_id === '' ? !adding && bad !== `search.${i}` && (l.search ?? '') === '' : of(l.stock_item_id) !== undefined)}
-            bad={bad}
-            defaultUnit={unitFor}
-            onLines={(lines) => (setAdding(false), onChange({ ...goods, lines }))}
-          />
-          {!adding && (
-            <div className="kh-btns">
-              <button type="button" className="btn" data-add="" onClick={() => setAdding(true)}>
-                + {po('recv.not_ordered')}
-              </button>
-            </div>
-          )}
           {nothing ? (
             <div className="kh-note" role="status" data-nothing="">
               <p>
@@ -191,6 +176,23 @@ export function ReceiveOrder({ goods, items: plain, bad, day, filled, busy, runn
                 </button>
               </div>
             )
+          )}
+          <Lines
+            lines={goods.lines}
+            items={plain}
+            goods={false}
+            weights
+            hide={(l, i) => (l.stock_item_id === '' ? !adding && bad !== `search.${i}` && (l.search ?? '') === '' : of(l.stock_item_id) !== undefined)}
+            bad={bad}
+            defaultUnit={unitFor}
+            onLines={(lines) => (setAdding(false), onChange({ ...goods, lines }))}
+          />
+          {!adding && (
+            <div className="kh-btns">
+              <button type="button" className="btn" data-add="" onClick={() => setAdding(true)}>
+                + {po('recv.not_ordered')}
+              </button>
+            </div>
           )}
         </fieldset>
         {!billing && (
@@ -325,7 +327,7 @@ function BillRows({ goods, items, of, bad, setLine }: { goods: ReceiveForm; item
         const dear = d === null || d.rate_minor === null || d.rate_minor === 0n ? null : po(d.rate_minor > 0n ? 'recv.dearer' : 'recv.cheaper', { rate: rs(Number(d.rate_minor < 0n ? -d.rate_minor : d.rate_minor)), unit: perUnit(o!.stock_unit) });
         const less = d === null || d.qty === 0 ? null : po(d.qty < 0 ? 'recv.less' : 'recv.more', { qty: amount(Math.abs(d.qty), o!.stock_unit) });
         return (
-          <div key={l.stock_item_id} className="og-bill__row" data-bill-item={l.stock_item_id}>
+          <div key={l.stock_item_id} className="kh og-bill__row" data-bill-item={l.stock_item_id}>
             {rows.length > 1 && <b dir="auto">{item.name}</b>}
             <LineMoney i={i} line={l} item={item} alone={rows.length === 1} bad={bad} onChange={(n) => setLine(i, n)} />
             {rate !== null && (l.rate ?? '') + l.price !== '' && <small className="kh-sub">{po('recv.rate', { rate: named(rupees(BigInt(rate))) })}</small>}
@@ -367,81 +369,6 @@ function RestDialog({ title, has, today, onClose, onDone }: { title: string; has
           <div className="og-reasons">
             <Choice label={po('it_will_not')} name="rest_why" value={why} options={REASONS.map((k) => ({ k, text: po(`r.${k}`) }))} onPick={setWhy} />
           </div>
-        )}
-      </div>
-    </FormDialog>
-  );
-}
-
-/** O-26, picture 58: how much was bad, and whether it is in the bill all the same */
-export function BadDialog({ line, item, onClose, onDone }: { line: Line; item: FormItem; onClose: () => void; onDone: (l: Line) => void }) {
-  const [came, setCame] = useState(line.qty);
-  const [back, setBack] = useState(line.bad?.qty ?? '');
-  const [charged, setCharged] = useState(line.bad?.charged ?? false);
-  const [no, setNo] = useState<string | null>(null);
-  const now = (c: boolean): Line => ({ ...line, qty: came, bad: { qty: back, charged: c } });
-  const [a, b] = [parseQty(came), parseQty(back)];
-  const both = a !== null && b !== null && b.qty_num > 0;
-  const over = both && b.qty_num * a.qty_den > a.qty_num * b.qty_den;
-  const all = both && !over && goodOf(now(false)) === null;
-  const good = both && !over && !all ? goodStock(now(false), item) : null;
-  const bill = (c: boolean): bigint | null => {
-    const m = amountOf(now(c), item);
-    return good === null || (m.k !== 'typed' && m.k !== 'grey') ? null : m.minor;
-  };
-  const [bare, whole] = [bill(false), bill(true)];
-  const per = item.stock_unit === 'piece' ? 1n : 1000n;
-  const exact = whole === null || good === null || good === 0 ? null : (2n * whole * per + BigInt(good)) / (2n * BigInt(good));
-  // only shown, never sent: whole rupees from Rs 100 on
-  const each = exact === null || exact < 10_000n ? exact : ((exact + 50n) / 100n) * 100n;
-  const done = () => {
-    const c = readQty(came, item, line.unit);
-    if (!c.ok) return setNo(po('bad_number'));
-    if (back.trim() === '' || (b !== null && b.qty_num === 0)) return onDone({ ...line, qty: came, bad: undefined, seen: true });
-    if (!readQty(back, item, line.unit).ok) return setNo(po('bad_number'));
-    if (over) return setNo(po('bad.too_much'));
-    onDone({ ...now(charged && !all), absent: undefined, seen: true });
-  };
-  const box = (label: string, name: string, value: string, set: (v: string) => void) => (
-    <Field label={label}>
-      <span className="kh-in kh-amt">
-        <input name={name} inputMode="decimal" autoComplete="off" value={value} onChange={(e) => (setNo(null), set(e.target.value))} />
-        <span>{unitLabel(line.unit)}</span>
-      </span>
-    </Field>
-  );
-  return (
-    <FormDialog title={`${named(item.name)}: ${po('bad.title')}`} cancel={t('common.cancel')} onClose={onClose} error={no ?? (over ? po('bad.too_much') : null)} submit={<button type="button" className="btn btn--primary" data-bad-done="" onClick={done}>{po('done')}</button>}>
-      <div className="kh">
-        <div className="kh-two">
-          {box(po('bad.came'), 'bad-came', came, setCame)}
-          {box(po('bad.back'), 'bad-back', back, setBack)}
-        </div>
-        {good !== null && (
-          <p className="kh-note is-ok" role="status">
-            <b>{po('bad.stock', { qty: amount(good, item.stock_unit as 'g' | 'ml' | 'piece') })}</b>
-          </p>
-        )}
-        {all && (
-          <p className="kh-note" role="status" data-all-bad="">
-            <b>{po('bad.all')}</b>
-            <span>{po('bad.all_sub_none')}</span>
-          </p>
-        )}
-        {good !== null && (
-          <>
-            <h3>{po('bad.paid')}</h3>
-            <Choice
-              label={po('bad.paid')}
-              name="charged"
-              value={charged ? 'yes' : 'no'}
-              options={[
-                { k: 'no', text: po('bad.no'), ...(bare !== null && { sub: po('bad.bill', { money: rs(Number(bare)) }) }) },
-                { k: 'yes', text: po('bad.yes'), ...(whole !== null && each !== null && { sub: po('bad.bill_yes', { money: rs(Number(whole)), rate: rs(Number(each)), unit: perUnit(item.stock_unit as 'g' | 'ml' | 'piece') }) }) },
-              ]}
-              onPick={(k) => setCharged(k === 'yes')}
-            />
-          </>
         )}
       </div>
     </FormDialog>

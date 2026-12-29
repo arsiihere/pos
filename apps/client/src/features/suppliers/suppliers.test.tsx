@@ -426,6 +426,11 @@ describe('Reduce (picture 40)', () => {
     await tap('More');
     await tap('Reduce the bill');
   };
+  it('15 O-28: what was sent back at the door is said, never taken off twice', async () => {
+    await reduce({ refused: [{ name: 'Chicken', stock_unit: 'g', qty: 1_000, charged: false }, { name: 'Onion', stock_unit: 'g', qty: 2_000, charged: true }] });
+    expect(say('[data-refused=""]')).toBe('Chicken 1 kg was sent back at the door. The amount is already without it.');
+    expect(say('[data-refused="charged"]')).toContain('it is still in the amount');
+  });
   it('says what the bill becomes; after "sent back" the stock is still to do, and the way to it', async () => {
     await reduce();
     await click($('[name="reason"][value="sent_back"]'));

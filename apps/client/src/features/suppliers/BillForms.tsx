@@ -2,6 +2,7 @@ import type { SupplierBillWire, SupplierLineWire, SupplierStatementResponse, Sup
 import { useState } from 'react';
 import { t } from '../../i18n';
 import { fill } from '../../i18n/en';
+import { amount as qtyWords, po } from '../purchase/words';
 import { useSend, type Send } from './api';
 import { AmountBox, boxOf, Choice, DateBox, Foot, Lock, minorOf, SupplierPicker, SureDialog, TextBox } from './forms';
 import { day, happened, named, rs } from './format';
@@ -130,6 +131,11 @@ export function ReduceForm({ bills, bill_id, today, on = today, onCancel, onDone
           </div>
         </div>
       )}
+      {bill?.refused.map((x) => (
+        <p key={`${x.name}${x.charged}`} className="kh-note" data-refused={x.charged ? 'charged' : ''}>
+          {po(x.charged ? 'bad.reduce_paid' : 'bad.reduce', { qty: `${named(x.name)} ${qtyWords(x.qty, x.stock_unit as 'g' | 'ml' | 'piece')}` })}
+        </p>
+      ))}
       {corrected && <p className="kh-wrn">{correctedText(bill)}</p>}
       <div className="kh-two">
         <AmountBox label={t('kh.reduce.off')} value={f.amount} bad={bad.at === 'amount'} onChange={(amount) => set({ amount })} />

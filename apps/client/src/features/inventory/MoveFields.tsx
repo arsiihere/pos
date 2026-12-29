@@ -1,8 +1,10 @@
-import { useEffect, useRef, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { t } from '../../i18n';
 import { fill } from '../../i18n/en';
 import { shortDate } from '../../i18n/token-label';
 import { Ico } from '../alerts/ui';
+import { po } from '../purchase/words';
+import { BadDialog } from './BadGoods';
 import { billView, boxesOf, rupees, type BillState } from './bill';
 import type { Line, MoveForm, ReceiveForm } from './draft';
 import { CHUNK, EMPTY_LINE, type FormItem } from './forms';
@@ -63,6 +65,7 @@ function LineRow({ i, line, bad, items, goods, weights = false, fixed = false, o
   const item = items.find((x) => x.stock_item_id === line.stock_item_id);
   const qty = useRef<HTMLInputElement>(null);
   const justPicked = useRef(false);
+  const [badOpen, setBadOpen] = useState(false);
   useEffect(() => {
     if (item === undefined || !justPicked.current) return;
     justPicked.current = false;
@@ -108,6 +111,18 @@ function LineRow({ i, line, bad, items, goods, weights = false, fixed = false, o
           </Field>
           {goods !== undefined && <LineMoney i={i} line={line} item={item} alone={goods.alone} bad={bad} onChange={onChange} />}
           {(goods !== undefined || weights) && !fixed && item.track_piece_count && <Pieces i={i} line={line} bad={bad} onChange={onChange} />}
+          {/* ⚠️ 15 v0.3 O-29: a correction keeps what was sent back; its quantity box holds what came, the bad with it */}
+          {line.bad !== undefined && (
+            <div className="inv-rr__bad kh" data-bad-line="">
+              <span className="kh-wrn">{po(line.bad.charged ? 'bad.charged' : 'bad.line', { qty: `${line.bad.qty} ${unitLabel(line.unit)}` })}</span>
+              {!fixed && (
+                <button type="button" className="btn" data-bad="" onClick={() => setBadOpen(true)}>
+                  {po('change')}
+                </button>
+              )}
+              {badOpen && <BadDialog line={line} item={item} onClose={() => setBadOpen(false)} onDone={(l) => (setBadOpen(false), onChange(l))} />}
+            </div>
+          )}
           {goods !== undefined && item.last_delivery !== null && (
             <p className="inv-rr__last">
               <Priced text={fill(t('inventory.f.last_delivery'), { date: shortDate(item.last_delivery.business_date) })} price={lastPrice(item.last_delivery.display_per)} />

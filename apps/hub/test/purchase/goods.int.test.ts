@@ -1,5 +1,5 @@
 // 15 v0.3 §3.4 (O-18 – O-29), §9 (T-10 – T-16): goods against orders through the real hub. Names and amounts are invented.
-import type { OrderNeedsResponse, PosEvent, PurchaseOrderResponse, PurchaseOrdersResponse, ReceiptsResponse, ReceiveGoodsPayload, SendPurchaseOrderPayload } from '@pos/events';
+import type { OrderNeedsResponse, PosEvent, PurchaseOrderResponse, PurchaseOrdersResponse, ReceiptsResponse, ReceiveGoodsPayload, SendPurchaseOrderPayload, SupplierStatementResponse } from '@pos/events';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { resetFiscalAdapters } from '../../src/billing/fiscal/port';
 import { deliveriesReader } from '../../src/owner-view/deliveries';
@@ -188,6 +188,9 @@ describe('bad goods [O-26, O-27; T-14]', () => {
     expect(db().prepare('SELECT charged_qty FROM inventory_moves ORDER BY seq').pluck().all()).toEqual([null, 4_000]);
     const day = (await get<{ receipts: ReceiptsResponse['receipts'] }>('receipts?show=all')).receipts;
     expect(day.map((r) => r.refused)).toMatchObject([[{ qty_stock_units: 1_000, charged: true, unit_name: 'g' }], [{ charged: false }]]);
+    // O-28: the bills say it too, so nobody takes it off again
+    const page = await get<SupplierStatementResponse>(`supplier-statement?supplier_id=A&from=${plus(-7)}&to=${plus(0)}`, kit.manager);
+    expect(page.bills.map((b) => b.refused).sort((a, b) => Number(a[0]!.charged) - Number(b[0]!.charged))).toMatchObject([[{ stock_unit: 'g', qty: 1_000, charged: false }], [{ qty: 1_000, charged: true }]]);
     const warned: unknown[] = [];
     const owner = await deliveriesReader({ warn: (x: unknown) => void warned.push(x) } as never)(db(), currentConfigEntry()!.config);
     expect(warned).toEqual([]);

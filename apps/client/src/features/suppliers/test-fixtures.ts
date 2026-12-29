@@ -28,7 +28,7 @@ export const line = (line_id: string, date: string, kind: string, rupees: number
 });
 export const bill = (bill_id: string, date: string, rupees: number, over: Partial<SupplierBillWire> = {}): SupplierBillWire => ({
   bill_id, kind: 'delivery', date, amount_minor: rupees * 100, open_minor: rupees * 100, state: 'open', late: false, settle: 'later', to_pay: false, what: null, receipt_event_id: `R-${bill_id}`,
-  first_amount_minor: rupees * 100, reduced_minor: 0, sent_back_minor: 0, petty_minor: 0, petty_over_minor: 0, day_has_sheet: true, ...over,
+  first_amount_minor: rupees * 100, reduced_minor: 0, sent_back_minor: 0, petty_minor: 0, petty_over_minor: 0, day_has_sheet: true, refused: [], ...over,
 });
 /** the lines in their order: each balance follows from the one above it */
 export function page(lines: SupplierLineWire[], over: Partial<SupplierStatementResponse> = {}): SupplierStatementResponse {

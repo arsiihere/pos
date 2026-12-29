@@ -913,6 +913,8 @@ export const en = {
   'po.bad.close': 'Close the order',
   'po.bad.too_much': 'More bad than came.',
   'po.bad.line': '{qty} bad, sent back',
+  'po.bad.reduce': '{qty} was sent back at the door. The amount is already without it.',
+  'po.bad.reduce_paid': '{qty} was sent back at the door. They charged for it: it is still in the amount.',
   'po.bad.charged': '{qty} bad, sent back, but paid for',
   'po.home.row': '{lines} · today',
   'po.home.late': '{lines} · was due on {day}',

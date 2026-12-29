@@ -2,6 +2,7 @@
 // or lines; every figure is worked out from the lines at the read (P-8, P-11), none is stored.
 import { agreedOf, balanceOf, DomainError, isLate, settleBills, statementRows, type Permission, type SettledBill } from '@pos/domain';
 import {
+  type GoodsRefused,
   SupplierStatementQuery,
   type LastRefused,
   type SupplierBillWire,
@@ -203,6 +204,12 @@ export function supplierStatement(ctx: ReadCtx, me: string, q: SupplierStatement
     goods.set(event_id, [...(goods.get(event_id) ?? []), { name: names.get(stock_item_id) ?? stock_item_id, ...qty }]);
   }
 
+  // 11: ⚠️ 15 v0.3 O-28
+  const refused = new Map(
+    (db.prepare(`SELECT event_id, json_extract(payload, '$.refused') FROM events WHERE event_id IN (SELECT value FROM json_each(?)) AND json_extract(payload, '$.refused') IS NOT NULL`).raw().all(ids([...bills.values()].map((b) => b.receipt_event_id))) as Array<[string, string]>).map(
+      ([event_id, json]) => [event_id, (JSON.parse(json) as GoodsRefused[]).map((r) => ({ name: names.get(r.stock_item_id) ?? r.stock_item_id, stock_unit: r.stock_unit, qty: r.qty_stock_units, charged: r.charged }))] as const,
+    ),
+  );
   const undone = new Set(lines.flatMap((l) => (l.undoes_entry_id === null ? [] : [l.undoes_entry_id])));
   const billDates = new Map(settled.bills.map((b) => [b.bill_id, b.date]));
   const movedAfter = (l: HubSupplierLine): boolean => lines.some((m) => m.kind === 'moved_out' && m.bill_id === l.bill_id && m.seq > l.seq);
@@ -274,6 +281,7 @@ export function supplierStatement(ctx: ReadCtx, me: string, q: SupplierStatement
         petty_minor: row?.petty_minor ?? 0,
         petty_over_minor: row === undefined || row.petty_minor === 0 || row.amount_minor === null ? 0 : Math.max(row.petty_minor + row.reduced_minor - row.amount_minor, 0),
         day_has_sheet: row?.day_has_sheet === 1,
+        refused: refused.get(row?.receipt_event_id ?? '') ?? [],
       },
     ];
   };

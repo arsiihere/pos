@@ -319,6 +319,36 @@ describe('15 O-18, O-22, O-23, O-29: which order', () => {
     await press('Save');
     expect(said()).toContain('Saved. Order 7 was made afterwards');
   });
+  it('Deliveries name the order, one made afterwards, and what was sent back', async () => {
+    const a = receipt({ event_id: 'E1', lines: [receiptLine({ stock_item_id: 'CH', name: 'Chicken', qty_num: 3, qty_stock_units: 3_000 })], purchase: { orders: [{ order_id: 'O41', order_no: 41, last_seq: 3 }], after: null }, refused: [{ stock_item_id: 'CH', name: 'Chicken', stock_unit: 'g', unit_name: 'kg', qty_num: 1, qty_den: 1, qty_stock_units: 1_000, charged: true }] });
+    const b = receipt({ event_id: 'E2', purchase: { orders: [], after: { order_id: 'X', order_no: 43 } } });
+    const hub = hubOf({ receipts: [ok({ total: 2, receipts: [a, b], next_cursor: null })] });
+    await render(hub.api, { open: [] });
+    await tap($('.inv-dlrow'));
+    expect(plain($('[data-receipt="E1"]')!.textContent)).toContain('Order 41');
+    expect(plain($('[data-receipt="E1"] [data-refused]')!.textContent)).toBe('Chicken 1 kg bad, sent back, but paid for');
+    expect(plain($('[data-receipt="E2"]')!.textContent)).toContain('Order 43, made afterwards');
+  });
+  it('a correction shows what was sent back, keeps it, and can change it', async () => {
+    const r = receipt({
+      event_id: 'EV-GRN', supplier: 'Al-Karim', reversible: true, business_day_id: DAY_ID, bill: { bill_id: 'R1', supplier_id: 'KARIM', settle: 'later', sent_back_minor: 0, paid_minor: 0 },
+      lines: [receiptLine({ stock_item_id: 'CH', name: 'Chicken', qty_num: 3, qty_stock_units: 3_000 })],
+      refused: [{ stock_item_id: 'CH', name: 'Chicken', stock_unit: 'g', unit_name: 'kg', qty_num: 1, qty_den: 1, qty_stock_units: 1_000, charged: false }],
+    });
+    const hub = hubOf({ receipt: [ok({ total: 1, receipts: [r], next_cursor: null })] });
+    await render(hub.api, { open: [] });
+    await press('Undo');
+    setValue(field('undo-note'), 'wrong');
+    await press('Enter the correct amount');
+    expect(field('qty.0').value).toBe('4');
+    expect(plain($('[data-bad-line]')!.textContent)).toContain('1 kg bad, sent back');
+    await tap($('[data-bad-line] [data-bad]'));
+    setValue(field('bad-back'), '2');
+    await settle();
+    await tap($('[data-bad-done]'));
+    await press('Save');
+    expect((hub.sent('reverse')[0] as { replacement: object }).replacement).toMatchObject({ lines: [{ stock_item_id: 'CH', unit_name: 'kg', qty_num: 2, qty_den: 1 }], refused: [{ stock_item_id: 'CH', unit_name: 'kg', qty_num: 2, qty_den: 1, charged: false }] });
+  });
   it('a correction keeps its order unless another one is picked', async () => {
     const r = receipt({
       event_id: 'EV-GRN', supplier: 'Al-Karim', reversible: true, business_day_id: DAY_ID, bill: { bill_id: 'R1', supplier_id: 'KARIM', settle: 'later', sent_back_minor: 0, paid_minor: 0 },

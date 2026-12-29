@@ -162,6 +162,8 @@ export const SupplierBillWire = z.object({
   petty_minor: z.number().int(),
   petty_over_minor: z.number().int(),
   day_has_sheet: z.boolean(),
+  /** ⚠️ 15 v0.3 O-28: sent back at the door; the amount is already without it, unless it was charged */
+  refused: z.array(z.object({ name: z.string(), stock_unit: z.string(), qty: z.number().int(), charged: z.boolean() })),
 });
 export type SupplierBillWire = z.infer<typeof SupplierBillWire>;
 
