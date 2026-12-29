@@ -110,7 +110,7 @@ export function myTrips(db: Database.Database, ctx: Pick<QueryCtx, 'state' | 'no
   const dues = keyCashDue(db, stops.filter((s) => s.paid === 0).map((s) => s.bill_key)); // 0–1
 
   const config = branchConfig();
-  const modes = config === null ? [] : doorModes(hubBilling(config), ctx.now);
+  const modes = config === null ? [] : doorModes(hubBilling(config), ctx.now, { card: config.delivery?.door_card_enabled }); // 12r v0.10 DP-2
   const charge = deliveryChargeItemId();
   const today = ctx.state.business_day?.business_date ?? null;
   const itemsOf = (s: StopRow): Array<{ qty: number; name: string }> => {

@@ -302,6 +302,29 @@ describe('[12r R17] switched off after the tap (DP-7)', () => {
   });
 });
 
+describe('[12r DP-1, DP-2, R9] the card at the door', () => {
+  it('off: no card price on rider-cash or the phone, and a card typed by hand is refused; on: the same price on both, and it settles; off again after the tap: ticked', async () => {
+    const [a, b] = [await d.out(), await d.out()];
+    const price = d.price(a.order_id, CARD);
+    const shown = async () => {
+      const cash = (await d.h.query(d.counter(), 'rider-cash', {})).body.data as { riders: Array<{ deliveries: Array<{ door_dues: Array<{ mode_ids: string[]; due_minor: number }> }> }> };
+      const phone = (await d.h.query(d.phone(), 'my-trips', {})).body.data as { trips: Array<{ stops: Array<{ dues: Array<{ mode_id: string; due_minor: number }> }> }> };
+      return [cash.riders[0]!.deliveries[0]!.door_dues.find((x) => x.mode_ids.includes(CARD))?.due_minor, phone.trips[0]!.stops[0]!.dues.find((x) => x.mode_id === CARD)?.due_minor];
+    };
+    const byHand = () => d.settle([a.order_id], 0, { door_paid: [tick({ order_id: a.order_id, mode_id: CARD, reference: 'ABC123' })] });
+    expect(await shown()).toEqual([undefined, undefined]);
+    expect(refusal(await byHand())).toEqual(blocked('door_payment_invalid', 'card_mode'));
+    d.cardAtDoor(true);
+    expect(await shown()).toEqual([price, price]);
+    ok(await byHand());
+    expect(payments(a.order_id)).toMatchObject([{ mode_id: CARD, amount_minor: price, verify_state: 'unverified' }]);
+    const id = ulid();
+    ok(await d.tap(b, { id, mode_id: CARD }));
+    d.cardAtDoor(false);
+    ok(await d.settle([b.order_id], 0, { door_paid: [tick({ order_id: b.order_id, door_payment_id: id, mode_id: CARD, reference: 'XYZ789' })], door_payments_seen: [id] }));
+  });
+});
+
 describe('[12r R18] what the rider said (RC-7, DP-5)', () => {
   const said = (r: Reply) => settledEvent(r)['said_order_ids'];
   it('booked otherwise than he said → named in the event and the audit; booked as he said, or he said nothing → not', async () => {

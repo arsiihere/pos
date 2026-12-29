@@ -136,7 +136,7 @@ export function riderCash(
   const money = db.prepare(MONEY).all({ rider, today, opened_at: ctx.state.business_day?.opened_at ?? 0 }) as Array<{ kind: 'r' | 's'; rider_staff_id: string; receivable_id: string | null; minor: number; business_date: string; outcome: string | null }>; // 1
 
   const config = branchConfig();
-  const modes = config === null ? [] : doorModes(hubBilling(config), ctx.now);
+  const modes = config === null ? [] : doorModes(hubBilling(config), ctx.now, { card: config.delivery?.door_card_enabled }); // 12r v0.10 DP-2
   const label = (k: KeyRow) => `D${k.token ?? 0}${k.business_date === today ? '' : ` ${k.business_date}`}`;
   const byRider = new Map<string, RiderCashRider>();
   const riderOf = (staff_id: string): RiderCashRider => {

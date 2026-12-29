@@ -252,10 +252,10 @@ function settleRiderCommand(log: Log) {
         const named = d.door_payment_id === undefined ? undefined : doorRows.find((r) => r.door_payment_id === d.door_payment_id);
         const row = named !== undefined && openDoors.includes(named) && named.root_order_id === d.order_id ? named : null;
         const m = modes.get(d.mode_id);
-        // DP-7: what was switched off after the rider's tap does not stop its tick; typed by hand, the mode must be on
+        // DP-7: what was switched off after the rider's tap does not stop its tick; typed by hand, the mode must be on, and a card needs the branch's `door_card_enabled` (DP-1)
         if (m === undefined || (!m.is_active && row === null)) throw invalid('mode_inactive');
         if (m.payment_class === 'cash') throw invalid('cash_mode');
-        if (m.kind === 'card' && row === null) throw invalid('card_mode');
+        if (m.kind === 'card' && row === null && config.delivery?.door_card_enabled !== true) throw invalid('card_mode');
         if (m.tax_rate_bp === undefined) throw invalid('mode_tax_not_set');
         // DP-9: a named id is an open one of this order, or new; typed by hand never beside a payment of this trip or an open one
         if (row === null && (named !== undefined || openDoors.some((r) => r.root_order_id === d.order_id) || doorRows.some((r) => r.root_order_id === d.order_id && r.trip_id === k.trip_id))) throw notSettleable(d.order_id, k.state, 'door_payment_changed');
