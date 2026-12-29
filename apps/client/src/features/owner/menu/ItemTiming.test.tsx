@@ -244,6 +244,19 @@ describe('owner item Timing group and goes-with', () => {
     ]);
   });
 
+  it('[01a CP-1 – CP-3; 02q G-1] what the phone offers with it: in order, how many for one, an archived one left out, sent only when changed', async () => {
+    const { api, calls } = server();
+    await renderItem(api, dish('I1', 'Chicken Karahi', { companions: [{ item_id: 'I4', quantity: 1 }, { item_id: 'I3', quantity: 2 }] }));
+    expect([...ui.container.querySelectorAll('[data-companion]')].map((e) => e.getAttribute('data-companion'))).toEqual(['I3']);
+    await click(button(ui.container, t('item.save')));
+    expect(patches(calls)).toEqual([]);
+    setValue(field('companions_add'), 'I2');
+    expect([...(field('companions_add') as HTMLSelectElement).options].map((o) => o.value)).not.toContain('I2');
+    setValue(q<HTMLSelectElement>('[data-companion="I2"] select')!, '4');
+    await click(button(ui.container, t('item.save')));
+    expect(patches(calls)).toEqual([{ companions: [{ item_id: 'I3', quantity: 2 }, { item_id: 'I2', quantity: 4 }] }]);
+  });
+
   it('[01a A-13] a target the menu read did not return stays, with its exclude, after an add', async () => {
     const { api, calls } = server();
     await renderItem(api, dish('I1', 'Chicken Karahi', { goes_with: [link('item', 'I77', true), link('category', 'C88')] }));

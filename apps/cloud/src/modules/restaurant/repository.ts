@@ -1149,6 +1149,7 @@ export interface MenuItemRow {
   max_delay_ms: number | null; // 01a v2.7.5 MD-1 (STAB-7)
   max_delay_unlimited: boolean;
   serves: { min: number; max: number } | null; // 02q P-3
+  companions: Array<{ item_id: string; quantity: number }>; // 01a CP-1, read with the row
   archived_at: number | null;
 }
 
@@ -1172,7 +1173,9 @@ const MENU_ITEM_COLUMNS =
   'item_id, category_id, tax_class_id, name, group_label, variant_group_id, variant_name, description, sort_order, ' +
   'price_minor, serve_mode, prep_buffer_ms, cook_time_ms, stock_time_ms, out_of_stock_behaviour, stock_unit, sale_unit, ' +
   'stock_per_sale_unit, low_stock_threshold, carries_over, requires_weighing, is_ready_item, ' +
-  'weight_pct, max_early_ms, max_carry_ms, max_late_ms, adjust_time_ms, max_delay_ms, max_delay_unlimited, serves, archived_at';
+  'weight_pct, max_early_ms, max_carry_ms, max_late_ms, adjust_time_ms, max_delay_ms, max_delay_unlimited, serves, archived_at, ' +
+  `COALESCE((SELECT json_agg(json_build_object('item_id', c.companion_item_id, 'quantity', c.quantity) ORDER BY c.sort_order)
+      FROM menu_item_companions c WHERE c.tenant_id = menu_items.tenant_id AND c.item_id = menu_items.item_id), '[]'::json) AS companions`;
 
 // 01c §6 lock order 3: an item's variant group FOR SHARE (§6.4 reference), with what §3.3 checks against.
 export async function shareVariantGroup(
@@ -1298,7 +1301,7 @@ export async function shareProgramsById(
 
 export async function insertMenuItem(
   repo: TenantLevelRepository,
-  item: Omit<MenuItemRow, 'archived_at'>,
+  item: Omit<MenuItemRow, 'archived_at' | 'companions'>,
   now: number,
 ): Promise<MenuItemRow> {
   const rows = await repo.query<Raw<MenuItemRow> & { price_minor: string }>(
@@ -1347,6 +1350,21 @@ export async function insertMenuItem(
     ],
   );
   return menuItemRow(rows[0]!);
+}
+
+// 01a CP-1, CP-2: the list replaced whole. Before the row's own write, whose RETURNING reads it.
+export async function replaceCompanions(repo: TenantLevelRepository, itemId: string, companions: ReadonlyArray<{ item_id: string; quantity: number }>): Promise<void> {
+  await repo.query(`DELETE FROM menu_item_companions WHERE tenant_id = $1 AND item_id = $2`, [itemId]);
+  if (companions.length === 0) return;
+  await repo.query(
+    `INSERT INTO menu_item_companions (tenant_id, item_id, companion_item_id, quantity, sort_order)
+     SELECT t.tenant_id, $2, c.item_id, c.quantity, c.n - 1 FROM tenants t, ROWS FROM (unnest($3::text[]), unnest($4::int[])) WITH ORDINALITY AS c (item_id, quantity, n) WHERE t.tenant_id = $1`,
+    [itemId, companions.map((c) => c.item_id), companions.map((c) => c.quantity)],
+  );
+}
+/** CP-2: the targets as they are now; no lock: one that is archived later is left out by the snapshot */
+export async function companionTargets(repo: TenantLevelRepository, itemIds: readonly string[]): Promise<Array<{ item_id: string; archived: boolean; sale_unit: string; requires_weighing: boolean }>> {
+  return repo.query(`SELECT item_id, archived_at IS NOT NULL AS archived, sale_unit, requires_weighing FROM menu_items WHERE tenant_id = $1 AND item_id = ANY($2)`, [itemIds]);
 }
 
 // 01c §6.5 restart rule (N2): the item read without a lock, so its variant group(s) can be locked before it.

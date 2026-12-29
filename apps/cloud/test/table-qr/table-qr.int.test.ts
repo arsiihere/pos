@@ -61,6 +61,34 @@ describe('02q §5.3, §6.6: the owner’s settings of table QR ordering', () => 
     expect(made.json().data.item.serves).toEqual({ min: 2, max: 2 });
   });
 
+  it('[01a CP-1 – CP-4; 02q G-1] what goes beside a dish: kept in order, changed, cleared; the snapshot leaves out what cannot be taken', async () => {
+    const f = await restaurantFixture(cloud);
+    const menu = await seedMenu(cloud.pool, f, { items: 4 });
+    const [a, b, c, d] = menu.itemIds as [string, string, string, string];
+    const patch = (payload: object, id = a) => cloud.app.inject({ method: 'PATCH', url: `/v1/admin/menu-items/${id}`, headers: owner(f).headers, payload });
+    const sent = async () => ((await snapshotOf(f)).items.find((i) => i.item_id === a) as { companions?: unknown }).companions;
+    const versions = async () => count(f, `SELECT SUM(config_version) AS n FROM branches WHERE tenant_id = $1`);
+    const list = [{ item_id: c, quantity: 4 }, { item_id: b, quantity: 1 }];
+    expect(await sent()).toBeUndefined();
+    expect((await patch({ companions: list })).json().data.item.companions).toEqual(list);
+    expect(await sent()).toEqual(list);
+    const at = await versions();
+    expect((await patch({ companions: list })).statusCode).toBe(200);
+    expect(await versions(), 'the same again writes nothing').toBe(at);
+    expect((await patch({ name: 'Other name' })).json().data.item.companions, 'not sent = kept').toEqual(list);
+    const read = await cloud.app.inject({ url: '/v1/admin/menu?limit=200', headers: owner(f).headers });
+    expect(read.json().data.items.find((i: { item_id: string }) => i.item_id === a).companions).toEqual(list);
+    // an archived one leaves the guests' menu, and does not stop the next save
+    await cloud.pool.query(`UPDATE menu_items SET archived_at = 1 WHERE item_id = $1`, [c]);
+    expect(await sent()).toEqual([{ item_id: b, quantity: 1 }]);
+    expect((await patch({ companions: [...list, { item_id: d, quantity: 2 }] })).statusCode).toBe(200);
+    for (const [bad, status] of [[[{ item_id: a, quantity: 1 }], 400], [[{ item_id: b, quantity: 21 }], 400], [[...list, ...list], 400], [[{ item_id: 'NOPE', quantity: 1 }], 422]] as const) expect((await patch({ companions: bad })).statusCode, JSON.stringify(bad)).toBe(status);
+    expect((await patch({ companions: [{ item_id: c, quantity: 1 }] }, d)).json().error.details).toEqual({ field: 'companions.0.item_id', reason: 'archived' });
+    expect((await patch({ companions: [] })).json().data.item.companions).toEqual([]);
+    const made = await cloud.app.inject({ method: 'POST', url: '/v1/admin/menu-items', headers: owner(f).headers, payload: { category_id: menu.categoryIds[0], tax_class_id: null, name: 'Karahi new', price_minor: 1, serve_mode: 'sync', cook_time_ms: 1_200_000, companions: [{ item_id: b, quantity: 3 }] } });
+    expect(made.json().data.item.companions).toEqual([{ item_id: b, quantity: 3 }]);
+  });
+
   it('one audit row and one new version per change; the same again writes nothing; an old version is refused', async () => {
     const f = await restaurantFixture(cloud);
     const rows = () => count(f, `SELECT COUNT(*) AS n FROM config_audit WHERE tenant_id = $1 AND entity = 'table_qr'`);
