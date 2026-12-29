@@ -128,6 +128,9 @@ export const ACTION_META: Record<AuditAction, ActionMeta> = {
   rider_marked_out: { group: 'orders_tables', tone: 'info', icon: 'user' },
   blacklist_requested: { group: 'orders_tables', tone: 'warn', icon: 'shield' },
   blacklist_request_answered: { group: 'orders_tables', tone: 'info', icon: 'shield' },
+  // 12r v0.9 row U-1
+  delivery_bag_checked: { group: 'orders_tables', tone: 'info', icon: 'box' },
+  delivery_came_back_corrected: { group: 'orders_tables', tone: 'warn', icon: 'undo' },
   buyer_id_waived: { group: 'bills_payments', tone: 'warn', icon: 'shield' },
   invoice_issued: { group: 'bills_payments', tone: 'ok', icon: 'list' },
   // ⚠️ 05 v1.0.101 FB-6
@@ -251,6 +254,9 @@ const OUTCOME: Record<string, { tone: AuditTone; icon: AuditIconName }> = {
   resumed: { tone: 'ok', icon: 'clock' },
   available: { tone: 'ok', icon: 'check' },
   unavailable: { tone: 'danger', icon: 'x' },
+  // 12r v0.9 RC-8 (delivery_bag_checked)
+  here: { tone: 'ok', icon: 'box' },
+  missing: { tone: 'danger', icon: 'x' },
 };
 
 export const OUTCOMES: readonly string[] = Object.keys(OUTCOME);

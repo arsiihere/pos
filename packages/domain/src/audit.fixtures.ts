@@ -40,6 +40,8 @@ export const FROM_05 = [
   'delivery_came_back', 'delivery_address_changed', 'delivery_marked_by_desk', 'rider_settled', 'rider_short_booked', 'rider_short_repaid', 'rider_short_written_off', 'delivery_charge_set', 'blacklisted_cod_requested', 'blacklisted_cod_answered',
   // ⚠️ 12 v1.5 (04 v1.0.13): delivery's design-round maps (apps/hub/src/delivery/audit-map.ts)
   'delivery_area_paused', 'delivery_area_resumed', 'rider_slip_reprinted', 'delivery_pay_plan_changed', 'rider_marked_in', 'rider_marked_out', 'blacklist_requested', 'blacklist_request_answered',
+  // 12r v0.9 row U-1: delivery's rider outcomes (apps/hub/src/delivery/audit-map.ts)
+  'delivery_bag_checked', 'delivery_came_back_corrected',
 ];
 
 export const ENV_ACTOR = 'st-env';

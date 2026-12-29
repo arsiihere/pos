@@ -3,6 +3,7 @@ import { isOrderInEngine } from '@pos/engine';
 import { draftOf, HeldLinesRemoved, HeldLinesRemovedPayload, type EventDraft, type ItemRemovedPayload } from '@pos/events';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
+import { requireBagChecked } from '../../billing/delivery-locks.js';
 import { BILL_HOLD_JSON, liveHold, parseHold, requireHoldFree } from '../../billing/hold.js';
 import { defineCommand, type CommandCtx } from '../../commands/registry.js';
 import { commandRegistry } from '../../commands/route.js';
@@ -24,7 +25,7 @@ import { zoneAlertDrafts } from '../zone-alerts.js';
 // Statements: 1 order + lines (readOrder, orders/exports.ts: with the order's seating, its tables and the zone counts of
 // its zone lines), 1 seating / lock (requireLock, dine-in; on a CLOSED seating none: requireLockHolder reads nothing, ⚠️ 05 row T-3 (4), R-39), 1 open comp requests (alerts.listOpen), +1 zone alerts
 // (listOpen for zone:<id>) only when a zone line is in the payload (m-6), +1 per registered line guard (04 Q-3, G-23; 05 Q-3);
-// 01d's own bounds and the append excluded.
+// 01d's own bounds and the append excluded. ⚠️ Changed by 12r v0.9 (RC-8): a delivery order + 1 (its bag is checked).
 // ⚠️ Changed by 05 v1.0.72 QA14-12 (lead ruling, Option 1; 02b note): `at_pay: { bill_id }` — the desk's "Remove from
 // bill" for a held (never sent) round, asked at pay. Instead of requireLock: 1 statement (the order's held state, the
 // bill and its hold, inside the write transaction) → the bill open and the order's (409 BILL_NOT_OPEN) → another
@@ -72,6 +73,7 @@ const OPEN = new Set(['added', 'cooking', 'done']);
 function removeItems(ctx: CommandCtx, p: Payload): { events: EventDraft[]; result: unknown } {
   const { order, lines } = readOrder(ctx, p.order_id);
   if (order.billed_at !== null) throw new DomainError('ORDER_BILLED', { order_id: order.order_id });
+  if (order.order_type === 'delivery') requireBagChecked(ctx.tx.db, order.order_id); // ⚠️ 12r v0.9 RC-8
 
   // §3.1 / §6 common rules: dine-in carries seating_id (required) and follows 02a's TABLE_SEATING_CHANGED rule; the
   // table is the order's current one (02a seating_orders, as currentTableOf resolves it); requireLock (02a, AD-1).

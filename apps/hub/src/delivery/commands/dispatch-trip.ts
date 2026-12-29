@@ -47,6 +47,11 @@ export type NotDispatchable =
 const BLOCKING_KINDS = MANAGER_REQUEST_KINDS.filter((k) => k !== 'close_without_buyer_id');
 const IN_KINDS = BLOCKING_KINDS.map((k) => `'${k}'`).join(', ');
 
+/** ⚠️ 12r v0.9 RC-9: an open blocking request (R-2) on an order or a bill of the key `k`; shared with #3 `after_came_back`. */
+export const REQUEST_OPEN = `EXISTS (SELECT 1 FROM alerts a WHERE a.state = 'open' AND a.kind IN (${IN_KINDS}) AND (
+      (a.subject_stream_type = 'order' AND a.subject_stream_id IN (SELECT d.order_id FROM delivery_orders d WHERE d.bill_key = k.bill_key))
+   OR (a.subject_stream_type = 'bill' AND a.subject_stream_id IN (SELECT b.bill_id FROM delivery_bills b WHERE b.bill_key = k.bill_key))))`;
+
 // 1: the trip id already used — its rider and the roots it carried
 const TRIP_OF = `SELECT t.rider_staff_id, (SELECT json_group_array(k.root_order_id) FROM delivery_keys k WHERE k.trip_id = t.trip_id) AS roots
   FROM delivery_trips t WHERE t.trip_id = ?`;
@@ -62,9 +67,7 @@ SELECT w.order_id, k.bill_key, k.state, k.pay_plan, k.customer_id, k.address_id,
   (SELECT o.business_date FROM orders o WHERE o.order_id = k.root_order_id) AS business_date,
   (SELECT json_group_array(json_object('order_id', d.order_id, 'cancelled', d.cancelled, 'billed', d.billed))
      FROM delivery_orders d WHERE d.bill_key = k.bill_key) AS orders_json,
-  EXISTS (SELECT 1 FROM alerts a WHERE a.state = 'open' AND a.kind IN (${IN_KINDS}) AND (
-      (a.subject_stream_type = 'order' AND a.subject_stream_id IN (SELECT d.order_id FROM delivery_orders d WHERE d.bill_key = k.bill_key))
-   OR (a.subject_stream_type = 'bill' AND a.subject_stream_id IN (SELECT b.bill_id FROM delivery_bills b WHERE b.bill_key = k.bill_key)))) AS request_open,
+  ${REQUEST_OPEN} AS request_open,
   EXISTS (SELECT 1 FROM delivery_invoices i WHERE i.bill_key = k.bill_key AND i.dead = 0 AND i.units_returned > 0) AS returned
 FROM wanted w LEFT JOIN delivery_keys k ON k.root_order_id = w.order_id
 ORDER BY w.n`;

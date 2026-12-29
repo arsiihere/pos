@@ -1,5 +1,5 @@
 // ⚠️ 12 v1.4 §3.11 (D3-M16), Q1; test 34: after every commit that changes a delivery key — a `delivery` stream event
-// (TripDispatched, DeliveryDelivered, DeliveryCameBack, DeliveryAddressSet, …; their `order_id` / `order_ids` are roots)
+// (TripDispatched, DeliveryDelivered, DeliveryCameBack, DeliveryBagChecked, DeliveryAddressSet, …; their `order_id` / `order_ids` are roots)
 // or an order-stream event of a delivery order (placed, cooked, Ready, served, cancelled, billed, re-priced) — the staff
 // sockets of devices whose 05a profile shows `delivery` get a contentless `delivery_board_changed { bill_keys }` frame
 // and refetch Q1. Memory only (engine state, device profiles, the socket list), 0 statements.

@@ -52,22 +52,35 @@ export function deliveryLabel(token: number | null, date: string | null): string
   return (date === null ? `DELIVERY D${token ?? 0}` : `DELIVERY D${token ?? 0} ${date}`).slice(0, 40);
 }
 
-const DELIVERY_KEY = 'SELECT root_order_id, state, pay_plan FROM delivery_keys WHERE bill_key = ?';
+const DELIVERY_KEY = 'SELECT root_order_id, state, pay_plan, bag FROM delivery_keys WHERE bill_key = ?';
 
 /**
  * ⚠️ Changed by 12 v1.4 (05 v1.0.99 row BL-1 (b), 12 CH-5): refuse `409 DELIVERY_BILL_FROZEN { order_id, state }` on a
  * delivery key while it is OUT or DELIVERED (the rider holds the money). `cod_one_split` (SetSplits): an unpaid COD key
  * is one split until SETTLED, in every state. `desk_payment` (AddPayment): a branch that cannot credit takes no desk
- * payment on a delivery (COD at the door only, 12-Q15). Any other key: 0 statements; a delivery key: 1 (+ 1 credit check).
+ * payment on a delivery (COD at the door only, 12-Q15). ⚠️ Changed by 12r v0.9 RC-8: also while a rider's Came back waits
+ * for the counter to look for its bag. Any other key: 0 statements; a delivery key: 1 (+ 1 credit check).
  */
 export function requireDeliveryNotFrozen(db: Database.Database, bill_key: string | null, o: { cod_one_split?: boolean; desk_payment?: boolean } = {}): void {
   if (bill_key === null || !bill_key.startsWith('delivery:')) return;
-  const k = db.prepare(DELIVERY_KEY).get(bill_key) as { root_order_id: string; state: string; pay_plan: string } | undefined; // 1
+  const k = db.prepare(DELIVERY_KEY).get(bill_key) as { root_order_id: string; state: string; pay_plan: string; bag: string | null } | undefined; // 1
   if (k === undefined) return;
   const frozen =
     k.state === 'out' ||
     k.state === 'delivered' ||
+    (k.state === 'came_back' && k.bag === 'waiting') ||
     (o.cod_one_split === true && k.pay_plan === 'cod' && k.state !== 'settled' && k.state !== 'cancelled') ||
     (o.desk_payment === true && !branchCanCredit(db)); // 1
   if (frozen) throw new DomainError('DELIVERY_BILL_FROZEN', { order_id: k.root_order_id, state: k.state });
+}
+
+const BAG_WAITING = "SELECT k.root_order_id FROM orders o JOIN delivery_keys k ON k.bill_key = o.bill_key WHERE o.order_id = ? AND k.state = 'came_back' AND k.bag = 'waiting'";
+
+/**
+ * 12r v0.9 RC-8 (row D-1): 02b's RemoveItems of an uncooked round takes the same refusal while the bag is not checked, and
+ * only then (its own stage checks answer for every other state). 1 statement; the caller asks it for a delivery order only.
+ */
+export function requireBagChecked(db: Database.Database, order_id: string): void {
+  const root = db.prepare(BAG_WAITING).pluck().get(order_id) as string | undefined; // 1
+  if (root !== undefined) throw new DomainError('DELIVERY_BILL_FROZEN', { order_id: root, state: 'came_back' });
 }
