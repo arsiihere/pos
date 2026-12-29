@@ -5816,6 +5816,7 @@ export const en = {
   'billing.desk.ctx_day': 'Day {d} · {dr}', // ⚠️ 05 v1.0.76 QA17-8
   'billing.desk.guest_sending': 'Is sending an order', // 02q S-1a
   'billing.desk.guest_sending_long': '{who} is sending an order. Wait a few seconds: the total may change.',
+  'billing.desk.guest_added': 'Just now from the guests’ phone: {what}. The total has changed.',
   'billing.desk.asked_mode': 'Wants to pay: {mode}', // 02q X-9
   'billing.desk.badge_back': 'Back · approved', // ⚠️ 05 v1.0.76 QA17-9
   'billing.desk.shift_since': 'Since {t} · {drawer} drawer · started with {n}',

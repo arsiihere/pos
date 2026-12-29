@@ -3232,6 +3232,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'billing.desk.ctx_day': 'دن {d} · {dr}', // ⚠️ 05 v1.0.76 QA17-8
   'billing.desk.guest_sending': 'آرڈر بھیج رہے ہیں', // 02q S-1a
   'billing.desk.guest_sending_long': '{who}: آرڈر بھیج رہے ہیں۔ چند سیکنڈ رکیں، رقم بدل سکتی ہے۔',
+  'billing.desk.guest_added': 'ابھی مہمانوں کے فون سے آیا: {what}۔ رقم بدل گئی ہے۔',
   'billing.desk.asked_mode': 'ادائیگی: {mode}', // 02q X-9
   'billing.desk.badge_back': 'واپس · منظور', // ⚠️ 05 v1.0.76 QA17-9
   'billing.desk.shift_since': '{t} سے · {drawer} دراز · {n} سے شروع',
