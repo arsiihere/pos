@@ -7,6 +7,7 @@ import { useSend, useSupplierRead, whyNot } from '../suppliers/api';
 import { minorOf as rupeesOf, typedRupees } from '../suppliers/forms';
 import { NewSupplier } from '../suppliers/SuppliersScreen';
 import { usePurchaseReads } from './api';
+import { useMoved } from './useMoved';
 import { boxText, cameKey, cameLines, cardsOf, EMPTY_ORDER, groupBy, homeless, itemStates, lateLines, mustFinish, ofToday, platesOf, rateKey, rateOf, totalOf, wrongPlates, type Card, type DraftLine, type ItemState, type OrderDraft } from './model';
 import { CloseDialog, MoveDialog, OrdersPage, type Closing, type OrderAt } from './Orders';
 import { LinesTable, PaperBox, SendBox } from './SendBox';
@@ -225,9 +226,10 @@ function Coming({ data, draft, supplier, edit, onCame, again, onOrders }: Shared
     if (r.ok && tag.startsWith('due')) setSaid(po('came_done', { no: num(lines[0]!.order_no) }));
     if (r.ok || r.error.kind === 'api') void again();
   };
-  const off = send.busy || !canSend;
+  const [asleep, moved] = useMoved([...came.map(cameKey), ...due.map((x) => x[0]!.order_id), said ?? ''].join());
+  const off = send.busy || !canSend || asleep;
   const error = (tag: string) => send.error !== null && failed === tag && <StateLine tone="danger" text={send.error} />;
-  const saved = () => (setAsk(null), void again());
+  const saved = () => (setAsk(null), moved(), void again());
   return (
     <>
       {said !== null && <StateLine tone="ok" text={said} />}
@@ -238,7 +240,7 @@ function Coming({ data, draft, supplier, edit, onCame, again, onOrders }: Shared
             <button type="button" className="btn btn--primary" disabled={off || (send.lost && failed !== cameKey(l))} onClick={() => void finish([l], cameKey(l))}>
               {po('yes')}
             </button>
-            <button type="button" className="btn" disabled={send.busy || send.lost} onClick={() => edit((d) => ({ ...d, not_it: [...d.not_it, cameKey(l)] }))}>
+            <button type="button" className="btn" disabled={send.busy || send.lost || asleep} onClick={() => edit((d) => ({ ...d, not_it: [...d.not_it, cameKey(l)] }))}>
               {po('no')}
             </button>
           </div>
@@ -311,25 +313,27 @@ function MainPage({ data, draft, states, supplier, edit, onCame, onBack, onOrder
     // once, when the page is back
   }, []);
   const [adding, setAdding] = useState<string | null>(null);
-  const [no, setNo] = useState<string | null>(null);
+  // "See the orders" was refused: what is in the way is said as it stands now, and goes with its reason
+  const [tried, setTried] = useState(false);
   const canSend = useCanSend();
   const at_ = (k: ItemState['at']) => states.filter((s) => s.at === k);
   const order = at_('order');
   const look = at_('look');
   const rest = at_('enough');
-  const change: Shared['edit'] = (fn) => (setNo(null), edit(fn));
-  const see = () => {
+  const change: Shared['edit'] = (fn) => (setTried(false), edit(fn));
+  const inTheWay = (): string | null => {
     const wrong = states.find((s) => s.wrong || (s.at === 'look' && (draft.there[s.item.stock_item_id] ?? '').trim() !== '' && s.there === null));
     const from = homeless(states)[0];
-    if (mustFinish(draft)) return onSend();
-    if (cameLines(data, draft).length > 0) return setNo(po('answer_first'));
+    if (cameLines(data, draft).length > 0) return po('answer_first');
     const dishes = wrongPlates(data, draft);
-    if (dishes.length > 0) return setNo(po('bad_item', { name: joined(dishes.map((d) => named(d.name))) }));
-    if (wrong !== undefined) return setNo(po('bad_item', { name: named(wrong.item.name) }));
-    if (from !== undefined) return setNo(po('homeless', { name: named(from.item.name) }));
-    if (!states.some((s) => s.lines.some((l) => l.qty > 0))) return setNo(po('nothing'));
-    onSend();
+    if (dishes.length > 0) return po('bad_item', { name: joined(dishes.map((d) => named(d.name))) });
+    if (wrong !== undefined) return po('bad_item', { name: named(wrong.item.name) });
+    if (from !== undefined) return po('homeless', { name: named(from.item.name) });
+    if (!states.some((s) => s.lines.some((l) => l.qty > 0))) return po('nothing');
+    return null;
   };
+  const no = tried ? inTheWay() : null;
+  const see = () => (mustFinish(draft) || inTheWay() === null ? onSend() : setTried(true));
   const row = (s: ItemState) => {
     const i = s.item;
     return (

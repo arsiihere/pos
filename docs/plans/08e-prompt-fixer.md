@@ -18,6 +18,7 @@ Look at the State line at the top of docs/plans/08e-status.md (git fetch, git pu
 - When the state later names another phase, read this file again: the lead has changed it.
 
 STEP 1: THE KIT FOR PHASE 8B (class C work, in the kit only; through `pos-qa kit`)
+- Most of this was prepared while QA finished 8A (08e-loop §3.2): use it. Compare the commit of the State line with the one you prepared; build again when product code differs. QA should start within minutes.
 - No reset at first: put the tested commit on 8A's data (S-8 is in it) (`pos-qa kit build <sha>`), the cloud before the hub. New migrations: two on the hub (0055, 0056),
   one on the cloud (0042). Compare before and after: every closed sheet, Live stock, balance, open bill, shift, drawer, X, Z, petty cash report and open order the same;
   deliveries from before have no order; no category is ticked "Goods"; the receiver writes the weight (the branch setting is off).
@@ -47,9 +48,13 @@ STEP 2: BUGS
   migration (hub up to 0056, cloud up to 0042). An order moves no stock, no cost and no debt. The balance is the sum of the lines: never store it. No phone number, bank reference
   or real name in an event, a log or the repo. Joining petty cash moves no money: drawer, shift, X, Z and the petty cash report stay byte for byte the same. If the spec itself looks wrong, stop and write it in the status file
   for the lead.
-- Blockers and majors at once; all minor bugs together in one push, not one round each. A small fault that was there before this phase and
+- **One build for many fixes (owner 2026-12-30).** Collect minor bugs and push 4 or 5 at once: one push, one new build of the kit for all. Only a blocker, a major, or
+  something that stops QA is pushed alone, and what is ready by then goes with it. If QA has nothing else left to test, push what you have: never let QA wait for a fifth bug.
+- **Looks only:** a minor bug that is only about looks and stops nobody may stay for the common round of 8C and 9. List it in the status file under
+  "For the common round". Never one about money, stock or a wrong number; not a word or figure that cannot be read or says something wrong. In doubt, fix it now.
+- A small fault that was there before this phase and
   touches neither money nor stock: one line under "Later" in the status file, no digging.
-- 3 to 5 bugs per push. Before a push: git fetch, merge the lane if it moved, merge origin/main,
+- Before a push: git fetch, merge the lane if it moved, merge origin/main,
   pnpm -w typecheck, pnpm -w lint and the related tests as CLAUDE.md says. No amend, rebase or force-push.
   Never skip, delete or loosen a test.
 - A push to this lane starts no CI (owner 2026-12-28): it runs at the merge PR. So before the push run `pnpm -w typecheck && pnpm -w lint`, the related tests and the browser files of the screens you changed, all green. Then put the commit under test (`pos-qa kit build <sha>`), post "RESTART READY" with the commit.

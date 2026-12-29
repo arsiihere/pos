@@ -833,6 +833,8 @@ export const en = {
   'po.written_by': 'Written by {name}, {time}',
   'po.changed_at': 'Changed at {time}.',
   'po.news': '{name} changed it, {time}: {what}',
+  'po.put_away': '{name} is not used any more. Take it out of the order (write 0), or close it with "{will_not}".',
+  'po.put_away_new': '{name} is not used any more. Go back: the orders are made again without it.',
   'po.no_change': 'This order cannot be changed any more.',
   'po.see_earlier': 'See the earlier one',
   'po.hide_earlier': 'Hide the earlier one',

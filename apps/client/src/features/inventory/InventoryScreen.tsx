@@ -33,7 +33,7 @@ import { useDayRead } from './use-day-read';
 import { OrderGoods } from '../purchase/OrderGoods';
 import { OrderRow } from '../purchase/OrderRow';
 import { usePurchaseReads } from '../purchase/api';
-import { amount, at as clockAt, joined, num, po } from '../purchase/words';
+import { amount, at as clockAt, countUnit, joined, num, plainAmount, po } from '../purchase/words';
 import { DRAFT_CHANGED, useStoredDraft } from './use-stored-draft';
 
 // 08 v1.4 Part D §8.1 (device screen "Inventory", 05a screen key `inventory`, D-1; works in the 05b staff tablet), S9,
@@ -1513,7 +1513,7 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
     const unit = c?.unit ?? defaultUnit(id);
     const isTyped = text.trim() !== '';
     const saved = isCounted(x) ? x.count : null;
-    const qty = saved === null ? '' : qtyText(saved.qty_stock_units!, x.stock_unit);
+    const qty = saved === null ? '' : plainAmount(saved.qty_stock_units!, x.stock_unit);
     const open = figsOf.has(id);
     const wasEstimated = saved?.is_estimated === true;
     const shown = c === undefined ? wasEstimated : c.estimated;
@@ -1577,12 +1577,12 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
               <select className="inp inv-cr__u" name={`count-unit.${id}`} aria-label={`${t('inventory.f.unit')}: ${x.name}`} value={unit} onChange={(e) => setCount(id, unit, { unit: e.target.value }, wasEstimated)}>
                 {units.map((u) => (
                   <option key={u} value={u}>
-                    {unitLabel(u)}
+                    {countUnit(u)}
                   </option>
                 ))}
               </select>
             ) : (
-              <span className="inp inv-cr__u">{unitLabel(x.stock_unit)}</span>
+              <span className="inp inv-cr__u">{countUnit(x.stock_unit)}</span>
             )}
             <button type="button" className="inp inv__zero" onClick={() => setCount(id, unit, { text: '0' })}>
               {t('inventory.count.zero')}
@@ -1748,7 +1748,7 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
                         w.units.map((u) => u.unit_name),
                         null,
                         null,
-                        w.last_count === null ? t('inventory.weekly.never') : fill(t('inventory.weekly.last'), { day: shortDate(w.last_count.business_date), qty: qtyText(w.last_count.qty_stock_units, w.stock_unit) }),
+                        w.last_count === null ? t('inventory.weekly.never') : fill(t('inventory.weekly.last'), { day: shortDate(w.last_count.business_date), qty: plainAmount(w.last_count.qty_stock_units, w.stock_unit) }),
                       ),
                     )}
                   </ul>

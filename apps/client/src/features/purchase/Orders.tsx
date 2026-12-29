@@ -7,7 +7,8 @@ import { useShell } from '../staff/shell/hooks';
 import { useSend, useSupplierRead, whyNot, type Send } from '../suppliers/api';
 import { Choice, Lock, typedRupees } from '../suppliers/forms';
 import { usePurchaseReads } from './api';
-import { addDays, boxText, minorOf, readBox, totalOf, type CardLine } from './model';
+import { useMoved } from './useMoved';
+import { addDays, boxText, minorOf, readBox, totalOf, type Card, type CardLine } from './model';
 import { LinesTable, PaperBox, SendBox, Unpriced } from './SendBox';
 import { amount, boxUnit, comingDays, joined, linesText, longDay, named, nearDay, num, perUnit, po, rs, stop, when } from './words';
 
@@ -111,6 +112,8 @@ export function OrdersPage({ at = null, onBack, onOrder }: { at?: OrderAt | null
   const list = by[tab];
   const shown = list.find((o) => o.order_id === picked) ?? (picked === null ? list[0] : undefined);
   const [key, setKey] = useState(0);
+  // after a save here another order may stand where this one stood
+  const [asleep, moved] = useMoved(open.k === 'ready' ? orders.map((o) => o.order_id).join() : null);
   const onOne = picked !== null && phone;
   // phone: an order opens at its top, and the list comes back where one was
   const left = useRef<string | null>(null);
@@ -122,6 +125,7 @@ export function OrdersPage({ at = null, onBack, onOrder }: { at?: OrderAt | null
   }, [picked]);
   const refresh = () => {
     setKey((n) => n + 1);
+    moved();
     void again();
     void againDone();
   };
@@ -165,7 +169,7 @@ export function OrdersPage({ at = null, onBack, onOrder }: { at?: OrderAt | null
           <div className="og-list">
             {list.map((o) => <OrderRow key={o.order_id} o={o} on={shown?.order_id === o.order_id} today={read.k === 'ready' ? read.data.today : o.due_date} onPick={() => setPicked(o.order_id)} />)}
           </div>
-          {shown !== undefined && <Detail key={`${shown.order_id}/${key}`} row={shown} listToday={read.k === 'ready' ? read.data.today : shown.due_date} onPaper={(w) => (setPicked(shown.order_id), setFirst(w), setPage('paper'))} onChange={() => (setPicked(shown.order_id), setPage('change'))} onDone={refresh} />}
+          {shown !== undefined && <Detail key={`${shown.order_id}/${key}`} row={shown} listToday={read.k === 'ready' ? read.data.today : shown.due_date} onPaper={(w) => (setPicked(shown.order_id), setFirst(w), setPage('paper'))} onChange={() => (setPicked(shown.order_id), setPage('change'))} onDone={refresh} asleep={asleep} />}
         </div>
       </div>
     </Page>
@@ -226,7 +230,7 @@ function News({ was, now }: { was: PurchaseOrderResponse; now: PurchaseOrderResp
   );
 }
 
-function Detail({ row, listToday, onPaper, onChange, onDone }: { row: PurchaseOrderWire; listToday: string; onPaper: (first: 'copy' | 'print' | 'phone' | null) => void; onChange: () => void; onDone: () => void }) {
+function Detail({ row, listToday, onPaper, onChange, onDone, asleep }: { row: PurchaseOrderWire; listToday: string; onPaper: (first: 'copy' | 'print' | 'phone' | null) => void; onChange: () => void; onDone: () => void; asleep: boolean }) {
   const { clock, permissions } = useShell();
   const reads = usePurchaseReads();
   const [ask, setAsk] = useState<'move' | 'decline' | Closing | null>(null);
@@ -292,6 +296,7 @@ function Detail({ row, listToday, onPaper, onChange, onDone }: { row: PurchaseOr
       {totalOf(rest).minor !== null && !some && <p className="kh-big">{rs(totalOf(rest).minor!)}</p>}
       {approve && (
         <SendBox
+          off={asleep}
           order={{ order_id: o.order_id, supplier_id: o.supplier_id, due_date: due ?? (o.due_date < today ? today : o.due_date), lines: asCard(o), as_of_seq: o.last_seq, replaces_seen_seq: o.last_seq }}
           today={today}
           onDue={setDue}
@@ -302,11 +307,11 @@ function Detail({ row, listToday, onPaper, onChange, onDone }: { row: PurchaseOr
       )}
       {o.state !== 'done' && data !== null && (
         <div className="kh-btns">
-          {approve && <button type="button" className="btn" onClick={() => setAsk('decline')}>{po('decline')}</button>}
-          {may && rest.length === o.lines.length && !some && <button type="button" className="btn" onClick={onChange}>{po('change_order')}</button>}
-          {may && told && <button type="button" className="btn" onClick={() => setAsk('move')}>{po('change_day')}</button>}
-          {may && <button type="button" className="btn" onClick={() => setAsk({ order_id: o.order_id, line_ids: rest.map((l) => l.order_line_id), seen_seq: o.last_seq, qty: rest.length === 1 ? amount(rest[0]!.rest, rest[0]!.stock_unit) : null, order: self })}>{po('it_will_not')}</button>}
-          {may && told && <button type="button" className="btn" onClick={() => onPaper(null)}>{po('paper')}</button>}
+          {approve && <button type="button" className="btn" disabled={asleep} onClick={() => setAsk('decline')}>{po('decline')}</button>}
+          {may && rest.length === o.lines.length && !some && <button type="button" className="btn" disabled={asleep} onClick={onChange}>{po('change_order')}</button>}
+          {may && told && <button type="button" className="btn" disabled={asleep} onClick={() => setAsk('move')}>{po('change_day')}</button>}
+          {may && <button type="button" className="btn" disabled={asleep} onClick={() => setAsk({ order_id: o.order_id, line_ids: rest.map((l) => l.order_line_id), seen_seq: o.last_seq, qty: rest.length === 1 ? amount(rest[0]!.rest, rest[0]!.stock_unit) : null, order: self })}>{po('it_will_not')}</button>}
+          {may && told && <button type="button" className="btn" disabled={asleep} onClick={() => onPaper(null)}>{po('paper')}</button>}
         </div>
       )}
       {o.state !== 'done' && may && rest.length > 1 && (
@@ -316,7 +321,7 @@ function Detail({ row, listToday, onPaper, onChange, onDone }: { row: PurchaseOr
               <span>
                 <b dir="auto">{l.name}</b> {amount(l.rest, l.stock_unit)}
               </span>
-              <button type="button" className="btn" onClick={() => setAsk({ order_id: o.order_id, line_ids: [l.order_line_id], seen_seq: o.last_seq, qty: `${named(l.name)} ${amount(l.rest, l.stock_unit)}`, order: self })}>
+              <button type="button" className="btn" disabled={asleep} onClick={() => setAsk({ order_id: o.order_id, line_ids: [l.order_line_id], seen_seq: o.last_seq, qty: `${named(l.name)} ${amount(l.rest, l.stock_unit)}`, order: self })}>
                 {po('will_not')}
               </button>
             </li>
@@ -417,6 +422,8 @@ function ChangePage({ order_id, onBack, onSent }: { order_id: string; onBack: ()
   const [more, setMore] = useState<CardLine[]>([]);
   const [adding, setAdding] = useState<string | null>(null);
   const [due, setDue] = useState<string | null>(null);
+  // sent, and no answer yet: the same goes again, so nothing here can be changed (O-16)
+  const [locked, setLocked] = useState<Card['locked']>(null);
   const was = useOpened(read.k === 'ready' ? read.data : null);
   if (read.k !== 'ready' || was === null)
     return (
@@ -451,48 +458,50 @@ function ChangePage({ order_id, onBack, onSent }: { order_id: string; onBack: ()
             {po('number', { no: num(o.order_no) })} · <bdi>{o.supplier_name}</bdi>
           </h2>
           <News was={was} now={read.data} />
-          {all.map((l) => (
-            <div key={l.order_line_id} className="og-edit" data-line={l.stock_item_id}>
-              <b dir="auto">{l.name}</b>
-              <label>
-                <small>{po('amount')}</small>
-                <span className="og-box">
-                  <input name={`qty.${l.stock_item_id}`} inputMode="decimal" autoComplete="off" value={typed[l.stock_item_id]?.qty ?? (l.qty === 0 ? '' : boxText(l.qty, l.stock_unit))} onChange={(e) => put(l.stock_item_id, { qty: e.target.value })} />
-                  <span>{boxUnit(l.stock_unit)}</span>
-                </span>
-              </label>
-              <label>
-                <small>{po('rate', { unit: perUnit(l.stock_unit) })}</small>
-                <span className="og-box" dir="ltr">
-                  <span>Rs</span>
-                  <input name={`rate.${l.stock_item_id}`} inputMode="decimal" autoComplete="off" value={typed[l.stock_item_id]?.rate ?? (l.rate_minor === null ? '' : typedRupees(String(l.rate_minor / 100)))} onChange={(e) => put(l.stock_item_id, { rate: typedRupees(e.target.value) })} />
-                </span>
-              </label>
-            </div>
-          ))}
-          {adding !== null ? (
-            <ItemPicker
-              i={0}
-              items={free}
-              value=""
-              search={adding}
-              onSearch={setAdding}
-              onPick={(id) => {
-                const i = free.find((x) => x.stock_item_id === id)!;
-                const s = i.suppliers.find((x) => x.supplier_id === o.supplier_id);
-                setMore((m) => [...m, { order_line_id: newUlid(), stock_item_id: id, name: i.name, stock_unit: i.stock_unit, qty: 0, proposed_qty: null, rate_minor: s?.last_rate?.rate_minor || null, pack_qty: s?.pack_qty ?? null }]);
-                setAdding(null);
-              }}
-            />
-          ) : (
-            all.length < 20 && (
-              <div className="kh-btns">
-                <button type="button" className="btn" onClick={() => setAdding('')}>
-                  + {po('add')}
-                </button>
+          <fieldset className="kh-lock" disabled={locked !== null}>
+            {all.map((l) => (
+              <div key={l.order_line_id} className="og-edit" data-line={l.stock_item_id}>
+                <b dir="auto">{l.name}</b>
+                <label>
+                  <small>{po('amount')}</small>
+                  <span className="og-box">
+                    <input name={`qty.${l.stock_item_id}`} inputMode="decimal" autoComplete="off" value={typed[l.stock_item_id]?.qty ?? (l.qty === 0 ? '' : boxText(l.qty, l.stock_unit))} onChange={(e) => put(l.stock_item_id, { qty: e.target.value })} />
+                    <span>{boxUnit(l.stock_unit)}</span>
+                  </span>
+                </label>
+                <label>
+                  <small>{po('rate', { unit: perUnit(l.stock_unit) })}</small>
+                  <span className="og-box" dir="ltr">
+                    <span>Rs</span>
+                    <input name={`rate.${l.stock_item_id}`} inputMode="decimal" autoComplete="off" value={typed[l.stock_item_id]?.rate ?? (l.rate_minor === null ? '' : typedRupees(String(l.rate_minor / 100)))} onChange={(e) => put(l.stock_item_id, { rate: typedRupees(e.target.value) })} />
+                  </span>
+                </label>
               </div>
-            )
-          )}
+            ))}
+            {adding !== null ? (
+              <ItemPicker
+                i={0}
+                items={free}
+                value=""
+                search={adding}
+                onSearch={setAdding}
+                onPick={(id) => {
+                  const i = free.find((x) => x.stock_item_id === id)!;
+                  const s = i.suppliers.find((x) => x.supplier_id === o.supplier_id);
+                  setMore((m) => [...m, { order_line_id: newUlid(), stock_item_id: id, name: i.name, stock_unit: i.stock_unit, qty: 0, proposed_qty: null, rate_minor: s?.last_rate?.rate_minor || null, pack_qty: s?.pack_qty ?? null }]);
+                  setAdding(null);
+                }}
+              />
+            ) : (
+              all.length < 20 && (
+                <div className="kh-btns">
+                  <button type="button" className="btn" onClick={() => setAdding('')}>
+                    + {po('add')}
+                  </button>
+                </div>
+              )
+            )}
+          </fieldset>
           {shut ? (
             <StateLine tone="danger" text={po('no_change')} />
           ) : wrong ? (
@@ -503,7 +512,7 @@ function ChangePage({ order_id, onBack, onSent }: { order_id: string; onBack: ()
             <>
               <p className="kh-big">{totalOf(sent).minor === null ? po('no_rate') : rs(totalOf(sent).minor!)}</p>
               <Unpriced lines={sent} />
-              <SendBox same={same} order={{ order_id, supplier_id: o.supplier_id, due_date: day, lines: sent, as_of_seq: o.last_seq, replaces_seen_seq: o.last_seq }} today={today} onDue={setDue} onSent={(r, w) => onSent(r.waits, w)} onAgain={onBack} onStale={() => void again()} />
+              <SendBox same={same} locked={locked} onLock={setLocked} order={{ order_id, supplier_id: o.supplier_id, due_date: day, lines: sent, as_of_seq: o.last_seq, replaces_seen_seq: o.last_seq }} today={today} onDue={setDue} onSent={(r, w) => onSent(r.waits, w)} onAgain={onBack} onStale={() => void again()} />
             </>
           )}
         </section>
