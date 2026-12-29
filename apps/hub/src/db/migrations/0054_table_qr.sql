@@ -14,6 +14,7 @@ CREATE TABLE qr_visits (                 -- state, not a projection
   state          TEXT NOT NULL CHECK (state IN ('CHOOSING','SEATED','ENDED')),
   end_reason     TEXT,
   party_size     INTEGER CHECK (party_size BETWEEN 1 AND 50),
+  bill_mode_id   TEXT,                   -- B-3: the payment mode the guests chose last
   created_at     INTEGER NOT NULL,
   last_active_at INTEGER NOT NULL,
   ended_at       INTEGER
