@@ -31,7 +31,7 @@ export interface View {
   cart: { lines: ViewLine[] };
   /** §3.4 (2): an order that waits for its five seconds */
   pending: { send_id: string; by: string; remaining_ms: number; lines: Array<{ name: string; quantity: number | null; wanted_g: number | null }> } | null;
-  rounds: Array<{ order_id: string; source: 'qr' | 'staff'; by: string | null; placed_at: number; lines: Array<{ name: string; quantity: number }> }>;
+  rounds: Array<{ order_id: string; source: 'qr' | 'staff'; by: string | null; placed_at: number; lines: Array<{ name: string; quantity: number; wanted_g: number | null }> }>;
   notice: Notice | null;
 }
 export interface Notice {

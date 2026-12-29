@@ -15,7 +15,7 @@
 .gq__top h1 { flex: 1; font-size: 22px; line-height: inherit; }
 .gq__main { flex: 1; padding: 16px 16px 32px; display: flex; flex-direction: column; gap: 20px; }
 .gq__main--center { justify-content: center; }
-.gq__note { padding: 10px 16px; background: #ffe08a; font-weight: 600; }
+.gq .gq__note { padding: 10px 16px; background: #ffe08a; font-weight: 600; }
 .gq__soft { color: var(--gq-soft); }
 .gq__field { display: flex; flex-direction: column; gap: 6px; font-weight: 600; }
 .gq__field input { min-height: 48px; border: 0; border-bottom: 3px solid var(--gq-ink); border-radius: 0; background: none; font-size: 22px; padding: 0; }
@@ -31,7 +31,7 @@
 .gq .gq__count button { width: 44px; padding: 0; font-size: 22px; }
 .gq__count output { min-width: 34px; text-align: center; font-weight: 700; }
 /* Send (plan task 19) */
-.gq__note--good { background: #0f6b4f; color: #fff; }
+.gq .gq__note--good { background: #0f6b4f; color: #fff; }
 .gq__two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .gq__send, .gq__sheet { display: flex; flex-direction: column; gap: 14px; }
 .gq__totals p { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
@@ -41,7 +41,7 @@
 .gq__sheet:focus { outline: none; }
 .gq__going { background: var(--gq-red); color: #fff; justify-content: space-between; }
 .gq__going .gq__soft { color: inherit; }
-.gq__left { font-size: 120px; line-height: 1; font-weight: 800; }
+.gq .gq__left { font-size: 120px; line-height: 1; margin-bottom: 16px; font-weight: 800; }
 .gq .gq__going .gq__go { background: var(--gq-ink); border-color: var(--gq-ink); }
 .gq__round { padding: 8px 0; border-top: 1px solid var(--gq-line); }
 .gq__tabs { position: sticky; bottom: 0; display: grid; grid-template-columns: 1fr 1fr; background: var(--gq-ink); padding-bottom: env(safe-area-inset-bottom); }

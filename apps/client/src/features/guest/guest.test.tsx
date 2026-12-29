@@ -302,7 +302,7 @@ describe('02q §3.4, plan task 19: Send', () => {
     expect(quotes()).toEqual([{}, { for: 'popup' }]);
     expect(dom.text()).toMatch(/Send it for Table .?7.?\?/);
     expect(dom.text()).toMatch(/Sara.? is still choosing/);
-    expect(dom.text()).toContain('Food around 8:39 PM');
+    expect(dom.text()).toMatch(/Food around .?8:39.PM/);
     expect(dom.text()).toContain('only the staff can remove an item');
     await tap('Yes, send it');
     expect(sent()).toEqual([{ send_id: expect.any(String), quote_hash: 'H1', serve: 'sync' }]);
@@ -387,7 +387,7 @@ describe('02q §3.4, plan task 19: Send', () => {
   });
 
   const waiting = { send_id: 'S1', by: 'Sara', remaining_ms: 5000, lines: [{ name: 'Naan', quantity: 2, wanted_g: null }] };
-  const round = { order_id: 'O1', source: 'qr', by: 'Sara', placed_at: 1, lines: [{ name: 'Naan', quantity: 2 }] };
+  const round = { order_id: 'O1', source: 'qr', by: 'Sara', placed_at: 1, lines: [{ name: 'Naan', quantity: 2, wanted_g: null }, { name: 'Fish', quantity: 1, wanted_g: 1500 }] };
 
   it('every phone counts down and can stop it; "Order received" only from a view that has the order (S-3)', async () => {
     await seated();
@@ -401,7 +401,7 @@ describe('02q §3.4, plan task 19: Send', () => {
     await lines[0]!.say('view', view({ version: 9, rounds: [round], cart: { lines: [] } }));
     expect(dom.text()).toContain('Order received');
     await tap('Our order');
-    expect(dom.text()).toMatch(/Ordered.*Sara.*2 .?Naan/);
+    expect(dom.text()).toMatch(/Ordered.*Sara.*2 .?Naan.*1\.5 kg .?Fish/);
   });
 
   it('too late to stop: it says so', async () => {

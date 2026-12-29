@@ -129,7 +129,7 @@ describe('02q §3.4: from Send to the kitchen', () => {
     expect(events('TableLocked')).toEqual([]);
     const after = await view(sara);
     expect(after).toMatchObject({ state: 'SEATED', shown: 'open', pending: null, notice: null, cart: { lines: [] } });
-    expect(after.rounds).toEqual([{ order_id: order!.order_id, source: 'qr', by: 'Ali', placed_at: expect.any(Number), lines: expect.arrayContaining([{ name: 'Naan', quantity: 6 }]) }]);
+    expect(after.rounds).toEqual([{ order_id: order!.order_id, source: 'qr', by: 'Ali', placed_at: expect.any(Number), lines: expect.arrayContaining([{ name: 'Naan', quantity: 6, wanted_g: null }]) }]);
     // §3.8: whoever pressed Send does not get everything
     const units = events('ItemAdded').filter((e) => (e.payload as { item_id: string }).item_id === FX.naan).flatMap((e) => (e.payload as { guest_units: Array<{ member_id: string; units: number }> }).guest_units);
     const byMember = new Map<string, number>();
@@ -143,6 +143,15 @@ describe('02q §3.4: from Send to the kitchen', () => {
     expect(orders()).toHaveLength(2);
     expect(events('TableOpened')).toHaveLength(1);
     expect((await view(ali)).rounds.map((x: { by: string }) => x.by)).toEqual(['Ali', 'Sara']);
+  });
+
+  it('a weighed dish: no price in the total, and "2 kg" in what the table ordered', async () => {
+    const ali = await enter('Ali');
+    await add(ali, FX.gram, { wanted_g: 2000 });
+    await send(ali);
+    later();
+    expect((await view(ali)).rounds[0].lines).toMatchObject([{ quantity: 1, wanted_g: 2000 }]);
+    expect(events('ItemAdded')[0]!.payload).toMatchObject({ wanted_g: 2000, quantity: null });
   });
 
   it('Undo by any member: the lines are back; a second Undo says so again; too late says no', async () => {

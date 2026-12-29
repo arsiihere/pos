@@ -3,7 +3,7 @@ import type Database from 'better-sqlite3';
 import { orderLines } from '../orders/exports.js';
 import type { VisitRow } from './visits.js';
 
-// 02q §6.2: what the party has ordered, by the staff or by a phone. 2 statements.
+// 02q §6.2: what the party has ordered, by the staff or by a phone. 3 statements.
 
 export interface GuestRoundView {
   order_id: string;
@@ -11,7 +11,7 @@ export interface GuestRoundView {
   /** the member who pressed Send; null = the staff */
   member_id: string | null;
   placed_at: number;
-  lines: Array<{ name: string; quantity: number }>;
+  lines: Array<{ name: string; quantity: number; wanted_g: number | null }>;
 }
 
 /** V-8: a seating may have had other parties; an order on another party's bill only is theirs. */
@@ -27,13 +27,17 @@ export function roundsOf(db: Database.Database, visit: Pick<VisitRow, 'seating_i
   const orders = db.prepare(ROUNDS).all({ seating_id: visit.seating_id, party_no: visit.party_no }) as Array<{ order_id: string; placed_by: string; guest_member_id: string | null; placed_at: number }>;
   if (orders.length === 0) return [];
   const byOrder = orderLines(db, orders.map((o) => o.order_id));
+  // a weighed dish reads as the guests asked for it: "1 kg"
+  const wanted = new Map(
+    (db.prepare('SELECT order_item_id, wanted_g FROM order_lines WHERE wanted_g IS NOT NULL AND order_id IN (SELECT value FROM json_each(?))').all(JSON.stringify(orders.map((o) => o.order_id))) as Array<{ order_item_id: string; wanted_g: number }>).map((r) => [r.order_item_id, r.wanted_g]),
+  );
   return orders.map((o) => {
     // a deal shows as the deal; the parts of a split line are one line again
-    const lines = new Map<string, { name: string; quantity: number }>();
+    const lines = new Map<string, GuestRoundView['lines'][number]>();
     for (const l of byOrder.get(o.order_id) ?? []) {
       if (l.line_kind === 'deal_part' || l.live_units === 0 || l.return_of !== null) continue;
       const key = l.part_of ?? l.order_item_id;
-      const line = lines.get(key) ?? { name: l.name, quantity: 0 };
+      const line = lines.get(key) ?? { name: l.name, quantity: 0, wanted_g: wanted.get(l.order_item_id) ?? null };
       line.quantity += l.live_units;
       lines.set(key, line);
     }

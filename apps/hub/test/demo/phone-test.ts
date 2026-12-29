@@ -81,6 +81,7 @@ const STEPS = [
   'Dono par page refresh karein. Wohi table, wohi naam, wohi cart.',
   'Ek phone ka Wi-Fi band karein: "Reconnecting…". Wapas on karein: khud theek.',
   'Ek phone par <b>اردو</b> dabayein. Kuch kata hua ya ulta to nahi?',
+  '"Our order" → <b>Send to kitchen</b> → <b>Yes, send it</b>. Dono phones par 5 se ginti. Doosre phone se <b>Stop, take it back</b>: cheezein dono par wapas. Phir dobara bhejein aur rukein: dono par "Order received".',
   'iPhone se <b>Table 2</b> scan karein. Sirf us ki apni cheezein saath jani chahiyein.',
 ];
 const page = join(tmpdir(), 'pos-phone-test.html');
@@ -88,7 +89,7 @@ writeFileSync(
   page,
   `<!doctype html><meta charset="utf-8"><title>Phone test</title><style>body{font:19px/1.6 system-ui;margin:32px auto;max-width:900px;padding:0 16px}div{display:flex;gap:40px;flex-wrap:wrap}figure{margin:0;text-align:center;font-weight:700;font-size:26px}svg{width:300px;height:300px}li{margin:10px 0}</style>
 <h1>Asli phones ka test, 10 minute</h1><p>Dono phones isi Wi-Fi par hon jis par ye laptop hai.</p><div>${cards.join('')}</div><ol>${STEPS.map((s) => `<li>${s}</li>`).join('')}</ol>
-<p>Page sada hai aur order bheja nahi ja sakta: ye abhi theek hai. Jo step ghalat ho, us ka number aur phone lead chat mein likh dein.</p>`,
+<p>Page abhi sada hai (tasveerein baad mein): ye theek hai. Order sirf is laptop tak jata hai, kisi kitchen ko nahi. Jo step ghalat ho, us ka number aur phone lead chat mein likh dein.</p>`,
 );
 spawn('xdg-open', [page], { stdio: 'ignore', detached: true }).on('error', () => undefined).unref();
 console.log(`\nTAYAR. Laptop par ye page khul gaya hai: ${page}\n`);

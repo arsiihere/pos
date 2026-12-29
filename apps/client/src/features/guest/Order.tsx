@@ -9,6 +9,11 @@ import type { Key, T } from './text';
 const QUOTE_MS = 500;
 
 export const money = (minor: number, exponent: number): string => (minor / 10 ** exponent).toLocaleString('en-US', { maximumFractionDigits: exponent });
+/** "2", or "1 kg" in its own direction */
+function Amount({ l }: { l: { quantity: number | null; wanted_g: number | null } }) {
+  return l.wanted_g === null ? <>{l.quantity}</> : <bdi dir="ltr">{l.wanted_g / 1000} kg</bdi>;
+}
+const clockTime = (ms: number): string => new Date(ms).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
 const sign = (currency: string): string => (currency === 'PKR' ? 'Rs' : currency);
 
 function Totals({ t, quote, menu, big }: { t: T; quote: Quote; menu: Menu; big?: boolean }) {
@@ -124,7 +129,7 @@ export function SendPart({ t, token, view, menu, live, day_open, stock }: { t: T
                 {quote.lines.map((l) => (
                   <li key={l.line_id} className={l.blocked === null ? 'gq__row' : 'gq__row gq__row--off'}>
                     <div>
-                      <h3>{l.quantity ?? `${(l.wanted_g ?? 0) / 1000} kg`} <bdi>{l.name}</bdi></h3>
+                      <h3><Amount l={l} /> <bdi>{l.name}</bdi></h3>
                       {l.options.length > 0 && <p><bdi>{l.options.join(', ')}</bdi></p>}
                       {l.blocked !== null && <p>{l.left !== null && l.left > 0 ? t('only_left', { n: l.left }) : t(`why_${l.blocked}`)}</p>}
                     </div>
@@ -134,7 +139,7 @@ export function SendPart({ t, token, view, menu, live, day_open, stock }: { t: T
               </ul>
               {quote.choosing.map((name) => <p key={name} className="gq__soft">{t('is_choosing', { name })}</p>)}
               <Totals t={t} quote={quote} menu={menu} big />
-              {quote.promise_ms !== null && <p>{t('food_around', { time: new Date(quote.promise_ms).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }) })}</p>}
+              {quote.promise_ms !== null && <p>{t('food_around', { time: `\u2066${clockTime(quote.promise_ms)}\u2069` })}</p>}
             </>
           )}
           {last}
@@ -188,7 +193,7 @@ export function Going({ t, token, view, pending }: { t: T; token: string; view: 
         <h2 role="status">{t('going')}</h2>
         <p>{t('sent_by', { name: pending.by })}</p>
         <ul>
-          {pending.lines.map((l, i) => <li key={i}>{l.quantity ?? `${(l.wanted_g ?? 0) / 1000} kg`} <bdi>{l.name}</bdi></li>)}
+          {pending.lines.map((l, i) => <li key={i}><Amount l={l} /> <bdi>{l.name}</bdi></li>)}
         </ul>
       </div>
       <p className="gq__soft">{t('table', { name: view.tables.join(' + ') })}</p>
@@ -231,9 +236,9 @@ export function Rounds({ t, view }: { t: T; view: View }) {
       {view.rounds.map((r) => (
         <div key={r.order_id} className="gq__round">
           <p className="gq__soft">
-            {new Date(r.placed_at).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })} · {r.by === null ? t('by_staff') : <bdi>{r.by}</bdi>}
+            <bdi dir="ltr">{clockTime(r.placed_at)}</bdi> · {r.by === null ? t('by_staff') : <bdi>{r.by}</bdi>}
           </p>
-          <ul>{r.lines.map((l, i) => <li key={i}>{l.quantity} <bdi>{l.name}</bdi></li>)}</ul>
+          <ul>{r.lines.map((l, i) => <li key={i}><Amount l={l} /> <bdi>{l.name}</bdi></li>)}</ul>
         </div>
       ))}
     </section>
