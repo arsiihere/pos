@@ -76,7 +76,7 @@ export interface MapTile {
    *  the client takes minutes late live with `@pos/domain` waiterLate. Null = none in flight; absent = an older hub */
   late_promise_ms?: number | null;
   /** 02q §8.2: the last round a guest's phone sent, on the open bill; absent = none, or an older hub */
-  guest?: { last_round_at: number; last_round_items: number; name: string | null };
+  guest?: { last_round_at: number; last_round_items: number; items: number; name: string | null };
 }
 
 export interface MapZone {

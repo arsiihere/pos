@@ -7,6 +7,7 @@ import type { Key, T } from './text';
 // about an order comes from a view of the hub, never from a tap (S-3).
 
 const QUOTE_MS = 500;
+const RETRY_MS = 2000;
 
 export const money = (minor: number, exponent: number): string => (minor / 10 ** exponent).toLocaleString('en-US', { maximumFractionDigits: exponent });
 /** "2", or "1 kg" in its own direction */
@@ -26,6 +27,7 @@ function Totals({ t, quote, menu, big }: { t: T; quote: Quote; menu: Menu; big?:
           <b><bdi>{sign(menu.prices.currency)} {money(x.total_minor, menu.prices.exponent)}</bdi></b>
         </p>
       ))}
+      {quote.totals.length === 0 && quote.lines.some((l) => l.blocked === null && l.price_minor !== null) && <p>{t('total_unknown')}</p>}
       {weighed.map((l) => <p key={l.line_id} className="gq__soft">{t('weighed_later', { name: l.name })}</p>)}
     </div>
   );
@@ -40,6 +42,9 @@ export function SendPart({ t, token, view, menu, live, day_open, stock }: { t: T
   const [quoted, setQuoted] = useState<{ cart: string; quote: Quote } | null>(null);
   const [serve, setServe] = useState(menu.settings.default_serve);
   const [problem, setProblem] = useState<Key | null>(null);
+  /** why there is no total yet; asked again by itself */
+  const [quoteProblem, setQuoteProblem] = useState<Key | null>(null);
+  const [asked, setAsked] = useState(0);
   const [busy, setBusy] = useState(false);
   /** the same id again for the same order: a lost answer never makes a second one (S-1) */
   const attempt = useRef<{ hash: string; serve: string; send_id: string } | null>(null);
@@ -48,18 +53,33 @@ export function SendPart({ t, token, view, menu, live, day_open, stock }: { t: T
   useEffect(() => {
     if (!can) return;
     let gone = false;
+    let wait: ReturnType<typeof setTimeout> | undefined;
     const ask = () =>
-      guestApi.quote(token, popup ? { for: 'popup' } : {}).then(
-        (quote) => void (!gone && setQuoted({ cart, quote })),
-        (err: unknown) => void (!gone && setProblem(wordOf(err))),
+      guestApi.quote(token, popup ? { for: 'popup', serve } : {}).then(
+        (quote) => {
+          if (gone) return;
+          setQuoted({ cart, quote });
+          setQuoteProblem(null);
+        },
+        (err: unknown) => {
+          if (gone) return;
+          setQuoteProblem(wordOf(err));
+          wait = setTimeout(ask, RETRY_MS);
+        },
       );
-    const wait = first.current || popup ? void ask() : setTimeout(ask, QUOTE_MS);
+    if (first.current || popup) void ask();
+    else wait = setTimeout(ask, QUOTE_MS);
     first.current = false;
     return () => {
       gone = true;
-      clearTimeout(wait ?? undefined);
+      clearTimeout(wait);
     };
-  }, [can, cart, popup, token]);
+  }, [can, cart, popup, popup ? serve : null, asked, token]);
+  // nothing left to send: the popup must not open again by itself with the next dish
+  const empty = lines.length === 0;
+  useEffect(() => {
+    if (empty) setPopup(false);
+  }, [empty]);
 
   const quote = quoted?.quote;
   const fresh = can && quoted?.cart === cart;
@@ -85,7 +105,8 @@ export function SendPart({ t, token, view, menu, live, day_open, stock }: { t: T
     setBusy(true);
     try {
       await guestApi.quote(token, { drop_refused: true });
-      setProblem(null); // the smaller cart comes by the stream, and with it a new quote
+      setProblem(null);
+      setAsked((n) => n + 1); // also when nothing had to go: the dish may be back
     } catch (err) {
       setProblem(wordOf(err));
     } finally {
@@ -97,11 +118,12 @@ export function SendPart({ t, token, view, menu, live, day_open, stock }: { t: T
   const last = <p>{t('only_staff_remove')}</p>;
   const go = (label: Key) =>
     refused ? (
-      <button type="button" className="gq__go" disabled={!fresh || busy || quote?.totals.length === 0} onClick={() => void rest()}>{t('send_rest')}</button>
+      <button type="button" className="gq__go" disabled={!fresh || busy || quote?.lines.every((l) => l.blocked !== null)} onClick={() => void rest()}>{t('send_rest')}</button>
     ) : (
       <button type="button" className="gq__go" disabled={!fresh || busy} onClick={() => void send()}>{t(label)}</button>
     );
-  const problems = problem !== null && <p className="gq__note" role="alert">{t(problem)}</p>;
+  const said = problem ?? quoteProblem;
+  const problems = said !== null && <p className="gq__note" role="alert">{t(said)}</p>;
   return (
     <section className="gq__send">
       <div className="gq__two" role="group" aria-label={t('how_serve')}>
@@ -179,7 +201,8 @@ export function Going({ t, token, view, pending }: { t: T; token: string; view: 
     setBusy(true);
     setProblem(null);
     try {
-      if (!(await guestApi.undo(token, pending.send_id)).undone) setProblem('too_late');
+      // not undone and not sent either: the next view says why it did not go
+      if ((await guestApi.undo(token, pending.send_id)).state === 'sent') setProblem('too_late');
     } catch (err) {
       setProblem(wordOf(err));
     } finally {

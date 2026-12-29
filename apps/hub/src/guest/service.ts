@@ -8,13 +8,13 @@ import { branchConfig, currentConfigEntry } from '../sync/branch-config-holder.j
 import { seatingOf } from '../tables/reads.js';
 import { notSentDrafts } from './alerts.js';
 import { GuestCarts, type CartOp } from './cart.js';
-import { priceLine, type CartLine, type LineContext } from './cart-lines.js';
+import { checkFull, priceLine, type CartLine, type LineContext } from './cart-lines.js';
 import { guestMenu, unavailableNow, type GuestMenu, type Why } from './menu.js';
 import { shownName } from './names.js';
 import { PendingSends, type Notice, type SendAnswer } from './pending.js';
 import { quoteCart, type Quote } from './quote.js';
 import { roundsOf, type GuestRoundView } from './rounds.js';
-import { guestCtx, pricesOf, REFUSED_BY_STATE, sentBefore, submitGuestRound, type SubmitDeps } from './submit.js';
+import { agreedOf, guestCtx, REFUSED_BY_STATE, sentBefore, submitGuestRound, type SubmitDeps } from './submit.js';
 import { reconcileVisits, type VisitChange, type VisitFolds } from './visit-folds.js';
 import { endVisit, membersOf, memberOfToken, partyBills, renameMember, scan, setPartySize, shownOf, visitById, type EndReason, type MemberRow, type ScanInput, type Shown, type VisitRow } from './visits.js';
 
@@ -135,11 +135,12 @@ export class GuestService {
       clock: deps.clock,
       carts: this.carts,
       submit: (send) => deps.writer.run((tx) => submitGuestRound({ deps, directory, log }, tx, this.carts, send)).result,
-      nameOf: (line) => this.nameOfLine(line),
-      tellStaff: ({ visit_id, lines }) =>
+      sentBefore: (send) => sentBefore(deps.db, send.send_id, send.payload_hash),
+      repair: () => this.repair(),
+      tellStaff: ({ visit_id, send_id, lines, names }) =>
         void deps.writer.run((tx) => {
           const table_id = visitById(tx.db, visit_id)!.table_id;
-          tx.append(notSentDrafts(guestCtx({ deps, directory, log }, tx), this.config(), { visit_id, table_id, lines, nameOf: (l) => this.nameOfLine(l) }));
+          tx.append(notSentDrafts(guestCtx({ deps, directory, log }, tx), this.config(), { visit_id, table_id, send_id, lines, names }));
         }),
       changed: (visit_id) => this.changed(visit_id),
       log,
@@ -285,24 +286,24 @@ export class GuestService {
 
   // ---------------------------------------------------------------------------------------------- the order (§3.4)
 
-  private quoteOf(visit: VisitRow): Quote {
+  private quoteOf(visit: VisitRow, serve?: 'sync' | 'immediate'): Quote {
     const { now_ms, utc_offset_ms } = hubTime(this.deps.clock);
     const config = this.config();
     return quoteCart(
       { db: this.deps.db, config, state: this.state, table_id: visit.table_id, now: now_ms, utc_offset_ms },
-      { lines: this.carts.linesOf(visit.visit_id), seating_id: visit.seating_id, business_date: this.state.business_day!.business_date, config_hash: currentConfigEntry()!.snapshotHash },
+      { lines: this.carts.linesOf(visit.visit_id), seating_id: visit.seating_id, business_date: this.state.business_day!.business_date, config_hash: currentConfigEntry()!.snapshotHash, serve },
     );
   }
 
   /** §3.4 (1). `drop_refused`: "send the rest" takes the refused lines out of the cart first. */
-  quote({ member, visit }: Who, o: { drop_refused?: boolean | undefined; for?: 'popup' | undefined }): GuestQuote {
+  quote({ member, visit }: Who, o: { drop_refused?: boolean | undefined; for?: 'popup' | undefined; serve?: 'sync' | 'immediate' | undefined }): GuestQuote {
     if (this.carts.locked(visit.visit_id)) throw new DomainError('QR_NOT_ALLOWED', { reason: 'cart_locked' });
-    let q = this.quoteOf(visit);
+    let q = this.quoteOf(visit, o.serve);
     if (o.drop_refused === true && q.refused.size > 0) {
       this.carts.remove(visit.visit_id, member.member_id, new Set(q.refused.keys()), this.now);
       this.touch(visit.visit_id);
       this.changed(visit.visit_id);
-      q = this.quoteOf(visit);
+      q = this.quoteOf(visit, o.serve);
     }
     return this.quoteView(visit, member, q, o.for === 'popup' && this.settings().show_promise);
   }
@@ -310,7 +311,8 @@ export class GuestService {
   private quoteView(visit: VisitRow, me: MemberRow, q: Quote, promise: boolean): GuestQuote {
     const members = membersOf(this.deps.db, visit.visit_id);
     const totals = new Map<number, string[]>();
-    if (q.items.length > 0) for (const t of q.totals) if (t.total_minor !== null) totals.set(t.total_minor, [...(totals.get(t.total_minor) ?? []), t.name]);
+    // nothing but dishes that are priced after weighing: no figure, not "0" (M-3)
+    if (q.items.some((a) => a.line_total_minor !== null)) for (const t of q.totals) if (t.total_minor !== null) totals.set(t.total_minor, [...(totals.get(t.total_minor) ?? []), t.name]);
     const choosing = new Set(this.carts.stillChoosing(visit.visit_id, me.member_id, this.now));
     return {
       quote_hash: q.quote_hash,
@@ -333,7 +335,14 @@ export class GuestService {
       const q = this.quoteOf(visit);
       if (q.quote_hash !== o.quote_hash) throw new DomainError('QR_QUOTE_CHANGED', { quote: this.quoteView(visit, member, q, false) });
       if (q.refused.size > 0) throw new DomainError('QR_ITEMS_REFUSED', { lines: [...q.refused].map(([line_id, r]) => ({ line_id, ...r })) });
-      this.sends.start({ send_id: o.send_id, visit_id, member_id: member.member_id, serve: o.serve, payload_hash, prices: pricesOf(q.items) });
+      checkFull(this.lineContext(visit), this.carts.linesOf(visit_id)); // C-3
+      this.sends.start({ send_id: o.send_id, visit_id, member_id: member.member_id, serve: o.serve, payload_hash, names: new Map(this.carts.linesOf(visit_id).map((l) => [l.line_id, this.nameOfLine(l)])), agreed: agreedOf(q) });
+      try {
+        this.flushCarts(); // C-1: on the disk before the phone hears "pending"
+      } catch (err) {
+        this.sends.undo(visit_id, o.send_id);
+        throw err;
+      }
       this.touch(visit_id);
       this.changed(visit_id);
     }
@@ -341,8 +350,9 @@ export class GuestService {
     return { state: 'pending', send_id: p.send_id, by: this.nameOfFormer(p.member_id), remaining_ms: p.remaining_ms };
   }
 
-  undo({ visit }: Who, send_id: string): { undone: boolean } {
-    return { undone: this.sends.undo(visit.visit_id, send_id) };
+  undo({ visit }: Who, send_id: string): { undone: boolean; state: ReturnType<PendingSends['undo']> } {
+    const state = this.sends.undo(visit.visit_id, send_id);
+    return { undone: state === 'undone', state };
   }
 
   /** V-9b: a touch or a scroll, at most once a minute from the page. */
@@ -411,7 +421,7 @@ export class GuestService {
   private pendingView(visit_id: string): GuestView['pending'] {
     const p = this.sends.of(visit_id);
     if (p === null) return null;
-    return { send_id: p.send_id, by: this.nameOfFormer(p.member_id), remaining_ms: p.remaining_ms, lines: p.lines.map((l) => ({ name: this.nameOfLine(l), quantity: l.quantity, wanted_g: l.wanted_g })) };
+    return { send_id: p.send_id, by: this.nameOfFormer(p.member_id), remaining_ms: p.remaining_ms, lines: p.lines.map((l) => ({ name: p.names.get(l.line_id) ?? '', quantity: l.quantity, wanted_g: l.wanted_g })) };
   }
 
   private nameOfLine(l: CartLine): string {

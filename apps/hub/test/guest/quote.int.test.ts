@@ -137,6 +137,25 @@ describe('02q T-9: the bill grows by the popup’s figure, for each payment mode
 });
 
 const PLAIN: Terms = { tax: false, inclusive: true, sc_bp: 0, cash_bp: 0, card_bp: 0, step: null };
+it.each([['equal', true], ['equal', false], ['none', true], ['none', false]] as const)('T-9: a %s split, one share paid already, tax inside = %s: the bill still grows by the popup’s figure', async (mode, inclusive) => {
+  await start({ tax: true, inclusive, sc_bp: 1_000, cash_bp: 1_600, card_bp: 500, step: 100 });
+  const seating_id = ok(await post(hub, manager, 'open-table', 'OpenTable', { table_id: VX.tables.T4, party_size: 2 })).result!['seating_id'] as string;
+  const send = (lines: CartLine[]) => post(hub, manager, 'submit-order', 'SubmitOrder', { order_id: hub.deps.ids.next(), order_type: 'dine_in', table_id: VX.tables.T4, seating_id, lines: submitLines(branchConfig()!, lines) });
+  ok(await send([line({ item_id: FX.naan, quantity: 7 }), line({ item_id: FX.piece })]));
+  const bill_ref = { seating_id };
+  if (mode === 'equal') ok(await post(hub, manager, 'set-splits', 'SetSplits', { bill_ref, mode, n: 2 }));
+  // what the first person owes in cash: the hub names it when the amount is not the one it expects
+  const pay = (due: number) => post(hub, manager, 'add-payment', 'AddPayment', { bill_ref, split_no: 1, mode_id: 'cash', direction: 'in', amount_minor: Math.min(due, 5_000), expected_due_minor: due, tendered_minor: Math.min(due, 5_000) });
+  const first = await pay(1);
+  ok(await pay((first.error as unknown as { details: { due_minor: number } }).details.due_minor));
+  const before = await totals(seating_id);
+  const more = [line({ item_id: FX.naan, quantity: 5 }), line({ item_id: FX.piece, quantity: 2 })];
+  const said = quote(more, seating_id);
+  ok(await send(more));
+  const after = await totals(seating_id);
+  for (const t of said.totals) expect(Math.abs(after.get(t.mode_id)! - before.get(t.mode_id)! - t.total_minor!), `${t.mode_id}: ${t.total_minor}`).toBeLessThanOrEqual(217);
+});
+
 it('a paid table orders again: a new bill, priced as of now, not as the closed one', async () => {
   await start({ tax: true, inclusive: false, sc_bp: 1_000, cash_bp: 1_600, card_bp: 500, step: 100 });
   const seating_id = ok(await post(hub, manager, 'open-table', 'OpenTable', { table_id: VX.tables.T4, party_size: 2 })).result!['seating_id'] as string;
@@ -171,6 +190,22 @@ describe('02q §3.4 (1): refusals name their line; the others go on', () => {
     expect([...checkCart(check(), [two]).refused]).toEqual([]);
     expect([...checkCart(check(), [nine]).refused]).toEqual([[nine.line_id, { why: 'sold_out', left: 3 }]]);
     expect([...checkCart(check(), [two, nine]).refused]).toEqual([[nine.line_id, { why: 'sold_out', left: 1 }]]);
+  });
+
+  it('a refused line takes nothing: the next one still gets its dish; "left" only counts the dish itself', async () => {
+    await start(PLAIN, { [FX.stock]: 1_500 }); // 3 karahi
+    const base = branchConfig()!;
+    swapBranchConfig({ ...currentConfigEntry()!, config: { ...base, items: base.items.map((i) => (i.item_id === FX.piece ? { ...i, out_of_stock_behaviour: 'sold_out' as const } : i)) } });
+    const [nine, one] = [line({ item_id: FX.piece, quantity: 9 }), line({ item_id: FX.piece, note: 'b' })];
+    expect([...checkCart(check(), [nine, one]).refused]).toEqual([[nine.line_id, { why: 'sold_out', left: 3 }]]);
+    const deals = line({ ...deal(), quantity: 4 });
+    expect([...checkCart(check(), [deals]).refused]).toEqual([[deals.line_id, { why: 'sold_out' }]]);
+  });
+
+  it('an option that was switched off is "not now", not "no longer on the menu"', async () => {
+    await start(PLAIN);
+    const l = line({ item_id: FX.piece, options: [{ option_id: 'O_GONE', quantity: 1 }] });
+    expect(checkCart(check(), [l]).refused.get(l.line_id)?.why).toBe('off');
   });
 
   it('the hash: the same cart, the same hash; another quantity, menu or price, another one', async () => {

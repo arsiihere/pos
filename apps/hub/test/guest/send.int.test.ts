@@ -1,12 +1,13 @@
 import { GUEST_ACTOR_ID } from '@pos/domain';
 import type { EngineState } from '@pos/engine';
-import { LineDetailSchema, SnapshotTableQrSchema, type BranchConfig, type EventDraft, type PosEvent } from '@pos/events';
+import { LineDetailSchema, SnapshotBillingSchema, SnapshotTableQrSchema, type BranchConfig, type EventDraft, type PosEvent } from '@pos/events';
 import type { FastifyInstance } from 'fastify';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { guestServiceOf } from '../../src/guest';
 import { UNDO_MS } from '../../src/guest/pending';
 import { buildGuestDoor } from '../../src/guest/listener';
 import { GuestService } from '../../src/guest/service';
+import { hubBilling } from '../../src/billing/defaults';
 import { buildLineDetails } from '../../src/kds/details';
 import { cryptoSecrets } from '../../src/lib/secrets';
 import { currentConfigEntry, swapBranchConfig } from '../../src/sync/branch-config-holder';
@@ -163,15 +164,15 @@ describe('02q §3.4: from Send to the kitchen', () => {
     const [ali, sara] = [await enter('Ali'), await enter('Sara')];
     await add(ali);
     const r = await send(ali);
-    expect((await call('POST', '/undo', sara, { send_id: r.send_id })).data).toEqual({ undone: true });
-    expect((await call('POST', '/undo', ali, { send_id: r.send_id })).data).toEqual({ undone: true });
+    expect((await call('POST', '/undo', sara, { send_id: r.send_id })).data).toMatchObject({ undone: true });
+    expect((await call('POST', '/undo', ali, { send_id: r.send_id })).data).toMatchObject({ undone: true });
     expect(await cartNames(ali)).toEqual(['1 Naan']);
     later();
     expect(orders()).toEqual([]);
     expect((await send(ali, { send_id: r.send_id })).data, 'a late repeat never starts a new one').toEqual({ state: 'undone' });
     const again = await send(ali);
     later();
-    expect((await call('POST', '/undo', ali, { send_id: again.send_id })).data).toEqual({ undone: false });
+    expect((await call('POST', '/undo', ali, { send_id: again.send_id })).data).toEqual({ undone: false, state: 'sent' });
     expect(orders()).toHaveLength(1);
   });
 
@@ -244,6 +245,28 @@ describe('02q §3.4 (4), T-6: what may happen in the five seconds', () => {
     await goesNot('price_changed');
     await send(ali);
     setConfig(menu({ show_status: false }, (c) => ({ items: c.items.map((i) => (i.item_id === FX.naan ? { ...i, price_minor: i.price_minor + 100 } : i)) })));
+    later();
+    expect(orders()).toHaveLength(1);
+  });
+
+  it('a service charge switched on, or a dearer kilo, in the five seconds: it does not go; a cheaper total does', async () => {
+    const charge = (bp: number) => (c: BranchConfig): Partial<BranchConfig> => {
+      const { settings, jurisdiction, tax_profiles } = hubBilling({ currency_code: c.currency_code, tax_classes: [], billing: undefined });
+      return { billing: SnapshotBillingSchema.parse({ ...settings, payment_modes: settings.payment_modes.map((m) => ({ ...m, tax_rate_bp: 0 })), jurisdiction, tax_profiles, service_charge_on: bp > 0, service_charge_bp: bp, service_charge_scope: 'every_bill' }) };
+    };
+    setConfig(menu({}, charge(0)));
+    await send(ali);
+    setConfig(menu({}, charge(1_000)));
+    await goesNot('price_changed');
+    await call('POST', '/cart', ali, { op_id: 'fish', op: { kind: 'add', item_id: FX.gram, options: [], deal_choices: [], chips: [], note: '', wanted_g: 1000 } });
+    await send(ali);
+    const kilo = menu({}, charge(1_000));
+    setConfig({ ...kilo, items: kilo.items.map((i) => (i.item_id === FX.gram ? { ...i, price_minor: i.price_minor * 2 } : i)) });
+    later();
+    expect((await view(ali)).notice).toMatchObject({ reason: 'price_changed' });
+    setConfig(menu({}, charge(1_000)));
+    await send(ali);
+    setConfig(menu({}, charge(0)));
     later();
     expect(orders()).toHaveLength(1);
   });
@@ -357,7 +380,7 @@ describe('02q §8.2, H-5: what the staff see', () => {
     await add(ali, FX.piece, { quantity: 2 });
     await send(ali);
     later();
-    expect((await tileOf(T)).guest).toEqual({ last_round_at: orders()[1]!.placed_at, last_round_items: 2, name: 'Ali' });
+    expect((await tileOf(T)).guest).toEqual({ last_round_at: orders()[1]!.placed_at, last_round_items: 2, items: 5, name: 'Ali' });
     const rounds = (await get(`/queries/seating-orders?seating_id=${seating_id}`)).orders;
     expect(rounds.map((o: { guest_name?: string }) => o.guest_name)).toEqual(['Ali', 'Ali']);
   });
@@ -388,7 +411,7 @@ describe('02q §6.5: what the staff hear', () => {
     expect(JSON.stringify(events('AlertRaised'))).not.toContain('Ali');
   });
 
-  it('one that did not: what it was, once per visit while the card is open; not when the staff closed the ordering themselves', async () => {
+  it('one that did not: what it was, one open card per visit; not when the staff closed the ordering themselves', async () => {
     const ali = await enter('Ali');
     await add(ali, FX.naan, { quantity: 6 });
     append('stock', 'ItemMadeAvailable', FX.naan, { item_id: FX.naan });
@@ -398,13 +421,14 @@ describe('02q §6.5: what the staff hear', () => {
       later();
       append('stock', 'ItemMadeAvailable', FX.naan, { item_id: FX.naan });
     }
-    expect(raised('guest_call')).toMatchObject([{ values: { reason: 'not_sent', table_id: T, seating_id: null }, details: { lines: [{ name: 'Naan', quantity: 6, state: 'not_sent' }] } }]);
+    expect(hub.deps.db.prepare("SELECT COUNT(*) FROM alerts WHERE kind = 'guest_call' AND state = 'open'").pluck().get()).toBe(1);
+    expect(raised('guest_call').slice(-1)).toMatchObject([{ values: { reason: 'not_sent', table_id: T, seating_id: null }, details: { lines: [{ name: 'Naan', quantity: 6, state: 'not_sent' }] } }]);
     expect(recipients()).toContain(STAFF.manager);
     await send(ali);
     setConfig(menu({ enabled: false }));
     later();
     expect((await view(ali)).notice.reason).toBe('off');
-    expect(raised('guest_call')).toHaveLength(1);
+    expect(raised('guest_call')).toHaveLength(2);
   });
 
   it('staff seated others: the person who opened the table hears what was not sent', async () => {
@@ -434,6 +458,140 @@ describe('02q §6.5: what the staff hear', () => {
   });
 });
 
+describe('02q, the review of tasks 9 and 10: races and losses', () => {
+  const openCalls = () => (hub.deps.db.prepare("SELECT values_json FROM alerts WHERE kind = 'guest_call' AND state = 'open'").pluck().all() as string[]).length;
+
+  it('something breaks after the order is saved: it is sent, not "not sent"; the lines do not come back', async () => {
+    const ali = await enter('Ali');
+    await add(ali);
+    const { quote_hash } = await quote(ali);
+    const r = await send(ali, { quote_hash });
+    let once = true;
+    hub.deps.writer.addAfterCommit((appended) => {
+      if (once && appended.some((e) => e.event_type === 'OrderPlaced')) {
+        once = false;
+        throw new Error('a later hook broke');
+      }
+    });
+    later();
+    expect(orders()).toHaveLength(1);
+    expect(await view(ali)).toMatchObject({ notice: null, pending: null, cart: { lines: [] }, rounds: [{ by: 'Ali' }] });
+    expect(openCalls()).toBe(0);
+    expect((await send(ali, { send_id: r.send_id, quote_hash })).data).toMatchObject({ state: 'sent' });
+  });
+
+  it('the fold of a join of tables failed: the order never goes to the seating that is gone', async () => {
+    const ali = await enter('Ali');
+    await add(ali);
+    await send(ali);
+    later();
+    const seating_id = hub.deps.db.prepare('SELECT seating_id FROM qr_visits').pluck().get();
+    const into = ok(await post(hub, manager, 'open-table', 'OpenTable', { table_id: VX.tables.T5, party_size: 2 })).result!['seating_id'];
+    await add(ali);
+    await send(ali);
+    hub.deps.db.exec("CREATE TRIGGER no_fold BEFORE INSERT ON qr_party_joins BEGIN SELECT RAISE(ABORT, 'fold'); END");
+    ok(await post(hub, manager, 'merge-tables', 'MergeTables', { table_id: T, table_seating_id: seating_id, into_table_id: VX.tables.T5, into_seating_id: into }));
+    hub.deps.db.exec('DROP TRIGGER no_fold');
+    later(); // no guest has asked anything since: the timer comes first
+    expect(orders()).toHaveLength(1);
+    expect(await view(ali)).toMatchObject({ ended: true, notice: { kind: 'not_sent' } });
+  });
+
+  it('the dish leaves the menu meanwhile: it still has its name, for the guests and for the staff', async () => {
+    const ali = await enter('Ali');
+    await add(ali);
+    await send(ali);
+    setConfig(menu({}, (c) => ({ items: c.items.filter((i) => i.item_id !== FX.naan) })));
+    later();
+    expect((await view(ali)).notice).toMatchObject({ reason: 'items', items: ['Naan'] });
+    expect(raised('guest_call')).toMatchObject([{ details: { lines: [{ name: 'Naan' }] } }]);
+  });
+
+  it('"did not go" ends when the next order goes; a later failure is a card of its own', async () => {
+    const ali = await enter('Ali');
+    const fail = async () => {
+      await send(ali);
+      append('stock', 'ItemMadeUnavailable', FX.naan, { item_id: FX.naan });
+      later();
+      append('stock', 'ItemMadeAvailable', FX.naan, { item_id: FX.naan });
+    };
+    await add(ali, FX.naan, { quantity: 6 });
+    await fail();
+    expect(openCalls()).toBe(1);
+    await fail();
+    expect(openCalls(), 'the newer one takes the place of the older').toBe(1);
+    await send(ali);
+    later();
+    expect([orders().length, openCalls()]).toEqual([1, 0]);
+    await add(ali, FX.naan, { quantity: 3 });
+    await fail();
+    expect(openCalls()).toBe(1);
+    expect(raised('guest_call').at(-1)).toMatchObject({ details: { lines: [{ quantity: 3 }] } });
+  });
+
+  it('a phone cannot walk away to another table while its order waits; afterwards it can', async () => {
+    append('table', 'TableQrCodeSet', VX.tables.T5, { table_id: VX.tables.T5, code: 'AAAAAAAAAAA5', by_staff_id: STAFF.manager });
+    const ali = await enter('Ali');
+    await add(ali);
+    const r = await send(ali);
+    const away = () => call('POST', '/join', undefined, { code: 'AAAAAAAAAAA5', token: ali });
+    expect((await away()).reason).toBe('cart_locked');
+    expect((await call('POST', '/undo', ali, { send_id: r.send_id })).data).toMatchObject({ undone: true });
+    expect((await away()).data.view.cart.lines).toHaveLength(1);
+    expect(orders()).toEqual([]);
+  });
+
+  it('a send is on the disk before the phone hears "pending" (C-1); one that cannot be saved does not start', async () => {
+    const ali = await enter('Ali');
+    await add(ali);
+    await send(ali);
+    const stored = () => JSON.parse(hub.deps.db.prepare('SELECT cart_json FROM qr_carts').pluck().get() as string);
+    expect(stored()).toMatchObject({ lines: [], pending: [{ lines: [{ quantity: 1 }] }] });
+    later();
+    await add(ali);
+    const { quote_hash } = await quote(ali);
+    hub.deps.db.exec("CREATE TRIGGER no_cart BEFORE UPDATE ON qr_carts BEGIN SELECT RAISE(ABORT, 'disk'); END");
+    expect((await send(ali, { quote_hash })).status).toBe(500);
+    hub.deps.db.exec('DROP TRIGGER no_cart');
+    expect(await view(ali)).toMatchObject({ pending: null, cart: { lines: [{ quantity: 1 }] } });
+    later();
+    expect(orders()).toHaveLength(1);
+  });
+
+  it('lines that come along count beside the ones that wait (C-3)', async () => {
+    append('table', 'TableQrCodeSet', VX.tables.T5, { table_id: VX.tables.T5, code: 'AAAAAAAAAAA5', by_staff_id: STAFF.manager });
+    const ali = await enter('Ali');
+    await add(ali);
+    await send(ali);
+    later(); // seated: a phone may join while the next order waits
+    const fill = async (token: string) => {
+      for (let i = 0; i < 40; i += 1) {
+        hub.clock.advance(1_000);
+        expect((await add(token, FX.naan, { note: `n${i}` })).status).toBe(200);
+      }
+    };
+    await fill(ali);
+    const sara = (await call('POST', '/join', undefined, { code: 'AAAAAAAAAAA5', name: 'Sara' })).data.token as string;
+    await fill(sara);
+    const r = await send(ali);
+    const come = await call('POST', '/join', undefined, { code: CODE, token: sara });
+    expect(come.status).toBe(200);
+    expect(come.data.view.cart.lines).toEqual([]);
+    await call('POST', '/undo', ali, { send_id: r.send_id });
+    expect((await view(ali)).cart.lines).toHaveLength(40);
+  });
+
+  it('an ended visit that is only read does not come back into the memory', async () => {
+    const ali = await enter('Ali');
+    await add(ali);
+    ok(await post(hub, manager, 'open-table', 'OpenTable', { table_id: T, party_size: 3 }));
+    await settle();
+    service.flushCarts();
+    expect((await view(ali)).ended).toBe(true);
+    expect(service.carts.size()).toBe(0);
+  });
+});
+
 describe('02q T-7: a hub that stops', () => {
   /** the same database under a new process: nothing in the memory, the visits' folds as at boot */
   const restart = async () => {
@@ -445,26 +603,16 @@ describe('02q T-7: a hub that stops', () => {
     door = openDoor();
   };
 
-  it('before the send is saved: the cart as it was', async () => {
-    const ali = await enter('Ali');
-    await add(ali);
-    service.flushCarts();
-    await send(ali);
-    await restart();
-    expect(await view(ali)).toMatchObject({ pending: null, notice: null, cart: { lines: [{ quantity: 1 }] } });
-  });
-
   it('while it waits: nothing went, the lines are back, "please send again"', async () => {
     const ali = await enter('Ali');
     await add(ali);
-    const r = await send(ali);
-    service.flushCarts();
+    const r = await send(ali); // saved with the send itself (C-1)
     await restart();
     expect(await view(ali)).toMatchObject({ pending: null, notice: { reason: 'restart' }, cart: { lines: [{ quantity: 1 }] } });
     expect(orders()).toEqual([]);
     await add(ali);
     expect((await view(ali)).notice).toBeNull();
-    expect((await call('POST', '/undo', ali, { send_id: r.send_id })).data).toEqual({ undone: false });
+    expect((await call('POST', '/undo', ali, { send_id: r.send_id })).data).toEqual({ undone: false, state: 'unknown' });
   });
 
   it('right after the commit: the order is there once, and its lines never come back', async () => {
@@ -472,7 +620,6 @@ describe('02q T-7: a hub that stops', () => {
     await add(ali);
     const { quote_hash } = await quote(ali);
     const r = await send(ali, { quote_hash });
-    service.flushCarts(); // the waiting order is on the disk
     later();
     await restart(); // before the cart was saved again
     expect(orders()).toHaveLength(1);

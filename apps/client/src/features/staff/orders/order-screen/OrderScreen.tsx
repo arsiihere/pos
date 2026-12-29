@@ -351,6 +351,8 @@ export function OrderScreen({ order_type, id, home = false, free, floor, table }
   // ⚠️ 02b v1.0.42 §8 DN-2 (02a v1.1.14 DN-G2, DN-6): a FREE table's screen — the table on the map (still free, else
   // who seated it first), its floor and the guest count; the round is the 1st; no seating, no lock until the first Send
   const freeT = order_type === 'dine_in' && free !== undefined;
+  /** 02q H-5: the cart is on its way to another seating */
+  const opening = useRef(false);
   const [freeInfo, setFreeInfo] = useState<{ floor_name: string | null; taken: { who: string | null; holder: string | null; seating_id: string | null; guest: { name: string | null; items: number } | null } | null } | null>(null);
   // ⚠️ 02b v1.0.62 DN-B84 (QA25T-5 MAJOR): read again on every offline → online change, so Send turns on by itself when
   // the hub is back (and "taken" shows if someone seated it meanwhile); offline, the page's last map names the table
@@ -370,7 +372,7 @@ export function OrderScreen({ order_type, id, home = false, free, floor, table }
             setFreeInfo({ floor_name: fl.name, taken:
                 tile.seating_id === null
                   ? null
-                  : { who: tile.holder?.name ?? null, holder: tile.holder?.staff_id ?? null, seating_id: tile.state === 'NEEDS_CLEANING' ? null : tile.seating_id, guest: tile.guest === undefined ? null : { name: tile.guest.name, items: tile.guest.last_round_items } },
+                  : { who: tile.holder?.name ?? null, holder: tile.holder?.staff_id ?? null, seating_id: tile.state === 'NEEDS_CLEANING' ? null : tile.seating_id, guest: tile.guest === undefined ? null : { name: tile.guest.name, items: tile.guest.items } },
             });
             return;
           }
@@ -1965,6 +1967,15 @@ export function OrderScreen({ order_type, id, home = false, free, floor, table }
   // stays in Held), and when the route's table has an open seating now, "Open T1's order" takes the cart there
   const backToFloor = () => (cart.lines.length > 0 ? void onHold(backTo, true) : navigate(backTo));
   const openCurrent = async (to: { table_id: string; name: string; open: string | null } | null = changedAt) => {
+    if (opening.current) return; // a second tap would add the lines twice
+    opening.current = true;
+    try {
+      await carryTo(to);
+    } finally {
+      opening.current = false;
+    }
+  };
+  const carryTo = async (to: { table_id: string; name: string; open: string | null } | null) => {
     if (to === null || to.open === null || staffId === null || cartFrozen()) return;
     let seating = to.open;
     if (shellRef.current.online) {
@@ -1981,7 +1992,15 @@ export function OrderScreen({ order_type, id, home = false, free, floor, table }
       const other = all.find((x) => !x.held && x.order_type === 'dine_in' && x.free_table !== true && x.seating_id === seating && x.draft_id !== draftId.current);
       const into = other === undefined ? null : toCart(other.cart, newUlid);
       if (other !== undefined && into !== null) {
-        await drafts.put({ ...other, cart: { ...into, lines: [...into.lines, ...lines] }, updated_at: now }).catch(() => undefined);
+        const kept = await drafts.put({ ...other, cart: { ...into, lines: [...into.lines, ...lines] }, updated_at: now }).then(
+          () => true,
+          () => false,
+        );
+        if (!kept) {
+          // the cart stays where it is
+          leaving.current = false;
+          return void shellRef.current.toasts.show({ text: t('errors.UNKNOWN'), tone: 'warn' });
+        }
         await drafts.remove(draftId.current).catch(() => undefined);
       } else
         await drafts

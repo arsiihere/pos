@@ -9,6 +9,8 @@ export interface TileGuest {
   /** the last round a phone sent */
   last_round_at: number;
   last_round_items: number;
+  /** all rounds from phones on the open bill */
+  items: number;
   /** the name on the phone that sent it */
   name: string | null;
 }
@@ -18,6 +20,8 @@ export function tileGuests(db: Database.Database): Map<string, TileGuest> {
   const rows = db
     .prepare(
       `SELECT so.seating_id, MAX(o.placed_at) AS last_round_at, ${LIVE_ITEMS} AS last_round_items,
+              (SELECT COALESCE(SUM(a.units - a.removed_units - a.voided_units), 0) FROM seating_orders x JOIN orders y ON y.order_id = x.order_id JOIN order_lines a ON a.order_id = y.order_id
+                WHERE x.seating_id = so.seating_id AND y.guest_member_id IS NOT NULL AND y.cancelled_at IS NULL AND y.billed_at IS NULL AND a.return_of IS NULL AND a.line_kind IN ('item', 'deal')) AS items,
               (SELECT COALESCE(m.name, 'Guest ' || m.n) FROM qr_members m WHERE m.member_id = o.guest_member_id) AS name
          FROM seatings s JOIN seating_orders so ON so.seating_id = s.seating_id JOIN orders o ON o.order_id = so.order_id
         WHERE s.state <> 'CLOSED' AND o.guest_member_id IS NOT NULL AND o.cancelled_at IS NULL AND o.billed_at IS NULL

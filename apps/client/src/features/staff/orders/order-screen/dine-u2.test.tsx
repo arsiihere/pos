@@ -282,7 +282,7 @@ describe('[02b v1.0.42 DN-2; 02a v1.1.14 DN-G2] the first Send of a free table o
       const r = rig({ answers: [{ ok: false, error: { kind: 'api', status: 409, code: 'TABLE_NOT_FREE', details: { table_id: 'T5', guest: { seating_id: 'S_G', line_count: 7, name: 'Hamza' } } } }], opened: [], may });
       const x = await screen(r);
       addPaye(x.m);
-      r.tile = { seating_id: 'S_G', holder: holder as never, guest: { last_round_at: T, last_round_items: 7, name: 'Hamza' } };
+      r.tile = { seating_id: 'S_G', holder: holder as never, guest: { last_round_at: T, last_round_items: 2, items: 7, name: 'Hamza' } };
       x.m.click(x.m.button('Send to T5'));
       await flush(20);
       return { r, ...x };
@@ -292,6 +292,7 @@ describe('[02b v1.0.42 DN-2; 02a v1.1.14 DN-G2] the first Send of a free table o
       const { r, m, drafts } = await start({ staff_id: 'unclaimed', name: null }, false);
       expect(m.text()).toContain('Hamza has ordered at T5 from the phone (7 items). Add your order to it?');
       m.click(m.button('Add to it'));
+      m.click(m.button('Add to it')); // twice, quickly
       await flush(14);
       expect(r.opened).toEqual([{ table_id: 'T5', seating_id: 'S_G' }]);
       expect(await drafts.list('DV1', 'ST1')).toMatchObject([{ order_type: 'dine_in', seating_id: 'S_G', cart: { lines: [{ item_id: 'I5' }] } }]);

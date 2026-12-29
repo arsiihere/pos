@@ -368,7 +368,7 @@ describe('[02a v1.1.16 §8, #91] a queued command dropped as TABLE_SEATING_CHANG
 describe("[02q §8.2] guests' orders on the floor", () => {
   let m: Mounted;
   afterEach(() => m.unmount());
-  const guest = { last_round_at: NOW - 60_000, last_round_items: 7, name: 'Hamza' };
+  const guest = { last_round_at: NOW - 60_000, last_round_items: 7, items: 9, name: 'Hamza' };
   it('the tile says it for ten minutes: items and time, never the name', () => {
     const text = (at: number) => {
       m = mount();

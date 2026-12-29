@@ -213,9 +213,9 @@ export class GuestCarts {
     this.cart(visit_id).pending = [];
   }
 
-  /** After a restart, until the cart is used again: "Not sent, please send again". */
+  /** After a restart, until the cart is used again: "Not sent, please send again". Reads the memory only. */
   wasInterrupted(visit_id: string): boolean {
-    return this.cart(visit_id).interrupted;
+    return this.carts.get(visit_id)?.interrupted ?? false;
   }
 
   private write(db: Database.Database, visit_id: string, cart: StoredCart, now: number): void {
@@ -260,8 +260,10 @@ export class GuestCarts {
     const mine = source.lines.filter((l) => l.by === from.member_id);
     if (mine.length === 0) return;
     const target = this.cart(to.visit_id);
-    const { lines, left } = takeAlong(target.lines, mine, to.member_id, ctx);
-    target.lines = lines;
+    // C-3 counts what waits to be sent too: an Undo brings it back
+    const waiting = target.pending.flatMap((p) => p.lines);
+    const { lines, left } = takeAlong([...waiting, ...target.lines], mine, to.member_id, ctx);
+    target.lines = lines.slice(waiting.length);
     target.dirty = true;
     source.lines = source.lines.filter((l) => l.by !== from.member_id || left.has(l));
     source.dirty = true;

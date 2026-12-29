@@ -23,7 +23,7 @@ const PartySize = z.number().int().min(1).max(50);
 const JoinBody = z.object({ code: z.string().min(1).max(40), token: z.string().max(200).optional(), new_token: z.string().regex(/^[0-9a-f]{64}$/).optional(), name: Name.optional(), party_size: PartySize.optional(), together: z.boolean().optional(), asked: z.string().max(64).optional() }).strict();
 const MeBody = z.object({ name: Name.optional(), party_size: PartySize.optional() }).strict();
 const CartBody = z.object({ op_id: z.string().min(1).max(64), op: CartOpSchema }).strict();
-const QuoteBody = z.object({ drop_refused: z.boolean().optional(), for: z.literal('popup').optional() }).strict();
+const QuoteBody = z.object({ drop_refused: z.boolean().optional(), for: z.literal('popup').optional(), serve: z.enum(['sync', 'immediate']).optional() }).strict();
 const SendId = z.string().min(8).max(64);
 const SendBody = z.object({ send_id: SendId, quote_hash: z.string().max(64), serve: z.enum(['sync', 'immediate']) }).strict();
 const UndoBody = z.object({ send_id: SendId }).strict();
@@ -97,6 +97,13 @@ export function buildGuestDoor(o: GuestDoorOptions): FastifyInstance {
     return w;
   };
 
+  /** the taps of the others must never stand in the way of Undo */
+  const undoing = (request: FastifyRequest): Who => {
+    const w = who(request);
+    spend(limits.member, w.member.member_id);
+    return w;
+  };
+
   // the page and its files: read once at the start, so a page load never waits for the disk (§7.2)
   const files = loadClientFiles(app as unknown as FastifyInstance, o.pageDir ?? GUEST_DIST_DIR);
   const file = (reply: FastifyReply, name: string): FastifyReply => {
@@ -157,7 +164,7 @@ export function buildGuestDoor(o: GuestDoorOptions): FastifyInstance {
 
   // the state is looked at in the service: a repeat of a sent round is answered first (S-1)
   app.post('/g/v1/send', { schema: { body: SendBody } }, async (request) => ({ data: service.send(tapping(request), request.body) }));
-  app.post('/g/v1/undo', { schema: { body: UndoBody } }, async (request) => ({ data: service.undo(tapping(request), request.body.send_id) }));
+  app.post('/g/v1/undo', { schema: { body: UndoBody } }, async (request) => ({ data: service.undo(undoing(request), request.body.send_id) }));
 
   let packed: { etag: string; plain: Buffer; gzip: Buffer } | null = null;
   app.get('/g/v1/menu', async (request, reply) => {

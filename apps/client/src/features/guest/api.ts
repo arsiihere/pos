@@ -128,9 +128,9 @@ export const guestApi = {
   me: (token: string) => data<{ view: View } | Ended>(send('GET', '/me', token)),
   here: async (token: string) => void (await send('POST', '/here', token)),
   menu: (token: string) => data<Menu>(send('GET', '/menu', token)),
-  quote: (token: string, body: { drop_refused?: true; for?: 'popup' }) => data<Quote>(send('POST', '/quote', token, body)),
+  quote: (token: string, body: { drop_refused?: true; for?: 'popup'; serve?: 'sync' | 'immediate' }) => data<Quote>(send('POST', '/quote', token, body)),
   send: (token: string, body: { send_id: string; quote_hash: string; serve: 'sync' | 'immediate' }) => data<SendAnswer>(send('POST', '/send', token, body)),
-  undo: (token: string, send_id: string) => data<{ undone: boolean }>(send('POST', '/undo', token, { send_id })),
+  undo: (token: string, send_id: string) => data<{ undone: boolean; state: 'undone' | 'sent' | 'not_sent' | 'unknown' }>(send('POST', '/undo', token, { send_id })),
   /** A lost answer is asked again with the same op_id: the hub does it once (C-2). */
   async cart(token: string, op: CartOp): Promise<{ version: number; lines: ViewLine[] }> {
     const body = { op_id: newUlid(), op };

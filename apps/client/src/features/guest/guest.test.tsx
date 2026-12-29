@@ -43,7 +43,7 @@ beforeEach(() => {
     'POST /cart': () => reply(200, { data: { cart: { version: 6, lines: [line({ quantity: 3 })] } } }),
     'POST /quote': () => reply(200, { data: quote() }),
     'POST /send': () => reply(200, { data: { state: 'pending' } }),
-    'POST /undo': () => reply(200, { data: { undone: true } }),
+    'POST /undo': () => reply(200, { data: { undone: true, state: 'undone' } }),
     'GET /stream': () => {
       let c!: ReadableStreamDefaultController<Uint8Array>;
       const body = new ReadableStream<Uint8Array>({ start: (x) => void (c = x) });
@@ -299,7 +299,7 @@ describe('02q §3.4, plan task 19: Send', () => {
     answers['POST /quote'] = () => reply(200, { data: quote({ choosing: ['Sara'], promise_ms: new Date(2026, 0, 1, 20, 39).getTime() }) });
     await tap('Send to kitchen');
     await flush(20);
-    expect(quotes()).toEqual([{}, { for: 'popup' }]);
+    expect(quotes()).toEqual([{}, { for: 'popup', serve: 'sync' }]);
     expect(dom.text()).toMatch(/Send it for Table .?7.?\?/);
     expect(dom.text()).toMatch(/Sara.? is still choosing/);
     expect(dom.text()).toMatch(/Food around .?8:39.PM/);
@@ -362,7 +362,42 @@ describe('02q §3.4, plan task 19: Send', () => {
     expect(dom.text()).toContain('Only 3 left');
     expect(dom.buttons().some((b) => b.textContent === 'Yes, send it')).toBe(false);
     await tap('Leave that out');
-    expect(quotes().at(-1)).toEqual({ drop_refused: true });
+    expect(quotes().filter((q) => q.drop_refused)).toHaveLength(1);
+    // the dish is back meanwhile: nothing had to go, and the phone sees it
+    answers['POST /quote'] = () => reply(200, { data: quote() });
+    await tap('Leave that out');
+    await flush(20);
+    expect(dom.text()).not.toContain('Only 3 left');
+    expect(disabled('Yes, send it')).toBe(false);
+  });
+
+  it('a total that could not be asked for is asked again by itself, and its message goes', async () => {
+    await seated();
+    vi.useFakeTimers();
+    answers['POST /quote'] = () => refused(429, 'RATE_LIMITED');
+    await tap('Our order');
+    expect(dom.text()).toContain('Too many taps');
+    answers['POST /quote'] = () => reply(200, { data: quote() });
+    await act(async () => vi.advanceTimersByTimeAsync(2000));
+    expect(dom.text()).toContain('Rs 9,280');
+    expect(dom.text()).not.toContain('Too many taps');
+  });
+
+  it('the cart is emptied by the other phone while the popup is open: it closes, and stays closed for the next dish', async () => {
+    await popup();
+    await lines[0]!.say('view', view({ version: 8, cart: { lines: [] } }));
+    await lines[0]!.say('view', view({ version: 9 }));
+    expect(dom.container.querySelector('[role=dialog]')).toBeNull();
+  });
+
+  it('no figure from the hub: it says who knows, never nothing; dishes that are only weighed need no such word', async () => {
+    answers['POST /quote'] = () => reply(200, { data: quote({ totals: [] }) });
+    await inCart();
+    expect(dom.text()).toContain('The order taker will tell you the total');
+    answers['POST /quote'] = () => reply(200, { data: quote({ totals: [], lines: [{ ...line({ quantity: null, wanted_g: 1000, price_minor: null }), left: null }] }) });
+    await tap('Send to kitchen');
+    await flush(20);
+    expect(dom.text()).not.toContain('The order taker will tell you the total');
   });
 
   it('no popup when the owner switched it off: the words and the total stand in the cart', async () => {
@@ -406,10 +441,18 @@ describe('02q §3.4, plan task 19: Send', () => {
 
   it('too late to stop: it says so', async () => {
     await seated();
-    answers['POST /undo'] = () => reply(200, { data: { undone: false } });
+    answers['POST /undo'] = () => reply(200, { data: { undone: false, state: 'sent' } });
     await lines[0]!.say('view', view({ version: 6, pending: waiting, cart: { lines: [] } }));
     await tap('Stop, take it back');
     expect(dom.text()).toContain('gone to the kitchen already');
+  });
+
+  it('it did not go and somebody presses Stop: never "gone to the kitchen"', async () => {
+    await seated();
+    answers['POST /undo'] = () => reply(200, { data: { undone: false, state: 'not_sent' } });
+    await lines[0]!.say('view', view({ version: 6, pending: waiting, cart: { lines: [] } }));
+    await tap('Stop, take it back');
+    expect(dom.text()).not.toContain('gone to the kitchen already');
   });
 
   it('an order of before is not news on a reload; one that went while the line was lost is', async () => {

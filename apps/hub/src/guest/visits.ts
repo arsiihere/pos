@@ -186,6 +186,8 @@ export function scan(tx: Tx, input: ScanInput, carts: ScanCarts): ScanResult {
     if (here) return { visit_id: beforeVisit.visit_id, member_id: before.member_id, token: again === undefined ? null : input.new_token!, brings: null, ended: null };
   }
   if (carts.off === true) throw new DomainError('QR_NOT_ALLOWED', { reason: 'off' });
+  // V-1b: its order waits at the table it would leave, and only a phone of that table can take it back
+  if (beforeVisit?.state === 'CHOOSING' && before!.left_at === null && carts.locked(beforeVisit.visit_id)) throw new DomainError('QR_NOT_ALLOWED', { reason: 'cart_locked' });
 
   let ended: string | null = null;
   let visit: VisitRow | undefined;

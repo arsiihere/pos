@@ -30,20 +30,27 @@ export function guestOrderDrafts(ctx: CommandCtx, config: BranchConfig, o: { ord
   }).events;
 }
 
+/** The open "did not go" cards of a visit: an order that went, or a newer card, takes their place. */
+export function closeNotSent(ctx: CommandCtx, visit_id: string): EventDraft[] {
+  const open = alerts.listOpen(ctx.tx.db, { kind: guestCallKind.kind }).filter((a) => a.values['visit_id'] === visit_id && a.values['reason'] === 'not_sent');
+  return open.length === 0 ? [] : alerts.closeMany(ctx, open.map((a) => ({ alert_id: a.alert_id, reason: 'obsolete' as const })));
+}
+
 /** §6.3: an order that did not go although the guests pressed Send: somebody should walk over. */
-export function notSentDrafts(ctx: CommandCtx, config: BranchConfig, o: { visit_id: string; table_id: string; lines: readonly CartLine[]; nameOf: (l: CartLine) => string }): EventDraft[] {
+export function notSentDrafts(ctx: CommandCtx, config: BranchConfig, o: { visit_id: string; table_id: string; send_id: string; lines: readonly CartLine[]; names: ReadonlyMap<string, string> }): EventDraft[] {
   const seating_id = seatingOf(ctx.tx.db, o.table_id)?.seating_id ?? null;
   const table = nameOfTable(config, o.table_id);
   const target: AlertTarget = seating_id === null ? whoSeats(ctx.tx.db, ctx.directory, o.table_id) : { kind: 'table_team', table_id: o.table_id };
-  return alerts.raise(ctx, {
+  const raised = alerts.raise(ctx, {
     kind: guestCallKind.kind,
     subject: { stream_type: 'table', stream_id: o.table_id },
     target,
     values: { visit_id: o.visit_id, table_id: o.table_id, seating_id, reason: 'not_sent', table_label: tableLabel(table), ...(target.kind === 'permission' ? { reach: 'floor' } : {}) },
     display: { kind_label_key: guestCallKind.labels.lock, table_code: table },
-    details: { lines: o.lines.map((l) => ({ name: o.nameOf(l), quantity: l.quantity ?? 1, state: 'not_sent' })) },
-    dedupe_key: `guest:${o.visit_id}:not_sent:`,
-  }).events;
+    details: { lines: o.lines.map((l) => ({ name: o.names.get(l.line_id) || '?', quantity: l.quantity ?? 1, state: 'not_sent' })) },
+    dedupe_key: `guest:${o.visit_id}:not_sent:${o.send_id}`,
+  });
+  return [...closeNotSent(ctx, o.visit_id), ...raised.events];
 }
 
 /** A table nobody sits at yet: its order taker when signed in, else everyone signed in who may take it, else the managers. */

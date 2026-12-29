@@ -40,13 +40,13 @@ Built on `qr/02q-phase-3` (Phase 2 as given to QA, with `qr/02q-later` in it), m
 
 | Task | State |
 |---|---|
-| 9. **R** Quote | done: T-9 (24 random runs of menu, tax, charge, rounding, a changed config, a removed charge), refusals with how many are left (closes C-5). Open in T-9: one share of a split already paid |
+| 9. **R** Quote | done: T-9 (24 random runs of menu, tax, charge, rounding, a changed config, a removed charge), one share of a split already paid; refusals with how many are left (closes C-5) |
 | 10. **R** Send, 5 s undo, `submitGuestRound` | done: T-5, T-6, T-7, T-15 |
 | 10b. Alerts `guest_order` and `guest_call { not_sent }` | done. With 13: Paid and Clean close an open `guest_call` (until then it ends by itself after 15 min). With 13 and 13b: audience and audit words of `GuestBillAsked`, `GuestOrdersPaused`, `TableQrCodeSet` (no socket gets them today) |
 | 19. Cart, popup, undo on the page | done; seen in Chromium with two phones, English and Urdu at 320 px: popup, Undo from the other phone, "Order received". Not yet on a real phone |
 | 21. Tablet, with H-5 (closes QA P1-21) | done: tile, Needs you, rounds with the name, "They have just pressed Send", "Add to it". With 13b: the Guests row (phones, remove, stop), and "2 phones choosing" on the tile, which needs a frame of its own (scans send no event). Seen in tests only, not yet on a screen |
 | 22. Kitchen and Pass: "QR", "ABOUT 1 KG" | done: kitchen screen, Pass, ticket ("QR" on the line with the guests). The weight sheet says what was asked and stays empty (spec B-6). A note as a picture: after the trial (D-48). Not yet printed on the real printer |
-| Fresh review of tasks 9 and 10, two of them | open |
+| Fresh review of tasks 9 and 10, two of them | done, 29 Dec: 8 major, 16 minor, no blocker. All major ones and 12 minor ones fixed, each with a test. Left on purpose: a `send_id` known to another table reads "sent" (both ids cannot be guessed); "Order received" can come late after a lost line (S-3); the reason word when the timer is ahead of a fold; a discount already on the bill (M-2) |
 
 ## The first floor trial (D-48)
 

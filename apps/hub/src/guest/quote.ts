@@ -32,6 +32,7 @@ const WHY: Record<string, Why | 'gone'> = {
   STATION_PAUSED: 'off',
   ITEM_OUT_OF_HOURS: 'out_of_hours',
   ITEM_SOLD_OUT: 'sold_out',
+  OPTION_CHOICE_INVALID: 'off', // an option of it was switched off
 };
 
 export interface CheckContext {
@@ -45,13 +46,13 @@ export interface CheckContext {
 }
 
 /** 1 statement (On / Off), + 1 when a dish may come from the counter of the table's zone; 0 for an empty cart. */
-export function checkCart(c: CheckContext, lines: readonly CartLine[]): CartCheck {
+export function checkCart(c: CheckContext, lines: readonly CartLine[], serve?: 'sync' | 'immediate'): CartCheck {
   const refused = new Map<string, LineRefusal>();
   if (lines.length === 0) return { refused, items: [], promise: () => null };
   const { db, config, state } = c;
   const known = lines.filter((l) => isOnMenu(config, l));
   for (const l of lines) if (!known.includes(l)) refused.set(l.line_id, { why: 'gone' });
-  const order = (own: SubmitInput['lines']): SubmitInput => ({ order_id: 'quote', order_type: 'dine_in', seating_id: 'quote', lines: own });
+  const order = (own: SubmitInput['lines']): SubmitInput => ({ order_id: 'quote', order_type: 'dine_in', seating_id: 'quote', lines: own, ...(serve === undefined ? {} : { serve_mode: serve }) });
   const all = submitLines(config, known);
   const ctx = submitBuildCtx(db, state, config, order(all), { now: c.now, utc_offset_ms: c.utc_offset_ms }, c.table_id, false);
   const owner = new Map<string, string>();
@@ -85,13 +86,19 @@ export function checkCart(c: CheckContext, lines: readonly CartLine[]): CartChec
   let from_stock: Readonly<Record<string, boolean>> = {};
   if (dayStart !== null && kitchen.length > 0) {
     const units = stockUnitsOf(config);
-    const proposed = cooked();
-    const reserved = reserveStock(state, proposed, dayStart, config.stock_items, units);
-    from_stock = reserved.from_stock;
-    for (const id of reserved.refused) {
+    // one at a time: what a refused line would have taken is there for the next ones
+    for (;;) {
+      const proposed = cooked();
+      if (proposed.lines.length === 0) break;
+      const reserved = reserveStock(state, proposed, dayStart, config.stock_items, units);
+      from_stock = reserved.from_stock;
+      const id = reserved.refused[0];
+      if (id === undefined) break;
       const line_id = owner.get(id)!;
-      if (refused.has(line_id)) continue;
-      refused.set(line_id, { why: 'sold_out', left: soldOutDetails(state, config, proposed.lines, reserved, dayStart, units, id).available });
+      const { item_id, available } = soldOutDetails(state, config, proposed.lines, reserved, dayStart, units, id);
+      // pieces of a deal's part or of an option are not "how many of this"
+      const own = lines.find((l) => l.line_id === line_id)!.item_id === item_id;
+      refused.set(line_id, { why: 'sold_out', ...(own ? { left: available } : {}) });
     }
   }
   return {
@@ -114,8 +121,8 @@ export interface Quote extends CartCheck {
   quote_hash: string;
 }
 
-export function quoteCart(c: CheckContext, o: { lines: readonly CartLine[]; seating_id: string | null; business_date: string; config_hash: string }): Quote {
-  const check = checkCart(c, o.lines);
+export function quoteCart(c: CheckContext, o: { lines: readonly CartLine[]; seating_id: string | null; business_date: string; config_hash: string; serve?: 'sync' | 'immediate' | undefined }): Quote {
+  const check = checkCart(c, o.lines, o.serve);
   const totals = newRoundTotals(c.db, c.config, o.business_date, o.seating_id, check.items);
   const said = o.lines.map((l) => ({ ...normalChoice(l), quantity: l.quantity, wanted_g: l.wanted_g, line_id: l.line_id }));
   return { ...check, totals, quote_hash: sha256hex(canonicalJson({ said, config: o.config_hash, totals })) };

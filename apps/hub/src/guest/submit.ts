@@ -11,10 +11,10 @@ import type { HubDeps } from '../server.js';
 import { branchConfig } from '../sync/branch-config-holder.js';
 import { openSeatingForGuest } from '../tables/claim.js';
 import { seatingOf } from '../tables/reads.js';
-import { guestOrderDrafts } from './alerts.js';
+import { closeNotSent, guestOrderDrafts } from './alerts.js';
 import type { GuestCarts } from './cart.js';
 import { submitLines, type CartLine } from './cart-lines.js';
-import { checkCart, type LineRefusal } from './quote.js';
+import { quoteCart, type LineRefusal, type Quote } from './quote.js';
 import { seatVisit, shownOf, visitById, type Shown } from './visits.js';
 
 // 02q §6.3 `submitGuestRound`: the one writer transaction that makes a guest's order. Nothing of it stays when it does
@@ -40,8 +40,10 @@ export interface GuestSend {
   serve: 'sync' | 'immediate';
   payload_hash: string;
   lines: readonly CartLine[];
-  /** the money of each line as the guests saw it (`pricesOf`) */
-  prices: string;
+  /** each line's name when Send was pressed: the dish may leave the menu meanwhile */
+  names: ReadonlyMap<string, string>;
+  /** the money the guests saw */
+  agreed: Agreed;
 }
 
 export type SentResult = { state: 'sent'; order_id: string };
@@ -59,8 +61,22 @@ export function sentBefore(db: Database.Database, send_id: string, payload_hash:
 }
 export const sendIdUsed = (): DomainError => new DomainError('VALIDATION_FAILED', { issues: [{ path: 'send_id', message: 'send_id already used' }] });
 
-/** §6.3 (5): what the lines cost, whatever else the owner changes meanwhile. */
-export const pricesOf = (items: readonly ItemAddedPayload[]): string => JSON.stringify(items.map((a) => [a.order_item_id, a.line_total_minor]));
+/** §6.3 (5): the price of each line (of a weighed one: per kilo) and the total per payment mode. */
+export interface Agreed {
+  prices: string;
+  totals: ReadonlyMap<string, number | null>;
+}
+const pricesOf = (items: readonly ItemAddedPayload[]): string => JSON.stringify(items.map((a) => [a.order_item_id, a.price_minor, a.line_total_minor]));
+export const agreedOf = (q: Pick<Quote, 'items' | 'totals'>): Agreed => ({ prices: pricesOf(q.items), totals: new Map(q.totals.map((t) => [t.mode_id, t.total_minor])) });
+
+/** Another line price, or a total that went up (a charge or a tax switched on in the five seconds). Less is no surprise. */
+function isDearer(now: Agreed, agreed: Agreed): boolean {
+  if (now.prices !== agreed.prices) return true;
+  return [...now.totals].some(([mode_id, total]) => {
+    const seen = agreed.totals.get(mode_id);
+    return seen !== undefined && total !== null && (seen === null || total > seen);
+  });
+}
 
 /** §3.2: only `open` may send. */
 export const REFUSED_BY_STATE: Record<Exclude<Shown, 'open'>, NotSentReason> = {
@@ -103,15 +119,20 @@ export function submitGuestRound({ deps, directory, log }: SubmitDeps, tx: Write
   const visit = visitById(db, send.visit_id);
   const shown = visit === undefined ? 'ended' : shownOf(db, visit);
   if (visit === undefined || shown !== 'open') throw new NotSent(REFUSED_BY_STATE[shown === 'open' ? 'ended' : shown]);
+  // a fold that failed may have left the visit at a seating that is gone (V-9a): never an order there
+  if (visit.seating_id !== null && seatingOf(db, visit.table_id)?.seating_id !== visit.seating_id) throw new NotSent('ask_staff');
   const state = tx.state as EngineState;
   const config = branchConfig();
   if (config === null || !tableQrOf(config).enabled) throw new NotSent('off');
   if (openDayStartMs(state) === null) throw new NotSent('day_closed');
 
   const time = hubTime(deps.clock);
-  const check = checkCart({ db, config, state, table_id: visit.table_id, now: time.now_ms, utc_offset_ms: time.utc_offset_ms }, send.lines);
+  const check = quoteCart(
+    { db, config, state, table_id: visit.table_id, now: time.now_ms, utc_offset_ms: time.utc_offset_ms },
+    { lines: send.lines, seating_id: visit.seating_id, business_date: state.business_day!.business_date, config_hash: '' },
+  );
   if (check.refused.size > 0) throw new NotSent('items', check.refused);
-  if (pricesOf(check.items) !== send.prices) throw new NotSent('price_changed');
+  if (isDearer(agreedOf(check), send.agreed)) throw new NotSent('price_changed');
 
   const ctx = guestCtx({ deps, directory, log }, tx);
   // H-1: at a free table the order opens the seating
@@ -134,6 +155,7 @@ export function submitGuestRound({ deps, directory, log }: SubmitDeps, tx: Write
   // before the folds of this transaction run, or they would take the visit for others who still choose (V-4)
   if (visit.seating_id === null) seatVisit(db, visit.visit_id, seat);
   tx.append(events);
+  tx.append(closeNotSent(ctx, visit.visit_id));
   tx.append(guestOrderDrafts(ctx, config, { order_id, table_id: seat.primary_table_id, seating_id: seat.seating_id, lines: send.lines }));
   carts.writeSent(db, visit.visit_id, time.now_ms);
   const result: SentResult = { state: 'sent', order_id };

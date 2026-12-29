@@ -44,7 +44,10 @@ export class PendingSends {
       clock: Clock;
       carts: GuestCarts;
       submit(send: GuestSend): SentResult;
-      nameOf(line: CartLine): string;
+      /** the round this send has made, if it has */
+      sentBefore(send: GuestSend): SentResult | null;
+      /** V-9a: the visits as the staff's commands have left them; may end this one */
+      repair(): void;
       /** §6.3: tells the staff that these lines did not go */
       tellStaff(send: GuestSend): void;
       changed(visit_id: string): void;
@@ -52,10 +55,10 @@ export class PendingSends {
     },
   ) {}
 
-  of(visit_id: string): (Extract<SendAnswer, { state: 'pending' }> & { lines: readonly CartLine[] }) | null {
+  of(visit_id: string): (Extract<SendAnswer, { state: 'pending' }> & { lines: readonly CartLine[]; names: ReadonlyMap<string, string> }) | null {
     const w = this.waiting.get(visit_id);
     if (w === undefined) return null;
-    return { state: 'pending', send_id: w.send.send_id, member_id: w.send.member_id, remaining_ms: Math.max(0, w.ends_at - this.o.clock.branchNow()), lines: w.send.lines };
+    return { state: 'pending', send_id: w.send.send_id, member_id: w.send.member_id, remaining_ms: Math.max(0, w.ends_at - this.o.clock.branchNow()), lines: w.send.lines, names: w.send.names };
   }
 
   /** What became of an earlier send; the same id with other contents → 400. */
@@ -82,30 +85,45 @@ export class PendingSends {
     this.waiting.set(visit_id, { send: { ...send, lines }, ends_at: this.o.clock.branchNow() + UNDO_MS, timer });
   }
 
-  undo(visit_id: string, send_id: string): boolean {
+  /** `sent` = too late; `not_sent`, `unknown` = nothing went by this id. */
+  undo(visit_id: string, send_id: string): 'undone' | 'sent' | 'not_sent' | 'unknown' {
     const w = this.waiting.get(visit_id);
-    if (w === undefined || w.send.send_id !== send_id) return this.outcomes.get(visit_id)?.get(send_id)?.answer.state === 'undone';
+    if (w === undefined || w.send.send_id !== send_id) return this.outcomes.get(visit_id)?.get(send_id)?.answer.state ?? 'unknown';
     this.take(w);
     this.o.carts.release(visit_id);
     this.keep(w, { state: 'undone' });
     this.o.changed(visit_id);
-    return true;
+    return 'undone';
   }
 
   /** The five seconds are over: the order goes, or its lines come back. Never throws. */
   letGo(visit_id: string): void {
+    try {
+      this.o.repair();
+    } catch (err) {
+      this.o.log.error({ err, visit_id }, 'guest door: the visits could not be repaired');
+    }
     const w = this.waiting.get(visit_id);
     if (w === undefined) return;
     this.take(w);
-    try {
-      const sent = this.o.submit(w.send);
+    const went = (sent: SentResult): void => {
       this.o.carts.sent(visit_id);
       this.keep(w, sent);
+    };
+    try {
+      went(this.o.submit(w.send));
     } catch (err) {
+      // the writer runs its hooks after the commit: what broke there does not undo the order
+      const saved = err instanceof NotSent ? null : this.saved(w.send);
+      if (saved !== null) {
+        this.o.log.error({ err, visit_id }, 'guest door: something failed after an order was saved');
+        went(saved);
+        return this.o.changed(visit_id);
+      }
       if (!(err instanceof NotSent)) this.o.log.error({ err, visit_id }, 'guest door: an order did not go');
       const reason = err instanceof NotSent ? err.reason : 'failed';
       const refused = err instanceof NotSent ? err.refused : new Map();
-      this.notSent(w, reason, w.send.lines.filter((l) => refused.has(l.line_id)).map((l) => this.o.nameOf(l)));
+      this.notSent(w, reason, w.send.lines.filter((l) => refused.has(l.line_id)).map((l) => w.send.names.get(l.line_id) ?? ''));
     }
     this.o.changed(visit_id);
   }
@@ -130,6 +148,14 @@ export class PendingSends {
   stop(): void {
     for (const w of this.waiting.values()) clearTimeout(w.timer);
     this.waiting.clear();
+  }
+
+  private saved(send: GuestSend): SentResult | null {
+    try {
+      return this.o.sentBefore(send);
+    } catch {
+      return null;
+    }
   }
 
   private take(w: Waiting): void {
