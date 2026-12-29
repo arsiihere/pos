@@ -86,6 +86,20 @@ it('[P-33, P7-11] the reason of a lowered and of an undone delivery goes up with
   expect(sent[0]!.lines.map((l) => [l.kind, l.note])).toEqual([['delivery', null], ['amount_changed', 'sour milk'], ['undone', 'never came']]);
 });
 
+it('[P-33, P7-30] "already paid" given to a delivery without a supplier goes up with its reason, also when its amount comes later', async () => {
+  const receive = (price?: string) => send('receive-goods', 'ReceiveGoods', { lines: [{ stock_item_id: SX.beef, unit_name: 'kg', qty_num: 1, confirm_large: true, ...(price === undefined ? {} : { price_total_minor: price, confirm_large_price: true }) }] }, kit.storeKeeper);
+  const last = () => db().prepare('SELECT receipt_event_id FROM supplier_bills ORDER BY seq DESC LIMIT 1').pluck().get() as string;
+  const give = (receipt_event_id: string, note: string) => send('change-delivery-supplier', 'ChangeDeliverySupplier', { receipt_event_id, supplier_id: 'A', settle: 'petty_cash', note });
+  await receive('600');
+  await give(last(), 'paid that day 0300 1234567');
+  await receive();
+  const id = last();
+  await give(id, 'bill comes later');
+  await send('price-receipt', 'PriceReceipt', { event_id: id, seen_price_event_id: null, lines: [{ line_no: 1, price_total_minor: '900', confirm_large_price: true }] }, kit.storeKeeper);
+  await push();
+  expect(sent[0]!.lines.map((l) => [l.kind, l.amount_minor, l.note])).toEqual([['delivery', 600, 'paid that day'], ['delivery', null, 'bill comes later'], ['amount_written', 900, 'bill comes later']]);
+});
+
 it('[T-14] a refused batch, a lost answer and an old cloud: the same lines again; a reset starts them again', async () => {
   await send('add-supplier-bill', 'AddSupplierBill', { supplier_id: 'A', date: kit.business_date, amount_minor: 500, what: 'Gas' });
   for (const how of ['refuse', 'lost', 'old cloud', 'take'] as const) {

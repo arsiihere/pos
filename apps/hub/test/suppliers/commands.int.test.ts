@@ -200,6 +200,20 @@ describe('corrections of a delivery (P-10, P-16)', () => {
     expect((await statement('B')).rows.at(-1)).toMatchObject({ kind: 'undone', note: 'never came' });
   });
 
+  it('[P-17, KR-30, P7-30] the reason of a delivery that gets its supplier, and of one that comes from another, stands on its line', async () => {
+    await good(goods(800));
+    const receipt_event_id = db().prepare('SELECT receipt_event_id FROM supplier_bills').pluck().get() as string;
+    const change = (supplier_id: string, note: string, more = {}) => send('change-delivery-supplier', 'ChangeDeliverySupplier', { receipt_event_id, supplier_id, note, ...more });
+    await good(change('A', 'came with the milk', { settle: 'later' }));
+    expect((await statement('A')).rows).toMatchObject([{ kind: 'delivery', note: 'came with the milk' }]);
+    await good(change('B', 'it was theirs'));
+    await good(change('A', 'no, it was his'));
+    expect((await statement('A')).rows.map((r) => [r.kind, r.note])).toEqual([['delivery', 'came with the milk'], ['moved_out', 'it was theirs'], ['moved_in', 'no, it was his']]);
+    expect((await statement('B')).rows.map((r) => [r.kind, r.note])).toEqual([['moved_in', 'it was theirs'], ['moved_out', 'no, it was his']]);
+    await good(goods(500, { supplier_id: 'B', settle: 'later' }));
+    expect((await statement('B')).rows.at(-1)).toMatchObject({ kind: 'delivery', note: null });
+  });
+
   it('[P-16] a bill is reduced by at most itself; undone, it takes the reduction with it', async () => {
     const { bill_id } = await good(goods(22_000, { supplier_id: 'A', settle: 'later' }));
     const reduce = (amount_minor: number, more = {}) => send('reduce-supplier-bill', 'ReduceSupplierBill', { bill_id, amount_minor, reason: 'sent_back', date: kit.business_date, note: '2 kg bad', ...more });
