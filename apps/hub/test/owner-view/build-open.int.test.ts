@@ -145,8 +145,8 @@ describe('[07 §3.5] live to verify', () => {
   });
 });
 
-describe('[07 T5] build statement pins (§7.1): closed 12, open 21', () => {
-  it('closed 12; open 21 with the pricing cache warmed; BEGIN / COMMIT not counted', async () => {
+describe('[07 T5] build statement pins (§7.1): closed 13, open 22 (⚠️ 15 v0.3 O-37: + the purchases)', () => {
+  it('closed 13; open 22 with the pricing cache warmed; BEGIN / COMMIT not counted', async () => {
     openShift(hub);
     const day = sessionId(hub);
     sale(hub, 'B1', 60_000);
@@ -156,13 +156,13 @@ describe('[07 T5] build statement pins (§7.1): closed 12, open 21', () => {
     await run(); // warms the pricing cache
     const counter = statementCounter(hub.deps.ownerReadDb);
     await run();
-    expect(counter.count).toBe(21);
+    expect(counter.count).toBe(22);
 
     for (const o of hub.deps.db.prepare("SELECT order_id FROM orders WHERE billed_at IS NULL AND cancelled_at IS NULL").pluck().all() as string[]) put(hub, [{ stream_type: 'order', stream_id: o, event_type: 'OrderCancelled', payload: { order_id: o } }], STAFF.manager);
     closeShift(hub);
     await closeDay(hub);
     counter.reset();
     await run();
-    expect(counter.count).toBe(12);
+    expect(counter.count).toBe(13);
   });
 });
