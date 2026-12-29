@@ -5,6 +5,7 @@ import type { FastifyInstance, FastifyRequest, onRequestHookHandler, preHandlerH
 import type pg from 'pg';
 import { branchByApiKeyHash, ownerGuardRow, registrationCodeByHash } from '../db/credential-lookup.js';
 import type { TenantContext } from '../db/tenant-scoped-repository.js';
+import type { RelayMailbox, RelayPhone } from '../modules/rider-relay/mailbox.js';
 
 export const TENANT_SCOPE_ALLOWLIST = [
   'POST /v1/auth/login',
@@ -14,7 +15,7 @@ export const TENANT_SCOPE_ALLOWLIST = [
   'GET /owner/*',
 ] as const;
 
-export type TenantScope = 'jwt' | 'branch-key' | 'registration-code' | 'none';
+export type TenantScope = 'jwt' | 'branch-key' | 'registration-code' | 'relay-token' | 'none';
 
 declare module 'fastify' {
   interface FastifyContextConfig {
@@ -25,10 +26,11 @@ declare module 'fastify' {
   }
   interface FastifyRequest {
     tenant?: TenantContext;
+    relayPhone?: RelayPhone; // 12r RL-4: set by the relay-token guard
   }
 }
 
-const SCOPES = new Set<TenantScope>(['jwt', 'branch-key', 'registration-code', 'none']);
+const SCOPES = new Set<TenantScope>(['jwt', 'branch-key', 'registration-code', 'relay-token', 'none']);
 
 export interface ListedTenantScope {
   method: string;
@@ -44,7 +46,7 @@ export function listTenantScopes(app: FastifyInstance): ListedTenantScope[] {
 
 export function registerTenantScope(
   app: FastifyInstance,
-  deps: { pool: pg.Pool; testHooks?: { guardRead?(): Promise<void> } },
+  deps: { pool: pg.Pool; relay: RelayMailbox; testHooks?: { guardRead?(): Promise<void> } },
 ): void {
   const problems: string[] = [];
   const routes: ListedTenantScope[] = [];
@@ -87,6 +89,14 @@ export function registerTenantScope(
       } finally {
         client.release();
       }
+    },
+    // 12r RL-4: a rider phone's own relay token, checked against the list the hub sent; memory, no statement.
+    'relay-token': async (request) => {
+      const token = bearer(request.headers.authorization);
+      const phone = token === undefined ? null : deps.relay.phoneByTokenHash(sha256hex(token));
+      if (phone === null) throw new DomainError('RELAY_TOKEN_INVALID');
+      setTenant(request, phone.tenantId, [phone.branchId]);
+      request.relayPhone = phone;
     },
   };
 

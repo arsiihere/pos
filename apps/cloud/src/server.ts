@@ -25,6 +25,8 @@ import { registerOwnerDaysIngest } from './modules/owner-view/ingest.js';
 import { registerOwnerViewReads } from './modules/owner-view/reads.js';
 import { registerOwnerSyncReset } from './modules/owner-view/reset.js';
 import { registerRecipeRoutes } from './modules/recipes/routes.js';
+import { RelayMailbox } from './modules/rider-relay/mailbox.js';
+import { registerRiderRelayRoutes } from './modules/rider-relay/routes.js';
 import { registerRestaurantRoutes } from './modules/restaurant/routes.js';
 import { registerStaffRolesRoutes } from './modules/staff-roles/routes.js';
 import { registerTenantScope } from './plugins/tenant-scope.js';
@@ -105,7 +107,8 @@ export function buildCloudServer(deps: CloudDeps): FastifyInstance {
   registerErrorHandler(app);
   registerJwt(app, deps.env.JWT_SECRET, deps.clock);
   registerOwnerCredentials(app, deps.pool);
-  registerTenantScope(app, { pool: deps.pool, ...(deps.testHooks !== undefined ? { testHooks: deps.testHooks } : {}) });
+  const relay = new RelayMailbox(deps.clock); // 12r RL-5: this process's memory only
+  registerTenantScope(app, { pool: deps.pool, relay, ...(deps.testHooks !== undefined ? { testHooks: deps.testHooks } : {}) });
   registerHubRegistrationRoutes(app, deps);
   registerOwnerAuthRoutes(app, deps);
   registerHealthRoutes(app, deps);
@@ -123,6 +126,7 @@ export function buildCloudServer(deps: CloudDeps): FastifyInstance {
   registerOwnerDaysIngest(app, deps); // 07 §6.2, §7.3: its own plugin scope
   registerOwnerSyncReset(app, deps); // 07 §6.2: the default scope (C-14)
   registerOwnerViewReads(app, deps); // 07 §6.3: owner reads (JWT)
+  registerRiderRelayRoutes(app, { relay }); // 12r §6.12
   // §7.1, S21: the built owner pages, static and without tenant scope.
   registerClientDist(app, { prefix: '/owner/', dir: CLIENT_DIST_DIR, routeConfig: { tenantScope: 'none' } });
   return app;
