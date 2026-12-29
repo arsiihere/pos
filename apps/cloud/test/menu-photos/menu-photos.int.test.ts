@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { MENU_PHOTO_MAX_BYTES } from '@pos/events';
+import { MENU_PHOTO_MAX_BYTES, type SnapshotTableQr } from '@pos/events';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { buildSnapshot, type SnapshotHeader } from '../../src/modules/config-sync/builder';
 import { owner, restaurantFixture, seedMenu, type RestaurantFixture } from '../helpers/restaurant';
@@ -25,7 +25,7 @@ describe('02q §5.4 (B-17): the photo of a dish', () => {
   const media = async (f: RestaurantFixture) => {
     const client = await cloud.pool.connect();
     try {
-      return (await buildSnapshot(client, Object.freeze({ tenantId: f.tenantId, branchIds: Object.freeze([...f.branches]) }), f.branches[0]!, HEADER)).table_qr?.media;
+      return ((await buildSnapshot(client, Object.freeze({ tenantId: f.tenantId, branchIds: Object.freeze([...f.branches]) }), f.branches[0]!, HEADER)).table_qr as SnapshotTableQr | undefined)?.media;
     } finally {
       client.release();
     }
