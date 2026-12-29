@@ -76,6 +76,8 @@ export type OwnerRoute =
   | { name: 'delivery_prices' }
   // ⚠️ 16 v0.2 K-8: Menu → Stock shortage (per branch)
   | { name: 'stock_shortage' }
+  // ⚠️ 15 v0.4 O-47: Menu → Money in stock (per branch)
+  | { name: 'stock_money' }
   // ⚠️ 14 v0.3 P-33: Restaurant → Suppliers (per branch)
   | { name: 'suppliers' }
   | { name: 'suppliers_lowered' }
@@ -100,6 +102,7 @@ const FIXED: Record<string, OwnerRoute> = {
   '/meal-people': { name: 'meal_people' },
   '/delivery-prices': { name: 'delivery_prices' },
   '/stock-shortage': { name: 'stock_shortage' },
+  '/stock-money': { name: 'stock_money' },
   '/suppliers': { name: 'suppliers' },
   '/suppliers/lowered': { name: 'suppliers_lowered' },
   '/delivery': { name: 'delivery' },
