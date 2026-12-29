@@ -1191,6 +1191,8 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'po.recv.left': '{qty} باقی، {day} آئے گا۔',
   'po.recv.left_of': '{name}: {qty} میں سے {left} باقی',
   'po.recv.left_close': '{qty} باقی، نہیں آئے گا۔',
+  'po.recv.gone': '{qty}: نہیں آیا، {day} آئے گا۔', // Urdu to confirm
+  'po.recv.gone_close': '{qty} نہیں آئے گا۔', // Urdu to confirm
   'po.recv.tomorrow': 'کل',
   'po.recv.today': 'آج',
   'po.recv.next_day': 'کل',
@@ -1217,6 +1219,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'po.recv.yours': 'آپ کا ابھی محفوظ نہیں ہوا۔ جو لکھا تھا وہ یہیں ہے، دیکھ لیں۔',
   'po.recv.when': '{qty} میں سے {left} باقی۔ کب آئے گا؟',
   'po.recv.when_many': '{list} باقی ہیں۔ کب آئیں گے؟',
+  'po.recv.when_none': '{name} نہیں آیا۔ کب آئے گا؟', // Urdu to confirm
   'po.recv.over': '{name}: آرڈر سے زیادہ آیا۔ سارا محفوظ ہو گا۔',
   'po.bad.title': 'کچھ خراب ہے',
   'po.bad.came': 'آیا',

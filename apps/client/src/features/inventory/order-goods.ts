@@ -121,6 +121,7 @@ export const goodStock = (l: Line, item: BillItem | undefined): number | null =>
 export const chargedStock = (l: Line, item: BillItem): number | null => (l.bad?.charged === true ? stock(goodOf({ ...l, bad: undefined }), item, l.unit) : goodStock(l, item));
 
 export interface Left {
+  stock_item_id: string;
   name: string;
   stock_unit: Unit;
   /** of how much */
@@ -158,7 +159,7 @@ export function leftOf(f: ReceiveForm, items: readonly FormItem[]): { orders: Ar
       // goods open a closed line again (R24); one that nobody touched stays closed
       if (!takesGoods(l.closed_reason) || (l.closed_reason !== null && qty === 0) || arrivedEnough(l.qty, arrived)) return [];
       const was = left.get(l.stock_item_id);
-      left.set(l.stock_item_id, { name: l.name, stock_unit: l.stock_unit, of: (was?.of ?? 0) + l.qty, qty: (was?.qty ?? 0) + l.qty - arrived });
+      left.set(l.stock_item_id, { stock_item_id: l.stock_item_id, name: l.name, stock_unit: l.stock_unit, of: (was?.of ?? 0) + l.qty, qty: (was?.qty ?? 0) + l.qty - arrived });
       return [l.order_line_id];
     });
     return line_ids.length === 0 ? [] : [{ order, line_ids }];

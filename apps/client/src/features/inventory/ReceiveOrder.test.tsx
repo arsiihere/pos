@@ -121,6 +121,31 @@ describe('15 O-18a: the receiver writes the weight', () => {
     await press('Save, bill later');
     expect(sent(hub)[0]!['lines']).toEqual([{ stock_item_id: 'CH', unit_name: 'kg', qty_num: 12, qty_den: 1 }]);
   });
+  it('[QA P8B-04] "Did not come" does not tell what was ordered: not in the rest, not when it is changed, not after "It came"', async () => {
+    const hub = hubOf();
+    await render(hub.api, { open: [TWO] });
+    await itCame();
+    await tap($('[data-item="ON"] [data-absent]'));
+    const all = () => plain($('.og-recv')!.textContent) + [...document.querySelectorAll('.dlg')].map((x) => plain(x.textContent)).join(' ');
+    expect(plain($('[data-rest] b')!.textContent)).toBe('Onion: did not come, comes tomorrow.');
+    expect(all()).not.toMatch(/10/);
+    await tap($('[data-rest] button'));
+    expect(all()).toContain('Onion');
+    expect(all()).not.toMatch(/10 ?kg/);
+    await tap(document.querySelector('[name="rest"][value="close"]'));
+    await tap($('[data-rest-done]'));
+    expect(plain($('[data-rest] b')!.textContent)).toBe('Onion will not come.');
+    await write('qty.0', '11');
+    expect(plain($('[data-rest] b')!.textContent)).toBe('Chicken 1 kg, Onion left, will not come.');
+    await tap($('[data-item="ON"] [data-came-after]'));
+    expect(plain($('[data-item="ON"]')!.textContent)).not.toMatch(/10/);
+  });
+  it('the branch fills the weights in: then the rest of what did not come has its weight', async () => {
+    await render(hubOf().api, { open: [TWO], filled: true });
+    await itCame();
+    await tap($('[data-item="ON"] [data-absent]'));
+    expect(plain($('[data-rest] b')!.textContent)).toBe('Onion: 10 kg left, comes tomorrow.');
+  });
   it('an order of 22 items: the two without a row are named without a weight; saved, the order stays with today', async () => {
     const all = Array.from({ length: 22 }, (_, i) => ({ id: `X${i}`, name: `Item ${i + 1}.` }));
     const big = mine(41, { lines: all.map((x) => line(41, x.id, x.name, 37, null)) });
@@ -242,6 +267,7 @@ describe('15 O-19, O-24: the bill and the rest', () => {
     await write('qty.0', '11');
     expect(plain($('[data-rest]')!.textContent)).toMatch(/1 kg.*tomorrow/);
     await tap($('[data-rest] button'));
+    expect(said()).toContain('1 kg of 12 kg is left. When does it come?');
     await tap($('.dlg input[name="rest"][value="close"]'));
     await tap($('.dlg input[name="rest_why"][value="elsewhere"]'));
     await tap($('[data-rest-done]'));

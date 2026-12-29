@@ -106,6 +106,10 @@ export function ReceiveOrder({ goods, items: plain, bad, day, filled, busy, runn
   const mine = goods.lines.flatMap((l, i) => (of(l.stock_item_id) === undefined || item(l.stock_item_id) === undefined ? [] : [{ l, i, o: of(l.stock_item_id)!, item: item(l.stock_item_id)! }]));
   const said = mine.some(({ l }) => l.seen === true || l.absent === true);
   const left = leftOf(goods, items);
+  /** O-18a: nothing was weighed of what did not come, so what was ordered of it is not told (QA P8B-04) */
+  const untold = (id: string) => !filled && goods.lines.some((l) => l.stock_item_id === id && l.absent === true);
+  const told = (left?.items ?? []).filter((x) => !untold(x.stock_item_id));
+  const leftList = joined((left?.items ?? []).map((x) => (untold(x.stock_item_id) ? named(x.name) : `${named(x.name)} ${amount(x.qty, x.stock_unit)}`)));
   const extra = goods.lines.some((l) => l.stock_item_id !== '' && of(l.stock_item_id) === undefined);
   /** nothing that came goes into the stock: the order itself is what is left to settle (O-26) */
   const nothing = mine.length > 0 && !extra && mine.every(({ l }) => isOut(l));
@@ -175,9 +179,9 @@ export function ReceiveOrder({ goods, items: plain, bad, day, filled, busy, runn
             left.items.length > 0 && (
               <div className="kh-note og-rest" role="status" data-rest="">
                 <b>
-                  {left.items.length === 1 && ordered.length > 1 && `${named(left.items[0]!.name)}: `}
-                  {po(goods.rest !== undefined && 'close' in goods.rest ? 'recv.left_close' : 'recv.left', {
-                    qty: left.items.length === 1 ? amount(left.items[0]!.qty, left.items[0]!.stock_unit) : joined(left.items.map((x) => `${named(x.name)} ${amount(x.qty, x.stock_unit)}`)),
+                  {left.items.length === 1 && told.length === 1 && ordered.length > 1 && `${named(left.items[0]!.name)}: `}
+                  {po(`recv.${told.length === 0 ? 'gone' : 'left'}${goods.rest !== undefined && 'close' in goods.rest ? '_close' : ''}`, {
+                    qty: left.items.length === 1 && told.length === 1 ? amount(left.items[0]!.qty, left.items[0]!.stock_unit) : leftList,
                     day: goods.rest !== undefined && 'due_date' in goods.rest ? dayWord(goods.rest.due_date, today) : dayWord(restDay(left.orders[0]!.order, today), today),
                   })}
                 </b>
@@ -247,7 +251,7 @@ export function ReceiveOrder({ goods, items: plain, bad, day, filled, busy, runn
       )}
       {resting && left !== null && left.items.length > 0 && (
         <RestDialog
-          title={left.items.length === 1 ? po('recv.when', { left: amount(left.items[0]!.qty, left.items[0]!.stock_unit), of: amount(left.items[0]!.of, left.items[0]!.stock_unit) }) : po('recv.when_many', { list: joined(left.items.map((x) => `${named(x.name)} ${amount(x.qty, x.stock_unit)}`)) })}
+          title={left.items.length === 1 ? (told.length === 0 ? po('recv.when_none', { name: leftList }) : po('recv.when', { left: amount(left.items[0]!.qty, left.items[0]!.stock_unit), qty: amount(left.items[0]!.of, left.items[0]!.stock_unit) })) : po('recv.when_many', { list: leftList })}
           has={goods.rest ?? { due_date: restDay(left.orders[0]!.order, today) }}
           today={today}
           onClose={() => setResting(false)}
