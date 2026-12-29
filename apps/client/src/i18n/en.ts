@@ -2623,6 +2623,8 @@ export const en = {
   'delivery.settings.default_charge_help': 'Charged when no rule below fits the order. 0 = free.',
   'delivery.settings.float_max': 'Most change a rider takes (Rs)',
   'delivery.settings.float_max_help': 'The change given to a rider for a trip cannot be more than this.',
+  'delivery.settings.door_card': 'Card at the door', // ⚠️ 12r v0.10 DP-1
+  'delivery.settings.door_card_help': 'The rider can take a card payment at the door, and the card price prints on the rider slip and the delivery bill.',
   'delivery.item.title': 'Charge on the bill',
   'delivery.item.help': 'The name the delivery charge has on bills and receipts, and its tax class. The same for every branch. Delivery cannot be turned on until this is saved.',
   'delivery.item.default_name': 'Delivery charge',

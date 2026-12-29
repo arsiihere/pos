@@ -36,6 +36,7 @@ const TAX_CLASSES = [
 ];
 
 interface Setup {
+  settings?: object;
   rules?: unknown[];
   item?: unknown;
   onPut?: (call: Call) => Response | undefined;
@@ -55,7 +56,7 @@ async function render(o: Setup = {}) {
       if (call.url.endsWith('/delivery-charge-rules')) return ok({ branch_id: BR, rules: (body['rules'] as unknown[]).map((r, i) => ({ rule_id: `R${i}`, ...(r as object) })) });
       if (call.url.endsWith('/delivery/charge-item')) return ok({ charge_item: { item_id: 'IT1', category_id: 'delivery_charge', ...body } });
     }
-    if (call.url.endsWith(`/branches/${BR}/delivery-settings`)) return ok({ settings: SETTINGS });
+    if (call.url.endsWith(`/branches/${BR}/delivery-settings`)) return ok({ settings: { ...SETTINGS, ...o.settings } });
     if (call.url.endsWith(`/branches/${BR}/delivery-areas`)) return ok({ branch_id: BR, areas: AREAS });
     if (call.url.endsWith(`/branches/${BR}/delivery-charge-rules`)) return ok({ branch_id: BR, rules: o.rules ?? [] });
     if (call.url.endsWith('/delivery/charge-item')) return ok({ charge_item: o.item ?? null });
@@ -105,8 +106,29 @@ describe('[12 v1.4 §11 2b] owner app — Restaurant → Delivery', () => {
     expect(field(part('settings'), 'default_charge').closest('.pos-field')!.classList.contains('pos-field--error')).toBe(true);
     setValue(field(part('settings'), 'default_charge'), '150');
     await click(save('settings'));
-    expect(puts(calls)).toEqual([[`/branches/${BR}/delivery-settings`, { enabled: true, default_charge_minor: 15_000, float_max_minor: 200_000 }]]);
+    expect(puts(calls)).toEqual([[`/branches/${BR}/delivery-settings`, { enabled: true, default_charge_minor: 15_000, float_max_minor: 200_000, door_card_enabled: false }]]); // ⚠️ 12r DP-1: + the card switch
     expect(save('settings').disabled).toBe(true);
+  });
+
+  // ⚠️ 12r v0.10 DP-1 (01a v2.25 S-1): one switch with one sentence, in the Settings part
+  it.each(['en', 'ur'] as const)('[12r DP-1] card at the door (%s): a switch with its sentence; off when the cloud does not say; saved both ways', async (lang) => {
+    setLanguage(lang);
+    const calls = await render();
+    const card = () => part('settings').querySelector<HTMLButtonElement>(`[role="switch"][aria-label="${t('delivery.settings.door_card')}"]`)!;
+    expect(card().getAttribute('aria-checked')).toBe('false');
+    expect(part('settings').textContent).toContain(t('delivery.settings.door_card_help'));
+    await click(card());
+    expect(save('settings').disabled).toBe(false);
+    await click(save('settings'));
+    expect(save('settings').disabled).toBe(true);
+    await click(card());
+    await click(save('settings'));
+    expect(puts(calls).map(([, body]) => (body as { door_card_enabled: boolean }).door_card_enabled)).toEqual([true, false]);
+  });
+
+  it('[12r DP-1] a stored "on" shows on', async () => {
+    await render({ settings: { door_card_enabled: true } });
+    expect([...part('settings').querySelectorAll('[role="switch"]')].map((s) => s.getAttribute('aria-checked'))).toEqual(['false', 'true']);
   });
 
   it('turning delivery on before the charge item is saved shows the cloud refusal', async () => {

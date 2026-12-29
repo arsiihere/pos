@@ -1557,6 +1557,8 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'delivery.settings.default_charge_help': 'جب نیچے کوئی رول آرڈر پر فٹ نہ ہو تو یہ چارج لگتا ہے۔ 0 = مفت۔',
   'delivery.settings.float_max': 'رائیڈر زیادہ سے زیادہ کتنا کھلا لے جائے (روپے)',
   'delivery.settings.float_max_help': 'ایک ٹرپ کے لیے رائیڈر کو دیا گیا کھلا اس سے زیادہ نہیں ہو سکتا۔',
+  'delivery.settings.door_card': 'دروازے پر کارڈ', // ⚠️ 12r v0.10 DP-1
+  'delivery.settings.door_card_help': 'رائیڈر دروازے پر کارڈ سے پیمنٹ لے سکتا ہے، اور کارڈ کی قیمت رائیڈر سلپ اور ڈیلیوری بل پر چھپتی ہے۔',
   'delivery.item.title': 'بل پر چارج',
   'delivery.item.help': 'بل اور رسید پر ڈیلیوری چارج کا نام، اور اس کی ٹیکس کلاس۔ ہر برانچ کے لیے ایک۔ اسے محفوظ کیے بغیر ڈیلیوری آن نہیں ہو سکتی۔',
   'delivery.item.default_name': 'ڈیلیوری چارج',

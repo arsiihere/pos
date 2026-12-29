@@ -42,6 +42,7 @@ interface Draft {
   enabled: boolean;
   default_charge: string;
   float_max: string;
+  door_card: boolean;
   item_name: string;
   item_tax_class: string;
   areas: AreaDraft[];
@@ -79,12 +80,12 @@ function optionalRupees(text: string): { ok: true; value: number | null } | { ok
   return parseRupees(text);
 }
 
-function parseSettings(d: Draft): Parsed<{ enabled: boolean; default_charge_minor: number; float_max_minor: number }> {
+function parseSettings(d: Draft): Parsed<{ enabled: boolean; default_charge_minor: number; float_max_minor: number; door_card_enabled: boolean }> {
   const charge = parseRupees(d.default_charge);
   if (!charge.ok) return { ok: false, field: 'default_charge' };
   const float = parseRupees(d.float_max);
   if (!float.ok) return { ok: false, field: 'float_max' };
-  return { ok: true, value: { enabled: d.enabled, default_charge_minor: charge.value, float_max_minor: float.value } };
+  return { ok: true, value: { enabled: d.enabled, default_charge_minor: charge.value, float_max_minor: float.value, door_card_enabled: d.door_card } };
 }
 
 function parseAreas(d: Draft): Parsed<Array<{ area_id?: string; name: string; travel_ms: number; min_order_minor: number | null; is_active: boolean; aliases: string[] }>> {
@@ -141,6 +142,7 @@ async function read(api: CloudAdmin, branchId: string): Promise<{ ok: true; valu
         enabled: s.enabled,
         default_charge: formatRupees(s.default_charge_minor),
         float_max: formatRupees(s.float_max_minor),
+        door_card: s.door_card_enabled ?? false,
         item_name: ci?.name ?? t('delivery.item.default_name'),
         item_tax_class: ci?.tax_class_id ?? '',
         areas: areas.data.areas.map(areaDraft),
@@ -190,7 +192,7 @@ export function DeliveryView({ api, branchId, branchIds, onBranch }: { api: Clou
     loaded === null || draft === null
       ? { settings: false, item: false, areas: false, rules: false }
       : {
-          settings: draft.enabled !== loaded.stored.enabled || draft.default_charge !== loaded.stored.default_charge || draft.float_max !== loaded.stored.float_max,
+          settings: draft.enabled !== loaded.stored.enabled || draft.default_charge !== loaded.stored.default_charge || draft.float_max !== loaded.stored.float_max || draft.door_card !== loaded.stored.door_card,
           item: draft.item_name !== loaded.stored.item_name || draft.item_tax_class !== loaded.stored.item_tax_class,
           areas: !same(draft.areas, loaded.stored.areas),
           rules: !same(draft.rules, loaded.stored.rules),
@@ -251,7 +253,7 @@ export function DeliveryView({ api, branchId, branchIds, onBranch }: { api: Clou
       }
       const r = await api.putDeliverySettings(branchId, p.value);
       result = r.ok ? { ok: true } : { ok: false, text: errorText(r.error) ?? t('errors.UNKNOWN') };
-      stored = { enabled: draft.enabled, default_charge: draft.default_charge, float_max: draft.float_max };
+      stored = { enabled: draft.enabled, default_charge: draft.default_charge, float_max: draft.float_max, door_card: draft.door_card };
     } else if (part === 'item') {
       if (draft.item_name.trim() === '' || draft.item_name.trim().length > 60) {
         setBusy(null);
@@ -341,6 +343,9 @@ export function DeliveryView({ api, branchId, branchIds, onBranch }: { api: Clou
           <input className="pos-input pos-input--mono" name="float_max" inputMode="decimal" dir="ltr" value={draft.float_max} onChange={(e) => set({ float_max: e.target.value })} />
           <span className="pos-field__help">{t('delivery.settings.float_max_help')}</span>
         </label>
+        {/* ⚠️ 12r v0.10 DP-1 (01a v2.25 S-1) */}
+        <Switch checked={draft.door_card} name={t('delivery.settings.door_card')} label={t('delivery.settings.door_card')} onChange={(on) => set({ door_card: on })} />
+        <span className="pos-field__help">{t('delivery.settings.door_card_help')}</span>
         {footer('settings')}
       </section>
 
