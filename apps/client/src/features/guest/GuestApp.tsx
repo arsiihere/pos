@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { GuestError, guestApi, type Availability, type CartOp, type Ended, type JoinInput, type Menu, type View, type ViewLine, type Why } from './api';
+import { GuestError, guestApi, wordOf, type Availability, type CartOp, type Ended, type JoinInput, type Menu, type View, type ViewLine, type Why } from './api';
+import { Going, money, Outcome, Rounds, SendPart } from './Order';
 import { store } from './store';
 import { openStream } from './stream';
 import { hasKey, translator, type Key, type Lang, type T } from './text';
 
-// 02q §8.1, plan task 17: scan, name, "Are you together?", one live cart, reconnect. Plain on purpose: photos, options
-// and the templates are plan tasks 18 – 20, sending is Phase 3.
+// 02q §8.1, plan tasks 17 and 19: scan, name, "Are you together?", one live cart, reconnect; Send is in Order.tsx. Plain
+// on purpose: photos, options, the templates and the status are plan tasks 18 and 20.
 
 const HERE_MS = 60_000;
 
@@ -19,13 +20,7 @@ type Screen =
 
 type Asking = Omit<JoinInput, 'new_token'>;
 
-const wordOf = (err: unknown): Key => {
-  if (!(err instanceof GuestError)) return 'unknown';
-  if (err.reason !== undefined && hasKey(err.reason)) return err.reason;
-  if (err.code === 'QR_CART_FULL') return 'cart_full';
-  return hasKey(err.code) ? err.code : 'unknown';
-};
-const endedWord = (e: Ended): Key => (e.reason === 'timeout' ? 'ended_timeout' : e.reason === 'not_together' ? 'ended_not_together' : e.reason === 'merged' ? 'ended_merged' : 'ended');
+const endedWord = (e: Ended): Key => (e.notice != null ? (e.notice.reason === 'bill_paid' ? 'not_sent_bill_paid' : 'ended_not_sent') : e.reason === 'timeout' ? 'ended_timeout' : e.reason === 'not_together' ? 'ended_not_together' : e.reason === 'merged' ? 'ended_merged' : 'ended');
 /** V-3: the code is used once; a reload or "back" must never join again */
 const codeOf = (path: string): string | null => /^\/q\/([^/]+)$/.exec(path)?.[1] ?? null;
 
@@ -291,9 +286,8 @@ function Table({ t, token, view, setView, over }: TableProps) {
   const count = view.cart.lines.reduce((sum, l) => sum + (l.quantity ?? 1), 0);
   const why = new Map(availability?.unavailable.map((u) => [u.item_id, u.why]));
 
-  return (
+  const table = (
     <>
-      {!live && <p className="gq__note" role="status">{t('reconnecting')}</p>}
       {hasKey(shownKey) && <p className="gq__note">{t(shownKey)}</p>}
       {availability?.day_open === false && <p className="gq__note">{t('closed')}</p>}
       {view.still_choosing && (
@@ -306,7 +300,11 @@ function Table({ t, token, view, setView, over }: TableProps) {
         {tab === 'menu' ? (
           menu === null ? <p role="status">{t('loading')}</p> : <MenuList t={t} menu={menu} why={why} can={canChoose} tap={tap} />
         ) : (
-          <Cart t={t} view={view} menu={menu} can={canChoose} busy={waiting > 0} tap={tap} />
+          <>
+            <Cart t={t} view={view} menu={menu} can={canChoose} busy={waiting > 0} tap={tap} />
+            {menu !== null && <SendPart t={t} token={token} view={view} menu={menu} live={live && waiting === 0} day_open={availability?.day_open !== false} stock={JSON.stringify(availability?.unavailable ?? [])} />}
+            <Rounds t={t} view={view} />
+          </>
         )}
       </main>
       <nav className="gq__tabs">
@@ -317,9 +315,15 @@ function Table({ t, token, view, setView, over }: TableProps) {
       </nav>
     </>
   );
+  return (
+    <>
+      {!live && <p className="gq__note" role="status">{t('reconnecting')}</p>}
+      <Outcome t={t} view={view} />
+      {view.pending === null ? table : <Going key={view.pending.send_id} t={t} token={token} view={view} pending={view.pending} />}
+    </>
+  );
 }
 
-const money = (minor: number, exponent: number): string => (minor / 10 ** exponent).toLocaleString('en-US', { maximumFractionDigits: exponent });
 const whyKey = (why: Why): Key => `why_${why}`;
 
 function MenuList({ t, menu, why, can, tap }: { t: T; menu: Menu; why: ReadonlyMap<string, Why>; can: boolean; tap: (op: CartOp) => Promise<void> }) {
@@ -430,7 +434,6 @@ function Cart({ t, view, menu, can, busy, tap }: { t: T; view: View; menu: Menu 
         </ul>
       </section>
       {view.cart.lines.length === 0 ? <p>{t('empty')}</p> : <ul>{view.cart.lines.map(line)}</ul>}
-      <p className="gq__soft">{t('cannot_send_yet')}</p>
     </>
   );
 }

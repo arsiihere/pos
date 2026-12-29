@@ -30,6 +30,20 @@
 .gq__count { display: flex; align-items: center; gap: 8px; }
 .gq .gq__count button { width: 44px; padding: 0; font-size: 22px; }
 .gq__count output { min-width: 34px; text-align: center; font-weight: 700; }
+/* Send (plan task 19) */
+.gq__note--good { background: #0f6b4f; color: #fff; }
+.gq__two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.gq__send, .gq__sheet { display: flex; flex-direction: column; gap: 14px; }
+.gq__totals p { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+.gq__totals--big b { font-size: 26px; }
+.gq__veil { position: fixed; inset: 0; z-index: 5; display: flex; align-items: flex-end; justify-content: center; background: rgb(0 0 0 / .66); }
+.gq__sheet { width: 100%; max-width: 560px; max-height: 92dvh; overflow-y: auto; box-sizing: border-box; background: #fff; padding: 20px 16px calc(20px + env(safe-area-inset-bottom)); }
+.gq__sheet:focus { outline: none; }
+.gq__going { background: var(--gq-red); color: #fff; justify-content: space-between; }
+.gq__going .gq__soft { color: inherit; }
+.gq__left { font-size: 120px; line-height: 1; font-weight: 800; }
+.gq .gq__going .gq__go { background: var(--gq-ink); border-color: var(--gq-ink); }
+.gq__round { padding: 8px 0; border-top: 1px solid var(--gq-line); }
 .gq__tabs { position: sticky; bottom: 0; display: grid; grid-template-columns: 1fr 1fr; background: var(--gq-ink); padding-bottom: env(safe-area-inset-bottom); }
 .gq .gq__tabs button { min-height: 58px; border: 0; border-radius: 0; background: var(--gq-ink); color: #fff; }
 .gq .gq__tabs button[aria-pressed='true'] { background: var(--gq-red); }

@@ -7,9 +7,11 @@ import { blocks } from './stream';
 
 // 02q §8.1 (plan task 17): scan, name, "Are you together?", the shared cart, a lost line, a reload.
 
-const line = (o: object = {}) => ({ line_id: 'L1', item_id: 'I1', deal_id: null, name: 'Naan', options: [], quantity: 2, wanted_g: null, price_minor: 8000, added_by: 'Sara', last_change: null, blocked: null, ...o });
-const view = (o: object = {}) => ({ version: 5, state: 'CHOOSING', shown: 'open', tables: ['7'], ask_party_size: false, still_choosing: false, me: { member_id: 'M1', name: 'Ali' }, members: [{ member_id: 'M1', name: 'Ali', here: true }, { member_id: 'M2', name: 'Sara', here: true }], cart: { lines: [line()] }, ...o });
+const line = (o: object = {}) => ({ line_id: 'L1', item_id: 'I1', deal_id: null, name: 'Naan', options: [], quantity: 2, wanted_g: null, chips: [], note: null, price_minor: 8000, added_by: 'Sara', last_change: null, blocked: null, ...o });
+const view = (o: object = {}) => ({ version: 5, state: 'CHOOSING', shown: 'open', tables: ['7'], ask_party_size: false, still_choosing: false, me: { member_id: 'M1', name: 'Ali' }, members: [{ member_id: 'M1', name: 'Ali', here: true }, { member_id: 'M2', name: 'Sara', here: true }], cart: { lines: [line()] }, pending: null, rounds: [], notice: null, ...o });
+const quote = (o: object = {}) => ({ quote_hash: 'H1', lines: [{ ...line(), left: null }], totals: [{ total_minor: 928000, modes: ['Cash'] }, { total_minor: 840000, modes: ['Card', 'Wallet'] }], choosing: [], promise_ms: null, ...o });
 const MENU = {
+  settings: { confirm_popup: true, default_serve: 'sync' },
   prices: { currency: 'PKR', exponent: 2, tax_extra: true, service_charge_bp: 0 },
   categories: [{ category_id: 'C1', name: 'Bread' }],
   items: [
@@ -20,7 +22,7 @@ const MENU = {
   deals: [],
 };
 const HEX = expect.stringMatching(/^[0-9a-f]{64}$/) as string;
-const refused = (status: number, code: string, reason?: string) => reply(status, { error: { code, message: code, details: reason === undefined ? {} : { reason } } });
+const refused = (status: number, code: string, reason?: string, more: object = {}) => reply(status, { error: { code, message: code, details: { ...(reason === undefined ? {} : { reason }), ...more } } });
 
 let dom: Mounted;
 let calls: Array<{ method: string; path: string; body: any; token: string | null }>; // eslint-disable-line @typescript-eslint/no-explicit-any -- test JSON
@@ -39,6 +41,9 @@ beforeEach(() => {
     'GET /menu': () => reply(200, { data: MENU }),
     'POST /here': () => new Response(null, { status: 204 }),
     'POST /cart': () => reply(200, { data: { cart: { version: 6, lines: [line({ quantity: 3 })] } } }),
+    'POST /quote': () => reply(200, { data: quote() }),
+    'POST /send': () => reply(200, { data: { state: 'pending' } }),
+    'POST /undo': () => reply(200, { data: { undone: true } }),
     'GET /stream': () => {
       let c!: ReadableStreamDefaultController<Uint8Array>;
       const body = new ReadableStream<Uint8Array>({ start: (x) => void (c = x) });
@@ -270,6 +275,167 @@ describe('02q §8.1: at the table', () => {
     await tap('اردو');
     expect([document.documentElement.dir, store.lang()]).toEqual(['rtl', 'ur']);
     expect(dom.text()).toContain('مینو');
+  });
+});
+
+describe('02q §3.4, plan task 19: Send', () => {
+  const sent = () => calls.filter((c) => c.path === '/send').map((c) => c.body);
+  const quotes = () => calls.filter((c) => c.path === '/quote').map((c) => c.body);
+  const inCart = async () => {
+    await seated();
+    await tap('Our order');
+    await flush(20);
+  };
+  const popup = async () => {
+    await inCart();
+    await tap('Send to kitchen');
+    await flush(20);
+  };
+  const disabled = (label: string) => (dom.button(label) as HTMLButtonElement).disabled;
+
+  it('the cart shows what this order costs per way of paying; the popup asks for the time too, and sends what it shows', async () => {
+    await inCart();
+    expect(dom.text()).toMatch(/Cash.*Rs 9,280.*Card, Wallet.*Rs 8,400/);
+    answers['POST /quote'] = () => reply(200, { data: quote({ choosing: ['Sara'], promise_ms: new Date(2026, 0, 1, 20, 39).getTime() }) });
+    await tap('Send to kitchen');
+    await flush(20);
+    expect(quotes()).toEqual([{}, { for: 'popup' }]);
+    expect(dom.text()).toMatch(/Send it for Table .?7.?\?/);
+    expect(dom.text()).toMatch(/Sara.? is still choosing/);
+    expect(dom.text()).toContain('Food around 8:39 PM');
+    expect(dom.text()).toContain('only the staff can remove an item');
+    await tap('Yes, send it');
+    expect(sent()).toEqual([{ send_id: expect.any(String), quote_hash: 'H1', serve: 'sync' }]);
+    expect(dom.container.querySelector('[role=dialog]')).toBeNull();
+    expect(dom.text(), 'a tap proves nothing').not.toContain('received');
+  });
+
+  it('"Drinks first" goes with it', async () => {
+    await inCart();
+    await tap('Drinks first');
+    await tap('Send to kitchen');
+    await flush(20);
+    await tap('Yes, send it');
+    expect(sent()[0].serve).toBe('immediate');
+  });
+
+  it('a lost answer: the phone says it does not know, and the same id goes again only when somebody presses', async () => {
+    await popup();
+    answers['POST /send'] = () => Promise.reject(new TypeError('network'));
+    await tap('Yes, send it');
+    expect(dom.text()).toContain('We do not know yet if it went');
+    expect(sent()).toHaveLength(1);
+    answers['POST /send'] = () => reply(200, { data: { state: 'pending' } });
+    await tap('Yes, send it');
+    expect(sent()[1]).toEqual(sent()[0]);
+  });
+
+  it('somebody changed the cart meanwhile: the popup shows the new order, with an id of its own', async () => {
+    await popup();
+    answers['POST /send'] = () => refused(409, 'QR_QUOTE_CHANGED', undefined, { quote: quote({ quote_hash: 'H2', totals: [{ total_minor: 1000000, modes: ['Cash'] }] }) });
+    await tap('Yes, send it');
+    expect(dom.text()).toContain('The order has changed');
+    expect(dom.text()).toContain('Rs 10,000');
+    answers['POST /send'] = () => reply(200, { data: { state: 'pending' } });
+    await tap('Yes, send it');
+    expect(sent()[1].quote_hash).toBe('H2');
+    expect(sent()[1].send_id).not.toBe(sent()[0].send_id);
+  });
+
+  it('a change that comes by the stream: Yes is off until the total is the new one', async () => {
+    await popup();
+    let go!: () => void;
+    answers['POST /quote'] = () => new Promise((ok) => (go = () => ok(reply(200, { data: quote({ quote_hash: 'H3' }) }))));
+    await lines[0]!.say('view', view({ version: 9, cart: { lines: [line({ quantity: 5 })] } }));
+    expect(disabled('Yes, send it')).toBe(true);
+    await flush(20);
+    go();
+    await flush(8);
+    expect(disabled('Yes, send it')).toBe(false);
+    await tap('Yes, send it');
+    expect(sent()[0].quote_hash).toBe('H3');
+  });
+
+  it('fewer left than asked for: named, and "Leave that out" in the place of Yes', async () => {
+    answers['POST /quote'] = () => reply(200, { data: quote({ lines: [{ ...line({ blocked: 'sold_out' }), left: 3 }, { ...line({ line_id: 'L2', name: 'Karahi' }), left: null }] }) });
+    await popup();
+    expect(dom.text()).toContain('Only 3 left');
+    expect(dom.buttons().some((b) => b.textContent === 'Yes, send it')).toBe(false);
+    await tap('Leave that out');
+    expect(quotes().at(-1)).toEqual({ drop_refused: true });
+  });
+
+  it('no popup when the owner switched it off: the words and the total stand in the cart', async () => {
+    answers['GET /menu'] = () => reply(200, { data: { ...MENU, settings: { confirm_popup: false, default_serve: 'immediate' } } });
+    await inCart();
+    expect(dom.text()).toContain('only the staff can remove an item');
+    await tap('Send to kitchen');
+    expect(sent()).toMatchObject([{ quote_hash: 'H1', serve: 'immediate' }]);
+  });
+
+  it.each([
+    ['the table is with the staff', { shown: 'ask_staff' }],
+    ['the kitchen is closed', {}],
+  ])('%s: Send is off and no price is asked for', async (_name, o) => {
+    await seated();
+    await lines[0]!.say('view', view(o));
+    if (Object.keys(o).length === 0) await lines[0]!.say('availability', { version: 2, menu: '"a"', day_open: false, unavailable: [] });
+    await tap('Our order');
+    await flush(20);
+    expect(disabled('Send to kitchen')).toBe(true);
+    expect(quotes()).toEqual([]);
+  });
+
+  const waiting = { send_id: 'S1', by: 'Sara', remaining_ms: 5000, lines: [{ name: 'Naan', quantity: 2, wanted_g: null }] };
+  const round = { order_id: 'O1', source: 'qr', by: 'Sara', placed_at: 1, lines: [{ name: 'Naan', quantity: 2 }] };
+
+  it('every phone counts down and can stop it; "Order received" only from a view that has the order (S-3)', async () => {
+    await seated();
+    await lines[0]!.say('view', view({ version: 6, pending: waiting, cart: { lines: [] } }));
+    expect(dom.text()).toMatch(/5.*Going to the kitchen.*Sara.? sent it.*2 .?Naan/);
+    await tap('Stop, take it back');
+    expect(calls.at(-1)).toMatchObject({ path: '/undo', body: { send_id: 'S1' } });
+    await lines[0]!.say('view', view({ version: 7 }));
+    expect(dom.text()).not.toContain('received');
+    await lines[0]!.say('view', view({ version: 8, pending: { ...waiting, send_id: 'S2' }, cart: { lines: [] } }));
+    await lines[0]!.say('view', view({ version: 9, rounds: [round], cart: { lines: [] } }));
+    expect(dom.text()).toContain('Order received');
+    await tap('Our order');
+    expect(dom.text()).toMatch(/Ordered.*Sara.*2 .?Naan/);
+  });
+
+  it('too late to stop: it says so', async () => {
+    await seated();
+    answers['POST /undo'] = () => reply(200, { data: { undone: false } });
+    await lines[0]!.say('view', view({ version: 6, pending: waiting, cart: { lines: [] } }));
+    await tap('Stop, take it back');
+    expect(dom.text()).toContain('gone to the kitchen already');
+  });
+
+  it('an order of before is not news on a reload; one that went while the line was lost is', async () => {
+    await seated();
+    expect(dom.text()).not.toContain('Order received');
+    vi.useFakeTimers();
+    await lines[0]!.cut();
+    await act(async () => vi.advanceTimersByTimeAsync(1000));
+    await lines[1]!.say('view', view({ version: 9, rounds: [round] }));
+    expect(dom.text()).toContain('Order received');
+    vi.useRealTimers();
+    dom.unmount();
+    dom = mount();
+    answers['GET /me'] = () => reply(200, { data: { view: view({ rounds: [round] }) } });
+    await open('/q');
+    expect(dom.text()).not.toContain('Order received');
+  });
+
+  it('it did not go: which dish, or why; an ended visit says it too', async () => {
+    await seated();
+    await lines[0]!.say('view', view({ version: 6, notice: { kind: 'not_sent', reason: 'items', items: ['Raita'], at: 1 } }));
+    expect(dom.text()).toMatch(/Not sent: .?Raita.? is finished/);
+    await lines[0]!.say('view', view({ version: 7, notice: { kind: 'not_sent', reason: 'bill_paid', items: [], at: 1 } }));
+    expect(dom.text()).toContain('the bill is paid');
+    await lines[0]!.say('ended', { ended: true, reason: 'others_seated', bill_until: null, notice: { kind: 'not_sent', reason: 'ask_staff', items: [], at: 1 } });
+    expect(dom.text()).toContain('Your order was not sent');
   });
 });
 

@@ -1,4 +1,5 @@
 import { newUlid } from '../../app/ulid';
+import { hasKey, type Key } from './text';
 
 // 02q §6.1, §6.2: the guest door from the phone's side.
 
@@ -11,6 +12,8 @@ export interface ViewLine {
   options: string[];
   quantity: number | null;
   wanted_g: number | null;
+  chips: string[];
+  note: string | null;
   price_minor: number | null;
   added_by: string;
   last_change: { by: string; what: string } | null;
@@ -26,11 +29,29 @@ export interface View {
   me: { member_id: string; name: string };
   members: Array<{ member_id: string; name: string; here: boolean }>;
   cart: { lines: ViewLine[] };
+  /** §3.4 (2): an order that waits for its five seconds */
+  pending: { send_id: string; by: string; remaining_ms: number; lines: Array<{ name: string; quantity: number | null; wanted_g: number | null }> } | null;
+  rounds: Array<{ order_id: string; source: 'qr' | 'staff'; by: string | null; placed_at: number; lines: Array<{ name: string; quantity: number }> }>;
+  notice: Notice | null;
 }
+export interface Notice {
+  kind: 'not_sent';
+  reason: 'off' | 'day_closed' | 'ended' | 'table_dirty' | 'ask_staff' | 'paused' | 'bill_paid' | 'items' | 'price_changed' | 'restart' | 'failed';
+  items: string[];
+}
+export interface Quote {
+  quote_hash: string;
+  lines: Array<ViewLine & { left: number | null }>;
+  totals: Array<{ total_minor: number; modes: string[] }>;
+  choosing: string[];
+  promise_ms: number | null;
+}
+export type SendAnswer = { state: 'pending' | 'sent' | 'undone' | 'not_sent' };
 export interface Ended {
   ended: true;
   reason: string | null;
   bill_until: number | null;
+  notice: Notice | null;
 }
 export interface Availability {
   menu: string;
@@ -38,6 +59,7 @@ export interface Availability {
   unavailable: Array<{ item_id: string; why: Why }>;
 }
 export interface Menu {
+  settings: { confirm_popup: boolean; default_serve: 'sync' | 'immediate' };
   prices: { currency: string; exponent: number; tax_extra: boolean; service_charge_bp: number };
   categories: Array<{ category_id: string; name: string }>;
   items: Array<{ item_id: string; category_id: string; name: string; size: string | null; description: string | null; price_minor: number; unit: string; weighed: boolean; option_groups: string[]; order: number }>;
@@ -55,10 +77,17 @@ export class GuestError extends Error {
   constructor(
     readonly code: string,
     readonly reason?: string,
+    readonly details: Record<string, unknown> = {},
   ) {
     super(code);
   }
 }
+export const wordOf = (err: unknown): Key => {
+  if (!(err instanceof GuestError)) return 'unknown';
+  if (err.reason !== undefined && hasKey(err.reason)) return err.reason;
+  if (err.code === 'QR_CART_FULL') return 'cart_full';
+  return hasKey(err.code) ? err.code : 'unknown';
+};
 
 export async function send(method: string, path: string, token: string | null, body?: unknown, signal?: AbortSignal): Promise<Response> {
   let res: Response;
@@ -74,8 +103,9 @@ export async function send(method: string, path: string, token: string | null, b
     throw new GuestError('offline');
   }
   if (res.ok) return res;
-  const error = ((await res.json().catch(() => ({}))) as { error?: { code?: string; details?: { reason?: string } } }).error;
-  throw new GuestError(error?.code ?? 'unknown', error?.details?.reason);
+  const error = ((await res.json().catch(() => ({}))) as { error?: { code?: string; details?: Record<string, unknown> } }).error;
+  const reason = error?.details?.['reason'];
+  throw new GuestError(error?.code ?? 'unknown', typeof reason === 'string' ? reason : undefined, error?.details);
 }
 async function data<R>(res: Promise<Response>): Promise<R> {
   return ((await (await res).json()) as { data: R }).data;
@@ -98,6 +128,9 @@ export const guestApi = {
   me: (token: string) => data<{ view: View } | Ended>(send('GET', '/me', token)),
   here: async (token: string) => void (await send('POST', '/here', token)),
   menu: (token: string) => data<Menu>(send('GET', '/menu', token)),
+  quote: (token: string, body: { drop_refused?: true; for?: 'popup' }) => data<Quote>(send('POST', '/quote', token, body)),
+  send: (token: string, body: { send_id: string; quote_hash: string; serve: 'sync' | 'immediate' }) => data<SendAnswer>(send('POST', '/send', token, body)),
+  undo: (token: string, send_id: string) => data<{ undone: boolean }>(send('POST', '/undo', token, { send_id })),
   /** A lost answer is asked again with the same op_id: the hub does it once (C-2). */
   async cart(token: string, op: CartOp): Promise<{ version: number; lines: ViewLine[] }> {
     const body = { op_id: newUlid(), op };
