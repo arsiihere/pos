@@ -7,6 +7,7 @@ import { DeliveryBoard } from '../board/DeliveryBoard';
 import type { RiderLive, RiderTripList, TripRow, TripTrail } from './api';
 import { OrderRiderLine } from './RiderLine';
 import { RidersMap } from './RidersMap';
+import { useRiderTripsShown } from './use-riders';
 
 // 12r v0.10 §8.3, 12-Q69: the board's Map (Now | Trips), one trip, the Find line and Manager tools → Rider trips. No map
 // file here (404): MP-2, the lists and ages work without it. The map itself is tested in a browser (e2e/12r-map).
@@ -66,7 +67,7 @@ function harness(o: { on?: boolean; may?: (p: string) => boolean; live?: () => u
       },
       page: async (path: string) => {
         reads.push(path);
-        return { ok: true, data: (o.pages ?? { '': { data: { today: '2026-12-29', trips: [row('T1', { open: true })] }, next_cursor: null } })[path.split('cursor=')[1] ?? ''] };
+        return { ok: true, data: (o.pages ?? { '': { data: { today: '2026-12-29', kept: true, trips: [row('T1', { open: true })] }, next_cursor: null } })[path.split('cursor=')[1] ?? ''] };
       },
       command: async () => ({ ok: true, data: {} }),
     },
@@ -175,8 +176,8 @@ describe('[12r GH-1] Rider trips', () => {
   it('the list by rider, more pages, and one trip; the live map is not read here', async () => {
     const h = harness({
       pages: {
-        '': { data: { today: '2026-12-29', trips: [row('T1', { open: true }), row('T2')] }, next_cursor: 'c2' },
-        c2: { data: { today: '2026-12-29', trips: [row('T2'), row('T3', { rider: { staff_id: 'S_N', name: 'Naveed' }, business_date: '2026-12-28' })] }, next_cursor: null },
+        '': { data: { today: '2026-12-29', kept: true, trips: [row('T1', { open: true }), row('T2')] }, next_cursor: 'c2' },
+        c2: { data: { today: '2026-12-29', kept: true, trips: [row('T2'), row('T3', { rider: { staff_id: 'S_N', name: 'Naveed' }, business_date: '2026-12-28' })] }, next_cursor: null },
       },
     });
     await render(h, <RidersMap at="manager" />);
@@ -192,6 +193,22 @@ describe('[12r GH-1] Rider trips', () => {
     expect(q('[data-trail="T1"]')).not.toBeNull();
     expect(q('[data-map]')).not.toBeNull();
     expect(h.reads).not.toContain('/queries/rider-live');
+  });
+});
+
+describe('[12r §8.3] Rider trips in Manager tools', () => {
+  const Tile = ({ may }: { may: boolean }) => <i data-tile={String(useRiderTripsShown(may))} />;
+  const none = { '': { data: { today: null, kept: false, trips: [] }, next_cursor: null } };
+  it('stands while riders are tracked, and after that while a trail is still kept', async () => {
+    const shown = async (h: ReturnType<typeof harness>, may = true) => {
+      m?.unmount();
+      await render(h, <Tile may={may} />);
+      return [q('[data-tile]')!.dataset['tile'], h.reads.length];
+    };
+    expect(await shown(harness({ pages: none }))).toEqual(['true', 0]);
+    expect(await shown(harness({ on: false }))).toEqual(['true', 1]);
+    expect(await shown(harness({ on: false, pages: none }))).toEqual(['false', 1]);
+    expect(await shown(harness(), false)).toEqual(['false', 0]);
   });
 });
 

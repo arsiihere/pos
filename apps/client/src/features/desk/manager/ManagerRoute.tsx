@@ -16,6 +16,7 @@ import { MoneyTrail } from './MoneyTrail';
 import { TodaySoFar } from './TodaySoFar';
 import { ToVerify } from './ToVerify';
 import { RidersMap } from '../../staff/orders/delivery/map/RidersMap';
+import { useRiderTripsShown } from '../../staff/orders/delivery/map/use-riders';
 import { dayHeader } from './parts';
 
 // 05 v1.0.43 DU-21 – DU-24 / 02b v1.0.37 SH-3: the Manager tools routes inside the staff shell — `#/manager` (home),
@@ -78,6 +79,7 @@ export function ManagerRoute(p: ManagerRouteProps) {
       }),
     [shell.api, shell.config, shell.permissions, shell.clock],
   );
+  const ridersTile = useRiderTripsShown(p.can?.riders === true); // 12r v0.10 GH-1
   const online = shell.online;
   const offset = shell.clock.utcOffsetMs;
   const toast = useCallback((m: { text: string; tone: 'ok' | 'warn' }) => shell.toasts.show(m), [shell.toasts]);
@@ -158,7 +160,7 @@ export function ManagerRoute(p: ManagerRouteProps) {
           key={dayKey}
           {...common}
           requests={(p.requests ?? []).filter((v) => v.state === 'open' && v.can_answer).map(requestOf)}
-          can={p.can ?? { today: false, trail: false, shifts: false, days: false, verify: false, audit: false, devices: false, test: false, close: false }}
+          can={p.can !== undefined ? { ...p.can, riders: ridersTile } : { today: false, trail: false, shifts: false, days: false, verify: false, audit: false, devices: false, test: false, close: false }}
           dayOpen={p.dayOpen ?? 'unknown'}
           {...inventory}
           {...(p.startDay === undefined ? {} : { startDay: p.startDay })}

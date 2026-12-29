@@ -54,3 +54,12 @@ export function useRiderRead<T>(read: (api: MapApi) => Promise<HubResult<T>>, on
 
 const readLive = (api: MapApi) => api.live();
 export const useRiderLive = (on: boolean): Read<RiderLive> => useRiderRead(readLive, on);
+
+const firstPage = (api: MapApi) => api.trips(null);
+/** Manager tools → Rider trips: while riders are tracked, and after that while a trail is still kept (one read). */
+export function useRiderTripsShown(may: boolean): boolean {
+  const shell = useShell();
+  const on = shell.config.snapshot()?.delivery?.rider_tracking_enabled === true;
+  const trips = useRiderRead(firstPage, may && !on, false);
+  return may && (on || trips.data?.data.kept === true);
+}

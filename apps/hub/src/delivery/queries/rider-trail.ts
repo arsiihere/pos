@@ -23,7 +23,8 @@ WITH page AS (
 SELECT p.*,
        (SELECT COUNT(*) FROM delivery_trip_orders s WHERE s.trip_id = p.trip_id) AS orders,
        (SELECT MAX(COALESCE(k.delivered_at, k.came_back_at)) FROM delivery_trip_orders s JOIN delivery_keys k ON k.root_order_id = s.root_order_id AND k.trip_id = s.trip_id WHERE s.trip_id = p.trip_id) AS outcome_at,
-       (SELECT MIN(o.business_date) FROM delivery_trip_orders s JOIN orders o ON o.order_id = s.root_order_id WHERE s.trip_id = p.trip_id) AS business_date
+       (SELECT MIN(o.business_date) FROM delivery_trip_orders s JOIN orders o ON o.order_id = s.root_order_id WHERE s.trip_id = p.trip_id) AS business_date,
+       EXISTS (SELECT 1 FROM rider_track_chunks) AS kept
   FROM page p
  ORDER BY open DESC, dispatched_at DESC, trip_id DESC`;
 const CHUNKS = 'SELECT trip_id, points_json FROM rider_track_chunks WHERE trip_id IN (SELECT value FROM json_each(?)) ORDER BY trip_id, from_ms';
@@ -47,6 +48,7 @@ interface ListRow extends TripRow {
   orders: number;
   outcome_at: number | null;
   business_date: string | null;
+  kept: 0 | 1;
 }
 interface OrderRow {
   order_id: string;
@@ -61,6 +63,8 @@ type Rider = { staff_id: string; name: string };
 export interface RiderTrips {
   /** the open business day's date, null when no day is open */
   today: string | null;
+  /** a trail is still kept: Manager tools shows Rider trips also after tracking was switched off */
+  kept: boolean;
   trips: Array<{
     trip_id: string;
     rider: Rider;
@@ -121,6 +125,7 @@ export function riderTrips(ctx: QueryCtx, cursor: string | null): { data: RiderT
   return {
     data: {
       today: ctx.state.business_day?.business_date ?? null,
+      kept: rows[0]?.kept === 1,
       trips: page.map((t) => {
         const { points, gaps } = joined(chunks.get(t.trip_id) ?? []);
         const trail = trailOf(points, gaps, [], restaurant);

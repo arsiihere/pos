@@ -230,8 +230,8 @@ export function RidersMap({ at, head, free = [], show = null }: RidersMapProps) 
   const place = shell.meta.branchName;
   const pins = useMemo(() => {
     if (open !== null) return trail === null ? NO_PINS : trailPins(trail, place);
-    return live.data === null ? NO_PINS : livePins(live.data.trips, live.data.restaurant, place, nowMs);
-  }, [open, trail, live.data, place, nowMs]);
+    return live.data === null ? NO_PINS : livePins(live.data.trips, live.data.restaurant, place, nowMs, picked);
+  }, [open, trail, live.data, place, nowMs, picked]);
   const row = open === null ? undefined : trips.rows.find((r) => r.trip_id === open);
   const isOpen = open !== null && (live.data?.trips.some((x) => x.trip_id === open) === true || row?.open === true);
   const outcomes = (trail?.orders ?? []).flatMap((o) => (o.at === null ? [] : [o.at]));

@@ -55,6 +55,7 @@ describe('[12r GL-1 – GL-3] now', () => {
     const pins = livePins([trip()], { lat: 31.36, lng: 74.23 }, 'Arif', NOW);
     expect(pins.map((p) => [p.id, p.kind, p.label])).toEqual([['restaurant', 'restaurant', 'Arif'], ['A', 'done', 'D10'], ['T1', 'rider', 'Owais']]);
     expect(livePins([trip({ point: { ...trip().point!, at: NOW - 4 * MIN } })], null, 'Arif', NOW).map((p) => p.kind)).toEqual(['done', 'old']);
+    expect(livePins([trip()], null, 'Arif', NOW, 'T1').map((p) => p.selected === true)).toEqual([false, true]); // his label lies on top
     expect(livePins([trip({ point: null, stops: [] })], null, 'Arif', NOW)).toEqual([]);
   });
 });

@@ -59,6 +59,7 @@
 .rm-pin--rider { background: #1b57c0; z-index: 3; }
 .rm-pin--old { background: #8b8178; z-index: 2; }
 .rm-pin--stop { background: #D9680B; }
+.rm-pin--sel { z-index: 5; }
 button.rm-pin { cursor: pointer; }
 .rm-pin__l { position: absolute; top: 50%; left: 32px; transform: translateY(-50%); display: flex; flex-direction: column; padding: 6px 14px; border: 1px solid #d8cbbd; border-radius: 12px; background: #fff; color: #1A0A07; font-size: 18px; font-weight: 800; line-height: 1.25; text-align: left; white-space: nowrap; }
 .rm-pin__l small { font-size: 15px; font-weight: 600; color: #6b5a50; }

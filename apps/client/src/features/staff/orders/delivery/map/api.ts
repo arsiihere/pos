@@ -39,6 +39,8 @@ export interface TripRow {
 }
 export interface RiderTripList {
   today: string | null;
+  /** a trail is still kept */
+  kept: boolean;
   trips: TripRow[];
 }
 

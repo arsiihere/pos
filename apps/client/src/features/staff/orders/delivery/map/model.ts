@@ -69,6 +69,8 @@ export interface Pin extends LatLng {
   kind: 'restaurant' | 'rider' | 'old' | 'done' | 'back' | 'stop';
   label: string;
   sub?: string;
+  /** the rider who was picked: his label lies over the others */
+  selected?: boolean;
   /** tapping it opens this trip */
   trip_id?: string;
 }
@@ -78,11 +80,11 @@ const orderPin = (o: { order_id: string; token_label: string; state: string | nu
   // only a point the phone reported: a stop that is not done is never on the map
   o.point === null ? [] : [{ id: o.order_id, kind: o.state === 'came_back' ? 'back' : 'done', lat: o.point.lat, lng: o.point.lng, label: carriedTag(o.token_label) }];
 
-export function livePins(trips: readonly LiveTrip[], restaurant: LatLng | null, name: string, nowMs: number): Pin[] {
+export function livePins(trips: readonly LiveTrip[], restaurant: LatLng | null, name: string, nowMs: number, picked: string | null = null): Pin[] {
   return [
     ...restaurantPin(restaurant, name),
     ...trips.flatMap((x) => x.stops.flatMap(orderPin)),
-    ...trips.flatMap((x): Pin[] => (x.point === null ? [] : [{ id: x.trip_id, kind: isOld(x, nowMs) ? 'old' : 'rider', lat: x.point.lat, lng: x.point.lng, label: x.rider.name, sub: ageText(x.point.at, nowMs), trip_id: x.trip_id }])),
+    ...trips.flatMap((x): Pin[] => (x.point === null ? [] : [{ id: x.trip_id, kind: isOld(x, nowMs) ? 'old' : 'rider', lat: x.point.lat, lng: x.point.lng, label: x.rider.name, sub: ageText(x.point.at, nowMs), trip_id: x.trip_id, ...(x.trip_id === picked ? { selected: true } : {}) }])),
   ];
 }
 
