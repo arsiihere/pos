@@ -19,6 +19,10 @@ const ENTRIES: Record<string, string> = {
   'admin-owner': '/admin/owner/',
   // 13 v1.1 row H-2 (00 HPA): the hub admin Backfill customers page
   'admin-customers': '/admin/customers/backfill/',
+  // 12r RA-1: the rider app's screens go into the APK (Capacitor's own origin), so its files name each other relatively
+  rider: './',
+  // 12r §8.2: the same screens over the stand-in, for e2e and Chrome QA; no hub serves it
+  'rider-browser': './',
 };
 
 export default defineConfig(({ mode }) => {
@@ -28,7 +32,8 @@ export default defineConfig(({ mode }) => {
     root: fileURLToPath(new URL(`./${mode}/`, import.meta.url)),
     base,
     build: {
-      outDir: fileURLToPath(new URL(`./dist/${mode}/`, import.meta.url)),
+      // 12r-plan 2.1: apps/rider's webDir; `cap sync` copies it into the Android project
+      outDir: fileURLToPath(new URL(mode === 'rider' ? '../rider/www/' : `./dist/${mode}/`, import.meta.url)),
       emptyOutDir: true,
       manifest: true,
       assetsInlineLimit: 0,
