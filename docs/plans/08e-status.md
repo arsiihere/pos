@@ -65,7 +65,7 @@ QA closed P8A-02, 03 and 05 to 14 on `a77e45d79`; 01 and 04 were opened again (o
 
 For the lead: one older test was changed, not loosened. "None written = nothing needed" (`model.test.ts`) took an emptied box for 0, against O-4; it now writes 0, and the emptied box has its own test. Who declined an order (asked in P8A-14) is not on the page: O-10 has no field for it, the audit log has it.
 
-Open decision: **D-12** (an order that comes after the days bought for: say it and ask, count it, or leave it). It waits for the owner. The next is D-13. Not on a real 58 mm printer.
+**D-12, ANSWERED by the owner 2026-12-29, in the lead's chat:** "bata kar poochein. Dikhaye "20 kg parson aa raha hai, kal ke liye nahi gina". Khud na ghataye, manager chahe to order kam kar de." So: it is said beside the item, the sum does not change, no question that needs an answer; whoever orders lowers the amount by hand. The rule is in **O-7** of spec 15. **The fixer builds it** (tablet only, no hub change: the page has `due_date` and `until` already), then QA re-tests it. The next decision is D-13. Not on a real 58 mm printer.
 
 
 ## Phase S-8: DONE list
