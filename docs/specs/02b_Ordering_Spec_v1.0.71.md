@@ -7,6 +7,7 @@
 | Row | Rule | Where | Tests |
 |---|---|---|---|
 | LF-1 | **Open orders of the Dine in floor** (QA P1-15; repairs DN-B45, DN-B46): `GET /queries/open-orders` takes `order_type: 'dine_in'` too and then lists the open dine-in orders. `all` stays takeaway, parking and delivery. A list that shows dine-in only asks for `dine_in`. Was: it asked for `all`, which has none, so it always read "No open orders" | §6.16, §8 | hub `queries.int.test.ts`, client `open-orders.test.tsx` |
+| LF-2 | **A dish that waits for its weight** (QA P1-5; DN-B24) is not offered in Mark served, since the hub refuses it. When it is refused all the same (weighed on another device meanwhile), the toast says "Weigh first — then mark it served", not "This item has moved on" | §8 | `stage.test.ts`, `line-actions.test.tsx` |
 
 ## 02q Table QR ordering: one way to make an order — v1.0.70
 

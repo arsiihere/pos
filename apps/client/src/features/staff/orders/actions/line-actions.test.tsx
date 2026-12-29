@@ -463,5 +463,8 @@ describe('[02b §8 Table view] line actions', () => {
 describe('[02b §3.6] weight errors', () => {
   it('[02b §3.6] LINE_NOT_WEIGHED → "This item is not weighed"', () => {
     expect(orderErrorKey({ kind: 'api', status: 409, code: 'LINE_NOT_WEIGHED', details: {} })).toBe('line.err.not_weighed');
+    // ⚠️ 02b v1.0.71 LF-2 (02q QA P1-5)
+    expect(orderErrorKey({ kind: 'api', status: 409, code: 'ITEM_WRONG_STAGE', details: { stage: 'weight_pending' } })).toBe('ph.weigh_first');
+    expect(orderErrorKey({ kind: 'api', status: 409, code: 'ITEM_WRONG_STAGE', details: { stage: 'added' } })).toBe('line.err.stage');
   });
 });
