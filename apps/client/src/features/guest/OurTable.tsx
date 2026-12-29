@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { GuestError, guestApi, wordOf, type Bill, type Bills, type BillSum, type Menu, type View } from './api';
+import { GuestError, guestApi, hubNow, wordOf, type Bill, type Bills, type BillSum, type Menu, type View } from './api';
 import { clockTime, money, Rounds, Sheet, sign } from './Order';
 import { photoUrl } from './Menu';
 import { store, type OldBill } from './store';
@@ -39,12 +39,13 @@ export function OurTable({ t, lang, token, view, menu, live }: { t: T; lang: Lan
       {(ordered || paid) && (
         <section>
           <h2>{t('bill')}</h2>
-          <Asked t={t} view={view} menu={menu} />
           {view.settings.show_bill ? (
             <button type="button" className="gq__wide" disabled={!live} onClick={() => setBill(true)}>{t('see_bill')}</button>
           ) : (
             !paid && <Modes t={t} view={view} modes={menu.payment_modes.map((m) => ({ ...m, amount: null }))} busy={!live || busy} ask={ask} />
           )}
+          {/* under the buttons: it comes by itself when another phone asks, and must not move them */}
+          <Asked t={t} view={view} menu={menu} />
         </section>
       )}
       {!bill && problem !== null && <p className="gq__note" role="alert">{t(problem)}</p>}
@@ -54,9 +55,9 @@ export function OurTable({ t, lang, token, view, menu, live }: { t: T; lang: Lan
             {(open, prices) =>
               open === null || paid ? null : (
                 <>
-                  <Asked t={t} view={view} menu={menu} />
                   {/* paid in full and opened again: nothing to ask for */}
                   {open.sums.some((s) => s.left_minor > 0 || s.paid_minor === 0) && <Modes t={t} view={view} busy={!live || busy} ask={ask} modes={open.sums.map((s) => ({ mode_id: s.mode_id!, name: s.name!, amount: `${sign(prices.currency)} ${money(s.left_minor, prices.exponent)}` }))} />}
+                  <AskedPlace t={t} view={view} menu={menu} />
                   <p className="gq__soft">{t('more_later')}</p>
                 </>
               )
@@ -133,6 +134,17 @@ function Asked({ t, view, menu }: { t: T; view: View; menu: Menu }) {
   if (a === null) return null;
   const mode = menu.payment_modes.find((m) => m.mode_id === a.mode_id)?.name;
   return <p role="status">{mode === undefined ? t('bill_asked', { time: at(a.at) }) : t('bill_asked_mode', { mode: own(mode), time: at(a.at) })}</p>;
+}
+
+/** The sheet stands on the bottom of the screen: a line that comes later would push its buttons up, so its place is kept. */
+function AskedPlace(p: { t: T; view: View; menu: Menu }) {
+  const longest = p.menu.payment_modes.reduce((a, m) => (m.name.length > a.length ? m.name : a), '');
+  return (
+    <div className="gq__asked">
+      <p aria-hidden="true">{p.t('bill_asked_mode', { mode: own(longest), time: at(hubNow()) })}</p>
+      <Asked {...p} />
+    </div>
+  );
 }
 
 /** B-3: one tap asks; another mode later is the one that counts. */
@@ -234,7 +246,7 @@ function BillPage({ t, bill, prices, chosen }: { t: T; bill: Bill; prices: Bills
       </ul>
       {sum !== undefined && (
         <div className="gq__totals">
-          {sum.rows.length > 1 && sum.rows.map((r, i) => <p key={i} className="gq__soft"><span>{t(ROW[r.kind], r.rate_bp === null ? {} : { rate: r.rate_bp / 100 })}{r.kind === 'tax' && totals.size > 1 && sum.name !== null && <> (<bdi>{r.modes.join(', ')}</bdi>)</>}</span>{show(r.minor)}</p>)}
+          {sum.rows.length > 1 && sum.rows.map((r, i) => <p key={i} className="gq__soft"><span>{t(r.included ? 'row_tax_included' : ROW[r.kind], r.rate_bp === null ? {} : { rate: own(`${r.rate_bp / 100}%`) })}{r.kind === 'tax' && totals.size > 1 && sum.name !== null && <> (<bdi>{r.modes.join(', ')}</bdi>)</>}</span>{show(r.minor)}</p>)}
         </div>
       )}
       <div className="gq__totals gq__totals--big">
@@ -251,6 +263,23 @@ function BillPage({ t, bill, prices, chosen }: { t: T; bill: Bill; prices: Bills
   );
 }
 
+/** a party that still sits there has no last hour for its bill yet */
+const LOOK_AGAIN_MS = 10 * 60_000;
+const due = (b: OldBill) => (b.look_at ?? 0) <= hubNow();
+/** V-3: the hub says until when a bill is shown, and that may run on; one it shows no longer leaves the page by itself. */
+async function lookAtOld(): Promise<void> {
+  for (const { token } of store.oldBills().filter(due))
+    try {
+      const me = await guestApi.me(token);
+      if (!('ended' in me)) store.lookAgain(token, hubNow() + LOOK_AGAIN_MS);
+      else if (me.bill_until !== null && me.bill_until > hubNow()) store.lookAgain(token, me.bill_until);
+      else store.dropBill(token);
+    } catch (err) {
+      if (err instanceof GuestError && err.code === 'GUEST_TOKEN_INVALID') store.dropBill(token);
+      // no answer: asked again in a minute
+    }
+}
+
 /** K-4: the bills of paid visits, on every screen until the hub shows them no longer. */
 export function OldBills({ t, current }: { t: T; current: string | null }) {
   const [old, setOld] = useState(store.oldBills);
@@ -259,14 +288,20 @@ export function OldBills({ t, current }: { t: T; current: string | null }) {
   useEffect(() => {
     const read = () => setOld(store.oldBills());
     read(); // one may have been kept before this effect
-    return store.watchBills(read);
+    const stop = store.watchBills(read);
+    void lookAtOld();
+    const again = setInterval(() => void lookAtOld(), 60_000);
+    return () => {
+      stop();
+      clearInterval(again);
+    };
   }, []);
   const gone = useCallback(() => {
     if (open !== null) store.dropBill(open.token);
     setOpen(null);
   }, [open]);
   const off = useCallback(() => setHidden(true), []);
-  const others = old.filter((b) => b.token !== current);
+  const others = old.filter((b) => b.token !== current && !due(b));
   if (hidden || others.length === 0) return null;
   return (
     <>

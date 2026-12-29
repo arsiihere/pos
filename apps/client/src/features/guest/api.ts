@@ -43,7 +43,7 @@ export type LineStatus = 'removed' | 'held' | 'counter' | 'served' | 'ready' | '
 export interface BillSum {
   mode_id: string | null;
   name: string | null;
-  rows: Array<{ kind: 'items' | 'discount' | 'service' | 'tax' | 'rounding'; minor: number; rate_bp: number | null; modes: string[] }>;
+  rows: Array<{ kind: 'items' | 'discount' | 'service' | 'tax' | 'rounding'; minor: number; rate_bp: number | null; modes: string[]; included: boolean }>;
   total_minor: number;
   paid_minor: number;
   left_minor: number;

@@ -17,6 +17,7 @@ export const guestOrderKind = defineAlertKind({
   /** `quantity` = its items; `reason` = the allergy notes (R2-7) */
   details_schema: AlertDetailsBase.pick({ quantity: true, reason: true }).strict(),
   lead_fallback: true,
+  for_card: true, // B-16 (QA P4-5): the manager in an order taker's place reads the word, the dishes, the allergy
   expires_at_day_close: true,
   silent: false,
   labels: { card: 'alert.guest_order.card', lock: 'alert.guest_order.lock' },
@@ -42,6 +43,8 @@ export const guestCallKind = defineAlertKind({
     reason: z.enum(['shortcut', 'bill', 'dirty', 'not_sent']),
     shortcut_id: z.string().min(1).optional(),
     mode_id: z.string().min(1).optional(),
+    /** B-3c: the first tap, when the call rings anew at another table or person */
+    first_at: z.number().int().optional(),
     table_label: z.string(),
     /** 'floor': raised to all who may take orders; only those who may claim this table get it */
     reach: z.literal('floor').optional(),
@@ -49,6 +52,7 @@ export const guestCallKind = defineAlertKind({
   /** `lines` = what did not go; `reason` = the owner's word for the shortcut, or the payment mode's name */
   details_schema: AlertDetailsBase.pick({ lines: true, reason: true }).strict(),
   lead_fallback: true,
+  for_card: true, // B-16 (QA P4-5): the manager in an order taker's place reads the word, the dishes, the allergy
   expires_at_day_close: true,
   silent: false,
   labels: { card: 'alert.guest_call.card', lock: 'alert.guest_call.lock', lock_variants: ['alert.guest_call.lock_shortcut', 'alert.guest_call.lock_bill', 'alert.guest_call.lock_dirty'] },

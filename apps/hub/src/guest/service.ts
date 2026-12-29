@@ -11,7 +11,7 @@ import type { HubDeps } from '../server.js';
 import { branchConfig, currentConfigEntry } from '../sync/branch-config-holder.js';
 import { billRequestedDraft } from '../tables/commands/bill-clean.js';
 import { seatingOf } from '../tables/reads.js';
-import { closeOver, dirtyDrafts, moveCalls, notSentDrafts, ring, shortcutCalls } from './alerts.js';
+import { calledAt, closeOver, dirtyDrafts, moveCalls, notSentDrafts, ring, shortcutCalls } from './alerts.js';
 import { guestCallKind } from './kinds.js';
 import { guestBills, type GuestBill } from './bill.js';
 import { GuestCarts, type CartOp } from './cart.js';
@@ -486,7 +486,7 @@ export class GuestService {
   private callsOf(visit: VisitRow): GuestView['calls'] {
     const waiting: GuestView['calls'] = [];
     // both parties of joined tables may have asked for water: one line on the phone, the first one's time
-    for (const a of shortcutCalls(this.deps.db, visit)) if (!waiting.some((c) => c.shortcut_id === a.values['shortcut_id'])) waiting.push({ shortcut_id: a.values['shortcut_id'] as string, at: a.raised_at, done: false });
+    for (const a of shortcutCalls(this.deps.db, visit)) if (!waiting.some((c) => c.shortcut_id === a.values['shortcut_id'])) waiting.push({ shortcut_id: a.values['shortcut_id'] as string, at: calledAt(a), done: false });
     const seen = [...(this.done.get(visit.visit_id) ?? [])].filter(([id, at]) => this.now - at < DONE_SHOWN_MS && !waiting.some((c) => c.shortcut_id === id));
     return [...waiting, ...seen.map(([shortcut_id, at]) => ({ shortcut_id, at, done: true }))];
   }
@@ -776,8 +776,9 @@ export class GuestService {
 
   private callsMoved(appended: readonly PosEvent[]): void {
     for (const e of appended) {
-      if (e.event_type !== 'TableMoved') continue;
-      const moved = e.payload as { seating_id: string; to_table_id: string };
+      // B-3c: whoever claims nobody's table has its sheet open
+      if (e.event_type !== 'TableMoved' && !(e.event_type === 'TableHolderChanged' && (e.payload as { reason: string }).reason !== 'claimed')) continue;
+      const moved = e.payload as { seating_id: string; to_table_id?: string };
       setImmediate(() => {
         try {
           this.asGuest((ctx) => moveCalls(ctx, this.config(), moved));

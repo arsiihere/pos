@@ -1,7 +1,7 @@
 import { GUEST_ACTOR_ID } from '@pos/domain';
 import { SnapshotBillingSchema, SnapshotTableQrSchema, type BranchConfig, type EventDraft, type PosEvent } from '@pos/events';
 import type { FastifyInstance } from 'fastify';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { guestServiceOf } from '../../src/guest';
 import { UNDO_MS } from '../../src/guest/pending';
 import { buildGuestDoor } from '../../src/guest/listener';
@@ -12,6 +12,8 @@ import { cryptoSecrets } from '../../src/lib/secrets';
 import { currentConfigEntry, swapBranchConfig } from '../../src/sync/branch-config-holder';
 import { answer, drawerDevice, FX, post, sendToKitchen, signIn, signInOn, STAFF, startBilling, VX, type Reply, type Who } from '../billing/fixtures';
 import type { TestHub } from '../helpers/test-hub';
+import { connectWs } from '../helpers/ws-client';
+import { currentDirectory } from '../../src/auth/guards';
 import { openDay, voidsMenu } from '../voids/fixtures';
 
 // 02q §3.11 , §3.7 M-4 (T-12 – T-14): the guests call somebody, ask for the bill and read it; real staff commands beside it.
@@ -333,7 +335,7 @@ describe('02q T-12, M-4: the bill on the phone', () => {
     await payAll(seating_id);
     const { data } = await bill(ali);
     expect([...new Set(keysOf(data))].sort()).toEqual(
-      ['amount_minor', 'bills', 'currency', 'exponent', 'invoices', 'kind', 'left_minor', 'lines', 'minor', 'mode_id', 'modes', 'name', 'options', 'paid_minor', 'prices', 'quantity', 'rate_bp', 'returned_minor', 'returned_units', 'rows', 'sale_unit', 'state', 'sums', 'total_minor', 'units'].sort(),
+      ['amount_minor', 'bills', 'currency', 'exponent', 'included', 'invoices', 'kind', 'left_minor', 'lines', 'minor', 'mode_id', 'modes', 'name', 'options', 'paid_minor', 'prices', 'quantity', 'rate_bp', 'returned_minor', 'returned_units', 'rows', 'sale_unit', 'state', 'sums', 'total_minor', 'units'].sort(),
     );
     const text = JSON.stringify(data);
     for (const s of hub.deps.db.prepare('SELECT * FROM staff_names').all() as Array<Record<string, string>>) for (const v of Object.values(s)) if (typeof v === 'string' && v.length > 2) expect(text).not.toContain(v);
@@ -649,6 +651,89 @@ describe('02q, the two reviews of Phase 4', () => {
     await payAll(seating_id);
     await clean(seating_id);
     expect(news()).toEqual([moved]);
+  });
+
+  it('QA P4-29: the table’s order taker, the zone’s too, has signed out: its calls and orders reach the manager who is there', async () => {
+    vi.spyOn(currentDirectory(hub.app), 'assignedOrderTaker').mockReturnValue(STAFF.orderTaker);
+    const taker = signIn(hub, STAFF.orderTaker);
+    const ws = await connectWs(hub.app);
+    ws.send({ type: 'auth', device_token: manager.token, session_token: manager.sessionToken });
+    await ws.untilCount(1);
+    const seating_id = ok(await post(hub, taker, 'open-table', 'OpenTable', { table_id: T, party_size: 2 })).result!['seating_id'] as string;
+    hub.deps.db.prepare(`UPDATE staff_sessions SET ended_at = ? WHERE staff_id = ?`).run(hub.clock.branchNow(), STAFF.orderTaker);
+    const ali = await ordered();
+    await ring(ali, 'water');
+    await ask(ali, 'visa');
+    const reached = (kind: string) => {
+      const ids = hub.deps.db.prepare(`SELECT alert_id FROM alerts WHERE kind = ? AND state = 'open' ORDER BY raised_at`).pluck().all(kind) as string[];
+      return ids.map((id) => events('AttemptSent').map((e) => e.payload as { alert_id: string; routes: Array<{ staff_id: string }> }).filter((p) => p.alert_id === id).flatMap((p) => p.routes.map((r) => r.staff_id)));
+    };
+    expect(seatingNow().seating_id).toBe(seating_id);
+    expect(reached('guest_call')).toEqual([[STAFF.manager], [STAFF.manager]]);
+    expect(reached('guest_order')).toEqual([[STAFF.manager]]);
+    await done(open('shortcut')[0]!.alert_id);
+    expect((await ring(ali, 'water')).data).toMatchObject({ repeated: false });
+    ws.close();
+  });
+
+  it('QA P4-27: a party that moves takes the news of its order along: one row, at the new table, with its items', async () => {
+    await ordered();
+    const { seating_id } = seatingNow();
+    ok(await post(hub, manager, 'move-table', 'MoveTable', { seating_id, from_table_id: T, to_table_id: T5 }));
+    await settle();
+    const rows = hub.deps.db.prepare(`SELECT values_json, details_json, display_json FROM alerts WHERE kind = 'guest_order' AND state = 'open'`).all() as Array<Record<string, string>>;
+    expect(rows).toHaveLength(1);
+    expect(JSON.parse(rows[0]!['values_json']!)).toMatchObject({ table_id: T5, seating_id, order_id: orderId() });
+    expect(JSON.parse(rows[0]!['display_json']!)).toMatchObject({ table_code: 'T5' });
+    expect(JSON.parse(rows[0]!['details_json']!)).toEqual({ quantity: 2 });
+  });
+
+  it('QA P4-28: a table that gets another holder: its calls and the news of its order ring anew at whoever has it now, once, with the time of the first tap (B-3c)', async () => {
+    const seating_id = ok(await post(hub, manager, 'open-table', 'OpenTable', { table_id: T, party_size: 2 })).result!['seating_id'] as string;
+    const ali = await ordered();
+    const first_at = (await ring(ali, 'water')).data.first_at as number;
+    await ask(ali, 'visa');
+    hub.clock.advance(MIN);
+    const rows = () =>
+      (hub.deps.db.prepare(`SELECT alert_id, kind FROM alerts WHERE kind IN ('guest_call', 'guest_order') AND state = 'open' ORDER BY kind, alert_id`).all() as Array<{ alert_id: string; kind: string }>).map((a) => {
+        const step = events('AttemptSent').map((e) => e.payload as { alert_id: string; recipients: Array<{ staff_id: string }> }).find((x) => x.alert_id === a.alert_id)!;
+        return [a.kind, step.recipients.map((r) => r.staff_id)];
+      });
+    const all = (staff_id: string) => [['guest_call', [staff_id]], ['guest_call', [staff_id]], ['guest_order', [staff_id]]];
+    expect(rows()).toEqual(all(STAFF.manager));
+    // moved by the manager
+    const taker = signIn(hub, STAFF.orderTaker);
+    ok(await post(hub, manager, 'force-move-table', 'ForceMoveTable', { table_id: T, seating_id, to_staff_id: STAFF.orderTaker, reason: 'Break' }));
+    await settle();
+    expect(rows()).toEqual(all(STAFF.orderTaker));
+    expect(open('bill')[0]!.values).toMatchObject({ mode_id: 'visa', table_id: T });
+    // an accepted handover, back again
+    const asked = ok(await post(hub, taker, 'request-table-handover', 'RequestTableHandover', { table_id: T, seating_id, to_staff_id: STAFF.manager })).result!['alert_id'] as string;
+    ok(await post(hub, manager, 'answer-request', 'AnswerRequest', { alert_id: asked, decision: 'accept', method: 'session' }));
+    await settle();
+    expect(rows()).toEqual(all(STAFF.manager));
+    // the phone and the next tap within five minutes: still the first one
+    expect((await view(ali)).calls).toMatchObject([{ shortcut_id: 'water', at: first_at, done: false }]);
+    hub.clock.advance(3 * MIN);
+    expect((await ring(ali, 'water')).data).toEqual({ first_at, repeated: true });
+    hub.clock.advance(2 * MIN);
+    expect((await ring(ali, 'water')).data).toMatchObject({ repeated: false });
+  });
+
+  it('P4-28: a table without a call changes hands: nothing rings; claiming nobody\'s table rings nothing anew', async () => {
+    const ali = await ordered();
+    await ring(ali, 'water');
+    const { alert_id } = open('shortcut')[0]!;
+    const { seating_id } = seatingNow();
+    ok(await post(hub, manager, 'claim-table', 'ClaimTable', { table_id: T, seating_id }));
+    await settle();
+    expect(open('shortcut').map((a) => a.alert_id)).toEqual([alert_id]);
+    await done(alert_id);
+    signIn(hub, STAFF.orderTaker);
+    const calls = () => hub.deps.db.prepare(`SELECT COUNT(*) FROM alerts WHERE kind = 'guest_call' AND state = 'open'`).pluck().get();
+    ok(await post(hub, manager, 'force-move-table', 'ForceMoveTable', { table_id: T, seating_id, to_staff_id: STAFF.orderTaker, reason: 'Break' }));
+    await settle();
+    expect(calls()).toBe(0);
   });
 
   it('QA P4-13: a dish returned, the bill opened again and paid: the returned one counts nothing, the lines add up to Items', async () => {

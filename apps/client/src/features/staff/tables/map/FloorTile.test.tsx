@@ -449,6 +449,18 @@ describe("[02q §8.2] guests' orders on the floor", () => {
     m.render(<NeedsRow item={rows[1]!} asOf={null} onOpen={() => {}} />);
     expect(m.container.querySelector('[data-done]')).toBeNull();
   });
+
+  it('QA P4-25: the row of the bill says how the guests want to pay; asked by the staff, it still says to ask', async () => {
+    const { guestItemsOf, needsYou } = await import('./filters');
+    const at = (n: string) => tile({ table_id: n, name: n, joined_table_names: [n], seating_id: `S${n}`, state: 'BILL_REQUESTED', bill_requested_at: NOW - 240_000, holder: { staff_id: ME.staff_id, name: 'Ali' }, late_promise_ms: null });
+    const tiles = [at('A'), at('B')];
+    const guests = guestItemsOf([{ alert_id: '3', kind: 'guest_call', state: 'open', raised_at: NOW - 180_000, lock: { kind_label_key: 'alert.guest_call.lock_bill', table_code: 'A' }, card: { kind_label_key: 'alert.guest_call.card', table_code: 'A', details: { reason: 'Card' } } } as never], tiles);
+    const rows = needsYou({ tiles, staffId: ME.staff_id, role: 'taker', nowMs: NOW, calls: [], guests }).filter((r) => r.kind === 'bill');
+    m = mount();
+    const text = (id: string) => (m!.render(<NeedsRow item={rows.find((r) => r.table_id === id)!} asOf={null} onOpen={() => {}} />), m!.text());
+    expect(text('A')).toContain('Wants to pay: Card');
+    expect(text('B')).toContain('Ask cash or card');
+  });
 });
 
 describe('[05 v1.0.68 QA11 NIT] no "ordering" on a paid table', () => {
