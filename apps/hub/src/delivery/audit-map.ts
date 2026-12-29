@@ -1,5 +1,11 @@
 import { registerAuditAction, registerRequestAction, type AuditEvent } from '@pos/domain';
 import type {
+  DoorPaymentChargedToRiderPayload,
+  DoorPaymentChargeLiftedPayload,
+  DoorPaymentRecordedPayload,
+  DoorPaymentResolvedPayload,
+  DoorPaymentReturnedPayload,
+  RiderSettledPayload,
   RiderShortRepaidPayload,
   RiderShortWrittenOffPayload,
   DeliveryAddressSetPayload,
@@ -89,4 +95,48 @@ registerAuditAction('RiderMarkedIn', (e) => {
 registerAuditAction('RiderMarkedOut', (e) => {
   const p = e.payload as RiderMarkedOutPayload;
   return { action: 'rider_marked_out', subject_type: 'staff', subject_id: p.rider_staff_id, detail: { business_date: p.business_date } };
+});
+
+// ⚠️ 12r v0.10 (row U-1, RC-7): the rider's settle — the money, and the orders the cashier booked otherwise than he said. Older
+// settles get their row too (migration 0056 folds the audit again, 04 §3.6).
+registerAuditAction('RiderSettled', (e) => {
+  const p = e.payload as RiderSettledPayload;
+  return {
+    action: 'rider_settled',
+    subject_type: 'staff',
+    subject_id: p.rider_staff_id,
+    amount_minor: p.given_minor,
+    detail: {
+      settlement_id: p.settlement_id,
+      shift_id: p.shift_id,
+      orders: p.order_ids.length,
+      should_minor: p.should_minor,
+      short_minor: p.short_minor,
+      extra_minor: p.extra_minor,
+      approval_alert_id: p.approval_alert_id,
+      ...(p.said_order_ids === undefined || p.said_order_ids.length === 0 ? {} : { said_order_ids: p.said_order_ids }),
+    },
+  };
+});
+// ⚠️ 12r v0.10 (row U-1): the door payments. Ids and amounts only; a number or a note is never in an event.
+registerAuditAction('DoorPaymentRecorded', (e) => {
+  const p = e.payload as DoorPaymentRecordedPayload;
+  return { action: 'door_payment_recorded', ...subject(e), order_id: p.order_id, amount_minor: p.shown_minor, detail: { door_payment_id: p.door_payment_id, trip_id: p.trip_id, rider_staff_id: p.rider_staff_id, mode_id: p.mode_id, state: p.state, source: p.source, ...(p.reason === undefined ? {} : { reason: p.reason }) } };
+});
+registerAuditAction('DoorPaymentReturned', (e) => {
+  const p = e.payload as DoorPaymentReturnedPayload;
+  const target = p.door_payment_id !== undefined ? { door_payment_id: p.door_payment_id } : p.receivable_id !== undefined ? { receivable_id: p.receivable_id } : { extra_settlement_id: p.extra_settlement_id };
+  return { action: 'door_payment_returned', ...subject(e), order_id: p.order_id, amount_minor: p.cash_minor, detail: { ...target, to: p.to, rider_staff_id: p.rider_staff_id ?? null, shift_id: p.shift_id, alert_id: p.alert_id } };
+});
+registerAuditAction('DoorPaymentResolved', (e) => {
+  const p = e.payload as DoorPaymentResolvedPayload;
+  return { action: 'door_payment_resolved', ...subject(e), order_id: p.order_id, detail: { door_payment_id: p.door_payment_id, has_note: p.has_note } };
+});
+registerAuditAction('DoorPaymentChargedToRider', (e) => {
+  const p = e.payload as DoorPaymentChargedToRiderPayload;
+  return { action: 'door_payment_charged_to_rider', ...subject(e), order_id: p.order_id, amount_minor: p.amount_minor, detail: { door_payment_id: p.door_payment_id, receivable_id: p.receivable_id, rider_staff_id: p.rider_staff_id } };
+});
+registerAuditAction('DoorPaymentChargeLifted', (e) => {
+  const p = e.payload as DoorPaymentChargeLiftedPayload;
+  return { action: 'door_payment_charge_lifted', ...subject(e), order_id: p.order_id, amount_minor: p.repaid_minor, detail: { door_payment_id: p.door_payment_id, receivable_id: p.receivable_id, rider_staff_id: p.rider_staff_id } };
 });

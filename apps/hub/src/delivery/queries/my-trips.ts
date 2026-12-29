@@ -15,6 +15,7 @@ import { orderLines } from '../../orders/exports.js';
 import { defineQuery, queryRegistry, type QueryCtx } from '../../queries/registry.js';
 import { branchConfig } from '../../sync/branch-config-holder.js';
 import { doorModes } from '../door-modes.js';
+import type { PhoneTrips } from '../phone-trips.js';
 
 export const MY_TRIPS_LIMIT = 10;
 export const MY_STOPS_LIMIT = 60;
@@ -153,7 +154,7 @@ export function myTrips(db: Database.Database, ctx: Pick<QueryCtx, 'state' | 'no
   return { data: { now_ms: ctx.now, tracking: false, trips, returned: [] }, meta: { truncated } };
 }
 
-export function registerMyTripsQuery(app: FastifyInstance): void {
+export function registerMyTripsQuery(app: FastifyInstance, phones: PhoneTrips): void {
   queryRegistry(app).register(
     defineQuery({
       resource: 'my-trips',
@@ -165,7 +166,9 @@ export function registerMyTripsQuery(app: FastifyInstance): void {
       handle(ctx) {
         const staff = ctx.session?.staff_id ?? null;
         if (staff === null || ctx.directory.resolve(staff, 'deliver-orders').grant !== 'allowed') throw new DomainError('PERMISSION_DENIED', { permission: 'deliver-orders' });
-        return myTrips(ctx.db, ctx, staff);
+        const body = myTrips(ctx.db, ctx, staff);
+        phones.note(staff, body.data.trips.map((t) => t.trip_id)); // Q2 `phone_has_trip`
+        return body;
       },
     }),
   );

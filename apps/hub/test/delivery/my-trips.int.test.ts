@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { keyCashDue } from '../../src/billing/delivery-reads';
 import type { MyTrips } from '../../src/delivery/queries/my-trips';
 import type { RiderCashRider } from '../../src/delivery/queries/rider-cash';
+import { PhoneTrips } from '../../src/delivery/phone-trips';
 import { queryRegistry } from '../../src/queries/registry';
 import { swapBranchConfig } from '../../src/sync/branch-config-holder';
 import { signInOn } from '../billing/fixtures';
@@ -268,5 +269,24 @@ describe('[12r §6.7] rider-cash shows what the rider said and the bag', () => {
     const mine = (r.body.data as { riders: RiderCashRider[] }).riders.find((x) => x.staff_id === 'S_D_RIDER')!;
     expect(mine.deliveries.map((d) => [d.order_id, d.trip_id, d.rider_said])).toEqual([[a.order_id, a.trip_id, 'cash'], [c.order_id, c.trip_id, null]]);
     expect(mine.came_back).toEqual([expect.objectContaining({ order_id: b.order_id, trip_id: b.trip_id, bag: 'waiting' })]);
+  });
+  it('[12r R2, RC-5] phone_has_trip: once his phone fetched the trip, while an order of it is OUT; after a hub restart, when a rider phone of his was seen since the dispatch', async () => {
+    const a = await out();
+    const flag = async (id = 'S_D_RIDER') => ((await h.query(dispatcher(), 'rider-cash', {})).body.data as { riders: RiderCashRider[] }).riders.find((x) => x.staff_id === id)?.phone_has_trip;
+    expect(await flag()).toBe(false); // the paper slip only
+    const rider = riderOn(h.hub, 'S_D_RIDER');
+    await myTrips(rider);
+    expect(await flag()).toBe(true);
+    const b = await out(); // a second trip his phone does not have yet: the first is still on it
+    ok(await delivered(dispatcher(), a.order_id, a.trip_id));
+    expect(await flag()).toBe(false);
+    // the hub restarts: the memory is empty, the trip is older than the hub's start
+    const sent = db().prepare('SELECT dispatched_at FROM delivery_trips WHERE trip_id = ?').pluck().get(b.trip_id) as number;
+    const restarted = new PhoneTrips(sent + MIN);
+    expect(restarted.has('S_D_RIDER', b.trip_id, sent, null)).toBe(false);
+    expect(restarted.has('S_D_RIDER', b.trip_id, sent, sent - 1)).toBe(false);
+    expect(restarted.has('S_D_RIDER', b.trip_id, sent, sent + 1)).toBe(true);
+    // a trip sent after the start is known by its fetch alone: another rider may hold a shared phone
+    expect(restarted.has('S_D_RIDER', 'T2', sent + 2 * MIN, sent + 3 * MIN)).toBe(false);
   });
 });

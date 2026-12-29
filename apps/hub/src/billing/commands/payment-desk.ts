@@ -31,12 +31,12 @@ export interface DeskPaymentFacts {
 
 /**
  * DB-3 pattern (the caller has already applied PAYMENT_REFERENCE_REQUIRED to the normalized reference), then DB-4 the
- * verify state. 0 statements.
+ * verify state (⚠️ 12r v0.10 DP-12, 05 v1.0.107 B-1 (a): a payment taken at the door lands in To verify whatever its kind). 0 statements.
  */
-export function deskPaymentFacts(mode: Mode, p: { direction: 'in' | 'out'; reference: string | undefined }): DeskPaymentFacts {
+export function deskPaymentFacts(mode: Mode, p: { direction: 'in' | 'out'; reference: string | undefined; door?: boolean }): DeskPaymentFacts {
   const pattern = effectivePattern(mode);
   if (p.reference !== undefined && pattern !== null && !new RegExp(pattern).test(p.reference)) {
     throw new DomainError('PAYMENT_REFERENCE_INVALID', { pattern });
   }
-  return { verify_state: mode.kind === 'static_qr' && p.direction === 'in' ? 'unverified' : null };
+  return { verify_state: (mode.kind === 'static_qr' || p.door === true) && p.direction === 'in' ? 'unverified' : null };
 }

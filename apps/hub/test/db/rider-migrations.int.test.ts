@@ -13,10 +13,10 @@ const T = 1_798_500_000_000;
 const dirs: string[] = [];
 afterEach(() => dirs.splice(0).forEach((d) => rmSync(d, { recursive: true, force: true })));
 
-async function hubAt53(): Promise<Database.Database> {
+async function hubAt(last = 53): Promise<Database.Database> {
   const dir = mkdtempSync(join(tmpdir(), 'mig-'));
   dirs.push(dir);
-  for (const f of readdirSync(ALL)) if (Number(f.slice(0, 4)) <= 53) cpSync(join(ALL, f), join(dir, f));
+  for (const f of readdirSync(ALL)) if (Number(f.slice(0, 4)) <= last) cpSync(join(ALL, f), join(dir, f));
   const db = new Database(':memory:');
   db.pragma('foreign_keys = ON');
   await runMigrations(db, { dir, clock: fixedClock(T) });
@@ -25,7 +25,7 @@ async function hubAt53(): Promise<Database.Database> {
 
 describe('hub migrations 0054_rider_device and 0055_rider_outcomes', () => {
   it('[12r R13, R12] every device, profile, pairing request, release and staging survives; rider is accepted, nonsense is not', async () => {
-    const db = await hubAt53();
+    const db = await hubAt();
     db.exec(`
       INSERT INTO devices (device_id, branch_id, token_hash, device_name, device_type, station_id, owner_staff_id, paired_at, paired_by, point_id, lane_label)
         VALUES ('D1','B','h1','Kiosk','cashier_kiosk',NULL,NULL,1,'S',NULL,'L'), ('D2','B','h2','Grill','kds','ST',NULL,2,'S',NULL,NULL), ('D3','B','h3','Ali','phone',NULL,'S1',3,'S',NULL,NULL);
@@ -50,7 +50,7 @@ describe('hub migrations 0054_rider_device and 0055_rider_outcomes', () => {
   });
 
   it('[12r §5 b1] delivery texts are kept, bag_note is new, and the delivery projection folds again', async () => {
-    const db = await hubAt53();
+    const db = await hubAt();
     db.exec("INSERT INTO delivery_texts VALUES ('O1','address_text','Flat 5'), ('C1','came_back_note','gate shut'); INSERT INTO projection_checkpoints (projection, branch_id, last_seq) VALUES ('delivery','B',5), ('customers','B',5);");
     await runMigrations(db, { dir: ALL, clock: fixedClock(T) });
     expect(db.prepare('SELECT * FROM delivery_texts ORDER BY 1').all()).toEqual([
@@ -59,5 +59,29 @@ describe('hub migrations 0054_rider_device and 0055_rider_outcomes', () => {
     ]);
     expect(() => db.exec("INSERT INTO delivery_texts VALUES ('O1','bag_note','rider says he lost it')")).not.toThrow();
     expect(db.prepare('SELECT projection FROM projection_checkpoints').pluck().all()).toEqual(['customers']);
+  });
+
+  it('[12r v0.10 §5 b2] 0056: a "Not received" of before is the cashier\'s from its own time; the ledger, the trips and the audit fold again, 05 keeps its checkpoint; the new CHECKs hold', async () => {
+    const db = await hubAt(55);
+    db.exec(`
+      INSERT INTO payment_verifications (payment_id, outcome, by_staff_id, at, note_id) VALUES ('P1','not_received','S',77,NULL), ('P2','verified','S',88,'N1');
+      INSERT INTO delivery_texts VALUES ('O1','bag_note','lost');
+      INSERT INTO projection_checkpoints (projection, branch_id, last_seq) VALUES ('delivery','B',5), ('audit','B',5), ('billing','B',5), ('shifts','B',5);`);
+    expect((await runMigrations(db, { dir: ALL, clock: fixedClock(T) })).applied).toEqual(['0056_rider_money.sql']);
+    expect(db.prepare('SELECT * FROM payment_verifications ORDER BY 1').all()).toEqual([
+      { payment_id: 'P1', outcome: 'not_received', by_staff_id: 'S', at: 77, note_id: null, charge: null, cashier_from: 77, cashier_until: null },
+      { payment_id: 'P2', outcome: 'verified', by_staff_id: 'S', at: 88, note_id: 'N1', charge: null, cashier_from: null, cashier_until: null },
+    ]);
+    expect(db.prepare('SELECT projection FROM projection_checkpoints ORDER BY 1').pluck().all()).toEqual(['billing', 'shifts']);
+    expect(db.prepare('SELECT COUNT(*) FROM delivery_texts').pluck().get()).toBe(1);
+    const owe = (cols: string, values: string) => () => db.exec(`INSERT INTO rider_receivables (receivable_id, rider_staff_id, settlement_id, business_date, ${cols}) VALUES (${values})`);
+    owe('kind, amount_minor', "'V1','R','X1','2026-12-29','short',100")();
+    expect(owe('kind, amount_minor', "'V2','R','X1','2026-12-29','short',100"), 'one short a settle').toThrow(/UNIQUE/);
+    owe('kind, payment_id, amount_minor, lifted_at', "'V3','R','X1','2026-12-29','door_payment','PAY',100,5")();
+    owe('kind, payment_id, amount_minor', "'V4','R','X1','2026-12-29','door_payment','PAY',100")();
+    expect(owe('kind, payment_id, amount_minor', "'V5','R','X1','2026-12-29','door_payment','PAY',100"), 'one open charge a payment').toThrow(/UNIQUE/);
+    expect(owe('kind, amount_minor, repaid_minor, covered_minor', "'V6','R','X2','2026-12-29','short',100,60,50")).toThrow(/CHECK/);
+    expect(owe('kind, amount_minor, lifted_at', "'V7','R','X3','2026-12-29','short',100,5")).toThrow(/CHECK/);
+    expect(db.pragma('foreign_key_check')).toEqual([]);
   });
 });

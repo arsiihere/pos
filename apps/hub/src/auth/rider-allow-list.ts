@@ -14,7 +14,7 @@ const RIDER_ROUTES: ReadonlySet<string> = new Set([
 
 const RIDER_QUERIES: ReadonlySet<string> = new Set(['staff-roster', 'my-trips']);
 
-const RIDER_COMMANDS: ReadonlySet<string> = new Set(['mark-delivery-delivered', 'mark-delivery-came-back']);
+const RIDER_COMMANDS: ReadonlySet<string> = new Set(['mark-delivery-delivered', 'mark-delivery-came-back', 'record-door-payment']);
 
 export function riderMayCall(method: string, routeUrl: string | undefined, params: unknown): boolean {
   if (routeUrl === undefined || !RIDER_ROUTES.has(`${method} ${routeUrl}`)) return false;

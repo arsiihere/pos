@@ -14,7 +14,7 @@ import type Database from 'better-sqlite3';
 import { branchConfig } from '../sync/branch-config-holder.js';
 import { VOID_KIND } from '../voids/contracts.js';
 import { billingAt, type BillOrderType } from './commands/ensure-bill.js';
-import { ruleInForce, type HubBilling } from './defaults.js';
+import { ruleInForce, withModesOn, type HubBilling } from './defaults.js';
 import { NONE_ADAPTER_KEY } from './fiscal/none.js';
 import { BILL_HOLD_JSON, liveHold, parseHold } from './hold.js';
 import { PRICING_HASH_SQL, pricedBilling, pricingOf } from './pricing.js';
@@ -108,30 +108,36 @@ interface KeyPart {
 }
 
 /** KEY_READ for `bill_keys` and each key's open part (null for a key with nothing unbilled). 1 statement. */
-function keyParts(db: Database.Database, bill_keys: readonly string[]): Array<KeyPart | { row: KeyRow; billing: null; compute: null }> {
+function keyParts(db: Database.Database, bill_keys: readonly string[], extra_mode_ids: readonly string[] = []): Array<(KeyPart & { extra: ComputeBillResult | null }) | { row: KeyRow; billing: null; compute: null; extra: null }> {
   const rows = db.prepare(KEY_READ).all({ keys: JSON.stringify(bill_keys) }) as KeyRow[]; // 1
   const config = branchConfig();
   const pricings = pricingOf(db, rows.map((r) => r.pricing_hash)); // ≤ 1, cached after (as keyBalances)
   return rows.map((r) => {
-    if (r.order_type === null) return { row: r, billing: null, compute: null };
+    if (r.order_type === null) return { row: r, billing: null, compute: null, extra: null };
     if (config === null || r.billing_date === null) throw new DomainError('BUSINESS_DAY_NOT_OPEN');
     const { billing: live, rules } = billingAt(config, r.billing_date);
     const billing = pricedBilling(live, r.pricing_hash === null ? null : (pricings.get(r.pricing_hash) ?? null));
-    const { compute } = openPart(billing, rules, r.billing_date, {
+    const part = {
       order_type: r.order_type,
       sums: JSON.parse(r.sums) as Sum[],
       closed: JSON.parse(r.closed) as Array<{ id: string; units: number; share: number }>,
       bill: r.bill_id === null ? null : (r as unknown as OpenPartBill),
-    });
-    return { row: r, billing, compute };
+    };
+    const { compute } = openPart(billing, rules, r.billing_date, part);
+    // ⚠️ 12r v0.10 (05 v1.0.106 B-3): the named modes that are off, priced in a second compute, so nothing else of the key moves
+    const on = withModesOn(billing, extra_mode_ids);
+    return { row: r, billing, compute, extra: on === billing ? null : openPart(on, rules, r.billing_date, part).compute };
   });
 }
 
-/** BL-0 (b): per asked key its cash due and per-mode dues over its open splits; 1 statement, 0 for []. */
-export function keyCashDue(db: Database.Database, bill_keys: readonly string[]): Map<string, KeyCashDue> {
+/**
+ * BL-0 (b): per asked key its cash due and per-mode dues over its open splits; 1 statement, 0 for []. ⚠️ Changed by 12r v0.10
+ * (05 v1.0.106 row B-3): `extra_mode_ids` = modes to price also when they are switched off (the rider's settle only).
+ */
+export function keyCashDue(db: Database.Database, bill_keys: readonly string[], o: { extra_mode_ids?: readonly string[] } = {}): Map<string, KeyCashDue> {
   const out = new Map<string, KeyCashDue>();
   if (bill_keys.length === 0) return out;
-  for (const { row, compute } of keyParts(db, bill_keys)) {
+  for (const { row, compute, extra } of keyParts(db, bill_keys, o.extra_mode_ids)) {
     if (compute === null) {
       out.set(row.bill_key, { bill_id: row.bill_id, cash_due_minor: 0, dues_by_mode: [], total_minor: 0, open: false });
       continue;
@@ -143,6 +149,13 @@ export function keyCashDue(db: Database.Database, bill_keys: readonly string[]):
       cash += s.cash_due_minor;
       total += s.totals.as_paid.total_minor;
       for (const d of s.dues_by_mode) {
+        const cur = byMode.get(d.mode_id) ?? { mode_id: d.mode_id, due_minor: 0, refund_due_minor: 0 };
+        byMode.set(d.mode_id, { mode_id: d.mode_id, due_minor: cur.due_minor + d.due_minor, refund_due_minor: cur.refund_due_minor + d.refund_due_minor });
+      }
+    }
+    for (const s of extra?.splits ?? []) {
+      for (const d of s.dues_by_mode) {
+        if (!o.extra_mode_ids!.includes(d.mode_id) || compute.splits[0]?.dues_by_mode.some((x) => x.mode_id === d.mode_id)) continue; // priced above
         const cur = byMode.get(d.mode_id) ?? { mode_id: d.mode_id, due_minor: 0, refund_due_minor: 0 };
         byMode.set(d.mode_id, { mode_id: d.mode_id, due_minor: cur.due_minor + d.due_minor, refund_due_minor: cur.refund_due_minor + d.refund_due_minor });
       }

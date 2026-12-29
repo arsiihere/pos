@@ -6032,6 +6032,11 @@ export const en = {
   'audit.action.blacklist_request_answered': 'Blacklisting request answered',
   'audit.action.delivery_bag_checked': 'Came-back bag checked', // 12r v0.9 row U-1
   'audit.action.delivery_came_back_corrected': 'Came back corrected to delivered',
+  'audit.action.door_payment_recorded': 'Payment at the door recorded',
+  'audit.action.door_payment_returned': 'Payment at the door returned',
+  'audit.action.door_payment_resolved': 'Payment at the door closed with a note',
+  'audit.action.door_payment_charged_to_rider': 'Payment at the door charged to the rider',
+  'audit.action.door_payment_charge_lifted': "Rider's charge taken off",
   'errors.BILL_HELD_ELSEWHERE': '{name} is taking payment for this bill on another counter', // S2: 409 BILL_HELD_ELSEWHERE
   'billing.desk.hold.taking': '{device} ({name}) is taking payment · {time}', // S2 (3): the frozen bill's banner on another counter
   'billing.desk.next_all_held': 'All waiting bills are open at another counter', // ⚠️ 05 v1.0.74 QA16-6: the automatic pick found only bills another counter is paying

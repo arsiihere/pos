@@ -236,6 +236,12 @@ export const AUDIT_ACTIONS = [
   // ⚠️ Changed by 12r v0.9 (row U-1): the bag of a rider's Came back, a wrong Came back corrected (delivery/audit-map.ts)
   'delivery_bag_checked',
   'delivery_came_back_corrected',
+  // ⚠️ Changed by 12r v0.10 (row U-1): the door payments
+  'door_payment_recorded',
+  'door_payment_returned',
+  'door_payment_resolved',
+  'door_payment_charged_to_rider',
+  'door_payment_charge_lifted',
 ] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
 

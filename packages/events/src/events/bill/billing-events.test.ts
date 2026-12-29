@@ -62,7 +62,7 @@ const EVENTS: { type: string; stream: PosEvent['stream_type']; build: () => PosE
 ];
 
 // ⚠️ 05 v1.0.47 R-Q4: the 05 events past v1 (their builders and .latest.json are at that version; the v1 fixture upcasts)
-const LATEST: Record<string, number> = { PaymentRemoved: 3, PaymentVerified: 2 }; // ⚠️ 05 v1.0.56 L4: PaymentRemoved 3
+const LATEST: Record<string, number> = { PaymentRemoved: 3, PaymentVerified: 3 }; // ⚠️ 12r v0.10 §6.3: PaymentVerified 3; // ⚠️ 05 v1.0.56 L4: PaymentRemoved 3
 // // ⚠️ 05 v1.0.50 S5: + PaymentVerified 2
 
 const FIXTURES = fileURLToPath(new URL('../../../fixtures/', import.meta.url));
@@ -168,7 +168,24 @@ describe('05 events (§6.29)', () => {
     expect(v2.safeParse({ ...p, reason_code: 'other', amount_minor: 1 }).success).toBe(false);
     expect(schema('PaymentVerified').safeParse({ ...p, outcome: 'not_received' }).success).toBe(false);
     const v1 = fixture('PaymentVerified.v1.json');
-    expect(parseEvent(v1)).toEqual({ ...v1, schema_version: 2 });
+    expect(parseEvent(v1)).toEqual({ ...v1, schema_version: 3 }); // ⚠️ 12r v0.10 §6.3: v3 is the latest
+  });
+
+  it('[12r v0.10 §6.3, DP-12] PaymentVerified v3: a not-received door payment names who bears it; the door fields only on a door payment; found only with received', () => {
+    const p = payloadOf('PaymentVerified');
+    const ok = (x: Record<string, unknown>) => payloadSchema('PaymentVerified', 3).safeParse({ ...p, ...x }).success;
+    const no = { outcome: 'not_received', reason_code: 'not_in_account', amount_minor: 158_000 };
+    const door = { door_owed_minor: 0, shift_closed_at: null };
+    expect(ok({})).toBe(true);
+    expect(ok(no)).toBe(true); // not a door payment: as v2
+    expect(ok({ ...no, charge: 'cashier' })).toBe(false);
+    expect(ok({ ...no, ...door })).toBe(false);
+    for (const charge of ['cashier', 'rider', 'restaurant']) expect(ok({ ...no, ...door, charge })).toBe(true);
+    expect(ok({ ...door, charge: 'rider' })).toBe(false);
+    expect(ok({ door_owed_minor: 0 })).toBe(false);
+    expect(ok({ ...door, door_seen_minor: 158_000, found_door_payment_id: 'P1' })).toBe(true);
+    expect(ok({ door_seen_minor: 158_000 })).toBe(false);
+    expect(ok({ ...no, ...door, charge: 'rider', door_seen_minor: 158_000 })).toBe(false);
   });
 
   it('[05 §6.29] every event: .strict() — an extra field is refused', () => {

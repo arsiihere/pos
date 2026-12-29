@@ -393,7 +393,7 @@ function registerBillingAudiences(app: FastifyInstance, deps: HubDeps): () => vo
     socket.kind === 'staff' && socket.staffId !== null && directory().resolve(socket.staffId, 'close-shift-for-others').grant === 'allowed';
 
   // ⚠️ Changed by 12r v0.9 (§6.3): `settle-rider-cash` or `close-shift-for-others` holders (allowed)
-  const bagAudience = (event: PosEvent, socket: SocketCtx): boolean =>
+  const counterAudience = (event: PosEvent, socket: SocketCtx): boolean =>
     forOthers(event, socket) || (socket.kind === 'staff' && socket.staffId !== null && directory().resolve(socket.staffId, 'settle-rider-cash').grant === 'allowed');
 
   const reportAudience = (_event: PosEvent, socket: SocketCtx): boolean => {
@@ -413,7 +413,8 @@ function registerBillingAudiences(app: FastifyInstance, deps: HubDeps): () => vo
     // shift: managers only); a write-off has no shift and reaches `close-shift-for-others` holders only (D5-m2, D6-n1)
     [['TripDispatched', 'RiderSettled', 'RiderShortBooked', 'RiderShortRepaid'], shiftAudience],
     [['RiderShortWrittenOff'], forOthers],
-    [['DeliveryBagChecked'], bagAudience], // ⚠️ Changed by 12r v0.9 (§6.3, RC-8)
+    // ⚠️ Changed by 12r v0.10 (§6.3): the bag and the door payments
+    [['DeliveryBagChecked', 'DoorPaymentRecorded', 'DoorPaymentReturned', 'DoorPaymentResolved', 'DoorPaymentChargedToRider', 'DoorPaymentChargeLifted'], counterAudience],
     [['FiscalTokenSet'], adminOnly],
     // ⚠️ 05 v1.0.35 §6.29 (run 3 R3-M-7): CartCheckBillPrinted reaches no socket (its audit row is the trail)
     [['CartCheckBillPrinted'], adminOnly],

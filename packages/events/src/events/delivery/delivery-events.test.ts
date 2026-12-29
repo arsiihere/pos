@@ -24,6 +24,7 @@ const TYPES = [
   'RiderMarkedIn',
   'RiderMarkedOut',
   'DeliveryBagChecked', // 12r v0.9 RC-8
+  'DoorPaymentRecorded', 'DoorPaymentReturned', 'DoorPaymentResolved', 'DoorPaymentChargedToRider', 'DoorPaymentChargeLifted', // 12r v0.10 §6.3
 ];
 
 describe('[12 §6.1] delivery events', () => {
@@ -32,7 +33,7 @@ describe('[12 §6.1] delivery events', () => {
       const schema = payloadSchema(type, 1);
       expect(schema, type).toBeDefined();
       const keys = Object.keys((schema as unknown as { shape: Record<string, unknown> }).shape);
-      for (const banned of ['phone', 'address_text', 'landmark', 'note', 'customer_name', 'reason_note']) expect(keys, `${type}.${banned}`).not.toContain(banned);
+      for (const banned of ['phone', 'address_text', 'landmark', 'note', 'customer_name', 'reason_note', 'reference']) expect(keys, `${type}.${banned}`).not.toContain(banned);
     }
   });
 

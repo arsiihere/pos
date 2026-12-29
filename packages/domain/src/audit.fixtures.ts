@@ -42,6 +42,7 @@ export const FROM_05 = [
   'delivery_area_paused', 'delivery_area_resumed', 'rider_slip_reprinted', 'delivery_pay_plan_changed', 'rider_marked_in', 'rider_marked_out', 'blacklist_requested', 'blacklist_request_answered',
   // 12r v0.9 row U-1: delivery's rider outcomes (apps/hub/src/delivery/audit-map.ts)
   'delivery_bag_checked', 'delivery_came_back_corrected',
+  'door_payment_recorded', 'door_payment_returned', 'door_payment_resolved', 'door_payment_charged_to_rider', 'door_payment_charge_lifted',
 ];
 
 export const ENV_ACTOR = 'st-env';
