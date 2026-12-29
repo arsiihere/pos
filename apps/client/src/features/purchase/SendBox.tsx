@@ -54,10 +54,14 @@ export interface Sending {
   replaces_seen_seq?: number;
 }
 
-export function SendBox({ order, today, after = null, locked = null, onDue, onLock, onSent, onAgain, onStale }: {
+export function SendBox({ order, today, after = null, one = false, closed = false, locked = null, onDue, onLock, onSent, onAgain, onStale }: {
   order: Sending;
   today: string;
   after?: string | null;
+  /** O-48: one thing now: "Comes on: Today" */
+  one?: boolean;
+  /** no amount or no supplier yet */
+  closed?: boolean;
   locked?: Card['locked'];
   onDue: (date: string) => void;
   /** sent, and no answer yet: kept on the device, so that a page opened again sends the same (P-28) */
@@ -111,12 +115,12 @@ export function SendBox({ order, today, after = null, locked = null, onDue, onLo
   const way = locked?.by ?? by;
   return (
     <>
-      <Field label={po('needed_on')}>
+      <Field label={po(one ? 'one.comes' : 'needed_on')}>
         <select className="kh-in" name="due" disabled={held || send.busy} value={due} onChange={(e) => (send.say(null), onDue(e.target.value))}>
           {due === '' && <option value="">{longDay(order.due_date)}</option>}
           {days.map((d) => (
             <option key={d} value={d}>
-              {longDay(d)}
+              {one && d === today ? po('one.today') : longDay(d)}
             </option>
           ))}
         </select>
@@ -134,7 +138,7 @@ export function SendBox({ order, today, after = null, locked = null, onDue, onLo
             <button type="button" className="btn" disabled={send.busy} onClick={onAgain}>
               {po('sum_again')}
             </button>
-            <button type="button" className="btn" disabled={send.busy || !canSend} onClick={() => void go(by ?? 'phone', true)}>
+            <button type="button" className="btn" disabled={send.busy || !canSend || closed} onClick={() => void go(by ?? 'phone', true)}>
               {po('anyway')}
             </button>
           </div>
@@ -151,7 +155,7 @@ export function SendBox({ order, today, after = null, locked = null, onDue, onLo
       ) : (
         <div className="kh-btns is-fill">
           {WAYS.map((w) => (
-            <button key={w} type="button" className={`btn${w === 'copy' ? ' btn--primary' : ''}`} disabled={send.busy || !canSend || due === ''} aria-busy={(send.busy && by === w) || undefined} onClick={() => void go(w, false)}>
+            <button key={w} type="button" className={`btn${w === 'copy' ? ' btn--primary' : ''}`} disabled={send.busy || !canSend || closed || due === ''} aria-busy={(send.busy && by === w) || undefined} onClick={() => void go(w, false)}>
               {send.busy && by === w ? t('inventory.saving') : po(w)}
             </button>
           ))}

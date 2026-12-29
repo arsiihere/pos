@@ -30,6 +30,7 @@ import { closeApi } from './close/api';
 import { useHashRoute } from '../../app/router';
 import { CloseSection, type CloseAnswer, type ClosePage } from './close/CloseSection';
 import { useDayRead } from './use-day-read';
+import { OneThing } from '../purchase/OneThing';
 import { OrderGoods } from '../purchase/OrderGoods';
 import { OrderRow } from '../purchase/OrderRow';
 import { usePurchaseReads } from '../purchase/api';
@@ -263,7 +264,7 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
 
   const [weeklyToo, setWeeklyToo] = useState<readonly string[]>([]);
   const orderReads = usePurchaseReads();
-  const [goodsPage, setGoodsPage] = useState<'order' | 'orders' | null>(null);
+  const [goodsPage, setGoodsPage] = useState<'order' | 'one' | 'orders' | null>(null);
   const [msg, setMsg] = useState<{ text: string; error: boolean; at: 'top' | 'count' } | null>(null);
   const [formMsgNow, setFormMsg] = useState<FormMsg | null>(null);
   const [ask, setAsk] = useState<Ask | null>(null);
@@ -1216,7 +1217,7 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
   );
   // ⚠️ 15 v0.3 §8 S-1, S-4: the orders, a page of their own; they need no open day (O-16)
   const canOrder = perm.allowed('order-stock');
-  const goods = goodsPage !== null && <OrderGoods key={goodsPage} start={goodsPage} onBack={() => setGoodsPage(null)} onCame={canReceive ? (id) => void cameFor(id) : null} />;
+  const goods = goodsPage !== null && (goodsPage === 'one' ? <OneThing onBack={() => setGoodsPage(null)} /> : <OrderGoods key={goodsPage} start={goodsPage} onBack={() => setGoodsPage(null)} onCame={canReceive ? (id) => void cameFor(id) : null} />);
   const orderRow = (canOrder || canReceive) && (
     <OrderRow
       canOrder={canOrder}
