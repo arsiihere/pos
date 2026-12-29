@@ -4,7 +4,7 @@ import type Database from 'better-sqlite3';
 import type { StaffDirectory } from '../auth/staff-directory.js';
 import type { BillRef } from '../billing/commands/ensure-bill.js';
 import { hubBilling } from '../billing/defaults.js';
-import { billView, type BillView } from '../billing/queries/bill.js';
+import { billView, unreturned, type BillView } from '../billing/queries/bill.js';
 import { billIdsOfParty, type VisitRow } from './visits.js';
 
 // 02q §3.7 M-4: the bill on the guest's phone. The figures are 05's own (`billView`, the summary the desk shows); this file
@@ -48,7 +48,12 @@ const sumOf = (s: BillSummary): GuestSum => ({
 /** The allow-list: a new field of 05's view is not in it until somebody writes it here (T-12). */
 export function guestBillOf(v: BillView, modes: ReadonlyArray<{ mode_id: string; name: string }>): GuestBill {
   const lines = new Map<string, GuestBill['lines'][number]>();
+  // opened again after a return: the new invoice leaves the returned units out, so their amount must not stand here
+  const invoices = new Set(v.splits.map((s) => s.invoice?.invoice_id));
+  const before = new Map<string, number>();
+  for (const r of v.returns) if (!invoices.has(r.invoice_id)) for (const l of r.lines) before.set(l.order_item_id, (before.get(l.order_item_id) ?? 0) + l.units);
   for (const l of v.lines) {
+    const base_minor = unreturned(l.units, l.base_minor, before.get(l.order_item_id) ?? 0).base_minor;
     // a deal shows as the deal; its parts cost nothing of their own
     if (l.units === 0 || (l.parent_order_item_id !== null && l.base_minor === 0)) continue;
     const waits = l.tags.includes('weight_needed');
@@ -56,7 +61,7 @@ export function guestBillOf(v: BillView, modes: ReadonlyArray<{ mode_id: string;
     const line = lines.get(l.part_of ?? l.order_item_id);
     if (line !== undefined && l.sale_unit === 'piece') {
       line.units += l.units;
-      line.amount_minor = (line.amount_minor ?? 0) + l.base_minor;
+      line.amount_minor = (line.amount_minor ?? 0) + base_minor;
       line.returned_units += l.returned_units;
       continue;
     }
@@ -66,7 +71,7 @@ export function guestBillOf(v: BillView, modes: ReadonlyArray<{ mode_id: string;
       units: l.units,
       sale_unit: l.sale_unit,
       quantity: waits ? null : l.quantity,
-      amount_minor: waits ? null : l.base_minor,
+      amount_minor: waits ? null : base_minor,
       returned_units: l.returned_units,
     });
   }

@@ -71,7 +71,8 @@ export function OurTable({ t, lang, token, view, menu, live }: { t: T; lang: Lan
               open === null || paid ? null : (
                 <>
                   <Asked t={t} view={view} menu={menu} />
-                  <Modes t={t} view={view} busy={!live || busy} ask={ask} modes={open.sums.map((s) => ({ mode_id: s.mode_id!, name: s.name!, amount: `${sign(prices.currency)} ${money(s.left_minor, prices.exponent)}` }))} />
+                  {/* paid in full and opened again: nothing to ask for */}
+                  {open.sums.some((s) => s.left_minor > 0 || s.paid_minor === 0) && <Modes t={t} view={view} busy={!live || busy} ask={ask} modes={open.sums.map((s) => ({ mode_id: s.mode_id!, name: s.name!, amount: `${sign(prices.currency)} ${money(s.left_minor, prices.exponent)}` }))} />}
                   <p className="gq__soft">{t('more_later')}</p>
                 </>
               )

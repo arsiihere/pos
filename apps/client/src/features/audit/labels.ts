@@ -1,4 +1,4 @@
-import { AUDIT_ACTIONS, VOID_REASON_CODES, type AuditAction } from '@pos/domain';
+import { AUDIT_ACTIONS, GUEST_ACTOR_ID, VOID_REASON_CODES, type AuditAction } from '@pos/domain';
 import { isWeighed, itemText, type QtyLine } from '../../i18n/line-qty';
 import { t, type MessageKey } from '../../i18n';
 import { en, fill } from '../../i18n/en';
@@ -416,3 +416,7 @@ export function methodOf(e: AuditEntryView, detail: Record<string, unknown> = de
   if (detail['on_requester_device'] === true) return 'on_requester_device';
   return null;
 }
+
+/** 02q X-8: who did it; a guest's phone is no member of staff, and its events do not say which guest. */
+export const actorName = (e: Pick<AuditEntryView, 'actor_name' | 'actor_staff_id'>): string | null =>
+  e.actor_name ?? (e.actor_staff_id === GUEST_ACTOR_ID ? t('comp.reason.guest') : null);

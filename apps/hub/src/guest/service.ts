@@ -10,7 +10,7 @@ import type { HubDeps } from '../server.js';
 import { branchConfig, currentConfigEntry } from '../sync/branch-config-holder.js';
 import { billRequestedDraft } from '../tables/commands/bill-clean.js';
 import { seatingOf } from '../tables/reads.js';
-import { closeOver, dirtyDrafts, moveCalls, notSentDrafts, ring } from './alerts.js';
+import { closeOver, dirtyDrafts, moveCalls, notSentDrafts, ring, shortcutCalls } from './alerts.js';
 import { guestCallKind } from './kinds.js';
 import { guestBills, type GuestBill } from './bill.js';
 import { GuestCarts, type CartOp } from './cart.js';
@@ -22,7 +22,7 @@ import { quoteCart, type Quote } from './quote.js';
 import { roundsOf, type GuestRoundView } from './rounds.js';
 import { agreedOf, guestCtx, REFUSED_BY_STATE, sentBefore, submitGuestRound, type SubmitDeps } from './submit.js';
 import { reconcileVisits, type VisitChange, type VisitFolds } from './visit-folds.js';
-import { endVisit, membersOf, memberOfToken, partyBills, partyNoOf, partyNow, renameMember, scan, setPartySize, shownOf, visitById, type EndReason, type MemberRow, type ScanInput, type Shown, type VisitRow } from './visits.js';
+import { endVisit, membersOf, memberOfToken, partyBills, partyNoOf, partyNow, renameMember, scan, setPartySize, shownOf, visitAt, visitById, type EndReason, type MemberRow, type ScanInput, type Shown, type VisitRow } from './visits.js';
 
 // 02q §3.2, §6.1, §6.2: everything behind the guest door that is not HTTP. One instance per hub. The visits are in SQLite,
 // the carts and who has the page open in memory; a view is built once per change for all phones of a visit (§7.2).
@@ -468,10 +468,11 @@ export class GuestService {
     }
   }
 
-  private callsOf(visit_id: string): GuestView['calls'] {
-    const open = alerts.listOpen(this.deps.db, { kind: guestCallKind.kind }).filter((a) => a.values['visit_id'] === visit_id && a.values['reason'] === 'shortcut');
-    const waiting = open.map((a) => ({ shortcut_id: a.values['shortcut_id'] as string, at: a.raised_at, done: false }));
-    const seen = [...(this.done.get(visit_id) ?? [])].filter(([id, at]) => this.now - at < DONE_SHOWN_MS && !waiting.some((c) => c.shortcut_id === id));
+  private callsOf(visit: VisitRow): GuestView['calls'] {
+    const waiting: GuestView['calls'] = [];
+    // both parties of joined tables may have asked for water: one line on the phone, the first one's time
+    for (const a of shortcutCalls(this.deps.db, visit)) if (!waiting.some((c) => c.shortcut_id === a.values['shortcut_id'])) waiting.push({ shortcut_id: a.values['shortcut_id'] as string, at: a.raised_at, done: false });
+    const seen = [...(this.done.get(visit.visit_id) ?? [])].filter(([id, at]) => this.now - at < DONE_SHOWN_MS && !waiting.some((c) => c.shortcut_id === id));
     return [...waiting, ...seen.map(([shortcut_id, at]) => ({ shortcut_id, at, done: true }))];
   }
 
@@ -538,7 +539,7 @@ export class GuestService {
       pending: this.pendingView(visit.visit_id),
       rounds: this.rounds(visit, qr),
       again: [],
-      calls: this.callsOf(visit.visit_id),
+      calls: this.callsOf(visit),
       bill_asked: seating?.bill_requested_at == null ? null : { mode_id: visit.bill_mode_id, at: seating.bill_requested_at },
       notice: this.sends.notice(visit.visit_id),
       settings: { show_status: qr.show_status, show_bill: qr.show_bill },
@@ -798,7 +799,10 @@ export class GuestService {
       const { alert_id, reason } = e.payload as { alert_id: string; reason: string };
       const json = this.deps.db.prepare('SELECT values_json FROM alerts WHERE alert_id = ? AND kind = ?').pluck().get(alert_id, guestCallKind.kind) as string | undefined;
       if (json === undefined) continue;
-      const { visit_id, shortcut_id } = JSON.parse(json) as { visit_id: string; shortcut_id?: string };
+      const { table_id, shortcut_id, ...rang } = JSON.parse(json) as { visit_id: string; table_id: string; shortcut_id?: string };
+      // a call from before two tables were joined is answered to the guests who sit there now
+      const visit_id = visitById(this.deps.db, rang.visit_id)?.end_reason === 'merged' ? visitAt(this.deps.db, table_id)?.visit_id : rang.visit_id;
+      if (visit_id === undefined) continue;
       if (reason === 'done' && shortcut_id !== undefined && this.live.has(visit_id)) this.done.set(visit_id, (this.done.get(visit_id) ?? new Map<string, number>()).set(shortcut_id, e.recorded_at));
       this.changed(visit_id);
     }

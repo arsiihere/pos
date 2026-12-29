@@ -710,6 +710,16 @@ describe('02q §3.7 M-4, §3.11: our table', () => {
     expect(dom.text()).toMatch(/Tax 16% \(Cash\).*Tax 5% \(Card\).?93/);
   });
 
+  it('paid in full and opened again: with nothing left to pay there is nothing to ask for', async () => {
+    const full = (id: string, name: string) => sum(id, name, 0, { paid_minor: 240000, left_minor: 0 });
+    answers['GET /bill'] = () => reply(200, { data: { bills: [bill({ sums: [full('cash', 'Cash'), full('card', 'Card')] })], prices: { currency: 'PKR', exponent: 2 } } });
+    await ours();
+    await tap('See the bill, or ask for it');
+    await read();
+    expect(dom.text()).toMatch(/Naan/);
+    expect(dom.container.querySelector('.gq__modes')).toBeNull();
+  });
+
   it('the same total for all modes is one total', async () => {
     answers['GET /bill'] = () => reply(200, { data: { bills: [bill({ sums: [sum('cash', 'Cash', 0), sum('card', 'Card', 0)] })], prices: { currency: 'PKR', exponent: 2 } } });
     await ours();

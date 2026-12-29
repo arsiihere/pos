@@ -10,7 +10,7 @@ import { GuestService } from '../../src/guest/service';
 import { hubBilling } from '../../src/billing/defaults';
 import { cryptoSecrets } from '../../src/lib/secrets';
 import { currentConfigEntry, swapBranchConfig } from '../../src/sync/branch-config-holder';
-import { drawerDevice, FX, post, sendToKitchen, signInOn, STAFF, startBilling, VX, type Reply, type Who } from '../billing/fixtures';
+import { answer, drawerDevice, FX, post, sendToKitchen, signIn, signInOn, STAFF, startBilling, VX, type Reply, type Who } from '../billing/fixtures';
 import type { TestHub } from '../helpers/test-hub';
 import { openDay, voidsMenu } from '../voids/fixtures';
 
@@ -614,6 +614,70 @@ describe('02q, the two reviews of Phase 4', () => {
     setConfig(branch({ enabled: false }));
     await clean(seatingNow().seating_id, T5);
     expect(everything()).toEqual([]);
+  });
+
+  it('QA P4-12: two tables joined: the phones still show what they asked for, a second tap is the same call, and Done reaches them', async () => {
+    const ali = await ordered();
+    await ring(ali, 'water');
+    await ring(ali, 'clean');
+    await merge(seatingNow().seating_id);
+    const again = await enter('Ali');
+    expect((await view(again)).calls).toMatchObject([{ shortcut_id: 'water', done: false }, { shortcut_id: 'clean', done: false }]);
+    expect((await ring(again, 'clean')).data).toMatchObject({ repeated: true });
+    expect(open('shortcut')).toHaveLength(2);
+    await done(open('shortcut')[0]!.alert_id);
+    await settle();
+    expect((await view(again)).calls).toMatchObject([{ shortcut_id: 'clean', done: false }, { shortcut_id: 'water', done: true }]);
+    hub.clock.advance(6 * MIN);
+    expect((await ring(again, 'clean')).data).toMatchObject({ repeated: false });
+    expect(open('shortcut'), 'the new one takes the place of the old one').toHaveLength(1);
+  });
+
+  it('QA P4-14: Clean ends the row about an order of the party that left, not one of a party that moved away', async () => {
+    const news = () => hub.deps.db.prepare(`SELECT json_extract(values_json, '$.order_id') FROM alerts WHERE kind = 'guest_order' AND state = 'open'`).pluck().all();
+    await ordered();
+    const moved = orderId();
+    ok(await post(hub, manager, 'move-table', 'MoveTable', { seating_id: seatingNow().seating_id, from_table_id: T, to_table_id: T5 }));
+    await settle();
+    hub.clock.advance(MIN);
+    const sara = await enter('Sara');
+    await add(sara);
+    await send(sara);
+    later();
+    expect(news()).toHaveLength(2);
+    const seating_id = hub.deps.db.prepare('SELECT seating_id FROM seating_tables WHERE table_id = ?').pluck().get(T) as string;
+    await payAll(seating_id);
+    await clean(seating_id);
+    expect(news()).toEqual([moved]);
+  });
+
+  it('QA P4-13: a dish returned, the bill opened again and paid: the returned one counts nothing, the lines add up to Items', async () => {
+    const ali = await ordered();
+    const { seating_id } = seatingNow();
+    await payAll(seating_id);
+    const { bill_id, invoice_id } = hub.deps.db.prepare('SELECT bill_id, invoice_id FROM invoices ORDER BY rowid LIMIT 1').get() as { bill_id: string; invoice_id: string };
+    const order_item_id = hub.deps.db.prepare('SELECT order_item_id FROM order_lines').pluck().get() as string;
+    const asked = ok(await post(hub, signIn(hub, STAFF.cashier), 'return-from-invoice', 'ReturnFromInvoice', { invoice_id, lines: [{ order_item_id, units: 1 }], reason_code: 'cold' }));
+    ok(await answer(hub, manager, (asked.result!['pending'] as { alert_id: string }).alert_id, 'approve'));
+    ok(await post(hub, manager, 'reopen-bill', 'ReopenBill', { bill_id, reason_code: 'wrong_item_billed' }));
+    await settle();
+    await add(ali, FX.naan, { quantity: 2 });
+    await send(ali);
+    later();
+    const bill = async () => (await call('GET', '/bill', ali)).data.bills[0];
+    const again = await bill();
+    const { total_minor, left_minor } = again.sums[0];
+    sendToKitchen(hub);
+    ok(await post(hub, manager, 'add-payment', 'AddPayment', { bill_ref: { bill_id }, split_no: 1, mode_id: 'cash', direction: 'in', amount_minor: left_minor, expected_due_minor: left_minor, tendered_minor: left_minor }));
+    ok(await post(hub, manager, 'close-split', 'CloseSplit', { bill_ref: { bill_id }, split_no: 1, expected_total_minor: total_minor }));
+    await settle();
+    const paid = await bill();
+    expect([again.state, paid.state]).toEqual(['open', 'paid']);
+    for (const b of [again, paid]) {
+      const items = b.sums[0].rows.find((r: { kind: string }) => r.kind === 'items').minor;
+      expect(b.lines.reduce((n: number, l: { amount_minor: number }) => n + l.amount_minor, 0), b.state).toBe(items);
+      expect(b.lines).toMatchObject([{ units: 2, returned_units: 1 }, { units: 2, returned_units: 0 }]);
+    }
   });
 
   it('guests who gave way to others are not called for any more', async () => {
