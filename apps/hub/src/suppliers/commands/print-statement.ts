@@ -1,7 +1,7 @@
 // 14 v0.3 P-42 `PrintSupplierStatement`: the statement on the report printer, the rows of the screen. A print, no event.
 // No printer routed → `printed: false` (as PrintShiftReport). Urdu is a picture, which the 58 mm paper does not take:
 // there the paper is English. On 80 mm an English paper with words typed in Urdu is a picture too (08e P7B-07).
-import { currencyExponent, currencyText, DomainError, formatMoney, isUrduText, printablePart, statementDoc } from '@pos/domain';
+import { currencyExponent, currencyText, DomainError, formatMoney, statementDoc, withoutUrdu } from '@pos/domain';
 import { PrintSupplierStatementPayload, STATEMENT_PRINT_MAX_ROWS } from '@pos/events';
 import type { FastifyInstance } from 'fastify';
 import { activePrinter } from '../../billing/commands/print-check-bill.js';
@@ -34,10 +34,7 @@ export function registerPrintSupplierStatement(app: FastifyInstance): void {
           { ...s, supplier_name: s.supplier.name },
           { lang: cols === 32 ? 'en' : lang, number, money: (minor) => `${currencyText(currency)} ${number(minor)}` },
           cols,
-          (text) => {
-            const p = printablePart(text);
-            return p.lost && isUrduText(text) ? `${p.text} (Urdu)`.trim() : p.text; // P7B-07: only the 58 mm paper leaves them out, and says so
-          },
+          withoutUrdu,
         );
         const { job_id } = printDocument(ctx.tx, printer.printer_id, doc, { kind_label: 'Supplier statement' });
         return { events: [], result: { printed: true, job_id, printer_name: printer.name } };

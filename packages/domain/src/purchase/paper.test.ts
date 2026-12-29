@@ -28,6 +28,15 @@ describe('orderText, orderDoc [15 O-17, T-9]', () => {
     expect(paper('en', 48).picture).toBeUndefined();
     expect(paper('ur', 48).picture).toBeDefined();
   });
+  it('[14 P-42, P7B-07] a name typed in Urdu is drawn on the English paper of 80 mm, on a line of its own; 58 mm takes no picture', () => {
+    const urdu = { ...order, supplier_name: 'کریم مرغی والا', lines: [{ ...order.lines[0]!, name: 'مرغی' }, order.lines[1]!] };
+    const latin = (t: string): string => t.replace(/[^\x20-\x7e]/g, '');
+    const doc = orderDoc(urdu, f('en'), 48, latin);
+    expect(doc.picture).toBeDefined();
+    expect(texts(doc).slice(2, 9)).toEqual(['کریم مرغی والا', 'Needed on: Tuesday 29 Dec', '-', 'مرغی', expect.stringMatching(/^ +12 kg$/), 'Rs 1,700 per kg', expect.stringMatching(/^Tissue +2 packs/)]);
+    expect(orderDoc(urdu, f('en'), 32, latin).picture).toBeUndefined();
+    expect(texts(orderDoc(urdu, f('en'), 32, latin)).join('')).not.toMatch(/[\u0600-\u06ff]/);
+  });
   it('amounts: grams below a kilo, thousandths, a part of a pack is loose', () => {
     const q = (stock_unit: 'g' | 'ml' | 'piece', qty: number, pack_qty: number | null = null) => orderQty({ stock_unit, qty, pack_qty }, 'en');
     expect([q('g', 250), q('g', 1_250), q('ml', 500), q('ml', 2_000), q('piece', 1_200), q('g', 12_000, 5_000), q('g', 5_000, 5_000)]).toEqual(['250 g', '1.25 kg', '500 ml', '2 litre', '1,200 pcs', '12 kg', '1 pack (5 kg)']);

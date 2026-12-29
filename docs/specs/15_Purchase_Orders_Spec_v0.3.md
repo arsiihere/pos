@@ -65,7 +65,7 @@ Comparing suppliers, money lying in the freezer, the three-tap urgent order (PO-
 - **O-14 Number and record (R17).** The hub gives `order_no` = the last number given + 1 per branch. An order holds its items' names and units as they were. It moves no stock, no cost, no debt (R1); the orders "made afterwards" take their numbers from the same row. Its state is worked out from its events: `waiting`, `sent`, `part`, `done`; `rest = ordered − arrived`, 0 when closed.
 - **O-15 A new supplier** while ordering is 14's `AddSupplier` (a like name is offered first, P-3). It then stands with the item by O-1.
 - **O-16 Without internet and without an open day.** All of it is on the hub. Orders need no open day. Hub away: the draft stays, "Try again" sends the same command.
-- **O-17 The text (PO-7).** Restaurant's first receipt line, order number, day it is needed, supplier, items with amount (and packs) and rate, total; English or Urdu, chosen there. No name of a person, no "there now", no proposal. Print goes to the report printer, Urdu as a picture; the copy works over plain HTTP; both as 14 P-42, from one function in `@pos/domain`.
+- **O-17 The text (PO-7).** Restaurant's first receipt line, order number, day it is needed, supplier, items with amount (and packs) and rate, total; English or Urdu, chosen there. No name of a person, no "there now", no proposal. Print goes to the report printer, Urdu as a picture; the copy works over plain HTTP; both as 14 P-42, from one function in `@pos/domain`. As there, a name typed in Urdu makes the English paper of 80 mm a picture and stands on a line of its own; the 58 mm paper says "(Urdu)" where it leaves words out.
 
 ### 3.4 Goods against the order (8B)
 

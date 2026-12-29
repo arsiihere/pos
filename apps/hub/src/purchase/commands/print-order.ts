@@ -1,6 +1,6 @@
 // 15 v0.3 O-17 `PrintPurchaseOrder`: the order on the report printer. A print, no event; no printer routed → `printed: false`.
 // Urdu is a picture, which the 58 mm paper does not take: there the paper is English (as 14 P-42).
-import { currencyExponent, currencyText, DomainError, formatMoney, orderDoc, printablePart } from '@pos/domain';
+import { currencyExponent, currencyText, DomainError, formatMoney, orderDoc, withoutUrdu } from '@pos/domain';
 import { PrintPurchaseOrderPayload } from '@pos/events';
 import { activePrinter } from '../../billing/commands/print-check-bill.js';
 import type { PrintReportResult } from '../../billing/commands/print-report.js';
@@ -38,7 +38,7 @@ export const PrintPurchaseOrder = defineCommand({
       },
       { lang: cols === 32 ? 'en' : lang, number, money: (minor) => `${currencyText(currency)} ${number(minor)}` },
       cols,
-      (text) => printablePart(text).text,
+      withoutUrdu,
     );
     const { job_id } = printDocument(ctx.tx, printer.printer_id, doc, { kind_label: 'Purchase order' });
     return { events: [], result: { printed: true, job_id, printer_name: printer.name } };
