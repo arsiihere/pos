@@ -1748,7 +1748,7 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
                         w.units.map((u) => u.unit_name),
                         null,
                         null,
-                        w.last_count === null ? t('inventory.weekly.never') : fill(t('inventory.weekly.last'), { day: shortDate(w.last_count.business_date), qty: plainAmount(w.last_count.qty_stock_units, w.stock_unit) }),
+                        w.last_count === null ? (w.count === null ? t('inventory.weekly.never') : null) : fill(t('inventory.weekly.last'), { day: shortDate(w.last_count.business_date), qty: plainAmount(w.last_count.qty_stock_units, w.stock_unit) }),
                       ),
                     )}
                   </ul>
