@@ -357,6 +357,18 @@ describe('02q §8.1: at the table', () => {
     expect(lines).toHaveLength(1);
   });
 
+  it('[02q P-2] the time of a dish: on its card and its page, none for one that is sold out, gone when the owner takes it away', async () => {
+    await seated();
+    expect(dom.text()).not.toContain(' min');
+    await lines[0]!.say('availability', { version: 2, menu: '"a"', day_open: true, unavailable: [], minutes: { I1: 0, I2: 25 } });
+    expect(dom.text()).toContain('ready now');
+    expect(dom.text()).toContain('about 25 min');
+    dom.click([...dom.container.querySelectorAll<HTMLButtonElement>('.gq__open')].find((x) => x.textContent?.startsWith('Karahi'))!);
+    expect(dom.container.querySelector('[role="dialog"]')!.textContent).toContain('about 25 min');
+    await lines[0]!.say('availability', { version: 3, menu: '"a"', day_open: true, unavailable: [{ item_id: 'I2', why: 'sold_out' }], minutes: { I1: 0, I2: 25 } });
+    expect(dom.text()).not.toContain('about 25 min');
+  });
+
   it('[02q B-2] a one-tap order: its price stands on it, it goes into the cart; one that needs a choice opens the dish; sold out: the word', async () => {
     const order = (shortcut_id: string, item_id: string, quantity: number) => ({ shortcut_id, kind: 'order', name_en: `${quantity} ${item_id}`, name_ur: 'روٹی', item_id, quantity });
     answers['GET /menu'] = () => reply(200, { data: { ...MENU, settings: { ...MENU.settings, shortcuts: [order('A', 'I1', 4), order('B', 'I2', 1), order('C', 'GONE', 1)] } } });

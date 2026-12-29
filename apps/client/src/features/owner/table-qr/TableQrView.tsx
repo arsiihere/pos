@@ -22,7 +22,7 @@ import { BranchSelect, Page } from '../Shell';
 
 /** `order` = the dish that one tap puts into the guests' order (B-2); null = it calls the waiter, or it is a note */
 type Row = { id: string; en: string; ur: string; allergy: boolean; order: { item_id: string; quantity: string } | null };
-interface Draft extends Pick<TableQrDocument, 'enabled' | 'confirm_popup' | 'default_serve' | 'show_promise' | 'show_status' | 'show_bill'> {
+interface Draft extends Pick<TableQrDocument, 'enabled' | 'confirm_popup' | 'default_serve' | 'show_item_time' | 'show_promise' | 'show_status' | 'show_bill'> {
   timeout: string;
   shortcuts: Row[];
   chips: Row[];
@@ -41,6 +41,7 @@ const draftOf = (d: TableQrWire): Draft => ({
   enabled: d.enabled,
   confirm_popup: d.confirm_popup,
   default_serve: d.default_serve,
+  show_item_time: d.show_item_time,
   show_promise: d.show_promise,
   show_status: d.show_status,
   show_bill: d.show_bill,
@@ -70,7 +71,7 @@ function documentOf(stored: TableQrWire, d: Draft): { ok: true; value: TableQrDo
       show_status: d.show_status,
       show_bill: d.show_bill,
       template: stored.template,
-      show_item_time: stored.show_item_time,
+      show_item_time: d.show_item_time,
       after_meal_item_id: stored.after_meal_item_id,
       best_seller_category_ids: stored.best_seller_category_ids,
       repeat_category_ids: stored.repeat_category_ids,
@@ -161,7 +162,7 @@ export function TableQrView({ api, branchId, branchIds, onBranch }: { api: Cloud
     saved.flash();
   }
 
-  const onOff = (name: 'enabled' | 'confirm_popup' | 'show_promise' | 'show_status' | 'show_bill') => (
+  const onOff = (name: 'enabled' | 'confirm_popup' | 'show_item_time' | 'show_promise' | 'show_status' | 'show_bill') => (
     <div className="pos-field">
       <Switch checked={draft[name]} label={t(`table_qr.${name}` as MessageKey)} onChange={(on) => set({ [name]: on })} />
       <span className="pos-field__help">{t(`table_qr.${name}_help` as MessageKey)}</span>
@@ -251,7 +252,7 @@ export function TableQrView({ api, branchId, branchIds, onBranch }: { api: Cloud
           </label>
         </>,
       )}
-      {section('seen', <div className="pos-settings__switches">{onOff('show_status')}{onOff('show_promise')}{onOff('show_bill')}</div>)}
+      {section('seen', <div className="pos-settings__switches">{onOff('show_item_time')}{onOff('show_status')}{onOff('show_promise')}{onOff('show_bill')}</div>)}
       {list('shortcuts')}
       {list('chips')}
       {error !== null && <Banner tone="danger" text={error} />}

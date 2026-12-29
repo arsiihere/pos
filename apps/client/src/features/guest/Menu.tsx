@@ -66,6 +66,14 @@ export function eachShare(t: T, menu: Menu, i: Item): string | null {
   return [t('each_share', { price: money(Math.ceil(i.price_minor / i.serves.max / whole) * whole, menu.prices.exponent), n: i.serves.max }), menu.prices.tax_extra ? t('prices_tax') : null].filter((x) => x !== null).join(t('comma'));
 }
 
+/** P-2: of a dish with sizes, the longest */
+export function aboutMinutes(t: T, minutes: Readonly<Record<string, number>>, ids: readonly string[]): string | null {
+  const all = ids.flatMap((id) => minutes[id] ?? []);
+  if (all.length === 0) return null;
+  const n = Math.max(...all);
+  return n === 0 ? t('ready_now') : t('about_min', { n });
+}
+
 export const photoUrl = (sha: string): string => `/g/v1/media/${sha}`;
 
 export function PriceNotice({ t, menu }: { t: T; menu: Menu }) {
@@ -79,6 +87,8 @@ interface MenuProps {
   menu: Menu;
   view: View;
   why: ReadonlyMap<string, Why>;
+  /** P-2: minutes of each dish; none = the owner does not show them */
+  minutes: Readonly<Record<string, number>>;
   can: boolean;
   /** only to look at: no + */
   look: boolean;
@@ -88,7 +98,7 @@ interface MenuProps {
 }
 
 export function MenuList(p: MenuProps) {
-  const { t, lang, menu, view, why, can, look, tap } = p;
+  const { t, lang, menu, view, why, can, look, tap, minutes } = p;
   const categories = useMemo(() => cardsOf(menu).filter((c) => c.cards.length > 0), [menu]);
   const groups = useMemo(() => new Map(menu.option_groups.map((g) => [g.group_id, g])), [menu]);
   const [open, setOpen] = useState<string | null>(null);
@@ -146,7 +156,7 @@ export function MenuList(p: MenuProps) {
         <button type="button" className="gq__open" onClick={() => setOpen(c.id)}>
           <h3><bdi>{c.name}</bdi></h3>
           {c.photo !== null && c.description !== null && <span className="gq__about"><bdi>{c.description}</bdi></span>}
-          {forPeople(t, c.sizes) !== null && <span className="gq__serves">{forPeople(t, c.sizes)}</span>}
+          {[forPeople(t, c.sizes), off === undefined ? aboutMinutes(t, minutes, c.deal === null ? sizes.map((s) => s.item_id) : [c.id]) : null].map((x, k) => x !== null && <span key={k} className="gq__serves">{x}</span>)}
         </button>
         <div className="gq__buy">
           {off === undefined && !look && (
@@ -268,7 +278,7 @@ function Options({ t, menu, groups, picks, onPick }: { t: T; menu: Menu; groups:
   });
 }
 
-function Dish({ t, lang, menu, why, can, look, problem, tap, card, groups, onClose }: MenuProps & { card: Card; groups: ReadonlyMap<string, Group>; onClose: () => void }) {
+function Dish({ t, lang, menu, minutes, why, can, look, problem, tap, card, groups, onClose }: MenuProps & { card: Card; groups: ReadonlyMap<string, Group>; onClose: () => void }) {
   const free = card.sizes.filter((s) => !why.has(s.item_id));
   // PR-5: nothing is preselected where there is a choice of size
   const [size, setSize] = useState<string | null>(card.sizes.length === 1 ? card.sizes[0]!.item_id : null);
@@ -290,6 +300,7 @@ function Dish({ t, lang, menu, why, can, look, problem, tap, card, groups, onClo
   const sum = (os: ReadonlyArray<{ price_minor: number }>) => os.reduce((n, o) => n + o.price_minor, 0);
   const deal = card.deal;
   const off = deal !== null ? why.get(deal.deal_id) : free.length === 0 ? why.get(card.sizes[0]!.item_id) : undefined;
+  const about = aboutMinutes(t, minutes, deal !== null ? [deal.deal_id] : item !== null ? [item.item_id] : free.map((s) => s.item_id));
   const ready = deal !== null ? deal.parts.every((x) => parts.has(x.deal_part_id) && enough(groupsOf(byId.get(parts.get(x.deal_part_id)!.item_id)), parts.get(x.deal_part_id)!.picks)) : item !== null && !why.has(item.item_id) && enough(groupsOf(item), picks);
   const price =
     deal !== null
@@ -329,6 +340,7 @@ function Dish({ t, lang, menu, why, can, look, problem, tap, card, groups, onClo
         <h2><bdi>{card.name}</bdi></h2>
         {card.description !== null && <p className="gq__soft"><bdi>{card.description}</bdi></p>}
         {off !== undefined && <p className="gq__need">{t(`why_${off}`)}</p>}
+        {off === undefined && about !== null && <p>{about}</p>}
         {card.sizes.length > 1 && (
           <div className="gq__pick" role="group" aria-label={t('size')}>
             <p><b>{t('size')}</b> {item === null && <span className="gq__need">{t('choose', { n: 1 })}</span>}</p>

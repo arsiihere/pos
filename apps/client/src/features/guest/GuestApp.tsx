@@ -7,6 +7,8 @@ import { store } from './store';
 import { openStream } from './stream';
 import { hasKey, translator, type Key, type Lang, type T } from './text';
 
+const NO_MINUTES = {};
+
 // 02q §8.1, plan tasks 17 and 19: scan, name, "Are you together?", one live cart, reconnect; Send is in Order.tsx. Plain
 // on purpose: photos, options, the templates and the status are plan tasks 18 and 20.
 
@@ -362,7 +364,7 @@ function Table({ t, lang, token, view, setView, over }: TableProps) {
           menu === null ? <p role="status">{t('loading')}</p> : (
             <>
               <Calls t={t} lang={lang} token={token} view={view} menu={menu} live={live} compact />
-              <MenuList t={t} lang={lang} view={view} menu={menu} why={why} can={canChoose} look={noCart} problem={problem} tap={tap} />
+              <MenuList t={t} lang={lang} view={view} menu={menu} minutes={availability?.minutes ?? NO_MINUTES} why={why} can={canChoose} look={noCart} problem={problem} tap={tap} />
             </>
           )
         ) : (

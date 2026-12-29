@@ -83,6 +83,8 @@ export interface Availability {
   menu: string;
   day_open: boolean;
   unavailable: Array<{ item_id: string; why: Why }>;
+  /** P-2: only where the owner shows it */
+  minutes?: Record<string, number>;
 }
 export interface Menu {
   settings: { confirm_popup: boolean; default_serve: 'sync' | 'immediate'; show_bill: boolean; shortcuts: Array<{ shortcut_id: string; kind: 'call' | 'order'; name_en: string; name_ur: string; item_id?: string; quantity?: number }>; note_chips: Array<{ chip_id: string; en: string; ur: string }> };

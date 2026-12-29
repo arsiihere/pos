@@ -513,6 +513,17 @@ describe('02q §6.2: the stream', () => {
     a.res.destroy();
   });
 
+  it('[02q P-2] the time of each dish goes with what is sold out, only where the owner shows it', async () => {
+    const { token } = await enter('Ali');
+    const a = await open(token);
+    expect(a.events[1]!.data).not.toHaveProperty('minutes');
+    setConfig(config({ enabled: true, show_item_time: true }), 't');
+    append(draft('stock', 'ItemMadeUnavailable', FX.naan, { item_id: FX.naan })); // any commit, as the config's own
+    service.tick();
+    await a.until((p) => p.events.some((e) => e.event === 'availability' && e.data.minutes?.[FX.naan] > 0));
+    a.res.destroy();
+  });
+
   it('[QA P2-3] phone ordering is switched off and on: a phone with an empty cart hears it too, without a tap', async () => {
     const { token } = await enter('Ali');
     const a = await open(token);
