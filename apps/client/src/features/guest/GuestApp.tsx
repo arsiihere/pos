@@ -364,7 +364,7 @@ function Table({ t, lang, token, view, setView, over }: TableProps) {
           menu === null ? <p role="status">{t('loading')}</p> : (
             <>
               <Calls t={t} lang={lang} token={token} view={view} menu={menu} live={live} compact />
-              <MenuList t={t} lang={lang} view={view} menu={menu} minutes={availability?.minutes ?? NO_MINUTES} why={why} can={canChoose} look={noCart} problem={problem} tap={tap} />
+              <MenuList t={t} lang={lang} token={token} view={view} menu={menu} minutes={availability?.minutes ?? NO_MINUTES} why={why} can={canChoose} look={noCart} problem={problem} tap={tap} />
             </>
           )
         ) : (

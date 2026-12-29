@@ -144,6 +144,37 @@ const branch = (qr: Record<string, unknown> = {}) =>
   });
 beforeEach(() => setConfig(branch()));
 
+describe('[02q G-1, G-4] what goes beside a dish', () => {
+  it('the menu carries it; a phone says "shown"; written once every 10 s; a pair the owner never made is not counted', async () => {
+    const base = menu();
+    setConfig({ ...base, items: base.items.map((i) => (i.item_id === FX.naan ? { ...i, companions: [{ item_id: VX.slow, quantity: 2 }, { item_id: 'GONE', quantity: 1 }] } : i)) });
+    const ali = await enter('Ali');
+    const { data } = await call('GET', '/menu', ali);
+    expect(data.items.find((i: { item_id: string }) => i.item_id === FX.naan).with).toEqual([{ item_id: VX.slow, quantity: 2 }]);
+    const shown = (from_item_id: string, item_id: string) => call('POST', '/suggestion-shown', ali, { from_item_id, item_id });
+    const rows = () => hub.deps.db.prepare('SELECT from_item_id, item_id, shown FROM qr_suggestion_shown').all();
+    for (let n = 0; n < 3; n += 1) expect((await shown(FX.naan, VX.slow)).status).toBe(200);
+    await shown(VX.slow, FX.naan);
+    expect(rows()).toEqual([]);
+    later(10_000);
+    expect(rows()).toEqual([{ from_item_id: FX.naan, item_id: VX.slow, shown: 3 }]);
+    await shown(FX.naan, VX.slow);
+    later(1_000);
+    expect(rows()).toMatchObject([{ shown: 3 }]);
+    later(10_000);
+    expect(rows()).toMatchObject([{ shown: 4 }]);
+    expect((await call('POST', '/suggestion-shown', undefined, { from_item_id: FX.naan, item_id: VX.slow })).status).toBe(401);
+  });
+
+  it('an accepted one is on the order line, so what it brought is read from there', async () => {
+    const ali = await enter('Ali');
+    await add(ali, FX.naan, { suggested_from: 'KARAHI', quantity: 2 });
+    await send(ali);
+    later();
+    expect(hub.deps.db.prepare('SELECT suggested_from, SUM(units) AS units FROM order_lines GROUP BY suggested_from').all()).toEqual([{ suggested_from: 'KARAHI', units: 2 }]);
+  });
+});
+
 describe('02q T-13: a call', () => {
   it('ten taps ring once; after five minutes it rings anew; after Done at once; the phones read it', async () => {
     const [ali, sara] = [await enter('Ali'), await enter('Sara')];

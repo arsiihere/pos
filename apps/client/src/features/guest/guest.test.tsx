@@ -19,8 +19,8 @@ const MENU = {
   categories: [{ category_id: 'C1', name: 'Bread' }],
   groups: [],
   items: [
-    { item_id: 'I1', category_id: 'C1', name: 'Naan', size: null, description: null, price_minor: 4000, unit: 'piece', weighed: false, option_groups: [], order: 1, serves: null, photo: null },
-    { item_id: 'I2', category_id: 'C1', name: 'Karahi', size: 'Full', description: null, price_minor: 216000, unit: 'piece', weighed: false, option_groups: ['G1'], order: 2, serves: null, photo: null },
+    { item_id: 'I1', category_id: 'C1', name: 'Naan', size: null, description: null, price_minor: 4000, unit: 'piece', weighed: false, option_groups: [], order: 1, serves: null, with: [] as Array<{ item_id: string; quantity: number }>, photo: null },
+    { item_id: 'I2', category_id: 'C1', name: 'Karahi', size: 'Full', description: null, price_minor: 216000, unit: 'piece', weighed: false, option_groups: ['G1'], order: 2, serves: null, with: [] as Array<{ item_id: string; quantity: number }>, photo: null },
   ],
   option_groups: [{ group_id: 'G1', name: 'Spice', min: 1, max: 1, options: [{ option_id: 'O1', name: 'Hot', is_default: false, price_minor: 0 }] }],
   deals: [],
@@ -37,7 +37,7 @@ const bill = (o: object = {}) => ({
   invoices: [],
   ...o,
 });
-const round = { order_id: 'O1', source: 'qr', by: 'Sara', placed_at: 1_798_475_640_000, promise_ms: null, lines: [{ name: 'Naan', quantity: 2, wanted_g: null, status: 'queued' }] };
+const round = { order_id: 'O1', source: 'qr', by: 'Sara', placed_at: 1_798_475_640_000, promise_ms: null, lines: [{ item_id: 'I1', name: 'Naan', quantity: 2, wanted_g: null, status: 'queued' }] };
 const HEX = expect.stringMatching(/^[0-9a-f]{64}$/) as string;
 const refused = (status: number, code: string, reason?: string, more: object = {}) => reply(status, { error: { code, message: code, details: { ...(reason === undefined ? {} : { reason }), ...more } } });
 
@@ -61,6 +61,7 @@ beforeEach(() => {
     'POST /quote': () => reply(200, { data: quote() }),
     'POST /send': () => reply(200, { data: { state: 'pending' } }),
     'POST /undo': () => reply(200, { data: { undone: true, state: 'undone' } }),
+    'POST /suggestion-shown': () => reply(200, { data: {} }),
     'POST /call': () => reply(200, { data: { first_at: 1, repeated: false } }),
     'POST /ask-bill': () => reply(200, { data: { first_at: 1, repeated: false } }),
     'GET /bill': () => reply(200, { data: { bills: [bill()], prices: { currency: 'PKR', exponent: 2 } } }),
@@ -257,6 +258,43 @@ describe('02q §8.1: at the table', () => {
     const sent = calls.filter((c) => c.path === '/cart');
     expect(sent.map((c) => c.body.op)).toEqual([{ kind: 'add', item_id: 'I1', options: [], deal_choices: [], chips: [], note: '' }]);
     expect(dom.text()).toContain('(3)');
+  });
+
+  it('[02q G-2, G-4] after an add one suggestion with its price; a tap adds it with where it came from; a no is a no for this visit', async () => {
+    const raita = { ...MENU.items[0]!, item_id: 'I3', name: 'Raita', price_minor: 12000 };
+    const salad = { ...raita, item_id: 'I4', name: 'Salad', price_minor: 9000 };
+    answers['GET /menu'] = () => reply(200, { data: { ...MENU, items: [{ ...MENU.items[0]!, with: [{ item_id: 'I3', quantity: 2 }, { item_id: 'I4', quantity: 1 }] }, raita, salad] } });
+    answers['POST /cart'] = () => reply(200, { data: { cart: { version: 5, lines: [line()] } } });
+    const offer = () => dom.container.querySelector<HTMLElement>('.gq__offer');
+    const plus = () => tap('+');
+    const tapIn = async (n: number) => {
+      dom.click(offer()!.querySelectorAll('button')[n]!);
+      await flush(8);
+    };
+    const shown = () => calls.filter((c) => c.path === '/suggestion-shown').map((c) => c.body);
+    await seated();
+    expect(offer()).toBeNull();
+    await plus();
+    expect(offer()?.textContent).toMatch(/2 × Raita.*with it\?.*No, thanks.*Add .*\+240/);
+    expect(shown()).toEqual([{ from_item_id: 'I1', item_id: 'I3' }]);
+    await tapIn(1);
+    expect(calls.filter((c) => c.path === '/cart').at(-1)!.body.op).toEqual({ kind: 'add', item_id: 'I3', quantity: 2, options: [], deal_choices: [], chips: [], note: '', suggested_from: 'I1' });
+    expect(offer()).toBeNull();
+    // in the cart now: the next one stands; the other phone takes it meanwhile
+    await lines[0]!.say('view', view({ version: 6, cart: { lines: [line(), line({ line_id: 'L3', item_id: 'I3' })] } }));
+    await plus();
+    expect(offer()?.textContent).toContain('Salad');
+    await lines[0]!.say('view', view({ version: 7, rounds: [{ ...round, lines: [{ ...round.lines[0], item_id: 'I4' }, { ...round.lines[0], item_id: 'I3' }] }] }));
+    expect(offer(), 'ordered').toBeNull();
+    // refused: also after a reload, but not in the next visit
+    await lines[0]!.say('view', view({ version: 8 }));
+    await lines[0]!.say('availability', { version: 2, menu: '"a"', day_open: true, unavailable: [{ item_id: 'I4', why: 'sold_out' }] });
+    await plus();
+    expect(offer()?.textContent).toContain('Raita');
+    await tapIn(0);
+    await plus();
+    expect(offer(), 'the other is sold out').toBeNull();
+    expect([store.refused('TOK'), store.refused('NEXT')]).toEqual([['I3'], []]);
   });
 
   it('a lost answer is asked again with the same op_id', async () => {

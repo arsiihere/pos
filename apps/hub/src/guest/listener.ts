@@ -29,6 +29,7 @@ const SendBody = z.object({ send_id: SendId, quote_hash: z.string().max(64), ser
 const UndoBody = z.object({ send_id: SendId }).strict();
 
 const CallBody = z.object({ shortcut_id: z.string().min(1).max(64) }).strict();
+const ShownBody = z.object({ from_item_id: z.string().min(1).max(64), item_id: z.string().min(1).max(64) }).strict();
 const AskBillBody = z.object({ mode_id: z.string().min(1).max(64) }).strict();
 
 export interface GuestDoorOptions {
@@ -209,6 +210,13 @@ export function buildGuestDoor(o: GuestDoorOptions): FastifyInstance {
     const w = tapping(request);
     service.allow(w.visit, 'ask_bill');
     return { data: service.askBill(w, request.body.mode_id) };
+  });
+
+  // G-4: it stood on a phone; nobody waits for the answer
+  app.post('/g/v1/suggestion-shown', { schema: { body: ShownBody } }, async (request) => {
+    tapping(request);
+    service.suggestionShown(request.body);
+    return { data: {} };
   });
 
   app.get('/g/v1/bill', async (request, reply) => {

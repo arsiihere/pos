@@ -18,7 +18,7 @@ export interface GuestRoundView {
   placed_at: number;
   /** R5-3: the round's promise, also when it is over; null = none, or everything is done */
   promise_ms: number | null;
-  lines: Array<{ name: string; quantity: number; wanted_g: number | null; status: GuestLineStatus }>;
+  lines: Array<{ /** the dish or the deal */ item_id: string | null; name: string; quantity: number; wanted_g: number | null; status: GuestLineStatus }>;
 }
 
 /** V-8: a seating may have had other parties; an order on another party's bill only is theirs. A round of a phone that the staff cancelled stays, as removed (R11-8). */
@@ -103,7 +103,7 @@ export function roundsOf(c: { db: Database.Database; config: BranchConfig; state
       const add = (quantity: number, status: GuestLineStatus) => {
         if (quantity <= 0) return;
         const key = `${l.part_of ?? l.order_item_id} ${status}`;
-        const line = lines.get(key) ?? { name: l.name, quantity: 0, wanted_g: l.wanted_g ?? null, status };
+        const line = lines.get(key) ?? { item_id: l.item_id ?? l.deal_id, name: l.name, quantity: 0, wanted_g: l.wanted_g ?? null, status };
         line.quantity += quantity;
         lines.set(key, line);
         if (WAITING.has(status) && l.served_source === null) waits = true;

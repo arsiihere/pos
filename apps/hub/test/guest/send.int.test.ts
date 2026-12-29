@@ -133,7 +133,7 @@ describe('02q §3.4: from Send to the kitchen', () => {
     expect(events('TableLocked')).toEqual([]);
     const after = await view(sara);
     expect(after).toMatchObject({ state: 'SEATED', shown: 'open', pending: null, notice: null, cart: { lines: [] } });
-    expect(after.rounds).toEqual([{ order_id: order!.order_id, source: 'qr', by: 'Ali', placed_at: expect.any(Number), promise_ms: null, lines: expect.arrayContaining([{ name: 'Naan', quantity: 6, wanted_g: null, status: 'queued' }]) }]);
+    expect(after.rounds).toEqual([{ order_id: order!.order_id, source: 'qr', by: 'Ali', placed_at: expect.any(Number), promise_ms: null, lines: expect.arrayContaining([{ item_id: FX.naan, name: 'Naan', quantity: 6, wanted_g: null, status: 'queued' }]) }]);
     // §3.8: whoever pressed Send does not get everything
     const units = events('ItemAdded').filter((e) => (e.payload as { item_id: string }).item_id === FX.naan).flatMap((e) => (e.payload as { guest_units: Array<{ member_id: string; units: number }> }).guest_units);
     const byMember = new Map<string, number>();

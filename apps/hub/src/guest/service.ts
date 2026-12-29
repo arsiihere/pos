@@ -31,6 +31,8 @@ import { endVisit, membersOf, memberOfToken, partyBills, partyNoOf, partyNow, re
 
 const BILL_READABLE_MS = 2 * 3_600_000;
 const MIN_MS = 60_000;
+/** G-4 */
+const SHOWN_MS = 10_000;
 /** P-2 */
 const ITEM_TIME_MS = 30_000;
 /** §6.2: at most five views a second per visit, the last one always */
@@ -424,6 +426,25 @@ export class GuestService {
 
   private asGuest<R>(run: (ctx: CommandCtx) => R): R {
     return this.deps.writer.run((tx) => run(guestCtx({ deps: this.deps, directory: this.directory, log: this.log }, tx))).result;
+  }
+
+  /** G-4: counted per day and pair, written every 10 seconds with one statement each; only pairs the owner has made */
+  suggestionShown({ from_item_id, item_id }: { from_item_id: string; item_id: string }): void {
+    if (this.config().items.find((i) => i.item_id === from_item_id)?.companions?.some((c) => c.item_id === item_id) !== true) return;
+    const key = JSON.stringify([this.state.business_day?.business_date ?? localDate(this.deps.clock), from_item_id, item_id]);
+    this.shown.set(key, (this.shown.get(key) ?? 0) + 1);
+  }
+  private readonly shown = new Map<string, number>();
+  private shownAt = 0;
+  private flushShown(): void {
+    if (this.shown.size === 0 || this.now - this.shownAt < SHOWN_MS) return;
+    this.shownAt = this.now;
+    const rows = [...this.shown];
+    this.deps.writer.run((tx) => {
+      const add = tx.db.prepare('INSERT INTO qr_suggestion_shown (business_date, from_item_id, item_id, shown) VALUES (?, ?, ?, ?) ON CONFLICT DO UPDATE SET shown = shown + excluded.shown');
+      for (const [key, n] of rows) add.run(...(JSON.parse(key) as [string, string, string]), n);
+    });
+    this.shown.clear();
   }
 
   /** B-1 */
@@ -853,7 +874,7 @@ export class GuestService {
 
   tick(): void {
     // one that fails must not stop the others: without the ping every phone would drop
-    for (const step of [() => this.sends.tick(), () => this.flushCarts(), () => this.pushAvailability(), () => this.endIdle(), () => this.pushFloor(), () => void (this.now - this.photosAt >= MIN_MS && void this.scanPhotos())]) {
+    for (const step of [() => this.sends.tick(), () => this.flushCarts(), () => this.flushShown(), () => this.pushAvailability(), () => this.endIdle(), () => this.pushFloor(), () => void (this.now - this.photosAt >= MIN_MS && void this.scanPhotos())]) {
       try {
         step();
       } catch (err) {

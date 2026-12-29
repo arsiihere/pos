@@ -75,6 +75,12 @@ export const store = {
   dead: (token: string) => {
     if (read('qr:token') === token) write('qr:token', null);
   },
+  /** G-2: what this visit said no to; another visit's is forgotten */
+  refused: (token: string): string[] => {
+    const [of, ...ids] = (read('qr:no') ?? '').split(' ');
+    return of === token ? ids : [];
+  },
+  refuse: (token: string, item_id: string) => write('qr:no', [token, ...store.refused(token), item_id].join(' ')),
   name: () => read('qr:name') ?? '',
   setName: (name: string) => write('qr:name', name),
   lang: (): Lang => {
