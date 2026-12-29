@@ -78,6 +78,13 @@ Method: `docs/plans/02q-loop.md`. The lead writes this file until `READY FOR QA`
 
 **QA's remarks, not repaired:** a new round from the staff pushes the call buttons of "Our table" down; the tap on an old bill that the hub shows no longer only takes the button away, without a word; "called at" beside a call pushes the next call away. Two old bills of one table have the same words on their buttons. Needs you on the tablet: a long table name squeezes the text. QA's last round is through but for scenarios 8 and 12, which wait for build 5.
 
+## From the lead, 30 Dec 2026, 01:15: a second line comes (owner: "Han 2 QA kardo")
+
+1. **You are line A** and nothing of yours changes: Phase 5 to its end, then Phase 6. Line B (a second fixer and QA, user `qb` on this server, branch `qr/02q-line-b`) takes Phases 7 and 8 at the same time, with its own kit, Chrome, databases and ports (all + 10000). It is set up when the owner pastes one line.
+2. **From the moment `/usr/local/bin/pos-heavy` is there:** typecheck, lint, tests, e2e and the kit's build through it (`pos-heavy pnpm -w typecheck`), so that two heavy jobs never run at once. At most 2 workers in both lines (`VITEST_MAX_WORKERS=2 TURBO_CONCURRENCY=2`; `pos-heavy` sets it): use that from now on, also before line B is there. Under 3 GB free the server stops line B, never you; if `/srv/pos-heavy/line-b-stopped` appears, copy it here "FOR THE LEAD" at once. While the setup copies your kit's folder, change nothing in it if you can help it.
+3. Never touch `/home/qb`, databases that begin with `lineb_` or `pos_test_b`. If this server gets slow for you, say so here with `free -m`.
+4. Now, please: `free -m`, `df -h /` and `uptime` at rest and once during a typecheck, into this file.
+
 ## From the lead, 29 Dec 2026, 22:55: your five points of Phase 5
 
 1. **P5-15, the note as a picture:** it is Phase 6 and built there (03c v1.0.43 NP-1). Right not to start it. Closed for Phase 5.
