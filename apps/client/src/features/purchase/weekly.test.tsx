@@ -46,6 +46,13 @@ it('[15 S-6] on its weekday an item stands under the daily ones with its last co
   expect(hub.sent('count')).toMatchObject([{ entries: [{ stock_item_id: 'RICE', qty: { qty_num: 48, unit_name: 'kg' } }] }]);
 });
 
+it('[QA P8A-33] counted today for the first time: "Never counted." goes', async () => {
+  const count = { qty_stock_units: 3_000, is_estimated: false, counted_by_name: 'Hamza', counted_at: Date.UTC(2026, 11, 9, 7, 9) };
+  await open([{ ...weekly('SALT', 'Salt', 3, false), count } as never, weekly('SUGAR', 'Sugar', 3, false)]);
+  expect($('[data-item="SALT"]')!.textContent).toContain('3 kg');
+  expect($('[data-item="SALT"]')!.textContent).not.toContain('Never counted.');
+  expect($('[data-item="SUGAR"]')!.textContent).toContain('Never counted.');
+});
 it('[QA P8A-26] in Urdu the units of the count rows are Urdu, as in picture 54', async () => {
   setLanguage('ur');
   await open([weekly('RICE', 'Rice', 3)]);

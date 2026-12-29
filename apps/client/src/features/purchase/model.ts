@@ -65,8 +65,12 @@ export interface OrderDraft {
 export const EMPTY_ORDER: OrderDraft = { today: null, until: null, plates: {}, there: {}, lines: {}, rates: {}, added: [], not_it: [], cards: [], as_of_seq: 0, sent_here: [] };
 
 const saved = (d: OrderDraft): boolean => d.cards.some((c) => c.locked !== null || c.sent !== null);
-/** what may still be sent stands through the night; a sum of yesterday does not */
-export const ofToday = (d: OrderDraft, today: string): OrderDraft => (d.today === null || d.today === today || d.cards.some((c) => c.locked !== null) ? d : EMPTY_ORDER);
+/** an order with no answer yet stands through the night, as it was sent; a sum of yesterday and what was typed for it do not */
+export const ofToday = (d: OrderDraft, today: string): OrderDraft => {
+  if (d.today === null || d.today === today) return d;
+  const cards = d.cards.filter((c) => c.locked !== null);
+  return cards.length === 0 ? EMPTY_ORDER : { ...EMPTY_ORDER, today, cards, as_of_seq: d.as_of_seq, sent_here: d.sent_here };
+};
 /** the page of the cards comes first while one of them waits for an answer */
 export const mustFinish = (d: OrderDraft): boolean => d.cards.some((c) => c.locked !== null);
 export { saved as someSent };
