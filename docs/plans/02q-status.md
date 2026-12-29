@@ -16,6 +16,16 @@ Method: `docs/plans/02q-loop.md`. The lead writes this file until `READY FOR QA`
 | 7. Suggestions | in QA on line B (`qr/02q-line-b`) |
 | 8. PDF, report | after Phase 7, on line B |
 
+## Phase 6, the fixer
+
+**KIT READY, Phase 6, 30 Dec 2026, at `80af2ff666c1`** (the merge and one repair). The cloud took 0042 on the kit's old data, then a reset. New in the kit: tickets drawn as the paper itself, 80 and 58 mm, text and pictures in their order (Slips); 20 dishes more in the kitchen, pause the kitchen, change the paper (The look); five invented pictures for the owner app, one of 4000 x 3000 and 5.3 MB; the 15 scenarios. Looked at by the fixer in Chromium, no error on a page: the big picture went up as WebP of 292 KB, the file that is no picture is refused with its reason and the old photo stays; design C with "4 roti +320", one tap put 4 in; minutes on each dish, more of them when the kitchen fills, none for its dishes while it is paused; an Urdu note with "no oil" and a phone number stands whole on the 80 mm ticket, its emoji left out (03c PQ2-1). Not seen by the fixer: the same note on 58 mm, a photo with the cloud away.
+
+| Bug | Class | What | State |
+|---|---|---|---|
+| line B P7-3 | A, **major** | The photo field says nothing when a photo is refused | repaired in `80af2ff666c1` (test first), 155 related tests; for QA in scenario 10 |
+
+**For the lead to know:** QA's scenario 4 says a dish "from the counter" has no minutes. The rows P-2 do not say so and the code does not do it: in the kit Raita, Soft drink and Chai read "about 4 min" (1 minute of work and the padding); only a dish marked ready-made reads "ready now". I leave it as the spec has it. If the counter shall have none, a line in P-2, please.
+
 ## Phase 5, the fixer
 
 **KIT READY, Phase 5, 29 Dec 2026, at `e6497b808ef0`** (the merge itself; every later commit so far is docs only). The kit's old data took cloud 0041 without a reset; then a new restaurant was built for the new menu. Looked at by the fixer in Chromium, no error on any page: hello page and menu in English (390x844) and Urdu (360x740) with photos, the owner's page, the cards (12 cards = 3 pages as PDF), 150 dishes on a phone, a Wi-Fi with `;`, one order from the phone to the kitchen screen and its slip. First page without photos, on the wire: English 118 KB, Urdu 237 KB. The kit's own switches for the settings are gone: `reset` saves them through the owner's route, `new-owner` leaves them unsaved. Not possible in the kit: dark mode and letters at 200 % inside a frame (QA uses Chrome's settings); a dish's name has at most 60 letters, so the long names have 60 and 58.
