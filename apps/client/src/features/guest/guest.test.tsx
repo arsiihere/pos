@@ -357,6 +357,23 @@ describe('02q §8.1: at the table', () => {
     expect(lines).toHaveLength(1);
   });
 
+  it('[02q B-2] a one-tap order: its price stands on it, it goes into the cart; one that needs a choice opens the dish; sold out: the word', async () => {
+    const order = (shortcut_id: string, item_id: string, quantity: number) => ({ shortcut_id, kind: 'order', name_en: `${quantity} ${item_id}`, name_ur: 'روٹی', item_id, quantity });
+    answers['GET /menu'] = () => reply(200, { data: { ...MENU, settings: { ...MENU.settings, shortcuts: [order('A', 'I1', 4), order('B', 'I2', 1), order('C', 'GONE', 1)] } } });
+    await seated();
+    const quick = () => [...dom.container.querySelectorAll<HTMLButtonElement>('[aria-label="One tap"] button')];
+    expect(quick().map((b) => b.textContent)).toEqual(['4 I1 +160', '1 I2 +2,160']);
+    dom.click(quick()[0]!);
+    await flush(8);
+    expect(calls.filter((c) => c.path === '/cart').map((c) => c.body.op)).toEqual([{ kind: 'add', item_id: 'I1', quantity: 4, options: [], deal_choices: [], chips: [], note: '' }]);
+    dom.click(quick()[1]!);
+    expect(dom.container.querySelector('[role="dialog"]')?.getAttribute('aria-label')).toBe('Karahi Full');
+    await tap('×');
+    await lines[0]!.say('availability', { version: 2, menu: '"a"', day_open: true, unavailable: [{ item_id: 'I1', why: 'sold_out' }] });
+    expect(quick()[0]!.disabled).toBe(true);
+    expect(quick()[0]!.textContent).toContain('Sold out');
+  });
+
   it('[02q P-3, PR-5] for how many people: on the card from the smallest size to the largest, by each size, and each one’s share', async () => {
     const size = (item_id: string, name: string, price_minor: number, serves: object | null) => ({ ...MENU.items[0]!, item_id, name: `Karahi ${name}`, size: name, price_minor, serves });
     answers['GET /menu'] = () => reply(200, { data: { ...MENU, groups: [{ group_id: 'K', name: 'Karahi', description: null, item_ids: ['H', 'F'] }], items: [size('H', 'Half', 110000, { min: 2, max: 3 }), size('F', 'Full', 216000, { min: 4, max: 6 }), MENU.items[0]!] } });

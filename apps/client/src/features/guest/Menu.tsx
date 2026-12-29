@@ -88,7 +88,7 @@ interface MenuProps {
 }
 
 export function MenuList(p: MenuProps) {
-  const { t, menu, view, why, can, look, tap } = p;
+  const { t, lang, menu, view, why, can, look, tap } = p;
   const categories = useMemo(() => cardsOf(menu).filter((c) => c.cards.length > 0), [menu]);
   const groups = useMemo(() => new Map(menu.option_groups.map((g) => [g.group_id, g])), [menu]);
   const [open, setOpen] = useState<string | null>(null);
@@ -126,6 +126,12 @@ export function MenuList(p: MenuProps) {
   const all = categories.flatMap((c) => c.cards);
   const dish = all.find((c) => c.id === open);
 
+  // B-2: the owner's one-tap orders, with their price (PR-1); it only puts them in the cart
+  const quick = menu.settings.shortcuts.flatMap((s) => {
+    const item = s.kind === 'order' ? menu.items.find((i) => i.item_id === s.item_id) : undefined;
+    const at = item === undefined ? undefined : all.find((c) => c.sizes.includes(item));
+    return item === undefined || at === undefined ? [] : [{ s, item, at }];
+  });
   const card = (c: Card, wide: boolean) => {
     const sizes = c.sizes.filter((s) => !why.has(s.item_id));
     const off = c.deal !== null ? why.get(c.deal.deal_id) : sizes.length > 0 ? undefined : why.get(c.sizes[0]!.item_id);
@@ -175,6 +181,30 @@ export function MenuList(p: MenuProps) {
           </button>
         ))}
       </nav>
+      {!look && quick.length > 0 && (
+        <section className="gq__calls gq__calls--top" aria-label={t('quick')}>
+          <ul>
+            {quick.map(({ s, item, at }) => {
+              const own = item.option_groups.flatMap((g) => groups.get(g) ?? []);
+              const no = why.get(item.item_id);
+              return (
+                <li key={s.shortcut_id}>
+                  <button
+                    type="button"
+                    disabled={!can || no !== undefined}
+                    onClick={() => {
+                      if (item.weighed || mustChoose(own)) return setOpen(at.id);
+                      void tap({ kind: 'add', item_id: item.item_id, quantity: s.quantity ?? 1, options: own.flatMap((g) => given(g).map((o) => ({ option_id: o.option_id, quantity: 1 }))), deal_choices: [], chips: [], note: '' });
+                    }}
+                  >
+                    <bdi>{lang === 'ur' ? s.name_ur : s.name_en}</bdi> <span className="gq__soft">{no !== undefined ? t(`why_${no}`) : item.weighed ? t('per_kg', { price: money(item.price_minor, menu.prices.exponent) }) : `+${money(item.price_minor * (s.quantity ?? 1), menu.prices.exponent)}`}</span>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      )}
       <PriceNotice t={t} menu={menu} />
       {categories.map((c) => {
         // a small card that would stand alone in its row takes the row
