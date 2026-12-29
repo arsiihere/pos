@@ -90,15 +90,20 @@ object HubRequests {
 
     /** [at] = the tap's hub time, worked out now, at the sending (RC-2). The same command_id on every try (RS-4). */
     fun command(t: Tap, p: Pairing, session: String, at: Long) = HubRequest(
-        "POST", "/commands/" + kebab(t.type), session(p, session) + ("X-Queued-At" to at.toString()),
+        "POST", "/commands/" + Commands.path(t.type), session(p, session) + ("X-Queued-At" to at.toString()),
+        commandBody(t, p, at).toString(),
+    )
+
+    fun commandBody(t: Tap, p: Pairing, at: Long): JSONObject =
         JSONObject()
             .put("command_id", t.commandId).put("command_type", t.type).put("tenant_id", p.tenantId).put("branch_id", p.branchId)
-            .put("device_id", p.deviceId).put("actor_id", t.staffId).put("occurred_at", at).put("payload", JSONObject(t.payload)).toString(),
-    )
+            .put("device_id", p.deviceId).put("actor_id", t.staffId).put("occurred_at", at).put("payload", JSONObject(t.payload))
+
+    /** §6.9: the device token is enough, an ended session must not lose the trail. */
+    fun track(p: Pairing, body: String) = HubRequest("POST", "/delivery/track", device(p), body)
 
     private fun device(p: Pairing) = mapOf("Authorization" to "Bearer ${p.deviceToken}")
     private fun session(p: Pairing, token: String) = device(p) + ("X-Session-Token" to token)
-    private fun kebab(type: String) = type.replace(Regex("(?<=[a-z])(?=[A-Z])"), "-").lowercase()
 }
 
 /**

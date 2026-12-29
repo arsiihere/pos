@@ -8,12 +8,14 @@ import org.json.JSONObject
 
 /**
  * 12r RA-2, RA-6: the app-private database. Android's default journal with synchronous FULL is kept: a commit is on
- * the disk before [tx] returns. `photo`, `point` and `chunk` come with their phases (12r-plan 3 and 6) as version 2, 3.
+ * the disk before [tx] returns. Version 2 added `point` and `chunk`; `photo` comes with 12r-plan 3.9.
  */
 class SqliteStore(ctx: Context) : Store {
-    private val helper = object : SQLiteOpenHelper(ctx.applicationContext, "rider.db", null, 1) {
-        override fun onCreate(db: SQLiteDatabase) = SCHEMA.forEach { db.execSQL(it) }
-        override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
+    private val helper = object : SQLiteOpenHelper(ctx.applicationContext, "rider.db", null, 2) {
+        override fun onCreate(db: SQLiteDatabase) = (V1 + V2).forEach { db.execSQL(it) }
+        override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
+            if (oldVersion < 2) V2.forEach { db.execSQL(it) }
+        }
     }
     private val db: SQLiteDatabase get() = helper.writableDatabase
 
@@ -69,8 +71,15 @@ class SqliteStore(ctx: Context) : Store {
     override fun addNotice(json: String) = run("INSERT INTO notice (json) VALUES (?)", json)
     override fun removeNotice(id: Long) = run("DELETE FROM notice WHERE id = ?", id)
 
+    override fun track(): List<TrackRow> = rows("SELECT seq, json FROM point ORDER BY seq") { TrackJson.decode(it.getLong(0), it.getString(1)) }
+    override fun addTrack(row: TrackRow) = run("INSERT INTO point (json) VALUES (?)", TrackJson.encode(row))
+    override fun removeTrack(seqs: List<Long>) = tx { seqs.forEach { run("DELETE FROM point WHERE seq = ?", it) } }
+    override fun chunks(): List<Chunk> = rows("SELECT chunk_id, body, made_at FROM chunk ORDER BY seq") { Chunk(it.getString(0), it.getString(1), it.getLong(2)) }
+    override fun addChunk(chunk: Chunk) = run("INSERT INTO chunk (chunk_id, body, made_at) VALUES (?, ?, ?)", chunk.chunkId, chunk.body, chunk.madeAt)
+    override fun removeChunk(chunkId: String) = run("DELETE FROM chunk WHERE chunk_id = ?", chunkId)
+
     override fun wipe() = tx {
-        for (t in listOf("kv", "trip", "queue")) run("DELETE FROM $t")
+        for (t in listOf("kv", "trip", "queue", "point", "chunk")) run("DELETE FROM $t")
     }
 
     @Synchronized
@@ -81,7 +90,11 @@ class SqliteStore(ctx: Context) : Store {
         db.rawQuery(sql, args).use { c -> buildList { while (c.moveToNext()) add(read(c)) } }
 
     private companion object {
-        val SCHEMA = listOf(
+        val V2 = listOf(
+            "CREATE TABLE point (seq INTEGER PRIMARY KEY AUTOINCREMENT, json TEXT NOT NULL)",
+            "CREATE TABLE chunk (seq INTEGER PRIMARY KEY AUTOINCREMENT, chunk_id TEXT NOT NULL UNIQUE, body TEXT NOT NULL, made_at INTEGER NOT NULL)",
+        )
+        val V1 = listOf(
             "CREATE TABLE kv (key TEXT PRIMARY KEY, value TEXT NOT NULL)",
             "CREATE TABLE trip (trip_id TEXT PRIMARY KEY, json TEXT NOT NULL)",
             "CREATE TABLE queue (seq INTEGER PRIMARY KEY AUTOINCREMENT, command_id TEXT NOT NULL UNIQUE, tap_id TEXT NOT NULL, staff_id TEXT NOT NULL, " +

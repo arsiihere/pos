@@ -33,6 +33,8 @@ class RiderLoopTest {
         var onCommand: (HubRequest) -> HubAnswer = { ok("{}") }
         var onTrips: (() -> HubAnswer)? = null
         var onPin: (JSONObject) -> HubAnswer = { ok("""{"session_token":"st2","staff_id":"${it.getString("staff_id")}","display_name":"Kashif"}""") }
+        var tracking = false
+        var onTrack: (JSONObject) -> HubAnswer = { b -> ok("""{"chunks":[${b.getJSONArray("chunks").objects().joinToString(",") { """{"chunk_id":"${it.getString("chunk_id")}","result":"stored"}""" }}]}""") }
         var during: () -> Unit = {}
         fun paths() = calls.map { it.path }.also { calls.clear() }
         fun sent() = calls.filter { it.path.startsWith("/commands/") }.map { JSONObject(it.body!!).getString("command_id") }
@@ -47,20 +49,97 @@ class RiderLoopTest {
                 request.path == "/queries/my-trips" -> onTrips?.invoke() ?: ok(myTrips())
                 request.path == "/auth/pin" -> onPin(JSONObject(request.body!!))
                 request.path == "/auth/logout" -> ok("{}")
+                request.path == "/delivery/track" -> onTrack(JSONObject(request.body!!))
                 else -> onCommand(request)
             }
         }
-        fun myTrips() = JSONObject().put("now_ms", phone.wall() + ahead).put("trips", JSONArray(trips.map { JSONObject(TripJson.encode(it)) })).toString()
+        fun myTrips() = JSONObject().put("now_ms", phone.wall() + ahead).put("tracking", tracking).put("trips", JSONArray(trips.map { JSONObject(TripJson.encode(it)) })).toString()
         fun ok(data: String) = HubAnswer.of(200, """{"data":$data}""", phone.elapsed(), phone.elapsed())
         fun no(status: Int, code: String, details: String = "{}") = HubAnswer.of(status, """{"error":{"code":"$code","details":$details}}""", 0, 0)
     }
     private val hub = Hub()
+    private val tracker = Tracker(store, phone, { Ulid.next(phone.wall()) }, store::hubTime)
+    private val cloud = Cloud()
     private val loop = RiderLoop(store, vault, phone, hub, { wifi }, sink = object : LoopSink {
         override fun tripSaved(trip: Trip) { said += "trip ${trip.stops.size}"; assertTrue("saved before it is said", store.trips().any { it.tripId == trip.tripId }) }
         override fun pinNeeded(taps: Int) { said += "pin $taps" }
         override fun pinDone() { said += "pin done" }
-    }, updates = { idle += it }) { ev, f -> logged += "$ev $f" }
+    }, updates = { idle += it }, relay = RelayPath(phone, { Ulid.next(phone.wall()) }, cloud), tracker = tracker) { ev, f -> logged += "$ev $f" }
     private val taps = Taps(store, phone) { Ulid.next(phone.wall()) }
+
+    private val relayKey = ByteArray(32) { it.toByte() }
+
+    /** The mailbox and the hub's worker behind it (apps/cloud/…/mailbox.ts, apps/hub/src/rider-relay/worker.ts), as far as a phone can see them. */
+    private inner class Cloud : RelayCall {
+        var offline = false
+        var up = true
+        var hubAsks = true
+        var knowsKey = true
+        /** The hub's answers are lost on the way. */
+        var losesAnswers = false
+        val asks = ArrayList<Pair<Slot, String>>()
+        val acked = ArrayList<String>()
+        var calls = 0
+        private val waiting = LinkedHashMap<Slot, RelayUp>()
+        private val ready = LinkedHashMap<String, RelayDown>()
+        private val remembered = HashMap<String, RelayDown>()
+        /** Waits for the hub: put it back to give a late answer. */
+        val held = ArrayList<RelayDown>()
+        var hold = false
+
+        override fun call(key: RelayKey, up: RelayUp?, ack: List<String>): RelayReply {
+            if (offline) return RelayReply.Offline
+            calls++
+            if (!this.up) return RelayReply.NoAnswer
+            acked += ack
+            ack.forEach(ready::remove)
+            if (up != null) {
+                val w = waiting[up.slot]
+                if (w != null && up.slot != Slot.TRIPS && w.msgId != up.msgId) return RelayReply.NoAnswer
+                waiting[up.slot] = up
+                asks += up.slot to up.msgId
+            }
+            val now = ready.values.toList()
+            if (hubAsks) hubAsk()
+            return RelayReply.Down(now)
+        }
+
+        fun hubAsk() {
+            for (u in waiting.values.sortedBy { it.slot }) {
+                if (!knowsKey) { ready[u.msgId] = RelayDown(u.msgId, null); continue }
+                val down = remembered.getOrPut(u.msgId) { RelayDown(u.msgId, run(u)) }
+                if (losesAnswers) continue
+                if (hold) held += down else ready[u.msgId] = down
+            }
+            waiting.clear()
+        }
+
+        fun release() { held.forEach { ready[it.msgId] = it }; held.clear() }
+        fun putDown(d: RelayDown) { ready[d.msgId] = d }
+
+        private fun run(u: RelayUp): ByteArray {
+            val c = SealContext("DEV1", "K1", SealContext.UP, u.msgId)
+            val e = JSONObject(String(Seal.open(relayKey, c, u.sealed)!!))
+            assertTrue(e.keys().asSequence().toSet().minus(setOf("call", "device_token", "session_token", "queued_at", "query", "body")).isEmpty())
+            assertEquals("dt", e.getString("device_token"))
+            val headers = HashMap<String, String>()
+            e.str("session_token")?.let { headers["X-Session-Token"] = it }
+            e.long("queued_at")?.let { headers["X-Queued-At"] = "$it" }
+            val path = when (val call = e.getString("call")) { "my-trips" -> "/queries/my-trips"; "track" -> "/delivery/track"; else -> "/commands/$call" }
+            val a = hub.call(HubRequest(if (call(path)) "GET" else "POST", path, headers, e.optJSONObject("body")?.toString()), -1)
+            val body = if (a.data != null) JSONObject().put("data", a.data) else JSONObject().put("error", JSONObject().put("code", a.code).put("details", a.details ?: JSONObject()))
+            return Seal.seal(relayKey, c.copy(direction = SealContext.DOWN), JSONObject().put("status", a.status!!).put("body", body).toString().toByteArray())
+        }
+        private fun call(path: String) = path.startsWith("/queries")
+    }
+
+    /** Out of the restaurant, with mobile data and a relay key. */
+    private fun ride() {
+        vault.relay = RelayKey("https://cloud.example/v1/rider-relay/phone", "rt", "K1", relayKey)
+        wifi = null
+        hub.calls.clear(); cloud.asks.clear()
+    }
+    private fun rounds(n: Int, ms: Long = 5_000) = repeat(n) { loop.tick(); phone.pass(ms) }
 
     private fun saved() = said.toList().also { said.clear() }
     private fun card(i: Int = 0) = JSONObject(store.notices()[i].json)
@@ -350,11 +429,11 @@ class RiderLoopTest {
     }
 
     @Test fun aRevokeKeepsTheLanguageAndTheAddress() {
-        store.set(Prefs.LANGUAGE, "ur"); store.set(Prefs.HUB, "http://192.168.1.10:3000")
+        store.set(Prefs.LANGUAGE, "ur"); store.set(Prefs.HUB, "http://192.168.1.10:3000"); store.set(Prefs.LOCATION_TOLD, "1")
         hub.onTrips = { hub.no(401, "DEVICE_TOKEN_INVALID") }
         loop.tick()
         assertNull(vault.pairing)
-        assertEquals(listOf("ur", "http://192.168.1.10:3000"), Prefs.KEPT.map { store.get(it) })
+        assertEquals(listOf("ur", "http://192.168.1.10:3000", "1"), Prefs.KEPT.map { store.get(it) })
         assertTrue(People.of(store).isEmpty())
     }
 
@@ -370,6 +449,292 @@ class RiderLoopTest {
         assertEquals("a stuck tap never blocks it", listOf(1L), idle)
         wifi = null; loop.tick()
         assertEquals(1, idle.size)
+    }
+
+    // ---- the relay (§3.11, R25: the phone's part)
+
+    @Test fun onTheRoadATapReachesTheHubAtOnce_underItsOwnTime() {
+        onRoad(stop("D11"))
+        loop.tick(); ride()
+        val at = phone.wall
+        val id = tapped("D11")
+        hub.trips = listOf(trip("T1", stop("D11", state = "delivered")))
+        rounds(2)
+        assertEquals(listOf(id), hub.sent())
+        val r = hub.calls.first()
+        assertEquals("$at", r.headers["X-Queued-At"])
+        assertEquals("st", r.headers["X-Session-Token"])
+        assertEquals(at, JSONObject(r.body!!).getLong("occurred_at"))
+        assertTrue(store.queue().isEmpty())
+        assertNull("RT-3: accepted, so the customer goes", store.trips()[0].stops[0].contact)
+        assertTrue(loop.onRelay())
+        assertTrue("no Wi-Fi call was tried", hub.connections.all { it == 1L || it == -1L })
+    }
+
+    @Test fun wifiFirst_theRelayIsNotAskedWhileTheHubAnswersThere() {
+        onRoad(stop("D11"))
+        ride(); wifi = 1
+        rounds(3)
+        assertEquals(0, cloud.calls)
+        hub.branch = "BR2" // somebody else's Wi-Fi
+        wifi = 2
+        rounds(2)
+        assertTrue(cloud.calls > 0)
+        assertTrue(hub.calls.none { it.path.startsWith("/queries") && it.headers.containsKey("Authorization") && hub.connections[hub.calls.indexOf(it)] == 2L })
+    }
+
+    @Test fun withoutAKeyOrATripNothingIsAsked() {
+        onRoad(stop("D11")); wifi = null
+        rounds(3)
+        assertEquals("the branch has it off", 0, cloud.calls)
+        ride(); store.saveTrips(emptyList())
+        rounds(3)
+        assertEquals(0, cloud.calls)
+    }
+
+    @Test fun tripsAreAskedOnceAMinute_answersCollectedEvery5s() {
+        onRoad(stop("D11")); ride()
+        assertEquals(5_000L, loop.tick().nextMs)
+        phone.pass(5_000)
+        assertEquals("nothing is awaited", 15_000L, loop.tick().nextMs)
+        rounds(10)
+        assertEquals(1, cloud.asks.size)
+        phone.pass(10_000)
+        rounds(2)
+        assertEquals(listOf(Slot.TRIPS, Slot.TRIPS), cloud.asks.map { it.first })
+    }
+
+    @Test fun tapsGoOneAtATime_theNextAtOnceAfterItsAnswer() {
+        onRoad(stop("D11"), stop("D12")); ride()
+        val a = tapped("D11"); val b = tapped("D12")
+        cloud.hold = true
+        rounds(2)
+        assertEquals("the second waits for the first one's answer", listOf(a), hub.sent())
+        cloud.hold = false; cloud.release()
+        loop.tick()
+        assertEquals(listOf(a, b), hub.sent())
+    }
+
+    @Test fun anAnswerWithoutHubGivesWaitsOf30s60s5min_andNeverGivesUp() {
+        onRoad(stop("D11")); ride(); tapped("D11"); cloud.hubAsks = false
+        val busy = ArrayList<Long>() // the minutes in which the phone called
+        val start = phone.elapsed
+        while (phone.elapsed - start < 1_200_000) {
+            val before = cloud.calls
+            val t = loop.tick()
+            if (cloud.calls > before) busy += (phone.elapsed - start) / 1_000
+            phone.pass(minOf(t.nextMs, 5_000))
+        }
+        // a try of 30 s, then 30 s of silence, a try, 60 s, a try, 5 min, a try …
+        val pauses = busy.zipWithNext { x, y -> y - x }.filter { it > 10 }
+        assertEquals(listOf(30L, 60L, 300L, 300L), pauses.take(4))
+        assertEquals("the same question under the same id", 1, cloud.asks.filter { it.first == Slot.TAP }.map { it.second }.toSet().size)
+        assertEquals(1, store.queue().size)
+        // the restaurant is back: live again by itself within 5 min, and the tap runs once
+        cloud.hubAsks = true
+        val back = phone.elapsed
+        while (store.queue().isNotEmpty()) { phone.pass(minOf(loop.tick().nextMs, 5_000)); assertTrue(phone.elapsed - back <= 310_000) }
+        assertEquals(1, hub.sent().size)
+        assertEquals("back to normal", 5_000L, run { tapped0(); loop.tick().nextMs })
+    }
+    private fun tapped0() { onRoad(stop("D12")); tapped("D12") }
+
+    @Test fun inAWaitNeitherSentNorCollected_alsoNotANewTap() {
+        onRoad(stop("D11"), stop("D12")); ride(); cloud.up = false
+        loop.tick()
+        val calls = cloud.calls
+        tapped("D11") // 10 s
+        rounds(3)
+        assertEquals(calls, cloud.calls)
+        cloud.up = true
+        rounds(3)
+        assertEquals(1, hub.sent().size)
+    }
+
+    @Test fun noInternetOnThePhoneIsNoMissingAnswer() {
+        onRoad(stop("D11")); ride(); tapped("D11"); cloud.offline = true
+        rounds(100)
+        cloud.offline = false
+        rounds(2)
+        assertTrue("sent as soon as there is data", store.queue().isEmpty())
+    }
+
+    @Test fun aLostRelayAnswerIsAskedAgain_andTheTapRunsOnce() {
+        onRoad(stop("D11")); ride(); val id = tapped("D11"); cloud.losesAnswers = true
+        rounds(6)
+        cloud.losesAnswers = false
+        rounds(20)
+        assertEquals(listOf(id), hub.sent())
+        assertTrue(store.queue().isEmpty())
+    }
+
+    @Test fun afterAnAnswerARetryHasANewMessage() {
+        onRoad(stop("D11")); ride(); val id = tapped("D11")
+        hub.onCommand = { hub.no(503, "SERVICE_UNAVAILABLE") }
+        rounds(2)
+        hub.onCommand = { hub.ok("{}") }
+        rounds(3)
+        assertEquals(setOf(id), hub.sent().toSet())
+        assertTrue(cloud.asks.filter { it.first == Slot.TAP }.map { it.second }.toSet().size >= 2)
+        assertTrue(store.queue().isEmpty())
+    }
+
+    @Test fun anAnswer6MinutesLateMovesNoTimeAndRemovesNoTrip() {
+        onRoad(stop("D11"))
+        hub.ahead = 1_000
+        loop.tick()
+        val clock = store.clock()
+        ride(); cloud.hold = true
+        hub.trips = emptyList() // what the hub said then
+        loop.tick(); phone.pass(360_000)
+        // he was at the restaurant meanwhile: a new trip came over the Wi-Fi
+        cloud.hold = false
+        hub.trips = listOf(trip("T1", stop("D11")), trip("T2", stop("D12")))
+        wifi = 3; loop.tick()
+        val atWifi = store.clock()
+        wifi = null; hub.ahead = 999_999; cloud.hubAsks = false
+        cloud.release()
+        rounds(3)
+        assertEquals(listOf("T1", "T2"), store.trips().map { it.tripId })
+        assertEquals("only a direct answer sets the clock", atWifi, store.clock())
+        assertEquals(clock!!.offsetBoot, atWifi!!.offsetBoot)
+    }
+
+    @Test fun aRelayAnswerIsUsedButNeverSetsTheClock() {
+        onRoad(stop("D11")); loop.tick()
+        val clock = store.clock()
+        ride(); hub.ahead = 400_000
+        hub.trips = listOf(trip("T1", stop("D11"), stop("D12")))
+        rounds(2)
+        assertEquals("the answer was applied", 2, store.trips()[0].stops.size)
+        assertEquals(clock, store.clock())
+    }
+
+    @Test fun anOlderTripsAnswerDoesNotOpenAStopAgain() {
+        onRoad(stop("D11")); ride(); cloud.hold = true
+        rounds(1) // my-trips is answered "out", the answer is under way
+        cloud.hold = false
+        tapped("D11")
+        cloud.hubAsks = true
+        rounds(1) // the tap runs
+        cloud.hubAsks = false
+        rounds(1) // and its answer is here
+        cloud.release()
+        rounds(1)
+        assertEquals("delivered_here", store.trips()[0].stops[0].state)
+    }
+
+    @Test fun theSameTapByWifiMeanwhile_theRelaysAnswerFindsNothing() {
+        onRoad(stop("D11")); ride(); cloud.hold = true; tapped("D11")
+        loop.tick()
+        wifi = 4; loop.tick()
+        assertTrue(store.queue().isEmpty())
+        wifi = null; cloud.release()
+        rounds(2)
+        assertTrue(store.notices().isEmpty())
+        assertEquals("one command_id, twice", 1, hub.sent().toSet().size)
+    }
+
+    @Test fun aKeyTheHubDoesNotKnow_silentOnTheRoad_thePinOnTheWifi() {
+        onRoad(stop("D11")); ride(); tapped("D11"); cloud.knowsKey = false
+        rounds(3)
+        assertNull(vault.relay)
+        assertTrue(saved().isEmpty())
+        val calls = cloud.calls
+        rounds(5)
+        assertEquals(calls, cloud.calls)
+        assertEquals(1, store.queue().size)
+        wifi = 5; loop.tick()
+        assertEquals(listOf("pin 1"), saved())
+        hub.onPin = { hub.ok("""{"session_token":"st2","display_name":"Owais","relay":{"url":"https://cloud.example/r","token":"rt2","key_id":"K2","key":"${B64.encode(ByteArray(32) { 9 })}"}}""") }
+        loop.signIn("A", "1234", false)
+        assertEquals("K2", vault.relay!!.keyId)
+    }
+
+    @Test fun anEndedSessionOnTheRoadIsSilent() {
+        onRoad(stop("D11")); ride(); tapped("D11")
+        hub.onCommand = { hub.no(401, "SESSION_EXPIRED") }; hub.onTrips = { hub.no(401, "SESSION_EXPIRED") }
+        rounds(3)
+        assertNull(vault.session!!.token)
+        assertTrue(saved().isEmpty())
+        assertEquals(1, store.queue().size)
+    }
+
+    @Test fun aRevokeReachesThePhoneOverTheRelay_butNotFromAStranger() {
+        onRoad(stop("D11")); ride(); tapped("D11"); cloud.hold = true
+        rounds(1)
+        val ask = cloud.asks.first { it.first == Slot.TAP }.second
+        val forged = """{"status":403,"body":{"error":{"code":"DEVICE_REVOKED"}}}""".toByteArray()
+        cloud.held.clear()
+        val c = SealContext("DEV1", "K1", SealContext.DOWN, ask)
+        for (bad in listOf(forged, Seal.seal(ByteArray(32) { 1 }, c, forged), Seal.seal(relayKey, c.copy(direction = SealContext.UP), forged), Seal.seal(relayKey, c.copy(msgId = "other"), forged))) {
+            cloud.putDown(RelayDown(ask, bad))
+            rounds(1)
+            assertEquals("DEV1", vault.pairing!!.deviceId)
+        }
+        cloud.putDown(RelayDown(ask, Seal.seal(relayKey, c, forged)))
+        rounds(1)
+        assertNull(vault.pairing); assertNull(vault.relay)
+        assertEquals("not_sent", card().getString("kind"))
+    }
+
+    @Test fun theRelayKeyComesAndGoesWithTheSession() {
+        hub.onPin = { hub.ok("""{"session_token":"s","display_name":"O","relay":{"url":"http://cloud.example/r","token":"t","key_id":"K","key":"${B64.encode(relayKey)}"}}""") }
+        loop.signIn("A", "1", false)
+        assertNull("RA-7: never without https", vault.relay)
+        ride(); wifi = 1
+        hub.onPin = { hub.ok("""{"session_token":"s","display_name":"O","relay":null}""") }
+        loop.signIn("A", "1", false)
+        assertNull(vault.relay)
+        ride(); wifi = 1
+        loop.signOut()
+        assertNull(vault.relay)
+    }
+
+    // ---- the road (GT-5, §6.9)
+
+    private fun recorded(points: Int) {
+        store.set(Prefs.LOCATION_TOLD, "1"); tracker.setOn(true)
+        tracker.step("A", false, GpsEnv(true, true, true, false))
+        repeat(points) { phone.pass(15_000); tracker.onFix(Fix(31.5 + it * 0.001, 74.3, 5f, null, false), phone.stamp()) }
+    }
+
+    @Test fun theRoadIsSentOverTheWifi_alsoWithAnEndedSession() {
+        onRoad(stop("D11")); hub.tracking = true; recorded(3)
+        vault.session = Session("A", "Owais", null)
+        loop.tick()
+        val r = hub.calls.single { it.path == "/delivery/track" }
+        assertEquals(setOf("Authorization"), r.headers.keys)
+        assertEquals(3, JSONObject(r.body!!).getJSONArray("chunks").getJSONObject(0).getJSONArray("points").length())
+        assertFalse(tracker.hasBacklog())
+    }
+
+    @Test fun overTheRelayAtMostTwoChunksAMessage_andEvery30s() {
+        onRoad(stop("D11")); hub.tracking = true; recorded(450); ride()
+        loop.tick(); loop.tick()
+        val first = hub.calls.filter { it.path == "/delivery/track" }
+        assertEquals(1, first.size)
+        assertEquals(2, JSONObject(first[0].body!!).getJSONArray("chunks").length())
+        assertTrue("a full message fits 64 KB sealed", first[0].body!!.length * 4 / 3 < 60_000)
+        rounds(20)
+        assertFalse(tracker.hasBacklog())
+    }
+
+    @Test fun switchedOffOnTheHubDeletesEverything_anUnreadableChunkHoldsNothingUp() {
+        onRoad(stop("D11")); hub.tracking = true; recorded(150)
+        hub.onTrack = { b -> if (b.getJSONArray("chunks").length() > 1 || b.toString().contains("31.501")) hub.no(400, "VALIDATION_FAILED") else hub.ok("""{"chunks":[{"chunk_id":"${b.getJSONArray("chunks").getJSONObject(0).getString("chunk_id")}","result":"not_your_trip"}]}""") }
+        loop.tick()
+        assertFalse(tracker.hasBacklog())
+        recorded(3)
+        phone.pass(30_000)
+        hub.onTrack = { hub.no(409, "RIDER_TRACKING_OFF") }
+        hub.tracking = true
+        loop.tick()
+        assertFalse(tracker.hasBacklog())
+        assertNull(store.get(Tracker.ON))
+        recorded(2); hub.tracking = false
+        phone.pass(30_000); loop.tick()
+        assertFalse("my-trips says off", tracker.hasBacklog())
     }
 
     // ---- locks, logs
@@ -391,8 +756,10 @@ class RiderLoopTest {
         loop.tick()
         hub.onTrips = { hub.ok("""{"now_ms":"Omar","trips":[]}""") }
         loop.tick()
+        recorded(3); phone.pass(30_000); hub.onTrips = null; hub.tracking = true; loop.tick()
         val all = logged.joinToString()
+        assertTrue(all.contains("track"))
         assertTrue(all.contains("D11"))
-        for (secret in listOf("Omar", "0300", "Tower", "gate", "rude", "\"st\"", "dt,", "174000")) assertFalse(secret, all.contains(secret))
+        for (secret in listOf("Omar", "0300", "Tower", "gate", "rude", "\"st\"", "dt,", "174000", "31.5", "74.3")) assertFalse(secret, all.contains(secret))
     }
 }

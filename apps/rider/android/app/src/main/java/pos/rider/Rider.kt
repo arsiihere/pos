@@ -83,13 +83,20 @@ class Rider private constructor(private val app: Context) {
         BuildConfig.VERSION_CODE.toLong(), File(app.noBackupFilesDir, "apk"), updateIo(app), phone::elapsed, store::stopsOut, thread("rider-update"),
         { notifier.update(it); changed() }, RiderLog::ev,
     )
-    private val loop = RiderLoop(store, vault, phone, hub, { wifi.connection }, notifier, updates::tick, RiderLog::ev)
+    private val tracker = Tracker(store, phone, { Ulid.next(phone.wall()) }, store::hubTime)
+    private val gps = GpsDevice(app, phone) { fix, at -> work { if (tracker.onFix(fix, at)) gpsStep() } }
+    @Volatile private var onScreen = false
+    private var waitSaid = false
+    private val loop = RiderLoop(store, vault, phone, hub, { wifi.connection }, notifier, updates::tick, RelayPath(phone, { Ulid.next(phone.wall()) }, RelayHttp(app)), tracker, RiderLog::ev)
     private val pairing = PairFlow(vault, store, { origin -> HubHttp({ origin }, { wifi.network(it) }, phone) }, { wifi.connection }, RiderLog::ev)
     private var next: ScheduledFuture<*>? = null
     private var nextPoll: ScheduledFuture<*>? = null
 
     /** The running service; without one no round is made. */
     @Volatile var onTick: ((Tick) -> Unit)? = null
+
+    /** The running service takes or drops the type `location`; false = Android refused. */
+    @Volatile var onLocated: ((Boolean) -> Boolean)? = null
 
     /** The screens, while they are open: called on any thread after a change. */
     val screens = CopyOnWriteArraySet<() -> Unit>()
@@ -102,8 +109,10 @@ class Rider private constructor(private val app: Context) {
 
     /** §8.2 `state()`. From the store, so the app opens to the trip while a call is still running. */
     fun state(): JSONObject = RiderState.of(
-        store, vault, phone, loop.onWifi(), pairing.error, RiderState.Version(BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE, updates.state), PhoneSettings.read(app),
+        store, vault, phone, if (loop.onWifi()) "wifi" else if (loop.onRelay()) "relay" else "none", pairing.error, RiderState.Version(BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE, updates.state), PhoneSettings.read(app), tracker.recording,
     )
+
+    val trackingOn: Boolean get() = store.get(Tracker.ON) == "1"
 
     fun changed() = screens.forEach { it() }
 
@@ -137,7 +146,7 @@ class Rider private constructor(private val app: Context) {
     fun setLanguage(language: String) {
         store.tx { store.set(Prefs.LANGUAGE, language) }
         notifier.createChannels()
-        if (RiderService.running) notifier.updateStatus(loop.onWifi())
+        if (RiderService.running) notifier.updateStatus(loop.onWifi(), tracker.recording)
         changed()
     }
 
@@ -165,8 +174,58 @@ class Rider private constructor(private val app: Context) {
             null
         }
         if (tick?.running != false) next = worker.schedule(::wake, tick?.nextMs ?: RiderLoop.ELSEWHERE_MS, TimeUnit.MILLISECONDS)
+        gpsStep()
         if (tick != null) service(tick)
         changed()
+    }
+
+    /** GT-2: the app came to the screen or left it, or a permission changed. */
+    fun screen(on: Boolean) = work {
+        onScreen = on
+        gpsStep()
+        changed()
+    }
+
+    /** GT-7: "I understand". */
+    fun understoodLocation() = work {
+        store.tx { store.set(Prefs.LOCATION_TOLD, "1") }
+        gpsStep()
+        changed()
+    }
+
+    /** After [taps]: one extra point at every tap (GT-3); then a round. */
+    fun tapped(commandId: String) = work {
+        tracker.onTap(commandId)
+        gpsStep()
+        round()
+    }
+
+    fun untapped(commandId: String) = work {
+        tracker.onUndo(commandId)
+        gpsStep()
+    }
+
+    /** The service ended, and its location with it. */
+    fun gpsStopped() = work {
+        gps.set(null)
+        tracker.notStarted()
+    }
+
+    /** §3.10, on the worker. Without the service nothing records. */
+    private fun gpsStep() {
+        val located = onLocated ?: return
+        val g = tracker.step(vault.session?.staffId, loop.onWifi(), gps.env(onScreen))
+        if (g is Gps.On && located(true)) {
+            gps.set(g.everyMs)
+        } else {
+            if (g is Gps.On) tracker.notStarted()
+            gps.set(null)
+            located(false)
+        }
+        if ((g == Gps.Wait) != waitSaid) {
+            waitSaid = g == Gps.Wait
+            notifier.openForLocation(waitSaid)
+        }
     }
 
     /** On the worker thread; nothing thrown there may end it silently. */

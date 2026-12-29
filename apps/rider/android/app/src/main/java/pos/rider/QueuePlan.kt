@@ -4,6 +4,9 @@ package pos.rider
 object Commands {
     const val DELIVERED = "MarkDeliveryDelivered"
     const val CAME_BACK = "MarkDeliveryCameBack"
+
+    /** `mark-delivery-delivered`: the last part of its route, and its name on the relay. */
+    fun path(type: String) = type.replace(Regex("(?<=[a-z])(?=[A-Z])"), "-").lowercase()
 }
 
 /** What a card may say about a tap: never a name, phone, address, note or number. */

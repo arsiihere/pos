@@ -48,12 +48,28 @@ abstract class StoreContract {
         assertTrue(s.queue().isEmpty() && s.trips().isEmpty() && s.notices().isEmpty())
     }
 
+    @Test fun theRoadAndItsChunks() {
+        val s = open()
+        val point = TrackRow(0, "T1", "A", Stamp(1, 2, 3), null, Fix(31.52041, 74.35871, 12.5f, 4.25f, true), "c1", null)
+        val gap = TrackRow(0, "T1", "A", Stamp(1, 2, 3), Stamp(4, 5, 6), null, null, "no_gps")
+        s.addTrack(point); s.addTrack(gap); s.addTrack(point.copy(fix = Fix(-1.0, -2.0, 0f, null, false), tap = null))
+        assertEquals(listOf(point, gap), s.track().take(2).map { it.copy(seq = 0) })
+        s.removeTrack(s.track().take(2).map { it.seq })
+        assertEquals(Fix(-1.0, -2.0, 0f, null, false), s.track().single().fix)
+        s.removeTrack(emptyList())
+        s.addChunk(Chunk("X", "{}", 5)); s.addChunk(Chunk("B", """{"a":1}""", 6))
+        assertEquals(listOf(Chunk("X", "{}", 5), Chunk("B", """{"a":1}""", 6)), s.chunks())
+        s.removeChunk("X")
+        assertEquals("B", s.chunks().single().chunkId)
+    }
+
     @Test fun aWipeLeavesOnlyTheNotices() {
         val s = open()
+        s.addTrack(TrackRow(0, "T1", "A", Stamp(1, 2, 3), Stamp(4, 5, 6), null, null, "no_gps")); s.addChunk(Chunk("X", "{}", 5))
         s.set("k", "v"); s.add(tap(0, "D11")); s.saveTrips(listOf(trip("T1"))); s.addNotice("""{"a":1}""")
         s.wipe()
         assertNull(s.get("k"))
-        assertTrue(s.queue().isEmpty() && s.trips().isEmpty())
+        assertTrue(s.queue().isEmpty() && s.trips().isEmpty() && s.track().isEmpty() && s.chunks().isEmpty())
         val n = s.notices().single()
         assertEquals("""{"a":1}""", n.json)
         s.removeNotice(n.id)

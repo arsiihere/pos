@@ -15,6 +15,7 @@ class Notifier(private val ctx: Context, private val language: () -> String?) : 
         private const val TRIP_ID = 2
         private const val PIN_ID = 3
         private const val UPDATE_ID = 4
+        private const val LOCATION_ID = 5
     }
 
     private val nm: NotificationManager get() = ctx.getSystemService(NotificationManager::class.java)
@@ -38,12 +39,16 @@ class Notifier(private val ctx: Context, private val language: () -> String?) : 
     override fun pinNeeded(taps: Int) = news(null, PIN_ID, texts.pinNeeded(taps))
     override fun pinDone() = nm.cancel(null, PIN_ID)
 
-    fun status(onWifi: Boolean): Notification = builder(Channels.STATUS, texts.status(onWifi))
+    /** GT-7: during the recording it says so, whatever the connection. */
+    fun status(onWifi: Boolean, recording: Boolean): Notification = builder(Channels.STATUS, if (recording) texts.locationOn else texts.status(onWifi))
         .setSmallIcon(android.R.drawable.stat_notify_sync)
         .setOngoing(true).setOnlyAlertOnce(true).setSilent(true).setPriority(NotificationCompat.PRIORITY_LOW)
         .build()
 
-    fun updateStatus(onWifi: Boolean) = nm.notify(STATUS_ID, status(onWifi))
+    fun updateStatus(onWifi: Boolean, recording: Boolean) = nm.notify(STATUS_ID, status(onWifi, recording))
+
+    /** GT-2: Android restarted the app in his pocket; the location needs the screen once. */
+    fun openForLocation(show: Boolean) = if (show) news(null, LOCATION_ID, texts.openForLocation) else nm.cancel(null, LOCATION_ID)
 
     /** No sound: it can wait. */
     fun update(state: UpdateState) = if (state != UpdateState.READY) nm.cancel(null, UPDATE_ID) else nm.notify(

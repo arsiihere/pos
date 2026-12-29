@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 12r §3.2. Exported: MainActivity and BootReceiver only. No location permission: that comes with GT-2 (12r-plan phase 6). -->
+<!-- 12r §3.2. Exported: MainActivity and BootReceiver only. The location is asked for only while the branch has it on (GT-8), and used only during a trip (GT-1). -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <uses-permission android:name="android.permission.INTERNET" />
@@ -7,12 +7,18 @@
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32" />
+
+    <!-- a phone without a GPS can still ride (GT-6) -->
+    <uses-feature android:name="android.hardware.location.gps" android:required="false" />
 
     <!-- RA-7: no backup. Cleartext is fixed at build time and the hub speaks http, so the app's own client refuses
          every address but the paired one (HubUrl). -->
@@ -42,7 +48,7 @@
         <service
             android:name=".RiderService"
             android:exported="false"
-            android:foregroundServiceType="specialUse">
+            android:foregroundServiceType="specialUse|location">
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="A restaurant rider's trips and outcomes over the local network (sideloaded, not on Play)" />
