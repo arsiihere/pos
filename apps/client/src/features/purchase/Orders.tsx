@@ -176,12 +176,12 @@ export function OrdersPage({ at = null, onBack, onOrder }: { at?: OrderAt | null
   );
 }
 
-/** what came of an order: a line that is through as it was ordered, one closed short with what arrived (QA P8B-06) */
-const cameLines = (o: PurchaseOrderWire) => o.lines.flatMap((l) => (l.closed_reason === 'came' || (l.closed_reason === null && l.arrived > 0) ? [l] : l.arrived > 0 ? [{ ...l, qty: l.arrived }] : []));
+/** what an order brings: a line as it was ordered, one closed short with what arrived of it (QA P8B-06, P8B-19) */
+const cameLines = (o: PurchaseOrderWire) => o.lines.flatMap((l) => (l.closed_reason === null || l.closed_reason === 'came' ? [l] : l.arrived > 0 ? [{ ...l, qty: l.arrived }] : []));
 
-/** what is still to come and its money; of a finished order what came, and when nothing did, why */
+/** what came and is still to come, and its money; when nothing did, why */
 function OrderRow({ o, on, today, onPick }: { o: PurchaseOrderWire; on: boolean; today: string; onPick: () => void }) {
-  const kept = o.state === 'done' ? cameLines(o) : o.lines.filter((l) => l.closed_reason === null);
+  const kept = cameLines(o);
   const total = totalOf(kept).minor;
   const why = kept.length > 0 ? [] : [...new Set(o.lines.flatMap((l) => (l.closed_reason === null ? [] : [l.closed_reason])))];
   return (

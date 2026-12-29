@@ -785,6 +785,14 @@ describe('the orders (picture 52)', () => {
     expect(say('[data-order-page="29"]')).toContain('Chicken 2 kgThe supplier had none');
     expect(say('[data-order-page="29"]')).toContain('Tissue 20 piecesNot needed any more');
   });
+  it('[QA P8B-19] an order that is still open counts what came of a line closed short, as "Finished" does', async () => {
+    const [chicken, tissue] = [{ ...order(41).lines[0]!, rate_minor: 170_000 }, { ...order(41).lines[1]!, rate_minor: 5_000 }];
+    hub.open = [order(28, { state: 'part', lines: [{ ...chicken, arrived: 10_000, rest: 0, closed_reason: 'was_bad' }, { ...tissue, arrived: 5, rest: 15 }] })];
+    hub.page = Object.fromEntries(hub.open.map((x) => [x.order_id, orderPage(x)]));
+    await open('orders');
+    expect(say('[data-order="28"]')).toContain('Rs 18,000');
+    expect(say('[data-order="28"]')).toContain('Chicken 10 kg, Tissue 20 pieces');
+  });
   it('[QA P8A-07] "It will not come" and "Change the day" say of which order', async () => {
     list();
     await open('orders');
