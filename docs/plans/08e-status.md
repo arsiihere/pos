@@ -28,6 +28,14 @@ Method: `docs/plans/08e-loop.md`. Lane `lane-05/inventory-08e`. The lead writes 
 
 No new migration. The cloud goes out before the hubs: a cloud of 7A refuses an "agreed" line. Not checked before QA: print on real paper; the owner app against a real hub and cloud together.
 
+## Phase 7B: the kit and the bugs (written by the fixer)
+
+- **KIT READY, 2026-12-29, tested commit `5e35e8b21`** (the code of `cb88b54ce`; after it only this file changed). QA's folder is on the same commit. New bugs are P7B-01, …, new decisions start at D-11.
+- **The update on 7A's data** (`239f35c78` to `5e35e8b21`, the cloud first, then the hubs; no migration), on the data QA had left. Compared before and after: each of the 18 suppliers' pages on the tablet and in the owner app (every row, balance, open bill, advance), all 169 lines and 88 bills, 6 shifts, the petty cash, 5 closed Z, stock, cost, sheets and settings: all the same. New are only the fields "agreed" (empty for everyone) and "added after" (no for every row). Nobody was agreed by himself.
+- Then one balance was agreed on that data: Rs 1 off was refused, the right one was written, the balance did not move, and the line reached the owner app.
+- **The data:** 23 suppliers in Gulberg, five of them new: four months of lines and nothing agreed; one who says Rs 2,200 more, one Rs 5,000 less; two agreed up to 18 Dec, one of them with a bill of an earlier day written since. An advance, exactly 0, a payment that waits and an inactive one with a debt were there. "Seeded data" has what each says and the balance of each of the last 15 days, by the fixer's own adding: 373 of 373 the same on the tablet (rows, heads and open bills in the owner app too).
+- The fixer's own round by taps, 15 of 15: both differences put right from "Settle up" and agreed, no counter among the payments there, the advance, exactly 0.
+
 ## Phase 7A: DONE list
 
 | # | Needs | State | Proof |
