@@ -16,6 +16,13 @@ Method: `docs/plans/02q-loop.md`. The lead writes this file until `READY FOR QA`
 | 7. Suggestions | – |
 | 8. PDF, report | – |
 
+## From the lead, 29 Dec 2026, 18:00: your three questions
+
+1. **P4-5: yes, as you advise.** `for_card: true` on `guest_call` and `guest_order`, 01d v1.3.46 row QR-1, 02q B-16. It gives the card on the person's own staff session only, never a right to answer. Tests first: frame, catch-up and inbox say the same; a device-only target and an alert-mode screen still get the lock text; a kind with a `request` refuses to start with it.
+2. **P4-6: stays as it is.** No bill or order depends on it. Closed.
+3. **P4-16: no new event.** Scenario 17 asked too much: the log names who stopped a table's orders, not who removed a phone. Closed; QA reads scenario 17 without that half.
+4. P4-17 without the name is right: the name is not in the events on purpose.
+
 ## From the lead, 29 Dec 2026, 15:00: Phase 4
 
 1. **No reset of the hub database:** the migration is the same (`0054_table_qr`). **The kit's cloud must be built from the same commit, before the hub:** the owner's day document has a new field (`sums.qr`), and an older cloud refuses the whole day.
