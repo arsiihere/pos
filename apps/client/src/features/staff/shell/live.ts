@@ -24,7 +24,9 @@ export type LiveMessage =
   /** ⚠️ 03c v1.0.22 PQ10-4 (05 v1.0.65 QA10-9): a document job's final state — the screen that queued it ends its toast */
   | { kind: 'print_job'; job_id: string; state: 'printed' | 'not_printed'; printer_name: string | null; order_id?: string | null }
   /** ⚠️ 12 v1.4 §3.11 (D3-M16): a delivery key changed (no content) — the Delivery screen reads Q1 again */
-  | { kind: 'delivery_board_changed'; bill_keys: string[] };
+  | { kind: 'delivery_board_changed'; bill_keys: string[] }
+  /** 12r v0.10 §6.10: a rider's position is newer (no content) — an open map or Find line reads `rider-live` again */
+  | { kind: 'rider_moved' };
 
 export interface LiveBus {
   /** the socket's frames (onFrame); other frame types are ignored */
@@ -92,6 +94,7 @@ export function createLiveBus(perfNow: () => number = () => performance.now()): 
       else if (frame.type === 'permissions') publish({ kind: 'permissions' });
       else if (frame.type === 'device_profile') publish({ kind: 'device_profile' });
       else if (frame.type === 'delivery_board_changed') publish({ kind: 'delivery_board_changed', bill_keys: [...frame.bill_keys] });
+      else if (frame.type === 'rider_moved') publish({ kind: 'rider_moved' });
       else if (frame.type === 'print_job') publish({ kind: 'print_job', job_id: frame.job_id, state: frame.state, printer_name: frame.printer_name, order_id: frame.order_id ?? null });
     },
     connection(up) {

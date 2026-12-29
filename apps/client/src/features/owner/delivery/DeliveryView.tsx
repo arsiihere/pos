@@ -174,6 +174,19 @@ async function read(api: CloudAdmin, branchId: string): Promise<{ ok: true; valu
   };
 }
 
+/** a setting with one sentence and its switch at the end (12r, frame OwnerDelivery) */
+function SwitchCard({ title, help, checked, onChange }: { title: string; help: string; checked: boolean; onChange: (on: boolean) => void }) {
+  return (
+    <div className="pos-switchcard">
+      <span>
+        <strong>{title}</strong>
+        <small>{help}</small>
+      </span>
+      <Switch checked={checked} name={title} label="" onChange={onChange} />
+    </div>
+  );
+}
+
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
 export function DeliveryView({ api, branchId, branchIds, onBranch }: { api: CloudAdmin; branchId: string; branchIds: readonly string[]; onBranch: (id: string) => void }) {
@@ -366,19 +379,15 @@ export function DeliveryView({ api, branchId, branchIds, onBranch }: { api: Clou
           <input className="pos-input pos-input--mono" name="float_max" inputMode="decimal" dir="ltr" value={draft.float_max} onChange={(e) => set({ float_max: e.target.value })} />
           <span className="pos-field__help">{t('delivery.settings.float_max_help')}</span>
         </label>
-        {/* ⚠️ 12r v0.10 DP-1 (01a v2.25 S-1) */}
-        <Switch checked={draft.door_card} name={t('delivery.settings.door_card')} label={t('delivery.settings.door_card')} onChange={(on) => set({ door_card: on })} />
-        <span className="pos-field__help">{t('delivery.settings.door_card_help')}</span>
-        {/* ⚠️ 12r v0.10 MP-3, GT-8, RL-8 (01a v2.26 S-1) */}
+        {/* ⚠️ 12r v0.10 DP-1, MP-3, GT-8, RL-8 (01a v2.25, v2.26 S-1; frame OwnerDelivery) */}
+        <SwitchCard title={t('delivery.settings.door_card')} help={t('delivery.settings.door_card_help')} checked={draft.door_card} onChange={(on) => set({ door_card: on })} />
+        <SwitchCard title={t('delivery.settings.tracking')} help={t('delivery.settings.tracking_help')} checked={draft.tracking} onChange={(on) => set({ tracking: on })} />
+        <SwitchCard title={t('delivery.settings.online')} help={t('delivery.settings.online_help')} checked={draft.online} onChange={(on) => set({ online: on })} />
         <label className={fieldClass('branch_point')}>
           <span className="pos-field__label">{t('delivery.settings.point')}</span>
-          <input className="pos-input pos-input--mono" name="branch_point" autoComplete="off" dir="ltr" placeholder={t('delivery.none')} value={draft.point} onChange={(e) => set({ point: e.target.value })} />
+          <input className="pos-input pos-input--mono" name="branch_point" autoComplete="off" dir="ltr" placeholder="31.36984, 74.18512" value={draft.point} onChange={(e) => set({ point: e.target.value })} />
           <span className="pos-field__help">{t('delivery.settings.point_help')}</span>
         </label>
-        <Switch checked={draft.tracking} name={t('delivery.settings.tracking')} label={t('delivery.settings.tracking')} onChange={(on) => set({ tracking: on })} />
-        <span className="pos-field__help">{t('delivery.settings.tracking_help')}</span>
-        <Switch checked={draft.online} name={t('delivery.settings.online')} label={t('delivery.settings.online')} onChange={(on) => set({ online: on })} />
-        <span className="pos-field__help">{t('delivery.settings.online_help')}</span>
         {footer('settings')}
       </section>
 

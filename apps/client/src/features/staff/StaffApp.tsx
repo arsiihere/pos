@@ -278,7 +278,7 @@ export interface StaffAppProps {
 }
 
 /** ⚠️ 05 v1.0.55 QA5-13 (R5-13): the phone screens no floating alert card ever covers */
-export const PHONE_NO_FLOAT: ReadonlySet<string> = new Set(['/requests', '/approve', '/to-verify', '/inbox', '/day-close', '/trail', '/days', '/reports', '/manager', '/shift', '/bills', '/bill', '/audit', '/devices', '/test-alert']);
+export const PHONE_NO_FLOAT: ReadonlySet<string> = new Set(['/requests', '/approve', '/to-verify', '/inbox', '/day-close', '/trail', '/days', '/reports', '/manager', '/shift', '/bills', '/bill', '/audit', '/devices', '/test-alert', '/rider-trips']);
 /** ⚠️ 01d v1.3.31 (QA19-20): the phone screens that list the open requests themselves (the request is on screen) */
 const PHONE_REQUEST_LISTS: ReadonlySet<string> = new Set(['/requests', '/approve', '/inbox']);
 
@@ -1353,6 +1353,8 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
   const showDayClose = has('manager') && allowed.has('close-business-day');
   // ⚠️ 05 v1.0.43 DU-23 (owner 2026-11-29 DESK-UI): To verify for the manager holders of §3.14 (05 v1.0.41 DB-4)
   const showVerify = has('manager') && allowed.has('close-shift-for-others');
+  // 12r v0.10 GH-1: past trips stay readable for 30 days, so the tile follows the switch only
+  const showRiderTrips = showVerify && shellConfig.snapshot()?.delivery?.rider_tracking_enabled === true;
   // BUG-18 (05a §3.6 O-16): the routes of a permission-gated screen; once the session read answered, one the person may
   // not use on this device shows Not allowed (never an empty Pass, a skeleton or the inbox in its place)
   const gated: Record<string, boolean> = {
@@ -1365,6 +1367,7 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
     '/days': showReports,
     '/trail': showReports,
     '/to-verify': showVerify,
+    '/rider-trips': showRiderTrips,
     '/audit': showAudit,
     '/devices': showDevices,
     '/customers': showCustomers,
@@ -1470,6 +1473,7 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
     if (path === '/day-close') return showDayClose ? rec.from : null;
     if (path === '/days' || path === '/trail') return showReports ? rec.from : null;
     if (path === '/to-verify') return showVerify ? rec.from : null;
+    if (path === '/rider-trips') return showRiderTrips ? rec.from : null;
     if (path === '/requests') return showRequests ? rec.from : null;
     if (path === '/test-alert') return showTest ? rec.from : null;
     if (/^\/receipts\/[^/]+$/.test(path)) return showTest ? rec.from : null;
@@ -1709,7 +1713,7 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
         onNavigate={navigate}
         dayOpen={dayOpen === 'open' ? 'open' : dayOpen === 'closed' ? 'closed' : 'unknown'}
         requests={views}
-        can={{ today: showReports, trail: showReports, shifts: showDayClose, days: showReports, verify: showVerify, audit: showAudit, devices: showDevices, test: showTest, close: showDayClose, customers: showCustomers }}
+        can={{ today: showReports, trail: showReports, shifts: showDayClose, days: showReports, verify: showVerify, audit: showAudit, devices: showDevices, test: showTest, close: showDayClose, customers: showCustomers, riders: showRiderTrips }}
         {...(allowed.has('close-business-day') ? { startDay: <StartDayButton className="tk-btn tk-btn--lg dk-u3-zonebtn" /> } : {})}
         // ⚠️ 05 v1.0.47 QA-28 (F25): "approve on your own phone — this kiosk is shared" only on a shared (everyone) device
         shared={deviceView?.access === 'everyone'}
@@ -1759,6 +1763,8 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
   } else if (path === '/to-verify' && showVerify) {
     // ⚠️ 05 v1.0.43 DU-25 (lane U4, frame PhoneToVerify): on a phone, To verify as cards
     page = phone ? <PhoneRoute screen="verify" rows={views} sender={sender} link={conn} meName={me.name} inboxCount={inboxBadge} onNavigate={navigate} /> : <ManagerRoute screen="verify" onNavigate={navigate} />;
+  } else if (path === '/rider-trips' && showRiderTrips) {
+    page = <ManagerRoute screen="riders" onNavigate={navigate} dayOpen={dayOpen === 'open' ? 'open' : dayOpen === 'closed' ? 'closed' : 'unknown'} />; // 12r v0.10 GH-1
   } else if (path === '/ready' && device.type === 'phone') {
     // ⚠️ 01d v1.3.25 DN-16 (b) (frames WaiterReady, WaiterEmpty): a phone's Food ready — the store's open ready_to_serve rows
     page = <WaiterReady rows={snap.rows} />;

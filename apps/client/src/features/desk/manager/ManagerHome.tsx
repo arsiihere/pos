@@ -35,6 +35,8 @@ export interface ManagerCan {
   close: boolean;
   /** 13 v1.3 §8 (12r-plan 5.1): `blacklist-customer` on a listed device */
   customers?: boolean;
+  /** 12r v0.10 GH-1: Rider trips, while the branch's riders are tracked */
+  riders?: boolean;
 }
 
 export interface ManagerHomeProps {
@@ -155,6 +157,14 @@ export function ManagerHome(p: ManagerHomeProps) {
             <Num>{nVerify}</Num>
           </Chip>
         ) : null,
+    },
+    {
+      on: p.can.riders === true,
+      path: "/rider-trips",
+      icon: "bike",
+      title: t("dl.trips.title"),
+      sub: t("dl.trips.tool_sub"),
+      chip: null,
     },
     {
       on: p.can.audit,
