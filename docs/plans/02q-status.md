@@ -107,6 +107,7 @@ Checks before this push, on this server: typecheck, lint (0 errors); the tests r
 
 - P3-2 (minor, 02q M-2, 05 R6-1): after the owner has changed the tax rates, the Cash and Card buttons of the desk name today's rate (`DeskScreen.tsx`, `cashMode.tax_rate_bp`), not the rate the bill is taxed with. The amounts are right.
 - P3-3 (minor, 02q S-1a; **not `main`'s, Phase 4**): the desk does not say "G5 is sending an order" nor "+1 Daal just now": plan task 13a.
+- P3-14 (minor, 05 G-24, §3.5 (6)): with the tax inside the prices, the desk's bill adds the whole tax in the tax line and takes it away again in "Rounding −Rs 844" (`BillCol.tsx`, the same on `main`). The total is right (6,450, counted by hand). It should say the tax as included, as the receipt does.
 - P1-15 (major, 02b DN-B45, DN-B46): "Open orders" on the dine-in floor always says "No open orders". Cause: `orders/queries/open-orders.ts` answers `all` with takeaway, parking and delivery only.
 - P1-24, P1-35 (major, 02a §3.12, 05 T-1): after a table has paid and ordered again, Split still offers the paid round and the hub moves it; the new table is stuck with a bill of Rs 0 and no Clean. The list and the hub's check do not look whether a round is paid. The list's round numbers are not the sheet's, and it jumps after the first tick.
 - P1-18, left: the amount on a held delivery and on the manager's "cash once" card is still items and charge, without tax.
