@@ -22,14 +22,20 @@ Owner method, 26 December 2026. Every session on 08e reads this file first. Rule
 | 8 A | PO-1 to PO-7 (with N-7 and N-6) | Purchase orders: make one and send it | `docs/stories/08f-purchase-orders.md`, R1 to R24 |
 | 8 B | PO-8 to PO-10, PO-14, PO-15 | Purchase orders: match what comes to the order | the same |
 | – | – | **The restaurant trial** (`08e-trial.md`), after 8 B | the owner's word |
-| 8 C | PO-11 to PO-13 | Purchase orders: what they teach (vendor comparison) | the same; after the trial |
-| 9 | N-1 | Opening and closing lists | T4 |
-| 10 | N-2 | Batch entry | stories and rules first, agreed by the owner |
-| 11 | N-9 | One item into many: a whole chicken becomes legs, thighs and chest | stories and rules first, agreed by the owner |
+| 8 C | PO-11 to PO-13 | Purchase orders: what they teach (vendor comparison) | the same; built beside the QA of 8A and 8B, on `main` after them |
+| 9 | N-1 | Opening and closing lists | T4; built beside the QA of 8A and 8B, on `main` after them |
+| 10 | N-2 | Batch entry | stories and rules first, agreed by the owner; no code before the trial |
+| 11 | N-9 | One item into many: a whole chicken becomes legs, thighs and chest | stories and rules first, agreed by the owner; no code before the trial |
 
 **Order and stops (owner, 2026-12-27; the order changed 2026-12-28):**
 
-- **The order now: 7A, 7B, S-8, 8A, 8B, then the restaurant trial** (S-8 added by the owner, 2026-12-29). After the trial come 8 C, 9, 10 and 11; the owner decides their order then.
+- **The order now: 7A, 7B, S-8, 8A, 8B, then the restaurant trial** (S-8 added by the owner, 2026-12-29). The rest is prepared beside it (next line).
+- **Beside the QA of 8A and 8B (owner, 2026-12-29).** QA, the fixer and their fixes always come first.
+  - **Phase 9 and Phase 8 C:** attack on the stories, spec, review, pictures for the owner's OK, then the build, each on a branch of its own. 8 C only shows and suggests; it never changes stock, cost or the khata. Nothing of 9 or 8 C goes to `main` before 8A and 8B are there.
+  - **Phases 10 and 11:** only stories, rules, spec, review and pictures; no code before the restaurant trial. The owner is asked first how the kitchen really does it; nothing is guessed.
+  - **Pictures** go to the owner in two sets: 9 and 8 C together, then 10 and 11 together. Only business questions, with a rupee example and the lead's opinion.
+  - **The trial does not wait for any of this.** It comes after 8B is on `main`, on the owner's word.
+  - **Stop:** when 9 and 8 C are built and wait for QA, the lead stops building and tells the owner.
 - **8A and 8B are specified together** (one attack, one spec, one review) and their pictures go to the owner together, so that the owner is asked once.
 
 - **Phase 3 ends with a stop:** the owner tries it with real staff in the restaurant for 2 to 3 days. The lead prepares a one-page plan for that trial: how to install it safely, what the staff does each day, what to write down. Phase 4 starts when the owner says so. **2026-12-27:** the owner starts Phase 4 before the trial, because nothing runs in the restaurant yet; the trial keeps its plan (`08e-trial.md`) and waits for the owner's word.
