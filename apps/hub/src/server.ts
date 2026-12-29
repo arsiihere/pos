@@ -21,6 +21,7 @@ import { registerDeliveryCommands } from './delivery/commands/index.js';
 import { registerDeliveryBoardFrames } from './delivery/board-frames.js';
 import { registerDeliveryDayClose } from './delivery/day-close.js';
 import { registerDeliveryBoardQuery } from './delivery/queries/board.js';
+import { registerMyTripsQuery } from './delivery/queries/my-trips.js';
 import { registerRiderCashQuery } from './delivery/queries/rider-cash.js';
 import { registerKds } from './kds/index.js';
 import { registerPrint } from './print/index.js';
@@ -293,6 +294,7 @@ export function buildHubServer(deps: HubDeps, options: BuildHubOptions = {}): Fa
   registerDeliveryCommands(app); // ⚠️ 12 v1.4 §6.1: the delivery commands
   registerDeliveryBoardQuery(app); // ⚠️ 12 v1.4 Q1 (task 8)
   registerRiderCashQuery(app); // ⚠️ 12 v1.4 Q2 (task 10)
+  registerMyTripsQuery(app); // 12r v0.9 Q3
   registerDeliveryBoardFrames(app, deps); // ⚠️ 12 v1.4 §3.11 D3-M16: delivery_board_changed
   registerDeliveryDayClose(); // ⚠️ 12 v1.4 (03c P-1 (c)): unprinted rider slips cancelled at day close
   registerCustomers(app); // ⚠️ 13 v1.1 §6

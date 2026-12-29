@@ -5,6 +5,8 @@
 // + Σ open floats); his short today (⚠️ 12 v1.6 D-17: with its outcome) and open receivables. Optional `rider_staff_id` narrows to one rider. No address
 // or phone. Statements: **5** — keys (with came-back) 1; BL-0 `keyCashDue` 1 (its pricing read cached); BL-0
 // `closeBlockers` 1; open floats 1; open receivables ∪ today's Σ short 1. Names from the directory (memory).
+// ⚠️ Changed by 12r v0.9 §6.7 (additive): `trip_id` on both lists, `rider_said` (RC-7) on a delivery, `bag` (RC-8) on a
+// came-back order; still 5 statements.
 import { DomainError } from '@pos/domain';
 import type Database from 'better-sqlite3';
 import type { FastifyInstance } from 'fastify';
@@ -20,7 +22,7 @@ export const RIDER_CASH_LIMIT = 60;
 // 1: the riders' OUT / DELIVERED keys (≤ 60 + 1) and their came-back keys still with them, with the root's token and
 // whether every live order of the key is billed
 const KEYS = `
-SELECT k.bill_key, k.root_order_id, k.state, k.area_name, k.rider_staff_id, k.dispatched_at, k.delivered_at, k.came_back_reason,
+SELECT k.bill_key, k.root_order_id, k.state, k.area_name, k.rider_staff_id, k.dispatched_at, k.delivered_at, k.came_back_reason, k.trip_id, k.rider_said, k.bag,
        o.token, o.business_date,
        NOT EXISTS (SELECT 1 FROM delivery_orders d WHERE d.bill_key = k.bill_key AND d.cancelled = 0 AND d.billed = 0) AS paid
   FROM delivery_keys k JOIN orders o ON o.order_id = k.root_order_id
@@ -64,6 +66,9 @@ interface KeyRow {
   dispatched_at: number | null;
   delivered_at: number | null;
   came_back_reason: string | null;
+  trip_id: string;
+  rider_said: 'cash' | 'already_paid' | null;
+  bag: 'waiting' | 'here' | 'missing' | null;
   token: number | null;
   business_date: string;
   paid: number;
@@ -71,6 +76,7 @@ interface KeyRow {
 
 export interface RiderCashDelivery {
   order_id: string;
+  trip_id: string;
   bill_id: string | null;
   token_label: string;
   state: 'out' | 'delivered';
@@ -79,6 +85,8 @@ export interface RiderCashDelivery {
   paid: boolean;
   cash_due_minor: number;
   delivered_at: number | null;
+  /** 12r v0.9 RC-7: what the rider said on his phone about the money; null = nothing */
+  rider_said: 'cash' | 'already_paid' | null;
   blocker?: Exclude<CloseBlocker, 'BILL_NOT_OPEN'>;
 }
 
@@ -88,7 +96,8 @@ export interface RiderCashRider {
   out_since: number | null;
   out_now: number;
   deliveries: RiderCashDelivery[];
-  came_back: Array<{ order_id: string; token_label: string; area_name: string; reason: string | null }>;
+  /** `bag` 12r v0.9 RC-8: `waiting` = the counter must look for it (#18) before he settles */
+  came_back: Array<{ order_id: string; trip_id: string; token_label: string; area_name: string; reason: string | null; bag: 'waiting' | 'here' | 'missing' | null }>;
   floats: Array<{ trip_id: string; float_minor: number; dispatched_at: number }>;
   should_bring_minor: number;
   short_today_minor: number;
@@ -135,7 +144,7 @@ export function riderCash(
   for (const k of keys) {
     const r = riderOf(k.rider_staff_id);
     if (k.state === 'came_back') {
-      r.came_back.push({ order_id: k.root_order_id, token_label: label(k), area_name: k.area_name, reason: k.came_back_reason });
+      r.came_back.push({ order_id: k.root_order_id, trip_id: k.trip_id, token_label: label(k), area_name: k.area_name, reason: k.came_back_reason, bag: k.bag });
       continue;
     }
     const paid = k.paid === 1;
@@ -149,6 +158,7 @@ export function riderCash(
     const blocker = paid ? null : (blockers.get(k.bill_key) ?? null);
     r.deliveries.push({
       order_id: k.root_order_id,
+      trip_id: k.trip_id,
       bill_id: due?.bill_id ?? null,
       token_label: label(k),
       state: k.state,
@@ -157,6 +167,7 @@ export function riderCash(
       paid,
       cash_due_minor,
       delivered_at: k.delivered_at,
+      rider_said: k.rider_said,
       ...(blocker === null || blocker === 'BILL_NOT_OPEN' ? {} : { blocker }),
     });
     r.should_bring_minor += cash_due_minor;

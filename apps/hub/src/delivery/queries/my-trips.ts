@@ -1,0 +1,172 @@
+// 12r v0.9 §6.6 Q3 `my-trips`: what a rider's phone shows. A rider device, the rider's own session, `deliver-orders`
+// allowed; polling is not activity (RS-3). His trips with a key OUT, or DELIVERED and not settled, or a float not returned
+// (≤ 10 trips, ≤ 60 stops), stops in dispatch order (RT-2). The customer's name, phone, address, landmark, note and the
+// items only on OUT stops (RT-3). Dues by the door's modes, as the rider slip prints them (R-6).
+// Statements ≤ 6, fixed for any number of stops: trips + keys + orders 1; texts 1; lines 1; BL-0 `keyCashDue` 1 (its
+// pricing read cached). `door_payment`, `returned` (phase 3) and `tracking` (phase 6) keep their place in the answer.
+import { DomainError } from '@pos/domain';
+import type Database from 'better-sqlite3';
+import type { FastifyInstance } from 'fastify';
+import { z } from 'zod';
+import { hubBilling } from '../../billing/defaults.js';
+import { keyCashDue } from '../../billing/delivery-reads.js';
+import { deliveryChargeItemId } from '../../billing/delivery-locks.js';
+import { orderLines } from '../../orders/exports.js';
+import { defineQuery, queryRegistry, type QueryCtx } from '../../queries/registry.js';
+import { branchConfig } from '../../sync/branch-config-holder.js';
+import { doorModes } from '../door-modes.js';
+
+export const MY_TRIPS_LIMIT = 10;
+export const MY_STOPS_LIMIT = 60;
+
+// 1: his open trips (indexes delivery_keys_rider, delivery_trips_float_open), those still OUT first, then the newest, so
+// old change money never pushes a trip on the road out of the answer; their stops in dispatch order (rowid). A key
+// re-sent on another trip is no stop of this one any more.
+const TRIPS = `
+WITH mine AS (
+  SELECT t.trip_id, t.dispatched_at, CASE WHEN t.float_settlement_id IS NULL THEN t.float_minor ELSE 0 END AS float_minor, -- still with him
+         EXISTS (SELECT 1 FROM delivery_keys x WHERE x.rider_staff_id = @staff AND x.state = 'out' AND x.trip_id = t.trip_id) AS on_road
+    FROM delivery_trips t
+   WHERE t.trip_id IN (SELECT trip_id FROM delivery_keys WHERE rider_staff_id = @staff AND state IN ('out', 'delivered')
+                       UNION SELECT trip_id FROM delivery_trips WHERE rider_staff_id = @staff AND float_minor > 0 AND float_settlement_id IS NULL)
+   ORDER BY on_road DESC, t.dispatched_at DESC, t.trip_id DESC
+   LIMIT ${MY_TRIPS_LIMIT + 1})
+SELECT m.trip_id, m.dispatched_at, m.float_minor, k.bill_key, k.root_order_id, k.state, k.area_name, k.promised_at, k.pays_with_minor,
+       o.token, o.business_date, o.customer_name, o.phone,
+       (SELECT json_group_array(d.order_id) FROM delivery_orders d WHERE d.bill_key = k.bill_key AND d.cancelled = 0) AS orders_json,
+       NOT EXISTS (SELECT 1 FROM delivery_orders d WHERE d.bill_key = k.bill_key AND d.cancelled = 0 AND d.billed = 0) AS paid,
+       (SELECT COUNT(*) FROM delivery_trip_orders y WHERE y.root_order_id = k.root_order_id) > 1 AS sent_again
+  FROM mine m
+  LEFT JOIN delivery_trip_orders s ON s.trip_id = m.trip_id
+  LEFT JOIN delivery_keys k ON k.root_order_id = s.root_order_id AND k.trip_id = m.trip_id
+  LEFT JOIN orders o ON o.order_id = k.root_order_id
+ ORDER BY m.on_road DESC, m.dispatched_at DESC, m.trip_id DESC, s.rowid`;
+
+// 1: the OUT orders' own address / landmark / note copies
+const TEXTS = "SELECT subject_id, field, text FROM delivery_texts WHERE field IN ('address_text', 'landmark', 'note') AND subject_id IN (SELECT value FROM json_each(?))";
+
+interface TripRow {
+  trip_id: string;
+  dispatched_at: number;
+  float_minor: number;
+}
+interface StopRow extends TripRow {
+  bill_key: string;
+  root_order_id: string;
+  state: 'out' | 'delivered' | 'came_back' | 'settled' | 'cancelled';
+  area_name: string;
+  promised_at: number;
+  pays_with_minor: number | null;
+  token: number | null;
+  business_date: string | null;
+  customer_name: string | null;
+  phone: string | null;
+  orders_json: string;
+  paid: 0 | 1;
+  sent_again: 0 | 1;
+}
+
+export interface MyStop {
+  order_id: string;
+  token_label: string;
+  state: StopRow['state'];
+  // RT-3: on an OUT stop only
+  customer_name?: string | null;
+  phone?: string | null;
+  area_name: string;
+  address_text?: string | null;
+  landmark?: string | null;
+  note?: string | null;
+  promised_at: number;
+  items?: Array<{ qty: number; name: string }>;
+  paid: boolean;
+  sent_again: boolean;
+  dues: Array<{ mode_id: string; label: string; kind: string; due_minor: number }>;
+  pays_with_minor: number | null;
+  change_minor: number | null;
+  door_payment: null; // phase 3
+}
+export interface MyTrips {
+  now_ms: number;
+  tracking: boolean;
+  trips: Array<{ trip_id: string; dispatched_at: number; float_minor: number; stops: MyStop[] }>;
+  returned: never[]; // phase 3
+}
+
+/** Q3 body. 4 statements (fewer with nothing OUT or nothing unpaid). */
+export function myTrips(db: Database.Database, ctx: Pick<QueryCtx, 'state' | 'now'>, staff: string): { data: MyTrips; meta: { truncated: boolean } } {
+  const rows = db.prepare(TRIPS).all({ staff }) as Array<StopRow | (TripRow & { bill_key: null })>; // 1
+  const tripIds = [...new Set(rows.map((r) => r.trip_id))].slice(0, MY_TRIPS_LIMIT);
+  const shown = rows.filter((r) => tripIds.includes(r.trip_id));
+  const all = shown.filter((r): r is StopRow => r.bill_key !== null);
+  const stops = all.slice(0, MY_STOPS_LIMIT);
+  const truncated = shown.length < rows.length || stops.length < all.length;
+
+  const out = stops.filter((s) => s.state === 'out');
+  const texts = new Map<string, string>();
+  if (out.length > 0) for (const t of db.prepare(TEXTS).all(JSON.stringify(out.map((s) => s.root_order_id))) as Array<{ subject_id: string; field: string; text: string }>) texts.set(`${t.subject_id}:${t.field}`, t.text); // 0–1
+  const lines = orderLines(db, out.flatMap((s) => JSON.parse(s.orders_json) as string[])); // 0–1
+  const dues = keyCashDue(db, stops.filter((s) => s.paid === 0).map((s) => s.bill_key)); // 0–1
+
+  const config = branchConfig();
+  const modes = config === null ? [] : doorModes(hubBilling(config), ctx.now);
+  const charge = deliveryChargeItemId();
+  const today = ctx.state.business_day?.business_date ?? null;
+  const itemsOf = (s: StopRow): Array<{ qty: number; name: string }> => {
+    const items = new Map<string, number>();
+    for (const id of JSON.parse(s.orders_json) as string[]) {
+      for (const l of lines.get(id) ?? []) {
+        // as the slip's items, without the delivery charge: these are what is in the bag
+        if (l.live_units <= 0 || l.line_kind === 'option_child' || l.line_kind === 'deal_part' || (charge !== null && l.item_id === charge)) continue;
+        items.set(l.name, (items.get(l.name) ?? 0) + l.live_units);
+      }
+    }
+    return [...items].map(([name, qty]) => ({ qty, name }));
+  };
+  const stopOf = (s: StopRow): MyStop => {
+    const due = s.paid === 1 ? undefined : dues.get(s.bill_key);
+    const text = (field: string) => texts.get(`${s.root_order_id}:${field}`) ?? null;
+    return {
+      order_id: s.root_order_id,
+      token_label: `D${s.token ?? 0}${s.business_date === today ? '' : ` ${s.business_date}`}`,
+      state: s.state,
+      area_name: s.area_name,
+      ...(s.state === 'out' ? { customer_name: s.customer_name, phone: s.phone, address_text: text('address_text'), landmark: text('landmark'), note: text('note'), items: itemsOf(s) } : {}),
+      promised_at: s.promised_at,
+      paid: s.paid === 1,
+      sent_again: s.sent_again === 1,
+      dues: modes.flatMap((m) => {
+        const d = due?.dues_by_mode.find((x) => x.mode_id === m.mode_id);
+        return d === undefined ? [] : [{ mode_id: m.mode_id, label: m.name, kind: m.kind, due_minor: d.due_minor }];
+      }),
+      pays_with_minor: s.pays_with_minor,
+      change_minor: s.pays_with_minor === null || due === undefined ? null : Math.max(0, s.pays_with_minor - due.cash_due_minor),
+      door_payment: null,
+    };
+  };
+  const trips = tripIds
+    .map((trip_id) => {
+      const t = shown.find((r) => r.trip_id === trip_id)!;
+      return { trip_id, dispatched_at: t.dispatched_at, float_minor: t.float_minor, stops: stops.filter((s) => s.trip_id === trip_id).map(stopOf) };
+    })
+    .sort((a, b) => a.dispatched_at - b.dispatched_at || (a.trip_id < b.trip_id ? -1 : 1));
+  return { data: { now_ms: ctx.now, tracking: false, trips, returned: [] }, meta: { truncated } };
+}
+
+export function registerMyTripsQuery(app: FastifyInstance): void {
+  queryRegistry(app).register(
+    defineQuery({
+      resource: 'my-trips',
+      sessionKind: 'device',
+      session: 'required',
+      deviceTypes: ['rider'],
+      countsAsActivity: false,
+      querySchema: z.object({}).strict(),
+      handle(ctx) {
+        const staff = ctx.session?.staff_id ?? null;
+        if (staff === null || ctx.directory.resolve(staff, 'deliver-orders').grant !== 'allowed') throw new DomainError('PERMISSION_DENIED', { permission: 'deliver-orders' });
+        return myTrips(ctx.db, ctx, staff);
+      },
+    }),
+  );
+}
