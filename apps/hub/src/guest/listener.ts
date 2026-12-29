@@ -127,7 +127,15 @@ export function buildGuestDoor(o: GuestDoorOptions): FastifyInstance {
       spend(limits.joinAddress, request.ip);
       spend(limits.joinTable, table_id);
     }
-    const joined = service.join({ code, ...(token === undefined ? {} : { token }), ...(new_token === undefined ? {} : { new_token }), ...(asked === undefined ? {} : { asked }), ...(name === undefined ? {} : { name }), ...(party_size === undefined ? {} : { party_size }), ...(together === undefined ? {} : { together }) });
+    const join = () => service.join({ code, ...(token === undefined ? {} : { token }), ...(new_token === undefined ? {} : { new_token }), ...(asked === undefined ? {} : { asked }), ...(name === undefined ? {} : { name }), ...(party_size === undefined ? {} : { party_size }), ...(together === undefined ? {} : { together }) });
+    let joined: ReturnType<typeof join>;
+    try {
+      joined = join();
+    } catch (err) {
+      // V-1a (B-7): a No to a seated party made nobody
+      if (isNew && err instanceof DomainError && err.details['reason'] === 'ask_staff') limits.joinTable.giveBack(table_id);
+      throw err;
+    }
     // "Are you together?" made nobody: a big party must not use up its table's joins with the question
     if (isNew && 'ask' in joined) limits.joinTable.giveBack(table_id);
     return { data: joined };

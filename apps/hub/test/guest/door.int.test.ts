@@ -375,6 +375,18 @@ describe('02q §7.1: limits (T-24)', () => {
     }
   });
 
+  it('[B-7, QA P2-5] a No to a party that staff have seated since: "ask the order taker", nobody is made, and it costs the table nothing', async () => {
+    await enter('Ali');
+    const asked = visitRow()[0]!.visit_id;
+    db().prepare(`UPDATE qr_visits SET state = 'SEATED', seating_id = 'SEAT', party_no = 1`).run();
+    append(draft('table', 'TableOpened', 'T2', { table_id: 'T2', seating_id: 'SEAT', holder_staff_id: 'S_MGR', party_size: 2 }));
+    for (let i = 0; i < 25; i += 1) {
+      const r = await call('POST', '/g/v1/join', { ip: `10.0.6.${i}`, body: { code: CODE.T2, together: false, asked } });
+      expect([r.status, r.code, r.reason]).toEqual([409, 'QR_NOT_ALLOWED', 'ask_staff']);
+    }
+    expect(db().prepare('SELECT COUNT(*) FROM qr_members').pluck().get()).toBe(1);
+  });
+
   it('10 wrong codes of one address, then 429; no visit is made', async () => {
     const body = { code: 'ZZZZZZZZZZZZ' };
     for (let i = 0; i < 10; i += 1) expect((await call('POST', '/g/v1/join', { body })).code).toBe('QR_CODE_INVALID');

@@ -194,6 +194,8 @@ export function scan(tx: Tx, input: ScanInput, carts: ScanCarts): ScanResult {
   const seated = seating !== null && mayJoinSeating(db, seating, party_no) ? seating : null;
   if (seated !== null) {
     visit = visitOfSeating(db, seated.seating_id);
+    // V-1a (B-7): "not together" with guests whom the staff have seated since: it joins nothing
+    if (visit !== undefined && input.together === false && input.asked === visit.visit_id) throw new DomainError('QR_NOT_ALLOWED', { reason: 'ask_staff' });
   } else {
     visit = choosingVisit(db, table_id);
     // V-1a: another phone is choosing here already
