@@ -54,7 +54,7 @@ export interface Sending {
   replaces_seen_seq?: number;
 }
 
-export function SendBox({ order, today, after = null, one = false, closed = false, same = false, locked = null, onDue, onLock, onSent, onAgain, onStale }: {
+export function SendBox({ order, today, after = null, one = false, closed = false, same = false, off = false, locked = null, onDue, onLock, onSent, onAgain, onStale }: {
   order: Sending;
   today: string;
   after?: string | null;
@@ -65,6 +65,8 @@ export function SendBox({ order, today, after = null, one = false, closed = fals
   locked?: Card['locked'];
   /** as the supplier has it already: there is nothing to tell */
   same?: boolean;
+  /** the lines have just moved (useMoved) */
+  off?: boolean;
   onDue: (date: string) => void;
   /** sent, and no answer yet: kept on the device, so that a page opened again sends the same (P-28) */
   onLock?: (l: Card['locked']) => void;
@@ -77,10 +79,21 @@ export function SendBox({ order, today, after = null, one = false, closed = fals
   const send = useSend();
   const [by, setBy] = useState<By | null>(null);
   const [there, setThere] = useState<PurchaseChangedDetails | null>(null);
+  /** an item of this order that was put away in the owner app meanwhile */
+  const [gone, setGone] = useState<string | null>(null);
   const held = send.lost || locked !== null;
   const canSend = useCanSend(held);
+  // a refusal is of what was sent: another amount, rate or day takes it away
+  const content = JSON.stringify([order.due_date, order.lines.map((l) => [l.stock_item_id, l.qty, l.rate_minor])]);
+  const { say } = send;
+  const lost = useRef(send.lost);
+  lost.current = send.lost; // "no answer" stays until there is one
+  useEffect(() => {
+    if (!lost.current) say(null);
+  }, [content, say]);
   const go = async (way: By, confirm: boolean) => {
     setBy(way);
+    setGone(null);
     onLock?.({ by: way, confirm });
     const r = await send.run('SendPurchaseOrder', {
       order_id: order.order_id,
@@ -102,6 +115,11 @@ export function SendBox({ order, today, after = null, one = false, closed = fals
     if (r.ok) return onSent(SendPurchaseOrderResult.parse(r.data), way);
     if (r.error.kind !== 'api') return;
     if (r.error.code === 'PERMISSION_DENIED' && order.replaces_seen_seq !== undefined) return send.say(po('over_limit'));
+    const item = r.error.details['stock_item_id'];
+    if (r.error.code === 'STOCK_ITEM_NOT_FOUND' && order.lines.some((l) => l.stock_item_id === item)) {
+      send.say(null);
+      return setGone(String(item));
+    }
     if (r.error.code !== 'PURCHASE_ORDER_CHANGED') return;
     const d = PurchaseChangedDetails.safeParse(r.error.details);
     if (d.success && (d.data.orders?.length ?? 0) + (d.data.receipts?.length ?? 0) > 0) {
@@ -140,13 +158,14 @@ export function SendBox({ order, today, after = null, one = false, closed = fals
             <button type="button" className="btn" disabled={send.busy} onClick={onAgain}>
               {po('sum_again')}
             </button>
-            <button type="button" className="btn" disabled={send.busy || !canSend || closed} onClick={() => void go(by ?? 'phone', true)}>
+            <button type="button" className="btn" disabled={send.busy || !canSend || closed || off} onClick={() => void go(by ?? 'phone', true)}>
               {po('anyway')}
             </button>
           </div>
         </div>
       )}
       {send.error !== null && <StateLine tone="danger" text={send.error} />}
+      {gone !== null && order.lines.some((l) => l.stock_item_id === gone) && <StateLine tone="danger" text={po(order.replaces_seen_seq === undefined ? 'put_away_new' : 'put_away', { name: nameOf(gone), will_not: po('it_will_not') })} />}
       {!canSend && <HubAway />}
       {held && !send.busy ? (
         <div className="kh-btns is-fill">
@@ -157,7 +176,7 @@ export function SendBox({ order, today, after = null, one = false, closed = fals
       ) : (
         <div className={`kh-btns is-fill${one ? ' og-ways' : ''}`}>
           {WAYS.map((w) => (
-            <button key={w} type="button" className={`btn${w === 'copy' ? ' btn--primary' : ''}`} disabled={send.busy || !canSend || closed || same || due === ''} aria-busy={(send.busy && by === w) || undefined} onClick={() => void go(w, false)}>
+            <button key={w} type="button" className={`btn${w === 'copy' ? ' btn--primary' : ''}`} disabled={send.busy || !canSend || closed || same || off || due === ''} aria-busy={(send.busy && by === w) || undefined} onClick={() => void go(w, false)}>
               {send.busy && by === w ? t('inventory.saving') : po(w)}
             </button>
           ))}

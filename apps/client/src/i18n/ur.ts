@@ -1136,6 +1136,8 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'po.written_by': '{name} نے {time} بجے لکھا',
   'po.changed_at': '{time} بجے بدلا گیا۔',
   'po.news': '{name} نے {time} بجے بدلا: {what}',
+  'po.put_away': '{name} اب استعمال میں نہیں۔ اسے آرڈر سے نکالیں (0 لکھیں)، یا "{will_not}" سے بند کریں۔',
+  'po.put_away_new': '{name} اب استعمال میں نہیں۔ واپس جائیں، آرڈر اس کے بغیر دوبارہ بن جائیں گے۔',
   'po.no_change': 'یہ آرڈر اب بدلا نہیں جا سکتا۔',
   'po.see_earlier': 'پہلے والا دیکھیں',
   'po.hide_earlier': 'پہلے والا بند کریں',

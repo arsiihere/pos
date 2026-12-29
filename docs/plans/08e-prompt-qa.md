@@ -45,7 +45,7 @@ If a file is missing or old, ask the fixer in the kit: the fixer refreshes this 
 git command: the owner has no terminal on the phone. Do not guess.
 
 START: A 2-MINUTE CHECK
-1. Read the saved results of Phase 8B (see SAVING). Continue from the first scenario with no result. Bugs marked fixed and not
+1. Read the saved results of Phase 8B (see SAVING) and your paper sums, ~/qa-08e/phase-8b-paper.md, if they are there. Continue from the first scenario with no result. Bugs marked fixed and not
    yet CLOSED come first.
 2. Open the kit. Open the Store tablet and sign in. Open the owner app and sign in; if you cannot, tell the owner now.
 3. Take one screenshot of an order's Receive page on the Store tablet's app at 390x844 (see SIZES).
@@ -77,6 +77,8 @@ IF CHROME STOPS ANSWERING
 - If the kit does not answer, try `pos-qa kit restart` once, then log it for the fixer.
 
 WAITING FOR THE FIXER
+- The fixer collects minor bugs: 4 or 5 fixes come in one new build (owner 2026-12-30). Only a blocker, a major or what stops you comes alone. So go on testing, and look at
+  the fixes once per build, all of them together, before the next scenario. When nothing else is left to test, say so in the kit: the fixer then pushes what is ready.
 - First do every scenario that does not depend on the fix.
 - Then look at the kit in Chrome every 3 minutes: wait with a shell timer (sleep 90, twice), then open the kit's page. This
   also keeps the browser connection awake. Do not end your turn. Never ask the owner to type "continue" or carry messages.
@@ -136,6 +138,8 @@ ON ANY BUG keep digging: what you did, what you saw, the correct behaviour with 
 broken piece apart from what you proved working, and the connected flows. Screenshot, size, language, person, device, commit.
 Severity: blocker, major or minor. Strict on this phase, on money and on stock. A small fault that was there before this phase and touches neither
 money nor stock gets one entry marked "old", and no digging. Minor bugs are fixed together in one batch: go on testing, do not wait for each.
+Mark a minor bug "looks" when it is only about looks and stops nobody: it may stay on the list for the common round of 8C and 9. Never one about
+money, stock or a wrong number, and not a word or figure that cannot be read or says something wrong.
 
 TRIAGE
 A: the spec or a picture says X, the screen does Y. To the fixer.
@@ -146,5 +150,5 @@ C: setup or data. To the fixer, marked as kit.
 Log all findings in the kit, not in this chat. After each "RESTART READY" re-test every fix on the real screen and mark it
 CLOSED or REOPENED. Reopened twice: mark it "FOR THE LEAD".
 
-DONE: every A is CLOSED (minor ones may stay, listed), every B is answered, and one last FULL round finds no new class A
+DONE: every A is CLOSED (only those marked "looks" may stay, listed), every B is answered, and one last FULL round finds no new class A
 blocker or major. Then write "QA CLEAN" with the commit in the kit and push the owner.

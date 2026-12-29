@@ -3,7 +3,7 @@ import type { OrderNeedsItem, OrderNeedsOpenLine, OrderNeedsResponse, PurchaseOr
 import { language, t, type MessageKey } from '../../i18n';
 import { fill } from '../../i18n/en';
 import { timeText } from '../alerts/labels';
-import { qtyText } from '../inventory/qty';
+import { qtyText, unitLabel } from '../inventory/qty';
 import { shownRupees } from '../owner/money';
 import { day, named, rs } from '../suppliers/format';
 import { addDays, someSent } from './model';
@@ -20,7 +20,9 @@ export const num = (n: number): string => ltr(String(n));
 /** the unit words of these pages: the ones the supplier reads (O-17) */
 const unitWord = (qty: number, unit: Unit): string => (unit === 'piece' ? t(qty === 1 ? 'inventory.unit.piece_one' : 'inventory.unit.piece') : po(`unit.${unit === 'g' ? (qty >= 1_000 || qty === 0 ? 'kg' : 'g') : qty >= 1_000 || qty === 0 ? 'l' : 'ml'}`));
 const figure = (qty: number, unit: Unit): string => qtyText(qty, unit, qty === 0 ? 0 : undefined).split(' ')[0]!;
-export const amount = (qty: number, unit: Unit): string => named(`${figure(qty, unit)}\u00a0${unitWord(qty, unit)}`);
+/** the same without marks, for a box or a sentence of the count page */
+export const plainAmount = (qty: number, unit: Unit): string => `${figure(qty, unit)} ${unitWord(qty, unit)}`;
+export const amount = (qty: number, unit: Unit): string => named(plainAmount(qty, unit).replace(' ', '\u00a0'));
 /** "5 kg to 20 kg"; in Urdu the unit once: "5 سے 20 کلو" */
 export const between = (min: number, max: number, unit: Unit): string => po('between', { min: language() === 'ur' && unitWord(min, unit) === unitWord(max, unit) ? ltr(figure(min, unit)) : amount(min, unit), max: amount(max, unit) });
 /** the stop at the end of a sentence */
@@ -40,6 +42,8 @@ export const lateText = (l: OrderNeedsOpenLine, d: Pick<OrderNeedsResponse, 'tod
 /** what one rate is for */
 export const perUnit = (unit: Unit): string => (unit === 'piece' ? t('inventory.unit.piece_one') : po(unit === 'g' ? 'unit.kg' : 'unit.l'));
 export const boxUnit = (unit: Unit): string => (unit === 'piece' ? t('inventory.unit.piece') : perUnit(unit));
+/** a unit in the list beside a count (picture 54); one the owner named stays as named */
+export const countUnit = (unit: string): string => (unit === 'kg' || unit === 'g' || unit === 'l' || unit === 'ml' ? po(`unit.${unit}`) : unitLabel(unit));
 export const joined = (parts: readonly string[]): string => parts.join(language() === 'ur' ? '، ' : ', ');
 
 export function countAge(item: OrderNeedsItem, today: string): string {

@@ -36,6 +36,7 @@ Owner method, 26 December 2026. Every session on 08e reads this file first. Rule
   - **Pictures** go to the owner in two sets: 9 and 8 C together, then 10 and 11 together. Only business questions, with a rupee example and the lead's opinion.
   - **The trial does not wait for any of this.** It comes after 8B is on `main`, on the owner's word.
   - **Stop:** when 9 and 8 C are built and wait for QA, the lead stops building and tells the owner.
+  - **One round for both (owner, 2026-12-30):** after 8B, 8 C and 9 get one common QA round on one build, and one merge.
   - **This repo is public:** no real recipe, spice, supplier, yield or price of the restaurant in any file, test, picture or commit; examples are invented.
 - **8A and 8B are specified together** (one attack, one spec, one review) and their pictures go to the owner together, so that the owner is asked once.
 
@@ -57,7 +58,7 @@ A phase is **DONE** when all of these are true, each with its proof in the statu
 1. **Spec READY.** Version bumped with "Changed by" markers, `docs/specs/README.md` updated. A fresh agent attacked it, at most 2 rounds, no BLOCKER or MAJOR open.
 2. **Built with TDD**, one task per commit, each citing its spec section.
 3. **Local checks green** on the pushed head: typecheck, lint, the related tests and the phase's own browser files (§6). CI runs at the merge. In Phase 1 add `08-` to `SET` in `tools/ci/e2e-shard.mjs`, or the new browser test never runs.
-4. **Chrome QA clean.** Every class A bug is CLOSED on the real screen, every class B is answered, and one last full round finds no new class A bug of blocker or major severity. Minor ones are listed, with the lead's reason for leaving them.
+4. **Chrome QA clean.** Every class A bug is CLOSED on the real screen, every class B is answered, and one last full round finds no new class A bug of blocker or major severity. Only minor ones about looks may stay open, listed for the common round (§3.2).
 5. **Lead review passed:** no skipped test, no loosened assertion, no unexpected migration.
 6. **Merged to `main`**, all PR checks green. The owner is told in one line before it.
 
@@ -74,7 +75,7 @@ A phase is **DONE** when all of these are true, each with its proof in the statu
 
 - **Owner (Arslan):** business decisions only: money rules, policy, legal or tax, anything irreversible. He never relays messages, pastes outputs or types "continue". He starts a session when a phase needs one, and answers Decisions.
 - **Lead (cloud Claude Code session):** spec, attack, plan, build, review, merge. Writes the Chrome QA prompt for each phase.
-- **Fixer (Claude Code in the laptop terminal):** runs the QA kit and hub, takes class A bugs: failing test first, then the fix. Pushes 3 to 5 bugs at a time, runs the local checks (§6), restarts the QA hub, posts "RESTART READY" in the kit.
+- **Fixer (Claude Code in the laptop terminal):** runs the QA kit and hub, takes class A bugs: failing test first, then the fix. Pushes minor bugs 4 or 5 at a time (§3.2), runs the local checks (§6), restarts the QA hub, posts "RESTART READY" in the kit.
 - **Chrome QA (Claude Code in its own laptop terminal, driving the owner's real Chrome; §3.1):** tests the real screens against the spec, logs findings in the kit, re-verifies every fix. Asks the owner the open Decisions, in its own chat, and writes his exact words into the kit. Never answers one itself.
 
 **One writer at a time.** On the lane: until the status file says `READY FOR QA`, only the lead pushes code. From then until `READY FOR MERGE`, only the fixer does; the lead pushes specs only, and builds the next phase on its own branch.
@@ -88,7 +89,7 @@ A phase is **DONE** when all of these are true, each with its proof in the statu
 - **Every phase re-tests the earlier phases' main path**, on tablet landscape, tablet portrait and phone, in English and Urdu.
 - **Triage.** A: the spec says X, the screen does Y → fixer. B: owner decision → the kit's Decisions page. C: setup → fixed in the kit, not in product code.
 - A bug that fails re-verification twice goes to the lead for its root cause. It goes to the owner only if a decision is behind it.
-- **Strict on the phase, on money and on stock (owner 2026-12-28).** A small fault that was there before the phase gets one entry and no digging. Minor bugs are fixed in one batch, not one round each. The last clean round stays whole.
+- **Strict on the phase, on money and on stock (owner 2026-12-28).** A small fault that was there before the phase gets one entry and no digging. Minor bugs are fixed in batches (§3.2). The last clean round stays whole.
 - Offline tests cut the hub in the kit, never the laptop's real network.
 
 ### 3.1 How Chrome QA runs (owner, 2026-12-26, every phase)
@@ -104,6 +105,18 @@ The owner follows QA from the phone, so QA is a Claude Code session with Remote 
 - **Pushes to the owner:** a class B question, a dead browser, QA CLEAN. Nothing else.
 - **It starts with a 2-minute check:** the kit opens, a device opens, one screenshot at the phone size, one line to the owner, then on without waiting.
 - **Sizes: the kit's size page.** A desktop Chrome window does not go below 500 px wide, and a window's size includes Chrome's own bars. So the kit serves, on `localhost`, a page that shows one device's app in a frame of exactly 1280 × 800, 800 × 1280 or 390 × 844, scaled down where the screen is too small. The hub refuses to be framed (CSP `frame-ancestors 'none'`), so the kit's own device proxy changes only that directive, to `http://localhost:*`; the product's header is never changed. Same host, so the frame uses the device's own pairing. Checked by the lead on 2026-12-26 with the 08e build: exact inner sizes, sign-in by taps, live updates. The fixer builds it, as class C.
+
+### 3.2 Faster QA, with one QA and one fixer (owner, 2026-12-30)
+
+1. **One build for many fixes.** The fixer collects minor bugs and pushes 4 or 5 at once, one new build of the kit for all. Only a blocker, a major or something that stops QA is pushed alone. QA goes on testing meanwhile and looks at the fixes once per build. When QA has nothing else left to test, the fixer pushes what is ready.
+2. **The next phase is prepared beside this one.** While QA finishes 8A, the kit data and the test list of 8B are prepared, so that the QA of 8B starts within minutes after the merge of 8A.
+   - The lead keeps the 8B branch (`claude/08e-purchase-8b`) up to date with the lane, and the 8B prompts are on it.
+   - The fixer builds that data from the branch in a folder of its own, on other ports, `127.0.0.1` only, on a copy of the data. QA's kit is not touched. Bugs of 8A come first.
+   - QA works out the paper sums of 8B when it has nothing to test.
+   - The kit changes to 8B when QA has reported 8A clean, after a copy of 8A's state was kept: if the CI of the merge finds a bug, 8A is put back. KIT READY for 8B is posted only after the merge.
+3. **8C and 9 together:** one common QA round after 8B, on one build, and one merge. They hardly touch each other.
+4. **Looks only:** a minor bug that is only about looks and stops nobody may stay on the list for the common round. Never one about money, stock or a wrong number.
+5. **QA's last clean round stays as it is:** full, on the build that is merged.
 
 ## 4. Decisions
 
