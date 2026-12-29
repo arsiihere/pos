@@ -723,7 +723,7 @@ describe('02q, the two reviews of Phase 4', () => {
   it('P4-28: a table without a call changes hands: nothing rings; claiming nobody\'s table rings nothing anew', async () => {
     const ali = await ordered();
     await ring(ali, 'water');
-    const [{ alert_id }] = open('shortcut') as [{ alert_id: string }];
+    const { alert_id } = open('shortcut')[0]!;
     const { seating_id } = seatingNow();
     ok(await post(hub, manager, 'claim-table', 'ClaimTable', { table_id: T, seating_id }));
     await settle();

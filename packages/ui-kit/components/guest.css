@@ -36,6 +36,10 @@
 .gq__over > p { box-shadow: 0 4px 12px rgb(0 0 0 / .25); }
 .gq .gq__note--good { background: #0f6b4f; color: #fff; }
 .gq__modes { display: grid; gap: 8px; margin-block-start: 12px; }
+/* the place of the "asked for" line: as high as the longest one, whatever stands in it */
+.gq__asked { display: grid; }
+.gq__asked > p { grid-area: 1 / 1; }
+.gq__asked > [aria-hidden] { visibility: hidden; }
 .gq .gq__wide { inline-size: 100%; min-height: 52px; }
 .gq__modes button { display: flex; justify-content: space-between; gap: 12px; min-height: 48px; align-items: center; }
 .gq__bill + .gq__bill { border-block-start: 1px solid currentColor; }

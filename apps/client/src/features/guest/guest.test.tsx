@@ -724,7 +724,13 @@ describe('02q §3.7 M-4, §3.11: our table', () => {
     await ours();
     await tap('See the bill, or ask for it');
     await read();
+    // the bill's sheet stands on the bottom: the line has its place before anybody asked
+    const place = dom.container.querySelector('.gq__asked')!;
+    expect(place.children).toHaveLength(1);
+    expect(place.firstElementChild!.getAttribute('aria-hidden')).toBe('true');
+    expect(place.textContent).toContain('The bill is asked for');
     await lines[0]!.say('view', view({ version: 9, rounds: [round], bill_asked: { mode_id: 'cash', at: round.placed_at } }));
+    expect(place.children).toHaveLength(2);
     const asked = [...dom.container.querySelectorAll('[role="status"]')].filter((e) => e.textContent!.includes('The bill is asked for'));
     expect(asked).toHaveLength(2);
     const modes = dom.container.querySelector('.gq__modes')!;
