@@ -42,7 +42,10 @@ interface Rig {
   enqueued: unknown[][];
   toasts: string[];
   answers: Answer[];
-  tile: { seating_id: string | null; holder: { staff_id: string; name: string } | null };
+  tile: { seating_id: string | null; holder: { staff_id: string; name: string } | null; guest?: object };
+  /** 02q H-5: the OpenTable calls; `may` = take-order-anywhere */
+  opened?: unknown[];
+  may?: boolean;
   online: boolean;
   slot: ReturnType<typeof createContextSlot>;
   /** the order ids on the tile's seating (`seating-orders`) */
@@ -66,7 +69,7 @@ function shellWith(r: Rig) {
     },
     { pendingFor: () => 0, pendingCount: () => 0, subscribe: () => () => {} },
   );
-  const tile = () => ({ table_id: 'T5', seats: 4, seating_id: r.tile.seating_id, primary_table_id: r.joined === undefined ? null : 'T5', name: 'T5', joined_table_names: r.joined === undefined ? [] : ['T6'], holder: r.tile.holder, party_size: r.joined?.party ?? null });
+  const tile = () => ({ ...(r.tile.guest === undefined ? {} : { guest: r.tile.guest }), table_id: 'T5', seats: 4, seating_id: r.tile.seating_id, primary_table_id: r.joined === undefined ? null : 'T5', name: 'T5', joined_table_names: r.joined === undefined ? [] : ['T6'], holder: r.tile.holder, party_size: r.joined?.party ?? null });
   const tiles = () => (r.joined === undefined ? [tile()] : [tile(), { ...tile(), table_id: 'T6', name: 'T6', joined_table_names: ['T5'] }]);
   return {
     device: { token: 'tok', id: 'DV1', type: 'tablet' },
@@ -80,10 +83,10 @@ function shellWith(r: Rig) {
         return r.answers.shift() ?? { ok: false, error: { kind: 'network' } };
       },
     },
-    tables: { tableMap: async () => r.mapDown === true ? { ok: false, error: { kind: 'network' } } : ({ ok: true, data: { as_of_seq: 1, floors: [{ floor_id: 'F1', name: 'Ground', zones: [{ zone_id: 'Z1', tables: tiles() }] }] } }) },
+    tables: { openTable: async (p: { seating_id: string }) => { r.opened?.push(p); return { ok: true, data: { seating_id: p.seating_id } }; }, tableMap: async () => r.mapDown === true ? { ok: false, error: { kind: 'network' } } : ({ ok: true, data: { as_of_seq: 1, floors: [{ floor_id: 'F1', name: 'Ground', zones: [{ zone_id: 'Z1', tables: tiles() }] }] } }) },
     toasts: { show: (x: { text: string }) => void r.toasts.push(x.text) },
     api: { command: async () => ({ ok: true, data: {} }) },
-    permissions: { allowed: () => true, requiresApproval: () => false, resolution: () => ({ grant: 'allowed', scope: 'branch' }), scope: () => 'branch' },
+    permissions: { allowed: (p: string) => p !== 'take-order-anywhere' || r.may !== false, requiresApproval: () => false, resolution: () => ({ grant: 'allowed', scope: 'branch' }), scope: () => 'branch' },
     enqueue,
     contextSlot: r.slot,
     clock: { nowMs: () => T, utcOffsetMs: 5 * 3_600_000 },
@@ -272,6 +275,36 @@ describe('[02b v1.0.42 DN-2; 02a v1.1.14 DN-G2] the first Send of a free table o
     expect(r.toasts).toContain('Ali just seated T5');
     expect(m.text()).toContain('Ali just seated T5');
     expect((await drafts.list('DV1', 'ST1'))[0]?.cart).toMatchObject({ lines: [{ item_id: 'I5' }] });
+  });
+
+  describe('[02q H-5; QA P1-21] a guest\'s order opened T5 while the waiter was choosing', () => {
+    const start = async (holder: { staff_id: string; name: string | null }, may = true) => {
+      const r = rig({ answers: [{ ok: false, error: { kind: 'api', status: 409, code: 'TABLE_NOT_FREE', details: { table_id: 'T5', guest: { seating_id: 'S_G', line_count: 7, name: 'Hamza' } } } }], opened: [], may });
+      const x = await screen(r);
+      addPaye(x.m);
+      r.tile = { seating_id: 'S_G', holder: holder as never, guest: { last_round_at: T, last_round_items: 7, name: 'Hamza' } };
+      x.m.click(x.m.button('Send to T5'));
+      await flush(20);
+      return { r, ...x };
+    };
+
+    it('nobody\'s table: says so, and "Add to it" takes the table and carries the cart to its order', async () => {
+      const { r, m, drafts } = await start({ staff_id: 'unclaimed', name: null }, false);
+      expect(m.text()).toContain('Hamza has ordered at T5 from the phone (7 items). Add your order to it?');
+      m.click(m.button('Add to it'));
+      await flush(14);
+      expect(r.opened).toEqual([{ table_id: 'T5', seating_id: 'S_G' }]);
+      expect(await drafts.list('DV1', 'ST1')).toMatchObject([{ order_type: 'dine_in', seating_id: 'S_G', cart: { lines: [{ item_id: 'I5' }] } }]);
+      expect(nav.to.at(-1)).toContain('S_G');
+    });
+
+    it('with another order taker: who has it, the cart kept, no button', async () => {
+      const { r, m, drafts } = await start({ staff_id: 'ST2', name: 'Ali' }, false);
+      expect(m.text()).toContain('T5 has ordered from the phone and is with Ali. Tell Ali your 1 item; they are kept here.');
+      expect(m.container.querySelector('[data-add-to-guests]')).toBeNull();
+      expect(r.opened).toEqual([]);
+      expect((await drafts.list('DV1', 'ST1'))[0]?.cart).toMatchObject({ lines: [{ item_id: 'I5' }] });
+    });
   });
 
   it('the free table\'s draft is keyed by table (free_table), never by a seating; a seated screen never picks it up', async () => {

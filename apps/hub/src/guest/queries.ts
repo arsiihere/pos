@@ -18,7 +18,7 @@ export function registerGuestQueries(app: FastifyInstance, service: GuestService
         const visit = choosingVisit(ctx.db, q.table_id);
         const members = visit === undefined ? [] : membersOf(ctx.db, visit.visit_id);
         if (visit === undefined || members.length === 0) return { data: { choosing: null } };
-        return { data: { choosing: { visit_id: visit.visit_id, phones: members.length, name: shownName(members[0]!), items: service.carts.unitsOf(visit.visit_id) } } };
+        return { data: { choosing: { visit_id: visit.visit_id, phones: members.length, name: shownName(members[0]!), items: service.sends.of(visit.visit_id)?.lines.reduce((n, l) => n + (l.quantity ?? 1), 0) ?? service.carts.unitsOf(visit.visit_id), sending: service.carts.locked(visit.visit_id) } } };
       },
     }),
   );

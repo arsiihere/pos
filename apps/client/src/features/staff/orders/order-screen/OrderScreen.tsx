@@ -1,4 +1,4 @@
-import { inAvailabilityWindows, localTimeOfDayMs, PICKUP_MIN_LEAD_MS, type Unit } from '@pos/domain';
+import { inAvailabilityWindows, localTimeOfDayMs, PICKUP_MIN_LEAD_MS, type Unit, UNCLAIMED_HOLDER } from '@pos/domain';
 import { markBusy } from '../../../../app/new-version';
 import type { BranchConfig, ConfigItem } from '@pos/events';
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
@@ -351,7 +351,7 @@ export function OrderScreen({ order_type, id, home = false, free, floor, table }
   // ⚠️ 02b v1.0.42 §8 DN-2 (02a v1.1.14 DN-G2, DN-6): a FREE table's screen — the table on the map (still free, else
   // who seated it first), its floor and the guest count; the round is the 1st; no seating, no lock until the first Send
   const freeT = order_type === 'dine_in' && free !== undefined;
-  const [freeInfo, setFreeInfo] = useState<{ floor_name: string | null; taken: { who: string | null } | null } | null>(null);
+  const [freeInfo, setFreeInfo] = useState<{ floor_name: string | null; taken: { who: string | null; holder: string | null; seating_id: string | null; guest: { name: string | null; items: number } | null } | null } | null>(null);
   // ⚠️ 02b v1.0.62 DN-B84 (QA25T-5 MAJOR): read again on every offline → online change, so Send turns on by itself when
   // the hub is back (and "taken" shows if someone seated it meanwhile); offline, the page's last map names the table
   const online = shell.online;
@@ -367,7 +367,11 @@ export function OrderScreen({ order_type, id, home = false, free, floor, table }
           for (const tile of zone.tables) {
             if (tile.table_id !== id) continue;
             setSeat({ ref: { table_id: id, seating_id: '' }, zone_id: zone.zone_id, round: 1, name: tile.name, floor_name: fl.name, guests: free!.guests, seats: tile.seats });
-            setFreeInfo({ floor_name: fl.name, taken: tile.seating_id === null ? null : { who: tile.holder?.name ?? null } });
+            setFreeInfo({ floor_name: fl.name, taken:
+                tile.seating_id === null
+                  ? null
+                  : { who: tile.holder?.name ?? null, holder: tile.holder?.staff_id ?? null, seating_id: tile.state === 'NEEDS_CLEANING' ? null : tile.seating_id, guest: tile.guest === undefined ? null : { name: tile.guest.name, items: tile.guest.last_round_items } },
+            });
             return;
           }
       if (map.ok) setSeatMissing(true);
@@ -1337,6 +1341,9 @@ export function OrderScreen({ order_type, id, home = false, free, floor, table }
   // ⚠️ 02b v1.0.42 DN-2 (D1-42): a FREE table's first Send needs the hub (it opens the table); a table seated meanwhile by
   // someone else stops it — unless our own Send is in flight (its retry returns our order, D32)
   const freeTaken = freeT && freeInfo?.taken != null && inflight === null;
+  // 02q H-5: a guest's order opened this table while the waiter was still choosing: his cart can go there too
+  const joinable = !freeTaken || freeInfo?.taken?.seating_id == null || freeInfo.taken.guest === null ? null : freeInfo.taken;
+  const mayJoin = joinable !== null && (joinable.holder === staffId || joinable.holder === UNCLAIMED_HOLDER || shell.permissions.allowed('take-order-anywhere'));
   // ⚠️ 02b v1.0.42 DN-G7: a FREE table has no bill to hold naan on — its first Send needs a round besides the naan
   const canSend = (order_type !== 'dine_in' || (seat !== null && (freeT ? shell.online && !freeTaken && (inflight !== null || roundNow.lines.length > 0) : lock.canSend))) && !contactBad && !deliveryBlocked && !((order_type === 'takeaway' || order_type === 'delivery') && cart.pickup !== undefined && (pickupProblem !== null || pickupPassed(cart.pickup, shell.clock.nowMs())));
   // ⚠️ 02b v1.0.45 DN-B42 (QA2 D2-5): "T1 changed — joined, split or moved. Your cart is kept in Held."
@@ -1350,7 +1357,9 @@ export function OrderScreen({ order_type, id, home = false, free, floor, table }
       : order_type === 'dine_in' && seatMissing
       ? t('order.seating_missing')
       : freeTaken
-        ? freeInfo!.taken!.who === null
+        ? joinable !== null
+          ? fill(t(mayJoin ? 'dn.send.guest' : 'dn.send.guest_other'), { who: (mayJoin ? joinable.guest!.name : joinable.who) ?? t('dn.send.a_guest'), n: String(mayJoin ? joinable.guest!.items : count), c: seat?.name ?? '' })
+          : freeInfo!.taken!.who === null
           ? fill(t('dn.send.taken_anon'), { c: seat?.name ?? '' })
           : fill(t('dn.send.taken'), { who: freeInfo!.taken!.who, c: seat?.name ?? '' })
         : freeT && !shell.online && seat !== null
@@ -1777,7 +1786,8 @@ export function OrderScreen({ order_type, id, home = false, free, floor, table }
     setSend(null);
     if (outcome.kind === 'day_not_open') return setDayClosed(true);
     if (outcome.kind === 'taken') {
-      setFreeInfo((f) => ({ floor_name: f?.floor_name ?? null, taken: { who: outcome.holder } }));
+      setFreeInfo((f) => ({ floor_name: f?.floor_name ?? null, taken: { who: outcome.holder, holder: null, seating_id: null, guest: null } }));
+      setSeatReload((n) => n + 1); // 02q H-5: whose it is, and a guest's order there
       sh.toasts.show({ text: outcome.holder === null ? fill(t('dn.send.taken_anon'), { c: name }) : fill(t('dn.send.taken'), { who: outcome.holder, c: name }), sub: t('dn.send.taken_p'), tone: 'warn' });
       return;
     }
@@ -1954,8 +1964,7 @@ export function OrderScreen({ order_type, id, home = false, free, floor, table }
   // ⚠️ 02b v1.0.45 DN-B42 (QA2 D2-5 / D2-25; hostile H-9): "Table changed" never dead-ends — Back to the floor (the cart
   // stays in Held), and when the route's table has an open seating now, "Open T1's order" takes the cart there
   const backToFloor = () => (cart.lines.length > 0 ? void onHold(backTo, true) : navigate(backTo));
-  const openCurrent = async () => {
-    const to = changedAt;
+  const openCurrent = async (to: { table_id: string; name: string; open: string | null } | null = changedAt) => {
     if (to === null || to.open === null || staffId === null || cartFrozen()) return;
     let seating = to.open;
     if (shellRef.current.online) {
@@ -1981,7 +1990,14 @@ export function OrderScreen({ order_type, id, home = false, free, floor, table }
     }
     navigate(orderHref('dine_in', seating, floor ?? null, to.table_id));
   };
-  const changedActs = !dineMissing ? null : (
+  const joinActs = !mayJoin ? null : (
+    <span className="cart__acts" data-guest-table="">
+      <button type="button" className="btn btn--primary" data-add-to-guests="" onClick={() => void openCurrent({ table_id: id, name: seat?.name ?? '', open: joinable!.seating_id })}>
+        {t('dn.send.guest_add')}
+      </button>
+    </span>
+  );
+  const changedActs = !dineMissing ? joinActs : (
     <span className="cart__acts" data-table-changed="">
       {changedAt !== null && changedAt.open !== null && (
         <button type="button" className="btn" data-open-current="" onClick={() => void openCurrent()}>

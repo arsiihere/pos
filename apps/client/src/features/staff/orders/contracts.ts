@@ -124,6 +124,8 @@ export type SeatingLine = LineView & { stage: LineStage; fired: boolean; served_
 export interface SeatingOrder {
   order_id: string;
   placed_by: { staff_id: string; name: string | null };
+  /** 02q §8.2: a guest's round, by the name on that phone */
+  guest_name?: string;
   placed_at: number;
   follow_up: boolean;
   cancelled: boolean;

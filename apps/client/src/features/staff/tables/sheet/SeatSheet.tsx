@@ -98,6 +98,7 @@ export function SeatSheet({ tile, map, floor, onClose }: SeatSheetProps) {
           <>
             <div className="dn-seat__q" id="dn-seat-same" data-seat-guests="">
               {fill(t(choosing.phones === 1 ? 'dn.seat.choosing_one' : 'dn.seat.choosing'), { n: String(choosing.phones), who: choosing.name, i: String(choosing.items) })}
+              {choosing.sending === true && <b> {t('dn.seat.just_sent')}</b>}
             </div>
             <div className="dn-seat__alt" role="group" aria-labelledby="dn-seat-same">
               {([true, false] as const).map((v) => (

@@ -5,6 +5,7 @@ import { z } from 'zod';
 import type { CommandCtx } from '../../commands/registry.js';
 import { defineCommand } from '../../commands/registry.js';
 import { commandRegistry } from '../../commands/route.js';
+import { guestAt } from '../../guest/tiles.js';
 import { seatSameGuests } from '../../guest/visits.js';
 import { branchConfig } from '../../sync/branch-config-holder.js';
 import { claimIfUnclaimed } from '../claim.js';
@@ -163,7 +164,8 @@ export function openSeatingForSubmit(
   if (floorOf(table_id) === undefined) throw new DomainError('TABLE_NOT_FOUND', { table_id });
   if (row !== undefined) {
     if (row.state === 'NEEDS_CLEANING') throw new DomainError('TABLE_NEEDS_CLEANING', { table_id });
-    throw new DomainError('TABLE_NOT_FREE', { table_id });
+    const guest = guestAt(ctx.tx.db, row.seating_id); // 02q H-5
+    throw new DomainError('TABLE_NOT_FREE', { table_id, ...(guest === undefined ? {} : { guest }) });
   }
   const seating_id = ctx.ids.next();
   const opened: TableOpenedPayload = { table_id, seating_id, holder_staff_id: staff_id, party_size: o.party_size };

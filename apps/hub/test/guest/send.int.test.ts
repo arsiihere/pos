@@ -94,7 +94,7 @@ const view = async (token: string) => {
   const { data } = await call('GET', '/me', token);
   return data.view ?? data;
 };
-const orders = () => hub.deps.db.prepare(`SELECT * FROM orders ORDER BY placed_at, order_id`).all() as Array<{ order_id: string; placed_by: string; guest_member_id: string | null }>;
+const orders = () => hub.deps.db.prepare(`SELECT * FROM orders ORDER BY placed_at, order_id`).all() as Array<{ order_id: string; placed_by: string; guest_member_id: string | null; placed_at: number }>;
 interface Raised {
   kind: string;
   values: Record<string, unknown>;
@@ -329,6 +329,41 @@ describe('02q §3.4 (4), T-6: what may happen in the five seconds', () => {
     await send(ali);
     later();
     expect(orders()).toHaveLength(1);
+  });
+});
+
+describe('02q §8.2, H-5: what the staff see', () => {
+  const get = async (url: string) => (await hub.app.inject({ url, headers: { authorization: `Bearer ${manager.token}`, 'x-session-token': manager.sessionToken } })).json().data;
+  const tileOf = async (table_id: string) => (await get('/queries/table-map')).floors.flatMap((f: any) => f.zones.flatMap((z: any) => z.tables)).find((x: any) => x.table_id === table_id); // eslint-disable-line @typescript-eslint/no-explicit-any -- test JSON
+
+  it('the tile has the last round; the sheet names who sent it; a waiter who opens the table at the same moment is told whose it is', async () => {
+    const ali = await enter('Ali');
+    await add(ali, FX.naan, { quantity: 3 });
+    expect((await get(`/queries/table-guests?table_id=${T}`)).choosing).toMatchObject({ name: 'Ali', items: 3, sending: false });
+    await send(ali);
+    expect((await get(`/queries/table-guests?table_id=${T}`)).choosing).toMatchObject({ items: 3, sending: true });
+    expect((await tileOf(T)).guest).toBeUndefined();
+    later();
+    const open_table = { table_id: T, party_size: 2 };
+    const clash = await post(hub, manager, 'submit-order', 'SubmitOrder', { order_id: hub.deps.ids.next(), order_type: 'dine_in', open_table, lines: [{ order_item_id: hub.deps.ids.next(), item_id: FX.naan, quantity: 1 }] });
+    const seating_id = hub.deps.db.prepare('SELECT seating_id FROM qr_visits').pluck().get() as string;
+    expect(clash.error).toMatchObject({ code: 'TABLE_NOT_FREE', details: { guest: { seating_id, line_count: 3, name: 'Ali' } } });
+    hub.clock.advance(1_000);
+    await add(ali, FX.piece, { quantity: 2 });
+    await send(ali);
+    later();
+    expect((await tileOf(T)).guest).toEqual({ last_round_at: orders()[1]!.placed_at, last_round_items: 2, name: 'Ali' });
+    const rounds = (await get(`/queries/seating-orders?seating_id=${seating_id}`)).orders;
+    expect(rounds.map((o: { guest_name?: string }) => o.guest_name)).toEqual(['Ali', 'Ali']);
+  });
+
+  it('staff first: the plain refusal, no guest in it, and no guest on the tile or the round', async () => {
+    const first = ok(await post(hub, manager, 'submit-order', 'SubmitOrder', { order_id: hub.deps.ids.next(), order_type: 'dine_in', open_table: { table_id: T, party_size: 2 }, lines: [{ order_item_id: hub.deps.ids.next(), item_id: FX.naan, quantity: 1 }] })).result as { seating_id: string };
+    const again = await post(hub, manager, 'submit-order', 'SubmitOrder', { order_id: hub.deps.ids.next(), order_type: 'dine_in', open_table: { table_id: T, party_size: 2 }, lines: [{ order_item_id: hub.deps.ids.next(), item_id: FX.naan, quantity: 1 }] });
+    expect(again.error).toMatchObject({ code: 'TABLE_NOT_FREE', details: { table_id: T } });
+    expect(JSON.stringify(again.error)).not.toContain('guest');
+    expect((await tileOf(T)).guest).toBeUndefined();
+    expect('guest_name' in (await get(`/queries/seating-orders?seating_id=${first.seating_id}`)).orders[0]).toBe(false);
   });
 });
 

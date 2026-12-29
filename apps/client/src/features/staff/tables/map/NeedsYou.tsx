@@ -10,8 +10,8 @@ import { MapIco, type MapIconName } from './Tile';
 // Rows open the table sheet. "Bill paid {time}" (05) and "Void waiting" (04) are not shown until those modules.
 
 // ⚠️ U1b: the Dine in floor's new kinds (ready, naan, approval) never reach this legacy list's roles; mapped for the type
-const TONE: Record<NeedsKind, string> = { bill: 'c-bill', late: 'c-warn', call: 'c-ordered', clean: 'c-clean', ordering: 'c-seated', ready: 'c-eating', with_you: 'c-eating', naan: 'c-warn', approval: 'c-seated' };
-const ICON: Record<NeedsKind, MapIconName> = { bill: 'bill', late: 'clock', call: 'call', clean: 'clean', ordering: 'lock', ready: 'clock', with_you: 'clock', naan: 'clock', approval: 'lock' };
+const TONE: Record<NeedsKind, string> = { bill: 'c-bill', late: 'c-warn', call: 'c-ordered', clean: 'c-clean', ordering: 'c-seated', ready: 'c-eating', with_you: 'c-eating', naan: 'c-warn', approval: 'c-seated', qr: 'c-ordered', qr_not_sent: 'c-warn', nobody: 'c-seated' };
+const ICON: Record<NeedsKind, MapIconName> = { bill: 'bill', late: 'clock', call: 'call', clean: 'clean', ordering: 'lock', ready: 'clock', with_you: 'clock', naan: 'clock', approval: 'lock', qr: 'call', qr_not_sent: 'call', nobody: 'lock' };
 
 function title(item: NeedsItem): string {
   switch (item.kind) {

@@ -311,6 +311,8 @@ function NumText({ text }: { text: string }) {
   );
 }
 
+const QR_MARK_MS = 10 * 60_000;
+
 export function FloorTile({ tile, staffId, nowMs, utcOffsetMs = 0, waiting = false, notSent = 0, unsent = false, ordersNotSent = 0, held = 0, callSentAt = null, zoneAssignee, onTap }: FloorTileProps) {
   const tone = DN_TONE[tile.state];
   const f = tileFace(tile, nowMs, utcOffsetMs);
@@ -338,6 +340,10 @@ export function FloorTile({ tile, staffId, nowMs, utcOffsetMs = 0, waiting = fal
   if (waiting) marks.push({ key: 'q', icon: 'send', text: t('tables.flag.waiting_to_send'), tone: 'dn-t__mark--q' });
   if (notSent > 0) marks.push({ key: 'ns', icon: 'send', text: fill(t('dn.t.not_sent'), { n: String(notSent) }), tone: 'dn-t__mark--ns' });
   if (callMin !== null) marks.push({ key: 'call', icon: 'call', text: fill(t('tables.flag.call_sent'), { n: String(callMin) }), tone: '' });
+  // 02q §8.2: a guest's round, for as long as its alert lives
+  if (tile.guest !== undefined && nowMs - tile.guest.last_round_at < QR_MARK_MS) {
+    marks.push({ key: 'qr', icon: 'send', text: fill(t('dn.t.qr'), { n: String(tile.guest.last_round_items), t: timeText(tile.guest.last_round_at, utcOffsetMs) }), tone: 'dn-t__mark--info' });
+  }
   if (reopened) marks.push({ key: 'reopen', icon: 'reopen', text: t('dn.t.reopened'), tone: 'dn-t__mark--info' });
   // ⚠️ 05 v1.0.68 QA11-9 (R11-9): a check bill that printed an old amount says so — never a plain "Check bill printed"
   if (printed) marks.push(tile.check_old === true ? { key: 'printed', icon: 'printer', text: t('tables.mark.check_old'), tone: 'dn-t__mark--ns' } : { key: 'printed', icon: 'printer', text: t('dn.t.printed'), tone: 'dn-t__mark--ok' });

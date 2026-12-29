@@ -556,7 +556,7 @@ describe('02q V-4: staff open a table where phones choose', () => {
     await enter('Sara');
     await add(ali.token);
     await add(ali.token);
-    expect(await guestsAt('T2')).toEqual({ visit_id: visitRow()[0]!.visit_id, phones: 2, name: 'Ali', items: 2 });
+    expect(await guestsAt('T2')).toEqual({ visit_id: visitRow()[0]!.visit_id, phones: 2, name: 'Ali', items: 2, sending: false });
     expect(await guestsAt('T1')).toBeNull();
   });
 

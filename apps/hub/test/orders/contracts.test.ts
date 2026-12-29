@@ -81,6 +81,7 @@ describe('[02b §4.2] contracts', () => {
       car_type: 'sedan' | 'mini' | 'large' | null;
       order_note: string | null;
       placed_by: string;
+      guest_name?: string; // 02q §8.2: a guest's round
       placed_at: number;
       follow_up: boolean;
       cancelled: boolean;

@@ -44,7 +44,7 @@ Built on `qr/02q-phase-3` (Phase 2 as given to QA, with `qr/02q-later` in it), m
 | 10. **R** Send, 5 s undo, `submitGuestRound` | done: T-5, T-6, T-7, T-15 |
 | 10b. Alerts `guest_order` and `guest_call { not_sent }` | done. With 13: Paid and Clean close an open `guest_call` (until then it ends by itself after 15 min). With 13 and 13b: audience and audit words of `GuestBillAsked`, `GuestOrdersPaused`, `TableQrCodeSet` (no socket gets them today) |
 | 19. Cart, popup, undo on the page | done; seen in Chromium with two phones, English and Urdu at 320 px: popup, Undo from the other phone, "Order received". Not yet on a real phone |
-| 21. Tablet, with H-5 | open |
+| 21. Tablet, with H-5 (closes QA P1-21) | done: tile, Needs you, rounds with the name, "They have just pressed Send", "Add to it". With 13b: the Guests row (phones, remove, stop), and "2 phones choosing" on the tile, which needs a frame of its own (scans send no event). Seen in tests only, not yet on a screen |
 | 22. Kitchen and Pass: "QR", "ABOUT 1 KG" | open |
 | Fresh review of tasks 9 and 10, two of them | open |
 

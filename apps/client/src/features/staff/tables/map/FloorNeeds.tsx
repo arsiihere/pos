@@ -17,7 +17,7 @@ import { paidWordKey } from '../paid-state';
 // ⚠️ 01d v1.3.36 QA23-3: on that own device (a phone or tablet, never the kiosk) the approval row says "Tap to answer"
 // and opens the table's sheet with the request's Approve / Reject on top (shell.answerHere).
 
-const ICON: Record<NeedsKind, DnIconName> = { ready: 'check', with_you: 'ordered', late: 'late', naan: 'late', bill: 'bill', call: 'call', ordering: 'lock', approval: 'lock', clean: 'clean' };
+const ICON: Record<NeedsKind, DnIconName> = { ready: 'check', with_you: 'ordered', late: 'late', naan: 'late', bill: 'bill', call: 'call', ordering: 'lock', approval: 'lock', clean: 'clean', qr: 'send', qr_not_sent: 'late', nobody: 'person' };
 
 const APPROVAL_TITLE = { void: 'dn.ny.void_wait', comp: 'dn.ny.comp_wait', discount: 'dn.ny.discount_wait' } as const;
 
@@ -42,6 +42,12 @@ function title(item: NeedsItem): string {
       // ⚠️ 02a v1.1.18 DN-47 (QA12-1): "Paid · 3 coming" — the tile's words (paidState); the same row turns "To clean"
       // ⚠️ 02a v1.1.33 DN-100 (QA25T-7): THE paid word (`paidWordKey`) — "To clean" / "Refunded" as the tile
       return fill(t(paidWordKey(item.paid ?? (item.food === true ? { kind: 'coming', n: item.count ?? 0 } : { kind: 'paid' }))), { n: String(item.count ?? 0) });
+    case 'qr':
+      return item.count === undefined ? t('alert.guest_order.card') : fill(t('dn.ny.qr'), { n: String(item.count) });
+    case 'qr_not_sent':
+      return t('alert.guest_call.card');
+    case 'nobody':
+      return t('tables.nobodys');
     case 'ordering':
       return fill(t('tables.ny.ordering'), { name: item.who ?? '' });
   }
@@ -66,6 +72,12 @@ function sub(item: NeedsItem, asOf: string | null, utcOffsetMs: number): string 
       return by(at === null ? null : fill(t('dn.ny.late_due'), { t: at }));
     case 'call':
       return item.who ? fill(t('tables.ny.by_ago'), { name: item.who, n }) : fill(t('tables.ny.ago'), { n });
+    case 'qr':
+      return fill(t('tables.ny.ago'), { n });
+    case 'qr_not_sent':
+      return t('dn.ny.qr_not_sent_sub');
+    case 'nobody':
+      return t('dn.ny.nobody_sub');
     case 'ordering':
       return t('tables.ny.ordering_sub');
     case 'with_you':

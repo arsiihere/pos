@@ -95,6 +95,8 @@ export interface OrderView {
   order_note: string | null;
   /** envelope actor_id of OrderPlaced */
   placed_by: string;
+  /** 02q §8.2: a guest's round: the name on the phone that sent it; absent = the staff's */
+  guest_name?: string;
   /** recorded_at of OrderPlaced */
   placed_at: number;
   follow_up: boolean;

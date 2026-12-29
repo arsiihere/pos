@@ -365,6 +365,35 @@ describe('[02a v1.1.16 §8, #91] a queued command dropped as TABLE_SEATING_CHANG
   });
 });
 
+describe("[02q §8.2] guests' orders on the floor", () => {
+  let m: Mounted;
+  afterEach(() => m.unmount());
+  const guest = { last_round_at: NOW - 60_000, last_round_items: 7, name: 'Hamza' };
+  it('the tile says it for ten minutes: items and time, never the name', () => {
+    const text = (at: number) => {
+      m = mount();
+      m.render(<FloorTile tile={tile({ guest: { ...guest, last_round_at: at } })} staffId={ME.staff_id} nowMs={NOW} onTap={() => {}} />);
+      return m.text();
+    };
+    expect(text(NOW - 60_000)).toMatch(/QR order · 7 items · \d+:\d\d/);
+    expect(m.text()).not.toContain('Hamza');
+    m.unmount();
+    expect(text(NOW - 10 * 60_000)).not.toContain('QR order');
+  });
+
+  it('Needs you: not sent, nobody\'s table, a new order; one row per table for the last two; never the cashier or a closed alert', async () => {
+    m = mount();
+    const { guestItemsOf, needsYou } = await import('./filters');
+    const at = (n: string, o: Partial<MapTile> = {}) => tile({ table_id: n, name: n, joined_table_names: [n], seating_id: `S${n}`, state: 'ORDERED', holder: { staff_id: BILAL.staff_id, name: 'Bilal' }, late_promise_ms: null, ...o });
+    const tiles = [at('A'), at('B', { holder: { staff_id: 'unclaimed', name: null } }), at('C')];
+    const row = (id: string, kind: string, code: string, state: 'open' | 'closed' = 'open') => ({ alert_id: id, kind, state, raised_at: NOW - 120_000, lock: { kind_label_key: 'x', table_code: code }, card: { kind_label_key: 'x', table_code: code, details: { quantity: 7 } } }) as never;
+    const guests = guestItemsOf([row('1', 'guest_order', 'A'), row('2', 'guest_order', 'B'), row('3', 'guest_call', 'C'), row('4', 'guest_order', 'C', 'closed'), row('5', 'call_waiter', 'A')], tiles);
+    const rows = (role: 'taker' | 'cashier') => needsYou({ tiles, staffId: ME.staff_id, role, nowMs: NOW, calls: [], guests }).filter((r) => ['qr', 'qr_not_sent', 'nobody'].includes(r.kind)).map((r) => [r.kind, r.table_id]);
+    expect(rows('taker')).toEqual([['qr_not_sent', 'C'], ['nobody', 'B'], ['qr', 'A']]);
+    expect(rows('cashier')).toEqual([]);
+  });
+});
+
 describe('[05 v1.0.68 QA11 NIT] no "ordering" on a paid table', () => {
   it("[02q §8.2] a table that a guest's order opened and nobody has taken says Nobody's table", async () => {
     const { tileWho } = await import('./FloorTile');

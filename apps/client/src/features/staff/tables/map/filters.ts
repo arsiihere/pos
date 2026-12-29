@@ -188,10 +188,27 @@ export function callsOf(rows: readonly MapAlertRow[], tiles: readonly MapTile[])
   return out.sort((a, b) => b.raised_at - a.raised_at);
 }
 
+/** 02q §8.2: the open alerts of guests' orders on this device: one that came, one that did not go. */
+export interface GuestItem {
+  alert_id: string;
+  table_id: string;
+  kind: 'qr' | 'qr_not_sent';
+  raised_at: number;
+  items: number | null;
+}
+const GUEST_KINDS: Record<string, GuestItem['kind']> = { guest_order: 'qr', guest_call: 'qr_not_sent' };
+export function guestItemsOf(rows: readonly MapAlertRow[], tiles: readonly MapTile[]): GuestItem[] {
+  return rows.flatMap((row) => {
+    const kind = GUEST_KINDS[row.kind];
+    const tile = kind === undefined || row.state !== 'open' ? null : byTableCode(row.lock.table_code, tiles);
+    return kind === undefined || tile === null ? [] : [{ alert_id: row.alert_id, table_id: tile.table_id, kind, raised_at: row.raised_at, items: row.card?.details?.quantity ?? null }];
+  });
+}
+
 // ------------------------------------------------------------------------------------------------- Needs you
 
 /** ⚠️ 02a v1.1.32 DN-97 (QA24-4): + `with_you` — the tile's With you face, for every seating (was: only a paid one's `clean` row) */
-export type NeedsKind = 'ready' | 'late' | 'with_you' | 'naan' | 'bill' | 'call' | 'ordering' | 'approval' | 'clean';
+export type NeedsKind = 'ready' | 'late' | 'with_you' | 'naan' | 'bill' | 'call' | 'ordering' | 'approval' | 'clean' | 'qr' | 'qr_not_sent' | 'nobody';
 
 export interface NeedsItem {
   key: string;
@@ -257,7 +274,8 @@ export function approvalsOf(rows: readonly MapAlertRow[], tiles: readonly MapTil
 // waiting, Bill asked, calls, someone ordering, approvals (Floor now only), then the paid seatings' row (Paid · food
 // coming, else To clean).
 // ⚠️ 02a v1.1.32 DN-97 (QA24-4): With you right after Food ready
-const ORDER: NeedsKind[] = ['ready', 'with_you', 'late', 'naan', 'bill', 'call', 'ordering', 'approval', 'clean'];
+// 02q §8.2: a guest's order that did not go, a table nobody has taken, a new guest's order
+const ORDER: NeedsKind[] = ['ready', 'with_you', 'late', 'qr_not_sent', 'nobody', 'qr', 'naan', 'bill', 'call', 'ordering', 'approval', 'clean'];
 
 /** DN-8: "Karahi lands {t} · send naan now?" once the karahi is about 3 minutes away (or already due). */
 const NAAN_LEAD_MS = 3 * 60_000;
@@ -280,6 +298,7 @@ export function needsYou(o: {
   nowMs: number;
   calls: ReadonlyArray<{ alert_id: string; table_id: string; requester: string | null; raised_at: number }>;
   approvals?: readonly ApprovalItem[];
+  guests?: readonly GuestItem[];
 }): NeedsItem[] {
   const items: NeedsItem[] = [];
   // ⚠️ 02b v1.0.41 QA7-23 (R7-23): a joined table has one tile per table — "T4 + T5" is one line per need, counted
@@ -326,6 +345,14 @@ export function needsYou(o: {
       if (t.state === 'NEEDS_CLEANING') faceRow(t);
     } else if (t.state === 'NEEDS_CLEANING') {
       faceRow(t);
+    }
+  }
+  if (o.role === 'taker' || o.role === 'manager') {
+    for (const t of o.tiles) if (!t.archived && isNobodys(t) && t.state !== 'NEEDS_CLEANING') add(t, 'nobody', { minutes: t.opened_at === null ? null : minutesSince(t.opened_at, o.nowMs) });
+    for (const g of o.guests ?? []) {
+      const t = o.tiles.find((x) => x.table_id === g.table_id);
+      if (t === undefined || t.archived || (g.kind === 'qr' && isNobodys(t))) continue; // that table has its own row
+      add(t, g.kind, { minutes: minutesSince(g.raised_at, o.nowMs), alert_id: g.alert_id, ...(g.items === null ? {} : { count: g.items }) });
     }
   }
   if (o.role === 'manager') {

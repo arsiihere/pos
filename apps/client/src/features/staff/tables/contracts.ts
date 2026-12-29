@@ -75,6 +75,8 @@ export interface MapTile {
   /** ⚠️ 02a v1.1.17 DN-35 (QA2 D2-1): the smallest promise among the seating's rounds with food in flight (Unix ms);
    *  the client takes minutes late live with `@pos/domain` waiterLate. Null = none in flight; absent = an older hub */
   late_promise_ms?: number | null;
+  /** 02q §8.2: the last round a guest's phone sent, on the open bill; absent = none, or an older hub */
+  guest?: { last_round_at: number; last_round_items: number; name: string | null };
 }
 
 export interface MapZone {
@@ -130,6 +132,8 @@ export interface ChoosingGuests {
   phones: number;
   name: string;
   items: number;
+  /** V-4: they have just pressed Send; absent = an older hub */
+  sending?: boolean;
 }
 export interface OpenTableResult {
   seating_id: string;

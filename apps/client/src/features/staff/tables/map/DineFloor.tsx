@@ -15,6 +15,7 @@ import type { MapTile, TableMapBody } from '../contracts';
 import {
   approvalsOf,
   callsOf,
+  guestItemsOf,
   floorHref,
   floorSections,
   myFloors,
@@ -147,7 +148,7 @@ export function DineFloor({ alertRows, onNewOrder, map, selected }: DineFloorPro
   const scope = tilesOf(selected);
   // ⚠️ 02a v1.1.14 DN-G3: late from the hub's `late_min` for every reader (Q-17's slip rows replaced)
   const needsOf = (tiles: readonly MapTile[]) =>
-    needsYou({ tiles, staffId, role, everyone: filter === 'all', nowMs, calls: callsOf(alertRows, tiles), approvals: role === 'manager' ? approvalsOf(alertRows, tiles) : [] });
+    needsYou({ tiles, staffId, role, everyone: filter === 'all', nowMs, calls: callsOf(alertRows, tiles), guests: guestItemsOf(alertRows, tiles), approvals: role === 'manager' ? approvalsOf(alertRows, tiles) : [] });
   // ⚠️ 01d v1.3.36 QA23-3: a waiting approval this person answers here says "Tap to answer" (shell.answerHere)
   const items = needsOf(scope).map((i) => (i.kind === 'approval' && i.alert_id !== undefined && shell.answerHere?.can(i.alert_id) === true ? { ...i, answerable: true } : i));
   const sections = floorSections(map, { floor_id: selected, filter, staffId, state, nowMs });
