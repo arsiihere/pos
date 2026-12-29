@@ -3351,6 +3351,11 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'dn.seat.start': 'آرڈر شروع · {g} مہمان',
   'dn.seat.start_pick': 'آرڈر شروع',
   'dn.seat.pick_first': 'پہلے مہمانوں کی تعداد چنیں', // ⚠️ 02a v1.1.29 DN-89 (QA21-24)
+  'dn.seat.choosing': 'یہاں {n} فون چن رہے ہیں ({who}، چیزیں: {i})۔ کیا یہی مہمان ہیں؟',
+  'dn.seat.choosing_one': 'یہاں 1 فون چن رہا ہے ({who}، چیزیں: {i})۔ کیا یہی مہمان ہیں؟',
+  'dn.seat.same': 'یہی مہمان ہیں',
+  'dn.seat.other': 'کوئی اور ہیں',
+  'dn.seat.answer_first': 'پہلے بتائیں کہ یہی مہمان ہیں یا نہیں',
   'dn.seat.only': 'ابھی بٹھائیں، آرڈر بعد میں',
   'dn.seat.use': '{t} استعمال کریں',
   // ⚠️ 02a v1.1.15 DN-22 / DN-19c (U3 table sheet; strings-table.md sl.*, bl.*, sh.*, lk.*, ap.*)

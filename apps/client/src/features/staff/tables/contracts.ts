@@ -121,6 +121,15 @@ export interface OpenTablePayload {
   table_id: string;
   seating_id?: string;
   party_size?: number;
+  /** 02q V-4: the phones that chose here are these guests */
+  guest_visit?: string;
+}
+/** 02q §6.4 `table-guests`: the phones choosing at a free table; null = nobody */
+export interface ChoosingGuests {
+  visit_id: string;
+  phones: number;
+  name: string;
+  items: number;
 }
 export interface OpenTableResult {
   seating_id: string;
@@ -188,6 +197,7 @@ export interface TablesApi {
   callWaiter(p: CallWaiterPayload): Promise<HubResult<CallWaiterResult>>;
   tableMap(floor_id?: string): Promise<HubResult<TableMapBody>>;
   handoverCandidates(table_id: string): Promise<HubResult<HandoverCandidatesBody>>;
+  tableGuests(table_id: string): Promise<HubResult<{ choosing: ChoosingGuests | null }>>;
 }
 
 // ---------------------------------------------------------------------------------------- map store (21a)

@@ -1,11 +1,11 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { t } from '../../../../i18n';
 import { fill } from '../../../../i18n/en';
 import { navigate } from '../../../../app/router';
 import { CloseX, Ico } from '../../../alerts/ui';
 import { useShell } from '../../shell/hooks';
 import { freeOrderHref, tableHref } from '../../shell/routes';
-import type { MapTile, TableMapBody } from '../contracts';
+import type { ChoosingGuests, MapTile, TableMapBody } from '../contracts';
 import { tableErrorKey } from '../errors';
 import { floorHref, withFloor } from '../map/filters';
 import { DnIco } from '../map/FloorTile';
@@ -30,6 +30,27 @@ export function SeatSheet({ tile, map, floor, onClose }: SeatSheetProps) {
   const [busy, setBusy] = useState(false);
   // ⚠️ 02a v1.1.29 DN-89 (QA21-24): Start order / Seat now with no guests picked say what is missing (were disabled, silent)
   const [pickFirst, setPickFirst] = useState(false);
+  // 02q V-4: phones already choosing here — the same guests, or others? Not answered (or no hub) = others: their visit ends
+  const [choosing, setChoosing] = useState<ChoosingGuests | null>(null);
+  const [same, setSame] = useState<boolean | null>(null);
+  const [answerFirst, setAnswerFirst] = useState(false);
+  const { tables } = shell;
+  useEffect(() => {
+    let gone = false;
+    void tables.tableGuests(tile.table_id).then((r) => {
+      if (!gone && r.ok) setChoosing(r.data.choosing);
+    });
+    return () => {
+      gone = true;
+    };
+  }, [tables, tile.table_id]);
+  const guest_visit = choosing !== null && same === true ? choosing.visit_id : undefined;
+  const ready = (): boolean => {
+    const answered = choosing === null || same !== null;
+    setPickFirst(guests === null);
+    setAnswerFirst(!answered);
+    return guests !== null && answered;
+  };
   const pick = (n: number) => {
     setGuests(n);
     setPickFirst(false);
@@ -40,14 +61,13 @@ export function SeatSheet({ tile, map, floor, onClose }: SeatSheetProps) {
   const seatsText = tile.seats === null ? '' : String(tile.seats);
 
   const start = () => {
-    if (guests === null) return setPickFirst(true);
-    navigate(freeOrderHref(tile.table_id, guests, floor));
+    if (!ready() || guests === null) return;
+    navigate(freeOrderHref(tile.table_id, guests, floor, guest_visit));
   };
   const seatNow = async () => {
-    if (guests === null) return setPickFirst(true);
-    if (busy) return;
+    if (!ready() || guests === null || busy) return;
     setBusy(true);
-    const r = await shell.tables.openTable({ table_id: tile.table_id, party_size: guests });
+    const r = await shell.tables.openTable({ table_id: tile.table_id, party_size: guests, ...(guest_visit === undefined ? {} : { guest_visit }) });
     setBusy(false);
     if (!r.ok) {
       shell.toasts.show({ text: fill(t(tableErrorKey(r.error)), { name: '', table: tile.name }), tone: 'warn' });
@@ -74,6 +94,35 @@ export function SeatSheet({ tile, map, floor, onClose }: SeatSheetProps) {
         <CloseX onClose={onClose} />
       </div>
       <div className="dn-sh__b">
+        {choosing !== null && (
+          <>
+            <div className="dn-seat__q" id="dn-seat-same" data-seat-guests="">
+              {fill(t(choosing.phones === 1 ? 'dn.seat.choosing_one' : 'dn.seat.choosing'), { n: String(choosing.phones), who: choosing.name, i: String(choosing.items) })}
+            </div>
+            <div className="dn-seat__alt" role="group" aria-labelledby="dn-seat-same">
+              {([true, false] as const).map((v) => (
+                <button
+                  key={String(v)}
+                  type="button"
+                  className={`tk-btn tk-btn--lg${same === v ? ' tk-btn--primary' : ''}`}
+                  aria-pressed={same === v}
+                  onClick={() => {
+                    setSame(v);
+                    setAnswerFirst(false);
+                  }}
+                >
+                  {t(v ? 'dn.seat.same' : 'dn.seat.other')}
+                </button>
+              ))}
+            </div>
+            {answerFirst && (
+              <p className="dn-seat__need" role="alert" data-seat-answer-first="">
+                <Ico name="warn" />
+                {t('dn.seat.answer_first')}
+              </p>
+            )}
+          </>
+        )}
         <div className="dn-seat__q" id="dn-seat-q">
           {t('dn.seat.q')}
         </div>

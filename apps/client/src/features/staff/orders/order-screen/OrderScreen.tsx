@@ -131,7 +131,7 @@ export interface OrderScreenProps {
   home?: boolean;
   /** ⚠️ 02b v1.0.42 §8 DN-2 (02a v1.1.14 DN-G2): a FREE table's first order — `id` is the table_id; the first Send
    *  carries `open_table` (online only); nothing is booked before it */
-  free?: { guests: number };
+  free?: { guests: number; guest_visit?: string };
   /** ⚠️ 02a v1.1.14 §8 (DN-7): the floor the screen came from — Back returns to it */
   floor?: string;
   /** ⚠️ 02b v1.0.45 DN-B42 (QA2 D2-5 / D2-25): a dine-in route's table (`?table=`) — the screen names it, and offers
@@ -436,7 +436,7 @@ export function OrderScreen({ order_type, id, home = false, free, floor, table }
       : seat === null
         ? null
         : freeT
-          ? { order_type, open_table: { table_id: id, party_size: free!.guests } }
+          ? { order_type, open_table: { table_id: id, party_size: free!.guests, ...(free!.guest_visit === undefined ? {} : { guest_visit: free!.guest_visit }) } }
           : { order_type, table_id: seat.ref.table_id, seating_id: id };
 
   // ----------------------------------------------------------------------------------------- the cart
@@ -498,7 +498,7 @@ export function OrderScreen({ order_type, id, home = false, free, floor, table }
   // ⚠️ 02a v1.1.14 §8 (DN-7): dine-in Back goes to the floor it came from (`?floor=` kept), never the table sheet
   // ⚠️ 12 v1.4 §8: a delivery goes back to the Delivery screen (05a S-1 route)
   const backTo = order_type === 'dine_in' ? floorHref(floor ?? null) : order_type === 'takeaway' ? '/takeaway' : order_type === 'delivery' ? '/delivery' : '/orders';
-  const here = home ? '/takeaway' : freeT ? freeOrderHref(id, free!.guests, floor) : orderHref(order_type, id, floor, order_type === 'dine_in' ? table : undefined);
+  const here = home ? '/takeaway' : freeT ? freeOrderHref(id, free!.guests, floor, free!.guest_visit) : orderHref(order_type, id, floor, order_type === 'dine_in' ? table : undefined);
   // ⚠️ 02b v1.0.42 §3.12 DN-2 ([H-1]): the free table's first Send in flight (stored with the draft before it is sent)
   const [inflight, setInflight] = useState<OpenTableInflight | null>(null);
   // ⚠️ 02a v1.1.14 §8 (DN-10): the OrderRefused dialog closed for this lock change

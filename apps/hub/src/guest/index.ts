@@ -2,6 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import type { HubDeps } from '../server.js';
 import { registerTableCodeCommands } from './commands/table-codes.js';
 import { buildGuestDoor } from './listener.js';
+import { registerGuestQueries } from './queries.js';
 import { GuestService } from './service.js';
 import { registerVisitFolds } from './visit-folds.js';
 
@@ -15,6 +16,7 @@ export function registerGuest(app: FastifyInstance, deps: HubDeps): void {
   registerTableCodeCommands(app);
   const folds = registerVisitFolds(deps.writer, deps.db, (line) => app.log.error(line, 'guest visits: a fold failed'));
   const service = new GuestService(deps, folds, app.log);
+  registerGuestQueries(app, service);
   const guest: { service: GuestService; door: FastifyInstance | null } = { service, door: null };
   guests.set(app, guest);
   app.addHook('onClose', async () => {

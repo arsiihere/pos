@@ -12,8 +12,9 @@ import { buildGuestDoor } from '../../src/guest/listener';
 import type { GuestService } from '../../src/guest/service';
 import { cryptoSecrets } from '../../src/lib/secrets';
 import { swapBranchConfig } from '../../src/sync/branch-config-holder';
-import { createTestHub, seedDirectory, type TestHub } from '../helpers/test-hub';
+import { createTestHub, openSession, pairDevice, seedDirectory, type TestHub } from '../helpers/test-hub';
 import { fixtureMenu, FX, openDay } from '../orders/fixtures';
+import { commandAs } from './support';
 
 // 02q §6.1, §6.2, §7.1 (T-16, T-17, T-24 the door's rows, T-22 the hub's rows, V-9b): the guest door over HTTP.
 
@@ -434,5 +435,62 @@ describe('02q V-9b, C-1: once a second', () => {
     expect(saved()).toBe(0);
     service.tick();
     expect(saved()).toBe(1);
+  });
+});
+
+describe('02q V-4: staff open a table where phones choose', () => {
+  const staff = () => commandAs(hub, 'staff', 'S_MGR');
+  const guestsAt = async (table_id: string) => {
+    const device = pairDevice(hub, { type: 'tablet' });
+    const session = openSession(hub, { kind: 'staff', staffId: 'S_MGR', deviceId: device.deviceId });
+    const res = await hub.app.inject({ url: `/queries/table-guests?table_id=${table_id}`, headers: { authorization: `Bearer ${device.token}`, 'x-session-token': session.token } });
+    expect(res.statusCode).toBe(200);
+    return (res.json() as { data: { choosing: { visit_id: string; phones: number; name: string; items: number } | null } }).data.choosing;
+  };
+  const naan = () => ({ order_item_id: hub.deps.ids.next(), item_id: FX.naan, quantity: 2 });
+  const me = async (token: string) => (await call('GET', '/g/v1/me', { token })).data;
+
+  it('the question: how many phones, the first name, how many items; nobody → null', async () => {
+    expect(await guestsAt('T2')).toBeNull();
+    const ali = await enter('Ali');
+    await enter('Sara');
+    await add(ali.token);
+    await add(ali.token);
+    expect(await guestsAt('T2')).toEqual({ visit_id: visitRow()[0]!.visit_id, phones: 2, name: 'Ali', items: 2 });
+    expect(await guestsAt('T1')).toBeNull();
+  });
+
+  it('OpenTable: same guests → the party, with its cart; others, or no answer → their visit ends', async () => {
+    const ali = await enter('Ali');
+    await add(ali.token);
+    const { visit_id } = (await guestsAt('T2'))!;
+    expect((await staff()('OpenTable', { table_id: 'T2', party_size: 4, guest_visit: visit_id })).status).toBe(200);
+    expect((await me(ali.token)).view).toMatchObject({ state: 'SEATED', shown: 'open', party_size: 4, cart: { lines: [{ name: 'Naan' }] } });
+    const omar = await enter('Omar', 'T1');
+    expect((await staff()('OpenTable', { table_id: 'T1', party_size: 2 })).status).toBe(200);
+    expect(await me(omar.token)).toMatchObject({ ended: true, reason: 'others_seated' });
+  });
+
+  it('SubmitOrder { open_table }: the same', async () => {
+    const ali = await enter('Ali');
+    const { visit_id } = (await guestsAt('T2'))!;
+    const r = await staff()('SubmitOrder', { order_id: hub.deps.ids.next(), order_type: 'dine_in', open_table: { table_id: 'T2', party_size: 3, guest_visit: visit_id }, lines: [naan()] });
+    expect(r, JSON.stringify(r)).toMatchObject({ status: 200 });
+    expect((await me(ali.token)).view).toMatchObject({ state: 'SEATED', party_size: 3 });
+  });
+
+  it('the visit of the question is over and others choose now: "same guests" never takes them in', async () => {
+    await enter('Ali');
+    const { visit_id } = (await guestsAt('T2'))!;
+    const other = await call('POST', '/g/v1/join', { ip: '10.0.7.1', body: { code: CODE.T2, name: 'Zain', together: false } });
+    expect((await staff()('OpenTable', { table_id: 'T2', party_size: 2, guest_visit: visit_id })).status).toBe(200);
+    expect(await me(other.data.token)).toMatchObject({ ended: true, reason: 'others_seated' });
+  });
+
+  it('a refused OpenTable leaves the visit as it was', async () => {
+    const ali = await enter('Ali');
+    const { visit_id } = (await guestsAt('T2'))!;
+    expect((await staff()('OpenTable', { table_id: 'T2', seating_id: 'OLD', guest_visit: visit_id })).code).toBe('TABLE_SEATING_CHANGED');
+    expect((await me(ali.token)).view.state).toBe('CHOOSING');
   });
 });

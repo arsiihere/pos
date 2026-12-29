@@ -273,6 +273,11 @@ function isPartyBill(db: Db, bill_id: string, seating_id: string, party_no: numb
 const paused = (db: Db, table_ids: string[]): boolean =>
   db.prepare('SELECT 1 FROM qr_pauses WHERE table_id IN (SELECT value FROM json_each(?)) LIMIT 1').get(JSON.stringify(table_ids)) !== undefined;
 
+/** V-4: the staff said "same guests" of this visit. Only while it still chooses at that table: another one is others', and ends. */
+export function seatSameGuests(db: Db, visit_id: string | undefined, seating: { seating_id: string; primary_table_id: string }): void {
+  if (visit_id !== undefined && choosingVisit(db, seating.primary_table_id)?.visit_id === visit_id) seatVisit(db, visit_id, seating);
+}
+
 /** A CHOOSING visit becomes the party's (V-4 "same guests", §6.3 step 6). In the transaction that opens the seating, before its folds run. */
 export function seatVisit(db: Db, visit_id: string, seating: { seating_id: string; primary_table_id: string }): void {
   db.prepare(`UPDATE qr_visits SET state = 'SEATED', seating_id = ?, table_id = ?, party_no = ? WHERE visit_id = ? AND state = 'CHOOSING'`).run(

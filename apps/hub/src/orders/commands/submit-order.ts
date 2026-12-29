@@ -67,7 +67,7 @@ export const PayloadObject = z
     table_id: z.string().min(1).optional(),
     seating_id: z.string().min(1).optional(),
     // ⚠️ 02b v1.0.42 DN-2 §3.2 step 2 (DN-G2): a FREE table, opened by this submit (in place of table_id + seating_id)
-    open_table: z.object({ table_id: z.string().min(1), party_size: z.number().int().min(1).max(50) }).strict().optional(),
+    open_table: z.object({ table_id: z.string().min(1), party_size: z.number().int().min(1).max(50), guest_visit: z.string().min(1).max(64).optional() }).strict().optional(),
     // ⚠️ 02b v1.0.25 §3.2 step 2b (M-1 (c); 03c v1.0.16 Q-TK-1): `print_slip` = Send · pay later (default false)
     takeaway: z.object({ customer_name: z.string().min(1).max(40).optional(), phone: Phone.optional(), print_slip: z.boolean().optional() }).strict().optional(),
     parking: z
@@ -293,7 +293,7 @@ function handle(ctx: CommandCtx, payload: Payload, log: FastifyInstance['log'], 
       throw new DomainError('PERMISSION_DENIED', { reason: 'outside_scope', table_ids: [table_id] });
     }
     // (b) – (d): 02a opens the seating in this batch; no requireLock (the lock is in its drafts)
-    const opened = openSeatingForSubmit(ctx, { table_id, party_size: payload.open_table.party_size, staff_id: actor });
+    const opened = openSeatingForSubmit(ctx, { table_id, party_size: payload.open_table.party_size, staff_id: actor, guest_visit: payload.open_table.guest_visit });
     seat = opened;
     const { open_table, ...rest } = payload;
     void open_table; // the event carries the opened table_id + seating_id, never the open_table input
