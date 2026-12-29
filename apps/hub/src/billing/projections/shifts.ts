@@ -1,4 +1,5 @@
 import type {
+  DoorPaymentReturnedPayload,
   RiderSettledPayload,
   RiderShortRepaidPayload,
   TripDispatchedPayload,
@@ -54,6 +55,8 @@ export const SHIFTS_EVENT_TYPES: readonly string[] = [
   'TripDispatched',
   'RiderSettled',
   'RiderShortRepaid',
+  // ⚠️ Changed by 12r v0.10 (05 v1.0.107 row B-1 (g)): cash back for a payment made at the door (−)
+  'DoorPaymentReturned',
 ];
 
 /** Every table of `shifts` (§5), cleared by reset. */
@@ -117,6 +120,12 @@ function applyShifts(tx: Database.Database, event: PosEvent): void {
       // ⚠️ 12 v1.4 BL-4, S-8: cash in on the repaying shift (any shift, any day)
       const p = event.payload as RiderShortRepaidPayload;
       tx.prepare('UPDATE shifts SET expected_cash_minor = expected_cash_minor + ? WHERE shift_id = ?').run(p.amount_minor, p.shift_id);
+      return;
+    }
+    case 'DoorPaymentReturned': {
+      // ⚠️ Changed by 12r v0.10 (05 v1.0.107 row B-1 (g)): out of the drawer that asked for it
+      const p = event.payload as DoorPaymentReturnedPayload;
+      tx.prepare('UPDATE shifts SET expected_cash_minor = expected_cash_minor - ? WHERE shift_id = ?').run(p.cash_minor, p.shift_id);
       return;
     }
     case 'PettyCashAdvanced':

@@ -42,7 +42,7 @@ function returned(payload: Record<string, unknown>, alert_id = ulid(), requester
   d.db().pragma('ignore_check_constraints = 1');
   d.db().prepare(`INSERT INTO alerts (alert_id, state, requester_staff_id, ${cols.map((c) => c.name).join(', ')}) VALUES (?, 'closed', ?, ${cols.map((c) => (c.type === 'INTEGER' ? '1' : "'{}'")).join(', ')})`).run(alert_id, requester);
   d.db().pragma('ignore_check_constraints = 0');
-  const base = { short_used_minor: 0, covered_minor: 0, owed_after_minor: 0, cash_mode_id: 'cash', shift_id: 'SH', alert_id, business_date: d.h.hub.deps.state.get().business_day!.business_date };
+  const base = { short_used_minor: 0, covered_minor: 0, owed_after_minor: 0, cash_mode_id: 'cash', shift_id: (d.db().prepare('SELECT shift_id FROM shifts LIMIT 1').pluck().get() as string | undefined) ?? 'SH', alert_id, business_date: d.h.hub.deps.state.get().business_day!.business_date };
   d.h.hub.deps.writer.run((tx) =>
     tx.append([{ stream_type: 'delivery', stream_id: payload['order_id'] as string, event_type: 'DoorPaymentReturned', schema_version: 1, payload: { ...base, ...payload } as never, occurred_at: d.h.hub.clock.branchNow(), actor_id: 'S_MGR', device_id: 'D' }]),
   );
@@ -128,12 +128,12 @@ describe('[12r R11] my-trips with door payments', () => {
     ok(await d.tap(e, { id: fourth }));
     ok(await d.settle([e.order_id], 0, { door_paid: [{ order_id: e.order_id, mode_id: JC, reference: 'N4', door_payment_id: fourth }], door_payments_seen: [fourth] }));
     const payment_id = d.door(fourth)!['payment_id'] as string;
-    d.db().prepare("INSERT INTO rider_receivables (receivable_id, kind, payment_id, rider_staff_id, settlement_id, amount_minor, repaid_minor, lifted_at, business_date) VALUES ('V1', 'door_payment', ?, ?, 'X', 900, 700, 1, '2026-01-01')").run(payment_id, OWAIS);
+    d.db().prepare("INSERT INTO rider_receivables (receivable_id, kind, payment_id, rider_staff_id, settlement_id, amount_minor, repaid_minor, lifted_at, business_date) VALUES ('V1', 'door_payment', ?, ?, ?, 900, 700, 1, '2026-01-01')").run(payment_id, OWAIS, d.db().prepare('SELECT settlement_id FROM delivery_settled_orders WHERE payment_id = ?').pluck().get(payment_id));
     const shift_id = await d.shift();
     returned({ receivable_id: 'V1', order_id: e.order_id, to: 'rider', rider_staff_id: OWAIS, cash_minor: 700, shift_id });
     expect((await myTrips()).returned).toMatchObject([{ token_label: 'D5', cash_minor: 700, by_name: 'Sana' }, { token_label: 'D1' }]);
 
-    for (const [table, column] of [['delivery_door_payments', 'returned_at'], ['delivery_settled_orders', 'cash_back_at']]) d.db().prepare(`UPDATE ${table} SET ${column} = ${column} - ?`).run(7 * DAY + 60_000);
+    d.db().prepare('UPDATE delivery_door_returns SET at = at - ? WHERE receivable_id IS NULL').run(7 * DAY + 60_000);
     expect((await myTrips()).returned).toMatchObject([{ token_label: 'D5' }]);
   });
 
@@ -253,7 +253,7 @@ describe('[12r R8, §6.7a] door-payments', () => {
     expect(rows).toHaveLength(50);
     expect(rows[0]).toEqual({
       door_payment_id: id, order_id: a.order_id, trip_id: a.trip_id, token_label: 'D1', business_date: d.h.hub.deps.state.get().business_day!.business_date, recorded_at: now, rider: { staff_id: OWAIS, name: 'Owais' }, mode_id: JC, shown_minor: jc, seen_minor: null,
-      state: 'live', reason: null, owed_to: null, owed_minor: 0, source: 'rider', order_state: 'out', reference: 'N1', has_photo: false, returned: null,
+      state: 'live', reason: null, owed_to: null, owed_minor: 0, source: 'rider', order_state: 'out', reference: 'N1', customer_name: 'Omar', has_photo: false, returned: null,
     });
     const two = await list(d.counter(), { cursor: one.body.meta!.next_cursor! });
     const rest = (two.body.data as DoorPaymentList).payments;

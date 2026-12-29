@@ -4,6 +4,7 @@ import { registerAddressCommand } from './address.js';
 import { registerAttendanceCommand } from './attendance.js';
 import { registerBlacklistedCodCommand } from './blacklisted-cod.js';
 import { registerChargeCommand } from './charge.js';
+import { registerCloseDoorPayment } from './close-door-payment.js';
 import { registerConfirmBag } from './confirm-bag.js';
 import { registerDispatchTrip } from './dispatch-trip.js';
 import { registerMarkCommands } from './mark.js';
@@ -19,6 +20,7 @@ export function registerDeliveryCommands(app: FastifyInstance): void {
   registerMarkCommands(app); // #3, #4 (§11 task 8b)
   registerConfirmBag(app); // #18 (12r v0.9 RC-8)
   registerRecordDoorPayment(app); // #16 (12r v0.10 §6.2)
+  registerCloseDoorPayment(app); // #17, #19 (12r v0.10 §6.4)
   registerAddressCommand(app); // #5 (§11 task 8b)
   registerChargeCommand(app); // #6 (§11 task 8c)
   registerBlacklistedCodCommand(app); // #7 (§11 task 8c)

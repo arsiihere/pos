@@ -3461,6 +3461,10 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'alert.rider_short.name': 'رائیڈر کی کمی',
   'alert.rider_short.card': 'رائیڈر کی کمی · {identifier} · {amount}',
   'alert.rider_short.lock': 'رائیڈر کی کمی · {requester}',
+  // ⚠️ 12r v0.10 row K-1 (01d v1.3.46)
+  'alert.door_payment_return.name': 'دروازے کی ادائیگی واپس کریں',
+  'alert.door_payment_return.card': 'دروازے کی ادائیگی کا نقد واپس کریں · {identifier}',
+  'alert.door_payment_return.lock': 'دروازے کی ادائیگی کی واپسی · {requester}',
   // ⚠️ 05 v1.0.103 FB-13: close_system_only
   'alert.close_system_only.name': 'فائنل بل',
   'alert.close_system_only.card': '{identifier} کو فائنل بل کے طور پر بند کریں · {amount}',

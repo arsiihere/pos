@@ -29,6 +29,7 @@ import type {
 // blacklisted_cod: its own pair (02b's hand_over_unpaid pattern); rider_short is money: 05's money_request pair
 registerRequestAction('blacklisted_cod', { requested: 'blacklisted_cod_requested', answered: 'blacklisted_cod_answered' });
 registerRequestAction('rider_short', { requested: 'money_request_raised', answered: 'money_request_answered' });
+registerRequestAction('door_payment_return', { requested: 'money_request_raised', answered: 'money_request_answered' }); // ⚠️ 12r v0.10 (row K-1)
 // ⚠️ 12 v1.5 DR-16 (04 v1.0.13): the came-back blacklist request
 registerRequestAction('blacklist_request', { requested: 'blacklist_requested', answered: 'blacklist_request_answered' });
 

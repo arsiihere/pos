@@ -185,6 +185,18 @@ export async function startDoor() {
     ok(await h.call(h.who(MANAGER), 'AnswerRequest', { alert_id, decision: 'approve', method: 'pin', pin: PIN.b, decision_values: { book_as_owed: owed } }));
     return ok(await settle(order_ids, given_minor, { ...reason, short_approval_alert_id: alert_id }, o));
   };
+  /** #17: the cashier asks for cash back; what she found in the account */
+  const ask = (target: Record<string, unknown>, found: { mode_id?: string; reference?: string; seen_minor?: number } = {}, who: Who = counter()): Promise<Reply> => h.call(who, 'CloseDoorPayment', { target, ...found });
+  const askId = async (...a: Parameters<typeof ask>): Promise<string> => (ok(await ask(...a)).result as { pending: { alert_id: string } }).pending.alert_id;
+  /** the manager answers, on his own device with his PIN; `cash_whose` when the card asks */
+  const answer = (alert_id: string, o: { decision?: 'approve' | 'reject'; whose?: 'customer' | 'rider'; who?: Who } = {}): Promise<Reply> =>
+    h.call(o.who ?? h.who(MANAGER), 'AnswerRequest', { alert_id, decision: o.decision ?? 'approve', method: 'pin', pin: PIN.b, ...(o.whose === undefined ? {} : { decision_values: { cash_whose: o.whose } }) });
+  /** asked and approved; the payload of `DoorPaymentReturned` */
+  const giveBack = async (target: Record<string, unknown>, found: { mode_id?: string; reference?: string; seen_minor?: number } = {}, o: { whose?: 'customer' | 'rider'; who?: Who } = {}): Promise<Record<string, unknown>> => {
+    const alert_id = await askId(target, found, o.who);
+    const r = ok(await answer(alert_id, o.whose === undefined ? {} : { whose: o.whose }));
+    return r.events.find((e) => e.event_type === 'DoorPaymentReturned')!.payload as Record<string, unknown>;
+  };
   /** the branch's payment modes, changed in place */
   const modes = (change: (m: SnapshotBilling['payment_modes'][number]) => SnapshotBilling['payment_modes'][number]): void => {
     const cfg = branchConfig()!;
@@ -200,7 +212,7 @@ export async function startDoor() {
     swapBranchConfig(null);
     await h.hub.close();
   };
-  return { h, db, pin: PIN.b, counter, phone, dues, price, placed, ready, go, out, done, back, tap, door, key, shift, expected, settle, settleShort, modes, switchOff, cardAtDoor, stop };
+  return { h, db, pin: PIN.b, counter, phone, dues, price, placed, ready, go, out, done, back, tap, door, key, shift, expected, settle, settleShort, ask, askId, answer, giveBack, modes, switchOff, cardAtDoor, stop };
 }
 export type DoorHub = Awaited<ReturnType<typeof startDoor>>;
 export { newId as ulid, ok };

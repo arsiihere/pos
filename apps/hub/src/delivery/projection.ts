@@ -96,6 +96,7 @@ export const DELIVERY_TABLES = [
   'delivery_settled_orders', // 12r v0.10 §5
   'delivery_extra_cash',
   'delivery_door_payments',
+  'delivery_door_returns', // 12r v0.10 §11.1
 ] as const;
 
 const DELIVERY_KEY = 'delivery:';
@@ -447,6 +448,10 @@ function applyDelivery(tx: Database.Database, event: PosEvent): void {
     }
     case 'DoorPaymentReturned': {
       const p = event.payload as DoorPaymentReturnedPayload;
+      tx.prepare(
+        `INSERT INTO delivery_door_returns (alert_id, door_payment_id, receivable_id, extra_settlement_id, root_order_id, to_whom, rider_staff_id, mode_id, seen_minor, cash_minor, shift_id, business_date, at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      ).run(p.alert_id, p.door_payment_id ?? null, p.receivable_id ?? null, p.extra_settlement_id ?? null, p.order_id, p.to, p.rider_staff_id ?? null, p.mode_id ?? null, p.seen_minor ?? null, p.cash_minor, p.shift_id, p.business_date, at);
       if (p.receivable_id !== undefined) {
         tx.prepare('UPDATE rider_receivables SET returned_minor = returned_minor + ? WHERE receivable_id = ?').run(p.cash_minor, p.receivable_id);
         receivableMove(tx, event.event_id, { receivable_id: p.receivable_id, kind: 'returned', amount_minor: p.cash_minor, business_date: p.business_date, mode_id: p.cash_mode_id, shift_id: p.shift_id });

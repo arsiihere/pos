@@ -10,8 +10,8 @@ export const DOOR_PAYMENTS_DAYS = 30;
 
 const LIST = `
 SELECT d.door_payment_id, d.root_order_id, d.trip_id, d.rider_staff_id, d.mode_id, d.shown_minor, d.seen_minor, d.state, d.reason, d.owed_to, d.owed_minor,
-       d.source, d.recorded_at, d.returned_at, d.returned_alert_id, d.to_customer_minor, d.to_rider_minor, k.state AS order_state, o.token, o.business_date,
-       p.reference, p.photo_at IS NOT NULL AS has_photo
+       d.source, d.recorded_at, d.returned_at, d.returned_alert_id, d.to_customer_minor, d.to_rider_minor, k.state AS order_state, o.token, o.business_date, o.customer_name,
+       COALESCE((SELECT q.reference FROM door_return_requests q WHERE q.alert_id = d.returned_alert_id), p.reference) AS reference, p.photo_at IS NOT NULL AS has_photo
   FROM delivery_door_payments d
   JOIN delivery_keys k ON k.bill_key = d.bill_key
   JOIN orders o ON o.order_id = d.root_order_id
@@ -41,13 +41,14 @@ interface Row {
   order_state: string;
   token: number | null;
   business_date: string;
+  customer_name: string | null;
   reference: string | null;
   has_photo: 0 | 1;
 }
 
 export interface DoorPaymentList {
   payments: Array<
-    Pick<Row, 'door_payment_id' | 'trip_id' | 'business_date' | 'recorded_at' | 'mode_id' | 'shown_minor' | 'seen_minor' | 'state' | 'reason' | 'owed_to' | 'owed_minor' | 'source' | 'order_state' | 'reference'> & {
+    Pick<Row, 'door_payment_id' | 'trip_id' | 'business_date' | 'recorded_at' | 'mode_id' | 'shown_minor' | 'seen_minor' | 'state' | 'reason' | 'owed_to' | 'owed_minor' | 'source' | 'order_state' | 'reference' | 'customer_name'> & {
       order_id: string;
       token_label: string;
       rider: { staff_id: string; name: string };
@@ -98,6 +99,7 @@ export function doorPayments(ctx: QueryCtx, cursor: string | null): { data: Door
         source: r.source,
         order_state: r.order_state,
         reference: r.reference,
+        customer_name: r.customer_name,
         has_photo: r.has_photo === 1,
         returned: r.returned_at === null || r.returned_alert_id === null ? null : { at: r.returned_at, alert_id: r.returned_alert_id, to_customer_minor: r.to_customer_minor, to_rider_minor: r.to_rider_minor },
       })),

@@ -1,5 +1,5 @@
 import { DomainError } from '@pos/domain';
-import { RequestToAnswerRow, RequestsToAnswerResponse, type BranchConfig } from '@pos/events';
+import { RequestToAnswerRow, RequestsToAnswerResponse, type BranchConfig, type DoorReturnNow } from '@pos/events';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { defineQuery, queryRegistry, type QueryCtx } from '../../queries/registry.js';
@@ -72,12 +72,23 @@ const NOTE_NOW_COLUMN = `CASE a.kind
       WHERE t.subject_id = json_extract(a.values_json, '$.entry_id') AND t.field = 'note')
   END AS note_now`;
 
+// ⚠️ 12r v0.10 (row B-2; 01d v1.3.46): what the manager checks before he approves a door payment's return: the number and the amount
+// the cashier found (`door_return_requests`, else what is known of a counted payment), the phone's price, the picture, what
+// the rider tapped; the amounts are the request's own (the approval refuses if they changed). Same statement, answerers only.
+const DOOR_RETURN_COLUMN = `CASE a.kind WHEN 'door_payment_return' THEN (
+    SELECT json_object('door_payment_id', q.door_payment_id, 'mode_id', COALESCE(q.mode_id, d.mode_id), 'reference', COALESCE(q.reference, p.reference),
+        'seen_minor', COALESCE(q.seen_minor, d.seen_minor), 'shown_minor', CASE d.source WHEN 'rider' THEN d.shown_minor END, 'shown_mode_id', CASE d.source WHEN 'rider' THEN d.mode_id END,
+        'photo_at', p.photo_at, 'trip_rider', t.rider_staff_id, 'rider_said', k.rider_said, 'customer_name', o.customer_name)
+      FROM door_return_requests q LEFT JOIN delivery_door_payments d ON d.door_payment_id = q.door_payment_id LEFT JOIN door_payment_proofs p ON p.door_payment_id = q.door_payment_id
+        LEFT JOIN delivery_trips t ON t.trip_id = json_extract(a.values_json, '$.trip_id') LEFT JOIN delivery_keys k ON k.root_order_id = q.order_id LEFT JOIN orders o ON o.order_id = q.order_id
+     WHERE q.alert_id = a.alert_id) END AS door_json`;
+
 // (1) every open request
 const OPEN_SQL = `
   SELECT a.alert_id, a.kind, a.family, a.step, a.display_json, a.details_json, a.values_json, a.request_json,
          a.raised_at, a.raised_device_id, a.requester_staff_id,
          EXISTS (SELECT 1 FROM alert_recipients d WHERE d.device_id = @device_id AND d.alert_id = a.alert_id) AS to_device,
-         ${PERSON_COLUMNS}, ${FROM_DAY_COLUMN}, ${MONEY_NOW_COLUMN}, ${NOTE_NOW_COLUMN}
+         ${PERSON_COLUMNS}, ${FROM_DAY_COLUMN}, ${MONEY_NOW_COLUMN}, ${NOTE_NOW_COLUMN}, ${DOOR_RETURN_COLUMN}
   FROM alerts a
   WHERE a.state = 'open' AND a.request_json IS NOT NULL AND a.step >= 0 AND ${NOT_HIDDEN}
   ORDER BY a.raised_at, a.alert_id`;
@@ -99,6 +110,17 @@ interface DbRow extends ViewRow {
   money_json: string | null;
   /** ⚠️ 12 v1.6 D-1 (a) */
   note_now: string | null;
+  /** ⚠️ 12r v0.10 (row B-2) */
+  door_json: string | null;
+}
+
+/** ⚠️ 12r v0.10 (row B-2): the payment as it is now, with who gets how much from the request's values; names in memory. */
+function doorReturnNow(row: DbRow, directory: QueryCtx['directory']): { door_return?: DoorReturnNow } {
+  if (row.door_json === null) return {};
+  const { trip_rider, ...found } = JSON.parse(row.door_json) as Omit<DoorReturnNow, 'trip_rider_name'> & { trip_rider: string | null };
+  const { ask_whose, to, cash_minor, customer_minor, rider_minor, order_cash_minor, rider_staff_id } = JSON.parse(row.values_json) as DoorReturnNow & { rider_staff_id: string | null };
+  const nameOf = (id: string | null) => (id === null ? null : (directory.get(id)?.display_name ?? null));
+  return { door_return: { ...found, trip_rider_name: nameOf(trip_rider), rider_name: nameOf(rider_staff_id), ask_whose, to, cash_minor, customer_minor, rider_minor, order_cash_minor } };
 }
 
 /** ⚠️ 05 v1.0.57 P9–P11: the money facts without their nulls (json_object keeps a NULL value). */
@@ -147,6 +169,7 @@ function build(ctx: QueryCtx, branchId: string): z.infer<typeof RequestsToAnswer
         from_business_day: fromBusinessDay(row.from_day, row.raised_at),
         ...(card ? moneyNow(row.money_json, ctx.branchConfig?.suppliers) : {}),
         ...(can && row.note_now !== null ? { note_now: row.note_now } : {}), // ⚠️ 12 v1.6 D-1 (a): answerers only
+        ...(can ? doorReturnNow(row, ctx.directory) : {}), // ⚠️ 12r v0.10 (row B-2): answerers only
       }),
     );
   }
