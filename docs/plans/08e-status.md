@@ -2,7 +2,7 @@
 
 Method: `docs/plans/08e-loop.md`. Lane `lane-05/inventory-08e`. The lead writes this file until `READY FOR QA`; the fixer adds the kit's state with every push until `READY FOR MERGE`.
 
-**State: READY FOR QA. Phase 8A** (orders to suppliers, spec 15 v0.3, the rows O-1 to O-17). Commit under test: `733d102de`. Pictures 48 to 55 in `docs/design/08e/phase-8/`. The fixer makes the kit (`08e-prompt-fixer.md`), then QA tests (`08e-prompt-qa.md`). Phases 1 to 7 and S-8 are DONE and on `main`. Built and waiting behind it, on its own branch: 8B. Nothing runs in the restaurant yet; the trial (`08e-trial.md`) is on the owner's word.
+**State: READY FOR MERGE. Phase 8A** (orders to suppliers, spec 15 v0.3, the rows O-1 to O-17). Tested commit: `c8fb3c5a6` (QA clean; after it only this file changed). Pictures 48 to 55 in `docs/design/08e/phase-8/`. The PR and its full CI are the lead's. Phases 1 to 7 and S-8 are DONE and on `main`. Built and waiting behind it, on its own branch: 8B. Nothing runs in the restaurant yet; the trial (`08e-trial.md`) is on the owner's word.
 
 | Phase | State |
 |---|---|
@@ -95,14 +95,16 @@ QA's full round on `000a54f65` was clean; P8A-30 went in with `ac260cf38`. In th
 
 QA's round on `9cb8080e1` is through: P8A-30 and P8A-31 CLOSED, no new blocker or major, three minor bugs, put in together (each with a failing test first): **P8A-32** an order with no answer goes through the night alone, nothing else typed yesterday counts today (`a285beea0`); **P8A-33** a weekly item counted today for the first time is not called "Never counted." (`4cc8e69d6`); **P8A-34** an order that cannot be changed any more offers no "+ Add an item" and no boxes (`da5005b78`). Local: typecheck, lint, 529 client tests, browser files 15 (4) and 08-inventory (30) green. QA's last full round is on the build with these three. No decision open.
 
-**Phase 8B is prepared beside it** (`d71bee90c`, detached, own ports and data; nothing pushed to its branch):
+**QA CLEAN, 2026-12-30 02:50 PKT, on `c8fb3c5a6`.** The last full round was done on this build with no new bug. Four checks QA had first left out on it (one item over two suppliers, a new supplier from the sheet, "Never allow", the item page in the owner app) were then done on it too: right. P8A-01 to P8A-34 are all CLOSED. D-12 is answered and built; no decision is open. Not done: a real 58 mm printer. CI has not run on this lane since the phase began: it runs at the merge PR.
+
+**Phase 8B is prepared beside it** (first on `d71bee90c`, now on `08f5342cd`, which has all of 8A; the 54 numbers agree there too; detached, own ports and data; nothing pushed to its branch):
 
 - The update rehearsed on 8A's data with an open day: sheets, Live stock, balances, open bill, shift, drawer, X, petty cash and every order are the same before and after; the only differences are 8B's new fields (0, none or empty) and `receive_prefilled` = off. Cloud before hub works too. The Z of closed days was compared as stored rows.
 - The data of its STEP 1 is built by a script that can run again. Ten deliveries and five joins were worked out on paper and then sent as commands: 54 of 54 numbers agree (stock, balance, rest, day, drawer).
 - The kit shows "next phase": the seeded data and the empty checklist (27 scenarios).
 - An order holds 20 items at most (O-9), so the "order of 25 items" of the prompt is two orders of one supplier, 20 + 5.
 
-**FOR THE LEAD, 8B:**
+**FOR THE LEAD, 8B:** (item 1 is fixed by the lead on the 8B branch, `92b4e5495`, and seen on the screen; nothing open)
 
 1. **Receive tells the ordered weight of items that have no row (O-18a).** A delivery holds 20 items. Pick two orders of one supplier with 25 items: 20 empty rows stand there, and before anything is written the line below says "White chickpeas 10 kg, Daal mash 5 kg, White vinegar 5 L, Soy sauce 2 L, Tomato ketchup 10 L left, comes tomorrow." So the ordered weight is shown before the weight is written, and goods that may lie at the door are said to come tomorrow (and Save moves them there). `withOrders` cuts at 20 (`order-goods.ts`), `leftOf` counts what has no row as not come. "20 items at most in one entry. Save, then start another one." does stand below it. Seen on the screen, tablet 1280x800, English.
 
