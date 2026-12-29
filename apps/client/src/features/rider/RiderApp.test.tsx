@@ -16,7 +16,7 @@ const base = (stops: RiderStop[], over: Partial<RiderState> = {}): RiderState =>
 let m: Mounted;
 let listener: (s: RiderState) => void;
 const native = {
-  state: vi.fn(), onState: vi.fn(), deliver: vi.fn(), cameBack: vi.fn(), undo: vi.fn(), closeNotice: vi.fn(), call: vi.fn(), installUpdate: vi.fn(), signOut: vi.fn(), openSetting: vi.fn(), understoodLocation: vi.fn(), setLanguage: vi.fn(),
+  state: vi.fn(), onState: vi.fn(), deliver: vi.fn(), cameBack: vi.fn(), undo: vi.fn(), closeNotice: vi.fn(), call: vi.fn(), installUpdate: vi.fn(), signOut: vi.fn(), openSetting: vi.fn(), understoodLocation: vi.fn(), showCrash: vi.fn(), setLanguage: vi.fn(),
   setHub: vi.fn(), pair: vi.fn(), signIn: vi.fn(), takePhoto: vi.fn(), pickPhoto: vi.fn(), dropPhoto: vi.fn(), understoodRules: vi.fn(),
 } satisfies Record<keyof RiderNative, unknown>;
 
@@ -182,6 +182,25 @@ describe('[12r GT-6, GT-7] the location', () => {
     await press(EN.back);
     expect(m.text()).not.toContain(EN.loc_off);
   });
+});
+
+it('the last crash: only a long press on the version opens it', async () => {
+  await show(base([]));
+  vi.useFakeTimers();
+  try {
+    const version = m.container.querySelector('.rd-ver')!;
+    const send = (type: string) => act(() => void version.dispatchEvent(new MouseEvent(type, { bubbles: true })));
+    send('pointerdown');
+    vi.advanceTimersByTime(900);
+    send('pointerup');
+    vi.advanceTimersByTime(5_000);
+    expect(native.showCrash).not.toHaveBeenCalled();
+    send('pointerdown');
+    vi.advanceTimersByTime(1_000);
+    expect(native.showCrash).toHaveBeenCalledOnce();
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 it('[12r §7] an app update is offered on No trip', async () => {

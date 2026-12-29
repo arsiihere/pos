@@ -161,6 +161,13 @@ class RiderNativePlugin : Plugin() {
         call.resolve()
     }
 
+    /** The hidden long press on the version. */
+    @PluginMethod
+    fun showCrash(call: PluginCall) {
+        activity.startActivity(Intent(context, CrashActivity::class.java))
+        call.resolve()
+    }
+
     /** `{ started }`: false = no update, or a trip is open. */
     @PluginMethod
     fun installUpdate(call: PluginCall) = call.resolve(JSObject().put("started", rider.updates.install()))

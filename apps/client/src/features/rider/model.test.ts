@@ -96,7 +96,7 @@ describe('[12r RT-4] cash to bring', () => {
   });
 });
 
-it('the address as the counter shows it, or with its port', () => {
+it('the Hub address, with or without its port', () => {
   expect(withPort(' 192.168.1.20 ')).toBe('192.168.1.20:3000');
   expect(withPort('192.168.1.20:8080')).toBe('192.168.1.20:8080');
   expect(withPort('192.168.1.20/')).toBe('192.168.1.20:3000');

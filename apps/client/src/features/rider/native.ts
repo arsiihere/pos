@@ -162,6 +162,8 @@ export interface RiderNative {
   openSetting(which: PhoneSetting | 'location'): Promise<void>;
   /** GT-7 "I understand", once per phone; before it nothing is recorded. */
   understoodLocation(): Promise<void>;
+  /** For the developer: the last crash of the app, on a page of its own. */
+  showCrash(): Promise<void>;
   /** false = no update, or a trip is open. */
   installUpdate(): Promise<boolean>;
 }
@@ -213,6 +215,7 @@ function wrap(plugin: RawPlugin): RiderNative {
     setLanguage: (language) => ask('setLanguage', { language }),
     openSetting: (which) => ask('openSetting', { which }),
     understoodLocation: () => ask('understoodLocation'),
+    showCrash: () => ask('showCrash'),
     installUpdate: async () => (await ask<{ started: boolean }>('installUpdate')).started,
   };
 }

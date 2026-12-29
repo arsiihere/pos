@@ -22,6 +22,12 @@ class RiderService : Service() {
         @Volatile var running = false
             private set
 
+        /** GT-2 ([LocationRestart]): only with the app on screen. Its end stops the GPS, its start asks for it again. */
+        fun restart(ctx: Context) {
+            ctx.stopService(Intent(ctx, RiderService::class.java))
+            start(ctx, "location")
+        }
+
         fun start(ctx: Context, reason: String) {
             val i = Intent(ctx, RiderService::class.java).putExtra(EXTRA_REASON, reason)
             try {

@@ -9,6 +9,7 @@ import com.getcapacitor.WebViewListener
 /** 12r RA-1: the bundled screens. They only show state and send taps; the service owns the rest (RA-2). */
 class MainActivity : BridgeActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
+        CrashLog.install(this) // before anything that can fail
         registerPlugin(RiderNativePlugin::class.java) // before the bridge is made
         super.onCreate(savedInstanceState)
     }

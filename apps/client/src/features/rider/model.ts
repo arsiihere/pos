@@ -91,5 +91,5 @@ export function notCash(s: RiderState): Array<{ stop: RiderStop; checking: boole
   );
 }
 
-/** What the counter screen shows has no port (Devices); the hub's own is 3000. */
+/** The Hub address may be typed without its port; the hub's own is 3000. */
 export const withPort = (typed: string): string => (/:\d+\/?$/.test(typed.trim()) ? typed.trim() : `${typed.trim().replace(/\/$/, '')}:3000`);

@@ -478,6 +478,7 @@ export function riderStandIn(deps: StandInDeps): StandIn {
     setLanguage: async (language) => write({ language }),
     understoodLocation: async () => write({ told: true }),
     openSetting: async (which) => write({ permissions: { ...disk.permissions, [which]: true } }),
+    showCrash: async () => undefined,
     installUpdate: async () => false,
     round: () => worker(round),
     start(ms = 2_000) {
