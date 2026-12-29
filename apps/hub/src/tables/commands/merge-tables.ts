@@ -107,11 +107,12 @@ function handle(ctx: CommandCtx, p: Payload): { events: EventDraft[]; result: Re
   const otherHolder = otherClaim === null ? null : otherClaim.holder_staff_id;
 
   // R23 (T6): any table of either side assigned to someone other than the caller, or S2 held by someone else,
-  // needs the force grant. The first offender names the table.
+  // needs the force grant. The first offender names the table. 02q H-3 (02a X-5b): a side the caller has just claimed is
+  // his for every check of this command, whoever its tables are assigned to.
   let usedForceScope = holder ? null : forceScope;
   const offender = r23Offender(ctx, actor, [
-    ...intoTables.map((t) => ({ table_id: t, holder_staff_id: into.holder_staff_id })),
-    ...otherTables.map((t) => ({ table_id: t, holder_staff_id: otherHolder })),
+    ...(intoClaim.drafts.length > 0 ? [] : intoTables.map((t) => ({ table_id: t, holder_staff_id: into.holder_staff_id }))),
+    ...((otherClaim?.drafts.length ?? 0) > 0 ? [] : otherTables.map((t) => ({ table_id: t, holder_staff_id: otherHolder }))),
   ]);
   const s2Foreign = otherHolder !== null && otherHolder !== actor;
   if (offender !== null || s2Foreign) {

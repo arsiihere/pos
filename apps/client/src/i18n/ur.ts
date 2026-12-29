@@ -1297,7 +1297,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'tables.nobodys': 'یہ میز کسی کی نہیں',
   'sheet.claim': 'یہ میز میں لیتا ہوں',
   'tables.err.TABLE_ALREADY_CLAIMED': '{table} اب {name} کے پاس ہے',
-  'audit.reason.claimed': 'آرڈر ٹیکر نے لی (فون کا آرڈر)',
+  'audit.reason.claimed': 'مہمان کی کھولی ہوئی میز لی',
   'sheet.take_order': 'آرڈر لیں',
   'sheet.add_items_round': 'آئٹم شامل · راؤنڈ {n}',
   // owner 2026-12-05 (GAPS DN-G32): the owner's Urdu
@@ -3221,6 +3221,8 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'billing.desk.bill_changed': 'بل بدل گیا: {from} → {to}',
   'billing.desk.rm.remove': 'ہٹائیں',
   'billing.desk.rm.note': 'اس کھلے بل پر آپ کی اپنی ادائیگی فوراً ہٹ جاتی ہے۔ کسی اور کی ادائیگی کے لیے مینیجر۔',
+  'billing.desk.rm.given_back': 'واپس دیے', // 02q QA P1-32
+  'billing.desk.rm.locked': 'اس بل پر پیسے واپس دیے جا چکے ہیں، اس لیے ادائیگی نہیں ہٹ سکتی۔ بل بند کریں۔', // 02q QA P1-32
   // ---- end 05 v1.0.50 S2 / S3 ----
   // ⚠️ 05 v1.0.51 QE-1: drafts, docs/plans/05-urdu-todo.md
   'alerts.strip.n': 'جواب کے لیے {n} درخواستیں',
@@ -4652,6 +4654,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'dl.v15.paid_first': 'پہلے ادائیگی',
   'dl.v15.kitchen_ride': 'کچن {kitchen} + راستہ {ride} منٹ',
   'dl.v15.delivery_line': 'ڈیلیوری',
+  'dl.v15.tax_line': 'ٹیکس',
   'dl.deliver_at': 'دروازے پر',
   'dl.soonest': 'جلد از جلد',
   'dl.missing.phone': 'پہلے فون نمبر لکھیں',

@@ -3716,7 +3716,7 @@ export const en = {
   'audit.reason.take_over': 'Taken over',
   'audit.reason.handover': 'Handed over',
   'audit.reason.force_move': 'Moved by force',
-  'audit.reason.claimed': 'Taken by the order taker (phone order)', // 02q H-2
+  'audit.reason.claimed': 'Took a table that a guest opened', // 02q H-2
   'audit.method.in_person': 'In person',
   'audit.method.on_requester_device': "On requester's device",
   'audit.method.in_person.inline': 'in person',
@@ -5718,6 +5718,8 @@ export const en = {
   'billing.desk.bill_changed': 'The bill changed: {from} → {to}', // S2 (6): an open pay panel whose bill changed
   'billing.desk.rm.remove': 'Remove', // S3: the holder's own part payment, one tap
   'billing.desk.rm.note': "Your own payment on this open bill is removed at once. Anyone else's needs a manager.", // S3: replaces the 2-minute undo note
+  'billing.desk.rm.given_back': 'Given back', // 02q QA P1-32
+  'billing.desk.rm.locked': "Money was given back on this bill, so its payments can't be removed. Close the bill.", // 02q QA P1-32
   // ---- end 05 v1.0.50 S2 / S3 ----
   // ⚠️ 05 v1.0.51 QE-1 (R3-16): the cashier desk's alert strip at the top of the rail
   // ⚠️ 05 v1.0.76 QA17 NIT 27: the requests to ANSWER here, never read as "Your requests waiting"
@@ -6938,6 +6940,7 @@ export const en = {
   'dl.v15.paid_first': 'paid first',
   'dl.v15.kitchen_ride': 'Kitchen {kitchen} + ride {ride} min',
   'dl.v15.delivery_line': 'Delivery',
+  'dl.v15.tax_line': 'Tax',
   'dl.deliver_at': 'At the door',
   'dl.soonest': 'Soonest',
   'dl.missing.phone': 'Add the phone first',

@@ -36,6 +36,8 @@ export type DeliveryCard = CustomerCard & { orders_count?: number; open_deliveri
 export type CardState = { kind: 'none' } | { kind: 'looking' } | { kind: 'failed' } | { kind: 'new' } | { kind: 'card'; card: DeliveryCard };
 
 export interface DeliveryPanelProps {
+  /** ⚠️ 12 DR-3 (02q QA P1-18): the cash due with tax (cart.ts `deliveryDue`); absent = items + charge */
+  due_minor?: number | undefined;
   value: CartDelivery;
   cfg: SnapshotDelivery;
   card: CardState;
@@ -96,7 +98,7 @@ export function DeliveryPanel(p: DeliveryPanelProps) {
   const missing = deliveryMissing(d);
   const [areaQ, setAreaQ] = useState('');
   const found = areaMatches(p.cfg.areas, areaQ);
-  const due = p.items_minor + (charge ?? 0);
+  const due = p.due_minor ?? p.items_minor + (charge ?? 0);
   const tender = tenderProblem(d, due);
   const change = changeToBring(d.pays_with_minor, due);
   const badText = notPrintable(d);

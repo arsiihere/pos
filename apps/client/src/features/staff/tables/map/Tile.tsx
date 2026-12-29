@@ -266,7 +266,8 @@ export function Tile({ tile, staffId, nowMs, utcOffsetMs = 0, late, waiting = fa
           <Ring percent={percent} tone={isLate ? 'warn' : tone} state={tile.state} />
         </span>
         <span className="tt__av">
-          {hollow && tile.assignee !== null && (
+          {/* 02q §8.2 (QA P1-28): no circle on a table of nobody: the assignee's alone reads like a holder's */}
+          {hollow && tile.assignee !== null && !isNobodys(tile) && (
             <span className="tav tav--as" title={tile.assignee.name ?? ''}>
               {initialOf(tile.assignee)}
             </span>
@@ -280,6 +281,11 @@ export function Tile({ tile, staffId, nowMs, utcOffsetMs = 0, late, waiting = fa
         {number !== null && <span className="t">· {number}</span>}
       </span>
       <span className="tt__f">
+        {isNobodys(tile) && (
+          <span className="fl fl--q" data-nobodys="">
+            {t('tables.nobodys')}
+          </span>
+        )}
         {reopened && (
           <span className="b5-tg c-info cased">
             <MapIco name="reopen" />

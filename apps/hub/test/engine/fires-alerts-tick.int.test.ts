@@ -27,7 +27,8 @@ import { stubConfigCloud } from '../helpers/stub-config-cloud';
 import { swapBranchConfig } from '../../src/sync/branch-config-holder';
 import { registerRestaurantBootSteps } from '../../src/sync/boot-steps';
 import { statementCounter } from '../helpers/statement-counter';
-import { createTestHub, pairDevice, seedDirectory, type TestHub } from '../helpers/test-hub';
+import { aDirectory } from '../helpers/fixtures';
+import { createTestHub, openSession, pairDevice, seedDirectory, type TestHub } from '../helpers/test-hub';
 import { draftOf, fakeSlipReaders, fakeSubmit, fakeTap, type FakeOrder, type FakeSlipReaders, type FakeTableEntry } from './fakes';
 import { bootProvisioned } from '../helpers/provisioned-db';
 import { createDb } from '../helpers/db';
@@ -443,6 +444,25 @@ describe('03a task 22a: the fires_alerts tick', () => {
     registerFakes({ holders: { O1: 'unclaimed' }, tables: { O1: seating('SEAT1', 'T4') } });
     await raiseAll([{ ...dineIn('O1', 'SEAT1'), actor_id: 'guest' }]);
     expect(slipOf('dine_in:SEAT1')).toMatchObject({ state: 'open', receiver: 'S_MGR', target: { kind: 'person', staff_id: 'S_MGR' } });
+    expect(skipLogs()).toEqual([]);
+  });
+
+  it.each([
+    ['the assigned order taker, signed in', ['S_OWNER', WAITER], WAITER],
+    ['he is not there → a manager who is', ['S_OWNER'], 'S_OWNER'],
+    ['no manager and not he → the first manager', ['S_CASH'], 'S_MGR'],
+  ])('[02q H-4, 03a X-7a, QA P1-19] %s', async (_what, signedIn, receiver) => {
+    kitchen(config({ S1: { capacity: 8 } }));
+    floor([['T4', '4']]);
+    const d = await aDirectory({ directory_version: 2 });
+    // the order taker's role takes orders here (else he is nobody's assigned order taker, 01b AD-30)
+    const taker = { permission: 'take-order', grant_type: 'allowed', approver_role_id: null, approver_role_ids: [], scope: 'branch' };
+    await seedDirectory(hub, { ...d, roles: d.roles.map((r) => (r.role_id === 'R_WAIT' ? { ...r, permissions: [taker] } : r)), staff: d.staff.map((s) => (s.staff_id === WAITER ? { ...s, assigned_table_ids: ['T4'], assigned_zone_ids: [] } : s)) } as typeof d);
+    clean();
+    for (const staffId of signedIn) openSession(hub, { kind: 'staff', staffId, deviceId: pairDevice(hub, { type: 'tablet' }).deviceId });
+    registerFakes({ holders: { O1: 'unclaimed' }, tables: { O1: seating('SEAT1', 'T4') } });
+    await raiseAll([{ ...dineIn('O1', 'SEAT1'), actor_id: 'guest' }]);
+    expect(slipOf('dine_in:SEAT1')).toMatchObject({ state: 'open', receiver, target: { kind: 'person', staff_id: receiver } });
     expect(skipLogs()).toEqual([]);
   });
 

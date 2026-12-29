@@ -56,7 +56,7 @@ const blockedAfterTheMoney = async (d: FlowsFixtureDesk, reason: 'void_pending' 
   const real = d.addPayment.bind(d);
   d.addPayment = async (p) => {
     const r = await real(p);
-    d.setBlock(T7, reason);
+    if (p.direction === 'in') d.setBlock(T7, reason);
     return r;
   };
   await open('T7');
@@ -190,5 +190,132 @@ describe('[05 v1.0.105 PC-3] finishing it', () => {
     await flush(16);
     expect(d.internals().bills.get('seat-T7')!.closed).toBe(true);
     expect(count(d, 'AddPayment')).toBe(1);
+  });
+});
+
+// ⚠️ 05 §3.5 (7), H17-1, D-14 (02q QA P1-23, MAJOR, money): the void asked before Paid is approved after the money, so
+// the bill costs less than what is in. The desk said "How are they paying?", "Already paid −Rs 49" and "−Rs 146 still to
+// take on split 1"; nothing told the cashier to give Rs 146 back.
+describe('[05 §3.5 (7), D-14] the bill costs less than the money already taken', () => {
+  const voided = (d: FlowsFixtureDesk) => void d.internals().bills.get('seat-T7')!.lines.shift();
+  /** Rs 6,624 in; the void is approved: the bill costs less now */
+  const overpaid = async (d: FlowsFixtureDesk, note = 0) => {
+    await blockedAfterTheMoney(d, 'void_pending', note);
+    voided(d);
+    d.setBlock(T7, null);
+    act(() => live?.());
+    for (let i = 0; i < 8 && $('.dk-pay [data-refund-mode]') === null; i++) await wait(500);
+  };
+  const refund = async (d: FlowsFixtureDesk): Promise<number> => {
+    const b = await d.bill({ seating_id: 'seat-T7' });
+    return b.ok ? 662_400 - b.data.splits[0]!.totals.cash.total_minor : 0;
+  };
+  const rs = (minor: number) => `Rs ${(minor / 100).toLocaleString('en-US')}`;
+
+  it('says how much goes back; nothing goes before a mode is picked; written once, then the bill closes with no second payment in', async () => {
+    const d = await desk();
+    await overpaid(d);
+    const back = await refund(d);
+    expect(back).toBeGreaterThan(0);
+    expect(pay$()).toContain(`Give back${rs(back)}`);
+    expect(pay$()).not.toContain('still to take');
+    expect(pay$()).not.toContain('How are they paying');
+    m.click($('.dk-paid'));
+    await flush(8);
+    expect(count(d, 'AddPayment')).toBe(1);
+
+    m.click($('.dk-pay [data-refund-mode="cash"]'));
+    await flush(4);
+    m.click($('.dk-paid'));
+    await flush(16);
+    const b = d.internals().bills.get('seat-T7')!;
+    expect(b.payments.map((x) => [x.direction, x.amount_minor])).toEqual([
+      ['in', 662_400],
+      ['out', back],
+    ]);
+    expect(pay$()).toContain('Nothing left to pay');
+    m.click($('.dk-paid'));
+    await flush(16);
+    expect(b.closed).toBe(true);
+    expect(b.payments).toHaveLength(2);
+  }, 15_000);
+
+  // 02q QA P1-32 (MAJOR, money): Remove took the Rs 597 away and left the Rs 548 given back: the desk asked Rs 597 for Rs 49
+  it('once money was given back no payment of the bill can be removed: the list shows what was given back and says why', async () => {
+    const d = await desk();
+    await overpaid(d);
+    const back = await refund(d);
+    m.click($('.dk-pay [data-refund-mode="cash"]'));
+    await flush(4);
+    m.click($('.dk-paid'));
+    await flush(16);
+    for (const again of [false, true]) {
+      if (again) {
+        await open('T9');
+        await open('T7');
+      }
+      expect($$('[data-payment]')).toHaveLength(2);
+      expect($$('[data-payment] button')).toHaveLength(0);
+      expect($('[data-given-back]')?.textContent).toContain(`Given back`);
+      expect($('[data-given-back]')?.textContent).toContain(rs(back));
+      expect(pay$()).toContain("can't be removed");
+      expect(pay$()).toContain('Nothing left to pay');
+    }
+  }, 15_000);
+
+  it('[02q QA P1-33] paid by card: the new total is the card total, and the list says Give back, never a minus', async () => {
+    const d = await desk();
+    await blockedAfterTheMoney(d, 'void_pending');
+    voided(d);
+    d.internals().bills.get('seat-T7')!.payments[0]!.mode_id = 'card';
+    d.setBlock(T7, null);
+    const total = await d.bill({ seating_id: 'seat-T7' });
+    const s = total.ok ? total.data.splits[0]!.totals : null;
+    expect(s!.digital.total_minor).not.toBe(s!.cash.total_minor);
+    await open('T9');
+    act(() => live?.());
+    await wait(2_500);
+    await open('T7');
+    expect(pay$()).toContain(rs(s!.digital.total_minor));
+    expect(pay$()).not.toContain(rs(s!.cash.total_minor));
+    expect($('.dk-paid')?.textContent).not.toContain('print'); // the paper comes with Close bill
+    const row = $$('.dk-row').find((r) => r.querySelector('.dk-id')?.textContent === 'T7')!;
+    expect(row.querySelector('[data-row-give-back]')).not.toBeNull();
+    expect(row.querySelector('.dk-row__r')?.textContent).toContain(rs(662_400 - s!.digital.total_minor));
+    expect(row.textContent).not.toMatch(/[-−]\s?Rs|Rs\s?[-−]/);
+  }, 15_000);
+
+  it('the change of the first payment is still said beside it', async () => {
+    const d = await desk();
+    await overpaid(d, 1); // Rs 7,000 for Rs 6,624
+    expect($('[data-taken-change]')?.textContent).toContain('Rs 376');
+    expect(pay$()).toContain(`Give back${rs(await refund(d))}`);
+  }, 15_000);
+
+  it('left and opened again: it still says so', async () => {
+    const d = await desk();
+    await overpaid(d);
+    await open('T9');
+    await open('T7');
+    expect(pay$()).toContain(`Give back${rs(await refund(d))}`);
+  }, 15_000);
+
+  it('approved between the money and the close: "Give back … first", never a minus amount to take', async () => {
+    const d = await desk();
+    const real = d.addPayment.bind(d);
+    d.addPayment = async (p) => {
+      const r = await real(p);
+      if (p.direction === 'in') voided(d);
+      return r;
+    };
+    d.closeSplit = async () => ({ ok: false, error: { kind: 'api', status: 409, code: 'BILL_BALANCE_DUE', message: '', details: { split_no: 1, balance_minor: -(await refund(d)) } } }) as never;
+    await open('T7');
+    await press('/');
+    m.click($$('.tk-notes button')[0]);
+    await flush(4);
+    m.click($('.dk-paid'));
+    await flush(16);
+    expect(pay$()).toContain(`Rs 6,624 is taken. The bill can't close yet: Give back ${rs(await refund(d))} first`);
+    expect($('.dk-pay [data-refund-mode]')).not.toBeNull();
   });
 });
