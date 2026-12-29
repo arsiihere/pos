@@ -40,7 +40,7 @@ export const RelayHubRequest = z
   })
   .strict();
 export type RelayHubRequest = z.infer<typeof RelayHubRequest>;
-export interface RelayHubAnswer {
-  up: Array<RelayUp & { device_id: string }>;
-  need_devices: boolean;
-}
+export const RelayHubResponse = z.object({
+  data: z.object({ up: z.array(RelayUp.extend({ device_id: Id })).max(RELAY_HUB_BATCH), need_devices: z.boolean() }),
+});
+export type RelayHubAnswer = z.infer<typeof RelayHubResponse>['data'];

@@ -86,5 +86,7 @@ export const SnapshotDeliverySchema = DeliverySettingsBody.extend({
   areas: z.array(DeliveryAreaWire),
   charge_rules: z.array(DeliveryChargeRuleWire),
   charge_item: DeliveryChargeItemWire.nullable(),
+  // ⚠️ 12r v0.10 RL-8 (01a S-1): the riders' online relay; absent = off. The owner's switch comes with 12r-plan phase 7.
+  rider_online_enabled: z.boolean().optional(),
 }).passthrough();
 export type SnapshotDelivery = z.infer<typeof SnapshotDeliverySchema>;
