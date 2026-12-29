@@ -36,6 +36,16 @@ No new migration. The cloud goes out before the hubs: a cloud of 7A refuses an "
 - **The data:** 23 suppliers in Gulberg, five of them new: four months of lines and nothing agreed; one who says Rs 2,200 more, one Rs 5,000 less; two agreed up to 18 Dec, one of them with a bill of an earlier day written since. An advance, exactly 0, a payment that waits and an inactive one with a debt were there. "Seeded data" has what each says and the balance of each of the last 15 days, by the fixer's own adding: 373 of 373 the same on the tablet (rows, heads and open bills in the owner app too).
 - The fixer's own round by taps, 15 of 15: both differences put right from "Settle up" and agreed, no counter among the payments there, the advance, exactly 0.
 
+- **QA's first round on `5e35e8b21`, 2026-12-29:** scenarios 1 to 19 and twelve of its own; every figure agrees with QA's paper, shift difference 0, the day report right. No blocker, no major.
+- **First push of fixes, 2026-12-29** (class A, all MINOR):
+  - P7B-01 A second tap on a form's Save agreed the days, because "Agreed up to" stood where Save had been. Coming back from a form the button now rests for 1.5 s and shows it; "The stock has not changed" stays after the days are agreed (P-36).
+  - P7B-03 After a lost answer the fresh page brought the agreed line and took the button away. The page now stands as it was sent until the answer is here, and the next tap sends the same entry (P-28).
+  - P7B-04 "Owner or bank paid" starts with the difference when they say less, and with nothing when they say more (it was the whole debt); a bill without an amount up to that day is said; "Agreed up to today already"; the agreed line and its undo show the agreed amount, not Rs 0; Urdu as in picture 47 when something came after. For the lead: the spec has no row for the preset amount; the difference follows from P-36.
+  - Checks: typecheck, lint, related tests 5,053 passed, 0 failed, the khata's 11 browser tests.
+- Class C: P7B-02, the kit could not lose the answer of "Settle up"; it can now. CLOSED.
+- **Open decision D-11 (owner):** what the agreed line says on the paper and in the WhatsApp text ("Agreed up to 28 Dec, 0, Rs 12,700" can be read as agreed at 12,700). Nothing is built for it. If the answer changes P-39 or P-42, the spec row is the lead's first.
+- **Later (no bug of 7B):** a typed minus sign is dropped without a word in every amount box (-500 becomes 500).
+
 ## Phase 7A: DONE list
 
 | # | Needs | State | Proof |
