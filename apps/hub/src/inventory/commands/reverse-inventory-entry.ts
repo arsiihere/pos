@@ -35,7 +35,9 @@ import {
   StockTransferReceived,
   WasteRecorded,
   type EventDraft,
+  type GoodsPurchase,
   type GoodsReceivedPayload,
+  type GoodsRefused,
   type GoodsReplacement,
   type InventoryReplacement,
   type ReverseInventoryEntryResult,
@@ -51,14 +53,17 @@ import { supplierOfCorrection, wholeAmount, withdrawForUndone } from '../../supp
 import { guardLargeQuantity, narrowStockUnit, todaysCostFromRow, toTodaysCostWire, type CostAt, type ItemCostRow } from '../cost.js';
 import { checkLineItem, checkPieceCount, requireInventory, type InventoryContext, type TrackedItem } from '../items.js';
 import { costHistories, itemSteps, moveStep, type MoveKind } from '../item-steps.js';
-import { costAt, lineQty, moveEnvelope, type LineQty } from './receive-goods.js';
+import { chargedQty } from '../../purchase/charged.js';
+import { goodsFields, guardRefused, ordersOfCorrection } from '../../purchase/receiving.js';
+import { costAt, lineQty, moveEnvelope, refusedGoods, type LineQty } from './receive-goods.js';
 
 type ReversibleType = 'GoodsReceived' | 'StockTransferReceived' | 'WasteRecorded';
 
 /** The reversed event's lines (§6.5 "read the event's lines from inventory_moves"), with its type, stream and label. */
 const ENTRY = `SELECT m.line_no, m.stock_item_id, m.actor_id, m.reversed, m.business_day_id, m.day_seq, m.order_seq, m.seq,
        m.qty_stock_units, m.price_total_minor, r.bill_total_minor, r.price_event_id, COALESCE(r.already_counted, 0) AS already_counted,
-       e.event_type, e.stream_id, json_extract(e.payload, '$.business_date') AS business_date
+       e.event_type, e.stream_id, json_extract(e.payload, '$.business_date') AS business_date,
+       json_extract(e.payload, '$.purchase') AS purchase, json_extract(e.payload, '$.refused') AS refused
   FROM inventory_moves m JOIN events e ON e.event_id = m.event_id LEFT JOIN inventory_receipts r ON r.event_id = m.event_id
  WHERE m.event_id = ? ORDER BY m.line_no`;
 
@@ -87,6 +92,9 @@ interface EntryLine {
   event_type: string;
   stream_id: string;
   business_date: string;
+  /** ⚠️ 15 v0.3 O-29: a receipt's order and bad goods, as JSON */
+  purchase: string | null;
+  refused: string | null;
 }
 
 /** Where the replacement sits in the fold: the reversed event's day and `order_seq` (v0.4 N-1). */
@@ -246,18 +254,24 @@ function replacementOf(
     return q;
   });
   goods.lines.forEach((l, i) => guard(l.stock_item_id, qtys[i]!, tracked[i]!, l.confirm_large));
+  // ⚠️ 15 v0.3 O-26, O-29: the bad goods stay as they were unless the form names them
+  const refused_was = old[0]!.refused === null ? [] : (JSON.parse(old[0]!.refused) as GoodsRefused[]);
+  const refused = goods.refused === undefined ? refused_was : refusedGoods(inv, goods.refused, 'replacement.refused');
+  const came = goods.lines.map((l, i) => ({ stock_item_id: l.stock_item_id, stock_unit: tracked[i]!.stock_unit, qty: qtys[i]!.qty_stock_units }));
+  guardRefused(refused, came, 'replacement.refused');
   // ⚠️ 08 v1.4.8 E5-8: the rates (a line that stays as it was asks nothing), then the bill, as for a new receipt
   const amounts = goods.lines.map((l) => (l.price_total_minor === undefined ? null : BigInt(l.price_total_minor)));
   const changed = goods.lines.flatMap((l, i) => {
     const was = oldOf(l.from_line_no);
-    const qty_stock_units = qtys[i]!.qty_stock_units;
-    const same = was !== undefined && was.stock_item_id === l.stock_item_id && was.qty_stock_units === qty_stock_units && was.price_total_minor !== null && BigInt(was.price_total_minor) === amounts[i];
+    const qty_stock_units = chargedQty({ stock_item_id: l.stock_item_id, qty_stock_units: qtys[i]!.qty_stock_units }, refused); // O-27
+    const same = was !== undefined && was.stock_item_id === l.stock_item_id && chargedQty(was, refused_was) === qty_stock_units && was.price_total_minor !== null && BigInt(was.price_total_minor) === amounts[i];
     return same ? [] : [{ ...l, line_no: i + 1, stock_unit: tracked[i]!.stock_unit, qty_stock_units, amount: amounts[i]! }];
   });
   guardLargePrice(inv, changed, lastDeliveries(ctx.tx.db, goods.lines.map((l) => l.stock_item_id)), at, place.event_id);
   const bill_total = goods.bill_total_minor === undefined ? null : BigInt(goods.bill_total_minor);
   guardBill({ bill_total, rounded: goods.rounded === true, amounts }, goods.confirm_bill_difference, 'replacement.rounded');
   const { supplier, events: withdrawn } = supplierOfCorrection(ctx, { event_id: place.event_id, date: place.business_date, seq: place.seq }, goods, wholeAmount(amounts, bill_total)); // ⚠️ 14 v0.3 P-10
+  const orders = ordersOfCorrection(ctx, { event_id: place.event_id, purchase: old[0]!.purchase === null ? undefined : (JSON.parse(old[0]!.purchase) as GoodsPurchase) }, goods, supplier.supplier_id ?? null, came); // ⚠️ 15 v0.3 O-29
   const grn_id = ctx.ids.next();
   // §5.3 decimal string, stored canonically ("000160000" → "160000"; 1 … 10¹⁰ checked by the wire)
   const prices = amounts.map((a) => a?.toString() ?? null);
@@ -271,6 +285,7 @@ function replacementOf(
     ...(goods.confirm_bill_difference === undefined ? {} : { confirm_bill_difference: goods.confirm_bill_difference }),
     ...(already_counted ? { already_counted: true as const } : {}),
     ...supplier,
+    ...goodsFields(orders, refused),
     lines: goods.lines.map((l, i) => ({
       line_no: i + 1,
       stock_item_id: l.stock_item_id,
@@ -280,6 +295,7 @@ function replacementOf(
       ...(prices[i] === null ? {} : { price_total_minor: prices[i]! }),
       ...(l.confirm_large === undefined ? {} : { confirm_large: l.confirm_large }),
       ...(l.confirm_large_price === undefined ? {} : { confirm_large_price: l.confirm_large_price }),
+      ...(orders.fills === null ? {} : { fills: orders.fills[i]! }),
     })),
   };
   return {

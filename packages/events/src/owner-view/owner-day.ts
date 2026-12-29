@@ -87,6 +87,7 @@ const DeliveryLine = obj({
   business_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   amount_minor: Count,
   qty_stock_units: z.number().int().positive(),
+  billed_qty: z.number().int().positive().optional(), // ⚠️ 15 v0.3 O-27
   supplier: z.string().min(1).max(SUPPLIER_SHOWN_MAX * 2).nullable(), // characters, which may be two code units each
 });
 
@@ -177,4 +178,6 @@ export const OwnerDaySchemaV1 = obj({
     unpriced_receipts: Count,
     items: z.array(obj({ stock_item_id: IdKey, stock_unit: z.enum(['g', 'ml', 'piece']), newest: DeliveryLine, before: DeliveryLine.nullable(), before_same_supplier: z.boolean() })),
   }).optional(),
+  // ⚠️ 15 v0.3 O-37: the day's deliveries that stand, and those of them without an order before; absent = an older hub
+  purchases: obj({ received: Count, without_order: Count }).optional(),
 });

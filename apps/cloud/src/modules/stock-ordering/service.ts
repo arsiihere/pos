@@ -40,7 +40,7 @@ function lastRates(lines: ReadonlyArray<OwnerDeliveryLine | null>, unit: StockUn
   for (const l of lines) {
     const key = l === null ? null : keyOf(l.supplier);
     if (l === null || key === null || count.get(key) !== 1 || rates.has(key)) continue;
-    rates.set(key, { business_date: l.business_date, display_per: displayPer({ num: BigInt(l.amount_minor), den: BigInt(l.qty_stock_units) }, unit) });
+    rates.set(key, { business_date: l.business_date, display_per: displayPer({ num: BigInt(l.amount_minor), den: BigInt(l.billed_qty ?? l.qty_stock_units) }, unit) });
   }
   return (name) => rates.get(keyOf(name) ?? '') ?? null;
 }

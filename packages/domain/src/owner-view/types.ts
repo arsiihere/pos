@@ -118,12 +118,19 @@ export interface OwnerDeliveryLine {
   business_date: string;
   amount_minor: number;
   qty_stock_units: number;
+  /** ⚠️ 15 v0.3 O-27: what the amount was asked for, when bad goods were charged too; absent = the quantity */
+  billed_qty?: number;
   supplier: string | null;
 }
 /** ⚠️ 08 v1.4.9 E6-2: each item's newest priced delivery and the one before it, and how many deliveries have no amount. */
 export interface OwnerDeliveries {
   unpriced_receipts: number;
   items: Array<{ stock_item_id: string; stock_unit: Unit; newest: OwnerDeliveryLine; before: OwnerDeliveryLine | null; before_same_supplier: boolean }>;
+}
+
+export interface OwnerPurchases {
+  received: number;
+  without_order: number;
 }
 
 export interface OwnerDay {
@@ -188,6 +195,8 @@ export interface OwnerDay {
   };
   /** ⚠️ 08 v1.4.9 E6-3: only in the newest session's document; absent = a list that could not be built, or an older hub. */
   deliveries?: OwnerDeliveries;
+  /** ⚠️ 15 v0.3 O-37: the day's deliveries that stand, and those of them without an order before; absent = an older hub. */
+  purchases?: OwnerPurchases;
 }
 
 // ---------------------------------------------------------------------------------------------------------------------

@@ -1154,6 +1154,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'inventory.weekly.another': 'ہفتے والا کوئی اور آئٹم گنیں',
   'errors.PURCHASE_ORDER_NOT_FOUND': 'یہ آرڈر نہیں ملا۔',
   'errors.PURCHASE_ORDER_CHANGED': 'اس دوران کچھ نیا لکھا گیا ہے۔ بھیجنے سے پہلے دوبارہ دیکھیں۔',
+  'errors.PURCHASE_ORDER_OPEN': 'اس چیز کا آرڈر کھلا ہوا ہے۔ بتائیں کہ یہ مال اسی کا ہے یا نہیں۔',
   // ⚠️ Changed by 12 v1.3 §9 (Delivery)
   'errors.DELIVERY_DISABLED': 'ڈیلیوری آرڈرز ابھی شروع نہیں ہوئے۔',
   'errors.DELIVERY_AREA_INVALID': 'یہ علاقہ ڈیلیوری فہرست میں نہیں۔ کوئی اور علاقہ چنیں۔',

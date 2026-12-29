@@ -17,14 +17,14 @@ type SupplierOfGoods = Pick<GoodsReceivedPayload, 'supplier_id' | 'settle'>;
 export function supplierOfNew(
   ctx: CommandCtx,
   p: { supplier_id?: string | undefined; settle?: 'later' | 'counter' | 'owner' | 'petty_cash' | undefined; confirm_same?: boolean | undefined },
-  goods: { date: string; amount_minor: number | null },
+  goods: { date: string; amount_minor: number | null; ordered?: boolean },
 ): SupplierOfGoods {
   if (p.supplier_id === undefined || p.settle === undefined) return { supplier_id: null };
-  requireSupplier(ctx, p.supplier_id, true);
+  requireSupplier(ctx, p.supplier_id, goods.ordered !== true); // ⚠️ 15 v0.3 S-1 (O-25): goods of an order they were sent
   if (goods.amount_minor === null && (p.settle === 'counter' || p.settle === 'owner')) throw invalid('settle', 'the amount is to follow'); // KR-24
   if (p.settle === 'owner') requireNoneWaiting(pageState(ctx.tx.db, p.supplier_id));
   guardOpening(ctx, p.supplier_id, { date: goods.date, seq: null, bill_id: null });
-  guardSameBill(ctx, { supplier_id: p.supplier_id, ...goods, typed: false }, p.confirm_same);
+  guardSameBill(ctx, { supplier_id: p.supplier_id, date: goods.date, amount_minor: goods.amount_minor, typed: false }, p.confirm_same);
   return { supplier_id: p.supplier_id, settle: p.settle };
 }
 

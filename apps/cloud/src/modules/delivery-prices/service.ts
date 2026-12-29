@@ -60,8 +60,11 @@ export async function selectNewestDeliveries(pool: pg.Pool, tenant: TenantContex
 
 const DAY_MS = 86_400_000;
 const daysBetween = (from: string, to: string): number => (Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / DAY_MS;
-const rateOf = (l: OwnerDeliveryLine): Rate => ({ amount: BigInt(l.amount_minor), qty: BigInt(l.qty_stock_units) });
-const lineWire = (l: OwnerDeliveryLine): DeliveryLineWire => ({ ...l, amount_minor: String(l.amount_minor), qty_stock_units: String(l.qty_stock_units) });
+const rateOf = (l: OwnerDeliveryLine): Rate => ({ amount: BigInt(l.amount_minor), qty: BigInt(l.billed_qty ?? l.qty_stock_units) });
+const lineWire = (l: OwnerDeliveryLine): DeliveryLineWire => {
+  const { billed_qty, ...line } = l;
+  return { ...line, amount_minor: String(l.amount_minor), qty_stock_units: String(l.qty_stock_units), ...(billed_qty === undefined ? {} : { billed_qty: String(billed_qty) }) };
+};
 
 /** E6-10: the last answer still holds: the same line and amount, the same price, and none recorded since that this branch hears. */
 function stillKept(keep: KeepRecord | undefined, newest: OwnerDeliveryLine, set: ItemPriceRecord | null, prices: readonly ItemPriceRecord[]): boolean {

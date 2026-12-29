@@ -26,7 +26,7 @@ const UNPRICED = `SELECT COUNT(DISTINCT event_id) FROM inventory_moves WHERE mov
 // E5-11's order, newest first; CROSS JOIN keeps the names read one line at a time, only as far as the caller goes.
 // ⚠️ 14 v0.3 I-4: the supplier as the delivery stands now, not as it was received
 const LINES = `SELECT m.*, r.business_date, r.supplier, b.supplier_id FROM (
-    SELECT event_id AS receipt_event_id, line_no, price_total_minor AS amount_minor, qty_stock_units, day_seq, order_seq, seq
+    SELECT event_id AS receipt_event_id, line_no, price_total_minor AS amount_minor, qty_stock_units, charged_qty, day_seq, order_seq, seq
       FROM inventory_moves
      WHERE stock_item_id = ? AND stock_unit = ? AND move = 'received' AND reversed = 0 AND price_total_minor IS NOT NULL
      ORDER BY day_seq DESC, order_seq DESC, seq DESC, line_no DESC LIMIT ${DELIVERY_LINES_MAX + 1}) m
@@ -40,16 +40,17 @@ function* each<T>(rows: Iterable<T>, f: (row: T) => T): Generator<T> {
   for (const r of rows) yield f(r);
 }
 
-const shown = (l: OwnerDeliveryLine): OwnerDeliveryLine => ({
+type Line = OwnerDeliveryLine & { supplier_id: string | null; charged_qty: number | null };
+
+const shown = (l: Line): OwnerDeliveryLine => ({
   receipt_event_id: l.receipt_event_id,
   line_no: l.line_no,
   business_date: l.business_date,
   amount_minor: l.amount_minor,
   qty_stock_units: l.qty_stock_units,
+  ...(l.charged_qty === null ? {} : { billed_qty: l.charged_qty }), // ⚠️ 15 v0.3 O-27
   supplier: supplierShown(l.supplier),
 });
-
-type Line = OwnerDeliveryLine & { supplier_id: string | null };
 
 async function readAll(db: Database.Database, config: BranchConfig, items: readonly { stock_item_id: string; stock_unit: Unit }[]): Promise<OwnerDeliveries> {
   const lines = db.prepare(LINES);

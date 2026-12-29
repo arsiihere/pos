@@ -12,6 +12,8 @@ export const DeliveryLineWire = z.object({
   business_date: z.string(),
   amount_minor: Decimal,
   qty_stock_units: Decimal,
+  /** ⚠️ 15 v0.3 O-27: what the amount was asked for, when bad goods were charged too */
+  billed_qty: Decimal.optional(),
   supplier: z.string().nullable(),
 });
 export type DeliveryLineWire = z.infer<typeof DeliveryLineWire>;

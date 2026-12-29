@@ -13,13 +13,15 @@
 // projection runs) on the fold state read above, read through `todaysCostFromRow` (G-6 kind, G-10 unit, at read
 // time) — no read after the append.
 import { DomainError, foldItemCost, initialFoldState, qtyStockUnits, stepItemCost, type ItemFoldState, type ItemStep } from '@pos/domain';
-import { draftOf, GoodsReceived, ReceiveGoodsPayload, type GoodsReceivedPayload, type ReceiveGoodsResult, type TodaysCostWire } from '@pos/events';
+import { draftOf, GoodsReceived, ReceiveGoodsPayload, type GoodsRefused, type GoodsReceivedPayload, type ReceiveGoodsResult, type TodaysCostWire } from '@pos/events';
 import type Database from 'better-sqlite3';
 import type { FastifyInstance } from 'fastify';
 import { defineCommand, type CommandCtx } from '../../commands/registry.js';
 import { commandRegistry } from '../../commands/route.js';
 import { branchConfig } from '../../sync/branch-config-holder.js';
 import { countedPlaces, guardBill, guardLargePrice, lastDeliveries } from '../bills.js';
+import { chargedQty } from '../../purchase/charged.js';
+import { goodsFields, guardRefused, ordersOfNew } from '../../purchase/receiving.js';
 import { settleNew, supplierOfNew, wholeAmount } from '../../suppliers/receiving.js';
 import { guardLargeQuantity, todaysCostFromRow, toTodaysCostWire, type CostAt, type ItemCostRow } from '../cost.js';
 import { costHistories, itemSteps, moveStep } from '../item-steps.js';
@@ -115,6 +117,14 @@ export function lineQty(
   };
 }
 
+/** ⚠️ 15 v0.3 O-26: the bad goods in stock units, checked as a line is (S2, S3). */
+export function refusedGoods(inv: InventoryContext, rows: NonNullable<ReceiveGoodsPayload['refused']>, path: string): GoodsRefused[] {
+  return rows.map(({ charged, ...r }, i) => {
+    const { tracked } = checkLineItem(inv, r.stock_item_id, 'raw');
+    return { stock_item_id: r.stock_item_id, stock_unit: tracked.stock_unit, ...lineQty(inv, tracked, r, { prefix: `${path}.${i}.`, weigh: true }), charged };
+  });
+}
+
 /** The branch and moment of a menu-cost lookup (08a I7): the command's branch and clock. */
 export function costAt(ctx: CommandCtx): CostAt {
   return { branch_id: ctx.branch.branchId, now_ms: ctx.clock.branchNow() };
@@ -190,12 +200,16 @@ export function registerReceiveGoods(app: FastifyInstance): void {
         });
         // ⚠️ 08 v1.4.8 E5-4, E5-3: the rates, then the bill
         const at = costAt(ctx);
+        const refused = refusedGoods(inv, payload.refused ?? [], 'refused'); // ⚠️ 15 v0.3 O-26
+        const goods = payload.lines.map((l, i) => ({ stock_item_id: l.stock_item_id, stock_unit: tracked[i]!.stock_unit, qty: qtys[i]!.qty_stock_units }));
+        guardRefused(refused, goods);
         const amounts = payload.lines.map((l) => (l.price_total_minor === undefined ? null : BigInt(l.price_total_minor)));
         const priced = payload.lines.map((l, i) => ({ ...l, line_no: i + 1, stock_unit: tracked[i]!.stock_unit, qty_stock_units: qtys[i]!.qty_stock_units, amount: amounts[i]! }));
-        guardLargePrice(inv, priced, lastDeliveries(ctx.tx.db, ids), at);
+        guardLargePrice(inv, priced.map((l) => ({ ...l, qty_stock_units: chargedQty(l, refused) })), lastDeliveries(ctx.tx.db, ids), at); // O-27
         const bill_total = payload.bill_total_minor === undefined ? null : BigInt(payload.bill_total_minor);
         guardBill({ bill_total, rounded: payload.rounded === true, amounts }, payload.confirm_bill_difference);
-        const supplier = supplierOfNew(ctx, payload, { date: day.business_date, amount_minor: wholeAmount(amounts, bill_total) }); // ⚠️ 14 v0.3 P-19
+        const orders = ordersOfNew(ctx, payload, goods); // ⚠️ 15 v0.3 O-18 – O-24
+        const supplier = supplierOfNew(ctx, payload, { date: day.business_date, amount_minor: wholeAmount(amounts, bill_total), ordered: orders.fills !== null }); // ⚠️ 14 v0.3 P-19
         const grn_id = ctx.ids.next();
         const event: GoodsReceivedPayload = {
           grn_id,
@@ -218,7 +232,9 @@ export function registerReceiveGoods(app: FastifyInstance): void {
             ...(amounts[i] === null ? {} : { price_total_minor: amounts[i]!.toString() }),
             ...(l.confirm_large === undefined ? {} : { confirm_large: l.confirm_large }),
             ...(l.confirm_large_price === undefined ? {} : { confirm_large_price: l.confirm_large_price }),
+            ...(orders.fills === null ? {} : { fills: orders.fills[i]! }),
           })),
+          ...goodsFields(orders, refused),
         };
         // E5-12: in the past of the item, so its whole fold is read, as the projection's recompute does
         const histories = places === null ? null : costHistories(ctx.tx.db);
@@ -239,9 +255,9 @@ export function registerReceiveGoods(app: FastifyInstance): void {
           })),
         };
         const received = draftOf(GoodsReceived, { stream_type: 'inventory', stream_id: `grn:${grn_id}`, payload: event, ...moveEnvelope(ctx) });
-        if (payload.supplier_id === undefined) return { events: [received], result };
+        if (payload.supplier_id === undefined) return { events: [received, ...orders.after], result };
         // appended here: the bill's id is this event's (minted at append)
-        const bill_id = ctx.tx.append([received])[0]!.event_id;
+        const bill_id = ctx.tx.append([received, ...orders.after])[0]!.event_id;
         return { events: [], result: { ...result, bill_id, seen_seq: settleNew(ctx, bill_id, payload.supplier_id, payload.settle, payload.note) } };
       },
     }),

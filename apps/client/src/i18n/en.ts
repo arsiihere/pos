@@ -851,6 +851,7 @@ export const en = {
   'inventory.weekly.another': 'Count another weekly item',
   'errors.PURCHASE_ORDER_NOT_FOUND': 'This order was not found.',
   'errors.PURCHASE_ORDER_CHANGED': 'Something new was written since. Look again before you send.',
+  'errors.PURCHASE_ORDER_OPEN': 'There is an open order for this. Say whether these goods are for it.',
   // ⚠️ Changed by 12 v1.3 §9 (Delivery)
   'errors.DELIVERY_DISABLED': 'Delivery orders are not on yet.',
   'errors.DELIVERY_AREA_INVALID': 'This area is not on the delivery list. Choose another area.',

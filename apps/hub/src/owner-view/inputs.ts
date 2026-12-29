@@ -13,6 +13,7 @@ import {
   type OwnerSessionBounds,
   type OwnerWasteRow,
   type ReportDocInput,
+  type OwnerPurchases,
 } from '@pos/domain';
 import type { BranchConfig } from '@pos/events';
 import type Database from 'better-sqlite3';
@@ -112,6 +113,10 @@ SELECT m.stock_item_id, m.qty_stock_units, m.unit_cost_micro, m.actor_id, json_e
  * order's type / token / car type (by bill_orders, else by its bill key: re-check F2); an order's type / token / car type and its seating's table; a seating's table. Never a
  * plate, a name, a phone or a key. Plus MIN(bill_payments.added_at) of the open X's payments to verify (§3.5).
  */
+/** ⚠️ 15 v0.3 O-37: `for_order` 2 = an order was picked, 1 = it was made afterwards, 0 = from before 8B: in neither number. */
+const PURCHASES = `SELECT COUNT(*) AS received, COALESCE(SUM(for_order = 1), 0) AS without_order
+  FROM inventory_receipts WHERE business_day_id = ? AND reversed = 0 AND for_order > 0`;
+
 const LABELS_SQL = `
 SELECT 'bill' AS k, b.bill_id AS id, b.order_type, s.primary_table_id AS table_id, o.token, o.car_type, NULL AS at
   FROM json_each(@bill_ids) j JOIN bills b ON b.bill_id = j.value
@@ -334,9 +339,10 @@ export async function readOwnerInputs(
     }
     // ⚠️ 08 v1.4.9 E6-3: only the newest session's document carries the deliveries
     const deliveries = session.end_seq === null ? await o.deliveries?.(db, config) : undefined;
+    const purchases = db.prepare(PURCHASES).get(business_day_id) as OwnerPurchases;
     return {
       built_seq,
-      inputs: { branch_id: config.branch_id, utc_offset_ms: o.utc_offset_ms, session, report, names: namesOf(config, staff), invoices, items, ...(items_meta === undefined ? {} : { items_meta }), ...(deliveries === undefined ? {} : { deliveries }), audit, waste, labels, live },
+      inputs: { branch_id: config.branch_id, utc_offset_ms: o.utc_offset_ms, session, report, names: namesOf(config, staff), invoices, items, ...(items_meta === undefined ? {} : { items_meta }), ...(deliveries === undefined ? {} : { deliveries }), purchases, audit, waste, labels, live },
     };
   } finally {
     db.exec('COMMIT');

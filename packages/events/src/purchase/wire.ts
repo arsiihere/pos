@@ -169,9 +169,13 @@ export type ClosePurchaseOrderLinesPayload = z.infer<typeof ClosePurchaseOrderLi
 export const PrintPurchaseOrderPayload = z.object({ order_id: PurchaseOrderId, lang: z.enum(['en', 'ur']) }).strict();
 export type PrintPurchaseOrderPayload = z.infer<typeof PrintPurchaseOrderPayload>;
 
-/** `open` = on the way, waiting and late, all of them; `done` = by its day, the last 30 days unless a period is given */
+/** O-23: `PURCHASE_ORDER_OPEN`: open orders of that supplier with one of these items; nobody said which these goods are */
+export const PurchaseOpenDetails = z.object({ orders: z.array(z.object({ order_id: z.string(), order_no: z.number().int(), due_date: InventoryBusinessDate, last_seq: z.number().int() })) });
+export type PurchaseOpenDetails = z.infer<typeof PurchaseOpenDetails>;
+
+/** `did_not_come` = late, or closed before all of it came (O-24); `receive` = what goods of today may be for (O-18). `open` = on the way, waiting and late, all of them; `done` = by its day, the last 30 days unless a period is given */
 export const PurchaseOrdersQuery = z
-  .object({ state: z.enum(['open', 'done']).default('open'), supplier_id: PurchaseSupplierId.optional(), from: PurchaseDate.optional(), to: PurchaseDate.optional() })
+  .object({ state: z.enum(['open', 'done', 'did_not_come', 'receive']).default('open'), supplier_id: PurchaseSupplierId.optional(), from: PurchaseDate.optional(), to: PurchaseDate.optional() })
   .strict();
 export type PurchaseOrdersQuery = z.infer<typeof PurchaseOrdersQuery>;
 export const PURCHASE_ORDERS_MAX = 200;
@@ -193,7 +197,7 @@ export const PurchaseOrderWire = z.object({
   due_date: InventoryBusinessDate,
   first_due_date: InventoryBusinessDate,
   version: z.number().int(),
-  state: z.enum(['waiting', 'sent', 'done']),
+  state: z.enum(['waiting', 'sent', 'part', 'done']),
   /** due before today and not finished */
   late: z.boolean(),
   sent_by: PurchaseSentBy,
@@ -204,7 +208,7 @@ export const PurchaseOrderWire = z.object({
   /** null = no line has a rate */
   total_minor: z.number().int().nullable(),
   without_rate: Qty,
-  lines: z.array(OrderLine.extend({ closed_reason: PurchaseCloseReason.nullable(), pack_qty: z.number().int().positive().nullable() })),
+  lines: z.array(OrderLine.extend({ /** O-21, O-24: what came of it; `rest` is 0 when the line is closed or at most 2 % is left */ arrived: Qty, rest: Qty, closed_reason: PurchaseCloseReason.nullable(), pack_qty: z.number().int().positive().nullable() })),
   last_seq: z.number().int(),
 });
 export type PurchaseOrderWire = z.infer<typeof PurchaseOrderWire>;
@@ -223,5 +227,16 @@ export const PurchaseOrderResponse = z.object({
   replaces_at: z.number().int().nullable(),
   /** this person may approve (O-10) */
   may_approve: z.boolean(),
+  /** what came for it, oldest first; `order_line_id` null = an item that was not ordered (O-21) */
+  deliveries: z.array(
+    z.object({
+      event_id: z.string(),
+      business_date: InventoryBusinessDate,
+      at: z.number().int(),
+      by_name: z.string().nullable(),
+      lines: z.array(z.object({ order_line_id: z.string().nullable(), stock_item_id: z.string(), stock_unit: Unit, qty: Qty, came: Qty, charged: Qty, price_total_minor: z.number().int().nullable() })),
+      refused: z.array(z.object({ stock_item_id: z.string(), stock_unit: Unit, qty: Qty, charged: z.boolean() })),
+    }),
+  ),
 });
 export type PurchaseOrderResponse = z.infer<typeof PurchaseOrderResponse>;
