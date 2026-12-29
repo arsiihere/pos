@@ -94,6 +94,17 @@ const PER_UNIT_SHORT: Record<Unit, MessageKey> = { piece: 'menu.per.piece', g: '
 // The summary aside starts open on a laptop and closed under 1200 px wide (CHANGES §2).
 const SUMMARY_OPEN_QUERY = '(min-width: 1200px)';
 
+// 02q P-3: for how many people a dish is, typed as "4" or "4-6"; empty = not said; undefined = not that
+const servesText = (s: MenuItem['serves']): string => (s == null ? '' : s.min === s.max ? String(s.min) : `${s.min}-${s.max}`);
+function servesOf(text: string): { min: number; max: number } | null | undefined {
+  if (text.trim() === '') return null;
+  const m = /^(\d{1,2})(?:\s*[-–]\s*(\d{1,2}))?$/.exec(text.trim());
+  if (m === null) return undefined;
+  const min = Number(m[1]);
+  const max = Number(m[2] ?? m[1]);
+  return min >= 1 && min <= max && max <= 20 ? { min, max } : undefined;
+}
+
 const active = (row: { archived_at: number | null }) => row.archived_at === null;
 
 function routeOf(item: MenuItem | null, branchId: string): RouteChoice {
@@ -345,6 +356,7 @@ export function ItemForm({
   );
   const [name, setName] = useState(item?.name ?? '');
   const [description, setDescription] = useState(item?.description ?? '');
+  const [serves, setServes] = useState(servesText(item?.serves)); // 02q P-3
   const [categoryId, setCategoryId] = useState(
     item?.category_id ?? prefill?.category_id ?? categories.find(active)?.category_id ?? '',
   );
@@ -626,6 +638,7 @@ export function ItemForm({
     const found: Problem[] = [];
     if (name.trim() === '' || name.trim().length > 60)
       found.push({ id: 'item-name', section: 'item.section.customers', text: t('item.need_name') });
+    if (servesOf(serves) === undefined) found.push({ id: 'item-serves', section: 'item.section.customers', text: t('item.need_serves') });
     if (!priceValue.ok) found.push({ id: 'item-price', section: 'item.section.price', text: t('item.need_price') });
     if (noCookWhy === null && (cookMs === null || cookMs < 60_000 || cookMs > MAX_COOK_MS))
       found.push({ id: 'item-cook_minutes', section: 'item.section.kitchen', text: t('item.need_cook') });
@@ -680,6 +693,7 @@ export function ItemForm({
       tax_class_id: taxId === '' ? null : taxId,
       name: name.trim(),
       description: description.trim() === '' ? null : description.trim(),
+      serves: servesOf(serves) ?? null,
       price_minor: priceValue.value,
       serve_mode: serveMode,
       prep_buffer_ms: prepMs,
@@ -706,7 +720,7 @@ export function ItemForm({
   function patchOf(current: MenuItem, next: Omit<CreateMenuItemBody, 'routes'>): Record<string, unknown> {
     const patch: Record<string, unknown> = {};
     for (const [field, value] of Object.entries(next)) {
-      if (JSON.stringify(value) !== JSON.stringify(current[field as keyof MenuItem])) patch[field] = value;
+      if (JSON.stringify(value) !== JSON.stringify(current[field as keyof MenuItem] ?? null)) patch[field] = value;
     }
     // §6.5 edge: the size group and the size name go together (one null alone → 400).
     if ('variant_group_id' in patch || 'variant_name' in patch) {
@@ -1479,6 +1493,7 @@ export function ItemForm({
                 error={problemFor('item-category_id')}
               />
               <TextField name="description" label={t('owner.item.description')} value={description} onChange={setDescription} />
+              <TextField name="serves" label={t('owner.item.serves')} help={t('owner.item.serves_help')} value={serves} onChange={setServes} error={problemFor('item-serves')} />
             </div>
           </section>
 

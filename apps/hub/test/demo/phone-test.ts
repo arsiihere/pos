@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process';
 import { createSocket } from 'node:dgram';
-import { writeFileSync } from 'node:fs';
+import { cpSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { SnapshotTableQrSchema, type BranchConfig, type EventDraft } from '@pos/events';
@@ -46,7 +46,7 @@ const menu: BranchConfig = {
     dish('DEMO_5', 'Doodh patti', 180, 'DEMO_DRINKS', 2),
     dish('DEMO_6', 'Fresh lime', 220, 'DEMO_DRINKS', 3),
   ],
-  table_qr: SnapshotTableQrSchema.parse({ enabled: true, shortcuts: [{ shortcut_id: 'water', kind: 'call', name_en: 'Water', name_ur: 'پانی', icon: 'water' }, { shortcut_id: 'clean', kind: 'call', name_en: 'Clean the table', name_ur: 'میز صاف کریں', icon: 'clean' }] }),
+  table_qr: SnapshotTableQrSchema.parse({ enabled: true, note_chips: [{ chip_id: 'mild', en: 'Less spicy', ur: 'کم مرچ', allergy: false }, { chip_id: 'nuts', en: 'No nuts', ur: 'میوہ نہیں', allergy: true }], shortcuts: [{ shortcut_id: 'water', kind: 'call', name_en: 'Water', name_ur: 'پانی', icon: 'water' }, { shortcut_id: 'clean', kind: 'call', name_en: 'Clean the table', name_ur: 'میز صاف کریں', icon: 'clean' }] }),
 };
 
 const hub = await createTestHub();
@@ -64,6 +64,8 @@ const mono = (): number => Number(process.hrtime.bigint() / 1_000_000n);
 const from = { hub: hub.clock.branchNow(), real: mono() };
 setInterval(() => hub.clock.set(from.hub + mono() - from.real), 100);
 
+// PHOTOS=<folder with <item_id>.webp|jpg>: the menu with pictures (B-13)
+if (process.env.PHOTOS !== undefined) cpSync(process.env.PHOTOS, join(hub.deps.config.data_dir, 'media', 'items'), { recursive: true });
 hub.deps.ownIPv4 = [address];
 hub.deps.config.guest = { enabled: true, address, port: PORT };
 if ((await startGuestDoor(hub.app, hub.deps)) === null) {

@@ -1,6 +1,5 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
-import '../../../../../packages/ui-kit/tokens.css';
 import '../../../../../packages/ui-kit/components/guest.css';
 import { GuestApp } from './GuestApp';
 

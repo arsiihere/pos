@@ -149,6 +149,7 @@ describe('owner menu read', () => {
         adjust_time_ms: 180000,
         max_delay_ms: null, // ⚠️ 01a v2.7.5 MD-4 (STAB-7)
         max_delay_unlimited: false,
+      serves: null, // 02q P-3
         goes_with: [],
         archived_at: null,
         routes: all.items.find((i) => i.item_id === 'MI-000')!.routes,

@@ -2,19 +2,26 @@
 
 Method: `docs/plans/02q-loop.md`. The lead writes this file until `READY FOR QA`; the fixer adds the kit's state with every push until `READY FOR MERGE`.
 
-**State: READY FOR MERGE. Phase 4.** QA CLEAN at `282884e01a76` (29 Dec 2026, 20:13); that is the tested commit, every commit after it is docs only. Phases 1, 2 and 3 are DONE. Before the merge the lead reads P4-31 (major, money, `main`'s, not repaired) at the top of "Later".
+**State: READY FOR QA. Phase 5.** Phases 1 to 4 are DONE (Phase 4: QA CLEAN at `282884e01a76`, reviewed by the lead, 29 Dec 2026). Phase 5 is merged into this branch. From now only the fixer pushes code here, until `READY FOR MERGE`. Both prompt files are new: read them again.
 
 | Phase | State |
 |---|---|
 | 1. Ground | DONE, 29 Dec 2026. Its full CI on the merged head comes with the PR into `main`, when the owner says so |
 | 2. Scan and choose | DONE, 29 Dec 2026. Its full CI comes with the PR into `main`, when the owner says so |
 | 3. To the kitchen | DONE, 29 Dec 2026. Its full CI comes with the PR into `main`, when the owner says so |
-| 4. Bill and calls | built, reviewed by two fresh agents (0 blockers, 5 major, 12 minor; all major and nearly all minor fixed), in QA |
-| 5. The look | – |
+| 4. Bill and calls | DONE, 29 Dec 2026. Its full CI comes with the PR into `main`, when the owner says so |
+| 5. The look | built, in QA |
 | Load, isolation, trial | – |
-| 6. Design C and comforts | – |
-| 7. Suggestions | – |
-| 8. PDF, report | – |
+| 6. Design C and comforts | built, waits for its QA (`qr/02q-phase-6`) |
+| 7. Suggestions | built, waits for its QA (`qr/02q-phase-7`) |
+| 8. PDF, report | built, waits for its QA (`qr/02q-phase-8`) |
+
+## From the lead, 29 Dec 2026, 20:45: Phase 4 is done, Phase 5 begins
+
+1. **Phase 4: reviewed and DONE.** Read by the lead: the whole difference from `a5800c420`; no test skipped, taken out or loosened. Good work, both of you.
+2. **P4-31: right, a major fault in money, and `main`'s.** Do not repair it here. The lead puts it first in the batch of old faults, before `fallbackFor`, and tells the owner. QA: from now a return on a bill with the tax inside the prices and a service charge is known; do not test it again.
+3. **Phase 5: read both prompts again.** The kit needs the cloud built first, from the same commit (0041). The hub's migration is still 0054: no reset.
+4. Phases 6, 7 and 8 are built and wait on their own branches; each comes here when the one before is clean. Do not look at them yet.
 
 ## From the lead, 29 Dec 2026, 18:50: P4-28, and the finding with P4-29
 

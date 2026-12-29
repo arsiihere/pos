@@ -1,0 +1,22 @@
+/* 02q R12-3: A6 cards, four on a sheet of A4 without margins. Black on white: it must read on any printer. */
+@page { size: A4 portrait; margin: 0; }
+.tc-tools { display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-end; }
+.tc-sheet { display: flex; flex-wrap: wrap; gap: 24px; padding: 16px; }
+.tc-under { display: flex; flex-wrap: wrap; gap: 8px; max-width: 105mm; margin-block-start: 8px; }
+.tc-card { box-sizing: border-box; width: 105mm; height: 148mm; padding: 9mm 7mm 7mm; display: flex; flex-direction: column; align-items: center; justify-content: space-between; background: #fff; color: #000; text-align: center; font-family: 'Figtree', sans-serif; }
+.tc-card h3 { margin: 0; max-width: 100%; font: 800 17mm/1.05 'Bricolage Grotesque', sans-serif; overflow-wrap: anywhere; }
+.tc-steps { display: grid; grid-template-columns: 1fr 1fr; gap: 5mm; width: 100%; }
+.tc-steps--one { grid-template-columns: 60mm; justify-content: center; }
+.tc-steps p { margin: 0; font-weight: 700; font-size: 3.8mm; line-height: 1.3; }
+.tc-card [lang='ur'] { font-family: 'Noto Nastaliq Urdu', serif; line-height: 2.1; font-weight: 400; }
+.tc-steps p[lang='ur'] { font-size: 4mm; }
+.tc-steps svg { display: block; width: 100%; background: #fff; }
+.tc-steps small { font: 500 2.4mm/1.4 'Geist Mono', monospace; display: block; overflow-wrap: anywhere; }
+.tc-card footer { display: flex; flex-direction: column; gap: 1mm; font-size: 3.6mm; border-block-start: .5mm solid #000; padding-block-start: 2mm; width: 100%; }
+@media screen { .tc-card { border: 1px solid #0003; } .tc-slot { max-width: 100%; } }
+@media print {
+  .tc-noprint { display: none !important; }
+  html, body, .tc-page { background: #fff; padding: 0; margin: 0; min-height: 0; display: block; height: auto; overflow: visible; }
+  .tc-sheet { display: grid; grid-template-columns: 105mm 105mm; gap: 0; padding: 0; }
+  .tc-slot { break-inside: avoid; width: 105mm; height: 148mm; outline: .2mm dashed #999; outline-offset: -.1mm; }
+}

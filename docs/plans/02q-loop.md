@@ -13,10 +13,10 @@ One phase at a time. The next starts only when the current one is DONE. Every ph
 | 3 | **To the kitchen.** Popup, 5 s undo, one order; tablet tile, clash question, kitchen "QR" mark, status; joined, moved, paid, cleaned tables | 7, 9, 10, 19, 21, 22 | Every row of the spec's §3.2 and §3.4 tables, by hand, with the tablet and the kitchen screen beside |
 | 4 | **Bill and calls.** Bill on the phone, "Ask for the bill", call, pause a table, new card code, desk lines, limits | 13, 13a, 13b | Money to the rupee against the cashier's screen; another party's bill never |
 | 5 | **The look.** Design A in both languages, prices, the owner's settings, table cards, photos put in by hand | 14, 16, 18 (A), 20, 23 | Each approved picture beside the screen, at phone sizes |
-| **Stop** | **Load proof (13c), isolation (24), then the owner's trial on one floor** | 13c, 24 | – |
 | 6 | Design C, item time, photo upload, order shortcuts, Urdu notes as a picture | 15, 17a, 18 (C), rest of 12, 22 | As 5 |
 | 7 | Suggestions, today's special and video, most ordered, after the meal, sums by name | 25 – 28 | As 5 |
 | 8 | PDF, the owner's report | 29, 30 | Sums against the bill and the day report |
+| **Then** | **Load proof (13c; earlier if the pilot PC is free), isolation (24), then the owner's trial on one floor** (owner, 29 Dec 2026: all phases first) | 13c, 24 | – |
 
 Task 1 (spec bumps of other modules) is done row by row, in the phase that first needs the row. Task 4 (a real Android and iPhone) is done by the owner at the end of Phase 2: ten minutes, both phones on one Wi-Fi with a laptop.
 

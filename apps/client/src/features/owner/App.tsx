@@ -17,6 +17,7 @@ import { FloorsView } from './floors/FloorsView';
 import { GuardProvider, useLeave } from './guard';
 import { LoginView } from './login/LoginView';
 import { MealPeopleView } from './meal-people/MealPeopleView';
+import { TableQrView } from './table-qr/TableQrView';
 import { DeliveryView } from './delivery/DeliveryView';
 import { MenuView } from './menu/MenuView';
 import { Shell } from './Shell';
@@ -169,7 +170,7 @@ function Routes({
       </Shell>
     );
   }
-  const ownerNeedsBranch = owner?.name === 'teams' || owner?.name === 'stock_counting' || owner?.name === 'billing' || owner?.name === 'delivery' || owner?.name === 'delivery_prices' || owner?.name === 'suppliers' || owner?.name === 'suppliers_lowered' || owner?.name === 'supplier';
+  const ownerNeedsBranch = owner?.name === 'teams' || owner?.name === 'stock_counting' || owner?.name === 'billing' || owner?.name === 'delivery' || owner?.name === 'table_qr' || owner?.name === 'delivery_prices' || owner?.name === 'suppliers' || owner?.name === 'suppliers_lowered' || owner?.name === 'supplier';
   const needsBranch = route === '/floors' || route === '/stations' || route === '/points' || ownerNeedsBranch;
   if (owner !== null && (!ownerNeedsBranch || branchId !== null)) {
     return (
@@ -197,6 +198,7 @@ function Routes({
         {owner.name === 'delivery' && branchId !== null && (
           <DeliveryView key={branchId} api={api} branchId={branchId} branchIds={allowed} onBranch={chooseBranch} />
         )}
+        {owner.name === 'table_qr' && branchId !== null && <TableQrView key={branchId} api={api} branchId={branchId} branchIds={allowed} onBranch={chooseBranch} />}
         {/* ⚠️ 08 v1.4.9 §8.8: the deliveries' rates against the owner's prices, of the picked branch */}
         {owner.name === 'delivery_prices' && branchId !== null && (
           <DeliveryPrices key={branchId} api={api} branchId={branchId} branchIds={allowed} onBranch={chooseBranch} />

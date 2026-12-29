@@ -12,7 +12,7 @@ REMOTE_CHECKOUT=/opt/pos-hub
 # failed copy ships nothing.
 # 13 v1.1 row H-2 (00 HPA): + admin-customers (/admin/customers/backfill/)
 # 02q §6.1: + guest (/q on the guest door)
-BUILDS=(admin-stock staff kds admin-kitchen-screens admin-printers admin-fiscal admin-food-cost admin-customers guest)
+BUILDS=(admin-stock staff kds admin-kitchen-screens admin-printers admin-fiscal admin-food-cost admin-customers admin-table-cards guest)
 
 fail() {
   echo "ship-client: $1" >&2

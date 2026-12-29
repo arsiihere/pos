@@ -336,6 +336,8 @@ const BranchConfigSnapshotSchemaV4Base = BranchConfigSnapshotSchemaV3Shape.exten
       // 01a v2.7.5 §4.3 MD-5 (STAB-7): optional, no version bump (R29); absent → null / false (itemMaxDelay).
       max_delay_ms: int.nullable().optional(),
       max_delay_unlimited: z.boolean().optional(),
+      // 02q P-3: only on a dish whose owner said for how many people it is
+      serves: z.object({ min: int, max: int }).nullable().optional(),
     }),
   ),
   engine_settings: v3Shape.engine_settings.extend({

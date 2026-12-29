@@ -1,3 +1,4 @@
+import { join } from 'node:path';
 import { DomainError, GUEST_ACTOR_ID } from '@pos/domain';
 import { openDayStartMs, type EngineState } from '@pos/engine';
 import { tableQrOf, type BranchConfig, type GuestsNow, type GuestBillAskedPayload, type PosEvent, type SnapshotTableQr } from '@pos/events';
@@ -17,6 +18,7 @@ import { checkFull, priceLine, type CartLine, type LineContext } from './cart-li
 import { guestMenu, unavailableNow, type GuestMenu, type Why } from './menu.js';
 import { shownName } from './names.js';
 import { PendingSends, type Notice, type SendAnswer } from './pending.js';
+import { GuestPhotos } from './photos.js';
 import { quoteCart, type Quote } from './quote.js';
 import { roundsOf, type GuestRoundView } from './rounds.js';
 import { agreedOf, guestCtx, REFUSED_BY_STATE, sentBefore, submitGuestRound, type SubmitDeps } from './submit.js';
@@ -123,6 +125,8 @@ type ServiceDeps = Pick<HubDeps, 'db' | 'writer' | 'clock' | 'ids' | 'secrets' |
 export class GuestService {
   readonly carts: GuestCarts;
   readonly sends: PendingSends;
+  readonly photos: GuestPhotos;
+  private photosAt = 0;
   private readonly live = new Map<string, Live>();
   /** ended visits whose carts leave the memory at the next flush */
   private readonly over = new Set<string>();
@@ -147,6 +151,7 @@ export class GuestService {
     private readonly directory: SubmitDeps['directory'],
   ) {
     this.carts = new GuestCarts(deps.db);
+    this.photos = new GuestPhotos(join(deps.config.data_dir, 'media', 'items'), log);
     this.sends = new PendingSends({
       clock: deps.clock,
       carts: this.carts,
@@ -168,6 +173,7 @@ export class GuestService {
 
   start(): void {
     if (this.timers.length > 0) return;
+    void this.scanPhotos();
     this.timers.push(
       setInterval(() => {
         try {
@@ -286,6 +292,10 @@ export class GuestService {
   /** §6.1 (3): V-1. The table of a right code, for the limiter; undefined for a wrong one. */
   tableOfCode(code: string): string | undefined {
     return this.deps.db.prepare('SELECT table_id FROM table_qr_codes WHERE code = ?').pluck().get(code.toUpperCase()) as string | undefined;
+  }
+
+  nameOfTable(table_id: string): string {
+    return (branchConfig()?.floors ?? []).flatMap((f) => f.tables).find((t) => t.table_id === table_id)?.name ?? table_id;
   }
 
   /** Is this phone at this table already? Then its scan makes nobody new (R1-5). */
@@ -493,7 +503,7 @@ export class GuestService {
     // tax rules go by the business day; without one, by today
     const date = this.state.business_day?.business_date ?? localDate(this.deps.clock);
     if (this.menuCache === null || this.menuCache.config !== config || this.menuCache.date !== date) {
-      this.menuCache = { config, date, etag: `"${currentConfigEntry()?.snapshotHash.slice(0, 32) ?? 'none'}-${date}"`, menu: guestMenu(config, date) };
+      this.menuCache = { config, date, etag: `"${currentConfigEntry()?.snapshotHash.slice(0, 32) ?? 'none'}-${date}-${this.photos.version}"`, menu: guestMenu(config, date, (id) => this.photos.of(id)) };
     }
     return { etag: this.menuCache.etag, menu: this.menuCache.menu };
   }
@@ -838,7 +848,7 @@ export class GuestService {
 
   tick(): void {
     // one that fails must not stop the others: without the ping every phone would drop
-    for (const step of [() => this.sends.tick(), () => this.flushCarts(), () => this.pushAvailability(), () => this.endIdle(), () => this.pushFloor()]) {
+    for (const step of [() => this.sends.tick(), () => this.flushCarts(), () => this.pushAvailability(), () => this.endIdle(), () => this.pushFloor(), () => void (this.now - this.photosAt >= MIN_MS && void this.scanPhotos())]) {
       try {
         step();
       } catch (err) {
@@ -874,6 +884,13 @@ export class GuestService {
     const version = (this.availability?.version ?? 0) + 1;
     this.availability = { version, json: JSON.stringify({ version, ...body }), map, day_open };
     return this.availability;
+  }
+  /** B-13: a photo put into the folder is on the phones within a minute */
+  async scanPhotos(): Promise<void> {
+    this.photosAt = this.now;
+    if (!(await this.photos.scan())) return;
+    this.menuCache = null;
+    this.stale = true;
   }
   private availabilityMinute = -1;
   private pushed = 0;

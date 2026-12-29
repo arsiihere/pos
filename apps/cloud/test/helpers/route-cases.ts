@@ -262,6 +262,8 @@ export const ROUTE_CASES: Record<string, (ids: BIds) => { url: string; payload?:
   // ⚠️ 12 v1.3 row A-1 (01a v2.21): the delivery config
   'GET /v1/admin/delivery/charge-item': () => ({ url: '/v1/admin/delivery/charge-item' }),
   'PUT /v1/admin/delivery/charge-item': (ids) => ({ url: '/v1/admin/delivery/charge-item', payload: { name: 'Delivery charge', tax_class_id: ids.taxClassId } }),
+  'GET /v1/admin/branches/:branch_id/table-qr': (ids) => ({ url: `/v1/admin/branches/${ids.branchId}/table-qr` }),
+  'PUT /v1/admin/branches/:branch_id/table-qr': (ids) => ({ url: `/v1/admin/branches/${ids.branchId}/table-qr`, payload: { enabled: true, expected_version: 'v' } }),
   'GET /v1/admin/branches/:branch_id/delivery-settings': (ids) => ({ url: `/v1/admin/branches/${ids.branchId}/delivery-settings` }),
   'PUT /v1/admin/branches/:branch_id/delivery-settings': (ids) => ({
     url: `/v1/admin/branches/${ids.branchId}/delivery-settings`,

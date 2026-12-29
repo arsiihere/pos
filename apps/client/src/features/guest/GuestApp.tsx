@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { GuestError, guestApi, wordOf, type Availability, type CartOp, type Ended, type JoinInput, type Menu, type Quote, type View, type ViewLine, type Why } from './api';
 import { Going, money, Outcome, SendPart, type Serve } from './Order';
-import { OldBills, OurTable } from './OurTable';
+import { colourOf, MenuList, photoUrl } from './Menu';
+import { Calls, OldBills, OurTable } from './OurTable';
 import { store } from './store';
 import { openStream } from './stream';
 import { hasKey, translator, type Key, type Lang, type T } from './text';
@@ -27,6 +28,9 @@ const ENDED: Record<string, Key> = { timeout: 'ended_timeout', day_closed: 'ende
 const endedWord = (e: Ended): Key => (e.notice != null ? (e.notice.reason === 'bill_paid' ? 'not_sent_bill_paid' : 'ended_not_sent') : e.bill_until === null || e.reason === 'merged' ? ENDED[e.reason ?? ''] : undefined) ?? 'ended';
 /** V-3: the code is used once; a reload or "back" must never join again */
 const codeOf = (path: string): string | null => /^\/q\/([^/]+)$/.exec(path)?.[1] ?? null;
+
+/** B-13: what the hub wrote into the page it served for this card; undefined = nothing, ask */
+const said = (name: 'qr-table' | 'qr-photo'): string | undefined => document.querySelector<HTMLMetaElement>(`meta[name="${name}"]`)?.content;
 
 export function GuestApp() {
   const [lang, setLang] = useState<Lang>(store.lang);
@@ -75,6 +79,10 @@ export function GuestApp() {
     const token = store.token();
     if (code !== null) {
       // a phone the restaurant's page knows is not asked its name again
+      if (said('qr-table') === '') {
+        window.history.replaceState(null, '', '/q');
+        return over('QR_CODE_INVALID');
+      }
       if (token === null) setScreen({ at: 'hello', code });
       else await join({ code, token, ...(store.name() === '' ? {} : { name: store.name() }) });
       return;
@@ -182,28 +190,40 @@ async function keepBill(token: string, table: string): Promise<void> {
 function Hello({ t, busy, onOpen }: { t: T; busy: boolean; onOpen: (name: string, party_size: number | null) => void }) {
   const [name, setName] = useState(store.name);
   const [size, setSize] = useState<number | null>(null);
+  const [many, setMany] = useState(false);
+  const table = said('qr-table') ?? '';
+  const photo = said('qr-photo') ?? '';
   return (
     <form
-      className="gq__main"
+      className="gq__hello"
       onSubmit={(e) => {
         e.preventDefault();
         onOpen(name.trim(), size);
       }}
     >
-      <label className="gq__field">
-        {t('your_name')}
-        <input value={name} maxLength={20} autoComplete="given-name" enterKeyHint="go" onChange={(e) => setName(e.target.value)} />
-      </label>
-      <div className="gq__field" role="group" aria-label={t('how_many')}>
-        {t('how_many')}
-        <div className="gq__sizes">
-          {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 15].map((n) => (
-            <button key={n} type="button" aria-pressed={size === n} onClick={() => setSize(size === n ? null : n)}>{n}</button>
-          ))}
-        </div>
+      <div className={photo === '' ? 'gq__welcome' : 'gq__welcome gq__welcome--photo'}>
+        {photo !== '' && <img src={photoUrl(photo)} alt="" />}
+        {table !== '' && <p className="gq__where">{t('table', { name: table })}</p>}
+        <h2>{t('hello')}</h2>
+        <p>{t('hello_sub')}</p>
       </div>
-      <p className="gq__soft">{t('skip_both')}</p>
-      <button type="submit" className="gq__go" disabled={busy}>{t('open_menu')}</button>
+      <div className="gq__main">
+        <label className="gq__field">
+          {t('your_name')}
+          <input value={name} maxLength={20} autoComplete="given-name" enterKeyHint="go" onChange={(e) => setName(e.target.value)} />
+        </label>
+        <div className="gq__field" role="group" aria-label={t('how_many')}>
+          {t('how_many')}
+          <div className="gq__sizes">
+            {(many ? [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 15] : [1, 2, 3, 4, 5]).map((n) => (
+              <button key={n} type="button" aria-pressed={size === n} onClick={() => setSize(size === n ? null : n)}>{n}</button>
+            ))}
+            {!many && <button type="button" onClick={() => setMany(true)}><bdi dir="ltr">6+</bdi></button>}
+          </div>
+        </div>
+        <p className="gq__soft">{t('skip_both')}</p>
+      </div>
+      <button type="submit" className="gq__go gq__go--foot" disabled={busy}>{t('open_menu')}</button>
     </form>
   );
 }
@@ -296,16 +316,18 @@ function Table({ t, lang, token, view, setView, over }: TableProps) {
     };
   }, [here]);
 
-  const tap = async (op: CartOp): Promise<void> => {
+  const tap = async (op: CartOp): Promise<boolean> => {
     setWaiting((n) => n + 1);
     try {
       const cart = await guestApi.cart(token, op);
       setProblem(null);
       // a view that came by the stream meanwhile may be newer than this answer
       setView((v) => (v === null || cart.version < v.version ? v : { ...v, version: cart.version, cart: { lines: cart.lines } }));
+      return true;
     } catch (err) {
       // the other phone removed that line a moment ago: its view is on the way
       if (!(err instanceof GuestError) || err.code !== 'QR_LINE_GONE') setProblem(wordOf(err));
+      return false;
     } finally {
       setWaiting((n) => n - 1);
     }
@@ -337,10 +359,15 @@ function Table({ t, lang, token, view, setView, over }: TableProps) {
         {at === 'ours' ? (
           menu === null ? <p role="status">{t('loading')}</p> : <OurTable t={t} lang={lang} token={token} view={view} menu={menu} live={live} />
         ) : at === 'menu' ? (
-          menu === null ? <p role="status">{t('loading')}</p> : <MenuList t={t} menu={menu} why={why} can={canChoose} look={noCart} tap={tap} />
+          menu === null ? <p role="status">{t('loading')}</p> : (
+            <>
+              <Calls t={t} lang={lang} token={token} view={view} menu={menu} live={live} compact />
+              <MenuList t={t} lang={lang} view={view} menu={menu} why={why} can={canChoose} look={noCart} problem={problem} tap={tap} />
+            </>
+          )
         ) : (
           <>
-            <Cart t={t} view={view} menu={menu} quote={quote} can={canChoose} busy={waiting > 0} tap={tap} />
+            <Cart t={t} lang={lang} view={view} menu={menu} quote={quote} can={canChoose} busy={waiting > 0} tap={tap} />
             {menu !== null && <SendPart chosen={serve?.order === order ? serve.as : null} setServe={(as) => setServe({ order, as })} onQuote={setQuote} t={t} token={token} view={view} menu={menu} live={live && waiting === 0} day_open={availability?.day_open !== false} stock={JSON.stringify(availability?.unavailable ?? [])} />}
           </>
         )}
@@ -367,78 +394,52 @@ function Table({ t, lang, token, view, setView, over }: TableProps) {
 
 const whyKey = (why: Why): Key => `why_${why}`;
 
-function MenuList({ t, menu, why, can, look, tap }: { t: T; menu: Menu; why: ReadonlyMap<string, Why>; can: boolean; /** only to look at: no + */ look: boolean; tap: (op: CartOp) => Promise<void> }) {
-  // PR-7: a paid extra is never chosen for the guest (QA P3-11)
-  const given = (g: Menu['option_groups'][number]) => g.options.filter((o) => o.is_default && o.price_minor === 0);
-  const mustChoose = new Set(menu.option_groups.filter((g) => g.min > given(g).length).map((g) => g.group_id));
-  const defaults = new Map(menu.option_groups.map((g) => [g.group_id, given(g).map((o) => ({ option_id: o.option_id, quantity: 1 }))]));
-  return (
-    <>
-      <p className="gq__soft">
-        {menu.prices.currency}
-        {menu.prices.tax_extra && ` · ${t('prices_tax')}`}
-        {menu.prices.service_charge_bp > 0 && ` · ${t('prices_service')}`}
-      </p>
-      {menu.categories.map((c) => (
-        <section key={c.category_id}>
-          <h2><bdi>{c.name}</bdi></h2>
-          <ul>
-            {[
-              ...menu.items.filter((i) => i.category_id === c.category_id).map((i) => ({ ...i, id: i.item_id, simple: !i.option_groups.some((g) => mustChoose.has(g)) })),
-              ...menu.deals.filter((d) => d.category_id === c.category_id).map((d) => ({ ...d, id: d.deal_id, size: null, weighed: false, option_groups: [], simple: false })),
-            ]
-              .sort((a, b) => a.order - b.order)
-              .map((x) => {
-                const off = why.get(x.id);
-                const name = x.size === null ? x.name : `${x.name} ${x.size}`;
-                const price = money(x.price_minor, menu.prices.exponent);
-                return (
-                  <li key={x.id} className={off === undefined ? 'gq__row' : 'gq__row gq__row--off'}>
-                    <div>
-                      <h3><bdi>{name}</bdi></h3>
-                      {x.description !== null && <p className="gq__soft"><bdi>{x.description}</bdi></p>}
-                      <p>{x.weighed ? t('per_kg', { price }) : price}</p>
-                      {off !== undefined && <p>{t(whyKey(off))}</p>}
-                      {off === undefined && !x.simple && <p className="gq__soft">{t('ask_staff')}</p>}
-                    </div>
-                    {off === undefined && x.simple && !look && (
-                      <div className="gq__count">
-                        <button
-                          type="button"
-                          aria-label={t('add', { name })}
-                          disabled={!can}
-                          onClick={() => void tap({ kind: 'add', item_id: x.id, options: x.option_groups.flatMap((g) => defaults.get(g) ?? []), deal_choices: [], chips: [], note: '', ...(x.weighed ? { wanted_g: 1000 } : {}) })}
-                        >
-                          +
-                        </button>
-                      </div>
-                    )}
-                  </li>
-                );
-              })}
-          </ul>
-        </section>
-      ))}
-    </>
-  );
-}
-
 const WEIGHTS = [500, 1000, 2000];
 
-function Cart({ t, view, menu, quote, can, busy, tap }: { t: T; view: View; menu: Menu | null; quote: Quote | null; can: boolean; busy: boolean; tap: (op: CartOp) => Promise<void> }) {
+const STILL_MS = 1500;
+/** A dish that goes keeps its place for a moment: the list never moves up under a finger that is on its way (QA, Phase 2). */
+function useStill(lines: readonly ViewLine[]): Array<{ line: ViewLine; over: boolean }> {
+  const [rows, setRows] = useState(() => lines.map((line) => ({ line, over: false })));
+  const [from, setFrom] = useState(lines);
+  if (from !== lines) {
+    setFrom(lines);
+    const now = new Map(lines.map((l) => [l.line_id, l]));
+    const kept = rows.map((r) => ({ line: now.get(r.line.line_id) ?? r.line, over: !now.has(r.line.line_id) }));
+    const known = new Set(rows.map((r) => r.line.line_id));
+    setRows([...kept, ...lines.filter((l) => !known.has(l.line_id)).map((line) => ({ line, over: false }))]);
+  }
+  const going = rows.filter((r) => r.over).map((r) => r.line.line_id).join();
+  useEffect(() => {
+    if (going === '') return;
+    const wait = setTimeout(() => setRows((all) => all.filter((r) => !r.over)), STILL_MS);
+    return () => clearTimeout(wait);
+  }, [going]);
+  return rows;
+}
+
+function Cart({ t, lang, view, menu, quote, can, busy, tap }: { t: T; lang: Lang; view: View; menu: Menu | null; quote: Quote | null; can: boolean; busy: boolean; tap: (op: CartOp) => Promise<boolean> }) {
+  const cards = useMemo(() => (menu === null ? null : colourOf(menu)), [menu]);
+  const rows = useStill(view.cart.lines);
   const short = new Map(quote?.lines.flatMap((l) => (l.blocked !== null && l.left !== null && l.left > 0 ? [[l.line_id, l.left] as const] : [])));
-  const line = (l: ViewLine) => (
-    <li key={l.line_id} className={l.blocked === null ? 'gq__row' : 'gq__row gq__row--off'}>
+  const line = (l: ViewLine, over: boolean) => {
+    const card = cards?.get(l.item_id ?? l.deal_id ?? '');
+    const words = menu?.settings.note_chips.filter((c) => l.chips.includes(c.chip_id)).map((c) => (lang === 'ur' ? c.ur : c.en)) ?? [];
+    const notes = [...words, ...(l.note === null ? [] : [l.note])].join(t('comma'));
+    return (
+    <li key={l.line_id} className={`gq__line gq-c${card?.colour ?? 7}${l.blocked === null && !over ? '' : ' gq__card--off'}`}>
+      {card?.photo != null && <img src={photoUrl(card.photo)} alt="" loading="lazy" />}
       <div>
         <h3><bdi>{l.name}</bdi></h3>
         {l.options.length > 0 && <p><bdi>{l.options.join(', ')}</bdi></p>}
-        <p className="gq__soft">
+        {notes !== '' && <p><i><bdi>{notes}</bdi></i></p>}
+        <p>
           {t('added_by', { name: l.added_by })}
           {l.last_change !== null && l.last_change.by !== l.added_by && ` · ${t('changed_by', { name: l.last_change.by })}`}
         </p>
         {l.price_minor !== null && menu !== null && <p>{money(l.price_minor, menu.prices.exponent)}</p>}
-        {l.blocked !== null ? <p>{t(whyKey(l.blocked))}</p> : short.has(l.line_id) && <p role="status"><b>{t('only_left', { n: short.get(l.line_id)! })}</b></p>}
+        {l.blocked !== null ? <p><b>{t(whyKey(l.blocked))}</b></p> : short.has(l.line_id) && <p role="status"><b>{t('only_left', { n: short.get(l.line_id)! })}</b></p>}
       </div>
+      {over ? <b role="status">{t('taken_off')}</b> : (
       <div className="gq__count">
         <button
           type="button"
@@ -465,11 +466,13 @@ function Cart({ t, view, menu, quote, can, busy, tap }: { t: T; view: View; menu
           +
         </button>
       </div>
+      )}
     </li>
-  );
+    );
+  };
   return (
     <>
-      <section>
+      <section className="gq__who">
         <h2>{t('at_table')}</h2>
         <ul>
           {view.members.map((m) => (
@@ -477,7 +480,7 @@ function Cart({ t, view, menu, quote, can, busy, tap }: { t: T; view: View; menu
           ))}
         </ul>
       </section>
-      {view.cart.lines.length === 0 ? <p>{t('empty')}</p> : <ul>{view.cart.lines.map(line)}</ul>}
+      {rows.length === 0 ? <p>{t('empty')}</p> : <ul className="gq__lines">{rows.map((r) => line(r.line, r.over))}</ul>}
     </>
   );
 }

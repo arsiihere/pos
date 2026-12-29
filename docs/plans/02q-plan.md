@@ -60,7 +60,20 @@ The prompts of the fixer and of QA for Phase 3 stand on this branch and begin to
 | 13b. | done: remove a phone, stop and allow a table ("Phones at this table"), "Wrong QR order", three audit actions, the 30-day clean-up (T-25, T-26). A new card code has its command since Phase 2; its button comes with the cards page (task 16) |
 | 20. Status on the phone | done on the hub and on the page (B-10). A browser look at every word with a real kitchen tap: QA's kit |
 
+### Phase 5, state (branch `qr/02q-phase-5`)
+
+| Task | State |
+|---|---|
+| 18. Menu, dish page, prices, template A | done: bands, small cards, sizes, options, deals, notes, photos by hand (B-13); seen in Chromium, English and Urdu, 390 and 320 px, with invented pictures. |
+| 14. Settings, `serves` | done: cloud 0041, `table-qr` routes, the snapshot key, owner app → Table QR (what works today; the rest of the document is kept as stored), “For how many people” on the item form, card, sizes and “each when n share” |
+| 16. Table cards, button for a new code | done: hub admin → Table cards (shown where `guest` is in the hub's config); printed to PDF and looked at, not yet on paper |
+| 23. Journey e2e | done: `02q-journey.spec.ts`: two phones (one in Urdu), tablet, kitchen screens, bill, Paid; the Wi-Fi cut during Send. In the lane's CI set (`tools/ci/e2e-shard.mjs`) |
+
+Both prompts for Phase 5 stand on this branch; they begin to count when the lead merges it into `qr/02q-table-ordering`, after Phase 4 is DONE. Not yet seen: the cards on paper, real phones, real photos.
+
 ## The first floor trial (D-48)
+
+⚠️ **Changed by the owner, 29 Dec 2026: "Nahi sary phases puray karky phr trial hoga".** The trial comes after all eight phases, not after Phase 5. What this section left for after the trial (15, 17a and template C, item time, `order` shortcuts, notes as a picture, slice B) is built before it. T-20a (load) and T-21 (isolation) still come before any guest scans; T-20a may run as soon as the pilot PC is free for an hour.
 
 The trial comes before slice A is complete: batches 1 – 4, then 14, 16, 17 – 20 with template A, 21, 22 (the "QR" mark and "ABOUT 1 KG"), 23 and 24. The 10 – 15 photos are put on the hub by hand. **After the trial:** 15 (photo upload), 17a and template C, item time, `order` shortcuts, notes as a picture (until then an Urdu note prints "SEE SCREEN", as today). T-20a and T-21 must pass before any guest scans.
 

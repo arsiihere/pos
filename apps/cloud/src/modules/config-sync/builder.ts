@@ -1,3 +1,4 @@
+import { selectSnapshotTableQr } from '../table-qr/service.js';
 import { selectSnapshotDelivery } from '../delivery-settings/service.js';
 import { selectSnapshotSuppliers } from '../suppliers/repository.js';
 import { BranchConfigSnapshotSchemaV4, InventorySnapshotSchema, SNAPSHOT_SCHEMA_VERSION, type InventorySnapshot } from '@pos/events';
@@ -211,6 +212,7 @@ export async function buildSnapshotBody(
       variant_group_id: string | null;
       sale_unit: string;
       requires_weighing: boolean;
+      serves?: { min: number; max: number } | null;
       station_id: string;
       stock_time_ms: number | null;
       stock_program_id: string | null;
@@ -221,13 +223,15 @@ export async function buildSnapshotBody(
             m.tax_class_id, m.serve_mode, m.prep_buffer_ms, m.cook_time_ms, m.stock_time_ms, m.out_of_stock_behaviour,
             m.sale_unit, m.requires_weighing, r.station_id, r.program_id, r.stock_program_id,
             m.weight_pct, m.max_early_ms, m.max_carry_ms, m.max_late_ms, m.adjust_time_ms, m.is_ready_item,
-            m.max_delay_ms, m.max_delay_unlimited -- 01a v2.7.5 MD-5 (STAB-7): always sent
+            m.max_delay_ms, m.max_delay_unlimited, -- 01a v2.7.5 MD-5 (STAB-7): always sent
+            m.serves -- 02q P-3
        FROM item_routes r
        JOIN menu_items m ON m.tenant_id = r.tenant_id AND m.item_id = r.item_id
       WHERE r.tenant_id = $1 AND r.branch_id = ANY($2) AND r.branch_id = $3 AND m.archived_at IS NULL
       ORDER BY m.sort_order, m.item_id`,
     [branchId],
   );
+  for (const item of items) if (item.serves === null) delete item.serves; // 02q P-3: absent = not said
   const windows = await scoped.query<WindowRow>(
     `SELECT w.item_id, w.category_id, w.start_ms, w.end_ms FROM availability_windows w
       WHERE w.tenant_id = $1
@@ -332,6 +336,8 @@ export async function buildSnapshotBody(
   const suppliers = await selectSnapshotSuppliers(level, branchId);
   // ⚠️ 12 v1.3 (01a row A-1): the delivery key, one statement (30); absent when the branch has no delivery config
   const delivery = await selectSnapshotDelivery(level, branchId);
+  // 02q §5.3: the table_qr key, one statement; absent while the owner has never saved it
+  const tableQr = await selectSnapshotTableQr(level, branchId, { items: new Set(items.map((i) => i.item_id)), categories: new Set(categories.map((c) => c.category_id)) });
 
   // §4.6: by toLowerCase() name, then id, in JavaScript string order (never the database collation).
   stockItems.sort((a, b) => compare(a.name.toLowerCase(), b.name.toLowerCase()) || compare(a.stock_item_id, b.stock_item_id));
@@ -578,6 +584,7 @@ export async function buildSnapshotBody(
     meal_people: mealPeople,
     suppliers,
     ...(delivery !== undefined ? { delivery } : {}),
+    ...(tableQr !== undefined ? { table_qr: tableQr } : {}),
   };
 }
 

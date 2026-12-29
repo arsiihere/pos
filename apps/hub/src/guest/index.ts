@@ -11,6 +11,7 @@ import { registerPhoneCommands } from './commands/phones.js';
 import { registerTableCodeCommands } from './commands/table-codes.js';
 import { buildGuestDoor } from './listener.js';
 import { registerGuestQueries } from './queries.js';
+import { registerTableCardsQuery } from './table-cards.js';
 import { GuestService } from './service.js';
 import { registerVisitFolds } from './visit-folds.js';
 
@@ -27,6 +28,7 @@ export function registerGuest(app: FastifyInstance, deps: HubDeps): void {
   const folds = registerVisitFolds(deps.writer, deps.db, (line) => app.log.error(line, 'guest visits: a fold failed'));
   const service = new GuestService(deps, folds, app.log, () => currentDirectory(app).forSession({ staff_id: GUEST_ACTOR_ID, device_id: GUEST_ACTOR_ID, kind: GUEST_ACTOR_ID }, deviceProfile));
   registerGuestQueries(app, service);
+  registerTableCardsQuery(app, deps.config.guest);
   service.onFloor((tables) => {
     const ws = wsHubFor(app);
     const staff = ws.connectedSessions().filter((c) => c.kind === 'staff').map((c) => c.sessionId);

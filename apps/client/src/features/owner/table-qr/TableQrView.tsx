@@ -1,0 +1,216 @@
+import type { TableQrDocument, TableQrWire } from '@pos/events';
+import { useEffect, useState, type ReactNode } from 'react';
+import type { CloudAdmin } from '../../../api/cloud-admin';
+import { usePhone } from '../../../app/phone';
+import { newUlid } from '../../../app/ulid';
+import { Banner } from '../../../components/Banner';
+import { BusyButton } from '../../../components/BusyButton';
+import { SavedChip, useFlash } from '../../../components/FlashChip';
+import { Icon } from '../../../components/Icon';
+import { Skeleton } from '../../../components/Skeleton';
+import { Switch } from '../../../components/Switch';
+import { t, typeClass, type MessageKey } from '../../../i18n';
+import { fill } from '../../../i18n/en';
+import { useCloudDown } from '../cloud';
+import { errorText } from '../form';
+import { useDirtyForm } from '../guard';
+import { BranchSelect, Page } from '../Shell';
+
+// 02q §5.3, §6.6: Restaurant → Table QR (#/table-qr), per branch: one form, saved whole. What a later phase brings
+// (design C, highlights, suggestions) is kept as it is stored and not shown.
+
+type Row = { id: string; en: string; ur: string; allergy: boolean };
+interface Draft extends Pick<TableQrDocument, 'enabled' | 'confirm_popup' | 'default_serve' | 'show_promise' | 'show_status' | 'show_bill'> {
+  timeout: string;
+  shortcuts: Row[];
+  chips: Row[];
+}
+const MAX = { shortcuts: 8, chips: 12 } as const;
+
+/** what a new branch starts from: seen here before it is saved */
+const usual = (): Pick<Draft, 'shortcuts' | 'chips'> => {
+  const row = (en: string, ur: string, allergy = false): Row => ({ id: newUlid(), en, ur, allergy });
+  return {
+    shortcuts: [row('Call the waiter', 'ویٹر کو بلائیں'), row('Water', 'پانی'), row('Tissues', 'ٹشو'), row('Clean the table', 'میز صاف کریں')],
+    chips: [row('Less spicy', 'کم مرچ'), row('Extra spicy', 'تیز مرچ'), row('Less oil', 'کم تیل'), row('Nut allergy', 'میوے سے الرجی', true)],
+  };
+};
+const draftOf = (d: TableQrWire): Draft => ({
+  enabled: d.enabled,
+  confirm_popup: d.confirm_popup,
+  default_serve: d.default_serve,
+  show_promise: d.show_promise,
+  show_status: d.show_status,
+  show_bill: d.show_bill,
+  timeout: String(d.choosing_timeout_min),
+  ...(d.saved
+    ? { shortcuts: d.shortcuts.map((s) => ({ id: s.shortcut_id, en: s.name_en, ur: s.name_ur, allergy: false })), chips: d.note_chips.map((c) => ({ id: c.chip_id, en: c.en, ur: c.ur, allergy: c.allergy })) }
+    : usual()),
+});
+/** the whole document, or the field that is wrong */
+function documentOf(stored: TableQrWire, d: Draft): { ok: true; value: TableQrDocument } | { ok: false; field: string } {
+  const minutes = Number(d.timeout.trim());
+  if (!Number.isInteger(minutes) || minutes < 5 || minutes > 60) return { ok: false, field: 'timeout' };
+  for (const list of ['shortcuts', 'chips'] as const) for (const r of d[list]) for (const l of ['en', 'ur'] as const) if (r[l].trim() === '' || r[l].trim().length > 40) return { ok: false, field: `${r.id}.${l}` };
+  const was = new Map(stored.shortcuts.map((s) => [s.shortcut_id, s]));
+  return {
+    ok: true,
+    value: {
+      enabled: d.enabled,
+      confirm_popup: d.confirm_popup,
+      default_serve: d.default_serve,
+      show_promise: d.show_promise,
+      show_status: d.show_status,
+      show_bill: d.show_bill,
+      template: stored.template,
+      show_item_time: stored.show_item_time,
+      after_meal_item_id: stored.after_meal_item_id,
+      best_seller_category_ids: stored.best_seller_category_ids,
+      repeat_category_ids: stored.repeat_category_ids,
+      highlights: stored.highlights,
+      choosing_timeout_min: minutes,
+      shortcuts: d.shortcuts.map((r) => ({ ...(was.get(r.id) ?? { shortcut_id: r.id, kind: 'call' as const, icon: '' }), name_en: r.en.trim(), name_ur: r.ur.trim() })),
+      note_chips: d.chips.map((r) => ({ chip_id: r.id, en: r.en.trim(), ur: r.ur.trim(), allergy: r.allergy })),
+    },
+  };
+}
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+
+export function TableQrView({ api, branchId, branchIds, onBranch }: { api: CloudAdmin; branchId: string; branchIds: readonly string[]; onBranch: (id: string) => void }) {
+  const [stored, setStored] = useState<{ wire: TableQrWire; draft: Draft } | null>(null);
+  const [draft, setDraft] = useState<Draft | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [bad, setBad] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const saved = useFlash();
+  const down = useCloudDown(api);
+  const phone = usePhone();
+
+  const take = (wire: TableQrWire) => {
+    const d = draftOf(wire);
+    setStored({ wire, draft: d });
+    setDraft(d);
+  };
+  useEffect(() => {
+    let live = true;
+    void api.getTableQr(branchId).then((r) => {
+      if (!live) return;
+      if (r.ok) take(r.data.table_qr);
+      else setLoadError(errorText(r.error) ?? t('errors.UNKNOWN'));
+    });
+    return () => {
+      live = false;
+    };
+  }, [api, branchId]);
+  const changed = stored !== null && !same(draft, stored.draft);
+  useDirtyForm(changed ? { name: t('table_qr.title'), fields: [t('table_qr.title').toLowerCase()] } : null);
+
+  const select = <BranchSelect branchIds={branchIds} value={branchId} onChange={onBranch} disabled={changed} />;
+  const shell = (body: ReactNode) => (
+    <Page api={api} title={t('table_qr.title')} after={phone ? undefined : select}>
+      {phone && <div className="pos-branchpick">{select}</div>}
+      {body}
+    </Page>
+  );
+  if (loadError !== null) return shell(<Banner tone="danger" text={loadError} />);
+  if (stored === null || draft === null) return shell(<Skeleton lines={6} />);
+  const set = (patch: Partial<Draft>) => setDraft({ ...draft, ...patch });
+
+  async function save() {
+    if (stored === null || draft === null || busy) return;
+    setBad(null);
+    setError(null);
+    const doc = documentOf(stored.wire, draft);
+    if (!doc.ok) {
+      setBad(doc.field);
+      setError(t(doc.field === 'timeout' ? 'table_qr.err.timeout' : 'table_qr.err.words'));
+      return;
+    }
+    setBusy(true);
+    const r = await api.putTableQr(branchId, { ...doc.value, expected_version: stored.wire.version });
+    setBusy(false);
+    if (!r.ok) return setError(errorText(r.error) ?? t('errors.UNKNOWN'));
+    take(r.data.table_qr);
+    saved.flash();
+  }
+
+  const onOff = (name: 'enabled' | 'confirm_popup' | 'show_promise' | 'show_status' | 'show_bill') => (
+    <div className="pos-field">
+      <Switch checked={draft[name]} label={t(`table_qr.${name}` as MessageKey)} onChange={(on) => set({ [name]: on })} />
+      <span className="pos-field__help">{t(`table_qr.${name}_help` as MessageKey)}</span>
+    </div>
+  );
+  const section = (name: string, body: ReactNode) => (
+    <section className="pos-section pos-settings" data-part={name}>
+      <div className="pos-section__head">
+        <h2>{t(`table_qr.${name}.title` as MessageKey)}</h2>
+        <p>{t(`table_qr.${name}.help` as MessageKey)}</p>
+      </div>
+      {body}
+    </section>
+  );
+  const list = (name: 'shortcuts' | 'chips') => {
+    const rows = draft[name];
+    const change = (i: number, patch: Partial<Row>) => set({ [name]: rows.map((r, j) => (j === i ? { ...r, ...patch } : r)) });
+    return section(
+      name,
+      <>
+        {rows.map((r, i) => (
+          <div key={r.id} className="pos-row" data-row={name}>
+            {(['en', 'ur'] as const).map((l) => (
+              <label key={l} className={`pos-field${bad === `${r.id}.${l}` ? ' pos-field--error' : ''}`}>
+                <span className="pos-field__label">{t(`table_qr.word_${l}`)}</span>
+                <input className="pos-input" name={`${name}_${l}`} dir={l === 'ur' ? 'rtl' : 'ltr'} lang={l} autoComplete="off" maxLength={40} value={r[l]} onChange={(e) => change(i, { [l]: e.target.value })} />
+              </label>
+            ))}
+            {name === 'chips' && <Switch checked={r.allergy} name={fill(t('table_qr.allergy_n'), { name: r.en })} label={t('table_qr.allergy')} onChange={(on) => change(i, { allergy: on })} />}
+            <button type="button" className="pos-btn" aria-label={fill(t('table_qr.remove_n'), { name: r.en })} onClick={() => set({ [name]: rows.filter((x) => x.id !== r.id) })}>
+              <Icon name="x" />
+            </button>
+          </div>
+        ))}
+        <div className="pos-section__tools">
+          <button type="button" className="pos-btn" disabled={rows.length >= MAX[name]} onClick={() => set({ [name]: [...rows, { id: newUlid(), en: '', ur: '', allergy: false }] })}>
+            {t(`table_qr.${name}.add`)}
+          </button>
+        </div>
+      </>,
+    );
+  };
+
+  return shell(
+    <>
+      <p className={`${typeClass('body')} pos-intro`}>{t('table_qr.intro')}</p>
+      {section('main', <div className="pos-settings__switches">{onOff('enabled')}</div>)}
+      {section(
+        'sending',
+        <>
+          <div className="pos-settings__switches">{onOff('confirm_popup')}</div>
+          <label className="pos-field">
+            <span className="pos-field__label">{t('table_qr.default_serve')}</span>
+            <select className="pos-select" name="default_serve" value={draft.default_serve} onChange={(e) => set({ default_serve: e.target.value as Draft['default_serve'] })}>
+              <option value="sync">{t('table_qr.serve_sync')}</option>
+              <option value="immediate">{t('table_qr.serve_immediate')}</option>
+            </select>
+          </label>
+          <label className={`pos-field${bad === 'timeout' ? ' pos-field--error' : ''}`}>
+            <span className="pos-field__label">{t('table_qr.timeout')}</span>
+            <input className="pos-input pos-input--mono" name="timeout" inputMode="numeric" dir="ltr" value={draft.timeout} onChange={(e) => set({ timeout: e.target.value })} />
+            <span className="pos-field__help">{t('table_qr.timeout_help')}</span>
+          </label>
+        </>,
+      )}
+      {section('seen', <div className="pos-settings__switches">{onOff('show_status')}{onOff('show_promise')}{onOff('show_bill')}</div>)}
+      {list('shortcuts')}
+      {list('chips')}
+      {error !== null && <Banner tone="danger" text={error} />}
+      <div className="pos-section__tools">
+        <SavedChip shown={saved.shown} />
+        <BusyButton busy={busy} primary type="button" disabled={down || (!changed && stored.wire.saved)} onClick={() => void save()}>
+          {t('table_qr.save')}
+        </BusyButton>
+      </div>
+    </>,
+  );
+}

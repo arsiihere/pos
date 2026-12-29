@@ -63,7 +63,7 @@ export const PRECACHE_PLACEHOLDER = '/*POS_PRECACHE*/ null';
 const ESCAPES: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' };
 const escapeAttr = (value: string): string => value.replace(/[&<>"]/g, (c) => ESCAPES[c] ?? c);
 
-function withMeta(body: Buffer, meta: Record<string, string> | null): Buffer {
+export function withMeta(body: Buffer, meta: Record<string, string> | null): Buffer {
   if (meta === null) return body;
   const tags = Object.entries(meta)
     .map(([name, content]) => `<meta name="${escapeAttr(name)}" content="${escapeAttr(content)}">`)
@@ -124,5 +124,7 @@ export function loadClientFiles(app: Pick<FastifyInstance, 'log'>, dir: string):
 // ⚠️ 13 v1.1 row H-2 (00 HPA): the built Backfill customers admin entry (/admin/customers/backfill/), served the same way.
 // ⚠️ merge 2026-12-20: on 10 A3c's appPath like every other dist folder (the installed app's own folder, not import.meta.url).
 export const ADMIN_CUSTOMERS_DIST_DIR = appPath('client/dist/admin-customers/');
+// 02q R12-3: the Table cards admin page
+export const ADMIN_TABLE_CARDS_DIST_DIR = appPath('client/dist/admin-table-cards/');
 // 02q §6.1: the guest's page; served by the guest door only (/q, /g/assets/), never by the staff's server.
 export const GUEST_DIST_DIR = appPath('client/dist/guest/');

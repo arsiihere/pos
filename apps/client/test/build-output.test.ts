@@ -24,6 +24,7 @@ const ENTRIES = [
   { name: 'admin-owner', base: '/admin/owner/', otherFeatures: 'src/features/owner/' },
   // 13 v1.1 row H-2 (00 HPA): the hub admin Backfill customers page
   { name: 'admin-customers', base: '/admin/customers/backfill/', otherFeatures: 'src/features/owner/' },
+  { name: 'admin-table-cards', base: '/admin/table-cards/', otherFeatures: 'src/features/owner/' }, // 02q R12-3
   // 02q §8.1: the guest's page
   { name: 'guest', base: '/g/', otherFeatures: 'src/features/staff/' },
 ] as const;
