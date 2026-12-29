@@ -154,6 +154,12 @@ describe('16 v0.2 K-8 the page', () => {
     const raw = m.container.textContent!;
     for (const piece of ['Rs\u00a010,050', '3\u00a0%', 'Rs\u00a0500', '28\u00a0دسمبر', '2.4\u00a0کلو', 'Rs\u00a01,240']) expect(raw).toContain(`\u2068${piece}\u2069`);
   });
+
+  it('[K-T8] small amounts have their unit in Urdu too, PS8-05', async () => {
+    setLanguage('ur');
+    const text = await one(sheet({ count: 3, value_minor: 600, top: [top('A', 1, 300, { stock_unit: 'piece' }), top('B', 5, 200), top('C', 5, 100, { stock_unit: 'ml' })] }));
+    for (const qty of ['1 عدد', '5 گرام', '5 ملی لیٹر']) expect(text).toContain(`${qty} زیادہ`);
+  });
 });
 
 describe('16 v0.2 K-8 the home row (picture 66)', () => {
