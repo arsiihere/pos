@@ -153,6 +153,7 @@ A manager who may close the business day signs in (the link from §4 step 9), an
    If it says "Reset required" or "Owner sync may need Reset (was this hub restored?)" → press **Reset owner sync…**
    as in `owner-sync.md`, section "After restoring a hub database: press "Reset owner sync"".
 3. Hub address changed (new PC)? → §2 step 5.
+   Delivery map used at this branch? A restore does not bring it back: run `pos-hub map install <file>` again.
 4. Admin home shows "Backup key card not printed" after a restore (the backup does not carry that mark). The key is
    the same as on your card. Do RB-5 §8 steps 1–4 once (print, type the last 4, **Confirm**) and put the new card into
    the envelope with the old one.
