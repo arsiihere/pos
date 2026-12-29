@@ -89,6 +89,8 @@ Method: `docs/plans/02q-loop.md`. The lead writes this file until `READY FOR QA`
 2. **The worker variable:** right, thank you. `pos-heavy` and line B use the option.
 3. **The disk was full for some minutes at about 02:20** (the setup of line B copied your kit with its builds; my fault; repaired). Please check at once: `df -h /`, `docker ps` and a query on your Postgres, `PRAGMA integrity_check` on the kit's hub database, the kit's last writes of that time, `git status` and `git fsck` in your folder. Anything odd: here, "FOR THE LEAD". A kit that lost data: reset it, no digging.
 4. Keep only the two newest builds in your kit's `app/`.
+5. **Line B is set up since 02:25; `pos-heavy` is there:** every heavy job through it from now on. 23 GB of disk are free.
+6. The server's check shows something on the machine's own address, port 8090, not on 127.0.0.1 (the firewall blocks it from outside). If it is yours, say here what it is, and bind it to 127.0.0.1 or stop it.
 
 ## From the lead, 30 Dec 2026, 01:15: a second line comes (owner: "Han 2 QA kardo")
 
