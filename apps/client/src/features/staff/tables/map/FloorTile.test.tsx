@@ -391,6 +391,9 @@ describe("[02q §8.2] guests' orders on the floor", () => {
     const rows = (role: 'taker' | 'cashier') => needsYou({ tiles, staffId: ME.staff_id, role, nowMs: NOW, calls: [], guests }).filter((r) => ['qr', 'qr_not_sent', 'nobody'].includes(r.kind)).map((r) => [r.kind, r.table_id]);
     expect(rows('taker')).toEqual([['qr_not_sent', 'C'], ['nobody', 'B'], ['qr', 'A']]);
     expect(rows('cashier')).toEqual([]);
+    // QA P3-9: late or ready already says whose table it is; one row per table
+    const late = [at('B', { holder: { staff_id: 'unclaimed', name: null }, late_promise_ms: NOW - 20 * 60_000 })];
+    expect(needsYou({ tiles: late, staffId: ME.staff_id, role: 'manager', nowMs: NOW, calls: [], guests: [] }).map((r) => r.kind)).toEqual(['late']);
   });
 
   it('[02q §6.5, R2-7; QA P3-8] the card of a new order: its items and the allergy, on the banner and in the inbox', async () => {

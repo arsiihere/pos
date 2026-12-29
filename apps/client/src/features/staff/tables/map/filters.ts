@@ -381,7 +381,8 @@ export function needsYou(o: {
   const lateRow = new Set(items.filter((i) => i.kind === 'late' || i.kind === 'ready' || i.kind === 'with_you').map((i) => o.tiles.find((x) => x.table_id === i.table_id)?.seating_id ?? i.table_id));
   const once = items.filter((item) => {
     const tile = o.tiles.find((x) => x.table_id === item.table_id);
-    if (item.kind === 'clean' && item.food === true && lateRow.has(tile?.seating_id ?? item.table_id)) return false;
+    // 02q §8.2 (QA P3-9): and nobody's table: that row says whose it is
+    if ((item.kind === 'nobody' || (item.kind === 'clean' && item.food === true)) && lateRow.has(tile?.seating_id ?? item.table_id)) return false;
     const key = item.kind === 'call' || item.kind === 'approval' ? item.key : `${item.kind}:${tile?.seating_id ?? item.table_id}`;
     if (seenRow.has(key)) return false;
     seenRow.add(key);
