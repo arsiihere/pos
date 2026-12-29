@@ -41,6 +41,8 @@ export interface RiderCameBack {
   area_name: string;
   reason: string | null;
   bag: 'waiting' | 'here' | 'missing' | null;
+  /** 12r v0.10 DP-16: its cash price (0 = paid) */
+  cash_due_minor: number;
 }
 
 /** Q2's rider (no address, no phone) */

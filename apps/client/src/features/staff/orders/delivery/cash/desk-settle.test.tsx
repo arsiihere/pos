@@ -319,7 +319,7 @@ describe('[12 v1.6 pre-pilot 4] the settle sheet holds the note count', () => {
 });
 
 // ⚠️ 12r v0.10 §3.6 RC-8, RC-9 (frames RiderBag, RiderNoBag): a Came back the rider marked is looked for at the counter
-const withBag = (bag: 'waiting' | 'here' | 'missing' | null): RiderCash => ({ ...faisal, came_back: [{ order_id: 'O6', trip_id: 'T1', token_label: 'D6', area_name: 'University Road', reason: 'refused', bag }] });
+const withBag = (bag: 'waiting' | 'here' | 'missing' | null): RiderCash => ({ ...faisal, came_back: [{ order_id: 'O6', trip_id: 'T1', token_label: 'D6', area_name: 'University Road', reason: 'refused', bag, cash_due_minor: 165_000 }] });
 const setInput = (el: HTMLElement, value: string) =>
   act(() => {
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(el, value);
@@ -664,7 +664,7 @@ describe('[12r 3.10] payments taken at the door', () => {
   });
 
   it('more than is due: which order is it for? A came-back one, a ticked one or "I don\'t know"; then the settle', async () => {
-    const back = { order_id: 'O9', trip_id: 'T1', token_label: 'D9', area_name: 'Old Town', reason: 'refused', bag: 'here' as const };
+    const back = { order_id: 'O9', trip_id: 'T1', token_label: 'D9', area_name: 'Old Town', reason: 'refused', bag: 'here' as const, cash_due_minor: 174_000 };
     const h = harness({ riders: [rider({}, { came_back: [back] })] });
     await open(h);
     await act_('there');

@@ -73,7 +73,7 @@ describe('[12 v1.6 S-4, S-12, §8] settle model', () => {
 
 // ⚠️ 12r v0.10 §3.6 RC-5, RC-8 (12r pseudocode 02 `settleReady`): the bags, then the OUT stops, then the money
 describe('[12r RC-5, RC-8] what is asked before the total', () => {
-  const back = (bag: 'waiting' | 'here' | 'missing' | null): RiderCash => ({ ...rider, came_back: [{ order_id: 'D7', trip_id: 'T1', token_label: 'D7', area_name: 'Uni', reason: 'refused', bag }] });
+  const back = (bag: 'waiting' | 'here' | 'missing' | null): RiderCash => ({ ...rider, came_back: [{ order_id: 'D7', trip_id: 'T1', token_label: 'D7', area_name: 'Uni', reason: 'refused', bag, cash_due_minor: 100_000 }] });
   const stop = (answer: SettleTaps['stops'][string] | undefined): SettleTaps => ({ ...none, stops: answer === undefined ? {} : { D6: answer } });
   const quiet = { reason: null, note: '' };
 
@@ -219,10 +219,10 @@ describe('[12r DP-5, DP-14, DP-16] payments taken at the door', () => {
   });
 
   describe('extra cash gets an order', () => {
-    const back = { order_id: 'D9', trip_id: 'T1', token_label: 'D9', area_name: 'Old Town', reason: 'refused', bag: 'here' as const };
+    const back = { order_id: 'D9', trip_id: 'T1', token_label: 'D9', area_name: 'Old Town', reason: 'refused', bag: 'here' as const, cash_due_minor: 160_000 };
     it('it is asked when he brings more and an order can be named; his came-back ones and the ticked ones', () => {
       const r = one({}, { came_back: [back] });
-      expect(extraChoices(r, tick()).map((x) => [x.order_id, x.why, x.amount_minor])).toEqual([['D9', 'came_back', null], ['D3', 'ticked', 145_000]]);
+      expect(extraChoices(r, tick()).map((x) => [x.order_id, x.why, x.amount_minor])).toEqual([['D9', 'came_back', 160_000], ['D3', 'ticked', 145_000]]);
       expect(settleReady(r, tick(), 145_000, quiet)).toBe('extra');
       expect(settleReady(r, { ...tick(), extra_for: { order_id: null } }, 145_000, quiet)).toBe('ok');
       expect(settleReady(one({ door_payments: [] }), NO_TAPS, 150_000, quiet)).toBe('ok'); // nothing to name
@@ -231,7 +231,9 @@ describe('[12r DP-5, DP-14, DP-16] payments taken at the door', () => {
       const r = one({}, { came_back: [back] });
       const named = (order_id: string | null): SettleTaps => ({ ...tick(), extra_for: { order_id } });
       expect(extraFor(r, named('D3'), 200_000)).toEqual([{ order_id: 'D3', amount_minor: 145_000 }]);
-      expect(extraFor(r, named('D9'), 200_000)).toEqual([{ order_id: 'D9', amount_minor: 200_000 }]);
+      expect(extraFor(r, named('D9'), 200_000)).toEqual([{ order_id: 'D9', amount_minor: 160_000 }]);
+      // paid before it went out: no cash can be for it
+      expect(extraChoices(one({}, { came_back: [{ ...back, cash_due_minor: 0 }] }), tick()).map((x) => x.order_id)).toEqual(['D3']);
       expect(settlePayload(r, named('D3'), 100_000, quiet, ids).extra_for).toEqual([{ order_id: 'D3', amount_minor: 100_000 }]);
       expect(settlePayload(r, named(null), 100_000, quiet, ids)).not.toHaveProperty('extra_for');
       expect(settlePayload(r, named('D3'), 0, quiet, ids)).not.toHaveProperty('extra_for');

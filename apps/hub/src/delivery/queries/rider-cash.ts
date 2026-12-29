@@ -7,7 +7,7 @@
 // `closeBlockers` 1; open floats 1; open receivables ∪ today's Σ short 1. Names from the directory (memory).
 // ⚠️ Changed by 12r v0.9 §6.7 (additive): `trip_id` on both lists, `rider_said` (RC-7) on a delivery, `bag` (RC-8) on a
 // came-back order. v0.10: per delivery its open door payments (every trip's) and the free extra cash named for it (DP-16, taken
-// off what he should bring); per rider what is owed for payments nobody used or that were too much (§3.7a); the debts less what
+// off what he should bring; an order whose door payment waits for the cashier's answer adds nothing); per rider what is owed for payments nobody used or that were too much (§3.7a); the debts less what
 // was covered, never a lifted one. Statements: **6** (+1: door payments and free extra).
 import { DomainError } from '@pos/domain';
 import type Database from 'better-sqlite3';
@@ -154,8 +154,9 @@ export interface RiderCashRider {
   phone_has_trip: boolean;
   deliveries: RiderCashDelivery[];
   /** `bag` 12r v0.9 RC-8: `waiting` = the counter must look for it (#18) before he settles */
-  came_back: Array<{ order_id: string; trip_id: string; token_label: string; area_name: string; reason: string | null; bag: 'waiting' | 'here' | 'missing' | null }>;
+  came_back: Array<{ order_id: string; trip_id: string; token_label: string; area_name: string; reason: string | null; bag: 'waiting' | 'here' | 'missing' | null; /** 12r v0.10 DP-16: its cash price, for "Which order is this for?" */ cash_due_minor: number }>;
   floats: Array<{ trip_id: string; float_minor: number; dispatched_at: number }>;
+  /** cash he owes now, as the settle opens: an order whose door payment must be answered first is not in it */
   should_bring_minor: number;
   short_today_minor: number;
   /** ⚠️ 12 v1.6 D-17: what became of today's short; absent when the settles differ or it was repaid */
@@ -188,7 +189,7 @@ export function riderCash(
   const keys = rows.slice(0, RIDER_CASH_LIMIT);
   const open = keys.filter((k) => k.state !== 'came_back');
   const unpaid = open.filter((k) => k.paid === 0).map((k) => k.bill_key);
-  const dues = keyCashDue(db, open.map((k) => k.bill_key)); // 1 (0 with none)
+  const dues = keyCashDue(db, keys.filter((k) => k.paid === 0).map((k) => k.bill_key)); // 1 (0 with none)
   const blockers = closeBlockers(db, unpaid, { device_id: ctx.device_id, now: ctx.now, buyer_keys: [] }); // 1 (0 with none)
   const floats = db.prepare(FLOATS).all({ rider }) as Array<{ trip_id: string; rider_staff_id: string; float_minor: number; dispatched_at: number }>; // 1
   const money = db.prepare(MONEY).all({ rider, today, opened_at: ctx.state.business_day?.opened_at ?? 0 }) as Array<{ kind: 'r' | 's'; rider_staff_id: string; receivable_id: string | null; minor: number; business_date: string; outcome: string | null }>; // 1
@@ -210,7 +211,7 @@ export function riderCash(
   for (const k of keys) {
     const r = riderOf(k.rider_staff_id);
     if (k.state === 'came_back') {
-      r.came_back.push({ order_id: k.root_order_id, trip_id: k.trip_id, token_label: label(k), area_name: k.area_name, reason: k.came_back_reason, bag: k.bag });
+      r.came_back.push({ order_id: k.root_order_id, trip_id: k.trip_id, token_label: label(k), area_name: k.area_name, reason: k.came_back_reason, bag: k.bag, cash_due_minor: k.paid === 1 ? 0 : (dues.get(k.bill_key)?.cash_due_minor ?? 0) });
       continue;
     }
     const paid = k.paid === 1;
@@ -241,7 +242,11 @@ export function riderCash(
         .map((x) => ({ door_payment_id: x.door_payment_id, trip_id: x.trip_id, state: x.state as 'live' | 'unmatched', mode_id: x.mode_id, shown_minor: x.shown_minor, reference: x.reference, has_photo: x.has_photo === 1 })),
       ...(blocker === null || blocker === 'BILL_NOT_OPEN' ? {} : { blocker }),
     });
-    r.should_bring_minor += cash_due_minor - Math.min(cash_due_minor, extra_minor);
+    // ⚠️ 12r v0.10 DP-5: the settle opens with these at Rs 0 until she answers (the client's settle-model.ts `asksOf`): an open door
+    // payment, but not an earlier trip's when this rider said cash; or he said "already paid" and none is recorded
+    const mine = doors.filter((x) => x.part === 'o' && x.root_order_id === k.root_order_id);
+    const asks = mine.length === 0 ? k.rider_said === 'already_paid' : mine.some((x) => x.trip_id === k.trip_id || k.rider_said !== 'cash');
+    if (!asks) r.should_bring_minor += cash_due_minor - Math.min(cash_due_minor, extra_minor);
     if (k.state === 'out') {
       r.out_now += 1;
       if (ctx.phones?.has(k.rider_staff_id, k.trip_id, k.dispatched_at ?? 0, k.phone_seen_at) === true) r.phone_has_trip = true;
