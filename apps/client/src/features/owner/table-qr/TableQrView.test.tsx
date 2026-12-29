@@ -1,0 +1,88 @@
+import { PutTableQrBody, TableQrDocument, type TableQrWire } from '@pos/events';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { matchOwnerRoute } from '../../../app/router';
+import { setLanguage, t } from '../../../i18n';
+import { GuardProvider } from '../guard';
+import { button, click, fail, fakeApi, mount, ok, setValue, type Call, type Mounted } from '../test-api';
+import { TableQrView } from './TableQrView';
+
+// 02q §6.6: Restaurant → Table QR: the whole document each time, with the version it was read at.
+let m: Mounted;
+beforeEach(() => {
+  sessionStorage.setItem('owner_access_token', 'A1');
+  m = mount();
+});
+afterEach(() => {
+  m.unmount();
+  sessionStorage.clear();
+  setLanguage('en');
+});
+
+const HIGHLIGHT = { item_id: 'I9', windows: [] };
+const wire = (o: Partial<TableQrWire> = {}): TableQrWire => ({ ...TableQrDocument.parse({ enabled: false }), branch_id: 'BR1', version: 'v1', saved: false, ...o });
+async function render(table_qr: TableQrWire, put?: (body: Record<string, unknown>) => Response): Promise<Call[]> {
+  const { api, calls } = fakeApi((call) => {
+    if (call.method === 'GET') return ok({ table_qr });
+    const doc = TableQrDocument.strip().parse(call.body);
+    return put?.(doc) ?? ok({ table_qr: { ...table_qr, ...doc, version: 'v2', saved: true } });
+  });
+  await m.render(
+    <GuardProvider>
+      <TableQrView api={api} branchId="BR1" branchIds={['BR1']} onBranch={() => {}} />
+    </GuardProvider>,
+  );
+  return calls;
+}
+const sent = (calls: Call[]) => calls.filter((c) => c.method === 'PUT').map((c) => PutTableQrBody.parse(c.body));
+const field = (name: string, i = 0) => m.container.querySelectorAll<HTMLInputElement>(`[name="${name}"]`)[i]!;
+const save = () => button(m.container, t('table_qr.save'));
+const toggle = (name: 'enabled' | 'show_promise') => button(m.container, t(`table_qr.${name}`));
+
+describe('02q §6.6: the owner’s page', () => {
+  it('has its address', () => expect(matchOwnerRoute('/table-qr')).toEqual({ name: 'table_qr' }));
+
+  it('a new branch starts from the usual calls and notes, seen before they are saved', async () => {
+    const calls = await render(wire());
+    expect(field('shortcuts_en', 1).value).toBe('Water');
+    await click(save());
+    const [doc] = sent(calls);
+    expect(doc).toMatchObject({ enabled: false, expected_version: 'v1' });
+    expect(doc!.shortcuts.map((s) => [s.kind, s.name_en])).toEqual([['call', 'Call the waiter'], ['call', 'Water'], ['call', 'Tissues'], ['call', 'Clean the table']]);
+    expect(doc!.note_chips.filter((c) => c.allergy).map((c) => c.en)).toEqual(['Nut allergy']);
+  });
+
+  it('what is not on the page stays as it is stored; a row keeps its id', async () => {
+    const roti = { shortcut_id: 'S1', kind: 'order' as const, name_en: '4 roti', name_ur: '4 روٹی', icon: 'bread', item_id: 'I1', quantity: 4 };
+    const calls = await render(wire({ enabled: true, saved: true, template: 'plain', highlights: [HIGHLIGHT], shortcuts: [roti] }));
+    expect(save().disabled).toBe(true);
+    setValue(field('shortcuts_en'), 'Four roti');
+    setValue(field('timeout'), '20');
+    await click(save());
+    expect(sent(calls)[0]).toMatchObject({ template: 'plain', highlights: [HIGHLIGHT], choosing_timeout_min: 20, shortcuts: [{ ...roti, name_en: 'Four roti' }] });
+    expect(save().disabled).toBe(true);
+  });
+
+  it('a word that is missing, minutes out of range: said, not sent; the cloud’s no is said too', async () => {
+    const calls = await render(wire({ saved: true }), () => fail(409, 'CONFIG_STALE'));
+    await click(button(m.container, t('table_qr.chips.add')));
+    setValue(field('chips_en'), 'No onion');
+    await click(save());
+    expect(m.container.textContent).toContain(t('table_qr.err.words'));
+    setValue(field('chips_ur'), 'پیاز نہیں');
+    setValue(field('timeout'), '90');
+    await click(save());
+    expect(m.container.textContent).toContain(t('table_qr.err.timeout'));
+    expect(sent(calls)).toEqual([]);
+    setValue(field('timeout'), '10');
+    await click(save());
+    expect(sent(calls)).toHaveLength(1);
+    expect(m.container.querySelector('.pos-banner')).not.toBeNull();
+  });
+
+  it('the switches go with it', async () => {
+    const calls = await render(wire({ saved: true }));
+    for (const name of ['enabled', 'show_promise'] as const) await click(toggle(name));
+    await click(save());
+    expect(sent(calls)[0]).toMatchObject({ enabled: true, show_promise: true, show_bill: true });
+  });
+});

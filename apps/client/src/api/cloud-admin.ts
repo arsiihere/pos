@@ -121,6 +121,8 @@ import type {
   DeliveryChargeRuleWire,
   DeliverySettingsBody,
   DeliverySettingsWire,
+  PutTableQrBody,
+  TableQrWire,
 } from '@pos/events';
 
 // §8.1: the owner app's cloud client for §6.2–§6.16 and the 00 owner login. Tokens live in
@@ -721,6 +723,9 @@ export function createCloudAdmin(options: CloudAdminOptions) {
       call<MealPersonData>('PATCH', `/v1/admin/meal-people/${id(mealPersonId)}`, body, key),
     // ⚠️ 12 v1.4 §11 task 2b (01a v2.21 A-1): delivery settings, areas and charge rules per branch, the charge item per
     // tenant. Each PUT sends the whole document / list (a branch write, no Idempotency-Key).
+    // 02q §6.6: the whole document each time, with the version it was read at
+    getTableQr: (branchId: string) => call<{ table_qr: TableQrWire }>('GET', `${branch(branchId)}/table-qr`),
+    putTableQr: (branchId: string, body: PutTableQrBody) => call<{ table_qr: TableQrWire }>('PUT', `${branch(branchId)}/table-qr`, body),
     getDeliverySettings: (branchId: string) => call<{ settings: DeliverySettingsWire }>('GET', `${branch(branchId)}/delivery-settings`),
     putDeliverySettings: (branchId: string, body: DeliverySettingsBody) =>
       call<{ settings: DeliverySettingsWire }>('PUT', `${branch(branchId)}/delivery-settings`, body),
