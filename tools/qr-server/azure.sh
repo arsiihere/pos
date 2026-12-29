@@ -124,7 +124,7 @@ case "${1:-}" in
   status) free_account >/dev/null; on_server 'tail -n 25 /var/log/pos-qa-setup.log 2>/dev/null || echo "the setup has not begun yet; look again in 2 minutes"' ;;
   line-b) free_account >/dev/null
     on_server "curl -fsSL --retry 5 -o /root/line-b.sh ${SETUP/$LANE/${POS_QA_LANE:-qr/02q-line-b}} && POS_QA_LINE=b bash /root/line-b.sh install --no-wait && echo 'Line B sets itself up now, about 10 minutes. Look with: bash qr.sh status-b'" ;;
-  status-b) free_account >/dev/null; on_server 'tail -n 25 /var/log/pos-qb-setup.log 2>/dev/null || echo "line B is not begun"' ;;
+  status-b) free_account >/dev/null; on_server 'tail -n 25 /var/log/pos-qb-setup.log 2>/dev/null || echo "line B is not begun"; echo; echo "least free memory so far: $(cat /srv/pos-heavy/lowest 2>/dev/null)"; free -m | head -2; cat /srv/pos-heavy/line-b-stopped 2>/dev/null || true' ;;
   restart) free_account >/dev/null; az vm restart -g $RG -n $VM -o none; echo "restarted" ;;
   night) free_account >/dev/null; az provider register -n Microsoft.DevTestLab --wait -o none
     az vm auto-shutdown -g $RG -n $VM --time 2200 -o none; echo "set: the server goes off every night at 3:00. In the morning: bash $(basename "$0") start" ;;

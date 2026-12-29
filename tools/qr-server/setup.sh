@@ -124,13 +124,14 @@ room_for_b() {
   [ -x /home/qa/pos-qa-kit-02q/kit.sh ] || die "line A's kit is not on this server"
   id "$QA_USER" >/dev/null 2>&1 && return 0          # line B is here already: this is a repair
   all=$(awk '/^MemTotal/{print int($2/1024)}' /proc/meminfo)
-  for _ in 1 2 3 4 5 6 7 8 9 10; do               # line A may be in the middle of a heavy test: the best of 3 minutes counts
+  # line B at rest takes about 4 GB, one heavy job 2 to 3, and 3 must stay free. Line A may be in a heavy test: the best of 7 minutes counts
+  for _ in $(seq 20); do
     now=$(awk '/^MemAvailable/{print int($2/1024)}' /proc/meminfo); [ "$now" -le "$free" ] || free=$now
-    [ "$free" -lt 4500 ] || break; sleep 20
+    [ "$free" -lt 9000 ] || break; sleep 20
   done
   disk=$(df -Pm / | awk 'NR==2{print $4}')
   echo "memory: $free MB free of $all MB; disk: $disk MB free; processors: $(nproc)"
-  [ "$all" -ge 14000 ] && [ "$free" -ge 4500 ] && [ "$disk" -ge 14000 ] || die "NO ROOM for line B on this server. Nothing was changed. Send this screen to the lead."
+  [ "$all" -ge 14000 ] && [ "$free" -ge 9000 ] && [ "$disk" -ge 14000 ] || die "NO ROOM for line B on this server. Nothing was changed. Send this screen to the lead."
 }
 
 install_b() {
@@ -145,8 +146,9 @@ install_b() {
   guard_b
   say "2/5 one heavy job at a time, for both lines: pos-heavy"
   install -d -m 755 /srv/pos-heavy; touch /srv/pos-heavy/gate; chmod 644 /srv/pos-heavy/gate   # a read lock on the file's name is enough for flock
-  printf '#!/bin/sh\n# typecheck, tests, build, e2e: they wait here for each other, or the memory runs out\nexec flock /srv/pos-heavy/gate "$@"\n' >/usr/local/bin/pos-heavy
+  printf '#!/bin/sh\n# typecheck, tests, build, e2e: they wait here for each other, or the memory runs out; never more than 2 workers\nexport TURBO_CONCURRENCY=2 VITEST_MAX_WORKERS=2\nexec flock /srv/pos-heavy/gate "$@"\n' >/usr/local/bin/pos-heavy
   chmod 755 /usr/local/bin/pos-heavy
+  watch_b
   say "3/5 Claude Code, the repo, the browser of the tests"
   as_qa 'command -v claude >/dev/null || [ -x ~/.local/bin/claude ] || curl -fsSL https://claude.ai/install.sh | bash'
   as_qa "[ -d ~/pos/.git ] || git clone -q $REPO ~/pos; cd ~/pos && git fetch -q origin
@@ -164,6 +166,28 @@ install_b() {
   write_lib
   as_qa "$ME user-setup"
   cmd_check || true
+}
+
+# Every 20 seconds: the least free memory since the start goes into /srv/pos-heavy/lowest. Under 3 GB for a minute: the whole
+# of line B is stopped (sessions, Chrome, kit), line A goes on, and /srv/pos-heavy/line-b-stopped says when and why.
+watch_b() {
+  cat >/usr/local/sbin/pos-qb-watch <<'EOF'
+#!/bin/bash
+d=/srv/pos-heavy; bad=0
+while :; do
+  now=$(awk '/^MemAvailable/{print int($2/1024)}' /proc/meminfo)
+  if [ ! -s $d/lowest ] || [ "$now" -lt "$(cut -d' ' -f1 $d/lowest)" ]; then echo "$now MB free, $(date '+%F %T')" >$d/lowest; fi
+  if [ "$now" -lt 3000 ]; then bad=$((bad + 1)); else bad=0; fi
+  if [ $bad -ge 3 ] && systemctl is-active -q "user@$(id -u qb).service"; then
+    { echo "line B was stopped $(date '+%F %T'): $now MB free, the limit is 3000"; ps -eo user:8,rss,comm --sort=-rss | head -12; } >$d/line-b-stopped
+    systemctl stop "user@$(id -u qb).service"; bad=0
+  fi
+  sleep 20
+done
+EOF
+  chmod 755 /usr/local/sbin/pos-qb-watch
+  printf '[Unit]\nDescription=Stops line B when less than 3 GB of memory is free\n[Service]\nExecStart=/usr/local/sbin/pos-qb-watch\nRestart=always\n[Install]\nWantedBy=multi-user.target\n' >/etc/systemd/system/pos-qb-watch.service
+  systemctl daemon-reload; systemctl enable -q pos-qb-watch; systemctl restart pos-qb-watch
 }
 
 # Line B cannot reach a port of line A, whatever its copy of the kit still says: a wrong port fails at once, and does not
