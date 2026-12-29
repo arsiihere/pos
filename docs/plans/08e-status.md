@@ -89,6 +89,19 @@ QA closed P8A-24 to 26 on `905b4d5fa` / `8c9e43dc0`. **Fixed in `330a69e5e`** (f
 
 QA closed P8A-27 and 28 on `951b3c3b3`. **P8A-29 MINOR**, fixed in `fabd7f023` (failing test first): while the answer to a change is unknown, its amounts and rates are held like the day, because "Try again" sends the same (O-11, O-16).
 
+QA closed P8A-29 on `000a54f65`. P8A-30 MINOR (plates that were changed are still called "like last Sunday", O-4) is fixed here with a failing test first; it goes in with the next build, after QA's round (08e-loop §3.2).
+
+**Phase 8B is prepared beside it** (`d71bee90c`, detached, own ports and data; nothing pushed to its branch):
+
+- The update rehearsed on 8A's data with an open day: sheets, Live stock, balances, open bill, shift, drawer, X, petty cash and every order are the same before and after; the only differences are 8B's new fields (0, none or empty) and `receive_prefilled` = off. Cloud before hub works too. The Z of closed days was compared as stored rows.
+- The data of its STEP 1 is built by a script that can run again. Ten deliveries and five joins were worked out on paper and then sent as commands: 54 of 54 numbers agree (stock, balance, rest, day, drawer).
+- The kit shows "next phase": the seeded data and the empty checklist (27 scenarios).
+- An order holds 20 items at most (O-9), so the "order of 25 items" of the prompt is two orders of one supplier, 20 + 5.
+
+**FOR THE LEAD, 8B:**
+
+1. **Receive tells the ordered weight of items that have no row (O-18a).** A delivery holds 20 items. Pick two orders of one supplier with 25 items: 20 empty rows stand there, and before anything is written the line below says "White chickpeas 10 kg, Daal mash 5 kg, White vinegar 5 L, Soy sauce 2 L, Tomato ketchup 10 L left, comes tomorrow." So the ordered weight is shown before the weight is written, and goods that may lie at the door are said to come tomorrow (and Save moves them there). `withOrders` cuts at 20 (`order-goods.ts`), `leftOf` counts what has no row as not come. "20 items at most in one entry. Save, then start another one." does stand below it. Seen on the screen, tablet 1280x800, English.
+
 **Later (no bug of 8A, noted by QA):** with the hub off, the order pages say "maybe not saved, check the connection" though nothing was being saved, and the tabs show (0).
 
 **Later (lead, a question):** today's entries, Receive, Close and the sheets still show kg, g and L in Urdu, as their approved pictures do (3, 12 to 18). Picture 54 is newer and has them in Urdu. One rule for all pages is the owner's or the lead's word; it is a change of four words in `ur.ts` and `unitLabel`.
