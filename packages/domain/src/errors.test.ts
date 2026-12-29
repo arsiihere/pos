@@ -476,3 +476,9 @@ describe('[12 v1.3 §9] delivery codes', () => {
     }
   });
 });
+
+describe('[12r v0.10 §9] rider app codes', () => {
+  it('[12r §9] a door payment picture: no such payment 404, not a JPEG 422', () => {
+    expect([statusOf('DOOR_PAYMENT_NOT_FOUND'), statusOf('DOOR_PHOTO_INVALID')]).toEqual([404, 422]);
+  });
+});

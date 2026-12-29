@@ -10,7 +10,7 @@ import { connectWs } from '../helpers/ws-client';
 // 12r v0.9 test R5 (RP-4, row H-2): a rider phone calls only its allow-list. Routes, commands and queries are read from
 // the running server, never from a hand list, so whatever is built next is closed until the allow-list names it.
 
-const ROUTES = ['POST /auth/pin', 'POST /auth/logout', 'GET /queries/:resource', 'POST /commands/:name', 'GET /app/android/latest', 'GET /app/android/:file'];
+const ROUTES = ['POST /auth/pin', 'POST /auth/logout', 'GET /queries/:resource', 'POST /commands/:name', 'GET /app/android/latest', 'GET /app/android/:file', 'POST /delivery/door-payments/:id/photo'];
 const QUERIES = ['staff-roster', 'my-trips'];
 const COMMANDS = ['mark-delivery-delivered', 'mark-delivery-came-back', 'record-door-payment']; // 12r v0.10 §6.2: + #16
 
