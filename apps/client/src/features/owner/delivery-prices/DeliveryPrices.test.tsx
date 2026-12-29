@@ -31,7 +31,7 @@ const item = (over: Partial<DeliveryPriceWire> = {}): DeliveryPriceWire => ({
   stock_item_id: 'CHICKEN', name: 'Chicken', stock_unit: 'g', newest: line(80_000), before: null, before_same_supplier: false, change_bp: null, effect_minor: null,
   set_price: setPrice(70_000), gap_bp: 1429, ask: 'price_differs', kept: false, ...over,
 });
-const answer = (over: Partial<DeliveryPricesData> = {}): DeliveryPricesData => ({ can_edit_tenant: true, branch_id: B1, as_of: Date.UTC(2026, 11, 28, 11, 10), earlier_hub: false, alert_bp: 500, unpriced_receipts: 0, purchases: null, items: [item()], branch_rates: [], ...over });
+const answer = (over: Partial<DeliveryPricesData> = {}): DeliveryPricesData => ({ can_edit_tenant: true, branch_id: B1, as_of: Date.UTC(2026, 11, 28, 11, 10), earlier_hub: false, alert_bp: 500, unpriced_receipts: 0, purchases: null, items: [item()], buying: null, branch_rates: [], ...over });
 const ownRate = (branch_id: string, minor: number) => ({ stock_item_id: 'CHICKEN', branch_id, branch_name: NAMES.get(branch_id)!, display_per: { unit: 'kg' as const, minor: String(minor), below_one_minor: false }, valid_until_at: Date.UTC(2027, 0, 24) });
 
 /** the words without the isolates and joiners and with plain spaces */
