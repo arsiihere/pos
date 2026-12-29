@@ -160,6 +160,20 @@ describe('the join (picture 61)', () => {
   });
 });
 
+describe('the goods in words (QA P8B-14; pictures 60, 61)', () => {
+  const items = [{ name: 'Lemons', unit_name: 'piece', qty_num: 50, qty_den: 1 }, { name: 'Oil', unit_name: 'l', qty_num: 10, qty_den: 1 }, { name: 'Cola', unit_name: 'carton', qty_num: 5, qty_den: 1 }];
+  const J = { ...JOIN, parts: [{ ...JOIN.parts[0]!, items }] };
+  it('English: pieces and L; a unit the owner named stays', async () => {
+    await lists({ petty: pettyView({ joins: [J] }) });
+    expect(say('[data-join="J1"]')).toContain('Lemons 50 pieces, Oil 10 L, Cola 5 carton');
+  });
+  it('Urdu: Urdu units', async () => {
+    setLanguage('ur');
+    await lists({ petty: pettyView({ joins: [{ ...JOIN, parts: [{ ...JOIN.parts[0]!, items: [...items.slice(0, 2), { name: 'Tomatoes', unit_name: 'kg', qty_num: 5, qty_den: 1 }] }] }] }) });
+    expect(say('[data-join="J1"]')).toContain('Lemons 50 عدد، Oil 10 لیٹر، Tomatoes 5 کلو');
+  });
+});
+
 describe('a join opened and undone (O-33)', () => {
   it('from the list: what it was, why it goes, and that it stays in the record', async () => {
     const gone: PettyJoin = { ...JOIN, join_id: 'J2', undone: { by_name: 'Hamza', at: Date.UTC(2026, 11, 28, 20, 0), note: 'wrong delivery' } };

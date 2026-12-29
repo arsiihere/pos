@@ -8,8 +8,8 @@ import { Page, StateLine } from '../inventory/parts';
 import { useShell } from '../staff/shell/hooks';
 import { useSend, useSupplierRead, useSupplierReads, whyNot } from './api';
 import { AmountBox, boxOf, Foot, Lock, minorOf, SureDialog, TextBox } from './forms';
+import { inOwnUnit } from '../purchase/words';
 import { day, figure, named, rs } from './format';
-import { qty } from './Statement';
 import { Failed } from './SupplierPage';
 
 // 15 v0.3 O-30 – O-35, §8 S-11 (pictures 60, 61): petty cash that went out for goods, joined to the deliveries it paid.
@@ -27,7 +27,7 @@ const MAX_PARTS = 20;
 /** an advance by who took it, the rest by what it was for */
 const entryName = (e: Entry): string => named(e.person_name ?? e.category_name ?? t('billing.petty.title'));
 const goodsOf = (d: Delivery): string => {
-  const said = d.items.slice(0, SHOWN_ITEMS).map((i) => `${named(i.name)} ${qty(i)}`);
+  const said = d.items.slice(0, SHOWN_ITEMS).map((i) => `${named(i.name)} ${inOwnUnit(i)}`);
   const more = d.items.length - said.length;
   return d.items.length === 0 ? t('kh.kind.delivery') : `${joined(said)}${more > 0 ? ` ${pj('more', { n: String(more) })}` : ''}`;
 };
