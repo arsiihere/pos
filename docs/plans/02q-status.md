@@ -20,9 +20,11 @@ Method: `docs/plans/02q-loop.md`. The lead writes this file until `READY FOR QA`
 
 **KIT READY, Phase 1, 29 Dec 2026. Tested commit: `69c3a1c466c6`** since 29 Dec 2026, 05:43 (before it `d9140cf08e6b`, `53055fdde0e4`, `05a17d55a6d6`, `11ff8bc0126e`; later commits are docs only until the next RESTART READY). Decisions: none yet.
 
-**Bugs** (29 Dec 2026). Open for the fixer: none. Fixed, waits for QA: none. For the lead: nothing to answer. Closed: P1-3 (C, kit), P1-4, P1-13, P1-14, P1-18, P1-19, P1-22, P1-23, P1-28, P1-32 – P1-34. Later: P1-1, P1-2, P1-5 – P1-12, P1-15 – P1-17, P1-20, P1-24 – P1-27, P1-29 – P1-31, P1-35 – P1-40. A later task: P1-21.
+**Bugs** (29 Dec 2026). Open for the fixer: none. Fixed, waits for QA: none. For the lead: nothing to answer. Closed: P1-3 (C, kit), P1-4, P1-13, P1-14, P1-18, P1-19, P1-22, P1-23, P1-28, P1-32 – P1-34. Later: P1-1, P1-2, P1-5 – P1-12, P1-15 – P1-17, P1-20, P1-24 – P1-27, P1-29 – P1-31, P1-35 – P1-41. A later task: P1-21.
 
 **P1-19, part 2 (Later, with P1-26), the cause (read in the code, not proved in a run):** `notMineToAct` in `alerts/Inbox.tsx` leaves out a row that only informs (`set: 'informed'`). It was written for the cash desk (05 QA23-13), but `StaffApp.tsx` gives the desk's rule to every device of a person who may take payment, so to every manager's phone. It is `main`'s. With part 1 the present manager is the receiver, not an informed one, and has the row. An informed second manager still has only the banner. Left as it is.
+
+**The kit, 29 Dec, 06:38 to 06:42:** QA's reset failed and the kit was down: it rebuilt the restaurant but loaded the old hub's copy. Repaired in the kit, no product code; a second reset, all devices and the owner app checked.
 
 **To know:** cash given back on a bill never closed opens no drawer; the drawer and the receipt come with "Close bill", one tap later (P1-33, point 4; no row found). The button there now says "Given back", without "print".
 
@@ -49,6 +51,7 @@ Method: `docs/plans/02q-loop.md`. The lead writes this file until `READY FOR QA`
 - P1-37 (minor): on the phone tile the line "Food 11:44 AM" can run out of the tile.
 - P1-39 (minor): phone size, tablet cut off: the chip "as of 10:27 AM" covers the end of the table sheet's title (`.tv__hd > .dn-asof` in `pulse-dine.css`, `main`'s).
 - P1-40 (minor): with about 15 "not started" alerts on the kitchen screen, Next, Later and "Give me more" are pushed below the edge and the column does not scroll. `main`'s code; cause not looked for.
+- P1-41 (minor): the next day the tile of a carried table still says "Food ready, Ready 1", while its sheet says "Not tracked, nothing ready" and the Pass is empty. The tile's ready mark is `main`'s; seen on a table of nobody, not tried with a holder.
 - P1-6 (minor, no row known): the answer card on the tablet cuts its last word ("Rs 180 · Rej"). `features/alerts` is the same as on `main`.
 - P1-7 (minor, 02a DN-32): "Held" stays on the tile after Send now. Cause: `HeldOrderSent` is not in the list of `tables/map/map-store.ts`, same as on `main`.
 - P1-8 (minor, near 02a DN-54): after my own Move the sheet of the table just left opens as "Seat at G2". Cause: `onMoved` in `TableSheet.tsx` calls `done()`, which reads the old table again; 02q changed other lines of this file, not these.
