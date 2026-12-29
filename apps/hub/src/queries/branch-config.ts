@@ -18,11 +18,14 @@ export function registerBranchConfigQuery(app: FastifyInstance, clock: Clock): v
       handle() {
         const entry = currentConfigEntry();
         if (entry === null) return { data: null };
+        // ⚠️ 17 v0.4 §3 Snapshot: the forms go no further than the hub; only `forms` gives them, to those who may fill
+        const snapshot = { ...entry.config };
+        delete snapshot.forms;
         return {
           data: {
             config_version: entry.configVersion,
             snapshot_hash: entry.snapshotHash,
-            snapshot: entry.config,
+            snapshot,
             hub_time: hubTime(clock),
           },
         };
