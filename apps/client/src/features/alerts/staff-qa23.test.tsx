@@ -279,3 +279,24 @@ describe('[05 v1.0.86 QA23-4] Start day re-reads the inbox: the new business day
     expect(m.container.querySelector('[data-alert="D1-ROW"]')).toBeNull();
   });
 });
+
+describe('[14 P-24, P7-28] a supplier payment that was answered', () => {
+  it('the live result carries no name: the inbox is read once, and its row then says the supplier', async () => {
+    const { h, m, sockets } = await shell([], () => reply(200, { data: body() }));
+    window.location.hash = '#/inbox';
+    await flush(8);
+    const reads = () => h.calls.filter((c) => c.path === '/queries/alerts-inbox').length;
+    const before = reads();
+    const lock = { kind_label_key: 'alert.request_result.lock', table_code: null, point_code: null, requester_name: 'Imran' };
+    const result = {
+      alert_id: 'RES', kind: 'request_result', family: 'info', step: 0, escalation: false, set: 'recipient', for_staff_id: null, lock, raised_at: NOW, outcome: 'rejected', by_name: 'Hamza',
+      request_label_key: 'alert.petty_cash.lock', card: { ...lock, kind_label_key: 'alert.request_result.card', device_name: null, details: { amount: 1_200_000 } },
+    };
+    const money = { direction: 'out', supplier: { name: 'Karim Traders', owed_minor: 100, bills: [] } };
+    hubDay.inbox = [{ ...result, money, seen_by_me: false, moved_to_name: null, for_staff_name: null, state: 'open', close_reason: null }];
+    for (const s of sockets) s.frame({ type: 'alert', alert: result });
+    await flush(12);
+    expect(reads()).toBe(before + 1);
+    expect(m.container.querySelector('[data-alert="RES"]')?.textContent).toContain('Karim Traders');
+  });
+});

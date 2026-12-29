@@ -1,5 +1,5 @@
 import type { AlertFamily } from '@pos/domain';
-import type { AlertCard, AlertLinkTarget, AlertLock, AlertView, RequestOutcome, WsAlertClosed } from '@pos/events';
+import type { AlertCard, AlertInboxRow, AlertLinkTarget, AlertLock, AlertView, RequestOutcome, WsAlertClosed } from '@pos/events';
 import { BASE_GAIN, STEP_UP_GAIN, isSilent, soundFor, type AudioSink } from './sounds';
 
 // 01d §8.1 / §8.3: the client's alert state: inbox rows, banners, the badge count and the sounds. Pure: the
@@ -66,9 +66,15 @@ export interface IncomingRow {
   for_staff_name?: string | null | undefined;
   state?: 'open' | 'closed' | undefined;
   close_reason?: AlertCloseReason | null | undefined;
+  /** ⚠️ 14 v0.3 P-24 (08e P7-28): the inbox row's supplier facts; a socket frame never carries them */
+  money?: AlertMoney | undefined;
 }
 
+export type AlertMoney = NonNullable<ReturnType<(typeof AlertInboxRow)['parse']>['money']>;
+
 export interface AlertRow extends AlertView {
+  /** ⚠️ 14 v0.3 P-24 (08e P7-28) */
+  money?: AlertMoney;
   seen_by_me: boolean;
   /** BF-4: the business date of an alert from an earlier business day, listed without sound */
   from_business_day: string | null;
@@ -158,6 +164,7 @@ export function createAlertStore(deps: AlertStoreDeps): AlertStore {
     delete rest.answers;
     delete rest.needs_pin;
     delete rest.raised_device_id;
+    delete rest.money;
     return rest;
   }
 
@@ -192,6 +199,8 @@ export function createAlertStore(deps: AlertStoreDeps): AlertStore {
     };
     const card = row.card ?? old?.card;
     if (card !== undefined) next.card = card;
+    const money = row.money ?? old?.money;
+    if (money !== undefined) next.money = money;
     const outcome = row.outcome !== undefined ? row.outcome : old?.outcome;
     if (outcome !== undefined) next.outcome = outcome;
     if (row.answers !== undefined) next.answers = row.answers;

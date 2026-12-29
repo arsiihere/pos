@@ -6,8 +6,10 @@ import { flush, mount, type Mounted } from '../../../test/dom';
 import { createAnswerSender } from '../alerts/answer';
 import { AnswerSheet } from '../alerts/AnswerSheet';
 import { Banners } from '../alerts/Banner';
-import { alertText, answerErrorText } from '../alerts/labels';
+import { alertText, answerErrorText, lockText } from '../alerts/labels';
+import { setLanguage } from '../../i18n';
 import type { AlertRow } from '../alerts/store';
+import { RowCard } from '../alerts/ui';
 import { liveFlows } from '../desk/data/flows-live';
 import { FIXTURE_TODAY, createManagerFixture } from '../desk/testing/manager-fake';
 import { TodaySoFar } from '../desk/manager/TodaySoFar';
@@ -221,6 +223,28 @@ describe('the approval card (P-24, picture 42)', () => {
     m.render(<Banners banners={[]} requests={[row]} nowMs={NOW} lockOnly={false} onOpen={() => undefined} onOpenInbox={() => undefined} />);
     expect(say('[data-request-stack]')).toContain('Pay a supplier from the counter');
     expect(say('[data-request-stack]')).toContain('Haji Charcoal · Rs 22,000');
+  });
+
+  it('[P-24, P7-28] answered, both inboxes still say whom it was for and how much, in both languages; the lock line never', () => {
+    const money = { direction: 'out' as const, supplier: { name: 'Haji Charcoal', owed_minor: 100, bills: [] } };
+    const asked = { ...ask(money.supplier), state: 'closed', close_reason: 'answered', decision: 'reject', by_name: 'Imran' } as unknown as AlertRow;
+    const lock = { kind_label_key: 'alert.request_result.lock', table_code: null, requester_name: 'Bilal' };
+    const result = { ...asked, alert_id: 'R2', kind: 'request_result', family: 'info', outcome: 'rejected', request_label_key: 'alert.petty_cash.lock', lock, card: { ...lock, kind_label_key: 'alert.request_result.card', details: { amount: 2_200_000 } } } as unknown as AlertRow;
+    const list = (row: AlertRow) => {
+      m.render(<RowCard row={row} utcOffsetMs={0} onOpen={() => undefined} />);
+      return say('.ar__t');
+    };
+    expect(list(asked)).toContain('Pay a supplier from the counter · Haji Charcoal · Rs 22,000');
+    expect(list(result)).toContain('Pay a supplier from the counter · Haji Charcoal · Rs 22,000 · Rejected by Imran');
+    expect(lockText(result)).not.toMatch(/Haji|22,000/);
+    setLanguage('ur');
+    try {
+      expect(list(result)).toContain('سپلائر کو کاؤنٹر سے پیسے');
+      expect(list(result)).toContain('Haji Charcoal');
+      expect(list(result)).not.toContain('Petty');
+    } finally {
+      setLanguage('en');
+    }
   });
 
   it('[P-24, P7-04] a payment that no longer fits says so, and only Reject is left', async () => {

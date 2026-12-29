@@ -686,6 +686,8 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
   const [roster, setRoster] = useState<RosterPerson[]>([]);
 
   const [inboxFailed, setInboxFailed] = useState(false);
+  /** ⚠️ 14 v0.3 P-24 (08e P7-28): the alert ids an inbox read of this page has listed */
+  const inboxRead = useRef(new Set<string>());
   const loadInbox = useCallback(
     async (from: string | null) => {
       const gen = sessionGen.current;
@@ -700,6 +702,7 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
       setInboxLoading(false);
       setInboxFailed(!answer.ok);
       if (!answer.ok) return;
+      for (const r of answer.data.alerts) inboxRead.current.add(r.alert_id);
       store.onInbox(answer.data.alerts);
       // ⚠️ 05 v1.0.86 QA23-4: the first page is the hub's list of the current business day: a closed row of an earlier
       // day that it no longer lists leaves the inbox (after Start day the list is the new day's, never Day 1's)
@@ -720,6 +723,15 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
       }),
     [liveBus],
   );
+  // ⚠️ 14 v0.3 P-24 (08e P7-28): a petty cash request that was answered may be a supplier's: his name is in no frame
+  // (P-24), only in the inbox read. One read for each such answer that came by the socket.
+  const pettyAnswered = snap.rows
+    .filter((r) => (r.kind === 'request_result' ? r.request_label_key === 'alert.petty_cash.lock' : r.kind === 'petty_cash' && r.state === 'closed') && r.card !== undefined && r.money === undefined)
+    .map((r) => r.alert_id)
+    .join(',');
+  useEffect(() => {
+    if (meRef.current !== null && pettyAnswered.split(',').some((id) => id !== '' && !inboxRead.current.has(id))) inboxRefresh.current();
+  }, [pettyAnswered]);
   const loadRequests = useCallback(async () => {
     const gen = sessionGen.current;
     const answer = await api.requests();

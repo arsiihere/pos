@@ -268,6 +268,20 @@ describe('the counter (P-22 – P-25, P-28, P-29)', () => {
     expect(JSON.stringify(db().prepare('SELECT * FROM alerts WHERE alert_id = ?').get(pending.alert_id))).not.toContain('he waits');
   });
 
+  it('[P-24, P7-28] after the answer the inbox still names the supplier, for both; no name is stored on an alert', async () => {
+    await good(bill('A', 50_000));
+    const { pending } = (await good(pay('A', 22_000))) as unknown as { pending: { alert_id: string } };
+    const id = pending.alert_id;
+    expect((await answer(kit.hub, kit.owner, id, 'reject')).status).toBe(200);
+    type Inbox = { alerts: Array<{ alert_id: string; kind: string; money?: unknown }> };
+    const named = { direction: 'out', supplier: { name: 'Karim Meat', owed_minor: 50_000, bills: [] } };
+    const row = (await get<Inbox>('alerts-inbox', kit.owner)).alerts.find((a) => a.alert_id === id);
+    expect(row).toMatchObject({ kind: 'petty_cash', state: 'closed', money: named });
+    const result = (await get<Inbox>('alerts-inbox')).alerts.find((a) => a.kind === 'request_result');
+    expect(result).toMatchObject({ outcome: 'rejected', money: named });
+    expect(JSON.stringify(db().prepare('SELECT * FROM alerts').all())).not.toContain('Karim');
+  });
+
   it('[T-5] what was asked for no longer fits: the approval is refused; a bill that goes withdraws it', async () => {
     const { entry_id } = (await good(bill('A', 22_000))) as { entry_id: string };
     const { pending } = (await good(pay('A', 22_000, { bill_ids: [entry_id] }))) as unknown as { pending: { alert_id: string } };
