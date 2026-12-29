@@ -19,8 +19,8 @@ const changed = (e: Entry): boolean => JSON.stringify(e.draft) !== JSON.stringif
  * 15 v0.3 S-7: how an item is ordered, one branch at a time. What was typed for a branch stays while another one is shown;
  * the page's one Save (01c v1.8 ST-5) saves every changed branch, and shows the one that did not save.
  */
-export function useOrdering({ api, stockItemId, unit, branchIds, enabled }: { api: CloudAdmin; stockItemId: string; unit: StockUnit; branchIds: readonly string[]; enabled: boolean }) {
-  const [branchId, setBranchId] = useState(branchIds[0] ?? '');
+export function useOrdering({ api, stockItemId, unit, branchIds, enabled, first = null }: { api: CloudAdmin; stockItemId: string; unit: StockUnit; branchIds: readonly string[]; enabled: boolean; first?: string | null }) {
+  const [branchId, setBranchId] = useState(first ?? branchIds[0] ?? '');
   const [entries, setEntries] = useState<ReadonlyMap<string, Entry>>(new Map());
   const [loadError, setLoadError] = useState<string | null>(null);
   const wanted = useRef(branchId);
@@ -67,9 +67,11 @@ export function useOrdering({ api, stockItemId, unit, branchIds, enabled }: { ap
     setBranchId,
     entry: entries.get(branchId),
     loadError,
+    /** typed for a branch that is not shown */
+    othersDirty: [...entries].some(([id, e]) => id !== branchId && changed(e)),
     dirty: enabled && [...entries.values()].some(changed),
     /** drops what was typed for the branch shown and reads it again */
-    reload: () => void load(branchId),
+    reload: (): void => void load(branchId),
     edit: (next: Partial<OrderingDraft>) => put(branchId, (e) => ({ ...e!, draft: { ...e!.draft, ...next }, errors: {} })),
     save,
   };

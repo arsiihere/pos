@@ -12,7 +12,7 @@ import { needs, openLine, order, orderPage, TODAY } from './test-fixtures';
 // 15 v0.3 §8 S-1 – S-5 (tests T-5 – T-8 on the tablet), to the pictures 48 – 53.
 
 let m: Mounted;
-let hub: { short?: PurchaseOrderWire[]; asked?: string; needs: OrderNeedsResponse; open: PurchaseOrderWire[]; done: PurchaseOrderWire[]; page: Record<string, PurchaseOrderResponse>; answers: Record<string, HubResult<unknown>[]>; sent: { name: string; payload: { order_id: string; lines: Record<string, unknown>[] }; id: string }[] };
+let hub: { short?: PurchaseOrderWire[]; asked?: string; refuse?: string; needs: OrderNeedsResponse; open: PurchaseOrderWire[]; done: PurchaseOrderWire[]; page: Record<string, PurchaseOrderResponse>; answers: Record<string, HubResult<unknown>[]>; sent: { name: string; payload: { order_id: string; lines: Record<string, unknown>[] }; id: string }[] };
 const SCHEMA: Record<string, { parse: (x: unknown) => unknown }> = { SendPurchaseOrder: SendPurchaseOrderPayload, MovePurchaseOrder: MovePurchaseOrderPayload, ClosePurchaseOrderLines: ClosePurchaseOrderLinesPayload, PrintPurchaseOrder: PrintPurchaseOrderPayload };
 const ORDER_ID = /^[0-9A-HJKMNP-TV-Z]{26}$/;
 beforeEach(() => {
@@ -50,7 +50,7 @@ const last = () => hub.sent.at(-1)!;
 function shell(perms: string[]): Shell {
   const api = {
     query: async (path: string) => {
-      if (path.startsWith('/queries/order-needs')) return ok(OrderNeedsResponse.parse(hub.needs));
+      if (path.startsWith('/queries/order-needs')) return hub.refuse !== undefined && path.includes(hub.refuse) ? refused(400, 'VALIDATION_FAILED') : ok(OrderNeedsResponse.parse(hub.needs));
       if (path.startsWith('/queries/purchase-orders')) return ok(PurchaseOrdersResponse.parse({ today: TODAY, orders: path.includes('state=did_not_come') ? ((hub.asked = path), hub.short ?? []) : path.includes('state=done') ? hub.done : hub.open }));
       const p = hub.page[new URLSearchParams(path.split('?')[1]).get('order_id')!] ?? Object.values(hub.page)[0];
       return p === undefined ? refused(404, 'PURCHASE_ORDER_NOT_FOUND') : ok(PurchaseOrderResponse.parse(p));
@@ -191,6 +191,31 @@ describe('one item (picture 50)', () => {
     await click('[data-item="CH"] .og-it');
     expect(say('.og-sum')).toContain('Needed for the dishesabout 40 kg');
   });
+  it('[QA P8A-01 again] 0 is there and nobody knows how much is needed: "Order ?", not "Enough"; the amount is typed on its page', async () => {
+    const d = needs({ items: needs().items.map((i) => (i.stock_item_id === 'RI' ? { ...i, there: null, why_not: 'never' as const, need_about: true } : i)) });
+    hub.needs = { ...d, dishes: [d.dishes[0]!, { ...d.dishes[1]!, usage: [d.dishes[1]!.usage[0]!] }] };
+    await open();
+    await type('there.RI', '0');
+    expect(say('[data-look="RI"]')).toContain('Order ?');
+    expect(say('[data-look="RI"]')).not.toContain('Enough');
+    await click('[data-look="RI"] .inv-link');
+    expect(say('.kh-big')).toBe('?');
+    await type('qty.0', '3');
+    expect(say('.kh-big')).toBe('3 kg');
+    // needed by a dish whose number cannot be read: the same
+    hub.needs = { ...needs(), items: d.items.map((i) => ({ ...i, need_about: false })) };
+    m.unmount();
+    m = mount();
+    localStorage.clear();
+    await open();
+    await type('there.RI', '0');
+    await tap('Change');
+    await type('plates.D2', '2.5');
+    m.unmount();
+    m = mount();
+    await open(); // left without "Done"
+    expect(say('[data-look="RI"]')).toContain('Order ?');
+  });
   it('the parts of the sum, the split, whole packs, and "Keep 12 kg"', async () => {
     await split();
     expect(say('.og-sum')).toBe('Needed for the dishes40 kgExtra for safety, 10 %+ 4 kgThere nowCounted on 27 Dec 50 kg, came 0, used 30 kg− 20 kgOn the way− 0 kg');
@@ -239,6 +264,29 @@ describe('one item (picture 50)', () => {
   });
 });
 
+const list41 = () => {
+  hub.open = [order(41)];
+  hub.page = { O41: orderPage(order(41)) };
+};
+describe('Urdu [QA P8A-17]', () => {
+  it('units, the unit once between two limits, and the stop are Urdu', async () => {
+    setLanguage('ur');
+    list41();
+    await open();
+    expect(say('[data-item="CH"]')).toContain('24 کلو');
+    expect(say('[data-item="GM"]')).toContain('5 سے 20 کلو');
+    expect(say('[data-look="OIL"]')).toContain('18 لیٹر');
+    await click('[data-item="CH"] .og-it');
+    expect(say('[data-from="KT"]')).toContain('فی کلو');
+    expect(say('.og-pg')).not.toMatch(/\bk?g\b|\bL\b/);
+    m.unmount();
+    m = mount();
+    await open('orders');
+    expect(say('[data-order="41"]')).toContain('منگل۔ Chicken 12 کلو');
+    expect(say('.og-pg')).not.toMatch(/\bk?g\b|\bL\b/);
+  });
+});
+
 describe('an item that is enough', () => {
   it('[QA P8A-11] "On the way" adds up: an order that comes after the days bought for stands apart, with why', async () => {
     hub.needs = needs({ open_lines: [openLine(39, 'NS', '2026-12-29', { qty: 5_000 }), openLine(40, 'KT', '2026-12-31', { qty: 25_000 })] });
@@ -246,7 +294,72 @@ describe('an item that is enough', () => {
     await click('[data-item="CH"] .og-it');
     const way = [...document.querySelectorAll('.og-sum li')].map((x) => plain(x.textContent)).find((x) => x.startsWith('On the way'))!;
     expect(way).toBe('On the way5 kg, order 39, Naveed Store, 29 Dec, Hamza− 5 kg');
-    expect(say('.kh-wrn')).toBe('25 kg, order 40, Karim Traders, 31 Dec, Hamza. Comes after you need it.');
+    expect(say('.kh-wrn')).toBe('25 kg, order 40, Karim Traders, 31 Dec, Hamza. 25 kg comes Thursday 31 Dec, not counted for tomorrow.');
+  });
+  it('[O-4, QA P8A-23] a last day picked before the day moved on: the page opens with the day it proposes', async () => {
+    await open();
+    await setValue($('[name="until"]'), '2026-12-30');
+    await type('there.TI', '4');
+    m.unmount();
+    m = mount();
+    hub.refuse = '2026-12-30';
+    await open();
+    expect(say()).not.toContain('Check the values');
+    expect(($('[name="until"]') as HTMLSelectElement).value).toBe('2026-12-29');
+    expect(($('[name="there.TI"]') as HTMLInputElement).value).toBe('4');
+  });
+  it('[O-12, QA P8A-21] the line of an order opens that order, also a late one', async () => {
+    hub.needs = needs({ open_lines: [openLine(41, 'KT', '2026-12-28'), openLine(43, 'NS', '2026-12-28'), openLine(37, 'KT', '2026-12-27')] });
+    hub.open = [order(41), order(43), order(37, { late: true, due_date: '2026-12-27' })];
+    hub.page = Object.fromEntries(hub.open.map((o) => [o.order_id, orderPage(o)]));
+    await open();
+    await click('[data-due="43"] .og-come__t');
+    expect($('[data-order-page="43"]')).not.toBeNull();
+    expect($('[data-order-page="41"]')).toBeNull();
+    m.unmount();
+    m = mount();
+    await open();
+    await click('[data-due="37"] .og-come__t');
+    expect($('[data-order-page="37"]')).not.toBeNull();
+    expect(say('[role="tab"][aria-selected="true"]')).toContain('Late');
+  });
+  it('[O-7, D-12] what comes too late is said under the item and never taken off; one line per order line; not beside "Enough"', async () => {
+    const rice = { stock_item_id: 'RI', name: 'Rice' };
+    hub.needs = needs({ open_lines: [openLine(40, 'KT', '2026-12-30', { qty: 20_000 }), openLine(43, 'BF', '2026-12-31', { qty: 5_000 }), openLine(44, 'KT', '2026-12-30', { ...rice, qty: 9_000 }), openLine(45, 'BF', '2026-12-30', { qty: 7_000, waits: true })] });
+    await open();
+    expect(say('[data-item="CH"]')).toContain('Order24 kg'); // as with no order at all
+    expect([...document.querySelectorAll('[data-item="CH"] .kh-wrn')].map((x) => plain(x.textContent))).toEqual([
+      '20 kg comes the day after tomorrow, not counted for tomorrow',
+      '5 kg comes Thursday 31 Dec, not counted for tomorrow',
+      expect.stringContaining('7 kg waits for approval'),
+    ]);
+    await tap('Look');
+    expect(say('[data-item="RI"]')).not.toContain('not counted');
+
+    // asked for: said before it is written, and beside an order; not beside "Enough"
+    m.unmount();
+    m = mount();
+    hub.needs = needs({ items: needs().items.map((i) => (i.stock_item_id === 'CH' ? { ...i, there: null, why_not: 'never' as const } : i)), open_lines: [openLine(40, 'KT', '2026-12-30', { qty: 20_000 })] });
+    await open();
+    expect(say('[data-look="CH"]')).toContain('20 kg comes the day after tomorrow, not counted for tomorrow');
+    await type('there.CH', '900');
+    expect(say('[data-look="CH"]')).toContain('Enough');
+    expect(say('[data-look="CH"]')).not.toContain('not counted');
+
+    // Urdu; more than one day
+    m.unmount();
+    m = mount();
+    localStorage.clear();
+    setLanguage('ur');
+    hub.needs = needs({ open_lines: [openLine(40, 'KT', '2026-12-30', { qty: 20_000 })] });
+    await open();
+    expect(say('[data-item="CH"] .kh-wrn')).toBe('20 کلو پرسوں آ رہا ہے، کل کے لیے نہیں گنا');
+    m.unmount();
+    m = mount();
+    setLanguage('en');
+    hub.needs = needs({ until: '2026-12-30', days: [{ date: '2026-12-29', rest: false, copied_from: '2026-12-22' }, { date: '2026-12-30', rest: false, copied_from: '2026-12-23' }], open_lines: [openLine(40, 'KT', '2026-12-31', { qty: 20_000 })] });
+    await open();
+    expect(say('[data-item="CH"] .kh-wrn')).toBe('20 kg comes Thursday 31 Dec, not counted for the days up to Wednesday 30 Dec');
   });
   it('[QA P8A-09] its page has the last rate from the start; [P8A-10] back: the list is still open, at that item', async () => {
     hub.needs = needs({ items: needs().items.map((i) => (i.stock_item_id === 'RI' ? { ...i, suppliers: [{ supplier_id: 'KT', listed: true, pack_qty: null, lead_days: 1, last_rate: { rate_minor: 35_000, business_date: '2026-12-24' } }] } : i)) });
@@ -370,6 +483,78 @@ describe('the orders (picture 52)', () => {
     expect(last().payload.lines).toHaveLength(1);
     expect(say()).toContain('This order is above the limit. Ask somebody who may approve it.');
   });
+  it('[QA P8A-19] nothing changed: there is nothing to tell the supplier; one that still waits may be sent as it is', async () => {
+    const off = () => ['Copy for WhatsApp', 'Print', 'Told by phone'].map((b) => find(b)!.disabled);
+    list();
+    await open('orders');
+    await tap('Change the order');
+    expect(off()).toEqual([true, true, true]);
+    await type('qty.CH', '15');
+    expect(off()).toEqual([false, false, false]);
+    await type('qty.CH', '12');
+    expect(off()).toEqual([true, true, true]);
+    await type('rate.CH', '1800');
+    expect(off()).toEqual([false, false, false]);
+    await type('rate.CH', '1700');
+    await type('qty.TI', '');
+    expect(off()).toEqual([false, false, false]);
+
+    m.unmount();
+    m = mount();
+    hub.open = [order(41, { state: 'waiting' })];
+    hub.page = { O41: orderPage(order(41, { state: 'waiting' })) };
+    await open('orders');
+    await tap('Change the order');
+    expect(off()).toEqual([false, false, false]);
+  });
+  /** what somebody else sent while the page was open */
+  const newer = (over: { qty: number; due_date?: string; state?: 'waiting' | 'sent' }) => {
+    const was = hub.page['O41']!;
+    const lines = was.order.lines.map((l) => (l.stock_item_id === 'CH' ? { ...l, qty: over.qty } : l));
+    const o = { ...was.order, version: 2, last_seq: 90, lines, due_date: over.due_date ?? was.order.due_date, state: over.state ?? was.order.state };
+    hub.page['O41'] = { ...was, order: o, versions: [...was.versions, { ...was.versions[0]!, version: 2, at: Date.UTC(2026, 11, 28, 11, 32), by_name: 'Arif', waits: o.state === 'waiting', due_date: o.due_date, lines: was.versions[0]!.lines.map((l) => (l.stock_item_id === 'CH' ? { ...l, qty: over.qty } : l)) }] };
+    hub.open[0] = o;
+  };
+  it('[QA P8A-22] changed by somebody else meanwhile: refused, then the form says who, when and what; what was typed stays; the next tap sends', async () => {
+    list();
+    await open('orders');
+    await tap('Change the order');
+    await type('qty.CH', '10');
+    newer({ qty: 15_000, due_date: '2026-12-31' });
+    hub.answers['SendPurchaseOrder'] = [refused(409, 'PURCHASE_ORDER_CHANGED', { order_id: 'O41', last_seq: 90 })];
+    await tap('Told by phone');
+    expect(say('[data-news]')).toContain('Arif changed it, 4:32 PM: Chicken 15 kg, Tissue 20 pieces');
+    expect(say('[data-news]')).toContain('Needed on Thursday 31 Dec');
+    expect(($('[name="qty.CH"]') as HTMLInputElement).value).toBe('10');
+    await tap('Told by phone');
+    expect(last().payload).toMatchObject({ replaces_seen_seq: 90, due_date: '2026-12-31', lines: [{ qty: 10_000 }, { qty: 20 }] });
+  });
+  it('[QA P8A-22] an item will not come any more: the order cannot be changed, and the form says so', async () => {
+    list();
+    await open('orders');
+    await tap('Change the order');
+    await type('qty.CH', '10');
+    const was = hub.page['O41']!;
+    hub.page['O41'] = { ...was, order: { ...was.order, last_seq: 91, lines: was.order.lines.map((l) => (l.stock_item_id === 'TI' ? { ...l, closed_reason: 'had_none' as const } : l)) } };
+    hub.answers['SendPurchaseOrder'] = [refused(409, 'PURCHASE_ORDER_CHANGED', { order_id: 'O41', last_seq: 91 })];
+    await tap('Told by phone');
+    expect(say('[data-news]')).toContain('Tissue 20 pieces: The supplier had none');
+    expect(say()).toContain('This order cannot be changed any more.');
+    expect(find('Told by phone')).toBeUndefined();
+  });
+  it('[QA P8A-22] a waiting order open at the one who approves, changed meanwhile: the same is said there', async () => {
+    const o = order(41, { state: 'waiting' });
+    hub.open = [o];
+    hub.page = { O41: orderPage(o, { may_approve: true }) };
+    await open('orders');
+    expect($('[data-news]')).toBeNull();
+    newer({ qty: 15_000, state: 'waiting' });
+    hub.answers['SendPurchaseOrder'] = [refused(409, 'PURCHASE_ORDER_CHANGED', { order_id: 'O41', last_seq: 90 })];
+    await tap('Told by phone');
+    expect(say('[data-news]')).toContain('Arif changed it, 4:32 PM: Chicken 15 kg, Tissue 20 pieces');
+    await tap('Told by phone');
+    expect(last().payload).toMatchObject({ replaces_seen_seq: 90, lines: [{ qty: 15_000 }, { qty: 20 }] });
+  });
   it('the earlier version, and the paper', async () => {
     list();
     const p = orderPage(order(41, { version: 2 }));
@@ -397,6 +582,18 @@ describe('the orders (picture 52)', () => {
     expect(say('.og-old')).toContain('26 Dec, 4:02 PM');
     await tap('Print and WhatsApp');
     expect(say('.og-paper')).toContain('Replaces the order of 26 Dec, 4:02 PM');
+  });
+  it('[QA P8A-04 again] the paper on the screen in Urdu: a Latin name, the money and the time each keep to themselves', async () => {
+    list();
+    hub.page['O41'] = { ...orderPage(order(41, { version: 2 })), replaces_at: Date.UTC(2026, 11, 28, 11, 2) };
+    hub.open[0] = hub.page['O41']!.order;
+    await open('orders');
+    await tap('Print and WhatsApp');
+    await click('.og-cols input[type="radio"][value="ur"], .og-cols input[type="radio"]:not(:checked)');
+    const paper = $('.og-paper')!.textContent!;
+    expect(paper).toContain('\u2068Chicken\u2069: 12 کلو');
+    expect(paper).toMatch(/\u2066Rs [\d,]+\u2069 فی کلو/);
+    expect(paper).toContain('\u20664:02 PM\u2069');
   });
   it('[QA P8A-06] the row in the list says what is still to come; finished without any goods, why', async () => {
     const lines = (one: 'had_none' | null, two: 'came' | 'not_needed' | null) => [{ ...order(41).lines[0]!, closed_reason: one }, { ...order(41).lines[1]!, rate_minor: 5_000, closed_reason: two }];
@@ -473,10 +670,11 @@ describe('the orders (picture 52)', () => {
     expect(say('[data-order-page="41"]')).toContain('Sent by Hamza, 4:02 PM, on WhatsApp');
     expect(say('[data-order-page="41"]')).toContain('Changed at 5:10 PM.');
   });
-  it('somebody who only receives sees the orders, closes, but does not change or print', async () => {
+  it('[O-36, QA P8A-18] somebody who only receives sees the orders and no button the hub refuses', async () => {
     list();
     await open('orders', ['receive-stock']);
-    expect(find('It will not come')).toBeDefined();
+    expect(say('[data-order-page="41"]')).toContain('Chicken 12 kg');
+    for (const b of ['It will not come', 'Will not come', 'Change the day', '+ Order goods']) expect(find(b), b).toBeUndefined();
     expect(find('Change the order')).toBeUndefined();
     expect(find('Print and WhatsApp')).toBeUndefined();
   });

@@ -9,7 +9,7 @@ import { Choice, Lock, typedRupees } from '../suppliers/forms';
 import { usePurchaseReads } from './api';
 import { addDays, boxText, minorOf, readBox, totalOf, type CardLine } from './model';
 import { LinesTable, PaperBox, SendBox, Unpriced } from './SendBox';
-import { amount, boxUnit, comingDays, joined, linesText, longDay, named, nearDay, num, perUnit, po, rs, when } from './words';
+import { amount, boxUnit, comingDays, joined, linesText, longDay, named, nearDay, num, perUnit, po, rs, stop, when } from './words';
 
 // 15 v0.3 O-10 – O-14 (pictures 52, 53): the orders, one order, its day, what will not come, its change.
 
@@ -90,11 +90,17 @@ const asCard = (o: PurchaseOrderWire): CardLine[] => openLines(o).map((l) => ({ 
 
 type Tab = 'way' | 'late' | 'not' | 'done';
 
-export function OrdersPage({ onBack, onOrder }: { onBack: () => void; onOrder: () => void }) {
-  const { phone } = useShell();
+/** the order the page opens with */
+export interface OrderAt {
+  order_id: string;
+  late: boolean;
+}
+
+export function OrdersPage({ at = null, onBack, onOrder }: { at?: OrderAt | null; onBack: () => void; onOrder: () => void }) {
+  const { phone, permissions } = useShell();
   const reads = usePurchaseReads();
-  const [tab, setTab] = useState<Tab>('way');
-  const [picked, setPicked] = useState<string | null>(null);
+  const [tab, setTab] = useState<Tab>(at?.late === true ? 'late' : 'way');
+  const [picked, setPicked] = useState<string | null>(at?.order_id ?? null);
   const [page, setPage] = useState<'list' | 'paper' | 'change'>('list');
   const [first, setFirst] = useState<'copy' | 'print' | 'phone' | null>(null);
   const [open, again] = useSupplierRead(() => reads.orders('open'), 'open', page !== 'list');
@@ -111,8 +117,8 @@ export function OrdersPage({ onBack, onOrder }: { onBack: () => void; onOrder: (
   useEffect(() => {
     if (!phone) return;
     if (picked !== null) document.querySelector('.og-orders')?.closest('main')?.scrollIntoView?.({ block: 'start' });
-    else if (left.current !== null) document.querySelector(`[data-order="${left.current}"]`)?.scrollIntoView?.({ block: 'center' });
-    left.current = shown === undefined || picked === null ? null : String(shown.order_no);
+    else if (left.current !== null) document.querySelector(`[data-order="${list.find((o) => o.order_id === left.current)?.order_no}"]`)?.scrollIntoView?.({ block: 'center' });
+    left.current = picked;
   }, [picked]);
   const refresh = () => {
     setKey((n) => n + 1);
@@ -142,7 +148,7 @@ export function OrdersPage({ onBack, onOrder }: { onBack: () => void; onOrder: (
       />
     );
   return (
-    <Page key="orders" title={po('orders')} {...(onOne && { backLabel: po('orders') })} onBack={onOne ? () => setPicked(null) : onBack} right={<button type="button" className="kh-new" onClick={onOrder}>+ {po('back')}</button>}>
+    <Page key="orders" title={po('orders')} {...(onOne && { backLabel: po('orders') })} onBack={onOne ? () => setPicked(null) : onBack} right={permissions.allowed('order-stock') ? <button type="button" className="kh-new" onClick={onOrder}>+ {po('back')}</button> : undefined}>
       <div className={`kh og-pg og-orders${picked === null ? '' : ' has-one'}`}>
         <div className="og-tabs" role="tablist">
           {(['way', 'late', 'not', 'done'] as const).map((k) => (
@@ -178,10 +184,45 @@ function OrderRow({ o, on, today, onPick }: { o: PurchaseOrderWire; on: boolean;
       </b>
       <b className="og-ord__a">{kept.length === 0 ? null : total === null ? <span className="kh-sub">{po('no_rate')}</span> : rs(total)}</b>
       <span className="kh-sub">
-        {nearDay(o.due_date, today)}. {linesText(kept.length === 0 ? o.lines : kept)}
+        {nearDay(o.due_date, today)}{stop()} {linesText(kept.length === 0 ? o.lines : kept)}
       </span>
       {o.state === 'waiting' ? <span className="kh-wrn">{po('waiting')}</span> : o.late ? <span className="kh-red">{po('late')}</span> : <span>{joined(why.map((r) => po(`r.${r}`)))}</span>}
     </button>
+  );
+}
+
+/** the order as it stood when this page was opened */
+function useOpened(data: PurchaseOrderResponse | null): PurchaseOrderResponse | null {
+  const [was, setWas] = useState(data);
+  if (was === null && data !== null) setWas(data);
+  return was ?? data;
+}
+
+type Version = PurchaseOrderResponse['versions'][number];
+const linesKey = (v: Version): string => JSON.stringify(v.lines.map((l) => [l.stock_item_id, l.qty, l.rate_minor]));
+/** approved as it was written is no change */
+const approvedAs = (a: Version, b: Version): boolean => a.waits && !b.waits && linesKey(a) === linesKey(b);
+
+/** O-11, O-22: what somebody else wrote on this order since the page was opened: who, when and what */
+function News({ was, now }: { was: PurchaseOrderResponse; now: PurchaseOrderResponse }) {
+  const { clock } = useShell();
+  const { versions, order: o, today } = now;
+  const closed = o.lines.filter((l) => l.closed_reason !== null && was.order.lines.find((x) => x.order_line_id === l.order_line_id)?.closed_reason === null);
+  const sent = versions.flatMap((v, i) => {
+    if (v.version <= was.order.version) return [];
+    const by = { name: v.by_name === null ? po('somebody') : named(v.by_name), time: when(v.at, clock.utcOffsetMs, today) };
+    const total = totalOf(v.lines).minor;
+    const before = versions[i - 1];
+    return [before !== undefined && approvedAs(before, v) ? po(`sent.${v.by}`, by) : po('news', { ...by, what: joined([linesText(v.lines), ...(total === null ? [] : [rs(total)])]) })];
+  });
+  const moved = o.due_date !== was.order.due_date;
+  if (sent.length === 0 && closed.length === 0 && !moved) return null;
+  return (
+    <div className="kh-note" role="alert" data-news="">
+      {sent.map((x) => <b key={x}>{x}</b>)}
+      {closed.map((l) => <b key={l.order_line_id}>{`${named(l.name)} ${amount(l.qty, l.stock_unit)}: ${po(`r.${l.closed_reason!}`)}`}</b>)}
+      {moved && <b>{`${po('needed_on')} ${longDay(o.due_date)}`}</b>}
+    </div>
   );
 }
 
@@ -193,6 +234,7 @@ function Detail({ row, listToday, onPaper, onChange, onDone }: { row: PurchaseOr
   const [due, setDue] = useState<string | null>(null);
   const [read, again] = useSupplierRead(() => reads.order(row.order_id), row.order_id, ask !== null);
   const data: PurchaseOrderResponse | null = read.k === 'ready' ? read.data : null;
+  const was = useOpened(data);
   const o = data?.order ?? row;
   const time = (ms: number): string => when(ms, clock.utcOffsetMs, today);
   const today = data?.today ?? listToday;
@@ -202,14 +244,11 @@ function Detail({ row, listToday, onPaper, onChange, onDone }: { row: PurchaseOr
   // who wrote one that had to wait, then who told the supplier first; a later version stands under them
   const wrote = versions[0]?.waits === true ? versions[0] : told ? null : { at: o.sent_at, by_name: o.by_name };
   const first = !told ? null : (versions.find((v) => !v.waits) ?? { at: o.first_sent_at ?? o.sent_at, by: o.sent_by, by_name: o.by_name });
-  // approved as it was written is no change
-  const same = (a: (typeof versions)[number], b: (typeof versions)[number]) => a.waits && !b.waits && JSON.stringify(a.lines.map((l) => [l.stock_item_id, l.qty, l.rate_minor])) === JSON.stringify(b.lines.map((l) => [l.stock_item_id, l.qty, l.rate_minor]));
-  const before = versions.slice(0, -1).filter((v, i) => !same(v, versions[i + 1]!)).reverse();
+  const before = versions.slice(0, -1).filter((v, i) => !approvedAs(v, versions[i + 1]!)).reverse();
   const who = (x: string | null): string => (x === null ? po('somebody') : named(x));
   const rest = openLines(o);
   const self: Named = { order_no: o.order_no, supplier: o.supplier_name ?? '' };
   const may = permissions.allowed('order-stock');
-  const mayClose = may || permissions.allowed('receive-stock');
   const some = o.lines.some((l) => l.arrived > 0);
   const saved = () => (setAsk(null), void again(), onDone());
   const approve = data !== null && o.state === 'waiting' && data.may_approve;
@@ -238,6 +277,7 @@ function Detail({ row, listToday, onPaper, onChange, onDone }: { row: PurchaseOr
           <LinesTable lines={v.lines.map((l) => ({ ...l, pack_qty: null }))} />
         </div>
       ))}
+      {was !== null && data !== null && <News was={was} now={data} />}
       {o.state === 'waiting' && <p className="kh-wrn">{po('waiting')}</p>}
       {o.late && <p className="kh-red">{po('late')}</p>}
       <p>
@@ -264,12 +304,12 @@ function Detail({ row, listToday, onPaper, onChange, onDone }: { row: PurchaseOr
         <div className="kh-btns">
           {approve && <button type="button" className="btn" onClick={() => setAsk('decline')}>{po('decline')}</button>}
           {may && rest.length === o.lines.length && !some && <button type="button" className="btn" onClick={onChange}>{po('change_order')}</button>}
-          {mayClose && told && <button type="button" className="btn" onClick={() => setAsk('move')}>{po('change_day')}</button>}
-          {mayClose && <button type="button" className="btn" onClick={() => setAsk({ order_id: o.order_id, line_ids: rest.map((l) => l.order_line_id), seen_seq: o.last_seq, qty: rest.length === 1 ? amount(rest[0]!.rest, rest[0]!.stock_unit) : null, order: self })}>{po('it_will_not')}</button>}
+          {may && told && <button type="button" className="btn" onClick={() => setAsk('move')}>{po('change_day')}</button>}
+          {may && <button type="button" className="btn" onClick={() => setAsk({ order_id: o.order_id, line_ids: rest.map((l) => l.order_line_id), seen_seq: o.last_seq, qty: rest.length === 1 ? amount(rest[0]!.rest, rest[0]!.stock_unit) : null, order: self })}>{po('it_will_not')}</button>}
           {may && told && <button type="button" className="btn" onClick={() => onPaper(null)}>{po('paper')}</button>}
         </div>
       )}
-      {o.state !== 'done' && mayClose && rest.length > 1 && (
+      {o.state !== 'done' && may && rest.length > 1 && (
         <ul className="og-sum">
           {rest.map((l) => (
             <li key={l.order_line_id}>
@@ -377,23 +417,30 @@ function ChangePage({ order_id, onBack, onSent }: { order_id: string; onBack: ()
   const [more, setMore] = useState<CardLine[]>([]);
   const [adding, setAdding] = useState<string | null>(null);
   const [due, setDue] = useState<string | null>(null);
-  if (read.k !== 'ready')
+  const was = useOpened(read.k === 'ready' ? read.data : null);
+  if (read.k !== 'ready' || was === null)
     return (
       <Page key="change" title={po('change_order')} backLabel={po('orders')} onBack={onBack}>
         <div className="kh og-pg">{read.k === 'error' ? <StateLine tone="danger" text={whyNot(read.error)} /> : <p className="kh-sub">{po('loading')}</p>}</div>
       </Page>
     );
   const { order: o, today } = read.data;
-  const all = [...asCard(o), ...more];
+  const shut = o.state === 'done' || o.lines.some((l) => l.closed_reason !== null);
+  // typed is kept by item: also for one that somebody else took out of the order meanwhile, or put in as well
+  const mine = [...asCard(was.order).filter((l) => typed[l.stock_item_id] !== undefined), ...more];
+  const all = [...asCard(o), ...mine.filter((l) => !o.lines.some((x) => x.stock_item_id === l.stock_item_id))];
   let wrong = false;
   const lines = all.map((l): CardLine => {
-    const x = typed[l.order_line_id];
+    const x = typed[l.stock_item_id];
     const qty = x?.qty === undefined ? l.qty : x.qty.trim() === '' ? 0 : readBox(x.qty, l.stock_unit);
     const rate_minor = x?.rate === undefined ? l.rate_minor : x.rate.trim() === '' ? null : minorOf(x.rate);
     if (qty === null || (x?.rate !== undefined && x.rate.trim() !== '' && rate_minor === null)) wrong = true;
     return { ...l, qty: qty ?? 0, rate_minor };
   });
   const sent = lines.filter((l) => l.qty > 0);
+  const day = due ?? (o.due_date < today ? today : o.due_date);
+  const told = (x: readonly CardLine[]) => JSON.stringify(x.map((l) => [l.stock_item_id, l.qty, l.rate_minor]));
+  const same = o.state !== 'waiting' && day === o.due_date && told(sent) === told(asCard(o));
   const free = (needs.k === 'ready' ? needs.data.items : []).filter((i) => !all.some((l) => l.stock_item_id === i.stock_item_id));
   const put = (id: string, v: { qty?: string; rate?: string }) => setTyped((s) => ({ ...s, [id]: { ...s[id], ...v } }));
   return (
@@ -403,13 +450,14 @@ function ChangePage({ order_id, onBack, onSent }: { order_id: string; onBack: ()
           <h2>
             {po('number', { no: num(o.order_no) })} · <bdi>{o.supplier_name}</bdi>
           </h2>
+          <News was={was} now={read.data} />
           {all.map((l) => (
             <div key={l.order_line_id} className="og-edit" data-line={l.stock_item_id}>
               <b dir="auto">{l.name}</b>
               <label>
                 <small>{po('amount')}</small>
                 <span className="og-box">
-                  <input name={`qty.${l.stock_item_id}`} inputMode="decimal" autoComplete="off" value={typed[l.order_line_id]?.qty ?? (l.qty === 0 ? '' : boxText(l.qty, l.stock_unit))} onChange={(e) => put(l.order_line_id, { qty: e.target.value })} />
+                  <input name={`qty.${l.stock_item_id}`} inputMode="decimal" autoComplete="off" value={typed[l.stock_item_id]?.qty ?? (l.qty === 0 ? '' : boxText(l.qty, l.stock_unit))} onChange={(e) => put(l.stock_item_id, { qty: e.target.value })} />
                   <span>{boxUnit(l.stock_unit)}</span>
                 </span>
               </label>
@@ -417,7 +465,7 @@ function ChangePage({ order_id, onBack, onSent }: { order_id: string; onBack: ()
                 <small>{po('rate', { unit: perUnit(l.stock_unit) })}</small>
                 <span className="og-box" dir="ltr">
                   <span>Rs</span>
-                  <input name={`rate.${l.stock_item_id}`} inputMode="decimal" autoComplete="off" value={typed[l.order_line_id]?.rate ?? (l.rate_minor === null ? '' : typedRupees(String(l.rate_minor / 100)))} onChange={(e) => put(l.order_line_id, { rate: typedRupees(e.target.value) })} />
+                  <input name={`rate.${l.stock_item_id}`} inputMode="decimal" autoComplete="off" value={typed[l.stock_item_id]?.rate ?? (l.rate_minor === null ? '' : typedRupees(String(l.rate_minor / 100)))} onChange={(e) => put(l.stock_item_id, { rate: typedRupees(e.target.value) })} />
                 </span>
               </label>
             </div>
@@ -445,7 +493,9 @@ function ChangePage({ order_id, onBack, onSent }: { order_id: string; onBack: ()
               </div>
             )
           )}
-          {wrong ? (
+          {shut ? (
+            <StateLine tone="danger" text={po('no_change')} />
+          ) : wrong ? (
             <StateLine tone="danger" text={po('bad_number')} />
           ) : sent.length === 0 ? (
             <p className="kh-sub">{po('nothing')}</p>
@@ -453,7 +503,7 @@ function ChangePage({ order_id, onBack, onSent }: { order_id: string; onBack: ()
             <>
               <p className="kh-big">{totalOf(sent).minor === null ? po('no_rate') : rs(totalOf(sent).minor!)}</p>
               <Unpriced lines={sent} />
-              <SendBox order={{ order_id, supplier_id: o.supplier_id, due_date: due ?? (o.due_date < today ? today : o.due_date), lines: sent, as_of_seq: o.last_seq, replaces_seen_seq: o.last_seq }} today={today} onDue={setDue} onSent={(r, w) => onSent(r.waits, w)} onAgain={onBack} onStale={() => void again()} />
+              <SendBox same={same} order={{ order_id, supplier_id: o.supplier_id, due_date: day, lines: sent, as_of_seq: o.last_seq, replaces_seen_seq: o.last_seq }} today={today} onDue={setDue} onSent={(r, w) => onSent(r.waits, w)} onAgain={onBack} onStale={() => void again()} />
             </>
           )}
         </section>
