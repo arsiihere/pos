@@ -16,7 +16,7 @@ Method: `docs/plans/08e-loop.md`. Lane `lane-05/inventory-08e`. The lead writes 
 | S-8 the shortage on the owner's phone | spec 16 v0.2 READY; pictures 65 and 66 approved by the owner 2026-12-29; DONE, on `main` |
 | 8A orders to suppliers | spec 15 v0.3 READY after two review rounds; pictures 48 to 62 approved by the owner 2026-12-28; DONE, on `main` |
 | 8B goods against the order, petty cash joined | same spec, O-18 to O-37; pictures 56, 63, 64 approved 2026-12-29; READY FOR QA |
-| 8C and 9 | built beside the QA of 8A and 8B; one common QA round on one build and one merge, after 8B (owner 2026-12-30). 8C is built (`claude/08e-compare-8c`); 9, forms any restaurant makes itself, has its pictures approved 2026-12-30 and is built (`claude/08e-lists-9`), its last test round runs |
+| 8C and 9 | built beside the QA of 8A and 8B; one common QA round on one build and one merge, after 8B (owner 2026-12-30). 8C is built (`claude/08e-compare-8c`); 9, forms any restaurant makes itself, has its pictures approved 2026-12-30 and is built (`claude/08e-lists-9`), all local tests green 2026-12-30: typecheck; hub 6,680 and the owner day and command pins after their two raises; domain and events 1,663; client; cloud 1,316; browser 08, 14, 15, 17 62; golden day 51 (one step failed once under load, the whole file passed on the second run). Building stops here until its QA round |
 | 10, 11 | only stories, spec, review and pictures; no code before the trial |
 
 ## Phase 8B: DONE list
