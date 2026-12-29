@@ -12,7 +12,7 @@ import { needs, openLine, order, orderPage, TODAY } from './test-fixtures';
 // 15 v0.3 §8 S-1 – S-5 (tests T-5 – T-8 on the tablet), to the pictures 48 – 53.
 
 let m: Mounted;
-let hub: { refuse?: string; needs: OrderNeedsResponse; open: PurchaseOrderWire[]; done: PurchaseOrderWire[]; page: Record<string, PurchaseOrderResponse>; answers: Record<string, HubResult<unknown>[]>; sent: { name: string; payload: { order_id: string; lines: Record<string, unknown>[] }; id: string }[] };
+let hub: { refuse?: string; /** when no last day is asked for; absent = `needs` */ preset?: OrderNeedsResponse; needs: OrderNeedsResponse; open: PurchaseOrderWire[]; done: PurchaseOrderWire[]; page: Record<string, PurchaseOrderResponse>; answers: Record<string, HubResult<unknown>[]>; sent: { name: string; payload: { order_id: string; lines: Record<string, unknown>[] }; id: string }[] };
 const SCHEMA: Record<string, { parse: (x: unknown) => unknown }> = { SendPurchaseOrder: SendPurchaseOrderPayload, MovePurchaseOrder: MovePurchaseOrderPayload, ClosePurchaseOrderLines: ClosePurchaseOrderLinesPayload, PrintPurchaseOrder: PrintPurchaseOrderPayload };
 const ORDER_ID = /^[0-9A-HJKMNP-TV-Z]{26}$/;
 beforeEach(() => {
@@ -52,7 +52,7 @@ const last = () => hub.sent.at(-1)!;
 function shell(perms: string[]): Shell {
   const api = {
     query: async (path: string) => {
-      if (path.startsWith('/queries/order-needs')) return hub.refuse !== undefined && path.includes(hub.refuse) ? refused(400, 'VALIDATION_FAILED') : ok(OrderNeedsResponse.parse(hub.needs));
+      if (path.startsWith('/queries/order-needs')) return hub.refuse !== undefined && path.includes(hub.refuse) ? refused(400, 'VALIDATION_FAILED') : ok(OrderNeedsResponse.parse(path.includes('until=') ? hub.needs : (hub.preset ?? hub.needs)));
       if (path.startsWith('/queries/purchase-orders')) return ok(PurchaseOrdersResponse.parse({ today: TODAY, orders: path.includes('state=done') ? hub.done : hub.open }));
       const p = hub.page[new URLSearchParams(path.split('?')[1]).get('order_id')!] ?? Object.values(hub.page)[0];
       return p === undefined ? refused(404, 'PURCHASE_ORDER_NOT_FOUND') : ok(PurchaseOrderResponse.parse(p));
@@ -102,6 +102,33 @@ describe('Order goods (pictures 48, 49)', () => {
     m = mount();
     await open();
     expect(say('[data-item="CH"]')).toContain('Order35 kg');
+  });
+  it('[QA P8A-31] a new day: the page opens with the day it proposes, not with the one picked yesterday until the first tap', async () => {
+    const until = () => ($('[name="until"]') as HTMLSelectElement).value;
+    const day = (date: string, copied_from: string) => ({ date, rest: false, copied_from });
+    const [wed, thu] = [day('2026-12-30', '2026-12-23'), day('2026-12-31', '2026-12-24')];
+    await open();
+    hub.needs = needs({ until: '2026-12-31', days: [day('2026-12-29', '2026-12-22'), wed, thu] });
+    await setValue($('[name="until"]'), '2026-12-31');
+    await flush(8);
+    expect(until()).toBe('2026-12-31');
+    m.unmount();
+    m = mount();
+    const choices = ['2026-12-30', '2026-12-31'];
+    hub.needs = needs({ today: '2026-12-29', until: '2026-12-31', choices, days: [wed, thu] });
+    hub.preset = needs({ today: '2026-12-29', until: '2026-12-30', choices, days: [wed] });
+    await open();
+    expect(until()).toBe('2026-12-30');
+    await tap('Change');
+    await type('plates.D1', '85');
+    expect(until()).toBe('2026-12-30');
+    expect(($('[name="plates.D1"]') as HTMLInputElement).value).toBe('85');
+    await setValue($('[name="until"]'), '2026-12-31'); // picked today: it stays
+    await flush(8);
+    m.unmount();
+    m = mount();
+    await open();
+    expect(until()).toBe('2026-12-31');
   });
   it('[QA P8A-30] plates that were changed are not "like last Tuesday": the line and the dish say what was sold then', async () => {
     await open();

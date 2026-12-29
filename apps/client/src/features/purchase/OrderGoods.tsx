@@ -56,6 +56,12 @@ function Goods({ onBack, onOrders }: { onBack: () => void; onOrders: (at?: Order
   const [read, again] = useSupplierRead(() => reads.needs(stored.until), stored.until ?? '', view.k === 'send');
   const last = useRef<OrderNeedsResponse | null>(null);
   if (read.k === 'ready') last.current = read.data;
+  // begun on another day: put away before anything of it is shown, with the last day picked then; the page opens with the
+  // day it proposes now (O-4)
+  if (read.k === 'ready' && ofToday(stored, read.data.today) !== stored) {
+    last.current = null;
+    setStored((d) => ofToday(d, read.data.today));
+  }
   // another day is on its way: what stands here stays until it is here
   const data = read.k === 'ready' ? read.data : read.k === 'loading' ? last.current : null;
   const [names, setNames] = useState<Record<string, string>>({});
