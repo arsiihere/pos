@@ -1,5 +1,5 @@
 # 12r §7 CI: builds the rider APK and runs its native unit tests (the dev box has no Android SDK). Modelled on tablet.yml.
-# No push trigger at all (owner 2026-12-29: no CI while working): by hand on any branch, and on a PR into main, where the
+# No push of a working branch starts it (owner 2026-12-29: no CI while working): by hand on any branch, and on a PR into main, where the
 # `changes` job decides. A PR that touches nothing of the rider app skips the build job, which GitHub counts as passed.
 # Until apps/rider exists (12r phase 2) the build job is skipped on every run and the workflow is green.
 # GitHub offers "Run workflow" only for a file that is on main, so this file goes there with phase 1 (12r-plan §2).
@@ -8,6 +8,8 @@ name: rider
 on:
   pull_request:
     branches: [main]
+  push:
+    branches: ['apk/rider']     # by hand: `git push origin <commit>:apk/rider` builds the APK of any commit, no other CI
   workflow_dispatch:
     inputs:
       release:
@@ -43,7 +45,7 @@ jobs:
           if [ "${{ github.event_name }}" != pull_request ]; then echo rider=true >> "$GITHUB_OUTPUT"; exit 0; fi
           # three dots: what the PR changes, not what main got since
           files=$(git diff --name-only "$BASE...$HEAD")
-          if grep -qE '^(apps/rider/|apps/client/src/features/rider/|\.github/workflows/rider\.yml$)' <<< "$files"; then
+          if grep -qE '^(apps/rider/|apps/client/rider/|apps/client/src/features/rider/|apps/client/src/app/ui-kit-rider\.ts$|packages/ui-kit/|\.github/workflows/rider\.yml$)' <<< "$files"; then
             echo rider=true >> "$GITHUB_OUTPUT"
           else
             echo rider=false >> "$GITHUB_OUTPUT"
