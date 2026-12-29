@@ -5,7 +5,7 @@ import { withoutPhone } from '@pos/domain';
 import type Database from 'better-sqlite3';
 import { branchConfig } from '../sync/branch-config-holder.js';
 import { supplierToday } from './page.js';
-import { REASON_08 } from './reads.js';
+import { LINE_REASON } from './reads.js';
 
 export interface SupplierPart {
   /** ready for the body, one entry each */
@@ -15,7 +15,7 @@ export interface SupplierPart {
 }
 
 const LINES = `SELECT l.*, json_extract(d.payload, '$.business_date') AS business_date,
-    COALESCE((SELECT text FROM supplier_texts t WHERE t.subject_id = l.entry_id AND t.field = 'note'), ${REASON_08}) AS note,
+    COALESCE((SELECT text FROM supplier_texts t WHERE t.subject_id = l.entry_id AND t.field = 'note'), ${LINE_REASON}) AS note,
     (SELECT text FROM supplier_texts t WHERE t.subject_id = l.entry_id AND t.field = 'what') AS what
   FROM supplier_lines l LEFT JOIN events d ON d.event_id = l.business_day_id
  WHERE (l.seq, l.line_no) > (SELECT COALESCE(MAX(acked_seq), 0), COALESCE(MAX(acked_line_no), -1) FROM supplier_push WHERE generation = ?)
