@@ -1,0 +1,265 @@
+import { expect, test, type APIRequestContext, type Page, type TestInfo } from '@playwright/test';
+import { branchConfig, swapBranchConfig } from '../../hub/src/sync/branch-config-holder';
+import { billingDoc, EP, JC } from '../../hub/test/delivery/door-billing';
+import { riderPhone } from '../../hub/test/helpers/rider-device';
+import { AREAS, d, deliveryFile, ids, keyOf, PEOPLE, Person, placeDelivery, screen, trl, VIEWPORT, type DlDevice, type Lang } from './12-delivery-shared';
+
+// 12r v0.10 §3.7 DP-5, DP-14, DP-16 (12r-plan 3.10; frames SettleDoor, DoorCheck, ExtraFor): the payments the customers made at the
+// door, checked at the settle. On its OWN delivery hub (12-delivery-shared.ts) whose door prices differ by method (cash 16 % tax,
+// JazzCash and Easypaisa 5 %: Rs 1,840 in cash, Rs 1,675 by wallet). The rider's phone sends real #16, #3 and pictures; every
+// answer of the counter is a tap on the screen.
+//   1 (en) JazzCash with number and picture, Easypaisa with nothing, one in cash: picture, both checked, the exact settle
+//   2 (ur) one is Not there (his cash), one is Check later; the later one is settled the next time with Rs 0
+//   3 (en) he handed in cash for an order he marked Came back: it is named, and he does not bring it again
+//   4 (en) sent again with another rider who said nothing: "Did Usman take cash?"; then a rider with no cash asks a manager
+// The pictures are attached to the report (12r-settle-*).
+
+deliveryFile('kiosk');
+
+const [BILAL, USMAN] = [PEOPLE.rider, PEOPLE.rider2];
+const CASH = 184_000;
+const WALLET = 167_500;
+let phone: DlDevice;
+let cashier: Person;
+let seq = 0;
+
+const ok = async (request: APIRequestContext, by: Person, type: string, payload: Record<string, unknown>) => {
+  const r = await by.command(request, type, payload);
+  expect(r.status, `${type}: ${JSON.stringify(r.body)}`).toBe(200);
+  return r.body.data!.result!;
+};
+const doorRow = (id: string) => d.hub.deps.db.prepare('SELECT state, mode_id, seen_minor FROM delivery_door_payments WHERE door_payment_id = ?').get(id) as { state: string; mode_id: string; seen_minor: number | null };
+
+async function trip(request: APIRequestContext, orders: string[], who: 'rider' | 'rider2' = 'rider'): Promise<{ trip_id: string; rider: Person }> {
+  const trip_id = ids.next();
+  await ok(request, cashier, 'DispatchTrip', { trip_id, rider_staff_id: PEOPLE[who].staff_id, order_ids: orders });
+  return { trip_id, rider: new Person(who, phone).open() };
+}
+async function ready(request: APIRequestContext, n: number): Promise<string[]> {
+  const orders: string[] = [];
+  for (let i = 0; i < n; i++) {
+    seq += 1;
+    const id = await placeDelivery(request, cashier, { phone: `0300777${String(seq).padStart(4, '0')}`, name: `Guest ${seq}`, area_id: AREAS.lake.area_id, address: `House ${seq}` });
+    await d.ready(id);
+    orders.push(id);
+  }
+  return orders;
+}
+/** the phone: paid by a wallet (#16), then Delivered (#3) */
+async function paidByWallet(request: APIRequestContext, t: { trip_id: string; rider: Person }, order_id: string, mode_id: string, reference?: string): Promise<string> {
+  const door_payment_id = ids.next();
+  await ok(request, t.rider, 'RecordDoorPayment', { door_payment_id, order_id, trip_id: t.trip_id, mode_id, shown_minor: WALLET, ...(reference === undefined ? {} : { reference }) });
+  await ok(request, t.rider, 'MarkDeliveryDelivered', { order_id, trip_id: t.trip_id });
+  return door_payment_id;
+}
+
+const settle = (page: Page) => page.locator('[data-settle]');
+const row = (page: Page, order_id: string) => page.locator(`[data-settle-row="${order_id}"]`);
+const act = (page: Page, order_id: string, what: 'picture' | 'there' | 'not_there' | 'later') => row(page, order_id).locator(`[data-door-act="${what}"]`);
+const go = (page: Page) => page.locator('[data-settle-go]');
+const should = (page: Page, amount: string) => expect(page.locator('[data-settle-should]')).toContainText(amount);
+async function openSettle(page: Page, staff_id: string): Promise<void> {
+  await page.evaluate(() => (window.location.hash = '#/bills'));
+  await page.locator(`[data-rider-row="${staff_id}"]`).click();
+  await page.locator('[data-settle-open]').click();
+  await expect(settle(page)).toBeVisible();
+}
+async function count(page: Page, rupees: string): Promise<void> {
+  await page.locator('[data-settle-typed-toggle]').click();
+  await page.locator('[data-settle-typed]').fill(rupees);
+}
+async function done(page: Page): Promise<void> {
+  await go(page).click();
+  await expect(page.locator('[data-settle-done]')).toBeVisible();
+}
+/** nothing in the sheet is cut, no button is under 48 px; the picture goes to the report */
+async function looksWhole(page: Page, info: TestInfo, name: string): Promise<void> {
+  const sheet = page.locator('.dl-settle-dlg');
+  await expect(sheet).toHaveCount(1);
+  const bad = await sheet.evaluate((root) => [
+    ...(root.scrollWidth > root.clientWidth + 1 ? [`sheet ${root.scrollWidth}>${root.clientWidth}`] : []),
+    ...[...root.querySelectorAll<HTMLElement>('.dl-door *, .dl-chk *, .dl-extra *')].filter((el) => el.tagName !== 'INPUT' && el.scrollWidth > el.clientWidth + 1 && getComputedStyle(el).overflowX !== 'visible').map((el) => `${el.className || el.tagName} ${el.scrollWidth}>${el.clientWidth}`),
+    ...[...root.querySelectorAll<HTMLElement>('.dl-door button, .dl-chk button, .dl-extra button')].filter((el) => el.getBoundingClientRect().height < 48).map((el) => `low ${el.textContent}`),
+  ]);
+  expect(bad, name).toEqual([]);
+  await info.attach(name, { body: await page.screenshot(), contentType: 'image/png' });
+}
+
+test.beforeAll(async ({ playwright }) => {
+  if (test.info().project.name !== 'kiosk') return;
+  const cfg = branchConfig()!;
+  const classes = [
+    { tax_class_id: 'tc-food', name: 'Sales tax', rate_bp: 1_600, is_archived: false, fiscal_category: 'restaurant_service' as const },
+    { tax_class_id: 'TC_NONE', name: 'None', rate_bp: 0, is_archived: false, fiscal_category: 'restaurant_service' as const },
+  ];
+  swapBranchConfig({
+    config: { ...cfg, tax_enabled: true, tax_classes: classes, items: cfg.items.map((i) => (i.item_id === 'I_NAAN' ? { ...i, price_minor: 150_000, tax_class_id: 'tc-food' } : i)), billing: billingDoc() } as typeof cfg,
+    snapshotHash: 'e'.repeat(64),
+    configVersion: cfg.config_version,
+    snapshotSchemaVersion: 4,
+    appliedAt: d.hub.clock.branchNow(),
+  });
+  const p = riderPhone(d.hub, [BILAL.staff_id, USMAN.staff_id]);
+  phone = { token: p.token, device_id: p.deviceId, device_type: 'rider' };
+  cashier = new Person('cashier', d.tablet).open();
+  const request = await playwright.request.newContext();
+  await ok(request, new Person('cashier', d.counter).open(), 'OpenShift', { float_minor: 0, as_drawer: true });
+  for (const r of [BILAL, USMAN]) await ok(request, cashier, 'SetRiderAttendance', { attendance_id: ids.next(), rider_staff_id: r.staff_id, present: true });
+  await request.dispose();
+});
+
+test('[DP-5] a JazzCash with number and picture and an Easypaisa with nothing are looked up in the account and checked; the cash is exact', async ({ browser, request }, info) => {
+  const [a, b, c] = (await ready(request, 3)) as [string, string, string];
+  const t = await trip(request, [a, b, c]);
+  await ok(request, t.rider, 'MarkDeliveryDelivered', { order_id: a, trip_id: t.trip_id, rider_said: 'cash' });
+  const jc = await paidByWallet(request, t, b, JC, '0412 7788 31');
+  const ep = await paidByWallet(request, t, c, EP);
+  const { page, context } = await screen(browser, d.counter, 'cashier', VIEWPORT.kiosk);
+  try {
+    const sent = await request.post(`${d.baseURL}/delivery/door-payments/${jc}/photo`, {
+      headers: { Authorization: `Bearer ${phone.token}`, 'X-Session-Token': t.rider.token, 'Content-Type': 'image/jpeg' },
+      data: await page.screenshot({ type: 'jpeg', quality: 40, clip: { x: 0, y: 0, width: 360, height: 640 } }),
+    });
+    expect(sent.status(), await sent.text()).toBe(200);
+
+    await openSettle(page, BILAL.staff_id);
+    await should(page, '1,840'); // only the cash one: nothing is known yet about the other two
+    await expect(row(page, b)).toContainText('0412 7788 31');
+    await expect(go(page)).toHaveText(trl('en', 'ds.first_check', { d: keyOf(b).token_label }));
+    await expect(act(page, c, 'picture')).toHaveCount(0);
+    await expect(go(page)).toBeInViewport(); // under a long list too
+    await looksWhole(page, info, '12r-settle-door-1920-en');
+
+    await act(page, b, 'picture').click();
+    await expect(page.locator('[data-door-picture]')).toBeVisible();
+    await looksWhole(page, info, '12r-settle-picture-1920-en');
+    await page.locator('[data-door-back]').click();
+
+    await act(page, b, 'there').click();
+    await expect(page.locator('[data-door-picture]')).toBeVisible();
+    await expect(page.locator('[data-door-seen]')).toHaveValue('1675');
+    await looksWhole(page, info, '12r-settle-check-1920-en');
+    await page.locator('[data-door-seen]').fill('1665');
+    await expect(page.locator('[data-door-low]')).toHaveText(trl('en', 'ds.chk.low', { amount: 'Rs 10' }));
+    await page.locator('[data-door-seen]').fill('1675');
+    await page.locator('[data-door-checked]').click();
+
+    // the customer paid with JazzCash, not Easypaisa: she corrects the method
+    await act(page, c, 'there').click();
+    await expect(page.locator('[data-door-mode]')).toHaveText(['Easypaisa', 'JazzCash']); // never cash; a card needs the branch's setting
+    await page.locator(`[data-door-mode="${JC}"]`).click();
+    await page.locator('[data-door-ref]').fill('7781 2203');
+    await page.locator('[data-door-checked]').click();
+    await expect(row(page, c)).toContainText('7781 2203');
+    await count(page, '1840');
+    await looksWhole(page, info, '12r-settle-checked-1920-en');
+    await done(page);
+  } finally {
+    await context.close();
+  }
+  expect([a, b, c].map((x) => keyOf(x).state)).toEqual(['settled', 'settled', 'settled']);
+  expect([doorRow(jc), doorRow(ep)]).toEqual([
+    { state: 'settled', mode_id: JC, seen_minor: WALLET },
+    { state: 'settled', mode_id: JC, seen_minor: WALLET },
+  ]);
+});
+
+test('[DP-5, DP-14] (ur) one is not there and he pays its cash, one is checked later and stays open; it is settled the next time with Rs 0', async ({ browser, request }, info) => {
+  const lang: Lang = 'ur';
+  const [a, b] = (await ready(request, 2)) as [string, string];
+  const t = await trip(request, [a, b]);
+  await paidByWallet(request, t, a, JC, '5001');
+  const late = await paidByWallet(request, t, b, JC, '5002');
+  const { page, context } = await screen(browser, d.counter, 'cashier', VIEWPORT.kiosk, lang);
+  try {
+    await openSettle(page, BILAL.staff_id);
+    await act(page, a, 'not_there').click();
+    await act(page, b, 'later').click();
+    await should(page, '1,840');
+    await count(page, '1840');
+    await looksWhole(page, info, `12r-settle-later-1920-${lang}`);
+    await done(page);
+    expect([keyOf(a).state, keyOf(b).state, doorRow(late).state]).toEqual(['settled', 'delivered', 'live']);
+
+    await page.locator('[data-settle-done] .dlg__f button').first().click();
+    await page.locator(`[data-rider-row="${BILAL.staff_id}"]`).click();
+    await expect(page.locator(`[data-rd-door="${late}"]`)).toContainText('JazzCash');
+    await page.locator('[data-settle-open]').click();
+    await act(page, b, 'there').click();
+    await looksWhole(page, info, `12r-settle-check-1920-${lang}`);
+    await page.locator('[data-door-checked]').click();
+    await done(page);
+  } finally {
+    await context.close();
+  }
+  expect([keyOf(b).state, doorRow(late).state]).toEqual(['settled', 'settled']);
+});
+
+test('[DP-16] he hands in cash for an order he marked Came back: it is named, and once corrected he does not bring it again', async ({ browser, request }, info) => {
+  const [a, b] = (await ready(request, 2)) as [string, string];
+  const t = await trip(request, [a, b]);
+  await ok(request, t.rider, 'MarkDeliveryCameBack', { order_id: a, trip_id: t.trip_id, came_back_id: ids.next(), reason: 'refused' });
+  await paidByWallet(request, t, b, JC, '6001');
+  const { page, context } = await screen(browser, d.counter, 'cashier', VIEWPORT.kiosk);
+  try {
+    await openSettle(page, BILAL.staff_id);
+    await page.locator(`[data-bag-row="${a}"] [data-bag="here"]`).click();
+    await act(page, b, 'there').click();
+    await page.locator('[data-door-checked]').click();
+    await count(page, '1840');
+    await expect(go(page)).toHaveText(trl('en', 'ds.ex.ask'));
+    await go(page).click();
+    await expect(page.locator('#ds-ex-t')).toHaveText(trl('en', 'ds.ex.t', { amount: 'Rs 1,840' }));
+    await page.locator(`[data-extra="${a}"]`).click();
+    await looksWhole(page, info, '12r-settle-extra-1920-en');
+    await page.locator('[data-extra-save]').click();
+    await done(page);
+    expect(d.hub.deps.db.prepare('SELECT amount_minor FROM delivery_extra_cash WHERE root_order_id = ?').pluck().get(a)).toBe(CASH);
+
+    // it was delivered after all (RC-9): its cash is already in the drawer
+    await ok(request, cashier, 'MarkDeliveryDelivered', { order_id: a, trip_id: t.trip_id, after_came_back: true });
+    await page.locator('[data-settle-done] .dlg__f button').first().click();
+    await openSettle(page, BILAL.staff_id);
+    await expect(row(page, a).locator('[data-settle-in-drawer]')).toContainText('1,840');
+    await should(page, 'Rs 0');
+    await done(page);
+  } finally {
+    await context.close();
+  }
+  expect(keyOf(a).state).toBe('settled');
+});
+
+test('[DP-5, P-13] sent again with a rider who said nothing: did he take cash? Then a rider without cash: a manager decides', async ({ browser, request }, info) => {
+  const [a, b] = (await ready(request, 2)) as [string, string];
+  const first = await trip(request, [a]);
+  const paid = ids.next();
+  await ok(request, first.rider, 'RecordDoorPayment', { door_payment_id: paid, order_id: a, trip_id: first.trip_id, mode_id: JC, shown_minor: WALLET, reference: '7001' });
+  await ok(request, cashier, 'MarkDeliveryCameBack', { order_id: a, trip_id: first.trip_id, came_back_id: ids.next(), reason: 'customer_not_found' });
+  const again = await trip(request, [a], 'rider2');
+  await ok(request, cashier, 'MarkDeliveryDelivered', { order_id: a, trip_id: again.trip_id });
+  const { page, context } = await screen(browser, d.counter, 'cashier', VIEWPORT.kiosk);
+  try {
+    await openSettle(page, USMAN.staff_id);
+    await act(page, a, 'there').click();
+    await page.locator('[data-door-checked]').click();
+    await expect(row(page, a).locator('[data-door-cash]')).toContainText(trl('en', 'ds.door.cash_q', { name: USMAN.name, d: keyOf(a).token_label }));
+    await expect(page.locator('[data-settle-need]')).toBeInViewport();
+    await looksWhole(page, info, '12r-settle-took-cash-1920-en');
+    await page.locator('[data-door-cash-no]').click();
+    await done(page);
+    expect([keyOf(a).state, doorRow(paid).state]).toEqual(['settled', 'settled']);
+    await page.locator('[data-settle-done] .dlg__f button').first().click();
+
+    const t = await trip(request, [b]);
+    await ok(request, t.rider, 'MarkDeliveryDelivered', { order_id: b, trip_id: t.trip_id, rider_said: 'cash' });
+    await openSettle(page, BILAL.staff_id);
+    await page.locator('[data-settle-no-cash]').click();
+    await page.locator('[data-settle-reason="lost"]').click();
+    await looksWhole(page, info, '12r-settle-no-cash-1920-en');
+    await go(page).click();
+    await expect(page.locator('[data-settle-waiting]')).toBeVisible();
+    expect(d.hub.deps.db.prepare("SELECT count(*) FROM alerts WHERE kind = 'rider_short'").pluck().get()).toBe(1);
+  } finally {
+    await context.close();
+  }
+});
