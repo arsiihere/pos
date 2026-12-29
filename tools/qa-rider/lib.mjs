@@ -1,3 +1,4 @@
+/* eslint-disable no-restricted-syntax, no-undef -- a tool beside the product: real time, real ids, Node's own globals */
 // Shared by the rider QA kit: where things are, who the demo people are, and how to call the hub. Demo data only.
 import { randomBytes } from 'node:crypto';
 import { chmodSync, existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';

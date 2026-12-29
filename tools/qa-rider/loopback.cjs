@@ -1,3 +1,4 @@
+/* eslint-disable no-undef, @typescript-eslint/no-require-imports -- node --require needs CommonJS */
 // The product listens on every address, as a restaurant's hub must. In the QA kit it must not: every node process of the kit
 // loads this file, and "every address" becomes 127.0.0.1. No product code changes. (As tools/qa-server/setup.sh writes it.)
 const net = require('node:net');

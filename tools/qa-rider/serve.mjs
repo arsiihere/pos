@@ -1,3 +1,4 @@
+/* eslint-disable no-restricted-syntax, no-undef -- a tool beside the product: real time, real ids, Node's own globals */
 // The rider kit's front: the board (7800) and one address for each device, all on 127.0.0.1. A device's address passes everything on to
 // the hub, so the page there has the hub's own origin. It adds three things and changes no product code: /qa/device (this address becomes
 // that paired device), the rider's screens at /rider/ (they are inside his app, so they open without a signal too), and "no signal" /

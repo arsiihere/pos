@@ -1,3 +1,4 @@
+/* eslint-disable no-restricted-syntax, no-undef -- a tool beside the product: real time, real ids, Node's own globals */
 // kit.sh check: does the kit itself work? One Chromium goes through every device before QA is told KIT READY. A fault here is class C.
 import console from 'node:console';
 import { mkdirSync } from 'node:fs';

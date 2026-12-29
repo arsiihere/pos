@@ -1,3 +1,4 @@
+/* eslint-disable no-restricted-syntax, no-undef -- a tool beside the product: real time, real ids, Node's own globals */
 // Fills the kit's own database and hub, once, through the product's own ways only: the cloud's CLI and owner API, the hub's setup, pairing
 // and commands. Demo people and prices. Run by kit.sh; the hub is started and restarted by kit.sh.
 import { execFileSync } from 'node:child_process';
@@ -70,7 +71,8 @@ async function cloud() {
   await api('PATCH', `/v1/admin/branches/${branch_id}/settings`, { expected_version: (settings.settings ?? settings.branch ?? settings).version, tax_enabled: true });
   // money: 16 % in cash, 5 % by a wallet or a card
   const b = (await api('GET', `/v1/admin/branches/${branch_id}/billing`)).billing;
-  const { version, branch_id: _b, ...doc } = b;
+  const { version, ...doc } = b;
+  delete doc.branch_id;
   const cash = doc.payment_modes.find((m) => m.payment_class === 'cash');
   const digital = (mode_id, name, kind, sort_order) => ({ mode_id, name, kind, payment_class: 'digital', reference_required: true, is_active: true, sort_order, authority_codes: [], tax_rate_bp: 500 });
   await api('PUT', `/v1/admin/branches/${branch_id}/billing`, {
@@ -103,7 +105,8 @@ async function provision() {
   if (host === undefined) throw new Error('this machine has no network address of its own; the hub\'s setup wants one');
   const r = await until('the hub in setup', () => http('POST', `${HUB}/setup/provision`, {}, { registration_code: state.code, advertised_host: host, guest_network_cidrs: ['10.255.255.0/24'] }));
   if (r.status !== 200) throw new Error(`setup: ${r.status} ${JSON.stringify(r.error)}`);
-  const { code: _c, ...rest } = state;
+  const rest = { ...state };
+  delete rest.code; // used once
   writeSafe(at('state.json'), JSON.stringify({ ...rest, first_admin: r.data.first_admin_url.split('#t=')[1] }, null, 2));
 }
 

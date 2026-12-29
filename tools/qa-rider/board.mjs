@@ -1,3 +1,4 @@
+/* eslint-disable no-restricted-syntax, no-undef -- a tool beside the product: real time, real ids, Node's own globals */
 // The findings board: one JSON file, a few plain pages. QA writes a finding, the fixer answers under it, nobody carries messages.
 import { execFileSync } from 'node:child_process';
 import { at, AREAS, BOARD, DEVICES, DISH, EMULATOR_PORT, PEOPLE, readJson, REPO, RIDERS, writeSafe } from './lib.mjs';

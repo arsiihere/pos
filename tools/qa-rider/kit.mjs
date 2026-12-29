@@ -1,3 +1,4 @@
+/* eslint-disable no-restricted-syntax, no-undef -- a tool beside the product: real time, real ids, Node's own globals */
 // What the rider kit can do from the terminal and from its Actions page. The hub is only spoken to as its own screens and the rider's phone do.
 // `ledger` reads the hub's event log and adds it up by its own rules; it uses no table and no sum of the hub's.
 import console from 'node:console';
@@ -258,4 +259,4 @@ const COMMANDS = {
   findings: async () => console.log(asText()),
   count: async () => console.log(`  ${count()}`),
 };
-await COMMANDS[what]().catch((e) => { console.error(`STOP: ${e.message}`); process.exit(1); });
+await Promise.resolve().then(() => COMMANDS[what]()).catch((e) => { console.error(`STOP: ${e.message}`); process.exit(1); });

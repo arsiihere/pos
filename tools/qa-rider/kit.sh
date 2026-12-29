@@ -89,5 +89,5 @@ case "$c" in
   hub-start) start_hub; echo "the hub is on" ;;
   order|evening|wifi|lose|move|ledger|findings|set|say|count) exec node kit.mjs "$c" "$@" ;;
   check) node check.mjs ;;
-  *) sed -n '2,18p' kit.sh ;;
+  *) sed -n '2,/^set -/p' kit.sh | sed '$d' ;;
 esac
