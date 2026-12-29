@@ -237,9 +237,16 @@ describe('command route', () => {
     expect(response.json().data.result).toEqual({ command_id: 'cmd-test-late' });
   });
 
+  it('[12r H-1] queuedFloor needs a queueable command', () => {
+    const registry = createCommandRegistry();
+    const def = defineCommand({ commandType: 'X', payloadSchema: z.object({}), sessionKind: 'device', permission: null, queuedFloor: 'handler', handle: () => ({ events: [], result: null }) });
+    expect(() => registry.register(def)).toThrow(/queueable/);
+    expect(() => registry.register({ ...def, queueable: true })).not.toThrow();
+  });
+
   it('[00 H-3] the registry rejects checked-in-handler on a command not in HANDLER_CHECKED_COMMANDS', () => {
     // ⚠️ 12 v1.3 H-1; ⚠️ 00 v1.25 H-B2 (owner 12-Q49): + ReprintRiderSlip (take-order or dispatch-delivery, checked by its handler)
-    expect(HANDLER_CHECKED_COMMANDS).toEqual(['AnswerRequest', 'WithdrawRequest', 'MarkAlertsSeen', 'MarkDeliveryDelivered', 'MarkDeliveryCameBack', 'RecordDoorPayment', 'ReprintRiderSlip', 'AddSupplier', 'UndoSupplierEntry']); // ⚠️ 14 v0.3 H-1
+    expect(HANDLER_CHECKED_COMMANDS).toEqual(['AnswerRequest', 'WithdrawRequest', 'MarkAlertsSeen', 'MarkDeliveryDelivered', 'MarkDeliveryCameBack', 'ConfirmBag', 'RecordDoorPayment', 'ReprintRiderSlip', 'AddSupplier', 'UndoSupplierEntry']); // ⚠️ 14 v0.3 H-1
     const registry = createCommandRegistry();
     expect(() => registry.register(handlerChecked('TestNoop2'))).toThrow(/HANDLER_CHECKED_COMMANDS/);
     expect(registry.byPath('test-noop2')).toBeUndefined();

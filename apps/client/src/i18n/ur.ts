@@ -2844,6 +2844,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'alerts.device.tablet': 'ٹیبلٹ',
   'alerts.device.cashier_kiosk': 'کیشیئر کیوسک',
   'alerts.device.phone': 'فون',
+  'alerts.device.rider': 'رائیڈر کا فون', // 12r v0.9 A-1
   'alerts.live': 'لائیو',
   'alerts.hub_offline': 'ہب بند ہے',
   // ⚠️ 02b v1.0.32 QO-2 (owner R3-1, BUG-3): the kiosk's own screen when it boots without the hub
@@ -3064,6 +3065,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'devices.hw.cashier_kiosk': 'کیشیئر کیوسک',
   'devices.hw.kds': 'کچن اسکرین',
   'devices.hw.phone': 'فون',
+  'devices.hw.rider': 'رائیڈر کا فون', // 12r v0.9 A-1
   'devices.hw.unknown': 'ڈیوائس',
   'devices.everyone': 'سب',
   'devices.approve': 'منظور کریں',

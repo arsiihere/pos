@@ -1,4 +1,4 @@
-import type { Permission, SessionKind } from '@pos/domain';
+import type { DeviceType, Permission, SessionKind } from '@pos/domain';
 import type Database from 'better-sqlite3';
 import type { EngineState } from '@pos/engine';
 import type { EventDraft, PosCommand } from '@pos/events';
@@ -22,6 +22,8 @@ export interface CommandCtx {
     stationId: string | null;
     sessionId: string;
     deviceId: string;
+    /** ⚠️ 12r v0.9 row H-2: the device's type (undefined only for the bootstrap admin, which has no device) */
+    deviceType?: DeviceType;
   };
   permission: Resolution | null;
   branch: { tenantId: string; branchId: string };
@@ -37,7 +39,7 @@ export interface CommandCtx {
 // dispatcher in the handler (MarkDeliveryDelivered, MarkDeliveryCameBack task 8; RecordDoorPayment L)
 // ⚠️ Changed by 00 v1.25 (row H-B2, owner 12-Q49): + ReprintRiderSlip — the Delivery screen's permissions, `take-order`
 // or `dispatch-delivery`, checked by its handler. (00 v1.25 H-B1 withdrew v1.24's `'any-staff'` / ANY_STAFF_COMMANDS.)
-export const HANDLER_CHECKED_COMMANDS = ['AnswerRequest', 'WithdrawRequest', 'MarkAlertsSeen', 'MarkDeliveryDelivered', 'MarkDeliveryCameBack', 'RecordDoorPayment', 'ReprintRiderSlip', /* ⚠️ 14 v0.3 H-1 */ 'AddSupplier', 'UndoSupplierEntry'] as const;
+export const HANDLER_CHECKED_COMMANDS = ['AnswerRequest', 'WithdrawRequest', 'MarkAlertsSeen', 'MarkDeliveryDelivered', 'MarkDeliveryCameBack', 'ConfirmBag', 'RecordDoorPayment', 'ReprintRiderSlip', /* ⚠️ 14 v0.3 H-1 */ 'AddSupplier', 'UndoSupplierEntry'] as const;
 
 /** 00 v1.6 §3.5 H-3: read-only context for `preRead` / `pinCheck` (built by the pipeline in 01d task 6). */
 export interface PreReadCtx {
@@ -72,6 +74,11 @@ export interface CommandDef<P extends z.ZodType = z.ZodType> {
   stationScoped?: boolean;
   /** 00 v1.8 H-1 (c): only a queueable command reads `X-Queued-At` as `ctx.queuedAt` (default false). */
   queueable?: boolean;
+  /**
+   * ⚠️ 12r v0.9 row H-1: `'handler'` = `ctx.queuedAt` is min(now, X-Queued-At) without the session-start limit, and the
+   * handler sets the lower bound itself (a rider's tap can be hours older than his session). Default `'session'`.
+   */
+  queuedFloor?: 'session' | 'handler';
   /**
    * 00 v1.12 §3.7 / §4.2 (05 row H-4): dotted payload paths removed before `payload_hash`, beside the `pinCheck`
    * field. A secret, a government ID, a payment reference or free text is never hashed, stored or echoed: a
@@ -120,6 +127,7 @@ export function createCommandRegistry(): {
           `${d.commandType}: permission 'checked-in-handler' is allowed only for HANDLER_CHECKED_COMMANDS (${HANDLER_CHECKED_COMMANDS.join(', ')})`,
         );
       }
+      if (d.queuedFloor !== undefined && d.queueable !== true) throw new Error(`${d.commandType}: queuedFloor needs queueable`); // 12r H-1
       // 00 v1.12 §3.7 (05 row H-4): a path that is not a payload field (typo, array step) would omit nothing.
       for (const path of d.hashOmit ?? []) {
         if (!resolvesToField(d.payloadSchema, path.split('.'))) {

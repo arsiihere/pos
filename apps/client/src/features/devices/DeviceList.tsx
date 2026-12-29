@@ -40,7 +40,7 @@ export function groupOf(d: DeviceRow): Exclude<GroupKey, 'waiting'> {
   return first === undefined ? 'back_office' : BY_FIRST_SCREEN[first];
 }
 
-const HARDWARE_ICON: Record<DeviceType, IconName> = { tablet: 'tablet', cashier_kiosk: 'cash', kds: 'flame', phone: 'phone' };
+const HARDWARE_ICON: Record<DeviceType, IconName> = { tablet: 'tablet', cashier_kiosk: 'cash', kds: 'flame', phone: 'phone', rider: 'phone' };
 
 /** Hardware is an icon only, never a heading (§6.8); the label is for screen readers. */
 export function HardwareIcon({ hardware }: { hardware: DeviceType | null }) {

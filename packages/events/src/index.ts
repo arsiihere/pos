@@ -245,6 +245,7 @@ export * from './events/delivery/DeliveryAddressSet.v1.js';
 export * from './events/delivery/TripDispatched.v1.js';
 export * from './events/delivery/DeliveryDelivered.v1.js';
 export * from './events/delivery/DeliveryCameBack.v1.js';
+export * from './events/delivery/DeliveryBagChecked.v1.js'; // 12r v0.9 RC-8
 export * from './events/delivery/BlacklistedCodUsed.v1.js';
 export * from './events/delivery/RiderSettled.v1.js';
 export * from './events/delivery/RiderShortBooked.v1.js';

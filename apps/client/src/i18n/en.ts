@@ -1988,6 +1988,7 @@ export const en = {
   'alerts.device.tablet': 'Tablet',
   'alerts.device.cashier_kiosk': 'Cashier kiosk',
   'alerts.device.phone': 'Phone',
+  'alerts.device.rider': 'Rider phone', // 12r v0.9 A-1
   'alerts.device.kds': 'Kitchen screen',
   'alerts.empty_sub': 'New alerts appear here and as a banner.',
   'alerts.offline_since': 'No connection to the hub — try again. The list is from {time}.',
@@ -5257,6 +5258,7 @@ export const en = {
   'devices.hw.cashier_kiosk': 'Cashier kiosk',
   'devices.hw.kds': 'Kitchen screen',
   'devices.hw.phone': 'Phone',
+  'devices.hw.rider': 'Rider phone', // 12r v0.9 A-1
   'devices.hw.unknown': 'Device',
   'devices.everyone': 'Everyone',
   'devices.approve': 'Approve',

@@ -84,6 +84,7 @@ const FORM_DEFAULT: Record<Exclude<DeviceType, 'kds'>, DeviceProfileInput> = {
   cashier_kiosk: { access: 'everyone', screens: ['takeaway', 'cashier', 'manager'] },
   tablet: { access: 'everyone', screens: ['dine_in', 'manager'] },
   phone: { access: 'listed', staff_ids: ['S_OWNER'], screens: ['dine_in'] },
+  rider: { access: 'listed', staff_ids: ['S1'], screens: [] }, // 12r v0.9 RP-2
 };
 
 function profilePayload(p: DeviceProfileInput): Record<string, unknown> {

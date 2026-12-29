@@ -31,8 +31,19 @@ export function undoDelivery0049(db: Database.Database): void {
   );
 }
 
+/**
+ * ⚠️ 12r v0.9 §5: undoes 0055_rider_outcomes (its table and delivery_keys' two columns). 0054_rider_device and the
+ * delivery_texts rebuild need no undo: they only widen CHECKs and run again as they are.
+ */
+function undoRiderOutcomes0055(db: Database.Database): void {
+  db.exec('DROP TABLE IF EXISTS delivery_trip_orders');
+  const cols = (db.pragma('table_info(delivery_keys)') as Array<{ name: string }>).map((c) => c.name);
+  for (const c of ['rider_said', 'bag']) if (cols.includes(c)) db.exec(`ALTER TABLE delivery_keys DROP COLUMN ${c}`);
+}
+
 /** Undoes 14 v0.3's 0053_suppliers: its tables and petty_cash's two columns. */
 function undoSuppliers0053(db: Database.Database): void {
+  undoRiderOutcomes0055(db); // ⚠️ 12r v0.9 §5: 0055 first
   db.exec(['supplier_lines', 'supplier_bills', 'suppliers_added', 'supplier_day', 'supplier_texts', 'supplier_push'].map((t) => `DROP TABLE IF EXISTS ${t};`).join(' '));
   db.exec("DELETE FROM projection_checkpoints WHERE projection = 'suppliers'"); // a real hub before 0053 has none
   const cols = (db.pragma('table_info(petty_cash)') as Array<{ name: string }>).map((c) => c.name);

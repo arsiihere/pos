@@ -164,7 +164,9 @@ QA runs on the lane. **Not merged yet.**
 
 Hub work goes on while pictures wait. The lead draws them on the delivery canvas from the four rider screens that are already there.
 
-## 5. Open decisions
+## 5. Decisions
+
+**Decision 1 is answered (owner, 2026-12-29): yes.** No CI while working; the full CI once, on the PR lane → `main`. Work at full pace in parallel lanes.
 
 1. **CI and route like 08e and 02q (owner's rule of 2026-12-28 is written for 08e only):** this lane's pushes start no CI; one PR lane → `main` per phase with one full CI; not through `module-02b-tk`, which is 97 commits behind. *Lead's recommendation: yes.* Without it: full CI at every push, and the longer route.
 2. **Where QA runs:** the QA server is busy with 08e. Decided before phase 1 is READY FOR QA: a second kit on it, or the laptop.

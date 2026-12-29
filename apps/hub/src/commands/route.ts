@@ -1,5 +1,5 @@
 import { verify } from '@node-rs/argon2';
-import { DomainError } from '@pos/domain';
+import { DomainError, type DeviceType } from '@pos/domain';
 import type { EngineState } from '@pos/engine';
 import { defineEvent, latestVersion, PosCommandSchema, type EventDraft, type PosCommand } from '@pos/events';
 import type Database from 'better-sqlite3';
@@ -86,7 +86,7 @@ async function runCommand(
     db: readOnlyDb(deps.db),
     state: deps.state.get(),
     clock: deps.clock,
-    actor: actorOf(session, deviceId),
+    actor: actorOf(session, deviceId, request.device?.device_type),
     directory: currentDirectory(app).forSession(session, deviceProfile),
     branch: { tenantId: provisioned.tenant_id, branchId: provisioned.branch_id },
     config: deps.config,
@@ -129,7 +129,7 @@ async function runCommand(
     clock: deps.clock,
     ids: deps.ids,
     secrets: deps.secrets,
-    actor: actorOf(session, deviceId),
+    actor: actorOf(session, deviceId, request.device?.device_type),
     permission,
     branch: { tenantId: provisioned.tenant_id, branchId: provisioned.branch_id },
     directory,
@@ -258,16 +258,18 @@ function queuedAtOf(request: FastifyRequest, def: CommandDef, session: SessionRo
   if (def.queueable !== true) return null;
   const raw = headerValue(request, 'x-queued-at');
   if (raw === undefined || !/^\d{1,15}$/.test(raw)) return null;
+  if (def.queuedFloor === 'handler') return Math.min(now, Number(raw)); // ⚠️ 12r v0.9 row H-1
   return Math.min(now, Math.max(session.started_at - 120_000, Number(raw)));
 }
 
-function actorOf(session: SessionRow, deviceId: string): CommandCtx['actor'] {
+function actorOf(session: SessionRow, deviceId: string, deviceType: DeviceType | undefined): CommandCtx['actor'] {
   return {
     kind: session.kind,
     staffId: session.staff_id,
     stationId: session.station_id,
     sessionId: session.session_id,
     deviceId,
+    ...(deviceType === undefined ? {} : { deviceType }), // ⚠️ 12r v0.9 row H-2
   };
 }
 
