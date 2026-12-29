@@ -122,6 +122,8 @@ export const ReceiveGoodsResult = z.object({
   /** ⚠️ 14 v0.3 P-19: with a supplier: its bill, and the last line of its page */
   bill_id: z.string().optional(),
   seen_seq: z.number().int().optional(),
+  /** ⚠️ 15 v0.3 O-20: the order that was made of it afterwards */
+  after_order_no: z.number().int().optional(),
 });
 export type ReceiveGoodsResult = z.infer<typeof ReceiveGoodsResult>;
 

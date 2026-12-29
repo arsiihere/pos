@@ -253,6 +253,7 @@ export function registerReceiveGoods(app: FastifyInstance): void {
             qty_stock_units: qtys[i]!.qty_stock_units,
             todays_cost: costAfter(i),
           })),
+          ...(orders.purchase !== undefined && 'after' in orders.purchase ? { after_order_no: orders.purchase.after.order_no } : {}),
         };
         const received = draftOf(GoodsReceived, { stream_type: 'inventory', stream_id: `grn:${grn_id}`, payload: event, ...moveEnvelope(ctx) });
         if (payload.supplier_id === undefined) return { events: [received, ...orders.after], result };

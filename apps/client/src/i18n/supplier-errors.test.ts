@@ -8,7 +8,7 @@ const CODES = Object.keys(ErrorCatalogue).filter((c) => c.startsWith('SUPPLIER_'
 
 describe('[14 v0.3] supplier error strings', () => {
   it('covers the whole block (sanity)', () => {
-    expect(CODES).toHaveLength(14);
+    expect(CODES).toHaveLength(15); // ⚠️ 15 v0.3 O-23: + PURCHASE_ORDER_OPEN
   });
   it.each(CODES)('%s has en and ur text', (code) => {
     const key = `errors.${code}` as keyof typeof en;
