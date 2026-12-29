@@ -413,7 +413,7 @@ export function evening(seed, trace) {
   for (const o of orders) for (const w of o.real) if (!o.known && !h.numberCountsAt(w.mode, w.n)) bad.push(`the real number ${w.n} counts nowhere`);
   const open = h.all("SELECT door_payment_id FROM delivery_door_payments WHERE state='live'"); if (open.length) bad.push('a live door payment is left');
   if (trace) { console.log(orders.map((o) => ({ id: o.id, due: o.due, ate: o.ate, paid: o.paid, back: o.back, real: o.real, cashTo: o.cashTo }))); console.log(truth.pocket, truth.drawer); }
-  return { bad, codes: seenCodes, events: h.log.map((l) => JSON.parse(l).t) };
+  return { bad, codes: seenCodes, events: h.log.map((l) => JSON.parse(l).t), orders };   // orders = the truth at the doors, for the hub's own evenings (apps/hub/test/delivery/door-evenings.ts)
 }
 function riderOfReturn(h, row) { const l = JSON.parse(h.log.find((x) => x.includes('"DoorPaymentReturned"') && x.includes(`"alert_id":"${row.returned_alert_id}"`))); return h.get('SELECT rider FROM rider_settlements WHERE settlement_id=?', l.settlement_id)?.rider; }
 

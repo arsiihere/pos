@@ -48,7 +48,7 @@ function billingDoc(): SnapshotBilling {
   } as SnapshotBilling;
 }
 
-function menu(): BranchConfig {
+function menu(o: { price_minor: number; charge_minor: number }): BranchConfig {
   const m = fixtureMenu();
   return {
     ...m,
@@ -57,13 +57,13 @@ function menu(): BranchConfig {
       { tax_class_id: 'tc-food', name: 'Sales tax', rate_bp: 1_600, is_archived: false, fiscal_category: 'restaurant_service' },
       { tax_class_id: 'TC_NONE', name: 'None', rate_bp: 0, is_archived: false, fiscal_category: 'restaurant_service' },
     ],
-    items: m.items.map((i) => (i.item_id === FX.naan ? { ...i, price_minor: 150_000, tax_class_id: 'tc-food' } : i)),
+    items: m.items.map((i) => (i.item_id === FX.naan ? { ...i, price_minor: o.price_minor, tax_class_id: 'tc-food' } : i)),
     billing: billingDoc(),
-    delivery: DELIVERY,
+    delivery: { ...DELIVERY, default_charge_minor: o.charge_minor },
   } as BranchConfig;
 }
 
-async function directory(): Promise<DirectoryInput> {
+async function directory(more_riders: ReadonlyArray<[string, string]>): Promise<DirectoryInput> {
   const base = await customersDirectory();
   const pin = base.staff[0]!.pin_hash;
   const person = (staff_id: string, display_name: string, role_id: string) => ({ staff_id, display_name, pin_hash: pin, role_ids: [role_id], denied_permissions: [], lead_staff_id: null, floor_ids: [] });
@@ -73,7 +73,7 @@ async function directory(): Promise<DirectoryInput> {
     ...base,
     directory_version: base.directory_version + 1,
     roles: [...base.roles, role('R_COUNTER', counter), role('R_RIDER', [grant('deliver-orders')])],
-    staff: [...base.staff, person(SANA, 'Sana', 'R_COUNTER'), person(ALI, 'Ali', 'R_COUNTER'), person(OWAIS, 'Owais', 'R_RIDER'), person(BILAL, 'Bilal', 'R_RIDER')],
+    staff: [...base.staff, person(SANA, 'Sana', 'R_COUNTER'), person(ALI, 'Ali', 'R_COUNTER'), person(OWAIS, 'Owais', 'R_RIDER'), person(BILAL, 'Bilal', 'R_RIDER'), ...more_riders.map(([id, name]) => person(id, name, 'R_RIDER'))],
   };
 }
 
@@ -83,11 +83,12 @@ export interface Bag {
   line: string;
 }
 
-export async function startDoor() {
+/** `price_minor` = one food, `charge_minor` = the delivery charge, `more_riders` = [id, name] beside Owais and Bilal */
+export async function startDoor({ price_minor = 150_000, charge_minor = 10_000, more_riders = [] as ReadonlyArray<[string, string]> } = {}) {
   const h: CustomersHub = await startCustomers();
-  await seedDirectory(h.hub, await directory());
+  await seedDirectory(h.hub, await directory(more_riders));
   h.hub.deps.deliveryBillingReady = () => true;
-  openDay(h.hub, { menu: menu() });
+  openDay(h.hub, { menu: menu({ price_minor, charge_minor }) });
   const db = () => h.hub.deps.db;
   const counters = new Map<string, Who>();
   const counter = (staff = SANA): Who => {
