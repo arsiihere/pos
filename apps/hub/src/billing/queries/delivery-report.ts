@@ -15,6 +15,7 @@
 import type Database from 'better-sqlite3';
 import type { BranchConfig } from '@pos/events';
 import type { ReportDelivery, ReportDeliveryOpen, ReportRider } from '@pos/domain';
+import { hubBilling } from '../defaults.js';
 
 export interface DeliveryReportDay {
   business_date: string;
@@ -36,6 +37,8 @@ const MOVES = `SELECT rv.rider_staff_id AS r, m.kind AS k, SUM(m.amount_minor) A
     AND NOT EXISTS (SELECT 1 FROM shifts s WHERE s.shift_id = m.shift_id AND s.opened_at < @opened_at)
     AND NOT EXISTS (SELECT 1 FROM events e WHERE e.event_type = 'RiderShortWrittenOff' AND e.stream_type = 'delivery' AND e.stream_id = m.receivable_id
                       AND json_extract(e.payload, '$.write_off_id') = m.move_id AND e.recorded_at < @opened_at)
+    -- ⚠️ 12r v0.10: a move written by an event of its own (covered, lifted, returned): its id names the event
+    AND NOT EXISTS (SELECT 1 FROM events e WHERE e.event_id = substr(m.move_id, 1, instr(m.move_id, ':') - 1) AND e.recorded_at < @opened_at)
   GROUP BY rv.rider_staff_id, m.kind`;
 
 // net live money on a key's bills (in − out, removed payments left out)
@@ -64,15 +67,25 @@ const OPEN = `
   SELECT 'float', rider_staff_id, float_minor, dispatched_at, NULL, trip_id
     FROM delivery_trips WHERE float_minor > 0 AND float_settlement_id IS NULL
   UNION ALL
-  SELECT 'owed', rider_staff_id, amount_minor - repaid_minor - written_off_minor, NULL, NULL, business_date
-    FROM rider_receivables WHERE repaid_minor + written_off_minor < amount_minor`;
+  SELECT 'owed', rider_staff_id, amount_minor - repaid_minor - written_off_minor - covered_minor, NULL, NULL, business_date
+    FROM rider_receivables WHERE lifted_at IS NULL AND repaid_minor + written_off_minor + covered_minor < amount_minor -- ⚠️ 12r v0.10 (05 v1.0.107 B-1 (h))
+  UNION ALL -- ⚠️ 12r v0.10 DP-11: money to give back for door payments (index delivery_door_payments_owed), every day's
+  SELECT 'door_open', NULL, COUNT(*), SUM(CASE WHEN state = 'unmatched' THEN MAX(0, COALESCE(seen_minor, shown_minor) - to_customer_minor) ELSE owed_minor END), NULL, NULL
+    FROM delivery_door_payments WHERE state = 'unmatched' OR owed_minor > 0
+  UNION ALL
+  SELECT 'door_not_checked', NULL, COUNT(*), SUM(shown_minor), NULL, NULL FROM delivery_door_payments WHERE state = 'not_counted'
+  UNION ALL -- §11.1: this day session's returns
+  SELECT 'door_returned', NULL, COUNT(*), SUM(cash_minor), NULL, NULL FROM delivery_door_returns WHERE business_date = @day AND at >= @opened_at AND cash_minor > 0
+  UNION ALL
+  SELECT 'proved', mode_id, SUM(seen_minor), NULL, NULL, NULL FROM delivery_door_returns
+   WHERE business_date = @day AND at >= @opened_at AND to_whom = 'rider' AND mode_id IS NOT NULL GROUP BY mode_id`;
 
 interface Row {
   r: string;
   [k: string]: number | string | null;
 }
 interface OpenRow {
-  part: 'keys' | 'paid_out' | 'held' | 'refunds' | 'float' | 'owed';
+  part: 'keys' | 'paid_out' | 'held' | 'refunds' | 'float' | 'owed' | 'door_open' | 'door_not_checked' | 'door_returned' | 'proved';
   r: string | null;
   a: number | null;
   b: number | null;
@@ -129,9 +142,15 @@ export function deliveryReport(db: Database.Database, config: BranchConfig, d: D
   for (const m of moves) {
     const r = rider(m.r);
     if (m.k === 'repaid') r.owed_repaid_minor = num(m.amt);
-    else r.owed_written_off_minor = num(m.amt);
+    else if (m.k === 'written_off') r.owed_written_off_minor = num(m.amt);
+    // ⚠️ 12r v0.10 (05 v1.0.107 B-1 (h)): each kind of move by its own name
+    else if (m.k === 'covered') r.owed_covered_minor = num(m.amt);
+    else if (m.k === 'lifted') r.owed_lifted_minor = num(m.amt);
+    else r.owed_returned_minor = num(m.amt);
   }
   const out: ReportDeliveryOpen = { paid_out: { count: 0, amount_minor: 0 }, refunds_owed: { count: 0, amount_minor: 0 }, money_held: { count: 0, amount_minor: 0 }, floats: [], receivables: [] };
+  const returned = { count: 0, amount_minor: 0 };
+  const proved_later: Array<{ mode_name: string; amount_minor: number }> = [];
   const floats: Array<{ rider_staff_id: string; amount_minor: number; age_minutes: number; trip_id: string }> = [];
   const owed: Array<{ rider_staff_id: string; amount_minor: number; from_business_date: string }> = [];
   for (const o of open) {
@@ -145,6 +164,10 @@ export function deliveryReport(db: Database.Database, config: BranchConfig, d: D
     else if (o.part === 'refunds') out.refunds_owed = { count: num(o.a), amount_minor: num(o.b) };
     else if (o.part === 'float' && o.r !== null) floats.push({ rider_staff_id: o.r, amount_minor: num(o.a), age_minutes: Math.max(0, Math.floor((d.issued_at - num(o.b)) / 60_000)), trip_id: o.d ?? '' });
     else if (o.part === 'owed' && o.r !== null) owed.push({ rider_staff_id: o.r, amount_minor: num(o.a), from_business_date: o.d ?? '' });
+    // ⚠️ 12r v0.10 DP-11, §3.7a row 3, §11.1
+    else if ((o.part === 'door_open' || o.part === 'door_not_checked') && num(o.a) > 0) out[o.part] = { count: num(o.a), amount_minor: num(o.b) };
+    else if (o.part === 'door_returned') Object.assign(returned, { count: num(o.a), amount_minor: num(o.b) });
+    else if (o.part === 'proved') proved_later.push({ mode_name: hubBilling(config).settings.payment_modes.find((m) => m.mode_id === o.r)?.name ?? o.r ?? '', amount_minor: num(o.a) });
   }
   const byId = (x: string, y: string): number => (x < y ? -1 : x > y ? 1 : 0);
   out.floats = floats
@@ -152,7 +175,8 @@ export function deliveryReport(db: Database.Database, config: BranchConfig, d: D
     .map(({ rider_staff_id, amount_minor, age_minutes }) => ({ rider_staff_id, amount_minor, age_minutes }));
   out.receivables = owed.sort((x, y) => byId(x.rider_staff_id, y.rider_staff_id) || byId(x.from_business_date, y.from_business_date));
 
-  const anyOpen = out.paid_out.count + out.refunds_owed.count + out.money_held.count + out.floats.length + out.receivables.length > 0;
-  if (riders.size === 0 && !anyOpen) return {};
-  return { delivery: { riders: [...riders.values()].sort((x, y) => byId(x.rider_staff_id, y.rider_staff_id)), open: out } };
+  const anyOpen = out.paid_out.count + out.refunds_owed.count + out.money_held.count + out.floats.length + out.receivables.length + (out.door_open?.count ?? 0) + (out.door_not_checked?.count ?? 0) > 0;
+  const door = returned.count + proved_later.length > 0 ? { door: { returned, proved_later: proved_later.sort((x, y) => byId(x.mode_name, y.mode_name)) } } : {};
+  if (riders.size === 0 && !anyOpen && door.door === undefined) return {};
+  return { delivery: { riders: [...riders.values()].sort((x, y) => byId(x.rider_staff_id, y.rider_staff_id)), open: out, ...door } };
 }

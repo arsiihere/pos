@@ -101,6 +101,7 @@ const ALLOWED_NAME_KEYS: Record<string, string[]> = {
     'report.card_settlement[].name',
     // ⚠️ 05 v1.0.50 S1: the card method names
     'report.card_methods[].name',
+    'report.delivery.door.proved_later[].mode_name', // 12r v0.10 §11.1: a payment method's name
   ],
   FiscalTokenSet: ['name'],
 };

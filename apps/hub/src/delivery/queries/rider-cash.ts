@@ -67,17 +67,25 @@ SELECT 'o' AS part, d.door_payment_id, d.root_order_id, d.trip_id, d.rider_staff
   FROM delivery_door_payments d LEFT JOIN door_payment_proofs p ON p.door_payment_id = d.door_payment_id
  WHERE d.bill_key IN (SELECT value FROM json_each(@keys)) AND d.state IN ('live', 'unmatched')
 UNION ALL
-SELECT 'w', d.door_payment_id, d.root_order_id, d.trip_id, d.rider_staff_id, d.mode_id, d.shown_minor, d.seen_minor, d.state, d.reason, d.owed_to, d.owed_minor,
+SELECT 'w', d.door_payment_id, d.root_order_id, d.trip_id, d.rider_staff_id, d.mode_id, d.shown_minor, MAX(0, d.seen_minor - d.to_customer_minor), d.state, d.reason, d.owed_to, d.owed_minor,
        NULL, 0, k.state, o.token, o.business_date, d.recorded_at
   FROM delivery_door_payments d JOIN delivery_keys k ON k.bill_key = d.bill_key JOIN orders o ON o.order_id = d.root_order_id
  WHERE (d.state = 'unmatched' OR d.owed_minor > 0) AND (@rider IS NULL OR d.rider_staff_id = @rider)
 UNION ALL
 SELECT 'x', NULL, x.root_order_id, NULL, x.rider_staff_id, NULL, x.amount_minor - x.used_minor, NULL, NULL, NULL, NULL, 0, NULL, 0, NULL, NULL, NULL, 0
   FROM delivery_extra_cash x WHERE x.used_minor < x.amount_minor AND x.root_order_id IN (SELECT value FROM json_each(@orders))
+UNION ALL -- his own money to give back (#17): repaid on a lifted charge (DP-12b); extra cash of an order that is over (DP-16)
+SELECT 'l', r.receivable_id, so.root_order_id, NULL, r.rider_staff_id, NULL, r.repaid_minor - r.returned_minor, NULL, NULL, NULL, NULL, 0, NULL, 0, NULL, o.token, o.business_date, r.lifted_at
+  FROM rider_receivables r JOIN delivery_settled_orders so ON so.settlement_id = r.settlement_id AND so.payment_id = r.payment_id JOIN orders o ON o.order_id = so.root_order_id
+ WHERE r.lifted_at IS NOT NULL AND r.returned_minor < r.repaid_minor AND (@rider IS NULL OR r.rider_staff_id = @rider)
+UNION ALL
+SELECT 'e', x.settlement_id, x.root_order_id, NULL, x.rider_staff_id, NULL, x.amount_minor - x.used_minor, NULL, NULL, NULL, NULL, 0, NULL, 0, NULL, o.token, o.business_date, x.rowid
+  FROM delivery_extra_cash x JOIN delivery_keys k ON k.root_order_id = x.root_order_id JOIN orders o ON o.order_id = x.root_order_id
+ WHERE x.used_minor < x.amount_minor AND k.state IN ('settled', 'cancelled') AND (@rider IS NULL OR x.rider_staff_id = @rider)
 ORDER BY n, 2`;
 
 interface DoorRow {
-  part: 'o' | 'w' | 'x';
+  part: 'o' | 'w' | 'x' | 'l' | 'e';
   door_payment_id: string;
   root_order_id: string;
   trip_id: string;
@@ -158,6 +166,8 @@ export interface RiderCashRider {
    * return. `checked` false = nobody has looked in the account yet: the amount is the phone's.
    */
   owed: Array<{ door_payment_id: string; order_id: string; trip_id: string; token_label: string; order_state: string; state: string; reason: string | null; to: 'customer' | 'rider' | null; mode_id: string; amount_minor: number; checked: boolean }>;
+  /** 12r v0.10 DP-12b, DP-16: cash of his that #17 gives back: `target` is its target. Extra cash can be the customer's: the manager says */
+  give_back: Array<{ target: { receivable_id: string } | { extra_settlement_id: string; order_id: string }; order_id: string; token_label: string; amount_minor: number }>;
 }
 
 function requireSettle(ctx: QueryCtx): void {
@@ -192,7 +202,7 @@ export function riderCash(
   const riderOf = (staff_id: string): RiderCashRider => {
     let r = byRider.get(staff_id);
     if (r === undefined) {
-      r = { staff_id, name: ctx.directory.get(staff_id)?.display_name ?? staff_id, out_since: null, out_now: 0, phone_has_trip: false, deliveries: [], came_back: [], floats: [], should_bring_minor: 0, short_today_minor: 0, receivables: [], owed: [] };
+      r = { staff_id, name: ctx.directory.get(staff_id)?.display_name ?? staff_id, out_since: null, out_now: 0, phone_has_trip: false, deliveries: [], came_back: [], floats: [], should_bring_minor: 0, short_today_minor: 0, receivables: [], owed: [], give_back: [] };
       byRider.set(staff_id, r);
     }
     return r;
@@ -252,6 +262,10 @@ export function riderCash(
     else r.receivables.push({ receivable_id: m.receivable_id!, kind: m.outcome as 'short' | 'door_payment', open_minor: m.minor, business_date: m.business_date });
   }
   for (const x of doors) {
+    if (x.part === 'l' || x.part === 'e') {
+      const target = x.part === 'l' ? { receivable_id: x.door_payment_id } : { extra_settlement_id: x.door_payment_id, order_id: x.root_order_id };
+      riderOf(x.rider_staff_id).give_back.push({ target, order_id: x.root_order_id, token_label: label(x), amount_minor: x.shown_minor });
+    }
     if (x.part !== 'w') continue;
     const used = x.state !== 'unmatched';
     riderOf(x.rider_staff_id).owed.push({
@@ -268,7 +282,7 @@ export function riderCash(
       checked: used || x.seen_minor !== null,
     });
   }
-  const riders = [...byRider.values()].filter((r) => r.deliveries.length + r.came_back.length + r.floats.length + r.receivables.length + r.owed.length > 0 || r.short_today_minor > 0);
+  const riders = [...byRider.values()].filter((r) => r.deliveries.length + r.came_back.length + r.floats.length + r.receivables.length + r.owed.length + r.give_back.length > 0 || r.short_today_minor > 0);
   riders.sort((a, b) => (a.out_since ?? Infinity) - (b.out_since ?? Infinity) || a.staff_id.localeCompare(b.staff_id));
   return { data: { riders }, meta: { truncated } };
 }

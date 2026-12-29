@@ -14,6 +14,10 @@ export function riderMoneyLines(x: ReportRider): Array<{ key: MessageKey; minor:
       ['billing.report.rider.repaid', x.owed_repaid_minor],
       ['billing.report.rider.written_off', x.owed_written_off_minor],
       ['billing.report.rider.extra', x.extra_minor],
+      // ⚠️ 12r v0.10 (05 v1.0.107 B-1 (h))
+      ['billing.report.rider.covered', x.owed_covered_minor ?? 0],
+      ['billing.report.rider.lifted', x.owed_lifted_minor ?? 0],
+      ['billing.report.rider.returned', x.owed_returned_minor ?? 0],
     ] as const
   )
     .filter(([, v]) => v !== 0)
@@ -32,8 +36,9 @@ export function shiftRiderSumLines(rider: ShiftRiderMoney | undefined): Array<re
           ['desk.sm4.rider_floats_back', rider.floats_back_minor],
           ['desk.sm4.rider_short', -(rider.short_minor ?? 0)],
           ['desk.sm4.rider_extra', rider.extra_minor ?? 0],
+          ['desk.sm4.rider_extra_used', -(rider.extra_used_minor ?? 0)], // ⚠️ 12r v0.10 DP-16
         ];
-  return [['desk.sm4.rider_out', -rider.floats_out_minor] as const, ...back, ['desk.sm4.rider_repaid', rider.short_repaid_minor] as const].filter(([, v]) => v !== 0);
+  return [['desk.sm4.rider_out', -rider.floats_out_minor] as const, ...back, ['desk.sm4.rider_repaid', rider.short_repaid_minor] as const, ['desk.sm4.door_returned', -(rider.door_returned_minor ?? 0)] as const].filter(([, v]) => v !== 0);
 }
 
 /** ⚠️ 05 v1.0.103 DZ-8 (owner D-13) + owner D-16: the shift's memo lines after Difference, never in Expected — Riders

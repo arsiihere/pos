@@ -540,7 +540,7 @@ export function ReportBody({ report: r, names, offset, retry }: { report: Report
             {/* ⚠️ 05 v1.0.59 QA7-1 (R7-1): a closed shift's After close lines — the manager who marked it is the sign-off */}
             {r.shifts.flatMap((s, i) =>
               (s.after_close ?? []).map((a, j) => (
-                <Row key={`ac${i}-${j}`} cls="ind" k={<span data-after-close>{fill(t('billing.report.after_close'), { name: name(s.staff_id), mode: a.mode_name, by: a.by_staff_id === undefined ? '—' : name(a.by_staff_id) })}</span>} v={neg(a.amount_minor)} />
+                <Row key={`ac${i}-${j}`} cls="ind" k={<span data-after-close>{fill(t(a.amount_minor < 0 ? 'billing.report.after_close_off' : 'billing.report.after_close'), { name: name(s.staff_id), mode: a.mode_name, by: a.by_staff_id === undefined ? '—' : name(a.by_staff_id) })}</span>} v={a.amount_minor < 0 ? `+${amt(-a.amount_minor)}` : neg(a.amount_minor)} />
               )),
             )}
             {r.variance_signoffs.length > 0 && <Row k={t('billing.report.signoffs')} v="" />}
@@ -654,6 +654,10 @@ export function ReportBody({ report: r, names, offset, retry }: { report: Report
                 v={`${r.not_received.count} · ${amt(r.not_received.amount_minor)}`}
               />
             )}
+            {/* ⚠️ 12r v0.10 DP-12: who carries it, once a payment made at the door is among them */}
+            {(r.not_received?.by_charge ?? []).map((c) => (
+              <Row key={`nc${c.charge}`} cls="ind" k={t(`billing.report.charge.${c.charge}`)} v={`${c.count} · ${amt(c.amount_minor)}`} />
+            ))}
           </Card>
           {/* ⚠️ 12 v1.6 (QA) R3-13 (2): the paper's RIDERS and DELIVERY OPEN (05 v1.0.102 DZ-4) on the screen too, as QA18-9;
               zero lines left out, an empty section not shown; "change money", never "float" on screen (R5-49) */}
@@ -668,6 +672,15 @@ export function ReportBody({ report: r, names, offset, retry }: { report: Report
                   <Row cls="ind" k={fill(t('billing.report.rider.trips'), { trips: String(x.trips), delivered: String(x.delivered), back: String(x.came_back) })} />
                   {x.avg_delivered_minutes !== null && <Row cls="ind" k={t('billing.report.rider.avg')} v={fill(t('billing.report.rider.minutes'), { n: String(x.avg_delivered_minutes) })} />}
                 </Fragment>
+              ))}
+            </Card>
+          )}
+          {/* ⚠️ 12r v0.10 §11.1: the paper's DOOR PAYMENTS */}
+          {r.delivery?.door !== undefined && (
+            <Card title={t('billing.report.door_payments')} icon="cash">
+              {r.delivery.door.returned.count > 0 && <Row k={fill(t('billing.report.door_returned'), { n: String(r.delivery.door.returned.count) })} v={neg(r.delivery.door.returned.amount_minor)} />}
+              {r.delivery.door.proved_later.map((x) => (
+                <Row key={x.mode_name} k={fill(t('billing.report.door_proved'), { mode: x.mode_name })} v={amt(x.amount_minor)} />
               ))}
             </Card>
           )}
@@ -711,6 +724,9 @@ function deliveryOpenRows(o: NonNullable<ReportDocInput['delivery']>['open']): O
     ...count('billing.report.open.money_held', o.money_held),
     ...o.floats.map((f): OpenRow => ({ kind: 'rider', key: 'billing.report.open.float', rider: f.rider_staff_id, at: fill(t('billing.report.rider.minutes'), { n: String(f.age_minutes) }), amount_minor: f.amount_minor })),
     ...o.receivables.map((x): OpenRow => ({ kind: 'rider', key: 'billing.report.open.owed', rider: x.rider_staff_id, at: shortDate(x.from_business_date), amount_minor: x.amount_minor })),
+    // ⚠️ 12r v0.10 DP-11, §3.7a row 3
+    ...(o.door_open === undefined ? [] : count('billing.report.open.door_open', o.door_open)),
+    ...(o.door_not_checked === undefined ? [] : count('billing.report.open.door_not_checked', o.door_not_checked)),
   ];
 }
 

@@ -3232,6 +3232,10 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'billing.report.rider.repaid': 'واجب ادا',
   'billing.report.rider.written_off': 'واجب معاف',
   'billing.report.rider.extra': 'زائد',
+  // ⚠️ 12r v0.10 (05 v1.0.107)
+  'billing.report.rider.covered': 'واجب، واپسی سے ختم',
+  'billing.report.rider.lifted': 'اس کے ذمے سے ہٹایا',
+  'billing.report.rider.returned': 'ادا کیا ہوا، واپس دیا',
   'billing.report.rider.trips': 'چکر {trips} · پہنچائے {delivered} · واپس {back}',
   'billing.report.rider.avg': 'دروازے تک اوسط',
   'billing.report.rider.minutes': '{n} منٹ',
@@ -3241,6 +3245,11 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'billing.report.open.money_held': 'منسوخ، پیسے رکے ({n})',
   'billing.report.open.float': 'کھلے پیسے باہر · {name} · {at}',
   'billing.report.open.owed': 'واجب · {name} · {at} سے',
+  'billing.report.open.door_open': 'دروازے کی ادائیگیاں باقی ({n})',
+  'billing.report.open.door_not_checked': 'دروازے پر چیک نہیں ہوئیں ({n})',
+  'billing.report.door_payments': 'دروازے کی ادائیگیاں',
+  'billing.report.door_returned': 'دروازے کی ادائیگی واپس ({n})',
+  'billing.report.door_proved': '{mode} بعد میں مل گیا',
   'billing.report.shift_times': '{from} – {to}', // ⚠️ 05 v1.0.62 QA9-20: draft
   'billing.report.shift_now': 'ابھی', // ⚠️ 05 v1.0.62 QA9-20: draft
   'billing.report.credit_reason.customer_returned_item': 'گاہک نے آئٹم واپس کیا',
@@ -3303,6 +3312,10 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'billing.day_close.delivery_held': '{n} · {amount}',
   'billing.day_close.delivery_refunds_t': 'واپسی کی رقم باقی',
   'billing.day_close.delivery_refunds': '{n} · {amount}',
+  'billing.day_close.delivery_door_open_t': 'دروازے کی ادائیگیاں، واپس دیں یا بند کریں',
+  'billing.day_close.delivery_door_open': '{n} · {amount}',
+  'billing.day_close.delivery_door_not_checked_t': 'دروازے پر چیک نہیں ہوئیں',
+  'billing.day_close.delivery_door_not_checked': '{n} · {amount}',
   'billing.day_close.kitchen_warn': '{n} ابھی پک رہے ہیں، حوالے نہیں ہوئے یا دیر سے ہیں · چیک کر کے نشان لگائیں',
   'billing.day_close.kitchen_ticked': 'کچن سے چیک کر لیا',
   'billing.day_close.kitchen_tick': 'میں نے کچن سے چیک کر لیا',
@@ -3512,6 +3525,11 @@ export const ur: Partial<Record<MessageKey, string>> = {
   // ---- end 05 v1.0.50 S1 ----
   // ---- 05 v1.0.50 S5 – S9 (lane-05/simplify-s5) ----
   'billing.report.after_close': 'بند ہونے کے بعد · {name} · {mode} · نشان لگایا: {by}',
+  'billing.report.after_close_off': 'بند ہونے کے بعد · {name} · {mode} · ہٹایا: {by}', // ⚠️ 12r v0.10 DP-12b
+  // ⚠️ 12r v0.10 DP-12: who carries a payment that never came
+  'billing.report.charge.cashier': 'کیشیئر',
+  'billing.report.charge.rider': 'رائیڈر',
+  'billing.report.charge.restaurant': 'ریستوران',
   'billing.report.marked_by': 'نشان لگایا: {by}', // ⚠️ 05 v1.0.68 QA11-5
   'billing.report.wallets_to_verify': 'تصدیق باقی والٹ', // ⚠️ 05 v1.0.79 QA18-9
   'billing.report.verify_row': 'تصدیق باقی · {mode} · {name}', // ⚠️ 05 v1.0.79 QA18-9
@@ -4105,6 +4123,8 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'desk.sm4.rider_floats_back': 'کھلے پیسے واپس', // ⚠️ 05 v1.0.103 DZ-8 (owner D-13, QA R3-19 (1)(2); no "float" on screen, R5-49)
   'desk.sm4.rider_short': 'رائیڈر کی کمی',
   'desk.sm4.rider_extra': 'رائیڈر سے زائد',
+  'desk.sm4.rider_extra_used': 'رائیڈر کا زائد استعمال ہوا', // ⚠️ 12r v0.10 DP-16
+  'desk.sm4.door_returned': 'دروازے کی ادائیگی واپس', // ⚠️ 12r v0.10 §11.1
   'desk.sm4.riders_handed_in': 'رائیڈرز نے جمع کرائے',
   'desk.sm4.rider_for_bills': 'بلوں کا کیش، وصول شدہ کیش میں',
   'desk.sm4.rider_written_off': 'رائیڈر کی کمی معاف',

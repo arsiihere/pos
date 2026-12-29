@@ -153,7 +153,7 @@ function shiftPaper(all: Row[], c: Checker): void {
   if (expected !== undefined && opening !== undefined) {
     const cash = net ?? taken;
     // ⚠️ 05 v1.0.102 DZ-5 / ⚠️ 05 v1.0.103 DZ-8 (owner D-13): the rider lines inside the sum (the memo lines below never are)
-    const moves = ['Petty cash in', 'Petty cash out', 'Cash to safe', 'Change money out', 'Change money back', 'Rider short', 'Rider extra', 'Rider cash back', 'Rider short repaid', 'Advances returned'].flatMap((l) => get(l) ?? []);
+    const moves = ['Petty cash in', 'Petty cash out', 'Cash to safe', 'Change money out', 'Change money back', 'Rider short', 'Rider extra', 'Rider extra used', 'Rider cash back', 'Rider short repaid', 'Door payment returned', 'Advances returned'].flatMap((l) => get(l) ?? []);
     c.eq('"Opening cash" + net cash + petty + cash to safe = "Expected cash"', [opening, ...(cash === undefined ? [] : [cash]), ...moves], expected);
     const counted = get('Counted');
     const diff = get('Difference');
@@ -162,7 +162,7 @@ function shiftPaper(all: Row[], c: Checker): void {
   // ⚠️ 05 v1.0.103 DZ-8: what the riders handed in = for bills (in Cash taken) + change money back − short + extra
   const handedIn = get('Riders handed in');
   if (handedIn !== undefined) {
-    const parts = [find(all, /^For bills/), ...['Change money back', 'Rider short', 'Rider extra'].map(get)].flatMap((r) => r ?? []);
+    const parts = [find(all, /^For bills/), ...['Change money back', 'Rider short', 'Rider extra', 'Rider extra used'].map(get)].flatMap((r) => r ?? []);
     c.eq('"For bills" + "Change money back" + "Rider short" + "Rider extra" = "Riders handed in"', parts, handedIn);
   }
 }
