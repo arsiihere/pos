@@ -126,22 +126,24 @@ export const isRefusal = (e: HubError): boolean => e.kind !== 'network' && (e.ki
 export function useSupplierRead<T>(read: () => Promise<HubResult<T>>, key: string, still = false): [Read<T>, () => Promise<void>] {
   const shell = useShell();
   const [got, setGot] = useState<{ key: string; r: Read<T> }>({ key, r: { k: 'loading' } });
-  const now = useRef(read);
-  now.current = read;
+  // an `again` kept from before the period changed reads the period of now
+  const now = useRef({ read, key });
+  now.current = { read, key };
   const no = useRef(0);
   const again = useCallback(async () => {
     const mine = (no.current += 1);
-    const r = await now.current();
+    const { read: ask, key: of } = now.current;
+    const r = await ask();
     if (mine !== no.current) return;
     setGot((was) => {
-      if (r.ok) return { key, r: { k: 'ready', data: r.data } };
-      return was.key === key && was.r.k === 'ready' && !isRefusal(r.error) ? was : { key, r: { k: 'error', error: r.error } };
+      if (r.ok) return { key: of, r: { k: 'ready', data: r.data } };
+      return was.key === of && was.r.k === 'ready' && !isRefusal(r.error) ? was : { key: of, r: { k: 'error', error: r.error } };
     });
-  }, [key]);
+  }, []);
   useEffect(() => {
     void again();
     return () => void (no.current += 1);
-  }, [again]);
+  }, [again, key]);
   const { live } = shell as { live: typeof shell.live | undefined };
   useEffect(() => {
     if (still) return;
