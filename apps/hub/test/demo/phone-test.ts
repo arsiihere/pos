@@ -46,7 +46,7 @@ const menu: BranchConfig = {
     dish('DEMO_5', 'Doodh patti', 180, 'DEMO_DRINKS', 2),
     dish('DEMO_6', 'Fresh lime', 220, 'DEMO_DRINKS', 3),
   ],
-  table_qr: SnapshotTableQrSchema.parse({ enabled: true }),
+  table_qr: SnapshotTableQrSchema.parse({ enabled: true, shortcuts: [{ shortcut_id: 'water', kind: 'call', name_en: 'Water', name_ur: 'پانی', icon: 'water' }, { shortcut_id: 'clean', kind: 'call', name_en: 'Clean the table', name_ur: 'میز صاف کریں', icon: 'clean' }] }),
 };
 
 const hub = await createTestHub();

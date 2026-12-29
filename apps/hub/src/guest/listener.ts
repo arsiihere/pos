@@ -188,6 +188,13 @@ export function buildGuestDoor(o: GuestDoorOptions): FastifyInstance {
     return { data: service.askBill(w, request.body.mode_id) };
   });
 
+  app.get('/g/v1/bill', async (request, reply) => {
+    const w = tapping(request);
+    service.allow(w.visit, 'bill');
+    void reply.header('cache-control', 'no-store');
+    return { data: service.bill(w) };
+  });
+
   let packed: { etag: string; plain: Buffer; gzip: Buffer } | null = null;
   app.get('/g/v1/menu', async (request, reply) => {
     service.allow(who(request).visit, 'menu');

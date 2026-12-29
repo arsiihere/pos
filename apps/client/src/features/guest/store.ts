@@ -1,5 +1,4 @@
 // 02q §8.1: what the phone keeps. Private mode or blocked storage: the page works, it only forgets on a reload.
-// Phase 2 keeps the last visit; the tokens of paid visits (K-4) come with the bill.
 
 import type { Lang } from './text';
 
@@ -21,7 +20,29 @@ function write(key: string, value: string | null): void {
     // memory has it
   }
 }
+/** K-4: a paid visit whose bill can still be read */
+export interface OldBill {
+  token: string;
+  table: string;
+}
+const MAX_OLD = 5;
 export const store = {
+  oldBills: (): OldBill[] => {
+    try {
+      const kept = JSON.parse(read('qr:bills') ?? '[]') as OldBill[];
+      return Array.isArray(kept) ? kept.filter((b) => typeof b?.token === 'string' && typeof b.table === 'string') : [];
+    } catch {
+      return [];
+    }
+  },
+  keepBill: (b: OldBill) => write('qr:bills', JSON.stringify([b, ...store.oldBills().filter((x) => x.token !== b.token)].slice(0, MAX_OLD))),
+  /** the hub no longer shows it */
+  dropBill: (token: string) => write('qr:bills', JSON.stringify(store.oldBills().filter((x) => x.token !== token))),
+  /** the table of the last visit, for "Your bill from T7" */
+  table: () => read('qr:table') ?? '',
+  setTable: (name: string) => {
+    if (read('qr:table') !== name) write('qr:table', name);
+  },
   token: () => read('qr:token'),
   setToken: (token: string | null) => write('qr:token', token),
   /** the token of a join that has no answer yet; kept until one comes */

@@ -32,6 +32,11 @@
 .gq__count output { min-width: 34px; text-align: center; font-weight: 700; }
 /* Send (plan task 19) */
 .gq .gq__note--good { background: #0f6b4f; color: #fff; }
+.gq__modes { display: grid; gap: 8px; margin-block-start: 12px; }
+.gq .gq__wide { inline-size: 100%; min-height: 52px; }
+.gq__modes button { display: flex; justify-content: space-between; gap: 12px; min-height: 48px; align-items: center; }
+.gq__bill + .gq__bill { border-block-start: 1px solid currentColor; }
+.gq__old { display: block; inline-size: 100%; min-height: 44px; }
 .gq__two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .gq__send, .gq__sheet { display: flex; flex-direction: column; gap: 14px; }
 .gq__totals p { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
@@ -44,6 +49,6 @@
 .gq .gq__left { font-size: 120px; line-height: 1; margin-bottom: 16px; font-weight: 800; }
 .gq .gq__going .gq__go { background: var(--gq-ink); border-color: var(--gq-ink); }
 .gq__round { padding: 8px 0; border-top: 1px solid var(--gq-line); }
-.gq__tabs { position: sticky; bottom: 0; display: grid; grid-template-columns: 1fr 1fr; background: var(--gq-ink); padding-bottom: env(safe-area-inset-bottom); }
+.gq__tabs { position: sticky; bottom: 0; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; background: var(--gq-ink); padding-bottom: env(safe-area-inset-bottom); }
 .gq .gq__tabs button { min-height: 58px; border: 0; border-radius: 0; background: var(--gq-ink); color: #fff; }
 .gq .gq__tabs button[aria-pressed='true'] { background: var(--gq-red); }

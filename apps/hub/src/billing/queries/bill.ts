@@ -907,12 +907,14 @@ export interface BillViewCtx {
   permissions: readonly ('take-payment' | 'take-order')[];
   /** the hub clock now (⚠️ 05 v1.0.50 S2: the hold's expiry; QB-13: unsent lines) */
   now: number;
+  /** 02q X-9: the guests' own bill, checked by its party (V-8b): no staff session, no grant. What leaves the hub is guest/bill.ts's allow-list */
+  guest?: true;
 }
 
 /** §6.1: the bill view of `ref`, ≤ 9 statements (⚠️ 05 v1.0.41 DB-12: + 1 for a CLOSED bill's returns). */
 export function billView(c: BillViewCtx, ref: BillRef): BillView {
   const { db, config } = c;
-  requireBillGrant(c.directory, c.staffId, c.permissions); // C8: the grant before any read; the scope stays last
+  if (c.guest !== true) requireBillGrant(c.directory, c.staffId, c.permissions); // C8: the grant before any read; the scope stays last
   const { head, missing, hold } = openBillOf(db, ref, c.openDay); // 1 (⚠️ 05 v1.0.50 S2: with the hold)
   if (missing && 'order_id' in ref) throw new DomainError('ORDER_NOT_FOUND', { order_id: ref.order_id });
   if (missing) throw new DomainError('BILL_NOT_FOUND', { bill_id: 'bill_id' in ref ? ref.bill_id : null });
@@ -924,7 +926,7 @@ export function billView(c: BillViewCtx, ref: BillRef): BillView {
   const orders = db.prepare(ORDERS_OF_BILL).all(ordersOfBillParams(head)) as BillOrder[]; // 2
   // ⚠️ 05 v1.0.53 S6b: the held rounds of the bill (0 statements: the column rides in the orders read)
   const heldOrders = new Set(head.state === 'closed' ? [] : orders.filter((o) => o.held === 1).map((o) => o.order_id)); // a paid bill holds nothing (S6 fired it)
-  const access = billAccess(c.directory, config, c.staffId, { seating: head.seating, scope: head.scope, placed_by: orders.map((o) => o.placed_by) }, c.permissions);
+  const access = c.guest === true ? 'read' : billAccess(c.directory, config, c.staffId, { seating: head.seating, scope: head.scope, placed_by: orders.map((o) => o.placed_by) }, c.permissions);
 
   const order_ids = orders.map((o) => o.order_id);
   const byOrder = orderLines(db, order_ids); // 3

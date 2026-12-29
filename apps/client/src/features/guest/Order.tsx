@@ -14,8 +14,8 @@ export const money = (minor: number, exponent: number): string => (minor / 10 **
 function Amount({ l }: { l: { quantity: number | null; wanted_g: number | null } }) {
   return l.wanted_g === null ? <>{l.quantity}</> : <bdi dir="ltr">{l.wanted_g / 1000} kg</bdi>;
 }
-const clockTime = (ms: number): string => new Date(ms).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
-const sign = (currency: string): string => (currency === 'PKR' ? 'Rs' : currency);
+export const clockTime = (ms: number): string => new Date(ms).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+export const sign = (currency: string): string => (currency === 'PKR' ? 'Rs' : currency);
 
 function Totals({ t, quote, menu, big }: { t: T; quote: Quote; menu: Menu; big?: boolean }) {
   const weighed = quote.lines.filter((l) => l.wanted_g !== null && l.blocked === null);
@@ -174,7 +174,7 @@ export function SendPart({ t, token, view, menu, live, day_open, stock }: { t: T
   );
 }
 
-function Sheet({ label, onClose, children }: { label: string; onClose: () => void; children: React.ReactNode }) {
+export function Sheet({ label, onClose, children }: { label: string; onClose: () => void; children: React.ReactNode }) {
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => box.current?.focus(), []);
   return (

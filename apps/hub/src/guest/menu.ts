@@ -18,6 +18,8 @@ export interface GuestMenu {
     shortcuts: Array<{ shortcut_id: string; kind: 'call' | 'order'; name_en: string; name_ur: string; icon: string; item_id?: string; quantity?: number }>;
     note_chips: Array<{ chip_id: string; en: string; ur: string }>;
   };
+  /** B-3: what can be asked for; the owner's names */
+  payment_modes: Array<{ mode_id: string; name: string }>;
   /** PR-1: what the notice "Prices in …" says */
   prices: { currency: string; exponent: number; tax_extra: boolean; service_charge_bp: number };
   categories: Array<{ category_id: string; name: string }>;
@@ -58,6 +60,7 @@ export function guestMenu(config: BranchConfig, business_date: string): GuestMen
       shortcuts: qr.shortcuts.map((s) => ({ shortcut_id: s.shortcut_id, kind: s.kind, name_en: s.name_en, name_ur: s.name_ur, icon: s.icon, ...(s.kind === 'order' ? { item_id: s.item_id, quantity: s.quantity } : {}) })),
       note_chips: qr.note_chips.map((c) => ({ chip_id: c.chip_id, en: c.en, ur: c.ur })),
     },
+    payment_modes: bySort(billing.settings.payment_modes.filter((m) => m.is_active)).map((m) => ({ mode_id: m.mode_id, name: m.name })),
     prices: {
       currency: config.currency_code,
       exponent: billing.jurisdiction.currency_exponent,

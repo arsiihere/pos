@@ -32,7 +32,30 @@ export interface View {
   /** §3.4 (2): an order that waits for its five seconds */
   pending: { send_id: string; by: string; remaining_ms: number; lines: Array<{ name: string; quantity: number | null; wanted_g: number | null }> } | null;
   rounds: Array<{ order_id: string; source: 'qr' | 'staff'; by: string | null; placed_at: number; lines: Array<{ name: string; quantity: number; wanted_g: number | null }> }>;
+  /** B-1: the shortcuts that wait or were seen to; B-3: the bill is asked for, by the staff when `mode_id` is null */
+  calls: Array<{ shortcut_id: string; at: number; done: boolean }>;
+  bill_asked: { mode_id: string | null; at: number } | null;
   notice: Notice | null;
+}
+export interface BillSum {
+  mode_id: string | null;
+  name: string | null;
+  rows: Array<{ kind: 'items' | 'discount' | 'service' | 'tax' | 'rounding'; minor: number; rate_bp: number | null }>;
+  total_minor: number;
+  paid_minor: number;
+  left_minor: number;
+  returned_minor: number;
+}
+/** §3.7 M-4 */
+export interface Bill {
+  state: 'open' | 'paid';
+  lines: Array<{ name: string; options: string[]; units: number; sale_unit: string; quantity: number | null; amount_minor: number | null; returned_units: number }>;
+  sums: BillSum[];
+  invoices: string[];
+}
+export interface Bills {
+  bills: Bill[];
+  prices: { currency: string; exponent: number };
 }
 export interface Notice {
   kind: 'not_sent';
@@ -59,7 +82,8 @@ export interface Availability {
   unavailable: Array<{ item_id: string; why: Why }>;
 }
 export interface Menu {
-  settings: { confirm_popup: boolean; default_serve: 'sync' | 'immediate' };
+  settings: { confirm_popup: boolean; default_serve: 'sync' | 'immediate'; show_bill: boolean; shortcuts: Array<{ shortcut_id: string; kind: 'call' | 'order'; name_en: string; name_ur: string }> };
+  payment_modes: Array<{ mode_id: string; name: string }>;
   prices: { currency: string; exponent: number; tax_extra: boolean; service_charge_bp: number };
   categories: Array<{ category_id: string; name: string }>;
   items: Array<{ item_id: string; category_id: string; name: string; size: string | null; description: string | null; price_minor: number; unit: string; weighed: boolean; option_groups: string[]; order: number }>;
@@ -130,6 +154,9 @@ export const guestApi = {
   menu: (token: string) => data<Menu>(send('GET', '/menu', token)),
   quote: (token: string, body: { drop_refused?: true; for?: 'popup'; serve?: 'sync' | 'immediate' }) => data<Quote>(send('POST', '/quote', token, body)),
   send: (token: string, body: { send_id: string; quote_hash: string; serve: 'sync' | 'immediate' }) => data<SendAnswer>(send('POST', '/send', token, body)),
+  call: (token: string, shortcut_id: string) => data<{ first_at: number; repeated: boolean }>(send('POST', '/call', token, { shortcut_id })),
+  askBill: (token: string, mode_id: string) => data<{ first_at: number; repeated: boolean }>(send('POST', '/ask-bill', token, { mode_id })),
+  bill: (token: string) => data<Bills>(send('GET', '/bill', token)),
   undo: (token: string, send_id: string) => data<{ undone: boolean; state: 'undone' | 'sent' | 'not_sent' | 'unknown' }>(send('POST', '/undo', token, { send_id })),
   /** A lost answer is asked again with the same op_id: the hub does it once (C-2). */
   async cart(token: string, op: CartOp): Promise<{ version: number; lines: ViewLine[] }> {

@@ -13,7 +13,7 @@ import { drawerDevice, FX, post, sendToKitchen, signInOn, STAFF, startBilling, V
 import type { TestHub } from '../helpers/test-hub';
 import { openDay, voidsMenu } from '../voids/fixtures';
 
-// 02q §3.11 (T-13, T-14): the guests call somebody and ask for the bill; real staff commands beside it.
+// 02q §3.11 , §3.7 M-4 (T-12 – T-14): the guests call somebody, ask for the bill and read it; real staff commands beside it.
 
 const HOST = '192.168.10.2:8090';
 const T = VX.tables.T4;
@@ -239,6 +239,16 @@ describe('02q T-14: "Bill please"', () => {
     expect(raised('guest_call')).toEqual([]);
   });
 
+  it('the cashier’s list says how they want to pay, while the bill is asked for (X-9)', async () => {
+    const row = async () => (await hub.app.inject({ method: 'GET', url: '/queries/open-bills', headers: { authorization: `Bearer ${manager.token}`, 'x-session-token': manager.sessionToken } })).json().data.bills[0];
+    const ali = await ordered();
+    expect('asked_mode' in (await row())).toBe(false);
+    await ask(ali, 'visa');
+    expect(await row()).toMatchObject({ bill_id: null, asked_mode: 'Card', asked_at: expect.any(Number) });
+    ok(await post(hub, manager, 'add-payment', 'AddPayment', { bill_ref: { seating_id: seatingNow().seating_id }, split_no: 1, mode_id: 'cash', direction: 'in', amount_minor: 1_000, expected_due_minor: (await row()).due_minor, tendered_minor: 1_000 }));
+    expect(await row()).toMatchObject({ bill_id: expect.any(String), asked_mode: 'Card' });
+  });
+
   it('asked by the staff: the phone reads it, without a mode', async () => {
     const ali = await ordered();
     ok(await post(hub, manager, 'request-bill', 'RequestBill', { table_id: T, seating_id: seatingNow().seating_id }));
@@ -272,5 +282,84 @@ describe('02q B-4: they sit at a table that is not clean yet', () => {
     ok(await post(hub, manager, 'clean-table', 'CleanTable', { table_id: T, seating_id, unserved_ok: true }));
     expect(open('dirty')).toEqual([]);
     expect((await view(sara)).shown).toBe('open');
+  });
+});
+
+describe('02q T-12, M-4: the bill on the phone', () => {
+  const bill = async (token: string) => call('GET', '/bill', token);
+  const deskView = async (ref: string) => (await hub.app.inject({ method: 'GET', url: `/queries/bill?${ref}`, headers: { authorization: `Bearer ${manager.token}`, 'x-session-token': manager.sessionToken } })).json().data;
+  /** every key anywhere in it */
+  const keysOf = (x: unknown): string[] => (Array.isArray(x) ? x.flatMap(keysOf) : x !== null && typeof x === 'object' ? Object.entries(x).flatMap(([k, v]) => [k, ...keysOf(v)]) : []);
+
+  it('has the desk’s own figures per payment mode, before any bill is opened and after', async () => {
+    const ali = await ordered();
+    const { seating_id } = seatingNow();
+    const before = (await bill(ali)).data;
+    const desk = await deskView(`seating_id=${seating_id}`);
+    expect(before.bills).toHaveLength(1);
+    expect(before.bills[0]).toMatchObject({ state: 'open', invoices: [], lines: [{ name: 'Naan', units: 2, amount_minor: desk.lines.reduce((n: number, l: { base_minor: number }) => n + l.base_minor, 0) }] }); // the kitchen split the line
+    expect(before.bills[0].sums.map((s: { mode_id: string; total_minor: number; left_minor: number }) => [s.mode_id, s.total_minor, s.left_minor])).toEqual(
+      ['cash', 'visa'].map((m) => [m, desk.summary_by_mode[m].total_minor, desk.summary_by_mode[m].left_minor]),
+    );
+    ok(await post(hub, manager, 'add-payment', 'AddPayment', { bill_ref: { seating_id }, split_no: 1, mode_id: 'cash', direction: 'in', amount_minor: 1_000, expected_due_minor: desk.summary_by_mode.cash.total_minor, tendered_minor: 1_000 }));
+    expect((await bill(ali)).data.bills[0].sums[0]).toMatchObject({ mode_id: 'cash', paid_minor: 1_000, left_minor: desk.summary_by_mode.cash.total_minor - 1_000 });
+  });
+
+  it('nothing of the staff in it: exactly these keys, no name of anybody', async () => {
+    const ali = await ordered();
+    const { seating_id } = seatingNow();
+    await payAll(seating_id);
+    const { data } = await bill(ali);
+    expect([...new Set(keysOf(data))].sort()).toEqual(
+      ['amount_minor', 'bills', 'currency', 'exponent', 'invoices', 'kind', 'left_minor', 'lines', 'minor', 'mode_id', 'name', 'options', 'paid_minor', 'prices', 'quantity', 'rate_bp', 'returned_minor', 'returned_units', 'rows', 'sale_unit', 'state', 'sums', 'total_minor', 'units'].sort(),
+    );
+    const text = JSON.stringify(data);
+    for (const s of hub.deps.db.prepare('SELECT * FROM staff_names').all() as Array<Record<string, string>>) for (const v of Object.values(s)) if (typeof v === 'string' && v.length > 2) expect(text).not.toContain(v);
+    expect(text).not.toContain(seating_id);
+  });
+
+  it('paid: as it was paid, with its invoice number, for two hours after Clean; then no more', async () => {
+    const ali = await ordered();
+    const { seating_id } = seatingNow();
+    await payAll(seating_id);
+    const paid = (await bill(ali)).data.bills;
+    expect(paid).toMatchObject([{ state: 'paid', sums: [{ mode_id: null, left_minor: 0 }], invoices: [expect.any(String)] }]);
+    ok(await post(hub, manager, 'clean-table', 'CleanTable', { table_id: T, seating_id, unserved_ok: true }));
+    await settle();
+    hub.clock.advance(119 * MIN);
+    expect((await bill(ali)).data.bills).toEqual(paid);
+    hub.clock.advance(2 * MIN);
+    expect((await bill(ali)).reason).toBe('ended');
+  });
+
+  it('the next family reads only its own, the first one only its own (V-8b)', async () => {
+    const ali = await ordered();
+    const { seating_id } = seatingNow();
+    await payAll(seating_id);
+    ok(await post(hub, manager, 'clean-table', 'CleanTable', { table_id: T, seating_id, unserved_ok: true }));
+    await settle();
+    const sara = await enter('Sara');
+    expect((await bill(sara)).data.bills).toEqual([]);
+    await add(sara, FX.piece, { quantity: 1 });
+    await send(sara);
+    later();
+    expect((await bill(sara)).data.bills.flatMap((b: { lines: Array<{ name: string }> }) => b.lines.map((l) => l.name))).not.toContain('Naan');
+    expect((await bill(ali)).data.bills).toMatchObject([{ state: 'paid', lines: [{ name: 'Naan' }] }]);
+  });
+
+  it('a dish that waits for its weight has no amount; the owner may keep the bill off the phone', async () => {
+    const ali = await enter('Ali');
+    await add(ali, FX.gram, { wanted_g: 1000 });
+    await add(ali, FX.naan, { quantity: 1 });
+    await send(ali);
+    later();
+    expect((await bill(ali)).data.bills[0].lines).toEqual(expect.arrayContaining([expect.objectContaining({ quantity: null, amount_minor: null }), expect.objectContaining({ name: 'Naan', units: 1 })]));
+    setConfig(branch({ show_bill: false }));
+    expect((await bill(ali)).reason).toBe('off');
+    expect((await ask(ali, 'cash')).status, 'asking for it still works').toBe(200);
+  });
+
+  it('nothing ordered: no bill', async () => {
+    expect((await bill(await enter('Ali'))).data.bills).toEqual([]);
   });
 });

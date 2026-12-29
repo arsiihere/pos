@@ -12,6 +12,7 @@ import { billRequestedDraft } from '../tables/commands/bill-clean.js';
 import { seatingOf } from '../tables/reads.js';
 import { dirtyDrafts, notSentDrafts, ring } from './alerts.js';
 import { guestCallKind } from './kinds.js';
+import { guestBills, type GuestBill } from './bill.js';
 import { GuestCarts, type CartOp } from './cart.js';
 import { checkFull, priceLine, type CartLine, type LineContext } from './cart-lines.js';
 import { guestMenu, unavailableNow, type GuestMenu, type Why } from './menu.js';
@@ -115,7 +116,7 @@ interface Live {
   sent_at: number;
 }
 
-export type GuestAction = 'cart' | 'name' | 'menu' | 'stream' | 'quote' | 'send' | 'call' | 'ask_bill';
+export type GuestAction = 'cart' | 'name' | 'menu' | 'stream' | 'quote' | 'send' | 'call' | 'ask_bill' | 'bill';
 
 type ServiceDeps = Pick<HubDeps, 'db' | 'writer' | 'clock' | 'ids' | 'secrets' | 'state' | 'config'>;
 
@@ -229,6 +230,12 @@ export class GuestService {
     };
     const orders = action === 'quote' || action === 'send';
     if ((action === 'cart' || orders) && !this.settings().enabled) no('off');
+    if (action === 'bill') {
+      if (!this.settings().show_bill) no('off');
+      if (shown === 'ended' && (this.endedOf(visit).bill_until ?? 0) <= this.now) no('ended');
+      if (shown === 'being_cleaned') no(REFUSED_BY_STATE[shown]);
+      return;
+    }
     if (shown === 'ended') no('ended');
     if (action === 'cart' && (shown === 'paid' || shown === 'paused')) no(REFUSED_BY_STATE[shown]);
     if (action === 'ask_bill') {
@@ -413,6 +420,18 @@ export class GuestService {
     this.touch(visit_id);
     this.changed(visit_id);
     return r;
+  }
+
+  /** M-4. Read when somebody opens the page, never pushed: the view says when to read again (`version`). */
+  bill({ visit }: Who): { bills: GuestBill[]; prices: { currency: string; exponent: number } } {
+    const { db } = this.deps;
+    const config = this.config();
+    const shown = shownOf(db, visit);
+    // the open bill of the seating is this party's only while the table says so (K-7)
+    const projected = (shown === 'open' || shown === 'paused') && seatingOf(db, visit.table_id)?.state !== 'SEATED';
+    const bills = guestBills({ db, config, directory: this.directory(), openDay: this.state.business_day?.business_date ?? null, now: this.now }, visit, { projected });
+    const { currency, exponent } = this.menu().menu.prices;
+    return { bills, prices: { currency, exponent } };
   }
 
   /** B-4. A scan never fails because of it. */
