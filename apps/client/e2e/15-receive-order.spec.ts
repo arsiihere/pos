@@ -53,6 +53,8 @@ const came = async (lang: Lang = 'en') => {
   await page.locator('[data-came-order] button').first().click();
   await expect(page.locator('.og-recv')).toBeVisible();
 };
+/** the answer has reached the screen: a page left before that opens with "Not confirmed yet", and no other form */
+const saved = () => expect(page.getByText(/^Saved\b/).first()).toBeVisible();
 const weigh = async (i: number, kg: string) => {
   await box(`qty.${i}`).fill(kg);
   await box(`qty.${i}`).blur();
@@ -151,6 +153,7 @@ test('[T-20; O-19, O-24] the bill beside the order, the rest on another day; sto
   await box('total').fill('20,750');
   await page.locator('[data-bill-card] .btn--primary').click();
   await expect.poll(() => linesOf('A')).toEqual([[11_000, null], [10_000, null]]);
+  await saved();
   expect(newest()['bill_total_minor']).toBe('2075000');
   await expect(page.locator('.og-recv')).toHaveCount(0);
   expect(db().prepare('SELECT due_date FROM purchase_orders WHERE order_id = ?').pluck().get('A')).not.toBe(kit.business_date);
@@ -178,6 +181,7 @@ test('[T-20; O-26, O-27] bad goods: only the good is stock; all bad closes the o
   await page.locator('[data-rest-done]').click();
   await button('po.recv.later').click();
   await expect.poll(() => linesOf('B')).toEqual([[3_000, 'was_bad']]);
+  await saved();
   expect(newest()['refused']).toMatchObject([{ stock_item_id: SX.beef, charged: false }]);
   await order('C', line('C', 1, SX.beef, 5, 1_700));
   await came();
@@ -189,6 +193,7 @@ test('[T-20; O-26, O-27] bad goods: only the good is stock; all bad closes the o
   await button('po.bad.close').click();
   await page.locator('.dlg .btn--primary').click();
   await expect.poll(() => linesOf('C')).toEqual([[0, 'was_bad']]);
+  await saved();
 });
 
 test('[T-20; O-22, O-23] goods of an open order are asked about; somebody who was first is named', async () => {
@@ -215,6 +220,7 @@ test('[T-20; O-22, O-23] goods of an open order are asked about; somebody who wa
   await on.shot(page, '57-is-it-tablet-en');
   await page.locator('.dlg .btn--primary').click();
   await expect.poll(() => linesOf('D')).toEqual([[12_000, null]]);
+  await saved();
   await order('E', line('E', 1, SX.beef, 12, 1_700));
   await came();
   await weigh(0, '7');
@@ -226,6 +232,7 @@ test('[T-20; O-22, O-23] goods of an open order are asked about; somebody who wa
   await expect(box('qty.0')).toHaveValue('7');
   await button('po.recv.later').click();
   await expect.poll(() => linesOf('E')).toEqual([[12_000, null]]);
+  await saved();
 });
 
 test('[T-20; O-18a] the branch setting fills the ordered weights in', async () => {
@@ -239,6 +246,7 @@ test('[T-20; O-18a] the branch setting fills the ordered weights in', async () =
     await expect(box('qty.0')).toHaveValue('12');
     await button('po.recv.later').click();
     await expect.poll(() => linesOf('F')).toEqual([[12_000, null]]);
+  await saved();
   } finally {
     fills(false);
   }
