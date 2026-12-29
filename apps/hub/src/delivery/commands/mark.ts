@@ -3,7 +3,10 @@
 // are L, task 12). `checked-in-handler`: `dispatch-delivery` (allowed) — the trip's rider on his listed rider device
 // comes with the app. D-3: the same state on the same trip → `{ changed: false }`; the other final state on that trip,
 // SETTLED or CANCELLED → 409 DELIVERY_STATE_CHANGED { state }; another trip → DELIVERY_STATE_CHANGED; otherwise not
-// OUT → 409 DELIVERY_NOT_OUT. Times: hub time (the L slice clamps a queued time to ≥ dispatched_at).
+// OUT → 409 DELIVERY_NOT_OUT. Times: hub time.
+// ⚠️ Changed by 12r v0.9 §3.6, §6.1: the trip's rider marks both on his rider phone (RC-1) with the time of his tap (RC-2)
+// and what he said about the money (RC-7, `rider_said`); he never blacklists (RC-4); the events carry `by` (RC-6); the desk
+// corrects a wrong Came back on the same trip (RC-9, `after_came_back`). For the dispatcher nothing else changes.
 import { DomainError, maskName, ULID_RE } from '@pos/domain';
 import { DeliveryCameBack, DeliveryCameBackPayload, DeliveryDelivered, DeliveryDeliveredPayload, draftOf, type AlertDetails, type AlertDisplay, type EventDraft } from '@pos/events';
 import type { FastifyInstance } from 'fastify';
@@ -12,10 +15,11 @@ import { alerts } from '../../alerts/raise.js';
 import { defineCommand, type CommandCtx } from '../../commands/registry.js';
 import { commandRegistry } from '../../commands/route.js';
 import { blacklistDrafts, blacklistState, writeCustomerTexts } from '../../customers/exports.js';
+import { REQUEST_OPEN } from './dispatch-trip.js';
 import { BLACKLIST_REQUEST, type BlacklistRequestDetails, type BlacklistRequestValues } from '../kinds.js';
 
 // 1: the key of the root — its state on its trip, whether it is paid (every live order billed) and its customer
-const KEY = `SELECT k.state, k.trip_id, k.dispatched_at, k.delivered_at, k.came_back_id, k.customer_id,
+const KEY = `SELECT k.state, k.trip_id, k.dispatched_at, k.delivered_at, k.came_back_id, k.came_back_at, k.customer_id, k.rider_staff_id,
   (SELECT o.token FROM orders o WHERE o.order_id = k.root_order_id) AS token,
   (SELECT CASE WHEN COUNT(*) > 0 AND SUM(d.billed) = COUNT(*) THEN 1 ELSE 0 END FROM delivery_orders d
      WHERE d.bill_key = k.bill_key AND d.cancelled = 0) AS paid
@@ -34,16 +38,51 @@ interface KeyRow {
   dispatched_at: number | null;
   delivered_at: number | null;
   came_back_id: string | null;
+  came_back_at: number | null;
+  rider_staff_id: string | null;
   customer_id: string | null;
   token: number | null;
   paid: number;
 }
 
-/** The handler's permission check (HANDLER_CHECKED_COMMANDS): `dispatch-delivery` allowed. 0 statements. */
-function requireDispatcher(ctx: CommandCtx): void {
+// ⚠️ 12r v0.9 RC-9, 1: may a Came back be corrected — no order of the key cancelled, no open request on it (R-2's kinds)
+const CORRECTABLE = `SELECT NOT EXISTS (SELECT 1 FROM delivery_orders c WHERE c.bill_key = k.bill_key AND c.cancelled = 1) AND NOT ${REQUEST_OPEN}
+  FROM delivery_keys k WHERE k.root_order_id = ?`;
+
+type By = 'rider' | 'desk';
+interface Marker {
+  /** RC-1, after the trip is compared: who marks this key, else 403. The trip's own rider on a rider phone is 'rider'. */
+  of(k: KeyRow): By;
+}
+
+const onRiderPhone = (ctx: CommandCtx): boolean => ctx.actor.deviceType === 'rider';
+const refused = (path: string, message: string) => new DomainError('VALIDATION_FAILED', { issues: [{ path, message }] });
+
+/**
+ * The handler's permission check (HANDLER_CHECKED_COMMANDS), 0 statements. ⚠️ Changed by 12r v0.9 RC-1: `dispatch-delivery`
+ * allowed, or a rider device and `deliver-orders` allowed (then only for his own trip, `of`).
+ */
+function requireMarker(ctx: CommandCtx): Marker {
   const staff = ctx.actor.staffId;
   const r = staff === null ? null : ctx.directory.resolve(staff, 'dispatch-delivery');
-  if (r === null || r.grant !== 'allowed') throw new DomainError('PERMISSION_DENIED', { permission: 'dispatch-delivery', grant: r?.grant ?? 'not_granted' });
+  const desk = r?.grant === 'allowed';
+  const rider = staff !== null && onRiderPhone(ctx) && ctx.directory.resolve(staff, 'deliver-orders').grant === 'allowed';
+  const denied = () => new DomainError('PERMISSION_DENIED', { permission: 'dispatch-delivery', grant: r?.grant ?? 'not_granted' });
+  if (!desk && !rider) throw denied();
+  return {
+    of(k) {
+      if (rider && k.rider_staff_id === staff) return 'rider';
+      if (!desk) throw denied();
+      return 'desk';
+    },
+  };
+}
+
+/** The outcome's time, never before the dispatch. ⚠️ 12r v0.9 RC-2: a rider's queued tap keeps its own time (≤ now, H-1). */
+function markedAt(ctx: CommandCtx, k: KeyRow, by: By): number {
+  const now = ctx.clock.branchNow();
+  const at = by === 'rider' ? (ctx.queuedAt ?? now) : now;
+  return Math.max(at, k.dispatched_at ?? now);
 }
 
 function keyOf(ctx: CommandCtx, order_id: string): KeyRow {
@@ -52,9 +91,13 @@ function keyOf(ctx: CommandCtx, order_id: string): KeyRow {
   return k;
 }
 
-/** D-3 for a key whose outcome on `trip_id` is `target`; `same` = that outcome is already recorded on this trip. */
-function outcomeGate(k: KeyRow, trip_id: string, same: boolean, other: boolean): 'same' | 'go' {
+/** D-2: another trip → 409, compared before the rider (12r RC-1: an old trip's tap gets the 409, not a 403). */
+function requireTrip(k: KeyRow, trip_id: string): void {
   if (k.trip_id !== trip_id) throw new DomainError('DELIVERY_STATE_CHANGED', { state: k.state });
+}
+
+/** D-3 for a key whose outcome on its trip is `target`; `same` = that outcome is already recorded on this trip. */
+function outcomeGate(k: KeyRow, same: boolean, other: boolean): 'same' | 'go' {
   if (same) return 'same';
   if (other || k.state === 'settled' || k.state === 'cancelled') throw new DomainError('DELIVERY_STATE_CHANGED', { state: k.state });
   if (k.state !== 'out') throw new DomainError('DELIVERY_NOT_OUT', { state: k.state });
@@ -64,20 +107,46 @@ function outcomeGate(k: KeyRow, trip_id: string, same: boolean, other: boolean):
 const envelopeOf = (ctx: CommandCtx) => ({ occurred_at: ctx.clock.branchNow(), actor_id: ctx.actor.staffId, device_id: ctx.actor.deviceId });
 
 // #3 ---------------------------------------------------------------------------------------------------------------
-export const MarkDeliveredPayload = z.object({ order_id: z.string().min(1).max(64), trip_id: z.string().min(1).max(64) }).strict();
+export const MarkDeliveredPayload = z
+  .object({
+    order_id: z.string().min(1).max(64),
+    trip_id: z.string().min(1).max(64),
+    // ⚠️ 12r v0.9 §6.1: what the rider said about the money (RC-7; a rider device only)
+    rider_said: z.enum(['cash', 'already_paid']).optional(),
+    // ⚠️ 12r v0.9 RC-9: a wrong Came back corrected on the same trip (the desk only)
+    after_came_back: z.literal(true).optional(),
+  })
+  .strict();
 
 export const MarkDeliveryDelivered = defineCommand({
   commandType: 'MarkDeliveryDelivered',
   payloadSchema: MarkDeliveredPayload,
   sessionKind: 'device',
   permission: 'checked-in-handler',
+  queueable: true, // ⚠️ 12r v0.9 RC-2, H-1
+  queuedFloor: 'handler',
   handle(ctx, p): { events: EventDraft[]; result: { changed: boolean; state: string } } {
-    requireDispatcher(ctx);
+    const marker = requireMarker(ctx);
+    if (p.after_came_back === true && onRiderPhone(ctx)) throw refused('after_came_back', 'the counter corrects a Came back');
     const k = keyOf(ctx, p.order_id); // 1
-    const delivered = k.delivered_at !== null;
-    if (outcomeGate(k, p.trip_id, delivered, k.state === 'came_back') === 'same') return { events: [], result: { changed: false, state: k.state } };
-    const now = ctx.clock.branchNow();
-    const payload = DeliveryDeliveredPayload.parse({ order_id: p.order_id, trip_id: p.trip_id, delivered_at: Math.max(now, k.dispatched_at ?? now) });
+    requireTrip(k, p.trip_id);
+    const by = marker.of(k);
+    if (p.rider_said !== undefined && by !== 'rider') throw refused('rider_said', 'only from the rider, on his phone');
+    const correcting = p.after_came_back === true && k.delivered_at === null;
+    if (correcting) {
+      // RC-9: only a CAME_BACK key of this trip, whole and with nothing asked about it
+      const may = k.state === 'came_back' && ctx.tx.db.prepare(CORRECTABLE).pluck().get(p.order_id) === 1; // 1
+      if (!may) throw new DomainError('DELIVERY_STATE_CHANGED', { state: k.state });
+    } else if (outcomeGate(k, k.delivered_at !== null, k.state === 'came_back') === 'same') return { events: [], result: { changed: false, state: k.state } };
+    const payload = DeliveryDeliveredPayload.parse({
+      order_id: p.order_id,
+      trip_id: p.trip_id,
+      // RC-9: the time he was at the door is the came-back time
+      delivered_at: correcting ? (k.came_back_at ?? ctx.clock.branchNow()) : markedAt(ctx, k, by),
+      by,
+      ...(p.rider_said === undefined ? {} : { rider_said: p.rider_said }),
+      ...(correcting ? { after_came_back: true } : {}),
+    });
     // the fold: paid → SETTLED via 'prepaid' (§3.2), else DELIVERED
     return { events: [draftOf(DeliveryDelivered, { stream_type: 'delivery', stream_id: p.order_id, payload, ...envelopeOf(ctx) })], result: { changed: true, state: k.paid === 1 ? 'settled' : 'delivered' } };
   },
@@ -109,27 +178,33 @@ export const MarkDeliveryCameBack = defineCommand({
   sessionKind: 'device',
   permission: 'checked-in-handler',
   hashOmit: ['note'],
+  queueable: true, // ⚠️ 12r v0.9 RC-2, H-1
+  queuedFloor: 'handler',
   handle(ctx, p): { events: EventDraft[]; result: { changed: boolean; state: string; blacklisted?: boolean; blacklist_request?: { alert_id: string; changed: boolean } } } {
-    requireDispatcher(ctx);
+    const marker = requireMarker(ctx);
+    // ⚠️ 12r v0.9 RC-4: the counter blacklists, never the rider's phone
+    for (const flag of ['blacklist', 'ask_blacklist'] as const) if (p[flag] !== undefined && onRiderPhone(ctx)) throw refused(flag, 'the counter does this');
     const k = ctx.tx.db.prepare(KEY_CAME_BACK).get(p.came_back_id, p.order_id) as KeyRow | undefined; // 1
     if (k === undefined) throw new DomainError('ORDER_NOT_DELIVERY', { order_id: p.order_id });
     if (k.cb_other !== null && k.cb_other !== undefined) throw new DomainError('DELIVERY_ID_ALREADY_EXISTS', { field: 'came_back_id', id: p.came_back_id });
+    requireTrip(k, p.trip_id);
+    const by = marker.of(k);
     // D-3: CAME_BACK on this trip is the same state on the same trip, whatever its came_back_id (review F-2)
     const same = k.state === 'came_back';
-    if (outcomeGate(k, p.trip_id, same, k.delivered_at !== null) === 'same') return { events: [], result: { changed: false, state: k.state } };
+    if (outcomeGate(k, same, k.delivered_at !== null) === 'same') return { events: [], result: { changed: false, state: k.state } };
     // D-4: blacklisting needs `blacklist-customer` on the caller's listed device (13 B-5); a cashier without it gets 403
     if (p.blacklist === true) {
       const g = ctx.actor.staffId === null ? null : ctx.directory.resolve(ctx.actor.staffId, 'blacklist-customer');
       if (g === null || g.grant !== 'allowed') throw new DomainError('PERMISSION_DENIED', { permission: 'blacklist-customer', grant: g?.grant ?? 'not_granted' });
     }
-    const now = ctx.clock.branchNow();
     const payload = DeliveryCameBackPayload.parse({
       order_id: p.order_id,
       trip_id: p.trip_id,
       came_back_id: p.came_back_id,
       reason: p.reason,
       has_note: p.note !== undefined,
-      came_back_at: Math.max(now, k.dispatched_at ?? now),
+      came_back_at: markedAt(ctx, k, by),
+      by,
     });
     const events: EventDraft[] = [draftOf(DeliveryCameBack, { stream_type: 'delivery', stream_id: p.order_id, payload, ...envelopeOf(ctx) })];
     // the note twice (owner 13-Q8): the delivery's own copy, and 13's entry note

@@ -1,0 +1,313 @@
+// 12r v0.9 §3.6 RC-1 – RC-9, §6.1: Delivered and Came back marked on a rider's phone, the desk's correction of a wrong Came
+// back, and the bag check. §10.1 tests R1 – R4 and R8d (door payments come with phase 3).
+import type { BranchConfig, DirectoryInput, SnapshotDelivery } from '@pos/events';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { keyCashDue } from '../../src/billing/delivery-reads';
+import { swapBranchConfig } from '../../src/sync/branch-config-holder';
+import { signInOn } from '../billing/fixtures';
+import { customersDirectory, grant, ok, startCustomers, ulid, type CustomersHub, type Who } from '../customers/fixtures';
+import { riderDevice, riderOn, sendQueued } from '../helpers/rider-device';
+import { pairDevice, seedDirectory } from '../helpers/test-hub';
+import { meterCommand } from '../inventory/fixtures/meters';
+import { fixtureMenu, FX, openDay } from '../orders/fixtures';
+import { raiseVoid } from '../voids/fixtures';
+
+const DELIVERY: SnapshotDelivery = {
+  enabled: true,
+  default_charge_minor: 10_000,
+  float_max_minor: 200_000,
+  areas: [
+    { area_id: 'A1', name: 'Lake City', travel_ms: 1_200_000, min_order_minor: null, is_active: true, sort: 0 },
+    { area_id: 'A2', name: 'DHA', travel_ms: 1_800_000, min_order_minor: null, is_active: true, sort: 1 },
+  ],
+  charge_rules: [{ rule_id: 'R1', area_id: 'A2', min_amount_minor: null, max_amount_minor: null, charge_minor: 25_000 }],
+  charge_item: { item_id: 'IT_DELIVERY', name: 'Delivery charge', tax_class_id: 'TC_NONE', category_id: 'delivery_charge' },
+};
+
+let h: CustomersHub;
+
+async function directory(): Promise<DirectoryInput> {
+  const base = await customersDirectory();
+  const pin = base.staff[0]!.pin_hash;
+  const person = (staff_id: string, role_id: string) => ({ staff_id, display_name: staff_id, pin_hash: pin, role_ids: [role_id], denied_permissions: [], lead_staff_id: null, floor_ids: [] });
+  const role = (role_id: string, permissions: ReturnType<typeof grant>[]) => ({ role_id, name: role_id, session_idle_ttl_ms: 3_600_000, permissions });
+  return {
+    ...base,
+    directory_version: base.directory_version + 1, // a second seed over startCustomers' own
+    roles: [
+      ...base.roles,
+      role('R_D_DISP', [grant('dispatch-delivery'), grant('take-order'), grant('manage-own-shift'), grant('take-payment'), grant('deliver-orders'), grant('void-item'), grant('settle-rider-cash')]),
+      role('R_D_RIDER', [grant('deliver-orders')]),
+      role('R_D_EX', [grant('take-order')]), // a rider whose role lost deliver-orders
+    ],
+    staff: [...base.staff, person('S_D_DISP', 'R_D_DISP'), person('S_D_RIDER', 'R_D_RIDER'), person('S_D_RIDER2', 'R_D_RIDER'), person('S_D_EX', 'R_D_EX')],
+  };
+}
+
+beforeEach(async () => {
+  dispatcherWho = null;
+  h = await startCustomers();
+  await seedDirectory(h.hub, await directory());
+  h.hub.deps.deliveryBillingReady = () => true;
+  openDay(h.hub, { menu: { ...fixtureMenu(), delivery: DELIVERY } as BranchConfig });
+});
+afterEach(async () => {
+  swapBranchConfig(null);
+  await h.hub.close();
+});
+
+const db = () => h.hub.deps.db;
+let dispatcherWho: Who | null = null;
+// a drawer counter open to everyone (a cashier kiosk pairs `listed` by default, 05a R-1)
+const dispatcher = (): Who =>
+  (dispatcherWho ??= signInOn(h.hub, 'S_D_DISP', pairDevice(h.hub, { type: 'cashier_kiosk', name: 'Counter 1', profile: { access: 'everyone', screens: ['takeaway', 'cashier', 'manager'] } })) as unknown as Who);
+let seq = 0;
+
+async function placed(o: { pay_plan?: 'cod' | 'prepaid'; adds_to?: string } = {}): Promise<{ order_id: string; line: string }> {
+  seq += 1;
+  const order_id = ulid();
+  const line = `DSP${seq}`;
+  const payload =
+    o.adds_to === undefined
+      ? { order_id, order_type: 'delivery', delivery: { phone: '03001234567', customer_name: 'Ahmed Raza', pay_plan: o.pay_plan ?? 'cod', area_id: 'A1', address_text: 'House 5' }, lines: [{ order_item_id: line, item_id: FX.naan, quantity: 1 }] }
+      : { order_id, order_type: 'delivery', adds_to_order_id: o.adds_to, lines: [{ order_item_id: line, item_id: FX.naan, quantity: 1 }] };
+  ok(await h.call(dispatcher(), 'SubmitOrder', payload));
+  return { order_id, line };
+}
+
+/** 03b's Ready at every point holding a live line of the order (the fold writes pass_orders.ready_at). */
+function ready(order_id: string): void {
+  const state = h.hub.deps.state.get();
+  const byPoint = new Map<string, string[]>();
+  for (const l of Object.values(state.lines)) if (l.order_id === order_id && l.point_id !== null) byPoint.set(l.point_id, [...(byPoint.get(l.point_id) ?? []), l.order_item_id]);
+  h.hub.clock.advance(1_000);
+  const now = h.hub.clock.branchNow();
+  h.hub.deps.writer.run((tx) =>
+    tx.append(
+      [...byPoint].map(([point_id, ids]) => ({
+        stream_type: 'order',
+        stream_id: order_id,
+        event_type: 'ReadyToServe',
+        schema_version: 2,
+        payload: { order_id, point_id, order_item_ids: ids, added_ids: ids, forced_ids: [], table_id: null, alert_id: null },
+        occurred_at: now,
+        actor_id: 'S_D_DISP',
+        device_id: 'D_FIXTURE',
+      })),
+    ),
+  );
+}
+
+// ⚠️ 12 v1.5 R-1 (owner 12-Q45): a rider is marked in (DR-15 #15) before he is dispatched
+const RIDERS = ['S_D_RIDER', 'S_D_RIDER2'];
+const markIn = async (rider: string) => {
+  if (RIDERS.includes(rider)) ok(await h.call(dispatcher(), 'SetRiderAttendance', { attendance_id: ulid(), rider_staff_id: rider, present: true }));
+};
+const dispatch = async (order_ids: string[], o: { rider?: string; float_minor?: number; trip_id?: string } = {}) => {
+  await markIn(o.rider ?? 'S_D_RIDER');
+  return h.call(dispatcher(), 'DispatchTrip', { trip_id: o.trip_id ?? ulid(), rider_staff_id: o.rider ?? 'S_D_RIDER', order_ids, ...(o.float_minor === undefined ? {} : { float_minor: o.float_minor }) });
+};
+
+const keyOf = (root: string) => db().prepare('SELECT state, settled_via, trip_id, delivered_at, came_back_at, came_back_reason, rider_said, bag FROM delivery_keys WHERE root_order_id = ?').get(root) as Record<string, unknown>;
+async function out(o: { pay_plan?: 'cod' | 'prepaid' } = {}): Promise<{ order_id: string; trip_id: string; line: string }> {
+  const d = await placed(o);
+  ready(d.order_id);
+  const trip_id = ulid();
+  ok(await dispatch([d.order_id], { trip_id }));
+  return { ...d, trip_id };
+}
+const delivered = (who: Who, order_id: string, trip_id: string) => h.call(who, 'MarkDeliveryDelivered', { order_id, trip_id });
+const cameBack = (who: Who, order_id: string, trip_id: string, extra: Record<string, unknown> = {}) =>
+  h.call(who, 'MarkDeliveryCameBack', { order_id, trip_id, came_back_id: ulid(), reason: 'customer_not_found', ...extra });
+const dueOf = (order_id: string) => keyCashDue(db(), [`delivery:${order_id}`]).get(`delivery:${order_id}`)!.cash_due_minor;
+const settle = (order_ids: string[], extra: Record<string, unknown> = {}) =>
+  h.call(dispatcher(), 'SettleRider', { settlement_id: ulid(), attempt_id: ulid(), rider_staff_id: 'S_D_RIDER', order_ids, trip_ids: [], given_minor: order_ids.reduce((a, id) => a + dueOf(id), 0), mode_id: 'cash', ...extra });
+const audits = (order_id: string) => db().prepare("SELECT action FROM audit_entries WHERE order_id = ? AND action LIKE 'delivery_%' ORDER BY seq").pluck().all(order_id);
+const DELIVERED = 'MarkDeliveryDelivered';
+const CAME_BACK = 'MarkDeliveryCameBack';
+const MIN = 60_000;
+
+describe('[12r R1] the time of a queued tap (RC-2, H-1)', () => {
+  it('kept, also when his session started after the tap; before the dispatch → raised to it; in the future → now', async () => {
+    const [a, b, c, d] = [await out(), await out(), await out(), await out()];
+    const phone = riderDevice(h.hub, ['S_D_RIDER']);
+    const sentOut = (id: string) => db().prepare('SELECT dispatched_at FROM delivery_keys WHERE root_order_id = ?').pluck().get(id) as number;
+    h.hub.clock.advance(10 * MIN);
+    const tap = h.hub.clock.branchNow();
+    h.hub.clock.advance(20 * MIN);
+    const rider = riderOn(h.hub, 'S_D_RIDER', phone); // PIN again at the restaurant, 20 min after the tap
+    expect((await sendQueued(h.hub, rider, 'mark-delivery-delivered', DELIVERED, { order_id: a.order_id, trip_id: a.trip_id }, tap)).status).toBe(200);
+    expect(keyOf(a.order_id)).toMatchObject({ state: 'delivered', delivered_at: tap });
+    const back = (o: { order_id: string; trip_id: string }, at: number) =>
+      sendQueued(h.hub, rider, 'mark-delivery-came-back', CAME_BACK, { order_id: o.order_id, trip_id: o.trip_id, came_back_id: ulid(), reason: 'refused' }, at);
+    expect((await back(b, tap)).status).toBe(200);
+    expect(keyOf(b.order_id)).toMatchObject({ state: 'came_back', came_back_at: tap });
+    expect((await back(c, sentOut(c.order_id) - 5 * MIN)).status).toBe(200);
+    expect(keyOf(c.order_id)['came_back_at']).toBe(sentOut(c.order_id));
+    expect((await back(d, h.hub.clock.branchNow() + 60 * MIN)).status).toBe(200);
+    expect(keyOf(d.order_id)['came_back_at']).toBe(h.hub.clock.branchNow());
+  });
+
+  it('the desk marks with hub time, as before: a queued time in its header changes nothing', async () => {
+    const d = await out();
+    h.hub.clock.advance(10 * MIN);
+    expect((await sendQueued(h.hub, dispatcher(), 'mark-delivery-delivered', DELIVERED, { order_id: d.order_id, trip_id: d.trip_id }, h.hub.clock.branchNow() - 5 * MIN)).status).toBe(200);
+    expect(keyOf(d.order_id)['delivered_at']).toBe(h.hub.clock.branchNow());
+  });
+
+  it('the answer was lost: the same command_id again → the stored answer, one event', async () => {
+    const d = await out();
+    const rider = riderOn(h.hub, 'S_D_RIDER');
+    const send = () => sendQueued(h.hub, rider, 'mark-delivery-delivered', DELIVERED, { order_id: d.order_id, trip_id: d.trip_id, rider_said: 'cash' }, h.hub.clock.branchNow(), 'tap-lost');
+    expect(await send()).toMatchObject({ status: 200, replay: false, result: { changed: true, state: 'delivered' } });
+    expect(await send()).toMatchObject({ status: 200, replay: true, result: { changed: true, state: 'delivered' } });
+    expect(db().prepare("SELECT COUNT(*) FROM events WHERE event_type = 'DeliveryDelivered'").pluck().get()).toBe(1);
+  });
+});
+
+describe('[12r R2] who may mark (RC-1), and the audit (RC-6)', () => {
+  it("the trip's rider on a rider phone passes, with what he said and `by: rider`, and writes no desk row; 1 statement", async () => {
+    const [a, b] = [await out(), await out()];
+    const rider = riderOn(h.hub, 'S_D_RIDER');
+    const m = meterCommand(h.hub, 'mark-delivery-delivered');
+    const r = ok(await h.call(rider, DELIVERED, { order_id: a.order_id, trip_id: a.trip_id, rider_said: 'already_paid' }));
+    expect(m.handler).toBe(1);
+    expect(r.events.map((e) => [e.event_type, e.payload['by'], e.payload['rider_said']])).toEqual([['DeliveryDelivered', 'rider', 'already_paid']]);
+    expect(keyOf(a.order_id)).toMatchObject({ state: 'delivered', rider_said: 'already_paid' });
+    expect(audits(a.order_id)).toEqual([]);
+    const c = ok(await cameBack(rider, b.order_id, b.trip_id, { reason: 'other', note: 'Gate shut' }));
+    expect(c.events[0]!.payload).toMatchObject({ by: 'rider', has_note: true });
+    expect(keyOf(b.order_id)).toMatchObject({ state: 'came_back', bag: 'waiting' });
+    expect(audits(b.order_id)).toEqual(['delivery_came_back']);
+  });
+
+  it('another rider, the same rider on a tablet without the grant, a rider phone without deliver-orders → 403; nothing written', async () => {
+    const d = await out();
+    const tablet = signInOn(h.hub, 'S_D_RIDER', pairDevice(h.hub, { type: 'tablet' })) as unknown as Who;
+    for (const who of [riderOn(h.hub, 'S_D_RIDER2'), tablet, riderOn(h.hub, 'S_D_EX')]) {
+      expect((await delivered(who, d.order_id, d.trip_id)).error, who.staffId).toMatchObject({ code: 'PERMISSION_DENIED' });
+      expect((await cameBack(who, d.order_id, d.trip_id)).error, who.staffId).toMatchObject({ code: 'PERMISSION_DENIED' });
+    }
+    expect(keyOf(d.order_id)['state']).toBe('out');
+  });
+
+  it('the dispatcher passes: `by: desk`; Delivered → delivery_marked_by_desk, Came back → delivery_came_back with `by`, its bag already checked; SettleRider writes neither', async () => {
+    const [a, b, c] = [await out(), await out(), await out()];
+    expect(ok(await delivered(dispatcher(), a.order_id, a.trip_id)).events[0]!.payload).toMatchObject({ by: 'desk' });
+    expect(audits(a.order_id)).toEqual(['delivery_marked_by_desk']);
+    ok(await cameBack(dispatcher(), b.order_id, b.trip_id));
+    expect(keyOf(b.order_id)['bag']).toBe('here');
+    expect(audits(b.order_id)).toEqual(['delivery_came_back']);
+    expect(JSON.parse(db().prepare("SELECT detail_json FROM audit_entries WHERE action = 'delivery_came_back'").pluck().get() as string)).toMatchObject({ by: 'desk' });
+    ok(await h.call(dispatcher(), 'OpenShift', { float_minor: 0, as_drawer: true }));
+    ok(await settle([c.order_id]));
+    expect(keyOf(c.order_id)).toMatchObject({ state: 'settled' });
+    expect(audits(c.order_id)).toEqual([]);
+  });
+
+  it('one who holds dispatch-delivery on a rider phone: his own trip counts as the rider (the bag is checked), another trip as the desk', async () => {
+    const [a, b] = [await out(), await out()];
+    db().prepare("UPDATE delivery_keys SET rider_staff_id = 'S_D_DISP' WHERE root_order_id = ?").run(a.order_id); // he was given the grant while out
+    const who = riderOn(h.hub, 'S_D_DISP');
+    ok(await cameBack(who, a.order_id, a.trip_id));
+    expect(keyOf(a.order_id)['bag']).toBe('waiting');
+    ok(await delivered(who, b.order_id, b.trip_id));
+    expect(audits(b.order_id)).toEqual(['delivery_marked_by_desk']);
+  });
+
+  it('rider_said from the desk → 400; after_came_back from a rider phone → 400', async () => {
+    const d = await out();
+    expect((await h.call(dispatcher(), DELIVERED, { order_id: d.order_id, trip_id: d.trip_id, rider_said: 'cash' })).error).toMatchObject({ code: 'VALIDATION_FAILED', details: { issues: [{ path: 'rider_said' }] } });
+    const rider = riderOn(h.hub, 'S_D_RIDER');
+    ok(await cameBack(rider, d.order_id, d.trip_id));
+    expect((await h.call(rider, DELIVERED, { order_id: d.order_id, trip_id: d.trip_id, after_came_back: true })).error).toMatchObject({ code: 'VALIDATION_FAILED', details: { issues: [{ path: 'after_came_back' }] } });
+    expect(keyOf(d.order_id)['state']).toBe('came_back');
+  });
+});
+
+describe('[12r R3] the desk was first (D-3, RC-3)', () => {
+  it('the same → changed false; the other → 409; an old trip → 409, not 403; after the settle: the same → false, the other → 409', async () => {
+    const [a, b] = [await out(), await out()];
+    const rider = riderOn(h.hub, 'S_D_RIDER');
+    ok(await delivered(dispatcher(), a.order_id, a.trip_id));
+    expect(ok(await delivered(rider, a.order_id, a.trip_id)).result).toEqual({ changed: false, state: 'delivered' });
+    expect((await cameBack(rider, a.order_id, a.trip_id)).error).toMatchObject({ code: 'DELIVERY_STATE_CHANGED', details: { state: 'delivered' } });
+    ok(await cameBack(dispatcher(), b.order_id, b.trip_id));
+    expect((await delivered(rider, b.order_id, b.trip_id)).error).toMatchObject({ code: 'DELIVERY_STATE_CHANGED', details: { state: 'came_back' } });
+    ok(await dispatch([b.order_id], { rider: 'S_D_RIDER2' })); // re-sent with another rider
+    expect((await delivered(rider, b.order_id, b.trip_id)).error).toMatchObject({ code: 'DELIVERY_STATE_CHANGED', details: { state: 'out' } });
+    ok(await h.call(dispatcher(), 'OpenShift', { float_minor: 0, as_drawer: true }));
+    ok(await settle([a.order_id]));
+    expect(ok(await delivered(rider, a.order_id, a.trip_id)).result).toEqual({ changed: false, state: 'settled' });
+    expect((await cameBack(rider, a.order_id, a.trip_id)).error).toMatchObject({ code: 'DELIVERY_STATE_CHANGED', details: { state: 'settled' } });
+  });
+});
+
+describe('[12r R4] RC-4', () => {
+  it('blacklist and ask_blacklist from a rider phone → 400, nothing written', async () => {
+    const d = await out();
+    const rider = riderOn(h.hub, 'S_D_RIDER');
+    for (const flag of ['blacklist', 'ask_blacklist']) {
+      expect((await cameBack(rider, d.order_id, d.trip_id, { [flag]: true })).error).toMatchObject({ code: 'VALIDATION_FAILED', details: { issues: [{ path: flag }] } });
+    }
+    expect(keyOf(d.order_id)['state']).toBe('out');
+  });
+});
+
+describe('[12r R8d] a wrong Came back corrected on the same trip (RC-9)', () => {
+  const correct = (o: { order_id: string; trip_id: string }, who: Who = dispatcher()) => h.call(who, DELIVERED, { ...o, after_came_back: true });
+  const wrong = async () => {
+    const { order_id, trip_id, line } = await out();
+    h.hub.clock.advance(5 * MIN);
+    ok(await cameBack(riderOn(h.hub, 'S_D_RIDER'), order_id, trip_id));
+    const came_back_at = keyOf(order_id)['came_back_at'];
+    h.hub.clock.advance(5 * MIN);
+    return { key: { order_id, trip_id }, line, came_back_at };
+  };
+
+  it('CAME_BACK → DELIVERED with the came-back time, the bag answered, audited; no slip, bill or notification; a second time → changed false; 2 statements', async () => {
+    db().prepare("INSERT INTO printers (printer_id, name, connection, address, paper_width_mm, archived_at, updated_at) VALUES ('PR1', 'Counter', 'lan', '10.0.0.9', 80, NULL, 0)").run();
+    db().prepare("INSERT INTO bill_routes (scope, ref_id, printer_id) VALUES ('device', ?, 'PR1')").run(dispatcher().deviceId);
+    const w = await wrong();
+    const counts = () => ['print_jobs', 'alerts', 'bills', 'delivery_trips'].map((t) => db().prepare(`SELECT COUNT(*) FROM ${t}`).pluck().get());
+    const before = counts();
+    const m = meterCommand(h.hub, 'mark-delivery-delivered');
+    const r = ok(await correct(w.key));
+    expect(m.handler).toBe(2);
+    expect(r.result).toEqual({ changed: true, state: 'delivered' });
+    expect(r.events.map((e) => e.event_type)).toEqual(['DeliveryDelivered']);
+    expect(counts()).toEqual(before);
+    expect(keyOf(w.key.order_id)).toMatchObject({ state: 'delivered', trip_id: w.key.trip_id, delivered_at: w.came_back_at, came_back_at: null, came_back_reason: null, bag: null });
+    expect(audits(w.key.order_id)).toEqual(['delivery_came_back', 'delivery_came_back_corrected']);
+    expect(ok(await correct(w.key)).result).toEqual({ changed: false, state: 'delivered' });
+  });
+
+  it('a paid order → SETTLED', async () => {
+    const d = await placed({ pay_plan: 'prepaid' });
+    ready(d.order_id);
+    db().prepare('UPDATE delivery_orders SET billed = 1 WHERE bill_key = ?').run(`delivery:${d.order_id}`);
+    const trip_id = ulid();
+    ok(await dispatch([d.order_id], { trip_id }));
+    ok(await cameBack(riderOn(h.hub, 'S_D_RIDER'), d.order_id, trip_id));
+    expect(ok(await correct({ order_id: d.order_id, trip_id })).result).toEqual({ changed: true, state: 'settled' });
+    expect(keyOf(d.order_id)).toMatchObject({ state: 'settled', settled_via: 'prepaid' });
+  });
+
+  it('refused 409: after a new dispatch, an order of the key cancelled, an open request on the key, a key still OUT; without dispatch-delivery → 403', async () => {
+    const changed = { code: 'DELIVERY_STATE_CHANGED' };
+    const a = await wrong();
+    ok(await dispatch([a.key.order_id]));
+    expect((await correct(a.key)).error).toMatchObject(changed);
+    const b = await wrong();
+    db().prepare('UPDATE delivery_orders SET cancelled = 1 WHERE order_id = ?').run(b.key.order_id);
+    expect((await correct(b.key)).error).toMatchObject(changed);
+    const c = await wrong();
+    raiseVoid(h.hub, { requester: dispatcher() as never, order_id: c.key.order_id, order_item_id: c.line });
+    expect((await correct(c.key)).error).toMatchObject(changed);
+    expect(keyOf(c.key.order_id)['state']).toBe('came_back');
+    const d = await out();
+    expect((await correct({ order_id: d.order_id, trip_id: d.trip_id })).error).toMatchObject({ ...changed, details: { state: 'out' } });
+    expect(keyOf(d.order_id)['state']).toBe('out');
+    expect((await correct(c.key, h.who('S_C_WAIT'))).status).toBe(403);
+  });
+});
