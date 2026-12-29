@@ -48,6 +48,10 @@ No new migration. The cloud goes out before the hubs: a cloud of 7A refuses an "
   - P7B-05 An entry written between two days (one closed, the next not started) said, once the next day had started, that it was written on that later day. The tablet and the push now say the day of its clock time; the block of the day report (P-46) is as before. It was there in 7A too.
   - P7B-06 The Urdu paper said "advance" in English beside each row; the line is Urdu now, and was looked at as the printer draws it.
   - Checks: typecheck, lint, all related tests (hub, client, domain, cloud), the khata's 11 browser tests; the boot budget test failed once beside another run (5.01 s of 5) and passed alone.
+- **QA on `d296fca20`, 2026-12-29:** P7B-05 and P7B-06 CLOSED. One new, MAJOR, there since 7A:
+- **Third push of fixes, 2026-12-29:**
+  - P7B-07 The English paper left out everything typed in Urdu, so a supplier with an Urdu name got a paper without a name. On 80 mm such a paper is now drawn as a picture, as the Urdu one, with those words as typed, on a line of their own; an all-English paper is text as before. The 58 mm paper takes no picture: it says "(Urdu)" where words are left out (**for the lead:** P-42 has no row for this; say if other words are wanted).
+  - Checks: typecheck, lint, all related tests (hub, client, domain, cloud), the khata's 11 browser tests.
 - **Open decision D-11 (owner):** what the agreed line says on the paper and in the WhatsApp text ("Agreed up to 28 Dec, 0, Rs 12,700" can be read as agreed at 12,700). Nothing is built for it. If the answer changes P-39 or P-42, the spec row is the lead's first.
 - **Later (no bug of 7B):** in the Activity log an entry made between two days is in neither of them when one business day is picked, only in a range of days; a typed minus sign is dropped without a word in every amount box (-500 becomes 500).
 
