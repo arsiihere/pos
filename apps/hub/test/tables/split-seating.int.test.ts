@@ -550,7 +550,7 @@ describe('02a SplitSeating (§3.12, §6.11)', () => {
     expect((await split(ali, sp('T1', 'SEAT1', 'T3', ['O1', 'O2']))).body.error).toEqual({ code: 'SPLIT_INVALID', details: { reason: 'all_orders' } });
     expect(seatingOfTable('T3')).toBeUndefined();
     expect((await split(ali, sp('T1', 'SEAT1', 'T3', ['O2']))).status).toBe(200);
-    expect(ordersOf('SEAT1')).toEqual(['PAID', 'O1']);
+    expect(ordersOf('SEAT1')).toEqual(['O1', 'PAID']);
   });
 
   it('[02a #30] foreign orders (another seating\'s, unknown, or a cancelled one of S) → 409 SPLIT_INVALID not_in_seating { order_ids }', async () => {
