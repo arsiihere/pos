@@ -93,6 +93,8 @@ QA closed P8A-29 on `000a54f65`. P8A-30 MINOR (plates that were changed are stil
 
 QA's full round on `000a54f65` was clean; P8A-30 went in with `ac260cf38`. In the full round on that build QA found **P8A-31 MAJOR**, an old fault of 8A: with a last day picked yesterday, "Order goods" opened with that day and jumped to tomorrow at the first tap, so numbers typed for a week counted for one day. Fixed in `2f4316438` (failing test first): what was begun on another day is put away before anything of it is shown, and the page opens with the day it proposes (O-4). An order that waits for an answer still stays. QA goes on with its full round on the new build.
 
+QA's round on `9cb8080e1` is through: P8A-30 and P8A-31 CLOSED, no new blocker or major, three minor bugs, put in together (each with a failing test first): **P8A-32** an order with no answer goes through the night alone, nothing else typed yesterday counts today (`a285beea0`); **P8A-33** a weekly item counted today for the first time is not called "Never counted." (`4cc8e69d6`); **P8A-34** an order that cannot be changed any more offers no "+ Add an item" and no boxes (`da5005b78`). Local: typecheck, lint, 529 client tests, browser files 15 (4) and 08-inventory (30) green. QA's last full round is on the build with these three. No decision open.
+
 **Phase 8B is prepared beside it** (`d71bee90c`, detached, own ports and data; nothing pushed to its branch):
 
 - The update rehearsed on 8A's data with an open day: sheets, Live stock, balances, open bill, shift, drawer, X, petty cash and every order are the same before and after; the only differences are 8B's new fields (0, none or empty) and `receive_prefilled` = off. Cloud before hub works too. The Z of closed days was compared as stored rows.
