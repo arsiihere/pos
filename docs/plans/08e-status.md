@@ -48,10 +48,12 @@ For the lead, two things of the kit, no bugs:
 
 | Bug | Class | Severity | State | What |
 |---|---|---|---|---|
-| PS8-01 | A | MAJOR | READY-TO-RETEST `2019d603b` | An open page and an open home stayed "not closed" after a sheet was closed late: both read once. They read again every minute while seen (K-6, K-8). 22 tests of the page, 838 of the owner app; on the real cloud both changed by themselves after 60 s |
+| PS8-01 | A | MAJOR | CLOSED `2019d603b` | An open page and an open home stayed "not closed" after a sheet was closed late: both read once. They read again every minute while seen (K-6, K-8). 22 tests of the page, 838 of the owner app; on the real cloud both changed by themselves after 60 s |
 | PS8-02 | A, old | MINOR | open, for "Later" | After a session that ended by itself and a new sign in as the same person, the branches show "…E9Q6" until a reload (the names are read again only when the person changes, `App.tsx` `WithBranchNames`). In the app since before Phase 3 |
+| PS8-03 | A | MINOR | READY-TO-RETEST `2e903ffdb` | Where nothing is counted every day the page did not say where to set it (K-5b). It names the switch and links to Stock items |
+| PS8-04 | A | MAJOR | READY-TO-RETEST `2e903ffdb` | "There was no count the night before" on a day whose night before was fully counted, only its sheet not closed: it accused the staff of something untrue. Now "The sheet before this one was not closed, so there was no opening count." Picture 65's words of the first sheet stay for a branch's very first day; with older days before it "First sheet: there was no opening count." Two more reasons were untrue in the same way (`opening_incomplete`, `cooked_excluded`) and say what the tablet's sheet says |
 
-**Tested commit in the kit:** `2019d603b`. **Open decisions:** none. The next one is D-12.
+**Tested commit in the kit:** `2e903ffdb`. **Open decisions:** none. The next one is D-12.
 
 ## Phase 7B: DONE list
 
