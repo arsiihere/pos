@@ -23,6 +23,7 @@ import { Shell } from './Shell';
 import { SizeGroupForm } from './size-groups/SizeGroupForm';
 import { SizeGroupList } from './size-groups/SizeGroupList';
 import { DeliveryPrices } from './delivery-prices/DeliveryPrices';
+import { FormsPage } from './forms/FormsPage';
 import { StockMoney } from './stock-money/StockMoney';
 import { StockShortage } from './stock-shortage/StockShortage';
 import { OwnerLowered, OwnerStatement, OwnerSuppliers } from './suppliers/SupplierPages';
@@ -174,7 +175,7 @@ function Routes({
       </Shell>
     );
   }
-  const ownerNeedsBranch = owner?.name === 'teams' || owner?.name === 'stock_counting' || owner?.name === 'billing' || owner?.name === 'delivery' || owner?.name === 'delivery_prices' || owner?.name === 'stock_shortage' || owner?.name === 'stock_money' || owner?.name === 'suppliers' || owner?.name === 'suppliers_lowered' || owner?.name === 'supplier';
+  const ownerNeedsBranch = owner?.name === 'teams' || owner?.name === 'stock_counting' || owner?.name === 'billing' || owner?.name === 'delivery' || owner?.name === 'delivery_prices' || owner?.name === 'stock_shortage' || owner?.name === 'stock_money' || owner?.name === 'suppliers' || owner?.name === 'suppliers_lowered' || owner?.name === 'supplier' || (owner !== null && owner.name.startsWith('form'));
   const needsBranch = route === '/floors' || route === '/stations' || route === '/points' || ownerNeedsBranch;
   if (owner !== null && (!ownerNeedsBranch || branchId !== null)) {
     return (
@@ -214,6 +215,10 @@ function Routes({
         {owner.name === 'suppliers' && branchId !== null && <OwnerSuppliers key={branchId} api={api} branchId={branchId} branchIds={allowed} onBranch={chooseBranch} />}
         {owner.name === 'suppliers_lowered' && branchId !== null && <OwnerLowered key={branchId} api={api} branchId={branchId} branchIds={allowed} onBranch={chooseBranch} />}
         {owner.name === 'supplier' && branchId !== null && <OwnerStatement key={`${branchId}:${owner.id}`} api={api} branchId={branchId} supplierId={owner.id} />}
+        {/* 17 v0.4 C-30: what the picked branch's staff fill, and what they filled */}
+        {(owner.name === 'forms' || owner.name === 'form_new' || owner.name === 'form_edit' || owner.name === 'form_days' || owner.name === 'form_day') && branchId !== null && (
+          <FormsPage key={branchId} route={owner} api={api} branchId={branchId} branchIds={allowed} onBranch={chooseBranch} />
+        )}
         {owner.name === 'size_groups' && <SizeGroupList api={api} />}
         {owner.name === 'size_group_edit' && <SizeGroupForm key={owner.id} api={api} groupId={owner.id} />}
         {owner.name === 'stock_items' && <StockItemList api={api} branchIds={allowed} branchId={branchId} onBranch={chooseBranch} />}

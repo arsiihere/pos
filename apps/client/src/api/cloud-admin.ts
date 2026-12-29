@@ -38,6 +38,10 @@ import type {
   DeliveryPricesData,
   StockMoneyData,
   StockShortageData,
+  BranchFormsData,
+  PutBranchFormsRequest,
+  FormDaysData,
+  FormDayData,
   KeepDeliveryPriceBody,
   DealWire,
   CreateOwnerSupplierRequest,
@@ -632,6 +636,11 @@ export function createCloudAdmin(options: CloudAdminOptions) {
     // ⚠️ 08 v1.4.9 §3.7: a branch's delivery rates against the set prices, and "Keep my price" (the same PUT twice is the same answer)
     getStockMoney: (branchId: string) => call<StockMoneyData>('GET', `/v1/admin/stock-money${queryString({ branch_id: branchId })}`), // 15 v0.4 O-47
     getStockShortage: (branchId: string) => call<StockShortageData>('GET', `/v1/admin/stock-shortage${queryString({ branch_id: branchId })}`), // 16 v0.2 K-9
+    // 17 v0.4 §6: the branch's forms (the whole list under its version), and what was filled
+    getBranchForms: (branchId: string) => call<BranchFormsData>('GET', `/v1/admin/branches/${id(branchId)}/forms`),
+    putBranchForms: (branchId: string, body: PutBranchFormsRequest) => call<BranchFormsData>('PUT', `/v1/admin/branches/${id(branchId)}/forms`, body),
+    getFormDays: (branchId: string) => call<FormDaysData>('GET', `/v1/admin/form-days${queryString({ branch_id: branchId })}`),
+    getFormDay: (dayId: string, branchId: string) => call<FormDayData>('GET', `/v1/admin/form-days/${id(dayId)}${queryString({ branch_id: branchId })}`),
     getDeliveryPrices: (branchId: string) => call<DeliveryPricesData>('GET', `/v1/admin/delivery-prices${queryString({ branch_id: branchId })}`),
     keepDeliveryPrice: (body: KeepDeliveryPriceBody) => call<{ branch_id: string; stock_item_id: string }>('PUT', '/v1/admin/delivery-prices/keep', body),
     createYield: (stockItemId: string, body: CreateYieldRequest, key: string) =>
