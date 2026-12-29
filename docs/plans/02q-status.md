@@ -2,7 +2,7 @@
 
 Method: `docs/plans/02q-loop.md`. The lead writes this file until `READY FOR QA`; the fixer adds the kit's state with every push until `READY FOR MERGE`.
 
-**State: READY FOR QA. Phase 3.** Phases 1 and 2 are DONE (Phase 2: QA CLEAN at `d2f349535d3e`, reviewed by the lead, 29 Dec 2026). Phase 3 and `origin/main` of 29 Dec are merged into this branch. From now only the fixer pushes code here, until `READY FOR MERGE`. Both prompt files are new: read them again.
+**State: READY FOR MERGE. Phase 3.** QA CLEAN at `f260b2c2f985`, 29 Dec 2026, 14:48 (the last round on `5740316504e4`, then P3-13 alone). No open bug, no class B question. After that commit only this file changed. The full CI has not run on this branch in the QA rounds: that is the lead's step. Phases 1 and 2 are DONE (Phase 2: QA CLEAN at `d2f349535d3e`, reviewed by the lead, 29 Dec 2026).
 
 | Phase | State |
 |---|---|
@@ -47,7 +47,7 @@ First push of the phase. Own checks: typecheck, lint, all related tests (10,679 
 | P3-10 | C (kit), minor | Slips showed no picture of the bill | CLOSED by QA on `25ba4162bb64` |
 | P3-11 | A, major | + adds a paid extra that is preselected (PR-7: never) | CLOSED by QA on `5740316504e4` |
 | P3-12 | A, minor | Stop without a connection: white on yellow | CLOSED by QA on `5740316504e4` |
-| P3-13 | A, minor | "Drinks first" jumped back to "All together" after the menu, Stop or a refusal | **FIXED, test it** |
+| P3-13 | A, minor | "Drinks first" jumped back to "All together" after the menu, Stop or a refusal | CLOSED by QA on `f260b2c2f985` |
 | P3-14 | A, minor | The desk's rounding line hides the tax that is inside the prices; the total is right | LATER (`main`'s) |
 
 Second push, 14:12: P2-6 (the rest), P3-9, P3-11, P3-12. Own checks: typecheck, lint, related tests (3,872 passed), in the browser `02a-map`, `02b-dine-floor`, `05-desk-qa5-money` (10 passed, 3 skipped).
