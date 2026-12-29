@@ -66,6 +66,7 @@ Not checked before QA: print on real paper, `test:perf` (pilot PC only), the own
   - P7-25 "Today so far" in Urdu: no letter of the suppliers' rows touches a line or the next words (picture 42). MINOR.
   - P7-26 On a phone the Cash desk's column scrolls, so the suppliers to pay can be reached and paid (P-21, picture 41). MINOR.
   - P7-27 No shift open: the refusal is in the page's language and about money given out (same cause as P7-15). MINOR.
+- **Under test since 2026-12-29: `75dd29480`**, with both pushes and P-47; the kit's data was reset and agrees with the fixer's own paper (182 of 182). Open: P7-01 to P7-27 without P7-19, all READY-TO-RETEST. Closed: P7-19. No decision open.
 - **P7-19, no code change, closed by QA:** the shift report does not say "of which to suppliers"; P-46 names X, Z and "Today so far" only. If the shift report and its slip should say it too, the spec needs a row.
 - **The owner app in general, for the lead (seen with P7-21):** I looked at the suppliers' pages only. Other pages of the owner app that read once may stay on the same red line; not checked.
 - **P7-05, words for the lead:** P-11 says a pick is "never above what they are open", but not open when. The code took the whole bill, so older money without a pick that was already on it moved on to a bill nobody had ticked. Now a pick pays at most what its bill had open when the payment was written, and keeps that; the other money is still worked out anew, oldest first. No balance changes, only which bill is open. P-11 could say "open at that moment".
