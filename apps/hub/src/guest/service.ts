@@ -972,7 +972,7 @@ export class GuestService {
   /** PR-4: counted once a minute, and only while a phone looks; what is sold out loses the tag at once */
   private most(why: ReadonlyMap<string, Why>, minute: number): string | null {
     const day = this.state.business_day;
-    if (day === null) return null;
+    if (day === null || day.closed_at !== null) return null; // a closed day stays here until the next one is started (QA P7-11)
     const id = `${minute} ${currentConfigEntry()?.snapshotHash}`;
     if (this.sales.id !== id) this.sales = { id, units: unitsToday(this.deps.db, this.config(), this.settings(), day.business_date) };
     return mostOrdered(this.config(), this.sales.units, why);

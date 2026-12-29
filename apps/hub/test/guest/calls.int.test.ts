@@ -195,6 +195,12 @@ describe('[02q G-3, PR-4, T-23] what stands out on the menu', () => {
     append('stock', 'ItemMadeUnavailable', FX.piece, { item_id: FX.piece });
     service.tick();
     expect((await said(ali)).most_ordered, 'at once').toBeNull();
+    append('stock', 'ItemMadeAvailable', FX.piece, { item_id: FX.piece });
+    service.tick();
+    expect((await said(ali)).most_ordered).toBe(FX.piece);
+    append('hub', 'BusinessDayClosed', hub.deps.config.provisioned!.branch_id, {});
+    service.tick();
+    expect((await said(ali)).most_ordered, 'QA P7-11: the day is closed, nothing is sold today').toBeNull();
     const plan = hub.deps.db.prepare(`EXPLAIN QUERY PLAN ${SENT}`).all({ day: '2026-01-01', dishes: '[]' }) as Array<{ detail: string }>;
     expect(plan.filter((x) => /SCAN (orders|o|l)\b/.test(x.detail))).toEqual([]);
   });
