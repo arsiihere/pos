@@ -3,6 +3,7 @@ import { request as httpRequest, type IncomingMessage } from 'node:http';
 import { connect, type AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { gunzipSync } from 'node:zlib';
 import { SnapshotTableQrSchema, type BranchConfig, type EventDraft } from '@pos/events';
 import type { FastifyInstance } from 'fastify';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -129,6 +130,8 @@ describe('02q §6.1: who gets in (T-17)', () => {
       expect(res.headers['content-security-policy']).toContain("default-src 'self'");
     }
     expect((await get('/g/assets/a-1.js')).headers['cache-control']).toContain('immutable');
+    const packed = await own.inject({ url: '/g/assets/a-1.js', headers: { host: HOST, 'accept-encoding': 'gzip, deflate' } });
+    expect([packed.headers['content-encoding'], gunzipSync(packed.rawPayload).toString()]).toEqual(['gzip', '1']);
     for (const url of ['/g/assets/notes.txt', '/g/assets/../index.html', '/g/assets/%2e%2e/index.html', '/g/index.html', '/g/']) expect((await get(url)).statusCode, url).toBe(404);
     expect(visitRow(), 'opening the page joins nobody').toEqual([]);
     await own.close();

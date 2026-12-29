@@ -84,16 +84,21 @@ export interface Availability {
   unavailable: Array<{ item_id: string; why: Why }>;
 }
 export interface Menu {
-  settings: { confirm_popup: boolean; default_serve: 'sync' | 'immediate'; show_bill: boolean; shortcuts: Array<{ shortcut_id: string; kind: 'call' | 'order'; name_en: string; name_ur: string }> };
+  settings: { confirm_popup: boolean; default_serve: 'sync' | 'immediate'; show_bill: boolean; shortcuts: Array<{ shortcut_id: string; kind: 'call' | 'order'; name_en: string; name_ur: string }>; note_chips: Array<{ chip_id: string; en: string; ur: string }> };
   payment_modes: Array<{ mode_id: string; name: string }>;
   prices: { currency: string; exponent: number; tax_extra: boolean; service_charge_bp: number };
   categories: Array<{ category_id: string; name: string }>;
-  items: Array<{ item_id: string; category_id: string; name: string; size: string | null; description: string | null; price_minor: number; unit: string; weighed: boolean; option_groups: string[]; order: number }>;
-  option_groups: Array<{ group_id: string; min: number; options: Array<{ option_id: string; is_default: boolean; price_minor: number }> }>;
-  deals: Array<{ deal_id: string; category_id: string; name: string; description: string | null; price_minor: number; order: number }>;
+  groups: Array<{ group_id: string; name: string; description: string | null; item_ids: string[] }>;
+  items: Array<{ item_id: string; category_id: string; name: string; size: string | null; description: string | null; price_minor: number; unit: string; weighed: boolean; option_groups: string[]; order: number; photo: string | null }>;
+  option_groups: Array<{ group_id: string; name: string; min: number; max: number; options: Array<{ option_id: string; name: string; is_default: boolean; price_minor: number }> }>;
+  deals: Array<{ deal_id: string; category_id: string; name: string; description: string | null; price_minor: number; order: number; photo: string | null; parts: Array<{ deal_part_id: string; quantity: number; choices: Array<{ item_id: string; extra_price_minor: number }> }> }>;
+}
+interface PickedOption {
+  option_id: string;
+  quantity: number;
 }
 export type CartOp =
-  | { kind: 'add'; item_id: string; options: Array<{ option_id: string; quantity: number }>; deal_choices: never[]; chips: never[]; note: ''; quantity?: number; wanted_g?: number }
+  | { kind: 'add'; item_id?: string; deal_id?: string; options: PickedOption[]; deal_choices: Array<{ deal_part_id: string; item_id: string; options: PickedOption[] }>; chips: string[]; note: string; wanted_g?: number }
   | { kind: 'step'; line_id: string; by: number }
   | { kind: 'set_weight'; line_id: string; wanted_g: number }
   | { kind: 'remove'; line_id: string };

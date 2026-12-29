@@ -43,6 +43,7 @@ export interface GuestDoorOptions {
   pageDir?: string;
 }
 
+const takesGzip = (request: FastifyRequest): boolean => /\bgzip\b/.test(String(request.headers['accept-encoding'] ?? ''));
 const bearer = (request: FastifyRequest): string | undefined => /^Bearer (\S+)$/.exec(request.headers.authorization ?? '')?.[1];
 
 export function buildGuestDoor(o: GuestDoorOptions): FastifyInstance {
@@ -109,10 +110,10 @@ export function buildGuestDoor(o: GuestDoorOptions): FastifyInstance {
 
   // the page and its files: read once at the start, so a page load never waits for the disk (§7.2)
   const files = loadClientFiles(app as unknown as FastifyInstance, o.pageDir ?? GUEST_DIST_DIR);
-  const file = (reply: FastifyReply, name: string, meta: Record<string, string> | null = null): FastifyReply => {
+  const file = (reply: FastifyReply, name: string, meta: Record<string, string> | null = null, body?: Buffer): FastifyReply => {
     const f = files.get(name);
     if (f === undefined) throw new DomainError('ROUTE_NOT_FOUND');
-    return reply.header('content-security-policy', CSP).header('referrer-policy', 'no-referrer').header('cache-control', f.cache).type(f.type).send(withMeta(f.body, meta));
+    return reply.header('content-security-policy', CSP).header('referrer-policy', 'no-referrer').header('cache-control', f.cache).type(f.type).send(body ?? withMeta(f.body, meta));
   };
   app.get('/q', async (_request, reply) => file(reply, 'index.html'));
   // B-13: a dead card says so at once, and the first screen names the table; the page still joins only by its own request
@@ -122,7 +123,15 @@ export function buildGuestDoor(o: GuestDoorOptions): FastifyInstance {
     if (table_id === undefined && limits.wrongCode.take(request.ip, clock.branchNow()) > 0) return file(reply, 'index.html');
     return file(reply, 'index.html', { 'qr-table': table_id === undefined ? '' : service.nameOfTable(table_id), 'qr-photo': service.photos.any() ?? '' });
   });
-  app.get('/g/assets/*', async (request, reply) => file(reply, `assets/${(request.params as { '*': string })['*']}`));
+  // §8.1: the script and the styles go packed, once for all phones; fonts and photos are packed already
+  const small = new Map([...files].filter(([name]) => /^assets\/.*\.(js|css)$/.test(name)).map(([name, f]) => [name, gzipSync(f.body)]));
+  app.get('/g/assets/*', async (request, reply) => {
+    const name = `assets/${(request.params as { '*': string })['*']}`;
+    const gzip = small.get(name);
+    if (gzip === undefined || !takesGzip(request)) return file(reply, name);
+    void reply.header('content-encoding', 'gzip').header('vary', 'accept-encoding');
+    return file(reply, name, null, gzip);
+  });
 
   app.get('/g/v1/media/:sha256', async (request, reply) => {
     const photo = service.photos.file((request.params as { sha256: string }).sha256);
@@ -219,7 +228,7 @@ export function buildGuestDoor(o: GuestDoorOptions): FastifyInstance {
       packed = { etag, plain, gzip: gzipSync(plain) };
     }
     void reply.type('application/json; charset=utf-8');
-    return /\bgzip\b/.test(String(request.headers['accept-encoding'] ?? '')) ? reply.header('content-encoding', 'gzip').send(packed.gzip) : reply.send(packed.plain);
+    return takesGzip(request) ? reply.header('content-encoding', 'gzip').send(packed.gzip) : reply.send(packed.plain);
   });
 
   app.get('/g/v1/stream', async (request, reply) => {

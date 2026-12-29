@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { GuestError, guestApi, wordOf, type Bill, type Bills, type BillSum, type Menu, type View } from './api';
 import { clockTime, money, Rounds, Sheet, sign } from './Order';
+import { photoUrl } from './Menu';
 import { store, type OldBill } from './store';
 import type { Key, Lang, T } from './text';
 
@@ -27,31 +28,14 @@ export function OurTable({ t, lang, token, view, menu, live }: { t: T; lang: Lan
       setBusy(false);
     }
   };
-  const calls = menu.settings.shortcuts.filter((s) => s.kind === 'call');
   const ordered = view.rounds.some((r) => r.lines.some((l) => l.status !== 'removed'));
   const paid = view.shown === 'paid';
   const ask = (mode_id: string) => run(() => guestApi.askBill(token, mode_id));
   return (
     <>
+      <Head t={t} view={view} menu={menu} />
       <Rounds t={t} view={view} />
-      {calls.length > 0 && (
-        <section>
-          <h2>{t('call_somebody')}</h2>
-          <ul>
-            {calls.map((s) => {
-              const c = view.calls.find((x) => x.shortcut_id === s.shortcut_id);
-              return (
-                <li key={s.shortcut_id} className="gq__row">
-                  <button type="button" disabled={!live || busy} onClick={() => void run(() => guestApi.call(token, s.shortcut_id))}>
-                    <bdi>{lang === 'ur' ? s.name_ur : s.name_en}</bdi>
-                  </button>
-                  {c !== undefined && <span className="gq__soft" role="status">{c.done ? t('call_done') : t('called_at', { time: at(c.at) })}</span>}
-                </li>
-              );
-            })}
-          </ul>
-        </section>
-      )}
+      <Calls t={t} lang={lang} token={token} view={view} menu={menu} live={live} />
       {(ordered || paid) && (
         <section>
           <h2>{t('bill')}</h2>
@@ -82,6 +66,64 @@ export function OurTable({ t, lang, token, view, menu, live }: { t: T; lang: Lan
         </Sheet>
       )}
     </>
+  );
+}
+
+/** Design A: how long still, over the picture of what is coming. The time only where the owner shows it (R5-3). */
+function Head({ t, view, menu }: { t: T; view: View; menu: Menu }) {
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    const tick = setInterval(() => setNow(Date.now()), 15_000);
+    return () => clearInterval(tick);
+  }, []);
+  if (view.rounds.length === 0) return null;
+  const ends = view.rounds.flatMap((r) => (r.promise_ms === null ? [] : [r.promise_ms]));
+  const last = ends.length === 0 ? null : Math.max(...ends);
+  const names = new Set(view.rounds.at(-1)!.lines.map((l) => l.name));
+  const photo = [...menu.items, ...menu.deals].find((i) => i.photo !== null && names.has(i.name))?.photo ?? null;
+  return (
+    <div className={photo === null ? 'gq__welcome gq__welcome--low' : 'gq__welcome gq__welcome--low gq__welcome--photo'}>
+      {photo !== null && <img src={photoUrl(photo)} alt="" />}
+      <h2>{last !== null && last > now ? t('to_go', { n: Math.ceil((last - now) / 60_000) }) : t('your_food')}</h2>
+    </div>
+  );
+}
+
+/** B-1. `compact` = the words over the menu (design A). */
+export function Calls({ t, lang, token, view, menu, live, compact }: { t: T; lang: Lang; token: string; view: View; menu: Menu; live: boolean; compact?: boolean }) {
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<Key | null>(null);
+  const calls = menu.settings.shortcuts.filter((s) => s.kind === 'call');
+  if (calls.length === 0) return null;
+  const ring = (shortcut_id: string) => {
+    setBusy(true);
+    setProblem(null);
+    guestApi.call(token, shortcut_id).then(
+      () => setBusy(false),
+      (err: unknown) => {
+        setBusy(false);
+        setProblem(wordOf(err));
+      },
+    );
+  };
+  return (
+    <section className={compact === true ? 'gq__calls gq__calls--top' : 'gq__calls'} aria-label={t('call_somebody')}>
+      {compact !== true && <h2>{t('call_somebody')}</h2>}
+      <ul>
+        {calls.map((s) => {
+          const c = view.calls.find((x) => x.shortcut_id === s.shortcut_id);
+          return (
+            <li key={s.shortcut_id} className="gq__row">
+              <button type="button" disabled={!live || busy} onClick={() => ring(s.shortcut_id)}>
+                <bdi>{lang === 'ur' ? s.name_ur : s.name_en}</bdi>
+              </button>
+              {c !== undefined && <span className="gq__soft" role="status">{c.done ? t('call_done') : t('called_at', { time: at(c.at) })}</span>}
+            </li>
+          );
+        })}
+      </ul>
+      {problem !== null && <p className="gq__note" role="alert">{t(problem)}</p>}
+    </section>
   );
 }
 

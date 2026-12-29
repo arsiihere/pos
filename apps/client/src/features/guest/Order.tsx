@@ -177,12 +177,12 @@ export function SendPart({ t, token, view, menu, live, day_open, stock, onQuote,
   );
 }
 
-export function Sheet({ label, onClose, children }: { label: string; onClose: () => void; children: React.ReactNode }) {
+export function Sheet({ label, onClose, children, full }: { label: string; onClose: () => void; children: React.ReactNode; /** the whole screen, the dish's page */ full?: boolean }) {
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => box.current?.focus(), []);
   return (
     <div className="gq__veil" onClick={(e) => e.target === e.currentTarget && onClose()}>
-      <div ref={box} className="gq__sheet" role="dialog" aria-modal="true" aria-label={label} tabIndex={-1} onKeyDown={(e) => e.key === 'Escape' && onClose()}>
+      <div ref={box} className={full === true ? 'gq__sheet gq__sheet--full' : 'gq__sheet'} role="dialog" aria-modal="true" aria-label={label} tabIndex={-1} onKeyDown={(e) => e.key === 'Escape' && onClose()}>
         {children}
       </div>
     </div>

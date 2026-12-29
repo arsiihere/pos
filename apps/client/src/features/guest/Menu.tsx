@@ -1,0 +1,379 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import type { CartOp, Menu, View, Why } from './api';
+import { money, Sheet, sign } from './Order';
+import type { Key, Lang, T } from './text';
+
+// 02q §3.14 P-1, §3.15 PR-1, PR-5, PR-7, §8.1, B-13: the menu of design A. A dish with a photo is a band across the page, one
+// without is a small card, two in a row. Every + says its price; what needs a choice opens the dish.
+
+const WEIGHTS = [500, 1000, 2000];
+const COLOURS = 8;
+type Item = Menu['items'][number];
+type Deal = Menu['deals'][number];
+type Group = Menu['option_groups'][number];
+
+/** One card: a dish, the sizes of one dish, or a deal. */
+export interface Card {
+  id: string;
+  name: string;
+  description: string | null;
+  photo: string | null;
+  colour: number;
+  order: number;
+  sizes: Item[];
+  deal: Deal | null;
+}
+
+/** §3.14: the colours go by the category and then on, so that two dishes beside each other differ. */
+export function cardsOf(menu: Menu): Array<{ category_id: string; name: string; cards: Card[] }> {
+  const groups = new Map(menu.groups.map((g) => [g.group_id, g]));
+  const groupOf = new Map(menu.groups.flatMap((g) => (g.item_ids.length > 1 ? g.item_ids.map((id) => [id, g.group_id] as const) : [])));
+  return menu.categories.map((c, at) => {
+    const cards = new Map<string, Omit<Card, 'colour'>>();
+    for (const i of menu.items.filter((x) => x.category_id === c.category_id)) {
+      const group = groups.get(groupOf.get(i.item_id) ?? '');
+      const id = group?.group_id ?? i.item_id;
+      const card = cards.get(id);
+      if (card !== undefined) {
+        card.sizes.push(i);
+        card.photo ??= i.photo;
+        continue;
+      }
+      cards.set(id, { id, name: group?.name ?? (i.size === null ? i.name : `${i.name} ${i.size}`), description: group?.description ?? i.description, photo: i.photo, order: i.order, sizes: [i], deal: null });
+    }
+    for (const d of menu.deals.filter((x) => x.category_id === c.category_id)) cards.set(d.deal_id, { id: d.deal_id, name: d.name, description: d.description, photo: d.photo, order: d.order, sizes: [], deal: d });
+    return { ...c, cards: [...cards.values()].sort((a, b) => a.order - b.order).map((x, n) => ({ ...x, colour: (at + n) % COLOURS })) };
+  });
+}
+export const colourOf = (menu: Menu): Map<string, Card> => new Map(cardsOf(menu).flatMap((c) => c.cards.flatMap((x) => [x.id, ...x.sizes.map((s) => s.item_id)].map((id) => [id, x] as const))));
+
+/** PR-7: a paid extra is never chosen for the guest */
+const given = (g: Group) => g.options.filter((o) => o.is_default && o.price_minor === 0);
+const mustChoose = (groups: readonly Group[]) => groups.some((g) => g.min > given(g).length);
+
+export const photoUrl = (sha: string): string => `/g/v1/media/${sha}`;
+
+export function PriceNotice({ t, menu }: { t: T; menu: Menu }) {
+  const { currency, tax_extra, service_charge_bp } = menu.prices;
+  return <p className="gq__notice">{[t('prices_in', { currency: sign(currency) }), tax_extra ? t('prices_tax') : null, service_charge_bp > 0 ? t('prices_service', { n: service_charge_bp / 100 }) : null].filter((x) => x !== null).join(t('comma'))}</p>;
+}
+
+interface MenuProps {
+  t: T;
+  lang: Lang;
+  menu: Menu;
+  view: View;
+  why: ReadonlyMap<string, Why>;
+  can: boolean;
+  /** only to look at: no + */
+  look: boolean;
+  problem: Key | null;
+  /** false = the hub said no; `problem` says why */
+  tap: (op: CartOp) => Promise<boolean>;
+}
+
+export function MenuList(p: MenuProps) {
+  const { t, menu, view, why, can, look, tap } = p;
+  const categories = useMemo(() => cardsOf(menu).filter((c) => c.cards.length > 0), [menu]);
+  const groups = useMemo(() => new Map(menu.option_groups.map((g) => [g.group_id, g])), [menu]);
+  const [open, setOpen] = useState<string | null>(null);
+  const [at, setAt] = useState(categories[0]?.category_id ?? '');
+  const bar = useRef<HTMLElement>(null);
+  const sections = useRef(new Map<string, HTMLElement>());
+  // the word of the part of the menu that is under the bar
+  useEffect(() => {
+    if (typeof IntersectionObserver === 'undefined') return;
+    const seen = new Set<string>();
+    const eye = new IntersectionObserver(
+      (entries) => {
+        for (const e of entries) if (e.isIntersecting) seen.add(e.target.id);
+          else seen.delete(e.target.id);
+        const first = categories.find((c) => seen.has(`c-${c.category_id}`));
+        if (first !== undefined) setAt(first.category_id);
+      },
+      { rootMargin: '-64px 0px -60% 0px' },
+    );
+    for (const el of sections.current.values()) eye.observe(el);
+    return () => eye.disconnect();
+  }, [categories]);
+  useEffect(() => {
+    const word = bar.current?.querySelector<HTMLElement>('[aria-current]');
+    const box = bar.current;
+    if (word == null || box === null || typeof box.scrollTo !== 'function') return;
+    box.scrollTo({ left: word.offsetLeft - (box.clientWidth - word.clientWidth) / 2, behavior: 'smooth' });
+  }, [at]);
+
+  const inCart = new Map<string, number>();
+  for (const l of view.cart.lines) {
+    const id = l.item_id ?? l.deal_id;
+    if (id !== null) inCart.set(id, (inCart.get(id) ?? 0) + (l.quantity ?? 1));
+  }
+  const all = categories.flatMap((c) => c.cards);
+  const dish = all.find((c) => c.id === open);
+
+  const card = (c: Card, wide: boolean) => {
+    const sizes = c.sizes.filter((s) => !why.has(s.item_id));
+    const off = c.deal !== null ? why.get(c.deal.deal_id) : sizes.length > 0 ? undefined : why.get(c.sizes[0]!.item_id);
+    const from = (sizes.length > 0 ? sizes : c.sizes).reduce((min, s) => Math.min(min, s.price_minor), c.deal?.price_minor ?? Infinity);
+    const price = money(from, menu.prices.exponent);
+    const only = c.sizes.length === 1 ? c.sizes[0]! : null;
+    const simple = only !== null && !mustChoose(only.option_groups.flatMap((g) => groups.get(g) ?? []));
+    const n = [c.id, ...c.sizes.map((s) => s.item_id)].reduce((sum, id, k, ids) => (ids.indexOf(id) === k ? sum + (inCart.get(id) ?? 0) : sum), 0);
+    return (
+      <li key={c.id} className={`gq__card gq-c${c.colour}${c.photo !== null ? ' gq__card--photo' : wide ? ' gq__card--wide' : ''}${off === undefined ? '' : ' gq__card--off'}`}>
+        {c.photo !== null && <img src={photoUrl(c.photo)} alt="" loading="lazy" decoding="async" />}
+        <button type="button" className="gq__open" onClick={() => setOpen(c.id)}>
+          <h3><bdi>{c.name}</bdi></h3>
+          {c.photo !== null && c.description !== null && <span className="gq__about"><bdi>{c.description}</bdi></span>}
+        </button>
+        <div className="gq__buy">
+          {off === undefined && !look && (
+            <button
+              type="button"
+              className="gq__plus"
+              aria-label={t('add', { name: c.name })}
+              disabled={!can}
+              onClick={() => {
+                if (!simple) return setOpen(c.id);
+                void tap({ kind: 'add', item_id: only.item_id, options: only.option_groups.flatMap((g) => given(groups.get(g)!).map((o) => ({ option_id: o.option_id, quantity: 1 }))), deal_choices: [], chips: [], note: '', ...(only.weighed ? { wanted_g: 1000 } : {}) });
+              }}
+            >
+              +
+            </button>
+          )}
+          <span>
+            {off !== undefined ? <b>{t(`why_${off}`)}</b> : only?.weighed === true ? t('per_kg', { price }) : c.sizes.length > 1 ? t('from', { price }) : price}
+            {n > 0 && <b className="gq__have">{t('have', { n })}</b>}
+          </span>
+        </div>
+      </li>
+    );
+  };
+
+  return (
+    <div className="gq__menu">
+      <nav className="gq__cats" ref={bar} aria-label={t('menu')}>
+        {categories.map((c) => (
+          <button key={c.category_id} type="button" aria-current={c.category_id === at ? 'true' : undefined} onClick={() => sections.current.get(c.category_id)?.scrollIntoView({ behavior: 'smooth' })}>
+            <bdi>{c.name}</bdi>
+          </button>
+        ))}
+      </nav>
+      <PriceNotice t={t} menu={menu} />
+      {categories.map((c) => {
+        // a small card that would stand alone in its row takes the row
+        let row = 0;
+        return (
+          <section key={c.category_id} id={`c-${c.category_id}`} ref={(el) => void (el === null ? sections.current.delete(c.category_id) : sections.current.set(c.category_id, el))}>
+            <h2><bdi>{c.name}</bdi></h2>
+            <ul className="gq__cards">
+              {c.cards.map((x, n) => {
+                if (x.photo !== null) {
+                  row = 0;
+                  return card(x, false);
+                }
+                const alone = row === 0 && (c.cards[n + 1] === undefined || c.cards[n + 1]!.photo !== null);
+                row = alone ? 0 : 1 - row;
+                return card(x, alone);
+              })}
+            </ul>
+          </section>
+        );
+      })}
+      {dish !== undefined && <Dish key={dish.id} {...p} card={dish} groups={groups} onClose={() => setOpen(null)} />}
+    </div>
+  );
+}
+
+type Picks = ReadonlyMap<string, ReadonlySet<string>>;
+const startOf = (groups: readonly Group[]): Picks => new Map(groups.map((g) => [g.group_id, new Set(given(g).map((o) => o.option_id))]));
+const optionsOf = (groups: readonly Group[], picks: Picks) => groups.flatMap((g) => g.options.filter((o) => picks.get(g.group_id)?.has(o.option_id) === true));
+
+/** The options of one dish: one of a group replaces the other, several are ticked up to the most the owner allows. */
+function Options({ t, menu, groups, picks, onPick }: { t: T; menu: Menu; groups: readonly Group[]; picks: Picks; onPick: (p: Picks) => void }) {
+  return groups.map((g) => {
+    const on = picks.get(g.group_id) ?? new Set<string>();
+    return (
+      <div key={g.group_id} className="gq__pick" role="group" aria-label={g.name}>
+        <p>
+          <b><bdi>{g.name}</bdi></b> {on.size < g.min ? <span className="gq__need">{t('choose', { n: g.min - on.size })}</span> : g.max > 1 && <span className="gq__soft">{t('up_to', { n: g.max })}</span>}
+        </p>
+        <div className="gq__opts">
+          {g.options.map((o) => (
+            <button
+              key={o.option_id}
+              type="button"
+              aria-pressed={on.has(o.option_id)}
+              disabled={!on.has(o.option_id) && g.max > 1 && on.size >= g.max}
+              onClick={() => {
+                const next = new Set(g.max === 1 ? [] : on);
+                if (on.has(o.option_id)) next.delete(o.option_id);
+                else next.add(o.option_id);
+                onPick(new Map(picks).set(g.group_id, next));
+              }}
+            >
+              <bdi>{o.name}</bdi>
+              {o.price_minor > 0 && <>{' '}<bdi dir="ltr">+{money(o.price_minor, menu.prices.exponent)}</bdi></>}
+            </button>
+          ))}
+        </div>
+      </div>
+    );
+  });
+}
+
+function Dish({ t, lang, menu, why, can, look, problem, tap, card, groups, onClose }: MenuProps & { card: Card; groups: ReadonlyMap<string, Group>; onClose: () => void }) {
+  const free = card.sizes.filter((s) => !why.has(s.item_id));
+  // PR-5: nothing is preselected where there is a choice of size
+  const [size, setSize] = useState<string | null>(card.sizes.length === 1 ? card.sizes[0]!.item_id : null);
+  const item = card.sizes.find((s) => s.item_id === size) ?? null;
+  const groupsOf = (i: Item | null | undefined): Group[] => i?.option_groups.flatMap((g) => groups.get(g) ?? []) ?? [];
+  const [picks, setPicks] = useState<Picks>(() => startOf(groupsOf(item)));
+  const [grams, setGrams] = useState(1000);
+  const [chips, setChips] = useState<ReadonlySet<string>>(new Set());
+  const [note, setNote] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
+  // a deal: per part the dish, and that dish's own options
+  const byId = useMemo(() => new Map(menu.items.map((i) => [i.item_id, i])), [menu]);
+  const [parts, setParts] = useState<ReadonlyMap<string, { item_id: string; picks: Picks }>>(
+    () => new Map(card.deal?.parts.flatMap((x) => (x.choices.length === 1 ? [[x.deal_part_id, { item_id: x.choices[0]!.item_id, picks: startOf(groupsOf(byId.get(x.choices[0]!.item_id))) }] as const] : [])) ?? []),
+  );
+
+  const enough = (gs: readonly Group[], p: Picks) => gs.every((g) => (p.get(g.group_id)?.size ?? 0) >= g.min);
+  const sum = (os: ReadonlyArray<{ price_minor: number }>) => os.reduce((n, o) => n + o.price_minor, 0);
+  const deal = card.deal;
+  const off = deal !== null ? why.get(deal.deal_id) : free.length === 0 ? why.get(card.sizes[0]!.item_id) : undefined;
+  const ready = deal !== null ? deal.parts.every((x) => parts.has(x.deal_part_id) && enough(groupsOf(byId.get(parts.get(x.deal_part_id)!.item_id)), parts.get(x.deal_part_id)!.picks)) : item !== null && !why.has(item.item_id) && enough(groupsOf(item), picks);
+  const price =
+    deal !== null
+      ? deal.price_minor + deal.parts.reduce((n, x) => {
+          const c = parts.get(x.deal_part_id);
+          if (c === undefined) return n;
+          const of = byId.get(c.item_id);
+          // as the hub prices it: per piece, once for a weight
+          return n + ((x.choices.find((y) => y.item_id === c.item_id)?.extra_price_minor ?? 0) + sum(optionsOf(groupsOf(of), c.picks))) * (of?.unit === 'piece' ? x.quantity : 1);
+        }, 0)
+      : item === null
+        ? null
+        : item.price_minor + sum(optionsOf(groupsOf(item), picks));
+  const choice = (gs: readonly Group[], p: Picks) => optionsOf(gs, p).map((o) => ({ option_id: o.option_id, quantity: 1 }));
+
+  const add = async () => {
+    setBusy(true);
+    setFailed(false);
+    const more = { chips: [...chips], note: note.trim() };
+    const ok = await tap(
+      deal !== null
+        ? { kind: 'add', deal_id: deal.deal_id, options: [], deal_choices: deal.parts.map((x) => ({ deal_part_id: x.deal_part_id, item_id: parts.get(x.deal_part_id)!.item_id, options: choice(groupsOf(byId.get(parts.get(x.deal_part_id)!.item_id)), parts.get(x.deal_part_id)!.picks) })), ...more }
+        : { kind: 'add', item_id: item!.item_id, options: choice(groupsOf(item), picks), deal_choices: [], ...more, ...(item!.weighed ? { wanted_g: grams } : {}) },
+    );
+    setBusy(false);
+    if (ok) onClose();
+    else setFailed(true);
+  };
+
+  return (
+    <Sheet label={card.name} onClose={onClose} full>
+      <div className={`gq__hero gq-c${card.colour}${card.photo === null ? ' gq__hero--plain' : ''}`}>
+        {card.photo !== null && <img src={photoUrl(card.photo)} alt="" />}
+        <button type="button" className="gq__x" aria-label={t('close')} onClick={onClose}>×</button>
+      </div>
+      <div className="gq__dish">
+        <h2><bdi>{card.name}</bdi></h2>
+        {card.description !== null && <p className="gq__soft"><bdi>{card.description}</bdi></p>}
+        {off !== undefined && <p className="gq__need">{t(`why_${off}`)}</p>}
+        {card.sizes.length > 1 && (
+          <div className="gq__pick" role="group" aria-label={t('size')}>
+            <p><b>{t('size')}</b> {item === null && <span className="gq__need">{t('choose', { n: 1 })}</span>}</p>
+            <div className="gq__opts gq__opts--two">
+              {card.sizes.map((s) => (
+                <button
+                  key={s.item_id}
+                  type="button"
+                  aria-pressed={size === s.item_id}
+                  disabled={why.has(s.item_id)}
+                  onClick={() => {
+                    setSize(s.item_id);
+                    setPicks(startOf(groupsOf(s)));
+                  }}
+                >
+                  <bdi>{s.size ?? s.name}</bdi>
+                  <span>{why.has(s.item_id) ? t(`why_${why.get(s.item_id)!}`) : s.weighed ? t('per_kg', { price: money(s.price_minor, menu.prices.exponent) }) : money(s.price_minor, menu.prices.exponent)}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+        {item?.weighed === true && (
+          <div className="gq__pick" role="group" aria-label={t('about_how_much')}>
+            <p><b>{t('about_how_much')}</b></p>
+            <div className="gq__opts">
+              {WEIGHTS.map((g) => <button key={g} type="button" aria-pressed={grams === g} onClick={() => setGrams(g)}><bdi dir="ltr">{g === 500 ? '½' : g / 1000} kg</bdi></button>)}
+            </div>
+          </div>
+        )}
+        {item !== null && <Options t={t} menu={menu} groups={groupsOf(item)} picks={picks} onPick={setPicks} />}
+        {deal?.parts.map((x) => {
+          const chosen = parts.get(x.deal_part_id);
+          const dish = byId.get(chosen?.item_id ?? '');
+          const nameOf = (id: string) => [byId.get(id)?.name, byId.get(id)?.size].filter((w) => w != null).join(' ');
+          return (
+            <div key={x.deal_part_id} className="gq__part">
+              {x.choices.length === 1 ? (
+                <p><b><bdi>{x.quantity} × {nameOf(x.choices[0]!.item_id)}</bdi></b></p>
+              ) : (
+                <div className="gq__pick" role="group" aria-label={x.choices.map((c) => nameOf(c.item_id)).join(', ')}>
+                  <p><b><bdi>{x.quantity} ×</bdi></b> {chosen === undefined && <span className="gq__need">{t('choose', { n: 1 })}</span>}</p>
+                  <div className="gq__opts">
+                    {x.choices.map((c) => (
+                      <button key={c.item_id} type="button" aria-pressed={chosen?.item_id === c.item_id} disabled={why.has(c.item_id)} onClick={() => setParts(new Map(parts).set(x.deal_part_id, { item_id: c.item_id, picks: startOf(groupsOf(byId.get(c.item_id))) }))}>
+                        <bdi>{nameOf(c.item_id)}</bdi>
+                        {c.extra_price_minor > 0 && <>{' '}<bdi dir="ltr">+{money(c.extra_price_minor, menu.prices.exponent)}</bdi></>}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+              {chosen !== undefined && <Options t={t} menu={menu} groups={groupsOf(dish)} picks={chosen.picks} onPick={(next) => setParts(new Map(parts).set(x.deal_part_id, { ...chosen, picks: next }))} />}
+            </div>
+          );
+        })}
+        {!look && off === undefined && (
+          <>
+            {menu.settings.note_chips.length > 0 && (
+              <div className="gq__opts" role="group" aria-label={t('note')}>
+                {menu.settings.note_chips.map((c) => (
+                  <button
+                    key={c.chip_id}
+                    type="button"
+                    aria-pressed={chips.has(c.chip_id)}
+                    onClick={() => {
+                      const next = new Set(chips);
+                      if (!next.delete(c.chip_id)) next.add(c.chip_id);
+                      setChips(next);
+                    }}
+                  >
+                    {lang === 'ur' ? c.ur : c.en}
+                  </button>
+                ))}
+              </div>
+            )}
+            <label className="gq__field gq__field--note">
+              <span className="gq__soft">{t('note')}</span>
+              <input value={note} maxLength={80} onChange={(e) => setNote(e.target.value)} />
+            </label>
+          </>
+        )}
+        <PriceNotice t={t} menu={menu} />
+        {failed && <p className="gq__note" role="alert">{t(problem ?? 'unknown')}</p>}
+      </div>
+      {!look && off === undefined && (
+        <button type="button" className="gq__go gq__go--foot" disabled={!can || !ready || busy} onClick={() => void add()}>
+          <span>{t('add_to_order')}</span>
+          {price !== null && <span>{item?.weighed === true ? t('per_kg', { price: money(price, menu.prices.exponent) }) : money(price, menu.prices.exponent)}</span>}
+        </button>
+      )}
+    </Sheet>
+  );
+}

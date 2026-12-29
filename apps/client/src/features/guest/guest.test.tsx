@@ -12,15 +12,16 @@ const line = (o: object = {}) => ({ line_id: 'L1', item_id: 'I1', deal_id: null,
 const view = (o: object = {}) => ({ version: 5, state: 'CHOOSING', shown: 'open', tables: ['7'], ask_party_size: false, still_choosing: false, me: { member_id: 'M1', name: 'Ali' }, members: [{ member_id: 'M1', name: 'Ali', here: true }, { member_id: 'M2', name: 'Sara', here: true }], cart: { lines: [line()] }, pending: null, rounds: [], calls: [], bill_asked: null, notice: null, ...o });
 const quote = (o: object = {}) => ({ quote_hash: 'H1', lines: [{ ...line(), left: null }], totals: [{ total_minor: 928000, modes: ['Cash'] }, { total_minor: 840000, modes: ['Card', 'Wallet'] }], choosing: [], promise_ms: null, ...o });
 const MENU = {
-  settings: { confirm_popup: true, default_serve: 'sync', show_bill: true, shortcuts: [{ shortcut_id: 'water', kind: 'call', name_en: 'Water', name_ur: 'پانی' }, { shortcut_id: 'roti', kind: 'order', name_en: '4 roti', name_ur: '4 روٹی' }] },
+  settings: { confirm_popup: true, default_serve: 'sync', show_bill: true, shortcuts: [{ shortcut_id: 'water', kind: 'call', name_en: 'Water', name_ur: 'پانی' }, { shortcut_id: 'roti', kind: 'order', name_en: '4 roti', name_ur: '4 روٹی' }], note_chips: [{ chip_id: 'mild', en: 'Less spicy', ur: 'کم مرچ' }] },
   payment_modes: [{ mode_id: 'cash', name: 'Cash' }, { mode_id: 'card', name: 'Card' }],
   prices: { currency: 'PKR', exponent: 2, tax_extra: true, service_charge_bp: 0 },
   categories: [{ category_id: 'C1', name: 'Bread' }],
+  groups: [],
   items: [
-    { item_id: 'I1', category_id: 'C1', name: 'Naan', size: null, description: null, price_minor: 4000, unit: 'piece', weighed: false, option_groups: [], order: 1 },
-    { item_id: 'I2', category_id: 'C1', name: 'Karahi', size: 'Full', description: null, price_minor: 216000, unit: 'piece', weighed: false, option_groups: ['G1'], order: 2 },
+    { item_id: 'I1', category_id: 'C1', name: 'Naan', size: null, description: null, price_minor: 4000, unit: 'piece', weighed: false, option_groups: [], order: 1, photo: null },
+    { item_id: 'I2', category_id: 'C1', name: 'Karahi', size: 'Full', description: null, price_minor: 216000, unit: 'piece', weighed: false, option_groups: ['G1'], order: 2, photo: null },
   ],
-  option_groups: [{ group_id: 'G1', min: 1, options: [{ option_id: 'O1', is_default: false, price_minor: 0 }] }],
+  option_groups: [{ group_id: 'G1', name: 'Spice', min: 1, max: 1, options: [{ option_id: 'O1', name: 'Hot', is_default: false, price_minor: 0 }] }],
   deals: [],
 };
 const sum = (mode_id: string | null, name: string | null, tax: number, o: object = {}) => ({ mode_id, name, rows: [{ kind: 'items', minor: 240000, rate_bp: null }, { kind: 'tax', minor: tax, rate_bp: tax / 24 }], total_minor: 240000 + tax, paid_minor: 0, left_minor: 240000 + tax, returned_minor: 0, ...o });
@@ -243,9 +244,14 @@ describe('02q §8.1: a scan', () => {
 });
 
 describe('02q §8.1: at the table', () => {
-  it('a tap on + sends one op and shows the hub’s cart; a dish that needs a choice has no + yet', async () => {
+  it('a tap on + sends one op and shows the hub’s cart; a dish that needs a choice opens its page', async () => {
     await seated();
-    expect(dom.buttons().filter((b) => b.getAttribute('aria-label')?.startsWith('Add')).length).toBe(1);
+    const plus = dom.buttons().filter((b) => b.getAttribute('aria-label')?.startsWith('Add'));
+    expect(plus).toHaveLength(2);
+    dom.click(plus[1]!);
+    expect(dom.container.querySelector('[role="dialog"]')?.getAttribute('aria-label')).toBe('Karahi Full');
+    await tap('×');
+    expect(calls.some((c) => c.path === '/cart')).toBe(false);
     await tap('+');
     const sent = calls.filter((c) => c.path === '/cart');
     expect(sent.map((c) => c.body.op)).toEqual([{ kind: 'add', item_id: 'I1', options: [], deal_choices: [], chips: [], note: '' }]);
@@ -457,7 +463,7 @@ describe('02q §3.4, plan task 19: Send', () => {
     await inCart();
     await flush(8);
     expect(dom.container.querySelector('[role="dialog"]')).toBeNull();
-    expect(dom.container.querySelector('.gq__row')?.textContent).toContain('Only 3 left');
+    expect(dom.container.querySelector('.gq__line')?.textContent).toContain('Only 3 left');
   });
 
   it('fewer left than asked for: named, and "Leave that out" in the place of Yes', async () => {
@@ -505,7 +511,7 @@ describe('02q §3.4, plan task 19: Send', () => {
   });
 
   it('no popup when the owner switched it off: the words and the total stand in the cart', async () => {
-    answers['GET /menu'] = () => reply(200, { data: { ...MENU, settings: { confirm_popup: false, default_serve: 'immediate' } } });
+    answers['GET /menu'] = () => reply(200, { data: { ...MENU, settings: { ...MENU.settings, confirm_popup: false, default_serve: 'immediate' } } });
     await inCart();
     expect(dom.text()).toContain('only the staff can remove an item');
     await tap('Send to kitchen');
@@ -543,15 +549,22 @@ describe('02q §3.4, plan task 19: Send', () => {
     expect(dom.text()).toMatch(/Ordered.*Sara.*2 .?Naan.*1\.5 kg .?Fish/);
   });
 
-  it('[02q PR-1, PR-7; QA P3-11] a paid extra is never chosen for the guest; a dish that needs one is for the order taker', async () => {
-    const group = (group_id: string, min: number) => ({ group_id, min, options: [{ option_id: 'PAID', is_default: true, price_minor: 5000 }, ...(min === 0 ? [{ option_id: 'FREE', is_default: true, price_minor: 0 }] : [])] });
+  it('[02q PR-1, PR-7; QA P3-11] a paid extra is never chosen for the guest; where one is needed he picks it himself', async () => {
+    const group = (group_id: string, min: number) => ({ group_id, name: group_id, min, max: 2, options: [{ option_id: 'PAID', name: 'Cheese', is_default: true, price_minor: 5000 }, ...(min === 0 ? [{ option_id: 'FREE', name: 'Salad', is_default: true, price_minor: 0 }] : [])] });
     answers['GET /menu'] = () => reply(200, { data: { ...MENU, items: [{ ...MENU.items[0]!, option_groups: ['A'] }, { ...MENU.items[1]!, option_groups: ['B'] }], option_groups: [group('A', 0), group('B', 1)] } });
     await seated();
-    expect(dom.container.querySelectorAll('.gq__row .gq__count button')).toHaveLength(1);
-    expect(dom.text()).toContain('Ask the order taker');
-    dom.click(dom.container.querySelector<HTMLElement>('.gq__row .gq__count button')!);
+    const plus = [...dom.container.querySelectorAll<HTMLElement>('.gq__plus')];
+    dom.click(plus[0]!);
     await flush(8);
     expect(calls.at(-1)!.body.op.options).toEqual([{ option_id: 'FREE', quantity: 1 }]);
+    dom.click(plus[1]!);
+    expect(dom.container.querySelector('.gq__sheet [aria-pressed="true"]')).toBeNull();
+    expect((dom.container.querySelector('.gq__go--foot') as HTMLButtonElement).disabled).toBe(true);
+    await tap('Cheese +50');
+    expect(dom.container.querySelector('.gq__go--foot')?.textContent).toContain('2,210');
+    dom.click(dom.container.querySelector('.gq__go--foot')!);
+    await flush(8);
+    expect(calls.at(-1)!.body.op).toMatchObject({ item_id: 'I2', options: [{ option_id: 'PAID', quantity: 1 }] });
   });
 
   it('[QA P3-12] Stop with no connection at 0: not known yet if it went', async () => {
@@ -757,4 +770,89 @@ describe('02q §3.7 M-4, §3.11: our table', () => {
 it('[02q PR-2, M-1; QA P3-4] an amount with paisa has both digits, a whole one has none', () => {
   expect([80_040, 57_915, 53_460, 134_000, 5].map((m) => money(m, 2))).toEqual(['800.40', '579.15', '534.60', '1,340', '0.05']);
   expect(money(1_340, 0)).toBe('1,340');
+});
+
+describe('02q §3.14, §3.15, B-13: the menu and the page of a dish', () => {
+  const item = (item_id: string, o: object = {}) => ({ ...MENU.items[0]!, item_id, name: item_id, ...o });
+  const withMenu = async (o: object) => {
+    answers['GET /menu'] = () => reply(200, { data: { ...MENU, ...o } });
+    await seated();
+  };
+  const op = () => calls.filter((c) => c.path === '/cart').at(-1)?.body.op;
+  const foot = () => dom.container.querySelector<HTMLButtonElement>('.gq__go--foot')!;
+
+  it('sizes are one card with the cheapest that can be had; nothing is preselected (PR-5)', async () => {
+    await withMenu({ groups: [{ group_id: 'V', name: 'Handi', description: 'In clay', item_ids: ['H', 'F', 'Q'] }], items: [item('Q', { size: 'Quarter', price_minor: 60000 }), item('H', { size: 'Half', price_minor: 115000 }), item('F', { size: 'Full', price_minor: 216000 })] });
+    await lines[0]!.say('availability', { version: 2, menu: '"a"', day_open: true, unavailable: [{ item_id: 'Q', why: 'sold_out' }] });
+    expect(dom.container.querySelectorAll('.gq__card')).toHaveLength(1);
+    expect(dom.container.querySelector('.gq__card')?.textContent).toMatch(/Handi.*from 1,150/);
+    await tap('+');
+    expect(op()).toBeUndefined();
+    expect(foot().disabled).toBe(true);
+    expect((dom.button('QuarterSold out') as HTMLButtonElement).disabled).toBe(true);
+    await tap('Full2,160');
+    expect(foot().textContent).toContain('2,160');
+    await tap('Less spicy');
+    dom.click(foot());
+    await flush(8);
+    expect(op()).toEqual({ kind: 'add', item_id: 'F', options: [], deal_choices: [], chips: ['mild'], note: '' });
+    expect(dom.container.querySelector('[role="dialog"]')).toBeNull();
+  });
+
+  it('a deal: one choice per part, its extra price in the button', async () => {
+    const deal = { deal_id: 'D', category_id: 'C1', name: 'Family', description: null, price_minor: 300000, order: 0, photo: null, parts: [{ deal_part_id: 'P1', quantity: 2, choices: [{ item_id: 'I1', extra_price_minor: 0 }, { item_id: 'G', extra_price_minor: 5000 }] }, { deal_part_id: 'P2', quantity: 1, choices: [{ item_id: 'I1', extra_price_minor: 0 }] }] };
+    await withMenu({ items: [MENU.items[0]!, item('G', { name: 'Garlic naan' })], deals: [deal] });
+    await tap('+');
+    expect(foot().disabled).toBe(true);
+    await tap('Garlic naan +50');
+    expect(foot().textContent).toContain('3,100');
+    dom.click(foot());
+    await flush(8);
+    expect(op()).toMatchObject({ deal_id: 'D', deal_choices: [{ deal_part_id: 'P1', item_id: 'G', options: [] }, { deal_part_id: 'P2', item_id: 'I1', options: [] }] });
+    expect(op()).not.toHaveProperty('item_id');
+  });
+
+  it('the hub says no: the page of the dish stays open and says why', async () => {
+    await seated();
+    answers['POST /cart'] = () => refused(409, 'QR_CART_FULL');
+    dom.click(dom.container.querySelectorAll<HTMLElement>('.gq__open')[0]!);
+    dom.click(foot());
+    await flush(8);
+    expect(dom.container.querySelector('[role="dialog"] [role="alert"]')).not.toBeNull();
+  });
+
+  it('photos come by their address, late; without one the name stands on its colour', async () => {
+    await withMenu({ items: [item('A', { photo: 'ab12' }), item('B')] });
+    const [a, b] = [...dom.container.querySelectorAll('.gq__card')];
+    expect(a!.querySelector('img')?.getAttribute('src')).toBe('/g/v1/media/ab12');
+    expect(a!.querySelector('img')?.getAttribute('loading')).toBe('lazy');
+    expect(b!.querySelector('img')).toBeNull();
+  });
+
+  it('a dead card says so before a name is asked for; a good one names its table', async () => {
+    const meta = document.createElement('meta');
+    meta.name = 'qr-table';
+    document.head.append(meta);
+    meta.content = '7';
+    await open('/q/AAAAAAAAAAA1');
+    expect(dom.text()).toMatch(/Table .?7.*Assalam o alaikum/);
+    dom.unmount();
+    dom = mount();
+    meta.content = '';
+    await open('/q/AAAAAAAAAAA1');
+    meta.remove();
+    expect(joins()).toEqual([]);
+    expect(dom.text()).toContain('This card does not work');
+  });
+
+  it('a dish that goes keeps its place for a moment', async () => {
+    await seated();
+    await tap('Our order');
+    await lines[0]!.say('view', view({ version: 9, cart: { lines: [line({ line_id: 'L2', name: 'Karahi' })] } }));
+    const rows = () => [...dom.container.querySelectorAll('.gq__line')].map((r) => r.textContent);
+    expect(rows()).toHaveLength(2);
+    expect(rows()[0]).toMatch(/Naan.*Removed/);
+    await act(async () => { await new Promise((r) => setTimeout(r, 1600)); });
+    expect(rows()).toHaveLength(1);
+  });
 });
