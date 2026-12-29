@@ -836,6 +836,23 @@ describe('"Settle up" (P-35 – P-38, picture 47)', () => {
     expect(say('[data-form="undo"]')).not.toMatch(/Rs 0(?!\d)/);
   });
 
+  it('[P-39, D-11] the row says what was agreed, not the balance of now; the undo form says it once', async () => {
+    const at = line('g1', '2026-12-28', 'agreed', 0, { amount_minor: 1_220_000, can_undo: 'page' });
+    const rows = page([line('b1', '2026-12-20', 'bill', 12_700, { what: 'Gas' }), at, line('g2', '2026-12-28', 'agreed', 0, { amount_minor: -500_000, undone: true }), line('g3', '2026-12-28', 'undone', 0, { amount_minor: -500_000, undoes: { kind: 'agreed', entry_id: 'g2' } })]).rows;
+    await openPage({ rows });
+    const row = (id: string) => say(`[data-line="${id}"] button`);
+    expect([row('g1'), row('g2'), row('g3')]).toEqual(['Agreed up to 28 Dec: Rs 12,200', 'Agreed up to 28 Dec: Rs 5,000 advance', 'No longer agreed: up to 28 Dec, Rs 5,000 advance']);
+    await click($('[data-line="g1"] button'));
+    await tap('Undo this entry');
+    expect(say('[data-form="undo"] p')).toBe('Agreed up to 28 Dec: Rs 12,200');
+    m.unmount();
+    m = mount();
+    window.location.hash = '#/suppliers';
+    setLanguage('ur');
+    await openPage({ rows });
+    expect(row('g1')).toBe('28 دسمبر تک حساب برابر: Rs 12,200');
+  });
+
   it('[08e P7B-04] Urdu, picture 47: it WAS agreed, when something came after it', async () => {
     setLanguage('ur');
     await openPage({ agreed: { up_to: '2026-12-20', added: 1, added_minor: 220_000, added_from: '2026-12-18' } });

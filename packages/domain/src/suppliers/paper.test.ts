@@ -74,6 +74,27 @@ describe('[14 P-42] the statement in words', () => {
     expect(doc({}).picture).toBeUndefined();
   });
 
+  it('[T-17; P-39, D-11] the agreed line names the amount that was agreed: owed, an advance, 0 and undone; the text ends with it', () => {
+    const agreed = (amount_minor: number, over: Partial<StatementTextRow> = {}) => row('agreed', '2026-12-28', 0, 12_700, { amount_minor, ...over });
+    const gone = (amount_minor: number) => agreed(amount_minor, { kind: 'undone', undoes: { kind: 'agreed' } });
+    const text = (lang: 'en' | 'ur', r: StatementTextRow) => statementText({ ...S, rows: [r] }, f(lang)).split('\n')[3];
+    expect(text('en', agreed(12_200))).toBe('28 Dec Agreed up to 28 Dec: Rs 12,200');
+    expect(text('en', agreed(-5_000))).toBe('28 Dec Agreed up to 28 Dec: Rs 5,000 advance');
+    expect(text('en', agreed(0))).toBe('28 Dec Agreed up to 28 Dec: Rs 0');
+    expect(text('en', gone(12_200))).toBe('28 Dec No longer agreed: up to 28 Dec, Rs 12,200');
+    expect(text('ur', agreed(12_200))).toBe('28 دسمبر 28 دسمبر تک حساب برابر: \u2066Rs 12,200\u2069');
+    expect(text('ur', agreed(-5_000))).toBe('28 دسمبر 28 دسمبر تک حساب برابر: \u2066Rs 5,000\u2069 ایڈوانس');
+    expect(text('ur', gone(12_200))).toBe('28 دسمبر 28 دسمبر تک کا حساب برابر، واپس لیا: \u2066Rs 12,200\u2069');
+    const paper = (lang: 'en' | 'ur', r: StatementTextRow) => statementDoc({ ...S, rows: [r] }, f(lang), 48, (t) => t).blocks.flatMap((b) => ('text' in b ? [b.text] : [])).slice(3, 5);
+    expect(paper('en', agreed(12_200))).toEqual(['28 Dec Agreed up to 28 Dec: Rs 12,200', expect.stringMatching(/^ {2}0 +Rs 12,700$/)]);
+    // on 58 mm the amount stands on its own line, never "Rs" on one and the figure on the next
+    const narrow = (r: StatementTextRow) => statementDoc({ ...S, rows: [r] }, f('en'), 32, (t) => t).blocks.flatMap((b) => ('text' in b ? [b.text] : [])).slice(3, 5);
+    expect(narrow(agreed(12_200))).toEqual(['28 Dec Agreed up to 28 Dec:', 'Rs 12,200']);
+    expect(narrow(gone(-5_000))).toEqual(['28 Dec No longer agreed: up to 28 Dec,', 'Rs 5,000 advance']);
+    expect(narrow(agreed(0))[0]).toBe('28 Dec Agreed up to 28 Dec: Rs 0');
+    expect(paper('ur', agreed(-5_000))[0]).toBe('28 دسمبر 28 دسمبر تک حساب برابر: Rs 5,000 ایڈوانس');
+  });
+
   it('[P7-22] a day of long ago stands with its year, on the line, in the period and on paper; one of last month never does', () => {
     const old = { ...S, today: '2027-01-05', from: '2006-12-01', to: '2027-01-05', rows: [{ ...S.rows[0]!, date: '2006-12-30' }, { ...S.rows[0]!, date: '2026-12-30' }] };
     const text = statementText(old, f('en')).split('\n');

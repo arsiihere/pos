@@ -231,7 +231,7 @@ export function supplierStatement(ctx: ReadCtx, me: string, q: SupplierStatement
     return d !== undefined && d.seq < l.seq ? d.date : supplierToday(null, l.recorded_at);
   };
 
-  const wire = ({ line: l, debt_minor, balance_minor, written }: (typeof rows)[number]): SupplierLineWire => {
+  const wire = ({ line: l, debt_minor, balance_minor, amount_minor, written }: (typeof rows)[number]): SupplierLineWire => {
     const shift = l.shift_id === null ? undefined : shifts.get(l.shift_id);
     const bill = l.bill_id === null ? undefined : bills.get(l.bill_id);
     const over = undone.has(l.entry_id) || !isUndoable(l.kind) || (l.kind === 'reduced' && (bill === undefined || bill.gone === 1 || movedAfter(l)));
@@ -245,7 +245,7 @@ export function supplierStatement(ctx: ReadCtx, me: string, q: SupplierStatement
       date: l.date,
       debt_minor,
       balance_minor,
-      amount_minor: written?.amount_minor ?? l.amount_minor,
+      amount_minor,
       bill_id: l.bill_id,
       bill_date: l.bill_date,
       settle: l.settle,

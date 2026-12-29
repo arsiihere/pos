@@ -312,7 +312,7 @@ export function UndoForm({ line, data, list, pageOf, onCancel, onDone, onStale }
     <section className="kh-card kh-narrow" data-form="undo">
       <Lock send={send}>
       <p>
-        <b>{happened(line)}</b> <span className="kh-nw"><Moved line={line} /></span>, {day(line.date)}
+        <b>{happened(line)}</b>{line.kind !== 'agreed' && <> <span className="kh-nw"><Moved line={line} /></span>, {day(line.date)}</>}
       </p>
       {counter && (
         <div className="kh-note">

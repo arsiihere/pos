@@ -637,6 +637,8 @@ describe('"Settle up" (P-35 – P-38, 7B)', () => {
     await good(undo(entry_id));
     expect((await statement('A')).agreed).toBeNull();
     expect(balance('A')).toBe(28_100);
+    // P-39, D-11: both lines keep what was agreed, whatever came after
+    expect((await statement('A')).rows.filter((r) => r.kind === 'agreed' || r.undoes?.kind === 'agreed').map((r) => [r.kind, r.amount_minor])).toEqual([['agreed', 25_000], ['undone', 25_000]]);
     expect(await code(undo(entry_id))).toBe('SUPPLIER_ENTRY_UNDONE');
     await good(agree(back(3), 27_200));
   });
