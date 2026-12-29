@@ -40,23 +40,24 @@ const WORDS = {
     to: (a: string, b: string) => `${a} to ${b}`, before: 'Balance before', balance: (d: string) => `Balance, ${d}`, advance: (m: string) => `${m} advance`,
     opening: 'Old bill', advance_before: 'Advance from before', delivery: 'Delivery', bill: 'Bill', counter: 'Paid from the counter', owner: 'Owner paid', bank: 'Paid by bank',
     sent_back: 'Goods sent back', let_off: 'Price let off', money_back: 'Money given back', moved_out: 'Delivery taken off this page', amount_changed: 'Amount of a delivery corrected',
-    amount_written: 'Amount of a delivery written', to_follow: 'amount to follow', paid_already: 'already paid', undone: (what: string, m: string, d: string) => `Undone: ${what}, ${m} of ${d}`, list: ', ',
+    amount_written: 'Amount of a delivery written', to_follow: 'amount to follow', paid_already: 'already paid', petty: 'Paid from petty cash', later_now: 'Not paid from petty cash, pay later', undone: (what: string, m: string, d: string) => `Undone: ${what}, ${m} of ${d}`, list: ', ',
     agreed: (d: string) => `Agreed up to ${d}`, agreed_undone: (d: string) => `No longer agreed: up to ${d}`,
   },
   ur: {
     to: (a: string, b: string) => `${a} سے ${b} تک`, before: 'پچھلا باقی', balance: (d: string) => `باقی، ${d}`, advance: (m: string) => `${m} ایڈوانس`,
     opening: 'پرانا بل', advance_before: 'پچھلا ایڈوانس', delivery: 'مال آیا', bill: 'بل', counter: 'کاؤنٹر سے دیے', owner: 'مالک نے دیے', bank: 'بینک سے دیے',
     sent_back: 'مال واپس گیا', let_off: 'رعایت ملی', money_back: 'پیسے واپس ملے', moved_out: 'ڈیلیوری یہاں سے ہٹائی گئی', amount_changed: 'ڈیلیوری کی رقم درست کی گئی',
-    amount_written: 'ڈیلیوری کی رقم لکھی گئی', to_follow: 'رقم باقی ہے لکھنی', paid_already: 'پیسے دیے جا چکے', undone: (what: string, m: string, d: string) => `واپس لیا: ${what}، ${d} کے ${m}`, list: '، ',
+    amount_written: 'ڈیلیوری کی رقم لکھی گئی', to_follow: 'رقم باقی ہے لکھنی', paid_already: 'پیسے دیے جا چکے', petty: 'پیٹی کیش سے دیے', later_now: 'پیٹی کیش سے نہیں دیے، بعد میں دیں گے', undone: (what: string, m: string, d: string) => `واپس لیا: ${what}، ${d} کے ${m}`, list: '، ',
     agreed: (d: string) => `${d} تک حساب برابر`, agreed_undone: (d: string) => `${d} تک کا حساب برابر، واپس لیا`,
   },
 } as const;
 
 type Words = (typeof WORDS)[StatementLang];
-const kindWord = (w: Words, r: Pick<StatementTextRow, 'kind' | 'source' | 'reason'>): string => {
+const kindWord = (w: Words, r: Pick<StatementTextRow, 'kind' | 'source' | 'reason' | 'amount_minor'>): string => {
   if (r.kind === 'paid') return w[(r.source ?? 'counter') as 'counter' | 'owner' | 'bank'];
   if (r.kind === 'reduced') return w[(r.reason ?? 'let_off') as 'sent_back' | 'let_off'];
   if (r.kind === 'moved_in') return w.delivery;
+  if (r.kind === 'amount_written' && r.amount_minor === null) return w.later_now; // 15 O-34: its amount is still to follow
   return (w as unknown as Record<string, string>)[r.kind] ?? r.kind;
 };
 
@@ -74,7 +75,7 @@ export function statementWords(r: StatementTextRow, lang: StatementLang, money: 
   const goods = r.kind === 'delivery' || r.kind === 'moved_in';
   const names = goods && r.items.length > 0 ? `: ${[...new Set(r.items.map((i) => i.name))].join(w.list)}` : '';
   const paid = r.amount_minor === null ? `${w.to_follow}${w.list}${w.paid_already}` : `${w.paid_already}: ${money(r.amount_minor)}`;
-  const more = petty ? ` (${paid})` : goods && r.amount_minor === null ? ` (${w.to_follow})` : '';
+  const more = petty ? ` (${paid})` : (goods || r.kind === 'amount_written') && r.amount_minor === null ? ` (${w.to_follow})` : '';
   return `${kindWord(w, r)}${names}${more}`;
 }
 

@@ -1739,7 +1739,7 @@ Paginated lists add `"meta": { "next_cursor": "<opaque>" | null }` (§6.3).
 >
 > ⚠️ Changed by 14 v0.3 (append only, no bump, R34): appended from 14 Suppliers and Khata (code, status, `details` and when returned are 14's) — 404 `SUPPLIER_NOT_FOUND`, `SUPPLIER_BILL_NOT_FOUND`; 409 `SUPPLIER_INACTIVE`, `SUPPLIER_NAME_TAKEN`, `SUPPLIER_OPENING_EXISTS`, `SUPPLIER_BILL_IN_OPENING`, `SUPPLIER_BILL_SAME`, `SUPPLIER_CHANGED`, `SUPPLIER_PAYMENT_WAITING`, `SUPPLIER_OVERPAID`, `SUPPLIER_BACK_TOO_MUCH`, `SUPPLIER_ENTRY_UNDONE`.
 >
-> ⚠️ Changed by 15 v0.3 (append only, no bump, R34): appended from 15 Purchase orders (code, status, `details` and when returned are 15 §7's) — 404 `PURCHASE_ORDER_NOT_FOUND`; 409 `PURCHASE_ORDER_CHANGED` (`{ order_id?, last_seq?, orders?, receipts? }`).
+> ⚠️ Changed by 15 v0.3 (append only, no bump, R34): appended from 15 Purchase orders (code, status, `details` and when returned are 15 §7's) — 404 `PURCHASE_ORDER_NOT_FOUND`; 409 `PURCHASE_ORDER_CHANGED` (`{ order_id?, last_seq?, orders?, receipts? }`). 8B, petty cash joined (15 O-31): 409 `PETTY_CASH_CHANGED` (`{ left_minor, by, at }`), `PETTY_JOIN_TOO_MUCH` (`{ left_minor }`).
 
 > ⚠️ Changed by 05 v1.0.37 (owner 2026-11-28 QA-R2, R2-1): appended from 05 §9 (append only, no bump, R34; code, status, `details` and when returned are 05 §9's) — 409 `BILL_DUE_CHANGED` (`{ split_no, expected_minor, due_minor }`: an `AddPayment` whose `expected_due_minor` differs from the split's due before the payment — the bill changed since the screen read it).
 >

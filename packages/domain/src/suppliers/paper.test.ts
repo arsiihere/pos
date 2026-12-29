@@ -35,6 +35,17 @@ describe('[14 P-42] the statement in words', () => {
     expect(said('en', petty('undone', 2_400, { undoes: { kind: 'delivery' } }))).toBe('22 Dec Undone: Delivery, 2,400 of 22 Dec (already paid): 0');
     expect(said('ur', petty('delivery', 2_600))).toBe('22 دسمبر مال آیا: Salt (پیسے دیے جا چکے: \u20662,600\u2069): \u20660\u2069');
   });
+  it('[15 O-32, O-34] paid from petty cash, undone, and a delivery that is to be paid after all', () => {
+    const said = (lang: 'en' | 'ur', r: StatementTextRow) => statementText({ ...S, rows: [r] }, f(lang)).split('\n')[3];
+    const at = { settle: 'later', amount_minor: 6_000 };
+    expect(said('en', row('petty', '2026-12-28', -4_000, 6_000, at))).toBe('28 Dec Paid from petty cash: -4,000');
+    expect(said('ur', row('petty', '2026-12-28', -4_000, 6_000, at))).toBe('28 دسمبر پیٹی کیش سے دیے: \u2066-4,000\u2069');
+    expect(said('en', row('undone', '2026-12-28', 4_000, 10_000, { ...at, undoes: { kind: 'petty' } }))).toBe('28 Dec Undone: Paid from petty cash, 4,000 of 28 Dec: +4,000');
+    // a delivery that was "already paid": the join only explains it
+    expect(said('en', row('petty', '2026-12-28', 0, 0, { settle: 'petty_cash', amount_minor: 2_600 }))).toBe('28 Dec Paid from petty cash (already paid: 2,600): 0');
+    expect(said('en', row('undone', '2026-12-28', 0, 0, { settle: 'petty_cash', amount_minor: 2_600, undoes: { kind: 'petty' } }))).toBe('28 Dec Undone: Paid from petty cash, 2,600 of 28 Dec (already paid): 0');
+    expect(said('en', row('amount_written', '2026-12-28', 0, 0, { settle: 'later' }))).toBe('28 Dec Not paid from petty cash, pay later (amount to follow): 0');
+  });
   it('Urdu: every figure stands apart', () => {
     const lines = statementText(S, f('ur')).split('\n');
     expect(lines[1]).toBe('16 دسمبر سے 28 دسمبر تک');

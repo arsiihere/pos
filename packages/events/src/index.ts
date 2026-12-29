@@ -282,3 +282,5 @@ export * from './events/purchase/parts.js'; // ⚠️ 15 v0.3 §5
 export * from './events/purchase/PurchaseOrderSent.v1.js'; // ⚠️ 15 v0.3 §5
 export * from './events/purchase/PurchaseOrderMoved.v1.js'; // ⚠️ 15 v0.3 §5
 export * from './events/purchase/PurchaseOrderLinesClosed.v1.js'; // ⚠️ 15 v0.3 §5
+export * from './events/purchase/PettyCashJoined.v1.js'; // ⚠️ 15 v0.3 O-31
+export * from './events/purchase/PettyCashUnjoined.v1.js'; // ⚠️ 15 v0.3 O-33
