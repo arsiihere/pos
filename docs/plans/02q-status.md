@@ -20,7 +20,7 @@ Method: `docs/plans/02q-loop.md`. The lead writes this file until `READY FOR QA`
 
 **KIT READY, Phase 5, 29 Dec 2026, at `e6497b808ef0`** (the merge itself; every later commit so far is docs only). The kit's old data took cloud 0041 without a reset; then a new restaurant was built for the new menu. Looked at by the fixer in Chromium, no error on any page: hello page and menu in English (390x844) and Urdu (360x740) with photos, the owner's page, the cards (12 cards = 3 pages as PDF), 150 dishes on a phone, a Wi-Fi with `;`, one order from the phone to the kitchen screen and its slip. First page without photos, on the wire: English 118 KB, Urdu 237 KB. The kit's own switches for the settings are gone: `reset` saves them through the owner's route, `new-owner` leaves them unsaved. Not possible in the kit: dark mode and letters at 200 % inside a frame (QA uses Chrome's settings); a dish's name has at most 60 letters, so the long names have 60 and 58.
 
-**Builds.** 1: `1fcaebd4ce9a` (P5-1 – P5-15), 5,731 related tests. 2: `c5af038cf207` (P5-16 – P5-20, P5-32), 10,807 tests passed; the run itself ended with one error that is not 02q's: a timer of the desk's "no bill with this code" word (`DeskScreen.tsx`, the same on `main`) went off after `desk-qa2.test.tsx` had ended; that file alone passed twice. 3: `d9a1827708e9` (P5-8, P5-21 – P5-30, P5-33), in the kit since 29 Dec 23:12, 5,206 tests. 4: the rests of P5-16, P5-18, P5-20, P5-34 and your two wordings. Typecheck, lint and `02q-journey` 2 of 2 each time. Each repair has a test that failed without it, but for looks (P5-12, P5-14) and the letters in the card's CSS (P5-23, measured with 8 names).
+**Builds.** 1: `1fcaebd4ce9a` (P5-1 – P5-15), 5,731 related tests. 2: `c5af038cf207` (P5-16 – P5-20, P5-32), 10,807 tests passed; the run itself ended with one error that is not 02q's: a timer of the desk's "no bill with this code" word (`DeskScreen.tsx`, the same on `main`) went off after `desk-qa2.test.tsx` had ended; that file alone passed twice. 3: `d9a1827708e9` (P5-8, P5-21 – P5-30, P5-33), in the kit since 29 Dec 23:12, 5,206 tests. 4: `15484f6ae1eb` (the rests of P5-16, P5-18, P5-20, P5-34 and your two wordings), in the kit since 29 Dec 23:31, 5,219 tests. Typecheck, lint and `02q-journey` 2 of 2 each time. Each repair has a test that failed without it, but for looks (P5-12, P5-14) and the letters in the card's CSS (P5-23, measured with 8 names).
 
 | Bug | Class | What | State |
 |---|---|---|---|
@@ -30,7 +30,7 @@ Method: `docs/plans/02q-loop.md`. The lead writes this file until `READY FOR QA`
 | P5-4 | A, minor | A dish with a paid must says its bare price | fixed: "from 650"; CLOSED by QA at `1fcaebd4ce9a` |
 | P5-5 | A, **major** | A deal's choice says +30 and adds 120 | fixed; CLOSED by QA at `1fcaebd4ce9a` |
 | P5-6 | A, minor | "Karahi Full Full"; a deal's part without a name | fixed; CLOSED by QA at `1fcaebd4ce9a` |
-| P5-7, P5-8 | A, minor | Cart: neighbours in one colour; a line grows when somebody else taps | P5-7 CLOSED at `1fcaebd4ce9a`; P5-8 reopened once, fixed in build 3, waits for QA |
+| P5-7, P5-8 | A, minor | Cart: neighbours in one colour; a line grows when somebody else taps | P5-7 CLOSED at `1fcaebd4ce9a`; P5-8 reopened once, CLOSED at `d9a1827708e9` |
 | P5-9 | A, **major** | After Send: "Nothing chosen yet", the food behind another button | fixed: "Our table" opens; CLOSED by QA at `1fcaebd4ce9a` |
 | P5-10 | A, minor | The five seconds without photo, bar and question | fixed; CLOSED by QA at `1fcaebd4ce9a` |
 | P5-11 | A, minor | "Leave that out" becomes "Yes, send it" under the finger | fixed: 1.5 s rest, "Available again"; CLOSED by QA at `1fcaebd4ce9a` |
@@ -38,25 +38,25 @@ Method: `docs/plans/02q-loop.md`. The lead writes this file until `READY FOR QA`
 | P5-13 | A, **major** | "796 min to go": the phone's clock | fixed; CLOSED by QA at `1fcaebd4ce9a` |
 | P5-14 | A, minor | The owner's Urdu fields cut the letters | fixed; CLOSED by QA at `1fcaebd4ce9a` |
 | P5-15 | A, minor | Ticket: a stray comma; an Urdu note is no picture | comma CLOSED at `1fcaebd4ce9a`; the picture is Phase 6 |
-| P5-16 | A, minor | Table QR opened while the cloud is away stays empty | reopened once (Urdu word, sentence), fixed in build 4 |
+| P5-16 | A, minor | Table QR opened while the cloud is away stays empty | reopened once (Urdu word, sentence), fixed in build 4, waits for QA |
 | P5-17 | A, minor | Table cards after the 3 minutes: no PIN asked | CLOSED at `c5af038cf207` |
 | P5-18 | A, **major** | Ordering off: a new phone is invited, then refused | CLOSED at `c5af038cf207` |
 | P5-19 | A, minor | A dish that left the menu loses its name in the cart | CLOSED at `c5af038cf207` |
-| P5-20 | A, minor | First page: words on the photo, no red ground, cut at 320 | reopened once (320 Urdu, old bills), fixed in build 4 |
-| P5-21 | A, minor | "Water" breaks inside the word beside its answer | fixed in build 3, waits for QA |
-| P5-22 | A, **major** | A double tap on Send also presses "Yes, send it" | fixed in build 3, waits for QA |
-| P5-23 | A, **major** | A long table name pushes both codes off the card | fixed in build 3, waits for QA |
-| P5-24 | A, minor | Card: Wi-Fi name and password without a word | fixed in build 3, waits for QA |
-| P5-25 | A, **major** | Letters at 200 %: the price falls into single digits | fixed in build 3, waits for QA |
-| P5-26 | A, minor | Urdu item form: 4-6 reads 6-4 | fixed in build 3, waits for QA |
-| P5-27 | A, **major** | A long order hides Stop, the total and the button | fixed in build 3, waits for QA |
-| P5-28 | A, **major** | The phone's Back leaves the menu instead of closing the dish | fixed in build 3, waits for QA |
-| P5-29 | A, minor | A lost line is not said when scrolled or on a dish page | fixed in build 3, waits for QA |
-| P5-30 | A, minor | A note is cut at 80 letters without a word | fixed in build 3, waits for QA |
-| P5-31 | A, minor | Bill sheet: lines above its edge | not seen here; QA tries again with a screenshot |
+| P5-20 | A, minor | First page: words on the photo, no red ground, cut at 320 | reopened once (320 Urdu, old bills), fixed in build 4, waits for QA |
+| P5-21 | A, minor | "Water" breaks inside the word beside its answer | CLOSED at `d9a1827708e9` |
+| P5-22 | A, **major** | A double tap on Send also presses "Yes, send it" | CLOSED at `d9a1827708e9` |
+| P5-23 | A, **major** | A long table name pushes both codes off the card | CLOSED at `d9a1827708e9` |
+| P5-24 | A, minor | Card: Wi-Fi name and password without a word | CLOSED at `d9a1827708e9` |
+| P5-25 | A, **major** | Letters at 200 %: the price falls into single digits | CLOSED at `d9a1827708e9` |
+| P5-26 | A, minor | Urdu item form: 4-6 reads 6-4 | CLOSED at `d9a1827708e9` |
+| P5-27 | A, **major** | A long order hides Stop, the total and the button | CLOSED at `d9a1827708e9` |
+| P5-28 | A, **major** | The phone's Back leaves the menu instead of closing the dish | CLOSED at `d9a1827708e9` |
+| P5-29 | A, minor | A lost line is not said when scrolled or on a dish page | CLOSED at `d9a1827708e9` |
+| P5-30 | A, minor | A note is cut at 80 letters without a word | CLOSED at `d9a1827708e9` |
+| P5-31 | A, minor | Bill sheet: lines above its edge | CLOSED at `d9a1827708e9`: only Chrome's drawing inside the kit's frame |
 | P5-32 | A, minor | The only dish sold out: a dead button | CLOSED at `c5af038cf207` |
-| P5-33 | A, **major** | One guest sends: the open dish of every other guest is thrown away | fixed in build 3, waits for QA |
-| P5-34 | A, minor | A price changes: the total under it stays old | fixed in build 4 |
+| P5-33 | A, **major** | One guest sends: the open dish of every other guest is thrown away | CLOSED at `d9a1827708e9` |
+| P5-34 | A, minor | A price changes: the total under it stays old | fixed in build 4, waits for QA |
 
 **For the lead to know, no question:** P5-28: no row says what the phone's Back does. It now closes what lies on top (dish, popup, bill); from the menu it leaves as before. Nothing else of the page's address or history changed. P5-33: the five seconds of §3.5 lie over the page on every phone, and "Order received" names who sent it.
 
@@ -66,6 +66,8 @@ Method: `docs/plans/02q-loop.md`. The lead writes this file until `READY FOR QA`
 3. **P5-4:** PR-5 knows "from" only for sizes. I read PR-7 (no hidden charge) as "from" also where a paid choice must be made, for a deal too.
 4. **P5-3:** M-3 keeps a weighed line out of every sum; its line in the cart now says the price per kg (PR-1), counted on the phone from the menu. No route changed.
 5. QA's remarks for the texts, not repaired: the owner's "Each dish when it is ready" is "Drinks first" on the phone; "Not at this time" does not say when; "Cash" and "Card" stay English in Urdu; "(0 items)" in the join question; after a changed service charge a table with a round keeps the old rate (M-2) while its notice shows the new one.
+
+**QA's remarks, not repaired:** a new round from the staff pushes the call buttons of "Our table" down; the tap on an old bill that the hub shows no longer only takes the button away, without a word; "called at" beside a call pushes the next call away.
 
 ## From the lead, 29 Dec 2026, 22:55: your five points of Phase 5
 
