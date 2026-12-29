@@ -10,7 +10,7 @@ import { useSupplierRead } from '../suppliers/api';
 import { Choice } from '../suppliers/forms';
 import { isOut, rupees } from './bill';
 import type { Line, OrderRest, ReceiveForm } from './draft';
-import { BadDialog } from './BadGoods';
+import { BadDialog, useTookMoney } from './BadGoods';
 import { Bold } from './EntryCard';
 import { type FormItem } from './forms';
 import { BillLine, BillTotal, Lines, LineMoney, Pieces } from './MoveFields';
@@ -114,6 +114,7 @@ export function ReceiveOrder({ goods, items: plain, bad, day, filled, busy, runn
   /** nothing that came goes into the stock: the order itself is what is left to settle (O-26) */
   const nothing = mine.length > 0 && !extra && mine.every(({ l }) => isOut(l));
   const billing = goods.billing === true;
+  const tookMoney = useTookMoney();
   // on a phone the bill opens below the screen (QA P8B-13); a form that is opened with its bill does not move
   const billAt = useRef<HTMLElement>(null);
   const wasBilling = useRef(billing);
@@ -177,7 +178,8 @@ export function ReceiveOrder({ goods, items: plain, bad, day, filled, busy, runn
                 {allBad && (
                   <>
                     <br />
-                    {po(one === null ? 'bad.all_sub_none' : 'bad.all_sub')}
+                    {one !== null && `${po('bad.all_next')} `}
+                    {tookMoney}
                   </>
                 )}
               </p>

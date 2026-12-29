@@ -38,9 +38,10 @@ interface Set_ {
   pages?: Record<string, PurchaseOrderResponse[]>;
   filled?: boolean;
   perms?: Record<string, Resolution>;
+  screens?: string[];
 }
 let live: ((x: { kind: string }) => void)[] = [];
-async function render(api: InventoryApi, { open = [O41], receive = open, pages = {}, filled = false, perms = KEEPER }: Set_ = {}) {
+async function render(api: InventoryApi, { open = [O41], receive = open, pages = {}, filled = false, perms = KEEPER, screens }: Set_ = {}) {
   m ??= mount();
   const snapshot = { ...CONFIG_WITH_KINDS, engine_settings: { receive_prefilled: filled } };
   const base = shellFor(perms, 'S-BILAL', snapshot);
@@ -51,7 +52,7 @@ async function render(api: InventoryApi, { open = [O41], receive = open, pages =
     if (q !== undefined) return ok(q.length > 1 ? q.shift()! : q[0]!);
     return ok(orderPage([...open, ...receive].find((o) => o.order_id === id)!));
   };
-  const s = { ...base, api: { query }, live: { part: () => null, subscribe: (f: (x: { kind: string }) => void) => (live.push(f), () => void (live = live.filter((x) => x !== f))) } } as unknown as Shell;
+  const s = { ...base, screens, api: { query }, live: { part: () => null, subscribe: (f: (x: { kind: string }) => void) => (live.push(f), () => void (live = live.filter((x) => x !== f))) } } as unknown as Shell;
   m.render(
     <ShellContext.Provider value={s}>
       <InventoryScreen api={api} />
@@ -120,6 +121,15 @@ describe('15 O-18a: the receiver writes the weight', () => {
     await tap($('[data-item="ON"] [data-absent]'));
     await press('Save, bill later');
     expect(sent(hub)[0]!['lines']).toEqual([{ stock_item_id: 'CH', unit_name: 'kg', qty_num: 12, qty_den: 1 }]);
+  });
+  it('[QA P8B-17] the red line goes when its item is answered with "Did not come"', async () => {
+    await render(hubOf().api, { open: [TWO] });
+    await itCame();
+    await write('qty.0', '12');
+    await press('Save, bill later');
+    expect(said()).toContain('Onion: write what came');
+    await tap($('[data-item="ON"] [data-absent]'));
+    expect(said()).not.toContain('write what came');
   });
   it('[QA P8B-04] "Did not come" does not tell what was ordered: not in the rest, not when it is changed, not after "It came"', async () => {
     const hub = hubOf();
@@ -377,6 +387,18 @@ describe('15 O-26, O-27: bad goods', () => {
     expect($('[data-bad-done]')).not.toBeNull();
     expect($('[data-item="CH"] .kh-wrn')).toBeNull();
   });
+  it('[O-26; QA P8B-18] all of it bad: the supplier\'s page is named only to who has it on this device', async () => {
+    for (const [perms, own] of [[{ ...KEEPER, 'manage-suppliers': ALLOW }, true], [KEEPER, false]] as const) {
+      await render(hubOf().api, { perms, screens: ['inventory', 'suppliers'] });
+      await itCame();
+      await bad('12', '12');
+      const text = own ? "Write it as a bill on the supplier's page." : 'Tell someone who has the page “Suppliers”';
+      expect(plain($('[data-all-bad]')!.textContent)).toContain(text);
+      m!.unmount();
+      m = null;
+      window.localStorage.clear();
+    }
+  });
   it('all of it bad: nothing to save here, the order gets a day or is closed', async () => {
     const hub = hubOf();
     await render(hub.api);
@@ -384,7 +406,8 @@ describe('15 O-26, O-27: bad goods', () => {
     await bad('12', '12');
     expect($('[data-all-bad]')).not.toBeNull();
     await tap($('[data-bad-done]'));
-    expect($('[data-nothing]')).not.toBeNull();
+    // no Suppliers on this device: whom to ask (QA P8B-18)
+    expect(plain($('[data-nothing]')!.textContent)).toContain('Pick a new day or close the order. Did they take the money? Tell someone who has the page “Suppliers”');
     expect([...document.querySelectorAll('.og-recv__ft button')].map((x) => plain(x.textContent).trim())).toEqual(['Cancel']);
     await press('Close the order');
     expect(($('.dlg input[value="was_bad"]') as HTMLInputElement).checked).toBe(true);
