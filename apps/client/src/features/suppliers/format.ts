@@ -23,7 +23,7 @@ export const fullDay = (date: string): string => {
   return named(`${day} ${date.slice(0, 4)}`.replaceAll(' ', '\u00a0'));
 };
 /** what happened, as on the paper (P-42) */
-export const happened = (row: StatementTextRow): string => statementWords(row, language(), figure, thisDay());
+export const happened = (row: StatementTextRow): string => statementWords(row, { lang: language(), number: figure, money: rs }, thisDay());
 
 /** P-24: "Declined by Imran." */
 export const refusedText = (no: NonNullable<LastRefused>): string => (no.why === 'declined' && no.by_name !== null ? t('kh.refused.by').replace('{name}', named(no.by_name)) : t(`kh.refused.${no.why}`));

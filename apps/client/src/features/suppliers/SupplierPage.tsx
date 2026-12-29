@@ -21,7 +21,7 @@ import { LineDetail, pairOf, StatementTable } from './Statement';
 type View =
   | { k: 'page' }
   | { k: 'line'; line_id: string }
-  | { k: 'pay'; back: boolean; picks: readonly string[] }
+  | { k: 'pay'; back: boolean; picks: readonly string[]; /** from "Settle up": the amount it starts with */ starts?: number }
   | { k: 'bill' }
   | { k: 'reduce'; bill_id: string | null }
   | { k: 'opening' }
@@ -118,11 +118,10 @@ export function SupplierPage({ supplier_id, name, today, list, reach, onBack, on
             onOpen={(l) => go({ k: 'line', line_id: l.line_id })}
             onBill={data.supplier.active ? () => go({ k: 'bill' }) : null}
             onReduce={() => go({ k: 'reduce', bill_id: null })}
-            onPaid={() => go({ k: 'pay', back: false, picks: [] })}
+            onPaid={(starts) => go({ k: 'pay', back: false, picks: [], starts })}
             onAgreed={(text) => {
               settled();
               setSaid({ text, on: data, waits: false });
-              setStock(false);
               onGone();
             }}
             onStale={() => void again()}
@@ -131,7 +130,7 @@ export function SupplierPage({ supplier_id, name, today, list, reach, onBack, on
         () => (setSaid(null), settled()),
       );
     case 'pay':
-      return inner(t(view.back ? 'kh.back.title' : 'kh.pay'), <PayCard data={data} back={view.back} picks={view.picks} {...on} onCancel={toPage} onDone={done} onStale={() => void again()} />);
+      return inner(t(view.back ? 'kh.back.title' : view.starts === undefined ? 'kh.pay' : 'kh.agree.owner_bank'), <PayCard data={data} back={view.back} picks={view.picks} {...on} {...(view.starts === undefined ? {} : { starts: view.starts })} onCancel={toPage} onDone={done} onStale={() => void again()} />);
     case 'bill':
       return inner(t('kh.add_bill'), <AddBillForm list={list} supplier_id={supplier_id} today={data.today} {...on} onCancel={toPage} onDone={done} />);
     case 'reduce':
@@ -340,7 +339,7 @@ function Waiting({ data, onDone }: { data: SupplierStatementResponse; onDone: (s
   );
 }
 
-function PayCard({ data, back, picks, on, onCancel, onDone, onStale }: { data: SupplierStatementResponse; /** "Settle up": of that day, and not from the counter */ on?: string; back: boolean; picks: readonly string[]; onCancel: () => void; onDone: (said: string, waits?: boolean) => void; onStale: () => void }) {
+function PayCard({ data, back, picks, on, starts, onCancel, onDone, onStale }: { data: SupplierStatementResponse; /** "Settle up": of that day, and not from the counter */ on?: string; starts?: number; back: boolean; picks: readonly string[]; onCancel: () => void; onDone: (said: string, waits?: boolean) => void; onStale: () => void }) {
   const { permissions } = useShell();
   const send = useSend();
   const counter = permissions.allowed('record-petty-cash') || permissions.requiresApproval('record-petty-cash');
@@ -354,6 +353,7 @@ function PayCard({ data, back, picks, on, onCancel, onDone, onStale }: { data: S
     back,
     picks,
     ...(on === undefined ? {} : { paid_on: on }),
+    ...(starts === undefined ? {} : { starts }),
     onDone,
     onStale,
   });

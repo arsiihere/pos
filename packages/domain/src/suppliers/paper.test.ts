@@ -51,6 +51,50 @@ describe('[14 P-42] the statement in words', () => {
     expect(texts('ur')).toHaveLength(en.length);
   });
 
+  it('[P-40, P-42, 08e P7B-06] the Urdu paper says "advance" in Urdu beside every row, as in the last line', () => {
+    const paper = { ...S, rows: S.rows.map((r) => ({ ...r, balance_minor: -8_500 })), after_minor: -8_500 };
+    const texts = (lang: 'en' | 'ur') => statementDoc(paper, f(lang), 48, (t) => t).blocks.flatMap((b) => ('text' in b ? [b.text] : []));
+    expect(texts('ur').join('\n')).not.toMatch(/advance/i);
+    expect(texts('ur').filter((x) => x.includes('Rs 8,500 ایڈوانس'))).toHaveLength(paper.rows.length + 1);
+    expect(texts('en').filter((x) => x.endsWith('Rs 8,500 advance'))).toHaveLength(paper.rows.length + 1);
+    expect(texts('ur')).toHaveLength(texts('en').length);
+  });
+
+  it('[P-42, 08e P7B-07] on the English paper a name, words or goods typed in Urdu are drawn, not left out', () => {
+    const latin = (t: string): string => t.replace(/[^\x20-\x7e]/g, '');
+    const doc = (over: Partial<StatementTextInput>) => statementDoc({ ...S, ...over }, f('en'), 48, latin);
+    const texts = (d: ReturnType<typeof doc>) => d.blocks.flatMap((b) => ('text' in b ? [b.text] : []));
+    const named = doc({ supplier_name: 'عمران مرغی والا' });
+    expect(texts(named)[0]).toBe('عمران مرغی والا');
+    expect(named.picture).toBeDefined();
+    const bill = doc({ rows: [row('bill', '2026-12-21', 100, 9_600, { what: 'شاپر بڑے' }), row('delivery', '2026-12-22', 50, 9_650, { amount_minor: 50, items: [{ name: 'Rice' }, { name: 'پیاز' }] })] });
+    expect(bill.picture).toBeDefined();
+    expect(texts(bill).slice(3, 9)).toEqual(['21 Dec', 'شاپر بڑے', expect.stringContaining('+100'), '22 Dec Delivery:', 'Rice, پیاز', expect.stringContaining('+50')]);
+    expect(texts(bill).slice(3).join('')).toContain('Balance, 28 Dec');
+    expect(doc({}).picture).toBeUndefined();
+  });
+
+  it('[T-17; P-39, D-11] the agreed line names the amount that was agreed: owed, an advance, 0 and undone; the text ends with it', () => {
+    const agreed = (amount_minor: number, over: Partial<StatementTextRow> = {}) => row('agreed', '2026-12-28', 0, 12_700, { amount_minor, ...over });
+    const gone = (amount_minor: number) => agreed(amount_minor, { kind: 'undone', undoes: { kind: 'agreed' } });
+    const text = (lang: 'en' | 'ur', r: StatementTextRow) => statementText({ ...S, rows: [r] }, f(lang)).split('\n')[3];
+    expect(text('en', agreed(12_200))).toBe('28 Dec Agreed up to 28 Dec: Rs 12,200');
+    expect(text('en', agreed(-5_000))).toBe('28 Dec Agreed up to 28 Dec: Rs 5,000 advance');
+    expect(text('en', agreed(0))).toBe('28 Dec Agreed up to 28 Dec: Rs 0');
+    expect(text('en', gone(12_200))).toBe('28 Dec No longer agreed: up to 28 Dec, Rs 12,200');
+    expect(text('ur', agreed(12_200))).toBe('28 دسمبر 28 دسمبر تک حساب برابر: \u2066Rs 12,200\u2069');
+    expect(text('ur', agreed(-5_000))).toBe('28 دسمبر 28 دسمبر تک حساب برابر: \u2066Rs 5,000\u2069 ایڈوانس');
+    expect(text('ur', gone(12_200))).toBe('28 دسمبر 28 دسمبر تک کا حساب برابر، واپس لیا: \u2066Rs 12,200\u2069');
+    const paper = (lang: 'en' | 'ur', r: StatementTextRow) => statementDoc({ ...S, rows: [r] }, f(lang), 48, (t) => t).blocks.flatMap((b) => ('text' in b ? [b.text] : [])).slice(3, 5);
+    expect(paper('en', agreed(12_200))).toEqual(['28 Dec Agreed up to 28 Dec: Rs 12,200', expect.stringMatching(/^ {2}0 +Rs 12,700$/)]);
+    // on 58 mm the amount stands on its own line, never "Rs" on one and the figure on the next
+    const narrow = (r: StatementTextRow) => statementDoc({ ...S, rows: [r] }, f('en'), 32, (t) => t).blocks.flatMap((b) => ('text' in b ? [b.text] : [])).slice(3, 5);
+    expect(narrow(agreed(12_200))).toEqual(['28 Dec Agreed up to 28 Dec:', 'Rs 12,200']);
+    expect(narrow(gone(-5_000))).toEqual(['28 Dec No longer agreed: up to 28 Dec,', 'Rs 5,000 advance']);
+    expect(narrow(agreed(0))[0]).toBe('28 Dec Agreed up to 28 Dec: Rs 0');
+    expect(paper('ur', agreed(-5_000))[0]).toBe('28 دسمبر 28 دسمبر تک حساب برابر: Rs 5,000 ایڈوانس');
+  });
+
   it('[P7-22] a day of long ago stands with its year, on the line, in the period and on paper; one of last month never does', () => {
     const old = { ...S, today: '2027-01-05', from: '2006-12-01', to: '2027-01-05', rows: [{ ...S.rows[0]!, date: '2006-12-30' }, { ...S.rows[0]!, date: '2026-12-30' }] };
     const text = statementText(old, f('en')).split('\n');

@@ -757,6 +757,108 @@ describe('"Settle up" (P-35 – P-38, picture 47)', () => {
     expect($('[data-form="settle"]')).not.toBeNull();
   });
 
+  it('[08e P7B-01] back from a form that made both the same, a second tap on Save agrees nothing; the stock is still asked about after the days are agreed', async () => {
+    await settle({ after_minor: 2_500_000, bills: [bill('B1', '2026-12-16', 14_000)] });
+    await says('24500');
+    await tap('Reduce the bill');
+    await click($('[name="reason"][value="sent_back"]'));
+    type('amount', '500');
+    type('note', 'one was sour');
+    await flush(4);
+    hub.pages['KT'] = { ...hub.pages['KT']!, after_minor: 2_450_000 };
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'], now: new Date(2026, 11, 28, 14, 5) });
+    await tap('Save');
+    expect(last().name).toBe('ReduceSupplierBill');
+    expect(say()).toContain('Both say Rs 24,500.');
+    const n = hub.sent.length;
+    expect(button('Agreed up to 27 Dec').disabled).toBe(true);
+    await tap('Agreed up to 27 Dec');
+    expect(hub.sent.length).toBe(n);
+    await act(async () => void vi.advanceTimersByTime(1_500));
+    await tap('Agreed up to 27 Dec');
+    expect(last().name).toBe('AgreeSupplierBalance');
+    expect($('[data-form="settle"]')).toBeNull();
+    expect(say()).toContain('The stock has not changed');
+  });
+
+  it('[P-28, 08e P7B-03] the answer is lost and the fresh page brings the agreed line: the button stays, sends the same entry again and says it is agreed', async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'], now: new Date(2026, 11, 28, 14, 5) });
+    await settle({ after_minor: 2_500_000 }, { answers: { AgreeSupplierBalance: [lost] } });
+    await says('25000');
+    await tap('Agreed up to 27 Dec');
+    const first = last();
+    hub.pages['KT'] = { ...hub.pages['KT']!, agreed: { up_to: '2026-12-27', added: 0, added_minor: 0, added_from: null } };
+    const n = hub.asked.length;
+    await act(async () => void vi.advanceTimersByTime(20_000));
+    await flush(6);
+    expect(hub.asked.length).toBeGreaterThan(n);
+    expect(say()).not.toContain('already');
+    expect(say('[data-ours]')).toContain('Rs 25,000');
+    await tap('Try again');
+    expect(last()).toEqual(first);
+    expect($('[data-form="settle"]')).toBeNull();
+    expect(say()).toContain('Agreed up to 27 Dec.');
+  });
+
+  it('[08e P7B-04] they say less: "Owner or bank paid" starts with the difference, not with the whole debt; they say more: with nothing', async () => {
+    await settle({ after_minor: 1_250_000 });
+    await says('7500');
+    await tap('Owner or bank paid');
+    expect(m.container.querySelector('h1, h2')?.textContent ?? say()).toContain('Owner or bank paid');
+    expect(amount()).toBe('5,000');
+    await tap('Cancel');
+    await says('15000');
+    await tap('Owner or bank paid');
+    expect(amount()).toBe('');
+  });
+
+  it('[08e P7B-04] a bill without an amount up to that day is said beside our balance', async () => {
+    const late = { ...bill('B9', '2026-12-28', 0), amount_minor: null, open_minor: 0, state: 'to_follow' as const };
+    await settle({ after_minor: 1_250_000, bills: [{ ...late, bill_id: 'B8', date: '2026-12-20' }, late] });
+    expect(say('[data-form="settle"]')).toContain('+ 1 bill without an amount');
+  });
+
+  it('[08e P7B-04] agreed up to today: it says so, and no later day is asked for', async () => {
+    await settle({ agreed: { up_to: TODAY, added: 0, added_minor: 0, added_from: null } });
+    expect(say('[data-form="settle"]')).toContain('Agreed up to today already.');
+    expect(say('[data-form="settle"]')).not.toContain('Pick a later day');
+  });
+
+  it('[08e P7B-04] the agreed line opened, and its undo, say what was agreed, not Rs 0', async () => {
+    const agreed = line('a1', '2026-12-20', 'agreed', 0, { amount_minor: 1_220_000, can_undo: 'page' });
+    await open({ pages: { KT: page([agreed]) } });
+    await click($('[data-supplier="KT"]'));
+    await click($('[data-line="a1"] button'));
+    expect(say('[data-line-detail]')).toContain('Rs 12,200');
+    expect(say('[data-line-detail]')).not.toMatch(/Rs 0(?!\d)/);
+    await tap('Undo this entry');
+    expect(say('[data-form="undo"]')).toContain('Rs 12,200');
+    expect(say('[data-form="undo"]')).not.toMatch(/Rs 0(?!\d)/);
+  });
+
+  it('[P-39, D-11] the row says what was agreed, not the balance of now; the undo form says it once', async () => {
+    const at = line('g1', '2026-12-28', 'agreed', 0, { amount_minor: 1_220_000, can_undo: 'page' });
+    const rows = page([line('b1', '2026-12-20', 'bill', 12_700, { what: 'Gas' }), at, line('g2', '2026-12-28', 'agreed', 0, { amount_minor: -500_000, undone: true }), line('g3', '2026-12-28', 'undone', 0, { amount_minor: -500_000, undoes: { kind: 'agreed', entry_id: 'g2' } })]).rows;
+    await openPage({ rows });
+    const row = (id: string) => say(`[data-line="${id}"] button`);
+    expect([row('g1'), row('g2'), row('g3')]).toEqual(['Agreed up to 28 Dec: Rs 12,200', 'Agreed up to 28 Dec: Rs 5,000 advance', 'No longer agreed: up to 28 Dec, Rs 5,000 advance']);
+    await click($('[data-line="g1"] button'));
+    await tap('Undo this entry');
+    expect(say('[data-form="undo"] p')).toBe('Agreed up to 28 Dec: Rs 12,200');
+    m.unmount();
+    m = mount();
+    window.location.hash = '#/suppliers';
+    setLanguage('ur');
+    await openPage({ rows });
+    expect(row('g1')).toBe('28 دسمبر تک حساب برابر: Rs 12,200');
+  });
+
+  it('[08e P7B-04] Urdu, picture 47: it WAS agreed, when something came after it', async () => {
+    setLanguage('ur');
+    await openPage({ agreed: { up_to: '2026-12-20', added: 1, added_minor: 220_000, added_from: '2026-12-18' } });
+    expect(say('[data-agreed]')).toContain('تک حساب برابر تھا۔ اس کے بعد');
+  });
+
   it('an agreed day is not picked again; the lines start after it, or with what came behind it', async () => {
     const agreed = { up_to: '2026-12-20', added: 1, added_minor: 220_000, added_from: '2026-12-18' };
     await settle({ agreed, after_minor: 4_200_000 });

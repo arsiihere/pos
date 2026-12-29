@@ -424,6 +424,14 @@ describe('rights, names, reads', () => {
     expect(paper()).not.toContain('OURNOTE');
     expect(await good(print('ur'))).toMatchObject({ printed: true });
     expect(paper()).toContain('باقی');
+    // 08e P7B-07: words typed in Urdu stand on the English paper too; the 58 mm paper, which takes no picture, says that some are in Urdu
+    await good(bill('A', 700, { what: 'شاپر بڑے' }));
+    await good(print('en'));
+    expect(paper()).toContain('شاپر بڑے');
+    db().prepare(`UPDATE printers SET paper_width_mm = 58 WHERE printer_id = 'PR_R'`).run();
+    await good(print('en'));
+    expect(paper()).not.toContain('شاپر بڑے');
+    expect(paper()).toContain(' (Urdu)');
   });
 
   it('[T-15] no note, word or reference is in an event or a log table', async () => {
@@ -629,6 +637,8 @@ describe('"Settle up" (P-35 – P-38, 7B)', () => {
     await good(undo(entry_id));
     expect((await statement('A')).agreed).toBeNull();
     expect(balance('A')).toBe(28_100);
+    // P-39, D-11: both lines keep what was agreed, whatever came after
+    expect((await statement('A')).rows.filter((r) => r.kind === 'agreed' || r.undoes?.kind === 'agreed').map((r) => [r.kind, r.amount_minor])).toEqual([['agreed', 25_000], ['undone', 25_000]]);
     expect(await code(undo(entry_id))).toBe('SUPPLIER_ENTRY_UNDONE');
     await good(agree(back(3), 27_200));
   });
