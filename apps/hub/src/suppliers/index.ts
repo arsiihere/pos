@@ -5,6 +5,7 @@ import { AddSupplier, AddSupplierBill, AgreeSupplierBalance, ChangeDeliverySuppl
 import { PaySupplierFromCounter, TakeSupplierMoneyBack } from './commands/counter.js';
 import { registerSupplierQueries } from './queries/suppliers.js';
 import { registerPrintSupplierStatement } from './commands/print-statement.js';
+import { JoinPettyCash, UnjoinPettyCash } from './commands/petty-join.js';
 import { UndoSupplierEntry } from './commands/undo.js';
 
 export function registerSuppliers(app: FastifyInstance): void {
@@ -20,6 +21,8 @@ export function registerSuppliers(app: FastifyInstance): void {
   commands.register(PaySupplierFromCounter);
   commands.register(TakeSupplierMoneyBack);
   commands.register(UndoSupplierEntry);
+  commands.register(JoinPettyCash); // 15 v0.3 §3.5
+  commands.register(UnjoinPettyCash);
   registerPrintSupplierStatement(app);
   registerSupplierQueries(app);
 }

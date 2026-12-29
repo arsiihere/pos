@@ -37,7 +37,7 @@ export const ReduceSupplierBillPayload = z
   .strict();
 export type ReduceSupplierBillPayload = z.infer<typeof ReduceSupplierBillPayload>;
 
-/** P-17: `settle` when the delivery had no supplier, and only then */
+/** P-17: `settle` when the delivery had no supplier; ⚠️ 15 v0.3 O-34: and `later` with the supplier it has, when it was not paid from petty cash after all */
 export const ChangeDeliverySupplierPayload = z
   .object({ receipt_event_id: SupplierEntryId, supplier_id: SupplierId, note: Note, settle: z.enum(['later', 'petty_cash']).optional(), confirm_same: z.boolean().optional() })
   .strict();
@@ -145,7 +145,7 @@ export const SupplierBillWire = z.object({
   bill_id: z.string().nullable(), // null = "Money back" that is owed again (P-11)
   kind: z.enum(['delivery', 'bill', 'opening', 'money_back']),
   date: z.string(),
-  /** what it amounts to after its reductions; null = to follow */
+  /** what it amounts to after its reductions and what was joined to petty cash; null = to follow */
   amount_minor: z.number().int().nullable(),
   open_minor: z.number().int(),
   state: z.enum(['to_follow', 'open', 'part_paid', 'paid']),
@@ -158,6 +158,9 @@ export const SupplierBillWire = z.object({
   first_amount_minor: z.number().int().nullable(),
   reduced_minor: z.number().int(),
   sent_back_minor: z.number().int(),
+  /** ⚠️ 15 v0.3 O-32: joined to petty cash, and how much more than the bill amounts to (after a correction) */
+  petty_minor: z.number().int(),
+  petty_over_minor: z.number().int(),
   day_has_sheet: z.boolean(),
 });
 export type SupplierBillWire = z.infer<typeof SupplierBillWire>;

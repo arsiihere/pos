@@ -22,6 +22,7 @@ import { supplierList } from '../list.js';
 import { invalid, supplierToday, type BillNow } from '../page.js';
 import { bySupplier, linesOf, type HubSupplierLine } from '../reads.js';
 import { isUndoable, undoFor } from '../undo-rules.js';
+import { pettyJoins } from './petty-joins.js';
 
 const MAX_ROWS = 500;
 
@@ -270,6 +271,8 @@ export function supplierStatement(ctx: ReadCtx, me: string, q: SupplierStatement
         first_amount_minor: row?.first_amount_minor ?? null,
         reduced_minor: row?.reduced_minor ?? 0,
         sent_back_minor: row?.sent_back_minor ?? 0,
+        petty_minor: row?.petty_minor ?? 0,
+        petty_over_minor: row === undefined || row.petty_minor === 0 || row.amount_minor === null ? 0 : Math.max(row.petty_minor + row.reduced_minor - row.amount_minor, 0),
         day_has_sheet: row?.day_has_sheet === 1,
       },
     ];
@@ -304,4 +307,15 @@ export function registerSupplierQueries(app: FastifyInstance): void {
   queries.register(defineQuery({ resource: 'suppliers-owed', ...device, querySchema: Empty, handle: (ctx) => ({ data: suppliersOwed(ctx) }) }));
   queries.register(defineQuery({ resource: 'suppliers-to-pay', ...device, querySchema: Empty, handle: (ctx) => ({ data: suppliersToPay(ctx) }) }));
   queries.register(defineQuery({ resource: 'supplier-statement', ...device, querySchema: SupplierStatementQuery, handle: (ctx, q) => ({ data: supplierStatement(ctx, requireOneOf(ctx, ['manage-suppliers']), q) }) }));
+  queries.register(
+    defineQuery({
+      resource: 'petty-joins', // ⚠️ 15 v0.3 O-35
+      ...device,
+      querySchema: Empty,
+      handle(ctx) {
+        requireOneOf(ctx, ['manage-suppliers']);
+        return { data: pettyJoins(ctx) };
+      },
+    }),
+  );
 }
