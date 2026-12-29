@@ -2808,7 +2808,7 @@ export const en = {
   'pj.entries': 'Petty cash for goods, not joined ({n})',
   'pj.deliveries': 'Deliveries, payment not known ({n})',
   'pj.given': 'given {given}, spent {spent}',
-  'pj.left_of': 'Rs {left} of {all} left',
+  'pj.left_of': '{rs_left} of {all} left',
   'pj.join': 'Join',
   'pj.none': 'Nothing waits here.',
   'pj.choose': 'Choose in the owner app which petty cash is for goods.',

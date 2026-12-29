@@ -140,3 +140,4 @@
 .kh-pick .inv-fld { flex: none; inline-size: 140px; }
 .kh-pick .inv-fld__l { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
 .kh-more summary { min-block-size: 48px; font-weight: 700; line-height: 48px; cursor: pointer; }
+.kh-note .kh-tick > span { min-block-size: 48px; align-items: center; }

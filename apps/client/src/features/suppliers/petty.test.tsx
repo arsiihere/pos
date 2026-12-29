@@ -85,6 +85,8 @@ describe('the two lists (picture 60)', () => {
     await lists();
     expect(say('[data-entry="P1"]')).toContain('دیے Rs 3,000، خرچ Rs 2,600');
     expect(say('[data-entry="P2"]')).toContain('Rs 600 میں سے 100 باقی');
+    // "Rs" and its figure are one run, else Urdu turns them round
+    expect($('[data-entry="P2"]')!.textContent).toContain('\u2066Rs\u00a0600\u2069');
   });
 });
 

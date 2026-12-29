@@ -1805,7 +1805,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'pj.entries': 'پیٹی کیش سے لیا مال، ڈیلیوری سے نہیں جوڑا ({n})',
   'pj.deliveries': 'ڈیلیوریاں جن کے پیسوں کا پتا نہیں ({n})',
   'pj.given': 'دیے {given}، خرچ {spent}',
-  'pj.left_of': 'Rs {all} میں سے {left} باقی',
+  'pj.left_of': '{rs_all} میں سے {left} باقی',
   'pj.join': 'جوڑیں',
   'pj.none': 'یہاں کچھ باقی نہیں۔',
   'pj.choose': 'مالک کی ایپ میں چنیں کہ کون سا پیٹی کیش مال کا ہے۔',

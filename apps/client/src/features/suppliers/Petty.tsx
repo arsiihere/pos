@@ -33,7 +33,7 @@ const goodsOf = (d: Delivery): string => {
 };
 const orderOf = (d: Delivery): string[] => (d.order_no === null ? [] : [pj('order', { n: figureOf(d.order_no) })]);
 const figureOf = (n: number): string => `\u2066${n}\u2069`;
-const leftOf = (left: number, all: number): string => pj('left_of', { left: figure(left), all: figure(all) });
+const leftOf = (left: number, all: number): string => pj('left_of', { rs_left: rs(left), left: figure(left), rs_all: rs(all), all: figure(all) });
 
 export function PettyPage({ onBack, onGone }: { onBack: () => void; /** something was written: the suppliers' list reads again */ onGone: () => void }) {
   const reads = useSupplierReads();
