@@ -847,6 +847,9 @@ export const en = {
   'po.loading': 'Loading…',
   'po.somebody': 'somebody',
   // ⚠️ 15 v0.3 §8 (S-8 to S-10), pictures 56 - 59
+  'po.recv.weigh': 'Weigh it and write what came.',
+  'po.recv.empty': '{name}: write what came, or tap “Did not come”.',
+  'po.recv.not_ordered': 'An item that was not ordered',
   'po.recv.pick': 'Orders of this supplier',
   'po.recv.earlier': 'Closed in the last 7 days',
   'po.recv.none': 'Without an order',
@@ -2425,6 +2428,11 @@ export const en = {
   'branches.count_close.warn_help': 'Close the day says how many items are not counted.',
   'branches.count_close.off_help': 'No reminder.',
   // 15 v0.3 O-10 (picture 55)
+  'branches.receiving': 'Receiving goods of an order',
+  'branches.receiving.write': 'They weigh it and write it themselves',
+  'branches.receiving.write_help': 'What was ordered shows only after they have written.',
+  'branches.receiving.filled': 'The ordered weight is filled in',
+  'branches.receiving.filled_help': 'They change only what is different.',
   'branches.order_approval': 'Big orders wait for approval',
   'branches.order_approval.off': 'Off',
   'branches.order_approval.above': 'Above an amount',

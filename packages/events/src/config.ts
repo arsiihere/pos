@@ -372,6 +372,8 @@ const BranchConfigSnapshotSchemaV4Base = BranchConfigSnapshotSchemaV3Shape.exten
     inventory_count_at_close: z.string().optional(),
     // ⚠️ Changed by 15 v0.3 (01a row C-1, O-10): an order above this waits for approval; absent = off. The engine ignores it.
     order_approval_over_minor: int.min(1).optional(),
+    // ⚠️ Changed by 15 v0.3 (01a row C-1, O-18a): Receive fills the ordered weight in; absent = the receiver writes it.
+    receive_prefilled: z.boolean().optional(),
   }),
 });
 

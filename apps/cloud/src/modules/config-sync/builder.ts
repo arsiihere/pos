@@ -654,15 +654,16 @@ async function selectEngineSettings(scoped: TenantScopedRepository, branchId: st
             inventory_variance_pct_bp, inventory_variance_value_minor::int AS inventory_variance_value_minor,
             dish_late_pct, pass_vibrate, pass_sound, -- 03b v1.0.46 KR3-18 / KR3-20 (01a A-4)
             inventory_count_at_close, -- 08 v1.4.7 E4-1 (01a A-5)
-            order_approval_over_minor -- 15 v0.3 O-10 (01a C-1)
+            order_approval_over_minor, receive_prefilled -- 15 v0.3 O-10, O-18a (01a C-1)
        FROM branch_engine_settings
       WHERE tenant_id = $1 AND branch_id = ANY($2) AND branch_id = $3`,
     [branchId],
   );
   const row = rows[0];
   if (row === undefined) throw new Error(`no engine settings row for branch ${branchId}`);
-  const { order_approval_over_minor, ...settings } = row;
-  return order_approval_over_minor === null ? settings : { ...settings, order_approval_over_minor }; // O-10: absent = off
+  const { order_approval_over_minor, receive_prefilled, ...settings } = row;
+  // O-10: absent = off; O-18a: absent = the receiver writes the weight
+  return { ...settings, ...(order_approval_over_minor !== null && { order_approval_over_minor }), ...(receive_prefilled === true && { receive_prefilled }) };
 }
 
 interface ZoneRow {

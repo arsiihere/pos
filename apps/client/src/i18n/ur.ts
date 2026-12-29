@@ -1150,6 +1150,9 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'po.loading': 'لوڈ ہو رہا ہے…',
   'po.somebody': 'کسی',
   // ⚠️ 15 v0.3 §8 (S-8 to S-10), pictures 56 - 59
+  'po.recv.weigh': 'تول کر لکھیں کتنا آیا۔',
+  'po.recv.empty': '{name}: لکھیں کتنا آیا، یا "نہیں آیا" دبائیں۔',
+  'po.recv.not_ordered': 'جو آرڈر میں نہیں تھا',
   'po.recv.pick': 'اس سپلائر کے آرڈر',
   'po.recv.earlier': 'پچھلے 7 دن میں بند ہوئے',
   'po.recv.none': 'آرڈر کے بغیر',
@@ -1361,6 +1364,11 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'branches.count_close.warn_help': 'دن بند کرنے کی اسکرین بتاتی ہے کہ کتنی چیزیں نہیں گنی گئیں۔',
   'branches.count_close.off_help': 'کوئی یاد دہانی نہیں۔',
   // 15 v0.3 O-10 (picture 55)
+  'branches.receiving': 'آرڈر کا مال وصول کرنا',
+  'branches.receiving.write': 'وہ خود تول کر لکھیں',
+  'branches.receiving.write_help': 'کتنا منگوایا تھا، یہ لکھنے کے بعد ہی نظر آتا ہے۔',
+  'branches.receiving.filled': 'منگوایا ہوا وزن پہلے سے لکھا ہو',
+  'branches.receiving.filled_help': 'صرف جو الگ ہے وہ بدلتے ہیں۔',
   'branches.order_approval': 'بڑے آرڈر منظوری کا انتظار کریں',
   'branches.order_approval.off': 'بند',
   'branches.order_approval.above': 'ایک رقم سے اوپر',

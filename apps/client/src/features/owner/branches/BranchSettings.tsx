@@ -126,6 +126,7 @@ function SettingsForm({
   const [alertPct, setAlertPct] = useState(formatRupees(stored.receipt_price_alert_bp || PRICE_ALERT_DEFAULT_BP));
   const [approval, setApproval] = useState<'off' | 'above'>(stored.order_approval_over_minor === null ? 'off' : 'above'); // 15 v0.3 O-10
   const [approvalOver, setApprovalOver] = useState(stored.order_approval_over_minor === null ? '' : formatRupees(stored.order_approval_over_minor));
+  const [prefilled, setPrefilled] = useState(stored.receive_prefilled); // 15 v0.3 O-18a
   const [errors, setErrors] = useState<{ stale?: string; gap?: string; pct?: string; value?: string; alert?: string; approval?: string }>({});
   const [banner, setBanner] = useState<{ tone: 'ok' | 'danger'; text: string } | null>(null);
   const [engine, setEngine] = useState<EngineState>(() => engineState(stored));
@@ -157,6 +158,7 @@ function SettingsForm({
   if (alertBp !== stored.receipt_price_alert_bp) patch.receipt_price_alert_bp = alertBp;
   const approvalMinor = approval === 'off' ? null : inRange(approvalOver, ORDER_APPROVAL_MINOR);
   if (approvalMinor !== stored.order_approval_over_minor) patch.order_approval_over_minor = approvalMinor;
+  if (prefilled !== stored.receive_prefilled) patch.receive_prefilled = prefilled;
   const checked = enginePatch(engine, stored);
   Object.assign(patch, checked.patch);
   const checkedChips = chipsPatch(chips, storedChips);
@@ -172,6 +174,7 @@ function SettingsForm({
     inventory_count_at_close: t('branches.count_close'),
     receipt_price_alert_bp: t('dp.title'),
     order_approval_over_minor: t('branches.order_approval'),
+    receive_prefilled: t('branches.receiving'),
   };
   // the kinds travel with the chips and are named once, as "Comp reasons"
   const changed = Object.keys(patch)
@@ -355,6 +358,22 @@ function SettingsForm({
           </label>
         )}
         <p className="pos-field__help">{t(approval === 'off' ? 'branches.order_approval.off_help' : 'branches.order_approval.above_help')}</p>
+      </section>
+      <section className="pos-section pos-settings" data-group="receiving">
+        <div className="pos-section__head">
+          <h2>{t('branches.receiving')}</h2>
+        </div>
+        <div className="dp-pick" role="radiogroup" aria-label={t('branches.receiving')}>
+          {([false, true] as const).map((filled) => (
+            <label key={String(filled)} className={filled === prefilled ? 'is-on' : undefined}>
+              <input type="radio" name="receive_prefilled" value={String(filled)} checked={filled === prefilled} onChange={() => setPrefilled(filled)} />
+              <span>
+                <b>{t(filled ? 'branches.receiving.filled' : 'branches.receiving.write')}</b>
+                <small>{t(filled ? 'branches.receiving.filled_help' : 'branches.receiving.write_help')}</small>
+              </span>
+            </label>
+          ))}
+        </div>
       </section>
       <CompChips chips={chips} onChange={setChips} error={chipsError} />
       {phone && (
