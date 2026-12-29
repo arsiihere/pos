@@ -239,6 +239,29 @@ describe('one item (picture 50)', () => {
   });
 });
 
+const list41 = () => {
+  hub.open = [order(41)];
+  hub.page = { O41: orderPage(order(41)) };
+};
+describe('Urdu [QA P8A-17]', () => {
+  it('units, the unit once between two limits, and the stop are Urdu', async () => {
+    setLanguage('ur');
+    list41();
+    await open();
+    expect(say('[data-item="CH"]')).toContain('24 کلو');
+    expect(say('[data-item="GM"]')).toContain('5 سے 20 کلو');
+    expect(say('[data-look="OIL"]')).toContain('18 لیٹر');
+    await click('[data-item="CH"] .og-it');
+    expect(say('[data-from="KT"]')).toContain('فی کلو');
+    expect(say('.og-pg')).not.toMatch(/\bk?g\b|\bL\b/);
+    m.unmount();
+    m = mount();
+    await open('orders');
+    expect(say('[data-order="41"]')).toContain('منگل۔ Chicken 12 کلو');
+    expect(say('.og-pg')).not.toMatch(/\bk?g\b|\bL\b/);
+  });
+});
+
 describe('an item that is enough', () => {
   it('[QA P8A-11] "On the way" adds up: an order that comes after the days bought for stands apart, with why', async () => {
     hub.needs = needs({ open_lines: [openLine(39, 'NS', '2026-12-29', { qty: 5_000 }), openLine(40, 'KT', '2026-12-31', { qty: 25_000 })] });
@@ -473,10 +496,11 @@ describe('the orders (picture 52)', () => {
     expect(say('[data-order-page="41"]')).toContain('Sent by Hamza, 4:02 PM, on WhatsApp');
     expect(say('[data-order-page="41"]')).toContain('Changed at 5:10 PM.');
   });
-  it('somebody who only receives sees the orders, closes, but does not change or print', async () => {
+  it('[O-36, QA P8A-18] somebody who only receives sees the orders and no button the hub refuses', async () => {
     list();
     await open('orders', ['receive-stock']);
-    expect(find('It will not come')).toBeDefined();
+    expect(say('[data-order-page="41"]')).toContain('Chicken 12 kg');
+    for (const b of ['It will not come', 'Will not come', 'Change the day', '+ Order goods']) expect(find(b), b).toBeUndefined();
     expect(find('Change the order')).toBeUndefined();
     expect(find('Print and WhatsApp')).toBeUndefined();
   });

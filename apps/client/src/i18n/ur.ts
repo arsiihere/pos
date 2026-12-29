@@ -1010,6 +1010,10 @@ export const ur: Partial<Record<MessageKey, string>> = {
   // ⚠️ Changed by 15 v0.3 §7
   // ⚠️ 15 v0.3 §8 (S-1 to S-6), pictures 48 - 54
   'po.back': 'مال منگوائیں',
+  'po.unit.kg': 'کلو',
+  'po.unit.g': 'گرام',
+  'po.unit.l': 'لیٹر',
+  'po.unit.ml': 'ملی لیٹر',
   'po.orders': 'آرڈر',
   'po.row': 'راستے میں آرڈر: {n}',
   'po.row_late': 'راستے میں آرڈر: {n}، لیٹ: {late}',

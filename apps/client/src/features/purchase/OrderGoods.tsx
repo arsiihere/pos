@@ -10,7 +10,7 @@ import { usePurchaseReads } from './api';
 import { boxText, cameKey, cameLines, cardsOf, EMPTY_ORDER, groupBy, homeless, itemStates, mustFinish, ofToday, platesOf, rateKey, rateOf, totalOf, wrongPlates, type Card, type DraftLine, type ItemState, type OrderDraft } from './model';
 import { CloseDialog, MoveDialog, OrdersPage, type Closing } from './Orders';
 import { LinesTable, PaperBox, SendBox } from './SendBox';
-import { amount, at, boxUnit, countAge, day, joined, longDay, named, num, perUnit, po, rs, someSent, weekday, when } from './words';
+import { amount, at, between, boxUnit, countAge, day, joined, longDay, named, num, perUnit, po, rs, someSent, stop, weekday, when } from './words';
 
 // 15 v0.3 §3.2, §8 S-1 – S-3 (pictures 48 – 51): "Order goods": what is needed, from whom, and the orders to send. What was
 // typed stays on this device, per person, until it is sent; it counts for nothing before that.
@@ -330,7 +330,7 @@ function MainPage({ data, draft, states, supplier, edit, onBack, onOrders, again
           </span>
           <span className="og-it__c is-wide">
             <small>{po('needed')}</small>
-            {s.sum.by === 'limits' ? <span className="kh-sub">{po('between', { min: amount(i.limits!.min, i.stock_unit), max: amount(i.limits!.max, i.stock_unit) })}</span> : s.sum.need === null ? '–' : s.unread ? '?' : amount(Number(s.sum.need + (s.sum.safety ?? 0n)), i.stock_unit)}
+            {s.sum.by === 'limits' ? <span className="kh-sub">{between(i.limits!.min, i.limits!.max, i.stock_unit)}</span> : s.sum.need === null ? '–' : s.unread ? '?' : amount(Number(s.sum.need + (s.sum.safety ?? 0n)), i.stock_unit)}
           </span>
           <span className="og-it__c">
             <small>{po('there')}</small>
@@ -488,12 +488,12 @@ function ItemPage({ s, data, draft, supplier, edit, onNamed, onBack }: Shared & 
             <ul className="og-sum">
               {s.sum.by === 'recipe' && line(po('dish_need'), s.unread ? '?' : `${s.need_about ? `${po('about')} ` : ''}${q(s.sum.need!)}`)}
               {s.sum.by === 'recipe' && line(po('safety', { n: num(i.safety_bp / 100) }), `+ ${q(s.sum.safety!)}`)}
-              {s.sum.by === 'limits' && line(po('keep_between'), po('between', { min: q(i.limits!.min), max: q(i.limits!.max) }))}
+              {s.sum.by === 'limits' && line(po('keep_between'), between(i.limits!.min, i.limits!.max, i.stock_unit))}
               {line(po('there'), s.there === null ? '–' : `${s.sum.by === 'recipe' ? '− ' : ''}${q(s.there)}`, typedThere ? po('written') : s.there === null ? po(`why.${i.why_not ?? 'never'}`, i.last_count === null ? {} : { qty: q(i.last_count.qty), day: day(i.last_count.business_date) }) : facts)}
               {line(po('way'), `${s.sum.by === 'recipe' ? '− ' : ''}${q(wayOf(s))}`, inTime.length === 0 ? null : inTime.map(wayLine).join(' · '))}
             </ul>
             {s.below_zero && <p className="kh-red">{po('below')}</p>}
-            {tooLate.map((l) => <p key={l.order_line_id} className="kh-wrn">{`${wayLine(l)}. ${po('too_late')}`}</p>)}
+            {tooLate.map((l) => <p key={l.order_line_id} className="kh-wrn">{`${wayLine(l)}${stop()} ${po('too_late')}`}</p>)}
             <Waits s={s} today={data.today} />
             {i.not_included.map((n) => (
               <div key={`${n.name}${n.business_date}`} className="kh-note">

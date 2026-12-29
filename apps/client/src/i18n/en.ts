@@ -707,6 +707,10 @@ export const en = {
   // ⚠️ Changed by 15 v0.3 §7
   // ⚠️ 15 v0.3 §8 (S-1 to S-6), pictures 48 - 54
   'po.back': 'Order goods',
+  'po.unit.kg': 'kg',
+  'po.unit.g': 'g',
+  'po.unit.l': 'L',
+  'po.unit.ml': 'ml',
   'po.orders': 'Orders',
   'po.row': 'Orders on the way: {n}',
   'po.row_late': 'Orders on the way: {n}, late: {late}',

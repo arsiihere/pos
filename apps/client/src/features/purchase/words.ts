@@ -17,13 +17,20 @@ const dateOf = (ms: number, offset: number): string => new Date(ms + offset).toI
 /** "4:02 PM"; of another day than today "28 Dec, 4:02 PM" */
 export const when = (ms: number, offset: number, today: string): string => (dateOf(ms, offset) === today ? at(ms, offset) : joined([day(dateOf(ms, offset)), at(ms, offset)]));
 export const num = (n: number): string => ltr(String(n));
-export const amount = (qty: number, unit: Unit): string => named(qtyText(qty, unit, qty === 0 ? 0 : undefined).replace(' ', '\u00a0'));
+/** the unit words of these pages: the ones the supplier reads (O-17) */
+const unitWord = (qty: number, unit: Unit): string => (unit === 'piece' ? t(qty === 1 ? 'inventory.unit.piece_one' : 'inventory.unit.piece') : po(`unit.${unit === 'g' ? (qty >= 1_000 || qty === 0 ? 'kg' : 'g') : qty >= 1_000 || qty === 0 ? 'l' : 'ml'}`));
+const figure = (qty: number, unit: Unit): string => qtyText(qty, unit, qty === 0 ? 0 : undefined).split(' ')[0]!;
+export const amount = (qty: number, unit: Unit): string => named(`${figure(qty, unit)}\u00a0${unitWord(qty, unit)}`);
+/** "5 kg to 20 kg"; in Urdu the unit once: "5 سے 20 کلو" */
+export const between = (min: number, max: number, unit: Unit): string => po('between', { min: language() === 'ur' && unitWord(min, unit) === unitWord(max, unit) ? ltr(figure(min, unit)) : amount(min, unit), max: amount(max, unit) });
+/** the stop at the end of a sentence */
+export const stop = (): string => (language() === 'ur' ? '۔' : '.');
 export const longDay = (date: string): string => named(orderDay(date, language()));
 export const weekday = (date: string): string => orderDay(date, language()).split(' ')[0]!;
 /** "Tuesday" for the week that comes, else with its date: "Friday 8 Jan" */
 export const nearDay = (date: string, today: string): string => (date >= today && date < addDays(today, 7) ? weekday(date) : longDay(date));
 /** what one rate is for */
-export const perUnit = (unit: Unit): string => t(unit === 'g' ? 'inventory.unit.kg' : unit === 'ml' ? 'inventory.unit.l' : 'inventory.unit.piece_one');
+export const perUnit = (unit: Unit): string => (unit === 'piece' ? t('inventory.unit.piece_one') : po(unit === 'g' ? 'unit.kg' : 'unit.l'));
 export const boxUnit = (unit: Unit): string => (unit === 'piece' ? t('inventory.unit.piece') : perUnit(unit));
 export const joined = (parts: readonly string[]): string => parts.join(language() === 'ur' ? '، ' : ', ');
 

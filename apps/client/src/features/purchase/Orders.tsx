@@ -9,7 +9,7 @@ import { Choice, Lock, typedRupees } from '../suppliers/forms';
 import { usePurchaseReads } from './api';
 import { boxText, minorOf, readBox, totalOf, type CardLine } from './model';
 import { LinesTable, PaperBox, SendBox, Unpriced } from './SendBox';
-import { amount, boxUnit, comingDays, joined, linesText, longDay, named, nearDay, num, perUnit, po, rs, when } from './words';
+import { amount, boxUnit, comingDays, joined, linesText, longDay, named, nearDay, num, perUnit, po, rs, stop, when } from './words';
 
 // 15 v0.3 O-10 – O-14 (pictures 52, 53): the orders, one order, its day, what will not come, its change.
 
@@ -90,7 +90,7 @@ const asCard = (o: PurchaseOrderWire): CardLine[] => openLines(o).map((l) => ({ 
 type Tab = 'way' | 'late' | 'done';
 
 export function OrdersPage({ onBack, onOrder }: { onBack: () => void; onOrder: () => void }) {
-  const { phone } = useShell();
+  const { phone, permissions } = useShell();
   const reads = usePurchaseReads();
   const [tab, setTab] = useState<Tab>('way');
   const [picked, setPicked] = useState<string | null>(null);
@@ -141,7 +141,7 @@ export function OrdersPage({ onBack, onOrder }: { onBack: () => void; onOrder: (
       />
     );
   return (
-    <Page key="orders" title={po('orders')} {...(onOne && { backLabel: po('orders') })} onBack={onOne ? () => setPicked(null) : onBack} right={<button type="button" className="kh-new" onClick={onOrder}>+ {po('back')}</button>}>
+    <Page key="orders" title={po('orders')} {...(onOne && { backLabel: po('orders') })} onBack={onOne ? () => setPicked(null) : onBack} right={permissions.allowed('order-stock') ? <button type="button" className="kh-new" onClick={onOrder}>+ {po('back')}</button> : undefined}>
       <div className={`kh og-pg og-orders${picked === null ? '' : ' has-one'}`}>
         <div className="og-tabs" role="tablist">
           {(['way', 'late', 'done'] as const).map((k) => (
@@ -176,7 +176,7 @@ function OrderRow({ o, on, today, onPick }: { o: PurchaseOrderWire; on: boolean;
       </b>
       <b className="og-ord__a">{kept.length === 0 ? null : total === null ? <span className="kh-sub">{po('no_rate')}</span> : rs(total)}</b>
       <span className="kh-sub">
-        {nearDay(o.due_date, today)}. {linesText(kept.length === 0 ? o.lines : kept)}
+        {nearDay(o.due_date, today)}{stop()} {linesText(kept.length === 0 ? o.lines : kept)}
       </span>
       {o.state === 'waiting' ? <span className="kh-wrn">{po('waiting')}</span> : o.late ? <span className="kh-red">{po('late')}</span> : <span>{joined(why.map((r) => po(`r.${r}`)))}</span>}
     </button>
@@ -207,7 +207,6 @@ function Detail({ row, listToday, onPaper, onChange, onDone }: { row: PurchaseOr
   const rest = openLines(o);
   const self: Named = { order_no: o.order_no, supplier: o.supplier_name ?? '' };
   const may = permissions.allowed('order-stock');
-  const mayClose = may || permissions.allowed('receive-stock');
   const saved = () => (setAsk(null), void again(), onDone());
   const approve = data !== null && o.state === 'waiting' && data.may_approve;
   return (
@@ -261,12 +260,12 @@ function Detail({ row, listToday, onPaper, onChange, onDone }: { row: PurchaseOr
         <div className="kh-btns">
           {approve && <button type="button" className="btn" onClick={() => setAsk('decline')}>{po('decline')}</button>}
           {may && rest.length === o.lines.length && <button type="button" className="btn" onClick={onChange}>{po('change_order')}</button>}
-          {mayClose && told && <button type="button" className="btn" onClick={() => setAsk('move')}>{po('change_day')}</button>}
-          {mayClose && <button type="button" className="btn" onClick={() => setAsk({ order_id: o.order_id, line_ids: rest.map((l) => l.order_line_id), seen_seq: o.last_seq, qty: rest.length === 1 ? amount(rest[0]!.qty, rest[0]!.stock_unit) : null, order: self })}>{po('it_will_not')}</button>}
+          {may && told && <button type="button" className="btn" onClick={() => setAsk('move')}>{po('change_day')}</button>}
+          {may && <button type="button" className="btn" onClick={() => setAsk({ order_id: o.order_id, line_ids: rest.map((l) => l.order_line_id), seen_seq: o.last_seq, qty: rest.length === 1 ? amount(rest[0]!.qty, rest[0]!.stock_unit) : null, order: self })}>{po('it_will_not')}</button>}
           {may && told && <button type="button" className="btn" onClick={() => onPaper(null)}>{po('paper')}</button>}
         </div>
       )}
-      {o.state !== 'done' && mayClose && rest.length > 1 && (
+      {o.state !== 'done' && may && rest.length > 1 && (
         <ul className="og-sum">
           {rest.map((l) => (
             <li key={l.order_line_id}>
