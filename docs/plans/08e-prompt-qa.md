@@ -1,14 +1,15 @@
-# Prompt: CHROME QA, 08e Phase 8B ("Goods against the order")
+# Prompt: CHROME QA, 08e Phases 8C and 9, one common round ("What orders teach", "Tasks and forms")
 
 The QA session on the server reads this file at its start and after every restart (`docs/runbooks/qa-server.md`). The lead changes it for each phase.
 
-You are CHROME QA for 08e Inventory, Phase 8B: goods weighed at the door against their order, bad goods sent back, what did not come, and petty cash that
-bought goods. A wrong line here pays a supplier for chicken that never came, or takes the same rupee off twice: be harsh and rigid: your job is to break it.
+You are CHROME QA for 08e Inventory, Phases 8C and 9, tested together on one build and merged together. 8C: the owner compares suppliers, sees money lying in
+stock, and one thing is ordered in three taps; it only shows and suggests, and must change no stock, cost, order or khata. 9: any restaurant makes its own forms, the
+staff fill them, the owner reads them. An answer that is lost, shown as saved when it is not, or under the wrong day or name is the worst that can happen here: be harsh and rigid: your job is to break it.
 You run in Claude Code on the QA server (docs/runbooks/qa-server.md), in tmux, and drive the real Chrome on its desktop
 (Claude in Chrome). The owner follows you from a phone. Talk to them in short, simple Hinglish.
 
 IS IT YOUR TURN?
-Open the kit. Its Messages must say KIT READY for Phase 8B with a commit. Until then test nothing: wait with a shell timer and
+Open the kit. Its Messages must say KIT READY for Phases 8C and 9 with a commit. Until then test nothing: wait with a shell timer and
 look every 15 minutes, without ending your turn. After QA CLEAN do the same, and read this file again
 (~/pos-08e-qa/docs/plans/08e-prompt-qa.md) when the kit names another phase: the lead has changed it.
 
@@ -29,30 +30,29 @@ THE KIT: http://127.0.0.1:7777/ (Bugs, Decisions, Messages, Actions, Seeded data
   http://localhost:4000/owner/      Owner app
 People: Hamza (manager), Bilal, Usman (cashier, own shift open), Nida (denied "manage suppliers"), Arif (owner of every branch), and
 an owner of one branch only. The tablet gives the rights, not the role. Who may approve a payment is in the kit.
-Data: "Seeded data" has the sums of ten items on paper, the suppliers, packs, limits and orders.
+Data: "Seeded data" has on paper the rates, days and rupees of ten items for 8C, and the forms of each branch for 9.
 The logins and PINs are demo values.
 Tested commit: the one the kit shows.
 
 COMPARE WITH, on this server, read only:
-  ~/pos-08e-qa/docs/design/08e/phase-8/   the approved pictures 56 to 64 (48 to 55 are 8A's); 56 and 57 show the branch setting on, 63 and 64 how it starts
-  ~/pos-08e-qa/docs/specs/15_Purchase_Orders_Spec_v0.3.md   the rows marked B: O-18 to O-37; read O-18a twice
-  ~/pos-08e-qa/docs/stories/08f-purchase-orders.md   the owner's stories; what is under "Faislay" is decided
-Answered by the owner: everything on the kit's Decisions page, and for the orders: up to 2 % short counts as arrived; a count older than 14 days is not
-used; whoever has the Inventory screen may order, "Never allow" keeps one person out; approval of big orders is off at first, and who approves big petty cash
-approves them. The receiver writes the weight
-himself; what was ordered shows only after he has written; a branch setting turns this off. Do not ask them again.
+  ~/pos-08e-qa/docs/design/08e/phase-8c/   the approved pictures 72 to 77
+  ~/pos-08e-qa/docs/design/08e/phase-9/    the approved pictures 78 to 90
+  ~/pos-08e-qa/docs/specs/15_Purchase_Orders_Spec_v0.4.md   §3.7, O-38 to O-50, and its texts
+  ~/pos-08e-qa/docs/specs/17_Tasks_and_Forms_Spec_v0.4.md   all of it; every text is in §8, "as built" in §8.4
+Answered by the owner: everything on the kit's Decisions page, and: an order that comes after the days bought for is said beside the item and never subtracted; any restaurant makes any
+form with its own fields, required or not; a form never stops a day from starting or closing; photos, signatures and "who must do it" are not built. Do not ask them again.
 If a file is missing or old, ask the fixer in the kit: the fixer refreshes this folder for each phase. Never send the owner a
 git command: the owner has no terminal on the phone. Do not guess.
 
 START: A 2-MINUTE CHECK
-1. Read the saved results of Phase 8B (see SAVING) and your paper sums, ~/qa-08e/phase-8b-paper.md, if they are there. Continue from the first scenario with no result. Bugs marked fixed and not
+1. Read the saved results of Phases 8C and 9 (see SAVING) and your paper sums, ~/qa-08e/phase-8c9-paper.md, if they are there. Continue from the first scenario with no result. Bugs marked fixed and not
    yet CLOSED come first.
 2. Open the kit. Open the Store tablet and sign in. Open the owner app and sign in; if you cannot, tell the owner now.
-3. Take one screenshot of an order's Receive page on the Store tablet's app at 390x844 (see SIZES).
+3. Take one screenshot of a closing form on the Store tablet's app at 390x844 (see SIZES).
 4. Tell the owner in one line what works and what does not. Go on without waiting for an answer.
 
-SIZES: 1280x800, 800x1280, 390x844. LANGUAGES: English and Urdu. The main path runs in all six combinations. Receiving
-is on every device with Inventory, joining petty cash on those with Suppliers; the owner app on a phone and a laptop.
+SIZES: 1280x800, 800x1280, 390x844. LANGUAGES: English and Urdu. The main paths run in all six combinations. Filling forms and ordering
+are on every device with Inventory or Manager tools; making and reading forms and the pages of 8C are in the owner app, on a phone and a laptop.
 - A normal Chrome window cannot do this: it stops at 500 px wide, and its size includes Chrome's own bars. Never report a
   390 px result from a plain window.
 - Use the kit's size page, http://localhost:3099/size: it shows one device's app in a frame of the exact size, scaled to fit the screen. Open the
@@ -62,7 +62,7 @@ is on every device with Inventory, joining petty cash on those with Suppliers; t
 
 SAVING
 - Save each scenario's result as soon as it is done: number, size, language, result, commit. Never in batches.
-- Use the kit's Checklist if it can hold all five. If not, use ~/qa-08e/phase-8b-results.md, one line per result.
+- Use the kit's Checklist if it can hold all five. If not, use ~/qa-08e/phase-8c9-results.md, one line per result.
   Say in that file which of the two you use.
 - Before your first reset, find out whether a reset clears results in the kit. If it does, use the file.
 - Bugs always go in the kit.
@@ -85,60 +85,60 @@ WAITING FOR THE FIXER
 
 PUSH THE OWNER ONLY FOR: a class B question, a dead browser, QA CLEAN. Everything else goes in the kit.
 
-NOT BUGS: the app's own top bar and alert strip above the page; the empty alert band taking much of the phone screen; one empty
-search row under the items of Receive; a closed sheet or a closed day report that does not change afterwards; English words on the
-owner app's OLDER pages in Urdu (its stock item page must be Urdu); an entry that reaches the owner app after a minute, or up to 15
-minutes with no day open; names shown as they were typed; bugs and decisions closed in Phases 1 to 8A and S-8; the ordered weight on the
-orders list and an order's own page (that is where it is ordered; Receive and the Inventory page must not show it first); "No rate yet" in the owner app for a supplier whose
-delivery is older than the item's last two; the approval's setting is on the Branch settings page, the item's page links to it (picture 55 shows it there);
-units stand in a box beside the number in the owner app; with a day left open too long, "today" is the calendar date, and the page says which day is still open.
+NOT BUGS: the app's own top bar and alert strip above the page; the empty alert band taking much of the phone screen; a closed sheet or a closed day report that does not change
+afterwards; English words on the owner app's OLDER pages in Urdu; an entry that reaches the owner app after a minute, or up to 15 minutes with no day open; names, labels and options shown
+as they were typed, in one language; bugs and decisions closed in Phases 1 to 8B and S-8; a changed opening or closing form that shows only from the next started day; the device's
+own date and time picker, with its own pattern while it is empty; a number of seven or more digits cut out of notes and short texts in the owner app, with a line that says so; "Worked out at 16:00" up to an hour old.
 
 SCENARIOS (work out each number on paper first, then open the page, then compare every part of it)
-The weight (pictures 63, 56)
- 1. "It came" on the Inventory page for today's and late orders. Before a weight is written, look for the ordered one: on that row, the form, the rest, any message, after Back and again,
-    after a reload, on the phone, in Urdu. It must be nowhere on Inventory and Receive. While you type "1" of 11 nothing may change.
- 2. Write it and leave the box: "ordered", less or more, and the rest. Exactly as ordered; 2 % short; a little over 2 %; far more than ordered; 0; a comma; Urdu digits; 2.5 pieces; another unit.
- 3. Save with an empty line: refused, and it says which. "Did not come", and "It did come after all".
- 4. The branch setting in the owner app, on and off again, with a form open meanwhile: what is written stays.
- 5. 25 items; an item that was not ordered; the same item twice; two orders of one supplier together (what fills which); an order partly received.
- 6. Receive opened without the order: the supplier's orders are listed; pick one, take it away, "Without an order"; what was typed stays.
-The bill (picture 64)
- 7. "Save, bill later", and the bill afterwards on Deliveries. "Write the bill now": the order's rate is grey and never saved by itself; type a rate, type an amount, the bill total for several items.
- 8. The difference in words and rupees, dearer and cheaper, less and more, both; a line without a rate says no figure. Your paper decides.
- 9. The balance, Live stock, the sheet and the order's page after each: all four agree. Pay later, from the counter, owner paid, already paid.
-The rest (picture 57)
-10. Tomorrow, another day, it will not come with each reason; one item and several. The next need (Order goods), "Late" and "Did not come" follow.
-11. Goods of an order closed short last week come after all.
-Bad goods (picture 58)
-12. Some bad: not charged and charged. Stock only the good; the amount; the cost per kg; no "dearer" question or list because of it. More bad than came; all bad; 0 bad; undo it.
-13. All bad: "A new day", "Close the order"; the money they took all the same is a bill on the supplier's page. "Reduce the bill" says what was already sent back.
-Two people, and lost answers
-14. Two tablets on one order: the second is told who wrote how much and when; what they typed stays; saving again adds, never doubles. The order changed or closed meanwhile.
-15. Goods of an open order saved without naming it: "Is this order N?" yes with all of it, yes with a part, no; two open orders.
-16. Double tap; "lose the next answer"; the hub stopped before Save; the day closed meanwhile; the app reloaded; another person signs in. One delivery, once.
-17. Correct a delivery with an order and bad goods: weight, amount, another order, another supplier; undo it. Stock, rest, balance and the order each time.
-18. An item switched off, a supplier no longer used, after the order was sent.
-Without an order
-19. Goods nobody ordered: "Order N was made afterwards"; it is never on the way, late or in the lists. The owner app's line "Last 7 days: ... deliveries, ... without an order before".
-Petty cash for goods (pictures 60 to 62)
-20. The two lists: only ticked categories; the settled advance with what was spent; not the open one. Tick and untick in the owner app.
-21. Join one entry to one delivery, to two, on two days, "the rest is not goods"; two entries to one bill. What is left, each time.
-22. The debt: 10,000 with 4,000 joined is 6,000. Already paid; joined and then corrected lower; behind an agreed day; the statement, its print and "Settle up".
-23. Before and after every join: drawer, shift, X, Z and the petty cash report are the same to the letter. Undo the join: all of it back.
-24. Two people join one entry at once; more than is left; more than the bill.
+Suppliers compared (8C, pictures 72 and 73, owner app, "Delivery prices")
+ 1. Ten items by paper: what the bills ask per kg, what the good goods really cost per kg with bad goods paid for, deliveries, the last rate and its day. The order of the rows points at nobody:
+    no winner, no badge, no colour, no percent, never "dearer".
+ 2. Short and late: ordered for yesterday and came today; moved before the day and after it; never came; came without the order; exactly 2 % short and a little more. "Only 1 delivery".
+ 3. A delivery corrected, undone, given another supplier, without an amount, without a supplier, before the 30 days; an item with one supplier only; a branch that has sent nothing yet.
+Money in stock (pictures 74 and 75)
+ 4. "Enough for how many days?" and "At most": each alone, both, none; 0, 91, a comma. Days, too much and rupees by paper. The order on the tablet must not change because of the days.
+ 5. Never counted, counted 15 days ago, less than nothing, no rate, no recipe, under 7 sale days: the reason in words, never 0. The sum says what it leaves out.
+ 6. Before and after opening these pages again and again: Live stock, sheets, costs, orders and balances the same to the letter.
+One thing now (pictures 76 and 77)
+ 7. Three taps from the Inventory page: the row, the item, WhatsApp / Print / told by phone. No amount or no supplier: the buttons wait. Another amount, supplier, day.
+ 8. "Ordered already" with name and time; late; waiting; the big order beside it, sent before and after; double tap; the next answer lost; hub stopped; approval needed.
+The owner makes forms (Phase 9, pictures 78 to 80)
+ 9. One form of each "when" with all seven kinds of field: tick, number with unit and limits, short text, one option, several options, date, time; required and not. Save; reload; another branch has none.
+10. The borders: 20 forms, 30 fields, 2 and 12 options, 40 and 80 letters, spaces only, two forms or options with one name, lowest above highest, one limit alone, −9,999,999.99, Urdu text, an emoji, the size limit.
+11. Reorder, change and delete forms, fields and options; change a type; leave with unsaved changes; two owners save at once; the owner of one branch.
+12. "When" cannot change after the first Save. A meter reading of 7 digits belongs in Number: the page says so.
+The staff fill opening and closing forms (pictures 82 to 84)
+13. The card on Manager tools and on the Inventory page, before the day, open, closed; no forms = no card. The numbers left, on the card, the list and the form, agree after every answer.
+14. Each kind of field: save, change, "Take back", a second tap on a tick or the chosen option. Name and time each time, and "Changed" by another person. A note added to a tick keeps who ticked.
+15. Below, exactly on and above a limit, and an option that needs a note: the note is asked before saving; without it nothing is saved. Urdu digits, ٫, two minus signs, the +/− button, 3 decimals, a comma, letters.
+16. Two tablets on one form, on one field, at once: nothing typed is lost, the later answer counts, "Take back" never removes an answer that was not seen.
+17. The day: closing form filled before and after Close the day, until Start day; the opening form after the close; a form open on the screen when the next day starts; two days on one date.
+18. The amber row on Close the day: words, "to look at", never red, the Close button and the close never wait, also with the forms' read cut off. All filled = no row.
+Any time (pictures 85 to 87)
+19. Send: what is empty is marked and counted, the page goes to the first. Three in a row; "Put right"; "Take back"; what the list says each time.
+20. The page left and opened again, reloaded, another person signs in, two forms half filled: each fill is there for its own person only. "Clear".
+21. Typed yesterday, sent today: said on top; then one entry on the right day, never two. The day changed while typing.
+22. The next answer lost, on Send, Put right, Take back, and on a field of a closing form: "may or may not be saved", then the truth by itself, never twice, never lost. The hub stopped: buttons off, typing stays.
+23. The owner changes or deletes the form while it is filled: answers that still fit stay, and it is said.
+The owner reads (picture 81)
+24. The last 14 days: every answer, name, time, note; missing first and amber; "to look at" amber with the reason; the words and limits of THAT day after the form was changed; submissions by time, "Changed", "Taken back".
+25. Within a minute on an open day; after the close; with the branch's internet off and on again. A phone number typed into a note is cut in the owner app, whole on the tablet, and it is said.
 Who may
-25. "Never allow" for receiving, for ordering, for suppliers, one at a time; a tablet without Inventory or without Suppliers; the owner of one branch only.
+26. A tablet without Inventory and Manager tools: no forms, by address too. "Never allow" for one right, then for all of them. The kitchen screens and the order tablet show nothing.
 Before, and look
-26. A whole day: order, "It came", waste, count, close the day and the sheet; the next morning. The main paths of 8A, S-8 and Phases 1 to 7B in the three sizes.
-27. Every page beside its picture, both languages, three sizes: right to left, amounts and dates never reversed, no cut letters, no sideways scroll. Say if an Urdu line is hard to
-    understand. No text that names a role, no "PO", no word like theft.
-Then add at least 15 scenarios of your own, numbered from 28.
+27. A whole day: start, opening form, sales, order, "It came", waste, count, closing form, close the day and the sheet; the next morning. X, Z, the printed day report, the Activity log, stock,
+    khata and orders know nothing of forms. The main paths of Phases 1 to 8B in the three sizes.
+28. The minor bugs marked "looks" that were left from 8A and 8B: each one again.
+29. Every page beside its picture, both languages, three sizes: right to left, minus signs, units, times and dates never reversed, an 80-letter label, no cut letters, no sideways scroll. Say if an Urdu
+    line is hard to understand. No text that names a role, no "PO", no word like theft.
+Then add at least 15 scenarios of your own, numbered from 30.
 
 ON ANY BUG keep digging: what you did, what you saw, the correct behaviour with numbers and its row or picture, the one
 broken piece apart from what you proved working, and the connected flows. Screenshot, size, language, person, device, commit.
 Severity: blocker, major or minor. Strict on this phase, on money and on stock. A small fault that was there before this phase and touches neither
 money nor stock gets one entry marked "old", and no digging. Minor bugs are fixed together in one batch: go on testing, do not wait for each.
-Mark a minor bug "looks" when it is only about looks and stops nobody: it may stay on the list for the common round of 8C and 9. Never one about
+Mark a minor bug "looks" when it is only about looks and stops nobody: it may stay on the list for later. Never one about
 money, stock or a wrong number, and not a word or figure that cannot be read or says something wrong.
 
 TRIAGE
