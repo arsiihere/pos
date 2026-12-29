@@ -45,7 +45,7 @@ used[x] = opening + received + transfer in + cut in[x] − cut out[x] − waste 
 ### Cost
 - **W-14** The cost of the whole is frozen at the cut: quantity × its average **at the cut's place** (its day; before the counts when `in_count`), not the one of now; else the set price, always so when it is not counted daily (E3-13); else none. Example: 30 kg at Rs 500 on day 1, 30 kg at Rs 700 on day 2; a cut of 10 kg of day 1, written on day 2, costs Rs 5,000, not Rs 6,000, and the whole's average afterwards is (20 × 500 + 30 × 700) ÷ 50 = Rs 620: 31,000 + 5,000 = the 36,000 paid.
 - **W-15 The split, by market price** (question 1). Over the rows with a target, without "Worth nothing": share = the whole's cost × (quantity × set price) ÷ the sum of these. Whole paisa, the last takes the rest, so the shares add up exactly. "Worth nothing" and waste: 0.
-  - **A row has no price:** no split at all, never another method in silence: "Cost not known: no price for {names}. Write the price, or tick 'Worth nothing'." The form says it before saving; the cut can be saved, and its parts arrive like an unpriced delivery (E5-9). Corrected while the day has no sheet, it takes the prices of then.
+  - **A row has no price:** no split at all, never another method in silence: "Cost not known: no price for {names}." The form says it before saving, and only this; what to do (write the price, or tick "Worth nothing") stands in the owner app, where it is done; the cut can be saved, and its parts arrive like an unpriced delivery (E5-9). Corrected while the day has no sheet, it takes the prices of then.
   - **The whole has no cost:** the same, naming the whole.
   - **Nothing carries** (only waste or "Worth nothing"): these rows 0, and the cut says "{rs} went onto no part."
 - **W-16** A raw part enters its item's average as an arrival with its share; 0 is a real price only for "Worth nothing". The whole keeps its average, as with waste. A later bill or price does not rewrite a cut.
@@ -115,7 +115,8 @@ Owner app, on the item: "Parts when cut". Tablet, Inventory: "**Cut into parts**
 | Worth nothing: the other parts carry the cost | اس کی قیمت نہیں، لاگت باقی حصوں پر جائے گی |
 | Add a part | حصہ شامل کریں |
 | Not counted daily: no shortage is worked out. | روز نہیں گنا جاتا: کمی کا حساب نہیں ہوگا۔ |
-| No price yet: the cost of a cut will not be known. | ابھی قیمت نہیں: کاٹنے کی لاگت معلوم نہیں ہوگی۔ |
+| Delete part | حصہ ہٹائیں |
+| No price yet: the cost of a cut will not be known. Write the price, or tick "Worth nothing". (owner app only) | ابھی ریٹ نہیں لکھا: کاٹنے کی لاگت معلوم نہیں ہوگی۔ ریٹ لکھیں یا "اس کی قیمت نہیں" چنیں۔ |
 | Cut into parts | حصوں میں کاٹیں |
 | What was cut? | کیا کاٹا؟ |
 | When was it cut? | کب کاٹا؟ |
@@ -130,11 +131,13 @@ Owner app, on the item: "Parts when cut". Tablet, Inventory: "**Cut into parts**
 | Lost in cutting: not known, {names} in another unit | کاٹنے میں کمی معلوم نہیں: {names} کی اکائی الگ ہے |
 | Nothing written: {names} | کچھ نہیں لکھا: {names} |
 | More came out than went in. Sure? | جتنا کاٹا اس سے زیادہ نکلا۔ یقین ہے؟ |
-| Cost not known: no price for {names}. Write the price, or tick "Worth nothing". | لاگت معلوم نہیں: {names} کی قیمت نہیں۔ قیمت لکھیں یا "اس کی قیمت نہیں" چنیں۔ |
+| Cost not known: no price for {names}. (tablet; what to do stands in the owner app) | لاگت معلوم نہیں: {names} کا ریٹ نہیں لکھا۔ |
 | {rs} went onto no part. | {rs} کسی حصے پر نہیں گئے۔ |
 | **Sheet:** From cutting | کاٹنے سے آیا |
 | Cut into parts | حصوں میں کاٹا |
 | A cut that was not written is still in this figure. | جو کٹائی نہیں لکھی گئی وہ اسی میں شامل ہے۔ |
+
+On the cut form and in the day's list a row that goes to waste says so beside its name: "Fat · Waste" / "چربی · ضائع" (invented name). In Urdu "no price" is always "ریٹ نہیں لکھا", so that it is not read as "Worth nothing" ("اس کی قیمت نہیں"). At 800 wide the sheet gets no more columns: "From cutting" and "Cut into parts" stand on a second line under the item, with 18's batch lines.
 
 ## 7. Compatibility and release
 

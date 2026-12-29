@@ -147,6 +147,7 @@ A button "**Made in the kitchen**" beside Receive, Transfer and Waste. Top to bo
 | Something else went in? | کچھ کم، زیادہ یا اور ڈالا؟ |
 | Only what went into the mix. What was thrown away goes under Waste. | صرف وہ لکھیں جو اس میں ڈالا۔ جو پھینکا وہ "ضائع" میں لکھیں۔ |
 | Add an item | چیز شامل کریں |
+| Take out {name} (spoken label of the ✕ on a line) | {name} نکالیں |
 | Weight after making | تیار ہونے کے بعد وزن |
 | Pieces after making | تیار ہونے کے بعد تعداد |
 | Not finished tonight? Weigh it as it is. | آج رات تیار نہیں ہوا؟ جیسا ہے ویسا وزن کریں۔ |
@@ -178,12 +179,23 @@ A button "**Made in the kitchen**" beside Receive, Transfer and Waste. Top to bo
 | Change of weight when weighed again: {qty}, {rs} | دوبارہ وزن پر فرق: {qty}، {rs} |
 | Still missing: {qty}, {rs} | اب بھی کم نکلا: {qty}، {rs} |
 | Still less used: {qty} | اب بھی کم استعمال ہوا: {qty} |
+| Nothing missing (`still` is 0 and the row is reliable; in place of "Still missing: 0") | کچھ کم نہیں |
 | about {qty} | تقریباً {qty} |
 | A weight was estimated | ایک وزن اندازہ تھا |
 | Counted already | گنتی میں آ چکا |
 | A batch that was not written is still in this figure. | جو بیچ نہیں لکھا گیا وہ اسی میں شامل ہے۔ |
 
-The last line stands once under a sheet with a batch. Sizes 1280 × 800, 800 × 1280, 390 × 844; Urdu right to left.
+The last line stands once under a sheet with a batch. Sizes 1280 × 800, 800 × 1280, 390 × 844; Urdu right to left. At 800 wide the sheet gets no more columns: what batches (and cuts, 19) say stands on a second line under the item.
+
+**Owner's shortage page (question 2).** This page keeps its own word for a recipe, "ریسیپی"; the tablet says "ترکیب". A day without a batch reads as today.
+
+| English | Urdu (to confirm) |
+|---|---|
+| Still missing (under the sum of a day with a batch, in place of "This much more was used than the recipes say.") | اب بھی کم نکلا |
+| Still missing: {qty} (a row with a batch) | اب بھی کم نکلا: {qty} |
+| Not in the sum (heading of the next two) | ٹوٹل میں نہیں |
+| Beyond the recipe in batches: {rs} | بیچ میں ریسیپی سے زیادہ ڈالا: {rs} |
+| Change of weight when weighed again: {rs} | دوبارہ وزن پر فرق: {rs} |
 
 ## 6. Compatibility and release
 
