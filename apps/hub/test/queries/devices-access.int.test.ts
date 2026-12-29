@@ -107,8 +107,8 @@ describe('[05a §6.8] devices query', () => {
     const body = (await getDevices(h, s)).json().data;
     const names = (body.staff as Array<{ display_name: string }>).map((p) => p.display_name);
     expect(names).toEqual([...names].sort((a, b) => a.localeCompare(b)));
-    expect(body.staff).toEqual(expect.arrayContaining([{ staff_id: ALI, display_name: 'Ali' }, { staff_id: BILAL, display_name: 'Bilal' }, { staff_id: 'S_ZED', display_name: 'Zed' }]));
-    expect(Object.keys(body.staff[0]).sort()).toEqual(['display_name', 'staff_id']);
+    expect(body.staff).toEqual(expect.arrayContaining([{ staff_id: ALI, display_name: 'Ali', may_ride: false }, { staff_id: BILAL, display_name: 'Bilal', may_ride: false }, { staff_id: 'S_ZED', display_name: 'Zed', may_ride: false }]));
+    expect(Object.keys(body.staff[0]).sort()).toEqual(['display_name', 'may_ride', 'staff_id']); // 05a v1.0.19 A-2: + may_ride
   });
 
   it('[05a §6.8, R-1] a staff device with no profile row lists as everyone, version 0 (editable from expected_version 0); a kds keeps null', async () => {

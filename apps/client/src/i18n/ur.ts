@@ -3140,6 +3140,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'devices.form.access': 'کون سائن اِن کر سکتا ہے',
   'devices.form.listed': 'چنے ہوئے لوگ',
   'devices.form.people': 'لوگ',
+  'devices.form.no_riders': 'ابھی کسی کے پاس رائیڈر کا کردار نہیں۔ مالک کی ایپ میں کسی کو دیں۔', // 05a v1.0.19
   // ⚠️ 05a v1.0.14 HA-9 (QA28 #6): device names stay in English (as on the hub page)
   'devices.suggest.counter': 'Counter {n}',
   'devices.suggest.tablet': 'Tablet {n}',

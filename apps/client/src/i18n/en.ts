@@ -5335,6 +5335,7 @@ export const en = {
   'devices.form.access': 'Who can sign in',
   'devices.form.listed': 'Listed people',
   'devices.form.people': 'People',
+  'devices.form.no_riders': 'No one here has the Rider role yet. Give it to someone in the owner app.', // 05a v1.0.19
   // ⚠️ 05a v1.0.14 HA-9 (QA28 #6): suggestDeviceName templates, N = the next free number
   'devices.suggest.counter': 'Counter {n}',
   'devices.suggest.tablet': 'Tablet {n}',

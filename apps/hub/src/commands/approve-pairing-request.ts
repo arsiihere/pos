@@ -325,6 +325,7 @@ async function approveForm(auth, deviceId, values) {
   let kind = kept.kind || (waiting && waiting.hardware_hint) || null;
   let stationId = kept.stationId || null;
   const adminId = sessionStorage.getItem('admin_staff_id');
+  const riders = staff.filter((p) => p.may_ride); // 05a v1.0.19 §6.8
   const personName = (id) => { const p = staff.find((item) => item.staff_id === id); return p ? p.display_name : ''; };
   // §6.3 "Form defaults": phone → listed, one person (the signed-in admin when listed), dine_in; tablet → everyone,
   // dine_in + manager; kiosk or no hint → everyone, takeaway + cashier + manager.
@@ -444,6 +445,7 @@ async function approveForm(auth, deviceId, values) {
       const switched = profileForKind(profile, touched, Object.assign({ pointId: null }, defaultsFor(kind)), kind === 'kds' ? [] : ctx.offered[kind] || []);
       if (kind !== 'kds') profile = switched.profile;
       else profile = Object.assign({ pointId: null }, defaultsFor(kind));
+      if (kind === 'rider') profile.staffIds = profile.staffIds.filter((id) => riders.some((p) => p.staff_id === id)); // 05a v1.0.19
       const notes = [];
       if (kind !== 'kds' && switched.dropped.length > 0) notes.push(t({ phone: 'approve.dropped_phone', tablet: 'approve.dropped_tablet', cashier_kiosk: 'approve.dropped_cashier_kiosk' }[kind], { screens: switched.dropped.map((key) => t(SCREEN_KEY[key])).join(', ') }));
       if (kind !== 'kds' && switched.fellBack && switched.dropped.length > 0) notes.push(t('approve.kind_fell_back'));
@@ -507,13 +509,14 @@ async function approveForm(auth, deviceId, values) {
       opt.addEventListener('click', () => { touched = true; profile.access = value; if (value === 'everyone') { profile.staffIds = []; profile.screens = profile.screens.filter((key) => !LISTED_ONLY.includes(key)); } accessField.fail(''); paintProfile(); });
       accessSeg.appendChild(opt);
     }
-    chooser(peopleBox, staff.map((p) => [p.staff_id, p.display_name]), (id) => profile.staffIds.includes(id), (id) => {
+    chooser(peopleBox, (kind === 'rider' ? riders : staff).map((p) => [p.staff_id, p.display_name]), (id) => profile.staffIds.includes(id), (id) => {
       touched = true;
       profile.staffIds = toggle(profile.staffIds, id);
       peopleField.fail('');
       if ((kind === 'phone' || kind === 'rider') && !nameEdited) { deviceName = suggestName(kind); nameInput.value = deviceName; }
       paintProfile();
     });
+    if (kind === 'rider' && riders.length === 0) peopleBox.appendChild(node('p', 'body', t('approve.no_riders')));
     const offered = staffDevice ? (ctx.offered[kind] || []).filter((key) => profile.access === 'listed' || !LISTED_ONLY.includes(key)) : []; // 14 v0.3 P-43
     chooser(screensBox, offered.map((key) => [key, t(SCREEN_KEY[key])]), (key) => profile.screens.includes(key), (key) => {
       touched = true;
