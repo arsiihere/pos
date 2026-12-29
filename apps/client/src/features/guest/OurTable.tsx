@@ -55,12 +55,13 @@ export function OurTable({ t, lang, token, view, menu, live }: { t: T; lang: Lan
       {(ordered || paid) && (
         <section>
           <h2>{t('bill')}</h2>
-          <Asked t={t} view={view} menu={menu} />
           {view.settings.show_bill ? (
             <button type="button" className="gq__wide" disabled={!live} onClick={() => setBill(true)}>{t('see_bill')}</button>
           ) : (
             !paid && <Modes t={t} view={view} modes={menu.payment_modes.map((m) => ({ ...m, amount: null }))} busy={!live || busy} ask={ask} />
           )}
+          {/* under the buttons: it comes by itself when another phone asks, and must not move them */}
+          <Asked t={t} view={view} menu={menu} />
         </section>
       )}
       {!bill && problem !== null && <p className="gq__note" role="alert">{t(problem)}</p>}
@@ -70,9 +71,9 @@ export function OurTable({ t, lang, token, view, menu, live }: { t: T; lang: Lan
             {(open, prices) =>
               open === null || paid ? null : (
                 <>
-                  <Asked t={t} view={view} menu={menu} />
                   {/* paid in full and opened again: nothing to ask for */}
                   {open.sums.some((s) => s.left_minor > 0 || s.paid_minor === 0) && <Modes t={t} view={view} busy={!live || busy} ask={ask} modes={open.sums.map((s) => ({ mode_id: s.mode_id!, name: s.name!, amount: `${sign(prices.currency)} ${money(s.left_minor, prices.exponent)}` }))} />}
+                  <Asked t={t} view={view} menu={menu} />
                   <p className="gq__soft">{t('more_later')}</p>
                 </>
               )

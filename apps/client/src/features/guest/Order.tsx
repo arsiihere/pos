@@ -254,7 +254,7 @@ export function Outcome({ t, view }: { t: T; view: View }) {
       </p>
     );
   }
-  return received === null ? null : <p className="gq__note gq__note--good" role="status">{t('received')}</p>;
+  return received === null ? null : <div className="gq__over"><p className="gq__note gq__note--good" role="status">{t('received')}</p></div>;
 }
 
 /** §3.6: what the table has ordered and how far it is, no amounts (PR-3). A dish taken off stays, struck through (R11-8). */

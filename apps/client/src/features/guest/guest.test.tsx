@@ -720,6 +720,22 @@ describe('02q §3.7 M-4, §3.11: our table', () => {
     expect(dom.container.querySelector('.gq__modes')).toBeNull();
   });
 
+  it('QA P4-26: what comes or goes by itself moves no button: the ask stands under them, "Order received" over the page', async () => {
+    await ours();
+    await tap('See the bill, or ask for it');
+    await read();
+    await lines[0]!.say('view', view({ version: 9, rounds: [round], bill_asked: { mode_id: 'cash', at: round.placed_at } }));
+    const asked = [...dom.container.querySelectorAll('[role="status"]')].filter((e) => e.textContent!.includes('The bill is asked for'));
+    expect(asked).toHaveLength(2);
+    const modes = dom.container.querySelector('.gq__modes')!;
+    const see = [...dom.container.querySelectorAll('button')].find((b) => b.textContent!.includes('See the bill'))!;
+    const after = (a: Element, b: Element) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+    expect(asked.some((e) => after(modes, e))).toBe(true);
+    expect(asked.every((e) => after(see, e))).toBe(true);
+    await lines[0]!.say('view', view({ version: 10, rounds: [round, { ...round, order_id: 'O2' }] }));
+    expect(dom.container.querySelector('.gq__over')?.textContent).toContain('Order received');
+  });
+
   it('the same total for all modes is one total', async () => {
     answers['GET /bill'] = () => reply(200, { data: { bills: [bill({ sums: [sum('cash', 'Cash', 0), sum('card', 'Card', 0)] })], prices: { currency: 'PKR', exponent: 2 } } });
     await ours();

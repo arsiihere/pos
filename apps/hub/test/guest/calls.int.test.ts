@@ -1,7 +1,7 @@
 import { GUEST_ACTOR_ID } from '@pos/domain';
 import { SnapshotBillingSchema, SnapshotTableQrSchema, type BranchConfig, type EventDraft, type PosEvent } from '@pos/events';
 import type { FastifyInstance } from 'fastify';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { guestServiceOf } from '../../src/guest';
 import { UNDO_MS } from '../../src/guest/pending';
 import { buildGuestDoor } from '../../src/guest/listener';
@@ -12,6 +12,8 @@ import { cryptoSecrets } from '../../src/lib/secrets';
 import { currentConfigEntry, swapBranchConfig } from '../../src/sync/branch-config-holder';
 import { answer, drawerDevice, FX, post, sendToKitchen, signIn, signInOn, STAFF, startBilling, VX, type Reply, type Who } from '../billing/fixtures';
 import type { TestHub } from '../helpers/test-hub';
+import { connectWs } from '../helpers/ws-client';
+import { currentDirectory } from '../../src/auth/guards';
 import { openDay, voidsMenu } from '../voids/fixtures';
 
 // 02q §3.11 , §3.7 M-4 (T-12 – T-14): the guests call somebody, ask for the bill and read it; real staff commands beside it.
@@ -649,6 +651,41 @@ describe('02q, the two reviews of Phase 4', () => {
     await payAll(seating_id);
     await clean(seating_id);
     expect(news()).toEqual([moved]);
+  });
+
+  it('QA P4-29: the table’s order taker, the zone’s too, has signed out: its calls and orders reach the manager who is there', async () => {
+    vi.spyOn(currentDirectory(hub.app), 'assignedOrderTaker').mockReturnValue(STAFF.orderTaker);
+    const taker = signIn(hub, STAFF.orderTaker);
+    const ws = await connectWs(hub.app);
+    ws.send({ type: 'auth', device_token: manager.token, session_token: manager.sessionToken });
+    await ws.untilCount(1);
+    const seating_id = ok(await post(hub, taker, 'open-table', 'OpenTable', { table_id: T, party_size: 2 })).result!['seating_id'] as string;
+    hub.deps.db.prepare(`UPDATE staff_sessions SET ended_at = ? WHERE staff_id = ?`).run(hub.clock.branchNow(), STAFF.orderTaker);
+    const ali = await ordered();
+    await ring(ali, 'water');
+    await ask(ali, 'visa');
+    const reached = (kind: string) => {
+      const ids = hub.deps.db.prepare(`SELECT alert_id FROM alerts WHERE kind = ? AND state = 'open' ORDER BY raised_at`).pluck().all(kind) as string[];
+      return ids.map((id) => events('AttemptSent').map((e) => e.payload as { alert_id: string; routes: Array<{ staff_id: string }> }).filter((p) => p.alert_id === id).flatMap((p) => p.routes.map((r) => r.staff_id)));
+    };
+    expect(seatingNow().seating_id).toBe(seating_id);
+    expect(reached('guest_call')).toEqual([[STAFF.manager], [STAFF.manager]]);
+    expect(reached('guest_order')).toEqual([[STAFF.manager]]);
+    await done(open('shortcut')[0]!.alert_id);
+    expect((await ring(ali, 'water')).data).toMatchObject({ repeated: false });
+    ws.close();
+  });
+
+  it('QA P4-27: a party that moves takes the news of its order along: one row, at the new table, with its items', async () => {
+    await ordered();
+    const { seating_id } = seatingNow();
+    ok(await post(hub, manager, 'move-table', 'MoveTable', { seating_id, from_table_id: T, to_table_id: T5 }));
+    await settle();
+    const rows = hub.deps.db.prepare(`SELECT values_json, details_json, display_json FROM alerts WHERE kind = 'guest_order' AND state = 'open'`).all() as Array<Record<string, string>>;
+    expect(rows).toHaveLength(1);
+    expect(JSON.parse(rows[0]!['values_json']!)).toMatchObject({ table_id: T5, seating_id, order_id: orderId() });
+    expect(JSON.parse(rows[0]!['display_json']!)).toMatchObject({ table_code: 'T5' });
+    expect(JSON.parse(rows[0]!['details_json']!)).toEqual({ quantity: 2 });
   });
 
   it('QA P4-13: a dish returned, the bill opened again and paid: the returned one counts nothing, the lines add up to Items', async () => {

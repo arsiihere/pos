@@ -2,6 +2,7 @@ import { GUEST_ACTOR_ID } from '@pos/domain';
 import type { AlertDetails, AlertTarget, BranchConfig, EventDraft } from '@pos/events';
 import type Database from 'better-sqlite3';
 import { alerts } from '../alerts/index.js';
+import { alertTxCache } from '../alerts/targets.js';
 import type { StaffDirectory } from '../auth/staff-directory.js';
 import type { CommandCtx } from '../commands/registry.js';
 import { tableLabel } from '../kds/details.js';
@@ -12,23 +13,50 @@ import { guestCallKind, guestOrderKind } from './kinds.js';
 
 // 02q §6.5: what the staff hear of a guest's order.
 
+type RaiseInput = Parameters<typeof alerts.raise>[1];
+/**
+ * §6.5: to the table's team; nobody reached (its order taker has signed out, 01d §3.4.3 stops at a person who would be
+ * asked twice) → the managers. As `CallWaiter`: the raise that reached nobody is not appended, its key is given back.
+ */
+function raiseReached(ctx: CommandCtx, input: RaiseInput): EventDraft[] {
+  const reaches = (events: readonly EventDraft[]) => events.some((e) => e.event_type === 'AttemptSent' && (e.payload as { routes: unknown[] }).routes.length > 0);
+  const again = (target: AlertTarget) => {
+    alertTxCache(ctx.tx).keys.delete(`${input.kind}\u0000${input.dedupe_key}`);
+    return alerts.raise(ctx, { ...input, target }).events;
+  };
+  const team = alerts.raise(ctx, input);
+  if (team.deduped || input.target.kind !== 'table_team' || reaches(team.events)) return team.events;
+  const managers = again({ kind: 'managers' });
+  return reaches(managers) ? managers : again(input.target);
+}
+
 const nameOfTable = (config: BranchConfig, table_id: string): string => config.floors.flatMap((f) => f.tables).find((t) => t.table_id === table_id)?.name ?? table_id;
 
 /** After the round is appended, in its transaction: the table's team is read from the seating it may just have opened. */
 export function guestOrderDrafts(ctx: CommandCtx, config: BranchConfig, o: { order_id: string; table_id: string; seating_id: string; lines: readonly CartLine[] }): EventDraft[] {
-  const table = nameOfTable(config, o.table_id);
   const chips = new Map((config.table_qr?.note_chips ?? []).filter((c) => c.allergy).map((c) => [c.chip_id, c.en]));
   const allergies = [...new Set(o.lines.flatMap((l) => l.chips.flatMap((c) => chips.get(c) ?? [])))].join(', ').slice(0, 200);
-  return alerts.raise(ctx, {
+  return raiseOrder(ctx, config, o, { quantity: o.lines.reduce((n, l) => n + (l.quantity ?? 1), 0), ...(allergies === '' ? {} : { reason: allergies }) });
+}
+
+function raiseOrder(ctx: CommandCtx, config: BranchConfig, o: { order_id: string; table_id: string; seating_id: string }, details: AlertDetails): EventDraft[] {
+  const table = nameOfTable(config, o.table_id);
+  return raiseReached(ctx, {
     kind: guestOrderKind.kind,
     subject: { stream_type: 'order', stream_id: o.order_id },
     target: { kind: 'table_team', table_id: o.table_id, depth: 'owner' },
     values: { order_id: o.order_id, table_id: o.table_id, seating_id: o.seating_id, table_label: tableLabel(table) },
     display: { kind_label_key: guestOrderKind.labels.lock, table_code: table },
-    details: { quantity: o.lines.reduce((n, l) => n + (l.quantity ?? 1), 0), ...(allergies === '' ? {} : { reason: allergies }) },
+    details,
     dedupe_key: `guest_order:${o.order_id}`,
-  }).events;
+  });
 }
+
+/** the open "QR order" rows of a party, wherever it sits by now */
+const ordersOpen = (ctx: CommandCtx, seating_id: string) => {
+  const seatingOfOrder = ctx.tx.db.prepare('SELECT seating_id FROM seating_orders WHERE order_id = ?').pluck();
+  return alerts.listOpen(ctx.tx.db, { kind: guestOrderKind.kind }).filter((a) => seatingOfOrder.get(a.values['order_id']) === seating_id);
+};
 
 type Reason = 'shortcut' | 'bill' | 'dirty' | 'not_sent';
 const openCalls = (ctx: CommandCtx, is: (values: Record<string, unknown>) => boolean) => alerts.listOpen(ctx.tx.db, { kind: guestCallKind.kind }).filter((a) => is(a.values));
@@ -81,8 +109,7 @@ export const closeNotSent = (ctx: CommandCtx, visit_id: string): EventDraft[] =>
  */
 export function closeCleaned(ctx: CommandCtx, seating: { seating_id: string; table_ids: readonly string[] }): EventDraft[] {
   // "QR order, 1 item" of a party that left would read as the next guests' order
-  const orderAt = ctx.tx.db.prepare('SELECT seating_id FROM seating_orders WHERE order_id = ?').pluck();
-  const orders = alerts.listOpen(ctx.tx.db, { kind: guestOrderKind.kind }).filter((a) => orderAt.get(a.values['order_id']) === seating.seating_id);
+  const orders = ordersOpen(ctx, seating.seating_id);
   const open = openCalls(ctx, (v) => v['seating_id'] === seating.seating_id || seating.table_ids.includes(v['table_id'] as string));
   if (open.length === 0) return obsolete(ctx, orders);
   const choosing = new Set(ctx.tx.db.prepare(`SELECT visit_id FROM qr_visits WHERE state = 'CHOOSING' AND table_id IN (SELECT value FROM json_each(?))`).pluck().all(JSON.stringify(seating.table_ids)));
@@ -96,10 +123,12 @@ export function closeCleaned(ctx: CommandCtx, seating: { seating_id: string; tab
 export const closeOver = (ctx: CommandCtx, over: ReadonlyMap<string, string>): EventDraft[] =>
   obsolete(ctx, openCalls(ctx, (v) => (v['reason'] === 'bill' || v['reason'] === 'shortcut') && over.has(v['visit_id'] as string) && (v['reason'] === 'bill' || over.get(v['visit_id'] as string) !== 'merged')));
 
-/** B-3b: the party sits at another table now; its open calls ring there. Appends by itself, as `ring`. */
+/** B-3b: the party sits at another table now; its open calls and the news of its orders ring there. Appends by itself, as `ring`. */
 export function moveCalls(ctx: CommandCtx, config: BranchConfig, moved: { seating_id: string; to_table_id: string }): void {
   const open = openCalls(ctx, (v) => v['seating_id'] === moved.seating_id && v['reason'] !== 'dirty');
-  ctx.tx.append(obsolete(ctx, open));
+  const orders = ordersOpen(ctx, moved.seating_id);
+  ctx.tx.append(obsolete(ctx, [...orders, ...open]));
+  for (const a of orders) ctx.tx.append(raiseOrder(ctx, config, { order_id: a.values['order_id'] as string, table_id: moved.to_table_id, seating_id: moved.seating_id }, a.details ?? {}));
   for (const a of open) {
     const v = a.values as { visit_id: string; reason: Reason; shortcut_id?: string; mode_id?: string };
     ctx.tx.append(
@@ -125,7 +154,7 @@ function raiseCall(
   const table = nameOfTable(config, o.table_id);
   // a table that waits to be cleaned has a seating, but nobody sits there any more: whoever may take it
   const target: AlertTarget = seating_id === null || o.reason === 'dirty' ? whoSeats(ctx.tx.db, ctx.directory, o.table_id) : { kind: 'table_team', table_id: o.table_id };
-  return alerts.raise(ctx, {
+  return raiseReached(ctx, {
     kind: guestCallKind.kind,
     subject: { stream_type: 'table', stream_id: o.table_id },
     target,
@@ -142,7 +171,7 @@ function raiseCall(
     display: { kind_label_key: o.reason === 'not_sent' ? guestCallKind.labels.lock : `alert.guest_call.lock_${o.reason}`, table_code: table },
     details: o.details ?? {},
     dedupe_key: `guest:${o.visit_id}:${o.reason}:${o.key}`,
-  }).events;
+  });
 }
 
 /** §6.3: an order that did not go although the guests pressed Send: somebody should walk over. */
