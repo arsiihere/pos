@@ -131,7 +131,7 @@ export function GuestApp() {
         <h1>{title}</h1>
         {language}
       </header>
-      <OldBills t={t} current={screen.at === 'table' ? screen.token : null} />
+      {(view === null || view.settings.show_bill) && <OldBills t={t} current={screen.at === 'table' ? screen.token : null} />}
       {body}
     </div>
   );

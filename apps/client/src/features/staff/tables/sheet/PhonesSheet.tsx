@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useState } from 'react';
 import { t } from '../../../../i18n';
 import { fill } from '../../../../i18n/en';
 import { useShell } from '../../shell/hooks';
 import type { TablePhones } from '../contracts';
 import { tableErrorKey } from '../errors';
 import { SheetFrame } from './SheetFrame';
+import { useReadWhileOpen } from './table-calls';
 
 // 02q §8.2, V-11, V-12: the phones at a table. Removing one is a nudge (it may scan again); the block is the table's own
 // switch, which ends with Clean.
@@ -18,7 +19,7 @@ export function PhonesSheet({ code, table_id, onClose }: { code: string; table_i
     if (r.ok) setNow({ party: r.data.party ?? null, paused: r.data.paused ?? false });
     else toasts.show({ text: t(tableErrorKey(r.error)), tone: 'warn' });
   }, [tables, toasts, table_id]);
-  useEffect(() => void read(), [read]);
+  useReadWhileOpen(true, read);
   const run = async (go: () => ReturnType<typeof tables.removeGuestPhone> | ReturnType<typeof tables.pauseGuestOrders>) => {
     setBusy(true);
     const r = await go();

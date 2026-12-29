@@ -1,5 +1,6 @@
 import type { MessageKey } from '../../../i18n';
 import type { HubError } from '../../../api/hub-admin';
+import { isReloadFirst } from '../../../app/new-version';
 
 // 02a §9 (+ the reused codes) → the toast key the Tables screens show (W0.3 strings). TABLE_SEATING_CHANGED is the
 // "This table changed — refreshed" toast; the caller also reads `table-map` once (plan Global constraints).
@@ -62,6 +63,7 @@ const DENIED: Record<string, MessageKey> = {
 export function tableErrorKey(error: HubError): MessageKey {
   if (error.kind === 'network') return 'tables.toast.needs_hub';
   if (error.kind === 'signed_out') return 'tables.err.unknown';
+  if (isReloadFirst(error)) return 'errors.CLIENT_RELOAD_REQUIRED';
   if (error.code === 'PERMISSION_DENIED') {
     const reason = error.details['reason'];
     if (typeof reason === 'string' && Object.hasOwn(DENIED, reason)) return DENIED[reason]!;

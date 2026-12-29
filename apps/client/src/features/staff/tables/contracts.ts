@@ -140,6 +140,14 @@ export interface TablePhones {
   party: { visit_id: string; items: number; phones: Array<{ member_id: string; name: string; here: boolean }> } | null;
   paused: boolean;
 }
+/** 02q B-14: an open call of the guests of a table, for whoever opens its sheet */
+export interface TableCall {
+  alert_id: string;
+  reason: 'shortcut' | 'bill' | 'dirty' | 'not_sent';
+  word: string | null;
+  dishes: Array<{ name: string; quantity: number }>;
+  raised_at: number;
+}
 export interface OpenTableResult {
   seating_id: string;
   primary_table_id: string;
@@ -208,7 +216,7 @@ export interface TablesApi {
   callWaiter(p: CallWaiterPayload): Promise<HubResult<CallWaiterResult>>;
   tableMap(floor_id?: string): Promise<HubResult<TableMapBody>>;
   handoverCandidates(table_id: string): Promise<HubResult<HandoverCandidatesBody>>;
-  tableGuests(table_id: string): Promise<HubResult<{ choosing: ChoosingGuests | null } & Partial<TablePhones>>>;
+  tableGuests(table_id: string): Promise<HubResult<{ choosing: ChoosingGuests | null; calls?: TableCall[] } & Partial<TablePhones>>>;
   removeGuestPhone(p: { visit_id: string; member_id: string }): Promise<HubResult<{ removed: boolean }>>;
   pauseGuestOrders(p: { table_id: string; paused: boolean }): Promise<HubResult<{ paused: boolean }>>;
 }

@@ -1,3 +1,4 @@
+import { reloadFirstError } from '../../../app/new-version';
 import { describe, expect, it } from 'vitest';
 import { en } from '../../../i18n/en';
 import { definitiveRefusal, TABLE_ERROR_CODES, tableErrorKey } from './errors';
@@ -5,6 +6,10 @@ import { definitiveRefusal, TABLE_ERROR_CODES, tableErrorKey } from './errors';
 const api = (code: string, details: Record<string, unknown> = {}) => ({ kind: 'api' as const, status: 409, code, details });
 
 describe('[02a §9] Tables error toasts', () => {
+  it('QA P4-19: a page older than the hub sends nothing ("Add to it" too): the message says to reload', () => {
+    expect(tableErrorKey(reloadFirstError())).toBe('errors.CLIENT_RELOAD_REQUIRED');
+  });
+
   it('[02a §9] every §9 code maps to a toast key; TABLE_SEATING_CHANGED → tables.changed', () => {
     // §9 table (13 codes) + "Reused" (5)
     const section9 = [

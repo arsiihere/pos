@@ -34,18 +34,59 @@ type Reason = 'shortcut' | 'bill' | 'dirty' | 'not_sent';
 const openCalls = (ctx: CommandCtx, is: (values: Record<string, unknown>) => boolean) => alerts.listOpen(ctx.tx.db, { kind: guestCallKind.kind }).filter((a) => is(a.values));
 const obsolete = (ctx: CommandCtx, open: ReturnType<typeof openCalls>): EventDraft[] => (open.length === 0 ? [] : alerts.closeMany(ctx, open.map((a) => ({ alert_id: a.alert_id, reason: 'obsolete' as const }))));
 
+export interface TableCall {
+  alert_id: string;
+  reason: Reason;
+  /** the owner's word for the shortcut, or the payment mode's name */
+  word: string | null;
+  /** what did not go */
+  dishes: Array<{ name: string; quantity: number }>;
+  raised_at: number;
+}
+/** B-14: every open call of the table, for whoever opens its sheet, alerted or not; oldest first. */
+export function callsAt(db: Database.Database, table_id: string): TableCall[] {
+  const seating = seatingOf(db, table_id);
+  const tables = seating?.table_ids ?? [table_id];
+  return alerts
+    .listOpen(db, { kind: guestCallKind.kind })
+    .filter(({ values: v }) => (seating !== null && v['seating_id'] === seating.seating_id) || tables.includes(v['table_id'] as string))
+    .map((a) => ({
+      alert_id: a.alert_id,
+      reason: a.values['reason'] as Reason,
+      word: a.details?.reason ?? null,
+      dishes: (a.details?.lines ?? []).map((l) => ({ name: l.name, quantity: l.quantity })),
+      raised_at: a.raised_at,
+    }));
+}
+
+/**
+ * B-1, B-3b: the open shortcut calls of a visit, oldest first, also those its table brought along when two tables were
+ * joined: the visit that rang is over, but the guests are these.
+ */
+export function shortcutCalls(db: Database.Database, visit: { visit_id: string; table_id: string }) {
+  const tables = seatingOf(db, visit.table_id)?.table_ids ?? [];
+  const joined = db.prepare(`SELECT 1 FROM qr_visits WHERE visit_id = ? AND state = 'ENDED' AND end_reason = 'merged'`).pluck();
+  return alerts
+    .listOpen(db, { kind: guestCallKind.kind })
+    .filter(({ values: v }) => v['reason'] === 'shortcut' && (v['visit_id'] === visit.visit_id || (tables.includes(v['table_id'] as string) && joined.get(v['visit_id']) !== undefined)))
+    .sort((a, b) => a.raised_at - b.raised_at);
+}
+
 /** The open "did not go" cards of a visit: an order that went, or a newer card, takes their place. */
 export const closeNotSent = (ctx: CommandCtx, visit_id: string): EventDraft[] => obsolete(ctx, openCalls(ctx, (v) => v['visit_id'] === visit_id && v['reason'] === 'not_sent'));
 
 /**
- * B-3a: Clean ends every call of whoever sat there, also one from before they were seated or from a table that was joined
+ * B-3a: Clean ends the news of their orders and every call of whoever sat there, also one from before they were seated or from a table that was joined
  * since, and "clean it, guests are sitting". Guests who choose at this table now keep theirs.
  */
 export function closeCleaned(ctx: CommandCtx, seating: { seating_id: string; table_ids: readonly string[] }): EventDraft[] {
+  // "QR order, 1 item" of a party that left would read as the next guests' order
+  const orderAt = ctx.tx.db.prepare('SELECT seating_id FROM seating_orders WHERE order_id = ?').pluck();
+  const orders = alerts.listOpen(ctx.tx.db, { kind: guestOrderKind.kind }).filter((a) => orderAt.get(a.values['order_id']) === seating.seating_id);
   const open = openCalls(ctx, (v) => v['seating_id'] === seating.seating_id || seating.table_ids.includes(v['table_id'] as string));
-  if (open.length === 0) return [];
+  if (open.length === 0) return obsolete(ctx, orders);
   const choosing = new Set(ctx.tx.db.prepare(`SELECT visit_id FROM qr_visits WHERE state = 'CHOOSING' AND table_id IN (SELECT value FROM json_each(?))`).pluck().all(JSON.stringify(seating.table_ids)));
-  return obsolete(ctx, open.filter(({ values: v }) => v['reason'] === 'dirty' || !choosing.has(v['visit_id'])));
+  return obsolete(ctx, [...orders, ...open.filter(({ values: v }) => v['reason'] === 'dirty' || !choosing.has(v['visit_id']))]);
 }
 
 /**
@@ -130,7 +171,10 @@ export function ring(
 ): { first_at: number; repeated: boolean } {
   const { word, ...call } = o;
   const now = ctx.clock.branchNow();
-  const open = openCalls(ctx, (v) => v['visit_id'] === o.visit_id && v['reason'] === o.reason && (o.reason === 'bill' || v['shortcut_id'] === o.shortcut_id));
+  const open =
+    o.reason === 'bill'
+      ? openCalls(ctx, (v) => v['visit_id'] === o.visit_id && v['reason'] === 'bill')
+      : shortcutCalls(ctx.tx.db, o).filter((a) => a.values['shortcut_id'] === o.shortcut_id);
   const same = open.find((a) => now - a.raised_at < SAME_CALL_MS && (o.reason === 'shortcut' || a.values['mode_id'] === o.mode_id));
   if (same !== undefined) return { first_at: same.raised_at, repeated: true };
   ctx.tx.append(obsolete(ctx, open));

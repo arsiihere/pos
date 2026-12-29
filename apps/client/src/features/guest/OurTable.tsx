@@ -40,7 +40,7 @@ export function OurTable({ t, lang, token, view, menu, live }: { t: T; lang: Lan
         <section>
           <h2>{t('bill')}</h2>
           <Asked t={t} view={view} menu={menu} />
-          {menu.settings.show_bill ? (
+          {view.settings.show_bill ? (
             <button type="button" className="gq__wide" disabled={!live} onClick={() => setBill(true)}>{t('see_bill')}</button>
           ) : (
             !paid && <Modes t={t} view={view} modes={menu.payment_modes.map((m) => ({ ...m, amount: null }))} busy={!live || busy} ask={ask} />
@@ -48,14 +48,15 @@ export function OurTable({ t, lang, token, view, menu, live }: { t: T; lang: Lan
         </section>
       )}
       {!bill && problem !== null && <p className="gq__note" role="alert">{t(problem)}</p>}
-      {bill && (
+      {bill && view.settings.show_bill && (
         <Sheet label={t('bill')} onClose={() => setBill(false)}>
           <BillPages t={t} token={token} version={view.version} chosen={view.bill_asked?.mode_id ?? null}>
             {(open, prices) =>
               open === null || paid ? null : (
                 <>
                   <Asked t={t} view={view} menu={menu} />
-                  <Modes t={t} view={view} busy={!live || busy} ask={ask} modes={open.sums.map((s) => ({ mode_id: s.mode_id!, name: s.name!, amount: `${sign(prices.currency)} ${money(s.left_minor, prices.exponent)}` }))} />
+                  {/* paid in full and opened again: nothing to ask for */}
+                  {open.sums.some((s) => s.left_minor > 0 || s.paid_minor === 0) && <Modes t={t} view={view} busy={!live || busy} ask={ask} modes={open.sums.map((s) => ({ mode_id: s.mode_id!, name: s.name!, amount: `${sign(prices.currency)} ${money(s.left_minor, prices.exponent)}` }))} />}
                   <p className="gq__soft">{t('more_later')}</p>
                 </>
               )
@@ -152,8 +153,8 @@ function Modes({ t, view, modes, busy, ask }: { t: T; view: View; modes: Array<{
   );
 }
 
-/** The party's bills, read again when the table changed. `gone` = the hub shows them no longer. */
-function BillPages({ t, token, version, chosen, gone, children }: { t: T; token: string; version: number; chosen: string | null; gone?: () => void; children?: (open: Bill | null, prices: Bills['prices']) => React.ReactNode }) {
+/** The party's bills, read again when the table changed. `gone` = the hub shows them no longer; `off` = the owner shows no bills now. */
+function BillPages({ t, token, version, chosen, gone, off, children }: { t: T; token: string; version: number; chosen: string | null; gone?: () => void; off?: () => void; children?: (open: Bill | null, prices: Bills['prices']) => React.ReactNode }) {
   const [bills, setBills] = useState<Bills | null>(null);
   const [problem, setProblem] = useState<Key | null>(null);
   const [again, setAgain] = useState(0);
@@ -171,6 +172,7 @@ function BillPages({ t, token, version, chosen, gone, children }: { t: T; token:
           (err: unknown) => {
             if (left) return;
             if (gone !== undefined && err instanceof GuestError && (err.reason === 'ended' || err.code === 'GUEST_TOKEN_INVALID')) return gone();
+            if (off !== undefined && err instanceof GuestError && err.reason === 'off') return off();
             setProblem(wordOf(err));
           },
         ),
@@ -180,7 +182,7 @@ function BillPages({ t, token, version, chosen, gone, children }: { t: T; token:
       left = true;
       clearTimeout(wait);
     };
-    // `first` and `gone` only say how, not when
+    // `first`, `gone` and `off` only say how, not when
   }, [token, version, again]);
   if (bills === null) {
     return problem === null ? (
@@ -232,7 +234,7 @@ function BillPage({ t, bill, prices, chosen }: { t: T; bill: Bill; prices: Bills
       </ul>
       {sum !== undefined && (
         <div className="gq__totals">
-          {sum.rows.length > 1 && sum.rows.map((r, i) => <p key={i} className="gq__soft"><span>{t(ROW[r.kind], r.rate_bp === null ? {} : { rate: r.rate_bp / 100 })}{r.kind === 'tax' && totals.size > 1 && sum.name !== null && <> (<bdi>{sum.name}</bdi>)</>}</span>{show(r.minor)}</p>)}
+          {sum.rows.length > 1 && sum.rows.map((r, i) => <p key={i} className="gq__soft"><span>{t(ROW[r.kind], r.rate_bp === null ? {} : { rate: r.rate_bp / 100 })}{r.kind === 'tax' && totals.size > 1 && sum.name !== null && <> (<bdi>{r.modes.join(', ')}</bdi>)</>}</span>{show(r.minor)}</p>)}
         </div>
       )}
       <div className="gq__totals gq__totals--big">
@@ -253,6 +255,7 @@ function BillPage({ t, bill, prices, chosen }: { t: T; bill: Bill; prices: Bills
 export function OldBills({ t, current }: { t: T; current: string | null }) {
   const [old, setOld] = useState(store.oldBills);
   const [open, setOpen] = useState<OldBill | null>(null);
+  const [hidden, setHidden] = useState(false);
   useEffect(() => {
     const read = () => setOld(store.oldBills());
     read(); // one may have been kept before this effect
@@ -262,14 +265,15 @@ export function OldBills({ t, current }: { t: T; current: string | null }) {
     if (open !== null) store.dropBill(open.token);
     setOpen(null);
   }, [open]);
+  const off = useCallback(() => setHidden(true), []);
   const others = old.filter((b) => b.token !== current);
-  if (others.length === 0) return null;
+  if (hidden || others.length === 0) return null;
   return (
     <>
       {others.map((b) => <button key={b.token} type="button" className="gq__old" onClick={() => setOpen(b)}>{t('old_bill', { name: b.table })}</button>)}
       {open !== null && (
         <Sheet label={t('old_bill', { name: open.table })} onClose={() => setOpen(null)}>
-          <BillPages t={t} token={open.token} version={0} chosen={null} gone={gone} />
+          <BillPages t={t} token={open.token} version={0} chosen={null} gone={gone} off={off} />
           <button type="button" onClick={() => setOpen(null)}>{t('close')}</button>
         </Sheet>
       )}

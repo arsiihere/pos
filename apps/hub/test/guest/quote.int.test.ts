@@ -3,6 +3,7 @@ import { rateBpRates, SnapshotBillingSchema, type BranchConfig } from '@pos/even
 import { afterEach, describe, expect, it } from 'vitest';
 import type { BillView } from '../../src/billing/queries/bill';
 import { hubBilling } from '../../src/billing/defaults';
+import { guestBillOf } from '../../src/guest/bill';
 import { submitLines, type CartLine } from '../../src/guest/cart-lines';
 import { checkCart, quoteCart } from '../../src/guest/quote';
 import { resetPricingCache } from '../../src/billing/pricing';
@@ -154,6 +155,17 @@ it.each([['equal', true], ['equal', false], ['none', true], ['none', false]] as 
   ok(await send(more));
   const after = await totals(seating_id);
   for (const t of said.totals) expect(Math.abs(after.get(t.mode_id)! - before.get(t.mode_id)! - t.total_minor!), `${t.mode_id}: ${t.total_minor}`).toBeLessThanOrEqual(217);
+});
+
+it('M-4, P4-4: a share paid in cash, the rest by card: on the phone each tax row names its own mode, as at the desk', async () => {
+  await start({ tax: true, inclusive: false, sc_bp: 0, cash_bp: 1_600, card_bp: 500, step: 100 });
+  const seating_id = ok(await post(hub, manager, 'open-table', 'OpenTable', { table_id: VX.tables.T4, party_size: 2 })).result!['seating_id'] as string;
+  ok(await post(hub, manager, 'submit-order', 'SubmitOrder', { order_id: hub.deps.ids.next(), order_type: 'dine_in', table_id: VX.tables.T4, seating_id, lines: submitLines(branchConfig()!, [line({ item_id: FX.naan, quantity: 10 })]) }));
+  const total = (await totals(seating_id)).get('cash')!;
+  ok(await post(hub, manager, 'add-payment', 'AddPayment', { bill_ref: { seating_id }, split_no: 1, mode_id: 'cash', direction: 'in', amount_minor: 10_000, expected_due_minor: total, tendered_minor: 10_000 }));
+  const res = await hub.app.inject({ url: `/queries/bill?seating_id=${seating_id}`, headers: { authorization: `Bearer ${manager.token}`, 'x-session-token': manager.sessionToken } });
+  const phone = guestBillOf((res.json() as { data: BillView }).data, [{ mode_id: 'card', name: 'Card' }]);
+  expect(phone.sums[0]!.rows.filter((r) => r.kind === 'tax').map((r) => [r.rate_bp, r.modes])).toEqual([[1_600, ['Cash']], [500, ['Card']]]);
 });
 
 it('a paid table orders again: a new bill, priced as of now, not as the closed one', async () => {

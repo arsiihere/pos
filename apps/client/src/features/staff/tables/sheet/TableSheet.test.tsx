@@ -209,25 +209,61 @@ describe('[02a §8 Table sheet] table sheet', () => {
     expect(m.container.querySelector('[data-seat-pick-first]')).toBeNull();
   });
 
-  it('02q B-1: what the guests asked for stands in the sheet with Done, at a taken and at a free table; another table’s does not', async () => {
-    const call = (id: string, code: string, reason: string) => ({ alert_id: id, kind: 'guest_call', state: 'open', raised_at: 0, lock: { kind_label_key: 'alert.guest_call.lock_shortcut', table_code: code }, card: { kind_label_key: 'alert.guest_call.card', table_code: code, details: { reason } } }) as never;
-    const rows = [call('A1', 'F4', 'Water'), call('A2', 'F9', 'Bread'), { ...(call('A3', 'F4', 'Card') as object), lock: { kind_label_key: 'alert.guest_call.lock_bill', table_code: 'F4' } } as never];
+  it('02q B-1, B-14 (QA P4-3): what the guests asked for stands in the sheet with Done, at a taken and at a free table, for whoever opens it', async () => {
+    const calls = [
+      { alert_id: 'A1', reason: 'shortcut', word: 'Water', dishes: [], raised_at: 0 },
+      { alert_id: 'A3', reason: 'bill', word: 'Card', dishes: [], raised_at: 0 },
+      { alert_id: 'A4', reason: 'not_sent', word: null, dishes: [{ name: 'Naan', quantity: 6 }], raised_at: 0 },
+    ];
+    const answer = (list: unknown[]) => ({ ok: true, data: { choosing: null, party: null, paused: false, calls: list } }) as const;
     const at = async (o: Parameters<typeof fakeShell>[0], seating_id: string | null) => {
-      const { shell, calls } = fakeShell({ ...o, answers: { closeGuestCall: [{ ok: true, data: { done: true } }] } });
-      m = mount();
-      m.render(<ShellContext.Provider value={shell}><TableSheet table_id="TB4" seating_id={seating_id} alertRows={rows} /></ShellContext.Provider>);
+      // the seat sheet reads the same answer for its own question
+      const reads = [answer(calls), answer(calls), answer(calls), answer(calls.slice(1))];
+      const f = fakeShell({ ...o, qr: true, answers: { tableGuests: reads.slice(seating_id === null ? 0 : 1), closeGuestCall: [{ ok: true, data: { done: true } }] } });
+      await render(f.shell, seating_id); // no alert of his own
+      const box = () => m.container.querySelector('[data-guest-calls]')?.textContent;
+      expect(box()).toContain('Water');
+      expect(box()).toContain('Guest wants the bill · Card');
+      expect(box()).toContain('Naan ×6');
+      f.shell.live.frame({ type: 'guests', tables: [] } as never);
       await flush();
-      expect(m.container.querySelector('[data-guest-calls]')?.textContent).toContain('Water');
-      expect(m.text()).not.toContain('Bread');
-      expect(m.container.querySelector('[data-guest-calls]')?.textContent).toContain('Guest wants the bill · Card');
       expect(m.container.querySelector('[data-done="A3"]')).not.toBeNull();
       m.click(m.container.querySelector('[data-done="A1"]'));
       await flush();
-      expect(calls.find((c) => c.name === 'closeGuestCall')?.payload).toEqual({ alert_id: 'A1' });
+      expect(f.calls.find((c) => c.name === 'closeGuestCall')?.payload).toEqual({ alert_id: 'A1' });
+      expect(box(), 'read again after Done').not.toContain('Water');
     };
     await at({}, 'S1');
     m.unmount();
     await at({ maps: [mapOf([tile({ state: 'FREE', seating_id: null, holder: null, live_order_count: 0, opened_at: null, joined_table_names: ['F4'], party_size: null })])] }, null);
+  });
+
+  it('02q B-14: a call that comes while the sheet of somebody who is not alerted stands open is there within ten seconds', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    try {
+      const answer = (list: unknown[]) => ({ ok: true, data: { choosing: null, party: null, paused: false, calls: list } }) as const;
+      const f = fakeShell({ qr: true, answers: { tableGuests: [answer([]), answer([{ alert_id: 'A1', reason: 'shortcut', word: 'Water', dishes: [], raised_at: 0 }])] } });
+      await render(f.shell);
+      expect(m.container.querySelector('[data-guest-calls]')).toBeNull();
+      vi.advanceTimersByTime(10_000);
+      await flush();
+      expect(m.container.querySelector('[data-guest-calls]')?.textContent).toContain('Water');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('02q §3.11 (QA P4-8): the guests said how they pay → the box does not tell the order taker to ask it', async () => {
+    const calls = [{ alert_id: 'A3', reason: 'bill', word: 'Card', dishes: [], raised_at: 0 }];
+    const asked = mapOf([tile({ state: 'BILL_REQUESTED', bill_requested_at: NOW - 60_000 })]);
+    const answer = (list: unknown[]) => ({ ok: true, data: { choosing: null, party: null, paused: false, calls: list } }) as const;
+    for (const [list, says] of [[calls, 'Wants to pay: Card'], [[], 'Ask: cash or card?']] as const) {
+      await render(fakeShell({ qr: true, maps: [asked], answers: { tableGuests: [answer([...list])] } }).shell);
+      const box = m.container.querySelector('[data-promise="bill"]')?.textContent;
+      expect(box).toContain(says);
+      expect(box?.includes('Ask: cash or card?')).toBe(list.length === 0);
+      m.unmount();
+    }
   });
 
   describe('02q V-11, V-12: the phones at a table', () => {
@@ -235,7 +271,7 @@ describe('[02a §8 Table sheet] table sheet', () => {
     const answer = (paused: boolean, o: object = {}) => ({ ok: true, data: { choosing: null, party, paused, ...o } }) as const;
 
     it('More → Phones: who is there; remove one; stop the table, allow it again', async () => {
-      const { shell, calls } = fakeShell({ qr: true, answers: { tableGuests: [answer(false), answer(false, { party: { ...party, phones: party.phones.slice(0, 1) } }), answer(true)], removeGuestPhone: [{ ok: true, data: { removed: true } }], pauseGuestOrders: [{ ok: true, data: { paused: true } }] } });
+      const { shell, calls } = fakeShell({ qr: true, answers: { tableGuests: [answer(false) /* the sheet's calls */, answer(false), answer(false, { party: { ...party, phones: party.phones.slice(0, 1) } }), answer(true)], removeGuestPhone: [{ ok: true, data: { removed: true } }], pauseGuestOrders: [{ ok: true, data: { paused: true } }] } });
       await render(shell);
       m.click(inMore('Phones at this table'));
       await flush();
@@ -250,9 +286,30 @@ describe('[02a §8 Table sheet] table sheet', () => {
       expect(m.text()).toMatch(/Phone orders are stopped here.*Allow phone orders at/);
     });
 
+    it('QA P4-7: while it stands open it shows who came and what was sent', async () => {
+      vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+      try {
+        const alone = answer(false, { party: { ...party, phones: party.phones.slice(0, 1) } });
+        const [came, sent] = [answer(false), answer(false, { party: { ...party, items: 0 } })];
+        const f = fakeShell({ qr: true, answers: { tableGuests: [alone, alone, came, came, sent, sent] } }); // the sheet's calls and the panel read side by side
+        await render(f.shell);
+        m.click(inMore('Phones at this table'));
+        await flush();
+        expect(m.text()).not.toContain('Guest 2');
+        f.shell.live.frame({ type: 'guests', tables: [] } as never);
+        await flush();
+        expect(m.text()).toMatch(/3 items chosen.*Guest 2/);
+        vi.advanceTimersByTime(10_000);
+        await flush();
+        expect(m.text()).not.toContain('items chosen');
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
     it('a free table has them on the seat sheet; without QR neither sheet says a word of phones', async () => {
       const free = tile({ state: 'FREE', seating_id: null, holder: null, live_order_count: 0, opened_at: null, joined_table_names: ['F4'], party_size: null });
-      const on = fakeShell({ qr: true, maps: [mapOf([free])], answers: { tableGuests: [{ ok: true, data: { choosing: null, party: null, paused: false } }, { ok: true, data: { choosing: null, party: null, paused: false } }] } });
+      const on = fakeShell({ qr: true, maps: [mapOf([free])], answers: { tableGuests: [{ ok: true, data: { choosing: null, party: null, paused: false } }, { ok: true, data: { choosing: null, party: null, paused: false } }, { ok: true, data: { choosing: null, party: null, paused: false } } /* the sheet's calls, its question, the phones */] } });
       await render(on.shell, null);
       m.click(m.container.querySelector('[data-seat-phones]'));
       await flush();

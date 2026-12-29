@@ -36,13 +36,14 @@ export interface View {
   calls: Array<{ shortcut_id: string; at: number; done: boolean }>;
   bill_asked: { mode_id: string | null; at: number } | null;
   notice: Notice | null;
+  settings: { show_status: boolean; show_bill: boolean };
 }
 /** §3.6 */
 export type LineStatus = 'removed' | 'held' | 'counter' | 'served' | 'ready' | 'cooking' | 'in_kitchen' | 'queued';
 export interface BillSum {
   mode_id: string | null;
   name: string | null;
-  rows: Array<{ kind: 'items' | 'discount' | 'service' | 'tax' | 'rounding'; minor: number; rate_bp: number | null }>;
+  rows: Array<{ kind: 'items' | 'discount' | 'service' | 'tax' | 'rounding'; minor: number; rate_bp: number | null; modes: string[] }>;
   total_minor: number;
   paid_minor: number;
   left_minor: number;
@@ -120,6 +121,10 @@ export const wordOf = (err: unknown): Key => {
   return hasKey(err.code) ? err.code : 'unknown';
 };
 
+/** the hub's clock as its last answer said it; a guest's phone may be hours wrong */
+let ahead = 0;
+export const hubNow = (): number => Date.now() + ahead;
+
 export async function send(method: string, path: string, token: string | null, body?: unknown, signal?: AbortSignal): Promise<Response> {
   let res: Response;
   try {
@@ -133,6 +138,8 @@ export async function send(method: string, path: string, token: string | null, b
   } catch {
     throw new GuestError('offline');
   }
+  const date = Date.parse(res.headers.get('date') ?? '');
+  if (!Number.isNaN(date)) ahead = date - Date.now();
   if (res.ok) return res;
   const error = ((await res.json().catch(() => ({}))) as { error?: { code?: string; details?: Record<string, unknown> } }).error;
   const reason = error?.details?.['reason'];

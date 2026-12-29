@@ -2,7 +2,7 @@ import { hubTimeText } from '../../app/hub-clock';
 import { t } from '../../i18n';
 import type { AuditApi, AuditEntryView, AuditQuery } from './api';
 import { isoDay, DAY_MS, type DayRange } from './days';
-import { detailOf, entryActionText, entryReasonText, methodOf, outcomeOf, shortId } from './labels';
+import { actorName, detailOf, entryActionText, entryReasonText, methodOf, outcomeOf, shortId } from './labels';
 
 // 04 v1.0.4 §8 Export CSV (V17; 04-D09): the browser pages the same §6.5 audit-log query (same filters, the range is ≤ 31 days
 // by construction) by meta.next_cursor at the largest page (limit 200) and builds the file itself; no other endpoint.
@@ -46,7 +46,7 @@ export function csvOf(entries: readonly AuditEntryView[], utcOffsetMs: number): 
     const item = typeof d['item'] === 'string' ? d['item'] : typeof d['device_name'] === 'string' ? d['device_name'] : null;
     const units = typeof d['units'] === 'number' ? d['units'] : null;
     const method = methodOf(e, d);
-    const who = e.actor_name ?? (e.actor_staff_id === null ? null : shortId(e.actor_staff_id));
+    const who = actorName(e) ?? (e.actor_staff_id === null ? null : shortId(e.actor_staff_id));
     const approver = e.approver_name ?? (e.approver_staff_id === null ? null : shortId(e.approver_staff_id));
     lines.push(
       [
