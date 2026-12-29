@@ -440,7 +440,7 @@
 .sm-card > .sm-top { align-items: center; }
 .sm-why li { display: flex; flex-direction: column; padding-block: 8px; }
 [lang="ur"] :is(.bs-card, .sm-card) :is(h2, h3, h4, p, strong, dt, dd, .dp-sub, .sm-sub) { line-height: 34px; }
-[lang="ur"] .sm-more { line-height: 34px; }
+[lang="ur"] :is(.sm-more, .sm-top > b) { line-height: 34px; }
 @media (max-width: 760px) {
   .bs.bs, .sm-cols { grid-template-columns: minmax(0, 1fr); }
   .sm-list .pos-btn { align-self: stretch; justify-content: center; }
