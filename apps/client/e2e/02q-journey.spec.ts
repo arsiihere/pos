@@ -105,6 +105,7 @@ test('[02q T-19] two phones, one order, the kitchen, the waiter, the bill, Paid'
   await ali.evaluate(() => window.scrollTo(0, 0));
   await thirteen('.gq__going ul');
   await expect(ali.getByRole('button', { name: 'Stop, take it back' })).toBeInViewport({ ratio: 1 });
+  expect(await ali.locator('.gq__run').evaluate((x) => x.getBoundingClientRect().height)).toBe(7);
   await ali.setViewportSize({ width: 390, height: 844 });
   await expect(sara.getByText('کچن', { exact: false }).first()).toBeVisible();
   await expect.poll(async () => (await map()).state, { timeout: 15_000 }).toBe('ORDERED');
