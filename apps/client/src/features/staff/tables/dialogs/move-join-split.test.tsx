@@ -424,6 +424,27 @@ describe('[02a §8 Table sheet] move, join, split', () => {
     expect(dlg()!.querySelector('.mt')).not.toBeNull();
   });
 
+  it('[02a v1.1.38 LF-1, LF-2; 02q QA P1-24, P1-35, P1-9] Split lists the unpaid rounds only, numbered as on the sheet; the sum line is there from the start; a bill with a payment is said in words', async () => {
+    const paid = { ...order('O0', 'Ali', NOW - 90 * 60_000, [90_000]), billed: true, billed_at: NOW - 60 * 60_000 };
+    const { shell } = fakeShell({
+      orders: [paid, order('O1', 'Ali', NOW - 30 * 60_000, [200_000]), order('O2', 'Ali', NOW, [100_000])],
+      answers: { splitSeating: [{ ok: false, error: { kind: 'api', status: 409, code: 'BILL_HAS_PAYMENTS', details: { bill_id: 'B1' } } }] },
+    });
+    await render(shell);
+    more('Split the party');
+    await flush();
+    m.click([...dlg()!.querySelectorAll('.mt')].find((x) => x.textContent!.includes('F1'))!);
+    await flush();
+    const rows = () => [...dlg()!.querySelectorAll('.ckr')];
+    expect(rows().map((r) => r.querySelector('b')?.textContent)).toEqual(['Round 1', 'Round 2']);
+    expect(rows().map((r) => r.querySelector('.amt')?.textContent)).toEqual(['Rs 2,000', 'Rs 1,000']);
+    expect(dlg()!.querySelector('.sumline')?.textContent).toMatch(/^0 order goes to F1/);
+    m.click(rows()[1]!);
+    m.click(m.button('Split', dlg()!.querySelector('.acts')!));
+    await flush();
+    expect(shell.toasts.current()?.text).toBe('A bill here has a payment already. Finish that bill at the cash desk first');
+  });
+
   it('[02a v1.1.16 DN-30 #134] Split reads seating-orders on open; the targets are the joined tables, then split_off ("F3 · split off · 1 order"), then FREE; picking it sends SplitSeating to its primary table; "1 order moved to F3"', async () => {
     const { shell, calls } = fakeShell({ splitOff: [{ seating_id: 'S3', table_id: 'TB3' }, { seating_id: 'S-GONE', table_id: 'TB2' }], answers: { splitSeating: [{ ok: true, data: { new_seating_id: null } }] } });
     await render(shell);

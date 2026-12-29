@@ -100,13 +100,18 @@ function handle(ctx: CommandCtx, p: Payload): { events: EventDraft[]; result: { 
   if (detach && target === undefined) throw new DomainError('SPLIT_INVALID', { reason: 'empty' });
   if (!detach) {
     // T17: whole live orders of S (cancelled = 0); a cancelled one, or another seating's, is not in the seating.
-    const live = new Set(
-      db.prepare('SELECT order_id FROM seating_orders WHERE seating_id = ? AND cancelled = 0').pluck().all(from.seating_id) as string[],
-    );
+    const rounds = db
+      .prepare('SELECT so.order_id, o.billed_at FROM seating_orders so LEFT JOIN orders o ON o.order_id = so.order_id WHERE so.seating_id = ? AND so.cancelled = 0')
+      .all(from.seating_id) as Array<{ order_id: string; billed_at: number | null }>;
+    const live = new Set(rounds.map((o) => o.order_id));
     const foreign = p.order_ids.filter((o) => !live.has(o));
     if (foreign.length > 0) throw new DomainError('SPLIT_INVALID', { reason: 'not_in_seating', order_ids: foreign });
-    // every id is live and the list is a set: equal sizes means S would keep no live order
-    if (p.order_ids.length === live.size) throw new DomainError('SPLIT_INVALID', { reason: 'all_orders' });
+    // ⚠️ 02a v1.1.38 LF-1: a paid round stays with its bill, and one unpaid round stays on S
+    const paid = new Set(rounds.filter((o) => o.billed_at !== null).map((o) => o.order_id));
+    const moved = p.order_ids.filter((o) => paid.has(o));
+    if (moved.length > 0) throw new DomainError('SPLIT_INVALID', { reason: 'paid', order_ids: moved });
+    // every id is live and the list is a set: equal sizes means S would keep no unpaid order
+    if (p.order_ids.length === live.size - paid.size) throw new DomainError('SPLIT_INVALID', { reason: 'all_orders' });
   }
 
   // R23 (T6): a new seating on a table assigned to someone other than the caller needs the force grant.

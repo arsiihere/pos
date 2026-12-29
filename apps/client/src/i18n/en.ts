@@ -2493,6 +2493,7 @@ export const en = {
   'tables.err.TABLE_NOT_FREE': 'That table is not free any more',
   'tables.err.TABLE_MERGED': 'Joined tables move together — split them first',
   'tables.err.MERGE_BLOCKED_BY_VOID': 'A void is waiting on this table',
+  'tables.err.BILL_HAS_PAYMENTS': 'A bill here has a payment already. Finish that bill at the cash desk first',
   'tables.err.SPLIT_INVALID': 'Pick at least one order, and leave one behind',
   'tables.err.TABLE_NO_ORDERS': 'No orders on this table yet',
   'tables.err.TABLE_HAS_OPEN_ORDERS': 'The bill must be paid first',

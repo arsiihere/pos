@@ -4119,6 +4119,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'release.title': '{table} پر {name} کا لاک چھوڑیں؟',
   'release.body': 'جو انہوں نے نہیں بھیجا وہ ان کی سکرین پر رہے گا۔',
   'release.reason': 'وجہ',
+  'tables.err.BILL_HAS_PAYMENTS': 'یہاں کے بل پر پیسے لیے جا چکے ہیں۔ پہلے کاؤنٹر پر وہ بل پورا کریں',
   'tables.err.unknown': 'یہ نہیں ہو سکا۔ دوبارہ کوشش کریں۔',
   'tables.err.other_owner_holder': 'یہ میز {name} کے پاس ہے۔ {name} سے کہیں۔',
   'move.tag_owner': '{name} کی',
