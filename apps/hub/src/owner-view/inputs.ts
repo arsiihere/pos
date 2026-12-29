@@ -1,6 +1,7 @@
 import {
   buildReport,
   DISCOUNT_CODE_PATTERN,
+  GUEST_ACTOR_ID,
   ID_KEY_PATTERN,
   type OwnerAuditRow,
   type OwnerDay,
@@ -10,6 +11,7 @@ import {
   type OwnerItemsMeta,
   type OwnerLabelFacts,
   type OwnerLiveInputs,
+  type OwnerQr,
   type OwnerSessionBounds,
   type OwnerWasteRow,
   type ReportDocInput,
@@ -110,7 +112,7 @@ SELECT m.stock_item_id, m.qty_stock_units, m.unit_cost_micro, m.actor_id, json_e
 /**
  * Read 12 (§7.5): the label facts of the bills, orders and seatings the doc names: a bill's seating table, else its first
  * order's type / token / car type (by bill_orders, else by its bill key: re-check F2); an order's type / token / car type and its seating's table; a seating's table. Never a
- * plate, a name, a phone or a key. Plus MIN(bill_payments.added_at) of the open X's payments to verify (§3.5).
+ * plate, a name, a phone or a key. Plus the day's rounds from guests' phones (02q X-10a), and MIN(bill_payments.added_at) of the open X's payments to verify (§3.5).
  */
 const LABELS_SQL = `
 SELECT 'bill' AS k, b.bill_id AS id, b.order_type, s.primary_table_id AS table_id, o.token, o.car_type, NULL AS at
@@ -129,7 +131,11 @@ SELECT 'seating', s.seating_id, 'dine_in', s.primary_table_id, NULL, NULL, NULL
   FROM json_each(@seating_ids) j JOIN seatings s ON s.seating_id = j.value
 UNION ALL
 SELECT 'pay', NULL, NULL, NULL, NULL, NULL, MIN(p.added_at)
-  FROM json_each(@payment_ids) j JOIN bill_payments p ON p.payment_id = j.value`;
+  FROM json_each(@payment_ids) j JOIN bill_payments p ON p.payment_id = j.value
+UNION ALL
+SELECT 'qr', o.order_id, NULL, NULL, NULL, NULL, NULL
+  FROM json_each(@day_order_ids) j JOIN orders o ON o.order_id = j.value
+ WHERE o.placed_by = '${GUEST_ACTOR_ID}' AND o.cancelled_at IS NULL`;
 
 interface WasteRow {
   stock_item_id: string;
@@ -214,6 +220,13 @@ function openUnits(config: BranchConfig, reads: FoodCostReads, staffNames: Recor
   const lines = reads.lines.filter((l) => !charged.has(l.order_item_id) && (l.parent_order_item_id === null || !charged.has(l.parent_order_item_id)));
   if (lines.length === 0) return 0;
   return foodCostDayFrom(config, { ...reads, lines }, staffNames).items.reduce((n, r) => n + r.units_sold, 0);
+}
+
+/** 02q X-10a: the rounds from the guests' phones, by Food cost's own rules on their lines only; none = undefined. */
+function qrOf(config: BranchConfig, reads: FoodCostReads, rounds: ReadonlySet<string>, staffNames: Record<string, string>): OwnerQr | undefined {
+  if (rounds.size === 0) return undefined;
+  const day = foodCostDayFrom(config, { ...reads, lines: reads.lines.filter((l) => rounds.has(l.order_id)) }, staffNames);
+  return { rounds: rounds.size, sales_minor: Number(day.totals.revenue_minor) };
 }
 
 export interface OwnerRead {
@@ -301,11 +314,14 @@ export async function readOwnerInputs(
       order_ids: JSON.stringify([...orderIds12]),
       seating_ids: JSON.stringify([...seatingIds12]),
       payment_ids: JSON.stringify(open?.unverifiedIds ?? []),
-    }) as Array<OwnerLabelFacts & { k: 'bill' | 'order' | 'seating' | 'pay'; id: string | null; at: number | null }>; // 12
+      day_order_ids: JSON.stringify(orderIds),
+    }) as Array<OwnerLabelFacts & { k: 'bill' | 'order' | 'seating' | 'pay' | 'qr'; id: string | null; at: number | null }>; // 12
     const labels = { bills: {} as Record<string, OwnerLabelFacts>, orders: {} as Record<string, OwnerLabelFacts>, seatings: {} as Record<string, OwnerLabelFacts> };
     let oldestToVerify: number | null = null;
+    const phoneRounds = new Set<string>();
     for (const { k, id, at, ...facts } of labelRows) {
       if (k === 'pay') oldestToVerify = at;
+      else if (k === 'qr') phoneRounds.add(id!);
       else if (id !== null) (k === 'bill' ? labels.bills : k === 'order' ? labels.orders : labels.seatings)[id] = facts;
     }
     const live: OwnerLiveInputs | null =
@@ -323,20 +339,23 @@ export async function readOwnerInputs(
     // read 13 is every staff name: a superset of the eaters' (the lookup is by id). A throw → an empty items section (C-16).
     let items: OwnerItem[] = [];
     let items_meta: OwnerItemsMeta | undefined;
+    let qr: OwnerQr | undefined;
     try {
       const staffNames = Object.fromEntries(staff.map((s) => [s.staff_id, s.display_name]));
       const day = foodCostDayFrom(config, { lines, invoiceLines, events, dayRows }, staffNames);
       items = itemsOf(config, day.items);
       items_meta = { coverage_bp: day.totals.coverage_bp, revenue_minor: Number(day.totals.revenue_minor), open_units: openUnits(config, { lines, invoiceLines, events, dayRows }, staffNames) };
+      qr = qrOf(config, { lines, invoiceLines, events, dayRows }, phoneRounds, staffNames);
     } catch {
       items = [];
       items_meta = undefined;
+      qr = undefined;
     }
     // ⚠️ 08 v1.4.9 E6-3: only the newest session's document carries the deliveries
     const deliveries = session.end_seq === null ? await o.deliveries?.(db, config) : undefined;
     return {
       built_seq,
-      inputs: { branch_id: config.branch_id, utc_offset_ms: o.utc_offset_ms, session, report, names: namesOf(config, staff), invoices, items, ...(items_meta === undefined ? {} : { items_meta }), ...(deliveries === undefined ? {} : { deliveries }), audit, waste, labels, live },
+      inputs: { branch_id: config.branch_id, utc_offset_ms: o.utc_offset_ms, session, report, names: namesOf(config, staff), invoices, items, ...(items_meta === undefined ? {} : { items_meta }), ...(qr === undefined ? {} : { qr }), ...(deliveries === undefined ? {} : { deliveries }), audit, waste, labels, live },
     };
   } finally {
     db.exec('COMMIT');

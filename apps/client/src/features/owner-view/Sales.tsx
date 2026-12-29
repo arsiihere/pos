@@ -97,6 +97,11 @@ function SalesBody({ view, stale, range, today, branchName }: { view: OwnerSales
           {Object.values(m.order_type).some((x) => x.sales_minor !== 0) && (
             <Card name="order-type" title={t('owner_view.order_type')}>
               <OrderType money_={m} />
+              {view.qr !== null && view.qr !== undefined && (
+                <p className="ov-card__p" data-qr="">
+                  <Tx k="owner_view.qr" v={{ n: <Ltr>{String(view.qr.rounds)}</Ltr>, rs: <Rs minor={view.qr.sales_minor} /> }} />
+                </p>
+              )}
             </Card>
           )}
           {m.by_mode.some((x) => x.net_minor !== 0) && (

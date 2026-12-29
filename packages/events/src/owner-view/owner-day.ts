@@ -145,6 +145,9 @@ export const OwnerDaySchemaV1 = obj({
     items: z.array(z.union([ItemRow, DealRow])), // G-5
     // Q07-1, Q07-9 (owner 2026-12-13): Food cost's coverage + its revenue (the merge weight), and units not yet charged
     items_meta: obj({ coverage_bp: z.number().int().min(0).max(10_000), revenue_minor: Count, open_units: Count }).optional(),
+    // 02q X-10a: only on a day a guest's phone sent an order; optional under the pre-release clause as FB-O1 (the cloud is
+    // deployed before a hub that writes it)
+    qr: obj({ rounds: Count, sales_minor: Int }).optional(),
     leaks: perKind(leak, voidLeak),
     evidence: perKind(evidence, voidEvidence),
     cash: obj({

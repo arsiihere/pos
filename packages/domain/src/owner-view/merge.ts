@@ -8,6 +8,7 @@ import {
   type OwnerEvidence,
   type OwnerFiscalSplit,
   type OwnerItemsMeta,
+  type OwnerQr,
   type OwnerItemStatus,
   type OwnerLeakKind,
   type OwnerNames,
@@ -171,6 +172,12 @@ function mergeItemsMeta(docs: readonly OwnerDayAnyVersion[]): OwnerItemsMeta | n
   return { coverage_bp: coverageBp(weighted, revenue * 10_000n), revenue_minor: Number(revenue), open_units };
 }
 
+/** 02q X-10a: a day without phones has none, and that is no gap. */
+function mergeQr(docs: readonly OwnerDayAnyVersion[]): OwnerQr | null {
+  const all = docs.flatMap((d) => (d.sums.qr == null ? [] : [d.sums.qr]));
+  return all.length === 0 ? null : { rounds: all.reduce((n, q) => n + q.rounds, 0), sales_minor: all.reduce((n, q) => n + q.sales_minor, 0) };
+}
+
 function mergeLeaks(docs: readonly OwnerDayAnyVersion[]): MergedOwnerDays['leaks'] {
   const all = section(docs, 'leaks');
   if (all === null) return null;
@@ -266,6 +273,7 @@ export function mergeOwnerDays(input: readonly OwnerDayAnyVersion[]): MergedOwne
     money: mergeMoney(docs, dates),
     items: mergeItems(docs),
     items_meta: mergeItemsMeta(docs),
+    qr: mergeQr(docs),
     leaks: mergeLeaks(docs),
     evidence: mergeEvidence(docs),
     cash: mergeCash(docs),

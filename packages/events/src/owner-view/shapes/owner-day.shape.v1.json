@@ -646,6 +646,26 @@
           ],
           "additionalProperties": false
         },
+        "qr": {
+          "type": "object",
+          "properties": {
+            "rounds": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "sales_minor": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            }
+          },
+          "required": [
+            "rounds",
+            "sales_minor"
+          ],
+          "additionalProperties": false
+        },
         "leaks": {
           "type": "object",
           "properties": {

@@ -156,6 +156,17 @@ describe('[07 §3.6] compose views', () => {
     expect(v.home.names.staff).toEqual({ ST_A: 'Asma', ST_B: 'Bilal' });
   });
 
+  it('[02q X-10a] orders from phones: summed over the days that had any; a range without one says nothing', () => {
+    const a = dayDoc({ date: FRI, id: 'S1', seq: 1 });
+    const b = dayDoc({ date: FRI, id: 'S2', seq: 2, closed: false });
+    const qr = () => composeOwnerView(mergeOwnerDays([b, a]), [], NAMES, at(FRI, 23), OPTS).sales.qr;
+    expect(qr()).toBeNull();
+    a.sums.qr = { rounds: 4, sales_minor: 90_000 };
+    expect(qr()).toEqual({ rounds: 4, sales_minor: 90_000 });
+    b.sums.qr = { rounds: 1, sales_minor: 10_000 };
+    expect(qr()).toEqual({ rounds: 5, sales_minor: 100_000 });
+  });
+
   it('[Q07-1, Q07-9] items_meta: Food cost coverage weighted by revenue over the docs, unreliable below 95 %, open units summed', () => {
     const a = dayDoc({ date: FRI, id: 'S1', seq: 1 });
     a.sums.items_meta = { coverage_bp: 9_000, revenue_minor: 30_000, open_units: 0 };

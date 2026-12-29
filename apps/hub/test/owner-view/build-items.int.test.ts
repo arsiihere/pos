@@ -3,7 +3,7 @@
 // own: C1, m12), an option child keyed apart from its item, a returned line, a comp and a void. The day runs on the 08
 // P0.4 kit (real orders, bills and day close); cost rows from `OrderCosted` events as the Food cost tests write them.
 import type { BranchConfig, OrderCostedPayload } from '@pos/events';
-import type { OwnerItem } from '@pos/domain';
+import { GUEST_ACTOR_ID, type OwnerItem } from '@pos/domain';
 import { afterEach, describe, expect, it } from 'vitest';
 import { resetFiscalAdapters } from '../../src/billing/fiscal/port';
 import { foodCostDay, type FoodCostDay } from '../../src/inventory/queries/food-cost';
@@ -158,5 +158,20 @@ describe('07 owner build: items from Food cost reads 1–4 (§3.3, §7.1 reads 5
     const { doc } = await build(kit.hub, day);
     expect(doc.sums.items).toEqual([]);
     expect(doc.sums.items_meta).toEqual({ coverage_bp: 10_000, revenue_minor: 0, open_units: 0 });
+  });
+
+  it("02q X-10a: the rounds from the guests' phones and what they sold for; a day without them says nothing", async () => {
+    kit = await startKit();
+    const day = sessionId(kit.hub);
+    const order = (placed_by: string, id: string, quantity: number) => appendOrder(kit!.hub, { order_type: 'takeaway', placed_by, lines: [{ order_item_id: id, item_id: FX.naan, quantity }] }).order_id;
+    const staff = order(STAFF.orderTaker, 'S_N', 5);
+    await closeBill(kit, { order_id: staff });
+    expect((await build(kit.hub, day)).doc.sums.qr).toBeUndefined();
+    const guests = [order(GUEST_ACTOR_ID, 'G_1', 3), order(GUEST_ACTOR_ID, 'G_2', 2)];
+    for (const order_id of guests) await closeBill(kit, { order_id });
+    const { qr, items } = (await build(kit.hub, day)).doc.sums;
+    // half of the ten naan came from phones
+    expect(qr).toEqual({ rounds: 2, sales_minor: items[0]!.sales_minor / 2 });
+    expect(qr!.sales_minor).toBeGreaterThan(0);
   });
 });

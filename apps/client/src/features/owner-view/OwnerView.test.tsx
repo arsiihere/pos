@@ -2233,3 +2233,19 @@ describe('[07 v0.9.11] QA28 day picker and labels', () => {
     expect(q('[data-picked-whole]')).toBeNull();
   });
 });
+
+describe("[02q X-10a, 07 §8 Sales] orders from guests' phones", () => {
+  it('one line on the order type card; nothing without them or from an older doc', async () => {
+    const at = async (qr: object | null | undefined) => {
+      window.location.hash = '#/?tab=sales';
+      await show(fixtureApi({ sales: () => Promise.resolve({ ok: true, data: { building: false, view: { ...SALES, qr } as typeof SALES } }) }).api);
+      return q('[data-card="order-type"] [data-qr]')?.textContent ?? null;
+    };
+    expect(await at({ rounds: 12, sales_minor: 1_420_000 })).toMatch(/12 orders, Rs.14,200, tax not counted/);
+    for (const none of [null, undefined]) {
+      m.unmount();
+      m = mount();
+      expect(await at(none)).toBeNull();
+    }
+  });
+});
