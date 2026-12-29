@@ -34,8 +34,8 @@ data class Trip(val tripId: String, val staffId: String, val dispatchedAt: Long,
 
 data class Stored(val appliedSeq: Long, val trips: List<Trip>)
 
-/** [newTripStops]: the number of stops of every trip this phone did not have; each is one "Trip saved" (RA-4). */
-data class Merged(val stored: Stored, val newTripStops: List<Int>)
+/** [newTrips]: those this phone did not have; each is one "Trip saved" (RA-4). */
+data class Merged(val stored: Stored, val newTrips: List<Trip>)
 
 /** 12r RT-1, RT-3, RL-6: `my-trips` on top of what the phone has. */
 object TripMerge {
@@ -61,7 +61,7 @@ object TripMerge {
         val kept = stored.trips.filter { t -> t.tripId !in inAnswer && queue.any { it.tripId == t.tripId } }
         return Merged(
             Stored(seqOfRequest, wipeOld(fresh + kept, now)),
-            answer.filter { it.tripId !in old }.map { it.stops.size },
+            answer.filter { it.tripId !in old },
         )
     }
 

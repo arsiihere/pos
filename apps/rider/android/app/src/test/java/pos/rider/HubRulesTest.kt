@@ -49,7 +49,7 @@ class HubRulesTest {
     @Test fun theHubsAnswerIsRead() {
         assertEquals("BR1", answer(200, """{"data":{"branch_id":"BR1"}}""").data!!.getString("branch_id"))
         val r = answer(409, """{"error":{"code":"DELIVERY_STATE_CHANGED","message":"x","details":{"state":"delivered"}}}""")
-        assertEquals(listOf(409, "DELIVERY_STATE_CHANGED", "delivered"), listOf(r.status, r.code, r.state))
+        assertEquals(listOf(409, "DELIVERY_STATE_CHANGED", "delivered"), listOf(r.status, r.code, r.details!!.getString("state")))
     }
 
     @Test fun anAnswerThatIsNotTheHubsIsNoAnswer_soNoTapLeavesOnIt() {

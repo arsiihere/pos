@@ -8,8 +8,8 @@ data class Pairing(val origin: String, val deviceId: String, val deviceToken: St
 
 data class HubRequest(val method: String, val path: String, val headers: Map<String, String> = emptyMap(), val body: String? = null)
 
-/** [status] null = no answer. [state] = the order's state in a refusal's details. The two times are the running clock's. */
-data class HubAnswer(val status: Int?, val code: String?, val state: String?, val data: JSONObject?, val sentElapsed: Long, val gotElapsed: Long) {
+/** [status] null = no answer. The two times are the running clock's. Never logged: [data] has customer details. */
+data class HubAnswer(val status: Int?, val code: String?, val details: JSONObject?, val data: JSONObject?, val sentElapsed: Long, val gotElapsed: Long) {
     companion object {
         fun none(sent: Long, got: Long) = HubAnswer(null, null, null, null, sent, got)
 
@@ -23,8 +23,7 @@ data class HubAnswer(val status: Int?, val code: String?, val state: String?, va
             val code = error?.optString("code", "")?.takeIf { it.isNotEmpty() }
             val data = o?.optJSONObject("data")
             if (status < 500 && (if (status in 200..299) data == null else code == null)) return none(sent, got)
-            val state = error?.optJSONObject("details")?.optString("state", "")?.takeIf { it.isNotEmpty() }
-            return HubAnswer(status, code, state, data, sent, got)
+            return HubAnswer(status, code, error?.optJSONObject("details"), data, sent, got)
         }
     }
 }

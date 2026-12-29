@@ -24,8 +24,8 @@ class TripMergeTest {
         val t = trip("T1", stop("D11"), stop("D12"), stop("D13"))
         val m = merge(none, listOf(t))!!
         assertEquals(Stored(1, listOf(t)), m.stored)
-        assertEquals(listOf(3), m.newTripStops)
-        assertTrue(merge(m.stored, listOf(t))!!.newTripStops.isEmpty())
+        assertEquals(listOf(t), m.newTrips)
+        assertTrue(merge(m.stored, listOf(t))!!.newTrips.isEmpty())
     }
 
     @Test fun withoutAQueuedTapTheHubsStateAndAmountsWin() {

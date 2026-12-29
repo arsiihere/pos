@@ -10,7 +10,7 @@ object Cards {
 
     /** RC-3: "D12: the counter marked this Delivered". */
     fun refused(t: Tap, a: HubAnswer): String =
-        JSONObject().put("kind", "refused").put("tap", tapJson(t.card)).put("code", a.code).put("state", a.state).toString()
+        JSONObject().put("kind", "refused").put("tap", tapJson(t.card)).put("code", a.code).put("state", a.details?.str("state")).toString()
 
     /** §3.9 and RS-6: "2 taps of Owais were never sent: D11 …, D12 …". [rider] null = the phone's own rider. */
     fun notSent(rider: String?, taps: List<Tap>): String =
