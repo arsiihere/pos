@@ -52,7 +52,7 @@ No new migration. The cloud goes out before the hubs: a cloud of 7A refuses an "
 - **Third push of fixes, 2026-12-29:**
   - P7B-07 The English paper left out everything typed in Urdu, so a supplier with an Urdu name got a paper without a name. On 80 mm such a paper is now drawn as a picture, as the Urdu one, with those words as typed, on a line of their own; an all-English paper is text as before. The 58 mm paper takes no picture: it says "(Urdu)" where words are left out (**for the lead:** P-42 has no row for this; say if other words are wanted).
   - Checks: typecheck, lint, all related tests (hub, client, domain, cloud), the khata's 11 browser tests.
-- **Open decision D-11 (owner):** what the agreed line says on the paper and in the WhatsApp text ("Agreed up to 28 Dec, 0, Rs 12,700" can be read as agreed at 12,700). Nothing is built for it. If the answer changes P-39 or P-42, the spec row is the lead's first.
+- **D-11, ANSWERED by the owner 2026-12-29, in the lead's chat:** "Ok", to the recommended option 1: the agreed line says the amount, "Agreed up to 28 Dec: Rs 12,200", for the paper and the WhatsApp text that go to the supplier; the same line stands on the screens, so the rows stay the same (P-42). The rule is in **P-39** of spec 14, the test in T-17. **The fixer builds it**, then QA re-tests it and does its last full round. The "(Urdu)" of the 58 mm paper is right as built (P-42), and the amount that "Owner or bank paid" starts with is written down (P-36).
 - **Later (no bug of 7B):** in the Activity log an entry made between two days is in neither of them when one business day is picked, only in a range of days; a typed minus sign is dropped without a word in every amount box (-500 becomes 500).
 
 ## Phase 7A: DONE list
