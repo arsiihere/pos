@@ -49,7 +49,19 @@ New migrations: hub `0054_purchase_orders`, cloud `0041_ordering`. The cloud goe
 | P8A-02 MAJOR | A | a number of plates that cannot be read is named and refused, never 0 (O-4) |
 | P8A-04 MAJOR | A | each Urdu line for WhatsApp is held right to left, amount and unit together (O-17) |
 | P8A-03, 05 to 14 MINOR | A | the day beside a time; the language of each card; the list's row; the chosen order in view; what has no rate; the last rate; the way back; "on the way" adds up; who wrote, who told, what changed |
-| P8A-15 to 17 MINOR | A | open: owner app's refused save and "Open again", Urdu units |
+
+QA closed P8A-02, 03 and 05 to 14 on `a77e45d79`; 01 and 04 were opened again (once each).
+
+**Second fixes, commit `47605d4aa`** (local checks: typecheck; lint; 1,373 client tests of purchase, suppliers, inventory, owner app and words; browser `15-purchase-orders`). They wait for QA's second look; each had a failing test first.
+
+| Bug | Class | What it was |
+|---|---|---|
+| P8A-01 MAJOR, again | A | 0 written where the need is not known: "Order ?", not "Enough" (O-6) |
+| P8A-04, again, now MINOR | A | the paper on the screen in Urdu: name, money and time each keep to themselves (O-17) |
+| P8A-15, 16 MINOR | A | owner app's item: the page goes to where a refused save is said; "Load again" at the limits reads the whole item, unless something else is typed there |
+| P8A-17 MINOR | A | Urdu units on the order pages, the unit once between two limits, the Urdu stop |
+| P8A-18 MINOR | A | without `order-stock` no order button is shown (O-36) |
+| P8A-19 MINOR | A | "Change the order" can be sent only when something changed; one that still waits may be sent as it is (O-10, O-11) |
 
 For the lead: one older test was changed, not loosened. "None written = nothing needed" (`model.test.ts`) took an emptied box for 0, against O-4; it now writes 0, and the emptied box has its own test. Who declined an order (asked in P8A-14) is not on the page: O-10 has no field for it, the audit log has it.
 
