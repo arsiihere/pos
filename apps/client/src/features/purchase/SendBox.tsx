@@ -73,10 +73,13 @@ export function SendBox({ order, today, after = null, locked = null, same = fals
   const send = useSend();
   const [by, setBy] = useState<By | null>(null);
   const [there, setThere] = useState<PurchaseChangedDetails | null>(null);
+  /** an item of this order that was put away in the owner app meanwhile */
+  const [gone, setGone] = useState<string | null>(null);
   const held = send.lost || locked !== null;
   const canSend = useCanSend(held);
   const go = async (way: By, confirm: boolean) => {
     setBy(way);
+    setGone(null);
     onLock?.({ by: way, confirm });
     const r = await send.run('SendPurchaseOrder', {
       order_id: order.order_id,
@@ -98,6 +101,11 @@ export function SendBox({ order, today, after = null, locked = null, same = fals
     if (r.ok) return onSent(SendPurchaseOrderResult.parse(r.data), way);
     if (r.error.kind !== 'api') return;
     if (r.error.code === 'PERMISSION_DENIED' && order.replaces_seen_seq !== undefined) return send.say(po('over_limit'));
+    const item = r.error.details['stock_item_id'];
+    if (r.error.code === 'STOCK_ITEM_NOT_FOUND' && order.lines.some((l) => l.stock_item_id === item)) {
+      send.say(null);
+      return setGone(String(item));
+    }
     if (r.error.code !== 'PURCHASE_ORDER_CHANGED') return;
     const d = PurchaseChangedDetails.safeParse(r.error.details);
     if (d.success && (d.data.orders?.length ?? 0) + (d.data.receipts?.length ?? 0) > 0) {
@@ -143,6 +151,7 @@ export function SendBox({ order, today, after = null, locked = null, same = fals
         </div>
       )}
       {send.error !== null && <StateLine tone="danger" text={send.error} />}
+      {gone !== null && order.lines.some((l) => l.stock_item_id === gone) && <StateLine tone="danger" text={po(order.replaces_seen_seq === undefined ? 'put_away_new' : 'put_away', { name: nameOf(gone), will_not: po('it_will_not') })} />}
       {!canSend && <HubAway />}
       {held && !send.busy ? (
         <div className="kh-btns is-fill">

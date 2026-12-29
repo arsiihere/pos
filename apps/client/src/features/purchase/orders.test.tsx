@@ -555,6 +555,29 @@ describe('the orders (picture 52)', () => {
     await tap('Told by phone');
     expect(last().payload).toMatchObject({ replaces_seen_seq: 90, lines: [{ qty: 15_000 }, { qty: 20 }] });
   });
+  it('[QA P8A-24] an item put away in the owner app: it is named, and the rest can be sent without it', async () => {
+    list();
+    await open('orders');
+    await tap('Change the order');
+    await type('qty.CH', '10');
+    hub.answers['SendPurchaseOrder'] = [refused(404, 'STOCK_ITEM_NOT_FOUND', { stock_item_id: 'TI' })];
+    await tap('Told by phone');
+    expect(say('.kh-narrow')).toContain('Tissue is not used any more. Take it out of the order (write 0), or close it with "It will not come".');
+    expect(say('.kh-narrow')).not.toContain('STOCK_ITEM');
+    await type('qty.TI', '0');
+    expect(say('.kh-narrow')).not.toContain('not used any more');
+    await tap('Told by phone');
+    expect(last().payload.lines).toHaveLength(1);
+
+    // an order not sent yet
+    m.unmount();
+    m = mount();
+    await open();
+    await tap('See the orders');
+    hub.answers['SendPurchaseOrder'] = [refused(404, 'STOCK_ITEM_NOT_FOUND', { stock_item_id: 'CH' })];
+    await tap('Told by phone');
+    expect(say()).toContain('Chicken is not used any more. Go back: the orders are made again without it.');
+  });
   it('the earlier version, and the paper', async () => {
     list();
     const p = orderPage(order(41, { version: 2 }));
