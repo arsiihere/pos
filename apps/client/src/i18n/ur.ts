@@ -1133,6 +1133,8 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'po.sent.phone': '{name} نے {time} بجے فون پر بتایا',
   'po.written_by': '{name} نے {time} بجے لکھا',
   'po.changed_at': '{time} بجے بدلا گیا۔',
+  'po.news': '{name} نے {time} بجے بدلا: {what}',
+  'po.no_change': 'یہ آرڈر اب بدلا نہیں جا سکتا۔',
   'po.see_earlier': 'پہلے والا دیکھیں',
   'po.hide_earlier': 'پہلے والا بند کریں',
   'po.earlier': 'بدلنے سے پہلے، {time} بجے',

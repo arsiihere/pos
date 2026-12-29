@@ -8,7 +8,7 @@ import { minorOf as rupeesOf, typedRupees } from '../suppliers/forms';
 import { NewSupplier } from '../suppliers/SuppliersScreen';
 import { usePurchaseReads } from './api';
 import { boxText, cameKey, cameLines, cardsOf, EMPTY_ORDER, groupBy, homeless, itemStates, lateLines, mustFinish, ofToday, platesOf, rateKey, rateOf, totalOf, wrongPlates, type Card, type DraftLine, type ItemState, type OrderDraft } from './model';
-import { CloseDialog, MoveDialog, OrdersPage, type Closing } from './Orders';
+import { CloseDialog, MoveDialog, OrdersPage, type Closing, type OrderAt } from './Orders';
 import { LinesTable, PaperBox, SendBox } from './SendBox';
 import { amount, at, between, boxUnit, countAge, day, joined, lateText, longDay, named, num, perUnit, po, rs, someSent, stop, weekday, when } from './words';
 
@@ -36,11 +36,12 @@ type View = { k: 'order' } | { k: 'item'; id: string } | { k: 'send' };
 
 export function OrderGoods({ start = 'order', onBack }: { start?: 'order' | 'orders'; onBack: () => void }) {
   const [page, setPage] = useState(start);
-  if (page === 'orders') return <OrdersPage onBack={start === 'orders' ? onBack : () => setPage('order')} onOrder={() => setPage('order')} />;
-  return <Goods onBack={onBack} onOrders={() => setPage('orders')} />;
+  const [at, setAt] = useState<OrderAt | null>(null);
+  if (page === 'orders') return <OrdersPage at={at} onBack={start === 'orders' ? onBack : () => setPage('order')} onOrder={() => setPage('order')} />;
+  return <Goods onBack={onBack} onOrders={(one) => (setAt(one ?? null), setPage('orders'))} />;
 }
 
-function Goods({ onBack, onOrders }: { onBack: () => void; onOrders: () => void }) {
+function Goods({ onBack, onOrders }: { onBack: () => void; onOrders: (at?: OrderAt) => void }) {
   const shell = useShell();
   const reads = usePurchaseReads();
   const key = `${KEY}.${shell.meta.branchId}.${shell.me?.staff_id ?? ''}`;
@@ -57,17 +58,17 @@ function Goods({ onBack, onOrders }: { onBack: () => void; onOrders: () => void 
   // another day is on its way: what stands here stays until it is here
   const data = read.k === 'ready' ? read.data : read.k === 'loading' ? last.current : null;
   const [names, setNames] = useState<Record<string, string>>({});
+  // a day picked before the day moved on is no day to buy for any more: the page opens with the one it proposes
+  if (read.k === 'error' && read.error.kind === 'api' && read.error.status === 400 && stored.until !== null) setStored((d) => ({ ...d, until: null, plates: {} }));
 
   if (data === null) {
-    const stale = read.k === 'error' && read.error.kind === 'api' && read.error.status === 400 && stored.until !== null;
     return (
       <Page key="goods" title={po('back')} onBack={onBack}>
         <div className="kh og-pg">
           {read.k === 'error' ? <StateLine tone="danger" text={whyNot(read.error)} /> : <p className="kh-sub" role="status">{po('loading')}</p>}
           {read.k === 'error' && (
             <div className="kh-btns">
-              {/* a day picked yesterday is no day to buy for any more */}
-              <button type="button" className="btn" onClick={() => (stale ? setStored((d) => ({ ...d, until: null, plates: {} })) : void again())}>
+              <button type="button" className="btn" onClick={() => void again()}>
                 {po('look')}
               </button>
             </div>
@@ -206,7 +207,7 @@ function Plates({ data, draft, edit, open, onOpen }: Pick<Shared, 'data' | 'draf
   );
 }
 
-function Coming({ data, draft, supplier, edit, again, onOrders }: Shared & { again: () => Promise<void>; onOrders: () => void }) {
+function Coming({ data, draft, supplier, edit, again, onOrders }: Shared & { again: () => Promise<void>; onOrders: (at?: OrderAt) => void }) {
   const { clock } = useShell();
   const send = useSend();
   const canSend = useCanSend(send.lost);
@@ -250,7 +251,7 @@ function Coming({ data, draft, supplier, edit, again, onOrders }: Shared & { aga
         const v = { no: num(l.order_no), supplier: named(supplier(l.supplier_id)), day: day(l.due_date) };
         return (
           <div key={l.order_id} className={`kh-note og-come${late ? ' is-late' : ''}`} data-due={l.order_no}>
-            <button type="button" className="og-come__t" onClick={onOrders}>
+            <button type="button" className="og-come__t" onClick={() => onOrders({ order_id: l.order_id, late })}>
               {po(late ? 'due_late' : 'due_today', v)}
             </button>
             <div className="kh-btns">
@@ -302,7 +303,7 @@ function Late({ s, data }: { s: ItemState; data: OrderNeedsResponse }) {
   );
 }
 
-function MainPage({ data, draft, states, supplier, edit, onBack, onOrders, again, onItem, onSend, enough, onEnough, from }: Shared & { enough: boolean; onEnough: (v: boolean) => void; from: string | null; states: readonly ItemState[]; onBack: () => void; onOrders: () => void; again: () => Promise<void>; onItem: (id: string) => void; onSend: () => void }) {
+function MainPage({ data, draft, states, supplier, edit, onBack, onOrders, again, onItem, onSend, enough, onEnough, from }: Shared & { enough: boolean; onEnough: (v: boolean) => void; from: string | null; states: readonly ItemState[]; onBack: () => void; onOrders: (at?: OrderAt) => void; again: () => Promise<void>; onItem: (id: string) => void; onSend: () => void }) {
   const [plates, setPlates] = useState(false);
   useEffect(() => {
     if (from !== null) document.querySelector(`:is([data-item="${from}"], [data-look="${from}"])`)?.scrollIntoView?.({ block: 'center' });

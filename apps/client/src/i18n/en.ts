@@ -830,6 +830,8 @@ export const en = {
   'po.sent.phone': 'Told by {name}, {time}, by phone',
   'po.written_by': 'Written by {name}, {time}',
   'po.changed_at': 'Changed at {time}.',
+  'po.news': '{name} changed it, {time}: {what}',
+  'po.no_change': 'This order cannot be changed any more.',
   'po.see_earlier': 'See the earlier one',
   'po.hide_earlier': 'Hide the earlier one',
   'po.earlier': 'Before the change, {time}',

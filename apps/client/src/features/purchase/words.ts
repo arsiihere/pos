@@ -61,7 +61,7 @@ export const textInput = (p: PurchaseOrderResponse, offset: number): OrderTextIn
 });
 /** O-17: the words the supplier gets */
 export const supplierText = (o: OrderTextInput, lang: 'en' | 'ur'): string => orderText(o, { lang, number: (m) => shownRupees(m), money: (m) => `Rs ${shownRupees(m)}` });
-export const linesText = (lines: PurchaseOrderWire['lines']): string => joined(lines.map((l) => `${named(l.name)} ${amount(l.qty, l.stock_unit)}`));
+export const linesText = (lines: readonly Pick<PurchaseOrderWire['lines'][number], 'name' | 'qty' | 'stock_unit'>[]): string => joined(lines.map((l) => `${named(l.name)} ${amount(l.qty, l.stock_unit)}`));
 
 const LANG = 'pos.order.lang';
 /** the language the supplier reads, as last chosen on this device */

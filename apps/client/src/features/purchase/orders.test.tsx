@@ -12,7 +12,7 @@ import { needs, openLine, order, orderPage, TODAY } from './test-fixtures';
 // 15 v0.3 §8 S-1 – S-5 (tests T-5 – T-8 on the tablet), to the pictures 48 – 53.
 
 let m: Mounted;
-let hub: { needs: OrderNeedsResponse; open: PurchaseOrderWire[]; done: PurchaseOrderWire[]; page: Record<string, PurchaseOrderResponse>; answers: Record<string, HubResult<unknown>[]>; sent: { name: string; payload: { order_id: string; lines: Record<string, unknown>[] }; id: string }[] };
+let hub: { refuse?: string; needs: OrderNeedsResponse; open: PurchaseOrderWire[]; done: PurchaseOrderWire[]; page: Record<string, PurchaseOrderResponse>; answers: Record<string, HubResult<unknown>[]>; sent: { name: string; payload: { order_id: string; lines: Record<string, unknown>[] }; id: string }[] };
 const SCHEMA: Record<string, { parse: (x: unknown) => unknown }> = { SendPurchaseOrder: SendPurchaseOrderPayload, MovePurchaseOrder: MovePurchaseOrderPayload, ClosePurchaseOrderLines: ClosePurchaseOrderLinesPayload, PrintPurchaseOrder: PrintPurchaseOrderPayload };
 const ORDER_ID = /^[0-9A-HJKMNP-TV-Z]{26}$/;
 beforeEach(() => {
@@ -50,7 +50,7 @@ const last = () => hub.sent.at(-1)!;
 function shell(perms: string[]): Shell {
   const api = {
     query: async (path: string) => {
-      if (path.startsWith('/queries/order-needs')) return ok(OrderNeedsResponse.parse(hub.needs));
+      if (path.startsWith('/queries/order-needs')) return hub.refuse !== undefined && path.includes(hub.refuse) ? refused(400, 'VALIDATION_FAILED') : ok(OrderNeedsResponse.parse(hub.needs));
       if (path.startsWith('/queries/purchase-orders')) return ok(PurchaseOrdersResponse.parse({ today: TODAY, orders: path.includes('state=done') ? hub.done : hub.open }));
       const p = hub.page[new URLSearchParams(path.split('?')[1]).get('order_id')!] ?? Object.values(hub.page)[0];
       return p === undefined ? refused(404, 'PURCHASE_ORDER_NOT_FOUND') : ok(PurchaseOrderResponse.parse(p));
@@ -296,6 +296,33 @@ describe('an item that is enough', () => {
     expect(way).toBe('On the way5 kg, order 39, Naveed Store, 29 Dec, Hamza− 5 kg');
     expect(say('.kh-wrn')).toBe('25 kg, order 40, Karim Traders, 31 Dec, Hamza. 25 kg comes Thursday 31 Dec, not counted for tomorrow.');
   });
+  it('[O-4, QA P8A-23] a last day picked before the day moved on: the page opens with the day it proposes', async () => {
+    await open();
+    await setValue($('[name="until"]'), '2026-12-30');
+    await type('there.TI', '4');
+    m.unmount();
+    m = mount();
+    hub.refuse = '2026-12-30';
+    await open();
+    expect(say()).not.toContain('Check the values');
+    expect(($('[name="until"]') as HTMLSelectElement).value).toBe('2026-12-29');
+    expect(($('[name="there.TI"]') as HTMLInputElement).value).toBe('4');
+  });
+  it('[O-12, QA P8A-21] the line of an order opens that order, also a late one', async () => {
+    hub.needs = needs({ open_lines: [openLine(41, 'KT', '2026-12-28'), openLine(43, 'NS', '2026-12-28'), openLine(37, 'KT', '2026-12-27')] });
+    hub.open = [order(41), order(43), order(37, { late: true, due_date: '2026-12-27' })];
+    hub.page = Object.fromEntries(hub.open.map((o) => [o.order_id, orderPage(o)]));
+    await open();
+    await click('[data-due="43"] .og-come__t');
+    expect($('[data-order-page="43"]')).not.toBeNull();
+    expect($('[data-order-page="41"]')).toBeNull();
+    m.unmount();
+    m = mount();
+    await open();
+    await click('[data-due="37"] .og-come__t');
+    expect($('[data-order-page="37"]')).not.toBeNull();
+    expect(say('[role="tab"][aria-selected="true"]')).toContain('Late');
+  });
   it('[O-7, D-12] what comes too late is said under the item and never taken off; one line per order line; not beside "Enough"', async () => {
     const rice = { stock_item_id: 'RI', name: 'Rice' };
     hub.needs = needs({ open_lines: [openLine(40, 'KT', '2026-12-30', { qty: 20_000 }), openLine(43, 'BF', '2026-12-31', { qty: 5_000 }), openLine(44, 'KT', '2026-12-30', { ...rice, qty: 9_000 }), openLine(45, 'BF', '2026-12-30', { qty: 7_000, waits: true })] });
@@ -479,6 +506,54 @@ describe('the orders (picture 52)', () => {
     await open('orders');
     await tap('Change the order');
     expect(off()).toEqual([false, false, false]);
+  });
+  /** what somebody else sent while the page was open */
+  const newer = (over: { qty: number; due_date?: string; state?: 'waiting' | 'sent' }) => {
+    const was = hub.page['O41']!;
+    const lines = was.order.lines.map((l) => (l.stock_item_id === 'CH' ? { ...l, qty: over.qty } : l));
+    const o = { ...was.order, version: 2, last_seq: 90, lines, due_date: over.due_date ?? was.order.due_date, state: over.state ?? was.order.state };
+    hub.page['O41'] = { ...was, order: o, versions: [...was.versions, { ...was.versions[0]!, version: 2, at: Date.UTC(2026, 11, 28, 11, 32), by_name: 'Arif', waits: o.state === 'waiting', due_date: o.due_date, lines: was.versions[0]!.lines.map((l) => (l.stock_item_id === 'CH' ? { ...l, qty: over.qty } : l)) }] };
+    hub.open[0] = o;
+  };
+  it('[QA P8A-22] changed by somebody else meanwhile: refused, then the form says who, when and what; what was typed stays; the next tap sends', async () => {
+    list();
+    await open('orders');
+    await tap('Change the order');
+    await type('qty.CH', '10');
+    newer({ qty: 15_000, due_date: '2026-12-31' });
+    hub.answers['SendPurchaseOrder'] = [refused(409, 'PURCHASE_ORDER_CHANGED', { order_id: 'O41', last_seq: 90 })];
+    await tap('Told by phone');
+    expect(say('[data-news]')).toContain('Arif changed it, 4:32 PM: Chicken 15 kg, Tissue 20 pieces');
+    expect(say('[data-news]')).toContain('Needed on Thursday 31 Dec');
+    expect(($('[name="qty.CH"]') as HTMLInputElement).value).toBe('10');
+    await tap('Told by phone');
+    expect(last().payload).toMatchObject({ replaces_seen_seq: 90, due_date: '2026-12-31', lines: [{ qty: 10_000 }, { qty: 20 }] });
+  });
+  it('[QA P8A-22] an item will not come any more: the order cannot be changed, and the form says so', async () => {
+    list();
+    await open('orders');
+    await tap('Change the order');
+    await type('qty.CH', '10');
+    const was = hub.page['O41']!;
+    hub.page['O41'] = { ...was, order: { ...was.order, last_seq: 91, lines: was.order.lines.map((l) => (l.stock_item_id === 'TI' ? { ...l, closed_reason: 'had_none' as const } : l)) } };
+    hub.answers['SendPurchaseOrder'] = [refused(409, 'PURCHASE_ORDER_CHANGED', { order_id: 'O41', last_seq: 91 })];
+    await tap('Told by phone');
+    expect(say('[data-news]')).toContain('Tissue 20 pieces: The supplier had none');
+    expect(say()).toContain('This order cannot be changed any more.');
+    expect(find('Told by phone')).toBeUndefined();
+  });
+  it('[QA P8A-22] a waiting order open at the one who approves, changed meanwhile: the same is said there', async () => {
+    const o = order(41, { state: 'waiting' });
+    hub.open = [o];
+    hub.page = { O41: orderPage(o, { may_approve: true }) };
+    await open('orders');
+    expect($('[data-news]')).toBeNull();
+    newer({ qty: 15_000, state: 'waiting' });
+    hub.answers['SendPurchaseOrder'] = [refused(409, 'PURCHASE_ORDER_CHANGED', { order_id: 'O41', last_seq: 90 })];
+    await tap('Told by phone');
+    expect(say('[data-news]')).toContain('Arif changed it, 4:32 PM: Chicken 15 kg, Tissue 20 pieces');
+    await tap('Told by phone');
+    expect(last().payload).toMatchObject({ replaces_seen_seq: 90, lines: [{ qty: 15_000 }, { qty: 20 }] });
   });
   it('the earlier version, and the paper', async () => {
     list();
