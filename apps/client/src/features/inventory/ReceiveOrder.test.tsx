@@ -262,6 +262,21 @@ describe('15 O-19, O-24: the bill and the rest', () => {
     expect(plain($('[data-item="CH"]')!.textContent)).toContain('ordered 12 kg');
     expect(plain($('[data-rest] b')!.textContent)).toContain('1 kg left');
   });
+  it('[QA P8B-15] after the tap the weight box is left: what is typed next cannot go into the weight', async () => {
+    await render(hubOf().api);
+    await itCame();
+    for (const sel of ['[data-add]', '[data-bill-now]']) {
+      act(() => field('qty.0').focus());
+      setValue(field('qty.0'), '11');
+      await settle();
+      expect(document.activeElement).toBe(field('qty.0'));
+      await tap($(sel));
+      await act(async () => new Promise((done) => setTimeout(done, 5)));
+      expect(document.activeElement, sel).not.toBe(field('qty.0'));
+      expect(field('qty.0').value).toBe('11');
+    }
+    expect($('[data-bill-card]')).not.toBeNull();
+  });
   it('[QA P8B-01] the grey of the bill is called the order\'s rate, not last time\'s', async () => {
     await render(hubOf().api);
     await itCame();

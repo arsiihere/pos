@@ -144,6 +144,35 @@ test('[T-20; O-19, O-24] the bill beside the order, the rest on another day; sto
     await page.locator('[data-no-bill]').click();
     await cancel();
   });
+  // on a phone the bill opens below the screen: the tap brings its head into view, under the bar (QA P8B-13)
+  await came();
+  await on.sizeTo(page, SIZES.phone);
+  await weigh(0, '11');
+  await weigh(1, '10');
+  await page.locator('[data-bill-now]').click();
+  await expect
+    .poll(() =>
+      page.locator('[data-bill-card]').evaluate((el) => {
+        const r = el.getBoundingClientRect();
+        const over = document.elementFromPoint(r.left + r.width / 2, r.top + 12);
+        return r.top >= 0 && r.top < window.innerHeight / 2 && over !== null && el.contains(over);
+      }),
+    )
+    .toBe(true);
+  await page.locator('[data-no-bill]').click();
+  await cancel();
+  await on.sizeTo(page, SIZES.tablet);
+  // typed and tapped at once: the first tap works (QA P8B-07), and the next keys do not go into the weight (QA P8B-15)
+  await came();
+  await weigh(0, '11');
+  await box('qty.1').click();
+  await page.keyboard.type('10');
+  await page.locator('[data-add]').click();
+  await expect(box('qty.1')).not.toBeFocused();
+  await page.keyboard.type('5');
+  await expect(box('qty.1')).toHaveValue('10');
+  await says(`[data-item="${SX.rice}"]`, 'ordered 10 kg');
+  await cancel();
   await bill();
   await says('[data-difference]', '1 kg less. Rs 50 per kg dearer: a difference of Rs 550');
   await page.locator('[data-rest] button').click();

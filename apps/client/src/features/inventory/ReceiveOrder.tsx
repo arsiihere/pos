@@ -125,6 +125,12 @@ export function ReceiveOrder({ goods, items: plain, bad, day, filled, busy, runn
   }, [billing]);
   /** a button does not take the box away before its tap: what goes with it would move the button from under the finger (QA P8B-07) */
   const still = (e: MouseEvent) => (e.target as Element).closest('button') !== null && keepFocus(e);
+  /** after the tap the box is left, or what is typed next would go into the weight (QA P8B-15); once the tap is drawn, so that its own change stands */
+  const leave = (e: MouseEvent) => {
+    const box = document.activeElement;
+    if ((e.target as Element).closest('button') === null || !(box instanceof HTMLInputElement)) return;
+    setTimeout(() => document.activeElement === box && box.blur());
+  };
   /** its tap says that the boxes are left */
   const written = (f: ReceiveForm): ReceiveForm => ({ ...f, lines: f.lines.map((l) => (of(l.stock_item_id) !== undefined && l.seen !== true && l.absent !== true && item(l.stock_item_id) !== undefined && readQty(l.qty, item(l.stock_item_id)!, l.unit).ok ? { ...l, seen: true as const } : l)) });
   const check = (): boolean => {
@@ -139,7 +145,7 @@ export function ReceiveOrder({ goods, items: plain, bad, day, filled, busy, runn
   const allBad = nothing && mine.some(({ l }) => l.absent !== true);
   return (
     <>
-      <section className="inv-card inv-form" onMouseDown={still}>
+      <section className="inv-card inv-form" onMouseDown={still} onClick={leave}>
         <fieldset className="inv-fs kh og-recv" disabled={busy}>
           <h2>{joined([po('recv.head', { no: orders.map((o) => num(o.order_no)).join(' + '), supplier: named(goods.supplier) })])}</h2>
           {!said && (
