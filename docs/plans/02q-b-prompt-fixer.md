@@ -16,13 +16,13 @@ The State line at the top of docs/plans/02q-b-status.md (git fetch, git pull --f
 - When the state changes, read this file again.
 
 STEP 1A: YOUR OWN KIT, from a copy of line A's
-The setup left the copy in ~/pos-qa-kit-02q.from-a, never started. Work there, then rename the folder to ~/pos-qa-kit-02q.
+The setup left the copy in ~/pos-qa-kit-02q.from-a, never started, without line A's builds (`app/`) and without node_modules: build your own from this branch. Work there, then rename the folder to ~/pos-qa-kit-02q.
 - **Every port + 10000**: 17777, 13001 to 13005, 13011 to 13016, 13099, 14000. The server refuses you line A's ports on purpose: "connection refused" on such a port means that one is still written somewhere.
 - **Databases**: every name of yours begins with `lineb_`. Same Postgres on 5433. Line A's databases are not yours, not even to read. Your tests use `pos_test_b` (DATABASE_URL is set in your session).
 - **Folders and names**: nothing of /home/qa, `pos-qa` as a command becomes `pos-qb`, and "line B" stands at the top of the kit's page, so that nobody mixes them up.
 - Fresh data: a new restaurant, an empty bug list, empty Messages, Decisions and results. Bug numbers P7-1 …, P8-1 ….
 - Proof before the first start, in the status file: a search over the kit for the old ports, /home/qa and line A's database names finds nothing.
-- **One heavy job at a time on this server**: typecheck, lint, tests, e2e and the kit's build always through `pos-heavy`, for example `pos-heavy pnpm -w typecheck`. It waits while line A runs one. Never more than 2 workers; it sets that. Under 3 GB free for a minute the server stops the whole of line B by itself (`/srv/pos-heavy/line-b-stopped`). `/srv/pos-heavy/lowest` holds the least free memory so far: copy it into the status file with every push.
+- **One heavy job at a time on this server**: typecheck, lint, tests, e2e and the kit's build always through `pos-heavy`, for example `pos-heavy pnpm -w typecheck`. It waits while line A runs one. Never more than 2 workers; it sets that. **The disk is small and shared:** keep only the two newest builds of your kit, look at `df -h /` before each build, under 8 GB free write it "FOR THE LEAD". Under 3 GB of memory or disk free for a minute the server stops the whole of line B by itself (`/srv/pos-heavy/line-b-stopped`). `/srv/pos-heavy/lowest` holds the least free memory so far: copy it into the status file with every push.
 
 STEP 1B: THE KIT FOR PHASE 7
 - **Videos:** make them with ffmpeg (no root here: the npm package `ffmpeg-static` in your kit's folder brings one; pictures invented, never from the web) and give QA a folder: 5 s H.264 under 1.5 MB, 10 s of 5 MB, 20 s, 9 MB, HEVC (`libx265 -tag:v hvc1`), half a file, a renamed picture. Chrome on the server must play H.264 (Google Chrome does, Chromium may not): say so in the kit if it does not.

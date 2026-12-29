@@ -129,12 +129,15 @@ room_for_b() {
     now=$(awk '/^MemAvailable/{print int($2/1024)}' /proc/meminfo); [ "$now" -le "$free" ] || free=$now
     [ "$free" -lt 9000 ] || break; sleep 20
   done
-  disk=$(df -Pm / | awk 'NR==2{print $4}')
+  disk=$(free_disk)
   echo "memory: $free MB free of $all MB; disk: $disk MB free; processors: $(nproc)"
   [ "$all" -ge 14000 ] && [ "$free" -ge 9000 ] && [ "$disk" -ge 14000 ] || die "NO ROOM for line B on this server. Nothing was changed. Send this screen to the lead."
 }
 
+free_disk() { df -Pm / | awk 'NR==2{print $4}'; }
+
 install_b() {
+  [ "$(free_disk)" -ge 10000 ] || die "NO ROOM: only $(free_disk) MB of disk are free. Nothing more was copied. Send this screen to the lead."
   say "1/5 the user of line B"
   id $QA_USER >/dev/null 2>&1 || adduser --disabled-password --gecos '' $QA_USER
   usermod -aG docker $QA_USER; loginctl enable-linger $QA_USER
@@ -158,8 +161,13 @@ install_b() {
   as_qa 'cd ~/pos/apps/client && npx --no-install playwright install chromium >/dev/null'
   pg -c "select 1 from pg_database where datname='$TEST_DB'" | grep -q 1 || pg -c "CREATE DATABASE $TEST_DB"
   say "4/5 a copy of line A's kit; its fixer gives it line B's ports, folders and databases before the first start"
+  # Without its builds (app/<commit>) and node_modules: copied, the shared files of pnpm become full ones and fill the disk
+  # (30 December 2026). Line B builds its own.
   if [ ! -e /home/$QA_USER/pos-qa-kit-02q ]; then
-    rsync -a --exclude '*-wal' --exclude '*-shm' --exclude '*.db' --exclude '*.sqlite' --exclude '*.log' --exclude '.git' /home/qa/pos-qa-kit-02q/ /home/$QA_USER/pos-qa-kit-02q.from-a/ || [ $? = 24 ]
+    local size; size=$(du -sm --exclude=node_modules --exclude=/home/qa/pos-qa-kit-02q/app /home/qa/pos-qa-kit-02q | cut -f1)
+    echo "the kit without its builds: $size MB; free: $(free_disk) MB"
+    [ $((size + 10000)) -lt "$(free_disk)" ] || die "NO ROOM: 10 GB must stay free after the copy. Send this screen to the lead."
+    rsync -a --delete --delete-excluded --exclude '/app/' --exclude node_modules --exclude '*-wal' --exclude '*-shm' --exclude '*.db' --exclude '*.sqlite' --exclude '*.log' --exclude '.git' /home/qa/pos-qa-kit-02q/ /home/$QA_USER/pos-qa-kit-02q.from-a/ || [ $? = 24 ]
     chown -R $QA_USER:$QA_USER /home/$QA_USER/pos-qa-kit-02q.from-a
   fi
   say "5/5 the desktop, the two sessions, the daily backup"
@@ -169,7 +177,7 @@ install_b() {
 }
 
 # Every 20 seconds: the least free memory since the start goes into /srv/pos-heavy/lowest. Under 3 GB for a minute: the whole
-# of line B is stopped (sessions, Chrome, kit), line A goes on, and /srv/pos-heavy/line-b-stopped says when and why.
+# of line B is stopped (sessions, Chrome, kit), line A goes on, and the same under 3 GB of free disk; /srv/pos-heavy/line-b-stopped says when and why.
 watch_b() {
   cat >/usr/local/sbin/pos-qb-watch <<'EOF'
 #!/bin/bash
@@ -177,9 +185,10 @@ d=/srv/pos-heavy; bad=0
 while :; do
   now=$(awk '/^MemAvailable/{print int($2/1024)}' /proc/meminfo)
   if [ ! -s $d/lowest ] || [ "$now" -lt "$(cut -d' ' -f1 $d/lowest)" ]; then echo "$now MB free, $(date '+%F %T')" >$d/lowest; fi
-  if [ "$now" -lt 3000 ]; then bad=$((bad + 1)); else bad=0; fi
+  disk=$(df -Pm / | awk 'NR==2{print $4}')
+  if [ "$now" -lt 3000 ] || [ "$disk" -lt 3000 ]; then bad=$((bad + 1)); else bad=0; fi
   if [ $bad -ge 3 ] && systemctl is-active -q "user@$(id -u qb).service"; then
-    { echo "line B was stopped $(date '+%F %T'): $now MB free, the limit is 3000"; ps -eo user:8,rss,comm --sort=-rss | head -12; } >$d/line-b-stopped
+    { echo "line B was stopped $(date '+%F %T'): $now MB of memory and $disk MB of disk free, the limit is 3000 for each"; ps -eo user:8,rss,comm --sort=-rss | head -12; } >$d/line-b-stopped
     systemctl stop "user@$(id -u qb).service"; bad=0
   fi
   sleep 20
