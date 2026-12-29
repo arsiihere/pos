@@ -74,7 +74,23 @@ New migrations: hub `0054_purchase_orders`, cloud `0041_ordering`. The cloud goe
 
 **P8B-05 (reported as MAJOR), no change made:** "Pay later" became "Pay from the counter" when the bill total was typed. This is 14 P-19: "Pay from the counter (preset for daily)", and it needs an amount, so it is chosen when the amount is there. Ali Vegetables and Sunrise Bakery are daily suppliers; Bismillah Meat, where it stayed, is weekly. It is the amount, not Tab. **FOR THE LEAD:** the rule is built as written, but the person sees a choice move by itself, to one that takes money out of the drawer. If that is not wanted, 14 P-19 has to change.
 
-Open, for the next build: P8B-12, P8B-13, P8B-14 (minor). No decision open.
+QA has closed P8B-01 to P8B-11 on `d3e722c3e`.
+
+**Second build** (each with a failing test first; typecheck, lint, 708 client and supplier tests, browser files 14, 15 and 08-inventory 53 green):
+
+| Bug | Class | What it was | Commit |
+|---|---|---|---|
+| P8B-16 MAJOR | A | petty cash could be joined without a question to a delivery the counter had paid in full, when the supplier was owed for other bills | `2c606de91` |
+| P8B-12, P8B-13 | A | an item switched off was told with its weight and "comes tomorrow"; on a phone the bill opened below the screen | `bd451f3f4` |
+| P8B-14 | A | raw unit codes ("10 l", "200 piece") beside petty cash, also in Urdu | `fee269413` |
+| P8B-15 | A | from the P8B-07 fix: after a tap the cursor stayed in the weight box | `96e429d3b` |
+| P8B-17, P8B-18 | A | a red line stayed after "Did not come"; "write it on the supplier's page" where there is no such page (O-26) | `fd51ade08` |
+| P8B-19 | A | an open order left out what came of a line closed short, "Finished" counted it | `c4c1ab3b1` |
+| P8B-20 | A | a join of an undone delivery stood in the list like a live one | `970cc0105` |
+
+**FOR THE LEAD, P8B-16:** O-32 says "Already paid in full by other money → 14's `SUPPLIER_OVERPAID` question". It was built on the supplier's whole balance (14 P-27); it now looks at the bill itself (14 P-11, `settleBills`), which includes the old case: more than the balance is always more than these bills have open. No new code or field; `advance_minor` is here "how much of it is paid already". So its words on this page changed, from "Rs 840 more than we owe" (not true when others are open) to "Rs 840 of this is already paid. If you join it too, that money counts for their other bills, or stays with them as an advance." Please say in O-32 that it is meant bill by bill, or tell me if it is not.
+
+Open, for the next build: P8B-21 (minor). No decision open.
 
 ## Phase 8A: the kit and the bugs (written by the fixer)
 
