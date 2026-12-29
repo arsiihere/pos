@@ -43,8 +43,13 @@ No new migration. The cloud goes out before the hubs: a cloud of 7A refuses an "
   - P7B-04 "Owner or bank paid" starts with the difference when they say less, and with nothing when they say more (it was the whole debt); a bill without an amount up to that day is said; "Agreed up to today already"; the agreed line and its undo show the agreed amount, not Rs 0; Urdu as in picture 47 when something came after. For the lead: the spec has no row for the preset amount; the difference follows from P-36.
   - Checks: typecheck, lint, related tests 5,053 passed, 0 failed, the khata's 11 browser tests.
 - Class C: P7B-02, the kit could not lose the answer of "Settle up"; it can now. CLOSED.
+- **QA's last full round on `832717339`, 2026-12-29:** P7B-01, 03 and 04 CLOSED, no blocker, no major, every figure right. Two new, MINOR:
+- **Second push of fixes, 2026-12-29:**
+  - P7B-05 An entry written between two days (one closed, the next not started) said, once the next day had started, that it was written on that later day. The tablet and the push now say the day of its clock time; the block of the day report (P-46) is as before. It was there in 7A too.
+  - P7B-06 The Urdu paper said "advance" in English beside each row; the line is Urdu now, and was looked at as the printer draws it.
+  - Checks: typecheck, lint, all related tests (hub, client, domain, cloud), the khata's 11 browser tests; the boot budget test failed once beside another run (5.01 s of 5) and passed alone.
 - **Open decision D-11 (owner):** what the agreed line says on the paper and in the WhatsApp text ("Agreed up to 28 Dec, 0, Rs 12,700" can be read as agreed at 12,700). Nothing is built for it. If the answer changes P-39 or P-42, the spec row is the lead's first.
-- **Later (no bug of 7B):** a typed minus sign is dropped without a word in every amount box (-500 becomes 500).
+- **Later (no bug of 7B):** in the Activity log an entry made between two days is in neither of them when one business day is picked, only in a range of days; a typed minus sign is dropped without a word in every amount box (-500 becomes 500).
 
 ## Phase 7A: DONE list
 
