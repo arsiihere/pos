@@ -106,15 +106,17 @@ const byLine = (r: ReturnType<typeof costLines>): Map<string, CostedLine> => new
 
 /** O-6: the stock items a dish's published recipe reaches, through prepared goods too. */
 function usedByDishes(inputs: CostInputs): Set<string> {
-  const out = new Set<string>();
-  const visit = (version_id: string | undefined): void => {
-    for (const l of (version_id === undefined ? undefined : inputs.versions.get(version_id))?.lines ?? []) {
+  return usedBy(inputs, [...inputs.publishedByOwner].flatMap(([owner, version_id]) => (owner.startsWith('stock_item:') ? [] : [version_id])));
+}
+function usedBy(inputs: CostInputs, version_ids: Iterable<string | null>, out = new Set<string>()): Set<string> {
+  const visit = (version_id: string | null | undefined): void => {
+    for (const l of (version_id === undefined || version_id === null ? undefined : inputs.versions.get(version_id))?.lines ?? []) {
       if (out.has(l.stock_item_id)) continue;
       out.add(l.stock_item_id);
       visit(inputs.publishedByOwner.get(`stock_item:${l.stock_item_id}`));
     }
   };
-  for (const [owner, version_id] of inputs.publishedByOwner) if (!owner.startsWith('stock_item:')) visit(version_id);
+  for (const version_id of version_ids) visit(version_id);
   return out;
 }
 
@@ -124,12 +126,14 @@ const exact = (u: ReadonlyMap<string, Fraction>): OrderNeedsDish['usage'] => [..
 interface DaySales {
   dishes: Map<string, { item_id: string; name: string; sale_unit: SaleUnit; plates: number; usage: Map<string, Fraction> }>;
   left_out: Map<string, OrderNeedsResponse['left_out'][number]>;
+  /** O-6: what the dishes with an incomplete recipe use */
+  gaps: Set<string>;
 }
 function salesOf(inputs: CostInputs, rows: readonly DayLine[], voids: ReturnType<typeof voidsByLine>, charge: string | null, branch_id: string | null, now_ms: number): DaySales {
   const counted = rows.filter((l) => l.line_kind !== 'deal' && l.item_id !== null && l.item_id !== charge && !isFixLine(l) && l.return_of === null);
   const now = byLine(costLines(inputs, counted.map(asCostRow), { branch_id, now_ms }));
   const memo = new Map<string, LineExplosion>();
-  const out: DaySales = { dishes: new Map(), left_out: new Map() };
+  const out: DaySales = { dishes: new Map(), left_out: new Map(), gaps: new Set() };
   for (const l of counted) {
     const s = usageShares({ ...l, is_remake: false, voids: voids.get(l.order_item_id) ?? NO_VOIDS });
     const used = s.sold + s.comp + s.staff_meal; // not thrown away, not cancelled
@@ -142,6 +146,8 @@ function salesOf(inputs: CostInputs, rows: readonly DayLine[], voids: ReturnType
     if (ex === null || ex.partial || !ex.quantityKnown) {
       const reason = none ? 'no_recipe' : 'recipe_incomplete';
       addLeftOut(out, `${l.item_id} ${sale_unit} ${reason}`, { name: l.name, sale_unit, plates, reason });
+      const ids = now.get(l.order_item_id)?.recipe_version_ids;
+      if (ids !== undefined && plates > 0) usedBy(inputs, [ids.item, ...ids.options, ...ids.linked].map((v) => (v === null || typeof v === 'string' ? v : v.recipe_version_id)), out.gaps);
       continue;
     }
     addDish(out, `${l.item_id} ${sale_unit}`, { item_id: l.item_id!, name: l.name, sale_unit, plates, usage: new Map([...ex.usage].map(([id, u]) => [id, scale(u, used, s.units)])) });
@@ -162,7 +168,7 @@ function addLeftOut(out: DaySales, key: string, d: OrderNeedsResponse['left_out'
 
 /** O-4: the plates of all days bought for. A day copied twice is added twice. */
 function plates(sales: readonly DaySales[]): Pick<OrderNeedsResponse, 'dishes' | 'left_out'> {
-  const all: DaySales = { dishes: new Map(), left_out: new Map() };
+  const all: DaySales = { dishes: new Map(), left_out: new Map(), gaps: new Set() };
   for (const s of sales) {
     for (const [key, d] of s.dishes) addDish(all, key, d);
     for (const [key, d] of s.left_out) addLeftOut(all, key, d);
@@ -425,6 +431,7 @@ export function orderNeeds(ctx: QueryCtx, q: OrderNeedsQuery): OrderNeedsRespons
   const brought = groupBy(db.prepare(BROUGHT).all() as Brought[], (r) => r.stock_item_id);
   const ordered = groupBy(db.prepare(ORDERED).all() as Array<{ stock_item_id: string; supplier_id: string }>, (r) => r.stock_item_id);
 
+  const gaps = new Set(sales.flatMap((s) => [...s.gaps]));
   const items = known.map(({ t, c }): OrderNeedsItem => {
     const id = t.item.stock_item_id;
     const unit = t.stock_unit;
@@ -474,6 +481,7 @@ export function orderNeeds(ctx: QueryCtx, q: OrderNeedsQuery): OrderNeedsRespons
       stock_unit: unit,
       units: resolvableUnits(inv, t),
       in_recipe,
+      need_about: gaps.has(id),
       there,
       why_not,
       last_count: last === undefined || last.stock_unit !== unit || !dayOf.has(last.business_day_id) ? null : { business_date: dayOf.get(last.business_day_id)!.business_date, qty: last.qty },

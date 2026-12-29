@@ -24,6 +24,8 @@ export interface OrderTextInput {
   lines: readonly OrderTextLine[];
   /** the clock time of the version it replaces: "4:02 PM" */
   replaces: string | null;
+  /** and its day, when that is not today */
+  replaces_date?: string | null;
 }
 
 const DAYS: Record<StatementLang, readonly string[]> = {
@@ -54,25 +56,34 @@ export function orderQty(l: Pick<OrderTextLine, 'stock_unit' | 'qty' | 'pack_qty
   const loose = `${(big ? l.qty / 1000 : l.qty).toLocaleString('en-US', { maximumFractionDigits: 3 })} ${w.units[unit]}`;
   return l.pack_qty !== null && l.pack_qty > 1 && l.qty % l.pack_qty === 0 ? w.packs(l.qty / l.pack_qty, loose) : loose;
 }
+/** "4:02 PM"; of another day "28 Dec, 4:02 PM" */
+const replacedAt = (o: OrderTextInput, lang: StatementLang, apart: (x: string) => string = (x) => x): string =>
+  `${o.replaces_date == null ? '' : `${statementDay(o.replaces_date, lang, o.due_date)}${WORDS[lang].comma}`}${apart(o.replaces ?? '')}`;
 const totalOf = (o: OrderTextInput) => orderTotal(o.lines.map((l) => ({ stock_unit: l.stock_unit, qty: BigInt(l.qty), rate_minor: l.rate_minor === null ? null : BigInt(l.rate_minor) })));
 
-/** For the clipboard. */
+/**
+ * For the clipboard. Nobody knows which way the box it is pasted into runs, and a line that begins with a Latin name would
+ * run left to right: so each Urdu line is held right to left, and in it the name, the amount and the rate stand apart.
+ */
 export function orderText(o: OrderTextInput, f: StatementFormat): string {
   const w = WORDS[f.lang];
-  const apart = (x: string): string => (f.lang === 'ur' ? `\u2066${x}\u2069` : x); // a figure keeps its order in an Urdu line
+  const ur = f.lang === 'ur';
+  const apart = (x: string): string => (ur ? `\u2066${x}\u2069` : x); // a figure keeps its order in an Urdu line
+  const held = (x: string): string => (ur ? `\u2067${x}\u2069` : x);
+  const name = (x: string): string => (ur ? `\u2068${x}\u2069` : x);
   const total = totalOf(o);
   const money = total.minor === null ? [] : [`${w.total} ${apart(f.money(Number(total.minor)))}`];
   const foot = [...money, ...(total.without_rate > 0 && total.minor !== null ? [w.without(total.without_rate)] : [])].join(' ');
   return [
-    ...(o.shop === '' ? [] : [o.shop]),
+    ...(o.shop === '' ? [] : [name(o.shop)]),
     w.order(o.order_no),
     `${w.needed}: ${orderDay(o.due_date, f.lang)}`,
     '',
-    ...o.lines.map((l) => `${l.name}: ${orderQty(l, f.lang)}${l.rate_minor === null ? '' : `${w.comma}${w.per(apart(f.money(l.rate_minor)), w.per_unit[l.stock_unit])}`}`),
+    ...o.lines.map((l) => `${name(l.name)}: ${held(orderQty(l, f.lang))}${l.rate_minor === null ? '' : `${w.comma}${held(w.per(apart(f.money(l.rate_minor)), w.per_unit[l.stock_unit]))}`}`),
     ...(foot === '' && o.replaces === null ? [] : ['']),
     ...(foot === '' ? [] : [foot]),
-    ...(o.replaces === null ? [] : [w.replaces(apart(o.replaces))]),
-  ].join('\n');
+    ...(o.replaces === null ? [] : [w.replaces(replacedAt(o, f.lang, apart))]),
+  ].map((l) => (ur && l !== '' ? `\u200f${held(l)}` : l)).join('\n');
 }
 
 /** On paper. Urdu is drawn as a picture (03c IM-1); so is an English paper with a name typed in Urdu, on 80 mm (14 P-42). */
@@ -97,7 +108,7 @@ export function orderDoc(o: OrderTextInput, f: StatementFormat, cols: 32 | 48, p
       { rule: true },
       ...(total.minor === null ? [] : pair(w.total, f.money(Number(total.minor)))),
       ...(total.without_rate > 0 && total.minor !== null ? [words(w.without(total.without_rate))] : []),
-      ...(o.replaces === null ? [] : [words(w.replaces(o.replaces))]),
+      ...(o.replaces === null ? [] : [words(w.replaces(replacedAt(o, f.lang)))]),
       { cut: true },
     ],
     ...(ur || drawn ? { picture: { brand: '', initials: null, latin_digits: true } } : {}),

@@ -393,6 +393,21 @@ describe('[15 T-2, O-6] what is there now', () => {
   });
 });
 
+describe('[15 O-6, QA P8A-01] a dish bought for has a gap in its recipe', () => {
+  it('what it uses is needed in an amount nobody knows, through prepared goods too; a dish not bought for says nothing', async () => {
+    const inv: Kitchen = kitchen();
+    inv.items.push(stock('HONEY', 'ingredient'), stock('GINGER', 'ingredient'));
+    inv.recipes.push(recipe('menu_item', FX.ready, [['SAUCE', 10], ['HONEY', 5], ['GONE', 5]]), recipe('menu_item', KX.karahiG, [['GINGER', 5], ['GONE', 5]], { basis: 'per_measure', base_qty: 1_000, measure_unit: 'g' }));
+    await start({ inventory: inv });
+    past('2025-12-23', [['20:00', 8, FX.ready], ['20:10', 10]]);
+    at('2025-12-30T09:00:00');
+    const d = await needs();
+    expect(d.left_out).toMatchObject([{ plates: 8, reason: 'recipe_incomplete' }]);
+    expect(Object.fromEntries(d.items.map((i) => [i.stock_item_id, i.need_about]))).toEqual({ CUPS: false, GINGER: false, HONEY: true, MEAT: true });
+    expect(d.dishes.map((x) => x.plates)).toEqual([10]);
+  });
+});
+
 // ================================================================================================ orders, suppliers
 
 describe('[15 O-1, O-3, O-7, O-12] orders, suppliers and limits', () => {
