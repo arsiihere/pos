@@ -16,6 +16,10 @@ Method: `docs/plans/02q-loop.md`. The lead writes this file until `READY FOR QA`
 | 7. Suggestions | built, waits for its QA (`qr/02q-phase-7`) |
 | 8. PDF, report | built, waits for its QA (`qr/02q-phase-8`) |
 
+## Phase 5, the fixer
+
+**KIT READY, Phase 5, 29 Dec 2026, at `e6497b808ef0`** (the merge itself; every later commit so far is docs only). The kit's old data took cloud 0041 without a reset; then a new restaurant was built for the new menu. Looked at by the fixer in Chromium, no error on any page: hello page and menu in English (390x844) and Urdu (360x740) with photos, the owner's page, the cards (12 cards = 3 pages as PDF), 150 dishes on a phone, a Wi-Fi with `;`, one order from the phone to the kitchen screen and its slip. First page without photos, on the wire: English 118 KB, Urdu 237 KB. The kit's own switches for the settings are gone: `reset` saves them through the owner's route, `new-owner` leaves them unsaved. Not possible in the kit: dark mode and letters at 200 % inside a frame (QA uses Chrome's settings); a dish's name has at most 60 letters, so the long names have 60 and 58.
+
 ## From the lead, 29 Dec 2026, 20:45: Phase 4 is done, Phase 5 begins
 
 1. **Phase 4: reviewed and DONE.** Read by the lead: the whole difference from `a5800c420`; no test skipped, taken out or loosened. Good work, both of you.
