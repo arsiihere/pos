@@ -1520,7 +1520,7 @@ export function aZReportIssued(overrides?: Overrides): PosEvent {
 /** ⚠️ 05 v1.0.41 DB-4: a manager's To verify answer on a static QR payment. ⚠️ 05 v1.0.50 S5: at v2 (+ not_received). */
 export function aPaymentVerified(overrides?: Overrides): PosEvent {
   return build(
-    { ...bill('PaymentVerified', { payment_id: PAYMENT_ID, bill_id: BILL_ID, outcome: 'verified', by_staff_id: MANAGER_ID, note_id: null }), schema_version: 2 },
+    { ...bill('PaymentVerified', { payment_id: PAYMENT_ID, bill_id: BILL_ID, outcome: 'verified', by_staff_id: MANAGER_ID, note_id: null }), schema_version: 3 }, // ⚠️ 12r v0.10 §6.3
     overrides,
   );
 }

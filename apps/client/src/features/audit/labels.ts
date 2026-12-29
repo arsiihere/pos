@@ -131,6 +131,11 @@ export const ACTION_META: Record<AuditAction, ActionMeta> = {
   // 12r v0.9 row U-1
   delivery_bag_checked: { group: 'orders_tables', tone: 'info', icon: 'box' },
   delivery_came_back_corrected: { group: 'orders_tables', tone: 'warn', icon: 'undo' },
+  door_payment_recorded: { group: 'bills_payments', tone: 'info', icon: 'list' },
+  door_payment_returned: { group: 'bills_payments', tone: 'warn', icon: 'undo' },
+  door_payment_resolved: { group: 'bills_payments', tone: 'info', icon: 'check' },
+  door_payment_charged_to_rider: { group: 'bills_payments', tone: 'warn', icon: 'user' },
+  door_payment_charge_lifted: { group: 'bills_payments', tone: 'ok', icon: 'undo' },
   buyer_id_waived: { group: 'bills_payments', tone: 'warn', icon: 'shield' },
   invoice_issued: { group: 'bills_payments', tone: 'ok', icon: 'list' },
   // ⚠️ 05 v1.0.101 FB-6

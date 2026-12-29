@@ -3507,6 +3507,11 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'audit.out.missing': 'یہاں نہیں',
   'audit.action.delivery_bag_checked': 'واپس آیا ہوا بیگ چیک ہوا', // 12r v0.9 row U-1
   'audit.action.delivery_came_back_corrected': 'واپسی درست کی: ڈیلیور ہو چکا تھا',
+  'audit.action.door_payment_recorded': 'دروازے کی ادائیگی درج ہوئی',
+  'audit.action.door_payment_returned': 'دروازے کی ادائیگی واپس کی',
+  'audit.action.door_payment_resolved': 'دروازے کی ادائیگی نوٹ کے ساتھ بند کی',
+  'audit.action.door_payment_charged_to_rider': 'دروازے کی ادائیگی رائیڈر پر ڈالی',
+  'audit.action.door_payment_charge_lifted': 'رائیڈر سے رقم ہٹائی',
   'errors.BILL_HELD_ELSEWHERE': '{name} دوسرے کاؤنٹر پر اس بل کی ادائیگی لے رہے ہیں',
   'billing.desk.hold.taking': '{device} ({name}) ادائیگی لے رہا ہے · {time}',
   'billing.desk.next_all_held': 'انتظار کے سب بل کسی اور کاؤنٹر پر کھلے ہیں',

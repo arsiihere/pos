@@ -185,6 +185,7 @@ export * from './events/bill/PaymentVerified.v1.js';
 export * from './events/hub/CardSettlementRecorded.v1.js'; // ⚠️ 05 v1.0.50 S1: machine-keyed, readable only (no fold)
 export * from './events/hub/CardMethodSettlementRecorded.v1.js'; // ⚠️ 05 v1.0.50 S1: one typed total per card method
 export * from './events/bill/PaymentVerified.v2.js'; // 05 v1.0.50 S5
+export * from './events/bill/PaymentVerified.v3.js'; // ⚠️ 12r v0.10 §6.3
 export * from './events/bill/PaymentRemoved.v1.js';
 export * from './events/bill/PaymentRemoved.v2.js'; // 05 v1.0.47 R-Q4
 export * from './events/bill/PaymentRemoved.v3.js'; // 05 v1.0.56 L4
@@ -246,6 +247,11 @@ export * from './events/delivery/TripDispatched.v1.js';
 export * from './events/delivery/DeliveryDelivered.v1.js';
 export * from './events/delivery/DeliveryCameBack.v1.js';
 export * from './events/delivery/DeliveryBagChecked.v1.js'; // 12r v0.9 RC-8
+export * from './events/delivery/DoorPaymentRecorded.v1.js'; // 12r v0.10 §6.3
+export * from './events/delivery/DoorPaymentReturned.v1.js';
+export * from './events/delivery/DoorPaymentChargedToRider.v1.js';
+export * from './events/delivery/DoorPaymentChargeLifted.v1.js';
+export * from './events/delivery/DoorPaymentResolved.v1.js';
 export * from './events/delivery/BlacklistedCodUsed.v1.js';
 export * from './events/delivery/RiderSettled.v1.js';
 export * from './events/delivery/RiderShortBooked.v1.js';

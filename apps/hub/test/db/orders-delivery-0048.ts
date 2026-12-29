@@ -31,11 +31,21 @@ export function undoDelivery0049(db: Database.Database): void {
   );
 }
 
+/** 12r v0.10 §5: undoes 0056_rider_money: its new tables and columns (the two ledger tables run again as they are). */
+function undoRiderMoney0056(db: Database.Database): void {
+  db.exec(['delivery_settled_orders', 'delivery_extra_cash', 'delivery_door_payments', 'door_payment_proofs', 'door_return_requests'].map((t) => `DROP TABLE IF EXISTS ${t};`).join(' '));
+  for (const [table, columns] of [['rider_settlements', ['short_used_minor']], ['payment_verifications', ['charge', 'cashier_from', 'cashier_until']]] as const) {
+    const cols = (db.pragma(`table_info(${table})`) as Array<{ name: string }>).map((c) => c.name);
+    for (const c of columns) if (cols.includes(c)) db.exec(`ALTER TABLE ${table} DROP COLUMN ${c}`);
+  }
+}
+
 /**
  * ⚠️ 12r v0.9 §5: undoes 0055_rider_outcomes (its table and delivery_keys' two columns). 0054_rider_device and the
  * delivery_texts rebuild need no undo: they only widen CHECKs and run again as they are.
  */
 function undoRiderOutcomes0055(db: Database.Database): void {
+  undoRiderMoney0056(db); // 12r v0.10 §5: 0056 first
   db.exec('DROP TABLE IF EXISTS delivery_trip_orders');
   const cols = (db.pragma('table_info(delivery_keys)') as Array<{ name: string }>).map((c) => c.name);
   for (const c of ['rider_said', 'bag']) if (cols.includes(c)) db.exec(`ALTER TABLE delivery_keys DROP COLUMN ${c}`);
