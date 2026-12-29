@@ -34,7 +34,8 @@ const WAIT_MS = 2_000;
  * 05a §3.5: the sign-in check of `POST /auth/pin` and `POST /admin/auth`, run before 00 §3.5 step 2 (no counter, no
  * argon2, no statement: the profile is the in-memory `deviceProfile` map). A `listed` device accepts only its people;
  * an `everyone` device accepts any directory staff. A device with **no profile** keeps today's rule (v1.0.1 R-1): a
- * `phone` accepts only its `owner_staff_id` (none when it is null), a tablet or kiosk any staff. `DEVICE_NOT_OWNED`
+ * `phone` accepts only its `owner_staff_id` (none when it is null; 12r v0.9 RP-2: so does a `rider` phone), a tablet or
+ * kiosk any staff. `DEVICE_NOT_OWNED`
  * is no longer returned (m-8).
  */
 export function checkDeviceAccess(
@@ -44,7 +45,7 @@ export function checkDeviceAccess(
 ): void {
   const allowed =
     profile === undefined
-      ? device.device_type !== 'phone' || (device.owner_staff_id !== null && device.owner_staff_id === staffId)
+      ? (device.device_type !== 'phone' && device.device_type !== 'rider') || (device.owner_staff_id !== null && device.owner_staff_id === staffId)
       : profile.access === 'everyone' || profile.staff_ids.has(staffId);
   if (!allowed) throw new DomainError('DEVICE_ACCESS_DENIED', { device_id: device.device_id });
 }

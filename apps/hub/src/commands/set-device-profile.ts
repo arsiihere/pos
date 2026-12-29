@@ -2,6 +2,7 @@ import { DomainError, LISTED_ONLY_SCREENS, SCREEN_KEYS, screensOffered, type Dev
 import type { DeviceProfileSetPayload } from '@pos/events';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
+import { requireRider } from '../delivery/commands/dispatch-trip.js';
 import { endSession, type SessionRow } from '../auth/session-store.js';
 import type { HubDeps } from '../server.js';
 import { branchConfig } from '../sync/branch-config-holder.js';
@@ -204,6 +205,13 @@ function validate(ctx: CommandCtx, deviceType: DeviceType, p: Merged): void {
     for (const staff_id of p.staff_ids) {
       if (ctx.directory.get(staff_id) === undefined) throw new DomainError('STAFF_NOT_FOUND', { staff_id });
     }
+  }
+  // 12r v0.9 RP-2, §11.1: a rider phone stays `listed`, its people riders by 12 R-1, no screens (a point needs `pass`)
+  if (deviceType === 'rider') {
+    if (p.access !== 'listed') throw invalid('access', 'a rider phone is listed');
+    if (p.screens.length > 0) throw invalid('screens', 'a rider phone has no screens');
+    for (const staff_id of p.staff_ids) requireRider(ctx, staff_id);
+    return;
   }
   const offered = screensOffered(deviceType);
   // [08d G-1] 05a v1.0.6 D-1: at most one of each key (7 with the 08d screen key), not a fixed 6

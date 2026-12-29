@@ -5246,6 +5246,7 @@ export const en = {
   'devices.group.waiting': 'Waiting',
   'devices.group.kitchen': 'Kitchen',
   'devices.group.personal': 'Personal',
+  'devices.group.riders': 'Rider phones', // 12r v0.9 A-1
   'devices.group.counter': 'Counter',
   'devices.group.floor': 'Floor',
   'devices.group.pass': 'Pass',
@@ -5278,6 +5279,7 @@ export const en = {
   'devices.suggest.counter': 'Counter {n}',
   'devices.suggest.tablet': 'Tablet {n}',
   'devices.suggest.phone': "{name}'s phone",
+  'devices.suggest.rider': "{name}'s rider phone", // 12r v0.9 A-1
   'devices.suggest.kds': 'Kitchen screen · {station}',
   'devices.suggest.kds_none': 'Kitchen screen',
   // ⚠️ 05a v1.0.14 HA-10 (QA28 #7): a type switch keeps the choices and says what it took off
@@ -5296,6 +5298,7 @@ export const en = {
   'devices.err.PAIRING_REQUEST_NOT_FOUND': 'No waiting request has that code.',
   'devices.err.STATION_NOT_FOUND': 'That station is gone.',
   'devices.err.STAFF_NOT_FOUND': 'One of those people is gone.',
+  'devices.err.RIDER_INVALID': 'Someone on the list is not a rider. Pick riders only.', // 12r v0.9 RP-2
   'devices.err.POINT_NOT_FOUND': 'That point is gone.',
   'devices.err.DEVICE_NOT_FOUND': 'That device is gone.',
   'devices.err.PERMISSION_DENIED': "This device can't manage devices.",
