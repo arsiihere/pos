@@ -13,12 +13,12 @@ export function OrderRow({ canOrder, onOpen }: { canOrder: boolean; onOpen: (pag
   return (
     <>
       {canOrder && (
-        <button type="button" className="inv-dlrow inv-full" data-row="order-goods" onClick={() => onOpen('order')}>
+        <button type="button" className="og-home inv-full" data-row="order-goods" onClick={() => onOpen('order')}>
           <span>{po('back')}</span>
           <Ico name="chev" />
         </button>
       )}
-      <button type="button" className={`inv-dlrow inv-full${late > 0 ? ' is-open' : ''}`} data-row="orders" onClick={() => onOpen('orders')}>
+      <button type="button" className={`og-home inv-full${late > 0 ? ' is-open' : ''}`} data-row="orders" onClick={() => onOpen('orders')}>
         <span>{text}</span>
         <Ico name="chev" />
       </button>
