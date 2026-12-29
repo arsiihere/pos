@@ -221,7 +221,7 @@ function BillPage({ t, bill, prices, chosen }: { t: T; bill: Bill; prices: Bills
           <li key={i} className="gq__row">
             <div>
               <h3>
-                {l.sale_unit === 'piece' ? <bdi dir="ltr">{l.units} ×</bdi> : l.quantity !== null && <bdi dir="ltr">{l.quantity / 1000} {l.sale_unit === 'g' ? 'kg' : 'l'}</bdi>} <bdi>{l.name}</bdi>
+                {l.sale_unit === 'piece' ? <span>{l.units} ×</span> : l.quantity !== null && <bdi dir="ltr">{l.quantity / 1000} {l.sale_unit === 'g' ? 'kg' : 'l'}</bdi>} <bdi>{l.name}</bdi>
               </h3>
               {l.options.length > 0 && <p className="gq__soft"><bdi>{l.options.join(', ')}</bdi></p>}
               {l.returned_units > 0 && <p className="gq__soft">{t('bill_returned')}: <bdi dir="ltr">{l.returned_units}</bdi></p>}

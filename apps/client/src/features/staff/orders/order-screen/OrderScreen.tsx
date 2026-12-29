@@ -1674,7 +1674,12 @@ export function OrderScreen({ order_type, id, home = false, free, floor, table }
       seatingOf: async (table_id) => {
         const map = await answerWithin(sh.tables.tableMap()); // ⚠️ DN-B51: never an endless "Checking…"
         const tile = map.ok ? map.data.floors.flatMap((f) => f.zones.flatMap((z) => z.tables)).find((x) => x.table_id === table_id) : undefined;
-        return { seating_id: tile?.seating_id ?? null, holder: tile?.holder?.name ?? null };
+        const g = tile === undefined || tile.state === 'NEEDS_CLEANING' ? undefined : tile.guest;
+        return {
+          seating_id: tile?.seating_id ?? null,
+          holder: tile?.holder?.name ?? null,
+          ...(g === undefined || tile?.holder == null ? {} : { guest: { holder_id: tile.holder.staff_id, name: g.name, items: g.items } }),
+        };
       },
       ordersOf: async (seating_id) => {
         const r = await answerWithin(sh.orders.seatingOrders(seating_id));
@@ -1788,8 +1793,10 @@ export function OrderScreen({ order_type, id, home = false, free, floor, table }
     setSend(null);
     if (outcome.kind === 'day_not_open') return setDayClosed(true);
     if (outcome.kind === 'taken') {
-      setFreeInfo((f) => ({ floor_name: f?.floor_name ?? null, taken: { who: outcome.holder, holder: null, seating_id: null, guest: null } }));
+      const g = outcome.guest;
+      setFreeInfo((f) => ({ floor_name: f?.floor_name ?? null, taken: { who: outcome.holder, holder: g?.holder_id ?? null, seating_id: g?.seating_id ?? null, guest: g ?? null } }));
       setSeatReload((n) => n + 1); // 02q H-5: whose it is, and a guest's order there
+      if (g !== undefined) return; // 02q H-5: the guest sent first; the line at the cart says it, nobody "just seated" it
       sh.toasts.show({ text: outcome.holder === null ? fill(t('dn.send.taken_anon'), { c: name }) : fill(t('dn.send.taken'), { who: outcome.holder, c: name }), sub: t('dn.send.taken_p'), tone: 'warn' });
       return;
     }

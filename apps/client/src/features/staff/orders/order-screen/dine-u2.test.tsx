@@ -299,8 +299,17 @@ describe('[02b v1.0.42 DN-2; 02a v1.1.14 DN-G2] the first Send of a free table o
       expect(nav.to.at(-1)).toContain('S_G');
     });
 
+    it('[02q-status Phase 4, lead 5] the table is his own: only the line with the guest\'s name, never "Bilal just seated T5"', async () => {
+      const { r, m } = await start({ staff_id: 'ST1', name: 'Bilal' }, false);
+      expect(m.text()).toContain('Hamza has ordered at T5 from the phone (7 items). Add your order to it?');
+      expect(m.button('Add to it')).toBeTruthy();
+      expect(m.text()).not.toContain('just seated');
+      expect(r.toasts).toEqual([]);
+    });
+
     it('with another order taker: who has it, the cart kept, no button', async () => {
       const { r, m, drafts } = await start({ staff_id: 'ST2', name: 'Ali' }, false);
+      expect(r.toasts).toEqual([]);
       expect(m.text()).toContain('T5 has ordered from the phone and is with Ali. Tell Ali your 1 item; they are kept here.');
       expect(m.container.querySelector('[data-add-to-guests]')).toBeNull();
       expect(r.opened).toEqual([]);

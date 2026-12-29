@@ -126,6 +126,7 @@
 .dn-phones li { display: flex; align-items: center; gap: 12px; min-height: 64px; padding: 8px 12px; border: 1.5px solid var(--line); border-radius: var(--radius-md); }
 .dn-phones .grow { flex: 1; min-width: 0; }
 .dn-phones small { display: block; color: var(--ink-muted); }
+[lang="ur"] .dn-phones small { line-height: 2; }
 .dn-nyw { flex: none; display: flex; align-items: stretch; gap: 8px; }
 .dn-nyw > .dn-nyr { flex: 1; min-width: 0; }
 .dn-nyw > .btn { flex: none; min-width: 84px; }
