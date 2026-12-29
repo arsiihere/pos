@@ -23,13 +23,30 @@ Method: `docs/plans/08e-loop.md`. Lane `lane-05/inventory-08e`. The lead writes 
 | 1 | Spec READY, pictures approved | done 2026-12-29 | `docs/specs/16_Stock_Shortage_Spec_v0.2.md` K-1 to K-10; `docs/design/08e/phase-s8/` |
 | 2 | Built with TDD | done | K-T1 to K-T8: domain `owner-view/shortage`, hub `owner-view/shortage`, cloud `stock-shortage`, client `StockShortage` |
 | 3 | Local checks (no CI on a lane push) | done, with all of 7B in it | typecheck; lint of the changed files; hub 633; domain and events 1,571; client 1,319; cloud 1,256; the built page and the home row drawn in three sizes and both languages and looked at |
-| 4 | Chrome QA clean | waits for the kit | |
+| 4 | Chrome QA clean | the kit is ready (2026-12-29), QA tests | |
 | 5 | Lead review | after QA | |
 | 6 | Merged to `main` | after QA | |
 
 No new migration, no new event. The cloud goes out before the hubs: an older cloud refuses a day that carries the shortage. Not checked before QA: a real hub and cloud together.
 
 ## Phase S-8: the kit and the bugs (written by the fixer)
+
+**KIT READY for Phase S-8, 2026-12-29, commit `af93e934f`** (the code of `e409db7a4`). QA's read-only folder stands on the same commit.
+
+| What | Result |
+|---|---|
+| The update on Phase 7B's data, no reset, cloud first, then the hub | sheets, stock, costs, shifts, Z, khata, the staff tablets' reads: all the same; in the owner's day documents only the key `shortage` was added |
+| A real hub and cloud together (not checked before) | the cloud took every day; the two days with a sheet came first, then the days without one, one a minute: 6 days in 5 minutes |
+| New days, by real counts and sales | the fixer's own paper against the sheet and the owner app: 91 of 91, to the paisa |
+| A sheet closed late (4 Jan) | on the phone after 35 s, 99 of 99 |
+| By taps, three sizes, English | 17 of 17; no page error. Urdu is for QA |
+| Phase 7B's khata on this code | 381 of 381 |
+
+For the lead, two things of the kit, no bugs:
+- "Count daily" is a mark of the item, the same for every branch, so "a branch without items to count every day" (K-5b) can only be a restaurant where nothing is marked. The kit has a second restaurant for it.
+- After a start of the hub, the branch reads "not closed when the branch last reported" for up to a minute, until its first report (07's rule).
+
+**Bugs:** none yet. **Open decisions:** none. The next one is D-12.
 
 ## Phase 7B: DONE list
 
