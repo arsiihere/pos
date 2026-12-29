@@ -58,7 +58,7 @@ Method: `docs/plans/02q-loop.md`. The lead writes this file until `READY FOR QA`
 | P4-2 | A, minor | Urdu phone, the bill: "1 ×" turned round | fixed |
 | P4-3 | A, minor | The guests' calls stand on the table's sheet only for the person who was alerted | fixed by the lead's answer (a), row B-14 |
 | P4-4 | A, minor | The phone's bill, one share by card: its tax row says "Tax 5% (Cash)" | fixed (the bill's rows carry `modes`, the desk's own names of the tax row) |
-| P4-5 | A, major | The manager who gets a call in an order taker's place reads "Guest is calling", not "Water" | open: `for_card`, 01d v1.3.46 QR-1 |
+| P4-5 | A, major | The manager who gets a call in an order taker's place reads "Guest is calling", not "Water" | fixed, fifth push; to test |
 | P4-6 | A, minor | The number of guests the order taker chose is lost when a guest's order opened the table first and he taps "Add to it" | closed: the lead, stays as it is |
 | P4-7 | A, minor | "Phones at this table" stays old while it stands open | fixed |
 | P4-8 | A, minor | "Guest wants the bill · Card" and below it "Ask: cash or card?" | fixed: "Wants to pay: Card" while the call is open |
@@ -72,17 +72,18 @@ Method: `docs/plans/02q-loop.md`. The lead writes this file until `READY FOR QA`
 | P4-16 | A, minor | A phone removed from a table is not in the activity log | closed: the lead, no new event |
 | P4-17 | A, minor | Activity log: a guest stands there as the code word "guest" | fixed: "Guest" / "مہمان" |
 | P4-18 | A, minor | Tablet, "Sent" after a deal with "drinks now": "Food together at 11:42", the food is due 11:57 | LATER (`main`'s screen) |
-| P4-19 | A, minor | A page older than the hub: "Add to it" answers "That did not work" | fixed: "Reload first", for every table action (nothing may be sent from such a page, 12 D-18) |
-| P4-20 | A, minor | Tax inside the prices: the phone's bill adds the tax and takes it away as "Rounding -64" (the total is right) | fixed: dishes, the service charge with its tax, the real rounding; then "Tax 16%, already in the prices" (the desk's rows: P3-14) |
-| P4-21 | A, minor | "Your bill from Table ..." stays after the two hours until somebody taps it | fixed: the page asks the hub when a bill's time is over (V-3) |
-| P4-22 | A, minor | Urdu phone: "%16"; "In the queue" and "Order received" can be misread | fixed: "16%"; "قطار میں ہے", "آپ کا آرڈر ہمیں مل گیا" |
+| P4-19 | A, minor | A page older than the hub: "Add to it" answers "That did not work" | CLOSED by QA at `d57905f08102` |
+| P4-20 | A, minor | Tax inside the prices: the phone's bill adds the tax and takes it away as "Rounding -64" (the total is right) | CLOSED by QA at `d57905f08102` |
+| P4-21 | A, minor | "Your bill from Table ..." stays after the two hours until somebody taps it | CLOSED by QA at `d57905f08102` |
+| P4-22 | A, minor | Urdu phone: "%16"; "In the queue" and "Order received" can be misread | CLOSED by QA at `d57905f08102` |
 | P4-23 | A, minor | Urdu, the table's sheet: the blue box "waiting 0 min" has its number on the wrong side and covers the line above | LATER (`main`'s) |
-| P4-24 | A, minor | Banner over the order screen and the map: "Guest want", the rest cut | fixed: a guest call's title takes two lines |
-| P4-25 | A, minor | "Needs you": "Ask cash or card" while the guests already chose Card | fixed: "Wants to pay: Card" |
-| P4-26 | A, minor | Phone: a line that comes or goes by itself moves the buttons under the finger | open |
-| P4-27 | A, minor | A party that moved: "QR order, 1 item" stays under the old table | open |
-| P4-28 | A, minor | A table given to another order taker: its open calls stay with the one who left | FOR THE LEAD |
-| P4-29 | A, **major** | The table's order taker has signed out: Water and Clean ring nowhere, not even at the manager | open |
+| P4-24 | A, minor | Banner over the order screen and the map: "Guest want", the rest cut | CLOSED by QA at `d57905f08102` |
+| P4-25 | A, minor | "Needs you": "Ask cash or card" while the guests already chose Card | CLOSED by QA at `d57905f08102` |
+| P4-26 | A, minor | Phone: a line that comes or goes by itself moves the buttons under the finger | fixed, fifth push; to test |
+| P4-27 | A, minor | A party that moved: "QR order, 1 item" stays under the old table | fixed, fifth push; to test |
+| P4-28 | A, minor | A table given to another order taker: its open calls stay with the one who left | open: B-3c, the lead said yes; next push |
+| P4-29 | A, **major** | The table's order taker has signed out: Water and Clean ring nowhere, not even at the manager | fixed, fifth push; to test |
+| P4-30 | A, minor | After a reload "Add to it" before Resume leaves the unsent order behind (it waits in Held, nothing is lost) | open; next push |
 
 **FOR THE LEAD, P4-3.** §8.2 (B-11) says "what the guests of a table asked for stands at the top of its sheet", and names no person. The sheet makes the rows from the signed-in person's own alerts (`GuestCalls.tsx`), so Imran, who opens Bilal's G1, does not see that water is wanted and has no Done. Everyone's calls need them from the hub: for example a part `calls` in `table-guests` (§6.4), read when the sheet opens and after the frame `guests` or an alert. That is a new field in a query of the spec, so it is not built. Two answers are possible: (a) everybody who opens the sheet sees them: the field goes into §6.4 and the fixer builds it; (b) only who was alerted: §8.2 says so and P4-3 is closed. The fixer would take (a): `CloseGuestCall` already lets anyone with `take-order` press Done.
 
@@ -92,6 +93,8 @@ Method: `docs/plans/02q-loop.md`. The lead writes this file until `READY FOR QA`
 
 **FOR THE LEAD, P4-5 (major).** (QA, 29 Dec 16:47: the same with everybody else signed out, so a manager who works alone never reads the word while the call is open. From the next build the table's sheet shows it to them, B-14; banner, inbox and Needs you still do not.) Bilal's tablet sleeps, his session is still open: a call of his table goes by 01d §3.4.3 to a manager "for Bilal". Such a row gets the lock text only (the one card rule, 01d §6 batch 3, AD-162 / AD-163: "read-only rows (informed, "for", right removed) get `lock` only"; `cardRule` in `alerts/ws-frames.ts`). So banner, Needs you and inbox read "Guest is calling", without the word, for two calls the same text; by the same rule the manager does not read the dishes of an order that did not go, "Cash" or "Card" of a bill, nor the number of items and **the allergy** of `guest_order`. The rule is ruled in 01d and holds for every module, so it is not touched. Advice: a kind field, for example `for_card: true`, set only on `guest_call` and `guest_order`, with which a "for" row gets the card on that person's own staff session (frames, catch-up, inbox alike); a line in 01d §3.5 and §6 batch 3 and in 02q §6.5. No amount and no name of a guest is in these two cards. With B-14 the manager reads the word, the dishes and the mode in the table's sheet already; the allergy is not in `calls`.
 QA also saw: Kamran, who signed in on that tablet after the calls came, did not get them. That is how alerts work (they go to who is there at that moment); the sheet shows them to him now.
+
+**Fifth push of Phase 4, 29 Dec 2026: P4-29 (major), P4-5, P4-26, P4-27.** Own checks: typecheck and lint 0; related tests 5,841 passed, 2 skipped; browser files 10 passed, 3 skipped. The five new tests fail without the fixes. No CI (QA round). QA closed P4-19, P4-20, P4-21, P4-22, P4-24, P4-25 at `d57905f08102`. Open for the fixer (next push): P4-28 (B-3c), P4-30. Decisions: none.
 
 **Fourth push of Phase 4, 29 Dec 2026, 18:15: P4-20, P4-21, P4-22, P4-24, P4-25.** Own checks: typecheck and lint 0; related tests 7,780 passed, 2 skipped; browser files 10 passed, 3 skipped. No CI (QA round). QA closed P4-12, P4-13, P4-14, P4-17 at `3be037b09bb1`; P4-19 can be seen with this build. Open for the fixer (next push): P4-5 (`for_card`), P4-26, P4-27, P4-29 (major). For the lead: P4-28. Decisions: none.
 
