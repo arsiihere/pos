@@ -177,14 +177,14 @@
 /* it comes and goes by itself: over the photo, else in the edge kept for it above the name, so that nothing moves (QA P7-5) */
 .gq__tag { position: absolute; z-index: 2; inset-block-start: 0; inset-inline-start: 0; padding-inline: 14px 6px; background: #fff; color: #1d0b08; font-size: 12px; font-stretch: 85%; line-height: 16px; font-weight: 750; white-space: nowrap; }
 .gq__card--photo .gq__tag { inset-block-start: 12px; inset-inline: auto 12px; padding: 2px 8px; border-radius: 4px; font-size: 14px; line-height: 20px; }
-.gq[dir='rtl'] .gq__tag { font-family: "Anybody Guest", "Lalezar Guest", sans-serif; }
+.gq:not(.gq--plain)[dir='rtl'] .gq__tag { font-family: "Anybody Guest", "Lalezar Guest", sans-serif; }
 .gq--plain .gq__card .gq__tag { padding-inline: 20px 6px; color: var(--gq-red); }
 .gq--plain .gq__card--photo .gq__tag { inset-block-start: calc(50% - 60px); inset-inline: auto 6px; padding-inline: 2px; font-size: 12px; line-height: 16px; }
-.gq--plain[dir='rtl'] .gq__card--photo .gq__tag { font-size: 11px; }
-@media (max-width: 340px) {
-  .gq__tag { padding-inline: 6px; font-size: 11px; }
-  .gq__card--photo .gq__tag { inset-inline-end: 6px; padding-inline: 6px; font-size: 12px; }
-}
+/* Nastaliq is high and narrow: one line above the round photo, or in a higher edge (QA P7-7) */
+.gq--plain[dir='rtl'] .gq__card .gq__tag { inset-block-start: 1px; font-size: 14px; line-height: 27px; }
+.gq--plain[dir='rtl'] .gq__card:not(.gq__card--photo) { padding-block-start: 28px; }
+@media (max-width: 380px) { .gq__card--photo .gq__tag { inset-inline-end: 6px; padding-inline: 6px; font-size: 12px; } }
+@media (max-width: 340px) { .gq__tag { padding-inline: 6px; font-size: 11px; } .gq__card--photo .gq__tag { font-size: 12px; } }
 /* the signs: the page's own font draws them very small */
 .gq .gq__plus, .gq .gq__x, .gq .gq__count button { font-family: system-ui, sans-serif; font-weight: 500; }
 /* a dish */

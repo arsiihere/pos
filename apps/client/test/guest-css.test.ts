@@ -17,3 +17,9 @@ it('[02q P-1a, PR-4] QA P7-5: "Most ordered today" comes and goes by itself, so 
   const [, high] = /^\.gq__tag \{[^}]*line-height: (\d+)px/m.exec(css)!;
   expect(Number(edge)).toBeGreaterThan(Number(high));
 });
+
+it('[02q PR-4] QA P7-7: in design C the Urdu mark is in the page’s own Nastaliq, 14 px at least', () => {
+  expect(css).toMatch(/^\.gq:not\(\.gq--plain\)\[dir='rtl'\] \.gq__tag \{ font-family: [^}]*Lalezar/m);
+  const [, size] = /^\.gq--plain\[dir='rtl'\] \.gq__card \.gq__tag \{[^}]*font-size: (\d+)px/m.exec(css) ?? [];
+  expect(Number(size)).toBeGreaterThanOrEqual(14);
+});
