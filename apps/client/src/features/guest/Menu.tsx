@@ -243,7 +243,7 @@ export function MenuList(p: MenuProps) {
                     type="button"
                     disabled={!can || no !== undefined}
                     onClick={() => {
-                      if (item.weighed || mustChoose(own)) return setOpen(at.id);
+                      if (item.weighed || mustChoose(own)) return setOpen(at);
                       void tap({ kind: 'add', item_id: item.item_id, quantity: s.quantity ?? 1, options: own.flatMap((g) => given(g).map((o) => ({ option_id: o.option_id, quantity: 1 }))), deal_choices: [], chips: [], note: '' });
                     }}
                   >
