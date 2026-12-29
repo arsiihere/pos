@@ -96,6 +96,7 @@ Method: `docs/plans/02q-loop.md`. The lead writes this file until `READY FOR QA`
 4. **P5-40** (the kitchen's buttons on an upright tablet): Later, right.
 5. Heavy jobs through `pos-heavy`; at most 2 workers by vitest's option.
 6. Phases 7 and 8 are line B's. A fault you meet there: one line, no digging.
+7. **From line B, for you (major, class A):** the photo field of the dish's form says nothing when a photo is refused: `PhotoField.tsx` lacks `pos-field--error` on its field. Seen in the code; repair it test-first. How line B did it for the video: `b8b567114`.
 
 ## From the lead, 30 Dec 2026, 03:10: build 7
 
