@@ -387,6 +387,8 @@ interface PaymentOfRow {
   hold_json: string | null;
   /** ⚠️ 12r v0.10 DP-12b: a Rider charge stands on it (lifted when it is taken off its bill) */
   rider_charge: 0 | 1;
+  /** ⚠️ 12r v0.10 §3.7a: cash of an order whose cash already went back to its rider (#17) */
+  cash_given_back: 0 | 1;
 }
 
 // The payment with its bill, split, shift and seating, and the placers of the bill's orders (ORDERS_OF_BILL's
@@ -408,7 +410,11 @@ SELECT p.payment_id, p.bill_id, p.split_no, p.mode_id, p.payment_class, p.direct
                AND NOT EXISTS (SELECT 1 FROM bill_orders bo WHERE bo.order_id = o.order_id AND bo.bill_id IS NOT b.bill_id)))) AS placed_by_json,
        ${BILL_HOLD_JSON('b.bill_id')} AS hold_json,
        sh.business_date AS shift_day, ${BILL_IDENTIFIER_JSON('b.bill_id')} AS ident_json,
-       EXISTS (SELECT 1 FROM rider_receivables rv WHERE rv.payment_id = p.payment_id AND rv.lifted_at IS NULL) AS rider_charge
+       EXISTS (SELECT 1 FROM rider_receivables rv WHERE rv.payment_id = p.payment_id AND rv.lifted_at IS NULL) AS rider_charge,
+       (p.payment_class = 'cash' AND p.direction = 'in' AND EXISTS (
+          -- the settle's own cash, or the cash that took its payment's place on that bill (row 9)
+          SELECT 1 FROM bill_payments sp JOIN delivery_settled_orders so ON so.payment_id = sp.payment_id
+           WHERE sp.bill_id = p.bill_id AND so.cash_back_at IS NOT NULL)) AS cash_given_back
 FROM bill_payments p
 JOIN bills b ON b.bill_id = p.bill_id
 LEFT JOIN bill_splits s ON s.bill_id = p.bill_id AND s.split_no = p.split_no
@@ -426,6 +432,8 @@ function requireRemovable(row: PaymentOfRow | undefined, payment_id: string): Pa
   }
   // H1-9, owner R4: a payment on a closed shift is never removed (money back is an `out` on today's shift)
   if (row.shift_state !== 'open') throw new DomainError('SHIFT_NOT_OPEN', { reason: 'payment_shift_closed' });
+  // ⚠️ 12r v0.10 §3.7a: that cash has left the drawer already (#17); taking it off the bill would send it out a second time
+  if (row.cash_given_back === 1) throw new DomainError('DELIVERY_STATE_CHANGED', { state: 'settled', reason: 'cash_given_back' });
   return row;
 }
 

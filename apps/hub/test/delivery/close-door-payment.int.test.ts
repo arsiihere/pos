@@ -369,12 +369,43 @@ describe('[12r R8] rows 8 and 9: the manager says whose the cash was (K-2)', () 
     expect(d.door(id)).toMatchObject({ owed_minor: 0, to_customer_minor: 30_000 });
   });
 
-  it('row 6, then the bill is reopened and the cash swapped: no second return to the rider', async () => {
+  it('after his cash went back it stays on the bill: reopened, the payment cannot be taken off, and the drawer does not fall a second time (M-1)', async () => {
+    const livePayment = (order_id: string) => d.db().prepare("SELECT p.payment_id, p.bill_id FROM delivery_bills b JOIN bill_payments p ON p.bill_id = b.bill_id WHERE b.bill_key = ? AND p.removed_at IS NULL").get(`delivery:${order_id}`) as { payment_id: string; bill_id: string };
+    const reopen = async (bill_id: string) => ok(await d.h.call(d.h.who(MANAGER), 'ReopenBill', { bill_id, reason_code: 'wrong_payment_mode' }));
+    const remove = (payment_id: string) => d.h.call(d.counter(), 'RemovePayment', { payment_id, reason_code: 'wrong_mode' });
+    const refused = { code: 'DELIVERY_STATE_CHANGED', reason: 'cash_given_back' };
     const a = await booked();
-    ok(await d.answer(await d.askId({ door_payment_id: a.id }, { reference: ref(), seen_minor: a.jc })));
-    const { bill_id } = await takeOff(a.order_id);
-    await payAtDesk(a.order_id, bill_id, 'cash');
-    expect(ok(await d.ask({ door_payment_id: a.id }, { reference: ref(), seen_minor: a.jc })).result).toEqual({ changed: false });
+    await d.giveBack({ door_payment_id: a.id }, { reference: 'REAL1', seen_minor: a.jc });
+    expect(d.expected()).toBe(0);
+    const p = livePayment(a.order_id);
+    await reopen(p.bill_id);
+    expect(code(await remove(p.payment_id))).toMatchObject(refused);
+    expect(d.expected()).toBe(0);
+    // the bill closes again as it was
+    ok(await d.h.call(d.counter(), 'CloseSplit', { bill_ref: { bill_id: p.bill_id }, split_no: 1, expected_total_minor: a.cash }));
+
+    // asked before the cash went back, approved after it
+    const b = await booked();
+    const q = livePayment(b.order_id);
+    await reopen(q.bill_id);
+    const { alert_id } = (ok(await remove(q.payment_id)).result as { pending: { alert_id: string } }).pending;
+    await d.giveBack({ door_payment_id: b.id }, { reference: 'REAL2', seen_minor: b.jc });
+    expect(code(await d.answer(alert_id))).toMatchObject(refused);
+    expect(d.expected()).toBe(0);
+
+    // row 9: the cash that took the payment's place, given back as the rider's own
+    const c = await ticked();
+    const { bill_id } = await takeOff(c.order_id);
+    await payAtDesk(c.order_id, bill_id, 'cash');
+    await d.giveBack({ door_payment_id: c.id }, { reference: ref(), seen_minor: c.jc }, { whose: 'rider' });
+    expect(code(await remove(livePayment(c.order_id).payment_id))).toMatchObject(refused);
+    expect(d.expected()).toBe(0);
+    // Rs 0 given back (his short covered it all) is given back too
+    const z = await booked({ given: () => 0, owed: true });
+    await d.giveBack({ door_payment_id: z.id }, { reference: ref(), seen_minor: z.jc });
+    const last = livePayment(z.order_id);
+    await reopen(last.bill_id);
+    expect(code(await remove(last.payment_id))).toMatchObject(refused);
   });
 });
 

@@ -282,7 +282,9 @@ export class Hub {
     this.append(ev); return { changed: true }; }); }
 
   /** 05 §6.10 (H1-9, owner R4): a payment of a shift closed since is never taken off its bill */
-  mayTakeOff(payment_id) { const x = this.get('SELECT p.at, s.closed_at FROM bill_payments p JOIN shifts s ON s.shift_id=p.shift_id WHERE p.payment_id=?', payment_id); if (x.closed_at !== null && x.at <= x.closed_at) throw err('SHIFT_NOT_OPEN'); }
+  mayTakeOff(payment_id) { const x = this.get('SELECT p.at, s.closed_at FROM bill_payments p JOIN shifts s ON s.shift_id=p.shift_id WHERE p.payment_id=?', payment_id); if (x.closed_at !== null && x.at <= x.closed_at) throw err('SHIFT_NOT_OPEN');
+    // §3.7a: cash that already went back to its rider stays on the bill, or it leaves the drawer twice
+    if (this.get("SELECT 1 FROM bill_payments p JOIN delivery_settled_orders so ON so.root_order_id=p.order_id WHERE p.payment_id=? AND p.mode='cash' AND so.cash_back_at IS NOT NULL", payment_id)) throw err('DELIVERY_STATE_CHANGED'); }
 
   rebuild() { const h = new Hub(); for (const l of this.log) h.fold(JSON.parse(l)); return h; }
   dump() { return JSON.stringify(PROJECTIONS.map((t) => [t, this.db.prepare(`SELECT * FROM ${t} ORDER BY 1, 2`).all()])); }
@@ -479,6 +481,8 @@ export function cases() {
     eq('found Rs 300 too much: his cash', h.ret({ door_payment_id: 'P1', seen: 1880, ref: 'N1' }, 'rider'), ['rider', 1740]); eq('and the Rs 100 left is the customer\'s', h.ret({ door_payment_id: 'P1' }), ['customer', 100]); });
   c((h) => { h.go('T1', 'Owais', 'D1', 'D2'); h.done('D1', 'T1'); h.done('D2', 'T1'); h.pay('Owais', ['D1'], 0, { ticks: [tick('D1', 'HAND', 'N1')] }); const pay = (o) => h.get('SELECT payment_id FROM bill_payments WHERE order_id=?', o).payment_id;
     h.mayTakeOff(pay('D1')); h.append([{ t: 'ShiftClosed', shift_id: 'Sana' }]); no('its shift is closed: it stays on the bill', 'SHIFT_NOT_OPEN', () => h.mayTakeOff(pay('D1'))); });
+  c((h) => { h.go('T1', 'Owais', 'D1'); h.jc('P1', 'D1', 'T1'); h.done('D1', 'T1'); h.pay('Owais', ['D1'], 1740, { seen_ids: ['P1'] }); const pid = h.get('SELECT payment_id FROM bill_payments').payment_id; h.mayTakeOff(pid);
+    eq('his cash back', h.ret({ door_payment_id: 'P1', ref: 'N1', seen: 1580 }), ['rider', 1740]); no('that cash stays on the bill', 'DELIVERY_STATE_CHANGED', () => h.mayTakeOff(pid)); });
   c((h) => { h.go('T1', 'Owais', 'D1'); h.done('D1', 'T1'); h.pay('Owais', ['D1'], 1740); eq('nobody recorded it', h.ret({ door_payment_id: 'NEW', order_id: 'D1', trip_id: 'T1', mode: 'jc', ref: 'N1', seen: 1580 }), ['rider', 1740]); no('a second row for the trip', 'DELIVERY_ID_ALREADY_EXISTS', () => h.askReturn({ door_payment_id: 'NEW2', order_id: 'D1', trip_id: 'T1', mode: 'jc', ref: 'N2', seen: 1580 })); });
   return out;
 }

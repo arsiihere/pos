@@ -742,6 +742,7 @@ export const en = {
   'errors.RIDER_INVALID': 'This rider cannot take a trip now. Choose another rider.',
   'errors.DELIVERY_NOT_OUT': 'This order is not out with a rider.',
   'errors.DELIVERY_STATE_CHANGED': 'This order changed on another device. Look again.',
+  'errors.DELIVERY_STATE_CHANGED.cash_given_back': 'This cash was already given back to the rider, so it stays on the bill. Close the bill again as it is.', // 12r v0.10 §3.7a
   'errors.DELIVERY_NOT_EDITABLE': 'This order can no longer be changed.',
   'errors.ORDER_NOT_DELIVERY': 'This is not a delivery order.',
   'errors.DELIVERY_CHARGE_LOCKED': 'The delivery charge can no longer be changed.',
