@@ -190,7 +190,7 @@ function BillPage({ t, bill, prices, chosen }: { t: T; bill: Bill; prices: Bills
       </ul>
       {sum !== undefined && (
         <div className="gq__totals">
-          {sum.rows.length > 1 && sum.rows.map((r, i) => <p key={i} className="gq__soft"><span>{t(ROW[r.kind], r.rate_bp === null ? {} : { rate: r.rate_bp / 100 })}{r.kind === 'tax' && totals.size > 1 && sum.name !== null && <> (<bdi>{sum.name}</bdi>)</>}</span>{show(r.minor)}</p>)}
+          {sum.rows.length > 1 && sum.rows.map((r, i) => <p key={i} className="gq__soft"><span>{t(ROW[r.kind], r.rate_bp === null ? {} : { rate: r.rate_bp / 100 })}{r.kind === 'tax' && totals.size > 1 && sum.name !== null && <> (<bdi>{r.modes.join(', ')}</bdi>)</>}</span>{show(r.minor)}</p>)}
         </div>
       )}
       <div className="gq__totals gq__totals--big">

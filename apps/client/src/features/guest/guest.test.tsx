@@ -23,7 +23,7 @@ const MENU = {
   option_groups: [{ group_id: 'G1', min: 1, options: [{ option_id: 'O1', is_default: false, price_minor: 0 }] }],
   deals: [],
 };
-const sum = (mode_id: string | null, name: string | null, tax: number, o: object = {}) => ({ mode_id, name, rows: [{ kind: 'items', minor: 240000, rate_bp: null }, { kind: 'tax', minor: tax, rate_bp: tax / 24 }], total_minor: 240000 + tax, paid_minor: 0, left_minor: 240000 + tax, returned_minor: 0, ...o });
+const sum = (mode_id: string | null, name: string | null, tax: number, o: object = {}) => ({ mode_id, name, rows: [{ kind: 'items', minor: 240000, rate_bp: null, modes: [] }, { kind: 'tax', minor: tax, rate_bp: tax / 24, modes: [name ?? 'Cash'] }], total_minor: 240000 + tax, paid_minor: 0, left_minor: 240000 + tax, returned_minor: 0, ...o });
 const bill = (o: object = {}) => ({
   state: 'open',
   lines: [
@@ -677,6 +677,16 @@ describe('02q §3.7 M-4, §3.11: our table', () => {
     await lines[0]!.say('view', view({ version: 9, rounds: [round], bill_asked: { mode_id: 'card', at: round.placed_at } }));
     expect(dom.text()).toMatch(/The bill is asked for: .?Card/);
     expect(dom.text(), 'the rows are those of the card').toMatch(/Tax 5%/);
+  });
+
+  it('P4-4: a share paid by card, the rest in cash: each tax row names its own', async () => {
+    const mixed = sum('cash', 'Cash', 38400, { paid_minor: 80000 });
+    mixed.rows.push({ kind: 'tax', minor: 9300, rate_bp: 500, modes: ['Card'] });
+    answers['GET /bill'] = () => reply(200, { data: { bills: [bill({ sums: [mixed, sum('card', 'Card', 12000)] })], prices: { currency: 'PKR', exponent: 2 } } });
+    await ours();
+    await tap('See the bill, or ask for it');
+    await read();
+    expect(dom.text()).toMatch(/Tax 16% \(Cash\).*Tax 5% \(Card\).?93/);
   });
 
   it('the same total for all modes is one total', async () => {

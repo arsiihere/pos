@@ -45,6 +45,7 @@ Method: `docs/plans/02q-loop.md`. The lead writes this file until `READY FOR QA`
 | P4-1 | A, minor | Urdu desk, "Bill changed": the arrow points at the old amount, letters cut | LATER (`main`'s) |
 | P4-2 | A, minor | Urdu phone, the bill: "1 ×" turned round | fixed |
 | P4-3 | A, minor | The guests' calls stand on the table's sheet only for the person who was alerted | FOR THE LEAD |
+| P4-4 | A, minor | The phone's bill, one share by card: its tax row says "Tax 5% (Cash)" | fixed (the bill's rows carry `modes`, the desk's own names of the tax row) |
 
 **FOR THE LEAD, P4-3.** §8.2 (B-11) says "what the guests of a table asked for stands at the top of its sheet", and names no person. The sheet makes the rows from the signed-in person's own alerts (`GuestCalls.tsx`), so Imran, who opens Bilal's G1, does not see that water is wanted and has no Done. Everyone's calls need them from the hub: for example a part `calls` in `table-guests` (§6.4), read when the sheet opens and after the frame `guests` or an alert. That is a new field in a query of the spec, so it is not built. Two answers are possible: (a) everybody who opens the sheet sees them: the field goes into §6.4 and the fixer builds it; (b) only who was alerted: §8.2 says so and P4-3 is closed. The fixer would take (a): `CloseGuestCall` already lets anyone with `take-order` press Done.
 

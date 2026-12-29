@@ -313,7 +313,7 @@ describe('02q T-12, M-4: the bill on the phone', () => {
     await payAll(seating_id);
     const { data } = await bill(ali);
     expect([...new Set(keysOf(data))].sort()).toEqual(
-      ['amount_minor', 'bills', 'currency', 'exponent', 'invoices', 'kind', 'left_minor', 'lines', 'minor', 'mode_id', 'name', 'options', 'paid_minor', 'prices', 'quantity', 'rate_bp', 'returned_minor', 'returned_units', 'rows', 'sale_unit', 'state', 'sums', 'total_minor', 'units'].sort(),
+      ['amount_minor', 'bills', 'currency', 'exponent', 'invoices', 'kind', 'left_minor', 'lines', 'minor', 'mode_id', 'modes', 'name', 'options', 'paid_minor', 'prices', 'quantity', 'rate_bp', 'returned_minor', 'returned_units', 'rows', 'sale_unit', 'state', 'sums', 'total_minor', 'units'].sort(),
     );
     const text = JSON.stringify(data);
     for (const s of hub.deps.db.prepare('SELECT * FROM staff_names').all() as Array<Record<string, string>>) for (const v of Object.values(s)) if (typeof v === 'string' && v.length > 2) expect(text).not.toContain(v);

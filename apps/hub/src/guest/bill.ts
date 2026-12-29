@@ -29,7 +29,7 @@ export interface GuestBill {
   invoices: string[];
 }
 interface GuestSum {
-  rows: Array<{ kind: 'items' | 'discount' | 'service' | 'tax' | 'rounding'; minor: number; rate_bp: number | null }>;
+  rows: Array<{ kind: 'items' | 'discount' | 'service' | 'tax' | 'rounding'; minor: number; rate_bp: number | null; /** a tax row: the payment modes it belongs to, by name */ modes: string[] }>;
   total_minor: number;
   paid_minor: number;
   left_minor: number;
@@ -38,7 +38,7 @@ interface GuestSum {
 }
 
 const sumOf = (s: BillSummary): GuestSum => ({
-  rows: s.rows.map((r) => ({ kind: r.kind, minor: r.minor, rate_bp: r.kind === 'tax' ? r.rate_bp : null })),
+  rows: s.rows.map((r) => ({ kind: r.kind, minor: r.minor, rate_bp: r.kind === 'tax' ? r.rate_bp : null, modes: r.kind === 'tax' ? r.method_names : [] })),
   total_minor: s.total_minor,
   paid_minor: s.paid_minor,
   left_minor: s.left_minor,
