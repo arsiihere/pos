@@ -723,15 +723,15 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
       }),
     [liveBus],
   );
-  // ⚠️ 14 v0.3 P-24 (08e P7-28): a petty cash request that was answered may be a supplier's: his name is in no frame
-  // (P-24), only in the inbox read. One read for each such answer that came by the socket.
-  const pettyAnswered = snap.rows
-    .filter((r) => (r.kind === 'request_result' ? r.request_label_key === 'alert.petty_cash.lock' : r.kind === 'petty_cash' && r.state === 'closed') && r.card !== undefined && r.money === undefined)
+  // ⚠️ 14 v0.3 P-24 (08e P7-28): a petty cash request, or the answer to one, may be a supplier's: his name is in no frame
+  // (P-24), only in the inbox read. One read for each that came by the socket.
+  const pettyRows = snap.rows
+    .filter((r) => (r.kind === 'request_result' ? r.request_label_key === 'alert.petty_cash.lock' : r.kind === 'petty_cash') && r.card !== undefined && r.money === undefined)
     .map((r) => r.alert_id)
     .join(',');
   useEffect(() => {
-    if (meRef.current !== null && pettyAnswered.split(',').some((id) => id !== '' && !inboxRead.current.has(id))) inboxRefresh.current();
-  }, [pettyAnswered]);
+    if (meRef.current !== null && pettyRows.split(',').some((id) => id !== '' && !inboxRead.current.has(id))) inboxRefresh.current();
+  }, [pettyRows]);
   const loadRequests = useCallback(async () => {
     const gen = sessionGen.current;
     const answer = await api.requests();

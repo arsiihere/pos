@@ -299,4 +299,27 @@ describe('[14 P-24, P7-28] a supplier payment that was answered', () => {
     expect(reads()).toBe(before + 1);
     expect(m.container.querySelector('[data-alert="RES"]')?.textContent).toContain('Karim Traders');
   });
+
+  it('a request that comes while the inbox is open names its supplier there too, before the answer; its close asks for no second read', async () => {
+    const { h, m, sockets } = await shell([], () => reply(200, { data: body() }));
+    window.location.hash = '#/inbox';
+    await flush(8);
+    const reads = () => h.calls.filter((c) => c.path === '/queries/alerts-inbox').length;
+    const before = reads();
+    const lock = { kind_label_key: 'alert.petty_cash.lock', table_code: null, point_code: null, requester_name: 'Usman' };
+    const asked = requestRow({ alert_id: 'ASK', kind: 'petty_cash', lock, card: { ...lock, kind_label_key: 'alert.petty_cash.card', device_name: null, details: { amount: 1_200_000, reason: 'supplier_payment' } } });
+    const frame: Record<string, unknown> = { ...asked };
+    for (const k of ['can_answer', 'seen_by_me', 'from_business_day']) delete frame[k];
+    hubDay.inbox = [{ ...frame, money: { direction: 'out', supplier: { name: 'Karim Traders', owed_minor: 100, bills: [] } }, seen_by_me: false, moved_to_name: null, for_staff_name: null, state: 'open', close_reason: null }];
+    const card = () => m.container.querySelector('.lcard [data-alert="ASK"]')?.textContent ?? '';
+    for (const s of sockets) s.frame({ type: 'alert', alert: frame });
+    await flush(12);
+    expect(card()).toContain('Karim Traders');
+    expect(card()).toContain('Pay a supplier from the counter');
+    expect(reads()).toBe(before + 1);
+    for (const s of sockets) s.frame({ type: 'alert_closed', alert_id: 'ASK', reason: 'answered', decision: 'reject', by_name: 'Hamza' });
+    await flush(12);
+    expect(card()).toContain('Karim Traders · Rs 12,000');
+    expect(reads()).toBe(before + 1);
+  });
 });
