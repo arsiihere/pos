@@ -7,6 +7,7 @@
 | Row | Change |
 |---|---|
 | T-10 | The Inventory screen shows the forms' card on top of its first page, in every state of it, with a read of its own (17 C-25). The five rights of the screen open the forms (17 C-28). |
+| W-1 | **One word for one thing in Urdu (owner, 2026-12-30).** Units are کلو، گرام، لیٹر and ملی لیٹر on every page of the client, the owner app included; this changes S1a-5, S1a-6 and the approved pictures that show kg, g or L in Urdu. A sign stays on the left of its number. A unit the restaurant named itself stays as named. A recipe is ریسیپی everywhere, never ترکیب. English, the figures, the printed slips and what is sent do not change. |
 
 ## Orders to suppliers (15 v0.3 §4) — v1.4.11
 

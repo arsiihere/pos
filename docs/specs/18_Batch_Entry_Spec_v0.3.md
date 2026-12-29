@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | Module | 18: Phase 10 of 08e, story N-2 |
-| Version | **v0.3 DRAFT** (2026-12-29): three hostile reviews are answered, §9. No code before the trial |
+| Version | **v0.3 READY** (2026-12-29): three hostile reviews are answered, §9. **READY, approved by the owner 2026-12-30 with pictures 91 to 96** (`docs/design/08e/phase-10/`). **On paper until the restaurant trial is over** |
 | Tier | T2 |
 | Extends | 08 v1.4.11 (S4, S9, S14, S18 to S20, E3-1 to E3-19, S1b, Dp-4), 15 v0.3 (O-6), 16 v0.2 (K-2, K-4) |
 | Source | `docs/stories/08g-batch-and-parts.md` A |
@@ -38,7 +38,7 @@
   - **Throw away** and **Staff food**: the waste entry with item and reason chosen. When the mix has a count on that day, both use the existing action "Leftover thrown away" (waste and new count in one, Dp-4), which gains the reason.
   - **Put into another item**: the batch form of the target, the leftover as its only line, the number of batches **empty**: no comparison with the recipe's weight and no V-12. The target's weight must be typed, also when estimated.
   - "Into a dish whose recipe has these goods? Then write nothing. Its recipe already counts them."
-- **V-15 Staff food.** New waste reason `staff_food`, raw and prepared; stock and cost rules are those of waste. The form says: "Already entered at the counter as a staff meal? Then write nothing here." On the owner's phone it counts as waste: raw goods with item, rupees and reason; of prepared goods only the number of entries (question 3). Item, quantity, reason and name stand on the tablet.
+- **V-15 Staff food.** New waste reason `staff_food`, raw and prepared; stock and cost rules are those of waste. The form says: "Already entered at the counter as a staff meal? Then write nothing here." On the owner's phone it counts as waste: raw goods with item, rupees and reason; of prepared goods only the number of entries (question 3: rupees for them are decided after the trial, owner 2026-12-30). Item, quantity, reason and name stand on the tablet.
 - **V-16 Undo and correct.** `ReverseInventoryEntry` takes a batch, once, while the day has no sheet; own-entry rule S19. A replacement keeps the day and the place.
 - **V-17 Cost.** A batch sets no price and is no step of the average cost. Dish cost and food cost do not change. "Beyond the recipe" is valued at the cost the row already uses.
 - **V-18 Purchase needs (15 O-6).** `there` **loses** E(line, qty in) of every line written after the raw item's count (a prepared line: after its own count when that is in the sum, else after the raw item's), and **gains** E(output, qty out) of every output written after **its own** count when that is in the sum, else after the raw item's: the anchors of prepared waste. Summed as fractions, rounded once: down when it adds, up when it takes off. A batch V-10 can not work out: `about`.
@@ -123,7 +123,7 @@ The five new codes are appended to Foundation §6.2 and `errors.ts`.
 | close | + 1 statement (`production_lines` of the day; the counts are read already) |
 | order needs | + 1 statement |
 
-**16 changes.** K-2, K-3: rows with `batch` give `still_qty` and `still_value_minor`, `at_least` when `batch.high` exists. K-4: the closed list of reasons (`OWNER_SHORTAGE_REASONS`) gains `made_estimated`, taken last: "A weight was estimated". If question 2 is (a): optional `shortage.beyond_minor` = Σ `extra_value_minor` above 0 over the reliable rows, batches only, and the same for new weighings in optional `shortage.reweighed_minor`; each absent on a day without one, and an older app shows nothing.
+**16 changes.** K-2, K-3: rows with `batch` give `still_qty` and `still_value_minor`, `at_least` when `batch.high` exists. K-4: the closed list of reasons (`OWNER_SHORTAGE_REASONS`) gains `made_estimated`, taken last: "A weight was estimated". Question 2 is answered, yes (owner 2026-12-30: a line of its own on the phone, apart from the shortage): optional `shortage.beyond_minor` = Σ `extra_value_minor` above 0 over the reliable rows, batches only, and the same for new weighings in optional `shortage.reweighed_minor`; each absent on a day without one, and an older app shows nothing.
 
 ## 5. Screens (tablet, Inventory)
 
@@ -142,8 +142,8 @@ A button "**Made in the kitchen**" beside Receive, Transfer and Waste. Top to bo
 | Last count: {qty} | پچھلی گنتی: {qty} |
 | Weight now | اب کا وزن |
 | Weighed again: {a}, now {b} | دوبارہ وزن کیا: پہلے {a}، اب {b} |
-| How many batches of the recipe? | ترکیب کے کتنے بیچ؟ |
-| As in the recipe | ترکیب کے مطابق |
+| How many batches of the recipe? | ریسیپی کے کتنے بیچ؟ |
+| As in the recipe | ریسیپی کے مطابق |
 | Something else went in? | کچھ کم، زیادہ یا اور ڈالا؟ |
 | Only what went into the mix. What was thrown away goes under Waste. | صرف وہ لکھیں جو اس میں ڈالا۔ جو پھینکا وہ "ضائع" میں لکھیں۔ |
 | Add an item | چیز شامل کریں |
@@ -151,9 +151,9 @@ A button "**Made in the kitchen**" beside Receive, Transfer and Waste. Top to bo
 | Weight after making | تیار ہونے کے بعد وزن |
 | Pieces after making | تیار ہونے کے بعد تعداد |
 | Not finished tonight? Weigh it as it is. | آج رات تیار نہیں ہوا؟ جیسا ہے ویسا وزن کریں۔ |
-| {qty} more than the recipe | ترکیب سے {qty} زیادہ |
-| {qty} less than the recipe | ترکیب سے {qty} کم |
-| The same as the recipe | ترکیب کے برابر |
+| {qty} more than the recipe | ریسیپی سے {qty} زیادہ |
+| {qty} less than the recipe | ریسیپی سے {qty} کم |
+| The same as the recipe | ریسیپی کے برابر |
 | Not weighed, estimated | وزن نہیں کیا، اندازہ ہے |
 | The sheet can then not be sure what is missing. | پھر شیٹ یقین سے نہیں بتا سکے گی کہ کیا کم ہے۔ |
 | {qty} was left at the last count. Use it first. | پچھلی گنتی میں {qty} بچا تھا۔ پہلے وہ استعمال کریں۔ |
@@ -162,20 +162,20 @@ A button "**Made in the kitchen**" beside Receive, Transfer and Waste. Top to bo
 | No, or not sure: count again | نہیں، یا یقین نہیں: دوبارہ گنیں |
 | Already written at {time} by {name}. One more? | {time} پر {name} یہ لکھ چکے ہیں۔ ایک اور؟ |
 | Yes, one more | جی، ایک اور |
-| The recipe gives {qty}. Is {typed} right? | ترکیب سے {qty} بنتا ہے۔ کیا {typed} درست ہے؟ |
-| No recipe yet | ابھی ترکیب نہیں |
-| The recipe is not complete | ترکیب مکمل نہیں |
+| The recipe gives {qty}. Is {typed} right? | ریسیپی سے {qty} بنتا ہے۔ کیا {typed} درست ہے؟ |
+| No recipe yet | ابھی ریسیپی نہیں |
+| The recipe is not complete | ریسیپی مکمل نہیں |
 | Not counted daily | روز نہیں گنا جاتا |
-| The recipe has changed. Look again, then save. | ترکیب بدل گئی ہے۔ دوبارہ دیکھ کر محفوظ کریں۔ |
+| The recipe has changed. Look again, then save. | ریسیپی بدل گئی ہے۔ دوبارہ دیکھ کر محفوظ کریں۔ |
 | What to do with what is left? | بچے ہوئے کا کیا کریں؟ |
 | Throw away | پھینک دیں |
 | Put into another item | کسی اور چیز میں ڈالیں |
 | Staff food | اسٹاف کا کھانا |
-| Into a dish whose recipe has these goods? Then write nothing. Its recipe already counts them. | ایسی ڈش میں ڈالا جس کی ترکیب میں یہ سامان ہے؟ تو کچھ نہ لکھیں۔ ترکیب اسے گن لیتی ہے۔ |
+| Into a dish whose recipe has these goods? Then write nothing. Its recipe already counts them. | ایسی ڈش میں ڈالا جس کی ریسیپی میں یہ سامان ہے؟ تو کچھ نہ لکھیں۔ ریسیپی اسے گن لیتی ہے۔ |
 | Already entered at the counter as a staff meal? Then write nothing here. | کاؤنٹر پر اسٹاف کے کھانے میں لکھ دیا ہے؟ تو یہاں کچھ نہ لکھیں۔ |
-| **Sheet:** Used more than the recipes: {qty}, {rs} | ترکیبوں سے {qty} زیادہ استعمال ہوا، {rs} |
-| Beyond the recipe in batches: {qty}, {rs} | بیچ میں ترکیب سے زیادہ ڈالا: {qty}، {rs} |
-| Less than the recipe in batches: {qty}, {rs} | بیچ میں ترکیب سے کم ڈالا: {qty}، {rs} |
+| **Sheet:** Used more than the recipes: {qty}, {rs} | ریسیپیوں سے {qty} زیادہ استعمال ہوا، {rs} |
+| Beyond the recipe in batches: {qty}, {rs} | بیچ میں ریسیپی سے زیادہ ڈالا: {qty}، {rs} |
+| Less than the recipe in batches: {qty}, {rs} | بیچ میں ریسیپی سے کم ڈالا: {qty}، {rs} |
 | Change of weight when weighed again: {qty}, {rs} | دوبارہ وزن پر فرق: {qty}، {rs} |
 | Still missing: {qty}, {rs} | اب بھی کم نکلا: {qty}، {rs} |
 | Still less used: {qty} | اب بھی کم استعمال ہوا: {qty} |
@@ -185,9 +185,9 @@ A button "**Made in the kitchen**" beside Receive, Transfer and Waste. Top to bo
 | Counted already | گنتی میں آ چکا |
 | A batch that was not written is still in this figure. | جو بیچ نہیں لکھا گیا وہ اسی میں شامل ہے۔ |
 
-The last line stands once under a sheet with a batch. Sizes 1280 × 800, 800 × 1280, 390 × 844; Urdu right to left. At 800 wide the sheet gets no more columns: what batches (and cuts, 19) say stands on a second line under the item.
+The last line stands once under a sheet with a batch. Units in Urdu are کلو، گرام، لیٹر (owner, 2026-12-30). Sizes 1280 × 800, 800 × 1280, 390 × 844; Urdu right to left. At 800 wide the sheet gets no more columns: what batches (and cuts, 19) say stands on a second line under the item.
 
-**Owner's shortage page (question 2).** This page keeps its own word for a recipe, "ریسیپی"; the tablet says "ترکیب". A day without a batch reads as today.
+**Owner's shortage page (question 2).** One word for a recipe everywhere, "ریسیپی" (owner, 2026-12-30). A day without a batch reads as today.
 
 | English | Urdu (to confirm) |
 |---|---|

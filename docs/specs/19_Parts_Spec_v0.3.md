@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | Module | 19: Phase 11 of 08e, story N-9 |
-| Version | **v0.3 DRAFT** (2026-12-29): three hostile reviews are answered, §11. **READY** by review 3 with R3-5 written in. **No code before the trial and the answer to question 1** |
+| Version | **v0.3 READY** (2026-12-29): three hostile reviews are answered, §11. READY by review 3 with R3-5 written in, **approved by the owner 2026-12-30 with pictures 97 to 101** (`docs/design/08e/phase-11/`). **On paper until the restaurant trial is over** |
 | Tier | T2 |
 | Extends | 18 v0.3 (the entry, its checks, `PRODUCTION_*`), 08 v1.4.11 (S3 to S7, S14, S18 to S20, E3-2, E3-13, E3-14, E5-9), 08a (items, prices), 15 v0.3, 16 v0.2 |
 | Source | `docs/stories/08g-batch-and-parts.md` B |
@@ -44,7 +44,7 @@ used[x] = opening + received + transfer in + cut in[x] − cut out[x] − waste 
 
 ### Cost
 - **W-14** The cost of the whole is frozen at the cut: quantity × its average **at the cut's place** (its day; before the counts when `in_count`), not the one of now; else the set price, always so when it is not counted daily (E3-13); else none. Example: 30 kg at Rs 500 on day 1, 30 kg at Rs 700 on day 2; a cut of 10 kg of day 1, written on day 2, costs Rs 5,000, not Rs 6,000, and the whole's average afterwards is (20 × 500 + 30 × 700) ÷ 50 = Rs 620: 31,000 + 5,000 = the 36,000 paid.
-- **W-15 The split, by market price** (question 1). Over the rows with a target, without "Worth nothing": share = the whole's cost × (quantity × set price) ÷ the sum of these. Whole paisa, the last takes the rest, so the shares add up exactly. "Worth nothing" and waste: 0.
+- **W-15 The split, by market price** (question 1, answered by the owner 2026-12-30: by market price, no split by weight). Over the rows with a target, without "Worth nothing": share = the whole's cost × (quantity × set price) ÷ the sum of these. Whole paisa, the last takes the rest, so the shares add up exactly. "Worth nothing" and waste: 0.
   - **A row has no price:** no split at all, never another method in silence: "Cost not known: no price for {names}." The form says it before saving, and only this; what to do (write the price, or tick "Worth nothing") stands in the owner app, where it is done; the cut can be saved, and its parts arrive like an unpriced delivery (E5-9). Corrected while the day has no sheet, it takes the prices of then.
   - **The whole has no cost:** the same, naming the whole.
   - **Nothing carries** (only waste or "Worth nothing"): these rows 0, and the cut says "{rs} went onto no part."
@@ -145,7 +145,7 @@ On the cut form and in the day's list a row that goes to waste says so beside it
 
 ## 8. What must be known before it is built
 
-1. The trial is over and Phase 10 is in use. 2. Question 1 is answered. 3. From each restaurant itself, in the app and **not** in code or this repo: its parts, their units, where each goes, which are worth nothing, and a set price for the others. 4. Whether staff can weigh the parts each time; if not, most cuts are estimated and their rows not reliable.
+1. The trial is over and Phase 10 is in use. 2. Question 1 is answered: by market price. 3. From each restaurant itself, in the app and **not** in code or this repo: its parts, their units, where each goes, which are worth nothing, and a set price for the others. 4. Whether staff can weigh the parts each time; if not, most cuts are estimated and their rows not reliable.
 **Not needed:** yields. None is asked for, none is assumed.
 
 ## 9. Tests
@@ -179,7 +179,6 @@ Expected yields and warnings against them; suggested lists; two lists for one wh
 
 **v0.3:** targets are ingredients only; a cut asks for no count and keeps no sheet shut; the whole's average is the one at the cut's place; the day is a choice on the form. After review 3, in place: the place of a cut written later.
 **v0.2:** any ingredient may be whole or part; no silent switch to weight; the owner app shows the list only; the second weight for pieces is cut; the traps in four readers are named.
-If question 1 is answered "by weight", W-15 changes and a part in pieces needs a weight.
 
 **Review 2**
 

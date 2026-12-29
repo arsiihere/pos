@@ -265,16 +265,16 @@ Layout and texts: the approved pictures 48 – 62. More texts and example data: 
 | not used | Not used in the last 14 days. | پچھلے 14 دن میں نہیں لگا۔ |
 | count only | {qty} by the count of {date} and what came since. How much was used is not known. | {date} کی گنتی اور اس کے بعد آئے مال سے {qty}۔ کتنا لگا، پتا نہیں۔ |
 | sum, count only | {amount} of it may be less: how much was used since the count is not known. | اس میں سے {amount} کم ہو سکتے ہیں: گنتی کے بعد کتنا لگا، پتا نہیں۔ |
-| more used | More is used: a dish with it has no complete recipe. | اصل میں زیادہ لگتا ہے: اس والے ایک کھانے کی ترکیب پوری نہیں۔ |
+| more used | More is used: a dish with it has no complete recipe. | اصل میں زیادہ لگتا ہے: اس والے ایک کھانے کی ریسیپی پوری نہیں۔ |
 | few days | Fewer than 7 days of sales. The use is not known yet. | 7 دن سے کم کی سیل ہے۔ ابھی پتا نہیں کتنا لگتا ہے۔ |
 | nothing above | Nothing above your limits ({n} items). | آپ کی حد سے زیادہ کچھ نہیں ({n} چیزیں)۔ |
 | no limit | No limit set ({n}) | حد نہیں لکھی ({n}) |
 | button | Set a limit | حد لکھیں |
 | not known | Not known ({n}) | پتا نہیں ({n}) |
 | reasons | Never counted. · Counted more than 14 days ago. · Counted in another unit. · Less than nothing left: please count. | کبھی گنا نہیں۔ · گنتی 14 دن سے پرانی ہے۔ · گنتی کسی اور ناپ میں تھی۔ · حساب سے کم پڑ رہا ہے: گنتی کر لیں۔ |
-| dishes | {n} dishes have no complete recipe. What they use is not in this. · 1 dish has no complete recipe. What it uses is not in this. | {n} کھانوں کی ترکیب پوری نہیں۔ ان میں لگا مال اس میں شامل نہیں۔ · 1 کھانے کی ترکیب پوری نہیں۔ اس میں لگا مال اس میں شامل نہیں۔ |
+| dishes | {n} dishes have no complete recipe. What they use is not in this. · 1 dish has no complete recipe. What it uses is not in this. | {n} کھانوں کی ریسیپی پوری نہیں۔ ان میں لگا مال اس میں شامل نہیں۔ · 1 کھانے کی ریسیپی پوری نہیں۔ اس میں لگا مال اس میں شامل نہیں۔ |
 | S-15 field | Enough for how many days? | کتنے دن کا مال کافی ہے؟ |
-| help | Only for “Money in stock”. It changes no order. It needs a recipe that uses this item; without one write “At most”. | صرف ”اسٹاک میں رکا پیسہ“ کے لیے۔ آرڈر پر کوئی اثر نہیں۔ اس کے لیے ترکیب میں یہ چیز ہونی چاہیے، ورنہ ”زیادہ سے زیادہ“ لکھیں۔ |
+| help | Only for “Money in stock”. It changes no order. It needs a recipe that uses this item; without one write “At most”. | صرف ”اسٹاک میں رکا پیسہ“ کے لیے۔ آرڈر پر کوئی اثر نہیں۔ اس کے لیے ریسیپی میں یہ چیز ہونی چاہیے، ورنہ ”زیادہ سے زیادہ“ لکھیں۔ |
 | help, with "At most" | “At most” counts here, and the order goes by it too. | یہاں ”زیادہ سے زیادہ“ والی حد چلے گی، اور آرڈر بھی اسی سے بنے گا۔ |
 | error | Write 1 to 90. | 1 سے 90 تک لکھیں۔ |
 | S-16 row, title | Order one thing now | ایک چیز ابھی منگوائیں |

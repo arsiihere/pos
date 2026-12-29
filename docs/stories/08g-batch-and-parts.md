@@ -22,4 +22,12 @@ Stories, rules, spec, review and pictures for both. Code only after the restaura
 4. For each part, bones, skin and neck included, the restaurant sets whether it goes into stock, is waste, or goes into another item.
 5. Any part can also be bought separately, and both come together in the stock of one and the same item.
 6. **How much of each part comes out:** no number is set beforehand. The real weights are written each time, and the app shows their average.
-7. **How the cost is split over the parts** (by weight or by market price): **open.** The owner is asked, with a rupee example and the lead's opinion.
+7. **How the cost is split over the parts:** by market price. No split by weight (owner, 2026-12-30).
+
+## C. The owner's answers of 2026-12-30
+
+1. Pictures 91 to 101 are approved (`docs/design/08e/phase-10/`, `phase-11/`).
+2. Goods beyond the recipe in a batch: a line of its own on the owner's phone, apart from the shortage.
+3. Prepared goods thrown away or given to the staff, in rupees on the phone: decided after the trial.
+4. Units in Urdu are کلو، گرام، لیٹر on every page, also where an older picture shows kg, g or L. One word for a recipe everywhere: ریسیپی.
+5. Phases 10 and 11 stay on paper until the trial is over.
