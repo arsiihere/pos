@@ -9,7 +9,8 @@ import type { Key, T } from './text';
 const QUOTE_MS = 500;
 const RETRY_MS = 2000;
 
-export const money = (minor: number, exponent: number): string => (minor / 10 ** exponent).toLocaleString('en-US', { maximumFractionDigits: exponent });
+/** whole, or with every digit of the currency: 1,340 and 800.40, never 800.4 */
+export const money = (minor: number, exponent: number): string => (minor / 10 ** exponent).toLocaleString('en-US', { minimumFractionDigits: minor % 10 ** exponent === 0 ? 0 : exponent, maximumFractionDigits: exponent });
 /** "2", or "1 kg" in its own direction */
 function Amount({ l }: { l: { quantity: number | null; wanted_g: number | null } }) {
   return l.wanted_g === null ? <>{l.quantity}</> : <bdi dir="ltr">{l.wanted_g / 1000} kg</bdi>;

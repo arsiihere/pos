@@ -2,6 +2,7 @@ import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { flush, mount, reply, type Mounted } from '../../../test/dom';
 import { GuestApp } from './GuestApp';
+import { money } from './Order';
 import { store } from './store';
 import { blocks } from './stream';
 
@@ -540,4 +541,9 @@ it('an event cut in two by the network is read once, whole', () => {
   expect(got).toEqual([]);
   feed('\nevent: ping\ndata: {}\n\n');
   expect(got).toEqual([['view', { a: 1 }], ['ping', {}]]);
+});
+
+it('[02q PR-2, M-1; QA P3-4] an amount with paisa has both digits, a whole one has none', () => {
+  expect([80_040, 57_915, 53_460, 134_000, 5].map((m) => money(m, 2))).toEqual(['800.40', '579.15', '534.60', '1,340', '0.05']);
+  expect(money(1_340, 0)).toBe('1,340');
 });
