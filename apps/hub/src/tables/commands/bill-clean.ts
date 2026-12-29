@@ -1,5 +1,5 @@
 import { coversOwnTable, DomainError, type TableState } from '@pos/domain';
-import { tableQrOf, type EventDraft } from '@pos/events';
+import type { EventDraft } from '@pos/events';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { alerts } from '../../alerts/index.js';
@@ -174,8 +174,8 @@ function cleanTable(ctx: CommandCtx, payload: z.infer<typeof CleanTablePayload>)
     alerts.byDedupeKey(ctx.tx.db, 'call_waiter', `call_waiter:${seating.seating_id}`),
   ].filter((id): id is string => id !== null);
   const closed = alerts.closeMany(ctx, open.map((alert_id) => ({ alert_id, reason: 'obsolete' as const })));
-  // 02q B-3a: + the guests' calls; nothing is read where phones cannot order
-  const calls = tableQrOf(branchConfig()).enabled ? closeCleaned(ctx, seating) : [];
+  // 02q B-3a: + the guests' calls; nothing is read where there never were phones (switched off, a call may still be open)
+  const calls = branchConfig()?.table_qr !== undefined ? closeCleaned(ctx, seating) : [];
   return { events: [cleaned, ...closed, ...calls], result: { reason } };
 }
 

@@ -1,3 +1,4 @@
+import { GUEST_ACTOR_ID } from '@pos/domain';
 import type {
   OrderPlacedPayload,
   PosEvent,
@@ -35,6 +36,7 @@ const FOLDED = new Set([
   'InvoiceIssued',
   'BillReopened',
   'BusinessDayClosed',
+  'BillRequested',
 ]);
 const BILL_EVENTS = new Set(['BillOpened', 'InvoiceIssued', 'BillClosedEmpty', 'BillReopened']);
 const DINE_IN = 'dine_in:';
@@ -94,6 +96,11 @@ function foldOne(db: Db, event: PosEvent, changes: VisitChange[]): void {
       const p = event.payload as TableCleanedPayload;
       end(visitOfSeating(db, p.seating_id), 'cleaned');
       db.prepare('DELETE FROM qr_pauses WHERE table_id IN (SELECT value FROM json_each(?))').run(JSON.stringify(p.table_ids));
+      return;
+    }
+    case 'BillRequested': {
+      // B-3a: the staff's own ask has no mode, also when the guests had chosen one before
+      if (event.actor_id !== GUEST_ACTOR_ID) db.prepare(`UPDATE qr_visits SET bill_mode_id = NULL WHERE seating_id = ? AND state = 'SEATED'`).run((event.payload as { seating_id: string }).seating_id);
       return;
     }
     case 'BusinessDayClosed': {

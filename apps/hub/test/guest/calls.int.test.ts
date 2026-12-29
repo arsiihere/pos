@@ -480,6 +480,14 @@ describe('02q §3.6, §6.2 (T-11, T-23): how far the food is', () => {
     await is('in_kitchen');
     step('ItemServed', { order_item_ids: [id], source: 'estimated' });
     await is('in_kitchen');
+    step('ItemDoneUndone', { order_item_id: id });
+    finished(id!);
+    await is('ready');
+    const was = (await view(ali)).rounds[0];
+    expect(was, 'a guess about serving brings no waiting time back').toMatchObject({ promise_ms: null });
+    step('ReadyToServe', { order_id, point_id: 'P1', order_item_ids: [id], table_id: T, alert_id: null });
+    step('ItemDoneUndone', { order_item_id: id });
+    expect((await now(ali))[0][2], 'taken back at the fire: not ready any more').not.toBe('ready');
   });
 
   it('a phone hears each step of the kitchen by itself', async () => {
@@ -520,5 +528,103 @@ describe('02q §3.6, §6.2 (T-11, T-23): how far the food is', () => {
     expect((await view(ali)).rounds[0].promise_ms).toBeNull();
     setConfig(branch({ show_promise: true }));
     expect((await view(ali)).rounds[0].promise_ms).toEqual(hub.deps.db.prepare('SELECT ready_at_ms FROM orders').pluck().get());
+  });
+});
+
+describe('02q, the two reviews of Phase 4', () => {
+  const T5 = VX.tables.T5;
+  const merge = async (into_first: string) => {
+    const t5 = ok(await post(hub, manager, 'open-table', 'OpenTable', { table_id: T5, party_size: 2 })).result!['seating_id'] as string;
+    ok(await post(hub, manager, 'merge-tables', 'MergeTables', { table_id: T, table_seating_id: into_first, into_table_id: T5, into_seating_id: t5 }));
+    await settle();
+    return t5;
+  };
+  const clean = async (seating_id: string, table_id: string = T) => (ok(await post(hub, manager, 'clean-table', 'CleanTable', { table_id, seating_id, unserved_ok: true })), settle());
+  const everything = () => ['shortcut', 'bill', 'dirty'].flatMap((r) => open(r).map((a) => [r, a.values.table_id]));
+
+  it('a party that moves takes its calls along: they ring at the new table, once, and Done is there', async () => {
+    const ali = await ordered();
+    await ring(ali, 'water');
+    await ask(ali, 'visa');
+    ok(await post(hub, manager, 'move-table', 'MoveTable', { seating_id: seatingNow().seating_id, from_table_id: T, to_table_id: T5 }));
+    await settle();
+    expect(everything()).toEqual([['shortcut', T5], ['bill', T5]]);
+    expect(open('shortcut')[0]).toMatchObject({ details: { reason: expect.stringContaining('Water') }, display: { table_code: 'T5' } });
+    expect(open('bill')[0]!.values).toMatchObject({ mode_id: 'visa' });
+    expect((await ring(ali, 'water')).data).toMatchObject({ repeated: true });
+    await done(open('shortcut')[0]!.alert_id);
+    await settle();
+    expect((await view(ali)).calls).toMatchObject([{ shortcut_id: 'water', done: true }]);
+  });
+
+  it('two tables joined: the old phone reads the bill before it is stored, when it is paid, and for two hours more (V-6)', async () => {
+    const ali = await ordered();
+    await merge(seatingNow().seating_id);
+    const at = () => call('GET', '/bill', ali);
+    expect(await call('GET', '/me', ali)).toMatchObject({ data: { ended: true, reason: 'merged', bill_until: expect.any(Number) } });
+    expect((await at()).data.bills).toMatchObject([{ state: 'open', lines: [{ name: 'Naan', units: 2 }] }]);
+    await payAll(seatingNow().seating_id);
+    expect((await at()).data.bills).toMatchObject([{ state: 'paid' }]);
+    await clean(seatingNow().seating_id, T5);
+    hub.clock.advance(2 * 3_600_000 - MIN);
+    expect((await at()).status).toBe(200);
+    hub.clock.advance(2 * MIN);
+    expect((await at()).reason).toBe('ended');
+  });
+
+  it('a joined table that was never paid shows its bill no longer than it stands', async () => {
+    const ali = await ordered();
+    await merge(seatingNow().seating_id);
+    append('order', 'OrderCancelled', orderId(), { order_id: orderId() });
+    await clean(seatingNow().seating_id, T5);
+    expect((await call('GET', '/bill', ali)).reason).toBe('ended');
+  });
+
+  it('Clean ends the calls of the joined table, and one from before anybody was seated; also with phones switched off', async () => {
+    const ali = await enter('Ali');
+    await ring(ali, 'water');
+    expect(open('shortcut')[0]!.values.seating_id).toBeNull();
+    await add(ali);
+    await send(ali);
+    later();
+    await ask(ali, 'visa');
+    await merge(seatingNow().seating_id);
+    expect(everything(), 'their water is still wanted, the bill is another one now').toEqual([['shortcut', T]]);
+    await payAll(seatingNow().seating_id);
+    setConfig(branch({ enabled: false }));
+    await clean(seatingNow().seating_id, T5);
+    expect(everything()).toEqual([]);
+  });
+
+  it('guests who gave way to others are not called for any more', async () => {
+    const ali = await enter('Ali');
+    await ring(ali, 'water');
+    ok(await post(hub, manager, 'open-table', 'OpenTable', { table_id: T, party_size: 2 }));
+    await settle();
+    expect(everything()).toEqual([]);
+  });
+
+  it('three groups at a dirty table: "clean it" once', async () => {
+    await ordered();
+    await payAll(seatingNow().seating_id);
+    for (const name of ['Sara', 'Omar', 'Zoya']) {
+      const r = await call('POST', '/join', undefined, { code: CODE, name });
+      if (r.data.ask !== undefined) await call('POST', '/join', undefined, { code: CODE, name, together: false, asked: r.data.ask.visit_id });
+    }
+    expect(everything()).toEqual([['dirty', T]]);
+  });
+
+  it('the staff’s own ask has no payment mode, whatever the guests chose before (B-3a)', async () => {
+    const ali = await ordered();
+    await ask(ali, 'visa');
+    append('table', 'BillRequested', T, { seating_id: seatingNow().seating_id, table_id: T, by_staff_id: STAFF.manager });
+    expect((await view(ali)).bill_asked).toMatchObject({ mode_id: null });
+  });
+
+  it('nobody "chooses" once phone ordering is off', async () => {
+    await enter('Ali');
+    expect(service.floor()).toHaveLength(1);
+    setConfig(branch({ enabled: false }));
+    expect(service.floor()).toEqual([]);
   });
 });

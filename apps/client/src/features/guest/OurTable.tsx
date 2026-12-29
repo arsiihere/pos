@@ -211,10 +211,13 @@ function BillPage({ t, bill, prices, chosen }: { t: T; bill: Bill; prices: Bills
 export function OldBills({ t, current }: { t: T; current: string | null }) {
   const [old, setOld] = useState(store.oldBills);
   const [open, setOpen] = useState<OldBill | null>(null);
-  useEffect(() => setOld(store.oldBills()), [current]);
+  useEffect(() => {
+    const read = () => setOld(store.oldBills());
+    read(); // one may have been kept before this effect
+    return store.watchBills(read);
+  }, []);
   const gone = useCallback(() => {
     if (open !== null) store.dropBill(open.token);
-    setOld(store.oldBills());
     setOpen(null);
   }, [open]);
   const others = old.filter((b) => b.token !== current);

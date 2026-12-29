@@ -37,9 +37,43 @@ const obsolete = (ctx: CommandCtx, open: ReturnType<typeof openCalls>): EventDra
 /** The open "did not go" cards of a visit: an order that went, or a newer card, takes their place. */
 export const closeNotSent = (ctx: CommandCtx, visit_id: string): EventDraft[] => obsolete(ctx, openCalls(ctx, (v) => v['visit_id'] === visit_id && v['reason'] === 'not_sent'));
 
-/** B-3a: Clean ends every call of the party that sat there, and "clean it, guests are sitting". */
-export const closeCleaned = (ctx: CommandCtx, seating: { seating_id: string; table_ids: readonly string[] }): EventDraft[] =>
-  obsolete(ctx, openCalls(ctx, (v) => v['seating_id'] === seating.seating_id || (v['reason'] === 'dirty' && seating.table_ids.includes(v['table_id'] as string))));
+/**
+ * B-3a: Clean ends every call of whoever sat there, also one from before they were seated or from a table that was joined
+ * since, and "clean it, guests are sitting". Guests who choose at this table now keep theirs.
+ */
+export function closeCleaned(ctx: CommandCtx, seating: { seating_id: string; table_ids: readonly string[] }): EventDraft[] {
+  const open = openCalls(ctx, (v) => v['seating_id'] === seating.seating_id || seating.table_ids.includes(v['table_id'] as string));
+  if (open.length === 0) return [];
+  const choosing = new Set(ctx.tx.db.prepare(`SELECT visit_id FROM qr_visits WHERE state = 'CHOOSING' AND table_id IN (SELECT value FROM json_each(?))`).pluck().all(JSON.stringify(seating.table_ids)));
+  return obsolete(ctx, open.filter(({ values: v }) => v['reason'] === 'dirty' || !choosing.has(v['visit_id'])));
+}
+
+/**
+ * B-3b: a visit is over. What its guests asked for is over too, but: an order that did not go still needs somebody, the
+ * table is still dirty, and guests whose table was joined still want their water.
+ */
+export const closeOver = (ctx: CommandCtx, over: ReadonlyMap<string, string>): EventDraft[] =>
+  obsolete(ctx, openCalls(ctx, (v) => (v['reason'] === 'bill' || v['reason'] === 'shortcut') && over.has(v['visit_id'] as string) && (v['reason'] === 'bill' || over.get(v['visit_id'] as string) !== 'merged')));
+
+/** B-3b: the party sits at another table now; its open calls ring there. Appends by itself, as `ring`. */
+export function moveCalls(ctx: CommandCtx, config: BranchConfig, moved: { seating_id: string; to_table_id: string }): void {
+  const open = openCalls(ctx, (v) => v['seating_id'] === moved.seating_id && v['reason'] !== 'dirty');
+  ctx.tx.append(obsolete(ctx, open));
+  for (const a of open) {
+    const v = a.values as { visit_id: string; reason: Reason; shortcut_id?: string; mode_id?: string };
+    ctx.tx.append(
+      raiseCall(ctx, config, {
+        visit_id: v.visit_id,
+        table_id: moved.to_table_id,
+        reason: v.reason,
+        key: a.dedupe_key!.split(':').slice(3).join(':'),
+        ...(v.shortcut_id === undefined ? {} : { shortcut_id: v.shortcut_id }),
+        ...(v.mode_id === undefined ? {} : { mode_id: v.mode_id }),
+        ...(a.details == null ? {} : { details: a.details }),
+      }),
+    );
+  }
+}
 
 function raiseCall(
   ctx: CommandCtx,
@@ -78,8 +112,9 @@ export function notSentDrafts(ctx: CommandCtx, config: BranchConfig, o: { visit_
   return [...closeNotSent(ctx, visit_id), ...raised];
 }
 
-/** B-4 */
-export const dirtyDrafts = (ctx: CommandCtx, config: BranchConfig, o: { visit_id: string; table_id: string }): EventDraft[] => raiseCall(ctx, config, { ...o, reason: 'dirty', key: '' });
+/** B-4: once per table, whoever scans next */
+export const dirtyDrafts = (ctx: CommandCtx, config: BranchConfig, o: { visit_id: string; table_id: string }): EventDraft[] =>
+  openCalls(ctx, (v) => v['reason'] === 'dirty' && v['table_id'] === o.table_id).length > 0 ? [] : raiseCall(ctx, config, { ...o, reason: 'dirty', key: '' });
 
 /** B-1, R8-3: a tap sooner than this after the first one is the same call */
 const SAME_CALL_MS = 5 * 60_000;

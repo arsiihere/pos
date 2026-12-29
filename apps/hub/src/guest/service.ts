@@ -10,7 +10,7 @@ import type { HubDeps } from '../server.js';
 import { branchConfig, currentConfigEntry } from '../sync/branch-config-holder.js';
 import { billRequestedDraft } from '../tables/commands/bill-clean.js';
 import { seatingOf } from '../tables/reads.js';
-import { dirtyDrafts, notSentDrafts, ring } from './alerts.js';
+import { closeOver, dirtyDrafts, moveCalls, notSentDrafts, ring } from './alerts.js';
 import { guestCallKind } from './kinds.js';
 import { guestBills, type GuestBill } from './bill.js';
 import { GuestCarts, type CartOp } from './cart.js';
@@ -22,7 +22,7 @@ import { quoteCart, type Quote } from './quote.js';
 import { roundsOf, type GuestRoundView } from './rounds.js';
 import { agreedOf, guestCtx, REFUSED_BY_STATE, sentBefore, submitGuestRound, type SubmitDeps } from './submit.js';
 import { reconcileVisits, type VisitChange, type VisitFolds } from './visit-folds.js';
-import { endVisit, membersOf, memberOfToken, partyBills, renameMember, scan, setPartySize, shownOf, visitById, type EndReason, type MemberRow, type ScanInput, type Shown, type VisitRow } from './visits.js';
+import { endVisit, membersOf, memberOfToken, partyBills, partyNoOf, partyNow, renameMember, scan, setPartySize, shownOf, visitById, type EndReason, type MemberRow, type ScanInput, type Shown, type VisitRow } from './visits.js';
 
 // 02q §3.2, §6.1, §6.2: everything behind the guest door that is not HTTP. One instance per hub. The visits are in SQLite,
 // the carts and who has the page open in memory; a view is built once per change for all phones of a visit (§7.2).
@@ -255,10 +255,31 @@ export class GuestService {
     return { config: this.config(), state: this.state, table_id: visit.table_id };
   }
 
-  endedOf(visit: VisitRow): Ended {
-    const bills = visit.seating_id === null || visit.party_no === null ? null : partyBills(this.deps.db, visit.seating_id, visit.party_no);
+  /** V-6, V-8b: the seating whose orders are this party's and have no bill of their own yet; also after a join of tables. */
+  private unbilledOf(visit: VisitRow): string | null {
+    if (visit.seating_id === null || visit.party_no === null || (visit.state === 'ENDED' && visit.end_reason !== 'merged')) return null;
+    const { db } = this.deps;
+    const at = partyNow(db, visit.seating_id, visit.party_no);
+    // the open bill of the seating is this party's only while the table says so (K-7)
+    const state = db.prepare('SELECT state FROM seatings WHERE seating_id = ?').pluck().get(at.seating_id) as string | undefined;
+    if (state === undefined || ['SEATED', 'NEEDS_CLEANING', 'CLOSED'].includes(state) || partyNoOf(db, at.seating_id) !== at.party_no) return null;
+    return partyBills(db, at.seating_id, at.party_no).bills === 0 ? at.seating_id : null;
+  }
+
+  private billUntil(visit: VisitRow): number | null {
+    if (visit.seating_id === null || visit.party_no === null) return null;
+    const own = partyBills(this.deps.db, visit.seating_id, visit.party_no);
+    const at = visit.end_reason === 'merged' ? partyNow(this.deps.db, visit.seating_id, visit.party_no) : null;
+    const now = at === null ? null : partyBills(this.deps.db, at.seating_id, at.party_no);
+    // V-6: the joined table still eats; asked again at every read
+    if ((now?.open ?? 0) > 0 || (now !== null && this.unbilledOf(visit) !== null)) return this.now + BILL_READABLE_MS;
     // K-8: a bill closed as empty was never paid: there is nothing to read
-    return { ended: true, reason: visit.end_reason, bill_until: bills === null || bills.paid === 0 || bills.last_closed_at === null ? null : bills.last_closed_at + BILL_READABLE_MS, notice: this.sends.notice(visit.visit_id) };
+    const closed = [own, now].flatMap((b) => (b === null || b.paid === 0 || b.last_closed_at === null ? [] : [b.last_closed_at]));
+    return closed.length === 0 ? null : Math.max(...closed) + BILL_READABLE_MS;
+  }
+
+  endedOf(visit: VisitRow): Ended {
+    return { ended: true, reason: visit.end_reason, bill_until: this.billUntil(visit), notice: this.sends.notice(visit.visit_id) };
   }
 
   // ---------------------------------------------------------------------------------------------- commands
@@ -430,8 +451,7 @@ export class GuestService {
     const { db } = this.deps;
     const config = this.config();
     const shown = shownOf(db, visit);
-    // the open bill of the seating is this party's only while the table says so (K-7)
-    const projected = (shown === 'open' || shown === 'paused') && seatingOf(db, visit.table_id)?.state !== 'SEATED';
+    const projected = shown === 'open' || shown === 'paused' || shown === 'ended' ? this.unbilledOf(visit) : null;
     const bills = guestBills({ db, config, directory: this.directory(), openDay: this.state.business_day?.business_date ?? null, now: this.now }, visit, { projected });
     const { currency, exponent } = this.menu().menu.prices;
     return { bills, prices: { currency, exponent } };
@@ -635,6 +655,7 @@ export class GuestService {
 
   /** C-6, S-1a: the free tables where phones choose, and every table whose order waits for its five seconds */
   floor(): GuestsNow {
+    if (!this.settings().enabled) return [];
     const rows = this.deps.db
       .prepare(
         `SELECT v.visit_id, v.table_id, v.seating_id, (SELECT COUNT(*) FROM qr_members m WHERE m.visit_id = v.visit_id AND m.left_at IS NULL AND m.removed_at IS NULL) AS phones
@@ -703,16 +724,18 @@ export class GuestService {
 
   /** The staff ended visits, or the timeout did: their phones read why, and the stream closes. */
   private visitsEnded(changes: readonly VisitChange[]): void {
+    this.callsOver(changes);
     for (const { visit_id } of changes) {
       const visit = visitById(this.deps.db, visit_id);
       if (visit === undefined) continue;
       this.over.add(visit_id);
       this.done.delete(visit_id);
       this.toldDirty.delete(visit_id);
-      const paid = this.endedOf(visit).bill_until !== null;
+      // a joined table's bill is readable but not paid: the cart goes with the guests (V-1b)
+      const paid = visit.seating_id !== null && visit.party_no !== null && partyBills(this.deps.db, visit.seating_id, visit.party_no).paid > 0;
       this.sends.visitEnded(visit_id, paid, visit.end_reason === 'day_closed');
       const ended = this.endedOf(visit);
-      if (ended.bill_until !== null) this.carts.drop(visit_id); // V-10a: paid → dropped; unpaid → kept for V-1b
+      if (paid) this.carts.drop(visit_id); // V-10a: paid → dropped; unpaid → kept for V-1b
       const live = this.live.get(visit_id);
       if (live === undefined) continue;
       if (live.timer !== null) clearTimeout(live.timer);
@@ -725,6 +748,30 @@ export class GuestService {
     }
   }
 
+  /** B-3b. What guests asked for never stands in the way of what the staff did: a failure is logged. */
+  private callsOver(changes: readonly VisitChange[]): void {
+    if (changes.length === 0) return;
+    try {
+      this.asGuest((ctx) => ctx.tx.append(closeOver(ctx, new Map(changes.map((c) => [c.visit_id, c.reason])))));
+    } catch (err) {
+      this.log.error({ err }, 'guest door: closing the calls failed');
+    }
+  }
+
+  private callsMoved(appended: readonly PosEvent[]): void {
+    for (const e of appended) {
+      if (e.event_type !== 'TableMoved') continue;
+      const moved = e.payload as { seating_id: string; to_table_id: string };
+      setImmediate(() => {
+        try {
+          this.asGuest((ctx) => moveCalls(ctx, this.config(), moved));
+        } catch (err) {
+          this.log.error({ err }, 'guest door: moving the calls failed');
+        }
+      });
+    }
+  }
+
   // ---------------------------------------------------------------------------------------------- what the staff do
 
   /** Only notes; a throw here would skip the later hooks and the publish of a saved command (V-9a). */
@@ -732,6 +779,7 @@ export class GuestService {
     if (appended.length === 0) return;
     this.stale = true;
     this.roundsNow.clear();
+    this.callsMoved(appended);
     if (this.live.size === 0) return;
     setImmediate(() => {
       try {

@@ -5,7 +5,7 @@ import type { StaffDirectory } from '../auth/staff-directory.js';
 import type { BillRef } from '../billing/commands/ensure-bill.js';
 import { hubBilling } from '../billing/defaults.js';
 import { billView, type BillView } from '../billing/queries/bill.js';
-import { billIdsOfParty, partyBills, type VisitRow } from './visits.js';
+import { billIdsOfParty, type VisitRow } from './visits.js';
 
 // 02q §3.7 M-4: the bill on the guest's phone. The figures are 05's own (`billView`, the summary the desk shows); this file
 // only says which bills are the party's (V-8b) and which of their fields may leave the hub (R13-2).
@@ -80,10 +80,10 @@ export function guestBillOf(v: BillView, modes: ReadonlyArray<{ mode_id: string;
 }
 
 /** V-8b, oldest first: the party's bills, and what it has ordered while no bill is opened yet. */
-export function guestBills(c: { db: Database.Database; config: BranchConfig; directory: StaffDirectory; openDay: string | null; now: number }, visit: VisitRow, o: { projected: boolean }): GuestBill[] {
+export function guestBills(c: { db: Database.Database; config: BranchConfig; directory: StaffDirectory; openDay: string | null; now: number }, visit: VisitRow, o: { /** the seating whose orders have no bill yet and are this party's */ projected: string | null }): GuestBill[] {
   if (visit.seating_id === null || visit.party_no === null) return [];
   const refs: BillRef[] = billIdsOfParty(c.db, visit.seating_id, visit.party_no).map((bill_id) => ({ bill_id }));
-  if (o.projected && partyBills(c.db, visit.seating_id, visit.party_no).bills === 0) refs.push({ seating_id: visit.seating_id });
+  if (o.projected !== null) refs.push({ seating_id: o.projected });
   const modes = hubBilling(c.config).settings.payment_modes.filter((m) => m.is_active);
   return refs.map((ref) => guestBillOf(billView({ ...c, staffId: null, permissions: [], guest: true }, ref), modes)).filter((b) => b.lines.length > 0);
 }

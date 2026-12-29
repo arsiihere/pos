@@ -50,7 +50,7 @@ function stepsOf(db: Database.Database, order_ids: string): Map<string, Steps> {
     const pass = `${e.order_id} ${p.point_id}`;
     if (e.event_type === 'ItemStarted') set(p.order_item_id, { started: p.source });
     else if (e.event_type === 'ItemDone') set(p.order_item_id, { done: p.source });
-    else if (e.event_type === 'ItemDoneUndone') set(p.order_item_id, { done: null });
+    else if (e.event_type === 'ItemDoneUndone') set(p.order_item_id, { done: null, at_pass: false }); // back on the fire
     else if (e.event_type === 'ReadyToServe') {
       atPass.set(pass, [...(atPass.get(pass) ?? []), ...p.order_item_ids]);
       for (const id of p.order_item_ids) set(id, { at_pass: true });
@@ -65,6 +65,8 @@ function stepsOf(db: Database.Database, order_ids: string): Map<string, Steps> {
 /** How far a deal is: as far as its slowest part. What comes from the counter does not hold it back. */
 const FAR: GuestLineStatus[] = ['held', 'queued', 'in_kitchen', 'cooking', 'ready', 'served', 'counter', 'removed'];
 const slowest = (all: GuestLineStatus[]): GuestLineStatus => FAR[Math.min(...all.map((s) => FAR.indexOf(s)))]!;
+
+const WAITING: ReadonlySet<GuestLineStatus> = new Set<GuestLineStatus>(['queued', 'in_kitchen', 'cooking']);
 
 export function roundsOf(c: { db: Database.Database; config: BranchConfig; state: EngineState; now: number }, visit: Pick<VisitRow, 'seating_id' | 'party_no'>): GuestRoundView[] {
   if (visit.seating_id === null) return [];
@@ -93,9 +95,10 @@ export function roundsOf(c: { db: Database.Database; config: BranchConfig; state
       });
     };
     // the parts of a split line are one line again, where they are equally far
+    let waits = false;
     const lines = new Map<string, GuestRoundView['lines'][number]>();
     for (const l of all) {
-      if (l.line_kind === 'deal_part' || l.return_of !== null) continue;
+      if (l.line_kind === 'deal_part') continue; // a dish made again is a line of its own
       const gone = o.cancelled === 1 ? l.units : l.removed_units + l.voided_units;
       const add = (quantity: number, status: GuestLineStatus) => {
         if (quantity <= 0) return;
@@ -103,19 +106,18 @@ export function roundsOf(c: { db: Database.Database; config: BranchConfig; state
         const line = lines.get(key) ?? { name: l.name, quantity: 0, wanted_g: l.wanted_g ?? null, status };
         line.quantity += quantity;
         lines.set(key, line);
+        if (WAITING.has(status) && l.served_source === null) waits = true;
       };
       if (o.cancelled === 0) add(l.live_units, statusOf(l));
       add(gone, 'removed');
     }
-    const shown = [...lines.values()];
-    const waits = shown.some((l) => ['queued', 'in_kitchen', 'cooking'].includes(l.status));
     return {
       order_id: o.order_id,
       source: o.placed_by === GUEST_ACTOR_ID ? 'qr' : 'staff',
       member_id: o.guest_member_id,
       placed_at: o.placed_at,
       promise_ms: waits ? roundPromise(c.state, { order_id: o.order_id, held: o.held === 1, ready_at_ms: o.ready_at_ms }, c.now) : null,
-      lines: shown,
+      lines: [...lines.values()],
     };
   });
 }

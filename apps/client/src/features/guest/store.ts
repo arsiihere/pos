@@ -26,6 +26,11 @@ export interface OldBill {
   table: string;
 }
 const MAX_OLD = 5;
+let onBills: () => void = () => undefined;
+const writeBills = (bills: OldBill[]) => {
+  write('qr:bills', JSON.stringify(bills));
+  onBills();
+};
 export const store = {
   oldBills: (): OldBill[] => {
     try {
@@ -35,9 +40,14 @@ export const store = {
       return [];
     }
   },
-  keepBill: (b: OldBill) => write('qr:bills', JSON.stringify([b, ...store.oldBills().filter((x) => x.token !== b.token)].slice(0, MAX_OLD))),
+  keepBill: (b: OldBill) => writeBills([b, ...store.oldBills().filter((x) => x.token !== b.token)].slice(0, MAX_OLD)),
+  /** the page shows them on every screen, whenever one is kept */
+  watchBills: (on: () => void) => {
+    onBills = on;
+    return () => void (onBills = () => undefined);
+  },
   /** the hub no longer shows it */
-  dropBill: (token: string) => write('qr:bills', JSON.stringify(store.oldBills().filter((x) => x.token !== token))),
+  dropBill: (token: string) => writeBills(store.oldBills().filter((x) => x.token !== token)),
   /** the table of the last visit, for "Your bill from T7" */
   table: () => read('qr:table') ?? '',
   setTable: (name: string) => {

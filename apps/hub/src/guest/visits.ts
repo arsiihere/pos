@@ -107,6 +107,17 @@ export const billIdsOfParty = (db: Db, seating_id: string, party_no: number): st
     .pluck()
     .all({ seating_id, party_no }) as string[];
 
+/** V-6: the party it is now, after every join of tables; itself when there was none. */
+export function partyNow(db: Db, seating_id: string, party_no: number): { seating_id: string; party_no: number } {
+  const next = db.prepare('SELECT into_seating_id AS seating_id, into_party_no AS party_no FROM qr_party_joins WHERE seating_id = ? AND party_no = ?');
+  let at = { seating_id, party_no };
+  for (;;) {
+    const into = next.get(at.seating_id, at.party_no) as typeof at | undefined;
+    if (into === undefined) return at;
+    at = into;
+  }
+}
+
 /** V-8b: what is known of a party's own bills. `paid` = closed as paid at least once (never only "closed empty", K-8). */
 export const partyBills = (db: Db, seating_id: string, party_no: number): PartyBills =>
   db

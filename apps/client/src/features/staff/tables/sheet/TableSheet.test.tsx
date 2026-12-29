@@ -211,7 +211,7 @@ describe('[02a §8 Table sheet] table sheet', () => {
 
   it('02q B-1: what the guests asked for stands in the sheet with Done, at a taken and at a free table; another table’s does not', async () => {
     const call = (id: string, code: string, reason: string) => ({ alert_id: id, kind: 'guest_call', state: 'open', raised_at: 0, lock: { kind_label_key: 'alert.guest_call.lock_shortcut', table_code: code }, card: { kind_label_key: 'alert.guest_call.card', table_code: code, details: { reason } } }) as never;
-    const rows = [call('A1', 'F4', 'Water'), call('A2', 'F9', 'Bread')];
+    const rows = [call('A1', 'F4', 'Water'), call('A2', 'F9', 'Bread'), { ...(call('A3', 'F4', 'Card') as object), lock: { kind_label_key: 'alert.guest_call.lock_bill', table_code: 'F4' } } as never];
     const at = async (o: Parameters<typeof fakeShell>[0], seating_id: string | null) => {
       const { shell, calls } = fakeShell({ ...o, answers: { closeGuestCall: [{ ok: true, data: { done: true } }] } });
       m = mount();
@@ -219,6 +219,8 @@ describe('[02a §8 Table sheet] table sheet', () => {
       await flush();
       expect(m.container.querySelector('[data-guest-calls]')?.textContent).toContain('Water');
       expect(m.text()).not.toContain('Bread');
+      expect(m.container.querySelector('[data-guest-calls]')?.textContent).toContain('Guest wants the bill · Card');
+      expect(m.container.querySelector('[data-done="A3"]')).not.toBeNull();
       m.click(m.container.querySelector('[data-done="A1"]'));
       await flush();
       expect(calls.find((c) => c.name === 'closeGuestCall')?.payload).toEqual({ alert_id: 'A1' });

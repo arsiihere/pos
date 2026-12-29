@@ -36,7 +36,7 @@ describe('guestLineStatus [02q §3.6, T-11]', () => {
     ['done inferred after a real start', { started: 'tap', done: 'inferred' }, 'in_kitchen'],
     ['served by a tap', { started: 'tap', done: 'tap', served: 'tap' }, 'served'],
     ['served estimated', { started: 'inferred', done: 'inferred', served: 'estimated' }, 'in_kitchen'],
-    ['served estimated after a real done', { done: 'tap', served: 'estimated' }, 'in_kitchen'],
+    ['served estimated after a real done', { done: 'tap', served: 'estimated' }, 'ready'],
     ['served from a zone', { served: 'zone' }, 'counter'],
     ['counter station, not served', { is_counter: true, started: 'inferred' }, 'counter'],
     ['counter station, served by a tap', { is_counter: true, served: 'tap' }, 'served'],

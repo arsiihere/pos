@@ -192,7 +192,7 @@ export function callsOf(rows: readonly MapAlertRow[], tiles: readonly MapTile[])
 export interface GuestItem {
   alert_id: string;
   table_id: string;
-  kind: 'qr' | 'qr_not_sent' | 'guest' | 'guest_dirty';
+  kind: 'qr' | 'qr_not_sent' | 'guest' | 'guest_dirty' | 'guest_bill';
   raised_at: number;
   items: number | null;
   /** a call: the owner's word for it ("Water") */
@@ -200,17 +200,18 @@ export interface GuestItem {
   /** what did not go (QA P3-6) */
   dishes: ReadonlyArray<{ name: string; quantity: number }>;
 }
-/** by the lock key the hub chose (§6.5); "Guest wants the bill" has its row already: Bill asked */
+/** by the lock key the hub chose (§6.5) */
 const guestKind = (row: MapAlertRow): GuestItem['kind'] | undefined => {
   if (row.kind === 'guest_order') return 'qr';
-  if (row.kind !== 'guest_call' || row.lock.kind_label_key === 'alert.guest_call.lock_bill') return undefined;
+  if (row.kind !== 'guest_call') return undefined;
+  if (row.lock.kind_label_key === 'alert.guest_call.lock_bill') return 'guest_bill';
   return row.lock.kind_label_key === 'alert.guest_call.lock_shortcut' ? 'guest' : row.lock.kind_label_key === 'alert.guest_call.lock_dirty' ? 'guest_dirty' : 'qr_not_sent';
 };
 export function guestItemsOf(rows: readonly MapAlertRow[], tiles: readonly MapTile[]): GuestItem[] {
   return rows.flatMap((row) => {
     const kind = guestKind(row);
     const tile = kind === undefined || row.state !== 'open' ? null : byTableCode(row.lock.table_code, tiles);
-    return kind === undefined || tile === null ? [] : [{ alert_id: row.alert_id, table_id: tile.table_id, kind, raised_at: row.raised_at, items: row.card?.details?.quantity ?? null, word: kind === 'guest' ? (row.card?.details?.reason ?? null) : null, dishes: row.card?.details?.lines ?? [] }];
+    return kind === undefined || tile === null ? [] : [{ alert_id: row.alert_id, table_id: tile.table_id, kind, raised_at: row.raised_at, items: row.card?.details?.quantity ?? null, word: kind === 'guest' || kind === 'guest_bill' ? (row.card?.details?.reason ?? null) : null, dishes: row.card?.details?.lines ?? [] }];
   });
 }
 
@@ -364,6 +365,7 @@ export function needsYou(o: {
     for (const t of o.tiles) if (!t.archived && isNobodys(t) && t.state !== 'NEEDS_CLEANING') add(t, 'nobody', { minutes: t.opened_at === null ? null : minutesSince(t.opened_at, o.nowMs) });
     for (const g of o.guests ?? []) {
       const t = o.tiles.find((x) => x.table_id === g.table_id);
+      if (g.kind === 'guest_bill') continue; // its row is "Bill asked"
       if (t === undefined || t.archived || (g.kind === 'qr' && isNobodys(t))) continue; // that table has its own row
       // two different calls of one table are two rows, each with its own Done
       if (g.kind === 'guest') {

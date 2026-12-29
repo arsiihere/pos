@@ -36,9 +36,9 @@ export function guestLineStatus(l: GuestLineFacts): GuestLineStatus {
   if (l.held) return 'held';
   if (l.served === 'tap') return 'served';
   if (l.served === 'zone' || (l.is_counter && l.served === null)) return 'counter';
-  if (l.served === 'estimated') return 'in_kitchen';
+  // what a person has seen ready does not go back because the system guesses that it was served
   if (l.at_pass || l.done === 'tap') return 'ready';
-  if (l.done === 'inferred' || l.printer_only) return 'in_kitchen';
+  if (l.served === 'estimated' || l.done === 'inferred' || l.printer_only) return 'in_kitchen';
   if (l.started === 'tap') return 'cooking';
   return 'queued';
 }

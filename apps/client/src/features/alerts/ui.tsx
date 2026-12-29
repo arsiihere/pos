@@ -397,7 +397,9 @@ export function detailLine(card: AlertCard | undefined, withAmount: boolean): Re
   // 02q §6.5 (QA P3-8): a guests' order says how many items; its reason is an allergy, so it is on the banner too
   const guests = card?.kind_label_key === 'alert.guest_order.card';
   if (guests && d.quantity !== undefined) parts.push(<span key="q">{fill(t('dn.t.items'), { n: String(d.quantity) })}</span>);
-  const reason = withAmount && !guests ? null : reasonText(d.reason, card);
+  // 02q B-1: "Water", "Card": what they want is the point of the card
+  const wants = card?.kind_label_key === 'alert.guest_call.card';
+  const reason = withAmount && !guests && !wants ? null : reasonText(d.reason, card);
   if (reason !== null) parts.push(<bdi key="r">“{reason}”</bdi>);
   if (parts.length === 0) return null;
   return parts.flatMap((p, i) => (i === 0 ? [p] : [' · ', p]));

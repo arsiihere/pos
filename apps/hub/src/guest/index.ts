@@ -32,7 +32,7 @@ export function registerGuest(app: FastifyInstance, deps: HubDeps): void {
     const staff = ws.connectedSessions().filter((c) => c.kind === 'staff').map((c) => c.sessionId);
     if (staff.length > 0) ws.sendToSessions(staff, { type: 'guests', tables });
   });
-  const leaveCatchUp = registerCatchUp({ part: 'guests', appliesTo: (socket) => socket.kind === 'staff', build: () => service.floor() });
+  const leaveCatchUp = registerCatchUp({ part: 'guests', appliesTo: (socket) => socket.kind === 'staff', build: () => (guests.get(app)?.door ? service.floor() : []) /* no door: nobody chooses, and nothing ends old visits */ });
   const guest: { service: GuestService; door: FastifyInstance | null } = { service, door: null };
   guests.set(app, guest);
   app.addHook('onClose', async () => {

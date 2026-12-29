@@ -703,6 +703,27 @@ describe('02q §3.7 M-4, §3.11: our table', () => {
     expect(store.oldBills()).toEqual([]);
   });
 
+  it('the paid bill is offered also after a reload of a visit that ended meanwhile, and after a scan elsewhere with a slow answer', async () => {
+    store.setToken('OLD');
+    store.setTable('7');
+    answers['GET /me'] = () => reply(200, { data: { ended: true, reason: 'cleaned', bill_until: 9_999_999_999_999, notice: null } });
+    await open('/q');
+    expect(dom.text()).toMatch(/Your bill from Table .?7/);
+    dom.unmount();
+    dom = mount();
+    store.dropBill('OLD');
+    store.setToken('OLD');
+    answers['GET /me'] = async () => {
+      await new Promise((r) => setTimeout(r, 40));
+      return reply(200, { data: { view: view({ shown: 'paid' }) } });
+    };
+    await open('/q/AAAAAAAAAAA1');
+    act(() => dom.container.querySelector('form')?.requestSubmit());
+    await act(async () => { await new Promise((r) => setTimeout(r, 90)); });
+    await flush(8);
+    expect(dom.text()).toMatch(/Your bill from Table .?7/);
+  });
+
   it('the day is closed: not "scan again to order"', async () => {
     await seated();
     await lines[0]!.say('ended', { ended: true, reason: 'day_closed', bill_until: null, notice: null });
