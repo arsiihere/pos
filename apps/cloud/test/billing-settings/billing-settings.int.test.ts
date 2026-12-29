@@ -478,6 +478,17 @@ describe('[05 row A-1 (5)] snapshot billing key (buildBillingSnapshot)', () => {
     expect(s.rate_overrides).toEqual([override]);
   });
 
+  it('[15 v0.3 O-30, M-1] the tick "Goods" of a petty cash category is saved and reaches the hub; absent stays absent', async () => {
+    const t = await tenant('PKR', `pg${run.slice(0, 2)}`);
+    const b = await current(t);
+    const petty_categories = b.petty_categories.map((c, i) => (i === 0 ? { ...c, for_goods: true } : c));
+    expect((await put(t, bodyOf(b, { petty_categories }))).statusCode).toBe(200);
+    expect((await current(t)).petty_categories).toEqual(petty_categories);
+    const s = (await buildBillingSnapshot(pool, { tenantId: t.tenantId, branchId: t.branchId, taxClasses: classes }))!;
+    expect((s as unknown as typeof b).petty_categories).toEqual(petty_categories);
+    expect(petty_categories[1]).not.toHaveProperty('for_goods');
+  });
+
   it('[05 #14 row A-1 (5)] a later-dated override replaces the catalog only from its date: before it the catalog rate', async () => {
     const t = await tenant('PKR', `od${run.slice(0, 2)}`);
     const id = `tod${run}`;

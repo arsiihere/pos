@@ -318,6 +318,9 @@ export const ErrorCatalogue = {
   PURCHASE_ORDER_NOT_FOUND: { status: 404 },
   PURCHASE_ORDER_CHANGED: { status: 409 },
   PURCHASE_ORDER_OPEN: { status: 409 },
+  // ⚠️ 8B: petty cash joined to deliveries
+  PETTY_CASH_CHANGED: { status: 409 },
+  PETTY_JOIN_TOO_MUCH: { status: 409 },
 } as const;
 
 export type ErrorCode = keyof typeof ErrorCatalogue;

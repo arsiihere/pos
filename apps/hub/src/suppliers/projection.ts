@@ -9,6 +9,8 @@ import type {
   DeliverySupplierChangedPayload,
   GoodsReceivedPayload,
   InventoryEntryReversedPayload,
+  PettyCashJoinedPayload,
+  PettyCashUnjoinedPayload,
   PosEvent,
   ReceiptPricedPayload,
   SupplierAddedPayload,
@@ -36,13 +38,15 @@ export const SUPPLIERS_EVENT_TYPES = [
   'SupplierBillMarked',
   'SupplierBalanceAgreed',
   'DeliverySupplierChanged',
+  'PettyCashJoined', // 15 v0.3 O-31
+  'PettyCashUnjoined',
   'GoodsReceived',
   'ReceiptPriced',
   'InventoryEntryReversed',
   'BusinessDayOpened',
   'BusinessDayClosed',
 ] as const;
-export const SUPPLIERS_TABLES = ['supplier_lines', 'supplier_bills', 'suppliers_added', 'supplier_day'] as const;
+export const SUPPLIERS_TABLES = ['supplier_lines', 'supplier_bills', 'suppliers_added', 'supplier_day', 'petty_joins', 'petty_join_parts'] as const;
 
 interface BillRow {
   bill_id: string;
@@ -60,6 +64,8 @@ interface BillRow {
   first_amount_minor: number | null;
   reduced_minor: number;
   sent_back_minor: number;
+  /** 15 O-32: joined to petty cash */
+  petty_minor: number;
   moved: number;
   gone: number;
 }
@@ -84,7 +90,7 @@ interface LineRow {
   amount_minor?: number;
 }
 
-const BILL_COLUMNS = ['bill_id', 'supplier_id', 'kind', 'entry_id', 'receipt_event_id', 'date', 'seq', 'settle', 'to_pay', 'amounts_json', 'bill_total_minor', 'amount_minor', 'first_amount_minor', 'reduced_minor', 'sent_back_minor', 'moved', 'gone'] as const;
+const BILL_COLUMNS = ['bill_id', 'supplier_id', 'kind', 'entry_id', 'receipt_event_id', 'date', 'seq', 'settle', 'to_pay', 'amounts_json', 'bill_total_minor', 'amount_minor', 'first_amount_minor', 'reduced_minor', 'sent_back_minor', 'petty_minor', 'moved', 'gone'] as const;
 const PUT_BILL = `INSERT OR REPLACE INTO supplier_bills (${BILL_COLUMNS.join(', ')}) VALUES (${BILL_COLUMNS.map((c) => `@${c}`).join(', ')})`;
 const PUT_LINE = `INSERT INTO supplier_lines (seq, line_no, supplier_id, kind, debt_minor, date, recorded_at, business_day_id, actor_id, source,
     entry_id, undoes_entry_id, undoes_kind, bill_id, bill_date, settle, amount_minor, picks_json, reason, shift_id, approved, corrects_entry_id)
@@ -92,8 +98,10 @@ const PUT_LINE = `INSERT INTO supplier_lines (seq, line_no, supplier_id, kind, d
     @entry_id, @undoes_entry_id, @undoes_kind, @bill_id, @bill_date, @settle, @amount_minor, @picks_json, @reason, @shift_id, @approved, @corrects_entry_id)`;
 
 /** What a bill adds to the balance: nothing when gone, to follow (its reductions wait) or already paid from petty cash. */
-export const weightOf = (b: Pick<BillRow, 'gone' | 'amount_minor' | 'settle' | 'reduced_minor'>): number =>
-  b.gone === 1 || b.amount_minor === null || b.settle === 'petty_cash' ? 0 : b.amount_minor - b.reduced_minor;
+export const weightOf = (b: Pick<BillRow, 'gone' | 'amount_minor' | 'settle' | 'reduced_minor' | 'petty_minor'>): number =>
+  b.gone === 1 || b.amount_minor === null || b.settle === 'petty_cash' ? 0 : b.amount_minor - b.reduced_minor - b.petty_minor;
+/** P-7a: what the bill amounts to now. Of one that is already paid the join only explains the amount (15 O-32). */
+const amountNow = (b: BillRow): number | null => (b.amount_minor === null ? null : b.amount_minor - b.reduced_minor - (b.settle === 'petty_cash' ? 0 : b.petty_minor));
 
 /** P-9: 08's one amount of a delivery: the paper's total, else its lines when all have one, else to follow. */
 export function deliveryAmount(amounts: readonly (number | null)[], bill_total: number | null): number | null {
@@ -121,7 +129,7 @@ function applySuppliers(tx: Database.Database, e: PosEvent): void {
       bill_id: l.bill?.bill_id ?? null,
       bill_date: l.bill?.date ?? null,
       settle: l.bill?.settle ?? null,
-      amount_minor: l.bill === undefined ? (l.amount_minor ?? null) : l.bill.amount_minor === null ? null : l.bill.amount_minor - l.bill.reduced_minor, // P-7a: what the bill amounts to now
+      amount_minor: l.bill === undefined ? (l.amount_minor ?? null) : amountNow(l.bill),
       picks_json: JSON.stringify(l.picks ?? []),
       reason: l.reason ?? null,
       shift_id: l.shift_id ?? null,
@@ -142,6 +150,14 @@ function applySuppliers(tx: Database.Database, e: PosEvent): void {
     const now = { ...after, first_amount_minor };
     if (before.amount_minor === after.amount_minor) return put(now); // no line for no difference (P-10)
     change(before, now, { kind: before.amount_minor === null ? 'amount_written' : 'amount_changed', entry_id: e.event_id });
+  };
+  /** 15 O-32: a part of petty cash on a bill, or off it, on the page it is on now. A bill that is gone has no line more. */
+  const joined = (bill_id: string, amount_minor: number, entry_date: string, l: Pick<LineRow, 'kind' | 'entry_id' | 'undoes_entry_id' | 'undoes_kind'>): void => {
+    const b = billBy('bill_id', bill_id);
+    if (b === undefined) return;
+    const after = { ...b, petty_minor: b.petty_minor + amount_minor };
+    if (b.gone === 1) put(after);
+    else change(b, after, { ...l, date: entry_date > b.date ? entry_date : b.date });
   };
   /** P-17: what stands leaves one page and comes onto the other. A delivery without a supplier only comes. */
   const move = (b: BillRow, supplier_id: string, settle: SupplierSettle, entry_id: string): void => {
@@ -186,7 +202,7 @@ function applySuppliers(tx: Database.Database, e: PosEvent): void {
       const bill: BillRow = {
         bill_id: e.event_id, supplier_id: p.supplier_id, kind: 'delivery', entry_id: e.event_id, receipt_event_id: e.event_id,
         date: p.business_date, seq: seq ?? e.seq, settle: p.settle ?? 'later', to_pay: p.settle === 'counter' ? 1 : 0,
-        ...money, first_amount_minor: money.amount_minor, reduced_minor: 0, sent_back_minor: 0, moved: 0, gone: 0,
+        ...money, first_amount_minor: money.amount_minor, reduced_minor: 0, sent_back_minor: 0, petty_minor: 0, moved: 0, gone: 0,
       };
       change({ ...bill, gone: 1 }, bill, { kind: 'delivery', entry_id: bill.bill_id });
       return;
@@ -211,7 +227,29 @@ function applySuppliers(tx: Database.Database, e: PosEvent): void {
     case 'DeliverySupplierChanged': {
       const p = e.payload as DeliverySupplierChangedPayload;
       const b = billBy('bill_id', p.bill_id);
-      if (b !== undefined) move(b, p.supplier_id, p.settle ?? b.settle, p.entry_id);
+      if (b === undefined) return;
+      // 15 O-34: "already paid" by mistake; the same page, so no move
+      if (p.supplier_id === b.supplier_id) change(b, { ...b, settle: p.settle ?? b.settle }, { kind: 'amount_written', entry_id: p.entry_id });
+      else move(b, p.supplier_id, p.settle ?? b.settle, p.entry_id);
+      return;
+    }
+    case 'PettyCashJoined': {
+      const p = e.payload as PettyCashJoinedPayload;
+      tx.prepare('INSERT INTO petty_joins (join_id, entry_id, entry_date, spent_minor, rest_other, at, actor_id) VALUES (?, ?, ?, ?, ?, ?, ?)').run(p.join_id, p.entry_id, p.entry_date, p.spent_minor, p.rest_other_minor, e.recorded_at, e.actor_id);
+      for (const part of p.parts) {
+        tx.prepare('INSERT INTO petty_join_parts (join_id, bill_id, amount_minor) VALUES (?, ?, ?)').run(p.join_id, part.bill_id, part.amount_minor);
+        joined(part.bill_id, part.amount_minor, p.entry_date, { kind: 'petty', entry_id: p.join_id });
+      }
+      return;
+    }
+    case 'PettyCashUnjoined': {
+      const p = e.payload as PettyCashUnjoinedPayload;
+      const entry_date = tx.prepare('SELECT entry_date FROM petty_joins WHERE join_id = ?').pluck().get(p.join_id) as string | undefined;
+      if (entry_date === undefined) return;
+      tx.prepare('UPDATE petty_joins SET undone = 1, undone_at = ?, undone_by = ?, undo_entry_id = ? WHERE join_id = ?').run(e.recorded_at, e.actor_id, p.entry_id, p.join_id);
+      for (const part of tx.prepare('SELECT bill_id, amount_minor FROM petty_join_parts WHERE join_id = ? ORDER BY rowid').all(p.join_id) as Array<{ bill_id: string; amount_minor: number }>) {
+        joined(part.bill_id, -part.amount_minor, entry_date, { kind: 'undone', entry_id: p.entry_id, undoes_entry_id: p.join_id, undoes_kind: 'petty' });
+      }
       return;
     }
     case 'SupplierBillAdded': {
@@ -282,7 +320,7 @@ function reductionOf(tx: Database.Database, entry_id: string): number {
 }
 
 function typedBill(bill_id: string, entry_id: string, kind: 'bill' | 'opening', supplier_id: string, date: string, amount_minor: number, seq: number): BillRow {
-  return { bill_id, supplier_id, kind, entry_id, receipt_event_id: null, date, seq, settle: 'later', to_pay: 0, amounts_json: null, bill_total_minor: null, amount_minor, first_amount_minor: amount_minor, reduced_minor: 0, sent_back_minor: 0, moved: 0, gone: 0 };
+  return { bill_id, supplier_id, kind, entry_id, receipt_event_id: null, date, seq, settle: 'later', to_pay: 0, amounts_json: null, bill_total_minor: null, amount_minor, first_amount_minor: amount_minor, reduced_minor: 0, sent_back_minor: 0, petty_minor: 0, moved: 0, gone: 0 };
 }
 
 export function suppliersProjection(): Projection {

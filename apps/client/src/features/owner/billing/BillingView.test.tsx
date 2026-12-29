@@ -168,6 +168,18 @@ describe('[01a v2.7.1 §8.1 A-1 (6)] billing settings form', () => {
     expect(body.discount_reasons.slice(0, -1)).toEqual(DOC.discount_reasons.slice(1));
   });
 
+  it('[15 v0.3 O-30] "This is money for goods": a tick per petty cash category; only the ticked one changes in the document', async () => {
+    const calls = await render();
+    const group = m.container.querySelector('[data-group="petty-goods"]')!;
+    expect(group.textContent).toContain('this is money for goods');
+    const ticks = () => [...m.container.querySelectorAll<HTMLButtonElement>('[data-group="petty-goods"] [role="switch"]')];
+    expect(ticks().map((i) => i.getAttribute('aria-checked') === 'true')).toEqual(DOC.petty_categories.filter((c) => c.is_active).map(() => false));
+    act(() => ticks()[0]!.click());
+    await save();
+    const first = DOC.petty_categories.find((c) => c.is_active)!.category_id;
+    expect((writes(calls, 'PUT')[0]?.body as typeof DOC).petty_categories).toEqual(DOC.petty_categories.map((c) => (c.category_id === first ? { ...c, for_goods: true } : c)));
+  });
+
   it('[01a v2.20 ST-4] an empty reason is refused before sending, with the reason count / length text', async () => {
     const calls = await render();
     const inputs = [...m.container.querySelectorAll<HTMLInputElement>('[data-group="discount-reasons"] input[name="discount_reasons"]')];

@@ -86,7 +86,7 @@ function Side({ minor, label }: { minor: number | null; label: string }) {
   );
 }
 
-const qty = (i: { qty_num: number; qty_den: number; unit_name: string }): string =>
+export const qty = (i: { qty_num: number; qty_den: number; unit_name: string }): string =>
   `\u2068${(i.qty_num / i.qty_den).toLocaleString('en-US', { maximumFractionDigits: 3 })}\u00a0${i.unit_name}\u2069`;
 
 /** P-6: the undo of an entry, or the entry an undo takes back. An undo has the date of what it undoes, so both stand in the period. */

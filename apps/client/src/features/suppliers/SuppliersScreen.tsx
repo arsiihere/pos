@@ -7,12 +7,13 @@ import { useSend, useSupplierRead, useSupplierReads, whyNot } from './api';
 import { AddBillForm, MoveForm, type Moving } from './BillForms';
 import { Lock, TextBox } from './forms';
 import { day, rs } from './format';
+import { PettyPage } from './Petty';
 import { Failed, SupplierPage, type Reach } from './SupplierPage';
 import './styles';
 
 // 14 v0.3 §8 (picture 35): the device's Suppliers screen: whom we owe, the oldest first, and the way to each page.
 
-type View = { k: 'list' } | { k: 'supplier'; id: string; name: string } | { k: 'bill' } | { k: 'loose' } | { k: 'move'; of: Moving };
+type View = { k: 'list' } | { k: 'supplier'; id: string; name: string } | { k: 'bill' } | { k: 'loose' } | { k: 'petty' } | { k: 'move'; of: Moving };
 const LIST: View = { k: 'list' };
 
 export function SuppliersScreen({ inventory }: { /** this device has the Inventory screen */ inventory: boolean }) {
@@ -37,6 +38,7 @@ export function SuppliersScreen({ inventory }: { /** this device has the Invento
   const data = read.data;
   const list: SupplierWire[] = data.suppliers;
   if (view.k === 'supplier') return <SupplierPage key={view.id} supplier_id={view.id} name={view.name} today={data.today} list={list} reach={reach} onBack={() => setView(LIST)} onGone={() => void again()} />;
+  if (view.k === 'petty') return <PettyPage key="petty" onBack={() => setView(LIST)} onGone={() => void again()} />;
   if (view.k === 'bill') {
     return (
       <Page key="bill" title={t('kh.add_bill')} onBack={() => setView(LIST)} backLabel={t('kh.title')}>
@@ -88,6 +90,7 @@ export function SuppliersScreen({ inventory }: { /** this device has the Invento
         onNew={() => setAdding(true)}
         onBill={() => (setSaid(null), setView({ k: 'bill' }))}
         onLoose={() => (setSaid(null), setView({ k: 'loose' }))}
+        onPetty={() => (setSaid(null), setView({ k: 'petty' }))}
         onOpen={(s) => (setSaid(null), setView({ k: 'supplier', id: s.supplier_id, name: s.name }))}
       />
       {adding && (
@@ -104,7 +107,7 @@ export function SuppliersScreen({ inventory }: { /** this device has the Invento
   );
 }
 
-function List({ data, said, onNew, onBill, onLoose, onOpen }: { data: SuppliersOwedResponse; said: string | null; onNew: () => void; onBill: () => void; onLoose: () => void; onOpen: (s: SupplierOwed) => void }) {
+function List({ data, said, onNew, onBill, onLoose, onPetty, onOpen }: { data: SuppliersOwedResponse; said: string | null; onNew: () => void; onBill: () => void; onLoose: () => void; onPetty: () => void; onOpen: (s: SupplierOwed) => void }) {
   // the hub's order: the oldest open bill first
   const owed = data.suppliers.filter((s) => s.balance_minor > 0 || (s.balance_minor === 0 && (s.to_follow > 0 || s.waiting !== null)));
   const have = data.suppliers.filter((s) => s.balance_minor < 0);
@@ -141,6 +144,9 @@ function List({ data, said, onNew, onBill, onLoose, onOpen }: { data: SuppliersO
             <div className="kh-btns">
               <button type="button" className="btn btn--primary" disabled={!data.suppliers.some((s) => s.active)} onClick={onBill}>
                 {t('kh.add_bill')}
+              </button>
+              <button type="button" className="btn" data-petty-open="" onClick={onPetty}>
+                {t('pj.title')}
               </button>
             </div>
           </div>
