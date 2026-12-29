@@ -8,10 +8,11 @@ import org.junit.Test
 /** The cards of RC-3, §3.9 (a revoked phone) and RS-6: facts for the screens to word, never customer details. */
 class CardsTest {
     @Test fun aRefusedTap() {
-        val o = JSONObject(Cards.refused(tap(1, "D12"), HubAnswer(409, "DELIVERY_STATE_CHANGED", JSONObject("""{"state":"delivered"}"""), null, 0, 0)))
+        val o = JSONObject(Cards.refused(tap(1, "D12"), HubAnswer(409, "DELIVERY_STATE_CHANGED", JSONObject("""{"state":"delivered"}"""), null, 0, 0), 77))
         assertEquals(listOf("refused", "DELIVERY_STATE_CHANGED", "delivered"), listOf("kind", "code", "state").map { o.getString(it) })
+        assertEquals(77L, o.getLong("at"))
         assertEquals(TapCard("D12", "cash", 174_000), Cards.tapCard(o.getJSONObject("tap")))
-        assertFalse(JSONObject(Cards.refused(tap(1, "D12"), HubAnswer(403, "PERMISSION_DENIED", null, null, 0, 0))).has("state"))
+        assertFalse(JSONObject(Cards.refused(tap(1, "D12"), HubAnswer(403, "PERMISSION_DENIED", null, null, 0, 0), 77)).has("state"))
     }
 
     @Test fun tapsThatWereNeverSent() {

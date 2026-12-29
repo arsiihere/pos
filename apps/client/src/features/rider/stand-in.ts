@@ -37,6 +37,7 @@ interface Tap {
 }
 
 interface Disk {
+  permissions: RiderState['permissions'];
   language: Language;
   hub: string | null;
   pairing: { device_id: string; device_token: string; tenant_id: string; branch_id: string } | null;
@@ -65,7 +66,7 @@ const UNDO_MS = 10_000;
 const CONTACT_MS = 12 * 3_600_000;
 const STUCK_FAILS = 5;
 const STUCK_RETRY_MS = 5 * 60_000;
-const EMPTY: Disk = { language: 'en', hub: null, pairing: null, pending: null, pair_error: null, people: [], session: null, trips: [], queue: [], notices: [], last_notice: 0, offset: 0 };
+const EMPTY: Disk = { permissions: { notifications: false, battery: false, exact_alarms: false }, language: 'en', hub: null, pairing: null, pending: null, pair_error: null, people: [], session: null, trips: [], queue: [], notices: [], last_notice: 0, offset: 0 };
 const WAIT = new Set(['GUEST_NETWORK_FORBIDDEN', 'HUB_NOT_PROVISIONED', 'HOST_NOT_ALLOWED']);
 
 /** RC-3, as AnswerRule.kt. */
@@ -109,6 +110,7 @@ export function riderStandIn(deps: StandInDeps): StandIn {
     const now = deps.now();
     return {
       version: { name: 'browser', code: 0, update: 'none' },
+      permissions: disk.permissions,
       language: disk.language,
       network: online && healthy ? 'wifi' : 'none',
       hub: disk.hub,
@@ -151,7 +153,7 @@ export function riderStandIn(deps: StandInDeps): StandIn {
     if (o === 'retry') healthy = false;
     if (o === 'need_pin' && disk.session !== null) write({ session: { ...disk.session, token: null } });
     if (o === 'revoked') {
-      const kept = { language: disk.language, hub: disk.hub, notices: disk.notices, last_notice: disk.last_notice };
+      const kept = { permissions: disk.permissions, language: disk.language, hub: disk.hub, notices: disk.notices, last_notice: disk.last_notice };
       const card = disk.queue.length === 0 ? {} : notice({ kind: 'not_sent', taps: disk.queue.map((t) => t.card) });
       healthy = false;
       write({ ...EMPTY, ...kept, ...card });
@@ -192,7 +194,7 @@ export function riderStandIn(deps: StandInDeps): StandIn {
       const o = settle(a);
       const rest = () => disk.queue.filter((x) => x.command_id !== tap.command_id);
       if (o === 'done') write({ queue: rest() });
-      else if (o === 'refused') write({ queue: rest(), ...notice({ kind: 'refused', tap: tap.card, code: a.code, state: (a.details['state'] as string | undefined) ?? null }) });
+      else if (o === 'refused') write({ queue: rest(), ...notice({ kind: 'refused', tap: tap.card, at, code: a.code, state: (a.details['state'] as string | undefined) ?? null }) });
       else {
         if (o === 'retry' && a.status !== null && a.status >= 500) {
           const fails = tap.fails + 1;
@@ -377,6 +379,7 @@ export function riderStandIn(deps: StandInDeps): StandIn {
       if (!disk.trips.some((t) => t.stops.some((s) => s.order_id === orderId && s.phone != null))) throw new RiderRefused('not_found');
     },
     setLanguage: async (language) => write({ language }),
+    openSetting: async (which) => write({ permissions: { ...disk.permissions, [which]: true } }),
     installUpdate: async () => false,
     round: () => worker(round),
     start(ms = 2_000) {

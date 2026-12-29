@@ -1,20 +1,27 @@
 package pos.rider
 
+import android.Manifest
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import com.getcapacitor.JSObject
+import com.getcapacitor.PermissionState
 import com.getcapacitor.Plugin
 import com.getcapacitor.PluginCall
 import com.getcapacitor.PluginMethod
 import com.getcapacitor.annotation.CapacitorPlugin
+import com.getcapacitor.annotation.Permission
+import com.getcapacitor.annotation.PermissionCallback
 import org.json.JSONObject
 
 /**
  * 12r §8.2 `RiderNative`: what the screens may ask. Glue only; the interface is apps/client/src/features/rider/native.ts.
  * A tap answers after its commit (RA-6). Nothing of a call is logged: it has the PIN, notes and numbers.
  */
-@CapacitorPlugin(name = "RiderNative")
+@CapacitorPlugin(
+    name = "RiderNative",
+    permissions = [Permission(alias = PhoneSettings.NOTIFICATIONS, strings = [Manifest.permission.POST_NOTIFICATIONS])],
+)
 class RiderNativePlugin : Plugin() {
     private lateinit var rider: Rider
     private val push: () -> Unit = { notifyListeners("state", js(rider.state())) }
@@ -24,6 +31,9 @@ class RiderNativePlugin : Plugin() {
         rider.screens.add(push)
         rider.opened()
     }
+
+    /** Back from one of Android's pages: [PhoneSettings] may read differently now. */
+    override fun handleOnResume() = rider.changed()
 
     override fun handleOnDestroy() {
         rider.screens.remove(push)
@@ -110,6 +120,31 @@ class RiderNativePlugin : Plugin() {
         if (language == null || language !in Texts.LANGUAGES) return call.reject("bad_choice", "bad_choice")
         rider.setLanguage(language)
         call.resolve()
+    }
+
+    /** The first run. Android asks once by itself for notifications (13+); after a no, and for the others, its page opens. */
+    @PluginMethod
+    fun openSetting(call: PluginCall) {
+        val which = call.getString("which")
+        if (which == PhoneSettings.NOTIFICATIONS && Build.VERSION.SDK_INT >= 33) {
+            val s = getPermissionState(PhoneSettings.NOTIFICATIONS)
+            if (s == PermissionState.PROMPT || s == PermissionState.PROMPT_WITH_RATIONALE) {
+                return requestPermissionForAlias(PhoneSettings.NOTIFICATIONS, call, "notificationsAnswered")
+            }
+        }
+        val page = PhoneSettings.page(context, which) ?: return call.reject("bad_choice", "bad_choice")
+        try {
+            activity.startActivity(page)
+            call.resolve()
+        } catch (_: Exception) {
+            call.reject("no_setting", "no_setting")
+        }
+    }
+
+    @PermissionCallback
+    private fun notificationsAnswered(call: PluginCall) {
+        call.resolve()
+        rider.changed()
     }
 
     /** `{ started }`: false = no update, or a trip is open. */

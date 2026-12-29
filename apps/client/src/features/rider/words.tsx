@@ -1,0 +1,36 @@
+import { createContext, Fragment, useContext, type ReactNode } from 'react';
+import { shownRupees } from '../owner/money';
+import type { Language } from './native';
+import { wordOf, type Word } from './strings';
+
+export const LanguageContext = createContext<Language>('en');
+
+/** A word as plain text (labels of icon buttons). */
+export function useWord(): (key: Word) => string {
+  const language = useContext(LanguageContext);
+  return (key) => wordOf(language, key);
+}
+
+/** A word with its values as elements, so a number or a D-label keeps its own direction inside an Urdu line. */
+export function W({ k, v = {} }: { k: Word; v?: Record<string, ReactNode> }) {
+  const parts = useWord()(k).split(/\{(\w+)\}/);
+  return parts.map((part, i) => <Fragment key={i}>{i % 2 === 0 ? part : v[part]}</Fragment>);
+}
+
+/** `one` when n is 1. */
+export function Count({ k, n, v = {} }: { k: 'left' | 'items' | 'pin_send' | 'undo_for' | 'lost_title' | 'out_title' | 'end_bags'; n: number; v?: Record<string, ReactNode> }) {
+  return <W k={n === 1 ? `${k}_one` : k} v={{ ...v, n: <span className="num">{n}</span> }} />;
+}
+
+export const Money = ({ minor }: { minor: number }) => (
+  <span className="money" dir="ltr">
+    Rs {shownRupees(minor)}
+  </span>
+);
+export const Tok = ({ children }: { children: string }) => <span dir="ltr">{children}</span>;
+/** The phone's own zone: it is in the restaurant's city. */
+export const Time = ({ at }: { at: number }) => (
+  <span className="time" dir="ltr">
+    {new Date(at).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}
+  </span>
+);

@@ -163,11 +163,12 @@ class RiderLoop(
             val now = phone.elapsed()
             val next = QueuePlan.next(store.queue().map { it.onBoot(phone.bootId()) }, s.staffId, now)
             val tap = (next as? Next.Send)?.tap ?: return Step.Ok
-            val a = hub.call(HubRequests.command(tap, p, token, HubClock.toHub(clock(), tap.stamp)), connection)
+            val at = HubClock.toHub(clock(), tap.stamp)
+            val a = hub.call(HubRequests.command(tap, p, token, at), connection)
             log("tap", mapOf("order_id" to tap.orderId, "type" to tap.type, "status" to a.status, "code" to a.code))
             when (settle(a)) {
                 is Outcome.Done -> store.tx { store.remove(tap.seq) }
-                is Outcome.Refused -> store.tx { store.addNotice(Cards.refused(tap, a)); store.remove(tap.seq) }
+                is Outcome.Refused -> store.tx { store.addNotice(Cards.refused(tap, a, at)); store.remove(tap.seq) }
                 Outcome.Retry -> { store.tx { store.update(QueuePlan.failed(tap, a.status, phone.elapsed(), phone.bootId())) }; return Step.Stop }
                 Outcome.NeedPin, Outcome.Revoked -> return Step.Stop
             }

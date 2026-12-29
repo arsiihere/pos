@@ -16,7 +16,7 @@ describe('[12r §8.2] riderNative, the plugin typed', () => {
       takePhoto: { photo_id: 'P1' }, pickPhoto: { photo_id: 'P2' },
     };
     const plugin = Object.fromEntries(
-      ['state', 'setHub', 'pair', 'signIn', 'signOut', 'deliver', 'cameBack', 'undo', 'takePhoto', 'pickPhoto', 'closeNotice', 'call', 'setLanguage', 'installUpdate'].map((m) => [
+      ['state', 'setHub', 'pair', 'signIn', 'signOut', 'deliver', 'cameBack', 'undo', 'takePhoto', 'pickPhoto', 'closeNotice', 'call', 'setLanguage', 'openSetting', 'installUpdate'].map((m) => [
         m,
         async (a: unknown) => {
           calls.push([m, a]);
@@ -38,11 +38,12 @@ describe('[12r §8.2] riderNative, the plugin typed', () => {
     await n.closeNotice(3);
     await n.call('O');
     await n.setLanguage('ur');
+    await n.openSetting('battery');
     expect(await n.installUpdate()).toBe(false);
     expect(calls).toEqual([
       ['state', undefined], ['setHub', { address: '1.2.3.4:3000' }], ['pair', {}], ['pair', { device_name: 'Owais' }], ['signIn', { staff_id: 'A', pin: '1234' }], ['signOut', undefined],
       ['deliver', { order_id: 'O', mode_id: 'CASH' }], ['cameBack', { order_id: 'O', reason: 'refused' }], ['undo', { command_id: 'C2' }], ['takePhoto', undefined], ['pickPhoto', undefined],
-      ['closeNotice', { id: 3 }], ['call', { order_id: 'O' }], ['setLanguage', { language: 'ur' }], ['installUpdate', undefined],
+      ['closeNotice', { id: 3 }], ['call', { order_id: 'O' }], ['setLanguage', { language: 'ur' }], ['openSetting', { which: 'battery' }], ['installUpdate', undefined],
     ]);
   });
 
