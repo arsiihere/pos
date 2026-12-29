@@ -398,7 +398,7 @@ export function Banners({
     return (
       <div
         key={b.alert_id}
-        className={`${cls}${row.family === 'info' ? ' abn--info' : ''}${waiting === null ? '' : ` abn--stack${waiting > 0 ? ' abn--stack-more' : ''}`}`}
+        className={`${cls}${row.family === 'info' ? ' abn--info' : ''}${row.kind === 'guest_call' ? ' abn--guest' : ''}${waiting === null ? '' : ` abn--stack${waiting > 0 ? ' abn--stack-more' : ''}`}`}
         role="alert"
         data-alert={b.alert_id}
         data-family={row.family}

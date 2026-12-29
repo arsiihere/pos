@@ -25,7 +25,7 @@ const MENU = {
   option_groups: [{ group_id: 'G1', name: 'Spice', min: 1, max: 1, options: [{ option_id: 'O1', name: 'Hot', is_default: false, price_minor: 0 }] }],
   deals: [],
 };
-const sum = (mode_id: string | null, name: string | null, tax: number, o: object = {}) => ({ mode_id, name, rows: [{ kind: 'items', minor: 240000, rate_bp: null, modes: [] }, { kind: 'tax', minor: tax, rate_bp: tax / 24, modes: [name ?? 'Cash'] }], total_minor: 240000 + tax, paid_minor: 0, left_minor: 240000 + tax, returned_minor: 0, ...o });
+const sum = (mode_id: string | null, name: string | null, tax: number, o: object = {}) => ({ mode_id, name, rows: [{ kind: 'items', minor: 240000, rate_bp: null, modes: [], included: false }, { kind: 'tax', minor: tax, rate_bp: tax / 24, modes: [name ?? 'Cash'], included: false }], total_minor: 240000 + tax, paid_minor: 0, left_minor: 240000 + tax, returned_minor: 0, ...o });
 const bill = (o: object = {}) => ({
   state: 'open',
   lines: [
@@ -753,17 +753,17 @@ describe('02q §3.7 M-4, §3.11: our table', () => {
     expect(calls.find((c) => c.path === '/ask-bill')?.body).toEqual({ mode_id: 'card' });
     await lines[0]!.say('view', view({ version: 9, rounds: [round], bill_asked: { mode_id: 'card', at: round.placed_at } }));
     expect(dom.text()).toMatch(/The bill is asked for: .?Card/);
-    expect(dom.text(), 'the rows are those of the card').toMatch(/Tax 5%/);
+    expect(dom.text(), 'the rows are those of the card').toMatch(/Tax \u20685%\u2069/);
   });
 
   it('P4-4: a share paid by card, the rest in cash: each tax row names its own', async () => {
     const mixed = sum('cash', 'Cash', 38400, { paid_minor: 80000 });
-    mixed.rows.push({ kind: 'tax', minor: 9300, rate_bp: 500, modes: ['Card'] });
+    mixed.rows.push({ kind: 'tax', minor: 9300, rate_bp: 500, modes: ['Card'], included: false });
     answers['GET /bill'] = () => reply(200, { data: { bills: [bill({ sums: [mixed, sum('card', 'Card', 12000)] })], prices: { currency: 'PKR', exponent: 2 } } });
     await ours();
     await tap('See the bill, or ask for it');
     await read();
-    expect(dom.text()).toMatch(/Tax 16% \(Cash\).*Tax 5% \(Card\).?93/);
+    expect(dom.text()).toMatch(/Tax \u206816%\u2069 \(Cash\).*Tax \u20685%\u2069 \(Card\).?93/);
   });
 
   it('paid in full and opened again: with nothing left to pay there is nothing to ask for', async () => {
@@ -823,6 +823,38 @@ describe('02q §3.7 M-4, §3.11: our table', () => {
     await read();
     expect(dom.container.querySelector('.gq__old')).toBeNull();
     expect(store.oldBills(), 'it is kept for when he shows it again').toHaveLength(1);
+  });
+
+  it('QA P4-21: an old bill leaves the page by itself when the hub shows it no more, not before (V-3)', async () => {
+    const me = (bill_until: number | null) => () => reply(200, { data: { ended: true, reason: 'cleaned', bill_until } });
+    const reload = async () => {
+      dom.unmount();
+      dom = mount();
+      await open('/q');
+      await flush(8);
+    };
+    store.setToken(null);
+    store.keepBill({ token: 'OLD', table: '3', look_at: 1 });
+    const until = Date.now() + 3_600_000;
+    answers['GET /me'] = me(until);
+    await reload();
+    expect(dom.container.querySelectorAll('.gq__old'), 'its time runs on').toHaveLength(1);
+    expect(store.oldBills()).toMatchObject([{ token: 'OLD', look_at: until }]);
+    store.lookAgain('OLD', 1);
+    answers['GET /me'] = me(Date.now() - 1_000);
+    await reload();
+    expect(dom.container.querySelector('.gq__old')).toBeNull();
+    expect(store.oldBills()).toEqual([]);
+  });
+
+  it('QA P4-20, P4-22: a tax inside the prices is said so; an Urdu phone keeps "16%" together', async () => {
+    const s = sum('cash', 'Cash', 0);
+    s.rows = [{ kind: 'items', minor: 45000, rate_bp: null, modes: [], included: false }, { kind: 'tax', minor: 6500, rate_bp: 1600, modes: ['Cash'], included: true }];
+    answers['GET /bill'] = () => reply(200, { data: { bills: [bill({ sums: [s] })], prices: { currency: 'PKR', exponent: 2 } } });
+    await ours();
+    await tap('See the bill, or ask for it');
+    await read();
+    expect(dom.text()).toMatch(/Tax \u206816%\u2069, already in the prices/);
   });
 
   it('after the visit the paid bill stays, also when the phone scans another table; it goes when the hub shows it no more (K-4)', async () => {

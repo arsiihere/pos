@@ -34,6 +34,8 @@ interface Terms {
   cash_bp: number;
   card_bp: number;
   step: number | null;
+  /** the service charge is taxed too */
+  sc_taxed?: boolean;
 }
 function menu(t: Terms): BranchConfig {
   const pk = hubBilling({ currency_code: 'PKR', tax_classes: [], billing: undefined });
@@ -49,6 +51,7 @@ function menu(t: Terms): BranchConfig {
       service_charge_bp: t.sc_bp,
       service_charge_on: t.sc_bp > 0,
       service_charge_scope: 'every_bill',
+      service_charge_tax_profile_id: t.sc_taxed === true ? 'food' : null,
       payment_modes: [
         ...pk.settings.payment_modes.map((m) => ({ ...m, tax_rate_bp: t.cash_bp })),
         { mode_id: 'card', name: 'Card', kind: 'card', payment_class: 'digital', reference_required: false, is_active: true, sort_order: 9, authority_codes: [], tax_rate_bp: t.card_bp },
@@ -164,8 +167,32 @@ it('M-4, P4-4: a share paid in cash, the rest by card: on the phone each tax row
   const total = (await totals(seating_id)).get('cash')!;
   ok(await post(hub, manager, 'add-payment', 'AddPayment', { bill_ref: { seating_id }, split_no: 1, mode_id: 'cash', direction: 'in', amount_minor: 10_000, expected_due_minor: total, tendered_minor: 10_000 }));
   const res = await hub.app.inject({ url: `/queries/bill?seating_id=${seating_id}`, headers: { authorization: `Bearer ${manager.token}`, 'x-session-token': manager.sessionToken } });
-  const phone = guestBillOf((res.json() as { data: BillView }).data, [{ mode_id: 'card', name: 'Card' }]);
+  const phone = guestBillOf((res.json() as { data: BillView }).data, [{ mode_id: 'card', name: 'Card', payment_class: 'digital' }]);
   expect(phone.sums[0]!.rows.filter((r) => r.kind === 'tax').map((r) => [r.rate_bp, r.modes])).toEqual([[1_600, ['Cash']], [500, ['Card']]]);
+});
+
+it.each([[500, true], [0, true], [500, false]])('QA P4-20: the phone’s bill, service %i bp, tax inside = %s: its rows add up, and the rounding is only that', async (sc_bp, inclusive) => {
+  await start({ tax: true, inclusive, sc_bp, sc_taxed: true, cash_bp: 1_600, card_bp: 500, step: 1_000 });
+  const seating_id = ok(await post(hub, manager, 'open-table', 'OpenTable', { table_id: VX.tables.T4, party_size: 2 })).result!['seating_id'] as string;
+  ok(await post(hub, manager, 'submit-order', 'SubmitOrder', { order_id: hub.deps.ids.next(), order_type: 'dine_in', table_id: VX.tables.T4, seating_id, lines: submitLines(branchConfig()!, [line({ item_id: FX.naan, quantity: 139 })]) }));
+  const phone = async () => {
+    const res = await hub.app.inject({ url: `/queries/bill?seating_id=${seating_id}`, headers: { authorization: `Bearer ${manager.token}`, 'x-session-token': manager.sessionToken } });
+    return guestBillOf((res.json() as { data: BillView }).data, [{ mode_id: 'cash', name: 'Cash', payment_class: 'cash' }, { mode_id: 'card', name: 'Card', payment_class: 'digital' }]);
+  };
+  const open = await phone();
+  const total = open.sums[0]!.total_minor;
+  ok(await post(hub, manager, 'add-payment', 'AddPayment', { bill_ref: { seating_id }, split_no: 1, mode_id: 'cash', direction: 'in', amount_minor: total, expected_due_minor: total, tendered_minor: total }));
+  const res = await post(hub, manager, 'close-split', 'CloseSplit', { bill_ref: { seating_id }, split_no: 1, expected_total_minor: total });
+  ok(res);
+  const paid = await phone();
+  for (const sum of [...open.sums, ...paid.sums]) {
+    const of = (kind: string) => sum.rows.find((r) => r.kind === kind);
+    expect(sum.rows.filter((r) => !r.included).reduce((n, r) => n + r.minor, 0)).toBe(sum.total_minor);
+    expect(Math.abs(of('rounding')?.minor ?? 0), JSON.stringify(sum.rows)).toBeLessThanOrEqual(600); // half of Rs 10, and a rupee
+    expect(of('tax')).toMatchObject({ included: inclusive });
+    // Rs 4,170: 5 % of it is 208.50, with the tax that is in it
+    if (inclusive) expect(Math.abs((of('service')?.minor ?? 0) - (417_000 * sc_bp) / 10_000)).toBeLessThanOrEqual(100);
+  }
 });
 
 it('a paid table orders again: a new bill, priced as of now, not as the closed one', async () => {

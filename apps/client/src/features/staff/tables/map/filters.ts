@@ -250,7 +250,7 @@ export interface NeedsItem {
   at?: number | null;
   /** ⚠️ DN-G18: approval — the request's kind (void / comp / discount); information only */
   approval?: ApprovalKind;
-  /** 02q B-1: guest — the owner's word for the call */
+  /** 02q B-1: guest — the owner's word for the call; bill — the payment mode the guests chose */
   word?: string;
   /** ⚠️ 01d v1.3.36 QA23-3: approval — the request's alert (its Approve / Reject on the approver's own device) */
   alert_id?: string;
@@ -325,6 +325,11 @@ export function needsYou(o: {
     seen.add(key);
     items.push({ key: `${kind}:${t.table_id}`, kind, table_id: t.table_id, seating_id: t.seating_id, name: tileName(t), minutes: null, ...extra });
   };
+  // 02q §3.11: how the guests said they pay, while they ask from the phone
+  const pays = (t: MapTile): Partial<NeedsItem> => {
+    const word = o.guests?.find((g) => g.kind === 'guest_bill' && o.tiles.some((x) => x.table_id === g.table_id && group(x) === group(t)))?.word ?? null;
+    return word === null ? {} : { word };
+  };
   const billAge = (t: MapTile) => (t.bill_requested_at === null ? null : minutesSince(t.bill_requested_at, o.nowMs));
   // ⚠️ 02a v1.1.32 DN-97 (QA24-4 MINOR): THE seating's food row is its tile's face (FloorTile `tileFace`, THE table
   // state), for every role and every seating Needs you looks at — Late, Food ready, With you (open bill or paid; was:
@@ -348,7 +353,7 @@ export function needsYou(o: {
       else if (o.everyone === true) faceRow(t, { mine: false, who: whose(t) });
       const promise = t.next_promise_ms ?? null;
       /* ⚠️ 02a v1.1.17 DN-32 (QA2 D2-7): only a naan-after-karahi round asks for "send naan" */ if (mine && (t.naan_held_orders ?? 0) > 0 && t.state !== 'NEEDS_CLEANING' && (promise === null || promise - o.nowMs <= NAAN_LEAD_MS)) add(t, 'naan', { at: promise, mine: true });
-      if (billAsked(t) && mine) add(t, 'bill', { minutes: billAge(t), mine: true });
+      if (billAsked(t) && mine) add(t, 'bill', { minutes: billAge(t), mine: true, ...pays(t) });
       else if (billAsked(t) && o.everyone === true) add(t, 'bill', { minutes: billAge(t), mine: false, who: whose(t) });
       if (t.lock !== null && !t.lock.mine && t.assignee?.staff_id === o.staffId && t.holder?.staff_id !== o.staffId) add(t, 'ordering', { who: t.lock.name });
     } else if (o.role === 'manager') {

@@ -1,5 +1,6 @@
 // 02q §8.1: what the phone keeps. Private mode or blocked storage: the page works, it only forgets on a reload.
 
+import { hubNow } from './api';
 import type { Lang } from './text';
 
 const memory = new Map<string, string>();
@@ -24,6 +25,8 @@ function write(key: string, value: string | null): void {
 export interface OldBill {
   token: string;
   table: string;
+  /** when to ask the hub whether it still shows it (V-3); by the hub's clock */
+  look_at?: number;
 }
 const MAX_OLD = 5;
 let onBills: () => void = () => undefined;
@@ -40,7 +43,8 @@ export const store = {
       return [];
     }
   },
-  keepBill: (b: OldBill) => writeBills([b, ...store.oldBills().filter((x) => x.token !== b.token)].slice(0, MAX_OLD)),
+  keepBill: (b: OldBill) => writeBills([{ ...b, look_at: b.look_at ?? hubNow() + 10 * 60_000 }, ...store.oldBills().filter((x) => x.token !== b.token)].slice(0, MAX_OLD)),
+  lookAgain: (token: string, look_at: number) => writeBills(store.oldBills().map((x) => (x.token === token ? { ...x, look_at } : x))),
   /** the page shows them on every screen, whenever one is kept */
   watchBills: (on: () => void) => {
     onBills = on;
