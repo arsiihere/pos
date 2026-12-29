@@ -398,5 +398,6 @@
 .ss-home--sheet > span { min-inline-size: 0; }
 .ss-home--sheet > span b { display: block; font: 700 16px/24px var(--font-sans); }
 .ss-home--sheet small { display: block; color: var(--ink-muted); font: 500 15px/22px var(--font-sans); overflow-wrap: anywhere; }
-[lang="ur"] :is(.ss-sub, .ss-part, .ss-list span, .ss-box, .ss-home--sheet small) { line-height: 34px; }
+[lang="ur"] :is(.ss-sub, .ss-part, .ss-list span, .ss-home--sheet small) { line-height: 34px; }
+[lang="ur"] .ss-box { line-height: 38px; }
 [lang="ur"] :is(.ss-top h2, .ss-list strong, .ss-home--sheet > span b) { line-height: 38px; }
