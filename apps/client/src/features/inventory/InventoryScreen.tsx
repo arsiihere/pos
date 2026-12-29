@@ -1411,7 +1411,9 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
   const moved = (unpriced: readonly string[] = [], after?: number) => {
     const here = v.day_state === 'open';
     // E5-14: what came without a confirmed rate is said, and where to add it
-    const said = after !== undefined ? po('recv.saved_after', { no: num(after) }).replace(/[.۔]$/, '') : t(here ? 'inventory.saved' : 'inventory.saved_open_day');
+    const plainly = t(here ? 'inventory.saved' : 'inventory.saved_open_day');
+    // ⚠️ 15 v0.3 O-20: the order made of goods nobody ordered; written on another day than the one shown, that is said first
+    const said = after === undefined ? plainly : here ? po('recv.saved_after', { no: num(after) }).replace(/[.۔]$/, '') : `${plainly}. ${po('recv.opt_after', { no: num(after) })}`;
     setMsg({ text: unpriced.length === 0 ? said : `${said}. ${fill(t('inventory.saved_unpriced'), { names: unpriced.map(isolated).join(', ') })}`, error: false, at: 'top' });
     setDlTick((x) => x + 1);
     if (!here) setAway(false);
