@@ -57,7 +57,7 @@ class RiderLoop(
         const val ELSEWHERE_MS = 15_000L
         /** RA-3: `my-trips` over the relay, while a trip is open. */
         const val RELAY_TRIPS_MS = 60_000L
-        /** After a 5xx answer to a picture. */
+        /** After a picture that got a 5xx or no answer: on a weak Wi-Fi each try takes 30 s. */
         private const val PHOTO_WAIT_MS = 60_000L
         private const val WIFI_CHUNKS = 5
         private const val RELAY_CHUNKS = 2
@@ -180,7 +180,7 @@ class RiderLoop(
             sendTrack(connection)
             return
         }
-        if (sendTaps(s, s.token, connection) == Step.Ok && sendPhotos(s, s.token, connection) == Step.Ok && readTrips(s, s.token, connection) == Step.Ok) {
+        if (sendTaps(s, s.token, connection) == Step.Ok && readTrips(s, s.token, connection) == Step.Ok && sendPhotos(s, s.token, connection) == Step.Ok) {
             sendTrack(connection)
             if (!store.stopsOut()) updates(connection)
         }
@@ -225,7 +225,7 @@ class RiderLoop(
 
     private fun photoOf(tap: Tap): Photo? = tap.doorPaymentId?.let { id -> store.photos().firstOrNull { it.state == Photo.TAPPED && it.doorPaymentId == id } }
 
-    /** PH-2, RL-6: after their payments, over the staff Wi-Fi only. The hub's no is final, and nothing waits for a picture. */
+    /** PH-2, RL-6: after their payments and the trips, over the staff Wi-Fi only. The hub's no is final, and nothing waits for a picture. */
     private fun sendPhotos(s: Session, token: String, connection: Long): Step {
         if (!over(photoFailed, PHOTO_WAIT_MS)) return Step.Ok
         for (photo in store.photos().filter { it.state == Photo.SEND && it.staffId == s.staffId }) {
@@ -234,7 +234,10 @@ class RiderLoop(
             val o = if (file.length() == 0L) Outcome.Done else {
                 val a = hub.call(HubRequests.photo(p, token, photo.doorPaymentId ?: continue, file), connection)
                 log("photo", mapOf("order_id" to photo.orderId, "status" to a.status, "code" to a.code))
-                if (a.status != null && AnswerRule.of(a.status, a.code) == Outcome.Retry) { photoFailed = phone.elapsed(); return Step.Ok }
+                if (AnswerRule.of(a.status, a.code) == Outcome.Retry) {
+                    photoFailed = phone.elapsed()
+                    if (a.status != null) return Step.Ok
+                }
                 settle(a)
             }
             if (o != Outcome.Done && o !is Outcome.Refused) return Step.Stop

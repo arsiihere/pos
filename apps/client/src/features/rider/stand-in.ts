@@ -238,22 +238,21 @@ export function riderStandIn(deps: StandInDeps): StandIn {
     return true;
   }
 
-  /** PH-2: after their payments; the hub's no is final. false = the round is over. */
-  async function sendPhotos(staff: string, token: string): Promise<boolean> {
+  /** PH-2: after their payments and the trips; the hub's no is final. */
+  async function sendPhotos(staff: string, token: string): Promise<void> {
     for (const p of disk.photos.filter((x) => x.state === 'send' && x.staff_id === staff)) {
       const a = await ask('POST', `/delivery/door-payments/${p.door_payment_id}/photo`, { ...device(), 'X-Session-Token': token }, PICTURE);
-      if (a.status !== null && outcome(a) === 'retry') return true;
+      if (a.status !== null && outcome(a) === 'retry') return;
       const o = settle(a);
-      if (o !== 'done' && o !== 'refused') return false;
+      if (o !== 'done' && o !== 'refused') return;
       write({ photos: disk.photos.filter((x) => x.photo_id !== p.photo_id) });
     }
-    return true;
   }
 
   /** RT-1, RT-3, as TripMerge.kt. */
-  async function readTrips(staff: string, token: string): Promise<void> {
+  async function readTrips(staff: string, token: string): Promise<boolean> {
     const a = await ask('GET', '/queries/my-trips', { ...device(), 'X-Session-Token': token });
-    if (settle(a) !== 'done') return;
+    if (settle(a) !== 'done') return false;
     const { now_ms, tracking, trips } = a.data as unknown as { now_ms: number; tracking: boolean; trips: Array<Omit<RiderTrip, 'staff_id' | 'stops'> & { stops: HubStop[] }> };
     const queued = (trip: string, order: string) => disk.queue.some((t) => t.trip_id === trip && t.order_id === order);
     const fresh = trips.map((t): RiderTrip => {
@@ -268,6 +267,7 @@ export function riderStandIn(deps: StandInDeps): StandIn {
     });
     const kept = disk.trips.filter((t) => !trips.some((x) => x.trip_id === t.trip_id) && disk.queue.some((q) => q.trip_id === t.trip_id));
     write({ tracking_on: tracking, offset: now_ms - deps.now(), trips: wipeOld([...fresh, ...kept], now_ms) });
+    return true;
   }
 
   const wipeOld = (trips: RiderTrip[], hubNow: number) => trips.map((t) => (hubNow - t.dispatched_at < CONTACT_MS ? t : { ...t, stops: t.stops.map(wiped) }));
@@ -297,7 +297,7 @@ export function riderStandIn(deps: StandInDeps): StandIn {
       if (settle(a) === 'done') write({ people: (a.data['staff'] as Array<{ staff_id: string; display_name: string }>).map((p) => ({ staff_id: p.staff_id, name: p.display_name })) });
       return;
     }
-    if ((await sendTaps(s.staff_id, s.token)) && (await sendPhotos(s.staff_id, s.token))) await readTrips(s.staff_id, s.token);
+    if ((await sendTaps(s.staff_id, s.token)) && (await readTrips(s.staff_id, s.token))) await sendPhotos(s.staff_id, s.token);
   }
 
   interface Command {
