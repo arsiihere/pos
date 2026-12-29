@@ -11,6 +11,7 @@ const RIDER_ROUTES: ReadonlySet<string> = new Set([
   'GET /app/android/latest',
   'GET /app/android/:file',
   'POST /delivery/door-payments/:id/photo',
+  'POST /delivery/track',
 ]);
 
 const RIDER_QUERIES: ReadonlySet<string> = new Set(['staff-roster', 'my-trips']);

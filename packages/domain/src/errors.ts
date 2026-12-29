@@ -316,6 +316,9 @@ export const ErrorCatalogue = {
   SUPPLIER_ENTRY_UNDONE: { status: 409 },
   // ⚠️ Changed by 12r v0.9 §9 (Foundation §6.2, append only): the cloud relay does not know this phone's token (yet)
   RELAY_TOKEN_INVALID: { status: 401 },
+  // ⚠️ Changed by 12r v0.10 §9 (append only): a track upload while the branch has it off; a trail that is unknown or swept
+  RIDER_TRACKING_OFF: { status: 409 },
+  TRIP_NOT_FOUND: { status: 404 },
   // ⚠️ Changed by 12r v0.10 §9 (Foundation §6.2, append only): the picture of a door payment (§6.5)
   DOOR_PAYMENT_NOT_FOUND: { status: 404 },
   DOOR_PHOTO_INVALID: { status: 422 },

@@ -312,7 +312,11 @@ export type WsPermissions = z.infer<typeof WsPermissions>;
 // ⚠️ 12 v1.4 §3.11 (D3-M16), Q1: a delivery key changed — devices showing the Delivery screen refetch `delivery-board`
 export const WsDeliveryBoardChanged = z.object({ type: z.literal('delivery_board_changed'), bill_keys: z.array(z.string().min(1)) });
 
+// ⚠️ 12r v0.10 §6.9: a rider's last position changed (no content) — devices showing the Delivery screen refetch `rider-live`
+export const WsRiderMoved = z.object({ type: z.literal('rider_moved') });
+
 export const WsServerMessage = z.discriminatedUnion('type', [
+  WsRiderMoved,
   z.object({
     type: z.literal('catch_up'),
     as_of_seq: z.number().int(),

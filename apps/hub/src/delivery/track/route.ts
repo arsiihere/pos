@@ -1,0 +1,82 @@
+import { DomainError } from '@pos/domain';
+import type { FastifyInstance } from 'fastify';
+import type { ZodTypeProvider } from 'fastify-type-provider-zod';
+import { z } from 'zod';
+import { deviceProfile } from '../../auth/device-profile.js';
+import type { HubDeps } from '../../server.js';
+import { branchConfig } from '../../sync/branch-config-holder.js';
+import { wsHubFor } from '../../ws/server.js';
+import type { RiderPositions } from './live.js';
+import { trackingOn, type TrackBody } from './store.js';
+
+// 12r v0.10 §6.9 `POST /delivery/track` (R19): the points of a rider's trip, from his phone. The device token is enough: an
+// ended session must not lose the trail. Never an event; no coordinate is logged or put into a frame (§7).
+
+const SLACK_MS = 60_000; // the phone's clock against the hub's
+const MAX_ACC_M = 2_000;
+const MOVED_EVERY_MS = 5_000;
+
+const Id = z.string().min(1).max(64);
+const Time = z.number().int();
+const Point = z.object({ t: Time, lat: z.number(), lng: z.number(), acc: z.number().nonnegative(), spd: z.number().optional(), mock: z.boolean().optional(), tap: Id.optional() }).strict();
+const Gap = z.object({ from: Time, to: Time, reason: z.enum(['location_off', 'battery_saver', 'app_closed', 'no_gps']) }).strict();
+const Chunk = z.object({ chunk_id: Id, trip_id: Id, staff_id: Id, points: z.array(Point).max(100), gaps: z.array(Gap).max(100) }).strict();
+const Body = z.object({ chunks: z.array(Chunk).min(1).max(5) }).strict();
+
+const INSERT = `
+INSERT OR IGNORE INTO rider_track_chunks (chunk_id, trip_id, rider_staff_id, from_ms, to_ms, points_json, received_at)
+SELECT value ->> 'chunk_id', value ->> 'trip_id', value ->> 'staff_id', value ->> 'from_ms', value ->> 'to_ms', value ->> 'points_json', @now
+  FROM json_each(@rows)`;
+
+export function registerRiderTrack(app: FastifyInstance, deps: Pick<HubDeps, 'readDb' | 'writer' | 'clock'>, positions: RiderPositions): void {
+  let movedAt = -Infinity;
+  /** Contentless, to the devices that show the Delivery screen; they read `rider-live` again (and every 15 s anyway). */
+  function moved(now: number): void {
+    if (now - movedAt < MOVED_EVERY_MS) return;
+    movedAt = now;
+    const ws = wsHubFor(app);
+    const sessions = ws
+      .connectedSessions()
+      .filter((c) => c.kind === 'staff' && deviceProfile(c.deviceId)?.screens.includes('delivery') === true)
+      .map((c) => c.sessionId);
+    if (sessions.length > 0) ws.sendToSessions(sessions, { type: 'rider_moved' });
+  }
+
+  app.withTypeProvider<ZodTypeProvider>().post('/delivery/track', { config: { group: 'device' }, schema: { body: Body } }, async (request) => {
+    const device_type = request.device?.device_type;
+    if (device_type !== 'rider') throw new DomainError('DEVICE_TYPE_NOT_ALLOWED', { device_type: device_type ?? null, allowed: ['rider'] });
+    if (!trackingOn(branchConfig())) throw new DomainError('RIDER_TRACKING_OFF');
+    const now = deps.clock.branchNow();
+    const { chunks } = request.body;
+    const trips = new Map(
+      (
+        deps.readDb.prepare('SELECT trip_id, rider_staff_id, dispatched_at FROM delivery_trips WHERE trip_id IN (SELECT value FROM json_each(?))').all(JSON.stringify(chunks.map((c) => c.trip_id))) as Array<{
+          trip_id: string;
+          rider_staff_id: string;
+          dispatched_at: number;
+        }>
+      ).map((t) => [t.trip_id, t]),
+    ); // 1
+    const kept: Array<{ row: object; trip_id: string; track: TrackBody }> = [];
+    const answer = chunks.map((c) => {
+      const trip = trips.get(c.trip_id);
+      if (trip === undefined || trip.rider_staff_id !== c.staff_id) return { chunk_id: c.chunk_id, result: 'not_your_trip' as const };
+      const [first, last] = [trip.dispatched_at - SLACK_MS, now + SLACK_MS];
+      const points = c.points.filter((p) => p.t >= first && p.t <= last && Math.abs(p.lat) <= 90 && Math.abs(p.lng) <= 180 && p.acc <= MAX_ACC_M);
+      const gaps = c.gaps.filter((g) => g.from <= g.to && g.to >= first && g.from <= last);
+      if (points.length > 0 || gaps.length > 0) {
+        const times = [...points.map((p) => p.t), ...gaps.flatMap((g) => [g.from, g.to])];
+        const track = { points, gaps };
+        kept.push({ trip_id: c.trip_id, track, row: { chunk_id: c.chunk_id, trip_id: c.trip_id, staff_id: c.staff_id, from_ms: Math.min(...times), to_ms: Math.max(...times), points_json: JSON.stringify(track) } });
+      }
+      return { chunk_id: c.chunk_id, result: 'stored' as const };
+    });
+    if (kept.length > 0) {
+      const rows = JSON.stringify(kept.map((k) => k.row));
+      deps.writer.run((tx) => tx.db.prepare(INSERT).run({ rows, now })); // 1
+      positions.forgetOld(now);
+      if (kept.map((k) => positions.note(k.trip_id, k.track)).includes(true)) moved(now);
+    }
+    return { data: { chunks: answer } };
+  });
+}

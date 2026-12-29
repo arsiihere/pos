@@ -23,6 +23,10 @@ import { registerDeliveryDayClose } from './delivery/day-close.js';
 import { registerDoorPhotos } from './delivery/door-photos.js';
 import { PhoneTrips } from './delivery/phone-trips.js';
 import { registerDeliveryBoardQuery } from './delivery/queries/board.js';
+import { registerRiderLiveQuery } from './delivery/queries/rider-live.js';
+import { registerRiderTrailQueries } from './delivery/queries/rider-trail.js';
+import { RiderPositions } from './delivery/track/live.js';
+import { registerRiderTrack } from './delivery/track/route.js';
 import { registerDoorPaymentsQuery } from './delivery/queries/door-payments.js';
 import { registerMyTripsQuery } from './delivery/queries/my-trips.js';
 import { registerRiderCashQuery } from './delivery/queries/rider-cash.js';
@@ -305,6 +309,10 @@ export function buildHubServer(deps: HubDeps, options: BuildHubOptions = {}): Fa
   registerMyTripsQuery(app, phones); // 12r v0.9 Q3
   registerDoorPhotos(app, deps); // 12r v0.10 §6.5: the picture of a door payment
   registerDoorPaymentsQuery(app); // 12r v0.10 §6.7a
+  const positions = new RiderPositions(deps.readDb); // 12r v0.10 §3.10, §6.9 – §6.11: where the riders are and were
+  registerRiderTrack(app, deps, positions);
+  registerRiderLiveQuery(app, positions);
+  registerRiderTrailQueries(app);
   registerDeliveryBoardFrames(app, deps); // ⚠️ 12 v1.4 §3.11 D3-M16: delivery_board_changed
   registerDeliveryDayClose(); // ⚠️ 12 v1.4 (03c P-1 (c)): unprinted rider slips cancelled at day close
   registerCustomers(app); // ⚠️ 13 v1.1 §6

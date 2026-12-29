@@ -19,12 +19,13 @@ const AFTER_LAST_OUT_MS = 2 * 3_600_000; // RL-1
 const REMEMBERED = 500;
 const CALLER = '192.0.2.1'; // RL-2: never loopback, which some routes trust
 
-/** RL-2: all that the relay carries. The track upload joins with its endpoint (§6.9, 12r-plan 6.1). */
+/** RL-2: all that the relay carries. */
 const CALLS = new Map<string, { method: 'GET' | 'POST'; url: string }>([
   ['my-trips', { method: 'GET', url: '/queries/my-trips' }],
   ['mark-delivery-delivered', { method: 'POST', url: '/commands/mark-delivery-delivered' }],
   ['mark-delivery-came-back', { method: 'POST', url: '/commands/mark-delivery-came-back' }],
   ['record-door-payment', { method: 'POST', url: '/commands/record-door-payment' }],
+  ['track', { method: 'POST', url: '/delivery/track' }],
 ]);
 
 const HeaderText = z.string().regex(/^[\x21-\x7e]{1,200}$/);
