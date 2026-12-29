@@ -339,8 +339,10 @@ function Table({ t, token, view, setView, over }: TableProps) {
 const whyKey = (why: Why): Key => `why_${why}`;
 
 function MenuList({ t, menu, why, can, look, tap }: { t: T; menu: Menu; why: ReadonlyMap<string, Why>; can: boolean; /** only to look at: no + */ look: boolean; tap: (op: CartOp) => Promise<void> }) {
-  const mustChoose = new Set(menu.option_groups.filter((g) => g.min > g.options.filter((o) => o.is_default).length).map((g) => g.group_id));
-  const defaults = new Map(menu.option_groups.map((g) => [g.group_id, g.options.filter((o) => o.is_default).map((o) => ({ option_id: o.option_id, quantity: 1 }))]));
+  // PR-7: a paid extra is never chosen for the guest (QA P3-11)
+  const given = (g: Menu['option_groups'][number]) => g.options.filter((o) => o.is_default && o.price_minor === 0);
+  const mustChoose = new Set(menu.option_groups.filter((g) => g.min > given(g).length).map((g) => g.group_id));
+  const defaults = new Map(menu.option_groups.map((g) => [g.group_id, given(g).map((o) => ({ option_id: o.option_id, quantity: 1 }))]));
   return (
     <>
       <p className="gq__soft">

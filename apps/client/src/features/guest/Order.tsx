@@ -206,7 +206,7 @@ export function Going({ t, token, view, pending }: { t: T; token: string; view: 
       // not undone and not sent either: the next view says why it did not go
       if ((await guestApi.undo(token, pending.send_id)).state === 'sent') setProblem('too_late');
     } catch (err) {
-      setProblem(wordOf(err));
+      setProblem(left === 0 && err instanceof GuestError && err.code === 'offline' ? 'send_unknown' : wordOf(err));
     } finally {
       setBusy(false);
     }

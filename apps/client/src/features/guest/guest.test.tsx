@@ -19,7 +19,7 @@ const MENU = {
     { item_id: 'I1', category_id: 'C1', name: 'Naan', size: null, description: null, price_minor: 4000, unit: 'piece', weighed: false, option_groups: [], order: 1 },
     { item_id: 'I2', category_id: 'C1', name: 'Karahi', size: 'Full', description: null, price_minor: 216000, unit: 'piece', weighed: false, option_groups: ['G1'], order: 2 },
   ],
-  option_groups: [{ group_id: 'G1', min: 1, options: [{ option_id: 'O1', is_default: false }] }],
+  option_groups: [{ group_id: 'G1', min: 1, options: [{ option_id: 'O1', is_default: false, price_minor: 0 }] }],
   deals: [],
 };
 const HEX = expect.stringMatching(/^[0-9a-f]{64}$/) as string;
@@ -504,6 +504,25 @@ describe('02q §3.4, plan task 19: Send', () => {
     expect(dom.text()).toContain('Order received');
     await tap('Our order');
     expect(dom.text()).toMatch(/Ordered.*Sara.*2 .?Naan.*1\.5 kg .?Fish/);
+  });
+
+  it('[02q PR-1, PR-7; QA P3-11] a paid extra is never chosen for the guest; a dish that needs one is for the order taker', async () => {
+    const group = (group_id: string, min: number) => ({ group_id, min, options: [{ option_id: 'PAID', is_default: true, price_minor: 5000 }, ...(min === 0 ? [{ option_id: 'FREE', is_default: true, price_minor: 0 }] : [])] });
+    answers['GET /menu'] = () => reply(200, { data: { ...MENU, items: [{ ...MENU.items[0]!, option_groups: ['A'] }, { ...MENU.items[1]!, option_groups: ['B'] }], option_groups: [group('A', 0), group('B', 1)] } });
+    await seated();
+    expect(dom.container.querySelectorAll('.gq__row .gq__count button')).toHaveLength(1);
+    expect(dom.text()).toContain('Ask the order taker');
+    dom.click(dom.container.querySelector<HTMLElement>('.gq__row .gq__count button')!);
+    await flush(8);
+    expect(calls.at(-1)!.body.op.options).toEqual([{ option_id: 'FREE', quantity: 1 }]);
+  });
+
+  it('[QA P3-12] Stop with no connection at 0: not known yet if it went', async () => {
+    await seated();
+    answers['POST /undo'] = () => Promise.reject(new TypeError('offline'));
+    await lines[0]!.say('view', view({ version: 6, pending: { ...waiting, remaining_ms: 0 }, cart: { lines: [] } }));
+    await tap('Stop, take it back');
+    expect(dom.text()).toContain('We do not know yet if it went');
   });
 
   it('too late to stop: it says so', async () => {
