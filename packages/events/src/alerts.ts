@@ -184,6 +184,10 @@ export type AlertView = z.infer<typeof AlertViewSchema>;
 
 // ------------------------------------------------------------------------------------------ command payloads
 
+/** ⚠️ 12r v0.9 (row K-2; 01d v1.3.46): what a kind's answer may carry — `rider_short`: loss or debt; `door_payment_return`: whose the cash was. */
+export const DecisionValuesSchema = z.union([z.object({ book_as_owed: z.boolean() }).strict(), z.object({ cash_whose: z.enum(['customer', 'rider']) }).strict()]);
+export type DecisionValues = z.infer<typeof DecisionValuesSchema>;
+
 // §6.2. PIN pattern 01b §3 rule 4; pin required iff method ∈ pin, in_person; answerer_staff_id iff in_person.
 export const AnswerRequestPayload = z
   .object({
@@ -195,7 +199,8 @@ export const AnswerRequestPayload = z
     // ⚠️ Changed by 12 v1.3 (row D-1 b; 01d v1.3.44, R29 additive): the manager's decision on a rider_short approve
     // (book the short as the rider's debt, or as a loss). Allowed only for rider_short, required on its approve:
     // checked by AnswerRequest against the kind (§6.2 (2)).
-    decision_values: z.object({ book_as_owed: z.boolean() }).strict().optional(),
+    // ⚠️ Changed by 12r v0.9 (row K-2; 01d v1.3.46): each kind declares its own; `door_payment_return`: whose the cash was.
+    decision_values: DecisionValuesSchema.optional(),
   })
   .superRefine((p, ctx) => {
     const inPerson = p.method === 'in_person';
@@ -316,6 +321,39 @@ export const MyRequestRow = z.object({
 });
 export const MyRequestsResponse = z.object({ data: z.object({ requests: z.array(MyRequestRow) }) });
 
+/**
+ * ⚠️ 12r v0.9 (row B-2; 01d v1.3.46): what the manager checks before he approves a return — the payment's number, the amount
+ * the cashier saw, the phone's price, the picture, what the rider tapped; who gets how much. With `ask_whose` he answers whose
+ * the cash was, and the two amounts say what each answer pays. A lifted charge or extra cash has no payment here (nulls).
+ */
+export const DoorReturnNow = z
+  .object({
+    door_payment_id: Id.nullable(),
+    mode_id: Id.nullable(),
+    reference: z.string().nullable(),
+    seen_minor: int.nullable(),
+    /** the phone's price; null = nobody recorded it on a phone */
+    shown_minor: int.nullable(),
+    /** the method he tapped; the cashier may have corrected it (`mode_id`) */
+    shown_mode_id: Id.nullable(),
+    /** when the picture came; null = none */
+    photo_at: int.nullable(),
+    /** who rode that trip, and what the order's last rider said about the money */
+    trip_rider_name: z.string().nullable(),
+    rider_said: z.enum(['cash', 'already_paid']).nullable(),
+    customer_name: z.string().nullable(),
+    /** whose cash paid the order, or would get it back */
+    rider_name: z.string().nullable(),
+    order_cash_minor: int.min(0),
+    ask_whose: z.boolean(),
+    to: z.enum(['customer', 'rider']).nullable(),
+    cash_minor: int.min(0),
+    customer_minor: int.min(0),
+    rider_minor: int.min(0),
+  })
+  .strict();
+export type DoorReturnNow = z.infer<typeof DoorReturnNow>;
+
 // §6.9: rows I may answer now (can_answer true) plus read-only inbox rows with my latest set; BF-4
 // `from_business_day` (AD-5, additive).
 export const RequestToAnswerRow = AlertViewSchema.extend({
@@ -325,6 +363,8 @@ export const RequestToAnswerRow = AlertViewSchema.extend({
   money: RequestMoneyNow.optional(),
   /** ⚠️ 12 v1.6 D-1 (a): a rider_short's reason note, to an answerer only (D5-m8, D6-m3) */
   note_now: z.string().max(200).optional(),
+  /** ⚠️ 12r v0.9 (row B-2; 01d v1.3.46): a door payment's return, to an answerer only; read now, never stored on the alert */
+  door_return: DoorReturnNow.optional(),
 });
 export const RequestsToAnswerResponse = z.object({ data: z.object({ requests: z.array(RequestToAnswerRow) }) });
 

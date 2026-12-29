@@ -8,6 +8,7 @@ import {
   type AlertDisplay,
   type AlertStepTarget,
   type AlertTarget,
+  type DecisionValues,
   type EventDraft,
   type PosEvent,
 } from '@pos/events';
@@ -57,8 +58,8 @@ export type AnswerFacts = {
   method: 'session' | 'pin' | 'in_person';
   device_id: string;
   answered_at: number;
-  /** ⚠️ Changed by 12 v1.3 (row D-1 b; 01d v1.3.44): the answer's decision_values (rider_short approve only) */
-  decision_values?: { book_as_owed: boolean };
+  /** ⚠️ Changed by 12 v1.3 (row D-1 b; 01d v1.3.44), 12r v0.9 (row K-2): the answer's decision_values, as its kind declares them */
+  decision_values?: DecisionValues;
 };
 
 /** §3.5, exactly: the §3.2 fields, read inside the answer transaction. */
@@ -106,6 +107,11 @@ export interface AlertRequestDef<V, D> {
    * Absent / false = any device (rule 2a still applies).
    */
   answer_elsewhere?: boolean;
+  /**
+   * ⚠️ 12r v0.9 (row K-2; 01d v1.3.46): the `decision_values` an approve of this alert must carry, or null = it carries none
+   * (pure, from the alert's values). Absent = the kind has none.
+   */
+  decision_values?(values: V): z.ZodType<DecisionValues> | null;
   apply(ctx: AlertApplyCtx<V, D>, answer: AnswerFacts): EventDraft[];
   onWithdraw?(ctx: AlertApplyCtx<V, D>): EventDraft[];
   /**

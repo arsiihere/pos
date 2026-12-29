@@ -53,27 +53,14 @@ const DOORS = `SELECT d.door_payment_id, d.root_order_id, d.trip_id, d.state, d.
  WHERE d.bill_key IN (SELECT value FROM json_each(@keys)) AND d.trip_id IN (SELECT value FROM json_each(@trips))`;
 
 export const RETURNED_DAYS = 7;
-// 1: cash given back to this rider in the last 7 days (§3.7a "The rider is told"): of a door payment, to the rider whose settle
-// had the cash (row 8: not always the one who rode that trip), and the repaid money of a lifted charge (DP-12b); by the
-// cashier who asked. A return of Rs 0 is not shown.
+// 1: cash given back to this rider in the last 7 days (§3.7a "The rider is told"): his cash for a door payment (row 8: not always
+// the one who rode that trip), what he had repaid on a lifted charge (DP-12b), his extra cash (DP-16); by the cashier who
+// asked. A return of Rs 0 is not shown.
 const RETURNED = `
-SELECT o.token, o.business_date, d.to_rider_minor AS cash_minor, d.returned_at AS at, a.requester_staff_id AS by_staff_id
-  FROM delivery_door_payments d
-  JOIN delivery_settled_orders s ON s.root_order_id = d.root_order_id AND s.cash_back_at = d.returned_at
-  JOIN rider_settlements rs ON rs.settlement_id = s.settlement_id
-  JOIN orders o ON o.order_id = d.root_order_id
-  LEFT JOIN alerts a ON a.alert_id = d.returned_alert_id
- WHERE d.to_rider_minor > 0 AND d.returned_at >= @from AND rs.rider_staff_id = @staff
-UNION ALL
-SELECT o.token, o.business_date, m.amount_minor, e.recorded_at, sh.staff_id
-  FROM rider_receivables r
-  JOIN rider_receivable_moves m ON m.receivable_id = r.receivable_id AND m.kind = 'returned'
-  JOIN events e ON e.event_id = substr(m.move_id, 1, instr(m.move_id, ':') - 1)
-  JOIN delivery_door_payments d ON d.payment_id = r.payment_id
-  JOIN orders o ON o.order_id = d.root_order_id
-  LEFT JOIN shifts sh ON sh.shift_id = m.shift_id
- WHERE r.rider_staff_id = @staff AND r.lifted_at IS NOT NULL AND e.recorded_at >= @from
-ORDER BY 4 DESC, 1 DESC`;
+SELECT o.token, o.business_date, r.cash_minor, r.at, sh.staff_id AS by_staff_id
+  FROM delivery_door_returns r JOIN orders o ON o.order_id = r.root_order_id LEFT JOIN shifts sh ON sh.shift_id = r.shift_id
+ WHERE r.rider_staff_id = @staff AND r.at >= @from AND r.to_whom = 'rider' AND r.cash_minor > 0
+ ORDER BY r.at DESC, r.alert_id DESC`;
 
 interface TripRow {
   trip_id: string;

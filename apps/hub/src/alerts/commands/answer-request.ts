@@ -52,9 +52,6 @@ import { checkAlertIds, pendingRequest, readAlert, recordOf, requestKindOf, sess
 
 type Payload = AnswerRequestPayload;
 
-/** ⚠️ 12 v1.3 row D-1 b: the one kind whose answer carries decision_values. */
-const DECISION_VALUES_KIND = 'rider_short';
-
 interface Checked {
   row: RequestRow;
   kind: AlertKind;
@@ -100,14 +97,12 @@ function check(
   if (!(part.answers as readonly string[]).includes(payload.decision)) {
     throw new DomainError('VALIDATION_FAILED', { issues: [{ path: 'decision', message: 'decision is not an answer of this request' }] });
   }
-  // ⚠️ Changed by 12 v1.3 (row D-1 b; 01d v1.3.44; test 12 #51): decision_values only for rider_short, and required on
-  // its approve (the manager decides owed or loss)
-  if (payload.decision_values !== undefined && row.kind !== DECISION_VALUES_KIND) {
-    throw new DomainError('VALIDATION_FAILED', { issues: [{ path: 'decision_values', message: 'decision_values is only for rider_short' }] });
-  }
-  if (row.kind === DECISION_VALUES_KIND && payload.decision === 'approve' && payload.decision_values === undefined) {
-    throw new DomainError('VALIDATION_FAILED', { issues: [{ path: 'decision_values', message: 'decision_values is required to approve rider_short' }] });
-  }
+  // ⚠️ Changed by 12 v1.3 (row D-1 b; 01d v1.3.44; test 12 #51), 12r v0.9 (row K-2; 01d v1.3.46): decision_values only where
+  // the kind declares them for this alert, and required on its approve (what the manager decides beside yes)
+  const wanted = kindOf(row.kind)?.request?.decision_values?.(JSON.parse(row.values_json) as Record<string, unknown>) ?? null;
+  const badValues = (message: string) => new DomainError('VALIDATION_FAILED', { issues: [{ path: 'decision_values', message }] });
+  if (payload.decision_values !== undefined && (wanted === null || !wanted.safeParse(payload.decision_values).success)) throw badValues(`these decision_values are not an answer of this ${row.kind}`);
+  if (wanted !== null && payload.decision === 'approve' && payload.decision_values === undefined) throw badValues(`decision_values is required to approve this ${row.kind}`);
   // (4) rule 3: money kinds need a PIN (no PIN-free path)
   if (part.needs_pin === 'always' && payload.method === 'session') {
     throw new DomainError('REQUEST_PIN_REQUIRED', { alert_id: row.alert_id, kind: row.kind });

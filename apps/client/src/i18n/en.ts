@@ -4860,6 +4860,10 @@ export const en = {
   'alert.rider_short.name': 'Rider short',
   'alert.rider_short.card': 'Rider short · {identifier} · {amount}',
   'alert.rider_short.lock': 'Rider short · {requester}',
+  // ⚠️ 12r v0.10 row K-1 (01d v1.3.46)
+  'alert.door_payment_return.name': 'Give back a door payment',
+  'alert.door_payment_return.card': 'Give cash back for a door payment · {identifier}',
+  'alert.door_payment_return.lock': 'Door payment return · {requester}',
   // ⚠️ 05 v1.0.103 FB-13: close_system_only
   'alert.close_system_only.name': 'Final bill',
   'alert.close_system_only.card': 'Close {identifier} as Final bill · {amount}',
