@@ -66,7 +66,7 @@ describe('02q §5.3, §6.6: the owner’s settings of table QR ordering', () => 
     const menu = await seedMenu(cloud.pool, f, { items: 4 });
     const [a, b, c, d] = menu.itemIds as [string, string, string, string];
     const patch = (payload: object, id = a) => cloud.app.inject({ method: 'PATCH', url: `/v1/admin/menu-items/${id}`, headers: owner(f).headers, payload });
-    const sent = async () => ((await snapshotOf(f)).items.find((i) => i.item_id === a) as { companions?: unknown }).companions;
+    const sent = async () => ((await snapshotOf(f)).items as Array<{ item_id: string; companions?: unknown }>).find((i) => i.item_id === a)!.companions;
     const versions = async () => count(f, `SELECT SUM(config_version) AS n FROM branches WHERE tenant_id = $1`);
     const list = [{ item_id: c, quantity: 4 }, { item_id: b, quantity: 1 }];
     expect(await sent()).toBeUndefined();
