@@ -12,13 +12,20 @@ export interface OpenTableInflight {
   payload: SubmitOrderPayload;
 }
 
+/** 02q H-5: a guest's order is on the table: whose table it is, the guest's name and the items */
+export interface GuestThere {
+  holder_id: string;
+  name: string | null;
+  items: number;
+}
+
 export type OpenTableOutcome =
   | { kind: 'sent'; result: SubmitResult | undefined; seating_id: string | null }
   /** `tried`: ⚠️ 02b v1.0.47 DN-B51 (QA13-2) — it was sent and re-checked with no answer ("Not sent · Send again");
    *  absent: offline, nothing was sent */
   | { kind: 'needs_hub'; inflight: OpenTableInflight; tried?: true }
-  /** TABLE_NOT_FREE and not our own order: another taker seated the table first */
-  | { kind: 'taken'; holder: string | null }
+  /** TABLE_NOT_FREE and not our own order: another taker seated the table first, or a guest's order opened it (`guest`) */
+  | { kind: 'taken'; holder: string | null; guest?: GuestThere & { seating_id: string } }
   | { kind: 'day_not_open' }
   | { kind: 'refused'; error: Extract<HubError, { kind: 'api' }> };
 
@@ -29,7 +36,7 @@ export interface OpenTableDeps {
   persist(inflight: OpenTableInflight | null): Promise<void>;
   submit(payload: SubmitOrderPayload, opts: { commandId: string }): Promise<HubResult<SubmitResult>>;
   /** the table's open seating now (the next table-map) and its holder's name */
-  seatingOf(table_id: string): Promise<{ seating_id: string | null; holder: string | null }>;
+  seatingOf(table_id: string): Promise<{ seating_id: string | null; holder: string | null; guest?: GuestThere }>;
   /** the order ids on that seating (`seating-orders`) */
   ordersOf(seating_id: string): Promise<string[]>;
   /** ⚠️ 02b v1.0.47 DN-B51 (QA13-2): the first send got no answer — the screen says "Not sure it was sent · Checking…" */
@@ -64,10 +71,11 @@ export async function sendOpenTable(d: OpenTableDeps, kept: OpenTableInflight | 
     return { kind: 'sent', result: undefined, seating_id: now.seating_id };
   }
   if (error.code === 'TABLE_NOT_FREE') {
-    const now = await d.seatingOf(table_id).catch(() => ({ seating_id: null, holder: null }));
+    const now: Awaited<ReturnType<OpenTableDeps['seatingOf']>> = await d.seatingOf(table_id).catch(() => ({ seating_id: null, holder: null }));
     if (now.seating_id !== null) {
       const ids = await d.ordersOf(now.seating_id).catch(() => [] as string[]);
       if (ids.includes(order_id)) return { kind: 'sent', result: undefined, seating_id: now.seating_id };
+      if (now.guest !== undefined) return { kind: 'taken', holder: now.holder, guest: { ...now.guest, seating_id: now.seating_id } };
     }
     return { kind: 'taken', holder: now.holder };
   }

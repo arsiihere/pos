@@ -85,6 +85,16 @@ describe('[02b DN-2] sendOpenTable', () => {
     expect(x.stored.at(-1)).toBeNull();
   });
 
+  it('[02q H-5] a guest\'s order opened it → taken, with the guest and whose table it is', async () => {
+    const guest = { holder_id: 'ST1', name: 'Hamza', items: 7 };
+    const x = deps({
+      answers: [{ ok: false, error: { kind: 'api', status: 409, code: 'TABLE_NOT_FREE', details: { table_id: 'G3' } } }],
+      seatingOf: async () => ({ seating_id: 'SEAT7', holder: 'Bilal', guest }),
+      ordersOf: async () => ['OX'],
+    });
+    expect(await sendOpenTable(x.d, null, () => payload())).toEqual({ kind: 'taken', holder: 'Bilal', guest: { ...guest, seating_id: 'SEAT7' } });
+  });
+
   it('ORDER_ITEM_ID_IN_USE { order_id } of this order → counts as sent', async () => {
     const x = deps({
       answers: [{ ok: false, error: { kind: 'api', status: 409, code: 'ORDER_ITEM_ID_IN_USE', details: { order_id: 'O1' } } }],
