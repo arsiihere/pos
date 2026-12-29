@@ -21,6 +21,7 @@ describe('the forms of a branch as the owner makes them [17 C-1 to C-6, C-T2]', 
     expect([20, 21].map((k) => TypedBranchForms.safeParse(Array.from({ length: k }, (_, i) => ({ ...form(), form_id: `01J00000000000000000000${100 + i}` }))).success)).toEqual([true, false]);
     expect(ok({ name: '   ' })).toBe(false);
     expect(ok({ name: '😀'.repeat(40) })).toBe(true);
+    expect(ok({ name: 'a\ud83d' })).toBe(false); // half an emoji: Postgres would not take it
   });
   it('limits of a number: above refused, equal and alone allowed, within ±9,999,999.99', () => {
     const num = (more: object) => ok({ fields: [tick(1, { type: 'number', ...more })] });

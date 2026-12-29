@@ -56,7 +56,8 @@ export interface FormAnswer {
 
 /** the length a person sees: an emoji or an Urdu letter is one */
 export const formLength = (s: string): number => [...s.trim()].length;
-const CONTROL = /\p{Cc}/u;
+/** a control character, or half of an emoji: neither can be stored as JSON in the cloud */
+const CONTROL = /[\p{Cc}\p{Cs}]/u;
 export const formLine = (s: string, max: number): boolean => formLength(s) >= 1 && formLength(s) <= max && !CONTROL.test(s.trim());
 
 export function isFormDate(s: string): boolean {
