@@ -9,6 +9,8 @@ import { appendOrder, FX, post, signInOn, STAFF, type Reply, type Who } from '..
 import { closeBill, KIT_STOCK, KX, kitMenu } from '../inventory/fixtures/bills';
 import { startSheetKit, STORE, type SheetKit } from '../inventory/fixtures/sheet';
 import { statementCounter } from '../helpers/statement-counter';
+import { keptDays } from '../../src/purchase/queries/order-needs';
+import { theoreticalUsage } from '../../src/inventory/usage';
 import { append, openDay } from '../voids/fixtures';
 
 let kit: SheetKit | undefined;
@@ -24,7 +26,7 @@ afterEach(async () => {
 
 type U = 'g' | 'ml' | 'piece';
 type Line = [id: string, qty: number, unit?: U];
-const stock = (id: string, kind: 'ingredient' | 'prepared', stock_unit: U = 'g', more: Record<string, unknown> = {}) => ({ stock_item_id: id, kind, name: id, code: null, stock_unit, cost_category: 'food', is_a_item: true, ...more });
+const stock = (id: string, kind: 'ingredient' | 'packet' | 'prepared', stock_unit: U = 'g', more: Record<string, unknown> = {}) => ({ stock_item_id: id, kind, name: id, code: null, stock_unit, cost_category: 'food', is_a_item: true, ...more });
 const price = (id: string, stock_unit: U = 'g') => ({ price_id: `P-${id}`, stock_item_id: id, branch_id: null, kind: 'manual', unit_name: stock_unit, stock_unit, price_minor: '100000', stock_qty_num: '1000', stock_qty_den: '1', created_at: 1, valid_until_at: null });
 const recipe = (owner_type: string, owner_id: string, l: Line[], more: Record<string, unknown> = {}) => ({
   recipe_version_id: `R-${owner_id}`, status: 'published', owner_type, owner_id, basis: 'per_unit', base_qty: null, measure_unit: null, recipe_archived: false, batch_yield_qty: null, batch_stock_unit: null, misc_allowance_bp: 0, published_at: 1,
@@ -107,11 +109,16 @@ async function get(until?: string, who: Who = store()) {
   const res = await kit!.hub.app.inject({ method: 'GET', url: `/queries/order-needs${until === undefined ? '' : `?until=${until}`}`, headers: { authorization: `Bearer ${who.token}`, 'x-session-token': who.sessionToken } });
   return { status: res.statusCode, body: res.json() as { data: OrderNeedsResponse; error?: { code: string } } };
 }
-async function needs(until?: string, who?: Who): Promise<OrderNeedsResponse> {
+async function needs(until?: string, who: Who = store()): Promise<OrderNeedsResponse> {
   const r = await get(until, who);
   expect(r.status, JSON.stringify(r.body)).toBe(200);
+  // §6: what is kept of the days that are over never says anything else than working all of it out again
+  keptDays.delete(kit!.hub.deps.db);
+  expect((await get(until, who)).body.data).toEqual(r.body.data);
   return r.body.data;
 }
+/** without forgetting: the next read answers from what this one kept */
+const warm = async (until?: string) => void expect((await get(until)).status).toBe(200);
 const item = (d: OrderNeedsResponse, id: string) => d.items.find((i) => i.stock_item_id === id)!;
 const plates = (d: OrderNeedsResponse) => Object.fromEntries(d.dishes.map((x) => [x.item_id, x.plates]));
 
@@ -135,6 +142,14 @@ describe('[15 T-3, O-4] what will be prepared', () => {
     expect(d.days).toEqual([{ date: '2025-12-29', rest: true, copied_from: '2025-12-22' }, { date: '2025-12-30', rest: false, copied_from: '2025-12-23' }]);
     // 40 + 3 of Monday evening, 60 of Tuesday
     expect(d.dishes).toEqual([{ item_id: FX.naan, name: expect.any(String), sale_unit: 'piece', plates: 103, usage_plates: 103, usage: [{ stock_item_id: 'MEAT', num: String(103 * 300), den: '1' }] }]);
+  });
+
+  it('23:30: what last Monday sold after 23:30, not what is left of its 100', async () => {
+    await lastWeek();
+    open('2025-12-29T12:00:00');
+    sell(60);
+    at('2025-12-29T23:30:00');
+    expect(plates(await needs())).toEqual({ [FX.naan]: 3 + 60 }); // 3 after midnight, and all of Tuesday
   });
 
   it('00:30 with yesterday still open: only what last Monday sold after 00:30 that night', async () => {
@@ -307,6 +322,64 @@ describe('[15 T-2, O-6] what is there now', () => {
     inventory.items[0]!['stock_unit'] = 'piece';
     publish();
     expect(item(await needs(), 'MEAT')).toMatchObject({ there: null, why_not: 'unit', last_count: null });
+  });
+
+  it('a transfer in counts as goods that came; a bill for goods already in the count does not, for a weekly item too', async () => {
+    const inv: Kitchen = kitchen();
+    inv.recipes[1] = recipe('menu_item', FX.naan, [['MEAT', 100], ['SAUCE', 100], ['CUPS', 1, 'piece']]);
+    inv.items[0] = stock('MEAT', 'packet'); // only a packet is transferred (08 S8)
+    await start({ inventory: inv });
+    open('2025-12-28T12:00:00');
+    const sunday = day;
+    await count({ MEAT: 10_000, CUPS: 300 });
+    closeDay();
+    open('2025-12-29T12:00:00');
+    await receive('MEAT', 4_000, { counted_day_id: sunday });
+    await receive('CUPS', 100, { counted_day_id: sunday });
+    expect(item(await needs(), 'MEAT').there).toMatchObject({ qty: 10_000, came: 0 });
+    expect(item(await needs(), 'CUPS').there).toMatchObject({ qty: 300, came: 0 });
+    ok(await post(kit!.hub, store(), 'receive-transfer', 'ReceiveTransfer', { from_label: 'CK', lines: [{ stock_item_id: 'MEAT', unit_name: 'g', qty_num: 2_000 }] }, cid()));
+    expect(item(await needs(), 'MEAT').there).toMatchObject({ qty: 12_000, came: 2_000 });
+  });
+
+  it('what was used since the count is what the sheet of that day says', async () => {
+    await start();
+    open('2025-12-28T12:00:00');
+    await count({ MEAT: 90_000 });
+    closeDay();
+    open('2025-12-29T12:00:00');
+    const orders = [sell(7), sell(5)];
+    const open_bill = item(await needs(), 'MEAT').there!.used;
+    kit!.cashier = as(kit!.cashier);
+    for (const order_id of orders) {
+      await closeBill(kit!, { order_id });
+      expect(item(await needs(), 'MEAT').there!.used).toBe(open_bill); // one bill paid, one open; then both
+    }
+    const { sold } = theoreticalUsage(kit!.hub.deps.db, { business_day_id: day, count_seq_by_item: new Map() }).items.get('MEAT')!;
+    expect(sold.num / sold.den).toBe(BigInt(open_bill!));
+    expect(open_bill).toBe(12 * 300);
+  });
+
+  it('[§6] what is kept of a day that is over goes when one of its lines is given back, given free or costed, or a recipe or the date changes', async () => {
+    await start();
+    open('2025-12-28T12:00:00');
+    await count({ MEAT: 90_000 });
+    const late = sell(10);
+    closeDay();
+    open('2025-12-29T12:00:00');
+    const line = kit!.hub.deps.db.prepare('SELECT order_item_id FROM order_lines WHERE order_id = ?').pluck().get(late) as string;
+    const there = async () => item(await needs('2026-01-04'), 'MEAT').there!.used; // Sunday 4 January copies the 28th
+    await warm('2026-01-04');
+    expect(await there()).toBe(3_000);
+    await warm('2026-01-04');
+    append(kit!.hub, [{ stream_type: 'order', stream_id: late, event_type: 'ItemVoided', payload: { order_item_id: line, units: 4 } }], { actor: STAFF.manager });
+    expect(plates(await needs('2026-01-04'))).toEqual({ [FX.naan]: 6 });
+    await warm('2026-01-04');
+    expect(await there()).toBe(1_800);
+    await warm('2026-01-04');
+    inventory = { ...inventory, recipes: [inventory.recipes[0]!, recipe('menu_item', FX.naan, [['MEAT', 50]], { recipe_version_id: 'R-2' })] };
+    publish();
+    expect(await there()).toBe(300);
   });
 
   it('says "about" when a dish sold since has an incomplete recipe', async () => {

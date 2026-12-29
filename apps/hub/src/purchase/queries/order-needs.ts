@@ -1,8 +1,9 @@
 // 15 v0.3 §3.2, O-12, §6: `order-needs`: everything the order sum is made of. The sum itself is @pos/domain `orderNeed`,
-// run by the screen on each change. Reads only, a fixed number of statements (10) whatever the number of items, orders or days:
+// run by the screen on each change. Reads only, a fixed number of statements (11) whatever the number of items, orders or days:
 //   1 the business days of the last weeks · 2 each item's last count · 3 the moves after them · 4 the sold lines (after
 //   the counts, and of the days copied) · 5 their voids · 6 the lines no bill has costed yet · 7 the open order lines ·
-//   8 who brought what · 9 who was sent an order for what · 10 the last event. (+ 1 for the hub's own suppliers)
+//   8 who brought what · 9 who was sent an order for what · 10 the last event · 11 what happened
+//   to orders of the days that are kept. (+ 1 for the hub's own suppliers)
 import { divRound, DomainError, explodeStockItem, usageShares, type CostInputs, type Fraction, type SaleUnit, type Unit } from '@pos/domain';
 import { OrderNeedsQuery, type OrderNeedsDish, type OrderNeedsItem, type OrderNeedsOpenLine, type OrderNeedsResponse } from '@pos/events';
 import type Database from 'better-sqlite3';
@@ -17,6 +18,7 @@ import { supplierList } from '../../suppliers/list.js';
 import { requirePurchase } from '../rights.js';
 import { orderDayOf } from '../today.js';
 
+const ZERO: Fraction = { num: 0n, den: 1n };
 const LAST = Number.MAX_SAFE_INTEGER;
 const DAY_MS = 86_400_000;
 /** O-6: an older count says nothing any more. */
@@ -54,8 +56,8 @@ interface Target {
   date: string;
   rest: boolean;
   copied_from: string | null;
-  /** the lines to copy: of these ranges, entered after `after_ms` */
-  ranges: Array<[number, number]>;
+  /** the days to copy: their lines entered after `after_ms` */
+  copied: OpenedDay[];
   after_ms: number;
 }
 
@@ -74,9 +76,9 @@ function target(days: readonly OpenedDay[], date: string, rest: boolean, now: nu
     const from = addDays(date, -7 * k);
     const same = days.filter((d) => d.business_date === from && d.closed === 1);
     if (!same.some((d) => d.sold === 1)) continue;
-    return { date, rest, copied_from: from, ranges: same.map((d) => [d.seq, d.next_seq]), after_ms: rest ? now - k * 7 * DAY_MS : Number.NEGATIVE_INFINITY };
+    return { date, rest, copied_from: from, copied: same, after_ms: rest ? now - k * 7 * DAY_MS : Number.NEGATIVE_INFINITY };
   }
-  return { date, rest, copied_from: null, ranges: [], after_ms: 0 };
+  return { date, rest, copied_from: null, copied: [], after_ms: 0 };
 }
 
 /** Sorted, overlapping ranges made one. */
@@ -118,44 +120,56 @@ function usedByDishes(inputs: CostInputs): Set<string> {
 
 const exact = (u: ReadonlyMap<string, Fraction>): OrderNeedsDish['usage'] => [...u].map(([stock_item_id, f]) => ({ stock_item_id, num: f.num.toString(), den: f.den.toString() }));
 
-/** O-4: the plates of the copied days, and what they use by the recipes of now. */
-function plates(inputs: CostInputs, rows: readonly DayLine[], targets: readonly Target[], voids: ReturnType<typeof voidsByLine>, charge: string | null, branch_id: string | null, now_ms: number): Pick<OrderNeedsResponse, 'dishes' | 'left_out'> {
-  const counted = rows
-    .filter((l) => l.line_kind !== 'deal' && l.item_id !== null && l.item_id !== charge && !isFixLine(l) && l.return_of === null)
-    .flatMap((l) => {
-      const times = targets.filter((t) => (l.added_at ?? 0) > t.after_ms && t.ranges.some(([from, to]) => l.added_seq > from && l.added_seq < to)).length;
-      return times === 0 ? [] : [{ l, times }];
-    });
-  const now = byLine(costLines(inputs, counted.map((c) => asCostRow(c.l)), { branch_id, now_ms }));
+/** What one day sold: whole plates, and what they use by the recipes of now. Fractions, so days add up exactly. */
+interface DaySales {
+  dishes: Map<string, { item_id: string; name: string; sale_unit: SaleUnit; plates: number; usage: Map<string, Fraction> }>;
+  left_out: Map<string, OrderNeedsResponse['left_out'][number]>;
+}
+function salesOf(inputs: CostInputs, rows: readonly DayLine[], voids: ReturnType<typeof voidsByLine>, charge: string | null, branch_id: string | null, now_ms: number): DaySales {
+  const counted = rows.filter((l) => l.line_kind !== 'deal' && l.item_id !== null && l.item_id !== charge && !isFixLine(l) && l.return_of === null);
+  const now = byLine(costLines(inputs, counted.map(asCostRow), { branch_id, now_ms }));
   const memo = new Map<string, LineExplosion>();
-  const dishes = new Map<string, { item_id: string; name: string; sale_unit: SaleUnit; plates: number; usage: Map<string, Fraction> }>();
-  const left = new Map<string, OrderNeedsResponse['left_out'][number]>();
-  for (const { l, times } of counted) {
+  const out: DaySales = { dishes: new Map(), left_out: new Map() };
+  for (const l of counted) {
     const s = usageShares({ ...l, is_remake: false, voids: voids.get(l.order_item_id) ?? NO_VOIDS });
     const used = s.sold + s.comp + s.staff_meal; // not thrown away, not cancelled
     if (used === 0 || s.units === 0 || l.quantity === null) continue;
     const sale_unit: SaleUnit = l.sale_unit === 'g' || l.sale_unit === 'ml' ? l.sale_unit : 'piece';
-    const n = Number(divRound(BigInt(l.quantity) * BigInt(used), BigInt(s.units))) * times;
+    const plates = Number(divRound(BigInt(l.quantity) * BigInt(used), BigInt(s.units)));
     const line = withCost(l, now.get(l.order_item_id));
     const none = line.cost_status === null || line.cost_status === 'no_recipe';
     const ex = none ? null : explodeLine(inputs, line, false, memo);
     if (ex === null || ex.partial || !ex.quantityKnown) {
       const reason = none ? 'no_recipe' : 'recipe_incomplete';
-      const key = `${l.item_id} ${sale_unit} ${reason}`;
-      const at = left.get(key);
-      if (at === undefined) left.set(key, { name: l.name, sale_unit, plates: n, reason });
-      else at.plates += n;
+      addLeftOut(out, `${l.item_id} ${sale_unit} ${reason}`, { name: l.name, sale_unit, plates, reason });
       continue;
     }
-    const key = `${l.item_id} ${sale_unit}`;
-    let d = dishes.get(key);
-    if (d === undefined) dishes.set(key, (d = { item_id: l.item_id!, name: l.name, sale_unit, plates: 0, usage: new Map() }));
-    d.plates += n;
-    for (const [id, u] of ex.usage) d.usage.set(id, add(d.usage.get(id) ?? { num: 0n, den: 1n }, scale(u, used * times, s.units)));
+    addDish(out, `${l.item_id} ${sale_unit}`, { item_id: l.item_id!, name: l.name, sale_unit, plates, usage: new Map([...ex.usage].map(([id, u]) => [id, scale(u, used, s.units)])) });
+  }
+  return out;
+}
+function addDish(out: DaySales, key: string, d: DaySales['dishes'] extends Map<string, infer D> ? D : never): void {
+  let at = out.dishes.get(key);
+  if (at === undefined) out.dishes.set(key, (at = { ...d, plates: 0, usage: new Map() }));
+  at.plates += d.plates;
+  for (const [id, u] of d.usage) at.usage.set(id, add(at.usage.get(id) ?? ZERO, u));
+}
+function addLeftOut(out: DaySales, key: string, d: OrderNeedsResponse['left_out'][number]): void {
+  const at = out.left_out.get(key);
+  if (at === undefined) out.left_out.set(key, { ...d });
+  else at.plates += d.plates;
+}
+
+/** O-4: the plates of all days bought for. A day copied twice is added twice. */
+function plates(sales: readonly DaySales[]): Pick<OrderNeedsResponse, 'dishes' | 'left_out'> {
+  const all: DaySales = { dishes: new Map(), left_out: new Map() };
+  for (const s of sales) {
+    for (const [key, d] of s.dishes) addDish(all, key, d);
+    for (const [key, d] of s.left_out) addLeftOut(all, key, d);
   }
   return {
-    dishes: [...dishes.values()].filter((d) => d.plates > 0).sort((a, b) => b.plates - a.plates || a.name.localeCompare(b.name)).map(({ usage, ...d }) => ({ ...d, usage_plates: d.plates, usage: exact(usage) })),
-    left_out: [...left.values()].filter((d) => d.plates > 0).sort((a, b) => b.plates - a.plates || a.name.localeCompare(b.name)),
+    dishes: [...all.dishes.values()].filter((d) => d.plates > 0).sort((a, b) => b.plates - a.plates || a.name.localeCompare(b.name)).map(({ usage, ...d }) => ({ ...d, usage_plates: d.plates, usage: exact(usage) })),
+    left_out: [...all.left_out.values()].filter((d) => d.plates > 0).sort((a, b) => b.plates - a.plates || a.name.localeCompare(b.name)),
   };
 }
 
@@ -212,13 +226,50 @@ const isAfter = (m: Move, c: Counted): boolean => m.day_seq > c.day_seq || (m.da
 
 const ceilOf = (f: Fraction): number => Number((f.num + f.den - 1n) / f.den);
 const floorOf = (f: Fraction): number => Number(f.num / f.den);
-const ZERO: Fraction = { num: 0n, den: 1n };
 
 /** 6. The lines after `from` that no bill or day close has costed yet, as a bill closing now would cost them (O-6). */
 function costOpenLines(db: Database.Database, inputs: CostInputs, rows: readonly DayLine[], from: number, branch_id: string | null, now_ms: number): DayLine[] {
   const open = [...new Set(rows.filter((l) => l.cost_status === null && l.added_seq > from).map((l) => l.order_id))];
   const costed = byLine(costLines(inputs, db.prepare(BILL_CLOSE_READ).all({ order_ids: JSON.stringify(open), branch_id, recost: 0 }) as CostRow[], { branch_id, now_ms }));
   return rows.map((l) => (l.cost_status === null ? withCost(l, costed.get(l.order_item_id)) : l));
+}
+
+// ------------------------------------------------------------------------------------------------ the days that are over
+
+/** What one day's lines used of each item since that item's count; `about`: not all of it is known. */
+type DayUsage = Map<string, { used: Fraction; about: boolean }>;
+/**
+ * §6: what the days before the last opened one sold and used is worked out once and kept, until the config or the calendar
+ * date changes, or something happens to one of a day's orders (TOUCHED). The last opened day is worked out at every read.
+ */
+interface KeptDays {
+  inputs: CostInputs;
+  today: string;
+  /** every event up to here has been looked at */
+  seq: number;
+  sales: Map<string, DaySales>;
+  usage: Map<string, DayUsage>;
+}
+const KEEP_AT_MOST = 100; // answers of a day each; a branch asks for about 30
+export const keptDays = new WeakMap<Database.Database, KeptDays>();
+
+/** The lines whose order had an event since; whatever changes a line, its cost or its voids is on its order's stream. */
+const TOUCHED = `
+SELECT DISTINCT l.added_seq FROM events e JOIN order_lines l ON l.order_id = e.stream_id
+ WHERE e.seq > ? AND e.stream_type = 'order' AND l.added_seq < ?`;
+
+function kept(db: Database.Database, inputs: CostInputs, today: string, at_seq: number, days: readonly OpenedDay[]): KeptDays {
+  let k = keptDays.get(db);
+  const touched = db.prepare(TOUCHED).pluck().all(k?.seq ?? at_seq, days[0]?.seq ?? 0) as number[];
+  if (k === undefined || k.inputs !== inputs || k.today !== today || k.seq > at_seq) k = { inputs, today, seq: at_seq, sales: new Map(), usage: new Map() };
+  for (const d of days) {
+    if (!touched.some((seq) => seq > d.seq && seq < d.next_seq)) continue;
+    for (const m of [k.sales, k.usage]) for (const key of m.keys()) if (key.startsWith(d.event_id)) m.delete(key);
+  }
+  for (const m of [k.sales, k.usage]) if (m.size > KEEP_AT_MOST) m.clear();
+  k.seq = at_seq;
+  keptDays.set(db, k);
+  return k;
 }
 
 // ------------------------------------------------------------------------------------------------ orders, suppliers
@@ -322,11 +373,45 @@ export function orderNeeds(ctx: QueryCtx, q: OrderNeedsQuery): OrderNeedsRespons
   const from = Math.min(LAST, ...floors.values());
   const moves = db.prepare(MOVES).all({ ids: JSON.stringify(ids), from: Math.min(LAST, ...anchors.map((a) => a.c.day_seq)) }) as Move[];
 
-  const ranges = merged([...(from === LAST ? [] : [[from, LAST] as [number, number]]), ...targets.flatMap((t) => t.ranges.map(([a, b]): [number, number] => [a, b]))]);
-  const lines = readLinesIn(db, ranges);
+  // each day apart: its lines are read only when its answer is not kept
+  const charge = chargeItemOf(ctx.branchConfig);
+  const keep = kept(db, inputs, cal.today, at_seq, opened);
+  const sinceCount = opened
+    .filter((d) => d.next_seq > from)
+    .map((d) => {
+      const own = new Map([...floors].filter(([, f]) => f < d.next_seq).map(([id, f]) => [id, Math.max(f, d.seq)]));
+      const key = `${d.event_id} ${JSON.stringify([...own].map(([id, f]) => (f === d.seq ? id : [id, f])))}`;
+      return { d, own, key, done: keep.usage.get(key) };
+    });
+  const copies = targets.flatMap((t) => t.copied.map((d) => ({ d, t, done: t.rest ? undefined : keep.sales.get(d.event_id) })));
+  const missing = [...sinceCount, ...copies].filter((x) => x.done === undefined).map(({ d }): [number, number] => [d.seq, d.next_seq]);
+  const lines = readLinesIn(db, merged(missing));
   const voidEvents = readDayOrderEvents(db, [...new Set(lines.map((l) => l.order_id))], ['ItemVoided']);
-  const since = costOpenLines(db, inputs, lines.filter((l) => l.added_seq > from), from, branch_id, now);
-  const used = usageOf(inputs, since, [], voidEvents, floors).items;
+  const known_lines = costOpenLines(db, inputs, lines, from, branch_id, now);
+  const linesOf = (all: readonly DayLine[], d: OpenedDay) => all.filter((l) => l.added_seq > d.seq && l.added_seq < d.next_seq);
+
+  const used: DayUsage = new Map();
+  for (const { d, own, key, done } of sinceCount) {
+    let day = done;
+    if (day === undefined) {
+      const first = Math.min(...own.values());
+      day = new Map();
+      for (const [id, u] of usageOf(inputs, linesOf(known_lines, d).filter((l) => l.added_seq > first), [], voidEvents, own).items) if (own.has(id)) day.set(id, { used: u.used_after_count, about: u.used_after_open || u.status === 'partial' });
+      if (d.next_seq !== LAST) keep.usage.set(key, day);
+    }
+    for (const [id, u] of day) {
+      const at = used.get(id);
+      used.set(id, at === undefined ? u : { used: add(at.used, u.used), about: at.about || u.about });
+    }
+  }
+  const voids = voidsByLine(voidEvents);
+  const sales = copies.map(({ d, t, done }) => {
+    const again = done ?? (t.rest ? undefined : keep.sales.get(d.event_id));
+    if (again !== undefined) return again;
+    const day = salesOf(inputs, linesOf(lines, d).filter((l) => (l.added_at ?? 0) > t.after_ms), voids, charge, branch_id, now);
+    if (!t.rest && d.next_seq !== LAST) keep.sales.set(d.event_id, day);
+    return day;
+  });
 
   // prepared goods: what one count of them, and what was thrown away of them, is as raw goods
   const cookedParts = cooked.map((t) => {
@@ -368,9 +453,9 @@ export function orderNeeds(ctx: QueryCtx, q: OrderNeedsQuery): OrderNeedsRespons
         const u = used.get(id);
         const came = sum.received + sum.transfer_in;
         const wasted = sum.waste_raw + ceilOf(cookedWaste);
-        const eaten = u === undefined ? 0 : ceilOf(u.used_after_count);
+        const eaten = u === undefined ? 0 : ceilOf(u.used);
         const raw_part = floorOf(prepared);
-        there = { qty: c.qty + came + raw_part - wasted - eaten, came, wasted, used: in_recipe ? eaten : null, prepared: raw_part, about: u !== undefined && (u.used_after_open || u.status === 'partial') };
+        there = { qty: c.qty + came + raw_part - wasted - eaten, came, wasted, used: in_recipe ? eaten : null, prepared: raw_part, about: u !== undefined && u.about };
       }
     }
     const o = ordering.get(id);
@@ -399,8 +484,6 @@ export function orderNeeds(ctx: QueryCtx, q: OrderNeedsQuery): OrderNeedsRespons
     };
   });
 
-  const charge = chargeItemOf(ctx.branchConfig);
-  const sold = plates(inputs, lines, targets, voidsByLine(voidEvents), charge, branch_id, now);
   return {
     as_of_seq: at_seq,
     now,
@@ -409,7 +492,7 @@ export function orderNeeds(ctx: QueryCtx, q: OrderNeedsQuery): OrderNeedsRespons
     until,
     choices: cal.choices,
     days: targets.map(({ date, rest, copied_from }) => ({ date, rest, copied_from })),
-    ...(targets.every((t) => t.copied_from === null) ? { dishes: menuDishes(ctx, inputs, charge), left_out: [] } : sold),
+    ...(targets.every((t) => t.copied_from === null) ? { dishes: menuDishes(ctx, inputs, charge), left_out: [] } : plates(sales)),
     items: items.sort((a, b) => a.name.localeCompare(b.name) || (a.stock_item_id < b.stock_item_id ? -1 : 1)),
     open_lines: openLines(ctx),
     suppliers: supplierList(db, ctx.branchConfig).map(({ supplier_id, name, active }) => ({ supplier_id, name, active })),
