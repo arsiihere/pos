@@ -48,6 +48,54 @@ async function scan(browser: Browser, table: string, locale: 'en-US' | 'ur-PK'):
 }
 /** names stand between marks that keep left and right apart */
 const plain = (s: string): RegExp => new RegExp(`^${s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/ /g, '[ \\u2066-\\u2069]+')}[\\u2066-\\u2069]*$`);
+/** design C put on the open page (its looks only): the words that lie on a photo or its +, and the words broken in two */
+const wrongInPlain = (page: Page, dir: 'ltr' | 'rtl', rows: '.gq__card' | '.gq__line') => page.evaluate(([dir, rows]) => {
+  const root = document.querySelector<HTMLElement>('.gq')!;
+  const was = root.getAttribute('dir');
+  root.classList.add('gq--plain');
+  root.setAttribute('dir', dir!);
+  /** what is seen of it: a box may hide what does not fit */
+  const seen = (e: Element, q: { left: number; right: number; top: number; bottom: number }): typeof q => {
+    const c = e.getBoundingClientRect();
+    const r = getComputedStyle(e).overflowX !== 'hidden' ? q : { left: Math.max(q.left, c.left), right: Math.min(q.right, c.right), top: Math.max(q.top, c.top), bottom: Math.min(q.bottom, c.bottom) };
+    return e.matches('.gq__card, .gq__line') ? r : seen(e.parentElement!, r);
+  };
+  const wrong: string[] = [];
+  const made: Element[] = [];
+  const marked: Element[] = [];
+  for (const row of document.querySelectorAll(rows!)) {
+    if (rows === '.gq__card' && !row.classList.contains('gq__card--photo')) {
+      row.classList.add('gq__card--photo');
+      marked.push(row);
+    }
+    if (row.querySelector('img') === null) made.push(row.insertAdjacentElement('afterbegin', document.createElement('img'))!);
+    if (rows === '.gq__card' && row.querySelector('.gq__about') === null) {
+      const about = document.createElement('span');
+      about.className = 'gq__about';
+      about.textContent = 'Chicken on the bone in tomato, ginger and green chilli';
+      made.push(row.querySelector('h3')!.insertAdjacentElement('afterend', about)!);
+    }
+    const things = [...row.querySelectorAll('img, .gq__plus, .gq__count')].map((x) => x.getBoundingClientRect()).filter((r) => r.width > 0);
+    for (const box of row.querySelectorAll('h3, .gq__about, .gq__serves, .gq__buy > span, .gq__line > div:not(.gq__count)')) {
+      const texts = document.createTreeWalker(box, NodeFilter.SHOW_TEXT);
+      while (texts.nextNode()) for (const w of texts.currentNode.textContent!.matchAll(/[\p{L}\p{N},.]+/gu)) {
+        const r = document.createRange();
+        r.setStart(texts.currentNode, w.index);
+        r.setEnd(texts.currentNode, w.index + w[0].length);
+        const at = [...r.getClientRects()].map((q) => seen(texts.currentNode.parentElement!, q)).filter((q) => q.right - q.left > 1 && q.bottom - q.top > 1);
+        if (new Set(at.map((q) => Math.round(q.top))).size > 1) wrong.push(`broken: ${w[0]}`);
+        if (at.some((q) => things.some((t) => q.left < t.right - 1 && q.right > t.left + 1 && q.top < t.bottom - 1 && q.bottom > t.top + 1))) wrong.push(`covered: ${w[0]}`);
+      }
+    }
+  }
+  const wide = document.documentElement.scrollWidth - window.innerWidth;
+  if (wide > 0) wrong.push(`slides sideways: ${wide}`);
+  made.forEach((x) => x.remove());
+  marked.forEach((x) => x.classList.remove('gq__card--photo'));
+  root.classList.remove('gq--plain');
+  if (was === null) root.removeAttribute('dir'); else root.setAttribute('dir', was);
+  return wrong;
+}, [dir, rows]);
 const tap = (page: Page, name: string | RegExp) => page.getByRole('button', { name: typeof name === 'string' ? plain(name) : name }).first().click();
 const plus = (page: Page, dish: string) => page.locator('.gq__card', { has: page.getByRole('heading', { name: dish, exact: true }) }).locator('.gq__plus').click();
 
@@ -121,6 +169,16 @@ test('[02q T-19] two phones, one order, the kitchen, the waiter, the bill, Paid'
   await ali.evaluate(() => window.scrollTo(0, 0));
   await thirteen('.gq__going ul');
   await expect(ali.getByRole('button', { name: 'Stop, take it back' })).toBeInViewport({ ratio: 1 });
+  // QA P6-3: in design C it is a white button on the dark page
+  const strip = await ali.getByRole('button', { name: 'Stop, take it back' }).evaluate((x) => {
+    const root = document.querySelector('.gq')!;
+    root.classList.add('gq--plain');
+    const of = (e: Element) => { const c = getComputedStyle(e); return [c.backgroundColor, c.color]; };
+    const out = [of(x), of(x.closest('.gq__mind')!)];
+    root.classList.remove('gq--plain');
+    return out;
+  });
+  expect(strip).toEqual([['rgb(255, 255, 255)', 'rgb(29, 11, 8)'], ['rgb(29, 11, 8)', 'rgb(255, 255, 255)']]);
   expect(await ali.locator('.gq__run').evaluate((x) => x.getBoundingClientRect().height)).toBe(7);
   await ali.setViewportSize({ width: 390, height: 844 });
   await expect(sara.getByText('کچن', { exact: false }).first()).toBeVisible();
@@ -204,6 +262,38 @@ test('[02q T-19, S-3] the Wi-Fi goes while an order is sent: it goes once, and t
   expect(await ali.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
   await ali.setViewportSize({ width: 390, height: 844 });
   await plus(ali, 'Malai Boti');
+  // the same phone's page once more, to look at: its size and direction change under the hand of the test
+  const again = await ali.context().newPage();
+  await again.goto(ali.url());
+  await expect(again.locator('.gq__card').first()).toBeVisible();
+  // QA P6-1, P6-2: design C: no word on a plate or its +, none broken in two, in Urdu and with letters at 200 % too
+  for (const width of [390, 320, 195, 180]) for (const dir of ['ltr', 'rtl'] as const) {
+    await again.setViewportSize({ width, height: 640 });
+    expect(await wrongInPlain(again, dir, '.gq__card'), `cards, ${width} ${dir}`).toEqual([]);
+  }
+  await tap(again, /^Our order/);
+  // QA P6-5: a long name is cut at its end, the word beside it stays
+  await again.setViewportSize({ width: 360, height: 740 });
+  const cut = await again.locator('.gq__by').first().evaluate((x) => {
+    const name = x.querySelector('bdi');
+    if (name === null) return null;
+    const was = [name.textContent, x.closest('.gq')!.getAttribute('dir')];
+    name.textContent = 'Muhammad Hamza Abdul Rehman Chaudhry the Third';
+    x.closest('.gq')!.setAttribute('dir', 'rtl');
+    const word = document.createRange();
+    word.selectNode([...name.parentElement!.childNodes].find((n) => n !== name && n.textContent!.trim() !== '')!);
+    const [w, box, n] = [word.getBoundingClientRect(), x.getBoundingClientRect(), name.getBoundingClientRect()];
+    const out = { cut: name.scrollWidth > name.clientWidth, from: getComputedStyle(name).direction, word: w.width > 10 && w.left >= box.left - 1 && w.right <= box.right + 1 && (w.right <= n.left + 1 || w.left >= n.right - 1) };
+    name.textContent = was[0]!;
+    if (was[1] === null) x.closest('.gq')!.removeAttribute('dir'); else x.closest('.gq')!.setAttribute('dir', was[1]!);
+    return out;
+  });
+  expect(cut).toEqual({ cut: true, from: 'ltr', word: true });
+  for (const width of [390, 195, 180]) for (const dir of ['ltr', 'rtl'] as const) {
+    await again.setViewportSize({ width, height: 640 });
+    expect(await wrongInPlain(again, dir, '.gq__line'), `our order, ${width} ${dir}`).toEqual([]);
+  }
+  await again.close();
   await tap(ali, /^Our order/);
   const mark = g.mark();
   // QA P5-22: a double tap opens the popup and answers nothing in it

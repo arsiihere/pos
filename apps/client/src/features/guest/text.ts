@@ -333,4 +333,6 @@ export const translator =
   (key, vars = {}) =>
     // names are wrapped so that a Latin name inside Urdu keeps its own direction
     TEXT[lang][key].replace(/\{(\w+)\}/g, (_, k: string) => (k === 'name' ? `\u2068${vars[k] ?? ''}\u2069` : String(vars[k] ?? '')));
+/** QA P6-9: a phone number inside Urdu stands as it was written: its groups are read from the left */
+export const numbersAsWritten = (s: string): string => s.replace(/\+?\d(?:[ -]?\d)+/g, '\u2066$&\u2069');
 export const hasKey = (key: string): key is Key => Object.hasOwn(en, key);

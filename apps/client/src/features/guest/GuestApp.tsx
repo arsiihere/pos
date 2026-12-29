@@ -5,7 +5,7 @@ import { colourOf, MenuList, photoUrl, perKilo } from './Menu';
 import { Calls, OldBills, OurTable } from './OurTable';
 import { store } from './store';
 import { openStream } from './stream';
-import { hasKey, translator, type Key, type Lang, type T } from './text';
+import { hasKey, numbersAsWritten, translator, type Key, type Lang, type T } from './text';
 
 const NO_MINUTES = {};
 
@@ -431,6 +431,12 @@ function useStill(lines: readonly ViewLine[]): { rows: Array<{ line: ViewLine; o
   return { rows, stay: () => setTaps((n) => n + 1) };
 }
 
+/** QA P6-5: a long name is cut at its end, in both languages; the word beside it stays */
+function By({ t, what, name }: { t: T; what: 'added_by' | 'changed_by'; name: string }) {
+  const [before, after] = t(what, { name: '\n' }).split(/\u2068\n\u2069/);
+  return <>{before}<bdi>{name}</bdi>{after}</>;
+}
+
 function Cart({ t, lang, view, menu, quote, can, busy, tap }: { t: T; lang: Lang; view: View; menu: Menu | null; quote: Quote | null; can: boolean; busy: boolean; tap: (op: CartOp) => Promise<boolean> }) {
   const cards = useMemo(() => (menu === null ? null : colourOf(menu)), [menu]);
   const { rows, stay } = useStill(view.cart.lines);
@@ -446,10 +452,10 @@ function Cart({ t, lang, view, menu, quote, can, busy, tap }: { t: T; lang: Lang
       <div>
         <h3><bdi>{l.name}</bdi></h3>
         {l.options.length > 0 && <p><bdi>{l.options.join(', ')}</bdi></p>}
-        {notes !== '' && <p><i><bdi>{notes}</bdi></i></p>}
+        {notes !== '' && <p><i><bdi>{numbersAsWritten(notes)}</bdi></i></p>}
         <p className="gq__by">
-          <span>{t('added_by', { name: l.added_by })}{l.last_change !== null && l.last_change.by !== l.added_by && '\u00a0·\u00a0'}</span>
-          {l.last_change !== null && l.last_change.by !== l.added_by && <span className="gq__last">{t('changed_by', { name: l.last_change.by })}</span>}
+          <span><By t={t} what="added_by" name={l.added_by} />{l.last_change !== null && l.last_change.by !== l.added_by && '\u00a0·\u00a0'}</span>
+          {l.last_change !== null && l.last_change.by !== l.added_by && <span className="gq__last"><By t={t} what="changed_by" name={l.last_change.by} /></span>}
         </p>
         {l.price_minor !== null && menu !== null && <p>{money(l.price_minor, menu.prices.exponent)}</p>}
         {kilo !== null && <p>{kilo}</p>}

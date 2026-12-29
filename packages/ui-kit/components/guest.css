@@ -195,7 +195,8 @@
 /* one row, whoever changes the line: nothing under it moves. Where both do not fit, only the last one who touched it
    is seen: the other wraps into a second row, which the height hides (QA P5-8) */
 .gq__by { display: flex; flex-flow: row-reverse wrap; justify-content: flex-end; height: 1.35em; height: 1lh; overflow: hidden; white-space: nowrap; }
-.gq__by span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.gq__by span { display: flex; max-width: 100%; overflow: hidden; white-space: pre; }
+.gq__by bdi { overflow: hidden; text-overflow: ellipsis; }
 .gq__by .gq__last { order: -1; }
 .gq__line img { flex: none; width: 76px; height: 76px; border-radius: 50%; object-fit: cover; }
 .gq__line > div:not(.gq__count) { flex: 1; min-width: 0; overflow-wrap: anywhere; font-size: 16px; }
@@ -260,8 +261,7 @@
 .gq--plain .gq__menu section > h2 { font-size: 22px; padding-block-end: 4px; }
 /* one dish a row: the words, then the plate with the + on its rim */
 .gq--plain .gq__cards { grid-template-columns: 1fr; }
-.gq--plain .gq__card { grid-column: 1; min-height: 96px; justify-content: center; gap: 4px; padding: 16px 84px 16px 20px; border-block-end: 1px solid var(--gq-line); }
-.gq--plain[dir='rtl'] .gq__card { padding-inline: 20px 84px; }
+.gq--plain .gq__card { grid-column: 1; min-height: 96px; justify-content: center; gap: 4px; padding-block: 16px; padding-inline: 20px 84px; border-block-end: 1px solid var(--gq-line); }
 .gq--plain .gq__card--photo { min-height: 128px; padding-inline-end: 140px; }
 .gq--plain .gq__card--photo::before { content: none; }
 .gq--plain .gq__card h3 { font-size: 19px; }
@@ -282,6 +282,7 @@
 .gq--plain .gq__line img { width: 60px; height: 60px; }
 .gq--plain .gq__line .gq__count { flex-direction: row; }
 .gq--plain .gq__going { background: #1d0b08; }
+.gq--plain .gq__going .gq__mind { background: #1d0b08; color: #fff; }
 .gq--plain .gq__going .gq__go { background: #fff; border-color: #fff; color: #1d0b08; }
 .gq--plain .gq__left { font-weight: 700; }
 .gq--plain .gq__tabs { background: #fff; border-block-start: 1px solid var(--gq-line); }
@@ -293,3 +294,12 @@
 .gq--plain .gq__round li { font-weight: 600; font-size: 17px; }
 /* the one-tap orders stand inside the menu, which has its own edges */
 .gq__menu .gq__calls--top { margin: 8px 0 0; padding-inline: 20px; }
+/* letters at 200 %: the plate stands over the words, the + beside the price (QA P6-2) */
+@media (max-width: 260px) {
+  .gq--plain .gq__card, .gq--plain .gq__card--photo { padding-inline: 20px; }
+  .gq--plain .gq__card--photo { padding-block-start: 128px; }
+  .gq--plain .gq__card img { inset-block-start: 16px; inset-inline: 20px auto; }
+  .gq--plain .gq__plus, .gq--plain .gq__card--photo .gq__plus { position: relative; inset: auto; }
+  .gq--plain .gq__line .gq__count { flex-direction: column-reverse; }
+  .gq--plain .gq__welcome h2 { font-size: 26px; }
+}

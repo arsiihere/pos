@@ -386,6 +386,29 @@ describe('02q §8.1: at the table', () => {
     expect(dom.text()).not.toContain('about 25 min');
   });
 
+  it('QA P6-9: a phone number in a note stands as it was written, beside Urdu too', async () => {
+    await seated();
+    await lines[0]!.say('view', view({ version: 6, cart: { lines: [line({ note: 'کال 0300 1234567, no nuts, 2 plates' })] } }));
+    await tap('Our order');
+    expect(dom.container.querySelector('.gq__line i')!.textContent).toBe('کال \u20660300 1234567\u2069, no nuts, 2 plates');
+  });
+
+  it('QA P6-4: "2 karahi" with something to choose: its page says how many and what they cost, and 2 go in; the + of the same dish gives one', async () => {
+    const g = { group_id: 'M', name: 'Which piece', min: 1, max: 1, options: [{ option_id: 'LEG', name: 'Leg', is_default: false, price_minor: 1000 }, { option_id: 'BREAST', name: 'Breast', is_default: false, price_minor: 1000 }] };
+    answers['GET /menu'] = () => reply(200, { data: { ...MENU, items: [MENU.items[0]!, { ...MENU.items[1]!, option_groups: ['M'] }], option_groups: [g], settings: { ...MENU.settings, shortcuts: [{ shortcut_id: 'A', kind: 'order', name_en: '2 karahi', name_ur: 'کڑاہی', item_id: 'I2', quantity: 2 }] } } });
+    await seated();
+    dom.click(dom.container.querySelector<HTMLButtonElement>('[aria-label="One tap"] button')!);
+    const foot = () => dom.container.querySelector<HTMLButtonElement>('.gq__go--foot')!;
+    dom.click([...dom.container.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')].find((b) => b.textContent!.startsWith('Leg'))!);
+    expect(foot().textContent).toBe('Add to our order (2)4,340');
+    dom.click(foot());
+    await flush(8);
+    expect(calls.at(-1)!.body.op).toMatchObject({ kind: 'add', item_id: 'I2', quantity: 2, options: [{ option_id: 'LEG', quantity: 1 }] });
+    dom.click([...dom.container.querySelectorAll<HTMLButtonElement>('.gq__plus')][1]!);
+    dom.click([...dom.container.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')].find((b) => b.textContent!.startsWith('Leg'))!);
+    expect(foot().textContent).toBe('Add to our order2,170');
+  });
+
   it('[02q B-2] a one-tap order: its price stands on it, it goes into the cart; one that needs a choice opens the dish; sold out: the word', async () => {
     const order = (shortcut_id: string, item_id: string, quantity: number) => ({ shortcut_id, kind: 'order', name_en: `${quantity} ${item_id}`, name_ur: 'روٹی', item_id, quantity });
     answers['GET /menu'] = () => reply(200, { data: { ...MENU, settings: { ...MENU.settings, shortcuts: [order('A', 'I1', 4), order('B', 'I2', 1), order('C', 'GONE', 1)] } } });

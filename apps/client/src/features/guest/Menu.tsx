@@ -123,7 +123,7 @@ export function MenuList(p: MenuProps) {
   const { t, lang, menu, view, why, can, look, tap, minutes } = p;
   const categories = useMemo(() => cardsOf(menu).filter((c) => c.cards.length > 0), [menu]);
   const groups = useMemo(() => new Map(menu.option_groups.map((g) => [g.group_id, g])), [menu]);
-  const [open, setOpen] = useState<Pick<Card, 'id' | 'name'> | null>(null);
+  const [open, setOpen] = useState<(Pick<Card, 'id' | 'name'> & { quick?: { item_id: string; quantity: number } }) | null>(null);
   const [at, setAt] = useState(categories[0]?.category_id ?? '');
   const bar = useRef<HTMLElement>(null);
   const sections = useRef(new Map<string, HTMLElement>());
@@ -243,7 +243,7 @@ export function MenuList(p: MenuProps) {
                     type="button"
                     disabled={!can || no !== undefined}
                     onClick={() => {
-                      if (item.weighed || mustChoose(own)) return setOpen(at);
+                      if (item.weighed || mustChoose(own)) return setOpen({ id: at.id, name: at.name, quick: { item_id: item.item_id, quantity: s.quantity ?? 1 } });
                       void tap({ kind: 'add', item_id: item.item_id, quantity: s.quantity ?? 1, options: own.flatMap((g) => given(g).map((o) => ({ option_id: o.option_id, quantity: 1 }))), deal_choices: [], chips: [], note: '' });
                     }}
                   >
@@ -276,7 +276,7 @@ export function MenuList(p: MenuProps) {
           </section>
         );
       })}
-      {dish !== undefined && <Dish key={dish.id} {...p} card={dish} groups={groups} onClose={() => setOpen(null)} />}
+      {dish !== undefined && <Dish key={dish.id} {...p} card={dish} quick={open?.quick} groups={groups} onClose={() => setOpen(null)} />}
       {dish === undefined && open !== null && (
         // QA P5-19: it left the menu while its page was open: the page does not vanish under the finger
         <Sheet label={open.name} onClose={() => setOpen(null)}>
@@ -329,10 +329,10 @@ function Options({ t, menu, groups, times = 1, picks, onPick }: { t: T; menu: Me
   });
 }
 
-function Dish({ t, lang, menu, minutes, why, can, look, problem, tap, card, groups, onClose }: MenuProps & { card: Card; groups: ReadonlyMap<string, Group>; onClose: () => void }) {
+function Dish({ t, lang, menu, minutes, why, can, look, problem, tap, card, quick, groups, onClose }: MenuProps & { card: Card; /** B-2: opened by a one-tap order: its dish, and how many go in */ quick?: { item_id: string; quantity: number } | undefined; groups: ReadonlyMap<string, Group>; onClose: () => void }) {
   const free = card.sizes.filter((s) => !why.has(s.item_id));
   // PR-5: nothing is preselected where there is a choice of size
-  const [size, setSize] = useState<string | null>(card.sizes.length === 1 ? card.sizes[0]!.item_id : null);
+  const [size, setSize] = useState<string | null>(quick !== undefined && free.some((s) => s.item_id === quick.item_id) ? quick.item_id : card.sizes.length === 1 ? card.sizes[0]!.item_id : null);
   const item = card.sizes.find((s) => s.item_id === size) ?? null;
   const groupsOf = (i: Item | null | undefined): Group[] => i?.option_groups.flatMap((g) => groups.get(g) ?? []) ?? [];
   const [picks, setPicks] = useState<Picks>(() => startOf(groupsOf(item)));
@@ -368,6 +368,8 @@ function Dish({ t, lang, menu, minutes, why, can, look, problem, tap, card, grou
   const more_to_pay = !ready && price !== null && price > (deal !== null ? deal.price_minor : item!.price_minor);
   const choice = (gs: readonly Group[], p: Picks) => optionsOf(gs, p).map((o) => ({ option_id: o.option_id, quantity: 1 }));
 
+  const times = deal !== null || item?.weighed === true ? 1 : (quick?.quantity ?? 1);
+
   const add = async () => {
     setBusy(true);
     setFailed(false);
@@ -375,7 +377,7 @@ function Dish({ t, lang, menu, minutes, why, can, look, problem, tap, card, grou
     const ok = await tap(
       deal !== null
         ? { kind: 'add', deal_id: deal.deal_id, options: [], deal_choices: deal.parts.map((x) => ({ deal_part_id: x.deal_part_id, item_id: parts.get(x.deal_part_id)!.item_id, options: choice(groupsOf(byId.get(parts.get(x.deal_part_id)!.item_id)), parts.get(x.deal_part_id)!.picks) })), ...more }
-        : { kind: 'add', item_id: item!.item_id, options: choice(groupsOf(item), picks), deal_choices: [], ...more, ...(item!.weighed ? { wanted_g: grams! } : {}) },
+        : { kind: 'add', item_id: item!.item_id, options: choice(groupsOf(item), picks), deal_choices: [], ...more, ...(item!.weighed ? { wanted_g: grams! } : times > 1 ? { quantity: times } : {}) },
     );
     setBusy(false);
     if (ok) onClose();
@@ -485,8 +487,8 @@ function Dish({ t, lang, menu, minutes, why, can, look, problem, tap, card, grou
       </div>
       {!look && off === undefined && (
         <button type="button" className="gq__go gq__go--foot" disabled={!can || !ready || busy} onClick={() => void add()}>
-          <span>{t('add_to_order')}</span>
-          {price !== null && <span>{item?.weighed === true ? kiloWords(t, menu, item.price_minor, price - item.price_minor) : more_to_pay ? t('from', { price: money(price, menu.prices.exponent) }) : money(price, menu.prices.exponent)}</span>}
+          <span>{t('add_to_order')}{times > 1 && ` (${times})`}</span>
+          {price !== null && <span>{item?.weighed === true ? kiloWords(t, menu, item.price_minor, price - item.price_minor) : more_to_pay ? t('from', { price: money(price * times, menu.prices.exponent) }) : money(price * times, menu.prices.exponent)}</span>}
         </button>
       )}
     </Sheet>
