@@ -759,6 +759,20 @@ describe('02q, the two reviews of Phase 4', () => {
     expect((await at()).reason).toBe('ended');
   });
 
+  it('[02q V-10, §3.8] QA P7-9: two tables joined, the phone scans again: who added what never says one name twice', async () => {
+    const ali = await ordered();
+    await merge(seatingNow().seating_id);
+    const again = await enter('Ali');
+    await add(again, FX.piece, { quantity: 1 });
+    await send(again);
+    later();
+    for (const token of [ali, again]) {
+      const [b] = (await call('GET', '/bill', token)).data.bills;
+      expect(b.by_name.map((x: { name: string }) => x.name).sort()).toEqual(['Ali', 'Ali 2']);
+      expect(b.by_name.reduce((n: number, x: { minor: number }) => n + x.minor, 0)).toBe(b.lines.reduce((n: number, l: { amount_minor: number }) => n + l.amount_minor, 0));
+    }
+  });
+
   it('a joined table that was never paid shows its bill no longer than it stands', async () => {
     const ali = await ordered();
     await merge(seatingNow().seating_id);

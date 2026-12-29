@@ -1,5 +1,6 @@
 import type Database from 'better-sqlite3';
 import type { BillView } from '../billing/queries/bill.js';
+import { distinct } from './names.js';
 
 // 02q §3.8: who added what, in money, before tax as the lines of the bill stand there. It says "Added by Sara", never "Sara
 // owes" (R9-4). 1 statement.
@@ -34,5 +35,8 @@ export function byName(db: Database.Database, v: BillView, nameOf: (member_id: s
     }
     if (l.base_minor !== given) add(null, l.base_minor - given);
   }
-  return sums.size < 2 ? null : [...sums].map(([id, minor]) => ({ name: id === null ? null : nameOf(id), minor }));
+  if (sums.size < 2) return null;
+  // joined tables, or a phone that scanned again: members of more than one visit (V-10)
+  const names = distinct([...sums.keys()].map((id) => (id === null ? null : nameOf(id))));
+  return [...sums.values()].map((minor, k) => ({ name: names[k] ?? null, minor }));
 }

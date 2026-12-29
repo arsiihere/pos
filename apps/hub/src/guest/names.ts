@@ -23,3 +23,20 @@ export function freeName(name: string | null, taken: ReadonlyArray<string | null
 }
 
 export const shownName = (m: { name: string | null; n: number }): string => m.name ?? `Guest ${m.n}`;
+
+/** Names from more than one visit on one bill (joined tables, V-6): the first keeps its name; `null` stays. */
+export function distinct(names: ReadonlyArray<string | null>): Array<string | null> {
+  const used = [...names];
+  const seen = new Set<string>();
+  return names.map((name) => {
+    if (name === null) return null;
+    let free: string | null = name;
+    if (seen.has(name.toLowerCase())) {
+      const guest = /^Guest \d+$/.test(name);
+      free = guest ? freeName('Guest', [...used, 'Guest', 'Guest 1']) : freeName(name, used);
+      used.push(free);
+    }
+    seen.add(free!.toLowerCase());
+    return free;
+  });
+}
