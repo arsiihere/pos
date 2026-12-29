@@ -34,6 +34,17 @@ It creates nothing if nothing fits (a free account may have no vCPUs left in one
 5. The fixer builds the kit. When it says "KIT READY": `pos-qa start qa`, `pos-qa open qa`, `/chrome` must say connected. Then `pos-qa backup` once.
 6. Test it once: `bash qr.sh restart` in Cloud Shell; after 5 minutes `pos-qa check` is clean.
 
-## 3. What has been tried
+## 3. Line B: a second fixer and QA on the same server (30 December 2026)
 
-The script is 08e's with other names; the parts that copy a kit from a laptop and set the budget are left out. `azure.sh` ran against a stand-in for Azure (created, there already, nothing fits, paid account, delete). **Not tried by the 02q lead:** a real Azure machine from this copy, a second server on the same free account, Claude's sign-ins.
+Costs nothing more: the same machine, a user `qb` of its own with its own folders, kit, databases (`lineb_…`), desktop, Chrome, sessions and private backup repo (`pos-qr-backup-b`). Everything of line A stays as it is; nothing is upgraded or restarted. If memory (4.5 GB) or disk (14 GB) is not free, it stops and changes nothing. A firewall rule keeps line B away from line A's ports.
+
+1. Cloud Shell: `curl -fsSL -o qr.sh https://raw.githubusercontent.com/arsiihere/pos/qr/02q-line-b/tools/qr-server/azure.sh && bash qr.sh line-b`. After 10 minutes `bash qr.sh status-b` says **SETUP DONE**.
+2. Laptop: `cd ~ && curl -fsSL -o qr-setup.sh https://raw.githubusercontent.com/arsiihere/pos/qr/02q-line-b/tools/qr-server/setup.sh && bash qr-setup.sh laptop-b`, then `ssh qr-b`: `pos-qb sign-in`, `pos-qb start fixer`, `pos-qb open fixer` (trust the folder, sign in to Claude; leave with Ctrl+B, then D).
+3. A second window with `ssh -N qr-b-tunnel` (line A's tunnel may stay open: other ports). `http://localhost:16080/vnc.html`, password from `pos-qb desktop-password`: the Claude extension in that Chrome, same account.
+4. `pos-qb start qa`, `pos-qb open qa`: `/chrome` must say connected.
+
+Take it away again: `pos-qb stop qa`, `pos-qb stop fixer`, `pos-qb backup`. The user and its files stay until the server goes.
+
+## 4. What has been tried
+
+The script is 08e's with other names; the parts that copy a kit from a laptop and set the budget are left out. `azure.sh` ran against a stand-in for Azure (created, there already, nothing fits, paid account, delete). **Not tried by the 02q lead:** a real Azure machine from this copy, a second server on the same free account, Claude's sign-ins. **Line B:** the services and settings it writes were compared with line A's on a test machine (line A's are unchanged to the letter); the setup itself, the port rule and two Chromes side by side are not tried before the first run on the server.
