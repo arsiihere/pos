@@ -241,7 +241,7 @@ describe('02q §6.1: allowed by state (T-16)', () => {
   it('ended: only "this visit is over"', async () => {
     const { token } = await enter('Ali');
     db().prepare(`UPDATE qr_visits SET state = 'ENDED', end_reason = 'timeout', ended_at = 1`).run();
-    expect((await call('GET', '/g/v1/me', { token })).data).toEqual({ ended: true, reason: 'timeout', bill_until: null });
+    expect((await call('GET', '/g/v1/me', { token })).data).toEqual({ ended: true, reason: 'timeout', bill_until: null, notice: null });
     expect(await tries(token)).toEqual({ menu: 409, cart: 'ended', name: 'ended' });
     expect((await call('POST', '/g/v1/here', { token })).status).toBe(204);
   });

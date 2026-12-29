@@ -1,0 +1,363 @@
+import { GUEST_ACTOR_ID } from '@pos/domain';
+import { SnapshotTableQrSchema, type BranchConfig, type EventDraft, type PosEvent } from '@pos/events';
+import type { FastifyInstance } from 'fastify';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { guestServiceOf } from '../../src/guest';
+import { UNDO_MS } from '../../src/guest/pending';
+import { buildGuestDoor } from '../../src/guest/listener';
+import { GuestService } from '../../src/guest/service';
+import { cryptoSecrets } from '../../src/lib/secrets';
+import { currentConfigEntry, swapBranchConfig } from '../../src/sync/branch-config-holder';
+import { drawerDevice, FX, post, sendToKitchen, signInOn, STAFF, startBilling, VX, type Reply, type Who } from '../billing/fixtures';
+import type { TestHub } from '../helpers/test-hub';
+import { openDay, voidsMenu } from '../voids/fixtures';
+import { commandAs } from './support';
+
+// 02q §3.4, §6.3 (T-5, T-6, T-7, T-15): Send, its five seconds, and the order it becomes. Real staff commands beside it.
+
+const HOST = '192.168.10.2:8090';
+const T = VX.tables.T4;
+const CODE = 'AAAAAAAAAAA4';
+
+let hub: TestHub;
+let door: FastifyInstance;
+let service: GuestService;
+let manager: Who;
+
+const menu = (qr: Record<string, unknown> = {}, change: (c: BranchConfig) => Partial<BranchConfig> = () => ({})): BranchConfig => {
+  const base = { ...voidsMenu(), table_qr: SnapshotTableQrSchema.parse({ enabled: true, ...qr }) };
+  return { ...base, ...change(base) };
+};
+let configs = 0;
+const setConfig = (config: BranchConfig) => swapBranchConfig({ ...currentConfigEntry()!, config, snapshotHash: String((configs += 1)).padStart(64, 'c') });
+const append = (stream_type: string, event_type: string, stream_id: string, payload: Record<string, unknown>) =>
+  hub.deps.writer.run((tx) => void tx.append([{ stream_type, stream_id, event_type, schema_version: 1, payload, occurred_at: hub.clock.branchNow(), actor_id: STAFF.manager, device_id: 'D1' } as EventDraft]));
+const events = (type?: string): PosEvent[] =>
+  (hub.deps.db.prepare(`SELECT * FROM events ${type === undefined ? '' : 'WHERE event_type = ?'} ORDER BY seq`).all(...(type === undefined ? [] : [type])) as Array<{ payload: string }>).map((r) => ({ ...r, payload: JSON.parse(r.payload) })) as unknown as PosEvent[];
+
+const openDoor = () => buildGuestDoor({ service, clock: hub.clock, ids: hub.deps.ids, host: HOST, log: hub.app.log });
+beforeEach(async () => {
+  hub = await startBilling({ open: false });
+  hub.deps.secrets = cryptoSecrets;
+  openDay(hub, { menu: menu(), stock: { [FX.stock]: 0, [VX.naanStock]: 0 } });
+  append('table', 'TableQrCodeSet', T, { table_id: T, code: CODE, by_staff_id: STAFF.manager });
+  manager = signInOn(hub, STAFF.manager, drawerDevice(hub));
+  ok(await post(hub, manager, 'open-shift', 'OpenShift', { float_minor: 0, as_drawer: true }));
+  service = guestServiceOf(hub.app);
+  door = openDoor();
+});
+afterEach(async () => {
+  await door.close();
+  swapBranchConfig(null);
+  await hub.close();
+});
+
+const ok = (r: Reply): Reply => {
+  expect(r.status, JSON.stringify(r.error)).toBe(200);
+  return r;
+};
+/* eslint-disable @typescript-eslint/no-explicit-any -- test JSON */
+interface Answer {
+  status: number;
+  data: any;
+  code?: string;
+  reason?: string;
+  details: any;
+}
+/* eslint-enable @typescript-eslint/no-explicit-any */
+let ip = 0;
+async function call(method: 'GET' | 'POST', url: string, token?: string, body?: unknown): Promise<Answer> {
+  const res = await door.inject({ method, url: `/g/v1${url}`, remoteAddress: `10.1.${(ip += 1) % 250}.1`, headers: { host: HOST, ...(token === undefined ? {} : { authorization: `Bearer ${token}` }) }, ...(body === undefined ? {} : { payload: body as object }) });
+  const json = res.body === '' ? {} : JSON.parse(res.body);
+  return { status: res.statusCode, data: json.data, code: json.error?.code, reason: json.error?.details?.reason, details: json.error?.details };
+}
+async function enter(name: string): Promise<string> {
+  let r = await call('POST', '/join', undefined, { code: CODE, name });
+  if (r.data.ask !== undefined) r = await call('POST', '/join', undefined, { code: CODE, name, together: true, asked: r.data.ask.visit_id });
+  expect(r.status).toBe(200);
+  return r.data.token as string;
+}
+let ops = 0;
+const add = async (token: string, item_id: string = FX.naan, more: Record<string, unknown> = {}) =>
+  call('POST', '/cart', token, { op_id: `o${(ops += 1)}`, op: { kind: 'add', item_id, options: [], deal_choices: [], chips: [], note: '', ...more } });
+const quote = async (token: string) => (await call('POST', '/quote', token, {})).data;
+let ids = 0;
+async function send(token: string, o: { send_id?: string; quote_hash?: string; serve?: string } = {}): Promise<Answer & { send_id: string }> {
+  const body = { send_id: `send-no-${(ids += 1)}`, serve: 'sync', ...o, quote_hash: o.quote_hash ?? (await quote(token)).quote_hash };
+  return { ...(await call('POST', '/send', token, body)), send_id: body.send_id };
+}
+const later = (ms = UNDO_MS) => {
+  hub.clock.advance(ms);
+  service.tick();
+};
+const view = async (token: string) => {
+  const { data } = await call('GET', '/me', token);
+  return data.view ?? data;
+};
+const orders = () => hub.deps.db.prepare(`SELECT * FROM orders ORDER BY placed_at, order_id`).all() as Array<{ order_id: string; placed_by: string; guest_member_id: string | null }>;
+const settle = () => new Promise((r) => setImmediate(r));
+const cartNames = async (token: string) => (await view(token)).cart.lines.map((l: { name: string; quantity: number }) => `${l.quantity} ${l.name}`);
+
+describe('02q §3.4: from Send to the kitchen', () => {
+  it('five seconds with Undo on every phone, then one order at the table, opened for nobody or its order taker', async () => {
+    const [ali, sara] = [await enter('Ali'), await enter('Sara')];
+    await add(ali, FX.naan, { quantity: 4 });
+    await add(sara, FX.naan, { quantity: 2 });
+    await add(sara, FX.piece, { quantity: 1 });
+    const r = await send(ali);
+    expect(r.data).toEqual({ state: 'pending', send_id: r.send_id, by: 'Ali', remaining_ms: UNDO_MS });
+    hub.clock.advance(1_500);
+    const v = await view(sara);
+    expect(v).toMatchObject({ pending: { send_id: r.send_id, by: 'Ali', remaining_ms: 3_500, lines: [{ name: 'Naan', quantity: 6 }, { quantity: 1 }] }, cart: { lines: [] }, rounds: [] });
+    expect((await add(sara)).reason, 'nobody changes it now').toBe('cart_locked');
+    expect((await call('POST', '/quote', sara, {})).reason).toBe('cart_locked');
+    expect(orders()).toEqual([]);
+    later(3_500);
+
+    const [order] = orders();
+    expect(orders()).toHaveLength(1);
+    const placed = events('OrderPlaced')[0]!;
+    expect(placed).toMatchObject({ actor_id: GUEST_ACTOR_ID, device_id: GUEST_ACTOR_ID, payload: { order_type: 'dine_in', guest: { member_id: order!.guest_member_id } } });
+    expect(events('TableOpened')[0]).toMatchObject({ actor_id: GUEST_ACTOR_ID, payload: { table_id: T, party_size: null } });
+    expect(events('TableLocked')).toEqual([]);
+    const after = await view(sara);
+    expect(after).toMatchObject({ state: 'SEATED', shown: 'open', pending: null, notice: null, cart: { lines: [] } });
+    expect(after.rounds).toEqual([{ order_id: order!.order_id, source: 'qr', by: 'Ali', placed_at: expect.any(Number), lines: expect.arrayContaining([{ name: 'Naan', quantity: 6 }]) }]);
+    // §3.8: whoever pressed Send does not get everything
+    const units = events('ItemAdded').filter((e) => (e.payload as { item_id: string }).item_id === FX.naan).flatMap((e) => (e.payload as { guest_units: Array<{ member_id: string; units: number }> }).guest_units);
+    const byMember = new Map<string, number>();
+    for (const u of units) byMember.set(u.member_id, (byMember.get(u.member_id) ?? 0) + u.units);
+    expect([...byMember.values()]).toEqual([4, 2]);
+
+    // the next round goes to the same seating
+    await add(sara);
+    await send(sara);
+    later();
+    expect(orders()).toHaveLength(2);
+    expect(events('TableOpened')).toHaveLength(1);
+    expect((await view(ali)).rounds.map((x: { by: string }) => x.by)).toEqual(['Ali', 'Sara']);
+  });
+
+  it('Undo by any member: the lines are back; a second Undo says so again; too late says no', async () => {
+    const [ali, sara] = [await enter('Ali'), await enter('Sara')];
+    await add(ali);
+    const r = await send(ali);
+    expect((await call('POST', '/undo', sara, { send_id: r.send_id })).data).toEqual({ undone: true });
+    expect((await call('POST', '/undo', ali, { send_id: r.send_id })).data).toEqual({ undone: true });
+    expect(await cartNames(ali)).toEqual(['1 Naan']);
+    later();
+    expect(orders()).toEqual([]);
+    expect((await send(ali, { send_id: r.send_id })).data, 'a late repeat never starts a new one').toEqual({ state: 'undone' });
+    const again = await send(ali);
+    later();
+    expect((await call('POST', '/undo', ali, { send_id: again.send_id })).data).toEqual({ undone: false });
+    expect(orders()).toHaveLength(1);
+  });
+
+  it('T-5: two sends at once, ten taps, the same send_id after a lost answer: one order', async () => {
+    const [ali, sara] = [await enter('Ali'), await enter('Sara')];
+    await add(ali);
+    const { quote_hash } = await quote(ali);
+    const taps = await Promise.all(Array.from({ length: 10 }, (_, i) => send(i % 2 === 0 ? ali : sara, { send_id: i < 5 ? 'send-same' : `send-tap-${i}`, quote_hash })));
+    expect(new Set(taps.map((t) => t.data.send_id))).toEqual(new Set(['send-same']));
+    expect(taps[9]!.data.by).toBe('Ali');
+    later();
+    expect((await send(sara, { send_id: 'send-same', quote_hash })).data).toEqual({ state: 'sent', order_id: orders()[0]!.order_id });
+    later();
+    expect(orders()).toHaveLength(1);
+    const other = await send(sara, { send_id: 'send-same', quote_hash: 'another' });
+    expect([other.status, other.code]).toEqual([400, 'VALIDATION_FAILED']);
+  });
+
+  it('a cart that changed since the popup, an empty one, a dish that is gone: nothing starts', async () => {
+    const [ali, sara] = [await enter('Ali'), await enter('Sara')];
+    expect((await send(ali)).reason).toBe('empty');
+    await add(ali);
+    const seen = await quote(ali);
+    await add(sara);
+    const r = await send(ali, { quote_hash: seen.quote_hash });
+    expect([r.status, r.code]).toEqual([409, 'QR_QUOTE_CHANGED']);
+    expect(r.details.quote).toMatchObject({ quote_hash: (await quote(ali)).quote_hash, lines: [{ quantity: 2 }], choosing: ['Sara'] });
+    await add(ali, FX.piece);
+    append('stock', 'ItemMadeUnavailable', FX.naan, { item_id: FX.naan });
+    const refused = await send(ali);
+    expect([refused.status, refused.code]).toEqual([409, 'QR_ITEMS_REFUSED']);
+    expect(refused.details.lines).toEqual([{ line_id: expect.any(String), why: 'off' }]);
+    expect((await view(ali)).pending).toBeNull();
+  });
+});
+
+describe('02q §3.4 (4), T-6: what may happen in the five seconds', () => {
+  let ali: string;
+  beforeEach(async () => {
+    ali = await enter('Ali');
+    await add(ali, FX.naan, { quantity: 2 });
+  });
+  const goesNot = async (reason: string, o: { back?: boolean } = {}) => {
+    await settle();
+    later();
+    expect(orders().filter((x) => x.placed_by === GUEST_ACTOR_ID)).toEqual([]);
+    const v = await view(ali);
+    expect(v.notice).toMatchObject({ kind: 'not_sent', reason });
+    if (o.back !== false && v.cart !== undefined) expect(v.cart.lines).toHaveLength(1);
+    return v;
+  };
+
+  it('sold out or switched off: nothing goes, the lines are back, the dish is named', async () => {
+    await add(ali, FX.piece);
+    await send(ali);
+    append('stock', 'ItemMadeUnavailable', FX.naan, { item_id: FX.naan });
+    later();
+    expect(orders()).toEqual([]);
+    expect(await view(ali)).toMatchObject({ pending: null, notice: { reason: 'items', items: ['Naan'] }, cart: { lines: [{ blocked: 'off' }, { blocked: null }] } });
+    expect(events('TableOpened'), 'the table stays free').toEqual([]);
+    // the next Send clears the notice
+    await call('POST', '/quote', ali, { drop_refused: true });
+    await send(ali);
+    expect((await view(ali)).notice).toBeNull();
+  });
+
+  it('another price; a change of the menu that touches none of it lets it go', async () => {
+    await send(ali);
+    setConfig(menu({}, (c) => ({ items: c.items.map((i) => (i.item_id === FX.naan ? { ...i, price_minor: i.price_minor + 100 } : i)) })));
+    await goesNot('price_changed');
+    await send(ali);
+    setConfig(menu({ show_status: false }, (c) => ({ items: c.items.map((i) => (i.item_id === FX.naan ? { ...i, price_minor: i.price_minor + 100 } : i)) })));
+    later();
+    expect(orders()).toHaveLength(1);
+  });
+
+  it('QR switched off; the table paused', async () => {
+    await send(ali);
+    setConfig(menu({ enabled: false }));
+    await goesNot('off');
+    setConfig(menu());
+    await send(ali);
+    hub.deps.db.prepare(`INSERT INTO qr_pauses VALUES (?, 'S_MGR', 1)`).run(T);
+    await goesNot('paused');
+  });
+
+  it('T-15: the day closes with carts and a waiting send, and sends nothing; a refused close changes nothing for the guests', async () => {
+    setConfig(menu({}, () => ({ day_min_gap_hours: 0 })));
+    const admin = commandAs(hub, 'admin', STAFF.manager);
+    await send(ali);
+    expect((await admin('CloseBusinessDay', {})).status, 'a drawer is still open').toBe(409);
+    await settle();
+    expect(await view(ali)).toMatchObject({ shown: 'open', pending: { by: 'Ali' } });
+    const shift_id = hub.deps.db.prepare('SELECT shift_id FROM shifts').pluck().get();
+    ok(await post(hub, manager, 'count-shift', 'CountShift', { shift_id, counted_minor: 0 }));
+    expect(await admin('CloseBusinessDay', {})).toMatchObject({ status: 200, result: { changed: true } });
+    const v = await goesNot('ask_staff', { back: false });
+    expect(v).toMatchObject({ ended: true, reason: 'day_closed' });
+  });
+
+  it('staff opened the table for others, or gave no answer: it does not go; the lines wait for the next scan (V-10a)', async () => {
+    await send(ali);
+    ok(await post(hub, manager, 'open-table', 'OpenTable', { table_id: T, party_size: 3 }));
+    const v = await goesNot('ask_staff', { back: false });
+    expect(v).toMatchObject({ ended: true, reason: 'others_seated' });
+    const again = await call('POST', '/join', undefined, { code: CODE, token: ali });
+    expect(again.data.view.cart.lines).toMatchObject([{ name: 'Naan', quantity: 2 }]);
+  });
+
+  it('staff opened it for these guests: the order goes to their seating', async () => {
+    await send(ali);
+    const visit_id = hub.deps.db.prepare('SELECT visit_id FROM qr_visits').pluck().get();
+    ok(await post(hub, manager, 'open-table', 'OpenTable', { table_id: T, party_size: 3, guest_visit: visit_id }));
+    await settle();
+    later();
+    expect(orders()).toHaveLength(1);
+    expect(events('TableOpened')).toHaveLength(1);
+    expect((await view(ali)).rounds).toHaveLength(1);
+  });
+
+  const seated = async (): Promise<string> => {
+    await send(ali);
+    later();
+    await add(ali, FX.piece);
+    return events('TableOpened')[0]!.payload['seating_id' as never] as string;
+  };
+
+  it('the party was moved: the order goes to its table', async () => {
+    const seating_id = await seated();
+    await send(ali);
+    ok(await post(hub, manager, 'move-table', 'MoveTable', { seating_id, from_table_id: T, to_table_id: VX.tables.T5 }));
+    await settle();
+    later();
+    expect(orders()).toHaveLength(2);
+    expect((await view(ali)).rounds).toHaveLength(2);
+    expect(hub.deps.db.prepare('SELECT COUNT(DISTINCT seating_id) FROM seating_orders').pluck().get()).toBe(1);
+  });
+
+  it('the bill was paid: it does not go, and nothing is on a bill of its own', async () => {
+    const seating_id = await seated();
+    await send(ali);
+    sendToKitchen(hub);
+    const bill = await hub.app.inject({ url: `/queries/bill?seating_id=${seating_id}`, headers: { authorization: `Bearer ${manager.token}`, 'x-session-token': manager.sessionToken } });
+    const total = bill.json().data.totals_by_mode.find((m: { mode_id: string }) => m.mode_id === 'cash').total_minor as number;
+    ok(await post(hub, manager, 'add-payment', 'AddPayment', { bill_ref: { seating_id }, split_no: 1, mode_id: 'cash', direction: 'in', amount_minor: total, expected_due_minor: total, tendered_minor: total }));
+    ok(await post(hub, manager, 'close-split', 'CloseSplit', { bill_ref: { seating_id }, split_no: 1, expected_total_minor: total }));
+    await settle();
+    later();
+    expect(orders()).toHaveLength(1);
+    expect(await view(ali)).toMatchObject({ shown: 'paid', notice: { reason: 'bill_paid' } });
+  });
+
+  it('the hub fails while it writes: nothing of the order stays and the lines are back', async () => {
+    await send(ali);
+    hub.deps.db.exec(`CREATE TRIGGER no_order BEFORE INSERT ON processed_commands WHEN NEW.command_type = 'GuestSend' BEGIN SELECT RAISE(ABORT, 'disk'); END`);
+    await goesNot('failed');
+    expect(events('TableOpened')).toEqual([]);
+    hub.deps.db.exec('DROP TRIGGER no_order');
+    await send(ali);
+    later();
+    expect(orders()).toHaveLength(1);
+  });
+});
+
+describe('02q T-7: a hub that stops', () => {
+  /** the same database under a new process: nothing in the memory, the visits' folds as at boot */
+  const restart = async () => {
+    service.sends.stop(); // the timers of a dead process never fire
+    await door.close();
+    service = new GuestService(hub.deps, { onChanges: () => undefined, needsRepair: () => false, repaired: () => undefined }, hub.app.log, () => {
+      throw new Error('not used');
+    });
+    door = openDoor();
+  };
+
+  it('before the send is saved: the cart as it was', async () => {
+    const ali = await enter('Ali');
+    await add(ali);
+    service.flushCarts();
+    await send(ali);
+    await restart();
+    expect(await view(ali)).toMatchObject({ pending: null, notice: null, cart: { lines: [{ quantity: 1 }] } });
+  });
+
+  it('while it waits: nothing went, the lines are back, "please send again"', async () => {
+    const ali = await enter('Ali');
+    await add(ali);
+    const r = await send(ali);
+    service.flushCarts();
+    await restart();
+    expect(await view(ali)).toMatchObject({ pending: null, notice: { reason: 'restart' }, cart: { lines: [{ quantity: 1 }] } });
+    expect(orders()).toEqual([]);
+    await add(ali);
+    expect((await view(ali)).notice).toBeNull();
+    expect((await call('POST', '/undo', ali, { send_id: r.send_id })).data).toEqual({ undone: false });
+  });
+
+  it('right after the commit: the order is there once, and its lines never come back', async () => {
+    const ali = await enter('Ali');
+    await add(ali);
+    const { quote_hash } = await quote(ali);
+    const r = await send(ali, { quote_hash });
+    service.flushCarts(); // the waiting order is on the disk
+    later();
+    await restart(); // before the cart was saved again
+    expect(orders()).toHaveLength(1);
+    expect(await view(ali)).toMatchObject({ pending: null, notice: null, cart: { lines: [] }, rounds: [{ by: 'Ali' }] });
+    expect((await send(ali, { send_id: r.send_id, quote_hash })).data).toMatchObject({ state: 'sent' });
+  });
+});

@@ -1,6 +1,7 @@
 import { DomainError } from '@pos/domain';
 import { openDayStartMs, type EngineState } from '@pos/engine';
 import { tableQrOf, type BranchConfig, type PosEvent, type SnapshotTableQr } from '@pos/events';
+import { payloadHash } from '../lib/hash.js';
 import { hubTime } from '../lib/hub-time.js';
 import type { HubDeps } from '../server.js';
 import { branchConfig, currentConfigEntry } from '../sync/branch-config-holder.js';
@@ -9,7 +10,10 @@ import { GuestCarts, type CartOp } from './cart.js';
 import { priceLine, type CartLine, type LineContext } from './cart-lines.js';
 import { guestMenu, unavailableNow, type GuestMenu, type Why } from './menu.js';
 import { shownName } from './names.js';
+import { PendingSends, type Notice, type SendAnswer } from './pending.js';
 import { quoteCart, type Quote } from './quote.js';
+import { roundsOf, type GuestRoundView } from './rounds.js';
+import { pricesOf, REFUSED_BY_STATE, sentBefore, submitGuestRound, type SubmitDeps } from './submit.js';
 import { reconcileVisits, type VisitChange, type VisitFolds } from './visit-folds.js';
 import { endVisit, membersOf, memberOfToken, partyBills, renameMember, scan, setPartySize, shownOf, visitById, type EndReason, type MemberRow, type ScanInput, type Shown, type VisitRow } from './visits.js';
 
@@ -47,12 +51,13 @@ export interface GuestView {
   me: { member_id: string; name: string };
   members: Array<{ member_id: string; name: string; here: boolean }>;
   cart: { lines: ViewLine[] };
-  pending: null;
-  rounds: never[];
+  /** §3.4 (2): the order that waits for its five seconds */
+  pending: { send_id: string; by: string; remaining_ms: number; lines: Array<{ name: string; quantity: number | null; wanted_g: number | null }> } | null;
+  rounds: Array<Omit<GuestRoundView, 'member_id'> & { by: string | null }>;
   again: never[];
   calls: never[];
   bill_asked: null;
-  notice: null;
+  notice: Notice | null;
   settings: { show_status: boolean; show_bill: boolean };
 }
 interface ViewLine {
@@ -85,6 +90,8 @@ export interface Ended {
   ended: true;
   reason: EndReason | null;
   bill_until: number | null;
+  /** V-10a: an order was waiting when the visit ended */
+  notice: Notice | null;
 }
 
 /** Who has the page of a visit open, and when somebody last touched it. Memory only (V-9b). */
@@ -98,12 +105,13 @@ interface Live {
   sent_at: number;
 }
 
-export type GuestAction = 'cart' | 'name' | 'menu' | 'stream' | 'quote';
+export type GuestAction = 'cart' | 'name' | 'menu' | 'stream' | 'quote' | 'send';
 
-type ServiceDeps = Pick<HubDeps, 'db' | 'writer' | 'clock' | 'ids' | 'secrets' | 'state'>;
+type ServiceDeps = Pick<HubDeps, 'db' | 'writer' | 'clock' | 'ids' | 'secrets' | 'state' | 'config'>;
 
 export class GuestService {
   readonly carts: GuestCarts;
+  readonly sends: PendingSends;
   private readonly live = new Map<string, Live>();
   /** ended visits whose carts leave the memory at the next flush */
   private readonly over = new Set<string>();
@@ -118,9 +126,18 @@ export class GuestService {
   constructor(
     private readonly deps: ServiceDeps,
     private readonly folds: VisitFolds,
-    private readonly log: { error(obj: object, msg: string): void },
+    private readonly log: SubmitDeps['log'],
+    directory: SubmitDeps['directory'],
   ) {
     this.carts = new GuestCarts(deps.db);
+    this.sends = new PendingSends({
+      clock: deps.clock,
+      carts: this.carts,
+      submit: (send) => deps.writer.run((tx) => submitGuestRound({ deps, directory, log }, tx, this.carts, send)).result,
+      nameOf: (line) => this.nameOfLine(line),
+      changed: (visit_id) => this.changed(visit_id),
+      log,
+    });
     this.started = deps.clock.branchNow();
     folds.onChanges((changes) => this.visitsEnded(changes));
     deps.writer.addAfterCommit((appended) => this.afterCommit(appended));
@@ -142,6 +159,7 @@ export class GuestService {
 
   stop(): void {
     for (const t of this.timers.splice(0)) clearInterval(t);
+    this.sends.stop();
     this.flushCarts();
     for (const live of this.live.values()) {
       if (live.timer !== null) clearTimeout(live.timer);
@@ -189,14 +207,12 @@ export class GuestService {
     const no = (reason: string): never => {
       throw new DomainError('QR_NOT_ALLOWED', { reason });
     };
-    if ((action === 'cart' || action === 'quote') && !this.settings().enabled) no('off');
+    const orders = action === 'quote' || action === 'send';
+    if ((action === 'cart' || orders) && !this.settings().enabled) no('off');
     if (shown === 'ended') no('ended');
-    if (action !== 'cart' && action !== 'quote') return;
-    if (shown === 'paid') no('bill_paid');
-    if (shown === 'paused') no('paused');
-    if (action === 'cart') return;
-    if (shown === 'being_cleaned') no('table_dirty');
-    if (shown !== 'open') no('ask_staff');
+    if (action === 'cart' && (shown === 'paid' || shown === 'paused')) no(REFUSED_BY_STATE[shown]);
+    if (!orders) return;
+    if (shown !== 'open') no(REFUSED_BY_STATE[shown]);
     if (openDayStartMs(this.state) === null) no('day_closed');
   }
 
@@ -207,7 +223,7 @@ export class GuestService {
   endedOf(visit: VisitRow): Ended {
     const bills = visit.seating_id === null || visit.party_no === null ? null : partyBills(this.deps.db, visit.seating_id, visit.party_no);
     // K-8: a bill closed as empty was never paid: there is nothing to read
-    return { ended: true, reason: visit.end_reason, bill_until: bills === null || bills.paid === 0 || bills.last_closed_at === null ? null : bills.last_closed_at + BILL_READABLE_MS };
+    return { ended: true, reason: visit.end_reason, bill_until: bills === null || bills.paid === 0 || bills.last_closed_at === null ? null : bills.last_closed_at + BILL_READABLE_MS, notice: this.sends.notice(visit.visit_id) };
   }
 
   // ---------------------------------------------------------------------------------------------- commands
@@ -299,6 +315,30 @@ export class GuestService {
     };
   }
 
+  /** §3.4 (2), S-1: `send_id` first, so that a repeat of a lost answer always hears what became of it. */
+  send({ member, visit }: Who, o: { send_id: string; quote_hash: string; serve: 'sync' | 'immediate' }): Exclude<SendAnswer, { state: 'pending' }> | { state: 'pending'; send_id: string; by: string; remaining_ms: number } {
+    const { visit_id } = visit;
+    const payload_hash = payloadHash({ quote_hash: o.quote_hash, serve: o.serve });
+    const known = sentBefore(this.deps.db, o.send_id, payload_hash) ?? this.sends.outcome(visit_id, o.send_id, payload_hash);
+    if (known !== null) return known;
+    if (this.sends.of(visit_id) === null) {
+      this.allow(visit, 'send');
+      if (this.carts.linesOf(visit_id).length === 0) throw new DomainError('QR_NOT_ALLOWED', { reason: 'empty' });
+      const q = this.quoteOf(visit);
+      if (q.quote_hash !== o.quote_hash) throw new DomainError('QR_QUOTE_CHANGED', { quote: this.quoteView(visit, member, q, false) });
+      if (q.refused.size > 0) throw new DomainError('QR_ITEMS_REFUSED', { lines: [...q.refused].map(([line_id, r]) => ({ line_id, ...r })) });
+      this.sends.start({ send_id: o.send_id, visit_id, member_id: member.member_id, serve: o.serve, payload_hash, prices: pricesOf(q.items) });
+      this.touch(visit_id);
+      this.changed(visit_id);
+    }
+    const p = this.sends.of(visit_id)!;
+    return { state: 'pending', send_id: p.send_id, by: this.nameOfFormer(p.member_id), remaining_ms: p.remaining_ms };
+  }
+
+  undo({ visit }: Who, send_id: string): { undone: boolean } {
+    return { undone: this.sends.undo(visit.visit_id, send_id) };
+  }
+
   /** V-9b: a touch or a scroll, at most once a minute from the page. */
   touch(visit_id: string): void {
     const live = this.liveOf(visit_id);
@@ -351,15 +391,26 @@ export class GuestService {
       still_choosing: live?.asked ?? false,
       members: members.map((m) => ({ member_id: m.member_id, name: shownName(m), here: (live?.streams.get(m.member_id)?.length ?? 0) > 0 })),
       cart: { lines: this.viewLines(visit, members) },
-      pending: null,
-      rounds: [],
+      pending: this.pendingView(visit.visit_id),
+      rounds: roundsOf(db, visit).map(({ member_id, ...r }) => ({ ...r, by: member_id === null ? null : this.nameOfFormer(member_id) })),
       again: [],
       calls: [],
       bill_asked: null,
-      notice: null,
+      notice: this.sends.notice(visit.visit_id),
       settings: { show_status: qr.show_status, show_bill: qr.show_bill },
       first: members[0]?.member_id ?? null,
     };
+  }
+
+  private pendingView(visit_id: string): GuestView['pending'] {
+    const p = this.sends.of(visit_id);
+    if (p === null) return null;
+    return { send_id: p.send_id, by: this.nameOfFormer(p.member_id), remaining_ms: p.remaining_ms, lines: p.lines.map((l) => ({ name: this.nameOfLine(l), quantity: l.quantity, wanted_g: l.wanted_g })) };
+  }
+
+  private nameOfLine(l: CartLine): string {
+    const config = branchConfig();
+    return config?.items.find((i) => i.item_id === l.item_id)?.name ?? config?.deals.find((d) => d.deal_id === l.deal_id)?.name ?? '';
   }
 
   private viewLines(visit: VisitRow, members: readonly MemberRow[]): ViewLine[] {
@@ -391,8 +442,7 @@ export class GuestService {
       return { ...p, blocked: parts.map((id) => why.get(id)).find((w) => w !== undefined) ?? null };
     } catch (err) {
       if (!(err instanceof DomainError)) throw err;
-      const name = ctx.config.items.find((i) => i.item_id === l.item_id)?.name ?? ctx.config.deals.find((d) => d.deal_id === l.deal_id)?.name ?? '';
-      return { name, options: [], price_minor: null, blocked: 'gone' };
+      return { name: this.nameOfLine(l), options: [], price_minor: null, blocked: 'gone' };
     }
   }
 
@@ -484,6 +534,8 @@ export class GuestService {
       const visit = visitById(this.deps.db, visit_id);
       if (visit === undefined) continue;
       this.over.add(visit_id);
+      const paid = this.endedOf(visit).bill_until !== null;
+      this.sends.visitEnded(visit_id, paid);
       const ended = this.endedOf(visit);
       if (ended.bill_until !== null) this.carts.drop(visit_id); // V-10a: paid → dropped; unpaid → kept for V-1b
       const live = this.live.get(visit_id);
@@ -539,7 +591,7 @@ export class GuestService {
 
   tick(): void {
     // one that fails must not stop the others: without the ping every phone would drop
-    for (const step of [() => this.flushCarts(), () => this.pushAvailability(), () => this.endIdle()]) {
+    for (const step of [() => this.sends.tick(), () => this.flushCarts(), () => this.pushAvailability(), () => this.endIdle()]) {
       try {
         step();
       } catch (err) {

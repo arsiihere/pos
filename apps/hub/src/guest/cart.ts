@@ -30,6 +30,8 @@ interface Cart extends StoredCart {
   dirty: boolean;
   /** when each member last changed the cart: "Sara is still choosing" (§3.4) */
   touched: Map<string, number>;
+  /** a send was waiting when the hub stopped: it was not sent */
+  interrupted: boolean;
 }
 
 /** §3.8: `add` puts units at the end, a minus takes the last added ones. */
@@ -162,7 +164,7 @@ export class GuestCarts {
       const stored = json === undefined ? undefined : StoredCart.safeParse(JSON.parse(json));
       // C-1: a send that was waiting when the hub stopped was not sent: its lines are back
       const lines = stored?.success === true ? [...stored.data.pending.flatMap((p) => p.lines), ...stored.data.lines] : [];
-      cart = { lines, pending: [], ops: new Set(), removed: new Map(), dirty: false, touched: new Map() };
+      cart = { lines, pending: [], ops: new Set(), removed: new Map(), dirty: false, touched: new Map(), interrupted: stored?.success === true && stored.data.pending.length > 0 };
       this.carts.set(visit_id, cart);
     }
     return cart;
@@ -179,6 +181,45 @@ export class GuestCarts {
 
   locked(visit_id: string): boolean {
     return this.cart(visit_id).pending.length > 0;
+  }
+
+  /** §3.4 (2): the whole cart leaves the phones and waits; nobody changes it until it is let go. */
+  hold(visit_id: string, send_id: string): readonly CartLine[] {
+    const cart = this.cart(visit_id);
+    const lines = cart.lines;
+    cart.pending = [{ send_id, lines }];
+    cart.lines = [];
+    cart.interrupted = false;
+    cart.dirty = true;
+    return lines;
+  }
+
+  /** Undone, or not sent: the lines are back. */
+  release(visit_id: string): void {
+    const cart = this.cart(visit_id);
+    if (cart.pending.length === 0) return;
+    cart.lines = [...cart.pending.flatMap((p) => p.lines), ...cart.lines];
+    cart.pending = [];
+    cart.dirty = true;
+  }
+
+  /** §6.3 (6), in the order's own transaction: a hub that stops right after it never brings the sent lines back (T-7). */
+  writeSent(db: Database.Database, visit_id: string, now: number): void {
+    this.write(db, visit_id, { lines: this.cart(visit_id).lines, pending: [] }, now);
+  }
+
+  /** After that commit. */
+  sent(visit_id: string): void {
+    this.cart(visit_id).pending = [];
+  }
+
+  /** After a restart, until the cart is used again: "Not sent, please send again". */
+  wasInterrupted(visit_id: string): boolean {
+    return this.cart(visit_id).interrupted;
+  }
+
+  private write(db: Database.Database, visit_id: string, cart: StoredCart, now: number): void {
+    db.prepare('INSERT INTO qr_carts (visit_id, cart_json, updated_at) VALUES (?, ?, ?) ON CONFLICT (visit_id) DO UPDATE SET cart_json = excluded.cart_json, updated_at = excluded.updated_at').run(visit_id, JSON.stringify(cart), now);
   }
 
   /** §3.4 (1): the other members who changed the cart in the last 20 s. */
@@ -199,6 +240,7 @@ export class GuestCarts {
     cart.ops.add(op_id);
     if (cart.ops.size > OPS_KEPT) cart.ops.delete(cart.ops.values().next().value!);
     cart.touched.set(member_id, now);
+    cart.interrupted = false; // they are at it again
     cart.dirty = true;
     return true;
   }
@@ -236,11 +278,10 @@ export class GuestCarts {
 
   /** C-1: all changed carts in the caller's one transaction. They count as saved only when it has committed: call `saved` then. */
   flush(db: Database.Database, now: number): string[] {
-    const save = db.prepare('INSERT INTO qr_carts (visit_id, cart_json, updated_at) VALUES (?, ?, ?) ON CONFLICT (visit_id) DO UPDATE SET cart_json = excluded.cart_json, updated_at = excluded.updated_at');
     const written: string[] = [];
     for (const [visit_id, cart] of this.carts) {
       if (!cart.dirty) continue;
-      save.run(visit_id, JSON.stringify({ lines: cart.lines, pending: cart.pending } satisfies StoredCart), now);
+      this.write(db, visit_id, { lines: cart.lines, pending: cart.pending }, now);
       written.push(visit_id);
     }
     return written;

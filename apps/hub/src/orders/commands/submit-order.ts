@@ -228,6 +228,15 @@ export interface RoundInput {
   payload: Payload;
   input: SubmitInput;
   delivery: { root: DeliveryRoot | null; charge: SubmitInput['delivery_charge'] };
+  /** 02q §5.2: a guest's round. Absent = the staff's */
+  guest?: GuestRound;
+}
+
+/** 02q §5.2, §3.8, §3.9: who sent it, and per cart line (by the id it is ordered under) what goes with its ItemAdded. */
+export interface GuestRound {
+  visit_id: string;
+  member_id: string;
+  lines: ReadonlyMap<string, { wanted_g: number | null; suggested_from: string | null; units: ReadonlyArray<{ member_id: string; units: number }> }>;
 }
 
 /** 02q §4.3 X-6: the seat of the round. Dine-in only; the other order types pass `NO_SEAT`. */
@@ -359,7 +368,7 @@ export function submitRound(ctx: CommandCtx, round: RoundInput, seat: RoundSeat,
 
   // Step 5 (O5, §3.10, AD-8): the candidates the zone count covers are zone-served, the rest stay kitchen lines.
   const zone = zoneServe(db, primary_table_id, built.itemAdded, built.zoneCandidates);
-  const itemAdded = built.itemAdded.map((a) => (zone.served.has(a.order_item_id) ? { ...a, served_from_zone_id: zone.zone_id } : a));
+  const itemAdded = withGuest(round.guest, built.itemAdded).map((a) => (zone.served.has(a.order_item_id) ? { ...a, served_from_zone_id: zone.zone_id } : a));
   const proposed = { ...built.proposed, lines: built.proposed.lines.filter((l) => !zone.served.has(l.order_item_id)) };
   const kitchenAdded = itemAdded.filter((a) => !zone.served.has(a.order_item_id));
   const zoneAdded = itemAdded.filter((a) => zone.served.has(a.order_item_id));
@@ -420,6 +429,7 @@ export function submitRound(ctx: CommandCtx, round: RoundInput, seat: RoundSeat,
     sent_after_reconnect: ctx.queuedAt !== null,
     has_phone: phone !== null,
     has_food: itemAdded.some(isFoodLine),
+    ...(round.guest === undefined ? {} : { guest: { visit_id: round.guest.visit_id, member_id: round.guest.member_id } }),
   };
   const zoneIds = zoneAdded.map((a) => a.order_item_id);
   // ⚠️ 12 v1.4 §3.3: the customer read once (`known`, from the root's checks) and passed on
@@ -454,7 +464,7 @@ export function submitRound(ctx: CommandCtx, round: RoundInput, seat: RoundSeat,
   // §7 logs: ids, type, counts and queued only; never names, phones or totals.
   ctx.tx.onCommit(() => {
     // line_count counts every ItemAdded (option children and deal parts included).
-    log.info({ order_id: payload.order_id, command_type: 'SubmitOrder', order_type: payload.order_type, line_count: itemAdded.length, queued: ctx.queuedAt !== null }, 'order submitted');
+    log.info({ order_id: payload.order_id, command_type: round.guest === undefined ? 'SubmitOrder' : 'GuestSend', order_type: payload.order_type, line_count: itemAdded.length, queued: ctx.queuedAt !== null }, 'order submitted');
   });
 
   // ⚠️ Step 10a (02b v1.0.25, M-1 (c); 03c v1.0.16 Q-TK-2; owner ruling R6: a slip only for pay-later takeaway): with
@@ -709,6 +719,28 @@ export function soldOutDetails(
     }),
   );
   return { item_id: line.item_id, available };
+}
+
+/** 02q §3.8: the units of a split line are dealt to its parts in the order they were added; on a deal, to the header only. */
+function withGuest(guest: GuestRound | undefined, items: readonly ItemAddedPayload[]): readonly ItemAddedPayload[] {
+  if (guest === undefined) return items;
+  const left = new Map([...guest.lines].map(([id, l]) => [id, l.units.map((u) => ({ ...u }))]));
+  return items.map((a) => {
+    const id = a.part_of ?? a.order_item_id;
+    const line = guest.lines.get(id);
+    if (line === undefined) return a;
+    const guest_units: Array<{ member_id: string; units: number }> = [];
+    for (let n = a.quantity ?? 1; n > 0; ) {
+      const first = left.get(id)![0];
+      if (first === undefined) break;
+      const take = Math.min(n, first.units);
+      guest_units.push({ member_id: first.member_id, units: take });
+      n -= take;
+      first.units -= take;
+      if (first.units === 0) left.get(id)!.shift();
+    }
+    return { ...a, ...(line.wanted_g === null ? {} : { wanted_g: line.wanted_g }), ...(line.suggested_from === null ? {} : { suggested_from: line.suggested_from }), guest_units };
+  });
 }
 
 export function registerSubmitOrder(app: FastifyInstance, deps?: Pick<HubDeps, 'deliveryBillingReady'>): void {

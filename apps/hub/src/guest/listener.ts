@@ -24,6 +24,9 @@ const JoinBody = z.object({ code: z.string().min(1).max(40), token: z.string().m
 const MeBody = z.object({ name: Name.optional(), party_size: PartySize.optional() }).strict();
 const CartBody = z.object({ op_id: z.string().min(1).max(64), op: CartOpSchema }).strict();
 const QuoteBody = z.object({ drop_refused: z.boolean().optional(), for: z.literal('popup').optional() }).strict();
+const SendId = z.string().min(8).max(64);
+const SendBody = z.object({ send_id: SendId, quote_hash: z.string().max(64), serve: z.enum(['sync', 'immediate']) }).strict();
+const UndoBody = z.object({ send_id: SendId }).strict();
 
 export interface GuestDoorOptions {
   service: GuestService;
@@ -151,6 +154,10 @@ export function buildGuestDoor(o: GuestDoorOptions): FastifyInstance {
     service.allow(w.visit, 'quote');
     return { data: service.quote(w, request.body) };
   });
+
+  // the state is looked at in the service: a repeat of a sent round is answered first (S-1)
+  app.post('/g/v1/send', { schema: { body: SendBody } }, async (request) => ({ data: service.send(tapping(request), request.body) }));
+  app.post('/g/v1/undo', { schema: { body: UndoBody } }, async (request) => ({ data: service.undo(tapping(request), request.body.send_id) }));
 
   let packed: { etag: string; plain: Buffer; gzip: Buffer } | null = null;
   app.get('/g/v1/menu', async (request, reply) => {
