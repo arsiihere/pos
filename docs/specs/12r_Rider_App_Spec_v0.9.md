@@ -769,6 +769,8 @@ M1 phone locked in a pocket at dispatch → trip saved within 15 s. M2 mobile da
 
 ## §11. Build order
 
+*The steps are the parts of the work. Their order, the phases and what merges together: `docs/plans/12r-plan.md`. There migration (b) is cut into (b1) and (b2), and the money steps reach `main` in one merge.*
+
 | Step | Work | Spec | Files | Tests |
 |---|---|---|---|---|
 | 0 | Owner approval; §4.3 rows as version bumps; codes, strings; **owner:** Google developer account (§7) | §4.3, §7, §9 | `docs/specs`, `packages/domain/src/errors.ts` | — |
