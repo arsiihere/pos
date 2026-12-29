@@ -133,6 +133,43 @@ export interface OwnerPurchases {
   without_order: number;
 }
 
+/** ⚠️ 16 v0.2 K-4: why an item of a closed sheet is not reliable; one per item. */
+export const OWNER_SHORTAGE_REASONS = [
+  'baseline',
+  'coverage',
+  'estimated',
+  'no_cost',
+  'cooked_excluded',
+  'cooked_partial',
+  'usage_partial',
+  'moves_after_count',
+  'sales_after_count',
+  'link_changed',
+  'late_count',
+  'opening_estimated',
+  'opening_used_after',
+  'opening_incomplete',
+] as const;
+export type OwnerShortageReason = (typeof OWNER_SHORTAGE_REASONS)[number];
+
+/** ⚠️ 16 v0.2 K-7: what a closed sheet says was used above the branch's limits. `qty` in `stock_unit`. */
+export interface OwnerShortage {
+  closed_at: number;
+  /** the sheet's rows */
+  items: number;
+  /** K-2a: the limits that sheet was closed with */
+  limits: { pct_bp: number; value_minor: number };
+  /** the sum and the number of every item above the limits, also those not in `top` */
+  value_minor: number;
+  count: number;
+  /** K-3: one of them is a range, and its end nearer to zero is in the sum */
+  at_least?: true;
+  top: Array<{ stock_item_id: string; qty: number; stock_unit: Unit; value_minor: number; at_least?: true; unpriced?: true; maybe_left_out?: true }>;
+  unreliable: Array<{ stock_item_id: string; reason: OwnerShortageReason }>;
+  /** the number of rows used less */
+  under: number;
+}
+
 export interface OwnerDay {
   schema_version: 1;
   meta: {
@@ -197,6 +234,8 @@ export interface OwnerDay {
   deliveries?: OwnerDeliveries;
   /** ⚠️ 15 v0.3 O-37: the day's deliveries that stand, and those of them without an order before; absent = an older hub. */
   purchases?: OwnerPurchases;
+  /** ⚠️ 16 v0.2 K-7: null = the day has no closed sheet; absent = an older hub (or a sheet that could not be read). */
+  shortage?: OwnerShortage | null;
 }
 
 // ---------------------------------------------------------------------------------------------------------------------

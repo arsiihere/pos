@@ -18,7 +18,7 @@ Look at the State line at the top of docs/plans/08e-status.md (git fetch, git pu
 - When the state later names another phase, read this file again: the lead has changed it.
 
 STEP 1: THE KIT FOR PHASE 8B (class C work, in the kit only; through `pos-qa kit`)
-- No reset at first: put the tested commit on 8A's data (`pos-qa kit build <sha>`), the cloud before the hub. New migrations: two on the hub (0055, 0056),
+- No reset at first: put the tested commit on 8A's data (S-8 is in it) (`pos-qa kit build <sha>`), the cloud before the hub. New migrations: two on the hub (0055, 0056),
   one on the cloud (0042). Compare before and after: every closed sheet, Live stock, balance, open bill, shift, drawer, X, Z, petty cash report and open order the same;
   deliveries from before have no order; no category is ticked "Goods"; the receiver writes the weight (the branch setting is off).
 - Then build the data, by real commands or taps:

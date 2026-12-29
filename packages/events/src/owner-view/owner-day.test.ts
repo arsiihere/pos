@@ -31,6 +31,17 @@ describe('[07 §5.3] OwnerDaySchemaV1', () => {
       expect(parse({ ...doc, deliveries: { unpriced_receipts: 0, items: [bad] } }).success).toBe(false);
   });
 
+  it('⚠️ [16 K-T5] with the shortage, with null and without the key (an older hub); strict, at most five, whole rupees and paisa', () => {
+    const top = { stock_item_id: 'S1', qty: 2_400, stock_unit: 'g', value_minor: 336_000 };
+    const shortage = { closed_at: 9, items: 9, limits: { pct_bp: 300, value_minor: 50_000 }, value_minor: 336_000, count: 1, at_least: true, top: [{ ...top, at_least: true, unpriced: true, maybe_left_out: true }], unreliable: [{ stock_item_id: 'S2', reason: 'opening_used_after' }], under: 1 };
+    const doc = { ...ownerDayFixture(), shortage };
+    expect(parse(doc).data).toEqual(doc);
+    expect(parse({ ...doc, shortage: null }).success).toBe(true);
+    expect(parse(ownerDayFixture()).success).toBe(true);
+    for (const bad of [{ note: 'x' }, { top: [{ ...top, name: 'x' }] }, { top: Array.from({ length: 6 }, () => top) }, { value_minor: 1.5 }, { value_minor: '336000' }, { at_least: false }, { unreliable: [{ stock_item_id: 'S2', reason: 'other' }] }, { unreliable: [{ stock_item_id: 'S2', reason: 'baseline', value_minor: 1 }] }])
+      expect(parse({ ...doc, shortage: { ...shortage, ...bad } }).success, JSON.stringify(bad)).toBe(false);
+  });
+
   it('[T4] a discount code "Eid-Offer" passes as a key; a payment mode "Card · HBL" passes as a value (C-2)', () => {
     const doc = ownerDayFixture();
     expect(doc.sums.leaks.discount.by_reason).toHaveProperty('Eid-Offer');
