@@ -2,7 +2,7 @@
 
 Method: `docs/plans/02q-loop.md`. The lead writes this file until `READY FOR QA`; the fixer adds the kit's state with every push until `READY FOR MERGE`.
 
-**State: READY FOR QA. Phase 2.** Phase 1 is DONE (QA CLEAN at `69c3a1c46`, reviewed by the lead, 29 Dec 2026). Phase 2 is merged into this branch. From now only the fixer pushes code here, until `READY FOR MERGE`. Both prompt files are new: read them again.
+**State: READY FOR MERGE. Phase 2.** Tested commit: `d2f349535d3e` (QA CLEAN, 29 Dec 2026, 10:44; later commits are docs only). One minor waits for the lead's answer: P2-6. No full CI has run on this phase. Phase 1 is DONE.
 
 | Phase | State |
 |---|---|
@@ -27,7 +27,7 @@ Method: `docs/plans/02q-loop.md`. The lead writes this file until `READY FOR QA`
 | P2-1 | A, minor | V-4 – V-8a: a phone whose table went to others read only "Thank you" | CLOSED by QA on `1006a1fba11b` |
 | P2-2 | A, minor | §3.2: a paid table still showed the unsent cart | CLOSED by QA on `1006a1fba11b` |
 | P2-3 | A, minor | §6.1: phone ordering switched off: + and the cart looked live. The view now says `paused` (existing word and sentence) and has no lines; the lines are kept for when it goes on | CLOSED by QA on `1006a1fba11b` |
-| P2-5 | A, minor | "Are you together?" answered No after the staff have seated the table: the phone joins that party. Now `ask_staff`, by the lead's row B-7 | fixed in this push, to be tested |
+| P2-5 | A, minor | "Are you together?" answered No after the staff have seated the table: the phone joins that party. Now `ask_staff`, by the lead's row B-7 | CLOSED by QA on `d2f349535d3e` |
 | P2-6 | A, minor | The manager's request to take back a give-back reads "Remove payment, Rs 548, Cash", as for a real payment | **FOR THE LEAD** |
 
 **FOR THE LEAD, P2-5:** V-1 lets a new phone into a table opened by staff without a question, and V-1a's No speaks of a `CHOOSING` visit only, so the hub does what is written. Proposal: a No about a visit that has been seated since (`asked` = the seated visit) joins nothing and reads "Please ask the order taker". It needs your row and the reason word, so nothing is changed.
@@ -39,6 +39,8 @@ Method: `docs/plans/02q-loop.md`. The lead writes this file until `READY FOR QA`
 **FOR THE LEAD, P2-6:** the money is right, the words are not: the banner, the card, the PIN page and the cashier's waiting list do not say that it is money given back. The `remove_payment` request carries amount, reason and bill, no direction, so it needs a new field in its details (05 DG-5, 01d) and words in both languages. Not changed.
 
 **QA CLEAN, Phase 2, 29 Dec 2026, 10:22, commit `1006a1fba11b`.** The last round (1, 2, 5 to 9, 13, 14, 16, 17) is OK, no new blocker or major, no question for the owner. The build with P2-5 comes after it: QA tests P2-5 and scenarios 5, 6, 16 on it.
+
+**QA CLEAN, Phase 2, 29 Dec 2026, 10:44, commit `d2f349535d3e`.** P2-5 CLOSED; 5, 6, 16, 29 OK on this commit. The rest of the last round was OK on `1006a1fba11b` and was not repeated, because only P2-5 changed. Decisions: none.
 
 Checks for P2-5, on this server: typecheck, lint (0 errors), the tests related to the changed files: 5,458 passed.
 
