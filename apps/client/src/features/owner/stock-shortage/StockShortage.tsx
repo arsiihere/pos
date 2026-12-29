@@ -88,7 +88,7 @@ export function StockShortage({ api, branchId, branchIds, onBranch }: { api: Clo
         ) : (
           <div className="ss-days">
             {data.days.map((d, i) => (
-              <Day key={d.business_day_id} day={d} data={data} first={isFirst(data, i)} />
+              <Day key={d.business_day_id} day={d} data={data} noOpening={noOpeningText(data, i)} />
             ))}
           </div>
         )}
@@ -97,12 +97,17 @@ export function StockShortage({ api, branchId, branchIds, onBranch }: { api: Clo
   );
 }
 
-/** Is this the branch's first sheet? Only when the page holds every day of the branch and no older one may have a sheet. */
-function isFirst(data: StockShortageData, i: number): boolean {
-  return new Set(data.days.map((d) => d.business_date)).size < DATES && data.days.slice(i + 1).every((d) => d.state === 'no_sheet' || d.state === 'no_sheet_late');
+/** Why a sheet had no opening for any item. "No count" is only sure of the branch's first day; else the opening is
+ *  missing because the sheet before was not closed, however well that night was counted. The branch's first sheet: only
+ *  when the page holds every day of the branch and no older one may have a sheet. */
+function noOpeningText(data: StockShortageData, i: number): string {
+  const older = data.days.slice(i + 1);
+  const noSheet = (d: StockShortageDay | undefined) => d?.state === 'no_sheet' || d?.state === 'no_sheet_late';
+  if (new Set(data.days.map((d) => d.business_date)).size < DATES && older.every(noSheet)) return t(older.length === 0 ? 'ss.first_sheet' : 'ss.first_sheet_later');
+  return noSheet(older[0]) ? t('ss.sheet_before') : sentence(reasonText('baseline'));
 }
 
-function Day({ day, data, first }: { day: StockShortageDay; data: StockShortageData; first: boolean }) {
+function Day({ day, data, noOpening }: { day: StockShortageDay; data: StockShortageData; noOpening: string }) {
   const s = day.shortage;
   const notLive = notLiveText(day, data);
   return (
@@ -112,7 +117,7 @@ function Day({ day, data, first }: { day: StockShortageDay; data: StockShortageD
         {s !== null && s.count > 0 && <b className="ss-sum">{rs(s.value_minor)}</b>}
       </div>
       {s !== null ? (
-        <Sheet s={s} names={data.names} first={first} />
+        <Sheet s={s} names={data.names} noOpening={noOpening} />
       ) : notLive !== null ? (
         <Box title={notLive} />
       ) : day.state === 'open' ? (
@@ -135,7 +140,7 @@ function Box({ title, tone = 'warn', children }: { title: string; tone?: 'warn' 
   );
 }
 
-function Sheet({ s, names, first }: { s: OwnerShortage; names: Record<string, string>; first: boolean }) {
+function Sheet({ s, names, noOpening }: { s: OwnerShortage; names: Record<string, string>; noOpening: string }) {
   const name = (id: string) => <bdi>{names[id] ?? id}</bdi>;
   const under = s.under > 0 && <p className="ss-sub">{s.under === 1 ? t('ss.under_one') : fill(t('ss.under'), { n: iso(String(s.under)) })}</p>;
   const reasons = s.unreliable.map((i) => (
@@ -150,7 +155,7 @@ function Sheet({ s, names, first }: { s: OwnerShortage; names: Record<string, st
     if (s.items === 0) return <p className="ss-sub">{text}</p>;
     return (
       <>
-        {clear ? <Box tone="ok" title={`✓ ${text}`} /> : all ? <Box title={text}>{shared === null ? reasons : <span>{shared === 'baseline' && first ? t('ss.first_sheet') : sentence(reasonText(shared))}</span>}</Box> : <p className="ss-part">{text}</p>}
+        {clear ? <Box tone="ok" title={`✓ ${text}`} /> : all ? <Box title={text}>{shared === null ? reasons : <span>{shared === 'baseline' ? noOpening : sentence(reasonText(shared))}</span>}</Box> : <p className="ss-part">{text}</p>}
         {under}
         {!clear && !all && <Box title={fill(t('ss.doubted'), { n: iso(String(s.unreliable.length)) })}>{reasons}</Box>}
       </>

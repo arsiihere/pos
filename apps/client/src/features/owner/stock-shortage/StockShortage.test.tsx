@@ -100,12 +100,21 @@ describe('16 v0.2 K-8 the page', () => {
     expect(await one(sheet({ items: 0 }))).toBe('Monday 28 DecThe sheet has no items.');
   });
 
-  it('"First sheet" only when no sheet stands before it', async () => {
+  // PS8-04: "no count" is only said where there was no day before; a day that was counted but whose sheet was not closed
+  // is not a day nobody counted. The words of the first sheet: picture 65.
+  it('no opening: "First sheet" only when no sheet stands before it; a sheet before it that was not closed is said so', async () => {
     const none = sheet({ items: 2, unreliable: [{ stock_item_id: 'A', reason: 'baseline' }, { stock_item_id: 'B', reason: 'baseline' }] });
     for (const before of [day('2026-12-26', 'sheet', sheet()), day('2026-12-26', 'unknown')]) {
       await show(answer([day('2026-12-28', 'sheet', none), day('2026-12-27', 'no_sheet_late'), before]));
-      expect(cards()[0]).toBe('Monday 28 DecNot reliable: all 2 itemsThere was no count the night before.');
+      expect(cards()[0]).toBe('Monday 28 DecNot reliable: all 2 itemsThe sheet before this one was not closed, so there was no opening count.');
     }
+    await show(answer([day('2026-12-28', 'sheet', none), day('2026-12-27', 'no_sheet_late')]));
+    expect(cards()[0]).toBe('Monday 28 DecNot reliable: all 2 itemsFirst sheet: there was no opening count.');
+    await show(answer([day('2026-12-28', 'sheet', none), day('2026-12-27', 'unknown')]));
+    expect(cards()[0]).toBe('Monday 28 DecNot reliable: all 2 itemsThere was no opening count.');
+    // an item new on the list: its own line, on a day whose other items have one
+    await show(answer([day('2026-12-28', 'sheet', sheet({ items: 2, unreliable: [{ stock_item_id: 'A', reason: 'baseline' }] })), day('2026-12-27', 'sheet', sheet())]));
+    expect(cards()[0]).toContain('Chicken: there was no opening count');
   });
 
   it('[K-T4, K-T5] the days without a sheet, each in its own words; two sessions on one date', async () => {
@@ -260,6 +269,12 @@ describe('[16 v0.2 K-6] an open page and an open home follow the branch', () => 
 });
 
 describe('[16 §1] the words', () => {
+  // PS8-04: a night that was counted is never said to be uncounted, or half counted, for another reason
+  it('no reason says that the count itself was missing or not complete', () => {
+    for (const why of ['baseline', 'opening_incomplete'] as const) expect(en[`ss.why.${why}`]).not.toMatch(/no count|the count .*not complete/);
+    expect(en['ss.why.cooked_excluded']).toMatch(/prepared item or its recipe/);
+  });
+
   it('no theft, no loss, no role, no "no shortage"', () => {
     const own = (texts: Record<string, string>) => Object.entries(texts).filter(([k]) => k.startsWith('ss.')).map(([, v]) => v).join('\n');
     expect(own(en)).not.toMatch(/theft|stol|steal|\bloss\b|\blost\b|missing|manager|keeper|cashier|staff|no shortage/i);
