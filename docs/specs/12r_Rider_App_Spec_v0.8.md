@@ -5,7 +5,7 @@
 | | |
 |---|---|
 | Module | 12r Rider App: a separate Android app for the restaurant's own riders, door payments, and 13's `ArchiveCustomer` (the "L" slice of 12, task 12) |
-| Version | **v0.8** (2026-12-29), **waiting for the owner's approval**. Hostile run 4 of v0.7 fixed (`docs/reviews/12r_v0.7_hostile_run4.md`: 0 BLOCKER, 11 MAJOR, 14 MINOR, 2 NIT), with owner 12-Q65 – Q68. Earlier rounds: `12r_v0.1_hostile_run1.md`, `12r_v0.2_targeted_check.md`, `12r_v0.4_hostile_run2.md`, `12r_v0.5_hostile_run3.md`, `12r_v0.6_targeted_check.md` (maps §12.2) |
+| Version | **v0.8** (2026-12-29), **APPROVED by the owner on 2026-12-29** (corrected as v0.9). Hostile run 4 of v0.7 fixed (`docs/reviews/12r_v0.7_hostile_run4.md`: 0 BLOCKER, 11 MAJOR, 14 MINOR, 2 NIT), with owner 12-Q65 – Q68. Earlier rounds: `12r_v0.1_hostile_run1.md`, `12r_v0.2_targeted_check.md`, `12r_v0.4_hostile_run2.md`, `12r_v0.5_hostile_run3.md`, `12r_v0.6_targeted_check.md` (maps §12.2) |
 | Inherits | Shared Standards from **Foundation v1.22** §6; not redefined here |
 | Depends on | 12 Delivery v1.7; 13 Customers v1.2; 05 v1.0.104; 05a v1.0.16; 05b v1.0.3 (patterns only); 00 HPA v1.25; 01a v2.23; 03c; 04 |
 | Replaces | 12 v1.7 §6.4, §6.5 and tests L1 – L5 |
