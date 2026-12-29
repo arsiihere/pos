@@ -69,7 +69,7 @@ function fakeShell(o: { perms?: string[]; tile?: MapTile; online?: boolean; queu
     tables,
     orders: {} as never,
     live: createLiveBus(),
-    config: {} as never,
+    config: { snapshot: () => null } as never,
     permissions: createPermissions(Object.fromEntries((o.perms ?? ['take-order', 'clean-table']).map((p) => [p, allow]))),
     toasts: createToastBus(),
     enqueue,

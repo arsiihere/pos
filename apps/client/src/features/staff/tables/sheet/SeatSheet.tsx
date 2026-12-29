@@ -17,6 +17,8 @@ import { biggerFreeTable, floorOfTable, GUEST_CHOICES, partyWarning } from './se
 // this sheet only (owner answer 3 Dec Q-2), with a free table of the same floor that fits.
 
 export interface SeatSheetProps {
+  /** 02q V-12 (K-12): a table nobody sits at can be stopped too; absent = no phones in this branch */
+  onPhones?: (() => void) | undefined;
   tile: MapTile;
   map: TableMapBody | null;
   /** the floor the route carries (`&floor=`), kept on every way out */
@@ -24,7 +26,7 @@ export interface SeatSheetProps {
   onClose(): void;
 }
 
-export function SeatSheet({ tile, map, floor, onClose }: SeatSheetProps) {
+export function SeatSheet({ tile, map, floor, onClose, onPhones }: SeatSheetProps) {
   const shell = useShell();
   const [guests, setGuests] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
@@ -152,6 +154,12 @@ export function SeatSheet({ tile, map, floor, onClose }: SeatSheetProps) {
               <span>{t('dn.seat.big_sub')}</span>
             </div>
           </div>
+        )}
+        {onPhones !== undefined && (
+          <button type="button" className="tk-btn" data-seat-phones="" onClick={onPhones}>
+            <Ico name="team" />
+            {t('dn.mo.phones')}
+          </button>
         )}
         <p className="dn-seat__note">
           <Ico name="info" />

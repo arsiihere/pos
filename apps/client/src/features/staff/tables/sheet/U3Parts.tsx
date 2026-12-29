@@ -242,6 +242,7 @@ const MORE_WORD: Record<MoreId, MessageKey> = {
   split: 'dn.sl.mw.split',
   give: 'dn.sl.mw.give',
   call: 'dn.sl.mw.call',
+  phones: 'dn.sl.mw.phones',
   guests_left: 'dn.sl.mw.guests_left',
   cancel: 'dn.sl.mw.cancel',
   release_mine: 'dn.sl.mw.release_mine',

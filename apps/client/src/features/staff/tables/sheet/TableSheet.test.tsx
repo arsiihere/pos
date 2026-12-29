@@ -53,7 +53,7 @@ const mapOf = (tiles: MapTile[], as_of_seq = 5): TableMapBody => ({
 
 type Call = { name: keyof TablesApi; payload: unknown };
 
-function fakeShell(o: { perms?: string[]; online?: boolean; maps?: TableMapBody[]; answers?: Partial<Record<keyof TablesApi, Array<HubResult<unknown>>>> }) {
+function fakeShell(o: { qr?: boolean; perms?: string[]; online?: boolean; maps?: TableMapBody[]; answers?: Partial<Record<keyof TablesApi, Array<HubResult<unknown>>>> }) {
   const calls: Call[] = [];
   const maps = [...(o.maps ?? [mapOf([tile(), tile({ table_id: 'TB5', name: 'F5', seats: 6 })])])];
   const answers = o.answers ?? {};
@@ -71,7 +71,7 @@ function fakeShell(o: { perms?: string[]; online?: boolean; maps?: TableMapBody[
     tables,
     orders: {} as never,
     live: createLiveBus(),
-    config: {} as never,
+    config: { snapshot: () => (o.qr === true ? { table_qr: { enabled: true } } : null) } as never,
     permissions: createPermissions(Object.fromEntries((o.perms ?? ['take-order']).map((p) => [p, allow]))),
     toasts: createToastBus(),
     enqueue: {} as never,
@@ -207,6 +207,40 @@ describe('[02a §8 Table sheet] table sheet', () => {
     expect(m.container.querySelector('[data-seat-pick-first]')).not.toBeNull();
     m.click(m.button('2'));
     expect(m.container.querySelector('[data-seat-pick-first]')).toBeNull();
+  });
+
+  describe('02q V-11, V-12: the phones at a table', () => {
+    const party = { visit_id: 'V9', items: 3, phones: [{ member_id: 'M1', name: 'Hamza', here: true }, { member_id: 'M2', name: 'Guest 2', here: false }] };
+    const answer = (paused: boolean, o: object = {}) => ({ ok: true, data: { choosing: null, party, paused, ...o } }) as const;
+
+    it('More → Phones: who is there; remove one; stop the table, allow it again', async () => {
+      const { shell, calls } = fakeShell({ qr: true, answers: { tableGuests: [answer(false), answer(false, { party: { ...party, phones: party.phones.slice(0, 1) } }), answer(true)], removeGuestPhone: [{ ok: true, data: { removed: true } }], pauseGuestOrders: [{ ok: true, data: { paused: true } }] } });
+      await render(shell);
+      m.click(inMore('Phones at this table'));
+      await flush();
+      expect(m.text()).toMatch(/Phones at F4.*3 items chosen, not sent.*Hamza.*page open.*Guest 2.*page closed/);
+      m.click(m.container.querySelector('[data-remove="M2"]'));
+      await flush();
+      expect(calls.find((c) => c.name === 'removeGuestPhone')?.payload).toEqual({ visit_id: 'V9', member_id: 'M2' });
+      expect(m.text()).not.toContain('Guest 2');
+      m.click(m.container.querySelector('[data-pause="on"]'));
+      await flush();
+      expect(calls.find((c) => c.name === 'pauseGuestOrders')?.payload).toEqual({ table_id: 'TB4', paused: true });
+      expect(m.text()).toMatch(/Phone orders are stopped here.*Allow phone orders at/);
+    });
+
+    it('a free table has them on the seat sheet; without QR neither sheet says a word of phones', async () => {
+      const free = tile({ state: 'FREE', seating_id: null, holder: null, live_order_count: 0, opened_at: null, joined_table_names: ['F4'], party_size: null });
+      const on = fakeShell({ qr: true, maps: [mapOf([free])], answers: { tableGuests: [{ ok: true, data: { choosing: null, party: null, paused: false } }, { ok: true, data: { choosing: null, party: null, paused: false } }] } });
+      await render(on.shell, null);
+      m.click(m.container.querySelector('[data-seat-phones]'));
+      await flush();
+      expect(m.text()).toMatch(/No phone at this table now.*Stop phone orders at F4/);
+      m.unmount();
+      const off = fakeShell({ maps: [mapOf([free])] });
+      await render(off.shell, null);
+      expect(m.text()).not.toMatch(/phone/i);
+    });
   });
 
   describe('02q V-4: phones choose at the free table', () => {

@@ -135,6 +135,11 @@ export interface ChoosingGuests {
   /** V-4: they have just pressed Send; absent = an older hub */
   sending?: boolean;
 }
+/** 02q V-11, V-12: the phones at a table, seated or not. */
+export interface TablePhones {
+  party: { visit_id: string; items: number; phones: Array<{ member_id: string; name: string; here: boolean }> } | null;
+  paused: boolean;
+}
 export interface OpenTableResult {
   seating_id: string;
   primary_table_id: string;
@@ -203,7 +208,9 @@ export interface TablesApi {
   callWaiter(p: CallWaiterPayload): Promise<HubResult<CallWaiterResult>>;
   tableMap(floor_id?: string): Promise<HubResult<TableMapBody>>;
   handoverCandidates(table_id: string): Promise<HubResult<HandoverCandidatesBody>>;
-  tableGuests(table_id: string): Promise<HubResult<{ choosing: ChoosingGuests | null }>>;
+  tableGuests(table_id: string): Promise<HubResult<{ choosing: ChoosingGuests | null } & Partial<TablePhones>>>;
+  removeGuestPhone(p: { visit_id: string; member_id: string }): Promise<HubResult<{ removed: boolean }>>;
+  pauseGuestOrders(p: { table_id: string; paused: boolean }): Promise<HubResult<{ paused: boolean }>>;
 }
 
 // ---------------------------------------------------------------------------------------- map store (21a)

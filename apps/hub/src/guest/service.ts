@@ -608,6 +608,11 @@ export class GuestService {
     };
   }
 
+  /** §6.4: for the staff's list of the phones at a table */
+  phonesOf(visit_id: string): Array<{ member_id: string; name: string; here: boolean }> {
+    return membersOf(this.deps.db, visit_id).map((m) => ({ member_id: m.member_id, name: shownName(m), here: (this.live.get(visit_id)?.streams.get(m.member_id)?.length ?? 0) > 0 }));
+  }
+
   streams(): number {
     let n = 0;
     for (const live of this.live.values()) for (const list of live.streams.values()) n += list.length;

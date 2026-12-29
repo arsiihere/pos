@@ -46,6 +46,9 @@ export const ACTION_META: Record<AuditAction, ActionMeta> = {
   line_weight_set: { group: 'orders_tables', tone: 'info', icon: 'check' },
   order_boosted: { group: 'orders_tables', tone: 'brand', icon: 'clock' },
   order_cancelled: { group: 'orders_tables', tone: 'danger', icon: 'x' },
+  guest_orders_paused: { group: 'orders_tables', tone: 'warn', icon: 'lock' }, // 02q V-12
+  guest_orders_allowed: { group: 'orders_tables', tone: 'info', icon: 'lock' },
+  table_qr_code_set: { group: 'orders_tables', tone: 'info', icon: 'lock' },
   table_lock_force_released: { group: 'orders_tables', tone: 'warn', icon: 'lock' },
   table_holder_changed: { group: 'orders_tables', tone: 'info', icon: 'user' },
   // Day and stock

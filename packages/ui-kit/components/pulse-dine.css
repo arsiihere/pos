@@ -122,6 +122,10 @@
 .dn-nyr__m b { display: flex; align-items: center; gap: 6px; font-size: 17px; color: var(--tone); }
 .dn-nyr__m b .ico { width: 20px; height: 20px; }
 .dn-nyr__m small { display: block; font-size: 15px; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dn-phones { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.dn-phones li { display: flex; align-items: center; gap: 12px; min-height: 64px; padding: 8px 12px; border: 1.5px solid var(--line); border-radius: var(--radius-md); }
+.dn-phones .grow { flex: 1; min-width: 0; }
+.dn-phones small { display: block; color: var(--ink-muted); }
 .dn-nyw { flex: none; display: flex; align-items: stretch; gap: 8px; }
 .dn-nyw > .dn-nyr { flex: 1; min-width: 0; }
 .dn-nyw > .btn { flex: none; min-width: 84px; }

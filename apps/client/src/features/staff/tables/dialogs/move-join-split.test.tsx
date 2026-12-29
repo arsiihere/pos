@@ -114,7 +114,7 @@ function fakeShell(o: { perms?: string[]; online?: boolean; answers?: Record<str
     tables,
     orders,
     live: createLiveBus(),
-    config: {} as never,
+    config: { snapshot: () => null } as never,
     permissions: createPermissions(Object.fromEntries((o.perms ?? ['take-order']).map((p) => [p, allow]))),
     toasts: createToastBus(),
     enqueue: {} as never,

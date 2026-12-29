@@ -9,7 +9,7 @@ import type { MapTile } from '../contracts';
 // now is drawn greyed with its reason (the sub-line, said again on tap). The greying is a hint from the data the sheet
 // already has; the hub still decides every row. Offline every row but Guests left is "Needs the hub".
 
-export type MoreId = 'move' | 'join' | 'split' | 'give' | 'call' | 'guests_left' | 'cancel' | 'release_mine' | 'release_other';
+export type MoreId = 'move' | 'join' | 'split' | 'give' | 'call' | 'phones' | 'guests_left' | 'cancel' | 'release_mine' | 'release_other';
 
 /** why a row cannot act now: a message key, with `{name}` for "Owais's table" */
 export interface MoreOff {
@@ -31,11 +31,13 @@ export interface MoreInput {
   online: boolean;
   /** 04 §8 Cancel table: a void-item grant (allowed or requires_approval) and a live round on the seating */
   canCancel: boolean;
+  /** 02q V-11, V-12: guests order from their phones in this branch */
+  phones?: boolean;
 }
 
 const NEEDS_HUB: MoreOff = { key: 'tables.toast.needs_hub' };
 
-export function moreRows({ tile, me, perms, online, canCancel }: MoreInput): MoreRow[] {
+export function moreRows({ tile, me, perms, online, canCancel, phones = false }: MoreInput): MoreRow[] {
   const takeOrder = perms.allowed('take-order');
   const force = perms.allowed('force-release-table-lock');
   const mine = me !== null && tile.holder?.staff_id === me;
@@ -56,6 +58,7 @@ export function moreRows({ tile, me, perms, online, canCancel }: MoreInput): Mor
   if (takeOrder && mine) row('give', null, { give: 'hand' });
   else if (force && !mine) row('give', null, { give: 'force' });
   if (takeOrder) row('call');
+  if (takeOrder && phones) row('phones');
   if (perms.allowed('clean-table')) {
     const theirs = !mine && !force && !isNobodys(tile) ? { key: 'dn.mo.theirs' as const, name: tile.holder?.name ?? '' } : null;
     row('guests_left', hasOrders ? { key: 'dn.mo.release_s' } : theirs);

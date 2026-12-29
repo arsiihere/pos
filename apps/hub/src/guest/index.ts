@@ -5,6 +5,7 @@ import { currentDirectory } from '../auth/guards.js';
 import type { HubDeps } from '../server.js';
 import './kinds.js';
 import { registerCloseGuestCall } from './commands/close-call.js';
+import { registerPhoneCommands } from './commands/phones.js';
 import { registerTableCodeCommands } from './commands/table-codes.js';
 import { buildGuestDoor } from './listener.js';
 import { registerGuestQueries } from './queries.js';
@@ -20,6 +21,7 @@ export const guestServiceOf = (app: FastifyInstance): GuestService => guests.get
 export function registerGuest(app: FastifyInstance, deps: HubDeps): void {
   registerTableCodeCommands(app);
   registerCloseGuestCall(app);
+  registerPhoneCommands(app, { removed: (visit_id) => guests.get(app)?.service.changed(visit_id) });
   const folds = registerVisitFolds(deps.writer, deps.db, (line) => app.log.error(line, 'guest visits: a fold failed'));
   const service = new GuestService(deps, folds, app.log, () => currentDirectory(app).forSession({ staff_id: GUEST_ACTOR_ID, device_id: GUEST_ACTOR_ID, kind: GUEST_ACTOR_ID }, deviceProfile));
   registerGuestQueries(app, service);

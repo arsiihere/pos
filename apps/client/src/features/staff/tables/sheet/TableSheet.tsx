@@ -36,6 +36,7 @@ import { billHold } from './bill-hold';
 import { moreRows, type MoreRow } from './more-model';
 import { MoreSheet, offText, seatingLine } from './MoreSheet';
 import { QuickAdd } from './QuickAdd';
+import { PhonesSheet } from './PhonesSheet';
 import { SeatSheet } from './SeatSheet';
 import { ApprovalCard, AtPassRow, askForBill, BillPart, LockCard, LostAsk, PromiseView, ServeBar, SlotsRow, undoAsk, useHeldAsk, useLostAsk, useServe } from './U3Parts';
 import { promiseBox, serveGroups, slotsOf, type Slot } from './u3-model';
@@ -242,6 +243,7 @@ export function TableSheet({ table_id, seating_id }: TableSheetProps) {
   const [quick, setQuick] = useState(false);
   // ⚠️ 02a v1.1.16 DN-23 (frame SheetMore): More's own sheet in place of the table sheet
   const [moreSheet, setMoreSheet] = useState(false);
+  const [phonesSheet, setPhonesSheet] = useState(false); // 02q V-11, V-12
   const served = useServe();
   const [busy, setBusy] = useState(false);
   /** one command at a time: a ref, so two taps before the re-render cannot both send */
@@ -608,7 +610,8 @@ export function TableSheet({ table_id, seating_id }: TableSheetProps) {
   const box = u3 ? promiseBox(orders, tile, now, heldAsk ? now : null) : null;
   const face = tileFace(tile, now, clock.utcOffsetMs); // ⚠️ 02a v1.1.29 DN-86: the header chip = the tile's face
   // ⚠️ 02a v1.1.16 DN-23: More's rows (Cancel: 04 §8 S-1, a void-item grant and a live round)
-  const more = u3 ? moreRows({ tile, me: me?.staff_id ?? null, perms: permissions, online, canCancel: cancelTable !== null }) : [];
+  const qr = shell.config.snapshot()?.table_qr?.enabled === true; // 02q
+  const more = u3 ? moreRows({ tile, me: me?.staff_id ?? null, perms: permissions, online, canCancel: cancelTable !== null, phones: qr }) : [];
   // ⚠️ 02a v1.1.16 DN-29 (frame SheetOffline): Bill "queued" once a RequestBill for this seating is in the queue
   const billQueued = shownSeating !== null && (queueOf(shell.enqueue)?.queued() ?? []).some((e) => e.command_type === 'RequestBill' && e.seating_id === shownSeating);
   const u3slots = u3 ? slotsOf({
@@ -693,6 +696,9 @@ export function TableSheet({ table_id, seating_id }: TableSheetProps) {
         return;
       case 'call':
         if (ref !== null) setDialog({ kind: 'call', seating: ref });
+        return;
+      case 'phones':
+        setPhonesSheet(true);
         return;
       case 'guests_left':
         if (ref !== null) setDialog({ kind: 'clean', seating: ref, lockedBy: model.lockedBy?.name ?? null, unserved: online && tile !== null && paidState(tile)?.kind === 'coming' });
@@ -802,6 +808,8 @@ export function TableSheet({ table_id, seating_id }: TableSheetProps) {
     return <MoreSheet code={code} line={seatingLine(tile, now)} rows={more} lockedBy={model.lockedBy?.name ?? null} onPick={tapMore} onClose={() => setMoreSheet(false)} />;
   }
 
+  if (phonesSheet) return <PhonesSheet code={code} table_id={table_id} onClose={() => setPhonesSheet(false)} />;
+
   // ⚠️ 02a v1.1.15 DN-22 (#116, frame QuickAdd): Quick add in place of the sheet; Full menu = the Add slot's order screen
   if (u3 && quick && ref !== null && slots !== null) {
     const floor = body?.floors.find((f) => f.zones.some((z) => z.tables.some((x) => x.table_id === table_id))) ?? null;
@@ -838,7 +846,7 @@ export function TableSheet({ table_id, seating_id }: TableSheetProps) {
     return (
       <div className={scrim}>
         <section className="tv dn-sh" role="dialog" aria-modal="true" data-route-sheet="" aria-label={fill(t('dn.seat.title'), { c: code })}>
-          <SeatSheet tile={tile} map={body} floor={routeFloor(hash) ?? null} onClose={close} />
+          <SeatSheet tile={tile} map={body} floor={routeFloor(hash) ?? null} onClose={close} onPhones={qr ? () => setPhonesSheet(true) : undefined} />
         </section>
       </div>
     );

@@ -2164,6 +2164,9 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'audit.date_short': '{d} {month}',
   'audit.date_long': '{d} {month} {y}',
   'audit.action.given_back': 'واپس دیے', // ⚠️ 05 v1.0.61 QA8-8
+  'audit.action.guest_orders_paused': 'میز پر فون سے آرڈر روکے', // 02q V-12
+  'audit.action.guest_orders_allowed': 'میز پر فون سے آرڈر دوبارہ کھولے',
+  'audit.action.table_qr_code_set': 'میز کا نیا QR کوڈ',
   'audit.action.void_requested': 'ووئڈ مانگا',
   'audit.action.admin_signed_in': 'ہب ایڈمن میں سائن اِن', // ⚠️ 04 v1.0.11 (05a v1.0.14 HA-4); Urdu to confirm
   'audit.action.device_token_rotated': 'ہب کمپیوٹر پر ہب کنسول کھولا', // ⚠️ 04 v1.0.11 (00 v1.21 HP-2); Urdu to confirm
@@ -2175,6 +2178,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'audit.out.wastage': 'ضائع',
   'audit.out.approved': 'منظور',
   'audit.reason.customer_changed_mind': 'گاہک نے ارادہ بدل لیا',
+  'audit.reason.wrong_qr_order': 'غلط QR آرڈر',
   'audit.reason.wrong_order_taken': 'غلط آرڈر لیا',
   'audit.reason.too_late': 'بہت دیر ہو گئی',
   'audit.reason.quality': 'کوالٹی',
@@ -2202,6 +2206,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'void.out.wastage': 'ضائع',
   'void.out.released': 'چھوڑ دیا',
   'void.reason.customer_changed_mind': 'گاہک نے ارادہ بدل لیا',
+  'void.reason.wrong_qr_order': 'غلط QR آرڈر', // 02q X-8
   'void.reason.wrong_order_taken': 'غلط آرڈر لیا',
   'void.reason.too_late': 'بہت دیر ہو گئی',
   'void.reason.quality': 'کوالٹی',
@@ -3744,6 +3749,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'dn.sl.mw.join': 'جوڑیں',
   'dn.sl.mw.split': 'الگ کریں',
   'dn.sl.mw.give': 'دیں',
+  'dn.sl.mw.phones': 'فون',
   'dn.sl.mw.call': 'مدد بلائیں',
   'dn.sl.mw.guests_left': 'مہمان چلے گئے',
   'dn.sl.mw.cancel': 'منسوخ',
@@ -3920,6 +3926,18 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'dn.mo.give': 'میز کسی اور کو دیں',
   'dn.mo.give_s': 'دوسرا آرڈر لینے والا سنبھالے',
   'dn.mo.call': 'مددگار بلائیں',
+  'dn.mo.phones': 'اس ٹیبل کے فون', // 02q V-11, V-12
+  'dn.mo.phones_s': 'دیکھیں، کوئی ہٹائیں، فون سے آرڈر روکیں',
+  'dn.ph.title': '{c} کے فون',
+  'dn.ph.none': 'ابھی اس ٹیبل پر کوئی فون نہیں',
+  'dn.ph.here': 'پیج کھلا ہے',
+  'dn.ph.away': 'پیج بند ہے',
+  'dn.ph.remove': 'ہٹائیں',
+  'dn.ph.remove_note': 'ہٹایا ہوا فون کارڈ دوبارہ اسکین کر سکتا ہے۔ روکنا ہو تو اس ٹیبل پر فون سے آرڈر بند کریں۔',
+  'dn.ph.stop': '{c} پر فون سے آرڈر روکیں',
+  'dn.ph.allow': '{c} پر فون سے آرڈر دوبارہ کھولیں',
+  'dn.ph.stopped': 'ٹیبل صاف ہونے تک یہاں فون سے آرڈر بند ہیں۔',
+  'dn.ph.in_cart': '⁨{n}⁩ چیزیں چنی ہوئی، بھیجی نہیں',
   'dn.mo.call_s': 'پانی، پلیٹیں، صفائی',
   'dn.mo.release': 'مہمان چلے گئے — میز خالی کریں',
   'dn.mo.release_s': 'صرف جب کچھ آرڈر نہ ہوا',

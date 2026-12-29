@@ -61,7 +61,7 @@ function fakeShell(o: { perms: string[]; tile: MapTile; answers?: Partial<Record
     tables,
     orders: {} as never,
     live: createLiveBus(),
-    config: {} as never,
+    config: { snapshot: () => null } as never,
     permissions: createPermissions(Object.fromEntries(o.perms.map((p) => [p, allow]))),
     toasts: createToastBus(),
     enqueue: {} as never,

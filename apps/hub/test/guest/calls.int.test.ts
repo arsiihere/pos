@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { guestServiceOf } from '../../src/guest';
 import { UNDO_MS } from '../../src/guest/pending';
 import { buildGuestDoor } from '../../src/guest/listener';
+import { GUESTS_KEPT_MS, purgeGuests } from '../../src/guest/retention';
 import { GuestService } from '../../src/guest/service';
 import { hubBilling } from '../../src/billing/defaults';
 import { cryptoSecrets } from '../../src/lib/secrets';
@@ -361,5 +362,84 @@ describe('02q T-12, M-4: the bill on the phone', () => {
 
   it('nothing ordered: no bill', async () => {
     expect((await bill(await enter('Ali'))).data.bills).toEqual([]);
+  });
+});
+
+describe('02q V-11, V-12, §6.4: what the order taker may do about the phones', () => {
+  const phones = async () => (await hub.app.inject({ method: 'GET', url: `/queries/table-guests?table_id=${T}`, headers: { authorization: `Bearer ${manager.token}`, 'x-session-token': manager.sessionToken } })).json().data;
+  const pause = async (paused: boolean, table_id: string = T) => ok(await post(hub, manager, 'pause-guest-orders', 'PauseGuestOrders', { table_id, paused })).result;
+
+  it('sees them, seated or not; a removed one is out and may scan again', async () => {
+    const ali = await enter('Ali');
+    const sara = await enter('Sara');
+    await add(ali, FX.naan, { quantity: 3 });
+    const { party } = await phones();
+    expect(party).toMatchObject({ items: 3, phones: [{ name: 'Ali', here: false }, { name: 'Sara' }] });
+    const gone = { visit_id: party.visit_id, member_id: party.phones[1].member_id };
+    expect(ok(await post(hub, manager, 'remove-guest-phone', 'RemoveGuestPhone', gone)).result).toEqual({ removed: true });
+    expect(ok(await post(hub, manager, 'remove-guest-phone', 'RemoveGuestPhone', gone)).result).toEqual({ removed: false });
+    expect((await call('GET', '/me', sara)).code).toBe('GUEST_TOKEN_INVALID');
+    expect((await phones()).party.phones.map((p: { name: string }) => p.name)).toEqual(['Ali']);
+    expect((await view(ali)).cart.lines, 'its lines stay: they are the table’s').toHaveLength(1);
+    await enter('Sara');
+    expect((await phones()).party.phones).toHaveLength(2);
+    await send(ali);
+    later();
+    expect((await phones()).party.phones.map((p: { name: string }) => p.name)).toEqual(['Ali', 'Sara']);
+  });
+
+  it('stops one table: no cart, no send, a waiting order comes back, a rescan does not help; calls and the bill go on; allowed again', async () => {
+    const ali = await ordered();
+    await add(ali);
+    await send(ali);
+    expect(await pause(true)).toEqual({ paused: true });
+    later();
+    expect(await view(ali)).toMatchObject({ shown: 'paused', notice: { reason: 'paused' }, cart: { lines: [] } });
+    expect((await add(ali)).reason).toBe('paused');
+    const omar = await enter('Omar');
+    expect((await add(omar)).reason).toBe('paused');
+    expect((await ring(ali, 'water')).status).toBe(200);
+    expect((await ask(ali, 'cash')).status).toBe(200);
+    expect((await phones()).paused).toBe(true);
+    await pause(true);
+    expect(events('GuestOrdersPaused'), 'pressed twice: one fact').toHaveLength(1);
+    await pause(false);
+    expect(await view(ali)).toMatchObject({ shown: 'open', cart: { lines: [{ quantity: 1 }] } });
+    expect(hub.deps.db.prepare(`SELECT action FROM audit_entries WHERE action LIKE 'guest_orders%' ORDER BY rowid`).pluck().all()).toEqual(['guest_orders_paused', 'guest_orders_allowed']);
+  });
+
+  it('a table nobody sits at can be stopped too (K-12); joined tables are allowed together; an unknown table is refused', async () => {
+    await pause(true);
+    expect((await view(await enter('Ali'))).shown).toBe('paused');
+    const open = async (table_id: string) => ok(await post(hub, manager, 'open-table', 'OpenTable', { table_id, party_size: 2 })).result!['seating_id'];
+    const [t4, t5] = [await open(T), await open(VX.tables.T5)];
+    ok(await post(hub, manager, 'merge-tables', 'MergeTables', { table_id: T, table_seating_id: t4, into_table_id: VX.tables.T5, into_seating_id: t5 }));
+    expect((await phones()).paused).toBe(true);
+    await pause(false, VX.tables.T5);
+    expect((await phones()).paused).toBe(false);
+    expect((await post(hub, manager, 'pause-guest-orders', 'PauseGuestOrders', { table_id: 'nowhere', paused: true })).error).toMatchObject({ code: 'TABLE_NOT_FOUND' });
+  });
+});
+
+describe('02q T-26, §7.4: after thirty days', () => {
+  it('visits, carts and phones are gone; one that ordered stays without its name, and its order still reads', async () => {
+    const ali = await ordered();
+    await enter('Sara');
+    const { seating_id } = seatingNow();
+    await payAll(seating_id);
+    ok(await post(hub, manager, 'clean-table', 'CleanTable', { table_id: T, seating_id, unserved_ok: true }));
+    await settle();
+    await enter('Omar');
+    service.flushCarts();
+    const count = (table: string) => hub.deps.db.prepare(`SELECT COUNT(*) FROM ${table}`).pluck().get();
+    hub.clock.advance(GUESTS_KEPT_MS - MIN);
+    expect(purgeGuests(hub.deps, hub.clock.branchNow())).toBe(0);
+    hub.clock.advance(2 * MIN);
+    expect(purgeGuests(hub.deps, hub.clock.branchNow())).toBeGreaterThan(0);
+    expect(hub.deps.db.prepare('SELECT name FROM qr_members ORDER BY joined_at').pluck().all(), 'Omar’s visit has not ended').toEqual([null, 'Omar']);
+    expect(count('qr_visits')).toBe(2);
+    expect((await call('GET', '/me', ali)).status).toBe(200);
+    expect(hub.deps.db.prepare('SELECT COUNT(*) FROM orders WHERE guest_member_id IS NOT NULL').pluck().get()).toBe(1);
+    expect(purgeGuests(hub.deps, hub.clock.branchNow())).toBe(0);
   });
 });

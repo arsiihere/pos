@@ -294,6 +294,15 @@ function isPartyBill(db: Db, bill_id: string, seating_id: string, party_no: numb
 const paused = (db: Db, table_ids: string[]): boolean =>
   db.prepare('SELECT 1 FROM qr_pauses WHERE table_id IN (SELECT value FROM json_each(?)) LIMIT 1').get(JSON.stringify(table_ids)) !== undefined;
 
+/** The visit at a table now: the party's that sits there, else the one that chooses. */
+export function visitAt(db: Db, table_id: string): VisitRow | undefined {
+  const seating = seatingOf(db, table_id);
+  return (seating === null ? undefined : visitOfSeating(db, seating.seating_id)) ?? choosingVisit(db, table_id);
+}
+
+/** V-12, for the staff's screen */
+export const pausedAt = (db: Db, table_id: string): boolean => paused(db, seatingOf(db, table_id)?.table_ids ?? [table_id]);
+
 /** V-4: the staff said "same guests" of this visit. Only while it still chooses at that table: another one is others', and ends. */
 export function seatSameGuests(db: Db, visit_id: string | undefined, seating: { seating_id: string; primary_table_id: string }): void {
   if (visit_id !== undefined && choosingVisit(db, seating.primary_table_id)?.visit_id === visit_id) seatVisit(db, visit_id, seating);
