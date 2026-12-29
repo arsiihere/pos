@@ -23,7 +23,7 @@ Method: `docs/plans/08e-loop.md`. Lane `lane-05/inventory-08e`. The lead writes 
 | 2 | Built with TDD | done; two fresh reviewers (hub and cloud; screens and owner app), every point fixed with a test, except: a bill moved in from another supplier and the change of the day while a form is open, fixed without a test of their own | hub, cloud, domain, events and client `suppliers` tests |
 | 3 | Local checks (no CI on a lane push, owner 2026-12-28) | typecheck and lint clean; hub `suppliers`, `billing`, `audit`, `inventory`, `owner-view`, `alerts`, `config`, `db`; domain; events; cloud `suppliers`, `owner-view`; the related client folders; browser files `14-khata`, `08-inventory` a to d (tablet landscape), `05-golden-day` | the full set runs on the merge PRs |
 | 4 | Chrome QA clean | done 2026-12-29 on `239f35c78` | P7-01 to P7-32 all CLOSED (4 MAJOR, 28 MINOR), D-10 answered and built (P-47); the last full round on `f9a078a9a`, then the last three bugs and the flows next to them on `239f35c78` |
-| 5 | Lead review | next | |
+| 5 | Lead review | done 2026-12-29 | the fixer's four pushes read against spec 14: no test removed, skipped or loosened; a ticked bill keeps what was open on it when it was paid, and what is open less the advance is the balance (random histories); no point open |
 | 6 | Merged to `main` | after the lead's review | |
 
 Not checked before QA: print on real paper, `test:perf` (pilot PC only), the owner app against a real hub and cloud together. One change against picture 41: one's own payments of the shift stand under "Paid", so that the guests' bills stay in sight.
@@ -418,6 +418,9 @@ None of D-1 to D-7 needs a hub change. The hub change of this phase is P1-32 alo
 - `vitest related` with a change in `i18n/en.ts` runs 471 test files (9 minutes on the server).
 
 ## Later (one line each, not now)
+
+- **Release step for 7A (the runbook, before any install):** the cloud first, then the hubs; after a hub's update save any change under People, and set "Never allow: Manage suppliers" only after that (01b §5.1c).
+- **01b, from QA of Phase 6:** when the owner answers prices for some minutes, "Branches and settings" says the hub has not taken the latest changes, though it took every one: the words should look at the age of the oldest change not taken.
 
 - "Money trail" and "Closed days" (05, Manager tools) scroll sideways on a phone: tables of many columns at 390 px. They need a phone layout of their own, so a design first. Seen while fixing P4-09; older than 08e. The other Manager tools pages fit at 390 and 800 px.
 - Count (after the trial, owner decision): the unit of a count starts on the last unit used on that tablet, so 463 eggs typed on "dozen" are 5,556. The trial plan tells the staff to look at the unit.
