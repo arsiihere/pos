@@ -49,6 +49,17 @@ New migrations: hub `0054_purchase_orders`, cloud `0041_ordering`. The cloud goe
 
 **Decided by the lead (the question under "Later"):** units are Urdu on every page a branch works on, as in picture 54: one word for one thing. It touches no figure; it goes with the common round of 8C and 9.
 
+## Phase 8B: the kit and the bugs (written by the fixer)
+
+**KIT READY, 2026-12-30 03:12 PKT.** Commit in the kit: `2f03c7e88`. No CI on the lane, local checks only; CI runs at the merge PR.
+
+- **The update, on QA's own 8A data (35 days, 23 closed sheets), without a reset, the new cloud first with the old hubs still running, then the hubs.** The sheets, Live stock, costs, balances, bills, X and every order read the same before and after. New are only 8B's own fields (0, none or empty), its empty tables of `0055` and `0056`, and `receive_prefilled` = off of `0042`. In the hub's tables the row counts of moves, receipts, bills and order lines are the same; those tables gained columns.
+- **My paper against the hub,** on this kit: ten deliveries and five joins as commands, 54 of 54 numbers agree (stock, balance, rest, day, drawer). Then reset.
+- **Seeded start:** Thu 28 Jan 2027, 12:45, day open; orders 1 to 28. An order holds 20 items at most (O-9), so "25 items" are orders 21 and 22 of one supplier.
+- Phases 1 to 8A and S-8 are readable; 8B's lists are empty. 8A's end is saved.
+
+No bug yet. No decision open.
+
 ## Phase 8A: the kit and the bugs (written by the fixer)
 
 **KIT READY, 2026-12-29 22:05 PKT.** Commit in the kit: `9b1bd7d19` (the code of `733d102de`; only this file differs). No CI on the lane, local checks only; CI runs at the merge PR.
