@@ -139,8 +139,29 @@ describe('02q §8.1: a scan', () => {
     expect(store.nextToken()).not.toBe(first.new_token);
   });
 
+  it('[02q §3.2; QA P2-2, P2-3] paid or stopped: the menu to look at, no +, no "Our order"', async () => {
+    window.localStorage.setItem('qr:token', 'TOK');
+    for (const [shown, words] of [['paid', 'The bill is paid'], ['paused', 'Ordering from the phone is stopped']] as const) {
+      answers['GET /me'] = () => reply(200, { data: { view: view() } });
+      await open('/q');
+      await lines.at(-1)!.say('view', view());
+      await lines.at(-1)!.say('availability', { version: 1, menu: 'x', day_open: true, unavailable: [] });
+      dom.click([...dom.container.querySelectorAll('button')].find((b) => b.textContent === 'Our order (2)'));
+      expect(dom.container.textContent).toContain('Choosing at this table');
+      await lines.at(-1)!.say('view', view({ version: 9, shown, cart: { lines: [] } }));
+      const text = dom.container.textContent!;
+      expect(text).toContain(words);
+      expect(text).toContain('Naan');
+      expect(text).not.toContain('Our order');
+      expect(text).not.toContain('Choosing at this table');
+      expect([...dom.container.querySelectorAll('button')].filter((b) => b.textContent === '+')).toEqual([]);
+      dom.unmount();
+      dom = mount();
+    }
+  });
+
   it('[02q V-4 – V-7; QA P2-1] staff seated others here, or gave the table away: the phone reads that, not "Thank you"', async () => {
-    for (const reason of ['others_seated', 'table_taken']) {
+    for (const reason of ['others_seated', 'table_taken', 'new_party']) {
       window.localStorage.setItem('qr:token', 'TOK');
       answers['GET /me'] = () => reply(200, { data: { ended: true, reason, bill_until: null } });
       await open('/q');
@@ -148,6 +169,10 @@ describe('02q §8.1: a scan', () => {
       dom.unmount();
       dom = mount();
     }
+    // a party that has paid is thanked, whoever came after it (V-8a)
+    answers['GET /me'] = () => reply(200, { data: { ended: true, reason: 'new_party', bill_until: 5 } });
+    await open('/q');
+    expect(dom.container.textContent).toContain('Thank you!');
   });
 
   it('a reload reads the kept token; a dead one is forgotten; an ended visit says why', async () => {

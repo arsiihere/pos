@@ -277,6 +277,12 @@ export class GuestService {
     return { ...view, ask_party_size: view.ask_party_size && first === me.member_id, me: { member_id: me.member_id, name: shownName(me) } };
   }
 
+  /** §3.2, and "off" (§5.3) for a phone that could choose now: on the phone it is the same as a paused table (V-12). */
+  private shownNow(visit: VisitRow): Shown {
+    const shown = shownOf(this.deps.db, visit);
+    return this.settings().enabled || shown === 'paid' || shown === 'ended' ? shown : 'paused';
+  }
+
   /** What every phone of the visit sees, but `me`. */
   private shared(visit: VisitRow): Omit<GuestView, 'me'> & { first: string | null } {
     const { db } = this.deps;
@@ -287,16 +293,18 @@ export class GuestService {
     const table_ids = visit.state === 'SEATED' ? (db.prepare('SELECT table_id FROM seating_tables WHERE seating_id = ? ORDER BY joined_at, table_id').pluck().all(visit.seating_id) as string[]) : [visit.table_id];
     const names = new Map((branchConfig()?.floors ?? []).flatMap((f) => f.tables.map((t) => [t.table_id, t.name] as const)));
     const party_size = seating?.party_size ?? visit.party_size;
+    const shown = this.shownNow(visit);
     return {
       version: live?.version ?? 0,
       state: visit.state,
-      shown: shownOf(db, visit),
+      shown,
       tables: table_ids.map((id) => names.get(id) ?? id),
       party_size,
       ask_party_size: party_size === null,
       still_choosing: live?.asked ?? false,
       members: members.map((m) => ({ member_id: m.member_id, name: shownName(m), here: (live?.streams.get(m.member_id)?.length ?? 0) > 0 })),
-      cart: { lines: this.viewLines(visit, members) },
+      // §3.2: "no cart"; the lines stay in the memory for when the table goes on
+      cart: { lines: shown === 'paid' || shown === 'paused' ? [] : this.viewLines(visit, members) },
       pending: null,
       rounds: [],
       again: [],
@@ -524,15 +532,19 @@ export class GuestService {
   }
   private availabilityMinute = -1;
   private pushed = 0;
+  private pushedEnabled: boolean | null = null;
 
   private pushAvailability(): void {
     if (this.streams() === 0) return;
     const a = this.currentAvailability();
     if (a.version === this.pushed) return;
     this.pushed = a.version;
+    const { enabled } = this.settings();
+    const switched = this.pushedEnabled !== null && this.pushedEnabled !== enabled;
+    this.pushedEnabled = enabled;
     for (const [visit_id, live] of this.live) {
       for (const list of live.streams.values()) for (const s of list) s.send('availability', JSON.parse(a.json));
-      if (this.carts.linesOf(visit_id).length > 0) this.changed(visit_id); // its lines may be marked now (C-5)
+      if (switched || this.carts.linesOf(visit_id).length > 0) this.changed(visit_id); // its lines may be marked now (C-5)
     }
   }
 
