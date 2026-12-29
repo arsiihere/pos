@@ -334,6 +334,16 @@ With both missing and to look at, the row shows both, and "Closing forms:" stand
 - A press without an answer: the page reads again every 3 seconds until the hub answers, then shows what the hub has; what was typed stays when it differs.
 - The card and the row also say "Some forms cannot be shown." (C-10).
 
+### 8.5 As built, owner app
+
+- "Delete form" stands under Save and asks first. The arrows of the list save at once; the new order goes back when it was not saved. After Save the list opens with "Saved".
+- The day answers also carry the branch's zone (`utc_offset_ms`); `session_no` is null for the only day of its date; the list says per day whether a form at opening or closing was there (`shared`), so that "All filled" never stands on a day where nothing was asked.
+- "Not filled yet" at opening needs the newest day, still open, of the hub now in use (C-33).
+- In a submission only a tick shows its field's name (picture 81). "Sent n times" beside a form is left out when older submissions are not shown, because its number is then not known.
+- On a wide screen the newest day with forms opens by itself.
+- Half of an emoji (a lone surrogate) is refused like a control character, on the hub too: the cloud could not store it.
+- The id of a deleted form used again is a new form with a new `rev`; the cloud keeps no memory of deleted ones.
+
 ## 9. Compatibility and release order
 
 1. **Cloud first.** An older cloud refuses an owner day with an unknown key, money and all (A-7). Until the hub is updated the owner page can be used and the days read t-32.
