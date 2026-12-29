@@ -49,6 +49,9 @@
 .gq .gq__left { font-size: 120px; line-height: 1; margin-bottom: 16px; font-weight: 800; }
 .gq .gq__going .gq__go { background: var(--gq-ink); border-color: var(--gq-ink); }
 .gq__round { padding: 8px 0; border-top: 1px solid var(--gq-line); }
+.gq__round li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 12px; overflow-wrap: anywhere; }
+.gq__status { color: var(--gq-soft); }
+.gq__status--ready, .gq__status--served { font-weight: 700; color: inherit; }
 .gq__tabs { position: sticky; bottom: 0; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; background: var(--gq-ink); padding-bottom: env(safe-area-inset-bottom); }
 .gq .gq__tabs button { min-height: 58px; border: 0; border-radius: 0; background: var(--gq-ink); color: #fff; }
 .gq .gq__tabs button[aria-pressed='true'] { background: var(--gq-red); }

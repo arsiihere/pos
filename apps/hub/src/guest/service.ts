@@ -62,7 +62,8 @@ export interface GuestView {
   cart: { lines: ViewLine[] };
   /** §3.4 (2): the order that waits for its five seconds */
   pending: { send_id: string; by: string; remaining_ms: number; lines: Array<{ name: string; quantity: number | null; wanted_g: number | null }> } | null;
-  rounds: Array<Omit<GuestRoundView, 'member_id'> & { by: string | null }>;
+  /** `status` null = the owner does not show it */
+  rounds: Array<Omit<GuestRoundView, 'member_id' | 'lines'> & { by: string | null; lines: Array<Omit<GuestRoundView['lines'][number], 'status'> & { status: GuestRoundView['lines'][number]['status'] | null }> }>;
   again: never[];
   /** B-1: the shortcuts that wait, and those done in the last minutes (R8-5) */
   calls: Array<{ shortcut_id: string; at: number; done: boolean }>;
@@ -128,6 +129,8 @@ export class GuestService {
   private readonly over = new Set<string>();
   /** visit → shortcut → when the staff said Done; memory only: after a restart the phone just shows no call */
   private readonly done = new Map<string, Map<string, number>>();
+  /** visit → its rounds, until the next commit */
+  private readonly roundsNow = new Map<string, GuestRoundView[]>();
   /** B-4: once per visit */
   private readonly toldDirty = new Set<string>();
   private menuCache: { config: BranchConfig; date: string; etag: string; menu: GuestMenu } | null = null;
@@ -513,7 +516,7 @@ export class GuestService {
       // §3.2: "no cart"; the lines stay in the memory for when the table goes on
       cart: { lines: shown === 'paid' || shown === 'paused' ? [] : this.viewLines(visit, members) },
       pending: this.pendingView(visit.visit_id),
-      rounds: roundsOf(db, visit).map(({ member_id, ...r }) => ({ ...r, by: member_id === null ? null : this.nameOfFormer(member_id) })),
+      rounds: this.rounds(visit, qr),
       again: [],
       calls: this.callsOf(visit.visit_id),
       bill_asked: seating?.bill_requested_at == null ? null : { mode_id: visit.bill_mode_id, at: seating.bill_requested_at },
@@ -521,6 +524,23 @@ export class GuestService {
       settings: { show_status: qr.show_status, show_bill: qr.show_bill },
       first: members[0]?.member_id ?? null,
     };
+  }
+
+  /** §6.2: kept between the commits of the staff and the kitchen, so that a cart tap reads nothing */
+  private rounds(visit: VisitRow, qr: SnapshotTableQr): GuestView['rounds'] {
+    let all = this.roundsNow.get(visit.visit_id);
+    if (all === undefined) {
+      const config = branchConfig();
+      all = config === null ? [] : roundsOf({ db: this.deps.db, config, state: this.state, now: this.now }, visit);
+      this.roundsNow.set(visit.visit_id, all);
+    }
+    return all.map(({ member_id, promise_ms, lines, ...r }) => ({
+      ...r,
+      by: member_id === null ? null : this.nameOfFormer(member_id),
+      promise_ms: qr.show_promise ? promise_ms : null,
+      // the owner may keep the progress to himself; that a dish was taken off is always said (R11-8)
+      lines: lines.map((l) => ({ ...l, status: qr.show_status || l.status === 'removed' ? l.status : null })),
+    }));
   }
 
   private pendingView(visit_id: string): GuestView['pending'] {
@@ -684,6 +704,7 @@ export class GuestService {
   private afterCommit(appended: readonly PosEvent[]): void {
     if (appended.length === 0) return;
     this.stale = true;
+    this.roundsNow.clear();
     if (this.live.size === 0) return;
     setImmediate(() => {
       try {
@@ -715,6 +736,11 @@ export class GuestService {
       if (!['table', 'order', 'bill'].includes(e.stream_type)) continue;
       const p = e.payload as Record<string, unknown>;
       for (const k of ['table_id', 'seating_id', 'into_seating_id', 'from_seating_id', 'new_seating_id', 'to_table_id', 'from_table_id', 'into_table_id']) if (typeof p[k] === 'string') keys.add(p[k]);
+      // the kitchen's steps name the line only; the stream is the round
+      if (e.stream_type === 'order') {
+        const seating = this.deps.db.prepare('SELECT seating_id FROM seating_orders WHERE order_id = ?').pluck().get(e.stream_id) as string | undefined;
+        if (seating !== undefined) keys.add(seating);
+      }
       if (typeof p['table_key'] === 'string') keys.add(p['table_key'].replace(/^dine_in:/, ''));
       for (const id of Array.isArray(p['table_ids']) ? (p['table_ids'] as string[]) : []) keys.add(id);
       if (typeof p['bill_id'] === 'string') {

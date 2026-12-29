@@ -34,7 +34,7 @@ const bill = (o: object = {}) => ({
   invoices: [],
   ...o,
 });
-const round = { order_id: 'O1', source: 'qr', by: 'Sara', placed_at: 1_798_475_640_000, lines: [{ name: 'Naan', quantity: 2, wanted_g: null }] };
+const round = { order_id: 'O1', source: 'qr', by: 'Sara', placed_at: 1_798_475_640_000, promise_ms: null, lines: [{ name: 'Naan', quantity: 2, wanted_g: null, status: 'queued' }] };
 const HEX = expect.stringMatching(/^[0-9a-f]{64}$/) as string;
 const refused = (status: number, code: string, reason?: string, more: object = {}) => reply(status, { error: { code, message: code, details: { ...(reason === undefined ? {} : { reason }), ...more } } });
 
@@ -99,6 +99,11 @@ async function tap(label: string): Promise<void> {
   dom.click(dom.button(label));
   await flush(8);
 }
+/** the bill is asked for by a timer, not in the tap */
+const read = async () => {
+  await act(async () => { await new Promise((r) => setTimeout(r, 5)); });
+  await flush(8);
+};
 const seated = async () => {
   store.setToken('TOK');
   await open('/q');
@@ -489,7 +494,7 @@ describe('02q §3.4, plan task 19: Send', () => {
   });
 
   const waiting = { send_id: 'S1', by: 'Sara', remaining_ms: 5000, lines: [{ name: 'Naan', quantity: 2, wanted_g: null }] };
-  const round = { order_id: 'O1', source: 'qr', by: 'Sara', placed_at: 1, lines: [{ name: 'Naan', quantity: 2, wanted_g: null }, { name: 'Fish', quantity: 1, wanted_g: 1500 }] };
+  const round = { order_id: 'O1', source: 'qr', by: 'Sara', placed_at: 1, promise_ms: null, lines: [{ name: 'Naan', quantity: 2, wanted_g: null, status: 'queued' }, { name: 'Fish', quantity: 1, wanted_g: 1500, status: 'queued' }] };
 
   it('every phone counts down and can stop it; "Order received" only from a view that has the order (S-3)', async () => {
     await seated();
@@ -577,6 +582,23 @@ describe('02q §3.7 M-4, §3.11: our table', () => {
     expect(dom.text()).toContain('Somebody has seen it');
   });
 
+  it('how far each dish is; a dish taken off stays, struck through; the time only while it is ahead (§3.6, R5-3, R11-8)', async () => {
+    const dish = (name: string, status: string | null) => ({ name, quantity: 2, wanted_g: null, status });
+    const at = (promise_ms: number | null, lines: object[]) => view({ version: 8, rounds: [{ ...round, promise_ms, lines }] });
+    await ours();
+    await lines[0]!.say('view', at(Date.now() + 600_000, [dish('Naan', 'served'), dish('Karahi', 'cooking'), dish('Raita', 'removed')]));
+    expect(dom.text()).toMatch(/About .*(AM|PM).*Naan.*Served.*Karahi.*Cooking.*Raita.*Taken off the order/);
+    expect([...dom.container.querySelectorAll('s')].map((s) => s.textContent)).toEqual(['2 Raita']);
+    await lines[0]!.say('view', at(Date.now() - 1000, [dish('Karahi', 'cooking')]));
+    expect(dom.text()).toContain('A little longer');
+    expect(dom.text()).not.toContain('About');
+    await lines[0]!.say('view', at(null, [dish('Karahi', null)]));
+    expect(dom.container.querySelectorAll('.gq__status'), 'the owner does not show it').toHaveLength(0);
+    expect(dom.text()).not.toContain('A little longer');
+    await lines[0]!.say('view', at(null, [dish('Karahi', 'removed')]));
+    expect(dom.text(), 'nothing is left to pay').not.toContain('Bill');
+  });
+
   it('a call goes before anything is ordered; the bill comes with the first order; no amount outside the bill (PR-3)', async () => {
     await ours({ rounds: [] });
     expect(dom.text()).toContain('Water');
@@ -589,6 +611,7 @@ describe('02q §3.7 M-4, §3.11: our table', () => {
   it('the bill: each payment mode’s total where they differ, a dish without its weight, and the ask', async () => {
     await ours();
     await tap('See the bill, or ask for it');
+    await read();
     const text = dom.text();
     expect(text).toMatch(/2 ×.*Naan.*80/);
     expect(text).toMatch(/1\.25 kg.*Mutton.*2,320/);
@@ -607,6 +630,7 @@ describe('02q §3.7 M-4, §3.11: our table', () => {
     answers['GET /bill'] = () => reply(200, { data: { bills: [bill({ sums: [sum('cash', 'Cash', 0), sum('card', 'Card', 0)] })], prices: { currency: 'PKR', exponent: 2 } } });
     await ours();
     await tap('See the bill, or ask for it');
+    await read();
     expect(dom.container.querySelectorAll('.gq__totals--big p')).toHaveLength(1);
     expect(dom.container.querySelector('.gq__totals--big')!.textContent).toMatch(/Total.*2,400/);
   });
@@ -623,6 +647,7 @@ describe('02q §3.7 M-4, §3.11: our table', () => {
     answers['GET /bill'] = () => reply(200, { data: { bills: [bill({ state: 'paid', sums: [sum(null, null, 38400, { paid_minor: 278400, left_minor: 0 })], invoices: ['A-0012'] })], prices: { currency: 'PKR', exponent: 2 } } });
     await ours({ shown: 'paid' });
     await tap('See the bill, or ask for it');
+    await read();
     expect(dom.text()).toMatch(/Paid\. Thank you!.*A-0012.*2,784/);
     expect(dom.container.querySelector('.gq__modes')).toBeNull();
   });
@@ -632,13 +657,13 @@ describe('02q §3.7 M-4, §3.11: our table', () => {
     await lines[0]!.say('ended', { ended: true, reason: 'cleaned', bill_until: 9_999_999_999_999, notice: null });
     expect(dom.text()).toMatch(/Your bill from Table .?7/);
     dom.click(dom.container.querySelector('.gq__old')!);
-    await flush(8);
+    await read();
     expect(calls.at(-1)).toMatchObject({ path: '/bill', token: 'Bearer TOK' });
     expect(dom.text()).toContain('Mutton');
     await tap('Close');
     answers['GET /bill'] = () => refused(409, 'QR_NOT_ALLOWED', 'ended');
     dom.click(dom.container.querySelector('.gq__old')!);
-    await flush(8);
+    await read();
     expect(dom.container.querySelector('.gq__old')).toBeNull();
     expect(store.oldBills()).toEqual([]);
   });

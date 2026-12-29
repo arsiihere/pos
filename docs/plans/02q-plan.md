@@ -58,7 +58,7 @@ The prompts of the fixer and of QA for Phase 3 stand on this branch and begin to
 | 13a. Desk | done: "Wants to pay: Card" on the row. Open: "is sending an order" for five seconds (needs a frame that is no event, as `bill_hold` has one; the same frame gives "2 phones choosing" to the tile); a receipt's name; the owner's day line (X-10a) |
 | Tablet | done: calls in "Needs you" with Done, words in both languages. Open: Done on the banner and in the inbox (a phone has no "Needs you") |
 | 13b. | done: remove a phone, stop and allow a table ("Phones at this table"), "Wrong QR order", three audit actions, the 30-day clean-up (T-25, T-26). A new card code has its command since Phase 2; its button comes with the cards page (task 16) |
-| 20. Status on the phone | open |
+| 20. Status on the phone | done on the hub and on the page (B-10). A browser look at every word with a real kitchen tap: QA's kit |
 
 ## The first floor trial (D-48)
 

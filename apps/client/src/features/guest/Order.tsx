@@ -250,7 +250,7 @@ export function Outcome({ t, view }: { t: T; view: View }) {
   return received === null ? null : <p className="gq__note gq__note--good" role="status">{t('received')}</p>;
 }
 
-/** What the table has ordered, no amounts (PR-3). Its progress comes with plan task 20. */
+/** §3.6: what the table has ordered and how far it is, no amounts (PR-3). A dish taken off stays, struck through (R11-8). */
 export function Rounds({ t, view }: { t: T; view: View }) {
   if (view.rounds.length === 0) return null;
   return (
@@ -261,9 +261,30 @@ export function Rounds({ t, view }: { t: T; view: View }) {
           <p className="gq__soft">
             <bdi dir="ltr">{clockTime(r.placed_at)}</bdi> · {r.by === null ? t('by_staff') : <bdi>{r.by}</bdi>}
           </p>
-          <ul>{r.lines.map((l, i) => <li key={i}><Amount l={l} /> <bdi>{l.name}</bdi></li>)}</ul>
+          {r.promise_ms !== null && <ReadyAt t={t} at={r.promise_ms} />}
+          <ul>
+            {r.lines.map((l, i) => {
+              const what = <><Amount l={l} /> <bdi>{l.name}</bdi></>;
+              return (
+                <li key={i}>
+                  {l.status === 'removed' ? <s>{what}</s> : <span>{what}</span>}
+                  {l.status !== null && <span className={`gq__status gq__status--${l.status}`}>{t(`status_${l.status}`)}</span>}
+                </li>
+              );
+            })}
+          </ul>
         </div>
       ))}
     </section>
   );
+}
+
+/** R5-3: "About 8:27 PM"; once that is over, "A little longer" and no old time. */
+function ReadyAt({ t, at }: { t: T; at: number }) {
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    const tick = setInterval(() => setNow(Date.now()), 15_000);
+    return () => clearInterval(tick);
+  }, []);
+  return <p>{at > now ? t('about', { time: `\u2066${clockTime(at)}\u2069` }) : t('little_longer')}</p>;
 }

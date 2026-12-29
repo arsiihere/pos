@@ -28,7 +28,7 @@ export function OurTable({ t, lang, token, view, menu, live }: { t: T; lang: Lan
     }
   };
   const calls = menu.settings.shortcuts.filter((s) => s.kind === 'call');
-  const ordered = view.rounds.length > 0;
+  const ordered = view.rounds.some((r) => r.lines.some((l) => l.status !== 'removed'));
   const paid = view.shown === 'paid';
   const ask = (mode_id: string) => run(() => guestApi.askBill(token, mode_id));
   return (

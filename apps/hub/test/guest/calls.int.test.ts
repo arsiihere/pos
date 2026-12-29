@@ -124,6 +124,7 @@ const ordered = async (name = 'Ali') => {
   later();
   return token;
 };
+const orderId = () => hub.deps.db.prepare('SELECT order_id FROM orders ORDER BY placed_at DESC').pluck().get() as string;
 const seatingNow = () => hub.deps.db.prepare(`SELECT seating_id, state, bill_requested_at FROM seatings WHERE state <> 'CLOSED'`).get() as { seating_id: string; state: string; bill_requested_at: number | null };
 const payAll = async (seating_id: string) => {
   const bill_ref = { seating_id };
@@ -441,5 +442,83 @@ describe('02q T-26, §7.4: after thirty days', () => {
     expect((await call('GET', '/me', ali)).status).toBe(200);
     expect(hub.deps.db.prepare('SELECT COUNT(*) FROM orders WHERE guest_member_id IS NOT NULL').pluck().get()).toBe(1);
     expect(purgeGuests(hub.deps, hub.clock.branchNow())).toBe(0);
+  });
+});
+
+describe('02q §3.6, §6.2 (T-11, T-23): how far the food is', () => {
+  /** [quantity, name, status] of the last round */
+  const now = async (token: string) => (await view(token)).rounds.at(-1).lines.map((l: { quantity: number; name: string; status: string | null }) => [l.quantity, l.name, l.status]);
+  const step = (type: string, payload: Record<string, unknown>) => append('order', type, orderId(), payload);
+  const lineIds = () => hub.deps.db.prepare(`SELECT order_item_id FROM order_lines ORDER BY rowid`).pluck().all() as string[];
+  const started = (order_item_id: string, source = 'tap') => step('ItemStarted', { order_item_id, started_at: hub.clock.branchNow(), source });
+  const finished = (order_item_id: string, source = 'tap') => step('ItemDone', { order_item_id, done_at: hub.clock.branchNow(), source });
+
+  it('only what a person has tapped is cooking, ready or served; a step taken back is gone', async () => {
+    const ali = await enter('Ali');
+    await add(ali, FX.piece, { quantity: 1 });
+    await send(ali);
+    later();
+    const [id] = lineIds();
+    const name = (await now(ali))[0][1];
+    const is = async (status: string) => expect(await now(ali)).toEqual([[1, name, status]]);
+    await is('queued');
+    sendToKitchen(hub);
+    started(id!, 'inferred');
+    await is('queued');
+    started(id!);
+    await is('cooking');
+    finished(id!);
+    await is('ready');
+    step('ItemDoneUndone', { order_item_id: id });
+    await is('cooking');
+    const order_id = orderId();
+    step('ReadyToServe', { order_id, point_id: 'P1', order_item_ids: [id], table_id: T, alert_id: null });
+    await is('ready');
+    step('ReadyToServeUndone', { order_id, point_id: 'P1', alert_id: null });
+    await is('cooking');
+    finished(id!, 'inferred');
+    await is('in_kitchen');
+    step('ItemServed', { order_item_ids: [id], source: 'estimated' });
+    await is('in_kitchen');
+  });
+
+  it('a phone hears each step of the kitchen by itself', async () => {
+    const ali = await enter('Ali');
+    await add(ali, FX.piece, { quantity: 1 });
+    await send(ali);
+    later();
+    const got: Array<{ rounds: Array<{ lines: Array<{ status: string }> }> }> = [];
+    const leave = service.open(service.who(ali), { send: (event, data) => void (event === 'view' && got.push(data as never)), close: () => undefined });
+    sendToKitchen(hub);
+    started(lineIds()[0]!);
+    await settle();
+    await new Promise((r) => setTimeout(r, 250));
+    expect(got.at(-1)!.rounds[0]!.lines[0]!.status).toBe('cooking');
+    leave();
+  });
+
+  it('a dish the staff took off stays, as removed, beside what is left; a cancelled round too (R11-8)', async () => {
+    const ali = await ordered();
+    const round = hub.deps.db.prepare('SELECT order_id, order_item_id FROM order_lines ORDER BY rowid LIMIT 1').get() as { order_id: string; order_item_id: string };
+    append('order', 'ItemRemoved', round.order_id, { order_item_id: round.order_item_id, units: 1 });
+    const lines = await now(ali);
+    expect(lines.filter((l: unknown[]) => l[2] === 'removed')).toEqual([[1, 'Naan', 'removed']]);
+    expect(lines).toHaveLength(2);
+    append('order', 'OrderCancelled', round.order_id, { order_id: round.order_id });
+    expect(await now(ali)).toEqual([[2, 'Naan', 'removed']]);
+  });
+
+  it('the owner keeps the progress to himself: no word but "removed"', async () => {
+    const ali = await ordered();
+    setConfig(branch({ show_status: false }));
+    append('order', 'OrderBoosted', orderId(), { order_id: orderId() });
+    expect((await now(ali)).every((l: unknown[]) => l[2] === null)).toBe(true);
+  });
+
+  it('the promise only where the owner shows it (R5-3)', async () => {
+    const ali = await ordered();
+    expect((await view(ali)).rounds[0].promise_ms).toBeNull();
+    setConfig(branch({ show_promise: true }));
+    expect((await view(ali)).rounds[0].promise_ms).toEqual(hub.deps.db.prepare('SELECT ready_at_ms FROM orders').pluck().get());
   });
 });
