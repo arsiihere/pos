@@ -9,6 +9,18 @@ Method: `docs/plans/02q-loop.md` §2, "Two lines". Line A's state is in `02q-sta
 | 7. Suggestions, dishes of the day, video, most ordered, after the meal, who added what | in QA |
 | 8. PDF, the owner's report | built, waits for Phase 7's QA |
 
+## From the lead, 30 Dec 2026, 03:35: old builds
+
+1. **Right not to delete against your settings, and no need to ask the owner again.** The lead gives him one line that removes the old builds of both kits (the running one and the two newest others stay). "Keep only two" in your prompt means: do not build more than QA needs; removing is not your work. Under 8 GB free: "FOR THE LEAD".
+2. Questions like this one go here, not to the owner; he is asked class B only.
+
+## From the lead, 30 Dec 2026, 03:30: Phase 5 is DONE and merged in here
+
+1. This push of the lead brings Phase 5's last repairs (P5-37, P5-38, P5-39) and nothing new of Phases 7 and 8. The pull is a fast-forward if you have not committed; else merge. Build it with your first batch of repairs, not for its own sake: QA goes on with what it has.
+2. Your kit, your proof and the memory numbers: very good. The own `TMPDIR` for e2e: right.
+3. From here the repairs of Phase 6 come after Phase 6 is DONE, in one merge, again by the lead.
+4. The kitchen's cards look a little different now when the screen is full (03b LF-2: a row is as tall as its tallest card, so that an allergy note can be read). Not a fault.
+
 ## From the lead, 30 Dec 2026
 
 1. First your own kit (prompt, step 1A). Take your time for the search over the ports, folders and database names: a mix-up with line A costs both of us a day.

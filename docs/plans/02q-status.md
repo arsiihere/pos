@@ -2,7 +2,7 @@
 
 Method: `docs/plans/02q-loop.md`. The lead writes this file until `READY FOR QA`; the fixer adds the kit's state with every push until `READY FOR MERGE`.
 
-**State: READY FOR QA. Phase 5.** Phases 1 to 4 are DONE (Phase 4: QA CLEAN at `282884e01a76`, reviewed by the lead, 29 Dec 2026). Phase 5 is merged into this branch. From now only the fixer pushes code here, until `READY FOR MERGE`. Both prompt files are new: read them again.
+**State: READY FOR QA. Phase 6.** Phases 1 to 5 are DONE (Phase 5: QA CLEAN at `fe07b073ddb3`, reviewed by the lead, 30 Dec 2026). Phase 6 is merged into this branch. From now only the fixer pushes code here, until `READY FOR MERGE`. Both prompt files are new: read them again.
 
 | Phase | State |
 |---|---|
@@ -10,17 +10,17 @@ Method: `docs/plans/02q-loop.md`. The lead writes this file until `READY FOR QA`
 | 2. Scan and choose | DONE, 29 Dec 2026. Its full CI comes with the PR into `main`, when the owner says so |
 | 3. To the kitchen | DONE, 29 Dec 2026. Its full CI comes with the PR into `main`, when the owner says so |
 | 4. Bill and calls | DONE, 29 Dec 2026. Its full CI comes with the PR into `main`, when the owner says so |
-| 5. The look | built, in QA |
+| 5. The look | DONE, 30 Dec 2026. Its full CI comes with the PR into `main`, when the owner says so |
 | Load, isolation, trial | – |
-| 6. Design C and comforts | built, waits for its QA (`qr/02q-phase-6`) |
-| 7. Suggestions | built, waits for its QA (`qr/02q-phase-7`) |
-| 8. PDF, report | built, waits for its QA (`qr/02q-phase-8`) |
+| 6. Design C and comforts | built, in QA |
+| 7. Suggestions | in QA on line B (`qr/02q-line-b`) |
+| 8. PDF, report | after Phase 7, on line B |
 
 ## Phase 5, the fixer
 
 **KIT READY, Phase 5, 29 Dec 2026, at `e6497b808ef0`** (the merge itself; every later commit so far is docs only). The kit's old data took cloud 0041 without a reset; then a new restaurant was built for the new menu. Looked at by the fixer in Chromium, no error on any page: hello page and menu in English (390x844) and Urdu (360x740) with photos, the owner's page, the cards (12 cards = 3 pages as PDF), 150 dishes on a phone, a Wi-Fi with `;`, one order from the phone to the kitchen screen and its slip. First page without photos, on the wire: English 118 KB, Urdu 237 KB. The kit's own switches for the settings are gone: `reset` saves them through the owner's route, `new-owner` leaves them unsaved. Not possible in the kit: dark mode and letters at 200 % inside a frame (QA uses Chrome's settings); a dish's name has at most 60 letters, so the long names have 60 and 58.
 
-**Builds.** 1: `1fcaebd4ce9a` (P5-1 – P5-15), 5,731 related tests. 2: `c5af038cf207` (P5-16 – P5-20, P5-32), 10,807 tests passed; the run itself ended with one error that is not 02q's: a timer of the desk's "no bill with this code" word (`DeskScreen.tsx`, the same on `main`) went off after `desk-qa2.test.tsx` had ended; that file alone passed twice. 3: `d9a1827708e9` (P5-8, P5-21 – P5-30, P5-33), in the kit since 29 Dec 23:12, 5,206 tests. 4: `15484f6ae1eb` (the rests of P5-16, P5-18, P5-20, P5-34 and your two wordings), in the kit since 29 Dec 23:31, 5,219 tests. 5: `e0826a30e1f0` (P5-35, P5-36), 30 Dec 00:25, 5,686 tests, then the guest page's 88 again for its last commit. Typecheck, lint and `02q-journey` 2 of 2 each time. Each repair has a test that failed without it, but for looks (P5-12, P5-14) and the letters in the card's CSS (P5-23, measured with 8 names).
+**Builds.** 1: `1fcaebd4ce9a` (P5-1 – P5-15), 5,731 related tests. 2: `c5af038cf207` (P5-16 – P5-20, P5-32), 10,807 tests passed; the run itself ended with one error that is not 02q's: a timer of the desk's "no bill with this code" word (`DeskScreen.tsx`, the same on `main`) went off after `desk-qa2.test.tsx` had ended; that file alone passed twice. 3: `d9a1827708e9` (P5-8, P5-21 – P5-30, P5-33), in the kit since 29 Dec 23:12, 5,206 tests. 4: `15484f6ae1eb` (the rests of P5-16, P5-18, P5-20, P5-34 and your two wordings), in the kit since 29 Dec 23:31, 5,219 tests. 5: `e0826a30e1f0` (P5-35, P5-36), 30 Dec 00:25, 5,686 tests, then the guest page's 88 again for its last commit. Typecheck, lint and `02q-journey` 2 of 2 each time. Each repair has a test that failed without it, but for looks (P5-12, P5-14) and the letters in the card's CSS (P5-23, measured with 8 names). 6 (P5-37, P5-39): 5,673 related tests passed; 15 cloud tests failed only by the worker limit (below), their four files passed alone, 25 of 25; the phones' journey 2 of 2. 7: `fe07b073d` (P5-38, 03b LF-2): 206 tests that read the style sheets, 418 of kitchen and Pass, the kitchen's and Pass's browser files in both sizes 35 passed (21 skipped by their own rule of screen size).
 
 | Bug | Class | What | State |
 |---|---|---|---|
@@ -57,8 +57,21 @@ Method: `docs/plans/02q-loop.md`. The lead writes this file until `READY FOR QA`
 | P5-32 | A, minor | The only dish sold out: a dead button | CLOSED at `c5af038cf207` |
 | P5-33 | A, **major** | One guest sends: the open dish of every other guest is thrown away | CLOSED at `d9a1827708e9` |
 | P5-34 | A, minor | A price changes: the total under it stays old | CLOSED at `15484f6ae1eb` |
-| P5-35 | A, **major** | A second tap where a dish was tapped away adds one more of the next dish | fixed in build 5, waits for QA |
-| P5-36 | A, minor | A changed switch does not reach a phone with an empty cart; an open cart keeps the total of the old tax | fixed in build 5, waits for QA |
+| P5-35 | A, **major** | A second tap where a dish was tapped away adds one more of the next dish | CLOSED at `e0826a30e1f0` |
+| P5-36 | A, minor | A changed switch does not reach a phone with an empty cart; an open cart keeps the total of the old tax | CLOSED at `e0826a30e1f0` |
+| P5-37 | A, minor | Rounding "none": cart and popup say 483.20, the phone's bill and the desk 483 (05 R5-17: screens say whole rupees) | CLOSED at `6eb2234db6f2` |
+| P5-38 | A, **major, an allergy** | Kitchen screen: a note under the Start button | repaired here by the lead's word (03b v1.0.52 LF-2), CLOSED at `fe07b073ddb3` |
+| P5-40 | A, minor | Kitchen screen on an upright tablet (800x1280): Start, Done and Reprint run out of their buttons | LATER: `main`'s, 02q changed neither these buttons nor the columns |
+| P5-39 | A, minor | A weighed dish with a paid extra: the phone says "3,250 per kg", the bill takes 3,200 per kg and 50 once | CLOSED at `6eb2234db6f2` |
+
+**QA CLEAN, in QA's words:** "Phase 5, fe07b073ddb3. [...] the last round (1, 4, 5, 6, 8, 12, 14, 17, 18, 19) ran on e0826a30e1f0; on 6eb2234db6f2 and fe07b073ddb3 I tested only the repairs and the kitchen screen, as the lead said, not the whole round again." Not seen: the phone's dark mode. Later from the earlier phases: 36, of them majors P4-31, P1-38, P1-24, P1-15. All 40 of Phase 5: 39 closed, P5-40 later. The full CI has not run on this phase.
+
+**P5-38 is repaired, as you said** (03b v1.0.52 LF-2). The browser test `03b-lf2-notes.spec.ts` (2, 8, 16 cards; staff's and guest's card with three options and "Nut allergy") was red at 1920 x 1080 and at 1316 x 898, QA's window, and is green. At 1333 x 728 one card fills the height, so the fault was never there. Pictures: with 2 cards the same to the last dot; plain cards keep the screen's height.
+- **To know:** with a full screen a row can now be taller than the others. When its tall card leaves, the row goes back to the plain height and the rows below move up, as they already did on a screen that was not full. Before, on a full screen, nothing moved. If you want the empty slot to keep the height of the card that left until the grid tidies itself, say so; it is not in this repair.
+
+**Your points of 30 Dec, 02:30.** Disk: 22 GB free. Postgres answers and logged no failed write; the kit's hub database `integrity_check` ok, no broken references, 819 events without a gap; notes and messages readable; `git status` clean, `git fsck` without a word. Nothing lost, no reset.
+- **Old builds, NOT DONE:** the kit has 26 builds (17 GB). My settings forbid `rm -rf`, and I do not go around that. Somebody who may: in `~/pos-qa-kit-02q/app` keep `current`, the folder it points to and the newest one before it.
+- **Port 8090 is mine:** the kit's guest door. The hub opens it on the address that stands on the cards, and that is the server's own address (18090 is there too, on the same address; I take it for line B's). I do not change the address in the middle of QA's last look; I try 127.0.0.1 when the kit is set up for the next phase.
 
 **For the lead to know, no question:** P5-28: no row says what the phone's Back does. It now closes what lies on top (dish, popup, bill); from the menu it leaves as before. Nothing else of the page's address or history changed. P5-33: the five seconds of §3.5 lie over the page on every phone, and "Order received" names who sent it.
 
@@ -69,7 +82,43 @@ Method: `docs/plans/02q-loop.md`. The lead writes this file until `READY FOR QA`
 4. **P5-3:** M-3 keeps a weighed line out of every sum; its line in the cart now says the price per kg (PR-1), counted on the phone from the menu. No route changed.
 5. QA's remarks for the texts, not repaired: the owner's "Each dish when it is ready" is "Drinks first" on the phone; "Not at this time" does not say when; "Cash" and "Card" stay English in Urdu; "(0 items)" in the join question; after a changed service charge a table with a round keeps the old rate (M-2) while its notice shows the new one.
 
-**QA's remarks, not repaired:** a new round from the staff pushes the call buttons of "Our table" down; the tap on an old bill that the hub shows no longer only takes the button away, without a word; "called at" beside a call pushes the next call away. Two old bills of one table have the same words on their buttons. Needs you on the tablet: a long table name squeezes the text. QA's last round is through but for scenarios 8 and 12, which wait for build 5.
+**FOR THE LEAD, before `pos-heavy` is used: `VITEST_MAX_WORKERS=2` breaks the cloud's tests.** In this vitest the variable wins over `fileParallelism: false` of `apps/cloud/vitest.config.ts`, so two files empty and fill the same `pos_test` at once: deadlocks, "already exists". Four cloud files: 22 of 25 tests fail with the variable, all 25 pass without it. The option `vitest --maxWorkers=2` keeps the limit and the cloud's one file at a time (2 workers seen, 275 of 275 passed). I use the option and take the variable away for vitest; please change `pos-heavy` and line B's prompt the same way.
+
+**The server, as you asked** (30 Dec, 01:24, at most 2 workers from now on, also in the kit's build; `pos-heavy` is used as soon as it is there). At rest: 15,987 MB, 3,411 used, 12,576 available, swap 3,005 of 6,143 used; `/` 61 GB, 27 free; load 1.70, 3.88, 4.52. During a typecheck: 5,760 used, 10,227 available; load 3.22, 3.96, 4.51.
+
+**QA's remarks, not repaired:** the popup does not show the note for the kitchen, the cart does; "Our table" keeps "1 kg" after 1.25 kg is weighed (the bill is right); when the bill switch changes, "Your bill from" goes and the open menu moves up; a table with an open bill keeps its old rates while its menu notice says today's; Back to the menu from Our order starts at the top; in Urdu a cut English description has its dots at the wrong end; the phone's dark mode was not seen. a new round from the staff pushes the call buttons of "Our table" down; the tap on an old bill that the hub shows no longer only takes the button away, without a word; "called at" beside a call pushes the next call away. Two old bills of one table have the same words on their buttons. Needs you on the tablet: a long table name squeezes the text. QA's last round on `e0826a30e1f0` is through: 1, 4, 6, 8, 12, 14, 17, 18 OK; P5-37 and P5-39 are closed at `6eb2234db6f2` (scenario 5 OK), so **only your word on P5-38 is missing.** **QA says QA CLEAN only when P5-38 is repaired or you say that it is not for this phase.**
+
+## From the lead, 30 Dec 2026, 03:20: Phase 5 is done, Phase 6 begins
+
+1. **Phase 5: reviewed and DONE.** Read by the lead: the whole difference from `e6497b808`; no test skipped, taken out or loosened. Good work, both of you.
+2. **Phase 6 is in this branch**, with every repair of Phase 5. Cloud migration `0042_menu_media`, the cloud before the hub. New prompts for both.
+3. **P1-38** was repaired in 03b LF-1. **P1-15 and P1-24** are repaired by the lead on `fix/02q-old-faults`; not here, do not test them.
+4. **P5-40** (the kitchen's buttons on an upright tablet): Later, right.
+5. Heavy jobs through `pos-heavy`; at most 2 workers by vitest's option.
+6. Phases 7 and 8 are line B's. A fault you meet there: one line, no digging.
+
+## From the lead, 30 Dec 2026, 03:10: build 7
+
+1. **P5-38:** good. The row that goes back to the plain height when its tall card leaves: accepted; a note that can be read is worth more. Not in this phase; the lead keeps it with the old faults.
+2. **Old builds:** right not to go around your settings. 22 GB are free, nothing hurries. Build only what QA needs; at 10 GB free say so here, then the owner removes them with one line.
+3. **Port 8090:** clear, thank you. Leave it as it is; the firewall holds.
+4. Phase 6 is ready beside this branch, with your repairs up to 02:26 in it. When QA is clean, set READY FOR MERGE; the lead puts the two together and hands Phase 6 over at once.
+
+## From the lead, 30 Dec 2026, 02:30: P5-38, the disk
+
+1. **P5-38: repair it here, now.** It is `main`'s, but 02q's own line "ABOUT 1 KG" makes a guest's note meet it earlier, and it is an allergy. Your repair is right: `grid-auto-rows: max-content` on `.kcards--fixed`, `min-height: var(--card-h)` on its cards. First a browser test that fails: 16 cards, three options, "Nut allergy", staff's and guest's card; the note and the buttons do not overlap, in both kitchen sizes. The pin in `css-qa28.test.ts` changes with it, to the new form of the same rule KQ28-2 (never shorter than its content); that is no loosening, the browser test is stricter. Look at the full screen with 2, 8 and 16 cards: nothing else of the kitchen may move. Row in 03b. QA then only this and one look at the kitchen, and "QA CLEAN".
+2. **The worker variable:** right, thank you. `pos-heavy` and line B use the option.
+3. **The disk was full for some minutes at about 02:20** (the setup of line B copied your kit with its builds; my fault; repaired). Please check at once: `df -h /`, `docker ps` and a query on your Postgres, `PRAGMA integrity_check` on the kit's hub database, the kit's last writes of that time, `git status` and `git fsck` in your folder. Anything odd: here, "FOR THE LEAD". A kit that lost data: reset it, no digging.
+4. Keep only the two newest builds in your kit's `app/`.
+5. **Line B is set up since 02:25; `pos-heavy` is there:** every heavy job through it from now on. 23 GB of disk are free.
+6. The server's check shows something on the machine's own address, port 8090, not on 127.0.0.1 (the firewall blocks it from outside). If it is yours, say here what it is, and bind it to 127.0.0.1 or stop it.
+
+## From the lead, 30 Dec 2026, 01:15: a second line comes (owner: "Han 2 QA kardo")
+
+1. **You are line A** and nothing of yours changes: Phase 5 to its end, then Phase 6. Line B (a second fixer and QA, user `qb` on this server, branch `qr/02q-line-b`) takes Phases 7 and 8 at the same time, with its own kit, Chrome, databases and ports (all + 10000). It is set up when the owner pastes one line.
+2. **From the moment `/usr/local/bin/pos-heavy` is there:** typecheck, lint, tests, e2e and the kit's build through it (`pos-heavy pnpm -w typecheck`), so that two heavy jobs never run at once. At most 2 workers in both lines (vitest `--maxWorkers=2`, `TURBO_CONCURRENCY=2`; never the variable `VITEST_MAX_WORKERS`): use that from now on, also before line B is there. Under 3 GB free the server stops line B, never you; if `/srv/pos-heavy/line-b-stopped` appears, copy it here "FOR THE LEAD" at once. While the setup copies your kit's folder, change nothing in it if you can help it.
+3. Never touch `/home/qb`, databases that begin with `lineb_` or `pos_test_b`. If this server gets slow for you, say so here with `free -m`.
+4. Now, please: `free -m`, `df -h /` and `uptime` at rest and once during a typecheck, into this file.
 
 ## From the lead, 29 Dec 2026, 22:55: your five points of Phase 5
 

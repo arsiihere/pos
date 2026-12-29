@@ -382,7 +382,15 @@ export class GuestService {
     const members = membersOf(this.deps.db, visit.visit_id);
     const totals = new Map<number, string[]>();
     // nothing but dishes that are priced after weighing: no figure, not "0" (M-3)
-    if (q.items.some((a) => a.line_total_minor !== null)) for (const t of q.totals) if (t.total_minor !== null) totals.set(t.total_minor, [...(totals.get(t.total_minor) ?? []), t.name]);
+    // whole rupees, as every screen says a total (05 R5-17, QA P5-37); the hash keeps the exact ones
+    const unit = 10 ** hubBilling(this.config()).jurisdiction.currency_exponent;
+    if (q.items.some((a) => a.line_total_minor !== null)) {
+      for (const t of q.totals) {
+        if (t.total_minor === null) continue;
+        const shown = Math.round(t.total_minor / unit) * unit;
+        totals.set(shown, [...(totals.get(shown) ?? []), t.name]);
+      }
+    }
     const choosing = new Set(this.carts.stillChoosing(visit.visit_id, me.member_id, this.now));
     return {
       quote_hash: q.quote_hash,
