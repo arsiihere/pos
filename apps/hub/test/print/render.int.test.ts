@@ -747,7 +747,7 @@ describe('[03c v1.0.24 PQ2] dine-in QA round 2', () => {
       const doc = renderJob(ctx(cols, offsetFor(t.fired_at), exited), kitchen(t.ticket_id))!;
       const text = lines(doc, cols);
       expect(renderText(doc, cols), 'never a "?" from a lossy character').not.toContain('?');
-      expect([...encodeDoc(doc, cols)].filter((b) => b === 0x3f)).toEqual([]);
+      expect([...encodeDoc(doc, cols, { notePictures: false })].filter((b) => b === 0x3f)).toEqual([]);
       // N1: the printable part, then the bold line
       const n1 = text.indexOf('- NOTE: kam namak');
       expect(n1).toBeGreaterThan(0);

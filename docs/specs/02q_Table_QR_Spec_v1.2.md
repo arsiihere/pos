@@ -167,7 +167,7 @@ A guest picks ½, 1 or 2 kg. The line goes as `SubmitOrder` takes it today (no q
 
 ### 3.10 Notes
 
-Chips come from the owner (`en`, `ur`, `allergy`); the ticket prints the `en` text. Free text ≤ 80 characters becomes `kitchen_note`. A note the printer's code page cannot print is printed as a **picture of the line** (the bundled Nastaliq font, `@resvg/resvg-js`, already used for customer slips) instead of "NOTE IN URDU - SEE SCREEN". An allergy chip is repeated in the `guest_order` alert (R2-7).
+Chips come from the owner (`en`, `ur`, `allergy`); the ticket prints the `en` text. Free text ≤ 80 characters becomes `kitchen_note`. A note the printer's code page cannot print is printed as a **picture of the line** (the bundled Nastaliq font, `@resvg/resvg-js`, already used for customer slips) instead of "NOTE IN URDU - SEE SCREEN" (built as 03c v1.0.43 NP-1). An allergy chip is repeated in the `guest_order` alert (R2-7).
 
 ### 3.11 Calls and the bill
 
