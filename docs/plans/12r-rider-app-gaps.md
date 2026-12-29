@@ -54,10 +54,10 @@ L1 – L5 are one line in 12 §10. The spec splits them, and adds: app killed mi
 - Migration numbers at merge: `0053` is already used by both the 08e and 02q lanes, and 08e has drafts up to `0056`.
 - No GPS, maps, live tracking or cloud relay.
 
-## 5. Owner questions (asked 2026-12-29)
+## 5. Owner questions (asked and answered 2026-12-29; recorded in 12r §3.1)
 
-| # | Question | Lead's recommendation |
-|---|---|---|
-| 12-Q53 | Rider's own phone, or a phone the restaurant gives? | Own phone; the design allows both |
-| 12-Q54 | Card at the door? §6.5 allows it, while S-12 and the rider slip never do. | No card for now: cash and wallet |
-| 12-Q55 | Who enters the wallet transaction number? | Rider may; the cashier must before it counts |
+| # | Question | Lead's recommendation | Owner |
+|---|---|---|---|
+| 12-Q53 | Rider's own phone, or a phone the restaurant gives? | Own phone; the design allows both | Both |
+| 12-Q54 | Card at the door? §6.5 allows it, while S-12 and the rider slip never do. | No card for now: cash and wallet | Card too |
+| 12-Q55 | Who enters the wallet transaction number? | Rider may; the cashier must before it counts | The rider may also take a picture |
