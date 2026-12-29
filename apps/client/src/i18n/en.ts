@@ -5139,6 +5139,11 @@ export const en = {
   'billing.report.open.money_held': 'Money held, cancelled ({n})',
   'billing.report.open.float': 'Change money out · {name} · {at}',
   'billing.report.open.owed': 'Owed · {name} · from {at}',
+  'billing.report.open.door_open': 'Door payments open ({n})',
+  'billing.report.open.door_not_checked': 'Not checked at the door ({n})',
+  'billing.report.door_payments': 'Door payments',
+  'billing.report.door_returned': 'Door payment returned ({n})',
+  'billing.report.door_proved': '{mode} proved later',
   'billing.report.net_sales': 'Net sales (items)',
   'billing.report.delivery_charges': 'Delivery charges', // ⚠️ 05 DZ-7 (owner D-4 2026-12-21): out of Net sales (items)
   'billing.report.class_cash': 'cash',
@@ -5894,6 +5899,10 @@ export const en = {
   'billing.day_close.delivery_held': '{n} · {amount}',
   'billing.day_close.delivery_refunds_t': 'Refunds owed',
   'billing.day_close.delivery_refunds': '{n} · {amount}',
+  'billing.day_close.delivery_door_open_t': 'Door payments to give back or close',
+  'billing.day_close.delivery_door_open': '{n} · {amount}',
+  'billing.day_close.delivery_door_not_checked_t': 'Not checked at the door',
+  'billing.day_close.delivery_door_not_checked': '{n} · {amount}',
   'billing.day_close.kitchen_warn': '{n} still cooking, not handed over or late · tick when you have checked',
   'billing.day_close.kitchen_ticked': 'Checked with the kitchen',
   'billing.day_close.kitchen_tick': 'I checked with the kitchen',
@@ -6049,6 +6058,11 @@ export const en = {
   // ---- end 05 v1.0.50 S1 ----
   // ---- 05 v1.0.50 S5 – S9 (lane-05/simplify-s5) ----
   'billing.report.after_close': 'After close · {name} · {mode} · marked by {by}',
+  'billing.report.after_close_off': 'After close · {name} · {mode} · taken off by {by}', // ⚠️ 12r v0.10 DP-12b
+  // ⚠️ 12r v0.10 DP-12: who carries a payment that never came
+  'billing.report.charge.cashier': 'Cashier',
+  'billing.report.charge.rider': 'Rider',
+  'billing.report.charge.restaurant': 'Restaurant',
   'billing.report.marked_by': 'marked by {by}', // ⚠️ 05 v1.0.68 QA11-5 (R11-5)
   'billing.report.wallets_to_verify': 'Wallets to verify', // ⚠️ 05 v1.0.79 QA18-9 (the paper's WALLETS TO VERIFY)
   'billing.report.verify_row': 'To verify · {mode} · {name}', // ⚠️ 05 v1.0.79 QA18-9
@@ -6618,6 +6632,8 @@ export const en = {
   'desk.sm4.rider_floats_back': 'Change money back', // ⚠️ 05 v1.0.103 DZ-8 (owner D-13, QA R3-19 (1)(2); no "float" on screen, R5-49)
   'desk.sm4.rider_short': 'Rider short',
   'desk.sm4.rider_extra': 'Rider extra',
+  'desk.sm4.rider_extra_used': 'Rider extra used', // ⚠️ 12r v0.10 DP-16
+  'desk.sm4.door_returned': 'Door payment returned', // ⚠️ 12r v0.10 §11.1
   'desk.sm4.riders_handed_in': 'Riders handed in',
   'desk.sm4.rider_for_bills': 'For bills, in Cash taken',
   'desk.sm4.rider_written_off': 'Rider short written off',

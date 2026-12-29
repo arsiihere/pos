@@ -42,6 +42,12 @@ export interface ShiftRiderMoney {
   extra_minor?: number | undefined;
   /** DZ-8: those settles' shorts lost — approved as a loss, or booked as owed and later written off */
   written_off_minor?: number | undefined;
+  /** ⚠️ 12r v0.10 DP-16: extra cash he had brought before, counted in these settles (−, already in cash_back_minor); absent = none */
+  extra_used_minor?: number | undefined;
+  /** ⚠️ 12r v0.10 §11.1 (05 v1.0.107 B-1 (f)): cash given back for payments made at the door (−); absent = none */
+  door_returned_minor?: number | undefined;
+  /** ⚠️ 12r v0.10 §11.1: "JazzCash proved later", per method: a memo, it moves no cash; absent = none */
+  proved_later?: ReadonlyArray<{ mode_name: string; amount_minor: number }> | undefined;
 }
 
 export interface ShiftCashLines {
@@ -57,6 +63,6 @@ export function shiftCashLines(s: ShiftCashInput): ShiftCashLines {
   const cash_back_minor = cash.reduce((a, x) => a + (x.out_minor ?? 0), 0);
   const net_cash_minor = cash_taken_minor - cash_back_minor;
   const advances_returned_minor =
-    s.expected_minor === null ? 0 : s.expected_minor - (s.float_minor + net_cash_minor + s.petty_in_minor - s.petty_out_minor - s.cash_to_safe_minor - (s.rider?.floats_out_minor ?? 0) + (s.rider?.cash_back_minor ?? 0) + (s.rider?.short_repaid_minor ?? 0));
+    s.expected_minor === null ? 0 : s.expected_minor - (s.float_minor + net_cash_minor + s.petty_in_minor - s.petty_out_minor - s.cash_to_safe_minor - (s.rider?.floats_out_minor ?? 0) + (s.rider?.cash_back_minor ?? 0) + (s.rider?.short_repaid_minor ?? 0) - (s.rider?.door_returned_minor ?? 0));
   return { cash_taken_minor, cash_back_minor, net_cash_minor, advances_returned_minor };
 }

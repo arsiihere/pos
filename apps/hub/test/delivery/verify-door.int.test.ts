@@ -153,7 +153,7 @@ describe('[12r DP-12, R9b] who carries it', () => {
 
     ok(await lost(a.payment_id, 'restaurant'));
     expect([await figures(), standing(), await billRow(a.order_id)]).toEqual([[0, []], [], 0]);
-    expect(report().not_received).toEqual({ count: 1, amount_minor: a.due, marked_by: [MANAGER] }); // the day's loss stays
+    expect(report().not_received).toEqual({ count: 1, amount_minor: a.due, marked_by: [MANAGER], by_charge: [{ charge: 'restaurant', count: 1, amount_minor: a.due }] }); // the day's loss stays, with who carries it (05 v1.0.107 B-1 (f))
     const before = eventsNow();
     expect(ok(await lost(a.payment_id, 'restaurant')).result).toMatchObject({ changed: false });
     expect(eventsNow()).toBe(before);

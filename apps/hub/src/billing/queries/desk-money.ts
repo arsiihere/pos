@@ -404,7 +404,7 @@ UNION ALL
 SELECT 'set', mode_id, NULL, NULL, pos_total_minor + difference_minor, NULL, NULL, NULL, typed_total_minor, typed_total_minor - pos_total_minor - difference_minor
   FROM card_method_settlements WHERE business_date = @day AND (@opened_at IS NULL OR at >= @opened_at)
 UNION ALL
-SELECT 'nrc', bp.payment_id, NULL, pv.by_staff_id, bp.amount_minor, NULL, NULL, NULL, NULL, NULL
+SELECT 'nrc', bp.payment_id, pv.charge, pv.by_staff_id, bp.amount_minor, NULL, NULL, NULL, NULL, NULL
   FROM bill_payments bp JOIN shifts s ON s.shift_id = bp.shift_id JOIN payment_verifications pv ON pv.payment_id = bp.payment_id
  WHERE bp.removed_at IS NULL AND pv.outcome = 'not_received' AND (${DAY_SHIFT}
    -- ⚠️ 05 v1.0.72 QA14-10: an EARLIER day session's payment marked Not received after the previous day close (between
@@ -450,11 +450,21 @@ export function deskReport(
     card_methods: cardMethodLines(settings, rows).map(({ mode_id, name, pos_total_minor, typed_total_minor, difference_minor, flagged }) => ({ mode_id, name, pos_total_minor, typed_total_minor, difference_minor, flagged })),
     // ⚠️ 05 v1.0.68 QA11-5 (R11-5): + who marked them ("marked by Imran" — a mark is the manager's own act, never a request)
     // (`marked_by` only when a payment is marked: additive, an empty day keeps `{ count: 0, amount_minor: 0 }`)
-    not_received: ((nr) => (nr.marked_by.length === 0 ? { count: nr.count, amount_minor: nr.amount_minor } : nr))(
-      rows
-        .filter((r) => r.src === 'nrc')
-        .reduce((a, r) => ({ count: a.count + 1, amount_minor: a.amount_minor + r.n, marked_by: r.c === null || a.marked_by.includes(r.c) ? a.marked_by : [...a.marked_by, r.c].sort() }), { count: 0, amount_minor: 0, marked_by: [] as string[] }),
-    ),
+    not_received: ((nrc) => {
+      const marked_by = [...new Set(nrc.flatMap((r) => (r.c === null ? [] : [r.c])))].sort();
+      // ⚠️ 12r v0.10 DP-12 (05 v1.0.107 row B-1 (f)): one line per choice, once a payment made at the door is among them; every other
+      // payment not received is its cashier's
+      const by_charge = (['cashier', 'rider', 'restaurant'] as const).flatMap((charge) => {
+        const of = nrc.filter((r) => (r.b ?? 'cashier') === charge);
+        return of.length === 0 ? [] : [{ charge, count: of.length, amount_minor: of.reduce((a, r) => a + r.n, 0) }];
+      });
+      return {
+        count: nrc.length,
+        amount_minor: nrc.reduce((a, r) => a + r.n, 0),
+        ...(marked_by.length === 0 ? {} : { marked_by }),
+        ...(nrc.some((r) => r.b !== null) ? { by_charge } : {}),
+      };
+    })(rows.filter((r) => r.src === 'nrc')),
   };
 }
 

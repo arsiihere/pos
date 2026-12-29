@@ -1053,12 +1053,19 @@ export interface ReportDeliveryOpen {
   money_held: { count: number; amount_minor: number };
   floats: ReadonlyArray<{ rider_staff_id: string; amount_minor: number; age_minutes: number }>;
   receivables: ReadonlyArray<{ rider_staff_id: string; amount_minor: number; from_business_date: string }>;
+  /** ⚠️ 12r v0.10 DP-11 (R29 additive): payments made at the door that nobody used, or were too much: money to give back; absent = none */
+  door_open?: { count: number; amount_minor: number } | undefined;
+  /** ⚠️ 12r v0.10 §3.7a row 3: "Not checked at the door": seen by the cashier and not found; absent = none */
+  door_not_checked?: { count: number; amount_minor: number } | undefined;
 }
 
 /** ⚠️ 05 v1.0.102 DZ-2: the report's delivery part; absent on a report before v1.0.102 and on a day with no delivery (R29). */
 export interface ReportDelivery {
   riders: readonly ReportRider[];
   open: ReportDeliveryOpen;
+  /** ⚠️ 12r v0.10 §3.7a, §11.1 (R29 additive): the day's cash given back for door payments, and per method what proved to be in
+   *  the account after its order was booked as a rider's cash; absent = none */
+  door?: { returned: { count: number; amount_minor: number }; proved_later: ReadonlyArray<{ mode_name: string; amount_minor: number }> } | undefined;
 }
 
 export interface ReportDocInput {
@@ -1189,6 +1196,9 @@ export interface ReportNotReceived {
   amount_minor: number;
   /** ⚠️ 05 v1.0.68 QA11-5 (R11-5): the managers who marked them (staff ids; absent on an older Z) */
   marked_by?: readonly string[];
+  /** ⚠️ 12r v0.10 DP-12 (05 v1.0.107 B-1 (f); R29 additive): the same money by who carries it, only the choices with some; absent = no
+   *  payment made at the door among them (every one is its cashier's) */
+  by_charge?: ReadonlyArray<{ charge: 'cashier' | 'rider' | 'restaurant'; count: number; amount_minor: number }>;
 }
 
 /** ⚠️ 05 v1.0.50 S1: one card method's day (null typed total = "Not entered"). */
@@ -1273,6 +1283,9 @@ export function verifyFrom(e: { from_business_date?: string; from_z_no?: number 
   return e.from_business_date ?? '';
 }
 
+/** ⚠️ 12r v0.10 DP-12: who carries a payment that never came */
+const CHARGE_TEXT = { cashier: 'Cashier', rider: 'Rider', restaurant: 'Restaurant' } as const;
+
 /** ⚠️ 05 v1.0.68 QA11-5 (R11-5): " marked by Imran" ("" when unknown) — never "asked …, approved …" */
 function markedBy(ids: readonly string[] | undefined, name: (id: string) => string): string {
   return ids === undefined || ids.length === 0 ? '' : ` marked by ${ids.map(name).join(', ')}`;
@@ -1336,8 +1349,16 @@ function deliveryLines(
     ...(o.money_held.count === 0 ? [] : row(`Money held, cancelled (${o.money_held.count})`, m(o.money_held.amount_minor))),
     ...o.floats.flatMap((f) => row(`Float out ${name(f.rider_staff_id)} ${f.age_minutes} min`, m(f.amount_minor))),
     ...o.receivables.flatMap((x) => row(`Owed ${name(x.rider_staff_id)} from ${x.from_business_date}`, m(x.amount_minor))),
+    // ⚠️ 12r v0.10 DP-11, §3.7a row 3
+    ...(o.door_open === undefined ? [] : row(`Door payments open (${o.door_open.count})`, m(o.door_open.amount_minor))),
+    ...(o.door_not_checked === undefined ? [] : row(`Not checked at the door (${o.door_not_checked.count})`, m(o.door_not_checked.amount_minor))),
   ];
-  return [...(riders.length === 0 ? [] : [...section('RIDERS'), ...riders]), ...(open.length === 0 ? [] : [...section('DELIVERY OPEN'), ...open])];
+  // ⚠️ 12r v0.10 §11.1: the cash out and the money it was for, so the difference is seen
+  const door = d.door === undefined ? [] : [
+    ...(d.door.returned.count === 0 ? [] : row(`Door payment returned (${d.door.returned.count})`, m(-d.door.returned.amount_minor))),
+    ...d.door.proved_later.flatMap((x) => row(`${slipMethodName(x.mode_name)} proved later`, m(x.amount_minor))),
+  ];
+  return [...(riders.length === 0 ? [] : [...section('RIDERS'), ...riders]), ...(door.length === 0 ? [] : [...section('DOOR PAYMENTS'), ...door]), ...(open.length === 0 ? [] : [...section('DELIVERY OPEN'), ...open])];
 }
 
 export function buildReportDoc(
@@ -1438,6 +1459,8 @@ export function buildReportDoc(
     ...report.reopens.entries.map((e) => ({ text: `  ${name(e.requester_staff_id)} / ${name(e.approver_staff_id)}` })),
     // ⚠️ 05 v1.0.50 S5: the day's wallet money marked Not received (shortages on their shifts; the bills stay paid)
     ...(report.not_received === undefined || report.not_received.count === 0 ? [] : row(`Wallet not received (${report.not_received.count})${markedBy(report.not_received.marked_by, name)}`, m(report.not_received.amount_minor))),
+    // ⚠️ 12r v0.10 DP-12: one line per choice
+    ...(report.not_received?.by_charge ?? []).flatMap((c) => row(`  ${CHARGE_TEXT[c.charge]} (${c.count})`, m(c.amount_minor))),
     // ⚠️ 05 v1.0.65 QA10-6 (R10-6): a wallet payment still to verify from an earlier day stays on every report until it is
     // verified or marked Not received — "To verify · from <day>"; ⚠️ 05 v1.0.76 QA17-13: under its own heading, with the
     // day's own (today's first), never under COMPS, VOIDS, REOPENS
@@ -1481,8 +1504,9 @@ export function buildReportDoc(
     // ⚠️ 05 v1.0.57 P8 (R6-10): a closed shift's After close lines, listed separately, each with its own sign-off
     ...report.shifts.flatMap((sh) =>
       // ⚠️ 05 v1.0.59 QA7-1 (R7-1): "marked by <manager>" — the manager who marked it is the sign-off
+      // ⚠️ 12r v0.10 DP-12b: a minus amount = taken off the cashier after her shift closed: a plus on the paper
       (sh.after_close ?? []).flatMap((a) =>
-        row(`After close ${name(sh.staff_id)} ${slipMethodName(a.mode_name)} ${a.by_staff_id !== undefined ? `marked by ${name(a.by_staff_id)}` : (a.signoff_state ?? '')}`.trim(), ms(-a.amount_minor)),
+        row(`After close ${name(sh.staff_id)} ${slipMethodName(a.mode_name)} ${a.by_staff_id !== undefined ? `${a.amount_minor < 0 ? 'taken off' : 'marked'} by ${name(a.by_staff_id)}` : (a.signoff_state ?? '')}`.trim(), ms(-a.amount_minor)),
       ),
     ),
     ...section('PENDING SIGN-OFFS'),
@@ -1578,6 +1602,7 @@ export function buildShiftReportDoc(s: ShiftReportDocInput, ctx: Pick<DocContext
     ...((s.rider?.floats_out_minor ?? 0) > 0 ? row('Change money out', m(-s.rider!.floats_out_minor)) : []),
     ...riderSumLines(s.rider).flatMap(([label, v]) => row(label, m(v))),
     ...((s.rider?.short_repaid_minor ?? 0) > 0 ? row('Rider short repaid', m(s.rider!.short_repaid_minor)) : []),
+    ...((s.rider?.door_returned_minor ?? 0) > 0 ? row('Door payment returned', m(-s.rider!.door_returned_minor!)) : []), // ⚠️ 12r v0.10 §11.1
     ...((s.advances_returned_minor ?? 0) !== 0 ? row('Advances returned', m(s.advances_returned_minor!)) : []), // ⚠️ QA13-11
     { rule: true },
     ...row('Expected cash', s.expected_minor === null ? '-' : m(s.expected_minor)),
@@ -1607,17 +1632,20 @@ function riderSumLines(r: ShiftRiderMoney | undefined): Array<[string, number]> 
     ['Change money back', r.floats_back_minor],
     ['Rider short', -(r.short_minor ?? 0)],
     ['Rider extra', r.extra_minor ?? 0],
+    ['Rider extra used', -(r.extra_used_minor ?? 0)], // ⚠️ 12r v0.10 DP-16
   ];
   return lines.filter(([, v]) => v !== 0);
 }
 
 /** ⚠️ 05 v1.0.103 DZ-8: the rider memo lines (after the count's lines, never in Expected). */
 function riderMemoLines(r: ShiftRiderMoney | undefined): Array<[string, number]> {
-  if (r?.handed_in_minor === undefined) return [];
+  const proved = (r?.proved_later ?? []).map((x): [string, number] => [`${slipMethodName(x.mode_name)} proved later`, x.amount_minor]); // ⚠️ 12r v0.10 §11.1
+  if (r?.handed_in_minor === undefined) return proved;
   const lines: Array<[string, number]> = [
     ['Riders handed in', r.handed_in_minor],
     ['  For bills, in Cash taken', r.handed_in_minor - r.cash_back_minor],
     ['Rider short written off', r.written_off_minor ?? 0],
+    ...proved,
   ];
   return lines.filter(([, v]) => v !== 0);
 }

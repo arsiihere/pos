@@ -469,6 +469,8 @@ function returnsOf(json: string | null, nameOf: (id: string | null) => string | 
 // ⚠️ 05 v1.0.103 DZ-8 (owner D-13, QA R3-19 (1)(2)): + the settles' gross money (handed in, change money back, short,
 // extra) and the shorts of this shift's settles lost (approved as a loss, or booked as owed and written off later) —
 // more columns of the same statement (+0).
+// ⚠️ Changed by 12r v0.10 §3.7a, §11.1 (05 v1.0.107 rows B-1 (f), B-4): + cash given back for door payments, and per method what
+// proved to be in the account after its order was booked as a rider's cash (the cash he got back; the difference stays visible).
 const RIDER_OF_SHIFT = `
 SELECT (SELECT COALESCE(SUM(float_minor), 0) FROM delivery_trips WHERE float_shift_id = :s) AS floats_out_minor,
        st.cash_back_minor, st.handed_in_minor, st.floats_back_minor, st.short_minor, st.extra_minor,
@@ -476,7 +478,10 @@ SELECT (SELECT COALESCE(SUM(float_minor), 0) FROM delivery_trips WHERE float_shi
        st.loss_minor + (SELECT COALESCE(SUM(m.amount_minor), 0) FROM rider_receivable_moves m
           JOIN rider_receivables rv ON rv.receivable_id = m.receivable_id
           JOIN rider_settlements rs ON rs.settlement_id = rv.settlement_id
-         WHERE m.kind = 'written_off' AND rv.kind = 'short' AND rs.shift_id = :s) AS written_off_minor -- ⚠️ 12r v0.10 (row B-4)
+         WHERE m.kind = 'written_off' AND rv.kind = 'short' AND rs.shift_id = :s) AS written_off_minor, -- ⚠️ 12r v0.10 (row B-4)
+       (SELECT COALESCE(SUM(cash_minor), 0) FROM delivery_door_returns WHERE shift_id = :s) AS door_returned_minor,
+       (SELECT json_group_array(json_object('mode_id', y.mode_id, 'amount_minor', y.minor)) FROM (
+          SELECT mode_id, SUM(seen_minor) AS minor FROM delivery_door_returns WHERE shift_id = :s AND to_whom = 'rider' AND mode_id IS NOT NULL GROUP BY mode_id ORDER BY mode_id) y) AS proved_json
   FROM (SELECT COALESCE(SUM(drawer_delta_minor), 0) AS cash_back_minor, COALESCE(SUM(given_minor), 0) AS handed_in_minor,
                COALESCE(SUM(float_minor), 0) AS floats_back_minor, COALESCE(SUM(short_minor), 0) AS short_minor,
                COALESCE(SUM(extra_minor), 0) AS extra_minor,
@@ -485,8 +490,9 @@ SELECT (SELECT COALESCE(SUM(float_minor), 0) FROM delivery_trips WHERE float_shi
 
 function riderOf(c: ShiftViewCtx, shift_id: string, counted: boolean): { rider?: ShiftRiderMoney } {
   if (c.config?.delivery === undefined || !counted) return {};
-  const r = c.db.prepare(RIDER_OF_SHIFT).get({ s: shift_id }) as Required<ShiftRiderMoney>; // +1
-  const rider: Required<ShiftRiderMoney> = {
+  const r = c.db.prepare(RIDER_OF_SHIFT).get({ s: shift_id }) as Required<Omit<ShiftRiderMoney, 'proved_later'>> & { proved_json: string }; // +1
+  const proved = (JSON.parse(r.proved_json) as Array<{ mode_id: string; amount_minor: number }>).map((x) => ({ mode_name: modeNameOf(c, x.mode_id), amount_minor: x.amount_minor }));
+  const rider = {
     floats_out_minor: r.floats_out_minor,
     cash_back_minor: r.cash_back_minor,
     short_repaid_minor: r.short_repaid_minor,
@@ -496,7 +502,17 @@ function riderOf(c: ShiftViewCtx, shift_id: string, counted: boolean): { rider?:
     extra_minor: r.extra_minor,
     written_off_minor: r.written_off_minor,
   };
-  return Object.values(rider).every((v) => v === 0) ? {} : { rider };
+  if (Object.values(rider).every((v) => v === 0) && r.door_returned_minor === 0 && proved.length === 0) return {};
+  // ⚠️ 12r v0.10 DP-16: the extra cash he had brought before counts in his settle, so drawer delta = back − short + extra − it
+  const extra_used_minor = rider.floats_back_minor - rider.short_minor + rider.extra_minor - rider.cash_back_minor;
+  return {
+    rider: {
+      ...rider,
+      ...(extra_used_minor === 0 ? {} : { extra_used_minor }),
+      ...(r.door_returned_minor === 0 ? {} : { door_returned_minor: r.door_returned_minor }),
+      ...(proved.length === 0 ? {} : { proved_later: proved }),
+    },
+  };
 }
 
 /** ⚠️ 05 v1.0.57 P8: one After close line. */

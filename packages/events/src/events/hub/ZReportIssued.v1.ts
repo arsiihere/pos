@@ -194,7 +194,7 @@ export const ZReportSchema = obj({
     )
     .optional(),
   // ⚠️ 05 v1.0.50 S5 (R29 additive): the day's wallet payments marked Not received (shortages on their shifts)
-  not_received: obj({ count: Count, amount_minor: Minor, marked_by: z.array(z.string()).optional() }).optional(), // ⚠️ 05 v1.0.68 QA11-5 (R29 additive)
+  not_received: obj({ count: Count, amount_minor: Minor, marked_by: z.array(z.string()).optional(), by_charge: z.array(obj({ charge: z.enum(['cashier', 'rider', 'restaurant']), count: Count, amount_minor: Minor })).optional() /* ⚠️ 12r v0.10 DP-12, R29 additive */ }).optional(), // ⚠️ 05 v1.0.68 QA11-5 (R29 additive)
   // ⚠️ 05 v1.0.102 DZ-2 (12 v1.6 §4.3 BL-4; R29 additive): RIDERS and DELIVERY OPEN, frozen at the close; absent = none
   delivery: obj({
     riders: z.array(
@@ -224,7 +224,12 @@ export const ZReportSchema = obj({
       money_held: obj({ count: Count, amount_minor: Minor }),
       floats: z.array(obj({ rider_staff_id: z.string(), amount_minor: NonNegativeMinor, age_minutes: Count })),
       receivables: z.array(obj({ rider_staff_id: z.string(), amount_minor: NonNegativeMinor, from_business_date: BusinessDate })),
+      // ⚠️ 12r v0.10 DP-11, §3.7a row 3 (R29 additive)
+      door_open: obj({ count: Count, amount_minor: NonNegativeMinor }).optional(),
+      door_not_checked: obj({ count: Count, amount_minor: NonNegativeMinor }).optional(),
     }),
+    // ⚠️ 12r v0.10 §11.1 (05 v1.0.107 B-1 (f), R29 additive)
+    door: obj({ returned: obj({ count: Count, amount_minor: NonNegativeMinor }), proved_later: z.array(obj({ mode_name: z.string(), amount_minor: NonNegativeMinor })) }).optional(),
   }).optional(),
 }) satisfies z.ZodType<ReportDocInput>;
 
