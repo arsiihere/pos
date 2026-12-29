@@ -226,7 +226,8 @@ function linesSummary(lines: readonly LineView[]): { lines_summary: OpenOrder['l
 }
 
 // ⚠️ 12 v1.4 annex A (02b v1.0.69 row Q-1 (j)): 'all' includes delivery; a `delivery` filter value
-export type OpenOrdersFilter = { order_type: 'takeaway' | 'parking' | 'delivery' | 'all'; abandoned: boolean };
+// ⚠️ 02b v1.0.71 LF-1: 'dine_in' for the Dine in floor's list; 'all' never has it
+export type OpenOrdersFilter = { order_type: 'takeaway' | 'parking' | 'delivery' | 'dine_in' | 'all'; abandoned: boolean };
 
 export function openOrdersBody(
   db: Database.Database,
@@ -345,7 +346,7 @@ export function registerOpenOrdersQuery(app: FastifyInstance): void {
       sessionKind: 'device',
       session: 'required',
       querySchema: z.object({
-        order_type: z.enum(['takeaway', 'parking', 'delivery', 'all']).optional(),
+        order_type: z.enum(['takeaway', 'parking', 'delivery', 'dine_in', 'all']).optional(),
         abandoned: z.enum(['true', 'false']).optional(),
       }),
       handle(ctx, q) {

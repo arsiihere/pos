@@ -93,7 +93,7 @@ function isManager(shell: Shell): boolean {
  * ⚠️ 05 v1.0.68 QA11 NIT: the last list this device read (kept for the page's life, keyed by the manager scope) — an
  * offline tablet opening Orders shows the last known orders with "Updated <time>", never an empty list
  */
-let lastKnown: { manager: boolean; rows: OpenOrder[]; at: number } | null = null;
+let lastKnown: { manager: boolean; order_type: 'dine_in' | 'all'; rows: OpenOrder[]; at: number } | null = null;
 
 /** The open-orders list with its filter (#/orders; the takeaway rail's All orders, 02b-TK C2-1). */
 export function OpenOrdersCard({ type, onNewCar }: { type?: 'dine_in'; onNewCar?: () => void } = {}) {
@@ -101,8 +101,14 @@ export function OpenOrdersCard({ type, onNewCar }: { type?: 'dine_in'; onNewCar?
   const shellRef = useRef(shell);
   shellRef.current = shell;
   const manager = isManager(shell);
+  // ⚠️ 02a-DINE DN-G1 client half (lane U1a; CHANGES O-1): on a Dine-in-only device Open orders lists dine-in rows only
+  // (no Takeaway / Parking tab or row); elsewhere it stays the takeaway / parking list
+  // ⚠️ 02b v1.0.45 DN-B46 (QA2 D2-19): the Dine in floor's Open orders (`/orders?type=dine_in`) is the same dine-in list
+  const dineOnly = type === 'dine_in' || (shell.screens !== undefined && shell.screens.length === 1 && shell.screens[0] === 'dine_in');
+  // ⚠️ 02b v1.0.71 LF-1 (QA P1-15): the hub's `all` has no dine-in order, so this list asks for them by name
+  const order_type = dineOnly ? 'dine_in' : 'all';
   const [filter, setFilter] = useState<Filter>('all');
-  const known = lastKnown !== null && lastKnown.manager === manager ? lastKnown : null;
+  const known = lastKnown !== null && lastKnown.manager === manager && lastKnown.order_type === order_type ? lastKnown : null;
   const [rows, setRows] = useState<OpenOrder[] | null>(known?.rows ?? null);
   const [failed, setFailed] = useState(false);
   const [loadedAt, setLoadedAt] = useState<number | null>(known?.at ?? null);
@@ -138,7 +144,7 @@ export function OpenOrdersCard({ type, onNewCar }: { type?: 'dine_in'; onNewCar?
   const request = useRef(0);
   const load = useCallback(async () => {
     const mine = ++request.current;
-    const answer = await shellRef.current.orders.openOrders({ order_type: 'all', abandoned: manager });
+    const answer = await shellRef.current.orders.openOrders({ order_type, abandoned: manager });
     if (mine !== request.current) return;
     if (!answer.ok) {
       setFailed(true);
@@ -148,8 +154,8 @@ export function OpenOrdersCard({ type, onNewCar }: { type?: 'dine_in'; onNewCar?
     setRows(answer.data.orders);
     const at = shellRef.current.clock.nowMs();
     setLoadedAt(at);
-    lastKnown = { manager, rows: answer.data.orders, at };
-  }, [manager]);
+    lastKnown = { manager, order_type, rows: answer.data.orders, at };
+  }, [manager, order_type]);
   useEffect(() => {
     void load();
   }, [load]);
@@ -193,10 +199,6 @@ export function OpenOrdersCard({ type, onNewCar }: { type?: 'dine_in'; onNewCar?
     };
   }, [needTables, tableNames]);
 
-  // ⚠️ 02a-DINE DN-G1 client half (lane U1a; CHANGES O-1): on a Dine-in-only device Open orders lists dine-in rows only
-  // (no Takeaway / Parking tab or row); elsewhere it stays the takeaway / parking list
-  // ⚠️ 02b v1.0.45 DN-B46 (QA2 D2-19): the Dine in floor's Open orders (`/orders?type=dine_in`) is the same dine-in list
-  const dineOnly = type === 'dine_in' || (shell.screens !== undefined && shell.screens.length === 1 && shell.screens[0] === 'dine_in');
   // ⚠️ 02b v1.0.45 DN-B45 (QA2 D2-0c): a merged table appears once — dine-in rows one per seating (`table_key`), the row
   // of its earliest promise standing for it
   const perSeating = (list: OpenOrder[]): OpenOrder[] => {

@@ -366,7 +366,10 @@ describe('open-orders (§6.16)', () => {
     // order_type filter
     expect((await query<Open>(who, 'open-orders?order_type=parking')).data.orders.map((o) => o.order_id)).toEqual(['PC']);
     expect((await query<Open>(who, 'open-orders?order_type=takeaway')).data.orders.map((o) => o.order_id).sort()).toEqual(['TA', 'TB']);
-    expect((await query(who, 'open-orders?order_type=dine_in')).error?.code).toBe('VALIDATION_FAILED');
+    // ⚠️ 02b v1.0.71 LF-1: the Dine in floor's own list (was: refused, and the floor's list was always empty)
+    const dine = (await query<Open>(who, 'open-orders?order_type=dine_in')).data.orders;
+    expect(dine.map((o) => [o.order_id, o.table_id, o.ready.m])).toEqual([['DI', FX.table, 1]]);
+    expect((await query(who, 'open-orders?order_type=nope')).error?.code).toBe('VALIDATION_FAILED');
 
     // day close: the served TB leaves; TA (a line still cooking) and PC (unserved) stay, shown under the next day with their date
     closeDay();
