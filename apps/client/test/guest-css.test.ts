@@ -9,3 +9,11 @@ it('[02q §3.14 P-4] QA P7-4: the × of a dish’s page lies over the video, or 
   expect(layer('.gq__film')).toBeGreaterThan(0);
   expect(layer('.gq .gq__x')).toBeGreaterThan(layer('.gq__film'));
 });
+
+it('[02q P-1a, PR-4] QA P7-5: "Most ordered today" comes and goes by itself, so it takes no place in the card', () => {
+  expect(/^\.gq__tag \{ position: absolute;/m.test(css)).toBe(true);
+  // where there is no photo, its 16 px lie in the edge above the name
+  const [, edge] = /^\.gq__card \{[^}]*padding: (\d+)px/m.exec(css)!;
+  const [, high] = /^\.gq__tag \{[^}]*line-height: (\d+)px/m.exec(css)!;
+  expect(Number(edge)).toBeGreaterThan(Number(high));
+});

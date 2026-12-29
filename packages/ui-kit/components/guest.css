@@ -93,8 +93,6 @@
 .gq__round li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 12px; overflow-wrap: anywhere; }
 .gq__status { color: var(--gq-soft); }
 .gq__status--ready, .gq__status--served { font-weight: 700; color: inherit; }
-.gq__tag { position: relative; z-index: 2; display: inline-block; margin-block-start: 4px; padding: 2px 8px; border-radius: 4px; background: #fff; color: #1d0b08; font-size: 14px; font-weight: 750; }
-.gq--plain .gq__tag { padding: 0; background: none; color: var(--gq-red); }
 .gq__special > h2 { color: var(--gq-red); }
 .gq__offer { position: sticky; bottom: calc(58px + env(safe-area-inset-bottom)); z-index: 3; display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 8px 12px; padding: 12px 20px; background: #fff; border-block-start: 3px solid var(--gq-ink); }
 .gq__offer p { grid-column: 1 / -1; font-size: 18px; }
@@ -157,7 +155,7 @@
 .gq__dish .gq__notice { padding: 0 !important; }
 .gq__menu section > h2 { padding: 18px 20px 10px; }
 .gq__cards { display: grid; grid-template-columns: 1fr 1fr; }
-.gq__card { position: relative; overflow: hidden; display: flex; flex-direction: column; justify-content: space-between; gap: 14px; min-height: 118px; padding: 14px 14px 12px; background: var(--c); color: var(--k); overflow-wrap: anywhere; }
+.gq__card { position: relative; overflow: hidden; display: flex; flex-direction: column; justify-content: space-between; gap: 14px; min-height: 118px; padding: 20px 14px 12px; background: var(--c); color: var(--k); overflow-wrap: anywhere; }
 .gq__card--photo, .gq__card--wide { grid-column: 1 / -1; padding-inline: 20px; }
 .gq__card--photo { min-height: 218px; padding-inline-end: 47%; }
 .gq__card--wide { min-height: 104px; }
@@ -176,6 +174,17 @@
 /* grey, and its words easy to read (QA P5-12) */
 .gq .gq__card--off { --c: #dedad7; --k: #453f3b; }
 .gq__card--off img { filter: grayscale(1); opacity: .55; }
+/* it comes and goes by itself: over the photo, else in the edge kept for it above the name, so that nothing moves (QA P7-5) */
+.gq__tag { position: absolute; z-index: 2; inset-block-start: 0; inset-inline-start: 0; padding-inline: 14px 6px; background: #fff; color: #1d0b08; font-size: 12px; font-stretch: 85%; line-height: 16px; font-weight: 750; white-space: nowrap; }
+.gq__card--photo .gq__tag { inset-block-start: 12px; inset-inline: auto 12px; padding: 2px 8px; border-radius: 4px; font-size: 14px; line-height: 20px; }
+.gq[dir='rtl'] .gq__tag { font-family: "Anybody Guest", "Lalezar Guest", sans-serif; }
+.gq--plain .gq__card .gq__tag { padding-inline: 20px 6px; color: var(--gq-red); }
+.gq--plain .gq__card--photo .gq__tag { inset-block-start: calc(50% - 60px); inset-inline: auto 6px; padding-inline: 2px; font-size: 12px; line-height: 16px; }
+.gq--plain[dir='rtl'] .gq__card--photo .gq__tag { font-size: 11px; }
+@media (max-width: 340px) {
+  .gq__tag { padding-inline: 6px; font-size: 11px; }
+  .gq__card--photo .gq__tag { inset-inline-end: 6px; padding-inline: 6px; font-size: 12px; }
+}
 /* the signs: the page's own font draws them very small */
 .gq .gq__plus, .gq .gq__x, .gq .gq__count button { font-family: system-ui, sans-serif; font-weight: 500; }
 /* a dish */
