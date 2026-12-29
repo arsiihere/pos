@@ -459,6 +459,17 @@ describe('[12r v0.9 RP-2, A-1] a rider phone', () => {
     expect(sent[0]?.payload).toEqual({ request_id: 'R1', display_code: '4821', device_type: 'rider', device_name: "Ali's rider phone", access: 'listed', staff_ids: ['S1'] });
   });
 
+  it('[05a v1.0.20] a request that is not from the rider app is refused in words', async () => {
+    const { api } = setup(() => reply(422, { error: { code: 'RIDER_APP_REQUIRED', details: {} } }));
+    m.render(<ApproveForm api={api} people={RIDERS} request={{ ...req('rider'), device_name: ' ' }} onDone={() => {}} onCancel={() => {}} />);
+    await flush();
+    type(field('code'), '4821');
+    act(() => m.container.querySelector<HTMLInputElement>('[data-field="people"] input')!.click());
+    m.click(m.button('Approve', m.container.querySelector('.dv__acts') ?? undefined));
+    await flush();
+    expect(m.text()).toContain('This code is not from the rider app.');
+  });
+
   it('edit: name and people only; a person who is not a rider is said in words', async () => {
     const { api, sent } = setup(() => reply(422, { error: { code: 'RIDER_INVALID', details: { rider_staff_id: 'S2' } } }));
     const device: DeviceRow = { device_id: 'D9', device_name: 'Bike 1', device_type: 'rider', revoked_at: null, access: 'listed', people: [STAFF[1]!], screens: [], point_id: null, profile_version: 3, needs_review: false };

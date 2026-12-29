@@ -104,6 +104,24 @@ describe('[12r R5] pairing a rider phone (RP-1, RP-2)', () => {
     expect(h.deps.db.prepare("SELECT COUNT(*) FROM devices WHERE device_type = 'rider'").pluck().get()).toBe(0);
   });
 
+  it('[05a v1.0.20] only a request of the rider app becomes a rider phone: a browser, another kind, or no hint → 422 RIDER_APP_REQUIRED; the request still waits and may be approved as something else', async () => {
+    await start();
+    for (const [i, hardware_hint] of ([undefined, 'phone', 'tablet'] as const).entries()) {
+      const made = await h.app.inject({ method: 'POST', url: '/pair/requests', remoteAddress: `10.8.0.${i + 1}`, payload: { device_name: 'Browser', ...(hardware_hint === undefined ? {} : { hardware_hint }) } });
+      const { request_id, display_code } = made.json().data as { request_id: string; display_code: string };
+      const ask = (payload: object) => {
+        n += 1;
+        return admin('ApprovePairingRequest', 'approve-pairing-request', { request_id, display_code, device_name: 'Browser', access: 'listed', staff_ids: [KASHIF], ...payload });
+      };
+      const no = await ask({ device_type: 'rider' });
+      expect([no.statusCode, no.json().error]).toMatchObject([422, { code: 'RIDER_APP_REQUIRED', details: {} }]);
+      // a wrong code says only that, as before
+      expect((await ask({ device_type: 'rider', display_code: 'ZZZZZZ' })).json().error.code).toBe('PAIRING_REQUEST_NOT_FOUND');
+      expect((await ask({ device_type: 'phone', screens: ['dine_in'] })).statusCode).toBe(200);
+    }
+    expect(h.deps.db.prepare("SELECT COUNT(*) FROM devices WHERE device_type = 'rider'").pluck().get()).toBe(0);
+  });
+
   it('SetDeviceProfile: other riders and a name pass; everyone, screens, a point, nobody or a cashier are refused; the type never changes either way', async () => {
     await start();
     const phone = riderPhone(h);
@@ -274,5 +292,6 @@ describe('[12r A-1] the approve page', () => {
     await page.submit(form());
     expect(sent[0]!.payload).toEqual({ display_code: 'ABC124', device_type: 'rider', device_name: "Kashif's rider phone", access: 'listed', staff_ids: [KASHIF] });
     expect(textOf(page.screen)).toContain(EN['errors.RIDER_INVALID']);
+    expect(EN['errors.RIDER_APP_REQUIRED']).toContain('rider app'); // shown the same way
   });
 });
