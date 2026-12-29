@@ -50,6 +50,10 @@ describe('03c v1.0.43 NP-1', () => {
     expect(drawn('no oil, مرچ')).toEqual(['no oil', ',', 'مرچ']);
   });
 
+  it('the tall strokes of the first line are whole: the first rows of the picture are empty', () => {
+    for (const [cols, rowBytes] of [[48, 72], [32, 48]] as const) for (const word of ['کَم', 'گرم', 'ٹکڑے']) expect(noteBytes(word, cols).subarray(8, 8 + rowBytes).every((x) => x === 0), `${word}, ${cols}`).toBe(true);
+  });
+
   it('the little pictures of a phone leave no mark', () => expect(noteBytes(`${URDU} 🙏🏽🌶️`, 48).equals(noteBytes(URDU, 48))).toBe(true));
 
   it('pictures switched off, or one that cannot be drawn: the line "SEE SCREEN" as before, and the fault is told', () => {

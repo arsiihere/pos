@@ -137,6 +137,7 @@
 /* the words over the menu */
 .gq__calls--top { margin: -16px -16px -12px; padding: 0 16px; }
 .gq__calls--top ul { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; }
+.gq__calls--top li { flex: none; }
 .gq__calls--top .gq__row { flex: none; border: 0; padding: 4px 0; gap: 6px; }
 .gq .gq__calls--top button { border-width: 0; background: #f0ebe8; min-height: 44px; }
 .gq__calls--top .gq__soft { font-size: 14px; }

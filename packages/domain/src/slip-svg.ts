@@ -187,7 +187,7 @@ class Canvas {
 /** ⚠️ 03c v1.0.43 NP-1: one note as an SVG 576 wide, from the right, in as many lines as it needs; a cook reads it from a step away. */
 export function noteSvg(text: string, cols: 32 | 48, measureUrdu: MeasureUrdu): string {
   const c = new Canvas(measureUrdu);
-  c.y = 14; // the strokes above the first line
+  c.y = 36; // the strokes above the first line, all of them on the paper
   // no font on the hub has the little pictures of a phone
   c.urdu(text.replace(/[\p{Extended_Pictographic}\p{Emoji_Modifier}\uFE0F\u200D]/gu, ' '), cols === 48 ? 38 : 54, 'left', '#000', true);
   c.y += 4;

@@ -35,6 +35,8 @@ Method: `docs/plans/02q-loop.md`. The lead writes this file until `READY FOR QA`
 
 **Tested commit now: `1ff0cd93b7cb`.** Each repair has a test that was red first; design C is measured in `02q-journey.spec.ts`: no word on a plate, none broken, 180 to 390 px, both directions. Scenarios with a result on `80af2ff666c1`: 1 to 12 and 15; open: 13, 14. No Decision is open.
 
+**QA's remarks, no bugs, for the lead:** Table QR's Save stands only at the end of a long page; with the cloud away the photo field says in red that it did not work and still "Kept already" above it; an emoji is left out on paper without a sign; "without one the dish stands there in colour" is not so in design C. Repaired without a bug number: four one-tap buttons slide to the side instead of folding into three lines; the tall strokes of an Urdu note's first line are whole on paper.
+
 **LATER (`main` has it too):** the kitchen screen shows a waiter's note "0300 1234567" beside Urdu as "1234567 0300" (P6-9). The phones and the paper are right.
 
 **For the lead to know:** QA's scenario 4 says a dish "from the counter" has no minutes. The rows P-2 do not say so and the code does not do it: in the kit Raita, Soft drink and Chai read "about 4 min" (1 minute of work and the padding); only a dish marked ready-made reads "ready now". I leave it as the spec has it. If the counter shall have none, a line in P-2, please.
