@@ -275,6 +275,24 @@ describe('the paper [T-9, O-17] and the record [A-1]', () => {
     const { order: o, shop } = await one('P1');
     expect(orderText({ shop, order_no: o.order_no, supplier_name: o.supplier_name!, due_date: o.due_date, lines: o.lines, replaces: null }, { lang: 'en', number: String, money: (m) => `Rs ${m}` })).toContain('2 packs (24 pcs)');
   });
+  it('[QA P8A-03] printed on a later day: the day of the order it replaces stands before its time', async () => {
+    await good(order('P1'));
+    await good(order('P1', { replaces_seen_seq: last('P1'), lines: [beef('P1', 10_000)] }));
+    db().prepare(`INSERT INTO printers (printer_id, name, connection, address, paper_width_mm, archived_at, updated_at) VALUES ('PR_R', 'Office', 'lan', '192.168.1.50:9100', 80, NULL, 1)`).run();
+    db().prepare(`INSERT INTO bill_routes (scope, ref_id, printer_id) VALUES ('report', '', 'PR_R')`).run();
+    const line = async () => {
+      await good(send('print-purchase-order', 'PrintPurchaseOrder', { order_id: 'P1', lang: 'en' }));
+      const doc = db().prepare("SELECT payload FROM print_jobs WHERE json_extract(payload, '$.kind_label') = 'Purchase order' ORDER BY rowid DESC LIMIT 1").pluck().get() as string;
+      return /Replaces the order of ([^"]*)"/.exec(doc)![1];
+    };
+    expect(await line()).toMatch(/^\d+:\d\d [AP]M$/);
+    await closeSheetDay(kit);
+    kit.hub.clock.advance(2 * 86_400_000);
+    db().prepare('DELETE FROM staff_sessions WHERE device_id = ?').run(kit.storeKeeper.deviceId);
+    kit.storeKeeper = signInOn(kit.hub, kit.storeKeeper.staffId, kit.storeKeeper);
+    expect(await line()).toMatch(/^\d+ [A-Z][a-z]{2}, \d+:\d\d [AP]M$/);
+  });
+
   it('each step is in the audit log, without a name', async () => {
     await good(order('P1'));
     await good(move('P1', plus(4)));

@@ -11,15 +11,20 @@ import { Choice } from '../suppliers/forms';
 import { usePurchaseReads } from './api';
 import { totalOf, type Card, type CardLine } from './model';
 import './styles';
-import { amount, at, comingDays, keepLang, longDay, named, num, paperLang, perUnit, po, rs, supplierText, textInput } from './words';
+import { amount, comingDays, keepLang, longDay, named, num, paperLang, perUnit, po, rs, supplierText, textInput, when } from './words';
 
 // 15 v0.3 O-9 – O-11, O-17 (pictures 51, 53): an order goes out in one of three ways; then its words.
 
 type By = 'print' | 'copy' | 'phone';
 const WAYS: readonly By[] = ['copy', 'print', 'phone'];
 
-export function LinesTable({ lines }: { lines: ReadonlyArray<Pick<CardLine, 'order_line_id' | 'name' | 'stock_unit' | 'qty' | 'rate_minor' | 'pack_qty'>> }) {
+/** O-8: what the sum leaves out */
+export function Unpriced({ lines }: { lines: ReadonlyArray<Pick<CardLine, 'stock_unit' | 'qty' | 'rate_minor'>> }) {
   const total = totalOf(lines);
+  return total.without_rate > 0 && total.minor !== null && <p className="kh-sub">{total.without_rate === 1 ? po('without_one') : po('without', { n: num(total.without_rate) })}</p>;
+}
+
+export function LinesTable({ lines }: { lines: ReadonlyArray<Pick<CardLine, 'order_line_id' | 'name' | 'stock_unit' | 'qty' | 'rate_minor' | 'pack_qty'>> }) {
   return (
     <>
       <ul className="og-sum">
@@ -33,7 +38,7 @@ export function LinesTable({ lines }: { lines: ReadonlyArray<Pick<CardLine, 'ord
           </li>
         ))}
       </ul>
-      {total.without_rate > 0 && total.minor !== null && <p className="kh-sub">{total.without_rate === 1 ? po('without_one') : po('without', { n: num(total.without_rate) })}</p>}
+      <Unpriced lines={lines} />
     </>
   );
 }
@@ -120,10 +125,10 @@ export function SendBox({ order, today, after = null, locked = null, onDue, onLo
       {there !== null && !held && (
         <div className="kh-note" role="alert">
           {(there.orders ?? []).map((o) => (
-            <b key={`${o.order_id}${o.stock_item_id}`}>{po('already', { name: named(o.name), qty: amount(o.qty, o.stock_unit), who: who(o.by_name), time: at(o.at, clock.utcOffsetMs), no: num(o.order_no) })}</b>
+            <b key={`${o.order_id}${o.stock_item_id}`}>{po('already', { name: named(o.name), qty: amount(o.qty, o.stock_unit), who: who(o.by_name), time: when(o.at, clock.utcOffsetMs, today), no: num(o.order_no) })}</b>
           ))}
           {(there.receipts ?? []).map((g) => (
-            <b key={g.event_id + g.stock_item_id}>{po('already_came', { name: nameOf(g.stock_item_id), qty: amount(g.qty, g.stock_unit), who: who(g.by_name), time: at(g.at, clock.utcOffsetMs) })}</b>
+            <b key={g.event_id + g.stock_item_id}>{po('already_came', { name: nameOf(g.stock_item_id), qty: amount(g.qty, g.stock_unit), who: who(g.by_name), time: when(g.at, clock.utcOffsetMs, today) })}</b>
           ))}
           <div className="kh-btns">
             <button type="button" className="btn" disabled={send.busy} onClick={onAgain}>
@@ -191,7 +196,7 @@ function PaperOf({ data, first, preview }: { data: PurchaseOrderResponse; first:
   const paper = !preview ? null : orderDoc(o, { lang, number: shownRupees, money: (m) => `Rs ${shownRupees(m)}` }, 32, (x) => x);
   const words = (
     <>
-      <Choice label={po('lang')} name="paper_lang" value={lang} options={[{ k: 'en', text: 'English' }, { k: 'ur', text: 'اردو' }]} onPick={(l) => (setLang(l), keepLang(l), setSaid(null))} />
+      <Choice label={po('lang')} name={`paper_lang.${o.order_no}`} value={lang} options={[{ k: 'en', text: 'English' }, { k: 'ur', text: 'اردو' }]} onPick={(l) => (setLang(l), keepLang(l), setSaid(null))} />
       <textarea ref={box} className="kh-in kh-wa" name="order_text" aria-label={po('for_whatsapp')} readOnly lang={lang} dir={lang === 'ur' ? 'rtl' : 'ltr'} rows={Math.min(text.split('\n').length + 1, 16)} value={text} />
       {said !== null && <StateLine tone={said === 'refused' ? 'warn' : 'ok'} text={said === 'printed' ? po('printed') : t(`kh.copy.${said}`)} />}
       {send.error !== null && <StateLine tone="danger" text={send.error} />}

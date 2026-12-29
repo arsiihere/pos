@@ -15,7 +15,20 @@ describe('orderText, orderDoc [15 O-17, T-9]', () => {
     expect(orderText(order, f('en'))).toBe('Your restaurant\nOrder 41\nNeeded on: Tuesday 29 Dec\n\nChicken: 12 kg, Rs 1,700 per kg\nTissue: 2 packs (20 pcs)\n\nTotal Rs 20,400 + 1 item without a rate\nReplaces the order of 4:02 PM');
   });
   it('Urdu: the same lines, a figure kept apart', () => {
-    expect(orderText(order, f('ur')).replace(/[\u2066\u2069]/g, '')).toBe('Your restaurant\nآرڈر 41\nکب چاہیے: منگل 29 دسمبر\n\nChicken: 12 کلو، Rs 1,700 فی کلو\nTissue: 2 پیکٹ (20 عدد)\n\nٹوٹل Rs 20,400 + 1 آئٹم کا ریٹ نہیں\n4:02 PM والے آرڈر کی جگہ');
+    expect(orderText(order, f('ur')).replace(/[\u2066-\u2069\u200f]/g, '')).toBe('Your restaurant\nآرڈر 41\nکب چاہیے: منگل 29 دسمبر\n\nChicken: 12 کلو، Rs 1,700 فی کلو\nTissue: 2 پیکٹ (20 عدد)\n\nٹوٹل Rs 20,400 + 1 آئٹم کا ریٹ نہیں\n4:02 PM والے آرڈر کی جگہ');
+  });
+  it('[QA P8A-04] Urdu in a box that runs left to right: every line is held right to left, a name typed in Latin letters apart from its amount', () => {
+    const [shop, no, needed, blank, chicken] = orderText(order, f('ur')).split('\n');
+    expect(blank).toBe('');
+    for (const l of [shop, no, needed, chicken]) expect(l).toMatch(/^\u200f\u2067.*\u2069$/);
+    expect(chicken).toBe('\u200f\u2067\u2068Chicken\u2069: \u206712 کلو\u2069، \u2067\u2066Rs 1,700\u2069 فی کلو\u2069\u2069');
+    expect(orderText(order, f('en'))).not.toMatch(/[\u2066-\u2069\u200f]/);
+  });
+  it('[QA P8A-03] it replaces an order of another day: that day stands before the time', () => {
+    const old = { ...order, replaces_date: '2026-12-28' };
+    expect(orderText(old, f('en'))).toContain('Replaces the order of 28 Dec, 4:02 PM');
+    expect(orderText(old, f('ur')).replace(/[\u2066-\u2069\u200f]/g, '')).toContain('28 دسمبر، 4:02 PM والے آرڈر کی جگہ');
+    expect(texts(orderDoc(old, f('en'), 32, (x) => x)).join(' ')).toContain('28 Dec, 4:02 PM');
   });
   it('no rate at all: no total and no 0; nothing replaced: no such line; no restaurant name set: none', () => {
     const plain = { ...order, shop: '', replaces: null, lines: [order.lines[1]!] };

@@ -1,6 +1,6 @@
 import { OrderNeedsResponse } from '@pos/events';
 import { describe, expect, it } from 'vitest';
-import { boxText, cameLines, cardsOf, EMPTY_ORDER, homeless, itemStates, minorOf, ofToday, readBox, totalOf, type OrderDraft } from './model';
+import { boxText, cameLines, cardsOf, EMPTY_ORDER, homeless, itemStates, minorOf, ofToday, readBox, totalOf, wrongPlates, type OrderDraft } from './model';
 import { needs, openLine, TODAY } from './test-fixtures';
 
 // 15 v0.3 O-4 – O-9, O-12 (tests T-1, T-5 on the tablet)
@@ -19,9 +19,35 @@ describe('the sum on the tablet', () => {
     expect([s['RI']!.at, s['RI']!.qty]).toEqual(['enough', 0]);
     expect(s['FO']!.at).toBe('by_hand');
   });
-  it('plates changed: the sum follows; none written = nothing needed', () => {
+  it('plates changed: the sum follows; 0 written = nothing needed', () => {
     expect(states(needs(), draft({ plates: { D1: '85' } }))['CH']!.proposed).toBe(35_000);
-    expect(states(needs(), draft({ plates: { D1: '', D2: '0' } }))['CH']!).toMatchObject({ proposed: 0, at: 'enough' });
+    expect(states(needs(), draft({ plates: { D1: '0', D2: '0' } }))['CH']!).toMatchObject({ proposed: 0, at: 'enough' });
+  });
+  it('[QA P8A-02] a number of plates that is none is never 0: the dish is named and what it uses is not "enough"', () => {
+    for (const text of ['۲۵', '2.5', '']) {
+      const o = draft({ plates: { D2: text } });
+      expect(wrongPlates(needs(), o).map((d) => d.name), text).toEqual(['Chicken biryani']);
+      expect(states(needs(), o), text).toMatchObject({ CH: { at: 'order', unread: true }, RI: { at: 'order', unread: true }, GM: { unread: false, proposed: 16_000 } });
+    }
+    expect(wrongPlates(needs(), draft({ plates: { D1: '0', D2: '1,000' } }))).toEqual([]);
+    // O-4: with no sale to copy an empty box is no mistake; its goods are needed in an amount nobody knows
+    const gap = needs();
+    gap.dishes[1] = { ...gap.dishes[1]!, plates: null };
+    gap.items[4] = { ...gap.items[4]!, there: null, why_not: 'never' };
+    for (const o of [draft(), draft({ plates: { D2: '' } })]) {
+      expect(wrongPlates(gap, o)).toEqual([]);
+      expect(states(gap, o)).toMatchObject({ CH: { need_about: true, unread: false }, RI: { at: 'look', need_about: true } });
+    }
+    expect(wrongPlates(gap, draft({ plates: { D2: 'x' } }))).toHaveLength(1);
+  });
+  it('[QA P8A-01] a dish with a gap uses it: never counted is asked, not "enough"; what is there then counts', () => {
+    const d = needs();
+    d.items[4] = { ...d.items[4]!, there: null, why_not: 'never', need_about: true };
+    d.dishes[1] = { ...d.dishes[1]!, usage: [d.dishes[1]!.usage[0]!] };
+    expect(states(d)['RI']!).toMatchObject({ at: 'look', proposed: null, qty: null });
+    expect(states(d, draft({ there: { RI: '2' } }))['RI']!).toMatchObject({ at: 'look', proposed: 0 });
+    d.items[4] = { ...d.items[4]!, need_about: false };
+    expect(states(d)['RI']!).toMatchObject({ at: 'enough', proposed: 0 });
   });
   it('what a person wrote as there now goes into the sum, and the row stays where it is', () => {
     expect(states(needs(), draft({ there: { TI: '8', OIL: '18' } }))).toMatchObject({ TI: { at: 'look', proposed: 22, qty: 30 }, OIL: { at: 'look', proposed: 0 } });

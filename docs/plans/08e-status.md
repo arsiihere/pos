@@ -33,6 +33,29 @@ New migrations: hub `0054_purchase_orders`, cloud `0041_ordering`. The cloud goe
 
 ## Phase 8A: the kit and the bugs (written by the fixer)
 
+**KIT READY, 2026-12-29 22:05 PKT.** Commit in the kit: `9b1bd7d19` (the code of `733d102de`; only this file differs). No CI on the lane, local checks only; CI runs at the merge PR.
+
+- **The update, on QA's own S-8 data, without a reset.** The new cloud first, with the old hubs still running, then the hubs. The older sheets, stock, costs, shifts, day closes and khata read the same before and after. New are only the empty tables of `0054` and `0041`, the new right in the roles, and the approval, which is off.
+- **A real hub and cloud together** (not checked before QA): what the owner app sets (limits, safety, count day, suppliers with packs and days, the approval) reaches the hub, and the orders are made by the hub's own commands.
+- **The sum.** The fixer's own paper for the seeded day, for all 7 choices of "Buy for how long?": 1066 of 1066 figures the same as the hub's answer. The first run gave 7 differences; all 7 were left out on the paper (a deal's karahi, a papad), not in the app.
+- **By taps, one time, Store tablet at phone size and the owner app:** the questions of orders 4 and 7, choose a supplier, copy on plain http, a double tap makes one order, print, the lists, the paper of order 5 in English and Urdu on 80 mm and on 58 mm (there it is always English: that paper takes no picture, as 14 P-42), the item page in both languages. No page error. Not looked at by the fixer: approve and decline, change an order, the branch settings page, a lost answer.
+- **Seeded start** after a reset: Wed 20 Jan 2027, 12:45, 14 closed days with sales, nine orders. "Seeded data" on the kit page has the sums.
+
+**First fixes, commit `c0fc30c9d`** (local checks: typecheck; lint; the tests of purchase, suppliers and inventory in hub and client, all of domain and events, the words: 2,221; browser `15-purchase-orders`). P8A-01 to P8A-14 are fixed and wait for QA's second look; each had a failing test first.
+
+| Bug | Class | What it was |
+|---|---|---|
+| P8A-01 MAJOR | A | what a dish with a gap in its recipe needs is "about", and asked for when never counted (O-6); `order-needs` says `need_about` per item |
+| P8A-02 MAJOR | A | a number of plates that cannot be read is named and refused, never 0 (O-4) |
+| P8A-04 MAJOR | A | each Urdu line for WhatsApp is held right to left, amount and unit together (O-17) |
+| P8A-03, 05 to 14 MINOR | A | the day beside a time; the language of each card; the list's row; the chosen order in view; what has no rate; the last rate; the way back; "on the way" adds up; who wrote, who told, what changed |
+| P8A-15 to 17 MINOR | A | open: owner app's refused save and "Open again", Urdu units |
+
+For the lead: one older test was changed, not loosened. "None written = nothing needed" (`model.test.ts`) took an emptied box for 0, against O-4; it now writes 0, and the emptied box has its own test. Who declined an order (asked in P8A-14) is not on the page: O-10 has no field for it, the audit log has it.
+
+Open decision: **D-12** (an order that comes after the days bought for: say it and ask, count it, or leave it). It waits for the owner. The next is D-13. Not on a real 58 mm printer.
+
+
 ## Phase S-8: DONE list
 
 | # | Needs | State | Proof |

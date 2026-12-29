@@ -56,6 +56,8 @@ export const OrderNeedsItem = z.object({
   units: z.array(InventoryUnitWire),
   /** a dish's published recipe uses it (O-6) */
   in_recipe: z.boolean(),
+  /** O-6: a dish bought for that uses it has an incomplete recipe, so more is needed than the sum knows */
+  need_about: z.boolean(),
   /** O-6; null = not known, `why_not` says why */
   there: z
     .object({
