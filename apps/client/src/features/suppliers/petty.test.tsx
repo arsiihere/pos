@@ -174,6 +174,20 @@ describe('the goods in words (QA P8B-14; pictures 60, 61)', () => {
   });
 });
 
+describe('a join of a delivery that was undone (QA P8B-20)', () => {
+  const part = JOIN.parts[0]!;
+  it('the row says so, is grey, and what is free again is not in its sum', async () => {
+    const all = { ...JOIN, parts: [{ ...part, gone: true }], rest_other_minor: 0 };
+    const some = { ...JOIN, join_id: 'J2', parts: [{ ...part, gone: true }, { ...part, bill_id: 'G', amount_minor: 30_000, items: [{ name: 'Garlic', unit_name: 'kg', qty_num: 2, qty_den: 1 }] }], rest_other_minor: 0 };
+    await lists({ petty: pettyView({ joins: [all, some] }) });
+    expect($('[data-join="J1"]')!.className).toContain('is-off');
+    expect(say('[data-join="J1"]')).toContain('Tomatoes 5 kg (this delivery was undone)');
+    expect($('[data-join="J2"]')!.className).not.toContain('is-off');
+    expect(say('[data-join="J2"]')).toContain('Tomatoes 5 kg (this delivery was undone), Garlic 2 kg');
+    expect(say('[data-join="J2"] .kh-nw')).toBe('Rs 300');
+  });
+});
+
 describe('a join opened and undone (O-33)', () => {
   it('from the list: what it was, why it goes, and that it stays in the record', async () => {
     const gone: PettyJoin = { ...JOIN, join_id: 'J2', undone: { by_name: 'Hamza', at: Date.UTC(2026, 11, 28, 20, 0), note: 'wrong delivery' } };

@@ -3024,6 +3024,7 @@ export const en = {
   'pj.joins': 'Joined in the last 60 days ({n})',
   'pj.undone': 'undone',
   'pj.gone': 'this delivery was undone',
+  'pj.gone_of': '{goods} (this delivery was undone)',
   'pj.undo': 'Undo this join',
   'pj.why': 'Why?',
   'pj.undone_said': 'The join is undone.',

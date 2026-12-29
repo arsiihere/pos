@@ -32,6 +32,8 @@ const goodsOf = (d: Delivery): string => {
   return d.items.length === 0 ? t('kh.kind.delivery') : `${joined(said)}${more > 0 ? ` ${pj('more', { n: String(more) })}` : ''}`;
 };
 const orderOf = (d: Delivery): string[] => (d.order_no === null ? [] : [pj('order', { n: figureOf(d.order_no) })]);
+/** nothing of it stands: it was undone, or its deliveries were (QA P8B-20) */
+const isOff = (j: PettyJoin): boolean => j.undone !== null || (j.rest_other_minor === 0 && j.parts.every((p) => p.gone));
 const figureOf = (n: number): string => `\u2066${n}\u2069`;
 const leftOf = (left: number, all: number): string => pj('left_of', { rs_left: rs(left), left: figure(left), rs_all: rs(all), all: figure(all) });
 
@@ -149,16 +151,16 @@ function Lists({ data, onJoin, onOpen }: { data: PettyJoinsResponse; onJoin: (e:
         <details className="kh-card kh-more" data-petty="joins">
           <summary>{pj('joins', { n: figureOf(data.joins.length) })}</summary>
           {data.joins.map((j) => (
-            <div className={`kh-li${j.undone === null ? '' : ' is-off'}`} key={j.join_id} data-join={j.join_id}>
+            <div className={`kh-li${isOff(j) ? ' is-off' : ''}`} key={j.join_id} data-join={j.join_id}>
               <span>
                 <b>
                   {entryName(j.entry)}
                   {t('kh.comma')}
                   {day(j.entry.date)}
                 </b>
-                <small className="kh-sub">{joined([...(j.undone === null ? [] : [pj('undone')]), ...j.parts.map(goodsOf), ...(j.rest_other_minor > 0 ? [pj('rest')] : [])])}</small>
+                <small className="kh-sub">{joined([...(j.undone === null ? [] : [pj('undone')]), ...j.parts.map((p) => (p.gone ? pj('gone_of', { goods: goodsOf(p) }) : goodsOf(p))), ...(j.rest_other_minor > 0 ? [pj('rest')] : [])])}</small>
               </span>
-              <b className="kh-nw">{rs(j.parts.reduce((n, p) => n + p.amount_minor, j.rest_other_minor))}</b>
+              <b className="kh-nw">{rs((isOff(j) ? j.parts : j.parts.filter((p) => !p.gone)).reduce((n, p) => n + p.amount_minor, j.rest_other_minor))}</b>
               <button type="button" className="btn" onClick={() => onOpen(j)}>
                 {t('kh.open')}
               </button>

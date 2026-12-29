@@ -2020,6 +2020,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'pj.saved': 'جوڑ دیا۔',
   'pj.joins': 'پچھلے 60 دن میں جوڑے گئے ({n})',
   'pj.undone': 'ختم کیا ہوا',
+  'pj.gone_of': '{goods} (یہ ڈیلیوری واپس لی گئی)',
   'pj.gone': 'یہ ڈیلیوری واپس لی گئی',
   'pj.undo': 'یہ جوڑ ختم کریں',
   'pj.why': 'کیوں؟',
