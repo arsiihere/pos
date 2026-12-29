@@ -372,6 +372,8 @@ interface PaymentOfRow {
   scope: 'seating' | 'key';
   split_state: 'open' | 'closed' | null;
   shift_state: 'open' | 'closed' | null;
+  /** ⚠️ 05 v1.0.105 PC-5: 1 = the payment's split has a live `out` */
+  given_back: 0 | 1;
   s_id: string | null;
   s_state: string | null;
   s_holder: string | null;
@@ -392,6 +394,7 @@ SELECT p.payment_id, p.bill_id, p.split_no, p.mode_id, p.payment_class, p.direct
        p.taken_by_staff_id, p.shift_id, p.added_at, p.removed_at,
        b.state AS bill_state, b.absorbed_into, b.reopen_count, b.scope, b.table_key AS bill_key,
        s.state AS split_state, sh.state AS shift_state,
+       EXISTS (SELECT 1 FROM bill_payments g WHERE g.bill_id = p.bill_id AND g.split_no = p.split_no AND g.direction = 'out' AND g.removed_at IS NULL) AS given_back,
        st.seating_id AS s_id, st.state AS s_state, st.holder_staff_id AS s_holder, st.primary_table_id AS s_primary_table_id,
        st.bill_requested_at AS s_bill_requested_at, st.opened_at AS s_opened_at,
        ${SEATING_TABLES_JSON('st.seating_id')} AS s_table_ids,
@@ -419,6 +422,8 @@ function requireRemovable(row: PaymentOfRow | undefined, payment_id: string): Pa
     // §9 `{ bill_id, state }` (DB-39's who / when / device is AddPayment's and CloseSplit's only)
     throw new DomainError('BILL_NOT_OPEN', { bill_id: row.bill_id, state: absorbed ? 'absorbed' : 'closed' });
   }
+  // ⚠️ 05 v1.0.105 PC-5 (QA P1-32): on a bill never closed, once money was given back no payment of the split is removed
+  if (row.given_back === 1 && row.reopen_count === 0) throw new DomainError('BILL_NOT_OPEN', { bill_id: row.bill_id, state: 'money_given_back' });
   // H1-9, owner R4: a payment on a closed shift is never removed (money back is an `out` on today's shift)
   if (row.shift_state !== 'open') throw new DomainError('SHIFT_NOT_OPEN', { reason: 'payment_shift_closed' });
   return row;

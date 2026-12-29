@@ -143,6 +143,7 @@ export function billingErrorKey(
   if (code === 'VALIDATION_FAILED' && details['reason'] === 'not_dine_in') return 'errors.VALIDATION_FAILED.not_dine_in';
   // ⚠️ 05 v1.0.41 DB-10: a count by notes whose typed amount differs from the notes' sum
   if (code === 'VALIDATION_FAILED' && details['field'] === 'counted_minor') return 'errors.VALIDATION_FAILED.counted_minor';
+  if (code === 'BILL_NOT_OPEN' && details['state'] === 'money_given_back') return 'billing.desk.rm.locked'; // 05 v1.0.105 PC-5
   if (code === 'BILL_NOT_OPEN' && details['state'] === 'cancelled') return 'errors.BILL_NOT_OPEN_cancelled';
   // ⚠️ 05 v1.0.44 DB-39: paid elsewhere — who closed it, when, on which device (all three known)
   if (code === 'BILL_NOT_OPEN' && closerOf(details) !== null) return 'errors.BILL_NOT_OPEN_paid_by';
