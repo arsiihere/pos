@@ -15,6 +15,7 @@ import { registerConfigSyncRoutes } from './modules/config-sync/routes.js';
 import { registerHealthRoutes } from './modules/health/routes.js';
 import { registerHubRegistrationRoutes } from './modules/hub-registration/routes.js';
 import { registerInventoryRoutes } from './modules/inventory/routes.js';
+import { registerTableQrRoutes } from './modules/table-qr/routes.js';
 import { registerDeliverySettingsRoutes } from './modules/delivery-settings/routes.js';
 import { registerDeliveryPriceRoutes } from './modules/delivery-prices/routes.js';
 import { registerSupplierRoutes } from './modules/suppliers/routes.js';
@@ -119,6 +120,7 @@ export function buildCloudServer(deps: CloudDeps): FastifyInstance {
   registerMealPeopleRoutes(app, deps); // 08c §6.8 (C11a)
   registerSupplierRoutes(app, deps); // 14 v0.3 §3.8
   registerBillingSettingsRoutes(app, deps); // 05 row A-1 (4)
+  registerTableQrRoutes(app, deps); // 02q §6.6
   registerDeliverySettingsRoutes(app, deps); // ⚠️ 12 v1.3 row A-1 (01a v2.21)
   registerOwnerDaysIngest(app, deps); // 07 §6.2, §7.3: its own plugin scope
   registerOwnerSyncReset(app, deps); // 07 §6.2: the default scope (C-14)

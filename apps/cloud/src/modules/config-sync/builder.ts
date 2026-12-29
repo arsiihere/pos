@@ -1,3 +1,4 @@
+import { selectSnapshotTableQr } from '../table-qr/service.js';
 import { selectSnapshotDelivery } from '../delivery-settings/service.js';
 import { selectSnapshotSuppliers } from '../suppliers/repository.js';
 import { BranchConfigSnapshotSchemaV4, InventorySnapshotSchema, SNAPSHOT_SCHEMA_VERSION, type InventorySnapshot } from '@pos/events';
@@ -332,6 +333,8 @@ export async function buildSnapshotBody(
   const suppliers = await selectSnapshotSuppliers(level, branchId);
   // ⚠️ 12 v1.3 (01a row A-1): the delivery key, one statement (30); absent when the branch has no delivery config
   const delivery = await selectSnapshotDelivery(level, branchId);
+  // 02q §5.3: the table_qr key, one statement; absent while the owner has never saved it
+  const tableQr = await selectSnapshotTableQr(level, branchId, { items: new Set(items.map((i) => i.item_id)), categories: new Set(categories.map((c) => c.category_id)) });
 
   // §4.6: by toLowerCase() name, then id, in JavaScript string order (never the database collation).
   stockItems.sort((a, b) => compare(a.name.toLowerCase(), b.name.toLowerCase()) || compare(a.stock_item_id, b.stock_item_id));
@@ -578,6 +581,7 @@ export async function buildSnapshotBody(
     meal_people: mealPeople,
     suppliers,
     ...(delivery !== undefined ? { delivery } : {}),
+    ...(tableQr !== undefined ? { table_qr: tableQr } : {}),
   };
 }
 
