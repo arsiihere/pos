@@ -77,6 +77,8 @@ QA closed P8A-01, 04 and 15 to 19 on `ef6faa02b` / `4a8cb0e0d`. **P8A-20 MINOR, 
 
 QA closed P8A-20 to 23 on `cbadd4622`. **P8A-24 MINOR**, fixed in `2baab2f8d` (failing test first): an item put away in the owner app is named when an order with it is sent, with the way on, never the code (O-9, O-11).
 
+**P8A-25 MINOR**, fixed in `97b5a8057` (failing test first): the red line "above the limit" goes when the amount, the rate or the day is changed (O-10, O-11).
+
 **D-12, ANSWERED by the owner 2026-12-29, in the lead's chat:** "bata kar poochein. Dikhaye "20 kg parson aa raha hai, kal ke liye nahi gina". Khud na ghataye, manager chahe to order kam kar de." So: it is said beside the item, the sum does not change, no question that needs an answer; whoever orders lowers the amount by hand. The rule is in **O-7** of spec 15. Built in `a6340e3a1` (tablet only, failing test first; 514 client tests and browser `15-purchase-orders`); QA tests it. Two readings for the lead: the rest of the open day is no day of its own, so today's rest and tomorrow say "not counted for tomorrow"; on an item's own page the line stands also when it is enough, because there it replaces "Comes after you need it". The next decision is D-13. Not on a real 58 mm printer.
 
 
