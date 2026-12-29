@@ -56,6 +56,12 @@ describe('02q R12-3: table cards', () => {
     expect(card.querySelectorAll('svg')).toHaveLength(2);
   });
 
+  it('QA P5-17: the admin session ended meanwhile: the PIN is asked for at once', async () => {
+    await setup(() => refused(401, 'ADMIN_SESSION_REQUIRED'), { 'GET /admin/auth/roster': () => ok({ staff: [] }) });
+    expect(m.container.textContent).not.toContain(t('table_cards.help'));
+    expect(m.container.textContent).toContain(t('table_cards.sign_in'));
+  });
+
   it('all, one floor, or one card goes to the printer', async () => {
     await setup(() => data({ T1: 'A', T2: 'B', T3: 'C' }));
     await press('Print 3 cards');

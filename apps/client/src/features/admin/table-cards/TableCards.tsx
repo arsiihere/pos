@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import type { HubError } from '../../../api/hub-admin';
 import { usePhone } from '../../../app/phone';
 import { newUlid } from '../../../app/ulid';
 import { AppBar } from '../../../components/AppBar';
@@ -14,7 +15,7 @@ import type { Qr, TableCard, TableCardsApi, TableCardsData } from './api';
 export function TableCardsApp({ api }: { api: TableCardsApi }) {
   const [signedIn, setSignedIn] = useState(() => api.hasSession());
   if (!signedIn) return <AdminSignIn api={api} title={t('table_cards.title')} chip="table_cards.sign_in" noAdmins="table_cards.no_admins" onLoggedIn={() => setSignedIn(true)} />;
-  return <TableCards api={api} />;
+  return <TableCards api={api} onSignedOut={() => setSignedIn(false)} />;
 }
 
 const QrCode = ({ qr, label }: { qr: Qr; label: string }) => (
@@ -51,7 +52,7 @@ function Card({ table, wifi }: { table: TableCard & { card: NonNullable<TableCar
   );
 }
 
-function TableCards({ api }: { api: TableCardsApi }) {
+function TableCards({ api, onSignedOut }: { api: TableCardsApi; onSignedOut: () => void }) {
   const phone = usePhone();
   const [data, setData] = useState<TableCardsData | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
@@ -61,20 +62,23 @@ function TableCards({ api }: { api: TableCardsApi }) {
   /** one card alone on the paper */
   const [only, setOnly] = useState<string | null>(null);
 
+  /** QA P5-17: the session is over: the PIN, as on the other admin pages */
+  const leave = useRef(onSignedOut);
+  const failed = useCallback((error: HubError) => (error.kind === 'signed_out' ? leave.current() : setProblem(errorText(error))), []);
   const load = useCallback(async () => {
     let r = await api.cards();
     if (r.ok && r.data.door !== null) {
       const without = r.data.floors.flatMap((f) => f.tables.filter((x) => x.card === null).map((x) => x.table_id));
       if (without.length > 0) {
         const made = await api.ensure(without.slice(0, 500), newUlid());
-        if (!made.ok) return setProblem(errorText(made.error));
+        if (!made.ok) return failed(made.error);
         r = await api.cards();
       }
     }
-    if (!r.ok) return setProblem(errorText(r.error));
+    if (!r.ok) return failed(r.error);
     setProblem(null);
     setData(r.data);
-  }, [api]);
+  }, [api, failed]);
   useEffect(() => void load(), [load]);
   useEffect(() => {
     if (only === null) return;
@@ -86,7 +90,7 @@ function TableCards({ api }: { api: TableCardsApi }) {
     setBusy(true);
     const r = await api.newCode(table_id, newUlid());
     if (r.ok) await load();
-    else setProblem(errorText(r.error));
+    else failed(r.error);
     setAsked(null);
     setBusy(false);
   };

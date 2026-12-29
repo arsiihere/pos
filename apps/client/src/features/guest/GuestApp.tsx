@@ -30,7 +30,7 @@ const endedWord = (e: Ended): Key => (e.notice != null ? (e.notice.reason === 'b
 const codeOf = (path: string): string | null => /^\/q\/([^/]+)$/.exec(path)?.[1] ?? null;
 
 /** B-13: what the hub wrote into the page it served for this card; undefined = nothing, ask */
-const said = (name: 'qr-table' | 'qr-photo'): string | undefined => document.querySelector<HTMLMetaElement>(`meta[name="${name}"]`)?.content;
+const said = (name: 'qr-table' | 'qr-photo' | 'qr-off'): string | undefined => document.querySelector<HTMLMetaElement>(`meta[name="${name}"]`)?.content;
 
 export function GuestApp() {
   const [lang, setLang] = useState<Lang>(store.lang);
@@ -83,7 +83,9 @@ export function GuestApp() {
         window.history.replaceState(null, '', '/q');
         return over('QR_CODE_INVALID');
       }
-      if (token === null) setScreen({ at: 'hello', code });
+      // QA P5-18: ordering is off: nobody new can join, so nobody is invited (§6.1)
+      if (token === null && said('qr-off') !== undefined) setScreen({ at: 'scan', why: 'off_now' });
+      else if (token === null) setScreen({ at: 'hello', code });
       else await join({ code, token, ...(store.name() === '' ? {} : { name: store.name() }) });
       return;
     }

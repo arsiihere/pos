@@ -510,6 +510,13 @@ describe('02q §3.4, plan task 19: Send', () => {
     expect(disabled('Yes, send it')).toBe(false);
   });
 
+  it('QA P5-19: also the only line can be left out', async () => {
+    answers['POST /quote'] = () => reply(200, { data: quote({ totals: [], lines: [{ ...line({ blocked: 'gone' }), left: null }] }) });
+    await popup();
+    await tap('Leave that out');
+    expect(quotes().filter((q) => q.drop_refused)).toHaveLength(1);
+  });
+
   it('a total that could not be asked for is asked again by itself, and its message goes', async () => {
     await seated();
     vi.useFakeTimers();
@@ -1069,6 +1076,29 @@ describe('02q §3.14, §3.15, B-13: the menu and the page of a dish', () => {
     meta.remove();
     expect(joins()).toEqual([]);
     expect(dom.text()).toContain('This card does not work');
+  });
+
+  it('QA P5-18: ordering is switched off: a new phone reads it at once, is not invited, and joins nothing', async () => {
+    const metas = [['qr-table', '7'], ['qr-off', '1']].map(([name, content]) => Object.assign(document.createElement('meta'), { name, content }));
+    document.head.append(...metas);
+    await open('/q/AAAAAAAAAAA1');
+    for (const m of metas) m.remove();
+    expect(joins()).toEqual([]);
+    expect(dom.text()).toContain('Ordering from the phone is off now. Please order with the order taker.');
+    expect(dom.text()).not.toContain('Order from here');
+    expect(dom.text()).not.toContain('Try again');
+  });
+
+  it('QA P5-19: the dish whose page is open leaves the menu: the page says so and waits to be closed', async () => {
+    await seated();
+    dom.click([...dom.container.querySelectorAll<HTMLElement>('.gq__open')].find((x) => x.textContent?.startsWith('Naan'))!);
+    answers['GET /menu'] = () => reply(200, { data: { ...MENU, items: MENU.items.slice(1) } });
+    await lines[0]!.say('availability', { version: 2, menu: '"b"', day_open: true, unavailable: [] });
+    await flush(8);
+    expect(dom.container.querySelector('[role="dialog"]')?.textContent).toMatch(/Naan.*No longer on the menu/);
+    expect(foot()).toBeNull();
+    await tap('Close');
+    expect(dom.container.querySelector('[role="dialog"]')).toBeNull();
   });
 
   it('a dish that goes keeps its place for a moment', async () => {

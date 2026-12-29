@@ -144,6 +144,12 @@ describe('02q §6.1: who gets in (T-17)', () => {
     const own = buildGuestDoor({ service, clock: hub.clock, ids: hub.deps.ids, host: HOST, log: hub.app.log, pageDir: dir });
     const table = async (code: string) => /name="qr-table" content="([^"]*)"/.exec((await own.inject({ url: `/q/${code}`, headers: { host: HOST } })).body)?.[1];
     expect(await table(CODE.T1)).toBe(config().floors[0]!.tables.find((t) => t.table_id === 'T1')!.name);
+    // QA P5-18: ordering is off: said before a name is typed
+    const off = async () => /name="qr-off"/.test((await own.inject({ url: `/q/${CODE.T1}`, headers: { host: HOST } })).body);
+    expect(await off()).toBe(false);
+    setConfig(config({ enabled: false }));
+    expect(await off()).toBe(true);
+    setConfig(config());
     for (let i = 0; i < 10; i += 1) expect(await table('AAAAAAAAAAZZ')).toBe('');
     expect(await table('AAAAAAAAAAZZ')).toBeUndefined();
     await own.close();
@@ -243,7 +249,9 @@ describe('02q §6.1: join, cart, menu', () => {
     const { token } = await enter('Ali');
     const { lines } = (await add(token)).data.cart;
     setConfig({ ...config(), items: config().items.filter((i) => i.item_id !== FX.naan) }, 'k');
-    expect((await call('GET', '/g/v1/me', { token })).data.view.cart.lines).toMatchObject([{ blocked: 'gone', price_minor: null }]);
+    expect((await call('GET', '/g/v1/me', { token })).data.view.cart.lines).toMatchObject([{ blocked: 'gone', price_minor: null, name: lines[0].name }]); // QA P5-19: with its name
+    expect(lines[0].name).not.toBe('');
+    expect((await call('POST', '/g/v1/quote', { token, body: {} })).data.lines).toMatchObject([{ blocked: 'gone', name: lines[0].name }]);
     const r = await call('POST', '/g/v1/cart', { token, body: { op_id: 'del', op: { kind: 'remove', line_id: lines[0].line_id } } });
     expect(r.data.cart.lines).toEqual([]);
   });

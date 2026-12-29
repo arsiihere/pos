@@ -2591,7 +2591,7 @@ export const en = {
   'table_qr.intro': 'Guests scan the card on their table and order from their own phone. The waiter stays in charge of the table.',
   'table_qr.save': 'Save',
   'table_qr.main.title': 'On or off',
-  'table_qr.main.help': 'Off: a scan shows the menu to look at, nothing can be ordered.',
+  'table_qr.main.help': 'Off: a new phone is sent to the order taker; phones already at a table keep the menu to look at.',
   'table_qr.enabled': 'Guests can order from their phone',
   'table_qr.enabled_help': 'It reaches the restaurant’s computer within a minute or two.',
   'table_qr.sending.title': 'Sending an order',

@@ -92,6 +92,17 @@ export function TableQrView({ api, branchId, branchIds, onBranch }: { api: Cloud
     setStored({ wire, draft: d });
     setDraft(d);
   };
+  // QA P5-16: opened while the cloud was away, the page comes by itself when the cloud is back
+  const [tries, setTries] = useState(0);
+  const again = () => {
+    setLoadError(null);
+    setTries((n) => n + 1);
+  };
+  const [wasDown, setWasDown] = useState(down);
+  if (wasDown !== down) {
+    setWasDown(down);
+    if (!down && loadError !== null) again();
+  }
   useEffect(() => {
     let live = true;
     void api.getTableQr(branchId).then((r) => {
@@ -102,7 +113,7 @@ export function TableQrView({ api, branchId, branchIds, onBranch }: { api: Cloud
     return () => {
       live = false;
     };
-  }, [api, branchId]);
+  }, [api, branchId, tries]);
   const changed = stored !== null && !same(draft, stored.draft);
   useDirtyForm(changed ? { name: t('table_qr.title'), fields: [t('table_qr.title').toLowerCase()] } : null);
 
@@ -113,7 +124,7 @@ export function TableQrView({ api, branchId, branchIds, onBranch }: { api: Cloud
       {body}
     </Page>
   );
-  if (loadError !== null) return shell(<Banner tone="danger" text={loadError} />);
+  if (loadError !== null) return shell(<><Banner tone="danger" text={loadError} /><button type="button" className="pos-btn" onClick={again}>{t('choice_groups.retry')}</button></>);
   if (stored === null || draft === null) return shell(<Skeleton lines={6} />);
   const set = (patch: Partial<Draft>) => setDraft({ ...draft, ...patch });
 

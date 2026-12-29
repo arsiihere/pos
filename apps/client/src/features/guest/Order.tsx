@@ -144,7 +144,7 @@ export function SendPart({ t, token, view, menu, live, day_open, stock, onQuote,
   const last = <p>{t('only_staff_remove')}</p>;
   const go = (label: Key) =>
     refused ? (
-      <button type="button" className="gq__go" disabled={!fresh || busy || seen !== refused || quote?.lines.every((l) => l.blocked !== null)} onClick={() => void rest()}>{t('send_rest')}</button>
+      <button type="button" className="gq__go" disabled={!fresh || busy || seen !== refused} onClick={() => void rest()}>{t('send_rest')}</button>
     ) : (
       <button type="button" className="gq__go" disabled={!fresh || busy || seen !== refused} onClick={() => void send()}>{t(label)}</button>
     );

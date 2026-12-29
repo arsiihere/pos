@@ -111,7 +111,7 @@ export function MenuList(p: MenuProps) {
   const { t, menu, view, why, can, look, tap } = p;
   const categories = useMemo(() => cardsOf(menu).filter((c) => c.cards.length > 0), [menu]);
   const groups = useMemo(() => new Map(menu.option_groups.map((g) => [g.group_id, g])), [menu]);
-  const [open, setOpen] = useState<string | null>(null);
+  const [open, setOpen] = useState<Pick<Card, 'id' | 'name'> | null>(null);
   const [at, setAt] = useState(categories[0]?.category_id ?? '');
   const bar = useRef<HTMLElement>(null);
   const sections = useRef(new Map<string, HTMLElement>());
@@ -161,7 +161,7 @@ export function MenuList(p: MenuProps) {
     if (id !== null) inCart.set(id, (inCart.get(id) ?? 0) + (l.quantity ?? 1));
   }
   const all = categories.flatMap((c) => c.cards);
-  const dish = all.find((c) => c.id === open);
+  const dish = all.find((c) => c.id === open?.id);
 
   const card = (c: Card, wide: boolean) => {
     const sizes = c.sizes.filter((s) => !why.has(s.item_id));
@@ -175,7 +175,7 @@ export function MenuList(p: MenuProps) {
     return (
       <li key={c.id} className={`gq__card gq-c${c.colour}${c.photo !== null ? ' gq__card--photo' : wide ? ' gq__card--wide' : ''}${off === undefined ? '' : ' gq__card--off'}`}>
         {c.photo !== null && <img src={photoUrl(c.photo)} alt="" loading="lazy" decoding="async" />}
-        <button type="button" className="gq__open" onClick={() => setOpen(c.id)}>
+        <button type="button" className="gq__open" onClick={() => setOpen(c)}>
           <h3><bdi>{c.name}</bdi></h3>
           {c.photo !== null && c.description !== null && <span className="gq__about"><bdi>{c.description}</bdi></span>}
           {forPeople(t, c.sizes) !== null && <span className="gq__serves">{forPeople(t, c.sizes)}</span>}
@@ -188,7 +188,7 @@ export function MenuList(p: MenuProps) {
               aria-label={t('add', { name: c.name })}
               disabled={!can}
               onClick={() => {
-                if (!simple) return setOpen(c.id);
+                if (!simple) return setOpen(c);
                 void tap({ kind: 'add', item_id: only.item_id, options: only.option_groups.flatMap((g) => given(groups.get(g)!).map((o) => ({ option_id: o.option_id, quantity: 1 }))), deal_choices: [], chips: [], note: '' });
               }}
             >
@@ -235,6 +235,14 @@ export function MenuList(p: MenuProps) {
         );
       })}
       {dish !== undefined && <Dish key={dish.id} {...p} card={dish} groups={groups} onClose={() => setOpen(null)} />}
+      {dish === undefined && open !== null && (
+        // QA P5-19: it left the menu while its page was open: the page does not vanish under the finger
+        <Sheet label={open.name} onClose={() => setOpen(null)}>
+          <h2><bdi>{open.name}</bdi></h2>
+          <p>{t('why_gone')}</p>
+          <button type="button" onClick={() => setOpen(null)}>{t('close')}</button>
+        </Sheet>
+      )}
     </div>
   );
 }
