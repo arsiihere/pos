@@ -134,10 +134,10 @@ describe('tablet app update (00 §6.36–§6.38)', () => {
     await cli.markGood(10);
     // Simulate a stale staged row for T1 below a newer one staged to T2.
     hub.deps.db
-      .prepare('INSERT INTO app_releases VALUES (11, ?, ?, ?, ?)')
+      .prepare("INSERT INTO app_releases (version_code, version_name, sha256, staged_device_id, added_at, app) VALUES (11, ?, ?, ?, ?, 'staff')")
       .run('1.1.0', 'x'.repeat(64), t1.deviceId, 1);
     hub.deps.db
-      .prepare('INSERT INTO app_releases VALUES (12, ?, ?, ?, ?)')
+      .prepare("INSERT INTO app_releases (version_code, version_name, sha256, staged_device_id, added_at, app) VALUES (12, ?, ?, ?, ?, 'staff')")
       .run('1.2.0', 'y'.repeat(64), t2.deviceId, 2);
     expect((await latest(hub, t1.token)).json().data.version_code).toBe(10);
     expect((await latest(hub, t2.token)).json().data.version_code).toBe(12);
@@ -177,6 +177,60 @@ describe('tablet app update (00 §6.36–§6.38)', () => {
     await cli.add(10, '1.0.0', t1.deviceId);
     await expect(cli.add(10, '1.0.0', t1.deviceId)).rejects.toThrow(/10/);
     expect(rows(hub)).toEqual([{ version_code: 10, staged_device_id: t1.deviceId }]);
+  });
+
+  // 12r v0.9 test R12 (row H-3)
+  it('[12r R12] the two apps never see, mark or prune each other: the same version codes, their own files, a newer one of the other app hides nothing', async () => {
+    const { hub, t1, t2 } = await open();
+    const cli = cliOn(hub);
+    const r1 = pairDevice(hub, { type: 'rider', name: 'R1' });
+    const r2 = pairDevice(hub, { type: 'rider', name: 'R2' });
+    await cli.add(10, 'staff-10', t1.deviceId);
+    expect((await latest(hub, r1.token)).statusCode).toBe(404);
+    // the same code in the other app; its file is its own
+    await cli.add(10, 'rider-10', r1.deviceId, 'rider');
+    writeFileSync(join(hub.deps.config.data_dir, 'apk', 'rider', '10.apk'), 'rider bytes');
+    expect((await latest(hub, r1.token)).json().data).toMatchObject({ version_name: 'rider-10', version_code: 10, staged_device_id: r1.deviceId });
+    expect((await latest(hub, r2.token)).statusCode).toBe(404); // staged to R1 only
+    const file = (token: string, code = 10) => hub.app.inject({ method: 'GET', url: `/app/android/${code}.apk`, headers: auth(token) });
+    expect((await file(r1.token)).body).toBe('rider bytes');
+    expect((await file(t1.token)).rawPayload.equals(apkBytes(10))).toBe(true);
+    // a staged tablet release stays offered under a newer rider code (the inner MAX), and the other way round
+    await cli.add(20, 'rider-20', r1.deviceId, 'rider');
+    expect((await latest(hub, t1.token)).json().data.version_code).toBe(10);
+    await cli.add(30, 'staff-30', t2.deviceId);
+    expect((await latest(hub, r1.token)).json().data.version_code).toBe(20);
+    expect((await file(t1.token, 20)).statusCode).toBe(404);
+    expect((await file(r1.token, 30)).statusCode).toBe(404);
+    // mark-good of one app leaves the other's staging; an unknown code of this app fails though the other app has it
+    await cli.markGood(20, 'rider');
+    expect((await latest(hub, r2.token)).json().data.version_code).toBe(20);
+    expect(rows(hub)).toEqual([{ version_code: 30, staged_device_id: t2.deviceId }]);
+    await expect(cli.markGood(30, 'rider')).rejects.toThrow(/30/);
+    // pruning counts one app's good versions
+    for (const code of [21, 22, 23]) {
+      await cli.add(code, `rider-${code}`, r1.deviceId, 'rider');
+      await cli.markGood(code, 'rider');
+    }
+    await cli.add(24, 'rider-24', r1.deviceId, 'rider');
+    expect(rows(hub, 'rider').map((r) => r.version_code)).toEqual([22, 23, 24]);
+    expect(readdirSync(join(hub.deps.config.data_dir, 'apk', 'rider')).sort()).toEqual(['22.apk', '23.apk', '24.apk']);
+    expect(rows(hub).map((r) => r.version_code)).toEqual([30]);
+    expect(apkFiles(hub)).toEqual(['30.apk']);
+  });
+
+  it('[12r R12] --stage names an unrevoked device of that app; --app is staff or rider; nothing is written otherwise', async () => {
+    const { hub, t1 } = await open();
+    const cli = cliOn(hub);
+    const rider = pairDevice(hub, { type: 'rider' });
+    const phone = pairDevice(hub, { type: 'phone' });
+    const gone = pairDevice(hub, { type: 'rider' });
+    hub.deps.db.prepare('UPDATE devices SET revoked_at = 1 WHERE device_id = ?').run(gone.deviceId);
+    for (const [stage, app] of [[rider.deviceId, 'staff'], [phone.deviceId, 'staff'], ['D_NONE', 'staff'], [t1.deviceId, 'rider'], [gone.deviceId, 'rider']] as const) {
+      await expect(cli.add(10, 'x', stage, app)).rejects.toThrow(/--stage/);
+    }
+    await expect(cli.add(10, 'x', rider.deviceId, 'driver')).rejects.toThrow(/--app/);
+    expect([rows(hub), rows(hub, 'rider'), apkFiles(hub)]).toEqual([[], [], []]);
   });
 
   it('[00 §6.38] pnpm --filter @pos/hub app-release runs the CLI', async () => {
@@ -243,9 +297,10 @@ function cliOn(hub: TestHub) {
     });
   return {
     run,
-    add: (code: number, name: string, stage: string) =>
-      run(['add', apkSource(hub, code), '--version-code', String(code), '--version-name', name, '--stage', stage]),
-    markGood: (code: number) => run(['mark-good', String(code)]),
+    // no app → no flag: the default is the staff app
+    add: (code: number, name: string, stage: string, app?: string) =>
+      run(['add', apkSource(hub, code), '--version-code', String(code), '--version-name', name, '--stage', stage, ...(app === undefined ? [] : ['--app', app])]),
+    markGood: (code: number, app?: string) => run(['mark-good', String(code), ...(app === undefined ? [] : ['--app', app])]),
   };
 }
 
@@ -275,13 +330,13 @@ function latest(hub: TestHub, token: string) {
   });
 }
 
-function rows(hub: TestHub): Array<{ version_code: number; staged_device_id: string | null }> {
+function rows(hub: TestHub, app = 'staff'): Array<{ version_code: number; staged_device_id: string | null }> {
   return hub.deps.db
-    .prepare('SELECT version_code, staged_device_id FROM app_releases ORDER BY version_code')
-    .all() as Array<{ version_code: number; staged_device_id: string | null }>;
+    .prepare('SELECT version_code, staged_device_id FROM app_releases WHERE app = ? ORDER BY version_code')
+    .all(app) as Array<{ version_code: number; staged_device_id: string | null }>;
 }
 
 function apkFiles(hub: TestHub): string[] {
   const dir = join(hub.deps.config.data_dir, 'apk');
-  return existsSync(dir) ? readdirSync(dir).sort() : [];
+  return existsSync(dir) ? readdirSync(dir).filter((name) => name !== 'rider').sort() : [];
 }
