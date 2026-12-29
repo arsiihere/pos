@@ -47,7 +47,7 @@ export function OurTable({ t, lang, token, view, menu, live, more }: { t: T; lan
         <section>
           <h2>{t('bill')}</h2>
           {view.settings.show_bill ? (
-            <button type="button" className={view.after_meal === null ? 'gq__wide' : 'gq__wide gq__go'} disabled={!live} onClick={() => setBill(true)}>{t(view.after_meal === null || paid ? 'see_bill' : 'ask_bill')}</button>
+            <button type="button" className={view.after_meal === null || paid ? 'gq__wide' : 'gq__wide gq__go'} disabled={!live} onClick={() => setBill(true)}>{t(paid ? 'see_paid' : view.after_meal === null ? 'see_bill' : 'ask_bill')}</button>
           ) : (
             !paid && <Modes t={t} view={view} modes={menu.payment_modes.map((m) => ({ ...m, amount: null }))} busy={!live || busy} ask={ask} />
           )}

@@ -356,6 +356,10 @@ describe('02q §8.1: at the table', () => {
     await lines[0]!.say('view', view({ version: 9, shown: 'paid', cart: { lines: [] }, rounds, after_meal: 'served' }));
     await tap('Our table');
     expect(dom.text(), 'paid: nothing is offered').not.toContain('Something more?');
+    // QA P7-6: a guest who has paid is not asked to ask for the bill, nor in red
+    const see = [...dom.container.querySelectorAll('button')].find((b) => b.textContent === 'See the bill')!;
+    expect(see.className).toBe('gq__wide');
+    expect(dom.text()).not.toMatch(/ask for (it|the bill)/i);
   });
 
   it('[02q P-4, B-32] only the first dish of the day moves by itself, silent, if its file is small and the phone does not save data; elsewhere a tap plays it', async () => {
@@ -1039,7 +1043,7 @@ describe('02q §3.7 M-4, §3.11: our table', () => {
   it('paid: the bill as it was paid, nothing more to ask', async () => {
     answers['GET /bill'] = () => reply(200, { data: { bills: [bill({ state: 'paid', sums: [sum(null, null, 38400, { paid_minor: 278400, left_minor: 0 })], invoices: ['A-0012'] })], prices: { currency: 'PKR', exponent: 2 } } });
     await ours({ shown: 'paid' });
-    await tap('See the bill, or ask for it');
+    await tap('See the bill');
     await read();
     expect(dom.text()).toMatch(/Paid\. Thank you!.*A-0012.*2,784/);
     expect(dom.container.querySelector('.gq__modes')).toBeNull();
