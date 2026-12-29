@@ -144,7 +144,7 @@ export function receipts(ctx: QueryCtx, q: ReceiptsQuery): ReceiptsResponse {
       rounded: r.rounded === 1,
       amount_minor: bill_total_minor ?? sum,
       purchase: ordered.get(r.event_id)!.purchase,
-      refused: ordered.get(r.event_id)!.refused.map(({ conv_num: _num, conv_den: _den, ...x }) => ({ ...x, name: inv.inputs.items.get(x.stock_item_id)?.name ?? x.stock_item_id })),
+      refused: ordered.get(r.event_id)!.refused.map(({ stock_item_id, stock_unit, unit_name, qty_num, qty_den, qty_stock_units, charged }) => ({ stock_item_id, stock_unit, unit_name, qty_num, qty_den, qty_stock_units, charged, name: inv.inputs.items.get(stock_item_id)?.name ?? stock_item_id })),
       // S19 with E5-12's exception
       reversible: mayReverse && (anyones || r.actor_id === me) && (r.already_counted === 1 ? r.own_sheet_after === 0 : r.any_sheet === 0),
       lines: own.map(({ price_total_minor, ...l }) => {
