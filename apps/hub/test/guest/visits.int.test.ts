@@ -2,7 +2,7 @@ import type { BranchConfig, EventDraft } from '@pos/events';
 import { aBranchConfig } from '@pos/events/testing';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { cleanName, freeName, shownName } from '../../src/guest/names';
-import { endVisit, MAX_PHONES, memberOfToken, membersOf, renameMember, scan, shownOf, visitById, type ScanInput, type ScanResult } from '../../src/guest/visits';
+import { endVisit, MAX_PHONES, memberOfToken, membersOf, renameMember, scan, seatVisit, shownOf, visitById, type ScanInput, type ScanResult } from '../../src/guest/visits';
 import { cryptoSecrets } from '../../src/lib/secrets';
 import { swapBranchConfig } from '../../src/sync/branch-config-holder';
 import { createTestHub, seedDirectory, type TestHub } from '../helpers/test-hub';
@@ -148,6 +148,23 @@ describe('02q V-1a: "Are you together?"', () => {
   it('yes → the same cart', () => {
     const a = joined({ code: CODE.T1, name: 'Ali' });
     expect(joined({ code: CODE.T1, name: 'Sara', together: true }).visit_id).toBe(a.visit_id);
+  });
+
+  it('[B-7, QA P2-5] staff seat them before the answer: No joins nothing and changes nothing; Yes joins the party', () => {
+    const a = joined({ code: CODE.T1, name: 'Ali' });
+    const asked = tryScan({ code: CODE.T1, name: 'Zara' }).ask!.visit_id;
+    hub.deps.writer.run((tx) => {
+      tx.append([draft('TableOpened', { table_id: 'T1', seating_id: 'S1', holder_staff_id: 'S_MGR', party_size: 2 })]);
+      seatVisit(tx.db, a.visit_id, { seating_id: 'S1', primary_table_id: 'T1' });
+    });
+    expect(code(() => tryScan({ code: CODE.T1, name: 'Zara', together: false, asked }))).toBe('QR_NOT_ALLOWED ask_staff');
+    expect(membersOf(db(), a.visit_id).map((m) => m.name)).toEqual(['Ali']);
+    expect(visit(a.visit_id).state).toBe('SEATED');
+    expect(db().prepare('SELECT COUNT(*) FROM qr_visits').pluck().get()).toBe(1);
+    expect(tryScan({ code: CODE.T1, name: 'Sara', together: true, asked })).toMatchObject({ visit_id: a.visit_id });
+    // an answer about another visit is no answer: an open table asks nobody (V-1)
+    expect(tryScan({ code: CODE.T1, name: 'Omar', together: false, asked: 'V_OTHER' })).toMatchObject({ visit_id: a.visit_id });
+    expect(tryScan({ code: CODE.T1, name: 'Hina' })).toMatchObject({ visit_id: a.visit_id });
   });
 
   it('no → the first visit ends and the new phone gets its own', () => {

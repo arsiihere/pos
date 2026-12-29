@@ -139,6 +139,20 @@ describe('02q §8.1: a scan', () => {
     expect(store.nextToken()).not.toBe(first.new_token);
   });
 
+  it('[02q V-1a B-7; QA P2-5] No, but staff have seated them meanwhile: "Ask the order taker", no menu', async () => {
+    const ask = answers['POST /join']!;
+    answers['POST /join'] = () => reply(200, { data: { ask: { visit_id: 'V1', name: 'Ali', items: 3 } } });
+    await open('/q/AAAAAAAAAAA1');
+    dom.click([...dom.container.querySelectorAll('button')].find((b) => b.textContent === 'Open the menu'));
+    await flush(8);
+    answers['POST /join'] = () => refused(409, 'QR_NOT_ALLOWED', 'ask_staff');
+    dom.click([...dom.container.querySelectorAll('button')].find((b) => b.textContent === 'No'));
+    await flush(8);
+    expect(dom.container.querySelector('[role="alert"]')?.textContent).toBe('Ask the order taker');
+    expect(dom.container.textContent).not.toContain('Naan');
+    answers['POST /join'] = ask;
+  });
+
   it('[02q §3.2; QA P2-2, P2-3] paid or stopped: the menu to look at, no +, no "Our order"', async () => {
     window.localStorage.setItem('qr:token', 'TOK');
     for (const [shown, words] of [['paid', 'The bill is paid'], ['paused', 'Ordering from the phone is stopped']] as const) {
