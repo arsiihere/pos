@@ -8,7 +8,8 @@ export function usePurchaseReads() {
   return useMemo(
     () => ({
       needs: (until: string | null) => api.query(`/queries/order-needs${until === null ? '' : `?until=${until}`}`, OrderNeedsResponse),
-      orders: (state: 'open' | 'done') => api.query(`/queries/purchase-orders?state=${state}`, PurchaseOrdersResponse),
+      orders: (state: 'open' | 'done' | 'did_not_come', time?: { from: string; to?: string }) =>
+        api.query(`/queries/purchase-orders?state=${state}${time === undefined ? '' : `&from=${time.from}${time.to === undefined ? '' : `&to=${time.to}`}`}`, PurchaseOrdersResponse),
       order: (order_id: string) => api.query(`/queries/purchase-order?order_id=${encodeURIComponent(order_id)}`, PurchaseOrderResponse),
     }),
     [api],

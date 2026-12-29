@@ -12,7 +12,7 @@ import { needs, openLine, order, orderPage, TODAY } from './test-fixtures';
 // 15 v0.3 §8 S-1 – S-5 (tests T-5 – T-8 on the tablet), to the pictures 48 – 53.
 
 let m: Mounted;
-let hub: { needs: OrderNeedsResponse; open: PurchaseOrderWire[]; done: PurchaseOrderWire[]; page: Record<string, PurchaseOrderResponse>; answers: Record<string, HubResult<unknown>[]>; sent: { name: string; payload: { order_id: string; lines: Record<string, unknown>[] }; id: string }[] };
+let hub: { short?: PurchaseOrderWire[]; asked?: string; needs: OrderNeedsResponse; open: PurchaseOrderWire[]; done: PurchaseOrderWire[]; page: Record<string, PurchaseOrderResponse>; answers: Record<string, HubResult<unknown>[]>; sent: { name: string; payload: { order_id: string; lines: Record<string, unknown>[] }; id: string }[] };
 const SCHEMA: Record<string, { parse: (x: unknown) => unknown }> = { SendPurchaseOrder: SendPurchaseOrderPayload, MovePurchaseOrder: MovePurchaseOrderPayload, ClosePurchaseOrderLines: ClosePurchaseOrderLinesPayload, PrintPurchaseOrder: PrintPurchaseOrderPayload };
 const ORDER_ID = /^[0-9A-HJKMNP-TV-Z]{26}$/;
 beforeEach(() => {
@@ -49,7 +49,7 @@ function shell(perms: string[]): Shell {
   const api = {
     query: async (path: string) => {
       if (path.startsWith('/queries/order-needs')) return ok(OrderNeedsResponse.parse(hub.needs));
-      if (path.startsWith('/queries/purchase-orders')) return ok(PurchaseOrdersResponse.parse({ today: TODAY, orders: path.includes('state=done') ? hub.done : hub.open }));
+      if (path.startsWith('/queries/purchase-orders')) return ok(PurchaseOrdersResponse.parse({ today: TODAY, orders: path.includes('state=did_not_come') ? ((hub.asked = path), hub.short ?? []) : path.includes('state=done') ? hub.done : hub.open }));
       const p = hub.page[new URLSearchParams(path.split('?')[1]).get('order_id')!] ?? Object.values(hub.page)[0];
       return p === undefined ? refused(404, 'PURCHASE_ORDER_NOT_FOUND') : ok(PurchaseOrderResponse.parse(p));
     },
@@ -267,7 +267,7 @@ describe('the orders (picture 52)', () => {
   it('on the way, late and finished; the first one is open; its day, one item and all of it', async () => {
     list();
     await open('orders');
-    expect([...document.querySelectorAll('[role="tab"]')].map((x) => plain(x.textContent))).toEqual(['On the way (2)', 'Late (1)', 'Finished']);
+    expect([...document.querySelectorAll('[role="tab"]')].map((x) => plain(x.textContent))).toEqual(['On the way (2)', 'Late (1)', 'Did not come', 'Finished']);
     expect(say('[data-order="42"]')).toContain('Waiting for approval');
     expect(say('[data-order-page="41"]')).toContain('Sent by Hamza, 4:02 PM, on WhatsApp');
     await tap('It will not come');
@@ -326,5 +326,51 @@ describe('the orders (picture 52)', () => {
     expect(find('It will not come')).toBeDefined();
     expect(find('Change the order')).toBeUndefined();
     expect(find('Print and WhatsApp')).toBeUndefined();
+  });
+});
+
+describe('ordered, did not come (picture 59) and what came for an order [15 v0.3 O-24, S-9]', () => {
+  const [chicken, tissue] = order(41).lines as [PurchaseOrderWire['lines'][number], PurchaseOrderWire['lines'][number]];
+
+  it('what is short by supplier and day: ordered, came, did not come, and why; not what came in full, was found, or was declined', async () => {
+    hub.short = [
+      order(41, { state: 'done', lines: [{ ...chicken, arrived: 10_000, rest: 0, closed_reason: 'had_none' }, { ...tissue, arrived: 20, rest: 0 }] }),
+      order(37, { supplier_name: 'Bilal Foods', due_date: '2026-12-27', late: true, lines: [{ ...chicken, name: 'Oil', stock_unit: 'ml', qty: 6_000, rest: 6_000 }, { ...tissue, rest: 0, closed_reason: 'came' }] }),
+    ];
+    await open('orders');
+    await tap('Did not come');
+    const cards = [...document.querySelectorAll('[data-short]')].map((x) => plain(x.textContent));
+    expect(cards).toHaveLength(2);
+    expect(cards[0]).toContain('Karim Traders');
+    expect(cards[0]).toContain('Chicken: ordered 12 kg, came 10 kg, did not come 2 kg');
+    expect(cards[0]).toContain('The supplier had none');
+    expect(cards[0]).not.toContain('Tissue');
+    expect(cards[1]).toContain('Oil: ordered 6 L, came 0 L, did not come 6 L');
+    expect(cards[1]).toContain('Late, not closed yet');
+    expect(cards[1]).not.toContain('Tissue');
+    expect(hub.asked).toContain('from=2026-12-01');
+    act(() => setValue($('[name="month"]'), 'last'));
+    await flush(8);
+    expect(hub.asked).toContain('from=2026-11-01&to=2026-11-30');
+  });
+
+  it('an order that came in part: what came, what is left, by whom; the rest is closed, and there is no new version', async () => {
+    const o = order(41, { state: 'part', lines: [{ ...chicken, arrived: 10_000, rest: 2_000 }, { ...tissue, arrived: 20, rest: 0 }] });
+    hub.open = [o];
+    hub.page = {
+      O41: orderPage(o, {
+        deliveries: [{ event_id: 'R1', business_date: TODAY, at: Date.UTC(2026, 11, 28, 6, 5), by_name: 'Hamza', lines: [{ order_line_id: 'O41-1', stock_item_id: 'CH', stock_unit: 'g', qty: 10_000, came: 10_000, charged: 0, price_total_minor: null }], refused: [{ stock_item_id: 'CH', stock_unit: 'g', qty: 1_000, charged: false }] }],
+      }),
+    };
+    await open('orders');
+    const page = say('[data-order-page]');
+    expect(page).toContain('10 kg of 12 kg came');
+    expect(page).toContain('2 kg still to come');
+    expect(page).toContain('Hamza');
+    expect(page).toContain('1 kg bad, sent back');
+    expect(find('Change the order')).toBeUndefined();
+    await tap(find('It will not come') ? 'It will not come' : 'Will not come');
+    expect(say('.dlg')).toContain('2 kg');
+    expect(say('.dlg')).not.toContain('12 kg');
   });
 });
