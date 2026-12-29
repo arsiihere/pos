@@ -37,7 +37,7 @@ Then nothing. Both sessions stand in the Claude app on your phone. They work onl
 | Something hangs | `bash azure-rider.sh restart`, 5 minutes |
 | Chrome hangs | on the server `pos-rider chrome-restart` |
 | The Claude sign-in has ended | step 4 again |
-| Delete it | `bash azure-rider.sh delete`. The findings are in `docs/plans/12r-status.md`; nothing else on it is worth keeping |
+| Delete it | `bash azure-rider.sh delete`. The findings are in `docs/plans/12r-findings.md`; nothing else on it is worth keeping |
 
 - **Mails** come when this server alone has cost 50 and 80 USD in a month. "NOT SET YET": paste the block again the next day. The 08e mails count both servers, so they come earlier than planned.
 - **20 January:** both servers must leave the free account (`docs/runbooks/qa-server.md`, section 6). Is QA done by then: delete this one. If not, the lead says where it goes; the new place must allow the Android emulator (`/dev/kvm`).
