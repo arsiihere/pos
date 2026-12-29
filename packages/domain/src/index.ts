@@ -23,6 +23,8 @@ export * from './customer-card.js';
 export * from './delivery/charge.js';
 // ⚠️ 12 v1.5 DR-10: printable delivery texts
 export * from './delivery/printable.js';
+// ⚠️ 12r v0.9 (§6.4 step 3): who gets how much back for a door payment
+export * from './delivery/door-money.js';
 export * from './billing/index.js';
 export * from './inventory/index.js';
 export * from './suppliers/index.js';
