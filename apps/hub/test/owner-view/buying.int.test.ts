@@ -105,7 +105,7 @@ describe('[15 v0.4 O-39, O-40] the deliveries', () => {
     await goods('A', [kg(1, 1_000)]);
     await goods('B', [kg(1, 1_000)]);
     const entry = currentConfigEntry()!;
-    const inventory = entry.config.inventory!;
+    const inventory = entry.config.inventory as { items: Array<{ stock_item_id: string }> };
     swapBranchConfig({ ...entry, config: { ...entry.config, inventory: { ...inventory, items: inventory.items.map((i) => (i.stock_item_id === SX.beef ? { ...i, stock_unit: 'piece' } : i)) } } as never });
     expect(beef()).toBeUndefined();
   });
