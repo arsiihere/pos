@@ -2,11 +2,13 @@
 // What the rider kit can do from the terminal and from its Actions page. The hub is only spoken to as its own screens and the rider's phone do.
 // `ledger` reads the hub's event log and adds it up by its own rules; it uses no table and no sum of the hub's.
 import console from 'node:console';
+import { readFile, writeFile } from 'node:fs/promises';
 import process from 'node:process';
-import { asText, count } from './board.mjs';
+import { asText, count, load, secretIn } from './board.mjs';
 import { at, BOARD, DISH, HUB, kitState, Person, POINT, RIDERS, riderNamed, rupees, Sqlite, ulid } from './lib.mjs';
 
 const [what, ...rest] = process.argv.slice(2);
+const MARK = '<!-- kit: everything below is written by kit.sh sync -->';
 const flag = (n, none) => { const i = rest.indexOf(`--${n}`); return i < 0 ? none : rest[i + 1] === undefined || rest[i + 1].startsWith('--') ? true : rest[i + 1]; };
 const plain = rest.filter((a, i) => !a.startsWith('--') && !(rest[i - 1]?.startsWith('--') && !['--paid', '--mock'].includes(rest[i - 1])));
 const state = () => (kitState.known ??= kitState());
@@ -257,6 +259,23 @@ const COMMANDS = {
   set: () => front('/set', { id: rest[0] ?? '', state: rest[1] ?? '', text: rest.slice(2).join(' ') }),
   say: () => front('/say', { text: rest.join(' ') }),
   findings: async () => console.log(asText()),
+  // The lane file: first the lead's lines into the board, then the board into the kit's part. The lead's part is never written.
+  async sync() {
+    const file = rest[0] ?? '';
+    if (!file.startsWith('/')) throw new Error('give the whole path of 12r-findings.md');
+    const [top, more] = (await readFile(file, 'utf8')).split(MARK);
+    if (more === undefined) throw new Error(`${file} has no line "${MARK}"`);
+    const refused = [];
+    const said = new Set(load().lead);
+    for (const l of top.replace(/```.*?```/gs, '').split('\n').filter((x) => /^- (R-\d+|ALL)\s/.test(x)).map((x) => x.slice(2).trim()))
+      if (!said.has(l)) await front('/lead', { line: l }).catch((e) => refused.push(e.message));
+    const text = asText();
+    const bad = secretIn(text);
+    if (bad !== null) throw new Error(`"${bad}" looks like an address or a key; take it out of the finding first. Nothing was written`);
+    await writeFile(file, `${top}${MARK}\n\n${[...refused.map((r) => `- **The kit did not take a line of the lead:** ${r}`), ...(refused.length === 0 ? [] : [''])].join('\n')}${text}`);
+    console.log(`written: ${file}`);
+    if (refused.length > 0) throw new Error(refused.join('; '));
+  },
   count: async () => console.log(`  ${count()}`),
 };
 await Promise.resolve().then(() => COMMANDS[what]()).catch((e) => { console.error(`STOP: ${e.message}`); process.exit(1); });

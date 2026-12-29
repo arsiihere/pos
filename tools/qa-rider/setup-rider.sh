@@ -234,6 +234,7 @@ qa_settings() { # QA only tests: these rules keep it so
       "Read(~/pos-qa-rider/state.json)",
       "Bash(git *)",
       "Bash(pos-rider kit build*)",
+      "Bash(pos-rider kit sync*)",
       "Bash(pos-rider emulator install*)"
     ]
   }

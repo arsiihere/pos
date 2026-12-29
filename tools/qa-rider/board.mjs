@@ -1,4 +1,3 @@
-/* eslint-disable no-restricted-syntax, no-undef -- a tool beside the product: real time, real ids, Node's own globals */
 // The findings board: one JSON file, a few plain pages. QA writes a finding, the fixer answers under it, nobody carries messages.
 import { execFileSync } from 'node:child_process';
 import { at, AREAS, BOARD, DEVICES, DISH, EMULATOR_PORT, PEOPLE, readJson, REPO, RIDERS, writeSafe } from './lib.mjs';
@@ -16,7 +15,7 @@ const PARTS = [
   ['flows', 'Connected flows: board, settle, drawer, day close, audit, phone, ledger: which are wrong too, which are right'],
   ['next', 'What you expect to break next because of it, and whether it did'],
 ];
-const STATES = { OPEN: 'new', FIXED: 'the fixer says so, with the commit', CLOSED: 'QA has seen it right on the screen', REOPENED: 'QA has seen it wrong again', 'FOR THE LEAD': 'reopened twice, or the spec is wrong', ANSWERED: 'a decision, in the owner\'s own words', LATER: 'the lead leaves it' };
+const STATES = { OPEN: 'new, or sent back by the lead', 'FOR REVIEW': 'a fix of money, permissions or customer data: QA waits for the lead', FIXED: 'QA may test it again: the fixer has named the commit, and the lead has read it where he must', CLOSED: 'QA has seen it right on the screen', REOPENED: 'QA has seen it wrong again', 'FOR THE LEAD': 'reopened twice, or the spec is wrong', ANSWERED: 'a decision, in the owner\'s own words', LATER: 'the lead leaves it' };
 const need = (x, what) => {
   const t = String(x ?? '').trim();
   if (t === '') throw new Error(`missing: ${what}`);
@@ -31,7 +30,7 @@ export function save(data, what, f) {
     if (!['A', 'B', 'C'].includes(kind)) throw new Error('A, B or C');
     if (kind === 'A') for (const [k, label] of PARTS) need(f[k], label);
     const id = `R-${String(data.findings.length + 1).padStart(2, '0')}`;
-    data.findings.push({ id, kind, state: 'OPEN', title: need(f.title, 'a title'), severity: need(f.severity, 'blocker, major or minor'), phase: f.phase ?? '', where: f.where ?? '', commit: commit(), reopened: 0, ...Object.fromEntries(PARTS.map(([k]) => [k, (f[k] ?? '').trim()])), log: [{ at: now(), text: 'written down' }] });
+    data.findings.push({ id, kind, state: 'OPEN', title: need(f.title, 'a title'), severity: need(f.severity, 'blocker, major or minor'), money: need(f.money, 'money, permission or customer data: yes or no') !== 'no', phase: f.phase ?? '', where: f.where ?? '', commit: commit(), reopened: 0, ...Object.fromEntries(PARTS.map(([k]) => [k, (f[k] ?? '').trim()])), log: [{ at: now(), text: 'written down' }] });
     said = id;
   } else if (what === 'set') {
     const x = data.findings.find((y) => y.id === f.id);
@@ -41,10 +40,20 @@ export function save(data, what, f) {
     const text = (f.text ?? '').trim();
     if (['FIXED', 'ANSWERED', 'REOPENED'].includes(state)) need(text, state === 'FIXED' ? 'the commit and the cause' : state === 'ANSWERED' ? 'the owner\'s exact words' : 'what is still wrong');
     if (x.kind === 'B' && state === 'FIXED') throw new Error('a decision is ANSWERED, not fixed');
+    if (state === 'FIXED') {
+      const fix = /\b[0-9a-f]{7,40}\b/.exec(text)?.[0];
+      if (fix === undefined) throw new Error('the commit of the fix is missing');
+      x.fix = fix;
+      if (x.money) state = 'FOR REVIEW';
+    }
+    if (state === 'FOR REVIEW' && x.fix === undefined) throw new Error('say FIXED with the commit; the kit sends it to the lead');
+    if (state === 'CLOSED' && x.state !== 'FIXED' && x.kind !== 'B') throw new Error(`${x.id} is ${x.state}: only a finding that is FIXED can be closed`);
     if (state === 'REOPENED' && (x.reopened += 1) >= 2) state = 'FOR THE LEAD';
     x.state = state;
     x.log.push({ at: now(), text: `${state}${text === '' ? '' : `: ${text}`}` });
     said = `${x.id} is ${state}`;
+  } else if (what === 'lead') {
+    said = lead(data, need(f.line, 'a line'));
   } else if (what === 'say') {
     data.messages.push({ at: now(), commit: commit(), text: need(f.text, 'a text') });
     said = 'said';
@@ -55,6 +64,31 @@ export function save(data, what, f) {
   writeSafe(FILE, JSON.stringify(data, null, 1));
   return said;
 }
+/** One line the lead wrote in the lane file. Each counts once. Only here does a FOR REVIEW become FIXED, and only for the commit he read. */
+function lead(data, line) {
+  data.lead ??= [];
+  if (data.lead.includes(line)) return '';
+  const [, id, word, rest = ''] = /^(R-\d+|ALL)\s+(REVIEWED|BACK|LATER|NOTE|OWNER)\b[:\s]*(.*)$/s.exec(line) ?? [];
+  if (id === undefined || (id === 'ALL' && word !== 'NOTE')) throw new Error(`not understood: ${line}`);
+  if (id === 'ALL') data.messages.push({ at: now(), commit: commit(), text: `LEAD: ${need(rest, 'a text')}` });
+  else {
+    const x = data.findings.find((y) => y.id === id);
+    if (x === undefined) throw new Error(`no finding ${id}`);
+    if (word === 'REVIEWED') {
+      const read = /^[0-9a-f]{7,40}\b/.exec(rest)?.[0];
+      if (read === undefined) throw new Error(`${id}: REVIEWED names no commit`);
+      if (x.fix === undefined || !(x.fix.startsWith(read) || read.startsWith(x.fix))) throw new Error(`${id}: the lead read ${read}, the fix is ${x.fix ?? 'not there'}`);
+      if (x.state === 'FOR REVIEW') x.state = 'FIXED';
+    } else if (word === 'OWNER') {
+      if (x.kind !== 'B') throw new Error(`${id} is no decision of the owner`);
+      need(rest, 'the owner\'s words'); x.state = 'ANSWERED';
+    } else if (word === 'BACK') { need(rest, 'what is wrong'); x.state = 'OPEN'; }
+    else if (word === 'LATER') x.state = 'LATER';
+    x.log.push({ at: now(), text: `LEAD ${word}: ${rest}` });
+  }
+  data.lead.push(line);
+  return `${id}: ${word}`;
+}
 let seen = null;
 export const commit = () => (seen ??= execFileSync('git', ['-C', REPO, 'log', '-1', '--format=%h'], { encoding: 'utf8' }).trim());
 const open = (x) => !['CLOSED', 'ANSWERED', 'LATER'].includes(x.state);
@@ -62,9 +96,25 @@ export function count(d = load()) {
   const n = (k, s) => d.findings.filter((x) => x.kind === k && open(x) && (s === undefined || x.severity === s)).length;
   return `open: A ${n('A')} (${n('A', 'blocker')} blocker, ${n('A', 'major')} major), B ${n('B')}, C ${n('C')}; ${d.findings.length} in all; ${d.results.length} results; last message: ${d.messages.at(-1)?.text ?? 'none'}`;
 }
-/** For the status file, by the fixer with every push. */
+/** The kit's part of docs/plans/12r-findings.md: an open finding in full, because the lead has no other way to see it; a done one in one line. */
 export function asText(d = load()) {
-  return [`Kit at ${now()}, commit ${commit()}. ${count(d)}`, '', ...d.findings.map((x) => `- **${x.id}** ${x.kind} ${x.severity} · ${x.state} · ${x.title}${open(x) ? '' : ` (${x.log.at(-1).text})`}`)].join('\n');
+  const line = (t) => String(t).replace(/\s*\n\s*/g, ' / ');
+  const head = (x) => `**${x.id}** ${x.kind} ${x.severity}${x.money ? ' · money' : ''} · **${x.state}** · ${x.title}`;
+  const rows = (xs, f) => (xs.length === 0 ? ['None.', ''] : xs.flatMap(f));
+  return [
+    `Kit at ${now()}, commit under test ${commit()}. ${count(d)}`, '',
+    '### Open', '',
+    ...rows(d.findings.filter(open), (x) => [`#### ${head(x)}`, '', `Phase ${line(x.phase)}. ${line(x.where)}. Found at ${x.commit}.`, '', ...PARTS.filter(([k]) => x[k]).map(([k, l]) => `- ${l.split(/[,(:]/)[0].trim()}: ${line(x[k])}`), ...x.log.map((l) => `- ${l.at} ${line(l.text)}`), '']),
+    '### Done', '',
+    ...rows(d.findings.filter((x) => !open(x)), (x) => [`- ${head(x)} (${line(x.log.at(-1).text)})`]), '',
+    '### Last messages', '', ...rows(d.messages.slice(-10), (m) => [`- ${m.at} ${m.commit} ${line(m.text)}`]), '',
+    '### Results', '', `${d.results.length} saved. The last ones:`, '', ...rows(d.results.slice(-30), (r) => [`- ${r.commit} ${line(r.scenario)} · ${line(r.where)} · ${line(r.result)}`]), '',
+  ].join('\n');
+}
+/** The repo is public. What looks like an address, a key or a sign-in never goes into it. */
+export function secretIn(text) {
+  const ip = (text.match(/\b\d{1,3}(?:\.\d{1,3}){3}\b/g) ?? []).find((x) => !/^(127\.|10\.0\.2\.|192\.0\.2\.|0\.0\.0\.0)/.test(x));
+  return ip ?? /(sk-ant-|gh[a-z]_[A-Za-z0-9]{8}|github_pat_|PRIVATE KEY|ssh-(ed25519|rsa) |eyJ[A-Za-z0-9_-]{20})/.exec(text)?.[0] ?? null;
 }
 
 // ---------------------------------------------------------------- the pages
@@ -77,7 +127,7 @@ const link = (port, path = '/qa/device') => `<a href="http://localhost:${port}${
 
 const PAGES = {
   '/': (d) => `<p class="big">${e(count(d))}</p>${table(['No.', 'Kind', 'Severity', 'State', 'Phase', 'What'], [...d.findings].reverse().sort((a, b) => Number(open(b)) - Number(open(a))).map((x) => [`<a href="/one?id=${x.id}">${x.id}</a>`, x.kind, e(x.severity), `<b class="${open(x) ? 'open' : ''}">${e(x.state)}</b>`, e(x.phase), e(x.title)]))}`,
-  '/new': () => form('/finding', '/', `<p>A = the spec or a picture says X, the screen does Y. B = the owner decides. C = the kit itself. An A needs every part below; the kit refuses it without.</p><label>Kind ${choose('kind', ['A', 'B', 'C'])}</label><label>Severity ${choose('severity', ['blocker', 'major', 'minor'])}</label>${field('title', 'Title: the broken piece in one line')}${field('phase', 'Phase and scenario number')}${field('where', 'Device, size, language, person')}${PARTS.map(([k, l]) => field(k, l, true)).join('')}`, 'Write it down'),
+  '/new': () => form('/finding', '/', `<p>A = the spec or a picture says X, the screen does Y. B = the owner decides. C = the kit itself. An A needs every part below; the kit refuses it without.</p><label>Kind ${choose('kind', ['A', 'B', 'C'])}</label><label>Severity ${choose('severity', ['blocker', 'major', 'minor'])}</label><label>Money, permission or customer data? ${choose('money', ['yes', 'no'])}</label>${field('title', 'Title: the broken piece in one line')}${field('phase', 'Phase and scenario number')}${field('where', 'Device, size, language, person')}${PARTS.map(([k, l]) => field(k, l, true)).join('')}`, 'Write it down'),
   '/one': (d, url) => {
     const x = d.findings.find((y) => y.id === url.searchParams.get('id'));
     if (x === undefined) return '<p>no such finding</p>';

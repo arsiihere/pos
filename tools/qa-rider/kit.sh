@@ -12,6 +12,7 @@
 #   kit.sh ledger                               who should have what cash, added up from the hub's log by its own rules
 #   kit.sh check                                a browser goes through every device: is the kit itself right?
 #   kit.sh findings | set <id> <state> [text] | say <text>        the board from the terminal
+#   kit.sh sync <docs/plans/12r-findings.md>    the lead's lines into the board, the board into the file's lower part (the fixer, before a push)
 set -euo pipefail
 cd "$(dirname "$0")"
 HERE=$PWD; REPO=$(cd ../.. && pwd)
@@ -87,7 +88,7 @@ case "$c" in
     build; halt front; halt hub; halt cloud; start_cloud; start_hub; start_front; status ;;     # the cloud first: it may know a new field the hub sends
   hub-stop) halt hub; echo "the hub is off" ;;
   hub-start) start_hub; echo "the hub is on" ;;
-  order|evening|wifi|lose|move|ledger|findings|set|say|count) exec node kit.mjs "$c" "$@" ;;
+  order|evening|wifi|lose|move|ledger|findings|sync|set|say|count) exec node kit.mjs "$c" "$@" ;;
   check) node check.mjs ;;
   *) sed -n '2,/^set -/p' kit.sh | sed '$d' ;;
 esac
