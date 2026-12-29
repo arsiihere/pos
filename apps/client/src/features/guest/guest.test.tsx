@@ -175,6 +175,14 @@ describe('02q §8.1: a scan', () => {
       expect(text).not.toContain('Our order');
       expect(text).not.toContain('Choosing at this table');
       expect([...dom.container.querySelectorAll('button')].filter((b) => b.textContent === '+')).toEqual([]);
+      // QA P3-5: what is coming to the table can still be read
+      expect(dom.container.querySelectorAll('.gq__tabs button')).toHaveLength(1);
+      await lines.at(-1)!.say('view', view({ version: 10, shown, cart: { lines: [] }, rounds: [{ order_id: 'O1', source: 'qr', by: 'Ali', placed_at: 0, lines: [{ name: 'Raita', quantity: 2, wanted_g: null }] }] }));
+      const ordered = [...dom.container.querySelectorAll<HTMLElement>('.gq__tabs button')];
+      expect(ordered.map((b) => b.textContent)).toEqual(['Menu', 'Ordered']);
+      dom.click(ordered[1]);
+      expect(dom.container.querySelector('.gq__round')?.textContent).toContain('Raita');
+      for (const no of ['Choosing at this table', 'Send to kitchen', 'Nothing chosen yet']) expect(dom.container.textContent).not.toContain(no);
       dom.unmount();
       dom = mount();
     }
@@ -405,6 +413,14 @@ describe('02q §3.4, plan task 19: Send', () => {
     expect(disabled('Yes, send it')).toBe(false);
     await tap('Yes, send it');
     expect(sent()[0].quote_hash).toBe('H3');
+  });
+
+  it('[02q C-5, B-6; QA P3-7] fewer left than asked for: the cart says it too, so that the smaller total is explained', async () => {
+    answers['POST /quote'] = () => reply(200, { data: quote({ lines: [{ ...line({ blocked: 'sold_out' }), left: 3 }] }) });
+    await inCart();
+    await flush(8);
+    expect(dom.container.querySelector('[role="dialog"]')).toBeNull();
+    expect(dom.container.querySelector('.gq__row')?.textContent).toContain('Only 3 left');
   });
 
   it('fewer left than asked for: named, and "Leave that out" in the place of Yes', async () => {

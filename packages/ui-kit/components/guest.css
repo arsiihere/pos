@@ -45,5 +45,6 @@
 .gq .gq__going .gq__go { background: var(--gq-ink); border-color: var(--gq-ink); }
 .gq__round { padding: 8px 0; border-top: 1px solid var(--gq-line); }
 .gq__tabs { position: sticky; bottom: 0; display: grid; grid-template-columns: 1fr 1fr; background: var(--gq-ink); padding-bottom: env(safe-area-inset-bottom); }
+.gq .gq__tabs button:only-child { grid-column: 1 / -1; }
 .gq .gq__tabs button { min-height: 58px; border: 0; border-radius: 0; background: var(--gq-ink); color: #fff; }
 .gq .gq__tabs button[aria-pressed='true'] { background: var(--gq-red); }

@@ -35,7 +35,7 @@ function Totals({ t, quote, menu, big }: { t: T; quote: Quote; menu: Menu; big?:
 }
 
 /** Below the cart: totals, "All together / Drinks first", Send, and the popup. */
-export function SendPart({ t, token, view, menu, live, day_open, stock }: { t: T; token: string; view: View; menu: Menu; live: boolean; day_open: boolean; /** changes when something was switched off or on */ stock: string }) {
+export function SendPart({ t, token, view, menu, live, day_open, stock, onQuote }: { /** the cart above says what the quote found (C-5) */ onQuote: (quote: Quote | null) => void; t: T; token: string; view: View; menu: Menu; live: boolean; day_open: boolean; /** changes when something was switched off or on */ stock: string }) {
   const lines = view.cart.lines;
   const cart = JSON.stringify([lines.map((l) => [l.line_id, l.quantity, l.wanted_g, l.chips, l.note]), stock, view.shown]);
   const can = live && day_open && view.shown === 'open' && lines.length > 0;
@@ -83,6 +83,7 @@ export function SendPart({ t, token, view, menu, live, day_open, stock }: { t: T
   }, [empty]);
 
   const quote = quoted?.quote;
+  useEffect(() => onQuote(quote ?? null), [onQuote, quote]);
   const fresh = can && quoted?.cart === cart;
   const refused = quote?.lines.some((l) => l.blocked !== null) ?? false;
 

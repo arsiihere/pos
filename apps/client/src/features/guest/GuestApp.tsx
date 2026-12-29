@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { GuestError, guestApi, wordOf, type Availability, type CartOp, type Ended, type JoinInput, type Menu, type View, type ViewLine, type Why } from './api';
+import { GuestError, guestApi, wordOf, type Availability, type CartOp, type Ended, type JoinInput, type Menu, type Quote, type View, type ViewLine, type Why } from './api';
 import { Going, money, Outcome, Rounds, SendPart } from './Order';
 import { store } from './store';
 import { openStream } from './stream';
@@ -204,6 +204,7 @@ function Table({ t, token, view, setView, over }: TableProps) {
   const [menu, setMenu] = useState<Menu | null>(null);
   const [problem, setProblem] = useState<Key | null>(null);
   const [waiting, setWaiting] = useState(0);
+  const [quote, setQuote] = useState<Quote | null>(null);
 
   useEffect(
     () =>
@@ -287,6 +288,8 @@ function Table({ t, token, view, setView, over }: TableProps) {
   const canChoose = live && ['open', 'being_cleaned', 'ask_staff', 'removed'].includes(view.shown);
   // §3.2: paid, paused or switched off: no cart at all, the menu is only to look at
   const noCart = view.shown === 'paid' || view.shown === 'paused';
+  // R12-2: what was ordered stays readable
+  const ordered = view.rounds.length > 0;
   const shownKey = `shown_${view.shown}`;
   const count = view.cart.lines.reduce((sum, l) => sum + (l.quantity ?? 1), 0);
   const why = new Map(availability?.unavailable.map((u) => [u.item_id, u.why]));
@@ -302,21 +305,23 @@ function Table({ t, token, view, setView, over }: TableProps) {
       )}
       {problem !== null && <p className="gq__note" role="alert">{t(problem)}</p>}
       <main className="gq__main" aria-busy={waiting > 0}>
-        {noCart || tab === 'menu' ? (
+        {noCart && ordered && tab === 'cart' ? (
+          <Rounds t={t} view={view} />
+        ) : noCart || tab === 'menu' ? (
           menu === null ? <p role="status">{t('loading')}</p> : <MenuList t={t} menu={menu} why={why} can={canChoose} look={noCart} tap={tap} />
         ) : (
           <>
-            <Cart t={t} view={view} menu={menu} can={canChoose} busy={waiting > 0} tap={tap} />
-            {menu !== null && <SendPart t={t} token={token} view={view} menu={menu} live={live && waiting === 0} day_open={availability?.day_open !== false} stock={JSON.stringify(availability?.unavailable ?? [])} />}
+            <Cart t={t} view={view} menu={menu} quote={quote} can={canChoose} busy={waiting > 0} tap={tap} />
+            {menu !== null && <SendPart onQuote={setQuote} t={t} token={token} view={view} menu={menu} live={live && waiting === 0} day_open={availability?.day_open !== false} stock={JSON.stringify(availability?.unavailable ?? [])} />}
             <Rounds t={t} view={view} />
           </>
         )}
       </main>
       <nav className="gq__tabs">
-        <button type="button" aria-pressed={noCart || tab === 'menu'} onClick={() => setTab('menu')}>{t('menu')}</button>
-        {!noCart && (
+        <button type="button" aria-pressed={(noCart && !ordered) || tab === 'menu'} onClick={() => setTab('menu')}>{t('menu')}</button>
+        {(!noCart || ordered) && (
           <button type="button" aria-pressed={tab === 'cart'} onClick={() => setTab('cart')}>
-            {t('cart')} ({count})
+            {noCart ? t('ordered') : `${t('cart')} (${count})`}
           </button>
         )}
       </nav>
@@ -389,7 +394,8 @@ function MenuList({ t, menu, why, can, look, tap }: { t: T; menu: Menu; why: Rea
 
 const WEIGHTS = [500, 1000, 2000];
 
-function Cart({ t, view, menu, can, busy, tap }: { t: T; view: View; menu: Menu | null; can: boolean; busy: boolean; tap: (op: CartOp) => Promise<void> }) {
+function Cart({ t, view, menu, quote, can, busy, tap }: { t: T; view: View; menu: Menu | null; quote: Quote | null; can: boolean; busy: boolean; tap: (op: CartOp) => Promise<void> }) {
+  const short = new Map(quote?.lines.flatMap((l) => (l.blocked !== null && l.left !== null && l.left > 0 ? [[l.line_id, l.left] as const] : [])));
   const line = (l: ViewLine) => (
     <li key={l.line_id} className={l.blocked === null ? 'gq__row' : 'gq__row gq__row--off'}>
       <div>
@@ -400,7 +406,7 @@ function Cart({ t, view, menu, can, busy, tap }: { t: T; view: View; menu: Menu 
           {l.last_change !== null && l.last_change.by !== l.added_by && ` · ${t('changed_by', { name: l.last_change.by })}`}
         </p>
         {l.price_minor !== null && menu !== null && <p>{money(l.price_minor, menu.prices.exponent)}</p>}
-        {l.blocked !== null && <p>{t(whyKey(l.blocked))}</p>}
+        {l.blocked !== null ? <p>{t(whyKey(l.blocked))}</p> : short.has(l.line_id) && <p role="status"><b>{t('only_left', { n: short.get(l.line_id)! })}</b></p>}
       </div>
       <div className="gq__count">
         <button
