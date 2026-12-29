@@ -26,7 +26,7 @@ Built on `qr/02q-phase-2` (owner, 29 Dec 2026: go on while Phase 1 is in QA), me
 | 17. The page: scan, name, "Are you together?", plain menu, live cart, reconnect, English and Urdu | done; seen in a real browser with two phones (Chromium only, not yet a real phone). Dishes that need a choice, and deals, say "Ask the order taker" until task 18. For task 18: the Urdu fonts are 317 KB, over the 200 KB budget of the first load |
 | 12b. V-4's question on the tablet ("Same guests?") | done; "just pressed Send" comes with Send (Phase 3). An order kept as unsent and opened again later forgets the answer: the phones scan once more |
 
-The prompts of the fixer and of QA for Phase 2 stand on this branch and begin to count when it is merged into `qr/02q-table-ordering`. Still to do by the lead: a script for the owner's ten minutes with a real Android and iPhone (plan task 4).
+The prompts of the fixer and of QA for Phase 2 stand on this branch and begin to count when it is merged into `qr/02q-table-ordering`. The owner's ten minutes with a real Android and iPhone (task 4): `tools/phone-test/run.sh`, one command on his Linux laptop; it opens a page with two cards and eight steps.
 
 Migration number 0053 is free today; whoever merges second takes the next one.
 
