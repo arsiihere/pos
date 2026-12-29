@@ -16,6 +16,7 @@ const MEAL_PEOPLE_READ = 1; // [08c A-2] (01a v2.16): the builder reads meal_peo
 const DELIVERY_READ = 1; // ⚠️ 12 v1.3 A-1 (01a v2.21): the builder's delivery read
 const SUPPLIERS_READ = 1; // ⚠️ 14 v0.3 C-1
 const ORDERING_READ = 1; // 15 v0.3 C-1
+const FORMS_READ = 1; // 17 v0.4 §3: + 1 forms
 
 // 01a v2.2 A-1, v2.3 A-1 (02p §11 #4): snapshot schema 4 from the cloud.
 describe('GET /v1/sync/config: snapshot V4', () => {
@@ -78,7 +79,7 @@ describe('GET /v1/sync/config: snapshot V4', () => {
     });
     await patchTable(menu.tableIds[0], { zone_id: zoneId });
     const { config, snapshot } = await pollConfig();
-    expect(counter.count).toBe(V21_CONFIG_ONLY_200 + 2 + INVENTORY_READS + MEAL_PEOPLE_READ + DELIVERY_READ + SUPPLIERS_READ + ORDERING_READ); // + zones; + billing (05 row A-1 (5)); ⚠️ 08b A-4; [08c A-2]
+    expect(counter.count).toBe(V21_CONFIG_ONLY_200 + 2 + INVENTORY_READS + MEAL_PEOPLE_READ + DELIVERY_READ + SUPPLIERS_READ + ORDERING_READ + FORMS_READ); // + zones; + billing (05 row A-1 (5)); ⚠️ 08b A-4; [08c A-2]
     expect(SNAPSHOT_SCHEMA_VERSION).toBe(4);
     expect(config.snapshot.snapshot_schema_version).toBe(4);
     expect(config.snapshot_hash).toBe(sha256hex(canonicalJson(config.snapshot)));
@@ -93,7 +94,7 @@ describe('GET /v1/sync/config: snapshot V4', () => {
     await cloud.pool.query(`DELETE FROM zone_stock_items`);
     await cloud.pool.query(`DELETE FROM zones`);
     const empty = await pollConfig();
-    expect(counter.count).toBe(V21_CONFIG_ONLY_200 + 2 + INVENTORY_READS + MEAL_PEOPLE_READ + DELIVERY_READ + SUPPLIERS_READ + ORDERING_READ); // + zones; + billing (05 row A-1 (5)); ⚠️ 08b A-4; [08c A-2]
+    expect(counter.count).toBe(V21_CONFIG_ONLY_200 + 2 + INVENTORY_READS + MEAL_PEOPLE_READ + DELIVERY_READ + SUPPLIERS_READ + ORDERING_READ + FORMS_READ); // + zones; + billing (05 row A-1 (5)); ⚠️ 08b A-4; [08c A-2]
     expect(ground(empty.snapshot).zones).toEqual([]);
     // with the directory (directory_version 0 is always behind): + the zones read and the assignments read
     const both = await cloud.app.inject({
@@ -103,7 +104,7 @@ describe('GET /v1/sync/config: snapshot V4', () => {
     });
     expect(both.statusCode, both.body).toBe(200);
     expect(both.json().data.directory).not.toBeNull();
-    expect(counter.count).toBe(V21_WITH_DIRECTORY_200 + 3 + INVENTORY_READS + MEAL_PEOPLE_READ + DELIVERY_READ + SUPPLIERS_READ + ORDERING_READ); // + billing (05 row A-1 (5)); ⚠️ 08b A-4; [08c A-2]
+    expect(counter.count).toBe(V21_WITH_DIRECTORY_200 + 3 + INVENTORY_READS + MEAL_PEOPLE_READ + DELIVERY_READ + SUPPLIERS_READ + ORDERING_READ + FORMS_READ); // + billing (05 row A-1 (5)); ⚠️ 08b A-4; [08c A-2]
   });
 
   it('[01a #192] Snapshot V4 carries `zones[].routes[]`, `zones[].stock_items[]`, `items[].is_ready_item`', async () => {
