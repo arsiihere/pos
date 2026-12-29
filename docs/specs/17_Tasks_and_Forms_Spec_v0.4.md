@@ -194,7 +194,7 @@ Both commands: device session, `checked-in-handler` (rows in `HANDLER_CHECKED_CO
 ### Reads, same right
 
 - `GET /queries/forms`: the newest day: `{ business_day_id, business_date, session_no, state, left_out, forms: [{ form, can_fill, missing, look, answers: [{ field_id, value, note, name, at, changed: { name, at } | null }] } | { form, can_fill, sent, last: { name, at } | null }] }`. Shared forms from the copy; any-time forms from the settings now, plus deleted ones with a submission (`can_fill: false`). No day yet = `data: null`. `left_out` counts what could not be read, in the copy and in the settings.
-- `GET /queries/forms/:form_id/submissions`: the newest day's, newest first: `{ submission_id, form, versions, name, at, changed: { name, at } | null, answers | null }`.
+- `GET /queries/form-submissions?form_id=…` (as built; the hub's reads take no part of the address): the newest day's, newest first: `{ submission_id, form, versions, name, at, changed: { name, at } | null, answers | null }`.
 
 At most 3 statements each, with 1 form and with 20, with 1 submission and with 200.
 
@@ -326,6 +326,14 @@ One column at 390 and 800, two at 1280. Rows at least 56 px, touch fields 48 px.
 
 With both missing and to look at, the row shows both, and "Closing forms:" stands once: t-59, then the short t-61 on the next line. After the close with nothing left the card stays, so that an answer can be put right.
 
+### 8.4 As built, tablet and phone
+
+- The page's right side says "Day 29 Dec · open" or "· closed"; a filled opening or closing form that is empty and can no longer be changed says "Not filled"; a branch with no form for the day says "No forms for this day." on the list page.
+- A date and a time are the device's own pickers: before a day is chosen they show the device's own pattern. Save stands beside them (picture 84).
+- A closing form that is open on a screen when the next day starts shows only "A new day has started, or the day is closed. This can no longer be changed."; the new day's form is opened from the list, so nobody fills the wrong day.
+- A press without an answer: the page reads again every 3 seconds until the hub answers, then shows what the hub has; what was typed stays when it differs.
+- The card and the row also say "Some forms cannot be shown." (C-10).
+
 ## 9. Compatibility and release order
 
 1. **Cloud first.** An older cloud refuses an owner day with an unknown key, money and all (A-7). Until the hub is updated the owner page can be used and the days read t-32.
@@ -335,7 +343,7 @@ With both missing and to look at, the row shows both, and "Closing forms:" stand
 5. A newer cloud with a field type an older hub does not know: that form alone is left out on that hub, logged and said (C-10).
 6. Nothing to fill in advance, no setting to change, no order-path statement added.
 
-**Rows to write in other specs:** 00 (handler-checked: `AnswerFormField`, `SubmitForm`; the hub's new uses of `CONFIG_STALE` and their `details`), 01a (table, snapshot key, builder 33, Start day's second event, `config_audit`, `branch-config` without `forms`), 05 (row and cards), 07 (`forms` in the owner day, the page, the five sales reads without the key; §7.5, third named exception: notes and short texts of forms leave through `withoutPhone`, read in one file of its own, `owner-view/forms.ts`, named in T24a), 08 (the card), README index. Foundation §4.1: `audit` also holds the three events (stream id = `business_day_id`), not replayed; one line, approved by the owner 2026-12-30: v1.25.
+**Rows in other specs, written 2026-12-30 (00 v1.28, 01a v2.26, 05 v1.0.106, 07 v0.9.16, 08 v1.4.12):** 00 (handler-checked: `AnswerFormField`, `SubmitForm`; the hub's new uses of `CONFIG_STALE` and their `details`), 01a (table, snapshot key, builder 33, Start day's second event, `config_audit`, `branch-config` without `forms`), 05 (row and cards), 07 (`forms` in the owner day, the page, the five sales reads without the key; §7.5, third named exception: notes and short texts of forms leave through `withoutPhone`, read in one file of its own, `owner-view/forms.ts`, named in T24a), 08 (the card), README index. Foundation §4.1: `audit` also holds the three events (stream id = `business_day_id`), not replayed; one line, approved by the owner 2026-12-30: v1.25.
 
 ## 10. Tests
 
