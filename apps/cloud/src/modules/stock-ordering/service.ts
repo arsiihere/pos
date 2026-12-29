@@ -26,7 +26,9 @@ export interface StockOrderingDeps {
   testHooks?: CloudTestHooks;
 }
 
-const isEmpty = (o: OrderingRecord): boolean => o.min_qty === null && o.safety_bp === null && o.suppliers.length === 0;
+/** what an order goes by; 15 v0.4 §5: `keep_days` is beside it */
+const ordersNothing = (o: OrderingRecord): boolean => o.min_qty === null && o.safety_bp === null && o.suppliers.length === 0;
+const isEmpty = (o: OrderingRecord): boolean => ordersNothing(o) && o.keep_days === null;
 
 /**
  * R16: each supplier's own last priced delivery of the item, by the name's key: the hub sends the newest line and the one
@@ -64,10 +66,11 @@ export async function readOrdering(deps: StockOrderingDeps, tenant: TenantContex
     branch_id: branchId,
     stock_unit: item.stock_unit,
     typed_unit: stored?.stock_unit ?? null,
-    unit_changed: stored !== null && stored.stock_unit !== item.stock_unit,
+    unit_changed: stored !== null && !ordersNothing(stored) && stored.stock_unit !== item.stock_unit,
     min_qty: stored?.min_qty ?? null,
     max_qty: stored?.max_qty ?? null,
     safety_bp: stored?.safety_bp ?? null,
+    keep_days: stored?.keep_days ?? null,
     suppliers: listed.map((s) => {
       const { name, active } = byId.get(s.supplier_id)!; // 0041's foreign key: a supplier is never deleted
       return { supplier_id: s.supplier_id, name, active, pack_qty: s.pack_qty, lead_days: s.lead_days, last_rate: rateOf(name) };
@@ -98,6 +101,7 @@ export async function putOrdering(deps: StockOrderingDeps, req: { tenant: Tenant
       min_qty: body.min_qty,
       max_qty: body.max_qty,
       safety_bp: body.safety_bp,
+      keep_days: body.keep_days,
       suppliers: body.suppliers.map((s) => ({ supplier_id: s.supplier_id, pack_qty: s.pack_qty, lead_days: s.lead_days })),
     };
     const after = isEmpty(next) ? null : next;

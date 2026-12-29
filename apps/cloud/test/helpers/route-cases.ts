@@ -157,7 +157,7 @@ export const ROUTE_CASES: Record<string, (ids: BIds) => { url: string; payload?:
   'GET /v1/admin/stock-items/:stock_item_id/branches/:branch_id/ordering': (ids) => ({ url: `/v1/admin/stock-items/${ids.stockItemId}/branches/${ids.branchId}/ordering` }),
   'PUT /v1/admin/stock-items/:stock_item_id/branches/:branch_id/ordering': (ids) => ({
     url: `/v1/admin/stock-items/${ids.stockItemId}/branches/${ids.branchId}/ordering`,
-    payload: { expected_version: 'stale', stock_unit: 'g', min_qty: null, max_qty: null, safety_bp: null, suppliers: [] },
+    payload: { expected_version: 'stale', stock_unit: 'g', min_qty: null, max_qty: null, safety_bp: null, keep_days: null, suppliers: [] },
   }),
   'GET /v1/admin/stock-items/:stock_item_id/inventory': (ids) => ({ url: `/v1/admin/stock-items/${ids.stockItemId}/inventory` }),
   'POST /v1/admin/stock-items/:stock_item_id/units': (ids) => ({
