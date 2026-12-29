@@ -12,6 +12,7 @@ import { registerJwt } from './plugins/jwt.js';
 import { registerOwnerCredentials } from './plugins/owner-credentials.js';
 import { registerBillingSettingsRoutes } from './modules/billing-settings/routes.js';
 import { registerConfigSyncRoutes } from './modules/config-sync/routes.js';
+import { registerFormRoutes } from './modules/forms/routes.js';
 import { registerHealthRoutes } from './modules/health/routes.js';
 import { registerHubRegistrationRoutes } from './modules/hub-registration/routes.js';
 import { registerInventoryRoutes } from './modules/inventory/routes.js';
@@ -119,6 +120,7 @@ export function buildCloudServer(deps: CloudDeps): FastifyInstance {
   registerInventoryRoutes(app, deps); // 08a §6.4–§6.7
   registerDeliveryPriceRoutes(app, deps); // 08 v1.4.9 §3.7
   registerStockShortageRoutes(app, deps); // 16 v0.2 K-9
+  registerFormRoutes(app, deps); // 17 v0.4 §6
   registerStockMoneyRoutes(app, deps); // 15 v0.4 O-47
   registerRecipeRoutes(app, deps); // 08b §6
   registerMealPeopleRoutes(app, deps); // 08c §6.8 (C11a)
