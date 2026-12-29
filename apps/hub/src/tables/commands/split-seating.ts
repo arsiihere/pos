@@ -110,9 +110,10 @@ function handle(ctx: CommandCtx, p: Payload): { events: EventDraft[]; result: { 
   }
 
   // R23 (T6): a new seating on a table assigned to someone other than the caller needs the force grant.
-  // A detach lands no party, so it needs none.
+  // A detach lands no party, so it needs none. ⚠️ 02a X-5b (QA P1-34): nor does a table the party of S already sits at
+  // (the target is of S itself here), for the holder of S: who joined two tables may take them apart.
   let usedForceScope = holder ? null : forceScope;
-  if (!detach && into === null) {
+  if (!detach && into === null && !(holder && target !== undefined)) {
     const assignee = ctx.directory.assignedOrderTaker(p.to_table_id);
     if (assignee !== null && assignee !== actor) {
       if (forceScope === null) {

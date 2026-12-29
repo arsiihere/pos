@@ -358,6 +358,19 @@ describe('02q H-3 move, join and split take nobody\'s table', () => {
     expect(holderOf(into)).toBe(BILAL);
   });
 
+  it('[02a X-5b, QA P1-34] SplitSeating: who joined two tables takes them apart again, whoever the table is assigned to; a table outside the party is still refused', async () => {
+    const bilal = signIn(BILAL); // T1 is assigned to Sara, T3 to Owen; neither is signed in
+    const [mine, saras] = [guestOpens('T2'), guestOpens('T1')];
+    ordered(mine, 'O1');
+    ordered(saras, 'O2');
+    expect((await post(bilal, 'MergeTables', { into_table_id: 'T2', into_seating_id: mine, table_id: 'T1', table_seating_id: saras })).status).toBe(200);
+    const outside = await post(bilal, 'SplitSeating', { from_table_id: 'T2', seating_id: mine, to_table_id: 'T3', order_ids: ['O2'] });
+    expect(outside.error).toMatchObject({ code: 'PERMISSION_DENIED', details: { reason: 'other_owner', table_id: 'T3' } });
+    const r = await post(bilal, 'SplitSeating', { from_table_id: 'T2', seating_id: mine, to_table_id: 'T1', order_ids: ['O2'] });
+    expect(r.error ?? null).toBeNull();
+    expect(holderOf(r.data!.result.new_seating_id as string)).toBe(BILAL);
+  });
+
   it('SplitSeating: both seatings are the caller\'s', async () => {
     const seating_id = guestOpens('T2');
     ordered(seating_id, 'O1');
