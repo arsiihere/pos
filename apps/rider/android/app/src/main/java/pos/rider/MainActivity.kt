@@ -1,5 +1,6 @@
 package pos.rider
 
+import android.os.Bundle
 import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebView
 import com.getcapacitor.BridgeActivity
@@ -7,6 +8,11 @@ import com.getcapacitor.WebViewListener
 
 /** 12r RA-1: the bundled screens. They only show state and send taps; the service owns the rest (RA-2). */
 class MainActivity : BridgeActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        registerPlugin(RiderNativePlugin::class.java) // before the bridge is made
+        super.onCreate(savedInstanceState)
+    }
+
     override fun load() {
         super.load()
         bridge?.addWebViewListener(object : WebViewListener() {

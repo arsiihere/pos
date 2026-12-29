@@ -34,6 +34,7 @@ A tap is turned into hub time **when it is sent**, so a tap made before the firs
 ## `AnswerRule`
 
 ```
+an answer below 500 that is not the hub's `{ data }` or `{ error: { code } }` (another Wi-Fi's login page) = no answer
 of(status, code) →
   2xx                                                       DONE
   no answer, 5xx, 426, 429, GUEST_NETWORK_FORBIDDEN,
@@ -58,7 +59,7 @@ for r in mine:
 return IDLE
 ```
 
-`fails` counts only `5xx` answers, never "no network". One tap at a time; the same `command_id` on every try. **After 7 days** the hub has forgotten `command_id` (`processed_commands`), and the state rules answer instead: #3 / #4 "same", #16 by its row (GAP P-17, no change needed).
+`send_after` and `retry_at` are on the running clock, which starts again at a reboot: a wait set in an earlier boot is over (the row keeps its boot). `fails` counts only `5xx` answers, never "no network". One tap at a time; the same `command_id` on every try. **After 7 days** the hub has forgotten `command_id` (`processed_commands`), and the state rules answer instead: #3 / #4 "same", #16 by its row (GAP P-17, no change needed).
 
 ## Taps
 
@@ -74,7 +75,8 @@ deliver({ order_id, mode_id? | already_paid?, reference?, photo_id? }):
      stop.state = 'delivered_here'
   only after COMMIT → answer "Saved"
 cameBack: the same with one row
-undo(tap_id): in one transaction, if every row of the group is unsent and send_after > now → delete rows, photo, file; stop.state = 'out'; else refuse
+undo(tap_id):                                       // tap_id = the command_id of its #3 / #4, so §8.2's undo(command_id)
+  in one transaction, if every row of the group is unsent and send_after > now → delete rows, photo, file; stop.state = 'out'; else refuse
 ```
 
 ## Envelope
@@ -97,6 +99,7 @@ for trip in answer: for stop in trip:
     state ≠ 'out' in the answer → wipe name, phone, address, landmark, note, items
 trips missing from the answer: keep while they have queued taps, else delete
 new trip_id not stored before → NOTIFY("Trip saved: n stops")   // after the commit, so a sound means "it is on the phone"
+after every merge: wipeOld again, or each poll brings the details of an old trip back
 wipeOld: every stop with dispatched_at older than 12 h loses its contact, on every loop, hub or no hub
 ```
 
@@ -120,6 +123,8 @@ every tick (10 s on staff Wi-Fi; 15 s otherwise), and at once on: tap saved, Und
 choosePath: a validated or unvalidated TRANSPORT_WIFI network where /health answers with our branch → WIFI; else relay set and any internet → RELAY; else NONE
 revoke(): notices = "D11 JazzCash Rs 1,580 was not sent" for unsent taps; delete token, session, trips, queue, photos, points; screen → pairing
 ```
+
+The locks (RA-3) are held while signed in on the hub's Wi-Fi, or while a stop is out or a tap is unsent. A trip that is only waiting for the counter ("Check later") holds none.
 
 Start and stop, from the watchdog, boot, update and sign-in: `startForeground(type specialUse)`. `location` is added only by `GpsControl` (part 4).
 

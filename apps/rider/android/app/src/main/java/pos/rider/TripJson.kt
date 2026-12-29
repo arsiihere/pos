@@ -10,9 +10,11 @@ object TripJson {
 
     fun decode(json: String): Trip = JSONObject(json).let { trip(it, it.getString("staff_id")) }
 
-    fun encode(t: Trip): String = JSONObject()
+    fun encode(t: Trip): String = json(t).toString()
+
+    fun json(t: Trip): JSONObject = JSONObject()
         .put("trip_id", t.tripId).put("staff_id", t.staffId).put("dispatched_at", t.dispatchedAt).put("float_minor", t.floatMinor)
-        .put("stops", JSONArray(t.stops.map(::stopJson))).toString()
+        .put("stops", JSONArray(t.stops.map(::stopJson)))
 
     private fun trip(o: JSONObject, staffId: String) =
         Trip(o.getString("trip_id"), staffId, o.getLong("dispatched_at"), o.long("float_minor") ?: 0, o.getJSONArray("stops").objects().map(::stop))

@@ -64,7 +64,7 @@ describe('[12 row A-1] delivery config', () => {
     const pk = await call(f, 'GET', branchUrl(f, 'delivery-settings'));
     expect(pk.statusCode, pk.body).toBe(200);
     // ⚠️ Changed by 12 v1.5 DR-14 (test 74): + the two settings' defaults, 25 min and 10
-    expect(pk.json().data.settings).toEqual({ branch_id: f.branches[0], saved: false, enabled: false, default_charge_minor: 0, float_max_minor: 200_000, slow_kitchen_ms: 1_500_000, rush_open_orders: 10 });
+    expect(pk.json().data.settings).toEqual({ branch_id: f.branches[0], saved: false, enabled: false, default_charge_minor: 0, float_max_minor: 200_000, slow_kitchen_ms: 1_500_000, rush_open_orders: 10, door_card_enabled: false }); // ⚠️ 12r DP-1: + card at the door, off
     await cloud.pool.query(`UPDATE tenants SET currency_code = 'KWD' WHERE tenant_id = $1`, [f.tenantId]);
     expect((await call(f, 'GET', branchUrl(f, 'delivery-settings'))).json().data.settings.float_max_minor).toBe(2_000_000);
     expect((await snapshotOf(f)).delivery).toBeUndefined();
@@ -87,7 +87,7 @@ describe('[12 row A-1] delivery config', () => {
     expect(renamed.item_id).toBe(wire.item_id);
     const saved = await call(f, 'PUT', branchUrl(f, 'delivery-settings'), SETTINGS);
     expect(saved.statusCode, saved.body).toBe(200);
-    expect(saved.json().data.settings).toEqual({ ...SETTINGS, slow_kitchen_ms: 1_500_000, rush_open_orders: 10, branch_id: f.branches[0], saved: true }); // ⚠️ 12 v1.5 DR-14: the defaults filled
+    expect(saved.json().data.settings).toEqual({ ...SETTINGS, slow_kitchen_ms: 1_500_000, rush_open_orders: 10, door_card_enabled: false, branch_id: f.branches[0], saved: true }); // ⚠️ 12 v1.5 DR-14, 12r DP-1: the defaults filled
     const v = await versions(f);
     expect((await call(f, 'PUT', branchUrl(f, 'delivery-settings'), SETTINGS)).statusCode).toBe(200); // the same → no write
     expect(await versions(f)).toEqual(v);
@@ -180,5 +180,34 @@ describe('[12 row A-1] delivery config', () => {
     expect((await call(f, 'PUT', branchUrl(f, 'delivery-settings'), { ...SETTINGS, rush_open_orders: 0 })).statusCode).toBe(400);
     expect((await call(f, 'PUT', branchUrl(f, 'delivery-settings'), { ...SETTINGS, slow_kitchen_ms: 7_200_001 })).statusCode).toBe(400);
     expect((await snapshotOf(f)).delivery).toMatchObject({ slow_kitchen_ms: 1_800_000, rush_open_orders: 12 });
+  });
+
+  // ⚠️ 12r v0.10 DP-1 (R9; 01a v2.25 S-1)
+  it('[12r R9] card at the door: off unless switched on; an older body keeps it; the snapshot has the key only while it is on', async () => {
+    const f = await restaurantFixture(cloud);
+    const tc = await taxClass(f);
+    await call(f, 'PUT', '/v1/admin/delivery/charge-item', { name: 'Delivery charge', tax_class_id: tc });
+    const put = async (more: object) => {
+      const r = await call(f, 'PUT', branchUrl(f, 'delivery-settings'), { ...SETTINGS, ...more });
+      expect(r.statusCode, r.body).toBe(200);
+      return (r.json().data.settings as { door_card_enabled: boolean }).door_card_enabled;
+    };
+    const inSnapshot = async () => {
+      const snap = await snapshotOf(f);
+      expect(BranchConfigSnapshotSchemaV4.safeParse(snap).success).toBe(true);
+      return 'door_card_enabled' in snap.delivery! ? snap.delivery!['door_card_enabled'] : 'absent';
+    };
+    expect(await inSnapshot()).toBe('absent'); // no settings row
+    expect(await put({})).toBe(false);
+    expect(await inSnapshot()).toBe('absent');
+    const before = await versions(f);
+    expect(await put({ door_card_enabled: true })).toBe(true);
+    expect(await inSnapshot()).toBe(true);
+    expect((await versions(f)).find(([b]) => b === f.branches[0])![1]).toBe(Number(before.find(([b]) => b === f.branches[0])![1]) + 1);
+    expect(await put({})).toBe(true);
+    expect((await call(f, 'GET', branchUrl(f, 'delivery-settings'))).json().data.settings.door_card_enabled).toBe(true);
+    expect(await put({ door_card_enabled: false })).toBe(false);
+    expect(await inSnapshot()).toBe('absent');
+    expect((await call(f, 'PUT', branchUrl(f, 'delivery-settings'), { ...SETTINGS, door_card_enabled: 'yes' })).statusCode).toBe(400);
   });
 });

@@ -16,6 +16,8 @@ export const DeliverySettingsBody = z
     // threshold in open keys (default 10). Absent in a body = keep the stored value (or the default); always sent out.
     slow_kitchen_ms: z.number().int().min(0).max(7_200_000).optional(),
     rush_open_orders: z.number().int().min(1).max(300).optional(),
+    // ⚠️ 12r v0.10 DP-1 (01a v2.25 S-1): card at the door. Absent in a body = keep; in the snapshot only while it is on.
+    door_card_enabled: z.boolean().optional(),
   })
   .strict();
 export type DeliverySettingsBody = z.infer<typeof DeliverySettingsBody>;

@@ -1,7 +1,7 @@
 // ⚠️ 12 v1.4 R-6 (03c P-1), ⚠️ 12 v1.5 DR-6, DR-9, DR-3: the rider slips, shared by DispatchTrip (#2) and
 // ReprintRiderSlip (#13). One slip per key on the calling device's bill printer, inside the transaction. COLLECT from
-// `keyCashDue`'s dues: cash and each active wallet-class mode S-12 would accept (payment_class ≠ cash, kind ≠ card, a
-// rate, an authority code when the bill is fiscalized); a paid key → PAID. DR-9: the customer's name, "by {promised}",
+// `keyCashDue`'s dues: cash and each active wallet-class mode S-12 would accept (payment_class ≠ cash, kind ≠ card unless
+// the branch's `door_card_enabled` is on (12r DP-2), a rate, an authority code when the bill is fiscalized); a paid key → PAID. DR-9: the customer's name, "by {promised}",
 // the charge line among the items, "Rider {first name} - bag {n} of {m}" (dispatch order), the tender's change
 // (DR-3, omitted when ≤ 0 or paid) and the order note. DR-6: a reprint prints REPRINT; before dispatch NOT SENT YET and
 // no rider line. Statements: the device's bill printer 1 + its width 0–1, then — with a printer — texts 1,
@@ -63,7 +63,7 @@ export function printRiderSlips(
   const texts = db.prepare(TEXTS).all(JSON.stringify(keys.map((k) => k.order_id))) as Array<{ subject_id: string; field: string; text: string }>; // 1
   const textOf = (id: string, field: string) => texts.find((t) => t.subject_id === id && t.field === field)?.text ?? null;
   const dues = keyCashDue(db, keys.filter((k) => !k.paid).map((k) => k.bill_key)); // 0–2
-  const accepted = doorModes(billing, ctx.clock.branchNow());
+  const accepted = doorModes(billing, ctx.clock.branchNow(), { card: config.delivery?.door_card_enabled }); // ⚠️ 12r v0.10 DP-2
   const { utc_offset_ms } = hubTime(ctx.clock);
   const today = (ctx.state as EngineState).business_day?.business_date ?? null;
   for (const k of keys) {
