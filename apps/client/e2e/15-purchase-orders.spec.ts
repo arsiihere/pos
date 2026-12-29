@@ -182,3 +182,30 @@ test('[T-20; O-10 – O-14] the orders at every size; one is changed, moved to a
   await page.getByRole('tab', { name: tr('en', 'po.tab.done') }).click();
   await says('[data-order-page="2"]', tr('en', 'po.r.elsewhere'));
 });
+
+test('[QA P8A-07, P8A-10] a long list: the order tapped low in it stands in view; back from an item one is where one was', async () => {
+  const today = kit.business_date;
+  kit.hub.deps.writer.run((tx) =>
+    tx.append(
+      Array.from({ length: 14 }, (_, i) => ({
+        stream_type: 'purchase' as const, stream_id: `LONG${i}`, event_type: 'PurchaseOrderSent', schema_version: 1, occurred_at: Date.now(), actor_id: 'S_MGR', device_id: 'D1',
+        payload: { order_id: `LONG${i}`, order_no: 50 + i, version: 1, supplier_id: 'KT', due_date: today, lines: [{ order_line_id: `LONG${i}-1`, stock_item_id: SX.rice, name: 'Rice', stock_unit: 'g', proposed_qty: null, qty: 1_000 }], by: 'copy', waits: false },
+      })) as never,
+    ),
+  );
+  await list();
+  await page.locator('[data-order="63"]').scrollIntoViewIfNeeded();
+  await page.locator('[data-order="63"]').click();
+  await expect(page.locator('[data-order-page="63"] h2')).toBeInViewport({ ratio: 1 });
+  await expect(page.locator('[data-order-page="63"]').getByRole('button', { name: tr('en', 'po.it_will_not'), exact: true })).toBeInViewport({ ratio: 1 });
+  await page.setViewportSize({ width: 1024, height: 600 });
+  await goods();
+  await button('po.look').click();
+  const last = page.locator('.og-it').last();
+  const id = (await last.locator('xpath=..').getAttribute('data-item'))!;
+  await last.click();
+  await expect(page.locator('.og-from')).toBeVisible();
+  await button('po.done').click();
+  await expect(page.locator(`[data-item="${id}"]`)).toBeInViewport({ ratio: 1 });
+  await on.sizeTo(page, SIZES.tablet);
+});

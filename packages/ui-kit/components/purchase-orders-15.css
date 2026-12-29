@@ -79,6 +79,10 @@
 .pu .og-pg .kh-wa[lang="ur"] { line-height: 40px; }
 .og-paper[lang="en"] { line-height: 22px; }
 
+/* beside a long list the chosen order stays in view */
+@media (min-width: 701px) {
+  .og-orders .og-one { position: sticky; inset-block-start: 12px; max-block-size: calc(100dvh - 190px); overflow-y: auto; }
+}
 @media (max-width: 700px) {
   .og-cols { grid-template-columns: minmax(0, 1fr); }
   .og-it { grid-template-columns: minmax(0, 1fr) auto auto; }

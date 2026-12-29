@@ -8,8 +8,10 @@ import { defineCommand } from '../../commands/registry.js';
 import { billPrinterFor, printDocument } from '../../print/api.js';
 import { hubTime } from '../../lib/hub-time.js';
 import { clock12 } from '../../print/render/jobs.js';
+import { localDate } from '../../commands/open-business-day.js';
 import { supplierList } from '../../suppliers/list.js';
 import { branchConfig } from '../../sync/branch-config-holder.js';
+import { orderDayOf } from '../today.js';
 import { packOf, readOrders, replacedAt, versionsOf } from '../reads.js';
 
 export const PrintPurchaseOrder = defineCommand({
@@ -35,6 +37,7 @@ export const PrintPurchaseOrder = defineCommand({
       {
         shop: ctx.config.provisioned?.branch_name ?? '', order_no: o.order_no, supplier_name: supplierList(db, config).find((s) => s.supplier_id === o.supplier_id)?.name ?? '', due_date: o.due_date,
         lines: o.lines.map((l) => ({ ...l, pack_qty: packOf(config, o.supplier_id, l) })), replaces: replaced === null ? null : clock12(replaced, hubTime(ctx.clock).utc_offset_ms),
+        replaces_date: replaced === null || localDate(replaced) === orderDayOf(ctx.state.business_day, config, ctx.clock.branchNow()).today ? null : localDate(replaced),
       },
       { lang: cols === 32 ? 'en' : lang, number, money: (minor) => `${currencyText(currency)} ${number(minor)}` },
       cols,

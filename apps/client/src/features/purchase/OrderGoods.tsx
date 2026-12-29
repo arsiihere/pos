@@ -1,5 +1,5 @@
 import type { OrderNeedsOpenLine, OrderNeedsResponse } from '@pos/events';
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Field, HubAway, ItemPicker, Page, StateLine, useCanSend } from '../inventory/parts';
 import { useStoredDraft } from '../inventory/use-stored-draft';
 import { useShell } from '../staff/shell/hooks';
@@ -7,10 +7,10 @@ import { useSend, useSupplierRead, whyNot } from '../suppliers/api';
 import { minorOf as rupeesOf, typedRupees } from '../suppliers/forms';
 import { NewSupplier } from '../suppliers/SuppliersScreen';
 import { usePurchaseReads } from './api';
-import { boxText, cameKey, cameLines, cardsOf, EMPTY_ORDER, groupBy, homeless, itemStates, mustFinish, ofToday, platesOf, rateKey, totalOf, wrongPlates, type Card, type DraftLine, type ItemState, type OrderDraft } from './model';
+import { boxText, cameKey, cameLines, cardsOf, EMPTY_ORDER, groupBy, homeless, itemStates, mustFinish, ofToday, platesOf, rateKey, rateOf, totalOf, wrongPlates, type Card, type DraftLine, type ItemState, type OrderDraft } from './model';
 import { CloseDialog, MoveDialog, OrdersPage, type Closing } from './Orders';
 import { LinesTable, PaperBox, SendBox } from './SendBox';
-import { amount, at, boxUnit, countAge, day, joined, longDay, named, num, perUnit, po, rs, someSent, weekday } from './words';
+import { amount, at, boxUnit, countAge, day, joined, longDay, named, num, perUnit, po, rs, someSent, weekday, when } from './words';
 
 // 15 v0.3 §3.2, §8 S-1 – S-3 (pictures 48 – 51): "Order goods": what is needed, from whom, and the orders to send. What was
 // typed stays on this device, per person, until it is sent; it counts for nothing before that.
@@ -46,6 +46,9 @@ function Goods({ onBack, onOrders }: { onBack: () => void; onOrders: () => void 
   const key = `${KEY}.${shell.meta.branchId}.${shell.me?.staff_id ?? ''}`;
   const [stored, setStored] = useStoredDraft<OrderDraft>(key, EMPTY_ORDER, load, save);
   const [view, setView] = useState<View>({ k: 'order' });
+  // where one was in the list, for the way back from an item
+  const [enough, setEnough] = useState(false);
+  const [from, setFrom] = useState<string | null>(null);
   // an order with no answer yet is finished first, also when the page is opened again; its page then stays
   if (mustFinish(stored) && view.k !== 'send') setView({ k: 'send' });
   const [read, again] = useSupplierRead(() => reads.needs(stored.until), stored.until ?? '', view.k === 'send');
@@ -107,7 +110,10 @@ function Goods({ onBack, onOrders }: { onBack: () => void; onOrders: () => void 
       onBack={onBack}
       onOrders={onOrders}
       again={again}
-      onItem={(id) => setView({ k: 'item', id })}
+      onItem={(id) => (setFrom(id), setView({ k: 'item', id }))}
+      enough={enough}
+      onEnough={setEnough}
+      from={from}
       onSend={() => {
         // a sent order with no answer is finished first, as it stands
         if (!mustFinish(draft)) edit((d) => ({ ...d, cards: cardsOf(data, states), as_of_seq: data.as_of_seq, sent_here: [] }));
@@ -179,7 +185,7 @@ function Plates({ data, draft, edit, open, onOpen }: Pick<Shared, 'data' | 'draf
         <>
           <p className="kh-sub">{po('plates_help')}</p>
           <ul className="og-rows">
-            {plates.map(({ d, n }) => (
+            {plates.map(({ d }) => (
               <li key={d.item_id} data-dish={d.item_id}>
                 <span>
                   <b dir="auto">{d.name}</b>
@@ -254,7 +260,7 @@ function Coming({ data, draft, supplier, edit, again, onOrders }: Shared & { aga
               <button type="button" className="btn" disabled={off || send.lost} onClick={() => setAsk({ k: 'move', l })}>
                 {po('another_day')}
               </button>
-              <button type="button" className="btn" disabled={off || send.lost} onClick={() => setAsk({ k: 'close', of: { order_id: l.order_id, line_ids: lines.map((x) => x.order_line_id), seen_seq: l.last_seq, qty: lines.length === 1 ? `${named(l.name)} ${amount(l.qty, l.stock_unit)}` : null } })}>
+              <button type="button" className="btn" disabled={off || send.lost} onClick={() => setAsk({ k: 'close', of: { order_id: l.order_id, line_ids: lines.map((x) => x.order_line_id), seen_seq: l.last_seq, qty: lines.length === 1 ? `${named(l.name)} ${amount(l.qty, l.stock_unit)}` : null, order: { order_no: l.order_no, supplier: supplier(l.supplier_id) } } })}>
                 {po('will_not')}
               </button>
             </div>
@@ -262,7 +268,7 @@ function Coming({ data, draft, supplier, edit, again, onOrders }: Shared & { aga
           </div>
         );
       })}
-      {ask?.k === 'move' && <MoveDialog order_id={ask.l.order_id} seen_seq={ask.l.last_seq} due_date={ask.l.due_date} today={data.today} onClose={saved} onSaved={saved} />}
+      {ask?.k === 'move' && <MoveDialog order={{ order_no: ask.l.order_no, supplier: supplier(ask.l.supplier_id) }} order_id={ask.l.order_id} seen_seq={ask.l.last_seq} due_date={ask.l.due_date} today={data.today} onClose={saved} onSaved={saved} />}
       {ask?.k === 'close' && <CloseDialog of={ask.of} onClose={saved} onSaved={saved} />}
     </>
   );
@@ -270,22 +276,25 @@ function Coming({ data, draft, supplier, edit, again, onOrders }: Shared & { aga
 
 const wayOf = (s: ItemState): number => Number(s.sum.on_the_way);
 /** beside "On the way": what waits for approval is not counted, but said (O-7) */
-function Waits({ s }: { s: ItemState }) {
+function Waits({ s, today }: { s: ItemState; today: string }) {
   const { clock } = useShell();
   return (
     <>
       {s.waits.map((l) => (
         <p key={l.order_line_id} className="kh-wrn">
-          {po('waits', { qty: amount(l.qty, l.stock_unit), no: num(l.order_no), name: l.by_name === null ? po('somebody') : named(l.by_name), time: at(l.at, clock.utcOffsetMs) })}
+          {po('waits', { qty: amount(l.qty, l.stock_unit), no: num(l.order_no), name: l.by_name === null ? po('somebody') : named(l.by_name), time: when(l.at, clock.utcOffsetMs, today) })}
         </p>
       ))}
     </>
   );
 }
 
-function MainPage({ data, draft, states, supplier, edit, onBack, onOrders, again, onItem, onSend }: Shared & { states: readonly ItemState[]; onBack: () => void; onOrders: () => void; again: () => Promise<void>; onItem: (id: string) => void; onSend: () => void }) {
+function MainPage({ data, draft, states, supplier, edit, onBack, onOrders, again, onItem, onSend, enough, onEnough, from }: Shared & { enough: boolean; onEnough: (v: boolean) => void; from: string | null; states: readonly ItemState[]; onBack: () => void; onOrders: () => void; again: () => Promise<void>; onItem: (id: string) => void; onSend: () => void }) {
   const [plates, setPlates] = useState(false);
-  const [enough, setEnough] = useState(false);
+  useEffect(() => {
+    if (from !== null) document.querySelector(`:is([data-item="${from}"], [data-look="${from}"])`)?.scrollIntoView?.({ block: 'center' });
+    // once, when the page is back
+  }, []);
   const [adding, setAdding] = useState<string | null>(null);
   const [no, setNo] = useState<string | null>(null);
   const canSend = useCanSend();
@@ -336,7 +345,7 @@ function MainPage({ data, draft, states, supplier, edit, onBack, onOrders, again
             <span className="og-box">{s.wrong || s.unread || s.qty === null ? '?' : amount(s.qty, i.stock_unit)}</span>
           </span>
         </button>
-        <Waits s={s} />
+        <Waits s={s} today={data.today} />
       </li>
     );
   };
@@ -368,7 +377,7 @@ function MainPage({ data, draft, states, supplier, edit, onBack, onOrders, again
                           <b dir="auto">{i.name}</b>
                           <small>{po(`why.${i.why_not ?? 'never'}`, had)}</small>
                           {s.there !== null && ((s.qty ?? 0) > 0 ? <button type="button" className="inv-link" onClick={() => onItem(i.stock_item_id)}>{po('order_n', { qty: amount(s.qty!, i.stock_unit) })}</button> : <small className="kh-grn">{po('enough_now')}</small>)}
-                          <Waits s={s} />
+                          <Waits s={s} today={data.today} />
                         </span>
                         <QtyBox name={`there.${i.stock_item_id}`} label={`${po('there')}: ${i.name}`} unit={i.stock_unit} value={typed} bad={bad} hint={i.why_not === 'used_not_known' && i.last_count !== null ? boxText(i.last_count.qty, i.stock_unit) : ''} onChange={(v) => change((d) => ({ ...d, there: { ...d.there, [i.stock_item_id]: v } }))} />
                       </li>
@@ -381,7 +390,7 @@ function MainPage({ data, draft, states, supplier, edit, onBack, onOrders, again
               <section className="kh-card">
                 <div className="kh-row">
                   <b>{po('enough', { n: num(rest.length) })}</b>
-                  <button type="button" className="btn" aria-expanded={enough} onClick={() => setEnough((x) => !x)}>
+                  <button type="button" className="btn" aria-expanded={enough} onClick={() => onEnough(!enough)}>
                     {po(enough ? 'hide' : 'look')}
                   </button>
                 </div>
@@ -428,7 +437,9 @@ function ItemPage({ s, data, draft, supplier, edit, onNamed, onBack }: Shared & 
   const [fresh, setFresh] = useState(false);
   const q = (n: number | bigint): string => amount(Number(n), i.stock_unit);
   const lines: DraftLine[] = s.lines.map(({ supplier_id, text, keep }) => ({ supplier_id, text, keep }));
-  const shown = s.lines.length > 0 ? s.lines : [{ supplier_id: i.suppliers.find((x) => data.suppliers.some((y) => y.active && y.supplier_id === x.supplier_id))?.supplier_id ?? null, text: '', keep: false, typed: 0, qty: 0, pack_qty: null, packs: null, rate_minor: null, rate_date: null }];
+  const first = i.suppliers.find((x) => data.suppliers.some((y) => y.active && y.supplier_id === x.supplier_id))?.supplier_id ?? null;
+  const last = rateOf(i, first, draft);
+  const shown = s.lines.length > 0 ? s.lines : [{ supplier_id: first, text: '', keep: false, typed: 0, qty: 0, pack_qty: null, packs: null, rate_minor: last.minor, rate_date: last.date }];
   const put = (n: number, v: Partial<DraftLine>) => {
     const base = lines.length > 0 ? lines : shown.map(({ supplier_id, text, keep }) => ({ supplier_id, text, keep }));
     edit((d) => ({ ...d, lines: { ...d.lines, [id]: base.map((l, x) => (x === n ? { ...l, ...v } : l)) } }));
@@ -453,6 +464,10 @@ function ItemPage({ s, data, draft, supplier, edit, onNamed, onBack }: Shared & 
           ...(parts.wasted > 0 ? [po('p.wasted', { qty: q(parts.wasted) })] : []),
           ...(parts.prepared > 0 ? [po('p.prepared', { qty: q(parts.prepared) })] : []),
         ]);
+  // O-7: for an item by recipe only what comes by the last day bought for is taken off
+  const inTime = s.sum.by === 'recipe' ? s.way.filter((l) => l.due_date <= data.until) : s.way;
+  const tooLate = s.way.filter((l) => !inTime.includes(l));
+  const wayLine = (l: OrderNeedsOpenLine): string => po('way_line', { qty: q(l.qty), no: num(l.order_no), supplier: named(supplier(l.supplier_id)), day: day(l.due_date), name: l.by_name === null ? po('somebody') : named(l.by_name) });
   const after = (s.there ?? 0) + wayOf(s) + (s.qty ?? 0);
   const line = (a: string, b: string, sub: string | null = null) => (
     <li>
@@ -475,10 +490,11 @@ function ItemPage({ s, data, draft, supplier, edit, onNamed, onBack }: Shared & 
               {s.sum.by === 'recipe' && line(po('safety', { n: num(i.safety_bp / 100) }), `+ ${q(s.sum.safety!)}`)}
               {s.sum.by === 'limits' && line(po('keep_between'), po('between', { min: q(i.limits!.min), max: q(i.limits!.max) }))}
               {line(po('there'), s.there === null ? '–' : `${s.sum.by === 'recipe' ? '− ' : ''}${q(s.there)}`, typedThere ? po('written') : s.there === null ? po(`why.${i.why_not ?? 'never'}`, i.last_count === null ? {} : { qty: q(i.last_count.qty), day: day(i.last_count.business_date) }) : facts)}
-              {line(po('way'), `${s.sum.by === 'recipe' ? '− ' : ''}${q(wayOf(s))}`, s.way.length === 0 ? null : s.way.map((l) => po('way_line', { qty: q(l.qty), no: num(l.order_no), supplier: named(supplier(l.supplier_id)), day: day(l.due_date), name: l.by_name === null ? po('somebody') : named(l.by_name) })).join(' · '))}
+              {line(po('way'), `${s.sum.by === 'recipe' ? '− ' : ''}${q(wayOf(s))}`, inTime.length === 0 ? null : inTime.map(wayLine).join(' · '))}
             </ul>
             {s.below_zero && <p className="kh-red">{po('below')}</p>}
-            <Waits s={s} />
+            {tooLate.map((l) => <p key={l.order_line_id} className="kh-wrn">{`${wayLine(l)}. ${po('too_late')}`}</p>)}
+            <Waits s={s} today={data.today} />
             {i.not_included.map((n) => (
               <div key={`${n.name}${n.business_date}`} className="kh-note">
                 <p>{po('not_included', { qty: amount(n.qty, n.stock_unit), name: named(n.name) })}</p>
