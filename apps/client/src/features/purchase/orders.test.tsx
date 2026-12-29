@@ -769,6 +769,22 @@ describe('the orders (picture 52)', () => {
     expect(say('[data-order="30"]')).toBe('Order 30 · Karim TradersTuesday. Chicken 12 kg, Tissue 20 piecesThe supplier had none, Not needed any more');
     expect(say('[data-order="29"]')).toBe('Order 29 · Karim TradersRs 1,000Tuesday. Tissue 20 pieces');
   });
+  it('[QA P8B-06, P8B-10] finished by receiving: the row keeps its sum; a line closed short says what came of it', async () => {
+    const [chicken, tissue] = [{ ...order(41).lines[0]!, rate_minor: 170_000 }, { ...order(41).lines[1]!, rate_minor: 5_000 }];
+    hub.done = [
+      order(30, { state: 'done', lines: [{ ...chicken, arrived: 12_000, rest: 0 }, { ...tissue, arrived: 25, rest: 0 }] }),
+      order(29, { state: 'done', lines: [{ ...chicken, arrived: 10_000, rest: 0, closed_reason: 'had_none' }, { ...tissue, arrived: 0, rest: 0, closed_reason: 'not_needed' }] }),
+    ];
+    hub.page = Object.fromEntries(hub.done.map((x) => [x.order_id, orderPage(x)]));
+    await open('orders');
+    await tap('Finished');
+    expect(say('[data-order="30"]')).toBe('Order 30 · Karim TradersRs 21,400Tuesday. Chicken 12 kg, Tissue 20 pieces');
+    expect(say('[data-order="29"]')).toBe('Order 29 · Karim TradersRs 17,000Tuesday. Chicken 10 kg');
+    await click('[data-order="29"]');
+    expect(say('[data-order-page="29"]')).toContain('Chicken 10 kg of 12 kg came');
+    expect(say('[data-order-page="29"]')).toContain('Chicken 2 kgThe supplier had none');
+    expect(say('[data-order-page="29"]')).toContain('Tissue 20 piecesNot needed any more');
+  });
   it('[QA P8A-07] "It will not come" and "Change the day" say of which order', async () => {
     list();
     await open('orders');

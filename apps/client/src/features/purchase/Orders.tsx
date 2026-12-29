@@ -176,9 +176,12 @@ export function OrdersPage({ at = null, onBack, onOrder }: { at?: OrderAt | null
   );
 }
 
+/** what came of an order: a line that is through as it was ordered, one closed short with what arrived (QA P8B-06) */
+const cameLines = (o: PurchaseOrderWire) => o.lines.flatMap((l) => (l.closed_reason === 'came' || (l.closed_reason === null && l.arrived > 0) ? [l] : l.arrived > 0 ? [{ ...l, qty: l.arrived }] : []));
+
 /** what is still to come and its money; of a finished order what came, and when nothing did, why */
 function OrderRow({ o, on, today, onPick }: { o: PurchaseOrderWire; on: boolean; today: string; onPick: () => void }) {
-  const kept = o.lines.filter((l) => l.closed_reason === (o.state === 'done' ? 'came' : null));
+  const kept = o.state === 'done' ? cameLines(o) : o.lines.filter((l) => l.closed_reason === null);
   const total = totalOf(kept).minor;
   const why = kept.length > 0 ? [] : [...new Set(o.lines.flatMap((l) => (l.closed_reason === null ? [] : [l.closed_reason])))];
   return (
@@ -290,7 +293,7 @@ function Detail({ row, listToday, onPaper, onChange, onDone, asleep }: { row: Pu
       {some ? <Came o={o} deliveries={data?.deliveries ?? []} time={time} /> : rest.length > 0 && <LinesTable lines={rest} />}
       {o.lines.some((l) => l.closed_reason !== null) && (
         <ul className="og-sum">
-          {o.lines.flatMap((l) => (l.closed_reason === null ? [] : [<li key={l.order_line_id}><span><b dir="auto">{l.name}</b> {amount(l.qty, l.stock_unit)}</span><span className="kh-sub">{po(`r.${l.closed_reason}`)}</span></li>]))}
+          {o.lines.flatMap((l) => (l.closed_reason === null ? [] : [<li key={l.order_line_id}><span><b dir="auto">{l.name}</b> {amount(l.arrived > 0 && l.arrived < l.qty ? l.qty - l.arrived : l.qty, l.stock_unit)}</span><span className="kh-sub">{po(`r.${l.closed_reason}`)}</span></li>]))}
         </ul>
       )}
       {totalOf(rest).minor !== null && !some && <p className="kh-big">{rs(totalOf(rest).minor!)}</p>}
@@ -341,7 +344,7 @@ function Came({ o, deliveries, time }: { o: PurchaseOrderWire; deliveries: Purch
   return (
     <>
       <ul className="og-sum">
-        {o.lines.filter((l) => l.closed_reason === null).map((l) => (
+        {o.lines.filter((l) => l.closed_reason === null || l.arrived > 0).map((l) => (
           <li key={l.order_line_id}>
             <span>
               <b dir="auto">{l.name}</b> {po('arrived', { came: amount(l.arrived, l.stock_unit), qty: amount(l.qty, l.stock_unit) })}
