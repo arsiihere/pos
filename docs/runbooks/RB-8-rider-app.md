@@ -5,11 +5,11 @@ Spec: `docs/specs/12r_Rider_App_Spec_v0.10.md` §3.2 to §3.7, §7, MP-2. **Not 
 ## 1. Install
 
 **Hub and cloud (developer, after closing time)**
-1. Cloud release first (`cloud-deploy.md`): the owner's new delivery switches live there.
-2. Hub: run the new installer over the old one (RB-5 §12). Wait for the backup before you leave.
-3. Owner app: each rider has the role **Rider** and a PIN. Delivery → Settings: leave **Card at the door**, **Where riders are** and **Riders online** off on day one.
+1. Cloud release first (`cloud-deploy.md`): the owner's new delivery switches live there, and the riders' mailbox.
+2. Then the hub: run the new installer over the old one (RB-5 §12). Wait for the backup before you leave.
+3. Owner app: each rider has the role **Rider** and a PIN. Delivery → Settings: leave **Card at the door**, **See riders on trips** and **Riders work over mobile data** off on day one.
 
-**Map (only when "Where riders are" will be used; the map screen is (coming))**
+**Map (only when "See riders on trips" will be used)**
 4. The developer brings the city's map file (`.pmtiles`, version 3). On the hub: Terminal (Admin), `pos-hub map install "<file>"`. No restart. A restore does not bring it back: run it again.
 
 **The app file (developer)**
@@ -24,6 +24,8 @@ Spec: `docs/specs/12r_Rider_App_Spec_v0.10.md` §3.2 to §3.7, §7, MP-2. **Not 
 11. **Test before the first real order:** lock the phone, send one test trip. It must ring within 15 seconds.
 
 **A new version later:** `pos-hub app-release add <apk> --app rider --version-code <run> --version-name <name> --stage <device id>` gives it to one phone; when it works, `pos-hub app-release mark-good <run> --app rider` gives it to all. The device id is on no screen; the developer reads it from the hub. A phone offers the update only while it has no trip, and the rider taps to install.
+
+**Release note: always the cloud first, then the hub.** A cloud that is newer than the hub is harmless while the three switches of step 3 are off, so leave them off until the hub has followed. A hub that is newer than the cloud finds no mailbox and tries again once a minute; nothing is lost, but "Riders work over mobile data" does nothing until the cloud has followed. A cloud restart empties the mailbox by design: phones and hub ask again by themselves.
 
 ## 2. Day one
 
@@ -51,6 +53,6 @@ The slip and the counter's buttons do every step without the app, so this can be
 1. **One rider, now:** he works from the slip; the counter taps Delivered or Came back for him. Nothing has to be switched off.
 2. **First save his taps:** app open on the staff Wi-Fi until none is waiting. If they do not go, write them down from his screen and mark those orders at the counter.
 3. **Then take the phone off:** Screens and phones → the phone → **Remove**. This wipes its trips, taps and pictures, so never before step 2. To use it again, pair it again.
-4. **For everybody:** also switch off **Card at the door**, **Where riders are** and **Riders online** in the owner app. Payments already taken at the door stay and are settled as usual.
+4. **For everybody:** also switch off **Card at the door**, **See riders on trips** and **Riders work over mobile data** in the owner app. Payments already taken at the door stay and are settled as usual.
 5. Do **not** put an old hub version back: the money and the orders are in the new one.
 6. Lost or stolen phone: step 3 at once, without waiting for the taps.

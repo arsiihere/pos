@@ -74,6 +74,14 @@ describe('[12r RL-4] who may call', () => {
     expect((await phone(cloud, listed('D1', 'token-1').token_hash)).statusCode).toBe(401);
   });
 
+  it('[attack 2026-12-30] guessing tokens costs no statement and leaves no log line', async () => {
+    await list(keys.a, listed('D1', 'token-1'));
+    const counter = pgCounter(cloud.pool);
+    const before = cloud.logs().length;
+    for (let i = 0; i < 100; i++) expect((await phone(cloud, `guess-${i}`)).statusCode).toBe(401);
+    expect([counter.count, cloud.logs().length - before]).toEqual([0, 0]);
+  });
+
   it('the hub route takes only a branch key; a stranger is refused before his body is read', async () => {
     await list(keys.a, listed('D1', 'token-1'));
     for (const credential of ['token-1', f.token, 'nothing']) {
@@ -179,6 +187,19 @@ describe('[12r RL-6; R25] what may wait', () => {
     expect(first.map((m) => m.msg_id)).toEqual([...devices.map((d) => `M-${d}`), ...devices.slice(0, 20).map((d) => `P-${d}`)]);
     const ack = first.map(({ device_id, msg_id }) => ({ device_id, msg_id }));
     expect((await hubOk(cloud, keys.a, { ack })).up.map((m) => m.msg_id)).toEqual(devices.slice(20).map((d) => `P-${d}`));
+  });
+
+  it('[attack 2026-12-30] a phone that never collects: 50 answers are kept, the oldest go first', async () => {
+    await list(keys.a, listed('D1', 'token-1'), listed('D2', 'token-2'));
+    await hubOk(cloud, keys.a, { down: [down('D2', 'OTHER')] });
+    for (let i = 0; i < 3; i++) await hubOk(cloud, keys.a, { down: Array.from({ length: 20 }, (_, k) => down('D1', `M${i * 20 + k}`)) });
+    const kept = (await phoneOk(cloud, 'token-1')).down.map((m) => m.msg_id);
+    expect(kept).toEqual(Array.from({ length: 50 }, (_, i) => `M${i + 10}`));
+    expect((await phoneOk(cloud, 'token-2')).down).toHaveLength(1);
+    // one that is handed over again is the newest, not a second one
+    await hubOk(cloud, keys.a, { down: [down('D1', 'M10'), down('D1', 'M60')] });
+    const after = (await phoneOk(cloud, 'token-1')).down.map((m) => m.msg_id);
+    expect([after.length, after[0], ...after.slice(-2)]).toEqual([50, 'M12', 'M10', 'M60']);
   });
 
   it('60 calls a minute per phone, then 429 with Retry-After; another phone goes on', async () => {

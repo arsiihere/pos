@@ -10,6 +10,7 @@ const BRANCH_TTL_MS = 24 * 3_600_000; // a branch whose hub is gone: its list to
 const RATE_WINDOW_MS = 60_000;
 const RATE_LIMIT = 60; // RL-6
 const SLOT_RETRY_MS = 5_000; // RL-1: the hub's next ask frees the place
+const ANSWERS_KEPT = 50; // RL-6: per phone; one that never collects fills no memory
 
 export interface RelayPhone {
   tenantId: string;
@@ -91,7 +92,11 @@ export class RelayMailbox {
     const listed = branch.tokens === null ? null : new Set(branch.tokens.values());
     for (const { device_id, ...message } of call.down) {
       // no list yet (a restart): kept, and the list at the next ask drops what does not belong
-      if (listed === null || listed.has(device_id)) deviceBox(branch, device_id).down.set(message.msg_id, { at: now, message });
+      if (listed !== null && !listed.has(device_id)) continue;
+      const answers = deviceBox(branch, device_id).down;
+      answers.delete(message.msg_id); // handed over again = the newest
+      answers.set(message.msg_id, { at: now, message });
+      if (answers.size > ANSWERS_KEPT) answers.delete(answers.keys().next().value!);
     }
 
     const waiting = [...branch.devices].flatMap(([device_id, box]) => [...box.up.values()].map(({ at, message }) => ({ at, up: { device_id, ...message } })));

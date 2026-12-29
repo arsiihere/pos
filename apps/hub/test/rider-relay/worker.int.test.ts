@@ -285,6 +285,18 @@ describe('[12r RL-2] what is run', () => {
     expect(events()).toBe(1);
   });
 
+  it('[attack 2026-12-30] a message that breaks the call itself is dropped alone: the other riders are answered in the same step', async () => {
+    await d.out();
+    const [p, q] = [await signIn(d.h.hub, OWAIS), await signIn(d.h.hub, BILAL)];
+    // 40 KB of nested brackets: read without a fault, but too deep to be written out again
+    const poison = sealUp(p, `{"call":"track","device_token":"${p.who.token}","body":${'['.repeat(20_000)}${']'.repeat(20_000)}}`, 'track');
+    const good = sealUp(q, tripsCall(q), 'trips');
+    const down = await through(poison, good);
+    expect(down.map((m) => m.msg_id)).toEqual([good.msg_id]);
+    expect(asks.some((a) => a.ack.some((x) => x.msg_id === poison.msg_id))).toBe(true);
+    expect(worker.dropped()).toBe(1);
+  });
+
   it('an answer over 64 KB is not sent: the phone gets 503, the others go on', async () => {
     await d.out();
     const p = await signIn(d.h.hub, OWAIS);
