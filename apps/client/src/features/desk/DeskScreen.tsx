@@ -2746,7 +2746,8 @@ export function DeskScreen(p: DeskScreenProps) {
         clock={clock}
         busy={flowBusy}
         err={flowErr}
-        top={takenNote}
+        // 02q QA P2-4 (05 v1.0.105 PC-5): a payment typed by mistake can still go while nothing was given back
+        top={reopenedOpen || split ? takenNote : <>{takenNote}{splitTop}</>}
         onGive={() => giveRef.current?.()}
       />
     );

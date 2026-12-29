@@ -241,7 +241,8 @@ describe('[05 §3.5 (7), D-14] the bill costs less than the money already taken'
   }, 15_000);
 
   // 02q QA P1-32 (MAJOR, money): Remove took the Rs 597 away and left the Rs 548 given back: the desk asked Rs 597 for Rs 49
-  it('once money was given back no payment of the bill can be removed: the list shows what was given back and says why', async () => {
+  // 02q QA P2-4 (MAJOR, money): the give-back itself, typed by mistake, had no button on any screen of the cashier (PC-5, DG-5)
+  it('once money was given back the money that came in is locked and the list says why; the give-back itself goes with a manager', async () => {
     const d = await desk();
     await overpaid(d);
     const back = await refund(d);
@@ -255,12 +256,32 @@ describe('[05 §3.5 (7), D-14] the bill costs less than the money already taken'
         await open('T7');
       }
       expect($$('[data-payment]')).toHaveLength(2);
-      expect($$('[data-payment] button')).toHaveLength(0);
+      expect($$('[data-payment]:not([data-given-back]) button')).toHaveLength(0);
+      expect($$('[data-given-back] button').map((x) => x.textContent)).toEqual(['Ask a manager to change it']); // the taker's own too: never one tap
       expect($('[data-given-back]')?.textContent).toContain(`Given back`);
       expect($('[data-given-back]')?.textContent).toContain(rs(back));
       expect(pay$()).toContain("can't be removed");
       expect(pay$()).toContain('Nothing left to pay');
     }
+    // the manager says yes: Rs … is due back again, and the payment is free
+    const b = d.internals().bills.get('seat-T7')!;
+    const out = b.payments.find((x) => x.direction === 'out')!;
+    const asked: unknown[] = [];
+    d.removePayment = async (x) => {
+      asked.push(x);
+      b.payments.splice(b.payments.indexOf(out), 1);
+      return { ok: true, data: { payment_id: x.payment_id, pending: { alert_id: 'A-1' } } } as never;
+    };
+    m.click($('[data-given-back] button'));
+    await flush(4);
+    expect($('[data-rm-sub]')?.textContent).toContain(`Given back · Cash · ${rs(back)}`);
+    expect($('[data-rm-sub]')?.textContent).not.toContain('taken by');
+    m.click($('[data-rm-reason="wrong_amount"]'));
+    await flush(16);
+    expect(asked).toEqual([{ payment_id: out.payment_id, reason_code: 'wrong_amount' }]);
+    expect(pay$()).toContain(`Give back${rs(back)}`);
+    expect($$('[data-given-back]')).toHaveLength(0);
+    expect($$('[data-payment] button')).toHaveLength(1);
   }, 15_000);
 
   it('[02q QA P1-33] paid by card: the new total is the card total, and the list says Give back, never a minus', async () => {
