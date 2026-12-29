@@ -44,6 +44,8 @@ const click = async (sel: string) => {
   await act(async () => e.click());
   await flush(8);
 };
+/** the buttons of lines that have just moved are off for a second (P8A-27) */
+const rested = () => act(() => new Promise<void>((done) => void setTimeout(done, 1_050)));
 const type = (name: string, value: string) => setValue($(`[name="${name}"]`), value);
 const last = () => hub.sent.at(-1)!;
 
@@ -153,14 +155,69 @@ describe('what was to come (O-12)', () => {
     await tap('It came', '[data-due="37"]');
     expect(last()).toMatchObject({ name: 'ClosePurchaseOrderLines', payload: { order_id: 'O37', line_ids: ['O37-1'], reason: 'came', seen_seq: 70 } });
     expect(say()).toContain('Order 37 is finished. Not written in Receive yet? Write it there.');
+    await rested();
     await tap('Another day', '[data-due="39"]');
     await tap('Save', '.dlg');
     expect(last()).toMatchObject({ name: 'MovePurchaseOrder', payload: { order_id: 'O39', due_date: '2026-12-29', seen_seq: 70 } });
+    await rested();
     await tap('Will not come', '[data-due="39"]');
     expect(say('.dlg')).toContain('Chicken 24 kg will not come. Why?');
     await click('.dlg [value="elsewhere"]');
     await tap('Save', '.dlg');
     expect(last()).toMatchObject({ name: 'ClosePurchaseOrderLines', payload: { reason: 'elsewhere' } });
+  });
+  it('[QA P8A-28] refused for an open question: the red line goes with the answer', async () => {
+    const line = openLine(41, 'KT', '2026-12-29', { came: { event_id: 'G1', qty: 12_000, at: Date.UTC(2026, 11, 28, 4, 5), supplier_id: null } });
+    hub.needs = needs({ open_lines: [line] });
+    await open();
+    await tap('See the orders');
+    expect(say()).toContain('First answer the questions at the top.');
+    hub.needs = needs();
+    await tap('Yes', '[data-came="41"]');
+    expect(say()).not.toContain('First answer the questions at the top.');
+    expect($('[data-card]')).toBeNull();
+  });
+  it('[QA P8A-27] the next line moves under the finger: its buttons are off for a second, so a second tap finishes nothing', async () => {
+    const at = Date.UTC(2026, 11, 28, 4, 5);
+    const three = [openLine(41, 'KT', '2026-12-29', { came: { event_id: 'G1', qty: 12_000, at, supplier_id: null } }), openLine(37, 'BF', TODAY), openLine(39, 'NS', TODAY)];
+    const sent = () => hub.sent.map((x) => x.payload.order_id);
+    hub.needs = needs({ open_lines: three });
+    await open();
+    hub.needs = needs({ open_lines: three.slice(1) });
+    await tap('Yes', '[data-came="41"]');
+    await tap('It came', '[data-due="37"]');
+    expect(sent()).toEqual(['O41']);
+    await rested();
+    hub.needs = needs({ open_lines: three.slice(2) });
+    await tap('It came', '[data-due="37"]');
+    expect($('[data-due="37"]')).toBeNull();
+    await tap('It came', '[data-due="39"]');
+    expect(sent()).toEqual(['O41', 'O37']);
+    // from a dialog: what lies under it has not moved yet, and is off too
+    await rested();
+    await tap('Another day', '[data-due="39"]');
+    await tap('Save', '.dlg');
+    await tap('It came', '[data-due="39"]');
+    expect(sent()).toEqual(['O41', 'O37', 'O39']);
+    expect(last().name).toBe('MovePurchaseOrder');
+    await rested();
+    await tap('It came', '[data-due="39"]');
+    expect(last().name).toBe('ClosePurchaseOrderLines');
+  });
+  it('[QA P8A-27] declined: the next order takes its place, and its buttons are off for a second too', async () => {
+    const [a, b] = [order(41, { state: 'waiting' }), order(42, { state: 'waiting' })];
+    hub.open = [a, b];
+    hub.page = { O41: orderPage(a, { may_approve: true }), O42: orderPage(b, { may_approve: true }) };
+    await open('orders');
+    await tap('Decline');
+    hub.open = [b];
+    await tap('Decline', '.dlg');
+    expect($('[data-order-page="42"]')).not.toBeNull();
+    await tap('Told by phone');
+    expect(hub.sent.map((x) => x.name)).toEqual(['ClosePurchaseOrderLines']);
+    await rested();
+    await tap('Told by phone');
+    expect(hub.sent.map((x) => x.name)).toEqual(['ClosePurchaseOrderLines', 'SendPurchaseOrder']);
   });
   it('came without its order: asked first, and before the orders are made; "No" counts the line again', async () => {
     hub.needs = needs({ open_lines: [openLine(41, 'KT', '2026-12-29', { qty: 12_000, came: { event_id: 'G1', qty: 12_000, at: Date.UTC(2026, 11, 28, 4, 5), supplier_id: null } })] });
@@ -466,6 +523,7 @@ describe('the orders (picture 52)', () => {
     await tap('Decline');
     await tap('Decline', '.dlg');
     expect(last().payload).toMatchObject({ order_id: 'O42', reason: 'declined', line_ids: ['O42-1', 'O42-2'] });
+    await rested();
     await tap('Told by phone');
     expect(last().payload).toMatchObject({ order_id: 'O42', replaces_seen_seq: 70, by: 'phone' });
   });

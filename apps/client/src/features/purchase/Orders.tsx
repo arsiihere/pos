@@ -7,6 +7,7 @@ import { useShell } from '../staff/shell/hooks';
 import { useSend, useSupplierRead, whyNot, type Send } from '../suppliers/api';
 import { Choice, Lock, typedRupees } from '../suppliers/forms';
 import { usePurchaseReads } from './api';
+import { useMoved } from './useMoved';
 import { boxText, minorOf, readBox, totalOf, type CardLine } from './model';
 import { LinesTable, PaperBox, SendBox, Unpriced } from './SendBox';
 import { amount, boxUnit, comingDays, joined, linesText, longDay, named, nearDay, num, perUnit, po, rs, stop, when } from './words';
@@ -110,6 +111,8 @@ export function OrdersPage({ at = null, onBack, onOrder }: { at?: OrderAt | null
   const list = by[tab];
   const shown = list.find((o) => o.order_id === picked) ?? (picked === null ? list[0] : undefined);
   const [key, setKey] = useState(0);
+  // after a save here another order may stand where this one stood
+  const [asleep, moved] = useMoved(open.k === 'ready' ? orders.map((o) => o.order_id).join() : null);
   const onOne = picked !== null && phone;
   // phone: an order opens at its top, and the list comes back where one was
   const left = useRef<string | null>(null);
@@ -121,6 +124,7 @@ export function OrdersPage({ at = null, onBack, onOrder }: { at?: OrderAt | null
   }, [picked]);
   const refresh = () => {
     setKey((n) => n + 1);
+    moved();
     void again();
     void againDone();
   };
@@ -163,7 +167,7 @@ export function OrdersPage({ at = null, onBack, onOrder }: { at?: OrderAt | null
           <div className="og-list">
             {list.map((o) => <OrderRow key={o.order_id} o={o} on={shown?.order_id === o.order_id} today={read.k === 'ready' ? read.data.today : o.due_date} onPick={() => setPicked(o.order_id)} />)}
           </div>
-          {shown !== undefined && <Detail key={`${shown.order_id}/${key}`} row={shown} listToday={read.k === 'ready' ? read.data.today : shown.due_date} onPaper={(w) => (setPicked(shown.order_id), setFirst(w), setPage('paper'))} onChange={() => (setPicked(shown.order_id), setPage('change'))} onDone={refresh} />}
+          {shown !== undefined && <Detail key={`${shown.order_id}/${key}`} row={shown} listToday={read.k === 'ready' ? read.data.today : shown.due_date} onPaper={(w) => (setPicked(shown.order_id), setFirst(w), setPage('paper'))} onChange={() => (setPicked(shown.order_id), setPage('change'))} onDone={refresh} asleep={asleep} />}
         </div>
       </div>
     </Page>
@@ -224,7 +228,7 @@ function News({ was, now }: { was: PurchaseOrderResponse; now: PurchaseOrderResp
   );
 }
 
-function Detail({ row, listToday, onPaper, onChange, onDone }: { row: PurchaseOrderWire; listToday: string; onPaper: (first: 'copy' | 'print' | 'phone' | null) => void; onChange: () => void; onDone: () => void }) {
+function Detail({ row, listToday, onPaper, onChange, onDone, asleep }: { row: PurchaseOrderWire; listToday: string; onPaper: (first: 'copy' | 'print' | 'phone' | null) => void; onChange: () => void; onDone: () => void; asleep: boolean }) {
   const { clock, permissions } = useShell();
   const reads = usePurchaseReads();
   const [ask, setAsk] = useState<'move' | 'decline' | Closing | null>(null);
@@ -289,6 +293,7 @@ function Detail({ row, listToday, onPaper, onChange, onDone }: { row: PurchaseOr
       {totalOf(rest).minor !== null && <p className="kh-big">{rs(totalOf(rest).minor!)}</p>}
       {approve && (
         <SendBox
+          off={asleep}
           order={{ order_id: o.order_id, supplier_id: o.supplier_id, due_date: due ?? (o.due_date < today ? today : o.due_date), lines: asCard(o), as_of_seq: o.last_seq, replaces_seen_seq: o.last_seq }}
           today={today}
           onDue={setDue}
@@ -299,11 +304,11 @@ function Detail({ row, listToday, onPaper, onChange, onDone }: { row: PurchaseOr
       )}
       {o.state !== 'done' && data !== null && (
         <div className="kh-btns">
-          {approve && <button type="button" className="btn" onClick={() => setAsk('decline')}>{po('decline')}</button>}
-          {may && rest.length === o.lines.length && <button type="button" className="btn" onClick={onChange}>{po('change_order')}</button>}
-          {may && told && <button type="button" className="btn" onClick={() => setAsk('move')}>{po('change_day')}</button>}
-          {may && <button type="button" className="btn" onClick={() => setAsk({ order_id: o.order_id, line_ids: rest.map((l) => l.order_line_id), seen_seq: o.last_seq, qty: rest.length === 1 ? amount(rest[0]!.qty, rest[0]!.stock_unit) : null, order: self })}>{po('it_will_not')}</button>}
-          {may && told && <button type="button" className="btn" onClick={() => onPaper(null)}>{po('paper')}</button>}
+          {approve && <button type="button" className="btn" disabled={asleep} onClick={() => setAsk('decline')}>{po('decline')}</button>}
+          {may && rest.length === o.lines.length && <button type="button" className="btn" disabled={asleep} onClick={onChange}>{po('change_order')}</button>}
+          {may && told && <button type="button" className="btn" disabled={asleep} onClick={() => setAsk('move')}>{po('change_day')}</button>}
+          {may && <button type="button" className="btn" disabled={asleep} onClick={() => setAsk({ order_id: o.order_id, line_ids: rest.map((l) => l.order_line_id), seen_seq: o.last_seq, qty: rest.length === 1 ? amount(rest[0]!.qty, rest[0]!.stock_unit) : null, order: self })}>{po('it_will_not')}</button>}
+          {may && told && <button type="button" className="btn" disabled={asleep} onClick={() => onPaper(null)}>{po('paper')}</button>}
         </div>
       )}
       {o.state !== 'done' && may && rest.length > 1 && (
@@ -313,7 +318,7 @@ function Detail({ row, listToday, onPaper, onChange, onDone }: { row: PurchaseOr
               <span>
                 <b dir="auto">{l.name}</b> {amount(l.qty, l.stock_unit)}
               </span>
-              <button type="button" className="btn" onClick={() => setAsk({ order_id: o.order_id, line_ids: [l.order_line_id], seen_seq: o.last_seq, qty: `${named(l.name)} ${amount(l.qty, l.stock_unit)}`, order: self })}>
+              <button type="button" className="btn" disabled={asleep} onClick={() => setAsk({ order_id: o.order_id, line_ids: [l.order_line_id], seen_seq: o.last_seq, qty: `${named(l.name)} ${amount(l.qty, l.stock_unit)}`, order: self })}>
                 {po('will_not')}
               </button>
             </li>

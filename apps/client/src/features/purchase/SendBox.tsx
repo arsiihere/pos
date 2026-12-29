@@ -54,13 +54,15 @@ export interface Sending {
   replaces_seen_seq?: number;
 }
 
-export function SendBox({ order, today, after = null, locked = null, same = false, onDue, onLock, onSent, onAgain, onStale }: {
+export function SendBox({ order, today, after = null, locked = null, same = false, off = false, onDue, onLock, onSent, onAgain, onStale }: {
   order: Sending;
   today: string;
   after?: string | null;
   locked?: Card['locked'];
   /** as the supplier has it already: there is nothing to tell */
   same?: boolean;
+  /** the lines have just moved (useMoved) */
+  off?: boolean;
   onDue: (date: string) => void;
   /** sent, and no answer yet: kept on the device, so that a page opened again sends the same (P-28) */
   onLock?: (l: Card['locked']) => void;
@@ -152,7 +154,7 @@ export function SendBox({ order, today, after = null, locked = null, same = fals
             <button type="button" className="btn" disabled={send.busy} onClick={onAgain}>
               {po('sum_again')}
             </button>
-            <button type="button" className="btn" disabled={send.busy || !canSend} onClick={() => void go(by ?? 'phone', true)}>
+            <button type="button" className="btn" disabled={send.busy || !canSend || off} onClick={() => void go(by ?? 'phone', true)}>
               {po('anyway')}
             </button>
           </div>
@@ -170,7 +172,7 @@ export function SendBox({ order, today, after = null, locked = null, same = fals
       ) : (
         <div className="kh-btns is-fill">
           {WAYS.map((w) => (
-            <button key={w} type="button" className={`btn${w === 'copy' ? ' btn--primary' : ''}`} disabled={send.busy || !canSend || same || due === ''} aria-busy={(send.busy && by === w) || undefined} onClick={() => void go(w, false)}>
+            <button key={w} type="button" className={`btn${w === 'copy' ? ' btn--primary' : ''}`} disabled={send.busy || !canSend || same || off || due === ''} aria-busy={(send.busy && by === w) || undefined} onClick={() => void go(w, false)}>
               {send.busy && by === w ? t('inventory.saving') : po(w)}
             </button>
           ))}
