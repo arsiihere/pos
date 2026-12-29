@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { GuestError, guestApi, wordOf, type Bill, type Bills, type BillSum, type Menu, type View } from './api';
+import { GuestError, guestApi, hubNow, wordOf, type Bill, type Bills, type BillSum, type Menu, type View } from './api';
 import { clockTime, money, Rounds, Sheet, sign } from './Order';
 import { store, type OldBill } from './store';
 import type { Key, Lang, T } from './text';
@@ -192,7 +192,7 @@ function BillPage({ t, bill, prices, chosen }: { t: T; bill: Bill; prices: Bills
       </ul>
       {sum !== undefined && (
         <div className="gq__totals">
-          {sum.rows.length > 1 && sum.rows.map((r, i) => <p key={i} className="gq__soft"><span>{t(ROW[r.kind], r.rate_bp === null ? {} : { rate: r.rate_bp / 100 })}{r.kind === 'tax' && totals.size > 1 && sum.name !== null && <> (<bdi>{r.modes.join(', ')}</bdi>)</>}</span>{show(r.minor)}</p>)}
+          {sum.rows.length > 1 && sum.rows.map((r, i) => <p key={i} className="gq__soft"><span>{t(r.included ? 'row_tax_included' : ROW[r.kind], r.rate_bp === null ? {} : { rate: own(`${r.rate_bp / 100}%`) })}{r.kind === 'tax' && totals.size > 1 && sum.name !== null && <> (<bdi>{r.modes.join(', ')}</bdi>)</>}</span>{show(r.minor)}</p>)}
         </div>
       )}
       <div className="gq__totals gq__totals--big">
@@ -209,6 +209,23 @@ function BillPage({ t, bill, prices, chosen }: { t: T; bill: Bill; prices: Bills
   );
 }
 
+/** a party that still sits there has no last hour for its bill yet */
+const LOOK_AGAIN_MS = 10 * 60_000;
+const due = (b: OldBill) => (b.look_at ?? 0) <= hubNow();
+/** V-3: the hub says until when a bill is shown, and that may run on; one it shows no longer leaves the page by itself. */
+async function lookAtOld(): Promise<void> {
+  for (const { token } of store.oldBills().filter(due))
+    try {
+      const me = await guestApi.me(token);
+      if (!('ended' in me)) store.lookAgain(token, hubNow() + LOOK_AGAIN_MS);
+      else if (me.bill_until !== null && me.bill_until > hubNow()) store.lookAgain(token, me.bill_until);
+      else store.dropBill(token);
+    } catch (err) {
+      if (err instanceof GuestError && err.code === 'GUEST_TOKEN_INVALID') store.dropBill(token);
+      // no answer: asked again in a minute
+    }
+}
+
 /** K-4: the bills of paid visits, on every screen until the hub shows them no longer. */
 export function OldBills({ t, current }: { t: T; current: string | null }) {
   const [old, setOld] = useState(store.oldBills);
@@ -217,14 +234,20 @@ export function OldBills({ t, current }: { t: T; current: string | null }) {
   useEffect(() => {
     const read = () => setOld(store.oldBills());
     read(); // one may have been kept before this effect
-    return store.watchBills(read);
+    const stop = store.watchBills(read);
+    void lookAtOld();
+    const again = setInterval(() => void lookAtOld(), 60_000);
+    return () => {
+      stop();
+      clearInterval(again);
+    };
   }, []);
   const gone = useCallback(() => {
     if (open !== null) store.dropBill(open.token);
     setOpen(null);
   }, [open]);
   const off = useCallback(() => setHidden(true), []);
-  const others = old.filter((b) => b.token !== current);
+  const others = old.filter((b) => b.token !== current && !due(b));
   if (hidden || others.length === 0) return null;
   return (
     <>

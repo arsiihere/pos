@@ -61,9 +61,12 @@ Method: `docs/plans/02q-loop.md`. The lead writes this file until `READY FOR QA`
 | P4-17 | A, minor | Activity log: a guest stands there as the code word "guest" | fixed: "Guest" / "مہمان" |
 | P4-18 | A, minor | Tablet, "Sent" after a deal with "drinks now": "Food together at 11:42", the food is due 11:57 | LATER (`main`'s screen) |
 | P4-19 | A, minor | A page older than the hub: "Add to it" answers "That did not work" | fixed: "Reload first", for every table action (nothing may be sent from such a page, 12 D-18) |
-| P4-20 | A, minor | Tax inside the prices: the phone's bill adds the tax and takes it away as "Rounding -64" (the total is right) | open |
-| P4-21 | A, minor | "Your bill from Table ..." stays after the two hours until somebody taps it | open |
-| P4-22 | A, minor | Urdu phone: "%16"; "In the queue" and "Order received" can be misread | open |
+| P4-20 | A, minor | Tax inside the prices: the phone's bill adds the tax and takes it away as "Rounding -64" (the total is right) | fixed: dishes, the service charge with its tax, the real rounding; then "Tax 16%, already in the prices" (the desk's rows: P3-14) |
+| P4-21 | A, minor | "Your bill from Table ..." stays after the two hours until somebody taps it | fixed: the page asks the hub when a bill's time is over (V-3) |
+| P4-22 | A, minor | Urdu phone: "%16"; "In the queue" and "Order received" can be misread | fixed: "16%"; "قطار میں ہے", "آپ کا آرڈر ہمیں مل گیا" |
+| P4-23 | A, minor | Urdu, the table's sheet: the blue box "waiting 0 min" has its number on the wrong side and covers the line above | LATER (`main`'s) |
+| P4-24 | A, minor | Banner over the order screen and the map: "Guest want", the rest cut | fixed: a guest call's title takes two lines |
+| P4-25 | A, minor | "Needs you": "Ask cash or card" while the guests already chose Card | fixed: "Wants to pay: Card" |
 
 **FOR THE LEAD, P4-3.** §8.2 (B-11) says "what the guests of a table asked for stands at the top of its sheet", and names no person. The sheet makes the rows from the signed-in person's own alerts (`GuestCalls.tsx`), so Imran, who opens Bilal's G1, does not see that water is wanted and has no Done. Everyone's calls need them from the hub: for example a part `calls` in `table-guests` (§6.4), read when the sheet opens and after the frame `guests` or an alert. That is a new field in a query of the spec, so it is not built. Two answers are possible: (a) everybody who opens the sheet sees them: the field goes into §6.4 and the fixer builds it; (b) only who was alerted: §8.2 says so and P4-3 is closed. The fixer would take (a): `CloseGuestCall` already lets anyone with `take-order` press Done.
 
@@ -173,6 +176,7 @@ Checks before this push, on this server: typecheck, lint (0 errors); the tests r
 
 - P3-2 (minor, 02q M-2, 05 R6-1): after the owner has changed the tax rates, the Cash and Card buttons of the desk name today's rate (`DeskScreen.tsx`, `cashMode.tax_rate_bp`), not the rate the bill is taxed with. The amounts are right.
 - P3-3 (minor, 02q S-1a; **not `main`'s, Phase 4**): the desk does not say "G5 is sending an order" nor "+1 Daal just now": plan task 13a.
+- P4-23 (minor): manager's tablet in Urdu, sheet of a table that asked for the bill: the box `.dn-prom` (`dn.prom.bill`) reads its number at the wrong end, and its big letters (`font: 800 28px/1.1`) cover the small line above; the red box "5 min late" is the same one. Text and style are `main`'s, 02q changed neither. Read in the diff, not run on a build of `main`.
 - P4-18 (minor): G5, Family deal with a soft drink, "Drinks now, food 11:57", Send at 11:39: the order taker's "Sent" message says "Food together at 11:42 AM", the deal "Now"; tile, sheet and the guests' phones say 11:57. The message is `orders/send/sent-times.ts`, which 02q has not changed. Read in the diff, not run on a build of `main`; cause not looked for. Seen once.
 - P4-15 (minor): waiter's phone, 390x844, Urdu: the sheet "Cancel table?" (`voids/CancelOrderSheet.tsx`, `.vgrid` in `pulse-04.css`) keeps two columns on a phone, and the words of its two last buttons lie over each other. Read in the diff: 02q added only the reason chip "Wrong QR order" there; the layout is `main`'s. Not run on a build of `main`. The desk's crossed-out amount of a returned dish on a paid bill (seen with P4-13) is `main`'s rule too (05 DB-42).
 - P4-1 (minor, §8.1): in Urdu the desk's strip "Bill changed: Rs 662 → Rs 1,158" points its arrow at the old amount: `billing.desk.bill_changed` in `ur.ts` has "→", read from right to left it must be "←". The letters are cut by the strip's line height (as P1-27). The words, the arrow and the strip are the same on `main`; the amounts are right.

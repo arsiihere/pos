@@ -29,7 +29,7 @@ export interface GuestBill {
   invoices: string[];
 }
 interface GuestSum {
-  rows: Array<{ kind: 'items' | 'discount' | 'service' | 'tax' | 'rounding'; minor: number; rate_bp: number | null; /** a tax row: the payment modes it belongs to, by name */ modes: string[] }>;
+  rows: Array<{ kind: 'items' | 'discount' | 'service' | 'tax' | 'rounding'; minor: number; rate_bp: number | null; /** a tax row: the payment modes it belongs to, by name */ modes: string[]; /** a tax row: it is in the prices already and adds nothing */ included: boolean }>;
   total_minor: number;
   paid_minor: number;
   left_minor: number;
@@ -37,8 +37,28 @@ interface GuestSum {
   returned_minor: number;
 }
 
-const sumOf = (s: BillSummary): GuestSum => ({
-  rows: s.rows.map((r) => ({ kind: r.kind, minor: r.minor, rate_bp: r.kind === 'tax' ? r.rate_bp : null, modes: r.kind === 'tax' ? r.method_names : [] })),
+type Row = GuestSum['rows'][number];
+/**
+ * 05's rows as they are; with the tax inside the prices they add the tax and take it away again as "rounding". A guest
+ * reads what adds up: dishes, the service charge with its tax, the real rounding; then the tax that is in them.
+ */
+function rowsOf(s: BillSummary, included: { rounding_minor: number; unit: number } | null): Row[] {
+  const rows = s.rows.map((r): Row => ({ kind: r.kind, minor: r.minor, rate_bp: r.kind === 'tax' ? r.rate_bp : null, modes: r.kind === 'tax' ? r.method_names : [], included: r.kind === 'tax' && included !== null }));
+  if (included === null) return rows;
+  const adds = rows.filter((r) => r.kind === 'items' || r.kind === 'discount' || r.kind === 'service');
+  let rest = s.total_minor - adds.reduce((n, r) => n + r.minor, 0);
+  const service = adds.find((r) => r.kind === 'service');
+  if (service !== undefined) {
+    const rounding = Math.round(included.rounding_minor / included.unit) * included.unit;
+    service.minor += rest - rounding;
+    rest = rounding;
+  }
+  if (rest !== 0) adds.push({ kind: 'rounding', minor: rest, rate_bp: null, modes: [], included: false });
+  return [...adds, ...rows.filter((r) => r.kind === 'tax')];
+}
+
+const sumOf = (s: BillSummary, v: BillView, cls: 'cash' | 'digital'): GuestSum => ({
+  rows: rowsOf(s, v.prices_include_tax ? { rounding_minor: v.splits.reduce((n, x) => n + x.totals[x.state === 'closed' ? 'as_paid' : cls].rounding_minor, 0), unit: 10 ** v.currency.exponent } : null),
   total_minor: s.total_minor,
   paid_minor: s.paid_minor,
   left_minor: s.left_minor,
@@ -46,7 +66,7 @@ const sumOf = (s: BillSummary): GuestSum => ({
 });
 
 /** The allow-list: a new field of 05's view is not in it until somebody writes it here (T-12). */
-export function guestBillOf(v: BillView, modes: ReadonlyArray<{ mode_id: string; name: string }>): GuestBill {
+export function guestBillOf(v: BillView, modes: ReadonlyArray<{ mode_id: string; name: string; payment_class: 'cash' | 'digital' }>): GuestBill {
   const lines = new Map<string, GuestBill['lines'][number]>();
   // opened again after a return: the new invoice leaves the returned units out, so their amount must not stand here
   const invoices = new Set(v.splits.map((s) => s.invoice?.invoice_id));
@@ -79,7 +99,7 @@ export function guestBillOf(v: BillView, modes: ReadonlyArray<{ mode_id: string;
   return {
     state: paid ? 'paid' : 'open',
     lines: [...lines.values()],
-    sums: paid ? [{ mode_id: null, name: null, ...sumOf(v.summary) }] : modes.flatMap((m) => (v.summary_by_mode[m.mode_id] === undefined ? [] : [{ mode_id: m.mode_id, name: m.name, ...sumOf(v.summary_by_mode[m.mode_id]!) }])),
+    sums: paid ? [{ mode_id: null, name: null, ...sumOf(v.summary, v, 'cash') }] : modes.flatMap((m) => (v.summary_by_mode[m.mode_id] === undefined ? [] : [{ mode_id: m.mode_id, name: m.name, ...sumOf(v.summary_by_mode[m.mode_id]!, v, m.payment_class) }])),
     invoices: v.splits.flatMap((s) => (s.invoice === null ? [] : [s.invoice.invoice_ref])),
   };
 }

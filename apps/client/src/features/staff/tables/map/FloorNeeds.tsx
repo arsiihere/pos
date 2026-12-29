@@ -71,7 +71,8 @@ function sub(item: NeedsItem, asOf: string | null, utcOffsetMs: number): string 
       // ⚠️ 01d v1.3.36 QA23-3: "Tap to answer" where this person answers it (their own device), else as before
       return item.answerable === true ? t('dn.ny.approve_here') : t('dn.ny.approve_own');
     case 'bill':
-      return item.mine === true ? t('dn.ny.bill_sub') : (item.who ?? null);
+      if (item.mine !== true) return item.who ?? null;
+      return item.word === undefined ? t('dn.ny.bill_sub') : fill(t('billing.desk.asked_mode'), { mode: item.word });
     case 'late':
       return by(at === null ? null : fill(t('dn.ny.late_due'), { t: at }));
     case 'call':
