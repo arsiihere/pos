@@ -116,7 +116,7 @@ export function DeliveryDrawer({ order_id, onClose, onSend, onAddItems, start }:
   const [bill, setBill] = useState<ReturnType<typeof billFact> | null>(null);
   // ⚠️ 12 v1.6 D-6: the bill itself — a paid cancel returns every live receipt of it
   const [billView, setBillView] = useState<BillView | null>(null);
-  const [sheet, setSheet] = useState<'came_back' | 'address' | 'charge' | 'cancel' | 'paid_cancel' | null>(null);
+  const [sheet, setSheet] = useState<'came_back' | 'after_all' | 'address' | 'charge' | 'cancel' | 'paid_cancel' | null>(null);
   // ⚠️ 12 v1.5 D-5 (test 18): a cooked line of the root or an addition is voided through 04's Void sheet (approval for a requester), as on a takeaway token
   const [voiding, setVoiding] = useState<{ line: SeatingLine; order: LineOrder } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -435,6 +435,12 @@ export function DeliveryDrawer({ order_id, onClose, onSend, onAddItems, start }:
               {t('dd.state.out')}
             </button>
           )}
+          {acts.afterAll.show && (
+            <button type="button" className="tk-btn tk-btn--lg" data-dd="after_all" disabled={busy} onClick={() => setSheet('after_all')}>
+              <TkIco name="check" />
+              {t('dd.after_all')}
+            </button>
+          )}
           <div className="tk-grid3">
             {onAddItems !== undefined && <OfferButton offer={acts.add} label="dd.add" icon="plus" data="add" onClick={() => onAddItems(row)} />}
             <OfferButton offer={acts.address} label="dd.address" icon="note" data="address" onClick={() => setSheet('address')} />
@@ -480,6 +486,29 @@ export function DeliveryDrawer({ order_id, onClose, onSend, onAddItems, start }:
             if (ok) setSheet(null);
           }}
         />
+      )}
+      {sheet === 'after_all' && (
+        // ⚠️ 12r v0.10 RC-9: asked once, as it cannot be taken back (12 D-3)
+        <Dialog sheet={false} labelledBy="dd-aa-t" onClose={() => setSheet(null)} className="dlg--w tk-dlg dd-sheet dd-sheet--after_all">
+          <h2 id="dd-aa-t" className="tk-dlg__t">
+            {fill(t('dd.after_all.q'), { d: ltr(d) })}
+          </h2>
+          <p className="tk-hint">{fill(t('dd.after_all.help'), { name: row.rider?.name ?? t('dd.rider') })}</p>
+          <div className="tk-dlg__acts">
+            <button type="button" className="tk-btn" onClick={() => setSheet(null)}>
+              {t('common.cancel')}
+            </button>
+            <button
+              type="button"
+              className="tk-btn tk-btn--primary"
+              disabled={busy}
+              data-dd-go=""
+              onClick={() => void run(() => api.delivered({ order_id: row.order_id, trip_id: row.trip_id!, after_came_back: true }), fill(t('dd.done.delivered'), { d })).then((ok) => ok && setSheet(null))}
+            >
+              {t('dd.after_all')}
+            </button>
+          </div>
+        </Dialog>
       )}
       {sheet === 'address' && delivery !== null && (
         <AddressSheet

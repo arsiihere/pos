@@ -12,12 +12,15 @@ import { minorOf } from '../../../../desk/format';
 import { NoteGrid, useNoteCount } from '../../../../desk/note-count';
 // ⚠️ 12 v1.6 pre-pilot 4: the settle sheet's own width and note-count columns
 import '../../../../../../../../packages/ui-kit/components/staff-12-delivery-settle.css';
-import { Chip, Money } from '../../../../desk/parts';
+import { Chip, Ico, Money } from '../../../../desk/parts';
 import { useShell } from '../../../shell/hooks';
 import { money } from '../../money';
 import { PERMIT_POLL_MS, permitStateOf } from '../intake/use-intake';
+import { deliveryDetailApi } from '../detail/api';
+import { CAME_BACK_REASONS } from '../detail/model';
+import { CameBackRow } from './CameBackRow';
 import { cashModes, type RiderCash } from './model';
-import { doorModesOf, settleCount, settlePayload, settleReady, SHORT_REASONS, type SettleReady, type SettleTaps, type ShortReason } from './settle-model';
+import { cameBackStops, doorModesOf, settleCount, settledHere, settlePayload, settleReady, SHORT_REASONS, type SettleReady, type SettleTaps, type ShortReason, type StopAnswer } from './settle-model';
 import { billingApi } from '../../../../billing/api';
 import { asksFinalPermit, finalButtons, fiscalizeField, pickFinal, plainFinal } from '../../../../billing/final-choice';
 import { FinalBillLabel, FinalChoiceRow } from '../../../../billing/FinalChoiceRow';
@@ -30,13 +33,19 @@ import { useFinalChoice } from '../../../../billing/useFinalChoice';
 // extra settle at once; a short asks a manager with its reason (S-6: every short, owner 12-Q37 — the canvas's
 // "over Rs 100" line is not used) and the rider keeps the cash until the answer (owner 12-Q17); the answer shows at
 // once (01d `alert_closed`, the 15 s my-requests read as the fallback); approved → settle again with the approval
-// (same attempt, same count); take back = WithdrawRequest and count again. A came-back bag is marked from the board /
-// drawer (#4), not here (Q2 carries no trip). Refused-item returns on a delivered key are not offered here.
+// (same attempt, same count); take back = WithdrawRequest and count again. Refused-item returns on a delivered key are not offered here.
+// ⚠️ 12r v0.10 RC-5, RC-8 (frames RiderBag, RiderNoBag): the bags that came back and every OUT stop are asked before the
+// total. "Came back" is marked with #4 when she presses Settle, then #8 without it; Q2 is read again while she counts (his
+// phone's taps, an answer about a bag), and what she typed stays.
 // ⚠️ 05 v1.0.101 FB-7 / v1.0.103 FB-12: the "Final with PRA / Final bill" choice above the footer — one choice per
 // settle, sent as `fiscalize` (12 v1.6 FB-D1); greyed while a door payment's mode has no authority code (05-Q4).
 
 const R_KEY: Record<ShortReason, MessageKey> = { counted_wrong: 'ds.r.counted_wrong', change_given: 'ds.r.change_given', lost: 'ds.r.lost', other: 'ds.r.other' };
 const NEED_KEY: Record<Exclude<SettleReady, 'ok'>, MessageKey> = {
+  bags: 'ds.need.bags',
+  stops: 'ds.need.stops',
+  stop_reason: 'ds.need.stop_reason',
+  stop_note: 'ds.need.short_note',
   nothing: 'ds.need.nothing',
   count: 'ds.need.count',
   short_reason: 'ds.need.short_reason',
@@ -60,7 +69,7 @@ function errText(e: HubError, r: RiderCash): string {
 
 export function RiderSettle(p: { rider: RiderCash; next: RiderCash | null; onClose(): void; onNext(staff_id: string): void; onChanged(): void }) {
   const shell = useShell();
-  const r = p.rider;
+  const [r, setR] = useState(p.rider);
   const snapshot = shell.config.snapshot();
   const modes = activeModes(snapshot);
   const cash = cashModes(modes)[0] ?? null;
@@ -73,7 +82,7 @@ export function RiderSettle(p: { rider: RiderCash; next: RiderCash | null; onClo
   useEffect(() => {
     if (typing) typedBox.current?.focus();
   }, [typing]);
-  const [taps, setTaps] = useState<SettleTaps>({ door_paid: {}, buyers: {} });
+  const [taps, setTaps] = useState<SettleTaps>({ door_paid: {}, buyers: {}, stops: {} });
   const [fix, setFix] = useState<string | null>(null);
   const [reason, setReason] = useState<ShortReason | null>(null);
   const [note, setNote] = useState('');
@@ -82,6 +91,14 @@ export function RiderSettle(p: { rider: RiderCash; next: RiderCash | null; onClo
   const [err, setErr] = useState<string | null>(null);
   // one attempt per count: the approval re-send must carry the same attempt and the same sets (S-7)
   const ids = useRef({ settlement_id: newUlid(), attempt_id: newUlid() });
+  // 12r RC-5: a fresh Q2 is taken only while she counts; a waiting or approved request keeps the sets it was asked for (S-7)
+  const counting = phase.k === 'count';
+  useEffect(() => {
+    if (counting && !busy) setR(p.rider);
+  }, [counting, busy, p.rider]);
+  const [noBag, setNoBag] = useState<string | null>(null);
+  /** the stops #4 has marked in this sheet: a second try never sends them again */
+  const marked = useRef(new Set<string>());
   const finalChoice = useFinalChoice(useMemo(() => billingApi(shell.api), [shell.api]));
   const [finalPick, setFinalPick] = useState<boolean | null>(null);
   const finals = finalButtons(finalChoice, 'delivery', [...(cash === null ? [] : [cash.mode_id]), ...Object.values(taps.door_paid).map((x) => x.mode_id)]);
@@ -91,14 +108,37 @@ export function RiderSettle(p: { rider: RiderCash; next: RiderCash | null; onClo
   const given = typed !== null ? minorOf(Number(typed === '' ? 0 : typed)) : nc.total_minor;
   const { should_minor, verdict } = settleCount(r, taps, given);
   const ready = settleReady(r, taps, given, { reason, note });
+  const here = settledHere(r, taps);
+  const backs = cameBackStops(r, taps);
+  const onlyBacks = backs.length > 0 && here.length === 0 && r.floats.length === 0;
+  const canBack = shell.permissions.allowed('dispatch-delivery');
+  const openBag = r.came_back.find((c) => c.order_id === noBag && c.bag === 'waiting');
   const at = (ms: number) => timeText(ms, shell.clock.utcOffsetMs);
   const modeName = (id: string) => modes.find((x) => x.mode_id === id)?.name ?? id;
 
   const send = async (approval?: string) => {
     if (busy || cash === null || ready !== 'ok') return;
-    if (finalNow === null && finals[0]?.fiscalize !== undefined) return setErr(finals[0].disabled_reason); // 05-Q4
+    if (!onlyBacks && finalNow === null && finals[0]?.fiscalize !== undefined) return setErr(finals[0].disabled_reason); // 05-Q4
     setBusy(true);
     setErr(null);
+    // 12r RC-5: the stops that came back first; one that fails stops here, before any money
+    for (const d of backs) {
+      const a = taps.stops[d.order_id];
+      if (marked.current.has(d.order_id) || a?.kind !== 'came_back' || a.reason === null) continue;
+      const back = await deliveryDetailApi(shell.api)
+        .cameBack({ order_id: d.order_id, trip_id: d.trip_id, came_back_id: newUlid(shell.clock.nowMs()), reason: a.reason, ...(a.note.trim() === '' ? {} : { note: a.note.trim() }) })
+        .catch(() => ({ ok: false as const, error: { kind: 'network' as const } }));
+      if (!back.ok) {
+        setBusy(false);
+        setErr(`${carriedTag(d.token_label)}: ${t(back.error.kind === 'api' ? errorKey(back.error.code) : 'errors.UNKNOWN')}`);
+        return p.onChanged();
+      }
+      marked.current.add(d.order_id);
+    }
+    if (onlyBacks) {
+      p.onChanged();
+      return p.onClose();
+    }
     // ⚠️ 05 v1.0.103 FB-13 (1): an approved Final bill request is this settle's permit (kept for a short asked after it)
     const forFinal = phase.k === 'approved' && phase.final === true;
     if (forFinal && approval !== undefined) finalPermit.current = approval;
@@ -109,12 +149,15 @@ export function RiderSettle(p: { rider: RiderCash; next: RiderCash | null; onClo
       .command<{ settlement_id?: string; short_minor?: number; receivable_id?: string; pending?: { alert_id: string } }>('SettleRider', { ...body, ...fiscalizeField(finalNow), ...permit })
       .catch(() => ({ ok: false as const, error: { kind: 'network' as const } }));
     setBusy(false);
-    if (!res.ok) return setErr(errText(res.error as HubError, r));
+    if (!res.ok) {
+      setErr(errText(res.error as HubError, r));
+      return p.onChanged(); // 12r pseudocode 02: read Q2 again, what she typed stays
+    }
     if (res.data.pending !== undefined) {
       const final = asksFinalPermit(finalChoice, 'delivery', finalNow, finalPermit.current !== null);
       return setPhase({ k: 'waiting', alert_id: res.data.pending.alert_id, waiting_for: [], ...(final ? { final: true as const } : {}) });
     }
-    setPhase({ k: 'done', given_minor: given, orders: r.deliveries.length, short_minor: res.data.short_minor ?? 0, owed: res.data.receivable_id !== undefined });
+    setPhase({ k: 'done', given_minor: given, orders: here.length, short_minor: res.data.short_minor ?? 0, owed: res.data.receivable_id !== undefined });
     p.onChanged();
   };
 
@@ -170,7 +213,7 @@ export function RiderSettle(p: { rider: RiderCash; next: RiderCash | null; onClo
     setPhase({ k: 'count' });
   };
 
-  const counting = phase.k === 'count';
+  const answer = (order_id: string, a: StopAnswer) => setTaps((x) => ({ ...x, stops: { ...x.stops, [order_id]: a } }));
   const door = (order_id: string, patch: Partial<{ mode_id: string; reference: string }> | null) =>
     setTaps((x) => {
       const { [order_id]: was, ...rest } = x.door_paid;
@@ -220,8 +263,18 @@ export function RiderSettle(p: { rider: RiderCash; next: RiderCash | null; onClo
           </div>
           <CloseX onClose={p.onClose} />
         </div>
+        {r.phone_has_trip && r.deliveries.some((d) => d.state === 'out') && counting && (
+          <div className="tk-banner tk-banner--warn" role="status" data-settle-phone="">
+            {fill(t('ds.phone_has'), { name: r.name })}
+          </div>
+        )}
         <div className="dk-list">
+          {r.came_back.map((c) => (
+            <CameBackRow key={c.order_id} rider={r.name} c={c} noBag={noBag === c.order_id} onNoBag={(on) => setNoBag(on ? c.order_id : null)} locked={!counting || busy} onChanged={p.onChanged} />
+          ))}
           {r.deliveries.map((d) => {
+            const stop = d.state === 'out' ? taps.stops[d.order_id] : undefined;
+            const back = stop?.kind === 'came_back';
             const paidAt = taps.door_paid[d.order_id];
             const b = taps.buyers[d.order_id];
             const dm = doorModesOf(d);
@@ -232,8 +285,33 @@ export function RiderSettle(p: { rider: RiderCash; next: RiderCash | null; onClo
                 </span>
                 <span className="dk-row__m">
                   <b>{d.area_name}</b>
-                  <small>{d.state === 'out' ? t('ds.marked_out') : paidAt !== undefined ? fill(t('ds.paid_by'), { mode: modeName(paidAt.mode_id) }) : t('ds.delivered')}</small>
-                  {fix === d.order_id && counting && (
+                  <small>{back ? t('dc.came_back') : d.state === 'out' && stop === undefined ? t('ds.stop.q') : paidAt !== undefined ? fill(t('ds.paid_by'), { mode: modeName(paidAt.mode_id) }) : t('ds.delivered')}</small>
+                  {d.state === 'out' && counting && (
+                    <span className="dl-ask" role="group" aria-label={t('ds.stop.q')}>
+                      <button type="button" className="tk-btn" data-settle-stop="delivered" aria-pressed={stop?.kind === 'delivered'} disabled={busy || marked.current.has(d.order_id)} onClick={() => answer(d.order_id, { kind: 'delivered' })}>
+                        <Ico n="check" />
+                        {t('ds.delivered')}
+                      </button>
+                      <button type="button" className="tk-btn" data-settle-stop="came_back" aria-pressed={back} disabled={busy || !canBack} onClick={() => !back && answer(d.order_id, { kind: 'came_back', reason: null, note: '' })}>
+                        <Ico n="repeat" />
+                        {t('dd.came_back')}
+                      </button>
+                    </span>
+                  )}
+                  {stop?.kind === 'came_back' && counting && (
+                    <span className="dl-ask" role="group" aria-label={fill(t('dd.cb.title'), { d: carriedTag(d.token_label) })}>
+                      {CAME_BACK_REASONS.map((x) => (
+                        <button key={x} type="button" className="tk-btn" data-settle-stop-reason={x} aria-pressed={stop.reason === x} disabled={busy} onClick={() => answer(d.order_id, { ...stop, reason: x })}>
+                          {t(`dd.reason.${x}`)}
+                        </button>
+                      ))}
+                      <span className="tk-field">
+                        <label>{t(stop.reason === 'other' ? 'ds.note_required' : 'ds.note')}</label>
+                        <input dir="auto" maxLength={200} data-settle-stop-note="" value={stop.note} disabled={busy} onChange={(e) => answer(d.order_id, { ...stop, note: e.currentTarget.value })} />
+                      </span>
+                    </span>
+                  )}
+                  {fix === d.order_id && counting && !back && (
                     <span className="dk-fix">
                       {!d.paid && dm.length > 0 && (
                         <span className="bchips" role="group" aria-label={t('ds.paid_other')}>
@@ -262,8 +340,8 @@ export function RiderSettle(p: { rider: RiderCash; next: RiderCash | null; onClo
                   )}
                 </span>
                 <span className="dk-row__r row dk-x-gap6">
-                  {d.paid ? <Chip tone="ok" icon="check">{t('ds.paid')}</Chip> : <Money m={paidAt !== undefined ? 0 : d.cash_due_minor} />}
-                  {counting && (
+                  {d.paid ? <Chip tone="ok" icon="check">{t('ds.paid')}</Chip> : <Money m={back || paidAt !== undefined ? 0 : d.cash_due_minor} />}
+                  {counting && !back && (
                     <button type="button" className="tk-btn" data-settle-fix="" aria-expanded={fix === d.order_id} onClick={() => setFix((f) => (f === d.order_id ? null : d.order_id))}>
                       {t('ds.fix')}
                     </button>
@@ -347,14 +425,14 @@ export function RiderSettle(p: { rider: RiderCash; next: RiderCash | null; onClo
             {t(phase.final === true ? 'ds.final_approved' : 'ds.approved')}
           </div>
         )}
-        {counting && ready !== 'ok' && ready !== 'count' && <div className="tk-hint">{t(NEED_KEY[ready])}</div>}
+        {counting && ready !== 'ok' && ready !== 'count' && <div className="tk-hint" data-settle-need="">{ready === 'bags' && openBag !== undefined ? fill(t('ds.need.bag_open'), { d: carriedTag(openBag.token_label) }) : t(NEED_KEY[ready])}</div>}
         {err !== null && (
           <div className="tk-banner tk-banner--warn" role="alert">
             {err}
           </div>
         )}
 
-        {phase.k !== 'waiting' && <FinalChoiceRow buttons={finals} chosen={finalNow} onPick={setFinalPick} />}
+        {phase.k !== 'waiting' && !onlyBacks && <FinalChoiceRow buttons={finals} chosen={finalNow} onPick={setFinalPick} />}
         <div className="dlg__f" data-settle-fiscal-slot="">
           {phase.k === 'waiting' ? (
             <button type="button" className="tk-btn tk-btn--lg" data-settle-take-back="" onClick={() => void takeBack()}>
@@ -372,14 +450,16 @@ export function RiderSettle(p: { rider: RiderCash; next: RiderCash | null; onClo
                 aria-disabled={busy || ready !== 'ok' || cash === null}
                 onClick={() => void send(phase.k === 'approved' ? phase.alert_id : undefined)}
               >
-                {phase.k === 'count' && verdict.kind === 'short' ? (
+                {onlyBacks ? (
+                  fill(t('ds.save_backs'), { n: String(backs.length) })
+                ) : phase.k === 'count' && verdict.kind === 'short' ? (
                   t('ds.ask')
                 ) : plainFinal(finals) ? (
                   // ⚠️ 05 FB-8 (owner D-12 2026-12-21; QA R3-16): no adapter → Final bill, the count small; ⚠️ 12 v1.6 (owner
                   // minor R3-25): action first, "Settle · Final bill"
-                  <FinalBillLabel main={t('ds.settle_final')} sub={fill(t(r.deliveries.length === 1 ? 'ds.orders_one' : 'ds.orders_n'), { n: String(r.deliveries.length) })} />
+                  <FinalBillLabel main={t('ds.settle_final')} sub={fill(t(here.length === 1 ? 'ds.orders_one' : 'ds.orders_n'), { n: String(here.length) })} />
                 ) : (
-                  fill(t('ds.settle_n'), { n: String(r.deliveries.length) })
+                  fill(t('ds.settle_n'), { n: String(here.length) })
                 )}
               </button>
             </>

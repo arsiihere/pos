@@ -1,5 +1,6 @@
 import { act } from 'react';
 import { afterEach, describe, expect, it } from 'vitest';
+import { setLanguage, t } from '../../../../../i18n';
 import { flush, mount, type Mounted } from '../../../../../../test/dom';
 import { ShellContext, type Shell } from '../../../shell/hooks';
 import { createLiveBus } from '../../../shell/live';
@@ -21,9 +22,10 @@ const faisal: RiderCash = {
   name: 'Faisal',
   out_since: NOW - 70 * MIN,
   out_now: 0,
+  phone_has_trip: false,
   deliveries: [
-    { order_id: 'O3', bill_id: null, token_label: 'D3', state: 'delivered', door_dues: [{ mode_ids: ['jazz'], due_minor: 132_000 }], area_name: 'Garden Block', paid: false, cash_due_minor: 132_000, delivered_at: NOW - 30 * MIN },
-    { order_id: 'O5', bill_id: 'B5', token_label: 'D5', state: 'delivered', door_dues: [], area_name: 'University Road', paid: true, cash_due_minor: 0, delivered_at: NOW - 20 * MIN },
+    { order_id: 'O3', trip_id: 'T1', rider_said: null, bill_id: null, token_label: 'D3', state: 'delivered', door_dues: [{ mode_ids: ['jazz'], due_minor: 132_000 }], area_name: 'Garden Block', paid: false, cash_due_minor: 132_000, delivered_at: NOW - 30 * MIN },
+    { order_id: 'O5', trip_id: 'T1', rider_said: null, bill_id: 'B5', token_label: 'D5', state: 'delivered', door_dues: [], area_name: 'University Road', paid: true, cash_due_minor: 0, delivered_at: NOW - 20 * MIN },
   ],
   came_back: [],
   floats: [{ trip_id: 'T1', float_minor: 200_000, dispatched_at: NOW - 70 * MIN }],
@@ -39,9 +41,10 @@ let m: Mounted | null = null;
 afterEach(() => {
   m?.unmount();
   m = null;
+  setLanguage('en');
 });
 
-function harness(o: { command?: (type: string, p: Record<string, unknown>) => unknown; myRequests?: () => unknown[]; allowed?: (p: string) => boolean; finalChoice?: unknown; riders?: RiderCash[] } = {}) {
+function harness(o: { command?: (type: string, p: Record<string, unknown>) => unknown; myRequests?: () => unknown[]; allowed?: (p: string) => boolean; finalChoice?: unknown; riders?: RiderCash[] | (() => RiderCash[]) } = {}) {
   const live = createLiveBus();
   const commands: Array<{ type: string; payload: Record<string, unknown> }> = [];
   const shell = {
@@ -54,7 +57,7 @@ function harness(o: { command?: (type: string, p: Record<string, unknown>) => un
         if (path === '/queries/my-requests') return { ok: true, data: { requests: o.myRequests?.() ?? [] } };
         // ⚠️ 05 v1.0.103 FB-12: the Final buttons' read (absent = an older hub: no choice, no fiscalize)
         if (path === '/queries/fiscal-status') return o.finalChoice === undefined ? { ok: false, error: { kind: 'api', status: 404, code: 'NOT_FOUND', details: {} } } : { ok: true, data: { final_choice: o.finalChoice } };
-        return { ok: true, data: { riders: o.riders ?? [faisal] } };
+        return { ok: true, data: { riders: typeof o.riders === 'function' ? o.riders() : (o.riders ?? [faisal]) } };
       },
       command: async (type: string, payload: Record<string, unknown>) => {
         commands.push({ type, payload });
@@ -311,5 +314,215 @@ describe('[12 v1.6 pre-pilot 4] the settle sheet holds the note count', () => {
     const dlg = q('[data-settle]')!.closest('.dlg')!;
     expect(dlg.classList.contains('dl-settle-dlg')).toBe(true);
     expect(dlg.querySelector('.dk-count')).not.toBeNull();
+  });
+});
+
+// ⚠️ 12r v0.10 §3.6 RC-8, RC-9 (frames RiderBag, RiderNoBag): a Came back the rider marked is looked for at the counter
+const withBag = (bag: 'waiting' | 'here' | 'missing' | null): RiderCash => ({ ...faisal, came_back: [{ order_id: 'O6', trip_id: 'T1', token_label: 'D6', area_name: 'University Road', reason: 'refused', bag }] });
+const setInput = (el: HTMLElement, value: string) =>
+  act(() => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(el, value);
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+const click = async (sel: string) => {
+  act(() => q(sel)!.click());
+  await flush();
+};
+const goOff = () => q('[data-settle-go]')!.getAttribute('aria-disabled');
+const sent = (h: ReturnType<typeof harness>) => h.commands.map((c) => [c.type, c.payload] as const);
+
+describe('[12r RC-8, RC-9] the bag question', () => {
+  /** the hub's side of #18 and #3: the next Q2 shows the answer */
+  const answering = (allowed?: (p: string) => boolean) => {
+    let now = withBag('waiting');
+    const h = harness({
+      riders: () => [now],
+      ...(allowed === undefined ? {} : { allowed }),
+      command: (type, p) => {
+        if (type === 'ConfirmBag') now = withBag(p['here'] === true ? 'here' : 'missing');
+        if (type === 'MarkDeliveryDelivered') now = { ...faisal, deliveries: [...faisal.deliveries, { ...faisal.deliveries[0]!, order_id: 'O6', token_label: 'D6', cash_due_minor: 165_000 }] };
+        return { ok: true, data: { changed: true } };
+      },
+    });
+    return h;
+  };
+
+  it.each(['en', 'ur'] as const)('(%s) it stands in the settle, says who marked it, and stops the settle until it is answered; Here → #18', async (lang) => {
+    const h = answering();
+    await open(h);
+    act(() => setLanguage(lang));
+    typeAmount('3320');
+    const card = q('[data-bag-row="O6"]')!;
+    for (const key of ['dd.reason.refused', 'ds.bag.yes', 'ds.bag.no'] as const) expect(card.textContent).toContain(t(key));
+    expect(card.textContent).toContain('Faisal');
+    expect(goOff()).toBe('true');
+    expect(q('[data-settle-need]')!.textContent).toBe(t('ds.need.bags'));
+    await click('[data-bag="here"]');
+    expect(sent(h)).toEqual([['ConfirmBag', { order_id: 'O6', trip_id: 'T1', here: true }]]);
+    expect(q('[data-bag="here"]')).toBeNull();
+    expect(goOff()).toBe('false');
+    expect((q('[data-settle-typed]') as HTMLInputElement).value).toBe('3320'); // what she counted stays
+  });
+
+  it('No bag → delivered after all: #3 with after_came_back; the order joins the settle and its cash the total', async () => {
+    const h = answering();
+    await open(h);
+    await click('[data-bag="none"]');
+    expect(q('[data-settle-need]')!.textContent).toBe('D6 is still open');
+    await click('[data-bag="after_all"]');
+    expect(sent(h)).toEqual([['MarkDeliveryDelivered', { order_id: 'O6', trip_id: 'T1', after_came_back: true }]]);
+    expect(q('[data-settle-row="O6"]')).not.toBeNull();
+    expect(q('[data-settle-should]')!.textContent).toContain('4,970');
+  });
+
+  it('The bag is lost: a manager types what happened → #18 Not here with the note; a cashier is told to call one', async () => {
+    const h = answering();
+    await open(h);
+    await click('[data-bag="none"]');
+    await click('[data-bag="lost"]');
+    expect(q('[data-bag="lost_go"]')!.getAttribute('aria-disabled')).toBe('true');
+    setInput(q('[data-bag-note]')!, ' The bike fell, food on the road ');
+    await click('[data-bag="lost_go"]');
+    expect(sent(h)).toEqual([['ConfirmBag', { order_id: 'O6', trip_id: 'T1', here: false, note: 'The bike fell, food on the road' }]]);
+    expect(q('[data-bag-row="O6"]')!.textContent).toContain('Bag lost');
+
+    m!.unmount();
+    const c = answering((p) => p !== 'close-shift-for-others');
+    await open(c);
+    await click('[data-bag="none"]');
+    await click('[data-bag="lost"]');
+    expect(q('[data-bag-note]')).toBeNull();
+    expect(q('[data-bag-row="O6"]')!.textContent).toContain(t('ds.bag.manager'));
+    expect(c.commands).toEqual([]);
+  });
+
+  it('a wrong tap on No bag goes back; without dispatch-delivery nothing can be answered and it says why', async () => {
+    await open(answering());
+    await click('[data-bag="none"]');
+    await click('[data-bag="back"]');
+    expect(q('[data-bag="here"]')).not.toBeNull();
+    m!.unmount();
+    const h = answering((p) => p !== 'dispatch-delivery');
+    await open(h);
+    await click('[data-bag="here"]');
+    expect(h.commands).toEqual([]);
+    expect(q('[data-bag-row="O6"]')!.textContent).toContain(t('ds.bag.no_right'));
+  });
+
+  it("the hub's refusal shows in the row", async () => {
+    await open(harness({ riders: [withBag('waiting')], command: () => ({ ok: false, error: { kind: 'api', code: 'DELIVERY_STATE_CHANGED', status: 409, details: { state: 'waiting' } } }) }));
+    await click('[data-bag="here"]');
+    expect(q('[data-bag-row="O6"] [role="alert"]')!.textContent).toBe(t('errors.DELIVERY_STATE_CHANGED'));
+  });
+
+  it('a rider with nothing but the bag: the question is on his own sheet, where there is no settle', async () => {
+    const h = harness({ riders: [{ ...withBag('waiting'), deliveries: [], floats: [] }] });
+    m = mount();
+    m.render(
+      <ShellContext.Provider value={h.shell}>
+        <DeskRiders />
+      </ShellContext.Provider>,
+    );
+    await flush();
+    await click('[data-rider-row="S_F"]');
+    expect(q('[data-settle-open]')).toBeNull();
+    await click('[data-bag="here"]');
+    expect(h.commands[0]!.type).toBe('ConfirmBag');
+  });
+
+  it('a checked bag asks nothing; Change still corrects it (RC-9), and a lost one can be found', async () => {
+    for (const bag of ['here', 'missing'] as const) {
+      const h = harness({ riders: [withBag(bag)] });
+      await open(h);
+      expect(q('[data-bag="none"]')).toBeNull();
+      expect(q('[data-bag="after_all"]')).toBeNull();
+      await click('[data-bag="change"]');
+      expect(q('[data-bag="after_all"]')).not.toBeNull();
+      expect(q('[data-bag="here"]') !== null).toBe(bag === 'missing');
+      m!.unmount();
+    }
+  });
+});
+
+describe('[12r RC-5] Delivered or Came back?', () => {
+  const out = (o: Partial<RiderCash> = {}): RiderCash => ({ ...faisal, out_now: 1, deliveries: faisal.deliveries.map((x) => (x.order_id === 'O3' ? { ...x, state: 'out' as const, delivered_at: null } : x)), ...o });
+
+  it.each(['en', 'ur'] as const)('(%s) an OUT stop is asked before the settle; Delivered → #8 alone, as it marks it itself', async (lang) => {
+    const h = harness({ riders: [out()] });
+    await open(h);
+    act(() => setLanguage(lang));
+    typeAmount('3320');
+    expect(goOff()).toBe('true');
+    expect(q('[data-settle-need]')!.textContent).toBe(t('ds.need.stops'));
+    await click('[data-settle-row="O3"] [data-settle-stop="delivered"]');
+    expect(goOff()).toBe('false');
+    await click('[data-settle-go]');
+    expect(h.commands.map((c) => c.type)).toEqual(['SettleRider']);
+    expect(h.commands[0]!.payload).toMatchObject({ order_ids: ['O3', 'O5'], given_minor: 332_000 });
+  });
+
+  it('Came back: the reason, then Settle sends #4 first and #8 without it; a second try never marks it twice', async () => {
+    let refuse = true;
+    const h = harness({ riders: [out()], command: (type) => (type === 'SettleRider' && refuse ? { ok: false, error: { kind: 'network' } } : { ok: true, data: { changed: true, short_minor: 0 } }) });
+    await open(h);
+    await click('[data-settle-stop="came_back"]');
+    expect(q('[data-settle-should]')!.textContent).toContain('2,000');
+    typeAmount('2000');
+    expect(q('[data-settle-need]')!.textContent).toBe(t('ds.need.stop_reason'));
+    await click('[data-settle-stop-reason="customer_not_found"]');
+    await click('[data-settle-go]');
+    expect(h.commands.map((c) => c.type)).toEqual(['MarkDeliveryCameBack', 'SettleRider']);
+    expect(h.commands[0]!.payload).toEqual({ order_id: 'O3', trip_id: 'T1', came_back_id: expect.stringMatching(/^[0-9A-HJKMNP-TV-Z]{26}$/), reason: 'customer_not_found' });
+    expect(h.commands[1]!.payload).toMatchObject({ order_ids: ['O5'], trip_ids: ['T1'], given_minor: 200_000 });
+    refuse = false;
+    await click('[data-settle-go]');
+    expect(h.commands.map((c) => c.type)).toEqual(['MarkDeliveryCameBack', 'SettleRider', 'SettleRider']);
+    expect(q('[data-settle-done]')!.textContent).toContain('1 order closed');
+  });
+
+  it('#4 refused: it is told, and no money moves', async () => {
+    const h = harness({ riders: [out()], command: () => ({ ok: false, error: { kind: 'api', code: 'DELIVERY_STATE_CHANGED', status: 409, details: { state: 'delivered' } } }) });
+    await open(h);
+    await click('[data-settle-stop="came_back"]');
+    await click('[data-settle-stop-reason="refused"]');
+    typeAmount('2000');
+    await click('[data-settle-go]');
+    expect(h.commands.map((c) => c.type)).toEqual(['MarkDeliveryCameBack']);
+    expect(q('[data-settle] [role="alert"]')!.textContent).toContain('D3');
+  });
+
+  it('all he had came back: the marks alone, no #8, and the sheet closes', async () => {
+    const h = harness({ riders: [out({ deliveries: [{ ...faisal.deliveries[0]!, state: 'out', delivered_at: null }], floats: [] })] });
+    await open(h);
+    await click('[data-settle-stop="came_back"]');
+    await click('[data-settle-stop-reason="refused"]');
+    expect(q('[data-settle-go]')!.textContent).toBe('Save: 1 came back');
+    await click('[data-settle-go]');
+    expect(h.commands.map((c) => c.type)).toEqual(['MarkDeliveryCameBack']);
+    expect(q('[data-settle]')).toBeNull();
+  });
+
+  it('his phone has the trip and a stop is OUT → "has not sent these yet"; his tap then answers the question by itself', async () => {
+    let now = out({ phone_has_trip: true });
+    const h = harness({ riders: () => [now] });
+    await open(h);
+    expect(q('[data-settle-phone]')!.textContent).toBe('Faisal’s phone has not sent these yet. Ask him to open the app.');
+    typeAmount('3320');
+    now = faisal;
+    act(() => h.shell.live.frame({ type: 'delivery_board_changed', bill_keys: ['delivery:O3'] } as never));
+    await act(async () => void (await new Promise((r) => setTimeout(r, 300))));
+    await flush();
+    expect(q('[data-settle-phone]')).toBeNull();
+    expect(q('[data-settle-stop]')).toBeNull();
+    expect(goOff()).toBe('false');
+    m!.unmount();
+    await open(harness({ riders: [out()] }));
+    expect(q('[data-settle-phone]')).toBeNull();
+  });
+
+  it('a cashier without dispatch-delivery can say Delivered, not Came back', async () => {
+    await open(harness({ riders: [out()], allowed: (p) => p !== 'dispatch-delivery' }));
+    expect((q('[data-settle-stop="came_back"]') as HTMLButtonElement).disabled).toBe(true);
+    expect((q('[data-settle-stop="delivered"]') as HTMLButtonElement).disabled).toBe(false);
   });
 });

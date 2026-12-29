@@ -65,7 +65,7 @@ const SCREENS = ['takeaway', 'cashier', 'manager', 'delivery'] as const;
 export interface DlDevice {
   token: string;
   device_id: string;
-  device_type: 'cashier_kiosk' | 'tablet' | 'kds';
+  device_type: 'cashier_kiosk' | 'tablet' | 'kds' | 'rider';
 }
 export interface DeliveryHub {
   hub: TestHub;

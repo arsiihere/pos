@@ -657,3 +657,27 @@ describe('[12 v1.6 QA R3-26 minors, D-28] the cancel sheets', () => {
     expect((q('.tk-remove .tk-dlg__acts button') as HTMLElement).textContent).toBe('آرڈر رہنے دیں');
   });
 });
+
+// ⚠️ 12r v0.10 §3.6 RC-9 (12r pseudocode 02 "Other places"): a wrong Came back corrected where the board opens the delivery
+describe('[12r RC-9] It was delivered after all', () => {
+  const back = row({ state: 'came_back', trip_id: 'T1', came_back_reason: 'refused' });
+
+  it.each(['en', 'ur'] as const)('(%s) asked once, then #3 with after_came_back on the same trip', async (lang) => {
+    setLanguage(lang);
+    const s = setup({ row: back, grants: ['take-order', 'dispatch-delivery'] });
+    await show(s);
+    await click('[data-dd="after_all"]');
+    expect(s.command).not.toHaveBeenCalled();
+    await click('.dd-sheet--after_all [data-dd-go]');
+    expect(s.command.mock.calls).toEqual([['MarkDeliveryDelivered', { order_id: 'O16', trip_id: 'T1', after_came_back: true }]]);
+    expect(document.querySelector('.dd-sheet--after_all')).toBeNull();
+    setLanguage('en');
+  });
+
+  it('only on a Came back, and only for dispatch-delivery', async () => {
+    for (const [r, grants] of [[back, ['take-order']], [row({ state: 'out', trip_id: 'T1' }), ['dispatch-delivery']], [row(), ['dispatch-delivery']]] as const) {
+      await show(setup({ row: r, grants: [...grants] }));
+      expect(document.querySelector('[data-dd="after_all"]')).toBeNull();
+    }
+  });
+});
