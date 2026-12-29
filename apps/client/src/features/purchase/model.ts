@@ -101,6 +101,12 @@ export interface ItemState {
   /** all of it, as it will be ordered; null = nothing said yet */
   qty: number | null;
   at: 'order' | 'look' | 'enough' | 'by_hand';
+  /** O-4, O-6: more may be needed than the sum knows */
+  need_about: boolean;
+  /** the plates of a dish that uses it cannot be read: no number stands for it */
+  unread: boolean;
+  /** nobody knows how much to order: `unread`, or none is needed for sure and what is there was only just written */
+  open: boolean;
   wrong: boolean;
 }
 
@@ -123,6 +129,13 @@ export const platesOf = (d: OrderNeedsResponse['dishes'][number], draft: Pick<Or
   return typed === undefined ? d.plates : readBox(typed, d.sale_unit);
 };
 
+/** O-4: a number that cannot be read, or one taken out: never 0. Nothing to copy and nothing written is no mistake. */
+export const wrongPlates = (d: OrderNeedsResponse, draft: Pick<OrderDraft, 'plates'>): OrderNeedsResponse['dishes'] =>
+  d.dishes.filter((x) => platesOf(x, draft) === null && (x.plates !== null || (draft.plates[x.item_id] ?? '').trim() !== ''));
+
+/** O-7, D-12: sent, and due after the last day bought for: said, never taken off */
+export const lateLines = (s: ItemState, until: string): ItemState['way'] => (s.sum.by === 'recipe' ? s.way.filter((l) => l.due_date > until) : []);
+
 export function itemStates(d: OrderNeedsResponse, draft: OrderDraft): ItemState[] {
   const need = usageNeed(
     d.dishes.map((x) => ({
@@ -130,6 +143,9 @@ export function itemStates(d: OrderNeedsResponse, draft: OrderDraft): ItemState[
       usage: new Map(x.usage.map((u) => [u.stock_item_id, { num: BigInt(u.num), den: BigInt(u.den) * BigInt(x.usage_plates) }])),
     })),
   );
+  const usedIn = (dishes: OrderNeedsResponse['dishes']): Set<string> => new Set(dishes.flatMap((x) => x.usage.map((u) => u.stock_item_id)));
+  const noNumber = usedIn(d.dishes.filter((x) => platesOf(x, draft) === null));
+  const misread = usedIn(wrongPlates(d, draft));
   const active = new Set(d.suppliers.filter((s) => s.active).map((s) => s.supplier_id));
   const open = d.open_lines.filter((l) => l.due_date >= d.today && (l.came === null || draft.not_it.includes(cameKey(l))));
   return d.items.map((item): ItemState => {
@@ -149,7 +165,11 @@ export function itemStates(d: OrderNeedsResponse, draft: OrderDraft): ItemState[
       safety_bp: item.safety_bp,
       limits: item.limits === null ? null : { min: BigInt(item.limits.min), max: BigInt(item.limits.max) },
     });
-    const nothing = sum.by === 'recipe' && sum.need === 0n;
+    const byRecipe = sum.by === 'recipe';
+    const unread = byRecipe && misread.has(id);
+    // O-4, O-6: needed by a dish with a gap in its recipe, or without a number, is not "nothing needed"
+    const unsure = item.need_about || noNumber.has(id);
+    const nothing = byRecipe && sum.need === 0n && !unsure;
     const proposed = nothing ? 0 : sum.qty === null ? null : Number(sum.qty);
     const first = item.suppliers.find((s) => active.has(s.supplier_id));
     const given = draft.lines[id];
@@ -165,10 +185,12 @@ export function itemStates(d: OrderNeedsResponse, draft: OrderDraft): ItemState[
       return { ...l, typed, qty: l.keep ? (typed ?? 0) : whole, pack_qty: pack, packs: whole !== (typed ?? 0) ? whole : null, rate_minor: rate.minor, rate_date: rate.date };
     });
     const asks = item.there === null && !nothing && sum.by !== 'hand';
-    const at = asks ? 'look' : given !== undefined || draft.added.includes(id) || (proposed ?? 0) > 0 ? 'order' : sum.by === 'hand' ? 'by_hand' : 'enough';
+    const at = asks ? 'look' : given !== undefined || draft.added.includes(id) || (proposed ?? 0) > 0 || unread ? 'order' : sum.by === 'hand' ? 'by_hand' : 'enough';
     return {
       item, sum, there, below_zero: item.there !== null && item.there.qty < 0 && written === null, way, waits: mine.filter((l) => l.waits), proposed, lines,
       qty: raw.length === 0 ? proposed : lines.reduce((n, l) => n + l.qty, 0), at, wrong,
+      need_about: byRecipe && unsure, unread,
+      open: unread || (item.there === null && byRecipe && unsure && given === undefined && (proposed ?? 0) === 0),
     };
   });
 }

@@ -6,7 +6,7 @@ import { amount, day, joined, named, num, po } from './words';
 
 // 15 v0.3 §8 S-1, S-4: the way in on Inventory's page: to order, and what is on the way or late.
 /** ⚠️ O-18: above them each order of today or earlier with "It came"; its weights only when the branch fills them in (O-18a) */
-export function OrderRow({ canOrder, filled, onOpen, onCame }: { canOrder: boolean; filled: boolean; onOpen: (page: 'order' | 'orders') => void; onCame: ((order_id: string) => void) | null }) {
+export function OrderRow({ canOrder, filled, onOpen, onCame }: { canOrder: boolean; filled: boolean; onOpen: (page: 'order' | 'one' | 'orders') => void; onCame: ((order_id: string) => void) | null }) {
   const reads = usePurchaseReads();
   const [read] = useSupplierRead(() => reads.orders('open'), 'open');
   const all = read.k === 'ready' ? read.data.orders : [];
@@ -35,6 +35,13 @@ export function OrderRow({ canOrder, filled, onOpen, onCame }: { canOrder: boole
       {canOrder && (
         <button type="button" className="og-home inv-full" data-row="order-goods" onClick={() => onOpen('order')}>
           <span>{po('back')}</span>
+          <Ico name="chev" />
+        </button>
+      )}
+      {/* ⚠️ 15 v0.4 O-48 */}
+      {canOrder && (
+        <button type="button" className="og-home inv-full" data-row="order-one" onClick={() => onOpen('one')}>
+          <span>{po('one.title')}</span>
           <Ico name="chev" />
         </button>
       )}

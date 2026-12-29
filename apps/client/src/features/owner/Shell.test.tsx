@@ -75,6 +75,7 @@ describe('[01b §8] owner shell (design handoff README §9)', () => {
       'Stock items',
       'Delivery prices', // ⚠️ 08 v1.4.9 E6-15
       'Stock shortage', // ⚠️ 16 v0.2 K-8
+      'Money in stock', // ⚠️ 15 v0.4 O-47
       'Recipes', // ⚠️ 08b v1.0 §8.1: the Recipes page joins the Menu section
       '# Restaurant',
       'Floors and tables',
@@ -116,6 +117,7 @@ describe('[01b §8] owner shell (design handoff README §9)', () => {
       'اسٹاک آئٹم',
       'ڈیلیوری کی قیمتیں',
       'اسٹاک میں کمی', // ⚠️ 16 v0.2 K-8
+      'اسٹاک میں رکا پیسہ', // ⚠️ 15 v0.4 O-47
       'ترکیبیں', // ⚠️ 08b v1.0 §8.1 (draft Urdu, 08b/urdu-todo.md)
       '# ریسٹورنٹ',
       'فلور اور میزیں',
@@ -162,6 +164,7 @@ describe('[01b §8] owner shell (design handoff README §9)', () => {
       '#/stock-items',
       '#/delivery-prices', // ⚠️ 08 v1.4.9 E6-15
       '#/stock-shortage', // ⚠️ 16 v0.2 K-8
+      '#/stock-money', // ⚠️ 15 v0.4 O-47
       '#/recipes', // ⚠️ 08b v1.0 §8.1
       '#/floors',
       '#/stations',

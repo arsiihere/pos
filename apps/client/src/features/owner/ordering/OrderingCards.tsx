@@ -13,21 +13,22 @@ import { BranchPick } from '../suppliers/parts';
 import { addedSupplier, daysText, limitsText, moved, packText, qtyOf, rateText, type SupplierDraft } from './ordering';
 import type { Ordering } from './useOrdering';
 
-function Amount({ label, name, value, affix, error, disabled, onChange }: { label: string; name: string; value: string; affix: string; error: string | undefined; disabled: boolean; onChange: (v: string) => void }) {
+function Amount({ label, name, value, affix, error, disabled, focus = false, onChange }: { label: string; name: string; value: string; affix?: string; focus?: boolean; error: string | undefined; disabled: boolean; onChange: (v: string) => void }) {
   return (
     <label className={`pos-field${error !== undefined ? ' pos-field--error' : ''}`}>
       <span className="pos-field__label">{label}</span>
-      <span className="pos-input-affix po-amount">
-        <input className="pos-input pos-input--mono" name={name} inputMode="decimal" autoComplete="off" value={value} disabled={disabled} onChange={(e) => onChange(e.target.value)} />
-        <span>{affix}</span>
+      <span className={affix === undefined ? undefined : 'pos-input-affix po-amount'}>
+        <input className="pos-input pos-input--mono" name={name} inputMode="decimal" autoComplete="off" autoFocus={focus} value={value} disabled={disabled} onChange={(e) => onChange(e.target.value)} />
+        {affix !== undefined && <span>{affix}</span>}
       </span>
       {error !== undefined && <span className="pos-field__error">{error}</span>}
     </label>
   );
 }
 
-/** O-3: at least, at most and the addition for safety; under "How often is it counted?" */
-export function LimitsPart({ ordering, unit, branchIds, disabled }: { ordering: Ordering; unit: StockUnit; branchIds: readonly string[]; disabled: boolean }) {
+/** O-3: at least, at most and the addition for safety; under "How often is it counted?"; ⚠️ 15 v0.4 O-45 (picture 75): for
+ *  how many days it is enough. `limit`: the field "Set a limit" opened the form at. */
+export function LimitsPart({ ordering, unit, branchIds, disabled, limit }: { ordering: Ordering; unit: StockUnit; branchIds: readonly string[]; disabled: boolean; limit: 'days' | 'max' | null }) {
   const { entry, loadError, branchId, setBranchId, edit } = ordering;
   const say = entry === undefined ? null : limitsText(entry.draft, unit);
   return (
@@ -47,9 +48,11 @@ export function LimitsPart({ ordering, unit, branchIds, disabled }: { ordering: 
           {entry.stored.unit_changed && <Banner tone="warn" text={t('po.item.unit_changed')} />}
           <div className="po-two">
             <Amount label={t('po.item.min')} name="min_qty" value={entry.draft.min} affix={quantityAffix(unit)} error={entry.errors.min} disabled={disabled} onChange={(min) => edit({ min })} />
-            <Amount label={t('po.item.max')} name="max_qty" value={entry.draft.max} affix={quantityAffix(unit)} error={entry.errors.max} disabled={disabled} onChange={(max) => edit({ max })} />
+            <Amount label={t('po.item.max')} name="max_qty" value={entry.draft.max} affix={quantityAffix(unit)} error={entry.errors.max} disabled={disabled} focus={limit === 'max'} onChange={(max) => edit({ max })} />
           </div>
-          <p className="po-note" data-limits-say="">{say ?? t('po.item.limits_none')}</p>
+          {(say !== null || entry.draft.keep.trim() === '') && <p className="po-note" data-limits-say="">{say ?? t('po.item.limits_none')}</p>}
+          <Amount label={t('po.item.keep')} name="keep_days" value={entry.draft.keep} error={entry.errors.keep} disabled={disabled} focus={limit === 'days'} onChange={(keep) => edit({ keep })} />
+          <p className="po-note" data-keep-help="">{t(entry.draft.max.trim() === '' ? 'po.item.keep_help' : 'po.item.keep_max')}</p>
           <Amount label={t('po.item.safety')} name="safety_bp" value={entry.draft.safety} affix="%" error={entry.errors.safety} disabled={disabled} onChange={(safety) => edit({ safety })} />
         </>
       )}

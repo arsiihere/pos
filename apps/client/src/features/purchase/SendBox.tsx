@@ -11,15 +11,20 @@ import { Choice } from '../suppliers/forms';
 import { usePurchaseReads } from './api';
 import { totalOf, type Card, type CardLine } from './model';
 import './styles';
-import { amount, at, comingDays, keepLang, longDay, named, num, paperLang, perUnit, po, rs, supplierText, textInput } from './words';
+import { amount, comingDays, keepLang, longDay, named, num, paperLang, perUnit, po, rs, supplierText, textInput, when } from './words';
 
 // 15 v0.3 O-9 – O-11, O-17 (pictures 51, 53): an order goes out in one of three ways; then its words.
 
 type By = 'print' | 'copy' | 'phone';
 const WAYS: readonly By[] = ['copy', 'print', 'phone'];
 
-export function LinesTable({ lines }: { lines: ReadonlyArray<Pick<CardLine, 'order_line_id' | 'name' | 'stock_unit' | 'qty' | 'rate_minor' | 'pack_qty'>> }) {
+/** O-8: what the sum leaves out */
+export function Unpriced({ lines }: { lines: ReadonlyArray<Pick<CardLine, 'stock_unit' | 'qty' | 'rate_minor'>> }) {
   const total = totalOf(lines);
+  return total.without_rate > 0 && total.minor !== null && <p className="kh-sub">{total.without_rate === 1 ? po('without_one') : po('without', { n: num(total.without_rate) })}</p>;
+}
+
+export function LinesTable({ lines }: { lines: ReadonlyArray<Pick<CardLine, 'order_line_id' | 'name' | 'stock_unit' | 'qty' | 'rate_minor' | 'pack_qty'>> }) {
   return (
     <>
       <ul className="og-sum">
@@ -33,7 +38,7 @@ export function LinesTable({ lines }: { lines: ReadonlyArray<Pick<CardLine, 'ord
           </li>
         ))}
       </ul>
-      {total.without_rate > 0 && total.minor !== null && <p className="kh-sub">{total.without_rate === 1 ? po('without_one') : po('without', { n: num(total.without_rate) })}</p>}
+      <Unpriced lines={lines} />
     </>
   );
 }
@@ -49,11 +54,19 @@ export interface Sending {
   replaces_seen_seq?: number;
 }
 
-export function SendBox({ order, today, after = null, locked = null, onDue, onLock, onSent, onAgain, onStale }: {
+export function SendBox({ order, today, after = null, one = false, closed = false, same = false, off = false, locked = null, onDue, onLock, onSent, onAgain, onStale }: {
   order: Sending;
   today: string;
   after?: string | null;
+  /** O-48: one thing now: "Comes on: Today" */
+  one?: boolean;
+  /** no amount or no supplier yet */
+  closed?: boolean;
   locked?: Card['locked'];
+  /** as the supplier has it already: there is nothing to tell */
+  same?: boolean;
+  /** the lines have just moved (useMoved) */
+  off?: boolean;
   onDue: (date: string) => void;
   /** sent, and no answer yet: kept on the device, so that a page opened again sends the same (P-28) */
   onLock?: (l: Card['locked']) => void;
@@ -66,10 +79,21 @@ export function SendBox({ order, today, after = null, locked = null, onDue, onLo
   const send = useSend();
   const [by, setBy] = useState<By | null>(null);
   const [there, setThere] = useState<PurchaseChangedDetails | null>(null);
+  /** an item of this order that was put away in the owner app meanwhile */
+  const [gone, setGone] = useState<string | null>(null);
   const held = send.lost || locked !== null;
   const canSend = useCanSend(held);
+  // a refusal is of what was sent: another amount, rate or day takes it away
+  const content = JSON.stringify([order.due_date, order.lines.map((l) => [l.stock_item_id, l.qty, l.rate_minor])]);
+  const { say } = send;
+  const lost = useRef(send.lost);
+  lost.current = send.lost; // "no answer" stays until there is one
+  useEffect(() => {
+    if (!lost.current) say(null);
+  }, [content, say]);
   const go = async (way: By, confirm: boolean) => {
     setBy(way);
+    setGone(null);
     onLock?.({ by: way, confirm });
     const r = await send.run('SendPurchaseOrder', {
       order_id: order.order_id,
@@ -91,6 +115,11 @@ export function SendBox({ order, today, after = null, locked = null, onDue, onLo
     if (r.ok) return onSent(SendPurchaseOrderResult.parse(r.data), way);
     if (r.error.kind !== 'api') return;
     if (r.error.code === 'PERMISSION_DENIED' && order.replaces_seen_seq !== undefined) return send.say(po('over_limit'));
+    const item = r.error.details['stock_item_id'];
+    if (r.error.code === 'STOCK_ITEM_NOT_FOUND' && order.lines.some((l) => l.stock_item_id === item)) {
+      send.say(null);
+      return setGone(String(item));
+    }
     if (r.error.code !== 'PURCHASE_ORDER_CHANGED') return;
     const d = PurchaseChangedDetails.safeParse(r.error.details);
     if (d.success && (d.data.orders?.length ?? 0) + (d.data.receipts?.length ?? 0) > 0) {
@@ -106,12 +135,12 @@ export function SendBox({ order, today, after = null, locked = null, onDue, onLo
   const way = locked?.by ?? by;
   return (
     <>
-      <Field label={po('needed_on')}>
+      <Field label={po(one ? 'one.comes' : 'needed_on')}>
         <select className="kh-in" name="due" disabled={held || send.busy} value={due} onChange={(e) => (send.say(null), onDue(e.target.value))}>
           {due === '' && <option value="">{longDay(order.due_date)}</option>}
           {days.map((d) => (
             <option key={d} value={d}>
-              {longDay(d)}
+              {one && d === today ? po('one.today') : longDay(d)}
             </option>
           ))}
         </select>
@@ -120,22 +149,23 @@ export function SendBox({ order, today, after = null, locked = null, onDue, onLo
       {there !== null && !held && (
         <div className="kh-note" role="alert">
           {(there.orders ?? []).map((o) => (
-            <b key={`${o.order_id}${o.stock_item_id}`}>{po('already', { name: named(o.name), qty: amount(o.qty, o.stock_unit), who: who(o.by_name), time: at(o.at, clock.utcOffsetMs), no: num(o.order_no) })}</b>
+            <b key={`${o.order_id}${o.stock_item_id}`}>{po('already', { name: named(o.name), qty: amount(o.qty, o.stock_unit), who: who(o.by_name), time: when(o.at, clock.utcOffsetMs, today), no: num(o.order_no) })}</b>
           ))}
           {(there.receipts ?? []).map((g) => (
-            <b key={g.event_id + g.stock_item_id}>{po('already_came', { name: nameOf(g.stock_item_id), qty: amount(g.qty, g.stock_unit), who: who(g.by_name), time: at(g.at, clock.utcOffsetMs) })}</b>
+            <b key={g.event_id + g.stock_item_id}>{po('already_came', { name: nameOf(g.stock_item_id), qty: amount(g.qty, g.stock_unit), who: who(g.by_name), time: when(g.at, clock.utcOffsetMs, today) })}</b>
           ))}
           <div className="kh-btns">
             <button type="button" className="btn" disabled={send.busy} onClick={onAgain}>
               {po('sum_again')}
             </button>
-            <button type="button" className="btn" disabled={send.busy || !canSend} onClick={() => void go(by ?? 'phone', true)}>
+            <button type="button" className="btn" disabled={send.busy || !canSend || closed || off} onClick={() => void go(by ?? 'phone', true)}>
               {po('anyway')}
             </button>
           </div>
         </div>
       )}
       {send.error !== null && <StateLine tone="danger" text={send.error} />}
+      {gone !== null && order.lines.some((l) => l.stock_item_id === gone) && <StateLine tone="danger" text={po(order.replaces_seen_seq === undefined ? 'put_away_new' : 'put_away', { name: nameOf(gone), will_not: po('it_will_not') })} />}
       {!canSend && <HubAway />}
       {held && !send.busy ? (
         <div className="kh-btns is-fill">
@@ -144,9 +174,9 @@ export function SendBox({ order, today, after = null, locked = null, onDue, onLo
           </button>
         </div>
       ) : (
-        <div className="kh-btns is-fill">
+        <div className={`kh-btns is-fill${one ? ' og-ways' : ''}`}>
           {WAYS.map((w) => (
-            <button key={w} type="button" className={`btn${w === 'copy' ? ' btn--primary' : ''}`} disabled={send.busy || !canSend || due === ''} aria-busy={(send.busy && by === w) || undefined} onClick={() => void go(w, false)}>
+            <button key={w} type="button" className={`btn${w === 'copy' ? ' btn--primary' : ''}`} disabled={send.busy || !canSend || closed || same || off || due === ''} aria-busy={(send.busy && by === w) || undefined} onClick={() => void go(w, false)}>
               {send.busy && by === w ? t('inventory.saving') : po(w)}
             </button>
           ))}
@@ -188,10 +218,19 @@ function PaperOf({ data, first, preview }: { data: PurchaseOrderResponse; first:
     if (first === 'print') void print();
     // once, when the text is first here
   }, []);
-  const paper = !preview ? null : orderDoc(o, { lang, number: shownRupees, money: (m) => `Rs ${shownRupees(m)}` }, 32, (x) => x);
+  // drawn by the browser: in an Urdu line a Latin name would take the figure after it along, so each stands apart
+  const apart = (x: string, mark: string): string => (lang === 'ur' && x !== '' ? `${mark}${x}\u2069` : x);
+  const shown = {
+    ...o,
+    shop: apart(o.shop, '\u2068'),
+    supplier_name: apart(o.supplier_name, '\u2068'),
+    lines: o.lines.map((l) => ({ ...l, name: apart(l.name, '\u2068') })),
+    replaces: o.replaces === null ? null : apart(o.replaces, '\u2066'),
+  };
+  const paper = !preview ? null : orderDoc(shown, { lang, number: shownRupees, money: (m) => apart(`Rs ${shownRupees(m)}`, '\u2066') }, 32, (x) => x);
   const words = (
     <>
-      <Choice label={po('lang')} name="paper_lang" value={lang} options={[{ k: 'en', text: 'English' }, { k: 'ur', text: 'اردو' }]} onPick={(l) => (setLang(l), keepLang(l), setSaid(null))} />
+      <Choice label={po('lang')} name={`paper_lang.${o.order_no}`} value={lang} options={[{ k: 'en', text: 'English' }, { k: 'ur', text: 'اردو' }]} onPick={(l) => (setLang(l), keepLang(l), setSaid(null))} />
       <textarea ref={box} className="kh-in kh-wa" name="order_text" aria-label={po('for_whatsapp')} readOnly lang={lang} dir={lang === 'ur' ? 'rtl' : 'ltr'} rows={Math.min(text.split('\n').length + 1, 16)} value={text} />
       {said !== null && <StateLine tone={said === 'refused' ? 'warn' : 'ok'} text={said === 'printed' ? po('printed') : t(`kh.copy.${said}`)} />}
       {send.error !== null && <StateLine tone="danger" text={send.error} />}

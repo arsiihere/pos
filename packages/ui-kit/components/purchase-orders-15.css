@@ -103,6 +103,24 @@
 }
 [lang="ur"] :is(.og-due, .og-due small, .og-recv, .og-recv .og-box, .og-pick, .og-pick small, .og-bill, .og-bill small, .og-recv__row > span:first-child) { font-family: var(--font-urdu), var(--font-sans); line-height: 2; }
 
+/* S-16: one thing now */
+.og-ones { list-style: none; margin: 0; padding: 0; }
+.og-ones > li { border-block-start: 1px solid var(--line); }
+.og-ones button { display: flex; align-items: center; justify-content: space-between; gap: 12px; inline-size: 100%; min-block-size: 64px; padding: 8px 0; border: 0; background: none; color: inherit; font: inherit; text-align: start; }
+.og-ones span { min-inline-size: 0; overflow-wrap: anywhere; font-size: 18px; line-height: 28px; }
+.og-ones small { display: block; color: var(--ink-2); font-size: 15px; line-height: 24px; }
+.og-ones svg { flex: none; }
+.og-box.og-one-qty { inline-size: 100%; justify-content: flex-start; }
+.og-box.og-one-qty input { inline-size: 7ch; text-align: start; }
+@supports (field-sizing: content) {
+  .og-box.og-one-qty input { inline-size: auto; min-inline-size: 2ch; max-inline-size: 60%; field-sizing: content; }
+}
+.og-one-from { border-block-start: 1px solid var(--line); padding-block-start: 12px; }
+.og-one-from > :first-child { min-inline-size: 0; overflow-wrap: anywhere; }
+.og-one-from .btn { flex: none; }
+.kh-btns.is-fill.og-ways > .btn--primary { flex: 1 1 100%; } /* picture 77 */
+[lang="ur"] .og-ones :is(span, small) { font-family: var(--font-urdu), var(--font-sans); line-height: 2; }
+
 /* S-6: the weekly items under the daily ones */
 .inv-wk { display: flex; flex-direction: column; gap: 10px; margin-block-start: 14px; padding-block-start: 14px; border-block-start: 1px solid var(--line); }
 .inv-wk__last { color: var(--ink-2); }
@@ -115,6 +133,10 @@
 .pu .og-pg .kh-wa[lang="ur"] { line-height: 40px; }
 .og-paper[lang="en"] { line-height: 22px; }
 
+/* beside a long list the chosen order stays in view */
+@media (min-width: 701px) {
+  .og-orders .og-one { position: sticky; inset-block-start: 12px; max-block-size: calc(100dvh - 190px); overflow-y: auto; }
+}
 @media (max-width: 700px) {
   .og-cols { grid-template-columns: minmax(0, 1fr); }
   .og-it { grid-template-columns: minmax(0, 1fr) auto auto; }

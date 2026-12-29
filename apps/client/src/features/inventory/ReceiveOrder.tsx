@@ -244,8 +244,8 @@ export function ReceiveOrder({ goods, items: plain, bad, day, filled, busy, runn
           onDone={(rest) => (onChange({ ...goods, rest }), setResting(false))}
         />
       )}
-      {shut === 'move' && one !== null && <MoveDialog order_id={one.order_id} seen_seq={one.seen_seq} due_date={one.due_date} today={today} onClose={() => setShut(null)} onSaved={onGone} />}
-      {shut === 'close' && one !== null && <CloseDialog of={{ order_id: one.order_id, line_ids: openIds, seen_seq: one.seen_seq, qty: null }} start={allBad ? 'was_bad' : 'had_none'} onClose={() => setShut(null)} onSaved={onGone} />}
+      {shut === 'move' && one !== null && <MoveDialog order={{ order_no: one.order_no, supplier: goods.supplier }} order_id={one.order_id} seen_seq={one.seen_seq} due_date={one.due_date} today={today} onClose={() => setShut(null)} onSaved={onGone} />}
+      {shut === 'close' && one !== null && <CloseDialog of={{ order_id: one.order_id, line_ids: openIds, seen_seq: one.seen_seq, qty: null, order: { order_no: one.order_no, supplier: goods.supplier } }} start={allBad ? 'was_bad' : 'had_none'} onClose={() => setShut(null)} onSaved={onGone} />}
     </>
   );
 }

@@ -9,7 +9,7 @@ import { iso, rupees } from '../delivery-prices/prices';
 // 16 v0.2 K-2 to K-5a: the words of a day. The figures are the closed sheet's (K-1); here they are only shown.
 
 /** a figure with its unit, or a date, stays in one piece and keeps its direction */
-const whole = (text: string): string => iso(text.replace(/\s/g, '\u00a0'));
+export const whole = (text: string): string => iso(text.replace(/\s/g, '\u00a0'));
 const n = (count: number): string => iso(String(count));
 
 export const rs = (minor: number): string => rupees(String(minor));

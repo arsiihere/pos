@@ -1,6 +1,6 @@
 import { formatQuantity, parseQuantity } from '@pos/domain';
 import type { CostCategory, PatchStockItemRequest } from '@pos/events';
-import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import type { CloudAdmin, CloudError, StockItem, StockItemBranch, StockItemKind, StockUnit } from '../../../api/cloud-admin';
 import { usePhone } from '../../../app/phone';
 import { navigate } from '../../../app/router';
@@ -75,16 +75,23 @@ export function StockItemForm({
   stockItemId,
   branchIds,
   initialKind = 'prepared',
+  limit = null,
+  limitBranch = null,
 }: {
   api: CloudAdmin;
   stockItemId: string;
   branchIds: readonly string[];
   // 08a §8.2: the kind a new stock item starts with (the list tab it was opened from).
   initialKind?: StockItemKind;
+  /** ⚠️ 15 v0.4 O-47: opened by "Set a limit", at this field of this branch */
+  limit?: 'days' | 'max' | null;
+  limitBranch?: string | null;
 }) {
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [generation, setGeneration] = useState(0);
+  // the branch whose limits were shown stays shown when the item is read again
+  const shownBranch = useRef<string | null>(null);
 
   const load = useCallback(async () => {
     const [found, stations] = await Promise.all([findStockItem(api, stockItemId), loadStations(api, branchIds)]);
@@ -120,7 +127,10 @@ export function StockItemForm({
       initialKind={initialKind}
       stations={loaded.stations}
       branchIds={branchIds}
+      limit={limit}
+      limitBranch={limitBranch}
       back={back}
+      shownBranch={shownBranch}
       onReload={() => void load()}
     />
   );
@@ -149,7 +159,10 @@ function Editor({
   initialKind,
   stations,
   branchIds,
+  limit,
+  limitBranch,
   back,
+  shownBranch,
   onReload,
 }: {
   api: CloudAdmin;
@@ -158,7 +171,10 @@ function Editor({
   initialKind: StockItemKind;
   stations: StationsByBranch;
   branchIds: readonly string[];
+  limit: 'days' | 'max' | null;
+  limitBranch: string | null;
   back: ReactNode;
+  shownBranch: { current: string | null };
   onReload: () => void;
 }) {
   const [name, setName] = useState(item?.name ?? '');
@@ -236,7 +252,10 @@ function Editor({
   // 15 v0.3 O-1, O-3: only a bought item is ordered; a change of its unit is saved first, then its limits are entered
   const ordered = !prepared && item !== null && item.kind !== 'prepared';
   const orderable = ordered && sentUnit === item.stock_unit;
-  const ordering = useOrdering({ api, stockItemId: item?.stock_item_id ?? '', unit: sentUnit, branchIds, enabled: orderable });
+  const cards = useOrdering({ api, stockItemId: item?.stock_item_id ?? '', unit: sentUnit, branchIds, startBranch: shownBranch.current ?? limitBranch, enabled: orderable });
+  shownBranch.current = cards.branchId;
+  // "Load again" at the limits: whoever changed them may have changed the item too; what else is typed here is not lost
+  const ordering = { ...cards, reload: Object.keys(patch).length === 0 && rowDirty.size === 0 && !cards.othersDirty ? onReload : cards.reload };
   useRowSave(register, 'ordering', ordering.dirty, ordering.save);
   const changed = [
     ...new Set(item === null ? (name.trim() !== '' ? [labels.name] : []) : Object.keys(patch).map((k) => labels[k as keyof typeof labels])),
@@ -387,6 +406,12 @@ function Editor({
     }
     showError(result.error);
   }
+
+  // the page is long: a refused save is said at its top, so it goes there
+  const refused = stale || banner !== null || kindBlocked !== null;
+  useEffect(() => {
+    if (refused) document.querySelector('.pos-c01form')?.parentElement?.querySelector(':scope > .pos-banner')?.scrollIntoView?.({ block: 'center' });
+  }, [refused]);
 
   if (gone) return <StockItemGone api={api} back={back} />;
 
@@ -638,7 +663,7 @@ function Editor({
                 </label>
               )}
               {orderable ? (
-                <LimitsPart ordering={ordering} unit={sentUnit} branchIds={branchIds} disabled={archived} />
+                <LimitsPart ordering={ordering} unit={sentUnit} branchIds={branchIds} disabled={archived} limit={limit} />
               ) : (
                 <p className="po-note" data-later="">{t(ordered ? 'po.item.after_unit' : 'po.item.after_create')}</p>
               )}

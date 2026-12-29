@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | Module | 17: story N-1 of 08e, rules T4-1 to T4-7, widened by the owner on 2026-12-29 |
-| Version | **v0.4** (2026-12-29), DRAFT. The review of v0.3 (0 BLOCKER, 6 MAJOR, 12 MINOR) is answered here: §14 says where each finding went, §15 what changed. Waits for the owner's OK of the pictures (§13) |
+| Version | **v0.4** (2026-12-29), **READY**: the owner approved pictures 78 to 90 and the line in Foundation §4.1 (v1.25) on 2026-12-30 ("Phase 9 OK, Foundation haan"). The review of v0.3 (0 BLOCKER, 6 MAJOR, 12 MINOR) is answered here: §14 says where each finding went, §15 what changed |
 | Extends | 00 (two commands), 01a (branch settings, snapshot, Start day), 05 (Close the day, Manager tools), 07 (owner day document, owner app), 08 (a card on the Inventory screen) |
 | Tier | T2 |
 | Before it | `docs/reviews/17-checklists-attack.md` (A-1 to A-36), `docs/reviews/17-checklists-review-1.md`, the review of v0.3 |
@@ -335,7 +335,7 @@ With both missing and to look at, the row shows both, and "Closing forms:" stand
 5. A newer cloud with a field type an older hub does not know: that form alone is left out on that hub, logged and said (C-10).
 6. Nothing to fill in advance, no setting to change, no order-path statement added.
 
-**Rows to write in other specs:** 00 (handler-checked: `AnswerFormField`, `SubmitForm`; the hub's new uses of `CONFIG_STALE` and their `details`), 01a (table, snapshot key, builder 33, Start day's second event, `config_audit`, `branch-config` without `forms`), 05 (row and cards), 07 (`forms` in the owner day, the page, the five sales reads without the key; §7.5, third named exception: notes and short texts of forms leave through `withoutPhone`, read in one file of its own, `owner-view/forms.ts`, named in T24a), 08 (the card), README index. Foundation §4.1: `audit` also holds the three events (stream id = `business_day_id`), not replayed; one line, with the owner's approval, at the next foundation bump.
+**Rows to write in other specs:** 00 (handler-checked: `AnswerFormField`, `SubmitForm`; the hub's new uses of `CONFIG_STALE` and their `details`), 01a (table, snapshot key, builder 33, Start day's second event, `config_audit`, `branch-config` without `forms`), 05 (row and cards), 07 (`forms` in the owner day, the page, the five sales reads without the key; §7.5, third named exception: notes and short texts of forms leave through `withoutPhone`, read in one file of its own, `owner-view/forms.ts`, named in T24a), 08 (the card), README index. Foundation §4.1: `audit` also holds the three events (stream id = `business_day_id`), not replayed; one line, approved by the owner 2026-12-30: v1.25.
 
 ## 10. Tests
 
@@ -373,7 +373,7 @@ Stopping a day; example or ready-made forms; photos; signatures; who must do it;
 
 ## 13. Pictures for the owner's OK
 
-Sizes: P = 390x844, T = 800x1280, L = 1280x800. Each in English and Urdu. Made-up forms. Numbers from 67 on; the lead gives the final ones.
+Sizes: P = 390x844, T = 800x1280, L = 1280x800. Each in English and Urdu. Made-up forms. **Approved by the owner 2026-12-30: numbers 78 to 90 in `docs/design/08e/phase-9/`** (row 1 = 78, 2 = 79, and so on to 13 = 90).
 
 | # | Screen | State | Sizes |
 |---|---|---|---|

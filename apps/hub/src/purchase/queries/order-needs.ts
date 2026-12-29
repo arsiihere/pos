@@ -5,7 +5,7 @@
 //   8 who brought what · 9 who was sent an order for what · 10 the last event · 11 what happened
 //   to orders of the days that are kept. (+ 1 for the hub's own suppliers)
 import { divRound, DomainError, explodeStockItem, usageShares, type CostInputs, type Fraction, type SaleUnit, type Unit } from '@pos/domain';
-import { OrderNeedsQuery, type OrderNeedsDish, type OrderNeedsItem, type OrderNeedsOpenLine, type OrderNeedsResponse } from '@pos/events';
+import { OrderNeedsQuery, type BranchConfig, type OrderNeedsDish, type OrderNeedsItem, type OrderNeedsOpenLine, type OrderNeedsResponse } from '@pos/events';
 import type Database from 'better-sqlite3';
 import type { FastifyInstance } from 'fastify';
 import { narrowStockUnit } from '../../inventory/cost.js';
@@ -42,7 +42,7 @@ SELECT o.event_id, o.branch_id, o.seq, o.business_date, o.next_seq,
   FROM (SELECT event_id, branch_id, stream_id, seq, json_extract(payload, '$.business_date') AS business_date, COALESCE(LEAD(seq) OVER (ORDER BY seq), ${LAST}) AS next_seq
           FROM events WHERE stream_type = 'hub' AND event_type = 'BusinessDayOpened' ORDER BY seq DESC LIMIT 120) o
  ORDER BY o.seq DESC`;
-interface OpenedDay {
+export interface OpenedDay {
   event_id: string;
   branch_id: string;
   seq: number;
@@ -106,30 +106,34 @@ const byLine = (r: ReturnType<typeof costLines>): Map<string, CostedLine> => new
 
 /** O-6: the stock items a dish's published recipe reaches, through prepared goods too. */
 function usedByDishes(inputs: CostInputs): Set<string> {
-  const out = new Set<string>();
-  const visit = (version_id: string | undefined): void => {
-    for (const l of (version_id === undefined ? undefined : inputs.versions.get(version_id))?.lines ?? []) {
+  return usedBy(inputs, [...inputs.publishedByOwner].flatMap(([owner, version_id]) => (owner.startsWith('stock_item:') ? [] : [version_id])));
+}
+function usedBy(inputs: CostInputs, version_ids: Iterable<string | null>, out = new Set<string>()): Set<string> {
+  const visit = (version_id: string | null | undefined): void => {
+    for (const l of (version_id === undefined || version_id === null ? undefined : inputs.versions.get(version_id))?.lines ?? []) {
       if (out.has(l.stock_item_id)) continue;
       out.add(l.stock_item_id);
       visit(inputs.publishedByOwner.get(`stock_item:${l.stock_item_id}`));
     }
   };
-  for (const [owner, version_id] of inputs.publishedByOwner) if (!owner.startsWith('stock_item:')) visit(version_id);
+  for (const version_id of version_ids) visit(version_id);
   return out;
 }
 
 const exact = (u: ReadonlyMap<string, Fraction>): OrderNeedsDish['usage'] => [...u].map(([stock_item_id, f]) => ({ stock_item_id, num: f.num.toString(), den: f.den.toString() }));
 
 /** What one day sold: whole plates, and what they use by the recipes of now. Fractions, so days add up exactly. */
-interface DaySales {
+export interface DaySales {
   dishes: Map<string, { item_id: string; name: string; sale_unit: SaleUnit; plates: number; usage: Map<string, Fraction> }>;
   left_out: Map<string, OrderNeedsResponse['left_out'][number]>;
+  /** O-6: what the dishes with an incomplete recipe use */
+  gaps: Set<string>;
 }
 function salesOf(inputs: CostInputs, rows: readonly DayLine[], voids: ReturnType<typeof voidsByLine>, charge: string | null, branch_id: string | null, now_ms: number): DaySales {
   const counted = rows.filter((l) => l.line_kind !== 'deal' && l.item_id !== null && l.item_id !== charge && !isFixLine(l) && l.return_of === null);
   const now = byLine(costLines(inputs, counted.map(asCostRow), { branch_id, now_ms }));
   const memo = new Map<string, LineExplosion>();
-  const out: DaySales = { dishes: new Map(), left_out: new Map() };
+  const out: DaySales = { dishes: new Map(), left_out: new Map(), gaps: new Set() };
   for (const l of counted) {
     const s = usageShares({ ...l, is_remake: false, voids: voids.get(l.order_item_id) ?? NO_VOIDS });
     const used = s.sold + s.comp + s.staff_meal; // not thrown away, not cancelled
@@ -142,6 +146,8 @@ function salesOf(inputs: CostInputs, rows: readonly DayLine[], voids: ReturnType
     if (ex === null || ex.partial || !ex.quantityKnown) {
       const reason = none ? 'no_recipe' : 'recipe_incomplete';
       addLeftOut(out, `${l.item_id} ${sale_unit} ${reason}`, { name: l.name, sale_unit, plates, reason });
+      const ids = now.get(l.order_item_id)?.recipe_version_ids;
+      if (ids !== undefined && plates > 0) usedBy(inputs, [ids.item, ...ids.options, ...ids.linked].map((v) => (v === null || typeof v === 'string' ? v : v.recipe_version_id)), out.gaps);
       continue;
     }
     addDish(out, `${l.item_id} ${sale_unit}`, { item_id: l.item_id!, name: l.name, sale_unit, plates, usage: new Map([...ex.usage].map(([id, u]) => [id, scale(u, used, s.units)])) });
@@ -162,7 +168,7 @@ function addLeftOut(out: DaySales, key: string, d: OrderNeedsResponse['left_out'
 
 /** O-4: the plates of all days bought for. A day copied twice is added twice. */
 function plates(sales: readonly DaySales[]): Pick<OrderNeedsResponse, 'dishes' | 'left_out'> {
-  const all: DaySales = { dishes: new Map(), left_out: new Map() };
+  const all: DaySales = { dishes: new Map(), left_out: new Map(), gaps: new Set() };
   for (const s of sales) {
     for (const [key, d] of s.dishes) addDish(all, key, d);
     for (const [key, d] of s.left_out) addLeftOut(all, key, d);
@@ -224,7 +230,7 @@ interface Move {
 /** 08 mwa.ts `after`: a later business day, or the same day and placed after the count. */
 const isAfter = (m: Move, c: Counted): boolean => m.day_seq > c.day_seq || (m.day_seq === c.day_seq && m.order_seq > c.seq);
 
-const ceilOf = (f: Fraction): number => Number((f.num + f.den - 1n) / f.den);
+export const ceilOf = (f: Fraction): number => Number((f.num + f.den - 1n) / f.den);
 const floorOf = (f: Fraction): number => Number(f.num / f.den);
 
 /** 6. The lines after `from` that no bill or day close has costed yet, as a bill closing now would cost them (O-6). */
@@ -334,21 +340,39 @@ function rawItems(inv: InventoryContext): TrackedItem[] {
   });
 }
 
-export function orderNeeds(ctx: QueryCtx, q: OrderNeedsQuery): OrderNeedsResponse {
-  requirePurchase(ctx, ['order-stock']);
-  const inv = requireInventory(ctx.branchConfig);
-  const { db, now } = ctx;
+/** Everything `order-needs` and the owner's stock (O-44) read of the hub, at one moment. */
+export interface Moment {
+  db: Database.Database;
+  config: BranchConfig | null;
+  inv: InventoryContext;
+  now: number;
+  today: string;
+  at_seq: number;
+  opened: readonly OpenedDay[];
+}
+export const readOpened = (db: Database.Database): OpenedDay[] => db.prepare(DAYS).all() as OpenedDay[];
+
+/** O-6. `known` false: no recipe uses the item and the day it was counted on is over, so nothing says what was used of it. */
+interface Stands {
+  counted: Counted | 'never' | 'old' | 'unit';
+  known: boolean;
+  there: OrderNeedsItem['there'];
+  not_included: OrderNeedsItem['not_included'];
+}
+/** The days whose sales are asked for; `after_ms`: only what was entered after it. */
+interface Copy {
+  d: OpenedDay;
+  rest: boolean;
+  after_ms: number;
+}
+
+/**
+ * O-6, O-4: what is there of each item, and what the days of `copies` sold. Two steps, because the days that are not kept
+ * are the heavy part: `order-needs` reads them all at once, the owner's worker one by one.
+ */
+export function onHand({ db, config, inv, now, today, at_seq, opened }: Moment, wanted: readonly Copy[]) {
   const { inputs } = inv;
-  const at_seq = db.prepare('SELECT COALESCE(MAX(seq), 0) FROM events').pluck().get() as number;
-
-  const opened = db.prepare(DAYS).all() as OpenedDay[];
   const branch_id = opened[0]?.branch_id ?? null; // the hub's own, as the bill close uses it
-  const cal = calendar(ctx, opened);
-  const until = q.until ?? cal.choices[0]!;
-  if (!cal.choices.includes(until)) throw new DomainError('VALIDATION_FAILED', { issues: [{ path: 'until', message: 'not a day that can be bought for' }] });
-  const whole = cal.choices.slice(0, cal.choices.indexOf(until) + 1);
-  const targets = [...(cal.rest === null ? [] : [target(opened, cal.rest, true, now)]), ...whole.map((d) => target(opened, d, false, now))];
-
   // the counts that still say something
   const raw = rawItems(inv);
   const cooked = [...inv.sets.cooked.values()];
@@ -359,7 +383,7 @@ export function orderNeeds(ctx: QueryCtx, q: OrderNeedsQuery): OrderNeedsRespons
     const c = counts.get(t.item.stock_item_id);
     if (c === undefined) return 'never';
     const day = dayOf.get(c.business_day_id);
-    if (day === undefined || daysBetween(day.business_date, cal.today) > COUNT_DAYS) return 'old';
+    if (day === undefined || daysBetween(day.business_date, today) > COUNT_DAYS) return 'old';
     return c.stock_unit === t.stock_unit ? c : 'unit';
   };
   const inRecipe = usedByDishes(inputs);
@@ -374,8 +398,8 @@ export function orderNeeds(ctx: QueryCtx, q: OrderNeedsQuery): OrderNeedsRespons
   const moves = db.prepare(MOVES).all({ ids: JSON.stringify(ids), from: Math.min(LAST, ...anchors.map((a) => a.c.day_seq)) }) as Move[];
 
   // each day apart: its lines are read only when its answer is not kept
-  const charge = chargeItemOf(ctx.branchConfig);
-  const keep = kept(db, inputs, cal.today, at_seq, opened);
+  const charge = chargeItemOf(config);
+  const keep = kept(db, inputs, today, at_seq, opened);
   const sinceCount = opened
     .filter((d) => d.next_seq > from)
     .map((d) => {
@@ -383,59 +407,52 @@ export function orderNeeds(ctx: QueryCtx, q: OrderNeedsQuery): OrderNeedsRespons
       const key = `${d.event_id} ${JSON.stringify([...own].map(([id, f]) => (f === d.seq ? id : [id, f])))}`;
       return { d, own, key, done: keep.usage.get(key) };
     });
-  const copies = targets.flatMap((t) => t.copied.map((d) => ({ d, t, done: t.rest ? undefined : keep.sales.get(d.event_id) })));
-  const missing = [...sinceCount, ...copies].filter((x) => x.done === undefined).map(({ d }): [number, number] => [d.seq, d.next_seq]);
-  const lines = readLinesIn(db, merged(missing));
-  const voidEvents = readDayOrderEvents(db, [...new Set(lines.map((l) => l.order_id))], ['ItemVoided']);
-  const known_lines = costOpenLines(db, inputs, lines, from, branch_id, now);
+  const copies = wanted.map((c) => ({ ...c, done: c.rest ? undefined : keep.sales.get(c.d.event_id) }));
   const linesOf = (all: readonly DayLine[], d: OpenedDay) => all.filter((l) => l.added_seq > d.seq && l.added_seq < d.next_seq);
 
-  const used: DayUsage = new Map();
-  for (const { d, own, key, done } of sinceCount) {
-    let day = done;
-    if (day === undefined) {
-      const first = Math.min(...own.values());
-      day = new Map();
-      for (const [id, u] of usageOf(inputs, linesOf(known_lines, d).filter((l) => l.added_seq > first), [], voidEvents, own).items) if (own.has(id)) day.set(id, { used: u.used_after_count, about: u.used_after_open || u.status === 'partial' });
-      if (d.next_seq !== LAST) keep.usage.set(key, day);
+  function read(days: ReadonlySet<OpenedDay>): void {
+    const lines = readLinesIn(db, merged([...days].map((d): [number, number] => [d.seq, d.next_seq])));
+    const voidEvents = readDayOrderEvents(db, [...new Set(lines.map((l) => l.order_id))], ['ItemVoided']);
+    const known_lines = costOpenLines(db, inputs, lines, from, branch_id, now);
+    for (const s of sinceCount) {
+      if (s.done !== undefined || !days.has(s.d)) continue;
+      const first = Math.min(...s.own.values());
+      const day: DayUsage = new Map();
+      for (const [id, u] of usageOf(inputs, linesOf(known_lines, s.d).filter((l) => l.added_seq > first), [], voidEvents, s.own).items) if (s.own.has(id)) day.set(id, { used: u.used_after_count, about: u.used_after_open || u.status === 'partial' });
+      if (s.d.next_seq !== LAST) keep.usage.set(s.key, day);
+      s.done = day;
     }
-    for (const [id, u] of day) {
-      const at = used.get(id);
-      used.set(id, at === undefined ? u : { used: add(at.used, u.used), about: at.about || u.about });
+    const voids = voidsByLine(voidEvents);
+    for (const c of copies) {
+      if (c.done !== undefined || !days.has(c.d)) continue;
+      c.done = c.rest ? undefined : keep.sales.get(c.d.event_id);
+      if (c.done !== undefined) continue;
+      c.done = salesOf(inputs, linesOf(lines, c.d).filter((l) => (l.added_at ?? 0) > c.after_ms), voids, charge, branch_id, now);
+      if (!c.rest && c.d.next_seq !== LAST) keep.sales.set(c.d.event_id, c.done);
     }
   }
-  const voids = voidsByLine(voidEvents);
-  const sales = copies.map(({ d, t, done }) => {
-    const again = done ?? (t.rest ? undefined : keep.sales.get(d.event_id));
-    if (again !== undefined) return again;
-    const day = salesOf(inputs, linesOf(lines, d).filter((l) => (l.added_at ?? 0) > t.after_ms), voids, charge, branch_id, now);
-    if (!t.rest && d.next_seq !== LAST) keep.sales.set(d.event_id, day);
-    return day;
-  });
 
-  // prepared goods: what one count of them, and what was thrown away of them, is as raw goods
-  const cookedParts = cooked.map((t) => {
-    const id = t.item.stock_item_id;
-    const c = usable(t);
-    return { t, c: typeof c === 'string' ? null : c, waste: moves.filter((m) => m.stock_item_id === id && m.move === 'waste_cooked' && m.stock_unit === t.stock_unit), one: explodeStockItem(inputs, id, 1n).usage };
-  });
-  const movesOf = groupBy(moves, (m) => m.stock_item_id);
-
-  const ordering = new Map((ctx.branchConfig?.ordering?.items ?? []).map((o) => [o.stock_item_id, o]));
-  const brought = groupBy(db.prepare(BROUGHT).all() as Brought[], (r) => r.stock_item_id);
-  const ordered = groupBy(db.prepare(ORDERED).all() as Array<{ stock_item_id: string; supplier_id: string }>, (r) => r.stock_item_id);
-
-  const items = known.map(({ t, c }): OrderNeedsItem => {
-    const id = t.item.stock_item_id;
-    const unit = t.stock_unit;
-    const in_recipe = inRecipe.has(id);
-    const last = counts.get(id);
-    const not_included: OrderNeedsItem['not_included'] = [];
-    let there: OrderNeedsItem['there'] = null;
-    let why_not: OrderNeedsItem['why_not'] = typeof c === 'string' ? c : null;
-    if (typeof c !== 'string') {
+  function result() {
+    const used: DayUsage = new Map();
+    for (const { done } of sinceCount) {
+      for (const [id, u] of done!) {
+        const at = used.get(id);
+        used.set(id, at === undefined ? u : { used: add(at.used, u.used), about: at.about || u.about });
+      }
+    }
+    // prepared goods: what one count of them, and what was thrown away of them, is as raw goods
+    const cookedParts = cooked.map((t) => {
+      const id = t.item.stock_item_id;
+      const c = usable(t);
+      return { t, c: typeof c === 'string' ? null : c, waste: moves.filter((m) => m.stock_item_id === id && m.move === 'waste_cooked' && m.stock_unit === t.stock_unit), one: explodeStockItem(inputs, id, 1n).usage };
+    });
+    const movesOf = groupBy(moves, (m) => m.stock_item_id);
+    const stands = (t: TrackedItem, c: Stands['counted']): Stands => {
+      const id = t.item.stock_item_id;
+      const not_included: Stands['not_included'] = [];
+      if (typeof c === 'string') return { counted: c, known: false, there: null, not_included };
       const sum = { received: 0, transfer_in: 0, waste_raw: 0, waste_cooked: 0 };
-      for (const m of movesOf.get(id) ?? []) if (m.stock_unit === unit && isAfter(m, c)) sum[m.move] += m.qty;
+      for (const m of movesOf.get(id) ?? []) if (m.stock_unit === t.stock_unit && isAfter(m, c)) sum[m.move] += m.qty;
       let prepared = ZERO;
       let cookedWaste = ZERO;
       for (const p of cookedParts) {
@@ -447,17 +464,50 @@ export function orderNeeds(ctx: QueryCtx, q: OrderNeedsQuery): OrderNeedsRespons
         const thrown = p.waste.filter((m) => isAfter(m, with_it ?? c)).reduce((n, m) => n + m.qty, 0);
         if (thrown > 0) cookedWaste = add(cookedWaste, scale(each, thrown, 1));
       }
-      // O-6: nothing says what was used of an item no recipe knows, once the day it was counted on is over
-      if (!in_recipe && c.business_day_id !== latest) why_not = 'used_not_known';
-      else {
-        const u = used.get(id);
-        const came = sum.received + sum.transfer_in;
-        const wasted = sum.waste_raw + ceilOf(cookedWaste);
-        const eaten = u === undefined ? 0 : ceilOf(u.used);
-        const raw_part = floorOf(prepared);
-        there = { qty: c.qty + came + raw_part - wasted - eaten, came, wasted, used: in_recipe ? eaten : null, prepared: raw_part, about: u !== undefined && u.about };
-      }
-    }
+      const in_recipe = inRecipe.has(id);
+      const u = used.get(id);
+      const came = sum.received + sum.transfer_in;
+      const wasted = sum.waste_raw + ceilOf(cookedWaste);
+      const eaten = u === undefined ? 0 : ceilOf(u.used);
+      const raw_part = floorOf(prepared);
+      return {
+        counted: c, known: in_recipe || c.business_day_id === latest, not_included,
+        there: { qty: c.qty + came + raw_part - wasted - eaten, came, wasted, used: in_recipe ? eaten : null, prepared: raw_part, about: u !== undefined && u.about },
+      };
+    };
+    return { items: known.map(({ t, c }) => ({ t, stands: stands(t, c) })), counts, dayOf, inRecipe, sales: copies.map((c) => c.done!) };
+  }
+
+  return { missing: new Set([...sinceCount, ...copies].filter((x) => x.done === undefined).map((x) => x.d)), read, result };
+}
+
+export function orderNeeds(ctx: QueryCtx, q: OrderNeedsQuery): OrderNeedsResponse {
+  requirePurchase(ctx, ['order-stock']);
+  const inv = requireInventory(ctx.branchConfig);
+  const { db, now } = ctx;
+  const { inputs } = inv;
+  const at_seq = db.prepare('SELECT COALESCE(MAX(seq), 0) FROM events').pluck().get() as number;
+
+  const opened = readOpened(db);
+  const cal = calendar(ctx, opened);
+  const until = q.until ?? cal.choices[0]!;
+  if (!cal.choices.includes(until)) throw new DomainError('VALIDATION_FAILED', { issues: [{ path: 'until', message: 'not a day that can be bought for' }] });
+  const whole = cal.choices.slice(0, cal.choices.indexOf(until) + 1);
+  const targets = [...(cal.rest === null ? [] : [target(opened, cal.rest, true, now)]), ...whole.map((d) => target(opened, d, false, now))];
+
+  const hand = onHand({ db, config: ctx.branchConfig, inv, now, today: cal.today, at_seq, opened }, targets.flatMap((t) => t.copied.map((d) => ({ d, rest: t.rest, after_ms: t.after_ms }))));
+  hand.read(hand.missing);
+  const { items: known, counts, dayOf, inRecipe, sales } = hand.result();
+
+  const ordering = new Map((ctx.branchConfig?.ordering?.items ?? []).map((o) => [o.stock_item_id, o]));
+  const brought = groupBy(db.prepare(BROUGHT).all() as Brought[], (r) => r.stock_item_id);
+  const ordered = groupBy(db.prepare(ORDERED).all() as Array<{ stock_item_id: string; supplier_id: string }>, (r) => r.stock_item_id);
+
+  const gaps = new Set(sales.flatMap((s) => [...s.gaps]));
+  const items = known.map(({ t, stands }): OrderNeedsItem => {
+    const id = t.item.stock_item_id;
+    const unit = t.stock_unit;
+    const last = counts.get(id);
     const o = ordering.get(id);
     const fits = o !== undefined && o.stock_unit === unit; // O-3: typed in another unit → ignored
     const rates = new Map((brought.get(id) ?? []).map((b) => [b.supplier_id, b]));
@@ -473,11 +523,13 @@ export function orderNeeds(ctx: QueryCtx, q: OrderNeedsQuery): OrderNeedsRespons
       code: t.item.code,
       stock_unit: unit,
       units: resolvableUnits(inv, t),
-      in_recipe,
-      there,
-      why_not,
+      in_recipe: inRecipe.has(id),
+      need_about: gaps.has(id),
+      there: stands.known ? stands.there : null,
+      // O-6: nothing says what was used of an item no recipe knows, once the day it was counted on is over
+      why_not: typeof stands.counted === 'string' ? stands.counted : stands.known ? null : 'used_not_known',
       last_count: last === undefined || last.stock_unit !== unit || !dayOf.has(last.business_day_id) ? null : { business_date: dayOf.get(last.business_day_id)!.business_date, qty: last.qty },
-      not_included,
+      not_included: stands.not_included,
       limits: fits && o.min_qty !== undefined && o.max_qty !== undefined && o.max_qty > o.min_qty ? { min: o.min_qty, max: o.max_qty } : null,
       safety_bp: (fits ? o.safety_bp : undefined) ?? SAFETY_BP,
       suppliers: [...listed, ...others.map((supplier_id) => ({ supplier_id, listed: false, pack_qty: null, lead_days: LEAD_DAYS, last_rate: rateOf(supplier_id) }))],
@@ -492,7 +544,7 @@ export function orderNeeds(ctx: QueryCtx, q: OrderNeedsQuery): OrderNeedsRespons
     until,
     choices: cal.choices,
     days: targets.map(({ date, rest, copied_from }) => ({ date, rest, copied_from })),
-    ...(targets.every((t) => t.copied_from === null) ? { dishes: menuDishes(ctx, inputs, charge), left_out: [] } : plates(sales)),
+    ...(targets.every((t) => t.copied_from === null) ? { dishes: menuDishes(ctx, inputs, chargeItemOf(ctx.branchConfig)), left_out: [] } : plates(sales)),
     items: items.sort((a, b) => a.name.localeCompare(b.name) || (a.stock_item_id < b.stock_item_id ? -1 : 1)),
     open_lines: openLines(ctx),
     suppliers: supplierList(db, ctx.branchConfig).map(({ supplier_id, name, active }) => ({ supplier_id, name, active })),

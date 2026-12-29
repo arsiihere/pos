@@ -16,7 +16,7 @@ const ITEM = {
 };
 const RATE = { business_date: '2026-12-24', display_per: { unit: 'kg' as const, minor: '184000', below_one_minor: false } };
 const ORDERING: StockOrderingWire = {
-  stock_item_id: 'SI', branch_id: B1, stock_unit: 'g', typed_unit: 'g', unit_changed: false, min_qty: 5_000, max_qty: 20_000, safety_bp: null,
+  stock_item_id: 'SI', branch_id: B1, stock_unit: 'g', typed_unit: 'g', unit_changed: false, min_qty: 5_000, max_qty: 20_000, safety_bp: null, keep_days: null,
   suppliers: [
     { supplier_id: 'S1', name: 'Azam Store', active: true, pack_qty: 5_000, lead_days: 1, last_rate: RATE },
     { supplier_id: 'S2', name: 'Bilal Store', active: true, pack_qty: null, lead_days: 0, last_rate: null },
@@ -31,6 +31,7 @@ const NOTHING: StockOrderingWire = { ...ORDERING, branch_id: B2, typed_unit: nul
 
 let m: Mounted;
 let put: (call: Call) => Response;
+let patch: (() => Response) | null = null;
 beforeEach(() => {
   sessionStorage.setItem('owner_access_token', 'A1');
   window.location.hash = '#/stock-items/SI';
@@ -38,14 +39,16 @@ beforeEach(() => {
   put = () => ok({ ordering: { ...ORDERING, version: 'o9' } });
 });
 afterEach(() => {
+  patch = null;
   m.unmount();
   sessionStorage.clear();
 });
 
-async function open(o: { item?: object; first?: Partial<StockOrderingWire>; branches?: string[]; canEdit?: boolean; id?: string } = {}) {
+async function open(o: { item?: object; first?: Partial<StockOrderingWire>; branches?: string[]; canEdit?: boolean; id?: string; limit?: 'days' | 'max'; at?: string } = {}) {
   const item = { ...ITEM, ...o.item };
   const { api, calls } = fakeApi((call) => {
     if (call.method === 'PUT') return put(call);
+    if (call.method === 'PATCH' && patch !== null) return patch();
     if (call.method === 'PATCH' || call.method === 'POST') return ok({ stock_item: item });
     if (call.url.endsWith(`/branches/${B2}/ordering`)) return ok({ ordering: NOTHING });
     if (call.url.endsWith('/ordering')) return ok({ ordering: { ...ORDERING, ...o.first } });
@@ -55,7 +58,7 @@ async function open(o: { item?: object; first?: Partial<StockOrderingWire>; bran
   await m.render(
     <GuardProvider>
       <BranchNames.Provider value={new Map([[B1, 'North'], [B2, 'South']])}>
-        <StockItemForm api={api} stockItemId={o.id ?? 'SI'} branchIds={o.branches ?? [B1]} initialKind="ingredient" />
+        <StockItemForm api={api} stockItemId={o.id ?? 'SI'} branchIds={o.branches ?? [B1]} initialKind="ingredient" {...(o.limit === undefined ? {} : { limit: o.limit, limitBranch: o.at ?? null })} />
       </BranchNames.Provider>
     </GuardProvider>,
   );
@@ -118,7 +121,7 @@ describe('[15 v0.3 O-3] limits and safety', () => {
     setValue(input('safety_bp'), '12.5');
     await save();
     expect(sent(calls, 'PUT')).toEqual([
-      { expected_version: 'o1', stock_unit: 'g', min_qty: 7_500, max_qty: 20_000, safety_bp: 1_250, suppliers: [{ supplier_id: 'S1', pack_qty: 5_000, lead_days: 1 }, { supplier_id: 'S2', pack_qty: null, lead_days: 0 }] },
+      { expected_version: 'o1', stock_unit: 'g', min_qty: 7_500, max_qty: 20_000, safety_bp: 1_250, keep_days: null, suppliers: [{ supplier_id: 'S1', pack_qty: 5_000, lead_days: 1 }, { supplier_id: 'S2', pack_qty: null, lead_days: 0 }] },
     ]);
     expect(sent(calls, 'PATCH')).toEqual([]);
     expect(window.location.hash).toBe('#/stock-items');
@@ -167,6 +170,37 @@ describe('[15 v0.3 O-3] limits and safety', () => {
     expect(input('min_qty').value).toBe('5');
   });
 
+  it('[QA P8A-16] loaded again at the limits: with nothing else typed the whole item is read again, at the same branch', async () => {
+    const item = { ...ITEM, count_weekday: 4 };
+    const calls = await open({ item, branches: [B1, B2] });
+    setValue(select('branch'), B2);
+    await click(m.container); // the other branch is read
+    put = () => fail(409, 'CONFIG_STALE');
+    setValue(input('min_qty'), '6');
+    setValue(input('max_qty'), '9');
+    await save();
+    const reads = () => calls.filter((c) => c.method === 'GET' && c.url.includes('/stock-items') && !c.url.includes('ordering')).length;
+    const was = reads();
+    await click(button(m.container, 'Load again'));
+    expect(reads()).toBeGreaterThan(was);
+    expect(input('min_qty').value).toBe('');
+    await click(m.container);
+    expect(select('branch').value).toBe(B2);
+  });
+  it('[QA P8A-15] the item itself changed elsewhere: the page goes to where that is said', async () => {
+    const went: Array<string | undefined> = [];
+    const was = HTMLElement.prototype.scrollIntoView;
+    HTMLElement.prototype.scrollIntoView = function (this: HTMLElement) {
+      went.push(this.dataset['stale']);
+    };
+    patch = () => fail(409, 'CONFIG_STALE');
+    await open({ item: { count_weekday: 3 } });
+    setValue(select('count_weekday'), '7');
+    await save();
+    HTMLElement.prototype.scrollIntoView = was;
+    expect($('[data-stale]')).not.toBeNull();
+    expect(went).toEqual(['']);
+  });
   it('each branch has its own; what was typed for one stays while the other is shown, and one Save sends both', async () => {
     const calls = await open({ branches: [B1, B2] });
     setValue(input('min_qty'), '6');
@@ -184,6 +218,53 @@ describe('[15 v0.3 O-3] limits and safety', () => {
     setValue(input('min_qty'), '6');
     await save();
     expect(sent(calls, 'PUT')).toHaveLength(1);
+  });
+});
+
+describe('[15 v0.4 O-45] S-15 "Enough for how many days?"', () => {
+  const help = () => text('[data-keep-help]');
+  const HELP = 'Only for “Money in stock”. It changes no order. It needs a recipe that uses this item; without one write “At most”.';
+
+  it('what is stored; 1 to 90, or empty; it is sent as days beside the rest', async () => {
+    const calls = await open({ first: { min_qty: null, max_qty: null, keep_days: 3 } });
+    expect([input('keep_days').value, help()]).toEqual(['3', HELP]);
+    for (const bad of ['0', '91', '1.5', 'x', '-1']) {
+      setValue(input('keep_days'), bad);
+      await save();
+      expect($('[data-part="limits"]').textContent, bad).toContain('Write 1 to 90.');
+    }
+    expect(sent(calls, 'PUT')).toEqual([]);
+    setValue(input('keep_days'), ' 90 ');
+    await save();
+    expect(sent(calls, 'PUT')).toEqual([expect.objectContaining({ min_qty: null, max_qty: null, keep_days: 90 })]);
+  });
+
+  it('emptied it is taken away', async () => {
+    const calls = await open({ first: { keep_days: 3 } });
+    setValue(input('keep_days'), '');
+    await save();
+    expect(sent(calls, 'PUT')).toEqual([expect.objectContaining({ keep_days: null })]);
+  });
+
+  it('with "At most" the help says which one counts', async () => {
+    await open({ first: { keep_days: 3 } });
+    expect(help()).toBe('“At most” counts here, and the order goes by it too.');
+    setValue(input('max_qty'), '');
+    expect(help()).toBe(HELP);
+  });
+
+  it('it stays through a change of the unit', async () => {
+    await open({ first: { typed_unit: 'piece', unit_changed: true, keep_days: 3 } });
+    expect([input('max_qty').value, input('keep_days').value]).toEqual(['', '3']);
+  });
+
+  it('"Set a limit" opens the form at its field and its branch', async () => {
+    await open({ limit: 'days' });
+    expect(document.activeElement).toBe(input('keep_days'));
+    m.unmount();
+    m = mount();
+    await open({ limit: 'max', branches: [B1, B2], at: B2 });
+    expect([select('branch').value, document.activeElement === input('max_qty')]).toEqual([B2, true]);
   });
 });
 
