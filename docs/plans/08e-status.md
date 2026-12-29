@@ -81,6 +81,13 @@ QA closed P8A-20 to 23 on `cbadd4622`. **P8A-24 MINOR**, fixed in `2baab2f8d` (f
 
 **P8A-26 MINOR**, fixed in `f4b265738` (failing test first; 521 client tests; browser `15-purchase-orders` and `08-inventory*`): the units of the count rows are Urdu, as in picture 54.
 
+QA closed P8A-24 to 26 on `905b4d5fa` / `8c9e43dc0`. **Fixed in `330a69e5e`** (failing tests first; 524 client tests; browser `15-purchase-orders`), waiting for QA's second look:
+
+- **P8A-27 MAJOR:** after "It came" the next order moved under the finger, and a second tap finished it too. Now the buttons of the lines at the top, and of an opened order, are off for one second after the lines moved or a window over them was saved (O-12, O-13).
+- **P8A-28 MINOR:** the red line at "See the orders" says what is in the way now, and goes with it (O-12).
+
+**Later (no bug of 8A, noted by QA):** with the hub off, the order pages say "maybe not saved, check the connection" though nothing was being saved, and the tabs show (0).
+
 **Later (lead, a question):** today's entries, Receive, Close and the sheets still show kg, g and L in Urdu, as their approved pictures do (3, 12 to 18). Picture 54 is newer and has them in Urdu. One rule for all pages is the owner's or the lead's word; it is a change of four words in `ur.ts` and `unitLabel`.
 
 **D-12, ANSWERED by the owner 2026-12-29, in the lead's chat:** "bata kar poochein. Dikhaye "20 kg parson aa raha hai, kal ke liye nahi gina". Khud na ghataye, manager chahe to order kam kar de." So: it is said beside the item, the sum does not change, no question that needs an answer; whoever orders lowers the amount by hand. The rule is in **O-7** of spec 15. Built in `a6340e3a1` (tablet only, failing test first; 514 client tests and browser `15-purchase-orders`); QA tests it. Two readings for the lead: the rest of the open day is no day of its own, so today's rest and tomorrow say "not counted for tomorrow"; on an item's own page the line stands also when it is enough, because there it replaces "Comes after you need it". The next decision is D-13. Not on a real 58 mm printer.
