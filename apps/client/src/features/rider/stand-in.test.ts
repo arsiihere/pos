@@ -38,7 +38,7 @@ function hub(r: Req): { status: number; body: unknown } {
 const make = (): StandIn =>
   riderStandIn({
     fetch: (async (url: string, init?: RequestInit) => {
-      const r: Req = { path: url, headers: (init?.headers ?? {}) as Record<string, string>, body: init?.body === undefined ? null : (JSON.parse(init.body as string) as Record<string, unknown>) };
+      const r: Req = { path: url, headers: (init?.headers ?? {}) as Record<string, string>, body: init?.body === undefined ? null : (typeof init.body === 'string' ? (JSON.parse(init.body) as Record<string, unknown>) : { bytes: [...(init.body as Uint8Array).slice(0, 3)] }) };
       calls.push(r);
       const a = answer(r);
       if (a === 'offline') throw new TypeError('Failed to fetch');
@@ -118,6 +118,56 @@ describe('[12r §8.2] riderStandIn', () => {
     expect(s.trips[0]!.stops.map((x) => [x.state, x.said ?? null, x.phone ?? null])).toEqual([['delivered', 'cash', null], ['came_back', null, null]]);
     expect(await phone.signOut()).toEqual({ result: 'done' });
     expect((await phone.state()).session).toBeNull();
+  });
+
+  it('[12r DP-3, DP-4, DP-9, PH-2] a wallet payment: #16, then #3, then its picture to the row that stands', async () => {
+    await onTrip(OPEN);
+    const photo_id = await phone.takePhoto({ order_id: 'O11', mode_id: 'M_JC', reference: '0412' });
+    expect((await phone.state()).photos).toEqual([{ photo_id, order_id: 'O11', mode_id: 'M_JC', reference: '0412', at: T0, ready: true }]);
+    const id = await phone.deliver({ order_id: 'O11', mode_id: 'M_JC', reference: ' 0412 77 ', photo_id: photo_id! });
+    let s = await phone.state();
+    expect(s.queue).toEqual([{ command_id: id, staff_id: 'A', order_id: 'O11', trip_id: 'T1', undo_ms: 10_000, stuck: false }]);
+    expect(s.trips[0]!.stops[0]).toMatchObject({ state: 'delivered_here', said: null, paid_by: { label: 'JazzCash', kind: 'static_qr', amount_minor: 158_000 } });
+    expect(s.photos).toEqual([]);
+    now += 10_000;
+    answer = (r) => (r.path === '/commands/record-door-payment' ? ok({ result: { changed: false, door_payment_id: 'THEIRS' } }) : null);
+    trips = [{ ...trips[0]!, stops: [{ ...OPEN, state: 'delivered' }] }];
+    await phone.round();
+    expect(calls.map((c) => c.path)).toEqual(['/commands/record-door-payment', '/commands/mark-delivery-delivered', '/delivery/door-payments/THEIRS/photo', '/queries/my-trips']);
+    expect(calls[0]!.body!['payload']).toEqual({ order_id: 'O11', trip_id: 'T1', door_payment_id: expect.any(String) as string, mode_id: 'M_JC', shown_minor: 158_000, reference: '0412 77' });
+    expect(calls[1]!.body!['payload']).toEqual({ order_id: 'O11', trip_id: 'T1' });
+    expect(calls[2]).toMatchObject({ headers: { 'Content-Type': 'image/jpeg', 'X-Session-Token': 'st' }, body: { bytes: [0xff, 0xd8, 0xff] } });
+    s = await phone.state();
+    expect(s.trips[0]!.stops[0]).toMatchObject({ state: 'delivered', paid_by: { label: 'JazzCash' } });
+    calls = [];
+    await phone.round();
+    expect(calls.map((c) => c.path)).toEqual(['/queries/my-trips']);
+  });
+
+  it('undo takes the payment and its picture back; a refused payment is one card and does not stop Delivered', async () => {
+    await onTrip(OPEN);
+    const photo_id = (await phone.pickPhoto({ order_id: 'O11', mode_id: 'M_JC' }))!;
+    expect(await phone.undo(await phone.deliver({ order_id: 'O11', mode_id: 'M_JC', photo_id }))).toBe(true);
+    let s = await phone.state();
+    expect([s.queue, s.photos, s.trips[0]!.stops[0]!.paid_by]).toEqual([[], [], null]);
+    await phone.deliver({ order_id: 'O11', mode_id: 'M_JC' });
+    now += 10_000;
+    answer = (r) => (r.path === '/commands/record-door-payment' ? no(409, 'DELIVERY_STATE_CHANGED', { state: 'delivered' }) : null);
+    await phone.round();
+    expect(commands()).toHaveLength(2);
+    s = await phone.state();
+    expect(s.notices).toMatchObject([{ kind: 'refused', tap: { token_label: 'D11', what: 'door', amount_minor: 158_000, mode: 'JazzCash' } }]);
+  });
+
+  it('[12r DP-15] the rules: once per person, also after a revoke', async () => {
+    await onTrip();
+    expect((await phone.state()).session?.rules_read).toBe(false);
+    await phone.understoodRules();
+    expect((await phone.state()).session?.rules_read).toBe(true);
+    await phone.signIn({ staff_id: 'B', pin: '1' });
+    expect((await phone.state()).session?.rules_read).toBe(false);
+    await phone.signIn({ staff_id: 'A', pin: '1' });
+    expect((await phone.state()).session?.rules_read).toBe(true);
   });
 
   it('undo inside the 10 s; not after', async () => {
@@ -223,12 +273,14 @@ describe('[12r §8.2] riderStandIn', () => {
   it('refuses what the phone refuses', async () => {
     await onTrip(OPEN, { ...OPEN, order_id: 'O12', paid: true, dues: [] });
     const why = (p: Promise<unknown>) => p.then(() => 'saved', (e: { why: string }) => e.why);
-    expect(await why(phone.deliver({ order_id: 'O11', mode_id: 'M_JC' }))).toBe('not_built');
+    expect(await why(phone.deliver({ order_id: 'O11', mode_id: 'M_NO' }))).toBe('bad_choice');
+    expect(await why(phone.deliver({ order_id: 'O11', mode_id: 'M_CASH', reference: '1' }))).toBe('bad_choice');
+    expect(await why(phone.deliver({ order_id: 'O11', mode_id: 'M_JC', photo_id: 'P9' }))).toBe('bad_choice');
     expect(await why(phone.deliver({ order_id: 'O11' }))).toBe('bad_choice');
     expect(await why(phone.deliver({ order_id: 'O11', already_paid: true }))).toBe('bad_choice');
     expect(await why(phone.cameBack({ order_id: 'O11', reason: 'other' }))).toBe('bad_choice');
     expect(await why(phone.deliver({ order_id: 'O99' }))).toBe('not_found');
-    expect(await why(phone.takePhoto())).toBe('not_built');
+    expect(await why(phone.takePhoto({ order_id: 'O11', mode_id: 'M_CASH' }))).toBe('bad_choice');
     expect(await why(phone.deliver({ order_id: 'O12' }))).toBe('saved');
     expect(await why(phone.deliver({ order_id: 'O12' }))).toBe('already_done');
   });

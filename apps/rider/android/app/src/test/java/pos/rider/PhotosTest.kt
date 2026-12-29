@@ -88,6 +88,13 @@ class PhotosTest {
         assertEquals(emptyList<String>(), files())
     }
 
+    @Test fun orWhileItIsMadeSmall() {
+        val slow = Photos(store, dir, FakePhone(), { "P${++ids}" }, { open -> store.photos().forEach { store.removePhoto(it.photoId) }; open()?.use { it.readBytes() } })
+        slow.begin("D12", "JC", null)
+        assertNull(slow.finish { "one".byteInputStream() })
+        assertTrue(store.photos().isEmpty() && files().isEmpty())
+    }
+
     @Test fun sweepKeepsWhatIsOnATapAndDropsTheRest() {
         for (o in listOf("D12", "D13")) { shoot(photos.begin(o, "JC", null), o); photos.finish() }
         store.savePhoto(store.photos()[0].copy(state = Photo.SEND, doorPaymentId = "DP"))

@@ -99,3 +99,30 @@ html,body{margin:0;height:100%}
 .rd .tk-keypad button{font-family:var(--font-sans);line-height:1}
 .rd .dl-dots .on{background:var(--ink);box-shadow:none}
 .rd .dl-dots .on::before,.rd .dl-dots .on::after{content:none}
+
+/* 12r pictures B: how did they pay, the number and the picture, the rules */
+.rd .dk-reasons.rd-ways{grid-template-columns:1fr}
+.rd .rd-ways button{display:flex;align-items:center;gap:14px;min-height:84px;padding:0 16px;text-align:start}
+.rd .rd-ways .ico{flex:none}
+.rd .rd-ways b{flex:1;min-width:0;font-size:20px}
+.rd .rd-ways small{display:block;font-size:15px;font-weight:600;color:var(--ink-muted)}
+.rd .rd-ways .money{flex:none;font-size:22px}
+.rd .rd-pic{display:flex;gap:12px;align-items:center}
+.rd-pic>div:first-child{flex:none;display:grid;place-items:center;width:96px;height:120px;border-radius:14px;border:1.5px solid var(--control-edge);background:var(--surface-sunken);color:var(--ink-muted);font-size:14px;font-weight:700;text-align:center}
+.rd-pic>div:first-child>span{display:grid;justify-items:center}
+.rd-pic>div:last-child{flex:1;min-width:0;display:grid;grid-template-columns:minmax(0,1fr);gap:10px}
+.rd .rd-pic .tk-btn{font-size:18px;gap:8px;padding:0 8px}
+.rd .rd-p--quiet{font-size:16px;color:var(--ink-muted)}
+.rd .rd-rule{align-items:flex-start}
+.rd .rd-rule small{font-size:16px;line-height:1.4}
+.rd[dir=rtl] .rd-rule small{line-height:1.9}
+.rd-other>b{font-size:15px;color:var(--ink-muted)}
+.rd-other small{display:block;font-size:15px;color:var(--ink-muted)}
+@media (max-height:720px){
+  .rd .rd-ways button{min-height:64px}
+  .rd-pic>div:first-child{height:104px}
+}
+.rd .rd-locoff{background:var(--accent-tint)}
+.rd .rd-locoff .ico{flex:none}
+.rd .rd-locoff small{font-size:16px}
+.rd-other .money{flex:none;white-space:nowrap}

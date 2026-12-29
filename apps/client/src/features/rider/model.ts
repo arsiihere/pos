@@ -1,4 +1,4 @@
-import type { PhoneSetting, RiderNotice, RiderState, RiderStop, RiderTrip } from './native';
+import type { PhoneSetting, RiderDue, RiderNotice, RiderPhoto, RiderState, RiderStop, RiderTrip } from './native';
 
 // 12r §8.1, pseudocode 03 "Screens": which screen the state asks for. Pure; the state is native's, the rest is what he
 // has open. No hub call and no storage here.
@@ -8,12 +8,14 @@ export type Open =
   | { at: 'address' }
   | { at: 'pin' }
   | { at: 'sign_out' }
-  | { at: 'stop' | 'cash' | 'tell' | 'why'; order_id: string };
+  | { at: 'stop' | 'cash' | 'paid' | 'why'; order_id: string }
+  | { at: 'number'; order_id: string; mode_id: string };
 
 export type Screen =
-  | { at: 'address' | 'code' | 'first_run' | 'pin' | 'no_trip' | 'list' | 'finished' | 'sign_out' }
+  | { at: 'address' | 'code' | 'first_run' | 'pin' | 'rules' | 'location' | 'no_trip' | 'list' | 'finished' | 'sign_out' }
   | { at: 'notice'; notice: RiderNotice }
-  | { at: 'stop' | 'cash' | 'tell' | 'why'; stop: RiderStop };
+  | { at: 'stop' | 'cash' | 'paid' | 'why'; stop: RiderStop }
+  | { at: 'number'; stop: RiderStop; due: RiderDue };
 
 export const SETTINGS: readonly PhoneSetting[] = ['notifications', 'battery', 'exact_alarms'];
 
@@ -33,18 +35,28 @@ export const queuedOf = (s: RiderState, order_id: string) => s.queue.find((q) =>
 export const unsentOf = (s: RiderState): number => s.queue.filter((q) => !q.stuck && (s.session === null || q.staff_id === s.session.staff_id)).length;
 
 export const cashDue = (x: RiderStop): number => x.dues.find((d) => d.kind === 'cash')?.due_minor ?? 0;
+/** DP-3: is there another answer than cash? */
+export const askHow = (x: RiderStop): boolean => x.sent_again || x.dues.some((d) => d.kind !== 'cash');
+/** The picture of this stop that is not saved with a payment yet. */
+export const photoOf = (s: RiderState, order_id: string): RiderPhoto | undefined => s.photos.findLast((p) => p.order_id === order_id && p.ready);
 export const signedIn = (s: RiderState): boolean => s.session?.signed_in === true;
 
 export function screenOf(s: RiderState, open: Open, firstRunDone: boolean): Screen {
   if (!s.paired) return { at: s.pairing.code === null || open.at === 'address' ? 'address' : 'code' };
   if (!firstRunDone && SETTINGS.some((k) => !s.permissions[k])) return { at: 'first_run' };
+  if (signedIn(s) && s.session?.rules_read === false) return { at: 'rules' };
+  if (signedIn(s) && s.tracking.on && !s.tracking.told) return { at: 'location' };
   if (s.notices[0] !== undefined) return { at: 'notice', notice: s.notices[0] };
   const stops = stopsOf(s);
   if (open.at === 'pin' || (!signedIn(s) && stops.length === 0)) return { at: 'pin' };
   if (open.at === 'sign_out' && unsentOf(s) > 0) return { at: 'sign_out' };
   if ('order_id' in open) {
     const stop = stopOf(s, open.order_id);
-    if (stop !== undefined && isOut(stop)) return { at: open.at, stop }; // else the counter marked it meanwhile
+    if (stop !== undefined && isOut(stop)) {
+      if (open.at !== 'number') return { at: open.at, stop };
+      const due = stop.dues.find((d) => d.mode_id === open.mode_id && d.kind !== 'cash');
+      return due === undefined ? { at: 'paid', stop } : { at: 'number', stop, due };
+    } // else the counter marked it meanwhile
   }
   if (stops.length === 0) return { at: 'no_trip' };
   return { at: stops.some(isOut) ? 'list' : 'finished' };
@@ -62,6 +74,21 @@ export function toBring(s: RiderState): { cash: number; float: number; bags: Rid
     float: myTrips(s).reduce((sum, t) => sum + t.float_minor, 0),
     bags: stops.filter((x) => (x.state === 'came_back' && x.said == null) || x.state === 'came_back_here'), // not one he says he handed over
   };
+}
+
+/** GT-6: the counter cannot see him; it holds nothing up. */
+export const locationOff = (s: RiderState): boolean => s.tracking.on && s.tracking.told && !s.permissions.location;
+
+/**
+ * RT-4: his wallet and card payments that are not settled. `checking` = DP-14 "Check later": the counter settled another
+ * stop of that trip and left this one out; the hub stores no more about it than that.
+ */
+export function notCash(s: RiderState): Array<{ stop: RiderStop; checking: boolean }> {
+  return myTrips(s).flatMap((t) =>
+    t.stops
+      .filter((x) => x.paid_by != null && (x.state === 'delivered' || x.state === 'delivered_here'))
+      .map((stop) => ({ stop, checking: stop.state === 'delivered' && t.stops.some((x) => x.state === 'settled') })),
+  );
 }
 
 /** What the counter screen shows has no port (Devices); the hub's own is 3000. */
