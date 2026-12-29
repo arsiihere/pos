@@ -14,23 +14,44 @@ import { dateText, dayText, limitsText, notLiveText, qtyText, quietText, reasonT
 
 /** K-8: the business dates the page reads */
 const DATES = 14;
+/** as the home's own figures (07 §8, 00 §8.7) */
+const READ_EVERY_MS = 60_000;
+
+/** K-6: a sheet closed late shows on an open page and an open home. Read again every minute while the page is seen, and at
+ *  once when it is seen again. The newest answer wins; a later read that fails keeps the days, a refusal takes them away. */
+function useShortage(api: CloudAdmin, branchId: string): { data: StockShortageData | null; error: string | null } {
+  const [state, setState] = useState<{ data: StockShortageData | null; error: string | null }>({ data: null, error: null });
+  useEffect(() => {
+    let live = true;
+    let [asked, answered] = [0, 0];
+    const read = () => {
+      if (document.visibilityState !== 'visible') return;
+      const no = ++asked;
+      void api.getStockShortage(branchId).then((result) => {
+        if (!live || no < answered) return;
+        answered = no;
+        if (result.ok) return setState({ data: result.data, error: null });
+        const { error } = result;
+        setState((prev) => ({ data: error.kind === 'permission_denied' ? null : prev.data, error: errorText(error) }));
+      });
+    };
+    setState({ data: null, error: null });
+    read();
+    const timer = setInterval(read, READ_EVERY_MS);
+    document.addEventListener('visibilitychange', read);
+    return () => {
+      live = false;
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', read);
+    };
+  }, [api, branchId]);
+  return state;
+}
 
 // 16 v0.2 K-8 (picture 65): #/stock-shortage, one branch, the last 14 business dates, the newest first. Read only.
 export function StockShortage({ api, branchId, branchIds, onBranch }: { api: CloudAdmin; branchId: string; branchIds: readonly string[]; onBranch: (branchId: string) => void }) {
-  const [data, setData] = useState<StockShortageData | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const { data, error } = useShortage(api, branchId);
   const branchName = useBranchName();
-  useEffect(() => {
-    let live = true;
-    void api.getStockShortage(branchId).then((result) => {
-      if (!live) return;
-      if (result.ok) setData(result.data);
-      else setError(errorText(result.error));
-    });
-    return () => {
-      live = false;
-    };
-  }, [api, branchId]);
   return (
     <Page api={api} title={t('ss.title')}>
       {error !== null && <Banner tone="danger" text={error} />}
@@ -155,21 +176,12 @@ function Sheet({ s, names, first }: { s: OwnerShortage; names: Record<string, st
   );
 }
 
-/** K-8 (picture 66): the row of the newest closed day on one branch's home; its own read, no row when that fails. */
+/** K-8 (picture 66): the row of the newest closed day on one branch's home; its own read, no row when the first one fails. */
 export function StockShortageLine({ api, branchId, onOpen }: { api: CloudAdmin; branchId: string; onOpen: () => void }) {
-  const [data, setData] = useState<StockShortageData | null>(null);
-  useEffect(() => {
-    let live = true;
-    setData(null);
-    void api.getStockShortage(branchId).then((result) => {
-      if (live && result.ok && Array.isArray(result.data.days)) setData(result.data);
-    });
-    return () => {
-      live = false;
-    };
-  }, [api, branchId]);
-  const day = data?.days.find((d) => d.state !== 'open');
-  if (data === null || !data.has_items || day === undefined) return null;
+  const { data } = useShortage(api, branchId);
+  if (data === null || !data.has_items) return null;
+  const day = data.days.find((d) => d.state !== 'open');
+  if (day === undefined) return null;
   const title = fill(t('ss.home'), { date: dateText(day) });
   const s = day.shortage;
   const link = { href: '#/stock-shortage', 'data-stock-shortage': true, onClick: onOpen };

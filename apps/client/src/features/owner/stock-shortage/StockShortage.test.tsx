@@ -1,5 +1,6 @@
 import type { OwnerShortage } from '@pos/domain';
 import type { StockShortageData, StockShortageDay } from '@pos/events';
+import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { matchOwnerRoute } from '../../../app/router';
 import { setLanguage } from '../../../i18n';
@@ -176,6 +177,82 @@ describe('16 v0.2 K-8 the home row (picture 66)', () => {
     expect(await row(answer([day('2026-12-27', 'no_sheet')], { has_items: false }))).toBeNull();
     expect(await row(answer([day('2026-12-29', 'open')]))).toBeNull();
     expect(await row(fail(503, 'INTERNAL'))).toBeNull();
+  });
+});
+
+describe('[16 v0.2 K-6] an open page and an open home follow the branch', () => {
+  // PS8-01: both read once, so a sheet closed late stayed "not closed" beside live figures
+  const before = answer([day('2026-12-28', 'no_sheet')]);
+  const after = answer([day('2026-12-28', 'sheet', SEVEN)]);
+  beforeEach(() => void vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] }));
+  afterEach(() => void vi.useRealTimers());
+  const minute = () => act(async () => void (await vi.advanceTimersByTimeAsync(60_000)));
+  const open = async (what: 'page' | 'row') => {
+    const now: { answer: StockShortageData | Response } = { answer: before };
+    const { api, calls } = fakeApi(() => (now.answer instanceof Response ? now.answer : ok(now.answer)));
+    await m.render(
+      what === 'row' ? (
+        <StockShortageLine api={api} branchId="B1" onOpen={() => {}} />
+      ) : (
+        <GuardProvider>
+          <StockShortage api={api} branchId="B1" branchIds={['B1']} onBranch={() => {}} />
+        </GuardProvider>
+      ),
+    );
+    return { now, calls };
+  };
+
+  it.each(['page', 'row'] as const)('the %s: a sheet closed late shows within a minute', async (what) => {
+    const { now } = await open(what);
+    expect(words(m.container)).toMatch(/sheet not closed/i);
+    now.answer = after;
+    await minute();
+    expect(words(m.container)).toContain('Rs 10,050');
+    expect(words(m.container)).not.toMatch(/sheet not closed/i);
+  });
+
+  it.each(['page', 'row'] as const)('the %s: it is read again at once when the phone shows it again, never while hidden', async (what) => {
+    const { now, calls } = await open(what);
+    const hidden = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+    await minute();
+    expect(calls).toHaveLength(1);
+    hidden.mockRestore();
+    now.answer = after;
+    await act(async () => void document.dispatchEvent(new Event('visibilitychange')));
+    expect(words(m.container)).toContain('Rs 10,050');
+  });
+
+  it('a later read that fails keeps the days and says so; the next good one takes the message away', async () => {
+    const { now } = await open('page');
+    now.answer = fail(503, 'INTERNAL');
+    await minute();
+    expect(cards()).toHaveLength(1);
+    expect(m.container.querySelector('[role="alert"]')).not.toBeNull();
+    now.answer = after;
+    await minute();
+    expect(m.container.querySelector('[role="alert"]')).toBeNull();
+    expect(words(m.container)).toContain('Rs 10,050');
+  });
+
+  it('a later read that fails keeps the home row', async () => {
+    const { now } = await open('row');
+    now.answer = fail(503, 'INTERNAL');
+    await minute();
+    expect(words(m.container)).toContain('sheet not closed');
+  });
+
+  it('an access taken away takes the days away', async () => {
+    const { now } = await open('page');
+    now.answer = fail(403, 'PERMISSION_DENIED');
+    await minute();
+    expect(cards()).toHaveLength(0);
+  });
+
+  it('a closed page reads no more', async () => {
+    const { calls } = await open('page');
+    await m.render(<></>);
+    await minute();
+    expect(calls).toHaveLength(1);
   });
 });
 
