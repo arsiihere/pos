@@ -18,7 +18,22 @@ Method: `docs/plans/02q-loop.md`. The lead writes this file until `READY FOR QA`
 
 ## QA kit (the fixer writes this part)
 
-**KIT READY, Phase 2, 29 Dec 2026, 08:15. Tested commit: `c53f5c72b893`.** Decisions: none yet. New in the kit: six guest phones (each its own address at the door), the page Cards, `table_qr` added to the snapshot on its way into the hub, the clock that moves while hub and cloud run. Tried by the fixer in a browser: scan, name, "Are you together?", one cart on two phones, a cut phone and its return, a lost answer counted once, a wrong and a replaced card, phone ordering off and on, the end by time after 30 minutes, hub stop and start, "Same guests?" on the tablet. No Phase 2 bug yet.
+**KIT READY, Phase 2, 29 Dec 2026, 08:11. Tested commit: `c53f5c72b893`.** Decisions: none yet. New in the kit: six guest phones (each its own address at the door), the page Cards, `table_qr` added to the snapshot on its way into the hub, the clock that moves while hub and cloud run. Tried by the fixer in a browser: scan, name, "Are you together?", one cart on two phones, a cut phone and its return, a lost answer counted once, a wrong and a replaced card, phone ordering off and on, the end by time after 30 minutes, hub stop and start, "Same guests?" on the tablet. 
+**Phase 2, round 1, 29 Dec 2026, 08:15 to 09:09, on `c53f5c72b893`:** scenarios 1 to 21 and 15 of QA's own (22 to 36). No blocker. Decisions: none. Bugs:
+
+| Bug | Class | What | State |
+|---|---|---|---|
+| P2-4 | A, major, money | 05 PC-5, DG-5: a give-back typed by mistake had no button on the cashier's desk (the lead's `d870e4c84` changed the hub and the bill screen, not the desk's list). Now "Ask a manager to change it", never one tap; then the give-back panel shows the payment again, so that it can go too | fixed `68333a2a2`, to be tested |
+| P2-1 | A, minor | V-4 – V-8a: a phone whose table went to others read only "Thank you" | fixed `73f0b80bd`, `79c3208e0`, to be tested |
+| P2-2 | A, minor | §3.2: a paid table still showed the unsent cart | fixed `79c3208e0`, to be tested |
+| P2-3 | A, minor | §6.1: phone ordering switched off: + and the cart looked live. The view now says `paused` (existing word and sentence) and has no lines; the lines are kept for when it goes on | fixed `79c3208e0`, to be tested |
+| P2-5 | A, minor | "Are you together?" answered No after the staff have seated the table: the phone joins that party | **FOR THE LEAD** |
+
+**FOR THE LEAD, P2-5:** V-1 lets a new phone into a table opened by staff without a question, and V-1a's No speaks of a `CHOOSING` visit only, so the hub does what is written. Proposal: a No about a visit that has been seated since (`asked` = the seated visit) joins nothing and reads "Please ask the order taker". It needs your row and the reason word, so nothing is changed.
+
+**QA's remarks, no bugs, for the lead to weigh:** the number of guests is asked on every phone (V-10 wants it of the first; the page cannot know before the scan); a dead card is noticed only after "Open the menu"; the weighed line shows no price in the cart; at 99 of one dish it says "The order is full"; "Send this first" while nothing can be sent yet (Phase 3); when a line goes, the list moves up and a finger already on its way hits the next dish; after the day close the phone says "Scan the card again to order"; staff who answered "Same guests" are not told that those guests had left meanwhile (V-4).
+
+Checks before this push, on this server: typecheck, lint (0 errors); the tests related to the changed files, 10,375 passed. One file, `package-hub.int.test.ts`, failed because no client build existed at that moment, and passed after the build (12 of 12). `05-desk-*` e2e on the kiosk: 96 passed, 2 skipped (they skip themselves). There is no e2e file for the guest's page yet. No CI.
 
 **KIT READY, Phase 1, 29 Dec 2026. Tested commit: `69c3a1c466c6`** since 29 Dec 2026, 05:43 (before it `d9140cf08e6b`, `53055fdde0e4`, `05a17d55a6d6`, `11ff8bc0126e`; later commits are docs only until the next RESTART READY). Decisions: none yet.
 
