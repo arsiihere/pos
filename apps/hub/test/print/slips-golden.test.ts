@@ -334,6 +334,15 @@ describe('[12 v1.7 DB-1] delivery bill = the golden render', () => {
       expect(paperProblems('check_bill', doc), '05 v1.0.71 QA13-11: the paper guard').toEqual([]);
       expect(qrPayloads(doc, cols), 'no bill-code QR on the delivery bill').toEqual([]);
     });
+
+    // ⚠️ 12r v0.10 DP-2 (03c v1.0.43 P-1): `door_card_enabled` on
+    it(`[12r DP-2] delivery-bill-card.${mm}`, () => {
+      const base = input();
+      const doc = buildCheckBillDoc({ ...base, totals_by_mode: [...base.totals_by_mode!, { name: 'Card', rate_bp: 500, total_minor: 157_500 }] }, docCtx(cols));
+      const { actual, expected } = goldenLines(doc, cols, `delivery-bill-card.${mm}`);
+      expect(actual).toEqual(expected);
+      expect(paperProblems('check_bill', doc), '05 v1.0.71 QA13-11: the paper guard').toEqual([]);
+    });
   }
 });
 
@@ -444,6 +453,9 @@ describe('[12 R-6, 03c P-1] rider slips = the golden renders', () => {
   for (const [cols, mm] of WIDTHS) {
     for (const [name, input] of [
       ['rider-slip-collect', RIDER],
+      // ⚠️ 12r v0.10 DP-2 (03c v1.0.43 P-1): `door_card_enabled` on, the card at the wallets' price and at its own
+      ['rider-slip-collect-card', { ...RIDER, collect: ['Cash Rs 1,740', 'JazzCash / Easypaisa / Card Rs 1,580'] }],
+      ['rider-slip-collect-card-own-price', { ...RIDER, collect: [...RIDER.collect!, 'Card Rs 1,620'] }],
       ['rider-slip-paid', { ...RIDER, landmark: null, collect: null }],
       // ⚠️ 12 v1.5 DR-9, DR-3, 12-Q44 (tests 69, 81): name, by-time, the charge line, rider and bag, tender, note
       ['rider-slip-full', { ...RIDER, customer_name: 'Ahmed Raza', by_text: '2:55 PM', items: [...RIDER.items, { units: 1, name: 'Delivery charge' }], rider_line: 'Rider Asad - bag 1 of 3', collect: ['Rs 1,740'], tender_line: 'THEY GIVE Rs 2,000 - BRING CHANGE Rs 260', note: 'Gate 2, do not ring the bell' }],

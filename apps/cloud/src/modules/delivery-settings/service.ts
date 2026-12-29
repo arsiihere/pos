@@ -63,6 +63,7 @@ export function deliveryDefaults(currencyCode: string): Required<DeliverySetting
     // ⚠️ 12 v1.5 DR-14 (01a v2.22)
     slow_kitchen_ms: DELIVERY_SLOW_KITCHEN_MS_DEFAULT,
     rush_open_orders: DELIVERY_RUSH_OPEN_ORDERS_DEFAULT,
+    door_card_enabled: false, // ⚠️ 12r v0.10 DP-1
   };
 }
 
@@ -203,7 +204,8 @@ export async function selectSnapshotDelivery(level: TenantSql, branchId: string)
   const rows = await level.query<{ currency_code: string; settings: DeliverySettingsBody | null; areas: DeliveryAreaWire[]; rules: DeliveryChargeRuleWire[]; item: DeliveryChargeItemWire | null }>(
     `SELECT t.currency_code,
             (SELECT json_build_object('enabled', s.enabled, 'default_charge_minor', s.default_charge_minor,
-                                      'float_max_minor', s.float_max_minor, 'slow_kitchen_ms', s.slow_kitchen_ms, 'rush_open_orders', s.rush_open_orders)
+                                      'float_max_minor', s.float_max_minor, 'slow_kitchen_ms', s.slow_kitchen_ms, 'rush_open_orders', s.rush_open_orders,
+                                      'door_card_enabled', s.door_card_enabled)
                FROM delivery_settings s WHERE s.tenant_id = t.tenant_id AND s.branch_id = $2) AS settings,
             COALESCE((SELECT json_agg(json_build_object('area_id', a.area_id, 'name', a.name, 'travel_ms', a.travel_ms, 'min_order_minor', a.min_order_minor,
                                                         'is_active', a.is_active, 'sort', a.sort, 'aliases', to_json(a.aliases)) ORDER BY a.sort, a.area_id COLLATE "C")
@@ -219,9 +221,10 @@ export async function selectSnapshotDelivery(level: TenantSql, branchId: string)
   const r = rows[0];
   if (r === undefined || (r.settings === null && r.item === null)) return undefined;
   const num = (v: unknown) => (v === null ? null : Number(v));
-  const settings = r.settings === null ? deliveryDefaults(r.currency_code) : { ...r.settings, default_charge_minor: Number(r.settings.default_charge_minor), float_max_minor: Number(r.settings.float_max_minor) };
+  const { door_card_enabled, ...settings } = r.settings === null ? deliveryDefaults(r.currency_code) : { ...r.settings, default_charge_minor: Number(r.settings.default_charge_minor), float_max_minor: Number(r.settings.float_max_minor) };
   return {
     ...settings,
+    ...(door_card_enabled === true ? { door_card_enabled } : {}), // ⚠️ 12r v0.10 DP-1: absent = off
     areas: r.areas.map((a) => ({ ...a, min_order_minor: num(a.min_order_minor) })),
     charge_rules: r.rules.map((x) => ({ ...x, min_amount_minor: num(x.min_amount_minor), max_amount_minor: num(x.max_amount_minor), charge_minor: Number(x.charge_minor) })),
     charge_item: r.item,
