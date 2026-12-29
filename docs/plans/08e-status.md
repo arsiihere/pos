@@ -33,6 +33,17 @@ New migrations: hub `0054_purchase_orders`, cloud `0041_ordering`. The cloud goe
 
 ## Phase 8A: the kit and the bugs (written by the fixer)
 
+**KIT READY, 2026-12-29 22:05 PKT.** Commit in the kit: `9b1bd7d19` (the code of `733d102de`; only this file differs). No CI on the lane, local checks only; CI runs at the merge PR.
+
+- **The update, on QA's own S-8 data, without a reset.** The new cloud first, with the old hubs still running, then the hubs. The older sheets, stock, costs, shifts, day closes and khata read the same before and after. New are only the empty tables of `0054` and `0041`, the new right in the roles, and the approval, which is off.
+- **A real hub and cloud together** (not checked before QA): what the owner app sets (limits, safety, count day, suppliers with packs and days, the approval) reaches the hub, and the orders are made by the hub's own commands.
+- **The sum.** The fixer's own paper for the seeded day, for all 7 choices of "Buy for how long?": 1066 of 1066 figures the same as the hub's answer. The first run gave 7 differences; all 7 were left out on the paper (a deal's karahi, a papad), not in the app.
+- **By taps, one time, Store tablet at phone size and the owner app:** the questions of orders 4 and 7, choose a supplier, copy on plain http, a double tap makes one order, print, the lists, the paper of order 5 in English and Urdu on 80 mm and on 58 mm (there it is always English: that paper takes no picture, as 14 P-42), the item page in both languages. No page error. Not looked at by the fixer: approve and decline, change an order, the branch settings page, a lost answer.
+- **Seeded start** after a reset: Wed 20 Jan 2027, 12:45, 14 closed days with sales, nine orders. "Seeded data" on the kit page has the sums.
+
+Bugs: none yet. Decisions: none open; the next is D-12. Not on a real 58 mm printer.
+
+
 ## Phase S-8: DONE list
 
 | # | Needs | State | Proof |
