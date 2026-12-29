@@ -149,7 +149,7 @@ install_b() {
   guard_b
   say "2/5 one heavy job at a time, for both lines: pos-heavy"
   install -d -m 755 /srv/pos-heavy; touch /srv/pos-heavy/gate; chmod 644 /srv/pos-heavy/gate   # a read lock on the file's name is enough for flock
-  printf '#!/bin/sh\n# typecheck, tests, build, e2e: they wait here for each other, or the memory runs out; never more than 2 workers\nexport TURBO_CONCURRENCY=2 VITEST_MAX_WORKERS=2\nexec flock /srv/pos-heavy/gate "$@"\n' >/usr/local/bin/pos-heavy
+  printf '#!/bin/sh\n# typecheck, tests, build, e2e: they wait here for each other, or the memory runs out; never more than 2 workers\n# (the variable VITEST_MAX_WORKERS would break the one-file-at-a-time of the cloud tests: the option does not)\nexport TURBO_CONCURRENCY=2\ncase " $* " in *" --maxWorkers"*) ;; *" vitest "*) set -- "$@" --maxWorkers=2 ;; esac\nexec flock /srv/pos-heavy/gate "$@"\n' >/usr/local/bin/pos-heavy
   chmod 755 /usr/local/bin/pos-heavy
   watch_b
   say "3/5 Claude Code, the repo, the browser of the tests"
@@ -407,7 +407,7 @@ cmd_session() { # runs inside tmux; if Claude Code ends, it comes back
   # Under 12 GB (the 8 GB fallback): one typecheck and one test worker at a time, or the memory runs out.
   if [ "$(awk '/^MemTotal/{print int($2/1048576)}' /proc/meminfo)" -lt 12 ]; then export TURBO_CONCURRENCY=1 VITEST_MAX_WORKERS=1; fi
   # two lines on one machine: line B's tests have a database of their own, and both leave each other room
-  if [ "$LINE" = b ]; then export DATABASE_URL=postgres://pos:pos@127.0.0.1:5433/$TEST_DB TURBO_CONCURRENCY=2 VITEST_MAX_WORKERS=2; fi
+  if [ "$LINE" = b ]; then export DATABASE_URL=postgres://pos:pos@127.0.0.1:5433/$TEST_DB TURBO_CONCURRENCY=2; fi
   cd "$dir"
   while :; do
     seen=~/.claude/projects/$(pwd -P | sed 's/[^A-Za-z0-9]/-/g')
