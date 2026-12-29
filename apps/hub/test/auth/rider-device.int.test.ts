@@ -120,6 +120,24 @@ describe('[12r R5] pairing a rider phone (RP-1, RP-2)', () => {
     expect([row(phone.deviceId).device_type, row(tablet.deviceId).device_type]).toEqual(['rider', 'tablet']);
   });
 
+  it('a listed person who lost deliver-orders never blocks an edit: rename, add a rider, take him off; only a person added must be a rider, he too once he is off', async () => {
+    await start();
+    const phone = riderPhone(h, [KASHIF, OWAIS]);
+    await applyNext((d) => (d.staff.find((s) => s.staff_id === KASHIF)!.role_ids = ['R_WAIT']));
+    let version = 1;
+    const edit = async (over: Record<string, unknown>) => {
+      const res = await setProfile({ device_id: phone.deviceId, expected_version: version, ...over });
+      if (res.statusCode === 200) version += 1;
+      return res;
+    };
+    expect((await edit({ device_name: 'Bike 9' })).statusCode).toBe(200);
+    expect((await edit({ staff_ids: [KASHIF, OWAIS, HAMZA] })).statusCode).toBe(200);
+    expect((await edit({ staff_ids: [KASHIF, OWAIS, 'S_CASH'] })).json().error).toMatchObject({ code: 'RIDER_INVALID', details: { rider_staff_id: 'S_CASH' } });
+    expect((await edit({ staff_ids: [OWAIS] })).statusCode).toBe(200);
+    expect((await edit({ staff_ids: [OWAIS, KASHIF] })).json().error).toMatchObject({ code: 'RIDER_INVALID', details: { rider_staff_id: KASHIF } });
+    expect(deviceProfile(phone.deviceId)?.staff_ids).toEqual(new Set([OWAIS]));
+  });
+
   it('[05a M-8] a rider phone never counts as a device that can open hub admin: the admin warning stays, and so does recovery', async () => {
     await start();
     riderPhone(h);
