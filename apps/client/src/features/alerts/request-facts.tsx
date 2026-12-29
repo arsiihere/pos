@@ -7,7 +7,7 @@ import { billingApi, type BillingTransport } from '../billing/api';
 import { ShellContext, type Shell } from '../staff/shell/hooks';
 import { differenceText } from '../audit/labels';
 import { methodName } from '../desk/PayCol';
-import { reasonText } from './labels';
+import { isGiveBack, reasonText } from './labels';
 
 // ⚠️ 05 v1.0.65 QA10-3 / QA10-4 (R10-3, R10-4; lead ruling "Phone = desk"): THE facts of a manager request — a cash
 // difference's Short / Extra + amount + reason + note, a return's / a reopen's payment methods by name, a removal's
@@ -144,6 +144,18 @@ export function useRequestFacts(alert_id: string, kind: string): RequestFacts | 
 }
 const noSub = () => () => undefined;
 const zero = () => 0;
+
+/** ⚠️ 05 v1.0.106 PC-6: " · Cash" beside the amount on the banner and the PIN page, only for a give-back */
+export const GiveBackMethod = ({ row }: { row: Parameters<typeof isGiveBack>[0] & { alert_id: string } }) => (isGiveBack(row) ? <PaymentMethod row={row} /> : null);
+function PaymentMethod({ row }: { row: { alert_id: string; kind: string } }) {
+  const f = useRequestFacts(row.alert_id, row.kind);
+  return f?.payment_of == null ? null : (
+    <>
+      {' · '}
+      <bdi>{f.payment_of.method}</bdi>
+    </>
+  );
+}
 
 /** the facts line of a request card (`data-facts`), the same text on the desk, the phone and the inbox */
 export function RequestFactsLine({ alert_id, kind, amount_minor, className, clock, noReason }: { alert_id: string; kind: string; amount_minor: number | null | undefined; className?: string; clock?: (ms: number) => string; noReason?: boolean }) {
