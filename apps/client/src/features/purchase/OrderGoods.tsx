@@ -7,7 +7,7 @@ import { useSend, useSupplierRead, whyNot } from '../suppliers/api';
 import { minorOf as rupeesOf, typedRupees } from '../suppliers/forms';
 import { NewSupplier } from '../suppliers/SuppliersScreen';
 import { usePurchaseReads } from './api';
-import { boxText, cameKey, cameLines, cardsOf, EMPTY_ORDER, groupBy, homeless, itemStates, mustFinish, ofToday, platesOf, rateKey, totalOf, type Card, type DraftLine, type ItemState, type OrderDraft } from './model';
+import { boxText, cameKey, cameLines, cardsOf, EMPTY_ORDER, groupBy, homeless, itemStates, mustFinish, ofToday, platesOf, rateKey, totalOf, wrongPlates, type Card, type DraftLine, type ItemState, type OrderDraft } from './model';
 import { CloseDialog, MoveDialog, OrdersPage, type Closing } from './Orders';
 import { LinesTable, PaperBox, SendBox } from './SendBox';
 import { amount, at, boxUnit, countAge, day, joined, longDay, named, num, perUnit, po, rs, someSent, weekday } from './words';
@@ -134,6 +134,7 @@ function QtyBox({ name, value, unit, hint = '', label, bad = false, onChange }: 
 }
 
 function Plates({ data, draft, edit, open, onOpen }: Pick<Shared, 'data' | 'draft' | 'edit'> & { open: boolean; onOpen: (v: boolean) => void }) {
+  const [refused, setRefused] = useState(false);
   const plates = data.dishes.map((d) => ({ d, n: platesOf(d, draft) }));
   const sum = (unit: string): number => plates.reduce((n, x) => n + (x.d.sale_unit === unit ? (x.n ?? 0) : 0), 0);
   const total = joined([
@@ -142,7 +143,8 @@ function Plates({ data, draft, edit, open, onOpen }: Pick<Shared, 'data' | 'draf
   ]);
   const from = data.days.flatMap((d) => (d.copied_from === null ? [] : [{ of: d.date, from: d.copied_from }]));
   const lastWeek = from.length === 1 && Date.parse(from[0]!.of) - Date.parse(from[0]!.from) === 7 * 86_400_000;
-  const gaps = plates.filter((x) => x.n === null);
+  const wrong = wrongPlates(data, draft);
+  const gaps = plates.filter((x) => x.n === null && !wrong.includes(x.d));
   const title = data.dishes.length > 0 && gaps.length === data.dishes.length ? po('plates_none') : from.length === 0 ? total : lastWeek ? po('plates_like', { n: total, weekday: weekday(from[0]!.from), day: day(from[0]!.from) }) : po('plates_from', { n: total, days: joined([...new Set(from.map((x) => x.from))].map(day)) });
   const out = (reason: 'no_recipe' | 'recipe_incomplete') => data.left_out.filter((x) => x.reason === reason && x.plates > 0);
   const note = (reason: 'no_recipe' | 'recipe_incomplete') => out(reason).length > 0 && (
@@ -166,11 +168,12 @@ function Plates({ data, draft, edit, open, onOpen }: Pick<Shared, 'data' | 'draf
       {data.dishes.length > 0 && (
         <div className="kh-row">
           <b>{title}</b>
-          <button type="button" className="btn" aria-expanded={open} onClick={() => onOpen(!open)}>
+          <button type="button" className="btn" aria-expanded={open} onClick={() => (open && wrong.length > 0 ? setRefused(true) : (setRefused(false), onOpen(!open)))}>
             {po(open ? 'done' : 'change')}
           </button>
         </div>
       )}
+      {(!open || refused) && wrong.length > 0 && <StateLine tone="danger" text={po('bad_item', { name: joined(wrong.map((d) => named(d.name))) })} />}
       {!open && gaps.length > 0 && gaps.length < data.dishes.length && <p className="kh-wrn">{po('plates_gap', { names: joined(gaps.map((x) => named(x.d.name))) })}</p>}
       {open && (
         <>
@@ -182,8 +185,8 @@ function Plates({ data, draft, edit, open, onOpen }: Pick<Shared, 'data' | 'draf
                   <b dir="auto">{d.name}</b>
                   {d.plates === null && draft.plates[d.item_id] === undefined && <small>{po('plates_none')}</small>}
                 </span>
-                <span className="og-box is-on">
-                  <input name={`plates.${d.item_id}`} inputMode="decimal" autoComplete="off" aria-label={d.name} aria-invalid={(n === null && (draft.plates[d.item_id] ?? '').trim() !== '') || undefined} value={draft.plates[d.item_id] ?? (d.plates === null ? '' : boxText(d.plates, d.sale_unit))} onChange={(e) => edit((x) => ({ ...x, plates: { ...x.plates, [d.item_id]: e.target.value } }))} />
+                <span className={`og-box is-on${wrong.includes(d) ? ' is-bad' : ''}`}>
+                  <input name={`plates.${d.item_id}`} inputMode="decimal" autoComplete="off" aria-label={d.name} aria-invalid={wrong.includes(d) || undefined} value={draft.plates[d.item_id] ?? (d.plates === null ? '' : boxText(d.plates, d.sale_unit))} onChange={(e) => edit((x) => ({ ...x, plates: { ...x.plates, [d.item_id]: e.target.value } }))} />
                   {d.sale_unit !== 'piece' && <span>{boxUnit(d.sale_unit)}</span>}
                 </span>
               </li>
@@ -296,6 +299,8 @@ function MainPage({ data, draft, states, supplier, edit, onBack, onOrders, again
     const from = homeless(states)[0];
     if (mustFinish(draft)) return onSend();
     if (cameLines(data, draft).length > 0) return setNo(po('answer_first'));
+    const dishes = wrongPlates(data, draft);
+    if (dishes.length > 0) return setNo(po('bad_item', { name: joined(dishes.map((d) => named(d.name))) }));
     if (wrong !== undefined) return setNo(po('bad_item', { name: named(wrong.item.name) }));
     if (from !== undefined) return setNo(po('homeless', { name: named(from.item.name) }));
     if (!states.some((s) => s.lines.some((l) => l.qty > 0))) return setNo(po('nothing'));
@@ -310,13 +315,13 @@ function MainPage({ data, draft, states, supplier, edit, onBack, onOrders, again
             <b dir="auto">{i.name}</b>
             <small>
               {draft.there[i.stock_item_id] !== undefined && s.there !== null ? po('written') : countAge(i, data.today)}
-              {(i.need_about || i.there?.about === true) && ` · ${po('about')}`}
+              {(s.need_about || i.there?.about === true) && ` · ${po('about')}`}
             </small>
             {s.below_zero && <small className="kh-red">{po('below')}</small>}
           </span>
           <span className="og-it__c is-wide">
             <small>{po('needed')}</small>
-            {s.sum.by === 'limits' ? <span className="kh-sub">{po('between', { min: amount(i.limits!.min, i.stock_unit), max: amount(i.limits!.max, i.stock_unit) })}</span> : s.sum.need === null ? '–' : amount(Number(s.sum.need + (s.sum.safety ?? 0n)), i.stock_unit)}
+            {s.sum.by === 'limits' ? <span className="kh-sub">{po('between', { min: amount(i.limits!.min, i.stock_unit), max: amount(i.limits!.max, i.stock_unit) })}</span> : s.sum.need === null ? '–' : s.unread ? '?' : amount(Number(s.sum.need + (s.sum.safety ?? 0n)), i.stock_unit)}
           </span>
           <span className="og-it__c">
             <small>{po('there')}</small>
@@ -328,7 +333,7 @@ function MainPage({ data, draft, states, supplier, edit, onBack, onOrders, again
           </span>
           <span className="og-it__c">
             <small>{po('order')}</small>
-            <span className="og-box">{s.wrong || s.qty === null ? '?' : amount(s.qty, i.stock_unit)}</span>
+            <span className="og-box">{s.wrong || s.unread || s.qty === null ? '?' : amount(s.qty, i.stock_unit)}</span>
           </span>
         </button>
         <Waits s={s} />
@@ -464,9 +469,9 @@ function ItemPage({ s, data, draft, supplier, edit, onNamed, onBack }: Shared & 
         <div className="og-cols">
           <section className="kh-card">
             <p className="kh-sub">{po('order')}</p>
-            <p className="kh-big">{s.wrong ? '?' : q(s.qty ?? 0)}</p>
+            <p className="kh-big">{s.wrong || s.unread ? '?' : q(s.qty ?? 0)}</p>
             <ul className="og-sum">
-              {s.sum.by === 'recipe' && line(po('dish_need'), `${i.need_about ? `${po('about')} ` : ''}${q(s.sum.need!)}`)}
+              {s.sum.by === 'recipe' && line(po('dish_need'), s.unread ? '?' : `${s.need_about ? `${po('about')} ` : ''}${q(s.sum.need!)}`)}
               {s.sum.by === 'recipe' && line(po('safety', { n: num(i.safety_bp / 100) }), `+ ${q(s.sum.safety!)}`)}
               {s.sum.by === 'limits' && line(po('keep_between'), po('between', { min: q(i.limits!.min), max: q(i.limits!.max) }))}
               {line(po('there'), s.there === null ? '–' : `${s.sum.by === 'recipe' ? '− ' : ''}${q(s.there)}`, typedThere ? po('written') : s.there === null ? po(`why.${i.why_not ?? 'never'}`, i.last_count === null ? {} : { qty: q(i.last_count.qty), day: day(i.last_count.business_date) }) : facts)}

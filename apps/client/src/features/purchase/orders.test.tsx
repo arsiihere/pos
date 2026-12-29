@@ -99,6 +99,28 @@ describe('Order goods (pictures 48, 49)', () => {
     await open();
     expect(say('[data-item="CH"]')).toContain('Order35 kg');
   });
+  it('[QA P8A-02] a number of plates that cannot be read: "Done" stays and names the dish; so does "See the orders"', async () => {
+    await open();
+    await tap('Change');
+    await type('plates.D1', '2.5');
+    await tap('Done');
+    expect(say('.og-plates')).toContain('Chicken karahi: check the number.');
+    expect($('[name="plates.D1"]')?.closest('.og-box')?.className).toContain('is-bad');
+    m.unmount();
+    m = mount();
+    await open(); // left without "Done"
+    expect(say('.og-plates')).toContain('Chicken karahi: check the number.');
+    expect(say('.og-plates')).not.toContain('No sale to copy');
+    expect(say('[data-item="CH"]')).toContain('Needed?');
+    expect(say('[data-item="CH"]')).toContain('Order?');
+    await tap('See the orders');
+    expect(say('[role="alert"], .og-pg')).toContain('Chicken karahi: check the number.');
+    expect($('[data-card]')).toBeNull();
+    await tap('Change');
+    await type('plates.D1', '60');
+    await tap('Done');
+    expect(say('[data-item="CH"]')).toContain('Order24 kg');
+  });
   it('what is there now is typed: the order beside it; not a number is refused at the end', async () => {
     await open();
     await type('there.TI', '8');
