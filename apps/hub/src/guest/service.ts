@@ -900,16 +900,17 @@ export class GuestService {
   }
   private availabilityMinute = -1;
   private pushed = 0;
-  private pushedEnabled: boolean | null = null;
+  private pushedSettings: string | null = null;
 
   private pushAvailability(): void {
     if (this.streams() === 0) return;
     const a = this.currentAvailability();
-    if (a.version === this.pushed) return;
+    // every switch of the owner's shows in the view, also of a phone without a dish in the cart (QA P5-36)
+    const settings = JSON.stringify(this.settings());
+    const switched = this.pushedSettings !== null && this.pushedSettings !== settings;
+    this.pushedSettings = settings;
+    if (a.version === this.pushed && !switched) return;
     this.pushed = a.version;
-    const { enabled } = this.settings();
-    const switched = this.pushedEnabled !== null && this.pushedEnabled !== enabled;
-    this.pushedEnabled = enabled;
     for (const [visit_id, live] of this.live) {
       for (const list of live.streams.values()) for (const s of list) s.send('availability', JSON.parse(a.json));
       if (switched || this.carts.linesOf(visit_id).length > 0) this.changed(visit_id); // its lines may be marked now (C-5)

@@ -500,6 +500,23 @@ describe('02q §6.2: the stream', () => {
     a.res.destroy();
   });
 
+  it('QA P5-36: the owner changes a switch: a phone with nothing in the cart hears it too', async () => {
+    const { token } = await enter('Ali');
+    const ali = await open(token);
+    service.tick();
+    expect(lastView(ali).settings.show_bill).toBe(true);
+    const views = ali.events.filter((e) => e.event === 'view').length;
+    setConfig(config({ show_bill: false }), 'q');
+    hub.clock.advance(1000);
+    service.tick();
+    await ali.until((p) => lastView(p).settings.show_bill === false);
+    // once, not at every tick
+    for (let i = 0; i < 3; i += 1) { hub.clock.advance(1000); service.tick(); }
+    await new Promise((r) => setTimeout(r, 300));
+    expect(ali.events.filter((e) => e.event === 'view')).toHaveLength(views + 1);
+    ali.res.destroy();
+  });
+
   it('the third page of one phone closes the first', async () => {
     const { token } = await enter('Ali');
     const [one, two, three] = [await open(token), await open(token), await open(token)];
