@@ -26,6 +26,12 @@ const ENTRIES = [
 ] as const;
 // A data: URL (`data:image/svg+xml,…`, `data:font/woff2;base64,…`), not a minified `{data:null}` property.
 const DATA_URL_RE = /data:[a-z]+\/[a-z0-9.+-]+[;,]/i;
+const DATA_URLS = /data:[a-z]+\/[a-z0-9.+-]+[;,][a-z0-9;,=+/-]*/gi;
+const MAP_CHUNK = /\/assets\/MapCanvas-[^/]+\.js$/;
+const MAP_DATA_URLS = [
+  'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAC0lEQVQYV2NgAAIAAAUAAarVyFEAAAAASUVORK5CYII=',
+  'data:text/javascript;charset=utf-8,',
+];
 
 function filesUnder(dir: string): string[] {
   return readdirSync(dir, { recursive: true, withFileTypes: true })
@@ -62,8 +68,11 @@ describe('client build output', () => {
         expect(tag, `${entry.name}: ${tag}`).toMatch(/\ssrc="/);
       }
 
-      for (const file of filesUnder(dir).filter((f) => f.endsWith('.css') || f.endsWith('.js'))) {
-        expect(readFileSync(file, 'utf8'), file).not.toMatch(DATA_URL_RE);
+      for (const file of filesUnder(dir).filter((f) => /\.(css|js|mjs)$/.test(f))) {
+        const text = readFileSync(file, 'utf8');
+        // 12r v0.10 MP-4: the map library's lazy chunk carries exactly these two; a third fails, and any in another file
+        if (entry.name === 'staff' && MAP_CHUNK.test(file)) expect([...text.matchAll(DATA_URLS)].map((m) => m[0]).sort(), file).toEqual(MAP_DATA_URLS);
+        else expect(DATA_URL_RE.test(text), `${file}: a data: URL`).toBe(false);
       }
 
       const manifest = JSON.parse(readFileSync(join(dir, '.vite', 'manifest.json'), 'utf8')) as Record<string, ManifestChunk>;
@@ -87,6 +96,14 @@ describe('client build output', () => {
     expect(js).toContain('/auth/pin');
     // the stock page's admin queries stay in their own entry
     expect(js).not.toContain('/admin/queries/stock');
+  });
+
+  it('[12r W-1] the map library is a lazy chunk and a worker of the staff entry only, under the names the hub keeps out of its precache list (apps/hub/src/lib/client-dist.ts)', () => {
+    const names = (entry: string) => filesUnder(join(DIST, entry, 'assets')).filter((f) => f.endsWith('.js') && readFileSync(f, 'utf8').includes('maplibregl')).map((f) => f.slice(f.lastIndexOf('/') + 1));
+    const staff = readdirSync(join(DIST, 'staff', 'assets'));
+    expect(names('staff')).toEqual([expect.stringMatching(/^MapCanvas-.+\.js$/)]);
+    expect(staff.filter((f) => /^maplibre-gl-worker-.+\.mjs$/.test(f))).toHaveLength(1);
+    for (const { name } of ENTRIES) if (name !== 'staff') expect(names(name), name).toEqual([]);
   });
 
   it('[01a S35 d] each dist has an assets/*.woff2 file', () => {

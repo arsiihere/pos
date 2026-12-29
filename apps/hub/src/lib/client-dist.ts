@@ -65,8 +65,8 @@ export interface ClientDistOptions {
   csp?: string;
 }
 
-/** 12r v0.10 W-1: hundreds of small files that only the map needs; served, never in the kiosk's precache list. */
-const MAP_FONTS = 'map-fonts/';
+/** 12r v0.10 W-1: files that only the map needs (fonts, the lazy map chunk and its worker); served, never in the kiosk's precache list. */
+const MAP_ONLY = /^(map-fonts\/|assets\/(MapCanvas|maplibre-gl-worker)-)/;
 
 /** The placeholder a service worker file carries for its precache list (SW-1). */
 export const PRECACHE_PLACEHOLDER = '/*POS_PRECACHE*/ null';
@@ -95,7 +95,7 @@ export function registerClientDist(app: FastifyInstance, o: ClientDistOptions): 
   const indexSha256 = index === undefined ? null : createHash('sha256').update(index.body).digest('hex');
   const worker = o.serviceWorker === undefined ? undefined : files.get(o.serviceWorker);
   if (worker !== undefined && o.serviceWorker !== undefined) {
-    const list = [...files.keys()].filter((name) => name !== 'index.html' && name !== o.serviceWorker && !name.startsWith(MAP_FONTS)).sort();
+    const list = [...files.keys()].filter((name) => name !== 'index.html' && name !== o.serviceWorker && !MAP_ONLY.test(name)).sort();
     const filled = worker.body.toString('utf8').replace(PRECACHE_PLACEHOLDER, JSON.stringify({ build: indexSha256, files: list }));
     files.set(o.serviceWorker, { ...worker, body: Buffer.from(filled, 'utf8') });
   }
