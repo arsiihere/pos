@@ -280,8 +280,10 @@ function fallbackFor(
   if (recipient.table_team !== undefined && !signedInAnywhere) levels.push(zoneOrderTakers(reads, recipient.table_team.table_id));
   levels.push(presentManagers(reads, directory));
   for (const all of levels) {
-    const level = all.filter((id) => id !== skip); // D-3: the requester is neither a candidate nor 'covered'
-    if (level.some((id) => id === subject || inStep.has(id))) return [];
+    // D-3: the requester is neither a candidate nor 'covered'. ⚠️ 01d v1.3.47 FB-1: nor is the subject, who has no route:
+    // as the zone's own order taker they ended the chain before the managers, and nobody heard that the food was ready
+    const level = all.filter((id) => id !== skip && id !== subject);
+    if (level.some((id) => inStep.has(id))) return [];
     const reachable = level.filter((id) => routesOf(id).length > 0);
     if (reachable.length > 0) return reachable;
   }
