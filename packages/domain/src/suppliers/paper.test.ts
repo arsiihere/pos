@@ -51,6 +51,15 @@ describe('[14 P-42] the statement in words', () => {
     expect(texts('ur')).toHaveLength(en.length);
   });
 
+  it('[P-40, P-42, 08e P7B-06] the Urdu paper says "advance" in Urdu beside every row, as in the last line', () => {
+    const paper = { ...S, rows: S.rows.map((r) => ({ ...r, balance_minor: -8_500 })), after_minor: -8_500 };
+    const texts = (lang: 'en' | 'ur') => statementDoc(paper, f(lang), 48, (t) => t).blocks.flatMap((b) => ('text' in b ? [b.text] : []));
+    expect(texts('ur').join('\n')).not.toMatch(/advance/i);
+    expect(texts('ur').filter((x) => x.includes('Rs 8,500 ایڈوانس'))).toHaveLength(paper.rows.length + 1);
+    expect(texts('en').filter((x) => x.endsWith('Rs 8,500 advance'))).toHaveLength(paper.rows.length + 1);
+    expect(texts('ur')).toHaveLength(texts('en').length);
+  });
+
   it('[P7-22] a day of long ago stands with its year, on the line, in the period and on paper; one of last month never does', () => {
     const old = { ...S, today: '2027-01-05', from: '2006-12-01', to: '2027-01-05', rows: [{ ...S.rows[0]!, date: '2006-12-30' }, { ...S.rows[0]!, date: '2026-12-30' }] };
     const text = statementText(old, f('en')).split('\n');

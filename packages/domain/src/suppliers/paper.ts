@@ -43,14 +43,14 @@ export const statementDay = (date: string, lang: StatementLang, today: string): 
 
 const WORDS = {
   en: {
-    to: (a: string, b: string) => `${a} to ${b}`, before: 'Balance before', balance: (d: string) => `Balance, ${d}`, advance: (m: string) => `${m} advance`,
+    to: (a: string, b: string) => `${a} to ${b}`, before: 'Balance before', left: 'Balance', balance: (d: string) => `Balance, ${d}`, advance: (m: string) => `${m} advance`,
     opening: 'Old bill', advance_before: 'Advance from before', delivery: 'Delivery', bill: 'Bill', counter: 'Paid from the counter', owner: 'Owner paid', bank: 'Paid by bank',
     sent_back: 'Goods sent back', let_off: 'Price let off', money_back: 'Money given back', moved_out: 'Delivery taken off this page', amount_changed: 'Amount of a delivery corrected',
     amount_written: 'Amount of a delivery written', to_follow: 'amount to follow', paid_already: 'already paid', undone: (what: string, m: string, d: string) => `Undone: ${what}, ${m} of ${d}`, list: ', ',
     agreed: (d: string) => `Agreed up to ${d}`, agreed_undone: (d: string) => `No longer agreed: up to ${d}`,
   },
   ur: {
-    to: (a: string, b: string) => `${a} سے ${b} تک`, before: 'پچھلا باقی', balance: (d: string) => `باقی، ${d}`, advance: (m: string) => `${m} ایڈوانس`,
+    to: (a: string, b: string) => `${a} سے ${b} تک`, before: 'پچھلا باقی', left: 'باقی', balance: (d: string) => `باقی، ${d}`, advance: (m: string) => `${m} ایڈوانس`,
     opening: 'پرانا بل', advance_before: 'پچھلا ایڈوانس', delivery: 'مال آیا', bill: 'بل', counter: 'کاؤنٹر سے دیے', owner: 'مالک نے دیے', bank: 'بینک سے دیے',
     sent_back: 'مال واپس گیا', let_off: 'رعایت ملی', money_back: 'پیسے واپس ملے', moved_out: 'ڈیلیوری یہاں سے ہٹائی گئی', amount_changed: 'ڈیلیوری کی رقم درست کی گئی',
     amount_written: 'ڈیلیوری کی رقم لکھی گئی', to_follow: 'رقم باقی ہے لکھنی', paid_already: 'پیسے دیے جا چکے', undone: (what: string, m: string, d: string) => `واپس لیا: ${what}، ${d} کے ${m}`, list: '، ',
@@ -116,6 +116,9 @@ export function statementDoc(s: StatementTextInput, f: StatementFormat, cols: 32
   // the figures of a line: in Urdu the first one stands on the right
   const figures = (a: string, b: string): DocBlock[] => (ur ? kvBlocks(b, a, cols, { bold: true }) : kvBlocks(`  ${a}`, b, cols, { bold: true }));
   const words = (text: string, bold = false): DocBlock => ({ text: ur ? text : printable(text), ...(bold ? { bold: true } : {}) });
+  // P7B-06: "advance" is a word, so in Urdu the line is drawn as words, from the right: what moved, then the balance
+  const after = (r: StatementTextRow & { balance_minor: number }): DocBlock[] =>
+    ur && r.balance_minor < 0 ? [words(`${signed(r.debt_minor, f)}، ${w.left}: ${balanceText(r.balance_minor, f)}`, true)] : figures(signed(r.debt_minor, f), balanceText(r.balance_minor, f));
   const total = (label: string, minor: number): DocBlock[] => (ur ? [words(`${label}: ${balanceText(minor, f)}`, true)] : kvBlocks(label, balanceText(minor, f), cols, { bold: true }));
   return {
     width_cols: cols,
@@ -125,7 +128,7 @@ export function statementDoc(s: StatementTextInput, f: StatementFormat, cols: 32
       { rule: true },
       ...total(w.before, s.before_minor),
       { rule: true },
-      ...s.rows.flatMap((r) => [words(`${statementDay(r.date, f.lang, s.today)} ${statementWords(r, f.lang, f.number, s.today)}`), ...figures(signed(r.debt_minor, f), balanceText(r.balance_minor, { ...f, lang: 'en' }))]),
+      ...s.rows.flatMap((r) => [words(`${statementDay(r.date, f.lang, s.today)} ${statementWords(r, f.lang, f.number, s.today)}`), ...after(r)]),
       { rule: true },
       ...total(w.balance(statementDay(s.to, f.lang, s.today)), s.after_minor),
       { cut: true },
