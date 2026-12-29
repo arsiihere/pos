@@ -2,7 +2,7 @@
 
 Method: `docs/plans/02q-loop.md`. The lead writes this file until `READY FOR QA`; the fixer adds the kit's state with every push until `READY FOR MERGE`.
 
-**State: READY FOR QA. Phase 1.** From now only the fixer pushes code; the server was created on 29 Dec 2026, sign-ins done (owner's yes to the phases, 28 Dec 2026).
+**State: READY FOR MERGE. Phase 1.** Tested commit `69c3a1c466c6` (QA CLEAN, 29 Dec 2026, 06:45; every later commit is docs only). The fixer pushes nothing more until the lead sets the next state. The server was created on 29 Dec 2026, sign-ins done (owner's yes to the phases, 28 Dec 2026).
 
 | Phase | State |
 |---|---|
@@ -19,6 +19,12 @@ Method: `docs/plans/02q-loop.md`. The lead writes this file until `READY FOR QA`
 ## QA kit (the fixer writes this part)
 
 **KIT READY, Phase 1, 29 Dec 2026. Tested commit: `69c3a1c466c6`** since 29 Dec 2026, 05:43 (before it `d9140cf08e6b`, `53055fdde0e4`, `05a17d55a6d6`, `11ff8bc0126e`; later commits are docs only until the next RESTART READY). Decisions: none yet.
+
+**QA CLEAN, Phase 1, 29 Dec 2026, 06:45, commit `69c3a1c466c6`.** The last round (1, 2, 4, 8 to 19) is OK on this commit, no new blocker or major. No class B question came up, so there is no Decision. What the lead should know before the merge:
+- Scenarios 21 to 35 were done on earlier builds of this phase, not again on the last one.
+- Not seen in the kit, proved by the hub's tests only: the hub's refusal of a removal after a give-back (05 PC-5).
+- **No CI has run on the fixes of this phase** (the rule of the QA rounds): only the checks written below, on this server. The whole client and hub suites, the tablet size and the full e2e set are still to run.
+- Majors under Later, all there before 02q: P1-15, P1-24, P1-38. P1-21 is about 02q's own row H-5.
 
 **Bugs** (29 Dec 2026). Open for the fixer: none. Fixed, waits for QA: none. For the lead: nothing to answer. Closed: P1-3 (C, kit), P1-4, P1-13, P1-14, P1-18, P1-19, P1-22, P1-23, P1-28, P1-32 – P1-34. Later: P1-1, P1-2, P1-5 – P1-12, P1-15 – P1-17, P1-20, P1-24 – P1-27, P1-29 – P1-31, P1-35 – P1-41. A later task: P1-21.
 
