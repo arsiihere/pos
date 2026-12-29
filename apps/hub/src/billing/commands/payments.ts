@@ -422,8 +422,8 @@ function requireRemovable(row: PaymentOfRow | undefined, payment_id: string): Pa
     // §9 `{ bill_id, state }` (DB-39's who / when / device is AddPayment's and CloseSplit's only)
     throw new DomainError('BILL_NOT_OPEN', { bill_id: row.bill_id, state: absorbed ? 'absorbed' : 'closed' });
   }
-  // ⚠️ 05 v1.0.105 PC-5 (QA P1-32): on a bill never closed, once money was given back no payment of the split is removed
-  if (row.given_back === 1 && row.reopen_count === 0) throw new DomainError('BILL_NOT_OPEN', { bill_id: row.bill_id, state: 'money_given_back' });
+  // ⚠️ 05 v1.0.105 PC-5 (QA P1-32): on a bill never closed, while a give-back of the split stands, no `in` of it is removed
+  if (row.direction === 'in' && row.given_back === 1 && row.reopen_count === 0) throw new DomainError('BILL_NOT_OPEN', { bill_id: row.bill_id, state: 'money_given_back' });
   // H1-9, owner R4: a payment on a closed shift is never removed (money back is an `out` on today's shift)
   if (row.shift_state !== 'open') throw new DomainError('SHIFT_NOT_OPEN', { reason: 'payment_shift_closed' });
   return row;

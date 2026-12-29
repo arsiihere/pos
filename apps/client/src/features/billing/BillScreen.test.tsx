@@ -1512,12 +1512,12 @@ describe('[05 §6.10, §8, §6.22; E2E E-3] remove payment, Print to, reprint', 
     await flush();
     expect(s.command.mock.calls[1]!.slice(0, 2)).toEqual(['PrintBillDocument', { doc: 'receipt', ref_id: 'INV1' }]);
   });
-  it('[05 §3.5 (7), D-14; 02q QA P1-32] money was given back: no payment of the split has Remove (a bill never closed)', async () => {
+  it('[05 §3.5 (7), D-14; 02q QA P1-32] money was given back: the payment it came from has no Remove (a bill never closed)', async () => {
     const back = { ...OWN, payment_id: 'P2', direction: 'out' as const, tendered_minor: null, change_minor: 0 };
     const views = (over: Partial<BillView>) => [paidBill({ splits: [split({ payments: [OWN, back], balance_minor: 0 })], ...over })];
     const removes = (v: Mounted) => [...v.container.querySelectorAll('.b5-pay')].map((r) => [...r.querySelectorAll('button')].some((b) => b.textContent === 'Remove'));
     const v = await show(setup({ views: views({}) }));
-    expect(removes(v)).toEqual([false, false]);
+    expect(removes(v)).toEqual([false, true]); // the give-back itself still asks a manager (DG-5)
   });
   it('[05 v1.0.56 L4, S3 restored] one\'s OWN part payment: Remove is one tap — no sheet, no reason; RemovePayment without reason_code; the bill reads again', async () => {
     const s = setup({ views: [paidBill({ splits: [split({ payments: [OWN], balance_minor: 362_400 })] }), bill()], answers: [{ ok: true, data: { payment_id: 'P1', bill_id: 'B7', split_no: 1 } }] });
