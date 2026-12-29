@@ -1,12 +1,13 @@
 # 07 — Owner View (hub page, cloud sync, owner app) — Spec v0.9.15
 
-## Who carries a payment that never came (12r v0.9 §4.3) — v0.9.15
+## Stock shortage (16 v0.2 K-6, K-7) — v0.9.15
 
-**v0.9.15 — READY (2026-12-29, with 12r, approved by the owner the same day; 12r phase 4).** On v0.9.14. The reasons are in [12r](12r_Rider_App_Spec_v0.9.md); the marker "⚠️ Changed by 12r v0.9 (row O-2)" stands at the changed rule.
+**v0.9.15 — READY (2026-12-29, with 16 v0.2; 08e S-8).** ⚠️ Changed by 16 v0.2 (rows K-6, K-7). On v0.9.14. The rules are in [16](16_Stock_Shortage_Spec_v0.2.md); markers "⚠️ 16 v0.2 (row X)" stand in the code.
 
 | Row | Change |
 |---|---|
-| O-2 | §3.4 leakage, "not received": the list names the cashier only while a Cashier charge stands (05 v1.0.107 B-1 (e): `cashier_from` set, `cashier_until` not). A payment charged to the rider or the restaurant names no cashier (12r DP-12). Payments that are not door payments read as today. |
+| K-7 | §5.3: the owner day gains optional `shortage`: `null` = no closed sheet, an object = the closed sheet's own figures, absent = an older hub (or a sheet that could not be read; the hub logs it). No schema version bump; the pinned shape file is edited in place. **Deploy the cloud before any hub that writes it.** §7.1: a closed day's build reads its sheet: closed 13 statements (was 12), open 21 as before. |
+| K-6 | §7.2 step 2: after the picks 1 – 3, a closed day whose sheet was closed since its document was built, the first closed first; the refresh of the last 14 dates comes after it. The seq is read from the sheet's event, which is the seq of `daily_sheets`. |
 
 ## Suppliers and khata (14 v0.3 §4) — v0.9.14
 
@@ -329,7 +330,7 @@ They are read from the `hub` stream through index `events_stream`, the same way 
 | void | `refund_minor`, else units × `order_lines.unit_price_minor` (read 9), labelled **"Void value (not on the day report)"** (D-1) | Requester, approver, reason (read 9). Each evidence row carries `after_print` (read 9's `CHECK_SHOWED_BEFORE`), and the kind carries `after_print_count` / `after_print_minor` over **all** voids, not only the newest 50 (A2) |
 | unpaid handover | `audit_entries.amount_minor` (read 9) | Approver |
 | cash short | Σ negative `variance_minor` of the report's `shifts[]` | Shift staff; `ref: shift:<shift_id>` (05 patch) |
-| not received | Report `not_received` | Shift, from `shifts[].not_received_minor` (+ `after_close`); "marked by" is kept. ⚠️ Changed by 12r v0.9 (row O-2): the shift's cashier only while a Cashier charge stands |
+| not received | Report `not_received` | Shift, from `shifts[].not_received_minor` (+ `after_close`); "marked by" is kept |
 | waste | Σ waste value (read 11): **raw** waste = qty × its frozen unit cost (half up). **Cooked** waste froze no cost: it adds 0 to the value and 1 to `waste.unvalued_count` (G-7), and the card says "Plus N cooked waste entries, not valued here (see Daily sheets on the hub)". It never shows as Rs 0 | Reason, stock item |
 
 - **Unattributed rupees** show as "Other".

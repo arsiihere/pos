@@ -371,3 +371,33 @@
 [lang="ur"] .dp-sub, [lang="ur"] .dp-row span { line-height: 32px; }
 [lang="ur"] .dp-row__n strong, [lang="ur"] .dp h3 { line-height: 38px; }
 [lang="ur"] .dp-pick small, [lang="ur"] .dp-own, [lang="ur"] .dp-lead, [lang="ur"] .dp-link b { line-height: 34px; }
+
+/* 16 v0.2 K-8 (pictures 65, 66): Stock shortage, one card a day, two columns where they fit; and its row on the home page */
+.ss { display: flex; flex-direction: column; gap: var(--space-4); }
+.ss > .pos-field { max-inline-size: 360px; }
+.ss-days { columns: 2 380px; column-gap: 18px; }
+.ss-day { break-inside: avoid; display: flex; flex-direction: column; gap: 12px; padding: 18px 20px; margin-block-end: 16px; }
+.ss-top { display: flex; justify-content: space-between; align-items: center; gap: 4px 12px; flex-wrap: wrap; }
+.ss-top h2 { margin: 0; font: 700 18px/28px var(--font-sans); }
+.ss-sum { font: 700 26px/34px var(--font-sans); white-space: nowrap; margin-inline-start: auto; }
+.ss-sub, .ss-part { margin: 0; color: var(--ink-muted); font: 500 15px/24px var(--font-sans); }
+.ss-part { color: var(--ink); font-weight: 700; }
+.ss-sub b { font-weight: 700; white-space: nowrap; }
+.ss-list { list-style: none; margin: 0; padding: 0; }
+.ss-list li { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 10px 0; }
+.ss-list li > div { min-inline-size: 0; }
+.ss-list strong { display: block; overflow-wrap: anywhere; font: 700 16px/24px var(--font-sans); }
+.ss-list span { display: block; color: var(--ink-muted); font: 500 15px/24px var(--font-sans); }
+.ss-list li > b { flex: none; font: 700 16px/24px var(--font-sans); white-space: nowrap; }
+.ss-box { display: flex; flex-direction: column; padding: 14px 18px; border-radius: 16px; color: var(--ink); font: 500 16px/24px var(--font-sans); overflow-wrap: anywhere; }
+.ss-box b { font-weight: 700; }
+.ss-box--warn { background: var(--warn-tint); box-shadow: inset 0 0 0 1px var(--warn); }
+.ss-box--ok { background: var(--ok-tint); box-shadow: inset 0 0 0 1px var(--ok); }
+.ss-home { color: var(--ink); text-decoration: none; }
+.ss-home--sheet { display: flex; flex-direction: row; justify-content: space-between; align-items: center; gap: 12px; }
+.ss-home--sheet > span { min-inline-size: 0; }
+.ss-home--sheet > span b { display: block; font: 700 16px/24px var(--font-sans); }
+.ss-home--sheet small { display: block; color: var(--ink-muted); font: 500 15px/22px var(--font-sans); overflow-wrap: anywhere; }
+[lang="ur"] :is(.ss-sub, .ss-part, .ss-list span, .ss-home--sheet small) { line-height: 34px; }
+[lang="ur"] .ss-box { line-height: 38px; }
+[lang="ur"] :is(.ss-top h2, .ss-list strong, .ss-home--sheet > span b) { line-height: 38px; }

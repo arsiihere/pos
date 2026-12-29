@@ -181,6 +181,8 @@ export const ROUTE_CASES: Record<string, (ids: BIds) => { url: string; payload?:
   // 08c §6.8 (C11a)
   // 08 v1.4.9 §3.7: tenant B's branch → 404 before any statement
   'GET /v1/admin/delivery-prices': (ids) => ({ url: `/v1/admin/delivery-prices?branch_id=${ids.branchId}` }),
+  // 16 v0.2 K-9: tenant B's branch → 404 before any statement
+  'GET /v1/admin/stock-shortage': (ids) => ({ url: `/v1/admin/stock-shortage?branch_id=${ids.branchId}` }),
   'PUT /v1/admin/delivery-prices/keep': (ids) => ({
     url: '/v1/admin/delivery-prices/keep',
     payload: { branch_id: ids.branchId, stock_item_id: ids.stockItemId, receipt_event_id: 'E1', line_no: 1, amount_minor: '1', price_id: null },
