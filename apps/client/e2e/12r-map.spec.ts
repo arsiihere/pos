@@ -148,6 +148,7 @@ test.beforeAll(async ({ playwright }) => {
   // Bilal: the first bag delivered after 10 min, then he stands from 14 to 26, 2 min ago
   bilal = await out(request, 'rider', 3);
   const usman = await out(request, 'rider2', 1);
+  new Person('rider2', phones.rider2).open(); // §6.9: a trail is taken only from a phone its rider has signed in on
   d.minutes(10);
   await ok(request, new Person('rider', phones.rider).open(), 'MarkDeliveryDelivered', { order_id: bilal.orders[0], trip_id: bilal.trip_id });
   d.minutes(18);
