@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | Module | 15: what to buy, how much, from whom; what came of it; petty cash joined to its goods. 08e Phase 8, parts A, B and C (N-6, N-7) |
-| Version | **v0.4** (2026-12-29): + part C (O-38 to O-50, T-21 to T-30, S-13 to S-16), after its own attack and two reviews (`docs/reviews/15-purchase-orders-8c-*.md`: 6 MAJOR, 17 MINOR, all answered); it waits for the owner's OK of pictures 72 – 77. A and B unchanged. v0.3 (2026-12-28): the second review (`docs/reviews/15-purchase-orders-review-2.md`: 3 BLOCKER, 10 MAJOR, 11 MINOR) is answered too. v0.2: the attack (39 findings) and the first review (`docs/reviews/15-purchase-orders-review-1.md`: 4 BLOCKER, 15 MAJOR, 14 MINOR) are answered here; its cuts are taken. Pictures 48 – 62 approved by the owner on 2026-12-28 ("design OK, Foundation haan"): `docs/design/08e/phase-8/`. Where a picture's text and the screens file differ, the picture wins |
+| Version | **v0.4** (2026-12-29): + part C (O-38 to O-50, T-21 to T-30, S-13 to S-16), after its own attack and two reviews (`docs/reviews/15-purchase-orders-8c-*.md`: 6 MAJOR, 17 MINOR, all answered); pictures 72 – 77 approved by the owner on 2026-12-29 ("theak ha design OK"): `docs/design/08e/phase-8c/`. A and B unchanged. v0.3 (2026-12-28): the second review (`docs/reviews/15-purchase-orders-review-2.md`: 3 BLOCKER, 10 MAJOR, 11 MINOR) is answered too. v0.2: the attack (39 findings) and the first review (`docs/reviews/15-purchase-orders-review-1.md`: 4 BLOCKER, 15 MAJOR, 14 MINOR) are answered here; its cuts are taken. Pictures 48 – 62 approved by the owner on 2026-12-28 ("design OK, Foundation haan"): `docs/design/08e/phase-8/`. Where a picture's text and the screens file differ, the picture wins |
 | Sources | `docs/stories/08f-purchase-orders.md`: Faislay, PO-1 to PO-10, PO-14, PO-15, PO-11 to PO-13, R1 to R24. Every name, date and amount here is invented |
 | Inherits | Foundation v1.24 §6; not redefined here |
 | Depends on | 08 v1.4.10 (receiving, counts, usage, S19, E3-14, E5-1 to E5-21, E6-2, I-1 to I-4); 14 v0.3 (suppliers, bills, P-9 to P-19, P-42); 05 (`petty_cash`, advances, categories); 01a (snapshot); 07 (the push); part C: 16 v0.2 (the pattern of the page) |
@@ -175,7 +175,7 @@ Sending an order by itself, an answer of the supplier in the app, a forecast by 
 **Part C**
 
 - **Hub:** no migration. The whole-append pins do not move.
-- **Cloud:** next free migration: `stock_item_ordering.keep_days INT CHECK (keep_days BETWEEN 1 AND 90)`, null = not set. A row that holds only this is kept (`isEmpty`), and the form's version and audit entry include it; without a row it is not set. The number says nothing about a unit, so it survives a unit change; `unit_changed` is said only when the row has limits, a safety or a supplier.
+- **Cloud:** migration `0043_keep_days.sql`: `stock_item_ordering.keep_days INT CHECK (keep_days BETWEEN 1 AND 90)`, null = not set. A row that holds only this is kept (`isEmpty`), and the form's version and audit entry include it; without a row it is not set. The number says nothing about a unit, so it survives a unit change; `unit_changed` is said only when the row has limits, a safety or a supplier.
 - **Owner day:**
 
 ```
