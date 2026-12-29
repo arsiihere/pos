@@ -377,7 +377,7 @@ function Table({ t, lang, token, view, setView, over }: TableProps) {
         ) : view.pending === null && (
           <>
             <Cart t={t} lang={lang} view={view} menu={menu} quote={quote} can={canChoose} busy={waiting > 0} tap={tap} />
-            {menu !== null && <SendPart chosen={serve?.order === order ? serve.as : null} setServe={(as) => setServe({ order, as })} onQuote={setQuote} t={t} token={token} view={view} menu={menu} live={live && waiting === 0} day_open={availability?.day_open !== false} stock={JSON.stringify(availability?.unavailable ?? [])} />}
+            {menu !== null && <SendPart chosen={serve?.order === order ? serve.as : null} setServe={(as) => setServe({ order, as })} onQuote={setQuote} t={t} token={token} view={view} menu={menu} live={live && waiting === 0} day_open={availability?.day_open !== false} stock={JSON.stringify([availability?.menu, availability?.unavailable])} />}
           </>
         )}
       </main>

@@ -529,6 +529,14 @@ describe('02q §3.4, plan task 19: Send', () => {
     expect(disabled('Yes, send it')).toBe(false);
   });
 
+  it('QA P5-36: the owner changes tax or service: no price moves, and the total is asked for again', async () => {
+    await inCart();
+    const before = quotes().length;
+    await lines[0]!.say('availability', { version: 2, menu: '"b"', day_open: true, unavailable: [] });
+    await act(async () => { await new Promise((r) => setTimeout(r, 600)); });
+    expect(quotes().length).toBe(before + 1);
+  });
+
   it('QA P5-34: the price of a line changes: its total is asked for again', async () => {
     await inCart();
     const before = quotes().length;
