@@ -9,7 +9,7 @@ import { resetFiscalAdapters } from '../../src/billing/fiscal/port';
 import { hubTime } from '../../src/lib/hub-time';
 import { deliveriesReader, type ReadDeliveries } from '../../src/owner-view/deliveries';
 import { readOwnerInputs } from '../../src/owner-view/inputs';
-import { branchConfig, swapBranchConfig } from '../../src/sync/branch-config-holder';
+import { branchConfig, currentConfigEntry, swapBranchConfig } from '../../src/sync/branch-config-holder';
 import { post, type Reply } from '../billing/fixtures';
 import { statementCounter } from '../helpers/statement-counter';
 import { seedDeliveryLines } from './fixtures/delivery-years';
@@ -77,6 +77,23 @@ describe('[08 #83] the newest line and the one before it', () => {
     const text = JSON.stringify(await doc());
     expect(text).not.toMatch(/1234567|7654321/);
     expect(await picked()).toEqual({ MEAT: [80_000, 'ali', 70_000, 'Ali', true], OIL: [50_000, null, null, null, false] });
+  });
+
+  it('[14 I-4] the supplier as the delivery stands now: picked, with the name of the list; moved to another page after', async () => {
+    const entry = currentConfigEntry()!;
+    const list = (a: string) => swapBranchConfig({ ...entry, config: { ...entry.config, suppliers: [{ supplier_id: 'A', name: a, cadence: null, late_after_days: null, active: true }, { supplier_id: 'B', name: 'Bashir', cadence: null, late_after_days: null, active: true }] } });
+    list('Ali');
+    const from = async (supplier_id: string, amount: number) => {
+      ok(await post(kit.hub, kit.storeKeeper, 'receive-goods', 'ReceiveGoods', { supplier_id, settle: 'later', lines: lines([['MEAT', 1_000, amount]]) }, `dp-${(n += 1)}`));
+      return last('GoodsReceived');
+    };
+    await receive('ali', ['MEAT', 1_000, 60_000]);
+    const old = await from('B', 70_000);
+    await from('A', 80_000);
+    expect(await picked()).toEqual({ MEAT: [80_000, 'Ali', 60_000, 'ali', true] });
+    ok(await post(kit.hub, kit.manager, 'change-delivery-supplier', 'ChangeDeliverySupplier', { receipt_event_id: old, supplier_id: 'A', note: 'wrong page' }, `dp-${(n += 1)}`));
+    list('Ali Traders');
+    expect(await picked()).toEqual({ MEAT: [80_000, 'Ali Traders', 70_000, 'Ali Traders', true] });
   });
 
   it('undone, replaced and unpriced lines; a bill priced late; goods already in a count; another stock unit', async () => {

@@ -18,7 +18,7 @@ Built on `qr/02q-phase-2` (owner, 29 Dec 2026: go on while Phase 1 is in QA), me
 
 | Task | State |
 |---|---|
-| 6. Migration 0053, codes, scan, "Are you together?", names | done, except V-9b (the timeout: with task 12, it needs to know who has the page open) and V-4's question on the tablet |
+| 6. Migration 0054, codes, scan, "Are you together?", names | done, except V-9b (the timeout: with task 12, it needs to know who has the page open) and V-4's question on the tablet |
 | 7. Parties, bills, folds, repair (taken from Phase 3: a paid or cleaned table must end its visit before QA scans) | done. T-3b runs the real commands with random staff and guests; it found that a table with an old bill open for corrections let a new party's bill reach the old phones: spec row B-3. 700 seeds clean, 13 kept |
 | 8. Shared cart, and the snapshot key `table_qr` as the hub reads it (§5.3; the cloud half is task 14) | done: T-4, C-1 – C-3, V-1b |
 | 11. Guest door: own listener, limits, checks by state | done: T-16, T-17, T-24 for the routes of this phase |
@@ -32,7 +32,7 @@ Left from the review of Phase 2 for task 9 (quote): the cart marks a dish "Sold 
 
 H-5 (`TABLE_NOT_FREE.details.guest`: a waiter with a draft for a table a guest has just opened reads what happened and can send his round there; QA P1-21) belongs to task 21.
 
-Migration number 0053 is free today; whoever merges second takes the next one.
+The migration is 0054: 08e's 0053_suppliers came to `main` first (29 Dec 2026). A hub that has run it as 0053 (the QA server) needs a reset.
 
 ## Phase 3, state (lead)
 

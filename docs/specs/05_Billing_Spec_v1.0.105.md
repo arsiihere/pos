@@ -1,16 +1,14 @@
 # 05 Billing — v1.0.105
 
-## The desk never says "nothing was taken" when money was taken — v1.0.105
+## Suppliers and khata (14 v0.3 §4) — v1.0.105
 
-**v1.0.105 — READY (2026-12-29, lead of 02q; found by Chrome QA of 02q as P1-4, a fault that `main` has).** On v1.0.104. **Client only (`features/desk`)**: no command, event, error code or migration; the hub's refusals stay as they are.
+**v1.0.105 — READY (2026-12-28, with 14 v0.3; 08e Phase 7A, N-3).** On v1.0.104. The rules are in [14](14_Suppliers_Khata_Spec_v0.3.md); markers "⚠️ 14 v0.3 (row X)" stand in the code.
 
-| Row | Rule | Tests |
-|---|---|---|
-| **PC-1** | **Before the money.** The desk reads the bill's own blocks (the ones the bill screen shows as `billing.blocks.*`: a dish not weighed, a void waiting, a tax not resolved). While the split has one, no payment is sent, by any method, for "Final bill", "Final with PRA" or a mixed payment: the pay column names the reason and the dish. It clears by itself when the block goes. | a bill with a dish not weighed: Paid sends no `AddPayment`; the dish weighed: it pays as before |
-| **PC-2** | **After the money.** If `CloseSplit` is refused after `AddPayment` was accepted (the block came in between), the desk says that the money **is** in: "**Rs {amount} is taken. The bill can't close yet: {reasons}**" (en + ur), the reasons in words, never a raw `{…}`. "Not paid — nothing was taken" is said only when no payment was written. The amount box is emptied, no change is offered for money already on the bill, and the bill is read again. | `AddPayment` ok, then `CloseSplit` 409 `BILL_CLOSE_BLOCKED`, for each of the three reasons |
-| **PC-3** | **Finishing it.** Once the block is gone the desk closes the bill with **no second `AddPayment`** (nothing is due). Change owed from the first payment is shown once. The same after leaving the bill and opening it again, and at another counter. | one `AddPayment` and one accepted `CloseSplit` over the whole story; the shift's cash equals the bill |
-| **PC-4** | **Money above a bill that got cheaper** (QA P1-23; adds to D-14, by §3.5 (7) and H17-1): when a void is approved after the money is in, the give-back panel opens on **every** bill whose payments are above its due, not only on a reopened one. | as built with P1-23 |
-| **PC-5** | **Remove after money was given back** (QA P1-32; adds to §3.5 (7), D-14): on a bill never closed before, once a split has a payment `out`, and while that `out` stands, `RemovePayment` refuses every `in` of that split: `409 BILL_NOT_OPEN { bill_id, state: 'money_given_back' }` (an existing code, no new one). Checked where the payment is looked at anyway, so for the direct removal, for the request, and again when a manager approves a request made before the give-back. A reopened bill: as before. The `out` itself goes as before, with the Manager's approval (DG-5: a give-back typed by mistake); after that the `in` can go too. (Lead's review, 29 Dec 2026: the first wording refused the `out` as well and so took DG-5 away.) | hub integration tests: direct, request, late approval, reopened bill |
+| Row | Change |
+|---|---|
+| M-1 | §6.20: `PettyCashOut` and `PettyCashIn` gain optional `supplier_id` and `reverses_entry_id`; the fixed category `supplier_payment`, which `RecordPettyCash` refuses; a shift's sum for the limit leaves supplier entries out, in the command and in the shift view; the request's values gain the supplier, the bills and the advance (14 P-22 – P-24). |
+| M-2 | §6.25, §6.26: X, Z and "Today so far" gain the block "Suppliers", optional in the stored report: an older Z reads as before (14 P-46). |
+| M-3 | The Cash desk's rail shows "Suppliers to pay" under To pay, and one's own payments of the shift under Paid (14 P-21, P-30). |
 
 ## Closing the day reminds about the count (08 v1.4.7 §3.5, §8.6) — v1.0.104
 

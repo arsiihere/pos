@@ -229,7 +229,7 @@ function insertPetty(
   at: number,
 ): void {
   tx.prepare(
-    `INSERT INTO petty_cash (entry_id, shift_id, kind, amount_minor, category_id, advance_staff_id, at) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-  ).run(p.entry_id, p.shift_id, kind, p.amount_minor, p.category_id, p.advance_staff_id, at);
+    `INSERT INTO petty_cash (entry_id, shift_id, kind, amount_minor, category_id, advance_staff_id, at, supplier_id, reverses_entry_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+  ).run(p.entry_id, p.shift_id, kind, p.amount_minor, p.category_id, p.advance_staff_id, at, p.supplier_id ?? null, p.reverses_entry_id ?? null);
   tx.prepare('UPDATE shifts SET expected_cash_minor = expected_cash_minor + ? WHERE shift_id = ?').run(sign * p.amount_minor, p.shift_id);
 }

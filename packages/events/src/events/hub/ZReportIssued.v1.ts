@@ -96,6 +96,18 @@ export const ZReportSchema = obj({
   petty_cash: z.array(obj({ category_name: z.string(), kind: z.string(), amount_minor: Minor })),
   // ⚠️ 05 v1.0.41 DB-9 (owner R7): the day's drops to the safe (R29 additive: absent on a Z issued before v1.0.41)
   cash_to_safe: obj({ count: Count, amount_minor: Minor }).optional(),
+  // ⚠️ 14 v0.3 row M-2 (R29 additive): P-46, absent while nobody has a line
+  suppliers: obj({
+    counter_minor: Minor,
+    counter_back_minor: Minor,
+    owner_minor: Minor,
+    bank_minor: Minor,
+    owner_back_minor: Minor,
+    put_right: z.array(obj({ from_minor: Minor, to_minor: Minor.nullable() })),
+    owed_minor: Minor,
+    advance_minor: Minor,
+    to_follow: Count,
+  }).optional(),
   open_advances: z.array(obj({ staff_id: z.string(), amount_minor: Minor, age_minutes: Count })),
   shifts: z.array(
     obj({

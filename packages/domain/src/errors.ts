@@ -301,6 +301,19 @@ export const ErrorCatalogue = {
   // no authority (or before its switch date); a Final bill that cannot be sent later (a credit, or already credited)
   FISCAL_NOT_AVAILABLE: { status: 422 },
   FISCALIZE_LATER_INVALID: { status: 409 },
+  // ⚠️ Changed by 14 v0.3 §7 (Foundation §6.2, append only): suppliers and khata
+  SUPPLIER_NOT_FOUND: { status: 404 },
+  SUPPLIER_BILL_NOT_FOUND: { status: 404 },
+  SUPPLIER_INACTIVE: { status: 409 },
+  SUPPLIER_NAME_TAKEN: { status: 409 },
+  SUPPLIER_OPENING_EXISTS: { status: 409 },
+  SUPPLIER_BILL_IN_OPENING: { status: 409 },
+  SUPPLIER_BILL_SAME: { status: 409 },
+  SUPPLIER_CHANGED: { status: 409 },
+  SUPPLIER_PAYMENT_WAITING: { status: 409 },
+  SUPPLIER_OVERPAID: { status: 409 },
+  SUPPLIER_BACK_TOO_MUCH: { status: 409 },
+  SUPPLIER_ENTRY_UNDONE: { status: 409 },
   // 02q v1.0 §9 (Foundation §6.2, append only): table QR ordering
   QR_CODE_INVALID: { status: 404 },
   GUEST_TOKEN_INVALID: { status: 401 },

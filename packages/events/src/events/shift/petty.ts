@@ -14,4 +14,7 @@ export const pettyShape = {
   requester_staff_id: z.string(),
   approver_staff_id: z.string().nullable(),
   alert_id: z.string().nullable(),
+  // ⚠️ Changed by 14 v0.3 (row M-1): a supplier's payment or money back; the entry it takes back (P-30)
+  supplier_id: z.string().optional(),
+  reverses_entry_id: z.string().optional(),
 };

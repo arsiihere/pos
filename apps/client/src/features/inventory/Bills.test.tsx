@@ -552,7 +552,7 @@ describe('[08 #80; E5-19] Close sheet', () => {
 
 describe('[08 #80; E5-20] the refused delivery: only its bill', () => {
   const NIGHT = { id: DAY_ID, date: '2026-12-09' };
-  const form = { kind: 'receive', supplier: 'Al-Karim', lines: [{ stock_item_id: 'CHICKEN', unit: 'kg', qty: '20', pieces: '', price: '14,000' }] };
+  const form = { kind: 'receive', supplier: 'Al-Karim', supplier_id: 'KARIM', lines: [{ stock_item_id: 'CHICKEN', unit: 'kg', qty: '20', pieces: '', price: '14,000' }] };
   const notice = { command_id: 'C1', cmd: 'receive', day: NIGHT, closed: true, staff_id: 'S-BILAL', name: 'Bilal', at: NOW, items: [{ id: 'CHICKEN', name: 'Chicken', qty: '20 kg' }], form };
   const count = { qty_stock_units: 9_000, is_estimated: false, counted_by_name: 'Bilal', counted_at: NOW };
   const night = (counted: boolean) => day({ day_state: 'closed', a_items: day().a_items.map((x) => (x.stock_item_id === 'CHICKEN' ? { ...x, count: counted ? count : null } : x)) });
@@ -564,11 +564,11 @@ describe('[08 #80; E5-20] the refused delivery: only its bill', () => {
     expect($('[data-refused] .inv-price')!.textContent, 'QA P5-13').toBe('20 kg');
     await press(button);
     expect(m!.text()).toContain("For 9 Dec. These items are already in the count, so today's stock does not grow.");
-    expect([field('qty.0').value, field('price.0').value, field('supplier').value]).toEqual(['20', '14,000', 'Al-Karim']);
+    expect([field('qty.0').value, field('price.0').value, $('[data-supplier-pick] b')!.textContent]).toEqual(['20', '14,000', 'Al-Karim']);
     await press('Save');
     expect(m!.text()).toContain('Chicken was not counted on 9 Dec. Enter it under Receive.');
     await press('Save');
-    expect(hub.sent('receive')[1]).toEqual({ supplier_name_freetext: 'Al-Karim', lines: [{ stock_item_id: 'CHICKEN', unit_name: 'kg', qty_num: 20, qty_den: 1, price_total_minor: '1400000' }], counted_day_id: DAY_ID });
+    expect(hub.sent('receive')[1]).toEqual({ supplier_id: 'KARIM', settle: 'later', lines: [{ stock_item_id: 'CHICKEN', unit_name: 'kg', qty_num: 20, qty_den: 1, price_total_minor: '1400000' }], counted_day_id: DAY_ID });
     expect($('.inv__settled')!.textContent).toBe('Bill saved for 9 Dec.');
     expect($('[data-refused]')).toBeNull();
     expect(window.localStorage.getItem('pos.inventory.refused.B1')).toBeNull();

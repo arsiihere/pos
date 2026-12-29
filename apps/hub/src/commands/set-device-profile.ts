@@ -1,4 +1,4 @@
-import { DomainError, SCREEN_KEYS, screensOffered, type DeviceType, type ScreenKey } from '@pos/domain';
+import { DomainError, LISTED_ONLY_SCREENS, SCREEN_KEYS, screensOffered, type DeviceType, type ScreenKey } from '@pos/domain';
 import type { DeviceProfileSetPayload } from '@pos/events';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
@@ -210,6 +210,8 @@ function validate(ctx: CommandCtx, deviceType: DeviceType, p: Merged): void {
   if (p.screens.length < 1 || p.screens.length > SCREEN_KEYS.length || new Set(p.screens).size !== p.screens.length || p.screens.some((k) => !offered.includes(k))) {
     throw invalid('screens', `screens must be 1–${SCREEN_KEYS.length} unique screens offered for the hardware`);
   }
+  // ⚠️ 14 v0.3 P-43 (05a v1.0.17 row R-1)
+  if (p.access !== 'listed' && p.screens.some((k) => LISTED_ONLY_SCREENS.includes(k))) throw invalid('screens', 'suppliers needs a listed device');
   if (p.screens.includes('pass') !== (p.point_id !== null)) throw invalid('point_id', 'pass needs a point');
   if (p.point_id !== null) {
     const point_id = p.point_id;

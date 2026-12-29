@@ -10,6 +10,7 @@
 // R8); (6) the job id as above. Statements: X ≤ 15 (14 with `printer_id`; ⚠️ 05 v1.0.40 DG-12: the X build is 10), Z ≤ 9 (actual 7, 6 with `printer_id`).
 // H16-5: staff names are read from `staff_names` at render only; they reach the Doc (print_jobs), never a log line, an
 // event or the result.
+import { suppliersReport } from '../../suppliers/report.js';
 import { buildReport, buildReportDoc, currencyExponent, dayReportNo, DomainError, type ReportDocInput } from '@pos/domain';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
@@ -101,7 +102,7 @@ function printReportCommand(log: Log) {
         at = ctx.clock.branchNow();
         const input = loadReportInput(db, config!, { kind: 'x', z_no: null, business_date, opened_at: day!.opened_at, issued_at: at }); // +9
         // R-84 (2): ids only, never a name or an amount
-        report = buildReport(input, { warn: (w) => log.warn({ code: w.code, reopen_id: w.reopen_id, credit_invoice_id: w.credit_invoice_id }, 'billing.report_warning') });
+        report = { ...buildReport(input, { warn: (w) => log.warn({ code: w.code, reopen_id: w.reopen_id, credit_invoice_id: w.credit_invoice_id }, 'billing.report_warning') }), ...suppliersReport(db) }; // ⚠️ 14 v0.3 M-2: + 1, + 2 with a supplier's line
       }
       const doc = buildReportDoc(report, staffNamesOf(db, reportStaffIds(report)), {
         // +1

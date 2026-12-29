@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { defineEvent } from '../../registry.js';
 import { costPairIssue, DecimalString, EnteredQty, InventoryBusinessDate, InventoryId, MoveStockUnits, UnitCostSource, StockUnit } from './parts.js';
 
-export const WASTE_REASONS = ['spoiled', 'expired', 'dropped', 'burnt', 'quality_reject', 'other'] as const;
+export const WASTE_REASONS = ['spoiled', 'expired', 'dropped', 'burnt', 'quality_reject', 'sent_back', 'other'] as const; // ⚠️ 14 v0.3 I-3: + sent_back (raw only)
 
 // 08 v1.4 Part D §5.3, S11: stream 'inventory', stream_id "waste:<waste_id>". User waste only; raw → an A-item,
 // cooked → a tracked cooked item. Only raw waste freezes a cost (cooked: null / null, valued at close).

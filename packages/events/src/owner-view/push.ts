@@ -1,5 +1,6 @@
 import { ID_KEY_PATTERN } from '@pos/domain';
 import { z } from 'zod';
+import { SupplierAck, SupplierPushPart } from '../suppliers/push.js';
 
 // 07 v0.9.3 §6.2, §7.3: the push contract of POST /v1/sync/owner-days, shared by the hub push and the cloud route.
 // Each doc is validated on its own (R7: a bad doc never blocks the queue), so the request takes `docs` as opaque entries;
@@ -28,6 +29,8 @@ export const OwnerPushRequest = z
       .object({ last_backup_at: z.object({ local: Int.nullable(), usb: Int.nullable() }).strict() })
       .strict()
       .optional(),
+    // ⚠️ 14 v0.3 P-32 (row O-1): the suppliers' new entries. Optional: an old hub sends none
+    suppliers: SupplierPushPart.optional(),
   })
   .strict();
 export type OwnerPushRequest = z.infer<typeof OwnerPushRequest>;
@@ -57,8 +60,8 @@ export const OwnerDocResult = z.union([
 ]);
 export type OwnerDocResult = z.infer<typeof OwnerDocResult>;
 
-/** `reset_required` returns `results: []`, stores nothing and leaves the sync row unchanged. */
+/** ⚠️ 14 v0.3 P-32: `supplier_ack` only in the answer to a push that had `suppliers`. `reset_required` returns `results: []`, stores nothing and leaves the sync row unchanged. */
 export const OwnerPushResponse = z
-  .object({ data: z.object({ status: z.enum(['ok', 'reset_required']), results: z.array(OwnerDocResult) }).strict() })
+  .object({ data: z.object({ status: z.enum(['ok', 'reset_required']), results: z.array(OwnerDocResult), supplier_ack: SupplierAck.optional() }).strict() })
   .strict();
 export type OwnerPushResponse = z.infer<typeof OwnerPushResponse>;

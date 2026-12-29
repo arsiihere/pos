@@ -1,3 +1,4 @@
+import { named } from '../suppliers/format';
 import { currencyExponent } from '@pos/domain';
 import { defaultBillingSettings } from '@pos/events';
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
@@ -554,6 +555,7 @@ function Takings({ shift, money, handovers, onSettle }: { shift: ShiftView; mone
               <span>
                 <b>{pettyTitle(p)}</b>
                 {p.paid_to !== null && <span>{p.paid_to}</span>}
+                {p.supplier?.undone === true && <span>{t('kh.undone')}</span>}
               </span>
               <span className="a">{money(p.amount_minor)}</span>
             </div>
@@ -586,7 +588,9 @@ function Takings({ shift, money, handovers, onSettle }: { shift: ShiftView; mone
   );
 }
 
-function pettyTitle(p: { kind: 'advance' | 'out' | 'in'; category_name: string | null; advance_staff_name: string | null }): string {
+function pettyTitle(p: Pick<ShiftPetty, 'kind' | 'category_name' | 'advance_staff_name' | 'supplier'>): string {
+  // ⚠️ 14 v0.3 (row M-1): a supplier's entry names the supplier, never an empty category
+  if (p.supplier !== undefined) return fill(t(p.supplier.undoes_entry_id !== null ? 'kh.shift.undo_of' : p.kind === 'out' ? 'kh.shift.paid_to' : 'kh.shift.back_from'), { name: named(p.supplier.name) });
   const cat = p.category_name ?? '';
   if (p.kind === 'advance') return fill(t('billing.shift.advance_settled'), { name: p.advance_staff_name ?? '—' });
   return fill(t(p.kind === 'out' ? 'billing.shift.petty_out' : 'billing.shift.petty_in'), { category: cat });

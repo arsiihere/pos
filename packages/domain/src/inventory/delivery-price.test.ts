@@ -50,6 +50,15 @@ describe('[08 E6-2, test 83] the line before', () => {
     expect(pick(null, ['Ali'])).toEqual([0, false]);
   });
 
+  it('[14 P-5] picked from the list, the id decides; one only typed is compared by its name', () => {
+    const from = (supplier_id: string | null, supplier: string | null) => ({ supplier_id, supplier });
+    const same = (a: ReturnType<typeof from>, b: ReturnType<typeof from>) => lineBefore(a, [b])!.same_supplier;
+    expect(same(from('A', 'Ali'), from('A', 'Ali Traders'))).toBe(true);
+    expect(same(from('A', 'Ali'), from('B', 'Ali'))).toBe(false);
+    expect(same(from('A', 'Ali'), from(null, ' ali'))).toBe(true);
+    expect(same(from('A', 'Ali'), from(null, null))).toBe(false);
+  });
+
   it('stops at the first of the same supplier and after 200 lines', () => {
     let read = 0;
     const lines = function* (at: number) {

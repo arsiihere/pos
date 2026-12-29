@@ -75,6 +75,8 @@ export function requestNoteKey(kind: string, values: Record<string, unknown>): s
 
 const REQUEST = `SELECT kind, values_json, request_json, requester_staff_id FROM alerts WHERE alert_id = ?`;
 const NOTE = `SELECT text FROM bill_texts WHERE subject_id = ? AND field = 'note'`;
+/** ⚠️ 14 v0.3 P-24: a supplier's payment keeps its note in `supplier_texts` (08e P7-03) */
+const SUPPLIER_NOTE = `SELECT text FROM supplier_texts WHERE subject_id = ? AND field = 'note'`;
 const PAYMENT = `SELECT mode_id, amount_minor, taken_by_staff_id, added_at FROM bill_payments WHERE payment_id = ?`;
 // ⚠️ 05 v1.0.61 QA8-16: the modes a bill was paid by, each once, first taken first (a reopen: the whole bill)
 const PAID_BY = `SELECT mode_id FROM bill_payments WHERE bill_id = ? AND direction = 'in' AND removed_at IS NULL GROUP BY mode_id ORDER BY MIN(added_at), mode_id`;
@@ -99,6 +101,7 @@ export function requestNote(ctx: QueryCtx, alert_id: string): RequestNote {
   const reason_code = typeof values.reason_code === 'string' ? values.reason_code : null;
   const key = requestNoteKey(row.kind, values);
   const note = key !== null ? ((ctx.db.prepare(NOTE).pluck().get(key) as string | undefined) ?? null) : null; // 2
+  if (row.kind === 'petty_cash' && typeof values.supplier_id === 'string') return { alert_id, kind: row.kind, reason_code, note: (ctx.db.prepare(SUPPLIER_NOTE).pluck().get(values.entry_id) as string | undefined) ?? null }; // 2
   if (row.kind === 'discount') return { alert_id, kind: row.kind, reason_code, note, ...discountNow(ctx, values) };
   // ⚠️ 05 v1.0.65 QA10-4 (R10-4): a reopen names the bill's payment methods too ("Paid by Card · HBL"), the same read
   if ((row.kind === 'return_items' || row.kind === 'reopen_bill') && typeof values.bill_id === 'string') {

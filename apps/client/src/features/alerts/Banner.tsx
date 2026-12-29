@@ -8,7 +8,7 @@ import { forceMoveNotice, handoverCards } from '../staff/tables/cards/ResultBann
 import { ShellContext } from '../staff/shell/hooks';
 import { tokenBookOf, type TokenBook } from '../staff/orders/takeaway/book';
 import type { AlertRow } from './store';
-import { FromLine, Ico, Tags, WaitRing, chipOf, detailLine, tableOf, toneOf } from './ui';
+import { amountText, FromLine, Ico, Tags, WaitRing, chipOf, detailLine, tableOf, toneOf, type RowLike } from './ui';
 import { handoverDetailsText, titleText } from './labels';
 import { counterReady03b, escalatedWho03b } from './labels-03b';
 import { oneNoApprover } from './one-state';
@@ -25,6 +25,9 @@ import { oneNoApprover } from './one-state';
 // They follow the stack's phone / wide variant and never show on lock text (signed in, staff shell only).
 
 export const MAX_BANNERS = 2;
+
+/** ⚠️ 14 v0.3 P-24: with what the hub's requests-to-answer row says now (whose money it is) */
+export type StackRow = AlertRow & Pick<RowLike, 'money'>;
 
 /**
  * ⚠️ 01d v1.3.29 #134 (QA18-1 MAJOR, lead 10 Dec): on a phone (the manager's floor and every phone screen) the stack
@@ -237,7 +240,7 @@ export function Banners({
   /** ⚠️ 01d v1.3.29 #134 (QA18-1): a phone — one card, held still for TAP_HOLD_MS after a tap */
   single?: boolean;
   /** ⚠️ 01d v1.3.38 QA25-3: the open requests this device can act on, newest first (`requestStack`) — ONE stack card */
-  requests?: readonly AlertRow[];
+  requests?: readonly StackRow[];
   onOpen: (row: AlertRow) => void;
   onOpenInbox: () => void;
 }) {
@@ -340,7 +343,7 @@ export function Banners({
     won.push(c);
   }
   const rows = base.filter((b) => !taken.has(b.alert_id));
-  type Item = { row: AlertRow; node?: undefined; stack?: undefined } | { row?: undefined; key: string; node: ReactNode; stack?: AlertRow };
+  type Item = { row: AlertRow; node?: undefined; stack?: undefined } | { row?: undefined; key: string; node: ReactNode; stack?: StackRow };
   const visible: Item[] = [];
   const left = [...won];
   for (const b of rows) {
@@ -375,13 +378,13 @@ export function Banners({
   // only rows the Inbox lists count into "{n} more new" (displaced and later rows); a hidden handover card waits
   const more = listed.length - drawnRows + slipsHidden;
 
-  const rowNode = (b: AlertRow, waiting: number | null = null): ReactNode => {
+  const rowNode = (b: StackRow, waiting: number | null = null): ReactNode => {
     const row = lockOnly ? { ...b, card: undefined } : b;
     if (row.kind === CALL_KIND) return <CallCard key={b.alert_id} row={row} onOpen={() => onOpen(b)} />;
     const tone = toneOf(row);
     const slip = lockOnly ? null : slipFacts(row, book);
 
-    const det = row.kind === HANDOVER_KIND ? handoverDetailsText(row.card?.details) : slip !== null ? (slip.det === null ? null : <bdi>{slip.det}</bdi>) : detailLine(row.card, true);
+    const det = row.kind === HANDOVER_KIND ? handoverDetailsText(row.card?.details) : slip !== null ? (slip.det === null ? null : <bdi>{slip.det}</bdi>) : row.card !== undefined && row.money?.supplier !== undefined ? <bdi>{[row.money.supplier.name, ...(row.card.details?.amount === undefined ? [] : [amountText(row.card.details.amount)])].join(' · ')}</bdi> : detailLine(row.card, true);
     // 01d v1.3 §3.13.7: the zone banner's special navigate('/zones') is replaced by the general tap rule (onOpen),
     // which lands on its row (#/zones?focus=item:…)
     const open = () => onOpen(b);

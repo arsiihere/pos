@@ -31,17 +31,26 @@ export function undoDelivery0049(db: Database.Database): void {
   );
 }
 
-/** Undoes 02q §5.1's 0053_table_qr: its tables and the new columns of orders and order_lines. */
-function undoTableQr0053(db: Database.Database): void {
+/** Undoes 02q §5.1's 0054_table_qr: its tables and the new columns of orders and order_lines. */
+function undoTableQr0054(db: Database.Database): void {
   db.exec(['qr_carts', 'qr_members', 'qr_pauses', 'qr_bills', 'qr_party_joins', 'qr_parties', 'qr_visits', 'table_qr_codes'].map((t) => `DROP TABLE IF EXISTS ${t};`).join(' '));
   for (const [table, column] of [['orders', 'guest_member_id'], ['order_lines', 'wanted_g'], ['order_lines', 'suggested_from'], ['order_lines', 'guest_units_json']]) {
     if ((db.pragma(`table_info(${table})`) as Array<{ name: string }>).some((c) => c.name === column)) db.exec(`ALTER TABLE ${table} DROP COLUMN ${column}`);
   }
 }
 
+/** Undoes 14 v0.3's 0053_suppliers: its tables and petty_cash's two columns. */
+function undoSuppliers0053(db: Database.Database): void {
+  db.exec(['supplier_lines', 'supplier_bills', 'suppliers_added', 'supplier_day', 'supplier_texts', 'supplier_push'].map((t) => `DROP TABLE IF EXISTS ${t};`).join(' '));
+  db.exec("DELETE FROM projection_checkpoints WHERE projection = 'suppliers'"); // a real hub before 0053 has none
+  const cols = (db.pragma('table_info(petty_cash)') as Array<{ name: string }>).map((c) => c.name);
+  for (const c of ['supplier_id', 'reverses_entry_id']) if (cols.includes(c)) db.exec(`ALTER TABLE petty_cash DROP COLUMN ${c}`);
+}
+
 /** Undoes 08 v1.4.6's 0051_inventory_reach: the opened days, the new columns and index of the 0043 tables. */
 function undoInventoryReach0051(db: Database.Database): void {
-  undoTableQr0053(db); // ⚠️ 02q §5.1: 0053 first
+  undoTableQr0054(db); // ⚠️ 02q §5.1: 0054 first
+  undoSuppliers0053(db); // ⚠️ 14 v0.3 §5: then 0053
   // ⚠️ 08 v1.4.8 §5.2: then 0052
   db.exec('DROP TABLE IF EXISTS inventory_receipts');
   if ((db.pragma('table_info(inventory_item_cost)') as Array<{ name: string }>).some((c) => c.name === 'unpriced_qty')) db.exec('ALTER TABLE inventory_item_cost DROP COLUMN unpriced_qty');

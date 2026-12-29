@@ -40,6 +40,7 @@ import { registerRecordWaste } from './inventory/commands/record-waste.js';
 import { registerRecordCount } from './inventory/commands/record-count.js';
 import { registerReverseInventoryEntry } from './inventory/commands/reverse-inventory-entry.js';
 import { registerCloseDailySheet } from './inventory/commands/close-daily-sheet.js';
+import { registerSuppliers } from './suppliers/index.js';
 import { registerInventoryDayQuery } from './inventory/queries/inventory-day.js';
 import { registerReceiptsQuery } from './inventory/queries/receipts.js';
 import { registerDailySheetQueries } from './inventory/queries/daily-sheets.js';
@@ -315,6 +316,7 @@ export function buildHubServer(deps: HubDeps, options: BuildHubOptions = {}): Fa
   registerCloseDailySheet(app); // 08 Part D §6.7 CloseDailySheet (08d c1)
   registerInventoryDayQuery(app); // 08 Part D §6.6 day view (08d h6)
   registerReceiptsQuery(app); // 08 v1.4.8 E5-10
+  registerSuppliers(app); // 14 v0.3
   registerDailySheetQueries(app); // 08 Part D §6.8, §6.9 GET /queries/daily-sheets, daily-sheet (08d c2)
   registerUiAssets(app);
   // §7.1: the built /admin/stock page; no credentials, like 00's admin pages (M79).

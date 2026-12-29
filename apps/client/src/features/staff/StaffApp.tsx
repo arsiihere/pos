@@ -18,6 +18,7 @@ import { BillScreen, billRefOfSearch } from '../billing/BillScreen';
 import { ShiftRoute } from '../desk/shift/ShiftRoute';
 import { ManagerRoute } from '../desk/manager/ManagerRoute';
 import { InventoryScreen } from '../inventory/InventoryScreen';
+import { SuppliersScreen } from '../suppliers/SuppliersScreen';
 import { DeliveryBoardPage } from './orders/delivery/board/BoardPage';
 import { PhoneRoute } from '../desk/devices/PhoneRoute';
 import { Inbox, inboxUnseen } from '../alerts/Inbox';
@@ -685,6 +686,8 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
   const [roster, setRoster] = useState<RosterPerson[]>([]);
 
   const [inboxFailed, setInboxFailed] = useState(false);
+  /** ⚠️ 14 v0.3 P-24 (08e P7-28): the alert ids an inbox read of this page has listed */
+  const inboxRead = useRef(new Set<string>());
   const loadInbox = useCallback(
     async (from: string | null) => {
       const gen = sessionGen.current;
@@ -699,6 +702,7 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
       setInboxLoading(false);
       setInboxFailed(!answer.ok);
       if (!answer.ok) return;
+      for (const r of answer.data.alerts) inboxRead.current.add(r.alert_id);
       store.onInbox(answer.data.alerts);
       // ⚠️ 05 v1.0.86 QA23-4: the first page is the hub's list of the current business day: a closed row of an earlier
       // day that it no longer lists leaves the inbox (after Start day the list is the new day's, never Day 1's)
@@ -719,6 +723,15 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
       }),
     [liveBus],
   );
+  // ⚠️ 14 v0.3 P-24 (08e P7-28): a petty cash request, or the answer to one, may be a supplier's: his name is in no frame
+  // (P-24), only in the inbox read. One read for each that came by the socket.
+  const pettyRows = snap.rows
+    .filter((r) => (r.kind === 'request_result' ? r.request_label_key === 'alert.petty_cash.lock' : r.kind === 'petty_cash') && r.card !== undefined && r.money === undefined)
+    .map((r) => r.alert_id)
+    .join(',');
+  useEffect(() => {
+    if (meRef.current !== null && pettyRows.split(',').some((id) => id !== '' && !inboxRead.current.has(id))) inboxRefresh.current();
+  }, [pettyRows]);
   const loadRequests = useCallback(async () => {
     const gen = sessionGen.current;
     const answer = await api.requests();
@@ -1700,6 +1713,8 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
     );
   } else if (path === '/inventory' && has('inventory')) {
     page = <InventoryScreen />; // 08 Part D §8.1 (08d u1): 05a screen key `inventory`
+  } else if (path === '/suppliers' && has('suppliers')) {
+    page = <SuppliersScreen inventory={has('inventory')} />; // 14 v0.3 P-43: 05a screen key `suppliers`
   } else if (path === '/delivery' && has('delivery')) {
     page = <DeliveryBoardPage />; // ⚠️ 12 v1.4 §8 Board (§11 task 11): 05a screen key `delivery`
   } else if (path === '/audit' && showAudit) {
@@ -1947,7 +1962,10 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
   // after 6 s and a newer one never replaces an older one; none on the phone's request lists (they list them)
   // (02b v1.0.30 QK-8 kept: what was waiting at this sign-in folds into the summary toast → the Inbox, not a card)
   const waitingAtSignIn = caughtUp.current;
-  const requestRows = deskStrip || me === null ? [] : phoneBannerRows(requestStack(snap.rows, (r) => waitingAtSignIn?.has(r.alert_id) !== true && answerableRow(r.alert_id) !== null), path, phone || device.type === 'phone');
+  const requestRows = deskStrip || me === null ? [] : phoneBannerRows(requestStack(snap.rows, (r) => waitingAtSignIn?.has(r.alert_id) !== true && answerableRow(r.alert_id) !== null), path, phone || device.type === 'phone').map((r) => {
+    const money = views.find((v) => v.alert_id === r.alert_id)?.money; // ⚠️ 14 v0.3 P-24: the pop-up names the supplier
+    return money === undefined ? r : { ...r, money };
+  });
   const banners = deskStrip ? (
     <DeskAlertStrip rows={stripRows} nowMs={nowMs} noApprover={noApprover} onOpen={(r) => tap(r, 'banner')} />
   ) : // ⚠️ 01d v1.3.11 §8.1 B01 (QA-R4 UX-8): none while the Switch user name tiles are open (never over the names)

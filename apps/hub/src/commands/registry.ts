@@ -37,7 +37,7 @@ export interface CommandCtx {
 // dispatcher in the handler (MarkDeliveryDelivered, MarkDeliveryCameBack task 8; RecordDoorPayment L)
 // ⚠️ Changed by 00 v1.25 (row H-B2, owner 12-Q49): + ReprintRiderSlip — the Delivery screen's permissions, `take-order`
 // or `dispatch-delivery`, checked by its handler. (00 v1.25 H-B1 withdrew v1.24's `'any-staff'` / ANY_STAFF_COMMANDS.)
-export const HANDLER_CHECKED_COMMANDS = ['AnswerRequest', 'WithdrawRequest', 'MarkAlertsSeen', 'MarkDeliveryDelivered', 'MarkDeliveryCameBack', 'RecordDoorPayment', 'ReprintRiderSlip'] as const;
+export const HANDLER_CHECKED_COMMANDS = ['AnswerRequest', 'WithdrawRequest', 'MarkAlertsSeen', 'MarkDeliveryDelivered', 'MarkDeliveryCameBack', 'RecordDoorPayment', 'ReprintRiderSlip', /* ⚠️ 14 v0.3 H-1 */ 'AddSupplier', 'UndoSupplierEntry'] as const;
 
 /** 00 v1.6 §3.5 H-3: read-only context for `preRead` / `pinCheck` (built by the pipeline in 01d task 6). */
 export interface PreReadCtx {

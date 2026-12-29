@@ -892,7 +892,15 @@ describe('hub admin page: kitchen screens and printers entries (00 v1.9.2 §8.2,
     expect(page.find('edit_inventory_note')!.children.map((el) => textOf(el))).toEqual([EN['approve.inventory_note']]);
     await tap();
     expect(textOf(page.screen)).not.toContain(EN['approve.inventory_note']);
-    await page.click(page.find('edit_access')!.children.find((el) => el.value === 'listed')!);
+    // 14 v0.3 P-43: Suppliers only for a device with its own people; back to everyone, its tick is gone
+    const suppliers = () => page.find('edit_screens')!.children.find((el) => el.value === 'suppliers');
+    const access = (value: string) => page.click(page.find('edit_access')!.children.find((el) => el.value === value)!);
+    expect(suppliers()).toBeUndefined();
+    await access('listed');
+    await page.click(suppliers()!);
+    expect(pressed('edit_screens')).toContain('suppliers');
+    await access('everyone');
+    await access('listed');
     await page.click(page.find('edit_people')!.children.find((el) => el.value === 'S_WAIT')!);
     await page.click(page.find('edit_save')!);
     await page.settle();
