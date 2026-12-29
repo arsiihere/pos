@@ -4,8 +4,9 @@ import { connect, type AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { gunzipSync } from 'node:zlib';
-import { SnapshotTableQrSchema, type BranchConfig, type EventDraft } from '@pos/events';
+import { rateBpRates, SnapshotBillingSchema, SnapshotTableQrSchema, type BranchConfig, type EventDraft } from '@pos/events';
 import type { FastifyInstance } from 'fastify';
+import { hubBilling } from '../../src/billing/defaults';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { guestServiceOf, startGuestDoor } from '../../src/guest';
 import { Buckets } from '../../src/guest/limits';
@@ -327,6 +328,25 @@ describe('02q §6.1: allowed by state (T-16)', () => {
 describe('02q §3.4 (1): the quote over HTTP', () => {
   const quote = (token: string, body: Record<string, unknown> = {}) => call('POST', '/g/v1/quote', { token, body });
   const off = (item_id: string) => append(draft('stock', 'ItemMadeUnavailable', item_id, { item_id }));
+
+  it('QA P5-37, 05 R5-17: rounding "none": the popup says whole rupees, as the bill on the phone and the desk', async () => {
+    const base = config();
+    const pk = hubBilling({ currency_code: 'PKR', tax_classes: [], billing: undefined });
+    const billing = SnapshotBillingSchema.parse({
+      ...pk.settings,
+      service_charge_bp: 0,
+      payment_modes: pk.settings.payment_modes.map((m) => ({ ...m, tax_rate_bp: 1_600 })),
+      jurisdiction: { ...pk.jurisdiction, rules: pk.jurisdiction.rules.map((r) => ({ ...r, prices_include_tax: true, rounding_step_minor: null })) },
+      tax_profiles: [{ tax_class_id: 'food', taxes: [{ seq: 1, tax_code: 'TAX', label: 'Tax', compound: false, rates: rateBpRates(1_600) }] }],
+    });
+    const tax_classes = [{ tax_class_id: 'food', name: 'Tax', rate_bp: 1_600, is_archived: false, fiscal_category: 'restaurant_service' as const }];
+    setConfig({ ...base, tax_enabled: true, tax_classes, billing, items: base.items.map((i) => (i.item_id === FX.naan ? { ...i, price_minor: 48_320, tax_class_id: 'food' } : i)) }, 'p');
+    const { token } = await enter('Ali');
+    await add(token);
+    expect((await quote(token)).data.totals.map((t: { total_minor: number }) => t.total_minor)).toEqual([48_300]);
+    await add(token); // 966.40
+    expect((await quote(token)).data.totals.map((t: { total_minor: number }) => t.total_minor)).toEqual([96_600]);
+  });
 
   it('the lines, one total where all payment modes ask the same, who still chooses; the time only for the popup and only when the owner shows it', async () => {
     const [ali, sara] = [await enter('Ali'), await enter('Sara')];
