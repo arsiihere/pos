@@ -380,7 +380,7 @@
   .pscroll > .tko .kcards { --kcols: 1; }
 }
 .pscroll > .tko--gone { visibility: hidden; pointer-events: none; }
-.tko .kcards--fixed { grid-auto-rows: minmax(var(--card-h, auto), auto); gap: var(--card-gap, 12px); align-items: stretch; align-self: stretch; overflow-y: auto; }
+.tko .kcards--fixed { grid-auto-rows: max-content; gap: var(--card-gap, 12px); align-items: stretch; align-self: stretch; overflow-y: auto; }
 /* the Pass's bottom dock: reserved (fixed height), Offline / read-only / archived / Refunded / the undo bar, and Tidy */
 .pass { position: relative; }
 .pdock { flex: none; display: flex; align-items: center; gap: 8px; height: 52px; min-height: 52px; }
@@ -407,10 +407,12 @@
    content's; more cards than rows scroll inside the Now grid */
 .pu.kds:has(main.kgrid) { height: 100vh; height: 100dvh; overflow: hidden; }
 .pu.kds:has(main.kgrid) > .col { min-height: 0; }
-.kcards--fixed { flex: 1 1 0; grid-auto-rows: minmax(var(--card-h, auto), auto); gap: var(--card-gap, 16px); align-items: stretch; align-content: start; overflow-y: auto; overscroll-behavior: contain; }
+.kcards--fixed { flex: 1 1 0; grid-auto-rows: max-content; gap: var(--card-gap, 16px); align-items: stretch; align-content: start; overflow-y: auto; overscroll-behavior: contain; }
 /* ⚠️ 03b v1.0.48 KQ28-2 (QA27 #25): the card height above is a MINIMUM — a card is never shorter than its dish, every
    option line and note; nothing inside a card scrolls or clips (a row grows to its tallest card; the grid scrolls) */
-.kcards--fixed > .kl { min-height: 0; overflow: visible; }
+/* ⚠️ 03b v1.0.52 LF-2 (02q QA P5-38): the minimum stands on the card and the row takes its tallest card's content. As
+   `minmax(--card-h, auto)` a row grew only while the grid had room: with a full screen a note lay under Start */
+.kcards--fixed > .kl { min-height: var(--card-h, 0); overflow: visible; }
 .kl__body { display: flex; flex-direction: column; gap: 10px; flex: 1 1 auto; min-height: 0; overflow: visible; }
 .kl__body > * { flex: none; }
 /* the fixed KDS card at 3 rows on 1080 (264 px): a compact top (the identifier and its chips on one row, a 64 px ring),
