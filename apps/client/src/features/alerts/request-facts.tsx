@@ -39,7 +39,7 @@ export interface RequestFacts {
   /** a return's / a reopen's bill was paid by — full method names ("Card · HBL + Cash"); null otherwise */
   paid_by: string | null;
   /** a payment removal's payment: its method and who took it, when */
-  payment_of: { method: string; name: string | null; at: number; amount_minor: number } | null;
+  payment_of: { method: string; name: string | null; at: number; amount_minor: number; /** ⚠️ 05 v1.0.106 PC-6 */ given_back: boolean } | null;
   /** a discount's bill now → after (the hub's compute) */
   discount: { now_minor: number; after_minor: number; discount_minor: number; base_minor: number | null } | null;
 }
@@ -54,7 +54,7 @@ export function factsOf(kind: string, n: RequestNote): RequestFacts {
     reason,
     note: n.note === '' ? null : n.note,
     paid_by: paid.length === 0 ? null : paid.map((m) => methodName({ mode_id: m.mode_id, name: m.mode_name, kind: m.mode_kind, wallet: m.wallet })).join(' + '),
-    payment_of: pay === undefined ? null : { method: methodName({ mode_id: pay.mode_id, name: pay.mode_name, kind: pay.mode_kind, wallet: pay.wallet }), name: pay.taken_by_name, at: pay.taken_at, amount_minor: pay.amount_minor },
+    payment_of: pay === undefined ? null : { method: methodName({ mode_id: pay.mode_id, name: pay.mode_name, kind: pay.mode_kind, wallet: pay.wallet }), name: pay.taken_by_name, at: pay.taken_at, amount_minor: pay.amount_minor, given_back: pay.direction === 'out' },
     discount: d === undefined ? null : { now_minor: d.now_minor, after_minor: d.after_minor, discount_minor: d.discount_minor, base_minor: d.base_minor ?? null },
   };
 }
@@ -73,7 +73,7 @@ export function factsLine(kind: string, amount_minor: number | null | undefined,
     return parts.length === 0 ? null : parts.join(' · ');
   }
   if (f === null) return null;
-  const pay = f.payment_of === null ? null : f.payment_of.name === null || clock === undefined ? f.payment_of.method : fill(t('billing.desk.rm.payment_of'), { method: f.payment_of.method, name: f.payment_of.name, time: clock(f.payment_of.at) });
+  const pay = f.payment_of === null ? null : f.payment_of.name === null || clock === undefined ? f.payment_of.method : fill(t(f.payment_of.given_back ? 'billing.desk.rm.give_back_of' : 'billing.desk.rm.payment_of'), { method: f.payment_of.method, name: f.payment_of.name, time: clock(f.payment_of.at) });
   const parts = [f.paid_by === null ? null : fill(t('billing.desk.ret.paid_by'), { method: f.paid_by }), pay, f.reason, f.note === null ? null : `“${f.note}”`];
   const out = parts.filter((x): x is string => x !== null && x !== '');
   return out.length === 0 ? null : out.join(' · ');

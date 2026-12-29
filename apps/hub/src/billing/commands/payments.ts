@@ -23,6 +23,7 @@ import { orderLines } from '../../orders/exports.js';
 import { branchConfig } from '../../sync/branch-config-holder.js';
 import { pendingVoids } from '../../voids/exports.js';
 import { BILL_IDENTIFIER_JSON, billIdentifierOf, tableNamesOf } from '../bill-identifier.js';
+import { GIVE_BACK_LOCK } from '../kinds/index.js';
 import { registerBillKindApply } from '../kinds/seam.js';
 import type { BillRequestDetails, RemovePaymentValues } from '../kinds/values.js';
 import {
@@ -527,7 +528,7 @@ export const RemovePayment = defineCommand({
     // "PARKING …"; the phone reads "Token 7"), never only a seating's table (a token's removal card named no bill)
     const identifier = billIdentifierOf(row.ident_json, tableNamesOf(config), row.shift_day) || table_code;
     const details: BillRequestDetails = { amount: row.amount_minor, reason: p.reason_code, ...(identifier === null || identifier === '' ? {} : { identifier }) };
-    const display: AlertDisplay = { kind_label_key: 'alert.remove_payment.lock', table_code, point_code: null, requester_name: ctx.directory.get(staff_id)?.display_name ?? null, device_name: null };
+    const display: AlertDisplay = { kind_label_key: row.direction === 'out' ? GIVE_BACK_LOCK : 'alert.remove_payment.lock', table_code, point_code: null, requester_name: ctx.directory.get(staff_id)?.display_name ?? null, device_name: null };
     const raised = alerts.raise(ctx, {
       kind: 'remove_payment',
       subject: { stream_type: 'bill', stream_id: row.bill_id },
