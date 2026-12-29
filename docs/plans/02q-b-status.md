@@ -25,20 +25,22 @@ Method: `docs/plans/02q-loop.md` §2, "Two lines". Line A's state is in `02q-sta
 - **In Google Chrome, on the phone page:** the video of the dish of the day (H.264) moves by itself, without sound; "Raita with it?" with + 120 after a Karahi, counted once.
 - **Memory:** both lines at rest 11.6 GB free of 16 (`free -m`: used 4,378 MB, available 11,609). During one `pos-heavy pnpm -w typecheck`, with both kits up: 6.1 GB free at the lowest; my kit was building its restaurant and a Chromium was open in the same minute, so the typecheck alone needs less. `/srv/pos-heavy/lowest`: 6260 MB free, 2026-12-30 02:41:10 (its own reading, every 20 seconds). Disk: 22 GB free.
 
-**Kit's state, 30 Dec 2026, 03:23** (QA has tested up to `1ce42eea3f02`): 6 bugs, all class A. 0 decisions, no scenario finished yet.
+**Kit's state, 30 Dec 2026, 03:46** (QA has tested up to `41c86ff67f30`): 8 bugs, all class A: 6 closed, 1 repaired, 1 for the lead. 0 decisions, no scenario result in the kit yet.
 
 | Bug | Severity | State |
 |---|---|---|
 | P7-1 Table QR: the category boxes stick to the name before them | minor | closed |
 | P7-2 Owner app: a size stands twice in the lists of dishes | minor | closed |
 | P7-3 A refused video says nothing on the screen | major | closed |
-| P7-4 Watch takes the X of the dish's page away | major | repaired, QA tests it |
-| P7-5 The mark "Most ordered today" moves the list | minor | repaired with this push |
-| P7-6 After Paid the red button still says "See the bill, or ask for it" | minor | repaired with this push |
+| P7-4 Watch takes the X of the dish's page away | major | closed |
+| P7-5 The mark "Most ordered today" moves the list | minor | closed |
+| P7-6 After Paid the red button still says "See the bill, or ask for it" | minor | closed |
+| P7-7 Design C, Urdu: the mark is tiny and in other letters | minor | repaired with this push |
+| P7-8 "Our table" opens where the menu was scrolled to | major | **FOR THE LEAD**, see "For line A" |
 
 P7-5: the mark lies over the photo; without a photo in the card's upper edge (6 px more there in design A, on every card, so that nothing moves). Measured in Chromium with and without the mark: designs A and C, English and Urdu, 390 and 320 wide, all cards the same height.
 P7-6: one step of `guest.test.tsx` ("paid: the bill as it was paid") now looks for "See the bill", because that is the button's new word after Paid.
-`/srv/pos-heavy/lowest`: 5525 MB free, 2026-12-30 03:05:11. Disk 19 GB free.
+`/srv/pos-heavy/lowest`: 5465 MB free, 2026-12-30 03:43:12. Disk 19 GB free.
 
 **With this push (tests only, the product is as tested):**
 - `pnpm -w typecheck` was not clean here: five errors in two test files of the cloud (`menu-photos.int.test.ts`, `table-qr.int.test.ts`: `buildSnapshot` answers `Record<string, unknown>`). Types added, no assertion changed; now clean.
@@ -53,6 +55,7 @@ First backup of line B: 30 Dec 2026, 02:44.
 (faults of Phases 1 to 6 that this line met: one line each)
 
 - Owner app, item form, the photo field: why a photo was refused is in the page but hidden (`PhotoField.tsx`: `pos-field__error` shows only inside `pos-field--error`; same fault as P7-3 in the video field). Seen in the code, not tried on the screen.
+- **P7-8 (major, FOR THE LEAD):** the guest's three tabs share one scroll place (`GuestApp.tsx`, the tabs are of Phase 1; your branch has no scroll repair either). From a scrolled menu "Our table" opens in its middle: after the meal "Everything is on the table" and "Something more?" are above the screen. Back on "Menu" the list stands elsewhere. Wanted: "Our order" and "Our table" open at their top, the menu comes back where the guest left it; also when the page changes by itself from "Our order" to "Our table" after a Send. Seen by QA at 320x640, design A, Urdu and English. Not repaired here (prompt: no repair of Phases 1 to 6 in line B). Phase 7 waits for it, so please bring it in soon, or say that line B may repair it.
 
 ## Later
 
