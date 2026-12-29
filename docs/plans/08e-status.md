@@ -2,7 +2,7 @@
 
 Method: `docs/plans/08e-loop.md`. Lane `lane-05/inventory-08e`. The lead writes this file until `READY FOR QA`; the fixer adds the kit's state with every push until `READY FOR MERGE`.
 
-**State: READY FOR QA. Phase 7B** ("Settle up", spec 14 P-35 to P-38). Commit under test: `cb88b54ce`. Picture 47 in `docs/design/08e/phase-7/`. The fixer makes the kit (`08e-prompt-fixer.md`), then QA tests (`08e-prompt-qa.md`). Phases 1 to 7A are DONE and on `main`. Built and waiting behind it, each on its own branch: S-8, 8A, 8B. Nothing runs in the restaurant yet; the trial (`08e-trial.md`) is on the owner's word.
+**State: READY FOR MERGE. Phase 7B** ("Settle up", spec 14 P-35 to P-39). Tested commit: `dad1d80fd`, QA CLEAN 2026-12-29; after it only this file changed. Picture 47 in `docs/design/08e/phase-7/`. For the lead: the review, then the merge PR with the full CI. Phases 1 to 7A are DONE and on `main`. Built and waiting behind it, each on its own branch: S-8, 8A, 8B. Nothing runs in the restaurant yet; the trial (`08e-trial.md`) is on the owner's word.
 
 | Phase | State |
 |---|---|
@@ -12,7 +12,7 @@ Method: `docs/plans/08e-loop.md`. Lane `lane-05/inventory-08e`. The lead writes 
 | 4. S-4 day close reminds about the count | DONE, on `main` |
 | 5. S-5, S-7 bill total, late amount, wrong rate | DONE, on `main` |
 | 6. S-6 the delivery's rate against the set price | DONE, on `main`; with D-9 (E5-21) |
-| 7. N-3 suppliers and khata | the owner's decisions are in `docs/stories/14-suppliers-khata-g1-decisions.md` (every name, date and amount in it is invented); spec 14 v0.3 READY after two review rounds; pictures 35 – 47 approved by the owner 2026-12-28 (`docs/design/08e/phase-7/`); 7A DONE, on `main`; 7B READY FOR QA |
+| 7. N-3 suppliers and khata | the owner's decisions are in `docs/stories/14-suppliers-khata-g1-decisions.md` (every name, date and amount in it is invented); spec 14 v0.3 READY after two review rounds; pictures 35 – 47 approved by the owner 2026-12-28 (`docs/design/08e/phase-7/`); 7A DONE, on `main`; 7B READY FOR MERGE |
 | 8 – 11 | not started |
 
 ## Phase 7B: DONE list
@@ -22,9 +22,9 @@ Method: `docs/plans/08e-loop.md`. Lane `lane-05/inventory-08e`. The lead writes 
 | 1 | Spec READY, picture approved | done 2026-12-28 | `docs/specs/14_Suppliers_Khata_Spec_v0.3.md` P-35 to P-38; `docs/design/08e/phase-7/47-settle-*` |
 | 2 | Built with TDD | done | hub, domain, events, cloud and client `suppliers` tests; an "Agreed up to" of long ago stands with its year, like every day of the khata (P7-22) |
 | 3 | Local checks (no CI on a lane push) | done on `cb88b54ce` | typecheck; lint of the changed files; hub `suppliers`, `alerts`, `inventory`, domain and events 1,551; client 2,116; cloud 106; browser `14-khata` and `08-inventory` a to d 41 of 41 (tablet landscape) |
-| 4 | Chrome QA clean | waits for the kit | |
-| 5 | Lead review | after QA | |
-| 6 | Merged to `main` | after QA | |
+| 4 | Chrome QA clean | done 2026-12-29 on `dad1d80fd` | P7B-01 to P7B-09 all CLOSED (1 MAJOR, there since 7A; 8 MINOR), D-11 answered and built (P-39); the last full round on `e32e8a907`, then the last two bugs and the flows next to them on `dad1d80fd` |
+| 5 | Lead review | next | |
+| 6 | Merged to `main` | after the lead's review | |
 
 No new migration. The cloud goes out before the hubs: a cloud of 7A refuses an "agreed" line. Not checked before QA: print on real paper; the owner app against a real hub and cloud together.
 
@@ -61,6 +61,7 @@ No new migration. The cloud goes out before the hubs: a cloud of 7A refuses an "
   - P7B-08 Built as decided: on paper no 0 beside the agreed line or its undo, the balance after it stays; both languages, 80 and 58 mm.
   - P7B-09 After a lost answer to "Agreed up to", when a fresh read had brought the line already, the second tap left the statement on "Loading…". The entry was written once and right. The page now reads the days of now, and says "We owe Rs … now" at once.
   - Checks: typecheck, lint, the khata's 11 browser tests, all related tests (hub, client, domain, cloud), then those of P7B-09's files. One old inventory test (`Entry.test.tsx`, S1b-7) went over its 5 s twice beside other work and passed twice alone; nothing of it changed here.
+- **QA CLEAN, 2026-12-29, tested commit `dad1d80fd`:** P7B-08 and P7B-09 CLOSED. Nothing open, no decision open. The kit agrees with the fixer's own paper (381 of 381). Not seen: a real 58 mm printer.
 - **D-11, ANSWERED by the owner 2026-12-29, in the lead's chat:** "Ok", to the recommended option 1: the agreed line says the amount, "Agreed up to 28 Dec: Rs 12,200", for the paper and the WhatsApp text that go to the supplier; the same line stands on the screens, so the rows stay the same (P-42). The rule is in **P-39** of spec 14, the test in T-17. **The fixer builds it**, then QA re-tests it and does its last full round. The "(Urdu)" of the 58 mm paper is right as built (P-42), and the amount that "Owner or bank paid" starts with is written down (P-36).
 - **Later (no bug of 7B):** in the Activity log an entry made between two days is in neither of them when one business day is picked, only in a range of days; a typed minus sign is dropped without a word in every amount box (-500 becomes 500).
 
