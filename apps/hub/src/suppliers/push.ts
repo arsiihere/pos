@@ -14,7 +14,8 @@ export interface SupplierPart {
   head: string | null;
 }
 
-const LINES = `SELECT l.*, json_extract(d.payload, '$.business_date') AS business_date,
+// P-7, 08e P7B-05: a line written between two days counts for the next one (P-46), but was written on its own day
+const LINES = `SELECT l.*, CASE WHEN d.seq < l.seq THEN json_extract(d.payload, '$.business_date') END AS business_date,
     COALESCE((SELECT text FROM supplier_texts t WHERE t.subject_id = l.entry_id AND t.field = 'note'), ${LINE_REASON}) AS note,
     (SELECT text FROM supplier_texts t WHERE t.subject_id = l.entry_id AND t.field = 'what') AS what
   FROM supplier_lines l LEFT JOIN events d ON d.event_id = l.business_day_id

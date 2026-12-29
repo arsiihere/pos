@@ -113,14 +113,14 @@ export async function readStatement(deps: SupplierDeps, tenant: TenantContext, q
     after_minor,
     balance_minor: balanceOf(lines),
     rows: rows.map(
-      ({ line: l, debt_minor, balance_minor, written }): SupplierLineWire => ({
+      ({ line: l, debt_minor, balance_minor, amount_minor, written }): SupplierLineWire => ({
         line_id: l.line_id,
         entry_id: l.entry_id,
         kind: l.kind,
         date: l.date,
         debt_minor,
         balance_minor,
-        amount_minor: written?.amount_minor ?? l.amount_minor,
+        amount_minor,
         bill_id: l.bill_id,
         bill_date: l.bill_date,
         settle: l.settle,

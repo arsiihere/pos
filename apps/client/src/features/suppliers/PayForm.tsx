@@ -31,10 +31,10 @@ export interface PayState {
   note: string;
 }
 
-export function usePay({ target, today, send, sources, back = false, picks = [], paid_on = today, onDone, onStale }: { target: PayTarget; today: string; send: Send; sources: readonly Source[]; back?: boolean; picks?: readonly string[]; /** the day it starts with */ paid_on?: string; /** `waits`: nothing is paid yet */ onDone: (said: string, waits?: boolean) => void; /** the page read again: something newer stands on it (P-28) */ onStale: () => void }) {
+export function usePay({ target, today, send, sources, back = false, picks = [], paid_on = today, starts, onDone, onStale }: { target: PayTarget; today: string; send: Send; sources: readonly Source[]; back?: boolean; picks?: readonly string[]; /** the day it starts with */ paid_on?: string; /** the amount it starts with while no bill is ticked; absent = what we owe */ starts?: number; /** `waits`: nothing is paid yet */ onDone: (said: string, waits?: boolean) => void; /** the page read again: something newer stands on it (P-28) */ onStale: () => void }) {
   const shell = useShell();
   const openOf = (ids: readonly string[]) => target.bills.filter((b) => ids.includes(b.bill_id)).reduce((n, b) => n + b.open_minor, 0);
-  const prefill = (ids: readonly string[]) => boxOf(ids.length > 0 ? openOf(ids) : (target.balance_minor ?? 0));
+  const prefill = (ids: readonly string[]) => boxOf(ids.length > 0 ? openOf(ids) : (starts ?? target.balance_minor ?? 0));
   const [s, setS] = useState<PayState>(() => ({ source: sources[0]!, amount: back ? '' : prefill(picks), picks, paid_on, reference: '', note: '' }));
   const old = useOldDates(send, today);
   const [typed, setTyped] = useState(false);

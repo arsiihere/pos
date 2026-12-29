@@ -188,6 +188,12 @@ describe('statementRows (P-39)', () => {
 });
 
 describe('agreedOf (P-36 – P-38, 7B)', () => {
+  it('[P-39, D-11] the undo of an agreed line carries the amount that was agreed', () => {
+    const at = line('agreed', 0, '2026-12-28', { amount_minor: 12_200 });
+    const lines = [bill('B1', 12_200, '2026-12-20'), at, undo(at), bill('B2', 500, '2026-12-29')];
+    expect(statementRows(lines, '2026-12-01', '2026-12-31').rows.map((r) => r.amount_minor)).toEqual([12_200, 12_200, 12_200, 500]);
+  });
+
   const agreed = (date: string) => line('agreed', 0, date);
   const a = agreed('2026-11-30');
   const b = agreed('2026-12-31');
