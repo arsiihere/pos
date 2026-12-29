@@ -60,6 +60,20 @@ describe('[14 P-42] the statement in words', () => {
     expect(texts('ur')).toHaveLength(texts('en').length);
   });
 
+  it('[P-42, 08e P7B-07] on the English paper a name, words or goods typed in Urdu are drawn, not left out', () => {
+    const latin = (t: string): string => t.replace(/[^\x20-\x7e]/g, '');
+    const doc = (over: Partial<StatementTextInput>) => statementDoc({ ...S, ...over }, f('en'), 48, latin);
+    const texts = (d: ReturnType<typeof doc>) => d.blocks.flatMap((b) => ('text' in b ? [b.text] : []));
+    const named = doc({ supplier_name: 'عمران مرغی والا' });
+    expect(texts(named)[0]).toBe('عمران مرغی والا');
+    expect(named.picture).toBeDefined();
+    const bill = doc({ rows: [row('bill', '2026-12-21', 100, 9_600, { what: 'شاپر بڑے' }), row('delivery', '2026-12-22', 50, 9_650, { amount_minor: 50, items: [{ name: 'Rice' }, { name: 'پیاز' }] })] });
+    expect(bill.picture).toBeDefined();
+    expect(texts(bill).slice(3, 9)).toEqual(['21 Dec', 'شاپر بڑے', expect.stringContaining('+100'), '22 Dec Delivery:', 'Rice, پیاز', expect.stringContaining('+50')]);
+    expect(texts(bill).slice(3).join('')).toContain('Balance, 28 Dec');
+    expect(doc({}).picture).toBeUndefined();
+  });
+
   it('[P7-22] a day of long ago stands with its year, on the line, in the period and on paper; one of last month never does', () => {
     const old = { ...S, today: '2027-01-05', from: '2006-12-01', to: '2027-01-05', rows: [{ ...S.rows[0]!, date: '2006-12-30' }, { ...S.rows[0]!, date: '2026-12-30' }] };
     const text = statementText(old, f('en')).split('\n');

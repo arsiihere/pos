@@ -2,6 +2,7 @@
 // two can never differ. No name of ours, no note, no reason. Pure.
 import type { Doc, DocBlock } from '../print.js';
 import { kvBlocks } from '../print-layout.js';
+import { isUrduText } from '../slip-svg.js';
 
 export type StatementLang = 'en' | 'ur';
 
@@ -115,7 +116,14 @@ export function statementDoc(s: StatementTextInput, f: StatementFormat, cols: 32
   const ur = f.lang === 'ur';
   // the figures of a line: in Urdu the first one stands on the right
   const figures = (a: string, b: string): DocBlock[] => (ur ? kvBlocks(b, a, cols, { bold: true }) : kvBlocks(`  ${a}`, b, cols, { bold: true }));
-  const words = (text: string, bold = false): DocBlock => ({ text: ur ? text : printable(text), ...(bold ? { bold: true } : {}) });
+  /** P7B-07: a name or words typed in Urdu on the English paper: the paper is drawn, and they stand on a line of their own. 58 mm takes no picture. */
+  const drawn = !ur && cols === 48 && [s.supplier_name, ...s.rows.map((r) => statementWords(r, f.lang, f.number, s.today))].some(isUrduText);
+  const words = (text: string, bold = false): DocBlock => ({ text: ur || (drawn && isUrduText(text)) ? text : printable(text), ...(bold ? { bold: true } : {}) });
+  const told = (day: string, said: string): DocBlock[] => {
+    if (!drawn || !isUrduText(said)) return [words(`${day} ${said}`)];
+    const at = said.lastIndexOf(': ', said.split('').findIndex(isUrduText));
+    return at < 0 ? [words(day), { ...words(said), align: 'right' }] : [words(`${day} ${said.slice(0, at + 1)}`), { ...words(said.slice(at + 2)), align: 'right' }];
+  };
   // P7B-06: "advance" is a word, so in Urdu the line is drawn as words, from the right: what moved, then the balance
   const after = (r: StatementTextRow & { balance_minor: number }): DocBlock[] =>
     ur && r.balance_minor < 0 ? [words(`${signed(r.debt_minor, f)}، ${w.left}: ${balanceText(r.balance_minor, f)}`, true)] : figures(signed(r.debt_minor, f), balanceText(r.balance_minor, f));
@@ -123,16 +131,16 @@ export function statementDoc(s: StatementTextInput, f: StatementFormat, cols: 32
   return {
     width_cols: cols,
     blocks: [
-      { text: ur ? s.supplier_name : printable(s.supplier_name), h: 2, bold: true },
+      { ...words(s.supplier_name, true), h: 2, ...(drawn && isUrduText(s.supplier_name) ? { align: 'right' as const } : {}) },
       words(w.to(statementDay(s.from, f.lang, s.today), statementDay(s.to, f.lang, s.today))),
       { rule: true },
       ...total(w.before, s.before_minor),
       { rule: true },
-      ...s.rows.flatMap((r) => [words(`${statementDay(r.date, f.lang, s.today)} ${statementWords(r, f.lang, f.number, s.today)}`), ...after(r)]),
+      ...s.rows.flatMap((r) => [...told(statementDay(r.date, f.lang, s.today), statementWords(r, f.lang, f.number, s.today)), ...after(r)]),
       { rule: true },
       ...total(w.balance(statementDay(s.to, f.lang, s.today)), s.after_minor),
       { cut: true },
     ],
-    ...(ur ? { picture: { brand: '', initials: null, latin_digits: true } } : {}),
+    ...(ur || drawn ? { picture: { brand: '', initials: null, latin_digits: true } } : {}),
   };
 }
