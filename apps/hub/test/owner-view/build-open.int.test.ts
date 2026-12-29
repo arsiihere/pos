@@ -1,6 +1,6 @@
 // 07 v0.9.2 §3.1–§3.5, §4.1, §7.1 reads 2′, 2″, 12, §7.5; T1 (open session = the live X, an unrefunded return left
 // out as the X does), the live block (A6 open bills with ref / label / due_minor; G-11 fiscal acked; to verify) and T5
-// (build statement pins: closed 12, open 21, the pricing cache warmed).
+// (build statement pins: closed 13, open 21, the pricing cache warmed).
 import { buildReport } from '@pos/domain';
 import { OwnerDaySchemaV1 } from '@pos/events';
 import { aBillOpened, aPaymentAdded, anInvoiceCredited, anItemsReturned } from '@pos/events/testing';
@@ -145,8 +145,8 @@ describe('[07 §3.5] live to verify', () => {
   });
 });
 
-describe('[07 T5] build statement pins (§7.1): closed 12, open 21', () => {
-  it('closed 12; open 21 with the pricing cache warmed; BEGIN / COMMIT not counted', async () => {
+describe('[07 T5] build statement pins (§7.1): closed 13, open 21', () => {
+  it('closed 13; open 21 with the pricing cache warmed; BEGIN / COMMIT not counted', async () => {
     openShift(hub);
     const day = sessionId(hub);
     sale(hub, 'B1', 60_000);
@@ -163,6 +163,6 @@ describe('[07 T5] build statement pins (§7.1): closed 12, open 21', () => {
     await closeDay(hub);
     counter.reset();
     await run();
-    expect(counter.count).toBe(12);
+    expect(counter.count).toBe(13); // ⚠️ 16 v0.2 K-7: + the day's sheet (was 12)
   });
 });

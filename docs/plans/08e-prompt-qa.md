@@ -85,7 +85,7 @@ PUSH THE OWNER ONLY FOR: a class B question, a dead browser, QA CLEAN. Everythin
 NOT BUGS: the app's own top bar and alert strip above the page; the empty alert band taking much of the phone screen; one empty
 search row under the items of Receive; a closed sheet or a closed day report that does not change afterwards; English words on the
 owner app's OLDER pages in Urdu (its stock item page must be Urdu); an entry that reaches the owner app after a minute, or up to 15
-minutes with no day open; names shown as they were typed; bugs and decisions closed in Phases 1 to 7B; Receive does not know the orders yet, and nothing says
+minutes with no day open; names shown as they were typed; bugs and decisions closed in Phases 1 to 7B and S-8; Receive does not know the orders yet, and nothing says
 "did not come" by itself (Phase 8B): goods that came are asked about on the order page; Receive, the count and the sheet are as before; "No rate yet" in the owner app for a supplier whose
 delivery is older than the item's last two; the approval's setting is on the Branch settings page, the item's page links to it (picture 55 shows it there);
 units stand in a box beside the number in the owner app; with a day left open too long, "today" is the calendar date, and the page says which day is still open.

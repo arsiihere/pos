@@ -18,7 +18,7 @@ Look at the State line at the top of docs/plans/08e-status.md (git fetch, git pu
 - When the state later names another phase, read this file again: the lead has changed it.
 
 STEP 1: THE KIT FOR PHASE 8A (class C work, in the kit only; through `pos-qa kit`)
-- No reset at first: put the tested commit on 7B's data (`pos-qa kit build <sha>`), the cloud before the hub. New migrations: one on the hub
+- No reset at first: put the tested commit on S-8's data (`pos-qa kit build <sha>`), the cloud before the hub. New migrations: one on the hub
   (0054), one on the cloud (0041). Compare before and after: every closed sheet, Live stock, balance, open bill, shift and Z the same; nothing is ordered,
   no item has limits, approval is off, the daily list of the count is the same as before.
 - Then build the data, by real commands or taps. The sum looks at the same weekday of the last weeks, so the kit needs at least two whole weeks of closed days with
@@ -34,7 +34,7 @@ STEP 1: THE KIT FOR PHASE 8A (class C work, in the kit only; through `pos-qa kit
   - under "Seeded data": for ten items your own sum on paper, line by line (plates of each copied day, what one plate uses, safety, there now with its parts, on the way, pack),
     and what the page must say. Never copy these numbers from the app.
 - The kit's report printer must take the order's paper (58 and 80 mm, English and Urdu), and the clipboard must work on http://localhost.
-- Phases 1 to 7B stay readable; Phase 8A has its own lists, empty. New bugs are P8A-01, ...; new decisions go on from the last number.
+- Phases 1 to 7B and S-8 stay readable; Phase 8A has its own lists, empty. New bugs are P8A-01, ...; new decisions go on from the last number.
 - QA has no git (that stays so) and the owner has no terminal on the phone, so you refresh QA's read-only folder, before you
   post KIT READY: `git -C ~/pos-08e-qa status --short` must be empty (if not, stop and tell the owner what is there), then
   `git -C ~/pos-08e-qa fetch origin` and `git -C ~/pos-08e-qa checkout --detach origin/lane-05/inventory-08e`. Never --force. If your

@@ -23,6 +23,7 @@ import { Shell } from './Shell';
 import { SizeGroupForm } from './size-groups/SizeGroupForm';
 import { SizeGroupList } from './size-groups/SizeGroupList';
 import { DeliveryPrices } from './delivery-prices/DeliveryPrices';
+import { StockShortage } from './stock-shortage/StockShortage';
 import { OwnerLowered, OwnerStatement, OwnerSuppliers } from './suppliers/SupplierPages';
 import { StockItemForm } from './stock-items/StockItemForm';
 import { StockItemInventory } from './stock-items/StockItemInventory';
@@ -169,7 +170,7 @@ function Routes({
       </Shell>
     );
   }
-  const ownerNeedsBranch = owner?.name === 'teams' || owner?.name === 'stock_counting' || owner?.name === 'billing' || owner?.name === 'delivery' || owner?.name === 'delivery_prices' || owner?.name === 'suppliers' || owner?.name === 'suppliers_lowered' || owner?.name === 'supplier';
+  const ownerNeedsBranch = owner?.name === 'teams' || owner?.name === 'stock_counting' || owner?.name === 'billing' || owner?.name === 'delivery' || owner?.name === 'delivery_prices' || owner?.name === 'stock_shortage' || owner?.name === 'suppliers' || owner?.name === 'suppliers_lowered' || owner?.name === 'supplier';
   const needsBranch = route === '/floors' || route === '/stations' || route === '/points' || ownerNeedsBranch;
   if (owner !== null && (!ownerNeedsBranch || branchId !== null)) {
     return (
@@ -201,6 +202,8 @@ function Routes({
         {owner.name === 'delivery_prices' && branchId !== null && (
           <DeliveryPrices key={branchId} api={api} branchId={branchId} branchIds={allowed} onBranch={chooseBranch} />
         )}
+        {/* ⚠️ 16 v0.2 K-8: what the picked branch's closed sheets say was used above its limits */}
+        {owner.name === 'stock_shortage' && branchId !== null && <StockShortage key={branchId} api={api} branchId={branchId} branchIds={allowed} onBranch={chooseBranch} />}
         {/* ⚠️ 14 v0.3 P-33: the suppliers of the picked branch */}
         {owner.name === 'suppliers' && branchId !== null && <OwnerSuppliers key={branchId} api={api} branchId={branchId} branchIds={allowed} onBranch={chooseBranch} />}
         {owner.name === 'suppliers_lowered' && branchId !== null && <OwnerLowered key={branchId} api={api} branchId={branchId} branchIds={allowed} onBranch={chooseBranch} />}
