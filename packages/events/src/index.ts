@@ -54,6 +54,7 @@ export * from './admin/menu-variants.js';
 export * from './admin/inventory.js';
 export * from './admin/recipes.js';
 export * from './admin/meal-people.js'; // 08c §6.8
+export * from './admin/menu-photos.js'; // 02q §5.4
 export * from './admin/table-qr.js'; // 02q §6.6
 export * from './admin/delivery-prices.js'; // 08 v1.4.9 §3.7
 export * from './owner-view/owner-day.js'; // 07 v0.9.1 §5.3

@@ -30,6 +30,8 @@ export const SnapshotTableQrSchema = z.object({
   shortcuts: z.array(TableQrShortcutSchema).max(8).default([]),
   note_chips: z.array(TableQrNoteChipSchema).max(12).default([]),
   highlights: z.array(z.object({ item_id: z.string(), windows: z.array(AvailabilityWindow) })).max(6).default([]),
+  /** §5.4 (B-17): the files of the dishes and deals; the hub gets each once. Added by the cloud, not in the owner's document */
+  media: z.array(z.object({ target_id: z.string(), kind: z.string(), sha256: z.string(), content_type: z.string(), bytes: z.number().int() })).default([]),
 });
 export type SnapshotTableQr = z.infer<typeof SnapshotTableQrSchema>;
 

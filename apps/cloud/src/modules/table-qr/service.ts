@@ -81,8 +81,13 @@ export async function putTableQr(deps: TableQrDeps, req: { tenant: TenantContext
 }
 
 /** The snapshot key, one statement; absent = never saved. What was archived since is left out (§5.3). */
-export async function selectSnapshotTableQr(level: TenantSql, branchId: string, offered: { items: ReadonlySet<string>; categories: ReadonlySet<string> }): Promise<SnapshotTableQr | undefined> {
-  const [row] = await level.query<{ document: unknown }>(`SELECT document FROM table_qr_settings WHERE tenant_id = $1 AND branch_id = $2`, [branchId]);
+export async function selectSnapshotTableQr(level: TenantSql, branchId: string, offered: { items: ReadonlySet<string>; deals: ReadonlySet<string>; categories: ReadonlySet<string> }): Promise<SnapshotTableQr | undefined> {
+  const [row] = await level.query<{ document: unknown; media: SnapshotTableQr['media'] }>(
+    `SELECT document, COALESCE((SELECT json_agg(json_build_object('target_id', m.target_id, 'kind', m.kind, 'sha256', m.sha256, 'content_type', m.content_type, 'bytes', octet_length(m.data)) ORDER BY m.target_id COLLATE "C", m.kind)
+                                  FROM menu_media m WHERE m.tenant_id = s.tenant_id), '[]'::json) AS media
+       FROM table_qr_settings s WHERE s.tenant_id = $1 AND s.branch_id = $2`,
+    [branchId],
+  );
   if (row === undefined) return undefined;
   const d = read(row.document);
   return {
@@ -92,5 +97,6 @@ export async function selectSnapshotTableQr(level: TenantSql, branchId: string, 
     after_meal_item_id: d.after_meal_item_id !== null && offered.items.has(d.after_meal_item_id) ? d.after_meal_item_id : null,
     best_seller_category_ids: d.best_seller_category_ids.filter((id) => offered.categories.has(id)),
     repeat_category_ids: d.repeat_category_ids.filter((id) => offered.categories.has(id)),
+    media: row.media.filter((m) => offered.items.has(m.target_id) || offered.deals.has(m.target_id)),
   };
 }

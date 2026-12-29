@@ -1,3 +1,4 @@
+import { PhotoField } from './PhotoField';
 import { formatQuantity, parseQuantity, type Unit } from '@pos/domain';
 import { useEffect, useId, useState, type FormEvent } from 'react';
 import { flushSync } from 'react-dom';
@@ -1494,6 +1495,7 @@ export function ItemForm({
               />
               <TextField name="description" label={t('owner.item.description')} value={description} onChange={setDescription} />
               <TextField name="serves" label={t('owner.item.serves')} help={t('owner.item.serves_help')} value={serves} onChange={setServes} error={problemFor('item-serves')} />
+              <PhotoField api={api} targetId={base?.item_id ?? null} readOnly={readOnly} />
             </div>
           </section>
 

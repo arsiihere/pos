@@ -126,7 +126,7 @@ describe('02q §6.1: who gets in (T-17)', () => {
     const get = (url: string) => own.inject({ url, headers: { host: HOST } });
     for (const url of ['/q', `/q/${CODE.T1}`]) {
       const res = await get(url);
-      const body = url === '/q' ? '<title>Menu</title>' : '<meta name="qr-table" content="1"><meta name="qr-photo" content=""><title>Menu</title>';
+      const body = `${url === '/q' ? '' : '<meta name="qr-table" content="1"><meta name="qr-photo" content="">'}<meta name="qr-template" content="bands"><title>Menu</title>`;
       expect([res.statusCode, res.body.replace(/content="[^"]*"><meta name="qr-photo/, 'content="1"><meta name="qr-photo'), res.headers['cache-control'], res.headers['referrer-policy']], url).toEqual([200, body, 'no-cache', 'no-referrer']);
       expect(res.headers['content-security-policy']).toContain("default-src 'self'");
     }
@@ -155,6 +155,11 @@ describe('02q §6.1: who gets in (T-17)', () => {
     expect(await table('AAAAAAAAAAZZ')).toBeUndefined();
     await own.close();
     rmSync(dir, { recursive: true });
+  });
+
+  it('[02q P-1] the page says which look the owner chose, before any menu is read', async () => {
+    setConfig(config({ template: 'plain' }), 'p');
+    for (const url of ['/q', `/q/${CODE.T1}`, '/q/AAAAAAAAAAZZ']) expect((await door.inject({ url, headers: { host: HOST } })).body).toContain('<meta name="qr-template" content="plain">');
   });
 
   it('photos put on the hub by hand: on the menu, served for ever; a wrong or too big file is left out; a new one makes a new menu', async () => {
@@ -555,6 +560,17 @@ describe('02q §6.2: the stream', () => {
     service.tick();
     await a.until((p) => p.events.some((e) => e.event === 'availability' && e.data.unavailable.some((u: { item_id: string; why: string }) => u.item_id === FX.naan && u.why === 'off')));
     await a.until((p) => lastView(p).cart.lines[0].blocked === 'off');
+    a.res.destroy();
+  });
+
+  it('[02q P-2] the time of each dish goes with what is sold out, only where the owner shows it', async () => {
+    const { token } = await enter('Ali');
+    const a = await open(token);
+    expect(a.events[1]!.data).not.toHaveProperty('minutes');
+    setConfig(config({ enabled: true, show_item_time: true }), 't');
+    append(draft('stock', 'ItemMadeUnavailable', FX.naan, { item_id: FX.naan })); // any commit, as the config's own
+    service.tick();
+    await a.until((p) => p.events.some((e) => e.event === 'availability' && e.data.minutes?.[FX.naan] > 0));
     a.res.destroy();
   });
 

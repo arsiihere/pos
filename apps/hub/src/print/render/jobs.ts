@@ -1,4 +1,4 @@
-import { groupByPartOf, lineQtyText, printablePart, sumOptionTexts, type Doc, type DocBlock, type Identifier, type LineDetail } from '@pos/domain';
+import { groupByPartOf, lineQtyText, isUrduText, printablePart, sumOptionTexts, type Doc, type DocBlock, type Identifier, type LineDetail } from '@pos/domain';
 import { stationPlan, type EngineState } from '@pos/engine';
 import type Database from 'better-sqlite3';
 import { buildLineDetails } from '../../kds/contracts.js';
@@ -532,14 +532,17 @@ function itemOnPaper(l: TicketLine): KitchenTicketInput['items'][number] {
     const p = printablePart(m === null ? o : m[2]!);
     return { text: p.text === '' ? null : `${m?.[1] ?? ''}${p.text}`, lost: p.lost };
   });
+  const otherLost = name.lost || options.some((o) => o.lost);
+  const notePicture = note.lost && isUrduText(l.kitchen_note!);
   return {
     units: l.live_units,
     name: name.text,
     ...(l.part_label === null ? {} : { part: l.part_label }), // ⚠️ 03c v1.0.24 PQ2-2 (QA2 D2-40)
     mods: [
       ...options.flatMap((o) => (o.text === null ? [] : [o.text])),
-      ...(note.text !== '' ? [`NOTE: ${note.text}`] : []),
-      ...(name.lost || note.lost || options.some((o) => o.lost) ? [NOTE_URDU] : []),
+      // ⚠️ 03c v1.0.43 NP-1 (02q §3.10): an Urdu note is drawn; the text lines stand in where it cannot be
+      ...(notePicture ? [{ picture: l.kitchen_note!, instead: [...(note.text !== '' ? [`NOTE: ${note.text}`] : []), ...(otherLost ? [] : [NOTE_URDU])] }] : note.text !== '' ? [`NOTE: ${note.text}`] : []),
+      ...(otherLost || (note.lost && !notePicture) ? [NOTE_URDU] : []),
       ...(l.wanted_text === null ? [] : [l.wanted_text]),
       ...(l.weight_pending ? [WEIGH_FIRST] : []), // ⚠️ PQ1-4
       // ⚠️ 02b v1.0.64 DN-B91 (07 QA4: a 0.7 kg line had no weight on the ticket): the weight under a weighed line's name
@@ -609,6 +612,7 @@ function ticketDoc(t: Ticket, lines: TicketLine[], ctx: RenderCtx, is_reprint: b
       }),
       items: lines.map(itemOnPaper), // ⚠️ 03c v1.0.24 PQ2-1
       note: orderNote.text === '' ? null : orderNote.text,
+      ...(orderNote.lost && isUrduText(t.order_note!) ? { note_picture: t.order_note! } : {}), // ⚠️ 03c v1.0.43 NP-1
       ...(orderNote.lost ? { note_urdu: true } : {}), // ⚠️ 03c v1.0.24 PQ2-1 (QA2 D2-39)
     },
     ctx.width_cols,

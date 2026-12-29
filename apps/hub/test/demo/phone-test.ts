@@ -46,7 +46,7 @@ const menu: BranchConfig = {
     dish('DEMO_5', 'Doodh patti', 180, 'DEMO_DRINKS', 2),
     dish('DEMO_6', 'Fresh lime', 220, 'DEMO_DRINKS', 3),
   ],
-  table_qr: SnapshotTableQrSchema.parse({ enabled: true, note_chips: [{ chip_id: 'mild', en: 'Less spicy', ur: 'کم مرچ', allergy: false }, { chip_id: 'nuts', en: 'No nuts', ur: 'میوہ نہیں', allergy: true }], shortcuts: [{ shortcut_id: 'water', kind: 'call', name_en: 'Water', name_ur: 'پانی', icon: 'water' }, { shortcut_id: 'clean', kind: 'call', name_en: 'Clean the table', name_ur: 'میز صاف کریں', icon: 'clean' }] }),
+  table_qr: SnapshotTableQrSchema.parse({ enabled: true, template: process.env.TEMPLATE ?? 'bands', show_item_time: process.env.TIMES !== undefined, note_chips: [{ chip_id: 'mild', en: 'Less spicy', ur: 'کم مرچ', allergy: false }, { chip_id: 'nuts', en: 'No nuts', ur: 'میوہ نہیں', allergy: true }], shortcuts: [{ shortcut_id: 'water', kind: 'call', name_en: 'Water', name_ur: 'پانی', icon: 'water' }, { shortcut_id: 'clean', kind: 'call', name_en: 'Clean the table', name_ur: 'میز صاف کریں', icon: 'clean' }, { shortcut_id: 'roti', kind: 'order', name_en: '4 naan', name_ur: '4 نان', icon: '', item_id: 'I_NAAN', quantity: 4 }] }),
 };
 
 const hub = await createTestHub();

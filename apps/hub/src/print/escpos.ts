@@ -1,5 +1,5 @@
-import { layoutDoc, mapText, toPc437, wrapText, type Doc, type DocCharSize } from '@pos/domain';
-import { pictureBytes } from './picture.js';
+import { layoutDoc, mapText, toPc437, wrapText, type Doc, type DocCharSize, type LaidRow } from '@pos/domain';
+import { noteBytes, pictureBytes } from './picture.js';
 
 // 03c §3.6: ESC/POS encoder (no library) and the PC437 character mapping. Pure, 0 statements. Only the commands the
 // spec lists (Epson ESC/POS reference, checked 2026-11-11): ESC @, ESC a n, ESC E n, GS ! n, GS V 66 0,
@@ -91,7 +91,7 @@ export const JOB_START = Uint8Array.from([...ESCPOS.init, ...ESCPOS.cancelChines
  * P-5): the worker fills fill blocks before it encodes; one that still reaches here prints its `last4` as a plain line.
  * ⚠️ 03c v1.0.17 SL-1 – SL-3: {@link JOB_START}, then per line only the state that changes (align, bold, size, inverse).
  */
-export function encodeDoc(doc: Doc, width_cols: 32 | 48, o: { onPictureError?: (error: Error) => void; drawPicture?: (doc: Doc) => Buffer } = {}): Buffer {
+export function encodeDoc(doc: Doc, width_cols: 32 | 48, o: { onPictureError?: (error: Error) => void; drawPicture?: (doc: Doc) => Buffer; /** ⚠️ 03c v1.0.43 NP-1: false = notes as text */ notePictures?: boolean; drawNote?: typeof noteBytes } = {}): Buffer {
   // ⚠️ 03c v1.0.42 IM-1, IM-3: a customer slip on 80 mm is one picture; a picture that fails prints the text (R8)
   if (doc.picture !== undefined && width_cols === 48 && (doc.width_cols ?? 48) === 48) {
     try {
@@ -108,8 +108,22 @@ export function encodeDoc(doc: Doc, width_cols: 32 | 48, o: { onPictureError?: (
   let w: DocCharSize = 1;
   let h: DocCharSize = 1;
   let inverse = false;
-  for (const row of layoutDoc(doc, width_cols)) {
-    if (row.kind === 'text') {
+  // ⚠️ 03c v1.0.43 NP-1: a picture stands at the left with no other state to change; one that fails prints its text
+  const rows = layoutDoc(doc, width_cols, { pictures: o.notePictures !== false }).flatMap((row): Array<LaidRow | { kind: 'raster'; bytes: Buffer }> => {
+    if (row.kind !== 'picture') return [row];
+    try {
+      return [{ kind: 'raster', bytes: (o.drawNote ?? noteBytes)(row.text, doc.width_cols ?? width_cols) }];
+    } catch (error) {
+      o.onPictureError?.(error as Error);
+      return row.instead;
+    }
+  });
+  for (const row of rows) {
+    if (row.kind === 'raster') {
+      if (align !== 'left') parts.push(ESCPOS.align('left'));
+      align = 'left';
+      parts.push(row.bytes);
+    } else if (row.kind === 'text') {
       if (row.align !== align) parts.push(ESCPOS.align(row.align));
       if (row.bold !== bold) parts.push(ESCPOS.bold(row.bold));
       if (row.w !== w || row.h !== h) parts.push(ESCPOS.charSize(row.w, row.h));
@@ -124,7 +138,7 @@ export function encodeDoc(doc: Doc, width_cols: 32 | 48, o: { onPictureError?: (
       parts.push(ESCPOS.logo);
     } else if (row.kind === 'cut') {
       parts.push(ESCPOS.cut);
-    } else {
+    } else if (row.kind === 'drawer') {
       parts.push(ESCPOS.drawer);
     }
   }

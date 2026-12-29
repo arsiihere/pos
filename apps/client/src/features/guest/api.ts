@@ -83,9 +83,11 @@ export interface Availability {
   menu: string;
   day_open: boolean;
   unavailable: Array<{ item_id: string; why: Why }>;
+  /** P-2: only where the owner shows it */
+  minutes?: Record<string, number>;
 }
 export interface Menu {
-  settings: { confirm_popup: boolean; default_serve: 'sync' | 'immediate'; show_bill: boolean; shortcuts: Array<{ shortcut_id: string; kind: 'call' | 'order'; name_en: string; name_ur: string }>; note_chips: Array<{ chip_id: string; en: string; ur: string }> };
+  settings: { confirm_popup: boolean; default_serve: 'sync' | 'immediate'; show_bill: boolean; shortcuts: Array<{ shortcut_id: string; kind: 'call' | 'order'; name_en: string; name_ur: string; item_id?: string; quantity?: number }>; note_chips: Array<{ chip_id: string; en: string; ur: string }> };
   payment_modes: Array<{ mode_id: string; name: string }>;
   prices: { currency: string; exponent: number; tax_extra: boolean; service_charge_bp: number };
   categories: Array<{ category_id: string; name: string }>;
@@ -99,7 +101,7 @@ interface PickedOption {
   quantity: number;
 }
 export type CartOp =
-  | { kind: 'add'; item_id?: string; deal_id?: string; options: PickedOption[]; deal_choices: Array<{ deal_part_id: string; item_id: string; options: PickedOption[] }>; chips: string[]; note: string; wanted_g?: number }
+  | { kind: 'add'; item_id?: string; deal_id?: string; options: PickedOption[]; deal_choices: Array<{ deal_part_id: string; item_id: string; options: PickedOption[] }>; chips: string[]; note: string; quantity?: number; wanted_g?: number }
   | { kind: 'step'; line_id: string; by: number }
   | { kind: 'set_weight'; line_id: string; wanted_g: number }
   | { kind: 'remove'; line_id: string };

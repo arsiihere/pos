@@ -14,6 +14,8 @@ export type ConfigFetch =
 
 export interface ConfigClient {
   fetchConfig(q: ConfigQuery): Promise<ConfigFetch>;
+  /** 02q §5.4: one photo by its hash; null = the cloud has no such file; it throws when the cloud is away. Absent = this client has none */
+  fetchMedia?(sha256: string): Promise<Buffer | null>;
 }
 
 /** 10 A31: each poll's clock evidence goes to `onSample` (the hub's clock watch); `osNow` = the OS clock */
@@ -65,6 +67,12 @@ export function httpConfigClient(baseUrl: string, branchApiKey: string, timeoutM
       } catch {
         return { kind: 'offline' };
       }
+    },
+    async fetchMedia(sha256) {
+      const response = await fetch(`${root}/v1/sync/media/${sha256}`, { headers: { authorization: `Bearer ${branchApiKey}` }, signal: AbortSignal.timeout(timeoutMs) });
+      if (response.status === 404) return null;
+      if (!response.ok) throw new Error(`media: the cloud answered ${response.status}`);
+      return Buffer.from(await response.arrayBuffer());
     },
   };
 }

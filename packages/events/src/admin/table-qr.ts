@@ -11,7 +11,7 @@ const unique = (path: string, ids: (d: { [k: string]: unknown }) => string[]) =>
 };
 const Window = z.object({ start_ms: z.number().int().min(0).max(86_400_000), end_ms: z.number().int().min(0).max(86_400_000) }).strict();
 
-export const TableQrDocument = SnapshotTableQrSchema.extend({
+export const TableQrDocument = SnapshotTableQrSchema.omit({ media: true }).extend({
   after_meal_item_id: Id.nullable().default(null),
   best_seller_category_ids: z.array(Id).max(50).default([]),
   repeat_category_ids: z.array(Id).max(50).default([]),

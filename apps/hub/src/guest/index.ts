@@ -4,6 +4,7 @@ import { deviceProfile } from '../auth/device-profile.js';
 import { currentDirectory } from '../auth/guards.js';
 import type { HubDeps } from '../server.js';
 import { registerCatchUp } from '../ws/catch-up.js';
+import { httpConfigClient } from '../sync/config-client.js';
 import { wsHubFor } from '../ws/server.js';
 import './kinds.js';
 import { registerCloseGuestCall } from './commands/close-call.js';
@@ -26,7 +27,8 @@ export function registerGuest(app: FastifyInstance, deps: HubDeps): void {
   registerCloseGuestCall(app);
   registerPhoneCommands(app, { removed: (visit_id) => guests.get(app)?.service.changed(visit_id) });
   const folds = registerVisitFolds(deps.writer, deps.db, (line) => app.log.error(line, 'guest visits: a fold failed'));
-  const service = new GuestService(deps, folds, app.log, () => currentDirectory(app).forSession({ staff_id: GUEST_ACTOR_ID, device_id: GUEST_ACTOR_ID, kind: GUEST_ACTOR_ID }, deviceProfile));
+  const cloud = () => deps.configClient ?? httpConfigClient(deps.config.cloud_base_url, deps.config.provisioned?.branch_api_key ?? '');
+  const service = new GuestService(deps, folds, app.log, () => currentDirectory(app).forSession({ staff_id: GUEST_ACTOR_ID, device_id: GUEST_ACTOR_ID, kind: GUEST_ACTOR_ID }, deviceProfile), (sha256) => cloud().fetchMedia?.(sha256) ?? Promise.resolve(null));
   registerGuestQueries(app, service);
   registerTableCardsQuery(app, deps.config.guest);
   service.onFloor((tables) => {

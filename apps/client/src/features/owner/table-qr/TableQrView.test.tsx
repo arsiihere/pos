@@ -5,7 +5,7 @@ import { matchOwnerRoute } from '../../../app/router';
 import { setLanguage, t } from '../../../i18n';
 import { ur } from '../../../i18n/ur';
 import { GuardProvider } from '../guard';
-import { button, click, fail, fakeApi, mount, ok, setValue, type Call, type Mounted } from '../test-api';
+import { button, click, fail, fakeApi, flush, mount, ok, setValue, type Call, type Mounted } from '../test-api';
 import { TableQrView } from './TableQrView';
 
 // 02q §6.6: Restaurant → Table QR: the whole document each time, with the version it was read at.
@@ -24,6 +24,7 @@ const HIGHLIGHT = { item_id: 'I9', windows: [] };
 const wire = (o: Partial<TableQrWire> = {}): TableQrWire => ({ ...TableQrDocument.parse({ enabled: false }), branch_id: 'BR1', version: 'v1', saved: false, ...o });
 async function render(table_qr: TableQrWire, put?: (body: Record<string, unknown>) => Response): Promise<Call[]> {
   const { api, calls } = fakeApi((call) => {
+    if (call.url.includes('/v1/admin/menu')) return ok({ can_edit_tenant: true, tax_classes: [], categories: [], variant_groups: [], next_cursor: null, items: [{ item_id: 'I1', name: 'Roti', variant_name: null, requires_weighing: false }, { item_id: 'I2', name: 'Fish', variant_name: null, requires_weighing: true }] });
     if (call.method === 'GET') return ok({ table_qr });
     const doc = TableQrDocument.strip().parse(call.body);
     return put?.(doc) ?? ok({ table_qr: { ...table_qr, ...doc, version: 'v2', saved: true } });
@@ -104,6 +105,30 @@ describe('02q §6.6: the owner’s page', () => {
     await click(save());
     expect(sent(calls)).toHaveLength(1);
     expect(m.container.querySelector('.pos-banner')).not.toBeNull();
+  });
+
+  it('[02q B-2] a button that puts a dish in the order: the dish and how many; a weighed dish is not offered', async () => {
+    const calls = await render(wire({ saved: true }));
+    await click(button(m.container, t('table_qr.shortcuts.add')));
+    setValue(field('shortcuts_en'), '4 roti');
+    setValue(field('shortcuts_ur'), '4 روٹی');
+    expect(calls.some((c) => c.url.includes('/v1/admin/menu'))).toBe(false);
+    setValue(field('shortcut_kind'), 'order');
+    await flush();
+    expect([...field('shortcut_item').querySelectorAll('option')].map((o) => o.textContent)).toEqual([t('table_qr.dish_pick'), 'Roti']);
+    setValue(field('shortcut_quantity'), '4');
+    await click(save());
+    expect(m.container.textContent).toContain(t('table_qr.err.order'));
+    setValue(field('shortcut_item'), 'I1');
+    await click(save());
+    expect(sent(calls)[0]!.shortcuts).toMatchObject([{ kind: 'order', name_en: '4 roti', item_id: 'I1', quantity: 4 }]);
+  });
+
+  it('[02q P-1] the look is chosen here', async () => {
+    const calls = await render(wire({ saved: true }));
+    setValue(field('template'), 'plain');
+    await click(save());
+    expect(sent(calls)[0]!.template).toBe('plain');
   });
 
   it('the switches go with it', async () => {

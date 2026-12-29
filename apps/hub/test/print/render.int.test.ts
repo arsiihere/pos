@@ -747,7 +747,7 @@ describe('[03c v1.0.24 PQ2] dine-in QA round 2', () => {
       const doc = renderJob(ctx(cols, offsetFor(t.fired_at), exited), kitchen(t.ticket_id))!;
       const text = lines(doc, cols);
       expect(renderText(doc, cols), 'never a "?" from a lossy character').not.toContain('?');
-      expect([...encodeDoc(doc, cols)].filter((b) => b === 0x3f)).toEqual([]);
+      expect([...encodeDoc(doc, cols, { notePictures: false })].filter((b) => b === 0x3f)).toEqual([]);
       // N1: the printable part, then the bold line
       const n1 = text.indexOf('- NOTE: kam namak');
       expect(n1).toBeGreaterThan(0);
@@ -761,8 +761,11 @@ describe('[03c v1.0.24 PQ2] dine-in QA round 2', () => {
       expect(text.some((l) => l.startsWith('NOTE:'))).toBe(false);
     }
     const doc = renderJob(ctx(48, offsetFor(t.fired_at), exited), kitchen(t.ticket_id))!;
-    expect(doc.blocks).toContainEqual({ text: URDU, bold: true });
-    expect(doc.blocks).toContainEqual({ text: `- ${URDU}`, bold: true });
+    // ⚠️ 03c v1.0.43 NP-1: each Urdu note is a picture that has these bold lines in its place
+    expect(doc.blocks).toContainEqual({ picture: 'جلدی 🙏', instead: [{ text: URDU, bold: true }] });
+    expect(doc.blocks).toContainEqual({ picture: 'kam namak 🌶️ نمک کم', instead: [{ text: '- NOTE: kam namak', bold: true }, { text: `- ${URDU}`, bold: true }] });
+    expect(doc.blocks).toContainEqual({ picture: 'نمک کم', instead: [{ text: `- ${URDU}`, bold: true }] });
+    expect(doc.blocks, 'a dish’s name keeps the line').toContainEqual({ text: `- ${URDU}`, bold: true });
   });
 
   it('[02q §3.10; QA P5-15] what is left of a note after its Urdu parts has no stray comma', async () => {

@@ -520,6 +520,20 @@ export function createCloudAdmin(options: CloudAdminOptions) {
         return null;
       }
     },
+    // 02q §5.4: the photo of a dish or a deal
+    putMenuPhoto: (targetId: string, body: { content_type: 'image/webp' | 'image/jpeg' | 'image/png'; data_base64: string }) =>
+      call<{ photo: { sha256: string } | null }>('PUT', `/v1/admin/menu-photos/${id(targetId)}`, body),
+    deleteMenuPhoto: (targetId: string) => call<{ photo: null }>('DELETE', `/v1/admin/menu-photos/${id(targetId)}`),
+    /** the stored file, or null (none, or not reachable) */
+    async menuPhoto(targetId: string): Promise<Blob | null> {
+      const access = storage.getItem(ACCESS_KEY);
+      try {
+        const response = await fetchFn(`${base}/v1/admin/menu-photos/${id(targetId)}`, { method: 'GET', headers: access === null ? {} : { Authorization: `Bearer ${access}` } });
+        return response.status === 200 ? await response.blob() : null;
+      } catch {
+        return null;
+      }
+    },
     listJurisdictions: (jurisdictionId?: string) =>
       call<{ jurisdictions: Jurisdiction[] }>(
         'GET',
