@@ -244,7 +244,7 @@ describe('[12r R11] my-trips', () => {
       const body = await myTrips(rider);
       seen.push([body.trips.flatMap((t) => t.stops).length, statements()]);
     }
-    expect(seen).toEqual([[1, 4], [10, 4], [30, 4], [60, 4]]); // trips 1, texts 1, lines 1, dues 1; phase 3 adds 2
+    expect(seen).toEqual([[1, 6], [10, 6], [30, 6], [60, 6]]); // trips, texts, lines, dues, door payments, returns
   }, 120_000);
 
   it('a rider phone only, with deliver-orders; polling does not keep the session alive', async () => {

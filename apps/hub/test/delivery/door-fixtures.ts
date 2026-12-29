@@ -43,7 +43,7 @@ function billingDoc(): SnapshotBilling {
     jurisdiction: { ...pk.jurisdiction, rules: pk.jurisdiction.rules.map((r) => ({ ...r, buyer_id: { ...r.buyer_id, threshold_minor: null } })) },
     tax_profiles: [
       { tax_class_id: 'tc-food', taxes: [{ seq: 1, tax_code: 'TAX', label: 'Sales tax', compound: false, rates }] },
-      { tax_class_id: 'TC_NONE', taxes: [] },
+      { tax_class_id: 'TC_NONE', taxes: [{ seq: 1, tax_code: 'TAX', label: 'No tax', compound: false, rates: rateBpRates(0) }] },
     ],
   } as SnapshotBilling;
 }
@@ -190,12 +190,17 @@ export async function startDoor() {
     const cfg = branchConfig()!;
     swapBranchConfig({ config: { ...cfg, billing: { ...cfg.billing!, payment_modes: cfg.billing!.payment_modes.map(change) } }, snapshotHash: 'e'.repeat(64), configVersion: cfg.config_version, snapshotSchemaVersion: 4, appliedAt: h.hub.clock.branchNow() });
   };
+  /** the branch setting of DP-1 */
+  const cardAtDoor = (on: boolean): void => {
+    const cfg = branchConfig()!;
+    swapBranchConfig({ config: { ...cfg, delivery: { ...cfg.delivery!, door_card_enabled: on } }, snapshotHash: 'd'.repeat(64), configVersion: cfg.config_version, snapshotSchemaVersion: 4, appliedAt: h.hub.clock.branchNow() });
+  };
   const switchOff = (mode_id: string) => modes((m) => (m.mode_id === mode_id ? { ...m, is_active: false } : m));
   const stop = async (): Promise<void> => {
     swapBranchConfig(null);
     await h.hub.close();
   };
-  return { h, db, counter, phone, dues, price, placed, ready, go, out, done, back, tap, door, key, shift, expected, settle, settleShort, modes, switchOff, stop };
+  return { h, db, pin: PIN.b, counter, phone, dues, price, placed, ready, go, out, done, back, tap, door, key, shift, expected, settle, settleShort, modes, switchOff, cardAtDoor, stop };
 }
 export type DoorHub = Awaited<ReturnType<typeof startDoor>>;
 export { newId as ulid, ok };

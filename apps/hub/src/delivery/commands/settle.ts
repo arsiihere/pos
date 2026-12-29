@@ -14,8 +14,14 @@
 // Invoice numbers: no site of their own — the inner close's one site (close-split.ts step 5), which lane-10's 05 v1.0.97
 // B-1 `nextInvoiceNumber` replaces, numbers every settle invoice.
 // ⚠️ Changed by 12r v0.9 RC-8: refused (`bag_not_checked`) while a bag this rider brought back is not checked (#18).
-// Statements (handler): id 1, keys 1, bags 1, dues 1, blockers 1, orders of the keys 1, trips 1, money shift 1, open alerts 1,
-// the approval 0–1 — then per key AddPayment ≤ 7 + CloseSplit ≤ 18; pinned in test/delivery/settle.int.test.ts.
+// ⚠️ Changed by 12r v0.10 §3.7, §6.4 (DP-5, DP-7, DP-9 – DP-11, DP-14, DP-16, RC-7): the door payments. The cashier ticks a recorded
+// one, or types one by hand (which creates it), with the number and the amount she saw; every open one of these orders must
+// have been shown to her (`door_payments_seen`), and one she did not tick is `not_counted`; an order she wants to check later
+// is simply not in the settle. A ticked mode is priced and taken even when it was switched off since. Extra cash is named for
+// an order (`extra_for`) and counts once, when that order is settled with this rider: should = Σ cash due + Σ float − extra
+// used, and the drawer moves by exactly what he gives. `RiderSettled` carries how each order was booked, with its prices.
+// Statements (handler): id 1, keys 1, came back and free extra 1, open door payments 1, the used numbers 0–1 (a tick), dues 1, blockers 1, orders of the keys 1, trips 1, money shift 1, open alerts 1,
+// the approval 0–1 — then per key AddPayment ≤ 7 + CloseSplit ≤ 18, + 2 per ticked number; pinned in test/delivery/settle.int.test.ts.
 import { currencyExponent, currencyText, DomainError, formatMoney, ULID_RE } from '@pos/domain';
 import {
   DeliveryDelivered,
@@ -28,6 +34,8 @@ import {
   type AlertDetails,
   type AlertDisplay,
   type EventDraft,
+  type SettledDoorPayment as SettledDoorPaymentSchema,
+  type SettledOrder as SettledOrderSchema,
 } from '@pos/events';
 import type { EngineState } from '@pos/engine';
 import type { FastifyInstance } from 'fastify';
@@ -39,6 +47,7 @@ import { MONEY_SHIFT_COLUMNS, moneyShiftOf, type MoneyShiftColumns } from '../..
 import { addPaymentInTx } from '../../billing/commands/payments.js';
 import { hubBilling } from '../../billing/defaults.js';
 import { closeBlockers, keyCashDue } from '../../billing/delivery-reads.js';
+import { numberCountsAt, numbersThatCount, referenceKey } from '../../billing/number-counts.js';
 import { defineCommand, type CommandCtx } from '../../commands/registry.js';
 import { commandRegistry } from '../../commands/route.js';
 import { hubTime } from '../../lib/hub-time.js';
@@ -48,6 +57,9 @@ import { clock12, dayText } from '../../print/render/jobs.js';
 import { buildSettlementSlipDoc } from '../../print/render/settlement-slip.js';
 import { branchConfig } from '../../sync/branch-config-holder.js';
 import type { RiderShortDetails, RiderShortValues } from '../kinds.js';
+
+type SettledOrder = z.infer<typeof SettledOrderSchema>;
+type SettledDoorPayment = z.infer<typeof SettledDoorPaymentSchema>;
 
 const Id = z.string().min(1).max(64);
 const Ulid = z.string().regex(ULID_RE);
@@ -79,7 +91,17 @@ export const SettleRiderPayload = z
       .max(30)
       .optional(),
     // S-12: an unpaid COD key the customer paid at the door by wallet
-    door_paid: z.array(z.object({ order_id: Id, mode_id: Id, reference: z.string().trim().min(1).max(40) }).strict()).max(30).optional(),
+    // ⚠️ Changed by 12r v0.10 DP-5, DP-9: `door_payment_id` = the recorded one it ticks, or a new id for one typed by hand (absent:
+    // the hub gives one); `seen_minor` = what she saw in the account (absent = the due); `rider_took_cash: false` = she asked
+    // this trip's rider about an earlier trip's payment, and he took no cash
+    door_paid: z
+      .array(z.object({ order_id: Id, mode_id: Id, reference: z.string().trim().min(1).max(40), door_payment_id: Id.optional(), seen_minor: z.number().int().min(1).optional(), rider_took_cash: z.boolean().optional() }).strict())
+      .max(30)
+      .optional(),
+    // ⚠️ 12r v0.10 DP-11: the open door payments the cashier was shown
+    door_payments_seen: z.array(Id).max(60).optional(),
+    // ⚠️ 12r v0.10 DP-16: which orders the extra cash is for
+    extra_for: z.array(z.object({ order_id: Id, amount_minor: z.number().int().min(1) }).strict()).max(30).optional(),
     // ⚠️ Changed by 12 v1.6 (row FB-D1, owner 2026-12-20): one choice per settle — "Final with PRA" (true) / "Final bill"
     // (false), passed to every key's inner close under 05 FB-1's rules; absent → each key's order-type default
     fiscalize: z.boolean().optional(),
@@ -90,12 +112,16 @@ export const SettleRiderPayload = z
   .superRefine((p, c) => {
     if (new Set(p.order_ids).size !== p.order_ids.length) c.addIssue({ code: 'custom', path: ['order_ids'], message: 'repeated order_id' });
     if (new Set(p.trip_ids).size !== p.trip_ids.length) c.addIssue({ code: 'custom', path: ['trip_ids'], message: 'repeated trip_id' });
+    for (const list of ['door_paid', 'extra_for'] as const) {
+      const ids = (p[list] ?? []).map((x) => x.order_id);
+      if (new Set(ids).size !== ids.length) c.addIssue({ code: 'custom', path: [list], message: 'repeated order_id' });
+    }
     if (p.short_reason_code === 'other' && p.short_reason_note === undefined) c.addIssue({ code: 'custom', path: ['short_reason_note'], message: 'required for other' });
   });
 export type SettleRiderPayload = z.infer<typeof SettleRiderPayload>;
 
 type Result =
-  | { settlement_id: string; short_minor: number; extra_minor: number; receivable_id?: string }
+  | { settlement_id: string; short_minor: number; extra_minor: number; receivable_id?: string; /** ⚠️ 12r v0.10 DP-10: an older payment has the same card code (short codes repeat): a warning */ card_code_used_before?: string[] }
   | { pending: { alert_id: string } };
 
 interface KeyRow {
@@ -105,17 +131,48 @@ interface KeyRow {
   rider_staff_id: string | null;
   trip_id: string | null;
   dispatched_at: number | null;
+  rider_said: 'cash' | 'already_paid' | null;
   token: number | null;
 }
 
 // 1: the settlement id already used
 const SETTLED_ID = `SELECT 1 FROM rider_settlements WHERE settlement_id = ?`;
 // 1: the asked keys (by root order)
-const KEYS = `SELECT k.bill_key, k.root_order_id, k.state, k.rider_staff_id, k.trip_id, k.dispatched_at, o.token FROM delivery_keys k
+const KEYS = `SELECT k.bill_key, k.root_order_id, k.state, k.rider_staff_id, k.trip_id, k.dispatched_at, k.rider_said, o.token FROM delivery_keys k
   LEFT JOIN orders o ON o.order_id = k.root_order_id
   WHERE k.root_order_id IN (SELECT value FROM json_each(?))`;
-// ⚠️ 12r v0.9 RC-8, 1: a came-back order of this rider whose bag the counter has not looked for (index delivery_keys_rider)
-const BAG_WAITING = `SELECT root_order_id FROM delivery_keys WHERE rider_staff_id = ? AND state = 'came_back' AND bag = 'waiting' ORDER BY dispatched_at, bill_key LIMIT 1`;
+// 1: this rider's came-back orders with their bag (12r v0.9 RC-8, index delivery_keys_rider), and the free extra cash named for the
+// asked orders when he handed it in (12r v0.10 DP-16)
+const BACK_AND_EXTRA = `
+SELECT root_order_id, bag, NULL AS settlement_id, 0 AS free_minor, dispatched_at AS n FROM delivery_keys WHERE rider_staff_id = @rider AND state = 'came_back'
+UNION ALL
+SELECT root_order_id, NULL, settlement_id, amount_minor - used_minor, rowid FROM delivery_extra_cash
+ WHERE root_order_id IN (SELECT value FROM json_each(@orders)) AND rider_staff_id = @rider AND used_minor < amount_minor
+ORDER BY n, root_order_id`;
+// 1: the door payments of the asked orders, and any row a ticked id already names (12r v0.10 DP-5, DP-9, DP-11)
+const DOORS = `SELECT door_payment_id, root_order_id, trip_id, mode_id, state, source FROM delivery_door_payments
+  WHERE bill_key IN (SELECT value FROM json_each(@keys)) OR door_payment_id IN (SELECT value FROM json_each(@ids)) ORDER BY recorded_at, door_payment_id`;
+/** The cashier's number replaces the rider's (12r v0.10 §5). */
+const PROOF = `INSERT INTO door_payment_proofs (door_payment_id, reference, reference_key) VALUES (?, ?, ?)
+  ON CONFLICT (door_payment_id) DO UPDATE SET reference = excluded.reference, reference_key = excluded.reference_key`;
+interface DoorRow {
+  door_payment_id: string;
+  root_order_id: string;
+  trip_id: string;
+  mode_id: string;
+  state: 'live' | 'unmatched' | 'settled' | 'not_counted' | 'closed';
+  source: 'rider' | 'cashier';
+}
+interface Tick {
+  k: KeyRow;
+  /** the recorded one, null = typed by hand */
+  row: DoorRow | null;
+  door_payment_id: string;
+  mode_id: string;
+  reference: string;
+  due_minor: number;
+  seen_minor: number;
+}
 // 1: every order of the asked keys (comp_pending, S-5)
 const ORDERS_OF_KEYS = `SELECT order_id, bill_key FROM delivery_orders WHERE bill_key IN (SELECT value FROM json_each(?))`;
 // 1: the asked trips
@@ -162,25 +219,58 @@ function settleRiderCommand(log: Log) {
         if (k === undefined) throw notSettleable(order_id, 'unknown');
         if ((k.state !== 'out' && k.state !== 'delivered') || k.rider_staff_id !== p.rider_staff_id) throw notSettleable(order_id, k.state);
       }
-      const waiting = db.prepare(BAG_WAITING).pluck().get(p.rider_staff_id) as string | undefined; // 1
-      if (waiting !== undefined) throw notSettleable(waiting, 'came_back', 'bag_not_checked');
+      const backAndExtra = db.prepare(BACK_AND_EXTRA).all({ rider: p.rider_staff_id, orders: JSON.stringify(p.order_ids) }) as Array<{ root_order_id: string; bag: string | null; settlement_id: string | null; free_minor: number }>; // 1
+      const waiting = backAndExtra.find((x) => x.bag === 'waiting');
+      if (waiting !== undefined) throw notSettleable(waiting.root_order_id, 'came_back', 'bag_not_checked');
       const keys = p.order_ids.map((id) => byRoot.get(id)!);
-      const dues = keyCashDue(db, keys.map((k) => k.bill_key)); // 1
-      const toClose = keys.filter((k) => dues.get(k.bill_key)?.open === true);
 
-      // S-12: door-paid rows — a wallet mode of the branch for an unpaid key of this settle
+      // ⚠️ 12r v0.10 DP-11: an open door payment the cashier was not shown → she reads the page again
+      const doorIds = (p.door_paid ?? []).flatMap((d) => (d.door_payment_id === undefined ? [] : [d.door_payment_id]));
+      const doorRows = db.prepare(DOORS).all({ keys: JSON.stringify(keys.map((k) => k.bill_key)), ids: JSON.stringify(doorIds) }) as DoorRow[]; // 1
+      const openDoors = doorRows.filter((r) => byRoot.has(r.root_order_id) && (r.state === 'live' || r.state === 'unmatched'));
+      const shown = new Set(p.door_payments_seen ?? []);
+      for (const r of openDoors) if (!shown.has(r.door_payment_id)) throw notSettleable(r.root_order_id, byRoot.get(r.root_order_id)!.state, 'door_payment_changed');
+
       const config = branchConfig();
       if (config === null) throw new DomainError('BUSINESS_DAY_NOT_OPEN');
       const billing = hubBilling(config);
       const modes = new Map(billing.settings.payment_modes.map((m) => [m.mode_id, m]));
-      const doorPaid = new Map((p.door_paid ?? []).map((d) => [d.order_id, d]));
-      for (const d of doorPaid.values()) {
+      // every mode of the branch is priced, also a switched-off one (B-3): a tick may name it, and the settle keeps the prices
+      const digital = billing.settings.payment_modes.filter((m) => m.payment_class !== 'cash').map((m) => m.mode_id);
+      const dues = keyCashDue(db, keys.map((k) => k.bill_key), { extra_mode_ids: digital }); // 1
+      const toClose = keys.filter((k) => dues.get(k.bill_key)?.open === true);
+
+      // S-12, ⚠️ Changed by 12r v0.10 DP-5, DP-7, DP-9, DP-10: each tick, before anything is written
+      const ticks = new Map<string, Tick>();
+      const numbers = numbersThatCount(db, { mode_ids: [...new Set((p.door_paid ?? []).map((d) => d.mode_id))], business_date, opened_at: (ctx.state as EngineState).business_day!.opened_at, scope: 'door' }); // 0–1
+      const usedNow = new Set<string>();
+      const cardCodeUsedBefore: string[] = [];
+      for (const d of p.door_paid ?? []) {
         const k = byRoot.get(d.order_id);
-        if (k === undefined || !toClose.includes(k)) throw notSettleable(d.order_id, k?.state ?? 'unknown', 'door_payment_invalid');
+        const invalid = (reason?: string) => new DomainError('DELIVERY_NOT_SETTLEABLE', { order_id: d.order_id, state: k?.state ?? 'unknown', blocker: 'door_payment_invalid', ...(reason === undefined ? {} : { reason }) });
+        if (k === undefined || !toClose.includes(k)) throw invalid();
+        const named = d.door_payment_id === undefined ? undefined : doorRows.find((r) => r.door_payment_id === d.door_payment_id);
+        const row = named !== undefined && openDoors.includes(named) && named.root_order_id === d.order_id ? named : null;
         const m = modes.get(d.mode_id);
-        const reason =
-          m === undefined || !m.is_active ? 'mode_inactive' : m.payment_class === 'cash' ? 'cash_mode' : m.kind === 'card' ? 'card_mode' : m.tax_rate_bp === undefined ? 'mode_tax_not_set' : null;
-        if (reason !== null) throw new DomainError('DELIVERY_NOT_SETTLEABLE', { order_id: d.order_id, state: k.state, blocker: 'door_payment_invalid', reason });
+        // DP-7: what was switched off after the rider's tap does not stop its tick; typed by hand, the mode must be on, and a card needs the branch's `door_card_enabled` (DP-1)
+        if (m === undefined || (!m.is_active && row === null)) throw invalid('mode_inactive');
+        if (m.payment_class === 'cash') throw invalid('cash_mode');
+        if (m.kind === 'card' && row === null && config.delivery?.door_card_enabled !== true) throw invalid('card_mode');
+        if (m.tax_rate_bp === undefined) throw invalid('mode_tax_not_set');
+        // DP-9: a named id is an open one of this order, or new; typed by hand never beside a payment of this trip or an open one
+        if (row === null && (named !== undefined || openDoors.some((r) => r.root_order_id === d.order_id) || doorRows.some((r) => r.root_order_id === d.order_id && r.trip_id === k.trip_id))) throw notSettleable(d.order_id, k.state, 'door_payment_changed');
+        // DP-5: an earlier trip's payment: not when this trip's rider said cash; when he said nothing, only after she asked him
+        if (row !== null && row.trip_id !== k.trip_id && (k.rider_said === 'cash' || (k.rider_said === null && d.rider_took_cash !== false))) throw invalid('rider_said_cash');
+        const due_minor = dues.get(k.bill_key)!.dues_by_mode.find((x) => x.mode_id === d.mode_id)?.due_minor ?? 0;
+        const seen_minor = d.seen_minor ?? due_minor;
+        if (seen_minor < Math.max(due_minor, 1)) throw notSettleable(d.order_id, k.state, 'door_payment_low');
+        // DP-10: a number counts once in 30 days, and once in this settle; an older card code is only a warning
+        const number = `${d.mode_id} ${referenceKey(d.reference)}`;
+        const hit = numberCountsAt(numbers, d.mode_id, d.reference, { door_payment_id: row?.door_payment_id ?? null });
+        if (usedNow.has(number) || (hit !== null && (m.kind !== 'card' || hit.today))) throw invalid('duplicate_reference');
+        if (hit !== null) cardCodeUsedBefore.push(d.order_id);
+        usedNow.add(number);
+        ticks.set(d.order_id, { k, row, door_payment_id: d.door_payment_id ?? ctx.ids.next(), mode_id: d.mode_id, reference: d.reference, due_minor, seen_minor });
       }
       // S-4: the settle's cash mode
       const cash = modes.get(p.mode_id);
@@ -240,11 +330,30 @@ function settleRiderCommand(log: Log) {
       const shift_id = moneyShiftOf(ctx, cols, true);
 
       // S-3: should = Σ cash due of the keys not paid at the door + Σ float
-      const cashDue = toClose.filter((k) => !doorPaid.has(k.root_order_id)).reduce((a, k) => a + (dues.get(k.bill_key)?.cash_due_minor ?? 0), 0);
-      const should_minor = cashDue + float_minor;
+      // ⚠️ Changed by 12r v0.10 DP-16: − the free extra he had handed in for an order booked as cash here, at most its cash due
+      const cashOf = (k: KeyRow) => (toClose.includes(k) && !ticks.has(k.root_order_id) ? dues.get(k.bill_key)!.cash_due_minor : 0);
+      const extraUsed: Array<{ settlement_id: string; order_id: string; amount_minor: number }> = [];
+      for (const k of keys) {
+        let need = cashOf(k);
+        for (const x of backAndExtra) {
+          const amount_minor = x.settlement_id === null || x.root_order_id !== k.root_order_id ? 0 : Math.min(need, x.free_minor);
+          if (amount_minor === 0) continue;
+          extraUsed.push({ settlement_id: x.settlement_id!, order_id: k.root_order_id, amount_minor });
+          need -= amount_minor;
+        }
+      }
+      const extraUsedMinor = extraUsed.reduce((a, x) => a + x.amount_minor, 0);
+      const should_minor = keys.reduce((a, k) => a + cashOf(k), 0) + float_minor - extraUsedMinor;
       const short_minor = Math.max(0, should_minor - p.given_minor);
       const extra_minor = Math.max(0, p.given_minor - should_minor);
       if (short_minor > 0 && p.short_reason_code === undefined) throw new DomainError('VALIDATION_FAILED', { issues: [{ path: 'short_reason_code', message: 'required for a short' }] });
+
+      // ⚠️ 12r v0.10 DP-16: named extra: at most the extra, for a came-back order of his or one ticked here
+      const extraFor = p.extra_for ?? [];
+      const mayName = (id: string) => ticks.has(id) || backAndExtra.some((x) => x.settlement_id === null && x.root_order_id === id);
+      if (extraFor.reduce((a, x) => a + x.amount_minor, 0) > extra_minor || extraFor.some((x) => !mayName(x.order_id))) {
+        throw new DomainError('VALIDATION_FAILED', { issues: [{ path: 'extra_for', message: 'at most the extra cash, for a came-back order of this rider or one ticked here' }] });
+      }
 
       // S-6: any open rider_short for the rider → pending (dedupe `rider_short:<rider>`)
       const pendingShort = open.find((a) => a.kind === 'rider_short' && (a.values as Partial<RiderShortValues>).rider_staff_id === p.rider_staff_id);
@@ -318,19 +427,25 @@ function settleRiderCommand(log: Log) {
       if (delivered.length > 0) ctx.tx.append(delivered);
 
       // (3) per key with something unbilled: its payment, then its close (no receipt)
+      const paymentOf = new Map<string, string>();
       for (const k of toClose) {
         const d = dues.get(k.bill_key)!;
         const bill_ref = { order_id: k.root_order_id };
-        const door = doorPaid.get(k.root_order_id);
+        const door = ticks.get(k.root_order_id);
         const payMode = door?.mode_id ?? cash.mode_id;
-        const amount = door === undefined ? d.cash_due_minor : (d.dues_by_mode.find((x) => x.mode_id === door.mode_id)?.due_minor ?? 0);
+        const amount = door === undefined ? d.cash_due_minor : door.due_minor;
+        let expected_total_minor = d.total_minor;
         if (amount > 0) {
           const paid = addPaymentInTx(
             ctx,
             { bill_ref, split_no: 1, mode_id: payMode, direction: 'in', amount_minor: amount, expected_due_minor: amount, ...(door === undefined ? {} : { reference: door.reference }) },
-            { settle: true, collected_by_staff_id: p.rider_staff_id },
+            { settle: true, collected_by_staff_id: p.rider_staff_id, ...(door === undefined ? {} : { door: true }) },
           );
           ctx.tx.append(paid.events);
+          paymentOf.set(k.root_order_id, paid.result.payment_id);
+          // ⚠️ 12r v0.10 (found building DP-5): the total as this method pays it; a wallet's tax rate can differ from cash, and
+          // the read above priced the bill before any payment
+          expected_total_minor = paid.result.totals.as_paid.total_minor;
         }
         const buyer = buyers.get(k.root_order_id);
         closeSplitInTx(
@@ -339,7 +454,7 @@ function settleRiderCommand(log: Log) {
           {
             bill_ref,
             split_no: 1,
-            expected_total_minor: d.total_minor,
+            expected_total_minor,
             print_receipt: false,
             ...(buyer === undefined ? {} : { buyer: { name: buyer.name, tax_id: buyer.tax_id } }),
             ...(p.fiscalize === undefined ? {} : { fiscalize: p.fiscalize }),
@@ -348,8 +463,49 @@ function settleRiderCommand(log: Log) {
         );
       }
 
+      // the cashier's number of each ticked one (hub state, never in an event)
+      for (const t of ticks.values()) db.prepare(PROOF).run(t.door_payment_id, t.reference, referenceKey(t.reference));
+
       // (4) the settlement
-      const drawer_delta_minor = float_minor - short_minor + extra_minor;
+      const drawer_delta_minor = float_minor - short_minor + extra_minor - extraUsedMinor;
+      // ⚠️ 12r v0.10 §6.3: how each order was booked, with its price per mode then (what a payment that proves real later is held to)
+      const orders = keys.map((k): SettledOrder => {
+        const d = dues.get(k.bill_key);
+        const order = { order_id: k.root_order_id, trip_id: k.trip_id! };
+        if (d === undefined || !toClose.includes(k)) return { ...order, booked: 'none', cash_minor: 0, dues: {} };
+        const payment_id = paymentOf.get(k.root_order_id);
+        const cash_minor = cashOf(k);
+        return {
+          ...order,
+          booked: ticks.has(k.root_order_id) ? 'door' : cash_minor > 0 ? 'cash' : 'none',
+          cash_minor,
+          dues: { ...Object.fromEntries(d.dues_by_mode.filter((x) => digital.includes(x.mode_id)).map((x) => [x.mode_id, x.due_minor])), cash: d.cash_due_minor },
+          ...(payment_id === undefined ? {} : { payment_id }),
+        };
+      });
+      const ticked = [...ticks.values()];
+      const doorPayments: SettledDoorPayment[] = [
+        ...ticked.map((t) => {
+          const payment_id = paymentOf.get(t.k.root_order_id);
+          return {
+            door_payment_id: t.door_payment_id,
+            order_id: t.k.root_order_id,
+            trip_id: t.row?.trip_id ?? t.k.trip_id!,
+            ...(payment_id === undefined ? {} : { payment_id }),
+            source: t.row === null ? ('cashier' as const) : t.row.source,
+            mode_id: t.mode_id,
+            outcome: 'settled' as const,
+            seen_minor: t.seen_minor,
+            owed_minor: t.seen_minor - t.due_minor,
+          };
+        }),
+        ...openDoors
+          .filter((r) => !ticked.some((t) => t.row === r))
+          .map((r) => ({ door_payment_id: r.door_payment_id, order_id: r.root_order_id, trip_id: r.trip_id, source: r.source, mode_id: r.mode_id, outcome: 'not_counted' as const, owed_minor: 0 })),
+      ];
+      // RC-7: he said cash and it was booked as paid at the door, or he said "already paid" and it was booked as his cash
+      const bookedOf = new Map(orders.map((o) => [o.order_id, o.booked]));
+      const saidOtherwise = keys.filter((k) => (k.rider_said === 'cash' && bookedOf.get(k.root_order_id) === 'door') || (k.rider_said === 'already_paid' && bookedOf.get(k.root_order_id) === 'cash')).map((k) => k.root_order_id);
       const settled = RiderSettledPayload.parse({
         settlement_id: p.settlement_id,
         rider_staff_id: p.rider_staff_id,
@@ -366,6 +522,11 @@ function settleRiderCommand(log: Log) {
         has_note: short_minor > 0 && p.short_reason_note !== undefined,
         approval_alert_id: approval?.alert_id ?? null,
         business_date,
+        orders,
+        ...(doorPayments.length === 0 ? {} : { door_payments: doorPayments }),
+        ...(saidOtherwise.length === 0 ? {} : { said_order_ids: saidOtherwise }),
+        ...(extraFor.length === 0 ? {} : { extra_for: extraFor }),
+        ...(extraUsed.length === 0 ? {} : { extra_used: extraUsed }),
       });
       if (settled.has_note) db.prepare("INSERT OR REPLACE INTO delivery_texts (subject_id, field, text) VALUES (?, 'short_reason', ?)").run(p.attempt_id, p.short_reason_note!); // 0–1
       const events: EventDraft[] = [draftOf(RiderSettled, { stream_type: 'delivery', stream_id: p.settlement_id, payload: settled, ...env })];
@@ -379,8 +540,8 @@ function settleRiderCommand(log: Log) {
       printSettlementSlip(ctx, {
         rider_staff_id: p.rider_staff_id,
         rows: keys.map((k) => {
-          const d = dues.get(k.bill_key);
-          const brought = d === undefined || d.open !== true || doorPaid.has(k.root_order_id) ? 0 : d.cash_due_minor;
+          // ⚠️ 12r v0.10 DP-16: what he brings for it now, so the rows add up to "should"
+          const brought = cashOf(k) - extraUsed.filter((x) => x.order_id === k.root_order_id).reduce((a, x) => a + x.amount_minor, 0);
           return { token_label: `D${k.token ?? 0}`, amount_minor: brought, paid: brought === 0 };
         }),
         float_minor,
@@ -391,7 +552,7 @@ function settleRiderCommand(log: Log) {
         owed: approval?.book_as_owed === true,
         approver_staff_id: approval === null ? null : approverOf(db, approval.alert_id),
       });
-      return { events, result: { settlement_id: p.settlement_id, short_minor, extra_minor, ...(receivable_id === undefined ? {} : { receivable_id }) } };
+      return { events, result: { settlement_id: p.settlement_id, short_minor, extra_minor, ...(receivable_id === undefined ? {} : { receivable_id }), ...(cardCodeUsedBefore.length === 0 ? {} : { card_code_used_before: cardCodeUsedBefore }) } };
     },
   });
 }
