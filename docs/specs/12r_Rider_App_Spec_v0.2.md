@@ -5,7 +5,7 @@
 | | |
 |---|---|
 | Module | 12r Rider App: a separate Android app for the restaurant's own riders, door payments, and 13's `ArchiveCustomer` (the "L" slice of 12, task 12) |
-| Version | **v0.2 DRAFT** (2026-12-29): hostile run 1 fixed (`docs/reviews/12r_v0.1_hostile_run1.md`: 3 BLOCKER, 8 MAJOR, 11 MINOR, 2 NIT; map §12.2). Two owner questions open (§12.3). Not approved |
+| Version | **v0.2 DRAFT** (2026-12-29): hostile run 1 fixed (`docs/reviews/12r_v0.1_hostile_run1.md`: 3 BLOCKER, 8 MAJOR, 11 MINOR, 2 NIT; map §12.2). Owner answered 12-Q56, 12-Q57 (§3.1). Not approved |
 | Inherits | Shared Standards from **Foundation v1.22** §6; not redefined here |
 | Depends on | 12 Delivery v1.7; 13 Customers v1.2; 05 v1.0.104; 05a v1.0.16; 05b v1.0.3 (patterns only); 00 HPA v1.25; 01a v2.23; 03c; 04 |
 | Replaces | 12 v1.7 §6.4, §6.5 and tests L1 – L5 |
@@ -45,6 +45,8 @@ The pilot does not wait for this app: the paper slip and the dispatcher's button
 | **12-Q53** | The app runs on the rider's **own phone or a restaurant phone**; each restaurant chooses | RP-2 |
 | **12-Q54** | **Card at the door is allowed.** Replaces "not card" in 12-Q37 of 2026-12-08 (the slip's door prices), S-12's `card_mode` refusal, R-6 and DB-1 | DP-1, DP-2 |
 | **12-Q55** | The rider **may take a picture** of the customer's payment screen. **Reading taken:** the number and the picture are both optional for the rider; the cashier still needs a number before the payment counts | DP-4, DP-5 |
+| **12-Q56** | Money taken at the door that is owed back is returned **in cash after a manager approves** | DP-10, #17 |
+| **12-Q57** | A blacklisted customer **cannot be archived**; a manager lifts the blacklist first | §6.8 |
 
 ### 3.2 The app
 
@@ -114,7 +116,7 @@ The pilot does not wait for this app: the paper slip and the dispatcher's button
 | DP-6 | **One door payment per order per trip.** A second one on the same trip → `{ changed: false }`; corrections are the desk's. On a re-sent order each trip keeps its own, and both show, so a customer who paid twice is seen |
 | DP-7 | **Money that was paid is always recorded.** #16 is refused only for an unknown order, a trip this rider did not ride with that order, a cash mode, or a mode id the branch never had. When it cannot count now it is stored as `unmatched` with a reason: `came_back`, `cancelled`, `other_trip`, `settled`, `paid`, `mode_off`. Coming back or a cancel also turns a `live` one into `unmatched`. If that same order is sent again and settled, it may be ticked there |
 | DP-9 | **The amount is what the customer paid**, as shown on the phone; the settle uses the fresh due (S-12). Paid more than the due → the settle books the due, and the rest is **owed back**. Paid less → it cannot be ticked (`door_payment_low`) |
-| DP-10 | **Owed-back money has one way out**, #17 `CloseDoorPayment`: `returned` (cash from the cashier's own drawer shift, **after a manager approves**; the shift's expected cash falls by that amount; Z line "Door payment returned") or `resolved` (a manager, with a note; no cash). Until then it is a day-close **warning** and stays on RiderSettle: "D12: JazzCash Rs 1,580 taken at the door, order cancelled". For reason `settled` the money belongs to the rider, who already paid that order in cash; the card says so. (Replaces §6.5's `DoorPaymentOwedBack`.) *Pending 12-Q56* |
+| DP-10 | **Owed-back money has one way out**, #17 `CloseDoorPayment`: `returned` (cash from the cashier's own drawer shift, **after a manager approves**; the shift's expected cash falls by that amount; Z line "Door payment returned") or `resolved` (a manager, with a note; no cash). Until then it is a day-close **warning** and stays on RiderSettle: "D12: JazzCash Rs 1,580 taken at the door, order cancelled". For reason `settled` the money belongs to the rider, who already paid that order in cash; the card says so. (Replaces §6.5's `DoorPaymentOwedBack`.) (Owner 12-Q56) |
 | DP-11 | **A card approval code counts once.** A door-paid card number already used on that mode that business day, at the door or the counter, or twice in one settle → `door_payment_invalid { reason: 'duplicate_reference' }`. Counter card payments keep their rule |
 | DP-8 | A paid order never asks for payment on the phone |
 
@@ -306,7 +308,7 @@ Per rider `phone_has_trip` (memory: his session fetched it). Per delivery `rider
 
 ### 6.8 `ArchiveCustomer` (13 L4, as specified in 13 L-5)
 
-In one transaction: `CustomerArchived`; the fold wipes name, phones, addresses, birthday; `customer_texts` rows deleted; `eraseCustomerDeliveryTexts`; `eraseCustomerDoorPhotos` clears `photo_at` and `reference`, and the files go after commit (the sweep removes any file without a row). A customer with a delivery not SETTLED / CANCELLED → `409 CUSTOMER_HAS_OPEN_DELIVERY`, because the rider still needs the address; one with owed-back door money → `409 CUSTOMER_HAS_OPEN_DELIVERY { reason: 'door_payment' }`; one with an open blacklist entry → `409 CUSTOMER_BLACKLISTED`, because the archive frees the phone number *(pending 12-Q57)*. Audit `customer_archived`. Client: Manager tools → Customers, with a confirm naming what is erased and that it cannot be undone.
+In one transaction: `CustomerArchived`; the fold wipes name, phones, addresses, birthday; `customer_texts` rows deleted; `eraseCustomerDeliveryTexts`; `eraseCustomerDoorPhotos` clears `photo_at` and `reference`, and the files go after commit (the sweep removes any file without a row). A customer with a delivery not SETTLED / CANCELLED → `409 CUSTOMER_HAS_OPEN_DELIVERY`, because the rider still needs the address; one with owed-back door money → `409 CUSTOMER_HAS_OPEN_DELIVERY { reason: 'door_payment' }`; one with an open blacklist entry → `409 CUSTOMER_BLACKLISTED`, because the archive frees the phone number (owner 12-Q57). Audit `customer_archived`. Client: Manager tools → Customers, with a confirm naming what is erased and that it cannot be undone.
 
 ---
 
@@ -442,10 +444,7 @@ B-1 → RS-3, H-4, R16. B-2 → DP-7, RC-1, §6.2. B-3 → DP-10, #17, K-1. M-1 
 
 ### 12.3 Open questions (owner)
 
-| # | Question | Written into this draft as |
-|---|---|---|
-| 12-Q56 | Door-paid order cancelled, or paid too much: who gives the money back? | Cash from the drawer after a manager approves (DP-10) |
-| 12-Q57 | May a blacklisted customer be archived? | No; the manager lifts the blacklist first (§6.8) |
+None. 12-Q53 – 12-Q57 are answered (§3.1).
 
 ### 12.4 Taken without asking, and deferred
 
