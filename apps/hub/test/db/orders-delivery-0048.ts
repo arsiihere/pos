@@ -31,8 +31,14 @@ export function undoDelivery0049(db: Database.Database): void {
   );
 }
 
+/** Undoes 15 v0.3's 0056_petty_joins; `supplier_bills.petty_minor` goes with its table (0053). */
+function undoPettyJoins0056(db: Database.Database): void {
+  db.exec(['petty_joins', 'petty_join_parts', 'petty_since'].map((t) => `DROP TABLE IF EXISTS ${t};`).join(' '));
+}
+
 /** Undoes 15 v0.3's 0054_purchase_orders. */
 function undoPurchase0054(db: Database.Database): void {
+  undoPettyJoins0056(db); // ⚠️ 15 v0.3 §5: 0056 first
   db.exec(['purchase_orders', 'purchase_order_lines', 'purchase_number'].map((t) => `DROP TABLE IF EXISTS ${t};`).join(' '));
   db.exec("DELETE FROM projection_checkpoints WHERE projection = 'purchase'"); // a real hub before 0054 has none
 }
