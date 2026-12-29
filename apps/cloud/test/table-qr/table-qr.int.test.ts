@@ -39,7 +39,7 @@ describe('02q §5.3, §6.6: the owner’s settings of table QR ordering', () => 
     const saved = await put(f, { enabled: true, shortcuts: [WATER], note_chips: [CHIP] });
     expect(saved).toMatchObject({ status: 200, table_qr: { enabled: true, saved: true, shortcuts: [WATER] } });
     const snap = await snapshotOf(f);
-    expect(snap.table_qr).toEqual(TableQrDocument.parse({ enabled: true, shortcuts: [WATER], note_chips: [CHIP] }));
+    expect(snap.table_qr).toEqual({ ...TableQrDocument.parse({ enabled: true, shortcuts: [WATER], note_chips: [CHIP] }), media: [] });
     expect(BranchConfigSnapshotSchemaV4.safeParse(snap).success).toBe(true);
     if (f.branches[1] !== undefined) expect((await snapshotOf(f, 1)).table_qr).toBeUndefined();
   });

@@ -130,6 +130,7 @@ export class GuestService {
   readonly sends: PendingSends;
   readonly photos: GuestPhotos;
   private photosAt = 0;
+  private scanning = false;
   private readonly live = new Map<string, Live>();
   /** ended visits whose carts leave the memory at the next flush */
   private readonly over = new Set<string>();
@@ -152,9 +153,11 @@ export class GuestService {
     private readonly folds: VisitFolds,
     private readonly log: SubmitDeps['log'],
     private readonly directory: SubmitDeps['directory'],
+    /** §5.4: a photo from the cloud, or null for now */
+    fetchMedia: (sha256: string) => Promise<Buffer | null> = () => Promise.resolve(null),
   ) {
     this.carts = new GuestCarts(deps.db);
-    this.photos = new GuestPhotos(join(deps.config.data_dir, 'media', 'items'), log);
+    this.photos = new GuestPhotos(join(deps.config.data_dir, 'media'), log, fetchMedia);
     this.sends = new PendingSends({
       clock: deps.clock,
       carts: this.carts,
@@ -896,9 +899,17 @@ export class GuestService {
   /** B-13: a photo put into the folder is on the phones within a minute */
   async scanPhotos(): Promise<void> {
     this.photosAt = this.now;
-    if (!(await this.photos.scan())) return;
-    this.menuCache = null;
-    this.stale = true;
+    if (this.scanning) return; // the first look at a full menu may take longer than a minute
+    this.scanning = true;
+    try {
+      if (!(await this.photos.scan(this.settings().media.filter((m) => m.kind === 'photo'), this.now))) return;
+      this.menuCache = null;
+      this.stale = true;
+    } catch (err) {
+      this.log.error({ err }, 'guest door: photos could not be read');
+    } finally {
+      this.scanning = false;
+    }
   }
   /** P-2: read at most every 30 seconds, and only while a phone looks */
   private times: Record<string, number> = {};

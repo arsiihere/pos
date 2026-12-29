@@ -1,0 +1,82 @@
+import { MENU_PHOTO_MAX_BYTES, MenuPhotoBody } from '@pos/events';
+import { act } from 'react';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { t } from '../../../i18n';
+import { button, click, fail, fakeApi, flush, mount, ok, type Call, type Mounted } from '../test-api';
+import { base64Of, fitted, smallEnough } from './photo';
+import { PhotoField } from './PhotoField';
+
+// 02q §5.4 (B-17): the owner's photo of a dish.
+describe('making it small', () => {
+  it('the longer side at most 1280, never made bigger', () => {
+    expect(fitted(4000, 3000)).toEqual({ width: 1280, height: 960 });
+    expect(fitted(3000, 4000)).toEqual({ width: 960, height: 1280 });
+    expect(fitted(600, 400)).toEqual({ width: 600, height: 400 });
+  });
+  it('the best that fits the limit; none that fits: nothing', async () => {
+    const tried: number[] = [];
+    const draw = (bytes: (w: number, q: number) => number) => async (o: { width: number; quality: number }) => {
+      tried.push(o.width);
+      return new Blob([new Uint8Array(bytes(o.width, o.quality))]);
+    };
+    expect((await smallEnough(4000, 3000, draw((w) => (w > 1024 ? MENU_PHOTO_MAX_BYTES + 1 : 1000))))!.size).toBe(1000);
+    expect(tried).toEqual([1280, 1280, 1024]);
+    expect(await smallEnough(4000, 3000, draw(() => MENU_PHOTO_MAX_BYTES + 1))).toBeNull();
+  });
+  it('base64 of any bytes', async () => {
+    const bytes = Uint8Array.from({ length: 70_000 }, (_, i) => i % 256);
+    expect(Buffer.from(await base64Of(new Blob([bytes])), 'base64').equals(Buffer.from(bytes))).toBe(true);
+  });
+});
+
+describe('the field', () => {
+  let m: Mounted;
+  beforeEach(() => {
+    sessionStorage.setItem('owner_access_token', 'A1');
+    m = mount();
+  });
+  afterEach(() => {
+    m.unmount();
+    sessionStorage.clear();
+  });
+  const small = new Blob([new Uint8Array([1, 2, 3])], { type: 'image/webp' });
+  async function render(o: { targetId?: string | null; readOnly?: boolean; shrunk?: Blob | null; answer?: (c: Call) => Response } = {}) {
+    const { api, calls } = fakeApi((c) => (c.method === 'GET' ? fail(404, 'MENU_ITEM_NOT_FOUND') : (o.answer?.(c) ?? ok({ photo: c.method === 'PUT' ? { sha256: 'a' } : null }))));
+    await m.render(<PhotoField api={api} targetId={o.targetId === undefined ? 'I1' : o.targetId} readOnly={o.readOnly ?? false} shrink={async () => (o.shrunk === undefined ? small : o.shrunk)} />);
+    await flush();
+    return calls;
+  }
+  const choose = async () => {
+    const input = m.container.querySelector<HTMLInputElement>('input[type="file"]')!;
+    Object.defineProperty(input, 'files', { value: [new File(['x'], 'karahi.heic')], configurable: true });
+    await act(async () => void input.dispatchEvent(new Event('change', { bubbles: true })));
+    await flush();
+    await flush();
+  };
+
+  it('sent as soon as it is chosen, small; taken away again', async () => {
+    const calls = await render();
+    expect(m.container.textContent).toContain(t('photo.none'));
+    await choose();
+    const put = calls.find((c) => c.method === 'PUT')!;
+    expect([put.url.endsWith('/v1/admin/menu-photos/I1'), MenuPhotoBody.parse(put.body)]).toEqual([true, { content_type: 'image/webp', data_base64: 'AQID' }]);
+    expect(m.container.querySelector('canvas')).not.toBeNull();
+    await click(button(m.container, t('photo.remove')));
+    expect(calls.some((c) => c.method === 'DELETE')).toBe(true);
+    expect(m.container.querySelector('canvas')).toBeNull();
+  });
+  it('not a photo, or the cloud says no: said, and the old one stays', async () => {
+    const calls = await render({ shrunk: null });
+    await choose();
+    expect(m.container.querySelector('[role="alert"]')!.textContent).toBe(t('photo.not_a_photo'));
+    expect(calls.some((c) => c.method === 'PUT')).toBe(false);
+  });
+  it('a dish that is not saved yet, a page to read only: nothing to press', async () => {
+    await render({ targetId: null });
+    expect(m.container.textContent).toContain(t('photo.after_save'));
+    m.unmount();
+    m = mount();
+    await render({ readOnly: true });
+    expect(m.container.querySelector('input')).toBeNull();
+  });
+});

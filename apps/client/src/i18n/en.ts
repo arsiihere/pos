@@ -2586,6 +2586,15 @@ export const en = {
   'owner.nav.meal_people': 'Meal people',
   // ⚠️ 12 v1.4 §11 task 2b: Restaurant → Delivery
   // 02q §6.6: Restaurant → Table QR
+  'photo.title': 'Photo for the guests’ menu',
+  'photo.none': 'No photo yet. Without one the dish stands there in colour with its name.',
+  'photo.help': 'Kept already; phones show it within a few minutes.',
+  'photo.add': 'Add a photo',
+  'photo.replace': 'Choose another photo',
+  'photo.remove': 'Take the photo away',
+  'photo.sending': 'Sending…',
+  'photo.after_save': 'Save first, then add the photo.',
+  'photo.not_a_photo': 'This file is not a photo that can be read. Use a JPG, PNG or WebP.',
   'owner.nav.table_qr': 'Table QR',
   'table_qr.title': 'Table QR ordering',
   'table_qr.intro': 'Guests scan the card on their table and order from their own phone. The waiter stays in charge of the table.',

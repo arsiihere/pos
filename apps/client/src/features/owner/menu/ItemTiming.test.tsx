@@ -342,7 +342,7 @@ describe('owner item Timing group and goes-with', () => {
     });
     await renderItem(api, dish('I1', 'Chicken Karahi'));
     expect([...(field('goes_with_add') as HTMLSelectElement).options].map((o) => o.value)).toContain('item:I9');
-    expect(calls.filter((c) => c.url.startsWith('/v1/admin/menu') && !c.url.includes('archived'))).toHaveLength(2);
+    expect(calls.filter((c) => c.url.startsWith('/v1/admin/menu?') && !c.url.includes('archived'))).toHaveLength(2);
   });
 
   it('[01a A-13] a category name edited before the menu read finishes is saved, and no goes_with is sent', async () => {

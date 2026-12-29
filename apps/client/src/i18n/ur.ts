@@ -1537,6 +1537,15 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'owner.nav.meal_people': 'کھانے والے لوگ',
   // ⚠️ 12 v1.4 §11 task 2b: Restaurant → Delivery
   // 02q §6.6: Restaurant → Table QR
+  'photo.title': 'مہمانوں کے مینو کی تصویر',
+  'photo.none': 'ابھی تصویر نہیں۔ اس کے بغیر ڈش اپنے نام کے ساتھ رنگ میں نظر آتی ہے۔',
+  'photo.help': 'محفوظ ہو گئی؛ چند منٹ میں فونز پر نظر آئے گی۔',
+  'photo.add': 'تصویر لگائیں',
+  'photo.replace': 'دوسری تصویر چنیں',
+  'photo.remove': 'تصویر ہٹائیں',
+  'photo.sending': 'بھیج رہے ہیں…',
+  'photo.after_save': 'پہلے محفوظ کریں، پھر تصویر لگائیں۔',
+  'photo.not_a_photo': 'یہ فائل تصویر کے طور پر نہیں کھلی۔ JPG، PNG یا WebP استعمال کریں۔',
   'owner.nav.table_qr': 'ٹیبل کیو آر',
   'table_qr.title': 'ٹیبل کیو آر آرڈر',
   'table_qr.intro': 'مہمان میز کا کارڈ اسکین کر کے اپنے فون سے آرڈر دیتے ہیں۔ میز ویٹر ہی کے پاس رہتی ہے۔',
