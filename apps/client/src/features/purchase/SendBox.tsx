@@ -54,11 +54,13 @@ export interface Sending {
   replaces_seen_seq?: number;
 }
 
-export function SendBox({ order, today, after = null, locked = null, onDue, onLock, onSent, onAgain, onStale }: {
+export function SendBox({ order, today, after = null, locked = null, same = false, onDue, onLock, onSent, onAgain, onStale }: {
   order: Sending;
   today: string;
   after?: string | null;
   locked?: Card['locked'];
+  /** as the supplier has it already: there is nothing to tell */
+  same?: boolean;
   onDue: (date: string) => void;
   /** sent, and no answer yet: kept on the device, so that a page opened again sends the same (P-28) */
   onLock?: (l: Card['locked']) => void;
@@ -151,7 +153,7 @@ export function SendBox({ order, today, after = null, locked = null, onDue, onLo
       ) : (
         <div className="kh-btns is-fill">
           {WAYS.map((w) => (
-            <button key={w} type="button" className={`btn${w === 'copy' ? ' btn--primary' : ''}`} disabled={send.busy || !canSend || due === ''} aria-busy={(send.busy && by === w) || undefined} onClick={() => void go(w, false)}>
+            <button key={w} type="button" className={`btn${w === 'copy' ? ' btn--primary' : ''}`} disabled={send.busy || !canSend || same || due === ''} aria-busy={(send.busy && by === w) || undefined} onClick={() => void go(w, false)}>
               {send.busy && by === w ? t('inventory.saving') : po(w)}
             </button>
           ))}
@@ -193,7 +195,16 @@ function PaperOf({ data, first, preview }: { data: PurchaseOrderResponse; first:
     if (first === 'print') void print();
     // once, when the text is first here
   }, []);
-  const paper = !preview ? null : orderDoc(o, { lang, number: shownRupees, money: (m) => `Rs ${shownRupees(m)}` }, 32, (x) => x);
+  // drawn by the browser: in an Urdu line a Latin name would take the figure after it along, so each stands apart
+  const apart = (x: string, mark: string): string => (lang === 'ur' && x !== '' ? `${mark}${x}\u2069` : x);
+  const shown = {
+    ...o,
+    shop: apart(o.shop, '\u2068'),
+    supplier_name: apart(o.supplier_name, '\u2068'),
+    lines: o.lines.map((l) => ({ ...l, name: apart(l.name, '\u2068') })),
+    replaces: o.replaces === null ? null : apart(o.replaces, '\u2066'),
+  };
+  const paper = !preview ? null : orderDoc(shown, { lang, number: shownRupees, money: (m) => apart(`Rs ${shownRupees(m)}`, '\u2066') }, 32, (x) => x);
   const words = (
     <>
       <Choice label={po('lang')} name={`paper_lang.${o.order_no}`} value={lang} options={[{ k: 'en', text: 'English' }, { k: 'ur', text: 'اردو' }]} onPick={(l) => (setLang(l), keepLang(l), setSaid(null))} />

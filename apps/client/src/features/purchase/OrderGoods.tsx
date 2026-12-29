@@ -342,7 +342,7 @@ function MainPage({ data, draft, states, supplier, edit, onBack, onOrders, again
           </span>
           <span className="og-it__c">
             <small>{po('order')}</small>
-            <span className="og-box">{s.wrong || s.unread || s.qty === null ? '?' : amount(s.qty, i.stock_unit)}</span>
+            <span className="og-box">{s.wrong || s.open || s.qty === null ? '?' : amount(s.qty, i.stock_unit)}</span>
           </span>
         </button>
         <Waits s={s} today={data.today} />
@@ -376,7 +376,7 @@ function MainPage({ data, draft, states, supplier, edit, onBack, onOrders, again
                         <span>
                           <b dir="auto">{i.name}</b>
                           <small>{po(`why.${i.why_not ?? 'never'}`, had)}</small>
-                          {s.there !== null && ((s.qty ?? 0) > 0 ? <button type="button" className="inv-link" onClick={() => onItem(i.stock_item_id)}>{po('order_n', { qty: amount(s.qty!, i.stock_unit) })}</button> : <small className="kh-grn">{po('enough_now')}</small>)}
+                          {s.there !== null && (s.open || (s.qty ?? 0) > 0 ? <button type="button" className="inv-link" onClick={() => onItem(i.stock_item_id)}>{po('order_n', { qty: s.open ? '?' : amount(s.qty!, i.stock_unit) })}</button> : <small className="kh-grn">{po('enough_now')}</small>)}
                           <Waits s={s} today={data.today} />
                         </span>
                         <QtyBox name={`there.${i.stock_item_id}`} label={`${po('there')}: ${i.name}`} unit={i.stock_unit} value={typed} bad={bad} hint={i.why_not === 'used_not_known' && i.last_count !== null ? boxText(i.last_count.qty, i.stock_unit) : ''} onChange={(v) => change((d) => ({ ...d, there: { ...d.there, [i.stock_item_id]: v } }))} />
@@ -484,7 +484,7 @@ function ItemPage({ s, data, draft, supplier, edit, onNamed, onBack }: Shared & 
         <div className="og-cols">
           <section className="kh-card">
             <p className="kh-sub">{po('order')}</p>
-            <p className="kh-big">{s.wrong || s.unread ? '?' : q(s.qty ?? 0)}</p>
+            <p className="kh-big">{s.wrong || s.open ? '?' : q(s.qty ?? 0)}</p>
             <ul className="og-sum">
               {s.sum.by === 'recipe' && line(po('dish_need'), s.unread ? '?' : `${s.need_about ? `${po('about')} ` : ''}${q(s.sum.need!)}`)}
               {s.sum.by === 'recipe' && line(po('safety', { n: num(i.safety_bp / 100) }), `+ ${q(s.sum.safety!)}`)}

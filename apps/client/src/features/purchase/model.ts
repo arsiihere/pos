@@ -105,6 +105,8 @@ export interface ItemState {
   need_about: boolean;
   /** the plates of a dish that uses it cannot be read: no number stands for it */
   unread: boolean;
+  /** nobody knows how much to order: `unread`, or none is needed for sure and what is there was only just written */
+  open: boolean;
   wrong: boolean;
 }
 
@@ -185,6 +187,7 @@ export function itemStates(d: OrderNeedsResponse, draft: OrderDraft): ItemState[
       item, sum, there, below_zero: item.there !== null && item.there.qty < 0 && written === null, way, waits: mine.filter((l) => l.waits), proposed, lines,
       qty: raw.length === 0 ? proposed : lines.reduce((n, l) => n + l.qty, 0), at, wrong,
       need_about: byRecipe && unsure, unread,
+      open: unread || (item.there === null && byRecipe && unsure && given === undefined && (proposed ?? 0) === 0),
     };
   });
 }

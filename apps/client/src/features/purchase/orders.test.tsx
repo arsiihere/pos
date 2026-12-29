@@ -191,6 +191,31 @@ describe('one item (picture 50)', () => {
     await click('[data-item="CH"] .og-it');
     expect(say('.og-sum')).toContain('Needed for the dishesabout 40 kg');
   });
+  it('[QA P8A-01 again] 0 is there and nobody knows how much is needed: "Order ?", not "Enough"; the amount is typed on its page', async () => {
+    const d = needs({ items: needs().items.map((i) => (i.stock_item_id === 'RI' ? { ...i, there: null, why_not: 'never' as const, need_about: true } : i)) });
+    hub.needs = { ...d, dishes: [d.dishes[0]!, { ...d.dishes[1]!, usage: [d.dishes[1]!.usage[0]!] }] };
+    await open();
+    await type('there.RI', '0');
+    expect(say('[data-look="RI"]')).toContain('Order ?');
+    expect(say('[data-look="RI"]')).not.toContain('Enough');
+    await click('[data-look="RI"] .inv-link');
+    expect(say('.kh-big')).toBe('?');
+    await type('qty.0', '3');
+    expect(say('.kh-big')).toBe('3 kg');
+    // needed by a dish whose number cannot be read: the same
+    hub.needs = { ...needs(), items: d.items.map((i) => ({ ...i, need_about: false })) };
+    m.unmount();
+    m = mount();
+    localStorage.clear();
+    await open();
+    await type('there.RI', '0');
+    await tap('Change');
+    await type('plates.D2', '2.5');
+    m.unmount();
+    m = mount();
+    await open(); // left without "Done"
+    expect(say('[data-look="RI"]')).toContain('Order ?');
+  });
   it('the parts of the sum, the split, whole packs, and "Keep 12 kg"', async () => {
     await split();
     expect(say('.og-sum')).toBe('Needed for the dishes40 kgExtra for safety, 10 %+ 4 kgThere nowCounted on 27 Dec 50 kg, came 0, used 30 kg− 20 kgOn the way− 0 kg');
@@ -393,6 +418,30 @@ describe('the orders (picture 52)', () => {
     expect(last().payload.lines).toHaveLength(1);
     expect(say()).toContain('This order is above the limit. Ask somebody who may approve it.');
   });
+  it('[QA P8A-19] nothing changed: there is nothing to tell the supplier; one that still waits may be sent as it is', async () => {
+    const off = () => ['Copy for WhatsApp', 'Print', 'Told by phone'].map((b) => find(b)!.disabled);
+    list();
+    await open('orders');
+    await tap('Change the order');
+    expect(off()).toEqual([true, true, true]);
+    await type('qty.CH', '15');
+    expect(off()).toEqual([false, false, false]);
+    await type('qty.CH', '12');
+    expect(off()).toEqual([true, true, true]);
+    await type('rate.CH', '1800');
+    expect(off()).toEqual([false, false, false]);
+    await type('rate.CH', '1700');
+    await type('qty.TI', '');
+    expect(off()).toEqual([false, false, false]);
+
+    m.unmount();
+    m = mount();
+    hub.open = [order(41, { state: 'waiting' })];
+    hub.page = { O41: orderPage(order(41, { state: 'waiting' })) };
+    await open('orders');
+    await tap('Change the order');
+    expect(off()).toEqual([false, false, false]);
+  });
   it('the earlier version, and the paper', async () => {
     list();
     const p = orderPage(order(41, { version: 2 }));
@@ -420,6 +469,18 @@ describe('the orders (picture 52)', () => {
     expect(say('.og-old')).toContain('26 Dec, 4:02 PM');
     await tap('Print and WhatsApp');
     expect(say('.og-paper')).toContain('Replaces the order of 26 Dec, 4:02 PM');
+  });
+  it('[QA P8A-04 again] the paper on the screen in Urdu: a Latin name, the money and the time each keep to themselves', async () => {
+    list();
+    hub.page['O41'] = { ...orderPage(order(41, { version: 2 })), replaces_at: Date.UTC(2026, 11, 28, 11, 2) };
+    hub.open[0] = hub.page['O41']!.order;
+    await open('orders');
+    await tap('Print and WhatsApp');
+    await click('.og-cols input[type="radio"][value="ur"], .og-cols input[type="radio"]:not(:checked)');
+    const paper = $('.og-paper')!.textContent!;
+    expect(paper).toContain('\u2068Chicken\u2069: 12 کلو');
+    expect(paper).toMatch(/\u2066Rs [\d,]+\u2069 فی کلو/);
+    expect(paper).toContain('\u20664:02 PM\u2069');
   });
   it('[QA P8A-06] the row in the list says what is still to come; finished without any goods, why', async () => {
     const lines = (one: 'had_none' | null, two: 'came' | 'not_needed' | null) => [{ ...order(41).lines[0]!, closed_reason: one }, { ...order(41).lines[1]!, rate_minor: 5_000, closed_reason: two }];

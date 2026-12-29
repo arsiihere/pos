@@ -312,6 +312,9 @@ function ChangePage({ order_id, onBack, onSent }: { order_id: string; onBack: ()
     return { ...l, qty: qty ?? 0, rate_minor };
   });
   const sent = lines.filter((l) => l.qty > 0);
+  const day = due ?? (o.due_date < today ? today : o.due_date);
+  const told = (x: readonly CardLine[]) => JSON.stringify(x.map((l) => [l.stock_item_id, l.qty, l.rate_minor]));
+  const same = o.state !== 'waiting' && day === o.due_date && told(sent) === told(asCard(o));
   const free = (needs.k === 'ready' ? needs.data.items : []).filter((i) => !all.some((l) => l.stock_item_id === i.stock_item_id));
   const put = (id: string, v: { qty?: string; rate?: string }) => setTyped((s) => ({ ...s, [id]: { ...s[id], ...v } }));
   return (
@@ -371,7 +374,7 @@ function ChangePage({ order_id, onBack, onSent }: { order_id: string; onBack: ()
             <>
               <p className="kh-big">{totalOf(sent).minor === null ? po('no_rate') : rs(totalOf(sent).minor!)}</p>
               <Unpriced lines={sent} />
-              <SendBox order={{ order_id, supplier_id: o.supplier_id, due_date: due ?? (o.due_date < today ? today : o.due_date), lines: sent, as_of_seq: o.last_seq, replaces_seen_seq: o.last_seq }} today={today} onDue={setDue} onSent={(r, w) => onSent(r.waits, w)} onAgain={onBack} onStale={() => void again()} />
+              <SendBox same={same} order={{ order_id, supplier_id: o.supplier_id, due_date: day, lines: sent, as_of_seq: o.last_seq, replaces_seen_seq: o.last_seq }} today={today} onDue={setDue} onSent={(r, w) => onSent(r.waits, w)} onAgain={onBack} onStale={() => void again()} />
             </>
           )}
         </section>
