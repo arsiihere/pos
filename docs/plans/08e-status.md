@@ -58,7 +58,23 @@ New migrations: hub `0054_purchase_orders`, cloud `0041_ordering`. The cloud goe
 - **Seeded start:** Thu 28 Jan 2027, 12:45, day open; orders 1 to 28. An order holds 20 items at most (O-9), so "25 items" are orders 21 and 22 of one supplier.
 - Phases 1 to 8A and S-8 are readable; 8B's lists are empty. 8A's end is saved.
 
-No bug yet. No decision open.
+**First fixes** (each with a failing test first; typecheck, lint, 602 client tests, browser files 15 and 08-inventory 42 green):
+
+| Bug | Class | What it was | Commit |
+|---|---|---|---|
+| P8B-04 MAJOR | A | "Did not come" told the ordered weight before anything was weighed (O-18a); now "Yoghurt: did not come, comes tomorrow". The branch setting on: with its weight, as before | `53f36ffd0` |
+| P8B-08 | A | the question about the rest showed "{qty}" | `53f36ffd0` |
+| P8B-01 | A | the grey rate of an order's bill was called last time's | `47c5751c5` |
+| P8B-02 | A | goods of an order written on another tablet: its row went, the day beside it stayed old; both are read now. Goods without an order still show on focus only (08 §6, no live message) | `ac6935710` |
+| P8B-03 | A | English "kg" in the Urdu boxes of pictures 63 and 64 | `34bd1b1cf` |
+| P8B-06, P8B-10 | A | an order finished by receiving had no sum in the list; a line closed short did not say what came of it | `4f77ac219` |
+| P8B-07 | A | the first tap on "Write the bill now" or "Save" was lost, the page moved under it | `99556cf74` |
+| P8B-09 | A | a bill written later on Deliveries never said the difference to the order's rate (O-19) | `99556cf74` |
+| P8B-11 | A | the supplier's only order, picked in the form, could not be taken away again | `99556cf74` |
+
+**P8B-05 (reported as MAJOR), no change made:** "Pay later" became "Pay from the counter" when the bill total was typed. This is 14 P-19: "Pay from the counter (preset for daily)", and it needs an amount, so it is chosen when the amount is there. Ali Vegetables and Sunrise Bakery are daily suppliers; Bismillah Meat, where it stayed, is weekly. It is the amount, not Tab. **FOR THE LEAD:** the rule is built as written, but the person sees a choice move by itself, to one that takes money out of the drawer. If that is not wanted, 14 P-19 has to change.
+
+Open, for the next build: P8B-12, P8B-13, P8B-14 (minor). No decision open.
 
 ## Phase 8A: the kit and the bugs (written by the fixer)
 
