@@ -294,7 +294,45 @@ describe('an item that is enough', () => {
     await click('[data-item="CH"] .og-it');
     const way = [...document.querySelectorAll('.og-sum li')].map((x) => plain(x.textContent)).find((x) => x.startsWith('On the way'))!;
     expect(way).toBe('On the way5 kg, order 39, Naveed Store, 29 Dec, Hamza− 5 kg');
-    expect(say('.kh-wrn')).toBe('25 kg, order 40, Karim Traders, 31 Dec, Hamza. Comes after you need it.');
+    expect(say('.kh-wrn')).toBe('25 kg, order 40, Karim Traders, 31 Dec, Hamza. 25 kg comes Thursday 31 Dec, not counted for tomorrow.');
+  });
+  it('[O-7, D-12] what comes too late is said under the item and never taken off; one line per order line; not beside "Enough"', async () => {
+    const rice = { stock_item_id: 'RI', name: 'Rice' };
+    hub.needs = needs({ open_lines: [openLine(40, 'KT', '2026-12-30', { qty: 20_000 }), openLine(43, 'BF', '2026-12-31', { qty: 5_000 }), openLine(44, 'KT', '2026-12-30', { ...rice, qty: 9_000 }), openLine(45, 'BF', '2026-12-30', { qty: 7_000, waits: true })] });
+    await open();
+    expect(say('[data-item="CH"]')).toContain('Order24 kg'); // as with no order at all
+    expect([...document.querySelectorAll('[data-item="CH"] .kh-wrn')].map((x) => plain(x.textContent))).toEqual([
+      '20 kg comes the day after tomorrow, not counted for tomorrow',
+      '5 kg comes Thursday 31 Dec, not counted for tomorrow',
+      expect.stringContaining('7 kg waits for approval'),
+    ]);
+    await tap('Look');
+    expect(say('[data-item="RI"]')).not.toContain('not counted');
+
+    // asked for: said before it is written, and beside an order; not beside "Enough"
+    m.unmount();
+    m = mount();
+    hub.needs = needs({ items: needs().items.map((i) => (i.stock_item_id === 'CH' ? { ...i, there: null, why_not: 'never' as const } : i)), open_lines: [openLine(40, 'KT', '2026-12-30', { qty: 20_000 })] });
+    await open();
+    expect(say('[data-look="CH"]')).toContain('20 kg comes the day after tomorrow, not counted for tomorrow');
+    await type('there.CH', '900');
+    expect(say('[data-look="CH"]')).toContain('Enough');
+    expect(say('[data-look="CH"]')).not.toContain('not counted');
+
+    // Urdu; more than one day
+    m.unmount();
+    m = mount();
+    localStorage.clear();
+    setLanguage('ur');
+    hub.needs = needs({ open_lines: [openLine(40, 'KT', '2026-12-30', { qty: 20_000 })] });
+    await open();
+    expect(say('[data-item="CH"] .kh-wrn')).toBe('20 کلو پرسوں آ رہا ہے، کل کے لیے نہیں گنا');
+    m.unmount();
+    m = mount();
+    setLanguage('en');
+    hub.needs = needs({ until: '2026-12-30', days: [{ date: '2026-12-29', rest: false, copied_from: '2026-12-22' }, { date: '2026-12-30', rest: false, copied_from: '2026-12-23' }], open_lines: [openLine(40, 'KT', '2026-12-31', { qty: 20_000 })] });
+    await open();
+    expect(say('[data-item="CH"] .kh-wrn')).toBe('20 kg comes Thursday 31 Dec, not counted for the days up to Wednesday 30 Dec');
   });
   it('[QA P8A-09] its page has the last rate from the start; [P8A-10] back: the list is still open, at that item', async () => {
     hub.needs = needs({ items: needs().items.map((i) => (i.stock_item_id === 'RI' ? { ...i, suppliers: [{ supplier_id: 'KT', listed: true, pack_qty: null, lead_days: 1, last_rate: { rate_minor: 35_000, business_date: '2026-12-24' } }] } : i)) });

@@ -7,10 +7,10 @@ import { useSend, useSupplierRead, whyNot } from '../suppliers/api';
 import { minorOf as rupeesOf, typedRupees } from '../suppliers/forms';
 import { NewSupplier } from '../suppliers/SuppliersScreen';
 import { usePurchaseReads } from './api';
-import { boxText, cameKey, cameLines, cardsOf, EMPTY_ORDER, groupBy, homeless, itemStates, mustFinish, ofToday, platesOf, rateKey, rateOf, totalOf, wrongPlates, type Card, type DraftLine, type ItemState, type OrderDraft } from './model';
+import { boxText, cameKey, cameLines, cardsOf, EMPTY_ORDER, groupBy, homeless, itemStates, lateLines, mustFinish, ofToday, platesOf, rateKey, rateOf, totalOf, wrongPlates, type Card, type DraftLine, type ItemState, type OrderDraft } from './model';
 import { CloseDialog, MoveDialog, OrdersPage, type Closing } from './Orders';
 import { LinesTable, PaperBox, SendBox } from './SendBox';
-import { amount, at, between, boxUnit, countAge, day, joined, longDay, named, num, perUnit, po, rs, someSent, stop, weekday, when } from './words';
+import { amount, at, between, boxUnit, countAge, day, joined, lateText, longDay, named, num, perUnit, po, rs, someSent, stop, weekday, when } from './words';
 
 // 15 v0.3 §3.2, §8 S-1 – S-3 (pictures 48 – 51): "Order goods": what is needed, from whom, and the orders to send. What was
 // typed stays on this device, per person, until it is sent; it counts for nothing before that.
@@ -289,6 +289,19 @@ function Waits({ s, today }: { s: ItemState; today: string }) {
   );
 }
 
+/** O-7, D-12: what is sent and comes too late is said; the sum stays as it is */
+function Late({ s, data }: { s: ItemState; data: OrderNeedsResponse }) {
+  return (
+    <>
+      {lateLines(s, data.until).map((l) => (
+        <p key={l.order_line_id} className="kh-wrn">
+          {lateText(l, data)}
+        </p>
+      ))}
+    </>
+  );
+}
+
 function MainPage({ data, draft, states, supplier, edit, onBack, onOrders, again, onItem, onSend, enough, onEnough, from }: Shared & { enough: boolean; onEnough: (v: boolean) => void; from: string | null; states: readonly ItemState[]; onBack: () => void; onOrders: () => void; again: () => Promise<void>; onItem: (id: string) => void; onSend: () => void }) {
   const [plates, setPlates] = useState(false);
   useEffect(() => {
@@ -345,6 +358,7 @@ function MainPage({ data, draft, states, supplier, edit, onBack, onOrders, again
             <span className="og-box">{s.wrong || s.open || s.qty === null ? '?' : amount(s.qty, i.stock_unit)}</span>
           </span>
         </button>
+        {s.at === 'order' && <Late s={s} data={data} />}
         <Waits s={s} today={data.today} />
       </li>
     );
@@ -377,6 +391,7 @@ function MainPage({ data, draft, states, supplier, edit, onBack, onOrders, again
                           <b dir="auto">{i.name}</b>
                           <small>{po(`why.${i.why_not ?? 'never'}`, had)}</small>
                           {s.there !== null && (s.open || (s.qty ?? 0) > 0 ? <button type="button" className="inv-link" onClick={() => onItem(i.stock_item_id)}>{po('order_n', { qty: s.open ? '?' : amount(s.qty!, i.stock_unit) })}</button> : <small className="kh-grn">{po('enough_now')}</small>)}
+                          {(s.there === null || s.open || (s.qty ?? 0) > 0) && <Late s={s} data={data} />}
                           <Waits s={s} today={data.today} />
                         </span>
                         <QtyBox name={`there.${i.stock_item_id}`} label={`${po('there')}: ${i.name}`} unit={i.stock_unit} value={typed} bad={bad} hint={i.why_not === 'used_not_known' && i.last_count !== null ? boxText(i.last_count.qty, i.stock_unit) : ''} onChange={(v) => change((d) => ({ ...d, there: { ...d.there, [i.stock_item_id]: v } }))} />
@@ -465,8 +480,8 @@ function ItemPage({ s, data, draft, supplier, edit, onNamed, onBack }: Shared & 
           ...(parts.prepared > 0 ? [po('p.prepared', { qty: q(parts.prepared) })] : []),
         ]);
   // O-7: for an item by recipe only what comes by the last day bought for is taken off
-  const inTime = s.sum.by === 'recipe' ? s.way.filter((l) => l.due_date <= data.until) : s.way;
-  const tooLate = s.way.filter((l) => !inTime.includes(l));
+  const tooLate = lateLines(s, data.until);
+  const inTime = s.way.filter((l) => !tooLate.includes(l));
   const wayLine = (l: OrderNeedsOpenLine): string => po('way_line', { qty: q(l.qty), no: num(l.order_no), supplier: named(supplier(l.supplier_id)), day: day(l.due_date), name: l.by_name === null ? po('somebody') : named(l.by_name) });
   const after = (s.there ?? 0) + wayOf(s) + (s.qty ?? 0);
   const line = (a: string, b: string, sub: string | null = null) => (
@@ -493,7 +508,7 @@ function ItemPage({ s, data, draft, supplier, edit, onNamed, onBack }: Shared & 
               {line(po('way'), `${s.sum.by === 'recipe' ? '− ' : ''}${q(wayOf(s))}`, inTime.length === 0 ? null : inTime.map(wayLine).join(' · '))}
             </ul>
             {s.below_zero && <p className="kh-red">{po('below')}</p>}
-            {tooLate.map((l) => <p key={l.order_line_id} className="kh-wrn">{`${wayLine(l)}${stop()} ${po('too_late')}`}</p>)}
+            {tooLate.map((l) => <p key={l.order_line_id} className="kh-wrn">{`${wayLine(l)}${stop()} ${lateText(l, data)}${stop()}`}</p>)}
             <Waits s={s} today={data.today} />
             {i.not_included.map((n) => (
               <div key={`${n.name}${n.business_date}`} className="kh-note">

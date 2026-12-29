@@ -133,6 +133,9 @@ export const platesOf = (d: OrderNeedsResponse['dishes'][number], draft: Pick<Or
 export const wrongPlates = (d: OrderNeedsResponse, draft: Pick<OrderDraft, 'plates'>): OrderNeedsResponse['dishes'] =>
   d.dishes.filter((x) => platesOf(x, draft) === null && (x.plates !== null || (draft.plates[x.item_id] ?? '').trim() !== ''));
 
+/** O-7, D-12: sent, and due after the last day bought for: said, never taken off */
+export const lateLines = (s: ItemState, until: string): ItemState['way'] => (s.sum.by === 'recipe' ? s.way.filter((l) => l.due_date > until) : []);
+
 export function itemStates(d: OrderNeedsResponse, draft: OrderDraft): ItemState[] {
   const need = usageNeed(
     d.dishes.map((x) => ({

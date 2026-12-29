@@ -1,5 +1,5 @@
 import { orderDay, orderText, type OrderTextInput, type Unit } from '@pos/domain';
-import type { OrderNeedsItem, PurchaseOrderResponse, PurchaseOrderWire } from '@pos/events';
+import type { OrderNeedsItem, OrderNeedsOpenLine, OrderNeedsResponse, PurchaseOrderResponse, PurchaseOrderWire } from '@pos/events';
 import { language, t, type MessageKey } from '../../i18n';
 import { fill } from '../../i18n/en';
 import { timeText } from '../alerts/labels';
@@ -29,6 +29,14 @@ export const longDay = (date: string): string => named(orderDay(date, language()
 export const weekday = (date: string): string => orderDay(date, language()).split(' ')[0]!;
 /** "Tuesday" for the week that comes, else with its date: "Friday 8 Jan" */
 export const nearDay = (date: string, today: string): string => (date >= today && date < addDays(today, 7) ? weekday(date) : longDay(date));
+const soon = (date: string, today: string): string | null => (date === addDays(today, 1) ? po('tomorrow') : date === addDays(today, 2) ? po('day_after') : null);
+/** D-12: "20 kg comes the day after tomorrow, not counted for tomorrow". The rest of the open day is no day of its own here. */
+export const lateText = (l: OrderNeedsOpenLine, d: Pick<OrderNeedsResponse, 'today' | 'until' | 'days'>): string =>
+  po(l.stock_unit === 'piece' && l.qty !== 1 ? 'comes_late_pieces' : 'comes_late', {
+    qty: amount(l.qty, l.stock_unit),
+    when: soon(l.due_date, d.today) ?? po('comes_late_on', { day: longDay(l.due_date) }),
+    what: d.days.filter((x) => !x.rest).length > 1 ? po('comes_late_up_to', { day: longDay(d.until) }) : (soon(d.until, d.today) ?? longDay(d.until)),
+  });
 /** what one rate is for */
 export const perUnit = (unit: Unit): string => (unit === 'piece' ? t('inventory.unit.piece_one') : po(unit === 'g' ? 'unit.kg' : 'unit.l'));
 export const boxUnit = (unit: Unit): string => (unit === 'piece' ? t('inventory.unit.piece') : perUnit(unit));
