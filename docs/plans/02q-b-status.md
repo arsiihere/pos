@@ -68,7 +68,8 @@ P7-10: rows measured in Chromium, in the order, sold out or free: the same heigh
 - Your point 4: `02q-journey` waits for the ticket (`expect.poll`), same number. 2 of 2 on the tablet project; lint 0 errors.
 - For your scripts: e2e of line B needs its own `TMPDIR` (`/dev/shm/qb`): Playwright's results folder in `/dev/shm` belongs to line A's user.
 
-**Kit for Phase 8, being prepared (30 Dec 2026):** page `/report` on 13099. Tried: the owner's day pushed at once; the second restaurant gets the same day (together: the double) and a day from before this build. Not yet tried on a paid bill: the fiscal number; I try it when QA is through with Phase 7, so that its figures stay as they are.
+**Kit for Phase 8, being prepared (30 Dec 2026):** page `/report` on 13099. Tried: the owner's day pushed at once; the second restaurant gets the same day (together: the double) and a day from before this build. The fiscal number on a bill that was paid: in the hub and on the phone's PDF (04:52, prices with tax inside, 10 % service charge). **Ready:** as soon as Phase 7 is clean, or the lead lets Phase 8 begin before, KIT READY for Phase 8 follows at once.
+QA, 04:49: the last round of Phase 7 is done, nothing new; it writes QA CLEAN when P7-8 is repaired or decided. P7-12 may stay, listed. Of 7.7, reduce motion, data saver and an old phone were only read in the code.
 First backup of line B: 30 Dec 2026, 02:44.
 
 ## For line A
