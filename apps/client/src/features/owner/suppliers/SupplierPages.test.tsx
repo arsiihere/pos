@@ -1,3 +1,8 @@
+// S35 f keeps node:* out of the browser code; this test reads the suppliers' CSS from disk (vitest gives an empty .css)
+/* eslint-disable no-restricted-imports */
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+/* eslint-enable no-restricted-imports */
 import type { OwnerLoweredData, OwnerStatementData, OwnerSupplierRow, OwnerSuppliersData, SupplierLineWire } from '@pos/events';
 import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -55,6 +60,37 @@ describe('14 v0.3 P-33 the owner app: Suppliers', () => {
     expect(matchOwnerRoute('/suppliers')).toEqual({ name: 'suppliers' });
     expect(matchOwnerRoute('/suppliers/lowered')).toEqual({ name: 'suppliers_lowered' });
     expect(matchOwnerRoute('/suppliers/S1')).toEqual({ name: 'supplier', id: 'S1' });
+  });
+
+  it('[P7-24] on a phone "Late" and "Not used now" stand on lines of their own', async () => {
+    await show('list', list([sup({ late_bills: 1, active: false })]));
+    const css = readFileSync(join(__dirname, '../../../../../../packages/ui-kit/components/suppliers-14.css'), 'utf8');
+    const phone = css.slice(css.indexOf('@media (max-width: 700px)'));
+    expect(m.container.querySelector('[data-supplier="S1"] .kh-red')?.classList.contains('kh-own')).toBe(true);
+    expect(phone).toMatch(/\.kh-own \{ display: block; \}/);
+    expect([...m.container.querySelectorAll('[data-supplier="S1"] .kh-under')].map(words)).toEqual(['Not used now']);
+    expect(css).toMatch(/\.kh-under \{ display: block; \}/);
+  });
+
+  it('[P7-21] the internet is back: the page reads again by itself, the words about it go', async () => {
+    let cut = true;
+    const { api } = fakeApi(() => {
+      if (cut) throw new TypeError('Failed to fetch');
+      return ok(list([sup()]));
+    });
+    await m.render(
+      <GuardProvider>
+        <OwnerSuppliers api={api} branchId="B1" branchIds={['B1']} onBranch={() => {}} />
+      </GuardProvider>,
+    );
+    expect(m.container.querySelector('[data-supplier]')).toBeNull();
+    const said = m.container.querySelector('[role="alert"], .pos-banner--danger, .pos-banner--error')?.textContent;
+    expect(said).toBeTruthy();
+    cut = false;
+    await act(() => vi.waitFor(() => expect(api.cloudDown()).toBe(false), { timeout: 3_000 }));
+    await act(async () => void (await new Promise((r) => setTimeout(r, 20))));
+    expect(m.container.querySelector('[data-supplier="S1"]')).not.toBeNull();
+    expect(m.container.textContent).not.toContain(said);
   });
 
   it('whom we owe: the total with its time, the most first, late in words, an advance as an advance, one at the door to complete', async () => {
@@ -121,9 +157,9 @@ describe('14 v0.3 P-33 the owner app: Suppliers', () => {
   });
 
   it('[P-33] debt lowered: what, supplier, who, reason, amount; the period asked for', async () => {
-    const data: OwnerLoweredData = { today: '2026-12-28', as_of: AT, state: 'ok', rows: [{ line_id: 'L1', what: 'owner_paid', supplier_id: 'S1', supplier_name: 'Al-Noor', amount_minor: 10_000_000, written_on: '2026-12-23', date: '2026-12-22', by_name: 'Bilal', note: 'given at the shop' }] };
+    const data: OwnerLoweredData = { today: '2026-12-28', as_of: AT, state: 'ok', rows: [{ line_id: 'L1', what: 'owner_paid', supplier_id: 'S1', supplier_name: 'Al-Noor', amount_minor: 10_000_000, written_on: '2026-12-23', date: '2026-12-22', by_name: 'Bilal', note: 'given at the shop', undone: true }] };
     const calls = await show('lowered', data);
-    expect(words(m.container.querySelector('[data-lowered]'))).toBe('Owner paid · Al-Noor23 Dec, Bilal: given at the shop (about 22 Dec)Rs 100,000');
+    expect(words(m.container.querySelector('[data-lowered]'))).toBe('Owner paid · Al-Noor (undone)23 Dec, Bilal: given at the shop (about 22 Dec)Rs 100,000');
     expect(words()).toContain('As of 28 Dec, 2:05 PM');
     type('period', 'last_month');
     await act(async () => {});

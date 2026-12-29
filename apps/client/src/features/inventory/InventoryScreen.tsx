@@ -908,6 +908,7 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
     const b = buildPrice(f, confirm);
     if (!b.ok) return refuse(f, b);
     if (askGone(b.payload.gone, confirm, (x) => void submit.current.price(f, x))) return;
+    if (b.payload.sent_back > 0 && !confirm.has('sent_back')) return setAsk({ k: 'sent_back', amount_minor: b.payload.sent_back, yes: () => void submit.current.price(f, new Set([...confirm, 'sent_back'])) });
     const payload: PriceReceiptPayload = b.payload.price;
     const r = f.receipt;
     const items = r.lines.map((l) => ({ id: l.stock_item_id, name: l.name, qty: qtyText(l.qty_stock_units, l.stock_unit) }));
@@ -944,7 +945,8 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
       setMsg((m) => (m === null || m.error || m.at !== 'top' ? m : { ...m, text: plus(m.text) }));
       setEntryMsg((m) => (m === null || m.tone !== 'ok' ? m : { ...m, text: plus(m.text) }));
     };
-    const bill_id = (data as ReceiveGoodsResult | null)?.bill_id;
+    const { bill_id, open_minor } = (data as ReceiveGoodsResult | null) ?? {};
+    if (open_minor === 0) return add(t('kh.recv.advance_pays'));
     if (bill_id === undefined || !perm.allowed('record-petty-cash')) return add(t('kh.recv.marked'));
     const list = await api.toPay();
     const s = list.ok ? list.data.suppliers.find((x) => x.bills.some((b) => b.bill_id === bill_id)) : undefined;

@@ -315,6 +315,7 @@
 
 /* page layouts (shift, manager, reports, day close, rider) */
 .dk-page { flex: 1 1 auto; min-height: 0; display: flex; gap: 20px; padding: 20px 24px; }
+.dk-root--kiosk > .dk-page { overflow-y: auto; overscroll-behavior: contain; } /* 08e P7-18: the shift report is longer than the screen */
 .dk-main { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 16px; }
 .dk-side { flex: none; width: 600px; display: flex; flex-direction: column; gap: 14px; }
 .dk-h { display: flex; align-items: center; gap: 14px; }
@@ -546,3 +547,4 @@
 .dk-kv.dk-kv--sup { flex-wrap: wrap; }
 .dk-kv--sup > div:first-child { flex: 1 1 7em; }
 .dk-kv--sup.is-change > div:first-child { flex-basis: 100%; }
+[lang="ur"] .dk-kv.dk-kv--sup { padding-block: 8px; line-height: 40px; } /* 08e P7-25, picture 42: Urdu letters stand clear of the next line and of the row's line */
