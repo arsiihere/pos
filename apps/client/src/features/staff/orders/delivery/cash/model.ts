@@ -2,6 +2,17 @@
 // 12 v1.4 Q2 `rider-cash` (hub `delivery/queries/rider-cash.ts`), and the checks #9 RepayRiderShort and #10
 // WriteOffRiderShort make on the hub, done before sending so the sheet says what is wrong. Pure, no hub calls.
 
+/** 12r v0.10 §6.7: an open payment the customer made at the door */
+export interface RiderDoorPayment {
+  door_payment_id: string;
+  trip_id: string;
+  state: 'live' | 'unmatched';
+  mode_id: string;
+  shown_minor: number;
+  reference: string | null;
+  has_photo: boolean;
+}
+
 export interface RiderCashDelivery {
   order_id: string;
   trip_id: string;
@@ -15,6 +26,10 @@ export interface RiderCashDelivery {
   delivered_at: number | null;
   /** 12r v0.10 RC-7: what the rider said on his phone about the money */
   rider_said: 'cash' | 'already_paid' | null;
+  /** 12r v0.10 DP-16: extra cash he already handed in for this order: he brings that much less */
+  extra_minor: number;
+  /** 12r v0.10 DP-5: its open door payments, of every trip */
+  door_payments: RiderDoorPayment[];
   blocker?: string;
 }
 

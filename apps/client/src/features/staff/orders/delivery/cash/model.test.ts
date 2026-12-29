@@ -11,8 +11,8 @@ const rider = (o: Partial<RiderCash> = {}): RiderCash => ({
   out_now: 2,
   phone_has_trip: false,
   deliveries: [
-    { order_id: 'O3', trip_id: 'T1', rider_said: null, bill_id: 'B3', token_label: 'D3', state: 'delivered', door_dues: [], area_name: 'Garden Block', paid: false, cash_due_minor: 132_000, delivered_at: 2_000 },
-    { order_id: 'O5', trip_id: 'T1', rider_said: null, bill_id: 'B5', token_label: 'D5', state: 'out', door_dues: [], area_name: 'University Road', paid: true, cash_due_minor: 0, delivered_at: null },
+    { order_id: 'O3', trip_id: 'T1', rider_said: null, extra_minor: 0, door_payments: [], bill_id: 'B3', token_label: 'D3', state: 'delivered', door_dues: [], area_name: 'Garden Block', paid: false, cash_due_minor: 132_000, delivered_at: 2_000 },
+    { order_id: 'O5', trip_id: 'T1', rider_said: null, extra_minor: 0, door_payments: [], bill_id: 'B5', token_label: 'D5', state: 'out', door_dues: [], area_name: 'University Road', paid: true, cash_due_minor: 0, delivered_at: null },
   ],
   came_back: [],
   floats: [{ trip_id: 'T1', float_minor: 200_000, dispatched_at: 1_000 }],

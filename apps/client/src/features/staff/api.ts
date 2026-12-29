@@ -405,6 +405,16 @@ export function createStaffApi(o: StaffApiOptions) {
       if (!answer.ok) return answer;
       return { ok: true, data: { alerts: answer.data.data.alerts, next_cursor: answer.data.meta.next_cursor } };
     },
+    /** 12r v0.10 §6.5: the picture of a door payment; null = not available (deleted, a restored hub, no answer) */
+    async doorPhoto(door_payment_id: string): Promise<Blob | null> {
+      const headers: Record<string, string> = { Authorization: `Bearer ${o.device.token}`, ...(session === null ? {} : { 'X-Session-Token': session.token }) };
+      try {
+        const res = await fetchFn(`${base}/delivery/door-payments/${encodeURIComponent(door_payment_id)}/photo`, { headers, signal: AbortSignal.timeout(timeoutMs) });
+        return res.ok ? await res.blob() : null;
+      } catch {
+        return null;
+      }
+    },
     /** F §6.3: a cursor-paged query (05 §6.26 Z list): the reply's `data` with `meta.next_cursor`. */
     async page<T>(path: string): Promise<HubResult<{ data: T; next_cursor: string | null }>> {
       const answer = await send('GET', path, undefined, true, PAGE_REPLY);

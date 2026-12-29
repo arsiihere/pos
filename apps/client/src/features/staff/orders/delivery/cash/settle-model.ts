@@ -1,5 +1,5 @@
 import type { CameBackReason } from '../detail/model';
-import type { RiderCash, RiderCashDelivery } from './model';
+import type { RiderCash, RiderCashDelivery, RiderDoorPayment } from './model';
 
 // 12 v1.6 §3.8 S-1 – S-12, §6.1 #8 SettleRider, §8 desk Riders (§11 task 11b; frames RiderReturn, RiderReturnFix,
 // SettleExact, SettleShort, BuyerId): the pure part of settling a rider. What the cashier tapped ("only tap what went
@@ -9,6 +9,8 @@ import type { RiderCash, RiderCashDelivery } from './model';
 // (owner 12-Q37) — there is no threshold here.
 // ⚠️ 12r v0.10 RC-5, RC-8: first the bags that came back, then "Delivered or Came back?" for every OUT stop, then the money.
 // A stop that came back is marked with #4 before #8 and is in neither the total nor #8.
+// ⚠️ 12r v0.10 DP-5, DP-9, DP-14, DP-16 (12r pseudocode 02): every open door payment is answered: It is there (a tick with the
+// number and amount she saw) / Not there (his cash) / Check later (left out of #8); extra cash gets an order; "He has no cash".
 
 export type ShortReason = 'counted_wrong' | 'change_given' | 'lost' | 'other';
 export const SHORT_REASONS: readonly ShortReason[] = ['counted_wrong', 'change_given', 'lost', 'other'];
@@ -16,28 +18,119 @@ export const SHORT_REASONS: readonly ShortReason[] = ['counted_wrong', 'change_g
 /** 12r v0.10 RC-5: the cashier's answer for an OUT stop; #4 needs its reason, and a note for Other (12 D-4) */
 export type StopAnswer = { kind: 'delivered' } | { kind: 'came_back'; reason: CameBackReason | null; note: string };
 
+/** a payment she found in the account: `door_payment_id` = the recorded one (absent = typed by hand, DP-9); `seen_minor` absent = the
+ *  due; `rider_took_cash: false` = she asked this trip's rider about an earlier trip's payment */
+export interface DoorTick {
+  mode_id: string;
+  reference: string;
+  door_payment_id?: string;
+  seen_minor?: number;
+  rider_took_cash?: false;
+}
+
 export interface SettleTaps {
-  /** S-12: an unpaid COD key the customer paid at the door by a wallet / bank mode, with its reference */
-  door_paid: Record<string, { mode_id: string; reference: string }>;
+  /** S-12, 12r DP-5: by order, at most one: paid at the door by a wallet / card / bank mode, with its reference */
+  door_paid: Record<string, DoorTick>;
+  /** 12r DP-5: the door payments that are "Not there" (`SAID` + order id: he said "already paid" and nothing is recorded) */
+  passed: string[];
+  /** 12r DP-14: orders to "Check later": left out of this settle */
+  later: string[];
+  /** 12r DP-16: the order his extra cash is for; `order_id` null = "I don't know"; null = not asked yet */
+  extra_for: { order_id: string | null } | null;
+  /** 12r pseudocode P-13: 0 counted means that he has nothing, not that nothing was counted */
+  no_cash: boolean;
   /** S-5: a buyer ID typed for a key (never stored by 12; passed into the settle's own close) */
   buyers: Record<string, { name: string; type: string; value: string }>;
   /** by order; read only while the order is still OUT: the rider's own tap wins */
   stops: Record<string, StopAnswer>;
 }
 
+export const NO_TAPS: SettleTaps = { door_paid: {}, passed: [], later: [], extra_for: null, no_cash: false, buyers: {}, stops: {} };
+
 export type Verdict = { kind: 'left'; minor: number } | { kind: 'exact' } | { kind: 'short'; minor: number } | { kind: 'extra'; minor: number };
 
 const isBack = (d: RiderCashDelivery, taps: SettleTaps): boolean => d.state === 'out' && taps.stops[d.order_id]?.kind === 'came_back';
 /** the OUT stops she says came back: #4 for each, before #8 */
 export const cameBackStops = (r: RiderCash, taps: SettleTaps): RiderCashDelivery[] => r.deliveries.filter((d) => isBack(d, taps));
+
+/** what she must answer for an order: a recorded payment, or (`payment` null) he said "already paid" and none is recorded */
+export interface DoorAsk {
+  id: string;
+  payment: RiderDoorPayment | null;
+}
+const SAID = 'said:';
+/** a payment of an earlier trip of the order (it was sent again) */
+export const isEarlier = (d: RiderCashDelivery, x: RiderDoorPayment): boolean => x.trip_id !== d.trip_id;
+/** DP-5: when this trip's rider said cash, an earlier trip's payment cannot be ticked: it stays in Door payments, nothing is asked */
+export function asksOf(d: RiderCashDelivery): DoorAsk[] {
+  if (d.paid) return [];
+  if (d.door_payments.length === 0) return d.rider_said === 'already_paid' ? [{ id: SAID + d.order_id, payment: null }] : [];
+  return d.door_payments.filter((x) => !(isEarlier(d, x) && d.rider_said === 'cash')).map((x) => ({ id: x.door_payment_id, payment: x }));
+}
+/** her tick while it still holds for the fresh Q2: its payment is still open, or it is typed by hand and none is recorded (DP-9) */
+export function tickOf(d: RiderCashDelivery, taps: SettleTaps): DoorTick | null {
+  const x = taps.door_paid[d.order_id];
+  if (x === undefined || d.paid) return null;
+  if (x.door_payment_id === undefined) return d.door_payments.length === 0 ? x : null;
+  return asksOf(d).some((a) => a.id === x.door_payment_id) ? x : null;
+}
+/** DP-5: a tick on an earlier trip's payment of a rider who said nothing: "Did Bilal take cash?" */
+export function asksCash(d: RiderCashDelivery, taps: SettleTaps): boolean {
+  const x = tickOf(d, taps);
+  return x !== null && x.rider_took_cash !== false && d.rider_said === null && d.door_payments.some((y) => y.door_payment_id === x.door_payment_id && isEarlier(d, y));
+}
+/** the door price of a mode now; null = Q2 has none (a mode switched off since: the hub prices it, DP-7) */
+export const doorDue = (d: RiderCashDelivery, mode_id: string): number | null => d.door_dues.find((x) => x.mode_ids.includes(mode_id))?.due_minor ?? null;
+
+export type DoorAnswer = 'none' | 'open' | 'ticked' | 'not_there' | 'later';
+export function doorAnswer(d: RiderCashDelivery, taps: SettleTaps): DoorAnswer {
+  if (tickOf(d, taps) !== null) return 'ticked';
+  const asks = asksOf(d);
+  if (asks.length === 0) return 'none';
+  if (taps.later.includes(d.order_id)) return 'later';
+  return asks.every((a) => taps.passed.includes(a.id)) ? 'not_there' : 'open';
+}
+
+/** the cash he brings for an order (DP-16: less the extra he handed in for it before); 0 while its door payment is not answered */
+export function cashFor(d: RiderCashDelivery, taps: SettleTaps): number {
+  const a = doorAnswer(d, taps);
+  return d.paid || (a !== 'none' && a !== 'not_there') ? 0 : Math.max(0, d.cash_due_minor - d.extra_minor);
+}
+
 /** what #8 settles */
-export const settledHere = (r: RiderCash, taps: SettleTaps): RiderCashDelivery[] => r.deliveries.filter((d) => !isBack(d, taps));
+export const settledHere = (r: RiderCash, taps: SettleTaps): RiderCashDelivery[] => r.deliveries.filter((d) => !isBack(d, taps) && doorAnswer(d, taps) !== 'later');
+/** DP-14: the stops still OUT that are checked later: #3 for each, before #8 */
+export const laterStops = (r: RiderCash, taps: SettleTaps): RiderCashDelivery[] => r.deliveries.filter((d) => d.state === 'out' && !isBack(d, taps) && doorAnswer(d, taps) === 'later');
+
+export interface ExtraChoice {
+  order_id: string;
+  token_label: string;
+  area_name: string;
+  why: 'came_back' | 'ticked';
+  /** its cash price; null = Q2 does not say (an order that came back before) */
+  amount_minor: number | null;
+}
+/** DP-16: the orders extra cash may be for: his that came back, and the ones ticked here */
+export function extraChoices(r: RiderCash, taps: SettleTaps): ExtraChoice[] {
+  const of = (d: RiderCashDelivery, why: ExtraChoice['why']): ExtraChoice => ({ order_id: d.order_id, token_label: d.token_label, area_name: d.area_name, why, amount_minor: d.cash_due_minor });
+  return [
+    ...r.came_back.map((c) => ({ order_id: c.order_id, token_label: c.token_label, area_name: c.area_name, why: 'came_back' as const, amount_minor: null })),
+    ...cameBackStops(r, taps).map((d) => of(d, 'came_back')),
+    ...settledHere(r, taps).filter((d) => tickOf(d, taps) !== null).map((d) => of(d, 'ticked')),
+  ];
+}
+/** #8 `extra_for`: at most the cash price of the order she named; the rest stays plain extra */
+export function extraFor(r: RiderCash, taps: SettleTaps, extra_minor: number): Array<{ order_id: string; amount_minor: number }> {
+  const c = extraChoices(r, taps).find((x) => x.order_id === taps.extra_for?.order_id);
+  const amount_minor = c === undefined ? 0 : Math.min(extra_minor, c.amount_minor ?? extra_minor);
+  return amount_minor > 0 ? [{ order_id: c!.order_id, amount_minor }] : [];
+}
 
 export function settleCount(r: RiderCash, taps: SettleTaps, given_minor: number): { should_minor: number; verdict: Verdict } {
-  const cash = settledHere(r, taps).reduce((a, d) => a + (d.paid || taps.door_paid[d.order_id] !== undefined ? 0 : d.cash_due_minor), 0);
+  const cash = settledHere(r, taps).reduce((a, d) => a + cashFor(d, taps), 0);
   const should_minor = cash + r.floats.reduce((a, f) => a + f.float_minor, 0);
   const verdict: Verdict =
-    given_minor === 0 && should_minor > 0
+    given_minor === 0 && should_minor > 0 && !taps.no_cash
       ? { kind: 'left', minor: should_minor }
       : given_minor === should_minor
         ? { kind: 'exact' }
@@ -47,7 +140,10 @@ export function settleCount(r: RiderCash, taps: SettleTaps, given_minor: number)
   return { should_minor, verdict };
 }
 
-export type SettleReady = 'ok' | 'bags' | 'stops' | 'stop_reason' | 'stop_note' | 'nothing' | 'count' | 'short_reason' | 'short_note' | 'door_reference';
+export type SettleReady = 'ok' | 'bags' | 'stops' | 'stop_reason' | 'stop_note' | 'doors' | 'took_cash' | 'nothing' | 'count' | 'short_reason' | 'short_note' | 'door_reference' | 'door_low' | 'extra';
+
+/** the first order whose door payment is not answered yet ("First check D12") */
+export const openDoor = (r: RiderCash, taps: SettleTaps): RiderCashDelivery | null => settledHere(r, taps).find((d) => doorAnswer(d, taps) === 'open') ?? null;
 
 export function settleReady(r: RiderCash, taps: SettleTaps, given_minor: number, short: { reason: ShortReason | null; note: string }): SettleReady {
   if (r.came_back.some((c) => c.bag === 'waiting')) return 'bags';
@@ -56,14 +152,26 @@ export function settleReady(r: RiderCash, taps: SettleTaps, given_minor: number,
   if (out.some((x) => x?.kind === 'came_back' && x.reason === null)) return 'stop_reason';
   if (out.some((x) => x?.kind === 'came_back' && x.reason === 'other' && x.note.trim() === '')) return 'stop_note';
   const here = settledHere(r, taps);
-  // all he had came back: only the marks are sent, and there is nothing cash could be for
-  if (here.length === 0 && r.floats.length === 0) return cameBackStops(r, taps).length > 0 && given_minor === 0 ? 'ok' : 'nothing';
-  if (here.some((d) => taps.door_paid[d.order_id]?.reference.trim() === '')) return 'door_reference';
+  if (openDoor(r, taps) !== null) return 'doors';
+  if (here.some((d) => asksCash(d, taps))) return 'took_cash';
+  // all he had came back or is checked later: only the marks are sent, and there is nothing cash could be for
+  if (here.length === 0 && r.floats.length === 0) return cameBackStops(r, taps).length + laterStops(r, taps).length > 0 && given_minor === 0 ? 'ok' : 'nothing';
+  const ticks = here.flatMap((d) => {
+    const x = tickOf(d, taps);
+    return x === null ? [] : [{ d, x }];
+  });
+  if (ticks.some(({ x }) => x.reference.trim() === '')) return 'door_reference';
+  if (ticks.some(({ d, x }) => x.seen_minor !== undefined && x.seen_minor < (doorDue(d, x.mode_id) ?? 1))) return 'door_low';
   const { verdict } = settleCount(r, taps, given_minor);
   if (verdict.kind === 'left') return 'count';
   if (verdict.kind === 'short') {
     if (short.reason === null) return 'short_reason';
     if (short.reason === 'other' && short.note.trim() === '') return 'short_note';
+  }
+  if (verdict.kind === 'extra') {
+    const choices = extraChoices(r, taps);
+    const said = taps.extra_for;
+    if (choices.length > 0 && (said === null || (said.order_id !== null && !choices.some((c) => c.order_id === said.order_id)))) return 'extra';
   }
   return 'ok';
 }
@@ -80,7 +188,9 @@ export interface SettlePayload {
   short_reason_note?: string;
   short_approval_alert_id?: string;
   buyers?: Array<{ order_id: string; name: string; tax_id: { type: string; value: string } }>;
-  door_paid?: Array<{ order_id: string; mode_id: string; reference: string }>;
+  door_paid?: Array<{ order_id: string } & DoorTick>;
+  door_payments_seen?: string[];
+  extra_for?: Array<{ order_id: string; amount_minor: number }>;
 }
 
 /** #8's body as the hub's schema takes it (`settle.ts` SettleRiderPayload) */
@@ -94,7 +204,12 @@ export function settlePayload(
   const { verdict } = settleCount(r, taps, given_minor);
   const note = short.note.trim();
   const here = settledHere(r, taps);
-  const door = here.filter((d) => taps.door_paid[d.order_id] !== undefined).map((d) => ({ order_id: d.order_id, mode_id: taps.door_paid[d.order_id]!.mode_id, reference: taps.door_paid[d.order_id]!.reference.trim() }));
+  const door = here.flatMap((d) => {
+    const x = tickOf(d, taps);
+    return x === null ? [] : [{ order_id: d.order_id, ...x, reference: x.reference.trim() }];
+  });
+  const seen = here.flatMap((d) => d.door_payments.map((x) => x.door_payment_id));
+  const extra = verdict.kind === 'extra' ? extraFor(r, taps, verdict.minor) : [];
   const buyers = here
     .filter((d) => taps.buyers[d.order_id] !== undefined)
     .map((d) => {
@@ -113,10 +228,12 @@ export function settlePayload(
     ...(ids.short_approval_alert_id === undefined ? {} : { short_approval_alert_id: ids.short_approval_alert_id }),
     ...(buyers.length === 0 ? {} : { buyers }),
     ...(door.length === 0 ? {} : { door_paid: door }),
+    ...(seen.length === 0 ? {} : { door_payments_seen: seen }),
+    ...(extra.length === 0 ? {} : { extra_for: extra }),
   };
 }
 
-/** the modes a door payment of this key may use (Q2 `door_dues`, the hub's S-12 list) */
-export function doorModesOf(d: RiderCash['deliveries'][number]): string[] {
-  return [...new Set(d.door_dues.flatMap((x) => x.mode_ids))];
+/** the modes a door payment of this key may use (Q2 `door_dues`); ⚠️ 12r v0.10: Q2 prices cash too, which is never a door payment (#8 `cash_mode`) */
+export function doorModesOf(d: RiderCash['deliveries'][number], cash: readonly string[] = []): string[] {
+  return [...new Set(d.door_dues.flatMap((x) => x.mode_ids))].filter((id) => !cash.includes(id));
 }

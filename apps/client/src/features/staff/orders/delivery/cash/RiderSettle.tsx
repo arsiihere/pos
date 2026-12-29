@@ -19,8 +19,34 @@ import { PERMIT_POLL_MS, permitStateOf } from '../intake/use-intake';
 import { deliveryDetailApi } from '../detail/api';
 import { CAME_BACK_REASONS } from '../detail/model';
 import { CameBackRow } from './CameBackRow';
+import { DoorPayments } from './DoorRow';
+import { DoorCheck, ExtraSheet, PictureSheet } from './DoorSheets';
 import { cashModes, type RiderCash } from './model';
-import { cameBackStops, doorModesOf, settleCount, settledHere, settlePayload, settleReady, SHORT_REASONS, type SettleReady, type SettleTaps, type ShortReason, type StopAnswer } from './settle-model';
+import {
+  asksOf,
+  cameBackStops,
+  cashFor,
+  doorAnswer,
+  doorDue,
+  doorModesOf,
+  extraChoices,
+  extraFor,
+  laterStops,
+  NO_TAPS,
+  openDoor,
+  settleCount,
+  settledHere,
+  settlePayload,
+  settleReady,
+  SHORT_REASONS,
+  tickOf,
+  type DoorAsk,
+  type DoorTick,
+  type SettleReady,
+  type SettleTaps,
+  type ShortReason,
+  type StopAnswer,
+} from './settle-model';
 import { billingApi } from '../../../../billing/api';
 import { asksFinalPermit, finalButtons, fiscalizeField, pickFinal, plainFinal } from '../../../../billing/final-choice';
 import { FinalBillLabel, FinalChoiceRow } from '../../../../billing/FinalChoiceRow';
@@ -37,6 +63,9 @@ import { useFinalChoice } from '../../../../billing/useFinalChoice';
 // ⚠️ 12r v0.10 RC-5, RC-8 (frames RiderBag, RiderNoBag): the bags that came back and every OUT stop are asked before the
 // total. "Came back" is marked with #4 when she presses Settle, then #8 without it; Q2 is read again while she counts (his
 // phone's taps, an answer about a bag), and what she typed stays.
+// ⚠️ 12r v0.10 DP-5, DP-14, DP-16, P-13 (frames SettleDoor, DoorCheck, ExtraFor): the door payments of an order are answered under it
+// (DoorRow.tsx, DoorSheets.tsx); one checked later is left out, a stop still OUT of those marked Delivered (#3) first; extra cash
+// gets an order; "He has no cash" makes 0 counted a short.
 // ⚠️ 05 v1.0.101 FB-7 / v1.0.103 FB-12: the "Final with PRA / Final bill" choice above the footer — one choice per
 // settle, sent as `fiscalize` (12 v1.6 FB-D1); greyed while a door payment's mode has no authority code (05-Q4).
 
@@ -51,21 +80,30 @@ const NEED_KEY: Record<Exclude<SettleReady, 'ok'>, MessageKey> = {
   short_reason: 'ds.need.short_reason',
   short_note: 'ds.need.short_note',
   door_reference: 'ds.need.door_reference',
+  doors: 'ds.need.doors',
+  took_cash: 'ds.need.took_cash',
+  door_low: 'ds.need.door_low',
+  extra: 'ds.need.extra',
 };
 
 // ⚠️ 05 v1.0.103 FB-13 (1): `final` = the wait / approve is the Final bill request (sent back as approval_alert_id)
-type Phase = { k: 'count' } | { k: 'waiting'; alert_id: string; waiting_for: string[]; final?: true } | { k: 'approved'; alert_id: string; final?: true } | { k: 'done'; given_minor: number; orders: number; short_minor: number; owed: boolean };
+type Phase = { k: 'count' } | { k: 'waiting'; alert_id: string; waiting_for: string[]; final?: true } | { k: 'approved'; alert_id: string; final?: true } | { k: 'done'; given_minor: number; orders: number; short_minor: number; owed: boolean; card_used: string[] };
 
 function errText(e: HubError, r: RiderCash): string {
   if (e.kind !== 'api') return t('errors.UNKNOWN');
   if (e.code === 'DELIVERY_NOT_SETTLEABLE') {
-    const d = e.details as { order_id?: string; blocker?: string } | undefined;
+    const d = e.details as { order_id?: string; blocker?: string; reason?: string } | undefined;
     const label = r.deliveries.find((x) => x.order_id === d?.order_id)?.token_label;
     const token = label !== undefined ? carriedTag(label) : (d?.order_id ?? ''); // ⚠️ 12 v1.6 D-28 (R3-15)
+    // 12r v0.10 §9: why a door payment was refused
+    if (d?.reason === 'duplicate_reference' || d?.reason === 'rider_said_cash') return fill(t('ds.not_settleable'), { token, why: t(`ds.err.${d.reason}`) });
     return fill(t('ds.not_settleable'), { token, why: d?.blocker !== undefined ? t(errorKey(d.blocker)) : t(errorKey(e.code)) });
   }
   return t(errorKey(e.code));
 }
+
+/** 12r v0.10: what she was shown has changed: an approval of the old count does not hold (DP-11, RC-8) */
+const CHANGED = new Set(['door_payment_changed', 'bag_not_checked']);
 
 export function RiderSettle(p: { rider: RiderCash; next: RiderCash | null; onClose(): void; onNext(staff_id: string): void; onChanged(): void }) {
   const shell = useShell();
@@ -73,6 +111,7 @@ export function RiderSettle(p: { rider: RiderCash; next: RiderCash | null; onClo
   const snapshot = shell.config.snapshot();
   const modes = activeModes(snapshot);
   const cash = cashModes(modes)[0] ?? null;
+  const cashIds = cashModes(modes).map((x) => x.mode_id);
   const nc = useNoteCount();
   const [typed, setTyped] = useState<string | null>(null);
   // ⚠️ 12 v1.6 (QA R3-18): "Type amount" puts the cursor in the Amount field once it shows — the digits typed next are
@@ -82,7 +121,8 @@ export function RiderSettle(p: { rider: RiderCash; next: RiderCash | null; onClo
   useEffect(() => {
     if (typing) typedBox.current?.focus();
   }, [typing]);
-  const [taps, setTaps] = useState<SettleTaps>({ door_paid: {}, buyers: {}, stops: {} });
+  const [taps, setTaps] = useState<SettleTaps>(NO_TAPS);
+  const [sheet, setSheet] = useState<{ k: 'check' | 'picture'; order_id: string; ask: DoorAsk } | { k: 'extra' } | null>(null);
   const [fix, setFix] = useState<string | null>(null);
   const [reason, setReason] = useState<ShortReason | null>(null);
   const [note, setNote] = useState('');
@@ -101,7 +141,7 @@ export function RiderSettle(p: { rider: RiderCash; next: RiderCash | null; onClo
   const marked = useRef(new Set<string>());
   const finalChoice = useFinalChoice(useMemo(() => billingApi(shell.api), [shell.api]));
   const [finalPick, setFinalPick] = useState<boolean | null>(null);
-  const finals = finalButtons(finalChoice, 'delivery', [...(cash === null ? [] : [cash.mode_id]), ...Object.values(taps.door_paid).map((x) => x.mode_id)]);
+  const finals = finalButtons(finalChoice, 'delivery', [...(cash === null ? [] : [cash.mode_id]), ...r.deliveries.flatMap((d) => tickOf(d, taps)?.mode_id ?? [])]);
   const finalNow = pickFinal(finals, finalPick);
   const finalPermit = useRef<string | null>(null); // ⚠️ 05 v1.0.103 FB-13 (1)
 
@@ -110,15 +150,26 @@ export function RiderSettle(p: { rider: RiderCash; next: RiderCash | null; onClo
   const ready = settleReady(r, taps, given, { reason, note });
   const here = settledHere(r, taps);
   const backs = cameBackStops(r, taps);
-  const onlyBacks = backs.length > 0 && here.length === 0 && r.floats.length === 0;
+  const laters = laterStops(r, taps);
+  const onlyMarks = backs.length + laters.length > 0 && here.length === 0 && r.floats.length === 0;
+  const anyLater = r.deliveries.some((d) => doorAnswer(d, taps) === 'later');
+  const firstDoor = openDoor(r, taps);
   const canBack = shell.permissions.allowed('dispatch-delivery');
   const openBag = r.came_back.find((c) => c.order_id === noBag && c.bag === 'waiting');
   const at = (ms: number) => timeText(ms, shell.clock.utcOffsetMs);
-  const modeName = (id: string) => modes.find((x) => x.mode_id === id)?.name ?? id;
+  // 12r DP-7: also a mode switched off since the rider's tap
+  const modeName = (id: string) => (snapshot?.billing?.payment_modes ?? modes).find((x) => x.mode_id === id)?.name ?? id;
+
+  /** back to counting: a new attempt, no approval */
+  const countAgain = () => {
+    ids.current = { settlement_id: newUlid(), attempt_id: newUlid() };
+    finalPermit.current = null;
+    setPhase({ k: 'count' });
+  };
 
   const send = async (approval?: string) => {
     if (busy || cash === null || ready !== 'ok') return;
-    if (!onlyBacks && finalNow === null && finals[0]?.fiscalize !== undefined) return setErr(finals[0].disabled_reason); // 05-Q4
+    if (!onlyMarks && finalNow === null && finals[0]?.fiscalize !== undefined) return setErr(finals[0].disabled_reason); // 05-Q4
     setBusy(true);
     setErr(null);
     // 12r RC-5: the stops that came back first; one that fails stops here, before any money
@@ -135,7 +186,20 @@ export function RiderSettle(p: { rider: RiderCash; next: RiderCash | null; onClo
       }
       marked.current.add(d.order_id);
     }
-    if (onlyBacks) {
+    // 12r DP-14: checked later, still OUT: marked Delivered, so it waits as delivered and not as a stop on the road
+    for (const d of laters) {
+      if (marked.current.has(d.order_id)) continue;
+      const done = await deliveryDetailApi(shell.api)
+        .delivered({ order_id: d.order_id, trip_id: d.trip_id })
+        .catch(() => ({ ok: false as const, error: { kind: 'network' as const } }));
+      if (!done.ok) {
+        setBusy(false);
+        setErr(`${carriedTag(d.token_label)}: ${t(done.error.kind === 'api' ? errorKey(done.error.code) : 'errors.UNKNOWN')}`);
+        return p.onChanged();
+      }
+      marked.current.add(d.order_id);
+    }
+    if (onlyMarks) {
       p.onChanged();
       return p.onClose();
     }
@@ -146,18 +210,20 @@ export function RiderSettle(p: { rider: RiderCash; next: RiderCash | null; onClo
     const body = settlePayload(r, taps, given, { reason, note }, { ...ids.current, mode_id: cash.mode_id, ...short });
     const permit = finalPermit.current === null ? {} : { approval_alert_id: finalPermit.current };
     const res = await shell.api
-      .command<{ settlement_id?: string; short_minor?: number; receivable_id?: string; pending?: { alert_id: string } }>('SettleRider', { ...body, ...fiscalizeField(finalNow), ...permit })
+      .command<{ settlement_id?: string; short_minor?: number; receivable_id?: string; card_code_used_before?: string[]; pending?: { alert_id: string } }>('SettleRider', { ...body, ...fiscalizeField(finalNow), ...permit })
       .catch(() => ({ ok: false as const, error: { kind: 'network' as const } }));
     setBusy(false);
     if (!res.ok) {
       setErr(errText(res.error as HubError, r));
+      const why = res.error.kind === 'api' ? (res.error.details as { blocker?: string } | undefined)?.blocker : undefined;
+      if (why !== undefined && CHANGED.has(why)) countAgain();
       return p.onChanged(); // 12r pseudocode 02: read Q2 again, what she typed stays
     }
     if (res.data.pending !== undefined) {
       const final = asksFinalPermit(finalChoice, 'delivery', finalNow, finalPermit.current !== null);
       return setPhase({ k: 'waiting', alert_id: res.data.pending.alert_id, waiting_for: [], ...(final ? { final: true as const } : {}) });
     }
-    setPhase({ k: 'done', given_minor: given, orders: here.length, short_minor: res.data.short_minor ?? 0, owed: res.data.receivable_id !== undefined });
+    setPhase({ k: 'done', given_minor: given, orders: here.length, short_minor: res.data.short_minor ?? 0, owed: res.data.receivable_id !== undefined, card_used: (res.data.card_code_used_before ?? []).map((id) => r.deliveries.find((d) => d.order_id === id)?.token_label ?? id) });
     p.onChanged();
   };
 
@@ -178,10 +244,8 @@ export function RiderSettle(p: { rider: RiderCash; next: RiderCash | null; onClo
       else if (next.state === 'pending') {
         if (next.waiting_for.join() !== cur.waiting_for.join()) setPhase({ ...cur, waiting_for: next.waiting_for });
       } else {
-        setPhase({ k: 'count' });
+        countAgain();
         setErr(t(next.state === 'rejected' ? 'ds.rejected' : 'ds.gone'));
-        ids.current = { settlement_id: newUlid(), attempt_id: newUlid() };
-        finalPermit.current = null;
       }
     };
     void read();
@@ -208,17 +272,29 @@ export function RiderSettle(p: { rider: RiderCash; next: RiderCash | null; onClo
     setTyped(null);
     setReason(null);
     setNote('');
-    ids.current = { settlement_id: newUlid(), attempt_id: newUlid() };
-    finalPermit.current = null;
-    setPhase({ k: 'count' });
+    setTaps((x) => ({ ...x, no_cash: false, extra_for: null }));
+    countAgain();
   };
 
   const answer = (order_id: string, a: StopAnswer) => setTaps((x) => ({ ...x, stops: { ...x.stops, [order_id]: a } }));
-  const door = (order_id: string, patch: Partial<{ mode_id: string; reference: string }> | null) =>
+  /** S-12 / DP-9: paid at the door, typed by hand (no payment is recorded) */
+  const door = (order_id: string, patch: Partial<Pick<DoorTick, 'mode_id' | 'reference' | 'seen_minor'>> | null) =>
     setTaps((x) => {
       const { [order_id]: was, ...rest } = x.door_paid;
       if (patch === null) return { ...x, door_paid: rest };
-      return { ...x, door_paid: { ...rest, [order_id]: { mode_id: patch.mode_id ?? was?.mode_id ?? '', reference: patch.reference ?? was?.reference ?? '' } } };
+      return { ...x, door_paid: { ...rest, [order_id]: { ...(was ?? { mode_id: '', reference: '' }), ...patch } } };
+    });
+  /** 12r DP-5: her answer on the order's door payments; `again` = none */
+  const doorSay = (order_id: string, say: { tick: DoorTick } | { not_there: string } | 'later' | 'again') =>
+    setTaps((x) => {
+      const door_paid = Object.fromEntries(Object.entries(x.door_paid).filter(([id]) => id !== order_id));
+      const d = r.deliveries.find((y) => y.order_id === order_id);
+      const mine = d === undefined ? [] : asksOf(d).map((a) => a.id);
+      const later = x.later.filter((y) => y !== order_id);
+      if (say === 'later') return { ...x, door_paid, later: [...later, order_id] };
+      if (say === 'again') return { ...x, door_paid, later, passed: x.passed.filter((y) => !mine.includes(y)) };
+      if ('tick' in say) return { ...x, later, door_paid: { ...door_paid, [order_id]: say.tick } };
+      return { ...x, door_paid, later, passed: [...x.passed.filter((y) => y !== say.not_there), say.not_there] };
     });
   const buyer = (order_id: string, patch: Partial<{ name: string; type: string; value: string }> | null) =>
     setTaps((x) => {
@@ -226,6 +302,28 @@ export function RiderSettle(p: { rider: RiderCash; next: RiderCash | null; onClo
       if (patch === null) return { ...x, buyers: rest };
       return { ...x, buyers: { ...rest, [order_id]: { name: patch.name ?? was?.name ?? '', type: patch.type ?? was?.type ?? 'NTN', value: patch.value ?? was?.value ?? '' } } };
     });
+
+  const shut = () => setSheet(null);
+  const onSheet = sheet === null || sheet.k === 'extra' ? undefined : r.deliveries.find((d) => d.order_id === sheet.order_id);
+  if (counting && sheet !== null && sheet.k !== 'extra' && onSheet !== undefined)
+    return sheet.k === 'picture' ? (
+      <PictureSheet d={onSheet} ask={sheet.ask} onClose={shut} />
+    ) : (
+      <DoorCheck rider={r.name} d={onSheet} ask={sheet.ask} cash={cashIds} modeName={modeName} onClose={shut} onChecked={(tick) => (doorSay(onSheet.order_id, { tick }), shut())} />
+    );
+  if (counting && sheet?.k === 'extra' && verdict.kind === 'extra')
+    return (
+      <ExtraSheet
+        rider={r.name}
+        extra_minor={verdict.minor}
+        given_minor={given}
+        should_minor={should_minor}
+        choices={extraChoices(r, taps)}
+        modeOf={(id) => modeName(taps.door_paid[id]?.mode_id ?? '')}
+        onClose={shut}
+        onSave={(order_id) => (setTaps((x) => ({ ...x, extra_for: { order_id } })), shut())}
+      />
+    );
 
   if (phase.k === 'done')
     return (
@@ -239,6 +337,11 @@ export function RiderSettle(p: { rider: RiderCash; next: RiderCash | null; onClo
             <CloseX onClose={p.onClose} />
           </div>
           {phase.owed && phase.short_minor > 0 && <div className="tk-hint">{fill(t('ds.done_owes'), { name: r.name, amount: money(phase.short_minor) })}</div>}
+          {phase.card_used.map((label) => (
+            <div key={label} className="tk-banner tk-banner--warn" role="status" data-settle-card-used="">
+              {fill(t('ds.done_card'), { d: carriedTag(label) })}
+            </div>
+          ))}
           <div className="dlg__f">
             <button type="button" className="tk-btn tk-btn--lg" onClick={p.onClose}>
               {t('ds.close')}
@@ -259,7 +362,7 @@ export function RiderSettle(p: { rider: RiderCash; next: RiderCash | null; onClo
         <div className="dlg__h">
           <div className="dlg__t">
             <h2 id="ds-t">{fill(t('ds.title'), { name: r.name })}</h2>
-            <div className="ac__who">{t('ds.only_tap')}</div>
+            <div className="ac__who">{t(r.deliveries.some((d) => asksOf(d).length > 0) ? 'ds.check_each' : 'ds.only_tap')}</div>
           </div>
           <CloseX onClose={p.onClose} />
         </div>
@@ -275,17 +378,25 @@ export function RiderSettle(p: { rider: RiderCash; next: RiderCash | null; onClo
           {r.deliveries.map((d) => {
             const stop = d.state === 'out' ? taps.stops[d.order_id] : undefined;
             const back = stop?.kind === 'came_back';
-            const paidAt = taps.door_paid[d.order_id];
+            const said = doorAnswer(d, taps);
+            const asked = asksOf(d)[0];
+            const tick = tickOf(d, taps);
+            // typed by hand in the row itself; a recorded payment (or "already paid") has its own block
+            const paidAt = asked === undefined ? (tick ?? undefined) : undefined;
+            // the door block waits for "Delivered"; DP-9: an open payment is used, never a second one typed
+            const doors = !back && (d.state !== 'out' || stop !== undefined) && (asked !== undefined || (!d.paid && d.door_payments.length > 0));
+            const atDoor = tick !== null ? (doorDue(d, tick.mode_id) ?? tick.seen_minor ?? 0) : (asked?.payment?.shown_minor ?? d.cash_due_minor);
             const b = taps.buyers[d.order_id];
-            const dm = doorModesOf(d);
+            const dm = doorModesOf(d, cashIds);
             return (
-              <div key={d.order_id} className="dk-row" data-settle-row={d.order_id}>
+              <div key={d.order_id} className={`dk-row${doors ? ' dl-doored' : ''}`} data-settle-row={d.order_id}>
                 <span className="dk-id" dir="ltr">
                   {carriedTag(d.token_label) /* ⚠️ 12 v1.6 D-28 (R3-15): "D3 · Carried · 21 Dec" */}
                 </span>
                 <span className="dk-row__m">
                   <b>{d.area_name}</b>
-                  <small>{back ? t('dc.came_back') : d.state === 'out' && stop === undefined ? t('ds.stop.q') : paidAt !== undefined ? fill(t('ds.paid_by'), { mode: modeName(paidAt.mode_id) }) : t('ds.delivered')}</small>
+                  <small>{back ? t('dc.came_back') : d.state === 'out' && stop === undefined ? t('ds.stop.q') : paidAt !== undefined ? fill(t('ds.paid_by'), { mode: modeName(paidAt.mode_id) }) : t(d.rider_said === 'cash' && !d.paid ? 'ds.delivered_cash' : 'ds.delivered')}</small>
+                  {!back && !d.paid && d.extra_minor > 0 && <small data-settle-in-drawer="">{fill(t('ds.door.in_drawer'), { amount: money(Math.min(d.extra_minor, d.cash_due_minor)) })}</small>}
                   {d.state === 'out' && counting && (
                     <span className="dl-ask" role="group" aria-label={t('ds.stop.q')}>
                       <button type="button" className="tk-btn" data-settle-stop="delivered" aria-pressed={stop?.kind === 'delivered'} disabled={busy || marked.current.has(d.order_id)} onClick={() => answer(d.order_id, { kind: 'delivered' })}>
@@ -313,10 +424,10 @@ export function RiderSettle(p: { rider: RiderCash; next: RiderCash | null; onClo
                   )}
                   {fix === d.order_id && counting && !back && (
                     <span className="dk-fix">
-                      {!d.paid && dm.length > 0 && (
+                      {!d.paid && asked === undefined && d.door_payments.length === 0 && dm.length > 0 && (
                         <span className="bchips" role="group" aria-label={t('ds.paid_other')}>
                           {dm.map((id) => (
-                            <button key={id} type="button" className={`bchip${paidAt?.mode_id === id ? ' is-sel' : ''}`} data-settle-door-mode={id} aria-pressed={paidAt?.mode_id === id} onClick={() => door(d.order_id, paidAt?.mode_id === id ? null : { mode_id: id })}>
+                            <button key={id} type="button" className={`bchip${paidAt?.mode_id === id ? ' is-sel' : ''}`} data-settle-door-mode={id} aria-pressed={paidAt?.mode_id === id} onClick={() => door(d.order_id, paidAt?.mode_id === id ? null : { mode_id: id, seen_minor: doorDue(d, id) ?? 0 })}>
                               {modeName(id)}
                             </button>
                           ))}
@@ -326,6 +437,12 @@ export function RiderSettle(p: { rider: RiderCash; next: RiderCash | null; onClo
                         <span className="tk-field">
                           <label>{t('ds.reference')}</label>
                           <input dir="ltr" maxLength={40} data-settle-door-ref="" value={paidAt.reference} onChange={(e) => door(d.order_id, { reference: e.currentTarget.value })} />
+                        </span>
+                      )}
+                      {paidAt !== undefined && (
+                        <span className="tk-field">
+                          <label>{t('ds.chk.amount')}</label>
+                          <input dir="ltr" inputMode="numeric" maxLength={7} data-settle-door-seen="" value={String((paidAt.seen_minor ?? 0) / minorOf(1))} onChange={(e) => door(d.order_id, { seen_minor: minorOf(Number(e.currentTarget.value.replace(/[^0-9]/g, ''))) })} />
                         </span>
                       )}
                       <span className="tk-field">
@@ -340,13 +457,28 @@ export function RiderSettle(p: { rider: RiderCash; next: RiderCash | null; onClo
                   )}
                 </span>
                 <span className="dk-row__r row dk-x-gap6">
-                  {d.paid ? <Chip tone="ok" icon="check">{t('ds.paid')}</Chip> : <Money m={back || paidAt !== undefined ? 0 : d.cash_due_minor} />}
+                  {d.paid ? <Chip tone="ok" icon="check">{t('ds.paid')}</Chip> : <Money m={back || paidAt !== undefined ? 0 : doors && (said === 'open' || said === 'ticked' || said === 'later') ? atDoor : said === 'none' || said === 'not_there' ? cashFor(d, taps) : d.cash_due_minor} />}
                   {counting && !back && (
                     <button type="button" className="tk-btn" data-settle-fix="" aria-expanded={fix === d.order_id} onClick={() => setFix((f) => (f === d.order_id ? null : d.order_id))}>
                       {t('ds.fix')}
                     </button>
                   )}
                 </span>
+                {doors && (
+                  <DoorPayments
+                    rider={r.name}
+                    d={d}
+                    taps={taps}
+                    modeName={modeName}
+                    locked={!counting || busy}
+                    onPicture={(ask) => setSheet({ k: 'picture', order_id: d.order_id, ask })}
+                    onThere={(ask) => setSheet({ k: 'check', order_id: d.order_id, ask })}
+                    onNotThere={(ask) => doorSay(d.order_id, { not_there: ask.id })}
+                    onLater={() => doorSay(d.order_id, 'later')}
+                    onAgain={() => doorSay(d.order_id, 'again')}
+                    onNoCash={() => tick !== null && doorSay(d.order_id, { tick: { ...tick, rider_took_cash: false } })}
+                  />
+                )}
               </div>
             );
           })}
@@ -396,6 +528,22 @@ export function RiderSettle(p: { rider: RiderCash; next: RiderCash | null; onClo
           {verdict.kind === 'exact' ? <Money m={0} /> : <Money m={verdict.minor} />}
         </div>
 
+        {verdict.kind === 'extra' && ready === 'ok' && taps.extra_for !== null && extraChoices(r, taps).length > 0 && (
+          <div className="dk-row" data-settle-extra-for="">
+            <span className="dk-row__m">
+              {extraFor(r, taps, verdict.minor).map((x) => (
+                <b key={x.order_id}>{fill(t('ds.ex.for'), { amount: money(x.amount_minor), d: carriedTag(extraChoices(r, taps).find((c) => c.order_id === x.order_id)?.token_label ?? x.order_id) })}</b>
+              ))}
+              {taps.extra_for.order_id === null && <b>{fill(t('ds.ex.for_none'), { amount: money(verdict.minor) })}</b>}
+            </span>
+            {counting && (
+              <button type="button" className="tk-btn" data-settle-extra-change="" onClick={() => setSheet({ k: 'extra' })}>
+                {t('ds.fix')}
+              </button>
+            )}
+          </div>
+        )}
+
         {verdict.kind === 'short' && counting && (
           <>
             <div className="tk-hint">{fill(t('ds.short_manager'), { name: r.name, amount: money(verdict.minor) })}</div>
@@ -425,45 +573,57 @@ export function RiderSettle(p: { rider: RiderCash; next: RiderCash | null; onClo
             {t(phase.final === true ? 'ds.final_approved' : 'ds.approved')}
           </div>
         )}
-        {counting && ready !== 'ok' && ready !== 'count' && <div className="tk-hint" data-settle-need="">{ready === 'bags' && openBag !== undefined ? fill(t('ds.need.bag_open'), { d: carriedTag(openBag.token_label) }) : t(NEED_KEY[ready])}</div>}
-        {err !== null && (
-          <div className="tk-banner tk-banner--warn" role="alert">
-            {err}
-          </div>
-        )}
-
-        {phase.k !== 'waiting' && !onlyBacks && <FinalChoiceRow buttons={finals} chosen={finalNow} onPick={setFinalPick} />}
-        <div className="dlg__f" data-settle-fiscal-slot="">
-          {phase.k === 'waiting' ? (
-            <button type="button" className="tk-btn tk-btn--lg" data-settle-take-back="" onClick={() => void takeBack()}>
-              {t('ds.take_back')}
-            </button>
-          ) : (
-            <>
-              <button type="button" className="tk-btn tk-btn--lg" onClick={p.onClose}>
-                {t('ds.back')}
-              </button>
-              <button
-                type="button"
-                className="tk-btn tk-btn--lg tk-btn--primary"
-                data-settle-go=""
-                aria-disabled={busy || ready !== 'ok' || cash === null}
-                onClick={() => void send(phase.k === 'approved' ? phase.alert_id : undefined)}
-              >
-                {onlyBacks ? (
-                  fill(t('ds.save_backs'), { n: String(backs.length) })
-                ) : phase.k === 'count' && verdict.kind === 'short' ? (
-                  t('ds.ask')
-                ) : plainFinal(finals) ? (
-                  // ⚠️ 05 FB-8 (owner D-12 2026-12-21; QA R3-16): no adapter → Final bill, the count small; ⚠️ 12 v1.6 (owner
-                  // minor R3-25): action first, "Settle · Final bill"
-                  <FinalBillLabel main={t('ds.settle_final')} sub={fill(t(here.length === 1 ? 'ds.orders_one' : 'ds.orders_n'), { n: String(here.length) })} />
-                ) : (
-                  fill(t('ds.settle_n'), { n: String(here.length) })
-                )}
-              </button>
-            </>
+        {phase.k !== 'waiting' && !onlyMarks && <FinalChoiceRow buttons={finals} chosen={finalNow} onPick={setFinalPick} />}
+        {/* 12r: why it cannot go on, and a refusal, stay in view with the buttons */}
+        <div className="dl-foot">
+          {counting && ready !== 'ok' && ready !== 'count' && ready !== 'doors' && <div className="tk-hint" data-settle-need="">{ready === 'bags' && openBag !== undefined ? fill(t('ds.need.bag_open'), { d: carriedTag(openBag.token_label) }) : t(ready === 'nothing' && anyLater ? 'ds.need.nothing_later' : NEED_KEY[ready])}</div>}
+          {err !== null && (
+            <div className="tk-banner tk-banner--warn" role="alert">
+              {err}
+            </div>
           )}
+          <div className="dlg__f" data-settle-fiscal-slot="">
+            {phase.k === 'waiting' ? (
+              <button type="button" className="tk-btn tk-btn--lg" data-settle-take-back="" onClick={() => void takeBack()}>
+                {t('ds.take_back')}
+              </button>
+            ) : (
+              <>
+                {counting && given === 0 && should_minor > 0 ? (
+                  <button type="button" className="tk-btn tk-btn--lg" data-settle-no-cash="" aria-pressed={taps.no_cash} disabled={busy} onClick={() => setTaps((x) => ({ ...x, no_cash: !x.no_cash }))}>
+                    {t('ds.no_cash')}
+                  </button>
+                ) : (
+                  <button type="button" className="tk-btn tk-btn--lg" onClick={p.onClose}>
+                    {t('ds.back')}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="tk-btn tk-btn--lg tk-btn--primary"
+                  data-settle-go=""
+                  aria-disabled={busy || (ready !== 'ok' && ready !== 'extra') || cash === null}
+                  onClick={() => (ready === 'extra' ? setSheet({ k: 'extra' }) : void send(phase.k === 'approved' ? phase.alert_id : undefined))}
+                >
+                  {onlyMarks ? (
+                    laters.length === 0 ? fill(t('ds.save_backs'), { n: String(backs.length) }) : backs.length === 0 ? fill(t('ds.save_later'), { n: String(laters.length) }) : t('ds.save_marks')
+                  ) : ready === 'doors' && firstDoor !== null ? (
+                    fill(t('ds.first_check'), { d: carriedTag(firstDoor.token_label) })
+                  ) : ready === 'extra' ? (
+                    t('ds.ex.ask')
+                  ) : phase.k === 'count' && verdict.kind === 'short' ? (
+                    t('ds.ask')
+                  ) : plainFinal(finals) ? (
+                    // ⚠️ 05 FB-8 (owner D-12 2026-12-21; QA R3-16): no adapter → Final bill, the count small; ⚠️ 12 v1.6 (owner
+                    // minor R3-25): action first, "Settle · Final bill"
+                    <FinalBillLabel main={t('ds.settle_final')} sub={fill(t(here.length === 1 ? 'ds.orders_one' : 'ds.orders_n'), { n: String(here.length) })} />
+                  ) : (
+                    fill(t('ds.settle_n'), { n: String(here.length) })
+                  )}
+                </button>
+              </>
+            )}
+          </div>
         </div>
       </div>
     </Dialog>
