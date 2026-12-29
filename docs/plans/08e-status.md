@@ -26,11 +26,15 @@ Method: `docs/plans/08e-loop.md`. Lane `lane-05/inventory-08e`. The lead writes 
 | 1 | Spec READY, pictures approved | done 2026-12-28 | `docs/specs/15_*` O-1 to O-17, Foundation v1.24 (stream type `purchase`); `docs/design/08e/phase-8/` 48 to 55 |
 | 2 | Built with TDD | done | domain, events, hub, cloud and client tests of `purchase`; browser `15-purchase-orders` |
 | 3 | Local checks (no CI on a lane push) | done 2026-12-29 | with 8B on top, up to 7B's D-11: typecheck; hub 1,127; domain and events 1,613; client 2,693; cloud 1,281; browser 08, 14 and 15 52; golden day 51. With all of S-8: typecheck; owner app, words and app 984 |
-| 4 | Chrome QA clean | waits for the kit | |
-| 5 | Lead review | after QA | |
+| 4 | Chrome QA clean | done 2026-12-30 | tested commit `c8fb3c5a6`; P8A-01 to P8A-34 below; D-12 answered and built |
+| 5 | Lead review | done 2026-12-30 | below |
 | 6 | Merged to `main` | after QA | |
 
 New migrations: hub `0054_purchase_orders`, cloud `0041_ordering`. The cloud goes out before the hubs. Not checked before QA: a real hub and cloud together; the order on a real 58 mm printer.
+
+**Lead's review, 2026-12-30, `9b1bd7d19..c8fb3c5a6`:** all 19 fix commits read. No new migration, event, command, right or error code. The hub changes in two places only: `order-needs` says `need_about` for what a dish with an incomplete recipe uses (O-6), and the printed order names the day of the version it replaces (O-17). Neither moves stock, cost or money. No test skipped, no assertion loosened: the emptied box of plates now follows O-4 and has its own test, a yesterday's draft keeps only the order without an answer (P8A-32), and the receive-only person's test follows O-36. Merged into 8B, 8C and 9; there the purchase tests pass. **Not checked:** the order on a real 58 mm printer, and nothing on the restaurant's hardware.
+
+**Decided by the lead (the question under "Later"):** units are Urdu on every page a branch works on, as in picture 54: one word for one thing. It touches no figure; it goes with the common round of 8C and 9.
 
 ## Phase 8A: the kit and the bugs (written by the fixer)
 
