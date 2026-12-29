@@ -69,6 +69,8 @@ The prompts of the fixer and of QA for Phase 3 stand on this branch and begin to
 | 16. Table cards, button for a new code | done: hub admin → Table cards (shown where `guest` is in the hub's config); printed to PDF and looked at, not yet on paper |
 | 23. Journey e2e | done: `02q-journey.spec.ts`: two phones (one in Urdu), tablet, kitchen screens, bill, Paid; the Wi-Fi cut during Send. In the lane's CI set (`tools/ci/e2e-shard.mjs`) |
 
+Both prompts for Phase 5 stand on this branch; they begin to count when the lead merges it into `qr/02q-table-ordering`, after Phase 4 is DONE. Not yet seen: the cards on paper, real phones, real photos.
+
 ## The first floor trial (D-48)
 
 ⚠️ **Changed by the owner, 29 Dec 2026: "Nahi sary phases puray karky phr trial hoga".** The trial comes after all eight phases, not after Phase 5. What this section left for after the trial (15, 17a and template C, item time, `order` shortcuts, notes as a picture, slice B) is built before it. T-20a (load) and T-21 (isolation) still come before any guest scans; T-20a may run as soon as the pilot PC is free for an hour.
