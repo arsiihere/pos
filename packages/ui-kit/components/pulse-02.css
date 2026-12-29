@@ -190,6 +190,8 @@
 .mt.party small { color: var(--c-ink); font-weight: 700; font-family: var(--font); }
 .grp__h { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 750; color: var(--muted); letter-spacing: 0.03em; text-transform: uppercase; padding: 0 2px; }
 .sumline { display: flex; align-items: center; gap: 12px; padding: 14px 16px; border-radius: var(--r-md); background: var(--surface-2); font-size: 16px; font-weight: 650; }
+/* ⚠️ 02a v1.1.39 DN-109: its place before the first tick, so nothing moves under the finger */
+.sumline--wait { visibility: hidden; }
 .sumline .ico { width: 22px; height: 22px; color: var(--accent-text); }
 .ckr { display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; gap: 14px; align-items: center; min-height: 64px; padding: 6px 16px; border-radius: var(--r-md); background: var(--surface-2); text-align: start; }
 .ckr b { font-size: 16px; font-weight: 750; }

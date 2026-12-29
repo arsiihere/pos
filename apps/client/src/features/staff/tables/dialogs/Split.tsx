@@ -6,6 +6,7 @@ import { timeText } from '../../../alerts/labels';
 import { Ico } from '../../../alerts/ui';
 import type { SeatingOrder } from '../../orders/contracts';
 import { money } from '../../orders/money';
+import { sheetRounds } from '../../orders/table-view/current-bill';
 import { useShell } from '../../shell/hooks';
 import type { MapTile, SeatingRef, TableMapBody } from '../contracts';
 import { MiniTile, freeTilesByFloor, partyFloorId } from './MovePick';
@@ -35,7 +36,7 @@ const itemCount = (o: SeatingOrder) => o.lines.filter((l) => l.parent_order_item
 export function Split({ code, seating, body, onClose, onSplit, onFailed }: SplitProps) {
   const { tables, orders, me, clock } = useShell();
   const [to, setTo] = useState<MapTile | null>(null);
-  const [live, setLive] = useState<SeatingOrder[] | null>(null);
+  const [live, setLive] = useState<Array<{ o: SeatingOrder; n: number }> | null>(null);
   const [splitOff, setSplitOff] = useState<Array<{ seating_id: string; table_id: string }>>([]);
   const [ticked, setTicked] = useState<ReadonlySet<string>>(new Set());
   const [justFree, setJustFree] = useState(false);
@@ -60,7 +61,8 @@ export function Split({ code, seating, body, onClose, onSplit, onFailed }: Split
     void orders.seatingOrders(seating.seating_id).then((answer) => {
       if (!alive) return;
       if (answer.ok) {
-        setLive(answer.data.orders.filter((o) => !o.cancelled).sort((a, b) => a.placed_at - b.placed_at));
+        // ⚠️ 02a v1.1.39 DN-109: only the rounds still to be paid, with the numbers of the table's sheet
+        setLive(sheetRounds(answer.data.orders).map((o, i) => ({ o, n: i + 1 })).filter(({ o }) => !o.cancelled && !o.billed));
         setSplitOff(answer.data.split_off ?? []);
       } else failedRef.current(answer.error);
     });
@@ -94,7 +96,7 @@ export function Split({ code, seating, body, onClose, onSplit, onFailed }: Split
     if (!canSplit || to === null || inflight.current) return;
     inflight.current = true;
     setBusy(true);
-    const order_ids = justFree ? [] : (live ?? []).filter((o) => ticked.has(o.order_id)).map((o) => o.order_id);
+    const order_ids = justFree ? [] : (live ?? []).filter(({ o }) => ticked.has(o.order_id)).map(({ o }) => o.order_id);
     const answer = await tables.splitSeating({ from_table_id: seating.table_id, seating_id: seating.seating_id, to_table_id: to.table_id, order_ids });
     inflight.current = false;
     setBusy(false);
@@ -152,13 +154,13 @@ export function Split({ code, seating, body, onClose, onSplit, onFailed }: Split
             <p className="dlg__line">{t('common.loading')}</p>
           ) : (
             <div className="pick">
-              {live.map((o, i) => (
+              {live.map(({ o, n }) => (
                 <button key={o.order_id} type="button" className="ckr" role="checkbox" aria-checked={ticked.has(o.order_id)} onClick={() => toggle(o.order_id)}>
                   <span className="chk">
                     <Ico name="check" />
                   </span>
                   <span>
-                    <b>{fill(t('split.round'), { n: String(i + 1) })}</b>
+                    <b>{fill(t('split.round'), { n: String(n) })}</b>
                     <small>
                       <span className="num">{timeText(o.placed_at, clock.utcOffsetMs)}</span> · {o.placed_by.name ?? ''} · {fill(t('split.items'), { n: String(itemCount(o)) })}
                     </small>
@@ -190,9 +192,10 @@ export function Split({ code, seating, body, onClose, onSplit, onFailed }: Split
               <span />
             </button>
           )}
-          {ticked.size > 0 && (
-            <div className="sumline">{fill(t('split.summary'), { n: String(ticked.size), to: to.name, m: String(count - ticked.size), from: primary?.name ?? code })}</div>
-          )}
+          {/* DN-109: its place is kept from the start, so the first tick moves nothing under the finger */}
+          <div className={ticked.size > 0 ? 'sumline' : 'sumline sumline--wait'}>
+            {fill(t('split.summary'), { n: String(ticked.size), to: to.name, m: String(count - ticked.size), from: primary?.name ?? code })}
+          </div>
           <div className="acts">
             <button type="button" className="btn" onClick={back}>
               {t('tables.back')}
