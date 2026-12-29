@@ -37,7 +37,9 @@ Method: `docs/plans/02q-loop.md` §2, "Two lines". Line A's state is in `02q-sta
 - **In Google Chrome, on the phone page:** the video of the dish of the day (H.264) moves by itself, without sound; "Raita with it?" with + 120 after a Karahi, counted once.
 - **Memory:** both lines at rest 11.6 GB free of 16 (`free -m`: used 4,378 MB, available 11,609). During one `pos-heavy pnpm -w typecheck`, with both kits up: 6.1 GB free at the lowest; my kit was building its restaurant and a Chromium was open in the same minute, so the typecheck alone needs less. `/srv/pos-heavy/lowest`: 6260 MB free, 2026-12-30 02:41:10 (its own reading, every 20 seconds). Disk: 22 GB free.
 
-**Kit's state, 30 Dec 2026, 04:32** (QA has tested up to `5e7f2cb26c7b`; the kit now stands at `cb97e9131700`): 12 bugs, all class A: 7 closed, 3 repaired, 2 for the lead. 0 decisions. QA went through 7.1 to 7.18 and 16 scenarios of its own: all OK but 7.10 (P7-11), 7.11 (P7-8, P7-10) and 7.7 (partly).
+**Kit's state, 30 Dec 2026, 04:49** (QA has tested up to `cb97e9131700`, where the kit stands): 12 bugs, all class A: 10 closed, 2 for the lead. 0 decisions. QA went through 7.1 to 7.18 and 16 scenarios of its own.
+
+**FOR THE LEAD, Phase 7 waits only for this:** P7-8 (major) and P7-12 (minor), both of earlier phases, both under "For line A" with cause and wish. Either bring line A's repair in, or say that line B may repair them here (small: `GuestApp.tsx` the tabs, `guest.css` one line). And may QA begin Phase 8 meanwhile, with these two open?
 
 | Bug | Severity | State |
 |---|---|---|
@@ -49,9 +51,9 @@ Method: `docs/plans/02q-loop.md` §2, "Two lines". Line A's state is in `02q-sta
 | P7-6 After Paid the red button still says "See the bill, or ask for it" | minor | closed |
 | P7-7 Design C, Urdu: the mark is tiny and in other letters | minor | closed |
 | P7-8 "Our table" opens where the menu was scrolled to | major | **FOR THE LEAD**, see "For line A" |
-| P7-9 "Who added what" after two tables were joined: one name twice | minor | repaired with this push |
-| P7-10 "Something more?": the rows slide under the finger, a second tap adds another dish | major | repaired with this push |
-| P7-11 The day is closed: yesterday's dish still says "Most ordered today" | minor | repaired with this push |
+| P7-9 "Who added what" after two tables were joined: one name twice | minor | closed |
+| P7-10 "Something more?": the rows slide under the finger, a second tap adds another dish | major | closed |
+| P7-11 The day is closed: yesterday's dish still says "Most ordered today" | minor | closed |
 | P7-12 Design A, menu scrolled: "Order received" lies under the dish's name and picture | minor | **FOR THE LEAD**, see "For line A" |
 
 P7-5: the mark lies over the photo; without a photo in the card's upper edge (6 px more there in design A, on every card, so that nothing moves). Measured in Chromium with and without the mark: designs A and C, English and Urdu, 390 and 320 wide, all cards the same height.
