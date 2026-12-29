@@ -74,12 +74,31 @@ describe('[05a §6.3] form defaults by hint', () => {
     expect(screensChecked()).toEqual(['Dine in', 'Manager tools']);
   });
 
+  it('[14 P-43] Suppliers is offered only for a device with its own people, and its tick goes with them', async () => {
+    const { api } = setup();
+    m.render(<ApproveForm api={api} people={STAFF} request={req('tablet')} onDone={() => {}} onCancel={() => {}} />);
+    await flush();
+    const box = () => [...m.container.querySelectorAll<HTMLLabelElement>('[data-field="screens"] label')].find((l) => l.textContent === 'Suppliers');
+    const access = async (at: number) => {
+      m.container.querySelectorAll<HTMLInputElement>('[name="dv-access"]')[at]!.click();
+      await flush();
+    };
+    expect(box()).toBeUndefined();
+    await access(1);
+    box()!.click();
+    await flush();
+    expect(screensChecked()).toContain('Suppliers');
+    await access(0);
+    await access(1);
+    expect(screensChecked()).not.toContain('Suppliers');
+  });
+
   it('[05a §3.6] a phone is not offered Cashier; a kiosk is', async () => {
     const { api } = setup();
     m.render(<ApproveForm api={api} people={STAFF} request={req('phone')} onDone={() => {}} onCancel={() => {}} />);
     await flush();
     const offered = [...m.container.querySelectorAll('[data-field="screens"] label')].map((l) => l.textContent);
-    expect(offered).toEqual(screensOffered('phone').map((s) => ({ dine_in: 'Dine in', takeaway: 'Takeaway', parking: 'Parking', cashier: 'Cash desk', pass: 'Pass', manager: 'Manager tools', inventory: 'Inventory', delivery: 'Delivery' })[s])); // 12 S-1: delivery is never offered on a phone
+    expect(offered).toEqual(screensOffered('phone').map((s) => ({ dine_in: 'Dine in', takeaway: 'Takeaway', parking: 'Parking', cashier: 'Cash desk', pass: 'Pass', manager: 'Manager tools', inventory: 'Inventory', delivery: 'Delivery', suppliers: 'Suppliers' })[s])); // 12 S-1: delivery is never offered on a phone
     expect(offered).not.toContain('Cash desk');
     m.render(<ApproveForm key="k" api={api} people={STAFF} request={req('cashier_kiosk')} onDone={() => {}} onCancel={() => {}} />);
     await flush();

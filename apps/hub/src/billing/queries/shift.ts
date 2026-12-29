@@ -13,6 +13,7 @@
 // and expected cash are columns of the shift statement; expected cash is read for the flag only, never returned.
 // Statements: 5, fixed whatever the number of payments, petty rows or handovers — the shift (1), its takings (1), its
 // petty rows with `bill_texts.paid_to` (1), its handovers (1), ⚠️ 05 v1.0.41 DB-4 / DB-20 its unverified count (1). Names from the directory and the settings (in memory).
+import { undoFor } from '../../suppliers/undo-rules.js';
 import { DomainError, type ShiftRiderMoney } from '@pos/domain';
 import type { BranchConfig } from '@pos/events';
 import type { FastifyInstance } from 'fastify';
@@ -55,6 +56,8 @@ export interface ShiftPetty {
   paid_to: string | null;
   advance_staff_name: string | null;
   settled: boolean;
+  /** ⚠️ 14 v0.3 (row M-1): a supplier's payment ('out') or money back ('in'); `undone`: it was taken back; `can_undo` P-30 */
+  supplier?: { name: string; undone: boolean; undoes_entry_id: string | null; can_undo: boolean };
 }
 
 /** ⚠️ 05 v1.0.41 DB-9: the shift's drops to the safe — their own "Cash to safe" line, never a petty (expense) row. */
@@ -272,12 +275,17 @@ interface PettyRow {
   advance_staff_id: string | null;
   settled_at: number | null;
   paid_to: string | null;
+  /** ⚠️ 14 v0.3 (row M-1): a supplier's payment or money back, and the entry it takes back */
+  supplier_id: string | null;
+  supplier_name: string | null;
+  reverses_entry_id: string | null;
   /** ⚠️ 05 v1.0.52 QA4-21: recorded through a manager request (1) or at once (0) */
   asked: number;
 }
 
 const PETTY = `SELECT p.entry_id, p.kind, p.amount_minor, p.category_id, p.advance_staff_id, p.settled_at, p.bag_no, p.at, bt.text AS paid_to,
-    EXISTS (SELECT 1 FROM alerts a WHERE a.kind = 'petty_cash' AND json_extract(a.values_json, '$.entry_id') = p.entry_id) AS asked
+    EXISTS (SELECT 1 FROM alerts a WHERE a.kind = 'petty_cash' AND json_extract(a.values_json, '$.entry_id') = p.entry_id) AS asked, p.supplier_id, p.reverses_entry_id,
+    (SELECT s.name FROM suppliers_added s WHERE s.supplier_id = p.supplier_id) AS supplier_name
   FROM petty_cash p LEFT JOIN bill_texts bt ON bt.subject_id = p.entry_id AND bt.field = 'paid_to'
   WHERE p.shift_id = ? ORDER BY p.at, p.entry_id`;
 
@@ -368,6 +376,7 @@ export function shiftView(c: ShiftViewCtx, shift_id: string | null): ShiftView {
     cash_to_safe.amount_minor += p.amount_minor;
     cash_to_safe.entries.push({ entry_id: p.entry_id, amount_minor: p.amount_minor, bag_no: p.bag_no, at: p.at });
   }
+  const takenBack = new Set(pettyRows.map((p) => p.reverses_entry_id));
   const petty = pettyRows.flatMap((p): ShiftPetty[] => {
     if (p.kind === 'drop') return [];
     if (p.kind === 'advance' && p.settled_at === null) open_advances_minor += p.amount_minor;
@@ -379,6 +388,19 @@ export function shiftView(c: ShiftViewCtx, shift_id: string | null): ShiftView {
       paid_to: p.paid_to,
       advance_staff_name: nameOf(p.advance_staff_id),
       settled: p.settled_at !== null,
+      ...(p.supplier_id === null
+        ? {}
+        : {
+            supplier: {
+              name: c.config?.suppliers?.find((s) => s.supplier_id === p.supplier_id)?.name ?? p.supplier_name ?? '',
+              undone: takenBack.has(p.entry_id),
+              undoes_entry_id: p.reverses_entry_id,
+              can_undo:
+                p.reverses_entry_id === null &&
+                !takenBack.has(p.entry_id) &&
+                undoFor(directory, staffId, { source: 'counter', approved: p.asked === 1, shift_id: shift.shift_id, shift_state: shift.state, shift_staff_id: shift.staff_id }) === 'drawer',
+            },
+          }),
     }];
   });
 
@@ -388,7 +410,7 @@ export function shiftView(c: ShiftViewCtx, shift_id: string | null): ShiftView {
     petty_cash_limit_minor: settings?.petty_cash_limit_minor ?? 0,
     advance_daily_cap_minor: advanceCapOf(settings, currency_code),
     drawer_drop_limit_minor: drawerDropLimitOf(settings, currency_code),
-    petty_used_minor: pettyRows.filter((p) => (p.kind === 'out' || p.kind === 'advance') && p.asked === 0).reduce((a, p) => a + p.amount_minor, 0),
+    petty_used_minor: pettyRows.filter((p) => (p.kind === 'out' || p.kind === 'advance') && p.asked === 0 && p.supplier_id === null).reduce((a, p) => a + p.amount_minor, 0),
   };
   const drawer_held_by =
     shift.device_drawer_staff_id !== null && shift.device_drawer_staff_id !== staffId ? { staff_name: nameOf(shift.device_drawer_staff_id) } : null;

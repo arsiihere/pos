@@ -11,6 +11,7 @@ One page for the owner. Phases 1 to 3. Nothing is installed until the owner says
 3. **Install, only after the day is closed**, never during service:
    - "Backup done: you may switch off" is on the screen, and admin home shows **Last backup** OK twice: this PC and the USB stick. If not, stop here.
    - The cloud first, if it has a new release; then the hub's installer: `docs/runbooks/RB-5-hub-install.md` §12. A new PC: the whole RB-5.
+   - Suppliers and khata (Phase 7): the cloud must be the new one before the hub: an old cloud takes no "agreed" line and stores no khata day. After the hub's update save any change under People once, so that everybody's rights arrive; only then set "Never allow: Manage suppliers", else it does not hold.
    - "The new version did not start. Go back?" → **Yes**, and call support. "Data written since … will not be in the restored hub. Go back anyway?" → **No**, and call support.
 4. **Check in five minutes:** one test bill opens and prints; the store tablet has the Inventory tab, another tablet does not; an old bill and an old sheet open as before.
 5. Show two people the screen, in Urdu: one who receives, one who counts at night.

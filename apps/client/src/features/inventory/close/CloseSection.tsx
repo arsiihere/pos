@@ -904,7 +904,7 @@ export function CloseSection({
             }} />
           </Field>
           {preview !== null && <p className="inv__recount">{fill(t('inventory.leftover.recount'), { qty: preview })}</p>}
-          <ReasonChips value={leftover.reason} bad={leftoverAt === 'reason'} onPick={(reason) => {
+          <ReasonChips raw={false} value={leftover.reason} bad={leftoverAt === 'reason'} onPick={(reason) => {
               if (leftover.sent !== null) return;
               if (leftoverAt === 'reason' || leftoverAt === 'note') setLeftoverMsg(null);
               setLeftover({ ...leftover, reason });

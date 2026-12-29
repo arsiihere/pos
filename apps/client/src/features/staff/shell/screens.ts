@@ -19,6 +19,7 @@ export const SCREEN_ROUTE: Record<ScreenKey, string> = {
   inventory: '/inventory',
   // ⚠️ 12 v1.4 (05a v1.0.15 row S-1): the Delivery screen's route; ⚠️ 12 §11 task 11: the board (delivery/board)
   delivery: '/delivery',
+  suppliers: '/suppliers', // ⚠️ 14 v0.3 §8
 };
 
 /** §3.6: `manager` needs one of these (after the mask). */
@@ -29,7 +30,7 @@ export const isScreenKey = (s: string): s is ScreenKey => (SCREEN_KEYS as readon
 /** No profile on the hub: today's order by hardware (Pass first where the catch-up says there is a point). */
 export function fallbackScreens(type: DeviceType, hasPoint: boolean): ScreenKey[] {
   // [08d P0.5] 05a v1.0.6 D-1: `inventory` is offered but never given automatically, so the fallback leaves it out
-  const base = screensOffered(type).filter((k) => k !== 'pass' && k !== 'manager' && k !== 'inventory' && k !== 'delivery');
+  const base = screensOffered(type).filter((k) => k !== 'pass' && k !== 'manager' && k !== 'inventory' && k !== 'delivery' && k !== 'suppliers');
   const list: ScreenKey[] = type === 'cashier_kiosk' ? ['takeaway', 'parking', 'dine_in', 'cashier'] : base;
   const out: ScreenKey[] = [...(hasPoint ? (['pass'] as const) : []), ...list.filter((k) => k !== 'pass')];
   if (screensOffered(type).includes('manager')) out.push('manager');
@@ -57,6 +58,9 @@ export function screenHeld(key: ScreenKey, p: Permissions): boolean {
     // `take-order` or `dispatch-delivery` (allowed)
     case 'delivery':
       return p.allowed('take-order') || p.allowed('dispatch-delivery');
+    // ⚠️ 14 v0.3 P-43
+    case 'suppliers':
+      return p.allowed('manage-suppliers');
     default:
       return true;
   }
@@ -106,6 +110,7 @@ export function screenOfPath(path: string, orderType?: string, listType?: string
   if (path === '/bills' || path === '/bill') return 'cashier';
   if (path === '/pass') return 'pass';
   if (path === '/inventory') return 'inventory'; // 08d u1
+  if (path === '/suppliers') return 'suppliers'; // ⚠️ 14 v0.3 §8
   if (path === '/delivery') return 'delivery'; // ⚠️ 12 §11 task 11
   // ⚠️ 05 v1.0.86 QA23-11: every Manager tools page (Money trail, Closed days, To verify too) is the Manager tools tab
   if (['/manager', '/reports', '/day-close', '/days', '/trail', '/to-verify', '/audit', '/test-alert', '/devices'].includes(path) || path.startsWith('/receipts/')) return 'manager';

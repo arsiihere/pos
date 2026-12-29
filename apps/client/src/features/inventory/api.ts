@@ -3,6 +3,10 @@ import {
   ReceiptsResponse,
   type PriceReceiptRequest,
   type PriceReceiptResult,
+  SuppliersResponse,
+  SuppliersToPayResponse,
+  type PaySupplierFromCounterPayload,
+  type SupplierEntryResult,
   type ReceiveGoodsRequest,
   type ReceiveGoodsResult,
   type ReceiveTransferRequest,
@@ -35,6 +39,11 @@ export interface InventoryApi {
   price(p: PriceReceiptRequest, commandId: string): Promise<HubResult<PriceReceiptResult>>;
   /** ⚠️ 08 v1.4.8 E5-10 `GET /queries/receipts` */
   receipts(q: ReceiptsAsk): Promise<HubResult<ReceiptsResponse>>;
+  /** ⚠️ 14 v0.3 P-19: the list of suppliers */
+  suppliers(): Promise<HubResult<SuppliersResponse>>;
+  /** ⚠️ 14 v0.3 P-19, P-22: "Pay from the counter": what is marked, then this bill's payment */
+  toPay(): Promise<HubResult<SuppliersToPayResponse>>;
+  pay(p: PaySupplierFromCounterPayload, commandId: string): Promise<HubResult<SupplierEntryResult>>;
 }
 export type ReceiptsAsk = { show: 'missing' | 'all'; limit?: number; cursor?: string } | { event_id: string };
 export const receiptsPath = (q: ReceiptsAsk): string => `/queries/receipts?${new URLSearchParams(Object.entries(q).map(([k, v]) => [k, String(v)])).toString()}`;
@@ -61,5 +70,8 @@ export function inventoryApi(api: Pick<StaffApi, 'command' | 'query'>): Inventor
     reverse: (p, commandId) => api.command('ReverseInventoryEntry', p, { commandId }),
     price: (p, commandId) => api.command('PriceReceipt', p, { commandId }),
     receipts: (q) => api.query(receiptsPath(q), ReceiptsResponse),
+    suppliers: () => api.query('/queries/suppliers', SuppliersResponse),
+    toPay: () => api.query('/queries/suppliers-to-pay', SuppliersToPayResponse),
+    pay: (p, commandId) => api.command('PaySupplierFromCounter', p, { commandId }),
   };
 }

@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { slipSvg, type Doc } from '@pos/domain';
-import { qrModules, rasterBands, renderPicture } from '../../src/print/picture.js';
+import { measureUrdu, qrModules, rasterBands, renderPicture } from '../../src/print/picture.js';
 
 // ⚠️ 03c v1.0.42 IM-T3: every picture golden renders 576 wide at its own height with the bundled fonts only; an Urdu
 // line draws (the Nastaliq font is loaded); the bands are GS v 0, 72 bytes a row, ≤ 255 rows.
@@ -38,5 +38,19 @@ describe('[03c v1.0.42 IM-T3] picture render', () => {
     expect(svg).toContain('۵۷');
     const p = renderPicture(svg);
     expect(black(p)).toBeGreaterThan(1500);
+  });
+
+  it('[14 P-42] an Urdu line with figures and a Latin name keeps to the paper and goes on below, every part of it drawn', () => {
+    const line = '16 دسمبر مال آیا: Rice، Red chilli powder، Cooking oil، چینی (رقم باقی ہے لکھنی)';
+    const draw = (blocks: Doc['blocks']) => slipSvg({ width_cols: 48, picture: { brand: '', initials: null, latin_digits: true }, blocks }, qrModules, measureUrdu);
+    const { svg, height } = draw([{ text: line }]);
+    expect(height).toBeGreaterThan(draw([{ text: 'مال آیا' }]).height);
+    for (const part of ['>16<', '>دسمبر<', '>Rice<', '>Red chilli', '>چینی<']) expect(svg).toContain(part);
+    const xs = [...svg.matchAll(/<text x="([\d.-]+)"/g)].map((m) => Number(m[1]));
+    expect(Math.min(...xs)).toBeGreaterThanOrEqual(20);
+    expect(Math.max(...xs)).toBeLessThanOrEqual(548);
+    const p = renderPicture(svg);
+    // nothing in the paper's margins
+    for (let y = 0; y < p.height; y += 1) expect([p.bits[y * 72], p.bits[y * 72 + 71]]).toEqual([0, 0]);
   });
 });

@@ -71,9 +71,36 @@ const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replac
 type TextBlock = Extract<DocBlock, { text: string }>;
 const isText = (b: DocBlock): b is TextBlock => 'text' in b;
 
+/** The ink of one Urdu word: where it starts after x, and its width (the hub asks the same engine that draws it). */
+export type MeasureUrdu = (word: string, size: number) => { dx: number; width: number };
+
+interface UrduRun {
+  text: string;
+  /** drawn in Figtree: Nastaliq has no such letters */
+  latin: boolean;
+  /** a Latin word or a figure, not a lone sign */
+  word: boolean;
+  /** no space before it */
+  glued: boolean;
+}
+// Figtree draws a little wider than the table says
+const LATIN_WIDER = 1.06;
+const RUNS = /[A-Za-z0-9+-](?:[!-~]*[A-Za-z0-9%])?|[!-~]|[،۔؟]|[^!-~،۔؟]+/g;
+const MIRROR: Record<string, string> = { '(': ')', ')': '(' };
+
+function urduRuns(text: string, latinDigits: boolean): UrduRun[] {
+  return text.trim().split(/\s+/).flatMap((word) =>
+    (word.match(RUNS) ?? []).map((run, k): UrduRun => {
+      if (/^[0-9]+$/.test(run) && !latinDigits) return { text: urduDigits(run), latin: false, word: false, glued: k > 0 };
+      return { text: MIRROR[run] ?? run, latin: /^[!-~]/.test(run), word: /[A-Za-z0-9]/.test(run), glued: k > 0 };
+    }),
+  );
+}
+
 class Canvas {
   readonly parts: string[] = [];
   y = 30;
+  constructor(private readonly measure?: MeasureUrdu) {}
 
   text(x: number, baseline: number, text: string, font: SlipFontKey, size: number, o: { anchor?: 'start' | 'middle' | 'end'; fill?: string; spacing?: number } = {}): void {
     const f = FONT[font];
@@ -90,7 +117,8 @@ class Canvas {
     this.parts.push(`<text ${attrs.join(' ')}>${esc(text)}</text>`);
   }
 
-  urdu(text: string, size: number, align: 'left' | 'center' | 'right', fill = '#000'): void {
+  urdu(text: string, size: number, align: 'left' | 'center' | 'right', fill = '#000', latinDigits = false): void {
+    if (this.measure !== undefined) return this.urduWords(text, size, align, this.measure, latinDigits);
     const lineH = Math.round(size * 2.1);
     const x = align === 'left' ? RIGHT : align === 'right' ? PAD : SLIP_PICTURE_WIDTH / 2;
     const anchor = align === 'center' ? 'middle' : 'start';
@@ -98,6 +126,47 @@ class Canvas {
       `<text x="${x}" y="${(this.y + lineH * 0.62).toFixed(1)}" font-family="Noto Nastaliq Urdu" font-weight="700" font-size="${size}" direction="rtl" text-anchor="${anchor}" fill="${fill}">${esc(urduDigits(text))}</text>`,
     );
     this.y += lineH;
+  }
+
+  /**
+   * ⚠️ 14 v0.3 P-42 (03c IM-6): word by word from the right, each where the one before it ends. resvg draws a whole
+   * line wrongly: it starts it off the paper, and drops one that mixes Urdu with letters or figures.
+   */
+  private urduWords(text: string, size: number, align: 'left' | 'center' | 'right', measure: MeasureUrdu, latinDigits: boolean): void {
+    const lineH = Math.round(size * 2.1);
+    const latin = Math.round(size * 0.88);
+    const gap = size * 0.28;
+    const runs = urduRuns(text, latinDigits).map((r) => {
+      const ink = r.latin ? { dx: 0, width: measureSlipText(r.text, 'figtree700', latin) * LATIN_WIDER } : measure(r.text, size);
+      return { ...r, ...ink };
+    });
+    type Run = (typeof runs)[number];
+    const widthOf = (line: readonly Run[]): number => line.reduce((sum, r, k) => sum + r.width + (k === 0 ? 0 : r.glued ? 2 : gap), 0);
+    const lines: Run[][] = [];
+    for (const r of runs) {
+      const line = lines.at(-1);
+      if (line === undefined || (!r.glued && widthOf([...line, r]) > INNER)) lines.push([r]);
+      else line.push(r);
+    }
+    for (const line of lines) {
+      const width = widthOf(line);
+      let x = align === 'left' ? RIGHT : align === 'right' ? PAD + width : (SLIP_PICTURE_WIDTH + width) / 2;
+      const y = this.y + lineH * 0.62;
+      const step = (r: Run, k: number): number => (k === 0 ? 0 : r.glued ? 2 : gap);
+      for (let k = 0; k < line.length; ) {
+        // words of a Latin name read from the left among themselves
+        let end = k + 1;
+        while (end < line.length && line[k]!.word && line[end]!.word && !line[end]!.glued) end += 1;
+        const group = line.slice(k, end);
+        x -= step(line[k]!, k);
+        const wide = widthOf(group.map((r, n) => (n === 0 ? { ...r, glued: false } : r)));
+        if (group[0]!.latin) this.text(x, y, group.map((r) => r.text).join(' '), 'figtree700', latin, { anchor: 'end' });
+        else this.parts.push(`<text x="${(x - wide - group[0]!.dx).toFixed(1)}" y="${y.toFixed(1)}" font-family="Noto Nastaliq Urdu" font-weight="700" font-size="${size}">${esc(group[0]!.text)}</text>`);
+        x -= wide;
+        k = end;
+      }
+      this.y += lineH;
+    }
   }
 
   rect(x: number, y: number, w: number, h: number, o: { r?: number; fill?: string; stroke?: number } = {}): void {
@@ -121,10 +190,10 @@ function kvSides(text: string, cols: number): { left: string; right: string } | 
  * bar, an item line (it starts with a count) quantity / name / amount, an indented line the item's option, a big
  * centred line a pickup number, an Arabic-script line Nastaliq.
  */
-export function slipSvg(doc: Doc, qr: QrModules): { svg: string; height: number } {
+export function slipSvg(doc: Doc, qr: QrModules, measureUrdu?: MeasureUrdu): { svg: string; height: number } {
   const cols = doc.width_cols ?? 48;
   const pic = doc.picture ?? { brand: '', initials: null };
-  const c = new Canvas();
+  const c = new Canvas(measureUrdu);
   let brandDone = false;
   const blocks = doc.blocks;
   for (let i = 0; i < blocks.length; i++) {
@@ -187,7 +256,7 @@ export function slipSvg(doc: Doc, qr: QrModules): { svg: string; height: number 
       continue;
     }
     if (isUrduText(raw)) {
-      c.urdu(raw.trim(), h >= 2 ? 34 : 26, b.align ?? 'left');
+      c.urdu(raw.trim(), h >= 2 ? 34 : 26, b.align ?? 'left', '#000', pic.latin_digits === true);
       continue;
     }
     const sides = kvSides(raw, Math.floor(cols / w));

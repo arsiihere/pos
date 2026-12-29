@@ -27,14 +27,6 @@ import {
   ADVANCE_DAILY_CAP_MAJOR,
   DRAWER_DROP_LIMIT_MAJOR,
   draftOf,
-  PettyCashAdvanced,
-  PettyCashAdvancedPayload,
-  PettyCashDropped,
-  PettyCashDroppedPayload,
-  PettyCashIn,
-  PettyCashInPayload,
-  PettyCashOut,
-  PettyCashOutPayload,
   PettyCashSettled,
   PettyCashSettledPayload,
   type AlertDetails,
@@ -53,6 +45,8 @@ import { hubBilling } from '../defaults.js';
 import { MONEY_SHIFT_COLUMNS, moneyShiftOf, type MoneyShiftColumns } from './money-shift.js';
 import { registerBillKindApply } from '../kinds/seam.js';
 import { CASH_DROP_LOCK } from '../kinds/index.js';
+import { applySupplierCash } from '../../suppliers/approve.js';
+import { pettyDraft, sentTo, type PettyEntry } from './petty-draft.js';
 import type { BillRequestDetails, PettyCashDetails, PettyCashValues, PettySettleValues } from '../kinds/values.js';
 
 // ------------------------------------------------------------------------------------------------ payloads
@@ -156,6 +150,7 @@ function capError(cap_minor: number, used_minor: number): DomainError {
  */
 const SHIFT_OUT_UNAPPROVED = `(SELECT COALESCE(SUM(pc.amount_minor), 0) FROM petty_cash pc
     WHERE pc.shift_id = (SELECT shift_id FROM shifts WHERE staff_id = @staff_id AND state = 'open') AND pc.kind IN ('out', 'advance')
+      AND pc.supplier_id IS NULL -- ⚠️ 14 v0.3 P-23: suppliers have a sum of their own
       AND NOT EXISTS (SELECT 1 FROM alerts a WHERE a.kind = 'petty_cash' AND json_extract(a.values_json, '$.entry_id') = pc.entry_id))`;
 
 const MONEY_SHIFT = `
@@ -224,80 +219,6 @@ function writeTexts(
       `INSERT INTO bill_texts (subject_id, field, text) VALUES ${rows.map(() => '(?, ?, ?)').join(', ')}`,
     )
     .run(...rows.flatMap(([field, text]) => [entry_id, field, text]));
-}
-
-interface PettyEntry {
-  entry_id: string;
-  kind: (typeof PETTY_KINDS)[number];
-  shift_id: string;
-  amount_minor: number;
-  /** null on a drop (DB-9) */
-  category_id: string | null;
-  has_paid_to: boolean;
-  advance_staff_id: string | null;
-  has_note: boolean;
-  /** DB-9: a drop's bag number or null; absent on every other kind */
-  bag_no?: string | null | undefined;
-}
-
-/** The petty-cash event of `kind` on the shift's stream. */
-function pettyDraft(
-  ctx: CommandCtx,
-  e: PettyEntry,
-  who: { requester: string; approver: string | null; alert_id: string | null },
-): EventDraft {
-  const payload = {
-    entry_id: e.entry_id,
-    shift_id: e.shift_id,
-    amount_minor: e.amount_minor,
-    category_id: e.category_id,
-    has_paid_to: e.has_paid_to,
-    advance_staff_id: e.advance_staff_id,
-    has_note: e.has_note,
-    requester_staff_id: who.requester,
-    approver_staff_id: who.approver,
-    alert_id: who.alert_id,
-  };
-  const envelope = {
-    stream_type: 'shift' as const,
-    stream_id: e.shift_id,
-    occurred_at: ctx.clock.branchNow(),
-    actor_id: ctx.actor.staffId,
-    device_id: ctx.actor.deviceId,
-  };
-  if (e.kind === 'drop') {
-    // ⚠️ 05 v1.0.41 DB-9
-    return draftOf(PettyCashDropped, {
-      ...envelope,
-      payload: PettyCashDroppedPayload.parse({
-        entry_id: e.entry_id,
-        shift_id: e.shift_id,
-        amount_minor: e.amount_minor,
-        bag_no: e.bag_no ?? null,
-        has_note: e.has_note,
-        requester_staff_id: who.requester,
-        approver_staff_id: who.approver,
-        alert_id: who.alert_id,
-      }),
-    });
-  }
-  switch (e.kind) {
-    case 'advance':
-      return draftOf(PettyCashAdvanced, {
-        ...envelope,
-        payload: PettyCashAdvancedPayload.parse(payload),
-      });
-    case 'out':
-      return draftOf(PettyCashOut, {
-        ...envelope,
-        payload: PettyCashOutPayload.parse(payload),
-      });
-    case 'in':
-      return draftOf(PettyCashIn, {
-        ...envelope,
-        payload: PettyCashInPayload.parse(payload),
-      });
-  }
 }
 
 // ------------------------------------------------------------------------------------------------ RecordPettyCash
@@ -487,20 +408,6 @@ function dropOver(): DomainError {
   return new DomainError('DROP_OVER_DRAWER', {});
 }
 
-/** ⚠️ 05 v1.0.48 QB-7: the display names of a raise's step-0 answerer rows (its AttemptSent), in recipient order. */
-function sentTo(ctx: CommandCtx, events: readonly EventDraft[]): string[] {
-  const names: string[] = [];
-  for (const e of events) {
-    if (e.event_type !== 'AttemptSent') continue;
-    for (const r of (e.payload as { recipients: Array<{ staff_id: string | null; set: string }> }).recipients) {
-      if (r.set !== 'answerer' || r.staff_id === null) continue;
-      const name = ctx.directory.get(r.staff_id)?.display_name;
-      if (name !== undefined && !names.includes(name)) names.push(name);
-    }
-  }
-  return names;
-}
-
 /**
  * §3.14 `apply` (approve only, H6-2 / H7-5): re-checks, read-only, that the entry's shift is still `open` (1 statement),
  * else throws `409 SHIFT_NOT_OPEN { reason: 'not_open' }` and the answer is refused; then the petty-cash event from
@@ -546,6 +453,8 @@ export function applyPettyCash(
     if (row.recorded_minor + v.amount_minor > cap)
       throw capError(cap, row.recorded_minor);
   }
+  // ⚠️ 14 v0.3 P-24: a supplier's payment or money back writes its supplier line with it
+  if (v.supplier_id !== undefined) return applySupplierCash(ctx, v, { requester, approver: answer.answerer_staff_id, alert_id: ctx.alert.alert_id });
   return [
     pettyDraft(ctx, v, {
       requester,

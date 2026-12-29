@@ -1,11 +1,14 @@
 // 08 v1.4.8 Part D §3.6 `GET /queries/receipts` (any S15 permission), E5-10: the deliveries that miss an amount, oldest
-// first; every delivery, newest first; or one by its id. Reversed ones are never listed. 3 statements: the page with the
+// first; every delivery, newest first; or one by its id. Reversed ones are never listed. 6 statements (⚠️ 14 v0.3 I-2:
+// + the bills, their suppliers' lines and the names): the page with the
 // total, its lines (the entered quantity from the event, the amount as it stands now), the last deliveries (E5-11).
 import { DomainError, type Unit } from '@pos/domain';
 import { ReceiptsQuery, type ReceiptsResponse, type ReceiptWire } from '@pos/events';
 import type { FastifyInstance } from 'fastify';
 import { defineQuery, queryRegistry, type QueryCtx } from '../../queries/registry.js';
 import { lastDeliveries, lastDeliveryWire } from '../bills.js';
+import { deliveryBills } from '../../suppliers/reads.js';
+import { supplierList } from '../../suppliers/list.js';
 import { requireInventory } from '../items.js';
 import { requireAnyInventoryPermission } from './inventory-day.js';
 
@@ -93,6 +96,9 @@ export function receipts(ctx: QueryCtx, q: ReceiptsQuery): ReceiptsResponse {
   const lines = db.prepare(LINES).all({ ids: JSON.stringify(shown.map((r) => r.event_id)) }) as LineRow[]; // 2
   const last = lastDeliveries(db, [...new Set(lines.map((l) => l.stock_item_id))]); // 3
 
+  const bills = deliveryBills(db, shown.map((r) => r.event_id)); // 4, 5
+  const names = new Map(supplierList(db, ctx.branchConfig).map((s) => [s.supplier_id, s.name])); // 6
+
   const nameOf = (id: string | null): string | null => (id === null ? null : (ctx.directory.get(id)?.display_name ?? null));
   const allowed = (p: 'reverse-inventory-entry' | 'close-daily-sheet'): boolean => ctx.directory.resolve(me, p).grant === 'allowed';
   const mayReverse = allowed('reverse-inventory-entry');
@@ -101,12 +107,14 @@ export function receipts(ctx: QueryCtx, q: ReceiptsQuery): ReceiptsResponse {
   const wire = (r: ReceiptRow): ReceiptWire => {
     const own = lines.filter((l) => l.event_id === r.event_id);
     const sum = own.some((l) => l.price_total_minor === null) ? null : own.reduce((n, l) => n + BigInt(l.price_total_minor!), 0n).toString();
+    const bill = bills.get(r.event_id) ?? null;
     const bill_total_minor = r.bill_total_minor === null ? null : String(r.bill_total_minor);
     return {
       event_id: r.event_id,
       business_day_id: r.business_day_id,
       business_date: r.business_date,
-      supplier: r.supplier,
+      supplier: (bill?.supplier_id == null ? undefined : names.get(bill.supplier_id)) ?? r.supplier,
+      bill,
       received_by_name: nameOf(r.actor_id),
       received_at: r.recorded_at,
       already_counted: r.already_counted === 1,

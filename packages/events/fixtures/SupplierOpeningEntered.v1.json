@@ -1,0 +1,27 @@
+{
+  "event_id": "01J00000000000000000000009",
+  "tenant_id": "01J00000000000000000000002",
+  "branch_id": "01J00000000000000000000003",
+  "schema_version": 1,
+  "occurred_at": 1761000000000,
+  "recorded_at": 1761000000000,
+  "actor_id": "01J00000000000000000000040",
+  "device_id": "01J00000000000000000000050",
+  "seq": 2,
+  "stream_type": "supplier",
+  "stream_id": "SUP_A",
+  "event_type": "SupplierOpeningEntered",
+  "payload": {
+    "entry_id": "E1",
+    "supplier_id": "SUP_A",
+    "date": "2025-10-20",
+    "bills": [
+      {
+        "bill_id": "B1",
+        "date": "2025-10-01",
+        "amount_minor": 2000000
+      }
+    ],
+    "advance_minor": null
+  }
+}

@@ -1,4 +1,4 @@
-import type { BranchConfig, CloseDailySheetPayload, CloseDailySheetResult, InventoryDayResponse, InventoryReplacement, PriceReceiptPayload, PriceReceiptRequest, PriceReceiptResult, ReceiptWire, ReceiveGoodsRequest, ReceiveTransferRequest, RecordCountRequest, RecordWasteRequest, ReverseInventoryEntryRequest, TodaysCostWire } from '@pos/events';
+import type { BranchConfig, CloseDailySheetPayload, CloseDailySheetResult, InventoryDayResponse, InventoryReplacement, PriceReceiptPayload, PriceReceiptRequest, PriceReceiptResult, ReceiptWire, ReceiveGoodsRequest, ReceiveGoodsResult, ReceiveTransferRequest, RecordCountRequest, RecordWasteRequest, ReverseInventoryEntryRequest, TodaysCostWire } from '@pos/events';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { HubError, HubResult } from '../../api/hub-admin';
 import { t } from '../../i18n';
@@ -17,8 +17,11 @@ import { bare, billsKey, draftKey, EMPTY_BILLS, EMPTY_DRAFT, isApart, keptKey, l
 import { DeliveriesPage, DeliveriesRow, DL_START, type DlPlace } from './Deliveries';
 import { adviceFor, countsNotSaved, endEntry, entryDay, ENTRY_CHANGED, ENTRY_SAVED, isLastNight, isMove, isStuck, loadEntry, loadRefused, OLD_MS, outcomeOf, saveEntry, saveRefused, type Entry, type Outcome, type Refused } from './entry';
 import { adviceText, Bold, ENTRY_LABEL, lineText, NewDayLine, RefusedCard, WaitingCard } from './EntryCard';
-import { buildGoods, buildLines, buildPrice, buildReplacement, buildWaste, CHUNK, cookedItems, EMPTY_LINE, isEmptyMove, newMove, priceNeedsNote, rawItems, receiptText, unpricedNames, valueAt, withReceipt, type FormItem } from './forms';
+import { buildLines, buildPrice, buildReceive, buildReplacement, buildWaste, CHUNK, cookedItems, EMPTY_LINE, isEmptyMove, newMove, priceNeedsNote, rawItems, receiptText, unpricedNames, valueAt, withReceipt, type FormItem } from './forms';
 import { AddItem, BillLine, GoodsFields, MoveFields } from './MoveFields';
+import { PaidSoFar, SettleField, SupplierField } from './SupplierFields';
+import { day as billDay, named, rs } from '../suppliers/format';
+import { NewSupplier } from '../suppliers/SuppliersScreen';
 import { AskDialog, EntryFirst, EntrySlot, Field, Fields, FormDialog, HubAway, Info, LargeDialog, Page, SendButton, StateLine, Summary, Toggle, keepFocus, useCanSend, useClearOfBar } from './parts';
 import { costLabel, costValue, entryParts, errorText, fillLine, firstUnit, isolated, itemText, perWords, qtyText, readQty, unitLabel } from './qty';
 import { closeApi } from './close/api';
@@ -52,6 +55,9 @@ type Ask = { yes: () => void } & (
   | { k: 'price'; stock_item_id: string; per: TodaysCostWire['display_per']; ref: { kind: string; display_per: TodaysCostWire['display_per']; business_date?: string } }
   | { k: 'bill'; items: string; bill: string }
   | { k: 'gone'; what: string[] }
+  /** ⚠️ 14 v0.3 P-15, P-16 */
+  | { k: 'same'; date: string; amount_minor: number }
+  | { k: 'sent_back'; amount_minor: number }
 );
 
 /**
@@ -105,7 +111,7 @@ type OpenDay = { k: 'unread' | 'lost' } | { k: 'none'; closable: string | null; 
 /** what a payload confirms, in the words of ./forms.ts */
 function confirmedIn(payload: unknown, receipt?: ReceiptWire): Set<string> {
   type L = { stock_item_id?: string; line_no?: number; confirm_large?: true; confirm_large_price?: true; price_total_minor?: string | null };
-  const p = payload as L & { lines?: L[]; replacement?: unknown; confirm_bill_difference?: true; confirm_price_removed?: true; bill_total_minor?: string | null };
+  const p = payload as L & { lines?: L[]; replacement?: unknown; confirm_bill_difference?: true; confirm_price_removed?: true; confirm_same?: true; bill_total_minor?: string | null };
   if (p.replacement !== undefined) return confirmedIn(p.replacement);
   const out = new Set<string>();
   for (const l of [...(p.lines ?? []), p]) {
@@ -115,6 +121,7 @@ function confirmedIn(payload: unknown, receipt?: ReceiptWire): Set<string> {
     if (l.price_total_minor === null) out.add('removed');
   }
   if (p.confirm_bill_difference === true) out.add('bill');
+  if (p.confirm_same === true) out.add('same');
   if (p.confirm_price_removed === true || p.bill_total_minor === null) out.add('removed');
   return out;
 }
@@ -124,13 +131,20 @@ const keepBill = (d: BillsDraft, f: ApartForm): BillsDraft['kept'] => ({ ...d.ke
 const freshPrice = (r: ReceiptWire): PriceForm => ({ kind: 'price', receipt: r, goods: { kind: 'receive', ...goodsOfReceipt(r) }, note: '' });
 const omit = <T,>(kept: Record<string, T>, k: string): Record<string, T> => Object.fromEntries(Object.entries(kept).filter(([x]) => x !== k));
 
-type Asked = { id: string | null; page: 'count' | 'close' };
-/** `#/inventory?day=…&page=count|close` */
+type Asked = { id: string | null; page: 'count' | 'close' } | { id: null; page: 'waste' | 'deliveries'; /** a delivery to open */ receipt: string | null; /** P-41: to look at, no form */ look: boolean };
+/** `#/inventory?day=…&page=count|close`; ⚠️ 14 v0.3 P-9, P-16: `page=waste&reason=sent_back`, `page=deliveries&receipt=…[&look=1]` */
 function askedOf(route: string): Asked | null {
   const q = new URLSearchParams(route.split('?')[1] ?? '');
   const page = q.get('page');
+  if (page === 'waste' || page === 'deliveries') return { id: null, page, receipt: q.get('receipt'), look: q.get('look') === '1' };
   return page === 'count' || page === 'close' ? { id: q.get('day'), page } : null;
 }
+
+/** 14 P-16 "Take the goods out of the stock": the Waste form with its reason */
+const sentBack = (d: Draft): Draft => {
+  if (d.form?.kind !== 'waste') return d;
+  return { ...d, form: { ...d.form, stage: 'raw', line: d.form.stage === 'raw' ? d.form.line : EMPTY_LINE, reason: 'sent_back' } };
+};
 
 type Load = { status: 'loading' } | { status: 'error'; error: HubError } | { status: 'ready'; view: InventoryDayResponse };
 
@@ -236,6 +250,8 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
   const [msg, setMsg] = useState<{ text: string; error: boolean; at: 'top' | 'count' } | null>(null);
   const [formMsgNow, setFormMsg] = useState<FormMsg | null>(null);
   const [ask, setAsk] = useState<Ask | null>(null);
+  /** ⚠️ 14 v0.3 P-19 "New supplier: Ali" */
+  const [newSupplier, setNewSupplier] = useState<{ name: string; done: (s: { supplier_id: string; name: string }) => void } | null>(null);
   const [bills, setBills] = useStoredDraft<BillsDraft>(billsKey(shell.meta.branchId, staffId), EMPTY_BILLS, loadBills, saveBills);
   // ⚠️ 08 v1.4.8 E5-16: the page of the deliveries; `dlTick`: one was saved, priced or undone here
   const [dlOpen, setDlOpen] = useState(false);
@@ -452,7 +468,7 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
   // E4-8a: a button tapped while this screen is open
   useEffect(() => {
     const a = askedOf(route);
-    if (a === null || a === askedNow.current || (a.id === askedNow.current?.id && a.page === askedNow.current?.page)) return;
+    if (a === null || a === askedNow.current || JSON.stringify(a) === JSON.stringify(askedNow.current)) return;
     setAsked(a);
     dayId.current = a.id;
     setLoad({ status: 'loading' });
@@ -465,6 +481,13 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
     if (load.status === 'error' && !refused) return;
     setAsked(null);
     window.history.replaceState(null, '', '#/inventory');
+    if (asked.page === 'deliveries') return void openDeliveries(asked.receipt, asked.look);
+    if (asked.page === 'waste') {
+      setClosePage(null);
+      setDlOpen(false);
+      if (load.status === 'ready' && canWaste) setDraft((d) => sentBack(takeMove(putAway(d), 'waste')));
+      return;
+    }
     if (load.status === 'error' || load.view.sheet !== null) {
       if (asked.id === null) return;
       dayId.current = null; // the default from here on, also when this read is lost
@@ -638,7 +661,8 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
     putBack(f, staffId, keyNow.current ?? '');
     const receipt = f.kind === 'price' || f.kind === 'undo' ? f.receipt : undefined;
     const again = (word: string) => () => {
-      const confirm = new Set([...confirmedIn(e.payload, receipt), word]);
+      // 14 P-16 is asked here, before the first send
+      const confirm = new Set([...confirmedIn(e.payload, receipt), 'sent_back', word]);
       if (f.kind === 'undo') void submit.current.undo(f, confirm);
       else if (f.kind === 'price') void submit.current.price(f, confirm);
       else if (f.kind === 'bill') void submit.current.bill(f, confirm);
@@ -650,6 +674,7 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
     // E5-15, E5-14: the hub's questions about the money
     if (error.code === 'INVENTORY_LARGE_PRICE') return setAsk({ k: 'price', stock_item_id: id, per: d['display_per'] as TodaysCostWire['display_per'], ref: d['reference'] as Extract<Ask, { k: 'price' }>['ref'], yes: again(`price:${id}`) });
     if (error.code === 'INVENTORY_BILL_MISMATCH') return setAsk({ k: 'bill', items: money(Number(d['items_total_minor'])), bill: money(Number(d['bill_total_minor'])), yes: again('bill') });
+    if (error.code === 'SUPPLIER_BILL_SAME') return setAsk({ k: 'same', date: String(d['date']), amount_minor: Number(d['amount_minor']), yes: again('same') });
     const named = f.kind === 'bill' && d['reason'] === 'item_not_counted' && Array.isArray(d['stock_item_ids']) ? `has:${d['stock_item_ids'].join(',')}` : null;
     setFormMsg({ text: refusalText(f, error), at: named, was: named === null ? null : valueAt(f, named) });
     if (error.code === 'INVENTORY_PRICE_CHANGED' && receipt !== undefined) void readAgain(f as PriceForm | UndoForm, receipt);
@@ -715,6 +740,7 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
     setEntryMsg({ text: savedText(e, o.k === 'saved' ? o.data : null), tone: 'ok' });
     setDlTick((x) => x + 1);
     void read();
+    if (e.cmd === 'receive' || e.cmd === 'bill') void payMarked(e.payload as ReceiveGoodsRequest, e.staff_id === staffId ? o.data : null);
   }
   const done = () => {
     sending.current = false;
@@ -864,6 +890,7 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
       const b = buildReplacement(f, c.kind === 'waste' && c.stage === 'cooked' ? cookedItems(view!) : f.receipt !== undefined && c.kind === 'receive' ? withReceipt(raw, f.receipt) : raw, confirm);
       if (!b.ok) return refuse(f, b);
       if (askGone(b.payload.gone, confirm, (x) => void submit.current.undo(f, x))) return;
+      if (b.payload.sent_back > 0 && !confirm.has('sent_back')) return setAsk({ k: 'sent_back', amount_minor: b.payload.sent_back, yes: () => void submit.current.undo(f, new Set([...confirm, 'sent_back'])) });
       replacement = b.payload.replacement;
     }
     const payload: ReverseInventoryEntryRequest = { event_id: f.event_id, note: f.note, ...(replacement !== undefined && { replacement }) };
@@ -881,6 +908,7 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
     const b = buildPrice(f, confirm);
     if (!b.ok) return refuse(f, b);
     if (askGone(b.payload.gone, confirm, (x) => void submit.current.price(f, x))) return;
+    if (b.payload.sent_back > 0 && !confirm.has('sent_back')) return setAsk({ k: 'sent_back', amount_minor: b.payload.sent_back, yes: () => void submit.current.price(f, new Set([...confirm, 'sent_back'])) });
     const payload: PriceReceiptPayload = b.payload.price;
     const r = f.receipt;
     const items = r.lines.map((l) => ({ id: l.stock_item_id, name: l.name, qty: qtyText(l.qty_stock_units, l.stock_unit) }));
@@ -892,7 +920,7 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
   }
   async function submitBill(f: BillForm, confirm: Set<string>): Promise<void> {
     setFormMsg(null);
-    const g = buildGoods(f.goods, f.items, confirm);
+    const g = buildReceive(f.goods, f.items, confirm);
     if (!g.ok) return refuse(f, g);
     const payload: ReceiveGoodsRequest = { ...g.payload, counted_day_id: f.night.id };
     const o = await sendNew({ cmd: 'bill', payload, items: itemsOf(f.goods.lines, f.items), day: f.night, form: f });
@@ -900,8 +928,47 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
     setEntryMsg({ text: savedText({ cmd: 'bill', day: f.night } as Entry, null), tone: 'ok' });
     setDlTick((x) => x + 1);
     void read();
+    void payMarked(payload, o.data);
   }
   submit.current = { ...submit.current, undo: submitUndo, price: submitPrice, bill: submitBill };
+
+  /**
+   * ⚠️ 14 v0.3 P-19 "Pay from the counter": the delivery is saved and its bill marked; with the right for petty cash the
+   * same tap pays what is open of it, from the person's own shift (the hub says when there is none). Whatever does not
+   * come through leaves the mark, and the Cash desk pays.
+   */
+  async function payMarked(p: ReceiveGoodsRequest, data: unknown): Promise<void> {
+    if (p.settle !== 'counter') return;
+    const add = (text: string) => {
+      if (left()) return;
+      const plus = (was: string) => `${was.replace(/[.۔]$/, '')}. ${text}`;
+      setMsg((m) => (m === null || m.error || m.at !== 'top' ? m : { ...m, text: plus(m.text) }));
+      setEntryMsg((m) => (m === null || m.tone !== 'ok' ? m : { ...m, text: plus(m.text) }));
+    };
+    const { bill_id, open_minor } = (data as ReceiveGoodsResult | null) ?? {};
+    if (open_minor === 0) return add(t('kh.recv.advance_pays'));
+    if (bill_id === undefined || !perm.allowed('record-petty-cash')) return add(t('kh.recv.marked'));
+    const list = await api.toPay();
+    const s = list.ok ? list.data.suppliers.find((x) => x.bills.some((b) => b.bill_id === bill_id)) : undefined;
+    const bill = s?.bills.find((b) => b.bill_id === bill_id);
+    if (s === undefined || bill === undefined || bill.open_minor <= 0 || s.waiting !== null || left()) return add(t('kh.recv.marked'));
+    const r = await api.pay({ supplier_id: s.supplier_id, amount_minor: bill.open_minor, bill_ids: [bill_id], seen_seq: s.seen_seq }, newUlid());
+    if (r.ok) return add(fill(t(r.data.pending === undefined ? 'kh.pay.saved' : 'kh.pay.sent'), { amount: rs(bill.open_minor), name: named(s.name) }));
+    add(t(r.error.kind === 'api' ? 'kh.recv.marked' : 'kh.recv.check'));
+  }
+  /** ⚠️ 14 v0.3 P-9, P-16: from a supplier's page: the deliveries, with that one's form when there is something to do */
+  async function openDeliveries(receipt: string | null, look: boolean): Promise<void> {
+    setDraft(putAway);
+    setClosePage(null);
+    dlPlace.current = { show: 'all', rows: 50, at: receipt };
+    setDlOpen(true);
+    if (receipt === null || look) return;
+    const got = await api.receipts({ event_id: receipt });
+    const r = got.ok ? got.data.receipts[0] : undefined;
+    if (r === undefined || left()) return;
+    if (r.amount_minor === null && canReceive) openPrice(r);
+    else if (r.reversible) openReceiptUndo(r);
+  }
 
   const openPrice = (r: ReceiptWire) => {
     if (waiting?.cmd === 'price') return setNudge(true);
@@ -973,13 +1040,28 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
     </div>
   );
   const correcting = undo !== null && undo.correct?.kind === 'receive' ? { u: undo, goods: undo.correct, items: withReceipt(raw, undo.receipt!) } : null;
+  const supplierField = (goods: ReceiveForm, bad: string | null, onChange: (f: ReceiveForm) => void) => <SupplierField api={api} goods={goods} bad={bad} onNew={(name, done) => setNewSupplier({ name, done })} onChange={onChange} />;
+  const setCorrect = (correct: ReceiveForm) => correcting !== null && editUndo(correcting.u, (u) => ({ ...u, correct }));
+  const hadSupplier = correcting?.u.receipt?.bill?.supplier_id ?? null;
   const correctPage = correcting !== null && (
     <Page key="correct" title={t('inventory.undo.correct')} onBack={() => leaveUndo(correcting.u, true)} backLabel={under} busy={busy}>
       <div className="inv-pg inv-pg--one">
         <section className="inv-card inv-form">
           <p className="inv-info inv-form__info">{t('inventory.correct.hint')}</p>
           <Fields busy={busy}>
-            <GoodsFields goods={correcting.goods} items={correcting.items} bad={badBox} defaultUnit={unitFor(correcting.items)} onChange={(correct) => editUndo(correcting.u, (u) => ({ ...u, correct }))} />
+            <GoodsFields
+              goods={correcting.goods}
+              items={correcting.items}
+              bad={badBox}
+              defaultUnit={unitFor(correcting.items)}
+              head={
+                <>
+                  {supplierField(correcting.goods, badBox, setCorrect)}
+                  {hadSupplier !== null && correcting.goods.supplier_id !== undefined && correcting.goods.supplier_id !== hadSupplier && <PaidSoFar api={api} event_id={correcting.u.event_id} receipt={correcting.u.receipt} moved />}
+                </>
+              }
+              settle={hadSupplier === null && <SettleField goods={correcting.goods} items={correcting.items} only={['later', 'petty_cash']} bad={badBox} onChange={setCorrect} />}
+              onChange={(correct) => editUndo(correcting.u, (u) => ({ ...u, correct }))} />
           </Fields>
           {goodsFoot(correcting.u, correcting.goods, correcting.items, true, (correct) => editUndo(correcting.u, (u) => ({ ...u, correct })), () => leaveUndo(correcting.u, false), () => void submitUndo(correcting.u, new Set()))}
         </section>
@@ -1015,7 +1097,10 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
             </>
           )}
           <Fields busy={busy}>
-            <GoodsFields goods={bill.goods} items={billItems} bad={onTop === bill ? badBox : null} fixed={bill.kind === 'price'} defaultUnit={unitFor(billItems)} onChange={setGoods} />
+            <GoodsFields
+              head={bill.kind === 'bill' && supplierField(bill.goods, onTop === bill ? badBox : null, setGoods)}
+              settle={bill.kind === 'bill' && <SettleField goods={bill.goods} items={billItems} bad={onTop === bill ? badBox : null} onChange={setGoods} />}
+              goods={bill.goods} items={billItems} bad={onTop === bill ? badBox : null} fixed={bill.kind === 'price'} defaultUnit={unitFor(billItems)} onChange={setGoods} />
             {bill.kind === 'price' && priceNeedsNote(bill) && (
               <Field label={t('inventory.undo.note')}>
                 <input className="inp" name="price-note" aria-invalid={(onTop === bill && badBox === 'price-note') || undefined} maxLength={200} value={bill.note} onChange={(e) => setBills((d) => (d.form?.kind === 'price' ? { ...d, form: { ...d.form, note: e.target.value } } : d))} />
@@ -1084,6 +1169,7 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
           <Field label={t('inventory.undo.note')}>
             <input className="inp" name="undo-note" aria-invalid={badBox === 'undo-note' || undefined} maxLength={200} value={undo.note} onChange={(e) => editUndo(undo, (u) => ({ ...u, note: e.target.value }))} />
           </Field>
+          {undo.entry_type === 'GoodsReceived' && <PaidSoFar api={api} event_id={undo.event_id} receipt={undo.receipt} />}
           {undo.correct !== null ? (
             <>
               <MoveFields form={undo.correct} bad={badBox} raw={raw} cooked={view === null ? [] : cookedItems(view)} notPacket={notPackets(shell.config.snapshot())} defaultUnit={unitFor(view === null ? raw : [...raw, ...cookedItems(view)])} onChange={(correct) => editUndo(undo, (u) => ({ ...u, correct }))} />
@@ -1116,6 +1202,18 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
         />
       )}
       {ask?.k === 'bill' && <AskDialog title={fill(t('inventory.bill.ask_title'), { items: ask.items, bill: ask.bill })} yes={t('inventory.bill.ask_yes')} back={t('inventory.go_back')} disabled={yesOff} onYes={() => answer(true)} onBack={() => answer(false)} />}
+      {ask?.k === 'same' && <AskDialog title={fill(t('kh.same.there'), { amount: rs(ask.amount_minor), day: billDay(ask.date) })} text={t('kh.same.again')} yes={t('kh.same.yes')} back={t('kh.no')} disabled={yesOff} onYes={() => answer(true)} onBack={() => answer(false)} />}
+      {ask?.k === 'sent_back' && <AskDialog title={fill(t('kh.recv.sent_back'), { amount: rs(ask.amount_minor) })} text={t('kh.recv.sent_back_sure')} yes={t('kh.reduce.yes')} back={t('inventory.go_back')} onYes={() => answer(true)} onBack={() => answer(false)} />}
+      {newSupplier !== null && (
+        <NewSupplier
+          start={newSupplier.name}
+          onClose={() => setNewSupplier(null)}
+          onDone={(s) => {
+            setNewSupplier(null);
+            newSupplier.done(s);
+          }}
+        />
+      )}
       {ask?.k === 'gone' && <AskDialog title={fill(t('inventory.gone.title'), { what: ask.what.join(', ') })} yes={t('inventory.gone.yes')} back={t('inventory.go_back')} onYes={() => answer(true)} onBack={() => answer(false)} />}
     </>
   );
@@ -1212,7 +1310,7 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
       if (!w.ok) return refuse(f, w);
       payload = { ...w.payload, expected_open_day_id: formDay.id };
     } else {
-      const b = f.kind === 'receive' ? buildGoods(f, raw, confirm) : buildLines(f.lines, raw, false, confirm);
+      const b = f.kind === 'receive' ? buildReceive(f, raw, confirm) : buildLines(f.lines, raw, false, confirm);
       if (!b.ok) return refuse(f, b);
       payload = f.kind === 'receive' ? { ...(b.payload as ReceiveGoodsRequest), expected_open_day_id: formDay.id } : { from_label: (f as Extract<MoveForm, { kind: 'transfer' }>).from, lines: b.payload as ReceiveTransferRequest['lines'], expected_open_day_id: formDay.id };
     }
@@ -1220,6 +1318,7 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
     if (o?.k !== 'saved') return;
     if (f.kind !== 'waste' || f.stage === 'raw') for (const l of lines) rememberUnit(shell.device.id, l.stock_item_id, l.unit);
     moved(f.kind === 'receive' ? unpricedNames((payload as ReceiveGoodsRequest).lines, raw) : []);
+    if (f.kind === 'receive') void payMarked(payload as ReceiveGoodsRequest, o.data);
   }
 
   submit.current.move = submitMove;
@@ -1555,7 +1654,10 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
       <div className={`inv-pg${form.kind === 'receive' ? ' inv-pg--one' : ''}`}>
         <section className="inv-card inv-form">
           <Fields busy={busy}>
-            <MoveFields form={form} bad={onTop === form ? badBox : null} raw={raw} cooked={cookedItems(v)} notPacket={notPacket} defaultUnit={defaultUnit} onChange={setForm} />
+            <MoveFields
+              head={form.kind === 'receive' && supplierField(form, onTop === form ? badBox : null, setForm)}
+              settle={form.kind === 'receive' && <SettleField goods={form} items={raw} bad={onTop === form ? badBox : null} onChange={setForm} />}
+              form={form} bad={onTop === form ? badBox : null} raw={raw} cooked={cookedItems(v)} notPacket={notPacket} defaultUnit={defaultUnit} onChange={setForm} />
           </Fields>
           <div className="inv-ft" onMouseDown={keepFocus}>
             {formMsg !== null && onTop === form && <StateLine tone="danger" text={formMsg} />}

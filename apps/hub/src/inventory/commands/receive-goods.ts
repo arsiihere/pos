@@ -20,6 +20,7 @@ import { defineCommand, type CommandCtx } from '../../commands/registry.js';
 import { commandRegistry } from '../../commands/route.js';
 import { branchConfig } from '../../sync/branch-config-holder.js';
 import { countedPlaces, guardBill, guardLargePrice, lastDeliveries } from '../bills.js';
+import { settleNew, supplierOfNew, wholeAmount } from '../../suppliers/receiving.js';
 import { guardLargeQuantity, todaysCostFromRow, toTodaysCostWire, type CostAt, type ItemCostRow } from '../cost.js';
 import { costHistories, itemSteps, moveStep } from '../item-steps.js';
 import { checkLineItem, checkPieceCount, requireInventory, resolveLineUnit, type InventoryContext, type TrackedItem } from '../items.js';
@@ -169,7 +170,7 @@ export function registerReceiveGoods(app: FastifyInstance): void {
       payloadSchema: ReceiveGoodsPayload,
       sessionKind: 'device',
       permission: 'receive-stock',
-      hashOmit: ['supplier_name_freetext'], // 00 H-4: free text never reaches payload_hash
+      hashOmit: ['supplier_name_freetext', 'note'], // 00 H-4: free text never reaches payload_hash
       handle(ctx, payload) {
         const inv = requireInventory(branchConfig());
         const tracked = payload.lines.map((l) => checkLineItem(inv, l.stock_item_id, 'raw').tracked);
@@ -194,6 +195,7 @@ export function registerReceiveGoods(app: FastifyInstance): void {
         guardLargePrice(inv, priced, lastDeliveries(ctx.tx.db, ids), at);
         const bill_total = payload.bill_total_minor === undefined ? null : BigInt(payload.bill_total_minor);
         guardBill({ bill_total, rounded: payload.rounded === true, amounts }, payload.confirm_bill_difference);
+        const supplier = supplierOfNew(ctx, payload, { date: day.business_date, amount_minor: wholeAmount(amounts, bill_total) }); // ⚠️ 14 v0.3 P-19
         const grn_id = ctx.ids.next();
         const event: GoodsReceivedPayload = {
           grn_id,
@@ -205,6 +207,7 @@ export function registerReceiveGoods(app: FastifyInstance): void {
           ...(payload.rounded === undefined ? {} : { rounded: payload.rounded }),
           ...(payload.confirm_bill_difference === undefined ? {} : { confirm_bill_difference: payload.confirm_bill_difference }),
           ...(places === null ? {} : { already_counted: true as const }),
+          ...supplier,
           lines: payload.lines.map((l, i) => ({
             line_no: i + 1,
             stock_item_id: l.stock_item_id,
@@ -235,10 +238,11 @@ export function registerReceiveGoods(app: FastifyInstance): void {
             todays_cost: costAfter(i),
           })),
         };
-        return {
-          events: [draftOf(GoodsReceived, { stream_type: 'inventory', stream_id: `grn:${grn_id}`, payload: event, ...moveEnvelope(ctx) })],
-          result,
-        };
+        const received = draftOf(GoodsReceived, { stream_type: 'inventory', stream_id: `grn:${grn_id}`, payload: event, ...moveEnvelope(ctx) });
+        if (payload.supplier_id === undefined) return { events: [received], result };
+        // appended here: the bill's id is this event's (minted at append)
+        const bill_id = ctx.tx.append([received])[0]!.event_id;
+        return { events: [], result: { ...result, bill_id, ...settleNew(ctx, bill_id, payload.supplier_id, payload.settle, payload.note) } };
       },
     }),
   );

@@ -164,19 +164,15 @@ function Lines({ lines, items, goods, fixed = false, bad, defaultUnit, onLines }
   );
 }
 
-/** E5-13, E5-14: a delivery: supplier, items with a rate or an amount, the bill total from two items on */
-export function GoodsFields({ goods, items, bad, fixed = false, defaultUnit = () => '', onChange }: { goods: ReceiveForm; items: readonly FormItem[]; bad: string | null; fixed?: boolean; defaultUnit?: (id: string) => string; onChange: (f: ReceiveForm) => void }) {
+/** E5-13, E5-14: a delivery: its supplier (⚠️ 14 v0.3 P-19: `head`, `settle`: ./SupplierFields.tsx), items with a rate or an amount, the bill total from two items on */
+export function GoodsFields({ goods, items, bad, head = null, settle = null, fixed = false, defaultUnit = () => '', onChange }: { goods: ReceiveForm; items: readonly FormItem[]; bad: string | null; head?: ReactNode; settle?: ReactNode; fixed?: boolean; defaultUnit?: (id: string) => string; onChange: (f: ReceiveForm) => void }) {
   const bill = billView(goods, items);
   // QA P5-04: a total that was there keeps its box while another one is typed
   const hadTotal = useRef(false);
   if ((goods.total ?? '') !== '') hadTotal.current = true;
   return (
     <>
-      {!fixed && (
-        <Field label={t('inventory.f.supplier')} className="inv-sup">
-          <input className="inp" name="supplier" maxLength={60} value={goods.supplier} onChange={(e) => onChange({ ...goods, supplier: e.target.value })} />
-        </Field>
-      )}
+      {head}
       <Lines lines={goods.lines} items={items} goods fixed={fixed} bad={bad} defaultUnit={defaultUnit} onLines={(lines) => onChange({ ...goods, lines })} />
       {(bill.ask || hadTotal.current) && (
         <div className="inv-bill">
@@ -191,6 +187,7 @@ export function GoodsFields({ goods, items, bad, fixed = false, defaultUnit = ()
           </label>
         </div>
       )}
+      {settle}
     </>
   );
 }
@@ -252,20 +249,20 @@ export function BillLine({ goods, items, busy, onChange }: { goods: ReceiveForm;
 }
 
 /** Transfer in, Waste, Receive */
-export function MoveFields({ form, bad, raw, cooked, notPacket, onChange, defaultUnit }: { form: MoveForm; /** the box to mark (S1a-8) */ bad: string | null; raw: readonly FormItem[]; cooked: readonly FormItem[]; notPacket: ReadonlySet<string>; onChange: (f: MoveForm) => void; defaultUnit: (id: string) => string }) {
-  if (form.kind === 'receive') return <GoodsFields goods={form} items={raw} bad={bad} defaultUnit={defaultUnit} onChange={onChange} />;
+export function MoveFields({ head, settle, form, bad, raw, cooked, notPacket, onChange, defaultUnit }: { head?: ReactNode; settle?: ReactNode; form: MoveForm; /** the box to mark (S1a-8) */ bad: string | null; raw: readonly FormItem[]; cooked: readonly FormItem[]; notPacket: ReadonlySet<string>; onChange: (f: MoveForm) => void; defaultUnit: (id: string) => string }) {
+  if (form.kind === 'receive') return <GoodsFields goods={form} items={raw} bad={bad} head={head} settle={settle} defaultUnit={defaultUnit} onChange={onChange} />;
   if (form.kind === 'waste') {
     return (
       <>
         <div className="seg seg--fill inv-seg" role="group" aria-label={t('inventory.f.stage')}>
           {(['raw', 'cooked'] as const).map((stage) => (
-            <button key={stage} type="button" aria-pressed={form.stage === stage} onClick={() => form.stage !== stage && onChange({ ...form, stage, line: EMPTY_LINE })}>
+            <button key={stage} type="button" aria-pressed={form.stage === stage} onClick={() => form.stage !== stage && onChange({ ...form, stage, line: EMPTY_LINE, reason: stage === 'cooked' && form.reason === 'sent_back' ? null : form.reason })}>
               {t(`inventory.stage.${stage}`)}
             </button>
           ))}
         </div>
         <LineRow i={0} line={form.line} bad={bad} items={form.stage === 'cooked' ? cooked : raw} defaultUnit={defaultUnit} onChange={(line) => onChange({ ...form, line })} />
-        <ReasonChips value={form.reason} bad={bad === 'reason'} onPick={(reason) => onChange({ ...form, reason })} />
+        <ReasonChips raw={form.stage === 'raw'} value={form.reason} bad={bad === 'reason'} onPick={(reason) => onChange({ ...form, reason })} />
         <Field label={t('inventory.f.note')}>
           <input className="inp" name="note" aria-invalid={bad === 'note' || undefined} maxLength={200} value={form.note} onChange={(e) => onChange({ ...form, note: e.target.value })} />
         </Field>

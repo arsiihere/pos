@@ -35,6 +35,13 @@ async function pick(i: number, name: string, qty: string): Promise<void> {
   await page.locator(`[data-picker="${i}"] [data-pick]`, { hasText: name }).click();
   await box(`qty.${i}`).fill(qty);
 }
+/** 14 v0.3 P-19: the supplier comes from the list; a name that is not in it is added at once */
+async function from(name: string, isNew = false): Promise<void> {
+  await box('supplier').fill(name);
+  await page.locator('[data-supplier-pick] li button', { hasText: name }).click();
+  if (isNew) await page.locator('.dlg .btn--primary').click();
+  await expect(page.locator('[data-supplier-pick] .inv-pick__on')).toContainText(name);
+}
 /** this page, as it stands, at the three sizes in one language */
 async function sizes(name: string, lang: Lang, foot?: string): Promise<void> {
   for (const [size, v] of Object.entries(SIZES)) {
@@ -75,7 +82,7 @@ test('[08 #82; E5-13, E5-14] a bill of three items that differs, matches after o
   await expect(page.locator('.inv__count')).toBeVisible();
 
   await button('inventory.action.receive').click();
-  await box('supplier').fill('Al-Karim Poultry');
+  await from('Al-Karim Poultry', true);
   for (const [i, [name, qty]] of ([['Chicken', '20'], ['Onions', '10'], ['Ginger', '2']] as const).entries()) await pick(i, name, qty);
   await expect(box('rate.0')).toHaveAttribute('placeholder', '700');
   await expect(box('price.0')).toHaveAttribute('placeholder', '14,000');
@@ -141,11 +148,11 @@ test('[08 #82; E5-15] a rate ten times the last one is asked; "Change it" comes 
 test('[08 #82; E5-16, E5-17] a bill that does not match is saved with what is known, and listed; the weight corrected keeps the amount', async () => {
   await button('inventory.action.receive').click();
   await pick(0, 'Chicken', '90');
-  await box('supplier').fill('Al-Karim Poultry');
+  await from('Al-Karim Poultry');
   await button('inventory.save').click();
   await expect(page.locator('.inv__top')).toHaveText('Saved. Rate not confirmed: Chicken. Add it under Deliveries.');
   await button('inventory.action.receive').click();
-  await box('supplier').fill('City Vegetables');
+  await from('City Vegetables', true);
   await pick(0, 'Ginger', '3');
   await box('price.0').fill('1,920');
   await pick(1, 'Onions', '10');
@@ -237,6 +244,10 @@ test('[08 #82; E5-20] the refused delivery, counted that night: only its bill is
     await expect(box('price.0')).toHaveValue('14,000');
   }, '.inv-ft__s');
   await only.click();
+  // a card kept from before 14: its supplier was typed, so it is picked now (P-19)
+  await button('inventory.save').click();
+  await expect(page.locator('.inv-form')).toContainText(tr('en', 'kh.err.supplier'));
+  await from('Al-Karim Poultry');
   await button('inventory.save').click();
   await expect(settled()).toHaveText(`Bill saved for ${Number(night.date.slice(8))} Oct.`); // the kit's night, in any time zone
   await expect(page.locator('[data-refused]')).toHaveCount(0);

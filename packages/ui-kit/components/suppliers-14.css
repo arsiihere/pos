@@ -1,0 +1,146 @@
+/* 14 v0.3 §8 (08e Phase 7): the suppliers' pages, to the approved pictures 35 - 46 in docs/design/08e/phase-7/. Used on
+   the device (Pulse staff kit) and in the owner app, whose colours have other names: the second one stands in. */
+.kh { --kh-mute: var(--ink-2, var(--ink-muted)); --kh-red: var(--danger-ink, var(--danger)); --kh-grn: var(--ok-ink, var(--ok)); --kh-wrn: var(--warn-ink, var(--warn)); --kh-warn-bg: var(--warn-bg, var(--warn-tint)); --kh-ok-bg: var(--ok-bg, var(--ok-tint)); --kh-on: var(--accent-bg, var(--accent-tint)); display: flex; flex-direction: column; gap: 16px; font-size: 16px; line-height: 1.5; color: var(--ink); min-inline-size: 0; }
+.kh :where(h2, h3, p) { margin: 0; }
+.kh h2 { font: 700 19px/28px var(--font-display); }
+.kh-nw { white-space: nowrap; }
+.kh-sub { color: var(--kh-mute); font-size: 15px; }
+.kh-red { color: var(--kh-red); font-weight: 700; }
+.kh-grn { color: var(--kh-grn); font-weight: 700; }
+.kh-wrn { color: var(--kh-wrn); font-weight: 700; }
+.kh-big { font: 700 30px/40px var(--font-display); }
+.kh-card { display: flex; flex-direction: column; gap: 10px; min-inline-size: 0; box-sizing: border-box; padding: 18px 20px; border: 1px solid var(--line); border-radius: 20px; background: var(--surface-raised); }
+.kh-lock { display: contents; border: 0; }
+.kh-lock:disabled :is(input, select, label) { opacity: 0.65; }
+.kh-narrow { max-inline-size: 720px; inline-size: 100%; }
+.kh-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+.kh-btns { display: flex; flex-wrap: wrap; gap: 10px; }
+.kh-btns > :is(.btn, .pos-btn) { min-block-size: 56px; padding: 8px 20px; justify-content: center; text-align: center; white-space: normal; }
+.kh-btns.is-fill > :is(.btn, .pos-btn) { flex: 1; }
+.kh-note { display: flex; flex-direction: column; gap: 6px; padding: 14px 18px; border: 1px solid var(--kh-wrn); border-radius: 16px; background: var(--kh-warn-bg); }
+.kh-note.is-ok { border-color: var(--kh-grn); background: var(--kh-ok-bg); }
+.kh-in { inline-size: 100%; min-block-size: 56px; box-sizing: border-box; padding: 0 14px; border: 1px solid var(--control-edge); border-radius: 14px; background: var(--surface-raised); color: var(--ink); font: 700 18px/26px var(--font-sans); }
+
+/* lines of a list: words, amount, button (pictures 39, 41, 45, 46) */
+.kh-li { display: flex; align-items: flex-start; gap: 12px; padding: 12px 0; border-block-start: 1px solid var(--line); }
+.kh-li > :first-child { flex: 1; min-inline-size: 0; overflow-wrap: anywhere; }
+.kh-li__e { display: flex; align-items: flex-start; gap: 12px; }
+.kh-li :is(.btn, .pos-btn) { flex: none; min-block-size: 56px; padding-inline: 20px; }
+.kh-li.is-off { opacity: 0.65; }
+
+/* the period */
+.kh-period { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; }
+.kh-period > .kh-in { inline-size: auto; min-inline-size: 190px; }
+.kh-period__d { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; }
+.kh-period__d label { display: flex; flex-direction: column; gap: 4px; font-weight: 600; }
+.kh-period__d .kh-in { inline-size: 180px; }
+
+/* the statement (pictures 36, 37) */
+.kh table { border-collapse: collapse; inline-size: 100%; }
+.kh table th { padding: 8px 10px; font: 600 14px/20px var(--font-sans); color: var(--kh-mute); text-align: start; }
+.kh table td { padding: 12px 10px; border-block-end: 1px solid var(--line); vertical-align: top; }
+.kh-stm thead th { border-block-end: 2px solid var(--line); }
+.kh .kh-stm .n { text-align: end; white-space: nowrap; }
+.kh-stm small { display: block; color: var(--kh-mute); font-size: 14px; }
+.kh-stm tbody tr { position: relative; }
+.kh-stm__o { padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: start; overflow-wrap: anywhere; cursor: pointer; }
+.kh-stm__o::after { content: ""; position: absolute; inset: 0; } /* the whole row is the target */
+.kh-stm__o:focus-visible { outline: 0; }
+.kh-stm__o:focus-visible::after { outline: 3px solid var(--accent); outline-offset: -3px; }
+.kh-stm .is-gone :is(.kh-stm__t, .kh-stm__a) { text-decoration: line-through; color: var(--kh-mute); }
+.kh-stm .is-head td { background: var(--surface-soft, var(--surface-2)); font-weight: 700; }
+.kh-lbl { display: none; }
+.kh-facts tr :is(th, td) { padding: 12px 10px; border-block-end: 1px solid var(--line); vertical-align: top; overflow-wrap: anywhere; }
+.kh .kh-facts th { inline-size: 32%; font-size: 15px; line-height: 24px; }
+
+[lang="ur"] .kh { font-family: var(--font-urdu); line-height: 34px; }
+[lang="ur"] .kh :is(h2, .kh-big) { font-family: var(--font-urdu); line-height: 46px; }
+[lang="ur"] .kh table th { font-family: var(--font-urdu); line-height: 34px; }
+[lang="ur"] .kh :is(.kh-in, .kh-stm__o) { font-family: var(--font-urdu); }
+/* P7-32, pictures 35 - 37: the letters of "لکھنی" reach far above their line: room between it and the line over it */
+[lang="ur"] .kh :is(.kh-big, .kh-sub) + :is(.kh-sub, .kh-wrn) { margin-block-start: 9px; }
+[lang="ur"] .kh .kh-sup__s { gap: 6px; }
+[lang="ur"] .kh .kh-btns > :is(.btn, .pos-btn) { line-height: 40px; }
+
+@media (max-width: 700px) {
+  .kh { gap: 14px; }
+  .kh-card { padding: 16px; }
+  .kh-btns > :is(.btn, .pos-btn), .kh-btns.is-fill > :is(.btn, .pos-btn) /* P7-29, picture 37 */ { flex: 1 1 40%; min-inline-size: 0; padding-inline: 8px; }
+  .kh-period, .kh-period > .kh-in { inline-size: 100%; }
+  .kh-period__d label { flex: 1 1 40%; }
+  .kh-period__d .kh-in { inline-size: 100%; }
+  .kh-li__e { flex-direction: column; align-items: flex-end; gap: 6px; }
+}
+.kh-link { flex-flow: row wrap; color: inherit; text-decoration: none; }
+
+/* by the room the table has, not by the window: the owner app's menu takes a part of it */
+.kh-stmbox { container-type: inline-size; }
+@container (max-width: 640px) {
+  .kh-stm thead { display: none; }
+  .kh-stm tbody tr { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 0 10px; padding: 10px 0; border-block-end: 1px solid var(--line); }
+  .kh .kh-stm td { padding: 2px 0; border: 0; }
+  .kh-stm td:nth-child(2) { grid-column: 2 / 4; }
+  .kh .kh-stm td:nth-child(3), .kh .kh-stm td:nth-child(4) { grid-area: 2 / 1 / auto / 3; text-align: start; }
+  .kh-stm td.is-empty { display: none; }
+  .kh-stm td:nth-child(5) { grid-area: 2 / 3; }
+  .kh-lbl { display: inline; color: var(--kh-mute); font-size: 14px; }
+  .kh-stm .is-head { padding-inline: 10px; background: var(--surface-soft, var(--surface-2)); }
+  .kh .kh-stm .is-head td { background: none; }
+}
+
+/* the device's list and forms (pictures 35, 38 - 44) */
+/* on the device the page is this box; the owner app has its own margins */
+.inv > .kh { padding: 20px 28px 28px; }
+.kh-new { min-block-size: 56px; padding: 8px 20px; border: 2px solid color-mix(in oklab, var(--chrome-ink) 60%, transparent); border-radius: 16px; background: none; color: inherit; font: 700 16px/24px var(--font-sans); }
+.kh-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.kh-sup { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-content: start; gap: 6px 12px; min-block-size: 88px; color: var(--ink); font: inherit; text-align: start; cursor: pointer; }
+.kh-sup > b { overflow-wrap: anywhere; font-size: 18px; line-height: 28px; }
+.kh-sup > .kh-sup__a { font-size: 20px; }
+.kh-sup :is(.kh-sup__a, .kh-sup__s) { text-align: end; }
+.kh-sup__s { display: flex; flex-direction: column; }
+.kh-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.kh-amt { display: flex; align-items: center; gap: 8px; }
+.kh-under { display: block; }
+.kh-amt input { flex: 1; min-inline-size: 0; min-block-size: 52px; padding: 0; border: 0; outline: 0; background: none; color: inherit; font: inherit; }
+/* picture 39 in Urdu: "Rs 22,000" stands together at the right edge, as typed */
+[lang="ur"] .kh-amt { justify-content: flex-end; }
+[lang="ur"] .kh-amt input { flex: 0 1 auto; field-sizing: content; min-inline-size: 2ch; text-align: right; }
+.kh-in.kh-amt input:focus-visible { outline: 0; box-shadow: none; } /* the box itself shows it */
+.kh-amt:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in oklab, var(--accent) 13%, transparent); }
+.kh :is(.kh-in[aria-invalid="true"], .kh-amt.is-bad), .inv-dlg .kh-in[aria-invalid="true"] { border-color: var(--danger-ink); }
+.kh-seg { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.kh-seg.is-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.kh-seg label { display: flex; align-items: center; gap: 10px; min-block-size: 56px; box-sizing: border-box; padding: 10px 14px; border: 1.5px solid var(--control-edge); border-radius: 14px; background: var(--surface-raised); font-weight: 700; cursor: pointer; }
+.kh-seg label.is-on { border-color: var(--accent); background: var(--accent-tint); }
+.kh-seg label:focus-within { outline: 3px solid var(--accent); outline-offset: 2px; }
+.kh-seg input { flex: none; inline-size: 20px; block-size: 20px; accent-color: var(--accent); }
+.kh-seg small { display: block; color: var(--kh-mute); font-weight: 400; font-size: 14px; }
+.kh-tick { cursor: pointer; }
+.kh-tick > span { display: flex; align-items: flex-start; gap: 12px; }
+.kh-tick input { flex: none; inline-size: 24px; block-size: 24px; margin: 2px 0 0; accent-color: var(--accent); }
+.kh-ft { display: flex; flex-direction: column; gap: 10px; }
+.kh-paper { display: flex; flex-direction: column; gap: 10px; }
+.kh .kh-wa { block-size: auto; padding-block: 12px; font-weight: 500; resize: vertical; }
+.kh .kh-note { font-size: 16px; }
+@media (max-width: 700px) {
+  .inv > .kh { padding: 14px; }
+  .kh-grid { grid-template-columns: minmax(0, 1fr); }
+  .kh-own { display: block; } /* P7-24, picture 45: "Late" apart from "late after 7 days" */
+  .kh-seg.is-3 { gap: 8px; }
+  .kh-seg.is-3 label { position: relative; padding-inline: 14px 6px; }
+  .kh-seg.is-3 input { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; margin: 0; opacity: 0; cursor: pointer; } /* P7-23, picture 39: the word has the room, the frame says which one */
+  .kh-two .kh-in { padding-inline: 8px; font-size: 16px; }
+}
+/* P-21 (picture 41): the Cash desk's rail */
+.kh.kh-desk { gap: 0; padding-block-end: 8px; }
+.kh-desk .kh-li { align-items: center; }
+.kh-desk .kh-li > .btn { min-block-size: 56px; }
+.kh-desk__bill { display: block; }
+/* "Settle up" (picture 47): our balance of the day, on one line with its words */
+.kh-ours { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 12px 10px; border-block-end: 1px solid var(--line); }
+/* 08e P7-26, picture 41: on a phone the Cash desk's list had no height left: the whole column scrolls there, as wide as the screen */
+@media (max-width: 720px) {
+  .dk-root .dk-body > .dk-rail.dk-rail { inline-size: 100%; overflow-y: auto; overscroll-behavior: contain; }
+  .dk-root .dk-rail > .dk-list.dk-list { flex: none; overflow: visible; }
+  .dk-root .dk-rail > .dk-alerts, .dk-root .dk-rail > .dk-take, .dk-root .dk-rail > .dk-dock { flex: none; }
+}

@@ -68,6 +68,9 @@ describe('[07 §5.4] cloud migration 0030_owner_view', () => {
       ['stale_hub_seen_at', 'bigint', 'YES', null], // v0.9.6 Q-2
       ['utc_offset_ms', 'integer', 'YES', null], // v0.9.7 Q07-19
       ['last_backup_at', 'jsonb', 'YES', null], // v0.9.12 O-2 (0033): null = the hub never sent it
+      ['supplier_generation', 'integer', 'YES', null], // ⚠️ 14 v0.3 O-1 (0040)
+      ['supplier_as_of', 'bigint', 'YES', null],
+      ['supplier_behind_since', 'bigint', 'YES', null],
     ]);
     const { rows } = await cloud.pool.query<{ def: string }>(
       `SELECT pg_get_constraintdef(oid) AS def FROM pg_constraint WHERE conrelid = 'branch_owner_sync'::regclass ORDER BY contype, conname`,

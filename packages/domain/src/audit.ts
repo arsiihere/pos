@@ -201,6 +201,17 @@ export const AUDIT_ACTIONS = [
   'customer_address_changed',
   'customer_address_removed',
   'customer_archived',
+  // ⚠️ Changed by 14 v0.3 (row A-1): suppliers (maps in apps/hub/src/suppliers/audit-map.ts)
+  'supplier_added',
+  'supplier_opening_entered',
+  'supplier_bill_added',
+  'supplier_bill_reduced',
+  'supplier_bill_marked',
+  'supplier_paid',
+  'supplier_money_back',
+  'supplier_entry_undone',
+  'supplier_balance_agreed', // 14 §3.9 (7B)
+  'delivery_supplier_changed',
   // ⚠️ Changed by 12 v1.3 (row AU-1, 04 v1.0.12): delivery (maps in apps/hub/src/delivery/audit-map.ts, with each
   // event's task); the blacklisted_cod request pair; rider_short uses 05's money_request_raised / _answered
   'delivery_came_back',

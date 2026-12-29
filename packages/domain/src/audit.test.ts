@@ -65,6 +65,17 @@ describe('AUDIT_ACTIONS', () => {
         'customer_address_changed',
         'customer_address_removed',
         'customer_archived',
+        // ⚠️ 14 v0.3 row A-1
+        'supplier_added',
+        'supplier_opening_entered',
+        'supplier_bill_added',
+        'supplier_bill_reduced',
+        'supplier_bill_marked',
+        'supplier_paid',
+        'supplier_money_back',
+        'supplier_entry_undone',
+        'supplier_balance_agreed',
+        'delivery_supplier_changed',
         // ⚠️ 12 v1.3 row AU-1 (04 v1.0.12)
         'delivery_came_back',
         'delivery_address_changed',

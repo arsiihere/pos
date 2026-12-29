@@ -159,7 +159,7 @@ export function createOwnerWorker(deps: OwnerWorkerDeps): OwnerWorker {
 
   /** Step 3, under the mutex the reset shares; its wait is bounded like the reset's (§6.2). */
   async function step3(open: { id: string | null; current: boolean }): Promise<boolean> {
-    const r = await deps.sync.mutex.run(RESET_WAIT_MS, () => pushOwnerDays({ db: deps.db, clock: deps.clock, client: deps.sync.client(), lastBackupAt: deps.lastBackupAt }, open));
+    const r = await deps.sync.mutex.run(RESET_WAIT_MS, () => pushOwnerDays({ db: deps.db, clock: deps.clock, client: deps.sync.client(), lastBackupAt: deps.lastBackupAt, suppliers: true }, open));
     return !r.timed_out;
   }
 

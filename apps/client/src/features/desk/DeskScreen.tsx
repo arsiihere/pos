@@ -95,6 +95,8 @@ export interface DeskScreenProps {
   discountRight?: DiscountRight;
   /** ⚠️ 12 v1.5 §8 desk Riders (task 11b): the rail's Riders section (the route mounts it); absent = none */
   riders?: ReactNode;
+  /** ⚠️ 14 v0.3 P-21: the rail's suppliers: to pay, and paid in my shift (the route mounts it); absent = none */
+  suppliers?: (seg: RailSeg) => ReactNode;
   /** ⚠️ 12 v1.6 note D-15 (owner D-15): the snapshot's delivery charge item name (the bill column's own row); absent = none */
   chargeName?: string | null;
 }
@@ -3044,6 +3046,7 @@ export function DeskScreen(p: DeskScreenProps) {
             paidCount={shift !== null && shift !== 'none' ? shift.bills_count : null}
             giveBackCount={{ shown: giveBackShown.length, waiting: giveBacks.length }} // ⚠️ 05 v1.0.71 QA13-18
             riders={p.riders}
+            suppliers={p.suppliers}
             giveBacks={
               giveBackShown.length === 0 ? null : (
                 <div data-give-backs="">
@@ -3152,7 +3155,7 @@ export function DeskScreen(p: DeskScreenProps) {
                           </span>
                           <button type="button" className="tk-btn" {...off(offline)} onClick={() => !offline && void takeBack(x.alert_id)}>
                             <Ico n="undo" />
-                            {t('billing.desk.take_back')}
+                            {t(x.withdraw === true ? 'kh.withdraw' : 'billing.desk.take_back')}
                           </button>
                         </div>
                       ))}

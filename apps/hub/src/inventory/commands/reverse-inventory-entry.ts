@@ -47,6 +47,7 @@ import { defineCommand, type CommandCtx } from '../../commands/registry.js';
 import { commandRegistry } from '../../commands/route.js';
 import { branchConfig } from '../../sync/branch-config-holder.js';
 import { countedPlaces, guardBill, guardLargePrice, lastDeliveries } from '../bills.js';
+import { supplierOfCorrection, wholeAmount, withdrawForUndone } from '../../suppliers/receiving.js';
 import { guardLargeQuantity, narrowStockUnit, todaysCostFromRow, toTodaysCostWire, type CostAt, type ItemCostRow } from '../cost.js';
 import { checkLineItem, checkPieceCount, requireInventory, type InventoryContext, type TrackedItem } from '../items.js';
 import { costHistories, itemSteps, moveStep, type MoveKind } from '../item-steps.js';
@@ -95,6 +96,8 @@ interface Place {
   business_date: string;
   day_seq: number;
   order_seq: number;
+  /** the reversed event's own seq */
+  seq: number;
 }
 
 /** One validated replacement line: its item and the fold step it adds. */
@@ -107,6 +110,8 @@ interface Replacement {
   draft: EventDraft;
   ref: NonNullable<ReverseInventoryEntryResult['replacement_ref']>;
   lines: ReplacementLine[];
+  /** ⚠️ 14 v0.3 P-10: a payment that waited for the bill and is withdrawn */
+  withdrawn?: EventDraft[];
 }
 
 function isReversible(t: string): t is ReversibleType {
@@ -252,6 +257,7 @@ function replacementOf(
   guardLargePrice(inv, changed, lastDeliveries(ctx.tx.db, goods.lines.map((l) => l.stock_item_id)), at, place.event_id);
   const bill_total = goods.bill_total_minor === undefined ? null : BigInt(goods.bill_total_minor);
   guardBill({ bill_total, rounded: goods.rounded === true, amounts }, goods.confirm_bill_difference, 'replacement.rounded');
+  const { supplier, events: withdrawn } = supplierOfCorrection(ctx, { event_id: place.event_id, date: place.business_date, seq: place.seq }, goods, wholeAmount(amounts, bill_total)); // ⚠️ 14 v0.3 P-10
   const grn_id = ctx.ids.next();
   // §5.3 decimal string, stored canonically ("000160000" → "160000"; 1 … 10¹⁰ checked by the wire)
   const prices = amounts.map((a) => a?.toString() ?? null);
@@ -264,6 +270,7 @@ function replacementOf(
     ...(goods.rounded === undefined ? {} : { rounded: goods.rounded }),
     ...(goods.confirm_bill_difference === undefined ? {} : { confirm_bill_difference: goods.confirm_bill_difference }),
     ...(already_counted ? { already_counted: true as const } : {}),
+    ...supplier,
     lines: goods.lines.map((l, i) => ({
       line_no: i + 1,
       stock_item_id: l.stock_item_id,
@@ -278,6 +285,7 @@ function replacementOf(
   return {
     draft: draftOf(GoodsReceived, { stream_type: 'inventory', stream_id: `grn:${grn_id}`, payload, ...envelope }),
     ref: { grn_id },
+    withdrawn,
     lines: goods.lines.map((l, i) => {
       const at_line = places === null ? place : { ...place, order_seq: places.get(l.stock_item_id) ?? AFTER_ALL };
       return { stock_item_id: l.stock_item_id, step: placedStep(at_line, tracked[i]!, i + 1, 'received', qtys[i]!.qty_stock_units, prices[i]!) };
@@ -335,6 +343,7 @@ function reverseEntry(ctx: CommandCtx, p: ReverseInventoryEntryPayload): { event
     business_date: first.business_date,
     day_seq: first.day_seq,
     order_seq: Math.min(...lines.map((l) => l.order_seq)), // as h1's replacement insert: MIN(order_seq) of the lines
+    seq: first.seq,
   };
   const at = costAt(ctx);
   const replacement = p.replacement === undefined ? undefined : replacementOf(ctx, inv, type, p.replacement, place, lines, fold, at);
@@ -342,7 +351,7 @@ function reverseEntry(ctx: CommandCtx, p: ReverseInventoryEntryPayload): { event
   const reversal = draftOf(InventoryEntryReversed, {
     stream_type: 'inventory',
     stream_id: first.stream_id, // S1: the reversed event's stream
-    payload: { reversed_event_id: p.event_id, reversed_event_type: type, business_day_id: first.business_day_id, business_date: first.business_date, note: p.note },
+    payload: { reversed_event_id: p.event_id, reversed_event_type: type, business_day_id: first.business_day_id, business_date: first.business_date, note: p.note, ...(replacement === undefined ? {} : { replaced: true as const }) },
     ...moveEnvelope(ctx),
   });
 
@@ -357,7 +366,7 @@ function reverseEntry(ctx: CommandCtx, p: ReverseInventoryEntryPayload): { event
   });
 
   return {
-    events: replacement === undefined ? [reversal] : [reversal, replacement.draft],
+    events: replacement === undefined ? [...(type === 'GoodsReceived' ? withdrawForUndone(ctx, p.event_id) : []), reversal] : [...(replacement.withdrawn ?? []), reversal, replacement.draft],
     result: { reversed_event_id: p.event_id, ...(replacement === undefined ? {} : { replacement_ref: replacement.ref }), items },
   };
 }

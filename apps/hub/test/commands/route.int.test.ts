@@ -239,7 +239,7 @@ describe('command route', () => {
 
   it('[00 H-3] the registry rejects checked-in-handler on a command not in HANDLER_CHECKED_COMMANDS', () => {
     // ⚠️ 12 v1.3 H-1; ⚠️ 00 v1.25 H-B2 (owner 12-Q49): + ReprintRiderSlip (take-order or dispatch-delivery, checked by its handler)
-    expect(HANDLER_CHECKED_COMMANDS).toEqual(['AnswerRequest', 'WithdrawRequest', 'MarkAlertsSeen', 'MarkDeliveryDelivered', 'MarkDeliveryCameBack', 'RecordDoorPayment', 'ReprintRiderSlip']);
+    expect(HANDLER_CHECKED_COMMANDS).toEqual(['AnswerRequest', 'WithdrawRequest', 'MarkAlertsSeen', 'MarkDeliveryDelivered', 'MarkDeliveryCameBack', 'RecordDoorPayment', 'ReprintRiderSlip', 'AddSupplier', 'UndoSupplierEntry']); // ⚠️ 14 v0.3 H-1
     const registry = createCommandRegistry();
     expect(() => registry.register(handlerChecked('TestNoop2'))).toThrow(/HANDLER_CHECKED_COMMANDS/);
     expect(registry.byPath('test-noop2')).toBeUndefined();

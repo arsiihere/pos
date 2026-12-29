@@ -41,7 +41,7 @@ export interface Doc {
    * (`slipSvg`); `brand` is the restaurant name as written (the blocks carry it upper-cased), `initials` the logo
    * mark's letters (null = no mark: the template's logo is off). Absent = text mode only.
    */
-  picture?: { brand: string; initials: string | null };
+  picture?: { brand: string; initials: string | null; /** ⚠️ 14 v0.3 P-42: an Urdu line keeps 0-9 */ latin_digits?: boolean };
   /**
    * ⚠️ 05 v1.0.41 DB-16: a reprinted receipt / credit note — `n` = 1 + the document's earlier print jobs, who and when.
    * Kept in the stored job (`print_jobs.payload`, the reprint audit of §6.22) with the staff id; prints nothing itself.

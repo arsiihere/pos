@@ -1,4 +1,4 @@
-import { ALERT_CONSTANTS, BILL_REOPEN_REASONS_READ, CHARGE_REMOVE_REASONS, MANAGER_REQUEST_KINDS as DOMAIN_MANAGER_REQUEST_KINDS, COMP_REMOVE_REASONS, RETURN_REASONS, VOID_REASON_CODES, type AlertFamily, type VoidReasonCode } from '@pos/domain';
+import { ALERT_CONSTANTS, BILL_REOPEN_REASONS_READ, CHARGE_REMOVE_REASONS, MANAGER_REQUEST_KINDS as DOMAIN_MANAGER_REQUEST_KINDS, COMP_REMOVE_REASONS, RETURN_REASONS, SUPPLIER_PAYMENT_CATEGORY, VOID_REASON_CODES, type AlertFamily, type VoidReasonCode } from '@pos/domain';
 import { withKitchenCard } from './kitchen-line';
 import { defaultBillingSettings } from '@pos/events';
 import { compReasonText } from '../staff/orders/actions/comp-reasons';
@@ -40,7 +40,7 @@ interface Labelled {
   request_label_key?: string | null | undefined;
   answers?: readonly string[] | null | undefined;
   /** ⚠️ 05 v1.0.57 P9–P11: a money request's facts read now (requests-to-answer `money`) */
-  money?: { direction?: 'in' | 'out' | 'advance' | 'drop' | undefined; drawer_minor?: number | undefined; replaces?: { kind: 'amount' | 'percent'; value: number } | undefined } | undefined;
+  money?: { direction?: 'in' | 'out' | 'advance' | 'drop' | undefined; drawer_minor?: number | undefined; replaces?: { kind: 'amount' | 'percent'; value: number } | undefined; /** ⚠️ 14 v0.3 P-24 */ supplier?: { name: string; owed_minor: number; bills: Array<{ kind: 'delivery' | 'bill' | 'opening'; date: string; amount_minor: number }> } | undefined } | undefined;
 }
 
 const isKey = (key: string): key is MessageKey => key in en;
@@ -180,10 +180,23 @@ export function cardAmountText(amount: number, card: { kind_label_key: string } 
  */
 function pettyText(a: Labelled, level: 'card' | 'lock'): string | null {
   const c = level === 'card' ? a.card : undefined;
+  const supplier = c === undefined || a.kind === 'request_result' ? null : supplierTitle(a);
+  if (supplier !== null) return supplierRequestText(a.money!.direction, a.money!.supplier!.name, c?.details?.amount);
   const dir = a.money?.direction;
   if (c === undefined || !c.kind_label_key.startsWith('alert.petty_cash.') || (dir !== 'in' && dir !== 'out')) return null;
   const d = c.details;
   return fillLine(t(dir === 'in' ? 'alert.petty_cash.in_card' : 'alert.petty_cash.out_card'), { name: c.requester_name ?? null, amount: d?.amount === undefined ? null : amountText(d.amount) });
+}
+
+/** ⚠️ 14 v0.3 P-24: "Pay a supplier from the counter · Karim Traders · Rs 12,000" */
+export function supplierRequestText(direction: string | undefined, name: string, amount: number | undefined): string {
+  return [t(direction === 'in' ? 'kh.card.in' : 'kh.card.out'), name, amount === undefined ? null : amountText(amount)].filter((x) => x !== null).join(' · ');
+}
+
+/** ⚠️ 14 v0.3 P-24 (picture 42): a supplier's payment, or money back from one; null = another request, or a lock text */
+export function supplierTitle(a: Pick<Labelled, 'money'>): string | null {
+  if (a.money?.supplier === undefined) return null;
+  return t(a.money.direction === 'in' ? 'kh.card.in' : 'kh.card.out');
 }
 
 /** ⚠️ 05 v1.0.57 P9 (R6-11): a discount request on a bill that has one says what it replaces ("Replaces the Rs 500 discount"). */
@@ -209,7 +222,7 @@ function textOf(row: Labelled, level: 'card' | 'lock'): string {
     const base = isKey(key) ? fillLine(t(key), params(display)) : t('alerts.unknown.request');
     return `${withKindName(a.kind, t(isKey(key) ? key : 'alerts.unknown.request').split(' · '), base)} · ${replaces}`;
   }
-  const result = resultText(a, a.lock);
+  const result = resultText(a, a.lock, level);
   if (result !== null) return result;
   // AD-82: a request_result reads by its outcome (lock-safe, so on both levels)
   const outcomeKey = a.kind === 'request_result' && a.outcome != null ? `alert.request_result.${a.outcome}` : null;
@@ -227,7 +240,7 @@ function textOf(row: Labelled, level: 'card' | 'lock'): string {
  * the requester's history before and after a reload — the catch-up row carries `outcome` and `by_name`) reads it.
  * null when the request's kind is unknown (the AD-82 outcome text stays).
  */
-function resultText(a: Labelled, display: AlertLock): string | null {
+function resultText(a: Labelled, display: AlertLock, level: 'card' | 'lock'): string | null {
   if (a.kind !== 'request_result' || a.outcome == null) return null;
   const key = a.request_label_key ?? display.kind_label_key;
   if (!isKey(key) || key.startsWith('alert.request_result.')) return null;
@@ -248,6 +261,8 @@ function resultText(a: Labelled, display: AlertLock): string | null {
       : decided
         ? t(a.outcome === 'approved' ? 'alerts.result.approved' : 'alerts.result.rejected')
         : (t(`alert.request_result.${a.outcome}` as MessageKey).split(' · ')[0] ?? '');
+  // ⚠️ 14 v0.3 P-24 (08e P7-28): a supplier's payment says whom it was for; signed in only, never on a lock line
+  if (level === 'card' && a.card !== undefined && a.money?.supplier !== undefined) return `${supplierRequestText(a.money.direction, a.money.supplier.name, d?.amount)} · ${verdict}`;
   return [head, bill, amount, verdict].filter((x): x is string => x !== null && x !== '').join(' · ');
 }
 
@@ -266,9 +281,9 @@ export function titleText(row: Labelled): string {
   const level = a.card !== undefined ? 'card' : 'lock';
   const display: AlertLock = level === 'card' && a.card !== undefined ? a.card : a.lock;
   if (compTakeaway(a, display)) return compCustomerText(display);
-  const advance = advanceText(a, level) ?? dropText(a, level);
+  const advance = advanceText(a, level) ?? dropText(a, level) ?? (level === 'card' && a.kind !== 'request_result' ? supplierTitle(a) : null);
   if (advance !== null) return advance;
-  const result = resultText(a, a.lock);
+  const result = resultText(a, a.lock, level);
   if (result !== null) return result;
   const outcomeKey = a.kind === 'request_result' && a.outcome != null ? `alert.request_result.${a.outcome}` : null;
   const key = outcomeKey ?? display.kind_label_key;
@@ -347,6 +362,8 @@ export function reasonText(reason: string | null | undefined, card: { kind_label
   if (card?.kind_label_key.startsWith('alert.petty_cash.') === true && reason === 'drop') return t('alert.petty_cash.reason.drop');
   // ⚠️ 05 v1.0.47 QA-7 (F31): an advance's reason `advance` → "Advance"
   if (card?.kind_label_key.startsWith('alert.petty_cash.') === true && reason === 'advance') return t('alert.petty_cash.reason.advance');
+  // ⚠️ 14 v0.3 P-24: a supplier's payment carries its fixed category; nobody typed it as a reason
+  if (card?.kind_label_key.startsWith('alert.petty_cash.') === true && reason === SUPPLIER_PAYMENT_CATEGORY) return null;
   const at = reason.indexOf(': ');
   const code = at < 0 ? reason : reason.slice(0, at);
   const note = at < 0 ? null : reason.slice(at + 2);
@@ -596,6 +613,9 @@ export function answerErrorText(
     // ⚠️ 05 v1.0.61 QA8-NIT: the approver IS the manager — never "ask a manager"
     case 'DROP_OVER_DRAWER':
       return t('answer.error.drop_over_drawer');
+    // ⚠️ 14 v0.3 P-24: we owe less by now, or a bill it was for is gone or paid
+    case 'SUPPLIER_CHANGED':
+      return t('answer.error.supplier_changed');
     case 'SERVICE_UNAVAILABLE':
       return t('answer.error.busy');
     // ⚠️ 05 v1.0.61 QA8-1 (R8-1): an answer the hub could not apply rolled back — the request still waits; say so

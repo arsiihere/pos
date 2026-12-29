@@ -1,7 +1,7 @@
 import { WASTE_REASONS, type TodaysCostWire } from '@pos/events';
 import type { HubError } from '../../api/hub-admin';
 import { t, type MessageKey } from '../../i18n';
-import { fill } from '../../i18n/en';
+import { errorKey, fill } from '../../i18n/en';
 import { money } from '../staff/orders/money';
 
 // 08 v1.4 Part D S3, S18, §8.1, §9: the screen's texts for the hub's numbers. Quantities are shown as the hub sends
@@ -208,6 +208,7 @@ export function errorText(e: HubError): string {
     case 'VALIDATION_FAILED':
       return t('inventory.err.validation');
     default:
+      if (e.code.startsWith('SUPPLIER_') && errorKey(e.code) !== 'errors.UNKNOWN') return t(errorKey(e.code)); // ⚠️ 14 v0.3 P-14, P-19
       return fill(t('inventory.err.generic'), { code: e.code });
   }
 }

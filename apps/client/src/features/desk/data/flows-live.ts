@@ -4,6 +4,8 @@ import { t, type MessageKey } from '../../../i18n';
 import { en, fill } from '../../../i18n/en';
 import type { DeskMe, FlowsData, RequestAnswer } from './flows-types';
 import { waitingForOf } from '../../alerts/waiting-for';
+import { supplierRequestText } from '../../alerts/labels';
+import type { SuppliersToPayResponse } from '@pos/events';
 
 // 05 v1.0.43 DU-4, DU-15 – DU-19 (PHASE 2): the desk flows over the hub — lane-05/desk-build's billing api (05 v1.0.41:
 // DB-9 drop, DB-12 return / refund) and the hub's OpenCashDrawer (G-17: the command exists, the api file has no call, so
@@ -50,6 +52,14 @@ export function liveFlows(d: FlowsLiveDeps): FlowsData {
       const r = await d.transport.query<{ requests?: unknown }>('/queries/my-requests');
       if (!r.ok) return r;
       const rows = Array.isArray(r.data.requests) ? (r.data.requests as Array<Record<string, unknown>>) : [];
+      // ⚠️ 14 v0.3 P-24: the lock line has no name; whose payment waits is in the desk's own list (read only with one waiting)
+      const paying = new Map<string, string>();
+      if (rows.some((x) => x['state'] === 'pending' && x['kind'] === 'petty_cash')) {
+        const to = await d.transport.query<SuppliersToPayResponse>('/queries/suppliers-to-pay');
+        for (const s of to.ok && Array.isArray(to.data.suppliers) ? to.data.suppliers : []) {
+          if (s.waiting !== null) paying.set(s.waiting.alert_id, supplierRequestText(s.waiting.direction, s.name, s.waiting.amount_minor));
+        }
+      }
       return {
         ok: true,
         data: rows
@@ -58,7 +68,8 @@ export function liveFlows(d: FlowsLiveDeps): FlowsData {
             const lock = (x['lock'] ?? {}) as { kind_label_key?: unknown; table_code?: unknown; requester_name?: unknown };
             const key = typeof lock.kind_label_key === 'string' ? lock.kind_label_key : '';
             const text = key in en ? fill(t(key as MessageKey), { table: typeof lock.table_code === 'string' ? lock.table_code : '—', requester: typeof lock.requester_name === 'string' ? lock.requester_name : '', point: '' }) : String(x['kind'] ?? '');
-            return { alert_id: x['alert_id'] as string, kind: String(x['kind'] ?? ''), raised_at: typeof x['raised_at'] === 'number' ? x['raised_at'] : 0, text, waiting_for: waitingForOf(x) };
+            const supplier = paying.get(x['alert_id'] as string);
+            return { alert_id: x['alert_id'] as string, kind: String(x['kind'] ?? ''), raised_at: typeof x['raised_at'] === 'number' ? x['raised_at'] : 0, text: supplier ?? text, waiting_for: waitingForOf(x), ...(supplier === undefined ? {} : { withdraw: true }) };
           }),
       };
     },

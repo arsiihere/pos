@@ -2,14 +2,14 @@ import type { InventoryDayResponse, InventoryReplacement, PriceReceiptRequest, R
 import { t, type MessageKey } from '../../i18n';
 import { parseRupees } from '../owner/money';
 import { amountOf, billView, rupees, type BillItem, type Goods } from './bill';
-import type { Line, MoveForm, OpenForm, PriceForm, ReceiveForm, UndoForm } from './draft';
+import type { Line, MoveForm, OpenForm, PriceForm, ReceiveForm, Settle, UndoForm } from './draft';
 import type { PickItem } from './parts';
 import { fillLine, itemText, lastPrice, parseQty, qtyText, readQty } from './qty';
 
 // 08 v1.4 Part D S3, S4, S11, §6.1 – §6.5 with §8.3 – §8.7: the forms of the Inventory screen as payloads. ⚠️ 08 v1.4.8
 // moved here from InventoryScreen.tsx: Deliveries sends them too. What a person confirmed is a set of words: an item's
 // id = its large quantity (S19), `price:<id>` = its rate (E5-4), `bill` = the bill's difference (E5-3), `removed` =
-// amounts taken away (E5-8).
+// amounts taken away (E5-8), `same` = another bill of the same amount (14 P-15), `sent_back` = other goods (14 P-16).
 
 /** `at`: the box the line is about (its `name`), or the reason (S1a-8) */
 export type Built<T> = { ok: true; payload: T } | { ok: false; error: string; at: string };
@@ -59,6 +59,8 @@ export function valueAt(f: OpenForm | null, at: string): string | null {
   if (f.kind === 'price') return at === 'price-note' ? f.note : valueAt(f.goods, at);
   if (f.kind === 'bill') return valueAt(f.goods, at);
   if (at === 'amounts') return f.kind === 'receive' ? JSON.stringify([f.total ?? '', ...f.lines.map((l) => [l.price, l.rate ?? ''])]) : null; // QA P5-01: any of them
+  if (at === 'supplier') return f.kind === 'receive' ? `${f.supplier_id ?? ''} ${f.supplier}` : null;
+  if (at === 'paid-note') return f.kind === 'receive' ? `${f.settle ?? ''} ${f.paid_note ?? ''}` : null;
   if (at === 'total') return f.kind === 'receive' ? (f.total ?? '') : null;
   if (at === 'reason') return f.kind === 'waste' ? f.reason : null;
   if (at === 'note') return f.kind === 'waste' ? `${f.reason} ${f.note}` : null;
@@ -106,7 +108,7 @@ export function buildLines(lines: readonly Line[], items: readonly FormItem[], r
   return { ok: true, payload: out };
 }
 
-type GoodsBody = Pick<ReceiveGoodsRequest, 'supplier_name_freetext' | 'lines' | 'bill_total_minor' | 'rounded' | 'confirm_bill_difference'>;
+type GoodsBody = Pick<ReceiveGoodsRequest, 'lines' | 'bill_total_minor' | 'rounded' | 'confirm_bill_difference'>;
 
 const badTotal = (why: MessageKey) => ({ ok: false, error: fillLine(t(why), { name: t('inventory.bill.total') }), at: 'total' }) as const;
 
@@ -128,7 +130,6 @@ export function buildGoods(f: ReceiveForm, items: readonly FormItem[], confirm: 
   return {
     ok: true,
     payload: {
-      ...(f.supplier.trim() !== '' && { supplier_name_freetext: f.supplier }),
       lines: lines.payload,
       ...(bill.total !== null && { bill_total_minor: String(bill.total) }),
       ...(bill.state.k === 'match' && bill.state.rounded !== null && { rounded: true as const }),
@@ -136,6 +137,53 @@ export function buildGoods(f: ReceiveForm, items: readonly FormItem[], confirm: 
     },
   };
 }
+
+/** 14 P-19, KR-24: with an amount all four, with one to follow the two that need none */
+export function settleChoices(f: ReceiveForm, items: readonly FormItem[]): readonly Settle[] {
+  const bill = billView(f, items);
+  const rows = f.lines.filter((l) => l.stock_item_id !== '');
+  const typed = rows.length > 0 && rows.every((l) => {
+    const item = items.find((x) => x.stock_item_id === l.stock_item_id);
+    return item !== undefined && amountOf(l, item).k === 'typed';
+  });
+  return bill.totalBad === null && (bill.total !== null || typed) ? ['later', 'counter', 'owner', 'petty_cash'] : ['later', 'petty_cash'];
+}
+/** 14 P-19: what was chosen, else the preset */
+export function settleOf(f: ReceiveForm, may: readonly Settle[]): Settle {
+  const v = f.settle ?? (f.daily === true ? 'counter' : 'later');
+  return may.includes(v) ? v : 'later';
+}
+
+const noSupplier = () => ({ ok: false, error: t('kh.err.supplier'), at: 'supplier' }) as const;
+type SupplierPart = Pick<ReceiveGoodsRequest, 'supplier_id' | 'settle' | 'note' | 'confirm_same'>;
+const sure = (confirm: ReadonlySet<string>) => confirm.has('same') && { confirm_same: true as const };
+
+/** ⚠️ 14 v0.3 P-19: a new delivery with its supplier. A name that is typed and not picked is not dropped unseen. */
+export function buildReceive(f: ReceiveForm, items: readonly FormItem[], confirm: ReadonlySet<string>): Built<GoodsBody & SupplierPart> {
+  if (f.supplier_id === undefined && f.supplier.trim() !== '') return noSupplier();
+  const g = buildGoods(f, items, confirm);
+  if (!g.ok || f.supplier_id === undefined) return g;
+  const settle = settleOf(f, settleChoices(f, items));
+  const note = (f.paid_note ?? '').trim();
+  if (settle === 'owner' && note === '') return { ok: false, error: t('kh.err.note'), at: 'paid-note' };
+  return { ok: true, payload: { ...g.payload, supplier_id: f.supplier_id, settle, ...(settle === 'owner' && { note }), ...sure(confirm) } };
+}
+
+/** ⚠️ 14 v0.3 P-10: a correction names a supplier only when it is another one; `settle` when there was none */
+function supplierOfReplacement(f: ReceiveForm, r: ReceiptWire): Built<{ supplier_name_freetext?: string; supplier_id?: string; settle?: 'later' | 'petty_cash' }> {
+  const had = r.bill?.supplier_id ?? null;
+  if (f.supplier_id === undefined) {
+    if (had !== null || (f.supplier.trim() !== '' && f.supplier !== r.supplier)) return noSupplier();
+    return { ok: true, payload: f.supplier.trim() === '' ? {} : { supplier_name_freetext: f.supplier } };
+  }
+  if (f.supplier_id === had) return { ok: true, payload: {} };
+  return { ok: true, payload: { supplier_id: f.supplier_id, ...(had === null && { settle: f.settle === 'petty_cash' ? 'petty_cash' : 'later' }) } };
+}
+/** the one amount of a delivery as it is sent; null = to follow */
+const wholeOf = (p: GoodsBody): bigint | null => {
+  if (p.bill_total_minor !== undefined) return BigInt(p.bill_total_minor);
+  return p.lines.some((l) => l.price_total_minor === undefined) ? null : p.lines.reduce((s, l) => s + BigInt(l.price_total_minor!), 0n);
+};
 
 export type WasteFields = Omit<RecordWasteRequest, 'business_day_id'>;
 export function buildWaste(f: Extract<MoveForm, { kind: 'waste' }>, items: readonly FormItem[], confirm: ReadonlySet<string>): Built<WasteFields> {
@@ -155,10 +203,16 @@ export function buildWaste(f: Extract<MoveForm, { kind: 'waste' }>, items: reado
 const goneLine = (minor: string, name: string): string => fillLine(t('inventory.gone.line'), { money: `Rs ${rupees(BigInt(minor))}`, name });
 const goneTotal = (minor: string): string => fillLine(t('inventory.gone.total'), { money: `Rs ${rupees(BigInt(minor))}` });
 
+/** 14 P-16: the change lowers the delivery; what was already taken off for goods sent back, else 0 */
+function lowered(r: ReceiptWire, now: Parameters<typeof wholeOf>[0]): number {
+  const whole = wholeOf(now);
+  return r.amount_minor !== null && whole !== null && whole < BigInt(r.amount_minor) ? (r.bill?.sent_back_minor ?? 0) : 0;
+}
+
 /** S19 replacement: the reversed command's payload without command fields (a waste takes the reversed event's day). */
-export function buildReplacement(f: UndoForm, items: readonly FormItem[], confirm: ReadonlySet<string>): Built<{ replacement: InventoryReplacement; gone: string[] }> {
+export function buildReplacement(f: UndoForm, items: readonly FormItem[], confirm: ReadonlySet<string>): Built<{ replacement: InventoryReplacement; gone: string[]; /** 14 P-16 */ sent_back: number }> {
   const c = f.correct!;
-  const is = (replacement: unknown, gone: string[] = []): Built<{ replacement: InventoryReplacement; gone: string[] }> => ({ ok: true, payload: { replacement: replacement as InventoryReplacement, gone } });
+  const is = (replacement: unknown, gone: string[] = [], sent_back = 0): ReturnType<typeof buildReplacement> => ({ ok: true, payload: { replacement: replacement as InventoryReplacement, gone, sent_back } });
   if (c.kind === 'waste') {
     const w = buildWaste(c, items, confirm);
     return w.ok ? is(w.payload) : w;
@@ -167,18 +221,20 @@ export function buildReplacement(f: UndoForm, items: readonly FormItem[], confir
     const lines = buildLines(c.lines, items, false, confirm);
     return lines.ok ? is({ from_label: c.from, lines: lines.payload }) : lines;
   }
+  const r = f.receipt!;
+  const by = supplierOfReplacement(c, r);
+  if (!by.ok) return by;
   const g = buildGoods(c, items, confirm);
   if (!g.ok) return g;
-  const r = f.receipt!;
   const rows = c.lines.filter((l) => !isBlank(l));
   const lines = g.payload.lines.map((l, i) => ({ ...l, from_line_no: rows[i]?.from ?? null }));
   const gone = r.lines.flatMap((old) => (old.price_total_minor === null || lines.some((l) => l.from_line_no === old.line_no && l.price_total_minor !== undefined) ? [] : [goneLine(old.price_total_minor, old.name)]));
   if (r.bill_total_minor !== null && g.payload.bill_total_minor === undefined) gone.push(goneTotal(r.bill_total_minor));
-  return is({ ...g.payload, lines, seen_price_event_id: r.price_event_id, ...(gone.length > 0 && { confirm_price_removed: true }) }, gone);
+  return is({ ...by.payload, ...g.payload, ...sure(confirm), lines, seen_price_event_id: r.price_event_id, ...(gone.length > 0 && { confirm_price_removed: true }) }, gone, lowered(r, g.payload));
 }
 
 /** E5-17: what changed on a receipt's amounts; `note` = a stored one changed, so why is asked */
-export function buildPrice(f: PriceForm, confirm: ReadonlySet<string>): Built<{ price: PriceReceiptRequest; gone: string[] }> {
+export function buildPrice(f: PriceForm, confirm: ReadonlySet<string>): Built<{ price: PriceReceiptRequest; gone: string[]; /** 14 P-16 */ sent_back: number }> {
   const r = f.receipt;
   const g = buildGoods(f.goods, withReceipt([], r), confirm);
   if (!g.ok) return g;
@@ -204,6 +260,7 @@ export function buildPrice(f: PriceForm, confirm: ReadonlySet<string>): Built<{ 
     ok: true,
     payload: {
       gone,
+      sent_back: lowered(r, g.payload),
       price: {
         event_id: r.event_id,
         seen_price_event_id: r.price_event_id,
@@ -212,6 +269,7 @@ export function buildPrice(f: PriceForm, confirm: ReadonlySet<string>): Built<{ 
         ...(rounded && { rounded: true }),
         ...(confirm.has('bill') && { confirm_bill_difference: true }),
         ...(changed && { note: f.note }),
+        ...sure(confirm),
       },
     },
   };

@@ -1,4 +1,4 @@
-import type { ReportDeliveryOpen } from '@pos/domain';
+import type { SupplierDay, ReportDeliveryOpen } from '@pos/domain';
 import type { HubResult } from '../../../api/hub-admin';
 import type { MessageKey } from '../../../i18n/en';
 import type { BackupStatusView, CashNotes, CloseBusinessDayResult, CloseShiftResult, CountShiftResult, HandoverCountResult, KitchenOrderRow, NotReceivedReason, RecordCardSettlementResult, ZPrintView, InventoryCountView } from '../../billing/contracts';
@@ -80,6 +80,8 @@ export interface TodayView {
   petty_in?: { count: number; value_minor: number };
   /** ⚠️ 05 v1.0.48 QB-7 (R2-8): the day's staff advances (the X's `petty_cash` rows of kind `advance`) */
   advances: { value_minor: number };
+  /** ⚠️ 14 v0.3 P-46: the X's `suppliers` (absent = nobody has a line yet) */
+  suppliers?: SupplierDay;
   /** ⚠️ 05 v1.0.61 QA8-25: money given back on returns today (absent = a fixture without it) */
   given_back?: { value_minor: number };
   /** ⚠️ 05 v1.0.103 D-19 (owner D-19 2026-12-21): the day's returns — count, amount refunded, the approving managers' names; absent = none */

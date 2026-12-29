@@ -1,4 +1,4 @@
-import { INVENTORY_PERMISSIONS, LISTED_ONLY_PERMISSIONS, MONEY_PERMISSIONS, PERMISSIONS } from '@pos/domain';
+import { LISTED_ONLY_PERMISSIONS, MONEY_PERMISSIONS, PERMISSIONS, SCREEN_PERMISSIONS } from '@pos/domain';
 import { afterEach, describe, expect, it } from 'vitest';
 import { currentDirectory } from '../../src/auth/guards';
 import { ALI, directoryWith, signInOn, withProfile } from '../helpers/device-access';
@@ -38,7 +38,7 @@ describe('[05a §6.7] GET /queries/session — device block and masked permissio
     const listedOnly = new Set<string>(LISTED_ONLY_PERMISSIONS);
     const money = new Set<string>(MONEY_PERMISSIONS);
     let masked = 0;
-    const byScreen = new Set<string>(INVENTORY_PERMISSIONS); // 08 v1.4.5 S1b-1: this device has no Inventory screen
+    const byScreen = new Set<string>(Object.values(SCREEN_PERMISSIONS).flat()); // 08 v1.4.5 S1b-1, 14 v0.3 P-43: this device has neither the Inventory nor the Suppliers screen
     for (const p of PERMISSIONS) {
       const r = raw.resolve(ALI, p);
       if (byScreen.has(p)) expect(data.permissions[p], p).toEqual({ grant: 'not_granted' });
@@ -76,8 +76,8 @@ describe('[05a §6.7] GET /queries/session — device block and masked permissio
     const session = signInOn(h, device.deviceId, ALI);
     const data = (await get(h, device.token, session.token)).json().data;
     expect(data.device).toEqual({ device_id: device.deviceId, screens: ['pass', 'dine_in'], access: 'listed', point_id: 'pt-1' });
-    // 08 v1.4.5 S1b-1: without the Inventory screen its five keys are not granted here
-    expect(data.permissions).toEqual({ ...currentDirectory(h.app).permissionsOf(ALI), ...Object.fromEntries(INVENTORY_PERMISSIONS.map((p) => [p, { grant: 'not_granted' }])) });
+    // 08 v1.4.5 S1b-1, 14 v0.3 P-43: without the Inventory and the Suppliers screen their keys are not granted here
+    expect(data.permissions).toEqual({ ...currentDirectory(h.app).permissionsOf(ALI), ...Object.fromEntries(Object.values(SCREEN_PERMISSIONS).flat().map((p) => [p, { grant: 'not_granted' }])) });
     expect(Object.values(data.permissions).some((r) => Object.hasOwn(r as object, 'masked'))).toBe(false);
   });
 

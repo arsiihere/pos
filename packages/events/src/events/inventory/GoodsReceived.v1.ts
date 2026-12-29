@@ -25,6 +25,10 @@ export const GoodsReceivedPayload = z
     business_date: InventoryBusinessDate,
     mode: z.enum(['quick_receive']),
     supplier_name_freetext: z.string().max(60).optional(),
+    // ⚠️ 14 v0.3 I-1 (P-19, P-20): additive, optional; read by 14's projection only. `null` = written with the list of
+    // suppliers and without one ("No supplier", P-18); absent = from before it, never on a supplier's page
+    supplier_id: InventoryId.nullable().optional(),
+    settle: z.enum(['later', 'counter', 'owner', 'petty_cash']).optional(),
     replaces_event_id: InventoryId.optional(), // set when written as a reversal's replacement (S19)
     // ⚠️ 08 v1.4.8 E5-1: additive, optional
     bill_total_minor: PriceTotalMinor.optional(), // the paper's own total

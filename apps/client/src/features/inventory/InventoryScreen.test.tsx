@@ -198,7 +198,8 @@ describe('[08d #34] Inventory screen (D§8.1)', () => {
     expect(field('pieces.0')).not.toBeNull();
     setValue(field('qty.0'), '18.5');
     setValue(field('price.0'), '33,300');
-    setValue(field('supplier'), 'Haji');
+    setValue(field('supplier'), 'Haj');
+    m!.click($('[data-pick="HAJI"]')); // 14 v0.3 P-19: from the list
     // S4: track_piece_count ⇒ piece_count required on the line: asked here, nothing sent without it
     m!.click(m!.button('Save', $(FORM)!));
     await flush();
@@ -208,7 +209,7 @@ describe('[08d #34] Inventory screen (D§8.1)', () => {
     m!.click(m!.button('Save', $(FORM)!));
     await flush();
     expect(hub.sent('receive')).toEqual([
-      { expected_open_day_id: DAY_ID, supplier_name_freetext: 'Haji', lines: [{ stock_item_id: 'PAYE', unit_name: 'kg', qty_num: 185, qty_den: 10, piece_count: 92, price_total_minor: '3330000' }] },
+      { expected_open_day_id: DAY_ID, supplier_id: 'HAJI', settle: 'later', lines: [{ stock_item_id: 'PAYE', unit_name: 'kg', qty_num: 185, qty_den: 10, piece_count: 92, price_total_minor: '3330000' }] },
     ]);
     expect($(FORM)).toBeNull();
     // beef has no piece count
