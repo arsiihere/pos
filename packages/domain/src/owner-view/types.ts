@@ -1,6 +1,7 @@
 // 07 v0.9.2 §5.3: the OwnerDay document (schema v1), one per day session. The Zod schema (`OwnerDaySchemaV1`, .strict())
 // lives in @pos/events; a type test there ties the two together. Browser-safe: the hash is in `@pos/domain/hash`.
 
+import type { BoughtSums } from '../purchase/buying.js';
 import type { Unit } from '../units.js';
 
 /** §3.6: every record key (ids, reason codes). Names are never keys, only array values (C-2). */
@@ -133,6 +134,42 @@ export interface OwnerPurchases {
   without_order: number;
 }
 
+/** ⚠️ 15 v0.4 O-39 to O-42: what each supplier's goods of 30 business dates cost, and how his orders came. */
+export interface OwnerBuying {
+  /** the last of the dates */
+  to: string;
+  items: Array<{ stock_item_id: string; stock_unit: Unit; no_supplier: number; suppliers: OwnerBoughtFrom[] }>;
+}
+export interface OwnerBoughtFrom extends BoughtSums {
+  supplier_id: string;
+  /** went back at the door and was not paid for */
+  bad_not_charged_qty: number;
+  last: { business_date: string; amount_minor: number; qty: number } | null;
+  /** order lines that can be judged, and those of them short or late; `no_answer` is beside them */
+  orders: number;
+  short: number;
+  late: number;
+  no_answer: number;
+}
+
+export const OWNER_STOCK_WHY = ['never', 'old', 'unit', 'below'] as const;
+/** ⚠️ 15 v0.4 O-44: what is there of each bought item, and what the dishes used on its sale days. */
+export interface OwnerStock {
+  at: number;
+  dishes_left_out: number;
+  items: Array<{
+    stock_item_id: string;
+    stock_unit: Unit;
+    there: number | null;
+    why?: (typeof OWNER_STOCK_WHY)[number];
+    counted: string | null;
+    /** over all sale days; null = no published recipe uses it */
+    used: number | null;
+    sale_days: number;
+    more_used?: true;
+  }>;
+}
+
 /** ⚠️ 16 v0.2 K-4: why an item of a closed sheet is not reliable; one per item. */
 export const OWNER_SHORTAGE_REASONS = [
   'baseline',
@@ -234,6 +271,9 @@ export interface OwnerDay {
   deliveries?: OwnerDeliveries;
   /** ⚠️ 15 v0.3 O-37: the day's deliveries that stand, and those of them without an order before; absent = an older hub. */
   purchases?: OwnerPurchases;
+  /** ⚠️ 15 v0.4 O-38: beside `deliveries`. */
+  buying?: OwnerBuying;
+  stock?: OwnerStock;
   /** ⚠️ 16 v0.2 K-7: null = the day has no closed sheet; absent = an older hub (or a sheet that could not be read). */
   shortage?: OwnerShortage | null;
 }
