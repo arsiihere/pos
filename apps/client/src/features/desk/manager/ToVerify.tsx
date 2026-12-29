@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Chip, Ico, Money, Num, Tm } from '../parts';
+import { t } from '../../../i18n';
+import { fill } from '../../../i18n/en';
 import { DtText, dt } from '../i18n';
 import { clockText } from '../format';
 import type { ToVerifyRow } from '../data/types';
@@ -56,7 +58,8 @@ export function ToVerify(p: ReportProps) {
       </Chip>
     ) : (
       <Chip tone="danger" icon="x">
-        {dt('ver.not')}
+        {/* ⚠️ 12r v0.10 DP-12: who carries it */}
+        {r.door?.charge == null ? dt('ver.not') : `${dt('ver.not')}: ${r.door.charge === 'rider' ? (r.door.rider_name ?? '—') : r.door.charge === 'cashier' ? (r.taken_by_name ?? '—') : t('dpay.ver.restaurant')}`}
       </Chip>
     );
   return (
@@ -105,7 +108,10 @@ export function ToVerify(p: ReportProps) {
                       <td>
                         <Money m={r.amount_minor} />
                       </td>
-                      <td>{r.taken_by_name ?? '—'}</td>
+                      <td>
+                        {r.taken_by_name ?? '—'}
+                        {r.door !== undefined && r.door.rider_name !== null && <small className="dk-ver-from"> · {fill(t('dpay.ver.rider'), { name: r.door.rider_name })}</small>}
+                      </td>
                       <td className="dk-ver-state">{state(r)}</td>
                       <td>
                         {/* ⚠️ 05 v1.0.86 QA23-12, v1.0.88 QA24-17: the buttons' place and order (VerifyButtons) */}

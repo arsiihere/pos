@@ -36,6 +36,7 @@ export function phoneRequestOf(v: RequestView): PhoneRequest {
   return {
     alert_id: v.alert_id,
     kind: v.kind,
+    ...(v.door_return === undefined ? {} : { door_return: v.door_return }),
     raised_at: v.raised_at,
     // ⚠️ 05 v1.0.68 QA11 NIT: the card's Reason row says the reason — the title never repeats it ("… · Cold" twice)
     title: withoutReason(alertText(v), reasonText(d.reason ?? null, v.card ?? null)),
@@ -94,7 +95,7 @@ export async function withRequestFacts(transport: BillingTransport, requests: re
 /** 05 v1.0.41 DB-4: To verify on the phone — desk-build's `toVerify` / `verifyPayment` on the shell's transport */
 export function phoneVerifyApi(transport: BillingTransport): PhoneVerifyApi {
   const api = billingApi(transport);
-  return { toVerify: (o) => api.toVerify(o), verifyPayment: (p) => api.verifyPayment(p) };
+  return { toVerify: (o) => api.toVerify(o), verifyPayment: (p) => api.verifyPayment(p), doorPayments: (c) => api.doorPayments(c) };
 }
 
 /** ⚠️ 05 v1.0.68 QA11 NIT: a card title without its trailing " · <reason>" (the card shows the reason on its own row) */
