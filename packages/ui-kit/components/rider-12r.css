@@ -122,7 +122,15 @@ html,body{margin:0;height:100%}
   .rd .rd-ways button{min-height:64px}
   .rd-pic>div:first-child{height:104px}
 }
-.rd .rd-locoff{background:var(--accent-tint)}
+.rd .rd-locoff{background:var(--warn-tint)}
 .rd .rd-locoff .ico{flex:none}
 .rd .rd-locoff small{font-size:16px}
 .rd-other .money{flex:none;white-space:nowrap}
+/* the location notice in Urdu on a short phone: "You can switch it off" must be seen too */
+@media (max-height:720px){
+  .rd[data-screen=location] .dl-ap{gap:8px;padding-block:10px}
+  .rd[data-screen=location] .dl-note{padding-block:8px}
+  .rd[data-screen=location][dir=rtl] .dl-ap h1{font-size:21px;line-height:1.7}
+  .rd[data-screen=location][dir=rtl] .dl-note :is(b,small){line-height:1.65}
+  .rd[data-screen=location][dir=rtl] .dl-note small{font-size:15px}
+}

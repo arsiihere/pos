@@ -21,6 +21,8 @@ export interface StandIn extends RiderNative {
   start(ms?: number): () => void;
   /** false = he left the staff Wi-Fi. */
   setOnline(online: boolean): void;
+  /** He switched the location off in Android. */
+  locationOff(): void;
 }
 
 interface Tap {
@@ -482,6 +484,7 @@ export function riderStandIn(deps: StandInDeps): StandIn {
       const timer = setInterval(() => void worker(round), ms);
       return () => clearInterval(timer);
     },
+    locationOff: () => write({ permissions: { ...disk.permissions, location: false } }),
     setOnline(on) {
       online = on;
       if (!on) healthy = false;

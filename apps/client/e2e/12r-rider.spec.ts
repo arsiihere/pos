@@ -222,6 +222,31 @@ test('[12r §8.1, G1-4, G1-5] a rider’s trip on his phone: code, PIN, cash, Ja
     await look(page, 'stop', info);
 
     const cash = () => page.locator('[data-mode="cash"]').click();
+    // ---- the owner switches the location on: told once, and never in the way (GT-6 – GT-8)
+    const cfg = branchConfig()!;
+    swapBranchConfig({ config: { ...cfg, delivery: { ...cfg.delivery!, rider_tracking_enabled: true, branch_lat: 31.52, branch_lng: 74.36 } }, snapshotHash: 'c'.repeat(64), configVersion: cfg.config_version, snapshotSchemaVersion: 4, appliedAt: d.hub.clock.branchNow() });
+    await expect(at(page, 'location')).toContainText(EN.loc_title, { timeout: 15_000 });
+    await look(page, 'location', info);
+    await press(page, 'rules_ok');
+    await expect(at(page, 'stop')).toBeVisible();
+    await press(page, 'back');
+    await expect(page.locator('.rd-locoff')).toHaveCount(0); // Android asked, he allowed
+    await page.evaluate(() => (window as W).riderStandIn.locationOff());
+    await expect(page.locator('.rd-locoff')).toContainText(EN.loc_off);
+    await look(page, 'location-off', info);
+    await page.locator('.rd-locoff').click();
+    await expect(page.locator('.rd-locoff')).toHaveCount(0);
+    // the chunk apps/rider makes (TrackerTest.aChunkAsTheHubReadsIt), under the device token alone
+    const token = await page.evaluate(() => (JSON.parse(sessionStorage.getItem('rider-stand-in')!) as { pairing: { device_token: string } }).pairing.device_token);
+    const t = d.hub.clock.branchNow();
+    const track = await request.post(`${d.baseURL}/delivery/track`, {
+      headers: { Authorization: `Bearer ${token}` },
+      data: { chunks: [{ chunk_id: ids.next(), trip_id, staff_id: PEOPLE.rider.staff_id, points: [{ t, lat: 31.52041, lng: 74.35871, acc: 12, spd: 4.3, mock: true, tap: 'C1' }, { t, lat: 31.52, lng: 74.36, acc: 8 }], gaps: [{ from: t, to: t + 5_000, reason: 'no_gps' }] }] },
+    });
+    expect(await track.json()).toMatchObject({ data: { chunks: [{ result: 'stored' }] } });
+    expect(JSON.parse(d.hub.deps.db.prepare('SELECT points_json FROM rider_track_chunks WHERE trip_id = ?').pluck().get(trip_id) as string)).toMatchObject({ points: [{ lat: 31.52041, tap: 'C1' }, { lat: 31.52 }], gaps: [{ reason: 'no_gps' }] });
+    await row(page, omar).click();
+
     // ---- on the road: no Wi-Fi. Cash, undone once, then kept
     await online(false);
     await press(page, 'delivered');

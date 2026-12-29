@@ -149,6 +149,21 @@ class TrackerTest {
         assertEquals(Gps.On(60_000), step())
     }
 
+    /** §6.9, word for word: apps/client/e2e/12r-rider.spec.ts sends this very chunk to a real hub. */
+    @Test fun aChunkAsTheHubReadsIt() {
+        val at = Stamp(phone.elapsed, phone.boot, 1_798_500_000_000)
+        store.addTrack(TrackRow(0, "T1", "A", at, null, Fix(31.5204149, 74.3587111, 12.4f, 4.26f, true), "C1", null))
+        store.addTrack(TrackRow(0, "T1", "A", at, null, Fix(31.52, 74.36, 8f, null, false), null, null))
+        store.addTrack(TrackRow(0, "T1", "A", at, at.copy(wall = at.wall + 5_000), null, null, "no_gps"))
+        val body = JSONObject(gps.batch(1).single().body)
+        assertEquals(setOf("chunk_id", "trip_id", "staff_id", "points", "gaps"), body.keys().asSequence().toSet())
+        assertEquals(listOf("T1", "A"), listOf(body.getString("trip_id"), body.getString("staff_id")))
+        val (one, two) = body.getJSONArray("points").objects()
+        assertSameJson("""{"t":1798500000000,"lat":31.52041,"lng":74.35871,"acc":12,"spd":4.3,"mock":true,"tap":"C1"}""", one)
+        assertSameJson("""{"t":1798500000000,"lat":31.52,"lng":74.36,"acc":8}""", two)
+        assertSameJson("""{"from":1798500000000,"to":1798500005000,"reason":"no_gps"}""", body.getJSONArray("gaps").objects().single())
+    }
+
     // ---- GT-4: gaps
 
     @Test fun theReasonOfASilence() {
