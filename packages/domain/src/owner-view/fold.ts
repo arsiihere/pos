@@ -1,4 +1,5 @@
 import type { ReportDocInput } from '../billing/docs.js';
+import type { OwnerDayFormsPart } from '../forms/index.js';
 import {
   DISCOUNT_CODE_PATTERN,
   ID_KEY_PATTERN,
@@ -74,6 +75,8 @@ export interface OwnerInputs {
   stock?: OwnerStock;
   /** ⚠️ 16 v0.2 K-7: the day's closed sheet; null = none. */
   shortage?: OwnerShortage | null;
+  /** ⚠️ 17 v0.4 C-33: the forms of the day; null = none used, absent = could not be built. */
+  forms?: OwnerDayFormsPart | null;
   /** Read 9: the session's audit rows of the 5 leak actions (C-3; owner G-6: not order_cancelled, nor item_removed before any print; v0.9.6 Q-5), oldest first. */
   audit: readonly OwnerAuditRow[];
   /** Read 11: the session's waste lines, valued by the hub. */
@@ -499,5 +502,6 @@ export function foldOwnerDay(i: OwnerInputs): OwnerDay {
     ...(i.buying === undefined ? {} : { buying: i.buying }), // ⚠️ 15 v0.4 O-38
     ...(i.stock === undefined ? {} : { stock: i.stock }),
     ...(i.shortage === undefined ? {} : { shortage: i.shortage }), // ⚠️ 16 v0.2 K-7
+    ...(i.forms === undefined ? {} : { forms: i.forms }), // ⚠️ 17 v0.4 C-33
   };
 }

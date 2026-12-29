@@ -12,6 +12,7 @@ import {
   SUPPLIER_SHOWN_MAX,
   type OwnerLeakKind,
 } from '@pos/domain';
+import { OwnerDayFormsSchema } from '../forms/owner-day.js';
 
 // 07 v0.9.2 §5.3: OwnerDaySchemaV1, .strict() at every level. The domain type `OwnerDay` (@pos/domain) is tied to it by
 // a type test. §3.6: every record key is an IdKey (a discount code follows the config rule); names are array values or
@@ -258,4 +259,6 @@ export const OwnerDaySchemaV1 = obj({
   // ⚠️ 16 v0.2 K-7: null = no closed sheet; absent = an older hub. No version bump: the cloud is deployed before a hub
   // that writes it.
   shortage: OwnerShortageSchema.nullable().optional(),
+  // ⚠️ 17 v0.4 C-33: null = no form was used; absent = an older hub, or not built. No version bump, as `shortage`.
+  forms: OwnerDayFormsSchema.nullable().optional(),
 });

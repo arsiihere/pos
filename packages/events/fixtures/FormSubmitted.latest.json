@@ -1,0 +1,39 @@
+{
+  "event_id": "01J00000000000000000000009",
+  "tenant_id": "01J00000000000000000000002",
+  "branch_id": "01J00000000000000000000003",
+  "schema_version": 1,
+  "occurred_at": 1761000000000,
+  "recorded_at": 1761000000000,
+  "actor_id": "01J00000000000000000000040",
+  "device_id": "01J00000000000000000000050",
+  "seq": 2,
+  "stream_type": "audit",
+  "stream_id": "BD1",
+  "event_type": "FormSubmitted",
+  "payload": {
+    "business_day_id": "BD1",
+    "submission_id": "01J00000000000000000000070",
+    "form_id": "F2",
+    "rev": 1,
+    "answers": [
+      {
+        "field_id": "ccccccc1",
+        "value": {
+          "type": "time",
+          "time": "16:05"
+        }
+      },
+      {
+        "field_id": "ccccccc2",
+        "value": {
+          "type": "choice",
+          "ids": [
+            "bbbbbbb1"
+          ]
+        },
+        "note": "ok"
+      }
+    ]
+  }
+}

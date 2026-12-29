@@ -1,0 +1,24 @@
+{
+  "event_id": "01J00000000000000000000009",
+  "tenant_id": "01J00000000000000000000002",
+  "branch_id": "01J00000000000000000000003",
+  "schema_version": 1,
+  "occurred_at": 1761000000000,
+  "recorded_at": 1761000000000,
+  "actor_id": "01J00000000000000000000040",
+  "device_id": "01J00000000000000000000050",
+  "seq": 2,
+  "stream_type": "audit",
+  "stream_id": "BD1",
+  "event_type": "FormFieldAnswered",
+  "payload": {
+    "business_day_id": "BD1",
+    "form_id": "F1",
+    "field_id": "aaaaaaa2",
+    "value": {
+      "type": "number",
+      "n": -900
+    },
+    "note": "The door was open"
+  }
+}

@@ -287,3 +287,11 @@ export * from './events/purchase/PurchaseOrderMoved.v1.js'; // ⚠️ 15 v0.3 §
 export * from './events/purchase/PurchaseOrderLinesClosed.v1.js'; // ⚠️ 15 v0.3 §5
 export * from './events/purchase/PettyCashJoined.v1.js'; // ⚠️ 15 v0.3 O-31
 export * from './events/purchase/PettyCashUnjoined.v1.js'; // ⚠️ 15 v0.3 O-33
+export * from './forms/schema.js'; // ⚠️ 17 v0.4 §3
+export * from './forms/wire.js'; // ⚠️ 17 v0.4 §5
+export * from './forms/owner-day.js'; // ⚠️ 17 v0.4 §6
+export * from './admin/forms.js'; // ⚠️ 17 v0.4 §6
+export * from './events/form/parts.js'; // ⚠️ 17 v0.4 §4
+export * from './events/form/DayFormsTaken.v1.js'; // ⚠️ 17 v0.4 §4
+export * from './events/form/FormFieldAnswered.v1.js'; // ⚠️ 17 v0.4 §4
+export * from './events/form/FormSubmitted.v1.js'; // ⚠️ 17 v0.4 §4

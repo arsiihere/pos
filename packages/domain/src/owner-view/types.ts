@@ -1,6 +1,7 @@
 // 07 v0.9.2 §5.3: the OwnerDay document (schema v1), one per day session. The Zod schema (`OwnerDaySchemaV1`, .strict())
 // lives in @pos/events; a type test there ties the two together. Browser-safe: the hash is in `@pos/domain/hash`.
 
+import type { OwnerDayFormsPart } from '../forms/index.js';
 import type { BoughtSums } from '../purchase/buying.js';
 import type { Unit } from '../units.js';
 
@@ -276,6 +277,8 @@ export interface OwnerDay {
   stock?: OwnerStock;
   /** ⚠️ 16 v0.2 K-7: null = the day has no closed sheet; absent = an older hub (or a sheet that could not be read). */
   shortage?: OwnerShortage | null;
+  /** ⚠️ 17 v0.4 C-33: null = no form was used that day; absent = an older hub, or not built */
+  forms?: OwnerDayFormsPart | null;
 }
 
 // ---------------------------------------------------------------------------------------------------------------------

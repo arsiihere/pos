@@ -1,0 +1,61 @@
+{
+  "event_id": "01J00000000000000000000009",
+  "tenant_id": "01J00000000000000000000002",
+  "branch_id": "01J00000000000000000000003",
+  "schema_version": 1,
+  "occurred_at": 1761000000000,
+  "recorded_at": 1761000000000,
+  "actor_id": "01J00000000000000000000040",
+  "device_id": "01J00000000000000000000050",
+  "seq": 2,
+  "stream_type": "audit",
+  "stream_id": "BD1",
+  "event_type": "DayFormsTaken",
+  "payload": {
+    "business_day_id": "BD1",
+    "forms": [
+      {
+        "form_id": "F1",
+        "rev": 3,
+        "name": "Closing",
+        "when": "closing",
+        "fields": [
+          {
+            "id": "aaaaaaa1",
+            "label": "Gas closed",
+            "required": true,
+            "type": "tick"
+          },
+          {
+            "id": "aaaaaaa2",
+            "label": "Freezer",
+            "required": true,
+            "type": "number",
+            "unit": "°C",
+            "min": -2500,
+            "max": -1500
+          },
+          {
+            "id": "aaaaaaa3",
+            "label": "Kitchen",
+            "required": false,
+            "type": "choice",
+            "many": false,
+            "options": [
+              {
+                "id": "bbbbbbb1",
+                "label": "Clean"
+              },
+              {
+                "id": "bbbbbbb2",
+                "label": "Not clean",
+                "needs_note": true
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "left_out": 1
+  }
+}
