@@ -43,6 +43,8 @@ vi.mock('../src/lib/client-dist', async (importOriginal) => {
 // make from that route's authenticated response. Every other directive byte-identical; the cloud's header unchanged.
 const CLOUD_EXPECTED_CSP = "default-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
 const HUB_EXPECTED_CSP = "default-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; img-src 'self' blob:";
+// ⚠️ 12r v0.10 MP-4 (row W-1): /staff/ alone, for the map: images from data: URLs, and workers from the hub itself only.
+const STAFF_EXPECTED_CSP = "default-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; img-src 'self' blob: data:; worker-src 'self'";
 
 function buildDir(files: Record<string, string>): string {
   const dir = mkdtempSync(join(tmpdir(), 'client-dist-'));
@@ -200,6 +202,39 @@ describe('client-dist', () => {
     expect((await hub2.app.inject({ method: 'GET', url: '/p/sw.js' })).body).toContain('/*POS_PRECACHE*/ null');
   });
 
+  it('[12r v0.10 W-1; R27] serves map fonts, JSON and .mjs with their types; nothing under a dot folder or a dot name; the precache leaves map-fonts/ out', async () => {
+    const own = buildDir({
+      'index.html': '<!doctype html><head></head>',
+      'sw.js': 'const PRECACHE = /*POS_PRECACHE*/ null;',
+      'map-fonts/Noto Sans Regular/0-255.pbf': 'glyphs',
+      'map-style.json': '{"version":8}',
+      'assets/worker-a1.mjs': 'self.x=1;',
+      '.vite/manifest.json': '{}',
+      '.secret.json': '{}',
+      'assets/.map/x.json': '{}',
+    });
+    cleanups.push(() => rmSync(own, { recursive: true, force: true }));
+    const hub = await createTestHub();
+    cleanups.push(() => hub.close());
+    registerHubClientDist(hub.app, { prefix: '/s/', dir: own, routeConfig: { group: 'static' }, serviceWorker: 'sw.js' });
+    await hub.app.ready();
+    for (const [name, type] of [
+      ['map-fonts/Noto%20Sans%20Regular/0-255.pbf', 'application/x-protobuf'],
+      ['map-style.json', 'application/json; charset=utf-8'],
+      ['assets/worker-a1.mjs', 'text/javascript; charset=utf-8'],
+    ] as const) {
+      const res = await hub.app.inject({ method: 'GET', url: `/s/${name}` });
+      expect(res.statusCode, name).toBe(200);
+      expect(res.headers['content-type'], name).toBe(type);
+      expect(res.headers['content-security-policy'], name).toBe(HUB_EXPECTED_CSP);
+    }
+    for (const name of ['.vite/manifest.json', '.secret.json', 'assets/.map/x.json']) {
+      expect((await hub.app.inject({ method: 'GET', url: `/s/${name}` })).statusCode, name).toBe(404);
+    }
+    const sw = await hub.app.inject({ method: 'GET', url: '/s/sw.js' });
+    expect(JSON.parse(/const PRECACHE = (.*);/.exec(sw.body)![1]!).files).toEqual(['assets/worker-a1.mjs', 'map-style.json']);
+  });
+
   it('[00 HPA v1.15 §8.2 SW-1] the built /staff/ entry carries the kiosk worker, filled with the build the hub loaded', async () => {
     const hub = await createTestHub();
     cleanups.push(() => hub.close());
@@ -223,9 +258,11 @@ describe('client-dist', () => {
     const stock = await hub.app.inject({ method: 'GET', url: '/admin/stock/' });
     const page = await hub.app.inject({ method: 'GET', url: '/staff/' });
     expect(page.statusCode).toBe(200);
-    for (const header of ['content-security-policy', 'cache-control', 'content-type']) {
+    for (const header of ['cache-control', 'content-type']) {
       expect(page.headers[header], header).toBe(stock.headers[header]);
     }
+    expect(stock.headers['content-security-policy']).toBe(HUB_EXPECTED_CSP);
+    expect(page.headers['content-security-policy']).toBe(STAFF_EXPECTED_CSP);
     expect(page.body).toContain('/staff/assets/');
     // the envelope ids and the hub clock for the staff app (as /admin/approve embeds the ids, 00 M79)
     const provisioned = hub.deps.config.provisioned!;
@@ -236,8 +273,9 @@ describe('client-dist', () => {
     const asset = /\/staff\/(assets\/[^"]+\.js)/.exec(page.body)![1]!;
     const js = await hub.app.inject({ method: 'GET', url: `/staff/${asset}` });
     expect(js.headers['cache-control']).toBe('public, max-age=31536000, immutable');
-    expect(js.headers['content-security-policy']).toBe(HUB_EXPECTED_CSP);
+    expect(js.headers['content-security-policy']).toBe(STAFF_EXPECTED_CSP);
     expect(listRouteGuards(hub.app).filter((r) => r.url.startsWith('/staff/') && r.method === 'GET')).toEqual([
+      { method: 'GET', url: '/staff/map/city.pmtiles', guards: ['host', 'guest'] }, // 12r MP-1
       { method: 'GET', url: '/staff/', guards: ['host', 'provisioned', 'guest'] },
       { method: 'GET', url: '/staff/*', guards: ['host', 'provisioned', 'guest'] },
     ]);
@@ -266,9 +304,10 @@ describe('client-dist', () => {
     const staff = await hub.app.inject({ method: 'GET', url: '/staff/' });
     const page = await hub.app.inject({ method: 'GET', url: '/kds/' });
     expect(page.statusCode).toBe(200);
-    for (const header of ['content-security-policy', 'cache-control', 'content-type']) {
+    for (const header of ['cache-control', 'content-type']) {
       expect(page.headers[header], header).toBe(staff.headers[header]);
     }
+    expect(page.headers['content-security-policy']).toBe(HUB_EXPECTED_CSP); // 12r R27: unchanged beside /staff/
     expect(page.body).toContain('/kds/assets/k1.js');
     const provisioned = hub.deps.config.provisioned!;
     expect(page.body).toContain(`<meta name="pos-tenant-id" content="${provisioned.tenant_id}">`);
