@@ -4936,6 +4936,8 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'owner_view.chart.now': 'ابھی',
   'owner_view.take.ahead': '{t} سے عام {wd} سے آگے۔',
   'owner_view.order_type': 'آرڈر کی قسم',
+  'owner_view.offered': 'فون نے ڈش کے ساتھ کیا پیش کیا:',
+  'owner_view.offered_row': '{from} کے ساتھ {item}: {shown} بار دکھایا، {n} بکے، {rs}',
   'owner_view.qr': 'مہمانوں کے فون سے (QR): {n} آرڈر، {rs}، ٹیکس کے بغیر۔', // 02q X-10a
   'owner_view.order_type_take': 'فروخت کا {p}% ڈائن اِن سے آیا۔',
   'owner_view.pay_take': 'لی گئی رقم میں کیش {p}% ہے۔',

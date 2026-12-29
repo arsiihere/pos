@@ -72,6 +72,16 @@ export interface OwnerTaxLine {
 export interface OwnerQr {
   rounds: number;
   sales_minor: number;
+  /** X-10: what the phone offered beside a dish (G-4), best sellers first; absent = nothing was offered or taken */
+  suggestions?: OwnerSuggestion[];
+}
+/** `shown` = how often it stood on a phone; `units`, `sales_minor` = what was taken and stayed on the bill (as `items`) */
+export interface OwnerSuggestion {
+  from_item_id: string;
+  item_id: string;
+  shown: number;
+  units: number;
+  sales_minor: number;
 }
 /** Q07-1, Q07-9: see OwnerDay sums.items_meta. */
 /** v0.9.6 Q07-1: Food cost's per-row recipe status (08 `ItemStatus`). A margin shows only for 'costed'; a merge or a

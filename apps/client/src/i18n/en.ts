@@ -7222,6 +7222,8 @@ export const en = {
   'owner_view.chart.now': 'Now',
   'owner_view.take.ahead': 'Ahead of a usual {wd} since {t}.',
   'owner_view.order_type': 'Order type',
+  'owner_view.offered': 'What their phones offered beside a dish:',
+  'owner_view.offered_row': '{from} → {item}: shown {shown} times, {n} sold, {rs}',
   'owner_view.qr': 'From guests’ phones (QR): {n} orders, {rs}, tax not counted.', // 02q X-10a
   'owner_view.order_type_take': 'Dine in brought {p}% of sales.',
   'owner_view.pay_take': 'Cash is {p}% of money taken.',

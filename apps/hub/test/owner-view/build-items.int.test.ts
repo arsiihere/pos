@@ -174,4 +174,19 @@ describe('07 owner build: items from Food cost reads 1–4 (§3.3, §7.1 reads 5
     expect(qr).toEqual({ rounds: 2, sales_minor: items[0]!.sales_minor / 2 });
     expect(qr!.sales_minor).toBeGreaterThan(0);
   });
+
+  it('02q X-10, G-4: what the phones offered beside a dish: how often it stood there, what was taken and stayed, in units and rupees', async () => {
+    kit = await startKit();
+    const day = sessionId(kit.hub);
+    const order_id = appendOrder(kit.hub, { order_type: 'takeaway', placed_by: GUEST_ACTOR_ID, lines: [{ order_item_id: 'G_1', item_id: FX.naan, quantity: 3 }, { order_item_id: 'G_2', item_id: FX.naan, quantity: 1 }] }).order_id;
+    kit.hub.deps.writer.run(({ db }) => {
+      db.prepare("UPDATE order_lines SET suggested_from = 'KARAHI' WHERE order_item_id = 'G_1'").run();
+      const date = db.prepare('SELECT business_date FROM orders WHERE order_id = ?').pluck().get(order_id);
+      for (const [from, item, n] of [['KARAHI', FX.naan, 40], ['KARAHI', 'RAITA', 7]]) db.prepare('INSERT INTO qr_suggestion_shown VALUES (?, ?, ?, ?)').run(date, from, item, n);
+      db.prepare("INSERT INTO qr_suggestion_shown VALUES ('2001-01-01', 'KARAHI', 'RAITA', 99)").run();
+    });
+    await closeBill(kit, { order_id });
+    const { qr } = (await build(kit.hub, day)).doc.sums;
+    expect(qr!.suggestions).toEqual([{ from_item_id: 'KARAHI', item_id: FX.naan, shown: 40, units: 3, sales_minor: (qr!.sales_minor * 3) / 4 }, { from_item_id: 'KARAHI', item_id: 'RAITA', shown: 7, units: 0, sales_minor: 0 }]);
+  });
 });

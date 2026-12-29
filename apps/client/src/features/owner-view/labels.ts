@@ -1,4 +1,4 @@
-import type { OwnerLeakKind, OwnerNames } from '@pos/domain';
+import { GUEST_ACTOR_ID, type OwnerLeakKind, type OwnerNames } from '@pos/domain';
 import type { IconName } from '../../components/Icon';
 import { language, t, type MessageKey } from '../../i18n';
 import { DESK_STRINGS, type DeskKey } from '../desk/strings.gen';
@@ -42,6 +42,7 @@ export const KIND_ICON: Record<OwnerLeakKind, IconName> = {
 /** A staff name from the doc's names, else the id's tail (never blank). */
 export function staffName(names: OwnerNames, id: string | null): string {
   if (id === null) return '—';
+  if (id === GUEST_ACTOR_ID) return 'QR'; // 02q X-10: a guest's phone
   return names.staff[id] ?? `…${id.slice(-4)}`;
 }
 

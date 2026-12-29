@@ -165,6 +165,11 @@ describe('[07 §3.6] compose views', () => {
     expect(qr()).toEqual({ rounds: 4, sales_minor: 90_000 });
     b.sums.qr = { rounds: 1, sales_minor: 10_000 };
     expect(qr()).toEqual({ rounds: 5, sales_minor: 100_000 });
+    // X-10: the pairs of all days together, best sellers first
+    const pair = (item_id: string, shown: number, units: number, sales_minor: number) => ({ from_item_id: 'KARAHI', item_id, shown, units, sales_minor });
+    a.sums.qr = { ...a.sums.qr, suggestions: [pair('RAITA', 10, 2, 2_000), pair('ROTI', 5, 4, 16_000)] };
+    b.sums.qr = { ...b.sums.qr, suggestions: [pair('RAITA', 30, 9, 18_000)] };
+    expect(qr()!.suggestions).toEqual([pair('RAITA', 40, 11, 20_000), pair('ROTI', 5, 4, 16_000)]);
   });
 
   it('[Q07-1, Q07-9] items_meta: Food cost coverage weighted by revenue over the docs, unreliable below 95 %, open units summed', () => {
