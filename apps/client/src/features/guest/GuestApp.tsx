@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { GuestError, guestApi, wordOf, type Availability, type CartOp, type Ended, type JoinInput, type Menu, type Quote, type View, type ViewLine, type Why } from './api';
-import { Going, money, Outcome, SendPart } from './Order';
+import { Going, money, Outcome, SendPart, type Serve } from './Order';
 import { OldBills, OurTable } from './OurTable';
 import { store } from './store';
 import { openStream } from './stream';
@@ -224,6 +224,7 @@ function Table({ t, lang, token, view, setView, over }: TableProps) {
   const [problem, setProblem] = useState<Key | null>(null);
   const [waiting, setWaiting] = useState(0);
   const [quote, setQuote] = useState<Quote | null>(null);
+  const [serve, setServe] = useState<{ order: number; as: Serve } | null>(null);
 
   useEffect(
     () =>
@@ -316,6 +317,8 @@ function Table({ t, lang, token, view, setView, over }: TableProps) {
   const tables = view.tables.join(' + ');
   useEffect(() => store.setTable(tables), [tables]);
   const at = noCart && tab === 'cart' ? 'menu' : tab;
+  // S-2 (QA P3-13): the choice stays until the order has gone; the next one starts anew
+  const order = view.rounds.filter((r) => r.source === 'qr').length;
   const shownKey = `shown_${view.shown}`;
   const count = view.cart.lines.reduce((sum, l) => sum + (l.quantity ?? 1), 0);
   const why = new Map(availability?.unavailable.map((u) => [u.item_id, u.why]));
@@ -338,7 +341,7 @@ function Table({ t, lang, token, view, setView, over }: TableProps) {
         ) : (
           <>
             <Cart t={t} view={view} menu={menu} quote={quote} can={canChoose} busy={waiting > 0} tap={tap} />
-            {menu !== null && <SendPart onQuote={setQuote} t={t} token={token} view={view} menu={menu} live={live && waiting === 0} day_open={availability?.day_open !== false} stock={JSON.stringify(availability?.unavailable ?? [])} />}
+            {menu !== null && <SendPart chosen={serve?.order === order ? serve.as : null} setServe={(as) => setServe({ order, as })} onQuote={setQuote} t={t} token={token} view={view} menu={menu} live={live && waiting === 0} day_open={availability?.day_open !== false} stock={JSON.stringify(availability?.unavailable ?? [])} />}
           </>
         )}
       </main>

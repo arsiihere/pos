@@ -2,19 +2,29 @@
 
 Method: `docs/plans/02q-loop.md`. The lead writes this file until `READY FOR QA`; the fixer adds the kit's state with every push until `READY FOR MERGE`.
 
-**State: READY FOR QA. Phase 3.** Phases 1 and 2 are DONE (Phase 2: QA CLEAN at `d2f349535d3e`, reviewed by the lead, 29 Dec 2026). Phase 3 and `origin/main` of 29 Dec are merged into this branch. From now only the fixer pushes code here, until `READY FOR MERGE`. Both prompt files are new: read them again.
+**State: READY FOR QA. Phase 4.** Phases 1, 2 and 3 are DONE (Phase 3: QA CLEAN at `f260b2c2f985`, reviewed by the lead, 29 Dec 2026). Phase 4 is merged into this branch. From now only the fixer pushes code here, until `READY FOR MERGE`. Both prompt files are new: read them again.
 
 | Phase | State |
 |---|---|
 | 1. Ground | DONE, 29 Dec 2026. Its full CI on the merged head comes with the PR into `main`, when the owner says so |
 | 2. Scan and choose | DONE, 29 Dec 2026. Its full CI comes with the PR into `main`, when the owner says so |
-| 3. To the kitchen | built, reviewed by two fresh agents (8 major, 16 minor; all major fixed), in QA |
-| 4. Bill and calls | the lead builds it on `qr/02q-phase-4` |
+| 3. To the kitchen | DONE, 29 Dec 2026. Its full CI comes with the PR into `main`, when the owner says so |
+| 4. Bill and calls | built, reviewed by two fresh agents (0 blockers, 5 major, 12 minor; all major and nearly all minor fixed), in QA |
 | 5. The look | – |
 | Load, isolation, trial | – |
 | 6. Design C and comforts | – |
 | 7. Suggestions | – |
 | 8. PDF, report | – |
+
+## From the lead, 29 Dec 2026, 15:00: Phase 4
+
+1. **No reset of the hub database:** the migration is the same (`0054_table_qr`). **The kit's cloud must be built from the same commit, before the hub:** the owner's day document has a new field (`sums.qr`), and an older cloud refuses the whole day.
+2. New for you: spec rows B-8 to B-12 (calls, the ask, the bill, the status, the phones at a table, the frame `guests`), the plan's "Phase 4, state".
+3. P3-3 is built now: the desk says "is sending an order", then what came. The pause of one table has its button: More, "Phones at this table".
+4. When a visit is over, the phone's tab "Ordered" of P3-5 is now "Our table", which is always there.
+5. **QA's remark** ("Bilal just seated G2" in red, said to Bilal himself, beside the right line): yes, a fault, minor. After a guest has sent first, the person who pressed reads only the line with the guest's name. Please fix it with your first push, test first.
+6. P3-2 and P3-14 are `main`'s: Later, with the other old faults.
+7. The browser has not seen the tablet's and the desk's new parts yet (Done in the table's sheet, "2 phones choosing", "is sending"). Look at their layout first, English and Urdu, before KIT READY.
 
 ## From the lead, 29 Dec 2026, 11:50
 
@@ -34,7 +44,7 @@ First push of the phase. Own checks: typecheck, lint, all related tests (10,679 
 
 | Bug | Class | What | State |
 |---|---|---|---|
-| P2-6 | A, minor | The request to take back a give-back now says so (PC-6); reopened once (amount and method were missing on the banner, the PIN page and the cashier's list) | **FIXED again, test it** |
+| P2-6 | A, minor | The request to take back a give-back now says so (PC-6); reopened once (amount and method were missing on the banner, the PIN page and the cashier's list) | CLOSED by QA on `5740316504e4` |
 | P3-1 | C (kit), major | The kit's page Five seconds | CLOSED |
 | P3-2 | A, minor | The desk's Cash / Card buttons name today's tax rate | LATER (`main`'s) |
 | P3-3 | A, minor | The desk does not say that an order is on its way | LATER (Phase 4, task 13a) |
@@ -43,12 +53,20 @@ First push of the phase. Own checks: typecheck, lint, all related tests (10,679 
 | P3-6 | A, minor | "QR order did not go" did not say what | CLOSED by QA on `25ba4162bb64` |
 | P3-7 | A, major | The cart did not say "Only 3 left", the total was silently smaller | CLOSED by QA on `25ba4162bb64` |
 | P3-8 | A, minor | The card "QR order" had no number of items and no allergy | CLOSED by QA on `25ba4162bb64` |
-| P3-9 | A, minor | Needs you: a late table of nobody in two rows | **FIXED, test it** |
+| P3-9 | A, minor | Needs you: a late table of nobody in two rows | CLOSED by QA on `5740316504e4` |
 | P3-10 | C (kit), minor | Slips showed no picture of the bill | CLOSED by QA on `25ba4162bb64` |
-| P3-11 | A, major | + adds a paid extra that is preselected (PR-7: never) | **FIXED, test it** |
-| P3-12 | A, minor | Stop without a connection: white on yellow | **FIXED, test it** |
+| P3-11 | A, major | + adds a paid extra that is preselected (PR-7: never) | CLOSED by QA on `5740316504e4` |
+| P3-12 | A, minor | Stop without a connection: white on yellow | CLOSED by QA on `5740316504e4` |
+| P3-13 | A, minor | "Drinks first" jumped back to "All together" after the menu, Stop or a refusal | CLOSED by QA on `f260b2c2f985` |
+| P3-14 | A, minor | The desk's rounding line hides the tax that is inside the prices; the total is right | LATER (`main`'s) |
 
 Second push, 14:12: P2-6 (the rest), P3-9, P3-11, P3-12. Own checks: typecheck, lint, related tests (3,872 passed), in the browser `02a-map`, `02b-dine-floor`, `05-desk-qa5-money` (10 passed, 3 skipped).
+
+**QA CLEAN, Phase 3, 29 Dec 2026, 14:43, on `5740316504e4`**, after a last round (1 to 7, 10, 12, 14, 15, 18). No order lost, none twice, every bill checked by hand. No class B. Not repeated in that round, tested on earlier builds or as the notes say: service off, a deal, a paid option in the totals, a dish switched off, two lines of one dish, paying while an order is on its way, nobody signed in as order taker, a table held by another order taker, the sizes 360x740 and 320x640. Not testable yet: the pause of one table (no button), an allergy on the phone.
+
+Third push: P3-13 only. Own checks: typecheck, lint, the guest page's tests (43 passed).
+
+**For the lead, QA's remark:** when a guest has sent first, the tablet shows the right line with the guest's name and beside it a red one, "Bilal just seated G2", to Bilal.
 
 **KIT READY, Phase 2, 29 Dec 2026, 08:11. Tested commit: `c53f5c72b893`.** Decisions: none yet. New in the kit: six guest phones (each its own address at the door), the page Cards, `table_qr` added to the snapshot on its way into the hub, the clock that moves while hub and cloud run. Tried by the fixer in a browser: scan, name, "Are you together?", one cart on two phones, a cut phone and its return, a lost answer counted once, a wrong and a replaced card, phone ordering off and on, the end by time after 30 minutes, hub stop and start, "Same guests?" on the tablet. 
 **Phase 2, round 1, 29 Dec 2026, 08:15 to 09:09, on `c53f5c72b893`:** scenarios 1 to 21 and 15 of QA's own (22 to 36). No blocker. Decisions: none. Bugs:
@@ -107,6 +125,7 @@ Checks before this push, on this server: typecheck, lint (0 errors); the tests r
 
 - P3-2 (minor, 02q M-2, 05 R6-1): after the owner has changed the tax rates, the Cash and Card buttons of the desk name today's rate (`DeskScreen.tsx`, `cashMode.tax_rate_bp`), not the rate the bill is taxed with. The amounts are right.
 - P3-3 (minor, 02q S-1a; **not `main`'s, Phase 4**): the desk does not say "G5 is sending an order" nor "+1 Daal just now": plan task 13a.
+- P3-14 (minor, 05 G-24, §3.5 (6)): with the tax inside the prices, the desk's bill adds the whole tax in the tax line and takes it away again in "Rounding −Rs 844" (`BillCol.tsx`, the same on `main`). The total is right (6,450, counted by hand). It should say the tax as included, as the receipt does.
 - P1-15 (major, 02b DN-B45, DN-B46): "Open orders" on the dine-in floor always says "No open orders". Cause: `orders/queries/open-orders.ts` answers `all` with takeaway, parking and delivery only.
 - P1-24, P1-35 (major, 02a §3.12, 05 T-1): after a table has paid and ordered again, Split still offers the paid round and the hub moves it; the new table is stuck with a bill of Rs 0 and no Clean. The list and the hub's check do not look whether a round is paid. The list's round numbers are not the sheet's, and it jumps after the first tick.
 - P1-18, left: the amount on a held delivery and on the manager's "cash once" card is still items and charge, without tax.
