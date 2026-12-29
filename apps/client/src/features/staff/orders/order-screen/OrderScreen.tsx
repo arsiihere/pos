@@ -2016,7 +2016,8 @@ export function OrderScreen({ order_type, id, home = false, free, floor, table }
     }
     navigate(orderHref('dine_in', seating, floor ?? null, to.table_id));
   };
-  const joinActs = !mayJoin ? null : (
+  // QA P4-30: while "1 order not sent" waits for Resume or Discard the cart is empty: "Add to it" would leave that order behind
+  const joinActs = !mayJoin || heldHere !== null ? null : (
     <span className="cart__acts" data-guest-table="">
       <button type="button" className="btn btn--primary" data-add-to-guests="" onClick={() => void openCurrent({ table_id: id, name: seat?.name ?? '', open: joinable!.seating_id })}>
         {t('dn.send.guest_add')}

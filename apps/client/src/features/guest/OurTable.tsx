@@ -46,12 +46,13 @@ export function OurTable({ t, lang, token, view, menu, live, more }: { t: T; lan
       {(ordered || paid) && (
         <section>
           <h2>{t('bill')}</h2>
-          <Asked t={t} view={view} menu={menu} />
           {view.settings.show_bill ? (
             <button type="button" className={view.after_meal === null ? 'gq__wide' : 'gq__wide gq__go'} disabled={!live} onClick={() => setBill(true)}>{t(view.after_meal === null || paid ? 'see_bill' : 'ask_bill')}</button>
           ) : (
             !paid && <Modes t={t} view={view} modes={menu.payment_modes.map((m) => ({ ...m, amount: null }))} busy={!live || busy} ask={ask} />
           )}
+          {/* under the buttons: it comes by itself when another phone asks, and must not move them */}
+          <Asked t={t} view={view} menu={menu} />
         </section>
       )}
       {view.after_meal !== null && rounds}
@@ -62,9 +63,9 @@ export function OurTable({ t, lang, token, view, menu, live, more }: { t: T; lan
             {(open, prices) =>
               open === null || paid ? null : (
                 <>
-                  <Asked t={t} view={view} menu={menu} />
                   {/* paid in full and opened again: nothing to ask for */}
                   {open.sums.some((s) => s.left_minor > 0 || s.paid_minor === 0) && <Modes t={t} view={view} busy={!live || busy} ask={ask} modes={open.sums.map((s) => ({ mode_id: s.mode_id!, name: s.name!, amount: `${sign(prices.currency)} ${money(s.left_minor, prices.exponent)}` }))} />}
+                  <AskedPlace t={t} view={view} menu={menu} />
                   <p className="gq__soft">{t('more_later')}</p>
                 </>
               )
@@ -192,6 +193,17 @@ function Asked({ t, view, menu }: { t: T; view: View; menu: Menu }) {
   if (a === null) return null;
   const mode = menu.payment_modes.find((m) => m.mode_id === a.mode_id)?.name;
   return <p role="status">{mode === undefined ? t('bill_asked', { time: at(a.at) }) : t('bill_asked_mode', { mode: own(mode), time: at(a.at) })}</p>;
+}
+
+/** The sheet stands on the bottom of the screen: a line that comes later would push its buttons up, so its place is kept. */
+function AskedPlace(p: { t: T; view: View; menu: Menu }) {
+  const longest = p.menu.payment_modes.reduce((a, m) => (m.name.length > a.length ? m.name : a), '');
+  return (
+    <div className="gq__asked">
+      <p aria-hidden="true">{p.t('bill_asked_mode', { mode: own(longest), time: at(hubNow()) })}</p>
+      <Asked {...p} />
+    </div>
+  );
 }
 
 /** B-3: one tap asks; another mode later is the one that counts. */
