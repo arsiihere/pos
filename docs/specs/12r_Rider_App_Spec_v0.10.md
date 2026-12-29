@@ -5,7 +5,7 @@
 | | |
 |---|---|
 | Module | 12r Rider App: a separate Android app for the restaurant's own riders, door payments, and 13's `ArchiveCustomer` (the "L" slice of 12, task 12) |
-| Version | **v0.10** (2026-12-29). v0.10 = one correction found while building `doorMoney`: money already given back to the customer is never paid again (§3.7a, §6.4); no owner ruling changed. **v0.8 was approved by the owner on 2026-12-29.** v0.9 = the technical corrections found while writing the pseudocode against the code (`docs/plans/12r-pseudocode/`, P-1 – P-19, map §12.2); no owner ruling changed. Earlier rounds: `docs/reviews/12r_*` |
+| Version | **v0.10** (2026-12-29). v0.10 = one correction found while building `doorMoney`: money already given back to the customer is never paid again (§3.7a, §6.4), and three small additions to `RiderNative` (§8.2); no owner ruling changed. **The owner approved pictures A (15 screens, canvas page "Rider app") on 2026-12-29.** **v0.8 was approved by the owner on 2026-12-29.** v0.9 = the technical corrections found while writing the pseudocode against the code (`docs/plans/12r-pseudocode/`, P-1 – P-19, map §12.2); no owner ruling changed. Earlier rounds: `docs/reviews/12r_*` |
 | Inherits | Shared Standards from **Foundation v1.22** §6; not redefined here |
 | Depends on | 12 Delivery v1.7; 13 Customers v1.2; 05 v1.0.104; 05a v1.0.16; 05b v1.0.3 (patterns only); 00 HPA v1.25; 01a v2.23; 03c; 04 |
 | Replaces | 12 v1.7 §6.4, §6.5 and tests L1 – L5 |
@@ -686,7 +686,7 @@ Before the client batch the owner signs off the missing frames on the delivery c
 
 ### 8.2 `RiderNative`
 
-`state()` and event `state` (one object: people, session, trips, queue, notices, network, version); `setHub`, `pair`, `signIn`, `signOut`, `deliver({ order_id, mode_id? | already_paid?, reference?, photo_id? })`, `cameBack({ order_id, reason, note? })`, `undo(command_id)`, `takePhoto` / `pickPhoto()` → `photo_id`, `closeNotice(id)`, `call(order_id)` (opens the dialler; no call permission), `installUpdate`. A camera capture is written down before the camera opens, so it survives the app being killed. `undo` also deletes the door payment and its picture. Number and picture are asked for before Save, so nothing is added afterwards.
+`state()` and event `state` (one object: people, session, trips, queue, notices, network, version); `setHub`, `pair`, `signIn`, `signOut`, `deliver({ order_id, mode_id? | already_paid?, reference?, photo_id? })`, `cameBack({ order_id, reason, note? })`, `undo(command_id)`, `takePhoto` / `pickPhoto()` → `photo_id`, `closeNotice(id)`, `call(order_id)` (opens the dialler; no call permission), `installUpdate`; ⚠️ v0.10: `setLanguage('en' | 'ur')` (the notifications follow it) and `openSetting('notifications' | 'battery' | 'exact_alarms')`, with `permissions: { notifications, battery, exact_alarms }` (true = granted) in `state()`, for the first run. A camera capture is written down before the camera opens, so it survives the app being killed. `undo` also deletes the door payment and its picture. Number and picture are asked for before Save, so nothing is added afterwards.
 
 The screens are a separate entry in `apps/client` (`features/rider/`), copied into `apps/rider` at build. For tests and Chrome QA a browser stand-in for `RiderNative` runs the same screens against a real hub. It tests **screens and hub rules only**; the real queue, Wi-Fi and restart behaviour are proved by Gradle tests and on a phone (§10.3).
 
