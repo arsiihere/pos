@@ -90,6 +90,9 @@ export const OPEN_SPLIT_COLUMNS = `(SELECT COUNT(*) FROM bill_splits s WHERE s.b
      FROM (SELECT * FROM bill_splits WHERE bill_id = b.bill_id AND state = 'open' ORDER BY split_no) s) AS open_splits,
   ${RETURNED_JSON('b.bill_id')} AS returned_json`;
 
+/** 02q X-9: the payment mode the guests at the table chose with "Bill please" (the visit's index by seating). */
+const ASKED_MODE = (seating: string) => `(SELECT v.bill_mode_id FROM qr_visits v WHERE v.seating_id = ${seating} AND v.state = 'SEATED')`;
+
 // 1: one row always (the business date of billing_day), then one per open seating with its unbilled orders' sums.
 const SEATINGS = `
 WITH so AS (
@@ -97,7 +100,7 @@ WITH so AS (
   WHERE o.cancelled_at IS NULL AND o.billed_at IS NULL AND ${NOT_IN_CORRECTIONS})
 SELECT (SELECT business_date FROM billing_day WHERE k = 1) AS billing_date, (SELECT COALESCE(MAX(seq), 0) FROM events) AS as_of_seq,
        (SELECT json_group_array(json_object('pos_id', c.pos_id, 'name', c.name)) FROM fiscal_credentials c) AS fiscal_credentials,
-       s.seating_id, s.primary_table_id, s.holder_staff_id, s.bill_requested_at,
+       s.seating_id, s.primary_table_id, s.holder_staff_id, s.bill_requested_at, ${ASKED_MODE('s.seating_id')} AS asked_mode_id,
        -- ⚠️ 05 v1.0.60 QA7-26 (R7-26): the table's CURRENT bill is open since the seating opened, or — once a bill of
        -- the seating was paid — since the first order of the new bill (never the paid bill's age)
        COALESCE(CASE WHEN EXISTS (SELECT 1 FROM seating_orders y JOIN orders yo ON yo.order_id = y.order_id
@@ -141,7 +144,7 @@ const BILLS = `
 SELECT b.bill_id, b.scope, b.seating_id, b.table_key, b.order_type, b.state, b.opened_at, b.check_printed_at, ${CHECK_PRINTED_AT('b')} AS check_acked_at, ${CHECK_PRINTED_AS_OF('b')} AS check_as_of, ${CHECK_OLD_AMOUNT('b', 'b.seating_id')} AS check_old, b.sc_bp, b.reopen_count,
        b.sc_removed, b.discount_json, b.reopen_mode, b.prices_include_tax, b.rounding_json,
        ${PRICING_HASH_SQL('b.bill_id', 'b.seating_id', 'b.table_key')} AS pricing_hash,
-       s.primary_table_id, s.holder_staff_id, s.bill_requested_at, ${SEATING_TABLES_JSON('b.seating_id')} AS table_ids,
+       s.primary_table_id, s.holder_staff_id, s.bill_requested_at, ${ASKED_MODE('b.seating_id')} AS asked_mode_id, ${SEATING_TABLES_JSON('b.seating_id')} AS table_ids,
        COALESCE((SELECT SUM(CASE p.direction WHEN 'in' THEN p.amount_minor ELSE -p.amount_minor END) FROM bill_payments p
                  WHERE p.bill_id = b.bill_id AND p.removed_at IS NULL), 0) AS paid_minor,
        COALESCE((SELECT SUM(i.discount_minor) FROM bill_splits bs JOIN invoices i ON i.invoice_id = bs.invoice_id
@@ -212,6 +215,7 @@ interface SeatingRow {
   /** ⚠️ 05 v1.0.60 QA7-26: the current bill's start (the seating's opened_at, or the new bill's first order) */
   opened_at: number;
   bill_requested_at: number | null;
+  asked_mode_id: string | null;
   /** ⚠️ 05 v1.0.44 DB-40: SEATING_TABLES_JSON */
   table_ids: string | null;
   order_count: number;
@@ -261,6 +265,7 @@ interface BillRow {
   primary_table_id: string | null;
   holder_staff_id: string | null;
   bill_requested_at: number | null;
+  asked_mode_id: string | null;
   /** ⚠️ 05 v1.0.44 DB-40: SEATING_TABLES_JSON */
   table_ids: string | null;
   paid_minor: number;
@@ -312,6 +317,8 @@ export interface OpenBillRow {
    * check bill; takeaway / parking the check bill, else the key's ready time when every order of it is ready; else null
    */
   asked_at: number | null;
+  /** 02q X-9 (additive, R29): how the guests want to pay, chosen on their phone while the bill is asked for; absent otherwise */
+  asked_mode?: string;
   /** ⚠️ 05 v1.0.41 DB-13: the pre-check — the bill view's pre-check blocks (`precheckBlocks`) + `deskReadiness` */
   block_reasons: string[];
   /** ⚠️ 05 v1.0.50 S2 (5): the device taking payment for this bill (live), as the bill view gives it; null for none */
@@ -422,6 +429,12 @@ export function openBillsDetail(c: OpenBillsCtx): { bills: Array<{ row: OpenBill
   const seatings = new Map(seatingRows.filter((s) => s.seating_id !== null).map((s) => [s.seating_id as string, s]));
   const keys = new Map(keyRows.map((k) => [k.bill_key, k]));
   const out: Candidate[] = [];
+  // 02q X-9: only while the bill is asked for (the staff may have taken the ask back, or it is paid)
+  const askedMode = (r: { bill_requested_at: number | null; asked_mode_id: string | null }): { asked_mode?: string } => {
+    if (r.bill_requested_at === null || r.asked_mode_id === null) return {};
+    const name = hubBilling(config).settings.payment_modes.find((m) => m.mode_id === r.asked_mode_id)?.name;
+    return name === undefined ? {} : { asked_mode: name };
+  };
   const usedSeatings = new Set<string>();
   const usedKeys = new Set<string>();
   for (const b of billRows) {
@@ -486,6 +499,7 @@ export function openBillsDetail(c: OpenBillsCtx): { bills: Array<{ row: OpenBill
         opened_at: since,
         partly_paid: b.state === 'partly_paid',
         has_open_request: b.has_open_request === 1,
+        ...askedMode(b),
       },
       asked,
       handover,
@@ -503,7 +517,7 @@ export function openBillsDetail(c: OpenBillsCtx): { bills: Array<{ row: OpenBill
   for (const [seating_id, s] of seatings) {
     if (usedSeatings.has(seating_id) || s.order_count === 0) continue;
     out.push({
-      row: { bill_id: null, seating_id, order_id: null, order_type: 'dine_in', state: 'projected', paid_minor: 0, check_printed_at: null, check_old: false, opened_at: s.opened_at, partly_paid: false, has_open_request: false },
+      row: { bill_id: null, seating_id, order_id: null, order_type: 'dine_in', state: 'projected', paid_minor: 0, check_printed_at: null, check_old: false, opened_at: s.opened_at, partly_paid: false, has_open_request: false, ...askedMode(s) },
       asked: s.bill_requested_at,
       new_items: newItems(s.bill_requested_at, null, s.last_added_at),
       sums: JSON.parse(s.sums) as Sum[],

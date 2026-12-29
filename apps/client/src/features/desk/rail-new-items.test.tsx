@@ -30,3 +30,13 @@ describe('[05 v1.0.64 D2-7] Rail "+ new items"', () => {
     expect(m.text()).not.toContain('+ new items');
   });
 });
+
+describe('02q X-9: how the guests want to pay', () => {
+  it('stands on the row while they have asked with a mode; nothing without', () => {
+    m = mount();
+    m.render(<BillRow r={row({ asked_mode: 'Card' })} now={120_000} sel={false} onPick={() => {}} />);
+    expect(m.text()).toContain('Wants to pay: Card');
+    m.render(<BillRow r={row({})} now={120_000} sel={false} onPick={() => {}} />);
+    expect(m.text()).not.toContain('Wants to pay');
+  });
+});

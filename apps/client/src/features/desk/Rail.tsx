@@ -95,6 +95,8 @@ export function BillRow({ r, now, sel, quiet, dense, extras, onPick }: { r: Desk
   if (later !== null) chips.push(<Chip key="l" tone={later === 'billing.desk.pay_later_ready' ? 'ok' : 'info'} icon={later === 'billing.desk.pay_later_ready' ? 'check' : 'clock'}>{t(later)}</Chip>);
   // ⚠️ 05 v1.0.64 D2: a round sent after the ask shows before the cashier takes money (clears on a check bill)
   if (r.new_items === true) chips.push(<Chip key="n" tone="warn" icon="plus">{dt('desk.badge.new_items')}</Chip>);
+  // 02q X-9: chosen by the guests on their phone; the cashier takes the payment as always
+  if (r.asked_mode !== undefined) chips.push(<Chip key="q" tone="info" icon="bill">{fill(t('billing.desk.asked_mode'), { mode: r.asked_mode })}</Chip>);
   if (extras?.extraChip) chips.push(<span key="x">{extras.extraChip}</span>);
   const cls = `dk-row dk-t--${r.order_type}${sel ? ' is-sel' : ''}${r.has_open_request ? ' dk-row--wait' : ''}${quiet ? ' dk-row--quiet' : ''}`;
   return (
