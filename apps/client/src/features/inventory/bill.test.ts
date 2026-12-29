@@ -49,6 +49,12 @@ describe('[08 #80; E5-14] the bill', () => {
     expect(see([{ ...a, price: '14,000' }])).toMatchObject({ ask: false, state: { k: 'idle' } });
     expect(see([a], '14,000')).toMatchObject({ ask: true, state: { k: 'match', rounded: null } });
   });
+  it('[15 v0.3 O-18; QA P8B-01] whose rate the grey is: the order\'s, last time\'s, or both', () => {
+    const O = { ...A, of_order: true as const };
+    expect(billView({ lines: [a] }, [O, B]).greyOf).toBe('order');
+    expect(billView({ lines: [a, b] }, [O, B]).greyOf).toBe('both');
+    expect(billView({ lines: [{ ...a, rate: '700' }, b] }, [O, B]).greyOf).toBe('last');
+  });
   it('no total: the typed sum; grey is not in it', () => {
     expect(see([{ ...a, rate: '700' }, b])).toMatchObject({ ask: true, together: 1_500_000n, state: { k: 'sum', sum: 1_400_000n, grey: true } });
   });

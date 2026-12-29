@@ -250,14 +250,14 @@ function Tint({ tone, state, title, sub, children }: { tone: 'ok' | 'warn'; stat
 
 /** E5-14: the one line above Save */
 export function BillLine({ goods, items, busy, onChange }: { goods: ReceiveForm; items: readonly FormItem[]; busy: boolean; onChange: (f: ReceiveForm) => void }) {
-  const s = billView(goods, items).state;
+  const { state: s, greyOf } = billView(goods, items);
   const hint = (text: string) => (
     <p className="inv-hint inv-bill__hint" role="status" data-bill={s.k}>
       <Moneyed text={text} />
     </p>
   );
   if (s.k === 'idle') return null;
-  if (s.k === 'one_grey') return hint(t('inventory.bill.one_grey'));
+  if (s.k === 'one_grey') return hint(t(greyOf === 'order' ? 'inventory.bill.one_grey_order' : 'inventory.bill.one_grey'));
   if (s.k === 'sum') return hint([s.sum > 0n ? fill(t('inventory.bill.typed_sum'), { money: rs(s.sum) }) : '', s.grey ? t('inventory.bill.grey_off') : ''].filter((x) => x !== '').join(' '));
   if (s.k === 'no_rate') return <Tint tone="warn" state={s.k} title={fill(t(s.sum === 0n ? 'inventory.bill.no_rate_any' : 'inventory.bill.no_rate'), { names: s.names.map(isolated).join(', '), sum: rs(s.sum), total: rs(s.total) })} />;
   if (s.k === 'match')
@@ -271,7 +271,7 @@ export function BillLine({ goods, items, busy, onChange }: { goods: ReceiveForm;
       </Tint>
     );
   return (
-    <Tint tone="warn" state={s.k} title={fill(t(s.diff > 0n ? 'inventory.bill.more' : 'inventory.bill.less'), { money: rs(s.diff) })} sub={s.grey ? t('inventory.bill.grey_sub') : undefined}>
+    <Tint tone="warn" state={s.k} title={fill(t(s.diff > 0n ? 'inventory.bill.more' : 'inventory.bill.less'), { money: rs(s.diff) })} sub={s.grey ? t(greyOf === 'last' ? 'inventory.bill.grey_sub' : `inventory.bill.grey_sub_${greyOf}`) : undefined}>
       {s.canRound && (
         <button type="button" className="inv-sbtn" disabled={busy} onClick={() => onChange({ ...goods, rounded: String(s.diff) })}>
           <Moneyed text={roundText(s.diff)} />

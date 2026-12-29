@@ -4870,6 +4870,8 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'inventory.bill.more': 'بل آئٹمز سے {money} زیادہ ہے۔ کس کا ریٹ بدلا ہے؟', // Urdu to confirm
   'inventory.bill.less': 'بل آئٹمز سے {money} کم ہے۔ کس کا ریٹ بدلا ہے؟', // Urdu to confirm
   'inventory.bill.grey_sub': 'ہلکا لکھا ہوا = پچھلی بار کا ریٹ۔ جس کا ریٹ بدلا ہے صرف اس کا نیا ریٹ لکھیں۔', // Urdu to confirm
+  'inventory.bill.grey_sub_order': 'ہلکا لکھا ہوا = آرڈر کا ریٹ۔ جس کا ریٹ بدلا ہے صرف اس کا نیا ریٹ لکھیں۔', // Urdu to confirm
+  'inventory.bill.grey_sub_both': 'ہلکا لکھا ہوا = آرڈر کا یا پچھلی بار کا ریٹ۔ جس کا ریٹ بدلا ہے صرف اس کا نیا ریٹ لکھیں۔', // Urdu to confirm
   'inventory.bill.match': 'بل سے برابر ہے۔', // Urdu to confirm
   'inventory.bill.match_sub': 'سب ریٹ محفوظ ہو جائیں گے۔', // Urdu to confirm
   'inventory.bill.round': 'دکاندار نے {money} چھوڑ دیے', // Urdu to confirm
@@ -4880,6 +4882,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'inventory.bill.typed_sum': 'جن کی رقم لکھی ہے: {money}۔', // Urdu to confirm
   'inventory.bill.grey_off': 'ہلکے لکھے ریٹ محفوظ نہیں ہوتے۔ انہیں لکھیں، یا بل کا ٹوٹل لکھیں۔', // Urdu to confirm
   'inventory.bill.one_grey': 'ہلکی لکھی ہوئی رقم پچھلی بار کی ہے۔ بل پر لکھی رقم لکھیں۔', // Urdu to confirm
+  'inventory.bill.one_grey_order': 'ہلکی لکھی ہوئی رقم آرڈر کے ریٹ سے ہے۔ بل پر لکھی رقم لکھیں۔', // Urdu to confirm
   'inventory.bill.ask_title': 'آئٹم {items} بنتے ہیں، بل پر {bill} لکھا ہے۔ پھر بھی محفوظ کریں؟', // Urdu to confirm
   'inventory.bill.ask_yes': 'پھر بھی محفوظ کریں', // Urdu to confirm
   'inventory.go_back': 'واپس جائیں', // Urdu to confirm

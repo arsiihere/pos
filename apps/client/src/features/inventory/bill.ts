@@ -99,7 +99,7 @@ export function boxesOf(l: Line, item: BillItem): { rate: string; price: string;
 
 export type BillState =
   | { k: 'idle' }
-  /** one item, no bill total: its amount is the bill, and it is last time's */
+  /** one item, no bill total: its amount is the bill, and it is grey (last time's, or the order's: `greyOf`) */
   | { k: 'one_grey' }
   | { k: 'sum'; sum: bigint; grey: boolean }
   | { k: 'no_rate'; names: string[]; sum: bigint; total: bigint }
@@ -114,6 +114,8 @@ export interface BillView {
   total: bigint | null;
   totalBad: MessageKey | null;
   state: BillState;
+  /** ⚠️ 15 v0.3 O-18: whose rate the grey amounts are at */
+  greyOf: 'last' | 'order' | 'both';
 }
 
 export interface Goods {
@@ -137,8 +139,10 @@ export function billView(g: Goods, items: readonly BillItem[]): BillView {
   const sumOf = (k: readonly Amount['k'][]) => rows.reduce((s, r) => s + (k.includes(r.a.k) ? (r.a as { minor: bigint }).minor : 0n), 0n);
   const together = sumOf(['typed', 'grey']);
   const ask = rows.length >= 2 || text !== '';
-  const grey = rows.some((r) => r.a.k === 'grey');
-  const is = (state: BillState): BillView => ({ ask, together, total, totalBad, state });
+  const greys = rows.filter((r) => r.a.k === 'grey');
+  const grey = greys.length > 0;
+  const greyOf = !greys.some((r) => r.item.of_order) ? 'last' : greys.every((r) => r.item.of_order) ? 'order' : 'both';
+  const is = (state: BillState): BillView => ({ ask, together, total, totalBad, state, greyOf });
   if (rows.length === 0 || totalBad !== null || rows.some((r) => r.a.k === 'bad' || r.a.k === 'wait')) return is({ k: 'idle' });
   if (!ask) return is(grey ? { k: 'one_grey' } : { k: 'idle' });
   if (total === null) return is(together === 0n ? { k: 'idle' } : { k: 'sum', sum: sumOf(['typed']), grey });
