@@ -138,7 +138,7 @@ function build(ctx: QueryCtx, branchId: string): z.infer<typeof RequestsToAnswer
     const can = mayAnswer(ctx.directory, request, row.requester_staff_id, staffId).ok;
     if (!can && !inbox.has(row.alert_id)) continue;
     const place = { escalation: kind.steps[row.step]?.escalation === true, ...placeOf(row.mine_json, can ? 'answerer' : 'informed') };
-    const card = cardRule({ deviceTarget: row.to_device === 1, set: place.set, for_staff_id: place.for_staff_id, request: true, canAnswer: can });
+    const card = cardRule({ deviceTarget: row.to_device === 1, set: place.set, for_staff_id: place.for_staff_id, for_card: false, request: true, canAnswer: can });
     requests.push(
       RequestToAnswerRow.parse({
         ...(card ? signedInView(row, kind, row.step, place) : lockOnlyView(row, kind, row.step, place)),
