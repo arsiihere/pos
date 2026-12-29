@@ -209,6 +209,25 @@ describe('[02a §8 Table sheet] table sheet', () => {
     expect(m.container.querySelector('[data-seat-pick-first]')).toBeNull();
   });
 
+  it('02q B-1: what the guests asked for stands in the sheet with Done, at a taken and at a free table; another table’s does not', async () => {
+    const call = (id: string, code: string, reason: string) => ({ alert_id: id, kind: 'guest_call', state: 'open', raised_at: 0, lock: { kind_label_key: 'alert.guest_call.lock_shortcut', table_code: code }, card: { kind_label_key: 'alert.guest_call.card', table_code: code, details: { reason } } }) as never;
+    const rows = [call('A1', 'F4', 'Water'), call('A2', 'F9', 'Bread')];
+    const at = async (o: Parameters<typeof fakeShell>[0], seating_id: string | null) => {
+      const { shell, calls } = fakeShell({ ...o, answers: { closeGuestCall: [{ ok: true, data: { done: true } }] } });
+      m = mount();
+      m.render(<ShellContext.Provider value={shell}><TableSheet table_id="TB4" seating_id={seating_id} alertRows={rows} /></ShellContext.Provider>);
+      await flush();
+      expect(m.container.querySelector('[data-guest-calls]')?.textContent).toContain('Water');
+      expect(m.text()).not.toContain('Bread');
+      m.click(m.container.querySelector('[data-done="A1"]'));
+      await flush();
+      expect(calls.find((c) => c.name === 'closeGuestCall')?.payload).toEqual({ alert_id: 'A1' });
+    };
+    await at({}, 'S1');
+    m.unmount();
+    await at({ maps: [mapOf([tile({ state: 'FREE', seating_id: null, holder: null, live_order_count: 0, opened_at: null, joined_table_names: ['F4'], party_size: null })])] }, null);
+  });
+
   describe('02q V-11, V-12: the phones at a table', () => {
     const party = { visit_id: 'V9', items: 3, phones: [{ member_id: 'M1', name: 'Hamza', here: true }, { member_id: 'M2', name: 'Guest 2', here: false }] };
     const answer = (paused: boolean, o: object = {}) => ({ ok: true, data: { choosing: null, party, paused, ...o } }) as const;

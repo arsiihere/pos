@@ -3,6 +3,8 @@ import type { FastifyInstance } from 'fastify';
 import { deviceProfile } from '../auth/device-profile.js';
 import { currentDirectory } from '../auth/guards.js';
 import type { HubDeps } from '../server.js';
+import { registerCatchUp } from '../ws/catch-up.js';
+import { wsHubFor } from '../ws/server.js';
 import './kinds.js';
 import { registerCloseGuestCall } from './commands/close-call.js';
 import { registerPhoneCommands } from './commands/phones.js';
@@ -25,9 +27,16 @@ export function registerGuest(app: FastifyInstance, deps: HubDeps): void {
   const folds = registerVisitFolds(deps.writer, deps.db, (line) => app.log.error(line, 'guest visits: a fold failed'));
   const service = new GuestService(deps, folds, app.log, () => currentDirectory(app).forSession({ staff_id: GUEST_ACTOR_ID, device_id: GUEST_ACTOR_ID, kind: GUEST_ACTOR_ID }, deviceProfile));
   registerGuestQueries(app, service);
+  service.onFloor((tables) => {
+    const ws = wsHubFor(app);
+    const staff = ws.connectedSessions().filter((c) => c.kind === 'staff').map((c) => c.sessionId);
+    if (staff.length > 0) ws.sendToSessions(staff, { type: 'guests', tables });
+  });
+  const leaveCatchUp = registerCatchUp({ part: 'guests', appliesTo: (socket) => socket.kind === 'staff', build: () => service.floor() });
   const guest: { service: GuestService; door: FastifyInstance | null } = { service, door: null };
   guests.set(app, guest);
   app.addHook('onClose', async () => {
+    leaveCatchUp();
     service.stop();
     await guest.door?.close();
   });

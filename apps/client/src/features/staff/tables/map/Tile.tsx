@@ -208,6 +208,8 @@ export interface TileProps {
   held?: number;
   /** Q-16: when this device sent a call (hub clock ms) */
   callSentAt?: number | null | undefined;
+  /** 02q C-6: phones that choose at this free table */
+  choosing?: number;
   /** the sheet for this tile is open */
   pressed?: boolean;
   /** the zone heading's assignee (null = the heading names none); undefined = unknown: only holder ≠ assignee counts (Q-25) */
@@ -218,7 +220,7 @@ export interface TileProps {
 
 const initialOf = (p: MapPerson): string => initial(p.name ?? '?');
 
-export function Tile({ tile, staffId, nowMs, utcOffsetMs = 0, late, waiting = false, held = 0, callSentAt = null, pressed = false, zoneAssignee, dim = false, onTap }: TileProps) {
+export function Tile({ tile, staffId, nowMs, utcOffsetMs = 0, late, waiting = false, held = 0, callSentAt = null, choosing = 0, pressed = false, zoneAssignee, dim = false, onTap }: TileProps) {
   const tone = STATE_CLASS[tile.state];
   const isLate = late !== undefined;
   const urgent = tile.state === 'BILL_REQUESTED' || isLate;
@@ -242,7 +244,7 @@ export function Tile({ tile, staffId, nowMs, utcOffsetMs = 0, late, waiting = fa
   const reopened = tile.reopened === true;
   const printed = tile.check_printed_at !== undefined && tile.check_printed_at !== null;
 
-  const flag = isLate ? 'late' : waiting ? 'waiting' : callSentAt !== null ? 'call' : tile.archived ? 'archived' : null;
+  const flag = isLate ? 'late' : waiting ? 'waiting' : callSentAt !== null ? 'call' : tile.archived ? 'archived' : tile.state === 'FREE' && choosing > 0 ? 'choosing' : null;
   const classes = ['tt', `s-${tone}`, `c-${tone}`, urgent ? 'urgent' : null, tile.archived ? 'arch' : null, pressed ? 'pressed' : null, dim ? 'dim' : null].filter((c) => c !== null).join(' ');
 
   const label = [
@@ -320,6 +322,12 @@ export function Tile({ tile, staffId, nowMs, utcOffsetMs = 0, late, waiting = fa
           <span className="fl c-seated">
             <MapIco name="call" />
             {fill(t('tables.flag.call_sent'), { n: String(Math.max(0, Math.floor((nowMs - callSentAt) / 60_000))) })}
+          </span>
+        )}
+        {flag === 'choosing' && (
+          <span className="fl c-seated">
+            <MapIco name="seats" />
+            {choosing === 1 ? t('dn.t.choosing_one') : fill(t('dn.t.choosing'), { n: String(choosing) })}
           </span>
         )}
         {flag === 'archived' && (

@@ -21,7 +21,7 @@ const ICON: Record<NeedsKind, DnIconName> = { ready: 'check', with_you: 'ordered
 
 const APPROVAL_TITLE = { void: 'dn.ny.void_wait', comp: 'dn.ny.comp_wait', discount: 'dn.ny.discount_wait' } as const;
 
-function title(item: NeedsItem): string {
+export function needsTitle(item: Pick<NeedsItem, 'kind'> & Partial<NeedsItem>): string {
   switch (item.kind) {
     case 'ready':
       return fill(t('dn.ny.ready'), { n: String(item.count ?? 0) });
@@ -94,7 +94,7 @@ function sub(item: NeedsItem, asOf: string | null, utcOffsetMs: number): string 
 }
 
 /** 02q B-1: what a guest wanted is seen to with one tap, without opening the table */
-const HAS_DONE: ReadonlySet<NeedsKind> = new Set(['guest', 'guest_dirty', 'qr_not_sent']);
+export const HAS_DONE: ReadonlySet<NeedsKind> = new Set(['guest', 'guest_dirty', 'qr_not_sent']);
 
 export function NeedsRow({ item, asOf, utcOffsetMs = 0, onOpen, onDone }: { item: NeedsItem; asOf: string | null; utcOffsetMs?: number; onOpen(item: NeedsItem): void; onDone?: ((alert_id: string) => void) | undefined }) {
   const line = sub(item, asOf, utcOffsetMs);
@@ -106,7 +106,7 @@ export function NeedsRow({ item, asOf, utcOffsetMs = 0, onOpen, onDone }: { item
       <span className="dn-nyr__m">
         <b>
           <DnIco name={item.food === true ? 'ordered' : ICON[item.kind]} />
-          {title(item)}
+          {needsTitle(item)}
         </b>
         {line !== null && <small>{line}</small>}
       </span>

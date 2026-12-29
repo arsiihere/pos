@@ -393,6 +393,18 @@ describe("[02q §8.2] guests' orders on the floor", () => {
     expect(rows('cashier')).toEqual([]);
   });
 
+  it('phones choosing at a free table, and never on a taken one (C-6)', () => {
+    m = mount();
+    const shown = (state: string, choosing: number) => {
+      m.render(<FloorTile tile={tile({ state } as never)} staffId={ME.staff_id} nowMs={NOW} choosing={choosing} onTap={() => {}} />);
+      return m.text();
+    };
+    expect(shown('FREE', 2)).toContain('2 phones choosing');
+    expect(shown('FREE', 1)).toContain('1 phone choosing');
+    expect(shown('FREE', 0)).not.toContain('choosing');
+    expect(shown('ORDERED', 2)).not.toContain('choosing');
+  });
+
   it('a guest calls: the word, one row per call, Done beside it; the bill has its row already; offline no Done', async () => {
     const { guestItemsOf, needsYou } = await import('./filters');
     const at = (n: string) => tile({ table_id: n, name: n, joined_table_names: [n], seating_id: `S${n}`, state: 'ORDERED', holder: { staff_id: ME.staff_id, name: 'Ali' }, late_promise_ms: null });

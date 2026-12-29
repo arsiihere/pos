@@ -170,6 +170,8 @@ export interface FloorTileProps {
   held?: number;
   /** Q-16: when this device sent a call (hub clock ms) */
   callSentAt?: number | null | undefined;
+  /** 02q C-6: phones that choose at this free table */
+  choosing?: number;
   /** Q-25: the zone heading's assignee (null = the heading names none); undefined = not in a zone section */
   zoneAssignee?: MapPerson | null | undefined;
   onTap(tile: MapTile): void;
@@ -313,7 +315,7 @@ function NumText({ text }: { text: string }) {
 
 const QR_MARK_MS = 10 * 60_000;
 
-export function FloorTile({ tile, staffId, nowMs, utcOffsetMs = 0, waiting = false, notSent = 0, unsent = false, ordersNotSent = 0, held = 0, callSentAt = null, zoneAssignee, onTap }: FloorTileProps) {
+export function FloorTile({ tile, staffId, nowMs, utcOffsetMs = 0, waiting = false, notSent = 0, unsent = false, ordersNotSent = 0, held = 0, callSentAt = null, choosing = 0, zoneAssignee, onTap }: FloorTileProps) {
   const tone = DN_TONE[tile.state];
   const f = tileFace(tile, nowMs, utcOffsetMs);
   const isLate = f.kind === 'late';
@@ -344,6 +346,8 @@ export function FloorTile({ tile, staffId, nowMs, utcOffsetMs = 0, waiting = fal
   if (tile.guest !== undefined && nowMs - tile.guest.last_round_at < QR_MARK_MS) {
     marks.push({ key: 'qr', icon: 'send', text: fill(t('dn.t.qr'), { n: String(tile.guest.last_round_items), t: timeText(tile.guest.last_round_at, utcOffsetMs) }), tone: 'dn-t__mark--info' });
   }
+  // 02q C-6: nobody is seated yet
+  if (tile.state === 'FREE' && choosing > 0) marks.push({ key: 'choosing', icon: 'seated', text: choosing === 1 ? t('dn.t.choosing_one') : fill(t('dn.t.choosing'), { n: String(choosing) }), tone: 'dn-t__mark--info' });
   if (reopened) marks.push({ key: 'reopen', icon: 'reopen', text: t('dn.t.reopened'), tone: 'dn-t__mark--info' });
   // ⚠️ 05 v1.0.68 QA11-9 (R11-9): a check bill that printed an old amount says so — never a plain "Check bill printed"
   if (printed) marks.push(tile.check_old === true ? { key: 'printed', icon: 'printer', text: t('tables.mark.check_old'), tone: 'dn-t__mark--ns' } : { key: 'printed', icon: 'printer', text: t('dn.t.printed'), tone: 'dn-t__mark--ok' });

@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useContext, type ReactNode } from 'react';
 import { dt, DtText, TText } from './i18n';
 import { t } from '../../i18n';
 import { fill } from '../../i18n/en';
@@ -6,6 +6,7 @@ import { billLabel, carriedTag, withShortDate } from '../../i18n/token-label';
 import { Chip, Ico, Kbd, Money, Num, Rs, Sec, Tm } from './parts';
 import { ageClass, ageOf, groupRows, isLongId, payLaterKey, toPayCount, toPayRows, isPlate, partPaid, placeNumber, type AgeKind } from './model';
 import type { DeskRow } from './data/types';
+import { SendingCtx } from './sending';
 import type { DeskIcon } from './icons.gen';
 
 // 05 v1.0.43 DU-2 – DU-5 (frames DeskHome, DeskRush, DeskSearch, DeskSearchPhone, DeskEmpty, DeskError, DeskOffline):
@@ -76,6 +77,7 @@ export function carriedLabel(rows: ReadonlyArray<{ from_dr?: string }>): string 
 
 export function BillRow({ r, now, sel, quiet, dense, extras, onPick }: { r: DeskRow; now: number; sel: boolean; quiet?: boolean; dense?: boolean; extras?: RowExtras; onPick: () => void }) {
   const age = ageOf(r, now);
+  const sending = useContext(SendingCtx);
   const chips: ReactNode[] = [];
   if (partPaid(r)) chips.push(<Chip key="p" tone="info" icon="split">{dt('desk.badge.partly')}</Chip>);
   if (r.has_open_request)
@@ -95,6 +97,8 @@ export function BillRow({ r, now, sel, quiet, dense, extras, onPick }: { r: Desk
   if (later !== null) chips.push(<Chip key="l" tone={later === 'billing.desk.pay_later_ready' ? 'ok' : 'info'} icon={later === 'billing.desk.pay_later_ready' ? 'check' : 'clock'}>{t(later)}</Chip>);
   // ⚠️ 05 v1.0.64 D2: a round sent after the ask shows before the cashier takes money (clears on a check bill)
   if (r.new_items === true) chips.push(<Chip key="n" tone="warn" icon="plus">{dt('desk.badge.new_items')}</Chip>);
+  // 02q S-1a: worth five seconds before a card is charged
+  if (r.seating_id !== null && sending.has(r.seating_id)) chips.push(<Chip key="s" tone="warn" icon="clock">{t('billing.desk.guest_sending')}</Chip>);
   // 02q X-9: chosen by the guests on their phone; the cashier takes the payment as always
   if (r.asked_mode !== undefined) chips.push(<Chip key="q" tone="info" icon="bill">{fill(t('billing.desk.asked_mode'), { mode: r.asked_mode })}</Chip>);
   if (extras?.extraChip) chips.push(<span key="x">{extras.extraChip}</span>);

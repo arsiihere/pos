@@ -1,4 +1,4 @@
-import type { WsServerMessage } from '@pos/events';
+import type { GuestsNow, WsServerMessage } from '@pos/events';
 
 // 02a §8 Table map (Q-5), 02b §8 (W0.6): the staff page's live bus. The alert socket hands every `catch_up` and
 // `event` frame here (`createAlertConnection({ onFrame })`); the bus passes them on in seq order — an event at or
@@ -24,7 +24,9 @@ export type LiveMessage =
   /** ⚠️ 03c v1.0.22 PQ10-4 (05 v1.0.65 QA10-9): a document job's final state — the screen that queued it ends its toast */
   | { kind: 'print_job'; job_id: string; state: 'printed' | 'not_printed'; printer_name: string | null; order_id?: string | null }
   /** ⚠️ 12 v1.4 §3.11 (D3-M16): a delivery key changed (no content) — the Delivery screen reads Q1 again */
-  | { kind: 'delivery_board_changed'; bill_keys: string[] };
+  | { kind: 'delivery_board_changed'; bill_keys: string[] }
+  /** 02q C-6, S-1a: phones that choose, orders that wait for their five seconds; `part('guests')` for a later mount */
+  | { kind: 'guests'; tables: GuestsNow };
 
 export interface LiveBus {
   /** the socket's frames (onFrame); other frame types are ignored */
@@ -92,7 +94,10 @@ export function createLiveBus(perfNow: () => number = () => performance.now()): 
       else if (frame.type === 'permissions') publish({ kind: 'permissions' });
       else if (frame.type === 'device_profile') publish({ kind: 'device_profile' });
       else if (frame.type === 'delivery_board_changed') publish({ kind: 'delivery_board_changed', bill_keys: [...frame.bill_keys] });
-      else if (frame.type === 'print_job') publish({ kind: 'print_job', job_id: frame.job_id, state: frame.state, printer_name: frame.printer_name, order_id: frame.order_id ?? null });
+      else if (frame.type === 'guests') {
+        parts['guests'] = frame.tables;
+        publish({ kind: 'guests', tables: frame.tables });
+      } else if (frame.type === 'print_job') publish({ kind: 'print_job', job_id: frame.job_id, state: frame.state, printer_name: frame.printer_name, order_id: frame.order_id ?? null });
     },
     connection(up) {
       if (!up) {

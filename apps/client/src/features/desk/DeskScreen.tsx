@@ -1,4 +1,4 @@
-import { isValidElement, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { isValidElement, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { latestRead } from './latest-read';
 import type { HubError } from '../../api/hub-admin';
 import { createLatest } from '../../api/net';
@@ -30,6 +30,7 @@ import { moneyGivenBack } from '../billing/given-back';
 import { FixCodeDialog, PaymentsList, RemoveReasonDialog, type RmReason } from './flows/Payments';
 import { DrawerDialog, DropSheet, PettySheet, SettleSheet } from './flows/Petty';
 import { NoteField, noteNeeded, noteReady } from './reason-note';
+import { SendingCtx } from './sending';
 import { Dlg, Reasons, WaitEndCtx, type WaitEnd } from './flows/parts';
 import { InStrip, publishToPay } from '../alerts/DeskStrip';
 import { waitingForText } from '../alerts/waiting-for';
@@ -339,6 +340,7 @@ export function DeskScreen(p: DeskScreenProps) {
   const [modes, setModes] = useState<PaymentModeRow[]>([]);
   const [shift, setShift] = useState<DeskShift | 'none' | null>(null);
   const [seg, setSeg] = useState<RailSeg>('pay');
+  const guestsSending = useContext(SendingCtx);
   const [q, setQ] = useState('');
   const [selKey, setSelKeyState] = useState<string | null>(null);
   // ⚠️ 00 v1.16 CR-5 (QA14-2 BLOCKER): the open bill changes only by the cashier's action — every change of selection
@@ -3007,6 +3009,8 @@ export function DeskScreen(p: DeskScreenProps) {
       </div>
     );
   const colBill = bill === null ? null : split ? wholeBill(bill) : refundOpen && refundDue > 0 ? { ...bill, splits: bill.splits.map((x) => ({ ...x, payments: [] })) } : bill;
+  // 02q S-1a: the total may change in a moment
+  const sendingRow = done === null && paidRow === null ? rows.find((r) => rowKey(r) === selKey && r.seating_id !== null && guestsSending.has(r.seating_id)) : undefined;
   const billCol =
     bill === null || colBill === null ? (
       <IdleCol banner={pre} />
@@ -3025,13 +3029,19 @@ export function DeskScreen(p: DeskScreenProps) {
         summary={summaryOf(split ? bill : colBill, modes, done === null && paidRow === null ? (methodMode?.mode_id ?? null) : null)}
         kinds={kinds}
         chargeName={p.chargeName ?? null}
-        {...((reprintCheck || heldOrders.length > 0 || pre !== null) && (done === null || pre !== null)
+        {...((reprintCheck || heldOrders.length > 0 || pre !== null || sendingRow !== undefined) && (done === null || pre !== null)
           ? {
               extraTop: (
                 <>
                   {/* ⚠️ 05 v1.0.58 QA6-20 (R6-20): the desk's own banner (Cash to safe, offline, drawer in use) is here,
                       below the bill's actions — it no longer pushes the whole desk down (54 – 63 px) */}
                   {pre}
+                  {sendingRow !== undefined && (
+                    <div className="tk-banner tk-banner--warn dk-x-r14" role="status" data-guest-sending>
+                      <Ico n="clock" />
+                      <span className="grow">{fill(t('billing.desk.guest_sending_long'), { who: idName(sendingRow.identifier) })}</span>
+                    </div>
+                  )}
                   {/* ⚠️ 05 v1.0.53 S6b (02b v1.0.38): a held round is on the bill, not in the kitchen — Send it from here */}
                   {done === null && heldOrders.map((order_id) => (
                     <div key={order_id} className="tk-banner tk-banner--warn dk-x-r14" data-held-banner={order_id}>

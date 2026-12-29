@@ -2,7 +2,7 @@ import { GUEST_ACTOR_ID } from '@pos/domain';
 import type { EngineState } from '@pos/engine';
 import { LineDetailSchema, SnapshotBillingSchema, SnapshotTableQrSchema, type BranchConfig, type EventDraft, type PosEvent } from '@pos/events';
 import type { FastifyInstance } from 'fastify';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { guestServiceOf } from '../../src/guest';
 import { UNDO_MS } from '../../src/guest/pending';
 import { buildGuestDoor } from '../../src/guest/listener';
@@ -10,6 +10,7 @@ import { GuestService } from '../../src/guest/service';
 import { hubBilling } from '../../src/billing/defaults';
 import { buildLineDetails } from '../../src/kds/details';
 import { cryptoSecrets } from '../../src/lib/secrets';
+import { wsHubFor } from '../../src/ws/server';
 import { currentConfigEntry, swapBranchConfig } from '../../src/sync/branch-config-holder';
 import { drawerDevice, FX, post, sendToKitchen, signInOn, STAFF, startBilling, VX, type Reply, type Who } from '../billing/fixtures';
 import type { TestHub } from '../helpers/test-hub';
@@ -395,6 +396,33 @@ describe('02q §8.2, H-5: what the staff see', () => {
     expect(JSON.stringify(again.error)).not.toContain('guest');
     expect((await tileOf(T)).guest).toBeUndefined();
     expect('guest_name' in (await get(`/queries/seating-orders?seating_id=${first.seating_id}`)).orders[0]).toBe(false);
+  });
+});
+
+describe('02q C-6, S-1a (T-27): the frame of the guests', () => {
+  it('phones that choose, a send while it waits, by table and seating; sent when it changed, to the staff only', async () => {
+    const ws = wsHubFor(hub.app);
+    const socket = (kind: string, sessionId: string) => ({ kind, sessionId, deviceId: 'd', deviceType: 'tablet', staffId: null, stationId: null });
+    vi.spyOn(ws, 'connectedSessions').mockReturnValue([socket('staff', 'S'), socket('station', 'K')] as never);
+    const told: unknown[] = [];
+    vi.spyOn(ws, 'sendToSessions').mockImplementation((to, frame) => void ((frame as { type: string }).type === 'guests' && told.push([to, (frame as { tables: unknown }).tables])));
+    const tick = () => (service.tick(), told.splice(0));
+    expect(tick()).toEqual([]);
+    const ali = await enter('Ali');
+    await enter('Sara');
+    const at = (o: object) => [[['S'], [{ table_id: T, seating_id: null, phones: 2, sending: false, ...o }]]];
+    expect(tick()).toEqual(at({}));
+    expect(tick(), 'nothing new').toEqual([]);
+    await add(ali, FX.naan, { quantity: 3 });
+    await send(ali);
+    expect(tick()).toEqual(at({ sending: true }));
+    later();
+    expect(tick(), 'seated: no longer choosing').toEqual([[['S'], []]]);
+    await add(ali, FX.naan, { quantity: 1 });
+    const again = await send(ali);
+    expect(tick()).toEqual(at({ seating_id: expect.any(String), sending: true }));
+    await call('POST', '/undo', ali, { send_id: again.data.send_id });
+    expect(tick(), 'taken back').toEqual([[['S'], []]]);
   });
 });
 

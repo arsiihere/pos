@@ -3,6 +3,7 @@ import { freeTapToast } from './free-tap';
 import { navigate, useHashRoute } from '../../../../app/router';
 import { t } from '../../../../i18n';
 import type { AlertRow } from '../../../alerts/store';
+import { useChoosing } from '../../shell/guests-now';
 import { useShell } from '../../shell/hooks';
 import { matchStaffRoute, tableHref } from '../../shell/routes';
 import type { MapTile } from '../contracts';
@@ -90,6 +91,7 @@ export function TableMap({ alertRows = NONE, onNewOrder }: TableMapProps = {}) {
   }, []);
 
   const rows = alertRows as readonly MapAlertRow[];
+  const choosing = useChoosing(shell.live);
   // ⚠️ 02a-DINE (lane U1a): a tablet and the kiosk show the Dine in floor (DineFloor.tsx); the phone keeps its view
   // ⚠️ 02a v1.1.33 DN-102 (QA25T-10): the phone floor's "{n} held" — the one hook DineFloor reads (it reads its own)
   const heldMine = useHeldMine(drafts, shell.device.id, shell.phone ? (shell.me?.staff_id ?? null) : null);
@@ -145,6 +147,7 @@ export function TableMap({ alertRows = NONE, onNewOrder }: TableMapProps = {}) {
               waiting={queueOf(tile)}
               held={heldMine.tables.get(tile.table_id) ?? 0}
               callSentAt={shell.localFlags.callSentAt(tile.table_id, { seating_id: tile.seating_id, now_ms: nowMs })}
+              choosing={choosing.get(tile.table_id) ?? 0}
               onTap={openTile}
             />
           ))}

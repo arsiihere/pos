@@ -315,6 +315,12 @@ export type WsPermissions = z.infer<typeof WsPermissions>;
 // ⚠️ 12 v1.4 §3.11 (D3-M16), Q1: a delivery key changed — devices showing the Delivery screen refetch `delivery-board`
 export const WsDeliveryBoardChanged = z.object({ type: z.literal('delivery_board_changed'), bill_keys: z.array(z.string().min(1)) });
 
+// 02q C-6, S-1a: who chooses at a free table, and whose order waits for its five seconds. Memory of the hub, no event; the
+// whole list each time it changed, to every staff socket. The catch-up part `guests` is the same list.
+export const GuestsNow = z.array(z.object({ table_id: Id, seating_id: Id.nullable(), phones: z.number().int().min(0), sending: z.boolean() }));
+export type GuestsNow = z.infer<typeof GuestsNow>;
+export const WsGuests = z.object({ type: z.literal('guests'), tables: GuestsNow });
+
 export const WsServerMessage = z.discriminatedUnion('type', [
   z.object({
     type: z.literal('catch_up'),
@@ -358,6 +364,7 @@ export const WsServerMessage = z.discriminatedUnion('type', [
   WsHeartbeat,
   WsPermissions,
   WsDeliveryBoardChanged,
+  WsGuests,
 ]);
 export type WsServerMessage = z.infer<typeof WsServerMessage>;
 

@@ -4,6 +4,7 @@ import { navigate } from '../../../../app/router';
 import { t } from '../../../../i18n';
 import { fill } from '../../../../i18n/en';
 import { timeText } from '../../../alerts/labels';
+import { useChoosing } from '../../shell/guests-now';
 import { useShell } from '../../shell/hooks';
 import { tableHref } from '../../shell/routes';
 import type { KeptUnsent } from '../../orders/kept-unsent';
@@ -127,6 +128,7 @@ export function DineFloor({ alertRows, onNewOrder, map, selected }: DineFloorPro
   const asOfAt = useRef<{ map: TableMapBody | null; at: number }>({ map: null, at: 0 });
   if (asOfAt.current.map !== map) asOfAt.current = { map, at: shell.clock.nowMs() };
 
+  const choosing = useChoosing(shell.live);
   const staffId = shell.me?.staff_id ?? null;
   const nowMs = shell.clock.nowMs();
   const kiosk = shell.device.type === 'cashier_kiosk';
@@ -276,6 +278,7 @@ export function DineFloor({ alertRows, onNewOrder, map, selected }: DineFloorPro
                   ordersNotSent={shell.enqueue.ordersNotSentFor?.(tile.table_id) ?? 0}
                   held={heldMine.tables.get(tile.table_id) ?? 0}
                   callSentAt={shell.localFlags.callSentAt(tile.table_id, { seating_id: tile.seating_id, now_ms: nowMs })}
+                  choosing={choosing.get(tile.table_id) ?? 0}
                   zoneAssignee={section.kind === 'floor' ? assignee : undefined}
                   onTap={openTile}
                 />

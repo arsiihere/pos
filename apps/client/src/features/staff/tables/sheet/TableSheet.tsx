@@ -27,7 +27,7 @@ import { Split } from '../dialogs/Split';
 import { SeatAnyway, TableBusy, TableBusyOwn } from '../dialogs/TableBusy';
 import { TakeOver } from '../dialogs/TakeOver';
 import { tableErrorKey } from '../errors';
-import { routeFloor } from '../map/filters';
+import { routeFloor, type MapAlertRow } from '../map/filters';
 import { pageMapStore } from '../map/map-store';
 import { holderName as holderNameOf } from '../nobody';
 import { paidState } from '../paid-state';
@@ -36,6 +36,7 @@ import { billHold } from './bill-hold';
 import { moreRows, type MoreRow } from './more-model';
 import { MoreSheet, offText, seatingLine } from './MoreSheet';
 import { QuickAdd } from './QuickAdd';
+import { GuestCalls } from './GuestCalls';
 import { PhonesSheet } from './PhonesSheet';
 import { SeatSheet } from './SeatSheet';
 import { ApprovalCard, AtPassRow, askForBill, BillPart, LockCard, LostAsk, PromiseView, ServeBar, SlotsRow, undoAsk, useHeldAsk, useLostAsk, useServe } from './U3Parts';
@@ -60,6 +61,8 @@ export interface TableSheetProps {
   table_id: string;
   /** the tile's seating_id (from #/tables/<id>?seating_id=), null for a free table */
   seating_id: string | null;
+  /** the alert store's rows, for what the guests asked for (02q B-1) */
+  alertRows?: readonly MapAlertRow[];
 }
 
 /**
@@ -218,7 +221,7 @@ type Dialog =
   | { kind: 'clean'; seating: SeatingRef; lockedBy: string | null; unserved: boolean }
   | null;
 
-export function TableSheet({ table_id, seating_id }: TableSheetProps) {
+export function TableSheet({ table_id, seating_id, alertRows = [] }: TableSheetProps) {
   const shell = useShell();
   const { tables, toasts, permissions, me, online, clock, phone, portrait } = shell;
   const { body, read, refresh, readAt } = useSheetMap(shell);
@@ -846,7 +849,7 @@ export function TableSheet({ table_id, seating_id }: TableSheetProps) {
     return (
       <div className={scrim}>
         <section className="tv dn-sh" role="dialog" aria-modal="true" data-route-sheet="" aria-label={fill(t('dn.seat.title'), { c: code })}>
-          <SeatSheet tile={tile} map={body} floor={routeFloor(hash) ?? null} onClose={close} onPhones={qr ? () => setPhonesSheet(true) : undefined} />
+          <SeatSheet tile={tile} map={body} floor={routeFloor(hash) ?? null} onClose={close} onPhones={qr ? () => setPhonesSheet(true) : undefined} calls={<GuestCalls rows={alertRows} tile={tile} off={!online} />} />
         </section>
       </div>
     );
@@ -923,6 +926,7 @@ export function TableSheet({ table_id, seating_id }: TableSheetProps) {
                 <Ico name="x" />
               </button>
             </div>
+            <GuestCalls rows={alertRows} tile={tile} off={!online} />
             {tile.seating_id !== null && <WaitingCard table_id={table_id} seating_id={tile.seating_id} table_code={code} />}
             {model.note !== null && (
               <div className="ro" role="status">

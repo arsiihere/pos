@@ -22,7 +22,7 @@ type Screen =
 type Asking = Omit<JoinInput, 'new_token'>;
 
 /** V-4 – V-8a: a visit that others ended says so; one that ended with the meal (or the day) says thank you */
-const ENDED: Record<string, Key> = { timeout: 'ended_timeout', merged: 'ended_merged', not_together: 'ended_not_together', others_seated: 'ended_not_together', table_taken: 'ended_not_together', new_party: 'ended_not_together' };
+const ENDED: Record<string, Key> = { timeout: 'ended_timeout', day_closed: 'ended_day_closed', merged: 'ended_merged', not_together: 'ended_not_together', others_seated: 'ended_not_together', table_taken: 'ended_not_together', new_party: 'ended_not_together' };
 // who has paid is thanked, whoever came after them
 const endedWord = (e: Ended): Key => (e.notice != null ? (e.notice.reason === 'bill_paid' ? 'not_sent_bill_paid' : 'ended_not_sent') : e.bill_until === null ? ENDED[e.reason ?? ''] : undefined) ?? 'ended';
 /** V-3: the code is used once; a reload or "back" must never join again */

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { t } from '../../../../i18n';
 import { fill } from '../../../../i18n/en';
 import { navigate } from '../../../../app/router';
@@ -19,6 +19,8 @@ import { biggerFreeTable, floorOfTable, GUEST_CHOICES, partyWarning } from './se
 export interface SeatSheetProps {
   /** 02q V-12 (K-12): a table nobody sits at can be stopped too; absent = no phones in this branch */
   onPhones?: (() => void) | undefined;
+  /** 02q B-1: what the guests who choose here asked for */
+  calls?: ReactNode;
   tile: MapTile;
   map: TableMapBody | null;
   /** the floor the route carries (`&floor=`), kept on every way out */
@@ -26,7 +28,7 @@ export interface SeatSheetProps {
   onClose(): void;
 }
 
-export function SeatSheet({ tile, map, floor, onClose, onPhones }: SeatSheetProps) {
+export function SeatSheet({ tile, map, floor, onClose, onPhones, calls }: SeatSheetProps) {
   const shell = useShell();
   const [guests, setGuests] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
@@ -96,6 +98,7 @@ export function SeatSheet({ tile, map, floor, onClose, onPhones }: SeatSheetProp
         <CloseX onClose={onClose} />
       </div>
       <div className="dn-sh__b">
+        {calls}
         {choosing !== null && (
           <>
             <div className="dn-seat__q" id="dn-seat-same" data-seat-guests="">

@@ -1,6 +1,6 @@
 import { DomainError, GUEST_ACTOR_ID } from '@pos/domain';
 import { openDayStartMs, type EngineState } from '@pos/engine';
-import { tableQrOf, type BranchConfig, type GuestBillAskedPayload, type PosEvent, type SnapshotTableQr } from '@pos/events';
+import { tableQrOf, type BranchConfig, type GuestsNow, type GuestBillAskedPayload, type PosEvent, type SnapshotTableQr } from '@pos/events';
 import { alerts } from '../alerts/index.js';
 import { hubBilling } from '../billing/defaults.js';
 import type { CommandCtx } from '../commands/registry.js';
@@ -633,6 +633,33 @@ export class GuestService {
     return membersOf(this.deps.db, visit_id).map((m) => ({ member_id: m.member_id, name: shownName(m), here: (this.live.get(visit_id)?.streams.get(m.member_id)?.length ?? 0) > 0 }));
   }
 
+  /** C-6, S-1a: the free tables where phones choose, and every table whose order waits for its five seconds */
+  floor(): GuestsNow {
+    const rows = this.deps.db
+      .prepare(
+        `SELECT v.visit_id, v.table_id, v.seating_id, (SELECT COUNT(*) FROM qr_members m WHERE m.visit_id = v.visit_id AND m.left_at IS NULL AND m.removed_at IS NULL) AS phones
+           FROM qr_visits v WHERE v.state <> 'ENDED' ORDER BY v.table_id, v.visit_id`,
+      )
+      .all() as Array<{ visit_id: string; table_id: string; seating_id: string | null; phones: number }>;
+    return rows
+      .map(({ visit_id, ...r }) => ({ ...r, sending: this.sends.of(visit_id) !== null }))
+      .filter((r) => r.sending || (r.seating_id === null && r.phones > 0));
+  }
+
+  /** Once a second is soon enough: a send waits for five. */
+  onFloor(tell: (tables: GuestsNow) => void): void {
+    this.tellFloor = tell;
+  }
+  private tellFloor: (tables: GuestsNow) => void = () => undefined;
+  private floorTold = '[]';
+  private pushFloor(): void {
+    const tables = this.floor();
+    const json = JSON.stringify(tables);
+    if (json === this.floorTold) return;
+    this.floorTold = json;
+    this.tellFloor(tables);
+  }
+
   streams(): number {
     let n = 0;
     for (const live of this.live.values()) for (const list of live.streams.values()) n += list.length;
@@ -759,7 +786,7 @@ export class GuestService {
 
   tick(): void {
     // one that fails must not stop the others: without the ping every phone would drop
-    for (const step of [() => this.sends.tick(), () => this.flushCarts(), () => this.pushAvailability(), () => this.endIdle()]) {
+    for (const step of [() => this.sends.tick(), () => this.flushCarts(), () => this.pushAvailability(), () => this.endIdle(), () => this.pushFloor()]) {
       try {
         step();
       } catch (err) {

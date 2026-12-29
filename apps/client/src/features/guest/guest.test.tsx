@@ -668,6 +668,13 @@ describe('02q §3.7 M-4, §3.11: our table', () => {
     expect(store.oldBills()).toEqual([]);
   });
 
+  it('the day is closed: not "scan again to order"', async () => {
+    await seated();
+    await lines[0]!.say('ended', { ended: true, reason: 'day_closed', bill_until: null, notice: null });
+    expect(dom.text()).toContain('We have closed for today');
+    expect(dom.text()).not.toMatch(/scan/i);
+  });
+
   it('a visit that ended without a paid bill leaves none', async () => {
     await ours();
     await lines[0]!.say('ended', { ended: true, reason: 'timeout', bill_until: null, notice: null });

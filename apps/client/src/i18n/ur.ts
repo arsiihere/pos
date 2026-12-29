@@ -3230,6 +3230,8 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'billing.desk.check_reprint': 'نیا چیک بل پرنٹ کریں',
   'billing.desk.ctx_shift': 'شفٹ {t} سے · {drawer} دراز',
   'billing.desk.ctx_day': 'دن {d} · {dr}', // ⚠️ 05 v1.0.76 QA17-8
+  'billing.desk.guest_sending': 'آرڈر بھیج رہے ہیں', // 02q S-1a
+  'billing.desk.guest_sending_long': '{who}: آرڈر بھیج رہے ہیں۔ چند سیکنڈ رکیں، رقم بدل سکتی ہے۔',
   'billing.desk.asked_mode': 'ادائیگی: {mode}', // 02q X-9
   'billing.desk.badge_back': 'واپس · منظور', // ⚠️ 05 v1.0.76 QA17-9
   'billing.desk.shift_since': '{t} سے · {drawer} دراز · {n} سے شروع',
@@ -3713,6 +3715,8 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'dn.seat.choosing_one': 'یہاں 1 فون چن رہا ہے ({who}، چیزیں: {i})۔ کیا یہی مہمان ہیں؟',
   'dn.seat.same': 'یہی مہمان ہیں',
   'dn.seat.just_sent': 'انہوں نے ابھی آرڈر بھیجا ہے۔',
+  'dn.t.choosing': '{n} فون چن رہے ہیں', // 02q C-6
+  'dn.t.choosing_one': '1 فون چن رہا ہے',
   'dn.t.qr': 'QR آرڈر · {n} چیزیں · {t}',
   'dn.ny.qr': 'QR آرڈر · {n} چیزیں',
   'dn.ny.guest_sub': 'مہمان نے بلایا · ⁨{n}⁩ منٹ پہلے', // 02q B-1
@@ -4814,6 +4818,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'owner_view.chart.now': 'ابھی',
   'owner_view.take.ahead': '{t} سے عام {wd} سے آگے۔',
   'owner_view.order_type': 'آرڈر کی قسم',
+  'owner_view.qr': 'مہمانوں کے فون سے (QR): {n} آرڈر، {rs}، ٹیکس کے بغیر۔', // 02q X-10a
   'owner_view.order_type_take': 'فروخت کا {p}% ڈائن اِن سے آیا۔',
   'owner_view.pay_take': 'لی گئی رقم میں کیش {p}% ہے۔',
   'owner_view.open_now': 'ابھی کھلے',

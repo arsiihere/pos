@@ -5814,6 +5814,8 @@ export const en = {
   'billing.desk.check_reprint': 'Print the new check bill',
   'billing.desk.ctx_shift': 'Shift since {t} · {drawer} drawer',
   'billing.desk.ctx_day': 'Day {d} · {dr}', // ⚠️ 05 v1.0.76 QA17-8
+  'billing.desk.guest_sending': 'Is sending an order', // 02q S-1a
+  'billing.desk.guest_sending_long': '{who} is sending an order. Wait a few seconds: the total may change.',
   'billing.desk.asked_mode': 'Wants to pay: {mode}', // 02q X-9
   'billing.desk.badge_back': 'Back · approved', // ⚠️ 05 v1.0.76 QA17-9
   'billing.desk.shift_since': 'Since {t} · {drawer} drawer · started with {n}',
@@ -6213,6 +6215,8 @@ export const en = {
   'dn.seat.choosing_one': '1 phone is choosing here ({who}, items: {i}). Same guests?',
   'dn.seat.same': 'Same guests',
   'dn.seat.just_sent': 'They have just pressed Send.',
+  'dn.t.choosing': '{n} phones choosing', // 02q C-6
+  'dn.t.choosing_one': '1 phone choosing',
   'dn.t.qr': 'QR order · {n} items · {t}',
   'dn.ny.qr': 'QR order · {n} items',
   'dn.ny.guest_sub': 'Guest called · {n} min ago', // 02q B-1
@@ -7100,6 +7104,7 @@ export const en = {
   'owner_view.chart.now': 'Now',
   'owner_view.take.ahead': 'Ahead of a usual {wd} since {t}.',
   'owner_view.order_type': 'Order type',
+  'owner_view.qr': 'From guests’ phones (QR): {n} orders, {rs}, tax not counted.', // 02q X-10a
   'owner_view.order_type_take': 'Dine in brought {p}% of sales.',
   'owner_view.pay_take': 'Cash is {p}% of money taken.',
   'owner_view.open_now': 'Open now',
