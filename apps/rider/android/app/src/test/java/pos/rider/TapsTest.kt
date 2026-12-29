@@ -29,7 +29,7 @@ class TapsTest {
         assertEquals(id, row.commandId)
         assertEquals(id, row.tapId)
         assertEquals(Commands.DELIVERED, row.type)
-        assertEquals("""{"order_id":"D11","trip_id":"T1","rider_said":"cash"}""", row.payload)
+        assertSameJson("""{"order_id":"D11","trip_id":"T1","rider_said":"cash"}""", JSONObject(row.payload))
         assertEquals("A", row.staffId)
         assertEquals(Stamp(phone.elapsed, 7, phone.wall), row.stamp)
         assertEquals(phone.elapsed + 10_000, row.sendAfter)
