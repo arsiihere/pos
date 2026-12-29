@@ -828,6 +828,19 @@ class RiderLoopTest {
         assertFalse(tracker.hasBacklog())
     }
 
+    /** 12r v0.10 §6.9: the hub keeps no more of this trip; sending it again would never help. */
+    @Test fun aFullTripsChunkIsDropped_anUnknownResultIsNot() {
+        onRoad(stop("D11")); hub.tracking = true; recorded(150)
+        fun answer(result: String): (JSONObject) -> HubAnswer = { b -> hub.ok("""{"chunks":[${b.getJSONArray("chunks").objects().joinToString(",") { """{"chunk_id":"${it.getString("chunk_id")}","result":"$result"}""" }}]}""") }
+        hub.onTrack = answer("something_new")
+        loop.tick()
+        assertTrue(tracker.hasBacklog())
+        phone.pass(30_000)
+        hub.onTrack = answer("trip_full")
+        loop.tick()
+        assertFalse(tracker.hasBacklog())
+    }
+
     @Test fun switchedOffOnTheHubDeletesEverything_anUnreadableChunkHoldsNothingUp() {
         onRoad(stop("D11")); hub.tracking = true; recorded(150)
         hub.onTrack = { b -> if (b.getJSONArray("chunks").length() > 1 || b.toString().contains("31.501")) hub.no(400, "VALIDATION_FAILED") else hub.ok("""{"chunks":[{"chunk_id":"${b.getJSONArray("chunks").getJSONObject(0).getString("chunk_id")}","result":"not_your_trip"}]}""") }

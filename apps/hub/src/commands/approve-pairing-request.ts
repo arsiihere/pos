@@ -698,6 +698,8 @@ export function registerApprovePairingRequest(app: FastifyInstance, deps: HubDep
         if (row === undefined || row.expires_at <= now || row.approved_at !== null || row.display_code !== payload.display_code) {
           throw new DomainError('PAIRING_REQUEST_NOT_FOUND');
         }
+        // ⚠️ 05a v1.0.20: only the rider app's own request becomes a rider phone; a browser would only be refused everywhere
+        if (payload.device_type === 'rider' && row.hardware_hint !== 'rider') throw new DomainError('RIDER_APP_REQUIRED');
         // Step 2: kds → its station.
         if (kds && stationId !== null && !stationExists(ctx.tx, stationId)) {
           throw new DomainError('STATION_NOT_FOUND', { station_id: stationId });
@@ -802,9 +804,10 @@ type RequestRow = {
   device_name: string;
   expires_at: number;
   approved_at: number | null;
+  hardware_hint: DeviceType | null;
 };
 
-const COLUMNS = 'request_id, display_code, device_name, expires_at, approved_at';
+const COLUMNS = 'request_id, display_code, device_name, expires_at, approved_at, hardware_hint';
 
 function byId(db: Database.Database, branchId: string, requestId: string): RequestRow | undefined {
   return db

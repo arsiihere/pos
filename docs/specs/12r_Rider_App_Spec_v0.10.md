@@ -625,8 +625,9 @@ Rider device; the device token is enough, because an ended session must not lose
 1. Setting on, else `409 RIDER_TRACKING_OFF` (the phone stops and deletes its points).
 2. The trips (1 read): each trip's rider = `staff_id`, else that chunk is refused as `not_your_trip`, which is final: the phone drops it.
 3. Points before `dispatched_at`, in the future or out of range are dropped.
-4. Insert, same `chunk_id` ignored (1).
-Answer: per chunk `stored` / `not_your_trip`. After commit: contentless `rider_moved` to Delivery screens, at most every 5 s.
+4. ⚠️ v0.10 (attack 2026-12-30): one trip keeps at most **10,000** points and gaps together (more than 40 h at one every 15 s; counted in step 2's read). A chunk that would go past it is refused as `trip_full`, also final: the phone drops it. A chunk that is stored already stays `stored`.
+5. Insert, same `chunk_id` ignored (1).
+Answer: per chunk `stored` / `not_your_trip` / `trip_full`. After commit: contentless `rider_moved` to Delivery screens, at most every 5 s.
 
 ### 6.10 `rider-live` (v0.4)
 
@@ -634,7 +635,7 @@ Answer: per chunk `stored` / `not_your_trip`. After commit: contentless `rider_m
 
 ### 6.11 `rider-trips`, `rider-trail?trip_id` (v0.4)
 
-⚠️ v0.10 (12-Q69): as `rider-live` (`take-order` or `dispatch-delivery` on a Delivery-screen device), or `close-shift-for-others` on any staff device. An open trip is listed too, first. List: 30 days, 50 a page, 2 statements. Trail: chunks, trip, its orders with outcome times (3 statements) → points, gaps, stops from the domain function. Unknown or swept → `404 TRIP_NOT_FOUND`. The list also says `kept`: a trail is still stored. Manager tools shows Rider trips while tracking is on **or** a trail is kept, so switching tracking off does not hide the last 30 days.
+⚠️ v0.10 (12-Q69): as `rider-live` (`take-order` or `dispatch-delivery` on a Delivery-screen device), or `close-shift-for-others` on any staff device. An open trip is listed too, first. List: 30 days, 50 a page, 2 statements. Trail: chunks, trip, its orders with outcome times (3 statements) → points, gaps, stops from the domain function. Unknown or swept → `404 TRIP_NOT_FOUND`. The list also says `kept`: a trail is still stored. Manager tools shows Rider trips, and the Delivery board its Map, while tracking is on **or** a trail is kept, so switching tracking off does not hide the last 30 days; the board's Map then has only the trips.
 
 ### 6.12 Relay endpoints (cloud, v0.4)
 

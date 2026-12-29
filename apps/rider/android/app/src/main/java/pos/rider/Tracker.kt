@@ -180,7 +180,7 @@ class Tracker(private val store: Store, private val phone: Phone, private val ne
 
     fun body(chunks: List<Chunk>): JSONObject = JSONObject().put("chunks", JSONArray(chunks.map { JSONObject(it.body) }))
 
-    /** `stored` and `not_your_trip` are both final. */
+    /** `stored`, `not_your_trip` and `trip_full` are all final. */
     fun settled(chunkIds: Collection<String>) = store.tx { chunkIds.forEach(store::removeChunk) }
 
     fun hasBacklog(): Boolean = store.chunks().isNotEmpty() || store.track().isNotEmpty()

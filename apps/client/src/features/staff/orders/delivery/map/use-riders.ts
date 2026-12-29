@@ -24,7 +24,7 @@ export function useRiderRead<T>(read: (api: MapApi) => Promise<HubResult<T>>, on
   const load = useCallback(async () => {
     if (api === null) return;
     const mine = ++request.current;
-    const answer = await read(api).catch(() => ({ ok: false as const, error: { kind: 'network' as const } }));
+    const answer = await (async () => read(api))().catch(() => ({ ok: false as const, error: { kind: 'network' as const } }));
     if (mine !== request.current) return;
     setFailed(!answer.ok);
     if (answer.ok) setData(answer.data);
@@ -56,7 +56,7 @@ const readLive = (api: MapApi) => api.live();
 export const useRiderLive = (on: boolean): Read<RiderLive> => useRiderRead(readLive, on);
 
 const firstPage = (api: MapApi) => api.trips(null);
-/** Manager tools → Rider trips: while riders are tracked, and after that while a trail is still kept (one read). */
+/** Manager tools → Rider trips and the board's Map: while riders are tracked, and after that while a trail is still kept (one read). */
 export function useRiderTripsShown(may: boolean): boolean {
   const shell = useShell();
   const on = shell.config.snapshot()?.delivery?.rider_tracking_enabled === true;

@@ -15,6 +15,7 @@ import { trackingOn, type TrackBody } from './store.js';
 const SLACK_MS = 60_000; // the phone's clock against the hub's
 const MAX_ACC_M = 2_000;
 const MOVED_EVERY_MS = 5_000;
+const TRIP_MAX = 10_000; // points and gaps of one trip: more than 40 h at one every 15 s
 
 const Id = z.string().min(1).max(64);
 const Time = z.number().int();
@@ -23,6 +24,12 @@ const Gap = z.object({ from: Time, to: Time, reason: z.enum(['location_off', 'ba
 const Chunk = z.object({ chunk_id: Id, trip_id: Id, staff_id: Id, points: z.array(Point).max(100), gaps: z.array(Gap).max(100) }).strict();
 const Body = z.object({ chunks: z.array(Chunk).min(1).max(5) }).strict();
 
+// each trip of the call, how much of it is kept, and which chunks of this call are kept already
+const TRIPS = `
+SELECT t.trip_id, t.rider_staff_id, t.dispatched_at,
+       (SELECT COALESCE(SUM(json_array_length(c.points_json, '$.points') + json_array_length(c.points_json, '$.gaps')), 0) FROM rider_track_chunks c WHERE c.trip_id = t.trip_id) AS size,
+       (SELECT json_group_array(c.chunk_id) FROM rider_track_chunks c WHERE c.trip_id = t.trip_id AND c.chunk_id IN (SELECT value ->> 'chunk_id' FROM json_each(@chunks))) AS known
+  FROM delivery_trips t WHERE t.trip_id IN (SELECT value ->> 'trip_id' FROM json_each(@chunks))`;
 const INSERT = `
 INSERT OR IGNORE INTO rider_track_chunks (chunk_id, trip_id, rider_staff_id, from_ms, to_ms, points_json, received_at)
 SELECT value ->> 'chunk_id', value ->> 'trip_id', value ->> 'staff_id', value ->> 'from_ms', value ->> 'to_ms', value ->> 'points_json', @now
@@ -48,15 +55,9 @@ export function registerRiderTrack(app: FastifyInstance, deps: Pick<HubDeps, 're
     if (!trackingOn(branchConfig())) throw new DomainError('RIDER_TRACKING_OFF');
     const now = deps.clock.branchNow();
     const { chunks } = request.body;
-    const trips = new Map(
-      (
-        deps.readDb.prepare('SELECT trip_id, rider_staff_id, dispatched_at FROM delivery_trips WHERE trip_id IN (SELECT value FROM json_each(?))').all(JSON.stringify(chunks.map((c) => c.trip_id))) as Array<{
-          trip_id: string;
-          rider_staff_id: string;
-          dispatched_at: number;
-        }>
-      ).map((t) => [t.trip_id, t]),
-    ); // 1
+    const rows = deps.readDb.prepare(TRIPS).all({ chunks: JSON.stringify(chunks.map(({ chunk_id, trip_id }) => ({ chunk_id, trip_id }))) }) as Array<{ trip_id: string; rider_staff_id: string; dispatched_at: number; size: number; known: string }>; // 1
+    const trips = new Map(rows.map((t) => [t.trip_id, t]));
+    const known = new Set(rows.flatMap((t) => JSON.parse(t.known) as string[]));
     const kept: Array<{ row: object; chunk_id: string; trip_id: string; track: TrackBody }> = [];
     const answer = chunks.map((c) => {
       const trip = trips.get(c.trip_id);
@@ -64,7 +65,12 @@ export function registerRiderTrack(app: FastifyInstance, deps: Pick<HubDeps, 're
       const [first, last] = [trip.dispatched_at - SLACK_MS, now + SLACK_MS];
       const points = c.points.filter((p) => p.t >= first && p.t <= last && Math.abs(p.lat) <= 90 && Math.abs(p.lng) <= 180 && p.acc <= MAX_ACC_M);
       const gaps = c.gaps.filter((g) => g.from <= g.to && g.to >= first && g.from <= last);
-      if (points.length > 0 || gaps.length > 0) {
+      if ((points.length > 0 || gaps.length > 0) && !known.has(c.chunk_id)) {
+        const size = trip.size + points.length + gaps.length;
+        // no phone fills the table, nor makes the map slow for everybody (docs/reviews/12r_relay_attack.md F-3)
+        if (size > TRIP_MAX) return { chunk_id: c.chunk_id, result: 'trip_full' as const };
+        trip.size = size;
+        known.add(c.chunk_id);
         const times = [...points.map((p) => p.t), ...gaps.flatMap((g) => [g.from, g.to])];
         const track = { points, gaps };
         kept.push({ chunk_id: c.chunk_id, trip_id: c.trip_id, track, row: { chunk_id: c.chunk_id, trip_id: c.trip_id, staff_id: c.staff_id, from_ms: Math.min(...times), to_ms: Math.max(...times), points_json: JSON.stringify(track) } });
@@ -72,8 +78,8 @@ export function registerRiderTrack(app: FastifyInstance, deps: Pick<HubDeps, 're
       return { chunk_id: c.chunk_id, result: 'stored' as const };
     });
     if (kept.length > 0) {
-      const rows = JSON.stringify(kept.map((k) => k.row));
-      deps.writer.run((tx) => tx.db.prepare(INSERT).run({ rows, now })); // 1
+      const added = JSON.stringify(kept.map((k) => k.row));
+      deps.writer.run((tx) => tx.db.prepare(INSERT).run({ rows: added, now })); // 1
       positions.forgetOld(now);
       if (kept.map((k) => positions.note(k.trip_id, k.chunk_id, k.track)).includes(true)) moved(now);
     }

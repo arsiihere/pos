@@ -10,11 +10,17 @@ import './styles';
 
 // 12r v0.10 GL-2, 12-Q69 (frame FindLine): the line that answers a customer's call, on the delivery and in Find.
 
-/** the switch is on and this person may see the riders (§6.10; the hub's 403 stays the guard) */
+/** who sees the riders on a Delivery screen (§6.10; the hub's 403 stays the guard) */
+export function useMaySeeRiders(): boolean {
+  const { permissions } = useShell();
+  return permissions.allowed('take-order') || permissions.allowed('dispatch-delivery');
+}
+
+/** … and the switch is on */
 export function useSeesRiders(): boolean {
   const shell = useShell();
-  const on = (shell.config as typeof shell.config | undefined)?.snapshot()?.delivery?.rider_tracking_enabled === true;
-  return on && (shell.permissions.allowed('take-order') || shell.permissions.allowed('dispatch-delivery'));
+  const may = useMaySeeRiders();
+  return may && (shell.config as typeof shell.config | undefined)?.snapshot()?.delivery?.rider_tracking_enabled === true;
 }
 
 export function RiderLine({ live, order_id, onShowMap }: { live: RiderLive | null; order_id: string; onShowMap?: ((trip_id: string) => void) | undefined }) {

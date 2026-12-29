@@ -56,6 +56,18 @@ describe('[12r §6.9; R19] POST /delivery/track', () => {
     expect(stored()).toHaveLength(1);
   });
 
+  it('[attack 2026-12-30] one trip keeps 10,000 points and gaps: the chunk past it → trip_full, for good; what is stored stays `stored`, a smaller one may still fit, another trip goes on', async () => {
+    const [a, b] = [await d.out(), await d.out()];
+    d.h.hub.clock.advance(60 * MIN);
+    const many = (trip_id: string, points: number, gaps = 0) => chunk(trip_id, Array.from({ length: points }, (_, i) => at(now() - i * 1_000)), { gaps: Array.from({ length: gaps }, (_, i) => ({ from: now() - i * 1_000 - 500, to: now() - i * 1_000, reason: 'no_gps' })) });
+    const first = many(a.trip_id, 50, 50);
+    expect(await results(d.phone(), first)).toEqual(['stored']);
+    for (let i = 0; i < 19; i++) expect(await results(d.phone(), ...Array.from({ length: 5 }, () => many(a.trip_id, 100)))).toEqual(Array(5).fill('stored'));
+    expect(await results(d.phone(), many(a.trip_id, 100), many(a.trip_id, 100), many(a.trip_id, 100), many(a.trip_id, 99))).toEqual(Array(4).fill('stored')); // 9,999
+    expect(await results(d.phone(), many(a.trip_id, 2), first, many(a.trip_id, 1), many(a.trip_id, 1), many(b.trip_id, 100))).toEqual(['trip_full', 'stored', 'stored', 'trip_full', 'stored']);
+    expect(stored().filter((r) => (r as unknown as Bag).trip_id === a.trip_id).reduce((sum, r) => sum + r.points.length + r.gaps.length, 0)).toBe(10_000);
+  });
+
   it('two open trips: each chunk stays with the trip the phone names', async () => {
     const [a, b] = [await d.out(), await d.out()];
     expect(await results(d.phone(), chunk(a.trip_id, [at(now() - 1_000)]), chunk(b.trip_id, [at(now())]))).toEqual(['stored', 'stored']);

@@ -63,7 +63,7 @@ class RiderLoop(
         private const val RELAY_CHUNKS = 2
         private const val TRACK_CALLS = 4
         private const val APPLIED = "applied_seq"
-        private val FINAL_CHUNK = setOf("stored", "not_your_trip")
+        private val FINAL_CHUNK = setOf("stored", "not_your_trip", "trip_full")
         private fun nameKey(staffId: String) = "name:$staffId"
     }
 

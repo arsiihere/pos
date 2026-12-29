@@ -22,10 +22,10 @@ const place = (at: number, w?: number) => (el: HTMLElement | null) => {
   if (w !== undefined) el.style.setProperty('--w', `${w}%`);
 };
 import { changeHint, changeNeed, FLOAT_STEP_MINOR, loadCheck, picked, prune, startFloat, toggle, toggleArea } from './pick';
-import { RiderLine, useSeesRiders } from '../map/RiderLine';
+import { RiderLine, useMaySeeRiders, useSeesRiders } from '../map/RiderLine';
 import { RidersMap, ViewSeg } from '../map/RidersMap';
 import type { RiderLive } from '../map/api';
-import { useRiderLive } from '../map/use-riders';
+import { useRiderLive, useRiderTripsShown } from '../map/use-riders';
 import './styles';
 
 // ⚠️ 12 v1.4 §8 "Delivery — Board" (§11 task 11; owner sign-off of the design round 2026-12-20; frames Board,
@@ -713,11 +713,13 @@ export function DeliveryBoard({ renderDrawer, onNewOrder, part, held }: Delivery
   const [busy, setBusy] = useState<string | null>(null);
   const [query, setQuery] = useState('');
   const found = useMemo(() => findDeliveries(all, query), [all, query]);
-  // 12r v0.10 §8.3: the board as a map; only while the branch's riders are tracked (off = the board as it was)
+  // 12r v0.10 §8.3: the board as a map while the branch's riders are tracked; after that only its Trips, while a trail is
+  // kept (off and nothing kept = the board as it was)
   const seesRiders = useSeesRiders() && !sendOnly;
+  const hasMap = useRiderTripsShown(useMaySeeRiders() && !sendOnly);
   const [mapOn, setMapOn] = useState(false);
   const [mapTrip, setMapTrip] = useState<string | null>(null);
-  const view = seesRiders && mapOn ? 'map' : 'board';
+  const view = hasMap && mapOn ? 'map' : 'board';
   const findRiders = useRiderLive(seesRiders && query.trim() !== '');
   const setView = (v: 'board' | 'map') => (setMapTrip(null), setMapOn(v === 'map'));
   const showOnMap = (trip_id: string) => (setOpen(null), setQuery(''), setMapTrip(trip_id), setMapOn(true));
@@ -981,7 +983,7 @@ export function DeliveryBoard({ renderDrawer, onNewOrder, part, held }: Delivery
     const free = model.lanes.filter((l) => l.state === 'free').map((l) => ({ staff_id: l.staff_id, name: l.name }));
     return (
       <div className="osc dl dl-s--map">
-        <RidersMap at="board" head={<ViewSeg value="map" onPick={setView} />} free={free} show={mapTrip} />
+        <RidersMap key={String(seesRiders)} at={seesRiders ? 'board' : 'manager'} head={<ViewSeg value="map" onPick={setView} />} free={free} show={mapTrip} />
       </div>
     );
   }
@@ -990,7 +992,7 @@ export function DeliveryBoard({ renderDrawer, onNewOrder, part, held }: Delivery
     // the canvas's three layouts: kiosk dl--k (three columns), landscape tablet dl--l (two), portrait / phone dl--p (tabs)
     <div className={`osc dl ${tabs ? 'dl--p' : shell.device.type === 'cashier_kiosk' ? 'dl--k' : 'dl--l'} dl-s--board${rush ? ' dl--rush' : ''}`} data-rush={rush ? '' : undefined}>
       <div className="dl-tools" hidden={sendOnly && p.bags.length === 0}>
-        {seesRiders && !tabs && <ViewSeg value="board" onPick={setView} />}
+        {hasMap && !tabs && <ViewSeg value="board" onPick={setView} />}
         {p.bags.length > 0 && (
           <div className="dl-sum" role="status">
             <b>{f('dl.board.picked_n', { n: p.bags.length })}</b>
@@ -1048,7 +1050,7 @@ export function DeliveryBoard({ renderDrawer, onNewOrder, part, held }: Delivery
               {t(`dl.board.tab.${k}`)}
             </button>
           ))}
-          {seesRiders && (
+          {hasMap && (
             <button type="button" role="tab" aria-selected={false} className="tk-tab" onClick={() => setView('map')}>
               {t('dl.view.map')}
             </button>

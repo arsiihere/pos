@@ -4,7 +4,7 @@ Phase 7.5 of `docs/plans/12r-plan.md`; spec 12r v0.10 §3.11, §6.12. **Not the 
 
 **How:** the real cloud app over HTTP and the real hub in one process on a dev machine, Postgres beside it, no Caddy, no internet in between. The numbers show the size of a thing, not what the production box does.
 
-**Result:** a stranger who knows the address gets nothing and slows nothing down that the cloud's other routes did not already allow. A rider with a rooted phone could stop the relay for all riders (fixed), and fill the cloud's memory (fixed). He can still fill the hub's own table of positions: **open, needs a decision** (F-3).
+**Result:** a stranger who knows the address gets nothing and slows nothing down that the cloud's other routes did not already allow. A rider with a rooted phone could stop the relay for all riders (fixed), and fill the cloud's memory (fixed). He could also fill the hub's own table of positions (fixed, F-3).
 
 ## Findings
 
@@ -12,12 +12,10 @@ Phase 7.5 of `docs/plans/12r-plan.md`; spec 12r v0.10 §3.11, §6.12. **Not the 
 |---|---|---|---|
 | F-1 | Major | **One message stopped the relay for every rider of the branch.** A sealed track upload whose body is 20,000 nested brackets (40 KB) is read without a fault, but writing it out again for the hub's own route throws. The error left the whole step; the hub waited 60 s before the next. One such message a minute keeps the relay down for the evening. The Wi-Fi path was never touched | Fixed: a message that breaks is dropped, acknowledged and counted alone; the others are answered in the same step. Test in `worker.int.test.ts` |
 | F-2 | Major | **Answers nobody collects were kept without a limit** for 1 h. 900 uncollected `my-trips` made each answer to that phone 376 KB and growing by about 420 bytes a message; with a full trip an answer can be 64 KB, so 3,600 an hour is over 200 MB for one phone, sent again at each call | Fixed: the 50 newest per phone, the oldest go first (12r RL-6). An honest phone loses nothing, it asks again. Test in `relay.int.test.ts` |
-| F-3 | Major, open | **A rider can fill the hub's table of positions.** `POST /delivery/track` has no limit per trip, on the Wi-Fi or by relay. 300,000 points on one trip (600 uploads, seconds on the Wi-Fi, about 25 min by relay) took 19 MB, and one read of the live map then held the hub for 331 ms, the trips list for 722 ms. It grows with the points, and everything else on the hub waits meanwhile. His name is on every row | Not changed: what the phone should hear is not in the spec. Proposal below |
+| F-3 | Major | **A rider can fill the hub's table of positions.** `POST /delivery/track` has no limit per trip, on the Wi-Fi or by relay. 300,000 points on one trip (600 uploads, seconds on the Wi-Fi, about 25 min by relay) took 19 MB, and one read of the live map then held the hub for 331 ms, the trips list for 722 ms. It grows with the points, and everything else on the hub waits meanwhile. His name is on every row | Fixed (lead 2026-12-30): one trip keeps at most 10,000 points and gaps; past it the chunk is answered `trip_full` and the phone drops it (12r §6.9). Tests in `track.int.test.ts` and `RiderLoopTest.kt` |
 | F-4 | Minor | A body with a `__proto__` key gets `500 INTERNAL_ERROR` from the hub instead of 400. It does nothing else, and it is the hub's own reading of JSON, so it is the same on the Wi-Fi and older than the relay | Not changed |
 | F-5 | Minor | On a restaurant phone, a rider who copied the key and token keeps them until the next rider's phone has used its own. Until then he can collect and acknowledge the other's answers. He cannot open them; the other rider's phone asks again | Accepted: ends by itself at the next rider's first message |
 | F-6 | Note | The relay makes a stolen, unlocked phone useful from anywhere, not only on the staff Wi-Fi: until it is removed it shows the customers of its open trips and can mark those orders | As designed (12-Q58). RB-8 §3 step 6: remove a lost phone at once; the hub refuses its next message |
-
-**Proposal for F-3:** at most 10,000 points a trip (more than 40 h at a point every 15 s). Past it the hub keeps nothing more of that trip and answers with a final result, so the phone drops the chunk instead of trying again. That needs one word in §6.9 (a new result, or `not_your_trip` used for it too) and a look at what the Kotlin side does with it.
 
 ## What I tried
 

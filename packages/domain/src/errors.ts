@@ -325,6 +325,8 @@ export const ErrorCatalogue = {
   // 12r v0.10 §6.8 (13 v1.3 L-5): ArchiveCustomer is refused
   CUSTOMER_HAS_OPEN_DELIVERY: { status: 409 },
   CUSTOMER_BLACKLISTED: { status: 409 },
+  // ⚠️ Changed by 05a v1.0.20 §9 (append only): a request that did not come from the rider app, approved as a rider phone
+  RIDER_APP_REQUIRED: { status: 422 },
 } as const;
 
 export type ErrorCode = keyof typeof ErrorCatalogue;
