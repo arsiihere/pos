@@ -21,6 +21,9 @@ export interface Notice {
 }
 export type SendAnswer = { state: 'pending'; send_id: string; member_id: string; remaining_ms: number } | SentResult | { state: 'undone' } | { state: 'not_sent'; reason: NotSentReason };
 
+/** §3.4 (4): the staff did this on purpose, for every table or for this one */
+const SILENT: ReadonlySet<NotSentReason> = new Set(['off', 'day_closed', 'paused', 'restart']);
+
 interface Waiting {
   send: GuestSend;
   ends_at: number;
@@ -42,6 +45,8 @@ export class PendingSends {
       carts: GuestCarts;
       submit(send: GuestSend): SentResult;
       nameOf(line: CartLine): string;
+      /** §6.3: tells the staff that these lines did not go */
+      tellStaff(send: GuestSend): void;
       changed(visit_id: string): void;
       log: { error(obj: object, msg: string): void };
     },
@@ -106,11 +111,11 @@ export class PendingSends {
   }
 
   /** V-10a: the staff ended the visit while its order waited. Its lines are back in the cart; a paid party's go with it. */
-  visitEnded(visit_id: string, paid: boolean): void {
+  visitEnded(visit_id: string, paid: boolean, day_closed: boolean): void {
     const w = this.waiting.get(visit_id);
     if (w !== undefined) {
       this.take(w);
-      this.notSent(w, paid ? 'bill_paid' : 'ask_staff', []);
+      this.notSent(w, day_closed ? 'day_closed' : paid ? 'bill_paid' : 'ask_staff', []);
     }
     this.outcomes.delete(visit_id);
     while (this.notices.size > NOTICES_KEPT) this.notices.delete(this.notices.keys().next().value!);
@@ -136,6 +141,12 @@ export class PendingSends {
     this.o.carts.release(w.send.visit_id);
     this.notices.set(w.send.visit_id, { kind: 'not_sent', reason, items, at: this.o.clock.branchNow() });
     this.keep(w, { state: 'not_sent', reason });
+    if (SILENT.has(reason)) return;
+    try {
+      this.o.tellStaff(w.send);
+    } catch (err) {
+      this.o.log.error({ err, visit_id: w.send.visit_id }, 'guest door: the staff could not be told');
+    }
   }
 
   private keep(w: Waiting, answer: Outcome['answer']): void {

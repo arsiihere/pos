@@ -6,6 +6,7 @@ import { hubTime } from '../lib/hub-time.js';
 import type { HubDeps } from '../server.js';
 import { branchConfig, currentConfigEntry } from '../sync/branch-config-holder.js';
 import { seatingOf } from '../tables/reads.js';
+import { notSentDrafts } from './alerts.js';
 import { GuestCarts, type CartOp } from './cart.js';
 import { priceLine, type CartLine, type LineContext } from './cart-lines.js';
 import { guestMenu, unavailableNow, type GuestMenu, type Why } from './menu.js';
@@ -13,7 +14,7 @@ import { shownName } from './names.js';
 import { PendingSends, type Notice, type SendAnswer } from './pending.js';
 import { quoteCart, type Quote } from './quote.js';
 import { roundsOf, type GuestRoundView } from './rounds.js';
-import { pricesOf, REFUSED_BY_STATE, sentBefore, submitGuestRound, type SubmitDeps } from './submit.js';
+import { guestCtx, pricesOf, REFUSED_BY_STATE, sentBefore, submitGuestRound, type SubmitDeps } from './submit.js';
 import { reconcileVisits, type VisitChange, type VisitFolds } from './visit-folds.js';
 import { endVisit, membersOf, memberOfToken, partyBills, renameMember, scan, setPartySize, shownOf, visitById, type EndReason, type MemberRow, type ScanInput, type Shown, type VisitRow } from './visits.js';
 
@@ -135,6 +136,11 @@ export class GuestService {
       carts: this.carts,
       submit: (send) => deps.writer.run((tx) => submitGuestRound({ deps, directory, log }, tx, this.carts, send)).result,
       nameOf: (line) => this.nameOfLine(line),
+      tellStaff: ({ visit_id, lines }) =>
+        void deps.writer.run((tx) => {
+          const table_id = visitById(tx.db, visit_id)!.table_id;
+          tx.append(notSentDrafts(guestCtx({ deps, directory, log }, tx), this.config(), { visit_id, table_id, lines, nameOf: (l) => this.nameOfLine(l) }));
+        }),
       changed: (visit_id) => this.changed(visit_id),
       log,
     });
@@ -535,7 +541,7 @@ export class GuestService {
       if (visit === undefined) continue;
       this.over.add(visit_id);
       const paid = this.endedOf(visit).bill_until !== null;
-      this.sends.visitEnded(visit_id, paid);
+      this.sends.visitEnded(visit_id, paid, visit.end_reason === 'day_closed');
       const ended = this.endedOf(visit);
       if (ended.bill_until !== null) this.carts.drop(visit_id); // V-10a: paid → dropped; unpaid → kept for V-1b
       const live = this.live.get(visit_id);

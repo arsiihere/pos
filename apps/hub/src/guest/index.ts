@@ -3,6 +3,7 @@ import type { FastifyInstance } from 'fastify';
 import { deviceProfile } from '../auth/device-profile.js';
 import { currentDirectory } from '../auth/guards.js';
 import type { HubDeps } from '../server.js';
+import './kinds.js';
 import { registerTableCodeCommands } from './commands/table-codes.js';
 import { buildGuestDoor } from './listener.js';
 import { registerGuestQueries } from './queries.js';

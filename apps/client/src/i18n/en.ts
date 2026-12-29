@@ -2456,6 +2456,10 @@ export const en = {
   'alert.table_handover.lock': '{table} · Table handover · {requester}',
   'alert.call_waiter.card': 'Call',
   'alert.call_waiter.lock': '{table} · Call waiter',
+  'alert.guest_order.card': 'QR order',
+  'alert.guest_order.lock': '{table} · QR order',
+  'alert.guest_call.card': 'QR order did not go',
+  'alert.guest_call.lock': '{table} · QR order did not go',
   // 02a Q-18: reason chips send a stable token (`went_home` or `went_home: <note>`); shown localised
   'tables.reason.went_home': 'Went home',
   'tables.reason.tablet_dead': 'Tablet dead',

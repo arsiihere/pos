@@ -95,6 +95,13 @@ const view = async (token: string) => {
   return data.view ?? data;
 };
 const orders = () => hub.deps.db.prepare(`SELECT * FROM orders ORDER BY placed_at, order_id`).all() as Array<{ order_id: string; placed_by: string; guest_member_id: string | null }>;
+interface Raised {
+  kind: string;
+  values: Record<string, unknown>;
+  details: Record<string, unknown> | null;
+  target: Record<string, unknown>;
+}
+const raised = (kind: string): Raised[] => events('AlertRaised').map((e) => e.payload as unknown as Raised).filter((a) => a.kind === kind);
 const settle = () => new Promise((r) => setImmediate(r));
 const cartNames = async (token: string) => (await view(token)).cart.lines.map((l: { name: string; quantity: number }) => `${l.quantity} ${l.name}`);
 
@@ -247,8 +254,9 @@ describe('02q §3.4 (4), T-6: what may happen in the five seconds', () => {
     const shift_id = hub.deps.db.prepare('SELECT shift_id FROM shifts').pluck().get();
     ok(await post(hub, manager, 'count-shift', 'CountShift', { shift_id, counted_minor: 0 }));
     expect(await admin('CloseBusinessDay', {})).toMatchObject({ status: 200, result: { changed: true } });
-    const v = await goesNot('ask_staff', { back: false });
+    const v = await goesNot('day_closed', { back: false });
     expect(v).toMatchObject({ ended: true, reason: 'day_closed' });
+    expect(raised('guest_call')).toEqual([]);
   });
 
   it('staff opened the table for others, or gave no answer: it does not go; the lines wait for the next scan (V-10a)', async () => {
@@ -312,6 +320,68 @@ describe('02q §3.4 (4), T-6: what may happen in the five seconds', () => {
     await send(ali);
     later();
     expect(orders()).toHaveLength(1);
+  });
+});
+
+describe('02q §6.5: what the staff hear', () => {
+  const recipients = () => events('AttemptSent').flatMap((e) => (e.payload as unknown as { recipients: Array<{ staff_id?: string }> }).recipients.map((r) => r.staff_id));
+
+  it('an order that went: the table’s team, with its items and the allergy, and no guest’s name', async () => {
+    setConfig(menu({ note_chips: [{ chip_id: 'nuts', en: 'No nuts (allergy)', ur: 'گری دار میوے نہیں', allergy: true }, { chip_id: 'mild', en: 'Less spicy', ur: 'کم مرچ', allergy: false }] }));
+    const ali = await enter('Ali');
+    await add(ali, FX.naan, { quantity: 3 });
+    await add(ali, FX.piece, { chips: ['nuts', 'mild'] });
+    await send(ali);
+    later();
+    const [order] = orders();
+    expect(raised('guest_order')).toMatchObject([{ target: { kind: 'table_team', table_id: T, depth: 'owner' }, values: { order_id: order!.order_id, table_id: T }, details: { quantity: 4, reason: 'No nuts (allergy)' } }]);
+    expect(recipients()).toContain(STAFF.manager);
+    expect(JSON.stringify(events('AlertRaised'))).not.toContain('Ali');
+  });
+
+  it('one that did not: what it was, once per visit while the card is open; not when the staff closed the ordering themselves', async () => {
+    const ali = await enter('Ali');
+    await add(ali, FX.naan, { quantity: 6 });
+    append('stock', 'ItemMadeAvailable', FX.naan, { item_id: FX.naan });
+    for (let i = 0; i < 2; i += 1) {
+      await send(ali);
+      append('stock', 'ItemMadeUnavailable', FX.naan, { item_id: FX.naan });
+      later();
+      append('stock', 'ItemMadeAvailable', FX.naan, { item_id: FX.naan });
+    }
+    expect(raised('guest_call')).toMatchObject([{ values: { reason: 'not_sent', table_id: T, seating_id: null }, details: { lines: [{ name: 'Naan', quantity: 6, state: 'not_sent' }] } }]);
+    expect(recipients()).toContain(STAFF.manager);
+    await send(ali);
+    setConfig(menu({ enabled: false }));
+    later();
+    expect((await view(ali)).notice.reason).toBe('off');
+    expect(raised('guest_call')).toHaveLength(1);
+  });
+
+  it('staff seated others: the person who opened the table hears what was not sent', async () => {
+    const ali = await enter('Ali');
+    await add(ali);
+    await send(ali);
+    const { seating_id } = ok(await post(hub, manager, 'open-table', 'OpenTable', { table_id: T, party_size: 3 })).result as { seating_id: string };
+    await settle();
+    expect(raised('guest_call')).toMatchObject([{ target: { kind: 'table_team', table_id: T }, values: { seating_id } }]);
+  });
+
+  it('tables joined while it waits: both visits are over, nothing goes (V-6)', async () => {
+    const ali = await enter('Ali');
+    await add(ali);
+    await send(ali);
+    later();
+    const into = ok(await post(hub, manager, 'open-table', 'OpenTable', { table_id: VX.tables.T5, party_size: 2 })).result!['seating_id'];
+    const seating_id = hub.deps.db.prepare('SELECT seating_id FROM qr_visits').pluck().get();
+    await add(ali);
+    await send(ali);
+    ok(await post(hub, manager, 'merge-tables', 'MergeTables', { table_id: T, table_seating_id: seating_id, into_table_id: VX.tables.T5, into_seating_id: into }));
+    await settle();
+    later();
+    expect(orders()).toHaveLength(1);
+    expect(await view(ali)).toMatchObject({ ended: true, reason: 'merged', notice: { reason: 'ask_staff' } });
+    expect(raised('guest_call')).toHaveLength(1);
   });
 });
 

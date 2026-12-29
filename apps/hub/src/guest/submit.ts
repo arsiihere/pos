@@ -11,6 +11,7 @@ import type { HubDeps } from '../server.js';
 import { branchConfig } from '../sync/branch-config-holder.js';
 import { openSeatingForGuest } from '../tables/claim.js';
 import { seatingOf } from '../tables/reads.js';
+import { guestOrderDrafts } from './alerts.js';
 import type { GuestCarts } from './cart.js';
 import { submitLines, type CartLine } from './cart-lines.js';
 import { checkCart, type LineRefusal } from './quote.js';
@@ -77,6 +78,24 @@ export interface SubmitDeps {
   log: Parameters<typeof submitRound>[3];
 }
 
+/** The guests as the one who acts: no staff session, no permission. */
+export function guestCtx({ deps, directory }: SubmitDeps, tx: WriterTx): CommandCtx {
+  const provisioned = deps.config.provisioned!;
+  return {
+    tx,
+    state: tx.state as EngineState,
+    clock: deps.clock,
+    ids: deps.ids,
+    secrets: deps.secrets,
+    actor: { kind: 'staff', staffId: GUEST_ACTOR_ID, stationId: null, sessionId: GUEST_ACTOR_ID, deviceId: GUEST_ACTOR_ID },
+    permission: null,
+    branch: { tenantId: provisioned.tenant_id, branchId: provisioned.branch_id },
+    directory: directory(),
+    config: deps.config,
+    queuedAt: null,
+  };
+}
+
 export function submitGuestRound({ deps, directory, log }: SubmitDeps, tx: WriterTx, carts: GuestCarts, send: GuestSend): SentResult {
   const { db } = tx;
   const before = sentBefore(db, send.send_id, send.payload_hash);
@@ -94,20 +113,7 @@ export function submitGuestRound({ deps, directory, log }: SubmitDeps, tx: Write
   if (check.refused.size > 0) throw new NotSent('items', check.refused);
   if (pricesOf(check.items) !== send.prices) throw new NotSent('price_changed');
 
-  const provisioned = deps.config.provisioned!;
-  const ctx: CommandCtx = {
-    tx,
-    state,
-    clock: deps.clock,
-    ids: deps.ids,
-    secrets: deps.secrets,
-    actor: { kind: 'staff', staffId: GUEST_ACTOR_ID, stationId: null, sessionId: GUEST_ACTOR_ID, deviceId: GUEST_ACTOR_ID },
-    permission: null,
-    branch: { tenantId: provisioned.tenant_id, branchId: provisioned.branch_id },
-    directory: directory(),
-    config: deps.config,
-    queuedAt: null,
-  };
+  const ctx = guestCtx({ deps, directory, log }, tx);
   // H-1: at a free table the order opens the seating
   const seat: RoundSeat & { seating_id: string; primary_table_id: string } =
     visit.seating_id === null
@@ -128,10 +134,11 @@ export function submitGuestRound({ deps, directory, log }: SubmitDeps, tx: Write
   // before the folds of this transaction run, or they would take the visit for others who still choose (V-4)
   if (visit.seating_id === null) seatVisit(db, visit.visit_id, seat);
   tx.append(events);
+  tx.append(guestOrderDrafts(ctx, config, { order_id, table_id: seat.primary_table_id, seating_id: seat.seating_id, lines: send.lines }));
   carts.writeSent(db, visit.visit_id, time.now_ms);
   const result: SentResult = { state: 'sent', order_id };
   db.prepare(
     'INSERT INTO processed_commands (command_id, branch_id, device_id, session_id, command_type, payload_hash, response_json, recorded_at) VALUES (?, ?, ?, NULL, ?, ?, ?, ?)',
-  ).run(send.send_id, provisioned.branch_id, GUEST_ACTOR_ID, COMMAND, send.payload_hash, JSON.stringify({ status: 200, body: { data: result } }), time.now_ms);
+  ).run(send.send_id, ctx.branch.branchId, GUEST_ACTOR_ID, COMMAND, send.payload_hash, JSON.stringify({ status: 200, body: { data: result } }), time.now_ms);
   return result;
 }
