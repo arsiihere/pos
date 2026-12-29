@@ -4,6 +4,7 @@ import { t } from '../../i18n';
 import { fill } from '../../i18n/en';
 import { useShell } from '../staff/shell/hooks';
 import type { Send } from './api';
+import { useOldDates } from './old-date';
 import { AmountBox, boxOf, Choice, DateBox, Lock, minorOf, SureDialog, TextBox } from './forms';
 import { day, named, rs } from './format';
 
@@ -35,6 +36,7 @@ export function usePay({ target, today, send, sources, back = false, picks = [],
   const openOf = (ids: readonly string[]) => target.bills.filter((b) => ids.includes(b.bill_id)).reduce((n, b) => n + b.open_minor, 0);
   const prefill = (ids: readonly string[]) => boxOf(ids.length > 0 ? openOf(ids) : (target.balance_minor ?? 0));
   const [s, setS] = useState<PayState>(() => ({ source: sources[0]!, amount: back ? '' : prefill(picks), picks, paid_on: today, reference: '', note: '' }));
+  const old = useOldDates(send, today);
   const [typed, setTyped] = useState(false);
   const [bad, setBad] = useState<string | null>(null);
   /** P-27: this much more than is owed, asked about once more */
@@ -68,6 +70,7 @@ export function usePay({ target, today, send, sources, back = false, picks = [],
     if (s.source === 'bank' && s.reference.trim() === '') return wrong('reference', t('kh.err.reference'));
     if (s.source === 'owner' && s.note.trim() === '') return wrong('note', t('kh.err.note'));
     send.say(null); // what was said of the last tap is not about this one
+    if (!counter && old.ask([{ name: 'paid_on', date: s.paid_on }], () => void go(sure))) return;
     if (more > 0 && !sure) return setOver(more);
     const note = s.note.trim() === '' ? {} : { note: s.note.trim() };
     const base = { supplier_id: target.supplier_id, amount_minor: amount, seen_seq: target.seen_seq, ...note };
@@ -91,7 +94,7 @@ export function usePay({ target, today, send, sources, back = false, picks = [],
       if (['SUPPLIER_CHANGED', 'SUPPLIER_PAYMENT_WAITING', 'SUPPLIER_BILL_NOT_FOUND', 'SUPPLIER_BACK_TOO_MUCH'].includes(r.error.code)) onStale();
     }
   };
-  return { s, set, setAmount: (v: string) => (setTyped(true), set({ amount: v })), pick, bad, asks, amount, ticked, have, over, noOver: () => (setOver(null), send.say(null)), go, back, sources, target, today, send, label: asks ? t('kh.pay.ask') : back ? t('kh.save') : t('kh.pay') };
+  return { s, set, setAmount: (v: string) => (setTyped(true), set({ amount: v })), pick, bad, asks, amount, ticked, have, over, noOver: () => (setOver(null), send.say(null)), go, oldDate: old.question, back, sources, target, today, send, label: asks ? t('kh.pay.ask') : back ? t('kh.save') : t('kh.pay') };
 }
 export type Pay = ReturnType<typeof usePay>;
 
@@ -153,8 +156,8 @@ export function PayFields({ pay }: { pay: Pay }) {
   );
 }
 
-/** P-27: more than is owed only with a second tap */
+/** P-47: an old date is asked about first; P-27: more than is owed only with a second tap */
 export function PayOver({ pay }: { pay: Pay }) {
-  if (pay.over === null) return null;
+  if (pay.over === null) return pay.oldDate;
   return <SureDialog title={fill(t('kh.pay.over'), { amount: rs(pay.over) })} text={t('kh.pay.over_why')} no={t('kh.pay.change')} yes={fill(t(pay.asks ? 'kh.pay.over_ask' : 'kh.pay.over_yes'), { amount: rs(pay.amount ?? 0) })} send={pay.send} onNo={pay.noOver} onYes={() => void pay.go(true)} />;
 }

@@ -187,6 +187,30 @@ test('[T-18; P-22, 08e P7-23] on a phone the words Counter, Owner and Bank stand
   await on.sizeTo(page, SIZES.tablet);
 });
 
+test('[P-47, D-10] on a phone an old date is asked about with its year, in both languages; "Change the date" keeps the form', async () => {
+  const lines = () => kit.hub.deps.db.prepare(`SELECT COUNT(*) FROM supplier_lines`).pluck().get() as number;
+  const before = lines();
+  for (const lang of ['en', 'ur'] as const) {
+    await on.sizeTo(page, SIZES.tablet);
+    await openSupplier('KT', lang);
+    await on.sizeTo(page, SIZES.phone);
+    await button('kh.add_bill', lang).click();
+    await box('what').fill('Gas');
+    await box('amount').fill('900');
+    await box('date').fill('2006-12-29');
+    await button('kh.save', lang).click();
+    await says('.dlg', lang === 'en' ? '29 December 2006, sure?' : '29 دسمبر 2006، پکا؟');
+    await on.layout(page, `47-old-date phone ${lang}`);
+    await on.shot(page, `47-old-date-phone-${lang}`);
+    await button('kh.old.change', lang).click();
+    await expect(page.locator('.dlg')).toHaveCount(0);
+    await expect(box('date')).toBeFocused();
+    await expect(box('amount')).toHaveValue('900');
+  }
+  expect(lines(), 'nothing is written before a yes').toBe(before);
+  await on.sizeTo(page, SIZES.tablet);
+});
+
 test('[T-18; P-26 – P-29] the statement adds up, line by line, at every size; its text and its paper', async () => {
   await everywhere('36-statement', (lang) => openSupplier('KT', lang));
   await openSupplier('KT');

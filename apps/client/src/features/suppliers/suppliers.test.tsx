@@ -6,6 +6,8 @@ import { setLanguage } from '../../i18n';
 import type { Resolution } from '../staff/api';
 import { ALLOW, lost, ok, refused, setValue } from '../inventory/test-fixtures';
 import { ShellContext, type Shell } from '../staff/shell/hooks';
+import { fullDay } from './format';
+import { isOldDate } from './old-date';
 import { SuppliersScreen } from './SuppliersScreen';
 import { bill, fakeHub, line, owed, owedView, page, PERMS, supplierShell, TODAY, type FakeHub } from './test-fixtures';
 
@@ -543,6 +545,102 @@ describe('a bill, the opening balance, a move, an undo (pictures 37, 43)', () =>
     await tap('Yes, it is another bill');
     expect(last().payload).toMatchObject({ confirm_same: true, what: 'Gas', amount_minor: 8_000_000, date: TODAY });
     expect(hub.sent[1]!.id).not.toBe(hub.sent[0]!.id);
+  });
+
+  // the fixtures' today is 2026-12-28
+  const oldBill = async (date: string, h: Partial<FakeHub> = {}) => {
+    await openPage({}, PERMS, h);
+    await tap('Add a bill');
+    type('what', 'Gas');
+    type('amount', '80000');
+    type('date', date);
+    await tap('Save');
+  };
+
+  it('[P-47, D-10] a bill of more than a year ago is asked about once, with its year; Yes sends it once', async () => {
+    await oldBill('2006-12-29');
+    expect(say('.inv-dlg')).toContain('29 December 2006, sure?');
+    expect(hub.sent).toHaveLength(0);
+    const yes = button('Yes, save', '.inv-dlg')!;
+    await act(async () => {
+      yes.click();
+      yes.click();
+    });
+    await flush(8);
+    expect(hub.sent.map((x) => x.payload)).toEqual([{ supplier_id: 'KT', date: '2006-12-29', amount_minor: 8_000_000, what: 'Gas' }]);
+    expect(say()).toContain('Bill of Rs 80,000 saved.');
+  });
+
+  it('[P-47] the same day of last year is not asked about, the day before it is', async () => {
+    await oldBill('2025-12-28');
+    expect(hub.sent).toHaveLength(1);
+    expect([isOldDate('2025-12-28', TODAY), isOldDate('2025-12-27', TODAY)]).toEqual([false, true]);
+    // a leap day: 29 Feb counts as 28 Feb, and a year with one has 366 days
+    expect([isOldDate('2027-02-28', '2028-02-29'), isOldDate('2027-02-27', '2028-02-29')]).toEqual([false, true]);
+    expect([isOldDate('2028-03-01', '2029-03-01'), isOldDate('2028-02-29', '2029-03-01'), isOldDate('2027-03-01', '2028-03-01'), isOldDate('2027-02-28', '2028-03-01')]).toEqual([false, true, false, true]);
+  });
+
+  it('[P-47] "Change the date" keeps what was typed and goes back to the date; another old date is asked about again', async () => {
+    await oldBill('2006-12-20');
+    await tap('Change the date', '.inv-dlg');
+    await act(async () => void (await new Promise((r) => setTimeout(r, 20))));
+    expect($('.inv-dlg')).toBeNull();
+    expect(document.activeElement?.getAttribute('name')).toBe('date');
+    expect(['what', 'amount', 'date'].map((n) => ($(`[name="${n}"]`) as HTMLInputElement).value)).toEqual(['Gas', '80,000', '2006-12-20']);
+    type('date', '2016-12-20');
+    await tap('Save');
+    expect(say('.inv-dlg')).toContain('20 December 2016, sure?');
+    expect(hub.sent).toHaveLength(0);
+    await tap('Change the date', '.inv-dlg');
+    type('date', '2026-12-20');
+    await tap('Save');
+    expect(last().payload).toMatchObject({ date: '2026-12-20' });
+  });
+
+  it('[P-47] it comes before the hub asks about the same bill; neither that nor a lost answer asks about the date again', async () => {
+    await oldBill('2006-12-18', { answers: { AddSupplierBill: [lost, refused(409, 'SUPPLIER_BILL_SAME', { bill_id: 'X', date: '2006-12-18', amount_minor: 8_000_000 })] } });
+    await tap('Yes, save', '.inv-dlg');
+    expect(hub.sent).toHaveLength(1);
+    await tap('Save', '[data-form]');
+    expect(hub.sent, 'the retry').toHaveLength(2);
+    expect(say('.inv-dlg')).toContain('Already there: Rs 80,000 on 18 Dec 2006.');
+    await tap('Yes, it is another bill', '.inv-dlg');
+    expect(last().payload).toMatchObject({ confirm_same: true, date: '2006-12-18' });
+  });
+
+  it('[P-47] older bills: one question names each old date; Urdu says it in Urdu', async () => {
+    await openPage({ opening_entered: false });
+    await tap('More');
+    await tap('Opening balance');
+    for (const [i, date] of ['2006-12-10', '2019-03-03', '2026-11-05'].entries()) {
+      if (i > 0) await tap('+ One more bill');
+      type(`date.${i}`, date);
+      type(`amount.${i}`, '500');
+    }
+    await tap('Save', '[data-form]');
+    expect(say('.inv-dlg')).toContain('10 December 2006, 3 March 2019, sure?');
+    expect(say('.inv-dlg')).not.toContain('November');
+    await tap('Yes, save', '.inv-dlg');
+    expect(hub.sent).toHaveLength(1);
+    setLanguage('ur');
+    expect(fullDay('2006-12-29').replace(/[\u2066-\u2069]/g, '').replace(/\u00a0/g, ' ')).toBe('29 دسمبر 2006');
+    setLanguage('en');
+  });
+
+  it('[P-47] a payment by bank: the date first, then "more than we owe"; the counter has no date', async () => {
+    await openPage({ balance_minor: 500_000 });
+    await tap('Pay');
+    await click($('[name="source"][value="bank"]'));
+    type('amount', '6000');
+    type('reference', 'TT-1');
+    type('paid_on', '2025-12-27');
+    await tap('Pay', '[data-form]');
+    expect(say('.inv-dlg')).toContain('27 December 2025, sure?');
+    await tap('Yes, save', '.inv-dlg');
+    expect(say('.inv-dlg')).toContain('1,000 more');
+    expect(hub.sent).toHaveLength(0);
+    await click([...document.querySelectorAll('.inv-dlg button')].at(-1) ?? null);
+    expect(hub.sent.map((x) => x.payload)).toEqual([expect.objectContaining({ paid_on: '2025-12-27', source: 'bank', confirm_advance: true })]);
   });
 
   it('the opening balance: older bills and an advance; what is already here is named, a bill to follow by its words (P-13, P-14)', async () => {

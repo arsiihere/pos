@@ -98,6 +98,9 @@
 .kh-amt { display: flex; align-items: center; gap: 8px; }
 .kh-under { display: block; }
 .kh-amt input { flex: 1; min-inline-size: 0; min-block-size: 52px; padding: 0; border: 0; outline: 0; background: none; color: inherit; font: inherit; }
+/* picture 39 in Urdu: "Rs 22,000" stands together at the right edge, as typed */
+[lang="ur"] .kh-amt { justify-content: flex-end; }
+[lang="ur"] .kh-amt input { flex: 0 1 auto; field-sizing: content; min-inline-size: 2ch; text-align: right; }
 .kh-in.kh-amt input:focus-visible { outline: 0; box-shadow: none; } /* the box itself shows it */
 .kh-amt:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in oklab, var(--accent) 13%, transparent); }
 .kh :is(.kh-in[aria-invalid="true"], .kh-amt.is-bad), .inv-dlg .kh-in[aria-invalid="true"] { border-color: var(--danger-ink); }

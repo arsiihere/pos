@@ -1,6 +1,9 @@
-import type { OwnerLoweredData, OwnerStatementData, OwnerSupplierRow, OwnerSuppliersData, SupplierLineWire } from '@pos/events';
+// S35 f keeps node:* out of the browser code; this test reads the suppliers' CSS from disk (vitest gives an empty .css)
+/* eslint-disable no-restricted-imports */
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+/* eslint-enable no-restricted-imports */
+import type { OwnerLoweredData, OwnerStatementData, OwnerSupplierRow, OwnerSuppliersData, SupplierLineWire } from '@pos/events';
 import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { matchOwnerRoute } from '../../../app/router';
@@ -61,7 +64,7 @@ describe('14 v0.3 P-33 the owner app: Suppliers', () => {
 
   it('[P7-24] on a phone "Late" and "Not used now" stand on lines of their own', async () => {
     await show('list', list([sup({ late_bills: 1, active: false })]));
-    const css = readFileSync(join(import.meta.dirname, '../../../../../../packages/ui-kit/components/suppliers-14.css'), 'utf8');
+    const css = readFileSync(join(__dirname, '../../../../../../packages/ui-kit/components/suppliers-14.css'), 'utf8');
     const phone = css.slice(css.indexOf('@media (max-width: 700px)'));
     expect(m.container.querySelector('[data-supplier="S1"] .kh-red')?.classList.contains('kh-own')).toBe(true);
     expect(phone).toMatch(/\.kh-own \{ display: block; \}/);
