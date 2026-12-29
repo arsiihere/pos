@@ -25,7 +25,9 @@ const wordOf = (err: unknown): Key => {
   if (err.code === 'QR_CART_FULL') return 'cart_full';
   return hasKey(err.code) ? err.code : 'unknown';
 };
-const endedWord = (e: Ended): Key => (e.reason === 'timeout' ? 'ended_timeout' : e.reason === 'not_together' ? 'ended_not_together' : e.reason === 'merged' ? 'ended_merged' : 'ended');
+/** V-4 – V-7: a visit that others ended says so; one that ended with the meal (or the day) says thank you */
+const ENDED: Record<string, Key> = { timeout: 'ended_timeout', merged: 'ended_merged', not_together: 'ended_not_together', others_seated: 'ended_not_together', table_taken: 'ended_not_together' };
+const endedWord = (e: Ended): Key => ENDED[e.reason ?? ''] ?? 'ended';
 /** V-3: the code is used once; a reload or "back" must never join again */
 const codeOf = (path: string): string | null => /^\/q\/([^/]+)$/.exec(path)?.[1] ?? null;
 

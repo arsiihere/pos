@@ -139,6 +139,17 @@ describe('02q §8.1: a scan', () => {
     expect(store.nextToken()).not.toBe(first.new_token);
   });
 
+  it('[02q V-4 – V-7; QA P2-1] staff seated others here, or gave the table away: the phone reads that, not "Thank you"', async () => {
+    for (const reason of ['others_seated', 'table_taken']) {
+      window.localStorage.setItem('qr:token', 'TOK');
+      answers['GET /me'] = () => reply(200, { data: { ended: true, reason, bill_until: null } });
+      await open('/q');
+      expect(dom.container.textContent, reason).toContain('Someone else is at this table now. Scan again if you are still there.');
+      dom.unmount();
+      dom = mount();
+    }
+  });
+
   it('a reload reads the kept token; a dead one is forgotten; an ended visit says why', async () => {
     store.setToken('TOK');
     await open('/q');
