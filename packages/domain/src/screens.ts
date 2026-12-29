@@ -16,9 +16,9 @@ export const LISTED_ONLY_SCREENS: readonly ScreenKey[] = ['suppliers'];
 // 05a §3.3a: why a permission is masked on an `everyone` device.
 export type Masked = 'listed_only' | 'downgraded';
 
-// 05a §3.6: `cashier` (and 12 S-1 `delivery`, 14 R-1 `suppliers`) only on cashier_kiosk and tablet; `kds` has no screens.
+// 05a §3.6: `cashier` (and 12 S-1 `delivery`, 14 R-1 `suppliers`) only on cashier_kiosk and tablet; `kds` and 12r's `rider` have no screens.
 export function screensOffered(t: DeviceType): readonly ScreenKey[] {
-  if (t === 'kds') return [];
+  if (t === 'kds' || t === 'rider') return []; // 12r v0.9 RP-2: the rider app has its own screens
   if (t === 'cashier_kiosk' || t === 'tablet') return SCREEN_KEYS;
   return SCREEN_KEYS.filter((k) => k !== 'cashier' && k !== 'delivery' && k !== 'suppliers');
 }

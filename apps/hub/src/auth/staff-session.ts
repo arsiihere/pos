@@ -6,7 +6,7 @@ import type { HubDeps } from '../server.js';
 import type { Semaphore } from '../lib/semaphore.js';
 import type { WriterTx } from '../engine-host/writer.js';
 import { deviceProfile } from './device-profile.js';
-import { currentDirectory } from './guards.js';
+import { currentDirectory, type RequestDevice } from './guards.js';
 import { checkDeviceAccess, checkPin } from './pin.js';
 import {
   activeSessionsOf,
@@ -18,7 +18,7 @@ import {
   type SessionRow,
 } from './session-store.js';
 
-const LOGIN_TYPES = new Set<DeviceType>(['tablet', 'cashier_kiosk', 'phone']);
+const LOGIN_TYPES = new Set<DeviceType>(['tablet', 'cashier_kiosk', 'phone', 'rider']); // 12r v0.9 A-1: + rider
 
 export function registerStaffSessionRoutes(app: FastifyInstance, deps: HubDeps, pinSemaphore: Semaphore): void {
   app.post('/auth/pin', { config: { group: 'device' } }, async (request) => {
@@ -28,11 +28,12 @@ export function registerStaffSessionRoutes(app: FastifyInstance, deps: HubDeps, 
     if (!LOGIN_TYPES.has(device.device_type)) {
       throw new DomainError('DEVICE_TYPE_NOT_ALLOWED', {
         device_type: device.device_type,
-        allowed: ['tablet', 'cashier_kiosk', 'phone'],
+        allowed: [...LOGIN_TYPES],
       });
     }
     // 05a §3.5: before 00 §3.5 step 2; not counted, no argon2, memory only.
     checkDeviceAccess(device, body.staff_id, deviceProfile(device.device_id));
+    checkRider(app, device, body.staff_id);
     const outcome = await checkPin(
       {
         db: deps.db,
@@ -54,6 +55,7 @@ export function registerStaffSessionRoutes(app: FastifyInstance, deps: HubDeps, 
         // after each commit). The takeover below is reached only by a person this device accepts (m-10).
         try {
           checkDeviceAccess(device, body.staff_id, deviceProfile(device.device_id));
+          checkRider(app, device, body.staff_id);
         } catch (error) {
           return { refused: error as DomainError };
         }
@@ -68,7 +70,8 @@ export function registerStaffSessionRoutes(app: FastifyInstance, deps: HubDeps, 
     );
     if ('refused' in outcome) throw outcome.refused;
     activity.touch(outcome.opened.session_id, deps.clock.branchNow());
-    return { data: { ...outcome.opened, device: outcome.device } };
+    // 12r v0.9 §6.12: a rider phone's relay key; null until the relay is built (§11 step 18)
+    return { data: { ...outcome.opened, device: outcome.device, ...(device.device_type === 'rider' ? { relay: null } : {}) } };
   });
 
   app.post(
@@ -96,6 +99,17 @@ export function registerStaffSessionRoutes(app: FastifyInstance, deps: HubDeps, 
       return { data: { session_id: session.session_id, ended_at: endedAt, already_ended: false } };
     },
   );
+}
+
+/**
+ * 12r v0.9 §3.3 RP-3, §11.1: a rider phone signs in only a person who holds `deliver-orders` now; one who lost it stays
+ * on the phone's list. Asked before the PIN (not counted, no argon2, memory only) and again in the writer.
+ */
+function checkRider(app: FastifyInstance, device: RequestDevice, staffId: string): void {
+  if (device.device_type !== 'rider') return;
+  if (currentDirectory(app).resolve(staffId, 'deliver-orders').grant !== 'allowed') {
+    throw new DomainError('PERMISSION_DENIED', { permission: 'deliver-orders' });
+  }
 }
 
 function openStaffSession(

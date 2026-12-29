@@ -131,7 +131,7 @@ describe('staff PIN session', () => {
     expect(kdsRes.json().error.code).toBe('DEVICE_TYPE_NOT_ALLOWED');
     expect(kdsRes.json().error.details).toEqual({
       device_type: 'kds',
-      allowed: ['tablet', 'cashier_kiosk', 'phone'],
+      allowed: ['tablet', 'cashier_kiosk', 'phone', 'rider'], // 12r v0.9 A-1: + rider
     });
     expect(staffFailures(hub, 'S_CASH')).toBe(0);
 

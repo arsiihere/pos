@@ -3053,6 +3053,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'devices.group.waiting': 'منتظر',
   'devices.group.kitchen': 'کچن',
   'devices.group.personal': 'ذاتی',
+  'devices.group.riders': 'رائیڈرز کے فون', // 12r v0.9 A-1
   'devices.group.counter': 'کاؤنٹر',
   'devices.group.floor': 'فلور',
   'devices.group.pass': 'پاس',
@@ -3085,6 +3086,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'devices.suggest.counter': 'Counter {n}',
   'devices.suggest.tablet': 'Tablet {n}',
   'devices.suggest.phone': "{name}'s phone",
+  'devices.suggest.rider': "{name}'s rider phone", // 12r v0.9 A-1
   'devices.suggest.kds': 'Kitchen screen · {station}',
   'devices.suggest.kds_none': 'Kitchen screen',
   'devices.form.dropped_phone': '{screens} فون پر دستیاب نہیں — ہٹا دیا گیا۔',
@@ -3102,6 +3104,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'devices.err.PAIRING_REQUEST_NOT_FOUND': 'اس کوڈ کی کوئی منتظر درخواست نہیں۔',
   'devices.err.STATION_NOT_FOUND': 'وہ اسٹیشن اب نہیں رہا۔',
   'devices.err.STAFF_NOT_FOUND': 'ان میں سے ایک شخص اب نہیں رہا۔',
+  'devices.err.RIDER_INVALID': 'فہرست میں کوئی شخص رائیڈر نہیں۔ صرف رائیڈر چنیں۔', // 12r v0.9 RP-2
   'devices.err.POINT_NOT_FOUND': 'وہ پوائنٹ اب نہیں رہا۔',
   'devices.err.DEVICE_NOT_FOUND': 'وہ ڈیوائس اب نہیں رہی۔',
   'devices.err.PERMISSION_DENIED': 'یہ ڈیوائس ڈیوائسیں نہیں سنبھال سکتی۔',

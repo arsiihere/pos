@@ -436,3 +436,35 @@ describe('[05a K-2, §8] #/devices?edit=<device_id>: opens the edit form for tha
     }
   });
 });
+
+describe('[12r v0.9 RP-2, A-1] a rider phone', () => {
+  it('approve: a rider request asks for people only, waits for one, names the phone after him and sends no screens', async () => {
+    const { api, sent } = setup();
+    m.render(<ApproveForm api={api} people={STAFF} request={{ ...req('rider'), device_name: ' ' }} onDone={() => {}} onCancel={() => {}} />);
+    await flush();
+    expect((field('hardware') as HTMLSelectElement).value).toBe('rider');
+    expect(m.container.querySelector('[data-field="screens"]')).toBeNull();
+    expect(m.container.querySelector('[name="dv-access"]')).toBeNull();
+    type(field('code'), '4821');
+    const approve = () => m.button('Approve', m.container.querySelector('.dv__acts') ?? undefined);
+    expect(approve().hasAttribute('disabled')).toBe(true);
+    act(() => m.container.querySelector<HTMLInputElement>('[data-field="people"] input')!.click());
+    expect((field('name') as HTMLInputElement).value).toBe("Ali's rider phone");
+    m.click(approve());
+    await flush();
+    expect(sent[0]?.payload).toEqual({ request_id: 'R1', display_code: '4821', device_type: 'rider', device_name: "Ali's rider phone", access: 'listed', staff_ids: ['S1'] });
+  });
+
+  it('edit: name and people only; a person who is not a rider is said in words', async () => {
+    const { api, sent } = setup(() => reply(422, { error: { code: 'RIDER_INVALID', details: { rider_staff_id: 'S2' } } }));
+    const device: DeviceRow = { device_id: 'D9', device_name: 'Bike 1', device_type: 'rider', revoked_at: null, access: 'listed', people: [STAFF[0]!], screens: [], point_id: null, profile_version: 3, needs_review: false };
+    m.render(<EditForm api={api} device={device} people={STAFF} onDone={() => {}} onCancel={() => {}} onReload={() => {}} />);
+    await flush();
+    expect(m.container.querySelector('[data-field="screens"]')).toBeNull();
+    act(() => m.container.querySelectorAll<HTMLInputElement>('[data-field="people"] input')[1]!.click());
+    m.click(m.button('Save'));
+    await flush();
+    expect(sent[0]?.payload).toEqual({ device_id: 'D9', expected_version: 3, device_name: 'Bike 1', access: 'listed', staff_ids: ['S1', 'S2'] });
+    expect(m.text()).toContain('is not a rider');
+  });
+});

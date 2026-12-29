@@ -430,7 +430,7 @@ function endStaff(tx: WriterTx, staffId: string, reason: 'staff_removed' | 'cred
 // 05a v1.0.2 §6.9 (M-5, N-4, N-9; 00 v1.12.3 row H-4), after the removed staff's sessions ended above. Step 1 is ONE
 // statement through `device_people_staff`: the unrevoked listed devices naming a removed person, each with its whole
 // profile and its full list in list order (so the event needs no further read). Step 2, per device: a list left
-// non-empty → `DeviceProfileSet { cause: 'directory' }` without them; an emptied phone → the RevokeDevice path,
+// non-empty → `DeviceProfileSet { cause: 'directory' }` without them; an emptied phone or rider phone → the RevokeDevice path,
 // `owner_removed`; any other emptied device → `everyone` + `needs_review`. Every event bumps `profile_version` (N-4).
 // The removed people's staff and admin sessions on these devices were already ended `staff_removed` by `endStaff`
 // (N-1), and the drawer shift, printer routes, device targets and point are untouched.
@@ -460,7 +460,8 @@ function applyToDeviceProfiles(tx: WriterTx, removed: readonly string[]): void {
   const rows = tx.db.prepare(AFFECTED_SQL).all(JSON.stringify(removed)) as AffectedRow[];
   for (const row of rows) {
     const left = (JSON.parse(row.staff_ids) as string[]).filter((id) => !gone.has(id));
-    if (left.length === 0 && row.device_type === 'phone') {
+    // 12r v0.9 RP-3: an emptied rider phone is revoked too, never `everyone`
+    if (left.length === 0 && (row.device_type === 'phone' || row.device_type === 'rider')) {
       revokeDevice(tx, row.device_id, { reason: null, cause: 'owner_removed', actorId: null, eventDeviceId: 'hub', revokedBy: null });
       continue;
     }

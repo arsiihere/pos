@@ -397,6 +397,11 @@ function acceptAlertMode(
     socket.close(WS_CLOSE.FORBIDDEN);
     return undefined;
   }
+  // 12r v0.9 RP-4 (row H-2): a rider phone never opens a socket, in either accept path.
+  if (device.device_type === 'rider') {
+    socket.close(WS_CLOSE.FORBIDDEN);
+    return undefined;
+  }
   // 00 M95: a socket connect is contact.
   idlePause.contact(deps.db, device.device_id, deps.clock.branchNow());
   // Built and checked before the device's current alert socket is touched, so a failure here replaces nothing.
@@ -475,7 +480,8 @@ function authenticate(
 ): Omit<SocketCtx, 'asOfSeq'> | { code: number; reason?: string } {
   const device = findDevice(deps.db, deviceToken);
   if (device === undefined) return { code: WS_CLOSE.CREDENTIALS };
-  if (device.revoked_at !== null) return { code: WS_CLOSE.FORBIDDEN };
+  // 12r v0.9 RP-4 (row H-2): refused like a revoked one, with a valid session too.
+  if (device.revoked_at !== null || device.device_type === 'rider') return { code: WS_CLOSE.FORBIDDEN };
   // 00 M95: a socket connect is contact; the shift runs before M46's idle check below.
   idlePause.contact(deps.db, device.device_id, deps.clock.branchNow());
   const session = findSessionByToken(deps.db, sessionToken);

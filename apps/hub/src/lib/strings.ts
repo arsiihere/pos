@@ -98,6 +98,11 @@ export const EN = {
   'approve.dropped_cashier_kiosk': '{screens} is not offered on a cashier screen — taken off.',
   'approve.kind_fell_back': 'Its usual screens are chosen instead.',
   'approve.suggest_phone_of': "{name}'s phone",
+  // 12r v0.9 A-1: the rider app's phone
+  'approve.suggest_rider_of': "{name}'s rider phone",
+  'approve.kind_rider': 'Rider phone',
+  'devices.group_rider': 'Rider phones',
+  'devices.type_rider_word': 'Rider phone',
   'approve.suggest_kds': 'Kitchen screen',
   'approve.access_label': 'Who can sign in',
   'approve.access_everyone': 'Everyone',
@@ -506,6 +511,7 @@ export const EN = {
   'errors.DEVICE_LOCKED_OUT': 'Too many wrong PINs on this screen. Wait, then try again.',
   'errors.IP_LOCKED_OUT': 'Too many tries from this device. Wait, then try again.',
   'errors.STAFF_NOT_FOUND': 'This person is not on the staff list.',
+  'errors.RIDER_INVALID': 'Someone on the list is not a rider. Pick riders only.', // 12r v0.9 RP-2
   'errors.PERMISSION_DENIED': 'You do not have permission for this. Ask a manager.',
   'errors.PERMISSION_DENIED_devices': "You can't add screens.",
   'errors.PERMISSION_DENIED_devices_body': 'Ask a manager.',
@@ -573,6 +579,12 @@ export const UR: Partial<Record<StringKey, string>> = {
   'approve.kind_label': 'یہ کون سی اسکرین ہے؟',
   'approve.kind_cashier': 'کیشیئر اسکرین',
   'approve.kind_kitchen': 'کچن اسکرین',
+  // 12r v0.9 A-1 — Urdu draft, needs native review
+  'approve.kind_rider': 'رائیڈر کا فون',
+  'devices.group_rider': 'رائیڈرز کے فون',
+  'devices.type_rider_word': 'رائیڈر کا فون',
+  'approve.suggest_rider_of': "{name}'s rider phone",
+  'errors.RIDER_INVALID': 'فہرست میں کوئی شخص رائیڈر نہیں۔ صرف رائیڈر چنیں۔',
   'approve.station_label': 'کون سا اسٹیشن؟',
   'approve.submit': 'منظور کریں',
   'approve.preview_title': 'نئی اسکرین یوں کھلے گی',

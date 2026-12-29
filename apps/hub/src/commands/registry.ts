@@ -118,6 +118,8 @@ export function toKebab(commandType: string): string {
 export function createCommandRegistry(): {
   register(d: CommandDef): void;
   byPath(name: string): CommandDef | undefined;
+  /** 12r v0.9 test R5: every registered command's path name */
+  names(): string[];
 } {
   const byName = new Map<string, CommandDef>();
   return {
@@ -138,6 +140,9 @@ export function createCommandRegistry(): {
     },
     byPath(name) {
       return byName.get(name);
+    },
+    names() {
+      return [...byName.keys()];
     },
   };
 }

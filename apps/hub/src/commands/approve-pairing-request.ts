@@ -5,6 +5,7 @@ import type Database from 'better-sqlite3';
 import { z } from 'zod';
 import { encodeCrockford128 } from '../auth/pair-page.js';
 import { closeDeviceWaitingWhenIdle } from '../auth/pair-requests.js';
+import { requireRider } from '../delivery/commands/dispatch-trip.js';
 import { stationExists } from '../auth/station-validator.js';
 import type { SessionDirectory } from '../auth/staff-directory.js';
 import { sha256hex } from '../lib/hash.js';
@@ -19,11 +20,12 @@ import { commandRegistry } from './route.js';
 // 05a §6.3 (00 §6.32 changed): every device type pairs by request; a staff device gets its first profile here.
 // `kds` ⇒ `station_id` and nothing of the profile; else `access` + `screens`; `listed` ⇒ `staff_ids` 1–20 unique;
 // `everyone` ⇒ no `staff_ids` (v1.0.2 G-e is SetDeviceProfile's merge only, so nothing is derived here).
+// ⚠️ 12r v0.9 RP-2: `rider` ⇒ `listed` with its 1–20 riders and nothing else (its stored `screens` are []).
 const Payload = z
   .object({
     request_id: z.string().min(1).optional(),
     display_code: z.string().min(1),
-    device_type: z.enum(['tablet', 'cashier_kiosk', 'kds', 'phone']),
+    device_type: z.enum(['tablet', 'cashier_kiosk', 'kds', 'phone', 'rider']),
     device_name: z.string().min(1).max(40),
     station_id: z.string().min(1).optional(),
     access: z.enum(['everyone', 'listed']).optional(),
@@ -42,9 +44,13 @@ const Payload = z
       return;
     }
     if (p.station_id !== undefined) fail('station_id', 'kds only');
-    if (p.access === undefined) fail('access', 'required for a staff device');
-    if (p.screens === undefined) fail('screens', 'required for a staff device');
-    else if (new Set(p.screens).size !== p.screens.length) fail('screens', 'must be unique');
+    if (p.device_type === 'rider') {
+      if (p.access !== 'listed') fail('access', 'a rider phone is listed');
+      for (const key of ['screens', 'point_id'] as const) if (p[key] !== undefined) fail(key, 'not allowed for rider');
+    } else if (p.access === undefined) fail('access', 'required for a staff device');
+    if (p.screens === undefined) {
+      if (p.device_type !== 'rider') fail('screens', 'required for a staff device');
+    } else if (new Set(p.screens).size !== p.screens.length) fail('screens', 'must be unique');
     if (p.access === 'listed' && p.staff_ids === undefined) fail('staff_ids', 'required when listed');
     if (p.access === 'everyone' && p.staff_ids !== undefined) fail('staff_ids', 'not allowed when everyone');
     if (p.staff_ids !== undefined && new Set(p.staff_ids).size !== p.staff_ids.length) fail('staff_ids', 'must be unique');
@@ -120,11 +126,11 @@ const screen = document.getElementById('screen');
 const end = document.getElementById('approve_end');
 const back = document.getElementById('approve_back');
 const topBanner = document.getElementById('approve_banner');
-const KIND_KEY = { cashier_kiosk: 'approve.kind_cashier', tablet: 'approve.kind_tablet', phone: 'approve.kind_phone', kds: 'approve.kind_kitchen' };
+const KIND_KEY = { cashier_kiosk: 'approve.kind_cashier', tablet: 'approve.kind_tablet', phone: 'approve.kind_phone', kds: 'approve.kind_kitchen', rider: 'approve.kind_rider' };
 const LISTED_ONLY = ${scriptJson(LISTED_ONLY_SCREENS)};
 // ⚠️ 05a v1.0.14 HA-8: every SCREEN_KEYS key, through screenLabelKey (was a hand list missing the 7th key, QA27 #5)
 const SCREEN_KEY = ${scriptJson(Object.fromEntries(SCREEN_KEYS.map((key) => [key, screenLabelKey(key)])))};
-const KIND_ICON = { cashier_kiosk: 'screen', tablet: 'tablet', phone: 'phone', kds: 'flame' };
+const KIND_ICON = { cashier_kiosk: 'screen', tablet: 'tablet', phone: 'phone', kds: 'flame', rider: 'phone' };
 // Crockford base32 without I L O U (M44 display codes).
 const CODE_RE = /^[0-9A-HJKMNP-TV-Z]{6}$/;
 function openDeviceDb() {
@@ -324,11 +330,12 @@ async function approveForm(auth, deviceId, values) {
   // dine_in + manager; kiosk or no hint → everyone, takeaway + cashier + manager.
   const defaultsFor = (k) => {
     if (k === 'phone') return { access: 'listed', staffIds: staff.some((p) => p.staff_id === adminId) ? [adminId] : [], screens: ['dine_in'] };
+    if (k === 'rider') return { access: 'listed', staffIds: [], screens: [] }; // 12r v0.9 RP-2
     if (k === 'tablet') return { access: 'everyone', staffIds: [], screens: ['dine_in', 'manager'] };
     return { access: 'everyone', staffIds: [], screens: ['takeaway', 'cashier', 'manager'] };
   };
   // ⚠️ Changed by 05a v1.0.14 (HA-9, QA28 #6): one function, the next free "Counter N" / "Tablet N" (was a fixed "Counter 2").
-  const nameTemplates = { counter: T['approve.suggest_kiosk'], tablet: T['approve.suggest_tablet'], phone: T['approve.suggest_phone_of'], kds: T['approve.preview_kds_name'], kdsNone: T['approve.suggest_kds'] };
+  const nameTemplates = { counter: T['approve.suggest_kiosk'], tablet: T['approve.suggest_tablet'], phone: T['approve.suggest_phone_of'], rider: T['approve.suggest_rider_of'], kds: T['approve.preview_kds_name'], kdsNone: T['approve.suggest_kds'] };
   const suggestName = (k) => {
     const st = stations.find((item) => item.station_id === stationId);
     return suggestDeviceName(k, existingNames, nameTemplates, personName(profile.staffIds[0]) || null, st ? st.name : null);
@@ -422,7 +429,7 @@ async function approveForm(auth, deviceId, values) {
     outcome.replaceChildren(icon(KIND_ICON[kind]), words);
   };
   const opts = [];
-  for (const [value, iconName, key] of [['cashier_kiosk', 'screen', 'approve.kind_cashier'], ['tablet', 'tablet', 'approve.kind_tablet'], ['phone', 'phone', 'approve.kind_phone'], ['kds', 'flame', 'approve.kind_kitchen']]) {
+  for (const [value, iconName, key] of [['cashier_kiosk', 'screen', 'approve.kind_cashier'], ['tablet', 'tablet', 'approve.kind_tablet'], ['phone', 'phone', 'approve.kind_phone'], ['kds', 'flame', 'approve.kind_kitchen'], ['rider', 'phone', 'approve.kind_rider']]) {
     const opt = node('button', 'pos-seg__opt');
     opt.type = 'button';
     opt.value = value;
@@ -485,8 +492,9 @@ async function approveForm(auth, deviceId, values) {
     const staffDevice = kind !== null && kind !== 'kds';
     stationField.hidden = kind !== 'kds';
     for (const part of [nameField, accessField, screensField]) part.hidden = kind === null;
-    accessField.hidden = !staffDevice;
-    screensField.hidden = !staffDevice;
+    // 12r v0.9 RP-2: a rider phone has people only
+    accessField.hidden = !staffDevice || kind === 'rider';
+    screensField.hidden = !staffDevice || kind === 'rider';
     peopleField.hidden = !staffDevice || profile.access !== 'listed';
     inventoryNote.hidden = !staffDevice || !profile.screens.includes('inventory');
     pointField.hidden = !staffDevice || !profile.screens.includes('pass');
@@ -503,7 +511,7 @@ async function approveForm(auth, deviceId, values) {
       touched = true;
       profile.staffIds = toggle(profile.staffIds, id);
       peopleField.fail('');
-      if (kind === 'phone' && !nameEdited) { deviceName = suggestName(kind); nameInput.value = deviceName; }
+      if ((kind === 'phone' || kind === 'rider') && !nameEdited) { deviceName = suggestName(kind); nameInput.value = deviceName; }
       paintProfile();
     });
     const offered = staffDevice ? (ctx.offered[kind] || []).filter((key) => profile.access === 'listed' || !LISTED_ONLY.includes(key)) : []; // 14 v0.3 P-43
@@ -530,6 +538,7 @@ async function approveForm(auth, deviceId, values) {
     const name = nameInput.value.trim().slice(0, 40);
     const base = { request_id: requestId || undefined, display_code: value, device_type: kind, device_name: name };
     if (kind === 'kds') return Object.assign(base, { station_id: stationId });
+    if (kind === 'rider') return Object.assign(base, { access: 'listed', staff_ids: profile.staffIds });
     const out = Object.assign(base, { access: profile.access, screens: profile.screens });
     if (profile.access === 'listed') out.staff_ids = profile.staffIds;
     if (profile.screens.includes('pass')) out.point_id = profile.pointId;
@@ -540,7 +549,7 @@ async function approveForm(auth, deviceId, values) {
     const staffDevice = kind !== 'kds';
     nameField.fail(nameInput.value.trim() === '' ? t('approve.err_name') : '');
     peopleField.fail(staffDevice && profile.access === 'listed' && (profile.staffIds.length < 1 || profile.staffIds.length > 20) ? t('approve.err_people') : '');
-    screensField.fail(staffDevice && profile.screens.length === 0 ? t('approve.err_screens') : '');
+    screensField.fail(staffDevice && kind !== 'rider' && profile.screens.length === 0 ? t('approve.err_screens') : '');
     pointField.fail(staffDevice && profile.screens.includes('pass') && profile.pointId === null ? t('approve.err_point') : '');
     return [nameField, peopleField, screensField, pointField].some((part) => part.classList.contains('pos-field--error'));
   };
@@ -701,6 +710,8 @@ export function registerApprovePairingRequest(app: FastifyInstance, deps: HubDep
               point_id: payload.point_id ?? null,
             };
         if (profile !== null) validateStaffProfile(profile, ctx.directory);
+        // 12r v0.9 RP-2: each person of a rider phone is a rider by 12 R-1
+        if (payload.device_type === 'rider') for (const staff_id of profile?.staff_ids ?? []) requireRider(ctx, staff_id);
         const actor = ctx.actor.staffId;
         if (actor === null) throw new DomainError('PERMISSION_DENIED', { permission: 'manage-devices' });
         // Step 4: the device (no owner: 05a §5.1 dropped the phone ⇔ owner check), the request, the events.

@@ -14,7 +14,7 @@ const UNPROFILED_SQL = `
   SELECT d.device_id, d.device_name, d.device_type, d.owner_staff_id, d.point_id
     FROM devices d
     LEFT JOIN device_profiles p ON p.device_id = d.device_id
-   WHERE d.revoked_at IS NULL AND d.device_type <> 'kds' AND p.device_id IS NULL
+   WHERE d.revoked_at IS NULL AND d.device_type NOT IN ('kds', 'rider') AND p.device_id IS NULL
    ORDER BY d.paired_at, d.device_id`;
 
 interface UnprofiledRow {

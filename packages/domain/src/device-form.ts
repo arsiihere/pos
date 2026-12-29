@@ -29,13 +29,15 @@ export interface NameTemplates {
   counter: string;
   tablet: string;
   phone: string;
+  /** 12r v0.9 A-1: `{name}` = the first listed rider */
+  rider: string;
   kds: string;
   kdsNone: string;
 }
 
 /**
  * HA-9: the suggested device name. Kiosk "Counter N", tablet "Tablet N" with N the smallest n ≥ 1 no device in
- * `existingNames` (unrevoked devices) has; phone "{person}'s phone" ('' before a person is picked); kds
+ * `existingNames` (unrevoked devices) has; phone "{person}'s phone" and rider phone the same way ('' before a person is picked); kds
  * "Kitchen screen · {station}" ("Kitchen screen" before a station is picked; the kds name is unchanged).
  */
 export function suggestDeviceName(
@@ -56,6 +58,7 @@ export function suggestDeviceName(
   if (kind === 'cashier_kiosk') return next(templates.counter);
   if (kind === 'tablet') return next(templates.tablet);
   if (kind === 'phone') return person ? fill(templates.phone, 'name', person) : '';
+  if (kind === 'rider') return person ? fill(templates.rider, 'name', person) : '';
   if (kind === 'kds') return station ? fill(templates.kds, 'station', station) : templates.kdsNone;
   return '';
 }
@@ -72,6 +75,7 @@ export interface FormProfile {
  * HA-10: the form's profile after a switch of the screen type. Untouched → the new kind's defaults. Touched → access
  * and people kept, the chosen screens the kind offers kept; `dropped` names the others; none left → the kind's default
  * screens (`fellBack`). The Pass point stays only with the Pass screen.
+ * 12r v0.9 RP-2: a kind that offers no screens (the rider phone) is always `listed`; only the people are kept.
  */
 export function profileForKind(
   current: FormProfile,
@@ -82,6 +86,7 @@ export function profileForKind(
   if (!touched) {
     return { profile: { access: defaults.access, staffIds: defaults.staffIds.slice(), screens: defaults.screens.slice(), pointId: null }, dropped: [], fellBack: false };
   }
+  if (offered.length === 0) return { profile: { access: 'listed', staffIds: current.staffIds.slice(), screens: [], pointId: null }, dropped: [], fellBack: false };
   const kept = current.screens.filter((key) => offered.includes(key));
   const dropped = current.screens.filter((key) => !offered.includes(key));
   const fellBack = kept.length === 0;
@@ -104,6 +109,7 @@ export interface KindLineDevice {
 /** HA-11: the words of the kind line (from the page's strings): `{names}`, `{station}`. */
 export interface KindLineWords {
   phone: string;
+  rider: string;
   tablet: string;
   cashier: string;
   kds: string;
@@ -112,7 +118,7 @@ export interface KindLineWords {
 }
 
 /**
- * HA-11: "Phone · Ali only" / "Phone · everyone" / "Tablet" / "Kitchen screen · Grill". The people come from the
+ * HA-11: "Phone · Ali only" / "Phone · everyone" / "Rider phone · Kashif only" / "Tablet" / "Kitchen screen · Grill". The people come from the
  * profile (`people`), never the removed phone owner; a phone with no profile says only "Phone".
  */
 export function deviceKindLine(d: KindLineDevice, words: KindLineWords): string {
@@ -120,9 +126,10 @@ export function deviceKindLine(d: KindLineDevice, words: KindLineWords): string 
   if (d.device_type === 'tablet') return words.tablet;
   if (d.device_type === 'cashier_kiosk') return words.cashier;
   const names = (d.people || []).map((p) => p.display_name).filter(Boolean);
-  if (d.access === 'listed' && names.length > 0) return words.phone + ' · ' + words.only.split('{names}').join(names.join(', '));
-  if (d.access === 'everyone') return words.phone + ' · ' + words.everyone;
-  return words.phone;
+  const word = d.device_type === 'rider' ? words.rider : words.phone;
+  if (d.access === 'listed' && names.length > 0) return word + ' · ' + words.only.split('{names}').join(names.join(', '));
+  if (d.access === 'everyone') return word + ' · ' + words.everyone;
+  return word;
 }
 
 /** 00 v1.21 HP-5: the page's three texts (`{n}` = minutes). */

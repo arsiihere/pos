@@ -10,7 +10,7 @@ export function registerStaffRosterQuery(app: FastifyInstance, clock: Clock): vo
       resource: 'staff-roster',
       sessionKind: 'device',
       session: 'none',
-      deviceTypes: ['tablet', 'cashier_kiosk', 'phone'],
+      deviceTypes: ['tablet', 'cashier_kiosk', 'phone', 'rider'], // 12r v0.9 RP-4: + rider, its own people only
       countsAsActivity: false,
       querySchema: z.object({}),
       handle(ctx) {
@@ -29,7 +29,8 @@ export function registerStaffRosterQuery(app: FastifyInstance, clock: Clock): vo
         // 05a §6.6: a `listed` device shows only its people; `everyone` the whole directory. Memory, no statement. A
         // device with no profile (R-1) keeps the pre-05a rule: a phone shows only its owner.
         const profile = deviceProfile(ctx.device?.device_id ?? '');
-        const owner = profile === undefined && ctx.device?.device_type === 'phone' ? ctx.device.owner_staff_id : undefined;
+        const personal = ctx.device?.device_type === 'phone' || ctx.device?.device_type === 'rider';
+        const owner = profile === undefined && personal ? ctx.device?.owner_staff_id : undefined;
         const listed = profile?.access === 'listed' ? profile.staff_ids : undefined;
         const staff = ctx.directory
           .list()
@@ -46,8 +47,8 @@ export function registerStaffRosterQuery(app: FastifyInstance, clock: Clock): vo
         // 08c G-3 (a) (08 C11, O-2): the no-PIN people for the "Who ate?" picker, ids and names only (never a phone,
         // never lead_staff_id). Not filtered by the 05a device profile or the phone-owner rule: those govern sign-in,
         // and no-PIN people never sign in. Memory, no statement. Never part of `staff`.
-        const noPinStaff = ctx.directory
-          .noPinStaff()
+        // 12r v0.9 RP-4: a rider phone gets the roster of its own people only, so none of these names.
+        const noPinStaff = (ctx.device?.device_type === 'rider' ? [] : ctx.directory.noPinStaff())
           .map((row) => ({ staff_id: row.staff_id, name: row.display_name }))
           .sort((a, b) => a.name.localeCompare(b.name) || a.staff_id.localeCompare(b.staff_id));
         const activeStaff = active === undefined ? undefined : ctx.directory.get(active.staff_id);

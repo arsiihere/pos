@@ -57,6 +57,8 @@ export function pageParams(input: { cursor?: string; limit?: number }): { cursor
 export function createQueryRegistry(): {
   register(d: QueryDef): void;
   byResource(resource: string): QueryDef | undefined;
+  /** 12r v0.9 test R5: every registered resource */
+  names(): string[];
 } {
   const byResource = new Map<string, QueryDef>();
   return {
@@ -65,6 +67,9 @@ export function createQueryRegistry(): {
     },
     byResource(resource) {
       return byResource.get(resource);
+    },
+    names() {
+      return [...byResource.keys()];
     },
   };
 }
