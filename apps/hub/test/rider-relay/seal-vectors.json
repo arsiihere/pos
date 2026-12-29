@@ -1,0 +1,53 @@
+{
+  "about": "12r v0.9 RL-3. sealed = nonce (12) + ciphertext + tag (16); texts are UTF-8. Made with Python cryptography (AESGCM), read by the hub and the phone tests. Test keys only.",
+  "vectors": [
+    {
+      "name": "empty body",
+      "key_hex": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+      "nonce_hex": "000000000000000000000000",
+      "device_id": "01JGRDERPH0NE00000000000A1",
+      "key_id": "k1",
+      "direction": "up",
+      "msg_id": "01JGMSG0000000000000000001",
+      "aad": "12r1|01JGRDERPH0NE00000000000A1|k1|up|01JGMSG0000000000000000001",
+      "plaintext": "",
+      "sealed_hex": "000000000000000000000000c3a39cae925f35085565b8c656101c66"
+    },
+    {
+      "name": "my-trips question",
+      "key_hex": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+      "nonce_hex": "0102030405060708090a0b0c",
+      "device_id": "01JGRDERPH0NE00000000000A1",
+      "key_id": "k1",
+      "direction": "up",
+      "msg_id": "01JGMSG0000000000000000002",
+      "aad": "12r1|01JGRDERPH0NE00000000000A1|k1|up|01JGMSG0000000000000000002",
+      "plaintext": "{\"call\":\"my-trips\"}",
+      "sealed_hex": "0102030405060708090a0b0c7ec839b480f8d2bc6ecf1a6a6461835831619c0041bf0b36dfd0c6db401bc4c97e5971"
+    },
+    {
+      "name": "its answer: same msg_id, down, Urdu text",
+      "key_hex": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+      "nonce_hex": "1112131415161718191a1b1c",
+      "device_id": "01JGRDERPH0NE00000000000A1",
+      "key_id": "k1",
+      "direction": "down",
+      "msg_id": "01JGMSG0000000000000000002",
+      "aad": "12r1|01JGRDERPH0NE00000000000A1|k1|down|01JGMSG0000000000000000002",
+      "plaintext": "{\"status\":200,\"body\":{\"name\":\"عمر\",\"address\":\"مکان ۱۲، لیک سٹی، لاہور\",\"note\":\"گھنٹی نہ بجائیں\"}}",
+      "sealed_hex": "1112131415161718191a1b1cb2bf9fdd5c55334407d894145ca61bc36760d3edfd4386e0d539a203d68c923dc71d545dc7c41ed288e177f52b9c0f955431970d07a88ab5550abcd140fdb5936eda95a023c4b18775f99845bcd539b4964bebf67b67fb276d8d436531ded1f221a0ec515188a4890a062cfa05bccf731cbeabd98b433e610c6a953c3c4e5fcd5977faf2f146ff2033f91900cfa018a190761920"
+    },
+    {
+      "name": "another key, longer than one AES block",
+      "key_hex": "fffefdfcfbfaf9f8f7f6f5f4f3f2f1f0efeeedecebeae9e8e7e6e5e4e3e2e1e0",
+      "nonce_hex": "ffffffffffffffffffffffff",
+      "device_id": "01JGRDERPH0NE00000000000B2",
+      "key_id": "k2",
+      "direction": "up",
+      "msg_id": "01JGMSG0000000000000000003",
+      "aad": "12r1|01JGRDERPH0NE00000000000B2|k2|up|01JGMSG0000000000000000003",
+      "plaintext": "{\"call\":\"MarkDeliveryDelivered\",\"body\":{\"order_id\":\"D12\",\"rider_said\":\"cash\"}}",
+      "sealed_hex": "ffffffffffffffffffffffff7ae9f7912b3683403682e8eb40e3de74dce6605250f7a3ff27509ae844a9174871b5d0d11ebc4094b0664ee791c7a30bf177a2e094356c1e06c98771043129a5fb0da69baa15fee3d19586be221db7c7e2a602aa53a85049ff8593a25bc7"
+    }
+  ]
+}
