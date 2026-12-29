@@ -24,6 +24,24 @@ function MoneyBox({ name, label, value, grey, bad, onChange }: { name: string; l
 /** the words above the two boxes; one item's amount is the bill (E5-14) */
 const rateLabel = (unit: string | null) => (unit === null ? t('inventory.f.rate') : fill(t('inventory.f.rate_per'), { unit: unitLabel(unit) }));
 
+/** ⚠️ 15 v0.3 O-19: the two money boxes of a row, on the bill of an order's goods too */
+export function LineMoney({ i, line, item, alone, bad, onChange }: { i: number; line: Line; item: FormItem; alone: boolean; bad: string | null; onChange: (l: Line) => void }) {
+  const money = boxesOf(line, item);
+  return (
+    <>
+      <MoneyBox name={`rate.${i}`} label={rateLabel(line.unit)} value={money.rate} grey={money.greyRate} bad={bad === `rate.${i}`} onChange={(rate) => onChange({ ...line, rate, price: '' })} />
+      <MoneyBox name={`price.${i}`} label={t(alone ? 'inventory.f.amount_bill' : 'inventory.f.amount')} value={money.price} grey={money.greyPrice} bad={bad === `price.${i}`} onChange={(price) => onChange({ ...line, price, rate: '' })} />
+    </>
+  );
+}
+export function Pieces({ i, line, bad, onChange }: { i: number; line: Line; bad: string | null; onChange: (l: Line) => void }) {
+  return (
+    <Field label={t('inventory.f.pieces')} className="inv-rr__pcs">
+      <input className="inp" name={`pieces.${i}`} aria-invalid={bad === `pieces.${i}` || undefined} inputMode="numeric" autoComplete="off" value={line.pieces} onChange={(e) => onChange({ ...line, pieces: e.target.value })} />
+    </Field>
+  );
+}
+
 interface RowProps {
   i: number;
   line: Line;
@@ -31,6 +49,8 @@ interface RowProps {
   items: readonly FormItem[];
   /** Receive: pieces, a rate and an amount */
   goods?: { alone: boolean } | undefined;
+  /** ⚠️ 15 v0.3 O-18: goods whose money stands on the bill: pieces, no amounts */
+  weights?: boolean;
   /** E5-17: the item and its quantity are only shown */
   fixed?: boolean;
   onChange: (l: Line) => void;
@@ -39,7 +59,7 @@ interface RowProps {
 }
 
 /** One item of a form: the search, or the picked item with its boxes, S1a-4 / S1a-5. */
-function LineRow({ i, line, bad, items, goods, fixed = false, onChange, defaultUnit, onRemove }: RowProps) {
+function LineRow({ i, line, bad, items, goods, weights = false, fixed = false, onChange, defaultUnit, onRemove }: RowProps) {
   const item = items.find((x) => x.stock_item_id === line.stock_item_id);
   const qty = useRef<HTMLInputElement>(null);
   const justPicked = useRef(false);
@@ -48,7 +68,6 @@ function LineRow({ i, line, bad, items, goods, fixed = false, onChange, defaultU
     justPicked.current = false;
     qty.current?.focus();
   }, [item]);
-  const money = goods === undefined || item === undefined ? null : boxesOf(line, item);
   return (
     <div className={`inv-rr${goods !== undefined ? ' has-price' : ''}${item === undefined ? ' is-new' : ''}${fixed ? ' is-fixed' : ''}`} data-line={i}>
       {fixed && item !== undefined ? (
@@ -87,17 +106,8 @@ function LineRow({ i, line, bad, items, goods, fixed = false, onChange, defaultU
               </select>
             )}
           </Field>
-          {money !== null && (
-            <>
-              <MoneyBox name={`rate.${i}`} label={rateLabel(line.unit)} value={money.rate} grey={money.greyRate} bad={bad === `rate.${i}`} onChange={(rate) => onChange({ ...line, rate, price: '' })} />
-              <MoneyBox name={`price.${i}`} label={t(goods!.alone ? 'inventory.f.amount_bill' : 'inventory.f.amount')} value={money.price} grey={money.greyPrice} bad={bad === `price.${i}`} onChange={(price) => onChange({ ...line, price, rate: '' })} />
-            </>
-          )}
-          {goods !== undefined && !fixed && item.track_piece_count && (
-            <Field label={t('inventory.f.pieces')} className="inv-rr__pcs">
-              <input className="inp" name={`pieces.${i}`} aria-invalid={bad === `pieces.${i}` || undefined} inputMode="numeric" autoComplete="off" value={line.pieces} onChange={(e) => onChange({ ...line, pieces: e.target.value })} />
-            </Field>
-          )}
+          {goods !== undefined && <LineMoney i={i} line={line} item={item} alone={goods.alone} bad={bad} onChange={onChange} />}
+          {(goods !== undefined || weights) && !fixed && item.track_piece_count && <Pieces i={i} line={line} bad={bad} onChange={onChange} />}
           {goods !== undefined && item.last_delivery !== null && (
             <p className="inv-rr__last">
               <Priced text={fill(t('inventory.f.last_delivery'), { date: shortDate(item.last_delivery.business_date) })} price={lastPrice(item.last_delivery.display_per)} />
@@ -115,7 +125,7 @@ function LineRow({ i, line, bad, items, goods, fixed = false, onChange, defaultU
 }
 
 /** the rows of a form with many items; the search row stays last: picking an item there opens the next one, up to 20 (§3.3) */
-function Lines({ lines, items, goods, fixed = false, bad, defaultUnit, onLines }: { lines: readonly Line[]; items: readonly FormItem[]; goods: boolean; fixed?: boolean; bad: string | null; defaultUnit: (id: string) => string; onLines: (l: Line[]) => void }) {
+export function Lines({ lines, items, goods, weights = false, hide = () => false, fixed = false, bad, defaultUnit, onLines }: { lines: readonly Line[]; items: readonly FormItem[]; goods: boolean; weights?: boolean; /** rows that stand elsewhere */ hide?: (l: Line, i: number) => boolean; fixed?: boolean; bad: string | null; defaultUnit: (id: string) => string; onLines: (l: Line[]) => void }) {
   const picked = lines.filter((l) => l.stock_item_id !== '');
   const units = new Set(picked.map((l) => l.unit));
   const alone = picked.length < 2;
@@ -126,14 +136,15 @@ function Lines({ lines, items, goods, fixed = false, bad, defaultUnit, onLines }
   return (
     <>
       <div className="inv-rl">
-        <div className={`inv-rh${goods ? ' has-price' : ''}`} aria-hidden="true">
+        {!lines.every(hide) && <div className={`inv-rh${goods ? ' has-price' : ''}`} aria-hidden="true">
           <span>{t('inventory.f.item')}</span>
           <span>{t('inventory.f.qty')}</span>
           <span>{t('inventory.f.unit')}</span>
           {goods && <span>{rateLabel(units.size === 1 ? [...units][0]! : null)}</span>}
           {goods && <span>{t(alone ? 'inventory.f.amount_bill' : 'inventory.f.amount')}</span>}
-        </div>
+        </div>}
         {lines.map((l, i) => {
+          if (hide(l, i)) return null;
           // S1a-5: an item on another line of this form is not listed (the hub refuses a repeated item)
           const taken = new Set(lines.filter((_, j) => j !== i).map((x) => x.stock_item_id));
           return (
@@ -144,6 +155,7 @@ function Lines({ lines, items, goods, fixed = false, bad, defaultUnit, onLines }
               bad={bad}
               items={items.filter((x) => !taken.has(x.stock_item_id))}
               goods={goods ? { alone } : undefined}
+              weights={weights}
               fixed={fixed}
               defaultUnit={defaultUnit}
               onChange={(x) => setLine(i, x)}
@@ -164,29 +176,35 @@ function Lines({ lines, items, goods, fixed = false, bad, defaultUnit, onLines }
   );
 }
 
-/** E5-13, E5-14: a delivery: its supplier (⚠️ 14 v0.3 P-19: `head`, `settle`: ./SupplierFields.tsx), items with a rate or an amount, the bill total from two items on */
-export function GoodsFields({ goods, items, bad, head = null, settle = null, fixed = false, defaultUnit = () => '', onChange }: { goods: ReceiveForm; items: readonly FormItem[]; bad: string | null; head?: ReactNode; settle?: ReactNode; fixed?: boolean; defaultUnit?: (id: string) => string; onChange: (f: ReceiveForm) => void }) {
+/** E5-14: the bill total, from two items on */
+export function BillTotal({ goods, items, bad, onChange }: { goods: ReceiveForm; items: readonly FormItem[]; bad: string | null; onChange: (f: ReceiveForm) => void }) {
   const bill = billView(goods, items);
   // QA P5-04: a total that was there keeps its box while another one is typed
   const hadTotal = useRef(false);
   if ((goods.total ?? '') !== '') hadTotal.current = true;
+  if (!bill.ask && !hadTotal.current) return null;
+  return (
+      <div className="inv-bill">
+        {bill.together > 0n && (
+          <p className="inv-bill__sum">
+            <span>{t('inventory.bill.together')}</span> <bdi>Rs {rupees(bill.together)}</bdi>
+          </p>
+        )}
+        <label className="inv-bill__total">
+          <span>{t('inventory.bill.total')}</span>
+          <input className="inp" name="total" aria-invalid={bad === 'total' || undefined} inputMode="decimal" autoComplete="off" placeholder="Rs" value={goods.total ?? ''} onChange={(e) => onChange({ ...goods, total: e.target.value })} />
+        </label>
+      </div>
+  );
+}
+
+/** E5-13, E5-14: a delivery: its supplier (⚠️ 14 v0.3 P-19: `head`, `settle`: ./SupplierFields.tsx), items with a rate or an amount, the bill total from two items on */
+export function GoodsFields({ goods, items, bad, head = null, settle = null, fixed = false, defaultUnit = () => '', onChange }: { goods: ReceiveForm; items: readonly FormItem[]; bad: string | null; head?: ReactNode; settle?: ReactNode; fixed?: boolean; defaultUnit?: (id: string) => string; onChange: (f: ReceiveForm) => void }) {
   return (
     <>
       {head}
       <Lines lines={goods.lines} items={items} goods fixed={fixed} bad={bad} defaultUnit={defaultUnit} onLines={(lines) => onChange({ ...goods, lines })} />
-      {(bill.ask || hadTotal.current) && (
-        <div className="inv-bill">
-          {bill.together > 0n && (
-            <p className="inv-bill__sum">
-              <span>{t('inventory.bill.together')}</span> <bdi>Rs {rupees(bill.together)}</bdi>
-            </p>
-          )}
-          <label className="inv-bill__total">
-            <span>{t('inventory.bill.total')}</span>
-            <input className="inp" name="total" aria-invalid={bad === 'total' || undefined} inputMode="decimal" autoComplete="off" placeholder="Rs" value={goods.total ?? ''} onChange={(e) => onChange({ ...goods, total: e.target.value })} />
-          </label>
-        </div>
-      )}
+      <BillTotal goods={goods} items={items} bad={bad} onChange={onChange} />
       {settle}
     </>
   );

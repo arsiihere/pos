@@ -66,6 +66,19 @@ export function withOrders(f: ReceiveForm, orders: PickedOrder[], items: readonl
   return { ...f, orders, separate: undefined, lines: lines.length < CHUNK ? [...lines, EMPTY_LINE] : lines };
 }
 
+/** the form without its orders: a row nobody wrote in goes, what was written stays (`filled`: also a row still as it was filled) */
+export function withoutOrders(f: ReceiveForm, items: readonly FormItem[], filled: boolean): ReceiveForm {
+  const was = orderedItems(f.orders ?? []);
+  const untouched = (l: Line): boolean => {
+    const o = was.find((x) => x.stock_item_id === l.stock_item_id);
+    if (o === undefined) return false;
+    const item = known(o, items);
+    return l.qty.trim() === '' || l.absent === true || (filled && item !== undefined && l.bad === undefined && l.qty === inUnit(o.rest, item, l.unit).qty);
+  };
+  const lines = f.lines.filter((l) => !isBlank(l) && !untouched(l));
+  return { ...f, orders: undefined, separate: undefined, rest: undefined, billing: undefined, lines: lines.length < CHUNK ? [...lines, EMPTY_LINE] : lines };
+}
+
 /** O-18: the order's rate stands where last time's would, grey */
 export function atOrderRates<T extends BillItem>(items: readonly T[], orders: readonly PickedOrder[] | undefined): T[] {
   const rates = new Map(orderedItems(orders ?? []).flatMap((o) => (o.rate_minor === null || o.rate_minor === 0 ? [] : [[o.stock_item_id, o] as const])));

@@ -51,7 +51,9 @@ export function newMove(kind: MoveForm['kind']): MoveForm {
 /** S1a-4: nothing typed or picked on this row (text typed in its search is not nothing) */
 export const isBlank = (l: Line): boolean => l.stock_item_id === '' && l.qty.trim() === '' && l.pieces.trim() === '' && l.price.trim() === '' && (l.rate ?? '').trim() === '' && (l.search ?? '').trim() === '';
 
-export const isEmptyMove = (f: MoveForm): boolean => (f.kind === 'waste' ? isBlank(f.line) && f.reason === null && f.note === '' : f.lines.every(isBlank) && (f.kind !== 'receive' || (f.total ?? '').trim() === '') && (f.kind === 'receive' ? f.supplier : f.from) === '');
+/** ⚠️ 15 v0.3 O-18a: an order was picked, and nothing is said of any of its goods */
+const untouchedOrder = (f: MoveForm): boolean => f.kind === 'receive' && (f.orders ?? []).length > 0 && f.lines.every((l) => isBlank(l) || (l.qty.trim() === '' && l.absent !== true && l.bad === undefined && l.pieces.trim() === ''));
+export const isEmptyMove = (f: MoveForm): boolean => untouchedOrder(f) || (f.kind === 'waste' ? isBlank(f.line) && f.reason === null && f.note === '' : f.lines.every(isBlank) && (f.kind !== 'receive' || (f.total ?? '').trim() === '') && (f.kind === 'receive' ? f.supplier : f.from) === '');
 
 /** what the box named `at` holds now, with its row's item (a row moved by a removed one is not the same box) */
 export function valueAt(f: OpenForm | null, at: string): string | null {

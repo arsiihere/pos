@@ -1,17 +1,37 @@
 import { Ico } from '../alerts/ui';
 import { useSupplierRead } from '../suppliers/api';
 import { usePurchaseReads } from './api';
-import { num, po } from './words';
+import { openLines } from './Orders';
+import { amount, day, joined, named, num, po } from './words';
 
 // 15 v0.3 §8 S-1, S-4: the way in on Inventory's page: to order, and what is on the way or late.
-export function OrderRow({ canOrder, onOpen }: { canOrder: boolean; onOpen: (page: 'order' | 'orders') => void }) {
+/** ⚠️ O-18: above them each order of today or earlier with "It came"; its weights only when the branch fills them in (O-18a) */
+export function OrderRow({ canOrder, filled, onOpen, onCame }: { canOrder: boolean; filled: boolean; onOpen: (page: 'order' | 'orders') => void; onCame: ((order_id: string) => void) | null }) {
   const reads = usePurchaseReads();
   const [read] = useSupplierRead(() => reads.orders('open'), 'open');
   const all = read.k === 'ready' ? read.data.orders : [];
+  const today = read.k === 'ready' ? read.data.today : '';
+  const due = onCame === null ? [] : all.filter((o) => o.state !== 'waiting' && o.due_date <= today).sort((a, b) => (a.due_date === b.due_date ? a.order_no - b.order_no : a.due_date < b.due_date ? -1 : 1));
   const late = all.filter((o) => o.late).length;
   const text = read.k !== 'ready' ? po('orders') : late > 0 ? po('row_late', { n: num(all.length - late), late: num(late) }) : all.length === 0 ? po('orders') : po('row', { n: num(all.length) });
   return (
     <>
+      {due.map((o) => {
+        const lines = joined(openLines(o).map((l) => (filled ? `${named(l.name)} ${amount(l.rest, l.stock_unit)}` : named(l.name))));
+        return (
+          <div key={o.order_id} className={`og-due inv-full${o.late ? ' is-late' : ''}`} data-came-order={o.order_no}>
+            <span>
+              <b>
+                <bdi>{o.supplier_name}</bdi>
+              </b>
+              <small>{o.late ? po('home.late', { lines, day: day(o.due_date) }) : po('home.row', { lines })}</small>
+            </span>
+            <button type="button" className="btn btn--primary" onClick={() => onCame!(o.order_id)}>
+              {po('it_came')}
+            </button>
+          </div>
+        );
+      })}
       {canOrder && (
         <button type="button" className="og-home inv-full" data-row="order-goods" onClick={() => onOpen('order')}>
           <span>{po('back')}</span>

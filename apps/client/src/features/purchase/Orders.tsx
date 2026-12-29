@@ -14,7 +14,7 @@ import { amount, at, boxUnit, comingDays, linesText, longDay, named, num, perUni
 // 15 v0.3 O-10 – O-14 (pictures 52, 53): the orders, one order, its day, what will not come, its change.
 
 type Reason = 'had_none' | 'elsewhere' | 'not_needed' | 'was_bad';
-const REASONS: readonly Reason[] = ['had_none', 'elsewhere', 'not_needed', 'was_bad'];
+export const REASONS: readonly Reason[] = ['had_none', 'elsewhere', 'not_needed', 'was_bad'];
 export interface Closing {
   order_id: string;
   line_ids: string[];
@@ -28,8 +28,8 @@ function useDialogSend(onSaved: () => void): [Send, (r: Promise<Awaited<ReturnTy
   return [send, async (r) => void ((await r)?.ok === true && onSaved())];
 }
 
-export function CloseDialog({ of, onClose, onSaved }: { of: Closing; onClose: () => void; onSaved: () => void }) {
-  const [reason, setReason] = useState<Reason>('had_none');
+export function CloseDialog({ of, start = 'had_none', onClose, onSaved }: { of: Closing; start?: Reason; onClose: () => void; onSaved: () => void }) {
+  const [reason, setReason] = useState<Reason>(start);
   const [send, done] = useDialogSend(onSaved);
   const go = () => void done(send.run('ClosePurchaseOrderLines', { order_id: of.order_id, line_ids: of.line_ids, reason, seen_seq: of.seen_seq }));
   return (
@@ -75,7 +75,7 @@ function DeclineDialog({ o, onClose, onSaved }: { o: PurchaseOrderWire; onClose:
 }
 
 /** what is still to come: a line at most 2 % short has arrived (O-24) */
-const openLines = (o: PurchaseOrderWire) => o.lines.filter((l) => l.closed_reason === null && (l.arrived === 0 || l.rest > 0));
+export const openLines = (o: PurchaseOrderWire) => o.lines.filter((l) => l.closed_reason === null && (l.arrived === 0 || l.rest > 0));
 const asCard = (o: PurchaseOrderWire): CardLine[] => openLines(o).map((l) => ({ order_line_id: l.order_line_id, stock_item_id: l.stock_item_id, name: l.name, stock_unit: l.stock_unit, qty: l.qty, proposed_qty: l.proposed_qty, rate_minor: l.rate_minor, pack_qty: l.pack_qty }));
 
 type Tab = 'way' | 'late' | 'not' | 'done';

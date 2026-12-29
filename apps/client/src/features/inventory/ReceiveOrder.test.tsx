@@ -1,0 +1,339 @@
+import type { InventoryDayResponse, PurchaseOrderResponse, PurchaseOrderWire } from '@pos/events';
+import { act } from 'react';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { flush, mount, type Mounted } from '../../../test/dom';
+import { setLanguage } from '../../i18n';
+import type { Resolution } from '../staff/api';
+import { ShellContext, type Shell } from '../staff/shell/hooks';
+import { order, orderPage, TODAY } from '../purchase/test-fixtures';
+import type { InventoryApi } from './api';
+import { InventoryScreen } from './InventoryScreen';
+import { ALLOW, CONFIG_WITH_KINDS, DAY_ID, dayView, fakeHub, KEEPER, NOW, ok, receipt, receiptLine, refused, setValue, shellFor } from './test-fixtures';
+
+// 15 v0.3 O-18 – O-29 (08e Phase 8B, pictures 56 – 58, 63, 64): Receive with an order.
+
+let m: Mounted | null = null;
+beforeEach(() => window.localStorage.clear());
+afterEach(() => {
+  m?.unmount();
+  m = null;
+  document.querySelectorAll('.dlg, .scrim').forEach((x) => x.remove());
+  setLanguage('en');
+  window.localStorage.clear();
+});
+
+type A = InventoryDayResponse['a_items'][number];
+const beef = dayView().a_items.find((x) => x.stock_item_id === 'BEEF')!;
+const goods = (id: string, name: string): A => ({ ...beef, stock_item_id: id, name, code: null, count: null, last_delivery: null });
+const DAY = ok(dayView({ a_items: [goods('CH', 'Chicken'), goods('ON', 'Onion'), goods('FLOUR', 'Flour')] }));
+type OL = PurchaseOrderWire['lines'][number];
+const line = (no: number, id: string, name: string, kg: number, rate: number | null, over: Partial<OL> = {}): OL => ({ order_line_id: `L${no}-${id}`, stock_item_id: id, name, stock_unit: 'g', qty: kg * 1000, proposed_qty: null, rate_minor: rate, closed_reason: null, pack_qty: null, arrived: 0, rest: kg * 1000, ...over });
+const mine = (no: number, over: Partial<PurchaseOrderWire> = {}): PurchaseOrderWire => order(no, { supplier_id: 'KARIM', supplier_name: 'Al-Karim', due_date: TODAY, lines: [line(no, 'CH', 'Chicken', 12, 170_000)], ...over });
+const O41 = mine(41);
+const TWO = mine(41, { lines: [line(41, 'CH', 'Chicken', 12, 170_000), line(41, 'ON', 'Onion', 10, 15_000)] });
+
+interface Set_ {
+  open?: PurchaseOrderWire[];
+  receive?: PurchaseOrderWire[];
+  pages?: Record<string, PurchaseOrderResponse[]>;
+  filled?: boolean;
+  perms?: Record<string, Resolution>;
+}
+async function render(api: InventoryApi, { open = [O41], receive = open, pages = {}, filled = false, perms = KEEPER }: Set_ = {}) {
+  m ??= mount();
+  const snapshot = { ...CONFIG_WITH_KINDS, engine_settings: { receive_prefilled: filled } };
+  const base = shellFor(perms, 'S-BILAL', snapshot);
+  const query = async (path: string) => {
+    if (path.startsWith('/queries/purchase-orders')) return ok({ today: TODAY, orders: path.includes('state=receive') ? receive.filter((o) => path.includes(`supplier_id=${o.supplier_id}`)) : open });
+    const id = decodeURIComponent(path.split('order_id=')[1] ?? '');
+    const q = pages[id];
+    if (q !== undefined) return ok(q.length > 1 ? q.shift()! : q[0]!);
+    return ok(orderPage([...open, ...receive].find((o) => o.order_id === id)!));
+  };
+  const s = { ...base, api: { query }, live: { part: () => null, subscribe: () => () => {} } } as unknown as Shell;
+  m.render(
+    <ShellContext.Provider value={s}>
+      <InventoryScreen api={api} />
+    </ShellContext.Provider>,
+  );
+  await settle();
+}
+const settle = async () => {
+  for (let i = 0; i < 8; i += 1) await flush();
+};
+const $ = (sel: string) => document.querySelector<HTMLElement>(sel);
+const field = (name: string) => $(`[name="${name}"]`) as HTMLInputElement;
+const plain = (x: string | null | undefined) => (x ?? '').replace(/[\u2066-\u2069]/g, '').replace(/\u00a0/g, ' ');
+const said = () => plain(document.body.textContent);
+const tap = async (el: Element | null | undefined) => {
+  expect(el).toBeTruthy();
+  m!.click(el!);
+  await settle();
+};
+const press = (label: string, within = 'body') => tap([...document.querySelectorAll(`${within} button`)].filter((x) => plain(x.textContent).trim() === label).at(-1));
+const write = async (name: string, value: string) => {
+  act(() => field(name).focus());
+  setValue(field(name), value);
+  act(() => field(name).blur());
+  await settle();
+};
+const itCame = (no = 41) => tap($(`[data-came-order="${no}"] button`));
+const sent = (hub: ReturnType<typeof fakeHub>) => hub.sent('receive') as Record<string, unknown>[];
+const hubOf = (over: Parameters<typeof fakeHub>[0] = {}) => fakeHub({ day: [DAY], ...over });
+const seen = (o: PurchaseOrderWire) => ({ order_id: o.order_id, seen_seq: o.last_seq });
+
+describe('15 O-18a: the receiver writes the weight', () => {
+  it('the ordered weight stands nowhere until a number is written and its box is left', async () => {
+    const hub = hubOf();
+    await render(hub.api);
+    expect(plain($('[data-came-order="41"]')!.textContent)).toContain('Al-Karim');
+    expect(plain($('[data-came-order="41"]')!.textContent)).not.toMatch(/12/);
+    await itCame();
+    expect(plain($('.og-recv h2')!.textContent)).toBe('Order 41 · Al-Karim');
+    expect(said()).toContain('Weigh it and write what came.');
+    expect(field('qty.0').value).toBe('');
+    expect(plain($('.inv-pg--order')!.textContent)).not.toMatch(/12|less|more/);
+    act(() => field('qty.0').focus());
+    setValue(field('qty.0'), '11');
+    await settle();
+    expect($('[data-diff]')).toBeNull();
+    expect(plain($('.inv-pg--order')!.textContent)).not.toMatch(/ordered 12/);
+    act(() => field('qty.0').blur());
+    await settle();
+    expect(plain($('[data-item="CH"]')!.textContent)).toContain('ordered 12 kg');
+    expect(plain($('[data-diff]')!.textContent)).toBe('1 kg less');
+    expect(said()).not.toContain('Weigh it and write what came.');
+    await press('Save, bill later');
+    expect(sent(hub)[0]).toMatchObject({ supplier_id: 'KARIM', settle: 'later', lines: [{ stock_item_id: 'CH', unit_name: 'kg', qty_num: 11, qty_den: 1 }], purchase: { orders: [seen(O41)] } });
+    expect((sent(hub)[0]!['lines'] as object[])[0]).not.toHaveProperty('price_total_minor');
+  });
+  it('an empty box is not saved, and names its item; "Did not come" is an answer', async () => {
+    const hub = hubOf();
+    await render(hub.api, { open: [TWO] });
+    await itCame();
+    await write('qty.0', '12');
+    await press('Save, bill later');
+    expect(sent(hub)).toHaveLength(0);
+    expect(said()).toMatch(/Onion/);
+    expect($('.og-box.is-bad input')!.getAttribute('name')).toBe('qty.1');
+    await tap($('[data-item="ON"] [data-absent]'));
+    await press('Save, bill later');
+    expect(sent(hub)[0]!['lines']).toEqual([{ stock_item_id: 'CH', unit_name: 'kg', qty_num: 12, qty_den: 1 }]);
+  });
+  it('the branch setting fills the weights in, on the Inventory page too', async () => {
+    const hub = hubOf();
+    await render(hub.api, { filled: true });
+    expect(plain($('[data-came-order="41"]')!.textContent)).toContain('12 kg');
+    await itCame();
+    expect(field('qty.0').value).toBe('12');
+    expect(said()).not.toContain('Weigh it and write what came.');
+    await press('Save, bill later');
+    expect(sent(hub)[0]!['lines']).toEqual([{ stock_item_id: 'CH', unit_name: 'kg', qty_num: 12, qty_den: 1 }]);
+  });
+  it('up to 2 % short is all of it: no rest is asked for', async () => {
+    await render(hubOf().api);
+    await itCame();
+    await write('qty.0', '11.8');
+    expect($('[data-rest]')).toBeNull();
+    await write('qty.0', '11.7');
+    expect($('[data-rest]')).not.toBeNull();
+  });
+  it('without the right to receive there is no "It came"', async () => {
+    await render(hubOf().api, { perms: { 'order-stock': ALLOW } });
+    expect($('[data-came-order]')).toBeNull();
+  });
+});
+
+describe('15 O-19, O-24: the bill and the rest', () => {
+  it('a rate over the order: the difference in words, and what is sent', async () => {
+    const hub = hubOf();
+    await render(hub.api);
+    await itCame();
+    await write('qty.0', '11');
+    await tap($('[data-bill-now]'));
+    expect(field('rate.0').placeholder).toContain('1,700');
+    expect($('[data-difference]')).toBeNull();
+    await write('rate.0', '1750');
+    expect(plain($('[data-difference]')!.textContent)).toBe('1 kg less. Rs 50 per kg dearer: a difference of Rs 550');
+    await press('Save', '[data-bill-card]');
+    expect(sent(hub)[0]!['lines']).toEqual([{ stock_item_id: 'CH', unit_name: 'kg', qty_num: 11, qty_den: 1, price_total_minor: '1925000' }]);
+  });
+  it('Cancel on the bill keeps the goods and drops the amounts', async () => {
+    const hub = hubOf();
+    await render(hub.api);
+    await itCame();
+    await write('qty.0', '11');
+    await tap($('[data-bill-now]'));
+    await write('rate.0', '1750');
+    await tap($('[data-no-bill]'));
+    expect($('[data-bill-card]')).toBeNull();
+    await press('Save, bill later');
+    expect(sent(hub)[0]!['lines']).toEqual([{ stock_item_id: 'CH', unit_name: 'kg', qty_num: 11, qty_den: 1 }]);
+  });
+  it('the rest comes tomorrow unless something else is picked', async () => {
+    const hub = hubOf();
+    await render(hub.api);
+    await itCame();
+    await write('qty.0', '11');
+    expect(plain($('[data-rest]')!.textContent)).toMatch(/1 kg.*tomorrow/);
+    await tap($('[data-rest] button'));
+    await tap($('.dlg input[name="rest"][value="close"]'));
+    await tap($('.dlg input[name="rest_why"][value="elsewhere"]'));
+    await tap($('[data-rest-done]'));
+    await press('Save, bill later');
+    expect(sent(hub)[0]!['purchase']).toEqual({ orders: [seen(O41)], rest: { close: 'elsewhere' } });
+  });
+});
+
+describe('15 O-26, O-27: bad goods', () => {
+  const bad = async (came: string, back: string) => {
+    await tap($('[data-item="CH"] [data-bad]'));
+    setValue(field('bad-came'), came);
+    setValue(field('bad-back'), back);
+    await settle();
+  };
+  it('only the good goes into the stock, and the bad is sent beside it', async () => {
+    const hub = hubOf();
+    await render(hub.api, { open: [mine(41, { lines: [line(41, 'CH', 'Chicken', 4, 170_000)] })] });
+    await itCame();
+    await bad('4', '1');
+    expect(said()).toContain('3 kg goes into the stock.');
+    expect(said()).toContain('Rs 5,100');
+    expect(said()).toMatch(/Rs 6,800.*Rs 2,267 per kg/);
+    await tap($('.dlg input[name="charged"][value="yes"]'));
+    await tap($('[data-bad-done]'));
+    await press('Save, bill later');
+    expect(sent(hub)[0]).toMatchObject({ lines: [{ stock_item_id: 'CH', unit_name: 'kg', qty_num: 3, qty_den: 1 }], refused: [{ stock_item_id: 'CH', unit_name: 'kg', qty_num: 1, qty_den: 1, charged: true }] });
+  });
+  it('more bad than came is not taken', async () => {
+    await render(hubOf().api);
+    await itCame();
+    await bad('4', '5');
+    await tap($('[data-bad-done]'));
+    expect($('[data-bad-done]')).not.toBeNull();
+    expect($('[data-item="CH"] .kh-wrn')).toBeNull();
+  });
+  it('all of it bad: nothing to save here, the order gets a day or is closed', async () => {
+    const hub = hubOf();
+    await render(hub.api);
+    await itCame();
+    await bad('12', '12');
+    expect($('[data-all-bad]')).not.toBeNull();
+    await tap($('[data-bad-done]'));
+    expect($('[data-nothing]')).not.toBeNull();
+    expect([...document.querySelectorAll('.og-recv__ft button')].map((x) => plain(x.textContent).trim())).toEqual(['Cancel']);
+    await press('Close the order');
+    expect(($('.dlg input[value="was_bad"]') as HTMLInputElement).checked).toBe(true);
+    expect(sent(hub)).toHaveLength(0);
+  });
+});
+
+describe('15 O-18, O-22, O-23, O-29: which order', () => {
+  async function plainGoods(supplier: string, kg: string) {
+    await press('Receive');
+    act(() => field('supplier').focus());
+    await tap($(`[data-pick="${supplier}"]`));
+    act(() => field('search.0').focus());
+    await tap($('[data-picker="0"] [data-pick="CH"]'));
+    setValue(field('qty.0'), kg);
+    await settle();
+  }
+  const OPEN = refused(409, 'PURCHASE_ORDER_OPEN', { orders: [{ order_id: O41.order_id, order_no: 41, due_date: TODAY, last_seq: O41.last_seq }] });
+
+  it('a picked order takes what was typed; "Without an order" is said to the hub', async () => {
+    const hub = hubOf();
+    await render(hub.api);
+    await plainGoods('KARIM', '11');
+    await tap($('[data-pick-order="41"]'));
+    expect(plain($('.og-recv h2')!.textContent)).toBe('Order 41 · Al-Karim');
+    expect(field('qty.0').value).toBe('11');
+    await press('Cancel', '.og-recv__ft');
+    await plainGoods('KARIM', '3');
+    await tap($('[data-pick-order="none"]'));
+    await press('Save');
+    expect(sent(hub)[0]!['purchase']).toEqual({ separate: true });
+  });
+  it('nobody said: the hub asks, "No" sends the goods on their own', async () => {
+    const hub = hubOf({ receive: [OPEN, ok({ grn_id: 'G1', lines: [] })] });
+    await render(hub.api);
+    await plainGoods('KARIM', '12');
+    await press('Save');
+    expect(said()).toContain('Is this order 41?');
+    expect(said()).toContain('Al-Karim: Chicken 12 kg, today');
+    await press('No, it is separate');
+    expect(sent(hub)).toHaveLength(2);
+    expect(sent(hub)[1]!['purchase']).toEqual({ separate: true });
+  });
+  it('"Yes" with all of it here saves; with something left it shows the rest first', async () => {
+    const hub = hubOf({ receive: [OPEN, ok({ grn_id: 'G1', lines: [] })] });
+    await render(hub.api);
+    await plainGoods('KARIM', '12');
+    await press('Save');
+    await press('Yes, order 41');
+    expect(sent(hub)[1]!['purchase']).toEqual({ orders: [seen(O41)] });
+
+    m!.unmount();
+    m = null;
+    window.localStorage.clear();
+    const less = hubOf({ receive: [OPEN, ok({ grn_id: 'G1', lines: [] })] });
+    await render(less.api);
+    await plainGoods('KARIM', '11');
+    await press('Save');
+    await press('Yes, order 41');
+    expect(sent(less)).toHaveLength(1);
+    expect($('[data-rest]')).not.toBeNull();
+    expect(field('qty.0').value).toBe('11');
+  });
+  it('somebody was first: it says who and what, the typed stays, the next Save goes with the new state', async () => {
+    const now = { ...mine(41, { lines: [line(41, 'CH', 'Chicken', 12, 170_000, { arrived: 5_000, rest: 7_000 })] }), last_seq: O41.last_seq + 9 };
+    const first = orderPage(O41);
+    const then = orderPage(now, { deliveries: [{ event_id: 'E9', at: NOW, by_name: 'Sana', lines: [{ order_line_id: 'L41-CH', stock_item_id: 'CH', stock_unit: 'g', qty: 5_000 }] }] as never });
+    const hub = hubOf({ receive: [refused(409, 'PURCHASE_ORDER_CHANGED', { order_id: O41.order_id, last_seq: now.last_seq }), ok({ grn_id: 'G1', lines: [] })] });
+    await render(hub.api, { pages: { [O41.order_id]: [first, then] } });
+    await itCame();
+    await write('qty.0', '7');
+    await press('Save, bill later');
+    expect(said()).toMatch(/Sana wrote 5 kg of order 41 at/);
+    expect(said()).toContain('Yours is not saved yet.');
+    expect(field('qty.0').value).toBe('7');
+    await press('Save, bill later');
+    expect(sent(hub)[1]!['purchase']).toEqual({ orders: [{ order_id: O41.order_id, seen_seq: now.last_seq }] });
+  });
+  it('goods typed for another delivery are not dropped for "It came"', async () => {
+    await render(hubOf().api);
+    await press('Receive');
+    act(() => field('search.0').focus());
+    await tap($('[data-picker="0"] [data-pick="FLOUR"]'));
+    setValue(field('qty.0'), '3');
+    act(() => void document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
+    await settle();
+    expect($('.inv-form')).toBeNull();
+    await itCame();
+    expect(said()).toContain('This delivery is not saved yet.');
+    expect(field('qty.0').value).toBe('3');
+  });
+  it('an order made afterwards is named once the goods are saved', async () => {
+    const hub = hubOf({ receive: [ok({ grn_id: 'G1', lines: [], after_order_no: 7 })] });
+    await render(hub.api, { open: [] });
+    await plainGoods('KARIM', '3');
+    await press('Save');
+    expect(said()).toContain('Saved. Order 7 was made afterwards');
+  });
+  it('a correction keeps its order unless another one is picked', async () => {
+    const r = receipt({
+      event_id: 'EV-GRN', supplier: 'Al-Karim', reversible: true, business_day_id: DAY_ID, bill: { bill_id: 'R1', supplier_id: 'KARIM', settle: 'later', sent_back_minor: 0, paid_minor: 0 },
+      purchase: { orders: [{ order_id: 'OLD', order_no: 40, last_seq: 3 }], after: null }, lines: [receiptLine({ stock_item_id: 'CH', name: 'Chicken', qty_num: 11, qty_stock_units: 11_000 })],
+    });
+    const hub = hubOf({ receipt: [ok({ total: 1, receipts: [r], next_cursor: null })] });
+    await render(hub.api);
+    await press('Undo');
+    setValue(field('undo-note'), 'wrong');
+    await press('Enter the correct amount');
+    expect(plain(field('of-order').textContent)).toContain('Order 40');
+    setValue(field('of-order'), O41.order_id);
+    setValue(field('qty.0'), '10');
+    await settle();
+    await press('Save');
+    expect((hub.sent('reverse')[0] as { replacement: Record<string, unknown> }).replacement).toMatchObject({ purchase: { orders: [seen(O41)] } });
+  });
+});

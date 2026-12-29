@@ -34,13 +34,13 @@ function save(key: string, d: OrderDraft): void {
 
 type View = { k: 'order' } | { k: 'item'; id: string } | { k: 'send' };
 
-export function OrderGoods({ start = 'order', onBack }: { start?: 'order' | 'orders'; onBack: () => void }) {
+export function OrderGoods({ start = 'order', onBack, onCame = null }: { start?: 'order' | 'orders'; onBack: () => void; /** O-12: "It came" opens Receive with it; null = this person receives nothing */ onCame?: ((order_id: string) => void) | null }) {
   const [page, setPage] = useState(start);
   if (page === 'orders') return <OrdersPage onBack={start === 'orders' ? onBack : () => setPage('order')} onOrder={() => setPage('order')} />;
-  return <Goods onBack={onBack} onOrders={() => setPage('orders')} />;
+  return <Goods onBack={onBack} onOrders={() => setPage('orders')} onCame={onCame} />;
 }
 
-function Goods({ onBack, onOrders }: { onBack: () => void; onOrders: () => void }) {
+function Goods({ onBack, onOrders, onCame }: { onBack: () => void; onOrders: () => void; onCame: ((order_id: string) => void) | null }) {
   const shell = useShell();
   const reads = usePurchaseReads();
   const key = `${KEY}.${shell.meta.branchId}.${shell.me?.staff_id ?? ''}`;
@@ -100,6 +100,7 @@ function Goods({ onBack, onOrders }: { onBack: () => void; onOrders: () => void 
   return (
     <MainPage
       data={data}
+      onCame={onCame}
       draft={draft}
       states={states}
       supplier={supplier}
@@ -197,7 +198,7 @@ function Plates({ data, draft, edit, open, onOpen }: Pick<Shared, 'data' | 'draf
   );
 }
 
-function Coming({ data, draft, supplier, edit, again, onOrders }: Shared & { again: () => Promise<void>; onOrders: () => void }) {
+function Coming({ data, draft, supplier, edit, onCame, again, onOrders }: Shared & { onCame: ((order_id: string) => void) | null; again: () => Promise<void>; onOrders: () => void }) {
   const { clock } = useShell();
   const send = useSend();
   const canSend = useCanSend(send.lost);
@@ -245,7 +246,7 @@ function Coming({ data, draft, supplier, edit, again, onOrders }: Shared & { aga
               {po(late ? 'due_late' : 'due_today', v)}
             </button>
             <div className="kh-btns">
-              <button type="button" className="btn btn--primary" disabled={off || (send.lost && failed !== tag)} onClick={() => void finish(lines, tag)}>
+              <button type="button" className="btn btn--primary" disabled={off || (send.lost && failed !== tag)} onClick={() => (onCame !== null ? onCame(l.order_id) : void finish(lines, tag))}>
                 {po('it_came')}
               </button>
               <button type="button" className="btn" disabled={off || send.lost} onClick={() => setAsk({ k: 'move', l })}>
@@ -280,7 +281,7 @@ function Waits({ s }: { s: ItemState }) {
   );
 }
 
-function MainPage({ data, draft, states, supplier, edit, onBack, onOrders, again, onItem, onSend }: Shared & { states: readonly ItemState[]; onBack: () => void; onOrders: () => void; again: () => Promise<void>; onItem: (id: string) => void; onSend: () => void }) {
+function MainPage({ data, draft, states, supplier, edit, onCame, onBack, onOrders, again, onItem, onSend }: Shared & { onCame: ((order_id: string) => void) | null; states: readonly ItemState[]; onBack: () => void; onOrders: () => void; again: () => Promise<void>; onItem: (id: string) => void; onSend: () => void }) {
   const [plates, setPlates] = useState(false);
   const [enough, setEnough] = useState(false);
   const [adding, setAdding] = useState<string | null>(null);
@@ -340,7 +341,7 @@ function MainPage({ data, draft, states, supplier, edit, onBack, onOrders, again
       <div className="kh og-pg">
         {!plates && !canSend && <HubAway />}
         {!plates && data.stale_day !== null && <StateLine tone="warn" text={po('stale', { day: weekday(data.stale_day) })} />}
-        {!plates && <Coming data={data} draft={draft} supplier={supplier} edit={edit} again={again} onOrders={onOrders} />}
+        {!plates && <Coming data={data} draft={draft} supplier={supplier} edit={edit} onCame={onCame} again={again} onOrders={onOrders} />}
         <Plates data={data} draft={draft} edit={change} open={plates} onOpen={setPlates} />
         {!plates && (
           <>
