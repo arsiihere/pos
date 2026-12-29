@@ -40,6 +40,7 @@ export function createTablesApi(staff: StaffTransport): TablesApi {
     markTableOrdering: cmd<{ table_id: string; on: boolean }, { ordering: boolean; staff_id?: string }>('MarkTableOrdering'),
     forceReleaseTableLock: cmd<ForceReleasePayload, { released: boolean }>('ForceReleaseTableLock'),
     takeOverTable: cmd<SeatingRef, { changed: boolean }>('TakeOverTable'),
+    closeGuestCall: cmd<{ alert_id: string }, { done: boolean }>('CloseGuestCall'),
     claimTable: cmd<SeatingRef, { holder_staff_id: string }>('ClaimTable'),
     forceMoveTable: cmd<ForceMovePayload, { changed: boolean }>('ForceMoveTable'),
     requestTableHandover: cmd<HandoverPayload, { alert_id: string }>('RequestTableHandover'),

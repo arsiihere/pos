@@ -392,6 +392,26 @@ describe("[02q §8.2] guests' orders on the floor", () => {
     expect(rows('taker')).toEqual([['qr_not_sent', 'C'], ['nobody', 'B'], ['qr', 'A']]);
     expect(rows('cashier')).toEqual([]);
   });
+
+  it('a guest calls: the word, one row per call, Done beside it; the bill has its row already; offline no Done', async () => {
+    const { guestItemsOf, needsYou } = await import('./filters');
+    const at = (n: string) => tile({ table_id: n, name: n, joined_table_names: [n], seating_id: `S${n}`, state: 'ORDERED', holder: { staff_id: ME.staff_id, name: 'Ali' }, late_promise_ms: null });
+    const tiles = [at('A'), at('B')];
+    const row = (id: string, key: string, code: string, reason?: string) => ({ alert_id: id, kind: 'guest_call', state: 'open', raised_at: NOW - 180_000, lock: { kind_label_key: `alert.guest_call.${key}`, table_code: code }, card: { kind_label_key: 'alert.guest_call.card', table_code: code, details: reason === undefined ? {} : { reason } } }) as never;
+    const guests = guestItemsOf([row('1', 'lock_shortcut', 'A', 'Water'), row('2', 'lock_shortcut', 'A', 'Clean the table'), row('3', 'lock_bill', 'A', 'Card'), row('4', 'lock_dirty', 'B'), row('5', 'lock', 'B')], tiles);
+    const rows = needsYou({ tiles, staffId: ME.staff_id, role: 'taker', nowMs: NOW, calls: [], guests }).filter((r) => r.alert_id !== undefined);
+    expect(rows.map((r) => [r.kind, r.table_id, r.word])).toEqual([['qr_not_sent', 'B', undefined], ['guest', 'A', 'Water'], ['guest', 'A', 'Clean the table'], ['guest_dirty', 'B', undefined]]);
+    m = mount();
+    const done: string[] = [];
+    m.render(<NeedsRow item={rows[1]!} asOf={null} onOpen={() => {}} onDone={(id) => done.push(id)} />);
+    expect(m.text()).toMatch(/A.*Water.*Guest called · 3 min ago.*Done/);
+    m.click(m.container.querySelector('[data-done]'));
+    expect(done).toEqual(['1']);
+    m.render(<NeedsRow item={rows[1]!} asOf="8:14" onOpen={() => {}} onDone={(id) => done.push(id)} />);
+    expect(m.container.querySelector<HTMLButtonElement>('[data-done]')!.disabled).toBe(true);
+    m.render(<NeedsRow item={rows[1]!} asOf={null} onOpen={() => {}} />);
+    expect(m.container.querySelector('[data-done]')).toBeNull();
+  });
 });
 
 describe('[05 v1.0.68 QA11 NIT] no "ordering" on a paid table', () => {

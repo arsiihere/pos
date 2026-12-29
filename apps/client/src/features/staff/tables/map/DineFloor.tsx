@@ -9,6 +9,7 @@ import { tableHref } from '../../shell/routes';
 import type { KeptUnsent } from '../../orders/kept-unsent';
 import { useDrafts } from '../../orders/drafts/drafts-context';
 import { useHeldMine } from '../../orders/order-screen/held-list';
+import { tableErrorKey } from '../errors';
 import { queueOf } from '../../orders/queue/enqueue';
 import { ROUND_REFUSED } from '../../orders/queue/queue';
 import type { MapTile, TableMapBody } from '../contracts';
@@ -178,6 +179,13 @@ export function DineFloor({ alertRows, onNewOrder, map, selected }: DineFloorPro
     if (item.kind === 'approval' && item.alert_id !== undefined) shell.answerHere?.open(item.alert_id);
   };
 
+  /** 02q B-1. The row goes with the alert; somebody faster is as good */
+  const doneGuest = (alert_id: string) => {
+    void shell.tables.closeGuestCall({ alert_id }).then((r) => {
+      if (!r.ok) shell.toasts.show({ text: t(tableErrorKey(r.error)), tone: 'warn' });
+    });
+  };
+
   const floorButton = (floor_id: string | null, name: string, count: number, alerts: number) => (
     <button key={floor_id ?? 'all'} type="button" className={selected === floor_id ? 'is-sel' : ''} aria-pressed={selected === floor_id} onClick={() => navigate(floorHref(floor_id))}>
       <bdi>{name}</bdi>{' '}
@@ -310,7 +318,7 @@ export function DineFloor({ alertRows, onNewOrder, map, selected }: DineFloorPro
       {t('orders.open')}
     </button>
   );
-  const needsProps = { items, floorNow: kiosk || floorNow, asOf, utcOffsetMs: shell.clock.utcOffsetMs, onOpen: openItem };
+  const needsProps = { items, floorNow: kiosk || floorNow, asOf, utcOffsetMs: shell.clock.utcOffsetMs, onOpen: openItem, onDone: shell.permissions.allowed('take-order') ? doneGuest : undefined };
   // ⚠️ 02a v1.1.22 DN-72 (QA16-13): the Bill asked chip = the Bill asked rows of the list beside it (Mine or Everyone)
   const counts = stateCounts(scope, nowMs); // ⚠️ 02a v1.1.24 DN-76 (QA17-12): live, as the tiles
   if (role !== 'waiter') counts.BILL_REQUESTED = items.filter((x) => x.kind === 'bill').length;

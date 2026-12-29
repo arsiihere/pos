@@ -50,6 +50,16 @@ Built on `qr/02q-phase-3` (Phase 2 as given to QA, with `qr/02q-later` in it), m
 
 The prompts of the fixer and of QA for Phase 3 stand on this branch and begin to count when it is merged into `qr/02q-table-ordering`.
 
+### Phase 4, state (branch `qr/02q-phase-4`)
+
+| Task | State |
+|---|---|
+| 13. Calls, ask-bill, bill | done on the hub (T-12 – T-14) and on the page ("Our table"; seen in Chromium, two phones, English and Urdu at 320 px); a paid bill stays readable on the phone (K-4) |
+| 13a. Desk | done: "Wants to pay: Card" on the row. Open: "is sending an order" for five seconds (needs a frame that is no event, as `bill_hold` has one; the same frame gives "2 phones choosing" to the tile); a receipt's name; the owner's day line (X-10a) |
+| Tablet | done: calls in "Needs you" with Done, words in both languages. Open: Done on the banner and in the inbox (a phone has no "Needs you") |
+| 13b. | open: `RemoveGuestPhone`, `PauseGuestOrders`, the Guests row, `wrong_qr_order`, audit words, 30-day clean-up |
+| 20. Status on the phone | open |
+
 ## The first floor trial (D-48)
 
 The trial comes before slice A is complete: batches 1 – 4, then 14, 16, 17 – 20 with template A, 21, 22 (the "QR" mark and "ABOUT 1 KG"), 23 and 24. The 10 – 15 photos are put on the hub by hand. **After the trial:** 15 (photo upload), 17a and template C, item time, `order` shortcuts, notes as a picture (until then an Urdu note prints "SEE SCREEN", as today). T-20a and T-21 must pass before any guest scans.

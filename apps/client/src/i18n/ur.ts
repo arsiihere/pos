@@ -1650,6 +1650,12 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'alert.guest_order.lock': '{table} · QR آرڈر',
   'alert.guest_call.card': 'QR آرڈر نہیں گیا',
   'alert.guest_call.lock': '{table} · QR آرڈر نہیں گیا',
+  'alert.guest_call.lock_shortcut': '{table} · مہمان بلا رہے ہیں', // 02q B-1
+  'alert.guest_call.lock_bill': '{table} · مہمان نے بل مانگا', // 02q B-3
+  'alert.guest_call.lock_dirty': '{table} · صاف کریں، مہمان بیٹھے ہیں', // 02q B-4
+  'alert.guest_call.card_shortcut': 'مہمان بلا رہے ہیں',
+  'alert.guest_call.card_bill': 'مہمان نے بل مانگا',
+  'alert.guest_call.card_dirty': 'صاف کریں، مہمان بیٹھے ہیں',
   'tables.reason.went_home': 'گھر چلے گئے',
   'tables.reason.tablet_dead': 'ٹیبلٹ بند',
   'tables.reason.left_table': 'میز چھوڑ دی',
@@ -3704,6 +3710,8 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'dn.seat.just_sent': 'انہوں نے ابھی آرڈر بھیجا ہے۔',
   'dn.t.qr': 'QR آرڈر · {n} چیزیں · {t}',
   'dn.ny.qr': 'QR آرڈر · {n} چیزیں',
+  'dn.ny.guest_sub': 'مہمان نے بلایا · ⁨{n}⁩ منٹ پہلے', // 02q B-1
+  'dn.ny.done': 'ہو گیا',
   'dn.ny.qr_not_sent_sub': 'ٹیبل پر جائیں',
   'dn.ny.nobody_sub': 'مہمان نے آرڈر دیا۔ کھولیں اور سنبھالیں',
   'dn.send.a_guest': 'مہمان',

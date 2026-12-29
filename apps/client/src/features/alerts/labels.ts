@@ -206,6 +206,12 @@ export function replacesText(a: Pick<Labelled, 'kind' | 'money'>): string | null
   return fill(t('alert.discount.replaces'), { what: r.kind === 'percent' ? `${Number((r.value / 100).toFixed(2))}%` : amountText(r.value) });
 }
 
+/** 02q §6.5: the card of a guest's call says which one, by the lock key the hub chose; its word ("Water", "Card") is the detail line. */
+function guestCallText(a: Labelled, level: 'card' | 'lock'): string | null {
+  const key = a.lock.kind_label_key.replace('.lock_', '.card_');
+  return a.kind === 'guest_call' && level === 'card' && key !== a.lock.kind_label_key && isKey(key) ? t(key) : null;
+}
+
 function textOf(row: Labelled, level: 'card' | 'lock'): string {
   // ⚠️ 03b v1.0.35 KQ21-7 (QA21-7): a kitchen notice on the screen that operates its station reads its card text, from
   // that screen's own line (kitchen-line.ts); a phone keeps the hub's view
@@ -214,7 +220,7 @@ function textOf(row: Labelled, level: 'card' | 'lock'): string {
   if (is03bKind(a.kind)) return text03b(a, level);
   const display: AlertLock = level === 'card' && a.card !== undefined ? a.card : a.lock;
   if (compTakeaway(a, display)) return compCustomerText(display);
-  const advance = advanceText(a, level) ?? dropText(a, level) ?? pettyText(a, level);
+  const advance = guestCallText(a, level) ?? advanceText(a, level) ?? dropText(a, level) ?? pettyText(a, level);
   if (advance !== null) return advance;
   const replaces = level === 'card' ? replacesText(a) : null;
   if (replaces !== null) {
@@ -281,7 +287,7 @@ export function titleText(row: Labelled): string {
   const level = a.card !== undefined ? 'card' : 'lock';
   const display: AlertLock = level === 'card' && a.card !== undefined ? a.card : a.lock;
   if (compTakeaway(a, display)) return compCustomerText(display);
-  const advance = advanceText(a, level) ?? dropText(a, level) ?? (level === 'card' && a.kind !== 'request_result' ? supplierTitle(a) : null);
+  const advance = guestCallText(a, level) ?? advanceText(a, level) ?? dropText(a, level) ?? (level === 'card' && a.kind !== 'request_result' ? supplierTitle(a) : null);
   if (advance !== null) return advance;
   const result = resultText(a, a.lock, level);
   if (result !== null) return result;

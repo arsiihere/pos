@@ -188,27 +188,34 @@ export function callsOf(rows: readonly MapAlertRow[], tiles: readonly MapTile[])
   return out.sort((a, b) => b.raised_at - a.raised_at);
 }
 
-/** 02q §8.2: the open alerts of guests' orders on this device: one that came, one that did not go. */
+/** 02q §8.2: the open alerts of guests on this device: an order that came, one that did not go, a call. */
 export interface GuestItem {
   alert_id: string;
   table_id: string;
-  kind: 'qr' | 'qr_not_sent';
+  kind: 'qr' | 'qr_not_sent' | 'guest' | 'guest_dirty';
   raised_at: number;
   items: number | null;
+  /** a call: the owner's word for it ("Water") */
+  word: string | null;
 }
-const GUEST_KINDS: Record<string, GuestItem['kind']> = { guest_order: 'qr', guest_call: 'qr_not_sent' };
+/** by the lock key the hub chose (§6.5); "Guest wants the bill" has its row already: Bill asked */
+const guestKind = (row: MapAlertRow): GuestItem['kind'] | undefined => {
+  if (row.kind === 'guest_order') return 'qr';
+  if (row.kind !== 'guest_call' || row.lock.kind_label_key === 'alert.guest_call.lock_bill') return undefined;
+  return row.lock.kind_label_key === 'alert.guest_call.lock_shortcut' ? 'guest' : row.lock.kind_label_key === 'alert.guest_call.lock_dirty' ? 'guest_dirty' : 'qr_not_sent';
+};
 export function guestItemsOf(rows: readonly MapAlertRow[], tiles: readonly MapTile[]): GuestItem[] {
   return rows.flatMap((row) => {
-    const kind = GUEST_KINDS[row.kind];
+    const kind = guestKind(row);
     const tile = kind === undefined || row.state !== 'open' ? null : byTableCode(row.lock.table_code, tiles);
-    return kind === undefined || tile === null ? [] : [{ alert_id: row.alert_id, table_id: tile.table_id, kind, raised_at: row.raised_at, items: row.card?.details?.quantity ?? null }];
+    return kind === undefined || tile === null ? [] : [{ alert_id: row.alert_id, table_id: tile.table_id, kind, raised_at: row.raised_at, items: row.card?.details?.quantity ?? null, word: kind === 'guest' ? (row.card?.details?.reason ?? null) : null }];
   });
 }
 
 // ------------------------------------------------------------------------------------------------- Needs you
 
 /** ⚠️ 02a v1.1.32 DN-97 (QA24-4): + `with_you` — the tile's With you face, for every seating (was: only a paid one's `clean` row) */
-export type NeedsKind = 'ready' | 'late' | 'with_you' | 'naan' | 'bill' | 'call' | 'ordering' | 'approval' | 'clean' | 'qr' | 'qr_not_sent' | 'nobody';
+export type NeedsKind = 'ready' | 'late' | 'with_you' | 'naan' | 'bill' | 'call' | 'ordering' | 'approval' | 'clean' | 'qr' | 'qr_not_sent' | 'nobody' | 'guest' | 'guest_dirty';
 
 export interface NeedsItem {
   key: string;
@@ -238,6 +245,8 @@ export interface NeedsItem {
   at?: number | null;
   /** ⚠️ DN-G18: approval — the request's kind (void / comp / discount); information only */
   approval?: ApprovalKind;
+  /** 02q B-1: guest — the owner's word for the call */
+  word?: string;
   /** ⚠️ 01d v1.3.36 QA23-3: approval — the request's alert (its Approve / Reject on the approver's own device) */
   alert_id?: string;
   /** ⚠️ 01d v1.3.36 QA23-3: approval — this person answers it on this device (shell.answerHere) */
@@ -275,7 +284,7 @@ export function approvalsOf(rows: readonly MapAlertRow[], tiles: readonly MapTil
 // coming, else To clean).
 // ⚠️ 02a v1.1.32 DN-97 (QA24-4): With you right after Food ready
 // 02q §8.2: a guest's order that did not go, a table nobody has taken, a new guest's order
-const ORDER: NeedsKind[] = ['ready', 'with_you', 'late', 'qr_not_sent', 'nobody', 'qr', 'naan', 'bill', 'call', 'ordering', 'approval', 'clean'];
+const ORDER: NeedsKind[] = ['ready', 'with_you', 'late', 'qr_not_sent', 'guest', 'guest_dirty', 'nobody', 'qr', 'naan', 'bill', 'call', 'ordering', 'approval', 'clean'];
 
 /** DN-8: "Karahi lands {t} · send naan now?" once the karahi is about 3 minutes away (or already due). */
 const NAAN_LEAD_MS = 3 * 60_000;
@@ -352,6 +361,11 @@ export function needsYou(o: {
     for (const g of o.guests ?? []) {
       const t = o.tiles.find((x) => x.table_id === g.table_id);
       if (t === undefined || t.archived || (g.kind === 'qr' && isNobodys(t))) continue; // that table has its own row
+      // two different calls of one table are two rows, each with its own Done
+      if (g.kind === 'guest') {
+        items.push({ key: `guest:${g.alert_id}`, kind: 'guest', table_id: t.table_id, seating_id: t.seating_id, name: tileName(t), minutes: minutesSince(g.raised_at, o.nowMs), alert_id: g.alert_id, ...(g.word === null ? {} : { word: g.word }) });
+        continue;
+      }
       add(t, g.kind, { minutes: minutesSince(g.raised_at, o.nowMs), alert_id: g.alert_id, ...(g.items === null ? {} : { count: g.items }) });
     }
   }
@@ -378,7 +392,7 @@ export function needsYou(o: {
   const once = items.filter((item) => {
     const tile = o.tiles.find((x) => x.table_id === item.table_id);
     if (item.kind === 'clean' && item.food === true && lateRow.has(tile?.seating_id ?? item.table_id)) return false;
-    const key = item.kind === 'call' || item.kind === 'approval' ? item.key : `${item.kind}:${tile?.seating_id ?? item.table_id}`;
+    const key = item.kind === 'call' || item.kind === 'approval' || item.kind === 'guest' ? item.key : `${item.kind}:${tile?.seating_id ?? item.table_id}`;
     if (seenRow.has(key)) return false;
     seenRow.add(key);
     return true;

@@ -509,3 +509,10 @@ describe('[12 v1.6 (QA) R3-06, R3-09 (3)] delivery request cards say the reason 
     expect(reasonText('made_up', { kind_label_key: 'alert.blacklist_request.card' })).toBe('made_up'); // an unknown code as it is
   });
 });
+
+describe('02q §6.5: a guest’s call', () => {
+  const row = (key: string) => ({ kind: 'guest_call', family: 'action', lock: { kind_label_key: `alert.guest_call.${key}`, table_code: 'T7' }, card: { kind_label_key: 'alert.guest_call.card', table_code: 'T7', details: { reason: 'Water' } } }) as never;
+  it('the card says which one; an order that did not go keeps its words', () => {
+    expect(['lock_shortcut', 'lock_bill', 'lock_dirty', 'lock'].map((k) => titleText(row(k)))).toEqual(['Guest is calling', 'Guest wants the bill', 'Clean it, guests are sitting', 'QR order did not go']);
+  });
+});

@@ -2789,6 +2789,12 @@ export const en = {
   'alert.guest_order.lock': '{table} · QR order',
   'alert.guest_call.card': 'QR order did not go',
   'alert.guest_call.lock': '{table} · QR order did not go',
+  'alert.guest_call.lock_shortcut': '{table} · Guest is calling', // 02q B-1
+  'alert.guest_call.lock_bill': '{table} · Guest wants the bill', // 02q B-3
+  'alert.guest_call.lock_dirty': '{table} · Clean it, guests are sitting', // 02q B-4
+  'alert.guest_call.card_shortcut': 'Guest is calling',
+  'alert.guest_call.card_bill': 'Guest wants the bill',
+  'alert.guest_call.card_dirty': 'Clean it, guests are sitting',
   // 02a Q-18: reason chips send a stable token (`went_home` or `went_home: <note>`); shown localised
   'tables.reason.went_home': 'Went home',
   'tables.reason.tablet_dead': 'Tablet dead',
@@ -6204,6 +6210,8 @@ export const en = {
   'dn.seat.just_sent': 'They have just pressed Send.',
   'dn.t.qr': 'QR order · {n} items · {t}',
   'dn.ny.qr': 'QR order · {n} items',
+  'dn.ny.guest_sub': 'Guest called · {n} min ago', // 02q B-1
+  'dn.ny.done': 'Done',
   'dn.ny.qr_not_sent_sub': 'Please go to the table',
   'dn.ny.nobody_sub': 'A guest ordered. Open it and take it',
   'dn.send.a_guest': 'A guest',

@@ -188,6 +188,8 @@ export interface TablesApi {
   forceReleaseTableLock(p: ForceReleasePayload): Promise<HubResult<{ released: boolean }>>;
   takeOverTable(p: SeatingRef): Promise<HubResult<{ changed: boolean }>>;
   /** 02q §6.4: "I'll take it" on a table of nobody */
+  /** 02q B-1; false = somebody was faster, or it is over */
+  closeGuestCall(p: { alert_id: string }): Promise<HubResult<{ done: boolean }>>;
   claimTable(p: SeatingRef): Promise<HubResult<{ holder_staff_id: string }>>;
   forceMoveTable(p: ForceMovePayload): Promise<HubResult<{ changed: boolean }>>;
   requestTableHandover(p: HandoverPayload): Promise<HubResult<{ alert_id: string }>>;

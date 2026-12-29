@@ -122,6 +122,11 @@
 .dn-nyr__m b { display: flex; align-items: center; gap: 6px; font-size: 17px; color: var(--tone); }
 .dn-nyr__m b .ico { width: 20px; height: 20px; }
 .dn-nyr__m small { display: block; font-size: 15px; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dn-nyw { flex: none; display: flex; align-items: stretch; gap: 8px; }
+.dn-nyw > .dn-nyr { flex: 1; min-width: 0; }
+.dn-nyw > .btn { flex: none; min-width: 84px; }
+.dn-nyr--guest, .dn-nyr--qr_not_sent { --tone: var(--danger); }
+.dn-nyr--guest_dirty { --tone: var(--st-clean); }
 .dn-nyr--late { --tone: var(--danger); }
 .dn-nyr--bill { --tone: var(--st-bill); }
 .dn-nyr--clean { --tone: var(--st-clean); }
