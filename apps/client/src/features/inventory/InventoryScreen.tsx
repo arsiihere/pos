@@ -23,6 +23,7 @@ import { pickedOf, leftOf, withOrders, atOrderRates } from './order-goods';
 import { AddItem, BillLine, GoodsFields, MoveFields } from './MoveFields';
 import { PaidSoFar, SettleField, SupplierField } from './SupplierFields';
 import { day as billDay, named, rs } from '../suppliers/format';
+import { FormsCard } from '../forms/FormsCard';
 import { NewSupplier } from '../suppliers/SuppliersScreen';
 import { AskDialog, EntryFirst, EntrySlot, Field, Fields, FormDialog, HubAway, Info, LargeDialog, Page, SendButton, StateLine, Summary, Toggle, keepFocus, useCanSend, useClearOfBar } from './parts';
 import { costLabel, costValue, entryParts, errorText, fillLine, firstUnit, isolated, itemText, perWords, qtyText, readQty, unitLabel } from './qty';
@@ -1347,10 +1348,17 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
       </a>
     ) : null;
 
+  // 17 v0.4 C-25 (d): in every state of this page, with its own read
+  const formsCard = (
+    <div className="inv-full tf-slot" key="forms">
+      <FormsCard from="inventory" />
+    </div>
+  );
   if (load.status === 'loading')
     return (
       <EntrySlot.Provider value={slot}>
         <Page title={t('inventory.title')}>
+          <div className="inv-pg">{formsCard}</div>
           <p className="inv-hint inv-pad" role="status">
             {t('inventory.loading')}
           </p>
@@ -1372,6 +1380,7 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
           {covered || sheets !== null ? null : (
             <Page title={t('inventory.title')} right={stockLink}>
               <div className="inv-pg inv-pg--one">
+                {formsCard}
                 <StateLine tone="warn" text={text} />
                 <button type="button" className="btn btn--primary btn--lg" onClick={() => void read()}>
                   {t('inventory.retry')}
@@ -1685,6 +1694,7 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
     >
       <div className="inv-pg">
         {topMsg !== false && <div className="inv-full">{topMsg}</div>}
+        {formsCard}
         {!canSendNow && (
           <div className="inv-full">
             <HubAway />

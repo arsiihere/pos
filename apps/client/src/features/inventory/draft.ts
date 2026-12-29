@@ -57,6 +57,8 @@ export interface ForOrders {
   separate?: true | undefined;
   /** O-24: absent = tomorrow, or an order's own later day */
   rest?: OrderRest | undefined;
+  /** O-23 "Yes, order 41": what is typed is all that came; an item without a row did not */
+  only_typed?: true | undefined;
   /** the bill's boxes are open: weights first, the bill after them */
   billing?: true | undefined;
   /** O-29: bad goods of a correction that have no good line */

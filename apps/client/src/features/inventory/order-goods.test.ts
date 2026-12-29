@@ -3,7 +3,7 @@ import { order } from '../purchase/test-fixtures';
 import { billView, boxesOf, goodOf, goodsOfReceipt, isOut } from './bill';
 import type { Line, PickedOrder, ReceiveForm, UndoForm } from './draft';
 import { buildReceive, buildReplacement, type FormItem } from './forms';
-import { atOrderRates, chargedStock, differenceOf, goodStock, leftOf, offItems, orderedItems, pickedOf, restDay, unwritten, withOrders } from './order-goods';
+import { atOrderRates, chargedStock, differenceOf, goodStock, leftOf, offItems, orderedItems, pickedOf, restDay, outside, unwritten, withOrders, withRoom } from './order-goods';
 import { lastTime, receipt, receiptLine } from './test-fixtures';
 
 // 15 v0.3 §3.4 (O-18 – O-27, O-29): goods against orders, without a screen. Every name and amount is invented.
@@ -76,6 +76,30 @@ describe('[15 O-18a, T-10a] the receiver writes the weight', () => {
     expect(unwritten(f)).toBe(1);
     expect(buildReceive(f, ITEMS, new Set())).toEqual({ ok: false, error: 'Tissue: write what came, or tap “Did not come”.', at: 'qty.1' });
     expect(sent(write(f, 'TI', { absent: true })).lines).toMatchObject([{ stock_item_id: 'CH', qty_num: 11 }]);
+  });
+  it('more items than one entry holds: those without a row are named, never weighed or left; a free place goes to the next', () => {
+    const [ch] = ITEMS;
+    const many = Array.from({ length: 25 }, (_, i) => ({ ...ch!, stock_item_id: `X${i}`, name: `Item ${i}` }));
+    const o = picked(41);
+    const big: PickedOrder = { ...o, lines: many.map((x, i) => ({ ...o.lines[0]!, order_line_id: `L${i}`, stock_item_id: x.stock_item_id, name: x.name })) };
+    const f = withOrders(FORM, [big], many, unit);
+    expect(f.lines).toHaveLength(20);
+    expect(outside(f, many).map((x) => x.name)).toEqual(['Item 20', 'Item 21', 'Item 22', 'Item 23', 'Item 24']);
+    expect(leftOf(f, many)).toBeNull();
+    const one = write(f, 'X0', { qty: '11', seen: true });
+    expect(leftOf(one, many)!.items.map((x) => x.name)).toEqual(['Item 0']);
+    const absent = withRoom(write(one, 'X1', { absent: true }), many, unit, false);
+    expect(absent.lines).toHaveLength(21);
+    expect(outside(absent, many)).toHaveLength(4);
+    expect(withRoom(write(absent, 'X1', { absent: undefined }), many, unit, false).lines).toEqual(one.lines);
+    const all = { ...f, lines: f.lines.map((l) => ({ ...l, absent: true as const })) };
+    expect(outside(withRoom(all, many, unit, false), many)).toEqual([]);
+  });
+  it('"Yes, order 41": an item without a row did not come', () => {
+    const f = withOrders({ ...FORM, lines: [row()] }, [picked(41)], ITEMS, unit, 'none');
+    expect(outside(f, ITEMS)).toEqual([]);
+    expect(leftOf(f, ITEMS)!.items).toMatchObject([{ name: 'Tissue' }]);
+    expect(withRoom(f, ITEMS, unit, false)).toBe(f);
   });
   it('a second order adds no box for an item that has one, and what is written stays', () => {
     const f = withOrders(write(blind(), 'CH', { qty: '15' }), [picked(41), picked(42)], ITEMS, unit);

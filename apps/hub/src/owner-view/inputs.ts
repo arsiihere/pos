@@ -28,6 +28,7 @@ import { loadReportInput } from '../billing/queries/reports.js';
 import { FOOD_COST_DAY_RETURNS_SQL, foodCostDayFrom, type DayReturnRow, type FoodCostDay, type FoodCostReads } from '../inventory/queries/food-cost.js';
 import { costInputsFor } from '../inventory/inputs.js';
 import type { ReadBuying } from './buying.js';
+import { dayForms } from './forms.js';
 import type { ReadDeliveries } from './deliveries.js';
 import type { ReadStock } from './stock.js';
 import { readDayInvoiceLines, readDayLines, readDayOrderEvents } from '../inventory/usage.js';
@@ -371,9 +372,11 @@ export async function readOwnerInputs(
         o.log?.warn({ err, business_day_id }, 'owner day: the daily sheet could not be read');
       }
     }
+    await yieldNow();
+    const forms = dayForms(db, business_day_id, o.log); // ⚠️ 17 v0.4 C-33: + 1 statement
     return {
       built_seq,
-      inputs: { branch_id: config.branch_id, utc_offset_ms: o.utc_offset_ms, session, report, names: namesOf(config, staff), invoices, items, ...(items_meta === undefined ? {} : { items_meta }), ...(deliveries === undefined ? {} : { deliveries }), ...(buying === undefined ? {} : { buying }), ...(stock === undefined ? {} : { stock }), ...(purchases === undefined ? {} : { purchases }), ...(shortage === undefined ? {} : { shortage }), audit, waste, labels, live },
+      inputs: { branch_id: config.branch_id, utc_offset_ms: o.utc_offset_ms, session, report, names: namesOf(config, staff), invoices, items, ...(items_meta === undefined ? {} : { items_meta }), ...(deliveries === undefined ? {} : { deliveries }), ...(buying === undefined ? {} : { buying }), ...(stock === undefined ? {} : { stock }), ...(purchases === undefined ? {} : { purchases }), ...(shortage === undefined ? {} : { shortage }), ...(forms === undefined ? {} : { forms }), audit, waste, labels, live },
     };
   } finally {
     db.exec('COMMIT');

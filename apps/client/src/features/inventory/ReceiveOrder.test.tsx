@@ -8,7 +8,7 @@ import { ShellContext, type Shell } from '../staff/shell/hooks';
 import { order, orderPage, TODAY } from '../purchase/test-fixtures';
 import type { InventoryApi } from './api';
 import { InventoryScreen } from './InventoryScreen';
-import { ALLOW, CONFIG_WITH_KINDS, DAY_ID, dayView, fakeHub, KEEPER, NOW, ok, receipt, receiptLine, refused, setValue, shellFor } from './test-fixtures';
+import { ALLOW, CONFIG_WITH_KINDS, DAY_ID, dayView, fakeHub, KEEPER, NO_ORDERS, NOW, ok, receipt, receiptLine, refused, setValue, shellFor } from './test-fixtures';
 
 // 15 v0.3 O-18 – O-29 (08e Phase 8B, pictures 56 – 58, 63, 64): Receive with an order.
 
@@ -44,6 +44,7 @@ async function render(api: InventoryApi, { open = [O41], receive = open, pages =
   const snapshot = { ...CONFIG_WITH_KINDS, engine_settings: { receive_prefilled: filled } };
   const base = shellFor(perms, 'S-BILAL', snapshot);
   const query = async (path: string) => {
+    if (path === '/queries/forms') return NO_ORDERS; // 17 C-25: no forms here
     if (path.startsWith('/queries/purchase-orders')) return ok({ today: TODAY, orders: path.includes('state=receive') ? receive.filter((o) => path.includes(`supplier_id=${o.supplier_id}`)) : open });
     const id = decodeURIComponent(path.split('order_id=')[1] ?? '');
     const q = pages[id];
@@ -119,6 +120,19 @@ describe('15 O-18a: the receiver writes the weight', () => {
     await tap($('[data-item="ON"] [data-absent]'));
     await press('Save, bill later');
     expect(sent(hub)[0]!['lines']).toEqual([{ stock_item_id: 'CH', unit_name: 'kg', qty_num: 12, qty_den: 1 }]);
+  });
+  it('an order of 22 items: the two without a row are named without a weight; saved, the order stays with today', async () => {
+    const all = Array.from({ length: 22 }, (_, i) => ({ id: `X${i}`, name: `Item ${i + 1}.` }));
+    const big = mine(41, { lines: all.map((x) => line(41, x.id, x.name, 37, null)) });
+    const hub = fakeHub({ day: [ok(dayView({ a_items: all.map((x) => goods(x.id, x.name)) }))] });
+    await render(hub.api, { open: [big], filled: true });
+    await itCame();
+    expect(plain($('[data-more]')!.textContent)).toBe('Also ordered: Item 21., Item 22.. There is no room for them here. Save this, then tap “It came” again.');
+    await write('qty.0', '30');
+    expect($('[data-rest]')).toBeNull();
+    await press('Save, bill later');
+    expect(sent(hub)[0]).toMatchObject({ purchase: { orders: [seen(big)], rest: { due_date: TODAY } } });
+    expect(sent(hub)[0]!['lines']).toHaveLength(20);
   });
   it('the branch setting fills the weights in, on the Inventory page too', async () => {
     const hub = hubOf();

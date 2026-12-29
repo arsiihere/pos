@@ -1,0 +1,75 @@
+/* 17 v0.4 §8.2, §8.3 (08e Phase 9): the forms on a tablet or phone, to the approved pictures 82 - 90 in
+   docs/design/08e/phase-9/. Over the `.kh-*` cards of 14; colours are the Pulse staff kit's. */
+.tf-cols { display: grid; gap: 18px; align-items: start; }
+.tf-cols > * { min-inline-size: 0; }
+.tf-stack { display: flex; flex-direction: column; gap: 18px; min-inline-size: 0; }
+@media (min-width: 1000px) { .tf-cols { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.kh-card.tf-form { gap: 0; }
+.tf-form > .kh-note { margin-block-end: 6px; }
+.kh-card.tf-list { gap: 0; }
+.tf-list .kh-li { align-items: center; }
+
+.tf-fld { display: flex; flex-direction: column; gap: 10px; padding: 16px 0; border-block-start: 1px solid var(--line); }
+.tf-form > .tf-fld:first-child, .tf-form > .kh-note + .tf-fld { border-block-start: 0; padding-block-start: 4px; }
+.tf-form > .tf-fld:last-child { padding-block-end: 4px; }
+.tf-fld :is(.btn, .kh-btns > .btn) { min-block-size: 48px; }
+.tf-form:not(.tf-sent) .kh-btns > .btn { min-block-size: 56px; }
+.tf-fld b, .tf-noted, .tf-sent__a { overflow-wrap: anywhere; min-inline-size: 0; }
+.tf-fld__h { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.tf-fld__h > .kh-sub { flex: none; }
+
+.tf-tickrow { display: flex; align-items: center; gap: 12px; }
+.tf-tickrow > .btn { flex: none; }
+.tf-tick { flex: 1; display: flex; align-items: center; gap: 14px; min-inline-size: 0; min-block-size: 56px; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: start; }
+.tf-tick > span { display: flex; flex-direction: column; min-inline-size: 0; }
+.tf-tick > i { flex: none; display: inline-flex; align-items: center; justify-content: center; inline-size: 48px; block-size: 48px; box-sizing: border-box; border: 2px solid var(--control-edge); border-radius: 14px; background: var(--surface-raised); }
+.tf-tick.is-on > i { border-color: var(--kh-grn); background: var(--kh-ok-bg); color: var(--kh-grn); }
+.tf-tick.is-bad > i { border-color: var(--danger); }
+.tf-tick:disabled { opacity: 1; }
+
+.tf-ops { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.tf-ops.is-three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.tf-op { display: flex; align-items: center; gap: 10px; min-block-size: 56px; padding: 4px 12px; box-sizing: border-box; border: 1px solid var(--control-edge); border-radius: 14px; background: var(--surface-raised); color: inherit; font: inherit; font-weight: 700; text-align: start; }
+.tf-op > span { min-inline-size: 0; overflow-wrap: anywhere; }
+.tf-op > i { flex: none; display: inline-flex; align-items: center; justify-content: center; inline-size: 24px; block-size: 24px; box-sizing: border-box; border: 2px solid var(--control-edge); border-radius: 50%; background: var(--surface-raised); color: var(--accent); }
+.tf-op > i.is-box { border-radius: 7px; }
+.tf-op > i .ico { inline-size: 16px; block-size: 16px; }
+.tf-op.is-on { border: 2px solid var(--accent); padding-inline: 11px; background: var(--accent-tint, var(--accent-bg)); }
+.tf-op.is-on > i { border-color: var(--accent); }
+.tf-op.is-on > i:not(.is-box) { box-shadow: inset 0 0 0 4px var(--surface-raised); background: var(--accent); }
+.tf-ops.is-bad .tf-op { border: 2px solid var(--danger); padding-inline: 11px; }
+
+.tf-num { display: flex; align-items: center; gap: 10px; }
+.tf-num > .btn { flex: none; inline-size: 72px; min-block-size: 52px; padding-inline: 0; justify-content: center; }
+.tf-num > .kh-in { flex: 1; min-inline-size: 0; text-align: center; }
+.tf-num > b { flex: none; }
+.tf-fld .kh-in[aria-invalid] { border: 2px solid var(--danger); }
+.tf-note { display: flex; flex-direction: column; gap: 4px; font-weight: 600; }
+.tf-lnk { align-self: flex-start; min-block-size: 48px; margin-block: -6px; padding: 0; border: 0; background: none; color: var(--accent); font: inherit; font-weight: 700; }
+.tf-by { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px 12px; }
+.tf-by > .tf-noted { flex: 1; }
+.tf-by__b { display: flex; gap: 10px; margin-inline-start: auto; }
+.tf-ans { font-size: 18px; }
+.kh-card.tf-sent > .tf-fld { gap: 2px; }
+.tf-sent > h2 { margin-block-end: 6px; }
+.tf-sent > h2 + .tf-fld { border-block-start: 1px solid var(--line); }
+.tf-sent .kh-btns { margin-block-start: 10px; }
+
+/* the card on other pages (pictures 82, 89, 90) */
+.tf-card { text-align: start; inline-size: 100%; --kh-mute: var(--ink-2, var(--ink-muted)); --kh-red: var(--danger-ink, var(--danger)); --kh-grn: var(--ok-ink, var(--ok)); --kh-wrn: var(--warn-ink, var(--warn)); --kh-warn-bg: var(--warn-bg, var(--warn-tint)); --kh-ok-bg: var(--ok-bg, var(--ok-tint)); color: var(--ink); }
+.tf-card h2 { margin: 0; font: 700 19px/28px var(--font-display); }
+.tf-card b { font-size: inherit; line-height: inherit; font-family: inherit; }
+.tf-card__b { display: flex; align-items: center; gap: 16px; font-size: 18px; line-height: 30px; }
+.tf-card__b > div { flex: 1; min-inline-size: 0; }
+.tf-card__b > .btn { flex: none; min-block-size: 56px; padding-inline: 28px; }
+.dk-check[data-check-row="forms"] b + b { margin-block-start: 4px; }
+
+[lang="ur"] :is(.tf-op, .tf-tick, .tf-lnk, .tf-note, .tf-card, .tf-card__b) { font-family: var(--font-urdu); line-height: 34px; }
+[lang="ur"] .tf-card h2 { font-family: var(--font-urdu); line-height: 46px; }
+[lang="ur"] .tf-op { padding-block: 4px 8px; }
+[lang="ur"] .kh-card.tf-sent > .tf-fld { gap: 6px; }
+@media (max-width: 700px) { .tf-tickrow > .btn, .tf-by .btn { padding-inline: 14px; } }
+.tf-slot:empty { display: none; }
+.tf-when { display: flex; align-items: center; gap: 10px; }
+.tf-when > .kh-in { flex: 1; min-inline-size: 0; }
+.tf-when > .kh-btns { flex: none; }
