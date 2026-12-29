@@ -23,6 +23,7 @@ const TYPES = [
   'DeliveryPayPlanSet',
   'RiderMarkedIn',
   'RiderMarkedOut',
+  'DeliveryBagChecked', // 12r v0.9 RC-8
 ];
 
 describe('[12 §6.1] delivery events', () => {

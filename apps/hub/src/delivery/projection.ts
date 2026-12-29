@@ -4,6 +4,7 @@ import type {
   BlacklistedCodUsedPayload,
   DeliveryAddressSetPayload,
   DeliveryAreaPauseSetPayload,
+  DeliveryBagCheckedPayload,
   DeliveryCameBackPayload,
   DeliveryDeliveredPayload,
   DeliveryDetailsSetPayload,
@@ -48,6 +49,7 @@ export const DELIVERY_EVENT_TYPES = [
   'TripDispatched',
   'DeliveryDelivered',
   'DeliveryCameBack',
+  'DeliveryBagChecked', // 12r v0.9 RC-8
   'RiderSettled',
   'RiderShortBooked',
   'RiderShortRepaid',
@@ -75,6 +77,7 @@ export const DELIVERY_TABLES = [
   'delivery_permits',
   'delivery_area_pauses', // ⚠️ 12 v1.5 DR-5
   'rider_attendance', // ⚠️ 12 v1.5 DR-15
+  'delivery_trip_orders', // 12r v0.9 §5
 ] as const;
 
 const DELIVERY_KEY = 'delivery:';
@@ -245,9 +248,12 @@ function applyDelivery(tx: Database.Database, event: PosEvent): void {
     case 'TripDispatched': {
       const p = event.payload as TripDispatchedPayload;
       tx.prepare('INSERT INTO delivery_trips (trip_id, rider_staff_id, dispatched_at, float_minor, float_shift_id) VALUES (?, ?, ?, ?, ?)').run(p.trip_id, p.rider_staff_id, at, p.float_minor, p.shift_id ?? null);
+      // ⚠️ 12r v0.9 §5: every trip of an order, in dispatch order (rowid); a re-send clears what the last trip said (RC-7, RC-8)
+      tx.prepare('INSERT INTO delivery_trip_orders (trip_id, root_order_id) SELECT ?, value FROM json_each(?) ORDER BY key').run(p.trip_id, JSON.stringify(p.order_ids));
       for (const order_id of p.order_ids) {
         tx.prepare(
-          `UPDATE delivery_keys SET state = 'out', trip_id = ?, rider_staff_id = ?, dispatched_at = ?, came_back_reason = NULL, came_back_id = NULL, came_back_at = NULL
+          `UPDATE delivery_keys SET state = 'out', trip_id = ?, rider_staff_id = ?, dispatched_at = ?, came_back_reason = NULL, came_back_id = NULL, came_back_at = NULL,
+                  rider_said = NULL, bag = NULL
             WHERE root_order_id = ? AND state IN ('waiting', 'came_back')`,
         ).run(p.trip_id, p.rider_staff_id, at, order_id);
       }
@@ -256,15 +262,24 @@ function applyDelivery(tx: Database.Database, event: PosEvent): void {
     case 'DeliveryDelivered': {
       const p = event.payload as DeliveryDeliveredPayload;
       const bill_key = `${DELIVERY_KEY}${p.order_id}`;
-      if (keyOf(tx, bill_key)?.state !== 'out') return;
-      tx.prepare('UPDATE delivery_keys SET delivered_at = ? WHERE bill_key = ?').run(p.delivered_at, bill_key);
+      const state = keyOf(tx, bill_key)?.state;
+      // ⚠️ 12r v0.9 RC-9: a wrong Came back corrected on the same trip (its door payment, phase 3, goes live here)
+      if (state !== 'out' && !(p.after_came_back === true && state === 'came_back')) return;
+      tx.prepare('UPDATE delivery_keys SET delivered_at = ?, rider_said = ?, bag = NULL, came_back_reason = NULL, came_back_id = NULL, came_back_at = NULL WHERE bill_key = ?').run(p.delivered_at, p.rider_said ?? null, bill_key);
       if (isPaid(tx, bill_key)) setState(tx, bill_key, 'settled', 'prepaid');
       else setState(tx, bill_key, 'delivered');
       return;
     }
     case 'DeliveryCameBack': {
       const p = event.payload as DeliveryCameBackPayload;
-      tx.prepare("UPDATE delivery_keys SET state = 'came_back', came_back_reason = ?, came_back_id = ?, came_back_at = ? WHERE root_order_id = ? AND state = 'out'").run(p.reason, p.came_back_id, p.came_back_at, p.order_id);
+      // ⚠️ 12r v0.9 RC-8: a rider's Came back waits for the counter to look; the desk's own (and every old event) is checked
+      const bag = p.by === 'rider' ? 'waiting' : 'here';
+      tx.prepare("UPDATE delivery_keys SET state = 'came_back', came_back_reason = ?, came_back_id = ?, came_back_at = ?, bag = ? WHERE root_order_id = ? AND state = 'out'").run(p.reason, p.came_back_id, p.came_back_at, bag, p.order_id);
+      return;
+    }
+    case 'DeliveryBagChecked': {
+      const p = event.payload as DeliveryBagCheckedPayload;
+      tx.prepare("UPDATE delivery_keys SET bag = ? WHERE root_order_id = ? AND trip_id = ? AND state = 'came_back'").run(p.here ? 'here' : 'missing', p.order_id, p.trip_id);
       return;
     }
     case 'RiderSettled': {

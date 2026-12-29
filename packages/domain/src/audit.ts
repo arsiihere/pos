@@ -233,6 +233,9 @@ export const AUDIT_ACTIONS = [
   'rider_marked_out',
   'blacklist_requested',
   'blacklist_request_answered',
+  // ⚠️ Changed by 12r v0.9 (row U-1): the bag of a rider's Came back, a wrong Came back corrected (delivery/audit-map.ts)
+  'delivery_bag_checked',
+  'delivery_came_back_corrected',
 ] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
 

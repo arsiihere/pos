@@ -3500,6 +3500,10 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'audit.action.rider_marked_out': 'رائیڈر چھٹی پر گیا',
   'audit.action.blacklist_requested': 'ڈیلیوری سے بلیک لسٹ کی درخواست',
   'audit.action.blacklist_request_answered': 'بلیک لسٹ کی درخواست کا جواب',
+  'audit.out.here': 'یہاں ہے', // 12r v0.9 RC-8
+  'audit.out.missing': 'یہاں نہیں',
+  'audit.action.delivery_bag_checked': 'واپس آیا ہوا بیگ چیک ہوا', // 12r v0.9 row U-1
+  'audit.action.delivery_came_back_corrected': 'واپسی درست کی: ڈیلیور ہو چکا تھا',
   'errors.BILL_HELD_ELSEWHERE': '{name} دوسرے کاؤنٹر پر اس بل کی ادائیگی لے رہے ہیں',
   'billing.desk.hold.taking': '{device} ({name}) ادائیگی لے رہا ہے · {time}',
   'billing.desk.next_all_held': 'انتظار کے سب بل کسی اور کاؤنٹر پر کھلے ہیں',

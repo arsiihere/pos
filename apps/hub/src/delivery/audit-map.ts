@@ -4,7 +4,9 @@ import type {
   RiderShortWrittenOffPayload,
   DeliveryAddressSetPayload,
   DeliveryAreaPauseSetPayload,
+  DeliveryBagCheckedPayload,
   DeliveryCameBackPayload,
+  DeliveryDeliveredPayload,
   DeliveryPayPlanSetPayload,
   LinePriceSetPayload,
   RiderMarkedInPayload,
@@ -28,7 +30,20 @@ registerRequestAction('blacklist_request', { requested: 'blacklist_requested', a
 const subject = (e: AuditEvent) => ({ subject_type: 'order', subject_id: e.stream_id });
 registerAuditAction('DeliveryCameBack', (e) => {
   const p = e.payload as DeliveryCameBackPayload;
-  return { action: 'delivery_came_back', ...subject(e), reason: p.reason, order_id: p.order_id, detail: { trip_id: p.trip_id, came_back_id: p.came_back_id, has_note: p.has_note } };
+  return { action: 'delivery_came_back', ...subject(e), reason: p.reason, order_id: p.order_id, detail: { trip_id: p.trip_id, came_back_id: p.came_back_id, has_note: p.has_note, ...(p.by === undefined ? {} : { by: p.by }) } };
+});
+// ⚠️ 12r v0.9 RC-6, RC-9 (row U-1): a Delivered the desk marked with #3, and a wrong Came back it corrected. The rider's own
+// tap, SettleRider's Delivered and every event of before 12r (no `by`) write no row, so no refold is needed. One event
+// gives one row: the desk's Came back keeps its `delivery_came_back` row, with `by` in the detail.
+registerAuditAction('DeliveryDelivered', (e) => {
+  const p = e.payload as DeliveryDeliveredPayload;
+  if (p.by !== 'desk') return null;
+  return { action: p.after_came_back === true ? 'delivery_came_back_corrected' : 'delivery_marked_by_desk', ...subject(e), order_id: p.order_id, detail: { trip_id: p.trip_id } };
+});
+// ⚠️ 12r v0.9 RC-8: is the bag here; the note stays in delivery_texts
+registerAuditAction('DeliveryBagChecked', (e) => {
+  const p = e.payload as DeliveryBagCheckedPayload;
+  return { action: 'delivery_bag_checked', ...subject(e), order_id: p.order_id, outcome: p.here ? 'here' : 'missing', detail: { trip_id: p.trip_id, here: p.here, has_note: p.has_note } };
 });
 registerAuditAction('DeliveryAddressSet', (e) => {
   const p = e.payload as DeliveryAddressSetPayload;

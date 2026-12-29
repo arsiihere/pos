@@ -67,4 +67,9 @@ describe('[12 v1.4 §3.11, test 36] rider money audiences', () => {
     expect(audienceAllows(off, socket({ staffId: 'S_M_CASH' }))).toBe(false);
     expect(audienceAllows(off, socket({ staffId: 'S_M_RIDER' }))).toBe(false);
   });
+
+  it('[12r v0.9 §6.3] DeliveryBagChecked reaches settle-rider-cash and close-shift-for-others holders only', () => {
+    const e = ev('DeliveryBagChecked', { order_id: 'O1', trip_id: 'T1', here: true, has_note: false });
+    expect(['S_M_CASH', 'S_M_MGR', 'S_M_RIDER'].map((staffId) => audienceAllows(e, socket({ staffId })))).toEqual([true, true, false]);
+  });
 });
