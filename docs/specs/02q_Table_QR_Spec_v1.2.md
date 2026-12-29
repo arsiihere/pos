@@ -339,6 +339,8 @@ Calls and notices are 01d alerts and need no event of their own.
 }
 ```
 
+⚠️ B-15, as built: one document per branch (`table_qr_settings`, cloud 0041), `GET` / `PUT /v1/admin/branches/:branch_id/table-qr` with `expected_version` (`CONFIG_STALE`); a new branch's page starts from four calls and four notes, seen before they are saved. `items[].serves` is sent only where it is said.
+
 Limits: 8 shortcuts, 12 chips, 6 highlights. Defaults of a new branch: `enabled` false, both times false, the rest true. A shortcut, highlight, after-meal item or category that is archived is left out by the snapshot builder.
 
 ### 5.4 Media
@@ -436,7 +438,9 @@ In one `writer.run`:
 | `RemoveGuestPhone { visit_id, member_id }` | `take-order` | sets `removed_at`, ends its stream; a pending send of the visit stays |
 | `PauseGuestOrders { table_id, paused }` | `take-order` | the table exists; sets or deletes its `qr_pauses` row; already so → no event; → `GuestOrdersPaused` |
 | `SetTableQrCode { table_id }` | `manage-devices` | new code → `TableQrCodeSet`; the old card answers `QR_CODE_INVALID` at once; phones already in stay |
-| `EnsureTableQrCodes { table_ids }` | `manage-devices` | makes the missing codes; the cards page calls it before its query |
+| `EnsureTableQrCodes { table_ids }` | `manage-devices` | makes the missing codes; the cards page calls it when its query shows tables without one |
+
+⚠️ B-15 `GET /admin/queries/table-cards` (`manage-devices`): `door: { enabled } | null`, `wifi: { ssid, password, qr } | null`, `floors[].tables[]: { table_id, name, card: { url, qr } | null }`; `qr` = the modules as one path. The page `/admin/table-cards/` prints them, four A6 cards on an A4 sheet, all, one floor or one.
 
 Queries: `GET /queries/table-guests?table_id=` (B-9, in place of `guest-visit`): `choosing` for V-4's question, `party { visit_id, items, phones: [{ member_id, name, here }] }` of the visit at the table, seated or not, and `paused`; `table-map` gains `guest?: { last_round_at, last_round_items, items, name }` for a seating with a guest's round on the open bill (+1 statement for the whole map, none with QR off; B-6: phones that choose send no event, so the map would show them late; the question of V-4 reads them, with `sending`); `seating-orders` and `order-view` rounds gain `guest_name?`; `GET /queries/table-qr-cards?table_ids=` (`manage-devices`): name, code URL as SVG (`qrSvg`), the Wi-Fi QR from `guest.wifi`; a table without a code comes back with `code: null`.
 

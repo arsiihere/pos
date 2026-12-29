@@ -3,12 +3,14 @@ import { aBranchConfig } from '@pos/events/testing';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { swapBranchConfig } from '../../src/sync/branch-config-holder';
 import { commandAs } from './support';
-import { createTestHub, seedDirectory, type TestHub } from '../helpers/test-hub';
+import { wifiText } from '../../src/guest/table-cards';
+import { qrPath } from '../../src/lib/qr';
+import { createTestHub, openSession, pairDevice, seedDirectory, type TestHub } from '../helpers/test-hub';
 
 // 02q §6.4, Q-6, R12-4 (T-25): the codes on the cards.
 let hub: TestHub;
 beforeEach(async () => {
-  hub = await createTestHub();
+  hub = await createTestHub({ config: { guest: { enabled: false, address: '10.0.0.2', port: 8080, wifi: { ssid: 'Guest; 1', password: 'a:b' } } } });
   await seedDirectory(hub);
   const table = (table_id: string, sort_order: number) => ({ table_id, name: table_id, seats: 4, sort_order, zone_id: null });
   swapBranchConfig({
@@ -33,6 +35,25 @@ describe('02q §6.4 table codes', () => {
     const r = await admin('SetTableQrCode', { table_id: 'T1' });
     expect(r).toMatchObject({ status: 200, result: { code: codes()['T1'] } });
     expect(codes()['T1']).not.toBe(first['T1']);
+  });
+
+  it('[02q R12-3] table-cards: the address of each code and the Wi-Fi, for manage-devices only', async () => {
+    await commandAs(hub, 'admin', 'S_MGR')('EnsureTableQrCodes', { table_ids: ['T1'] });
+    const read = async (staffId: string) => {
+      const device = pairDevice(hub, { type: 'tablet' });
+      const session = openSession(hub, { kind: 'admin', staffId, deviceId: device.deviceId });
+      const res = await hub.app.inject({ url: '/admin/queries/table-cards', headers: { authorization: `Bearer ${device.token}`, 'x-admin-session': session.token } });
+      return { status: res.statusCode, data: res.json().data };
+    };
+    expect((await read('S_CASH')).status).toBe(403);
+    const { data } = await read('S_MGR');
+    expect(data).toMatchObject({ door: { enabled: false }, wifi: { ssid: 'Guest; 1', password: 'a:b' }, floors: [{ name: 'Ground', tables: [{ name: 'T1', card: { url: `http://10.0.0.2:8080/q/${codes()['T1']}` } }, { name: 'T2', card: null }] }] });
+    expect(data.floors[0].tables[0].card.qr).toEqual(qrPath(`http://10.0.0.2:8080/q/${codes()['T1']}`));
+  });
+
+  it('wifiText: what the phones’ cameras read', () => {
+    expect(wifiText({ ssid: 'Guest; 1', password: 'a:b\\c' })).toBe('WIFI:T:WPA;S:Guest\\; 1;P:a\\:b\\\\c;;');
+    expect(wifiText({ ssid: 'Free', password: null })).toBe('WIFI:T:nopass;S:Free;;');
   });
 
   it('an unknown table, a person without manage-devices', async () => {

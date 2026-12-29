@@ -136,7 +136,7 @@ export function TableQrView({ api, branchId, branchIds, onBranch }: { api: Cloud
   }
 
   const onOff = (name: 'enabled' | 'confirm_popup' | 'show_promise' | 'show_status' | 'show_bill') => (
-    <div>
+    <div className="pos-field">
       <Switch checked={draft[name]} label={t(`table_qr.${name}` as MessageKey)} onChange={(on) => set({ [name]: on })} />
       <span className="pos-field__help">{t(`table_qr.${name}_help` as MessageKey)}</span>
     </div>

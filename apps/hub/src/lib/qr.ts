@@ -1,6 +1,7 @@
 import QRCode from 'qrcode';
 
-export function qrSvg(text: string): string {
+/** The modules as one SVG path, with the quiet zone, in a square of `size`. */
+export function qrPath(text: string): { size: number; d: string } {
   const created = QRCode.create(text, { errorCorrectionLevel: 'M' });
   const size = created.modules.size;
   const quiet = 4;
@@ -11,7 +12,12 @@ export function qrSvg(text: string): string {
       if (created.modules.get(row, col)) path += `M${col + quiet} ${row + quiet}h1v1h-1z`;
     }
   }
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${dim} ${dim}" shape-rendering="crispEdges"><path fill="#000000" d="${path}"/></svg>`;
+  return { size: dim, d: path };
+}
+
+export function qrSvg(text: string): string {
+  const { size, d } = qrPath(text);
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${size} ${size}" shape-rendering="crispEdges"><path fill="#000000" d="${d}"/></svg>`;
 }
 
 /** ⚠️ 03c v1.0.42 IM-5: the QR modules of `payload` (error correction M, as the text mode's GS ( k), row by row. */

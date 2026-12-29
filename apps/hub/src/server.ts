@@ -73,6 +73,7 @@ import { hubTime } from './lib/hub-time.js';
 import {
   ADMIN_KITCHEN_SCREENS_DIST_DIR,
   ADMIN_CUSTOMERS_DIST_DIR,
+  ADMIN_TABLE_CARDS_DIST_DIR,
   ADMIN_FISCAL_DIST_DIR,
   ADMIN_FOOD_COST_DIST_DIR,
   ADMIN_OWNER_DIST_DIR,
@@ -356,6 +357,7 @@ export function buildHubServer(deps: HubDeps, options: BuildHubOptions = {}): Fa
   registerClientDist(app, { prefix: '/admin/owner/', dir: ADMIN_OWNER_DIST_DIR, routeConfig: { group: 'admin-page' } });
   // ⚠️ 13 v1.1 row H-2 (00 HPA): the hub admin Backfill customers page
   registerClientDist(app, { prefix: '/admin/customers/backfill/', dir: ADMIN_CUSTOMERS_DIST_DIR, routeConfig: { group: 'admin-page' } });
+  registerClientDist(app, { prefix: '/admin/table-cards/', dir: ADMIN_TABLE_CARDS_DIST_DIR, routeConfig: { group: 'admin-page' } }); // 02q R12-3
   installCors(app, deps.config.cors_origins);
   bindConfigPoller(
     app,

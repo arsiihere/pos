@@ -64,9 +64,9 @@ The prompts of the fixer and of QA for Phase 3 stand on this branch and begin to
 
 | Task | State |
 |---|---|
-| 18. Menu, dish page, prices, template A | done: bands, small cards, sizes, options, deals, notes, photos by hand (B-13); seen in Chromium, English and Urdu, 390 and 320 px, with invented pictures. "For n people" waits for `serves` (task 14) |
-| 14. Settings, `serves` | open |
-| 16. Table cards, button for a new code | open |
+| 18. Menu, dish page, prices, template A | done: bands, small cards, sizes, options, deals, notes, photos by hand (B-13); seen in Chromium, English and Urdu, 390 and 320 px, with invented pictures. |
+| 14. Settings, `serves` | done: cloud 0041, `table-qr` routes, the snapshot key, owner app → Table QR (what works today; the rest of the document is kept as stored), “For how many people” on the item form, card, sizes and “each when n share” |
+| 16. Table cards, button for a new code | done: hub admin → Table cards (shown where `guest` is in the hub's config); printed to PDF and looked at, not yet on paper |
 | 23. Journey e2e | open |
 
 ## The first floor trial (D-48)

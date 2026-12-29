@@ -19,6 +19,7 @@ const ENTRIES: Record<string, string> = {
   'admin-owner': '/admin/owner/',
   // 13 v1.1 row H-2 (00 HPA): the hub admin Backfill customers page
   'admin-customers': '/admin/customers/backfill/',
+  'admin-table-cards': '/admin/table-cards/', // 02q R12-3
   // 02q §6.1: the guest's page; its files at /g/assets/ on the guest door, the page itself at /q
   guest: '/g/',
 };
