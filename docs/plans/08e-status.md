@@ -2,7 +2,7 @@
 
 Method: `docs/plans/08e-loop.md`. Lane `lane-05/inventory-08e`. The lead writes this file until `READY FOR QA`; the fixer adds the kit's state with every push until `READY FOR MERGE`.
 
-**State: READY FOR MERGE. Phase 8A** (orders to suppliers, spec 15 v0.3, the rows O-1 to O-17). Tested commit: `c8fb3c5a6` (QA clean; after it only this file changed). Pictures 48 to 55 in `docs/design/08e/phase-8/`. The PR and its full CI are the lead's. Phases 1 to 7 and S-8 are DONE and on `main`. Built and waiting behind it, on its own branch: 8B. Nothing runs in the restaurant yet; the trial (`08e-trial.md`) is on the owner's word.
+**State: READY FOR QA. Phase 8B** (goods against the order, bad goods, what did not come, petty cash joined to deliveries; spec 15 v0.3, the rows O-18 to O-37). Pictures 56 to 64 in `docs/design/08e/phase-8/`. The fixer is now the only one who pushes code here. Phases 1 to 7, S-8 and 8A are DONE and on `main` (8A: PR #754, `0892cbc72`). Built and waiting on their own branches: 8C and 9, one common round after 8B. Nothing runs in the restaurant yet; the trial (`08e-trial.md`) comes after 8B, on the owner's word.
 
 | Phase | State |
 |---|---|
@@ -14,10 +14,23 @@ Method: `docs/plans/08e-loop.md`. Lane `lane-05/inventory-08e`. The lead writes 
 | 6. S-6 the delivery's rate against the set price | DONE, on `main`; with D-9 (E5-21) |
 | 7. N-3 suppliers and khata | the owner's decisions are in `docs/stories/14-suppliers-khata-g1-decisions.md` (every name, date and amount in it is invented); spec 14 v0.3 READY after two review rounds; pictures 35 – 47 approved by the owner 2026-12-28 (`docs/design/08e/phase-7/`); DONE, on `main` (7A and 7B) |
 | S-8 the shortage on the owner's phone | spec 16 v0.2 READY; pictures 65 and 66 approved by the owner 2026-12-29; DONE, on `main` |
-| 8A orders to suppliers | spec 15 v0.3 READY after two review rounds; pictures 48 to 62 approved by the owner 2026-12-28; READY FOR QA |
-| 8B goods against the order, petty cash joined | same spec, O-18 to O-37; pictures 56, 63, 64 approved 2026-12-29; built, waits for 8A |
-| 8C and 9 | built beside the QA of 8A and 8B; one common QA round on one build and one merge, after 8B (owner 2026-12-30). 8C is built (`claude/08e-compare-8c`); 9 waits for the owner's OK of its pictures |
+| 8A orders to suppliers | spec 15 v0.3 READY after two review rounds; pictures 48 to 62 approved by the owner 2026-12-28; DONE, on `main` |
+| 8B goods against the order, petty cash joined | same spec, O-18 to O-37; pictures 56, 63, 64 approved 2026-12-29; READY FOR QA |
+| 8C and 9 | built beside the QA of 8A and 8B; one common QA round on one build and one merge, after 8B (owner 2026-12-30). 8C is built (`claude/08e-compare-8c`); 9, forms any restaurant makes itself, has its pictures approved 2026-12-30 and is built (`claude/08e-lists-9`), its last test round runs |
 | 10, 11 | only stories, spec, review and pictures; no code before the trial |
+
+## Phase 8B: DONE list
+
+| # | Needs | State | Proof |
+|---|---|---|---|
+| 1 | Spec READY, pictures approved | done 2026-12-29 | `docs/specs/15_*` O-18 to O-37; `docs/design/08e/phase-8/` 56 to 64 |
+| 2 | Built with TDD | done | domain, events, hub, cloud and client tests of `purchase`, `suppliers`, `inventory`; browser `15-` |
+| 3 | Local checks (no CI on a lane push) | done 2026-12-30 | before the last five fixes of 8A came in: typecheck; hub folders suppliers, purchase, inventory, owner view, alerts 1,129; client folders 2,740; cloud 1,281; browser 08, 14, 15 53; golden day 51. With them: client typecheck, the purchase tests 87, events 593, domain 698 (its last third still runs, see the next push). The full CI runs at the merge PR |
+| 4 | Chrome QA clean | waits for the kit | |
+| 5 | Lead review | after QA | |
+| 6 | Merged to `main` | after QA | |
+
+New migrations: hub `0055`, `0056_petty_joins`, cloud `0042_receive_prefilled`. The cloud goes out before the hubs.
 
 ## Phase 8A: DONE list
 
@@ -28,7 +41,7 @@ Method: `docs/plans/08e-loop.md`. Lane `lane-05/inventory-08e`. The lead writes 
 | 3 | Local checks (no CI on a lane push) | done 2026-12-29 | with 8B on top, up to 7B's D-11: typecheck; hub 1,127; domain and events 1,613; client 2,693; cloud 1,281; browser 08, 14 and 15 52; golden day 51. With all of S-8: typecheck; owner app, words and app 984 |
 | 4 | Chrome QA clean | done 2026-12-30 | tested commit `c8fb3c5a6`; P8A-01 to P8A-34 below; D-12 answered and built |
 | 5 | Lead review | done 2026-12-30 | below |
-| 6 | Merged to `main` | after QA | |
+| 6 | Merged to `main` | done 2026-12-30 | PR #754, 23 checks green, merge commit `0892cbc72` |
 
 New migrations: hub `0054_purchase_orders`, cloud `0041_ordering`. The cloud goes out before the hubs. Not checked before QA: a real hub and cloud together; the order on a real 58 mm printer.
 
