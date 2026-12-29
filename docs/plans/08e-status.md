@@ -46,7 +46,12 @@ For the lead, two things of the kit, no bugs:
 - "Count daily" is a mark of the item, the same for every branch, so "a branch without items to count every day" (K-5b) can only be a restaurant where nothing is marked. The kit has a second restaurant for it.
 - After a start of the hub, the branch reads "not closed when the branch last reported" for up to a minute, until its first report (07's rule).
 
-**Bugs:** none yet. **Open decisions:** none. The next one is D-12.
+| Bug | Class | Severity | State | What |
+|---|---|---|---|---|
+| PS8-01 | A | MAJOR | READY-TO-RETEST `2019d603b` | An open page and an open home stayed "not closed" after a sheet was closed late: both read once. They read again every minute while seen (K-6, K-8). 22 tests of the page, 838 of the owner app; on the real cloud both changed by themselves after 60 s |
+| PS8-02 | A, old | MINOR | open, for "Later" | After a session that ended by itself and a new sign in as the same person, the branches show "…E9Q6" until a reload (the names are read again only when the person changes, `App.tsx` `WithBranchNames`). In the app since before Phase 3 |
+
+**Tested commit in the kit:** `2019d603b`. **Open decisions:** none. The next one is D-12.
 
 ## Phase 7B: DONE list
 
@@ -502,6 +507,7 @@ None of D-1 to D-7 needs a hub change. The hub change of this phase is P1-32 alo
 
 ## Later (one line each, not now)
 
+- Owner app: after a session that ended by itself, signing in again as the same person shows the branches as "…E9Q6" until a reload (PS8-02, old).
 - **Release step for 7A (the runbook, before any install):** the cloud first, then the hubs; after a hub's update save any change under People, and set "Never allow: Manage suppliers" only after that (01b §5.1c).
 - **01b, from QA of Phase 6:** when the owner answers prices for some minutes, "Branches and settings" says the hub has not taken the latest changes, though it took every one: the words should look at the age of the oldest change not taken.
 
