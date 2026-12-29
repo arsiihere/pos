@@ -150,7 +150,7 @@ describe('the join (picture 61)', () => {
     await joinForm({ answers: { JoinPettyCash: [refused(409, 'SUPPLIER_OVERPAID', { advance_minor: 100_000 }), lost, ok({ join_id: 'J', left_minor: 0 })] } });
     await click(box('part.T'));
     await tap('Join');
-    expect(say('.inv-dlg')).toContain('Rs 1,000 more than we owe.');
+    expect(say('.inv-dlg')).toContain('Rs 1,000 of this is already paid.If you join it too, that money counts for their other bills, or stays with them as an advance.');
     await tap('Yes, join');
     const [, second] = hub.sent;
     expect(second!.payload).toMatchObject({ confirm_advance: true });

@@ -234,6 +234,21 @@ describe('what is owed (O-32 to O-34)', () => {
     expect(balance('A')).toBe(-3_000);
   });
 
+  it('[O-32; QA P8B-16] the bill is paid, though the supplier is owed for another: asked too; the rest of the bill is free', async () => {
+    const e = await petty(4_000);
+    await came(50_000, later);
+    const d = await came(3_000, later);
+    await good(owner('A', 2_000, { bill_ids: [d] }));
+    expect(await join(e, 4_000, [[d, 1_000]]).then((r) => r.status), 'still to pay').toBe(200);
+    const paid = await came(800, later);
+    await good(owner('A', 800, { bill_ids: [paid] }));
+    const asked = await join(e, 3_000, [[paid, 800]]);
+    expect(asked).toMatchObject({ status: 409, error: { code: 'SUPPLIER_OVERPAID', details: { advance_minor: 800 } } });
+    expect(balance('A')).toBe(50_000);
+    await good(join(e, 3_000, [[paid, 800]], { confirm_advance: true }));
+    expect(balance('A')).toBe(49_200);
+  });
+
   it('[O-32, P-24] a payment that waits is checked again when it is answered', async () => {
     const e = await petty(4_000);
     const d = await came(22_000, later);

@@ -268,7 +268,7 @@ function JoinForm({ entry, deliveries, onCancel, onDone, onStale }: { entry: Pet
         <p className="kh-sub">{pj('no_drawer')}</p>
       </Lock>
       <Foot send={send} label={pj('join')} onCancel={onCancel} onSend={() => void save()} />
-      {over !== null && <SureDialog title={fill(t('kh.pay.over'), { amount: rs(over) })} text={t('kh.pay.over_why')} no={t('kh.pay.change')} yes={pj('yes')} send={send} onNo={() => setOver(null)} onYes={() => void save(true)} />}
+      {over !== null && <SureDialog title={pj('paid', { amount: rs(over) })} text={pj('paid_why')} no={t('kh.pay.change')} yes={pj('yes')} send={send} onNo={() => setOver(null)} onYes={() => void save(true)} />}
     </section>
   );
 }
