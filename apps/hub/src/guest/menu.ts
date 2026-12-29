@@ -35,14 +35,16 @@ export interface GuestMenu {
     weighed: boolean;
     option_groups: string[];
     order: number;
+    /** §5.4: `/g/v1/media/<photo>` */
+    photo: string | null;
   }>;
   option_groups: Array<{ group_id: string; name: string; min: number; max: number; options: Array<{ option_id: string; name: string; price_minor: number; max: number; is_default: boolean; linked: boolean }> }>;
-  deals: Array<{ deal_id: string; category_id: string; name: string; description: string | null; price_minor: number; order: number; parts: Array<{ deal_part_id: string; quantity: number; choices: Array<{ item_id: string; extra_price_minor: number }> }> }>;
+  deals: Array<{ deal_id: string; category_id: string; name: string; description: string | null; price_minor: number; order: number; photo: string | null; parts: Array<{ deal_part_id: string; quantity: number; choices: Array<{ item_id: string; extra_price_minor: number }> }> }>;
 }
 
 const bySort = <T extends { sort_order: number }>(xs: readonly T[]): T[] => [...xs].sort((a, b) => a.sort_order - b.sort_order);
 
-export function guestMenu(config: BranchConfig, business_date: string): GuestMenu {
+export function guestMenu(config: BranchConfig, business_date: string, photo: (id: string) => string | null = () => null): GuestMenu {
   const qr = tableQrOf(config);
   const billing = hubBilling(config);
   const rules = computeRulesAt(billing, { business_date, tax_enabled: config.tax_enabled });
@@ -86,6 +88,7 @@ export function guestMenu(config: BranchConfig, business_date: string): GuestMen
       weighed: i.requires_weighing,
       option_groups: i.modifier_group_ids,
       order: i.sort_order,
+      photo: photo(i.item_id),
     })),
     option_groups: config.modifier_groups.map((g) => ({
       group_id: g.modifier_group_id,
@@ -101,6 +104,7 @@ export function guestMenu(config: BranchConfig, business_date: string): GuestMen
       description: d.description,
       price_minor: d.price_minor,
       order: d.sort_order,
+      photo: photo(d.deal_id),
       parts: bySort(d.parts).map((p) => ({ deal_part_id: p.deal_part_id, quantity: p.quantity, choices: bySort(p.choices).map((c) => ({ item_id: c.item_id, extra_price_minor: c.extra_price_minor })) })),
     })),
   };

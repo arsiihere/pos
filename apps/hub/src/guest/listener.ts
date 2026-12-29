@@ -4,7 +4,7 @@ import Fastify, { LogController, type FastifyInstance, type FastifyReply, type F
 import { hasZodFastifySchemaValidationErrors, serializerCompiler, validatorCompiler, type ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import type { Clock } from '../lib/clock.js';
-import { CSP, GUEST_DIST_DIR, loadClientFiles } from '../lib/client-dist.js';
+import { CSP, GUEST_DIST_DIR, loadClientFiles, withMeta } from '../lib/client-dist.js';
 import type { IdGen } from '../lib/ids.js';
 import { CartOpSchema } from './cart.js';
 import { guestLimits, type Buckets, type GuestLimits } from './limits.js';
@@ -109,14 +109,26 @@ export function buildGuestDoor(o: GuestDoorOptions): FastifyInstance {
 
   // the page and its files: read once at the start, so a page load never waits for the disk (§7.2)
   const files = loadClientFiles(app as unknown as FastifyInstance, o.pageDir ?? GUEST_DIST_DIR);
-  const file = (reply: FastifyReply, name: string): FastifyReply => {
+  const file = (reply: FastifyReply, name: string, meta: Record<string, string> | null = null): FastifyReply => {
     const f = files.get(name);
     if (f === undefined) throw new DomainError('ROUTE_NOT_FOUND');
-    return reply.header('content-security-policy', CSP).header('referrer-policy', 'no-referrer').header('cache-control', f.cache).type(f.type).send(f.body);
+    return reply.header('content-security-policy', CSP).header('referrer-policy', 'no-referrer').header('cache-control', f.cache).type(f.type).send(withMeta(f.body, meta));
   };
   app.get('/q', async (_request, reply) => file(reply, 'index.html'));
-  app.get('/q/:code', async (_request, reply) => file(reply, 'index.html'));
+  // B-13: a dead card says so at once, and the first screen names the table; the page still joins only by its own request
+  app.get('/q/:code', async (request, reply) => {
+    const table_id = service.tableOfCode((request.params as { code: string }).code);
+    // who guesses gets the page without a word about the code
+    if (table_id === undefined && limits.wrongCode.take(request.ip, clock.branchNow()) > 0) return file(reply, 'index.html');
+    return file(reply, 'index.html', { 'qr-table': table_id === undefined ? '' : service.nameOfTable(table_id), 'qr-photo': service.photos.any() ?? '' });
+  });
   app.get('/g/assets/*', async (request, reply) => file(reply, `assets/${(request.params as { '*': string })['*']}`));
+
+  app.get('/g/v1/media/:sha256', async (request, reply) => {
+    const photo = service.photos.file((request.params as { sha256: string }).sha256);
+    if (photo === undefined) throw new DomainError('ROUTE_NOT_FOUND');
+    return reply.header('cache-control', 'public, max-age=31536000, immutable').header('x-content-type-options', 'nosniff').type(photo.type).send(photo.body);
+  });
 
   app.post('/g/v1/join', { schema: { body: JoinBody } }, async (request) => {
     const table_id = service.tableOfCode(request.body.code);

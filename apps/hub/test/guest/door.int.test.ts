@@ -124,13 +124,52 @@ describe('02q §6.1: who gets in (T-17)', () => {
     const get = (url: string) => own.inject({ url, headers: { host: HOST } });
     for (const url of ['/q', `/q/${CODE.T1}`]) {
       const res = await get(url);
-      expect([res.statusCode, res.body, res.headers['cache-control'], res.headers['referrer-policy']], url).toEqual([200, '<title>Menu</title>', 'no-cache', 'no-referrer']);
+      const body = url === '/q' ? '<title>Menu</title>' : '<meta name="qr-table" content="1"><meta name="qr-photo" content=""><title>Menu</title>';
+      expect([res.statusCode, res.body.replace(/content="[^"]*"><meta name="qr-photo/, 'content="1"><meta name="qr-photo'), res.headers['cache-control'], res.headers['referrer-policy']], url).toEqual([200, body, 'no-cache', 'no-referrer']);
       expect(res.headers['content-security-policy']).toContain("default-src 'self'");
     }
     expect((await get('/g/assets/a-1.js')).headers['cache-control']).toContain('immutable');
     for (const url of ['/g/assets/notes.txt', '/g/assets/../index.html', '/g/assets/%2e%2e/index.html', '/g/index.html', '/g/']) expect((await get(url)).statusCode, url).toBe(404);
     expect(visitRow(), 'opening the page joins nobody').toEqual([]);
     await own.close();
+    rmSync(dir, { recursive: true });
+  });
+
+  it('a dead card is known before a name is typed; who guesses codes hears nothing any more (B-13)', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'guest-page-'));
+    writeFileSync(join(dir, 'index.html'), '<title>Menu</title>');
+    const own = buildGuestDoor({ service, clock: hub.clock, ids: hub.deps.ids, host: HOST, log: hub.app.log, pageDir: dir });
+    const table = async (code: string) => /name="qr-table" content="([^"]*)"/.exec((await own.inject({ url: `/q/${code}`, headers: { host: HOST } })).body)?.[1];
+    expect(await table(CODE.T1)).toBe(config().floors[0]!.tables.find((t) => t.table_id === 'T1')!.name);
+    for (let i = 0; i < 10; i += 1) expect(await table('AAAAAAAAAAZZ')).toBe('');
+    expect(await table('AAAAAAAAAAZZ')).toBeUndefined();
+    await own.close();
+    rmSync(dir, { recursive: true });
+  });
+
+  it('photos put on the hub by hand: on the menu, served for ever; a wrong or too big file is left out; a new one makes a new menu', async () => {
+    const dir = join(hub.deps.config.data_dir, 'media', 'items');
+    const { token } = await enter('Ali');
+    const menu = async () => {
+      const r = await call('GET', '/g/v1/menu', { token });
+      return { etag: String(r.headers['etag']), photo: (id: string) => r.data.items.find((i: { item_id: string }) => i.item_id === id).photo as string | null };
+    };
+    await service.scanPhotos();
+    const none = await menu();
+    expect(none.photo(FX.naan)).toBeNull();
+    mkdirSync(dir, { recursive: true });
+    const webp = Buffer.concat([Buffer.from('RIFF\0\0\0\0WEBPVP8 '), Buffer.alloc(40, 7)]);
+    writeFileSync(join(dir, `${FX.naan}.webp`), webp);
+    writeFileSync(join(dir, `${FX.piece}.jpg`), '<svg onload=alert(1)>xxxxx');
+    writeFileSync(join(dir, `${FX.optionItem}.webp`), Buffer.concat([webp, Buffer.alloc(400 * 1024)]));
+    await service.scanPhotos();
+    const some = await menu();
+    expect(some.etag).not.toBe(none.etag);
+    expect([some.photo(FX.piece), some.photo(FX.optionItem)]).toEqual([null, null]);
+    const res = await door.inject({ url: `/g/v1/media/${some.photo(FX.naan)}`, headers: { host: HOST } });
+    expect([res.statusCode, res.headers['content-type'], res.headers['x-content-type-options'], res.rawPayload.equals(webp)]).toEqual([200, 'image/webp', 'nosniff', true]);
+    expect(res.headers['cache-control']).toContain('immutable');
+    for (const bad of ['0'.repeat(64), '..%2f..%2fhub.db']) expect((await door.inject({ url: `/g/v1/media/${bad}`, headers: { host: HOST } })).statusCode).toBe(404);
     rmSync(dir, { recursive: true });
   });
 

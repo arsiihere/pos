@@ -63,7 +63,7 @@ export const PRECACHE_PLACEHOLDER = '/*POS_PRECACHE*/ null';
 const ESCAPES: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' };
 const escapeAttr = (value: string): string => value.replace(/[&<>"]/g, (c) => ESCAPES[c] ?? c);
 
-function withMeta(body: Buffer, meta: Record<string, string> | null): Buffer {
+export function withMeta(body: Buffer, meta: Record<string, string> | null): Buffer {
   if (meta === null) return body;
   const tags = Object.entries(meta)
     .map(([name, content]) => `<meta name="${escapeAttr(name)}" content="${escapeAttr(content)}">`)
