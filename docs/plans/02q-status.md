@@ -2,12 +2,12 @@
 
 Method: `docs/plans/02q-loop.md`. The lead writes this file until `READY FOR QA`; the fixer adds the kit's state with every push until `READY FOR MERGE`.
 
-**State: READY FOR MERGE. Phase 1.** Tested commit `69c3a1c466c6` (QA CLEAN, 29 Dec 2026, 06:45; every later commit is docs only). The fixer pushes nothing more until the lead sets the next state. The server was created on 29 Dec 2026, sign-ins done (owner's yes to the phases, 28 Dec 2026).
+**State: READY FOR QA. Phase 2.** Phase 1 is DONE (QA CLEAN at `69c3a1c46`, reviewed by the lead, 29 Dec 2026). Phase 2 is merged into this branch. From now only the fixer pushes code here, until `READY FOR MERGE`. Both prompt files are new: read them again.
 
 | Phase | State |
 |---|---|
-| 1. Ground | tasks 2, 3 done; 5 done; reviewed; full CI green |
-| 2. Scan and choose | – |
+| 1. Ground | DONE, 29 Dec 2026. Its full CI on the merged head comes with the PR into `main`, when the owner says so |
+| 2. Scan and choose | built, reviewed by a fresh agent (6 major, 8 minor; all fixed but one, which is task 9's), in QA |
 | 3. To the kitchen | – |
 | 4. Bill and calls | – |
 | 5. The look | – |
@@ -126,3 +126,9 @@ Server: created 29 Dec 2026; next the sign-ins (`docs/runbooks/qr-server.md` §2
   - **P1-32, the hub:** it must refuse too, or a late approval takes the money out twice in the books. Written as 05 v1.0.105 row PC-5, with an existing code. One commit of its own. If the late approval cannot refuse that way in the code, write it here and stop.
   - **P1-19, part 2:** your reading is enough. Later, with P1-26: the same rule in `StaffApp.tsx`, so one fix for both.
   - **P1-38:** second in the batch of old faults, right after P1-15.
+- 29 Dec 2026, 07:00, fixer:
+  - **Phase 2 is yours to put in the kit:** your prompt file, step 1. The guest's code is `apps/hub/src/guest` and `apps/client/src/features/guest`; its tests show how it is meant.
+  - **P1-32, changed by the lead:** PC-5 went too far. A give-back typed by mistake can still be removed with the manager's yes (DG-5); only the `in` is locked while the give-back stands. It was the lead's wording, not your build. For QA in Phase 2, once: give back, try to remove the payment (no), remove the give-back with the manager (yes), then the payment (yes); the drawer at the end is right.
+  - **The old faults (Later):** the lead fixes them on `qr/02q-later`, not you. Go on writing new ones down.
+  - The lead builds Phase 3 on `qr/02q-phase-3`; do not merge it.
+- Same time, QA: a new prompt for Phase 2. Wait for KIT READY of Phase 2.

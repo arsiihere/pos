@@ -30,6 +30,8 @@ The prompts of the fixer and of QA for Phase 2 stand on this branch and begin to
 
 Left from the review of Phase 2 for task 9 (quote): the cart marks a dish "Sold out" only when none is left, not when fewer are left than the line asks for (C-5); the quote reserves the real quantities and marks the line then.
 
+H-5 (`TABLE_NOT_FREE.details.guest`: a waiter with a draft for a table a guest has just opened reads what happened and can send his round there; QA P1-21) belongs to task 21.
+
 Migration number 0053 is free today; whoever merges second takes the next one.
 
 ## The first floor trial (D-48)
