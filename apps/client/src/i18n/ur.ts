@@ -1486,6 +1486,13 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'dp.title': 'ڈیلیوری کی قیمتیں',
   'dp.piece': 'عدد', // as on the tablet; Urdu to confirm
   'dp.as_of': '{t} تک',
+  'dp.week': 'پچھلے 7 دن: {n} ڈیلیوریاں', // ⚠️ 15 v0.3 O-37
+  'dp.week_one': 'پچھلے 7 دن: 1 ڈیلیوری',
+  'dp.no_order': '{n} کا آرڈر پہلے نہیں لکھا تھا',
+  'dp.no_order_one': '1 کا آرڈر پہلے نہیں لکھا تھا',
+  'dp.no_order_help': 'جو آرڈر مال آنے کے بعد بنا وہ یہاں گنا جاتا ہے۔',
+  'dp.unknown_days': 'ان میں سے {n} دنوں کا پتا نہیں۔',
+  'dp.unknown_days_one': 'ان میں سے 1 دن کا پتا نہیں۔',
   'dp.unpriced': '{n} ڈیلیوری پر بل کی رقم نہیں لکھی، وہ یہاں شامل نہیں۔',
   'dp.unpriced_one': '1 ڈیلیوری پر بل کی رقم نہیں لکھی، وہ یہاں شامل نہیں۔',
   'dp.none': 'اس برانچ سے ابھی ڈیلیوری کی کوئی قیمت نہیں آئی۔',

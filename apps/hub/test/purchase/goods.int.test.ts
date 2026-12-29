@@ -165,7 +165,7 @@ describe('two tablets, and an order not picked [O-22, O-23; T-12]', () => {
 describe('an order made afterwards [O-20; T-13]', () => {
   it('takes the next number, stands on the delivery alone, and is never on the way', async () => {
     await order('P1', { lines: [eggLine('P1')] });
-    await good(goods([kg(SX.beef, 3)]));
+    expect(await good(goods([kg(SX.beef, 3)]))).toMatchObject({ after_order_no: 2 }); // the saved line names it
     expect(payload(newest())['purchase']).toEqual({ after: { order_id: expect.any(String) as string, order_no: 2 } });
     await good(send('receive-goods', 'ReceiveGoods', { lines: [kg(SX.beef, 1)] })); // no supplier
     expect(payload(newest())['purchase']).toMatchObject({ after: { order_no: 3 } });

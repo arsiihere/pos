@@ -47,6 +47,8 @@ export const DeliveryPricesResponse = z.object({
     earlier_hub: z.boolean(),
     alert_bp: z.number().int(),
     unpriced_receipts: z.number().int(),
+    /** ⚠️ 15 v0.3 O-37: the last 7 dates' deliveries; `unknown_days` came from an older hub; null = none is known */
+    purchases: z.object({ received: z.number().int(), without_order: z.number().int(), unknown_days: z.number().int() }).nullable(),
     items: z.array(DeliveryPriceWire),
     branch_rates: z.array(BranchRateWire.extend({ stock_item_id: z.string() })),
   }),

@@ -2489,6 +2489,13 @@ export const en = {
   'dp.title': 'Delivery prices',
   'dp.piece': 'piece',
   'dp.as_of': 'Up to {t}',
+  'dp.week': 'Last 7 days: {n} deliveries', // ⚠️ 15 v0.3 O-37
+  'dp.week_one': 'Last 7 days: 1 delivery',
+  'dp.no_order': '{n} without an order before',
+  'dp.no_order_one': '1 without an order before',
+  'dp.no_order_help': 'An order made after the goods came counts here.',
+  'dp.unknown_days': '{n} of these days are not known.',
+  'dp.unknown_days_one': '1 of these days is not known.',
   'dp.unpriced': '{n} deliveries have no bill amount and are not in here.',
   'dp.unpriced_one': '1 delivery has no bill amount and is not in here.',
   'dp.none': 'No delivery prices from this branch yet.',

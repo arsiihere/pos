@@ -58,6 +58,23 @@ export async function selectNewestDeliveries(pool: pg.Pool, tenant: TenantContex
   return (await new TenantScopedRepository(tenant, pool).query<NewestDoc>(NEWEST_DOC_SQL, [branchId]))[0];
 }
 
+/** ⚠️ 15 v0.3 O-37: the visible documents of the 7 dates up to the newest one; a date with one unknown session is unknown. */
+const PURCHASES_SQL = `
+SELECT COALESCE(SUM(received), 0)::float8 AS received, COALESCE(SUM(without_order), 0)::float8 AS without_order,
+       (COUNT(*) FILTER (WHERE NOT known))::int AS unknown_days, (COUNT(*) FILTER (WHERE known))::int AS known_days
+  FROM (SELECT v.business_date, bool_and(jsonb_typeof(v.doc -> 'purchases') IS NOT DISTINCT FROM 'object') AS known,
+               SUM((v.doc -> 'purchases' ->> 'received')::int) AS received, SUM((v.doc -> 'purchases' ->> 'without_order')::int) AS without_order
+          FROM ${visibleOwnerDaysSql('$3')} v
+         WHERE v.business_date BETWEEN $4 AND $5
+         GROUP BY v.business_date) d`;
+
+async function selectPurchases(pool: pg.Pool, tenant: TenantContext, branchId: string, to: string | undefined): Promise<DeliveryPricesData['purchases']> {
+  const last = to ?? '1970-01-01';
+  const from = new Date(Date.parse(`${last}T00:00:00Z`) - 6 * DAY_MS).toISOString().slice(0, 10);
+  const row = (await new TenantScopedRepository(tenant, pool).query<{ received: number; without_order: number; unknown_days: number; known_days: number }>(PURCHASES_SQL, [branchId, from, last]))[0]!;
+  return row.known_days === 0 ? null : { received: row.received, without_order: row.without_order, unknown_days: row.unknown_days };
+}
+
 const DAY_MS = 86_400_000;
 const daysBetween = (from: string, to: string): number => (Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / DAY_MS;
 const rateOf = (l: OwnerDeliveryLine): Rate => ({ amount: BigInt(l.amount_minor), qty: BigInt(l.billed_qty ?? l.qty_stock_units) });
@@ -75,7 +92,7 @@ function stillKept(keep: KeepRecord | undefined, newest: OwnerDeliveryLine, set:
   return !prices.some((p) => p.price_id !== keep.price_id && p.created_at >= keep.created_at && !(ownRateOnly && p.branch_id === null));
 }
 
-// E6-4, 6 statements whatever the number of items: rights, the document, the items, the setting with the keeps, the
+// E6-4, 7 statements (⚠️ 15 v0.3 O-37: + the week's orders) whatever the number of items: rights, the document, the items, the setting with the keeps, the
 // prices, the branches' own rates.
 export async function readDeliveryPrices(deps: DeliveryPriceDeps, tenant: TenantContext, ownerUserId: string, branchId: string): Promise<DeliveryPricesData> {
   assertBranchAllowed(tenant, branchId);
@@ -90,6 +107,7 @@ export async function readDeliveryPrices(deps: DeliveryPriceDeps, tenant: Tenant
   const oldestKeep = Math.min(now, ...[...keeps.values()].map((k) => k.created_at));
   const prices = await selectPricesSince(level, ids, branchId, now, oldestKeep);
   const rates = await selectBranchRates(level, ids, now);
+  const purchases = await selectPurchases(deps.pool, tenant, branchId, doc?.business_date);
 
   const wires = (list?.items ?? []).flatMap((i): DeliveryPriceWire[] => {
     const item = items.get(i.stock_item_id);
@@ -127,6 +145,7 @@ export async function readDeliveryPrices(deps: DeliveryPriceDeps, tenant: Tenant
     earlier_hub: list !== null && doc!.earlier_hub,
     alert_bp,
     unpriced_receipts: list?.unpriced_receipts ?? 0,
+    purchases,
     items: wires,
     branch_rates: !canEditTenant
       ? []

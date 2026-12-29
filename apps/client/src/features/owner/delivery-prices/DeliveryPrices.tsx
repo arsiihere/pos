@@ -4,7 +4,7 @@ import type { CloudAdmin } from '../../../api/cloud-admin';
 import { Banner } from '../../../components/Banner';
 import { BusyButton } from '../../../components/BusyButton';
 import { Skeleton } from '../../../components/Skeleton';
-import { language, t } from '../../../i18n';
+import { language, t, type MessageKey } from '../../../i18n';
 import { fill } from '../../../i18n/en';
 import { useBranchName } from '../branch';
 import { useCloudDown } from '../cloud';
@@ -133,6 +133,7 @@ export function DeliveryPrices({ api, branchId, branchIds, onBranch }: { api: Cl
                 </ul>
               )}
             </section>
+            {data.purchases !== null && <Purchases of={data.purchases} />}
           </>
         )}
       </div>
@@ -157,6 +158,21 @@ export function DeliveryPrices({ api, branchId, branchIds, onBranch }: { api: Cl
         />
       )}
     </Page>
+  );
+}
+
+/** ⚠️ 15 v0.3 O-37, picture 62: how many deliveries came without an order written before */
+function Purchases({ of }: { of: NonNullable<DeliveryPricesData['purchases']> }) {
+  const n = (key: MessageKey, one: MessageKey, v: number) => (v === 1 ? t(one) : fill(t(key), { n: String(v) }));
+  return (
+    <section data-part="purchases">
+      <h2>{n('dp.week', 'dp.week_one', of.received)}</h2>
+      <p>
+        <b>{n('dp.no_order', 'dp.no_order_one', of.without_order)}</b>
+      </p>
+      <p className="dp-sub">{t('dp.no_order_help')}</p>
+      {of.unknown_days > 0 && <p className="dp-sub">{n('dp.unknown_days', 'dp.unknown_days_one', of.unknown_days)}</p>}
+    </section>
   );
 }
 
