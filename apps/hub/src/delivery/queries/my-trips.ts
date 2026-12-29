@@ -2,8 +2,9 @@
 // allowed; polling is not activity (RS-3). His trips with a key OUT, or DELIVERED and not settled, or a float not returned
 // (≤ 10 trips, ≤ 60 stops), stops in dispatch order (RT-2). The customer's name, phone, address, landmark, note and the
 // items only on OUT stops (RT-3). Dues by the door's modes, as the rider slip prints them (R-6).
-// Statements ≤ 6, fixed for any number of stops: trips + keys + orders 1; texts 1; lines 1; BL-0 `keyCashDue` 1 (its
-// pricing read cached). `door_payment`, `returned` (phase 3) and `tracking` (phase 6) keep their place in the answer.
+// Statements 6, fixed for any number of stops: trips + keys + orders 1; texts 1; lines 1; BL-0 `keyCashDue` 1 (its pricing
+// read cached); the door payment of each stop's own trip 1; cash returned to him in 7 days 1. A payment's number is never sent
+// back to a phone. `tracking` (phase 6) keeps its place in the answer.
 import { DomainError } from '@pos/domain';
 import type Database from 'better-sqlite3';
 import type { FastifyInstance } from 'fastify';
@@ -46,6 +47,34 @@ SELECT m.trip_id, m.dispatched_at, m.float_minor, k.bill_key, k.root_order_id, k
 // 1: the OUT orders' own address / landmark / note copies
 const TEXTS = "SELECT subject_id, field, text FROM delivery_texts WHERE field IN ('address_text', 'landmark', 'note') AND subject_id IN (SELECT value FROM json_each(?))";
 
+// 1: the door payment of these trips' stops (§6.6): his own tap, or the counter's row for it (DP-9)
+const DOORS = `SELECT d.door_payment_id, d.root_order_id, d.trip_id, d.state, d.mode_id, d.shown_minor, p.reference IS NOT NULL AS has_reference, p.photo_at IS NOT NULL AS has_photo
+  FROM delivery_door_payments d LEFT JOIN door_payment_proofs p ON p.door_payment_id = d.door_payment_id
+ WHERE d.bill_key IN (SELECT value FROM json_each(@keys)) AND d.trip_id IN (SELECT value FROM json_each(@trips))`;
+
+export const RETURNED_DAYS = 7;
+// 1: cash given back to this rider in the last 7 days (§3.7a "The rider is told"): of a door payment, to the rider whose settle
+// had the cash (row 8: not always the one who rode that trip), and the repaid money of a lifted charge (DP-12b); by the
+// cashier who asked. A return of Rs 0 is not shown.
+const RETURNED = `
+SELECT o.token, o.business_date, d.to_rider_minor AS cash_minor, d.returned_at AS at, a.requester_staff_id AS by_staff_id
+  FROM delivery_door_payments d
+  JOIN delivery_settled_orders s ON s.root_order_id = d.root_order_id AND s.cash_back_at = d.returned_at
+  JOIN rider_settlements rs ON rs.settlement_id = s.settlement_id
+  JOIN orders o ON o.order_id = d.root_order_id
+  LEFT JOIN alerts a ON a.alert_id = d.returned_alert_id
+ WHERE d.to_rider_minor > 0 AND d.returned_at >= @from AND rs.rider_staff_id = @staff
+UNION ALL
+SELECT o.token, o.business_date, m.amount_minor, e.recorded_at, sh.staff_id
+  FROM rider_receivables r
+  JOIN rider_receivable_moves m ON m.receivable_id = r.receivable_id AND m.kind = 'returned'
+  JOIN events e ON e.event_id = substr(m.move_id, 1, instr(m.move_id, ':') - 1)
+  JOIN delivery_door_payments d ON d.payment_id = r.payment_id
+  JOIN orders o ON o.order_id = d.root_order_id
+  LEFT JOIN shifts sh ON sh.shift_id = m.shift_id
+ WHERE r.rider_staff_id = @staff AND r.lifted_at IS NOT NULL AND e.recorded_at >= @from
+ORDER BY 4 DESC, 1 DESC`;
+
 interface TripRow {
   trip_id: string;
   dispatched_at: number;
@@ -85,17 +114,18 @@ export interface MyStop {
   dues: Array<{ mode_id: string; label: string; kind: string; due_minor: number }>;
   pays_with_minor: number | null;
   change_minor: number | null;
-  door_payment: null; // phase 3
+  /** the payment of this trip; no number is sent back to a phone */
+  door_payment: { door_payment_id: string; state: string; mode_id: string; shown_minor: number; has_reference: boolean; has_photo: boolean } | null;
 }
 export interface MyTrips {
   now_ms: number;
   tracking: boolean;
   trips: Array<{ trip_id: string; dispatched_at: number; float_minor: number; stops: MyStop[] }>;
-  returned: never[]; // phase 3
+  returned: Array<{ token_label: string; cash_minor: number; at: number; by_name: string | null }>;
 }
 
-/** Q3 body. 4 statements (fewer with nothing OUT or nothing unpaid). */
-export function myTrips(db: Database.Database, ctx: Pick<QueryCtx, 'state' | 'now'>, staff: string): { data: MyTrips; meta: { truncated: boolean } } {
+/** Q3 body. 6 statements (fewer with nothing OUT or nothing unpaid). */
+export function myTrips(db: Database.Database, ctx: Pick<QueryCtx, 'state' | 'now' | 'directory'>, staff: string): { data: MyTrips; meta: { truncated: boolean } } {
   const rows = db.prepare(TRIPS).all({ staff }) as Array<StopRow | (TripRow & { bill_key: null })>; // 1
   const tripIds = [...new Set(rows.map((r) => r.trip_id))].slice(0, MY_TRIPS_LIMIT);
   const shown = rows.filter((r) => tripIds.includes(r.trip_id));
@@ -109,10 +139,14 @@ export function myTrips(db: Database.Database, ctx: Pick<QueryCtx, 'state' | 'no
   const lines = orderLines(db, out.flatMap((s) => JSON.parse(s.orders_json) as string[])); // 0–1
   const dues = keyCashDue(db, stops.filter((s) => s.paid === 0).map((s) => s.bill_key)); // 0–1
 
+  const doors = db.prepare(DOORS).all({ keys: JSON.stringify(stops.map((s) => s.bill_key)), trips: JSON.stringify(tripIds) }) as Array<{ door_payment_id: string; root_order_id: string; trip_id: string; state: string; mode_id: string; shown_minor: number; has_reference: 0 | 1; has_photo: 0 | 1 }>; // 1
+  const back = db.prepare(RETURNED).all({ staff, from: ctx.now - RETURNED_DAYS * 86_400_000 }) as Array<{ token: number | null; business_date: string; cash_minor: number; at: number; by_staff_id: string | null }>; // 1
+
   const config = branchConfig();
   const modes = config === null ? [] : doorModes(hubBilling(config), ctx.now, { card: config.delivery?.door_card_enabled }); // 12r v0.10 DP-2
   const charge = deliveryChargeItemId();
   const today = ctx.state.business_day?.business_date ?? null;
+  const labelOf = (o: { token: number | null; business_date: string | null }) => `D${o.token ?? 0}${o.business_date === today ? '' : ` ${o.business_date}`}`;
   const itemsOf = (s: StopRow): Array<{ qty: number; name: string }> => {
     const items = new Map<string, number>();
     for (const id of JSON.parse(s.orders_json) as string[]) {
@@ -126,10 +160,11 @@ export function myTrips(db: Database.Database, ctx: Pick<QueryCtx, 'state' | 'no
   };
   const stopOf = (s: StopRow): MyStop => {
     const due = s.paid === 1 ? undefined : dues.get(s.bill_key);
+    const door = doors.find((x) => x.root_order_id === s.root_order_id && x.trip_id === s.trip_id);
     const text = (field: string) => texts.get(`${s.root_order_id}:${field}`) ?? null;
     return {
       order_id: s.root_order_id,
-      token_label: `D${s.token ?? 0}${s.business_date === today ? '' : ` ${s.business_date}`}`,
+      token_label: labelOf(s),
       state: s.state,
       area_name: s.area_name,
       ...(s.state === 'out' ? { customer_name: s.customer_name, phone: s.phone, address_text: text('address_text'), landmark: text('landmark'), note: text('note'), items: itemsOf(s) } : {}),
@@ -142,7 +177,7 @@ export function myTrips(db: Database.Database, ctx: Pick<QueryCtx, 'state' | 'no
       }),
       pays_with_minor: s.pays_with_minor,
       change_minor: s.pays_with_minor === null || due === undefined ? null : Math.max(0, s.pays_with_minor - due.cash_due_minor),
-      door_payment: null,
+      door_payment: door === undefined ? null : { door_payment_id: door.door_payment_id, state: door.state, mode_id: door.mode_id, shown_minor: door.shown_minor, has_reference: door.has_reference === 1, has_photo: door.has_photo === 1 },
     };
   };
   const trips = tripIds
@@ -151,7 +186,8 @@ export function myTrips(db: Database.Database, ctx: Pick<QueryCtx, 'state' | 'no
       return { trip_id, dispatched_at: t.dispatched_at, float_minor: t.float_minor, stops: stops.filter((s) => s.trip_id === trip_id).map(stopOf) };
     })
     .sort((a, b) => a.dispatched_at - b.dispatched_at || (a.trip_id < b.trip_id ? -1 : 1));
-  return { data: { now_ms: ctx.now, tracking: false, trips, returned: [] }, meta: { truncated } };
+  const returned = back.map((b) => ({ token_label: labelOf(b), cash_minor: b.cash_minor, at: b.at, by_name: b.by_staff_id === null ? null : (ctx.directory.get(b.by_staff_id)?.display_name ?? b.by_staff_id) }));
+  return { data: { now_ms: ctx.now, tracking: false, trips, returned }, meta: { truncated } };
 }
 
 export function registerMyTripsQuery(app: FastifyInstance, phones: PhoneTrips): void {
