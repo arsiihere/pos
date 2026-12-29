@@ -56,6 +56,8 @@ export interface ManagerHomeProps {
   live?: ReportProps["live"];
   /** ⚠️ 08 v1.4.7 E4-10: yesterday's sheet is still open; absent = no reminder */
   inventory?: InventoryReminder;
+  /** 17 v0.4 C-25: the forms' card */
+  forms?: ReactNode;
 }
 
 interface Tool {
@@ -351,6 +353,7 @@ export function ManagerHome(p: ManagerHomeProps) {
           <ReminderLine reminder={p.inventory} at="home" />
         )}
         {failed && <LoadFailed onRetry={() => void load()} />}
+        {p.forms}
         {kpis}
         <div className="dk-grid3">
           {tools
