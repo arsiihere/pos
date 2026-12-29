@@ -34,6 +34,31 @@ type Reason = 'shortcut' | 'bill' | 'dirty' | 'not_sent';
 const openCalls = (ctx: CommandCtx, is: (values: Record<string, unknown>) => boolean) => alerts.listOpen(ctx.tx.db, { kind: guestCallKind.kind }).filter((a) => is(a.values));
 const obsolete = (ctx: CommandCtx, open: ReturnType<typeof openCalls>): EventDraft[] => (open.length === 0 ? [] : alerts.closeMany(ctx, open.map((a) => ({ alert_id: a.alert_id, reason: 'obsolete' as const }))));
 
+export interface TableCall {
+  alert_id: string;
+  reason: Reason;
+  /** the owner's word for the shortcut, or the payment mode's name */
+  word: string | null;
+  /** what did not go */
+  dishes: Array<{ name: string; quantity: number }>;
+  raised_at: number;
+}
+/** B-14: every open call of the table, for whoever opens its sheet, alerted or not; oldest first. */
+export function callsAt(db: Database.Database, table_id: string): TableCall[] {
+  const seating = seatingOf(db, table_id);
+  const tables = seating?.table_ids ?? [table_id];
+  return alerts
+    .listOpen(db, { kind: guestCallKind.kind })
+    .filter(({ values: v }) => (seating !== null && v['seating_id'] === seating.seating_id) || tables.includes(v['table_id'] as string))
+    .map((a) => ({
+      alert_id: a.alert_id,
+      reason: a.values['reason'] as Reason,
+      word: a.details?.reason ?? null,
+      dishes: (a.details?.lines ?? []).map((l) => ({ name: l.name, quantity: l.quantity })),
+      raised_at: a.raised_at,
+    }));
+}
+
 /** The open "did not go" cards of a visit: an order that went, or a newer card, takes their place. */
 export const closeNotSent = (ctx: CommandCtx, visit_id: string): EventDraft[] => obsolete(ctx, openCalls(ctx, (v) => v['visit_id'] === visit_id && v['reason'] === 'not_sent'));
 

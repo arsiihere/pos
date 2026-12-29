@@ -190,6 +190,26 @@ describe('02q T-13: a call', () => {
     expect((await done(other)).error).toMatchObject({ code: 'ALERT_NOT_FOUND' });
   });
 
+  it('B-14 (QA P4-3): whoever opens the table’s sheet reads all its calls, alerted or not, oldest first; no other table’s', async () => {
+    const ali = await ordered();
+    const calls = async (who: Who, table_id: string = T) =>
+      (await hub.app.inject({ method: 'GET', url: `/queries/table-guests?table_id=${table_id}`, headers: { authorization: `Bearer ${who.token}`, 'x-session-token': who.sessionToken } })).json().data.calls;
+    expect(await calls(manager)).toEqual([]);
+    const at = (await ring(ali, 'water')).data.first_at as number;
+    hub.clock.advance(MIN);
+    expect((await call('POST', '/ask-bill', ali, { mode_id: 'visa' })).status).toBe(200);
+    const cashier = signInOn(hub, STAFF.cashier, drawerDevice(hub, 'Second drawer'));
+    const seen = await calls(cashier);
+    expect(seen).toEqual([
+      { alert_id: expect.any(String), reason: 'shortcut', word: 'Water · پانی', dishes: [], raised_at: at },
+      { alert_id: expect.any(String), reason: 'bill', word: 'Card', dishes: [], raised_at: at + MIN },
+    ]);
+    expect(await calls(manager)).toEqual(seen);
+    expect(await calls(manager, VX.tables.T5)).toEqual([]);
+    ok(await post(hub, manager, 'close-guest-call', 'CloseGuestCall', { alert_id: seen[0].alert_id }));
+    expect((await calls(cashier)).map((c: { reason: string }) => c.reason)).toEqual(['bill']);
+  });
+
   it('phones switched off: a call still goes, from a phone that is at the table (R12-2)', async () => {
     const ali = await ordered();
     setConfig(branch({ enabled: false }));

@@ -4,6 +4,7 @@ import type {
   CallWaiterPayload,
   CallWaiterResult,
   ChoosingGuests,
+  TableCall,
   TablePhones,
   ForceMovePayload,
   ForceReleasePayload,
@@ -57,6 +58,6 @@ export function createTablesApi(staff: StaffTransport): TablesApi {
       staff.query<TableMapBody>(floor_id === undefined ? '/queries/table-map' : `/queries/table-map?floor_id=${encodeURIComponent(floor_id)}`),
     handoverCandidates: (table_id: string) =>
       staff.query<HandoverCandidatesBody>(`/queries/handover-candidates?table_id=${encodeURIComponent(table_id)}`),
-    tableGuests: (table_id: string) => staff.query<{ choosing: ChoosingGuests | null } & Partial<TablePhones>>(`/queries/table-guests?table_id=${encodeURIComponent(table_id)}`),
+    tableGuests: (table_id: string) => staff.query<{ choosing: ChoosingGuests | null; calls?: TableCall[] } & Partial<TablePhones>>(`/queries/table-guests?table_id=${encodeURIComponent(table_id)}`),
   };
 }

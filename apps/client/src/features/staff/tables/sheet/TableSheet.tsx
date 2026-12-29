@@ -849,7 +849,7 @@ export function TableSheet({ table_id, seating_id, alertRows = [] }: TableSheetP
     return (
       <div className={scrim}>
         <section className="tv dn-sh" role="dialog" aria-modal="true" data-route-sheet="" aria-label={fill(t('dn.seat.title'), { c: code })}>
-          <SeatSheet tile={tile} map={body} floor={routeFloor(hash) ?? null} onClose={close} onPhones={qr ? () => setPhonesSheet(true) : undefined} calls={<GuestCalls rows={alertRows} tile={tile} off={!online} />} />
+          <SeatSheet tile={tile} map={body} floor={routeFloor(hash) ?? null} onClose={close} onPhones={qr ? () => setPhonesSheet(true) : undefined} calls={<GuestCalls rows={alertRows} table_id={table_id} off={!online} />} />
         </section>
       </div>
     );
@@ -926,7 +926,7 @@ export function TableSheet({ table_id, seating_id, alertRows = [] }: TableSheetP
                 <Ico name="x" />
               </button>
             </div>
-            <GuestCalls rows={alertRows} tile={tile} off={!online} />
+            <GuestCalls rows={alertRows} table_id={table_id} off={!online} />
             {tile.seating_id !== null && <WaitingCard table_id={table_id} seating_id={tile.seating_id} table_code={code} />}
             {model.note !== null && (
               <div className="ro" role="status">
