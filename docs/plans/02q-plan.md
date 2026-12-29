@@ -86,6 +86,8 @@ Both prompts for Phase 5 stand on this branch; they begin to count when the lead
 | Task | State |
 |---|---|
 | 25. Companions, one suggestion at a time, "shown" | done: B-30, hub 0055 `qr_suggestion_shown`. **The cloud before the hub** |
+| 26a. Dishes of the day | done: B-31 |
+| 27. Most ordered today, after the meal | done: B-31, both designs seen in Chromium, English 390 px and Urdu 320 px |
 
 ## The first floor trial (D-48)
 

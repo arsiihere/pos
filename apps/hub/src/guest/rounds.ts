@@ -18,6 +18,8 @@ export interface GuestRoundView {
   placed_at: number;
   /** R5-3: the round's promise, also when it is over; null = none, or everything is done */
   promise_ms: number | null;
+  /** PR-6: how its live dishes ended: a person's tap, the counter or the system's guess, or not yet. Not on the phone. */
+  ends: ReadonlyArray<'tap' | 'other' | 'waiting'>;
   lines: Array<{ /** the dish or the deal */ item_id: string | null; name: string; quantity: number; wanted_g: number | null; status: GuestLineStatus }>;
 }
 
@@ -96,6 +98,8 @@ export function roundsOf(c: { db: Database.Database; config: BranchConfig; state
     };
     // the parts of a split line are one line again, where they are equally far
     let waits = false;
+    const ends = new Set<'tap' | 'other' | 'waiting'>();
+    if (o.cancelled === 0) for (const l of all) if (l.line_kind !== 'deal' && l.live_units > 0) ends.add(l.served_source === 'tap' ? 'tap' : l.served_source !== null || statusOf(l) === 'counter' ? 'other' : 'waiting');
     const lines = new Map<string, GuestRoundView['lines'][number]>();
     for (const l of all) {
       if (l.line_kind === 'deal_part') continue; // a dish made again is a line of its own
@@ -117,6 +121,7 @@ export function roundsOf(c: { db: Database.Database; config: BranchConfig; state
       member_id: o.guest_member_id,
       placed_at: o.placed_at,
       promise_ms: waits ? roundPromise(c.state, { order_id: o.order_id, held: o.held === 1, ready_at_ms: o.ready_at_ms }, c.now) : null,
+      ends: [...ends],
       lines: [...lines.values()],
     };
   });

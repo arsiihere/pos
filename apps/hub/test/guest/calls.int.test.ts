@@ -7,6 +7,7 @@ import { UNDO_MS } from '../../src/guest/pending';
 import { buildGuestDoor } from '../../src/guest/listener';
 import { GUESTS_KEPT_MS, purgeGuests } from '../../src/guest/retention';
 import { GuestService } from '../../src/guest/service';
+import { mostOrdered, SENT } from '../../src/guest/today';
 import { hubBilling } from '../../src/billing/defaults';
 import { cryptoSecrets } from '../../src/lib/secrets';
 import { currentConfigEntry, swapBranchConfig } from '../../src/sync/branch-config-holder';
@@ -143,6 +144,67 @@ const branch = (qr: Record<string, unknown> = {}) =>
     return { billing: SnapshotBillingSchema.parse({ ...settings, jurisdiction, tax_profiles, payment_modes: [cash, { ...cash, mode_id: 'visa', name: 'Card', kind: 'card', payment_class: 'digital', sort_order: 1 }] }) };
   });
 beforeEach(() => setConfig(branch()));
+
+describe('[02q G-3, PR-4, T-23] what stands out on the menu', () => {
+  const said = async (token: string) => {
+    let last: { special: string[]; most_ordered: string | null } | undefined;
+    service.open(service.who(token), { send: (event, data) => void (event === 'availability' && (last = data as never)), close: () => undefined })();
+    return last!;
+  };
+  const minute = () => later(60_000);
+
+  it('the dishes of the day in the owner’s order, in their hours, while they can be had', async () => {
+    const at = (h: number) => h * 3_600_000;
+    const local = (hub.clock.branchNow() + 5 * 3_600_000) % 86_400_000;
+    const hour = Math.floor(local / 3_600_000);
+    setConfig(menu({ highlights: [{ item_id: FX.naan, windows: [{ start_ms: at(hour), end_ms: at(hour + 1) }] }, { item_id: VX.slow, windows: [] }, { item_id: FX.piece, windows: [{ start_ms: at(hour + 1), end_ms: at(hour + 2) }] }] }));
+    const ali = await enter('Ali');
+    expect((await said(ali)).special).toEqual([FX.naan, VX.slow]);
+    later(3_600_000);
+    expect((await said(ali)).special).toEqual([VX.slow, FX.piece]);
+    append('stock', 'ItemMadeUnavailable', VX.slow, { item_id: VX.slow });
+    service.tick();
+    expect((await said(ali)).special).toEqual([FX.piece]);
+  });
+
+  it('nine have no tag, ten have it; what the staff take off counts no more; not of a category the owner has not named, not on a tie, not when it is off', async () => {
+    const base = menu();
+    const cat = base.items.find((i) => i.item_id === FX.piece)!.category_id;
+    const own = (more: Partial<BranchConfig> = {}) => ({ ...base, items: base.items.map((i) => ({ ...i, category_id: i.item_id === FX.naan ? 'BREAD' : i.item_id === FX.piece || i.item_id === VX.slow ? cat : 'REST' })), table_qr: { ...base.table_qr!, best_seller_category_ids: [cat] }, ...more });
+    setConfig(own());
+    const ali = await enter('Ali');
+    const order = async (item_id: string, quantity: number) => {
+      await add(ali, item_id, { quantity });
+      expect((await send(ali)).status).toBe(200);
+      later();
+      minute();
+    };
+    await order(FX.naan, 30);
+    await order(FX.piece, 9);
+    expect((await said(ali)).most_ordered).toBeNull();
+    await order(FX.piece, 1);
+    expect((await said(ali)).most_ordered).toBe(FX.piece);
+    await order(VX.slow, 10);
+    expect((await said(ali)).most_ordered, 'a tie').toBeNull();
+    const one = hub.deps.db.prepare('SELECT order_id, order_item_id FROM order_lines WHERE item_id = ? AND units = 1 ORDER BY rowid LIMIT 1').get(VX.slow) as { order_id: string; order_item_id: string };
+    ok(await post(hub, manager, 'remove-items', 'RemoveItems', { order_id: one.order_id, seating_id: hub.deps.db.prepare('SELECT seating_id FROM seating_orders WHERE order_id = ?').pluck().get(one.order_id), lines: [{ order_item_id: one.order_item_id, units: 1 }] }));
+    minute();
+    expect((await said(ali)).most_ordered).toBe(FX.piece);
+    append('stock', 'ItemMadeUnavailable', FX.piece, { item_id: FX.piece });
+    service.tick();
+    expect((await said(ali)).most_ordered, 'at once').toBeNull();
+    const plan = hub.deps.db.prepare(`EXPLAIN QUERY PLAN ${SENT}`).all({ day: '2026-01-01', dishes: '[]' }) as Array<{ detail: string }>;
+    expect(plan.filter((x) => /SCAN (orders|o|l)\b/.test(x.detail))).toEqual([]);
+  });
+
+  it('the sizes of a dish count together, by the id of the dish; one size left is enough', () => {
+    const base = menu();
+    const items = base.items.map((i) => (i.item_id === FX.piece || i.item_id === VX.slow ? { ...i, variant_group_id: 'G' } : i));
+    const config = { ...base, items };
+    expect(mostOrdered(config, new Map([['G', 12], [FX.naan, 11]]), new Map([[FX.piece, 'off']]))).toBe('G');
+    expect(mostOrdered(config, new Map([['G', 12]]), new Map([[FX.piece, 'off'], [VX.slow, 'sold_out']]))).toBeNull();
+  });
+});
 
 describe('[02q G-1, G-4] what goes beside a dish', () => {
   it('the menu carries it; a phone says "shown"; written once every 10 s; a pair the owner never made is not counted', async () => {
@@ -539,6 +601,40 @@ describe('02q §3.6, §6.2 (T-11, T-23): how far the food is', () => {
     step('ReadyToServe', { order_id, point_id: 'P1', order_item_ids: [id], table_id: T, alert_id: null });
     step('ItemDoneUndone', { order_item_id: id });
     expect((await now(ali))[0][2], 'taken back at the fire: not ready any more').not.toBe('ready');
+  });
+
+  it('[02q PR-6, T-23] after the meal: only when nothing is awaited and a person has served something; all of it by a tap says more', async () => {
+    const ali = await enter('Ali');
+    const meal = async () => (await view(ali)).after_meal;
+    await add(ali, FX.piece, { quantity: 1 });
+    await add(ali, FX.naan, { quantity: 1 });
+    await send(ali);
+    expect(await meal(), 'five seconds').toBeNull();
+    later();
+    const [first, second] = lineIds();
+    const served = (id: string, source: string) => step('ItemServed', { order_item_ids: [id], source });
+    served(first!, 'tap');
+    expect(await meal(), 'one is awaited').toBeNull();
+    served(second!, 'tap');
+    expect(await meal()).toBe('served');
+    expect((await view(ali)).rounds[0]).not.toHaveProperty('ends');
+    setConfig(menu({ show_status: false }));
+    service.tick();
+    expect(await meal(), 'the owner keeps the progress to himself').toBe('over');
+    await add(ali);
+    await send(ali);
+    later();
+    expect(await meal(), 'more is on its way').toBeNull();
+    setConfig(menu());
+    service.tick();
+    served(lineIds()[2]!, 'estimated');
+    expect(await meal(), 'part of it is a guess').toBe('over');
+  });
+
+  it('[02q PR-6] what only the system believes is on the table is no end of the meal', async () => {
+    const ali = await ordered();
+    step('ItemServed', { order_item_ids: lineIds(), source: 'estimated' });
+    expect((await view(ali)).after_meal).toBeNull();
   });
 
   it('a phone hears each step of the kitchen by itself', async () => {

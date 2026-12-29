@@ -18,11 +18,11 @@ afterEach(() => {
   setLanguage('en');
 });
 
-const HIGHLIGHT = { item_id: 'I9', windows: [] };
+const HIGHLIGHT = { item_id: 'I1', windows: [] };
 const wire = (o: Partial<TableQrWire> = {}): TableQrWire => ({ ...TableQrDocument.parse({ enabled: false }), branch_id: 'BR1', version: 'v1', saved: false, ...o });
 async function render(table_qr: TableQrWire, put?: (body: Record<string, unknown>) => Response): Promise<Call[]> {
   const { api, calls } = fakeApi((call) => {
-    if (call.url.includes('/v1/admin/menu')) return ok({ can_edit_tenant: true, tax_classes: [], categories: [], variant_groups: [], next_cursor: null, items: [{ item_id: 'I1', name: 'Roti', variant_name: null, requires_weighing: false }, { item_id: 'I2', name: 'Fish', variant_name: null, requires_weighing: true }] });
+    if (call.url.includes('/v1/admin/menu')) return ok({ can_edit_tenant: true, tax_classes: [], categories: [{ category_id: 'C1', name: 'Bread', archived_at: null }, { category_id: 'C2', name: 'Karahi', archived_at: null }], variant_groups: [], next_cursor: null, items: [{ item_id: 'I1', name: 'Roti', variant_name: null, requires_weighing: false }, { item_id: 'I2', name: 'Fish', variant_name: null, requires_weighing: true }] });
     if (call.method === 'GET') return ok({ table_qr });
     const doc = TableQrDocument.strip().parse(call.body);
     return put?.(doc) ?? ok({ table_qr: { ...table_qr, ...doc, version: 'v2', saved: true } });
@@ -85,7 +85,6 @@ describe('02q §6.6: the owner’s page', () => {
     await click(button(m.container, t('table_qr.shortcuts.add')));
     setValue(field('shortcuts_en'), '4 roti');
     setValue(field('shortcuts_ur'), '4 روٹی');
-    expect(calls.some((c) => c.url.includes('/v1/admin/menu'))).toBe(false);
     setValue(field('shortcut_kind'), 'order');
     await flush();
     expect([...field('shortcut_item').querySelectorAll('option')].map((o) => o.textContent)).toEqual([t('table_qr.dish_pick'), 'Roti']);
@@ -95,6 +94,23 @@ describe('02q §6.6: the owner’s page', () => {
     setValue(field('shortcut_item'), 'I1');
     await click(save());
     expect(sent(calls)[0]!.shortcuts).toMatchObject([{ kind: 'order', name_en: '4 roti', item_id: 'I1', quantity: 4 }]);
+  });
+
+  it('[02q G-3, PR-4, PR-6] the dishes of the day with their hours, the categories that count, what is offered after the meal', async () => {
+    const calls = await render(wire({ saved: true, best_seller_category_ids: ['C2'], repeat_category_ids: ['GONE'], after_meal_item_id: 'GONE' }));
+    await flush();
+    await click(button(m.container, t('table_qr.specials.add')));
+    await click(save());
+    expect(m.container.textContent).toContain(t('table_qr.err.special'));
+    setValue(field('special_item'), 'I1');
+    const tick = (id: string) => m.container.querySelector<HTMLButtonElement>(`[data-category="${id}"]`)!;
+    expect(tick('popular:C2').getAttribute('aria-checked')).toBe('true');
+    await click(tick('popular:C2'));
+    await click(tick('popular:C1'));
+    await click(tick('repeat:C1'));
+    setValue(field('after_meal'), 'I1');
+    await click(save());
+    expect(sent(calls)[0]).toMatchObject({ highlights: [{ item_id: 'I1', windows: [] }], best_seller_category_ids: ['C1'], repeat_category_ids: ['C1'], after_meal_item_id: 'I1' });
   });
 
   it('[02q P-1] the look is chosen here', async () => {

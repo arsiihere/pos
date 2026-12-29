@@ -32,6 +32,8 @@ export interface View {
   /** §3.4 (2): an order that waits for its five seconds */
   pending: { send_id: string; by: string; remaining_ms: number; lines: Array<{ name: string; quantity: number | null; wanted_g: number | null }> } | null;
   rounds: Array<{ order_id: string; source: 'qr' | 'staff'; by: string | null; placed_at: number; promise_ms: number | null; lines: Array<{ item_id: string | null; name: string; quantity: number; wanted_g: number | null; status: LineStatus | null }> }>;
+  /** PR-6 */
+  after_meal: 'served' | 'over' | null;
   /** B-1: the shortcuts that wait or were seen to; B-3: the bill is asked for, by the staff when `mode_id` is null */
   calls: Array<{ shortcut_id: string; at: number; done: boolean }>;
   bill_asked: { mode_id: string | null; at: number } | null;
@@ -85,9 +87,13 @@ export interface Availability {
   unavailable: Array<{ item_id: string; why: Why }>;
   /** P-2: only where the owner shows it */
   minutes?: Record<string, number>;
+  /** G-3: the owner's dishes of the day, now */
+  special: string[];
+  /** PR-4: a size group or an item */
+  most_ordered: string | null;
 }
 export interface Menu {
-  settings: { confirm_popup: boolean; default_serve: 'sync' | 'immediate'; show_bill: boolean; shortcuts: Array<{ shortcut_id: string; kind: 'call' | 'order'; name_en: string; name_ur: string; item_id?: string; quantity?: number }>; note_chips: Array<{ chip_id: string; en: string; ur: string }> };
+  settings: { confirm_popup: boolean; default_serve: 'sync' | 'immediate'; show_bill: boolean; shortcuts: Array<{ shortcut_id: string; kind: 'call' | 'order'; name_en: string; name_ur: string; item_id?: string; quantity?: number }>; note_chips: Array<{ chip_id: string; en: string; ur: string }>; repeat_category_ids: string[]; after_meal_item_id: string | null };
   payment_modes: Array<{ mode_id: string; name: string }>;
   prices: { currency: string; exponent: number; tax_extra: boolean; service_charge_bp: number };
   categories: Array<{ category_id: string; name: string }>;

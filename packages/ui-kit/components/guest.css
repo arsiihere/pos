@@ -46,7 +46,7 @@
 /* Send (plan task 19) */
 .gq .gq__note--good { background: #0f6b4f; color: #fff; }
 .gq__modes { display: grid; gap: 8px; margin-block-start: 12px; }
-.gq .gq__wide { inline-size: 100%; min-height: 52px; }
+.gq .gq__wide { inline-size: 100%; min-height: 52px; margin-block-start: 8px; }
 .gq__modes button { display: flex; justify-content: space-between; gap: 12px; min-height: 48px; align-items: center; }
 .gq__bill + .gq__bill { border-block-start: 1px solid currentColor; }
 .gq__old { display: block; inline-size: 100%; min-height: 44px; }
@@ -65,6 +65,9 @@
 .gq__round li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 12px; overflow-wrap: anywhere; }
 .gq__status { color: var(--gq-soft); }
 .gq__status--ready, .gq__status--served { font-weight: 700; color: inherit; }
+.gq__tag { position: relative; z-index: 2; display: inline-block; margin-block-start: 4px; padding: 2px 8px; border-radius: 4px; background: #fff; color: #1d0b08; font-size: 14px; font-weight: 750; }
+.gq--plain .gq__tag { padding: 0; background: none; color: var(--gq-red); }
+.gq__special > h2 { color: var(--gq-red); }
 .gq__offer { position: sticky; bottom: calc(58px + env(safe-area-inset-bottom)); z-index: 3; display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 8px 12px; padding: 12px 20px; background: #fff; border-block-start: 3px solid var(--gq-ink); }
 .gq__offer p { grid-column: 1 / -1; font-size: 18px; }
 .gq .gq__offer button { min-height: 48px; font-size: 17px; }
@@ -191,8 +194,7 @@
 .gq--plain .gq__menu section > h2 { font-size: 22px; padding-block-end: 4px; }
 /* one dish a row: the words, then the plate with the + on its rim */
 .gq--plain .gq__cards { grid-template-columns: 1fr; }
-.gq--plain .gq__card { grid-column: 1; min-height: 96px; justify-content: center; gap: 4px; padding: 16px 84px 16px 20px; border-block-end: 1px solid var(--gq-line); }
-.gq--plain[dir='rtl'] .gq__card { padding-inline: 20px 84px; }
+.gq--plain .gq__card { grid-column: 1; min-height: 96px; justify-content: center; gap: 4px; padding-block: 16px; padding-inline: 20px 84px; border-block-end: 1px solid var(--gq-line); }
 .gq--plain .gq__card--photo { min-height: 128px; padding-inline-end: 140px; }
 .gq--plain .gq__card--photo::before { content: none; }
 .gq--plain .gq__card h3 { font-size: 19px; }

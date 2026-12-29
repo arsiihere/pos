@@ -2,6 +2,7 @@ import { join } from 'node:path';
 import { DomainError, GUEST_ACTOR_ID } from '@pos/domain';
 import { openDayStartMs, type EngineState } from '@pos/engine';
 import { itemMinutes } from './item-time.js';
+import { mostOrdered, specialsNow, unitsToday } from './today.js';
 import { tableQrOf, type BranchConfig, type GuestsNow, type GuestBillAskedPayload, type PosEvent, type SnapshotTableQr } from '@pos/events';
 import { hubBilling } from '../billing/defaults.js';
 import type { CommandCtx } from '../commands/registry.js';
@@ -69,8 +70,9 @@ export interface GuestView {
   /** §3.4 (2): the order that waits for its five seconds */
   pending: { send_id: string; by: string; remaining_ms: number; lines: Array<{ name: string; quantity: number | null; wanted_g: number | null }> } | null;
   /** `status` null = the owner does not show it */
-  rounds: Array<Omit<GuestRoundView, 'member_id' | 'lines'> & { by: string | null; lines: Array<Omit<GuestRoundView['lines'][number], 'status'> & { status: GuestRoundView['lines'][number]['status'] | null }> }>;
-  again: never[];
+  rounds: Array<Omit<GuestRoundView, 'member_id' | 'lines' | 'ends'> & { by: string | null; lines: Array<Omit<GuestRoundView['lines'][number], 'status'> & { status: GuestRoundView['lines'][number]['status'] | null }> }>;
+  /** PR-6: `served` = a person has seen all of it on the table; `over` = nothing is awaited, part of it by the counter or a guess */
+  after_meal: 'served' | 'over' | null;
   /** B-1: the shortcuts that wait, and those done in the last minutes (R8-5) */
   calls: Array<{ shortcut_id: string; at: number; done: boolean }>;
   /** B-3: `mode_id` null = the staff asked for it */
@@ -573,8 +575,7 @@ export class GuestService {
       // §3.2: "no cart"; the lines stay in the memory for when the table goes on
       cart: { lines: shown === 'paid' || shown === 'paused' ? [] : this.viewLines(visit, members) },
       pending: this.pendingView(visit.visit_id),
-      rounds: this.rounds(visit, qr),
-      again: [],
+      ...this.rounds(visit, qr),
       calls: this.callsOf(visit),
       bill_asked: seating?.bill_requested_at == null ? null : { mode_id: visit.bill_mode_id, at: seating.bill_requested_at },
       notice: this.sends.notice(visit.visit_id),
@@ -584,20 +585,25 @@ export class GuestService {
   }
 
   /** §6.2: kept between the commits of the staff and the kitchen, so that a cart tap reads nothing */
-  private rounds(visit: VisitRow, qr: SnapshotTableQr): GuestView['rounds'] {
+  private rounds(visit: VisitRow, qr: SnapshotTableQr): Pick<GuestView, 'rounds' | 'after_meal'> {
     let all = this.roundsNow.get(visit.visit_id);
     if (all === undefined) {
       const config = branchConfig();
       all = config === null ? [] : roundsOf({ db: this.deps.db, config, state: this.state, now: this.now }, visit);
       this.roundsNow.set(visit.visit_id, all);
     }
-    return all.map(({ member_id, promise_ms, lines, ...r }) => ({
-      ...r,
+    const ends = new Set(all.flatMap((r) => r.ends));
+    const over = ends.has('tap') && !ends.has('waiting') && this.sends.of(visit.visit_id) === null;
+    const rounds = all.map(({ order_id, source, placed_at, member_id, promise_ms, lines }) => ({
+      order_id,
+      source,
+      placed_at,
       by: member_id === null ? null : this.nameOfFormer(member_id),
       promise_ms: qr.show_promise ? promise_ms : null,
       // the owner may keep the progress to himself; that a dish was taken off is always said (R11-8)
       lines: lines.map((l) => ({ ...l, status: qr.show_status || l.status === 'removed' ? l.status : null })),
     }));
+    return { rounds, after_meal: !over ? null : ends.has('other') || !qr.show_status ? 'over' : 'served' };
   }
 
   private pendingView(visit_id: string): GuestView['pending'] {
@@ -910,7 +916,7 @@ export class GuestService {
       this.timesAt = now_ms;
       this.times = itemMinutes(this.state, this.config(), now_ms);
     }
-    const body = { menu: this.menu().etag, day_open, unavailable: [...map].map(([item_id, why]) => ({ item_id, why })), ...(timed && day_open ? { minutes: this.times } : {}) };
+    const body = { menu: this.menu().etag, day_open, unavailable: [...map].map(([item_id, why]) => ({ item_id, why })), ...(timed && day_open ? { minutes: this.times } : {}), special: specialsNow(this.settings(), map, now_ms, utc_offset_ms), most_ordered: this.most(map, minute) };
     const same = this.availability !== null && JSON.stringify({ ...JSON.parse(this.availability.json), version: undefined }) === JSON.stringify(body);
     if (same) return this.availability!;
     const version = (this.availability?.version ?? 0) + 1;
@@ -932,6 +938,15 @@ export class GuestService {
       this.scanning = false;
     }
   }
+  /** PR-4: counted once a minute, and only while a phone looks; what is sold out loses the tag at once */
+  private most(why: ReadonlyMap<string, Why>, minute: number): string | null {
+    const day = this.state.business_day;
+    if (day === null) return null;
+    const id = `${minute} ${currentConfigEntry()?.snapshotHash}`;
+    if (this.sales.id !== id) this.sales = { id, units: unitsToday(this.deps.db, this.config(), this.settings(), day.business_date) };
+    return mostOrdered(this.config(), this.sales.units, why);
+  }
+  private sales: { id: string; units: ReadonlyMap<string, number> } = { id: '', units: new Map() };
   /** P-2: read at most every 30 seconds, and only while a phone looks */
   private times: Record<string, number> = {};
   private timesAt = -Infinity;

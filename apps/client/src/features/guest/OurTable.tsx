@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
-import { GuestError, guestApi, hubNow, wordOf, type Bill, type Bills, type BillSum, type Menu, type View } from './api';
+import { GuestError, guestApi, hubNow, wordOf, type Bill, type Bills, type BillSum, type CartOp, type Menu, type View, type Why } from './api';
 import { clockTime, money, Rounds, Sheet, sign } from './Order';
-import { photoUrl } from './Menu';
+import { asIs, photoUrl } from './Menu';
 import { store, type OldBill } from './store';
 import type { Key, Lang, T } from './text';
 
@@ -13,7 +13,7 @@ const BILL_AGAIN_MS = 500;
 const at = (ms: number): string => `\u2066${clockTime(ms)}\u2069`;
 const own = (text: string): string => `\u2068${text}\u2069`;
 
-export function OurTable({ t, lang, token, view, menu, live }: { t: T; lang: Lang; token: string; view: View; menu: Menu; live: boolean }) {
+export function OurTable({ t, lang, token, view, menu, live, more }: { t: T; lang: Lang; token: string; view: View; menu: Menu; live: boolean; more: More }) {
   const [bill, setBill] = useState(false);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<Key | null>(null);
@@ -31,22 +31,29 @@ export function OurTable({ t, lang, token, view, menu, live }: { t: T; lang: Lan
   const ordered = view.rounds.some((r) => r.lines.some((l) => l.status !== 'removed'));
   const paid = view.shown === 'paid';
   const ask = (mode_id: string) => run(() => guestApi.askBill(token, mode_id));
+  const rounds = (
+    <>
+      <Rounds t={t} view={view} />
+      <Calls t={t} lang={lang} token={token} view={view} menu={menu} live={live} />
+    </>
+  );
   return (
     <>
       <Head t={t} view={view} menu={menu} />
-      <Rounds t={t} view={view} />
-      <Calls t={t} lang={lang} token={token} view={view} menu={menu} live={live} />
+      {view.after_meal !== null && <After t={t} view={view} menu={menu} {...more} />}
+      {view.after_meal === null && rounds}
       {(ordered || paid) && (
         <section>
           <h2>{t('bill')}</h2>
           <Asked t={t} view={view} menu={menu} />
           {view.settings.show_bill ? (
-            <button type="button" className="gq__wide" disabled={!live} onClick={() => setBill(true)}>{t('see_bill')}</button>
+            <button type="button" className={view.after_meal === null ? 'gq__wide' : 'gq__wide gq__go'} disabled={!live} onClick={() => setBill(true)}>{t(view.after_meal === null || paid ? 'see_bill' : 'ask_bill')}</button>
           ) : (
             !paid && <Modes t={t} view={view} modes={menu.payment_modes.map((m) => ({ ...m, amount: null }))} busy={!live || busy} ask={ask} />
           )}
         </section>
       )}
+      {view.after_meal !== null && rounds}
       {!bill && problem !== null && <p className="gq__note" role="alert">{t(problem)}</p>}
       {bill && view.settings.show_bill && (
         <Sheet label={t('bill')} onClose={() => setBill(false)}>
@@ -70,6 +77,54 @@ export function OurTable({ t, lang, token, view, menu, live }: { t: T; lang: Lan
   );
 }
 
+interface More {
+  why: ReadonlyMap<string, Why>;
+  can: boolean;
+  tap: (op: CartOp) => Promise<boolean>;
+  /** something must be chosen first: its page on the menu */
+  open: (item_id: string) => void;
+}
+
+/** PR-6: what they had, again, as many as they sent last; and the owner's one dish. With its price, into the cart. */
+function After({ t, view, menu, why, can, tap, open }: More & { t: T; view: View; menu: Menu }) {
+  const had = new Map<string, number>();
+  for (const r of [...view.rounds].reverse()) {
+    const sent = new Map<string, number>();
+    for (const l of r.lines) if (l.item_id !== null && l.status !== 'removed') sent.set(l.item_id, (sent.get(l.item_id) ?? 0) + l.quantity);
+    for (const [id, n] of sent) if (!had.has(id)) had.set(id, n);
+  }
+  const free = (id: string) => !why.has(id) && !view.cart.lines.some((l) => l.item_id === id);
+  const dish = (id: string) => menu.items.find((i) => i.item_id === id);
+  const again = [...had].flatMap(([id, quantity]) => {
+    const item = dish(id);
+    return item !== undefined && !item.weighed && menu.settings.repeat_category_ids.includes(item.category_id) && free(id) ? [{ item, quantity }] : [];
+  });
+  const last = menu.settings.after_meal_item_id === null ? undefined : dish(menu.settings.after_meal_item_id);
+  const offers = [...again.slice(0, 2), ...(last !== undefined && free(last.item_id) && !again.slice(0, 2).some((a) => a.item === last) ? [{ item: last, quantity: 1 }] : [])];
+  if (!can || offers.length === 0) return null;
+  return (
+    <section>
+      <h2>{t('more_of_it')}</h2>
+      <div className="gq__modes">
+        {offers.map(({ item, quantity }) => (
+          <button
+            key={item.item_id}
+            type="button"
+            onClick={() => {
+              const op = item.weighed ? null : asIs(menu, item);
+              if (op === null) open(item.item_id);
+              else void tap({ ...op, quantity });
+            }}
+          >
+            <bdi>{quantity > 1 && `${quantity} × `}{item.name}{item.size === null ? '' : ` ${item.size}`}</bdi>
+            <b><bdi dir="ltr">+{money(item.price_minor * quantity, menu.prices.exponent)}</bdi></b>
+          </button>
+        ))}
+      </div>
+    </section>
+  );
+}
+
 /** Design A: how long still, over the picture of what is coming. The time only where the owner shows it (R5-3). */
 function Head({ t, view, menu }: { t: T; view: View; menu: Menu }) {
   const [now, setNow] = useState(Date.now);
@@ -85,7 +140,7 @@ function Head({ t, view, menu }: { t: T; view: View; menu: Menu }) {
   return (
     <div className={photo === null ? 'gq__welcome gq__welcome--low' : 'gq__welcome gq__welcome--low gq__welcome--photo'}>
       {photo !== null && <img src={photoUrl(photo)} alt="" />}
-      <h2>{last !== null && last > now ? t('to_go', { n: Math.ceil((last - now) / 60_000) }) : t('your_food')}</h2>
+      <h2>{last !== null && last > now ? t('to_go', { n: Math.ceil((last - now) / 60_000) }) : t(view.after_meal === 'served' ? 'all_served' : view.after_meal === 'over' ? 'enjoy' : 'your_food')}</h2>
     </div>
   );
 }

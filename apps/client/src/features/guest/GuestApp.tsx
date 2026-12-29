@@ -7,6 +7,7 @@ import { store } from './store';
 import { openStream } from './stream';
 import { hasKey, translator, type Key, type Lang, type T } from './text';
 
+const NONE: string[] = [];
 const NO_MINUTES = {};
 
 // 02q §8.1, plan tasks 17 and 19: scan, name, "Are you together?", one live cart, reconnect; Send is in Order.tsx. Plain
@@ -239,6 +240,7 @@ interface TableProps {
   over: (why: Key) => void;
 }
 function Table({ t, lang, token, view, setView, over }: TableProps) {
+  const [start, setStart] = useState<string | null>(null);
   const [tab, setTab] = useState<'menu' | 'cart' | 'ours'>('menu');
   const [live, setLive] = useState(true);
   const [availability, setAvailability] = useState<Availability | null>(null);
@@ -359,12 +361,15 @@ function Table({ t, lang, token, view, setView, over }: TableProps) {
       {problem !== null && <p className="gq__note" role="alert">{t(problem)}</p>}
       <main className="gq__main" aria-busy={waiting > 0}>
         {at === 'ours' ? (
-          menu === null ? <p role="status">{t('loading')}</p> : <OurTable t={t} lang={lang} token={token} view={view} menu={menu} live={live} />
+          menu === null ? <p role="status">{t('loading')}</p> : <OurTable t={t} lang={lang} token={token} view={view} menu={menu} live={live} more={{ why, can: canChoose, tap, open: (id) => {
+            setStart(id);
+            setTab('menu');
+          } }} />
         ) : at === 'menu' ? (
           menu === null ? <p role="status">{t('loading')}</p> : (
             <>
               <Calls t={t} lang={lang} token={token} view={view} menu={menu} live={live} compact />
-              <MenuList t={t} lang={lang} token={token} view={view} menu={menu} minutes={availability?.minutes ?? NO_MINUTES} why={why} can={canChoose} look={noCart} problem={problem} tap={tap} />
+              <MenuList t={t} lang={lang} token={token} view={view} menu={menu} minutes={availability?.minutes ?? NO_MINUTES} special={availability?.special ?? NONE} mostOrdered={availability?.most_ordered ?? null} start={start} why={why} can={canChoose} look={noCart} problem={problem} tap={tap} />
             </>
           )
         ) : (
@@ -375,7 +380,10 @@ function Table({ t, lang, token, view, setView, over }: TableProps) {
         )}
       </main>
       <nav className="gq__tabs">
-        <button type="button" aria-pressed={at === 'menu'} onClick={() => setTab('menu')}>{t('menu')}</button>
+        <button type="button" aria-pressed={at === 'menu'} onClick={() => {
+          setStart(null);
+          setTab('menu');
+        }}>{t('menu')}</button>
         {!noCart && (
           <button type="button" aria-pressed={tab === 'cart'} onClick={() => setTab('cart')}>
             {t('cart')} ({count})

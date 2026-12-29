@@ -10,10 +10,10 @@ import { blocks } from './stream';
 // 02q §8.1 (plan task 17): scan, name, "Are you together?", the shared cart, a lost line, a reload.
 
 const line = (o: object = {}) => ({ line_id: 'L1', item_id: 'I1', deal_id: null, name: 'Naan', options: [], quantity: 2, wanted_g: null, chips: [], note: null, price_minor: 8000, added_by: 'Sara', last_change: null, blocked: null, ...o });
-const view = (o: object = {}) => ({ version: 5, state: 'CHOOSING', shown: 'open', tables: ['7'], ask_party_size: false, still_choosing: false, me: { member_id: 'M1', name: 'Ali' }, members: [{ member_id: 'M1', name: 'Ali', here: true }, { member_id: 'M2', name: 'Sara', here: true }], cart: { lines: [line()] }, pending: null, rounds: [], calls: [], bill_asked: null, notice: null, settings: { show_status: true, show_bill: true }, ...o });
+const view = (o: object = {}) => ({ version: 5, state: 'CHOOSING', shown: 'open', tables: ['7'], ask_party_size: false, still_choosing: false, me: { member_id: 'M1', name: 'Ali' }, members: [{ member_id: 'M1', name: 'Ali', here: true }, { member_id: 'M2', name: 'Sara', here: true }], cart: { lines: [line()] }, pending: null, after_meal: null, rounds: [], calls: [], bill_asked: null, notice: null, settings: { show_status: true, show_bill: true }, ...o });
 const quote = (o: object = {}) => ({ quote_hash: 'H1', lines: [{ ...line(), left: null }], totals: [{ total_minor: 928000, modes: ['Cash'] }, { total_minor: 840000, modes: ['Card', 'Wallet'] }], choosing: [], promise_ms: null, ...o });
 const MENU = {
-  settings: { confirm_popup: true, default_serve: 'sync', show_bill: true, shortcuts: [{ shortcut_id: 'water', kind: 'call', name_en: 'Water', name_ur: 'پانی' }, { shortcut_id: 'roti', kind: 'order', name_en: '4 roti', name_ur: '4 روٹی' }], note_chips: [{ chip_id: 'mild', en: 'Less spicy', ur: 'کم مرچ' }] },
+  settings: { confirm_popup: true, default_serve: 'sync', show_bill: true, shortcuts: [{ shortcut_id: 'water', kind: 'call', name_en: 'Water', name_ur: 'پانی' }, { shortcut_id: 'roti', kind: 'order', name_en: '4 roti', name_ur: '4 روٹی' }], note_chips: [{ chip_id: 'mild', en: 'Less spicy', ur: 'کم مرچ' }], repeat_category_ids: [] as string[], after_meal_item_id: null as string | null },
   payment_modes: [{ mode_id: 'cash', name: 'Cash' }, { mode_id: 'card', name: 'Card' }],
   prices: { currency: 'PKR', exponent: 2, tax_extra: true, service_charge_bp: 0 },
   categories: [{ category_id: 'C1', name: 'Bread' }],
@@ -295,6 +295,48 @@ describe('02q §8.1: at the table', () => {
     await plus();
     expect(offer(), 'the other is sold out').toBeNull();
     expect([store.refused('TOK'), store.refused('NEXT')]).toEqual([['I3'], []]);
+  });
+
+  it('[02q G-3, PR-4] the dishes of the day stand first, with their price and +; the most ordered one is marked, on any of its places', async () => {
+    await seated();
+    expect(dom.container.querySelector('.gq__special')).toBeNull();
+    await lines[0]!.say('availability', { version: 2, menu: '"a"', day_open: true, unavailable: [], special: ['I2', 'GONE'], most_ordered: 'I2' });
+    const special = dom.container.querySelector('.gq__special')!;
+    expect([...special.querySelectorAll('h3')].map((h) => h.textContent)).toEqual(['Karahi Full']);
+    expect(special.querySelector('.gq__plus')).not.toBeNull();
+    expect(dom.container.querySelectorAll('.gq__tag')).toHaveLength(2);
+    await lines[0]!.say('availability', { version: 3, menu: '"a"', day_open: true, unavailable: [], special: [], most_ordered: null });
+    expect(dom.container.querySelector('.gq__special, .gq__tag')).toBeNull();
+  });
+
+  it('[02q PR-6] after the meal: what they had, as many as they sent last, the owner’s dish, and the bill; a dish that needs a choice opens its page', async () => {
+    const tea = { ...MENU.items[0]!, item_id: 'T1', category_id: 'C9', name: 'Tea', price_minor: 10000 };
+    answers['GET /menu'] = () => reply(200, { data: { ...MENU, settings: { ...MENU.settings, repeat_category_ids: ['C1'], after_meal_item_id: 'T1' }, items: [...MENU.items, tea] } });
+    await seated();
+    const had = (item_id: string, name: string, quantity: number, status = 'served') => ({ item_id, name, quantity, wanted_g: null, status });
+    const rounds = [{ ...round, lines: [had('I1', 'Naan', 9)] }, { ...round, order_id: 'O2', lines: [had('I1', 'Naan', 4), had('I1', 'Naan', 2, 'counter'), had('I2', 'Karahi', 1), had('I9', 'Off the menu', 1)] }];
+    await lines[0]!.say('view', view({ version: 6, cart: { lines: [] }, rounds }));
+    await tap('Our table');
+    expect(dom.text()).not.toContain('Something more?');
+    await lines[0]!.say('view', view({ version: 7, cart: { lines: [] }, rounds, after_meal: 'served' }));
+    expect(dom.text()).toContain('Everything is on the table');
+    const offers = () => [...dom.container.querySelectorAll<HTMLElement>('.gq__modes button')];
+    expect(offers().map((b) => b.textContent)).toEqual(['6 × Naan+240', 'Karahi Full+2,160', 'Tea+100']);
+    dom.click(offers()[0]);
+    await flush(8);
+    expect(calls.at(-1)!.body.op).toEqual({ kind: 'add', item_id: 'I1', quantity: 6, options: [], deal_choices: [], chips: [], note: '' });
+    dom.click([...dom.container.querySelectorAll('button')].find((b) => b.textContent === 'Ask for the bill'));
+    await read();
+    expect(dom.container.querySelector('[role="dialog"]')?.getAttribute('aria-label')).toBe('Bill');
+    dom.click([...dom.container.querySelectorAll('button')].find((b) => b.textContent === 'Close'));
+    await lines[0]!.say('view', view({ version: 8, cart: { lines: [] }, rounds, after_meal: 'over' }));
+    expect(dom.text()).toContain('Enjoy your food');
+    dom.click(offers()[1]);
+    await flush(8);
+    expect(dom.container.querySelector('[role="dialog"]')?.getAttribute('aria-label')).toBe('Karahi Full');
+    await lines[0]!.say('view', view({ version: 9, shown: 'paid', cart: { lines: [] }, rounds, after_meal: 'served' }));
+    await tap('Our table');
+    expect(dom.text(), 'paid: nothing is offered').not.toContain('Something more?');
   });
 
   it('a lost answer is asked again with the same op_id', async () => {

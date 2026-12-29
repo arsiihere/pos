@@ -17,6 +17,9 @@ export interface GuestMenu {
     default_serve: 'sync' | 'immediate';
     shortcuts: Array<{ shortcut_id: string; kind: 'call' | 'order'; name_en: string; name_ur: string; icon: string; item_id?: string; quantity?: number }>;
     note_chips: Array<{ chip_id: string; en: string; ur: string }>;
+    /** PR-6: what the screen after the meal offers */
+    repeat_category_ids: string[];
+    after_meal_item_id: string | null;
   };
   /** B-3: what can be asked for; the owner's names */
   payment_modes: Array<{ mode_id: string; name: string }>;
@@ -64,6 +67,8 @@ export function guestMenu(config: BranchConfig, business_date: string, photo: (i
       default_serve: qr.default_serve,
       shortcuts: qr.shortcuts.map((s) => ({ shortcut_id: s.shortcut_id, kind: s.kind, name_en: s.name_en, name_ur: s.name_ur, icon: s.icon, ...(s.kind === 'order' ? { item_id: s.item_id, quantity: s.quantity } : {}) })),
       note_chips: qr.note_chips.map((c) => ({ chip_id: c.chip_id, en: c.en, ur: c.ur })),
+      repeat_category_ids: qr.repeat_category_ids,
+      after_meal_item_id: qr.after_meal_item_id,
     },
     payment_modes: bySort(billing.settings.payment_modes.filter((m) => m.is_active)).map((m) => ({ mode_id: m.mode_id, name: m.name })),
     prices: {
