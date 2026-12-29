@@ -106,7 +106,7 @@ export const BILLING_KIND_KEYS_05_2 = [
 ] as const satisfies readonly MessageKey[];
 
 /** §9 codes whose `details.reason` picks the text (`errors.<code>.<reason>`). */
-// ⚠️ 05 v1.0.41 DB-4: + PAYMENT_NOT_VERIFIABLE { reason: 'removed' | 'not_to_verify' }; DB-12: + INVOICE_NOT_RETURNABLE
+// ⚠️ 05 v1.0.41 DB-4: + PAYMENT_NOT_VERIFIABLE { reason: 'removed' | 'not_to_verify' }, ⚠️ 12r v0.10 DP-12b: + number_used, door_payment_low, door_payment_changed, rider_said_cash; DB-12: + INVOICE_NOT_RETURNABLE
 const BY_REASON = new Set(['SHIFT_NOT_OPEN', 'BILL_SPLIT_INVALID', 'PERMISSION_DENIED', 'DAY_CLOSE_BLOCKED', 'PAYMENT_NOT_VERIFIABLE', 'INVOICE_NOT_RETURNABLE']);
 
 const has = (key: string): key is MessageKey => key in en;

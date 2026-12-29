@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { t } from '../../../../../i18n';
 import { fill } from '../../../../../i18n/en';
 import { carriedTag } from '../../../../../i18n/token-label';
@@ -7,14 +7,14 @@ import { minorOf } from '../../../../desk/format';
 import { Ico, Money } from '../../../../desk/parts';
 import { useShell } from '../../../shell/hooks';
 import { money } from '../../money';
-import { PicIco } from './DoorRow';
+import { DoorPicture } from './DoorPicture';
 import type { RiderCashDelivery } from './model';
-import { doorDue, doorModesOf, type DoorAsk, type DoorTick, type ExtraChoice } from './settle-model';
+import { doorDue, doorModesOf, toggleExtra, type DoorAsk, type DoorTick, type ExtraChoice, type ExtraNamed } from './settle-model';
 
 // 12r v0.10 §3.7 DP-5, DP-16, §3.8 PH-4 (frames DoorCheck, ExtraFor): the sheets RiderSettle opens in its place: the number and the
 // amount she saw in the account, the customer's picture, and "Which order is this Rs 1,740 for?".
 
-function Sheet(p: { id: string; title: string; sub?: string; onClose(): void; children: ReactNode; foot: ReactNode }) {
+export function Sheet(p: { id: string; title: string; sub?: string; onClose(): void; children: ReactNode; foot: ReactNode; back?: string }) {
   const shell = useShell();
   return (
     <Dialog sheet={shell.phone || shell.portrait} labelledBy={p.id} onClose={p.onClose} className="dl-settle-dlg">
@@ -28,38 +28,11 @@ function Sheet(p: { id: string; title: string; sub?: string; onClose(): void; ch
       {p.children}
       <div className="dlg__f">
         <button type="button" className="tk-btn tk-btn--lg" data-door-back="" onClick={p.onClose}>
-          {t('ds.back')}
+          {p.back ?? t('ds.back')}
         </button>
         {p.foot}
       </div>
     </Dialog>
-  );
-}
-
-/** the picture the rider sent; read with the session, shown from a blob URL */
-export function DoorPicture({ id, has }: { id: string | null; has: boolean }) {
-  const { api } = useShell();
-  const [src, setSrc] = useState<string | null | undefined>(undefined);
-  useEffect(() => {
-    if (id === null || !has) return;
-    let gone = false;
-    let made: string | null = null;
-    void api.doorPhoto(id).then((blob) => {
-      if (gone) return;
-      made = blob === null ? null : URL.createObjectURL(blob);
-      setSrc(made);
-    });
-    return () => {
-      gone = true;
-      if (made !== null) URL.revokeObjectURL(made);
-    };
-  }, [api, id, has]);
-  if (typeof src === 'string') return <img className="dl-pic" data-door-picture="" src={src} alt={t('ds.door.see')} onError={() => setSrc(null)} />;
-  return (
-    <div className="dl-pic dl-pic--none" data-door-picture-none="">
-      <PicIco />
-      {t(!has || id === null ? 'ds.pic.none' : src === null ? 'ds.pic.gone' : 'ds.pic.loading')}
-    </div>
   );
 }
 
@@ -73,7 +46,33 @@ export function PictureSheet(p: { d: RiderCashDelivery; ask: DoorAsk; onClose():
   );
 }
 
-const text = (minor: number) => String(minor / minorOf(1));
+export const amountText = (minor: number) => String(minor / minorOf(1));
+
+/** what she found in the account: how it was paid, its number and the amount */
+export function FoundFields(p: { modes: readonly string[]; mode_id: string; onMode(id: string): void; reference: string; onReference(v: string): void; amount: string; onAmount(v: string): void; modeName(id: string): string }) {
+  return (
+    <>
+      <div className="tk-field">
+        <span>{t('ds.chk.paid_by')}</span>
+        <div className="dl-ask" role="group" aria-label={t('ds.chk.paid_by')}>
+          {p.modes.map((id) => (
+            <button key={id} type="button" className="tk-btn" data-door-mode={id} aria-pressed={id === p.mode_id} onClick={() => p.onMode(id)}>
+              {p.modeName(id)}
+            </button>
+          ))}
+        </div>
+      </div>
+      <label className="tk-field">
+        <span>{t('ds.chk.number')}</span>
+        <input className="tk-input" dir="ltr" maxLength={40} data-door-ref="" value={p.reference} onChange={(e) => p.onReference(e.currentTarget.value)} />
+      </label>
+      <label className="tk-field">
+        <span>{t('ds.chk.amount')}</span>
+        <input className="tk-input" dir="ltr" inputMode="decimal" data-door-seen="" value={p.amount} onChange={(e) => p.onAmount(/^\d{0,7}(\.\d{0,2})?/.exec(e.currentTarget.value.replace(/[^0-9.]/g, ''))![0])} />
+      </label>
+    </>
+  );
+}
 
 export function DoorCheck(p: { rider: string; d: RiderCashDelivery; ask: DoorAsk; cash: readonly string[]; modeName(id: string): string; onClose(): void; onChecked(tick: DoorTick): void }) {
   const x = p.ask.payment;
@@ -85,7 +84,7 @@ export function DoorCheck(p: { rider: string; d: RiderCashDelivery; ask: DoorAsk
   const due = doorDue(p.d, mode_id);
   // prefilled with the phone's amount; another mode has its own price
   const start = x !== null && mode_id === x.mode_id ? x.shown_minor : due;
-  const amount = typed ?? (start === null ? '' : text(start));
+  const amount = typed ?? (start === null ? '' : amountText(start));
   const seen_minor = minorOf(Number(amount === '' ? 0 : amount));
   const low = (due ?? 1) - seen_minor;
   const ready = mode_id !== '' && ref.trim() !== '' && low <= 0;
@@ -112,24 +111,7 @@ export function DoorCheck(p: { rider: string; d: RiderCashDelivery; ask: DoorAsk
       <div className="dl-chk" data-door-check={p.ask.id}>
         <DoorPicture id={x?.door_payment_id ?? null} has={x?.has_photo === true} />
         <div className="dl-chk__f">
-          <div className="tk-field">
-            <span>{t('ds.chk.paid_by')}</span>
-            <div className="dl-ask" role="group" aria-label={t('ds.chk.paid_by')}>
-              {modes.map((id) => (
-                <button key={id} type="button" className="tk-btn" data-door-mode={id} aria-pressed={id === mode_id} onClick={() => (setMode(id), setTyped(null))}>
-                  {p.modeName(id)}
-                </button>
-              ))}
-            </div>
-          </div>
-          <label className="tk-field">
-            <span>{t('ds.chk.number')}</span>
-            <input className="tk-input" dir="ltr" maxLength={40} data-door-ref="" value={ref} onChange={(e) => setRef(e.currentTarget.value)} />
-          </label>
-          <label className="tk-field">
-            <span>{t('ds.chk.amount')}</span>
-            <input className="tk-input" dir="ltr" inputMode="decimal" data-door-seen="" value={amount} onChange={(e) => setTyped(/^\d{0,7}(\.\d{0,2})?/.exec(e.currentTarget.value.replace(/[^0-9.]/g, ''))![0])} />
-          </label>
+          <FoundFields modes={modes} mode_id={mode_id} onMode={(id) => (setMode(id), setTyped(null))} reference={ref} onReference={setRef} amount={amount} onAmount={setTyped} modeName={p.modeName} />
           {due !== null && low > 0 && (
             <div className="tk-banner tk-banner--warn" role="alert" data-door-low="">
               {fill(t('ds.chk.low'), { amount: money(low) })}
@@ -142,18 +124,22 @@ export function DoorCheck(p: { rider: string; d: RiderCashDelivery; ask: DoorAsk
   );
 }
 
-export function ExtraSheet(p: { rider: string; extra_minor: number; given_minor: number; should_minor: number; choices: ExtraChoice[]; modeOf(order_id: string): string; onClose(): void; onSave(order_id: string | null): void }) {
-  const [pick, setPick] = useState<string | null | undefined>(undefined);
-  const row = (id: string | null, icon: 'undo' | 'phone' | 'info', title: string, sub: string, minor: number | null) => (
-    <button key={id ?? ''} type="button" className={pick === id ? 'is-sel' : ''} aria-pressed={pick === id} data-extra={id ?? 'unknown'} onClick={() => setPick(id)}>
-      <Ico n={icon} />
-      <span>
-        <b>{title}</b>
-        <small>{sub}</small>
-      </span>
-      {minor !== null && <Money m={minor} />}
-    </button>
-  );
+/** DP-16: the orders the extra is for (more than one can be named), or "I don't know" */
+export function ExtraSheet(p: { rider: string; extra_minor: number; given_minor: number; should_minor: number; choices: ExtraChoice[]; said: ExtraNamed | null; modeOf(order_id: string): string; onClose(): void; onSave(said: ExtraNamed): void }) {
+  const [pick, setPick] = useState<ExtraNamed | null>(p.said);
+  const row = (id: string | null, icon: 'undo' | 'phone' | 'info', title: string, sub: string, minor: number | null) => {
+    const on = pick !== null && (id === null ? pick.length === 0 : pick.includes(id));
+    return (
+      <button key={id ?? ''} type="button" className={on ? 'is-sel' : ''} aria-pressed={on} data-extra={id ?? 'unknown'} onClick={() => setPick(id === null ? [] : toggleExtra(p.choices, pick ?? [], id))}>
+        <Ico n={icon} />
+        <span>
+          <b>{title}</b>
+          <small>{sub}</small>
+        </span>
+        {minor !== null && <Money m={minor} />}
+      </button>
+    );
+  };
   return (
     <Sheet
       id="ds-ex-t"
@@ -161,13 +147,13 @@ export function ExtraSheet(p: { rider: string; extra_minor: number; given_minor:
       sub={fill(t('ds.ex.sub'), { name: p.rider, given: money(p.given_minor), due: money(p.should_minor) })}
       onClose={p.onClose}
       foot={
-        <button type="button" className="tk-btn tk-btn--lg tk-btn--ok" data-extra-save="" aria-disabled={pick === undefined} onClick={() => pick !== undefined && p.onSave(pick)}>
+        <button type="button" className="tk-btn tk-btn--lg tk-btn--ok" data-extra-save="" aria-disabled={pick === null} onClick={() => pick !== null && p.onSave(pick)}>
           <Ico n="check" />
           {t('ds.ex.save')}
         </button>
       }
     >
-      <div className="dk-reasons dl-extra" data-extra-for="">
+      <div className="dl-extra" data-extra-for="">
         {p.choices.map((c) =>
           row(c.order_id, c.why === 'came_back' ? 'undo' : 'phone', `${carriedTag(c.token_label)}, ${c.area_name}`, c.why === 'came_back' ? t('ds.ex.back') : fill(t('ds.ex.ticked'), { mode: p.modeOf(c.order_id) }), c.amount_minor),
         )}

@@ -28,6 +28,9 @@ export interface DoorTick {
   rider_took_cash?: false;
 }
 
+/** the orders extra cash is for; none = "I don't know" */
+export type ExtraNamed = readonly string[];
+
 export interface SettleTaps {
   /** S-12, 12r DP-5: by order, at most one: paid at the door by a wallet / card / bank mode, with its reference */
   door_paid: Record<string, DoorTick>;
@@ -35,8 +38,8 @@ export interface SettleTaps {
   passed: string[];
   /** 12r DP-14: orders to "Check later": left out of this settle */
   later: string[];
-  /** 12r DP-16: the order his extra cash is for; `order_id` null = "I don't know"; null = not asked yet */
-  extra_for: { order_id: string | null } | null;
+  /** 12r DP-16: what his extra cash is for; null = not asked yet */
+  extra_for: ExtraNamed | null;
   /** 12r pseudocode P-13: 0 counted means that he has nothing, not that nothing was counted */
   no_cash: boolean;
   /** S-5: a buyer ID typed for a key (never stored by 12; passed into the settle's own close) */
@@ -114,16 +117,26 @@ export interface ExtraChoice {
 export function extraChoices(r: RiderCash, taps: SettleTaps): ExtraChoice[] {
   const of = (d: RiderCashDelivery, why: ExtraChoice['why']): ExtraChoice => ({ order_id: d.order_id, token_label: d.token_label, area_name: d.area_name, why, amount_minor: d.cash_due_minor });
   return [
-    ...r.came_back.map((c) => ({ order_id: c.order_id, token_label: c.token_label, area_name: c.area_name, why: 'came_back' as const, amount_minor: null })),
+    ...r.came_back.map((c) => ({ order_id: c.order_id, token_label: c.token_label, area_name: c.area_name, why: 'came_back' as const, amount_minor: c.cash_due_minor ?? null })),
     ...cameBackStops(r, taps).map((d) => of(d, 'came_back')),
     ...settledHere(r, taps).filter((d) => tickOf(d, taps) !== null).map((d) => of(d, 'ticked')),
   ];
 }
-/** #8 `extra_for`: at most the cash price of the order she named; the rest stays plain extra */
+/** #8 `extra_for`: each named order at most its cash price; one whose price Q2 does not say takes the rest; what is left is plain extra */
 export function extraFor(r: RiderCash, taps: SettleTaps, extra_minor: number): Array<{ order_id: string; amount_minor: number }> {
-  const c = extraChoices(r, taps).find((x) => x.order_id === taps.extra_for?.order_id);
-  const amount_minor = c === undefined ? 0 : Math.min(extra_minor, c.amount_minor ?? extra_minor);
-  return amount_minor > 0 ? [{ order_id: c!.order_id, amount_minor }] : [];
+  const named = extraChoices(r, taps).filter((x) => taps.extra_for?.includes(x.order_id) === true);
+  let left = extra_minor;
+  return [...named.filter((x) => x.amount_minor !== null), ...named.filter((x) => x.amount_minor === null)].flatMap((x) => {
+    const amount_minor = Math.min(left, x.amount_minor ?? left);
+    left -= amount_minor;
+    return amount_minor > 0 ? [{ order_id: x.order_id, amount_minor }] : [];
+  });
+}
+/** a tap on an order: named or not; of the orders without a price only one can be named (the rest could not be shared out) */
+export function toggleExtra(choices: readonly ExtraChoice[], named: ExtraNamed, order_id: string): ExtraNamed {
+  if (named.includes(order_id)) return named.filter((x) => x !== order_id);
+  const open = (id: string) => choices.find((x) => x.order_id === id)?.amount_minor === null;
+  return [...(open(order_id) ? named.filter((x) => !open(x)) : named), order_id];
 }
 
 export function settleCount(r: RiderCash, taps: SettleTaps, given_minor: number): { should_minor: number; verdict: Verdict } {
@@ -171,7 +184,7 @@ export function settleReady(r: RiderCash, taps: SettleTaps, given_minor: number,
   if (verdict.kind === 'extra') {
     const choices = extraChoices(r, taps);
     const said = taps.extra_for;
-    if (choices.length > 0 && (said === null || (said.order_id !== null && !choices.some((c) => c.order_id === said.order_id)))) return 'extra';
+    if (choices.length > 0 && (said === null || said.some((id) => !choices.some((c) => c.order_id === id)))) return 'extra';
   }
   return 'ok';
 }
