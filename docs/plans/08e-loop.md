@@ -18,6 +18,7 @@ Owner method, 26 December 2026. Every session on 08e reads this file first. Rule
 | 5 | S-5, S-7 | Bill total, late amount, wrong-rate check | T3, T2-11 |
 | 6 | S-6 | Delivery rate against the set price; dearer and cheaper | T2 |
 | 7 | N-3 | Suppliers and khata | stories and rules first, agreed by the owner; T3-12 |
+| – | S-8 | The shortage on the owner's phone (owner, 2026-12-29: before the trial) | `docs/specs/16_Stock_Shortage_Spec_v0.1.md` |
 | 8 A | PO-1 to PO-7 (with N-7 and N-6) | Purchase orders: make one and send it | `docs/stories/08f-purchase-orders.md`, R1 to R24 |
 | 8 B | PO-8 to PO-10, PO-14, PO-15 | Purchase orders: match what comes to the order | the same |
 | – | – | **The restaurant trial** (`08e-trial.md`), after 8 B | the owner's word |
@@ -28,7 +29,7 @@ Owner method, 26 December 2026. Every session on 08e reads this file first. Rule
 
 **Order and stops (owner, 2026-12-27; the order changed 2026-12-28):**
 
-- **The order now: 7A, 7B, 8A, 8B, then the restaurant trial.** After the trial come 8 C, 9, 10 and 11; the owner decides their order then.
+- **The order now: 7A, 7B, S-8, 8A, 8B, then the restaurant trial** (S-8 added by the owner, 2026-12-29). After the trial come 8 C, 9, 10 and 11; the owner decides their order then.
 - **8A and 8B are specified together** (one attack, one spec, one review) and their pictures go to the owner together, so that the owner is asked once.
 
 - **Phase 3 ends with a stop:** the owner tries it with real staff in the restaurant for 2 to 3 days. The lead prepares a one-page plan for that trial: how to install it safely, what the staff does each day, what to write down. Phase 4 starts when the owner says so. **2026-12-27:** the owner starts Phase 4 before the trial, because nothing runs in the restaurant yet; the trial keeps its plan (`08e-trial.md`) and waits for the owner's word.
@@ -41,7 +42,8 @@ Owner method, 26 December 2026. Every session on 08e reads this file first. Rule
   - **Phase 7:** its list of suppliers is the only one (R13). Goods paid from petty cash or the counter make no debt and leave the drawer once (R21), so a receipt alone must not become a debt nobody can take back; one amount never counts both as goods and as an expense, and what is joined is never more than the payment or the bill (R22).
 - **Phase 11** also covers: the sheet names the part that is short, not only the chicken; and the same part can be bought separately too.
 - **N-11** (goods to another branch) comes before a second branch uses this system.
-- **S-8** (shortage on the owner's phone) is not dropped: the owner decides its place after the Phase 3 trial.
+- **S-8** (shortage on the owner's phone): the owner placed it before the trial, right after 7B (2026-12-29).
+- **8B, PO-8 (owner, 2026-12-29):** the receiver types the weight; the ordered quantity is not filled in, the difference appears after typing; a branch setting turns this off.
 
 A phase is **DONE** when all of these are true, each with its proof in the status file:
 
