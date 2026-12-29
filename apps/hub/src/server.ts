@@ -80,10 +80,12 @@ import {
   CLIENT_DIST_DIR,
   KDS_DIST_DIR,
   registerClientDist,
+  STAFF_CSP,
   STAFF_DIST_DIR,
 } from './lib/client-dist.js';
 import { registerAdminPage } from './admin/routes.js';
 import { Semaphore } from './lib/semaphore.js';
+import { registerMapRoutes } from './map/routes.js';
 import { registerUiAssets } from './lib/ui-assets.js';
 import { registerBranchConfigQuery } from './queries/branch-config.js';
 import { registerConfigStatusQuery } from './queries/config-status.js';
@@ -342,7 +344,8 @@ export function buildHubServer(deps: HubDeps, options: BuildHubOptions = {}): Fa
     const meta = pageMeta();
     return meta === null || staffBuild === null ? meta : { ...meta, 'pos-staff-build': staffBuild };
   };
-  staffBuild = registerClientDist(app, { prefix: '/staff/', dir: STAFF_DIST_DIR, routeConfig: { group: 'admin-page' }, indexMeta: staffMeta, serviceWorker: 'sw.js' }).indexSha256;
+  registerMapRoutes(app, deps); // 12r v0.10 MP-1: /staff/map/city.pmtiles
+  staffBuild = registerClientDist(app, { prefix: '/staff/', dir: STAFF_DIST_DIR, routeConfig: { group: 'admin-page' }, indexMeta: staffMeta, serviceWorker: 'sw.js', csp: STAFF_CSP }).indexSha256;
   staffBuilds.set(app, staffBuild);
   // 00 v1.9.2 §8.2 (Q-42): the 03b KDS entry, with the same page meta; it signs in as its station itself (M53).
   registerClientDist(app, { prefix: '/kds/', dir: KDS_DIST_DIR, routeConfig: { group: 'admin-page' }, indexMeta: pageMeta });
