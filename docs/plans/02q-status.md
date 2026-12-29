@@ -34,7 +34,7 @@ First push of the phase. Own checks: typecheck, lint, all related tests (10,679 
 
 | Bug | Class | What | State |
 |---|---|---|---|
-| P2-6 | A, minor | The request to take back a give-back now says so (PC-6); reopened once (amount and method were missing on the banner, the PIN page and the cashier's list) | **FIXED again, test it** |
+| P2-6 | A, minor | The request to take back a give-back now says so (PC-6); reopened once (amount and method were missing on the banner, the PIN page and the cashier's list) | CLOSED by QA on `5740316504e4` |
 | P3-1 | C (kit), major | The kit's page Five seconds | CLOSED |
 | P3-2 | A, minor | The desk's Cash / Card buttons name today's tax rate | LATER (`main`'s) |
 | P3-3 | A, minor | The desk does not say that an order is on its way | LATER (Phase 4, task 13a) |
@@ -43,12 +43,20 @@ First push of the phase. Own checks: typecheck, lint, all related tests (10,679 
 | P3-6 | A, minor | "QR order did not go" did not say what | CLOSED by QA on `25ba4162bb64` |
 | P3-7 | A, major | The cart did not say "Only 3 left", the total was silently smaller | CLOSED by QA on `25ba4162bb64` |
 | P3-8 | A, minor | The card "QR order" had no number of items and no allergy | CLOSED by QA on `25ba4162bb64` |
-| P3-9 | A, minor | Needs you: a late table of nobody in two rows | **FIXED, test it** |
+| P3-9 | A, minor | Needs you: a late table of nobody in two rows | CLOSED by QA on `5740316504e4` |
 | P3-10 | C (kit), minor | Slips showed no picture of the bill | CLOSED by QA on `25ba4162bb64` |
-| P3-11 | A, major | + adds a paid extra that is preselected (PR-7: never) | **FIXED, test it** |
-| P3-12 | A, minor | Stop without a connection: white on yellow | **FIXED, test it** |
+| P3-11 | A, major | + adds a paid extra that is preselected (PR-7: never) | CLOSED by QA on `5740316504e4` |
+| P3-12 | A, minor | Stop without a connection: white on yellow | CLOSED by QA on `5740316504e4` |
+| P3-13 | A, minor | "Drinks first" jumped back to "All together" after the menu, Stop or a refusal | **FIXED, test it** |
+| P3-14 | A, minor | The desk's rounding line hides the tax that is inside the prices; the total is right | LATER (`main`'s) |
 
 Second push, 14:12: P2-6 (the rest), P3-9, P3-11, P3-12. Own checks: typecheck, lint, related tests (3,872 passed), in the browser `02a-map`, `02b-dine-floor`, `05-desk-qa5-money` (10 passed, 3 skipped).
+
+**QA CLEAN, Phase 3, 29 Dec 2026, 14:43, on `5740316504e4`**, after a last round (1 to 7, 10, 12, 14, 15, 18). No order lost, none twice, every bill checked by hand. No class B. Not repeated in that round, tested on earlier builds or as the notes say: service off, a deal, a paid option in the totals, a dish switched off, two lines of one dish, paying while an order is on its way, nobody signed in as order taker, a table held by another order taker, the sizes 360x740 and 320x640. Not testable yet: the pause of one table (no button), an allergy on the phone.
+
+Third push: P3-13 only. Own checks: typecheck, lint, the guest page's tests (43 passed).
+
+**For the lead, QA's remark:** when a guest has sent first, the tablet shows the right line with the guest's name and beside it a red one, "Bilal just seated G2", to Bilal.
 
 **KIT READY, Phase 2, 29 Dec 2026, 08:11. Tested commit: `c53f5c72b893`.** Decisions: none yet. New in the kit: six guest phones (each its own address at the door), the page Cards, `table_qr` added to the snapshot on its way into the hub, the clock that moves while hub and cloud run. Tried by the fixer in a browser: scan, name, "Are you together?", one cart on two phones, a cut phone and its return, a lost answer counted once, a wrong and a replaced card, phone ordering off and on, the end by time after 30 minutes, hub stop and start, "Same guests?" on the tablet. 
 **Phase 2, round 1, 29 Dec 2026, 08:15 to 09:09, on `c53f5c72b893`:** scenarios 1 to 21 and 15 of QA's own (22 to 36). No blocker. Decisions: none. Bugs:
