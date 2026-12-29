@@ -148,6 +148,10 @@ describe('[12r R5] pairing a rider phone (RP-1, RP-2)', () => {
     const session = openSession(h, { kind: 'admin', staffId: 'S_OWNER', deviceId: tablet.deviceId });
     const res = await h.app.inject({ method: 'GET', url: '/admin/queries/devices', headers: { authorization: `Bearer ${tablet.token}`, 'x-admin-session': session.token } });
     expect(res.json().data.admin_warning).toBe(1);
+    // 05a v1.0.19 A-2: who may ride; the owner holds deliver-orders and dispatch-delivery, so not he
+    const staff = res.json().data.staff as Array<{ staff_id: string; may_ride: boolean }>;
+    expect(staff.filter((s) => s.may_ride).map((s) => s.staff_id)).toEqual([HAMZA, KASHIF, OWAIS]);
+    expect(staff.find((s) => s.staff_id === 'S_OWNER')!.may_ride).toBe(false);
   });
 });
 
@@ -244,7 +248,7 @@ describe('[12r A-1] the approve page', () => {
     const queries: Record<string, unknown> = {
       '/admin/queries/stations': { stations: [] },
       '/admin/queries/kds-config': { points: [] },
-      '/admin/queries/devices': { devices: [], staff: [{ staff_id: KASHIF, display_name: 'Kashif' }, { staff_id: 'S_CASH', display_name: 'Cashier' }], pending_requests: [{ request_id: 'RQ', device_name: '', hardware_hint: 'rider' }] },
+      '/admin/queries/devices': { devices: [], staff: [{ staff_id: 'S_CASH', display_name: 'Cashier', may_ride: false }, { staff_id: KASHIF, display_name: 'Kashif', may_ride: true }], pending_requests: [{ request_id: 'RQ', device_name: '', hardware_hint: 'rider' }] },
     };
     const fetch = (url: string, init?: unknown) => {
       if (queries[url] !== undefined) return Promise.resolve(jsonResponse(200, { data: queries[url] }));
@@ -265,6 +269,7 @@ describe('[12r A-1] the approve page', () => {
     await page.submit(form());
     expect(sent).toHaveLength(0);
     expect(textOf(form())).toContain(EN['approve.err_people']);
+    expect(page.find('staff_ids')!.children.map((el) => el.value)).toEqual([KASHIF]); // 05a v1.0.19: riders only
     await page.click(page.find('staff_ids')!.children[0]!);
     await page.submit(form());
     expect(sent[0]!.payload).toEqual({ display_code: 'ABC124', device_type: 'rider', device_name: "Kashif's rider phone", access: 'listed', staff_ids: [KASHIF] });

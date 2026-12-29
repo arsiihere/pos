@@ -438,13 +438,17 @@ describe('[05a K-2, §8] #/devices?edit=<device_id>: opens the edit form for tha
 });
 
 describe('[12r v0.9 RP-2, A-1] a rider phone', () => {
+  const RIDERS = [{ ...STAFF[0]!, may_ride: true }, { ...STAFF[1]!, may_ride: false }, { staff_id: 'S3', display_name: 'Chand', may_ride: false }];
+  const names = () => [...m.container.querySelectorAll('[data-field="people"] label')].map((l) => l.textContent);
+
   it('approve: a rider request asks for people only, waits for one, names the phone after him and sends no screens', async () => {
     const { api, sent } = setup();
-    m.render(<ApproveForm api={api} people={STAFF} request={{ ...req('rider'), device_name: ' ' }} onDone={() => {}} onCancel={() => {}} />);
+    m.render(<ApproveForm api={api} people={RIDERS} request={{ ...req('rider'), device_name: ' ' }} onDone={() => {}} onCancel={() => {}} />);
     await flush();
     expect((field('hardware') as HTMLSelectElement).value).toBe('rider');
     expect(m.container.querySelector('[data-field="screens"]')).toBeNull();
     expect(m.container.querySelector('[name="dv-access"]')).toBeNull();
+    expect(names()).toEqual(['Ali']); // 05a v1.0.19
     type(field('code'), '4821');
     const approve = () => m.button('Approve', m.container.querySelector('.dv__acts') ?? undefined);
     expect(approve().hasAttribute('disabled')).toBe(true);
@@ -457,14 +461,32 @@ describe('[12r v0.9 RP-2, A-1] a rider phone', () => {
 
   it('edit: name and people only; a person who is not a rider is said in words', async () => {
     const { api, sent } = setup(() => reply(422, { error: { code: 'RIDER_INVALID', details: { rider_staff_id: 'S2' } } }));
-    const device: DeviceRow = { device_id: 'D9', device_name: 'Bike 1', device_type: 'rider', revoked_at: null, access: 'listed', people: [STAFF[0]!], screens: [], point_id: null, profile_version: 3, needs_review: false };
-    m.render(<EditForm api={api} device={device} people={STAFF} onDone={() => {}} onCancel={() => {}} onReload={() => {}} />);
+    const device: DeviceRow = { device_id: 'D9', device_name: 'Bike 1', device_type: 'rider', revoked_at: null, access: 'listed', people: [STAFF[1]!], screens: [], point_id: null, profile_version: 3, needs_review: false };
+    m.render(<EditForm api={api} device={device} people={RIDERS} onDone={() => {}} onCancel={() => {}} onReload={() => {}} />);
     await flush();
     expect(m.container.querySelector('[data-field="screens"]')).toBeNull();
-    act(() => m.container.querySelectorAll<HTMLInputElement>('[data-field="people"] input')[1]!.click());
+    expect(names()).toEqual(['Ali', 'Bilal']); // Ali may ride; Bilal, who no longer may, is on it already
+    act(() => m.container.querySelectorAll<HTMLInputElement>('[data-field="people"] input')[0]!.click());
     m.click(m.button('Save'));
     await flush();
-    expect(sent[0]?.payload).toEqual({ device_id: 'D9', expected_version: 3, device_name: 'Bike 1', access: 'listed', staff_ids: ['S1', 'S2'] });
+    expect(sent[0]?.payload).toEqual({ device_id: 'D9', expected_version: 3, device_name: 'Bike 1', access: 'listed', staff_ids: ['S2', 'S1'] });
     expect(m.text()).toContain('is not a rider');
+  });
+
+  it('[05a v1.0.19] a person picked for a phone who may not ride is dropped when the kind turns to rider; nobody rides → the form says so', async () => {
+    const { api } = setup();
+    m.render(<ApproveForm api={api} people={RIDERS} request={req('phone')} onDone={() => {}} onCancel={() => {}} />);
+    await flush();
+    act(() => m.container.querySelectorAll<HTMLInputElement>('[data-field="people"] input')[1]!.click()); // Bilal
+    const hw = field('hardware') as HTMLSelectElement;
+    act(() => {
+      hw.value = 'rider';
+      hw.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    type(field('code'), '4821');
+    expect(m.button('Approve', m.container.querySelector('.dv__acts') ?? undefined).hasAttribute('disabled')).toBe(true);
+    m.render(<ApproveForm key="none" api={api} people={STAFF} request={req('rider')} onDone={() => {}} onCancel={() => {}} />);
+    await flush();
+    expect(m.text()).toContain('No one here has the Rider role yet');
   });
 });

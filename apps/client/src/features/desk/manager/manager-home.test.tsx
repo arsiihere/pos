@@ -107,6 +107,13 @@ describe('[05 v1.0.43 DU-21] Manager tools (frame ManagerHome)', () => {
     expect($$('.dk-tool b').map((b) => b.textContent)).toEqual(['Today so far', 'Shifts', 'Closed days', 'To verify', 'Devices']);
   });
 
+  it('[13 v1.3 §8] Customers, only for who may archive one; it opens #/customers', async () => {
+    await home({ can: { ...ALL, customers: true } });
+    const tool = $$('.dk-tool').find((b) => b.querySelector('b')!.textContent === 'Customers')!;
+    m.click(tool);
+    expect(nav.mock.calls.at(-1)![0]).toBe('/customers');
+  });
+
   it('requests waiting: what, reason, % of the bill, who, when, amount; approve on your own phone', async () => {
     await home();
     const rows = $$('.dk-card .dk-kv');

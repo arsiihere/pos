@@ -19,7 +19,10 @@ export function EditForm({ api, device, people: directory, onDone, onCancel, onR
   const [err, setErr] = useState<{ text: string; stale: boolean } | null>(null);
   const { points } = usePlaces(api);
   const have = new Set(directory.map((p) => p.staff_id));
-  const people = [...directory, ...device.people.filter((p) => !have.has(p.staff_id))];
+  // 05a v1.0.19 §6.8: a rider phone's picker shows who may ride, and who is on it already
+  const listed = new Set(device.people.map((p) => p.staff_id));
+  const offered = device.device_type === 'rider' ? directory.filter((p) => p.may_ride === true || listed.has(p.staff_id)) : directory;
+  const people = [...offered, ...device.people.filter((p) => !have.has(p.staff_id))];
 
   const stale = err?.stale ?? false;
   const submit = async () => {

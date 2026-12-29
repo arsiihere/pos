@@ -101,6 +101,7 @@ export const EN = {
   // 12r v0.9 A-1: the rider app's phone
   'approve.suggest_rider_of': "{name}'s rider phone",
   'approve.kind_rider': 'Rider phone',
+  'approve.no_riders': 'No one here has the Rider role yet. Give it to someone in the owner app.', // 05a v1.0.19
   'devices.group_rider': 'Rider phones',
   'devices.type_rider_word': 'Rider phone',
   'approve.suggest_kds': 'Kitchen screen',
@@ -581,6 +582,7 @@ export const UR: Partial<Record<StringKey, string>> = {
   'approve.kind_kitchen': 'کچن اسکرین',
   // 12r v0.9 A-1 — Urdu draft, needs native review
   'approve.kind_rider': 'رائیڈر کا فون',
+  'approve.no_riders': 'ابھی کسی کے پاس رائیڈر کا کردار نہیں۔ مالک کی ایپ میں کسی کو دیں۔',
   'devices.group_rider': 'رائیڈرز کے فون',
   'devices.type_rider_word': 'رائیڈر کا فون',
   'approve.suggest_rider_of': "{name}'s rider phone",

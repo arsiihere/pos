@@ -1,6 +1,6 @@
 # 12r status
 
-**State:** phases 1 - 3 merged on the lane except the payment screens; 4 - 7 building. Pictures A approved 2026-12-29, pictures B 2026-12-30. The APK builds on GitHub (`git push origin <commit>:apk/rider`); never yet run on a phone.
+**State:** phases 1 - 3 merged on the lane except the payment screens; 4 - 7 building. Pictures A approved 2026-12-29, pictures B and C 2026-12-30. **Owner 2026-12-30: only code now; QA first, then `main`; nothing goes to `main` before QA, the payment fix below included.** The APK builds on GitHub (`git push origin <commit>:apk/rider`); never yet run on a phone.
 
 | Lane (branch) | Now | Done |
 |---|---|---|
@@ -11,7 +11,7 @@
 | E `rider/ahead-kotlin` | 7.4, 6.4, then 3.9 | 2.1 - 2.8, 7.1 (Kotlin) |
 | F `rider/ahead-cloud` | 6.1, 6.3 | 7.2, 7.3, 6.5 (hub side) |
 
-**For the owner:** on `main` today "Paid at the door" by a wallet fails with `BILL_TOTAL_CHANGED` when its tax rate differs from cash. Fixed in `93d508afb`; whether it goes to `main` alone is his call.
+**For the owner:** on `main` today "Paid at the door" by a wallet fails with `BILL_TOTAL_CHANGED` when its tax rate differs from cash. Fixed in `93d508afb`; it goes to `main` with the rest, after QA (owner 2026-12-30).
 
 **Open points for later tasks (lead):**
 - 3.1: the money hole "too much is paid twice" is fixed in spec v0.10, the function, its tests and `door-money.mjs`.

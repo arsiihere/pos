@@ -1,6 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { DomainError } from '@pos/domain';
+import { mayRide } from '../delivery/commands/dispatch-trip.js';
 import { adminDeviceCount } from '../auth/device-profile.js';
 import { activity } from '../auth/session-store.js';
 import { defineQuery, queryRegistry } from './registry.js';
@@ -90,7 +91,7 @@ export function registerDevicesQuery(app: FastifyInstance): void {
         const listedAdmins = adminDeviceCount();
         const staff = ctx.directory
           .list()
-          .map((p) => ({ staff_id: p.staff_id, display_name: p.display_name }))
+          .map((p) => ({ staff_id: p.staff_id, display_name: p.display_name, may_ride: mayRide(ctx.directory, p.staff_id) })) // 05a v1.0.19
           .sort((a, b) => a.display_name.localeCompare(b.display_name) || a.staff_id.localeCompare(b.staff_id));
         const nameOf = (staffId: string | null) => (staffId === null ? null : (ctx.directory.get(staffId)?.display_name ?? null));
         return {

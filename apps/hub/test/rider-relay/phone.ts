@@ -11,14 +11,16 @@ import type { TestHub } from '../helpers/test-hub';
 
 // 12r v0.10 §3.11: a rider's phone on the relay, as far as the hub sees it: it signs in on the Wi-Fi, seals and opens.
 
-/** `rider_online_enabled` in the branch snapshot (undefined = the key is absent). */
-export function setOnline(on: boolean | undefined): void {
+/** One switch of the branch snapshot's `delivery` (undefined = the key is absent). */
+function setSwitch(key: 'rider_online_enabled' | 'rider_tracking_enabled', on: boolean | undefined): void {
   const cfg = branchConfig()!;
   const delivery = { ...cfg.delivery! };
-  delete delivery.rider_online_enabled;
-  if (on !== undefined) delivery.rider_online_enabled = on;
+  delete delivery[key];
+  if (on !== undefined) delivery[key] = on;
   swapBranchConfig({ config: { ...cfg, delivery }, snapshotHash: 'f'.repeat(64), configVersion: cfg.config_version, snapshotSchemaVersion: 4, appliedAt: 0 });
 }
+export const setOnline = (on: boolean | undefined): void => setSwitch('rider_online_enabled', on);
+export const setTracking = (on: boolean | undefined): void => setSwitch('rider_tracking_enabled', on);
 
 export interface Relay {
   url: string;

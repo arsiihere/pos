@@ -5,7 +5,7 @@
 | | |
 |---|---|
 | Module | 12r Rider App: a separate Android app for the restaurant's own riders, door payments, and 13's `ArchiveCustomer` (the "L" slice of 12, task 12) |
-| Version | **v0.10** (2026-12-29). v0.10 = one correction found while building `doorMoney`: money already given back to the customer is never paid again (§3.7a, §6.4), and three small additions to `RiderNative` (§8.2); no owner ruling changed. **The owner approved pictures A (15 screens, canvas page "Rider app") on 2026-12-29 and pictures B (11 screens, page "Rider payments") on 2026-12-30.** **v0.8 was approved by the owner on 2026-12-29.** v0.9 = the technical corrections found while writing the pseudocode against the code (`docs/plans/12r-pseudocode/`, P-1 – P-19, map §12.2); no owner ruling changed. Earlier rounds: `docs/reviews/12r_*` |
+| Version | **v0.10** (2026-12-29). v0.10 = one correction found while building `doorMoney`: money already given back to the customer is never paid again (§3.7a, §6.4), and three small additions to `RiderNative` (§8.2); no owner ruling changed. **The owner approved pictures A (15 screens, canvas page "Rider app") on 2026-12-29 and pictures B (11 screens, page "Rider payments") and C (8 screens, page "Rider location") on 2026-12-30.** The live map pins only what a phone reported: no pin for a stop that is not done yet. **v0.8 was approved by the owner on 2026-12-29.** v0.9 = the technical corrections found while writing the pseudocode against the code (`docs/plans/12r-pseudocode/`, P-1 – P-19, map §12.2); no owner ruling changed. Earlier rounds: `docs/reviews/12r_*` |
 | Inherits | Shared Standards from **Foundation v1.22** §6; not redefined here |
 | Depends on | 12 Delivery v1.7; 13 Customers v1.2; 05 v1.0.104; 05a v1.0.16; 05b v1.0.3 (patterns only); 00 HPA v1.25; 01a v2.23; 03c; 04 |
 | Replaces | 12 v1.7 §6.4, §6.5 and tests L1 – L5 |
@@ -47,7 +47,7 @@ The pilot does not wait for this app: the paper slip and the dispatcher's button
 | **12-Q55** | The rider **may take a picture** of the customer's payment screen. **Reading taken:** the number and the picture are both optional for the rider; the cashier still needs a number before the payment counts | DP-4, DP-5 |
 | **12-Q56** | Money taken at the door that is owed back is returned **in cash after a manager approves** | §3.7a, #17 |
 | **12-Q57** | A blacklisted customer **cannot be archived**; a manager lifts the blacklist first | §6.8 |
-| **12-Q58** | **The app also works online:** the counter sees where a rider is when a customer calls. With his internet off, the phone keeps recording, and the restaurant later sees where he went, where he stopped and for how long, and where each delivery was marked. **Reading taken from the lead's proposal:** only during a trip; kept 30 days; the past trail for managers only | §3.10 – §3.12 |
+| **12-Q58** | **The app also works online:** the counter sees where a rider is when a customer calls. With his internet off, the phone keeps recording, and the restaurant later sees where he went, where he stopped and for how long, and where each delivery was marked. **Reading taken from the lead's proposal:** only during a trip; kept 30 days; ~~the past trail for managers only~~ (12-Q69: whoever has the Delivery screen) | §3.10 – §3.12 |
 | ~~**12-Q59**~~ | Replaced by 12-Q61 the same day | |
 | **12-Q60** | A rider without location **may still deliver**; the board says "Location off" | GT-6 |
 | **12-Q61** | A rider who handed in cash for a wallet or card payment that later proves real gets back **all the cash he handed in for that order** (Rs 1,740, not Rs 1,580), after a manager approves. The difference is the restaurant's cost. What he was short in that settle and never repaid is taken off | §3.7a |
@@ -58,6 +58,7 @@ The pilot does not wait for this app: the paper slip and the dispatcher's button
 | **12-Q66** | A rider may **not** take cash and send the wallet price from his own account to keep the difference. **He is told; the system does not check it** (the review proposed a check of the sender's name) | DP-15 |
 | **12-Q67** | "Not received" and the manager picks Rider: he owes the order's **cash price** (Rs 1,740), not the wallet price | DP-12 |
 | **12-Q68** | A payment that is a little too low and proves real: the rider gets his cash back **minus only what is missing** (Rs 1,740 − Rs 10 = Rs 1,730) | §3.7a row 6 |
+| **12-Q69** | (2026-12-30) **Who has the Delivery screen also sees where a rider went, where he stopped and for how long**, on the open trip and on past ones, so that he can answer a customer. Replaces "the past trail for managers only" in 12-Q58 | §3.10, §6.11 |
 
 ### 3.2 The app
 
@@ -222,14 +223,14 @@ An order's cash goes back to a rider **once**.
 | GL-2 | **Find answers a call.** Typing D12, the phone or the name opens the delivery with one line: "Owais · 2 min ago · D10 delivered 1:12 · D12 is next", and "Show on map". No distance and no arrival time is promised |
 | GL-3 | Without internet at the restaurant or on the phone the last known point stays, with its age. It is never shown as live |
 
-**The past trail** (`close-shift-for-others`; Manager tools → Rider trips):
+**The trail, of the open trip and of past ones** (⚠️ v0.10, 12-Q69: whoever may see the live map, on the Delivery board → Map → Trips; and `close-shift-for-others`, also from Manager tools → Rider trips):
 
 | ID | Rule |
 |---|---|
 | GH-1 | Trips of the last 30 days by rider and date: left, back, distance, stops, time without location |
 | GH-2 | One trip on the map with a time list: left 1:02 · D10 delivered 1:12 · **stopped 18 min, 1:20 – 1:38** · D12 delivered 1:44 · location off 1:50 – 1:58 · back 2:05. Each outcome is shown at the point where he tapped it |
 | GH-3 | A **stop** = within 50 m for at least 3 min. It gets a name only when one is known: the order tapped there, or "At the restaurant" (≤ 150 m); else just "Stopped 18 min", because a railway crossing or a slow customer looks the same. Computed when read, by one function in `@pos/domain` |
-| GH-4 | Mock points are drawn red and counted. The trail is information for a manager; **no money rule and no automatic penalty uses it** |
+| GH-4 | Mock points are drawn red and counted. The trail is information; **no money rule and no automatic penalty uses it** |
 | GH-5 | Trails are deleted after **30 days** by the maintenance sweep; the hub's own backups keep them up to 7 days more. A customer who is archived keeps no address or phone here, but the rider's road past the door stays until then. GT-7's text says 30 days plus backups |
 
 ### 3.11 The relay (v0.4)
@@ -633,7 +634,7 @@ Answer: per chunk `stored` / `not_your_trip`. After commit: contentless `rider_m
 
 ### 6.11 `rider-trips`, `rider-trail?trip_id` (v0.4)
 
-`close-shift-for-others`. List: 30 days, 50 a page, 2 statements. Trail: chunks, trip, its orders with outcome times (3 statements) → points, gaps, stops from the domain function. Unknown or swept → `404 TRIP_NOT_FOUND`.
+⚠️ v0.10 (12-Q69): as `rider-live` (`take-order` or `dispatch-delivery` on a Delivery-screen device), or `close-shift-for-others` on any staff device. An open trip is listed too, first. List: 30 days, 50 a page, 2 statements. Trail: chunks, trip, its orders with outcome times (3 statements) → points, gaps, stops from the domain function. Unknown or swept → `404 TRIP_NOT_FOUND`.
 
 ### 6.12 Relay endpoints (cloud, v0.4)
 
@@ -696,7 +697,7 @@ The screens are a separate entry in `apps/client` (`features/rider/`), copied in
 |---|---|
 | Delivery board → Map (kiosk, tablet landscape; a tab in portrait) | GL-1; refetch on `rider_moved`, and every 15 s while open |
 | Delivery drawer and Find | GL-2 line, "Show on map" |
-| Manager tools → Rider trips | GH-1 list, GH-2 trip: map beside the time list; on a phone the list first |
+| Delivery board → Map → Trips, and Manager tools → Rider trips (12-Q69) | GH-1 list, GH-2 trip: map beside the time list; on a phone the list first |
 | Owner page → Delivery | three switches with one sentence each, and the restaurant's point |
 
 All are new frames: drawn on the delivery canvas and signed off before the client batch.
@@ -751,7 +752,7 @@ New `blocker` values `door_payment_changed`, `door_payment_low`, `bag_not_checke
 | R19 | Track: another rider's trip → final refusal; two open trips → the newest; before dispatch, future, setting off, chunk twice; ended session still stored; revoked device refused; nothing in events |
 | R20 | Stops function: moving, 2 min 59 s / 3 min, drift inside 50 m, stop across two chunks, gap inside a stop, tap names the stop, restaurant, unnamed stop says only its length, mock; no line over a gap |
 | R21 | Settings: tracking without the restaurant's point → refused; `my-trips.tracking` follows the setting |
-| R22 | `rider-live` without a Delivery screen → 403; no phone, address or money in it; `rider-trail` for a cashier → 403; 30-day sweep |
+| R22 | `rider-live` without a Delivery screen → 403; no phone, address or money in it; `rider-trail` with neither the Delivery screen nor `close-shift-for-others` → 403, with either → 200 (12-Q69); 30-day sweep |
 | R23 | Relay end to end against a real cloud app and hub: the five calls; the same tap also by Wi-Fi → one event; PIN, pairing, picture, `/admin/auth/bootstrap`, `/admin/login-roster`, `/pair/console`, `/setup/provision` and a staff command, each by name → dropped |
 | R24 | Relay security: changed text, wrong key, another device's envelope, up sent back as down, newest and last used key; nonces never repeat; **nothing of a message in the cloud database or logs** |
 | R25 | Relay life: another tenant or branch sees nothing; one waiting call of each kind; taps before polls; 1 h timer with no hub calling; cloud restart → `401`, the list sent again, live again by itself; hub restored from yesterday → `unknown_key`, PIN at the next Wi-Fi; restaurant offline 4 min → live again by itself within 5 min; a full backlog fits 64 KB; hub polls only while something is OUT; back-off; cloud down changes nothing on Wi-Fi; revoke reaches the phone |

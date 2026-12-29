@@ -1356,6 +1356,8 @@ function editView() {
     state.editing = { device_id: d.device_id, version: d.profile_version || 0, name: d.device_name, access: d.access || 'everyone', staffIds: (d.people || []).map((p) => p.staff_id), screens: (d.screens || []).slice(), pointId: d.point_id || null, commandId: newCommandId() };
   }
   const e = state.editing;
+  // 05a v1.0.19 §6.8: a rider phone's picker shows who may ride, and who is on it already
+  const pickable = d.device_type === 'rider' ? staff.filter((p) => p.may_ride || (d.people || []).some((q) => q.staff_id === p.staff_id)) : staff;
   const rider = d.device_type === 'rider'; // 12r v0.9 RP-2: a rider phone has a name and people only
   const parts = [];
   const form = node('form', 'pos-card pos-stack');
@@ -1400,7 +1402,7 @@ function editView() {
     seg.appendChild(opt);
   }
   if (!rider) form.appendChild(field('approve.access_label', seg));
-  if (e.access === 'listed') form.appendChild(field('approve.people_label', tiles('edit_people', staff.map((p) => [p.staff_id, p.display_name]), (id) => e.staffIds.includes(id), (id) => { e.staffIds = toggle(e.staffIds, id); })));
+  if (e.access === 'listed') form.appendChild(field('approve.people_label', tiles('edit_people', pickable.map((p) => [p.staff_id, p.display_name]), (id) => e.staffIds.includes(id), (id) => { e.staffIds = toggle(e.staffIds, id); })));
   const offered = (ctx.offered[d.device_type] || []).filter((key) => e.access === 'listed' || !LISTED_ONLY.includes(key)); // 14 v0.3 P-43
   if (!rider) form.appendChild(field('approve.screens_label', tiles('edit_screens', offered.map((key) => [key, t(SCREEN_KEY[key])]), (key) => e.screens.includes(key), (key) => { e.screens = toggle(e.screens, key); if (!e.screens.includes('pass')) e.pointId = null; })));
   if (e.screens.includes('inventory')) {

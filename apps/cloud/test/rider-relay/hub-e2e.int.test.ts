@@ -5,12 +5,12 @@ import { httpRelayClient } from '../../../hub/src/rider-relay/client';
 import { createRelayWorker, type RelayWorker } from '../../../hub/src/rider-relay/worker';
 import { JC, OWAIS, startDoor, ulid as newId, type DoorHub } from '../../../hub/test/delivery/door-fixtures';
 import { sendQueued } from '../../../hub/test/helpers/rider-device';
-import { openDown, sealUp, setOnline, signIn, tapCall, tokens, tripsCall, type Phone } from '../../../hub/test/rider-relay/phone';
+import { openDown, sealUp, setOnline, setTracking, signIn, tapCall, tokens, tripsCall, type Phone } from '../../../hub/test/rider-relay/phone';
 import { restaurantFixture, type RestaurantFixture } from '../helpers/restaurant';
 import { createTestCloud, type TestCloud } from '../helpers/test-cloud';
 
-// 12r v0.10 R23 (and R25 end to end): a phone, the real cloud app over HTTP, the real hub. The track upload is not among
-// the calls yet: the hub has no endpoint for it (12r-plan 6.1).
+// 12r v0.10 R23 (and R25 end to end): a phone, the real cloud app over HTTP, the real hub. The four calls of a trip and the
+// track upload.
 
 let cloud: TestCloud;
 let base: string;
@@ -85,6 +85,32 @@ describe('[12r R23] the calls, phone → cloud → hub → phone', () => {
     expect(d.key(b.order_id)).toMatchObject({ state: 'came_back', bag: 'waiting' });
   });
 
+  it('the fifth call: the track upload, stored once also when it comes by Wi-Fi too; [R25] a full backlog fits 64 KB', async () => {
+    setTracking(true);
+    const a = await d.out();
+    d.h.hub.clock.advance(3 * 3_600_000);
+    await worker.tick();
+    const now = d.h.hub.clock.branchNow();
+    // RL-6: 2 chunks a message, 100 points each, 5 decimals, whole metres; every field in use, and as many gaps as fit between
+    const chunk = (first: number) => ({
+      chunk_id: newId(), trip_id: a.trip_id, staff_id: OWAIS,
+      points: Array.from({ length: 100 }, (_, i) => ({ t: now - (first + i) * 15_000, lat: 31.35 + (i + 1) / 100_000, lng: 74.25 + (i + 1) / 100_000, acc: 1_999, spd: 88, mock: true, tap: newId() })),
+      gaps: Array.from({ length: 99 }, (_, i) => ({ from: now - (first + i + 1) * 15_000, to: now - (first + i) * 15_000, reason: 'battery_saver' })),
+    });
+    const chunks = [chunk(0), chunk(100)];
+    const call = { call: 'track', device_token: phone.who.token, body: { chunks } }; // no session: the device is enough (§6.9)
+    const { slot, msg_id, key_id, sealed } = sealUp(phone, call, 'track');
+    expect(JSON.stringify({ ack: Array.from({ length: 50 }, () => newId()), up: { slot, msg_id, key_id, sealed } }).length).toBeLessThan(65_536);
+    expect(await viaRelay(call, 'track')).toEqual({ status: 200, body: { data: { chunks: chunks.map((c) => ({ chunk_id: c.chunk_id, result: 'stored' })) } } });
+    const wifi = await d.h.hub.app.inject({ method: 'POST', url: '/delivery/track', headers: { authorization: `Bearer ${phone.who.token}` }, payload: { chunks } });
+    expect(wifi.statusCode).toBe(200);
+    expect(d.db().prepare('SELECT COUNT(*) FROM rider_track_chunks').pluck().get()).toBe(2);
+    for (const text of ['31.35001', '74.25001']) expect(d.h.hub.logs()).not.toContain(text);
+
+    setTracking(false);
+    expect(await viaRelay(call, 'track')).toMatchObject({ status: 409, body: { error: { code: 'RIDER_TRACKING_OFF' } } });
+  });
+
   it('the same tap also by Wi-Fi → one event, one result', async () => {
     const a = await d.out();
     await worker.tick();
@@ -117,7 +143,7 @@ describe('[12r R23] the calls, phone → cloud → hub → phone', () => {
     const before = d.db().prepare('SELECT COUNT(*) FROM events').pluck().get();
     const calls = [
       'pin', '/auth/pin', 'auth/pin', 'pair', '/pair/requests', 'photo', '/delivery/door-photo', '/admin/auth/bootstrap', '/admin/login-roster', '/pair/console', '/setup/provision',
-      'settle-rider', '/commands/settle-rider', 'submit-order', 'staff-roster', '/queries/my-trips', '../commands/settle-rider', 'constructor', '__proto__', 'track', '',
+      'settle-rider', '/commands/settle-rider', 'submit-order', 'staff-roster', '/queries/my-trips', '../commands/settle-rider', 'constructor', '__proto__', '/delivery/track', '',
     ];
     for (const call of calls) expect(await viaRelay({ call, ...tokens(phone), body: { staff_id: OWAIS, pin: '1234' } }), call).toBeNull();
     for (const extra of [{ path: '/auth/pin' }, { method: 'POST' }, { url: '/auth/pin' }, { headers: { 'x-admin-session': 'x' } }]) {
