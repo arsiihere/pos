@@ -19,9 +19,10 @@ CREATE TABLE rider_settlements (settlement_id TEXT PRIMARY KEY, rider TEXT, shif
 CREATE TABLE rider_receivable_moves (move_id TEXT PRIMARY KEY, receivable_id TEXT, kind TEXT CHECK (kind IN ('repaid','written_off','covered','lifted','returned')), amount_minor INT);
 CREATE TABLE bill_payments (payment_id TEXT PRIMARY KEY, order_id TEXT, mode TEXT, amount INT, ref TEXT, removed INT DEFAULT 0, shift_id TEXT);      -- 05's
 CREATE TABLE payment_verifications (payment_id TEXT PRIMARY KEY, outcome TEXT, charge TEXT, cashier_from INT, cashier_until INT);                   -- 05's
-CREATE TABLE shifts (shift_id TEXT PRIMARY KEY, expected INT DEFAULT 0, closed_at INT);`;                                                          // 05's
+CREATE TABLE shifts (shift_id TEXT PRIMARY KEY, expected INT DEFAULT 0, closed_at INT);
+CREATE TABLE delivery_door_returns (alert_id TEXT PRIMARY KEY, door_payment_id TEXT);`;   // every approved return (hub migration 0059)                                                          // 05's
 const SCHEMA = BASE + wanted.map(take).join('\n') + indexes.join('\n') + 'ALTER TABLE door_return_requests ADD COLUMN open INT DEFAULT 1;';   // the hub joins the alert's state instead
-const PROJECTIONS = ['delivery_keys', 'rider_settlements', 'rider_receivable_moves', 'bill_payments', 'payment_verifications', 'shifts', 'delivery_trip_orders', 'delivery_settled_orders', 'delivery_extra_cash', 'rider_receivables', 'delivery_door_payments'];
+const PROJECTIONS = ['delivery_keys', 'rider_settlements', 'rider_receivable_moves', 'bill_payments', 'payment_verifications', 'shifts', 'delivery_trip_orders', 'delivery_settled_orders', 'delivery_extra_cash', 'rider_receivables', 'delivery_door_payments', 'delivery_door_returns'];
 const proto = new DatabaseSync(':memory:'); proto.exec(SCHEMA);
 const err = (code) => Object.assign(new Error(code), { code });
 
@@ -91,7 +92,7 @@ export class Hub {
         this.run("INSERT INTO rider_receivables (receivable_id, kind, payment_id, rider_staff_id, settlement_id, amount_minor, covered_minor, extra_json, business_date) VALUES (?,'door_payment',?,?,?,?,?,?,'d')", e.receivable_id, e.payment_id, e.rider, e.settlement_id, e.amount, e.extra_used.reduce((a, x) => a + x.amount, 0), JSON.stringify(e.extra_used)); return useExtra(e.extra_used, 1);
       case 'DoorPaymentChargeLifted': return lift(this.get('SELECT * FROM rider_receivables WHERE receivable_id=?', e.receivable_id));
       case 'DoorPaymentReturned':
-        cash(e.shift_id, -e.cash);
+        cash(e.shift_id, -e.cash); this.run('INSERT INTO delivery_door_returns VALUES (?,?)', e.alert_id, e.door_payment_id ?? null);
         if (e.receivable_id) { this.run('UPDATE rider_receivables SET returned_minor = returned_minor + ? WHERE receivable_id=?', e.cash, e.receivable_id); return move(e.receivable_id, 'returned', e.cash); }
         if (e.extra_settlement_id) return useExtra([{ settlement_id: e.extra_settlement_id, order_id: e.order_id, amount: e.cash }], 1);
         this.run(`UPDATE delivery_door_payments SET state=?, mode_id=?, seen_minor=?, owed_minor=?, owed_to=?, returned_alert_id=?, ${e.to === 'rider' ? 'to_rider_minor=to_rider_minor' : 'to_customer_minor=to_customer_minor'}+?, returned_at=? WHERE door_payment_id=?`, e.state_after, e.mode, e.seen, e.owed_after, e.owed_after ? 'customer' : null, e.alert_id, e.cash, at, e.door_payment_id);
@@ -110,7 +111,7 @@ export class Hub {
   numberCountsAt(mode, ref, except = {}) {
     const p = this.get("SELECT p.order_id FROM bill_payments p LEFT JOIN payment_verifications v ON v.payment_id=p.payment_id WHERE p.mode=? AND p.ref=? AND p.removed=0 AND COALESCE(v.outcome,'') <> 'not_received' AND p.payment_id IS NOT ?", mode, ref, except.payment_id ?? null);
     if (p) return p.order_id;                                                   // also every TICKED door payment: it has a 05 payment
-    const r = this.get("SELECT r.order_id FROM door_return_requests r WHERE r.mode_id=? AND r.reference_key=? AND r.door_payment_id IS NOT ? AND (r.open=1 OR EXISTS (SELECT 1 FROM delivery_door_payments d WHERE d.returned_alert_id=r.alert_id))", mode, ref, except.door_payment_id ?? null);
+    const r = this.get("SELECT r.order_id FROM door_return_requests r WHERE r.mode_id=? AND r.reference_key=? AND r.door_payment_id IS NOT ? AND (r.open=1 OR EXISTS (SELECT 1 FROM delivery_door_returns d WHERE d.alert_id=r.alert_id))", mode, ref, except.door_payment_id ?? null);
     return r ? r.order_id : null;                                               // asked and still open, or approved. (hub: r.open = the alert's state)
   }
   freeExtra(order_id, rider) { return this.all('SELECT settlement_id, root_order_id AS order_id, amount_minor-used_minor AS amount FROM delivery_extra_cash WHERE root_order_id=? AND rider_staff_id=? AND used_minor<amount_minor ORDER BY settlement_id', order_id, rider); }
@@ -458,7 +459,7 @@ export function cases() {
     h.verify({ payment_id: row().payment_id, outcome: 'not_received', charge: 'cashier' }); eq('nothing owed on a false payment', row().owed_minor, 0); h.verify({ payment_id: row().payment_id, outcome: 'received' }); eq('owed again', row().owed_minor, 200); eq('given', h.ret({ door_payment_id: 'P1' }), ['customer', 200]);
     h.verify({ payment_id: row().payment_id, outcome: 'not_received', charge: 'rider' }); eq('charged with what was handed out', openDebt(h), 1940); });
   c((h) => { h.go('T1', 'Owais', 'D1'); h.jc('P1', 'D1', 'T1'); h.done('D1', 'T1'); h.pay('Owais', ['D1'], 0, { seen_ids: ['P1'] }); eq('owes', openDebt(h), 1740); eq('proved: no cash', h.ret({ door_payment_id: 'P1', ref: 'N1', seen: 1580 }), ['rider', 0]); eq('and no debt', openDebt(h), 0); no('the number counts', 'duplicate_reference', () => { h.go('T2', 'Owais', 'D2'); h.jc('P2', 'D2', 'T2'); h.done('D2', 'T2'); h.pay('Owais', ['D2'], 0, { seen_ids: ['P2'], ticks: [tick('D2', 'P2', 'N1')] }); }); });
-  for (const [seen, given, want] of [[1570, 1740, 1730], [1280, 1440, 1140], [1780, 1740, 1740]]) c((h) => { h.go('T1', 'Owais', 'D1'); h.jc('P1', 'D1', 'T1'); h.done('D1', 'T1'); h.pay('Owais', ['D1'], given, { seen_ids: ['P1'] }); eq(`row 6, seen ${seen}`, h.ret({ door_payment_id: 'P1', ref: 'N1', seen }), ['rider', want]); if (seen > 1580) eq('row 6b', h.ret({ door_payment_id: 'P1' }), ['customer', 200]); });
+  for (const [seen, given, want] of [[1570, 1740, 1730], [1280, 1440, 1140], [1780, 1740, 1740]]) c((h) => { h.go('T1', 'Owais', 'D1'); h.jc('P1', 'D1', 'T1'); h.done('D1', 'T1'); h.pay('Owais', ['D1'], given, { seen_ids: ['P1'] }); eq(`row 6, seen ${seen}`, h.ret({ door_payment_id: 'P1', ref: 'N1', seen }), ['rider', want]); if (seen > 1580) { eq('row 6b', h.ret({ door_payment_id: 'P1' }), ['customer', 200]); eq('6b: its number still counts', h.numberCountsAt('jc', 'N1'), 'D1'); } });
   c((h) => { h.go('T1', 'Owais', 'D1', 'D2'); h.jc('P1', 'D1', 'T1'); h.jc('P2', 'D2', 'T1'); h.done('D1', 'T1'); h.done('D2', 'T1'); no('one number, two ticks', 'duplicate_reference', () => h.pay('Owais', ['D1', 'D2'], 0, { seen_ids: ['P1', 'P2'], ticks: [tick('D1', 'P1', 'N1'), tick('D2', 'P2', 'N1')] })); no('unseen row', 'door_payment_changed', () => h.pay('Owais', ['D1'], 1740)); no('too low', 'door_payment_low', () => h.pay('Owais', ['D1'], 0, { seen_ids: ['P1'], ticks: [tick('D1', 'P1', 'N1', { seen: 1570 })] })); });
   c((h) => { h.go('T1', 'Owais', 'D1'); h.done('D1', 'T1'); h.pay('Owais', ['D1'], 0, { ticks: [tick('D1', 'HAND', 'N1')] }); eq('late tap on a typed row', h.jc('P1', 'D1', 'T1'), { changed: false, door_payment_id: 'HAND' });
     const pid = h.get('SELECT payment_id FROM delivery_door_payments').payment_id; h.verify({ payment_id: pid, outcome: 'not_received', charge: 'rider' }); h.append([{ t: 'PaymentRemoved', payment_id: pid }]); eq('taken off its bill: no charge left', openDebt(h), 0); });

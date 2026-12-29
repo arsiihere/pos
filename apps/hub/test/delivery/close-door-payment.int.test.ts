@@ -541,6 +541,33 @@ describe('[12r DP-10, R9, R17] the number of a return', () => {
     expect(code(await asks(a.id, 'BACK-1'))).toMatchObject({ code: 'PAYMENT_REFERENCE_DUPLICATE', identifier: 'DELIVERY D2' });
   });
 
+  it('6b: given back twice, the second time without a number: the number still counts, and both lists show it', async () => {
+    const [a, b] = [await booked(), await booked()];
+    ok(await d.tap({ order_id: a.order_id, trip_id: a.trip_id }, { id: ulid(), shown_minor: a.jc, reference: 'PHONE1' }));
+    await d.giveBack({ door_payment_id: a.id }, { reference: 'TID1', seen_minor: a.jc + 20_000 });
+    const second = await d.askId({ door_payment_id: a.id });
+    const asked = (await d.h.query(d.h.who(MANAGER), 'requests-to-answer', {})).body.data as { requests: Array<{ alert_id: string; door_return?: { reference: string } }> };
+    expect(asked.requests.find((r) => r.alert_id === second)!.door_return!.reference).toBe('TID1');
+    ok(await d.answer(second));
+    expect(code(await d.ask({ door_payment_id: b.id }, { reference: 'tid-1', seen_minor: b.jc }))).toMatchObject({ code: 'PAYMENT_REFERENCE_DUPLICATE', identifier: 'DELIVERY D1' });
+    const list = (await d.h.query(d.counter(), 'door-payments', {})).body.data as { payments: Array<{ door_payment_id: string; reference: string | null }> };
+    expect(list.payments.find((x) => x.door_payment_id === a.id)!.reference).toBe('TID1');
+  });
+
+  it('a payment of an order with nothing due (no 05 payment): its number counts also after its money was given back', async () => {
+    const [a, b] = [await booked(), await booked()];
+    d.db().prepare("INSERT INTO door_payment_proofs (door_payment_id, reference, reference_key) VALUES (?, 'FREE1', 'FREE1')").run(a.id);
+    const row = d.door(a.id)!;
+    d.db().prepare("UPDATE delivery_door_payments SET state = 'settled', seen_minor = 500, owed_minor = 500, owed_to = 'customer' WHERE door_payment_id = ?").run(a.id);
+    const ask = () => d.ask({ door_payment_id: b.id }, { reference: 'FREE1', seen_minor: b.jc });
+    expect(code(await ask())).toMatchObject({ code: 'PAYMENT_REFERENCE_DUPLICATE' });
+    await d.giveBack({ door_payment_id: a.id });
+    expect(code(await ask())).toMatchObject({ code: 'PAYMENT_REFERENCE_DUPLICATE' });
+    // the state set by hand above is not in the events: the rebuild at the end folds the return on the real row
+    d.db().prepare('UPDATE delivery_door_payments SET state = ?, owed_to = ? WHERE door_payment_id = ?').run('settled', null, a.id);
+    expect(row['state']).toBe('not_counted');
+  });
+
   it('ticked for another order between the ask and the approval → the approval is refused', async () => {
     const a = await booked();
     const alert_id = await d.askId({ door_payment_id: a.id }, { reference: 'RACE1', seen_minor: a.jc });
