@@ -37,7 +37,7 @@ Method: `docs/plans/02q-loop.md` §2, "Two lines". Line A's state is in `02q-sta
 - **In Google Chrome, on the phone page:** the video of the dish of the day (H.264) moves by itself, without sound; "Raita with it?" with + 120 after a Karahi, counted once.
 - **Memory:** both lines at rest 11.6 GB free of 16 (`free -m`: used 4,378 MB, available 11,609). During one `pos-heavy pnpm -w typecheck`, with both kits up: 6.1 GB free at the lowest; my kit was building its restaurant and a Chromium was open in the same minute, so the typecheck alone needs less. `/srv/pos-heavy/lowest`: 6260 MB free, 2026-12-30 02:41:10 (its own reading, every 20 seconds). Disk: 22 GB free.
 
-**Kit's state, 30 Dec 2026, 04:32** (QA has tested up to `5e7f2cb26c7b`; the kit now stands at `cb97e9131700`): 11 bugs, all class A: 7 closed, 3 repaired, 1 for the lead. 0 decisions. QA went through 7.1 to 7.18 and 16 scenarios of its own: all OK but 7.10 (P7-11), 7.11 (P7-8, P7-10) and 7.7 (partly).
+**Kit's state, 30 Dec 2026, 04:32** (QA has tested up to `5e7f2cb26c7b`; the kit now stands at `cb97e9131700`): 12 bugs, all class A: 7 closed, 3 repaired, 2 for the lead. 0 decisions. QA went through 7.1 to 7.18 and 16 scenarios of its own: all OK but 7.10 (P7-11), 7.11 (P7-8, P7-10) and 7.7 (partly).
 
 | Bug | Severity | State |
 |---|---|---|
@@ -52,6 +52,7 @@ Method: `docs/plans/02q-loop.md` §2, "Two lines". Line A's state is in `02q-sta
 | P7-9 "Who added what" after two tables were joined: one name twice | minor | repaired with this push |
 | P7-10 "Something more?": the rows slide under the finger, a second tap adds another dish | major | repaired with this push |
 | P7-11 The day is closed: yesterday's dish still says "Most ordered today" | minor | repaired with this push |
+| P7-12 Design A, menu scrolled: "Order received" lies under the dish's name and picture | minor | **FOR THE LEAD**, see "For line A" |
 
 P7-5: the mark lies over the photo; without a photo in the card's upper edge (6 px more there in design A, on every card, so that nothing moves). Measured in Chromium with and without the mark: designs A and C, English and Urdu, 390 and 320 wide, all cards the same height.
 P7-6: one step of `guest.test.tsx` ("paid: the bill as it was paid") now looks for "See the bill", because that is the button's new word after Paid.
@@ -74,6 +75,7 @@ First backup of line B: 30 Dec 2026, 02:44.
 
 - Owner app, item form, the photo field: why a photo was refused is in the page but hidden (`PhotoField.tsx`: `pos-field__error` shows only inside `pos-field--error`; same fault as P7-3 in the video field). Seen in the code, not tried on the screen.
 - **P7-8 (major, FOR THE LEAD):** the guest's three tabs share one scroll place (`GuestApp.tsx`, the tabs are of Phase 1; your branch has no scroll repair either). From a scrolled menu "Our table" opens in its middle: after the meal "Everything is on the table" and "Something more?" are above the screen. Back on "Menu" the list stands elsewhere. Wanted: "Our order" and "Our table" open at their top, the menu comes back where the guest left it; also when the page changes by itself from "Our order" to "Our table" after a Send. Seen by QA at 320x640, design A, Urdu and English. Not repaired here (prompt: no repair of Phases 1 to 6 in line B). Phase 7 waits for it, so please bring it in soon, or say that line B may repair it.
+- **P7-12 (minor, FOR THE LEAD):** on a scrolled menu the strip "Order received, Sara sent it" lies under the name, the picture and the mark of the dish that passes there. Cause: `guest.css` `.gq__over` has `z-index: 1` (Phase 4, `dee07ffc2`), the cards' words, `+` and mark have 2 and 3. Proposed, not built here: `z-index: 4`, as the tabs; the popups (5) stay above it. "Reconnecting..." has 6 and is right.
 - From QA's notes, remarks and not bugs of the kit; not looked for in the code: (1) design C, Urdu, 360: an English description is cut at its front; (2) "Our order" at 320: "added by ..." loses the name; (3) a bill left open on a phone does not move on while others pay; (4) the menu behind an open dish page scrolls along; (5) after "Move to G2" the waiter's own tablet says "This table changed, refreshed" and opens "Seat at G1"; (6) after Remake the guest's bill has a second line "Fish (per kg) 0" without a word, and Our table shows the fish twice.
 
 ## Later
