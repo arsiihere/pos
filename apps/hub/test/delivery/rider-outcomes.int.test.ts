@@ -38,9 +38,10 @@ async function directory(): Promise<DirectoryInput> {
       ...base.roles,
       role('R_D_DISP', [grant('dispatch-delivery'), grant('take-order'), grant('manage-own-shift'), grant('take-payment'), grant('deliver-orders'), grant('void-item'), grant('settle-rider-cash')]),
       role('R_D_RIDER', [grant('deliver-orders')]),
+      role('R_D_MGR', [grant('close-shift-for-others')]),
       role('R_D_EX', [grant('take-order')]), // a rider whose role lost deliver-orders
     ],
-    staff: [...base.staff, person('S_D_DISP', 'R_D_DISP'), person('S_D_RIDER', 'R_D_RIDER'), person('S_D_RIDER2', 'R_D_RIDER'), person('S_D_EX', 'R_D_EX')],
+    staff: [...base.staff, person('S_D_DISP', 'R_D_DISP'), person('S_D_RIDER', 'R_D_RIDER'), person('S_D_RIDER2', 'R_D_RIDER'), person('S_D_MGR', 'R_D_MGR'), person('S_D_EX', 'R_D_EX')],
   };
 }
 
@@ -309,5 +310,86 @@ describe('[12r R8d] a wrong Came back corrected on the same trip (RC-9)', () => 
     expect((await correct({ order_id: d.order_id, trip_id: d.trip_id })).error).toMatchObject({ ...changed, details: { state: 'out' } });
     expect(keyOf(d.order_id)['state']).toBe('out');
     expect((await correct(c.key, h.who('S_C_WAIT'))).status).toBe(403);
+  });
+});
+
+describe('[12r R8d] the bag is checked (RC-8)', () => {
+  const confirm = (who: Who, o: { order_id: string; trip_id: string }, here: boolean, note?: string) =>
+    h.call(who, 'ConfirmBag', { order_id: o.order_id, trip_id: o.trip_id, here, ...(note === undefined ? {} : { note }) });
+  const riderBack = async () => {
+    const d = await out();
+    ok(await cameBack(riderOn(h.hub, 'S_D_RIDER'), d.order_id, d.trip_id));
+    return d;
+  };
+  const chargeOf = (order_id: string) => db().prepare("SELECT order_item_id FROM order_lines WHERE order_id = ? AND item_id = 'IT_DELIVERY'").pluck().get(order_id) as string;
+  const frozen = (order_id: string) => ({ code: 'DELIVERY_BILL_FROZEN', details: { order_id, state: 'came_back' } });
+  const voidAll = (who: Who, d: { order_id: string; line: string }) =>
+    h.call(who, 'VoidItems', { order_id: d.order_id, reason_code: 'customer_changed_mind', lines: [{ order_item_id: d.line, disposition: 'wastage' }, { order_item_id: chargeOf(d.order_id), disposition: 'none' }] });
+
+  it("a rider's Came back: his settle is refused `bag_not_checked` with nothing written, another rider's is not; Here → it goes; audited; 1 statement", async () => {
+    const back = await riderBack();
+    const mine = await out();
+    ok(await h.call(dispatcher(), 'OpenShift', { float_minor: 0, as_drawer: true }));
+    const refused = await settle([mine.order_id]);
+    expect(refused.error).toMatchObject({ code: 'DELIVERY_NOT_SETTLEABLE', details: { order_id: back.order_id, state: 'came_back', blocker: 'bag_not_checked' } });
+    expect(keyOf(mine.order_id)['state']).toBe('out');
+    const other = await placed();
+    ready(other.order_id);
+    ok(await dispatch([other.order_id], { rider: 'S_D_RIDER2' }));
+    ok(await settle([other.order_id], { rider_staff_id: 'S_D_RIDER2' }));
+    const m = meterCommand(h.hub, 'confirm-bag');
+    const r = ok(await confirm(dispatcher(), back, true));
+    expect(m.handler).toBe(1);
+    expect(r.result).toEqual({ changed: true });
+    expect(r.events).toEqual([expect.objectContaining({ event_type: 'DeliveryBagChecked', stream_type: 'delivery', stream_id: back.order_id, payload: { order_id: back.order_id, trip_id: back.trip_id, here: true, has_note: false } })]);
+    expect(keyOf(back.order_id)).toMatchObject({ state: 'came_back', bag: 'here' });
+    expect(db().prepare("SELECT action, outcome FROM audit_entries WHERE action = 'delivery_bag_checked'").all()).toEqual([{ action: 'delivery_bag_checked', outcome: 'here' }]);
+    expect(ok(await confirm(dispatcher(), back, true)).result).toEqual({ changed: false });
+    ok(await settle([mine.order_id]));
+  });
+
+  it('Not here: a note is needed (400), dispatch-delivery alone → 403, close-shift-for-others passes and the note is only in delivery_texts; missing → here later, here → never missing; the settle goes', async () => {
+    const back = await riderBack();
+    expect((await confirm(h.listed('S_D_MGR'), back, false)).error).toMatchObject({ code: 'VALIDATION_FAILED', details: { issues: [{ path: 'note' }] } });
+    expect((await confirm(dispatcher(), back, false, 'He lost it')).error).toMatchObject({ code: 'PERMISSION_DENIED', details: { permission: 'close-shift-for-others' } });
+    expect((await confirm(h.listed('S_D_MGR'), back, true)).error).toMatchObject({ code: 'PERMISSION_DENIED', details: { permission: 'dispatch-delivery' } });
+    expect((await confirm(riderOn(h.hub, 'S_D_RIDER'), back, true)).error).toMatchObject({ code: 'PERMISSION_DENIED' });
+    expect(keyOf(back.order_id)['bag']).toBe('waiting');
+    const m = meterCommand(h.hub, 'confirm-bag');
+    const r = ok(await confirm(h.listed('S_D_MGR'), back, false, 'He lost it'));
+    expect(m.handler).toBe(2);
+    expect(JSON.stringify(r.events)).not.toContain('lost');
+    expect(r.events[0]!.payload).toMatchObject({ here: false, has_note: true });
+    expect(keyOf(back.order_id)['bag']).toBe('missing');
+    expect(db().prepare("SELECT text FROM delivery_texts WHERE subject_id = ? AND field = 'bag_note'").pluck().get(back.order_id)).toBe('He lost it');
+    ok(await confirm(dispatcher(), back, true));
+    expect(keyOf(back.order_id)['bag']).toBe('here');
+    expect((await confirm(h.listed('S_D_MGR'), back, false, 'Again')).error).toMatchObject({ code: 'DELIVERY_STATE_CHANGED' });
+  });
+
+  it('while it waits the order cannot be cancelled: void, removing uncooked lines, desk payment → DELIVERY_BILL_FROZEN; once answered the cancel goes', async () => {
+    const back = await riderBack();
+    const desk = h.listed('S_D_DISP');
+    expect((await voidAll(desk, back)).error).toMatchObject(frozen(back.order_id));
+    expect((await h.call(desk, 'RemoveItems', { order_id: back.order_id, lines: [{ order_item_id: back.line }] })).error).toMatchObject(frozen(back.order_id));
+    const due = dueOf(back.order_id);
+    ok(await h.call(dispatcher(), 'OpenShift', { float_minor: 0, as_drawer: true }));
+    expect((await h.call(dispatcher(), 'AddPayment', { bill_ref: { order_id: back.order_id }, split_no: 1, mode_id: 'cash', direction: 'in', amount_minor: due, expected_due_minor: due })).error).toMatchObject(frozen(back.order_id));
+    ok(await confirm(dispatcher(), back, true));
+    ok(await voidAll(desk, back));
+    expect(keyOf(back.order_id)['state']).toBe('cancelled');
+  });
+
+  it('a re-send answers it by itself, and so does the correction (RC-9); then #18 → 409; an unknown order → ORDER_NOT_DELIVERY', async () => {
+    const [a, b] = [await riderBack(), await riderBack()];
+    ok(await dispatch([a.order_id], { rider: 'S_D_RIDER2' }));
+    ok(await h.call(dispatcher(), DELIVERED, { order_id: b.order_id, trip_id: b.trip_id, after_came_back: true }));
+    for (const o of [a, b]) {
+      expect(keyOf(o.order_id)['bag']).toBeNull();
+      expect((await confirm(dispatcher(), o, true)).error).toMatchObject({ code: 'DELIVERY_STATE_CHANGED' });
+    }
+    ok(await h.call(dispatcher(), 'OpenShift', { float_minor: 0, as_drawer: true }));
+    ok(await settle([b.order_id]));
+    expect((await confirm(dispatcher(), { order_id: 'NOPE', trip_id: 'T' }, true)).error).toMatchObject({ code: 'ORDER_NOT_DELIVERY' });
   });
 });

@@ -394,7 +394,7 @@ describe('[12 test 32] [S-11] SettleRider handler statements (no printer; exact;
     }
     expect(out['n=1']!).toBeLessThanOrEqual(13 + 25);
     expect(out['n=3']!).toBeLessThanOrEqual(13 + 75);
-    expect(out).toEqual({ 'n=1': 24, 'n=3': 54 }); // 9 + 15n measured (05 v1.0.97 B-1: + the floor read per close)
+    expect(out).toEqual({ 'n=1': 25, 'n=3': 55 }); // 10 + 15n (12r v0.9 RC-8: + 1, the bags of this rider not checked yet) measured (05 v1.0.97 B-1: + the floor read per close)
   });
 });
 

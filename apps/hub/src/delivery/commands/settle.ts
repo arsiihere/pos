@@ -13,7 +13,8 @@
 //       `via 'rider'` and the trips' floats returned.
 // Invoice numbers: no site of their own — the inner close's one site (close-split.ts step 5), which lane-10's 05 v1.0.97
 // B-1 `nextInvoiceNumber` replaces, numbers every settle invoice.
-// Statements (handler): id 1, keys 1, dues 1, blockers 1, orders of the keys 1, trips 1, money shift 1, open alerts 1,
+// ⚠️ Changed by 12r v0.9 RC-8: refused (`bag_not_checked`) while a bag this rider brought back is not checked (#18).
+// Statements (handler): id 1, keys 1, bags 1, dues 1, blockers 1, orders of the keys 1, trips 1, money shift 1, open alerts 1,
 // the approval 0–1 — then per key AddPayment ≤ 7 + CloseSplit ≤ 18; pinned in test/delivery/settle.int.test.ts.
 import { currencyExponent, currencyText, DomainError, formatMoney, ULID_RE } from '@pos/domain';
 import {
@@ -113,6 +114,8 @@ const SETTLED_ID = `SELECT 1 FROM rider_settlements WHERE settlement_id = ?`;
 const KEYS = `SELECT k.bill_key, k.root_order_id, k.state, k.rider_staff_id, k.trip_id, k.dispatched_at, o.token FROM delivery_keys k
   LEFT JOIN orders o ON o.order_id = k.root_order_id
   WHERE k.root_order_id IN (SELECT value FROM json_each(?))`;
+// ⚠️ 12r v0.9 RC-8, 1: a came-back order of this rider whose bag the counter has not looked for (index delivery_keys_rider)
+const BAG_WAITING = `SELECT root_order_id FROM delivery_keys WHERE rider_staff_id = ? AND state = 'came_back' AND bag = 'waiting' ORDER BY dispatched_at, bill_key LIMIT 1`;
 // 1: every order of the asked keys (comp_pending, S-5)
 const ORDERS_OF_KEYS = `SELECT order_id, bill_key FROM delivery_orders WHERE bill_key IN (SELECT value FROM json_each(?))`;
 // 1: the asked trips
@@ -159,6 +162,8 @@ function settleRiderCommand(log: Log) {
         if (k === undefined) throw notSettleable(order_id, 'unknown');
         if ((k.state !== 'out' && k.state !== 'delivered') || k.rider_staff_id !== p.rider_staff_id) throw notSettleable(order_id, k.state);
       }
+      const waiting = db.prepare(BAG_WAITING).pluck().get(p.rider_staff_id) as string | undefined; // 1
+      if (waiting !== undefined) throw notSettleable(waiting, 'came_back', 'bag_not_checked');
       const keys = p.order_ids.map((id) => byRoot.get(id)!);
       const dues = keyCashDue(db, keys.map((k) => k.bill_key)); // 1
       const toClose = keys.filter((k) => dues.get(k.bill_key)?.open === true);
