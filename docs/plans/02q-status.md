@@ -18,9 +18,9 @@ Method: `docs/plans/02q-loop.md`. The lead writes this file until `READY FOR QA`
 
 ## QA kit (the fixer writes this part)
 
-**KIT READY, Phase 1, 29 Dec 2026. Tested commit: `53055fdde0e4`** since 29 Dec 2026, 04:17 (before it `05a17d55a6d6`, `11ff8bc0126e`; later commits are docs only until the next RESTART READY). Decisions: none yet.
+**KIT READY, Phase 1, 29 Dec 2026. Tested commit: `d9140cf08e6b`** since 29 Dec 2026, 05:07 (before it `53055fdde0e4`, `05a17d55a6d6`, `11ff8bc0126e`; later commits are docs only until the next RESTART READY). Decisions: none yet.
 
-**Bugs** (29 Dec 2026). Open for the fixer: none. Fixed, waits for QA: P1-32 (A, major, money: after a give-back, Remove on the first payment made the desk ask for all of it again), P1-33 (A, minor: numbers and words of the give-back). For the lead: P1-34. Closed: P1-3 (C, kit), P1-4, P1-13, P1-14, P1-18, P1-19, P1-22, P1-23, P1-28. Later: P1-1, P1-2, P1-5 – P1-12, P1-15 – P1-17, P1-20, P1-24 – P1-27, P1-29 – P1-31, P1-35 – P1-37. A later task: P1-21.
+**Bugs** (29 Dec 2026). Open for the fixer: none. Fixed, waits for QA: P1-32 (A, major, money: after a give-back, Remove on the first payment made the desk ask for all of it again), P1-33 (A, minor: numbers and words of the give-back). For the lead: P1-34. Closed: P1-3 (C, kit), P1-4, P1-13, P1-14, P1-18, P1-19, P1-22, P1-23, P1-28. Later: P1-1, P1-2, P1-5 – P1-12, P1-15 – P1-17, P1-20, P1-24 – P1-27, P1-29 – P1-31, P1-35 – P1-38. A later task: P1-21.
 
 **FOR THE LEAD: P1-34 (minor, new with P1-14).** Kamran joins nobody's G1 (assigned to Bilal, not signed in) to his G5 and holds both. He then cannot split G1 off again: "G1 is Bilal's table". A manager can. 02a X-5b speaks only of a table claimed in the same command. May the holder of a joined party split off a table that was claimed by that join? Nothing done yet.
 
@@ -48,6 +48,7 @@ Method: `docs/plans/02q-loop.md`. The lead writes this file until `READY FOR QA`
 - P1-30 (minor, 02b §8 Late cards): a table's sheet has no late card (Wait) for an alert that came while the sheet was closed, until the tablet connects again; the inbox's Answer opens a read-only card. By the code (not proved): `OrdersPart.tsx` collects `SlipWarned` only while the sheet is open.
 - P1-31 (minor, 02a Split / Move lists): on the phone the tag "Bilal's" covers the table's name in Split's list of free tables (`MiniTile` in `dialogs/MovePick.tsx`).
 - P1-36 (minor, 05): the day report lists a carried order under the table where it was sent, not where the party sits now. By QA's clue `billing/queries/reports.ts` takes the table from `audit_orders`. Count and sums are right.
+- **P1-38 (major, 03b §3.3 K2; please look at it early in the batch of old faults):** "Send what's ready" with "Hurry it" says Sent, but an open kitchen screen shows no EXPEDITE until its page is loaded again. The kitchen screen's code and the hub's sockets are the same as on `main`; cause not looked for.
 - P1-37 (minor): on the phone tile the line "Food 11:44 AM" can run out of the tile.
 - P1-6 (minor, no row known): the answer card on the tablet cuts its last word ("Rs 180 · Rej"). `features/alerts` is the same as on `main`.
 - P1-7 (minor, 02a DN-32): "Held" stays on the tile after Send now. Cause: `HeldOrderSent` is not in the list of `tables/map/map-store.ts`, same as on `main`.
