@@ -24,8 +24,8 @@ Method: `docs/plans/08e-loop.md`. Lane `lane-05/inventory-08e`. The lead writes 
 | 2 | Built with TDD | done | K-T1 to K-T8: domain `owner-view/shortage`, hub `owner-view/shortage`, cloud `stock-shortage`, client `StockShortage` |
 | 3 | Local checks (no CI on a lane push) | done, with all of 7B in it | typecheck; lint of the changed files; hub 633; domain and events 1,571; client 1,319; cloud 1,256; the built page and the home row drawn in three sizes and both languages and looked at |
 | 4 | Chrome QA clean | done 2026-12-29 on `0f947b938` | 4 bugs found and closed (2 MAJOR, 2 MINOR); PS8-02 is old and under "Later" |
-| 5 | Lead review | after QA | |
-| 6 | Merged to `main` | after QA | |
+| 5 | Lead review | done 2026-12-29 | every push since `e409db7a4` read against K-1 to K-10; only the page, its words and its tests changed; no test loosened; the new words are in the spec (K-4, K-5c) |
+| 6 | Merged to `main` | the PR is open, full CI runs | |
 
 No new migration, no new event. The cloud goes out before the hubs: an older cloud refuses a day that carries the shortage. Not checked before QA: a real hub and cloud together.
 
