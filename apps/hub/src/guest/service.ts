@@ -1,12 +1,17 @@
-import { DomainError } from '@pos/domain';
+import { DomainError, GUEST_ACTOR_ID } from '@pos/domain';
 import { openDayStartMs, type EngineState } from '@pos/engine';
-import { tableQrOf, type BranchConfig, type PosEvent, type SnapshotTableQr } from '@pos/events';
+import { tableQrOf, type BranchConfig, type GuestBillAskedPayload, type PosEvent, type SnapshotTableQr } from '@pos/events';
+import { alerts } from '../alerts/index.js';
+import { hubBilling } from '../billing/defaults.js';
+import type { CommandCtx } from '../commands/registry.js';
 import { payloadHash } from '../lib/hash.js';
 import { hubTime } from '../lib/hub-time.js';
 import type { HubDeps } from '../server.js';
 import { branchConfig, currentConfigEntry } from '../sync/branch-config-holder.js';
+import { billRequestedDraft } from '../tables/commands/bill-clean.js';
 import { seatingOf } from '../tables/reads.js';
-import { notSentDrafts } from './alerts.js';
+import { dirtyDrafts, notSentDrafts, ring } from './alerts.js';
+import { guestCallKind } from './kinds.js';
 import { GuestCarts, type CartOp } from './cart.js';
 import { checkFull, priceLine, type CartLine, type LineContext } from './cart-lines.js';
 import { guestMenu, unavailableNow, type GuestMenu, type Why } from './menu.js';
@@ -29,6 +34,8 @@ const TICK_MS = 1_000;
 const PING_MS = 20_000;
 /** §7.1 */
 const STREAMS_PER_MEMBER = 2;
+/** §6.2: how long a phone reads that its call was seen to */
+const DONE_SHOWN_MS = 10 * MIN_MS;
 
 export interface GuestStream {
   send(event: 'view' | 'availability' | 'ended' | 'replaced' | 'ping', data: unknown): void;
@@ -56,8 +63,10 @@ export interface GuestView {
   pending: { send_id: string; by: string; remaining_ms: number; lines: Array<{ name: string; quantity: number | null; wanted_g: number | null }> } | null;
   rounds: Array<Omit<GuestRoundView, 'member_id'> & { by: string | null }>;
   again: never[];
-  calls: never[];
-  bill_asked: null;
+  /** B-1: the shortcuts that wait, and those done in the last minutes (R8-5) */
+  calls: Array<{ shortcut_id: string; at: number; done: boolean }>;
+  /** B-3: `mode_id` null = the staff asked for it */
+  bill_asked: { mode_id: string | null; at: number } | null;
   notice: Notice | null;
   settings: { show_status: boolean; show_bill: boolean };
 }
@@ -106,7 +115,7 @@ interface Live {
   sent_at: number;
 }
 
-export type GuestAction = 'cart' | 'name' | 'menu' | 'stream' | 'quote' | 'send';
+export type GuestAction = 'cart' | 'name' | 'menu' | 'stream' | 'quote' | 'send' | 'call' | 'ask_bill';
 
 type ServiceDeps = Pick<HubDeps, 'db' | 'writer' | 'clock' | 'ids' | 'secrets' | 'state' | 'config'>;
 
@@ -116,6 +125,10 @@ export class GuestService {
   private readonly live = new Map<string, Live>();
   /** ended visits whose carts leave the memory at the next flush */
   private readonly over = new Set<string>();
+  /** visit → shortcut → when the staff said Done; memory only: after a restart the phone just shows no call */
+  private readonly done = new Map<string, Map<string, number>>();
+  /** B-4: once per visit */
+  private readonly toldDirty = new Set<string>();
   private menuCache: { config: BranchConfig; date: string; etag: string; menu: GuestMenu } | null = null;
   private availability: { version: number; json: string; map: Map<string, Why>; day_open: boolean } | null = null;
   private stale = true;
@@ -128,7 +141,7 @@ export class GuestService {
     private readonly deps: ServiceDeps,
     private readonly folds: VisitFolds,
     private readonly log: SubmitDeps['log'],
-    directory: SubmitDeps['directory'],
+    private readonly directory: SubmitDeps['directory'],
   ) {
     this.carts = new GuestCarts(deps.db);
     this.sends = new PendingSends({
@@ -218,6 +231,11 @@ export class GuestService {
     if ((action === 'cart' || orders) && !this.settings().enabled) no('off');
     if (shown === 'ended') no('ended');
     if (action === 'cart' && (shown === 'paid' || shown === 'paused')) no(REFUSED_BY_STATE[shown]);
+    if (action === 'ask_bill') {
+      // §6.1: a party with an order at an open (or paused) table; else only for a bill of its own that is still open
+      const bill_open = visit.seating_id !== null && visit.party_no !== null && partyBills(this.deps.db, visit.seating_id, visit.party_no).open > 0;
+      if (shown !== 'open' && shown !== 'paused' && !(shown === 'ask_staff' && bill_open)) no(REFUSED_BY_STATE[shown]);
+    }
     if (!orders) return;
     if (shown !== 'open') no(REFUSED_BY_STATE[shown]);
     if (openDayStartMs(this.state) === null) no('day_closed');
@@ -260,6 +278,7 @@ export class GuestService {
     }
     if (r.ended !== null) this.visitsEnded([{ visit_id: r.ended, reason: 'not_together' }]);
     this.touch(r.visit_id);
+    if (shownOf(this.deps.db, visit) === 'being_cleaned') this.tellDirty(visit);
     this.changed(r.visit_id);
     const member = membersOf(this.deps.db, r.visit_id).find((m) => m.member_id === r.member_id)!;
     return { token: r.token ?? input.token!, member_id: r.member_id, view: this.view(visit, member) };
@@ -355,6 +374,65 @@ export class GuestService {
     return { undone: state === 'undone', state };
   }
 
+  // ---------------------------------------------------------------------------------------------- calls and the bill (§3.11)
+
+  private asGuest<R>(run: (ctx: CommandCtx) => R): R {
+    return this.deps.writer.run((tx) => run(guestCtx({ deps: this.deps, directory: this.directory, log: this.log }, tx))).result;
+  }
+
+  /** B-1 */
+  call({ visit }: Who, shortcut_id: string): { first_at: number; repeated: boolean } {
+    const shortcut = this.settings().shortcuts.find((s) => s.shortcut_id === shortcut_id && s.kind === 'call');
+    if (shortcut === undefined) throw new DomainError('VALIDATION_FAILED', { issues: [{ path: 'shortcut_id', message: 'unknown shortcut' }] });
+    // the owner's two words: the staff's screens know neither the shortcut nor which language he reads
+    const word = shortcut.name_en === shortcut.name_ur ? shortcut.name_en : `${shortcut.name_en} · ${shortcut.name_ur}`;
+    const r = this.asGuest((ctx) => ring(ctx, this.config(), { visit_id: visit.visit_id, table_id: visit.table_id, reason: 'shortcut', shortcut_id, word }));
+    this.done.get(visit.visit_id)?.delete(shortcut_id);
+    this.touch(visit.visit_id);
+    this.changed(visit.visit_id);
+    return r;
+  }
+
+  /** B-3: the desk hears it as from RequestBill; the mode is what the last tap said. No payment. */
+  askBill({ visit }: Who, mode_id: string): { first_at: number; repeated: boolean } {
+    const mode = hubBilling(this.config()).settings.payment_modes.find((m) => m.mode_id === mode_id && m.is_active);
+    if (mode === undefined) throw new DomainError('VALIDATION_FAILED', { issues: [{ path: 'mode_id', message: 'unknown payment mode' }] });
+    const { visit_id, table_id } = visit;
+    const r = this.asGuest((ctx) => {
+      const seating = visit.seating_id === null ? null : seatingOf(ctx.tx.db, table_id);
+      if (seating === null || seating.seating_id !== visit.seating_id || seating.state === 'SEATED') throw new DomainError('TABLE_NO_ORDERS', { table_id });
+      if (seating.state === 'ORDERED' || seating.state === 'FOOD_ON_TABLE') ctx.tx.append([billRequestedDraft(ctx, seating)]);
+      const rung = ring(ctx, this.config(), { visit_id, table_id, reason: 'bill', mode_id, word: mode.name });
+      if (!rung.repeated) {
+        ctx.tx.db.prepare('UPDATE qr_visits SET bill_mode_id = ? WHERE visit_id = ?').run(mode_id, visit_id);
+        const payload: GuestBillAskedPayload = { table_id: seating.primary_table_id, seating_id: seating.seating_id, visit_id, mode_id };
+        ctx.tx.append([{ stream_type: 'table', stream_id: seating.primary_table_id, event_type: 'GuestBillAsked', schema_version: 1, payload, occurred_at: this.now, actor_id: GUEST_ACTOR_ID, device_id: GUEST_ACTOR_ID }]);
+      }
+      return rung;
+    });
+    this.touch(visit_id);
+    this.changed(visit_id);
+    return r;
+  }
+
+  /** B-4. A scan never fails because of it. */
+  private tellDirty({ visit_id, table_id }: VisitRow): void {
+    if (this.toldDirty.has(visit_id)) return;
+    this.toldDirty.add(visit_id);
+    try {
+      this.asGuest((ctx) => ctx.tx.append(dirtyDrafts(ctx, this.config(), { visit_id, table_id })));
+    } catch (err) {
+      this.log.error({ err, visit_id }, 'guest door: "clean it" failed');
+    }
+  }
+
+  private callsOf(visit_id: string): GuestView['calls'] {
+    const open = alerts.listOpen(this.deps.db, { kind: guestCallKind.kind }).filter((a) => a.values['visit_id'] === visit_id && a.values['reason'] === 'shortcut');
+    const waiting = open.map((a) => ({ shortcut_id: a.values['shortcut_id'] as string, at: a.raised_at, done: false }));
+    const seen = [...(this.done.get(visit_id) ?? [])].filter(([id, at]) => this.now - at < DONE_SHOWN_MS && !waiting.some((c) => c.shortcut_id === id));
+    return [...waiting, ...seen.map(([shortcut_id, at]) => ({ shortcut_id, at, done: true }))];
+  }
+
   /** V-9b: a touch or a scroll, at most once a minute from the page. */
   touch(visit_id: string): void {
     const live = this.liveOf(visit_id);
@@ -399,7 +477,7 @@ export class GuestService {
     const members = membersOf(db, visit.visit_id);
     const live = this.live.get(visit.visit_id);
     const qr = this.settings();
-    const seating = visit.seating_id === null ? null : (db.prepare('SELECT party_size FROM seatings WHERE seating_id = ?').get(visit.seating_id) as { party_size: number | null } | undefined);
+    const seating = visit.seating_id === null ? null : (db.prepare('SELECT party_size, bill_requested_at FROM seatings WHERE seating_id = ?').get(visit.seating_id) as { party_size: number | null; bill_requested_at: number | null } | undefined);
     const table_ids = visit.state === 'SEATED' ? (db.prepare('SELECT table_id FROM seating_tables WHERE seating_id = ? ORDER BY joined_at, table_id').pluck().all(visit.seating_id) as string[]) : [visit.table_id];
     const names = new Map((branchConfig()?.floors ?? []).flatMap((f) => f.tables.map((t) => [t.table_id, t.name] as const)));
     const party_size = seating?.party_size ?? visit.party_size;
@@ -418,8 +496,8 @@ export class GuestService {
       pending: this.pendingView(visit.visit_id),
       rounds: roundsOf(db, visit).map(({ member_id, ...r }) => ({ ...r, by: member_id === null ? null : this.nameOfFormer(member_id) })),
       again: [],
-      calls: [],
-      bill_asked: null,
+      calls: this.callsOf(visit.visit_id),
+      bill_asked: seating?.bill_requested_at == null ? null : { mode_id: visit.bill_mode_id, at: seating.bill_requested_at },
       notice: this.sends.notice(visit.visit_id),
       settings: { show_status: qr.show_status, show_bill: qr.show_bill },
       first: members[0]?.member_id ?? null,
@@ -558,6 +636,8 @@ export class GuestService {
       const visit = visitById(this.deps.db, visit_id);
       if (visit === undefined) continue;
       this.over.add(visit_id);
+      this.done.delete(visit_id);
+      this.toldDirty.delete(visit_id);
       const paid = this.endedOf(visit).bill_until !== null;
       this.sends.visitEnded(visit_id, paid, visit.end_reason === 'day_closed');
       const ended = this.endedOf(visit);
@@ -583,11 +663,25 @@ export class GuestService {
     if (this.live.size === 0) return;
     setImmediate(() => {
       try {
+        this.callsClosed(appended);
         for (const visit_id of this.visitsOf(appended)) this.changed(visit_id);
       } catch (err) {
         this.log.error({ err }, 'guest door: after commit failed');
       }
     });
+  }
+
+  /** R8-5: the phones read that somebody has seen to it, or that it is over. */
+  private callsClosed(appended: readonly PosEvent[]): void {
+    for (const e of appended) {
+      if (e.event_type !== 'AlertClosed') continue;
+      const { alert_id, reason } = e.payload as { alert_id: string; reason: string };
+      const json = this.deps.db.prepare('SELECT values_json FROM alerts WHERE alert_id = ? AND kind = ?').pluck().get(alert_id, guestCallKind.kind) as string | undefined;
+      if (json === undefined) continue;
+      const { visit_id, shortcut_id } = JSON.parse(json) as { visit_id: string; shortcut_id?: string };
+      if (reason === 'done' && shortcut_id !== undefined && this.live.has(visit_id)) this.done.set(visit_id, (this.done.get(visit_id) ?? new Map<string, number>()).set(shortcut_id, e.recorded_at));
+      this.changed(visit_id);
+    }
   }
 
   /** The visits an event may have changed, by table or seating; bills by their seating. */

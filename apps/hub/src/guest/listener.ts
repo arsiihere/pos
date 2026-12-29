@@ -28,6 +28,9 @@ const SendId = z.string().min(8).max(64);
 const SendBody = z.object({ send_id: SendId, quote_hash: z.string().max(64), serve: z.enum(['sync', 'immediate']) }).strict();
 const UndoBody = z.object({ send_id: SendId }).strict();
 
+const CallBody = z.object({ shortcut_id: z.string().min(1).max(64) }).strict();
+const AskBillBody = z.object({ mode_id: z.string().min(1).max(64) }).strict();
+
 export interface GuestDoorOptions {
   service: GuestService;
   clock: Clock;
@@ -173,6 +176,17 @@ export function buildGuestDoor(o: GuestDoorOptions): FastifyInstance {
   // the state is looked at in the service: a repeat of a sent round is answered first (S-1)
   app.post('/g/v1/send', { schema: { body: SendBody } }, async (request) => ({ data: service.send(tapping(request), request.body) }));
   app.post('/g/v1/undo', { schema: { body: UndoBody } }, async (request) => ({ data: service.undo(undoing(request), request.body.send_id) }));
+
+  app.post('/g/v1/call', { schema: { body: CallBody } }, async (request) => {
+    const w = tapping(request);
+    service.allow(w.visit, 'call');
+    return { data: service.call(w, request.body.shortcut_id) };
+  });
+  app.post('/g/v1/ask-bill', { schema: { body: AskBillBody } }, async (request) => {
+    const w = tapping(request);
+    service.allow(w.visit, 'ask_bill');
+    return { data: service.askBill(w, request.body.mode_id) };
+  });
 
   let packed: { etag: string; plain: Buffer; gzip: Buffer } | null = null;
   app.get('/g/v1/menu', async (request, reply) => {

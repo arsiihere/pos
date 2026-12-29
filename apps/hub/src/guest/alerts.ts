@@ -1,5 +1,5 @@
 import { GUEST_ACTOR_ID } from '@pos/domain';
-import type { AlertTarget, BranchConfig, EventDraft } from '@pos/events';
+import type { AlertDetails, AlertTarget, BranchConfig, EventDraft } from '@pos/events';
 import type Database from 'better-sqlite3';
 import { alerts } from '../alerts/index.js';
 import type { StaffDirectory } from '../auth/staff-directory.js';
@@ -30,27 +30,77 @@ export function guestOrderDrafts(ctx: CommandCtx, config: BranchConfig, o: { ord
   }).events;
 }
 
+type Reason = 'shortcut' | 'bill' | 'dirty' | 'not_sent';
+const openCalls = (ctx: CommandCtx, is: (values: Record<string, unknown>) => boolean) => alerts.listOpen(ctx.tx.db, { kind: guestCallKind.kind }).filter((a) => is(a.values));
+const obsolete = (ctx: CommandCtx, open: ReturnType<typeof openCalls>): EventDraft[] => (open.length === 0 ? [] : alerts.closeMany(ctx, open.map((a) => ({ alert_id: a.alert_id, reason: 'obsolete' as const }))));
+
 /** The open "did not go" cards of a visit: an order that went, or a newer card, takes their place. */
-export function closeNotSent(ctx: CommandCtx, visit_id: string): EventDraft[] {
-  const open = alerts.listOpen(ctx.tx.db, { kind: guestCallKind.kind }).filter((a) => a.values['visit_id'] === visit_id && a.values['reason'] === 'not_sent');
-  return open.length === 0 ? [] : alerts.closeMany(ctx, open.map((a) => ({ alert_id: a.alert_id, reason: 'obsolete' as const })));
+export const closeNotSent = (ctx: CommandCtx, visit_id: string): EventDraft[] => obsolete(ctx, openCalls(ctx, (v) => v['visit_id'] === visit_id && v['reason'] === 'not_sent'));
+
+/** B-3a: Clean ends every call of the party that sat there, and "clean it, guests are sitting". */
+export const closeCleaned = (ctx: CommandCtx, seating: { seating_id: string; table_ids: readonly string[] }): EventDraft[] =>
+  obsolete(ctx, openCalls(ctx, (v) => v['seating_id'] === seating.seating_id || (v['reason'] === 'dirty' && seating.table_ids.includes(v['table_id'] as string))));
+
+function raiseCall(
+  ctx: CommandCtx,
+  config: BranchConfig,
+  o: { visit_id: string; table_id: string; reason: Reason; key: string; shortcut_id?: string; mode_id?: string; details?: AlertDetails },
+): EventDraft[] {
+  const seating_id = seatingOf(ctx.tx.db, o.table_id)?.seating_id ?? null;
+  const table = nameOfTable(config, o.table_id);
+  // a table that waits to be cleaned has a seating, but nobody sits there any more: whoever may take it
+  const target: AlertTarget = seating_id === null || o.reason === 'dirty' ? whoSeats(ctx.tx.db, ctx.directory, o.table_id) : { kind: 'table_team', table_id: o.table_id };
+  return alerts.raise(ctx, {
+    kind: guestCallKind.kind,
+    subject: { stream_type: 'table', stream_id: o.table_id },
+    target,
+    values: {
+      visit_id: o.visit_id,
+      table_id: o.table_id,
+      seating_id,
+      reason: o.reason,
+      ...(o.shortcut_id === undefined ? {} : { shortcut_id: o.shortcut_id }),
+      ...(o.mode_id === undefined ? {} : { mode_id: o.mode_id }),
+      table_label: tableLabel(table),
+      ...(target.kind === 'permission' ? { reach: 'floor' } : {}),
+    },
+    display: { kind_label_key: o.reason === 'not_sent' ? guestCallKind.labels.lock : `alert.guest_call.lock_${o.reason}`, table_code: table },
+    details: o.details ?? {},
+    dedupe_key: `guest:${o.visit_id}:${o.reason}:${o.key}`,
+  }).events;
 }
 
 /** §6.3: an order that did not go although the guests pressed Send: somebody should walk over. */
 export function notSentDrafts(ctx: CommandCtx, config: BranchConfig, o: { visit_id: string; table_id: string; send_id: string; lines: readonly CartLine[]; names: ReadonlyMap<string, string> }): EventDraft[] {
-  const seating_id = seatingOf(ctx.tx.db, o.table_id)?.seating_id ?? null;
-  const table = nameOfTable(config, o.table_id);
-  const target: AlertTarget = seating_id === null ? whoSeats(ctx.tx.db, ctx.directory, o.table_id) : { kind: 'table_team', table_id: o.table_id };
-  const raised = alerts.raise(ctx, {
-    kind: guestCallKind.kind,
-    subject: { stream_type: 'table', stream_id: o.table_id },
-    target,
-    values: { visit_id: o.visit_id, table_id: o.table_id, seating_id, reason: 'not_sent', table_label: tableLabel(table), ...(target.kind === 'permission' ? { reach: 'floor' } : {}) },
-    display: { kind_label_key: guestCallKind.labels.lock, table_code: table },
-    details: { lines: o.lines.map((l) => ({ name: o.names.get(l.line_id) || '?', quantity: l.quantity ?? 1, state: 'not_sent' })) },
-    dedupe_key: `guest:${o.visit_id}:not_sent:${o.send_id}`,
-  });
-  return [...closeNotSent(ctx, o.visit_id), ...raised.events];
+  const { visit_id, table_id } = o;
+  const details = { lines: o.lines.map((l) => ({ name: o.names.get(l.line_id) || '?', quantity: l.quantity ?? 1, state: 'not_sent' })) };
+  const raised = raiseCall(ctx, config, { visit_id, table_id, reason: 'not_sent', key: o.send_id, details });
+  return [...closeNotSent(ctx, visit_id), ...raised];
+}
+
+/** B-4 */
+export const dirtyDrafts = (ctx: CommandCtx, config: BranchConfig, o: { visit_id: string; table_id: string }): EventDraft[] => raiseCall(ctx, config, { ...o, reason: 'dirty', key: '' });
+
+/** B-1, R8-3: a tap sooner than this after the first one is the same call */
+const SAME_CALL_MS = 5 * 60_000;
+
+/**
+ * B-1, B-3: rings, or says since when it rings. Appends by itself: the old alert must be closed before one with the same
+ * key can be raised.
+ */
+export function ring(
+  ctx: CommandCtx,
+  config: BranchConfig,
+  o: { visit_id: string; table_id: string; word: string } & ({ reason: 'shortcut'; shortcut_id: string } | { reason: 'bill'; mode_id: string }),
+): { first_at: number; repeated: boolean } {
+  const { word, ...call } = o;
+  const now = ctx.clock.branchNow();
+  const open = openCalls(ctx, (v) => v['visit_id'] === o.visit_id && v['reason'] === o.reason && (o.reason === 'bill' || v['shortcut_id'] === o.shortcut_id));
+  const same = open.find((a) => now - a.raised_at < SAME_CALL_MS && (o.reason === 'shortcut' || a.values['mode_id'] === o.mode_id));
+  if (same !== undefined) return { first_at: same.raised_at, repeated: true };
+  ctx.tx.append(obsolete(ctx, open));
+  ctx.tx.append(raiseCall(ctx, config, { ...call, key: o.reason === 'shortcut' ? o.shortcut_id : '', details: { reason: word } }));
+  return { first_at: now, repeated: false };
 }
 
 /** A table nobody sits at yet: its order taker when signed in, else everyone signed in who may take it, else the managers. */

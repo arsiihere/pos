@@ -25,6 +25,7 @@ export interface VisitRow {
   state: 'CHOOSING' | 'SEATED' | 'ENDED';
   end_reason: EndReason | null;
   party_size: number | null;
+  bill_mode_id: string | null;
   created_at: number;
   last_active_at: number;
   ended_at: number | null;

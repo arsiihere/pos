@@ -172,6 +172,7 @@ Chips come from the owner (`en`, `ur`, `allergy`); the ticket prints the `en` te
 - **B-1 Shortcut `call`**: raises `guest_call`. The same shortcut of the visit while its alert is open: under 5 min → the first one with its time (R8-3); older → the old alert closes `obsolete` and a new one rings. After **Done** a new tap always rings. Works before any order (R8-4). Done shows on the phone (R8-5).
 - **B-2 Shortcut `order`**: adds its item and quantity to the cart. It costs money, so it always passes the popup.
 - **B-3 "Bill please"** with a payment mode of the branch: writes `BillRequested` as `RequestBill` does (the desk queue works unchanged) and `GuestBillAsked { mode_id }`; the last choice wins: another mode closes the open alert `obsolete` and raises a new one, the same mode follows B-1's repeat rule. It records no payment (R9-3). No orders yet → `409 TABLE_NO_ORDERS`.
+- **B-3a** ⚠️ Added by B-8. What a guest asked for ends when it is answered: **Done** closes it; **Paid** closes the call for the bill, not one for water; **Clean** closes every call of that party, and the one of B-4. A paused table asks for its bill like an open one. The desk's rows show the mode that was chosen; the staff's own "Ask for bill" has none.
 - **B-4 Waiting on a dirty table**: the first member shown "being cleaned" raises "Clean T7, guests are sitting", once per visit (R1-6).
 
 ### 3.12 PDF (slice B)
@@ -247,6 +248,7 @@ CREATE TABLE qr_visits (                 -- state, not a projection
   state          TEXT NOT NULL CHECK (state IN ('CHOOSING','SEATED','ENDED')),
   end_reason     TEXT,
   party_size     INTEGER CHECK (party_size BETWEEN 1 AND 50),
+  bill_mode_id   TEXT,                   -- B-3: the payment mode the guests chose last
   created_at     INTEGER NOT NULL,
   last_active_at INTEGER NOT NULL,
   ended_at       INTEGER
@@ -359,7 +361,7 @@ Cloud table `menu_media (tenant_id, media_id, item_id, kind 'photo' | 'video', c
 | 10 | `POST /g/v1/send { send_id, quote_hash, serve }` | §3.4 (2) → `{ state: 'pending', send_id, by, remaining_ms }`, or for a repeat `{ state: 'sent', order_id }`, `{ state: 'undone' }`, `{ state: 'not_sent', reason }` (B-6) |
 | 11 | `POST /g/v1/undo { send_id }` | → `{ undone, state }`; `state` = `sent` when it already went, `not_sent` or `unknown` when nothing did (B-6). The visit's limit does not count it |
 | 12 | `POST /g/v1/call { shortcut_id }` | B-1 → `{ first_at, repeated }` |
-| 13 | `POST /g/v1/ask-bill { mode_id }` | B-3 |
+| 13 | `POST /g/v1/ask-bill { mode_id }` | B-3 → `{ first_at, repeated }`; an inactive or unknown mode → `VALIDATION_FAILED` |
 | 14 | `GET /g/v1/bill` | M-4 |
 | 15 | `GET /g/v1/bill.pdf` (B) | §3.12 |
 | 16 | `POST /g/v1/suggestion-shown { from_item_id, item_id }` (B) | G-4 |
@@ -374,7 +376,7 @@ Cloud table `menu_media (tenant_id, media_id, item_id, kind 'photo' | 'video', c
 | cart, name | ✓ | ✓ | paused: no cart; else ✓ | name | — |
 | quote, send | ✓ | `table_dirty` | `ask_staff` / `paused` | `bill_paid` | `ended` |
 | call | ✓ | ✓ | ✓ | ✓ | — |
-| ask-bill | the party has an order | — | the party has an open bill | — | — |
+| ask-bill | the party has an order | — | paused: as open; else the party has an open bill | — | — |
 | bill, pdf | the party's | — | the party's | ✓ | 2 h |
 
 A forbidden one → `409 QR_NOT_ALLOWED { reason }`.
@@ -394,11 +396,13 @@ Events: `view` (the whole visit view, at once on connect and after each change, 
   "rounds": [{ "order_id": "01J…", "by": "Ali", "source": "qr", "placed_at": 1798475640000, "promise_ms": null,
                "lines": [{ "name": "Chicken karahi", "quantity": 1, "status": "cooking" }] }],
   "again": [{ "item_id": "01H…", "name": "Naan", "options": [], "quantity": 4, "price_minor": 16000 }],
-  "calls": [], "bill_asked": null, "notice": null, "settings": { "show_status": true }
+  "calls": [{ "shortcut_id": "01J…", "at": 1798475640000, "done": false }], "bill_asked": { "mode_id": "card", "at": 1798475640000 }, "notice": null, "settings": { "show_status": true }
 }
 ```
 
 `notice` (B-6) = `{ kind: 'not_sent', reason, items, at }` until the next Send, or after a restart until the cart is used; the answer for an ended visit carries it too. `reason`: `off`, `day_closed`, `ended`, `table_dirty`, `ask_staff`, `paused`, `bill_paid`, `items` (with their names in `items`), `price_changed`, `restart`, `failed` (the hub could not write; the lines are back). A round of another party of the seating is not in `rounds` (V-8).
+
+`calls` (B-8): the shortcuts that wait, and for ten minutes those that are done. `bill_asked`: while the bill is asked for (02a `bill_requested_at`), with the mode when a guest chose one.
 
 `availability.menu` is the menu's present `ETag`: a page that holds another one loads the menu again (B-4). Rebuilt from: the visit and cart in memory; rounds in 2 statements by `seating_id` and the sources of §3.6 in 1; live stages from engine state; the rounds part is cached between order events, so a cart tap reads nothing. `again` = what this visit ordered (items and deals with their options), newest first, without what is unavailable (R6-1). The trigger is `addAfterCommit` with a `table`, `order` or `bill` event of a seating that has a visit, plus cart and member changes.
 
@@ -434,7 +438,7 @@ Queries: `GET /queries/guest-visit?seating_id=` (members, cart size, calls; 3 st
 | Kind | Raised | To | Closes |
 |---|---|---|---|
 | `guest_order` | a guest round; an allergy chip goes into `details.reason` | `table_team`, `depth: owner` (H-4 covers unclaimed) | `after_ms` 600 000; dedupe key `guest_order:<order_id>` |
-| `guest_call` `{ reason: 'shortcut' \| 'bill' \| 'dirty' \| 'not_sent', shortcut_id?, mode_id? }` | B-1, B-3, B-4, §6.3 | `table_team`; no seating → the assigned order taker when present, else `permission: take-order` narrowed by the kind's `excludesStaff` to those who may claim there (it acts only when `values.reach` is `'floor'`, set on this raise alone, so the managers' step is never trimmed); nobody reached → `managers`, as `CallWaiter` does | `after_ms` 900 000; closed `done` by `CloseGuestCall`, `obsolete` by Paid, Clean or B-1; dedupe key `guest:<visit_id>:<reason>:<shortcut_id>`, for `not_sent` with the `send_id` in its place; an order of the visit that goes, or a newer `not_sent`, closes the older card `obsolete` (B-6) |
+| `guest_call` `{ reason: 'shortcut' \| 'bill' \| 'dirty' \| 'not_sent', shortcut_id?, mode_id? }` | B-1, B-3, B-4, §6.3 | `table_team`; no seating → the assigned order taker when present, else `permission: take-order` narrowed by the kind's `excludesStaff` to those who may claim there (it acts only when `values.reach` is `'floor'`, set on this raise alone, so the managers' step is never trimmed); nobody reached → `managers`, as `CallWaiter` does | `after_ms` 900 000; closed `done` by `CloseGuestCall`, `obsolete` by Paid (`bill` only), Clean or B-1 (B-3a); dedupe key `guest:<visit_id>:<reason>:<shortcut_id>`, for `not_sent` with the `send_id` in its place; an order of the visit that goes, or a newer `not_sent`, closes the older card `obsolete` (B-6) |
 
 Card and lock texts name the table and the call, never the guest's name (lock-safe, 01d §3.12).
 

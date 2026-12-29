@@ -24,6 +24,10 @@ export const guestOrderKind = defineAlertKind({
   request: null,
 });
 
+/** B-3a: a guest's "Bill please" of this seating; it ends when the bill is paid. */
+export const isBillAsk = (a: { kind: string; values: Record<string, unknown> }, seating_id: string | undefined): boolean =>
+  a.kind === 'guest_call' && a.values['reason'] === 'bill' && seating_id !== undefined && a.values['seating_id'] === seating_id;
+
 export const guestCallKind = defineAlertKind({
   kind: 'guest_call',
   family: 'action',
@@ -35,17 +39,19 @@ export const guestCallKind = defineAlertKind({
     table_id: z.string().min(1),
     /** null = nobody sits there yet */
     seating_id: z.string().min(1).nullable(),
-    reason: z.enum(['not_sent']), // Phase 4 adds 'shortcut', 'bill', 'dirty'
+    reason: z.enum(['shortcut', 'bill', 'dirty', 'not_sent']),
+    shortcut_id: z.string().min(1).optional(),
+    mode_id: z.string().min(1).optional(),
     table_label: z.string(),
     /** 'floor': raised to all who may take orders; only those who may claim this table get it */
     reach: z.literal('floor').optional(),
   }),
-  /** `lines` = what did not go */
-  details_schema: AlertDetailsBase.pick({ lines: true }).strict(),
+  /** `lines` = what did not go; `reason` = the owner's word for the shortcut, or the payment mode's name */
+  details_schema: AlertDetailsBase.pick({ lines: true, reason: true }).strict(),
   lead_fallback: true,
   expires_at_day_close: true,
   silent: false,
-  labels: { card: 'alert.guest_call.card', lock: 'alert.guest_call.lock' },
+  labels: { card: 'alert.guest_call.card', lock: 'alert.guest_call.lock', lock_variants: ['alert.guest_call.lock_shortcut', 'alert.guest_call.lock_bill', 'alert.guest_call.lock_dirty'] },
   link: (v) => (v.seating_id === null ? null : { type: 'table', table_id: v.table_id, seating_id: v.seating_id }),
   request: null,
   excludesStaff: (v, staff_id: string, directory: StaffDirectory) => v.reach === 'floor' && !mayClaim(directory, staff_id, v.table_id),
