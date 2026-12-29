@@ -2,19 +2,27 @@
 
 Method: `docs/plans/02q-loop.md`. The lead writes this file until `READY FOR QA`; the fixer adds the kit's state with every push until `READY FOR MERGE`.
 
-**State: READY FOR MERGE. Phase 2.** Tested commit: `d2f349535d3e` (QA CLEAN, 29 Dec 2026, 10:44; later commits are docs only). One minor waits for the lead's answer: P2-6. No full CI has run on this phase. Phase 1 is DONE.
+**State: READY FOR QA. Phase 3.** Phases 1 and 2 are DONE (Phase 2: QA CLEAN at `d2f349535d3e`, reviewed by the lead, 29 Dec 2026). Phase 3 and `origin/main` of 29 Dec are merged into this branch. From now only the fixer pushes code here, until `READY FOR MERGE`. Both prompt files are new: read them again.
 
 | Phase | State |
 |---|---|
 | 1. Ground | DONE, 29 Dec 2026. Its full CI on the merged head comes with the PR into `main`, when the owner says so |
-| 2. Scan and choose | built, reviewed by a fresh agent (6 major, 8 minor; all fixed but one, which is task 9's), in QA |
-| 3. To the kitchen | – |
-| 4. Bill and calls | – |
+| 2. Scan and choose | DONE, 29 Dec 2026. Its full CI comes with the PR into `main`, when the owner says so |
+| 3. To the kitchen | built, reviewed by two fresh agents (8 major, 16 minor; all major fixed), in QA |
+| 4. Bill and calls | the lead builds it on `qr/02q-phase-4` |
 | 5. The look | – |
 | Load, isolation, trial | – |
 | 6. Design C and comforts | – |
 | 7. Suggestions | – |
 | 8. PDF, report | – |
+
+## From the lead, 29 Dec 2026, 11:50
+
+1. **The kit needs a reset with this build.** 08e's `0053_suppliers` came to `main` first, so 02q's migration is now `0054_table_qr`. A hub database that has run it as 0053 cannot go on: delete the kit's hub database and seed it anew (it is demo data). This happens once.
+2. **P2-6, answer:** yes, new words; spec row PC-6 in `05_Billing_Spec_v1.0.106.md`. No new field in an event: the second lock key of the kind, as `petty_cash` has it. Build it with the first push of this phase.
+3. 05's rows PC-1 – PC-5 now stand in **v1.0.106** (14 v0.3 has taken v1.0.105). The markers in the code may stay.
+4. `main` brought "Suppliers" and a 9th screen. A fault there is 08e's: one line under Later.
+5. The two small rests of round 1 (P2-5 on the real screen, scenarios 5, 6, 16) are in the new prompt's scenario 22.
 
 ## QA kit (the fixer writes this part)
 
