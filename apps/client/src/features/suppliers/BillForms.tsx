@@ -7,6 +7,7 @@ import { AmountBox, boxOf, Choice, DateBox, Foot, Lock, minorOf, SupplierPicker,
 import { day, happened, named, rs } from './format';
 import { useOldDates } from './old-date';
 import { billName } from './PayForm';
+import { Moved } from './Statement';
 
 // 14 v0.3 P-13 – P-17, P-30 (pictures 37, 40, 43): the forms that write on a supplier's page and move no drawer.
 
@@ -311,7 +312,7 @@ export function UndoForm({ line, data, list, pageOf, onCancel, onDone, onStale }
     <section className="kh-card kh-narrow" data-form="undo">
       <Lock send={send}>
       <p>
-        <b>{happened(line)}</b> <span className="kh-nw">{rs(line.debt_minor)}</span>, {day(line.date)}
+        <b>{happened(line)}</b> <span className="kh-nw"><Moved line={line} /></span>, {day(line.date)}
       </p>
       {counter && (
         <div className="kh-note">

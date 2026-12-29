@@ -34,7 +34,7 @@ export function settlePeriod(up_to: string, today: string, agreed: AgreedDay): {
   return { from: agreed === null ? periodOf('three', up_to).from : (agreed.added_from ?? move(agreed.up_to, 1)), to: up_to };
 }
 
-export function SettleUp({ data: fresh, ready, value, onChange, onOpen, onBill, onReduce, onPaid, onAgreed, onStale }: { data: SupplierStatementResponse; /** `data` is of this period */ ready: boolean; value: Settling; onChange: (v: Settling) => void; onOpen: (l: SupplierLineWire) => void; onBill: (() => void) | null; onReduce: () => void; onPaid: () => void; onAgreed: (said: string) => void; onStale: () => void }) {
+export function SettleUp({ data: fresh, ready, value, onChange, onOpen, onBill, onReduce, onPaid, onAgreed, onStale }: { data: SupplierStatementResponse; /** `data` is of this period */ ready: boolean; value: Settling; onChange: (v: Settling) => void; onOpen: (l: SupplierLineWire) => void; onBill: (() => void) | null; onReduce: () => void; /** what is missing on our side to say the same; 0 = they say more */ onPaid: (missing: number) => void; onAgreed: (said: string) => void; onStale: () => void }) {
   const send = useSend();
   const canSend = useCanSend(send.lost);
   // P7B-03: until the answer is here the page stands as it was sent: a fresh one may bring this very line already
@@ -51,6 +51,7 @@ export function SettleUp({ data: fresh, ready, value, onChange, onOpen, onBill, 
   const more = theirs === null ? null : theirs - ours;
   /** nothing was entered since "Settle up" was opened, or a form came back to it */
   const back = useRef(true);
+  const follow = data.bills.filter((b) => b.state === 'to_follow' && b.date <= value.up_to).length;
   const set = (p: Partial<Settling>) => ((back.current = false), send.say(null), onChange({ ...value, ...p }));
   const agree = async () => {
     sent.current = data;
@@ -70,7 +71,7 @@ export function SettleUp({ data: fresh, ready, value, onChange, onOpen, onBill, 
             <AmountBox label={t(side === 'advance' ? 'kh.agree.they_have' : 'kh.agree.they_say')} name="claimed" value={value.claimed} onChange={(claimed) => set({ claimed })} />
           </div>
         </Lock>
-        {!fits && <p className="kh-red" role="alert">{agreed !== null && value.up_to !== '' && value.up_to <= agreed.up_to ? fill(t('kh.agree.already'), { day: day(agreed.up_to) }) : t('kh.err.date')}</p>}
+        {!fits && <p className="kh-red" role="alert">{agreed !== null && value.up_to !== '' && value.up_to <= agreed.up_to ? (agreed.up_to >= today ? t('kh.agree.already_today') : fill(t('kh.agree.already'), { day: day(agreed.up_to) })) : t('kh.err.date')}</p>}
         {fits && !shown && <p>{t('kh.loading')}</p>}
         {shown && (
           <div className="kh-ours" data-ours={ours}>
@@ -78,6 +79,7 @@ export function SettleUp({ data: fresh, ready, value, onChange, onOpen, onBill, 
             <Balance minor={ours} strong />
           </div>
         )}
+        {shown && follow > 0 && <p className="kh-wrn">{follow === 1 ? t('kh.to_follow_one') : fill(t('kh.to_follow'), { n: String(follow) })}</p>}
         {shown && more !== null && more !== 0 && (
           <>
             <div className="kh-note" role="status" data-difference={more}>
@@ -95,7 +97,7 @@ export function SettleUp({ data: fresh, ready, value, onChange, onOpen, onBill, 
               <button type="button" className="btn" onClick={onReduce}>
                 {t('kh.reduce')}
               </button>
-              <button type="button" className="btn" onClick={onPaid}>
+              <button type="button" className="btn" onClick={() => onPaid(Math.max(-more, 0))}>
                 {t('kh.agree.owner_bank')}
               </button>
             </div>
@@ -141,13 +143,12 @@ function AgreeButton({ rest, disabled, text, onTap }: { rest: boolean; disabled:
 
 /** P-37, on the page: what is agreed, and what came behind it */
 export function AgreedNote({ agreed }: { agreed: NonNullable<AgreedDay> }) {
-  const done = fill(t('kh.agree.done'), { day: day(agreed.up_to) });
-  if (agreed.added === 0) return <p className="kh-sub" data-agreed={agreed.up_to}>{done}</p>;
+  if (agreed.added === 0) return <p className="kh-sub" data-agreed={agreed.up_to}>{fill(t('kh.agree.done'), { day: day(agreed.up_to) })}</p>;
   const amount = agreed.added_minor < 0 ? fill(t('kh.agree.less_amount'), { amount: rs(agreed.added_minor) }) : rs(agreed.added_minor);
   return (
     <div className="kh-note" data-agreed={agreed.up_to} data-added={agreed.added}>
       <p>
-        {done} {fill(t(agreed.added === 1 ? 'kh.agree.later_one' : 'kh.agree.later'), { n: String(agreed.added), amount })}
+        {fill(t('kh.agree.was'), { day: day(agreed.up_to) })} {fill(t(agreed.added === 1 ? 'kh.agree.later_one' : 'kh.agree.later'), { n: String(agreed.added), amount })}
       </p>
     </div>
   );

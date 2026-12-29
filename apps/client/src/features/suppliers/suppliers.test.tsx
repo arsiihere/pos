@@ -800,6 +800,48 @@ describe('"Settle up" (P-35 – P-38, picture 47)', () => {
     expect(say()).toContain('Agreed up to 27 Dec.');
   });
 
+  it('[08e P7B-04] they say less: "Owner or bank paid" starts with the difference, not with the whole debt; they say more: with nothing', async () => {
+    await settle({ after_minor: 1_250_000 });
+    await says('7500');
+    await tap('Owner or bank paid');
+    expect(m.container.querySelector('h1, h2')?.textContent ?? say()).toContain('Owner or bank paid');
+    expect(amount()).toBe('5,000');
+    await tap('Cancel');
+    await says('15000');
+    await tap('Owner or bank paid');
+    expect(amount()).toBe('');
+  });
+
+  it('[08e P7B-04] a bill without an amount up to that day is said beside our balance', async () => {
+    const late = { ...bill('B9', '2026-12-28', 0), amount_minor: null, open_minor: 0, state: 'to_follow' as const };
+    await settle({ after_minor: 1_250_000, bills: [{ ...late, bill_id: 'B8', date: '2026-12-20' }, late] });
+    expect(say('[data-form="settle"]')).toContain('+ 1 bill without an amount');
+  });
+
+  it('[08e P7B-04] agreed up to today: it says so, and no later day is asked for', async () => {
+    await settle({ agreed: { up_to: TODAY, added: 0, added_minor: 0, added_from: null } });
+    expect(say('[data-form="settle"]')).toContain('Agreed up to today already.');
+    expect(say('[data-form="settle"]')).not.toContain('Pick a later day');
+  });
+
+  it('[08e P7B-04] the agreed line opened, and its undo, say what was agreed, not Rs 0', async () => {
+    const agreed = line('a1', '2026-12-20', 'agreed', 0, { amount_minor: 1_220_000, can_undo: 'page' });
+    await open({ pages: { KT: page([agreed]) } });
+    await click($('[data-supplier="KT"]'));
+    await click($('[data-line="a1"] button'));
+    expect(say('[data-line-detail]')).toContain('Rs 12,200');
+    expect(say('[data-line-detail]')).not.toMatch(/Rs 0(?!\d)/);
+    await tap('Undo this entry');
+    expect(say('[data-form="undo"]')).toContain('Rs 12,200');
+    expect(say('[data-form="undo"]')).not.toMatch(/Rs 0(?!\d)/);
+  });
+
+  it('[08e P7B-04] Urdu, picture 47: it WAS agreed, when something came after it', async () => {
+    setLanguage('ur');
+    await openPage({ agreed: { up_to: '2026-12-20', added: 1, added_minor: 220_000, added_from: '2026-12-18' } });
+    expect(say('[data-agreed]')).toContain('تک حساب برابر تھا۔ اس کے بعد');
+  });
+
   it('an agreed day is not picked again; the lines start after it, or with what came behind it', async () => {
     const agreed = { up_to: '2026-12-20', added: 1, added_minor: 220_000, added_from: '2026-12-18' };
     await settle({ agreed, after_minor: 4_200_000 });
