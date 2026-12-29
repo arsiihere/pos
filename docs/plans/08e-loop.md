@@ -18,7 +18,7 @@ Owner method, 26 December 2026. Every session on 08e reads this file first. Rule
 | 5 | S-5, S-7 | Bill total, late amount, wrong-rate check | T3, T2-11 |
 | 6 | S-6 | Delivery rate against the set price; dearer and cheaper | T2 |
 | 7 | N-3 | Suppliers and khata | stories and rules first, agreed by the owner; T3-12 |
-| – | S-8 | The shortage on the owner's phone (owner, 2026-12-29: before the trial) | `docs/specs/16_Stock_Shortage_Spec_v0.1.md` |
+| – | S-8 | The shortage on the owner's phone (owner, 2026-12-29: before the trial) | `docs/specs/16_Stock_Shortage_Spec_v0.2.md` |
 | 8 A | PO-1 to PO-7 (with N-7 and N-6) | Purchase orders: make one and send it | `docs/stories/08f-purchase-orders.md`, R1 to R24 |
 | 8 B | PO-8 to PO-10, PO-14, PO-15 | Purchase orders: match what comes to the order | the same |
 | – | – | **The restaurant trial** (`08e-trial.md`), after 8 B | the owner's word |
