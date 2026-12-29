@@ -124,6 +124,8 @@ export interface ToVerifyRow {
   shift_closed: boolean;
   /** ⚠️ 05 v1.0.81 QA21-2 (additive, R29): an earlier business day's payment still to verify — that day's date; absent = this day */
   from_business_date?: string;
+  /** ⚠️ 12r v0.10 DP-12 (05 v1.0.107 row B-1 (b); additive): taken at the door — its rider, what the cashier saw, its picture, who carries it */
+  door?: { door_payment_id: string; order_id: string; rider_staff_id: string; rider_name: string | null; seen_minor: number | null; has_photo: boolean; charge: 'cashier' | 'rider' | 'restaurant' | null };
 }
 
 // 1. The page: the business day's live static QR `in` payments in `state`, oldest first, after the cursor; the bill's
@@ -137,13 +139,19 @@ SELECT bp.payment_id, bp.bill_id, bp.mode_id, bp.amount_minor, bp.taken_by_staff
        r.reference, pv.outcome, pv.by_staff_id, pv.at,
        b.scope, b.table_key, st.primary_table_id, s.closed_at IS NOT NULL AS shift_closed,
        ${SEATING_TABLES_JSON('b.seating_id')} AS table_ids,
-       CASE WHEN ${DAY_SHIFT} THEN NULL ELSE s.business_date END AS from_business_date
+       CASE WHEN ${DAY_SHIFT} THEN NULL ELSE s.business_date END AS from_business_date,
+       d.door_payment_id, d.root_order_id, COALESCE(dst.rider_staff_id, d.rider_staff_id) AS rider_staff_id, d.seen_minor, dp.photo_at, pv.charge
   FROM bill_payments bp
   JOIN shifts s ON s.shift_id = bp.shift_id
   JOIN bills b ON b.bill_id = bp.bill_id
   LEFT JOIN seatings st ON st.seating_id = b.seating_id
   LEFT JOIN payment_references r ON r.payment_id = bp.payment_id
   LEFT JOIN payment_verifications pv ON pv.payment_id = bp.payment_id
+  -- ⚠️ 12r v0.10 DP-12: the rider is the settled one (he carries it), not the one of an earlier trip whose payment was ticked
+  LEFT JOIN delivery_door_payments d ON d.payment_id = bp.payment_id
+  LEFT JOIN delivery_settled_orders dso ON dso.root_order_id = d.root_order_id AND dso.payment_id = bp.payment_id
+  LEFT JOIN rider_settlements dst ON dst.settlement_id = dso.settlement_id
+  LEFT JOIN door_payment_proofs dp ON dp.door_payment_id = d.door_payment_id
  WHERE bp.verify_state IS NOT NULL AND bp.removed_at IS NULL
    AND (${DAY_SHIFT} OR (${TO_VERIFY_SCOPE}))
    AND (@own IS NULL OR s.staff_id = @own)
@@ -169,6 +177,12 @@ interface ToVerifySqlRow {
   /** ⚠️ 05 v1.0.74 QA16 NIT: the seating's tables (SEATING_TABLES_JSON) — a joined table reads "T11 + T10" */
   table_ids: string | null;
   from_business_date: string | null;
+  door_payment_id: string | null;
+  root_order_id: string | null;
+  rider_staff_id: string | null;
+  seen_minor: number | null;
+  photo_at: number | null;
+  charge: 'cashier' | 'rider' | 'restaurant' | null;
 }
 
 // 2. The root order (earliest placed) of each key bill on the page: token / date / plate for the identifier (§6.2).
@@ -245,6 +259,9 @@ export function toVerify(ctx: QueryCtx, q: z.infer<typeof ToVerifyQuery>): { dat
       at: r.at,
       shift_closed: r.shift_closed === 1,
       ...(r.from_business_date === null ? {} : { from_business_date: r.from_business_date }),
+      ...(r.door_payment_id === null
+        ? {}
+        : { door: { door_payment_id: r.door_payment_id, order_id: r.root_order_id!, rider_staff_id: r.rider_staff_id!, rider_name: nameOf(r.rider_staff_id), seen_minor: r.seen_minor, has_photo: r.photo_at !== null, charge: r.charge } }),
     };
   });
   const last = page.at(-1);
@@ -276,28 +293,31 @@ function identifier(r: ToVerifySqlRow, tables: ReadonlyMap<string, string>, root
 // ------------------------------------------------------------------------------------------------ unverified counts
 
 /**
- * ⚠️ 05 v1.0.50 S5: a shift's wallet money marked "Not received" (PaymentVerified v2) — a shortage on the shift that
- * took it. A scalar subquery for the statement that reads the shift (+0 statements); `shift` is its shift_id column.
+ * ⚠️ 05 v1.0.50 S5: a shift's money marked "Not received" (PaymentVerified) — a shortage on the shift that took it. A
+ * scalar subquery for the statement that reads the shift (+0 statements); `shift` is its shift_id column.
+ * ⚠️ 05 v1.0.57 P8 (R6-10): a closed shift never changes — only what was charged to it up to its close.
+ * ⚠️ Changed by 12r v0.10 (DP-12b; 05 v1.0.107 row B-1 (e)): read from the cashier's charge, `cashier_from` – `cashier_until`
+ * (every "not received" of a payment that is not of the door is hers), and one that ended after the close still counts here.
  */
 export const notReceivedOfShift = (shift: string): string =>
   `(SELECT COALESCE(SUM(nrp.amount_minor), 0) FROM bill_payments nrp JOIN payment_verifications nrv ON nrv.payment_id = nrp.payment_id
-     WHERE nrp.shift_id = ${shift} AND nrp.removed_at IS NULL AND nrv.outcome = 'not_received'
-       -- ⚠️ 05 v1.0.57 P8 (R6-10): a closed shift never changes — only the marks made up to its close
-       AND nrv.at <= COALESCE((SELECT nrs.closed_at FROM shifts nrs WHERE nrs.shift_id = ${shift}), nrv.at))`;
+       JOIN shifts nrs ON nrs.shift_id = nrp.shift_id
+     WHERE nrp.shift_id = ${shift} AND nrp.removed_at IS NULL AND nrv.cashier_from <= COALESCE(nrs.closed_at, nrv.cashier_from)
+       AND (nrv.cashier_until IS NULL OR nrv.cashier_until > nrs.closed_at))`;
 
 /**
- * ⚠️ 05 v1.0.57 P8 (R6-10): a closed shift's "After close" lines — its wallet payments marked Not received AFTER it
- * closed. ⚠️ 05 v1.0.59 QA7-1 (R7-1): the manager who marked it is the sign-off (`by_staff_id`, no request). JSON array,
- * oldest first; one SQL expression.
+ * ⚠️ 05 v1.0.57 P8 (R6-10): a closed shift's "After close" lines — its payments charged to the cashier AFTER it closed.
+ * ⚠️ 05 v1.0.59 QA7-1 (R7-1): the manager who marked it is the sign-off (`by_staff_id`, no request). JSON array, oldest
+ * first; one SQL expression.
  */
 export const afterCloseOfShift = (shift: string): string =>
   `(SELECT json_group_array(json_object('payment_id', y.payment_id, 'mode_id', y.mode_id, 'amount_minor', y.amount_minor, 'at', y.at, 'by_staff_id', y.by_staff_id)) FROM (
-     SELECT acp.payment_id, acp.mode_id, acp.amount_minor, acv.at, acv.by_staff_id
+     SELECT acp.payment_id, acp.mode_id, acp.amount_minor, acv.cashier_from AS at, acv.by_staff_id
        FROM bill_payments acp JOIN payment_verifications acv ON acv.payment_id = acp.payment_id
        JOIN shifts acs ON acs.shift_id = acp.shift_id
-      WHERE acp.shift_id = ${shift} AND acp.removed_at IS NULL AND acv.outcome = 'not_received'
-        AND acs.closed_at IS NOT NULL AND acv.at > acs.closed_at
-      ORDER BY acv.at, acp.payment_id) y)`;
+      WHERE acp.shift_id = ${shift} AND acp.removed_at IS NULL AND acs.closed_at IS NOT NULL
+        AND acv.cashier_from > acs.closed_at AND acv.cashier_until IS NULL
+      ORDER BY acv.cashier_from, acp.payment_id) y)`;
 
 
 const SHIFT_UNVERIFIED = `
@@ -320,8 +340,11 @@ SELECT bp.mode_id, SUM(CASE bp.direction WHEN 'in' THEN bp.amount_minor ELSE -bp
        -- ⚠️ 12 v1.6 R3-28 note: the split the slip shows — card sales (in) and card refunds / give-backs (out), both ≥ 0
        SUM(CASE bp.direction WHEN 'in' THEN bp.amount_minor ELSE 0 END) AS pos_sales_minor,
        SUM(CASE bp.direction WHEN 'in' THEN 0 ELSE bp.amount_minor END) AS pos_refunds_minor
-  FROM bill_payments bp JOIN shifts s ON s.shift_id = bp.shift_id
+  FROM bill_payments bp JOIN shifts s ON s.shift_id = bp.shift_id LEFT JOIN payment_verifications pv ON pv.payment_id = bp.payment_id
  WHERE bp.removed_at IS NULL AND bp.mode_id IN (SELECT value FROM json_each(@card_modes)) AND ${DAY_SHIFT}
+   -- ⚠️ Changed by 12r v0.10 (05 v1.0.107 row B-1 (f)): a card payment "not received" is that loss, not a card difference as
+   -- well; one marked after its day's report was issued changes nothing on that day
+   AND (pv.outcome IS NOT 'not_received' OR EXISTS (SELECT 1 FROM z_reports cz WHERE cz.business_date = s.business_date AND cz.issued_at >= s.opened_at AND cz.issued_at < pv.at))
  GROUP BY bp.mode_id`;
 
 export interface CardDay {
@@ -385,7 +408,11 @@ SELECT 'nrc', bp.payment_id, NULL, pv.by_staff_id, bp.amount_minor, NULL, NULL, 
    -- ⚠️ 05 v1.0.72 QA14-10: an EARLIER day session's payment marked Not received after the previous day close (between
    -- days, or during this day) — its own day report was closed (frozen), so this day's carries it
    OR (@opened_at IS NOT NULL AND ${EARLIER_SHIFT}
-       AND pv.at > COALESCE((SELECT MAX(pz.issued_at) FROM z_reports pz WHERE pz.issued_at <= @opened_at), 0)))`;
+       AND pv.at > COALESCE((SELECT MAX(pz.issued_at) FROM z_reports pz WHERE pz.issued_at <= @opened_at), 0)
+       -- ⚠️ 12r v0.10 DP-12b: a changed choice (cashier, rider, restaurant) is not a new loss: that day's report has it
+       AND NOT (pv.charge IS NOT NULL AND EXISTS (SELECT 1 FROM events e WHERE e.stream_type = 'bill' AND e.stream_id = bp.bill_id AND e.event_type = 'PaymentVerified'
+             AND json_extract(e.payload, '$.payment_id') = bp.payment_id AND json_extract(e.payload, '$.outcome') = 'not_received'
+             AND e.recorded_at <= (SELECT MAX(pz.issued_at) FROM z_reports pz WHERE pz.issued_at <= @opened_at)))))`;
 interface DeskDayRow {
   src: 'unv' | 'pos' | 'set' | 'nrc';
   a: string | null;

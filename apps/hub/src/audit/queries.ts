@@ -331,7 +331,8 @@ function auditLog(ctx: QueryCtx, q: AuditLogQuery): { data: unknown; meta: unkno
     nrPayments.length === 0 ? new Map<string, number>() : new Map((ctx.db.prepare(PAYMENT_SHIFT_CLOSED).all({ ids: JSON.stringify([...new Set(nrPayments)]) }) as Array<{ payment_id: string; closed_at: number }>).map((r) => [r.payment_id, r.closed_at]));
   const afterCloseOf = (row: Row): boolean | null => {
     if (row.action !== 'payment_not_received') return null;
-    const id = (JSON.parse(row.detail_json) as { payment_id?: unknown }).payment_id;
+    const { payment_id: id, charge } = JSON.parse(row.detail_json) as { payment_id?: unknown; charge?: unknown };
+    if (charge !== undefined && charge !== 'cashier') return false; // ⚠️ 12r v0.10 DP-12: a line on her shift only when she carries it
     const closed = typeof id === 'string' ? shiftClosed.get(id) : undefined;
     return closed !== undefined && row.recorded_at > closed;
   };

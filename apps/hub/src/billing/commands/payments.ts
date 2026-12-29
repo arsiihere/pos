@@ -126,7 +126,7 @@ export interface AddPaymentInnerOpts {
 }
 
 /** The refusal path only (nothing is written after it): the bill, or the delivery, that already holds the number. 1 statement. */
-function whereUsed(db: Database.Database, hit: NumberHit, names: ReturnType<typeof tableNamesOf>, today: string): string | null {
+export function whereUsed(db: Database.Database, hit: NumberHit, names: ReturnType<typeof tableNamesOf>, today: string): string | null {
   if (hit.bill_id !== null) return billIdentifierOf((db.prepare(BILL_FACTS).get({ bill_id: hit.bill_id }) as { facts: string | null }).facts, names, today);
   const o = db.prepare('SELECT token, business_date FROM orders WHERE order_id = ?').get(hit.order_id) as { token: number | null; business_date: string } | undefined;
   return o === undefined ? null : deliveryLabel(o.token, o.business_date === today ? null : o.business_date);
