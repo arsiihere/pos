@@ -65,6 +65,16 @@ QA closed P8A-02, 03 and 05 to 14 on `a77e45d79`; 01 and 04 were opened again (o
 
 For the lead: one older test was changed, not loosened. "None written = nothing needed" (`model.test.ts`) took an emptied box for 0, against O-4; it now writes 0, and the emptied box has its own test. Who declined an order (asked in P8A-14) is not on the page: O-10 has no field for it, the audit log has it.
 
+QA closed P8A-01, 04 and 15 to 19 on `ef6faa02b` / `4a8cb0e0d`. **P8A-20 MINOR, no change:** the close says 11 items not counted where the count page says 2 of 14, after an item was made "Every day" during the day. That is E4-2 of 08 v1.4.9, accepted as P4-01.
+
+**Third fixes, commit `44a1f9c66`** (local checks: typecheck; lint; 519 client tests; browser `15-purchase-orders`), waiting for QA's second look; each had a failing test first.
+
+| Bug | Class | What it was |
+|---|---|---|
+| P8A-22 MAJOR | A | an order changed by somebody else while it was open: after the refusal, "Change the order" and the approver's page say who, when and what; what was typed stays; an order with a closed line says it cannot be changed any more (O-11) |
+| P8A-21 MINOR | A | the line "Order 23: comes today" opens order 23 (O-12) |
+| P8A-23 MINOR | A | a last day picked before the day moved on: the page opens with the day it proposes (O-4) |
+
 **D-12, ANSWERED by the owner 2026-12-29, in the lead's chat:** "bata kar poochein. Dikhaye "20 kg parson aa raha hai, kal ke liye nahi gina". Khud na ghataye, manager chahe to order kam kar de." So: it is said beside the item, the sum does not change, no question that needs an answer; whoever orders lowers the amount by hand. The rule is in **O-7** of spec 15. Built in `a6340e3a1` (tablet only, failing test first; 514 client tests and browser `15-purchase-orders`); QA tests it. Two readings for the lead: the rest of the open day is no day of its own, so today's rest and tomorrow say "not counted for tomorrow"; on an item's own page the line stands also when it is enough, because there it replaces "Comes after you need it". The next decision is D-13. Not on a real 58 mm printer.
 
 
