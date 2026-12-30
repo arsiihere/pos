@@ -2,7 +2,7 @@
 
 Method: `docs/plans/08e-loop.md`. Lane `lane-05/inventory-08e`. The lead writes this file until `READY FOR QA`; the fixer adds the kit's state with every push until `READY FOR MERGE`.
 
-**State: READY FOR QA. Phase 8B** (goods against the order, bad goods, what did not come, petty cash joined to deliveries; spec 15 v0.3, the rows O-18 to O-37). Pictures 56 to 64 in `docs/design/08e/phase-8/`. The fixer is now the only one who pushes code here. Phases 1 to 7, S-8 and 8A are DONE and on `main` (8A: PR #754, `0892cbc72`). Built and waiting on their own branches: 8C and 9, one common round after 8B. Nothing runs in the restaurant yet; the trial (`08e-trial.md`) comes after 8B, on the owner's word.
+**State: READY FOR MERGE. Phase 8B** (goods against the order, bad goods, what did not come, petty cash joined to deliveries; spec 15 v0.3, the rows O-18 to O-37). Tested commit: `b9141d691` (QA clean; after it only this file changed; which part of the round was seen on which build stands in "QA CLEAN" below). Pictures 56 to 64 in `docs/design/08e/phase-8/`. The PR and its full CI are the lead's. Phases 1 to 7, S-8 and 8A are DONE and on `main` (8A: PR #754, `0892cbc72`). Built and waiting on their own branches: 8C and 9, one common round after 8B. Nothing runs in the restaurant yet; the trial (`08e-trial.md`) comes after 8B, on the owner's word.
 
 | Phase | State |
 |---|---|
@@ -178,7 +178,17 @@ QA has closed all four on `70ff9302c` and has seen there the 25 items and the ma
 
 **Twelfth build**, P8B-48 (A, O-26, looks only; made by the fix of P8B-44): in the Urdu card "Not confirmed yet" the bad weight stood before the item's name. "(1 kg bad, sent back)" now stands after the item in the line's own direction; the card and the "Saved" line are the only places that change. Checks: 428 tests of the pages, 43 browser tests (`15-`, `08-inventory`), typecheck and lint green.
 
-No other bug open, no decision open. QA looks at that one line, then the round is closed.
+**QA CLEAN, 2026-12-30, on `b9141d691`.** P8B-01 to P8B-48 are closed, no decision is open. What was seen on which build:
+
+| Build | Seen by QA |
+|---|---|
+| `a6a225a71` | the FULL round |
+| `70ff9302c` | P8B-44 to 47; scenarios 1, 2, 4, 5, 7, 9, 10, 11, 14, 16 (papers C, E and K, with 25 items); the main path in a normal tab |
+| `b9141d691` | P8B-48 |
+
+The FULL round was not repeated after `a6a225a71`. What changed since then is the code of P8B-44 to 48 only, each with its own tests; the biggest of them is `fillOrders` (P8B-45: which picked order the goods go to), which form and hub share. No CI has run on the lane: the full CI runs at the merge PR.
+
+Not a bug, noted by QA: when the switched-off item is the only one of an order, the red text after Save ("Check the values and try again") does not say why; the grey line above it does.
 
 ## Phase 8A: the kit and the bugs (written by the fixer)
 
