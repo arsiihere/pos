@@ -146,10 +146,13 @@ QA has closed P8B-01 to P8B-39 (the three on `b560ad365`), then the demo data wa
 
 QA has closed P8B-40 on `50c94e07b`.
 
-**For the common round (looks only, stops nobody):**
-- P8B-41: an order's own page on the tablet (800x1280), beside a long item name: the word "came" or the reason stands on two or three lines in a narrow column. All words and numbers are right. Better: the word stays on one line and the item's name breaks, or the reason has its own line as on the phone (P8B-29; `.og-sum > li` in `purchase-orders-15.css`).
+**Ninth build**, two minor bugs of the last round, both A:
+- P8B-42 (O-31): after the question "already paid", a join that was refused because somebody else had joined it jumped to the top of the page, and the reason stood unseen at its end. Closing a dialog gave the focus back and the browser scrolled to it. Now it gives the focus back without scrolling. **This is the dialog every staff page shares** (`features/alerts/ui.tsx`), one line; no other behaviour of it changes.
+- P8B-41 (O-24, looks only): on the tablet a short reason ("It came", "Not needed any more") beside a long item name stays on one line and the name breaks. It was first meant for the common round; it went along because this build was needed anyway.
 
-No other bug open, no decision open.
+Checks: 3,488 tests of every file that uses the dialog, 54 browser tests (`15-`, `08-inventory`, `14-`), typecheck and lint green. Both tests failed without the fix.
+
+No other bug open, no decision open. QA re-tests the two and says what of the last round was on which build.
 
 ## Phase 8A: the kit and the bugs (written by the fixer)
 
