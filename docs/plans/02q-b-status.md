@@ -57,7 +57,7 @@ Method: `docs/plans/02q-loop.md` §2, "Two lines". Line A's state is in `02q-sta
 
 ## The fixer, line B
 
-**FOR THE LEAD: the money check on `402a556730a0`, still going on (30 Dec 2026, 08:20).** KIT READY at 07:48; the kit has its own restaurant with `main`'s migrations, the one of 02q is set aside. M3 brought M-5 only; the three short looks are to come. **Two major faults so far, so not to `main` as it stands.** I looked for the places in the code only, I repaired nothing of it.
+**FOR THE LEAD: the money check on `402a556730a0`, still going on (30 Dec 2026, 08:20).** KIT READY at 07:48; the kit has its own restaurant with `main`'s migrations, the one of 02q is set aside. M3 has brought M-5 so far, QA has not closed it yet; then the three short looks. **Two major faults so far, so not to `main` as it stands.** I looked for the places in the code only, I repaired nothing of it.
 
 | Bug | Severity | What QA saw | Where |
 |---|---|---|---|
