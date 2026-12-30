@@ -234,6 +234,33 @@ describe('[12r DP-12b, R9b] every answer can be corrected', () => {
     expect((await log('payment_verified')).map((r) => [r.carried_by, r.stands])).toEqual([[null, null]]);
   });
 
+  it('[QA R-35] the log names the rider who carries it, not the one who tapped it on an earlier trip; and still when the payment is taken off its bill', async () => {
+    // Omar paid Owais, who marked Came back; Bilal brought it again: "he had already paid" (scenario 48)
+    const first = await d.out();
+    const id = ulid();
+    const due = d.price(first.order_id, JC);
+    ok(await d.tap(first, { id }));
+    ok(await d.back(first));
+    const again = { ...first, trip_id: await d.go([first.order_id], BILAL) };
+    ok(await d.done(again, d.phone(BILAL)));
+    ok(await d.settle([first.order_id], 0, { door_paid: [{ order_id: first.order_id, door_payment_id: id, mode_id: JC, reference: 'QA9501', seen_minor: due, rider_took_cash: false }], door_payments_seen: [id] }, { rider: BILAL }));
+    const payment_id = d.door(id)!['payment_id'] as string;
+    ok(await lost(payment_id, 'rider'));
+    expect(standing(BILAL)).toHaveLength(1);
+    const carried = async () => {
+      const now = d.db().prepare('SELECT MAX(recorded_at) FROM events').pluck().get() as number;
+      const r = await d.h.query(d.h.who(MANAGER), 'audit-log', { from: String(now - 15 * 86_400_000), to: String(now + 15 * 86_400_000), action: 'payment_not_received' });
+      return (r.body.data as { entries: Array<{ carried_by: unknown; stands: boolean | null }> }).entries.map((x) => [x.carried_by, x.stands]);
+    };
+    expect(await carried()).toEqual([[{ charge: 'rider', name: 'Bilal' }, true]]);
+    const bill_id = d.db().prepare('SELECT bill_id FROM bill_payments WHERE payment_id = ?').pluck().get(payment_id) as string;
+    ok(await d.h.call(d.h.who(MANAGER), 'ReopenBill', { bill_id, reason_code: 'wrong_payment_mode' }));
+    const r = ok(await d.h.call(d.counter(), 'RemovePayment', { payment_id, reason_code: 'wrong_mode' }));
+    const alert_id = (r.result?.['pending'] as { alert_id: string } | undefined)?.alert_id;
+    if (alert_id !== undefined) ok(await d.answer(alert_id));
+    expect(await carried()).toEqual([[{ charge: 'rider', name: 'Bilal' }, false]]);
+  });
+
   it('cashier → restaurant while her shift is open: gone, as if never hers', async () => {
     const a = await ticked();
     ok(await lost(a.payment_id, 'cashier'));

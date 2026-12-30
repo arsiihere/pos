@@ -1,7 +1,7 @@
 import { VOID_REASON_CODES, type VoidDisposition, type VoidReasonCode } from '@pos/domain';
 import { t, type MessageKey } from '../../i18n';
 import type { SeatingLine } from '../staff/orders/contracts';
-import type { VoidItemsPayload, VoidPreview, VoidPreviewTouched } from './contracts';
+import type { VoidItemsPayload, VoidPreview, VoidPreviewDisposition, VoidPreviewTouched } from './contracts';
 
 // 04 §8 Void sheet (handoff CHANGES §1 decisions 3–8): what the sheet shows and sends, as pure functions of the
 // void-preview answer (§6.3) and the order's lines. The sheet draws; the hub decides.
@@ -116,6 +116,37 @@ export function voidPayload(o: { order_id: string; order_item_id: string; units:
       o.part_ids === undefined
         ? [{ order_item_id: o.order_item_id, ...(o.units === undefined ? {} : { units: o.units }), disposition: c.disposition }]
         : o.part_ids.slice(0, o.units ?? o.part_ids.length).map((order_item_id) => ({ order_item_id, units: 1, disposition: c.disposition })),
+  };
+}
+
+/**
+ * ⚠️ 12r QA R-39 (02b v1.0.21 STAB-5): n of a grouped row are n parts with a preview each. The window shows them as one: the
+ * money and the units of all of them; a choice is possible when it is for every part, and what stops one stops the row.
+ */
+export function onePreview(previews: readonly VoidPreview[]): VoidPreview | null {
+  const [first, ...rest] = previews;
+  if (first === undefined || rest.length === 0) return first ?? null;
+  const touched = new Map<string, VoidPreviewTouched>();
+  for (const p of previews)
+    for (const x of p.touched) {
+      const key = `${x.order_item_id === p.order_item_id} ${x.stage} ${x.name}`;
+      const was = touched.get(key);
+      touched.set(key, was === undefined ? x : { ...was, units: was.units + x.units, refund_minor: was.refund_minor + x.refund_minor, comp_voided_minor: was.comp_voided_minor + x.comp_voided_minor });
+    }
+  return {
+    ...first,
+    group: previews.some((p) => p.group === 'remove') ? 'remove' : 'void',
+    refund_minor: previews.reduce((a, p) => a + p.refund_minor, 0),
+    comp_voided_minor: previews.reduce((a, p) => a + p.comp_voided_minor, 0),
+    touched: [...touched.values()],
+    dispositions: first.dispositions.map((d) => {
+      const each = previews.map((p) => p.dispositions.find((x) => x.disposition === d.disposition));
+      const off = each.find((x) => x?.enabled !== true);
+      return { ...d, enabled: each.every((x) => x?.enabled === true), block: off?.block ?? d.block, line_dispositions: Object.assign({}, ...each.map((x) => x?.line_dispositions)) as VoidPreviewDisposition['line_dispositions'] };
+    }),
+    needs_approval: previews.some((p) => p.needs_approval),
+    pending: previews.find((p) => p.pending !== null)?.pending ?? null,
+    comp_pending: previews.find((p) => p.comp_pending !== null)?.comp_pending ?? null,
   };
 }
 

@@ -19,6 +19,7 @@ import {
   defaultDisposition,
   dispositionEnabled,
   movedPartly,
+  onePreview,
   outcomeOf,
   primaryStep,
   REASON_CHIPS,
@@ -85,7 +86,7 @@ export function VoidSheet({ line, order, onClose, onDone, onChanged, onRemove }:
         setLoadError(answer.error);
         return;
       }
-      const p = answer.data.previews[0] ?? null;
+      const p = onePreview(answer.data.previews);
       setLoadError(null);
       setRead({ preview: p, units: sentUnits });
       // a choice the new preview no longer allows goes back to the default

@@ -94,7 +94,11 @@ const SIGNOFF_DIFFS = `SELECT j.value AS shift_id, s.variance_minor, s.counted_a
   LEFT JOIN audit_entries x ON x.seq = (SELECT MAX(a.seq) FROM audit_entries a WHERE a.action = 'shift_difference_explained' AND a.subject_type = 'shift' AND a.subject_id = j.value)`;
 // ⚠️ 05 v1.0.68 QA11-4 (R11-4): a Not received mark's payment shift close time (After close = marked after it)
 // ⚠️ 12r v0.12 DP-12 (QA R-35): + the two who may carry it, and the seq of the answer that stands (none once the payment was removed)
-const NOT_RECEIVED_FACTS = `SELECT j.value AS payment_id, s.closed_at, bp.taken_by_staff_id, dp.rider_staff_id,
+const NOT_RECEIVED_FACTS = `SELECT j.value AS payment_id, s.closed_at, bp.taken_by_staff_id,
+    -- who carries it is the rider of the settle that booked it, not who tapped it; the settle still names a removed payment
+    COALESCE((SELECT rs.rider_staff_id FROM delivery_bills db JOIN delivery_keys k ON k.bill_key = db.bill_key
+       JOIN delivery_settled_orders so ON so.root_order_id = k.root_order_id JOIN rider_settlements rs ON rs.settlement_id = so.settlement_id
+      WHERE db.bill_id = bp.bill_id AND so.payment_id = bp.payment_id LIMIT 1), dp.rider_staff_id) AS rider_staff_id,
     CASE WHEN bp.removed_at IS NULL THEN (SELECT MAX(ev.seq) FROM events ev WHERE ev.stream_type = 'bill' AND ev.stream_id = bp.bill_id
        AND ev.event_type = 'PaymentVerified' AND json_extract(ev.payload, '$.payment_id') = bp.payment_id) END AS last_seq
   FROM json_each(@ids) j JOIN bill_payments bp ON bp.payment_id = j.value JOIN shifts s ON s.shift_id = bp.shift_id

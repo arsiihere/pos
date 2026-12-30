@@ -23,6 +23,8 @@ Last checked together by the lead (2026-12-30): typecheck of every package; the 
 - Machine: 4 cores, 16 GB; the line "Machine" below is the lead's.
 
 **Later (old, small, no money):**
+- The owner app's open day shows no riders and no door payments (**07 lane**, from R-34).
+- A wrong PIN on an Urdu counter says "Wrong PIN" in English: the hub's own text (`strings.ts` pin.wrong, **00**, from R-66).
 - "Close bill · already paid" on the desk shows "Enter", but with no method picked Enter goes to the search: only the tap closes. The same on `main`. Seen while mending R-30.
 - Shift screen on a phone, Urdu: "{n} payments" is 13px, the guard wants 14. Only seen when the shift has payments, so the guard's own run does not meet it. `ShiftScreen.tsx` is the same on `main`.
 - From QA R-26, all the same on `main` (the numbers are QA's): **01d lane** 4 (a void request on the phone and "Your requests waiting" show no order number), 9 (Counter 2 and the tablet say "No requests waiting" while one waits on the manager's phone); **02b lane** 8 (the title "Your table" for a delivery); **05 lane**, day close page 5 (date as 2026-12-30), 6 ("Paid deliveries on the road" has no age), 7 (a cancelled paid order stands in two warnings), 13 (wallet rows wrap); **12 lane** 11, 12 (Settle: amounts near the Change button, buttons near the line), 15 (Came back window: chips and the blacklist box).

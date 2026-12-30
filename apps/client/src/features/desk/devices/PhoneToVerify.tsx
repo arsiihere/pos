@@ -81,7 +81,7 @@ export function PhoneToVerify(p: PhoneToVerifyProps) {
     if (r.ok) setAnswered((m) => new Map(m).set(row.payment_id, { row, outcome: outcome.outcome }));
     if (!r.ok)
       p.toast({
-        text: r.error.kind === 'api' && r.error.code === 'PERMISSION_DENIED' && r.error.details['reason'] === 'own_payment' ? t('errors.PERMISSION_DENIED') : `${dt('pay.err.title')}`,
+        text: r.error.kind === 'api' && r.error.code === 'PERMISSION_DENIED' && r.error.details['reason'] === 'own_payment' ? t('errors.PERMISSION_DENIED.own_payment') : `${dt('pay.err.title')}`,
         tone: 'warn',
       });
     await load();

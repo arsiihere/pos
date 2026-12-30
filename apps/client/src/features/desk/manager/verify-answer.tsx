@@ -45,7 +45,7 @@ export function useVerifyAnswer(p: Pick<ReportProps, 'data' | 'online' | 'toast'
     );
     setAsking(null);
     if (r.ok) o.onAnswered?.(row, outcome.outcome);
-    else p.toast({ text: r.error.kind === 'api' && r.error.code === 'PERMISSION_DENIED' && r.error.details['reason'] === 'own_payment' ? t('errors.PERMISSION_DENIED') : errText(r.error), tone: 'warn' });
+    else p.toast({ text: r.error.kind === 'api' && r.error.code === 'PERMISSION_DENIED' && r.error.details['reason'] === 'own_payment' ? t('errors.PERMISSION_DENIED.own_payment') : errText(r.error), tone: 'warn' });
     await o.after();
     setBusy(null);
   };
