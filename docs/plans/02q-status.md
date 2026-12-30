@@ -33,6 +33,21 @@ What the fixer checked in git: `ffcbbe522` is on `main`, with #755 in it. The nu
 5. **Urdu dish names on paper:** known and decided (no Urdu on prints for now). Nothing to do.
 6. Merge `main` (`26ed7838c`) into the branch, then QA looks at S-1, S-2, S-3, the card's code and one ordinary card bill and part cash part card bill. **"QA CLEAN, small batch 2"** → I open the PR and ask the owner.
 
+## The small batch 2, the fixer, 30 Dec 2026, 21:45: KIT READY
+
+**KIT READY, small batch 2**, at `cc3ad65e17f6` = head of `fix/small-after-02q`, `main` (`26ed7838c`) merged, kit reset, QR off, Phase 11 in the kit (seven lines). No PR, no CI.
+
+| What | Commit | Row |
+|---|---|---|
+| S-1, the floor in Urdu | `5efc848ec`, `cc3ad65e1` | 02b v1.0.73 LF-4 |
+| S-2, the PIN words in Urdu (my words, somebody should read them) | `6a1527d66` | 01d v1.3.49 PW-1 |
+| S-3, "12.25 kg" in the open bill | `03e97aa80` | 05 v1.0.110 PC-9 |
+| **The card's code after a changed bill** | `8e5d09f19` | 05 v1.0.110 PC-10 |
+
+**PC-10 as built:** a code or wallet reference belongs to the amount due it was typed for. Another amount: the code goes, Paid is dead, the panel says once "The bill changed: from → to" (both languages). It holds too when the hub refuses the old amount. The same amount empties nothing. Another card or wallet has its own amount, and in part cash part card the part's own amount counts, so a void that leaves the part as it is keeps the code. A code that comes back after an outage (QA6-33) to another amount should go as well; that case is in the code but has no test of its own.
+
+Each was seen red first. Checks: typecheck and lint, 1,898 client and print tests on the merged tree; browser: the four of `02b-small-fit`, and the golden day, every `05-desk` file and a delivery day (2 skipped, 150 passed, 0 failed).
+
 ## QA CLEAN, small batch, 30 Dec 2026, 20:26
 
 At `9b5fa085b67a`. QA closed N-2, N-1, M-7 and M-6; part cash part card, line B's M-5 and the bills in cash and by card are OK, "every rupee = my own sum". Nothing blocker or major.
