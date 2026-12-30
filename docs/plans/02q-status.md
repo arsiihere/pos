@@ -24,6 +24,15 @@ It came as a message of that session, which says the owner asked for it; the fix
 
 What the fixer checked in git: `ffcbbe522` is on `main`, with #755 in it. The numbers do collide: `main` has hub 0054 to 0056 and cloud 0041 and 0042; this branch has hub `0054_table_qr`, `0055_guest_suggestions` and cloud `0041_table_qr`, `0042_menu_media`, `0043_menu_video`. By that note they become hub 0057, 0058 and cloud 0043, 0044, 0045. **Nothing is renumbered and `main` is not merged here: that waits for your word.** The whole run now going on is of this branch without the new `main`.
 
+## From the lead, 30 Dec 2026, 20:45: the small batch is reviewed, good; one addition
+
+1. **`75af7bc68` to `9b5fa085b` read line by line: good.** No conflict with today's `main` (`26ed7838c`).
+2. **S-1, S-2, S-3:** yes, on this branch.
+3. **The card's code after a smaller bill: repair it here too, as cash.** When the amount due of the split changes while Card (or any method with a reference) is chosen, the typed code is emptied, Final bill is not green, and the panel says once, in both languages, that the bill changed and to what amount, so the cashier compares the slip. Example: the slip says Rs 5,000, a void of Rs 500 comes in, the bill is Rs 4,500; today Final bill is green with the old slip's code. The same amount due (a bill read again with no change) empties nothing. Spec row in 05 first, test first.
+4. **Figtree:** change nothing. The paper stays as the restaurant prints it. Later list.
+5. **Urdu dish names on paper:** known and decided (no Urdu on prints for now). Nothing to do.
+6. Merge `main` (`26ed7838c`) into the branch, then QA looks at S-1, S-2, S-3, the card's code and one ordinary card bill and part cash part card bill. **"QA CLEAN, small batch 2"** → I open the PR and ask the owner.
+
 ## QA CLEAN, small batch, 30 Dec 2026, 20:26
 
 At `9b5fa085b67a`. QA closed N-2, N-1, M-7 and M-6; part cash part card, line B's M-5 and the bills in cash and by card are OK, "every rupee = my own sum". Nothing blocker or major.
