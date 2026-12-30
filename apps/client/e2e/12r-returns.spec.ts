@@ -419,6 +419,32 @@ for (const lang of ['en', 'ur'] as const)
       await m.page.locator(`${dlg} .tk-dlg__acts button`).first().click();
 
       await m.page.evaluate(() => (window.location.hash = '#/day-close'));
+      // QA R-60: order, number and rider beside the buttons. R-44: one order's number, amount and time on one line
+      const row = m.page.locator(`[data-verify-row="${payment_id}"]`);
+      await expect(row).toContainText(keyOf(a).token_label);
+      await expect(row).toContainText(ref);
+      await expect(row).toContainText(BILAL.name);
+      for (const width of [390, 360]) {
+        await m.page.setViewportSize({ width, height: 844 });
+        const bad = await m.page.evaluate(() => {
+          const out: string[] = [];
+          for (const el of document.querySelectorAll<HTMLElement>('[data-unpaid-order]')) {
+            const mid = [...el.children].map((x) => x.getBoundingClientRect()).map((r) => r.top + r.height / 2);
+            if (el.children.length !== 3 || Math.max(...mid) - Math.min(...mid) > 4) out.push(`apart: ${el.textContent}`);
+          }
+          for (const el of document.querySelectorAll<HTMLElement>('[data-unpaid-order], [data-verify-row], [data-verify-row] *')) {
+            const r = el.getBoundingClientRect();
+            if (r.width > 0 && (r.left < -0.5 || r.right > innerWidth + 0.5)) out.push(`outside: ${el.textContent} ${Math.round(r.left)}..${Math.round(r.right)}`);
+          }
+          return out;
+        });
+        await m.page.locator('[data-unpaid-order]').first().scrollIntoViewIfNeeded();
+        await info.attach(`12r-r44-${width}-${lang}-${info.project.name}`, { body: await m.page.screenshot(), contentType: 'image/png' });
+        await row.scrollIntoViewIfNeeded();
+        const pic = await m.page.screenshot(process.env['R60_PIC'] ? { path: `${process.env['R60_PIC']}/r60-${width}-${lang}.png` } : {});
+        await info.attach(`12r-r60-${width}-${lang}-${info.project.name}`, { body: pic, contentType: 'image/png' });
+        expect(bad, `${width} ${lang}`).toEqual([]);
+      }
       await m.page.getByRole('button', { name: lang === 'en' ? 'Carry to tomorrow' : 'کل پر منتقل' }).last().click();
       await whole(m.page, '.dk-root .tk-dlg', 'day');
 

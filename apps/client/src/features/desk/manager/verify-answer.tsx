@@ -3,7 +3,8 @@ import { t } from '../../../i18n';
 import type { NotReceivedReason, VerifyPaymentPayload } from '../../billing/contracts';
 import type { ToVerifyRow } from '../data/types';
 import { dt, type DeskKey } from '../i18n';
-import { Ico, off } from '../parts';
+import { Chip, Ico, off } from '../parts';
+import { idName } from '../Rail';
 import { DoorVerify } from './DoorVerify';
 import { errText, NotReceivedDialog } from './parts';
 import type { ReportProps } from './TodaySoFar';
@@ -55,7 +56,8 @@ export function useVerifyAnswer(p: Pick<ReportProps, 'data' | 'online' | 'toast'
     const r = await p.data.verifyPayment(payload);
     if (r.ok) {
       setAsking(null);
-      o.onAnswered?.(row, payload.outcome);
+      // the row may leave the hub's list with this answer: it keeps who carries it (12r QA R-60)
+      o.onAnswered?.(row.door === undefined ? row : { ...row, door: { ...row.door, charge: payload.outcome === 'not_received' ? (payload.charge ?? null) : null } }, payload.outcome);
       await o.after();
     }
     setBusy(null);
@@ -89,6 +91,26 @@ export function useVerifyAnswer(p: Pick<ReportProps, 'data' | 'online' | 'toast'
         />
       ),
   };
+}
+
+/** the bill's number; an earlier day's date is not said twice where "from" names it (⚠️ 05 v1.0.84 QA22-10) */
+export const verifyBill = (r: ToVerifyRow): string => idName(r.from_business_date !== undefined && r.identifier.endsWith(` ${r.from_business_date}`) ? r.identifier.slice(0, -(r.from_business_date.length + 1)) : r.identifier);
+
+/** what the row's payment is: to verify, or the answer it has (⚠️ 12r v0.10 DP-12: with who carries it) */
+export function VerifyState({ row }: { row: ToVerifyRow }) {
+  return row.state === 'unverified' ? (
+    <Chip tone="warn" icon="clock">
+      {dt('ver.waiting')}
+    </Chip>
+  ) : row.state === 'verified' ? (
+    <Chip tone="ok" icon="check">
+      {dt('ver.matched')}
+    </Chip>
+  ) : (
+    <Chip tone="danger" icon="x">
+      {row.door?.charge == null ? dt('ver.not') : `${dt('ver.not')}: ${row.door.charge === 'rider' ? (row.door.rider_name ?? '—') : row.door.charge === 'cashier' ? (row.taken_by_name ?? '—') : t('dpay.ver.restaurant')}`}
+    </Chip>
+  );
 }
 
 /**

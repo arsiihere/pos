@@ -1,14 +1,13 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Chip, Ico, Money, Num, Tm } from '../parts';
+import { Ico, Money, Num, Tm } from '../parts';
 import { t } from '../../../i18n';
 import { fill } from '../../../i18n/en';
 import { DtText, dt } from '../i18n';
 import { clockText } from '../format';
 import type { ToVerifyRow } from '../data/types';
 import { Back, dayLabel, LoadFailed, MgrRoot, loadFailed } from './parts';
-import { useVerifyAnswer, VerifyButtons, walletText } from './verify-answer';
+import { useVerifyAnswer, verifyBill, VerifyButtons, VerifyState, walletText } from './verify-answer';
 import { useLiveReload, type ReportProps } from './TodaySoFar';
-import { idName } from '../Rail';
 import { listOrder, shownToVerify, type AnsweredHere } from '../data/to-verify-shown';
 
 // 05 v1.0.43 DU-23 (frame ToVerify; gen/frames_more.py `to_verify`; CHANGES D-22): the wallet / bank payments taken
@@ -47,21 +46,6 @@ export function ToVerify(p: ReportProps) {
     groups.set(k, { n: x.n + 1, sum: x.sum + r.amount_minor });
   }
   const total = waiting.reduce((a, r) => a + r.amount_minor, 0);
-  const state = (r: ToVerifyRow) =>
-    r.state === 'unverified' ? (
-      <Chip tone="warn" icon="clock">
-        {dt('ver.waiting')}
-      </Chip>
-    ) : r.state === 'verified' ? (
-      <Chip tone="ok" icon="check">
-        {dt('ver.matched')}
-      </Chip>
-    ) : (
-      <Chip tone="danger" icon="x">
-        {/* ⚠️ 12r v0.10 DP-12: who carries it */}
-        {r.door?.charge == null ? dt('ver.not') : `${dt('ver.not')}: ${r.door.charge === 'rider' ? (r.door.rider_name ?? '—') : r.door.charge === 'cashier' ? (r.taken_by_name ?? '—') : t('dpay.ver.restaurant')}`}
-      </Chip>
-    );
   return (
     <MgrRoot online={p.online} asOf={asOf} utcOffsetMs={p.utcOffsetMs}>
       <main className="dk-page">
@@ -93,7 +77,7 @@ export function ToVerify(p: ReportProps) {
                       <td dir="ltr">
                         {/* ⚠️ 05 v1.0.84 QA22-10: the earlier day's date is said once — "Token 2 · from 11 Dec", never
                             "Token 2 2026-12-11 · from 11 Dec" (the identifier's own date dropped when "from" names it) */}
-                        <b>{idName(r.from_business_date !== undefined && r.identifier.endsWith(` ${r.from_business_date}`) ? r.identifier.slice(0, -(r.from_business_date.length + 1)) : r.identifier)}</b>
+                        <b>{verifyBill(r)}</b>
                         {r.from_business_date !== undefined && (
                           <small className="dk-ver-from">
                             {' · '}
@@ -112,7 +96,7 @@ export function ToVerify(p: ReportProps) {
                         {r.taken_by_name ?? '—'}
                         {r.door !== undefined && r.door.rider_name !== null && <small className="dk-ver-from"> · {fill(t('dpay.ver.rider'), { name: r.door.rider_name })}</small>}
                       </td>
-                      <td className="dk-ver-state">{state(r)}</td>
+                      <td className="dk-ver-state"><VerifyState row={r} /></td>
                       <td>
                         {/* ⚠️ 05 v1.0.86 QA23-12, v1.0.88 QA24-17: the buttons' place and order (VerifyButtons) */}
                         <VerifyButtons row={r} v={v} online={p.online} />

@@ -21,7 +21,7 @@ import { NoteField, noteNeeded, noteReady } from '../reason-note';
 import { itemText, type QtyLine } from '../../../i18n/line-qty';
 import type { ToVerifyRow } from '../data/types';
 import { listOrder, shownToVerify, type AnsweredHere } from '../data/to-verify-shown';
-import { useVerifyAnswer, VerifyButtons } from './verify-answer';
+import { useVerifyAnswer, verifyBill, VerifyButtons, VerifyState } from './verify-answer';
 import { inventoryHref, REMIND_MS, ReminderCard, type InventoryReminder } from '../../inventory/reminder';
 
 // 05 v1.0.43 DU-24 (frames DayCloseChecklist, DayCloseReady, DayCloseDone, DayCloseUrdu; gen/frames_mgr.py
@@ -397,9 +397,20 @@ export function DayClose(p: DayCloseProps) {
                     ? fill(t('billing.day_close.verify_today'), { mode: v.mode_name, name: v.taken_by_name ?? '—' })
                     : fill(t('billing.day_close.verify_from'), { day: zNo !== undefined && today?.business_date === v.from_business_date ? reportLabel(zNo) : dayLabel(v.from_business_date), mode: v.mode_name, name: v.taken_by_name ?? '—' });
                 return (
-                  <span key={v.payment_id} className="dk-x-contents" data-verify-row={v.payment_id} {...(v.from_business_date === undefined ? { 'data-verify-today': '' } : { 'data-verify-from': '' })}>
-                    {text}
-                    <Money m={v.amount_minor} />
+                  <span key={v.payment_id} className="dk-x-verline" data-verify-row={v.payment_id} {...(v.from_business_date === undefined ? { 'data-verify-today': '' } : { 'data-verify-from': '' })}>
+                    <span>{text}</span>
+                    {/* 12r QA R-60: what To verify shows, beside the same buttons: the bill, the number, the rider; then the answer */}
+                    <span className="dk-x-keep">
+                      <b dir="ltr">{verifyBill(v)}</b>
+                      <Money m={v.amount_minor} />
+                    </span>
+                    {v.reference !== null && (
+                      <span className="mono" dir="ltr" data-verify-number="">
+                        {v.reference}
+                      </span>
+                    )}
+                    {v.door !== undefined && v.door.rider_name !== null && <span className="dk-x-keep">{fill(t('dpay.ver.rider'), { name: v.door.rider_name })}</span>}
+                    {v.state !== 'unverified' && <VerifyState row={v} />}
                     <VerifyButtons row={v} v={verify} online={p.online} />
                   </span>
                 );
@@ -433,7 +444,7 @@ export function DayClose(p: DayCloseProps) {
         <div className="dk-sub" data-kitchen-unfired>
           <div className="dk-sub__inline">
             {check.kitchen.unfired_paid.map((o) => (
-              <span key={o.order_id} className="dk-x-contents">
+              <span key={o.order_id} className="dk-x-together">
                 <b dir="ltr">{idName(o.identifier)}</b> {kitchenLines(o)}
               </span>
             ))}
@@ -450,7 +461,7 @@ export function DayClose(p: DayCloseProps) {
     if (check !== null && check.kitchen !== undefined && r.id === 'kitchen' && r.n > 0) {
       const k = check.kitchen;
       const item = (o: KitchenOrderRow, what: string) => (
-        <span key={`${what}-${o.order_id}`} className="dk-x-contents" data-kitchen-item={what}>
+        <span key={`${what}-${o.order_id}`} className="dk-x-together" data-kitchen-item={what}>
           <b dir="ltr">{idName(o.identifier)}</b> {what} · {kitchenLines(o)}
         </span>
       );
@@ -545,7 +556,7 @@ export function DayClose(p: DayCloseProps) {
         <div className="dk-sub">
           <div className="dk-sub__inline">
             {check.unbilled.map((o) => (
-              <span key={o.order_ids.join(',')} className="dk-x-contents">
+              <span key={o.order_ids.join(',')} className="dk-x-keep" data-unpaid-order="">
                 <b dir="ltr">{idName(o.identifier)}</b>
                 <Money m={o.due_minor} />
                 <span className="muted dk-u3-me18">

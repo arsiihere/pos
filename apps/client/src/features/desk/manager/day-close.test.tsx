@@ -424,7 +424,7 @@ describe('[05 v1.0.76 QA17-19] the day-close checklist: Kitchen still working', 
         toVerify: async () => ({ ok: true, data: [row] }),
       },
     });
-    expect($('[data-verify-today]')!.textContent).toBe('To verify · today · JazzCash · AliRs 860Not receivedMatched');
+    expect($('[data-verify-today]')!.textContent).toBe('To verify · today · JazzCash · AliToken 41Rs 860xNot receivedMatched');
   });
 
   it('a late order is listed once (never again under Cooking); a long kitchen (the golden day: 52) shows 8 and "+N more"', async () => {
@@ -761,7 +761,7 @@ describe('[05 v1.0.95 QA28-4a] Close the day ticks the wallet payments to verify
     const rows = $$('[data-verify-row]');
     expect(checks().find((c) => c[1] === 'Wallet payments to verify')?.[2]).toBe('4 not ticked — they carry to tomorrow');
     expect(rows.map((r) => r.dataset['verifyRow'])).toEqual(['P-1', 'P-2', 'P-3', 'P-6']);
-    expect(rows[2]!.textContent).toBe('To verify · today · Raast · SanaRs 1,154Not receivedMatched');
+    expect(rows[2]!.textContent).toBe('To verify · today · Raast · SanaT12Rs 1,154RAAST 88214 5521Not receivedMatched'); // 12r QA R-60: with its bill and number, as To verify
     const matched = [...rows[2]!.querySelectorAll('button')].find((b) => b.textContent === 'Matched')!;
     act(() => matched.click());
     await flush(8);
@@ -769,7 +769,17 @@ describe('[05 v1.0.95 QA28-4a] Close the day ticks the wallet payments to verify
     // the answered row stays listed (shownToVerify, by time), its buttons hidden (QA23-12); the checklist read again
     expect($$('[data-verify-row]').map((r) => r.dataset['verifyRow']).sort()).toEqual(['P-1', 'P-2', 'P-3', 'P-6']);
     expect($('[data-verify-row="P-3"] .dk-ver-acts')!.className).toContain('is-done');
+    expect($('[data-verify-row="P-3"] .tk-chip')!.textContent).toBe('Matched'); // R-60: and says which answer it has
+    expect($('[data-verify-row="P-1"] .tk-chip')).toBeNull();
     expect(checks().find((c) => c[1] === 'Wallet payments to verify')?.[2]).toBe('3 not ticked — they carry to tomorrow');
+  });
+  it('[12r QA R-60] a payment made at the door names its rider', async () => {
+    data.setScenario('ready');
+    const all = await data.toVerify('all');
+    const base = all.ok ? all.data.find((r) => r.payment_id === 'P-3')! : null;
+    const door = { door_payment_id: 'DP-1', order_id: 'O8', rider_staff_id: 'S_B', rider_name: 'Bilal', seen_minor: 115_400, has_photo: false, charge: null, rider_owes_minor: 115_400, given_back_minor: 0, customer_name: null };
+    await screen({ with: { ...data, toVerify: async () => ({ ok: true, data: [{ ...base!, identifier: 'D8', door }] }) } });
+    expect($('[data-verify-row="P-3"]')!.textContent).toBe('To verify · today · Raast · SanaD8Rs 1,154RAAST 88214 5521Rider: BilalNot receivedMatched');
   });
   it('Not received asks first (reason), then sends not_received', async () => {
     data.setScenario('ready');
