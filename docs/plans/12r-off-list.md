@@ -1,6 +1,13 @@
 # 12r: old faults that are repaired for everyone (SW-5, 12-Q71)
 
-With the rider app switched off the counter works as on `main`, except these lines. Each was wrong on `main` too. The owner confirms the list.
+With the rider app switched off the counter works as on `main`, except these lines. Each was wrong on `main` too.
+
+**The owner's line (12-Q72, 2026-12-31): a repair makes an existing screen do what its spec already says. Anything new, a changed rule too, goes behind the switch; when in doubt it is new.** So every line here names the section of `main`'s spec that the screen did not follow. To do (fixer, with the switch):
+
+1. Two columns more: "`main`'s spec" and "PAISA" (yes when it can change an amount, a drawer or a bill), and the test's name.
+2. The list is not complete: go through the whole difference `origin/main...lane` in the counter, delivery, kitchen, Pass, manager, customers, devices, reports and papers. Every difference that shows with the switch off is a line here or goes behind the switch.
+3. Lead's ruling on lines below: **R-41 comes out** (the Customers page is new, it is behind the switch). **R-73 goes behind the switch** (a refusal that stays and names the rider is a changed rule, 12 v1.10 R-2). The **R-38** lines "every width": only what was cut or lay on each other is a repair; another arrangement of the bags is new.
+4. A last column in simple Hinglish, one short line, for the owner. The lead reads it before he gets it.
 
 | Finding | Where | Before | Now |
 |---|---|---|---|
