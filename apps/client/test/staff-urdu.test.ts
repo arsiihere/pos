@@ -16,7 +16,6 @@ const UR = ur as Record<string, string | undefined>;
 const NOT_STAFF = [
   'features/owner/',
   'features/owner-view/',
-  'features/audit/', // the owner app's report; the staff's Activity log has its own texts
   'features/admin/fiscal/',
   'features/admin/kitchen-screens/',
   'features/admin/owner/',
@@ -73,6 +72,12 @@ describe('[owner 2026-12-30] Urdu for every staff text', () => {
     const left = new Set([...plan.split('\n## ? No screen found by the scan')[1]!.matchAll(/`([^`]+)`/g)].map((m) => m[1]!));
     const at = screens();
     expect(missing.filter((k) => at(k).length === 0 && !left.has(k))).toEqual([]);
+  });
+
+  it('an Urdu text is written in Urdu, except signs, names of devices and an example address', () => {
+    const own = ['owner.login.brand', 'pin.label', 'billing.count.note_value', 'alerts.amount', 'billing.report.z_no', 'dl.address_ph', 'devices.suggest.counter', 'devices.suggest.tablet', 'devices.suggest.phone', 'devices.suggest.kds', 'devices.suggest.kds_none'];
+    const words = (t: string) => /[A-Za-z]{2,}/.test(t.replace(/\{\w+\}/g, ''));
+    expect(Object.keys(EN).filter((k) => UR[k] !== undefined && words(UR[k]!) && !/[\u0600-\u06ff]/.test(UR[k]!) && !own.includes(k))).toEqual([]);
   });
 
   it('every Urdu text keeps the {places} of the English one', () => {

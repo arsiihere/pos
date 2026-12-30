@@ -1720,7 +1720,7 @@ export const en = {
   'cando.count_allowed': '{n} allowed',
   'cando.count_approval': '{n} needs approval',
   'cando.count_never': '{n} never',
-  'cando.none': 'Nothing allowed yet',
+  'cando.none': 'Nothing from the role',
   'staff.add_short': 'Add',
   'staff.never_row_help': 'Never allowed, whatever the roles say',
   'staff.never_remove_short': 'Remove',
@@ -3793,6 +3793,7 @@ export const en = {
   'compit.cart_info': '{item} is in a new round for {table}. After Send you’ll be asked to comp it.',
   'compit.badge': 'Sent again · asks to comp',
   'alert.comp.card': 'Comp',
+  'alert.comp.name': 'Comp', // Close the day's "waiting for a manager"
   // as 02a Q-25: {requester}, the param 01d labels fill
   'alert.comp.lock': '{table} · Comp · {requester}',
   'alert.slip_warning.card': '{table} · Running late',

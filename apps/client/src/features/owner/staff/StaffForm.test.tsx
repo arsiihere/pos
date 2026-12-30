@@ -312,7 +312,7 @@ describe('[01b §8] staff form', () => {
     expect(m.container.querySelector('.pos-can')).not.toBeNull();
   });
 
-  it('[hand-off 01b-C02] a person with nothing allowed shows "Nothing allowed yet"', async () => {
+  it('[hand-off 01b-C02] a person whose role gives nothing: "Nothing from the role" (QA P9-31: the tablet can still give stock work)', async () => {
     const { api } = fakeApi(handler(() => ok({})));
     await m.render(
       <GuardProvider>

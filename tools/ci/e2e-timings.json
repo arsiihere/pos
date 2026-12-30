@@ -84,7 +84,10 @@
   "t1-ops.spec.ts": 27.0,
   "t1-pass.spec.ts": 31.0,
   "t1-takeaway.spec.ts": 65.5,
-  "t1-unpaid.spec.ts": 71.6
+  "t1-unpaid.spec.ts": 71.6,
+  "15-petty-join.spec.ts": 0.0,
+  "15-receive-order.spec.ts": 0.0,
+  "17-forms.spec.ts": 0.0
  },
  "tablet-landscape": {
   "02-golden-service-a.spec.ts": 129.7,
@@ -169,6 +172,9 @@
   "t1-ops.spec.ts": 31.1,
   "t1-pass.spec.ts": 25.5,
   "t1-takeaway.spec.ts": 71.6,
-  "t1-unpaid.spec.ts": 68.1
+  "t1-unpaid.spec.ts": 68.1,
+  "15-petty-join.spec.ts": 25.0,
+  "15-receive-order.spec.ts": 30.0,
+  "17-forms.spec.ts": 30.0
  }
 }
