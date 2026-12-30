@@ -19,11 +19,11 @@ Last checked together by the lead (2026-12-30): typecheck of every package; the 
 - Every `12-`, `12r-`, `05-` and `02-golden-` browser file, kiosk and tablet-landscape: green, two exceptions, both green when run again alone. The files the lead could not judge (02-golden-service-a, -b, 05-desk-qa17, -qa5-desk, -qa5-hold) are green, g and h too.
 - `05-desk-qa6-screens:274` (the holder's tab asleep) red once with two runs side by side, then 3 of 3: this machine's load.
 - `05-desk-qa6-phone:106` (Urdu) red once in the long run, green alone: see Later.
-- `door-evenings` 20,000 from seed 1: still to run.
+- `door-evenings` 20,000 from seed 1, on the code of `49df6c633`: 299,705 calls, 0 wrong, 58 minutes (two side by side). Again on the final code before READY FOR MERGE.
+- Machine: 4 cores, 16 GB; the line "Machine" below is the lead's.
 
 **Later (old, small, no money):**
 - Shift screen on a phone, Urdu: "{n} payments" is 13px, the guard wants 14. Only seen when the shift has payments, so the guard's own run does not meet it. `ShiftScreen.tsx` is the same on `main`.
-- R-07: a came-back order that is cancelled after it was handed over stays on an open Delivery board until the page reads again; the hub refuses to send it. `board-frames.ts` finds the order's key only in the engine state. The same on `main`.
 
 **For the owner:** on `main` today "Paid at the door" by a wallet fails with `BILL_TOTAL_CHANGED` when its tax rate differs from cash. Fixed in `93d508afb`; it goes to `main` with the rest, after QA (owner 2026-12-30).
 
