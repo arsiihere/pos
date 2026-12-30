@@ -28,3 +28,12 @@
 /* day close's "Open" on a row to fix (v1.0.57 lists a waiting discount there too) — a 56 px target */
 .pu .dk-u3-fix,
 .pu .dk-main .dk-sub .tk-btn.dk-u3-fix { min-height: 56px !important; } /* over .dk-main .dk-sub .tk-btn's 40 px !important */
+/* 08e QA P9-22: the activity log on a phone: the time and the amount on one line, what happened under it, then who. The
+   four columns left a word some 40 px there, and both rules above cut it. */
+@media (max-width: 760px) {
+  .pu .aur--t.th { display: none; }
+  .pu .aur--t { --au-cols: minmax(0, 1fr) auto; row-gap: 6px; padding-inline: 14px; }
+  .pu .aur--t > .rgt { grid-area: 1 / 2; flex-direction: row; align-items: center; }
+  .pu .aur--t > .stack { grid-column: 1 / -1; }
+  .pu .aur--t > *, .pu .aur--t .stack, .pu .aur--t .stack > * { overflow: visible; max-width: 100%; overflow-wrap: break-word; }
+}

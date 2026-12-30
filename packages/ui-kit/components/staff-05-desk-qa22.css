@@ -48,3 +48,18 @@
   .dk-root.dk-mgr .dk-h { flex-wrap: wrap; }
   .dk-root.dk-mgr .dk-h > .tk-btn ~ div { order: 1; flex: 1 0 100%; }
 }
+/* 08e QA P9-22: "Closed days" on a phone. The report stands in one column, a number beside its words and never on them; the
+   table of the days needs its columns and scrolls inside its own box. The tools' cards have room for two Urdu lines. */
+@media (max-width: 760px) {
+  .dk-root.dk-mgr .dk-u3-scroll > .dk-tbl { display: block; overflow-x: auto; white-space: nowrap; }
+  .dk-root.dk-mgr [data-day-report] { padding: 12px; }
+  .dk-root.dk-mgr [data-day-report] .b5-rep-grid { grid-template-columns: minmax(0, 1fr); }
+  .dk-root.dk-mgr [data-day-report] .b5-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .dk-root.dk-mgr [data-day-report] .b5-kpi { padding: 14px 12px; min-width: 0; }
+  .dk-root.dk-mgr [data-day-report] .b5-kpi b { font-size: 21px; line-height: 1.2; }
+  .dk-root.dk-mgr [data-day-report] .b5-rr { padding: 6px 12px; line-height: 1.4; }
+  .dk-root.dk-mgr [data-day-report] .b5-rr.ind { padding-inline-start: 24px; }
+  .dk-root.dk-mgr [data-day-report] .b5-rr > * { min-width: 0; overflow-wrap: break-word; }
+  [lang="ur"] .dk-root.dk-mgr [data-day-report] :is(.b5-rr, .b5-rc h3, .b5-kpi span, .b5-kpi small) { line-height: 2; }
+  [lang="ur"] .dk-root.dk-mgr .dk-tool :is(b, small) { line-height: 1.9; }
+}
