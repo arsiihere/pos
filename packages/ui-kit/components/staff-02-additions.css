@@ -174,3 +174,10 @@ html[data-kb="up"] .pu.staff.phone .ph-band:not(:has(> .abns--phone > *, > .phon
 /* ⚠️ 02b v1.0.72 OO-1: a table's long name in the open orders' tile */
 .pu.staff .oo__id.long { padding-inline: 8px; font-size: 20px; line-height: 1.15; letter-spacing: 0; text-align: center; }
 .pu.staff .oo__id.long bdi { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+
+/* ⚠️ 02b v1.0.73 LF-3 (QA N-1): "Drinks first?" (02a DN-7) — both answers whole and side by side: the words take a second
+   line inside their button (the second button ran past the screen's edge). The question grows no taller, so Send stays in
+   view on the 1000 × 528 tablet */
+.tk-serve.dn-ask .tk-pick button { min-width: 0; padding-block: 2px; white-space: normal; line-height: 1.2; text-wrap: balance; }
+/* Urdu's tall letters: more room between the two lines, the button as tall as both */
+[dir="rtl"] .tk-serve.dn-ask .tk-pick button { min-height: 64px; padding-block: 0 4px; font-size: 15px; line-height: 1.9; }
