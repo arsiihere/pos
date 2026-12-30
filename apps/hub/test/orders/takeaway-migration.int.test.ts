@@ -25,9 +25,9 @@ import { createTestHub, type TestHub } from '../helpers/test-hub';
 import { append, appendOrder, FX, openDay, openSeating } from '../kds/fixtures';
 import { BILLING_EVENT_TYPES } from '../../src/billing/projections/billing';
 import { inventoryProjection } from '../../src/inventory/projections/inventory';
-import { auditProjection } from '../../src/audit/projection'; // 12r v0.10 §5: 0056 deletes the audit checkpoint
+import { auditProjection } from '../../src/audit/projection'; // 12r v0.10 §5: 0061 deletes the audit checkpoint
 import { suppliersProjection } from '../../src/suppliers/projection';
-import { DELIVERY_EVENT_TYPES } from '../../src/delivery/projection'; // ⚠️ 12r v0.9 §5: 0055 deletes the delivery checkpoint
+import { DELIVERY_EVENT_TYPES } from '../../src/delivery/projection'; // ⚠️ 12r v0.9 §5: 0060 deletes the delivery checkpoint
 import { undoInvoiceTaxes0033 } from '../db/invoice-taxes-0033';
 import { undoBillPrintTotal0034 } from '../db/bill-print-total-0034';
 import { undoCardMethods0035 } from '../db/card-methods-0035';
@@ -182,7 +182,7 @@ describe('[02b v1.0.25 §5, #65] hub migration 0029_orders_takeaway', () => {
     hub.deps.db.prepare('VACUUM INTO ?').run(file);
     const copy = createDb(file);
     toPre0029(copy);
-    expect((await runMigrations(copy, { dir: migrations, clock: fixedClock(T) })).applied).toEqual([MIGRATION, '0030_billing_desk.sql', '0031_billing_returns.sql', '0032_petty_drop.sql', '0033_invoice_taxes_by_mode.sql', '0034_bill_print_jobs_total.sql', '0035_card_method_settlements.sql', '0036_payment_not_received.sql', '0037_bill_holds.sql', '0038_orders_held.sql', '0039_orders_ready_at.sql', '0040_config_applied.sql', '0041_order_lines_served_by.sql', '0042_sale_cost.sql', '0043_inventory.sql', '0044_order_lines_served_refunded.sql', '0045_owner_view.sql', INVOICE_FLOORS_MIGRATION, '0047_customers.sql', '0048_orders_delivery.sql', '0049_delivery.sql', '0050_delivery_design.sql', '0051_inventory_reach.sql', '0052_inventory_bills.sql', '0053_suppliers.sql', '0054_rider_device.sql', '0055_rider_outcomes.sql', '0056_rider_money.sql', '0057_rider_relay_keys.sql', '0058_rider_track.sql', '0059_door_returns.sql', '0060_door_payments_per_trip.sql', '0061_door_photo_due.sql']); // ⚠️ 05 v1.0.41: + 0030 – 0033; ⚠️ 05 v1.0.49 QC-5: + 0034 // ⚠️ 05 v1.0.97 B-1 (lane-10 a7c4424e): + 0046
+    expect((await runMigrations(copy, { dir: migrations, clock: fixedClock(T) })).applied).toEqual([MIGRATION, '0030_billing_desk.sql', '0031_billing_returns.sql', '0032_petty_drop.sql', '0033_invoice_taxes_by_mode.sql', '0034_bill_print_jobs_total.sql', '0035_card_method_settlements.sql', '0036_payment_not_received.sql', '0037_bill_holds.sql', '0038_orders_held.sql', '0039_orders_ready_at.sql', '0040_config_applied.sql', '0041_order_lines_served_by.sql', '0042_sale_cost.sql', '0043_inventory.sql', '0044_order_lines_served_refunded.sql', '0045_owner_view.sql', INVOICE_FLOORS_MIGRATION, '0047_customers.sql', '0048_orders_delivery.sql', '0049_delivery.sql', '0050_delivery_design.sql', '0051_inventory_reach.sql', '0052_inventory_bills.sql', '0053_suppliers.sql', '0054_purchase_orders.sql', '0055_purchase_goods.sql', '0056_petty_joins.sql', '0057_table_qr.sql', '0058_guest_suggestions.sql', '0059_rider_device.sql', '0060_rider_outcomes.sql', '0061_rider_money.sql', '0062_rider_relay_keys.sql', '0063_rider_track.sql', '0064_door_returns.sql', '0065_door_payments_per_trip.sql', '0066_door_photo_due.sql']); // ⚠️ 05 v1.0.41: + 0030 – 0033; ⚠️ 05 v1.0.49 QC-5: + 0034 // ⚠️ 05 v1.0.97 B-1 (lane-10 a7c4424e): + 0046
     expect(checkpoint(copy, 'orders')).toBeUndefined();
     expect(checkpoint(copy, 'kitchen_tickets'), 'forward-only checkpoints kept').toBe(maxSeq);
     copy.close();

@@ -54,6 +54,8 @@ export function lineFired(state: Readonly<EngineState>, line: LineView, inEngine
 export interface SeatingOrder {
   order_id: string;
   placed_by: { staff_id: string; name: string | null };
+  /** 02q §8.2 (additive): a guest's round, by the name on that phone */
+  guest_name?: string;
   placed_at: number;
   follow_up: boolean;
   cancelled: boolean;
@@ -150,6 +152,7 @@ export function toSeatingOrder(
   return {
     order_id: o.order_id,
     placed_by: { staff_id: o.placed_by, name: directory.get(o.placed_by)?.display_name ?? null },
+    ...(o.guest_name === undefined ? {} : { guest_name: o.guest_name }),
     placed_at: o.placed_at,
     follow_up: o.follow_up,
     cancelled: o.cancelled,

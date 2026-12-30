@@ -101,7 +101,7 @@ export const EN = {
   // 12r v0.9 A-1: the rider app's phone
   'approve.suggest_rider_of': "{name}'s rider phone",
   'approve.kind_rider': 'Rider phone',
-  'approve.no_riders': 'No one here has the Rider role yet. Give it to someone in the owner app.', // 05a v1.0.19
+  'approve.no_riders': 'No one here has the Rider role yet. Give it to someone in the owner app.', // 05a v1.0.20
   'devices.group_rider': 'Rider phones',
   'devices.type_rider_word': 'Rider phone',
   'approve.suggest_kds': 'Kitchen screen',
@@ -234,6 +234,7 @@ export const EN = {
   // 07 §7.4, §8 (handoff strings-table): the Owner view entry, its sync status line and Reset owner sync
   'admin.nav_owner_view': 'Owner view',
   'admin.nav_customers_backfill': 'Backfill customers', // 13 row H-2
+  'admin.nav_table_cards': 'Table cards', // 02q R12-3
   'admin.owner_sync': 'Owner sync',
   'admin.owner_sync.ok': 'Up to date · {n} min ago',
   'admin.owner_sync.offline': 'Offline since {t}',
@@ -516,7 +517,7 @@ export const EN = {
   'errors.IP_LOCKED_OUT': 'Too many tries from this device. Wait, then try again.',
   'errors.STAFF_NOT_FOUND': 'This person is not on the staff list.',
   'errors.RIDER_INVALID': 'Someone on the list is not a rider. Pick riders only.', // 12r v0.9 RP-2
-  'errors.RIDER_APP_REQUIRED': 'This code is not from the rider app. Open the rider app on the phone and use the code it shows.', // 05a v1.0.20
+  'errors.RIDER_APP_REQUIRED': 'This code is not from the rider app. Open the rider app on the phone and use the code it shows.', // 05a v1.0.21
   'errors.PERMISSION_DENIED': 'You do not have permission for this. Ask a manager.',
   'errors.PERMISSION_DENIED_devices': "You can't add screens.",
   'errors.PERMISSION_DENIED_devices_body': 'Ask a manager.',
@@ -629,6 +630,7 @@ export const UR: Partial<Record<StringKey, string>> = {
   // 07 §7.4, §8
   'admin.nav_owner_view': 'مالک کا منظر',
   'admin.nav_customers_backfill': 'کسٹمرز بیک فِل', // 13 row H-2
+  'admin.nav_table_cards': 'میز کے کارڈ', // 02q R12-3
   'admin.owner_sync': 'مالک سے ہم آہنگی',
   'admin.owner_sync.ok': 'تازہ ترین · {n} منٹ پہلے',
   'admin.owner_sync.offline': '{t} سے آف لائن',

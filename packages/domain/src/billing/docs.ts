@@ -1039,7 +1039,7 @@ export interface ReportRider {
   came_back: number;
   /** order placed → delivered, whole minutes; null = none delivered */
   avg_delivered_minutes: number | null;
-  /** ⚠️ 12r v0.10 (05 v1.0.107 B-1 (h); R29 additive): his ledger's other moves of the day — closed by a return, a charge taken
+  /** ⚠️ 12r v0.10 (05 v1.0.110 B-1 (h); R29 additive): his ledger's other moves of the day — closed by a return, a charge taken
    *  off him, money he had repaid on one given back; absent = none */
   owed_covered_minor?: number | undefined;
   owed_lifted_minor?: number | undefined;
@@ -1196,7 +1196,7 @@ export interface ReportNotReceived {
   amount_minor: number;
   /** ⚠️ 05 v1.0.68 QA11-5 (R11-5): the managers who marked them (staff ids; absent on an older Z) */
   marked_by?: readonly string[];
-  /** ⚠️ 12r v0.10 DP-12 (05 v1.0.107 B-1 (f); R29 additive): the same money by who carries it, only the choices with some; absent = no
+  /** ⚠️ 12r v0.10 DP-12 (05 v1.0.110 B-1 (f); R29 additive): the same money by who carries it, only the choices with some; absent = no
    *  payment made at the door among them (every one is its cashier's) */
   by_charge?: ReadonlyArray<{ charge: 'cashier' | 'rider' | 'restaurant'; count: number; amount_minor: number }>;
 }
@@ -1334,7 +1334,7 @@ function deliveryLines(
       ['Owed repaid', r.owed_repaid_minor],
       ['Owed written off', r.owed_written_off_minor],
       ['Extra', r.extra_minor],
-      // ⚠️ 12r v0.10 (05 v1.0.107 B-1 (h))
+      // ⚠️ 12r v0.10 (05 v1.0.110 B-1 (h))
       ['Owed closed by a return', r.owed_covered_minor ?? 0],
       ['Charge taken off', r.owed_lifted_minor ?? 0],
       ['Repaid, given back', r.owed_returned_minor ?? 0],

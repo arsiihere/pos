@@ -50,6 +50,8 @@ export interface OpenBillRow {
   ready_now?: true;
   /** ⚠️ 12 v1.6 (QA, owner D-9; R-4): a delivery's money — 'desk' now, or 'door' (cash at the door, with the kitchen or rider); absent = not a delivery / an older hub */
   delivery_pay?: 'desk' | 'door';
+  /** 02q X-9: how the guests want to pay, chosen on their phone with "Bill please"; absent otherwise */
+  asked_mode?: string;
 }
 
 /** ⚠️ 05 v1.0.50 S2 (one bill, one counter): the bill view's / open-bills row's `hold` — the device taking payment. */
@@ -615,7 +617,7 @@ export interface RequestNote {
   reason_code: string | null;
   note: string | null;
   /** ⚠️ 05 v1.0.58 QA6-12 (R6-12): a payment removal's payment — method and who took it (absent on other kinds) */
-  payment?: { mode_id: string; mode_name: string; mode_kind: string | null; wallet: string | null; amount_minor: number; taken_by_name: string | null; taken_at: number };
+  payment?: { mode_id: string; mode_name: string; mode_kind: string | null; wallet: string | null; amount_minor: number; taken_by_name: string | null; taken_at: number; /** ⚠️ 05 v1.0.106 PC-6: only on a give-back */ direction?: 'out' };
   /** ⚠️ 05 v1.0.59 QA7-11 (R7-11): a discount's bill now and with this discount instead (the hub's cash totals) */
   /** ⚠️ 05 v1.0.61 QA8-24: + base_minor, the pre-tax subtotal the percent is of (absent from an older hub) */
   discount?: { now_minor: number; after_minor: number; discount_minor: number; replaces_minor: number | null; base_minor?: number };
@@ -882,7 +884,7 @@ export interface ToVerifyRow {
   at: number | null;
   /** ⚠️ 05 v1.0.81 QA21-2 (additive): an earlier business day's payment still to verify — that day's date; absent = this day */
   from_business_date?: string;
-  /** ⚠️ 05 v1.0.107 B-1 (b) (12r v0.10 DP-12): taken at the door */
+  /** ⚠️ 05 v1.0.110 B-1 (b) (12r v0.10 DP-12): taken at the door */
   door?: DoorToVerify;
 }
 
@@ -905,7 +907,7 @@ export interface DoorToVerify {
   given_back_minor: number;
   customer_name: string | null;
 }
-/** ⚠️ 05 v1.0.107 B-1 (c) (12r v0.10 DP-12b): received, but under another number; `door_payment_id` = the order's other payment */
+/** ⚠️ 05 v1.0.110 B-1 (c) (12r v0.10 DP-12b): received, but under another number; `door_payment_id` = the order's other payment */
 export interface FoundPayment {
   reference: string;
   seen_minor: number;

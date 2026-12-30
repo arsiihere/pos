@@ -119,7 +119,7 @@ export type StockItemRecord = Omit<StockItemRow, 'archived_at'> & { archived_at:
 // 08a AD-2: the four inventory columns (C-7) ride along every stock-item read / RETURNING; 08d C-1: and the two
 // receiving fields
 const STOCK_ITEM_COLUMNS =
-  'stock_item_id, name, stock_unit, carries_over, archived_at, kind, code, cost_category, is_a_item, must_weigh_on_receipt, track_piece_count';
+  'stock_item_id, name, stock_unit, carries_over, archived_at, kind, code, cost_category, is_a_item, must_weigh_on_receipt, track_piece_count, count_weekday';
 
 type RawStockItem = Omit<StockItemRecord, 'archived_at'> & { archived_at: string | null };
 
@@ -132,8 +132,8 @@ function stockItemRow(row: RawStockItem): StockItemRecord {
 export async function insertStockItem(repo: TenantLevelRepository, row: Omit<StockItemRecord, 'archived_at'>, now: number): Promise<StockItemRecord> {
   const rows = await repo.query<RawStockItem>(
     `INSERT INTO stock_items (tenant_id, stock_item_id, name, stock_unit, carries_over, kind, code, cost_category, is_a_item,
-                              must_weigh_on_receipt, track_piece_count, created_at, updated_at)
-     SELECT tenant_id, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $12 FROM tenants WHERE tenant_id = $1
+                              must_weigh_on_receipt, track_piece_count, count_weekday, created_at, updated_at)
+     SELECT tenant_id, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12::int, $13, $13 FROM tenants WHERE tenant_id = $1
      RETURNING ${STOCK_ITEM_COLUMNS}`,
     [
       row.stock_item_id,
@@ -146,6 +146,7 @@ export async function insertStockItem(repo: TenantLevelRepository, row: Omit<Sto
       row.is_a_item,
       row.must_weigh_on_receipt,
       row.track_piece_count,
+      row.count_weekday,
       now,
     ],
   );
@@ -176,7 +177,7 @@ export async function lockStockItem(repo: TenantLevelRepository, stockItemId: st
 export async function updateStockItem(repo: TenantLevelRepository, row: StockItemRecord, now: number): Promise<StockItemRecord> {
   const rows = await repo.query<RawStockItem>(
     `UPDATE stock_items SET name = $3, stock_unit = $4, carries_over = $5, archived_at = $6, kind = $7, code = $8,
-            cost_category = $9, is_a_item = $10, must_weigh_on_receipt = $11, track_piece_count = $12, updated_at = $13
+            cost_category = $9, is_a_item = $10, must_weigh_on_receipt = $11, track_piece_count = $12, count_weekday = $13, updated_at = $14
       WHERE tenant_id = $1 AND stock_item_id = $2
       RETURNING ${STOCK_ITEM_COLUMNS}`,
     [
@@ -191,6 +192,7 @@ export async function updateStockItem(repo: TenantLevelRepository, row: StockIte
       row.is_a_item,
       row.must_weigh_on_receipt,
       row.track_piece_count,
+      row.count_weekday,
       now,
     ],
   );

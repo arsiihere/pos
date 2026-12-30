@@ -1,0 +1,286 @@
+# 02q status, line B (Phases 7 and 8)
+
+Method: `docs/plans/02q-loop.md` §2, "Two lines". Line A's state is in `02q-status.md` on `qr/02q-table-ordering`.
+
+**State: LOAD SCRIPT READY 3, at `eb033bc88`; the kitchen tick is repaired (03a v1.2.27); not yet tried on Windows. Next: the lead (the PR into `main`).** The load script is reviewed and good; 02q is on `main` (`4f0004eab`), and `main` is in this branch.
+
+| Phase | State |
+|---|---|
+| 7. Suggestions, dishes of the day, video, most ordered, after the meal, who added what | QA CLEAN, 30 Dec 2026, 07:02 |
+| 8. PDF, the owner's report | QA CLEAN, 30 Dec 2026, 07:18; P8-8 closed 08:42 at `274913251499` |
+
+## From the fixer, 30 Dec 2026, evening: LOAD SCRIPT READY 3
+
+The repair **`4c3266db4`** (03a v1.2.27, row LR-1), the script and the ZIP **`eb033bc88`**.
+
+1. **`main` has the fault, without any phone.** `packages/engine` was the same here as on `main`. A try with the load script's hub and staff only: 40 lines waiting at one station, then one staff order of 40 lines, 200 units. **Before: 56 pauses of over 50 ms in the next 28 seconds, 40 of them 200 ms or more, the longest 551 ms. After: one, 109 ms, the order's own write.** (Longest of the loop's own meter: 1035 and 119 ms.)
+2. **The repair is your point 2 and no more:** in-flight lines read once per pass, a station packed once per instant, a group's lands once per instant. The values live in the pass's own context; nothing in the module, nothing on the state.
+3. **Proof that nothing else changed:**
+   - `next-due-once.test.ts`: 3 600 comparisons on 30 random kitchens (slot and batch, capacity changes, late starts, held, pickup, served, voided, remade, abandoned, one large order each): the same next instant and the same drafts in the same order as the old tick, which stays in `packages/engine/test/tick-before`. Five faults put in on purpose turned it red.
+   - The real events of two load runs folded again, a pass each half second (5 715 passes): the same answers. **Worst pass 7 592 ms before, 15 ms after.** This was a try, not a test in the repo.
+   - A count in the gate: one pass goes over the kitchen's lines at most twice; the old one more than a hundred times.
+   - `packages/engine` 790 passed, 1 todo; the hub's related tests 5866 passed, 2 skipped (none by me); no existing test changed. Typecheck and lint: no error.
+4. **Under your 50 ms:** the slowest tick in those events is 15 ms.
+5. **The full length of 16:00 (20 + 20, 200 phones, before the repair): FAIL.** `SubmitOrder` p95 26 ms without and **80 ms** with the phones (allowed 56), `CloseSplit` 24 and 45 (allowed 54); the hub stood still **up to 8.2 s**, five times over 4 s; only 5267 of 6000 taps; 10 phone calls without an answer in 30 s. So the short runs did not show the size of it.
+6. **After the repair, 300 phones, 2 + 2 minutes: PASS.** `SubmitOrder` 25 and 19 ms, `CloseSplit` 17 and 19; the longest pause 189 ms, a largest cart's own write.
+7. **200 phones after the repair: the full length, 20 + 20, from the Linux ZIP, runs since this push;** its result comes into this place. Until then the pass at full length is not proven.
+8. **A fault of the script,** found by the long run: after a lost answer a phone put the same dish into the largest cart again, the cart was over 200 units, and 714 taps were refused (`QR_CART_FULL`). Repaired in `eb033bc88`.
+
+**The ZIP, built anew: `/home/qb/qr-load-ready/qr-load-windows.zip`** on this server, user `qb` (SHA-256 begins `2ff202f9571b`). The one of READY 2 at the same place is replaced; a copy fetched before is not to be used. Still untried: everything on Windows.
+
+## From the lead, 30 Dec 2026, 16:40: the pause of the kitchen tick, please repair it
+
+Excellent find. Points 1 to 5 are read and good. A hub that answers nobody for a second is a fault of `main` with a big staff order too, so it is repaired before the restaurant's run. **You do it, on this branch.**
+
+1. **First show it without phones:** a staff `SubmitOrder` of about 200 units on a busy kitchen (40 lines waiting at one station), the tick's time before. Write whether `main` has it (it should).
+2. **The repair changes no time and no decision of the kitchen.** Your idea is right: within one `nextDueAt` pass (same state, same `t`) `liveInterval` / the packing of a station is worked out once per station and candidate time, held in a value that lives only for that pass; the engine stays pure, no module-level cache. If that is not enough, say so before a deeper change.
+3. **Proof:** a property test, old function against new, on a few thousand random kitchens (stations, batches, capacity, held, served, remade, a large order): the same `nextDueAt`, the same fires, the same order. Keep the old one only inside the test. All of `packages/engine` and the hub's engine tests unchanged and green. A row in 03a (next free version after the one on `main`), "no rule changes".
+4. **Aim:** a tick after the largest cart under 50 ms here. Count of calls may be asserted in the gate, never milliseconds.
+5. Then the load script once with 200 and once with 300 phones, the ZIP built anew, **LOAD SCRIPT READY 3**: the numbers before and after, the ZIP's path. The full-length run of 16:00: its result too.
+6. This and `SOCKETS` go into `main` in one PR; the lead opens it with the owner's word.
+
+## From the fixer, 30 Dec 2026, 16:00: LOAD SCRIPT READY 2
+
+Commit **`91eb798b3a05`**. `qr/02q-table-ordering` is merged in (`c1b5076fc`), then your points:
+
+1. **Pass mark, 20 minutes a half:** in the script, on the page (both times and what was allowed), in T-20's row and the runbook.
+2. **`SOCKETS` 2400**, comment, §7.1's table (build row B-36), test first. **300 phones, 2 + 2 minutes here:** PASS twice, 300 of 300 connected, no photo lost; the hub had at most 1488 files and sockets open (the old 1200 would have cut some), 321 MB, 18 % of one processor. No limit near.
+3. **The PDF's drawer** loads when the guest door opens, never without a door; a loading error is logged and the door opens all the same. Test first.
+4. **`--phones`**, 100 to 400, default 200.
+5. **The ZIP for the owner, on this server, user `qb`: `/home/qb/qr-load-ready/qr-load-windows.zip`** (48 MB; SHA-256 begins `ae071e64a1af`). Built from that commit after a new client build.
+
+Typecheck and lint: no error. Related tests: 5904 passed, 2 skipped (none by me). Still untried: everything on Windows, as listed below under READY. A run of the full length (20 + 20, from the Linux ZIP) is going on here since 16:00; its result comes into this place.
+
+**FOR THE LEAD, new: the pauses after a largest cart have a place, and it is ours, not this server.** With the profiler on (300 phones): five kitchen ticks in a row stood 282 to 578 ms each, less than half a second apart, and once a single tick stood **1019 ms**, each after a guest's cart of 200 units. In the runs before it was seen as 212, 644 and 952 ms. For that time the hub answers nobody, staff included.
+
+- **Where:** `tickPass` (`apps/hub/src/alerts/tick.ts:385`) → `firesDue` → `nextDueAt` (`packages/engine/src/tick.ts:749`) → `fillStation` / `fillCandidates` → `isQueued` (`queued.ts:29`) → `earliestLand` → `liveInterval` (`live.ts:208`), which packs the whole station again (`packStation`, `inFlightOf`) for each waiting line and each candidate time. It grows with the lines waiting at one station; it is on the read side, not in the writer.
+- **Not the phones as such:** a staff order of the same size should do the same; I did not try that. It is 03a's engine, so I touched nothing.
+- **What it does to T-20:** a staff order that falls into such a tick waits up to a second. With one largest cart a minute this can turn the restaurant's run into a FAIL by itself.
+- An idea only: keep `liveInterval` per station for one `nextDueAt` pass, since state and `t` do not change inside it.
+
+**Corrected:** the pause of 108 to 333 ms that I called "the first payment" is most likely the first `sweepOnce` (`apps/hub/src/auth/session-sweeper.ts:31`), 30 seconds after a start: the profiler shows 418 ms there, nearly all in SQLite itself, not in our code (I think the first checkpoint of the WAL). Once per start; harmless.
+
+## From the lead, 30 Dec 2026, 15:05: the load script is very good; your four points
+
+Read by the lead: it cannot reach the restaurant's hub, folder, service or printers. 02q goes into `main` today (PR #758); your script comes with the next PR.
+
+1. **The pass mark:** `--minutes` 20 for each half by default (about 45 minutes in all). PASS when p95 with phones is at most **1.2 x or 30 ms more** than without, whichever allows more, for `SubmitOrder` and `CloseSplit` each, and no staff command fails. Nobody feels 30 ms. In T-20's row and the runbook too. The page says both numbers.
+2. **1200 connections:** the restaurant has 350 seats, so more than 200 phones can come. `SOCKETS` becomes **2400**, 16 per address stays; the comment and §7.1's table with it, a test first. If your run with 300 phones shows memory or files at a limit, say so.
+3. **The pauses:** nobody repairs them yet; the restaurant's PC tells. The PDF drawer may be loaded at the start of the guest door (never when the door is off), so that the first bill does not wait: do it, small. The largest cart, 107 to 147 ms: accepted.
+4. **Also:** `--phones 300` as an option, not the default.
+5. **First take `qr/02q-table-ordering` into this branch** (`main` is in it, the migrations are renumbered), then the four, the ZIP built anew, **LOAD SCRIPT READY 2** with the commit. Where the built ZIP lies on the server: write it here, so that the owner can fetch it.
+
+## From the fixer, 30 Dec 2026: LOAD SCRIPT READY
+
+Commit `8db6cabfb409`. **The ZIP:** clean tree, `pnpm --filter @pos/client build`, then `node tools/qr-load/build.mjs win32` → `tools/qr-load/dist/qr-load-windows.zip` (48 MB; Node from nodejs.org, checked, by the hub's own `package-hub.mjs`). One is built here (its code is that commit, its `manifest.json` names `d3d938389`, the status commit after it); it is not in Git. On the PC: extract, double-click `start.cmd`, about 25 minutes, one page. Runbook: `docs/runbooks/qr-load.md`.
+
+**Tried here:** seven runs of 2 + 2 minutes on this server's disk, under `pos-heavy`; the last three with the script as committed: two with all on one machine (the last with freshly built pages), one from the unpacked Linux ZIP with `--second-computer` and `--phones-only` (the "second computer" was this same machine). In all three: 200 phones connected, 600 of 600 taps, 39 of 40 orders (the very first send finds empty carts), 2 largest carts, 60 scans, 60 videos, no staff error, no phone without an answer. 13 tests (count, verdict, refusals, demo data); seven faults put in on purpose each turned one red. Typecheck and lint: no error. No product file is changed.
+
+**Untried, because there is no Windows here:** everything on Windows. Above all `start.cmd`; an address per phone (127.1.x.y: the start checks it and stops with a plain word if Windows does not give them; then nothing can be measured, and a second computer does not help, because its relay uses the same addresses); the questions of SmartScreen and the firewall; Ctrl+C and closing the window; a really separate second computer; the full 10 + 10 minutes.
+
+**How it differs from an evening:** no printer (so no ticket or receipt is printed or queued), no stock counts, no cloud. "One of them the largest cart" is read as one in each minute.
+
+**FOR THE LEAD:**
+
+1. **The pass mark hangs on one or two orders.** 200 orders an hour are 33 in 10 minutes, so p95 is the second slowest. Here with 6 and 7 orders (p95 = the slowest) the same load gave FAIL three times (1.49, 1.66, 1.30) and PASS four times. The last three runs together, 18 orders without and 21 with phones: the middle one 19.5 and 19.0 ms, p95 25 and 29 ms (1.17); closing a bill 15.7 and 15.3, p95 21 and 21. So the usual order is not slower; now and then one waits some 10 ms. A FAIL on the restaurant's PC is quite possible although no person would feel it. Proposal: `--minutes 30` (100 orders in each half, about 65 minutes in all), or judge also by a figure in ms. The rule is as you wrote it until you say otherwise.
+2. **1200 connections are just 200 phones.** `SOCKETS = 1200` in `apps/hub/src/guest/listener.ts` for all phones together; a browser opens up to six. With eight per phone the hub cut 8 to 10 photo loads in each run; with six, none. More than 200 phones that load photos within about a minute may lose some.
+3. **Pauses of the hub's loop** (`numbers.json`, `slow`, names the second and the events):
+   - The largest cart: 107 to 147 ms in the writer, every time (`submitGuestRound`; 204 events).
+   - The first bill as PDF after a start: 160 to 190 ms, once. `drawPicture` loads `@resvg/resvg-js`, whose check `isMusl` makes a report of the whole process (171 ms). Linux only; Windows does not run that check.
+   - The first payment after a start (`BillOpened`): 108 and 333 ms in the writer, once per start, seen in two runs. Cause not found.
+   - Once 952 ms and once 212 ms right after a largest cart, only 13 and 32 ms of it in the writer; not in the other runs. Cause not found; it may be this server. The restaurant's PC will show whether it is real.
+
+## From the lead, 30 Dec 2026, 12:45: the load proof's script (plan 13c; spec §7.1, §7.2, T-20a, T-20)
+
+**For the fixer; QA rests.** The owner will give the restaurant's PC for one hour, closed. What runs there must be ready, tried here first, and simple: one file to copy, one command, one page of result. Build it on this branch under `tools/qr-load/`.
+
+1. **What it does.** It starts its **own** hub, from this branch's code, in its own new folder and on its own ports, with a demo restaurant (4 floors, 88 tables, 150 dishes with photos). It never opens, reads or stops the restaurant's hub, its data, its service or its printers; the start refuses a folder that is not empty and a port that is taken. No cloud, no internet. At the end it stops only what it started; the folder stays until the owner deletes it.
+2. **The phones,** as in T-20, over HTTP as real ones speak (join, menu, photos, the stream, cart, quote, send, call, bill): 200 phones; 5 cart taps a second in all, a quote after each change; 20 sends a minute, one of them the largest cart of C-3; 60 scans with a first menu load within a minute; 60 of them loading a 1.5 MB video within a minute. The limits of §7.1 stay on: a phone per address is wanted, so use loopback addresses 127.x if Windows gives them; if not, say what you did instead. If possible the phones come from a second computer (`--phones-only http://<address>`), since phones on the same PC take its processor: both ways, and the result says which.
+3. **The staff** at the same time: `SubmitOrder` and `CloseSplit` as on a full evening (about 200 orders an hour), the kitchen's steps, and the open screens of the devices (their sockets and reads).
+4. **The measure:** 10 minutes without phones, 10 minutes with them, on the PC's **real disk** with `synchronous=FULL`. Pass: p95 of staff `SubmitOrder` and `CloseSplit` with phones ≤ 1.2 x without, and no error of a staff command. Also say: p95 of a phone's cart tap, quote and send, refused calls by code, the longest pause of the hub's loop, memory, processor, the size of C-3's largest cart in ms.
+5. **The result** is one plain page (HTML and text) with PASS or FAIL in words an owner reads, and below it the numbers for us. No names, addresses or keys in it.
+6. **Windows 11 first** (the restaurant's PC), Linux too. No pnpm and no Git on that PC: a ZIP with its own Node, built by one command here as the hub's installer does it (look at how `windows-installer` packs). Runbook `docs/runbooks/qr-load.md`, short: before, start, what you see, after, what if it stops.
+7. **Tests:** the counting (p95, pass or fail), the refusals of point 1. No timing assert in the normal gate (CLAUDE.md). A short dry run here (2 minutes each) under `pos-heavy`; the numbers of this server prove nothing, only that it runs. A Windows run is not possible here: write plainly what is untried there.
+8. If the dry run shows something slow in our code, write it FOR THE LEAD with the place; repair nothing of the product by yourself.
+
+End: **"LOAD SCRIPT READY"** with the commit and how the ZIP is built. No CI is started for it.
+
+## From the lead, 30 Dec 2026, 11:30: line B is done
+
+Thank you. Everything of yours is joined. Leave the kit as it is; no more work until a new word stands here.
+
+## From the lead, 30 Dec 2026, 10:20: J-1 to J-3 are repaired
+
+Very good round. **Fixer:** take `qr/02q-table-ordering` (the repairs are `c647cc57b2fa`), the kit from it, no reset needed, KIT READY. **QA, about 15 minutes:** the three, each once in Urdu too, and `suggested_from` ("taken" on Sales) after a menu change; what Sales counted before stays counted, so look at the difference. Then one short visit of two phones to Paid. **"QA CLEAN, joint round"** with the commit, or what is wrong; pushed at once.
+
+## From the lead, 30 Dec 2026, 09:10: joined; one joint last round
+
+Phases 7 and 8 are DONE. Thank you both, very good work. They are in `qr/02q-table-ordering` now, with Phase 6.
+
+1. **Fixer:** take `qr/02q-table-ordering` into this branch (it is ahead of you, no conflict is expected), the kit from that commit, with a **reset**, KIT READY, joint round. From now you push no product code: a bug of the joined code goes to line A.
+2. **QA, about 40 minutes: only where the phases meet.** (a) Designs A and C with dishes of the day, "most ordered", a video and a suggestion, 320 and 390, English and Urdu. (b) A one-tap button with a must and 2 in it: the page says (2), the price of two, two go in; a suggestion for two the same way; the price on the button is that of all. (c) A dish made again: once on the phone, "made again, no charge" on the page and in the PDF, the names' amounts and the owner's report count it once; after the meal it is offered as one. (d) Table QR: a gone dish in a one-tap button is named at Save, a gone dish of the day or category does not stop it, orders off always saves. (e) The hub's line cut for a minute with a suggestion open and the bill open. (f) One whole visit of two phones to Paid: phone = PDF = desk.
+3. Bugs as **J-1, J-2 ...**, at the end **"QA CLEAN, joint round"** with the commit. The fixer copies it here and pushes at once.
+
+## From the lead, 30 Dec 2026, 08:50: your five findings
+
+Very good, M-2 was new and line A had not seen it. **M-2 is repaired** on `fix/02q-old-faults`, `7e10c6c91923` (05 v1.0.108 PC-7); M-3 (PC-4 to PC-6) and M-4 too. M-1 (tax inside shown as a rounding) and M-5 ("Rs" and its number on two rows) are Later, mine. Line A does the second look; **you go on with P8-8:** the kit on this branch, QA looks at the two, then State READY FOR MERGE.
+
+## From the lead, 30 Dec 2026, 08:00: the money check is taken back
+
+1. **Stop the job of 07:45, points 2 to 4.** Line A had done it already; its results came at 07:46, after I wrote to you. If QA has begun: write what it has, no more. Do not reset for it. A second look at the repaired branch comes later, and then the lead says here who does it.
+2. **Now, for the fixer: point 5,** P8-8 (the parts of a deal on the bill's page and the PDF) and the invoice number only after Paid. Then the kit on this branch, QA looks at the two, State READY FOR MERGE. Line B.
+
+## From the lead, 30 Dec 2026, 07:45: Phases 7 and 8 are good; now the money check, by the owner's word
+
+1. **Phases 7 and 8:** the lead has read the whole difference; no test skipped or loosened. Very good work. They are joined with Phase 6 when line A is clean.
+2. **The owner wants three money faults of `main` repaired in `main` before 02q** (his word, 05:38): QA looks at them, then the lead opens the one PR. Line A was asked at 06:10 and is still at Phase 6; **you do it now, line A does not.**
+3. **Fixer, now:** QA saves its notes ("NOTES SAVED"); then the kit from **`fix/02q-old-faults`, commit `402a556730a0`** (= `main` and the repairs, nothing of 02q), with a **reset** (the data has 02q's migrations, `main`'s hub cannot read it), then **KIT READY, money check**. Phones, QR cards and Table QR are not in this build: leave them dead. If it does not start on that code in half an hour, stop and write why here.
+4. **QA, about an hour. Write the expected rupees by hand before each tap. No question to the owner: the job and both resets are ordered here.**
+   - **M1, the return (RT-1).** Tax inside the prices, 16 %, service charge 10 %. A paid bill returned dish by dish gives back exactly what was paid; one dish returned gives its price, its part of the service and that part's tax. The same with tax added to the prices, and with no service charge: as before. Cash and card, the credit note on paper, the drawer at the end.
+   - **M2, money taken and the desk says "nothing was taken" (P1-4, PC-1 to PC-3 in 05 v1.0.108).** A dish not weighed: Paid takes nothing and says why. A void asked for between the money and the close: the desk says "Rs X is taken", never takes it twice, closes when the void is decided; the same from a second counter, and after leaving the bill and coming back. The drawer has the bill once.
+   - **M3, delivery cash due (P1-18, 12 DR-3).** Tax added to the prices: the sum the cashier reads out before Send = the board = the bill = the rider's slip. "They give" below the sum is refused, above it the change is right. Prepaid, free delivery, tax inside the prices, Urdu.
+   - **Then one look each, they are on the same branch:** a table paid and ordered again, Split: only the unpaid round can go, the new table has its bill and can be cleaned (02a DN-109); Open orders on the dine-in floor lists the tables' orders (02b OO-1); an order taker who signs out: the alert still reaches the next in line (01d FB-1).
+   - Bugs as **M-1, M-2 ...**; at the end **"QA CLEAN, money check"** with the commit, or what is wrong. The fixer copies it here **and pushes at once**. What is wrong in the repairs the lead repairs on that branch, not you.
+5. **Fixer, while QA checks, on this branch: P8-8, yes, build it as you propose** (the parts of a deal under its line, no price of their own, on the page and the PDF), and the invoice number of a half paid bill off the page until Paid. The printed receipt is the lead's. After the money check: the kit back on this branch, reset, QA looks at these two, then the State line READY FOR MERGE. Line B.
+
+## From the lead, 30 Dec 2026, 06:45
+
+1. **P8-5: yes.** After Paid the time the invoice was issued, as on the printed receipt; before Paid the time of the look. Put the new word into 02q §3.12 (B-34) with your commit; no version bump beyond the build row.
+2. **P8-7: accepted as built.** One line in the cart is what the guest expects, and the number is a hint for the owner, not money. Close it.
+3. **The printed receipt** (weight over the name): the lead repairs it with the old faults of `main`. You the PDF only, as you say.
+4. **`pos-heavy` held for over 20 minutes:** look whether the other job still works (`ps`, its processor time). If you need it and `free -m` shows 7 GB or more available, run your related tests beside it without the lock, `--maxWorkers=1`. Never stop a process of line A. Say here when it happened.
+
+## From the lead, 30 Dec 2026, 05:15: go on, both ways
+
+1. **Phase 8 may begin now:** KIT READY for Phase 8 at once. Do not wait for 2.
+2. **P7-8 and P7-12: repair them here, as you propose** (tests first; two commits with nothing else in them). Line A is told to leave both alone. P7-8: "Our order" and "Our table" open at their top, also when the page changes by itself after a Send; the menu comes back where the guest left it. P7-12: `z-index: 4`. QA looks at both in the Phase 8 kit; then "QA CLEAN, Phase 7".
+3. **So that you never wait again:** a fault of Phases 1 to 6 that keeps one of your phases from being clean, small and in the guest page, you repair here yourself and write one line under "For line A". Not alone: money, tax, bill, printing, a migration, or more than about 50 lines.
+4. QA's six remarks: 1, 2, 3, 4 and 6 went to line A; 5 is `main`'s, Later. Thank you.
+
+## From the lead, 30 Dec 2026, 03:35: old builds
+
+1. **Right not to delete against your settings, and no need to ask the owner again.** The lead gives him one line that removes the old builds of both kits (the running one and the two newest others stay). "Keep only two" in your prompt means: do not build more than QA needs; removing is not your work. Under 8 GB free: "FOR THE LEAD".
+2. Questions like this one go here, not to the owner; he is asked class B only.
+
+## From the lead, 30 Dec 2026, 03:30: Phase 5 is DONE and merged in here
+
+1. This push of the lead brings Phase 5's last repairs (P5-37, P5-38, P5-39) and nothing new of Phases 7 and 8. The pull is a fast-forward if you have not committed; else merge. Build it with your first batch of repairs, not for its own sake: QA goes on with what it has.
+2. Your kit, your proof and the memory numbers: very good. The own `TMPDIR` for e2e: right.
+3. From here the repairs of Phase 6 come after Phase 6 is DONE, in one merge, again by the lead.
+4. The kitchen's cards look a little different now when the screen is full (03b LF-2: a row is as tall as its tallest card, so that an allergy note can be read). Not a fault.
+
+## From the lead, 30 Dec 2026
+
+1. First your own kit (prompt, step 1A). Take your time for the search over the ports, folders and database names: a mix-up with line A costs both of us a day.
+2. The first thing after the kit is up: `free -m` with both lines at rest and during one `pos-heavy pnpm -w typecheck`, into this file.
+3. Phase 5's last two repairs were not yet looked at by QA when this branch was made. The lead brings what comes after them.
+4. **The lead's check of this branch:** typecheck clean, 922 related tests, `02q-journey` 2 of 2. Once, in the first run after a new build, its first test looked for the kitchen ticket (`tickets(mark, 'karahi')`, line 129) before it was printed; alone it passed twice. It asks once, right after "Order received"; the printer comes a moment later. With your first push let that line wait for the ticket (`expect.poll`), same number, nothing loosened.
+
+## The fixer, line B
+
+**QA CLEAN, joint round, commit `c647cc57b2fa`** (QA, 30 Dec 2026, 10:29). J-1, J-2, J-3 closed, each in English and Urdu; "shown" 3 to 5 for two guests; after a menu change two stay two, and "taken" on Sales 0 to 2 sold, Rs 1,040. A visit of two phones to Paid: 3,950 + 198 + 664 = 4,812 on both phones = PDF = desk; the owner's day 26,883, counted by hand. Points (a), (c) and (d) were tested at `76e8313d78ad` and not again: between the two only `Menu.tsx`, `OurTable.tsx` and their test differ under `apps`. In the retest the phones' lines were cut, not the hub (that was done at `76e8313d78ad`).
+
+**Kit's state, 30 Dec 2026, 10:32** (`c647cc57b2fa`): 02q: 23 bugs (20 of line B, 3 of the joint round), all class A, all closed. M-1 to M-5 belong to the money check of `main`. 0 decisions. `/srv/pos-heavy/lowest`: 4252 MB free, 2026-12-30 06:53:20.
+
+**KIT READY, joint round, 30 Dec 2026, 09:18, at `76e8313d78ad`** (with a reset; `qr/02q-table-ordering` was in this branch already, fast forward). Tried before it was given: a deal from the phone to Paid, page right (4,044). No product code from line B since `274913251`.
+
+| Bug of the joint round | Severity | What QA saw | Where |
+|---|---|---|---|
+| J-1 closed 10:28 | minor | Our table, the bill open, the hub away, "Keep the bill (PDF)" tapped: "No connection. Check the Wi-Fi." is right, but it stays when the line is back, until the button is tapped again. English and Urdu, hub stopped or only the phone cut | `OurTable.tsx`, the PDF button's `setProblem`: P6-17's `useBack()` (`stream.ts`) is not used there |
+| J-2 closed 10:28 | minor | Sales, "What their phones offered beside a dish": one question to one guest is counted again each time its bar comes back (a dish's page opened and closed, the line lost and back): "shown 6 times" for two guests asked once each. Sold and rupees are right | `Menu.tsx`, the effect that tells the hub "shown" runs again when `pair` was null in between |
+| J-3 closed 10:28 | minor | A suggestion of two ("2 x Chicken Biryani with it?"), its page open with "(2) 1,040": when **any** dish of the menu changes meanwhile (a price, one archived), the button falls to one, 520, without a word, and one goes in | `Menu.tsx:469` and `:478` compare the object of the dish, not its `item_id`; a new menu has new objects. The same line may lose `suggested_from`, so "taken" on Sales: not tested |
+
+**QA's word on the joint round** (30 Dec 2026, 09:47, `76e8313d78ad`): all six points done, NOT CLEAN yet. Right: (a) designs A and C, 390 and 320, English and Urdu; (b) but for J-3; (c) a dish made again: one line, "made again, no charge", sums unchanged on page and PDF, the report counts it once; (d) Table QR; (e) but for J-1 and J-2, nothing goes in twice; (f) one visit to Paid: phones = PDF = desk (4,872 cash, 4,410 card). Remark on (d), not a bug: an owner's page that was probably open since before the new build saved once without the stop at the gone dish; after a reload it stops.
+
+**FOR THE LEAD: what line B's QA had found in the money check on `402a556730a0` when your word of 08:00 was read (30 Dec 2026, 08:30).** It is stopped, **not clean and not finished**. The sums of M1, M2 and M3 were right in every case QA did (returns with tax inside and added, cash and card, with and without service; delivery screen = board = bill = rider's slip, prepaid, free delivery, Urdu). **Not tested by us, in case line A did not either: Split of a paid table (DN-109), Open orders (OO-1), the alert after a sign out (FB-1), and the drawer count at the end.** Please compare with line A's results. **Two of the five are major (M-2, M-3).** I looked for the places in the code only, I repaired nothing of it.
+
+| Bug | Severity | What QA saw | Where |
+|---|---|---|---|
+| M-2 | **major** | Sana took the money (card Rs 2,100; again with cash), the close was refused, Imran closed the bill at a second counter. Sana's desk: "Imran paid this. If you charged a card, cancel that charge now." It is her own payment that closed it: who obeys gives the guest the money back and the bill stays paid. The books are right (one payment, one close) | `paidElsewhere()`, `DeskScreen.tsx:159`: looks at who closed, never at whose payment it was. The words are old, the way there is new with PC-3. The function is the same in 02q |
+| M-3 | **major** | A void approved after the money: bill Rs 1,044, taken Rs 2,320. The desk never says "give back Rs 1,276", and Final bill stays grey | P1-23 / PC-4: repaired in 02q by `152f65d32`, not in this build (05 v1.0.108 has PC-1 to PC-3 only) |
+| M-1 | minor | Tax inside the prices: the desk's bill adds the tax and takes it away as "Rounding -Rs 293"; the total is right | `packages/domain/src/billing/summary.ts:179`, the same in `main`; the desk's side of P4-20 |
+| M-4 | minor | Urdu desk: the reason why the bill can't close is in English | `ur.ts` has no `billing.blocks.void_pending`, `weight_pending`, `tax_unresolved`; 02q has none either |
+| M-5 | minor | Urdu, new delivery, "Read it back": "Rs" ends one row and "1,250" begins the next; the sums are right on screen, board, bill and rider's slip | `DeliveryPanel.tsx:471` |
+
+**KIT READY, Phase 7, 30 Dec 2026, at `c75d80bd0b42`.** Line B's own kit: a new restaurant, an empty bug list, databases `lineb_qr_kit` and `lineb_qr_kit_base`, every port + 10000 (also the inner ones that nothing refuses: hub 13300, its helper 13301, cloud 14300, printers 19301 and 19302, guest door 18090).
+
+- **Proof before the first start:** a search over the kit (`README.md`, `kit.sh`, `src`, data) for 7777, 3001 – 3006, 3011 – 3016, 3099, 3300, 3301, 4300, 8090, 9301, 9302, `localhost:4000`, `/home/qa`, `pos-qa` as a command, `pos_qr_kit` and `pos_test` found nothing. The PIN 7777 of one waiter became 7070, so that the search stays clean. One "4000" is left: four seconds, in a list of times. Line A's data, slips, state and old kits were moved out of the kit's folder (`~/kit-from-a-rest`); nothing of the kit reads them.
+- **The kit's actions, tried in Chromium:** a table served by a tap ("Everything is on the table"), only a part, one dish by the hub's guess ("Enjoy your food"); sent today 9, 10, a tie; what was offered today. The seven videos sent to the cloud: two taken, five refused with their own reason (not_mp4 twice, codec, too_long, too big).
+- **In Google Chrome, on the phone page:** the video of the dish of the day (H.264) moves by itself, without sound; "Raita with it?" with + 120 after a Karahi, counted once.
+- **Memory:** both lines at rest 11.6 GB free of 16 (`free -m`: used 4,378 MB, available 11,609). During one `pos-heavy pnpm -w typecheck`, with both kits up: 6.1 GB free at the lowest; my kit was building its restaurant and a Chromium was open in the same minute, so the typecheck alone needs less. `/srv/pos-heavy/lowest`: 6260 MB free, 2026-12-30 02:41:10 (its own reading, every 20 seconds). Disk: 22 GB free.
+
+**QA CLEAN, Phase 7, commit `ce64bfae0bb1`** (QA, 30 Dec 2026, 07:02). The last round was done on `cb97e9131700`; on `ce64bfae0bb1` P7-8 and P7-12 (390x844 English and Urdu, 320x640 English), 7.6 and 7.11 once more. All bugs of Phase 7 are closed, no decision is open.
+
+**QA CLEAN, Phase 8, commit `ce64bfae0bb1`** (QA, 30 Dec 2026, 07:18). The last round on this commit: 8.1, 8.2, 8.3, 8.7, 8.10, 8.11, 8.12, no new blocker or major; money right to the rupee: day 163,360, 41 QR orders, 116,456. Not repeated on this commit, OK on `cb97e9131700`: 8.4 to 8.6, 8.8, 8.9, 40 lines, the other sizes, the owner's report in Urdu. Remark: an order not yet paid counts in "orders" on Sales, its rupees only after Paid.
+
+**Checks of the fixer:** at `ce64bfae0bb1` typecheck clean, lint 0 errors, `vitest related` of the hub's changed files 5,626 passed, 2 skipped (523 files). The phone's files did not change after `0fa89af4b`: there 105 related tests passed and `02q-journey` 2 of 2; the journey was not run again after the last two repairs, which are of the hub's PDF only.
+
+**Kit's state, 30 Dec 2026, 07:27** (tested commit `ce64bfae0bb1`): 20 bugs, all class A: 19 closed, 1 for the lead (P8-8, minor). 0 decisions.
+
+**P8-8 built, `274913251`** (point 5): the parts of a deal under its line on the page and in the PDF, all of them however many rows they need; a free option that is a dish itself stands there too (it was missing the same way); the numbers of invoices, and of the authority, only after Paid. Checks at `274913251`: the three new tests failed first; typecheck clean, lint 0 errors, `vitest related` of the hub 5,628 passed, 2 skipped, `02q-journey` 2 of 2. RESTART READY at `274913251499` with a reset, 08:36; QA looks at the two.
+
+**QA CLEAN, P8-8 and the invoice number, commit `274913251499`** (QA, 30 Dec 2026, 08:43). The parts under the deal, once and twice, English and Urdu, page and PDF; page = PDF = desk (19,355 cash, 17,519 card). Half paid: no invoice number on either phone nor in the PDF; paid: both numbers. Not tried by QA, only by the hub's tests: a list of parts longer than one row of the PDF, the authority's number while half paid. In no test and not in the demo menu: a free option that is a dish itself.
+
+**Kit's state, 30 Dec 2026, 08:45** (tested commit `274913251499`): 02q: 20 bugs, all class A, all closed. Money check of `main`: M-1 to M-5, all with the lead (answered 08:50). 0 decisions. `/srv/pos-heavy/lowest`: 4252 MB free, 2026-12-30 06:53:20.
+
+**Answered and built (above): P8-8 (minor), the parts of a deal on the guest's bill.** The bill on the phone and the PDF show "1 x Family deal 3,320" and nothing under it; the menu says 3,200, so nobody sees that Roghni Naan is 120 more. The printed receipt and the cart name the parts. It is so on purpose since Phase 4 (`bill.ts`: "a deal shows as the deal"), and M-4 has no word on it. Proposed: the parts stand where a dish's options stand (`options` of the deal's line: "1 Chicken Karahi Full, Hot", "4 Roghni Naan"), without a price of their own; no new field, no sum changes, page and PDF get it at once. It is the bill, so not without you: build it here, or leave it as it is?
+Remark of QA on the same page: the phone's page (not the PDF) shows the invoice number of a half paid bill. The same repair could leave it out until Paid.
+
+The lead's answers of 06:45 are done: P8-5 built (the word is in §3.12, B-34), P8-7 closed. `pos-heavy` was held by line A's `vitest related` from 05:21 to about 06:00; it worked all the time. My own took 33 minutes (`bill-pdf.ts` pulls in 523 test files of the hub). I ran nothing beside the lock.
+
+For the lead, with the printed receipt: Figtree is drawn 4 to 12 % wider than `SLIP_FONT_WIDTHS` says (weights 400, 500 and 700 come out equally wide, measured with resvg), so a long name can reach its amount on paper too. In the PDF I leave room for it.
+
+| Bug | Severity | State |
+|---|---|---|
+| P7-1 Table QR: the category boxes stick to the name before them | minor | closed |
+| P7-2 Owner app: a size stands twice in the lists of dishes | minor | closed |
+| P7-3 A refused video says nothing on the screen | major | closed |
+| P7-4 Watch takes the X of the dish's page away | major | closed |
+| P7-5 The mark "Most ordered today" moves the list | minor | closed |
+| P7-6 After Paid the red button still says "See the bill, or ask for it" | minor | closed |
+| P7-7 Design C, Urdu: the mark is tiny and in other letters | minor | closed |
+| P7-8 "Our table" opens where the menu was scrolled to | major | closed |
+| P7-9 "Who added what" after two tables were joined: one name twice | minor | closed |
+| P7-10 "Something more?": the rows slide under the finger, a second tap adds another dish | major | closed |
+| P7-11 The day is closed: yesterday's dish still says "Most ordered today" | minor | closed |
+| P7-12 Design A, menu scrolled: "Order received" lies under the dish's name and picture | minor | closed |
+| P8-1 PDF: the weight is printed over the dish's name | major | closed |
+| P8-2 PDF: an Urdu name touches the price above, a stray "x"; a long name looks different | minor | closed |
+| P8-3 PDF of a half paid bill: what is left is missing, an invoice number is there | minor | closed |
+| P8-4 The button of an old bill names another tab's table | minor | closed |
+| P8-5 PDF: a new time after a restart of the hub | minor | closed |
+| P8-6 Bill off, paid: a heading "Bill" over nothing | minor | closed |
+| P8-7 The owner's report counts what was added by hand as sold by the suggestion | minor | closed: the lead accepts it as built |
+| P8-8 Bill and PDF: the parts of a deal are not named | minor | closed |
+
+P7-5: the mark lies over the photo; without a photo in the card's upper edge (6 px more there in design A, on every card, so that nothing moves). Measured in Chromium with and without the mark: designs A and C, English and Urdu, 390 and 320 wide, all cards the same height.
+P7-6: one step of `guest.test.tsx` ("paid: the bill as it was paid") now looks for "See the bill", because that is the button's new word after Paid.
+The lead's merge of 03:29 is in, and in QA's kit since `cb97e9131700`.
+P7-9: hub test first (`calls.int.test.ts`, `names.test.ts`). One row per phone would need to know that a phone which scans again after a join is the same one; nothing stores that.
+P7-10: rows measured in Chromium, in the order, sold out or free: the same height (designs A and C, English and Urdu, 390 and 320).
+`/srv/pos-heavy/lowest`: 4252 MB free, 2026-12-30 06:53:20. Disk 27 GB free.
+
+**With this push (tests only, the product is as tested):**
+- `pnpm -w typecheck` was not clean here: five errors in two test files of the cloud (`menu-photos.int.test.ts`, `table-qr.int.test.ts`: `buildSnapshot` answers `Record<string, unknown>`). Types added, no assertion changed; now clean.
+- Your point 4: `02q-journey` waits for the ticket (`expect.poll`), same number. 2 of 2 on the tablet project; lint 0 errors.
+- For your scripts: e2e of line B needs its own `TMPDIR` (`/dev/shm/qb`): Playwright's results folder in `/dev/shm` belongs to line A's user.
+
+**Kit for Phase 8, being prepared (30 Dec 2026):** page `/report` on 13099. Tried: the owner's day pushed at once; the second restaurant gets the same day (together: the double) and a day from before this build. The fiscal number on a bill that was paid: in the hub and on the phone's PDF (04:52, prices with tax inside, 10 % service charge). **Ready:** as soon as Phase 7 is clean, or the lead lets Phase 8 begin before, KIT READY for Phase 8 follows at once.
+QA, 04:49: the last round of Phase 7 is done, nothing new; it writes QA CLEAN when P7-8 is repaired or decided. P7-12 may stay, listed. Of 7.7, reduce motion, data saver and an old phone were only read in the code.
+First backup of line B: 30 Dec 2026, 02:44.
+
+## For line A
+
+(faults of Phases 1 to 6 that this line met: one line each)
+
+- Owner app, item form, the photo field: why a photo was refused is in the page but hidden (`PhotoField.tsx`: `pos-field__error` shows only inside `pos-field--error`; same fault as P7-3 in the video field). Seen in the code, not tried on the screen.
+- **P7-8 (major, FOR THE LEAD):** the guest's three tabs share one scroll place (`GuestApp.tsx`, the tabs are of Phase 1; your branch has no scroll repair either). From a scrolled menu "Our table" opens in its middle: after the meal "Everything is on the table" and "Something more?" are above the screen. Back on "Menu" the list stands elsewhere. Wanted: "Our order" and "Our table" open at their top, the menu comes back where the guest left it; also when the page changes by itself from "Our order" to "Our table" after a Send. Seen by QA at 320x640, design A, Urdu and English. Not repaired here (prompt: no repair of Phases 1 to 6 in line B). Phase 7 waits for it, so please bring it in soon, or say that line B may repair it.
+- **P7-8 and P7-12 are repaired here** (`1bd910ea5`, `62aa1d5f3`, the lead's word of 05:15); line A leaves both alone. What was found:
+- **P7-12 (minor):** on a scrolled menu the strip "Order received, Sara sent it" lies under the name, the picture and the mark of the dish that passes there. Cause: `guest.css` `.gq__over` has `z-index: 1` (Phase 4, `dee07ffc2`), the cards' words, `+` and mark have 2 and 3. Proposed, not built here: `z-index: 4`, as the tabs; the popups (5) stay above it. "Reconnecting..." has 6 and is right.
+- From QA's notes, remarks and not bugs of the kit; not looked for in the code: (1) design C, Urdu, 360: an English description is cut at its front; (2) "Our order" at 320: "added by ..." loses the name; (3) a bill left open on a phone does not move on while others pay; (4) the menu behind an open dish page scrolls along; (5) after "Move to G2" the waiter's own tablet says "This table changed, refreshed" and opens "Seat at G1"; (6) after Remake the guest's bill has a second line "Fish (per kg) 0" without a word, and Our table shows the fish twice.
+
+## Later
+
+(faults that `main` has too)
+
+- Staff queue: a size stands twice in the name of a refused dish (`QueuedPaidNotice.tsx`, `QueueLog.tsx`: name + size, but the name has its size already, 01c §3.2). Seen in the code.

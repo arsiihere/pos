@@ -263,8 +263,8 @@ function applyPlaced(tx: Database.Database, event: PosEvent): void {
   if (p.business_date === undefined || event.actor_id === null) return;
   tx.prepare(
     `INSERT INTO orders (order_id, order_type, table_key, business_date, token, car_number, car_type, order_note,
-                         placed_by, placed_at, follow_up, sent_after_reconnect, bill_key, pickup_at_ms, ready_at_ms)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+                         placed_by, placed_at, follow_up, sent_after_reconnect, bill_key, pickup_at_ms, ready_at_ms, guest_member_id)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   ).run(
     p.order_id,
     p.order_type,
@@ -283,6 +283,7 @@ function applyPlaced(tx: Database.Database, event: PosEvent): void {
     p.pickup_at_ms ?? null,
     // ⚠️ 05 v1.0.56 L1 (R5-54; 03a v1.2.15 RT-1): the order's ready time, computed once here at accept
     readyAtAccept(p, event.recorded_at),
+    p.guest?.member_id ?? null, // 02q §5.1
   );
 }
 
@@ -313,8 +314,8 @@ function applyAdded(tx: Database.Database, p: ItemAddedPayload, at: number, seq:
     `INSERT INTO order_lines (order_item_id, order_id, parent_order_item_id, line_kind, item_id, deal_id, name, sale_unit,
                               quantity, units, line_total_minor, refundable_minor, return_of, served_from_zone_id, added_at,
                               is_food, kitchen_note, options_json, station_id, option_quantity, tax_profile_id, unit_price_minor, part_of,
-                              option_id, deal_part_id, option_refs_json, added_seq)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                              option_id, deal_part_id, option_refs_json, added_seq, wanted_g, suggested_from, guest_units_json)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT (order_item_id) DO NOTHING`,
   ).run(
     p.order_item_id,
@@ -352,6 +353,10 @@ function applyAdded(tx: Database.Database, p: ItemAddedPayload, at: number, seq:
     p.options.length === 0 ? null : JSON.stringify(p.options.map((o) => ({ option_id: o.option_id, quantity: o.quantity }))),
     // ⚠️ Changed by 08c (02b row O-3, 08 C17): the seq of the ItemAdded copy this row keeps
     seq,
+    // 02q §5.1
+    p.wanted_g ?? null,
+    p.suggested_from ?? null,
+    p.guest_units === undefined ? null : JSON.stringify(p.guest_units),
   );
   if (inserted.changes === 1 && zoneServed && p.item_id !== null) {
     tx.prepare('UPDATE zone_stock SET on_hand = on_hand - ? WHERE zone_id = ? AND item_id = ?').run(units, p.served_from_zone_id, p.item_id);

@@ -1,4 +1,4 @@
-/** 12r v0.10 MP-1: the branch's city map, from the hub itself (00 v1.28 W-1). */
+/** 12r v0.10 MP-1: the branch's city map, from the hub itself (00 v1.29 W-1). */
 export const MAP_URL = '/staff/map/city.pmtiles';
 
 /** MP-2: is a map installed? A hub that cannot be reached = null: ask again later. */

@@ -140,14 +140,14 @@ const ORDER_FACTS = `SELECT o.order_id, o.order_type, o.token, o.car_number, o.c
   FROM json_each(@ids) j JOIN orders o ON o.order_id = j.value`;
 /** ⚠️ 05 v1.0.84 QA22-11: the rows that name their order's bill identifier (`bill_identifier`, additive) */
 // ⚠️ 05 v1.0.94 D7G-2: + a removal (the token of a Removed after check bill row)
-// ⚠️ 04 v1.0.17 (row U-2): + every delivery row whose subject is an order
+// ⚠️ 04 v1.0.18 (row U-2): + every delivery row whose subject is an order
 const ORDER_ID_ACTIONS: ReadonlySet<string> = new Set([
   'unpaid_handover_requested', 'unpaid_handover_answered', 'unpaid_handover_approved', 'item_removed',
   'delivery_marked_by_desk', 'delivery_came_back', 'delivery_came_back_corrected', 'delivery_bag_checked', 'delivery_address_changed',
   'delivery_charge_set', 'delivery_pay_plan_changed', 'rider_slip_reprinted',
   'door_payment_recorded', 'door_payment_returned', 'door_payment_resolved', 'door_payment_charged_to_rider', 'door_payment_charge_lifted',
 ]);
-/** ⚠️ 04 v1.0.17 (row U-2): the rows about a rider name him in `advance_staff_name`: the subject, or a short's `rider_staff_id` */
+/** ⚠️ 04 v1.0.18 (row U-2): the rows about a rider name him in `advance_staff_name`: the subject, or a short's `rider_staff_id` */
 const RIDER_ACTIONS: ReadonlySet<string> = new Set(['rider_settled', 'rider_marked_in', 'rider_marked_out', 'rider_short_repaid', 'rider_short_written_off',
   'door_payment_returned', 'door_payment_charged_to_rider', 'door_payment_charge_lifted']); // ⚠️ 12r v0.12 DP-12 (QA R-35)
 const NOTE_TEXTS = `SELECT t.subject_id AS note_id, t.text FROM json_each(@ids) j JOIN bill_texts t ON t.subject_id = j.value AND t.field = 'note'`;

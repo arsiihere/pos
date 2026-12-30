@@ -89,6 +89,7 @@ const DeliveryLine = obj({
   business_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   amount_minor: Count,
   qty_stock_units: z.number().int().positive(),
+  billed_qty: z.number().int().positive().optional(), // ⚠️ 15 v0.3 O-27
   supplier: z.string().min(1).max(SUPPLIER_SHOWN_MAX * 2).nullable(), // characters, which may be two code units each
 });
 
@@ -172,6 +173,10 @@ export const OwnerDaySchemaV1 = obj({
     items: z.array(z.union([ItemRow, DealRow])), // G-5
     // Q07-1, Q07-9 (owner 2026-12-13): Food cost's coverage + its revenue (the merge weight), and units not yet charged
     items_meta: obj({ coverage_bp: z.number().int().min(0).max(10_000), revenue_minor: Count, open_units: Count }).optional(),
+    // 02q X-10a: only on a day a guest's phone sent an order; optional under the pre-release clause as FB-O1 (the cloud is
+    // deployed before a hub that writes it)
+    // X-10: and what the phones offered beside a dish
+    qr: obj({ rounds: Count, sales_minor: Int, suggestions: z.array(obj({ from_item_id: IdKey, item_id: IdKey, shown: Count, units: Int, sales_minor: Int })).max(200).optional() }).optional(),
     leaks: perKind(leak, voidLeak),
     evidence: perKind(evidence, voidEvidence),
     cash: obj({
@@ -204,6 +209,8 @@ export const OwnerDaySchemaV1 = obj({
     unpriced_receipts: Count,
     items: z.array(obj({ stock_item_id: IdKey, stock_unit: z.enum(['g', 'ml', 'piece']), newest: DeliveryLine, before: DeliveryLine.nullable(), before_same_supplier: z.boolean() })),
   }).optional(),
+  // ⚠️ 15 v0.3 O-37: the day's deliveries that stand, and those of them without an order before; absent = an older hub
+  purchases: obj({ received: Count, without_order: Count }).optional(),
   // ⚠️ 16 v0.2 K-7: null = no closed sheet; absent = an older hub. No version bump: the cloud is deployed before a hub
   // that writes it.
   shortage: OwnerShortageSchema.nullable().optional(),

@@ -24,6 +24,8 @@ export const TABLE_EVENT_TYPES = [
   // ⚠️ 02a v1.1.25 DN-78 (QA17-7): the "ordering" presence on a free table (staff sockets + cashier kiosks)
   'TableOrderingStarted',
   'TableOrderingEnded',
+  // 02q B-3: the desk's row shows another payment mode when the guests change their mind
+  'GuestBillAsked',
 ] as const;
 
 export const KDS_TABLE_EVENT_TYPES: ReadonlySet<string> = new Set(['TableMoved', 'TablesMerged', 'SeatingSplit']);

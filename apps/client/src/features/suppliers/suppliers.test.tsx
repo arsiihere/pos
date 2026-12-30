@@ -483,6 +483,25 @@ describe('Reduce (picture 40)', () => {
     await tap('More');
     await tap('Reduce the bill');
   };
+  it('15 O-28: what was sent back at the door is said, never taken off twice', async () => {
+    await reduce({ refused: [{ name: 'Chicken', stock_unit: 'g', qty: 1_000, charged: false }, { name: 'Onion', stock_unit: 'g', qty: 2_000, charged: true }] });
+    expect(say('[data-refused=""]')).toBe('Chicken 1 kg was sent back at the door. The amount is already without it.');
+    expect(say('[data-refused="charged"]')).toContain('it is still in the amount');
+  });
+  it('[P-16; QA P8B-40] a typed bill: nobody knows if its goods were in the stock, so after "sent back" it asks', async () => {
+    await reduce({ kind: 'bill', what: 'Handi cut, bad', receipt_event_id: null });
+    await click($('[name="reason"][value="sent_back"]'));
+    type('amount', '1000');
+    type('note', 'money came back');
+    await tap('Save');
+    expect(last().payload).toMatchObject({ reason: 'sent_back', amount_minor: 100_000 });
+    expect(say()).toContain('Saved');
+    expect(say('[data-stock-note]')).toContain('Did these goods come into your stock?');
+    expect(say('[data-stock-note]')).toContain('If they never came in, there is nothing to do.');
+    expect(say('[data-stock-note]')).not.toContain('Take out what went back');
+    await tap('Take the goods out of the stock');
+    expect(window.location.hash).toBe('#/inventory?page=waste&reason=sent_back');
+  });
   it('says what the bill becomes; after "sent back" the stock is still to do, and the way to it', async () => {
     await reduce();
     await click($('[name="reason"][value="sent_back"]'));
@@ -493,6 +512,8 @@ describe('Reduce (picture 40)', () => {
     expect(last().payload).toEqual({ bill_id: 'B1', amount_minor: 100_000, reason: 'sent_back', date: TODAY, note: '2 bags were wet' });
     ReduceSupplierBillPayload.parse(last().payload);
     expect(say('[data-stock-note]')).toContain('The stock has not changed.');
+    expect(say('[data-stock-note]')).toContain('Take out what went back');
+    expect(say('[data-stock-note]')).not.toContain('Did these goods');
     await tap('Take the goods out of the stock');
     expect(window.location.hash).toBe('#/inventory?page=waste&reason=sent_back');
   });

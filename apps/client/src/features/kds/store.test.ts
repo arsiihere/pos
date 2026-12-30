@@ -277,6 +277,16 @@ describe('[03b §3.3] KDS store', () => {
     expect(store.snapshot().refunded!.map((n) => [n.order_item_id, n.done])).toEqual([['A', true], ['B', false]]);
   });
 
+  it('[03b v1.0.51 LF-1; 02q QA P1-38] "Hurry it" marks the rows on the open screen at once; a return line keeps its mark; ids not held change nothing', () => {
+    const { store } = setup();
+    store.apply(catchUp(body({ now: [nowLine('A'), nowLine('B', { stage: 'cooking' }), nowLine('R', { mark: 'return' }), nowLine('X')] })));
+    store.apply(ev('ItemsReleased', { order_id: 'O1', alert_id: null, released: ['X'], expedite: ['A', 'B', 'R', 'NOPE'] }));
+    expect(store.snapshot().rows.map((r) => [r.order_item_id, r.mark])).toEqual([['A', 'expedite'], ['B', 'expedite'], ['R', 'return'], ['X', null]]);
+    const before = store.snapshot();
+    store.apply(ev('ItemsReleased', { order_id: 'O2', alert_id: null, released: [], expedite: ['NOPE'] }));
+    expect(store.snapshot()).toBe(before);
+  });
+
   it('[03b §3.3] station frames: day, lanes, volume, has_printer and archived follow without a reconnect', () => {
     const { store } = setup();
     store.apply(catchUp(body({ day_open: false, lanes: { lanes_on: 2, lane_count: 2 } })));

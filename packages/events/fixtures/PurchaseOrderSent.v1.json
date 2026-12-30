@@ -1,0 +1,43 @@
+{
+  "event_id": "01J00000000000000000000009",
+  "tenant_id": "01J00000000000000000000002",
+  "branch_id": "01J00000000000000000000003",
+  "schema_version": 1,
+  "occurred_at": 1761000000000,
+  "recorded_at": 1761000000000,
+  "actor_id": "01J00000000000000000000040",
+  "device_id": "01J00000000000000000000050",
+  "seq": 2,
+  "stream_type": "purchase",
+  "stream_id": "PO1",
+  "event_type": "PurchaseOrderSent",
+  "payload": {
+    "order_id": "PO1",
+    "order_no": 41,
+    "version": 1,
+    "supplier_id": "SUP_A",
+    "due_date": "2025-10-21",
+    "lines": [
+      {
+        "order_line_id": "L1",
+        "stock_item_id": "I1",
+        "name": "Chicken",
+        "stock_unit": "g",
+        "proposed_qty": 24000,
+        "qty": 12000,
+        "rate_minor": 170000,
+        "rate_per": "kg"
+      },
+      {
+        "order_line_id": "L2",
+        "stock_item_id": "I2",
+        "name": "Tissue",
+        "stock_unit": "piece",
+        "proposed_qty": null,
+        "qty": 20
+      }
+    ],
+    "by": "copy",
+    "waits": false
+  }
+}

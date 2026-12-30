@@ -57,14 +57,25 @@ function inEngineAt(state: EngineState, line: EngineLine, t: number, memo: Map<s
   return v;
 }
 
-// The in-flight lines (COOKING, fired-not-started) of the given stations at t whose order is in the engine, one
-// pass over the lines.
-function inFlightOf(state: EngineState, station_ids: ReadonlySet<string>, t: number): Map<string, EngineLine[]> {
+type Packed = { pack: Profile; bookings: Map<string, Booking> };
+
+// ⚠️ 03a v1.2.27 LR-1: what the reads of ONE state share, so that a pass over many lines and instants reads the in-flight
+// lines once and packs a station once per instant. It belongs to the caller's pass and ends with it; it is never kept
+// with the state or in the module, and the state must not change under it. The values are those of a read without it.
+export type LiveReads = {
+  readonly state: EngineState;
+  /** the in-flight lines (COOKING, fired-not-started) per station, in the order of state.lines */
+  inFlight: Map<string, EngineLine[]> | null;
+  readonly at: Map<number, { inEngine: Map<string, boolean>; packed: Map<string, Packed | null> }>;
+};
+export function liveReads(state: EngineState): LiveReads {
+  return { state, inFlight: null, at: new Map() };
+}
+
+function inFlightOf(state: EngineState): Map<string, EngineLine[]> {
   const out = new Map<string, EngineLine[]>();
-  const memo = new Map<string, boolean>();
   for (const line of Object.values(state.lines)) {
-    if (!station_ids.has(line.station_id) || !(isCooking(line) || isFiredNotStarted(line))) continue;
-    if (!inEngineAt(state, line, t, memo)) continue;
+    if (!(isCooking(line) || isFiredNotStarted(line))) continue;
     const list = out.get(line.station_id);
     if (list === undefined) out.set(line.station_id, [line]);
     else list.push(line);
@@ -72,9 +83,31 @@ function inFlightOf(state: EngineState, station_ids: ReadonlySet<string>, t: num
   return out;
 }
 
+// The station's in-flight lines at t whose order is in the engine, packed; null when there are none.
+function packedAt(r: LiveReads, station: StationRuntime, station_id: string, t: number): Packed | null {
+  const at = readsAt(r, t);
+  let v = at.packed.get(station_id);
+  if (v === undefined) {
+    r.inFlight ??= inFlightOf(r.state);
+    const lines = (r.inFlight.get(station_id) ?? []).filter((l) => inEngineAt(r.state, l, t, at.inEngine));
+    v = lines.length === 0 ? null : packStation(station, lines, t);
+    at.packed.set(station_id, v);
+  }
+  return v;
+}
+
+function readsAt(r: LiveReads, t: number): { inEngine: Map<string, boolean>; packed: Map<string, Packed | null> } {
+  let v = r.at.get(t);
+  if (v === undefined) {
+    v = { inEngine: new Map(), packed: new Map() };
+    r.at.set(t, v);
+  }
+  return v;
+}
+
 // One station's live bookings at t: the COOKING lines, then the fired-not-started ones packed in
 // (fire_ms, order_item_id) order. O(fired lines × their boundaries): each fit and insert scans only the pack.
-function packSlot(lines: readonly EngineLine[], cap: number, t: number): { pack: Profile; bookings: Map<string, Booking> } {
+function packSlot(lines: readonly EngineLine[], cap: number, t: number): Packed {
   let pack: Profile = { t: [], u: [] };
   const bookings = new Map<string, Booking>();
   const fired: EngineLine[] = [];
@@ -100,7 +133,7 @@ function packSlot(lines: readonly EngineLine[], cap: number, t: number): { pack:
 }
 
 // One batch station's live bookings at t (header): one booking per load group, all `cap` units.
-function packBatch(lines: readonly EngineLine[], cap: number, t: number): { pack: Profile; bookings: Map<string, Booking> } {
+function packBatch(lines: readonly EngineLine[], cap: number, t: number): Packed {
   const groups = new Map<string, EngineLine[]>();
   for (const line of lines) {
     const key = line.load_id === null ? `\u0000${line.order_item_id}` : line.load_id;
@@ -156,7 +189,7 @@ function packBatch(lines: readonly EngineLine[], cap: number, t: number): { pack
 }
 
 // Exported for slip.ts (BF-14 (a)): the slip crossing of a fired-not-started line reads the same packing.
-export function packStation(station: StationRuntime, lines: readonly EngineLine[], t: number): { pack: Profile; bookings: Map<string, Booking> } {
+export function packStation(station: StationRuntime, lines: readonly EngineLine[], t: number): Packed {
   const cap = effectiveCapacity(station);
   return station.type === 'batch' || lines.some((l) => l.load_id !== null) ? packBatch(lines, cap, t) : packSlot(lines, cap, t);
 }
@@ -187,15 +220,14 @@ function sumProfiles(a: Profile, b: Profile): Profile {
 
 // The live profiles of the given stations at t: each station's planned profile plus its in-flight lines'
 // live intervals. The one read of in-flight lines for every placement path (§3.3).
-export function liveProfiles(state: EngineState, station_ids: Iterable<string>, t: number): Record<string, Profile> {
+export function liveProfiles(state: EngineState, station_ids: Iterable<string>, t: number, reads: LiveReads = liveReads(state)): Record<string, Profile> {
   const ids = new Set(station_ids);
-  const inFlight = inFlightOf(state, ids, t);
   const out: Record<string, Profile> = {};
   for (const id of ids) {
     const station = state.stations[id];
     if (station === undefined) continue;
-    const lines = inFlight.get(id);
-    out[id] = lines === undefined ? station.profile : sumProfiles(station.profile, packStation(station, lines, t).pack);
+    const packed = packedAt(reads, station, id, t);
+    out[id] = packed === null ? station.profile : sumProfiles(station.profile, packed.pack);
   }
   return out;
 }
@@ -205,18 +237,17 @@ export function liveProfile(state: EngineState, station_id: string, t: number): 
 }
 
 // P-5 (spec: liveInterval(line, t)): the occupancy of a line at t, or null when it occupies nothing.
-export function liveInterval(state: EngineState, order_item_id: string, t: number): Interval | null {
+export function liveInterval(state: EngineState, order_item_id: string, t: number, reads: LiveReads = liveReads(state)): Interval | null {
   const line = state.lines[order_item_id];
   if (line === undefined) return null;
   const station = state.stations[line.station_id];
-  if (station === undefined || !inEngineAt(state, line, t, new Map())) return null;
+  if (station === undefined || !inEngineAt(state, line, t, readsAt(reads, t).inEngine)) return null;
   if (isCooking(line) && station.type !== 'batch' && line.load_id === null) {
     const b = cookingBooking(line, effectiveCapacity(station), t);
     return { start: b.start, end: b.end };
   }
   if (isCooking(line) || isFiredNotStarted(line)) {
-    const lines = inFlightOf(state, new Set([line.station_id]), t).get(line.station_id)!;
-    const b = packStation(station, lines, t).bookings.get(order_item_id)!;
+    const b = packedAt(reads, station, line.station_id, t)!.bookings.get(order_item_id)!;
     return { start: b.start, end: b.end };
   }
   if (line.stage === 'added' && line.booked !== null) return { start: line.booked.start, end: line.booked.end };

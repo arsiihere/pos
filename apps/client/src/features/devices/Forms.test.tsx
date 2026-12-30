@@ -448,7 +448,7 @@ describe('[12r v0.9 RP-2, A-1] a rider phone', () => {
     expect((field('hardware') as HTMLSelectElement).value).toBe('rider');
     expect(m.container.querySelector('[data-field="screens"]')).toBeNull();
     expect(m.container.querySelector('[name="dv-access"]')).toBeNull();
-    expect(names()).toEqual(['Ali']); // 05a v1.0.19
+    expect(names()).toEqual(['Ali']); // 05a v1.0.20
     type(field('code'), '4821');
     const approve = () => m.button('Approve', m.container.querySelector('.dv__acts') ?? undefined);
     expect(approve().hasAttribute('disabled')).toBe(true);
@@ -459,7 +459,7 @@ describe('[12r v0.9 RP-2, A-1] a rider phone', () => {
     expect(sent[0]?.payload).toEqual({ request_id: 'R1', display_code: '4821', device_type: 'rider', device_name: "Ali's rider phone", access: 'listed', staff_ids: ['S1'] });
   });
 
-  it('[05a v1.0.20] a request that is not from the rider app is refused in words', async () => {
+  it('[05a v1.0.21] a request that is not from the rider app is refused in words', async () => {
     const { api } = setup(() => reply(422, { error: { code: 'RIDER_APP_REQUIRED', details: {} } }));
     m.render(<ApproveForm api={api} people={RIDERS} request={{ ...req('rider'), device_name: ' ' }} onDone={() => {}} onCancel={() => {}} />);
     await flush();
@@ -484,7 +484,7 @@ describe('[12r v0.9 RP-2, A-1] a rider phone', () => {
     expect(m.text()).toContain('is not a rider');
   });
 
-  it('[05a v1.0.19] a person picked for a phone who may not ride is dropped when the kind turns to rider; nobody rides → the form says so', async () => {
+  it('[05a v1.0.20] a person picked for a phone who may not ride is dropped when the kind turns to rider; nobody rides → the form says so', async () => {
     const { api } = setup();
     m.render(<ApproveForm api={api} people={RIDERS} request={req('phone')} onDone={() => {}} onCancel={() => {}} />);
     await flush();

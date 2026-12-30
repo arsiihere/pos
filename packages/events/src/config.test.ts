@@ -583,8 +583,9 @@ describe('BranchConfigSnapshotSchemaV4', () => {
     // ⚠️ 08d (01a row A-1): + the optional inventory_variance_pct_bp, inventory_variance_value_minor.
     // ⚠️ 03b v1.0.46 KR3-18 / KR3-20 (01a v2.17 A-4): + the optional dish_late_pct, pass_vibrate, pass_sound.
     // ⚠️ 08 v1.4.7 E4-1 (01a A-5): + the optional inventory_count_at_close.
+    // ⚠️ 15 v0.3 O-10 (01a C-1): + the optional order_approval_over_minor; O-18a: + receive_prefilled.
     expect(declared.sort()).toEqual(
-      [...Object.keys(EngineSettings.shape), 'table_lock_ttl_ms', ...Object.keys(V4_SETTINGS), 'ready_window_ms', 'kds_offline_ms', 'show_part_times_to_customers', 'max_delay_default_ms', 'takeaway_slip_on_send', 'comp_reason_chip_kinds', 'inventory_variance_pct_bp', 'inventory_variance_value_minor', 'dish_late_pct', 'pass_vibrate', 'pass_sound', 'inventory_count_at_close'].sort(),
+      [...Object.keys(EngineSettings.shape), 'table_lock_ttl_ms', ...Object.keys(V4_SETTINGS), 'ready_window_ms', 'kds_offline_ms', 'show_part_times_to_customers', 'max_delay_default_ms', 'takeaway_slip_on_send', 'comp_reason_chip_kinds', 'inventory_variance_pct_bp', 'inventory_variance_value_minor', 'dish_late_pct', 'pass_vibrate', 'pass_sound', 'inventory_count_at_close', 'order_approval_over_minor', 'receive_prefilled'].sort(),
     );
   });
 

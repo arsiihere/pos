@@ -37,7 +37,7 @@ function render(api: AuditApi, shell: Shell = shellFor(undefined, undefined, api
 const rowTexts = (mm: Mounted) => [...mm.container.querySelectorAll('.au__body .aur')].map((r) => [...r.children].map((c) => c.textContent));
 
 describe('[04 §8; VU2a] audit log screen', () => {
-  // ⚠️ 12r QA R-14 (04 v1.0.18 row U-3)
+  // ⚠️ 12r QA R-14 (04 v1.0.19 row U-3)
   it('[R-14] a tap made without signal: the arrival, and "tapped 9:25 PM" beside it', async () => {
     const e = entry({ action: 'delivery_came_back', detail_json: JSON.stringify({ happened_at: at(21, 25) }) });
     const mm = render(fakeApi({ first: { entries: [e, entry({ seq: 2 })], next_cursor: null } }).api);

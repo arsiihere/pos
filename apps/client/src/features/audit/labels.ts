@@ -1,4 +1,4 @@
-import { AUDIT_ACTIONS, VOID_REASON_CODES, type AuditAction } from '@pos/domain';
+import { AUDIT_ACTIONS, GUEST_ACTOR_ID, VOID_REASON_CODES, type AuditAction } from '@pos/domain';
 import { isWeighed, itemText, type QtyLine } from '../../i18n/line-qty';
 import { t, type MessageKey } from '../../i18n';
 import { en, fill } from '../../i18n/en';
@@ -46,6 +46,9 @@ export const ACTION_META: Record<AuditAction, ActionMeta> = {
   line_weight_set: { group: 'orders_tables', tone: 'info', icon: 'check' },
   order_boosted: { group: 'orders_tables', tone: 'brand', icon: 'clock' },
   order_cancelled: { group: 'orders_tables', tone: 'danger', icon: 'x' },
+  guest_orders_paused: { group: 'orders_tables', tone: 'warn', icon: 'lock' }, // 02q V-12
+  guest_orders_allowed: { group: 'orders_tables', tone: 'info', icon: 'lock' },
+  table_qr_code_set: { group: 'orders_tables', tone: 'info', icon: 'lock' },
   table_lock_force_released: { group: 'orders_tables', tone: 'warn', icon: 'lock' },
   table_holder_changed: { group: 'orders_tables', tone: 'info', icon: 'user' },
   // Day and stock
@@ -108,6 +111,12 @@ export const ACTION_META: Record<AuditAction, ActionMeta> = {
   supplier_money_back: { group: 'bills_payments', tone: 'info', icon: 'undo' },
   supplier_entry_undone: { group: 'bills_payments', tone: 'warn', icon: 'undo' },
   delivery_supplier_changed: { group: 'bills_payments', tone: 'warn', icon: 'user' },
+  petty_cash_joined: { group: 'bills_payments', tone: 'info', icon: 'box' }, // ⚠️ 15 v0.3 A-1
+  petty_cash_unjoined: { group: 'bills_payments', tone: 'warn', icon: 'undo' },
+  // ⚠️ 15 v0.3 row A-1: purchase orders
+  purchase_order_sent: { group: 'bills_payments', tone: 'info', icon: 'box' },
+  purchase_order_moved: { group: 'bills_payments', tone: 'info', icon: 'hourglass' },
+  purchase_order_lines_closed: { group: 'bills_payments', tone: 'warn', icon: 'list' },
   // ⚠️ 12 v1.3 row AU-1 (04 v1.0.12): delivery
   delivery_came_back: { group: 'orders_tables', tone: 'warn', icon: 'undo' },
   delivery_address_changed: { group: 'orders_tables', tone: 'info', icon: 'list' },
@@ -196,7 +205,8 @@ export function actionText(action: string): string {
 export function entryActionText(e: Pick<AuditEntryView, 'action' | 'carried_by'>, detail: Record<string, unknown>): string {
   if (e.carried_by != null) return carriedText(e.carried_by);
   if (e.action === 'petty_cash' && detail['kind'] === 'drop') return t('alert.petty_cash.reason.drop');
-  if (e.action === 'payment_added' && typeof detail['return_id'] === 'string') return t('audit.action.given_back');
+  // ⚠️ 02q QA P1-33: and any other money out of a bill (05 D-14, §3.5 (7)): it is no payment added
+  if (e.action === 'payment_added' && (typeof detail['return_id'] === 'string' || detail['direction'] === 'out')) return t('audit.action.given_back');
   return actionText(e.action);
 }
 
@@ -288,7 +298,7 @@ export function outcomeOf(outcome: string | null): { text: string; tone: AuditTo
 
 // ------------------------------------------------------------------------------------------------ reason
 
-const HOLDER_REASONS = ['take_over', 'handover', 'force_move'];
+const HOLDER_REASONS = ['take_over', 'handover', 'force_move', 'claimed'];
 
 /**
  * §5 `reason` = `reason_code[: note]`: a V12 void code shows its words (the note after it); a comp reason is the
@@ -321,7 +331,7 @@ const REASON_KEYS: Readonly<Record<string, string>> = {
   bill_items_returned: 'billing.return_reason.',
   item_returned: 'billing.return_reason.',
   customer_archived: 'cust.why.', // 12r v0.10 §6.8
-  delivery_came_back: 'dd.reason.', // ⚠️ 04 v1.0.17 (row U-2)
+  delivery_came_back: 'dd.reason.', // ⚠️ 04 v1.0.18 (row U-2)
   rider_short_written_off: 'dc.wo.',
 };
 const DISCOUNT_ACTIONS: ReadonlySet<string> = new Set(['discount_requested', 'discount_answered', 'discount_applied', 'discount_removed']);
@@ -401,10 +411,10 @@ export function detailOf(e: AuditEntryView): Record<string, unknown> {
 
 const PAYMENT_ACTIONS: ReadonlySet<string> = new Set(['payment_added', 'payment_removed', 'payment_not_received']); // ⚠️ 05 v1.0.50 S1: − stray_card_charge
 
-/** ⚠️ 04 v1.0.17 (row U-2): a row of a delivery or of a rider: the CSV names its order and its rider as the screen does */
+/** ⚠️ 04 v1.0.18 (row U-2): a row of a delivery or of a rider: the CSV names its order and its rider as the screen does */
 export const isDeliveryRow = (action: string): boolean => /^(delivery_|door_payment_|rider_)/.test(action);
 
-/** ⚠️ 04 v1.0.18 (row U-3, 12r QA R-14): when it was tapped, if that is a minute or more before it arrived here; else null */
+/** ⚠️ 04 v1.0.19 (row U-3, 12r QA R-14): when it was tapped, if that is a minute or more before it arrived here; else null */
 export function tappedAt(e: AuditEntryView, detail: Record<string, unknown> = detailOf(e)): number | null {
   const at = detail['happened_at'];
   return typeof at === 'number' && e.recorded_at - at >= 60_000 ? at : null;
@@ -448,3 +458,7 @@ export function methodOf(e: AuditEntryView, detail: Record<string, unknown> = de
   if (detail['on_requester_device'] === true) return 'on_requester_device';
   return null;
 }
+
+/** 02q X-8: who did it; a guest's phone is no member of staff, and its events do not say which guest. */
+export const actorName = (e: Pick<AuditEntryView, 'actor_name' | 'actor_staff_id'>): string | null =>
+  e.actor_name ?? (e.actor_staff_id === GUEST_ACTOR_ID ? t('comp.reason.guest') : null);

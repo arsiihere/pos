@@ -146,6 +146,9 @@ export const LineDetailSchema = z.object({
   sale_unit: z.enum(['piece', 'g', 'ml']).nullable().optional(),
   quantity: z.number().int().nonnegative().nullable().optional(),
   paid: z.boolean().optional(),
+  // 02q §8.2, §3.9: a guest's round and the weight it asked for. Additive, optional
+  qr: z.literal(true).optional(),
+  wanted_g: z.number().int().min(1).optional(),
 });
 
 // 03b §6.16: details for the line ids a commit gained, per station socket set / per point (Pass) socket set.
@@ -312,6 +315,12 @@ export type WsPermissions = z.infer<typeof WsPermissions>;
 // ⚠️ 12 v1.4 §3.11 (D3-M16), Q1: a delivery key changed — devices showing the Delivery screen refetch `delivery-board`
 export const WsDeliveryBoardChanged = z.object({ type: z.literal('delivery_board_changed'), bill_keys: z.array(z.string().min(1)) });
 
+// 02q C-6, S-1a: who chooses at a free table, and whose order waits for its five seconds. Memory of the hub, no event; the
+// whole list each time it changed, to every staff socket. The catch-up part `guests` is the same list.
+export const GuestsNow = z.array(z.object({ table_id: Id, seating_id: Id.nullable(), phones: z.number().int().min(0), sending: z.boolean() }));
+export type GuestsNow = z.infer<typeof GuestsNow>;
+export const WsGuests = z.object({ type: z.literal('guests'), tables: GuestsNow });
+
 // ⚠️ 12r v0.10 §6.9: a rider's last position changed (no content) — devices showing the Delivery screen refetch `rider-live`
 export const WsRiderMoved = z.object({ type: z.literal('rider_moved') });
 
@@ -359,6 +368,7 @@ export const WsServerMessage = z.discriminatedUnion('type', [
   WsHeartbeat,
   WsPermissions,
   WsDeliveryBoardChanged,
+  WsGuests,
 ]);
 export type WsServerMessage = z.infer<typeof WsServerMessage>;
 

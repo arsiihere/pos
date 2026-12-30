@@ -9,7 +9,7 @@ import { usePadKeys } from './pad-keys';
 import { VoidFacts } from '../voids/VoidFacts';
 import { day } from '../suppliers/format';
 import { DOOR_RETURN, DoorReturnFacts, doorOrder, mayApprove, useDoorReturn, whoseValues, type CashWhose } from './DoorReturnCard';
-import { RequestFactsLine } from './request-facts';
+import { GiveBackMethod, RequestFactsLine } from './request-facts';
 import { CloseX, Dialog, FamilyPill, FromLine, Ico, Msg, Ring, Tag, Tags, amountText, tableOf, toneOf, type RowLike } from './ui';
 
 // 01d §8.1, §6.2 (D01–D03, B02–B04; frames Answer, AnswerAccept, AnswerDone, AnswerPortrait, AnswerKiosk,
@@ -25,7 +25,7 @@ type Decision = AlertView['answers'] extends readonly (infer D)[] | null | undef
 export interface SheetRow extends RowLike {
   set: AlertView['set'];
   needs_pin?: AlertView['needs_pin'];
-  /** ⚠️ 12r v0.10 (01d v1.3.46): what a door payment's return is about (requests-to-answer) */
+  /** ⚠️ 12r v0.10 (01d v1.3.49): what a door payment's return is about (requests-to-answer) */
   door_return?: DoorReturnNow | undefined;
 }
 
@@ -108,6 +108,7 @@ function requestLine(row: SheetRow): ReactNode {
           <span className="num">{amountText(amount)}</span>
         </>
       )}
+      <GiveBackMethod row={row} />
     </>
   );
 }

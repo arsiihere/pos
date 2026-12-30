@@ -8,7 +8,7 @@
 // inventory configured (409, 0 reads) → the day row (404) → the six other reads → the response from the in-memory
 // snapshot (`branchConfig()`, the module-08 CostInputs memo, h2's tracked sets).
 //
-// Statements: 7, fixed (§6.6; ⚠️ 08 v1.4.6: + the last deliveries): 1 the day row (with G-18 (a) `closable_day`), 2 the moves of the day, 3 the counts of the day, 4 the day set, 5 the
+// Statements: 8, fixed (§6.6; ⚠️ 08 v1.4.6: + the last deliveries; ⚠️ 15 v0.3 O-2: + the weekly items' last counts): 1 the day row (with G-18 (a) `closable_day`), 2 the moves of the day, 3 the counts of the day, 4 the day set, 5 the
 // item costs of the listed A-items (`IN`), 6 the sheet row (with "a later day has a sheet", S14 / S19). 0 when refused
 // before the day row; 1 for an unknown day. The engine state is never read (C3, test 21); names come from the
 // directory (in memory); `reversible` from the S19 rules without a read. G-15 (a): a `close-daily-sheet` holder's
@@ -81,6 +81,14 @@ const COSTS = `SELECT stock_item_id, avg_micro, max_seen, stock_unit FROM invent
 const SHEET = `SELECT s.event_id, s.flag_summary, s.out_of_date,
        EXISTS (SELECT 1 FROM daily_sheets l WHERE l.day_seq > :day_seq) AS later_sheet
   FROM (SELECT :business_day_id AS id) d LEFT JOIN daily_sheets s ON s.business_day_id = d.id`;
+
+/** 8 (⚠️ 15 v0.3 O-2). Each weekly item's last count with a number on a day before this one, in its frozen unit. */
+const LAST_COUNTS = `SELECT i.value AS stock_item_id, h.qty_stock_units, h.stock_unit, json_extract(o.payload, '$.business_date') AS business_date
+  FROM json_each(:ids) i
+  JOIN inventory_count_history h ON h.event_id = (
+    SELECT x.event_id FROM inventory_count_history x
+     WHERE x.stock_item_id = i.value AND x.qty_stock_units IS NOT NULL AND x.day_seq < :day_seq ORDER BY x.day_seq DESC, x.seq DESC LIMIT 1)
+  JOIN events o ON o.event_id = h.business_day_id`;
 
 interface DayRow {
   business_day_id: string;
@@ -277,6 +285,24 @@ export function inventoryDay(ctx: QueryCtx, q: { business_day_id?: string | unde
     };
   });
 
+  const weekly = [...inv.sets.weekly.values()].sort((a, b) => a.item.name.localeCompare(b.item.name) || (a.item.stock_item_id < b.item.stock_item_id ? -1 : 1));
+  const lastCounts = new Map(
+    (db.prepare(LAST_COUNTS).all({ ids: JSON.stringify(weekly.map((t) => t.item.stock_item_id)), day_seq: day.day_seq }) as Array<{ stock_item_id: string; qty_stock_units: number; stock_unit: string; business_date: string }>).map((r) => [r.stock_item_id, r]),
+  ); // 8
+  const weekly_items = weekly.map((t) => {
+    const id = t.item.stock_item_id;
+    const l = lastCounts.get(id);
+    return {
+      stock_item_id: id,
+      name: t.item.name,
+      stock_unit: t.stock_unit,
+      units: resolvableUnits(inv, t),
+      count_weekday: t.count_weekday,
+      count: countWire(countOf.get(id)),
+      last_count: l === undefined || l.stock_unit !== t.stock_unit ? null : { business_date: l.business_date, qty_stock_units: l.qty_stock_units },
+    };
+  });
+
   // G-15 (a): `my_entries` = the caller's entries; for a `close-daily-sheet` holder (through `ctx.directory`, as
   // ReverseInventoryEntry's "own entry, else close-daily-sheet"), every entry of that day. Another person's entry names
   // its recorder from the directory (in memory, no read). S19 without a read: GoodsReceived / StockTransferReceived /
@@ -336,6 +362,7 @@ export function inventoryDay(ctx: QueryCtx, q: { business_day_id?: string | unde
     a_items,
     cooked_items,
     other_items,
+    weekly_items,
     dropped: inv.sets.dropped,
     my_entries,
   };

@@ -164,14 +164,14 @@ export async function minutes(n: number): Promise<void> {
  * every chunk of the golden service (02-golden-service-<x>.spec.ts) calls this first: its OWN fresh dine-in hub (bootDineHub),
  * the same screens signed in (two tablets, the Pass, Counter 1, four kitchen screens), Sana's shift open; closed after the chunk
  */
-export function goldenService(): void {
+export function goldenService(o: Parameters<typeof bootDineHub>[0] = {}): void {
   test.describe.configure({ mode: 'default' });
   test.use({ actionTimeout: 15_000 });
   test.setTimeout(300_000);
 
   test.beforeAll(async ({ browser, request }, info) => {
     if (info.project.name !== 'tablet-landscape') return;
-    g = await bootDineHub();
+    g = await bootDineHub(o);
     imranP = undefined; // a chunk's own hub: never the session of another chunk's hub
     bilal = new Person('bilal', g.tablet1);
     owais = new Person('owais', g.tablet2);

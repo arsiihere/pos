@@ -36,6 +36,10 @@ export const FROM_05 = [
   'customer_address_changed', 'customer_address_removed', 'customer_archived',
   // ⚠️ 14 v0.3 row A-1: suppliers' registerAuditAction (apps/hub/src/suppliers/audit-map.ts)
   'supplier_added', 'supplier_opening_entered', 'supplier_bill_added', 'supplier_bill_reduced', 'supplier_bill_marked', 'supplier_paid', 'supplier_money_back', 'supplier_entry_undone', 'supplier_balance_agreed', 'delivery_supplier_changed',
+  // ⚠️ 15 v0.3 row A-1: purchase orders' registerAuditAction (apps/hub/src/purchase/audit-map.ts)
+  'purchase_order_sent', 'purchase_order_moved', 'purchase_order_lines_closed',
+  // ⚠️ 15 v0.3 O-31, O-33: suppliers' registerAuditAction (apps/hub/src/suppliers/audit-map.ts)
+  'petty_cash_joined', 'petty_cash_unjoined',
   // ⚠️ 12 v1.3 row AU-1 (04 v1.0.12): delivery's registerAuditAction / registerRequestAction (apps/hub/src/delivery/audit-map.ts)
   'delivery_came_back', 'delivery_address_changed', 'delivery_marked_by_desk', 'rider_settled', 'rider_short_booked', 'rider_short_repaid', 'rider_short_written_off', 'delivery_charge_set', 'blacklisted_cod_requested', 'blacklisted_cod_answered',
   // ⚠️ 12 v1.5 (04 v1.0.13): delivery's design-round maps (apps/hub/src/delivery/audit-map.ts)
@@ -133,6 +137,9 @@ export function fixtures(): Array<{ action: string; event: AuditEvent }> {
     { action: 'day_closed', event: ev('BusinessDayClosed', {}, { stream_type: 'hub', stream_id: 'br-1' }) },
     { action: 'table_lock_force_released', event: ev('TableLockReleased', { table_id: 'tbl-4', seating_id: 'se-1', staff_id: 'st-ali', reason: 'force', by_staff_id: ENV_ACTOR }, { stream_type: 'table', stream_id: 'tbl-4' }) },
     { action: 'table_holder_changed', event: ev('TableHolderChanged', { table_id: 'tbl-4', seating_id: 'se-1', from_staff_id: 'st-ali', to_staff_id: 'st-hamza', reason: 'handover', by_staff_id: ENV_ACTOR }, { stream_type: 'table', stream_id: 'tbl-4' }) },
+    { action: 'guest_orders_paused', event: ev('GuestOrdersPaused', { table_id: 'tbl-4', paused: true, by_staff_id: ENV_ACTOR }, { stream_type: 'table', stream_id: 'tbl-4' }) },
+    { action: 'guest_orders_allowed', event: ev('GuestOrdersPaused', { table_id: 'tbl-4', paused: false, by_staff_id: ENV_ACTOR }, { stream_type: 'table', stream_id: 'tbl-4' }) },
+    { action: 'table_qr_code_set', event: ev('TableQrCodeSet', { table_id: 'tbl-4', code: 'AAAAAAAAAAA4', by_staff_id: ENV_ACTOR }, { stream_type: 'table', stream_id: 'tbl-4' }) },
     { action: 'pin_locked_out', event: ev('StaffPinLockedOut', { staff_id: 'st-ali', locked_until: 9_000, failed_count: 5 }, { stream_type: 'staff', stream_id: 'st-ali', actor_id: null }) },
     { action: 'device_pin_locked_out', event: ev('DevicePinLockedOut', { subject_type: 'device', subject_id: 'dev-3', locked_until: 9_000, failed_count: 10 }, { stream_type: 'hub', stream_id: 'br-1', actor_id: null }) },
     { action: 'pin_lockout_cleared', event: ev('PinLockoutCleared', { subject_type: 'staff', subject_id: 'st-ali' }, { stream_type: 'staff', stream_id: 'st-ali' }) },

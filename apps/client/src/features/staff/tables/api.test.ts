@@ -35,6 +35,7 @@ describe('[02a §6] Tables api', () => {
       ['release-table-lock', 'ReleaseTableLock', (t) => t.releaseTableLock(ref), ref],
       ['force-release-table-lock', 'ForceReleaseTableLock', (t) => t.forceReleaseTableLock({ ...ref, reason: 'went_home: left early' }), { ...ref, reason: 'went_home: left early' }],
       ['take-over-table', 'TakeOverTable', (t) => t.takeOverTable(ref), ref],
+      ['claim-table', 'ClaimTable', (t) => t.claimTable(ref), ref], // 02q H-2
       ['force-move-table', 'ForceMoveTable', (t) => t.forceMoveTable({ ...ref, to_staff_id: 'ST2', reason: 'shift_ended' }), { ...ref, to_staff_id: 'ST2', reason: 'shift_ended' }],
       ['request-table-handover', 'RequestTableHandover', (t) => t.requestTableHandover({ ...ref, to_staff_id: 'ST2' }), { ...ref, to_staff_id: 'ST2' }],
       ['move-table', 'MoveTable', (t) => t.moveTable({ from_table_id: 'TB4', seating_id: 'S1', to_table_id: 'TB9', reason: 'ac' }), { from_table_id: 'TB4', seating_id: 'S1', to_table_id: 'TB9', reason: 'ac' }],
@@ -54,7 +55,7 @@ describe('[02a §6] Tables api', () => {
       ['clean-table', 'CleanTable', (t) => t.cleanTable(ref), ref],
       ['call-waiter', 'CallWaiter', (t) => t.callWaiter({ ...ref, chip: 'water' }), { ...ref, chip: 'water' }],
     ];
-    expect(cases).toHaveLength(13);
+    expect(cases).toHaveLength(14);
     for (const [route, type, call, payload] of cases) {
       const s = setup();
       const answer = await call(s.tables);

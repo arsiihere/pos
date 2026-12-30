@@ -1,4 +1,4 @@
-import { DomainError, type TableState } from '@pos/domain';
+import { coversOwnTable, DomainError, type TableState } from '@pos/domain';
 import type { EventDraft } from '@pos/events';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
@@ -6,6 +6,7 @@ import { alerts } from '../../alerts/index.js';
 import type { CommandCtx } from '../../commands/registry.js';
 import { defineCommand } from '../../commands/registry.js';
 import { commandRegistry } from '../../commands/route.js';
+import { closeCleaned } from '../../guest/alerts.js';
 import { branchConfig } from '../../sync/branch-config-holder.js';
 
 // 02a §3.13, §6.12 RequestBill, §6.13 CleanTable; both queueable (§8 Offline, P-1f; 00 v1.8 H-1). No lock (D39).
@@ -69,7 +70,7 @@ export function checkTakeOrderScope(ctx: CommandCtx, table_id: string, holder_st
   let covered = false;
   if (staffId !== null) {
     if (scope === 'branch') covered = true;
-    else if (scope === 'own_tables') covered = holder_staff_id === staffId;
+    else if (scope === 'own_tables') covered = coversOwnTable(holder_staff_id, staffId); // 02q H-3
     else if (scope === 'my_floors') {
       const floor = branchConfig()?.floors.find((f) => f.tables.some((t) => t.table_id === table_id));
       covered = floor !== undefined && ctx.directory.floorsOf(staffId).includes(floor.floor_id);
@@ -79,7 +80,7 @@ export function checkTakeOrderScope(ctx: CommandCtx, table_id: string, holder_st
 }
 
 /** A `table` stream draft on the seating's primary table (§6.19), shaped as tables/lock.ts drafts. */
-function tableDraft(ctx: CommandCtx, seating: Seating, event_type: string, payload: Record<string, unknown>): EventDraft {
+function tableDraft(ctx: CommandCtx, seating: Pick<Seating, 'primary_table_id'>, event_type: string, payload: Record<string, unknown>): EventDraft {
   return {
     stream_type: 'table',
     stream_id: seating.primary_table_id,
@@ -100,13 +101,12 @@ function requestBill(ctx: CommandCtx, payload: SeatingRef): { events: EventDraft
   if (seating.state === 'SEATED') throw new DomainError('TABLE_NO_ORDERS', { table_id: payload.table_id });
   checkTakeOrderScope(ctx, payload.table_id, seating.holder_staff_id);
   if (seating.state === 'BILL_REQUESTED') return { events: [], result: { requested: false } };
-  const billRequested = tableDraft(ctx, seating, 'BillRequested', {
-    seating_id: seating.seating_id,
-    table_id: seating.primary_table_id,
-    by_staff_id: ctx.actor.staffId,
-  });
-  return { events: [billRequested], result: { requested: true } };
+  return { events: [billRequestedDraft(ctx, seating)], result: { requested: true } };
 }
+
+/** The ask itself; 02q B-3 writes the same for a guest. */
+export const billRequestedDraft = (ctx: CommandCtx, seating: Pick<Seating, 'seating_id' | 'primary_table_id'>): EventDraft =>
+  tableDraft(ctx, seating, 'BillRequested', { seating_id: seating.seating_id, table_id: seating.primary_table_id, by_staff_id: ctx.actor.staffId });
 
 /**
  * ⚠️ 02a v1.1.13 TQ1-1 (D1-2): the unserved lines of a seating — a live line (units − removed − voided > 0) of a live
@@ -148,7 +148,8 @@ function cleanTable(ctx: CommandCtx, payload: z.infer<typeof CleanTablePayload>)
 
   const actor = ctx.actor.staffId;
   if (reason === 'left_without_order') {
-    const theirs = seating.holder_staff_id !== actor || (seating.lock_staff_id !== null && seating.lock_staff_id !== actor);
+    // 02q H-3: a table of nobody is not "theirs"
+    const theirs = !coversOwnTable(seating.holder_staff_id, actor ?? '') || (seating.lock_staff_id !== null && seating.lock_staff_id !== actor);
     if (theirs && !holdsForce(ctx)) {
       throw new DomainError('TABLE_NOT_YOURS', { table_id: payload.table_id, holder_staff_id: seating.holder_staff_id, locked_by_staff_id: seating.lock_staff_id });
     }
@@ -173,7 +174,9 @@ function cleanTable(ctx: CommandCtx, payload: z.infer<typeof CleanTablePayload>)
     alerts.byDedupeKey(ctx.tx.db, 'call_waiter', `call_waiter:${seating.seating_id}`),
   ].filter((id): id is string => id !== null);
   const closed = alerts.closeMany(ctx, open.map((alert_id) => ({ alert_id, reason: 'obsolete' as const })));
-  return { events: [cleaned, ...closed], result: { reason } };
+  // 02q B-3a: + the guests' calls; nothing is read where there never were phones (switched off, a call may still be open)
+  const calls = branchConfig()?.table_qr !== undefined ? closeCleaned(ctx, seating) : [];
+  return { events: [cleaned, ...closed, ...calls], result: { reason } };
 }
 
 export const requestBillCommand = defineCommand({

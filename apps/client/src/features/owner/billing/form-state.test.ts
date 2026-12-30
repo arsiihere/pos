@@ -1,6 +1,7 @@
 import { defaultBillingSettings } from '@pos/events';
 import { describe, expect, it } from 'vitest';
-import { addCardMode, addQrMode, build, documentOf, fieldFor, needsTaxRate, parsePercentBp, referenceError, taxRateField, toDraft, validationErrors } from './form-state';
+import { en } from '../../../i18n/en';
+import { addCardMode, addQrMode, build, changedFields, documentOf, fieldFor, needsTaxRate, parsePercentBp, referenceError, taxRateField, toDraft, validationErrors } from './form-state';
 
 const doc = { ...defaultBillingSettings({ currency_code: 'PKR', currency_exponent: 2 }), branch_id: 'B1', version: 'v1' };
 
@@ -203,5 +204,17 @@ describe('[01a v2.20 ST-4] discount reasons (QA27 #11): edited on the Billing pa
     expect(build({ ...draft, discount_reasons: [{ code: null, label: 'x'.repeat(31) }] }, doc)).toEqual({ ok: false, errors: { discount_reasons: 'reason_length' } });
     expect(build({ ...draft, discount_reasons: [{ code: null, label: 'Staff' }, { code: 'staff', label: 'staff ' }] }, doc)).toEqual({ ok: false, errors: { discount_reasons: 'reasons_duplicate' } });
     expect(fieldFor('discount_reasons.2.label')).toBe('discount_reasons');
+  });
+});
+
+describe('[QA P8B-21] the unsaved-changes question', () => {
+  const [a, b] = doc.petty_categories.map((c) => c.category_id) as [string, string];
+  it('the ticks "money for goods" in another order than the list are no change', () => {
+    const saved = { ...doc, petty_categories: doc.petty_categories.map((c) => ([a, b].includes(c.category_id) ? { ...c, for_goods: true } : c)) };
+    expect(changedFields({ ...toDraft(saved), petty_goods: [b, a] }, saved)).toEqual([]);
+    expect(changedFields({ ...toDraft(saved), petty_goods: [b] }, saved)).toEqual(['petty_goods']);
+  });
+  it('every field has a name', () => {
+    expect(Object.keys(toDraft(doc)).filter((k) => !(`billing.field.${k}` in en))).toEqual([]);
   });
 });

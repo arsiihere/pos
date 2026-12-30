@@ -1,8 +1,9 @@
 import type { InventoryDayResponse, InventoryReplacement, PriceReceiptRequest, ReceiptWire, ReceiveGoodsRequest, RecordWasteRequest } from '@pos/events';
 import { t, type MessageKey } from '../../i18n';
 import { parseRupees } from '../owner/money';
-import { amountOf, billView, rupees, type BillItem, type Goods } from './bill';
+import { amountOf, billView, goodOf, isOut, moreBad, rupees, type BillItem, type Goods } from './bill';
 import type { Line, MoveForm, OpenForm, PriceForm, ReceiveForm, Settle, UndoForm } from './draft';
+import { unwritten } from './order-goods';
 import type { PickItem } from './parts';
 import { fillLine, itemText, lastPrice, parseQty, qtyText, readQty } from './qty';
 
@@ -50,7 +51,9 @@ export function newMove(kind: MoveForm['kind']): MoveForm {
 /** S1a-4: nothing typed or picked on this row (text typed in its search is not nothing) */
 export const isBlank = (l: Line): boolean => l.stock_item_id === '' && l.qty.trim() === '' && l.pieces.trim() === '' && l.price.trim() === '' && (l.rate ?? '').trim() === '' && (l.search ?? '').trim() === '';
 
-export const isEmptyMove = (f: MoveForm): boolean => (f.kind === 'waste' ? isBlank(f.line) && f.reason === null && f.note === '' : f.lines.every(isBlank) && (f.kind !== 'receive' || (f.total ?? '').trim() === '') && (f.kind === 'receive' ? f.supplier : f.from) === '');
+/** ⚠️ 15 v0.3 O-18a: an order was picked, and nothing is said of any of its goods */
+const untouchedOrder = (f: MoveForm): boolean => f.kind === 'receive' && (f.orders ?? []).length > 0 && f.lines.every((l) => isBlank(l) || (l.qty.trim() === '' && l.absent !== true && l.bad === undefined && l.pieces.trim() === ''));
+export const isEmptyMove = (f: MoveForm): boolean => untouchedOrder(f) || (f.kind === 'waste' ? isBlank(f.line) && f.reason === null && f.note === '' : f.lines.every(isBlank) && (f.kind !== 'receive' || (f.total ?? '').trim() === '') && (f.kind === 'receive' ? f.supplier : f.from) === '');
 
 /** what the box named `at` holds now, with its row's item (a row moved by a removed one is not the same box) */
 export function valueAt(f: OpenForm | null, at: string): string | null {
@@ -69,9 +72,9 @@ export function valueAt(f: OpenForm | null, at: string): string | null {
   const [box, i] = at.split('.');
   const l = f.kind === 'waste' ? f.line : f.lines[Number(i)];
   if (l === undefined) return null;
-  // QA P5-14: a quantity is read with its unit, an amount and a rate with both
+  // QA P5-14: a quantity is read with its unit, an amount and a rate with both; "Did not come" answers it too (QA P8B-17)
   const qty = `${l.qty} ${l.unit}`;
-  return `${l.stock_item_id} ${box === 'search' ? (l.search ?? '') : box === 'price' || box === 'rate' ? `${l.price} ${l.rate ?? ''} ${qty}` : box === 'pieces' ? l.pieces : qty}`;
+  return `${l.stock_item_id} ${box === 'search' ? (l.search ?? '') : box === 'price' || box === 'rate' ? `${l.price} ${l.rate ?? ''} ${qty}` : box === 'pieces' ? l.pieces : l.absent === true ? 'absent' : `${qty} ${l.bad?.qty ?? ''}`}`;
 }
 
 /** S3 lines from the form, as typed; `receive` = with pieces and amounts */
@@ -79,7 +82,7 @@ export function buildLines(lines: readonly Line[], items: readonly FormItem[], r
   const out: ReceiveGoodsRequest['lines'] = [];
   const none = lines.every(isBlank);
   for (const [i, l] of lines.entries()) {
-    if (!none && isBlank(l)) continue;
+    if ((!none && isBlank(l)) || isOut(l)) continue; // ⚠️ 15 v0.3 O-26: nothing of it goes into the stock
     const of = items.find((x) => x.stock_item_id === l.stock_item_id);
     const name = of?.name ?? '';
     // S1a-8: a bad number marks its own box and names the item
@@ -88,7 +91,13 @@ export function buildLines(lines: readonly Line[], items: readonly FormItem[], r
     if (l.stock_item_id === '' || l.unit === '') return { ok: false, error: t('inventory.err.validation'), at: `search.${i}` };
     const read = readQty(l.qty, of, l.unit);
     if (!read.ok) return bad('qty', read.why);
-    const line: ReceiveGoodsRequest['lines'][number] = { stock_item_id: l.stock_item_id, unit_name: l.unit, ...read.q };
+    if (l.bad !== undefined) {
+      // ⚠️ 15 v0.3 O-26: the bad is a number of the same unit, and never more than what came
+      const b = readQty(l.bad.qty, of, l.unit);
+      if (!b.ok) return bad('qty', b.why);
+      if (moreBad(l)) return bad('qty', 'po.bad.more_than');
+    }
+    const line: ReceiveGoodsRequest['lines'][number] = { stock_item_id: l.stock_item_id, unit_name: l.unit, ...(l.bad === undefined ? read.q : goodOf(l)!) };
     if (receive && of !== undefined) {
       if (of.track_piece_count) {
         // S4: `piece_count` 1 … 100 000 required on a piece-tracked line
@@ -108,7 +117,16 @@ export function buildLines(lines: readonly Line[], items: readonly FormItem[], r
   return { ok: true, payload: out };
 }
 
-type GoodsBody = Pick<ReceiveGoodsRequest, 'lines' | 'bill_total_minor' | 'rounded' | 'confirm_bill_difference'>;
+type GoodsBody = Pick<ReceiveGoodsRequest, 'lines' | 'bill_total_minor' | 'rounded' | 'confirm_bill_difference' | 'refused'>;
+
+/** ⚠️ 15 v0.3 O-26: the bad goods as they are sent; without a good line of the item they are never in this bill */
+function refusedOf(f: ReceiveForm): NonNullable<ReceiveGoodsRequest['refused']> {
+  const typed = f.lines.flatMap((l) => {
+    const q = l.bad === undefined || l.absent === true ? null : parseQty(l.bad.qty);
+    return q === null || q.qty_num === 0 ? [] : [{ stock_item_id: l.stock_item_id, unit_name: l.unit, ...q, charged: l.bad!.charged && !isOut(l) }];
+  });
+  return [...typed, ...(f.refused_only ?? []).filter((x) => !typed.some((y) => y.stock_item_id === x.stock_item_id))];
+}
 
 const badTotal = (why: MessageKey) => ({ ok: false, error: fillLine(t(why), { name: t('inventory.bill.total') }), at: 'total' }) as const;
 
@@ -116,10 +134,12 @@ const badTotal = (why: MessageKey) => ({ ok: false, error: fillLine(t(why), { na
 export function buildGoods(f: ReceiveForm, items: readonly FormItem[], confirm: ReadonlySet<string>): Built<GoodsBody> {
   const lines = buildLines(f.lines, items, true, confirm);
   if (!lines.ok) return lines;
+  if (lines.payload.length === 0) return { ok: false, error: t('po.recv.nothing'), at: 'total' };
+  const refused = refusedOf(f);
   const bill = billView(f, items);
   if (bill.totalBad !== null) return badTotal(bill.totalBad);
   if (bill.state.k === 'match') {
-    const rows = f.lines.filter((l) => !isBlank(l));
+    const rows = f.lines.filter((l) => !isBlank(l) && !isOut(l));
     lines.payload.forEach((p, i) => {
       const a = amountOf(rows[i]!, items.find((x) => x.stock_item_id === p.stock_item_id)!);
       if (a.k !== 'grey') return;
@@ -134,6 +154,7 @@ export function buildGoods(f: ReceiveForm, items: readonly FormItem[], confirm: 
       ...(bill.total !== null && { bill_total_minor: String(bill.total) }),
       ...(bill.state.k === 'match' && bill.state.rounded !== null && { rounded: true as const }),
       ...(confirm.has('bill') && { confirm_bill_difference: true }),
+      ...(refused.length > 0 && { refused }),
     },
   };
 }
@@ -141,7 +162,7 @@ export function buildGoods(f: ReceiveForm, items: readonly FormItem[], confirm: 
 /** 14 P-19, KR-24: with an amount all four, with one to follow the two that need none */
 export function settleChoices(f: ReceiveForm, items: readonly FormItem[]): readonly Settle[] {
   const bill = billView(f, items);
-  const rows = f.lines.filter((l) => l.stock_item_id !== '');
+  const rows = f.lines.filter((l) => l.stock_item_id !== '' && !isOut(l));
   const typed = rows.length > 0 && rows.every((l) => {
     const item = items.find((x) => x.stock_item_id === l.stock_item_id);
     return item !== undefined && amountOf(l, item).k === 'typed';
@@ -155,18 +176,26 @@ export function settleOf(f: ReceiveForm, may: readonly Settle[]): Settle {
 }
 
 const noSupplier = () => ({ ok: false, error: t('kh.err.supplier'), at: 'supplier' }) as const;
-type SupplierPart = Pick<ReceiveGoodsRequest, 'supplier_id' | 'settle' | 'note' | 'confirm_same'>;
+type SupplierPart = Pick<ReceiveGoodsRequest, 'supplier_id' | 'settle' | 'note' | 'confirm_same' | 'purchase'>;
+/** ⚠️ 15 v0.3 O-18, O-23: absent = nobody said, so the hub asks when an order is open */
+const purchaseOf = (f: ReceiveForm): Pick<ReceiveGoodsRequest, 'purchase'> =>
+  (f.orders ?? []).length > 0 ? { purchase: { orders: f.orders!.map(({ order_id, seen_seq }) => ({ order_id, seen_seq })), ...(f.rest !== undefined && { rest: f.rest }) } } : f.separate === true ? { purchase: { separate: true } } : {};
 const sure = (confirm: ReadonlySet<string>) => confirm.has('same') && { confirm_same: true as const };
 
 /** ⚠️ 14 v0.3 P-19: a new delivery with its supplier. A name that is typed and not picked is not dropped unseen. */
 export function buildReceive(f: ReceiveForm, items: readonly FormItem[], confirm: ReadonlySet<string>): Built<GoodsBody & SupplierPart> {
   if (f.supplier_id === undefined && f.supplier.trim() !== '') return noSupplier();
+  // ⚠️ 15 v0.3 O-18a: of the picked orders every item is written, or it did not come
+  const at = unwritten(f);
+  if (at >= 0) return { ok: false, error: fillLine(t('po.recv.empty'), { name: items.find((x) => x.stock_item_id === f.lines[at]!.stock_item_id)?.name ?? '' }), at: `qty.${at}` };
+  const active = f.lines.flatMap((l, i) => (isBlank(l) || l.absent === true ? [] : [i]));
+  if (active.length > CHUNK) return { ok: false, error: t('inventory.f.max_lines'), at: `qty.${active.at(-1)}` };
   const g = buildGoods(f, items, confirm);
   if (!g.ok || f.supplier_id === undefined) return g;
   const settle = settleOf(f, settleChoices(f, items));
   const note = (f.paid_note ?? '').trim();
   if (settle === 'owner' && note === '') return { ok: false, error: t('kh.err.note'), at: 'paid-note' };
-  return { ok: true, payload: { ...g.payload, supplier_id: f.supplier_id, settle, ...(settle === 'owner' && { note }), ...sure(confirm) } };
+  return { ok: true, payload: { ...g.payload, supplier_id: f.supplier_id, settle, ...(settle === 'owner' && { note }), ...sure(confirm), ...purchaseOf(f) } };
 }
 
 /** ⚠️ 14 v0.3 P-10: a correction names a supplier only when it is another one; `settle` when there was none */
@@ -226,11 +255,16 @@ export function buildReplacement(f: UndoForm, items: readonly FormItem[], confir
   if (!by.ok) return by;
   const g = buildGoods(c, items, confirm);
   if (!g.ok) return g;
-  const rows = c.lines.filter((l) => !isBlank(l));
+  const rows = c.lines.filter((l) => !isBlank(l) && !isOut(l));
   const lines = g.payload.lines.map((l, i) => ({ ...l, from_line_no: rows[i]?.from ?? null }));
   const gone = r.lines.flatMap((old) => (old.price_total_minor === null || lines.some((l) => l.from_line_no === old.line_no && l.price_total_minor !== undefined) ? [] : [goneLine(old.price_total_minor, old.name)]));
   if (r.bill_total_minor !== null && g.payload.bill_total_minor === undefined) gone.push(goneTotal(r.bill_total_minor));
-  return is({ ...by.payload, ...g.payload, ...sure(confirm), lines, seen_price_event_id: r.price_event_id, ...(gone.length > 0 && { confirm_price_removed: true }) }, gone, lowered(r, g.payload));
+  // ⚠️ 15 v0.3 O-29: another order, or none; the bad goods as they are now
+  const had = (r.purchase?.orders ?? []).map((o) => o.order_id).sort().join();
+  const other = c.orders !== undefined && c.orders.map((o) => o.order_id).sort().join() !== had;
+  const purchase = !other ? {} : c.orders!.length === 0 ? { purchase: { separate: true as const } } : { purchase: { orders: c.orders!.map(({ order_id, seen_seq }) => ({ order_id, seen_seq })) } };
+  const refused = r.refused.length > 0 ? { refused: g.payload.refused ?? [] } : {};
+  return is({ ...by.payload, ...g.payload, ...refused, ...purchase, ...sure(confirm), lines, seen_price_event_id: r.price_event_id, ...(gone.length > 0 && { confirm_price_removed: true }) }, gone, lowered(r, g.payload));
 }
 
 /** E5-17: what changed on a receipt's amounts; `note` = a stored one changed, so why is asked */

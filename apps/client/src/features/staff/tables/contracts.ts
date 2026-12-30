@@ -75,6 +75,8 @@ export interface MapTile {
   /** ⚠️ 02a v1.1.17 DN-35 (QA2 D2-1): the smallest promise among the seating's rounds with food in flight (Unix ms);
    *  the client takes minutes late live with `@pos/domain` waiterLate. Null = none in flight; absent = an older hub */
   late_promise_ms?: number | null;
+  /** 02q §8.2: the last round a guest's phone sent, on the open bill; absent = none, or an older hub */
+  guest?: { last_round_at: number; last_round_items: number; items: number; name: string | null };
 }
 
 export interface MapZone {
@@ -121,6 +123,30 @@ export interface OpenTablePayload {
   table_id: string;
   seating_id?: string;
   party_size?: number;
+  /** 02q V-4: the phones that chose here are these guests */
+  guest_visit?: string;
+}
+/** 02q §6.4 `table-guests`: the phones choosing at a free table; null = nobody */
+export interface ChoosingGuests {
+  visit_id: string;
+  phones: number;
+  name: string;
+  items: number;
+  /** V-4: they have just pressed Send; absent = an older hub */
+  sending?: boolean;
+}
+/** 02q V-11, V-12: the phones at a table, seated or not. */
+export interface TablePhones {
+  party: { visit_id: string; items: number; phones: Array<{ member_id: string; name: string; here: boolean }> } | null;
+  paused: boolean;
+}
+/** 02q B-14: an open call of the guests of a table, for whoever opens its sheet */
+export interface TableCall {
+  alert_id: string;
+  reason: 'shortcut' | 'bill' | 'dirty' | 'not_sent';
+  word: string | null;
+  dishes: Array<{ name: string; quantity: number }>;
+  raised_at: number;
 }
 export interface OpenTableResult {
   seating_id: string;
@@ -165,7 +191,7 @@ export interface CallWaiterPayload extends SeatingRef {
 }
 export type CallWaiterResult = { alert_id: string; repeated: true } | { alert_id: string; repeated: false; recipients: number };
 
-/** 02a §6.1–§6.14: the 13 commands and the two queries (`api.ts` createTablesApi). */
+/** 02a §6.1–§6.14 and 02q §6.4: the 14 commands and the two queries (`api.ts` createTablesApi). */
 export interface TablesApi {
   openTable(p: OpenTablePayload): Promise<HubResult<OpenTableResult>>;
   touchTableLock(p: SeatingRef): Promise<HubResult<{ touched: boolean }>>;
@@ -174,6 +200,10 @@ export interface TablesApi {
   markTableOrdering(p: { table_id: string; on: boolean }): Promise<HubResult<{ ordering: boolean; staff_id?: string }>>;
   forceReleaseTableLock(p: ForceReleasePayload): Promise<HubResult<{ released: boolean }>>;
   takeOverTable(p: SeatingRef): Promise<HubResult<{ changed: boolean }>>;
+  /** 02q §6.4: "I'll take it" on a table of nobody */
+  /** 02q B-1; false = somebody was faster, or it is over */
+  closeGuestCall(p: { alert_id: string }): Promise<HubResult<{ done: boolean }>>;
+  claimTable(p: SeatingRef): Promise<HubResult<{ holder_staff_id: string }>>;
   forceMoveTable(p: ForceMovePayload): Promise<HubResult<{ changed: boolean }>>;
   requestTableHandover(p: HandoverPayload): Promise<HubResult<{ alert_id: string }>>;
   moveTable(p: MoveTablePayload): Promise<HubResult<{ primary_table_id: string }>>;
@@ -186,6 +216,9 @@ export interface TablesApi {
   callWaiter(p: CallWaiterPayload): Promise<HubResult<CallWaiterResult>>;
   tableMap(floor_id?: string): Promise<HubResult<TableMapBody>>;
   handoverCandidates(table_id: string): Promise<HubResult<HandoverCandidatesBody>>;
+  tableGuests(table_id: string): Promise<HubResult<{ choosing: ChoosingGuests | null; calls?: TableCall[] } & Partial<TablePhones>>>;
+  removeGuestPhone(p: { visit_id: string; member_id: string }): Promise<HubResult<{ removed: boolean }>>;
+  pauseGuestOrders(p: { table_id: string; paused: boolean }): Promise<HubResult<{ paused: boolean }>>;
 }
 
 // ---------------------------------------------------------------------------------------- map store (21a)
@@ -311,9 +344,9 @@ export interface SeatingRound {
 
 /** Q-16: "Call sent · n min" lives on the calling device only, in memory (lost on reload). */
 export interface LocalFlags {
-  /** hub-clock ms of the last call sent from this device for the table */
-  callSentAt(table_id: string): number | null;
-  markCallSent(table_id: string, at_ms: number): void;
+  /** hub-clock ms of the last call sent from this device for the table. `now`: only while that call is open (5 min, the same guests) */
+  callSentAt(table_id: string, now?: { seating_id: string | null; now_ms: number }): number | null;
+  markCallSent(table_id: string, at_ms: number, seating_id: string): void;
   clearCallSent(table_id: string): void;
   subscribe(listener: () => void): () => void;
 }

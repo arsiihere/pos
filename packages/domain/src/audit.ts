@@ -104,6 +104,10 @@ export const AUDIT_ACTIONS = [
   'day_closed',
   'table_lock_force_released',
   'table_holder_changed',
+  // 02q X-8 (V-12, §6.4)
+  'guest_orders_paused',
+  'guest_orders_allowed',
+  'table_qr_code_set',
   'pin_locked_out',
   'device_pin_locked_out',
   'pin_lockout_cleared',
@@ -212,6 +216,13 @@ export const AUDIT_ACTIONS = [
   'supplier_entry_undone',
   'supplier_balance_agreed', // 14 §3.9 (7B)
   'delivery_supplier_changed',
+  // ⚠️ Changed by 15 v0.3 (row A-1): purchase orders (maps in apps/hub/src/purchase/audit-map.ts)
+  'purchase_order_sent',
+  'purchase_order_moved',
+  'purchase_order_lines_closed',
+  // ⚠️ 15 v0.3 O-31, O-33 (row A-1): petty cash joined to deliveries (maps in apps/hub/src/suppliers/audit-map.ts)
+  'petty_cash_joined',
+  'petty_cash_unjoined',
   // ⚠️ Changed by 12 v1.3 (row AU-1, 04 v1.0.12): delivery (maps in apps/hub/src/delivery/audit-map.ts, with each
   // event's task); the blacklisted_cod request pair; rider_short uses 05's money_request_raised / _answered
   'delivery_came_back',
@@ -548,6 +559,18 @@ const BUILT_IN: Record<string, AuditMap> = {
         alert_id: str(p, 'alert_id'),
       },
     };
+  },
+
+  // 02q V-12
+  GuestOrdersPaused: (e) => {
+    const table_id = str(e.payload, 'table_id') ?? e.stream_id;
+    return { action: e.payload['paused'] === true ? 'guest_orders_paused' : 'guest_orders_allowed', subject_type: 'table', subject_id: table_id, table_id };
+  },
+
+  // 02q §6.4: never the code itself
+  TableQrCodeSet: (e) => {
+    const table_id = str(e.payload, 'table_id') ?? e.stream_id;
+    return { action: 'table_qr_code_set', subject_type: 'table', subject_id: table_id, table_id };
   },
 
   StaffPinLockedOut: (e) => ({

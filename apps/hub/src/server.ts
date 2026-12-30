@@ -14,6 +14,7 @@ import type { Clock } from './lib/clock.js';
 import type { IdGen } from './lib/ids.js';
 import type { SecretGen } from './lib/secrets.js';
 import { registerAlerts } from './alerts/index.js';
+import { registerGuest } from './guest/index.js';
 import { registerTables } from './tables/index.js';
 import { registerCustomers } from './customers/index.js';
 import { registerOrders } from './orders/index.js';
@@ -48,6 +49,7 @@ import { registerRecordCount } from './inventory/commands/record-count.js';
 import { registerReverseInventoryEntry } from './inventory/commands/reverse-inventory-entry.js';
 import { registerCloseDailySheet } from './inventory/commands/close-daily-sheet.js';
 import { registerSuppliers } from './suppliers/index.js';
+import { registerPurchase } from './purchase/index.js';
 import { registerInventoryDayQuery } from './inventory/queries/inventory-day.js';
 import { registerReceiptsQuery } from './inventory/queries/receipts.js';
 import { registerDailySheetQueries } from './inventory/queries/daily-sheets.js';
@@ -80,6 +82,7 @@ import { hubTime } from './lib/hub-time.js';
 import {
   ADMIN_KITCHEN_SCREENS_DIST_DIR,
   ADMIN_CUSTOMERS_DIST_DIR,
+  ADMIN_TABLE_CARDS_DIST_DIR,
   ADMIN_FISCAL_DIST_DIR,
   ADMIN_FOOD_COST_DIST_DIR,
   ADMIN_OWNER_DIST_DIR,
@@ -301,6 +304,7 @@ export function buildHubServer(deps: HubDeps, options: BuildHubOptions = {}): Fa
   registerAppUpdateRoutes(app, deps);
   registerAlerts(app, deps);
   registerTables(app, deps);
+  registerGuest(app, deps); // 02q §3.2, §6.4
   registerOrders(app, deps);
   registerDeliveryCommands(app); // ⚠️ 12 v1.4 §6.1: the delivery commands
   registerDeliveryBoardQuery(app); // ⚠️ 12 v1.4 Q1 (task 8)
@@ -335,6 +339,7 @@ export function buildHubServer(deps: HubDeps, options: BuildHubOptions = {}): Fa
   registerInventoryDayQuery(app); // 08 Part D §6.6 day view (08d h6)
   registerReceiptsQuery(app); // 08 v1.4.8 E5-10
   registerSuppliers(app); // 14 v0.3
+  registerPurchase(app, deps); // 15 v0.3
   registerDailySheetQueries(app); // 08 Part D §6.8, §6.9 GET /queries/daily-sheets, daily-sheet (08d c2)
   registerUiAssets(app);
   // §7.1: the built /admin/stock page; no credentials, like 00's admin pages (M79).
@@ -375,6 +380,7 @@ export function buildHubServer(deps: HubDeps, options: BuildHubOptions = {}): Fa
   registerClientDist(app, { prefix: '/admin/owner/', dir: ADMIN_OWNER_DIST_DIR, routeConfig: { group: 'admin-page' } });
   // ⚠️ 13 v1.1 row H-2 (00 HPA): the hub admin Backfill customers page
   registerClientDist(app, { prefix: '/admin/customers/backfill/', dir: ADMIN_CUSTOMERS_DIST_DIR, routeConfig: { group: 'admin-page' } });
+  registerClientDist(app, { prefix: '/admin/table-cards/', dir: ADMIN_TABLE_CARDS_DIST_DIR, routeConfig: { group: 'admin-page' } }); // 02q R12-3
   installCors(app, deps.config.cors_origins);
   bindConfigPoller(
     app,

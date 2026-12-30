@@ -35,8 +35,11 @@ export type AuditEntity =
   | 'delivery_areas'
   | 'delivery_charge_rules'
   | 'delivery_charge_item'
+  | 'menu_photo' // 02q §5.4 (0042; entity id = the dish's or the deal's)
+  | 'table_qr' // 02q §6.6 (0041; entity id = branch_id)
   | 'delivery_price_keep' // 08 v1.4.9 A-3 (0039; entity id = stock_item_id)
-  | 'supplier'; // 14 v0.3 P-1 (0040); never its phone
+  | 'supplier' // 14 v0.3 P-1 (0040); never its phone
+  | 'stock_item_ordering'; // 15 v0.3 O-1, O-3 (0041; entity id = stock_item_id)
 export type AuditAction =
   | 'create'
   | 'update'

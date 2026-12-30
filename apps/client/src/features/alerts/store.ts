@@ -344,7 +344,9 @@ export function createAlertStore(deps: AlertStoreDeps): AlertStore {
     onInbox(incoming) {
       for (const r of incoming) {
         // AD-163: the latest server view wins; listing a row is not showing it (m6 shown set untouched)
-        const row = merge(r, r.card === undefined);
+        // ⚠️ 01d v1.3.48 IB-1: a page read before the close may arrive after it: a closed alert never opens again (as onAlert)
+        const late = rows.get(r.alert_id)?.state === 'closed' && r.state !== 'closed';
+        const row = merge(late ? { ...r, state: 'closed' } : r, r.card === undefined);
         markEscalated(r);
         if (row.state === 'closed') close(row.alert_id, {});
         else if (row.seen_by_me) hideBanner(row.alert_id);

@@ -1,5 +1,5 @@
 import { childQuantity, optionChargeMinor, orderLineTotalMinor, type Unit } from '@pos/domain';
-import type { BranchConfig, ConfigDeal, ConfigItem, ConfigModifierOption } from '@pos/events';
+import { newOrderCashDue, type BranchConfig, type ConfigDeal, type ConfigItem, type ConfigModifierOption, type NewOrderLine } from '@pos/events';
 import type { CarType, EtaDraft, EtaPreviewBody, OrderType, ServeMode, SubmitLine } from '../contracts';
 import type { CartDelivery } from '../delivery/shared/intake-model';
 import type { CartPickup } from './pickup';
@@ -132,10 +132,17 @@ export const configUnits =
  * `unknown`: the screen shows "—", never a lower price.
  */
 export type LineMoney = { kind: 'ok'; minor: number } | { kind: 'pending'; minor: number } | { kind: 'unknown' };
+/** `taxed`: the hub's bill lines of the cart line (the item, each linked option, the deal), each under its own tax class */
+type PricedLine = { kind: 'ok' | 'pending'; minor: number; taxed: NewOrderLine[] } | { kind: 'unknown' };
 
-const UNKNOWN: LineMoney = { kind: 'unknown' };
+const UNKNOWN = { kind: 'unknown' } as const;
 
 export function cartLineMoney(config: BranchConfig, line: CartLine, unitOf: UnitOf): LineMoney {
+  const m = pricedLine(config, line, unitOf);
+  return m.kind === 'unknown' ? m : { kind: m.kind, minor: m.minor };
+}
+
+function pricedLine(config: BranchConfig, line: CartLine, unitOf: UnitOf): PricedLine {
   if (line.deal_id !== undefined) {
     const deal = dealOf(config, line.deal_id);
     if (deal === undefined || line.quantity === null) return UNKNOWN;
@@ -158,7 +165,7 @@ export function cartLineMoney(config: BranchConfig, line: CartLine, unitOf: Unit
       parts.push({ sale_unit: unit, quantity: part.quantity, extra_price_minor: offered.extra_price_minor, option_charges_minor: charges });
     }
     const total = orderLineTotalMinor({ line_kind: 'deal', price_minor: deal.price_minor, quantity: dealQty, parts });
-    return total === null ? UNKNOWN : { kind: 'ok', minor: total };
+    return total === null ? UNKNOWN : { kind: 'ok', minor: total, taxed: [{ amount_minor: total, tax_class_id: deal.tax_class_id }] };
   }
   const item = itemOf(config, line.item_id);
   const unit = line.item_id === undefined ? null : unitOf(line.item_id);
@@ -166,6 +173,7 @@ export function cartLineMoney(config: BranchConfig, line: CartLine, unitOf: Unit
   // a piece parent always has its quantity (V18); only a weighed line may wait for its weight
   if (line.quantity === null && unit === 'piece') return UNKNOWN;
   let children = 0;
+  const taxed: NewOrderLine[] = [];
   const plain: number[] = [];
   for (const o of line.options) {
     const option = optionOf(config, o.option_id);
@@ -177,10 +185,13 @@ export function cartLineMoney(config: BranchConfig, line: CartLine, unitOf: Unit
       const child = orderLineTotalMinor({ line_kind: 'option_child', price_minor: option.price_minor, quantity: childQty, option_charges_minor: [] });
       if (child === null) return UNKNOWN;
       children += child;
+      taxed.push({ amount_minor: child, tax_class_id: itemOf(config, option.linked_item_id)?.tax_class_id ?? null });
     }
   }
   const parent = orderLineTotalMinor({ line_kind: 'item', price_minor: item.price_minor, quantity: line.quantity, sale_unit: unit, option_charges_minor: plain });
-  return parent === null ? { kind: 'pending', minor: children } : { kind: 'ok', minor: parent + children };
+  return parent === null
+    ? { kind: 'pending', minor: children, taxed }
+    : { kind: 'ok', minor: parent + children, taxed: [{ amount_minor: parent, tax_class_id: item.tax_class_id }, ...taxed] };
 }
 
 /** Σ of the lines' money (a pending weight's parent counts after weighing; its children now); null if a line is unknown. */
@@ -192,6 +203,26 @@ export function cartTotal(config: BranchConfig, cart: Cart, unitOf: UnitOf): num
     sum += m.minor;
   }
   return sum;
+}
+
+/**
+ * ⚠️ 12 DR-3 (02q QA P1-18, money): a delivery cart's cash due with its tax and rounding, by the hub's own sum
+ * (`newOrderCashDue`), so the number read out before Send is the one on the board after it. `tax_minor` = what is added
+ * to Items + Delivery (null = the prices include the tax). Null while a line's price is unknown. The rules are read for
+ * the calendar day; the hub checks the tender on its business day.
+ */
+export function deliveryDue(config: BranchConfig, cart: Cart, unitOf: UnitOf, charge_minor: number | null, today: string): { due_minor: number; tax_minor: number | null } | null {
+  const lines: NewOrderLine[] = [];
+  for (const l of cart.lines) {
+    const m = pricedLine(config, l, unitOf);
+    if (m.kind === 'unknown') return null;
+    lines.push(...m.taxed);
+  }
+  if (charge_minor !== null) lines.push({ amount_minor: charge_minor, tax_class_id: config.delivery?.charge_item?.tax_class_id ?? null });
+  const sum = lines.reduce((n, l) => n + l.amount_minor, 0);
+  const due = newOrderCashDue(config, today, lines);
+  if (due === null) return { due_minor: sum, tax_minor: null };
+  return { due_minor: due.due_minor, tax_minor: due.added_tax && due.due_minor > sum ? due.due_minor - sum : null };
 }
 
 /** The count in the cart head ("6 items"): units of piece lines and deals, 1 per weighed line (the day's unit). */
@@ -323,7 +354,7 @@ export interface DraftTarget {
   table_id?: string;
   seating_id?: string;
   /** ⚠️ 02b v1.0.42 DN-2: a FREE table (no seating yet) */
-  open_table?: { table_id: string; party_size: number };
+  open_table?: { table_id: string; party_size: number; guest_visit?: string };
 }
 
 /** §6.14: the SubmitOrder lines without ids; the temp keys are the device ids, so a reply maps onto the lines. */
@@ -332,7 +363,7 @@ export function toEtaDraft(cart: Cart, target: DraftTarget): EtaDraft {
     order_type: target.order_type,
     ...(target.table_id === undefined ? {} : { table_id: target.table_id }),
     ...(target.seating_id === undefined ? {} : { seating_id: target.seating_id }),
-    ...(target.open_table === undefined ? {} : { open_table: { ...target.open_table } }),
+    ...(target.open_table === undefined ? {} : { open_table: { table_id: target.open_table.table_id, party_size: target.open_table.party_size } }),
     ...(cart.order_note === undefined ? {} : { order_note: cart.order_note }),
     // 02b-TK C1-2: the takeaway contact is not timing; it never travels in the preview's query string
     ...(target.order_type === 'parking' && cart.parking !== undefined ? { parking: { ...cart.parking } } : {}),

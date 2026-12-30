@@ -1,12 +1,17 @@
 # 05 Billing — v1.0.106
 
-## Door payments through the settle (12r v0.9 §4.3) — v1.0.106
+## The desk never says "nothing was taken" when money was taken — v1.0.106
 
-**v1.0.106 — READY (2026-12-29, with 12r, approved by the owner the same day; 12r phase 3).** On v1.0.105. The reasons are in [12r](12r_Rider_App_Spec_v0.9.md); markers "⚠️ Changed by 12r v0.9 (row B-n)" go in the code. Rows B-1, B-2, B-4 come with 12r phase 4.
+**v1.0.106 — READY (2026-12-29, lead of 02q; found by Chrome QA of 02q as P1-4, a fault that `main` has).** On v1.0.105. (Written as v1.0.105 beside 14 v0.3's; the markers in the code still say "v1.0.105 PC-…".) **Client only (`features/desk`)**: no command, event, error code or migration; the hub's refusals stay as they are.
 
-| Row | Change |
-|---|---|
-| B-3 | BL-0 `keyCashDue`, `AddPayment`: a **named** mode that was switched off can still be priced and booked, **through the rider's settle only**: `keyCashDue(…, { extra_mode_ids })` prices it (compute takes active modes only otherwise), and the inner `AddPayment` accepts it with `door: true`. The desk's own `AddPayment` still refuses a switched-off mode (12r DP-7; test R17). |
+| Row | Rule | Tests |
+|---|---|---|
+| **PC-1** | **Before the money.** The desk reads the bill's own blocks (the ones the bill screen shows as `billing.blocks.*`: a dish not weighed, a void waiting, a tax not resolved). While the split has one, no payment is sent, by any method, for "Final bill", "Final with PRA" or a mixed payment: the pay column names the reason and the dish. It clears by itself when the block goes. | a bill with a dish not weighed: Paid sends no `AddPayment`; the dish weighed: it pays as before |
+| **PC-2** | **After the money.** If `CloseSplit` is refused after `AddPayment` was accepted (the block came in between), the desk says that the money **is** in: "**Rs {amount} is taken. The bill can't close yet: {reasons}**" (en + ur), the reasons in words, never a raw `{…}`. "Not paid — nothing was taken" is said only when no payment was written. The amount box is emptied, no change is offered for money already on the bill, and the bill is read again. | `AddPayment` ok, then `CloseSplit` 409 `BILL_CLOSE_BLOCKED`, for each of the three reasons |
+| **PC-3** | **Finishing it.** Once the block is gone the desk closes the bill with **no second `AddPayment`** (nothing is due). Change owed from the first payment is shown once. The same after leaving the bill and opening it again, and at another counter. | one `AddPayment` and one accepted `CloseSplit` over the whole story; the shift's cash equals the bill |
+| **PC-4** | **Money above a bill that got cheaper** (QA P1-23; adds to D-14, by §3.5 (7) and H17-1): when a void is approved after the money is in, the give-back panel opens on **every** bill whose payments are above its due, not only on a reopened one. | as built with P1-23 |
+| **PC-5** | **Remove after money was given back** (QA P1-32; adds to §3.5 (7), D-14): on a bill never closed before, once a split has a payment `out`, and while that `out` stands, `RemovePayment` refuses every `in` of that split: `409 BILL_NOT_OPEN { bill_id, state: 'money_given_back' }` (an existing code, no new one). Checked where the payment is looked at anyway, so for the direct removal, for the request, and again when a manager approves a request made before the give-back. A reopened bill: as before. The `out` itself goes as before, with the Manager's approval (DG-5: a give-back typed by mistake); after that the `in` can go too. (Lead's review, 29 Dec 2026: the first wording refused the `out` as well and so took DG-5 away.) | hub integration tests: direct, request, late approval, reopened bill |
+| **PC-6** | **The words of the request** (QA P2-6): asking a manager to remove a payment `out` (a give-back typed by mistake) says so: "**Take back a give-back**", with the amount and the method, on the banner, the card, the PIN page and in the cashier's waiting list. Not a new kind and no new event field: the raise puts the kind's second lock key (`lock_variants`, as `petty_cash` does for "Cash to safe"), and the request's note query, which finds the payment already, tells the signed-in card its direction. A request for a payment `in`: as before. | the request for an `out` and for an `in`, each on banner, card, PIN page, list; en and ur |
 
 ## Suppliers and khata (14 v0.3 §4) — v1.0.105
 

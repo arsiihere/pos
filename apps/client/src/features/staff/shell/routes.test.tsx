@@ -25,6 +25,7 @@ import {
   withoutFocus,
   tableHref,
   zonesHref,
+  freeOrderHref,
 } from './routes';
 import { isSlotRoute, slotContent } from './slots';
 
@@ -44,6 +45,11 @@ function slot(hash: string, deviceType: 'tablet' | 'cashier_kiosk' | 'phone' = '
 }
 
 describe('[02 W0.6] staff routes', () => {
+  it('02q V-4: the free table route keeps the visit of "same guests"', () => {
+    expect(matchStaffRoute(freeOrderHref('T7', 4, null, 'V9'))).toMatchObject({ name: 'order', free: { guests: 4, guest_visit: 'V9' } });
+    expect(matchStaffRoute(freeOrderHref('T7', 4))).toMatchObject({ free: { guests: 4 } });
+  });
+
   it('[02 W0.6] #/tables, #/tables/:id, #/order/:type/:id, #/orders, #/orders/:id, #/held, #/zones, #/queue, #/me each render their slot; #/takeaway = the takeaway order screen (A-7; 02b-TK C2-1), #/ is the inbox', () => {
     expect(slot('/tables').mounts).toEqual([TableMap]);
     const table = slot(tableHref('TB 4', 'S1'));

@@ -37,7 +37,7 @@ const supplierNow = (v: string): string => `CASE WHEN json_extract(${v}, '$.supp
         'supplier_id', json_extract(${v}, '$.supplier_id'),
         'name', (SELECT s.name FROM suppliers_added s WHERE s.supplier_id = json_extract(${v}, '$.supplier_id')),
         'owed_minor', (SELECT COALESCE(SUM(l.debt_minor), 0) FROM supplier_lines l WHERE l.supplier_id = json_extract(${v}, '$.supplier_id')),
-        'bills', json((SELECT json_group_array(json_object('kind', b.kind, 'date', b.date, 'amount_minor', b.amount_minor - b.reduced_minor)) FROM supplier_bills b
+        'bills', json((SELECT json_group_array(json_object('kind', b.kind, 'date', b.date, 'amount_minor', b.amount_minor - b.reduced_minor - b.petty_minor)) FROM supplier_bills b
           WHERE b.gone = 0 AND b.amount_minor IS NOT NULL AND b.bill_id IN (SELECT value FROM json_each(${v}, '$.bill_ids'))))) END`;
 
 /**
@@ -73,7 +73,7 @@ const NOTE_NOW_COLUMN = `CASE a.kind
       WHERE t.subject_id = json_extract(a.values_json, '$.entry_id') AND t.field = 'note')
   END AS note_now`;
 
-// ⚠️ 12r v0.10 (row B-2; 01d v1.3.46): what the manager checks before he approves a door payment's return: the number and the amount
+// ⚠️ 12r v0.10 (row B-2; 01d v1.3.49): what the manager checks before he approves a door payment's return: the number and the amount
 // the cashier found (`door_return_requests`, else what is known of a counted payment), the phone's price, the picture, what
 // the rider tapped; the amounts are the request's own (the approval refuses if they changed). Same statement, answerers only.
 const DOOR_RETURN_COLUMN = `CASE a.kind WHEN 'door_payment_return' THEN (
@@ -170,7 +170,7 @@ function build(ctx: QueryCtx, branchId: string): z.infer<typeof RequestsToAnswer
     const can = mayAnswer(ctx.directory, request, row.requester_staff_id, staffId).ok;
     if (!can && !inbox.has(row.alert_id)) continue;
     const place = { escalation: kind.steps[row.step]?.escalation === true, ...placeOf(row.mine_json, can ? 'answerer' : 'informed') };
-    const card = cardRule({ deviceTarget: row.to_device === 1, set: place.set, for_staff_id: place.for_staff_id, request: true, canAnswer: can });
+    const card = cardRule({ deviceTarget: row.to_device === 1, set: place.set, for_staff_id: place.for_staff_id, for_card: false, request: true, canAnswer: can });
     requests.push(
       RequestToAnswerRow.parse({
         ...(card ? signedInView(row, kind, row.step, place) : lockOnlyView(row, kind, row.step, place)),

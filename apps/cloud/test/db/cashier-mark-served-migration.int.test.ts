@@ -87,7 +87,8 @@ describe('[01b v1.8.1 §6.15] cloud migration 0020_cashier_mark_served.sql', () 
     // delivery-settings migration test)
     // ⚠️ 14 v0.3 R-1 (01b v1.23): + 1 by 0040 on each tenant with an active Owner or Manager (manage-suppliers; its own test:
     // suppliers-migration.int.test.ts)
-    expect((await versions()).tA).toBe(before.tA! + 9);
+    // 15 v0.3 R-1: + 1 more by 0041 (order-stock on the same roles; ordering-migration.int.test.ts)
+    expect((await versions()).tA).toBe(before.tA! + 10);
     // 0020 adds only mark-served; boost-order is 0024's, on the active default cashiers only
     expect((await q(`SELECT role_id FROM role_permissions WHERE permission = 'boost-order' ORDER BY role_id`)).rows).toEqual([{ role_id: 'rA-cash' }, { role_id: 'rB-cash' }]);
     // ⚠️ 01b v1.12 §5.1c: 0022's hand-over-unpaid row on the manager is left out.
@@ -95,7 +96,7 @@ describe('[01b v1.8.1 §6.15] cloud migration 0020_cashier_mark_served.sql', () 
     expect((await q(`SELECT count(*)::int AS n FROM role_permissions WHERE role_id = 'rA-man' AND permission <> 'hand-over-unpaid'
       AND permission NOT IN ('receive-stock', 'record-waste', 'count-inventory', 'close-daily-sheet', 'reverse-inventory-entry',
         'edit-customer', 'blacklist-customer', 'dispatch-delivery', 'settle-rider-cash', 'pause-delivery-area',
-        'close-bill-system-only', 'fiscalize-invoice-later', 'manage-suppliers')`)).rows[0]).toEqual({ n: 0 }); // ⚠️ 13 v1.0 B-1: 0033's four; ⚠️ 12 v1.5 DR-5: 0035's pause-delivery-area; ⚠️ 05 v1.0.101 FB-5, FB-10: 0035's two (same block, no extra bump)
+        'close-bill-system-only', 'fiscalize-invoice-later', 'manage-suppliers', 'order-stock')`)).rows[0]).toEqual({ n: 0 }); // ⚠️ 13 v1.0 B-1: 0033's four; ⚠️ 12 v1.5 DR-5: 0035's pause-delivery-area; ⚠️ 05 v1.0.101 FB-5, FB-10: 0035's two (same block, no extra bump)
     // a migration is not an owner write
     expect((await q(`SELECT count(*)::int AS n FROM config_audit`)).rows[0]).toEqual({ n: 0 });
   });
@@ -113,7 +114,8 @@ describe('[01b v1.8.1 §6.15] cloud migration 0020_cashier_mark_served.sql', () 
     // ⚠️ 12 v1.3 B-1: + 1 each by 0034 (every tenant's Rider role)
     // ⚠️ 12 v1.5 DR-5: + 1 by 0035 (pause-delivery-area on tB's active Manager)
     // ⚠️ 14 v0.3 R-1: + 1 by 0040 (manage-suppliers on tB's active Manager)
-    expect(after.tB).toBe(before.tB! + 8);
+    // 15 v0.3 R-1: + 1 more by 0041 (order-stock on the same roles; ordering-migration.int.test.ts)
+    expect(after.tB).toBe(before.tB! + 9);
     expect(after.tC).toBe(before.tC! + 3); // archived default cashier and the key-less "Cashier" both skipped by 0020
 
     const grantsBefore = await allGrants();

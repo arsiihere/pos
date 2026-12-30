@@ -1,16 +1,12 @@
 # 00 — Hub Platform & Access — Module Spec v1.27
 
-## The rider phone (12r v0.9 §4.3) — v1.27
+## Orders to suppliers (15 v0.3 §4) — v1.27
 
-**v1.27 — READY (2026-12-29, with 12r, approved by the owner the same day; 12r phase 1).** On v1.26. The reasons are in [12r](12r_Rider_App_Spec_v0.9.md); markers "⚠️ Changed by 12r v0.9 (row H-n)" stand at each changed rule. Row W-1 (map file, security header) comes with 12r phase 6.
+**v1.27 — READY (2026-12-29, with 15 v0.3; 08e Phase 8A, N-6 and N-7).** On v1.26. The rules are in [15](15_Purchase_Orders_Spec_v0.3.md); markers "⚠️ 15 v0.3 (row X)" stand in the code.
 
 | Row | Change |
 |---|---|
-| H-1 | §3.7, §4.2: `CommandDef.queuedFloor?: 'session' \| 'handler'`, default `'session'` (as built). `'handler'`: `ctx.queuedAt = min(now, X-Queued-At)`, without the session-start limit; the handler sets the lower bound. Only on a `queueable` command, else a startup error. Used by `MarkDeliveryDelivered`, `MarkDeliveryCameBack`, `RecordDoorPayment` only (12r RC-2). |
-| H-2 | §3.3, §3.9, §4.2, §6.21: device type `rider`; `CommandCtx.actor.deviceType`; `requireDevice` refuses a `rider` device everything outside one allow-list (12r RP-4) with `403 DEVICE_TYPE_NOT_ALLOWED`, admin routes too; `/ws` refuses it in every accept path (close `4403`). |
-| H-3 | §5.1, §6.36 – §6.38: `app_releases` per app, `staff` or `rider`; the hub picks the app from the caller's device type; CLI `--app` (12r §5). |
-| H-4 | M95, §3.4: a `rider` device gets no pause row at boot and is never over the cap; the plain idle rule (M46) applies (12r RS-3). |
-| H-5 | §3.7: `HANDLER_CHECKED_COMMANDS` gains `ConfirmBag`. §6.31: the approved answer adds `tenant_id`, `branch_id`; the app builds its own commands (12r §6.1). |
+| H-1 | The error codes of 15 §7 and the registered projection `purchase` (whole-append statement pins + 1); hub migration `0054_purchase_orders.sql` (15 §5). |
 
 ## Suppliers and khata (14 v0.3 §4) — v1.26
 
@@ -419,7 +415,7 @@ Additive or internal; no error code, endpoint, event or merged migration change.
 |---|---|---|---|---|
 | H-1 | WS **alert mode**: `auth` without `session_token`; alert frames only, `receipt` in; separate socket list (never `deliver()`, audiences, catch-up); one alert-mode socket per device (`4409`); session sockets also accept `receipt` | M12, M94 | §6.21 | #26, #59 |
 | H-2 | `WsServerMessage` adds `alerts_open`, `alert`, `alert_seen`, `alert_closed`; `WsClientMessage` adds `receipt`; `auth.session_token` optional | M94 | §6.21 | #26, #29 A `TOKEN_REVOKED` rejection (05b v1.0.1 O-20) is handled the same way as `NOT_TABLET`. |
-| M95 | **A staff session's idle clock is paused while its device has no open socket** (02b v1.0 H-1, owner 2026-11-07). The hub keeps in memory, per device, its open sockets (session or alert mode), `paused_at` and `paused_since`. When the last socket closes (or the hub terminates it after a missed pong), `paused_at = paused_since = now`; at boot every device starts paused at `HubStarted.hub_down_at` (boot time on a first boot). At the device's next contact — an authenticated request or a socket connect — **before** M46's idle check, its staff session's in-memory `last_activity_at` moves forward by `now − paused_at` and `paused_at` is cleared; if the device still has no open socket, `paused_at = now` again. `paused_since` is cleared only when a socket of the device opens. The sweeper skips a paused device's session and its 15 s flush (M5) writes the shifted `last_activity_at` of paused devices. **Cap:** when `now − paused_since > queue_auto_send_max_ms` (01a branch setting, default 14 400 000) the sweeper ends the session `idle_timeout`. The shift is not activity (M59): a connected device that only pongs still idles out. Station and admin sessions are unchanged. ⚠️ Changed by 12r v0.9 (row H-4): a `rider` device is outside this rule: no pause row at boot, never over the cap; it opens no socket, so the plain idle rule (M46) applies. | A waiter's tablet that loses Wi-Fi for longer than the idle TTL would otherwise lose its queued orders (E5); the device runs its own idle lock (02b §8), so a paused session is not a way to use someone else's login. Cost: up to 30 s of a dead link (missed pong) counts as idle; a client that ignores its own lock can use a paused session after reconnect until it idles out, bounded by the cap. | §3.4 expiry, §7.3 sweeper (M46, M5 extended) |
+| M95 | **A staff session's idle clock is paused while its device has no open socket** (02b v1.0 H-1, owner 2026-11-07). The hub keeps in memory, per device, its open sockets (session or alert mode), `paused_at` and `paused_since`. When the last socket closes (or the hub terminates it after a missed pong), `paused_at = paused_since = now`; at boot every device starts paused at `HubStarted.hub_down_at` (boot time on a first boot). At the device's next contact — an authenticated request or a socket connect — **before** M46's idle check, its staff session's in-memory `last_activity_at` moves forward by `now − paused_at` and `paused_at` is cleared; if the device still has no open socket, `paused_at = now` again. `paused_since` is cleared only when a socket of the device opens. The sweeper skips a paused device's session and its 15 s flush (M5) writes the shifted `last_activity_at` of paused devices. **Cap:** when `now − paused_since > queue_auto_send_max_ms` (01a branch setting, default 14 400 000) the sweeper ends the session `idle_timeout`. The shift is not activity (M59): a connected device that only pongs still idles out. Station and admin sessions are unchanged. | A waiter's tablet that loses Wi-Fi for longer than the idle TTL would otherwise lose its queued orders (E5); the device runs its own idle lock (02b §8), so a paused session is not a way to use someone else's login. Cost: up to 30 s of a dead link (missed pong) counts as idle; a client that ignores its own lock can use a paused session after reconnect until it idles out, bounded by the cap. | §3.4 expiry, §7.3 sweeper (M46, M5 extended) |
 | H-3 | `'checked-in-handler'` marker for `HANDLER_CHECKED_COMMANDS`; `pinCheck`, `preRead`; `checkPin` `prepare` (read-only view) / `onMatch` / `onMismatch` / `onPrepareFailed` (one counting transaction for both PINs); `testHooks.betweenVerifyAndWriter` | M94 | §3.5, §3.7, §4.2 | #33, #44, #54, #60, #66 |
 | H-4 | `ws.sendToDevices`, `ws.sendToStaff`, `ws.connectedSessions()` | M94 | §4.2 | #28, #61 |
 | H-5 | Tablet app update, pilot minimum: §6.36 `GET /app/android/latest`, §6.37 `GET /app/android/<version_code>.apk`, §6.38 CLI `app-release add` / `mark-good`; §8.1 background service | M94 | §6.36–§6.38, §8.1 | #40, #65 |
@@ -788,7 +784,7 @@ The v1.12.2 diagram, kept as history (its first line is Removed by 05a (row H-1)
 ```
 
 - A device row is created only by a successful ~~pair or~~ approval (⚠️ Changed by 05a (row H-1): `ApprovePairingRequest`, for every type). REVOKED is terminal (`403 DEVICE_REVOKED`); re-pairing creates a new row.
-- `device_type ∈ { tablet, cashier_kiosk, kds, phone }` (⚠️ Changed by 12r v0.9 (row H-2): and `rider`, a rider's phone: 05a v1.0.18 A-1; it may call only 12r RP-4's allow-list). `kds` has a `station_id` and opens station sessions only; the others open staff sessions only (`403 DEVICE_TYPE_NOT_ALLOWED`). ~~`phone` has an `owner_staff_id`; only the owner logs in (M38).~~ ⚠️ Changed by 05a (rows H-1, H-4): `device_type` now means hardware only and never changes on a row. Every non-kds device is a **staff device** with a profile (05a §4.2 `DeviceProfileSet`: `device_name`, `access` (`everyone` or `listed`), `staff_ids`, `screens`, `point_id`); a kds device has none. New rows have no `owner_staff_id` (05a §5.1). Who may sign in: §3.5.
+- `device_type ∈ { tablet, cashier_kiosk, kds, phone }`. `kds` has a `station_id` and opens station sessions only; the others open staff sessions only (`403 DEVICE_TYPE_NOT_ALLOWED`). ~~`phone` has an `owner_staff_id`; only the owner logs in (M38).~~ ⚠️ Changed by 05a (rows H-1, H-4): `device_type` now means hardware only and never changes on a row. Every non-kds device is a **staff device** with a profile (05a §4.2 `DeviceProfileSet`: `device_name`, `access` (`everyone` or `listed`), `staff_ids`, `screens`, `point_id`); a kds device has none. New rows have no `owner_staff_id` (05a §5.1). Who may sign in: §3.5.
 - Revoking ends the device's active sessions (staff/station and admin) in the same transaction (`'device_revoked'`) and closes its sockets with `4403`.
 - ⚠️ Changed by 05a (row H-4): a directory removal that empties a device's `listed` list revokes a **phone** (`cause: 'owner_removed'`, whatever its list size was) and turns **any other** device `everyone` with `needs_review` (never revoked, so its drawer shift, printer routes, device targets and point keep running) (05a M-5, §6.9).
 
@@ -819,7 +815,6 @@ The v1.12.2 diagram, kept as history (its first line is Removed by 05a (row H-1)
 - **Activity (M59):** commands, logins and opted-in queries refresh `last_activity_at` in memory; the sweeper persists it.
 - **Expiry (M46):** guard and login transaction end idle sessions on contact; the sweeper (every 15 s) ends the rest. Station sessions never idle out. ⚠️ Changed by 00 v1.13 (row H-1): display sessions never idle out either (`idle_ttl_ms` null, M96), and M95 never pauses or ends them.
   ⚠️ Changed by 02b v1.0 (H-1): a staff session's idle clock is paused while its device has no open socket (M95); the guard and login apply M95's shift before M46's check; the sweeper skips paused devices and ends a session paused longer than `queue_auto_send_max_ms` (`now − paused_since`) with `idle_timeout`.
-  ⚠️ Changed by 12r v0.9 (row H-4): `rider` devices are never paused.
 - **Restore (M40, M48):** forward reconciliation from checkpoint; step 4b runs only when `staff_sessions` is empty while session events exist (cloud-only restore) and ends every session that has `SessionStarted` and no `SessionEnded` with `'hub_restored'`.
 - An ended session token gets `401 SESSION_EXPIRED`; an unknown one `401 SESSION_INVALID` (except the M19 replay path and the logout routes).
 
@@ -941,8 +936,6 @@ POST /commands/:name   or   POST /admin/commands/:name
  ── device session for /commands (staff or station; idle check M46) ── 401 SESSION_INVALID / SESSION_EXPIRED
       ⚠️ Changed by 02b v1.0 (H-1): M95's shift runs first; then X-Queued-At on a queueable
       command → ctx.queuedAt = clamp(started_at − 120 000, now); ignored on other commands
-      ⚠️ Changed by 12r v0.9 (row H-1): queuedFloor 'handler' → ctx.queuedAt = min(now, X-Queued-At);
-      the handler sets the lower bound
  ── body actor_id = session staff_id (null for station) ─ 400
  ── payload Zod ──────────────────────────────────────── 400
  ── record g0 = authGeneration
@@ -965,7 +958,7 @@ POST /commands/:name   or   POST /admin/commands/:name
 - `payload_hash` = SHA-256 hex of the canonical JSON (keys sorted recursively, no whitespace) of `payload` **with the field named by the command's `pinCheck` removed** (`AnswerRequest`: `pin`; commands without `pinCheck`: the whole payload, unchanged). A PIN never enters `processed_commands`. M19 / M47 replay still matches on `command_id`, device (or admin `session_id`), command type and this hash; a replay that differs only in the PIN replays the stored response (no new effect). The SQL comment on `payload_hash` in `0001` is unchanged in the merged migration; the rule lives in `apps/hub/src/lib/hash.ts` and the pipeline.
 - **PIN step (v1.6, H-3):** for a command with `pinCheck`, after "payload Zod": `preRead` (read-only), then `checkPin(…)` (§3.5) whose `prepare` = idempotency re-check, M39 re-check, permission, `handle` (drafts only) and whose `onMatch` = append and `processed_commands`. **Test hook** `testHooks.betweenVerifyAndWriter` between argon2 `verify` and `writer.run` (`pin.ts:70–75`), like `betweenGuardAndWriter` (`route.ts:92`).
 - **`permission: 'checked-in-handler'` (v1.6, H-3):** a staff command whose right depends on the payload declares it; the registry accepts it **only** for `HANDLER_CHECKED_COMMANDS = ['AnswerRequest', 'WithdrawRequest', 'MarkAlertsSeen']` (any other → startup error); such a command needs a staff session (station → `403 PERMISSION_DENIED { session_kind: 'station' }`); `ctx.permission = null`; the handler runs its own right check before writing.
-- ~~**⚠️ Changed by 00 v1.24 (row H-A1, owner 12-Q46): `permission: 'any-staff'`:** any staff session may run the command, no grant check; station → `403 PERMISSION_DENIED { session_kind: 'station' }`; no staff → `403 { grant: 'not_granted' }`; `ctx.permission = null`; the registry accepts it **only** for `ANY_STAFF_COMMANDS = ['ReprintRiderSlip']` (any other → startup error).~~ **Removed by 00 v1.25 (row H-B1, owner 12-Q49).** ⚠️ Changed by 00 v1.25 (row H-B2): `HANDLER_CHECKED_COMMANDS` also lists `ReprintRiderSlip` (with 12's `MarkDeliveryDelivered`, `MarkDeliveryCameBack`, `RecordDoorPayment`). ⚠️ Changed by 12r v0.9 (row H-5): and `ConfirmBag`.
+- ~~**⚠️ Changed by 00 v1.24 (row H-A1, owner 12-Q46): `permission: 'any-staff'`:** any staff session may run the command, no grant check; station → `403 PERMISSION_DENIED { session_kind: 'station' }`; no staff → `403 { grant: 'not_granted' }`; `ctx.permission = null`; the registry accepts it **only** for `ANY_STAFF_COMMANDS = ['ReprintRiderSlip']` (any other → startup error).~~ **Removed by 00 v1.25 (row H-B1, owner 12-Q49).** ⚠️ Changed by 00 v1.25 (row H-B2): `HANDLER_CHECKED_COMMANDS` also lists `ReprintRiderSlip` (with 12's `MarkDeliveryDelivered`, `MarkDeliveryCameBack`, `RecordDoorPayment`).
 
 > ⚠️ Changed by 01d v1.0 (H-3, H-9): `payload_hash` without the PIN field; the PIN step; the handler-checked marker. See 01d §4.5.
 
@@ -1014,7 +1007,7 @@ Applied by a root `onRoute` hook from each route's `config.group`. A hub route-i
 | provisioned | all except `/health`, `/setup*`, `/ui/*` (M81) | `409 HUB_NOT_PROVISIONED` |
 | guest network (`guest_network_cidrs`) | all except `/health` (reduced body, M63) (⚠️ Changed by 00 v1.13 (row H-4); ⚠️ Changed by 00 v1.13 hostile run 1 (M-4): **no** other exemption: the `public` routes are on their own listener, M97) | `403 GUEST_NETWORK_FORBIDDEN` (WS: close `4403`) |
 | client version (`X-Client-Version` < `min_client_version`; absent passes) | `/commands/*`, `/queries/*`, `/auth/*`, ~~`/devices/pair`~~ (Removed by 05a (row H-1)), `/pair/*`, `/ws` | `426 CLIENT_UPGRADE_REQUIRED` (WS: `4426`) |
-| device token (`Authorization: Bearer`) | `/commands/*`, `/queries/*`, `/auth/*`, `/admin/*` except `/admin/auth/bootstrap`, the static pages (M79) and requests carrying a bootstrap admin session | `401 DEVICE_TOKEN_INVALID`; revoked → `403 DEVICE_REVOKED`; ⚠️ Changed by 12r v0.9 (row H-2): a `rider` device outside its allow-list → `403 DEVICE_TYPE_NOT_ALLOWED` |
+| device token (`Authorization: Bearer`) | `/commands/*`, `/queries/*`, `/auth/*`, `/admin/*` except `/admin/auth/bootstrap`, the static pages (M79) and requests carrying a bootstrap admin session | `401 DEVICE_TOKEN_INVALID`; revoked → `403 DEVICE_REVOKED` |
 | device session (`X-Session-Token`, staff/station, same device, idle check M46; ⚠️ Changed by 00 v1.13 (row H-1): a `display` session only on a route with `allowDisplay`, else `401 SESSION_INVALID`, M96) | `/commands/*` after the M19 fast path; `/queries/*` with `session: 'required'`; `POST /auth/logout` (accepts ended) | `401 SESSION_INVALID` / `401 SESSION_EXPIRED` |
 | admin session (`X-Admin-Session`, kind admin, same device unless bootstrap, idle check M46, `access-hub-admin` re-resolved M61) | `/admin/*` except `/admin/auth`, `/admin/auth/bootstrap`, `/admin/login-roster` (⚠️ Changed by 05a (row H-7): and 05a's `POST /admin/recovery-link`, route group `admin-device-public`, 05a §6.11) and the static pages (M79) | `401 ADMIN_SESSION_REQUIRED`; permission lost → `403 PERMISSION_DENIED` |
 | roster access | `/admin/login-roster`: device token (tablet/cashier_kiosk/phone) **or** `X-Admin-Bootstrap` header with a live bootstrap token | `401 DEVICE_TOKEN_INVALID` / `401 PAIRING_TOKEN_INVALID` |
@@ -1086,9 +1079,9 @@ The branch API key and backup key never reach SQLite or a backup (D53, M21). ⚠
 
 | Export | Shape | Used by |
 |---|---|---|
-| `defineCommand` | `{ commandType, payloadSchema, queueable?: boolean (⚠️ Changed by 02b v1.0 (H-1), default false; only a queueable command reads `X-Queued-At` as `ctx.queuedAt`, §3.7), queuedFloor?: 'session' \| 'handler' (⚠️ Changed by 12r v0.9 (row H-1), default `'session'`, needs `queueable`, §3.7), sessionKind: 'device' \| 'admin' \| 'both' (⚠️ Changed by 05 (row H-1), `'both'` is registered on `/commands/<name>` and `/admin/commands/<name>`, §3.7), hashOmit?: string[] (⚠️ Changed by 05 (row H-4), dotted payload paths removed before `payload_hash`, §3.7), permission, approvable?, stationScoped?, pinCheck?, preRead?, handle(ctx): { events: EventDraft[], result } }`. `permission` may be `null` only when `stationScoped` and the command is never allowed to staff; `'checked-in-handler'` only for `HANDLER_CHECKED_COMMANDS` (§3.7, v1.6). **`pinCheck(payload, ctx) → { staff_id, pin, field } \| null`** and **`preRead(db, payload, ctx)`** (v1.6, 01d H-3): §3.5 "Commands with a PIN". Every command counts as session activity (M59) | every module with commands |
+| `defineCommand` | `{ commandType, payloadSchema, queueable?: boolean (⚠️ Changed by 02b v1.0 (H-1), default false; only a queueable command reads `X-Queued-At` as `ctx.queuedAt`, §3.7), sessionKind: 'device' \| 'admin' \| 'both' (⚠️ Changed by 05 (row H-1), `'both'` is registered on `/commands/<name>` and `/admin/commands/<name>`, §3.7), hashOmit?: string[] (⚠️ Changed by 05 (row H-4), dotted payload paths removed before `payload_hash`, §3.7), permission, approvable?, stationScoped?, pinCheck?, preRead?, handle(ctx): { events: EventDraft[], result } }`. `permission` may be `null` only when `stationScoped` and the command is never allowed to staff; `'checked-in-handler'` only for `HANDLER_CHECKED_COMMANDS` (§3.7, v1.6). **`pinCheck(payload, ctx) → { staff_id, pin, field } \| null`** and **`preRead(db, payload, ctx)`** (v1.6, 01d H-3): §3.5 "Commands with a PIN". Every command counts as session activity (M59) | every module with commands |
 | `defineQuery` | `{ resource, sessionKind: 'device' \| 'admin' \| 'both' (⚠️ Changed by 05a (row H-6): `'both'` is registered on `GET /queries/<resource>` and `GET /admin/queries/<resource>`, §3.7), session: 'required' \| 'none', allowStation?, deviceTypes?, countsAsActivity?: boolean (default false, M59), querySchema, handle(ctx) }`; `ctx.db` is a read-only connection; ctx = `{ db, page, directory, device, session }` | every module with queries |
-| `CommandCtx` | `{ tx, state (read-only), clock, ids, secrets, actor: { kind, staffId \| null, stationId \| null, sessionId, deviceId, deviceType? (⚠️ Changed by 12r v0.9 (row H-2); absent only for the bootstrap admin) }, permission, branch: { tenantId, branchId }, directory, config }` | handlers |
+| `CommandCtx` | `{ tx, state (read-only), clock, ids, secrets, actor: { kind, staffId \| null, stationId \| null, sessionId, deviceId }, permission, branch: { tenantId, branchId }, directory, config }` | handlers |
 
 **Socket context** passed to audiences and catch-up: `{ deviceId, deviceType, sessionId, kind, staffId, stationId, asOfSeq }`.
 
@@ -1392,8 +1385,6 @@ The index serves 01d's last-activity read and changes no 00 behaviour.
 
 > ⚠️ Changed by 01d v1.0 (H-12, H-14): `app_releases` and `staff_sessions_staff_activity`, created in 01d's `0006`. See 01d §4.5.
 
-> ⚠️ Changed by 12r v0.9 (rows H-2, H-3; hub migration of 12r §5 (a)): the CHECKs of `devices.device_type` and `pair_requests.hardware_hint` gain `'rider'`; `app_releases` gains `app TEXT NOT NULL CHECK (app IN ('staff','rider'))`, its key becomes `(app, version_code)`, and every existing row is `staff`.
-
 **⚠️ Changed by 00 v1.13 (row H-8): `NNNN_display_sessions.sql`.** ⚠️ Changed by run 3 (R3-M-8) Per D6, the migration takes the next free contiguous hub number on `module-02b-tk` when its PR merges. There are no reservations. The 05a `NNNN_device_profiles_board.sql` is separate and follows the same rule. The 02b tracking-cutoff projection is owned by 02b. First line `-- migrate:foreign-keys-off` (no FK refers to `staff_sessions`; the pragma keeps the runner's rebuild recipe, `db/migrate.ts:66-79`). `0002` and `0006` are not edited; the indexes are recreated under their names.
 
 ```sql
@@ -1678,7 +1669,7 @@ Processing (`writer.run`):
 
 | | |
 |---|---|
-| Auth | device token; device type `tablet`, `cashier_kiosk` or `phone` (else `403 DEVICE_TYPE_NOT_ALLOWED`); ⚠️ Changed by 12r v0.9 (row H-2): or `rider`, where the person must also hold `deliver-orders`, else `403 PERMISSION_DENIED` (12r §11.1) |
+| Auth | device token; device type `tablet`, `cashier_kiosk` or `phone` (else `403 DEVICE_TYPE_NOT_ALLOWED`) |
 | Input | `{ staff_id: ULID, pin: /^\d{4,6}$/, takeover?: boolean (default false) }` |
 | Owner check | ~~`phone` and `staff_id ≠ owner_staff_id` → `403 DEVICE_NOT_OWNED`, checked **before** §3.5 step 2 so it is not counted as a PIN failure and no PIN is verified (M38)~~ ⚠️ Changed by 05a (row H-2): **device access check** (§3.5): a `listed` device and `staff_id` not on its list → `403 DEVICE_ACCESS_DENIED { device_id }`, before §3.5 step 2, not counted, no PIN verified; an `everyone` device accepts any directory staff; a staff device with no profile keeps the v1.12.2 rule (05a v1.0.1 R-1, §3.5) |
 
@@ -1871,8 +1862,6 @@ After auth:
 - Tokens are never accepted from the query string or headers on `/ws`.
 - **Session sockets also accept `receipt` frames** after auth (01d §6 batch 3; v1.6).
 
-⚠️ Changed by 12r v0.9 (row H-2): a `rider` device is refused in every accept path below, with or without a session token → close `4403`.
-
 **Alert mode (v1.6, 01d H-1, H-2).** `{ type: 'auth', device_token }` **without** `session_token` (device types `tablet`, `cashier_kiosk`, `kds`, `phone`; device valid, not revoked): the hub sends `alerts_open`, then only `alert` / `alert_seen` / `alert_closed` frames; it accepts only `receipt` frames (any other frame → close `4401`); no catch-up, no event frames. Closed `4403` / `4401` on `DeviceRevoked` / `DeviceTokenRotated` by an after-commit check on those two events (no frame sent first). **Alert-mode sockets are kept in a separate list**, never passed to `deliver()`, `registerEventAudience` audiences or `registerCatchUp` parts, so the socket context `{ deviceId, deviceType, sessionId, kind, staffId, stationId, asOfSeq }` is unchanged. Keepalive as above (pongs refresh last seen, §6.17). **One alert-mode socket per device:** a new alert-mode auth closes the device's existing alert-mode socket `4409`, logged `{ device_id, old_remote_address, new_remote_address }`. `packages/events/src/ws.ts`: `WsServerMessage` adds `alerts_open`, `alert`, `alert_seen`, `alert_closed`; `WsClientMessage` adds `receipt`, and the `auth` variant's `session_token` becomes optional. Staff-session sockets also get `alert` / `alert_seen` / `alert_closed`; station sockets get device-target alerts (01d §6 batch 3).
 
 > ⚠️ Changed by 01d v1.0 (H-1, H-2): alert mode, `receipt` on session sockets, new frame types. See 01d §4.5.
@@ -2017,7 +2006,7 @@ In `apps/cloud/src/cli/issue-registration-code.ts` using `SystemContext`. New br
 | | |
 |---|---|
 | Auth | header `X-Poll-Secret`; unknown id, wrong secret or expired → `404 PAIRING_REQUEST_NOT_FOUND` (indistinguishable) |
-| Response | `200 { data: { status: 'pending' } }` or `{ status: 'approved', device_id, device_token, device_type, station_id \| null, station_name \| null, branch_name }` (`station_name`: M92) (repeatable until `expires_at`; `branch_name` from config, M78). ⚠️ Changed by 05a (row H-1): `approved` adds `screens` (05a §6.2); `kds` → `/kds/`, others → `/staff/` (unchanged); query count unchanged. ⚠️ Changed by 12r v0.9 (row H-5): `approved` adds `tenant_id`, `branch_id` |
+| Response | `200 { data: { status: 'pending' } }` or `{ status: 'approved', device_id, device_token, device_type, station_id \| null, station_name \| null, branch_name }` (`station_name`: M92) (repeatable until `expires_at`; `branch_name` from config, M78). ⚠️ Changed by 05a (row H-1): `approved` adds `screens` (05a §6.2); `kds` → `/kds/`, others → `/staff/` (unchanged); query count unchanged |
 | Query count | 1; no writes |
 
 #### 6.32 `ApprovePairingRequest` (`/admin/commands/approve-pairing-request`; ⚠️ Changed by 05a (row H-1): and `/commands/approve-pairing-request`)
@@ -2083,7 +2072,7 @@ Hub: 6.1–6.4, 6.6–6.21, 6.29–6.32 = 24. Cloud: 6.5, 6.22–6.25, 6.28 = 6.
 
 | | |
 |---|---|
-| Auth | device token (guards §3.9); device type `tablet` (the cashier runs Windows Chrome / Edge, foundation §1, D56), else `403 DEVICE_TYPE_NOT_ALLOWED`. ⚠️ Changed by 12r v0.9 (row H-3): `tablet` reads the `staff` releases, `rider` the `rider` releases; neither sees the other's, here and in §6.37 |
+| Auth | device token (guards §3.9); device type `tablet` (the cashier runs Windows Chrome / Edge, foundation §1, D56), else `403 DEVICE_TYPE_NOT_ALLOWED` |
 | Response | `200 { data: { version_name, version_code, sha256, staged_device_id \| null } }` = the newest release **this device may install**: the newest release if its `staged_device_id` is null (marked good) or equals the calling device; otherwise the newest release with `staged_device_id` null. No such release → `404 ROUTE_NOT_FOUND` |
 | Query count | 1 statement on `app_releases` |
 | Client | the app installs when `version_code` > its own (01d §8.4 windows) |
@@ -2100,7 +2089,6 @@ Hub: 6.1–6.4, 6.6–6.21, 6.29–6.32 = 24. Cloud: 6.5, 6.22–6.25, 6.28 = 6.
 - `app-release add <apk> --version-code N --version-name X --stage <device_id>`: copies the APK into `<data_dir>/apk/`, writes `sha256`, keeps the newest 2 good versions plus the staged one, deletes older files.
 - `app-release mark-good <version_code>`: sets `staged_device_id = null`, releasing it to every tablet.
 - State: `app_releases` (§5.1, v1.6). No event: an installation action, logged by the CLI. Nothing else in the pilot (no rollout percentage, no per-device history). (01d Q5.)
-- ⚠️ Changed by 12r v0.9 (row H-3): both commands take `--app staff \| rider` (default `staff`); `--stage` must name a device of that app; keeping and deleting old files is per app; the rider's files are in `<data_dir>/apk/rider/`.
 
 > ⚠️ Changed by 01d v1.0 (H-5): new §6.36–§6.38. See 01d §4.5 and 01d §8.4.
 > ⚠️ Changed by 01d v1.1 (AD-34, AD-35): §6.36 and §6.37 use route group `admin-device-public` (§3.9); the §6.38 CLI runs as `tsx src/app-update/cli.ts` (`pnpm --filter @pos/hub app-release …`); the hub has no build step. See 01d v1.1 §4.5.

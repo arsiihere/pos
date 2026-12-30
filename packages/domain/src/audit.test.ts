@@ -22,7 +22,7 @@ describe('AUDIT_ACTIONS', () => {
         'void_requested', 'void_answered', 'comp_answered', 'request_answered', 'request_withdrawn', 'request_pin_failed',
         'item_voided', 'item_moved_to_stock', 'item_removed', 'comp_requested', 'line_comped', 'item_returned',
         'line_weight_set', 'order_boosted', 'order_cancelled', 'day_opened', 'day_closed', 'table_lock_force_released',
-        'table_holder_changed', 'pin_locked_out', 'device_pin_locked_out', 'pin_lockout_cleared', 'device_paired',
+        'table_holder_changed', 'guest_orders_paused', 'guest_orders_allowed', 'table_qr_code_set', 'pin_locked_out', 'device_pin_locked_out', 'pin_lockout_cleared', 'device_paired',
         'device_revoked', 'pairing_token_generated', 'station_paused', 'station_capacity_set', 'item_availability_set',
         'request_closed', 'stock_set', 'stock_added', 'zone_stock_set', 'zone_stock_added', 'stock_transferred_out',
         // 05 rows V-3 (04 v1.0.7 §3.6)
@@ -76,6 +76,12 @@ describe('AUDIT_ACTIONS', () => {
         'supplier_entry_undone',
         'supplier_balance_agreed',
         'delivery_supplier_changed',
+        // ⚠️ 15 v0.3 row A-1
+        'purchase_order_sent',
+        'purchase_order_moved',
+        'purchase_order_lines_closed',
+        'petty_cash_joined',
+        'petty_cash_unjoined',
         // ⚠️ 12 v1.3 row AU-1 (04 v1.0.12)
         'delivery_came_back',
         'delivery_address_changed',

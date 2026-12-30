@@ -68,6 +68,21 @@ export interface OwnerTaxLine {
   tax_minor: number;
 }
 
+/** 02q X-10a: rounds sent from guests' phones, and what their items sold for (as `items`: Food cost's revenue). */
+export interface OwnerQr {
+  rounds: number;
+  sales_minor: number;
+  /** X-10: what the phone offered beside a dish (G-4), best sellers first; absent = nothing was offered or taken */
+  suggestions?: OwnerSuggestion[];
+}
+/** `shown` = how often it stood on a phone; `units`, `sales_minor` = what was taken and stayed on the bill (as `items`) */
+export interface OwnerSuggestion {
+  from_item_id: string;
+  item_id: string;
+  shown: number;
+  units: number;
+  sales_minor: number;
+}
 /** Q07-1, Q07-9: see OwnerDay sums.items_meta. */
 /** v0.9.6 Q07-1: Food cost's per-row recipe status (08 `ItemStatus`). A margin shows only for 'costed'; a merge or a
  *  category is 'costed' only when all its rows are, 'no_recipe' only when all are, else 'partial' (Food cost's own rule). */
@@ -118,12 +133,19 @@ export interface OwnerDeliveryLine {
   business_date: string;
   amount_minor: number;
   qty_stock_units: number;
+  /** ⚠️ 15 v0.3 O-27: what the amount was asked for, when bad goods were charged too; absent = the quantity */
+  billed_qty?: number;
   supplier: string | null;
 }
 /** ⚠️ 08 v1.4.9 E6-2: each item's newest priced delivery and the one before it, and how many deliveries have no amount. */
 export interface OwnerDeliveries {
   unpriced_receipts: number;
   items: Array<{ stock_item_id: string; stock_unit: Unit; newest: OwnerDeliveryLine; before: OwnerDeliveryLine | null; before_same_supplier: boolean }>;
+}
+
+export interface OwnerPurchases {
+  received: number;
+  without_order: number;
 }
 
 /** ⚠️ 16 v0.2 K-4: why an item of a closed sheet is not reliable; one per item. */
@@ -209,6 +231,8 @@ export interface OwnerDay {
     /** Q07-1, Q07-9 (owner 2026-12-13): Food cost's coverage of the day and its revenue (the weight), and the units on
      * lines not yet charged (no invoice line). Optional: absent from docs built before it. */
     items_meta?: OwnerItemsMeta;
+    /** 02q X-10a: the guests' phones; absent = none that day */
+    qr?: OwnerQr;
     leaks: { [K in OwnerLeakKind]: K extends 'void' ? OwnerVoidLeak : OwnerLeak };
     evidence: { [K in OwnerLeakKind]: K extends 'void' ? OwnerVoidEvidence[] : OwnerEvidence[] };
     cash: { shifts: OwnerShift[] };
@@ -225,6 +249,8 @@ export interface OwnerDay {
   };
   /** ⚠️ 08 v1.4.9 E6-3: only in the newest session's document; absent = a list that could not be built, or an older hub. */
   deliveries?: OwnerDeliveries;
+  /** ⚠️ 15 v0.3 O-37: the day's deliveries that stand, and those of them without an order before; absent = an older hub. */
+  purchases?: OwnerPurchases;
   /** ⚠️ 16 v0.2 K-7: null = the day has no closed sheet; absent = an older hub (or a sheet that could not be read). */
   shortage?: OwnerShortage | null;
 }
@@ -292,6 +318,8 @@ export interface MergedOwnerDays {
   items: OwnerSums['items'] | null;
   /** Q07-1, Q07-9: null when any doc lacks it. */
   items_meta: OwnerItemsMeta | null;
+  /** 02q X-10a: summed over the days that have it; null = none has */
+  qr: OwnerQr | null;
   leaks: OwnerSums['leaks'] | null;
   /** Concatenated, newest first, capped at OWNER_VIEW_ROWS_MAX per kind. */
   evidence: OwnerSums['evidence'] | null;
@@ -490,6 +518,8 @@ export interface OwnerSalesView extends OwnerViewHead {
   items_coverage: { coverage_bp: number; unreliable: boolean } | null;
   /** Q07-9: "includes N on open bills (not yet charged)"; null = unknown. */
   items_open_units: number | null;
+  /** 02q X-10a: null = no order from a phone */
+  qr: OwnerQr | null;
   /** Items summed by category_id (null = uncategorised). */
   /** v0.9.6 Q07-1: `status` as Food cost's rule over the category's items; a margin only for 'costed'. */
   categories: Array<{ category_id: string | null; units: number; sales_minor: number; cost_minor: number; uncosted_units: number; status: OwnerItemStatus }> | null;

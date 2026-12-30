@@ -549,6 +549,8 @@ describe('[08b §8.4, §8.5] labels and the B17 refusal text', () => {
     const pot = { ...stockWire('SI1', 'Beef (raw)', 'ingredient'), branches: [], drawers: [], menu_cost: null };
     const { api } = fakeApi((call) => {
       if (call.method === 'PATCH') return RECIPE_409();
+      // 15 v0.3 O-1, O-3: the form of a bought item also reads how it is ordered; nothing here
+      if (call.url.endsWith('/ordering')) return ok({ ordering: { stock_item_id: 'SI1', branch_id: 'B', stock_unit: 'g', typed_unit: null, unit_changed: false, min_qty: null, max_qty: null, safety_bp: null, suppliers: [], not_listed: [], version: 'o' } });
       if (call.url.startsWith('/v1/admin/stock-items')) return ok({ can_edit_tenant: true, stock_items: call.url.includes('archived') ? [] : [pot] });
       if (call.url.includes('/stations')) return ok({ stations: [] });
       throw new Error(`unexpected ${call.method} ${call.url}`);

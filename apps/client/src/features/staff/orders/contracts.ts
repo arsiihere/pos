@@ -99,6 +99,8 @@ export interface LineView {
   ticket_printed?: boolean;
   is_food: boolean;
   kitchen_note: string | null;
+  /** 02q §3.9: the weight a guest asked for, on a line that waits to be weighed */
+  wanted_g?: number;
   /** H2 (Q-7); absent until H2 lands → no options line */
   options?: LineOption[];
   /** H6 (Q-11); absent until H6 lands → the waiting card from this device's memory */
@@ -124,6 +126,8 @@ export type SeatingLine = LineView & { stage: LineStage; fired: boolean; served_
 export interface SeatingOrder {
   order_id: string;
   placed_by: { staff_id: string; name: string | null };
+  /** 02q §8.2: a guest's round, by the name on that phone */
+  guest_name?: string;
   placed_at: number;
   follow_up: boolean;
   cancelled: boolean;
@@ -288,7 +292,7 @@ export interface SubmitOrderPayload {
   table_id?: string;
   seating_id?: string;
   /** ⚠️ 02b v1.0.42 DN-2 (DN-G2): a FREE table opened by this submit, in place of table_id + seating_id (online only) */
-  open_table?: { table_id: string; party_size: number };
+  open_table?: { table_id: string; party_size: number; guest_visit?: string };
   /** ⚠️ 02b v1.0.25 §3.2 step 2b (03c Q-TK-1): `print_slip` = Send · pay later (the token slip, 03c §3.11) */
   takeaway?: { customer_name?: string; phone?: string; print_slip?: boolean };
   /** 02b §6.1 (05 row Q-6): a takeaway addition to this order of the same day; it keeps that order's token */
@@ -401,7 +405,7 @@ export interface OrdersApi {
   /** §6.14: a draft over 8 KB (UTF-8) is refused locally, without a call */
   etaPreview(draft: EtaDraft): Promise<HubResult<EtaPreviewBody>>;
   seatingOrders(seating_id: string): Promise<HubResult<SeatingOrdersBody>>;
-  openOrders(q?: { order_type?: 'takeaway' | 'parking' | 'all'; abandoned?: boolean }): Promise<HubResult<OpenOrdersBody>>;
+  openOrders(q?: { order_type?: 'dine_in' | 'takeaway' | 'parking' | 'all'; abandoned?: boolean }): Promise<HubResult<OpenOrdersBody>>;
   zoneStock(zone_id?: string): Promise<HubResult<ZoneStockBody[]>>;
   orderContact(order_id: string): Promise<HubResult<OrderContact>>;
   /** §6.18a (H3): a 404 that is not ORDER_NOT_FOUND = the route is not there yet → `{ kind: 'missing' }` */

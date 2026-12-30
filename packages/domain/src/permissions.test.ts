@@ -30,6 +30,8 @@ const BILLS = [
 ];
 // ⚠️ Changed by 08d v1.0 (row B-1; 01b v1.11 §3.3, §4.2): the five inventory permissions, in the row's order.
 const INVENTORY = ['receive-stock', 'record-waste', 'count-inventory', 'close-daily-sheet', 'reverse-inventory-entry'];
+// ⚠️ 15 v0.3 R-1 (O-36): the inventory screen gives six
+const INVENTORY_SCREEN = [...INVENTORY, 'order-stock'];
 // ⚠️ Changed by 13 v1.0 (row B-1, 01b v1.20) / 12 v1.3 (row B-1): customers and delivery, in the row's order.
 const CUSTOMERS_DELIVERY = ['edit-customer', 'blacklist-customer', 'dispatch-delivery', 'deliver-orders', 'settle-rider-cash'];
 
@@ -41,7 +43,7 @@ describe('permissions', () => {
     expect(() => assertKnownPermissions(['manage-devices', 'access-hub-admin'])).not.toThrow();
   });
 
-  it('[00 §3.6, 01a S18, 01b B-1, B-2] catalogue has 54 unique entries (14 R-1: + manage-suppliers; 05 v1.0.101 FB-5: + close-bill-system-only, fiscalize-invoice-later; 12 v1.5 DR-5: + pause-delivery-area; 03b B-1: + run-pass; 05 row B-1: + 11 bills; 01b v1.12 B-5: + hand-over-unpaid; 08d B-1: + 5 inventory; 13 / 12 B-1: + 5 customers and delivery)', () => {
+  it('[00 §3.6, 01a S18, 01b B-1, B-2] catalogue has 55 unique entries (15 R-1: + order-stock; 14 R-1: + manage-suppliers; 05 v1.0.101 FB-5: + close-bill-system-only, fiscalize-invoice-later; 12 v1.5 DR-5: + pause-delivery-area; 03b B-1: + run-pass; 05 row B-1: + 11 bills; 01b v1.12 B-5: + hand-over-unpaid; 08d B-1: + 5 inventory; 13 / 12 B-1: + 5 customers and delivery)', () => {
     expect([...PERMISSIONS]).toEqual([
       'void-item',
       'move-item-to-stock',
@@ -79,8 +81,9 @@ describe('permissions', () => {
       'close-bill-system-only', // 05 v1.0.101 FB-5 (01b v1.22 FB-P1)
       'fiscalize-invoice-later', // 05 v1.0.101 FB-10 (01b v1.22 FB-P2)
       'manage-suppliers', // 14 R-1
+      'order-stock', // 15 R-1
     ]);
-    expect(new Set(PERMISSIONS).size).toBe(54); // 13 v1.0 / 12 v1.3 B-1: + 5; 12 v1.5 DR-5: + 1; 05 v1.0.101: + 2
+    expect(new Set(PERMISSIONS).size).toBe(55); // 15 R-1: + 1; 13 v1.0 / 12 v1.3 B-1: + 5; 12 v1.5 DR-5: + 1; 05 v1.0.101: + 2
   });
 
   it('[01b §3.3] PERMISSION_SCOPES', () => {
@@ -186,6 +189,7 @@ describe('permissions', () => {
       ...CUSTOMERS_DELIVERY, // 13 v1.0 / 12 v1.3 B-1
       'pause-delivery-area', // 12 v1.5 DR-5
       'manage-suppliers', // 14 R-1
+      'order-stock', // 15 R-1
     ]);
     const allowedOnly: readonly string[] = ALLOWED_ONLY_PERMISSIONS;
     for (const key of ['apply-discount', 'remove-service-charge', 'reopen-bill', 'remove-comp', 'close-without-buyer-id', 'record-petty-cash', 'apply-refund']) {
@@ -214,17 +218,17 @@ describe('permissions', () => {
       expect(PERMISSION_CATALOGUE.find((row) => row.key === key), key).toEqual({ key, group: 'menu_stock', scopes: ['branch'] });
       expect(allowedOnly, key).toContain(key);
     }
-    expect(PERMISSION_CATALOGUE.filter((row) => row.group === 'menu_stock').map((row) => row.key)).toEqual(['edit-menu', 'manage-stock', ...INVENTORY]);
+    expect(PERMISSION_CATALOGUE.filter((row) => row.group === 'menu_stock').map((row) => row.key)).toEqual(['edit-menu', 'manage-stock', ...INVENTORY_SCREEN]); // 15 R-1: + order-stock
   });
 
-  it('[08 #45; S1b-1] the inventory screen gives the five inventory keys, the suppliers screen (14 P-43) manage-suppliers, no other screen gives any; none of the five is listed-only', () => {
+  it('[08 #45; S1b-1] the inventory screen gives the five inventory keys and order-stock (15 O-36), the suppliers screen (14 P-43) manage-suppliers, no other screen gives any; none of the six is listed-only', () => {
     const listedOnly: readonly string[] = LISTED_ONLY_PERMISSIONS;
-    expect(SCREEN_PERMISSIONS).toEqual({ inventory: INVENTORY, suppliers: ['manage-suppliers'] });
-    for (const key of INVENTORY) expect(listedOnly, key).not.toContain(key);
+    expect(SCREEN_PERMISSIONS).toEqual({ inventory: INVENTORY_SCREEN, suppliers: ['manage-suppliers'] });
+    for (const key of INVENTORY_SCREEN) expect(listedOnly, key).not.toContain(key);
   });
 
-  it('[08d P0.5] INVENTORY_PERMISSIONS (the inventory screen is hidden when the person holds none, 05a §3.6 D-1) is the five S15 keys', () => {
-    expect([...INVENTORY_PERMISSIONS]).toEqual(INVENTORY);
+  it('[08d P0.5] INVENTORY_PERMISSIONS (the inventory screen is hidden when the person holds none, 05a §3.6 D-1) is the five S15 keys and order-stock (15 O-36)', () => {
+    expect([...INVENTORY_PERMISSIONS]).toEqual(INVENTORY_SCREEN);
     assertKnownPermissions(INVENTORY_PERMISSIONS);
   });
 

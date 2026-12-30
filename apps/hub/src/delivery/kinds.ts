@@ -130,7 +130,7 @@ export function applyBlacklistRequest(ctx: AlertApplyCtx<BlacklistRequestValues,
 
 // ------------------------------------------------------------------------------------------------ door_payment_return (12r)
 
-/** ⚠️ 12r v0.10 §6.4 (rows K-1, B-2; 01d v1.3.46) `door_payment_return`: cash back for a payment made at the door; subject the root `order`. */
+/** ⚠️ 12r v0.10 §6.4 (rows K-1, B-2; 01d v1.3.49) `door_payment_return`: cash back for a payment made at the door; subject the root `order`. */
 export const DoorReturnValues = z
   .object({
     // exactly one target; `order_id` always, `trip_id` with a door payment
@@ -313,7 +313,7 @@ export const BLACKLIST_REQUEST = defineAlertKind<BlacklistRequestValues, Blackli
   details_schema: BlacklistRequestDetails,
 });
 
-// ⚠️ 12r v0.10 (rows K-1, K-2; 01d v1.3.46): in MANAGER_REQUEST_KINDS: an open one blocks the day close and a re-send (12 R-2)
+// ⚠️ 12r v0.10 (rows K-1, K-2; 01d v1.3.49): in MANAGER_REQUEST_KINDS: an open one blocks the day close and a re-send (12 R-2)
 export const DOOR_PAYMENT_RETURN = defineAlertKind<DoorReturnValues, DoorReturnDetails>({
   ...shape<DoorReturnValues, DoorReturnDetails>('door_payment_return', 'order', 'close-shift-for-others', applyDoorPaymentReturn, 'urgent', (v) => (v.ask_whose ? z.object({ cash_whose: z.enum(['customer', 'rider']) }).strict() : null)),
   values_schema: DoorReturnValues,

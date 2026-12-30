@@ -33,7 +33,7 @@ const MIN = 60_000;
 
 // ------------------------------------------------------------------------------------------- the promise box (#114)
 
-export function PromiseView({ box, offset, onUndoAsk, groups = null }: { box: PromiseBox; offset: number; onUndoAsk?: () => void; groups?: ServeGroups | null }) {
+export function PromiseView({ box, offset, onUndoAsk, groups = null, pays = null }: { box: PromiseBox; offset: number; /** 02q §3.11: how the guests said they pay */ pays?: string | null; onUndoAsk?: () => void; groups?: ServeGroups | null }) {
   const at = (ms: number) => timeText(ms, offset);
   // ⚠️ 02a v1.1.31 DN-94 (QA23-1, QA23-9): the box lists exactly the dishes its heading counts (serveGroups): "With you"
   // = what the Pass handed over; "Food ready at the pass" = what is still there; the counter's alone = the counter's.
@@ -69,7 +69,7 @@ export function PromiseView({ box, offset, onUndoAsk, groups = null }: { box: Pr
           icon: 'receipt',
           k: fill(t('dn.prom.bill_k'), { t: at(box.asked_at) }),
           b: fill(t('dn.prom.bill'), { n: String(box.minutes) }),
-          s: box.printed ? t('dn.prom.bill_s_printed') : t('dn.prom.bill_s'),
+          s: pays !== null ? fill(t('billing.desk.asked_mode'), { mode: pays }) : box.printed ? t('dn.prom.bill_s_printed') : t('dn.prom.bill_s'),
         };
       case 'together':
         return {
@@ -242,6 +242,7 @@ const MORE_WORD: Record<MoreId, MessageKey> = {
   split: 'dn.sl.mw.split',
   give: 'dn.sl.mw.give',
   call: 'dn.sl.mw.call',
+  phones: 'dn.sl.mw.phones',
   guests_left: 'dn.sl.mw.guests_left',
   cancel: 'dn.sl.mw.cancel',
   release_mine: 'dn.sl.mw.release_mine',

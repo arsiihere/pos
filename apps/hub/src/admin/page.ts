@@ -368,6 +368,8 @@ const MODULE_PAGES = [
   // ⚠️ 13 v1.1 row H-2 (00 HPA; owner 13-Q5): Backfill customers, under the other jobs (Tools); no status query. Its
   // command needs access-hub-admin, which every admin sign-in has (guards.ts hasAdmin), so permission null = any admin.
   { name: 'customersBackfill', href: '/admin/customers/backfill/', icon: 'user', key: 'admin.nav_customers_backfill', query: null, permission: null },
+  // 02q R12-3: the QR cards of the tables
+  { name: 'tableCards', href: '/admin/table-cards/', icon: 'grid', key: 'admin.nav_table_cards', query: null, permission: 'manage-devices' },
 ];
 function modulePages() {
   return MODULE_PAGES.filter((p) => ctx.links[p.name] === true && (p.permission === null || can(p.permission)));
@@ -1356,7 +1358,7 @@ function editView() {
     state.editing = { device_id: d.device_id, version: d.profile_version || 0, name: d.device_name, access: d.access || 'everyone', staffIds: (d.people || []).map((p) => p.staff_id), screens: (d.screens || []).slice(), pointId: d.point_id || null, commandId: newCommandId() };
   }
   const e = state.editing;
-  // 05a v1.0.19 §6.8: a rider phone's picker shows who may ride, and who is on it already
+  // 05a v1.0.20 §6.8: a rider phone's picker shows who may ride, and who is on it already
   const pickable = d.device_type === 'rider' ? staff.filter((p) => p.may_ride || (d.people || []).some((q) => q.staff_id === p.staff_id)) : staff;
   const rider = d.device_type === 'rider'; // 12r v0.9 RP-2: a rider phone has a name and people only
   const parts = [];

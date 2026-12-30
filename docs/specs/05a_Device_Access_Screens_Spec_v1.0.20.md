@@ -1,28 +1,28 @@
 # 05a Device Access + Screens — Module Spec
 
-## Only the rider app becomes a rider phone (12r v0.10) — v1.0.20
+## Who may ride, in the people picker (12r v0.10) — v1.0.20
 
-**v1.0.20 — READY (2026-12-30, approved by the 12r lead; 12r phase 7).** On v1.0.19.
-
-| Row | Change |
-|---|---|
-| A-3 | §6.3: approving as `rider` needs a request that says `hardware_hint: 'rider'`, which only the rider app sends (12r RP-1). Any other request, or one without a hint → **`422 RIDER_APP_REQUIRED`** `{}`, checked right after the request and its code. The request stays open and can be approved as another kind. Before this, a browser approved as a rider phone was refused by every page it opened. Nothing else reads the hint as a rule: for the other kinds it stays the form's default. The hint is what the caller says of itself, so this prevents a mistake; it is not a security check. |
-
-## Who may ride, in the people picker (12r v0.10) — v1.0.19
-
-**v1.0.19 — READY (2026-12-30, approved by the 12r lead; 12r phase 5).** On v1.0.18.
+**v1.0.20 — READY (2026-12-30, approved by the 12r lead; 12r phase 5).** On v1.0.19.
 
 | Row | Change |
 |---|---|
 | A-2 | §6.8: each `staff` row of the `devices` answer gains **`may_ride: boolean`** = a rider by 12 R-1 (`deliver-orders` allowed, no `dispatch-delivery`), from the directory in memory: no statement added. The people picker of a **rider phone** (approve form, edit form, hub admin) shows only these people, and on an edit also whoever is on the phone already. The hub's own check stays: only a person **added** must be a rider. |
 
-## The rider phone (12r v0.9 §4.3) — v1.0.18
+## The rider phone (12r v0.9 §4.3) — v1.0.19
 
-**v1.0.18 — READY (2026-12-29, with 12r, approved by the owner the same day; 12r phase 1).** On v1.0.17. The reasons are in [12r](12r_Rider_App_Spec_v0.9.md); markers "⚠️ Changed by 12r v0.9 (row A-1)" stand at each changed rule.
+**v1.0.19 — READY (2026-12-29, with 12r, approved by the owner the same day; 12r phase 1).** On v1.0.18. The reasons are in [12r](12r_Rider_App_Spec_v0.9.md); markers "⚠️ Changed by 12r v0.9 (row A-1)" stand at each changed rule.
 
 | Row | Change |
 |---|---|
 | A-1 | A fifth hardware type, **`rider`** (every place that lists device types: 12r Annex A). It is always `listed`, with 1 – 20 people, each a rider by 12 R-1; it has **no screens** (`screens: []`), no point and no station: any of these, or `everyone`, → `400` (12r RP-2). No other device can be made a rider phone or back: pair it again. When a directory change empties its list it is **revoked**, as a `phone` (12r RP-3). It never opens hub admin (12r RP-4), so M-8 does not count it. The approve page and the Devices list say **"Rider phone"**. |
+
+## Orders to suppliers (15 v0.3 §4) — v1.0.18
+
+**v1.0.18 — READY (2026-12-29, with 15 v0.3; 08e Phase 8A, N-6 and N-7).** On v1.0.17. The rules are in [15](15_Purchase_Orders_Spec_v0.3.md); markers "⚠️ 15 v0.3 (row X)" stand in the code.
+
+| Row | Change |
+|---|---|
+| R-1 | The screen `inventory` gives `order-stock` beside its five. No new screen key: SCREEN_KEYS stays at 9 (15 O-36). |
 
 ## Suppliers and khata (14 v0.3 §4) — v1.0.17
 
@@ -627,7 +627,7 @@ Processing: as today, plus the column and the `device_waiting` raise (§3.10). S
 | Payload | `{ request_id?, display_code, device_type, device_name: string(1–40), station_id?, access?, staff_ids?, screens?, point_id? }`. `kds` ⇒ `station_id` required, the rest absent. Else `access` and `screens` required; `listed` ⇒ `staff_ids` 1–20 unique; `everyone` ⇒ `staff_ids` absent. ⚠️ Changed by 12r v0.9 (row A-1): `rider` ⇒ `access: 'listed'` and `staff_ids` 1–20 required; `screens`, `point_id`, `station_id` absent |
 
 Processing (`writer.run`):
-1. Find the request (00 §6.32 rules: exact `display_code` match) → `404 PAIRING_REQUEST_NOT_FOUND`. ⚠️ Changed by 12r v0.10 (row A-3): `rider` needs a request with `hardware_hint: 'rider'` → else `422 RIDER_APP_REQUIRED`.
+1. Find the request (00 §6.32 rules: exact `display_code` match) → `404 PAIRING_REQUEST_NOT_FOUND`.
 2. `kds`: station validator → `404 STATION_NOT_FOUND`.
 3. Staff device:
    - each `staff_ids` entry must be in the directory → else `404 STAFF_NOT_FOUND { staff_id }`;
@@ -707,7 +707,7 @@ Adds `device: { device_id, screens, access, point_id }`. Each `permissions[p]` i
 
 ⚠️ Changed by v0.4 (M-3): `sessionKind: 'both'` (H-6), permission `manage-devices` (view).
 
-Each row adds `access`, `people: [{ staff_id, display_name }]`, `screens`, `point_id`, `profile_version`, `needs_review` (from `device_profiles.needs_review`; M-12). `pairing_source` is dropped (m-3). The response adds `pending_requests: [{ request_id, device_name, hardware_hint, created_at }]` (never the code) and `admin_warning: 0 | 1 | null` (M-8: the count when it is 0 or 1, else null). ⚠️ Changed by v1.0.2 (G-f (a)): the response also adds `staff: [{ staff_id, display_name }]`, every directory person sorted by name, from the directory in memory (no statement), for the forms' people picker (§6.3). ⚠️ Changed by v1.0.19 (A-2): each `staff` row adds `may_ride: boolean`; a rider phone's picker shows only those, and who is already on it.
+Each row adds `access`, `people: [{ staff_id, display_name }]`, `screens`, `point_id`, `profile_version`, `needs_review` (from `device_profiles.needs_review`; M-12). `pairing_source` is dropped (m-3). The response adds `pending_requests: [{ request_id, device_name, hardware_hint, created_at }]` (never the code) and `admin_warning: 0 | 1 | null` (M-8: the count when it is 0 or 1, else null). ⚠️ Changed by v1.0.2 (G-f (a)): the response also adds `staff: [{ staff_id, display_name }]`, every directory person sorted by name, from the directory in memory (no statement), for the forms' people picker (§6.3). ⚠️ Changed by v1.0.20 (A-2): each `staff` row adds `may_ride: boolean`; a rider phone's picker shows only those, and who is already on it.
 
 Query count: today's 1–2, +1 for `device_profiles` ⋈ `device_people`, +1 for pending requests.
 
@@ -824,7 +824,6 @@ No new timer, cache, job or dependency. Every check reads the in-memory `deviceP
 | `DEVICE_ACCESS_SELF` | 422 | `{ device_id }`. A business rule on the editor's own device, independent of concurrent edits (those give `CONFIG_STALE`). ⚠️ Changed by v0.4 (m-7) |
 | `PERMISSION_DENIED` reasons `listed_device_only`, `in_person_removed`, `recovery_not_needed` | 403 | existing code, new reasons |
 | `DEVICE_ACCESS_DENIED` reason `display_device` (⚠️ Changed by v1.0.7 (B-2)) | 403 | `{ device_id, reason: 'display_device' }` (additive `reason`; without it the code means §3.5's listed check): staff sign-in, roster or recovery link on a board device (M-10). ⚠️ Changed by v1.0.7 hostile run 1 (m-11): clients branch on `reason` first (test 48); a dedicated code `DISPLAY_DEVICE` (403) instead is owner decision OQ-B8. `DISPLAY_NOT_ENABLED` (403) is 00 v1.13's (§9), returned by `POST /auth/display` on a device that is not a board |
-| `RIDER_APP_REQUIRED` (⚠️ Changed by 12r v0.10 (row A-3)) | 422 | `{}`; approving a request that did not come from the rider app as `rider` |
 
 Appended to Foundation §6.2 (row F-1) and `@pos/domain/src/errors.ts` (§11 step 1). ⚠️ Changed by v0.4 (m-8)
 

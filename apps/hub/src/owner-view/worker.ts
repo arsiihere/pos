@@ -11,7 +11,7 @@
 //   3. Push (push.ts), under the FIFO mutex shared with the reset (N-3, N-8): a reset waits for an in-flight push, and
 //      the push's results apply before the reset clears the hashes. Set-aside docs retry at start (hub boot) and every
 //      24 h (C-11).
-// Statements per tick, besides the build's own (closed 13 / open 21): the open-session read 1, the store 1, the pick 1,
+// Statements per tick, besides the build's own (closed 14 / open 22): the open-session read 1, the store 1, the pick 1,
 // the push 3.
 import { foldOwnerDay, OWNER_DAY_SCHEMA_VERSION } from '@pos/domain';
 import { ownerDayHash } from '@pos/domain/hash';

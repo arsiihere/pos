@@ -23,6 +23,9 @@ const ENTRIES: Record<string, string> = {
   rider: './',
   // 12r §8.2: the same screens over the stand-in, for e2e and Chrome QA; no hub serves it
   'rider-browser': './',
+  'admin-table-cards': '/admin/table-cards/', // 02q R12-3
+  // 02q §6.1: the guest's page; its files at /g/assets/ on the guest door, the page itself at /q
+  guest: '/g/',
 };
 
 export default defineConfig(({ mode }) => {

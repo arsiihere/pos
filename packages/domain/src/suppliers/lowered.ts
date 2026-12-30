@@ -4,6 +4,7 @@ import type { SupplierLine } from './settle.js';
 export const LOWERED = [
   'owner_paid', 'bank_paid', 'put_right', 'already_paid', 'sent_back', 'let_off', 'bill_undone', 'delivery_undone', 'opening_undone',
   'amount_lowered', 'amount_taken', 'moved', 'back_to_owner', 'back_to_bank', 'back_undone', 'advance_before',
+  'joined', // 15 v0.3 O-37
 ] as const;
 export type Lowered = (typeof LOWERED)[number];
 
@@ -28,6 +29,8 @@ export function loweredOf(l: LoweredLine): { what: Lowered; amount_minor: number
       return l.source === 'counter' ? null : as(l.source === 'bank' ? 'back_to_bank' : 'back_to_owner', l.debt_minor);
     case 'advance_before':
       return as('advance_before');
+    case 'petty':
+      return as('joined');
     case 'moved_out':
       return as('moved');
     case 'delivery':

@@ -57,7 +57,7 @@ export const MANAGER_REQUEST_KINDS = [
   'close_system_only',
   // ⚠️ Changed by 05 v1.0.103 (row FB-13 (2)): "Send to {AUTHORITY}" asks a manager
   'fiscalize_later',
-  // ⚠️ Changed by 12r v0.9 (row K-1; 01d v1.3.46): cash given back for a payment made at the door
+  // ⚠️ Changed by 12r v0.9 (row K-1; 01d v1.3.49): cash given back for a payment made at the door
   'door_payment_return',
 ] as const;
 export type ManagerRequestKind = (typeof MANAGER_REQUEST_KINDS)[number];

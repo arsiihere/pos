@@ -7,7 +7,8 @@ import type { VoidReasonCode } from '@pos/domain';
 import { t } from '../../i18n';
 import { fill } from '../../i18n/en';
 import type { SeatingLine } from '../staff/orders/contracts';
-import { REASON_CHIPS, REASON_KEY, VOID_NOTE_MAX } from './model';
+import { useShell } from '../staff/shell/hooks';
+import { reasonChips, REASON_KEY, VOID_NOTE_MAX } from './model';
 
 /** true when removing `units` (top-level line → units) leaves the order with no live line (the order is cancelled). Pure. */
 export function takesLastLine(lines: readonly Pick<SeatingLine, 'order_item_id' | 'parent_order_item_id' | 'live_units'>[], units: ReadonlyMap<string, number>): boolean {
@@ -32,6 +33,7 @@ export function reasonPayload(s: RemoveReasonState): { reason_code: VoidReasonCo
 }
 
 export function RemoveReason({ state, onChange, disabled = false }: { state: RemoveReasonState; onChange(s: RemoveReasonState): void; disabled?: boolean }) {
+  const shell = useShell();
   return (
     <div className="fld" data-remove-reason="">
       <span className="vlab">
@@ -39,7 +41,7 @@ export function RemoveReason({ state, onChange, disabled = false }: { state: Rem
         <small>{t('remove.reason_sub')}</small>
       </span>
       <div className="chips--r">
-        {REASON_CHIPS.map((code) => (
+        {reasonChips(shell.config.snapshot()).map((code) => (
           <button key={code} type="button" className="chip" aria-pressed={state.reason === code} disabled={disabled} onClick={() => onChange({ ...state, reason: code })}>
             {t(REASON_KEY[code])}
           </button>

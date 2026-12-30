@@ -10,12 +10,13 @@ import type { InventoryContext } from './items.js';
 
 /** Per item and unit its two latest priced receipt lines, not reversed: two, so a receipt never answers for itself. */
 const LAST_DELIVERIES = `SELECT * FROM (
-  SELECT event_id, stock_item_id, stock_unit, price_total_minor, qty_stock_units, business_date,
+  SELECT event_id, stock_item_id, stock_unit, price_total_minor, COALESCE(charged_qty, qty_stock_units) AS qty_stock_units, business_date,
          ROW_NUMBER() OVER (PARTITION BY stock_item_id, stock_unit ORDER BY day_seq DESC, order_seq DESC, seq DESC, line_no DESC) AS n
     FROM inventory_moves
    WHERE stock_item_id IN (SELECT value FROM json_each(?)) AND move = 'received' AND reversed = 0 AND price_total_minor IS NOT NULL)
  WHERE n <= 2 ORDER BY n`;
 
+/** `qty_stock_units` = what the amount was asked for (⚠️ 15 v0.3 O-27, I-4: bad goods they charged for are in it). */
 export interface LastDelivery {
   event_id: string;
   stock_item_id: string;

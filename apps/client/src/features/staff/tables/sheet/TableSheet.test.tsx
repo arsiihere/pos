@@ -53,7 +53,7 @@ const mapOf = (tiles: MapTile[], as_of_seq = 5): TableMapBody => ({
 
 type Call = { name: keyof TablesApi; payload: unknown };
 
-function fakeShell(o: { perms?: string[]; online?: boolean; maps?: TableMapBody[]; answers?: Partial<Record<keyof TablesApi, Array<HubResult<unknown>>>> }) {
+function fakeShell(o: { qr?: boolean; perms?: string[]; online?: boolean; maps?: TableMapBody[]; answers?: Partial<Record<keyof TablesApi, Array<HubResult<unknown>>>> }) {
   const calls: Call[] = [];
   const maps = [...(o.maps ?? [mapOf([tile(), tile({ table_id: 'TB5', name: 'F5', seats: 6 })])])];
   const answers = o.answers ?? {};
@@ -71,7 +71,7 @@ function fakeShell(o: { perms?: string[]; online?: boolean; maps?: TableMapBody[
     tables,
     orders: {} as never,
     live: createLiveBus(),
-    config: {} as never,
+    config: { snapshot: () => (o.qr === true ? { table_qr: { enabled: true } } : null) } as never,
     permissions: createPermissions(Object.fromEntries((o.perms ?? ['take-order']).map((p) => [p, allow]))),
     toasts: createToastBus(),
     enqueue: {} as never,
@@ -209,6 +209,152 @@ describe('[02a §8 Table sheet] table sheet', () => {
     expect(m.container.querySelector('[data-seat-pick-first]')).toBeNull();
   });
 
+  it('02q B-1, B-14 (QA P4-3): what the guests asked for stands in the sheet with Done, at a taken and at a free table, for whoever opens it', async () => {
+    const calls = [
+      { alert_id: 'A1', reason: 'shortcut', word: 'Water', dishes: [], raised_at: 0 },
+      { alert_id: 'A3', reason: 'bill', word: 'Card', dishes: [], raised_at: 0 },
+      { alert_id: 'A4', reason: 'not_sent', word: null, dishes: [{ name: 'Naan', quantity: 6 }], raised_at: 0 },
+    ];
+    const answer = (list: unknown[]) => ({ ok: true, data: { choosing: null, party: null, paused: false, calls: list } }) as const;
+    const at = async (o: Parameters<typeof fakeShell>[0], seating_id: string | null) => {
+      // the seat sheet reads the same answer for its own question
+      const reads = [answer(calls), answer(calls), answer(calls), answer(calls.slice(1))];
+      const f = fakeShell({ ...o, qr: true, answers: { tableGuests: reads.slice(seating_id === null ? 0 : 1), closeGuestCall: [{ ok: true, data: { done: true } }] } });
+      await render(f.shell, seating_id); // no alert of his own
+      const box = () => m.container.querySelector('[data-guest-calls]')?.textContent;
+      expect(box()).toContain('Water');
+      expect(box()).toContain('Guest wants the bill · Card');
+      expect(box()).toContain('Naan ×6');
+      f.shell.live.frame({ type: 'guests', tables: [] } as never);
+      await flush();
+      expect(m.container.querySelector('[data-done="A3"]')).not.toBeNull();
+      m.click(m.container.querySelector('[data-done="A1"]'));
+      await flush();
+      expect(f.calls.find((c) => c.name === 'closeGuestCall')?.payload).toEqual({ alert_id: 'A1' });
+      expect(box(), 'read again after Done').not.toContain('Water');
+    };
+    await at({}, 'S1');
+    m.unmount();
+    await at({ maps: [mapOf([tile({ state: 'FREE', seating_id: null, holder: null, live_order_count: 0, opened_at: null, joined_table_names: ['F4'], party_size: null })])] }, null);
+  });
+
+  it('02q B-14: a call that comes while the sheet of somebody who is not alerted stands open is there within ten seconds', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    try {
+      const answer = (list: unknown[]) => ({ ok: true, data: { choosing: null, party: null, paused: false, calls: list } }) as const;
+      const f = fakeShell({ qr: true, answers: { tableGuests: [answer([]), answer([{ alert_id: 'A1', reason: 'shortcut', word: 'Water', dishes: [], raised_at: 0 }])] } });
+      await render(f.shell);
+      expect(m.container.querySelector('[data-guest-calls]')).toBeNull();
+      vi.advanceTimersByTime(10_000);
+      await flush();
+      expect(m.container.querySelector('[data-guest-calls]')?.textContent).toContain('Water');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('02q §3.11 (QA P4-8): the guests said how they pay → the box does not tell the order taker to ask it', async () => {
+    const calls = [{ alert_id: 'A3', reason: 'bill', word: 'Card', dishes: [], raised_at: 0 }];
+    const asked = mapOf([tile({ state: 'BILL_REQUESTED', bill_requested_at: NOW - 60_000 })]);
+    const answer = (list: unknown[]) => ({ ok: true, data: { choosing: null, party: null, paused: false, calls: list } }) as const;
+    for (const [list, says] of [[calls, 'Wants to pay: Card'], [[], 'Ask: cash or card?']] as const) {
+      await render(fakeShell({ qr: true, maps: [asked], answers: { tableGuests: [answer([...list])] } }).shell);
+      const box = m.container.querySelector('[data-promise="bill"]')?.textContent;
+      expect(box).toContain(says);
+      expect(box?.includes('Ask: cash or card?')).toBe(list.length === 0);
+      m.unmount();
+    }
+  });
+
+  describe('02q V-11, V-12: the phones at a table', () => {
+    const party = { visit_id: 'V9', items: 3, phones: [{ member_id: 'M1', name: 'Hamza', here: true }, { member_id: 'M2', name: 'Guest 2', here: false }] };
+    const answer = (paused: boolean, o: object = {}) => ({ ok: true, data: { choosing: null, party, paused, ...o } }) as const;
+
+    it('More → Phones: who is there; remove one; stop the table, allow it again', async () => {
+      const { shell, calls } = fakeShell({ qr: true, answers: { tableGuests: [answer(false) /* the sheet's calls */, answer(false), answer(false, { party: { ...party, phones: party.phones.slice(0, 1) } }), answer(true)], removeGuestPhone: [{ ok: true, data: { removed: true } }], pauseGuestOrders: [{ ok: true, data: { paused: true } }] } });
+      await render(shell);
+      m.click(inMore('Phones at this table'));
+      await flush();
+      expect(m.text()).toMatch(/Phones at F4.*3 items chosen, not sent.*Hamza.*page open.*Guest 2.*page closed/);
+      m.click(m.container.querySelector('[data-remove="M2"]'));
+      await flush();
+      expect(calls.find((c) => c.name === 'removeGuestPhone')?.payload).toEqual({ visit_id: 'V9', member_id: 'M2' });
+      expect(m.text()).not.toContain('Guest 2');
+      m.click(m.container.querySelector('[data-pause="on"]'));
+      await flush();
+      expect(calls.find((c) => c.name === 'pauseGuestOrders')?.payload).toEqual({ table_id: 'TB4', paused: true });
+      expect(m.text()).toMatch(/Phone orders are stopped here.*Allow phone orders at/);
+    });
+
+    it('QA P4-7: while it stands open it shows who came and what was sent', async () => {
+      vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+      try {
+        const alone = answer(false, { party: { ...party, phones: party.phones.slice(0, 1) } });
+        const [came, sent] = [answer(false), answer(false, { party: { ...party, items: 0 } })];
+        const f = fakeShell({ qr: true, answers: { tableGuests: [alone, alone, came, came, sent, sent] } }); // the sheet's calls and the panel read side by side
+        await render(f.shell);
+        m.click(inMore('Phones at this table'));
+        await flush();
+        expect(m.text()).not.toContain('Guest 2');
+        f.shell.live.frame({ type: 'guests', tables: [] } as never);
+        await flush();
+        expect(m.text()).toMatch(/3 items chosen.*Guest 2/);
+        vi.advanceTimersByTime(10_000);
+        await flush();
+        expect(m.text()).not.toContain('items chosen');
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('a free table has them on the seat sheet; without QR neither sheet says a word of phones', async () => {
+      const free = tile({ state: 'FREE', seating_id: null, holder: null, live_order_count: 0, opened_at: null, joined_table_names: ['F4'], party_size: null });
+      const on = fakeShell({ qr: true, maps: [mapOf([free])], answers: { tableGuests: [{ ok: true, data: { choosing: null, party: null, paused: false } }, { ok: true, data: { choosing: null, party: null, paused: false } }, { ok: true, data: { choosing: null, party: null, paused: false } } /* the sheet's calls, its question, the phones */] } });
+      await render(on.shell, null);
+      m.click(m.container.querySelector('[data-seat-phones]'));
+      await flush();
+      expect(m.text()).toMatch(/No phone at this table now.*Stop phone orders at F4/);
+      m.unmount();
+      const off = fakeShell({ maps: [mapOf([free])] });
+      await render(off.shell, null);
+      expect(m.text()).not.toMatch(/phone/i);
+    });
+  });
+
+  describe('02q V-4: phones choose at the free table', () => {
+    const free = tile({ state: 'FREE', seating_id: null, holder: null, live_order_count: 0, opened_at: null, joined_table_names: ['F4'], party_size: null });
+    const choosing = { visit_id: 'V9', phones: 2, name: 'Hamza', items: 3 };
+    const show = async () => {
+      window.location.hash = '/tables/TB4?floor=FL1';
+      const f = fakeShell({ maps: [mapOf([free])], answers: { tableGuests: [{ ok: true, data: { choosing } }], openTable: [{ ok: true, data: { seating_id: 'S9', primary_table_id: 'TB4', opened: true, holder_staff_id: ME } }] } });
+      await render(f.shell, null);
+      return f;
+    };
+
+    it('asks "Same guests?"; nothing opens before the answer', async () => {
+      const { calls } = await show();
+      expect(m.text()).toContain('2 phones are choosing here (Hamza, items: 3). Same guests?');
+      m.click(m.button('6'));
+      m.click(m.button('Start order · 6 guests'));
+      m.click(m.button('Seat now, order later'));
+      await flush();
+      expect(m.container.querySelector('[data-seat-answer-first]')?.getAttribute('role')).toBe('alert');
+      expect(calls.some((c) => c.name === 'openTable')).toBe(false);
+      expect(window.location.hash).toBe('#/tables/TB4?floor=FL1');
+    });
+
+    it.each([['Same guests', '#/order/dine_in/TB4?free=1&guests=6&floor=FL1&visit=V9', { table_id: 'TB4', party_size: 6, guest_visit: 'V9' }], ['Other guests', '#/order/dine_in/TB4?free=1&guests=6&floor=FL1', { table_id: 'TB4', party_size: 6 }]])('%s: to the order screen, and to Seat now', async (label, hash, payload) => {
+      const { calls } = await show();
+      m.click(m.button('6'));
+      m.click(m.button(label));
+      m.click(m.button('Start order · 6 guests'));
+      expect(window.location.hash).toBe(hash);
+      m.click(m.button('Seat now, order later'));
+      await flush();
+      expect(calls.find((c) => c.name === 'openTable')?.payload).toEqual(payload);
+    });
+  });
+
   it('[02a v1.1.25 DN-78 · QA17-7] Bilal has the free table\'s order screen open: "Bilal is ordering at F4 · Seat anyway?" — Cancel is the default and goes back; Seat anyway → the seat sheet', async () => {
     const free = tile({ state: 'FREE', seating_id: null, holder: null, live_order_count: 0, opened_at: null, joined_table_names: ['F4'], party_size: null, ordering: { staff_id: 'ST-BILAL', name: 'Bilal', mine: false } });
     window.location.hash = '/tables/TB4?floor=FL1';
@@ -294,6 +440,31 @@ describe('[02a §8 Table sheet] table sheet', () => {
     expect(calls.some((c) => c.name === 'openTable')).toBe(true); // network: Needs the hub
     expect(toast(shell)).toBe('Needs the hub');
     expect(calls.filter((c) => c.name === 'tableMap').length).toBeGreaterThan(before);
+  });
+
+  it("[02q §3.5 H-2] nobody's table: the title says so, I'll take it sends ClaimTable and reads the map again", async () => {
+    const nobody = tile({ holder: { staff_id: 'unclaimed', name: null }, joined_table_names: ['F4'] });
+    const { shell, calls } = fakeShell({ maps: [mapOf([nobody])], answers: { claimTable: [{ ok: true, data: { holder_staff_id: ME } }] } });
+    await render(shell);
+    expect(m.text()).toContain("Nobody's table");
+    const before = calls.filter((c) => c.name === 'tableMap').length;
+    m.click(m.button("I'll take it"));
+    await flush();
+    expect(calls.find((c) => c.name === 'claimTable')?.payload).toEqual({ table_id: 'TB4', seating_id: 'S1' });
+    expect(calls.filter((c) => c.name === 'tableMap').length).toBeGreaterThan(before);
+    expect(calls.some((c) => c.name === 'openTable')).toBe(false);
+  });
+
+  it('[02q §3.5 H-2] somebody was faster: the toast names him', async () => {
+    const nobody = tile({ holder: { staff_id: 'unclaimed', name: null }, joined_table_names: ['F4'] });
+    const { shell } = fakeShell({
+      maps: [mapOf([nobody])],
+      answers: { claimTable: [{ ok: false, error: { kind: 'api', status: 409, code: 'TABLE_ALREADY_CLAIMED', details: { table_id: 'TB4', staff_id: 'ST-BIL', name: 'Bilal' } } }] },
+    });
+    await render(shell);
+    m.click(m.button("I'll take it"));
+    await flush();
+    expect(toast(shell)).toBe('Bilal has taken F4');
   });
 
   it('[02a §8 Open] two quick taps send one OpenTable (review #161)', async () => {

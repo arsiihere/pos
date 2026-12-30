@@ -144,3 +144,15 @@
   .dk-root .dk-rail > .dk-list.dk-list { flex: none; overflow: visible; }
   .dk-root .dk-rail > .dk-alerts, .dk-root .dk-rail > .dk-take, .dk-root .dk-rail > .dk-dock { flex: none; }
 }
+
+/* 15 v0.3 S-11 (pictures 60, 61): petty cash and the goods it paid */
+.kh-cols { display: grid; align-items: start; gap: 18px; }
+@media (min-width: 1000px) { .kh-cols { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.kh-cols .kh-li, .kh-more .kh-li, .kh-pick { align-items: center; }
+.kh-li small { display: block; font-weight: 400; }
+.kh-pick .kh-tick { display: block; align-self: stretch; }
+.kh-pick .kh-tick > span { min-block-size: 56px; align-items: center; }
+.kh-pick .inv-fld { flex: none; inline-size: 140px; }
+.kh-pick .inv-fld__l { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
+.kh-more summary { min-block-size: 48px; font-weight: 700; line-height: 48px; cursor: pointer; }
+.kh-note .kh-tick > span { min-block-size: 48px; align-items: center; }

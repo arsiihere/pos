@@ -102,7 +102,7 @@ export function registerDevicesQuery(app: FastifyInstance): void {
         const listedAdmins = adminDeviceCount();
         const staff = ctx.directory
           .list()
-          .map((p) => ({ staff_id: p.staff_id, display_name: p.display_name, may_ride: mayRide(ctx.directory, p.staff_id) })) // 05a v1.0.19
+          .map((p) => ({ staff_id: p.staff_id, display_name: p.display_name, may_ride: mayRide(ctx.directory, p.staff_id) })) // 05a v1.0.20
           .sort((a, b) => a.display_name.localeCompare(b.display_name) || a.staff_id.localeCompare(b.staff_id));
         const nameOf = (staffId: string | null) => (staffId === null ? null : (ctx.directory.get(staffId)?.display_name ?? null));
         return {

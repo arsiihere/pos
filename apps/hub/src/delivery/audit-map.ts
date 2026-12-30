@@ -35,7 +35,7 @@ registerRequestAction('blacklist_request', { requested: 'blacklist_requested', a
 
 // ⚠️ 12 v1.4 §11 task 8b: the outcome and address maps. Subject: the delivery (its root order). Detail: ids and codes.
 const subject = (e: AuditEvent) => ({ subject_type: 'order', subject_id: e.stream_id });
-// ⚠️ 12r v0.12 RC-2 (04 v1.0.18 row U-3, QA R-14): `happened_at` = the time in the payload; the row itself keeps the arrival
+// ⚠️ 12r v0.12 RC-2 (04 v1.0.19 row U-3, QA R-14): `happened_at` = the time in the payload; the row itself keeps the arrival
 registerAuditAction('DeliveryCameBack', (e) => {
   const p = e.payload as DeliveryCameBackPayload;
   return { action: 'delivery_came_back', ...subject(e), reason: p.reason, order_id: p.order_id, detail: { trip_id: p.trip_id, came_back_id: p.came_back_id, has_note: p.has_note, happened_at: p.came_back_at, ...(p.by === undefined ? {} : { by: p.by }) } };

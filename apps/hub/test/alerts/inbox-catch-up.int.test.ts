@@ -1120,6 +1120,39 @@ describe('01d alerts-inbox and the alerts catch-up part (task 34)', () => {
       expect(rowOf(await toAnswerRows(mgr2), id)).toMatchObject({ can_answer: true, card: { details: DETAILS } });
     });
 
+    it('[01d v1.3.46 QR-1; 02q B-16] a guest\'s call and order "for Cashier": the lead reads the card in the inbox, the catch-up and the frames; an informed row and a device target do not', async () => {
+      const mgr = seat(MGR, 'mgr tablet');
+      const kiosk = seat(MGR, 'kiosk', 'cashier_kiosk');
+      const [ws, desk] = [await socketOf(mgr), await socketOf(kiosk)];
+      const call = raise({
+        kind: 'guest_call',
+        subject: { stream_type: 'table', stream_id: 'T12' },
+        target: { kind: 'person', staff_id: CASH },
+        values: { visit_id: 'V1', table_id: 'T12', seating_id: null, reason: 'shortcut', table_label: '12' },
+        display,
+        details: { reason: 'Water' },
+        dedupe_key: 'guest:V1:shortcut:water',
+      });
+      const order = raise({
+        kind: 'guest_order',
+        subject: { stream_type: 'order', stream_id: 'O7' },
+        target: { kind: 'person', staff_id: CASH },
+        values: { order_id: 'O7', table_id: 'T12', seating_id: 'S1', table_label: '12' },
+        display,
+        details: { quantity: 2, reason: 'No nuts' },
+        dedupe_key: 'guest_order:O7',
+      });
+      await fence();
+      for (const [id, details] of [[call, { reason: 'Water' }], [order, { quantity: 2, reason: 'No nuts' }]] as const) {
+        const frame = alertFrames(ws).find((f) => f.alert_id === id) as Row;
+        for (const row of [frame, rowOf((await inboxRows(mgr)).rows, id), rowOf(built(mgr), id)]) expect(row).toMatchObject({ for_staff_id: CASH, card: { details } });
+      }
+      step(call, 1, [person(MGR, 'informed'), deviceTo(kiosk.deviceId, 'recipient')]);
+      await fence();
+      for (const s of [ws, desk]) expectLockOnly(alertFrames(s).filter((f) => f.alert_id === call && f.step === 1));
+      expect(alertFrames(desk).some((f) => f.alert_id === call && f.step === 1)).toBe(true);
+    });
+
     it('the lead\'s "for Cashier" row is read-only: lock in the inbox, the catch-up and the frames', async () => {
       const mgr = seat(MGR, 'mgr tablet');
       const ws = await socketOf(mgr); // MGR has a route; Cashier has none → "for Cashier" on MGR

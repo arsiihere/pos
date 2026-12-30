@@ -14,6 +14,7 @@ describe('[05 v1.0.61 QA8-8 R8-8] activity log labels from one helper', () => {
 
   it('a return\'s cash out is "Given back"; a payment in stays "Payment added"', () => {
     expect(entryActionText({ action: 'payment_added' }, { direction: 'out', return_id: 'R1' })).toBe('Given back');
+    expect(entryActionText({ action: 'payment_added' }, { direction: 'out' })).toBe('Given back'); // 02q QA P1-33
     expect(entryActionText({ action: 'payment_added' }, { direction: 'in' })).toBe('Payment added');
   });
 

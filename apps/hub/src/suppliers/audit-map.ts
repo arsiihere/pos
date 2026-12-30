@@ -1,5 +1,5 @@
 import { registerAuditAction, type AuditEvent, type AuditMapped } from '@pos/domain';
-import type { DeliverySupplierChangedPayload, SupplierBalanceAgreedPayload, SupplierEntryUndonePayload, SupplierOpeningEnteredPayload } from '@pos/events';
+import type { DeliverySupplierChangedPayload, PettyCashJoinedPayload, PettyCashUnjoinedPayload, SupplierBalanceAgreedPayload, SupplierEntryUndonePayload, SupplierOpeningEnteredPayload } from '@pos/events';
 
 // 14 v0.3 row A-1: the audit actions of the supplier events, registered at this module's load (lib/boot.ts imports it
 // statically, before the `audit` projection seals the registry). Subject: the supplier. Ids and amounts only: no name,
@@ -31,4 +31,13 @@ register('SupplierEntryUndone', 'supplier_entry_undone', (e) => ({ detail: { ...
 register('DeliverySupplierChanged', 'delivery_supplier_changed', (e) => {
   const p = e.payload as DeliverySupplierChangedPayload;
   return { detail: { entry_id: p.entry_id, bill_id: p.bill_id, from_supplier_id: p.from_supplier_id, settle: p.settle } };
+});
+// 15 v0.3 O-31, O-33: petty cash joined to deliveries. Subject: the join; ids and amounts only.
+registerAuditAction('PettyCashJoined', (e) => {
+  const { join_id, entry_id, parts, rest_other_minor } = e.payload as PettyCashJoinedPayload;
+  return { action: 'petty_cash_joined', subject_type: 'petty_join', subject_id: join_id, amount_minor: parts.reduce((sum, p) => sum + p.amount_minor, 0), detail: { entry_id, bill_ids: parts.map((p) => p.bill_id), rest_other_minor } };
+});
+registerAuditAction('PettyCashUnjoined', (e) => {
+  const { join_id } = e.payload as PettyCashUnjoinedPayload;
+  return { action: 'petty_cash_unjoined', subject_type: 'petty_join', subject_id: join_id, detail: {} };
 });

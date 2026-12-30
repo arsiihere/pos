@@ -70,7 +70,7 @@ export interface SetProfilePayload {
 export interface PickPerson {
   staff_id: string;
   display_name: string;
-  /** 05a v1.0.19 §6.8: a rider by 12 R-1: the only people a rider phone's picker offers */
+  /** 05a v1.0.20 §6.8: a rider by 12 R-1: the only people a rider phone's picker offers */
   may_ride?: boolean;
 }
 

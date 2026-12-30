@@ -177,6 +177,7 @@
 .inv-pick__g { padding: 10px 16px 6px; border-bottom: 1px solid var(--line); background: var(--surface-soft); color: var(--ink-2); font-size: 14px; font-weight: 750; }
 /* E3-16 (QA P3-02) */
 .inv-price { white-space: nowrap; }
+.inv-rr__bad { grid-column: 1 / -1; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .inv-rr__last { grid-column: 1 / -1; margin: 2px 0 0; color: var(--ink-2); font-size: 15px; }
 .inv-ft { position: sticky; bottom: 0; z-index: 2; display: flex; flex-direction: column; gap: 8px; margin-top: 14px; padding: 12px 0 0; background: var(--surface-raised); }
 .inv-ft__b { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
@@ -390,9 +391,9 @@ li.inv-sr > .inv__name { grid-column: 1 / 3; }
 .inv-tint.is-warn { background: var(--warn-bg); color: var(--warn-ink); }
 .inv-tint small { display: block; margin-top: 2px; font-weight: 500; font-size: 15px; }
 .inv-tint .inv-sbtn { flex: none; }
-.inv-dlrow { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 60px; padding: 8px 18px; border: 1.5px solid var(--control-edge); border-radius: 18px; background: var(--surface-raised); color: var(--ink); font-weight: 750; font-size: 18px; text-align: start; }
-.inv-dlrow.is-open { border-color: var(--warn-ink); background: var(--warn-bg); color: var(--warn-ink); }
-.inv-dlrow .ico { flex: none; width: 18px; height: 18px; }
+:is(.inv-dlrow, .og-home) { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 60px; padding: 8px 18px; border: 1.5px solid var(--control-edge); border-radius: 18px; background: var(--surface-raised); color: var(--ink); font-weight: 750; font-size: 18px; text-align: start; }
+:is(.inv-dlrow, .og-home).is-open { border-color: var(--warn-ink); background: var(--warn-bg); color: var(--warn-ink); }
+:is(.inv-dlrow, .og-home) .ico { flex: none; width: 18px; height: 18px; }
 .inv-dl { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 18px; align-items: center; }
 .inv .inv-dl h3 { margin: 0; color: var(--ink); font-size: 19px; font-weight: 800; letter-spacing: 0; text-transform: none; overflow-wrap: anywhere; }
 .inv-dl small { display: block; color: var(--ink-2); font-size: 15px; line-height: 1.5; }
@@ -422,7 +423,7 @@ li.inv-sr > .inv__name { grid-column: 1 / 3; }
   .inv-tint:has(> button), .inv__nobill { flex-direction: column; align-items: stretch; }
   :is(.inv-tint, .inv__nobill) > button { justify-content: center; text-align: center; }
 }
-.pu[lang="ur"] :is(.inv, .inv-dlg) :is(.inv-tint, .inv-tint small, .inv-bill__sum, .inv-bill__total, .inv-dlrow, .inv-dl small, .inv-dl li, .inv-dl h3, .inv-dlg__p) { font-family: var(--font-urdu), var(--font-sans); line-height: 2; }
+.pu[lang="ur"] :is(.inv, .inv-dlg) :is(.inv-tint, .inv-tint small, .inv-bill__sum, .inv-bill__total, .inv-dlrow, .og-home, .inv-dl small, .inv-dl li, .inv-dl h3, .inv-dlg__p) { font-family: var(--font-urdu), var(--font-sans); line-height: 2; }
 /* QA P5-06: between phone and wide tablet a long name takes the whole box, "Change" goes under it */
 @media (min-width: 701px) and (max-width: 1179px) {
   .inv-rl .inv-rr.has-price .inv-pick__on { flex-wrap: wrap; row-gap: 0; }

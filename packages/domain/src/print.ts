@@ -31,7 +31,10 @@ export type DocBlock =
   // ⚠️ 03c v1.0.11 §3.6, §3.7 (05 row P-5): a fill block, replaced at send by the hub worker through the filler
   // registered for `fill` (registerDocumentFiller; 05: 'buyer_id' → the full number from invoice_buyers, ref =
   // invoice_id). The stored job keeps this block, never the filled text; renderText (pure) prints `last4`.
-  | { fill: string; ref: string; last4: string };
+  | { fill: string; ref: string; last4: string }
+  // ⚠️ 03c v1.0.43 NP-1 (02q §3.10): a note with Urdu letters, drawn as a picture of its own line; `instead` = the text
+  // lines a printer without pictures, a preview or a picture that fails prints
+  | { picture: string; instead: ReadonlyArray<Extract<DocBlock, { text: string }>> };
 
 export interface Doc {
   width_cols?: 32 | 48;
