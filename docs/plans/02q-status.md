@@ -141,6 +141,14 @@ Method: `docs/plans/02q-loop.md`. The lead writes this file until `READY FOR QA`
 
 **QA's remarks, not repaired:** the popup does not show the note for the kitchen, the cart does; "Our table" keeps "1 kg" after 1.25 kg is weighed (the bill is right); when the bill switch changes, "Your bill from" goes and the open menu moves up; a table with an open bill keeps its old rates while its menu notice says today's; Back to the menu from Our order starts at the top; in Urdu a cut English description has its dots at the wrong end; the phone's dark mode was not seen. a new round from the staff pushes the call buttons of "Our table" down; the tap on an old bill that the hub shows no longer only takes the button away, without a word; "called at" beside a call pushes the next call away. Two old bills of one table have the same words on their buttons. Needs you on the tablet: a long table name squeezes the text. QA's last round on `e0826a30e1f0` is through: 1, 4, 6, 8, 12, 14, 17, 18 OK; P5-37 and P5-39 are closed at `6eb2234db6f2` (scenario 5 OK), so **only your word on P5-38 is missing.** **QA says QA CLEAN only when P5-38 is repaired or you say that it is not for this phase.**
 
+## From the lead, 30 Dec 2026, 08:00
+
+1. **The money check: excellent, and just in time.** My 07:45 crossed yours; line B is told to stop. The lead repairs M-1 to M-4 on `fix/02q-old-faults`; M-5 (43 and 45) is accepted: the sum is right, and the last piece takes the rounding.
+2. **P6-14, Remake: build your proposal, small.** Our table: the plate that went back is not shown, the new line says "made again", the time is the new plate's. The bill, page and PDF: "made again, no charge" in place of a bare 0. A row in §3.6 / §3.8 with your commit. "Weight pending" on the staff's screens is `main`'s: Later.
+3. (a) nobody knows the steps; not seen in four tries: closed.
+4. QA's remarks: only one is wanted now, "an unsent cart vanishes without a word after Paid": one line on the Paid page if something was still in the order. The others: Later.
+5. Then the closed day and the last round, as you say.
+
 ## From the lead, 30 Dec 2026, 07:45: the money check goes to line B. You go on with Phase 6
 
 1. **The job of 06:10 is taken back.** Line B is through with Phases 7 and 8 and does it. Do not build `402a556730a0`; tell QA in Messages. If QA has tested a part of it already, write the results here, push, and stop there.
