@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { createRequire } from 'node:module';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { request as httpRequest, type IncomingMessage } from 'node:http';
 import { connect, type AddressInfo } from 'node:net';
@@ -227,8 +228,12 @@ describe('02q §6.1: who gets in (T-17)', () => {
     hub.deps.config.guest = { enabled: true, address: '127.0.0.1', port };
     expect(await startGuestDoor(hub.app, hub.deps), 'a taken port must not stop the hub').toBeNull();
     await taken.close();
+    // the PDF's drawer: never without a door; with one it is there before the first bill
+    const drawer = () => Object.keys(createRequire(import.meta.url).cache).some((f) => f.includes('resvg-js'));
+    expect(drawer()).toBe(false);
     const own = await startGuestDoor(hub.app, hub.deps);
     expect(own).not.toBeNull();
+    expect(drawer()).toBe(true);
     expect((await fetch(`http://127.0.0.1:${port}/g/v1/me`)).status).toBe(401);
   });
 });
@@ -620,6 +625,10 @@ describe('02q §6.2: the stream', () => {
     append(draft('table', 'TableOpened', 'T2', { table_id: 'T2', seating_id: 'SEAT', holder_staff_id: 'S_MGR', party_size: 3 }));
     await a.until((p) => p.events.some((e) => e.event === 'ended') || lastView(p).state === 'SEATED');
     a.res.destroy();
+  });
+
+  it('2 400 sockets in all: the restaurant has 350 seats, and a phone opens up to six', () => {
+    expect(door.server.maxConnections).toBe(2400);
   });
 
   it('16 sockets of one address; the 17th is closed', async () => {
