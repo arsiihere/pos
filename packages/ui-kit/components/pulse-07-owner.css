@@ -407,3 +407,6 @@
 [lang="ur"] :is(.ss-sub, .ss-part, .ss-list span, .ss-home--sheet small) { line-height: 34px; }
 [lang="ur"] .ss-box { line-height: 38px; }
 [lang="ur"] :is(.ss-top h2, .ss-list strong, .ss-home--sheet > span b) { line-height: 38px; }
+
+/* Billing, the receipt preview (QA P8B-31): the paper is wider than a phone, so it scrolls inside its card and never moves the page */
+.pos-billing__preview { contain: inline-size; margin: 0; overflow-x: auto; }

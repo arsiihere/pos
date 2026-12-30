@@ -53,3 +53,10 @@ describe('[15 v0.3 O-37; QA P8B-25] "Last 7 days" is a card, and what came witho
     expect(size('\\.dp-week__n b')).toBeGreaterThan(size('\\.dp \\.dp-week h2') * 1.4);
   });
 });
+
+// A Chromium check at 390 px: 48 columns of paper made the page wider than the phone, and the amounts stood off the screen.
+describe('[QA P8B-31] the receipt preview scrolls inside its card', () => {
+  it('it never makes the page wider', () => {
+    expect(/\.pos-billing__preview \{([^}]*)\}/.exec(css)?.[1] ?? '').toMatch(/contain: inline-size;.*overflow-x: auto;/);
+  });
+});

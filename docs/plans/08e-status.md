@@ -116,8 +116,10 @@ QA has closed P8B-02 and P8B-21 to P8B-26 on `2de54feee`.
 | P8B-28 | A | the opened line "Paid from petty cash" named no bill and no petty cash (14 P-41). It now has the goods, the bill with its day and amount, the petty cash with its words, and "Open the delivery". The statement's line has a new optional field `petty` |
 | P8B-29 | A (looks) | "Did not come" on the phone: the reason stood in a narrow column, not on its own line (picture 59) |
 | P8B-30 | A | goods received in another unit than the order's rate (pao, rate per kg): "order: 720" under a box in Rs/pao. It says "order: 720 per kg" then |
+| P8B-31 | A (looks, older than 8B) | owner app on the phone, Billing: the receipt preview made the page move sideways and its amounts stood off the screen. It scrolls inside its card |
+| P8B-32 | A | phone: after "It will not come" for the last open part the order's page was empty. The open order stays on the page when it is finished, here or on another device |
 
-No bug open besides these four re-tests. No decision open. The last full round runs on this build.
+No bug open besides these six re-tests. No decision open. The last full round runs on this build.
 
 ## Phase 8A: the kit and the bugs (written by the fixer)
 

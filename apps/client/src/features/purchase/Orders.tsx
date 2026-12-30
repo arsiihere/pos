@@ -110,7 +110,11 @@ export function OrdersPage({ at = null, onBack, onOrder }: { at?: OrderAt | null
   const orders = open.k === 'ready' ? open.data.orders : [];
   const by: Record<Tab, PurchaseOrderWire[]> = { way: orders.filter((o) => !o.late), late: orders.filter((o) => o.late), not: [], done: done.k === 'ready' ? done.data.orders : [] };
   const list = by[tab];
-  const shown = list.find((o) => o.order_id === picked) ?? (picked === null ? list[0] : undefined);
+  // the picked one stays when it leaves this list, finished here or on another device (QA P8B-32)
+  const seen = useRef<PurchaseOrderWire | undefined>(undefined);
+  const found = [...list, ...orders, ...by.done].find((o) => o.order_id === picked);
+  if (found !== undefined) seen.current = found;
+  const shown = picked === null ? list[0] : (found ?? (seen.current?.order_id === picked ? seen.current : undefined));
   const [key, setKey] = useState(0);
   // after a save here another order may stand where this one stood
   const [asleep, moved] = useMoved(open.k === 'ready' ? orders.map((o) => o.order_id).join() : null);
@@ -164,7 +168,7 @@ export function OrdersPage({ at = null, onBack, onOrder }: { at?: OrderAt | null
         {tab === 'not' && <DidNotCome today={open.k === 'ready' ? open.data.today : null} />}
         {tab !== 'not' && read.k === 'loading' && <p className="kh-sub" role="status">{po('loading')}</p>}
         {tab !== 'not' && read.k === 'error' && <StateLine tone="danger" text={whyNot(read.error)} />}
-        {tab !== 'not' && read.k === 'ready' && list.length === 0 && <p className="kh-card">{po('no_orders')}</p>}
+        {tab !== 'not' && read.k === 'ready' && list.length === 0 && !(onOne && shown !== undefined) && <p className="kh-card">{po('no_orders')}</p>}
         <div className="og-cols">
           <div className="og-list">
             {list.map((o) => <OrderRow key={o.order_id} o={o} on={shown?.order_id === o.order_id} today={read.k === 'ready' ? read.data.today : o.due_date} onPick={() => setPicked(o.order_id)} />)}

@@ -844,6 +844,24 @@ describe('the orders (picture 52)', () => {
     expect(say('.inv-bar__back')).toBe('Inventory');
     expect(went).toEqual(['42']);
   });
+  it('[QA P8B-32] phone: the open order is finished, here or on another device: its page stays, never an empty one', async () => {
+    list();
+    small = true;
+    await open('orders');
+    await click('[data-order="41"]');
+    await tap('It will not come');
+    const o = hub.open.find((x) => x.order_no === 41)!;
+    const now = { ...o, state: 'done' as const, lines: o.lines.map((l) => ({ ...l, closed_reason: 'had_none' as const })) };
+    hub.open = hub.open.filter((x) => x !== o);
+    hub.page['O41'] = orderPage(now);
+    await tap('Save', '.dlg');
+    await flush(8);
+    expect(say('[data-order-page="41"]')).toContain('The supplier had none'); // the list of finished ones may not have it yet
+    expect(find('It will not come')).toBeUndefined();
+    hub.done = [now, ...hub.done];
+    await click('.inv-bar__back');
+    expect($('[data-order="41"]')).toBeNull();
+  });
   it('[QA P8A-03] sent today, changed today: the first line keeps who told the supplier first', async () => {
     list();
     const p = orderPage(order(41, { version: 2, sent_at: Date.UTC(2026, 11, 28, 12, 10) }));
