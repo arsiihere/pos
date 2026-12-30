@@ -258,6 +258,39 @@ test('[row 10] (ur) a payment nobody recorded: the trip, the order, the number; 
   }
 });
 
+// 12r QA R-30 (lead 2026-12-30): §3.7a row 9 starts at the desk: the reopened bill has Rs 0 left and still shows its payment
+test("[row 9, R-30] reopened for 'Wrong payment type' with nothing left to pay: the desk shows the payment with Remove, a manager says yes, the desk takes it again", async ({ browser, request }, info) => {
+  const a = await ready(request);
+  const t = await trip(request, a);
+  const id = await paidByWallet(request, t, a, JC, '7701');
+  await ok(request, t.rider, 'MarkDeliveryDelivered', { order_id: a, trip_id: t.trip_id });
+  await settled(request, a, 'rider', 0, { door_payments_seen: [id], door_paid: [{ order_id: a, door_payment_id: id, mode_id: JC, reference: '7701', seen_minor: WALLET }] });
+  const { bill_id } = db().prepare('SELECT bill_id FROM delivery_bills WHERE bill_key = ?').get(`delivery:${a}`) as { bill_id: string };
+  const manager = new Person('manager', d.managerKiosk).open();
+  await ok(request, manager, 'ReopenBill', { bill_id, reason_code: 'wrong_payment_mode' });
+  const c = await screen(browser, d.counter, 'cashier', VIEWPORT.kiosk);
+  try {
+    await c.page.evaluate(() => (window.location.hash = '#/bills'));
+    await c.page.locator('.dk-row', { hasText: keyOf(a).token_label }).first().click();
+    const pay = c.page.locator('.dk-pay');
+    await expect(pay.locator('[data-settled]')).toBeVisible();
+    await expect(pay.locator('[data-payment]')).toHaveCount(1);
+    await expect(pay.locator('[data-payment]')).toContainText('Rs 1,675');
+    await expect(pay.locator('.dk-pay__f button')).toBeInViewport();
+    await info.attach(`12r-returns-reopened-${info.project.name}`, { body: await c.page.screenshot(), contentType: 'image/png' });
+    await pay.locator('[data-payment] button').click();
+    await c.page.locator('[data-rm-reason="wrong_mode"]').click();
+    const asked = () => db().prepare("SELECT alert_id FROM alerts WHERE kind = 'remove_payment' AND state = 'open'").pluck().get() as string | undefined;
+    await expect.poll(asked).toBeDefined();
+    await ok(request, manager, 'AnswerRequest', { alert_id: asked()!, decision: 'approve', method: 'pin', pin: PEOPLE.manager.pin });
+    await expect(pay.locator('[data-settled]')).toHaveCount(0, { timeout: 15_000 });
+    await expect(pay.locator('[data-payment]')).toHaveCount(0);
+    await expect(pay).toContainText('Rs 1,840');
+  } finally {
+    await c.context.close();
+  }
+});
+
 test('[DP-12, DP-12b] To verify: not received, the rider carries the cash price, then corrected; another payment is closed with a note', async ({ browser, request }, info) => {
   const a = await ready(request);
   const t = await trip(request, a);

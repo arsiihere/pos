@@ -739,7 +739,8 @@ export function paidParts(
   return [...out.values()];
 }
 
-export function PaySettled({ disabled, onClose, footTop }: { disabled: boolean; onClose: () => void; footTop?: ReactNode }) {
+/** `payments`: 12r QA R-30, a reopened bill's payments with Remove (row 9 of 12r §3.7a starts here) */
+export function PaySettled({ disabled, onClose, footTop, payments, err = null }: { disabled: boolean; onClose: () => void; footTop?: ReactNode; payments?: ReactNode; /** why Remove or Close was refused */ err?: ReactNode }) {
   return (
     <PayShell
       body={
@@ -751,6 +752,8 @@ export function PaySettled({ disabled, onClose, footTop }: { disabled: boolean; 
             <Ico n="info" cls="ico ico--sm" />
             {t('billing.desk.settled_hint')}
           </div>
+          {payments}
+          {err !== null && <ErrSlot>{err}</ErrSlot>}
         </>
       }
       foot={

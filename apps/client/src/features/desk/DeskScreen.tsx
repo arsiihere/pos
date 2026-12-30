@@ -1102,6 +1102,22 @@ export function DeskScreen(p: DeskScreenProps) {
   const partChangeNow = partChange !== null && bill !== null && partChange.bill === bill.bill_id && done === null ? partChange : null;
   const personNo = bill === null ? null : (openSplit(bill)?.split_no ?? null);
   const paidIn = bill === null || split ? [] : paymentsOf(bill).filter((x) => x.direction === 'in' && (openSplit(bill)?.payments as FlowPayment[] | undefined)?.includes(x));
+  const payList =
+    p.flows !== undefined && paidIn.length > 0 ? (
+      <PaymentsList
+        payments={paidIn}
+        kinds={kinds}
+        meId={p.flows.me()?.staff_id ?? null}
+        // ⚠️ 05 v1.0.50 S3: the holder's own part payment on an open bill (never closed) goes with one tap
+        ownRemovable={bill !== null && bill.state !== 'closed' && bill.reopen_count === 0 && !frozen}
+        clock={clock}
+        // ⚠️ 05 v1.0.56 L4 (S3 restored; supersedes QA5-26 for one's own): one's OWN part payment goes with ONE tap and
+        // no reason asked (the trail: "Removed by <name> (own payment)"); someone else's asks why, then a manager (QA5-7)
+        onUndo={(x) => void undoPayment(x)}
+        onAsk={(x) => setRmAsk({ payment: x, own: false })}
+        onFix={(x) => (setFlowWait(null), setFlowErr(null), setFlow({ kind: 'fixcode', payment: x }))}
+      />
+    ) : undefined;
   const splitTop =
     split && bill !== null ? (
       // ⚠️ 05 v1.0.91 QA26-4: person 1's "Give change" lies OVER the people list (`.dk-splittop`, its place kept) — never
@@ -1117,20 +1133,8 @@ export function DeskScreen(p: DeskScreenProps) {
         )}
         <SplitPeople bill={bill} method={method} dueNow={method === null ? null : due} modeId={methodMode?.mode_id ?? null} />
       </div>
-    ) : p.flows !== undefined && paidIn.length > 0 && paidRow === null ? (
-      <PaymentsList
-        payments={paidIn}
-        kinds={kinds}
-        meId={p.flows.me()?.staff_id ?? null}
-        // ⚠️ 05 v1.0.50 S3: the holder's own part payment on an open bill (never closed) goes with one tap
-        ownRemovable={bill !== null && bill.state !== 'closed' && bill.reopen_count === 0 && !frozen}
-        clock={clock}
-        // ⚠️ 05 v1.0.56 L4 (S3 restored; supersedes QA5-26 for one's own): one's OWN part payment goes with ONE tap and
-        // no reason asked (the trail: "Removed by <name> (own payment)"); someone else's asks why, then a manager (QA5-7)
-        onUndo={(x) => void undoPayment(x)}
-        onAsk={(x) => setRmAsk({ payment: x, own: false })}
-        onFix={(x) => (setFlowWait(null), setFlowErr(null), setFlow({ kind: 'fixcode', payment: x }))}
-      />
+    ) : paidRow === null ? (
+      payList
     ) : undefined;
   // ⚠️ 05 v1.0.57 P3 (R6-26): "n people left" at the same method as the footer's Left (the summary's)
   const splitFoot = split && bill !== null ? <SplitLeft bill={bill} dueNow={method === null ? null : due} method={method} leftMinor={summaryOf(bill, modes, methodMode?.mode_id ?? null).left_minor} onChange={() => (setFlowErr(null), setFlow({ kind: 'split' }))} /> : undefined;
@@ -2751,7 +2755,7 @@ export function DeskScreen(p: DeskScreenProps) {
     );
   else if (bill === null || totals === null) payCol = <PayPick totals={{ cash: { due: null, rate: cashMode?.tax_rate_bp ?? null }, card: { due: null, rate: cardMode?.tax_rate_bp ?? null }, qr: wallets.length ? { due: null, rate: qrMode?.tax_rate_bp ?? null } : null }} disabled why={offline ? 'pay.why.offline' : null} whyDanger {...(setupWhy === undefined ? {} : { whyText: setupWhy })} onPick={pickMethod} />;
   else if (method === null && settled)
-    payCol = <PaySettled disabled={offline || shift === 'none' || p.dayOpen === false || reqBlock || sending} onClose={() => void pay({ settled: true })} footTop={finalRow} />;
+    payCol = <PaySettled disabled={offline || shift === 'none' || p.dayOpen === false || reqBlock || sending} onClose={() => void pay({ settled: true })} footTop={finalRow} payments={bill.reopen_count > 0 ? payList : undefined} err={err} />;
   else if (mixed !== null && method === null)
     payCol = (
       <PayMixed

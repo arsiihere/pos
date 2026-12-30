@@ -23,6 +23,7 @@ Last checked together by the lead (2026-12-30): typecheck of every package; the 
 - Machine: 4 cores, 16 GB; the line "Machine" below is the lead's.
 
 **Later (old, small, no money):**
+- "Close bill · already paid" on the desk shows "Enter", but with no method picked Enter goes to the search: only the tap closes. The same on `main`. Seen while mending R-30.
 - Shift screen on a phone, Urdu: "{n} payments" is 13px, the guard wants 14. Only seen when the shift has payments, so the guard's own run does not meet it. `ShiftScreen.tsx` is the same on `main`.
 - From QA R-26, all the same on `main` (the numbers are QA's): **01d lane** 4 (a void request on the phone and "Your requests waiting" show no order number), 9 (Counter 2 and the tablet say "No requests waiting" while one waits on the manager's phone); **02b lane** 8 (the title "Your table" for a delivery); **05 lane**, day close page 5 (date as 2026-12-30), 6 ("Paid deliveries on the road" has no age), 7 (a cancelled paid order stands in two warnings), 13 (wallet rows wrap); **12 lane** 11, 12 (Settle: amounts near the Change button, buttons near the line), 15 (Came back window: chips and the blacklist box).
 - The delivery board on a window under about 1,500 wide: its columns are fixed (360, rest, 900), so "Ready to go" is very narrow. The counters are 1,920. **12 lane**, seen while mending R-21.
