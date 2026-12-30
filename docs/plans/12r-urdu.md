@@ -176,6 +176,8 @@ Spec: `docs/specs/12r_Rider_App_Spec_v0.12.md` RA-8. State 2026-12-30: everythin
 | Delivered, {mode} {amount} | پہنچا دیا، {mode} {amount} | Stops list |
 | Not cash | نقد نہیں | Trip finished |
 | {order}: the counter is checking the payment | {order}: کاؤنٹر ادائیگی دیکھ رہا ہے | Trip finished |
+| {order}: {amount} was returned to you today by {name} | {order}: {name} نے آج آپ کو {amount} واپس کیے | List, no trip, trip finished |
+| {order}: {amount} was returned to you on {date} by {name} | {order}: {name} نے {date} کو آپ کو {amount} واپس کیے | List, no trip, trip finished |
 | Tell the counter. They look for it in the account. | کاؤنٹر کو بتائیں۔ وہ اسے اکاؤنٹ میں دیکھیں گے۔ | Please read |
 | What happened? | کیا ہوا؟ | What happened? (came back) |
 | Not found | گاہک نہیں ملا | What happened? (came back) |

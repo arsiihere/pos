@@ -1,5 +1,7 @@
 package pos.rider
 
+import org.json.JSONArray
+
 /** What the loop tells the rider; each is one notification with sound. */
 interface LoopSink {
     /** RA-4: after the commit, so the sound means "it is on the phone". */
@@ -263,10 +265,12 @@ class RiderLoop(
         if (settle(a, direct) != Outcome.Done) { log("my_trips", mapOf("status" to a.status, "code" to a.code)); return Step.Stop }
         val now: Long
         val trips: List<Trip>
+        val returned: JSONArray
         try {
             // RC-2: only a direct answer says what time it is; one of the relay may be minutes old
             now = if (direct) a.data!!.getLong("now_ms") else store.hubTime(phone.stamp())
             trips = TripJson.fromAnswer(a.data!!, staffId)
+            returned = TripJson.returned(a.data)
         } catch (_: Exception) { // its text may quote the answer: never logged
             log("my_trips", mapOf("code" to "UNREADABLE"))
             return Step.Stop
@@ -277,6 +281,7 @@ class RiderLoop(
             val m = TripMerge.apply(stored, trips, store.queue(), seq, now) ?: return@tx emptyList()
             if (m.stored.trips != stored.trips) store.saveTrips(m.stored.trips)
             store.set(APPLIED, m.stored.appliedSeq.toString())
+            Returned.save(store, staffId, returned)
             if (direct) HubClock.onWifiAnswer(store.clock(), now, a.sentElapsed, a.gotElapsed, phone.bootId(), phone.wall())?.let(store::saveClock)
             m.newTrips
         }

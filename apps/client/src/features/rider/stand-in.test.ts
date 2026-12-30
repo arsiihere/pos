@@ -157,6 +157,21 @@ describe('[12r §8.2] riderStandIn', () => {
     expect(lines).toEqual([['D11', 'JazzCash', 'Rs 1,580', '0412 77']]);
   });
 
+  it('[R-24] cash given back to him: kept through a restart, never shown to another rider', async () => {
+    const back = [{ token_label: 'D26', cash_minor: 174_000, at: T0 - 1, by_name: 'Sana' }];
+    answer = (r) => (r.path === '/queries/my-trips' ? ok({ now_ms: now + 5_000, tracking: false, trips, returned: r.headers['X-Session-Token'] === 'st' ? back : [] }) : null);
+    await onTrip();
+    expect((await phone.state()).returned).toEqual(back);
+    expect((await phone.state()).hub_ms).toBe(now + 5_000); // the hub's clock, not the phone's
+    phone = make();
+    expect((await phone.state()).returned).toEqual(back);
+    await phone.signOut();
+    expect((await phone.state()).returned).toEqual([]);
+    answer = (r) => (r.path === '/queries/my-trips' ? 'offline' : null);
+    expect(await phone.signIn({ staff_id: 'B', pin: '1234' })).toEqual({ result: 'done' });
+    expect((await phone.state()).returned).toEqual([]);
+  });
+
   it('undo takes the payment and its picture back; a refused payment is one card and does not stop Delivered', async () => {
     await onTrip(OPEN);
     const photo_id = (await phone.pickPhoto({ order_id: 'O11', mode_id: 'M_JC' }))!;

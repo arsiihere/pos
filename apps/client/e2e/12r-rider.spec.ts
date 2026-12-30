@@ -377,6 +377,16 @@ test('[12r §8.1, G1-4, G1-5] a rider’s trip on his phone: code, PIN, cash, Ja
     // ---- nothing left on the phone; he signs out
     await expect(at(page, 'no_trip')).toBeVisible({ timeout: 20_000 });
     expect(await page.evaluate(() => JSON.stringify([{ ...localStorage }, { ...sessionStorage }]))).not.toMatch(/Omar|Tower 2|0300777|0412/);
+    // ---- R-24 (§3.7a): cash the counter gave back to him, also without a trip
+    await page.route('**/queries/my-trips', async (route) => {
+      const r = await route.fetch();
+      const body = (await r.json()) as { data?: Record<string, unknown> };
+      const back = (token_label: string, days: number) => ({ token_label, cash_minor: 174_000, at: (body.data!['now_ms'] as number) - days * 86_400_000, by_name: 'Sana' });
+      await route.fulfill({ response: r, json: body.data === undefined ? body : { ...body, data: { ...body.data, returned: [back('D26', 0), back('D7 2026-12-28', 2)] } } });
+    });
+    await expect(page.locator('[data-returned]')).toHaveCount(2, { timeout: 20_000 });
+    await look(page, 'returned', info);
+    await page.unroute('**/queries/my-trips');
     await press(page, 'sign_out');
     await expect(at(page, 'pin')).toBeVisible();
     expect(errors).toEqual([]);

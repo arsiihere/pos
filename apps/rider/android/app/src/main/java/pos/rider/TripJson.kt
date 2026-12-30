@@ -8,6 +8,13 @@ object TripJson {
     /** [data] = the answer's `data`; its trips are the caller's own. Throws on a shape it does not know. */
     fun fromAnswer(data: JSONObject, staffId: String): List<Trip> = data.getJSONArray("trips").objects().map { trip(it, staffId) }
 
+    /** §3.7a "The rider is told" (QA R-24): the cash given back to him in the last 7 days, as the screens show it. */
+    fun returned(data: JSONObject): JSONArray = JSONArray(
+        data.optJSONArray("returned").objects().map {
+            JSONObject().put("token_label", it.getString("token_label")).put("cash_minor", it.getLong("cash_minor")).put("at", it.getLong("at")).put("by_name", it.str("by_name"))
+        },
+    )
+
     fun decode(json: String): Trip = JSONObject(json).let { trip(it, it.getString("staff_id")) }
 
     fun encode(t: Trip): String = json(t).toString()

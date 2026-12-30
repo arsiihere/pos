@@ -64,6 +64,8 @@ interface Disk {
   pairing: { device_id: string; device_token: string; tenant_id: string; branch_id: string } | null;
   pending: { request_id: string; secret: string; code: string } | null;
   pair_error: string | null;
+  /** As Returned in Store.kt: of the rider whose trips were read last. */
+  returned?: { staff_id: string; rows: NonNullable<RiderState['returned']> };
   people: RiderState['people'];
   session: { staff_id: string; name: string; token: string | null } | null;
   trips: RiderTrip[];
@@ -177,6 +179,8 @@ export function riderStandIn(deps: StandInDeps): StandIn {
       queue: disk.queue.filter((t, i) => !disk.queue.slice(i + 1).some((x) => x.tap_id === t.tap_id)).map((t) => ({ command_id: t.tap_id, staff_id: t.staff_id, order_id: t.order_id, trip_id: t.trip_id, undo_ms: Math.max(0, t.at + UNDO_MS - now), stuck: disk.queue.some((x) => x.tap_id === t.tap_id && x.fails >= STUCK_FAILS) })),
       photos: disk.photos.filter((p) => p.state === 'ready').map(({ photo_id, order_id, mode_id, reference, at }) => ({ photo_id, order_id, mode_id, reference: reference ?? null, at, ready: true })),
       notices: disk.notices,
+      hub_ms: now + disk.offset,
+      returned: disk.session !== null && disk.returned?.staff_id === disk.session.staff_id ? disk.returned.rows : [],
     };
   }
 
@@ -279,7 +283,7 @@ export function riderStandIn(deps: StandInDeps): StandIn {
   async function readTrips(staff: string, token: string): Promise<boolean> {
     const a = await ask('GET', '/queries/my-trips', { ...device(), 'X-Session-Token': token });
     if (settle(a) !== 'done') return false;
-    const { now_ms, tracking, trips } = a.data as unknown as { now_ms: number; tracking: boolean; trips: Array<Omit<RiderTrip, 'staff_id' | 'stops'> & { stops: HubStop[] }> };
+    const { now_ms, tracking, trips, returned } = a.data as unknown as { now_ms: number; tracking: boolean; returned?: NonNullable<RiderState['returned']>; trips: Array<Omit<RiderTrip, 'staff_id' | 'stops'> & { stops: HubStop[] }> };
     const queued = (trip: string, order: string) => disk.queue.some((t) => t.trip_id === trip && t.order_id === order);
     const fresh = trips.map((t): RiderTrip => {
       const before = disk.trips.find((x) => x.trip_id === t.trip_id)?.stops ?? [];
@@ -296,7 +300,7 @@ export function riderStandIn(deps: StandInDeps): StandIn {
       return { ...t, staff_id: staff, stops: [...stops, ...gone] };
     });
     const kept = disk.trips.filter((t) => !trips.some((x) => x.trip_id === t.trip_id) && disk.queue.some((q) => q.trip_id === t.trip_id));
-    write({ tracking_on: tracking, offset: now_ms - deps.now(), trips: wipeOld([...fresh, ...kept], now_ms) });
+    write({ tracking_on: tracking, returned: { staff_id: staff, rows: returned ?? [] }, offset: now_ms - deps.now(), trips: wipeOld([...fresh, ...kept], now_ms) });
     return true;
   }
 

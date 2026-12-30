@@ -69,6 +69,15 @@ object People {
     fun save(store: Store, people: List<Person>) = store.set(KEY, JSONArray(people.map { JSONObject().put("staff_id", it.staffId).put("name", it.name) }).toString())
 }
 
+/** Cash given back to a rider (§3.7a, QA R-24), of the one whose trips were read last: another rider never sees it. */
+object Returned {
+    private const val KEY = "returned"
+
+    fun save(store: Store, staffId: String, rows: JSONArray) = store.set(KEY, JSONObject().put("staff_id", staffId).put("rows", rows).toString())
+    fun of(store: Store, staffId: String?): JSONArray =
+        store.get(KEY)?.let { JSONObject(it) }?.takeIf { it.getString("staff_id") == staffId }?.getJSONArray("rows") ?: JSONArray()
+}
+
 /** §7: "a trip is open" for an app update; a tap that is not sent yet does not count, it survives the update. */
 fun Store.stopsOut(): Boolean = trips().any { t -> t.stops.any { it.state == Stop.OUT } }
 

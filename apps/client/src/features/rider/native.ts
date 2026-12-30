@@ -108,6 +108,10 @@ export interface RiderState {
   queue: RiderQueued[];
   photos: RiderPhoto[];
   notices: RiderNotice[];
+  /** RC-2: the hub's time when this was sent, for the day of `returned`: the phone's own clock may be wrong. */
+  hub_ms?: number;
+  /** §3.7a, §6.6: cash the counter gave back to the rider who is signed in, 7 days; absent = an app from before it. */
+  returned?: Array<{ token_label: string; cash_minor: number; at: number; by_name?: string | null }>;
 }
 
 /** null = done, else why: `bad_address`, `no_wifi`, `no_hub`, `guest`, `not_pos`, `host_not_allowed`, `starting`, `other_branch`, `already_paired`, or a hub error code. */

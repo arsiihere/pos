@@ -43,6 +43,14 @@ class TripJsonTest {
         assertEquals(listOf(null to null, "cash" to null, null to "waiting"), t.stops.map { it.said to it.bag }) // v0.11
     }
 
+    /** QA R-24, §3.7a "The rider is told". */
+    @Test fun cashGivenBack() {
+        val rows = TripJson.returned(JSONObject("""{"returned":[{"token_label":"D26","cash_minor":174000,"at":5,"by_name":"Sana"},{"token_label":"D7 2026-12-28","cash_minor":1,"at":4,"by_name":null}]}"""))
+        assertSameJson("""{"token_label":"D26","cash_minor":174000,"at":5,"by_name":"Sana"}""", rows.getJSONObject(0))
+        assertSameJson("""{"token_label":"D7 2026-12-28","cash_minor":1,"at":4}""", rows.getJSONObject(1))
+        assertEquals("an answer without the field", 0, TripJson.returned(JSONObject("{}")).length())
+    }
+
     @Test fun storedAndReadBack() {
         val t = TripJson.fromAnswer(JSONObject(answer), "A").single()
         val marked = t.copy(stops = t.stops.map { it.copy(state = "delivered_here", said = "cash") })

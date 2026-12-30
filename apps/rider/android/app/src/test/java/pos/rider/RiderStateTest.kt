@@ -1,5 +1,6 @@
 package pos.rider
 
+import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -15,7 +16,7 @@ class RiderStateTest {
 
     @Test fun aNewPhone() {
         val s = state(wifi = false)
-        assertEquals(setOf("tracking", "version", "permissions", "language", "network", "hub", "paired", "pairing", "people", "session", "trips", "queue", "photos", "notices"), s.keys().asSequence().toSet())
+        assertEquals(setOf("tracking", "version", "permissions", "language", "network", "hub", "paired", "pairing", "people", "session", "trips", "queue", "photos", "notices", "returned", "hub_ms"), s.keys().asSequence().toSet())
         assertSameJson("""{"name":"0.1.7","code":7,"update":"ready"}""", s.getJSONObject("version"))
         assertSameJson("""{"notifications":true,"battery":false,"exact_alarms":true,"location":false}""", s.getJSONObject("permissions"))
         assertSameJson("""{"on":false,"told":false,"recording":false}""", s.getJSONObject("tracking"))
@@ -24,6 +25,18 @@ class RiderStateTest {
         assertFalse(s.getBoolean("paired"))
         assertEquals("expired", s.getJSONObject("pairing").getString("error"))
         assertTrue(s.getJSONObject("pairing").isNull("code"))
+    }
+
+    /** QA R-24: his alone, also for the one who signs in after him. */
+    @Test fun cashGivenBackIsHisAlone() {
+        Returned.save(store, "A", JSONArray("""[{"token_label":"D26","cash_minor":174000,"at":5,"by_name":"Sana"}]"""))
+        assertEquals(0, state().getJSONArray("returned").length())
+        vault.session = Session("A", "Owais", "t")
+        store.saveClock(ClockState(5_000, phone.bootId(), 5_000))
+        assertEquals("the hub's clock, not the phone's", store.hubTime(phone.stamp()), state().getLong("hub_ms"))
+        assertEquals("D26", state().getJSONArray("returned").getJSONObject(0).getString("token_label"))
+        vault.session = Session("B", "Kashif", "t")
+        assertEquals(0, state().getJSONArray("returned").length())
     }
 
     @Test fun onATrip() {

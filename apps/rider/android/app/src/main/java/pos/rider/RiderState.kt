@@ -25,6 +25,8 @@ object RiderState {
             .put("queue", JSONArray(taps(store, phone)))
             .put("photos", JSONArray(store.photos().filter { it.draft }.map { JSONObject().put("photo_id", it.photoId).put("order_id", it.orderId).put("mode_id", it.modeId).put("reference", it.reference).put("at", it.at).put("ready", it.state == Photo.READY) }))
             .put("notices", JSONArray(store.notices().map { JSONObject(it.json).put("id", it.id) }))
+            .put("hub_ms", store.hubTime(phone.stamp()))
+            .put("returned", Returned.of(store, vault.session?.staffId))
     }
 
     /** One per tap, however many commands it has. `undo_ms` = what is left of the 10 s. */

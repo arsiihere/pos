@@ -34,3 +34,8 @@ export const Time = ({ at }: { at: number }) => (
     {new Date(at).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}
   </span>
 );
+/** "29 Dec", "29 دسمبر" */
+export function Day({ at }: { at: number }) {
+  const ur = useContext(LanguageContext) === 'ur';
+  return <bdi>{new Date(at).toLocaleDateString(ur ? 'ur-PK-u-nu-latn' : 'en-GB', { day: 'numeric', month: 'short' })}</bdi>;
+}

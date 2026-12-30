@@ -184,6 +184,15 @@ class RiderLoopTest {
         assertTrue(store.photos().isEmpty() && hub.calls.none { it.path.endsWith("/photo") })
     }
 
+    /** QA R-24: also without a trip. */
+    @Test fun cashGivenBackIsKeptFromTheAnswer() {
+        onRoad(wallet)
+        hub.onTrips = { hub.ok("""{"now_ms":${phone.wall()},"tracking":false,"trips":[],"returned":[{"token_label":"D26","cash_minor":174000,"at":5,"by_name":"Sana"}]}""") }
+        loop.tick()
+        assertTrue(store.trips().isEmpty())
+        assertEquals(174_000L, Returned.of(store, vault.session?.staffId).getJSONObject(0).getLong("cash_minor"))
+    }
+
     @Test fun aPictureThatFailsHoldsNothingUp() {
         onRoad(wallet); paid()
         hub.onPhoto = { hub.no(503, "INTERNAL_ERROR") }

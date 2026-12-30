@@ -3,7 +3,7 @@ import { Icon, type IconName } from './icons';
 import { askHow, cashDue, isOut, locationOff, notCash, photoOf, queuedOf, screenOf, SETTINGS, signedIn, stopOf, stopsOf, toBring, unsentOf, withPort, type Open } from './model';
 import { RiderRefused, type CameBackReason, type PhoneSetting, type RiderNative, type PhotoArgs, type RiderDue, type RiderNotice, type RiderState, type RiderStop, type TapCard, type Why } from './native';
 import type { Word } from './strings';
-import { Count, LanguageContext, Money, Time, Tok, useWord, W } from './words';
+import { Count, Day, LanguageContext, Money, Time, Tok, useWord, W } from './words';
 
 // 12r §8.1: the rider's screens (docs/design/handoff/12r). They show `state()` and send taps, nothing else (RA-2): no hub
 // call, no storage of an order. What a person has open is the only state here.
@@ -61,7 +61,7 @@ export function RiderApp({ native, now, firstRun }: RiderAppProps) {
         {screen.at === 'pin' && <Pin {...p} now={now} />}
         {screen.at === 'rules' && <Rules {...p} />}
         {screen.at === 'location' && <LocationNotice {...p} />}
-        {screen.at === 'no_trip' && <NoTrip {...p} />}
+        {screen.at === 'no_trip' && <NoTrip {...p} at={got.at} now={now} />}
         {screen.at === 'list' && <List {...p} at={got.at} now={now} />}
         {screen.at === 'finished' && <Finished {...p} at={got.at} now={now} />}
         {screen.at === 'sign_out' && <CannotLeave {...p} />}
@@ -446,7 +446,39 @@ function SignOut({ native, home, go }: P) {
   );
 }
 
-function NoTrip(p: P) {
+/** ⚠️ 12r v0.12 §3.7a (QA R-24): the counter gave him cash back; it is his check that it did. 7 days */
+function Returned({ state, at, now }: { state: RiderState; at: number; now: () => number }) {
+  const t = state.hub_ms === undefined ? now() : state.hub_ms + now() - at;
+  const rows = (state.returned ?? []).filter((x) => t - x.at <= 7 * 86_400_000);
+  if (rows.length === 0) return null;
+  return (
+    <div className="rd-sum">
+      {rows.map((x) => {
+        const [token, day] = x.token_label.split(' ');
+        const [y, m, d] = (day ?? '').split('-').map(Number);
+        const order = (
+          <bdi>
+            {token}
+            {day !== undefined && (
+              <>
+                {' · '}
+                <Day at={new Date(y!, m! - 1, d).getTime()} />
+              </>
+            )}
+          </bdi>
+        );
+        const today = new Date(x.at).toDateString() === new Date(t).toDateString();
+        return (
+          <p className="rd-p" key={`${x.token_label} ${x.at}`} data-returned="">
+            <W k={today ? 'returned_today' : 'returned_on'} v={{ order, amount: <Money minor={x.cash_minor} />, name: <bdi>{x.by_name ?? '—'}</bdi>, date: <Day at={x.at} /> }} />
+          </p>
+        );
+      })}
+    </div>
+  );
+}
+
+function NoTrip(p: P & { at: number; now: () => number }) {
   const { native, state } = p;
   const wifi = state.network === 'wifi';
   return (
@@ -464,6 +496,7 @@ function NoTrip(p: P) {
             <W k={wifi ? 'none_help' : 'none_help_off'} />
           </p>
         </div>
+        <Returned state={state} at={p.at} now={p.now} />
         {state.version.update === 'ready' && (
           <button type="button" className="dl-note" onClick={() => void native.installUpdate()}>
             <Icon name="download" />
@@ -635,6 +668,7 @@ function List(p: P & { at: number; now: () => number }) {
         )}
         <PinNote {...p} />
         <Rows state={state} go={go} />
+        <Returned state={state} at={p.at} now={p.now} />
       </div>
       <UndoBar {...p} />
     </>
@@ -706,6 +740,7 @@ function Finished(p: P & { at: number; now: () => number }) {
           </div>
         )}
         <Rows state={state} go={go} />
+        <Returned state={state} at={p.at} now={p.now} />
       </div>
       {state.queue.some((q) => q.undo_ms - (p.now() - p.at) > 0) ? (
         <UndoBar {...p} />

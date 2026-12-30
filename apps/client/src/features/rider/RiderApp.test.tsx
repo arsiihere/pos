@@ -20,9 +20,9 @@ const native = {
   setHub: vi.fn(), pair: vi.fn(), signIn: vi.fn(), takePhoto: vi.fn(), pickPhoto: vi.fn(), dropPhoto: vi.fn(), understoodRules: vi.fn(),
 } satisfies Record<keyof RiderNative, unknown>;
 
-async function show(s: RiderState): Promise<void> {
+async function show(s: RiderState, now = 0): Promise<void> {
   native.state.mockResolvedValue(s);
-  m.render(<RiderApp native={native as unknown as RiderNative} now={() => 0} firstRun={{ done: () => true, close: () => undefined }} />);
+  m.render(<RiderApp native={native as unknown as RiderNative} now={() => now} firstRun={{ done: () => true, close: () => undefined }} />);
   await act(async () => undefined);
 }
 const press = async (label: string) => {
@@ -119,6 +119,39 @@ describe('[12r §8.1] one stop', () => {
     expect(m.text()).toContain(EN.no_details);
     expect((m.button(EN.call) as HTMLButtonElement).disabled).toBe(true);
     expect((m.button(EN.delivered) as HTMLButtonElement).disabled).toBe(false);
+  });
+});
+
+// ⚠️ 12r QA R-24 (v0.12 §3.7a, §6.6): his check that the cash the counter gave back really reached him
+describe('[12r R-24] cash given back to him', () => {
+  const day = 86_400_000;
+  const noon = new Date(2026, 11, 30, 12).getTime();
+  const back = (o: Partial<NonNullable<RiderState['returned']>[number]> = {}) => ({ token_label: 'D26', cash_minor: 174_000, at: noon - 3_600_000, by_name: 'Sana', ...o });
+  const lines = () => [...m.container.querySelectorAll('[data-returned]')].map((x) => x.textContent);
+
+  it.each([
+    ['en', 'D26: Rs 1,740 was returned to you today by Sana', 'D7 · 28 Dec: Rs 1,740 was returned to you on 29 Dec by Sana'],
+    ['ur', 'D26: Sana نے آج آپ کو Rs 1,740 واپس کیے', 'D7 · 28 دسمبر: Sana نے 29 دسمبر کو آپ کو Rs 1,740 واپس کیے'],
+  ] as const)('(%s) without a trip, today and on an earlier day; after 7 days nothing', async (language, today, earlier) => {
+    await show(base([], { language, returned: [back(), back({ token_label: 'D7 2026-12-28', at: noon - day }), back({ token_label: 'D1', at: noon - 7 * day - 1 })] }), noon);
+    expect(at()).toBe('no_trip');
+    expect(lines()).toEqual([today, earlier]);
+  });
+
+  it('the day is the hub’s: a phone whose own clock is a month wrong says the same', async () => {
+    await show(base([], { hub_ms: noon, returned: [back(), back({ token_label: 'D1', at: noon - 7 * day - 1 })] }), noon + 30 * day);
+    expect(lines()).toEqual(['D26: Rs 1,740 was returned to you today by Sana']);
+  });
+
+  it('under his orders, on the road and when the trip is done; an older app sends none', async () => {
+    await show(base([STOP], { returned: [back()] }), noon);
+    expect(at()).toBe('list');
+    expect(m.container.querySelector('[data-order="O12"]')!.compareDocumentPosition(m.container.querySelector('[data-returned]')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    act(() => listener(base([{ ...STOP, state: 'delivered', said: 'cash' }], { returned: [back()] })));
+    expect(at()).toBe('finished');
+    expect(lines()).toHaveLength(1);
+    act(() => listener(base([STOP])));
+    expect(lines()).toEqual([]);
   });
 });
 
