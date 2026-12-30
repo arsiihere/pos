@@ -2,7 +2,7 @@
 
 Method: `docs/plans/08e-loop.md`. Lane `lane-05/inventory-08e`. The lead writes this file until `READY FOR QA`; the fixer adds the kit's state with every push until `READY FOR MERGE`.
 
-**State: READY FOR QA, the Urdu round.** Phases 8C and 9 are DONE and on `main` (PR #761, `776b1a9b3`, 2026-12-30). After them, one more merge from this lane: Urdu for every staff text (owner 2026-12-30, by 12 January; `urdu-staff-texts.md`) with the small batch P9-29, P9-31, P9-33, P9-34, P9-35, P9-37. No migration, no event, no right. The round: `08e-prompt-qa.md`, first part. Then the lead's PR lane → `main` with the full CI. Nothing runs in the restaurant yet; the trial (`08e-trial.md`) comes on the owner's word.
+**State: READY FOR QA, the Urdu round.** Phases 8C and 9 are DONE and on `main` (PR #761, `776b1a9b3`, 2026-12-30). After them, one more merge from this lane: Urdu for every staff text (owner 2026-12-30, by 12 January; `urdu-staff-texts.md`) with the small batch P9-29, P9-31, P9-33, P9-34, P9-35, P9-37, P9-38. No migration, no event, no right. The round: `08e-prompt-qa.md`, first part. Then the lead's PR lane → `main` with the full CI. Nothing runs in the restaurant yet; the trial (`08e-trial.md`) comes on the owner's word.
 
 | Phase | State |
 |---|---|
@@ -82,7 +82,7 @@ No bug marked "looks" was left open from 8A or 8B: all of P8B-01 to P8B-48 and 8
 | P9-35 | older page (05, Petty cash of My shift at 390 and 800), a manager could not use it on a phone | CLOSED on build 11 | The form kept its desk width of 920 px in the bottom sheet, so the amount or a button stood off the screen. It is as wide as the screen now, two categories in a row on a phone, and its middle scrolls. The Cash desk's own form at 390 stays: a counter is never a phone (the lead) |
 | P9-36 | older page (05, My shift at 1280) | CLOSED, as the spec says | Petty cash 1,250.50 is written 1,251: 05 v1.0.54 R5-17, whole rupees on the desk's screens. The stored amount is right |
 | P9-37 | older page (hub admin, Food cost at 390; found by the lead), looks | CLOSED on build 11 | The date broke into three lines and stood over its card. The whole page had the fault (the printers' five columns on a phone): amounts on each other in "one day" too. Repaired for this page; Printers and Fiscal use the same columns and are not looked at |
-| P9-38 | older page (hub admin, Food cost) | READY-TO-RETEST, build 12 | In Urdu the head of an opened day turned its date around (06-03-2027 for 2027-03-06), which can be read as another day; and at 800 the names of the totals stood in a column of 100 px. A failing check of both first (`hub-food-cost`) |
+| P9-38 | older page (hub admin, Food cost) | CLOSED on build 12 | In Urdu the head of an opened day turned its date around (06-03-2027 for 2027-03-06), which can be read as another day; and at 800 the names of the totals stood in a column of 100 px. A failing check of both first (`hub-food-cost`) |
 
 Checks: failing tests first (domain and cloud); typecheck; lint; 104 tests of purchase, stock money, ordering and the page. Open decisions: none, the next is D-13.
 

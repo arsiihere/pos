@@ -18,9 +18,9 @@ Test as a cashier, a waiter, a kitchen helper and a manager who read only Urdu, 
  U4 Tables, orders and takeaway: send, change, cancel, pay later, hand over unpaid. Delivery: one order through to the settling.
  U5 Hub admin: sign in (one wrong PIN), Live stock (count, add, off, start and close the day), Food cost.
  U6 The hub off and on again, and a printer that does not print: what the pages say.
- U7 The small batch: P9-25, P9-29, P9-31, P9-33, P9-34, P9-35, P9-37 again.
+ U7 The small batch: P9-25 and P9-31, never seen by you; one look each at P9-29, P9-33, P9-34, P9-35, P9-37, P9-38.
 Look for: English that is left (names, dish names, key caps such as Esc and Enter, "46 min", PRA and PIN are right as they are; the kitchen wall screen stays English);
-a text cut off, over another or out of its button; a number, an amount or a unit in the wrong order; and above all A WRONG MEANING: read each amount, warning and
+a text cut off, over another or out of its button; a number, an amount, a unit, a date or a phone number in the wrong order (P9-38: a date turned around beside an Urdu word); and above all A WRONG MEANING: read each amount, warning and
 button against the English page. A button that says the opposite, or a debt that reads as a payment, is a MAJOR. An odd word that is still clear is MINOR: one entry
 for all of them, with your better word. No new decisions; the 30 most used texts and ریسیپی, کلو, گرام, لیٹر are the owner's.
 Minor bugs in one batch. The round is clean when U1 to U7 ran on the last build with no blocker, no major and no wrong meaning.
