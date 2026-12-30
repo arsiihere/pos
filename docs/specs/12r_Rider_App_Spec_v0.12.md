@@ -407,7 +407,7 @@ CREATE TABLE delivery_door_payments (          -- projection `delivery`
   recorded_at     INTEGER NOT NULL,
   returned_at     INTEGER, returned_by TEXT, returned_alert_id TEXT,   -- the approval: its number counts (DP-10)
   to_customer_minor INTEGER NOT NULL DEFAULT 0, to_rider_minor INTEGER NOT NULL DEFAULT 0,   -- cash given back
-  UNIQUE (bill_key, trip_id)                                    -- DP-6; also Q2 and #8 by bill_key
+  UNIQUE (bill_key, trip_id)                                    -- DP-6; also Q2 and #8 by bill_key ⚠️ v0.12 second round (QA R-29): taken out by a migration of its own (0060 on this lane): one OPEN row per order and trip is the commands' rule; index (bill_key, trip_id) instead
 );
 CREATE INDEX delivery_door_payments_owed ON delivery_door_payments (rider_staff_id)
   WHERE state = 'unmatched' OR owed_minor > 0;             -- Q2, day close
