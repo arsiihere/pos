@@ -38,7 +38,7 @@ async function directory(): Promise<DirectoryInput> {
       ...base.roles,
       role('R_D_DISP', [grant('dispatch-delivery'), grant('take-order'), grant('manage-own-shift'), grant('take-payment'), grant('deliver-orders'), grant('void-item'), grant('settle-rider-cash')]),
       role('R_D_RIDER', [grant('deliver-orders')]),
-      role('R_D_MGR', [grant('close-shift-for-others'), grant('view-audit-log')]),
+      role('R_D_MGR', [grant('close-shift-for-others'), grant('view-audit-log'), grant('manage-devices')]),
       role('R_D_EX', [grant('take-order')]), // a rider whose role lost deliver-orders
     ],
     staff: [...base.staff, person('S_D_DISP', 'R_D_DISP'), person('S_D_RIDER', 'R_D_RIDER'), person('S_D_RIDER2', 'R_D_RIDER'), person('S_D_MGR', 'R_D_MGR'), person('S_D_EX', 'R_D_EX')],
@@ -440,5 +440,30 @@ describe('[12r R-11] the activity log names the order and the rider', () => {
     const rows = await log();
     for (const action of orders) expect([action, rows.find((r) => r.action === action)?.bill_identifier]).toEqual([action, token(o.order_id)]);
     for (const action of Object.keys(riders)) expect([action, rows.some((r) => r.action === action && r.advance_staff_name === 'S_D_RIDER2')]).toEqual([action, true]);
+  });
+});
+
+// ⚠️ 12r QA R-15 (12r §3.9 "Revoked phone on the road"): the list of screens says what is out with the people of a rider phone
+describe('[12r R-15] a rider phone names the orders on the road', () => {
+  it('the OUT orders of everybody on its list, by rider; none when they are back; another device and another rider never', async () => {
+    const manager = signInOn(h.hub, 'S_D_MGR', pairDevice(h.hub, { type: 'cashier_kiosk', name: 'Office', profile: { access: 'listed', staff_ids: ['S_D_MGR'], screens: ['manager'] } })) as unknown as Who;
+    const shared = pairDevice(h.hub, { type: 'rider', name: 'Shared', profile: { access: 'listed', staff_ids: ['S_D_RIDER', 'S_D_EX'], screens: [] } } as never);
+    const other = pairDevice(h.hub, { type: 'rider', name: 'Other', profile: { access: 'listed', staff_ids: ['S_D_RIDER2'], screens: [] } } as never);
+    const read = async () => {
+      const r = await h.query(manager, 'devices', {});
+      expect(r.status, r.raw).toBe(200);
+      const all = (r.body.data as { devices: Array<{ device_id: string; device_type: string; out?: unknown }> }).devices;
+      expect(all.filter((d) => d.device_type !== 'rider' && d.out !== undefined)).toEqual([]);
+      const of = (id: string) => all.find((d) => d.device_id === id)!.out;
+      return [of(shared.deviceId), of(other.deviceId)];
+    };
+    expect(await read()).toEqual([[], []]);
+    const a = await out();
+    const b = await out();
+    const labels = [a, b].map((o) => `D${db().prepare('SELECT token FROM orders WHERE order_id = ?').pluck().get(o.order_id) as number}`);
+    expect(await read()).toEqual([[{ name: 'S_D_RIDER', orders: labels }], []]);
+    ok(await delivered(dispatcher(), a.order_id, a.trip_id));
+    ok(await cameBack(dispatcher(), b.order_id, b.trip_id));
+    expect(await read()).toEqual([[], []]);
   });
 });

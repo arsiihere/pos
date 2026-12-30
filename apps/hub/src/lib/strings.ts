@@ -424,6 +424,8 @@ export const EN = {
   'devices.already_removed': '{name} was already removed.',
   'devices.remove_title': 'Remove {name}?',
   'devices.remove_body': 'It will stop working at once and anyone logged in on it is logged out.',
+  'devices.remove_out': '{orders} are out with {name}. Settle first.', // ⚠️ 12r §3.9 (QA R-15)
+  'devices.remove_out_one': '{orders} is out with {name}. Settle first.',
   'devices.remove_reason': 'Reason (optional)',
   'devices.remove_help': 'Shown in the device list and the audit log',
   'devices.remove_self': 'This is the screen you are using. You will be signed out here, and it must be paired again before anyone can use it.',
@@ -701,6 +703,8 @@ export const UR: Partial<Record<StringKey, string>> = {
   'devices.not_seen': '{n} منٹ سے نظر نہیں آئی',
   'devices.kitchen_session': 'کچن اسکرین',
   'devices.remove': 'ہٹائیں',
+  'devices.remove_out': '{orders} ابھی {name} کے پاس ہیں۔ پہلے حساب کریں۔', // ⚠️ 12r §3.9 (QA R-15)
+  'devices.remove_out_one': '{orders} ابھی {name} کے پاس ہے۔ پہلے حساب کریں۔',
   'lockouts.title': 'لاک ہوئے',
   'lockouts.unlock': 'لاک کھولیں',
   'lockouts.unlock_name': '{name} کا لاک کھولیں',

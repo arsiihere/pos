@@ -266,6 +266,31 @@ describe('hub admin page (M86)', () => {
     expect(viewer.findAll((el) => el.className === 'pos-more')).toHaveLength(0);
   });
 
+  // ⚠️ 12r QA R-15 (12r §3.9): it warns, it does not stop
+  it('[12r R-15] Remove a rider phone: the orders on the road are read fresh and named, Remove still works; none → no warning', async () => {
+    const source = await html();
+    const hub = fakeHub();
+    const phone = { ...DEVICES.devices.find((d) => d.device_id === 'D3')!, device_id: 'D9', device_name: 'Rider phone 1', device_type: 'rider', screens: [], people: [{ staff_id: 'A', display_name: 'Owais' }, { staff_id: 'B', display_name: 'Kashif' }] };
+    let out: Array<{ name: string; orders: string[] }> = [];
+    hub.answers['/admin/queries/devices'] = () => jsonResponse(200, { data: { ...DEVICES, devices: [...DEVICES.devices, { ...phone, out }] } });
+    hub.answers['/admin/commands/revoke-device'] = () => jsonResponse(200, { data: { result: { device_id: 'D9', revoked_at: NOW, already_revoked: false } } });
+    const page = await runPage(source, { store: STORE, session: SESSION, fetch: hub.fetch, hash: '#devices' });
+    const open = async () => {
+      const row = page.find('device_D9')!;
+      await page.click(page.find('more_D9', row)!);
+      await page.click(page.find('remove_D9', row)!);
+    };
+    await open();
+    expect(textOf(page.body)).not.toContain('Settle first');
+    await page.click(byText(page, EN['common.cancel'], page.body)!);
+    out = [{ name: 'Owais', orders: ['D80', 'D81'] }, { name: 'Kashif', orders: ['D82'] }]; // sent after the page was opened
+    await open();
+    expect(textOf(page.body)).toContain('D80, D81 are out with Owais. Settle first.');
+    expect(textOf(page.body)).toContain('D82 is out with Kashif. Settle first.');
+    await page.click(page.find('dialog_confirm', page.body)!);
+    expect(hub.sent[0]).toMatchObject({ url: '/admin/commands/revoke-device', body: { payload: { device_id: 'D9' } } });
+  });
+
   it('[00 §8.2 M86] screens and phones: the row menu closes on Escape with focus back on ⋯, arrow keys move between items; offline keeps the menu but Remove is off', async () => {
     const source = await html();
     const hub = fakeHub();

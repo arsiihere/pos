@@ -294,6 +294,8 @@ The counter, and the hub's own pages.
 | Rider phone | رائیڈر کا فون | Screens and phones (hub page) |
 | {name}'s rider phone | {name}'s rider phone | Approve a screen (hub page) |
 | Someone on the list is not a rider. Pick riders only. | فہرست میں کوئی شخص رائیڈر نہیں۔ صرف رائیڈر چنیں۔ | Message (hub page) |
+| {orders} are out with {name}. Settle first. | {orders} ابھی {name} کے پاس ہیں۔ پہلے حساب کریں۔ | Remove a rider phone (hub page) |
+| {orders} is out with {name}. Settle first. | {orders} ابھی {name} کے پاس ہے۔ پہلے حساب کریں۔ | Remove a rider phone (hub page), one order |
 
 ## 5. The owner app: Delivery settings
 

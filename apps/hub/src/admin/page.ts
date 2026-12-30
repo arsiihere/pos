@@ -1312,7 +1312,7 @@ function deviceRow(d, manage) {
     label: t('devices.more', { name: d.device_name }),
     title: d.device_name,
     info: { title: t('devices.menu_paired', { date: day(d.paired_at), name: d.paired_by_name || '—' }), detail: profileText },
-    items: [{ name: 'remove_' + d.device_id, label: t('devices.menu_remove', { name: d.device_name }), icon: 'x', danger: true, disabled: !manage, onSelect: () => removeDialog(d) }],
+    items: [{ name: 'remove_' + d.device_id, label: t('devices.menu_remove', { name: d.device_name }), icon: 'x', danger: true, disabled: !manage, onSelect: () => openRemove(d) }],
   });
   if (phone()) {
     const lines = [deviceType(d)];
@@ -1452,6 +1452,12 @@ function editView() {
   parts.push(form);
   frame('devices', 'edit.title', [], parts);
 }
+// ⚠️ 12r §3.9 (QA R-15): the orders on the road as they are now, not as when this list was opened
+async function openRemove(d) {
+  if (d.device_type === 'rider') await load(['devices']);
+  const now = d.device_type === 'rider' && state.data.devices ? state.data.devices.devices.find((x) => x.device_id === d.device_id) : null;
+  removeDialog(now || d);
+}
 function removeDialog(d) {
   const reason = node('input', 'pos-input');
   reason.name = 'remove_reason';
@@ -1476,6 +1482,8 @@ function removeDialog(d) {
     const cut = text.indexOf('. ');
     parts.push(cut === -1 ? banner('warn', text, '', '', 'alert') : banner('warn', text.slice(0, cut + 1), text.slice(cut + 2), '', 'alert'));
   }
+  // ⚠️ 12r §3.9 (QA R-15): it warns, it does not stop (a stolen phone must go at once)
+  for (const who of d.out || []) parts.push(banner('warn', t(who.orders.length === 1 ? 'devices.remove_out_one' : 'devices.remove_out', { orders: who.orders.join(', '), name: who.name }), '', '', 'alert'));
   parts.push(field);
   const id = newCommandId();
   const run = async () => {

@@ -10,6 +10,9 @@ const Query = z.object({
   include_revoked: z.enum(['true', 'false']).optional(),
 });
 
+const OUT_KEYS = `SELECT k.rider_staff_id, o.token, o.business_date FROM delivery_keys k JOIN orders o ON o.order_id = k.root_order_id
+ WHERE k.state = 'out' AND k.rider_staff_id IN (SELECT value FROM json_each(?)) ORDER BY k.dispatched_at, o.token`;
+
 export function registerDevicesQuery(app: FastifyInstance): void {
   queryRegistry(app).register(
     defineQuery({
@@ -82,6 +85,14 @@ export function registerDevicesQuery(app: FastifyInstance): void {
           }
           if (r.staff_id !== null) entry.people.push({ staff_id: r.staff_id, display_name: ctx.directory.get(r.staff_id)?.display_name ?? r.staff_id });
         }
+        // ⚠️ 12r §3.9 (QA R-15): what is on the road with the people of a rider phone; +1 statement, only when there is a phone in use
+        const riders = new Set(rows.filter((row) => row.device_type === 'rider' && row.revoked_at === null).flatMap((row) => (profiles.get(row.device_id)?.people ?? []).map((p) => p.staff_id)));
+        const onRoad = new Map<string, string[]>();
+        if (riders.size > 0) {
+          const today = ctx.state.business_day?.business_date ?? null;
+          const keys = ctx.db.prepare(OUT_KEYS).all(JSON.stringify([...riders])) as Array<{ rider_staff_id: string; token: number | null; business_date: string }>;
+          for (const k of keys) onRoad.set(k.rider_staff_id, [...(onRoad.get(k.rider_staff_id) ?? []), `D${k.token ?? 0}${k.business_date === today ? '' : ` ${k.business_date}`}`]);
+        }
         const pending = ctx.db
           .prepare(
             `SELECT request_id, device_name, hardware_hint, created_at FROM pair_requests
@@ -107,6 +118,7 @@ export function registerDevicesQuery(app: FastifyInstance): void {
               access: profiles.get(row.device_id)?.access ?? (row.device_type === 'kds' ? null : 'everyone'),
               people: profiles.get(row.device_id)?.people ?? [],
               screens: profiles.get(row.device_id)?.screens ?? [],
+              ...(row.device_type === 'rider' && row.revoked_at === null ? { out: (profiles.get(row.device_id)?.people ?? []).flatMap((p) => (onRoad.has(p.staff_id) ? [{ name: p.display_name, orders: onRoad.get(p.staff_id)! }] : [])) } : {}),
               profile_version: profiles.get(row.device_id)?.profile_version ?? (row.device_type === 'kds' ? null : 0),
               needs_review: profiles.get(row.device_id)?.needs_review ?? false,
               paired_at: row.paired_at,
