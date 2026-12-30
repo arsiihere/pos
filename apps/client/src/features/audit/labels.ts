@@ -181,9 +181,14 @@ export const ACTION_META: Record<AuditAction, ActionMeta> = {
   card_settlement_recorded: { group: 'shifts_cash', tone: 'info', icon: 'list' },
 };
 
+/** ⚠️ 12r v0.12 SW-3: only the rider app writes them: with it off the filter does not offer them; rows that exist are shown */
+const RIDER_APP_ACTIONS: ReadonlySet<AuditAction> = new Set([
+  'delivery_bag_checked', 'delivery_came_back_corrected', 'door_payment_recorded', 'door_payment_returned', 'door_payment_resolved', 'door_payment_charged_to_rider', 'door_payment_charge_lifted',
+]);
+
 /** The actions of a group, in AUDIT_ACTIONS order except the two drawn groups (frame order). */
-export function groupActions(g: AuditGroup): AuditAction[] {
-  return (Object.keys(ACTION_META) as AuditAction[]).filter((a) => ACTION_META[a].group === g);
+export function groupActions(g: AuditGroup, riderApp = true): AuditAction[] {
+  return (Object.keys(ACTION_META) as AuditAction[]).filter((a) => ACTION_META[a].group === g && (riderApp || !RIDER_APP_ACTIONS.has(a)));
 }
 
 /** The "Voids" preset (frame AuditEmpty: 4 actions). */

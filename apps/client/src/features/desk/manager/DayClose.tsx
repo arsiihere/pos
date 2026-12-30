@@ -1,5 +1,6 @@
 import { CARRY_OVER_REASONS } from '@pos/domain';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useRiderApp } from '../../staff/orders/delivery/shared/rider-app';
 import { t } from '../../../i18n';
 import { blockedOf } from '../../billing/DayCloseScreen';
 import { durationText } from '../../billing/money';
@@ -138,6 +139,7 @@ export function backupText(s: BackupStatusView): string {
 const BACKUP_LOOK = { running: ['tk-banner tk-banner--warn', 'clock'], due: ['tk-banner tk-banner--warn', 'warn'], done: ['tk-banner', 'checkc'], local_only: ['tk-banner tk-banner--warn', 'warn'], failed: ['tk-banner tk-banner--danger', 'warn'] } as const;
 
 export function DayClose(p: DayCloseProps) {
+  const app = useRiderApp();
   const { data } = p;
   const [read, setRead] = useState<DayCheck | null>(null);
   const [hub, setHub] = useState<Hub>({});
@@ -400,6 +402,15 @@ export function DayClose(p: DayCloseProps) {
                   v.from_business_date === undefined
                     ? fill(t('billing.day_close.verify_today'), { mode: v.mode_name, name: v.taken_by_name ?? '—' })
                     : fill(t('billing.day_close.verify_from'), { day: zNo !== undefined && today?.business_date === v.from_business_date ? reportLabel(zNo) : dayLabel(v.from_business_date), mode: v.mode_name, name: v.taken_by_name ?? '—' });
+                // ⚠️ 12r v0.12 SW-3: the row as before the rider app; a payment made at the door keeps its own
+                if (!app && v.door === undefined)
+                  return (
+                    <span key={v.payment_id} className="dk-x-contents" data-verify-row={v.payment_id} {...(v.from_business_date === undefined ? { 'data-verify-today': '' } : { 'data-verify-from': '' })}>
+                      {text}
+                      <Money m={v.amount_minor} />
+                      <VerifyButtons row={v} v={verify} online={p.online} />
+                    </span>
+                  );
                 return (
                   <span key={v.payment_id} className="dk-x-verline" data-verify-row={v.payment_id} {...(v.from_business_date === undefined ? { 'data-verify-today': '' } : { 'data-verify-from': '' })}>
                     <span>{text}</span>

@@ -5,7 +5,7 @@ import type Database from 'better-sqlite3';
 import { z } from 'zod';
 import { encodeCrockford128 } from '../auth/pair-page.js';
 import { closeDeviceWaitingWhenIdle } from '../auth/pair-requests.js';
-import { requireRiderApp } from '../delivery/rider-app.js';
+import { requireRiderApp, riderAppOn } from '../delivery/rider-app.js';
 import { requireRider } from '../delivery/commands/dispatch-trip.js';
 import { stationExists } from '../auth/station-validator.js';
 import type { SessionDirectory } from '../auth/staff-directory.js';
@@ -100,7 +100,7 @@ export function validateStaffProfile(p: StaffProfileInput, directory: Pick<Sessi
 
 // 00-S06 … 00-S09 (docs/design/handoff/00/00-design.md §1). Loads without credentials (M79); the script signs in an
 // admin in this tab, then approves by QR (?r=) or by the code on the screen.
-function approvePage(ctx: { tenant_id: string; branch_id: string; offered: Record<string, readonly string[]> }): string {
+function approvePage(ctx: { tenant_id: string; branch_id: string; offered: Record<string, readonly string[]>; /** ⚠️ 12r v0.12 SW-3 */ rider_app: boolean }): string {
   return `${pageHead({ title: 'approve.title', theme: 'light' })}
 <body class="pos-root">
 <div class="pos-page pos-page--fit pos-approve">
@@ -432,6 +432,7 @@ async function approveForm(auth, deviceId, values) {
   };
   const opts = [];
   for (const [value, iconName, key] of [['cashier_kiosk', 'screen', 'approve.kind_cashier'], ['tablet', 'tablet', 'approve.kind_tablet'], ['phone', 'phone', 'approve.kind_phone'], ['kds', 'flame', 'approve.kind_kitchen'], ['rider', 'phone', 'approve.kind_rider']]) {
+    if (value === 'rider' && !ctx.rider_app && !(waiting && waiting.hardware_hint === 'rider')) continue;
     const opt = node('button', 'pos-seg__opt');
     opt.type = 'button';
     opt.value = value;
@@ -674,6 +675,7 @@ export function registerApprovePairingRequest(app: FastifyInstance, deps: HubDep
       .type('text/html; charset=utf-8')
       .send(
         approvePage({
+          rider_app: riderAppOn(),
           tenant_id: provisioned.tenant_id,
           branch_id: provisioned.branch_id,
           offered: { cashier_kiosk: screensOffered('cashier_kiosk'), tablet: screensOffered('tablet'), phone: screensOffered('phone') },

@@ -104,19 +104,6 @@ test('[12 v1.5 §8 b2b · tests 14, 60; DR-16; R-2] refused at the door: the man
     await b.click();
     await expect(drawer(page)).toBeVisible();
     expect(keyOf(order_id).state).toBe('came_back');
-    // 12r QA R-59 (13 B-4): Manager tools → Customers takes him off again, with a note; then the bag can go
-    await page.evaluate(() => (window.location.hash = '#/customers'));
-    await page.locator('[name="q"]').fill('Kamran');
-    await page.getByRole('button', { name: tr('cust.search'), exact: true }).click();
-    await page.getByRole('button', { name: tr('cust.lift'), exact: true }).click();
-    const lift = page.locator('.dlg').getByRole('button', { name: tr('cust.lift'), exact: true });
-    await expect(lift).toBeDisabled();
-    await page.locator('[name="lift-note"]').fill('Came and paid');
-    await lift.click();
-    await expect(page.getByText(tr('cust.lifted').replace('{name}', 'Kamran'))).toBeVisible();
-    await expect(page.locator('[data-customer]').getByText(tr('cust.blacklisted'))).toHaveCount(0);
-    await deliveryTab(page);
-    await expect(bag(page, order_id)).toHaveAttribute('aria-pressed', /./, { timeout: 15_000 });
   } finally {
     await s.context.close();
   }

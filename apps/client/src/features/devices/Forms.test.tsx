@@ -7,6 +7,7 @@ import { createDevicesApi, type DeviceRow, type PendingRequest } from './api';
 import { ApproveForm, defaultsFor } from './ApproveForm';
 import { DeviceList } from './DeviceList';
 import { EditForm } from './EditForm';
+import { ShellContext } from '../staff/shell/hooks';
 
 // 05a §6.3 (approve form, defaults by hint), §6.4 (edit form, CONFIG_STALE, DEVICE_ACCESS_SELF), §3.6 (screens per
 // hardware), §8; task 32. The hub side is not built: a fetch stub at the api boundary answers the spec'd shapes.
@@ -438,6 +439,23 @@ describe('[05a K-2, §8] #/devices?edit=<device_id>: opens the edit form for tha
 });
 
 describe('[12r v0.9 RP-2, A-1] a rider phone', () => {
+  const APP_ON = { config: { subscribe: () => () => {}, snapshot: () => ({ delivery: { rider_app_enabled: true } }) } } as never;
+  const kinds = () => [...(field('hardware') as HTMLSelectElement).options].map((o) => o.value);
+
+  it('[12r v0.12 SW-3] the kind "rider" is offered only with the rider app on; a rider request keeps its own kind', async () => {
+    const { api } = setup();
+    const form = (key: string, hint: 'phone' | 'rider') => <ApproveForm key={key} api={api} people={RIDERS} request={req(hint)} onDone={() => {}} onCancel={() => {}} />;
+    m.render(form('off', 'phone'));
+    await flush();
+    expect(kinds()).not.toContain('rider');
+    m.render(form('own', 'rider'));
+    await flush();
+    expect(kinds()).toContain('rider');
+    m.render(<ShellContext.Provider value={APP_ON}>{form('on', 'phone')}</ShellContext.Provider>);
+    await flush();
+    expect(kinds()).toContain('rider');
+  });
+
   const RIDERS = [{ ...STAFF[0]!, may_ride: true }, { ...STAFF[1]!, may_ride: false }, { staff_id: 'S3', display_name: 'Chand', may_ride: false }];
   const names = () => [...m.container.querySelectorAll('[data-field="people"] label')].map((l) => l.textContent);
 
@@ -486,7 +504,11 @@ describe('[12r v0.9 RP-2, A-1] a rider phone', () => {
 
   it('[05a v1.0.20] a person picked for a phone who may not ride is dropped when the kind turns to rider; nobody rides → the form says so', async () => {
     const { api } = setup();
-    m.render(<ApproveForm api={api} people={RIDERS} request={req('phone')} onDone={() => {}} onCancel={() => {}} />);
+    m.render(
+      <ShellContext.Provider value={APP_ON}>
+        <ApproveForm api={api} people={RIDERS} request={req('phone')} onDone={() => {}} onCancel={() => {}} />
+      </ShellContext.Provider>,
+    );
     await flush();
     act(() => m.container.querySelectorAll<HTMLInputElement>('[data-field="people"] input')[1]!.click()); // Bilal
     const hw = field('hardware') as HTMLSelectElement;

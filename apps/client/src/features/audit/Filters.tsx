@@ -7,6 +7,7 @@ import { businessRange, dayStart, daysRange, DAY_MS, dayCount, hubDate, hubMidni
 import type { BusinessDayWindow } from './api';
 import { AIco } from './icons';
 import { actionMeta, actionText, AUDIT_GROUPS, groupActions, groupText } from './labels';
+import { useRiderApp } from '../staff/orders/delivery/shared/rider-app';
 
 // 04 §8 filter popovers (VU2b): Staff (04-C04, frame AuditStaff) from §6.5b audit-staff, Everyone first, a person no
 // longer in the directory marked "left", one person matched as actor or approver; Actions (04-C05, frame AuditActions)
@@ -138,12 +139,13 @@ export function ActionsPopover({ selected, onApply, onClose }: { selected: reado
       return n;
     });
   const count = draft.size;
+  const app = useRiderApp();
   const show = count === 0 ? t('audit.actions.show_all') : count === 1 ? t('audit.actions.show_one') : fill(t('audit.actions.show'), { n: String(count) });
   return (
     <Popover label={t('audit.f.actions')} wide onClose={onClose}>
       <div className="pop__list">
         {AUDIT_GROUPS.map((g) => {
-          const members = groupActions(g);
+          const members = groupActions(g, app);
           return (
             <div key={g} role="group" aria-label={groupText(g)}>
               <div className="pop__g">

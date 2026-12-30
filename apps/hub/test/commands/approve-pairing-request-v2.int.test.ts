@@ -486,7 +486,7 @@ describe('/admin/approve form (05a §6.3, §8, D-3; plan task 33)', () => {
     const { hub, session } = await setup();
     const hinted = await request(hub, 'phone');
     const fromQr = await runPage((await hub.app.inject({ method: 'GET', url: `/admin/approve?r=${hinted.request_id}` })).body, { session, search: `?r=${hinted.request_id}`, fetch: realFetch(hub) });
-    expect(fromQr.find('device_type')!.children.map((el) => el.getAttribute('aria-pressed'))).toEqual(['false', 'false', 'true', 'false', 'false']); // 12r v0.9 A-1: + rider, the 5th
+    expect(fromQr.find('device_type')!.children.map((el) => el.getAttribute('aria-pressed'))).toEqual(['false', 'false', 'true', 'false']);
     expect(pressed(fromQr, 'access')).toEqual(['listed']);
     expect(pressed(fromQr, 'staff_ids')).toEqual(['S_OWNER']);
     expect(pressed(fromQr, 'screens')).toEqual(['dine_in']);
@@ -497,7 +497,7 @@ describe('/admin/approve form (05a §6.3, §8, D-3; plan task 33)', () => {
     expect((await hub.app.inject({ method: 'GET', url: `/admin/approve?r=${hinted.request_id}` })).body).not.toContain(hinted.request_id);
     const plain = await request(hub);
     const noHint = await runPage((await hub.app.inject({ method: 'GET', url: `/admin/approve?r=${plain.request_id}` })).body, { session, search: `?r=${plain.request_id}`, fetch: realFetch(hub) });
-    expect(noHint.find('device_type')!.children.map((el) => el.getAttribute('aria-pressed'))).toEqual(['false', 'false', 'false', 'false', 'false']);
+    expect(noHint.find('device_type')!.children.map((el) => el.getAttribute('aria-pressed'))).toEqual(['false', 'false', 'false', 'false']);
   });
 
   it('[05a §6.3] pass ⇔ point: Pass offered on a tablet and phone, a Pass point is then required, sent only with pass; a kiosk offers cashier, a phone does not', async () => {

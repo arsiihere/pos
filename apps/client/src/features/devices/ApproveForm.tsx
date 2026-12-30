@@ -6,6 +6,7 @@ import { t } from '../../i18n';
 import { Ico } from '../alerts/ui';
 import type { MessageKey } from '../../i18n/en';
 import type { ApprovePayload, DevicesApi, DeviceRow, PendingRequest, PickPerson, PickPoint, PickStation, SetProfilePayload } from './api';
+import { useRiderApp } from '../staff/orders/delivery/shared/rider-app';
 
 // 05a §6.3 (approve form, defaults by hint), §6.4 (edit form), §8 (tasks 32): the two forms share the profile fields.
 // The display code is the proof the approver stands next to the device: it is typed every time and never prefilled,
@@ -258,6 +259,7 @@ export function ApproveForm({
   onDone: () => void;
   onCancel: () => void;
 }) {
+  const app = useRiderApp(); // ⚠️ 12r v0.12 SW-3
   const hint = request?.hardware_hint ?? null;
   const [hardware, setHardware] = useState<DeviceType>(hint ?? 'cashier_kiosk');
   const [preset, setPreset] = useState(false); // OT-1: the "Order taker tablet" preset is picked
@@ -331,7 +333,7 @@ export function ApproveForm({
       <label className="dv__field" data-field="hardware">
         {t('devices.form.hardware')}
         <select value={preset ? ORDER_TAKER : hardware} onChange={(e) => pickHardware(e.target.value as DeviceType)}>
-          {HARDWARE.map((h) => (
+          {HARDWARE.filter((h) => h !== 'rider' || app || hint === 'rider').map((h) => (
             <option key={h} value={h}>
               {t(`devices.hw.${h}` as MessageKey)}
             </option>

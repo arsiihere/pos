@@ -4,6 +4,7 @@ import { flush, mount, type Mounted } from '../../../../test/dom';
 import { setLanguage } from '../../../i18n';
 import { createManagerFixture, type ManagerFixture } from '../testing/manager-fake';
 import type { ManagerData } from '../data/manager-types';
+import { ShellContext } from '../../staff/shell/hooks';
 import { DayClose, type DayCloseProps } from './DayClose';
 
 // 05 v1.0.43 DU-24 (frames DayCloseChecklist, DayCloseReady, DayCloseDone, DayCloseUrdu; CHANGES D-14, D-22, D-25;
@@ -30,9 +31,11 @@ afterEach(() => {
 });
 const $ = (sel: string) => m.container.querySelector<HTMLElement>(sel);
 const $$ = (sel: string) => [...m.container.querySelectorAll<HTMLElement>(sel)];
-async function screen(over: Partial<DayCloseProps> & { with?: ManagerData } = {}) {
-  const { with: d, ...rest } = over;
-  m.render(<DayClose data={d ?? data} online now={() => NOW} utcOffsetMs={PKT} onNavigate={nav} toast={toast} meName="Imran" exits={EXITS} {...rest} />);
+/** `app`: ⚠️ 12r v0.12 SW-3, the branch's rider app is on */
+async function screen(over: Partial<DayCloseProps> & { with?: ManagerData; app?: boolean } = {}) {
+  const { with: d, app = false, ...rest } = over;
+  const page = <DayClose data={d ?? data} online now={() => NOW} utcOffsetMs={PKT} onNavigate={nav} toast={toast} meName="Imran" exits={EXITS} {...rest} />;
+  m.render(app ? <ShellContext.Provider value={{ config: { subscribe: () => () => {}, snapshot: () => ({ delivery: { rider_app_enabled: true } }) } } as never}>{page}</ShellContext.Provider> : page);
   await flush(8);
 }
 function typeInto(el: HTMLInputElement, value: string) {
@@ -417,14 +420,16 @@ describe('[05 v1.0.76 QA17-19] the day-close checklist: Kitchen still working', 
     const base = await data.dayCheck();
     // ⚠️ 05 v1.0.95 QA28-4a: the row names come from the to-verify read (each with its buttons), the same words
     const row = { payment_id: 'P-9', bill_id: 'B-9', identifier: '#41', mode_id: 'qr_jazzcash', mode_name: 'JazzCash', wallet: 'jazzcash' as const, amount_minor: 86_000, reference: 'x', taken_by_name: 'Ali', recorded_at: NOW, state: 'unverified' as const, by_name: null, at: null };
-    await screen({
-      with: {
+    const one: ManagerData = {
         ...data,
         dayCheck: async () => (base.ok ? { ok: true, data: { ...base.data, verify: { count: 1, amount_minor: 86_000 }, verify_today: [{ mode_name: 'JazzCash', name: 'Ali', amount_minor: 86_000 }] } } : base),
         toVerify: async () => ({ ok: true, data: [row] }),
-      },
-    });
-    expect($('[data-verify-today]')!.textContent).toBe('To verify · today · JazzCash · AliToken 41Rs 860xNot receivedMatched');
+    };
+    await screen({ with: one });
+    expect($('[data-verify-today]')!.textContent).toBe('To verify · today · JazzCash · AliRs 860Not receivedMatched');
+    m.render(<></>);
+    await screen({ app: true, with: one });
+    expect($('[data-verify-today]')!.textContent).toBe('To verify · today · JazzCash · AliToken 41Rs 860xNot receivedMatched'); // 12r QA R-60
   });
 
   it('a late order is listed once (never again under Cooking); a long kitchen (the golden day: 52) shows 8 and "+N more"', async () => {
@@ -755,13 +760,14 @@ describe('[05 v1.0.91 QA26-7] Card totals: saving the last total never reflows t
 
 // ⚠️ 05 v1.0.95 QA28-4a (QA27 #53): the wallet payments to verify are ticked on Close the day itself (the To verify way)
 describe('[05 v1.0.95 QA28-4a] Close the day ticks the wallet payments to verify', () => {
-  it('each unverified payment has Not received / Matched; Matched sends VerifyPayment, the row keeps its place answered and the wallet count drops', async () => {
+  it.each([false, true])('each unverified payment has Not received / Matched; Matched sends VerifyPayment, the row keeps its place answered and the wallet count drops (rider app %s)', async (app) => {
     data.setScenario('ready');
-    await screen();
+    await screen({ app });
     const rows = $$('[data-verify-row]');
     expect(checks().find((c) => c[1] === 'Wallet payments to verify')?.[2]).toBe('4 not ticked — they carry to tomorrow');
     expect(rows.map((r) => r.dataset['verifyRow'])).toEqual(['P-1', 'P-2', 'P-3', 'P-6']);
-    expect(rows[2]!.textContent).toBe('To verify · today · Raast · SanaT12Rs 1,154RAAST 88214 5521Not receivedMatched'); // 12r QA R-60: with its bill and number, as To verify
+    // 12r QA R-60: with its bill and number, as To verify
+    expect(rows[2]!.textContent).toBe(app ? 'To verify · today · Raast · SanaT12Rs 1,154RAAST 88214 5521Not receivedMatched' : 'To verify · today · Raast · SanaRs 1,154Not receivedMatched');
     const matched = [...rows[2]!.querySelectorAll('button')].find((b) => b.textContent === 'Matched')!;
     act(() => matched.click());
     await flush(8);
@@ -769,7 +775,7 @@ describe('[05 v1.0.95 QA28-4a] Close the day ticks the wallet payments to verify
     // the answered row stays listed (shownToVerify, by time), its buttons hidden (QA23-12); the checklist read again
     expect($$('[data-verify-row]').map((r) => r.dataset['verifyRow']).sort()).toEqual(['P-1', 'P-2', 'P-3', 'P-6']);
     expect($('[data-verify-row="P-3"] .dk-ver-acts')!.className).toContain('is-done');
-    expect($('[data-verify-row="P-3"] .tk-chip')!.textContent).toBe('Matched'); // R-60: and says which answer it has
+    expect($('[data-verify-row="P-3"] .tk-chip')?.textContent).toBe(app ? 'Matched' : undefined); // R-60: and says which answer it has
     expect($('[data-verify-row="P-1"] .tk-chip')).toBeNull();
     expect(checks().find((c) => c[1] === 'Wallet payments to verify')?.[2]).toBe('3 not ticked — they carry to tomorrow');
   });

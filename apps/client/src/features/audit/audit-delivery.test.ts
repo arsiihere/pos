@@ -22,6 +22,10 @@ describe('[12r R-11] the activity log of a delivery', () => {
     expect(a!.split(',')[4]).toContain('D58');
     expect(b!.split(',')[5]).toBe('Kashif');
     expect(c!.split(',').slice(4, 6)).toEqual(['', '']);
+    // ⚠️ 12r v0.12 SW-3: with the rider app off the file is main's
+    const [, offA, offB] = csvOf([back, settled], OFFSET, false).split('\r\n');
+    expect(offA!.split(',')[4]).toBe('');
+    expect(offB!.split(',')[5]).toBe('');
   });
 
   // ⚠️ 12r QA R-14 (12r v0.12 RC-2, 04 v1.0.19 row U-3)

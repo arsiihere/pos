@@ -50,6 +50,7 @@ import { NewOrderSheet } from './orders/new-order/NewOrderSheet';
 import { QueuedSentCard } from './orders/queue/QueuedSentCard';
 import { QueuedPaidNotice } from './orders/queue/QueuedPaidNotice';
 import { DoorReturnWatch } from './orders/delivery/cash/DoorReturnWatch';
+import { useRiderAppOf } from './orders/delivery/shared/rider-app';
 import { createEnqueue, queueOf } from './orders/queue/enqueue';
 import { useDrainOnReadsBack } from './orders/queue/reads-back';
 import { createShellHooks } from './orders/queue/shell-hooks';
@@ -453,6 +454,7 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
   const localFlags = useMemo(() => createLocalFlags(), []);
   const shellConfig = useMemo(() => createShellConfig({ load: () => api.query<BranchConfigReply | null>('/queries/branch-config'), live: liveBus }), [api, liveBus]);
   useEffect(() => () => shellConfig.dispose(), [shellConfig]);
+  const riderApp = useRiderAppOf(shellConfig); // ⚠️ 12r v0.12 SW-3
   // ⚠️ 01d v1.3.12 DN-2, 05 v1.0.40 DG-14 (B22): request cards read a discount reason as the branch's own label
   useEffect(() => {
     const apply = () => setDiscountReasonLabels((shellConfig.snapshot() as { billing?: { discount_reasons?: Array<{ code: string; label: string }> } } | null)?.billing?.discount_reasons ?? null);
@@ -1321,7 +1323,7 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
   // 05a §8 (task 31): the device list, manage-devices unmasked (a listed device); width never decides (C-1)
   const showDevices = has('manager') && allowed.has('manage-devices');
   // 13 v1.3 §8 (12r v0.10 §6.8): listed-only, so never allowed on a shared device
-  const showCustomers = has('manager') && allowed.has('blacklist-customer');
+  const showCustomers = riderApp && has('manager') && allowed.has('blacklist-customer');
   const devicesApi = useMemo(() => createDevicesApi(api), [api]);
   // 05 §8 Cashier screen (task 34, R5): the open-bills list with take-payment, kiosk and tablet
   const showBills = has('cashier') && allowed.has('take-payment');

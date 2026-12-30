@@ -11,6 +11,7 @@ import { collect, csvOf, exportFileName, saveInBrowser } from './export';
 import { ActionsPopover, DatePopover, StaffPopover } from './Filters';
 import { AIco, type AuditIconName } from './icons';
 import { actionMeta, actionText, actorName, detailOf, entryActionText, entryReasonText, methodOf, outcomeOf, profileStaffIds, shortId, tappedAt, targetOf, targetSep, VOIDS_PRESET, type AuditTone } from './labels';
+import { useRiderApp } from '../staff/orders/delivery/shared/rider-app';
 
 // 04 v1.0.4 §8 Audit log screen (VU2; 04-S03, frames Audit, AuditLoading, AuditEmpty, AuditError, AuditTablet, AuditUrdu):
 // `view-audit-log` only (R5). Filters Date (default today on the hub clock, whole days, [from, to)), Staff, Actions;
@@ -73,6 +74,7 @@ export interface AuditLogProps {
 }
 
 export function AuditLog({ save = saveInBrowser }: AuditLogProps = {}) {
+  const app = useRiderApp();
   const shell = useShell();
   const off = shell.clock.utcOffsetMs;
   const tablet = useMedia(TABLET);
@@ -246,7 +248,7 @@ export function AuditLog({ save = saveInBrowser }: AuditLogProps = {}) {
       return;
     }
     const name = exportFileName(shell.meta.branchName, f.range, off);
-    save(name, csvOf(result.entries, off));
+    save(name, csvOf(result.entries, off, app));
     shell.toasts.show({ text: fill(t('audit.export.saved'), { file: name }) });
   };
   const stopExport = () => {

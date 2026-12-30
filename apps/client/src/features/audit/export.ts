@@ -26,7 +26,8 @@ function rupees(minor: number | null): string | null {
   return minor === null ? null : (minor / 100).toFixed(2);
 }
 
-export function csvOf(entries: readonly AuditEntryView[], utcOffsetMs: number): string {
+/** `riderApp` false (⚠️ 12r v0.12 SW-3): the columns of a delivery's row as before the rider app */
+export function csvOf(entries: readonly AuditEntryView[], utcOffsetMs: number, riderApp = true): string {
   const head = [
     t('audit.f.date'),
     t('audit.col.time'),
@@ -44,7 +45,7 @@ export function csvOf(entries: readonly AuditEntryView[], utcOffsetMs: number): 
   const lines = [head.map(field).join(SEP)];
   for (const e of entries) {
     const d = detailOf(e);
-    const item = typeof d['item'] === 'string' ? d['item'] : typeof d['device_name'] === 'string' ? d['device_name'] : isDeliveryRow(e.action) ? (e.advance_staff_name ?? null) : null;
+    const item = typeof d['item'] === 'string' ? d['item'] : typeof d['device_name'] === 'string' ? d['device_name'] : riderApp && isDeliveryRow(e.action) ? (e.advance_staff_name ?? null) : null;
     const tapped = tappedAt(e, d);
     const units = typeof d['units'] === 'number' ? d['units'] : null;
     const method = methodOf(e, d);
@@ -56,7 +57,7 @@ export function csvOf(entries: readonly AuditEntryView[], utcOffsetMs: number): 
         tapped === null ? hubTimeText(e.recorded_at, utcOffsetMs) : `${hubTimeText(e.recorded_at, utcOffsetMs)}, ${fill(t('audit.tapped'), { t: hubTimeText(tapped, utcOffsetMs) })}`,
         who,
         entryActionText(e, d),
-        e.table_name ?? e.table_code ?? (isDeliveryRow(e.action) ? billText(e.bill_identifier ?? null) : null),
+        e.table_name ?? e.table_code ?? (riderApp && isDeliveryRow(e.action) ? billText(e.bill_identifier ?? null) : null),
         item,
         units,
         entryReasonText(e),

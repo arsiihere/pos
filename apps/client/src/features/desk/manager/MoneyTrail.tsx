@@ -1,5 +1,6 @@
 import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
 import { Chip, Ico, Money, Tm } from '../parts';
+import { useRiderApp } from '../../staff/orders/delivery/shared/rider-app';
 import { dt, type DeskKey } from '../i18n';
 import { clockText } from '../format';
 import { DESK_STRINGS } from '../strings.gen';
@@ -126,6 +127,7 @@ export function MoneyTrail(p: ReportProps) {
   const shown = (rows ?? []).filter((r) => (filter === 'all' ? true : filter === 'flags' ? flagsOf.has(r.id) : r.kind === filter || (filter === 'payment' && r.kind === 'not_received')));
   // ⚠️ 05 v1.0.65 QA10-18 (R10-18): By person keeps each kind apart — a removed payment and a cash short are different
   // money and are never netted into one figure ("Payment removed Rs 500 · Cash difference −Rs 33", was "Rs 467")
+  const app = useRiderApp(); // ⚠️ 12r v0.12 SW-3
   const byPerson = useMemo(() => {
     const m = new Map<string, { n: number; kinds: Map<TrailRow['kind'], number> }>();
     // ⚠️ 05 v1.0.79 QA18-10 (lead ruling): a Comp removed counts under the person who gave that comp (its line), so the
@@ -138,20 +140,20 @@ export function MoneyTrail(p: ReportProps) {
       // ⚠️ 05 v1.0.76 QA17-14: and a comp undone counts against the comp (Comp removed)
       const amount = (r.amount_minor ?? 0) * ((r.kind === 'service' || isPair(r)) && r.on === false ? -1 : 1);
       // ⚠️ 12r v0.12 DP-12 (QA R-35): one payment counts once, by the answer that stands; received in the end counts nothing
-      if (r.stands !== false) x.kinds.set(r.kind, (x.kinds.get(r.kind) ?? 0) + amount);
+      if (r.stands !== false || (!app && r.carried === undefined)) x.kinds.set(r.kind, (x.kinds.get(r.kind) ?? 0) + amount);
       m.set(who, { n: x.n + 1, kinds: x.kinds });
     }
     // most entries first (the frame's order), then the day's order
     return [...m.entries()].sort((a, b) => b[1].n - a[1].n);
-  }, [rows]);
+  }, [rows, app]);
   const kindLabel = (k: TrailRow['kind']): string => {
     if (k === 'drop') return t('billing.shift.cash_to_safe'); // ⚠️ 05 v1.0.68 QA11 NIT: "Cash to safe", never the code "drop"
     // ⚠️ 12r v0.12 DP-12 (QA R-35): on its own line, never "Payment removed"
-    if (k === 'not_received') return dt('ver.not');
+    if (k === 'not_received' && app) return dt('ver.not');
     if (k === 'door_back') return t('audit.action.door_payment_returned');
     if (k === 'rider_charge') return t('audit.action.door_payment_charged_to_rider');
     if (k === 'petty_out' || k === 'petty_in') return pettyText(k); // ⚠️ 05 v1.0.80 QA19-18: never the code
-    const f = FILTERS.find(([x]) => x === k);
+    const f = FILTERS.find(([x]) => x === k || (k === 'not_received' && x === 'payment'));
     return f === undefined ? k : label(f[1]);
   };
 
