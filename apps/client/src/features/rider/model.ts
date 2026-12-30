@@ -42,6 +42,8 @@ export const photoOf = (s: RiderState, order_id: string): RiderPhoto | undefined
 export const signedIn = (s: RiderState): boolean => s.session?.signed_in === true;
 
 export function screenOf(s: RiderState, open: Open, firstRunDone: boolean): Screen {
+  // ⚠️ 12r QA R-16 (§3.9): a removed phone keeps one card for the counter; it stands before "Connect this phone"
+  if (!s.paired && s.notices[0] !== undefined) return { at: 'notice', notice: s.notices[0] };
   if (!s.paired) return { at: s.pairing.code === null || open.at === 'address' ? 'address' : 'code' };
   if (!firstRunDone && SETTINGS.some((k) => !s.permissions[k])) return { at: 'first_run' };
   if (signedIn(s) && s.session?.rules_read === false) return { at: 'rules' };

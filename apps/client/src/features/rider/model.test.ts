@@ -21,6 +21,14 @@ describe('[12r §8.1] which screen', () => {
     expect(at(waiting, { at: 'address' })).toBe('address');
   });
 
+  // ⚠️ 12r QA R-16 (§3.9): a removed phone is not paired any more; its card is for the counter, so it comes first
+  it('a card that was kept comes before "Connect this phone", until he taps OK', () => {
+    const notices: RiderState['notices'] = [{ id: 1, kind: 'not_sent', rider: 'Owais', taps: [{ token_label: 'D80', what: 'door', amount_minor: 157_500, mode: 'JazzCash' }] }];
+    expect(at(state({ paired: false, session: null, notices }))).toBe('notice');
+    expect(at(state({ paired: false, session: null, notices, pairing: { code: '7KM4PX', error: null } }), { at: 'address' })).toBe('notice');
+    expect(at(state({ paired: false, session: null }))).toBe('address');
+  });
+
   it('the first run comes once, before the PIN, only when something is missing', () => {
     const missing = state({ session: null, permissions: { notifications: true, battery: false, exact_alarms: true, location: false } });
     expect(at(missing, { at: 'home' }, false)).toBe('first_run');
