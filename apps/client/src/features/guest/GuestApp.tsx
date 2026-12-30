@@ -55,7 +55,6 @@ export function GuestApp() {
   const join = useCallback(async (input: Asking) => {
     setBusy(true);
     const before = store.token();
-    const table = store.table();
     try {
       const r = await guestApi.join({ ...input, new_token: store.nextToken() });
       if (r.ask !== undefined) {
@@ -63,7 +62,7 @@ export function GuestApp() {
         return;
       }
       store.joined(r.token);
-      if (before !== null && before !== r.token) void keepBill(before, table);
+      if (before !== null && before !== r.token) void keepBill(before);
       window.history.replaceState(null, '', '/q');
       setView(r.view);
       setScreen({ at: 'table', token: r.token });
@@ -96,7 +95,7 @@ export function GuestApp() {
     try {
       const r = await guestApi.me(token);
       if ('ended' in r) {
-        if (r.bill_until !== null) store.keepBill({ token, table: store.table() });
+        if (r.bill_until !== null) store.keepBill({ token });
         return over(endedWord(r));
       }
       setView(r.view);
@@ -183,10 +182,10 @@ export function GuestApp() {
 }
 
 /** K-4: the phone has moved on; the bill of a paid visit stays readable */
-async function keepBill(token: string, table: string): Promise<void> {
+async function keepBill(token: string): Promise<void> {
   try {
     const r = await guestApi.me(token);
-    if ('ended' in r ? r.bill_until !== null : r.view.shown === 'paid') store.keepBill({ token, table });
+    if ('ended' in r ? r.bill_until !== null : r.view.shown === 'paid') store.keepBill({ token });
   } catch {
     // no bill to keep, or no connection: nothing the guest asked for
   }
@@ -259,7 +258,7 @@ function Table({ t, lang, token, view, setView, over }: TableProps) {
         availability: setAvailability,
         live: setLive,
         ended: (e) => {
-          if (e.bill_until !== null) store.keepBill({ token, table: store.table() });
+          if (e.bill_until !== null) store.keepBill({ token });
           over(endedWord(e));
         },
         over: (err) => {
@@ -270,7 +269,7 @@ function Table({ t, lang, token, view, setView, over }: TableProps) {
           // the visit ended while this phone slept: the hub knows why
           guestApi.me(token).then(
             (r) => {
-              if ('ended' in r && r.bill_until !== null) store.keepBill({ token, table: store.table() });
+              if ('ended' in r && r.bill_until !== null) store.keepBill({ token });
               over('ended' in r ? endedWord(r) : 'scan');
             },
             () => over('ended'),
@@ -343,7 +342,8 @@ function Table({ t, lang, token, view, setView, over }: TableProps) {
   // §3.2: paid, paused or switched off: no cart at all, the menu is only to look at
   const noCart = view.shown === 'paid' || view.shown === 'paused';
   const tables = view.tables.join(' + ');
-  useEffect(() => store.setTable(tables), [tables]);
+  useEffect(() => store.setTable(token, tables), [token, tables]);
+  const at = noCart && tab === 'cart' ? 'menu' : tab;
   // QA P7-8: the three pages share the window's scroll: the menu keeps its place, the other two open at their top
   const page = useRef({ at, menu: 0 });
   useEffect(() => {
@@ -358,7 +358,6 @@ function Table({ t, lang, token, view, setView, over }: TableProps) {
     page.current.at = at;
     window.scrollTo(0, at === 'menu' ? page.current.menu : 0);
   }, [at]);
-  const at = noCart && tab === 'cart' ? 'menu' : tab;
   // S-2 (QA P3-13): the choice stays until the order has gone; the next one starts anew
   const order = view.rounds.filter((r) => r.source === 'qr').length;
   // QA P5-9: it went: whoever stands on the empty "Our order" sees the food instead

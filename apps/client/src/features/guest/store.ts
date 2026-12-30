@@ -34,6 +34,14 @@ const writeBills = (bills: OldBill[]) => {
   write('qr:bills', JSON.stringify(bills));
   onBills();
 };
+const tables = (): Array<[token: string, name: string]> => {
+  try {
+    const kept = JSON.parse(read('qr:tables') ?? '[]') as Array<[string, string]>;
+    return Array.isArray(kept) ? kept : [];
+  } catch {
+    return [];
+  }
+};
 export const store = {
   oldBills: (): OldBill[] => {
     try {
@@ -43,7 +51,11 @@ export const store = {
       return [];
     }
   },
-  keepBill: (b: OldBill) => writeBills([{ ...b, look_at: b.look_at ?? hubNow() + 10 * 60_000 }, ...store.oldBills().filter((x) => x.token !== b.token)].slice(0, MAX_OLD)),
+  keepBill: ({ token, table, look_at }: { token: string } & Partial<OldBill>) => {
+    const old = store.oldBills();
+    const at = table ?? tables().find(([t]) => t === token)?.[1] ?? old.find((x) => x.token === token)?.table ?? '';
+    writeBills([{ token, table: at, look_at: look_at ?? hubNow() + 10 * 60_000 }, ...old.filter((x) => x.token !== token)].slice(0, MAX_OLD));
+  },
   lookAgain: (token: string, look_at: number) => writeBills(store.oldBills().map((x) => (x.token === token ? { ...x, look_at } : x))),
   /** the page shows them on every screen, whenever one is kept */
   watchBills: (on: () => void) => {
@@ -52,10 +64,10 @@ export const store = {
   },
   /** the hub no longer shows it */
   dropBill: (token: string) => writeBills(store.oldBills().filter((x) => x.token !== token)),
-  /** the table of the last visit, for "Your bill from T7" */
-  table: () => read('qr:table') ?? '',
-  setTable: (name: string) => {
-    if (read('qr:table') !== name) write('qr:table', name);
+  /** QA P8-4: each visit's own table: two tabs of one phone may sit at two */
+  setTable: (token: string, name: string) => {
+    const all = tables();
+    if (all.find(([t]) => t === token)?.[1] !== name) write('qr:tables', JSON.stringify([[token, name], ...all.filter(([t]) => t !== token)].slice(0, 2 * MAX_OLD)));
   },
   token: () => read('qr:token'),
   setToken: (token: string | null) => write('qr:token', token),

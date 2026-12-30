@@ -1182,9 +1182,26 @@ describe('02q §3.7 M-4, §3.11: our table', () => {
     expect(store.oldBills()).toEqual([]);
   });
 
+  it('[02q V-8b, K-4] QA P8-4: two tabs, two tables: an old bill keeps the name of its own table', async () => {
+    // the other tab sits at table 3 by now
+    store.setTable('OLD', '1');
+    store.setTable('NEW', '3');
+    store.setToken('OLD');
+    answers['GET /me'] = () => reply(200, { data: { ended: true, reason: 'new_party', bill_until: 9_999_999_999_999, notice: null } });
+    await open('/q');
+    expect(dom.text()).toMatch(/Your bill from Table .?1/);
+    // read once more when the phone has long forgotten where that was
+    for (let n = 0; n < 20; n++) store.setTable(`T${n}`, `${n + 20}`);
+    dom.unmount();
+    dom = mount();
+    store.setToken('OLD');
+    await open('/q');
+    expect(store.oldBills()).toMatchObject([{ token: 'OLD', table: '1' }]);
+  });
+
   it('the paid bill is offered also after a reload of a visit that ended meanwhile, and after a scan elsewhere with a slow answer', async () => {
     store.setToken('OLD');
-    store.setTable('7');
+    store.setTable('OLD', '7');
     answers['GET /me'] = () => reply(200, { data: { ended: true, reason: 'cleaned', bill_until: 9_999_999_999_999, notice: null } });
     await open('/q');
     expect(dom.text()).toMatch(/Your bill from Table .?7/);
