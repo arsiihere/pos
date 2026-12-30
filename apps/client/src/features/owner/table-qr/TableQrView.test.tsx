@@ -130,6 +130,19 @@ describe('02q §6.6: the owner’s page', () => {
     expect(sent(calls)[0]!.shortcuts).toMatchObject([{ kind: 'order', name_en: '4 roti', item_id: 'I1', quantity: 4 }]);
   });
 
+  it('QA P6-12: a one-tap button whose dish has left the menu: Save says which one, in red and under the finger', async () => {
+    const calls = await render(wire({ saved: true, shortcuts: [{ shortcut_id: 'S1', kind: 'order', name_en: '3 raita', name_ur: '3 رائتہ', icon: '', item_id: 'GONE', quantity: 3 }] }));
+    setValue(field('timeout'), '10');
+    await click(save());
+    expect(sent(calls)).toEqual([]);
+    const at = field('shortcut_item');
+    expect(document.activeElement).toBe(at);
+    expect(at.closest('.pos-field--error')?.querySelector('.pos-field__error')?.textContent).toBe(t('table_qr.err.order'));
+    setValue(at, 'I1');
+    await click(save());
+    expect(sent(calls)).toHaveLength(1);
+  });
+
   it('[02q P-1] the look is chosen here', async () => {
     const calls = await render(wire({ saved: true }));
     setValue(field('template'), 'plain');

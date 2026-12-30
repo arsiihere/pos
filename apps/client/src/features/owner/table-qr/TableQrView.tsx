@@ -98,6 +98,11 @@ export function TableQrView({ api, branchId, branchIds, onBranch }: { api: Cloud
   const [error, setError] = useState<string | null>(null);
   const [bad, setBad] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  /** Save was refused here: the field that is wrong comes under the finger */
+  const [asked, setAsked] = useState(0);
+  useEffect(() => {
+    if (asked > 0) document.querySelector<HTMLElement>('.pos-field--error :is(input, select)')?.focus();
+  }, [asked]);
   /** the dishes of the menu, read when a one-tap order needs them */
   const [dishes, setDishes] = useState<Array<{ item_id: string; name: string }> | null>(null);
   const saved = useFlash();
@@ -164,7 +169,16 @@ export function TableQrView({ api, branchId, branchIds, onBranch }: { api: Cloud
     setBad(null);
     setError(null);
     const doc = documentOf(stored.wire, draft);
+    // QA P6-12: the cloud refuses a dish that has left the menu, and cannot say which button names it
+    const gone = dishes === null ? undefined : draft.shortcuts.find((r) => r.order !== null && !dishes.some((x) => x.item_id === r.order!.item_id));
+    if (doc.ok && gone !== undefined) {
+      setBad(`${gone.id}.order`);
+      setError(t('table_qr.err.order'));
+      setAsked((n) => n + 1);
+      return;
+    }
     if (!doc.ok) {
+      setAsked((n) => n + 1);
       setBad(doc.field);
       setError(t(doc.field === 'timeout' ? 'table_qr.err.timeout' : /\.(order|quantity)$/.test(doc.field) ? 'table_qr.err.order' : 'table_qr.err.words'));
       return;
@@ -177,6 +191,7 @@ export function TableQrView({ api, branchId, branchIds, onBranch }: { api: Cloud
     saved.flash();
   }
 
+  const why = (name: string) => bad === name && error !== null && <span className="pos-field__error">{error}</span>;
   const onOff = (name: 'enabled' | 'confirm_popup' | 'show_item_time' | 'show_promise' | 'show_status' | 'show_bill') => (
     <div className="pos-field">
       <Switch checked={draft[name]} label={t(`table_qr.${name}` as MessageKey)} onChange={(on) => set({ [name]: on })} />
@@ -204,6 +219,7 @@ export function TableQrView({ api, branchId, branchIds, onBranch }: { api: Cloud
               <label key={l} className={`pos-field${bad === `${r.id}.${l}` ? ' pos-field--error' : ''}`}>
                 <span className="pos-field__label">{t(`table_qr.word_${l}`)}</span>
                 <input className="pos-input" name={`${name}_${l}`} dir={l === 'ur' ? 'rtl' : 'ltr'} lang={l} autoComplete="off" maxLength={40} value={r[l]} onChange={(e) => change(i, { [l]: e.target.value })} />
+                {why(`${r.id}.${l}`)}
               </label>
             ))}
             {name === 'shortcuts' && (
@@ -223,10 +239,12 @@ export function TableQrView({ api, branchId, branchIds, onBranch }: { api: Cloud
                     <option value="">{t(dishes === null ? 'table_qr.dish_loading' : 'table_qr.dish_pick')}</option>
                     {dishes?.map((x) => <option key={x.item_id} value={x.item_id}>{x.name}</option>)}
                   </select>
+                  {why(`${r.id}.order`)}
                 </label>
                 <label className={`pos-field${bad === `${r.id}.quantity` ? ' pos-field--error' : ''}`}>
                   <span className="pos-field__label">{t('table_qr.how_many')}</span>
                   <input className="pos-input pos-input--mono" name="shortcut_quantity" inputMode="numeric" dir="ltr" value={r.order.quantity} onChange={(e) => change(i, { order: { ...r.order!, quantity: e.target.value } })} />
+                  {why(`${r.id}.quantity`)}
                 </label>
               </>
             )}
@@ -263,6 +281,7 @@ export function TableQrView({ api, branchId, branchIds, onBranch }: { api: Cloud
           <label className={`pos-field${bad === 'timeout' ? ' pos-field--error' : ''}`}>
             <span className="pos-field__label">{t('table_qr.timeout')}</span>
             <input className="pos-input pos-input--mono" name="timeout" inputMode="numeric" dir="ltr" value={draft.timeout} onChange={(e) => set({ timeout: e.target.value })} />
+            {why('timeout')}
             <span className="pos-field__help">{t('table_qr.timeout_help')}</span>
           </label>
         </>,
