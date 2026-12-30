@@ -14,7 +14,7 @@ import { answer, drawerDevice, FX, post, sendToKitchen, signIn, signInOn, STAFF,
 import type { TestHub } from '../helpers/test-hub';
 import { connectWs } from '../helpers/ws-client';
 import { currentDirectory } from '../../src/auth/guards';
-import { openDay, voidsMenu } from '../voids/fixtures';
+import { openDay, voidsMenu, toStage } from '../voids/fixtures';
 
 // 02q §3.11 , §3.7 M-4 (T-12 – T-14): the guests call somebody, ask for the bill and read it; real staff commands beside it.
 
@@ -510,6 +510,32 @@ describe('02q §3.6, §6.2 (T-11, T-23): how far the food is', () => {
     step('ReadyToServe', { order_id, point_id: 'P1', order_item_ids: [id], table_id: T, alert_id: null });
     step('ItemDoneUndone', { order_item_id: id });
     expect((await now(ali))[0][2], 'taken back at the fire: not ready any more').not.toBe('ready');
+  });
+
+  it('QA P6-14: a dish made again is there once, with its own time; the bill says why it costs nothing', async () => {
+    setConfig(branch({ show_promise: true }));
+    const ali = await enter('Ali');
+    await add(ali, FX.piece, { quantity: 1 });
+    await send(ali);
+    later();
+    const [id] = lineIds();
+    const order_id = orderId();
+    toStage(hub, order_id, [id!], 'served');
+    const name = (await now(ali))[0][1];
+    expect(await now(ali)).toEqual([[1, name, 'served']]);
+    const first = hub.deps.db.prepare('SELECT ready_at_ms FROM orders').pluck().get() as number;
+    hub.clock.advance(10 * MIN);
+    const back = hub.deps.ids.next();
+    ok(await post(hub, manager, 'return-to-kitchen', 'ReturnToKitchen', { order_item_id: id, return_order_item_id: back, mode: 'remake' }));
+    sendToKitchen(hub);
+    const round = (await view(ali)).rounds[0];
+    expect(round.lines).toEqual([{ name, quantity: 1, wanted_g: null, status: 'queued', again: true }]);
+    expect(round.promise_ms, 'the new plate, not the old promise').toBeGreaterThan(Math.max(first, hub.clock.branchNow()));
+    const bill = (await call('GET', '/bill', ali)).data.bills[0];
+    expect(bill.lines.map((l: { again?: true; amount_minor: number }) => [l.again === true, l.amount_minor === 0])).toEqual([[false, false], [true, true]]);
+    toStage(hub, order_id, [back], 'served');
+    expect((await view(ali)).rounds[0]).toMatchObject({ promise_ms: null, lines: [{ quantity: 1, status: 'served', again: true }] });
+    expect((await view(ali)).rounds[0].lines).toHaveLength(1);
   });
 
   it('a phone hears each step of the kitchen by itself', async () => {

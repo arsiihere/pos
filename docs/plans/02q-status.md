@@ -34,13 +34,16 @@ Method: `docs/plans/02q-loop.md`. The lead writes this file until `READY FOR QA`
 | P6-7 | A, **major** | Ticket: English words with a comma or figure in an Urdu note change places | FIXED `e1b088e81`, for QA |
 | P6-8 | A, minor | The photo's button is the browser's own | FIXED `f7ec977a8`, for QA |
 | P6-9 | A, minor | A phone number beside Urdu stands the wrong way round | FIXED phones: `1ff0cd93b`; kitchen screen: LATER, see below, for QA |
-| P6-10 | A, minor | Urdu page: an English description is cut at its front | FIXED, for QA; its box has the direction of its words |
-| P6-11 | A, minor | Design C at 320: "added by" without the name, "Chicke / n" | FIXED, for QA; the count is one under the other there |
-| P6-12 | A, **major** | Table QR: a one-tap button whose dish is archived stops every Save, no word which | FIXED, for QA; the field is red, says why and comes under the finger. By the lead's word 30 Dec 05:55: orders off always saves; the cloud refuses only a dish that the last save did not have (spec §6.6 has the words) |
-| P6-13 | A, minor | A hub without power: the phone is silent for 50 s | FIXED, for QA; no answer and no sign on the line for 4 s = "Reconnecting...", + and Send off |
-| P6-14 | minor | After Remake the guest reads the dish twice, a line of 0 in the bill, no word why | **FOR THE LEAD**, below |
-| P6-15 | A, **major** | A double tap on "Yes, send it" takes the order back without a word; "Yes" moves in the popup | FIXED, for QA; Stop rests for its first second on every phone, the two answers stand still at the bottom of the popup, a round taken back says "Not sent. It is still in your order." |
-| P6-16 | A, minor | The answer to a second call stands outside the screen | FIXED, for QA; the row slides to the call that was tapped |
+| P6-10 | A, minor | Urdu page: an English description is cut at its front | CLOSED but at 320 Urdu: the dots were cut off outside the box; FIXED again, for QA |
+| P6-11 | A, minor | Design C at 320: "added by" without the name, "Chicke / n" | CLOSED `6b2c0e422` |
+| P6-12 | A, **major** | Table QR: a one-tap button whose dish is archived stops every Save, no word which | CLOSED `6b2c0e422`, orders off always saves |
+| P6-13 | A, minor | A hub without power: the phone is silent for 50 s | REOPENED once: the failed tap spoke, + and Send stayed on for 20 s. FIXED again, for QA: a tap that fails opens a new line at once, and says so when that fails |
+| P6-14 | minor | After Remake the guest reads the dish twice, a line of 0 in the bill, no word why | BUILT by the lead's word 30 Dec 08:00, spec §3.6; for QA |
+| P6-15 | A, **major** | A double tap on "Yes, send it" takes the order back without a word; "Yes" moves in the popup | CLOSED `6b2c0e422` |
+| P6-16 | A, minor | The answer to a second call stands outside the screen | CLOSED `6b2c0e422` |
+| P6-17 | A, minor | "No connection" stays after the connection is back | FIXED, for QA; it goes by itself after 3 s |
+| P6-18 | A, minor | The popup's last line is cut by "Yes" | FIXED, for QA (it came with P6-15) |
+| P6-19 | A, minor | 320 Urdu: a dish's name on top of the strip "your order is with us" | **line B's P7-12**: left to it by your word of 05:15; QA sees it until the merge |
 
 **Tested commit now: `1ff0cd93b7cb`.** Each repair has a test that was red first; design C is measured in `02q-journey.spec.ts`: no word on a plate, none broken, 180 to 390 px, both directions. Scenarios with a result on `80af2ff666c1`: 1 to 12 and 15; open: 13, 14. No Decision is open.
 
@@ -49,6 +52,10 @@ Method: `docs/plans/02q-loop.md`. The lead writes this file until `READY FOR QA`
 **FOR THE LEAD, P6-14 (your point (b)):** true, and the money is right (the new plate costs 0, phone = desk). 02q says nothing of Remake: Our table shows the plate that went back as "Served" and the new one "In the queue", the bill has a line "Fish (per kg) 0". My proposal: the plate that went back is not shown in Our table; the new line says "made again" and the bill "made again, no charge"; the round's time is the new plate's. That is new words and a field in the guest's view, so it needs a row in 3.6 / 3.8. Also seen: the staff's screens say "weight pending" on the new line, where nobody can or must enter one (older than 02q). QA on (a): not seen, the open bill followed each time (part payments, equal split, a new round); if you know the steps, please write them. (c), (d) = P6-10, P6-11. (e) true and harmless: the menu stands where it was.
 
 **LATER (`main` has it too):** the kitchen screen shows a waiter's note "0300 1234567" beside Urdu as "1234567 0300" (P6-9). The phones and the paper are right.
+
+**Last round of QA at `6b2c0e4223c3` (30 Dec 08:39): scenarios 1, 2, 5, 6, 8, 10, 13, no blocker, no major.** Missing for QA CLEAN: the closed day, on a fresh kit. Not seen: dark mode (the kit cannot show it). Built besides: "What was still in your order was not sent." on the Paid page (your point 4 of 08:00). **For line B:** the bill's page has "made again, no charge" (`lines[].again` of `GuestBill`); the PDF is yours, it gets the field for nothing and must write the words.
+
+**QA's remarks of the last round, no bugs, Later unless you say otherwise:** the minutes of a dish jump (Daal Mash 10, 15, 75 within three minutes, about 40 dishes waiting); a dish cooked early keeps "79 min to go" until it is served, as on the tablet; calls made while no waiter is signed in give the one who signs in later no mark; an English note with only an emoji prints "NOTE IN URDU - SEE SCREEN"; a photo on a second size is kept, the phones show one per dish; letters at 200 %: "Your bill from Table ..." is cut at the edge; 390 Urdu hello page with old bills: "you can skip both" half under the button; with the bill switched off a refused phone still shows the button of its old bill.
 
 **QA's remarks, no faults, not repaired (30 Dec 05:25):** the menu does not say "only 3 left", only the cart does; "Leave that out" drops all six, it does not offer three; "Available again" reads odd after a reduction; an unsent cart vanishes without a word after Paid; on Table QR the label "In Urdu" stands higher than "In English" and there is no word "saved"; a very tall photo pushes the page down; an owner who may only read sees English lines on the Urdu deal page, a Save button and the title "Edit item"; the phone number looks turned while it is typed.
 

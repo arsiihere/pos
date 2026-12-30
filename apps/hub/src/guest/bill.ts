@@ -22,6 +22,8 @@ export interface GuestBill {
     /** null = priced after weighing */
     amount_minor: number | null;
     returned_units: number;
+    /** made again for one that went back: it costs nothing (QA P6-14) */
+    again?: true;
   }>;
   /** paid: as it was paid. open: one per payment mode of the branch, as if the rest were paid by it */
   sums: Array<{ mode_id: string | null; name: string | null } & GuestSum>;
@@ -66,7 +68,7 @@ const sumOf = (s: BillSummary, v: BillView, cls: 'cash' | 'digital'): GuestSum =
 });
 
 /** The allow-list: a new field of 05's view is not in it until somebody writes it here (T-12). */
-export function guestBillOf(v: BillView, modes: ReadonlyArray<{ mode_id: string; name: string; payment_class: 'cash' | 'digital' }>): GuestBill {
+export function guestBillOf(v: BillView, modes: ReadonlyArray<{ mode_id: string; name: string; payment_class: 'cash' | 'digital' }>, again: ReadonlySet<string> = new Set()): GuestBill {
   const lines = new Map<string, GuestBill['lines'][number]>();
   // opened again after a return: the new invoice leaves the returned units out, so their amount must not stand here
   const invoices = new Set(v.splits.map((s) => s.invoice?.invoice_id));
@@ -93,6 +95,7 @@ export function guestBillOf(v: BillView, modes: ReadonlyArray<{ mode_id: string;
       quantity: waits ? null : l.quantity,
       amount_minor: waits ? null : base_minor,
       returned_units: l.returned_units,
+      ...(again.has(l.order_item_id) ? { again: true as const } : {}),
     });
   }
   const paid = v.state === 'closed';
@@ -110,5 +113,6 @@ export function guestBills(c: { db: Database.Database; config: BranchConfig; dir
   const refs: BillRef[] = billIdsOfParty(c.db, visit.seating_id, visit.party_no).map((bill_id) => ({ bill_id }));
   if (o.projected !== null) refs.push({ seating_id: o.projected });
   const modes = hubBilling(c.config).settings.payment_modes.filter((m) => m.is_active);
-  return refs.map((ref) => guestBillOf(billView({ ...c, staffId: null, permissions: [], guest: true }, ref), modes)).filter((b) => b.lines.length > 0);
+  const again = new Set(c.db.prepare('SELECT order_item_id FROM order_lines WHERE return_of IS NOT NULL AND order_id IN (SELECT order_id FROM seating_orders WHERE seating_id = ?)').pluck().all(visit.seating_id) as string[]);
+  return refs.map((ref) => guestBillOf(billView({ ...c, staffId: null, permissions: [], guest: true }, ref), modes, again)).filter((b) => b.lines.length > 0);
 }

@@ -4,7 +4,7 @@ import type { BranchConfig } from '@pos/events';
 import type Database from 'better-sqlite3';
 import type { LineView } from '../orders/contracts.js';
 import { orderLines } from '../orders/exports.js';
-import { roundPromise } from '../orders/round-promise.js';
+import { linesReady, roundPromise } from '../orders/round-promise.js';
 import { stationPrintModes } from '../print/api.js';
 import type { VisitRow } from './visits.js';
 
@@ -18,7 +18,7 @@ export interface GuestRoundView {
   placed_at: number;
   /** R5-3: the round's promise, also when it is over; null = none, or everything is done */
   promise_ms: number | null;
-  lines: Array<{ name: string; quantity: number; wanted_g: number | null; status: GuestLineStatus }>;
+  lines: Array<{ name: string; quantity: number; wanted_g: number | null; status: GuestLineStatus; /** made again for one that went back, which is not shown any more (QA P6-14) */ again?: true }>;
 }
 
 /** V-8: a seating may have had other parties; an order on another party's bill only is theirs. A round of a phone that the staff cancelled stays, as removed (R11-8). */
@@ -66,6 +66,8 @@ function stepsOf(db: Database.Database, order_ids: string): Map<string, Steps> {
 const FAR: GuestLineStatus[] = ['held', 'queued', 'in_kitchen', 'cooking', 'ready', 'served', 'counter', 'removed'];
 const slowest = (all: GuestLineStatus[]): GuestLineStatus => FAR[Math.min(...all.map((s) => FAR.indexOf(s)))]!;
 
+const latest = (a: number | null, b: number | null): number | null => (a === null ? b : b === null ? a : Math.max(a, b));
+
 const WAITING: ReadonlySet<GuestLineStatus> = new Set<GuestLineStatus>(['queued', 'in_kitchen', 'cooking']);
 
 export function roundsOf(c: { db: Database.Database; config: BranchConfig; state: EngineState; now: number }, visit: Pick<VisitRow, 'seating_id' | 'party_no'>): GuestRoundView[] {
@@ -96,17 +98,23 @@ export function roundsOf(c: { db: Database.Database; config: BranchConfig; state
     };
     // the parts of a split line are one line again, where they are equally far
     let waits = false;
+    // QA P6-14: a dish made again takes the place of the one that went back, and has the new plate's time
+    const back = new Set(o.cancelled === 1 ? [] : all.filter((l) => l.return_of !== null && l.live_units > 0).map((l) => l.return_of));
+    const again: string[] = [];
     const lines = new Map<string, GuestRoundView['lines'][number]>();
     for (const l of all) {
-      if (l.line_kind === 'deal_part') continue; // a dish made again is a line of its own
+      if (l.line_kind === 'deal_part' || back.has(l.order_item_id)) continue;
+      if (l.return_of !== null && l.live_units === 0) continue; // it is not made again after all: the first one stands
       const gone = o.cancelled === 1 ? l.units : l.removed_units + l.voided_units;
       const add = (quantity: number, status: GuestLineStatus) => {
         if (quantity <= 0) return;
         const key = `${l.part_of ?? l.order_item_id} ${status}`;
-        const line = lines.get(key) ?? { name: l.name, quantity: 0, wanted_g: l.wanted_g ?? null, status };
+        const line = lines.get(key) ?? { name: l.name, quantity: 0, wanted_g: l.wanted_g ?? null, status, ...(l.return_of === null ? {} : { again: true as const }) };
         line.quantity += quantity;
         lines.set(key, line);
-        if (WAITING.has(status) && l.served_source === null) waits = true;
+        if (!WAITING.has(status) || l.served_source !== null) return;
+        if (l.return_of === null) waits = true;
+        else again.push(l.order_item_id);
       };
       if (o.cancelled === 0) add(l.live_units, statusOf(l));
       add(gone, 'removed');
@@ -116,7 +124,7 @@ export function roundsOf(c: { db: Database.Database; config: BranchConfig; state
       source: o.placed_by === GUEST_ACTOR_ID ? 'qr' : 'staff',
       member_id: o.guest_member_id,
       placed_at: o.placed_at,
-      promise_ms: waits ? roundPromise(c.state, { order_id: o.order_id, held: o.held === 1, ready_at_ms: o.ready_at_ms }, c.now) : null,
+      promise_ms: latest(waits ? roundPromise(c.state, { order_id: o.order_id, held: o.held === 1, ready_at_ms: o.ready_at_ms }, c.now) : null, linesReady(c.state, again)),
       lines: [...lines.values()],
     };
   });

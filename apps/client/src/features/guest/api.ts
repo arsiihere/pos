@@ -31,7 +31,7 @@ export interface View {
   cart: { lines: ViewLine[] };
   /** §3.4 (2): an order that waits for its five seconds */
   pending: { send_id: string; by: string; remaining_ms: number; lines: Array<{ name: string; quantity: number | null; wanted_g: number | null }> } | null;
-  rounds: Array<{ order_id: string; source: 'qr' | 'staff'; by: string | null; placed_at: number; promise_ms: number | null; lines: Array<{ name: string; quantity: number; wanted_g: number | null; status: LineStatus | null }> }>;
+  rounds: Array<{ order_id: string; source: 'qr' | 'staff'; by: string | null; placed_at: number; promise_ms: number | null; lines: Array<{ name: string; quantity: number; wanted_g: number | null; status: LineStatus | null; /** §3.6: made again for one that went back */ again?: true }> }>;
   /** B-1: the shortcuts that wait or were seen to; B-3: the bill is asked for, by the staff when `mode_id` is null */
   calls: Array<{ shortcut_id: string; at: number; done: boolean }>;
   bill_asked: { mode_id: string | null; at: number } | null;
@@ -52,7 +52,7 @@ export interface BillSum {
 /** §3.7 M-4 */
 export interface Bill {
   state: 'open' | 'paid';
-  lines: Array<{ name: string; options: string[]; units: number; sale_unit: string; quantity: number | null; amount_minor: number | null; returned_units: number }>;
+  lines: Array<{ name: string; options: string[]; units: number; sale_unit: string; quantity: number | null; amount_minor: number | null; returned_units: number; again?: true }>;
   sums: BillSum[];
   invoices: string[];
 }
@@ -132,6 +132,9 @@ export const hubNow = (): number => Date.now() + ahead;
 const ANSWER_MS = 4_000;
 let unanswered: (asked_at: number) => void = () => undefined;
 export const onUnanswered = (f: typeof unanswered): void => void (unanswered = f);
+let failed: () => void = () => undefined;
+/** a call that could not be made at all */
+export const onFailed = (f: typeof failed): void => void (failed = f);
 
 export async function send(method: string, path: string, token: string | null, body?: unknown, signal?: AbortSignal): Promise<Response> {
   let res: Response;
@@ -146,6 +149,7 @@ export async function send(method: string, path: string, token: string | null, b
       ...(signal === undefined ? {} : { signal }),
     });
   } catch {
+    if (signal === undefined) failed();
     throw new GuestError('offline');
   } finally {
     clearTimeout(slow);

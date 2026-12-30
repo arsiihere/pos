@@ -4,7 +4,7 @@ import { Going, money, Outcome, SendPart, type Serve } from './Order';
 import { colourOf, MenuList, photoUrl, perKilo } from './Menu';
 import { Calls, OldBills, OurTable } from './OurTable';
 import { store } from './store';
-import { openStream } from './stream';
+import { openStream, useBack } from './stream';
 import { hasKey, numbersAsWritten, translator, type Key, type Lang, type T } from './text';
 
 const NO_MINUTES = {};
@@ -246,6 +246,7 @@ function Table({ t, lang, token, view, setView, over }: TableProps) {
   const [availability, setAvailability] = useState<Availability | null>(null);
   const [menu, setMenu] = useState<Menu | null>(null);
   const [problem, setProblem] = useState<Key | null>(null);
+  useBack(live, problem === 'offline', () => setProblem(null));
   const [waiting, setWaiting] = useState(0);
   const [quote, setQuote] = useState<Quote | null>(null);
   const [serve, setServe] = useState<{ order: number; as: Serve } | null>(null);
@@ -352,13 +353,17 @@ function Table({ t, lang, token, view, setView, over }: TableProps) {
     if (order > gone.current && nothing) setTab((x) => (x === 'cart' ? 'ours' : x));
     gone.current = order;
   }, [order, nothing]);
+  // QA, Phase 6: Paid takes away what nobody has sent yet: the page says so
+  const paid = view.shown === 'paid';
+  const [unsent, setUnsent] = useState(!paid && !nothing);
+  if (!paid && unsent === nothing) setUnsent(!nothing);
   const shownKey = `shown_${view.shown}`;
   const count = view.cart.lines.reduce((sum, l) => sum + (l.quantity ?? 1), 0);
   const why = new Map(availability?.unavailable.map((u) => [u.item_id, u.why]));
 
   const table = (
     <>
-      {hasKey(shownKey) && <p className="gq__note">{t(shownKey)}</p>}
+      {hasKey(shownKey) && <p className="gq__note">{t(shownKey)}{paid && unsent && ` ${t('unsent')}`}</p>}
       {availability?.day_open === false && <p className="gq__note">{t('closed')}</p>}
       {view.still_choosing && (
         <div className="gq__note" role="alert">

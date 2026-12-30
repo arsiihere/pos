@@ -360,7 +360,7 @@ export function Rounds({ t, view }: { t: T; view: View }) {
           {r.promise_ms !== null && <ReadyAt t={t} at={r.promise_ms} />}
           <ul>
             {r.lines.map((l, i) => {
-              const what = <><Amount l={l} /> <bdi>{l.name}</bdi></>;
+              const what = <><Amount l={l} /> <bdi>{l.name}</bdi>{l.again === true && <> <span className="gq__soft">({t('again')})</span></>}</>;
               return (
                 <li key={i}>
                   {l.status === 'removed' ? <s>{what}</s> : <span>{what}</span>}

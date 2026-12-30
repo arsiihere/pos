@@ -158,6 +158,11 @@ test('[02q T-19] two phones, one order, the kitchen, the waiter, the bill, Paid'
   await expect(lines).toHaveCount(2);
   expect(await lines.nth(1).evaluate((x) => getComputedStyle(x).borderTopWidth)).toBe('2px');
   await tap(ali, 'Send to kitchen');
+  // QA P6-18: the last line of the warning stands above "Yes", not under it
+  expect(await ali.evaluate(() => {
+    const words = document.querySelector('[role="dialog"] .gq__answers')!;
+    return words.getBoundingClientRect().top - words.previousElementSibling!.getBoundingClientRect().bottom;
+  })).toBeGreaterThanOrEqual(0);
   // QA P5-27: thirteen dishes: the total and the button stay on the screen, the dishes scroll between them
   await ali.setViewportSize({ width: 320, height: 640 });
   const thirteen = (list: string) => ali.evaluate((q) => { const ul = document.querySelector(q)!; for (let i = 0; i < 11; i += 1) ul.append(ul.firstElementChild!.cloneNode(true)); }, list);

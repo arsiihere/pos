@@ -3,6 +3,7 @@ import { GuestError, guestApi, hubNow, wordOf, type Bill, type Bills, type BillS
 import { clockTime, money, Rounds, Sheet, sign } from './Order';
 import { photoUrl } from './Menu';
 import { store, type OldBill } from './store';
+import { useBack } from './stream';
 import type { Key, Lang, T } from './text';
 
 // 02q §3.7 M-4, §3.11, §8.1: what the table has ordered, calling somebody, the bill. No amount stands here but in the
@@ -17,6 +18,7 @@ export function OurTable({ t, lang, token, view, menu, live }: { t: T; lang: Lan
   const [bill, setBill] = useState(false);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<Key | null>(null);
+  useBack(live, problem === 'offline', () => setProblem(null));
   const run = async (go: () => Promise<unknown>) => {
     setBusy(true);
     setProblem(null);
@@ -96,6 +98,7 @@ function Head({ t, view, menu }: { t: T; view: View; menu: Menu }) {
 export function Calls({ t, lang, token, view, menu, live, compact }: { t: T; lang: Lang; token: string; view: View; menu: Menu; live: boolean; compact?: boolean }) {
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<Key | null>(null);
+  useBack(live, problem === 'offline', () => setProblem(null));
   const calls = menu.settings.shortcuts.filter((s) => s.kind === 'call');
   // QA P6-16: the answer to a tap stands where the finger is: the row over the menu slides to it
   const tapped = useRef<HTMLElement | null>(null);
@@ -251,7 +254,7 @@ function BillPage({ t, bill, prices, chosen }: { t: T; bill: Bill; prices: Bills
               {l.options.length > 0 && <p className="gq__soft"><bdi>{l.options.join(', ')}</bdi></p>}
               {l.returned_units > 0 && <p className="gq__soft">{t('bill_returned')}: <bdi dir="ltr">{l.returned_units}</bdi></p>}
             </div>
-            <span>{l.amount_minor === null ? t('priced_later') : show(l.amount_minor)}</span>
+            <span>{l.again === true ? t('again_free') : l.amount_minor === null ? t('priced_later') : show(l.amount_minor)}</span>
           </li>
         ))}
       </ul>

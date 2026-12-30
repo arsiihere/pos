@@ -73,7 +73,7 @@
 .gq__asklist { flex-shrink: 0; }
 .gq__asklist:has(li + li) { flex-shrink: 1; min-height: 96px; overflow-y: auto; }
 /* the buttons keep their place whatever comes above them (QA P6-15) */
-.gq__answers { position: sticky; inset-block-end: 0; z-index: 1; display: flex; flex-direction: column; gap: 14px; margin-block-end: calc(-20px - env(safe-area-inset-bottom)); padding-block: 6px calc(20px + env(safe-area-inset-bottom)); background: #fff; }
+.gq__answers { position: sticky; inset-block-end: calc(-20px - env(safe-area-inset-bottom)); z-index: 1; display: flex; flex-direction: column; gap: 14px; margin-block-end: calc(-20px - env(safe-area-inset-bottom)); padding-block: 6px calc(20px + env(safe-area-inset-bottom)); background: #fff; }
 /* over the page, wherever the guest stands: nothing moves, the x beside it stays free (QA P5-29) */
 .gq .gq__lost { position: fixed; z-index: 6; inset-block-start: 14px; inset-inline: 76px 16px; max-width: 440px; box-sizing: border-box; border-radius: 10px; box-shadow: 0 4px 12px rgb(0 0 0 / .25); pointer-events: none; }
 .gq__sheet:focus { outline: none; }
@@ -167,7 +167,7 @@
 .gq__card--photo h3, .gq__card--wide h3 { font-size: 27px; }
 .gq__about { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; margin-block-start: 6px; font-size: 15px; text-align: left; }
 /* it has the direction of its words, so that the dots stand at their end; its side is the page's (QA P6-10) */
-[dir='rtl'] .gq__about { text-align: right; }
+[dir='rtl'] .gq__about { text-align: right; margin-right: -16px; padding-right: 16px; } /* the dots of a full line have room there, or they are cut off */
 .gq__buy { display: flex; align-items: center; gap: 10px; font-size: 17px; font-weight: 600; pointer-events: none; }
 .gq__buy > span { display: flex; flex-direction: column; min-width: min-content; overflow-wrap: normal; }
 .gq__have { font-size: 14px; }

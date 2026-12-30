@@ -1,4 +1,5 @@
-import { GuestError, onUnanswered, send, type Availability, type Ended, type View } from './api';
+import { useEffect } from 'react';
+import { GuestError, onFailed, onUnanswered, send, type Availability, type Ended, type View } from './api';
 
 // 02q §6.2, §8.1: the live line to the hub, read with fetch (EventSource cannot send the token). Lost: 1, 2, 4, then
 // every 5 s, and at once when the page is looked at again.
@@ -109,6 +110,10 @@ export function openStream(token: string, on: StreamEvents): () => void {
     tries = 1;
     void run();
   });
+  // ... and one that failed at once: only a new line tells a lost answer from a lost hub; it says so when it fails too
+  onFailed(() => {
+    if (!stopped && !waiting && tries === 0) void run();
+  });
   function stop(): void {
     stopped = true;
     clearTimeout(retry);
@@ -119,4 +124,15 @@ export function openStream(token: string, on: StreamEvents): () => void {
   document.addEventListener('visibilitychange', seen);
   void run();
   return stop;
+}
+
+const BACK_MS = 3000;
+/** QA P6-17: "No connection" goes by itself once there is one again. */
+export function useBack(live: boolean, offline: boolean, clear: () => void): void {
+  useEffect(() => {
+    if (!live || !offline) return;
+    const wait = setTimeout(clear, BACK_MS);
+    return () => clearTimeout(wait);
+    // `clear` only says how, not when
+  }, [live, offline]);
 }

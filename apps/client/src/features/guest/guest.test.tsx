@@ -365,6 +365,55 @@ describe('02q §8.1: at the table', () => {
     expect(dom.text()).not.toContain('Reconnecting');
   });
 
+  it('QA P6-13, P6-17: a tap that fails at once: when the line cannot be opened again either, + goes off at once; back, "No connection" goes by itself', async () => {
+    await seated();
+    vi.useFakeTimers();
+    const [cart, stream] = [answers['POST /cart']!, answers['GET /stream']!];
+    answers['POST /cart'] = answers['GET /stream'] = () => Promise.reject(new TypeError('network'));
+    await tap('+');
+    expect(dom.text()).toContain('No connection');
+    expect(dom.text()).toContain('Reconnecting');
+    expect((dom.button('+') as HTMLButtonElement).disabled).toBe(true);
+    await act(async () => vi.advanceTimersByTimeAsync(20_000));
+    expect(dom.text(), 'it stays as long as there is none').toContain('No connection');
+    [answers['POST /cart'], answers['GET /stream']] = [cart, stream];
+    await act(async () => vi.advanceTimersByTimeAsync(5000));
+    await lines.at(-1)!.say('view', view({ version: 9 }));
+    expect(dom.text()).not.toContain('Reconnecting');
+    await act(async () => vi.advanceTimersByTimeAsync(3000));
+    expect(dom.text()).not.toContain('No connection');
+  });
+
+  it('QA P6-13: one lost answer while the hub is there: no "Reconnecting"', async () => {
+    await seated();
+    answers['POST /cart'] = () => Promise.reject(new TypeError('network'));
+    await tap('+');
+    await lines.at(-1)!.say('view', view({ version: 9 }));
+    expect(dom.text()).toContain('No connection');
+    expect(dom.text()).not.toContain('Reconnecting');
+  });
+
+  it('QA, Phase 6: paid while something was still in the order: the page says that it was not sent', async () => {
+    await seated();
+    await lines[0]!.say('view', view({ version: 6, cart: { lines: [line({ quantity: 3 })] } }));
+    await lines[0]!.say('view', view({ version: 7, shown: 'paid', cart: { lines: [] } }));
+    expect(dom.text()).toContain('What was still in your order was not sent.');
+    await lines[0]!.say('view', view({ version: 8, cart: { lines: [] } }));
+    await lines[0]!.say('view', view({ version: 9, shown: 'paid', cart: { lines: [] } }));
+    expect(dom.text()).not.toContain('was not sent');
+  });
+
+  it('QA P6-14: a dish made again says so, in what the table ordered and in the bill, where it costs nothing', async () => {
+    await seated();
+    answers['GET /bill'] = () => reply(200, { data: { bills: [bill({ lines: [{ name: 'Naan', options: [], units: 2, sale_unit: 'piece', quantity: 2, amount_minor: 8000, returned_units: 0 }, { name: 'Naan', options: [], units: 1, sale_unit: 'piece', quantity: 1, amount_minor: 0, returned_units: 0, again: true }] })], prices: { currency: 'PKR', exponent: 2 } } });
+    await lines[0]!.say('view', view({ version: 6, rounds: [{ ...round, lines: [{ name: 'Naan', quantity: 1, wanted_g: null, status: 'queued', again: true }] }] }));
+    await tap('Our table');
+    expect(dom.text()).toContain('made again');
+    await tap('See the bill, or ask for it');
+    await read();
+    expect(dom.text()).toContain('made again, no charge');
+  });
+
   it('QA P6-13: a slow answer on a line that speaks is no lost line', async () => {
     await seated();
     vi.useFakeTimers();
