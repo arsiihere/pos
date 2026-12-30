@@ -5,7 +5,7 @@
 | | |
 |---|---|
 | Module | 12r Rider App: a separate Android app for the restaurant's own riders, door payments, and 13's `ArchiveCustomer` (the "L" slice of 12, task 12) |
-| Version | **v0.12** (2026-12-30). v0.12, second round (same day) = QA R-24, R-25, R-27: how the rider and the desk learn of cash given back (§3.7a), and the amount to check after a free dish (DP-5). v0.12 = QA R-18: a trip stays in `my-trips` while one of its bags is not answered (§6.6), so §6.6 and RT-4 agree; R-14: a tap made without signal shows its own time in the log and the order window (RC-2, 04 v1.0.18); no owner ruling changed. v0.11 = two findings of QA, no owner ruling changed: `my-trips` tells the phone what the hub knows about a stop, `rider_said` and `bag` (RT-4, §6.6; R-01, R-05), and the Delivery board's "to hand in" is the Cash desk's sum (§4.3 D-2; R-02). v0.10 (2026-12-29) = one correction found while building `doorMoney`: money already given back to the customer is never paid again (§3.7a, §6.4), one while building `VerifyPayment`: money of another trip found under another number asks about cash first (DP-12b), and three small additions to `RiderNative` (§8.2); one new owner ruling, 12-Q69 (§3.1). **The owner approved pictures A (15 screens, canvas page "Rider app") on 2026-12-29 and pictures B (11 screens, page "Rider payments") and C (8 screens, page "Rider location") on 2026-12-30.** The live map pins only what a phone reported: no pin for a stop that is not done yet. **v0.8 was approved by the owner on 2026-12-29.** v0.9 = the technical corrections found while writing the pseudocode against the code (`docs/plans/12r-pseudocode/`, P-1 – P-19, map §12.2); no owner ruling changed. Earlier rounds: `docs/reviews/12r_*` |
+| Version | **v0.12** (2026-12-30). v0.12, second round (same day) = QA R-24, R-25, R-27, R-29: a second payment of the same trip has its own row once the first is counted or closed (#17); how the rider and the desk learn of cash given back (§3.7a), and the amount to check after a free dish (DP-5). v0.12 = QA R-18: a trip stays in `my-trips` while one of its bags is not answered (§6.6), so §6.6 and RT-4 agree; R-14: a tap made without signal shows its own time in the log and the order window (RC-2, 04 v1.0.18); no owner ruling changed. v0.11 = two findings of QA, no owner ruling changed: `my-trips` tells the phone what the hub knows about a stop, `rider_said` and `bag` (RT-4, §6.6; R-01, R-05), and the Delivery board's "to hand in" is the Cash desk's sum (§4.3 D-2; R-02). v0.10 (2026-12-29) = one correction found while building `doorMoney`: money already given back to the customer is never paid again (§3.7a, §6.4), one while building `VerifyPayment`: money of another trip found under another number asks about cash first (DP-12b), and three small additions to `RiderNative` (§8.2); one new owner ruling, 12-Q69 (§3.1). **The owner approved pictures A (15 screens, canvas page "Rider app") on 2026-12-29 and pictures B (11 screens, page "Rider payments") and C (8 screens, page "Rider location") on 2026-12-30.** The live map pins only what a phone reported: no pin for a stop that is not done yet. **v0.8 was approved by the owner on 2026-12-29.** v0.9 = the technical corrections found while writing the pseudocode against the code (`docs/plans/12r-pseudocode/`, P-1 – P-19, map §12.2); no owner ruling changed. Earlier rounds: `docs/reviews/12r_*` |
 | Inherits | Shared Standards from **Foundation v1.22** §6; not redefined here |
 | Depends on | 12 Delivery v1.7; 13 Customers v1.2; 05 v1.0.104; 05a v1.0.16; 05b v1.0.3 (patterns only); 00 HPA v1.25; 01a v2.23; 03c; 04 |
 | Replaces | 12 v1.7 §6.4, §6.5 and tests L1 – L5 |
@@ -552,7 +552,7 @@ A client that sends no `door_payments_seen` while one is open is refused, so an 
 
 **#17** `CloseDoorPayment { target, mode_id?, reference?: 1–40, seen_minor?: int > 0 }`, `settle-rider-cash`, `hashOmit: ['reference']`, and **#19** `ResolveDoorPayment { door_payment_id, note: 1–200 }`, `close-shift-for-others`, `hashOmit: ['note']` (two commands, because a command has one permission). `target` is one of
 - `{ door_payment_id }`;
-- `{ door_payment_id (new), order_id, trip_id }`: **nobody recorded it** (row 10). The trip had that order, and no row exists for the two, else `409 DELIVERY_ID_ALREADY_EXISTS { door_payment_id }` of the one to use;
+- `{ door_payment_id (new), order_id, trip_id }`: **nobody recorded it** (row 10). The trip had that order, and no row of the two **is still open** (`live` or `unmatched`), else `409 DELIVERY_ID_ALREADY_EXISTS { door_payment_id }` of the one to use. ⚠️ v0.12 second round (QA R-29): when the row of that trip is already counted (`settled`) or `closed`, the customer paid a second time: a new row, by row 7 or 4. The same number is refused by DP-10 as everywhere;
 - `{ receivable_id }`: money he repaid on a lifted charge (DP-12b);
 - `{ extra_settlement_id, order_id }`: free extra (DP-16); an order not yet paid without it → `409 DELIVERY_STATE_CHANGED`. Payee by the manager's answer.
 
@@ -583,6 +583,8 @@ doorMoney(i: {
 ### 6.4a `PrintDoorReturnSlip`
 
 `{ alert_id }`, `settle-rider-cash`, on the caller's bill printer (`billPrinterFor`; none → `printed: false`, never a refusal). The desk that asked sends it when the approval arrives; the same command reprints from **Rider cash → Door payments**, on any desk. Only for an approved return with cash > 0, else `404 DOOR_PAYMENT_NOT_FOUND`. Paper: branch name, `DOOR PAYMENT RETURNED`, D-token and date, "Paid to: Owais (rider)" or "Customer", the amount, method and seen amount, "Asked by Sana, approved by Mr Tariq", a signature line; a reprint says `COPY`. Never the number, a phone or an address. No event. Statements ≤ 5.
+
+⚠️ v0.12 second round (QA R-25): the answer is `{ printed, token_label, to: 'customer' | 'rider', name: string | null, cash_minor }`, all from the return it reads (`name` = the rider's, null for the customer), so the desk can say who gets how much after a reload. A return of Rs 0 stays `404`, shown as "No cash to give".
 
 ### 6.5 Picture
 
@@ -616,6 +618,8 @@ Per rider `phone_has_trip` (memory: his session fetched it). Per delivery `rider
 ### 6.7a `door-payments`
 
 `settle-rider-cash` or `close-shift-for-others`. The last 30 days, newest first, 50 a page by cursor: token, date, rider, mode, amount, state, reason, number, `has_photo`. 1 statement.
+
+⚠️ v0.12 second round (QA R-25): each row gains `asked_alert_id` (its open request, or null), a sub-select of the same statement, so every desk says "Waiting for Hamza" at the right row.
 
 ### 6.8 `ArchiveCustomer` (13 L4, as specified in 13 L-5)
 
