@@ -134,7 +134,9 @@ QA has closed P8B-01 to P8B-36.
 
 In the same build, P8B-38 (A, O-23): a double tap on an order in "Which order is this?" also picked the order that lay under the sheet. After the answer the page takes no tap for 0.7 seconds; a browser test taps the second order at once.
 
-No bug open besides the re-tests of P8B-37 and P8B-38. The last full round runs on this build.
+And P8B-39 (A, O-24): an item that lacks at most 2 % has arrived, but the form of a second delivery for the same order asked for it again and stopped Save until "Did not come". It is no row of the form any more; if some of it does come, it is added like any other item.
+
+No bug open besides the re-tests of P8B-37 to P8B-39. The last full round runs on this build.
 
 ## Phase 8A: the kit and the bugs (written by the fixer)
 
