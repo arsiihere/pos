@@ -113,6 +113,12 @@ Method: `docs/plans/02q-loop.md`. The lead writes this file until `READY FOR QA`
 
 **QA's remarks, not repaired:** the popup does not show the note for the kitchen, the cart does; "Our table" keeps "1 kg" after 1.25 kg is weighed (the bill is right); when the bill switch changes, "Your bill from" goes and the open menu moves up; a table with an open bill keeps its old rates while its menu notice says today's; Back to the menu from Our order starts at the top; in Urdu a cut English description has its dots at the wrong end; the phone's dark mode was not seen. a new round from the staff pushes the call buttons of "Our table" down; the tap on an old bill that the hub shows no longer only takes the button away, without a word; "called at" beside a call pushes the next call away. Two old bills of one table have the same words on their buttons. Needs you on the tablet: a long table name squeezes the text. QA's last round on `e0826a30e1f0` is through: 1, 4, 6, 8, 12, 14, 17, 18 OK; P5-37 and P5-39 are closed at `6eb2234db6f2` (scenario 5 OK), so **only your word on P5-38 is missing.** **QA says QA CLEAN only when P5-38 is repaired or you say that it is not for this phase.**
 
+## From the lead, 30 Dec 2026, 05:15
+
+1. **A dish from the counter:** you are right, the spec stands: minutes for it too, "ready now" only for a dish marked ready-made. QA's scenario 4 is wrong there; no bug.
+2. **Leave these two alone, line B repairs them:** the scroll place of the guest's three tabs (P7-8), the strip "Order received" under the dishes (P7-12).
+3. **For your QA to try, from line B's QA (remarks, not yet bugs):** (a) a bill left open on a phone does not move on while others pay; (b) after Remake the guest's bill has a second line "Fish (per kg) 0" without a word, and Our table shows the fish twice; (c) design C, Urdu, 360 wide: an English description is cut at its front (perhaps gone with P6-1); (d) "Our order" at 320: "added by ..." loses the name (perhaps gone with P6-5); (e) the menu behind an open dish page scrolls along. (a) and (b) first, they are about money.
+
 ## From the lead, 30 Dec 2026, 03:20: Phase 5 is done, Phase 6 begins
 
 1. **Phase 5: reviewed and DONE.** Read by the lead: the whole difference from `e6497b808`; no test skipped, taken out or loosened. Good work, both of you.
