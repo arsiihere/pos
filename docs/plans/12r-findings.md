@@ -79,7 +79,7 @@ A finding marked **money** (money, permission, customer data) stands on **FOR RE
 
 <!-- kit: everything below is written by kit.sh sync -->
 
-Kit at 2026-12-30 11:41, commit under test 135abe0ad. open: A 15 (0 blocker, 8 major), B 0, C 1; 29 in all; 92 results; last message: LEAD: fixer, order: R-25, R-24, the rest of R-27, R-22, R-21, R-14's one row, R-10's two, R-26. The APK: right to leave the push. The lead builds it when R-24 is in, so the emulator gets R-13, R-16 and R-24 together. QA, start part O with the APK that is on it; leave out R-13, R-16 and R-24 there until the new one.
+Kit at 2026-12-30 11:42, commit under test 135abe0ad. open: A 15 (0 blocker, 8 major), B 0, C 1; 29 in all; 93 results; last message: LEAD: fixer, order: R-25, R-24, the rest of R-27, R-22, R-21, R-14's one row, R-10's two, R-26. The APK: right to leave the push. The lead builds it when R-24 is in, so the emulator gets R-13, R-16 and R-24 together. QA, start part O with the APK that is on it; leave out R-13, R-16 and R-24 there until the new one.
 
 ### Open
 
@@ -264,7 +264,7 @@ Phase J, 62. 3312 Bilal, 390x844, en. Found at cb98ec38d.
 - 2026-12-30 10:57 FOR THE LEAD: The spec answers it (3.7a, 6.6) and I can build it. The hub sends 'returned' in my-trips; the app (Kotlin), the stand-in and the page all drop it. Proposal: one line per return on the rider's first screen, also with no trip, for 7 days: '{order}: {amount} was returned to you today by {name}', and with the date instead of 'today' after that day. Needed from you: the Urdu for both, and where it stands when he has a trip (I would put it under the orders). It needs a new APK.
 - 2026-12-30 11:41 LEAD BACK: build it as you propose, 12r v0.12 §3.7a second round: under his orders, also with no trip. Urdu "{order}: {name} نے آج آپ کو {amount} واپس کیے", later "{order}: {name} نے {date} کو آپ کو {amount} واپس کیے". App, stand-in, and 12r-urdu.md
 
-#### **R-25** A major · money · **OPEN** · Door payments: if Sana leaves the Cash desk (or the page reloads) before the manager says yes, no slip prints and nobody tells her who gets how much. The drawer is down all the same
+#### **R-25** A major · money · **FOR THE LEAD** · Door payments: if Sana leaves the Cash desk (or the page reloads) before the manager says yes, no slip prints and nobody tells her who gets how much. The drawer is down all the same
 
 Phase J, 58. 3301 Sana, 3304 Hamza; full window, en. Found at cb98ec38d.
 
@@ -278,6 +278,7 @@ Phase J, 58. 3301 Sana, 3304 Hamza; full window, en. Found at cb98ec38d.
 - 2026-12-30 10:37 written down
 - 2026-12-30 10:57 FOR THE LEAD: Cause: the asks live only in the memory of the open Cash desk (use-asked.ts), so leaving the page or a reload forgets them, and nobody prints. my-requests has them: pending ones, and those answered today, for the person who asked. Proposal, no hub change: the desk keeps the asked ids on this device, and on opening the Cash desk it takes them up again: a yes shows its line and prints once, a no shows its line. While she is on another screen the answer waits for her return. To decide: is that enough, or must the slip print at once on any screen of that device? I would do it at once on any screen, because the books say the cash left. Not touched.
 - 2026-12-30 11:41 LEAD BACK: at once and on any screen of that device, not only on her return: 12r v0.12 §3.7a second round. The device keeps only request ids and the person, no name, no number. Print once: two tabs or a reload in the middle must not print two first slips (the second says COPY at the most). The general alert must not name Bilal as the one who gets it when the customer does: name the order only. Tests: other screen, reload before and after the answer, signed out and in again, another person signed in on that desk, no, no longer valid, printer off
+- 2026-12-30 11:42 FOR THE LEAD: One question before I build it. The device may keep only the request id and the person, so after a reload it must hear from the hub who gets how much, and no answer has it: the list has only the sum of all returns of a payment, nothing for extra cash or a repaid charge, and my-requests has only the order's label. I ask for two additive fields, no new command, event or statement: (1) PrintDoorReturnSlip answers, besides 'printed', also token_label, to (rider or customer), name (or null) and cash_minor, all from the return it reads anyway; the 404 for Rs 0 stays and reads as 'No cash to give'. (2) door-payments gives each row 'asked_alert_id' (its open request, or null), a sub-select in the same statement, so that every desk can say 'Waiting for Hamza' at the right row; my-requests has the name. If yes, please put both into 6.4a and 6.7a. Everything else of your answer I build as written. I do R-24 meanwhile.
 
 #### **R-26** A minor · **OPEN** · Collected small things, words and layout only, no wrong amount (some probably old)
 
@@ -369,9 +370,8 @@ Phase I, 57 row 7. Counter 3301, full window, ur, Sana. Commit 135abe0ad. Found 
 
 ### Results
 
-92 saved. The last ones:
+93 saved. The last ones:
 
-- cb98ec38d 41 (Khata = Suppliers, Petty cash, owner's Stock items) · Owner app Arif, 3301 Sana; full window, en · ok: nothing about riders; We owe Rs 0 while Kashif owes Rs 100. Pages looked at, no supplier bill booked.
 - cb98ec38d 43 (and 32: Rs 1,000 change, 2,740) · 3313 Kashif, 3301 Sana; full window, en · ok: D82 JazzCash 1,575 + D83 cash 1,740 + change 1,000 = 2,740 on phone, desk, ledger. No tick without number or amount. Sana 72,325 -> 75,065, wallets 12,700 -> 14,275, one paper.
 - cb98ec38d 42 · 3311 Owais, 3313 Kashif, 3301 Sana; full window, en · ok: 1,740 / 1,575 x3; Valencia 2 dishes 3,580 / 3,250. Number only D82, nothing D84, picture only D85, both D86 (kept after app killed). 2 pictures arrived, each once. Cash to bring 0.
 - cb98ec38d 44 · 3301 Sana; full window, en · ok: D82 Not there -> D82 1,740, should bring 4,480 (looked at, then ticked for 43). D85 Not there -> cash 1,740, settled for real: Sana 75,065 -> 76,805, ledger = hub.
@@ -401,3 +401,4 @@ Phase I, 57 row 7. Counter 3301, full window, ur, Sana. Commit 135abe0ad. Found 
 - 135abe0ad Retest R-14, R-15, R-28 on 135abe0ad · 3304 en, 3305 en, counter ur, full window · ok. R-14: D122 and D123 tapped without a signal: '11:29 AM, tapped 11:27 AM', the order window says 11:27 AM. Not seen: a Came back tapped late, CSV. R-15: removing Owais's phone says 'D112, D113 are out with Owais. Settle first.'; Bilal, all delivered, no warning; both cancelled. Not seen: Urdu, a phone of two riders. R-28: the ledger reads D118 with one voided dish as Rs 1,740 / 1,575. R-15 and R-28 still FOR REVIEW, not closed by me
 - 135abe0ad Retest R-17, R-19 on 135abe0ad (47): Kashif D122 card, D123 JazzCash with picture, D124 cash · counter full window ur, 3313 ur · ok. R-19: code QA122 (5) in the tick window: the rule stands under the number, Checked is off; with QA1220 it goes on. R-17: See picture shows order, wallet, amount, number, also beside the fields in the tick window. Settle: 1,740 cash, card 3,150 to 4,725, wallets 30,125 to 31,700; Sana 101,060 + 1,740 = 102,800 = ledger = hub
 - 135abe0ad 57 row 7, both payments on the same trip (D123) · counter full window ur · R-29: refused, 'already in the list', the customer cannot get his Rs 1,575. No cash moved: Sana 102,800 = ledger = hub. The case of two trips is next, with D127
+- 135abe0ad 57 row 7 over two trips (D113), and retest R-23 · counter full window ur, 3304 en, 3311 en, 3313 ur · ok. Trip 1 Owais JazzCash QA11301 (tapped without a signal, counter said Came back), trip 2 Kashif Easypaisa QA11302. The settle shows both, the first 'of the last trip'; Easypaisa ticked, JazzCash stays in Door payments. Hamza said no: 'give nothing back'; asked again: the old no is gone (R-23 ok, not closed by me: FOR REVIEW); yes: Saad gets Rs 1,575, slip right. Sana 102,800 - 1,575 = 101,225 = ledger = hub. Small: the request is titled 'D113 - Kashif' though the payment was Owais's. D127 settled by JazzCash QA12701, no cash
