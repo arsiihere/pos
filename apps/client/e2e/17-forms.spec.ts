@@ -180,6 +180,13 @@ test('[C-26, C-27; 88, 89] Close the day says what is left and never stops; afte
     await go('#/day-close', lang);
     await expect(page.locator('[data-check-row="forms"]')).toBeVisible();
   });
+  // QA P9-23: a line of this page that wraps on a phone: two Urdu lines do not stand on each other
+  await go('#/day-close', 'ur');
+  await expect(page.locator('[data-check-row="forms"]')).toBeVisible();
+  await on.sizeTo(page, SIZES.phone);
+  const tight = await page.locator('.dk-check').evaluateAll((rows) => rows.flatMap((row) => [...row.querySelectorAll('b, small')].filter((x) => parseFloat(getComputedStyle(x).lineHeight) < 1.9 * parseFloat(getComputedStyle(x).fontSize)).map((x) => x.textContent)));
+  expect(tight).toEqual([]);
+  await on.sizeTo(page, SIZES.tablet);
   await go('#/day-close');
   await says('[data-check-row="forms"]', 'Closing forms: 2 not filled. You can still fill them after the close. 1 to look at');
   await closeSheetDay(kit);
@@ -197,6 +204,15 @@ test('[C-26, C-27; 88, 89] Close the day says what is left and never stops; afte
   await page.locator('[name="door0000"]').fill('23:45');
   await press('door0000', 'tf.save');
   await says('.tf', 'At closing: all filled');
+  // QA P9-21: while a Save holds the page its buttons take no tap, and it still scrolls
+  const takes = await page.evaluate(() => {
+    document.body.dataset['held'] = '';
+    const of = (x: Element) => getComputedStyle(x).pointerEvents;
+    const got = [of(document.querySelector('.tf button')!), of(document.querySelector('main')!)];
+    delete document.body.dataset['held'];
+    return got;
+  });
+  expect(takes).toEqual(['none', 'auto']);
   await startDay();
   await press('low00000', 'tf.take_back');
   await expect(page.getByText(tr('en', 'tf.too_late')).first()).toBeVisible();

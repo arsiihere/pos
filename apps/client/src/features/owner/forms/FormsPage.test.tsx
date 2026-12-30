@@ -132,7 +132,10 @@ describe('17 v0.4 C-2 to C-9 one form, pictures 79 and 80', () => {
     expect(texts('.tfo-wrong')).toEqual(['Write what to ask.']);
     setValue(input('label'), 'Soap filled');
     expect(m.container.querySelector('.tfo-type[aria-pressed="true"]')?.textContent).toBe('Checkbox');
+    delete document.body.dataset['held'];
     await click(button(m.container, 'Done'));
+    expect(document.body.dataset['held']).toBe(''); // QA P9-21: "Save" may lie under "Done"
+    delete document.body.dataset['held'];
     expect(texts('.tfo-name')).toEqual(['Soap filledCheckbox · Required']);
     expect(puts()).toEqual([]);
     await click(button(m.container, 'Save'));
@@ -140,6 +143,7 @@ describe('17 v0.4 C-2 to C-9 one form, pictures 79 and 80', () => {
     expect(forms).toHaveLength(5);
     expect(forms[4]).toEqual({ form_id: expect.stringMatching(/^[0-9A-Z]{26}$/), name: 'Before we open', when: 'any', fields: [{ id: expect.stringMatching(/^[0-9a-z]{8}$/), type: 'tick', label: 'Soap filled', required: true }] });
     expect(window.location.hash).toBe('#/forms');
+    expect(document.body.dataset['held']).toBe('');
     await at('/forms');
     expect(texts('.pos-banner--ok')).toEqual(['Saved']);
   });

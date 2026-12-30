@@ -7,6 +7,7 @@ import { BusyButton } from '../../../components/BusyButton';
 import { ConfirmDialog } from '../../../components/Dialog';
 import { StaleBanner } from '../../../components/StaleBanner';
 import { t } from '../../../i18n';
+import { holdButtons } from '../../purchase/useMoved';
 import { useReveal } from '../form';
 import { useDirtyForm } from '../guard';
 import { Page } from '../Shell';
@@ -59,7 +60,10 @@ export function FormEditor({ api, form, others, save, onReload, onSaved }: { api
     const no = await save(forms);
     setBusy(false);
     setWrong(no);
-    if (no === null) onSaved();
+    if (no === null) {
+      holdButtons(); // P9-21
+      onSaved();
+    }
     else setTries((n) => n + 1);
   };
   const trySave = () => {
@@ -146,10 +150,12 @@ export function FormEditor({ api, form, others, save, onReload, onSaved }: { api
           field={fields[open] ?? null}
           onClose={() => setOpen(null)}
           onDone={(f) => {
+            holdButtons();
             setFields(open < fields.length ? fields.map((old, i) => (i === open ? f : old)) : [...fields, f]);
             setOpen(null);
           }}
           onDelete={() => {
+            holdButtons();
             setFields(fields.filter((_, i) => i !== open));
             setOpen(null);
           }}

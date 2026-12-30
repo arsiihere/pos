@@ -6,19 +6,20 @@ import type { HubResult } from '../../api/hub-admin';
 import { setLanguage } from '../../i18n';
 import { ALLOW, lost, ok, refused, setValue, shellFor } from '../inventory/test-fixtures';
 import { ShellContext, type Shell } from '../staff/shell/hooks';
+import type { LiveMessage } from '../staff/shell/live';
 import { OrderGoods } from './OrderGoods';
 import { needs, openLine, order, orderPage, TODAY } from './test-fixtures';
 
 // 15 v0.3 §8 S-1 – S-5 (tests T-5 – T-8 on the tablet), to the pictures 48 – 53.
 
 let m: Mounted;
-let hub: { /** when no last day is asked for; absent = `needs` */ preset?: OrderNeedsResponse; short?: PurchaseOrderWire[]; asked?: string; refuse?: string; needs: OrderNeedsResponse; open: PurchaseOrderWire[]; done: PurchaseOrderWire[]; page: Record<string, PurchaseOrderResponse>; answers: Record<string, HubResult<unknown>[]>; sent: { name: string; payload: { order_id: string; lines: Record<string, unknown>[] }; id: string }[] };
+let hub: { /** when no last day is asked for; absent = `needs` */ preset?: OrderNeedsResponse; short?: PurchaseOrderWire[]; asked?: string; refuse?: string; /** the paper of an order never answers */ slow?: boolean; /** the answer of a print, when it comes late */ held?: Promise<HubResult<unknown>> | undefined; toasts: string[]; live: Set<(m: LiveMessage) => void>; needs: OrderNeedsResponse; open: PurchaseOrderWire[]; done: PurchaseOrderWire[]; page: Record<string, PurchaseOrderResponse>; answers: Record<string, HubResult<unknown>[]>; sent: { name: string; payload: { order_id: string; lines: Record<string, unknown>[] }; id: string }[] };
 const SCHEMA: Record<string, { parse: (x: unknown) => unknown }> = { SendPurchaseOrder: SendPurchaseOrderPayload, MovePurchaseOrder: MovePurchaseOrderPayload, ClosePurchaseOrderLines: ClosePurchaseOrderLinesPayload, PrintPurchaseOrder: PrintPurchaseOrderPayload };
 const ORDER_ID = /^[0-9A-HJKMNP-TV-Z]{26}$/;
 beforeEach(() => {
   m = mount();
   localStorage.clear();
-  hub = { needs: needs(), open: [], done: [], page: {}, answers: {}, sent: [] };
+  hub = { needs: needs(), open: [], done: [], page: {}, answers: {}, sent: [], toasts: [], live: new Set() };
 });
 let small = false;
 afterEach(() => {
@@ -54,16 +55,18 @@ function shell(perms: string[]): Shell {
     query: async (path: string) => {
       if (path.startsWith('/queries/order-needs')) return hub.refuse !== undefined && path.includes(hub.refuse) ? refused(400, 'VALIDATION_FAILED') : ok(OrderNeedsResponse.parse(path.includes('until=') ? hub.needs : (hub.preset ?? hub.needs)));
       if (path.startsWith('/queries/purchase-orders')) return ok(PurchaseOrdersResponse.parse({ today: TODAY, orders: path.includes('state=did_not_come') ? ((hub.asked = path), hub.short ?? []) : path.includes('state=done') ? hub.done : hub.open }));
+      if (hub.slow === true) return new Promise<never>(() => {});
       const p = hub.page[new URLSearchParams(path.split('?')[1]).get('order_id')!] ?? Object.values(hub.page)[0];
       return p === undefined ? refused(404, 'PURCHASE_ORDER_NOT_FOUND') : ok(PurchaseOrderResponse.parse(p));
     },
     command: async (name: string, payload: unknown, o?: { commandId?: string }) => {
       if (name !== 'ClosePurchaseOrderLines' && name !== 'MovePurchaseOrder' && name !== 'PrintPurchaseOrder') SCHEMA[name]!.parse(payload);
       hub.sent.push({ name, payload: payload as (typeof hub.sent)[number]['payload'], id: o?.commandId ?? '' });
-      return hub.answers[name]?.shift() ?? ok(name === 'SendPurchaseOrder' ? { order_id: 'X', order_no: 41, version: 1, waits: false } : {});
+      if (name === 'PrintPurchaseOrder' && hub.held !== undefined) return hub.held;
+      return hub.answers[name]?.shift() ?? ok(name === 'SendPurchaseOrder' ? { order_id: 'X', order_no: 41, version: 1, waits: false } : name === 'PrintPurchaseOrder' ? { printed: true, job_id: 'J0', printer_name: 'Office' } : {});
     },
   };
-  return { ...shellFor(Object.fromEntries(perms.map((p) => [p, ALLOW]))), api, phone: small, live: { subscribe: () => () => {} } } as unknown as Shell;
+  return { ...shellFor(Object.fromEntries(perms.map((p) => [p, ALLOW]))), api, phone: small, live: { subscribe: (l: (m: LiveMessage) => void) => (hub.live.add(l), () => hub.live.delete(l)) }, toasts: { show: (x: { text: string }) => hub.toasts.push(x.text) } } as unknown as Shell;
 }
 async function open(start: 'order' | 'orders' = 'order', perms = ['order-stock', 'receive-stock']) {
   m.render(
@@ -546,6 +549,68 @@ describe('sending (picture 51)', () => {
     expect(say()).toContain('Order 42 waits for approval. The supplier is not told yet.');
     expect(hub.sent.map((x) => x.name)).toEqual(['SendPurchaseOrder']);
     expect($('[name="order_text"]')).toBeNull();
+  });
+  it('[QA P9-24] Print goes to the printer with the answer of the hub: not after the text was read, and also when the page is left at once; the second tap falls on nothing', async () => {
+    delete document.body.dataset['held'];
+    hub.page = { X: orderPage(order(41)) };
+    await card();
+    hub.slow = true;
+    await tap('Print');
+    expect(document.body.dataset['held']).toBe('');
+    await tap('Finished');
+    expect($('[data-card]')).toBeNull();
+    expect(hub.sent.map((x) => [x.name, x.payload])).toEqual([['SendPurchaseOrder', expect.anything()], ['PrintPurchaseOrder', { order_id: expect.any(String), lang: 'en' }]]);
+  });
+  it('[QA P9-24] a double tap on Print is one order and one paper; an order whose answer was lost goes once more and has one paper too', async () => {
+    hub.page = { X: orderPage(order(41)) };
+    hub.answers['SendPurchaseOrder'] = [lost];
+    await card();
+    const twice = async (text: string) => {
+      await act(async () => {
+        const b = find(text)!;
+        b.click();
+        b.click();
+      });
+      await flush(8);
+    };
+    await twice('Print');
+    expect(hub.sent.map((x) => x.name)).toEqual(['SendPurchaseOrder']);
+    await twice('No answer yet. Try again');
+    expect(hub.sent.map((x) => x.name)).toEqual(['SendPurchaseOrder', 'SendPurchaseOrder', 'PrintPurchaseOrder']);
+    expect(hub.sent[1]).toEqual(hub.sent[0]);
+  });
+  it.each([
+    ['no printer is set up', ok({ printed: false, job_id: null, printer_name: null }), null, 'No printer is set up for reports — nothing printed'],
+    ['no answer', lost, null, 'may not have gone through'],
+    ['the printer is off', ok({ printed: true, job_id: 'J1', printer_name: 'Office' }), 'not_printed', 'Not printed · Office'],
+  ] as const)('[QA P9-24] a paper that did not print is said, on this page and on the next: %s', async (_name, answer, state, text) => {
+    const frame = () => act(async () => state !== null && hub.live.forEach((l) => l({ kind: 'print_job', job_id: 'J1', state, printer_name: 'Office' })));
+    for (const leave of [false, true]) {
+      hub.answers['PrintPurchaseOrder'] = [answer];
+      hub.page = { X: orderPage(order(41)) };
+      hub.toasts = [];
+      hub.slow = false;
+      localStorage.clear();
+      await card();
+      hub.slow = true;
+      if (leave) {
+        let print = (_: HubResult<unknown>) => {};
+        hub.held = new Promise((done) => (print = done));
+        await tap('Print');
+        await tap('Finished');
+        await act(async () => print(answer));
+        await flush(8);
+      } else await tap('Print');
+      await frame();
+      if (leave) expect(hub.toasts.join()).toContain(text);
+      else {
+        expect(say('[data-card] [role="alert"]')).toContain(text);
+        expect(say('[data-card]')).not.toContain('Sent to the printer.');
+      }
+      hub.held = undefined;
+      m.unmount();
+      m = mount();
+    }
   });
   it('Print sends it, then prints; the text is there in the language chosen; later than needed is said', async () => {
     hub.page = { X: orderPage(order(41)) };

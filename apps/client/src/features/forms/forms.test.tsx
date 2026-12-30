@@ -367,6 +367,15 @@ describe('a closing form, field by field (picture 84)', () => {
       delete (Element.prototype as Partial<Element>).scrollIntoView;
     }
   });
+  it('[QA P9-21] after Save the second of a double tap cannot fall on "Take back"; a tick does not wait', async () => {
+    delete document.body.dataset['held'];
+    await closing({ day: day({ forms: [shared(CLOSING, [])] }) });
+    await click($(`${F('gas')} [role="checkbox"]`));
+    expect([hub.sent.length, document.body.dataset['held']]).toEqual([1, undefined]);
+    type('freezer', '−18');
+    await tap('Save', F('freezer'));
+    expect([hub.sent.length, document.body.dataset['held']]).toEqual([2, '']);
+  });
   it('a double tap sends once; another tablet’s answer comes within a minute and leaves the typing alone', async () => {
     vi.useFakeTimers();
     await closing();
@@ -445,8 +454,10 @@ describe('an any-time form (pictures 85 – 87)', () => {
     await any({ subs: SENT });
     await tap('Put right', '[data-sent="S1"]');
     type('temp', '−16');
+    delete document.body.dataset['held'];
     await tap('Send');
     expect(say('[data-fill="new"]')).toContain('Sent');
+    expect(document.body.dataset['held']).toBe(''); // QA P9-21
     await tap('Put right', '[data-sent="S1"]');
     expect(say('[data-fill="right"] .kh-note')).toBe('');
     type('temp', '−17');

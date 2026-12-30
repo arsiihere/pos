@@ -18,7 +18,7 @@ import { DeliveriesPage, DeliveriesRow, DL_START, type DlPlace } from './Deliver
 import { adviceFor, countsNotSaved, endEntry, entryDay, ENTRY_CHANGED, ENTRY_SAVED, isLastNight, isMove, isStuck, loadEntry, loadRefused, OLD_MS, outcomeOf, saveEntry, saveRefused, type Entry, type Outcome, type Refused } from './entry';
 import { adviceText, Bold, ENTRY_LABEL, lineText, NewDayLine, RefusedCard, WaitingCard } from './EntryCard';
 import { buildLines, buildPrice, buildReceive, buildReplacement, buildWaste, CHUNK, cookedItems, EMPTY_LINE, isEmptyMove, newMove, priceNeedsNote, rawItems, receiptText, unpricedNames, valueAt, withReceipt, type FormItem } from './forms';
-import { holdTaps } from '../purchase/useMoved';
+import { holdButtons, holdTaps } from '../purchase/useMoved';
 import { OrderOfDelivery, OrderPick, OrderRates, ReceiveOrder, WhichOrder } from './ReceiveOrder';
 import { pickedOf, leftOf, withOrders, atOrderRates } from './order-goods';
 import { AddItem, BillLine, GoodsFields, MoveFields } from './MoveFields';
@@ -602,6 +602,7 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
     const mine = o.k === 'kept' || (gone && o.k === 'refused') || endEntry(branchId, e.command_id);
     if (o.k === 'saved' && mine) billSaved(e);
     done();
+    if (x.form !== undefined && !gone && o.k === 'saved') holdButtons();
     setSendingForm(null);
     setFirstId(null);
     if (gone) {

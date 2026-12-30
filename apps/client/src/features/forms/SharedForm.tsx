@@ -4,6 +4,7 @@ import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import type { HubError } from '../../api/hub-admin';
 import { t } from '../../i18n';
 import { useCanSend } from '../inventory/parts';
+import { holdButtons } from '../purchase/useMoved';
 import { useShell } from '../staff/shell/hooks';
 import { codeOf, issueOf, otherText, useFormsApi } from './api';
 import { FieldHead, FieldInput, NotePart, Ops, TickBox, useInView } from './FormFields';
@@ -58,6 +59,8 @@ function Field({ f, day, of, saved, onLost, again }: { f: FormField; day: Props[
   const [said, setSaid] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const running = useRef(false);
+  /** Save or "Take back" was pressed: what the answer brings must not get the second tap (P9-21); a tick or an option stays where it is */
+  const pressed = useRef(false);
   const lost = useRef<{ value: FormValue | null; note?: string | undefined; before: string } | null>(null);
   const saidAt = useInView(said);
   /** t-69: what the hub had before a tap that is not there; it stands until the next tap or until that changes */
@@ -98,6 +101,8 @@ function Field({ f, day, of, saved, onLost, again }: { f: FormField; day: Props[
       if (value?.type === 'choice' && tap) setX(typedOf(value, note ?? null));
       onLost(true);
     } else if (!r.ok) setSaid(refusal(r.error, value === null));
+    else if (pressed.current) holdButtons();
+    pressed.current = false;
     await again();
     // only now: between the answer and the read the field must not look empty
     if (r.ok) setX(null);
@@ -123,7 +128,7 @@ function Field({ f, day, of, saved, onLost, again }: { f: FormField; day: Props[
   const byline = saved !== null && has !== null && <span className="kh-sub">{who(saved, at)}</span>;
   const under = line !== null && <span className="kh-sub">{line}</span>;
   const takeBack = can && (
-    <button type="button" className="btn" disabled={off} onClick={() => void send(null)}>
+    <button type="button" className="btn" disabled={off} onClick={() => ((pressed.current = true), void send(null))}>
       {tf('take_back')}
     </button>
   );
@@ -135,7 +140,7 @@ function Field({ f, day, of, saved, onLost, again }: { f: FormField; day: Props[
   const saveRow = (typed: Typed) => (
     <div className="kh-btns is-fill">
       {cancel}
-      <button type="button" className="btn btn--primary" disabled={off || !isTyped(typed)} aria-busy={busy || undefined} onClick={() => save(typed)}>
+      <button type="button" className="btn btn--primary" disabled={off || !isTyped(typed)} aria-busy={busy || undefined} onClick={() => ((pressed.current = true), save(typed))}>
         {busy ? t('inventory.saving') : tf('save')}
       </button>
     </div>

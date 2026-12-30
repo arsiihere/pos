@@ -17,6 +17,7 @@ let back: ReturnType<typeof vi.fn<() => void>>;
 beforeEach(() => {
   m = mount();
   localStorage.clear();
+  delete document.body.dataset['held'];
   back = vi.fn<() => void>();
   hub = { needs: needs(), reads: 0, page: orderPage(order(41)), answers: [], sent: [] };
 });
@@ -53,7 +54,7 @@ function shell(): Shell {
       return hub.answers.shift() ?? ok({ order_id: 'X', order_no: 41, version: 1, waits: false });
     },
   };
-  return { ...shellFor({ 'order-stock': ALLOW }), api, live: { subscribe: () => () => {} } } as unknown as Shell;
+  return { ...shellFor({ 'order-stock': ALLOW }), api, live: { subscribe: () => () => {} }, toasts: { show: () => {} } } as unknown as Shell;
 }
 async function open() {
   m.render(
@@ -96,6 +97,7 @@ describe('Order one thing now (pictures 76, 77)', () => {
     expect(hub.sent[0]!.payload.lines).toHaveLength(1);
     expect(line()).toMatchObject({ stock_item_id: 'CH', qty: 24_000, proposed_qty: 24_000, rate_minor: 170_000, rate_per: 'kg' });
     expect(say()).toContain('Order 41 is on the way.');
+    expect(document.body.dataset['held']).toBe(''); // QA P9-21: the second of a double tap falls on nothing
     await tap('Finished');
     expect(back).toHaveBeenCalledOnce();
   });

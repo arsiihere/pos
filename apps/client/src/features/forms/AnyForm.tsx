@@ -5,6 +5,7 @@ import type { HubError } from '../../api/hub-admin';
 import { newUlid } from '../../app/ulid';
 import { t } from '../../i18n';
 import { useCanSend } from '../inventory/parts';
+import { holdButtons } from '../purchase/useMoved';
 import { useShell } from '../staff/shell/hooks';
 import { useSupplierRead } from '../suppliers/api';
 import { codeOf, detail, EVERY_MS, issueOf, LOST_MS, otherText, useFormsApi } from './api';
@@ -164,6 +165,7 @@ export function AnyForm({ day, of, againForms }: { day: Day; of: AnyFormWire; ag
         r = await one();
       }
       if (r.ok) {
+        holdButtons(); // P9-21
         done();
         setSaid({ tone: 'ok', text: tf('sent') });
       } else if (codeOf(r.error) === 'network') setSaid({ tone: 'warn', text: noAnswer(d.submission_id, answers) });
@@ -188,10 +190,10 @@ export function AnyForm({ day, of, againForms }: { day: Day; of: AnyFormWire; ag
     await press('right', async () => {
       const r = await api.submit({ business_day_id: of_day, submission_id: sub.submission_id, form_id: form.form_id, rev: sub.form.rev, seen, answers });
       if (r.ok) {
+        holdButtons();
         setRight(null);
         setSaid({ tone: 'ok', text: tf('sent') });
-      }
-      else if (codeOf(r.error) === 'network') setSaid({ tone: 'warn', text: noAnswer(sub.submission_id, answers) });
+      } else if (codeOf(r.error) === 'network') setSaid({ tone: 'warn', text: noAnswer(sub.submission_id, answers) });
       else if (codeOf(r.error) === 'BUSINESS_DAY_NOT_OPEN') setSaid({ tone: 'warn', text: tf('too_late') });
       else if (codeOf(r.error) === 'CONFIG_STALE') {
         const now = await newest(sub.submission_id);
@@ -205,6 +207,7 @@ export function AnyForm({ day, of, againForms }: { day: Day; of: AnyFormWire; ag
   const takeBack = (sub: FormSubmissionWire) =>
     press(sub.submission_id, async () => {
       const r = await api.submit({ business_day_id: day.business_day_id, submission_id: sub.submission_id, form_id: form.form_id, rev: sub.form.rev, seen: sub.versions, answers: null });
+      if (r.ok) holdButtons();
       // its entry goes with the old day: it is said on top
       const late = !r.ok && codeOf(r.error) === 'BUSINESS_DAY_NOT_OPEN';
       if (late) setSaid({ tone: 'warn', text: tf('too_late') });

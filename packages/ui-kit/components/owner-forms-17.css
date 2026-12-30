@@ -109,3 +109,5 @@ span.tfo-name::after { content: none; }
   .tfo-option { grid-template-columns: minmax(0, 1fr) auto; padding-block-start: 12px; border-block-start: 1px solid var(--line); }
   .tfo-option > .tfo-check { grid-row: 2; grid-column: 1 / -1; }
 }
+/* 08e QA P9-21, P9-24: for a moment after a Save that brought another page its buttons take no tap; the page still scrolls */
+body[data-held] :is(button, a, input, select, textarea, label, summary, [role="button"], [role="tab"], [role="checkbox"], [role="radio"]) { pointer-events: none; }
