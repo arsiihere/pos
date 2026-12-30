@@ -174,9 +174,19 @@ test('[RC-8] the bag is lost: the cashier is sent to a manager; the manager writ
   const again = await screen(browser, d.counter, 'cashier', VIEWPORT.kiosk);
   try {
     await openSettle(again.page);
-    await count(again.page, '130');
+    // QA R-70: a full count by notes goes straight to the result, a window of its own size that is seen at once
+    await again.page.setViewportSize({ width: 1316, height: 898 });
+    const plus = (n: number) => settle(again.page).locator('.dk-cnt').nth(n).getByLabel('+', { exact: true });
+    for (const n of [3, 5, 6]) await plus(n).click();
+    await expect(settle(again.page).locator('[data-settle-should]')).toContainText('130');
     await go(again.page).click();
-    await expect(again.page.locator('[data-settle-done]')).toBeVisible();
+    const done = again.page.locator('[data-settle-done]');
+    await expect(done).toBeVisible();
+    await expect(done.getByRole('heading').first()).toBeInViewport({ ratio: 1 });
+    const own = await done.evaluate((el) => ({ free: el.closest('.dlg')!.getBoundingClientRect().height - el.getBoundingClientRect().height, held: el.closest('.dlg')!.hasAttribute('data-held') }));
+    expect(own.held).toBe(false);
+    expect(own.free).toBeLessThan(80);
+    await info.attach('12r-r70-done', { body: await again.page.screenshot(process.env['R60_PIC'] ? { path: `${process.env['R60_PIC']}/r70.png` } : {}), contentType: 'image/png' });
     expect([keyOf(a).state, keyOf(b).state]).toEqual(['came_back', 'settled']);
   } finally {
     await again.context.close();

@@ -434,7 +434,8 @@ export function RiderSettle(p: { onOwnSettle?(s: OwnSettle | null): void; rider:
 
   if (phase.k === 'done')
     return (
-      <Dialog sheet={shell.phone || shell.portrait} labelledBy="ds-done-t" onClose={p.onClose}>
+      // QA R-70: a window of its own, never the held one of the count
+      <Dialog key="done" sheet={shell.phone || shell.portrait} labelledBy="ds-done-t" onClose={p.onClose}>
         <div data-settle-done="">
           <div className="dlg__h">
             <div className="dlg__t">
@@ -464,7 +465,7 @@ export function RiderSettle(p: { onOwnSettle?(s: OwnSettle | null): void; rider:
     );
 
   return (
-    <Dialog sheet={shell.phone || shell.portrait} labelledBy="ds-t" onClose={p.onClose} className="dl-settle-dlg">
+    <Dialog key="count" sheet={shell.phone || shell.portrait} labelledBy="ds-t" onClose={p.onClose} className="dl-settle-dlg">
       <div data-settle={r.staff_id} ref={box}>
         <div className="dlg__h">
           <div className="dlg__t">

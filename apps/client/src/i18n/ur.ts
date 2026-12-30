@@ -2980,6 +2980,8 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'alerts.signin.active': '{name} اس ڈیوائس پر سائن اِن ہے۔ لینے کیلئے اپنا PIN دوبارہ لکھیں۔',
   'alerts.sign_out_short': 'سائن آؤٹ',
   'answer.back': 'واپس',
+  'answer.pin_title_approve': '{name}، منظور کرنے کے لیے اپنا پن درج کریں', // 12r QA R-26 (18)
+  'answer.pin_title_reject': '{name}، رد کرنے کے لیے اپنا پن درج کریں',
   'answer.pin_not_kept': 'آپ کا PIN محفوظ نہیں رکھا جاتا۔',
   'answer.not_saved': 'محفوظ نہیں ہوا · دوبارہ کوشش کریں', // ⚠️ 01d v1.3.32 QA21-22
   'answer.error.offline': 'ہب سے رابطہ نہیں — دوبارہ کوشش کریں۔',

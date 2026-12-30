@@ -100,4 +100,9 @@
 :root[data-said] .pu .scrim--sheet { padding-bottom: var(--said-h); }
 :root[data-said] .pu.staff .dlg { max-height: calc(100dvh - var(--said-h) - 36px); }
 :root[data-said] .tk-dlg { max-height: calc(100vh - max(24px, 8vh) - var(--said-h) - 12px); }
+/* QA R-72: a message at the bottom stands above the notice too, so its words and its Undo can be used */
+:root[data-said] .pu.staff:not(.phone) :is(.toast, .tk-toast--bottom, .abns:not(.abns--phone):not(.abns--wide)) { margin-bottom: var(--said-h); }
 :root[data-said] .tk-drawer { max-height: calc(100vh - var(--said-h)); }
+
+/* 12r QA R-26 (17): "Rs" and its number stay on one line */
+.pu .dl-whole { white-space: nowrap; }
