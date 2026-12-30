@@ -122,7 +122,7 @@ async function evening() {
 function ledger() {
   const s = state();
   const name = Object.fromEntries(Object.entries(s.staff).map(([k, v]) => [v, k]));
-  const shifts = new Map(), orders = new Map(), riders = new Map(), unknown = new Map(), bills = new Map(), charges = new Map();
+  const shifts = new Map(), orders = new Map(), riders = new Map(), unknown = new Map(), bills = new Map(), charges = new Map(), lines = new Map();
   const rider = (id) => riders.get(id) ?? riders.set(id, { name: name[id] ?? id, floats: 0, debts: new Map() }).get(id);
   const order = (id) => orders.get(id) ?? orders.set(id, { id, foods: 0, other: false, charge: 0, state: 'waiting', paid: [], said: null, door: [], rider: null, trip: null, bag: null }).get(id);
   const cash = (shift, x, why) => { const h = shifts.get(shift); if (h === undefined || x === 0) return; h.cash += x; h.why[why] = (h.why[why] ?? 0) + x; };
@@ -131,10 +131,17 @@ function ledger() {
       case 'ShiftOpened': shifts.set(p.shift_id, { who: name[p.staff_id] ?? p.staff_id, cash: p.float_minor, why: { 'opened with': p.float_minor }, open: true, counted: null }); break;
       case 'ShiftCounted': shifts.get(p.shift_id).counted = p.counted_minor; break;
       case 'ShiftClosed': shifts.get(p.shift_id).open = false; break;
-      case 'ItemAdded': { const o = order(p.order_id); if (p.item_id === s.dish) o.foods += p.quantity ?? 0; else if (p.name !== 'Delivery charge') o.other = true; break; }
+      case 'ItemAdded': { const o = order(p.order_id); lines.set(p.order_item_id, { o, dish: p.item_id === s.dish }); if (p.item_id === s.dish) o.foods += p.quantity ?? 0; else if (p.name !== 'Delivery charge') o.other = true; break; }
       case 'OrderPlaced': { const o = order(p.order_id), key = String(p.table_key ?? ''); o.token = p.token ?? o.token; if (key.startsWith('delivery:') && key.slice(9) !== p.order_id) o.root = key.slice(9); break; }
       case 'OrderCancelled': order(p.order_id).state = 'cancelled'; break;
-      case 'ItemsRemoved': case 'ItemsVoided': case 'LineComped': case 'DiscountApplied': order(p.order_id ?? '').other = true; break;
+      // a dish taken off, voided or free is one dish less to pay; any other line, a free one voided later, or a discount: on paper
+      case 'ItemRemoved': case 'ItemVoided': case 'LineComped': {
+        const l = lines.get(p.order_item_id);
+        if (l === undefined) break;
+        if (!l.dish || p.units === undefined || (p.comp_voided_minor ?? 0) > 0) l.o.other = true; else l.o.foods -= p.units;
+        break;
+      }
+      case 'DiscountApplied': case 'DiscountRemoved': if (bills.has(p.bill_id)) order(bills.get(p.bill_id)).other = true; break;
       case 'DeliveryDetailsSet': { const o = order(p.order_id); o.delivery = true; o.charge = p.charge_minor; charges.set(p.charge_line_id, o); break; }
       case 'LinePriceSet': if (charges.has(p.order_item_id)) charges.get(p.order_item_id).charge = p.price_minor; break; // a new area, or a manager's charge
       case 'TripDispatched': for (const id of p.order_ids) Object.assign(order(id), { state: 'out', rider: p.rider_staff_id, trip: p.trip_id, said: null, bag: null }); rider(p.rider_staff_id).floats += p.float_minor; if (p.shift_id !== undefined) cash(p.shift_id, -p.float_minor, 'change money to riders'); break;
