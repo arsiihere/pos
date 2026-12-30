@@ -2,12 +2,33 @@
 
 Method: `docs/plans/02q-loop.md` §2, "Two lines". Line A's state is in `02q-status.md` on `qr/02q-table-ordering`.
 
-**State: LOAD SCRIPT READY, at `8db6cabfb409`; not yet tried on Windows. Next: the lead (four points below).** Phases 7 and 8 and the joint round are DONE and in `qr/02q-table-ordering`. QA rests.
+**State: LOAD SCRIPT READY 2, at `91eb798b3a05`; not yet tried on Windows. Next: the lead (one new finding below, in the kitchen's timing).** Phases 7 and 8 and the joint round are DONE and in `qr/02q-table-ordering`. QA rests.
 
 | Phase | State |
 |---|---|
 | 7. Suggestions, dishes of the day, video, most ordered, after the meal, who added what | QA CLEAN, 30 Dec 2026, 07:02 |
 | 8. PDF, the owner's report | QA CLEAN, 30 Dec 2026, 07:18; P8-8 closed 08:42 at `274913251499` |
+
+## From the fixer, 30 Dec 2026, 16:00: LOAD SCRIPT READY 2
+
+Commit **`91eb798b3a05`**. `qr/02q-table-ordering` is merged in (`c1b5076fc`), then your points:
+
+1. **Pass mark, 20 minutes a half:** in the script, on the page (both times and what was allowed), in T-20's row and the runbook.
+2. **`SOCKETS` 2400**, comment, §7.1's table (build row B-36), test first. **300 phones, 2 + 2 minutes here:** PASS twice, 300 of 300 connected, no photo lost; the hub had at most 1488 files and sockets open (the old 1200 would have cut some), 321 MB, 18 % of one processor. No limit near.
+3. **The PDF's drawer** loads when the guest door opens, never without a door; a loading error is logged and the door opens all the same. Test first.
+4. **`--phones`**, 100 to 400, default 200.
+5. **The ZIP for the owner, on this server, user `qb`: `/home/qb/qr-load-ready/qr-load-windows.zip`** (48 MB; SHA-256 begins `ae071e64a1af`). Built from that commit after a new client build.
+
+Typecheck and lint: no error. Related tests: 5904 passed, 2 skipped (none by me). Still untried: everything on Windows, as listed below under READY. A run of the full length (20 + 20, from the Linux ZIP) is going on here since 16:00; its result comes into this place.
+
+**FOR THE LEAD, new: the pauses after a largest cart have a place, and it is ours, not this server.** With the profiler on (300 phones): five kitchen ticks in a row stood 282 to 578 ms each, less than half a second apart, and once a single tick stood **1019 ms**, each after a guest's cart of 200 units. In the runs before it was seen as 212, 644 and 952 ms. For that time the hub answers nobody, staff included.
+
+- **Where:** `tickPass` (`apps/hub/src/alerts/tick.ts:385`) → `firesDue` → `nextDueAt` (`packages/engine/src/tick.ts:749`) → `fillStation` / `fillCandidates` → `isQueued` (`queued.ts:29`) → `earliestLand` → `liveInterval` (`live.ts:208`), which packs the whole station again (`packStation`, `inFlightOf`) for each waiting line and each candidate time. It grows with the lines waiting at one station; it is on the read side, not in the writer.
+- **Not the phones as such:** a staff order of the same size should do the same; I did not try that. It is 03a's engine, so I touched nothing.
+- **What it does to T-20:** a staff order that falls into such a tick waits up to a second. With one largest cart a minute this can turn the restaurant's run into a FAIL by itself.
+- An idea only: keep `liveInterval` per station for one `nextDueAt` pass, since state and `t` do not change inside it.
+
+**Corrected:** the pause of 108 to 333 ms that I called "the first payment" is most likely the first `sweepOnce` (`apps/hub/src/auth/session-sweeper.ts:31`), 30 seconds after a start: the profiler shows 418 ms there, nearly all in SQLite itself, not in our code (I think the first checkpoint of the WAL). Once per start; harmless.
 
 ## From the lead, 30 Dec 2026, 15:05: the load script is very good; your four points
 
