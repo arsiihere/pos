@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 /* eslint-enable no-restricted-imports */
 import { expect, it } from 'vitest';
+import { ONE_COLUMN } from './DaysPage';
 
 const css = readFileSync(join(__dirname, '../../../../../../packages/ui-kit/components/owner-forms-17.css'), 'utf8');
 
@@ -29,4 +30,9 @@ it('[QA P9-19] the phone head of the Stock page: the day and the menu under the 
   const kit = readFileSync(join(__dirname, '../../../../../../packages/ui-kit/components/bundle.css'), 'utf8');
   expect(kit).toContain('.pos-page--stock .pos-appbar--phone { flex-wrap: wrap;');
   expect(kit).toContain('.pos-page--stock .pos-appbar--phone > :is(.pos-chip, [data-status-line]) { order: 1; max-width: 100%; }');
+});
+
+it('[QA P9-20] one column up to the width at which the page itself opens a day alone', () => {
+  const css = readFileSync(join(__dirname, '../../../../../../packages/ui-kit/components/owner-forms-17.css'), 'utf8');
+  expect(css).toContain(`@media ${ONE_COLUMN} {\n  .tfo-cols, .tfo-cols--form { grid-template-columns: minmax(0, 1fr); }`);
 });

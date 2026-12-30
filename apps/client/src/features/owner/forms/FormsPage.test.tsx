@@ -358,6 +358,13 @@ const DAY: FormDayData = {
 };
 
 describe('17 v0.4 C-31 to C-34 "Last 14 days", picture 81', () => {
+  it('[QA P9-20] a tablet upright has no room for two columns: the list alone, and a day on a page of its own', async () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: Number(/max-width: (\d+)px/.exec(query)?.[1]) >= 800, addEventListener() {}, removeEventListener() {} }));
+    const { calls } = await show('/forms/days', (c) => (c.url.includes('form-days/') ? ok(DAY) : ok(days)));
+    expect([m.container.querySelector('[data-open-day]'), calls.some((x) => x.url.includes('form-days/'))]).toEqual([null, false]);
+    await show('/forms/days/D1', (c) => (c.url.includes('form-days/') ? ok(DAY) : ok(days)));
+    expect([m.container.querySelectorAll('[data-day]').length, m.container.querySelector('[data-open-day]') !== null]).toEqual([0, true]);
+  });
   const days = list([{ counts: { missing: 8, look: 0, sent: 1 }, state: 'open' }, { counts: { missing: 1, look: 1, sent: 3 }, session_no: 2 }, { counts: { missing: 0, look: 2, sent: 0 } }, { shared: false, counts: { missing: 0, look: 0, sent: 2 }, left_out: 1 }, { forms: 'none', counts: null }, { forms: 'unknown', counts: null }]);
 
   it('each day with its counts; "All filled" only when there was something to fill; a day without anything does not open', async () => {

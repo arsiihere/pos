@@ -96,8 +96,10 @@ span.tfo-name::after { content: none; }
 [lang="ur"] .tfo :is(h2, h3) { line-height: 44px; }
 [lang="ur"] .tfo-chip { min-block-size: 38px; line-height: 34px; }
 
+@media (max-width: 1000px) {
+  .tfo-cols, .tfo-cols--form { grid-template-columns: minmax(0, 1fr); } /* P9-20: the menu stands beside it from 761 px; DaysPage ONE_COLUMN is this width */
+}
 @media (max-width: 760px) {
-  .tfo-cols, .tfo-cols--form { grid-template-columns: minmax(0, 1fr); }
   .pos-content > .tfo { margin-inline: -16px; }
   .tfo-card { padding: 18px 16px; }
   .tfo-new { align-self: stretch; }

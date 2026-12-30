@@ -1,7 +1,7 @@
 import { needsNote, type Form, type FormField, type FormValue } from '@pos/domain';
 import type { FormDayData, FormDaysData } from '@pos/events';
 import type { ReactNode } from 'react';
-import { usePhone } from '../../../app/phone';
+import { useMedia } from '../../../app/phone';
 import { Banner } from '../../../components/Banner';
 import { Skeleton } from '../../../components/Skeleton';
 import { t } from '../../../i18n';
@@ -18,19 +18,22 @@ type Listed = FormDaysData['days'][number];
 type DayForms = NonNullable<FormDayData['forms']>;
 type Said = { value?: FormValue | undefined; note?: string | undefined; cut?: true | undefined };
 
+/** no room for two columns beside the owner app's menu (P9-20); owner-forms-17.css has the same width */
+export const ONE_COLUMN = '(max-width: 1000px)';
+
 // 17 v0.4 C-31 to C-34, picture 81: the last 14 business dates; a day is read when it is opened. On a wide screen it
 // stands beside the list, and the newest day that has something is open already.
 export function DaysPage({ api, branchId, branchIds, onBranch, dayId }: BranchProps & { dayId: string | null }) {
-  const phone = usePhone();
+  const narrow = useMedia(ONE_COLUMN);
   const { data, error } = useMinuteRead(() => api.getFormDays(branchId), [api, branchId]);
   const listed = data?.days.find((d) => d.business_day_id === dayId);
-  const open = dayId ?? (phone ? null : (data?.days.find((d) => d.forms === 'known')?.business_day_id ?? null));
+  const open = dayId ?? (narrow ? null : (data?.days.find((d) => d.forms === 'known')?.business_day_id ?? null));
   // the open day is one of the branch of before: the other branch starts as when the page is opened
   const onOther = (branch: string) => {
     if (dayId !== null) window.location.hash = '#/forms/days';
     onBranch(branch);
   };
-  if (phone && dayId !== null) {
+  if (narrow && dayId !== null) {
     return (
       <Page api={api} title={listed === undefined ? t('tfo.days') : dayText(listed)} start={<BackLink href="#/forms/days" list={t('tfo.days')} label={t('tfo.days')} />}>
         <div className="tfo">
