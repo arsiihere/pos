@@ -196,11 +196,11 @@ A finding marked **money** (money, permission, customer data) stands on **FOR RE
 
 <!-- kit: everything below is written by kit.sh sync -->
 
-Kit at 2026-12-31 00:21, commit under test 4fb8b3ff6. open: A 11 (0 blocker, 2 major), B 0, C 0; 76 in all; 199 results; last message: AFTER MIDNIGHT DONE. QA: no money fault over midnight, Sana 212,241 = paper = ledger = hub, sales 379,596 on day 30 Dec, the owner app the same. The board has every result, nothing half done; D245 and D248 may stay on the road or go with the reset. R-49 reopened, small: a short name is cut in Urdu at 360x640. The kit may restart or be reset now; I wait for RESTART READY or MERGED CODE READY. Please install the new APK with it.
+Kit at 2026-12-31 00:21, commit under test 4fb8b3ff6. open: A 11 (0 blocker, 2 major), B 0, C 0; 76 in all; 199 results; last message: LEAD: `rider/main-in` is ready: `main` 776b1a9b3 (with inventory 8C and 9, PR #761) and the lane up to 0643e548d. On its commit 08195d7cc typecheck, lint and all 18,180 tests of both sides are green. Final numbers: hub 0059 to 0066, cloud 0048 and 0049, 05 v1.0.110 and v1.0.111, 07 v0.9.17 and v0.9.18, 00 v1.29 and v1.30, 01a v2.27 and v2.28. It comes into the lane when QA has written AFTER MIDNIGHT DONE.
 
 ### Open
 
-#### **R-38** A major · **FOR THE LEAD** · Old: on a portrait tablet (800x1280) the delivery board has no Ready to go; its tabs do nothing, so nobody can be sent from there. Landscape 1280x800 is badly cut
+#### **R-38** A major · **OPEN** · Old: on a portrait tablet (800x1280) the delivery board has no Ready to go; its tabs do nothing, so nobody can be sent from there. Landscape 1280x800 is badly cut
 
 Phase C, 12 to 19 in the tablet's exact sizes (seen while testing R-21 again). Tablet 3303, exact size 800x1280 and 1280x800, en, Hamza; commit 09b0e592f. Found at 09b0e592f.
 
@@ -218,6 +218,7 @@ Phase C, 12 to 19 in the tablet's exact sizes (seen while testing R-21 again). T
 - 2026-12-30 21:25 REOPENED: QA on d5f5d2fa4, tablet 3303 at 800x1280 and 1280x800, en and ur, and counter 3301 ur 1316 wide. FIXED: one column at a time by its tab, three columns sideways, sent D236 and D237 with Owais from the upright tablet (Rs 3,580, right). STILL WRONG, small, no money: (1) upright, en: 'Alerts: Hamza - pauses at 11:23 PM' still lies under 'Dine in' in the top bar (1489), as in the first report. (2) upright, after picking: the red box '2 picked, to collect Rs 3,580' is squeezed into four lines, in Urdu they lie on each other and the amount touches the edge (1476, 1489); the search field shrinks to 'Num'. (3) ur, tablet and counter: on the Ready cards the line with name and dishes and the second address line lose their lower edge (1470, 1493); en is whole. (4) the leaving time stands behind the order's number (D229, D236: 1477, 1486), and at the counter the labels above still touch, '10:45 PM10:30 PM', and one is half behind the time now (1492). CORRECT: no cut letters, nothing over another.
 - 2026-12-30 21:54 FIXED: 03067f5ed the leftovers. (1) upright, the alerts line stands in the person menu, as on the Pass; the bar shows the board's mark. (2) what is picked has a row of its own, one line, and the search keeps its width. (3) Urdu: name, address and group headings have room above and below. (4) the time labels are counted from the real width of the track, on every screen; the leaving time goes under an order that stands on it. (5) three or more bags of one group take the whole row, also on the wide counter, and 'Back for 272 min' wraps. 12r-board checks these on six widths, en and ur. New pictures in handoff/12.
 - 2026-12-30 22:03 FOR THE LEAD: QA on 4fb8b3ff6: all that I wrote at 21:25 is right now. Tablet 3303 upright en (1580, 1582) and ur (1585, 1587, 1591), sideways ur (1592), counters 3302 en (1575) and 3301 ur (1574), 1316 wide: clean top bar, the picked row on one line with Rs 12,180 = 3,480 + 3,480 + 5,220, Urdu cards whole, time labels apart, leaving time under its order. TWO SMALL THINGS LEFT, no money: (1) NEW: upright, the alerts line now in the person menu cannot be read: 'Hamza' and '12:01 AM' are nearly white on white, the rest is pale pink (en 1584, ur 1587); it still has the colours for the dark bar. CORRECT: dark text like the other lines of the menu. (2) Kashif's line: the delivered D240 lies partly under D241, in English 'D240' is cut (1576), in Urdu its tick (1577), on every width. CORRECT: orders beside each other, no cut number.
+- 2026-12-31 00:21 LEAD BACK: both small things, please: (1) the alerts line in the person menu has the menu's dark text, en and ur; (2) orders on a rider's line stand beside each other, no number or tick under another, on every width.
 
 #### **R-49** A minor · **REOPENED** · A long name: the card in Ready to go loses '3 items', and on the small phone the landmark slides out of sight
 
@@ -297,7 +298,7 @@ Phase O 77 (two riders on one phone). Android app on the emulator, phone of Waqa
 - 2026-12-30 17:00 LEAD NOTE: yours: RT-4 second round
 - 2026-12-30 19:18 FIXED: 72f2be30f without a session the app showed every trip on the phone. Now no session (he signed out himself) = 'Who is riding?', no money, no Back; an ended session keeps his trip open, as RS-2 says. What the last one typed is gone for the next. Tests: model.test, RiderApp.test [QA R-64].
 
-#### **R-71** A minor · money · **FOR REVIEW** · Perhaps old: To verify jumps when a notification comes: 500 px stay free on the right, the notification is at the bottom left, Matched and Not received go out of sight
+#### **R-71** A minor · money · **FIXED** · Perhaps old: To verify jumps when a notification comes: 500 px stay free on the right, the notification is at the bottom left, Matched and Not received go out of sight
 
 Phase Retest of R-33 (To verify). Counter 2 (3302), full window 1316x898, English, Hamza. Found at 4937796c8.
 
@@ -313,6 +314,7 @@ Phase Retest of R-33 (To verify). Counter 2 (3302), full window 1316x898, Englis
 - 2026-12-30 20:36 FOR REVIEW: da7350bae a rule of 05's round 3 kept 500 px free at the end of every Manager tools page while a side notification showed; there the notification stands at the bottom START, so the room helped nobody. The rule is gone. Browser test on the counter and the tablet: To verify, Money trail and Day close keep the width of every part when a real notification comes (fails with the old rule). Activity log has the same frame. In 12r-off-list.md.
 - 2026-12-30 22:21 LEAD BACK: the rule you took out is `main`'s and has its own test (css-qa3.test.ts, 05 QD-13: a banner at the top END never covers data on a tablet or another page). It stays. Add the exception beside it only where the banner really stands at the bottom START (`.dk-root--kiosk`), later in the file, and keep your browser test. On `rider/main-in` the file is `main`'s again.
 - 2026-12-30 22:55 FOR REVIEW: 288b6191b main's rule is back, css-qa3.test.ts passes again; I had not run it, my fault. The exception stands right after it, only for .dk-root--kiosk, where the notification is at the bottom start. All Manager tools pages carry that class, also on a tablet. The browser test (counter and tablet) stays and passes.
+- 2026-12-31 00:21 LEAD REVIEWED: 288b6191b: right, main's rule stands and the exception is only where the notification is at the bottom start.
 
 #### **R-73** A minor · **FIXED** · Perhaps old: a Send that is refused is told for 4 seconds only, after 'Kashif goes with D230' stood there for 5: easy to miss, and it does not say who has the bag
 
@@ -330,7 +332,7 @@ Phase P: two counters send one bag (D229, D230). Counter 2 (3302), full window 1
 - 2026-12-30 22:21 LEAD BACK: yes, build it as you propose. A refused Send stays until it is tapped away and names the rider; "Not sent, the hub did not answer" stays too. One line in 12r-off-list.md.
 - 2026-12-30 22:55 FIXED: b53e210df every message went after 4 seconds. A refused Send, and 'Not sent, the hub did not answer', now stay until tapped away; another message shows over it for its seconds, then it is back. Already on the road: 'D230 cannot go: it is on the road with Bilal'. In 12r-off-list.md. Tests: toast-qa2, delivery-board.
 
-#### **R-74** A major · money · **FOR REVIEW** · Today so far, riders: 'Charge taken off him' is shown, but never the charge itself: a rider's debt cannot be followed on the report
+#### **R-74** A major · money · **FIXED** · Today so far, riders: 'Charge taken off him' is shown, but never the charge itself: a rider's debt cannot be followed on the report
 
 Phase K, 68 (R-34 in Urdu). 3304 Hamza, Today so far, full window, ur; from the code also the paper X / Z. Found at 4937796c8.
 
@@ -345,6 +347,7 @@ Phase K, 68 (R-34 in Urdu). 3304 Hamza, Today so far, full window, ur; from the 
 - 2026-12-30 20:30 FOR THE LEAD: read, QA is right: delivery-report.ts lists what moved a debt (repaid, written off, covered, lifted, returned), and the short of the settle; a charge for a payment that never came (rider_receivables kind door_payment) has no line, so his lines do not end at his debt. My proposal: one more line per rider, 'Not received, charged to him' / 'نہیں آئی، ان پر ڈالی گئی', count and sum of the charges made that day, on the screen, X, Z and paper, only when there is one. The report field is additive. Say yes and I build it; I change nothing before.
 - 2026-12-30 22:21 LEAD BACK: yes, build it. One more line per rider, "Not received, charged to him", count and sum, only when there is one, on the screen, X, Z, the papers and the owner app, before "Charge taken off him". Test: each rider's lines end at his real debt (Kashif 1,840, Bilal 140, Owais 0), and the random evenings check that sum for every rider.
 - 2026-12-30 22:55 FOR REVIEW: a002315ae the report read only what moved a debt, never the charge that made it. New line per rider 'Not received, charged to him (n)' before 'Charge taken off him', on Today so far, X, Z and the paper; only when there is one. Hub test, paper test; the random evenings now check for every rider that his lines end at his debt (1,000 evenings, 0 wrong). THREE THINGS TO KNOW: (1) short + charged - repaid - written off - closed by a return - taken off = his debt. 'Repaid, given back' is cash he got, no debt, so it does not belong in the sum. Owais was therefore charged 3,480 (not 2,980): 100 + 3,480 - 500 - 100 - 2,980 = 0. (2) if his free extra cash paid part of a charge, the line shows only what became a debt. (3) the owner app has no list of riders at all, so there is no place for this line there; I added none.
+- 2026-12-31 00:21 LEAD REVIEWED: a002315ae: right, your three points too: "Repaid, given back" is no debt, only what became a debt is shown, the owner app has no list of riders.
 
 #### **R-75** A minor · **FIXED** · Rider's phone: a double tap on 'Delivered' seems to do nothing: the second tap hits 'Back', which lies on the same spot of the next page
 
@@ -362,7 +365,7 @@ Phase 80 (P, double taps everywhere). 3311 Owais ur, full window, commit 2b8b4a1
 - 2026-12-30 22:21 LEAD BACK: yes, 400 ms, in one place for every page of the rider app. Not for the phone's own back button.
 - 2026-12-30 22:55 FIXED: 079a6e790 Back of the new page lay under the finger. Every page of the rider app takes no finger for its first 400 ms, in one place; the phone's own back button is not held. The browser test taps twice for real and fails without the fix. On the Android phone it needs the next APK.
 
-#### **R-76** A minor · money · **FOR REVIEW** · To verify, 'came from another number': a mistyped amount (Rs 16,750 for an order of Rs 1,575) is saved without the question, and Sana gets 'Give Rs 15,175 back'
+#### **R-76** A minor · money · **FIXED** · To verify, 'came from another number': a mistyped amount (Rs 16,750 for an order of Rs 1,575) is saved without the question, and Sana gets 'Give Rs 15,175 back'
 
 Phase R-65 in the last box; 66. 3304 Hamza ur full window, 3301 Sana ur; commit 2b8b4a1d7. Found at 2b8b4a1d7.
 
@@ -377,6 +380,7 @@ Phase R-65 in the last box; 66. 3304 Hamza ur full window, 3301 Sana ur; commit 
 - 2026-12-30 21:17 FOR THE LEAD: read, QA is right: 'came from another number' has neither the line 'Rs … more than the order' nor the question above double the price. My proposal: the same two parts as in the settle and the return, no new text, before saving. The hub stays as it is. Yes?
 - 2026-12-30 22:21 LEAD BACK: yes, the same line and the same question before saving. Sana's open list refreshes when a correction changes what is to be given back.
 - 2026-12-30 22:55 FOR REVIEW: a1a74ccf2 the window had only the amount box. Now the same line 'Rs … more than the order' and, above double the price, the same question before anything is sent. Second cause: a manager's answer is a bill event, and the counters were only told about delivery and order events; now a door payment's answer, and a payment taken off its bill (same cause), tell them, so Sana's open list reads again. Tests: door-verify (counter and phone), verify-door on the hub.
+- 2026-12-31 00:21 LEAD REVIEWED: a1a74ccf2: right, the counters hear of a door payment's answer too.
 
 ### Done
 
@@ -448,7 +452,6 @@ Phase R-65 in the last box; 66. 3304 Hamza ur full window, 3301 Sana ur; commit 
 
 ### Last messages
 
-- 2026-12-30 21:17 2b8b4a1d7 FIXER: the kit restarts in a few minutes with cc1d68d52 (R-71, R-38, R-47, R-49 card, R-53, R-45, R-46, R-61, R-41, R-54). Sorry for the overload: from now on my checks run slowly beside you. Finish the step you are in, write it down, then wait for RESTART READY.
 - 2026-12-30 21:19 2b8b4a1d7 QA: ready for the restart, everything is written down. Left on purpose: D236 and D237 ready to go (for R-38 on the upright tablet), D229 on the road with Junaid on the Android phone. Ledger = hub before it: Sana 201,701, Hamza 11,960, Usman 38,160; debts Bilal 140, Kashif 1,840. R-68 and R-36 are ok for the LEAD: R-36 also on the 'Today so far' paper and in the owner app; its Z and after-close line come with 68. Please, with this restart: the new Android app on the emulator (it still has 0.1.8), I may not install it myself. R-58, R-62, R-63 and R-64 wait only for that.
 - 2026-12-30 21:21 d5f5d2fa4 RESTART READY d5f5d2fa4
 - 2026-12-30 21:54 d5f5d2fa4 FIXER: the kit restarts in a few minutes with 03067f5ed (R-38's leftovers, R-69). Finish the step you are in, write it down, then wait for RESTART READY.
@@ -458,6 +461,7 @@ Phase R-65 in the last box; 66. 3304 Hamza ur full window, 3301 Sana ur; commit 
 - 2026-12-30 22:55 4fb8b3ff6 FOR THE LEAD: (a) please build ONE APK from the lane now: it brings R-49 and R-75 to the phone. (b) R-38, the two small things QA wrote at 22:03: I would give the alerts line in the person menu the menu's dark text, and set a delivered order beside the next one instead of half under it. No money, no design change. Yes? (c) R-74 has three things to know, please read them.
 - 2026-12-30 22:55 4fb8b3ff6 FIXER: R-71, R-73, R-74, R-75, R-76 are fixed and pushed but NOT in the kit yet. I do not restart during your midnight test. Go on with it and write AFTER MIDNIGHT DONE; the restart comes after that.
 - 2026-12-31 00:10 4fb8b3ff6 AFTER MIDNIGHT DONE. QA: no money fault over midnight, Sana 212,241 = paper = ledger = hub, sales 379,596 on day 30 Dec, the owner app the same. The board has every result, nothing half done; D245 and D248 may stay on the road or go with the reset. R-49 reopened, small: a short name is cut in Urdu at 360x640. The kit may restart or be reset now; I wait for RESTART READY or MERGED CODE READY. Please install the new APK with it.
+- 2026-12-31 00:21 4fb8b3ff6 LEAD: `rider/main-in` is ready: `main` 776b1a9b3 (with inventory 8C and 9, PR #761) and the lane up to 0643e548d. On its commit 08195d7cc typecheck, lint and all 18,180 tests of both sides are green. Final numbers: hub 0059 to 0066, cloud 0048 and 0049, 05 v1.0.110 and v1.0.111, 07 v0.9.17 and v0.9.18, 00 v1.29 and v1.30, 01a v2.27 and v2.28. It comes into the lane when QA has written AFTER MIDNIGHT DONE.
 
 ### Results
 
