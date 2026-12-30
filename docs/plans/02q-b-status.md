@@ -2,12 +2,12 @@
 
 Method: `docs/plans/02q-loop.md` §2, "Two lines". Line A's state is in `02q-status.md` on `qr/02q-table-ordering`.
 
-**State: READY FOR QA. Line B.** This branch is Phase 8 with everything before it, and Phase 5's repairs up to `48e7153e1`. From now only line B's fixer pushes code here, until `READY FOR MERGE`.
+**State: READY FOR MERGE. Line B**, tested commit `ce64bfae0bb1` (30 Dec 2026, 07:27). After it only this file changed. Phase 7 and Phase 8 are QA CLEAN; one minor (P8-8) waits for the lead's word. The fixer pushes nothing more until the State line says READY FOR QA again.
 
 | Phase | State |
 |---|---|
-| 7. Suggestions, dishes of the day, video, most ordered, after the meal, who added what | in QA |
-| 8. PDF, the owner's report | built, waits for Phase 7's QA |
+| 7. Suggestions, dishes of the day, video, most ordered, after the meal, who added what | QA CLEAN, 30 Dec 2026, 07:02 |
+| 8. PDF, the owner's report | QA CLEAN, 30 Dec 2026, 07:18; P8-8 (minor) for the lead |
 
 ## From the lead, 30 Dec 2026, 06:45
 
@@ -53,7 +53,11 @@ Method: `docs/plans/02q-loop.md` §2, "Two lines". Line A's state is in `02q-sta
 
 **QA CLEAN, Phase 7, commit `ce64bfae0bb1`** (QA, 30 Dec 2026, 07:02). The last round was done on `cb97e9131700`; on `ce64bfae0bb1` P7-8 and P7-12 (390x844 English and Urdu, 320x640 English), 7.6 and 7.11 once more. All bugs of Phase 7 are closed, no decision is open.
 
-**Kit's state, 30 Dec 2026, 07:18** (tested commit `ce64bfae0bb1`, Phase 8): 20 bugs, all class A: 19 closed, 1 for the lead (P8-8, minor). 0 decisions. QA is in its last round of Phase 8.
+**QA CLEAN, Phase 8, commit `ce64bfae0bb1`** (QA, 30 Dec 2026, 07:18). The last round on this commit: 8.1, 8.2, 8.3, 8.7, 8.10, 8.11, 8.12, no new blocker or major; money right to the rupee: day 163,360, 41 QR orders, 116,456. Not repeated on this commit, OK on `cb97e9131700`: 8.4 to 8.6, 8.8, 8.9, 40 lines, the other sizes, the owner's report in Urdu. Remark: an order not yet paid counts in "orders" on Sales, its rupees only after Paid.
+
+**Checks of the fixer:** at `ce64bfae0bb1` typecheck clean, lint 0 errors, `vitest related` of the hub's changed files 5,626 passed, 2 skipped (523 files). The phone's files did not change after `0fa89af4b`: there 105 related tests passed and `02q-journey` 2 of 2; the journey was not run again after the last two repairs, which are of the hub's PDF only.
+
+**Kit's state, 30 Dec 2026, 07:27** (tested commit `ce64bfae0bb1`): 20 bugs, all class A: 19 closed, 1 for the lead (P8-8, minor). 0 decisions.
 
 **FOR THE LEAD, P8-8 (minor), the parts of a deal on the guest's bill.** The bill on the phone and the PDF show "1 x Family deal 3,320" and nothing under it; the menu says 3,200, so nobody sees that Roghni Naan is 120 more. The printed receipt and the cart name the parts. It is so on purpose since Phase 4 (`bill.ts`: "a deal shows as the deal"), and M-4 has no word on it. Proposed: the parts stand where a dish's options stand (`options` of the deal's line: "1 Chicken Karahi Full, Hot", "4 Roghni Naan"), without a price of their own; no new field, no sum changes, page and PDF get it at once. It is the bill, so not without you: build it here, or leave it as it is?
 Remark of QA on the same page: the phone's page (not the PDF) shows the invoice number of a half paid bill. The same repair could leave it out until Paid.
@@ -90,7 +94,7 @@ P7-6: one step of `guest.test.tsx` ("paid: the bill as it was paid") now looks f
 The lead's merge of 03:29 is in, and in QA's kit since `cb97e9131700`.
 P7-9: hub test first (`calls.int.test.ts`, `names.test.ts`). One row per phone would need to know that a phone which scans again after a join is the same one; nothing stores that.
 P7-10: rows measured in Chromium, in the order, sold out or free: the same height (designs A and C, English and Urdu, 390 and 320).
-`/srv/pos-heavy/lowest`: 4316 MB free, 2026-12-30 06:08:18. Disk 27 GB free.
+`/srv/pos-heavy/lowest`: 4252 MB free, 2026-12-30 06:53:20. Disk 27 GB free.
 
 **With this push (tests only, the product is as tested):**
 - `pnpm -w typecheck` was not clean here: five errors in two test files of the cloud (`menu-photos.int.test.ts`, `table-qr.int.test.ts`: `buildSnapshot` answers `Record<string, unknown>`). Types added, no assertion changed; now clean.
