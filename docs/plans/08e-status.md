@@ -155,7 +155,7 @@ Checks: 3,488 tests of every file that uses the dialog, 54 browser tests (`15-`,
 QA has closed both on `469c1970b`.
 
 **Tenth build**, P8B-43 (**MAJOR**, O-6; in 8A's page, so it is on `main` too): an amount written under "Look and write" went on counting for the rest of the day, also after goods came or the item was counted. 3 kg written, 40 kg came, and the page still said "order 57 kg". Now a delivery, a transfer in, waste or a count of that item after the writing puts the written amount away, with what was typed by hand to order of it: a new count stands by itself, else the box is empty and the person looks once more. Each item of the read `order-needs` says when it last changed (`changed_seq`, one more fixed statement, by the index). No event, command, migration or stored field is new.
-- **For the lead:** O-6 does not say how long a written amount holds. QA offered two answers: add the 40 kg to the 3 kg, or put the 3 kg away. I built the second: what was used since the writing is not known, and it is never a wrong number. Please add it to O-6, or say if you want the first.
+- **For the lead:** O-6 does not say how long a written amount holds. QA offered two answers: add the 40 kg to the 3 kg, or put the 3 kg away. I built the second: what was used since the writing is not known, and it is never a wrong number. Please add it to O-6, or say if you want the first. **Lead: the second is right; it is in 15 v0.3 O-6 now, no code to change.**
 
 Checks: 1,958 related tests, 43 browser tests (`15-`, `08-inventory`), typecheck and lint green. The page's test failed without the fix.
 
