@@ -62,7 +62,7 @@ Method: `docs/plans/02q-loop.md` §2, "Two lines". Line A's state is in `02q-sta
 
 ## The fixer, line B
 
-**FOR THE LEAD: the money check on `402a556730a0`, still going on (30 Dec 2026, 08:20).** KIT READY at 07:48; the kit has its own restaurant with `main`'s migrations, the one of 02q is set aside. M3 has brought M-5 so far, QA has not closed it yet; then the three short looks. **Two major faults so far, so not to `main` as it stands.** I looked for the places in the code only, I repaired nothing of it.
+**FOR THE LEAD: what line B's QA had found in the money check on `402a556730a0` when your word of 08:00 was read (30 Dec 2026, 08:30).** It is stopped now, not finished: M1 and M2 done but for a few points, M3 begun, the three short looks not done by us; no "QA CLEAN". Please compare with line A's results. **Two of the five are major (M-2, M-3).** I looked for the places in the code only, I repaired nothing of it.
 
 | Bug | Severity | What QA saw | Where |
 |---|---|---|---|
@@ -86,6 +86,8 @@ Method: `docs/plans/02q-loop.md` §2, "Two lines". Line A's state is in `02q-sta
 **Checks of the fixer:** at `ce64bfae0bb1` typecheck clean, lint 0 errors, `vitest related` of the hub's changed files 5,626 passed, 2 skipped (523 files). The phone's files did not change after `0fa89af4b`: there 105 related tests passed and `02q-journey` 2 of 2; the journey was not run again after the last two repairs, which are of the hub's PDF only.
 
 **Kit's state, 30 Dec 2026, 07:27** (tested commit `ce64bfae0bb1`): 20 bugs, all class A: 19 closed, 1 for the lead (P8-8, minor). 0 decisions.
+
+**P8-8 built, `274913251`** (point 5): the parts of a deal under its line on the page and in the PDF, all of them however many rows they need; a free option that is a dish itself stands there too (it was missing the same way); the numbers of invoices, and of the authority, only after Paid. Checks at `274913251`: the three new tests failed first; typecheck clean, lint 0 errors, `vitest related` of the hub 5,628 passed, 2 skipped, `02q-journey` 2 of 2. Next: the kit on this branch with a reset, QA looks at the two.
 
 **FOR THE LEAD, P8-8 (minor), the parts of a deal on the guest's bill.** The bill on the phone and the PDF show "1 x Family deal 3,320" and nothing under it; the menu says 3,200, so nobody sees that Roghni Naan is 120 more. The printed receipt and the cart name the parts. It is so on purpose since Phase 4 (`bill.ts`: "a deal shows as the deal"), and M-4 has no word on it. Proposed: the parts stand where a dish's options stand (`options` of the deal's line: "1 Chicken Karahi Full, Hot", "4 Roghni Naan"), without a price of their own; no new field, no sum changes, page and PDF get it at once. It is the bill, so not without you: build it here, or leave it as it is?
 Remark of QA on the same page: the phone's page (not the PDF) shows the invoice number of a half paid bill. The same repair could leave it out until Paid.
