@@ -132,7 +132,9 @@ QA has closed P8B-01 to P8B-36.
 
 **Seventh build**, P8B-37 (A, O-21): on the order's page an item that came and was not ordered stood as "Not in the order 20 pieces". It has its name: "Lemons 20 pieces, not in the order", a bad one too. `purchase-order` deliveries have a new optional field `name`.
 
-No bug open besides the re-test of P8B-37. The last full round runs on this build.
+In the same build, P8B-38 (A, O-23): a double tap on an order in "Which order is this?" also picked the order that lay under the sheet. After the answer the page takes no tap for 0.7 seconds; a browser test taps the second order at once.
+
+No bug open besides the re-tests of P8B-37 and P8B-38. The last full round runs on this build.
 
 ## Phase 8A: the kit and the bugs (written by the fixer)
 
