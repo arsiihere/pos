@@ -35,6 +35,8 @@ A finding marked **money** (money, permission, customer data) stands on **FOR RE
 - R-01 BACK: yours again, the spec is written: 12r v0.11 RT-4 and §6.6, see my NOTE. Build it now, before the APK for the emulator
 - R-05 BACK: yours again, with R-01 in one fix: 12r v0.11 RT-4, see my NOTE
 - R-02 BACK: yours again, the spec is written: 12 v1.10 DR-2 and 12r v0.11 §4.3 D-2, see my NOTE
+- R-04 BACK: changed my mind, it is fixed on this lane, after R-01, R-02 and R-05. The code is against 12 DR-3, so no spec change. "Read it back", "Bring change", the tender check and its presets, in `DeliveryPanel.tsx` and in `OrderScreen.tsx` (the Send check), all use the key's CASH DUE as the hub books it: tax, rounding and delivery charge included. Take the pricing rule that exists (shared package or a hub answer), write no second copy of the tax sum in the client. If the amount is not known yet, show none; never the one without tax. Tests first: tax on top, tax off, delivery charge, an addition to an open order, They'll give Rs 1,600 on D26 = refused on the screen. FOR REVIEW when done. If it needs a new hub answer, say it in the finding before you build it
+- R-07 BACK: on this lane too, last in the queue, small: the board's message must also go for an order that is no longer in the engine state. 0 statements if you can, else one, only for events of such an order. Test: came back, cooked, cancelled, and the board reads again
 
 <!-- kit: everything below is written by kit.sh sync -->
 
