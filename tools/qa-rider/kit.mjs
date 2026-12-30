@@ -122,7 +122,7 @@ async function evening() {
 function ledger() {
   const s = state();
   const name = Object.fromEntries(Object.entries(s.staff).map(([k, v]) => [v, k]));
-  const shifts = new Map(), orders = new Map(), riders = new Map(), unknown = new Map(), bills = new Map();
+  const shifts = new Map(), orders = new Map(), riders = new Map(), unknown = new Map(), bills = new Map(), charges = new Map();
   const rider = (id) => riders.get(id) ?? riders.set(id, { name: name[id] ?? id, floats: 0, debts: new Map() }).get(id);
   const order = (id) => orders.get(id) ?? orders.set(id, { id, foods: 0, other: false, charge: 0, state: 'waiting', paid: [], said: null, door: [], rider: null, trip: null, bag: null }).get(id);
   const cash = (shift, x, why) => { const h = shifts.get(shift); if (h === undefined || x === 0) return; h.cash += x; h.why[why] = (h.why[why] ?? 0) + x; };
@@ -135,7 +135,8 @@ function ledger() {
       case 'OrderPlaced': { const o = order(p.order_id), key = String(p.table_key ?? ''); o.token = p.token ?? o.token; if (key.startsWith('delivery:') && key.slice(9) !== p.order_id) o.root = key.slice(9); break; }
       case 'OrderCancelled': order(p.order_id).state = 'cancelled'; break;
       case 'ItemsRemoved': case 'ItemsVoided': case 'LineComped': case 'DiscountApplied': order(p.order_id ?? '').other = true; break;
-      case 'DeliveryDetailsSet': { const o = order(p.order_id); o.delivery = true; o.charge = p.charge_minor; break; }
+      case 'DeliveryDetailsSet': { const o = order(p.order_id); o.delivery = true; o.charge = p.charge_minor; charges.set(p.charge_line_id, o); break; }
+      case 'LinePriceSet': if (charges.has(p.order_item_id)) charges.get(p.order_item_id).charge = p.price_minor; break; // a new area, or a manager's charge
       case 'TripDispatched': for (const id of p.order_ids) Object.assign(order(id), { state: 'out', rider: p.rider_staff_id, trip: p.trip_id, said: null, bag: null }); rider(p.rider_staff_id).floats += p.float_minor; if (p.shift_id !== undefined) cash(p.shift_id, -p.float_minor, 'change money to riders'); break;
       case 'DeliveryDelivered': { const o = order(p.order_id); Object.assign(o, { state: 'delivered', bag: null, said: p.rider_said ?? o.said }); break; }
       case 'DeliveryCameBack': Object.assign(order(p.order_id), { state: 'came back', bag: p.by === 'rider' ? 'NOT ASKED YET' : 'here' }); break;
