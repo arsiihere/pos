@@ -24,6 +24,24 @@ It came as a message of that session, which says the owner asked for it; the fix
 
 What the fixer checked in git: `ffcbbe522` is on `main`, with #755 in it. The numbers do collide: `main` has hub 0054 to 0056 and cloud 0041 and 0042; this branch has hub `0054_table_qr`, `0055_guest_suggestions` and cloud `0041_table_qr`, `0042_menu_media`, `0043_menu_video`. By that note they become hub 0057, 0058 and cloud 0043, 0044, 0045. **Nothing is renumbered and `main` is not merged here: that waits for your word.** The whole run now going on is of this branch without the new `main`.
 
+## The small batch, the fixer, 30 Dec 2026, 20:10: KIT READY
+
+**KIT READY, small batch**, at `9b5fa085b67a` = head of `fix/small-after-02q`, kit reset, QR off as on `main`, Phase 10 in the kit (seven lines, bugs S-1, S-2 ...). No PR, no CI.
+
+| Bug | Commit | Row | What it is now |
+|---|---|---|---|
+| N-2 | `75af7bc68` | 03c v1.0.44 IM-10, IM-11 | The name (and its options) starts 12 dots after the weight when that is wider than the 52-dot column; counts look as before. A long name, measured with the wider of the two fonts, breaks before the price. 80 mm: check bill, receipt, token slip, delivery bill. 58 mm prints as text in columns and had no overlap. "1 000 g" is never printed (it is "1 kg") |
+| N-1 | `c8b723cfc` | 02b v1.0.73 LF-3 | Both answers side by side, the words on two lines where one is too short; Send in view at 1000x528 too (tested) |
+| M-7 | `fcdf284c8` | 03b v1.0.53 LF-3 | Each notice is as tall as its words |
+| M-6 | `5c1f24e6e` | 05 v1.0.110 PC-8 | Small, client only. The hub sends no message of a request to the cash desk, so: Paid reads the bill once more before any money goes, and the open pay panel reads it every 3 s. With it, one step from the first to the second method of "Part cash, part card", so the hold is not let go in between. v1.0.109 is 08e's on its lane, so this is v1.0.110 |
+| Line B's M-5 | `9b5fa085b` | 12 v1.8 RB-1 | Each amount and the time never breaks over two rows |
+
+Each test was seen red on the old code first. Checks at that commit: typecheck, lint; 2,384 client tests of the desk, the orders, the kitchen and the audit; the 978 print tests of the N-2 run; browser 195 passed, 7 skipped, 0 failed (order screen, waiter layout walk, kitchen, delivery; every `05-desk`, `05-net`, the golden day, `05-qa7-screens`). New browser file `02b-small-fit.spec.ts`: it goes into `e2e-timings.json` after its first CI run.
+
+**For the lead, found on the way, not changed:**
+1. **Figtree is never on the paper.** The approved look (03c IM-4, IM-5) says Figtree, but the font files call themselves "Figtree Light", the drawing engine does not find "Figtree" and draws Bricolage Grotesque ExtraBold instead: every "Figtree" text of the customer slips and of the guest's PDF bill. The repair is one name in `FONT`, but each customer slip would look lighter than what the restaurant prints today, so it is the owner's choice. The widths are right for either.
+2. In a sample I drew, an Urdu dish name came out as "?????" on the receipt and the check bill. That is how the code was before; I have not looked into it further.
+
 ## From the lead, 30 Dec 2026, 16:40: a small batch of `main`'s old faults, for line A
 
 **Branch `fix/small-after-02q`** (cut from `main`, `4f0004eab`). Code goes there, notes here. Tests first, one commit each, the spec row with it. No PR, no CI: the lead opens it with the owner's word.
