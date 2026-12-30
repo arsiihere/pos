@@ -9,6 +9,7 @@ import { numberCountsAt, numbersThatCount } from '../../src/billing/number-count
 import { DELIVERY_TABLES } from '../../src/delivery/projection';
 import type { Reply, Who } from '../customers/fixtures';
 import { sendQueued } from '../helpers/rider-device';
+import { FX } from '../orders/fixtures';
 import { ALI, BILAL, CARD, JC, MANAGER, OWAIS, SANA, startDoor, ulid as newId, type DoorHub } from './door-fixtures';
 // @ts-expect-error the model is plain JavaScript
 import * as model from '../../../../docs/plans/12r-pseudocode/door-money.mjs';
@@ -87,7 +88,7 @@ const MODE: Record<string, string> = { jc: JC, card: CARD, cash: 'cash' };
 const refOf = (n: string) => `${n[0]}${n.slice(1).padStart(5, '0')}`;
 /** a drawer that never runs empty */
 const FLOAT = 5_000_000;
-const OPEN = { price_minor: 100 * P, charge_minor: 0 };
+const OPEN = { price_minor: 100 * P, charge_minor: 0, more_grants: ['apply-discount', 'remove-comp', 'remove-service-charge'] };
 
 export interface Played {
   seed: number;
@@ -193,6 +194,7 @@ class Evening {
         const hub = r === null ? 'ok' : r.status === 200 ? `ok ${JSON.stringify(r.result)}` : `REFUSED ${r.error?.code} ${JSON.stringify(r.error?.details)}`;
         this.story.push(`${line}\n      model: ${c.code === undefined ? `ok ${JSON.stringify(c.res) ?? ''}` : `REFUSED ${c.code}`}\n      hub:   ${hub}`);
         if (r !== null) this.compare(c, r, i);
+        await this.meddle(i);
       }
       if (this.bad.length === 0) await this.atTheEnd();
     } catch (e) {
@@ -200,6 +202,36 @@ class Evening {
       if (i < this.calls.length) this.story.push(`${i} ${this.calls[i]!.m} ${JSON.stringify(this.calls[i]!.args)}\n      ${(e as Error).message}`);
     }
     return { seed: this.seed, bad: this.bad, calls: this.calls.length, story: this.story, refusals: this.refusals };
+  }
+
+  /**
+   * 12 v1.10 CH-5, second round (QA R-55): while a bag waits, someone at the counter tries to change what the order costs, another
+   * way each time. Refused, and nothing is written: the model knows nothing of it, so the evening must end the same.
+   */
+  private async meddle(i: number): Promise<void> {
+    const bags = this.db.prepare("SELECT root_order_id AS id, charge_line_id AS charge FROM delivery_keys WHERE state = 'came_back' AND bag = 'waiting' ORDER BY root_order_id").all() as Array<{ id: string; charge: string }>;
+    if (bags.length === 0) return;
+    const at = (this.seed * 7919 + i * 104_729) >>> 0;
+    const { id: order_id, charge } = bags[at % bags.length]!;
+    const line = this.db.prepare('SELECT order_item_id FROM order_lines WHERE order_id = ? AND order_item_id <> ? LIMIT 1').pluck().get(order_id, charge) as string;
+    const bill_ref = { order_id };
+    const ways: Array<[string, Args]> = [
+      ['CompLine', { order_item_id: line, units: 1, reason_code: 'quality' }],
+      ['SetDeliveryCharge', { order_id, note_id: newId(), amount_minor: 5_000, reason: 'Far' }],
+      ['SetDeliveryAddress', { order_id, area_id: 'A2', address_text: 'House 9' }],
+      ['ApplyDiscount', { bill_ref, kind: 'percent', value: 1_000, reason_code: 'regular_customer' }],
+      ['AddPayment', { bill_ref, split_no: 1, mode_id: 'cash', direction: 'in', amount_minor: 1_000, expected_due_minor: 1_000 }],
+      ['SubmitOrder', { order_id: newId(), order_type: 'delivery', adds_to_order_id: order_id, lines: [{ order_item_id: `ADD_${newId()}`, item_id: FX.naan, quantity: 1 }] }],
+      ['VoidItems', { order_id, reason_code: 'customer_changed_mind', lines: [{ order_item_id: line, disposition: 'wastage' }] }],
+      ['RemoveItems', { order_id, lines: [{ order_item_id: line }] }],
+      ['CloseSplit', { bill_ref, split_no: 1, expected_total_minor: 0 }],
+    ];
+    const [type, payload] = ways[Math.floor(at / 64) % ways.length]!;
+    const seq = () => this.db.prepare('SELECT MAX(seq) FROM events').pluck().get();
+    const before = seq();
+    const r = await this.call(this.d.counter(), type, payload);
+    if (r.error?.code !== 'DELIVERY_BILL_FROZEN' || seq() !== before) this.bad.push(`call ${i}: ${type} while the bag waits: ${r.error?.code ?? 'it went through'}`);
+    this.refusals.push(`a bag waits: ${type} → ${r.error?.code ?? 'ok'}`);
   }
 
   private compare(c: Call, r: Reply, i: number): void {

@@ -25,8 +25,8 @@ const DELIVERY: SnapshotDelivery = {
   enabled: true,
   default_charge_minor: 10_000,
   float_max_minor: 200_000,
-  areas: [{ area_id: 'A1', name: 'Lake City', travel_ms: 1_200_000, min_order_minor: null, is_active: true, sort: 0 }],
-  charge_rules: [],
+  areas: [{ area_id: 'A1', name: 'Lake City', travel_ms: 1_200_000, min_order_minor: null, is_active: true, sort: 0 }, { area_id: 'A2', name: 'DHA', travel_ms: 1_800_000, min_order_minor: null, is_active: true, sort: 1 }],
+  charge_rules: [{ rule_id: 'R1', area_id: 'A2', min_amount_minor: null, max_amount_minor: null, charge_minor: 25_000 }],
   charge_item: { item_id: 'IT_DELIVERY', name: 'Delivery charge', tax_class_id: 'TC_NONE', category_id: 'delivery_charge' },
 };
 
@@ -45,17 +45,17 @@ function menu(o: { price_minor: number; charge_minor: number }): BranchConfig {
   } as BranchConfig;
 }
 
-async function directory(more_riders: ReadonlyArray<[string, string]>): Promise<DirectoryInput> {
+async function directory(more_riders: ReadonlyArray<[string, string]>, more_grants: readonly string[], ali_asks: readonly string[]): Promise<DirectoryInput> {
   const base = await customersDirectory();
   const pin = base.staff[0]!.pin_hash;
   const person = (staff_id: string, display_name: string, role_id: string) => ({ staff_id, display_name, pin_hash: pin, role_ids: [role_id], denied_permissions: [], lead_staff_id: null, floor_ids: [] });
   const role = (role_id: string, permissions: ReturnType<typeof grant>[]) => ({ role_id, name: role_id, session_idle_ttl_ms: 14_400_000, permissions });
-  const counter = ['dispatch-delivery', 'take-order', 'manage-own-shift', 'take-payment', 'void-item', 'apply-comp', 'settle-rider-cash', 'reopen-bill'].map((p) => grant(p));
+  const counter = ['dispatch-delivery', 'take-order', 'manage-own-shift', 'take-payment', 'void-item', 'apply-comp', 'settle-rider-cash', 'reopen-bill', ...more_grants].map((p) => grant(p));
   return {
     ...base,
     directory_version: base.directory_version + 1,
-    roles: [...base.roles, role('R_COUNTER', counter), role('R_RIDER', [grant('deliver-orders')])],
-    staff: [...base.staff, person(SANA, 'Sana', 'R_COUNTER'), person(ALI, 'Ali', 'R_COUNTER'), person(OWAIS, 'Owais', 'R_RIDER'), person(BILAL, 'Bilal', 'R_RIDER'), ...more_riders.map(([id, name]) => person(id, name, 'R_RIDER'))],
+    roles: [...base.roles, role('R_COUNTER', counter), role('R_ASKS', counter.map((g) => (ali_asks.includes(g.permission) ? ({ ...g, grant_type: 'requires_approval', approver_role_id: 'R_MGR', approver_role_ids: ['R_MGR'] } as unknown as typeof g) : g))), role('R_RIDER', [grant('deliver-orders')])],
+    staff: [...base.staff, person(SANA, 'Sana', 'R_COUNTER'), person(ALI, 'Ali', 'R_ASKS'), person(OWAIS, 'Owais', 'R_RIDER'), person(BILAL, 'Bilal', 'R_RIDER'), ...more_riders.map(([id, name]) => person(id, name, 'R_RIDER'))],
   };
 }
 
@@ -66,9 +66,9 @@ export interface Bag {
 }
 
 /** `price_minor` = one food, `charge_minor` = the delivery charge, `more_riders` = [id, name] beside Owais and Bilal */
-export async function startDoor({ price_minor = 150_000, charge_minor = 10_000, more_riders = [] as ReadonlyArray<[string, string]> } = {}) {
+export async function startDoor({ float_minor = 0, price_minor = 150_000, charge_minor = 10_000, more_riders = [] as ReadonlyArray<[string, string]>, more_grants = [] as readonly string[], /** what Ali may only ask for */ ali_asks = [] as readonly string[] } = {}) {
   const h: CustomersHub = await startCustomers();
-  await seedDirectory(h.hub, await directory(more_riders));
+  await seedDirectory(h.hub, await directory(more_riders, more_grants, ali_asks));
   h.hub.deps.deliveryBillingReady = () => true;
   openDay(h.hub, { menu: menu({ price_minor, charge_minor }) });
   const db = () => h.hub.deps.db;
@@ -150,13 +150,21 @@ export async function startDoor({ price_minor = 150_000, charge_minor = 10_000, 
   const door = (id: string) => db().prepare('SELECT * FROM delivery_door_payments WHERE door_payment_id = ?').get(id) as Record<string, unknown> | undefined;
   const key = (order_id: string) => db().prepare('SELECT * FROM delivery_keys WHERE root_order_id = ?').get(order_id) as Record<string, unknown>;
   const shifts = new Map<string, string>();
+  const floats = new Map<string, number>();
   /** the cashier's drawer shift, opened once */
-  const shift = async (staff = SANA): Promise<string> => {
+  const shift = async (staff = SANA, float = float_minor): Promise<string> => {
     let id = shifts.get(staff);
-    if (id === undefined) shifts.set(staff, (id = ok(await h.call(counter(staff), 'OpenShift', { float_minor: 0, as_drawer: true })).result!['shift_id'] as string));
+    if (id === undefined) {
+      id = ok(await h.call(counter(staff), 'OpenShift', { float_minor: float, as_drawer: true })).result!['shift_id'] as string;
+      shifts.set(staff, id);
+      floats.set(staff, float);
+    }
     return id;
   };
-  const expected = (staff = SANA) => db().prepare('SELECT expected_cash_minor FROM shifts WHERE shift_id = ?').pluck().get(shifts.get(staff)!) as number;
+  /** the cash that should be in the drawer, its starting cash too */
+  const inDrawer = (staff = SANA) => db().prepare('SELECT expected_cash_minor FROM shifts WHERE shift_id = ?').pluck().get(shifts.get(staff)!) as number;
+  /** what came in less what went out since the drawer was opened */
+  const expected = (staff = SANA) => inDrawer(staff) - floats.get(staff)!;
   const settle = async (order_ids: string[], given_minor: number, extra: Record<string, unknown> = {}, o: { rider?: string; who?: Who } = {}): Promise<Reply> => {
     const payload = { settlement_id: newId(), attempt_id: newId(), rider_staff_id: o.rider ?? OWAIS, order_ids, trip_ids: [], given_minor, mode_id: 'cash', ...extra };
     return h.call(o.who ?? counter(), 'SettleRider', payload);
@@ -195,7 +203,7 @@ export async function startDoor({ price_minor = 150_000, charge_minor = 10_000, 
     swapBranchConfig(null);
     await h.hub.close();
   };
-  return { h, db, pin: PIN.b, counter, phone, dues, price, placed, ready, go, out, done, back, tap, door, key, shift, expected, settle, settleShort, ask, askId, answer, giveBack, modes, switchOff, cardAtDoor, stop };
+  return { h, db, pin: PIN.b, counter, phone, dues, price, placed, ready, go, out, done, back, tap, door, key, shift, expected, inDrawer, settle, settleShort, ask, askId, answer, giveBack, modes, switchOff, cardAtDoor, stop };
 }
 export type DoorHub = Awaited<ReturnType<typeof startDoor>>;
 export { newId as ulid, ok };

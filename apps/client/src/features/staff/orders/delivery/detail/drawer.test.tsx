@@ -8,7 +8,8 @@ import { createToastBus } from '../../../shell/toast';
 import type { OrderViewBody, SeatingLine } from '../../contracts';
 import { aLine, at } from '../../takeaway/test-fixtures';
 import { setLanguage, t } from '../../../../../i18n';
-import { DeliveryDrawer, printable, rupeesToMinor } from './DeliveryDrawer';
+import { fill } from '../../../../../i18n/en';
+import { DeliveryDrawer, deliveryErrorKey, printable, rupeesToMinor } from './DeliveryDrawer';
 import { LOOKUP_MS } from '../intake/use-intake';
 import type { BoardDelivery } from './model';
 
@@ -210,6 +211,7 @@ describe('[12 §8] one delivery opened', () => {
     const s = setup({ row: row(), grants: ['take-order'] });
     await show(s);
     await click('[data-dd="address"]');
+    expect(q('[data-dd-preview]')!.textContent).toContain(t('dd.addr.charge_kept')); // the same area never re-prices (12 CH-5, QA R-55)
     await type('[data-dd-area]', 'A2');
     // preview: the rules' 150 for Lake View; door = promise − old ride (15 min) + new ride (20 min)
     expect(q('[data-dd-preview]')!.textContent).toContain('150');
@@ -240,6 +242,11 @@ describe('[12 §8] one delivery opened', () => {
     expect(s.command.mock.calls[0]![0]).toBe('SetDeliveryCharge');
     expect(s.command.mock.calls[0]![1]).toMatchObject({ order_id: 'O16', amount_minor: 0, reason: 'Regular customer' });
     expect(toast).toHaveBeenCalledWith({ text: 'The delivery charge can no longer be changed.', tone: 'warn' });
+  });
+
+  it('[QA R-55] a bill that waits for the bag says so, not "while the rider is out"', () => {
+    const frozen = (state: string) => deliveryErrorKey({ kind: 'api', status: 409, code: 'DELIVERY_BILL_FROZEN', details: { state } } as never);
+    expect([frozen('came_back'), frozen('out')]).toEqual(['errors.bag_not_checked', 'errors.DELIVERY_BILL_FROZEN']);
   });
 });
 
@@ -334,6 +341,22 @@ describe('[12 v1.5 §8, DR-1 – DR-3, DR-6, DR-7] one delivery opened: the v1.5
     await flush();
     await click('[data-dd="pay_plan"]');
     expect(s.command).toHaveBeenLastCalledWith('SetDeliveryPayPlan', { order_id: 'O16', pay_plan: 'cod', permit_alert_id: '01HZZZZZZZZZZZZZZZZZZZZZZZ' });
+  });
+
+  it('[QA R-55] a dish a manager made free says so and costs Rs 0, one of two costs the other', async () => {
+    const add = { ...view([line('L8', 'Naan', { units: 1, live_units: 1, comped_units: 1, line_total_minor: 150_000 }), line('L9', 'Karahi', { units: 2, live_units: 2, comped_units: 1, line_total_minor: 300_000 })]), order_id: 'O17' } as OrderViewBody;
+    await show(
+      setup({
+        row: v15(),
+        grants: ['take-order'],
+        queries: { '/queries/open-orders': { ok: true, data: { orders: [{ order_id: 'O17', order_type: 'delivery', table_key: 'delivery:2026-12-20:16' }] } } },
+        views: { O17: add },
+      }),
+    );
+    const shown = (id: string) => [q(`[data-line="${id}"] [data-line-free]`)?.textContent, q(`[data-line="${id}"] > .num:last-child`)!.textContent];
+    expect(shown('L8')).toEqual([fill(t('stage.badge.comped'), { n: '1' }), 'Rs 0']);
+    expect(shown('L9')).toEqual([fill(t('stage.badge.comped'), { n: '1' }), 'Rs 1,500']);
+    expect(shown('L1')[0]).toBeUndefined();
   });
 
   it('[DeliveryReady] an addition to this delivery shows its lines too', async () => {

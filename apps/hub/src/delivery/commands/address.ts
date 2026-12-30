@@ -8,7 +8,7 @@ import { deliveryCharge, DomainError } from '@pos/domain';
 import { DeliveryAddressSet, DeliveryAddressSetPayload, draftOf, LinePriceSet, LinePriceSetPayload, type EventDraft } from '@pos/events';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
-import { deliveryChargeLocked } from '../../billing/delivery-locks.js';
+import { deliveryChargeLocked, refuseWhileBagWaits } from '../../billing/delivery-locks.js';
 import { defineCommand } from '../../commands/registry.js';
 import { commandRegistry } from '../../commands/route.js';
 import { savedAddress } from '../../customers/exports.js';
@@ -28,7 +28,7 @@ export const SetDeliveryAddressPayload = z
   .refine((p) => (p.address_id === undefined) !== (p.address_text === undefined), { path: ['address_id'], message: 'exactly one of address_id, address_text' });
 
 // 1: the key, its charge line's price and comp, and the root's other live lines' amount (CR-3)
-const KEY = `SELECT k.state, k.bill_key, k.customer_id, k.area_id, k.address_id, k.promised_at, k.charge_line_id,
+const KEY = `SELECT k.state, k.bag, k.bill_key, k.customer_id, k.area_id, k.address_id, k.promised_at, k.charge_line_id,
   (SELECT l.line_total_minor FROM order_lines l WHERE l.order_item_id = k.charge_line_id) AS charge_minor,
   (SELECT l.comped_units FROM order_lines l WHERE l.order_item_id = k.charge_line_id) AS charge_comped,
   (SELECT COALESCE(SUM(CASE WHEN l.units = 0 THEN 0 ELSE (l.line_total_minor * (l.units - l.removed_units - l.voided_units - l.comped_units)) / l.units END), 0)
@@ -37,6 +37,7 @@ const KEY = `SELECT k.state, k.bill_key, k.customer_id, k.area_id, k.address_id,
 
 interface KeyRow {
   state: string;
+  bag: string | null;
   bill_key: string;
   customer_id: string | null;
   area_id: string;
@@ -83,11 +84,14 @@ export const SetDeliveryAddress = defineCommand({
     // CR-4 / CH-2: re-run the charge while unpaid, not OUT, not comped (0–1: billed or a live payment)
     const old_charge = k.charge_minor ?? 0;
     let charge_minor = old_charge;
-    const repricable = (k.charge_comped ?? 0) === 0 && !deliveryChargeLocked(db, k.bill_key);
+    // ⚠️ 12 v1.10 CH-5, second round (QA R-55): the same area never re-prices, a charge a manager set stays
+    const repricable = area.area_id !== k.area_id && (k.charge_comped ?? 0) === 0 && !deliveryChargeLocked(db, k.bill_key);
     if (repricable) {
       const rules = delivery.charge_rules.map((r) => ({ area_id: r.area_id, min_amount_minor: r.min_amount_minor, max_amount_minor: r.max_amount_minor, charge_minor: r.charge_minor }));
       charge_minor = deliveryCharge(rules, delivery.default_charge_minor, area.area_id, k.amount_minor);
     }
+
+    if (charge_minor !== old_charge) refuseWhileBagWaits(p.order_id, k);
 
     const envelope = { occurred_at: now, actor_id: ctx.actor.staffId, device_id: ctx.actor.deviceId };
     const events: EventDraft[] = [

@@ -6,6 +6,7 @@
 //   refused on any other line → `400 VALIDATION_FAILED { path: lines.N.disposition }`. Memory (the snapshot's item).
 import { CHARGE_LINE_DISPOSITION, DomainError } from '@pos/domain';
 import type Database from 'better-sqlite3';
+import { refuseWhileBagWaits } from '../billing/delivery-locks.js';
 import type { ReadOrderHead, ReadOrderLine } from '../orders/exports.js';
 import { liveChargeLine, liveFoodLeft, refuseChargeAlone } from '../orders/charge-line.js';
 import { branchConfig } from '../sync/branch-config-holder.js';
@@ -17,7 +18,8 @@ const FROZEN = new Set(['out', 'delivered']);
 export function requireDeliveryNotFrozen(db: Database.Database, order: Pick<ReadOrderHead, 'order_id' | 'order_type'>): void {
   if (order.order_type !== 'delivery') return;
   const k = db.prepare(KEY_STATE).get(order.order_id) as { state: string; bag: string | null } | undefined;
-  if (k !== undefined && (FROZEN.has(k.state) || (k.state === 'came_back' && k.bag === 'waiting'))) throw new DomainError('DELIVERY_BILL_FROZEN', { order_id: order.order_id, state: k.state });
+  refuseWhileBagWaits(order.order_id, k);
+  if (k !== undefined && FROZEN.has(k.state)) throw new DomainError('DELIVERY_BILL_FROZEN', { order_id: order.order_id, state: k.state });
 }
 
 /**

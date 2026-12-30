@@ -10,7 +10,7 @@ import { draftOf, LinePriceSet, LinePriceSetPayload, type EventDraft } from '@po
 import type Database from 'better-sqlite3';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
-import { deliveryChargeLocked } from '../../billing/delivery-locks.js';
+import { deliveryChargeLocked, refuseWhileBagWaits } from '../../billing/delivery-locks.js';
 import { defineCommand } from '../../commands/registry.js';
 import { commandRegistry } from '../../commands/route.js';
 
@@ -24,13 +24,14 @@ export const SetDeliveryChargePayload = z
   .strict();
 
 // 1: the key, its charge line's price and comp
-const KEY = `SELECT k.state, k.bill_key, k.charge_line_id,
+const KEY = `SELECT k.state, k.bag, k.bill_key, k.charge_line_id,
   (SELECT l.line_total_minor FROM order_lines l WHERE l.order_item_id = k.charge_line_id) AS charge_minor,
   (SELECT l.comped_units FROM order_lines l WHERE l.order_item_id = k.charge_line_id) AS charge_comped
   FROM delivery_keys k WHERE k.root_order_id = ?`;
 
 interface KeyRow {
   state: string;
+  bag: string | null;
   bill_key: string;
   charge_line_id: string;
   charge_minor: number | null;
@@ -47,6 +48,7 @@ export const SetDeliveryCharge = defineCommand({
     const db = ctx.tx.db;
     const k = db.prepare(KEY).get(p.order_id) as KeyRow | undefined; // 1
     if (k === undefined) throw new DomainError('ORDER_NOT_DELIVERY', { order_id: p.order_id });
+    refuseWhileBagWaits(p.order_id, k);
     if (k.state === 'out' || k.state === 'delivered') throw new DomainError('DELIVERY_BILL_FROZEN', { order_id: p.order_id, state: k.state });
     // §9 (review F-m4): `{ order_id }` only
     if (k.state === 'settled' || k.state === 'cancelled') throw new DomainError('DELIVERY_CHARGE_LOCKED', { order_id: p.order_id });

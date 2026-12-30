@@ -334,7 +334,7 @@ describe('[⚠️ 12 v1.5 step-8 review F-m15; #5] SetDeliveryAddress writes its
     ok(await cameBack(dispatcher(), d.order_id, d.trip_id, { reason: 'wrong_address' }));
     ok(await h.call(dispatcher(), 'SetDeliveryAddress', { order_id: d.order_id, area_id: 'A2', address_text: 'Flat 9', landmark: 'Blue gate' }));
     const withLandmark = meter.handler!;
-    ok(await h.call(dispatcher(), 'SetDeliveryAddress', { order_id: d.order_id, area_id: 'A2', address_text: 'Flat 10', landmark: null }));
+    ok(await h.call(dispatcher(), 'SetDeliveryAddress', { order_id: d.order_id, area_id: 'A1', address_text: 'Flat 10', landmark: null })); // another area again: the same one no longer reads the charge (12 v1.10 CH-5, second round)
     expect(meter.handler).toBe(withLandmark); // the landmark adds no statement: one INSERT writes both rows
   });
 });

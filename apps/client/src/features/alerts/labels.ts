@@ -613,6 +613,9 @@ export function answerErrorText(
     // ⚠️ 05 v1.0.61 QA8-NIT: the approver IS the manager — never "ask a manager"
     case 'DROP_OVER_DRAWER':
       return t('answer.error.drop_over_drawer');
+    // ⚠️ 12r RC-8 (QA R-55): the bill waits for the bag
+    case 'DELIVERY_BILL_FROZEN':
+      return t(details.state === 'came_back' ? 'errors.bag_not_checked' : 'errors.DELIVERY_BILL_FROZEN');
     // ⚠️ 14 v0.3 P-24: we owe less by now, or a bill it was for is gone or paid
     case 'SUPPLIER_CHANGED':
       return t('answer.error.supplier_changed');

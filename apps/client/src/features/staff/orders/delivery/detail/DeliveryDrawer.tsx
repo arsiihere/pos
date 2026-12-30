@@ -62,8 +62,13 @@ export interface DeliveryDrawerProps {
   onShowMap?: ((trip_id: string) => void) | undefined;
 }
 
+/** what a dish costs now: a free one costs nothing (12r QA R-55) */
+const lineCost = (l: SeatingLine): number => (l.line_total_minor === null || l.units === 0 ? 0 : Math.round((l.line_total_minor * Math.max(0, l.live_units - l.comped_units)) / l.units));
+
 /** A hub refusal's words: the delivery codes' own text, else the order screens' (02b) mapping. */
 export function deliveryErrorKey(error: HubError): MessageKey {
+  // ⚠️ 12r RC-8 (QA R-55): the bill waits for the bag, no rider is out
+  if (error.kind === 'api' && error.code === 'DELIVERY_BILL_FROZEN' && error.details['state'] === 'came_back') return 'errors.bag_not_checked';
   if (error.kind === 'api' && error.code.startsWith('DELIVERY_')) return errorKey(error.code);
   return orderErrorKey(error);
 }
@@ -256,7 +261,7 @@ export function DeliveryDrawer({ order_id, onClose, onSend, onAddItems, start, o
   const voidGrant = shell.permissions.resolution('void-item').grant;
   const cancelOrders: LineOrder[] =
     lineOrder === null ? [] : [lineOrder, ...adds.filter((a) => !a.cancelled).map((a): LineOrder => ({ order_id: a.order_id, order_type: 'delivery', ident: d, billed: a.billed, lines: groupParts(a.lines) }))];
-  const amountMinor = food.reduce((n, l) => n + (l.line_total_minor === null || l.units === 0 ? 0 : Math.round((l.line_total_minor * l.live_units) / l.units)), 0);
+  const amountMinor = food.reduce((n, l) => n + lineCost(l), 0);
   const fullScreen = shell.phone || shell.portrait;
   const contact = contactOf(row);
   const change = changeOf(row);
@@ -409,9 +414,14 @@ export function DeliveryDrawer({ order_id, onClose, onSend, onAddItems, start, o
                   </b>
                 </div>
                 <span className="tk-chip">{t(lineChip(l))}</span>
+                {l.comped_units > 0 && (
+                  <span className="tk-chip" data-line-free="">
+                    {fill(t('stage.badge.comped'), { n: String(l.comped_units) })}
+                  </span>
+                )}
                 {l.line_total_minor !== null && (
                   <span className="num" dir={MONEY_DIR}>
-                    {money(l.units === 0 ? 0 : Math.round((l.line_total_minor * l.live_units) / l.units))}
+                    {money(lineCost(l))}
                   </span>
                 )}
               </div>
@@ -716,7 +726,7 @@ export function AddressSheet(p: {
   const preview =
     delivery === null || area === ''
       ? null
-      : addressPreview({ delivery, from_area_name: p.row.area_name, to_area_id: area, amount_minor: p.amountMinor, promised_at: p.row.promised_at, came_back: p.row.state === 'came_back', now: p.shell.clock.nowMs(), charge_locked: p.chargeLocked });
+      : addressPreview({ delivery, from_area_name: p.row.area_name, to_area_id: area, amount_minor: p.amountMinor, promised_at: p.row.promised_at, came_back: p.row.state === 'came_back', now: p.shell.clock.nowMs(), charge_locked: p.chargeLocked || area === current /* ⚠️ 12 v1.10 CH-5 (QA R-55): the same area never re-prices */ });
   const english = printable(text) && printable(landmark);
   const ready = area !== '' && (savedId !== null || (text.trim() !== '' && english)) && !p.busy;
   return (
