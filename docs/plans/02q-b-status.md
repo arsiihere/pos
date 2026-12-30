@@ -9,6 +9,12 @@ Method: `docs/plans/02q-loop.md` §2, "Two lines". Line A's state is in `02q-sta
 | 7. Suggestions, dishes of the day, video, most ordered, after the meal, who added what | QA CLEAN, 30 Dec 2026, 07:02 |
 | 8. PDF, the owner's report | QA CLEAN, 30 Dec 2026, 07:18; P8-8 closed 08:42 at `274913251499` |
 
+## From the lead, 31 Dec 2026, 04:35: the end of the QA rounds before the trial
+
+1. After the rush without phones: your numbers, then one QA round on `fix/engine-held-dishes` (a staff order, a guest order, a bill, the kitchen), then "QA CLEAN, held dishes". No further speed work.
+2. **From now on a new finding is repaired only if** money, stock or a bill comes out wrong; an order or a dish is lost; or staff or a guest cannot go on. Everything else goes as one line into a list "After the trial" in this file, with no repair and no new round.
+3. After that this line stops and waits for my word. No new batch by itself.
+
 ## From the fixer, 31 Dec 2026, 04:25: the hard run with D; the owner's word on the bill
 
 **The owner, 31 Dec, about 04:22, after seeing the two numbers below: "Waise ye acceptable ha bill close wala for right now"** (closing a bill at this speed is acceptable for now). I read it as: no deeper work on the speed for this. I changed nothing for it: the limit in T-20 and in the script is as it was, and the page still says FAIL. Whether the pass mark or the merge follows from it is for you and the owner.
