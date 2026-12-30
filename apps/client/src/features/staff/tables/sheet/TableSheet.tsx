@@ -894,9 +894,9 @@ export function TableSheet({ table_id, seating_id, alertRows = [] }: TableSheetP
                   {paid === null && minutes !== null && tile.opened_at !== null && (
                     <span className="i">
                       <Ico name="clock" />
-                      <b className="num">{fill(t('sheet.open_for'), { n: String(minutes) })}</b>
+                      <b className="num num--line">{fill(t('sheet.open_for'), { n: String(minutes) })}</b>
                       {' · '}
-                      <span className="num">{fill(t('sheet.since'), { time: timeText(tile.opened_at, clock.utcOffsetMs) })}</span>
+                      <span className="num num--line">{fill(t('sheet.since'), { time: timeText(tile.opened_at, clock.utcOffsetMs) })}</span>
                     </span>
                   )}
                   {(tile.party_size !== null || seats > 0) && (

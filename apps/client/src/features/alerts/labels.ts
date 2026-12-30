@@ -3,10 +3,12 @@ import { withKitchenCard } from './kitchen-line';
 import { defaultBillingSettings } from '@pos/events';
 import { compReasonText } from '../staff/orders/actions/comp-reasons';
 import type { AlertCard, AlertDetails, AlertLinkTarget, AlertLock, RequestOutcome, WsAlertClosed } from '@pos/events';
-import { t, type MessageKey } from '../../i18n';
+import { language, t, type MessageKey } from '../../i18n';
 import { billLabel } from '../../i18n/token-label';
 import { en, fill } from '../../i18n/en';
 import { shownRupees } from '../owner/money';
+import { seedReasonKey } from '../desk/flows/Discount';
+import { dt } from '../desk/i18n';
 import { REASON_KEY } from '../voids/model';
 import { isSilent } from './sounds';
 import { fillLine } from './fill-line';
@@ -277,9 +279,12 @@ function resultText(a: Labelled, display: AlertLock, level: 'card' | 'lock'): st
         ? t(a.outcome === 'approved' ? 'alerts.result.approved' : 'alerts.result.rejected')
         : (t(`alert.request_result.${a.outcome}` as MessageKey).split(' · ')[0] ?? '');
   // ⚠️ 14 v0.3 P-24 (08e P7-28): a supplier's payment says whom it was for; signed in only, never on a lock line
-  if (level === 'card' && a.card !== undefined && a.money?.supplier !== undefined) return `${supplierRequestText(a.money.direction, a.money.supplier.name, d?.amount)} · ${verdict}`;
-  return [head, bill, amount, verdict].filter((x): x is string => x !== null && x !== '').join(' · ');
+  if (level === 'card' && a.card !== undefined && a.money?.supplier !== undefined) return inOrder([supplierRequestText(a.money.direction, a.money.supplier.name, d?.amount)], verdict).join(' · ');
+  return inOrder([head, bill, amount], verdict).filter((x): x is string => x !== null && x !== '').join(' · ');
 }
+
+/** QA P9-41: a card cuts the end of a long line, and in Urdu the verb stands last ("… نے رد کیا"): there the answer comes first */
+const inOrder = <T,>(about: T[], verdict: T): T[] => (language() === 'ur' ? [verdict, ...about] : [...about, verdict]);
 
 /** The signed-in text when the row has a card, else the lock text (AD-162/163: lock-only rows). */
 export function alertText(a: Labelled): string {
@@ -370,7 +375,11 @@ export function ownerDiscountLabel(code: string): string | undefined {
 
 export function reasonText(reason: string | null | undefined, card: { kind_label_key: string } | null | undefined): string | null {
   if (reason === null || reason === undefined || reason === '') return null;
-  if (card?.kind_label_key.startsWith('alert.discount.') === true) return discountReasonLabels.get(reason) ?? reason;
+  if (card?.kind_label_key.startsWith('alert.discount.') === true) {
+    // QA P9-42: the word the cashier tapped, as in the Activity log (05 v1.0.96 DR-1: a renamed one as the owner wrote it)
+    const seed = seedReasonKey(reason, discountReasonLabels.get(reason));
+    return seed !== null ? dt(seed) : (discountReasonLabels.get(reason) ?? reason);
+  }
   // the requester's request_result of an unpaid hand-over carries the closer's note (01d §3.13.2 rule 5)
   if (card?.kind_label_key.startsWith('alert.hand_over_unpaid.') === true) return handOverUnpaidNoteText(reason) ?? reason;
   // ⚠️ 05 v1.0.41 DB-31 (DB-9): a petty request for a drop carries the reason `drop` → "Cash to safe"

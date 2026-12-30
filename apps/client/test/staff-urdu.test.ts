@@ -80,9 +80,15 @@ describe('[owner 2026-12-30] Urdu for every staff text', () => {
     expect(Object.keys(EN).filter((k) => UR[k] !== undefined && words(UR[k]!) && !/[\u0600-\u06ff]/.test(UR[k]!) && !own.includes(k))).toEqual([]);
   });
 
-  it('QA P9-39, P9-40: a credit note does not read as money given back, nor a wish to pay as a payment', () => {
+  it('QA P9-39, P9-40, P9-46: a credit note does not read as money given back, nor a wish to pay as a payment', () => {
     expect(UR['audit.action.invoice_credited']).toContain('کریڈٹ نوٹ');
     expect(UR['audit.action.invoice_credited']).not.toContain('واپس');
+    expect(UR['billing.reopen.done']).toContain('کریڈٹ نوٹ');
+    // a sign-off can also be a dispute
+    expect(UR['audit.action.shift_variance_signed_off']).not.toContain('منظور');
+    // P9-46: the rider takes change along, never money back
+    expect(UR['dd.pays_with']).toContain('کھلا');
+    expect(UR['dd.pays_with']).not.toContain('واپس');
     const said = (k: string) => UR[k]!.replace(/\{\w+\}/g, '');
     expect(said('billing.desk.asked_mode')).not.toBe(said('billing.desk.ret.paid_by'));
   });

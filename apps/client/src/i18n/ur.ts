@@ -4107,8 +4107,8 @@ export const ur: Partial<Record<MessageKey, string>> = {
   // ---- end lane A1 ----
   // ---- 05 v1.0.41 desk build, lane D1 (DB-6, DB-7, DB-15, DB-22): Urdu drafts, docs/plans/05-urdu-todo.md ----
   'audit.action.service_charge': 'سروس چارج آن / آف',
-  'alert.details.discount_of_total': 'Rs {total} میں سے Rs {amount} کی چھوٹ ({percent}%)',
-  'alert.details.discount_of_subtotal': 'Rs {amount} کی چھوٹ · بل Rs {total} · سب ٹوٹل کا {percent}%', // ⚠️ 05 v1.0.62 QA9-12: draft
+  'alert.details.discount_of_total': 'Rs {total} میں سے Rs {amount} کی چھوٹ (\u2068{percent}%\u2069)',
+  'alert.details.discount_of_subtotal': 'Rs {amount} کی چھوٹ · بل Rs {total} · سب ٹوٹل کا \u2068{percent}%\u2069', // ⚠️ 05 v1.0.62 QA9-12: draft
   'errors.VALIDATION_FAILED.not_dine_in': 'سروس چارج صرف ڈائن اِن بل پر لگتا ہے۔',
   // ---- end lane D1 ----
   // ⚠️ 05 v1.0.41 DB-12, DB-22 (lane D2): Urdu drafts, listed in docs/plans/05-urdu-todo.md for review
@@ -6152,7 +6152,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'dl.strip.nobody': 'کوئی فارغ نہیں',
   // 12 delivery detail v1.5 (12 v1.5 §8, DR-1 – DR-3, DR-6 – DR-8; task 11b)
   'dd.taken_by': '{who} نے {t} پر لیا',
-  'dd.pays_with': '{x} دے گا، {y} واپس لے جائیں',
+  'dd.pays_with': '{x} دے گا، {y} کا کھلا ساتھ لے جائیں',
   'dd.reprint': 'پرچی دوبارہ چھاپیں',
   'dd.reprint.done': '{d} کی پرچی پرنٹر کو بھیج دی',
   'dd.reprint.no_printer': 'پرچی کا پرنٹر نہیں لگا — پرچی نہیں چھپی', // QA 2026-12-20 bug 16
@@ -6723,7 +6723,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'billing.report.cvr': 'مفت، ووئڈ، دوبارہ کھلے بل',
   'billing.report.comps': 'مفت',
   'billing.report.comps_voided': 'مفت کیے گئے، پھر ووئڈ',
-  'billing.report.comp_removals': 'مفت سے ہٹائے گئے',
+  'billing.report.comp_removals': 'مفت ختم کیے گئے',
   'billing.report.voids': 'ووئڈ · {disposition}',
   'billing.report.void_none': 'کھانے کا کیا ہوا، نہیں لکھا',
   'billing.report.held_removed': 'روکے ہوئے آئٹم جو ادائیگی پر ہٹے',
@@ -6796,7 +6796,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'billing.reopen.waiting_line': 'بل دوبارہ کھولنا · {reason} · {time} پر پوچھا',
   'billing.reopen.waiting_what': 'منظوری ملنے پر کریڈٹ نوٹ منظور کرنے والے کی ڈیوائس کے پرنٹر پر نکلتا ہے۔',
   'billing.reopen.not_closed': 'صرف بند یا کچھ ادا شدہ بل دوبارہ کھل سکتا ہے',
-  'billing.reopen.done': 'دوبارہ کھل گیا · کریڈٹ {credits}',
+  'billing.reopen.done': 'دوبارہ کھل گیا · کریڈٹ نوٹ {credits}',
   'billing.reopen.corrections': 'صرف درستی: ہٹائیں، ووئڈ یا مفت کریں؛ نئے آئٹم نئے بل پر جاتے ہیں',
   'billing.fiscal.waiting': 'فسکل: {count} انتظار میں · سب سے پرانی {age}',
   'billing.fiscal.stuck': '{waiting} — مینیجر کو بتائیں',
@@ -7171,7 +7171,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'audit.action.shift_count_skipped': 'شفٹ کا کیش گنے بغیر چھوڑا',
   'audit.action.handover_counted': 'حوالے کرتے وقت کیش گنا',
   'audit.action.shift_closed': 'شفٹ بند کی',
-  'audit.action.shift_variance_signed_off': 'کیش کا فرق منظور کیا',
+  'audit.action.shift_variance_signed_off': 'کیش کے فرق کا جواب دیا',
   'audit.action.petty_cash': 'پیٹی کیش',
   'audit.action.drawer_opened': 'دراز کھولی',
   'audit.action.orders_carried_over': 'آرڈر اگلے دن میں لے گئے',

@@ -174,3 +174,7 @@ html[data-kb="up"] .pu.staff.phone .ph-band:not(:has(> .abns--phone > *, > .phon
 /* ⚠️ 02b v1.0.72 OO-1: a table's long name in the open orders' tile */
 .pu.staff .oo__id.long { padding-inline: 8px; font-size: 20px; line-height: 1.15; letter-spacing: 0; text-align: center; }
 .pu.staff .oo__id.long bdi { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+
+/* QA P9-42: `.num` is laid out from the left; a whole Urdu sentence in it ("Rs 226 کی چھوٹ · بل Rs 2,260") then shows its
+   parts, and its two amounts, in the wrong order. A line of words with numbers in it takes this class too. */
+.num.num--line:lang(ur) { direction: rtl; }

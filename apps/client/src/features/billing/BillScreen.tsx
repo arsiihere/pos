@@ -815,7 +815,7 @@ export function BillScreen({ billRef, onBack }: { billRef: BillRef; onBack: () =
             {dues.card_refund_due_minor > 0 && dueCard('refund', t('billing.refund.card_k'), dues.card_refund_due_minor, fill(t('billing.refund.card'), { amount: money(dues.card_refund_due_minor) }))}
           </div>
         )}
-        {split.payments.length > 0 && <div className="b5-paid num">{fill(t('billing.dues.paid_left'), { paid: money(paid), left: money(split.balance_minor) })}</div>}
+        {split.payments.length > 0 && <div className="b5-paid num num--line">{fill(t('billing.dues.paid_left'), { paid: money(paid), left: money(split.balance_minor) })}</div>}
         {split.payments.length > 0 && (
           <div className="b5-pays">
             {split.payments.map((p) => (
