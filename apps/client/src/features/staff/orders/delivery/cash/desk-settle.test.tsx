@@ -693,6 +693,9 @@ describe('[12r 3.10] payments taken at the door', () => {
     expect(goOff()).toBe('true');
     await click('[data-door-cash-yes]');
     expect(should()).toContain('1,320');
+    // ⚠️ 12r QA R-20: she found it and he has the cash too: the customer may have paid twice; "was not there" is wrong
+    expect(q('[data-settle-row="O3"]')!.textContent).toContain('Faisal has the cash. The earlier JazzCash Rs 1,200 stays in Door payments');
+    expect(q('[data-door-not-there]')).toBeNull();
     await click('[data-door-again]');
     await ask();
     await click('[data-door-cash-no]');

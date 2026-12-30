@@ -5579,6 +5579,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'ds.door.again': 'دوبارہ دیکھیں',
   'ds.door.stays': '{mode} {amount} دروازے کی ادائیگیوں میں رہے گی',
   'ds.door.stays_cash': '{name} نے نقد کہا۔ پہلے والی {mode} {amount} دروازے کی ادائیگیوں میں رہے گی',
+  'ds.door.stays_has': 'نقد {name} کے پاس ہے۔ پہلے والی {mode} {amount} دروازے کی ادائیگیوں میں رہے گی', // ⚠️ 12r QA R-20
   'ds.door.cash_q': 'کیا {name} نے {d} کے نقد لیے؟',
   'ds.door.cash_no': 'نہیں',
   'ds.door.cash_yes': 'ہاں، نقد اس کے پاس ہے',

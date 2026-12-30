@@ -306,16 +306,16 @@ export function RiderSettle(p: { rider: RiderCash; next: RiderCash | null; onClo
       return { ...x, door_paid: { ...rest, [order_id]: { ...(was ?? { mode_id: '', reference: '' }), ...patch } } };
     });
   /** 12r DP-5: her answer on the order's door payments; `again` = none */
-  const doorSay = (order_id: string, say: { tick: DoorTick } | { not_there: string } | 'later' | 'again') =>
+  const doorSay = (order_id: string, say: { tick: DoorTick } | { not_there: string; has_cash?: true } | 'later' | 'again') =>
     setTaps((x) => {
       const door_paid = Object.fromEntries(Object.entries(x.door_paid).filter(([id]) => id !== order_id));
       const d = r.deliveries.find((y) => y.order_id === order_id);
       const mine = d === undefined ? [] : asksOf(d).map((a) => a.id);
       const later = x.later.filter((y) => y !== order_id);
       if (say === 'later') return { ...x, door_paid, later: [...later, order_id] };
-      if (say === 'again') return { ...x, door_paid, later, passed: x.passed.filter((y) => !mine.includes(y)) };
+      if (say === 'again') return { ...x, door_paid, later, passed: x.passed.filter((y) => !mine.includes(y)), has_cash: x.has_cash.filter((y) => !mine.includes(y)) };
       if ('tick' in say) return { ...x, later, door_paid: { ...door_paid, [order_id]: say.tick } };
-      return { ...x, door_paid, later, passed: [...x.passed.filter((y) => y !== say.not_there), say.not_there] };
+      return { ...x, door_paid, later, passed: [...x.passed.filter((y) => y !== say.not_there), say.not_there], has_cash: [...x.has_cash.filter((y) => y !== say.not_there), ...(say.has_cash === true ? [say.not_there] : [])] };
     });
   const buyer = (order_id: string, patch: Partial<{ name: string; type: string; value: string }> | null) =>
     setTaps((x) => {
@@ -527,6 +527,7 @@ export function RiderSettle(p: { rider: RiderCash; next: RiderCash | null; onClo
                     onPicture={(ask) => setSheet({ k: 'picture', order_id: d.order_id, ask })}
                     onThere={(ask) => setSheet({ k: 'check', order_id: d.order_id, ask })}
                     onNotThere={(ask) => doorSay(d.order_id, { not_there: ask.id })}
+                    onHasCash={(ask) => doorSay(d.order_id, { not_there: ask.id, has_cash: true })}
                     onLater={() => doorSay(d.order_id, 'later')}
                     onAgain={() => doorSay(d.order_id, 'again')}
                     onNoCash={() => tick !== null && doorSay(d.order_id, { tick: { ...tick, rider_took_cash: false } })}

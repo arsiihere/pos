@@ -250,6 +250,7 @@ The counter PC and the tablets.
 | A free dish waits for the manager. | مفت ڈش کی درخواست مینیجر کے پاس ہے۔ | Settle a rider, why not yet |
 | Another counter is taking payment for this bill. | دوسرے کاؤنٹر پر اس بل کی ادائیگی لی جا رہی ہے۔ | Settle, a refusal |
 | A void waits for the manager. | ووئڈ کی درخواست مینیجر کے پاس ہے۔ | Settle, a refusal |
+| {name} has the cash. The earlier {mode} {amount} stays in Door payments | نقد {name} کے پاس ہے۔ پہلے والی {mode} {amount} دروازے کی ادائیگیوں میں رہے گی | Settle, after "Yes, he has the cash" |
 | A dish needs its weight. | ایک ڈش کا وزن ابھی نہیں لکھا گیا۔ | Settle, a refusal |
 | Tax is not set. Ask the owner. | ٹیکس سیٹ نہیں ہے۔ مالک سے کہیں۔ | Settle, a refusal |
 | Say first if the bag is here. | پہلے بتائیں بیگ یہاں ہے یا نہیں۔ | Message |

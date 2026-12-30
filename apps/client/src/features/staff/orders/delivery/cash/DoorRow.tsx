@@ -21,6 +21,8 @@ export function DoorPayments(p: {
   onPicture(ask: DoorAsk): void;
   onThere(ask: DoorAsk): void;
   onNotThere(ask: DoorAsk): void;
+  /** ⚠️ 12r QA R-20: she found it, and he took cash for this order too */
+  onHasCash(ask: DoorAsk): void;
   onLater(): void;
   /** take her answer back */
   onAgain(): void;
@@ -41,7 +43,8 @@ export function DoorPayments(p: {
     const said = d.rider_said === 'already_paid' ? t('ds.door.said_paid') : isEarlier(d, x) ? null : mode;
     return [number, ...(isEarlier(d, x) ? [t('ds.door.earlier')] : []), ...(said === null ? [] : [fill(t('ds.door.said'), { name: p.rider, what: said })])].join(t('ds.door.join'));
   };
-  const passed = asks.filter((a) => taps.passed.includes(a.id));
+  const both = asks.filter((a) => taps.passed.includes(a.id) && taps.has_cash.includes(a.id));
+  const passed = asks.filter((a) => taps.passed.includes(a.id) && !both.includes(a));
   return (
     <div className="dl-door" data-door={answer}>
       {asks.map((a) => {
@@ -86,6 +89,13 @@ export function DoorPayments(p: {
           {passed.length === 1 && passed[0]!.payment !== null ? fill(t('ds.door.not_line'), { mode: p.modeName(passed[0]!.payment.mode_id), name: p.rider }) : fill(t('ds.door.not_line_any'), { name: p.rider })}
         </small>
       )}
+      {tick === null &&
+        answer !== 'later' &&
+        both.map((a) => (
+          <small key={a.id} data-door-stays={a.id}>
+            {fill(t('ds.door.stays_has'), { name: p.rider, mode: p.modeName(a.payment!.mode_id), amount: money(a.payment!.shown_minor) })}
+          </small>
+        ))}
       {stuck.map((x) => (
         <small key={x.door_payment_id} data-door-stays={x.door_payment_id}>
           {fill(t('ds.door.stays_cash'), { name: p.rider, mode: p.modeName(x.mode_id), amount: money(x.shown_minor) })}
@@ -97,12 +107,12 @@ export function DoorPayments(p: {
           <button type="button" className="tk-btn" data-door-cash-no="" disabled={p.locked} onClick={p.onNoCash}>
             {t('ds.door.cash_no')}
           </button>
-          <button type="button" className="tk-btn" data-door-cash-yes="" disabled={p.locked} onClick={() => p.onNotThere(asks.find((a) => a.id === tick!.door_payment_id)!)}>
+          <button type="button" className="tk-btn" data-door-cash-yes="" disabled={p.locked} onClick={() => p.onHasCash(asks.find((a) => a.id === tick!.door_payment_id)!)}>
             {t('ds.door.cash_yes')}
           </button>
         </div>
       )}
-      {(answer === 'ticked' || answer === 'later' || passed.length > 0) && (
+      {(answer === 'ticked' || answer === 'later' || passed.length + both.length > 0) && (
         <div className="dl-door__done">
           {tick !== null && <Chip tone="ok" icon="check">{fill(t('ds.door.checked'), { ref: tick.reference, amount: money(tick.seen_minor ?? 0) })}</Chip>}
           {answer === 'later' && <Chip tone="info" icon="clock">{t('ds.door.later_line')}</Chip>}

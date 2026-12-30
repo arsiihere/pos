@@ -37,6 +37,8 @@ export interface SettleTaps {
   door_paid: Record<string, DoorTick>;
   /** 12r DP-5: the door payments that are "Not there" (`SAID` + order id: he said "already paid" and nothing is recorded) */
   passed: string[];
+  /** ⚠️ 12r QA R-20: of `passed`, those she found in the account, but this rider has cash for the order as well */
+  has_cash: string[];
   /** 12r DP-14: orders to "Check later": left out of this settle */
   later: string[];
   /** 12r DP-16: what his extra cash is for; null = not asked yet */
@@ -49,7 +51,7 @@ export interface SettleTaps {
   stops: Record<string, StopAnswer>;
 }
 
-export const NO_TAPS: SettleTaps = { door_paid: {}, passed: [], later: [], extra_for: null, no_cash: false, buyers: {}, stops: {} };
+export const NO_TAPS: SettleTaps = { door_paid: {}, passed: [], has_cash: [], later: [], extra_for: null, no_cash: false, buyers: {}, stops: {} };
 
 export type Verdict = { kind: 'left'; minor: number } | { kind: 'exact' } | { kind: 'short'; minor: number } | { kind: 'extra'; minor: number };
 
@@ -200,9 +202,9 @@ export function settleReady(r: RiderCash, taps: SettleTaps, given_minor: number,
     return x === null ? [] : [{ d, x }];
   });
   if (ticks.some(({ x }) => x.reference.trim() === '')) return 'door_reference';
+  if (wrongNumber(r, taps, modes) !== null) return 'door_number';
   if (ticks.some(({ d, x }) => x.seen_minor !== undefined && x.seen_minor < (doorDue(d, x.mode_id) ?? 1))) return 'door_low';
   const { verdict } = settleCount(r, taps, given_minor);
-  if (wrongNumber(r, taps, modes) !== null) return 'door_number';
   if (verdict.kind === 'left') return 'count';
   if (verdict.kind === 'short') {
     if (short.reason === null) return 'short_reason';

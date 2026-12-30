@@ -7864,6 +7864,7 @@ export const en = {
   'ds.door.again': 'Check again',
   'ds.door.stays': '{mode} {amount} stays in Door payments',
   'ds.door.stays_cash': '{name} said cash. The earlier {mode} {amount} stays in Door payments',
+  'ds.door.stays_has': '{name} has the cash. The earlier {mode} {amount} stays in Door payments', // ⚠️ 12r QA R-20
   'ds.door.cash_q': 'Did {name} take cash for {d}?',
   'ds.door.cash_no': 'No',
   'ds.door.cash_yes': 'Yes, he has the cash',
