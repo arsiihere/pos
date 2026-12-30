@@ -2,12 +2,12 @@
 
 Method: `docs/plans/02q-loop.md` §2, "Two lines". Line A's state is in `02q-status.md` on `qr/02q-table-ordering`.
 
-**State: READY FOR QA. Line B, P8-8 only.** The money check is taken back ("From the lead", 08:00). Phases 7 and 8 are QA CLEAN at `ce64bfae0bb1` and reviewed by the lead.
+**State: READY FOR MERGE. Line B.** Tested commit `274913251499`: P8-8 and the invoice number QA CLEAN there, 30 Dec 2026, 08:43. The full last rounds of Phases 7 and 8 were on `ce64bfae0bb1` (QA CLEAN 07:02 and 07:18), reviewed by the lead.
 
 | Phase | State |
 |---|---|
 | 7. Suggestions, dishes of the day, video, most ordered, after the meal, who added what | QA CLEAN, 30 Dec 2026, 07:02 |
-| 8. PDF, the owner's report | QA CLEAN, 30 Dec 2026, 07:18; P8-8 (minor) for the lead |
+| 8. PDF, the owner's report | QA CLEAN, 30 Dec 2026, 07:18; P8-8 closed 08:42 at `274913251499` |
 
 ## From the lead, 30 Dec 2026, 08:50: your five findings
 
@@ -93,7 +93,11 @@ Very good, M-2 was new and line A had not seen it. **M-2 is repaired** on `fix/0
 
 **P8-8 built, `274913251`** (point 5): the parts of a deal under its line on the page and in the PDF, all of them however many rows they need; a free option that is a dish itself stands there too (it was missing the same way); the numbers of invoices, and of the authority, only after Paid. Checks at `274913251`: the three new tests failed first; typecheck clean, lint 0 errors, `vitest related` of the hub 5,628 passed, 2 skipped, `02q-journey` 2 of 2. RESTART READY at `274913251499` with a reset, 08:36; QA looks at the two.
 
-**FOR THE LEAD, P8-8 (minor), the parts of a deal on the guest's bill.** The bill on the phone and the PDF show "1 x Family deal 3,320" and nothing under it; the menu says 3,200, so nobody sees that Roghni Naan is 120 more. The printed receipt and the cart name the parts. It is so on purpose since Phase 4 (`bill.ts`: "a deal shows as the deal"), and M-4 has no word on it. Proposed: the parts stand where a dish's options stand (`options` of the deal's line: "1 Chicken Karahi Full, Hot", "4 Roghni Naan"), without a price of their own; no new field, no sum changes, page and PDF get it at once. It is the bill, so not without you: build it here, or leave it as it is?
+**QA CLEAN, P8-8 and the invoice number, commit `274913251499`** (QA, 30 Dec 2026, 08:43). The parts under the deal, once and twice, English and Urdu, page and PDF; page = PDF = desk (19,355 cash, 17,519 card). Half paid: no invoice number on either phone nor in the PDF; paid: both numbers. Not tried by QA, only by the hub's tests: a list of parts longer than one row of the PDF, the authority's number while half paid. In no test and not in the demo menu: a free option that is a dish itself.
+
+**Kit's state, 30 Dec 2026, 08:45** (tested commit `274913251499`): 02q: 20 bugs, all class A, all closed. Money check of `main`: M-1 to M-5, all with the lead (answered 08:50). 0 decisions. `/srv/pos-heavy/lowest`: 4252 MB free, 2026-12-30 06:53:20.
+
+**Answered and built (above): P8-8 (minor), the parts of a deal on the guest's bill.** The bill on the phone and the PDF show "1 x Family deal 3,320" and nothing under it; the menu says 3,200, so nobody sees that Roghni Naan is 120 more. The printed receipt and the cart name the parts. It is so on purpose since Phase 4 (`bill.ts`: "a deal shows as the deal"), and M-4 has no word on it. Proposed: the parts stand where a dish's options stand (`options` of the deal's line: "1 Chicken Karahi Full, Hot", "4 Roghni Naan"), without a price of their own; no new field, no sum changes, page and PDF get it at once. It is the bill, so not without you: build it here, or leave it as it is?
 Remark of QA on the same page: the phone's page (not the PDF) shows the invoice number of a half paid bill. The same repair could leave it out until Paid.
 
 The lead's answers of 06:45 are done: P8-5 built (the word is in §3.12, B-34), P8-7 closed. `pos-heavy` was held by line A's `vitest related` from 05:21 to about 06:00; it worked all the time. My own took 33 minutes (`bill-pdf.ts` pulls in 523 test files of the hub). I ran nothing beside the lock.
@@ -121,7 +125,7 @@ For the lead, with the printed receipt: Figtree is drawn 4 to 12 % wider than `S
 | P8-5 PDF: a new time after a restart of the hub | minor | closed |
 | P8-6 Bill off, paid: a heading "Bill" over nothing | minor | closed |
 | P8-7 The owner's report counts what was added by hand as sold by the suggestion | minor | closed: the lead accepts it as built |
-| P8-8 Bill and PDF: the parts of a deal are not named | minor | **FOR THE LEAD** |
+| P8-8 Bill and PDF: the parts of a deal are not named | minor | closed |
 
 P7-5: the mark lies over the photo; without a photo in the card's upper edge (6 px more there in design A, on every card, so that nothing moves). Measured in Chromium with and without the mark: designs A and C, English and Urdu, 390 and 320 wide, all cards the same height.
 P7-6: one step of `guest.test.tsx` ("paid: the bill as it was paid") now looks for "See the bill", because that is the button's new word after Paid.
