@@ -10,6 +10,7 @@
 | LF-4 | **In Urdu a free table on the floor reads "free" and, under it, its seats on one row** (QA S-1), each readable. Was: the seats, larger and on two rows, stood in the word above | §8; ui-kit `staff-02-additions.css` | e2e `02b-small-fit.spec.ts` (1280 × 800, 800 × 1280, 1000 × 528) |
 | LF-5 | **The dine-in order on a low tablet (≥ 761 px wide, ≤ 640 px tall; QA S-4): Send is always in view**, also with "Drinks first?" and the strip "1 order not sent" on the screen. There the question scrolls with the dishes, under them; the head and the foot are lower, so at least one dish stays readable. Other sizes: as before. Was: no room for the dishes, and Send cut off under the strip | §8; client `order-screen/Cart.tsx`, `shell/layout.ts` `LOW_QUERY`; ui-kit `staff-02-additions.css` | e2e `02b-small-fit.spec.ts` (1000 × 528, both languages, question and strip) |
 | LF-6 | **A weight stands on one row in the order, in the box "Sent" and in the table's sheet** (QA S-5), as at the desk (05 PC-9): a wide one moves its own name, counts keep their column | §8; ui-kit `staff-02-additions.css` | e2e `02b-small-fit.spec.ts` (0.5, 1.25, 12.25 kg, both languages) |
+| LF-7 | **The badge on a weighed dish's menu card says the weight in the order** ("14 kg"; QA S-6, P1-2), never the grams, and lies on the photo, not on the name; so does the count, in Urdu too | §8; client `order-screen/MenuTiles.tsx`; ui-kit `staff-02-additions.css` | client `takeaway-tiles.test.tsx`; e2e `02b-small-fit.spec.ts` |
 
 ## Faults found by the QA of 02q — v1.0.71
 

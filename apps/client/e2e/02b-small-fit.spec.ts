@@ -151,6 +151,7 @@ test('[05 PC-9] the open bill at the desk: a weight and its unit stay on one row
   }
 });
 
+const WEIGHED = 'Fish (per kg)';
 const addDish = async (page: Page, lang: 'en' | 'ur', name: string) => {
   await page.getByPlaceholder(tr(lang, 'menu.search')).fill(name);
   await page.locator(`.mi[aria-label="${name}"]`).first().click();
@@ -205,6 +206,60 @@ test('[02b LF-5] a low tablet (1000 x 528) with "Drinks first?" and "1 order not
     }
     await s.page.screenshot({ path: test.info().outputPath(`low-${lang}-ask.png`) });
     expect(await send.evaluate(reachable), `${lang}: Send after a scroll`).toBe(true);
+    await s.context.close();
+  }
+});
+
+test('[02b LF-6, LF-7] weights on the waiter\'s tablet: one row in "Sent" and in the table\'s sheet; the card\'s badge says kg beside the name', async ({ browser }) => {
+  g = await bootDineHub();
+  for (const [lang, table] of [['en', 'T1'], ['ur', 'T2']] as const) {
+    const s = await ui.screenOn(browser, g.baseURL, g.tablet1, { viewport: { width: 1316, height: 898 }, lang });
+    await ui.signIn(s.page, 'Bilal', PEOPLE.bilal.pin);
+    await ui.openTable(s.page, table, floorOf(table));
+    const seat = ui.sheet(s.page).locator('[data-seat-sheet]');
+    await seat.locator('.dn-guests').getByRole('button', { name: '2', exact: true }).click();
+    await seat.locator('.dn-sh__f .tk-btn--primary').click();
+    await expect(s.page).toHaveURL(/#\/order\/dine_in\//);
+    const card = s.page.locator(`.mi[aria-label="${WEIGHED}"]`).first();
+    for (const kg of ['0.5', '1.25', '12.25']) {
+      await s.page.getByPlaceholder(tr(lang, 'menu.search')).fill(WEIGHED);
+      await card.click();
+      const d = s.page.locator('.dlg[role="dialog"]');
+      await expect(d).toBeVisible();
+      await d.locator('[role="radiogroup"] button').first().click(); // "Enter weight now"
+      for (const k of kg) await d.locator('.wpad').getByRole('button', { name: k, exact: true }).click();
+      await d.locator('.btn--primary, .tk-btn--primary').last().click();
+      await expect(d).toHaveCount(0);
+    }
+    const badge = card.locator('.qty');
+    await s.page.screenshot({ path: test.info().outputPath(`badge-${lang}.png`) });
+    await expect.soft(badge).toHaveText(`14 ${tr(lang, 'quantity.kg')}`);
+    expect.soft(await badge.evaluate(rows), `${lang}: the badge is one row`).toBe(1);
+    // the badge lies on no letter of the name
+    const over = await card.evaluate((el) => {
+      const b = el.querySelector('.qty')!.getBoundingClientRect();
+      const words = document.createRange();
+      words.selectNodeContents(el.querySelector('.mi__name')!);
+      return [...words.getClientRects()].some((r) => r.left < b.right && b.left < r.right && r.top < b.bottom && b.top < r.bottom);
+    });
+    expect.soft(over, `${lang}: the badge covers the name`).toBe(false);
+    const inOrder = s.page.locator('.cart .ln .ln__q');
+    await expect(inOrder).toHaveCount(3);
+    for (const el of await inOrder.all()) expect.soft(await el.evaluate(rows), `${lang} order: ${await el.textContent()}`).toBe(1);
+    await s.page.locator('.cart__foot > .btn--primary').click();
+    const sent = s.page.locator('.slines .sl .q');
+    await expect(sent).toHaveCount(3);
+    await s.page.screenshot({ path: test.info().outputPath(`sent-${lang}.png`) });
+    for (const el of await sent.all()) expect.soft(await el.evaluate(rows), `${lang} Sent: ${await el.textContent()}`).toBe(1);
+    await s.page.locator('.dlg[role="dialog"] .acts .btn--primary').click();
+    await ui.openTable(s.page, table, floorOf(table));
+    const inSheet = ui.sheet(s.page).locator('.ol .ol__q');
+    await expect(inSheet).toHaveCount(3);
+    await s.page.screenshot({ path: test.info().outputPath(`sheet-${lang}.png`) });
+    for (const el of await inSheet.all()) {
+      expect.soft(await el.evaluate(rows), `${lang} sheet: ${await el.textContent()}`).toBe(1);
+      expect.soft(await el.evaluate((x) => x.getBoundingClientRect().width >= x.scrollWidth - 1)).toBe(true);
+    }
     await s.context.close();
   }
 });

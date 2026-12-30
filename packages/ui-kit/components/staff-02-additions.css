@@ -206,3 +206,10 @@ html[data-kb="up"] .pu.staff.phone .ph-band:not(:has(> .abns--phone > *, > .phon
 .ol { grid-template-columns: minmax(34px, max-content) minmax(0, 1fr) auto; }
 .lines .ln { grid-template-columns: minmax(44px, max-content) minmax(0, 1fr) auto; }
 .sl .q, .ol__q, .lines .ln__q { white-space: nowrap; }
+
+/* ⚠️ 02b v1.0.73 LF-7 (QA S-6): the card's badge ends at the photo's edge and grows over the photo, never over the name;
+   it reads left to right itself, so the Urdu card names its side */
+.mi .qty { white-space: nowrap; }
+.mi--h:not(.mi--tk) > .qty { left: auto; right: calc(100% - 116px); }
+[dir="rtl"] .mi--h:not(.mi--tk) > .qty { right: auto; left: calc(100% - 116px); }
+.mi--tk:has(> .qty--w) .tk-tile__top { padding-right: 78px; }
