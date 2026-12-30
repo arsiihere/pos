@@ -34,7 +34,11 @@ export function FormsPage({ route, home }: { route: string; /** where it goes ba
   const openedOn = useRef<{ form: string | null; day: string } | null>(null);
   if (data !== null && openedOn.current?.form !== form_id) openedOn.current = { form: form_id, day: data.business_day_id };
   const one = form_id === null ? null : (data?.forms.find((f) => f.form.form_id === form_id) ?? null);
-  const title = one?.form.name ?? tf('title');
+  // P9-27: an any-time form that stood here and is gone was deleted (t-51); t-55 is for an address that never had one
+  const stood = useRef<{ form: string; name: string } | null>(null);
+  if (one?.kind === 'any') stood.current = { form: one.form.form_id, name: one.form.name };
+  const deleted = one === null && form_id !== null && stood.current?.form === form_id ? stood.current : null;
+  const title = one?.form.name ?? deleted?.name ?? tf('title');
   const right = data === null ? undefined : <span>{tf(data.state === 'open' ? 'day_open' : 'day_closed', { date: `${dayText(data.business_date)}${data.session_no > 1 ? ` ${ltr(`(${data.session_no})`)}` : ''}` })}</span>;
   return (
     <Page key={form_id ?? 'list'} title={title} onBack={back} backLabel={form_id === null ? FROM[from]() : tf('title')} right={right}>
@@ -58,7 +62,7 @@ export function FormsPage({ route, home }: { route: string; /** where it goes ba
         {read.k === 'ready' && form_id === null && <List data={data} onOpen={(f) => navigate(formsHref(from, f))} />}
         {read.k === 'ready' && form_id !== null && one === null && (
           <div className="kh-note" role="status">
-            <b>{tf('no_form')}</b>
+            <b>{tf(deleted === null ? 'no_form' : 'form_gone')}</b>
           </div>
         )}
         {data !== null && one?.kind === 'shared' &&

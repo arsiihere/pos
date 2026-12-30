@@ -653,6 +653,16 @@ describe('an any-time form (pictures 85 – 87)', () => {
     await tap('Send');
     expect(say('[data-fill]')).toBe('This form is no longer used.');
   });
+  it('[QA P9-27] deleted while it was open, and nothing of it was sent that day: it is "no longer used", under its own name', async () => {
+    vi.useFakeTimers();
+    await any({ day: day({ forms: [anyTime()] }) });
+    await typeAll();
+    hub.day = day({ forms: [] });
+    await reread();
+    expect(say()).toContain('This form is no longer used.');
+    expect(say()).toContain(FREEZER.name);
+    expect(say()).not.toContain('There is no such form for this day.');
+  });
   it('the day is full, and a form changed too often', async () => {
     await any({ subs: SENT });
     await typeAll();
