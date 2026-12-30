@@ -12,6 +12,8 @@ export const DeliveryLineWire = z.object({
   business_date: z.string(),
   amount_minor: Decimal,
   qty_stock_units: Decimal,
+  /** ⚠️ 15 v0.3 O-27: what the amount was asked for, when bad goods were charged too */
+  billed_qty: Decimal.optional(),
   supplier: z.string().nullable(),
 });
 export type DeliveryLineWire = z.infer<typeof DeliveryLineWire>;
@@ -35,6 +37,38 @@ export const DeliveryPriceWire = z.object({
 });
 export type DeliveryPriceWire = z.infer<typeof DeliveryPriceWire>;
 
+const Count = z.number().int().nonnegative();
+/** ⚠️ 15 v0.4 O-40 to O-42: one supplier's goods of 30 dates; the rates are paisa per kg, litre or piece, null = none yet */
+export const BoughtFromWire = z.object({
+  supplier_id: z.string(),
+  /** as he is called today; null = the cloud does not know him */
+  name: z.string().nullable(),
+  /** the priced ones; `unpriced` are beside them */
+  deliveries: Count,
+  unpriced: Count,
+  came_qty: Count,
+  rate_minor: Count.nullable(),
+  real_rate_minor: Count.nullable(),
+  bad_charged_qty: Count,
+  bad_not_charged_qty: Count,
+  last: z.object({ business_date: z.string(), rate_minor: Count.nullable() }).nullable(),
+  orders: Count,
+  short: Count,
+  late: Count,
+  no_answer: Count,
+});
+export type BoughtFromWire = z.infer<typeof BoughtFromWire>;
+/** ⚠️ 15 v0.4 O-39, O-43: an item two or more suppliers brought; `suppliers`: who brought most first */
+export const BoughtItemWire = z.object({
+  stock_item_id: z.string(),
+  name: z.string(),
+  stock_unit: z.enum(['g', 'ml', 'piece']),
+  /** deliveries of it without a supplier */
+  no_supplier: Count,
+  suppliers: z.array(BoughtFromWire),
+});
+export type BoughtItemWire = z.infer<typeof BoughtItemWire>;
+
 export const DeliveryPricesQuery = z.object({ branch_id: Id });
 export const DeliveryPricesResponse = z.object({
   data: z.object({
@@ -45,7 +79,11 @@ export const DeliveryPricesResponse = z.object({
     earlier_hub: z.boolean(),
     alert_bp: z.number().int(),
     unpriced_receipts: z.number().int(),
+    /** ⚠️ 15 v0.3 O-37: the last 7 dates' deliveries; `unknown_days` came from an older hub; null = none is known */
+    purchases: z.object({ received: z.number().int(), without_order: z.number().int(), unknown_days: z.number().int() }).nullable(),
     items: z.array(DeliveryPriceWire),
+    /** ⚠️ 15 v0.4 O-43: the item with the most money first; null = the branch has not sent it */
+    buying: z.array(BoughtItemWire).nullable(),
     branch_rates: z.array(BranchRateWire.extend({ stock_item_id: z.string() })),
   }),
 });

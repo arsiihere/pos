@@ -1,0 +1,31 @@
+{
+  "event_id": "01J00000000000000000000009",
+  "tenant_id": "01J00000000000000000000002",
+  "branch_id": "01J00000000000000000000003",
+  "schema_version": 1,
+  "occurred_at": 1761000000000,
+  "recorded_at": 1761000000000,
+  "actor_id": "01J00000000000000000000040",
+  "device_id": "01J00000000000000000000050",
+  "seq": 2,
+  "stream_type": "purchase",
+  "stream_id": "J1",
+  "event_type": "PettyCashJoined",
+  "payload": {
+    "join_id": "J1",
+    "entry_id": "PC1",
+    "entry_date": "2025-10-21",
+    "spent_minor": 260000,
+    "parts": [
+      {
+        "bill_id": "R1",
+        "amount_minor": 100000
+      },
+      {
+        "bill_id": "R2",
+        "amount_minor": 150000
+      }
+    ],
+    "rest_other_minor": 10000
+  }
+}

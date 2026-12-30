@@ -34,7 +34,7 @@ export interface RequestNote {
    * it, with its kind) and who took it, so the approver's card says "Cash · taken by Ali · Rs 500". Only on
    * `remove_payment`; absent on every other kind.
    */
-  payment?: { mode_id: string; mode_name: string; mode_kind: string | null; wallet: string | null; amount_minor: number; taken_by_name: string | null; taken_at: number };
+  payment?: { mode_id: string; mode_name: string; mode_kind: string | null; wallet: string | null; amount_minor: number; taken_by_name: string | null; taken_at: number; /** ⚠️ 05 v1.0.106 PC-6 (R29): only on a give-back */ direction?: 'out' };
   /**
    * ⚠️ 05 v1.0.59 QA7-11 (R7-11; additive, R29): a discount request's bill as it is now and with this discount instead
    * of the one it has (the hub's own compute, cash totals): "Replaces the Rs 500 discount · Bill Rs now → Rs after".
@@ -77,7 +77,7 @@ const REQUEST = `SELECT kind, values_json, request_json, requester_staff_id FROM
 const NOTE = `SELECT text FROM bill_texts WHERE subject_id = ? AND field = 'note'`;
 /** ⚠️ 14 v0.3 P-24: a supplier's payment keeps its note in `supplier_texts` (08e P7-03) */
 const SUPPLIER_NOTE = `SELECT text FROM supplier_texts WHERE subject_id = ? AND field = 'note'`;
-const PAYMENT = `SELECT mode_id, amount_minor, taken_by_staff_id, added_at FROM bill_payments WHERE payment_id = ?`;
+const PAYMENT = `SELECT mode_id, amount_minor, direction, taken_by_staff_id, added_at FROM bill_payments WHERE payment_id = ?`;
 // ⚠️ 05 v1.0.61 QA8-16: the modes a bill was paid by, each once, first taken first (a reopen: the whole bill)
 const PAID_BY = `SELECT mode_id FROM bill_payments WHERE bill_id = ? AND direction = 'in' AND removed_at IS NULL GROUP BY mode_id ORDER BY MIN(added_at), mode_id`;
 // ⚠️ 05 v1.0.88 QA24-13: a return names the payment of the receipt it returns (invoice-modes.ts, the desk's rule too)
@@ -116,7 +116,7 @@ export function requestNote(ctx: QueryCtx, alert_id: string): RequestNote {
   }
   if (row.kind !== 'remove_payment' || typeof values.payment_id !== 'string') return { alert_id, kind: row.kind, reason_code, note };
   // QA6-12: the payment's method and payer (+1 statement, a removal only)
-  const pay = ctx.db.prepare(PAYMENT).get(values.payment_id) as { mode_id: string; amount_minor: number; taken_by_staff_id: string; added_at: number } | undefined; // 3
+  const pay = ctx.db.prepare(PAYMENT).get(values.payment_id) as { mode_id: string; amount_minor: number; direction: 'in' | 'out'; taken_by_staff_id: string; added_at: number } | undefined; // 3
   if (pay === undefined) return { alert_id, kind: row.kind, reason_code, note };
   const mode = ctx.branchConfig === null ? undefined : hubBilling(ctx.branchConfig).settings.payment_modes.find((m) => m.mode_id === pay.mode_id);
   return {
@@ -132,6 +132,7 @@ export function requestNote(ctx: QueryCtx, alert_id: string): RequestNote {
       amount_minor: pay.amount_minor,
       taken_by_name: ctx.directory.get(pay.taken_by_staff_id)?.display_name ?? null,
       taken_at: pay.added_at,
+      ...(pay.direction === 'out' ? { direction: 'out' as const } : {}),
     },
   };
 }

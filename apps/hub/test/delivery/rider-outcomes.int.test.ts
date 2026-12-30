@@ -417,7 +417,7 @@ describe('[12r R8d] the bag is checked (RC-8)', () => {
   });
 });
 
-// ⚠️ 12r QA R-11 (04 v1.0.17 row U-2, §6.5): the activity log says which order and which rider
+// ⚠️ 12r QA R-11 (04 v1.0.18 row U-2, §6.5): the activity log says which order and which rider
 describe('[12r R-11] the activity log names the order and the rider', () => {
   type Row = { action: string; bill_identifier: string | null; advance_staff_name: string | null };
   const log = async (): Promise<Row[]> => {
@@ -445,7 +445,7 @@ describe('[12r R-11] the activity log names the order and the rider', () => {
     for (const r of rows) expect(`${r.bill_identifier} ${r.advance_staff_name}`).not.toMatch(/House 5|0300|Ahmed/);
   });
 
-  // ⚠️ 12r QA R-14 (04 v1.0.18 row U-3): the time in the event's payload, beside the arrival
+  // ⚠️ 12r QA R-14 (04 v1.0.19 row U-3): the time in the event's payload, beside the arrival
   it('[R-14] Came back, marked Delivered and corrected carry the time of the event as happened_at', async () => {
     const [a, b] = [await out(), await out()];
     ok(await delivered(dispatcher(), a.order_id, a.trip_id));
@@ -456,7 +456,7 @@ describe('[12r R-11] the activity log names the order and the rider', () => {
     for (const r of rows) expect(r.at).toBe(r.want);
   });
 
-  // 04 v1.0.18 U-3, corrected (QA R-14): its delivered_at is the time of the OLD Came back (RC-9), nobody tapped then
+  // 04 v1.0.19 U-3, corrected (QA R-14): its delivered_at is the time of the OLD Came back (RC-9), nobody tapped then
   it('[R-14] a corrected Came back carries no happened_at', async () => {
     const k = await out();
     ok(await cameBack(dispatcher(), k.order_id, k.trip_id));

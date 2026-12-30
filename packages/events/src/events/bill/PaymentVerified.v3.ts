@@ -4,7 +4,7 @@ import { PaymentVerifiedPayload } from './PaymentVerified.v1.js';
 import { VERIFY_OUTCOMES_V2 } from './PaymentVerified.v2.js';
 import { NOT_RECEIVED_REASONS } from './PaymentRemoved.v2.js';
 
-// ⚠️ Changed by 12r v0.10 (§6.3 – §6.4, 05 v1.0.107 row B-1 (d)): the answer on a payment taken at the door carries who bears a
+// ⚠️ Changed by 12r v0.10 (§6.3 – §6.4, 05 v1.0.111 row B-1 (d)): the answer on a payment taken at the door carries who bears a
 // "Not received" (`charge`), the "too much" owed to the customer after it (`door_owed_minor`, set on every answer on a door
 // payment and on no other), the amount found when it came under another number (`door_seen_minor`) and this order's other
 // door payment that was the real one (`found_door_payment_id`). `shift_closed_at` = when the shift that took it closed (null =

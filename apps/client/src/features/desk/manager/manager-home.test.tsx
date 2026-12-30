@@ -6,7 +6,7 @@ import { createManagerFixture, FIXTURE_REQUESTS, type ManagerFixture } from '../
 import { ManagerHome, type ManagerHomeProps } from './ManagerHome';
 import { TodaySoFar } from './TodaySoFar';
 import { ClosedDays } from './ClosedDays';
-import { todayLines } from '../data/manager-live';
+import { pettyLines, todayLines } from '../data/manager-live';
 import { createLiveBus } from '../../staff/shell/live';
 import { ShellContext } from '../../staff/shell/hooks';
 import type { ReportDocInput } from '@pos/domain';
@@ -222,7 +222,7 @@ describe('[05 v1.0.43 DU-22; DG-12] Today so far (frame TodaySoFar)', () => {
     expect(open).toHaveLength(13);
     expect(open[0]!.textContent).toBe('T3· 11:30 AMOpen too long');
     expect(open[2]!.textContent).toBe('Token 66· 12:40 PM');
-    expect([...cards[3]!.querySelectorAll('.dk-kv')].map((k) => k.textContent)).toEqual(['Ali· 7:02 AM – 12:45 PMShort Rs 550', 'Sana· Shift since 12:45 PM · drawer open', 'Petty cash· 3Rs 1,150']);
+    expect([...cards[3]!.querySelectorAll('.dk-kv')].map((k) => k.textContent)).toEqual(['Ali· 7:02 AM – 12:45 PMShort Rs 550', 'Sana· Shift since 12:45 PM · drawer open', 'Petty cashRs 1,150']);
     expect(cards[4]!.textContent).toBe('PRA129 sent · 3 waiting · 0 refused');
   });
 
@@ -233,7 +233,22 @@ describe('[05 v1.0.43 DU-22; DG-12] Today so far (frame TodaySoFar)', () => {
       return r.ok ? { ok: true, data: { ...r.data, advances: { value_minor: 200_000 } } } : r;
     };
     await today();
-    expect([...$$('.dk-card')[3]!.querySelectorAll('.dk-kv')].slice(-2).map((k) => k.textContent)).toEqual(['Petty cash· 3Rs 1,150', 'Staff advancesRs 2,000']);
+    expect([...$$('.dk-card')[3]!.querySelectorAll('.dk-kv')].slice(-2).map((k) => k.textContent)).toEqual(['Petty cashRs 1,150', 'Staff advancesRs 2,000']);
+  });
+
+  it('[QA P9-30] petty cash: the amount alone, for the report has no number of payments; "in" only when there is some', async () => {
+    const row = (category_name: string, kind: string, amount_minor: number) => ({ category_name, kind, amount_minor });
+    // two payments of one category are one row of the report
+    const some = pettyLines([row('Suppliers', 'out', 185_000), row('Change', 'in', 40_000), row('Sana', 'advance', 9_000)]);
+    expect(some).toEqual({ petty: { value_minor: 185_000 }, petty_in: { value_minor: 40_000 } });
+    expect(pettyLines([row('Suppliers', 'out', 185_000)])).toEqual({ petty: { value_minor: 185_000 } });
+    const real = data.today.bind(data);
+    data.today = async () => {
+      const r = await real();
+      return r.ok ? { ok: true, data: { ...r.data, ...some } } : r;
+    };
+    await today();
+    expect([...$$('.dk-card')[3]!.querySelectorAll('.dk-kv')].slice(-2).map((k) => k.textContent)).toEqual(['Petty cashRs 1,850', 'Petty cash inRs 400']);
   });
 
   // ⚠️ 05 v1.0.103 D-19 (owner D-19 2026-12-21): the returns on their own line after Bills reopened, with the approver(s)
@@ -261,7 +276,7 @@ describe('[05 v1.0.43 DU-22; DG-12] Today so far (frame TodaySoFar)', () => {
     };
     await today();
     const rows = [...$$('.dk-card')[3]!.querySelectorAll('.dk-kv')].map((k) => k.textContent);
-    expect(rows.slice(-3)).toEqual(['Petty cash· 3Rs 1,150', 'Given back (returns)Rs 88', 'Cash to safe· 2Rs 20,000']);
+    expect(rows.slice(-3)).toEqual(['Petty cashRs 1,150', 'Given back (returns)Rs 88', 'Cash to safe· 2Rs 20,000']);
   });
 
   it('[05 v1.0.61 QA8-25] the live read: given back = the X report money out; cash to safe = its cash_to_safe', () => {

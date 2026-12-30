@@ -325,7 +325,7 @@ async function approveForm(auth, deviceId, values) {
   let kind = kept.kind || (waiting && waiting.hardware_hint) || null;
   let stationId = kept.stationId || null;
   const adminId = sessionStorage.getItem('admin_staff_id');
-  const riders = staff.filter((p) => p.may_ride); // 05a v1.0.19 §6.8
+  const riders = staff.filter((p) => p.may_ride); // 05a v1.0.20 §6.8
   const personName = (id) => { const p = staff.find((item) => item.staff_id === id); return p ? p.display_name : ''; };
   // §6.3 "Form defaults": phone → listed, one person (the signed-in admin when listed), dine_in; tablet → everyone,
   // dine_in + manager; kiosk or no hint → everyone, takeaway + cashier + manager.
@@ -445,7 +445,7 @@ async function approveForm(auth, deviceId, values) {
       const switched = profileForKind(profile, touched, Object.assign({ pointId: null }, defaultsFor(kind)), kind === 'kds' ? [] : ctx.offered[kind] || []);
       if (kind !== 'kds') profile = switched.profile;
       else profile = Object.assign({ pointId: null }, defaultsFor(kind));
-      if (kind === 'rider') profile.staffIds = profile.staffIds.filter((id) => riders.some((p) => p.staff_id === id)); // 05a v1.0.19
+      if (kind === 'rider') profile.staffIds = profile.staffIds.filter((id) => riders.some((p) => p.staff_id === id)); // 05a v1.0.20
       const notes = [];
       if (kind !== 'kds' && switched.dropped.length > 0) notes.push(t({ phone: 'approve.dropped_phone', tablet: 'approve.dropped_tablet', cashier_kiosk: 'approve.dropped_cashier_kiosk' }[kind], { screens: switched.dropped.map((key) => t(SCREEN_KEY[key])).join(', ') }));
       if (kind !== 'kds' && switched.fellBack && switched.dropped.length > 0) notes.push(t('approve.kind_fell_back'));
@@ -698,7 +698,7 @@ export function registerApprovePairingRequest(app: FastifyInstance, deps: HubDep
         if (row === undefined || row.expires_at <= now || row.approved_at !== null || row.display_code !== payload.display_code) {
           throw new DomainError('PAIRING_REQUEST_NOT_FOUND');
         }
-        // ⚠️ 05a v1.0.20: only the rider app's own request becomes a rider phone; a browser would only be refused everywhere
+        // ⚠️ 05a v1.0.21: only the rider app's own request becomes a rider phone; a browser would only be refused everywhere
         if (payload.device_type === 'rider' && row.hardware_hint !== 'rider') throw new DomainError('RIDER_APP_REQUIRED');
         // Step 2: kds → its station.
         if (kds && stationId !== null && !stationExists(ctx.tx, stationId)) {

@@ -30,6 +30,16 @@ export const HubConfigSchema = z.object({
   }),
   advertised_host: z.string().min(1).optional(),
   guest_network_cidrs: z.array(z.string().min(1)).optional(),
+  // 02q §6.1 (00 row X-2): the guest door, set by the installer after the isolation test; absent = closed. `wifi` is for the
+  // table cards only.
+  guest: z
+    .object({
+      enabled: z.boolean(),
+      address: z.ipv4(),
+      port: z.number().int().min(1).max(65_535),
+      wifi: z.object({ ssid: z.string().min(1).max(32), password: z.string().max(63).nullable() }).optional(),
+    })
+    .optional(),
   setup_attempt_id: z.string().min(1).optional(),
   provisioned: z
     .object({

@@ -365,7 +365,7 @@ export function ApproveForm({
             const first = people.find((x) => x.staff_id === next.staffIds[0]);
             if (!edited && named(hardware) && first !== undefined) setName(suggestName(hardware, first.display_name));
           }}
-          people={hardware === 'rider' ? people.filter((p) => p.may_ride === true) : people} // 05a v1.0.19 §6.8
+          people={hardware === 'rider' ? people.filter((p) => p.may_ride === true) : people} // 05a v1.0.20 §6.8
           points={points}
         />
       )}

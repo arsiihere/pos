@@ -1,13 +1,12 @@
 # 04 Voids + Audit — Module Spec
 
-## The rider's phone at the counter (12r v0.9 §4.3) — v1.0.15
+## Orders to suppliers (15 v0.3 §4) — v1.0.15
 
-**v1.0.15 — READY (2026-12-29, with 12r, approved by the owner the same day; 12r phase 1).** On v1.0.14. The reasons are in [12r](12r_Rider_App_Spec_v0.9.md); markers "⚠️ Changed by 12r v0.9 (row U-1)" stand at each changed rule. The rest of row U-1 (door payments, `rider_settled`, `customer_archived`) comes with 12r phases 3 – 5.
+**v1.0.15 — READY (2026-12-29, with 15 v0.3; 08e Phase 8A, N-6 and N-7).** On v1.0.14. The rules are in [15](15_Purchase_Orders_Spec_v0.3.md); markers "⚠️ 15 v0.3 (row X)" stand in the code.
 
 | Row | Change |
 |---|---|
-| U-1 (bag, correction) | §3.6: `delivery_bag_checked` (`DeliveryBagChecked`, 12r RC-8) and `delivery_came_back_corrected` (`DeliveryDelivered` with `after_came_back`, 12r RC-9). |
-| U-1 (RC-6) | §3.6: `delivery_marked_by_desk`, so far without a map, is written for `by: 'desk'` from 12 #3. `SettleRider`'s own Delivered carries no `by` and writes no row. A Came back keeps its one row `delivery_came_back`, whoever marked it; the detail gains `by`. |
+| A-1 | Audit actions for the commands of 15 part A (order sent, moved, lines closed), written like the others in the same transaction: ids and amounts, never a name, a phone number or a note. |
 
 ## Suppliers and khata (14 v0.3 §4) — v1.0.14
 
@@ -239,9 +238,6 @@ VoidItems (grant requires_approval)
 | `unpaid_handover_requested` ⚠️ Changed in v1.0.9 (02b TK-16) | `AlertRaised` with a request and kind `hand_over_unpaid`, via the built-in mapper and 02b's `registerRequestAction` | Subject `order`, id = the named order. Actor = `requester_staff_id`, approver null. `amount_minor` = `details.amount` (the requested due). Existing request detail `{ alert_id, order_item_id: null, item: null, units: null }`. |
 | `unpaid_handover_answered` ⚠️ Changed in v1.0.9 (02b TK-16) | `RequestAnswered`, with kind from `audit_requests`, via the built-in mapper and the same registration | Subject `order`, id and actor (requester) from `audit_requests`. Approver = `answerer_staff_id`, method from the event, outcome `approved` or `rejected`. Detail `{ alert_id, kind: 'hand_over_unpaid', on_requester_device }`. |
 | `unpaid_handover_approved` ⚠️ Changed in v1.0.9 (02b TK-16) | `UnpaidHandoverApproved` v1 (02b §6.19), via 02b's `registerAuditAction` | Subject `order`, id = payload `order_id`. Actor = requester from `audit_requests` by `alert_id` (null if unavailable), approver = payload `approved_by_staff_id`, outcome `approved`. `amount_minor` = payload `due_minor` at approval. Detail `{ alert_id, due_minor }`. |
-| `delivery_marked_by_desk` ⚠️ Changed by 12r v0.9 (row U-1) | `DeliveryDelivered` with `by: 'desk'` and without `after_came_back` | Subject `order`, id = the root order. Detail `{ trip_id }`. `by: 'rider'` or no `by` → no row |
-| `delivery_came_back_corrected` ⚠️ Changed by 12r v0.9 (row U-1) | `DeliveryDelivered` with `after_came_back: true` | Subject `order`, id = the root order. Detail `{ trip_id }` |
-| `delivery_bag_checked` ⚠️ Changed by 12r v0.9 (row U-1) | `DeliveryBagChecked` | Subject `order`, id = the root order. Detail `{ trip_id, here, has_note }`; never the note |
 | `station_paused`, `station_capacity_set` | `StationPauseSet`, `StationCapacitySet` | station, value, reason |
 | `item_availability_set` | `ItemMadeAvailable`, `ItemMadeUnavailable` | item |
 | `request_closed` ⚠️ v0.7 (H6-4) | `AlertClosed` whose `alert_id` is in `audit_requests` (others → null) | actor = `audit_requests.requester_staff_id`; `approver_staff_id` = `by_staff_id` (the closer; null for a tick close); outcome = close reason (`obsolete`, …); envelope actor in `detail_json`; kind from `audit_requests` ⚠️ v0.8 (H7-3) |

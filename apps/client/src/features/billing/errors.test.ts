@@ -12,6 +12,10 @@ describe('[05 §8 Errors; §9] billingErrorKey (task 43a)', () => {
     expect(billingErrorKey('SERVICE_CHARGE_NOT_APPLIED', { bill_id: 'b1' })).toBe('errors.SERVICE_CHARGE_NOT_APPLIED');
   });
 
+  it('[05 v1.0.105 PC-5] BILL_NOT_OPEN with state money_given_back says why the payment stays, not "already closed"', () => {
+    expect(billingErrorKey('BILL_NOT_OPEN', { bill_id: 'b', state: 'money_given_back' })).toBe('billing.desk.rm.locked');
+  });
+
   it('BILL_NOT_OPEN with state cancelled reads the cancelled text; any other state the closed one', () => {
     expect(billingErrorKey('BILL_NOT_OPEN', { bill_id: null, state: 'cancelled' })).toBe('errors.BILL_NOT_OPEN_cancelled');
     expect(billingErrorKey('BILL_NOT_OPEN', { bill_id: 'b', state: 'closed' })).toBe('errors.BILL_NOT_OPEN');

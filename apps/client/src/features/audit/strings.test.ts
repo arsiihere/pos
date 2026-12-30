@@ -57,6 +57,11 @@ describe('[04 §8 Rules] audit strings', () => {
     for (const a of tk) expect(section, a).toContain(`| \`audit.action.${a}\` |`);
   });
 
+  it('[02q §3.5 H-2, T-26; QA P1-22] "I\'ll take it" reads as taking a table a guest opened, in both languages: never a "phone order" (delivery), never "the order taker" (a manager takes tables too)', () => {
+    expect(en['audit.reason.claimed']).toBe('Took a table that a guest opened');
+    expect(ur['audit.reason.claimed']).toBe('مہمان کی کھولی ہوئی میز لی');
+  });
+
   it('[04 §8 R20] every audit.* key is in ur or in docs/design/handoff/04/urdu-todo.md (not both); ur keeps the placeholders', () => {
     const urKeys = ur as Record<string, string | undefined>;
     const enKeys = en as Record<string, string>;

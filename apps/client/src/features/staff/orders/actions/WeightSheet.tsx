@@ -63,7 +63,7 @@ export function WeightSheet({ line, ident, onClose, onDone, onChanged }: WeightS
   return (
     <Sheet
       title={fill(t('weight.title'), { item: line.name })}
-      sub={t('weight.sub')}
+      sub={line.wanted_g === undefined ? t('weight.sub') : `${fill(t('weight.asked'), { w: `${kgText(line.wanted_g)} ${t('quantity.kg')}` })} · ${t('weight.sub')}`}
       ident={ident}
       onClose={onClose}
       actions={

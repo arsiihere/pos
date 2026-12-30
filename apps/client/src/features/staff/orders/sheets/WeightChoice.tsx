@@ -48,8 +48,8 @@ export function WeightChoice({
 }: {
   mode: WeightMode;
   text: string;
-  /** the pad's unit word ("kg" for g items, "L" for ml) */
-  unit: 'kg' | 'L';
+  /** the pad's unit word in the screen's language ("kg" for g items, "L" for ml) */
+  unit: string;
   /** only an item that requires weighing may be weighed later */
   canLater: boolean;
   onMode(mode: WeightMode): void;

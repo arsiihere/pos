@@ -17,6 +17,8 @@ const FORBIDDEN_COLUMNS: Record<string, readonly string[]> = {
 const FORBIDDEN_PATHS = /\$\.(note|disposition_note|values|details|supplier_name_freetext)\b/;
 /** ⚠️ 08 v1.4.9 O-1 (owner 2026-12-28): the one file that may read a supplier's name; it sends it without a phone number. */
 const SUPPLIER_READER = 'deliveries.ts';
+/** ⚠️ 17 v0.4 C-34, C-T14a: the one file that may read whole `audit` payloads (notes and texts of the forms); each text leaves through `withoutPhone` */
+const FORMS_READER = 'forms.ts';
 
 /** Every backtick template in a source file (the folder's SQL lives in them). */
 const templates = (src: string): string[] => [...src.matchAll(/`([^`]*)`/gs)].map((m) => m[1]!);
@@ -35,6 +37,9 @@ function scan(sql: string): string[] {
     const table = aliases.get(m[1]!);
     if (table !== undefined && FORBIDDEN_COLUMNS[table]?.includes(m[2]!)) found.push(`${table}.${m[2]}`);
   }
+  // a payload taken whole hides its paths from the check below: named with the streams it reads
+  const whole = [...sql.matchAll(/(?<![\w(])(?:(\w+)\.)?payload\b(?!\s*,\s*'\$)/gi)].some((m) => (m[1] === undefined ? aliases.has('events') : aliases.get(m[1]) === 'events'));
+  if (whole) found.push(`events.payload of ${[...new Set([...sql.matchAll(/stream_type\s*(?:=|IN)\s*(\([^)]*\)|'\w+')/gi)].flatMap((m) => [...m[1]!.matchAll(/'(\w+)'/g)].map((x) => x[1]!)))].sort().join('+') || 'any stream'}`);
   if (FORBIDDEN_PATHS.test(sql)) found.push(sql.match(FORBIDDEN_PATHS)![0]);
   return found;
 }
@@ -53,6 +58,9 @@ describe('[07 T24a, §7.5, C-17] static privacy scan of the owner-view SQL', () 
     expect(scan('SELECT o.customer_name FROM orders o')).toEqual(['orders.customer_name']);
     expect(scan('SELECT x FROM invoice_buyers')).toEqual(['invoice_buyers']);
     expect(scan("SELECT json_extract(e.payload, '$.note') FROM events e")).toEqual(['$.note']);
+    expect(scan("SELECT event_type, payload FROM events WHERE stream_type = 'audit'")).toEqual(['events.payload of audit']);
+    expect(scan('SELECT e.payload FROM events e')).toEqual(['events.payload of any stream']);
+    expect(scan("SELECT json_extract(e.payload, '$.kind') FROM events e WHERE e.stream_type = 'audit'")).toEqual([]);
     expect(scan('SELECT r.supplier FROM inventory_receipts r')).toEqual(['inventory_receipts.supplier']);
     expect(scan("SELECT json_extract(e.payload, '$.supplier_name_freetext') FROM events e")).toEqual(['$.supplier_name_freetext']);
   });
@@ -61,6 +69,6 @@ describe('[07 T24a, §7.5, C-17] static privacy scan of the owner-view SQL', () 
     const all = files(ROOT);
     expect(all.length).toBeGreaterThan(0);
     const findings = all.flatMap((f) => templates(readFileSync(f, 'utf8')).flatMap((sql) => scan(sql).map((x) => `${basename(f)}: ${x}`)));
-    expect(findings).toEqual([`${SUPPLIER_READER}: inventory_receipts.supplier`]);
+    expect(findings).toEqual([`${SUPPLIER_READER}: inventory_receipts.supplier`, `${FORMS_READER}: events.payload of audit`]);
   });
 });

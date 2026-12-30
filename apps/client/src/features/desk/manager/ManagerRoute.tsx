@@ -5,6 +5,7 @@ import { activeModes } from '../../billing/BillScreen';
 import { billingApi, type BillingTransport } from '../../billing/api';
 import { BILL_LIST_FRAMES, SHIFT_FRAMES } from '../../billing/frames';
 import { useShell } from '../../staff/shell/hooks';
+import { ClosingFormsRow, FormsCard } from '../../forms/FormsCard';
 import { t } from '../../../i18n';
 import { dt } from '../i18n';
 import { liveManager } from '../data/manager-live';
@@ -152,6 +153,8 @@ export function ManagerRoute(p: ManagerRouteProps) {
           dayOpen={dayKey}
           minGapHours={shell.config.snapshot()?.day_min_gap_hours ?? null}
           {...inventory}
+          // 17 v0.4 C-25, C-26
+          forms={{ card: <FormsCard from="day-close" />, row: <ClosingFormsRow /> }}
         />
       );
     default:
@@ -163,6 +166,7 @@ export function ManagerRoute(p: ManagerRouteProps) {
           can={p.can !== undefined ? { ...p.can, riders: ridersTile } : { today: false, trail: false, shifts: false, days: false, verify: false, audit: false, devices: false, test: false, close: false }}
           dayOpen={p.dayOpen ?? 'unknown'}
           {...inventory}
+          forms={<FormsCard from="manager" />}
           {...(p.startDay === undefined ? {} : { startDay: p.startDay })}
           {...(p.shared === undefined ? {} : { shared: p.shared })}
           {...(p.answerPath === undefined ? {} : { answerPath: p.answerPath })}

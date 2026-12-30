@@ -25,6 +25,7 @@ import { orderLines } from '../../orders/exports.js';
 import { branchConfig } from '../../sync/branch-config-holder.js';
 import { pendingVoids } from '../../voids/exports.js';
 import { BILL_IDENTIFIER_JSON, billIdentifierOf, tableNamesOf } from '../bill-identifier.js';
+import { GIVE_BACK_LOCK } from '../kinds/index.js';
 import { registerBillKindApply } from '../kinds/seam.js';
 import type { BillRequestDetails, RemovePaymentValues } from '../kinds/values.js';
 import {
@@ -118,7 +119,7 @@ export interface AddPaymentInnerOpts {
   settle?: boolean;
   collected_by_staff_id?: string;
   /**
-   * ⚠️ Changed by 12r v0.10 (05 v1.0.106 row B-3, v1.0.107 row B-1 (a)): a payment taken at the door that the cashier ticked at the
+   * ⚠️ Changed by 12r v0.10 (05 v1.0.110 row B-3, v1.0.107 row B-1 (a)): a payment taken at the door that the cashier ticked at the
    * rider's settle. A mode switched off since is priced and taken; every mode kind lands in To verify; its number was
    * checked by #8 (30 days, DP-10), so the one-day check here is skipped.
    */
@@ -165,7 +166,7 @@ export function addPaymentInTx(ctx: CommandCtx, p: AddPaymentPayload, opts: AddP
 
     // mode active in settings → tender only on a cash in (H2-28)
     const { billing: live, rules: atDay } = billingForBill(db, config, head);
-    const billing = opts.door === true ? withModesOn(live, [p.mode_id]) : live; // ⚠️ 12r v0.10 (05 v1.0.106 B-3)
+    const billing = opts.door === true ? withModesOn(live, [p.mode_id]) : live; // ⚠️ 12r v0.10 (05 v1.0.110 B-3)
     const mode = billing.settings.payment_modes.find((m) => m.mode_id === p.mode_id && m.is_active);
     if (mode === undefined) throw new DomainError('PAYMENT_MODE_NOT_FOUND', { mode_id: p.mode_id });
     // ⚠️ 05 v1.0.41 DB-2 (5): a mode with no tax rate takes no payment (in or out) — before every money check
@@ -374,6 +375,8 @@ interface PaymentOfRow {
   scope: 'seating' | 'key';
   split_state: 'open' | 'closed' | null;
   shift_state: 'open' | 'closed' | null;
+  /** ⚠️ 05 v1.0.105 PC-5: 1 = the payment's split has a live `out` */
+  given_back: 0 | 1;
   s_id: string | null;
   s_state: string | null;
   s_holder: string | null;
@@ -398,6 +401,7 @@ SELECT p.payment_id, p.bill_id, p.split_no, p.mode_id, p.payment_class, p.direct
        p.taken_by_staff_id, p.shift_id, p.added_at, p.removed_at,
        b.state AS bill_state, b.absorbed_into, b.reopen_count, b.scope, b.table_key AS bill_key,
        s.state AS split_state, sh.state AS shift_state,
+       EXISTS (SELECT 1 FROM bill_payments g WHERE g.bill_id = p.bill_id AND g.split_no = p.split_no AND g.direction = 'out' AND g.removed_at IS NULL) AS given_back,
        st.seating_id AS s_id, st.state AS s_state, st.holder_staff_id AS s_holder, st.primary_table_id AS s_primary_table_id,
        st.bill_requested_at AS s_bill_requested_at, st.opened_at AS s_opened_at,
        ${SEATING_TABLES_JSON('st.seating_id')} AS s_table_ids,
@@ -430,6 +434,8 @@ function requireRemovable(row: PaymentOfRow | undefined, payment_id: string): Pa
     // §9 `{ bill_id, state }` (DB-39's who / when / device is AddPayment's and CloseSplit's only)
     throw new DomainError('BILL_NOT_OPEN', { bill_id: row.bill_id, state: absorbed ? 'absorbed' : 'closed' });
   }
+  // ⚠️ 05 v1.0.105 PC-5 (QA P1-32): on a bill never closed, while a give-back of the split stands, no `in` of it is removed
+  if (row.direction === 'in' && row.given_back === 1 && row.reopen_count === 0) throw new DomainError('BILL_NOT_OPEN', { bill_id: row.bill_id, state: 'money_given_back' });
   // H1-9, owner R4: a payment on a closed shift is never removed (money back is an `out` on today's shift)
   if (row.shift_state !== 'open') throw new DomainError('SHIFT_NOT_OPEN', { reason: 'payment_shift_closed' });
   // ⚠️ 12r v0.10 §3.7a: that cash has left the drawer already (#17); taking it off the bill would send it out a second time
@@ -537,7 +543,7 @@ export const RemovePayment = defineCommand({
     // "PARKING …"; the phone reads "Token 7"), never only a seating's table (a token's removal card named no bill)
     const identifier = billIdentifierOf(row.ident_json, tableNamesOf(config), row.shift_day) || table_code;
     const details: BillRequestDetails = { amount: row.amount_minor, reason: p.reason_code, ...(identifier === null || identifier === '' ? {} : { identifier }) };
-    const display: AlertDisplay = { kind_label_key: 'alert.remove_payment.lock', table_code, point_code: null, requester_name: ctx.directory.get(staff_id)?.display_name ?? null, device_name: null };
+    const display: AlertDisplay = { kind_label_key: row.direction === 'out' ? GIVE_BACK_LOCK : 'alert.remove_payment.lock', table_code, point_code: null, requester_name: ctx.directory.get(staff_id)?.display_name ?? null, device_name: null };
     const raised = alerts.raise(ctx, {
       kind: 'remove_payment',
       subject: { stream_type: 'bill', stream_id: row.bill_id },

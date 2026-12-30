@@ -7,11 +7,12 @@ import { timeText } from '../alerts/labels';
 import { Page, StateLine } from '../inventory/parts';
 import { useShell } from '../staff/shell/hooks';
 import { isRefusal, useSend, useSupplierRead, useSupplierReads, whyNot } from './api';
-import { AddBillForm, canReduce, MoveForm, OpeningForm, ReduceForm, UndoForm, type Moving } from './BillForms';
+import { AddBillForm, canReduce, MoveForm, OpeningForm, ReduceForm, UndoForm, type Moving, type Stock } from './BillForms';
 import { copyFrom, copyText } from './copy';
 import { Choice, Foot } from './forms';
 import { cadenceText, day, happened, named, refusedText, rs } from './format';
 import { PayFields, PayOver, usePay, type Source } from './PayForm';
+import { BillPetty, NotPaidForm, UnjoinForm } from './Petty';
 import { PeriodPick, usePeriod } from './PeriodPick';
 import { AgreedNote, settlePeriod, SettleUp, startSettling, type Settling } from './SettleUp';
 import { LineDetail, pairOf, StatementTable } from './Statement';
@@ -28,6 +29,9 @@ type View =
   | { k: 'move'; of: Moving }
   | { k: 'settle' }
   | { k: 'undo'; line: SupplierLineWire }
+  /** ⚠️ 15 v0.3 O-33, O-34 */
+  | { k: 'unjoin'; line: SupplierLineWire }
+  | { k: 'not_paid'; line: SupplierLineWire; receipt_event_id: string }
   | { k: 'copy' };
 const PAGE: View = { k: 'page' };
 
@@ -48,7 +52,7 @@ export function SupplierPage({ supplier_id, name, today, list, reach, onBack, on
   const [view, setView] = useState<View>(PAGE);
   /** what was done, and the page as it was then: what we owe now is said once the page is read again */
   const [said, setSaid] = useState<{ text: string; on: SupplierStatementResponse | null; waits: boolean; /** more than one supplier is in the words: the balance names its own */ of?: string; /** the page it was first shown with */ at?: string } | null>(null);
-  const [stock, setStock] = useState(false);
+  const [stock, setStock] = useState<Stock>(null);
   /** "Settle up" is open, also under a form it opened: the page is read for its days, and every form comes back to it */
   const [settle, setSettle] = useState<Settling | null>(null);
   const form = !['page', 'line', 'copy', 'settle'].includes(view.k);
@@ -71,7 +75,7 @@ export function SupplierPage({ supplier_id, name, today, list, reach, onBack, on
       return was.at !== at || (was.waits && data.waiting === null) ? null : was;
     });
   }, [data]);
-  const go = (v: View) => (setSaid(null), setStock(false), setView(v));
+  const go = (v: View) => (setSaid(null), setStock(null), setView(v));
   // left while an answer was lost: it may have been written, so the page is read again
   const toPage = (): void => {
     setView(settle === null ? PAGE : { k: 'settle' });
@@ -108,7 +112,7 @@ export function SupplierPage({ supplier_id, name, today, list, reach, onBack, on
         t('kh.agree'),
         <>
           {said !== null && <Said text={said.text} of={undefined} owe={null} />}
-          {stock && <StockNote reach={reach} onLater={() => setStock(false)} />}
+          {stock !== null && <StockNote ask={stock === 'ask'} reach={reach} onLater={() => setStock(null)} />}
           {read.k === 'error' && <Failed text={whyNot(read.error)} again={() => void again()} />}
           <SettleUp
             data={data}
@@ -144,9 +148,9 @@ export function SupplierPage({ supplier_id, name, today, list, reach, onBack, on
           {...on}
           onCancel={toPage}
           onCorrect={reach.inventory ? (id) => navigate(deliveryHref(id)) : null}
-          onDone={({ reason }) => {
+          onDone={(p) => {
             done(t('kh.saved'));
-            setStock(reason === 'sent_back');
+            setStock(p.stock);
           }}
         />,
       );
@@ -171,6 +175,15 @@ export function SupplierPage({ supplier_id, name, today, list, reach, onBack, on
         />,
         () => setView({ k: 'line', line_id: view.line.line_id }),
       );
+    case 'unjoin':
+    case 'not_paid': {
+      const { line } = view;
+      const back = () => (setView({ k: 'line', line_id: line.line_id }), void again());
+      const title = `${happened(line)}${t('kh.comma')}${day(line.date)}`;
+      return view.k === 'unjoin'
+        ? inner(t('pj.undo'), <UnjoinForm join_id={line.entry_id} title={title} onCancel={back} onDone={done} />, back)
+        : inner(t('pj.not_paid'), <NotPaidForm supplier_id={supplier_id} receipt_event_id={view.receipt_event_id} title={title} onCancel={back} onDone={done} />, back);
+    }
     case 'copy':
       return inner(t('kh.copy'), <CopyCard data={data} />);
     case 'line': {
@@ -182,7 +195,7 @@ export function SupplierPage({ supplier_id, name, today, list, reach, onBack, on
     <Page key="page" title={named(shown)} onBack={onBack} backLabel={t('kh.title')}>
       <div className="kh">
         {said !== null && <Said text={said.text} of={said.of} owe={said.on === data ? null : data.balance_minor} />}
-        {stock && <StockNote reach={reach} onLater={() => setStock(false)} />}
+        {stock !== null && <StockNote ask={stock === 'ask'} reach={reach} onLater={() => setStock(null)} />}
         <Head data={data} onGo={go} onSettle={() => (setSettle(startSettling(data.today, data.agreed)), go({ k: 'settle' }))} />
         {data.agreed !== null && <AgreedNote agreed={data.agreed} />}
         <Waiting data={data} onDone={done} />
@@ -224,7 +237,7 @@ function Said({ text, of, owe }: { text: string; of: string | undefined; owe: nu
 }
 
 /** P-16: the bill moved, the goods did not */
-function StockNote({ reach, onLater }: { reach: Reach; onLater: () => void }) {
+function StockNote({ ask, reach, onLater }: { /** a typed bill: were its goods ever in the stock? */ ask: boolean; reach: Reach; onLater: () => void }) {
   const { permissions } = useShell();
   const may = reach.inventory && permissions.allowed('record-waste');
   return (
@@ -232,7 +245,7 @@ function StockNote({ reach, onLater }: { reach: Reach; onLater: () => void }) {
       <p>
         <b>{t('kh.stock.same')}</b>
       </p>
-      <p>{t('kh.stock.take_out')}</p>
+      <p>{t(ask ? 'kh.stock.came_in' : 'kh.stock.take_out')}</p>
       <div className="kh-btns">
         <button type="button" className="btn" onClick={onLater}>
           {t('kh.later')}
@@ -377,6 +390,7 @@ function LineCard({ supplier_id, line, pair, bill, reach, onGo }: { supplier_id:
   return (
     <LineDetail line={line} pair={pair} at={(ms) => timeText(ms, clock.utcOffsetMs)}>
       {isBill && bill.state !== 'to_follow' && bill.settle !== 'petty_cash' && <p>{fill(t(bill.open_minor === 0 ? 'kh.bill.paid' : 'kh.bill.left'), { amount: rs(bill.open_minor) })}</p>}
+      {isBill && <BillPetty bill={bill} />}
       {send.error !== null && <StateLine tone="danger" text={send.error} />}
       <div className="kh-btns is-fill">
         {isBill && bill.open_minor > 0 && (
@@ -405,6 +419,16 @@ function LineCard({ supplier_id, line, pair, bill, reach, onGo }: { supplier_id:
         {isBill && bill.kind === 'delivery' && receipt !== null && (
           <button type="button" className="btn" onClick={() => onGo({ k: 'move', of: { receipt_event_id: receipt, date: bill.date, amount_minor: bill.amount_minor, from: supplier_id, paid_minor: Math.max((bill.amount_minor ?? 0) - bill.open_minor, 0) } })}>
             {t('kh.move')}
+          </button>
+        )}
+        {isBill && bill.kind === 'delivery' && bill.settle === 'petty_cash' && receipt !== null && (
+          <button type="button" className="btn" onClick={() => onGo({ k: 'not_paid', line, receipt_event_id: receipt })}>
+            {t('pj.not_paid')}
+          </button>
+        )}
+        {line.kind === 'petty' && !line.undone && (
+          <button type="button" className="btn" onClick={() => onGo({ k: 'unjoin', line })}>
+            {t('pj.undo')}
           </button>
         )}
         {line.can_undo !== null && (

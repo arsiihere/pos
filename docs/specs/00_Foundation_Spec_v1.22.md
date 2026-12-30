@@ -1716,6 +1716,8 @@ Paginated lists add `"meta": { "next_cursor": "<opaque>" | null }` (§6.3).
 > ⚠️ Changed by 12 v1.5 (append only, no bump, R34): 409 `DELIVERY_AREA_PAUSED`, `DELIVERY_PAY_PLAN_INVALID`, `RIDER_NOT_IN`, `RIDER_ON_TRIP`, `DELIVERY_ID_ALREADY_EXISTS` (12 §9).
 >
 > ⚠️ Changed by 05 v1.0.101 (append only, no bump, R34): 422 `FISCAL_NOT_AVAILABLE`, 409 `FISCALIZE_LATER_INVALID` (05 §9, rows FB-1, FB-10).
+>
+> ⚠️ Changed by 02q v1.0 (append only, no bump, R34): 404 `QR_CODE_INVALID`, 401 `GUEST_TOKEN_INVALID`, 409 `QR_NOT_ALLOWED`, `QR_LINE_GONE`, `QR_QUOTE_CHANGED`, `QR_ITEMS_REFUSED`, `TABLE_ALREADY_CLAIMED`, 422 `QR_CART_FULL` (02q §9).
 
 > ⚠️ Changed by 05 v1.0.37 (owner 2026-11-28 QA-R2, R2-1): appended from 05 §9 (append only, no bump, R34; code, status, `details` and when returned are 05 §9's) — 409 `BILL_DUE_CHANGED` (`{ split_no, expected_minor, due_minor }`: an `AddPayment` whose `expected_due_minor` differs from the split's due before the payment — the bill changed since the screen read it).
 >

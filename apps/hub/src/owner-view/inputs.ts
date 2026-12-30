@@ -1,6 +1,7 @@
 import {
   buildReport,
   DISCOUNT_CODE_PATTERN,
+  GUEST_ACTOR_ID,
   ID_KEY_PATTERN,
   type OwnerAuditRow,
   type OwnerDay,
@@ -10,14 +11,18 @@ import {
   type OwnerItemsMeta,
   type OwnerLabelFacts,
   type OwnerLiveInputs,
+  type OwnerQr,
+  type OwnerSuggestion,
   type OwnerSessionBounds,
   type OwnerShortage,
   type OwnerWasteRow,
   type ReportDocInput,
+  type OwnerPurchases,
   shortageOf,
 } from '@pos/domain';
 import type { BranchConfig, DailySheetClosedPayload } from '@pos/events';
 import type Database from 'better-sqlite3';
+import type { EngineState } from '@pos/engine';
 import type { FastifyBaseLogger } from 'fastify';
 import { BILL_KEY_FIRST_ORDER, ORDER_CHECK_SHOWED_BEFORE } from '../billing/check-printed.js';
 import { hubBilling } from '../billing/defaults.js';
@@ -25,7 +30,10 @@ import { deskReport } from '../billing/queries/desk-money.js';
 import { loadReportInput } from '../billing/queries/reports.js';
 import { FOOD_COST_DAY_RETURNS_SQL, foodCostDayFrom, type DayReturnRow, type FoodCostDay, type FoodCostReads } from '../inventory/queries/food-cost.js';
 import { costInputsFor } from '../inventory/inputs.js';
+import type { ReadBuying } from './buying.js';
+import { dayForms } from './forms.js';
 import type { ReadDeliveries } from './deliveries.js';
+import type { ReadStock } from './stock.js';
 import { readDayInvoiceLines, readDayLines, readDayOrderEvents } from '../inventory/usage.js';
 
 // 07 v0.9.2 §7.1 (R6): the owner build's reads, in order, on `ownerReadDb` only, in ONE read transaction (one
@@ -113,8 +121,21 @@ SELECT m.stock_item_id, m.qty_stock_units, m.unit_cost_micro, m.actor_id, json_e
 /**
  * Read 12 (§7.5): the label facts of the bills, orders and seatings the doc names: a bill's seating table, else its first
  * order's type / token / car type (by bill_orders, else by its bill key: re-check F2); an order's type / token / car type and its seating's table; a seating's table. Never a
- * plate, a name, a phone or a key. Plus MIN(bill_payments.added_at) of the open X's payments to verify (§3.5).
+ * plate, a name, a phone or a key. Plus the day's rounds from guests' phones (02q X-10a), and MIN(bill_payments.added_at) of the open X's payments to verify (§3.5).
  */
+/** ⚠️ 15 v0.3 O-37: `for_order` 2 = an order was picked, 1 = it was made afterwards, 0 = from before 8B: in neither number. */
+const PURCHASES = `SELECT COUNT(*) AS received, COALESCE(SUM(for_order = 1), 0) AS without_order
+  FROM inventory_receipts WHERE business_day_id = ? AND reversed = 0 AND for_order > 0`;
+
+/** Optional as the deliveries are: when it cannot be read, the day goes without it. */
+function purchasesOf(db: Database.Database, business_day_id: string): OwnerPurchases | undefined {
+  try {
+    return db.prepare(PURCHASES).get(business_day_id) as OwnerPurchases;
+  } catch {
+    return undefined;
+  }
+}
+
 const LABELS_SQL = `
 SELECT 'bill' AS k, b.bill_id AS id, b.order_type, s.primary_table_id AS table_id, o.token, o.car_type, NULL AS at
   FROM json_each(@bill_ids) j JOIN bills b ON b.bill_id = j.value
@@ -132,7 +153,16 @@ SELECT 'seating', s.seating_id, 'dine_in', s.primary_table_id, NULL, NULL, NULL
   FROM json_each(@seating_ids) j JOIN seatings s ON s.seating_id = j.value
 UNION ALL
 SELECT 'pay', NULL, NULL, NULL, NULL, NULL, MIN(p.added_at)
-  FROM json_each(@payment_ids) j JOIN bill_payments p ON p.payment_id = j.value`;
+  FROM json_each(@payment_ids) j JOIN bill_payments p ON p.payment_id = j.value
+UNION ALL
+SELECT 'qr', o.order_id, NULL, NULL, NULL, NULL, NULL
+  FROM json_each(@day_order_ids) j JOIN orders o ON o.order_id = j.value
+ WHERE o.placed_by = '${GUEST_ACTOR_ID}' AND o.cancelled_at IS NULL
+UNION ALL
+SELECT 'taken', l.order_item_id, l.suggested_from, NULL, NULL, NULL, NULL
+  FROM json_each(@day_order_ids) j JOIN order_lines l ON l.order_id = j.value WHERE l.suggested_from IS NOT NULL
+UNION ALL
+SELECT 'shown', q.item_id, q.from_item_id, NULL, q.shown, NULL, NULL FROM qr_suggestion_shown q WHERE q.business_date = @business_date`;
 
 interface WasteRow {
   stock_item_id: string;
@@ -219,6 +249,42 @@ function openUnits(config: BranchConfig, reads: FoodCostReads, staffNames: Recor
   return foodCostDayFrom(config, { ...reads, lines }, staffNames).items.reduce((n, r) => n + r.units_sold, 0);
 }
 
+/** 02q X-10a: the rounds from the guests' phones, by Food cost's own rules on their lines only; none = undefined. */
+function qrOf(config: BranchConfig, reads: FoodCostReads, rounds: ReadonlySet<string>, staffNames: Record<string, string>, offered: Offered): OwnerQr | undefined {
+  if (rounds.size === 0) return undefined;
+  const day = foodCostDayFrom(config, { ...reads, lines: reads.lines.filter((l) => rounds.has(l.order_id)) }, staffNames);
+  const suggestions = suggestionsOf(config, reads, staffNames, offered);
+  return { rounds: rounds.size, sales_minor: Number(day.totals.revenue_minor), ...(suggestions.length === 0 ? {} : { suggestions }) };
+}
+
+interface Offered {
+  /** order_item_id → the dish it was offered beside */
+  taken: Map<string, string>;
+  shown: Array<{ from_item_id: string; item_id: string; shown: number }>;
+}
+const MOST_PAIRS = 200;
+/** 02q X-10, G-4: per pair how often it stood on a phone and what it sold for, by Food cost's rules on those lines only. */
+function suggestionsOf(config: BranchConfig, reads: FoodCostReads, staffNames: Record<string, string>, { taken, shown }: Offered): OwnerSuggestion[] {
+  const pairs = new Map<string, OwnerSuggestion>();
+  const pair = (from_item_id: string, item_id: string) => {
+    const key = JSON.stringify([from_item_id, item_id]);
+    let p = pairs.get(key);
+    if (p === undefined) pairs.set(key, (p = { from_item_id, item_id, shown: 0, units: 0, sales_minor: 0 }));
+    return p;
+  };
+  for (const s of shown) pair(s.from_item_id, s.item_id).shown += s.shown;
+  for (const from of new Set(taken.values())) {
+    const day = foodCostDayFrom(config, { ...reads, lines: reads.lines.filter((l) => taken.get(l.order_item_id) === from) }, staffNames);
+    for (const r of day.items) {
+      if (!('item_id' in r) || r.line_kind !== 'item') continue;
+      const p = pair(from, r.item_id);
+      p.units += r.units_sold;
+      p.sales_minor += Number(r.revenue_minor);
+    }
+  }
+  return [...pairs.values()].sort((a, b) => b.sales_minor - a.sales_minor || b.shown - a.shown).slice(0, MOST_PAIRS);
+}
+
 export interface OwnerRead {
   /** Read 0: the snapshot's high-water seq (travels in the push envelope, not in the doc). */
   built_seq: number;
@@ -233,7 +299,7 @@ export async function readOwnerInputs(
   db: Database.Database,
   config: BranchConfig,
   business_day_id: string,
-  o: { now: number; utc_offset_ms: number; deliveries?: ReadDeliveries; log?: Pick<FastifyBaseLogger, 'warn'> },
+  o: { now: number; utc_offset_ms: number; deliveries?: ReadDeliveries; buying?: ReadBuying; stock?: ReadStock; day?: EngineState['business_day']; log?: Pick<FastifyBaseLogger, 'warn'> },
 ): Promise<OwnerRead | null> {
   db.exec('BEGIN');
   try {
@@ -304,11 +370,19 @@ export async function readOwnerInputs(
       order_ids: JSON.stringify([...orderIds12]),
       seating_ids: JSON.stringify([...seatingIds12]),
       payment_ids: JSON.stringify(open?.unverifiedIds ?? []),
-    }) as Array<OwnerLabelFacts & { k: 'bill' | 'order' | 'seating' | 'pay'; id: string | null; at: number | null }>; // 12
+      day_order_ids: JSON.stringify(orderIds),
+      business_date: session.business_date,
+    }) as Array<OwnerLabelFacts & { k: 'bill' | 'order' | 'seating' | 'pay' | 'qr' | 'taken' | 'shown'; id: string | null; at: number | null }>; // 12
     const labels = { bills: {} as Record<string, OwnerLabelFacts>, orders: {} as Record<string, OwnerLabelFacts>, seatings: {} as Record<string, OwnerLabelFacts> };
     let oldestToVerify: number | null = null;
+    const phoneRounds = new Set<string>();
+    const offered: Offered = { taken: new Map(), shown: [] };
     for (const { k, id, at, ...facts } of labelRows) {
       if (k === 'pay') oldestToVerify = at;
+      else if (k === 'qr') phoneRounds.add(id!);
+      // the columns carry other things here: the dish it stood beside, and how often
+      else if (k === 'taken') offered.taken.set(id!, facts.order_type as string);
+      else if (k === 'shown') offered.shown.push({ from_item_id: facts.order_type as string, item_id: id!, shown: facts.token as number });
       else if (id !== null) (k === 'bill' ? labels.bills : k === 'order' ? labels.orders : labels.seatings)[id] = facts;
     }
     const live: OwnerLiveInputs | null =
@@ -326,17 +400,25 @@ export async function readOwnerInputs(
     // read 13 is every staff name: a superset of the eaters' (the lookup is by id). A throw → an empty items section (C-16).
     let items: OwnerItem[] = [];
     let items_meta: OwnerItemsMeta | undefined;
+    let qr: OwnerQr | undefined;
     try {
       const staffNames = Object.fromEntries(staff.map((s) => [s.staff_id, s.display_name]));
       const day = foodCostDayFrom(config, { lines, invoiceLines, events, dayRows }, staffNames);
       items = itemsOf(config, day.items);
       items_meta = { coverage_bp: day.totals.coverage_bp, revenue_minor: Number(day.totals.revenue_minor), open_units: openUnits(config, { lines, invoiceLines, events, dayRows }, staffNames) };
+      qr = qrOf(config, { lines, invoiceLines, events, dayRows }, phoneRounds, staffNames, offered);
     } catch {
       items = [];
       items_meta = undefined;
+      qr = undefined;
     }
     // ⚠️ 08 v1.4.9 E6-3: only the newest session's document carries the deliveries
     const deliveries = session.end_seq === null ? await o.deliveries?.(db, config) : undefined;
+    // ⚠️ 15 v0.4 O-38: and what the owner compares and what is there
+    if (session.end_seq === null) await yieldNow();
+    const buying = session.end_seq === null ? o.buying?.(db, config, session.business_date) : undefined;
+    const stock = session.end_seq === null ? await o.stock?.(db, config, o.day ?? null, o.now) : undefined;
+    const purchases = purchasesOf(db, business_day_id);
     // ⚠️ 16 v0.2 K-6, K-7: an open day has no sheet yet
     let shortage: OwnerShortage | null | undefined = null;
     if (session.closed) {
@@ -349,9 +431,11 @@ export async function readOwnerInputs(
         o.log?.warn({ err, business_day_id }, 'owner day: the daily sheet could not be read');
       }
     }
+    await yieldNow();
+    const forms = dayForms(db, business_day_id, o.log); // ⚠️ 17 v0.4 C-33: + 1 statement
     return {
       built_seq,
-      inputs: { branch_id: config.branch_id, utc_offset_ms: o.utc_offset_ms, session, report, names: namesOf(config, staff), invoices, items, ...(items_meta === undefined ? {} : { items_meta }), ...(deliveries === undefined ? {} : { deliveries }), ...(shortage === undefined ? {} : { shortage }), audit, waste, labels, live },
+      inputs: { branch_id: config.branch_id, utc_offset_ms: o.utc_offset_ms, session, report, names: namesOf(config, staff), invoices, items, ...(items_meta === undefined ? {} : { items_meta }), ...(qr === undefined ? {} : { qr }), ...(deliveries === undefined ? {} : { deliveries }), ...(buying === undefined ? {} : { buying }), ...(stock === undefined ? {} : { stock }), ...(purchases === undefined ? {} : { purchases }), ...(shortage === undefined ? {} : { shortage }), ...(forms === undefined ? {} : { forms }), audit, waste, labels, live },
     };
   } finally {
     db.exec('COMMIT');

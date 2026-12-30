@@ -1,4 +1,4 @@
-// 12r v0.10 §3.7 DP-12, DP-12b (P-20), §6.4 `VerifyPayment`; 05 v1.0.107 B-1 (b) – (f), 07 v0.9.16 O-2; §10.1 test R9b: who
+// 12r v0.10 §3.7 DP-12, DP-12b (P-20), §6.4 `VerifyPayment`; 05 v1.0.111 B-1 (b) – (f), 07 v0.9.17 O-2; §10.1 test R9b: who
 // carries a payment that never came, every correction of it, and what each reader says of it. Real commands only (the
 // rider's repayment too). Every test ends with a rebuild from the events = live, delivery and billing.
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -166,7 +166,7 @@ describe('[12r DP-12, R9b] who carries it', () => {
 
     ok(await lost(a.payment_id, 'restaurant'));
     expect([await figures(), standing(), await billRow(a.order_id)]).toEqual([[0, []], [], 0]);
-    expect(report().not_received).toEqual({ count: 1, amount_minor: a.due, marked_by: [MANAGER], by_charge: [{ charge: 'restaurant', count: 1, amount_minor: a.due }] }); // the day's loss stays, with who carries it (05 v1.0.107 B-1 (f))
+    expect(report().not_received).toEqual({ count: 1, amount_minor: a.due, marked_by: [MANAGER], by_charge: [{ charge: 'restaurant', count: 1, amount_minor: a.due }] }); // the day's loss stays, with who carries it (05 v1.0.111 B-1 (f))
     const before = eventsNow();
     expect(ok(await lost(a.payment_id, 'restaurant')).result).toMatchObject({ changed: false });
     expect(eventsNow()).toBe(before);
@@ -431,7 +431,7 @@ describe('[12r DP-12b, P-20] received under another number', () => {
   });
 });
 
-describe('[05 v1.0.107 B-1 (f), R9b] the card total', () => {
+describe('[05 v1.0.111 B-1 (f), R9b] the card total', () => {
   it('a card payment not received leaves the POS card total of the day, so it is not a card difference as well', async () => {
     const [a, b] = [await ticked({ mode_id: CARD }), await ticked({ mode_id: CARD })];
     const pos = () => report().card_methods.find((m) => m.mode_id === CARD)!.pos_total_minor;
@@ -445,7 +445,7 @@ describe('[05 v1.0.107 B-1 (f), R9b] the card total', () => {
   });
 });
 
-it('[05 v1.0.107 B-1 (f)] the next day: a loss first marked now is on its report; one that day had already, with another choice now, is not counted again; that closed day\'s card total stays', async () => {
+it('[05 v1.0.111 B-1 (f)] the next day: a loss first marked now is on its report; one that day had already, with another choice now, is not counted again; that closed day\'s card total stays', async () => {
   const [a, b] = [await ticked({ mode_id: CARD }), await ticked({ mode_id: CARD })];
   ok(await lost(a.payment_id, 'cashier'));
   await closeShift();

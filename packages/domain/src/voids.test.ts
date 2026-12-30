@@ -9,7 +9,7 @@ import {
 } from './voids';
 
 describe('void constants', () => {
-  it('[04 §4.4] VOID_REASON_CODES holds the six reasons exactly (+ walk_out, 05 row V-2)', () => {
+  it('[04 §4.4] VOID_REASON_CODES holds the reasons exactly (+ walk_out, 05 row V-2; + wrong_qr_order, 02q X-8)', () => {
     expect(VOID_REASON_CODES).toStrictEqual([
       'customer_changed_mind',
       'wrong_order_taken',
@@ -17,6 +17,7 @@ describe('void constants', () => {
       'quality',
       'other',
       'walk_out',
+      'wrong_qr_order',
     ]);
   });
 
@@ -26,7 +27,7 @@ describe('void constants', () => {
 
   it('[04 §4.4] the types are the literal unions of §4.4', () => {
     expectTypeOf<VoidReasonCode>().toEqualTypeOf<
-      'customer_changed_mind' | 'wrong_order_taken' | 'too_late' | 'quality' | 'other' | 'walk_out'
+      'customer_changed_mind' | 'wrong_order_taken' | 'too_late' | 'quality' | 'other' | 'walk_out' | 'wrong_qr_order'
     >();
     expectTypeOf<VoidDisposition>().toEqualTypeOf<'moved' | 'wastage' | 'staff_meal' | 'other'>();
     expectTypeOf<VoidBlock>().toEqualTypeOf<

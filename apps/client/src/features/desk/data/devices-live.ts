@@ -1,5 +1,5 @@
 import type { RequestView } from '../../alerts/RequestsToAnswer';
-import { alertText, itemQty, reasonText, replacesText } from '../../alerts/labels';
+import { alertText, isGiveBack, itemQty, reasonText, replacesText } from '../../alerts/labels';
 import { t, type MessageKey } from '../../../i18n';
 import { en } from '../../../i18n/en';
 import { billingApi, type BillingTransport } from '../../billing/api';
@@ -22,8 +22,8 @@ export function phoneRequests(views: readonly RequestView[]): PhoneRequest[] {
 }
 
 /** ⚠️ 05 v1.0.48 QB-11 (R2-30): the kind's name for the card's chip ("Remove service charge"), when 01d has one */
-function chipOf(kind: string): { chip?: string } {
-  const key = `alert.${kind}.name`;
+function chipOf(v: RequestView): { chip?: string } {
+  const key = isGiveBack(v) ? 'alert.remove_give_back.name' : `alert.${v.kind}.name`; // ⚠️ 05 v1.0.106 PC-6
   return Object.hasOwn(en, key) ? { chip: t(key as MessageKey) } : {};
 }
 
@@ -40,7 +40,7 @@ export function phoneRequestOf(v: RequestView): PhoneRequest {
     raised_at: v.raised_at,
     // ⚠️ 05 v1.0.68 QA11 NIT: the card's Reason row says the reason — the title never repeats it ("… · Cold" twice)
     title: withoutReason(alertText(v), reasonText(d.reason ?? null, v.card ?? null)),
-    ...chipOf(v.kind),
+    ...chipOf(v),
     bill: d.identifier !== undefined || v.card?.table_code != null ? { label: d.identifier ?? v.card?.table_code ?? '' } : null,
     item: itemText(d.item, d.quantity), // ⚠️ 05 v1.0.47 QA-14 (F44)
     amount_minor: d.amount ?? null,
@@ -86,7 +86,7 @@ export async function withRequestFacts(transport: BillingTransport, requests: re
         note: f.note,
         ...totals,
         ...(f.paid_by === null ? {} : { paid_by: f.paid_by }),
-        ...(pay === null ? {} : { payment_of: { method: pay.method, name: pay.name, at: pay.at }, amount_minor: r.amount_minor ?? pay.amount_minor }),
+        ...(pay === null ? {} : { payment_of: { method: pay.method, name: pay.name, at: pay.at, given_back: pay.given_back }, amount_minor: r.amount_minor ?? pay.amount_minor }),
       };
     }),
   );

@@ -269,6 +269,7 @@ function composeSales(m: MergedOwnerDays, pool: readonly OwnerDayAnyVersion[], n
     items: m.items,
     items_coverage: m.items_meta === null ? null : { coverage_bp: m.items_meta.coverage_bp, unreliable: m.items_meta.coverage_bp < UNRELIABLE_BELOW_BP },
     items_open_units: m.items_meta?.open_units ?? null,
+    qr: m.qr,
     categories: m.items === null ? null : [...categories.values()],
   };
 }

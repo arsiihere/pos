@@ -108,7 +108,7 @@ test('[08 #82; E5-13, E5-14] a bill of three items that differs, matches after o
   await button('inventory.save').click();
   await expect(page.locator('.inv-dlg')).toContainText('Onions was Rs 100 per kg last time'); // 60 % more: asked (E5-4)
   await page.locator('.inv-dlg').getByRole('button', { name: 'Yes, Rs 160' }).click();
-  await expect(page.locator('.inv__top')).toHaveText('Saved');
+  await expect(page.locator('.inv__top')).toHaveText(/^Saved\. Order \u2066\d+\u2069 was made afterwards$/); // ⚠️ Changed by 15 v0.3 O-20: goods nobody ordered make their order
 });
 
 test('[QA P5-06] a long name of an item is whole beside its rate and amount, at every size', async () => {
@@ -150,7 +150,7 @@ test('[08 #82; E5-16, E5-17] a bill that does not match is saved with what is kn
   await pick(0, 'Chicken', '90');
   await from('Al-Karim Poultry');
   await button('inventory.save').click();
-  await expect(page.locator('.inv__top')).toHaveText('Saved. Rate not confirmed: Chicken. Add it under Deliveries.');
+  await expect(page.locator('.inv__top')).toHaveText(/^Saved\. Order \u2066\d+\u2069 was made afterwards\. Rate not confirmed: Chicken\. Add it under Deliveries\.$/); // ⚠️ Changed by 15 v0.3 O-20: goods nobody ordered make their order
   await button('inventory.action.receive').click();
   await from('City Vegetables', true);
   await pick(0, 'Ginger', '3');
@@ -193,7 +193,7 @@ test('[08 #82; E5-19, E5-17] Close names what came without an amount; the sheet 
   await closeSheetDay(kit);
   await on.everywhere(page, baseURL, '29-close', async () => {
     await page.locator('.inv__closeopen').click();
-    await expect(page.locator('.inv__nobill')).toContainText('Chicken 90 kg');
+    await expect(page.locator('.inv__nobill')).toContainText(/Chicken (90 kg|\u206890 کلو\u2069)/); // 08 v1.4.12 W-1: in Urdu کلو
   });
   await page.locator('.inv__closeopen').click();
   // QA P5-10, picture 29: on the phone the button stands under the text, both over the full width

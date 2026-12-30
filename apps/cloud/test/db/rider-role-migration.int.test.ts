@@ -66,7 +66,8 @@ describe('[12 v1.3 row B-1, test 12] cloud migration 0035_rider_role.sql', () =>
     const after = await versions();
     // ⚠️ 12 v1.5 DR-5 (01b v1.21): tA + 1 more by 0035 (pause-delivery-area on its Owner); tB has no active Owner / Manager
     // ⚠️ 14 v0.3 R-1 (01b v1.23): tA + 1 more by 0040 (manage-suppliers on its Owner)
-    expect(after['tA']).toBe(before['tA']! + 3);
+    // 15 v0.3 R-1: + 1 more by 0041 (order-stock on the same roles; ordering-migration.int.test.ts)
+    expect(after['tA']).toBe(before['tA']! + 4);
     expect(after['tB']).toBe(before['tB']! + 1);
     await migrate(pool, migrationsDir, fixedClock(T));
     expect(await versions()).toEqual(after);

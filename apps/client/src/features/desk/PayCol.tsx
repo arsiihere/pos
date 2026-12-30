@@ -307,6 +307,8 @@ export interface CashProps {
   gave: number | null;
   noteSel: 'exact' | number | null;
   why: DeskKey | null;
+  /** ⚠️ 05 v1.0.105 PC-1: the bill's block with its dish, in words (over `why`) */
+  whyText?: string | null;
   whyDanger?: boolean;
   err: ReactNode | null;
   busy: boolean;
@@ -432,11 +434,11 @@ export function PayCash(p: CashProps) {
       foot={
         <>
           {p.footTop}
-          {p.why !== null && <Why k={p.why} danger={p.whyDanger} />}
+          {p.whyText != null ? <Why text={p.whyText} danger /> : p.why !== null && <Why k={p.why} danger={p.whyDanger} />}
           {short ? (
             <PaidBtn label={<DtText k="pay.short_btn" v={{ n: <Rs m={p.due - p.gave!} /> }} />} disabled onClick={() => undefined} icon={null} kbd={false} />
           ) : (
-            <PaidBtn label={p.paidLabel ?? dt('pay.paid')} disabled={p.why !== null || p.doneDisabled || p.busy || p.gave === null} onClick={p.onPaid} />
+            <PaidBtn label={p.paidLabel ?? dt('pay.paid')} disabled={p.why !== null || p.whyText != null || p.doneDisabled || p.busy || p.gave === null} onClick={p.onPaid} />
           )}
         </>
       }
@@ -739,26 +741,50 @@ export function paidParts(
   return [...out.values()];
 }
 
-/** `payments`: 12r QA R-30, a reopened bill's payments with Remove (row 9 of 12r §3.7a starts here) */
-export function PaySettled({ disabled, onClose, footTop, payments, err = null }: { disabled: boolean; onClose: () => void; footTop?: ReactNode; payments?: ReactNode; /** why Remove or Close was refused */ err?: ReactNode }) {
+/** ⚠️ 05 v1.0.105 PC-2: the payment is in, the bill could not close — said until the block goes; its change, once */
+export function TakenNote({ text, change }: { text: ReactNode | null; change: number }) {
+  return (
+    <>
+      {text !== null && (
+        <div className="tk-banner tk-banner--warn dk-hold" role="status" data-taken="">
+          <Ico n="info" />
+          <span className="grow">{text}</span>
+        </div>
+      )}
+      {change > 0 && (
+        <div className="dk-done__change" data-taken-change="">
+          <span>{dt('pay.change')}</span>
+          <Money m={change} />
+        </div>
+      )}
+    </>
+  );
+}
+
+/** `blocked` (PC-2): the money is in but something still stops the close — never "Close it".
+ *  `top` also carries the bill's payments (on a reopened bill with Remove: row 9 of 12r §3.7a starts here, QA R-30); `err`: why Remove or Close was refused */
+export function PaySettled({ disabled, blocked = false, onClose, footTop, top, whyText, err = null }: { disabled: boolean; blocked?: boolean; onClose: () => void; footTop?: ReactNode; top?: ReactNode; whyText?: ReactNode; err?: ReactNode }) {
   return (
     <PayShell
       body={
         <>
           <div className="dk-msgslot dk-msgslot--q">
-            <h2 className="dk-q">{t('billing.desk.settled_q')}</h2>
+            <h2 className="dk-q">{t(blocked ? 'billing.blocks.head' : 'billing.desk.settled_q')}</h2>
           </div>
-          <div className="tk-hint" data-settled>
-            <Ico n="info" cls="ico ico--sm" />
-            {t('billing.desk.settled_hint')}
-          </div>
-          {payments}
+          {!blocked && (
+            <div className="tk-hint" data-settled>
+              <Ico n="info" cls="ico ico--sm" />
+              {t('billing.desk.settled_hint')}
+            </div>
+          )}
+          {top}
           {err !== null && <ErrSlot>{err}</ErrSlot>}
         </>
       }
       foot={
         <>
           {footTop}
+          {whyText != null && <Why text={whyText} danger />}
           <PaidBtn label={t('billing.desk.close_paid')} disabled={disabled} onClick={onClose} />
         </>
       }

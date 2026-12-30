@@ -143,7 +143,7 @@ describe('[12 row A-1] delivery config', () => {
     const item = (await call(f, 'PUT', '/v1/admin/delivery/charge-item', { name: 'Delivery charge', tax_class_id: tc })).json().data.charge_item;
     await call(f, 'PUT', branchUrl(f, 'delivery-settings'), SETTINGS);
     const full = await snapshotOf(f);
-    expect(statements).toBe(31); // ⚠️ 14 v0.3 C-1: + 1 suppliers; ⚠️ 12 v1.3 A-1: the builder's 29 + 1 delivery read
+    expect(statements).toBe(34); // 17 v0.4 §3: + 1 forms; 02q §5.3: + 1 table_qr; 15 v0.3 C-1: + 1 ordering; ⚠️ 14 v0.3 C-1: + 1 suppliers; ⚠️ 12 v1.3 A-1: the builder's 29 + 1 delivery read
     expect(BranchConfigSnapshotSchemaV4.safeParse(full).success).toBe(true);
     const snap = full.delivery!;
     expect(snap).toMatchObject({ ...SETTINGS, slow_kitchen_ms: 1_500_000, rush_open_orders: 10, charge_item: item, areas: [{ area_id: A, name: 'A', travel_ms: 600_000, min_order_minor: null, is_active: true, sort: 0, aliases: [] }] });
@@ -183,7 +183,7 @@ describe('[12 row A-1] delivery config', () => {
     expect((await snapshotOf(f)).delivery).toMatchObject({ slow_kitchen_ms: 1_800_000, rush_open_orders: 12 });
   });
 
-  // ⚠️ 12r v0.10 DP-1 (R9; 01a v2.25 S-1)
+  // ⚠️ 12r v0.10 DP-1 (R9; 01a v2.27 S-1)
   it('[12r R9] card at the door: off unless switched on; an older body keeps it; the snapshot has the key only while it is on', async () => {
     const f = await restaurantFixture(cloud);
     const tc = await taxClass(f);
@@ -212,7 +212,7 @@ describe('[12 row A-1] delivery config', () => {
     expect((await call(f, 'PUT', branchUrl(f, 'delivery-settings'), { ...SETTINGS, door_card_enabled: 'yes' })).statusCode).toBe(400);
   });
 
-  it('[12r v0.10 GT-8, MP-3, RL-8; 01a v2.26 S-1; R21] tracking needs the restaurant\'s point; the point is both numbers or none; each key is in the snapshot only when on, or set', async () => {
+  it('[12r v0.10 GT-8, MP-3, RL-8; 01a v2.28 S-1; R21] tracking needs the restaurant\'s point; the point is both numbers or none; each key is in the snapshot only when on, or set', async () => {
     const f = await restaurantFixture(cloud);
     await call(f, 'PUT', '/v1/admin/delivery/charge-item', { name: 'Delivery charge', tax_class_id: await taxClass(f) });
     const url = branchUrl(f, 'delivery-settings');

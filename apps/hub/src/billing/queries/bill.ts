@@ -19,12 +19,12 @@ import {
   type ComputeClosedSplit,
   type ComputeDiscount,
   type ComputeLine,
-  type ComputeMode,
   type ComputePayment,
   type ComputePlan,
   type ComputeRules,
   type ComputeTotals,
   type Identifier,
+  coversOwnTable,
 } from '@pos/domain';
 import type { BranchConfig } from '@pos/events';
 import type Database from 'better-sqlite3';
@@ -42,7 +42,7 @@ import type { PendingVoid } from '../../voids/contracts.js';
 import { pendingVoids } from '../../voids/exports.js';
 import { billingForBill, openBillOf, openingScBp, type BillHead, type BillRef } from '../commands/ensure-bill.js';
 import { holdView, type BillHoldView } from '../hold.js';
-import type { HubBilling } from '../defaults.js';
+import { computeModes, type HubBilling } from '../defaults.js';
 import { deliveryChargeItemId, deliveryLabel } from '../delivery-locks.js';
 
 type PaymentClass = 'cash' | 'digital';
@@ -538,7 +538,7 @@ export function covers(
   if (scope === 'branch') return true;
   if (bill.scope === 'key') return bill.placed_by.includes(staffId);
   if (bill.seating === null) return false;
-  if (scope === 'own_tables') return bill.seating.holder_staff_id === staffId;
+  if (scope === 'own_tables') return coversOwnTable(bill.seating.holder_staff_id, staffId); // 02q H-3
   if (scope === 'my_floors') {
     const table = bill.seating.primary_table_id;
     const floor = config.floors.find((f) => f.tables.some((t) => t.table_id === table));
@@ -802,12 +802,7 @@ export function billComputeBase(o: {
   };
 }
 
-/** ⚠️ 05 v1.0.41 DB-2: the settings' payment modes (all, by sort_order) with their tax rates, as compute reads them. */
-export function computeModes(billing: HubBilling): ComputeMode[] {
-  return [...billing.settings.payment_modes]
-    .sort((a, b) => a.sort_order - b.sort_order)
-    .map((m) => ({ mode_id: m.mode_id, kind: m.kind, payment_class: m.payment_class, tax_rate_bp: m.tax_rate_bp ?? null, is_active: m.is_active }));
-}
+export { computeModes };
 
 /** One live payment of SPLITS_OF_BILL as compute reads it (⚠️ 05 v1.0.41 DB-2: with its mode, for its rate). */
 export const computePayment = (split_no: number, x: PaymentRow): ComputePayment => ({
@@ -912,12 +907,14 @@ export interface BillViewCtx {
   permissions: readonly ('take-payment' | 'take-order')[];
   /** the hub clock now (⚠️ 05 v1.0.50 S2: the hold's expiry; QB-13: unsent lines) */
   now: number;
+  /** 02q X-9: the guests' own bill, checked by its party (V-8b): no staff session, no grant. What leaves the hub is guest/bill.ts's allow-list */
+  guest?: true;
 }
 
 /** §6.1: the bill view of `ref`, ≤ 9 statements (⚠️ 05 v1.0.41 DB-12: + 1 for a CLOSED bill's returns). */
 export function billView(c: BillViewCtx, ref: BillRef): BillView {
   const { db, config } = c;
-  requireBillGrant(c.directory, c.staffId, c.permissions); // C8: the grant before any read; the scope stays last
+  if (c.guest !== true) requireBillGrant(c.directory, c.staffId, c.permissions); // C8: the grant before any read; the scope stays last
   const { head, missing, hold } = openBillOf(db, ref, c.openDay); // 1 (⚠️ 05 v1.0.50 S2: with the hold)
   if (missing && 'order_id' in ref) throw new DomainError('ORDER_NOT_FOUND', { order_id: ref.order_id });
   if (missing) throw new DomainError('BILL_NOT_FOUND', { bill_id: 'bill_id' in ref ? ref.bill_id : null });
@@ -929,7 +926,7 @@ export function billView(c: BillViewCtx, ref: BillRef): BillView {
   const orders = db.prepare(ORDERS_OF_BILL).all(ordersOfBillParams(head)) as BillOrder[]; // 2
   // ⚠️ 05 v1.0.53 S6b: the held rounds of the bill (0 statements: the column rides in the orders read)
   const heldOrders = new Set(head.state === 'closed' ? [] : orders.filter((o) => o.held === 1).map((o) => o.order_id)); // a paid bill holds nothing (S6 fired it)
-  const access = billAccess(c.directory, config, c.staffId, { seating: head.seating, scope: head.scope, placed_by: orders.map((o) => o.placed_by) }, c.permissions);
+  const access = c.guest === true ? 'read' : billAccess(c.directory, config, c.staffId, { seating: head.seating, scope: head.scope, placed_by: orders.map((o) => o.placed_by) }, c.permissions);
 
   const order_ids = orders.map((o) => o.order_id);
   const byOrder = orderLines(db, order_ids); // 3

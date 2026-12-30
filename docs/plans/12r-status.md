@@ -55,7 +55,7 @@ Last checked together by the lead (2026-12-30): typecheck of every package; the 
   - 40 files conflict with `main` 4f0004eab (27 with 33f19b1be). The ones known at 33f19b1be: AnswerSheet.tsx, `billing/defaults.ts` (its rules moved to `packages/events/src/billing-rules.ts`), lane-e2e.yml, e2e-shard.mjs, errors.ts, `packages/events/src/index.ts`, two client / events tests, eleven migration tests, seven specs with the README;
   - 05 v1.0.108 PC-5 (after a give-back no payment "in" of that split goes alone) does not touch the door returns: a return is a shift event (`DoorPaymentReturned`), never a payment "out" on the bill, and `cash_given_back` stands beside PC-5 in `requireRemovable`; row 9 works on a REOPENED bill, which PC-5 leaves as it was. On merge day: run the J scenarios 57 to 60 again on the merged code.
 
-- Foundation v1.24 DRAFT (relay token) needs the owner's yes before online is switched on.
+- Foundation v1.26 DRAFT (relay token; was v1.24) needs the owner's yes before online is switched on.
 - Release: cloud first, then hub (Z reports may carry a minus after close).
 
 **Owner's to-do:** Google developer account (later; does not hold up STOP 1). Owner 2026-12-30: "I will use .apk for now no play store stuff". Google's check of apps from outside the Play Store goes worldwide during 2027 (first stores in January, then every install source): the free limited account or a registered one before it reaches these phones (spec §7).

@@ -179,7 +179,7 @@ export function createAlertFrames(env: FramesEnv): AlertFrames {
         const person = (staffId: string): boolean => staffAllowed(kind, values, staffId, dir());
         // ⚠️ 01d v1.3.41 QA26-5: the one device-row rule of a request
         const reaches = (staffId: string | null): boolean => deviceRowReaches(dir(), request, row.requester_staff_id, staffId);
-        send(ws, planStep(row, payload.recipients, payload.routes, views, sessions, alertDevices, request !== null, canAnswer, listedDevicesOnly(kind), counter, allowed, person, reaches));
+        send(ws, planStep(row, payload.recipients, payload.routes, views, sessions, alertDevices, request !== null, canAnswer, listedDevicesOnly(kind), counter, allowed, person, reaches, kind.for_card === true));
         sendRoutes(row, kind, payload, views);
       }, { alert_id: row.alert_id, kind: row.kind, step: payload.step });
     }
@@ -463,6 +463,8 @@ export interface CardViewer {
   /** the viewer's row (latest step): its set and its "for" person */
   set: AlertView['set'];
   for_staff_id: string | null;
+  /** ⚠️ 01d v1.3.46 QR-1: the kind's `for_card` */
+  for_card: boolean;
   /** the alert is a request (`request_json` set) */
   request: boolean;
   /** §3.3 rules 5–6 now, in memory (false for a non-request) */
@@ -475,6 +477,7 @@ export interface CardViewer {
  * the request now, or who is a person recipient of a non-request alert on their own row. A device-target
  * device gets lock only, whatever the session; read-only rows get lock only: `informed`, a lead's "for" row,
  * and a request row whose right was removed after the step. Pure; no statement.
+ * ⚠️ Changed by 01d v1.3.46 QR-1: a "for" row of a kind with `for_card` gets the card.
  */
 export function cardRule(v: CardViewer): boolean {
   // ⚠️ Changed by 01d v1.3.16 DN-9 (05 QB-7, R2-8): a person who may answer the request now gets its card on their own
@@ -483,7 +486,7 @@ export function cardRule(v: CardViewer): boolean {
   if (v.request && v.canAnswer && v.for_staff_id === null) return true;
   if (v.deviceTarget) return false;
   if (v.request) return v.canAnswer;
-  return v.for_staff_id === null && v.set !== 'informed';
+  return (v.for_staff_id === null || v.for_card) && v.set !== 'informed';
 }
 
 /**
@@ -548,6 +551,7 @@ function planStep(
   allowed: (deviceId: string) => boolean = () => true,
   person: (staffId: string) => boolean = () => true,
   reaches: (staffId: string | null) => boolean = () => true,
+  forCard = false,
 ): Batch[] {
   const hidden = hiddenOf(row);
   const deviceTarget = new Set<string>();
@@ -560,7 +564,7 @@ function planStep(
   if (request) {
     for (const r of recipients) {
       if (r.staff_id === null || r.for_staff_id !== null || ownCard.has(r.staff_id) || !person(r.staff_id)) continue;
-      if (cardRule({ deviceTarget: false, set: r.set, for_staff_id: null, request, canAnswer: canAnswer(r.staff_id) })) ownCard.set(r.staff_id, r.set);
+      if (cardRule({ deviceTarget: false, set: r.set, for_staff_id: null, for_card: false, request, canAnswer: canAnswer(r.staff_id) })) ownCard.set(r.staff_id, r.set);
     }
   }
   const batches = new Map<string, Batch>();
@@ -619,7 +623,7 @@ function planStep(
     const staffId = r.staff_id;
     let card: boolean | undefined;
     const cardFor = (): boolean =>
-      (card ??= cardRule({ deviceTarget: false, set: r.set, for_staff_id: r.for_staff_id, request, canAnswer: request && canAnswer(staffId) }));
+      (card ??= cardRule({ deviceTarget: false, set: r.set, for_staff_id: r.for_staff_id, for_card: forCard, request, canAnswer: request && canAnswer(staffId) }));
     for (const s of sessions) {
       if (s.kind !== 'staff' || s.staffId !== staffId || hidden.session(s) || !allowed(s.deviceId)) continue;
       // 05a §3.9 rule 3, §3.10 (01d v1.3.5 §3.4.3 "Listed devices only"): a money request or `device_waiting` never

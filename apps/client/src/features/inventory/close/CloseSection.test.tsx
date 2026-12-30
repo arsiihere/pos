@@ -8,7 +8,7 @@ import { ShellContext, type Shell } from '../../staff/shell/hooks';
 import type { InventoryApi } from '../api';
 import { outcomeOf } from '../entry';
 import { InventoryScreen } from '../InventoryScreen';
-import { ALLOW, DAY_ID, dayView, fakeHub, KEEPER, lost, MANAGER, ok, refused, setValue, shellFor } from '../test-fixtures';
+import { ALLOW, DAY_ID, dayView, fakeHub, isOrders, KEEPER, lost, MANAGER, NO_ORDERS, ok, refused, setValue, shellFor } from '../test-fixtures';
 import { DAILY_SHEETS_PATH, dailySheetPath, type CloseApi } from './api';
 import { CloseSection, recountQty, type ClosePage } from './CloseSection';
 import { closeResult, fakeCloseHub, sheetDetail } from './test-fixtures';
@@ -97,6 +97,7 @@ function staffApi(close = fakeCloseHub()) {
   const paths: string[] = [];
   const api = {
     query: (path: string) => {
+      if (isOrders(path)) return NO_ORDERS; // 15 S-1: the row of the orders, not this screen's
       paths.push(path);
       if (path === DAILY_SHEETS_PATH) return close.api.sheets();
       return close.api.sheet(new URLSearchParams(path.split('?')[1]).get('business_day_id')!);
@@ -241,7 +242,7 @@ describe('[08d #35] Close (D§8.2, same screen as Inventory)', () => {
   it('[08d #35; §6; 08 #47] a lost close: the card, after a remount too, sends the same command_id and opens the sheet; its last answer decides', async () => {
     const calls: string[] = [];
     let answer: unknown = lost;
-    const staffApi = (view: InventoryDayResponse) => ({ query: (path: string) => Promise.resolve(ok(path.startsWith('/queries/receipts') ? { total: 0, receipts: [], next_cursor: null } : view)), command: (type: string, p: object, o: { commandId: string }) => (calls.push(`${type} ${JSON.stringify(p)} ${o.commandId}`), Promise.resolve(answer)) }) as unknown as StaffApi;
+    const staffApi = (view: InventoryDayResponse) => ({ query: (path: string) => isOrders(path) ? NO_ORDERS : Promise.resolve(ok(path.startsWith('/queries/receipts') ? { total: 0, receipts: [], next_cursor: null } : view)), command: (type: string, p: object, o: { commandId: string }) => (calls.push(`${type} ${JSON.stringify(p)} ${o.commandId}`), Promise.resolve(answer)) }) as unknown as StaffApi;
     const show = async () => {
       m = mount();
       m.render(

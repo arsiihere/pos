@@ -6,9 +6,25 @@ export const ur: Partial<Record<MessageKey, string>> = {
   // 10 v0.21 §9: the restore Confirm's missing confirmation — draft, native read pending.
   'errors.RESTORE_CONFIRMATION_REQUIRED': 'ایک اور تصدیق ضروری ہے۔ نمبر دیکھیں اور دوبارہ تصدیق کریں۔',
   // 08b recipes catalogue. Urdu review is tracked in 08b/urdu-todo.md.
-  'owner.nav.recipes': 'ترکیبیں',
-  'menu.no_recipe': 'ترکیب نہیں',
+  'owner.nav.recipes': 'ریسیپیاں',
+  'menu.no_recipe': 'ریسیپی نہیں',
   // 13 v1.1 row H-2: hub admin Backfill customers — drafts, native read pending
+  // 02q R12-3
+  'table_cards.title': 'میز کے کارڈ',
+  'table_cards.sign_in': 'کارڈ پرنٹ کرنے کے لیے سائن اِن کریں',
+  'table_cards.no_admins': 'یہاں کوئی ہب ایڈمن استعمال نہیں کر سکتا',
+  'table_cards.help': 'ہر میز کا ایک کارڈ: پہلے کوڈ سے مہمان وائی فائی سے جڑتے ہیں، دوسرے سے مینو کھلتا ہے۔ ایک A4 کاغذ پر چار کارڈ آتے ہیں۔',
+  'table_cards.no_door': 'اس کمپیوٹر پر فون سے آرڈر ابھی لگایا نہیں گیا۔ یہ کام انسٹالر مہمانوں کا وائی فائی جانچنے کے بعد کرتا ہے۔',
+  'table_cards.no_wifi': 'مہمانوں کے وائی فائی کا نام درج نہیں، اس لیے کارڈ پر صرف مینو کا کوڈ ہے۔',
+  'table_cards.show': 'کارڈ',
+  'table_cards.all': 'تمام میزیں',
+  'table_cards.print_n': '{n} کارڈ پرنٹ کریں',
+  'table_cards.print_one': 'یہ کارڈ پرنٹ کریں',
+  'table_cards.new_code': 'نیا کوڈ',
+  'table_cards.new_code_ask': '{table} کا موجودہ کارڈ فوراً بند ہو جائے گا اور نیا پرنٹ کرنا ہوگا۔ میز پر پہلے سے جڑے فون چلتے رہیں گے۔',
+  'table_cards.new_code_yes': 'نیا کوڈ بنائیں',
+  'table_cards.new_code_no': 'پرانا کارڈ رہنے دیں',
+  'table_cards.empty': 'ابھی کوئی میز نہیں۔ مالک انہیں مالک ایپ میں شامل کرتا ہے۔',
   'customers_backfill.title': 'کسٹمرز بیک فِل',
   'customers_backfill.sign_in': 'کسٹمرز بیک فِل کے لیے سائن اِن کریں',
   'customers_backfill.no_admins': 'یہاں کوئی ہب ایڈمن استعمال نہیں کر سکتا',
@@ -24,13 +40,13 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'food_cost.open': 'کھلا',
   'food_cost.back': 'سب دن',
   'food_cost.day_open': 'دن ابھی کھلا ہے — اعداد بدلیں گے',
-  'food_cost.unreliable': 'ناقابلِ اعتماد — ترکیبیں {pct} % فروخت کا احاطہ کرتی ہیں',
-  'food_cost.status.no_recipe': 'ترکیب نہیں', // final kit Q07-102 (07's margin column)
+  'food_cost.unreliable': 'ناقابلِ اعتماد — ریسیپیاں {pct} % فروخت کا احاطہ کرتی ہیں',
+  'food_cost.status.no_recipe': 'ریسیپی نہیں', // final kit Q07-102 (07's margin column)
   'food_cost.status.partial': 'جزوی',
   'food_cost.sales': 'فروخت (آرڈر کے دن کے حساب سے)',
   'food_cost.menu_cost_sold': 'مینو لاگت — فروخت',
   'food_cost.why_title': 'احاطہ کیوں نہیں',
-  'food_cost.reason.recipe_not_in_config': 'ترکیب بدل گئی یا موجودہ کنفیگ میں نہیں — استعمال شمار نہیں ہوا',
+  'food_cost.reason.recipe_not_in_config': 'ریسیپی بدل گئی یا موجودہ کنفیگ میں نہیں — استعمال شمار نہیں ہوا',
   'food_cost.staff_meals_voided': 'اسٹاف کا کھانا — منسوخ',
   'food_cost.staff_meals_comped': 'اسٹاف کا کھانا — مفت',
   'owner.title': 'ریسٹورنٹ سیٹ اپ',
@@ -73,6 +89,9 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'menu.per.piece': '/ عدد',
   'menu.per.kg': '/ کلو',
   'admin_stock.title': 'اسٹاک',
+  'admin_stock.unit.piece': 'عدد',
+  'admin_stock.unit.g': 'کلو میں گنا جاتا ہے',
+  'admin_stock.unit.ml': 'لیٹر میں گنا جاتا ہے',
   // 01a v2.5 §8.2 (04 §4.5 A-1, G-21).
   'admin_stock.errors.DAY_CLOSE_BLOCKED': '{count} آئٹم ہٹانے کی درخواستیں ابھی کھلی ہیں — پہلے ان کا جواب دیں',
   // 04 v1.0.4 §8 Day close blocked (O9): count 1
@@ -725,10 +744,10 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'owner.stations.capacity': 'ایک وقت میں کتنے',
   'owner.stations.freshness_minutes': 'پکا ہوا بیچ اتنی دیر تازہ رہتا ہے (منٹ)',
   'owner.stations.completion_mode': 'باورچی مکمل کیسے کرتا ہے',
-  'owner.stations.programs': 'بیچ کی ترکیبیں',
+  'owner.stations.programs': 'بیچ کی ریسیپیاں',
   'owner.stations.programs_body': 'پوری دیگ کے لیے ایک طے شدہ پکائی۔',
   'owner.stations.minutes_n': '{n} منٹ',
-  'owner.stations.add_program': 'ترکیب شامل کریں',
+  'owner.stations.add_program': 'ریسیپی شامل کریں',
   'archive.and_more': 'اور {n} مزید',
   'owner.stations.title': 'اسٹیشن',
   'owner.stations.add_station': 'اسٹیشن شامل کریں',
@@ -743,14 +762,14 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'owner.stations.new_station_title': 'کچن اسٹیشن شامل کریں',
   'owner.stations.new_station_body': 'اسٹیشن وہ جگہ ہے جہاں کھانا پکتا ہے: تندور، کڑاہی کاؤنٹر، دیگ، فرائر۔',
   'owner.stations.freshness_help': 'اس کے بعد اس بیچ سے نہیں دیا جاتا۔ 0 = کوئی حد نہیں۔',
-  'owner.stations.new_program_title': 'بیچ کی نئی ترکیب',
-  'owner.stations.program_name': 'ترکیب کا نام',
-  'owner.stations.new_program_for': '{name} کے لیے بیچ کی نئی ترکیب',
-  'owner.stations.program_body': 'پوری دیگ کے لیے ایک طے شدہ پکائی۔ یہاں پکنے والے آئٹم ترکیب چنتے ہیں۔',
+  'owner.stations.new_program_title': 'بیچ کی نئی ریسیپی',
+  'owner.stations.program_name': 'ریسیپی کا نام',
+  'owner.stations.new_program_for': '{name} کے لیے بیچ کی نئی ریسیپی',
+  'owner.stations.program_body': 'پوری دیگ کے لیے ایک طے شدہ پکائی۔ یہاں پکنے والے آئٹم ریسیپی چنتے ہیں۔',
   'owner.stations.cook_minutes': 'پکنے کا وقت (منٹ)',
   'owner.stations.cook_help': 'زیادہ سے زیادہ 4 گھنٹے۔',
-  'owner.stations.archive_program': 'یہ ترکیب آرکائیو کریں',
-  'owner.stations.save_program': 'ترکیب محفوظ کریں',
+  'owner.stations.archive_program': 'یہ ریسیپی آرکائیو کریں',
+  'owner.stations.save_program': 'ریسیپی محفوظ کریں',
   'owner.category.name': 'کیٹیگری کا نام',
   'owner.category.position': 'ترتیب',
   'owner.hours.label': 'دستیاب اوقات',
@@ -774,10 +793,10 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'owner.hours.wraps': '{hours} آدھی رات کے بعد تک چلتا ہے',
   'owner.hours.add_n': 'اوقات شامل کریں ({n} مزید ہو سکتے ہیں)',
   'owner.hours.overlap': '{hours} آرڈر ہو سکتا ہے (آئٹم اور کیٹیگری کے مشترک اوقات)',
-  'owner.item.unit_piece': 'نگ',
+  'owner.item.unit_piece': 'عدد',
   'owner.item.unit_g': 'گرام (کلو میں دکھتا ہے)',
   'owner.item.unit_ml': 'ملی لیٹر (لیٹر میں دکھتا ہے)',
-  'item.per_piece': 'فی نگ',
+  'item.per_piece': 'فی عدد',
   'item.per_kg': 'فی کلو',
   'item.per_l': 'فی لیٹر',
   'menu.per.l': '/ لیٹر',
@@ -785,6 +804,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'item.section.customers': 'گاہک کیا دیکھتے ہیں',
   'item.in_use_groups': 'چوائس گروپ: {n}',
   'item.in_use_deals': 'ڈیل: {n}',
+  'item.need_serves': '1 سے 20 تک کوئی عدد لکھیں، یا دو جیسے \u20664-6\u2069۔',
   'item.need_name': 'نام لکھیں، زیادہ سے زیادہ 60 حروف۔',
   'item.section.price': 'قیمت',
   'item.need_price': 'قیمت روپے میں لکھیں، جیسے 1,200۔',
@@ -794,24 +814,24 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'item.no_cook': 'پکنے کا وقت نہیں چاہیے: {why}۔',
   'item.no_cook.ready': 'یہ تیار آئٹم ہے',
   'item.no_cook.counter': 'ہر برانچ میں فوراً تیار',
-  'item.no_cook.batch': 'بیچ کی ترکیب وقت طے کرتی ہے',
-  'item.no_cook.mixed': 'فوراً تیار یا بیچ کی ترکیب سے',
+  'item.no_cook.batch': 'بیچ کی ریسیپی وقت طے کرتی ہے',
+  'item.no_cook.mixed': 'فوراً تیار یا بیچ کی ریسیپی سے',
   'item.sold_nowhere': 'ابھی فروخت پر نہیں: کسی برانچ میں اسٹیشن چنیں، پھر عملہ بیچ سکے گا۔',
   'item.sold_nowhere_short': 'کسی برانچ میں فروخت پر نہیں',
   'item.choose_station': 'اسٹیشن چنیں',
   'menu.needs_station': 'اسٹیشن چاہیے',
-  'item.no_program': '{station} پر ابھی کوئی بیچ ترکیب نہیں',
-  'item.new_program': 'نئی بیچ ترکیب',
-  'item.need_program': '{station}: بیچ ترکیب چنیں، یا "نئی بیچ ترکیب" سے بنائیں۔',
+  'item.no_program': '{station} پر ابھی کوئی بیچ ریسیپی نہیں',
+  'item.new_program': 'نئی بیچ ریسیپی',
+  'item.need_program': '{station}: بیچ ریسیپی چنیں، یا "نئی بیچ ریسیپی" سے بنائیں۔',
   'item.need_prep': 'منٹ لکھیں یا خالی چھوڑ دیں۔',
   'item.section.stock': 'تیار اسٹاک',
   'item.stock_time_long': 'پکنے کے وقت ({n} منٹ) سے کم ہونا چاہیے۔',
-  'errors.reference.program_required': 'بیچ کی ترکیب چنیں۔',
+  'errors.reference.program_required': 'بیچ کی ریسیپی چنیں۔',
   'item.branches_title': 'برانچیں اور کچن',
   'item.section.hours': 'اوقات',
   'errors.reference.category_mismatch': 'اس آئٹم کو اس کے سائز گروپ والی کیٹیگری میں رکھیں۔',
   'item.need_size_name': 'سائز کا نام لکھیں، زیادہ سے زیادہ 30 حروف۔',
-  'errors.reference.unit_mismatch': 'یہ اسٹاک کسی اور اکائی میں گنا جاتا ہے۔ یہ آئٹم نگ میں بیچیں یا دوسرا اسٹاک چنیں۔',
+  'errors.reference.unit_mismatch': 'یہ اسٹاک کسی اور اکائی میں گنا جاتا ہے۔ یہ آئٹم عدد میں بیچیں یا دوسرا اسٹاک چنیں۔',
   'item.need_uses': 'لکھیں کہ ایک فروخت میں کتنا لگتا ہے، اسٹاک آئٹم کی اکائی میں۔',
   'item.changed.price': 'قیمت',
   'item.changed.cook': 'پکنے کا وقت',
@@ -867,18 +887,27 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'item.archive_body': 'یہ آرڈر سے ہٹ جائے گا۔ پرانے آرڈروں میں رہے گا۔',
   'owner.item.name': 'آئٹم کا نام',
   'owner.item.description': 'مختصر تفصیل (اختیاری)',
+  'companions.title': 'فون پر ساتھ میں پیش کریں',
+  'companions.help': 'جب مہمان یہ ڈش ڈالے تو فون ایک بار پوچھتا ہے: "ساتھ میں رائتہ؟" پہلی وہ چیز جو میز کے پاس ابھی نہیں، قیمت کے ساتھ پیش ہوتی ہے۔',
+  'companions.for_one': 'اس ڈش کے ایک کے لیے',
+  'companions.quantity': '{name} کتنے',
+  'companions.add': 'پیش کرنے کی ڈش شامل کریں (زیادہ سے زیادہ 4)',
+  'companions.pick': 'ڈش چنیں',
+  'companions.field_error': 'یہاں پیش کی گئی ایک ڈش بدل گئی یا ہٹا دی گئی ہے۔ اسے نکالیں یا دوسری چنیں۔',
+  'owner.item.serves': 'کتنے افراد کے لیے (اختیاری)',
+  'owner.item.serves_help': '4 یا \u20664-6\u2069۔ مہمان اسے اپنے فون کے مینو پر دیکھتے ہیں۔',
   'owner.item.sale_unit': 'کیسے بکتا ہے',
   'item.branches_body': 'کہاں بکتا ہے، وہاں قیمت کیا ہے اور کون سا اسٹیشن پکاتا ہے۔ اصل قیمت ({price} روپے) کے لیے قیمت خالی چھوڑیں۔',
   'owner.branch': 'برانچ',
   'item.price_here': 'یہاں قیمت',
   'owner.item.station': 'اسٹیشن',
-  'owner.item.program': 'بیچ کی ترکیب',
+  'owner.item.program': 'بیچ کی ریسیپی',
   'item.price_at': '{branch} میں قیمت',
   'owner.item.not_sold_here': 'یہاں نہیں بکتا',
   'item.price_same': 'وہی: {price}',
-  'owner.item.stock_program': 'پہلے سے پکے بیچ کی ترکیب',
+  'owner.item.stock_program': 'پہلے سے پکے بیچ کی ریسیپی',
   'owner.item.no_stock_program': 'کوئی نہیں',
-  'item.no_recipe_needed': 'ہر آرڈر الگ پکتا ہے · ترکیب کی ضرورت نہیں',
+  'item.no_recipe_needed': 'ہر آرڈر الگ پکتا ہے · ریسیپی کی ضرورت نہیں',
   'owner.item.cook_minutes': 'پکنے کا وقت (منٹ)',
   'owner.item.prep_minutes': 'پلیٹ لگانے کا اضافی وقت (منٹ)',
   'owner.item.serve_mode': 'کب دیں',
@@ -1038,6 +1067,284 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'errors.SUPPLIER_OVERPAID': 'یہ ادھار سے زیادہ ہے۔',
   'errors.SUPPLIER_BACK_TOO_MUCH': 'ہمارے اتنے پیسے ان کے پاس نہیں ہیں۔',
   'errors.SUPPLIER_ENTRY_UNDONE': 'یہ اندراج پہلے ہی واپس لیا جا چکا ہے۔',
+  'errors.PETTY_CASH_CHANGED': 'اس دوران اس پیٹی کیش کا کوئی جوڑ بنا یا ختم ہوا۔ دیکھیں کتنا باقی ہے۔', // ⚠️ 15 v0.3 O-31
+  'errors.PETTY_JOIN_TOO_MUCH': 'یہ ڈیلیوری کی باقی رقم سے زیادہ ہے۔',
+  // ⚠️ Changed by 15 v0.3 §7
+  // ⚠️ 15 v0.3 §8 (S-1 to S-6), pictures 48 - 54
+  'po.back': 'مال منگوائیں',
+  'po.unit.kg': 'کلو',
+  'po.unit.g': 'گرام',
+  'po.unit.l': 'لیٹر',
+  'po.unit.ml': 'ملی لیٹر',
+  'po.orders': 'آرڈر',
+  'po.row': 'راستے میں آرڈر: {n}',
+  'po.row_late': 'راستے میں آرڈر: {n}، لیٹ: {late}',
+  'po.due_today': 'آرڈر {no}، {supplier}: آج آنا ہے۔',
+  'po.due_late': 'آرڈر {no}، {supplier}: {day} کو آنا تھا۔ آیا یا نہیں؟',
+  'po.it_came': 'آ گیا',
+  'po.another_day': 'کسی اور دن',
+  'po.will_not': 'نہیں آئے گا',
+  'po.it_will_not': 'نہیں آئے گا',
+  'po.came_done': 'آرڈر {no} مکمل ہو گیا۔ اگر مال ابھی وصولی میں نہیں لکھا تو وہاں لکھ دیں۔',
+  'po.is_it': '{name} {qty} {day} کو {time} بجے آیا۔ کیا یہ آرڈر {no} ہے؟',
+  'po.yes': 'ہاں',
+  'po.no': 'نہیں',
+  'po.answer_first': 'پہلے اوپر والے سوالوں کا جواب دیں۔',
+  'po.stale': '{day} کا دن ابھی کھلا ہے۔ پہلے اسے بند کریں، یا یہ گنتی دیکھ لیں۔',
+  'po.until': 'کس دن تک کا مال چاہیے؟',
+  'po.plates_like': '{n}، پچھلے {weekday} ({day}) جتنی',
+  'po.plates_from': '{n}، {days} سے لی گئی',
+  'po.plates_like_not': '{n}، بدلی ہوئی (پچھلے {weekday}، {day}: {was})',
+  'po.plates_from_not': '{n}، بدلی ہوئی ({days} سے لی گئی: {was})',
+  'po.plates_then': 'تب {n} بکی تھیں',
+  'po.plates_none': 'پچھلی سیل نہیں ملی۔ تعداد خود لکھیں۔',
+  'po.plates_gap': 'پچھلی سیل نہیں ملی: {names}',
+  'po.plates': '{n} پلیٹ',
+  'po.change': 'بدلیں',
+  'po.done': 'ہو گیا',
+  'po.plates_help': 'تب اتنا بکا تھا۔ کم یا زیادہ لگے تو بدل دیں۔',
+  'po.left_out': 'شامل نہیں، ریسیپی نہیں لکھی:',
+  'po.left_out_part': 'پورا نہیں، ریسیپی ادھوری ہے:',
+  'po.to_order': 'یہ منگوانا ہے',
+  'po.none_to_order': 'کچھ منگوانے کی ضرورت نہیں۔',
+  'po.needed': 'ضرورت',
+  'po.there': 'ابھی ہے',
+  'po.way': 'راستے میں',
+  'po.order': 'منگوائیں',
+  'po.between': '{min} سے {max}',
+  'po.counted_today': 'گنتی آج کی',
+  'po.counted_night': 'گنتی کل رات کی',
+  'po.counted_ago': 'گنتی {n} دن پرانی',
+  'po.written': 'ابھی آپ نے لکھا',
+  'po.about': 'تقریباً',
+  'po.below': 'حساب سے کم پڑ رہا ہے: گنتی کر لیں۔',
+  'po.look_write': 'دیکھ کر لکھیں، ابھی کتنا ہے',
+  'po.why.never': 'کبھی گنا نہیں۔',
+  'po.why.old': '{day} کو گنا تھا: {qty}۔ گنتی بہت پرانی ہے۔',
+  'po.why.unit': 'گنتی کسی اور ناپ میں تھی۔',
+  'po.why.used_not_known': '{day} کو {qty} تھا۔ کتنا لگا، معلوم نہیں۔',
+  'po.order_n': '{qty} منگوائیں',
+  'po.enough_now': 'کافی ہے۔ منگوانے کی ضرورت نہیں۔',
+  'po.enough': 'کافی ہے، نہ منگوائیں ({n})',
+  'po.look': 'دیکھیں',
+  'po.hide': 'بند کریں',
+  'po.add': 'آئٹم شامل کریں',
+  'po.see': 'آرڈر دیکھیں',
+  'po.dish_need': 'کھانوں کے لیے ضرورت',
+  'po.safety': 'احتیاط کے لیے زیادہ، {n}٪',
+  'po.keep_between': 'اتنا رکھتے ہیں',
+  'po.p.counted': '{day} کی گنتی {qty}',
+  'po.p.came': 'آیا {qty}',
+  'po.p.used': 'لگا {qty}',
+  'po.p.wasted': 'ضائع {qty}',
+  'po.p.prepared': 'تیار مال میں {qty}',
+  'po.waits': '{qty} منظوری کے انتظار میں (آرڈر {no}، {name}، {time})',
+  'po.way_line': '{qty}، آرڈر {no}، {supplier}، {day}، {name}',
+  'po.not_included': '{qty} {name} شامل نہیں۔ وہ کسی اور دن گنا تھا۔',
+  'po.above_most': 'اس سے مال حد سے {qty} زیادہ ہو جائے گا۔',
+  'po.from_whom': 'کس سے؟',
+  'po.rate_on': '{day} کو {rate} فی {unit}',
+  'po.rate_typed': '{rate} فی {unit}',
+  'po.no_rate': 'ابھی ریٹ نہیں',
+  'po.rate': 'ریٹ فی {unit}',
+  'po.change_rate': 'ریٹ',
+  'po.packs': '{pack} کے پیکٹ: {qty}',
+  'po.make_it': '{qty} کر دیں',
+  'po.keep': '{qty} ہی رکھیں',
+  'po.another': 'ایک اور سپلائر',
+  'po.pick_supplier': 'سپلائر چنیں',
+  'po.new_supplier': 'نیا سپلائر',
+  'po.amount': 'مقدار',
+  'po.bad_number': 'یہ نمبر دیکھ لیں۔',
+  'po.bad_item': '{name}: نمبر دیکھ لیں۔',
+  'po.homeless': '{name}: سپلائر چنیں۔',
+  'po.nothing': 'ابھی بھیجنے کو کچھ نہیں۔',
+  'po.send_title': '{n} آرڈر، {total}',
+  'po.send_title_one': '1 آرڈر، {total}',
+  'po.send_title_bare': 'آرڈر: {n}',
+  'po.not_sent': 'ابھی نہیں بھیجا۔ صرف اس آلے پر ہے۔',
+  'po.by_sum': '{name}: حساب سے {sum}، آپ {qty} منگوا رہے ہیں۔',
+  'po.without_one': '+ 1 آئٹم کا ریٹ نہیں',
+  'po.without': '+ {n} آئٹم کا ریٹ نہیں',
+  'po.needed_on': 'کس دن چاہیے',
+  'po.too_late': 'یہ ضرورت کے بعد آئے گا۔',
+  'po.comes_late': '{qty} {when} آ رہا ہے، {what} کے لیے نہیں گنا',
+  'po.comes_late_pieces': '{qty} {when} آ رہے ہیں، {what} کے لیے نہیں گنے',
+  'po.comes_late_on': '{day} کو',
+  'po.comes_late_up_to': '{day} تک کے دنوں',
+  'po.tomorrow': 'کل',
+  'po.day_after': 'پرسوں',
+  'po.copy': 'واٹس ایپ کے لیے کاپی',
+  'po.print': 'پرنٹ',
+  'po.phone': 'فون پر بتا دیا',
+  'po.again': 'جواب نہیں آیا۔ دوبارہ کوشش کریں',
+  'po.already': '{name} {qty} پہلے ہی منگوایا جا چکا ہے ({who}، {time} بجے، آرڈر {no})۔ پھر بھی بھیجیں؟',
+  'po.already_came': '{name} {qty} {time} بجے آ چکا ہے ({who})۔ پھر بھی بھیجیں؟',
+  'po.sum_again': 'حساب پھر دیکھیں',
+  'po.anyway': 'پھر بھی بھیجیں',
+  'po.on_way': 'آرڈر {no} راستے میں ہے۔',
+  'po.now_waits': 'آرڈر {no} منظوری کے انتظار میں ہے۔ سپلائر کو ابھی نہیں بتایا۔',
+  'po.over_limit': 'یہ آرڈر حد سے اوپر ہے۔ جو منظوری دے سکتا ہے، اس سے کہیں۔',
+  'po.finish': 'مکمل',
+  'po.tab.way': 'راستے میں ({n})',
+  'po.tab.late': 'لیٹ ({n})',
+  'po.tab.done': 'مکمل',
+  'po.no_orders': 'یہاں کوئی آرڈر نہیں۔',
+  'po.number': 'آرڈر {no}',
+  'po.waiting': 'منظوری کا انتظار',
+  'po.late': 'لیٹ',
+  'po.sent.print': '{name} نے {time} بجے کاغذ پر بھیجا',
+  'po.sent.copy': '{name} نے {time} بجے واٹس ایپ پر بھیجا',
+  'po.sent.phone': '{name} نے {time} بجے فون پر بتایا',
+  'po.written_by': '{name} نے {time} بجے لکھا',
+  'po.changed_at': '{time} بجے بدلا گیا۔',
+  'po.news': '{name} نے {time} بجے بدلا: {what}',
+  'po.put_away': '{name} اب استعمال میں نہیں۔ اسے آرڈر سے نکالیں (0 لکھیں)، یا "{will_not}" سے بند کریں۔',
+  'po.put_away_new': '{name} اب استعمال میں نہیں۔ واپس جائیں، آرڈر اس کے بغیر دوبارہ بن جائیں گے۔',
+  'po.no_change': 'یہ آرڈر اب بدلا نہیں جا سکتا۔',
+  'po.see_earlier': 'پہلے والا دیکھیں',
+  'po.hide_earlier': 'پہلے والا بند کریں',
+  'po.earlier': 'بدلنے سے پہلے، {time} بجے',
+  'po.change_order': 'آرڈر بدلیں',
+  'po.change_day': 'دن بدلیں',
+  'po.paper': 'پرنٹ اور واٹس ایپ',
+  'po.decline': 'منظور نہیں',
+  'po.why_not': '{qty} نہیں آئے گا۔ کیوں؟',
+  'po.why_not_all': 'یہ نہیں آئے گا۔ کیوں؟',
+  'po.decline_ask': 'آرڈر {no}: منظور نہیں کرنا؟',
+  'po.r.had_none': 'سپلائر کے پاس نہیں تھا',
+  'po.r.elsewhere': 'دوسری جگہ سے لے لیا',
+  'po.r.not_needed': 'اب ضرورت نہیں',
+  'po.r.was_bad': 'خراب تھا',
+  'po.r.came': 'آ گیا',
+  'po.r.declined': 'منظور نہیں ہوا',
+  'po.save': 'محفوظ کریں',
+  'po.which_day': 'کب آئے گا؟',
+  'po.on_paper': 'کاغذ پر',
+  'po.for_whatsapp': 'واٹس ایپ کے لیے',
+  'po.lang': 'زبان',
+  'po.printed': 'پرنٹر کو بھیج دیا۔',
+  'po.loading': 'لوڈ ہو رہا ہے…',
+  'po.somebody': 'کسی',
+  // ⚠️ 15 v0.3 §8 (S-8 to S-10), pictures 56 - 59
+  'po.recv.weigh': 'تول کر لکھیں کتنا آیا۔',
+  'po.recv.empty': '{name}: لکھیں کتنا آیا، یا "نہیں آیا" دبائیں۔',
+  'po.recv.not_ordered': 'جو آرڈر میں نہیں تھا',
+  'po.recv.pick': 'اس سپلائر کے آرڈر',
+  'po.recv.earlier': 'پچھلے 7 دن میں بند ہوئے',
+  'po.recv.which_order': 'آرڈر',
+  'po.recv.first': 'یہ مال ابھی محفوظ نہیں ہوا۔ اسے محفوظ کریں یا منسوخ کریں، پھر آرڈر لیں۔',
+  'po.recv.none': 'آرڈر کے بغیر',
+  'po.recv.opt': 'آرڈر {no}',
+  'po.recv.opt_after': 'آرڈر {no}، بعد میں بنا',
+  'po.recv.head': 'آرڈر {no} · {supplier}',
+  'po.recv.only': 'صرف جو الگ ہے وہ لکھیں۔',
+  'po.recv.ordered': 'منگوایا {qty}',
+  'po.recv.before': 'منگوایا {qty}، {came} پہلے آ چکا',
+  'po.recv.bad': 'کچھ خراب ہے',
+  'po.recv.absent': 'نہیں آیا',
+  'po.recv.absent_on': '{name}: نہیں آیا',
+  'po.recv.came_after': 'آ گیا',
+  'po.recv.off': '{name} چیزوں کی فہرست میں بند ہے۔ اسے آرڈر پر بند کریں۔',
+  'po.recv.off_typed': '{name}، {qty}: یہ محفوظ نہیں ہوگا، یہ چیزوں کی فہرست میں بند ہے۔',
+  'po.recv.extra': 'آرڈر میں نہیں تھا',
+  'po.extra_too': '، آرڈر میں نہیں تھا',
+  'po.recv.no_room': 'آرڈر میں یہ بھی ہیں: {list}۔ یہاں ان کی جگہ نہیں۔ پہلے یہ محفوظ کریں، پھر دوبارہ "آ گیا" دبائیں۔',
+  'po.recv.left': '{qty} باقی، {day} آئے گا۔',
+  'po.recv.left_of': '{name}: {qty} میں سے {left} باقی',
+  'po.recv.left_close': '{qty} باقی، نہیں آئے گا۔',
+  'po.recv.gone': '{qty}: نہیں آیا، {day} آئے گا۔', // Urdu to confirm
+  'po.recv.gone_close': '{qty} نہیں آئے گا۔', // Urdu to confirm
+  'po.recv.tomorrow': 'کل',
+  'po.recv.today': 'آج',
+  'po.recv.next_day': 'کل',
+  'po.recv.nothing': 'اسٹاک میں جانے والا کچھ نہیں آیا، اس لیے محفوظ کرنے کو کچھ نہیں۔',
+  'po.recv.nothing_next': 'آرڈر پر نیا دن چنیں یا اسے بند کریں۔',
+  'po.recv.ask_order': 'اسے بتائیں جسے مال آرڈر کرنے کی اجازت ہے، وہ نیا دن چنے یا آرڈر بند کرے۔',
+  'po.recv.later': 'محفوظ کریں، بل بعد میں',
+  'po.recv.now': 'ابھی بل لکھیں',
+  'po.recv.bill': 'بل',
+  'po.recv.no_bill': 'بل چھپائیں',
+  'po.recv.rate': 'آرڈر: {rate}',
+  'po.recv.rate_per': 'آرڈر: فی {unit} {rate}',
+  'po.recv.less': '{qty} کم',
+  'po.recv.more': '{qty} زیادہ',
+  'po.recv.dearer': 'فی {unit} {rate} مہنگا',
+  'po.recv.cheaper': 'فی {unit} {rate} سستا',
+  'po.recv.diff': '{what}: *{money} کا فرق*',
+  'po.recv.what': '{qty}۔ {rate}',
+  'po.recv.is_order': 'کیا یہ آرڈر {no} ہے؟',
+  'po.recv.which': 'یہ کون سا آرڈر ہے؟',
+  'po.recv.of': '{supplier}: {lines}، {day}',
+  'po.recv.yes': 'جی، آرڈر {no}',
+  'po.recv.no': 'نہیں، یہ الگ ہے',
+  'po.recv.saved_after': 'محفوظ ہو گیا۔ آرڈر {no} بعد میں بنا۔',
+  'po.recv.wrote': '{name} نے {time} بجے آرڈر {no} کا {qty} لکھ دیا ہے۔',
+  'po.recv.changed': 'آرڈر {no} بدل گیا ہے۔',
+  'po.recv.yours': 'آپ کا ابھی محفوظ نہیں ہوا۔ جو لکھا تھا وہ یہیں ہے، دیکھ لیں۔',
+  'po.recv.when': '{qty} میں سے {left} باقی۔ کب آئے گا؟',
+  'po.recv.when_many': '{list} باقی ہیں۔ کب آئیں گے؟',
+  'po.recv.when_none': '{name} نہیں آیا۔ کب آئے گا؟', // Urdu to confirm
+  'po.recv.over': '{name}: آرڈر سے زیادہ آیا۔ سارا محفوظ ہو گا۔',
+  'po.bad.title': 'کچھ خراب ہے',
+  'po.bad.came': 'آیا',
+  'po.bad.back': 'خراب، واپس کیا',
+  'po.bad.stock': '{qty} اسٹاک میں جائے گا۔',
+  'po.bad.paid': 'سپلائر نے خراب مال کے پیسے بھی لیے؟',
+  'po.bad.no': 'نہیں',
+  'po.bad.yes': 'جی',
+  'po.bad.bill': 'بل {money}',
+  'po.bad.bill_yes': 'بل {money}۔ اچھا مال {rate} فی {unit} پڑا۔',
+  'po.bad.all': 'سارا مال خراب تھا، اس لیے کچھ نہیں لکھا۔',
+  'po.bad.all_next': 'نیا دن چنیں یا آرڈر بند کریں۔',
+  'po.bad.took_money_ask': 'پیسے لے لیے؟ تو اسے بتائیں جس کے پاس “سپلائر” کا صفحہ ہے، وہ بل لکھے گا۔',
+  'po.bad.took_money': 'پیسے لے لیے؟ تو سپلائر کے صفحے پر بل لکھیں۔',
+  'po.bad.new_day': 'نیا دن',
+  'po.bad.close': 'آرڈر بند کریں',
+  'po.bad.too_much': 'خراب مال آئے ہوئے سے زیادہ ہے۔',
+  'po.bad.more_than': '{name}: خراب مال آئے ہوئے سے زیادہ ہے۔',
+  'po.bad.line': '{qty} خراب، واپس کیا',
+  'po.bad.reduce': '{qty} دروازے پر ہی واپس ہو گیا تھا۔ رقم میں یہ شامل نہیں۔',
+  'po.bad.reduce_paid': '{qty} دروازے پر ہی واپس ہو گیا تھا۔ اس کے پیسے لیے گئے: یہ رقم میں شامل ہے۔',
+  'po.bad.charged': '{qty} خراب، واپس کیا، مگر پیسے دیے',
+  // 15 v0.4 S-16
+  'po.one.title': 'ایک چیز ابھی منگوائیں',
+  'po.one.which': 'کون سی چیز؟',
+  'po.one.search': 'تلاش کریں',
+  'po.one.to_order': '{qty} منگوانا ہے',
+  'po.one.already': '{qty} پہلے ہی منگوایا ہے: {name}، {ago}، آرڈر {no}۔',
+  'po.one.now': 'ابھی ابھی',
+  'po.one.minute': '1 منٹ پہلے',
+  'po.one.minutes': '{n} منٹ پہلے',
+  'po.one.how_much': 'کتنا چاہیے؟',
+  'po.one.write': 'لکھیں کتنا چاہیے۔',
+  'po.one.from': 'کس سے',
+  'po.one.choose': 'چنیں',
+  'po.one.comes': 'کب آئے گا',
+  'po.one.today': 'آج',
+  'po.home.row': '{lines} · آج',
+  'po.home.late': '{lines} · {day} کو آنا تھا',
+  'po.tab.not': 'نہیں آیا',
+  'po.not.month': 'کون سا مہینہ',
+  'po.not.this_month': 'یہ مہینہ',
+  'po.not.last_month': 'پچھلا مہینہ',
+  'po.not.none': 'اس عرصے میں سب کچھ آ گیا۔',
+  'po.not.line': '{name}: منگوایا {qty}، آیا {came}، نہیں آیا {rest}',
+  'po.not.late': 'لیٹ، ابھی بند نہیں کیا',
+  'po.not.order': 'آرڈر {no}، {day}',
+  'po.arrived': '{qty} میں سے {came} آیا',
+  'po.rest': '{qty} آنا باقی ہے',
+  'po.came_on': '{day} کو {time} بجے آیا، {name}',
+  'po.part': 'کچھ آ گیا',
+  'po.finished': 'مکمل',
+  'inventory.weekly.title': 'آج یہ بھی گنیں (ہفتے میں ایک بار)',
+  'inventory.weekly.last': 'پچھلی گنتی {day}: {qty}',
+  'inventory.weekly.never': 'کبھی گنا نہیں۔',
+  'inventory.weekly.skip': 'آج نہیں؟ کچھ نہیں رکے گا۔ آرڈر پر لکھا ہوگا کہ گنتی کتنی پرانی ہے۔',
+  'inventory.weekly.another': 'ہفتے والا کوئی اور آئٹم گنیں',
+  'errors.PURCHASE_ORDER_NOT_FOUND': 'یہ آرڈر نہیں ملا۔',
+  'errors.PURCHASE_ORDER_CHANGED': 'اس دوران کچھ نیا لکھا گیا ہے۔ بھیجنے سے پہلے دوبارہ دیکھیں۔',
+  'errors.PURCHASE_ORDER_OPEN': 'اس چیز کا آرڈر کھلا ہوا ہے۔ بتائیں کہ یہ مال اسی کا ہے یا نہیں۔',
   // ⚠️ Changed by 12 v1.3 §9 (Delivery)
   'errors.DELIVERY_DISABLED': 'ڈیلیوری آرڈرز ابھی شروع نہیں ہوئے۔',
   'errors.DELIVERY_AREA_INVALID': 'یہ علاقہ ڈیلیوری فہرست میں نہیں۔ کوئی اور علاقہ چنیں۔',
@@ -1089,8 +1396,8 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'common.loading': 'لوڈ ہو رہا ہے…',
   'common.slow': 'کام جاری ہے۔ اس میں چند سیکنڈ لگ سکتے ہیں۔',
   'quantity.l': 'لیٹر',
-  'quantity.pcs': 'نگ',
-  'quantity.invalid': 'نمبر چیک کریں: پورے نگ، یا کلو اور لیٹر 3 اعشاریہ تک۔',
+  'quantity.pcs': 'عدد',
+  'quantity.invalid': 'نمبر چیک کریں: پورے عدد، یا کلو اور لیٹر 3 اعشاریہ تک۔',
   'owner.stations.field.name': 'نام',
   'owner.stations.field.location_label': 'جگہ',
   'owner.stations.field.station_type': 'پکانے کا طریقہ',
@@ -1105,8 +1412,8 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'errors.reference.wrong_branch': 'یہ اسٹیشن کسی اور برانچ کا ہے۔',
   // 08a §9 (C-10): the item form's stock picker names it (01a timing pages need Urdu); draft, native read in 08a/urdu-todo.md
   'errors.reference.wrong_kind': 'یہاں صرف تیار اسٹاک استعمال ہو سکتا ہے۔ یہ خام مال یا پیکٹ ہے۔',
-  'errors.reference.program_not_allowed': 'یہ اسٹیشن ہر آرڈر الگ پکاتا ہے؛ اسے ترکیب نہیں چاہیے۔',
-  'errors.reference.program_wrong_station': 'یہ ترکیب کسی اور اسٹیشن کی ہے۔',
+  'errors.reference.program_not_allowed': 'یہ اسٹیشن ہر آرڈر الگ پکاتا ہے؛ اسے ریسیپی نہیں چاہیے۔',
+  'errors.reference.program_wrong_station': 'یہ ریسیپی کسی اور اسٹیشن کی ہے۔',
   'errors.reference.stock_time_exceeds_cook_time': 'پکنے کے وقت سے کم ہونا چاہیے۔',
   'errors.UNKNOWN': 'کچھ غلط ہو گیا۔ دوبارہ کوشش کریں۔',
   // ⚠️ 12 v1.6 (QA, owner D-18 2026-12-21; QA R3-22): a page on an old build
@@ -1178,9 +1485,231 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'branches.count_close.off': 'بند',
   'branches.count_close.warn_help': 'دن بند کرنے کی اسکرین بتاتی ہے کہ کتنی چیزیں نہیں گنی گئیں۔',
   'branches.count_close.off_help': 'کوئی یاد دہانی نہیں۔',
+  // 15 v0.3 O-10 (picture 55)
+  'branches.receiving': 'آرڈر کا مال وصول کرنا',
+  'branches.receiving.write': 'وہ خود تول کر لکھیں',
+  'branches.receiving.write_help': 'کتنا منگوایا تھا، یہ لکھنے کے بعد ہی نظر آتا ہے۔',
+  'branches.receiving.filled': 'منگوایا ہوا وزن پہلے سے لکھا ہو',
+  'branches.receiving.filled_help': 'صرف جو الگ ہے وہ بدلتے ہیں۔',
+  'branches.order_approval': 'بڑے آرڈر منظوری کا انتظار کریں',
+  'branches.order_approval.off': 'بند',
+  'branches.order_approval.above': 'ایک رقم سے اوپر',
+  'branches.order_approval.amount': 'اس رقم سے اوپر کے آرڈر',
+  'branches.order_approval.off_help': 'ہر آرڈر فوراً بھیجا جا سکتا ہے۔',
+  'branches.order_approval.above_help': 'اس سے بڑا آرڈر منظوری کے بعد جاتا ہے۔ جس آرڈر میں کسی چیز کا ریٹ نہ ہو، وہ بھی۔',
+  'branches.order_approval.range': '0.01 سے 10,000,000 روپے تک کی رقم لکھیں۔',
+  // 15 v0.3 S-7: the rest of the item form (they were on the 01c, 08a and 08d Urdu lists)
+  'stock_item.title': 'اسٹاک آئٹم',
+  'stock_item.new_title': 'نیا اسٹاک آئٹم',
+  'stock_item.back_label': 'اسٹاک آئٹم کی فہرست پر واپس',
+  'stock_item.section': 'اسٹاک آئٹم',
+  'stock_item.name_placeholder': 'مثلاً کڑاہی کا دیگچہ',
+  'stock_item.name_required': 'نام لکھیں، زیادہ سے زیادہ 60 حرف۔',
+  'stock_item.unit_help': 'گرام کی چیز کلو میں، ملی لیٹر کی چیز لیٹر میں لکھی جاتی ہے۔',
+  'stock_item.unit_notice': 'نیا ناپ ہر برانچ میں اگلا دن کھلنے پر شروع ہوگا۔',
+  'stock_item.unit_notice_body': 'آج کی گنتی {old} میں رہے گی، کل سے {new} میں گنیں۔',
+  'stock_item.keeps': 'رات کو بچا ہوا کل بھی گنا جاتا ہے',
+  'stock_item.keeps_short': 'اگلے دن تک چلتا ہے',
+  'stock_item.branches_help': 'کون گنتا ہے اور کب خبردار کرنا ہے۔ ہر برانچ الگ محفوظ ہوتی ہے۔',
+  'stock_item.branches_after_create': 'پہلے اسٹاک آئٹم بنائیں، پھر چنیں کہ کہاں گنا جائے۔',
+  'stock_item.counted_at': '{station} پر گنا جاتا ہے',
+  'stock_item.not_counted_here': 'یہاں نہیں گنا جاتا',
+  'stock_item.not_counted_short': 'نہیں گنا جاتا',
+  'stock_item.station_pick': 'اسٹیشن چنیں',
+  'stock_item.station_required': 'وہ اسٹیشن چنیں جو اسے گنتا ہے۔',
+  'stock_item.alert_invalid': '0 سے 1,000,000 تک لکھیں، یا الرٹ نہ چاہیے تو خالی چھوڑیں۔',
+  'stock_item.branch_gone': 'یہ برانچ اب یہاں نہیں۔ صفحہ دوبارہ کھولیں۔',
+  'stock_item.dishes_title': 'جن کھانوں میں لگتا ہے',
+  'stock_item.dishes_help': 'کتنا لگتا ہے، یہ کھانے کے اپنے صفحے پر بدلیں۔',
+  'stock_item.no_dishes': 'ابھی کسی کھانے میں نہیں لگتا۔ کھانے کے اسٹاک والے حصے میں جوڑیں۔',
+  'stock_item.uses': 'ایک بار بکنے پر {qty} لگتا ہے',
+  'stock_item.create': 'اسٹاک آئٹم بنائیں',
+  'stock_item.save': 'محفوظ کریں',
+  'stock_item.archive_info': 'صرف جب کسی کھانے میں نہ لگتا ہو۔',
+  'stock_item.archive': 'اسٹاک آئٹم ہٹائیں',
+  'stock_item.restore': 'اسٹاک آئٹم واپس لائیں',
+  'stock_item.archived_note': 'یہ اسٹاک آئٹم ہٹایا ہوا ہے۔ دوبارہ استعمال کے لیے ⋯ سے واپس لائیں۔',
+  'stock_item.gone_title': 'یہ اسٹاک آئٹم اب یہاں نہیں',
+  'stock_item.in_use_body': 'یہ کھانے اس میں سے لیتے ہیں۔ پہلے ان کا اسٹاک بدلیں یا ہٹائیں۔',
+  'stock_item.f08a_kind': 'قسم',
+  'stock_item.f08a_kind_help': 'صرف تیار چیز اسٹیشن پر گنی جاتی ہے اور کھانوں میں لگتی ہے۔',
+  'stock_item.f08a_code': 'کوڈ',
+  'stock_item.f08a_code_help': 'ضروری نہیں، مثلاً TP-1۔',
+  'stock_item.f08a_code_invalid': '16 تک انگریزی حرف، ہندسے یا ڈیش، مثلاً TP-1۔',
+  'stock_item.f08a_cost_category': 'خرچے کی قسم',
+  'stock_item.f08a_cost_food': 'کھانا',
+  'stock_item.f08a_cost_packaging': 'پیکنگ',
+  'stock_item.f08a_cost_cleaning': 'صفائی',
+  'stock_item.f08a_cost_beverage': 'مشروب',
+  'stock_item.f08a_packet_g': 'پیکٹ ہمیشہ گرام میں گنا جاتا ہے۔',
+  'stock_item.f08a_kind_branches': '{names} میں گنا جاتا ہے۔ پہلے وہاں گنتی بند کریں، پھر قسم بدلیں۔',
+  'stock_item.f08a_kind_dishes': '{names} میں لگتا ہے۔ پہلے ان کھانوں سے ہٹائیں، پھر قسم بدلیں۔',
+  'stock_item.f08a_open_page': 'ناپ، قیمت اور صفائی کے بعد کا وزن',
+  'stock_item.f08d_count_daily': 'روز گنیں',
+  'stock_item.f08d_count_daily_help': 'ہر رات روزانہ شیٹ پر، اپنے ناپ میں گنا جاتا ہے۔',
+  'stock_item.f08d_receiving': 'سامان آنے پر',
+  'stock_item.f08d_weigh': 'آنے پر تول کر لیں',
+  'stock_item.f08d_weigh_help': 'صرف وزن سے لیا جاتا ہے (گرام، کلو، پاؤ …)، عدد سے نہیں۔',
+  'stock_item.f08d_weigh_g_only': 'صرف گرام میں گنے جانے والے آئٹم کے لیے۔',
+  'stock_item.f08d_pieces': 'آنے پر عدد بھی گنیں',
+  'stock_item.f08d_pieces_help': 'لینے والا یہ بھی لکھتا ہے کہ کتنے عدد آئے، مثلاً 18.5 کلو، 92 عدد۔',
+  'stock_item.f08d_pieces_not_here': 'صرف گرام یا ملی لیٹر والے آئٹم کے لیے، پیکٹ کے لیے نہیں۔',
+  'stock_inv.kind_prepared': 'تیار چیز',
+  'stock_inv.kind_ingredient': 'کچا سامان',
+  'stock_inv.kind_packet': 'پیکٹ',
+  'stock_unit.piece': 'عدد',
+  'stock_unit.g': 'گرام',
+  'stock_unit.ml': 'ملی لیٹر',
+  // 15 v0.3 S-7 (picture 55): how an item is counted and ordered
+  'po.item.count': 'کتنی بار گنا جائے؟',
+  'po.item.count_day': 'روز',
+  'po.item.count_week': 'ہفتے میں ایک بار',
+  'po.item.count_not': 'نہیں',
+  'po.item.weekday': 'کس دن',
+  'po.item.weekday_1': 'پیر',
+  'po.item.weekday_2': 'منگل',
+  'po.item.weekday_3': 'بدھ',
+  'po.item.weekday_4': 'جمعرات',
+  'po.item.weekday_5': 'جمعہ',
+  'po.item.weekday_6': 'ہفتہ',
+  'po.item.weekday_7': 'اتوار',
+  'po.item.ordering': 'حدیں اور سپلائر',
+  'po.item.after_create': 'پہلے یہ چیز بنائیں، پھر اس کی حدیں اور سپلائر لکھیں۔',
+  'po.item.after_unit': 'پہلے نیا ناپ محفوظ کریں، پھر حدیں دوبارہ لکھیں۔',
+  'po.item.limits': 'حدیں',
+  'po.item.min': 'کم سے کم',
+  'po.item.max': 'زیادہ سے زیادہ',
+  'po.item.limits_say': '{min} رہ جائے تو {max} تک منگواتے ہیں۔',
+  'po.item.limits_none': 'ابھی حدیں نہیں لکھیں۔',
+  'po.item.safety': 'احتیاط کے لیے زیادہ (ریسیپی والے کھانے)',
+  'po.item.unit_changed': 'ناپ بدل گیا ہے۔ حدیں دوبارہ لکھیں۔',
+  'po.item.stale': 'یہ کسی اور جگہ سے بدل دیا گیا ہے۔ دوبارہ کھولیں، پھر اپنی تبدیلی کریں۔',
+  'po.item.reload': 'دوبارہ کھولیں',
+  'po.item.qty_wrong': 'مقدار لکھیں، نقطے کے بعد زیادہ سے زیادہ 3 ہندسے۔',
+  'po.item.both': 'دونوں لکھیں یا دونوں خالی چھوڑیں۔',
+  'po.item.min_too': '”کم سے کم“ بھی لکھیں۔ 0 بھی چلے گا: پھر آرڈر تبھی بنے گا جب کچھ نہ بچے۔',
+  'po.item.max_wrong': 'یہ ”کم سے کم“ سے زیادہ ہو۔',
+  'po.item.safety_wrong': '0 سے 50 تک لکھیں۔',
+  // 15 v0.4 O-45, S-15 (picture 75)
+  'po.item.keep': 'کتنے دن کا مال کافی ہے؟',
+  'po.item.keep_help': 'صرف ”اسٹاک میں رکا پیسہ“ کے لیے۔ آرڈر پر کوئی اثر نہیں۔ اس کے لیے ریسیپی میں یہ چیز ہونی چاہیے، ورنہ ”زیادہ سے زیادہ“ لکھیں۔',
+  'po.item.keep_max': 'یہاں ”زیادہ سے زیادہ“ والی حد چلے گی، اور آرڈر بھی اسی سے بنے گا۔',
+  'po.item.keep_wrong': '1 سے 90 تک لکھیں۔',
+  'po.item.from': 'یہ کس سے لیتے ہیں؟ پہلی پسند سب سے اوپر۔',
+  'po.item.none': 'ابھی کوئی سپلائر نہیں چنا۔',
+  'po.item.not_used': 'ابھی اس سے نہیں لیتے۔ آرڈر نہیں جائے گا۔',
+  'po.item.pack': 'پیکٹ {qty}',
+  'po.item.no_pack': 'پیکٹ نہیں',
+  'po.item.pack_days': '{pack}، {days} آتا ہے',
+  'po.item.days_0': 'اسی دن',
+  'po.item.days_1': '1 دن بعد',
+  'po.item.days_n': '{n} دن بعد',
+  'po.item.last_rate': 'پچھلا ریٹ {rate}، {date}',
+  'po.item.no_rate': 'ابھی ریٹ نہیں',
+  'po.item.change': 'بدلیں',
+  'po.item.change_named': '{name} کو بدلیں',
+  'po.item.up': '{name} کو اوپر کریں',
+  'po.item.down': '{name} کو نیچے کریں',
+  'po.item.brought': '{name} بھی یہ لایا ہے۔',
+  'po.item.add': 'شامل کریں',
+  'po.item.add_named': '{name} کو شامل کریں',
+  'po.item.add_supplier': '+ سپلائر',
+  'po.item.add_title': 'سپلائر شامل کریں',
+  'po.item.no_others': 'یہاں اور کوئی سپلائر نہیں۔ نیا سپلائر ”سپلائر“ کے صفحے پر بنائیں۔',
+  'po.item.full': 'زیادہ سے زیادہ 10 سپلائر۔',
+  'po.item.pack_label': 'پیکٹ (نہ ہو تو خالی چھوڑیں)',
+  'po.item.pack_help': 'پورے پیکٹ منگواتے ہیں۔',
+  'po.item.pack_wrong': '0 سے زیادہ لکھیں یا خالی چھوڑیں۔',
+  'po.item.days_label': 'کب آتا ہے؟',
+  'po.item.remove': 'ہٹائیں',
+  'po.item.done': 'ٹھیک ہے',
+  'po.item.branch_settings': 'برانچ کی سیٹنگ',
+  // 17 v0.4 §8.2, §8.3: the forms; Urdu to confirm
+  'tf.title': 'کام اور فارم',
+  'tf.opening': 'دن کھولتے وقت',
+  'tf.closing': 'دن بند کرتے وقت',
+  'tf.any': 'کسی بھی وقت',
+  'tf.required': 'ضروری',
+  'tf.save': 'محفوظ کریں',
+  'tf.day_open': 'دن {date} · کھلا',
+  'tf.day_closed': 'دن {date} · بند',
+  'tf.all_filled': 'سب بھر گئے',
+  'tf.not_filled': '{n} باقی',
+  'tf.not_filled_one': '1 باقی',
+  'tf.empty_field': 'نہیں بھرا',
+  'tf.look': '{n} جواب دیکھ لیں',
+  'tf.look_one': '1 جواب دیکھ لیں',
+  'tf.sent_n': '{n} بار بھیجا',
+  'tf.sent_n_one': '1 بار بھیجا',
+  'tf.take_back': 'واپس لیں',
+  'tf.taken_back': 'واپس لیا',
+  'tf.change': 'بدلیں',
+  'tf.put_right': 'ٹھیک کریں',
+  'tf.changed': 'بدلا',
+  'tf.fill': 'بھریں',
+  'tf.send': 'بھیجیں',
+  'tf.sending': 'بھیج رہے ہیں…',
+  'tf.sent': 'بھیج دیا',
+  'tf.clear': 'لکھا ہوا مٹائیں',
+  'tf.sent_list': 'اس دن بھیجے ہوئے',
+  'tf.none': 'اس دن کے کوئی فارم نہیں۔',
+  'tf.sent_none': 'ابھی کچھ نہیں بھیجا',
+  'tf.until_next': 'اگلا دن شروع ہونے تک بھر سکتے ہیں۔',
+  'tf.too_late': 'نیا دن شروع ہو گیا یا دن بند ہو گیا۔ اب یہ نہیں بدلے گا۔',
+  'tf.new_day': 'نیا دن شروع ہو گیا۔ آپ کا لکھا یہیں ہے۔ دوبارہ بھیجیں۔',
+  'tf.limits': '{min} سے {max} تک',
+  'tf.limit_min': '{min} سے کم نہیں',
+  'tf.limit_max': '{max} سے زیادہ نہیں',
+  'tf.outside': 'نمبر حد سے باہر ہے۔ لکھیں کیا دیکھا، کیا کیا۔',
+  'tf.option_note': 'نوٹ لکھیں: کیا دیکھا، کیا کیا۔',
+  'tf.note': 'نوٹ',
+  'tf.err.note': 'پہلے نوٹ لکھیں۔',
+  'tf.add_note': 'نوٹ لکھیں',
+  'tf.err.missing': 'یہ بھریں۔',
+  'tf.empty': '{n} جواب باقی ہیں۔',
+  'tf.empty_one': '1 جواب باقی ہے۔',
+  'tf.err.number': 'نمبر لکھیں، جیسے 4 یا 4.5',
+  'tf.err.too_big': 'نمبر بہت بڑا ہے۔',
+  'tf.err.too_long': 'بہت لمبا لکھا ہے۔',
+  'tf.err.note_long': 'بہت لمبا لکھا ہے۔',
+  'tf.day_full': 'اس دن کے لیے اور نہیں بھیج سکتے۔ حد 200 ہے۔',
+  'tf.too_often': 'یہ بہت بار بدلا جا چکا ہے۔ اب نہیں بدلے گا۔',
+  'tf.form_changed': 'یہ فارم ابھی بدلا ہے۔ جواب دیکھ کر دوبارہ بھیجیں۔',
+  'tf.form_gone': 'یہ فارم اب نہیں چلتا۔',
+  'tf.meanwhile': 'یہ اس دوران بدل گیا۔ دیکھ کر دوبارہ بھیجیں۔',
+  'tf.meanwhile_look': 'یہ اس دوران بدل گیا۔ دیکھ لیں۔',
+  'tf.old_draft': '{date} کو لکھا تھا، ابھی بھیجا نہیں۔',
+  'tf.sign': 'پلس یا مائنس',
+  'tf.away': 'ہب نہیں مل رہا۔ آپ کا لکھا یہیں ہے۔',
+  'tf.no_answer': 'ہب سے جواب نہیں آیا۔ پتا نہیں محفوظ ہوا یا نہیں۔ آپ کا لکھا یہیں ہے۔',
+  'tf.no_answer_tap': 'ہب سے جواب نہیں آیا۔ پتا نہیں محفوظ ہوا یا نہیں۔',
+  'tf.not_saved': 'محفوظ نہیں ہوا۔ دوبارہ دبائیں۔',
+  'tf.no_form': 'اس دن کا ایسا کوئی فارم نہیں۔',
+  'tf.left': '{n} باقی',
+  'tf.left_one': '1 باقی',
+  'tf.all_filled_line': 'سب بھر گئے',
+  'tf.forms': '{n} فارم',
+  'tf.forms_one': '1 فارم',
+  'tf.open': 'کھولیں',
+  'tf.row_missing': 'دن بند کرنے کے فارم: {n} باقی۔ دن بند کر کے بھی بھر سکتے ہیں۔',
+  'tf.row_missing_one': 'دن بند کرنے کے فارم: 1 باقی۔ دن بند کر کے بھی بھر سکتے ہیں۔',
+  'tf.row_look': 'دن بند کرنے کے فارم: {n} جواب دیکھ لیں',
+  'tf.row_look_one': 'دن بند کرنے کے فارم: 1 جواب دیکھ لیں',
+  'tf.not_checked': 'فارم چیک نہیں ہو سکے۔',
+  'tf.left_out': 'کچھ فارم نظر نہیں آ رہے۔',
+  'tf.after_close': 'دن بند کرتے وقت: {n} باقی۔ کمپیوٹر بند کرنے سے پہلے بھر لیں۔',
+  'tf.after_close_one': 'دن بند کرتے وقت: 1 باقی۔ کمپیوٹر بند کرنے سے پہلے بھر لیں۔',
+  'tf.comma': '، ',
   'dp.title': 'ڈیلیوری کی قیمتیں',
   'dp.piece': 'عدد', // as on the tablet; Urdu to confirm
   'dp.as_of': '{t} تک',
+  'dp.week': 'پچھلے 7 دن: {n} ڈیلیوریاں', // ⚠️ 15 v0.3 O-37
+  'dp.week_one': 'پچھلے 7 دن: 1 ڈیلیوری',
+  'dp.no_order': '{n} کا آرڈر پہلے نہیں لکھا تھا',
+  'dp.no_order_one': '1 کا آرڈر پہلے نہیں لکھا تھا',
+  'dp.no_order_help': 'جو آرڈر مال آنے کے بعد بنا وہ یہاں گنا جاتا ہے۔',
+  'dp.unknown_days': 'ان میں سے {n} دنوں کا پتا نہیں۔',
+  'dp.unknown_days_one': 'ان میں سے 1 دن کا پتا نہیں۔',
   'dp.unpriced': '{n} ڈیلیوری پر بل کی رقم نہیں لکھی، وہ یہاں شامل نہیں۔',
   'dp.unpriced_one': '1 ڈیلیوری پر بل کی رقم نہیں لکھی، وہ یہاں شامل نہیں۔',
   'dp.none': 'اس برانچ سے ابھی ڈیلیوری کی کوئی قیمت نہیں آئی۔',
@@ -1238,6 +1767,68 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'dp.line_ask_one': '1 ڈیلیوری کی قیمت پر آپ کا جواب چاہیے',
   'dp.line_differ': '{n} ڈیلیوری کی قیمتیں الگ ہیں',
   'dp.line_differ_one': '1 ڈیلیوری کی قیمت الگ ہے',
+  // 15 v0.4 S-13 (pictures 72, 73): the suppliers of an item beside each other
+  'bs.title': 'کس سپلائر کا مال اصل میں کتنے کا پڑا',
+  'bs.help': 'پچھلے 30 دن۔ اصل ریٹ صرف اس مال پر ہے جو استعمال ہو سکتا تھا۔',
+  'bs.item': '{name}: {n} سپلائر',
+  'bs.suppliers': '{n} سپلائر',
+  'bs.look': '{name} دیکھیں',
+  'bs.came': 'آیا',
+  'bs.rate': 'ریٹ',
+  'bs.bad': 'خراب، پیسے لگے',
+  'bs.real': 'اصل ریٹ',
+  'bs.deliveries': '{n} ڈیلیوریاں',
+  'bs.deliveries_one': 'صرف 1 ڈیلیوری',
+  'bs.last': 'پچھلا ریٹ {rate} فی {unit}، {date}',
+  'bs.not_paid': '{qty} اور خراب تھا، واپس گیا، پیسے نہیں دیے۔',
+  'bs.unpriced': '{n} ڈیلیوریوں کی رقم نہیں لکھی، ریٹ میں شامل نہیں۔',
+  'bs.unpriced_one': '1 ڈیلیوری کی رقم نہیں لکھی، ریٹ میں شامل نہیں۔',
+  'bs.orders': 'آرڈر: {n}۔ کم آیا: {s} بار۔ لیٹ آیا: {l} بار۔',
+  'bs.all_good': 'آرڈر: {n}۔ سب پورے اور وقت پر آئے۔',
+  'bs.no_answer': '{n} آرڈر کا جواب ابھی نہیں لکھا: آیا یا نہیں؟',
+  'bs.no_answer_one': '1 آرڈر کا جواب ابھی نہیں لکھا: آیا یا نہیں؟',
+  'bs.no_order': 'کوئی آرڈر نہیں جس سے پتا چلے۔',
+  'bs.no_supplier': '{n} ڈیلیوریوں پر سپلائر نہیں لکھا، وہ یہاں نہیں۔',
+  'bs.no_supplier_one': '1 ڈیلیوری پر سپلائر نہیں لکھا، وہ یہاں نہیں۔',
+  'bs.foot': 'لیٹ اس دن سے گنا ہے جس دن مال لکھا گیا۔ کئی چیزوں والے بل پر چھوڑی گئی رقم اصل ریٹ میں شامل نہیں۔ واپس کیے مال کے پیسے پہلے اسی بل کے اُس خراب مال کے گنے جاتے ہیں جس کے پیسے لگے تھے۔',
+  'bs.nothing': 'پچھلے 30 دن میں کسی چیز کے دو سپلائر نہیں تھے۔',
+  'bs.not_sent': 'برانچ سے یہ حساب ابھی نہیں آیا۔',
+  // 15 v0.4 S-14 (pictures 74, 75): what stands in stock above the limits
+  'sm.title': 'اسٹاک میں رکا پیسہ',
+  'sm.sum': 'آپ کی حد سے زیادہ مال میں رکے ہیں۔',
+  'sm.sum_unpriced': '{n} چیزوں کا ریٹ نہیں، وہ اس میں نہیں۔',
+  'sm.sum_unpriced_one': '1 چیز کا ریٹ نہیں، وہ اس میں نہیں۔',
+  'sm.sum_maybe_less': 'اس میں سے {amount} کم ہو سکتے ہیں: گنتی کے بعد کتنا لگا، پتا نہیں۔',
+  'sm.at': '{t} بجے کا حساب',
+  'sm.days': '{n} دن کا مال: {qty}',
+  'sm.days_one': '1 دن کا مال: {qty}',
+  'sm.days_none': 'ایک دن سے کم کا مال: {qty}',
+  'sm.used': 'روز تقریباً {qty} لگتا ہے۔',
+  'sm.too_much': '{qty} زیادہ ہے۔',
+  'sm.limit_days': 'آپ کی حد: {n} دن۔',
+  'sm.limit_days_one': 'آپ کی حد: 1 دن۔',
+  'sm.limit_max': 'آپ کی حد: زیادہ سے زیادہ {max}۔',
+  'sm.rate': '{rate} فی {unit} کے حساب سے، {date}',
+  'sm.not_used': 'پچھلے 14 دن میں نہیں لگا۔',
+  'sm.count_only': '{date} کی گنتی اور اس کے بعد آئے مال سے {qty}۔',
+  'sm.use_unknown': 'کتنا لگا، پتا نہیں۔',
+  'sm.more_used': 'اصل میں زیادہ لگتا ہے: اس والے ایک کھانے کی ریسیپی پوری نہیں۔',
+  'sm.few_days': '7 دن سے کم کی سیل ہے۔ ابھی پتا نہیں کتنا لگتا ہے۔',
+  'sm.nothing': 'آپ کی حد سے زیادہ کچھ نہیں ({n} چیزیں)۔',
+  'sm.nothing_one': 'آپ کی حد سے زیادہ کچھ نہیں (1 چیز)۔',
+  'sm.no_limit': 'حد نہیں لکھی ({n})',
+  'sm.set': 'حد لکھیں',
+  'sm.set_named': '{name} کی حد لکھیں',
+  'sm.more': 'اور {n}',
+  'sm.not_known': 'پتا نہیں ({n})',
+  'sm.why.never': 'کبھی گنا نہیں۔',
+  'sm.why.old': 'گنتی 14 دن سے پرانی ہے۔',
+  'sm.why.unit': 'گنتی کسی اور ناپ میں تھی۔',
+  'sm.why.below': 'حساب سے کم پڑ رہا ہے: گنتی کر لیں۔',
+  'sm.dishes': '{n} کھانوں کی ریسیپی پوری نہیں۔ ان میں لگا مال اس میں شامل نہیں۔',
+  'sm.dishes_one': '1 کھانے کی ریسیپی پوری نہیں۔ اس میں لگا مال اس میں شامل نہیں۔',
+  'sm.litre': 'لیٹر',
+  'sm.litres': 'لیٹر',
   // ⚠️ 16 v0.2: the lines of pictures 65 and 66 as the owner approved them; the others: Urdu to confirm
   'ss.title': 'اسٹاک میں کمی',
   'ss.sum': 'ریسیپی سے اتنا زیادہ مال لگا۔',
@@ -1396,6 +1987,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'kh.lowered.back_to_bank': 'پیسے بینک میں واپس آئے',
   'kh.lowered.back_undone': 'پیسے واپسی کا اندراج واپس لیا',
   'kh.lowered.advance_before': 'پچھلا ایڈوانس',
+  'kh.lowered.joined': 'پیٹی کیش سے جوڑا گیا', // ⚠️ 15 v0.3 O-37
   'kh.try_again': 'دوبارہ کوشش کریں',
   'kh.loading': 'لوڈ ہو رہا ہے…',
   'kh.supplier': 'سپلائر',
@@ -1552,6 +2144,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'kh.old.change': 'تاریخ بدلیں',
   'kh.stock.same': 'اسٹاک نہیں بدلا۔',
   'kh.stock.take_out': 'جو مال واپس گیا اسے اسٹاک سے نکالیں، ورنہ رات کی گنتی میں کم نکلے گا۔',
+  'kh.stock.came_in': 'کیا یہ مال اسٹاک میں آیا تھا؟ تو اسے نکالیں، ورنہ رات کی گنتی میں کم نکلے گا۔ آیا ہی نہیں تھا تو کچھ نہیں کرنا۔',
   'kh.stock.go': 'مال اسٹاک سے نکالیں',
   'kh.opening': 'پرانا حساب',
   'kh.opening.about': 'یہاں شروع کرنے سے پہلے کتنے دینے تھے؟ صرف پرانے بل لکھیں۔',
@@ -1634,6 +2227,48 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'kh.copy.go': 'کاپی کریں',
   'kh.copy.copied': 'کاپی ہو گیا۔ واٹس ایپ میں پیسٹ کریں۔',
   'kh.copy.refused': 'یہاں کاپی نہیں ہو سکا۔ متن منتخب ہے، دبا کر کاپی کریں۔',
+  // ⚠️ 15 v0.3 §8 S-11: petty cash joined to deliveries
+  'pj.title': 'پیٹی کیش اور مال',
+  'pj.entries': 'پیٹی کیش سے لیا مال، ڈیلیوری سے نہیں جوڑا ({n})',
+  'pj.deliveries': 'ڈیلیوریاں جن کے پیسوں کا پتا نہیں ({n})',
+  'pj.given': 'دیے {given}، خرچ {spent}',
+  'pj.left_of': '{rs_all} میں سے {left} باقی',
+  'pj.join': 'جوڑیں',
+  'pj.none': 'یہاں کچھ باقی نہیں۔',
+  'pj.choose': 'مالک کی ایپ میں چنیں کہ کون سا پیٹی کیش مال کا ہے۔',
+  'pj.no_must': 'جوڑنا لازمی نہیں۔',
+  'pj.order': 'آرڈر {n}',
+  'pj.orders': 'آرڈر {first} اور {last}',
+  'pj.afterwards': 'بعد میں بنا',
+  'pj.more': '+ {n} اور',
+  'pj.what': '{amount} کا کیا آیا؟',
+  'pj.others': 'باقی ڈیلیوریاں ({n})',
+  'pj.no_deliveries': 'پچھلے 60 دن کی کوئی ڈیلیوری جوڑنے کو باقی نہیں۔',
+  'pj.amount_first': 'پہلے ڈیلیوری کی رقم لکھیں۔',
+  'pj.nothing_left': 'جوڑنے کو کچھ باقی نہیں۔',
+  'pj.is_left': '{amount} باقی۔',
+  'pj.over': 'اس پیٹی کیش سے {amount} زیادہ۔',
+  'pj.too_much': 'اس ڈیلیوری کے صرف {amount} جوڑنے باقی ہیں۔',
+  'pj.pick': 'کوئی ڈیلیوری چنیں، یا بتائیں کہ باقی مال کا نہیں۔',
+  'pj.rest': 'باقی مال کا نہیں',
+  'pj.no_drawer': 'دراز میں کچھ نہیں بدلے گا۔ یہ پیسے پہلے ہی نکل چکے ہیں۔',
+  'pj.yes': 'ہاں، جوڑیں',
+  'pj.paid': 'اس میں سے {amount} پہلے ہی ادا ہو چکے ہیں۔',
+  'pj.paid_why': 'پھر بھی جوڑیں گے تو یہ رقم ان کے دوسرے بلوں میں کٹے گی، یا ان کے پاس ایڈوانس رہے گی۔',
+  'pj.changed_by': '{name} نے {time} بجے یہ جوڑ دیا ہے۔',
+  'pj.saved': 'جوڑ دیا۔',
+  'pj.joins': 'پچھلے 60 دن میں جوڑے گئے ({n})',
+  'pj.undone': 'ختم کیا ہوا',
+  'pj.gone_of': '{goods} (یہ ڈیلیوری واپس لی گئی)',
+  'pj.joined': 'پیٹی کیش سے',
+  'pj.gone': 'یہ ڈیلیوری واپس لی گئی',
+  'pj.undo': 'یہ جوڑ ختم کریں',
+  'pj.why': 'کیوں؟',
+  'pj.undone_said': 'جوڑ ختم ہو گیا۔',
+  'pj.undone_stay': 'ختم کیا ہوا جوڑ ریکارڈ میں رہتا ہے: {who}',
+  'pj.on_bill': 'بل {bill}، پیٹی کیش سے {petty}',
+  'pj.more_than_bill': 'بل سے {amount} زیادہ جوڑے گئے',
+  'pj.not_paid': 'پیٹی کیش سے نہیں دیے: بعد میں دیں گے',
   'dp.look': 'دیکھیں',
   'branches.price_alert': 'ڈیلیوری کی قیمت میں اس سے زیادہ فرق ہو تو مجھ سے پوچھیں',
   'branches.price_alert.help': 'مثال: آپ کی قیمت Rs\u00a0700، ڈیلیوری Rs\u00a0740۔ فرق 5.7\u00a0% ہے، اس لیے 5\u00a0% پر پوچھا جائے گا۔',
@@ -1641,6 +2276,93 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'branches.price_alert.range': '0.01 سے 50\u00a0% لکھیں۔',
   'owner.nav.meal_people': 'کھانے والے لوگ',
   // ⚠️ 12 v1.4 §11 task 2b: Restaurant → Delivery
+  // 02q §6.6: Restaurant → Table QR
+  'photo.title': 'مہمانوں کے مینو کی تصویر',
+  'photo.none': 'ابھی تصویر نہیں۔ اس کے بغیر ڈش اپنے نام کے ساتھ رنگ میں نظر آتی ہے۔',
+  'photo.help': 'محفوظ ہو گئی؛ چند منٹ میں فونز پر نظر آئے گی۔',
+  'photo.add': 'تصویر لگائیں',
+  'photo.replace': 'دوسری تصویر چنیں',
+  'photo.remove': 'تصویر ہٹائیں',
+  'photo.sending': 'بھیج رہے ہیں…',
+  'photo.after_save': 'پہلے محفوظ کریں، پھر تصویر لگائیں۔',
+  'video.title': 'چھوٹی ویڈیو (اختیاری)',
+  'video.none': 'MP4، زیادہ سے زیادہ 15 سیکنڈ اور 8 MB۔ مہمان اسے ڈش کے صفحے پر اور انتظار کے دوران چلا سکتے ہیں۔',
+  'video.help': 'محفوظ ہو گئی؛ چند منٹ میں فونز پر نظر آئے گی۔ آج کی پہلی خاص ڈش ہو تو خود چلتی ہے، بغیر آواز کے۔',
+  'video.help_big': 'محفوظ ہو گئی؛ چند منٹ میں فونز پر نظر آئے گی۔ 1.5 MB سے بڑی ہو تو آج کی خاص ڈش میں خود نہیں چلتی، دبانے سے چلتی ہے۔',
+  'video.there': '{seconds} سیکنڈ، {mb} MB',
+  'video.add': 'ویڈیو لگائیں',
+  'video.replace': 'دوسری ویڈیو چنیں',
+  'video.remove': 'ویڈیو ہٹائیں',
+  'video.err.not_mp4': 'یہ فائل مکمل MP4 ویڈیو نہیں۔ اسے MP4 میں محفوظ کر کے دوبارہ کوشش کریں۔',
+  'video.err.codec': 'کچھ فون اس قسم کی ویڈیو نہیں چلا سکتے۔ آئی فون پر Settings، Camera، Formats، Most Compatible چنیں اور دوبارہ بنائیں؛ ورنہ MP4 (H.264) میں محفوظ کریں۔',
+  'video.err.too_long': 'ویڈیو 15 سیکنڈ سے لمبی ہے۔ اسے کاٹ کر دوبارہ کوشش کریں۔',
+  'video.err.too_big': 'ویڈیو 8 MB سے بڑی ہے۔ اسے چھوٹا کریں۔',
+  'video.err.full': 'تصویروں اور ویڈیوز کی جگہ (کل 300 MB) بھر گئی ہے۔ پہلے کچھ ہٹائیں۔',
+  'photo.not_a_photo': 'یہ فائل تصویر کے طور پر نہیں کھلی۔ JPG، PNG یا WebP استعمال کریں۔',
+  'owner.nav.table_qr': 'ٹیبل کیو آر',
+  'table_qr.title': 'ٹیبل کیو آر آرڈر',
+  'table_qr.intro': 'مہمان میز کا کارڈ اسکین کر کے اپنے فون سے آرڈر دیتے ہیں۔ میز ویٹر ہی کے پاس رہتی ہے۔',
+  'table_qr.save': 'محفوظ کریں',
+  'table_qr.main.title': 'آن یا آف',
+  'table_qr.main.help': 'آف ہو تو نئے فون کو آرڈر لینے والے کے پاس بھیجا جاتا ہے؛ جو پہلے سے ٹیبل پر ہیں وہ مینو صرف دیکھ سکتے ہیں۔',
+  'table_qr.enabled': 'مہمان فون سے آرڈر دے سکتے ہیں',
+  'table_qr.enabled_help': 'ایک دو منٹ میں ریسٹورنٹ کے کمپیوٹر تک پہنچ جاتا ہے۔',
+  'table_qr.sending.title': 'آرڈر بھیجنا',
+  'table_qr.sending.help': 'آرڈر کچن تک پہنچنے سے پہلے کیا ہوتا ہے۔',
+  'table_qr.confirm_popup': 'ہر بار پوچھیں ”کیا یہ آرڈر ٹھیک ہے؟“',
+  'table_qr.confirm_popup_help': 'مہمان ڈشیں اور کل رقم ایک بار پھر دیکھ کر ہاں کہتا ہے۔',
+  'table_qr.default_serve': 'کھانا آئے',
+  'table_qr.serve_sync': 'سب ایک ساتھ',
+  'table_qr.not_loaded': 'کلاؤڈ سے رابطہ نہیں، اس لیے یہ صفحہ نہیں کھلا۔ انٹرنیٹ دیکھیں۔',
+  'table_qr.serve_immediate': 'پہلے ڈرنکس، باقی جیسے ہی تیار ہو',
+  'table_qr.timeout': 'میز کتنی دیر بعد چھوڑ دی جائے (منٹ)',
+  'table_qr.timeout_help': 'جب مہمانوں نے اسکین کیا مگر کچھ نہیں منگوایا۔ 5 سے 60۔',
+  'table_qr.look.title': 'انداز',
+  'table_qr.look.help': 'دونوں میں ڈشیں، قیمتیں اور الفاظ ایک جیسے ہیں۔ کھلا ہوا فون دوبارہ لوڈ ہونے پر بدلتا ہے۔',
+  'table_qr.template': 'ڈیزائن',
+  'table_qr.look_bands': 'رنگین: رنگ کی پٹیاں اور بڑے الفاظ',
+  'table_qr.look_plain': 'سادہ: سفید، ایک قطار میں ایک ڈش',
+  'table_qr.seen.title': 'مہمان کیا دیکھتے ہیں',
+  'table_qr.seen.help': 'وقت، کھانے کی خبر اور بل۔',
+  'table_qr.show_item_time': 'مینو میں ہر ڈش کا وقت',
+  'table_qr.show_item_time_help': 'ابھی آرڈر کریں تو اندازاً کتنی دیر لگے گی، جیسے اسٹاف کی اسکرین گنتی ہے۔',
+  'table_qr.show_status': 'ہر ڈش کہاں تک پہنچی',
+  'table_qr.show_status_help': 'کچن میں، تیار، پیش کر دی۔',
+  'table_qr.show_promise': 'کھانا آنے کا اندازاً وقت',
+  'table_qr.show_promise_help': 'تبھی آن کریں جب کچن اپنے وقت کا پکا ہو۔',
+  'table_qr.show_bill': 'فون پر بل',
+  'table_qr.show_bill_help': 'آف ہو تو مہمان بل منگوا سکتے ہیں، رقم نظر نہیں آتی۔',
+  'table_qr.shortcuts.title': 'ایک ٹچ والے بٹن',
+  'table_qr.shortcuts.help': 'فون پر ایک ٹچ سے ویٹر کو بلائیں، یا کوئی ڈش آرڈر میں ڈالیں، جیسے 4 روٹی۔',
+  'table_qr.shortcuts.add': 'بٹن شامل کریں',
+  'table_qr.chips.title': 'کچن کے لیے فوری نوٹ',
+  'table_qr.chips.help': 'مہمان ڈش پر انہیں چنتے ہیں۔ کچن کی پرچی پر انگریزی الفاظ چھپتے ہیں۔',
+  'table_qr.chips.add': 'نوٹ شامل کریں',
+  'table_qr.word_en': 'انگریزی میں',
+  'table_qr.word_ur': 'اردو میں',
+  'table_qr.allergy': 'الرجی',
+  'table_qr.allergy_n': '{name} الرجی ہے',
+  'table_qr.remove_n': '{name} ہٹائیں',
+  'table_qr.does': 'یہ کیا کرتا ہے',
+  'table_qr.does_call': 'ویٹر کو بلاتا ہے',
+  'table_qr.does_order': 'ڈش آرڈر میں ڈالتا ہے',
+  'table_qr.dish': 'ڈش',
+  'table_qr.dish_pick': 'ڈش چنیں',
+  'table_qr.dish_loading': 'مینو آ رہا ہے…',
+  'table_qr.how_many': 'کتنے',
+  'table_qr.specials.title': 'آج کی خاص ڈشیں',
+  'table_qr.specials.help': 'زیادہ سے زیادہ 6 ڈشیں جو مینو پر سب سے پہلے، اسی ترتیب میں نظر آئیں۔ اوقات مقرر ہوں تو ڈش صرف انہی اوقات میں وہاں ہوتی ہے۔',
+  'table_qr.specials.add': 'ڈش شامل کریں',
+  'table_qr.popular.title': 'آج سب سے زیادہ منگوائی گئی',
+  'table_qr.popular.help': 'آج یہاں سب سے زیادہ منگوائی گئی ڈش پر یہ نشان خود لگتا ہے، دس سے شروع۔ صرف ان کیٹیگریز کی ڈشیں گنی جاتی ہیں، اس لیے روٹی اور مشروبات چھوڑ دیں۔ کچھ نہ چنیں تو نشان نہیں۔',
+  'table_qr.repeat.title': 'کھانے کے بعد',
+  'table_qr.repeat.help': 'جب سب کچھ میز پر آ جائے تو فون ان کیٹیگریز (روٹی، ٹھنڈے مشروبات) میں سے ان کی منگوائی ہوئی 2 چیزیں دوبارہ پیش کرتا ہے، اور آپ کی ایک ڈش۔',
+  'table_qr.after_meal': 'کھانے کے بعد پیش کریں (اختیاری)',
+  'table_qr.after_meal_help': 'مثلاً چائے یا میٹھا۔',
+  'table_qr.err.special': 'ہر قطار میں الگ ڈش چنیں، اس کے اوقات کے ساتھ۔',
+  'table_qr.err.order': 'ڈش چنیں اور تعداد لکھیں، 1 سے 99۔',
+  'table_qr.err.timeout': '5 سے 60 تک پورے منٹ لکھیں۔',
+  'table_qr.err.words': 'ہر بٹن اور نوٹ کے الفاظ دونوں زبانوں میں لکھیں، زیادہ سے زیادہ 40 حروف۔',
   'owner.nav.delivery': 'ڈیلیوری',
   'delivery.title': 'ڈیلیوری',
   'delivery.intro': 'اس برانچ کی ڈیلیوری: اسے آن کریں، بل پر چارج کا نام رکھیں، وہ علاقے لکھیں جہاں آپ ڈیلیوری کرتے ہیں اور طے کریں کہ ہر آرڈر ڈیلیوری کے کتنے پیسے دے گا۔',
@@ -1732,7 +2454,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'stations.used_by_zones_short': '{n} زون استعمال کرتے ہیں',
   'stations.used_by_zones_names': '{n} زون استعمال کرتے ہیں: {names}',
   'errors.reference.wrong_floor': 'یہ زون کسی اور فلور کا ہے۔',
-  'errors.reference.not_piece': 'زون میں صرف نگ کے حساب سے بکنے والے آئٹم رکھے جا سکتے ہیں۔',
+  'errors.reference.not_piece': 'زون میں صرف عدد کے حساب سے بکنے والے آئٹم رکھے جا سکتے ہیں۔',
   'errors.reference.requires_weighing': 'تولا جانے والا آئٹم زون میں نہیں رکھا جا سکتا۔',
   // ---- 02a client (W0.3): frames TableMapUrdu, TilesUrdu, TableSheetUrdu; the rest in 02a/urdu-todo.md ----
   'tables.zone.mine': 'آپ کا زون',
@@ -1753,6 +2475,12 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'tables.flag.call_sent': 'بلایا · {n} منٹ',
   'tables.flag.archived': 'آرکائیو',
   'sheet.your_table': 'آپ کی میز',
+  // 02q §3.5 — drafts, native read pending
+  'tables.nobody': 'کوئی نہیں',
+  'tables.nobodys': 'یہ میز کسی کی نہیں',
+  'sheet.claim': 'یہ میز میں لیتا ہوں',
+  'tables.err.TABLE_ALREADY_CLAIMED': '{table} اب {name} کے پاس ہے',
+  'audit.reason.claimed': 'مہمان کی کھولی ہوئی میز لی',
   'sheet.take_order': 'آرڈر لیں',
   'sheet.add_items_round': 'آئٹم شامل · راؤنڈ {n}',
   // owner 2026-12-05 (GAPS DN-G32): the owner's Urdu
@@ -1774,6 +2502,16 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'alert.table_handover.lock': '{table} · میز حوالگی · {requester}',
   'alert.call_waiter.card': 'بلاوا',
   'alert.call_waiter.lock': '{table} · ویٹر بلایا',
+  'alert.guest_order.card': 'QR آرڈر',
+  'alert.guest_order.lock': '{table} · QR آرڈر',
+  'alert.guest_call.card': 'QR آرڈر نہیں گیا',
+  'alert.guest_call.lock': '{table} · QR آرڈر نہیں گیا',
+  'alert.guest_call.lock_shortcut': '{table} · مہمان بلا رہے ہیں', // 02q B-1
+  'alert.guest_call.lock_bill': '{table} · مہمان نے بل مانگا', // 02q B-3
+  'alert.guest_call.lock_dirty': '{table} · صاف کریں، مہمان بیٹھے ہیں', // 02q B-4
+  'alert.guest_call.card_shortcut': 'مہمان بلا رہے ہیں',
+  'alert.guest_call.card_bill': 'مہمان نے بل مانگا',
+  'alert.guest_call.card_dirty': 'صاف کریں، مہمان بیٹھے ہیں',
   'tables.reason.went_home': 'گھر چلے گئے',
   'tables.reason.tablet_dead': 'ٹیبلٹ بند',
   'tables.reason.left_table': 'میز چھوڑ دی',
@@ -2269,7 +3007,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'audit.f.all_actions': 'سب کام',
   'audit.caption': 'نیا پہلے · ہب کا وقت',
   'audit.export': 'CSV ایکسپورٹ',
-  'audit.tapped': 'ٹیپ کیا {t}', // ⚠️ 04 v1.0.18 (row U-3)
+  'audit.tapped': 'ٹیپ کیا {t}', // ⚠️ 04 v1.0.19 (row U-3)
   'audit.col.time': 'وقت',
   'audit.col.who': 'کس نے',
   'audit.col.action': 'کام',
@@ -2283,6 +3021,9 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'audit.date_short': '{d} {month}',
   'audit.date_long': '{d} {month} {y}',
   'audit.action.given_back': 'واپس دیے', // ⚠️ 05 v1.0.61 QA8-8
+  'audit.action.guest_orders_paused': 'میز پر فون سے آرڈر روکے', // 02q V-12
+  'audit.action.guest_orders_allowed': 'میز پر فون سے آرڈر دوبارہ کھولے',
+  'audit.action.table_qr_code_set': 'میز کا نیا QR کوڈ',
   'audit.action.void_requested': 'ووئڈ مانگا',
   'audit.action.admin_signed_in': 'ہب ایڈمن میں سائن اِن', // ⚠️ 04 v1.0.11 (05a v1.0.14 HA-4); Urdu to confirm
   'audit.action.device_token_rotated': 'ہب کمپیوٹر پر ہب کنسول کھولا', // ⚠️ 04 v1.0.11 (00 v1.21 HP-2); Urdu to confirm
@@ -2294,6 +3035,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'audit.out.wastage': 'ضائع',
   'audit.out.approved': 'منظور',
   'audit.reason.customer_changed_mind': 'گاہک نے ارادہ بدل لیا',
+  'audit.reason.wrong_qr_order': 'غلط QR آرڈر',
   'audit.reason.wrong_order_taken': 'غلط آرڈر لیا',
   'audit.reason.too_late': 'بہت دیر ہو گئی',
   'audit.reason.quality': 'کوالٹی',
@@ -2321,6 +3063,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'void.out.wastage': 'ضائع',
   'void.out.released': 'چھوڑ دیا',
   'void.reason.customer_changed_mind': 'گاہک نے ارادہ بدل لیا',
+  'void.reason.wrong_qr_order': 'غلط QR آرڈر', // 02q X-8
   'void.reason.wrong_order_taken': 'غلط آرڈر لیا',
   'void.reason.too_late': 'بہت دیر ہو گئی',
   'void.reason.quality': 'کوالٹی',
@@ -2388,6 +3131,18 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'pad.idle': 'ادائیگی کا طریقہ چنیں',
   'pad.idle_sub': 'اسی قسم کی واجب رقم خود بھر جائے گی۔',
   'billing.close': 'بل بند کریں',
+  // 05 PC-1 – PC-3 (QA M-4): the reasons stand inside an Urdu sentence. Urdu to confirm
+  'errors.BILL_BALANCE_DUE': 'حصہ {n} میں ابھی {amount} لینے باقی ہیں',
+  'errors.BILL_CLOSE_BLOCKED': 'ابھی بند نہیں ہو سکتا: {reasons}',
+  'billing.blocks.bill_not_open': 'یہ بل پہلے ہی بند ہے',
+  'billing.blocks.void_pending': '{n} آئٹم کینسل کی منظوری کے انتظار میں: {items}',
+  'billing.blocks.weight_pending': '{n} آئٹم کا وزن لکھنا باقی ہے: {items}',
+  'billing.blocks.tax_unresolved': '{items} کا ٹیکس مقرر نہیں، مالک سے پوچھیں',
+  'billing.blocks.tax_unresolved_sc': 'سروس چارج کا ٹیکس مقرر نہیں، مالک سے پوچھیں',
+  'billing.blocks.discount_pending': 'ڈسکاؤنٹ منظوری کے انتظار میں ہے',
+  'billing.blocks.buyer_id_required': '{threshold} سے اوپر خریدار کی تفصیل چاہیے',
+  'billing.blocks.shares_sum': 'تقسیم کی رقمیں پوری نہیں بنتیں، تقسیم درست کریں',
+  'billing.blocks.refund_due': 'پہلے {amount} واپس کریں',
   'billing.blocks.head': 'ابھی بند نہیں ہو سکتا',
   'billing.blocks.balance_due': 'نقد میں {cash} یا کارڈ سے {card} لیں',
   // ---- 05 client (task 37): frame BillUrdu ----
@@ -2434,6 +3189,8 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'billing.shift.delete': 'Delete',
   'billing.shift.nav': 'میری شفٹ',
   // ---- 05 client (task 40, petty): frame PettyUrdu ----
+  'billing.petty_goods': 'پیٹی کیش: یہ مال کے پیسے ہیں', // ⚠️ 15 v0.3 O-30
+  'billing.petty_goods_help': 'اس قسم کے اندراج لسٹ میں رہتے ہیں جب تک کسی ڈیلیوری سے نہ جڑیں۔',
   'billing.petty.title': 'پیٹی کیش',
   'billing.petty.from_drawer': '{name} کی دراز شفٹ سے',
   'billing.petty.kind_advance': 'ایڈوانس',
@@ -2446,6 +3203,10 @@ export const ur: Partial<Record<MessageKey, string>> = {
   // ⚠️ 05 v1.0.41 DB-31 — the 05-DESK hand-off's `petty.title` words; draft, review in docs/plans/05-urdu-todo.md.
   // `alert.petty_cash.lock` stays in 05/urdu-todo.md: it feeds the tablet's generated lock-strings.json (05b M-9).
   'alert.petty_cash.name': 'چھوٹا خرچ',
+  // ⚠️ 05 v1.0.106 PC-6 (02q QA P2-6)
+  'alert.remove_give_back.name': 'دی ہوئی واپسی منسوخ کریں',
+  'alert.remove_give_back.card': 'دی ہوئی واپسی منسوخ کریں · {identifier} · {amount} · {reason}',
+  'alert.remove_give_back.lock': '{table} · دی ہوئی واپسی منسوخ کریں · {requester}',
   'alert.cash_drop.lock': 'سیف میں نقد · {requester}',
   'alert.petty_cash.card': 'چھوٹا خرچ · {amount} · {reason}',
   'billing.drop.title': 'سیف میں نقد',
@@ -2801,6 +3562,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'perm.pause-delivery-area': 'ڈیلیوری کا علاقہ روکیں',
   'perm.close-bill-system-only': 'فائنل بل بنائیں (ٹیکس اتھارٹی کو نہیں بھیجا جاتا)',
   'perm.manage-suppliers': 'سپلائرز: بل، ادائیگیاں اور ادھار', // ⚠️ 14 v0.3 R-1
+  'perm.order-stock': 'سپلائر سے مال منگوانا', // ⚠️ 15 v0.3 R-1
   'perm.fiscalize-invoice-later': 'فائنل بل بعد میں ٹیکس اتھارٹی کو بھیجیں',
   'roles.out_of_date': 'یہ ایپ پرانی ہے — رولز بدلنے کے لیے دوبارہ لوڈ کریں', // not in strings-table.md; Urdu to confirm
   'roles.out_of_date_body': 'اس رول میں ایسی اجازت ہے جو ایپ کا یہ ورژن نہیں جانتا۔ ابھی محفوظ کرنے سے وہ ہٹ سکتی ہے۔', // not in strings-table.md; Urdu to confirm
@@ -2925,6 +3687,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'billing.mode_tax_rate': 'ٹیکس ریٹ %',
   'billing.mode_tax_rate_unset': 'ٹیکس ریٹ لگائیں — اس کے بغیر یہ طریقہ ادائیگی نہیں لے سکتا۔',
   'billing.err.tax_rate': '0 سے 100 تک فیصد لکھیں، جیسے 16 یا 5.5۔',
+  'billing.field.petty_goods': 'پیٹی کیش: یہ مال کے پیسے ہیں',
   'billing.field.tax_rates': 'ادائیگی کے طریقے کا ٹیکس ریٹ',
   'errors.BILL_DUE_CHANGED': 'بل بدل گیا — اب {amount}۔ کچھ نہیں لیا گیا؛ رقم دیکھ کر دوبارہ لیں',
   'p.bill_changed': 'بل بدل گیا — اب {amount}',
@@ -3193,7 +3956,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'devices.form.access': 'کون سائن اِن کر سکتا ہے',
   'devices.form.listed': 'چنے ہوئے لوگ',
   'devices.form.people': 'لوگ',
-  'devices.form.no_riders': 'ابھی کسی کے پاس رائیڈر کا کردار نہیں۔ مالک کی ایپ میں کسی کو دیں۔', // 05a v1.0.19
+  'devices.form.no_riders': 'ابھی کسی کے پاس رائیڈر کا کردار نہیں۔ مالک کی ایپ میں کسی کو دیں۔', // 05a v1.0.20
   // ⚠️ 05a v1.0.14 HA-9 (QA28 #6): device names stay in English (as on the hub page)
   'devices.suggest.counter': 'Counter {n}',
   'devices.suggest.tablet': 'Tablet {n}',
@@ -3217,7 +3980,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'devices.err.STATION_NOT_FOUND': 'وہ اسٹیشن اب نہیں رہا۔',
   'devices.err.STAFF_NOT_FOUND': 'ان میں سے ایک شخص اب نہیں رہا۔',
   'devices.err.RIDER_INVALID': 'فہرست میں کوئی شخص رائیڈر نہیں۔ صرف رائیڈر چنیں۔', // 12r v0.9 RP-2
-  'devices.err.RIDER_APP_REQUIRED': 'یہ کوڈ رائیڈر ایپ کا نہیں ہے۔ فون پر رائیڈر ایپ کھولیں اور جو کوڈ وہ دکھائے وہ لکھیں۔', // 05a v1.0.20
+  'devices.err.RIDER_APP_REQUIRED': 'یہ کوڈ رائیڈر ایپ کا نہیں ہے۔ فون پر رائیڈر ایپ کھولیں اور جو کوڈ وہ دکھائے وہ لکھیں۔', // 05a v1.0.21
   'devices.err.POINT_NOT_FOUND': 'وہ پوائنٹ اب نہیں رہا۔',
   'devices.err.DEVICE_NOT_FOUND': 'وہ ڈیوائس اب نہیں رہی۔',
   'devices.err.PERMISSION_DENIED': 'یہ ڈیوائس ڈیوائسیں نہیں سنبھال سکتی۔',
@@ -3250,7 +4013,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'billing.report.rider.repaid': 'واجب ادا',
   'billing.report.rider.written_off': 'واجب معاف',
   'billing.report.rider.extra': 'زائد',
-  // ⚠️ 12r v0.10 (05 v1.0.107)
+  // ⚠️ 12r v0.10 (05 v1.0.111)
   'billing.report.rider.covered': 'واجب، واپسی سے ختم',
   'billing.report.rider.charged': 'نہیں آئی، ان پر ڈالی گئی',
   'billing.report.rider.lifted': 'اس کے ذمے سے ہٹایا',
@@ -3367,6 +4130,10 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'billing.desk.check_reprint': 'نیا چیک بل پرنٹ کریں',
   'billing.desk.ctx_shift': 'شفٹ {t} سے · {drawer} دراز',
   'billing.desk.ctx_day': 'دن {d} · {dr}', // ⚠️ 05 v1.0.76 QA17-8
+  'billing.desk.guest_sending': 'آرڈر بھیج رہے ہیں', // 02q S-1a
+  'billing.desk.guest_sending_long': '{who}: آرڈر بھیج رہے ہیں۔ چند سیکنڈ رکیں، رقم بدل سکتی ہے۔',
+  'billing.desk.guest_added': 'ابھی شامل ہوا: {what}۔ رقم بدل گئی ہے۔',
+  'billing.desk.asked_mode': 'ادائیگی: {mode}', // 02q X-9
   'billing.desk.badge_back': 'واپس · منظور', // ⚠️ 05 v1.0.76 QA17-9
   'billing.desk.shift_since': '{t} سے · {drawer} دراز · {n} سے شروع',
   'billing.desk.shift_since_anon': '{t} سے · {n} سے شروع',
@@ -3498,7 +4265,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'alert.rider_short.name': 'رائیڈر کی کمی',
   'alert.rider_short.card': 'رائیڈر کی کمی · {identifier} · {amount}',
   'alert.rider_short.lock': 'رائیڈر کی کمی · {requester}',
-  // ⚠️ 12r v0.10 row K-1 (01d v1.3.46)
+  // ⚠️ 12r v0.10 row K-1 (01d v1.3.49)
   'alert.door_payment_return.name': 'دروازے کی ادائیگی واپس کریں',
   'alert.door_payment_return.card': 'دروازے کی ادائیگی کا نقد واپس کریں · {identifier}',
   'alert.door_payment_return.lock': 'دروازے کی ادائیگی کی واپسی · {requester}',
@@ -3622,6 +4389,11 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'audit.action.supplier_money_back': 'سپلائر نے پیسے واپس دیے',
   'audit.action.supplier_entry_undone': 'سپلائر کی انٹری واپس لی گئی',
   'audit.action.delivery_supplier_changed': 'ڈیلیوری کا سپلائر بدلا گیا',
+  'audit.action.petty_cash_joined': 'پیٹی کیش ڈیلیوری سے جوڑا گیا', // ⚠️ 15 v0.3 A-1
+  'audit.action.petty_cash_unjoined': 'پیٹی کیش کا جوڑ ختم کیا گیا',
+  'audit.action.purchase_order_sent': 'سپلائر کو آرڈر بھیجا گیا',
+  'audit.action.purchase_order_moved': 'آرڈر کا دن بدلا گیا',
+  'audit.action.purchase_order_lines_closed': 'آرڈر یا اس کا کچھ حصہ بند کیا گیا',
   'audit.action.customer_archived': 'کسٹمر آرکائیو ہوا',
   // ⚠️ 12 v1.3 row AU-1 (Urdu drafts)
   'audit.action.delivery_came_back': 'ڈیلیوری واپس آئی',
@@ -3687,6 +4459,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'billing.desk.pick_card': 'پہلے کارڈ کا بینک چنیں',
   'billing.shift.note_required': 'نوٹ (ضروری)', // ⚠️ 05 v1.0.62 QA9-13: draft
   'billing.desk.close_paid': 'بل بند کریں · پہلے ہی ادا ہو چکا',
+  'billing.desk.taken_blocked': '{amount} لے لیے گئے ہیں۔ بل ابھی بند نہیں ہو سکتا: {reasons}', // 05 v1.0.105 PC-2
   'billing.desk.settled_q': 'کچھ باقی نہیں',
   'billing.desk.settled_hint': 'یہ بل پہلے ہی ادا ہو چکا ہے۔ اسے بند کریں — نہ کوئی طریقہ، نہ کوئی رقم۔',
   'billing.desk.disc_add_note': 'نوٹ لکھیں',
@@ -3735,10 +4508,13 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'billing.desk.only_alnum': 'صرف حروف اور ہندسے',
   'billing.desk.scan_none': 'نہیں ملا · {code}',
   'billing.desk.hold.taken': '{name} نے {time} پر یہ بل لے لیا۔ اس بل کے پیسے نہ لیں۔',
+  'billing.desk.closed_elsewhere_own': '{name} نے یہ بل {time} پر بند کر دیا۔ آپ کے لیے ہوئے {amount} اسی بل میں شامل ہیں، واپس نہ کریں۔', // 05 v1.0.108 PC-7
   'billing.desk.paid_elsewhere': '{name} نے یہ بل {time} پر ادا کر دیا۔ اگر آپ نے کارڈ چارج کیا ہے تو وہ چارج ابھی منسوخ کریں۔',
   'billing.desk.bill_changed': 'بل بدل گیا: {from} → {to}',
   'billing.desk.rm.remove': 'ہٹائیں',
   'billing.desk.rm.note': 'اس کھلے بل پر آپ کی اپنی ادائیگی فوراً ہٹ جاتی ہے۔ کسی اور کی ادائیگی کے لیے مینیجر۔',
+  'billing.desk.rm.given_back': 'واپس دیے', // 02q QA P1-32
+  'billing.desk.rm.locked': 'اس بل پر پیسے واپس دیے جا چکے ہیں، اس لیے ادائیگی نہیں ہٹ سکتی۔ واپسی غلطی سے لکھی گئی؟ پہلے مینیجر سے کہہ کر اسے ہٹوائیں۔', // 02q QA P1-32, P2-4
   // ---- end 05 v1.0.50 S2 / S3 ----
   // ⚠️ 05 v1.0.51 QE-1: drafts, docs/plans/05-urdu-todo.md
   'alerts.strip.n': 'جواب کے لیے {n} درخواستیں',
@@ -3765,6 +4541,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'billing.desk.rm.sub': '{method} · {amount} · {name} نے لی۔ مینیجر کی منظوری چاہیے؛ تب تک ادائیگی بل پر رہے گی۔',
   'billing.desk.rm.sub_anon': '{method} · {amount}۔ مینیجر کی منظوری چاہیے؛ تب تک ادائیگی بل پر رہے گی۔',
   'billing.desk.rm.payment_of': '{method} · {name} نے {time} پر لی',
+  'billing.desk.rm.give_back_of': '{method} · {name} نے {time} پر واپس دیے', // ⚠️ 05 v1.0.106 PC-6
   'billing.desk.ret.paid_by': 'ادائیگی: {method}',
   // 02a-DINE floor (lane U1a): strings-table.md Urdu; new keys (dn.ctx.* with {floor}, dn.f.dense, dn.seat.pick,
   // dn.seat.none) are listed in docs/design/handoff/02a-dine/urdu-todo.md
@@ -3869,6 +4646,24 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'dn.seat.start': 'آرڈر شروع · {g} مہمان',
   'dn.seat.start_pick': 'آرڈر شروع',
   'dn.seat.pick_first': 'پہلے مہمانوں کی تعداد چنیں', // ⚠️ 02a v1.1.29 DN-89 (QA21-24)
+  'dn.seat.choosing': 'یہاں {n} فون چن رہے ہیں ({who}، چیزیں: {i})۔ کیا یہی مہمان ہیں؟',
+  'dn.seat.choosing_one': 'یہاں 1 فون چن رہا ہے ({who}، چیزیں: {i})۔ کیا یہی مہمان ہیں؟',
+  'dn.seat.same': 'یہی مہمان ہیں',
+  'dn.seat.just_sent': 'انہوں نے ابھی آرڈر بھیجا ہے۔',
+  'dn.t.choosing': '{n} فون چن رہے ہیں', // 02q C-6
+  'dn.t.choosing_one': '1 فون چن رہا ہے',
+  'dn.t.qr': 'QR آرڈر · {n} چیزیں · {t}',
+  'dn.ny.qr': 'QR آرڈر · {n} چیزیں',
+  'dn.ny.guest_sub': 'مہمان نے بلایا · ⁨{n}⁩ منٹ پہلے', // 02q B-1
+  'dn.ny.done': 'ہو گیا',
+  'dn.ny.qr_not_sent_sub': 'ٹیبل پر جائیں',
+  'dn.ny.nobody_sub': 'مہمان نے آرڈر دیا۔ کھولیں اور سنبھالیں',
+  'dn.send.a_guest': 'مہمان',
+  'dn.send.guest': '{who} نے فون سے {c} پر آرڈر دیا ہے ({n} چیزیں)۔ اپنا آرڈر اس میں ڈالیں؟',
+  'dn.send.guest_add': 'اس میں ڈالیں',
+  'dn.send.guest_other': '{c} نے فون سے آرڈر دیا ہے اور {who} کے پاس ہے۔ {who} کو اپنی {n} چیزیں بتائیں، وہ یہاں محفوظ ہیں۔',
+  'dn.seat.other': 'کوئی اور ہیں',
+  'dn.seat.answer_first': 'پہلے بتائیں کہ یہی مہمان ہیں یا نہیں',
   'dn.seat.only': 'ابھی بٹھائیں، آرڈر بعد میں',
   'dn.seat.use': '{t} استعمال کریں',
   // ⚠️ 02a v1.1.15 DN-22 / DN-19c (U3 table sheet; strings-table.md sl.*, bl.*, sh.*, lk.*, ap.*)
@@ -3893,6 +4688,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'dn.sl.mw.join': 'جوڑیں',
   'dn.sl.mw.split': 'الگ کریں',
   'dn.sl.mw.give': 'دیں',
+  'dn.sl.mw.phones': 'فون',
   'dn.sl.mw.call': 'مدد بلائیں',
   'dn.sl.mw.guests_left': 'مہمان چلے گئے',
   'dn.sl.mw.cancel': 'منسوخ',
@@ -4050,6 +4846,8 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'ph.serve': 'میں نے {c} کو دے دیا · {n} ڈشیں',
   'ph.who': '{holder} کو ‘{me} نے دیا’ دکھے گا',
   'ph.already': 'پہلے ہی پیش ہو گیا',
+  'kds.about': 'تقریباً {w}',
+  'weight.asked': 'مہمان نے {w} مانگا',
   'ph.weigh_first': 'پہلے وزن کریں — پھر سرو کریں',
   // ⚠️ 02a v1.1.16 §8 More (DN-23, frame SheetMore; strings-table.md mo.*; 02a-dine/urdu-todo.md)
   'dn.mo.title': '{c} کیلئے مزید',
@@ -4067,6 +4865,18 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'dn.mo.give': 'میز کسی اور کو دیں',
   'dn.mo.give_s': 'دوسرا آرڈر لینے والا سنبھالے',
   'dn.mo.call': 'مددگار بلائیں',
+  'dn.mo.phones': 'اس ٹیبل کے فون', // 02q V-11, V-12
+  'dn.mo.phones_s': 'دیکھیں، کوئی ہٹائیں، فون سے آرڈر روکیں',
+  'dn.ph.title': '{c} کے فون',
+  'dn.ph.none': 'ابھی اس ٹیبل پر کوئی فون نہیں',
+  'dn.ph.here': 'پیج کھلا ہے',
+  'dn.ph.away': 'پیج بند ہے',
+  'dn.ph.remove': 'ہٹائیں',
+  'dn.ph.remove_note': 'ہٹایا ہوا فون کارڈ دوبارہ اسکین کر سکتا ہے۔ روکنا ہو تو اس ٹیبل پر فون سے آرڈر بند کریں۔',
+  'dn.ph.stop': '{c} پر فون سے آرڈر روکیں',
+  'dn.ph.allow': '{c} پر فون سے آرڈر دوبارہ کھولیں',
+  'dn.ph.stopped': 'ٹیبل صاف ہونے تک یہاں فون سے آرڈر بند ہیں۔',
+  'dn.ph.in_cart': '⁨{n}⁩ چیزیں چنی ہوئی، بھیجی نہیں',
   'dn.mo.call_s': 'پانی، پلیٹیں، صفائی',
   'dn.mo.release': 'مہمان چلے گئے — میز خالی کریں',
   'dn.mo.release_s': 'صرف جب کچھ آرڈر نہ ہوا',
@@ -4313,7 +5123,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'inventory.err.generic': 'محفوظ نہیں ہوا ({code})', // not in strings-table.md; Urdu to confirm
   'inventory.err.not_tracked': 'یہ آئٹم یہاں روزانہ نہیں گنا جاتا', // not in strings-table.md; Urdu to confirm
   'inventory.err.item_not_found': 'یہ آئٹم اب اسٹاک سیٹنگز میں نہیں', // not in strings-table.md; Urdu to confirm
-  'inventory.err.weigh_required': 'وزن کریں — kg یا g میں درج کریں', // not in strings-table.md; Urdu to confirm
+  'inventory.err.weigh_required': 'وزن کریں — کلو یا گرام میں درج کریں', // not in strings-table.md; Urdu to confirm
   'inventory.err.not_convertible': 'یہ اکائی اس آئٹم کے لیے نہیں چلتی', // not in strings-table.md; Urdu to confirm
   'inventory.err.day_not_allowed': 'یہ دن یہ اندراج نہیں لے سکتا', // not in strings-table.md; Urdu to confirm
   'inventory.err.day_not_found': 'یہ کاروباری دن نہیں ملا', // not in strings-table.md; Urdu to confirm
@@ -4358,7 +5168,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'inventory.sheet.comp': 'مفت', // not in strings-table.md; Urdu to confirm
   'inventory.sheet.void_waste': 'منسوخ (ضائع)', // not in strings-table.md; Urdu to confirm
   'inventory.sheet.staff_meal': 'اسٹاف کھانا (منسوخ)', // not in strings-table.md; Urdu to confirm
-  'inventory.sheet.theoretical': 'ترکیب کے مطابق', // not in strings-table.md; Urdu to confirm
+  'inventory.sheet.theoretical': 'ریسیپی کے مطابق', // not in strings-table.md; Urdu to confirm
   'inventory.sheet.variance': 'فرق', // not in strings-table.md; Urdu to confirm
   'inventory.sheet.flag.over': 'زیادہ', // not in strings-table.md; Urdu to confirm
   'inventory.sheet.flag.under': 'کم', // not in strings-table.md; Urdu to confirm
@@ -4372,9 +5182,9 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'inventory.why.coverage': 'کچھ فروخت کی لاگت نہیں نکل سکی', // not in strings-table.md; Urdu to confirm
   'inventory.why.estimated': 'گنتی اندازہ ہے', // not in strings-table.md; Urdu to confirm
   'inventory.why.no_cost': 'لاگت نہیں', // not in strings-table.md; Urdu to confirm
-  'inventory.why.cooked_excluded': 'آج کسی تیار چیز کی ترکیب ہٹائی یا بدلی گئی، یا وہ چیز اب گنی نہیں جاتی۔', // not in strings-table.md; Urdu to confirm
-  'inventory.why.cooked_partial': 'ایک تیار چیز کی ترکیب نامکمل ہے', // not in strings-table.md; Urdu to confirm
-  'inventory.why.usage_partial': 'ایک ترکیب نامکمل ہے', // not in strings-table.md; Urdu to confirm
+  'inventory.why.cooked_excluded': 'آج کسی تیار چیز کی ریسیپی ہٹائی یا بدلی گئی، یا وہ چیز اب گنی نہیں جاتی۔', // not in strings-table.md; Urdu to confirm
+  'inventory.why.cooked_partial': 'ایک تیار چیز کی ریسیپی نامکمل ہے', // not in strings-table.md; Urdu to confirm
+  'inventory.why.usage_partial': 'ایک ریسیپی نامکمل ہے', // not in strings-table.md; Urdu to confirm
   'inventory.why.moves_after_count': 'گنتی کے بعد درج', // not in strings-table.md; Urdu to confirm
   'inventory.why.sales_after_count': 'گنتی کے بعد {qty} استعمال ہوا۔', // not in strings-table.md; Urdu to confirm
   'inventory.sheets.show': 'کھولیں', // not in strings-table.md; Urdu to confirm
@@ -4395,19 +5205,23 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'inventory.pick.search': 'آئٹم تلاش کریں', // not in strings-table.md; Urdu to confirm
   'inventory.pick.none': 'کوئی چیز نہیں ملی', // not in strings-table.md; Urdu to confirm
   'inventory.pick.change': 'بدلیں', // not in strings-table.md; Urdu to confirm
-  'inventory.unit.kg': 'kg', // not in strings-table.md; Urdu to confirm
-  'inventory.unit.l': 'L', // not in strings-table.md; Urdu to confirm
+  'inventory.unit.kg': 'کلو', // owner 2026-12-30: one unit word on every page
+  'inventory.unit.g': 'گرام',
+  'inventory.unit.ml': 'ملی لیٹر',
+  'inventory.per.kg': 'کلو',
+  'inventory.per.l': 'لیٹر',
+  'inventory.unit.l': 'لیٹر',
   'inventory.shared.title': 'اس شیٹ کی ہر چیز ناقابلِ اعتبار ہے', // not in strings-table.md; Urdu to confirm
-  'inventory.shared.coverage': 'ترکیبیں فروخت کا {pct} % پورا کرتی ہیں۔ {need} % چاہیے۔ جو ترکیبیں اور قیمتیں باقی ہیں وہ ڈالیں۔', // not in strings-table.md; Urdu to confirm
-  'inventory.shared.coverage_unknown': 'ترکیبیں فروخت کے بہت کم حصے کو پورا کرتی ہیں۔ {need} % چاہیے۔ جو ترکیبیں اور قیمتیں باقی ہیں وہ ڈالیں۔', // not in strings-table.md; Urdu to confirm
+  'inventory.shared.coverage': 'ریسیپیاں فروخت کا {pct} % پورا کرتی ہیں۔ {need} % چاہیے۔ جو ریسیپیاں اور قیمتیں باقی ہیں وہ ڈالیں۔', // not in strings-table.md; Urdu to confirm
+  'inventory.shared.coverage_unknown': 'ریسیپیاں فروخت کے بہت کم حصے کو پورا کرتی ہیں۔ {need} % چاہیے۔ جو ریسیپیاں اور قیمتیں باقی ہیں وہ ڈالیں۔', // not in strings-table.md; Urdu to confirm
   'inventory.shared.baseline': 'پہلی شیٹ: ابھی شروع کی گنتی نہیں۔ فرق اگلی شیٹ پر نظر آئے گا۔', // not in strings-table.md; Urdu to confirm
   'inventory.shared.baseline_missed': 'پچھلی رات کی شیٹ نہیں بنی، اس لیے شروع کی گنتی نہیں۔ فرق اگلی شیٹ پر نظر آئے گا۔', // not in strings-table.md; Urdu to confirm
   'inventory.shared.baseline_unknown': 'اس دن کی شروع کی گنتی نہیں۔ فرق اگلی شیٹ پر نظر آئے گا۔', // not in strings-table.md; Urdu to confirm
   'inventory.shared.estimated': 'ہر چیز میں ایک اندازے والی گنتی ہے۔ اگلی بار تول کر یا گن کر لکھیں۔', // not in strings-table.md; Urdu to confirm
   'inventory.shared.no_cost': 'ابھی کسی چیز کی لاگت نہیں۔ مال وصول کرتے وقت قیمت لکھیں، یا مالک کی ایپ میں قیمت ڈالیں۔', // not in strings-table.md; Urdu to confirm
-  'inventory.shared.cooked_excluded': 'آج کسی تیار چیز کی ترکیب ہٹائی یا بدلی گئی، یا وہ چیز اب گنی نہیں جاتی۔', // not in strings-table.md; Urdu to confirm
-  'inventory.shared.cooked_partial': 'ایک تیار چیز کی ترکیب نامکمل ہے۔ مالک کی ایپ میں مکمل کریں۔', // not in strings-table.md; Urdu to confirm
-  'inventory.shared.usage_partial': 'ایک ترکیب نامکمل ہے۔ مالک کی ایپ میں مکمل کریں۔', // not in strings-table.md; Urdu to confirm
+  'inventory.shared.cooked_excluded': 'آج کسی تیار چیز کی ریسیپی ہٹائی یا بدلی گئی، یا وہ چیز اب گنی نہیں جاتی۔', // not in strings-table.md; Urdu to confirm
+  'inventory.shared.cooked_partial': 'ایک تیار چیز کی ریسیپی نامکمل ہے۔ مالک کی ایپ میں مکمل کریں۔', // not in strings-table.md; Urdu to confirm
+  'inventory.shared.usage_partial': 'ایک ریسیپی نامکمل ہے۔ مالک کی ایپ میں مکمل کریں۔', // not in strings-table.md; Urdu to confirm
   'inventory.shared.moves_after_count': 'ہر چیز گنتی کے بعد درج ہوئی۔ اگلی بار آخری اندراج کے بعد گنیں۔', // not in strings-table.md; Urdu to confirm
   'inventory.title': 'انوینٹری', // not in strings-table.md; Urdu to confirm
   'inventory.unit.pcs': 'عدد', // not in strings-table.md; Urdu to confirm
@@ -4441,7 +5255,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'inventory.leftover.section': 'گنتی کے بعد تیار کھانا پھینکا؟', // not in strings-table.md; Urdu to confirm
   'inventory.leftover.counted': 'گنتی {qty}', // not in strings-table.md; Urdu to confirm
   'inventory.close.what_title': 'کیا ہوگا', // not in strings-table.md; Urdu to confirm
-  'inventory.close.what': 'شیٹ دیکھتی ہے کہ کتنا استعمال ہوا اور ترکیبوں کے مطابق کتنا ہونا چاہیے تھا۔ بند کرنے کے بعد اس دن کی گنتی نہیں بدلی جا سکتی۔', // not in strings-table.md; Urdu to confirm
+  'inventory.close.what': 'شیٹ دیکھتی ہے کہ کتنا استعمال ہوا اور ریسیپیوں کے مطابق کتنا ہونا چاہیے تھا۔ بند کرنے کے بعد اس دن کی گنتی نہیں بدلی جا سکتی۔', // not in strings-table.md; Urdu to confirm
   'inventory.sheets.last14': 'آخری 14 دن', // not in strings-table.md; Urdu to confirm
   'inventory.sheets.page': 'شیٹ · {date}', // not in strings-table.md; Urdu to confirm
   'inventory.sheets.closed_by': '{name} نے {time} پر بند کی', // not in strings-table.md; Urdu to confirm
@@ -4450,18 +5264,18 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'inventory.sheet.details': 'تفصیل', // not in strings-table.md; Urdu to confirm
   'inventory.sheet.numbers': 'اعداد کے مطابق', // not in strings-table.md; Urdu to confirm
   'inventory.sheet.used_is': '= شروع + وصول + ٹرانسفر آمد − ضائع − آخر۔', // not in strings-table.md; Urdu to confirm
-  'inventory.sheet.recipes_is': '= جو کچھ فروخت، مفت، منسوخ یا اسٹاف نے کھایا، اس کے لیے ترکیبوں کو جتنا چاہیے۔ تفصیل کے لیے آئٹم دبائیں۔', // not in strings-table.md; Urdu to confirm
-  'inventory.sheet.more': 'ترکیبوں سے {qty} زیادہ استعمال ہوا', // not in strings-table.md; Urdu to confirm
-  'inventory.sheet.less': 'ترکیبوں سے {qty} کم استعمال ہوا', // not in strings-table.md; Urdu to confirm
-  'inventory.sheet.exact': 'بالکل ترکیبوں کے مطابق استعمال ہوا', // not in strings-table.md; Urdu to confirm
+  'inventory.sheet.recipes_is': '= جو کچھ فروخت، مفت، منسوخ یا اسٹاف نے کھایا، اس کے لیے ریسیپیوں کو جتنا چاہیے۔ تفصیل کے لیے آئٹم دبائیں۔', // not in strings-table.md; Urdu to confirm
+  'inventory.sheet.more': 'ریسیپیوں سے {qty} زیادہ استعمال ہوا', // not in strings-table.md; Urdu to confirm
+  'inventory.sheet.less': 'ریسیپیوں سے {qty} کم استعمال ہوا', // not in strings-table.md; Urdu to confirm
+  'inventory.sheet.exact': 'بالکل ریسیپیوں کے مطابق استعمال ہوا', // not in strings-table.md; Urdu to confirm
   'inventory.sheet.no_diff': 'ابھی فرق نہیں', // not in strings-table.md; Urdu to confirm
   'inventory.sheet.with_value': '{words}، {value}', // not in strings-table.md; Urdu to confirm
   'inventory.sheet.value_none': 'لاگت نہیں', // not in strings-table.md; Urdu to confirm
   // ---- 08 v1.4.6 §8.5 (08e S-2, S-3, S-9; E3-15 – E3-20) ----
   'inventory.count_only': 'گنتی ہوتی ہے، کمی کا حساب نہیں', // Urdu to confirm
-  'inventory.count_only.no_recipe': 'اس کی ترکیب نہیں ہے۔', // Urdu to confirm
-  'inventory.count_only.recipe_incomplete': 'اس کی ترکیب نامکمل ہے۔', // Urdu to confirm
-  'inventory.count_only.uses_no_counted_ingredient': 'اس کی ترکیب کی کوئی چیز روز نہیں گنی جاتی۔', // Urdu to confirm
+  'inventory.count_only.no_recipe': 'اس کی ریسیپی نہیں ہے۔', // Urdu to confirm
+  'inventory.count_only.recipe_incomplete': 'اس کی ریسیپی نامکمل ہے۔', // Urdu to confirm
+  'inventory.count_only.uses_no_counted_ingredient': 'اس کی ریسیپی کی کوئی چیز روز نہیں گنی جاتی۔', // Urdu to confirm
   'inventory.count.help_once': 'آخری ڈش کچن سے نکلنے کے بعد، سب ایک ہی بار میں گنیں', // Urdu to confirm
   'inventory.count.help_throw': 'جو کھانا پھینکنا ہے اسے ضائع میں لکھیں، گنیں نہیں', // Urdu to confirm
   'inventory.count.late': '*نیا دن شروع ہو چکا ہے، اس لیے یہ گنتی اندازہ مانی جائے گی۔* اگلی بار نیا دن شروع کرنے سے پہلے گنیں۔', // Urdu to confirm
@@ -4473,9 +5287,9 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'inventory.entry.again_named_today': '{names}: آج دوبارہ لکھیں۔', // Urdu to confirm
   'inventory.entry.again_named_later': '{names}: نیا دن شروع ہونے پر دوبارہ لکھیں۔', // Urdu to confirm
   'inventory.close.not_needed': 'گنتی نہیں ہوئی، شیٹ پھر بھی بند ہو سکتی ہے: {names}۔', // Urdu to confirm
-  'inventory.close.not_needed.no_recipe': 'اس کی ترکیب نہیں ہے، اس لیے یہ کسی حساب میں نہیں۔', // Urdu to confirm
-  'inventory.close.not_needed.recipe_incomplete': 'اس کی ترکیب نامکمل ہے، اس لیے یہ کسی حساب میں نہیں۔', // Urdu to confirm
-  'inventory.close.not_needed.uses_no_counted_ingredient': 'اس کی ترکیب کی کوئی چیز روز نہیں گنی جاتی، اس لیے یہ کسی حساب میں نہیں۔', // Urdu to confirm
+  'inventory.close.not_needed.no_recipe': 'اس کی ریسیپی نہیں ہے، اس لیے یہ کسی حساب میں نہیں۔', // Urdu to confirm
+  'inventory.close.not_needed.recipe_incomplete': 'اس کی ریسیپی نامکمل ہے، اس لیے یہ کسی حساب میں نہیں۔', // Urdu to confirm
+  'inventory.close.not_needed.uses_no_counted_ingredient': 'اس کی ریسیپی کی کوئی چیز روز نہیں گنی جاتی، اس لیے یہ کسی حساب میں نہیں۔', // Urdu to confirm
   'inventory.close.not_needed.many': 'یہ کسی حساب میں نہیں۔', // Urdu to confirm
   // ⚠️ 08 v1.4.7 §8.6 (08e S-4)
   'inventory.remind.row': 'انوینٹری کی گنتی',
@@ -4500,20 +5314,20 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'inventory.remind.start_sheet': 'گزشتہ رات کی شیٹ ابھی بند نہیں ہوئی۔',
   'inventory.remind.next_day': '{day} کی شیٹ بند نہیں ہوئی۔ اسے آج کی شیٹ سے پہلے بند کریں، ورنہ دونوں دنوں کی کمی کا حساب نہیں بنے گا۔',
   'inventory.remind.now_estimate': '{items}۔ اب کی گنتی اندازہ ہوگی۔',
-  'inventory.sheet.up_to_more': 'ترکیبوں سے {qty} تک زیادہ استعمال ہوا', // Urdu to confirm
-  'inventory.sheet.up_to_less': 'ترکیبوں سے {qty} تک کم استعمال ہوا', // Urdu to confirm
-  'inventory.sheet.at_least_more': 'ترکیبوں سے کم از کم {qty} زیادہ استعمال ہوا', // Urdu to confirm
-  'inventory.sheet.at_least_less': 'ترکیبوں سے کم از کم {qty} کم استعمال ہوا', // Urdu to confirm
-  'inventory.sheet.about_more': 'ترکیبوں سے تقریباً {qty} زیادہ استعمال ہوا', // Urdu to confirm
-  'inventory.sheet.about_less': 'ترکیبوں سے تقریباً {qty} کم استعمال ہوا', // Urdu to confirm
+  'inventory.sheet.up_to_more': 'ریسیپیوں سے {qty} تک زیادہ استعمال ہوا', // Urdu to confirm
+  'inventory.sheet.up_to_less': 'ریسیپیوں سے {qty} تک کم استعمال ہوا', // Urdu to confirm
+  'inventory.sheet.at_least_more': 'ریسیپیوں سے کم از کم {qty} زیادہ استعمال ہوا', // Urdu to confirm
+  'inventory.sheet.at_least_less': 'ریسیپیوں سے کم از کم {qty} کم استعمال ہوا', // Urdu to confirm
+  'inventory.sheet.about_more': 'ریسیپیوں سے تقریباً {qty} زیادہ استعمال ہوا', // Urdu to confirm
+  'inventory.sheet.about_less': 'ریسیپیوں سے تقریباً {qty} کم استعمال ہوا', // Urdu to confirm
   'inventory.why.used_after_open': 'گنتی کے بعد کچھ استعمال ہوا۔', // Urdu to confirm
   'inventory.why.opening_used': 'گزشتہ گنتی کے بعد {qty} استعمال ہوا، اس لیے شروع کی مقدار پکی نہیں۔', // Urdu to confirm
   'inventory.why.opening_open': 'گزشتہ گنتی کے بعد کچھ استعمال ہوا، اس لیے شروع کی مقدار پکی نہیں۔', // Urdu to confirm
   'inventory.why.opening_estimated': 'گزشتہ گنتی اندازہ تھی۔', // Urdu to confirm
   'inventory.why.opening_incomplete': 'گزشتہ شیٹ کی آخر کی گنتی مکمل نہیں تھی۔', // Urdu to confirm
-  'inventory.why.link_changed': 'کوئی ترکیب، یا روز گنی جانے والی چیزیں بدلی ہیں، اس لیے آج فرق نہیں۔ فرق اگلی شیٹ پر نظر آئے گا۔', // Urdu to confirm
+  'inventory.why.link_changed': 'کوئی ریسیپی، یا روز گنی جانے والی چیزیں بدلی ہیں، اس لیے آج فرق نہیں۔ فرق اگلی شیٹ پر نظر آئے گا۔', // Urdu to confirm
   'inventory.why.late_count': 'نیا دن شروع ہونے کے بعد گنتی ہوئی۔', // Urdu to confirm
-  'inventory.shared.link_changed': 'کوئی ترکیب، یا روز گنی جانے والی چیزیں بدلی ہیں، اس لیے آج فرق نہیں۔ فرق اگلی شیٹ پر نظر آئے گا۔', // Urdu to confirm
+  'inventory.shared.link_changed': 'کوئی ریسیپی، یا روز گنی جانے والی چیزیں بدلی ہیں، اس لیے آج فرق نہیں۔ فرق اگلی شیٹ پر نظر آئے گا۔', // Urdu to confirm
   'inventory.shared.late_count': 'نیا دن شروع ہونے کے بعد گنتی ہوئی۔', // Urdu to confirm
   'inventory.shared.opening_estimated': 'گزشتہ گنتی اندازہ تھی۔', // Urdu to confirm
   'inventory.shared.opening_incomplete': 'گزشتہ شیٹ کی آخر کی گنتی مکمل نہیں تھی۔', // Urdu to confirm
@@ -4521,10 +5335,10 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'inventory.left_out.before': 'گزشتہ گنتی کے بعد استعمال:', // Urdu to confirm
   'inventory.left_out.note': 'ان میں لگا سامان نیچے کی چیزوں پر زیادہ استعمال دکھا سکتا ہے۔ جس تیار چیز کی روز گنتی نہیں، اس کا نام یہاں نہیں آ سکتا۔', // Urdu to confirm
   'inventory.left_out.maybe': 'یہ "اس حساب میں شامل نہیں" والی چیزوں میں لگا ہو سکتا ہے۔', // Urdu to confirm
-  'inventory.left_out.no_recipe': 'ترکیب نہیں', // Urdu to confirm
-  'inventory.left_out.option_no_recipe': 'ایک آپشن کی ترکیب نہیں', // Urdu to confirm
-  'inventory.left_out.old_recipe': 'پرانی ترکیب', // Urdu to confirm
-  'inventory.left_out.recipe_incomplete': 'ترکیب نامکمل', // Urdu to confirm
+  'inventory.left_out.no_recipe': 'ریسیپی نہیں', // Urdu to confirm
+  'inventory.left_out.option_no_recipe': 'ایک آپشن کی ریسیپی نہیں', // Urdu to confirm
+  'inventory.left_out.old_recipe': 'پرانی ریسیپی', // Urdu to confirm
+  'inventory.left_out.recipe_incomplete': 'ریسیپی نامکمل', // Urdu to confirm
   'inventory.left_out.not_counted': 'گنا نہیں گیا', // Urdu to confirm
   // 08 v1.4.8 §8.7 (08e S-5, S-7): the bill of a delivery, late amounts, a rate that looks wrong
   'inventory.f.rate': 'ریٹ (Rs)', // Urdu to confirm
@@ -4536,6 +5350,8 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'inventory.bill.more': 'بل آئٹمز سے {money} زیادہ ہے۔ کس کا ریٹ بدلا ہے؟', // Urdu to confirm
   'inventory.bill.less': 'بل آئٹمز سے {money} کم ہے۔ کس کا ریٹ بدلا ہے؟', // Urdu to confirm
   'inventory.bill.grey_sub': 'ہلکا لکھا ہوا = پچھلی بار کا ریٹ۔ جس کا ریٹ بدلا ہے صرف اس کا نیا ریٹ لکھیں۔', // Urdu to confirm
+  'inventory.bill.grey_sub_order': 'ہلکا لکھا ہوا = آرڈر کا ریٹ۔ جس کا ریٹ بدلا ہے صرف اس کا نیا ریٹ لکھیں۔', // Urdu to confirm
+  'inventory.bill.grey_sub_both': 'ہلکا لکھا ہوا = آرڈر کا یا پچھلی بار کا ریٹ۔ جس کا ریٹ بدلا ہے صرف اس کا نیا ریٹ لکھیں۔', // Urdu to confirm
   'inventory.bill.match': 'بل سے برابر ہے۔', // Urdu to confirm
   'inventory.bill.match_sub': 'سب ریٹ محفوظ ہو جائیں گے۔', // Urdu to confirm
   'inventory.bill.round': 'دکاندار نے {money} چھوڑ دیے', // Urdu to confirm
@@ -4546,6 +5362,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'inventory.bill.typed_sum': 'جن کی رقم لکھی ہے: {money}۔', // Urdu to confirm
   'inventory.bill.grey_off': 'ہلکے لکھے ریٹ محفوظ نہیں ہوتے۔ انہیں لکھیں، یا بل کا ٹوٹل لکھیں۔', // Urdu to confirm
   'inventory.bill.one_grey': 'ہلکی لکھی ہوئی رقم پچھلی بار کی ہے۔ بل پر لکھی رقم لکھیں۔', // Urdu to confirm
+  'inventory.bill.one_grey_order': 'ہلکی لکھی ہوئی رقم آرڈر کے ریٹ سے ہے۔ بل پر لکھی رقم لکھیں۔', // Urdu to confirm
   'inventory.bill.ask_title': 'آئٹم {items} بنتے ہیں، بل پر {bill} لکھا ہے۔ پھر بھی محفوظ کریں؟', // Urdu to confirm
   'inventory.bill.ask_yes': 'پھر بھی محفوظ کریں', // Urdu to confirm
   'inventory.go_back': 'واپس جائیں', // Urdu to confirm
@@ -4602,7 +5419,82 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'inventory.entry.look_price': 'ڈیلیوریوں میں {date} پر دیکھیں: کیا رقم لکھی ہوئی ہے؟', // Urdu to confirm
   'inventory.entry.look_price_what': 'اگر لکھی ہے تو محفوظ ہے۔ اگر نہیں، تو دوبارہ لکھیں۔', // Urdu to confirm
   'inventory.entry.look_bill': '{date} کی وصولیاں یہ ہیں:', // Urdu to confirm
-  'inventory.batch_note': 'اگر یہ چیز روز گنی جاتی ہے اور اس کے اجزاء بدلتے ہیں، تو اگلی شیٹ ان چیزوں کا فرق نہیں دکھائے گی۔ بیچ ترکیبیں ایک ساتھ شائع کریں۔', // Urdu to confirm
+  'inventory.batch_note': 'اگر یہ چیز روز گنی جاتی ہے اور اس کے اجزاء بدلتے ہیں، تو اگلی شیٹ ان چیزوں کا فرق نہیں دکھائے گی۔ بیچ ریسیپیاں ایک ساتھ شائع کریں۔', // Urdu to confirm
+  // 17 v0.4 §8.1: "Tasks and forms" of the owner app; Urdu to confirm
+  'tfo.title': 'کام اور فارم',
+  'tfo.yours': 'آپ کے فارم',
+  'tfo.days': 'پچھلے 14 دن',
+  'tfo.when.opening': 'دن کھولتے وقت',
+  'tfo.when.closing': 'دن بند کرتے وقت',
+  'tfo.when.any': 'کسی بھی وقت',
+  'tfo.none': 'ابھی کوئی فارم نہیں۔ آپ بنائیں گے تو عملے کو نظر آئے گا۔',
+  'tfo.new': 'نیا فارم',
+  'tfo.name': 'نام',
+  'tfo.when': 'کب',
+  'tfo.when.day': 'دن میں ایک بار، سب مل کر بھرتے ہیں۔',
+  'tfo.when.often': 'جتنی بار چاہیں، ہر بار نام کے ساتھ۔',
+  'tfo.when.fixed': '”کب“ بعد میں نہیں بدلے گا۔',
+  'tfo.add_field': 'سوال جوڑیں',
+  'tfo.ask': 'کیا پوچھنا ہے',
+  'tfo.type': 'جواب کیسا ہو',
+  'tfo.ask.hint': 'اس زبان میں لکھیں جو آپ کا عملہ پڑھتا ہے۔',
+  'tfo.type.tick': 'ٹک',
+  'tfo.type.number': 'نمبر',
+  'tfo.type.text': 'لکھ کر',
+  'tfo.type.one': 'ایک چنیں',
+  'tfo.type.many': 'کئی چنیں',
+  'tfo.type.date': 'تاریخ',
+  'tfo.type.time': 'وقت',
+  'tfo.required': 'ضروری',
+  'tfo.unit': 'یونٹ (چاہیں تو)',
+  'tfo.min': 'کم سے کم (چاہیں تو)',
+  'tfo.max': 'زیادہ سے زیادہ (چاہیں تو)',
+  'tfo.limits.hint': 'اس سے باہر ہو تو نوٹ لکھنا ہوگا۔',
+  'tfo.options': 'آپشن',
+  'tfo.add_option': 'آپشن جوڑیں',
+  'tfo.needs_note': 'نوٹ ضروری',
+  'tfo.text.hint': '7 یا زیادہ ہندسوں کا نمبر یہاں نظر نہیں آئے گا۔ میٹر ریڈنگ کے لیے ”نمبر“ چنیں۔',
+  'tfo.up': 'اوپر',
+  'tfo.down': 'نیچے',
+  'tfo.delete_field': 'سوال ہٹائیں',
+  'tfo.delete_form': 'فارم ہٹائیں',
+  'tfo.delete_option': 'آپشن ہٹائیں',
+  'tfo.delete_form.body': 'عملے کو اب نظر نہیں آئے گا۔ جو بھرا جا چکا، وہ رہے گا۔',
+  'tfo.counts.next_day': 'تبدیلی اگلا دن شروع ہونے پر آئے گی، اگر اس سے پہلے برانچ میں انٹرنیٹ چلا ہو۔',
+  'tfo.counts.at_once': 'برانچ میں انٹرنیٹ ہو تو تبدیلی فوراً آ جائے گی۔',
+  'tfo.need.name': 'نام لکھیں۔',
+  'tfo.need.ask': 'لکھیں کیا پوچھنا ہے۔',
+  'tfo.need.field': 'کم سے کم ایک سوال جوڑیں۔',
+  'tfo.need.options': 'کم سے کم 2 آپشن لکھیں۔',
+  'tfo.min_above_max': '”کم سے کم“ والا نمبر ”زیادہ سے زیادہ“ سے بڑا ہے۔',
+  'tfo.not_number': 'نمبر لکھیں، جیسے 4 یا 4.5',
+  'tfo.number_big': 'نمبر بہت بڑا ہے۔',
+  'tfo.full.forms': '20 سے زیادہ فارم نہیں بن سکتے۔',
+  'tfo.full.fields': 'ایک فارم میں 30 سے زیادہ سوال نہیں۔',
+  'tfo.full.options': '12 سے زیادہ آپشن نہیں۔',
+  'tfo.too_big': 'سارے فارم مل کر بہت بڑے ہو گئے۔ کچھ سوال ہٹائیں یا لفظ کم کریں۔',
+  'tfo.fields': '{n} سوال',
+  'tfo.fields_one': '1 سوال',
+  'tfo.cut_all': 'نہیں دکھایا: اس میں صرف لمبا نمبر تھا۔',
+  'tfo.cut': 'ایک لمبا نمبر نہیں دکھایا۔',
+  'tfo.missing': '{n} باقی',
+  'tfo.all_filled': 'سب بھر گئے',
+  'tfo.look': '{n} جواب دیکھ لیں',
+  'tfo.not_yet': 'ابھی نہیں بھرا',
+  'tfo.not_filled': 'نہیں بھرا',
+  'tfo.sent': '{n} بار بھیجا',
+  'tfo.sent_one': '1 بار بھیجا',
+  'tfo.earlier': '{n} پہلے والے یہاں نظر نہیں آتے۔',
+  'tfo.no_form': 'اس دن کوئی فارم نہیں بھرا گیا۔',
+  'tfo.unknown': 'پتا نہیں: برانچ نے اس دن کے فارم نہیں بھیجے۔',
+  'tfo.no_days': 'اس برانچ سے ابھی کوئی دن نہیں آیا۔',
+  'tfo.as_of': 'برانچ کی آخری خبر، {time}',
+  'tfo.left_out': 'کچھ فارم نظر نہیں آ رہے۔',
+  'tfo.changed': 'بدلا',
+  'tfo.taken_back': 'واپس لیا',
+  'tfo.limits.both': '{min} سے {max} تک',
+  'tfo.limits.min': '{min} سے کم نہیں',
+  'tfo.limits.max': '{max} سے زیادہ نہیں',
   // ⚠️ 02a v1.1.29 DN-88 (QA21-23): every key the dine screens read (tables, the table's orders, serve / comp / remove /
   // send back, late, zones, voids) has Urdu; a test fails on a missing one (i18n/dine-urdu.test.ts). Drafts — a native
   // read is pending, as the other Urdu drafts.
@@ -4633,6 +5525,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'release.title': '{table} پر {name} کا لاک چھوڑیں؟',
   'release.body': 'جو انہوں نے نہیں بھیجا وہ ان کی سکرین پر رہے گا۔',
   'release.reason': 'وجہ',
+  'tables.err.BILL_HAS_PAYMENTS': 'یہاں کے بل پر پیسے لیے جا چکے ہیں۔ پہلے کاؤنٹر پر وہ بل پورا کریں',
   'tables.err.unknown': 'یہ نہیں ہو سکا۔ دوبارہ کوشش کریں۔',
   'tables.err.other_owner_holder': 'یہ میز {name} کے پاس ہے۔ {name} سے کہیں۔',
   'move.tag_owner': '{name} کی',
@@ -4944,6 +5837,9 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'owner_view.chart.now': 'ابھی',
   'owner_view.take.ahead': '{t} سے عام {wd} سے آگے۔',
   'owner_view.order_type': 'آرڈر کی قسم',
+  'owner_view.offered': 'فون نے ڈش کے ساتھ کیا پیش کیا:',
+  'owner_view.offered_row': '{from} کے ساتھ {item}: {shown} بار دکھایا، {n} بکے، {rs}',
+  'owner_view.qr': 'مہمانوں کے فون سے (QR): {n} آرڈر، {rs}، ٹیکس کے بغیر۔', // 02q X-10a
   'owner_view.order_type_take': 'فروخت کا {p}% ڈائن اِن سے آیا۔',
   'owner_view.pay_take': 'لی گئی رقم میں کیش {p}% ہے۔',
   'owner_view.open_now': 'ابھی کھلے',
@@ -5168,6 +6064,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'dl.v15.paid_first': 'پہلے ادائیگی',
   'dl.v15.kitchen_ride': 'کچن {kitchen} + راستہ {ride} منٹ',
   'dl.v15.delivery_line': 'ڈیلیوری',
+  'dl.v15.tax_line': 'ٹیکس',
   'dl.deliver_at': 'دروازے پر',
   'dl.soonest': 'جلد از جلد',
   'dl.missing.phone': 'پہلے فون نمبر لکھیں',

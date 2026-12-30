@@ -130,6 +130,8 @@ function recordCount(ctx: CommandCtx, p: Payload): { events: EventDraft[]; resul
   // v0.4 N-2: the day's first CountRecorded carries the required set as of now
   const frozen = ctx.tx.db.prepare(DAY_SET).get(day.business_day_id) !== undefined;
   const counted = new Set(ctx.tx.db.prepare(COUNTED).pluck().all(day.business_day_id, ids) as string[]);
+  // ⚠️ 15 v0.3 I-1: a weekly item freezes no list: the set goes on the first entry that is not one
+  const carrier = frozen ? -1 : lines.findIndex((l) => !inv.sets.weekly.has(l.stock_item_id));
   const occurred_at = ctx.clock.branchNow();
   const events: EventDraft[] = lines.map((l, i) => {
     const prepared = inv.sets.cooked.get(l.stock_item_id);
@@ -143,7 +145,7 @@ function recordCount(ctx: CommandCtx, p: Payload): { events: EventDraft[]; resul
       qty_stock_units: l.qty_stock_units,
       is_estimated: l.is_estimated,
       ...(l.confirm_large === undefined ? {} : { confirm_large: l.confirm_large }),
-      ...(i === 0 && !frozen ? { required_set: { ...requiredSetNow(inv.sets), cooked_reach: cookedReachNow(inv.sets) } } : {}),
+      ...(i === carrier ? { required_set: { ...requiredSetNow(inv.sets), cooked_reach: cookedReachNow(inv.sets) } } : {}),
       // ⚠️ 08 v1.4.6 E3-3: what a prepared item touches at this count (null = count-only)
       ...(prepared === undefined ? {} : { reach: prepared.reach }),
     };

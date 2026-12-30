@@ -65,6 +65,8 @@ export interface LineView {
   /** §3.3 food line: engine line ∧ not zone-served ∧ ¬is_ready_item */
   is_food: boolean;
   kitchen_note: string | null;
+  /** 02q §3.9: the weight a guest asked for; absent = not a guest's weighed line */
+  wanted_g?: number;
   /**
    * ⚠️ 02b v1.0.11 §4.2 (Q-7): the line's plain options, parsed from `order_lines.options_json` (ItemAdded.options as
    * `[{ name, quantity }]`, payload order); `[]` when NULL.
@@ -95,6 +97,8 @@ export interface OrderView {
   order_note: string | null;
   /** envelope actor_id of OrderPlaced */
   placed_by: string;
+  /** 02q §8.2: a guest's round: the name on the phone that sent it; absent = the staff's */
+  guest_name?: string;
   /** recorded_at of OrderPlaced */
   placed_at: number;
   follow_up: boolean;

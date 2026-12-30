@@ -314,6 +314,22 @@ export const ErrorCatalogue = {
   SUPPLIER_OVERPAID: { status: 409 },
   SUPPLIER_BACK_TOO_MUCH: { status: 409 },
   SUPPLIER_ENTRY_UNDONE: { status: 409 },
+  // 02q v1.0 §9 (Foundation §6.2, append only): table QR ordering
+  QR_CODE_INVALID: { status: 404 },
+  GUEST_TOKEN_INVALID: { status: 401 },
+  QR_NOT_ALLOWED: { status: 409 },
+  QR_LINE_GONE: { status: 409 },
+  QR_QUOTE_CHANGED: { status: 409 },
+  QR_ITEMS_REFUSED: { status: 409 },
+  QR_CART_FULL: { status: 422 },
+  TABLE_ALREADY_CLAIMED: { status: 409 },
+  // ⚠️ Changed by 15 v0.3 §7 (Foundation §6.2, append only): purchase orders (8A)
+  PURCHASE_ORDER_NOT_FOUND: { status: 404 },
+  PURCHASE_ORDER_CHANGED: { status: 409 },
+  PURCHASE_ORDER_OPEN: { status: 409 },
+  // ⚠️ 8B: petty cash joined to deliveries
+  PETTY_CASH_CHANGED: { status: 409 },
+  PETTY_JOIN_TOO_MUCH: { status: 409 },
   // ⚠️ Changed by 12r v0.9 §9 (Foundation §6.2, append only): the cloud relay does not know this phone's token (yet)
   RELAY_TOKEN_INVALID: { status: 401 },
   // ⚠️ Changed by 12r v0.10 §9 (append only): a track upload while the branch has it off; a trail that is unknown or swept
@@ -325,7 +341,7 @@ export const ErrorCatalogue = {
   // 12r v0.10 §6.8 (13 v1.3 L-5): ArchiveCustomer is refused
   CUSTOMER_HAS_OPEN_DELIVERY: { status: 409 },
   CUSTOMER_BLACKLISTED: { status: 409 },
-  // ⚠️ Changed by 05a v1.0.20 §9 (append only): a request that did not come from the rider app, approved as a rider phone
+  // ⚠️ Changed by 05a v1.0.21 §9 (append only): a request that did not come from the rider app, approved as a rider phone
   RIDER_APP_REQUIRED: { status: 422 },
 } as const;
 

@@ -13,6 +13,11 @@ export function currentBillOrders<T extends { billed: boolean; billed_at?: numbe
   return Number.isFinite(last) ? orders.filter((o) => o.billed_at === last) : [...orders];
 }
 
+/** The rounds the table's sheet shows, in the order that numbers them ("Round 2" = the second of these). */
+export function sheetRounds<T extends { billed: boolean; billed_at?: number | null; cancelled: boolean; placed_at: number; lines: readonly CookingLine[] }>(orders: readonly T[]): T[] {
+  return [...currentBillOrders(orders), ...paidStillCooking(orders)].sort((a, b) => a.placed_at - b.placed_at);
+}
+
 type CookingLine = { line_kind?: string; live_units: number; served_at: number | null; stage?: string | null };
 
 /**

@@ -133,9 +133,8 @@ beforeAll(async () => {
   // ⚠️ 12 v1.3 A-1: to 0036 (was 0035), as the builder reads the delivery tables
   // ⚠️ 08 v1.4.7 E4-1 (01a A-5): to 0038, as the builder reads inventory_count_at_close
   // ⚠️ 14 v0.3 C-1: to 0040 (was 0038), as the builder reads suppliers
-  // ⚠️ 12r v0.10 §5: to 0041 (was 0040), as the builder reads delivery_settings.door_card_enabled
-  // ⚠️ 12r v0.10 S-1: to 0042 (was 0041), as the builder reads its rider_tracking_enabled … branch_lng
-  ({ pool } = await scratchDatabaseAt(42));
+  // 02q §5.3, 15 v0.3 C-1, 17 v0.4 §3: to the newest, as the builder reads the ordering tables, receive_prefilled, table_qr_settings, menu_items.serves menu_media and branch_forms; 12r v0.10 S-1: and delivery_settings' door_card_enabled … branch_lng (0048, 0049)
+  ({ pool } = await scratchDatabaseAt(49));
   app = buildCloudServer({ pool, env, clock, ids: seedIds('A'), secrets: testSecrets(), release: '0.0.0' });
   await app.ready();
   pk = await tenant('PKR', 'pk');
@@ -477,6 +476,17 @@ describe('[05 row A-1 (5)] snapshot billing key (buildBillingSnapshot)', () => {
     });
     expect(tax!.rates.find((r) => r.payment_class === 'digital' && r.integration_status === 'integrated')!.rate_bp).toBe(1600);
     expect(s.rate_overrides).toEqual([override]);
+  });
+
+  it('[15 v0.3 O-30, M-1] the tick "Goods" of a petty cash category is saved and reaches the hub; absent stays absent', async () => {
+    const t = await tenant('PKR', `pg${run.slice(0, 2)}`);
+    const b = await current(t);
+    const petty_categories = b.petty_categories.map((c, i) => (i === 0 ? { ...c, for_goods: true } : c));
+    expect((await put(t, bodyOf(b, { petty_categories }))).statusCode).toBe(200);
+    expect((await current(t)).petty_categories).toEqual(petty_categories);
+    const s = (await buildBillingSnapshot(pool, { tenantId: t.tenantId, branchId: t.branchId, taxClasses: classes }))!;
+    expect((s as unknown as typeof b).petty_categories).toEqual(petty_categories);
+    expect(petty_categories[1]).not.toHaveProperty('for_goods');
   });
 
   it('[05 #14 row A-1 (5)] a later-dated override replaces the catalog only from its date: before it the catalog rate', async () => {

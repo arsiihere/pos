@@ -1,6 +1,6 @@
 // 07 v0.9.2 §3.1–§3.5, §4.1, §7.1 reads 2′, 2″, 12, §7.5; T1 (open session = the live X, an unrefunded return left
 // out as the X does), the live block (A6 open bills with ref / label / due_minor; G-11 fiscal acked; to verify) and T5
-// (build statement pins: closed 13, open 21, the pricing cache warmed).
+// (build statement pins: closed 15, open 23, the pricing cache warmed).
 import { buildReport } from '@pos/domain';
 import { OwnerDaySchemaV1 } from '@pos/events';
 import { aBillOpened, aPaymentAdded, anInvoiceCredited, anItemsReturned } from '@pos/events/testing';
@@ -145,8 +145,8 @@ describe('[07 §3.5] live to verify', () => {
   });
 });
 
-describe('[07 T5] build statement pins (§7.1): closed 13, open 21', () => {
-  it('closed 13; open 21 with the pricing cache warmed; BEGIN / COMMIT not counted', async () => {
+describe('[07 T5] build statement pins (§7.1): closed 15, open 23 (⚠️ 17 v0.4 C-33: + the forms; 15 v0.3 O-37: + the purchases; closed also 16 v0.2 K-7: + the sheet of the day)', () => {
+  it('closed 15; open 23 with the pricing cache warmed; BEGIN / COMMIT not counted', async () => {
     openShift(hub);
     const day = sessionId(hub);
     sale(hub, 'B1', 60_000);
@@ -156,13 +156,13 @@ describe('[07 T5] build statement pins (§7.1): closed 13, open 21', () => {
     await run(); // warms the pricing cache
     const counter = statementCounter(hub.deps.ownerReadDb);
     await run();
-    expect(counter.count).toBe(21);
+    expect(counter.count).toBe(23);
 
     for (const o of hub.deps.db.prepare("SELECT order_id FROM orders WHERE billed_at IS NULL AND cancelled_at IS NULL").pluck().all() as string[]) put(hub, [{ stream_type: 'order', stream_id: o, event_type: 'OrderCancelled', payload: { order_id: o } }], STAFF.manager);
     closeShift(hub);
     await closeDay(hub);
     counter.reset();
     await run();
-    expect(counter.count).toBe(13); // ⚠️ 16 v0.2 K-7: + the day's sheet (was 12)
+    expect(counter.count).toBe(15); // ⚠️ 17 v0.4 C-33: + the forms (was 14); 16 v0.2 K-7: + the day's sheet; 15 v0.3 O-37: + the purchases (was 12)
   });
 });

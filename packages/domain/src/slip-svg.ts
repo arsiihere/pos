@@ -3,6 +3,7 @@
 // bundled fonts (`apps/hub/assets/fonts`) and sends it as GS v 0 bands. The look is the 05 Billing canvas
 // "SlipsRaster" (owner 2026-12-23): pure black and white, no grey.
 import type { Doc, DocBlock } from './print.js';
+import { printablePart } from './print-render.js';
 import { SLIP_FONT_WIDTHS, type SlipFontKey } from './slip-metrics.js';
 
 export const SLIP_PICTURE_WIDTH = 576;
@@ -29,6 +30,12 @@ const URDU_DIGITS = '۰۱۲۳۴۵۶۷۸۹';
 /** IM-6: an Arabic-script text draws in Nastaliq; its Latin digits as Urdu digits (the font has no Latin digits). */
 export function isUrduText(text: string): boolean {
   return URDU.test(text);
+}
+
+/** For the 58 mm paper, which takes no picture: words typed in Urdu are left out, and the paper says so (14 P-42). */
+export function withoutUrdu(text: string): string {
+  const p = printablePart(text);
+  return p.lost && isUrduText(text) ? `${p.text} (Urdu)`.trim() : p.text;
 }
 
 export function urduDigits(text: string): string {
@@ -92,9 +99,18 @@ function urduRuns(text: string, latinDigits: boolean): UrduRun[] {
   return text.trim().split(/\s+/).flatMap((word) =>
     (word.match(RUNS) ?? []).map((run, k): UrduRun => {
       if (/^[0-9]+$/.test(run) && !latinDigits) return { text: urduDigits(run), latin: false, word: false, glued: k > 0 };
-      return { text: MIRROR[run] ?? run, latin: /^[!-~]/.test(run), word: /[A-Za-z0-9]/.test(run), glued: k > 0 };
+      return { text: run, latin: /^[!-~]/.test(run), word: /[A-Za-z0-9]/.test(run), glued: k > 0 };
     }),
   );
+}
+
+/** QA P6-7: from a Latin word, the end of the words that are read from the left with it: the signs between them too, and the bracket that closes one opened there. */
+function latinEnd(line: readonly UrduRun[], from: number): number {
+  let end = from + 1;
+  if (!line[from]!.word) return end;
+  for (let k = end; k < line.length && line[k]!.latin; k += 1) if (line[k]!.word) end = k + 1;
+  const open = line.slice(from, end).reduce((n, r) => n + (r.text === '(' ? 1 : r.text === ')' ? -1 : 0), 0);
+  return open > 0 && line[end]?.text === ')' ? end + 1 : end;
 }
 
 class Canvas {
@@ -155,12 +171,11 @@ class Canvas {
       const step = (r: Run, k: number): number => (k === 0 ? 0 : r.glued ? 2 : gap);
       for (let k = 0; k < line.length; ) {
         // words of a Latin name read from the left among themselves
-        let end = k + 1;
-        while (end < line.length && line[k]!.word && line[end]!.word && !line[end]!.glued) end += 1;
+        const end = latinEnd(line, k);
         const group = line.slice(k, end);
         x -= step(line[k]!, k);
         const wide = widthOf(group.map((r, n) => (n === 0 ? { ...r, glued: false } : r)));
-        if (group[0]!.latin) this.text(x, y, group.map((r) => r.text).join(' '), 'figtree700', latin, { anchor: 'end' });
+        if (group[0]!.latin) this.text(x, y, group.length === 1 ? (MIRROR[group[0]!.text] ?? group[0]!.text) : group.map((r, n) => (n === 0 || r.glued ? r.text : ` ${r.text}`)).join(''), 'figtree700', latin, { anchor: 'end' });
         else this.parts.push(`<text x="${(x - wide - group[0]!.dx).toFixed(1)}" y="${y.toFixed(1)}" font-family="Noto Nastaliq Urdu" font-weight="700" font-size="${size}">${esc(group[0]!.text)}</text>`);
         x -= wide;
         k = end;
@@ -174,6 +189,16 @@ class Canvas {
     const stroke = o.stroke === undefined ? '' : ` stroke="#000" stroke-width="${o.stroke}"`;
     this.parts.push(`<rect x="${x}" y="${y.toFixed(1)}" width="${w}" height="${h}" rx="${o.r ?? 0}" fill="${fill}"${stroke}/>`);
   }
+}
+
+/** ⚠️ 03c v1.0.43 NP-1: one note as an SVG 576 wide, from the right, in as many lines as it needs; a cook reads it from a step away. */
+export function noteSvg(text: string, cols: 32 | 48, measureUrdu: MeasureUrdu): string {
+  const c = new Canvas(measureUrdu);
+  c.y = 36; // the strokes above the first line, all of them on the paper
+  // no font on the hub has the little pictures of a phone
+  c.urdu(text.replace(/[\p{Extended_Pictographic}\p{Emoji_Modifier}\uFE0F\u200D]/gu, ' '), cols === 48 ? 38 : 54, 'left', '#000', true);
+  c.y += 4;
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${SLIP_PICTURE_WIDTH}" height="${c.y}" viewBox="0 0 ${SLIP_PICTURE_WIDTH} ${c.y}">${c.parts.join('')}</svg>`;
 }
 
 /** Split a padded kv line ("Items            1,500") into its two sides; null when it is not one. */
@@ -238,7 +263,7 @@ export function slipSvg(doc: Doc, qr: QrModules, measureUrdu?: MeasureUrdu): { s
       c.y += 30;
       continue;
     }
-    if (!isText(b)) continue; // cut, drawer: the encoder adds them
+    if (!isText(b)) continue; // (a note's picture stands on kitchen tickets only); cut, drawer: the encoder adds them
     const w = b.w ?? b.size ?? 1;
     const h = b.h ?? b.size ?? 1;
     const big = w >= 2 || h >= 2;

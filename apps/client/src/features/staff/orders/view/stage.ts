@@ -138,10 +138,10 @@ export function lineBadges(line: LineView): Badge[] {
 
 /**
  * 02b §3.7: Mark served takes a fired line, a line of an order out of the engine (O16) or a no-station line; never a
- * deal header (AD-29), a served, removed or returned line. A no-station option child goes with its parent.
+ * deal header (AD-29), a served, removed or returned line, nor one that waits for its weight (⚠️ v1.0.71 LF-2). A no-station option child goes with its parent.
  */
 export function servable(line: SeatingLine): boolean {
-  if (line.line_kind === 'deal' || line.live_units === 0 || isServed(line) || isReturned(line)) return false;
+  if (line.line_kind === 'deal' || line.live_units === 0 || isServed(line) || isReturned(line) || isWeightPending(line)) return false;
   if (line.stage === 'removed' || line.stage === 'voided') return false;
   if (line.stage === null) return line.line_kind !== 'option_child';
   return line.fired || line.stage === 'out_of_engine';

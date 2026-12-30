@@ -18,8 +18,9 @@ export const rupees = (minor: string): string => iso(`Rs\u00a0${rupeesText(minor
 export const amountText = (d: DisplayPerWire): string => (d.below_one_minor ? iso(`<\u00a0Rs\u00a0${rupeesText(d.minor)}`) : rupees(d.minor));
 /** "Rs 800/kg"; "< Rs 0.01/piece" when the exact rate rounds to nothing; the joiner keeps the unit on its line */
 export const perText = (d: DisplayPerWire): string => `${amountText(d)}/\u2060${unitWord(d.unit)}`;
+/** ⚠️ 15 v0.3 O-27: bad goods the bill charged for are part of what was paid for */
 export const lineRate = (line: DeliveryLineWire, unit: DeliveryPriceWire['stock_unit']): DisplayPerWire =>
-  displayPer({ num: BigInt(line.amount_minor), den: BigInt(line.qty_stock_units) }, unit);
+  displayPer({ num: BigInt(line.amount_minor), den: BigInt(line.billed_qty ?? line.qty_stock_units) }, unit);
 export const supplierText = (line: DeliveryLineWire): string => (line.supplier === null ? t('dp.no_supplier') : iso(line.supplier));
 export const dateText = (date: string): string => whole(dayMonth(date));
 

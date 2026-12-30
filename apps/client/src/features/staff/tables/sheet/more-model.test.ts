@@ -83,3 +83,13 @@ describe('[02a v1.1.16 DN-23] More rows', () => {
     expect(off(rows, 'cancel')).toBeNull();
   });
 });
+
+describe('02q V-11, V-12: Phones at this table', () => {
+  it('only where guests order from their phones, for whoever may take orders; needs the hub', () => {
+    const rows = (o: object) => moreRows({ tile: tile(), me: ME, perms: holderPerms, online: true, canCancel: false, ...o });
+    expect(ids(rows({}))).not.toContain('phones');
+    expect(ids(rows({ phones: true }))).toEqual(['move', 'join', 'split', 'give', 'call', 'phones', 'guests_left']);
+    expect(ids(rows({ phones: true, perms: perms('clean-table') }))).not.toContain('phones');
+    expect(off(rows({ phones: true, online: false }), 'phones')).toEqual({ key: 'tables.toast.needs_hub' });
+  });
+});

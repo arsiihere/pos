@@ -13,7 +13,7 @@ const T = 1_798_500_000_000;
 const dirs: string[] = [];
 afterEach(() => dirs.splice(0).forEach((d) => rmSync(d, { recursive: true, force: true })));
 
-async function hubAt(last = 53): Promise<Database.Database> {
+async function hubAt(last = 58): Promise<Database.Database> {
   const dir = mkdtempSync(join(tmpdir(), 'mig-'));
   dirs.push(dir);
   for (const f of readdirSync(ALL)) if (Number(f.slice(0, 4)) <= last) cpSync(join(ALL, f), join(dir, f));
@@ -23,7 +23,7 @@ async function hubAt(last = 53): Promise<Database.Database> {
   return db;
 }
 
-describe('hub migrations 0054_rider_device and 0055_rider_outcomes', () => {
+describe('hub migrations 0059_rider_device and 0060_rider_outcomes', () => {
   it('[12r R13, R12] every device, profile, pairing request, release and staging survives; rider is accepted, nonsense is not', async () => {
     const db = await hubAt();
     db.exec(`
@@ -36,7 +36,7 @@ describe('hub migrations 0054_rider_device and 0055_rider_outcomes', () => {
       INSERT INTO app_releases VALUES (7,'1.7','s7',NULL,1), (8,'1.8','s8','D3',2);`);
     const read = () => ['devices', 'device_profiles', 'device_people', 'pair_requests'].map((t) => db.prepare(`SELECT * FROM ${t} ORDER BY 1`).all());
     const before = read();
-    expect((await runMigrations(db, { dir: ALL, clock: fixedClock(T) })).applied.slice(0, 2)).toEqual(['0054_rider_device.sql', '0055_rider_outcomes.sql']);
+    expect((await runMigrations(db, { dir: ALL, clock: fixedClock(T) })).applied.slice(0, 2)).toEqual(['0059_rider_device.sql', '0060_rider_outcomes.sql']);
     expect(read()).toEqual(before);
     expect(db.prepare('SELECT app, version_code, staged_device_id FROM app_releases ORDER BY 2').all()).toEqual([
       { app: 'staff', version_code: 7, staged_device_id: null },
@@ -61,13 +61,13 @@ describe('hub migrations 0054_rider_device and 0055_rider_outcomes', () => {
     expect(db.prepare('SELECT projection FROM projection_checkpoints').pluck().all()).toEqual(['customers']);
   });
 
-  it('[12r v0.10 §5 b2] 0056: a "Not received" of before is the cashier\'s from its own time; the ledger, the trips and the audit fold again, 05 keeps its checkpoint; the new CHECKs hold', async () => {
-    const db = await hubAt(55);
+  it('[12r v0.10 §5 b2] 0061: a "Not received" of before is the cashier\'s from its own time; the ledger, the trips and the audit fold again, 05 keeps its checkpoint; the new CHECKs hold', async () => {
+    const db = await hubAt(60);
     db.exec(`
       INSERT INTO payment_verifications (payment_id, outcome, by_staff_id, at, note_id) VALUES ('P1','not_received','S',77,NULL), ('P2','verified','S',88,'N1');
       INSERT INTO delivery_texts VALUES ('O1','bag_note','lost');
       INSERT INTO projection_checkpoints (projection, branch_id, last_seq) VALUES ('delivery','B',5), ('audit','B',5), ('billing','B',5), ('shifts','B',5);`);
-    expect((await runMigrations(db, { dir: ALL, clock: fixedClock(T) })).applied).toEqual(['0056_rider_money.sql', '0057_rider_relay_keys.sql', '0058_rider_track.sql', '0059_door_returns.sql', '0060_door_payments_per_trip.sql', '0061_door_photo_due.sql']);
+    expect((await runMigrations(db, { dir: ALL, clock: fixedClock(T) })).applied).toEqual(['0061_rider_money.sql', '0062_rider_relay_keys.sql', '0063_rider_track.sql', '0064_door_returns.sql', '0065_door_payments_per_trip.sql', '0066_door_photo_due.sql']);
     expect(db.prepare('SELECT * FROM payment_verifications ORDER BY 1').all()).toEqual([
       { payment_id: 'P1', outcome: 'not_received', by_staff_id: 'S', at: 77, note_id: null, charge: null, cashier_from: 77, cashier_until: null, given_back_minor: null, cashier_minor: null },
       { payment_id: 'P2', outcome: 'verified', by_staff_id: 'S', at: 88, note_id: 'N1', charge: null, cashier_from: null, cashier_until: null, given_back_minor: null, cashier_minor: null },

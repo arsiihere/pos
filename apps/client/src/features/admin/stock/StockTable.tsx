@@ -1,4 +1,4 @@
-import { formatQuantity, type Unit } from '@pos/domain';
+import { type Unit } from '@pos/domain';
 import { saleUnitsAvailable } from '@pos/engine';
 import { Fragment, useEffect, useState, type ReactNode } from 'react';
 import { hubTimeText, type HubClock } from '../../../app/hub-clock';
@@ -14,6 +14,7 @@ import { t } from '../../../i18n';
 import { fill } from '../../../i18n/en';
 import { AddSheet } from './AddSheet';
 import { itemBadges, stockBadges, type ItemRow, type StockRow } from './badges';
+import { quantityText } from '../../../i18n/units';
 
 // §8.2 (01a-S11, B15, B17; 01c §3.5.4, §8): the filters, then one row per stock item (name with its badges,
 // Count with Still right, Left to sell with what is on orders, Add inline on a tablet or a sheet on a phone),
@@ -56,7 +57,7 @@ const UNIT_WORD = { piece: 'admin_stock.unit.piece', g: 'admin_stock.unit.g', ml
 
 // A quantity with its unit word for a sentence: "3 kg", "8 pcs".
 function withUnit(value: number, unit: Unit): string {
-  const text = formatQuantity(value, unit);
+  const text = quantityText(value, unit);
   return unit === 'piece' ? `${text} ${t('quantity.pcs')}` : text;
 }
 
@@ -261,7 +262,7 @@ export function StockTable({
     const { meta, stock } = row;
     const id = meta.stock_item_id;
     const sub = [t(UNIT_WORD[meta.stock_unit]), meta.carries_over ? t('admin_stock.keeps_overnight') : null].filter((p) => p !== null).join(' · ');
-    const left = formatQuantity(stock.available, meta.stock_unit);
+    const left = quantityText(stock.available, meta.stock_unit);
     const hint = fill(t('admin_stock.left_hint'), { n: withUnit(stock.available, meta.stock_unit), m: withUnit(stock.reserved, meta.stock_unit) });
     return (
       <ListRow key={`stock:${id}`} touched={drafts.has(id)} attrs={{ 'data-stock-item-id': id, tabIndex: -1 }}>
@@ -291,7 +292,7 @@ export function StockTable({
               <Icon name="info" />
             </button>
             <span className="pos-numhint__tip pos-ltr" role="tooltip" id={`onorders-${id}`}>
-              {fill(t('admin_stock.on_orders'), { n: formatQuantity(stock.reserved, meta.stock_unit) })}
+              {fill(t('admin_stock.on_orders'), { n: quantityText(stock.reserved, meta.stock_unit) })}
             </span>
           </span>
         ) : (
@@ -320,7 +321,7 @@ export function StockTable({
   // 01c §8: a drawer under its stock row, with the whole sale units the stock covers; the Selling switch
   // when its menu item is on this page (under `my_stations` a drawer may be another station's item).
   const drawerLeft = (row: StockRow, drawer: StockRow['drawers'][number]['drawer']) =>
-    formatQuantity(saleUnitsAvailable(row.stock.available, drawer.quantity_per_sale_unit), drawer.sale_unit);
+    quantityText(saleUnitsAvailable(row.stock.available, drawer.quantity_per_sale_unit), drawer.sale_unit);
 
   const drawerRow = (row: StockRow, { drawer, row: item }: StockRow['drawers'][number]) => (
     <li

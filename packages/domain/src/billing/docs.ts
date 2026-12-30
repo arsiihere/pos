@@ -1039,7 +1039,7 @@ export interface ReportRider {
   came_back: number;
   /** order placed → delivered, whole minutes; null = none delivered */
   avg_delivered_minutes: number | null;
-  /** ⚠️ 12r v0.10 (05 v1.0.107 B-1 (h); R29 additive): his ledger's other moves of the day — closed by a return, a charge taken
+  /** ⚠️ 12r v0.10 (05 v1.0.111 B-1 (h); R29 additive): his ledger's other moves of the day — closed by a return, a charge taken
    *  off him, money he had repaid on one given back; absent = none */
   owed_covered_minor?: number | undefined;
   /** 12r QA R-74: payments that never came, charged to him that day. short_owed + charged − repaid − written_off − covered − lifted = what the day
@@ -1199,7 +1199,7 @@ export interface ReportNotReceived {
   amount_minor: number;
   /** ⚠️ 05 v1.0.68 QA11-5 (R11-5): the managers who marked them (staff ids; absent on an older Z) */
   marked_by?: readonly string[];
-  /** ⚠️ 12r v0.10 DP-12 (05 v1.0.107 B-1 (f); R29 additive): the same money by who carries it, only the choices with some; absent = no
+  /** ⚠️ 12r v0.10 DP-12 (05 v1.0.111 B-1 (f); R29 additive): the same money by who carries it, only the choices with some; absent = no
    *  payment made at the door among them (every one is its cashier's) */
   by_charge?: ReadonlyArray<{ charge: 'cashier' | 'rider' | 'restaurant'; count: number; amount_minor: number }>;
 }
@@ -1287,7 +1287,7 @@ export function verifyFrom(e: { from_business_date?: string; from_z_no?: number 
 }
 
 /** ⚠️ 12r v0.10 DP-12: who carries a payment that never came */
-const CHARGE_TEXT = { cashier: 'Cashier', rider: 'Rider', restaurant: 'Restaurant' } as const;
+const CHARGE_TEXT = { cashier: 'By cashier', rider: 'By rider', restaurant: 'By restaurant' } as const; // 01b #55: no fixed role name in the code
 
 /** ⚠️ 05 v1.0.68 QA11-5 (R11-5): " marked by Imran" ("" when unknown) — never "asked …, approved …" */
 function markedBy(ids: readonly string[] | undefined, name: (id: string) => string): string {
@@ -1337,7 +1337,7 @@ function deliveryLines(
       ['Owed repaid', r.owed_repaid_minor],
       ['Owed written off', r.owed_written_off_minor],
       ['Extra', r.extra_minor],
-      // ⚠️ 12r v0.10 (05 v1.0.107 B-1 (h))
+      // ⚠️ 12r v0.10 (05 v1.0.111 B-1 (h))
       ['Owed closed by a return', r.owed_covered_minor ?? 0],
       [`Not received, charged (${r.owed_charged?.count ?? 0})`, r.owed_charged?.amount_minor ?? 0], // QA R-74
       ['Charge taken off', r.owed_lifted_minor ?? 0],

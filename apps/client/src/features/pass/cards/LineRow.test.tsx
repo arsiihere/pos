@@ -33,6 +33,13 @@ describe('[03b v1.0.45 KR3-1] the dish row', () => {
     expect(row().classList.contains('pl--muted')).toBe(false);
   });
 
+  it('[02q §3.9] a guest\'s weighed line says what was asked, as long as it waits for its weight', () => {
+    m = mount();
+    const l = line({ item_name: 'Mutton', units: 1, sale_unit: 'g', quantity: null, weight_pending: true, wanted_g: 1000 });
+    m.render(<LineRow line={l} view={rowView(l, ctx())} />);
+    expect(row().textContent).toContain('ABOUT 1 kg');
+  });
+
   it('done: muted tick; green when the whole card is ready; one unit shows no quantity', () => {
     m = mount();
     const l = line({ stage: 'done', units: 1 });

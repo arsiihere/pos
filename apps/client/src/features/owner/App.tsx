@@ -17,12 +17,15 @@ import { FloorsView } from './floors/FloorsView';
 import { GuardProvider, useLeave } from './guard';
 import { LoginView } from './login/LoginView';
 import { MealPeopleView } from './meal-people/MealPeopleView';
+import { TableQrView } from './table-qr/TableQrView';
 import { DeliveryView } from './delivery/DeliveryView';
 import { MenuView } from './menu/MenuView';
 import { Shell } from './Shell';
 import { SizeGroupForm } from './size-groups/SizeGroupForm';
 import { SizeGroupList } from './size-groups/SizeGroupList';
 import { DeliveryPrices } from './delivery-prices/DeliveryPrices';
+import { FormsPage } from './forms/FormsPage';
+import { StockMoney } from './stock-money/StockMoney';
 import { StockShortage } from './stock-shortage/StockShortage';
 import { OwnerLowered, OwnerStatement, OwnerSuppliers } from './suppliers/SupplierPages';
 import { StockItemForm } from './stock-items/StockItemForm';
@@ -40,7 +43,10 @@ import { StockCountingView } from './stock-counting/StockCountingView';
 import { TeamsView } from './teams/TeamsView';
 
 // 08a §8.2: `new?kind=…` is a new stock item of that kind; any other segment is the stock item's id.
-function newStockItem(id: string): { stockItemId: string; initialKind?: StockItemKind } {
+function newStockItem(id: string, branchId: string | null): { stockItemId: string; initialKind?: StockItemKind; limit?: 'days' | 'max'; limitBranch?: string | null } {
+  // ⚠️ 15 v0.4 O-47: #/stock-items/<id>?limit=days|max ("Set a limit"), at the branch the page showed
+  const limit = /^([^?]+)\?limit=(days|max)$/.exec(id);
+  if (limit !== null) return { stockItemId: limit[1]!, limit: limit[2] as 'days' | 'max', limitBranch: branchId };
   const preset = /^new\?kind=(ingredient|packet)$/.exec(id);
   return preset === null ? { stockItemId: id } : { stockItemId: 'new', initialKind: preset[1] as StockItemKind };
 }
@@ -170,7 +176,7 @@ function Routes({
       </Shell>
     );
   }
-  const ownerNeedsBranch = owner?.name === 'teams' || owner?.name === 'stock_counting' || owner?.name === 'billing' || owner?.name === 'delivery' || owner?.name === 'delivery_prices' || owner?.name === 'stock_shortage' || owner?.name === 'suppliers' || owner?.name === 'suppliers_lowered' || owner?.name === 'supplier';
+  const ownerNeedsBranch = owner?.name === 'teams' || owner?.name === 'stock_counting' || owner?.name === 'billing' || owner?.name === 'delivery' || owner?.name === 'table_qr' || owner?.name === 'delivery_prices' || owner?.name === 'stock_shortage' || owner?.name === 'stock_money' || owner?.name === 'suppliers' || owner?.name === 'suppliers_lowered' || owner?.name === 'supplier' || (owner !== null && owner.name.startsWith('form'));
   const needsBranch = route === '/floors' || route === '/stations' || route === '/points' || ownerNeedsBranch;
   if (owner !== null && (!ownerNeedsBranch || branchId !== null)) {
     return (
@@ -198,22 +204,29 @@ function Routes({
         {owner.name === 'delivery' && branchId !== null && (
           <DeliveryView key={branchId} api={api} branchId={branchId} branchIds={allowed} onBranch={chooseBranch} />
         )}
+        {owner.name === 'table_qr' && branchId !== null && <TableQrView key={branchId} api={api} branchId={branchId} branchIds={allowed} onBranch={chooseBranch} />}
         {/* ⚠️ 08 v1.4.9 §8.8: the deliveries' rates against the owner's prices, of the picked branch */}
         {owner.name === 'delivery_prices' && branchId !== null && (
           <DeliveryPrices key={branchId} api={api} branchId={branchId} branchIds={allowed} onBranch={chooseBranch} />
         )}
         {/* ⚠️ 16 v0.2 K-8: what the picked branch's closed sheets say was used above its limits */}
         {owner.name === 'stock_shortage' && branchId !== null && <StockShortage key={branchId} api={api} branchId={branchId} branchIds={allowed} onBranch={chooseBranch} />}
+        {/* ⚠️ 15 v0.4 O-47: what the picked branch's store holds above the owner's limits */}
+        {owner.name === 'stock_money' && branchId !== null && <StockMoney key={branchId} api={api} branchId={branchId} branchIds={allowed} onBranch={chooseBranch} />}
         {/* ⚠️ 14 v0.3 P-33: the suppliers of the picked branch */}
         {owner.name === 'suppliers' && branchId !== null && <OwnerSuppliers key={branchId} api={api} branchId={branchId} branchIds={allowed} onBranch={chooseBranch} />}
         {owner.name === 'suppliers_lowered' && branchId !== null && <OwnerLowered key={branchId} api={api} branchId={branchId} branchIds={allowed} onBranch={chooseBranch} />}
         {owner.name === 'supplier' && branchId !== null && <OwnerStatement key={`${branchId}:${owner.id}`} api={api} branchId={branchId} supplierId={owner.id} />}
+        {/* 17 v0.4 C-30: what the picked branch's staff fill, and what they filled */}
+        {(owner.name === 'forms' || owner.name === 'form_new' || owner.name === 'form_edit' || owner.name === 'form_days' || owner.name === 'form_day') && branchId !== null && (
+          <FormsPage key={branchId} route={owner} api={api} branchId={branchId} branchIds={allowed} onBranch={chooseBranch} />
+        )}
         {owner.name === 'size_groups' && <SizeGroupList api={api} />}
         {owner.name === 'size_group_edit' && <SizeGroupForm key={owner.id} api={api} groupId={owner.id} />}
         {owner.name === 'stock_items' && <StockItemList api={api} branchIds={allowed} branchId={branchId} onBranch={chooseBranch} />}
         {owner.name === 'stock_item_edit' && (
           // 08a §8.2: #/stock-items/new?kind=ingredient|packet (the list tab's New) presets the kind.
-          <StockItemForm key={owner.id} api={api} branchIds={allowed} {...newStockItem(owner.id)} />
+          <StockItemForm key={owner.id} api={api} branchIds={allowed} {...newStockItem(owner.id, branchId)} />
         )}
         {owner.name === 'choice_groups' && <ChoiceGroupList api={api} />}
         {owner.name === 'choice_group_edit' && <ChoiceGroupForm key={owner.id} api={api} groupId={owner.id} />}

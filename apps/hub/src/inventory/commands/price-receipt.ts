@@ -20,7 +20,7 @@ import { requireInventory } from '../items.js';
 import { costAt, moveEnvelope } from './receive-goods.js';
 
 const RECEIPT = `SELECT r.business_day_id, r.business_date, r.bill_total_minor, r.rounded, r.price_event_id, r.reversed, r.seq, e.stream_id,
-       m.line_no, m.stock_item_id, m.stock_unit, m.qty_stock_units, m.price_total_minor
+       m.line_no, m.stock_item_id, m.stock_unit, COALESCE(m.charged_qty, m.qty_stock_units) AS qty_stock_units, m.price_total_minor
   FROM inventory_receipts r JOIN events e ON e.event_id = r.event_id JOIN inventory_moves m ON m.event_id = r.event_id
  WHERE r.event_id = ? ORDER BY m.line_no`;
 
@@ -36,6 +36,7 @@ interface ReceiptLine {
   line_no: number;
   stock_item_id: string;
   stock_unit: Unit;
+  /** what the amount is asked for: good + bad they charged for (⚠️ 15 v0.3 O-27) */
   qty_stock_units: number;
   price_total_minor: number | null;
 }

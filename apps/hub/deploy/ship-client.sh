@@ -11,7 +11,8 @@ REMOTE_CHECKOUT=/opt/pos-hub
 # Every build is checked, then every build is staged, then every build is swapped; a refused check or a
 # failed copy ships nothing.
 # 13 v1.1 row H-2 (00 HPA): + admin-customers (/admin/customers/backfill/)
-BUILDS=(admin-stock staff kds admin-kitchen-screens admin-printers admin-fiscal admin-food-cost admin-customers)
+# 02q §6.1: + guest (/q on the guest door)
+BUILDS=(admin-stock staff kds admin-kitchen-screens admin-printers admin-fiscal admin-food-cost admin-customers admin-table-cards guest)
 
 fail() {
   echo "ship-client: $1" >&2

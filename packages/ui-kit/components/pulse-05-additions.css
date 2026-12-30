@@ -114,3 +114,8 @@
 /* ⚠️ 05 v1.0.40 DG-10 (B6): a split line's row in a split — its name and count are one tap target (pick, then a split) */
 :where(.b5-su) > .b5-su__pick { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 40px; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: start; cursor: pointer; }
 :where(.b5-su) > .b5-su__pick[aria-pressed='true'] { color: var(--accent-text); }
+
+/* My shift and Petty cash: the small line under a way of paying, who took it, and the one under an advance are 13px in
+   the frames; no text of the staff screens is under 14px (05 v1.0.58 QA6). Ties the frame's rules, wins by order. */
+:where(div):is(.b5-tk, .b5-adv) > span > span { font-size: 14px; }
+:where(div).b5-by span { font-size: 14px; }
