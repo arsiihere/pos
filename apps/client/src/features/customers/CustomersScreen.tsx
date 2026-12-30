@@ -8,7 +8,7 @@ import { useShell } from '../staff/shell/hooks';
 import '../suppliers/styles';
 
 // 13 v1.3 §8 "Manager tools → Customers" (12r v0.10 §6.8, 12r-plan 5.1): find a customer (Q3 `customer-search`) and archive
-// him (L4). `blacklist-customer` holders on a listed device only; the shell's gate and the hub both say so. The look is
+// him (L4), or take him off the blacklist (B-4, command 10: all his open entries, a note is required; 12r QA R-59). `blacklist-customer` holders on a listed device only; the shell's gate and the hub both say so. The look is
 // the Suppliers screen's (`.kh-*`, the staff dialog).
 
 interface Found {
@@ -42,6 +42,7 @@ export function CustomersScreen({ onBack }: { onBack: () => void }) {
   const [error, setError] = useState<string | null>(null);
   const [said, setSaid] = useState<string | null>(null);
   const [open, setOpen] = useState<Found | null>(null);
+  const [lifting, setLifting] = useState<Found | null>(null);
   const no = useRef(0);
 
   const search = async (text: string, cursor: string | null) => {
@@ -99,6 +100,11 @@ export function CustomersScreen({ onBack }: { onBack: () => void }) {
                   )}
                 </span>
                 <span className="kh-li__e">
+                  {c.blacklisted && (
+                    <button type="button" className="btn" onClick={() => (setSaid(null), setLifting(c))}>
+                      {t('cust.lift')}
+                    </button>
+                  )}
                   <button type="button" className="btn" onClick={() => (setSaid(null), setOpen(c))}>
                     {t('cust.archive')}
                   </button>
@@ -115,6 +121,17 @@ export function CustomersScreen({ onBack }: { onBack: () => void }) {
           </section>
         )}
       </div>
+      {lifting !== null && (
+        <LiftDialog
+          customer={lifting}
+          onClose={() => setLifting(null)}
+          onDone={() => {
+            setList((was) => (was === null ? null : { ...was, items: was.items.map((c) => (c.customer_id === lifting.customer_id ? { ...c, blacklisted: false } : c)) }));
+            setSaid(fill(t('cust.lifted'), { name: nameOf(lifting) }));
+            setLifting(null);
+          }}
+        />
+      )}
       {open !== null && (
         <ArchiveDialog
           customer={open}
@@ -127,6 +144,42 @@ export function CustomersScreen({ onBack }: { onBack: () => void }) {
         />
       )}
     </Page>
+  );
+}
+
+/** 13 B-4: every open entry is lifted, with one note */
+function LiftDialog({ customer, onClose, onDone }: { customer: Found; onClose: () => void; onDone: () => void }) {
+  const { api } = useShell();
+  const [note, setNote] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [lost, setLost] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const ids = useRef({ command: newUlid(), lift: newUlid() });
+  const send = async () => {
+    setBusy(true);
+    setError(null);
+    const r = await api.command('LiftCustomerBlacklist', { customer_id: customer.customer_id, lift_id: ids.current.lift, note: note.trim() }, { commandId: ids.current.command });
+    setBusy(false);
+    if (r.ok) return onDone(); // `changed: false`: somebody else took him off meanwhile
+    const noAnswer = r.error.kind !== 'api';
+    if (!noAnswer) ids.current = { command: newUlid(), lift: newUlid() };
+    setLost(noAnswer);
+    setError(words(r.error));
+  };
+  return (
+    <FormDialog
+      title={fill(t('cust.lift_ask'), { name: nameOf(customer) })}
+      cancel={t('common.cancel')}
+      onClose={onClose}
+      error={error}
+      busy={busy}
+      lost={lost}
+      submit={<SendButton label={t('cust.lift')} busy={busy} running={busy} lost={lost} disabled={note.trim() === ''} onClick={() => void send()} />}
+    >
+      <Field label={t('cust.why')}>
+        <input className="kh-in" name="lift-note" dir="auto" maxLength={200} autoComplete="off" disabled={lost} value={note} onChange={(e) => setNote(e.target.value)} />
+      </Field>
+    </FormDialog>
   );
 }
 

@@ -193,7 +193,23 @@ describe('[12 §8] one delivery opened', () => {
     await click('[data-dd-go]');
     expect(s.command.mock.calls[0]![1]).toMatchObject({ reason: 'wrong_address', ask_blacklist: true });
     expect(s.command.mock.calls[0]![1]).not.toHaveProperty('blacklist');
-    expect(toast).toHaveBeenCalledWith({ text: 'D16 came back — a manager was asked to blacklist the number', tone: 'ok' });
+    expect(toast).toHaveBeenCalledWith({ text: 'D16 came back — a manager was asked to blacklist the number. Waiting for a manager', tone: 'ok' });
+  });
+
+  it('[12r QA R-59] the blacklist request says who it waits for', async () => {
+    const s = setup({
+      row: row({ state: 'out', trip_id: 'T1' }),
+      grants: ['take-order', 'dispatch-delivery'],
+      command: () => ({ ok: true, data: { changed: true, state: 'came_back', blacklist_request: { alert_id: 'AL1', changed: true } } }),
+      queries: { '/queries/my-requests': { ok: true, data: { requests: [{ alert_id: 'AL0', waiting_for: ['Sana'] }, { alert_id: 'AL1', waiting_for: ['Arif', 'Imran'] }] } } },
+    });
+    await show(s);
+    const toast = vi.spyOn(s.shell.toasts, 'show');
+    await click('[data-dd="came_back"]');
+    await click('[data-reason="wrong_address"]');
+    await click('[data-dd-ask-blacklist]');
+    await click('[data-dd-go]');
+    expect(toast).toHaveBeenCalledWith({ text: 'D16 came back — a manager was asked to blacklist the number. Waiting for Arif, Imran', tone: 'ok' });
   });
 
   it('[CameBackWhy] a holder of blacklist-customer can blacklist with the reason', async () => {

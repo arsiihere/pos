@@ -211,7 +211,7 @@ export function DeliveryDrawer({ order_id, onClose, onSend, onAddItems, start, o
     if (error.kind === 'api') void load();
   };
   // QA 2026-12-20 bug 16 (12 v1.5 #13 `printed`): `done` may read the answer, so a reprint with no slip printer says so
-  const run = async <T,>(go: () => Promise<{ ok: true; data?: T } | { ok: false; error: HubError }>, done: string | ((data: T | undefined) => { text: string; tone: 'ok' | 'warn' })) => {
+  const run = async <T,>(go: () => Promise<{ ok: true; data?: T } | { ok: false; error: HubError }>, done: string | ((data: T | undefined) => { text: string; tone: 'ok' | 'warn' } | Promise<{ text: string; tone: 'ok' | 'warn' }>)) => {
     if (busy) return false;
     setBusy(true);
     try {
@@ -220,7 +220,7 @@ export function DeliveryDrawer({ order_id, onClose, onSend, onAddItems, start, o
         fail(answer.error);
         return false;
       }
-      shellRef.current.toasts.show(typeof done === 'string' ? { text: done, tone: 'ok' } : done(answer.data));
+      shellRef.current.toasts.show(typeof done === 'string' ? { text: done, tone: 'ok' } : await done(answer.data));
       void load();
       return true;
     } finally {
@@ -509,7 +509,14 @@ export function DeliveryDrawer({ order_id, onClose, onSend, onAddItems, start, o
                   ...(note === '' ? {} : { note }),
                   ...(blacklist ? (holder ? { blacklist: true } : { ask_blacklist: true }) : {}),
                 }),
-              (data) => ({ text: fill(t(data?.blacklist_request !== undefined ? 'dd.cb.done_asked' : 'dd.cb.done'), { d }), tone: 'ok' }),
+              async (data) => {
+                const asked = data?.blacklist_request;
+                if (asked === undefined) return { text: fill(t('dd.cb.done'), { d }), tone: 'ok' };
+                // 12r QA R-59: who it waits for, as other requests say it; nobody signed in who may answer: "a manager"
+                const mine = await shell.api.query<{ requests?: Array<{ alert_id: string; waiting_for?: string[] }> }>('/queries/my-requests').catch(() => null);
+                const names = (mine?.ok === true ? mine.data.requests?.find((x) => x.alert_id === asked.alert_id)?.waiting_for : undefined) ?? [];
+                return { text: `${fill(t('dd.cb.done_asked'), { d })}. ${names.length > 0 ? fill(t('ds.waiting'), { names: names.join(', ') }) : t('ds.waiting_any')}`, tone: 'ok' };
+              },
             );
             if (ok) setSheet(null);
           }}

@@ -707,6 +707,10 @@ export const en = {
   'cust.orders': '{n} orders',
   'cust.more': 'Show more',
   'cust.blacklisted': 'Blacklisted',
+  // ⚠️ 12r QA R-59 (13 B-4)
+  'cust.lift': 'Take off the blacklist',
+  'cust.lift_ask': 'Take {name} off the blacklist?',
+  'cust.lifted': '{name} is off the blacklist.',
   'cust.archive': 'Archive…',
   'cust.archive_go': 'Archive for good',
   'cust.archived': 'The customer is archived.',

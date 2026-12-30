@@ -101,6 +101,31 @@ describe('[13 v1.3 §8] Manager tools → Customers', () => {
     expect(body()).toContain('The customer is archived.');
   });
 
+  it('[12r QA R-59] a blacklisted customer: taken off with a note that is required; no answer → the same command again; then Archive works', async () => {
+    const h = await open([paged([OMAR, BAD])], [refused(403, 'PERMISSION_DENIED'), lost, ok({ changed: true, lifted: 2 }), ok({ changed: true })]);
+    await find('Om');
+    expect([...document.querySelectorAll('[data-customer]')].map((x) => [...x.querySelectorAll('button')].map((b) => b.textContent))).toEqual([['Archive…'], ['Take off the blacklist', 'Archive…']]);
+    await tap('Take off the blacklist');
+    expect(body()).toContain('Take No name off the blacklist?');
+    expect(button('Take off the blacklist').disabled).toBe(true);
+    setValue(document.querySelector('[name="lift-note"]'), '   ');
+    expect(button('Take off the blacklist').disabled).toBe(true);
+    setValue(document.querySelector('[name="lift-note"]'), ' wrong number ');
+    for (let i = 0; i < 3; i++) await act(async () => document.querySelector<HTMLButtonElement>('[role="dialog"] .btn--primary')!.click()).then(() => flush());
+    const lifts = h.sent as Array<{ name: string; payload: { lift_id: string }; id: string }>;
+    expect(lifts.map((x) => x.name)).toEqual(['LiftCustomerBlacklist', 'LiftCustomerBlacklist', 'LiftCustomerBlacklist']);
+    expect(lifts[0]!.payload).toEqual({ customer_id: 'C2', lift_id: expect.stringMatching(/^[0-9A-HJKMNP-TV-Z]{26}$/), note: 'wrong number' });
+    expect(lifts[1]!.id).not.toBe(lifts[0]!.id);
+    expect([lifts[2]!.id, lifts[2]!.payload.lift_id]).toEqual([lifts[1]!.id, lifts[1]!.payload.lift_id]);
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+    expect(document.querySelector('[data-customer="C2"]')!.textContent).not.toContain('Blacklisted');
+    expect(body()).toContain('No name is off the blacklist.');
+    await tap('Archive…');
+    await tap('Saved twice');
+    await tap('Archive for good');
+    expect(h.sent.at(-1)).toMatchObject({ name: 'ArchiveCustomer', payload: { customer_id: 'C2' } });
+  });
+
   it('in Urdu every word is there', async () => {
     setLanguage('ur');
     await open([]);
