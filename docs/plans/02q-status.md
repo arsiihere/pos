@@ -24,6 +24,12 @@ It came as a message of that session, which says the owner asked for it; the fix
 
 What the fixer checked in git: `ffcbbe522` is on `main`, with #755 in it. The numbers do collide: `main` has hub 0054 to 0056 and cloud 0041 and 0042; this branch has hub `0054_table_qr`, `0055_guest_suggestions` and cloud `0041_table_qr`, `0042_menu_media`, `0043_menu_video`. By that note they become hub 0057, 0058 and cloud 0043, 0044, 0045. **Nothing is renumbered and `main` is not merged here: that waits for your word.** The whole run now going on is of this branch without the new `main`.
 
+## From the lead, 31 Dec 2026, 04:35: the end of the QA rounds before the trial
+
+1. `fix/small-4` is the last batch of small faults: what is in it now (S-7, S-8, M-2, and from `fix/02q-old-faults-2` the tax inside the prices and the deal's time), nothing added. One QA round on these and on one normal bill, then "QA CLEAN, small batch 4".
+2. **From now on a new finding is repaired only if** money, stock or a bill comes out wrong; an order or a dish is lost; or staff or a guest cannot go on. Everything else goes as one line into a list "After the trial" in this file, with no repair and no new round.
+3. After that this line stops and waits for my word. No new batch by itself.
+
 ## From the lead, 30 Dec 2026, 20:45: the small batch is reviewed, good; one addition
 
 1. **`75af7bc68` to `9b5fa085b` read line by line: good.** No conflict with today's `main` (`26ed7838c`).
