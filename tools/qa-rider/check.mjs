@@ -5,7 +5,8 @@ import { mkdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import process from 'node:process';
-import { at, BOARD, DEVICES, kitState, Person, PEOPLE, REPO, RIDERS, ulid } from './lib.mjs';
+import { at, BOARD, DEVICES, kitState, Person, PEOPLE, PRINTER, REPO, RIDERS, ulid } from './lib.mjs';
+import { papers } from './paper.mjs';
 import { execFileSync } from 'node:child_process';
 
 const { chromium } = createRequire(join(REPO, 'apps/client/package.json'))('@playwright/test');
@@ -72,6 +73,7 @@ const { Sqlite } = await import('./lib.mjs');
 const db = new (Sqlite())(at('hub/data/hub.sqlite'), { readonly: true });
 const ids = db.prepare("SELECT root_order_id FROM delivery_keys WHERE state = 'waiting' ORDER BY rowid DESC LIMIT 2").pluck().all();
 const stateOf = (id) => db.prepare('SELECT state FROM delivery_keys WHERE root_order_id = ?').pluck().get(id);
+const sent = Date.now();
 await usman.command('DispatchTrip', { trip_id: ulid(), rider_staff_id: state.staff[rider.name], order_ids: ids });
 const until = async (what, f) => { for (let i = 0; i < 60; i++) { if (f()) return; await new Promise((r) => setTimeout(r, 500)); } throw new Error(`never: ${what}`); };
 const step = async (what, f) => { try { await f(); console.log(`  ok    ${what}`); } catch (e) { wrong.push(what); console.log(`  WRONG ${what}: ${e.message.split('\n')[0]}`); } await phone.screenshot({ path: join(shots, `${what.replace(/\W+/g, '-')}.png`) }); };
@@ -79,6 +81,11 @@ await step(`the trip reaches him (${label} and one more)`, async () => {
   const understood = phone.getByRole('button', { name: 'I understand' }); // the notice about his location
   await Promise.race([understood.click().catch(() => undefined), row(phone, ids[0]).waitFor()]);
   await row(phone, ids[0]).waitFor();
+});
+await part('the slip of his trip is on the board, under Paper', async (page) => {
+  await until('a paper', () => papers().some((p) => p.at >= sent));
+  await page.goto(`http://localhost:${BOARD}/paper`);
+  await page.locator('img[alt=paper]').first().waitFor();
 });
 await step('without a signal his tap waits on the phone, a reload keeps it', async () => {
   kit('wifi', 'off', rider.name);
@@ -128,7 +135,7 @@ await part('the board refuses a finding with a part missing', async (page) => {
   await page.getByText('missing:').waitFor();
 });
 await step('only 127.0.0.1 is open', async () => {
-  const mine = [4300, 3300, BOARD, ...DEVICES.map((d) => d.port), ...RIDERS.map((r) => r.port), 3319].map((p) => p.toString(16).toUpperCase().padStart(4, '0'));
+  const mine = [4300, 3300, BOARD, ...DEVICES.map((d) => d.port), ...RIDERS.map((r) => r.port), 3319, PRINTER.port].map((p) => p.toString(16).toUpperCase().padStart(4, '0'));
   const { existsSync, readFileSync } = await import('node:fs');
   const bad = ['/proc/net/tcp', '/proc/net/tcp6'].filter((f) => existsSync(f)).flatMap((f) => readFileSync(f, 'utf8').split('\n').slice(1)).map((l) => l.trim().split(/\s+/)).filter((c) => c[3] === '0A' && mine.includes(c[1]?.split(':')[1]) && c[1].split(':')[0] !== '0100007F');
   if (bad.length > 0) throw new Error(`open wider: ${bad.map((c) => parseInt(c[1].split(':')[1], 16)).join()}`);

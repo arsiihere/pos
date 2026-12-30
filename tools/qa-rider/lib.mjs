@@ -37,6 +37,8 @@ export const RIDERS = [
 ];
 /** For the emulator's app: the hub as it is, no kit in between but the address. */
 export const EMULATOR_PORT = 3319;
+/** The kit's printer (paper.mjs). The hub wants a private address; loopback.cjs leads this made-up one to 127.0.0.1. */
+export const PRINTER = { address: '10.254.0.9', port: 9100 };
 export const PEOPLE = [
   { name: 'Arif', role: 'owner', pin: '1234', what: 'owner; owner app: owner@arifchatkhara.pk / chatkhara-demo-1' },
   { name: 'Hamza', role: 'manager', pin: '2222', what: 'manager' },

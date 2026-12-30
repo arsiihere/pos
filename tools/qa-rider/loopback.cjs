@@ -16,3 +16,9 @@ net.Server.prototype.listen = function listen(...a) {
   }
   return real.apply(this, a);
 };
+// The other way round: the hub prints only to a private address. The kit's made-up printer (lib.mjs PRINTER) is this machine.
+const connect = net.Socket.prototype.connect;
+net.Socket.prototype.connect = function toPrinter(...a) {
+  if (a[0] !== null && typeof a[0] === 'object' && a[0].host === '10.254.0.9') a[0] = { ...a[0], host: '127.0.0.1' };
+  return connect.apply(this, a);
+};

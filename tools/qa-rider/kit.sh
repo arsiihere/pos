@@ -82,7 +82,7 @@ case "$c" in
   status) status ;;
   reset) # the findings stay
     if [ "${1:-}" != yes ]; then read -r -p "All orders, shifts and phones of the rider kit go; the findings stay. Type RESET: " a; [ "$a" = RESET ] || die "nothing was changed"; fi
-    halt front; halt hub; halt cloud; seed drop; rm -rf "${H:?}/hub" "$H/state.json"; up ;;
+    halt front; halt hub; halt cloud; seed drop; rm -rf "${H:?}/hub" "$H/paper" "$H/state.json"; up ;;
   build)
     if [ -n "${1:-}" ]; then [ -z "$(git -C "$REPO" status --porcelain --untracked-files=no)" ] || die "there are changes in $REPO that are not committed"; git -C "$REPO" fetch -q origin; git -C "$REPO" checkout -q --detach "$1"; (cd "$REPO" && pnpm install --frozen-lockfile); fi
     build; halt front; halt hub; halt cloud; start_cloud; start_hub; start_front; status ;;     # the cloud first: it may know a new field the hub sends

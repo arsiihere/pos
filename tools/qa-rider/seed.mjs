@@ -7,7 +7,7 @@ import { networkInterfaces } from 'node:os';
 import { join } from 'node:path';
 import process from 'node:process';
 import console from 'node:console';
-import { AREAS, at, CLOUD, DB, DEVICES, DISH, http, httpFrom, HUB, HUB_PORT, PEOPLE, Person, Pg, PG, POINT, readJson, REPO, RIDERS, Sqlite, ulid, writeSafe } from './lib.mjs';
+import { AREAS, at, CLOUD, DB, DEVICES, DISH, http, httpFrom, HUB, HUB_PORT, PEOPLE, Person, Pg, PG, POINT, PRINTER, readJson, REPO, RIDERS, Sqlite, ulid, writeSafe } from './lib.mjs';
 
 const OWNER = { email: 'owner@arifchatkhara.pk', password: 'chatkhara-demo-1' };
 const step = process.argv[2];
@@ -142,6 +142,8 @@ async function hub() {
     devices[`phone:${r.name}`] = await pair(`${r.name}'s rider phone`, { device_type: 'rider', access: 'listed', staff_ids: staffIds([r.name]) });
     devices[`robot:${r.name}`] = await pair(`Kit phone ${r.name}`, { device_type: 'rider', access: 'listed', staff_ids: staffIds([r.name]) });
   }
+  const { printer } = (await adminCall('SavePrinter', { name: 'QA printer', connection: 'lan', address: `${PRINTER.address}:${PRINTER.port}`, paper_width_mm: 80 })).result;
+  await adminCall('SetBillRoute', { scope: 'default', ref_id: '', printer_id: printer.printer_id });
   const done = { ...state, devices };
   // a day opened before the menu came knows no stock
   await until('the menu on the hub', async () => {

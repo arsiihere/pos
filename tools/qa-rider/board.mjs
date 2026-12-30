@@ -1,5 +1,6 @@
 // The findings board: one JSON file, a few plain pages. QA writes a finding, the fixer answers under it, nobody carries messages.
 import { execFileSync } from 'node:child_process';
+import { paper, papers } from './paper.mjs';
 import { at, AREAS, BOARD, DEVICES, DISH, EMULATOR_PORT, PEOPLE, readJson, REPO, RIDERS, writeSafe } from './lib.mjs';
 
 const FILE = at('findings.json');
@@ -148,6 +149,11 @@ ${table(['', 'In cash (+16 %)', 'JazzCash, Easypaisa, card (+5 %)'], [1, 2, 3].m
 ${doors.filter((x) => x.key !== null && x.key !== 'console').map((x) => form('/ask', '/actions', `<input type="hidden" name="what" value="lose"><input type="hidden" name="name" value="${e(x.key)}">`, `${x.name}: lose the next answer`)).join('')}<hr>
 ${['order 1', 'order 3 --foods 2', 'order 1 --paid', 'evening', 'move Owais 10', 'ledger', 'hub-stop', 'hub-start'].map((l) => form('/run', '/actions', `<input type="hidden" name="line" value="${l}">`, l)).join('')}
 ${form('/run', '/actions', field('line', 'order, evening, move, ledger, hub-stop or hub-start, with what follows'), 'Run')}<pre>${e(running)}</pre>`,
+  '/paper': (_d, url) => {
+    const all = papers(), from = Math.max(0, Number(url.searchParams.get('from') ?? 0) || 0);
+    const row = (x) => (x.png ? `<img alt="paper" style="width:432px;display:block" src="data:image/png;base64,${x.png.toString('base64')}">` : x.note ? `<small style="color:#777">[${e(x.note)}]</small>` : `<div style="text-align:${x.align};font-size:${14 * x.h}px;${x.bold ? 'font-weight:700;' : ''}${x.inverse ? 'background:#000;color:#fff;' : ''}">${e(x.text) || '&nbsp;'}</div>`);
+    return `<p>What the hub printed, newest first (${all.length} in all): slips, bills, receipts, X and Z. ${from > 0 ? `<a href="/paper?from=${Math.max(0, from - 12)}">newer</a> ` : ''}${all.length > from + 12 ? `<a href="/paper?from=${from + 12}">older</a>` : ''}</p>${all.slice(from, from + 12).map((p) => `<div style="display:inline-block;vertical-align:top;margin:0 18px 18px 0"><b>${e(new Date(p.at).toLocaleString('sv-SE', { timeZone: 'Asia/Karachi' }))}</b><div style="font-family:monospace;white-space:pre;width:432px;overflow-x:auto;border:1px solid #999;padding:6px">${paper(p.name).map(row).join('')}</div></div>`).join('')}`;
+  },
   '/size': (_d, url) => {
     const [port, w, h] = ['port', 'w', 'h'].map((k) => Number(url.searchParams.get(k)));
     if (![...DEVICES, ...RIDERS].some((x) => x.port === port) || !(w >= 300 && w <= 2000 && h >= 300 && h <= 2000)) return '<p>which device?</p>';
@@ -158,5 +164,5 @@ ${form('/run', '/actions', field('line', 'order, evening, move, ledger, hub-stop
 export function board(url, live) {
   const page = PAGES[url.pathname] ?? PAGES['/'];
   return `<!doctype html><meta charset="utf-8"><title>Rider QA</title><style>body{font:16px system-ui;margin:16px;max-width:1500px}nav a{margin-right:18px;font-weight:600}table{border-collapse:collapse;margin:10px 0}td,th{border:1px solid #bbb;padding:5px 9px;text-align:left;vertical-align:top}label{display:block;margin:8px 0}input:not([type=hidden]),textarea{width:min(900px,95%);display:block;font:inherit;padding:5px}button{font:inherit;padding:7px 13px;margin:4px 6px 4px 0}form{display:inline-block;vertical-align:top;max-width:100%}pre{white-space:pre-wrap;background:#f4f4f4;padding:9px}.open{color:#b00}.big{font-size:19px}</style>
-<nav><a href="/">Findings</a><a href="/new">New finding</a><a href="/messages">Messages</a><a href="/checklist">Checklist</a><a href="/devices">Devices, people, prices</a><a href="/actions">Actions</a> <small>commit ${e(commit())}, port ${BOARD}</small></nav><hr>${page(load(), url, live)}`;
+<nav><a href="/">Findings</a><a href="/new">New finding</a><a href="/messages">Messages</a><a href="/checklist">Checklist</a><a href="/devices">Devices, people, prices</a><a href="/paper">Paper</a><a href="/actions">Actions</a> <small>commit ${e(commit())}, port ${BOARD}</small></nav><hr>${page(load(), url, live)}`;
 }

@@ -10,6 +10,7 @@ import process from 'node:process';
 import { extname, join, normalize } from 'node:path';
 import { URL, URLSearchParams } from 'node:url';
 import { board, count, load, save } from './board.mjs';
+import { printer } from './paper.mjs';
 import { BOARD, DEVICES, EMULATOR_PORT, HERE_KIT, HUB, HUB_PORT, kitState, REPO, RIDERS } from './lib.mjs';
 
 const DIST = join(REPO, 'apps/client/dist/rider-browser');
@@ -107,6 +108,8 @@ for (const d of doors) {
   });
   server.listen(d.port, '127.0.0.1');
 }
+
+printer();
 
 // ---------------------------------------------------------------- the board
 /** What the Actions page and the terminal may ask of this process. */

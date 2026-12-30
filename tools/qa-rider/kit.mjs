@@ -228,6 +228,8 @@ async function move() {
   const kept = gaps.length === 0 ? points : points.filter((p) => p.t < gaps[0].from || p.t > gaps[0].to);
   const chunks = [];
   for (let i = 0; i < kept.length; i += 100) chunks.push({ chunk_id: ulid(), trip_id: trip.p.trip_id, staff_id: id, points: kept.slice(i, i + 100), gaps: i === 0 ? gaps : [] });
+  // the hub takes a road only from a phone he has signed in on (12r §6.9 step 2); a session is per phone, his own one goes on
+  await new Person(s, s.devices[`robot:${r.name}`], r.name).signIn();
   const res = await fetch(`${HUB}/delivery/track`, { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${s.devices[`robot:${r.name}`].token}` }, body: JSON.stringify({ chunks }) });
   const body = await res.json();
   if (res.status !== 200 || body.data.chunks.some((c) => c.result !== 'stored')) throw new Error(`the hub refused: ${JSON.stringify(body)}`);
