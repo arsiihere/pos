@@ -64,9 +64,11 @@ export function OneThing({ onBack }: { onBack: () => void }) {
   if (read.k === 'ready') last.current = read.data;
   const data = read.k === 'ready' ? read.data : read.k === 'loading' ? last.current : null;
 
+  // the link names the list, so it opens the list, for the next thing
+  const toList = () => (setSent(null), setPicked(false), setSearch(''), void again());
   if (sent !== null)
     return (
-      <Page key="one-sent" title={sent.name} backLabel={po('one.title')} onBack={onBack}>
+      <Page key="one-sent" title={sent.name} backLabel={po('one.title')} onBack={toList}>
         <div className="kh og-pg">
           <section className="kh-card kh-narrow" data-one="sent">
             <StateLine tone={sent.waits ? 'warn' : 'ok'} text={po(sent.waits ? 'now_waits' : 'on_way', { no: num(sent.order_no) })} />
