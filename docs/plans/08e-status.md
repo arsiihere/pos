@@ -170,7 +170,7 @@ QA has closed P8B-43. **The FULL round on `a6a225a71` is through: no blocker, no
 | P8B-46 | O-25 | an item switched off while the receive form was open or kept: its row was asked for but had no box, so the form could not be saved. The row goes, the others are saved; a weight that stood in it is named as not saved (one new sentence, `po.recv.off_typed`, EN and UR) |
 | P8B-47 | O-22 | an order's page left open while somebody closes the rest: the yellow box named all that was ordered, now only what did not come |
 
-- **For the lead:** O-21 says "oldest due first, each up to its rest". P8B-45 adds: a line that has arrived by O-24 only takes goods when no other picked line of the item waits. Please add it to O-21, or say if you want it otherwise. The new Urdu sentence of P8B-46 needs your look.
+- **For the lead:** O-21 says "oldest due first, each up to its rest". P8B-45 adds: a line that has arrived by O-24 only takes goods when no other picked line of the item waits. Please add it to O-21, or say if you want it otherwise. The new Urdu sentence of P8B-46 needs your look. **Lead: both are right. The rule is in 15 v0.3 O-21 now; the sentence stays as it is. No code to change.**
 
 Checks: 1,862 related tests (and all of `packages/domain`), 54 browser tests (`15-`, `08-inventory`, `14-`), typecheck and lint green. The tests of 45, 46 and 47 failed without the fix.
 
