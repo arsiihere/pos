@@ -2,7 +2,9 @@
 // (TripDispatched, DeliveryDelivered, DeliveryCameBack, DeliveryBagChecked, DeliveryAddressSet, …; their `order_id` / `order_ids` are roots)
 // or an order-stream event of a delivery order (placed, cooked, Ready, served, cancelled, billed, re-priced) — the staff
 // sockets of devices whose 05a profile shows `delivery` get a contentless `delivery_board_changed { bill_keys }` frame
-// and refetch Q1. Memory only (engine state, device profiles, the socket list), 0 statements.
+// and refetch Q1. Memory only (engine state, device profiles, the socket list), 0 statements; ⚠️ 12r QA R-07: 1 for a batch
+// with an event of an order that has left the engine (served 30 min ago, came back, then cancelled): its key is read.
+import type Database from 'better-sqlite3';
 import type { EngineState } from '@pos/engine';
 import type { PosEvent } from '@pos/events';
 import type { FastifyInstance } from 'fastify';
@@ -12,9 +14,12 @@ import { wsHubFor } from '../ws/server.js';
 
 const KEY = 'delivery:';
 
-/** The delivery bill keys an appended batch touches. Memory. */
-export function boardKeysOf(appended: readonly PosEvent[], state: EngineState): string[] {
+const GONE = 'SELECT DISTINCT bill_key FROM delivery_orders WHERE order_id IN (SELECT value FROM json_each(?))';
+
+/** The delivery bill keys an appended batch touches. Memory; `db` is read only for an order no longer in the engine. */
+export function boardKeysOf(appended: readonly PosEvent[], state: EngineState, db?: Database.Database): string[] {
   const keys = new Set<string>();
+  const gone = new Set<string>();
   for (const e of appended) {
     if (e.stream_type === 'delivery') {
       const p = e.payload as { order_id?: unknown; order_ids?: unknown };
@@ -30,24 +35,26 @@ export function boardKeysOf(appended: readonly PosEvent[], state: EngineState): 
     }
     if (e.stream_type !== 'order') continue;
     const placed = e.event_type === 'OrderPlaced' ? (e.payload as { table_key?: unknown }).table_key : undefined;
+    if (placed === undefined && state.orders[e.stream_id] === undefined) gone.add(e.stream_id);
     const table_key = typeof placed === 'string' ? placed : state.orders[e.stream_id]?.table_key;
     if (typeof table_key === 'string' && table_key.startsWith(KEY)) keys.add(table_key);
   }
+  if (gone.size > 0 && db !== undefined) for (const r of db.prepare(GONE).all(JSON.stringify([...gone])) as Array<{ bill_key: string }>) keys.add(r.bill_key);
   return [...keys].sort();
 }
 
 /** ⚠️ 12 v1.6 (QA R3-12 (1)): the frame's keys for a batch, or null when no frame goes. An area paused or opened
- *  again (`DeliveryAreaPauseSet`) touches no key but changes Q1 `paused_areas` — the frame goes with no keys. Memory. */
-export function boardFrameKeys(appended: readonly PosEvent[], state: EngineState): string[] | null {
-  const keys = boardKeysOf(appended, state);
+ *  again (`DeliveryAreaPauseSet`) touches no key but changes Q1 `paused_areas` — the frame goes with no keys. */
+export function boardFrameKeys(appended: readonly PosEvent[], state: EngineState, db?: Database.Database): string[] | null {
+  const keys = boardKeysOf(appended, state, db);
   if (keys.length > 0) return keys;
   return appended.some((e) => e.stream_type === 'delivery' && e.event_type === 'DeliveryAreaPauseSet') ? [] : null;
 }
 
 /** Once per server: the after-commit frame. */
-export function registerDeliveryBoardFrames(app: FastifyInstance, deps: Pick<HubDeps, 'writer' | 'state'>): void {
+export function registerDeliveryBoardFrames(app: FastifyInstance, deps: Pick<HubDeps, 'writer' | 'state' | 'db'>): void {
   deps.writer.addAfterCommit((appended) => {
-    const bill_keys = boardFrameKeys(appended, deps.state.get() as EngineState);
+    const bill_keys = boardFrameKeys(appended, deps.state.get() as EngineState, deps.db);
     if (bill_keys === null) return;
     const ws = wsHubFor(app);
     const sessions = ws

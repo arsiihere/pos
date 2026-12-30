@@ -283,6 +283,32 @@ describe('[12 Q1, test 34] delivery-board', () => {
     expect(boardKeysOf([ev('order', 'NEW', 'OrderPlaced', { table_key: 'delivery:NEW' })], engine())).toEqual(['delivery:NEW']);
   });
 
+  it('[12r QA R-07] an order that came back and has left the kitchen, then is cancelled: the frame still goes; one statement, only for such an order', async () => {
+    const d = await placed();
+    cookAndReady(d.order_id);
+    ok(await h.call(desk(), 'SetRiderAttendance', { attendance_id: ulid(), rider_staff_id: 'S_D_RIDER', present: true }));
+    const trip_id = ulid();
+    ok(await h.call(desk(), 'DispatchTrip', { trip_id, rider_staff_id: 'S_D_RIDER', order_ids: [d.order_id] }));
+    ok(await h.call(desk(), 'MarkDeliveryCameBack', { order_id: d.order_id, trip_id, came_back_id: ulid(), reason: 'refused' }));
+    h.hub.clock.advance(31 * 60_000);
+    const other = await placed(); // the next order takes the old one out of the engine
+    expect(engine().orders[d.order_id]).toBeUndefined();
+    expect(board().body.data.deliveries.map((x) => x.order_id)).toContain(d.order_id);
+
+    const frames: Array<[string[] | null, number]> = [];
+    h.hub.deps.writer.addAfterCommit((appended) => {
+      h.counter.reset();
+      const keys = boardFrameKeys(appended, engine(), db());
+      frames.push([keys, h.counter.count]);
+    });
+    const lines = db().prepare('SELECT order_item_id FROM order_lines WHERE order_id = ?').all(d.order_id) as Array<{ order_item_id: string }>;
+    ok(await h.call(h.who('S_MGR'), 'VoidItems', { order_id: d.order_id, reason_code: 'customer_changed_mind', lines: lines.map((l) => ({ ...l, disposition: l.order_item_id === d.line ? 'wastage' : 'none' })) }));
+    expect(board().body.data.deliveries.map((x) => x.order_id)).toEqual([other.order_id]);
+    expect(frames.filter((f) => f[0] !== null || f[1] > 0)).toEqual([[[`delivery:${d.order_id}`], 1]]);
+    append(h.hub, [on(other.order_id, 'ItemStarted', { order_item_id: other.line, started_at: h.hub.clock.branchNow(), source: 'tap' })]);
+    expect(frames.at(-1)).toEqual([[`delivery:${other.order_id}`], 0]);
+  });
+
   // ⚠️ 12 v1.6 (QA 2026-12-21, R3-12 (1)): an area paused or opened again touches no key, yet the board and the order
   // screen's area picker read Q1 `paused_areas` — the frame goes (no keys) so they refetch at once
   it('[R3-12 (1)] a pause / Open again sends the frame with no keys; a takeaway-only commit sends none', () => {
