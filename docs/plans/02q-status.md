@@ -33,6 +33,17 @@ What the fixer checked in git: `ffcbbe522` is on `main`, with #755 in it. The nu
 5. **Urdu dish names on paper:** known and decided (no Urdu on prints for now). Nothing to do.
 6. Merge `main` (`26ed7838c`) into the branch, then QA looks at S-1, S-2, S-3, the card's code and one ordinary card bill and part cash part card bill. **"QA CLEAN, small batch 2"** → I open the PR and ask the owner.
 
+## From the lead, 31 Dec 2026, 01:30: small batch 3 is reviewed, good; its PR is open
+
+1. The PR of `fix/small-after-02q` into `main` is open (`main` with #760 merged in by me) and runs the full CI; the owner is asked. **No push to that branch any more.** If CI finds something, I write it here.
+2. **Next batch, own branch `fix/small-4`, cut from the head of `fix/small-after-02q`:**
+   - **S-7, yes, your repair:** the order keeps the room for alert cards only if at least one dish still fits between head and foot, else the card lies over the panel's top. 1280x800 and 1000x528, English and Urdu.
+   - **S-8:** the badge inside the card.
+   - **M-2** from `fix/02q-ready-for-others` (`c0edb14a2`): the table's name on the "food is ready" alert for a stand-in and in his inbox. Take it over, new spec numbers.
+   - From `fix/02q-old-faults-2`: tax inside the prices on the desk, a deal's time in "Sent". New spec numbers.
+   - 05 begins at v1.0.111 here; the inventory lane was told to take the next free one after `main`, so look at `main` before you number.
+3. Then KIT READY and QA: **"QA CLEAN, small batch 4"**.
+
 ## QA CLEAN, small batch 3, 31 Dec 2026, 01:12
 
 At `68a13e2381a5`, which is the branch's head. **Ready for the lead's PR.** S-7 and S-8 stay open, minor, for the lead to choose (below); QA did not see them on a build of `main` either.
