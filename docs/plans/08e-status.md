@@ -2,7 +2,7 @@
 
 Method: `docs/plans/08e-loop.md`. Lane `lane-05/inventory-08e`. The lead writes this file until `READY FOR QA`; the fixer adds the kit's state with every push until `READY FOR MERGE`.
 
-**State: READY FOR QA, the Urdu round.** Phases 8C and 9 are DONE and on `main` (PR #761, `776b1a9b3`, 2026-12-30). After them, one more merge from this lane: Urdu for every staff text (owner 2026-12-30, by 12 January; `urdu-staff-texts.md`) with the small batch P9-29, P9-31, P9-33, P9-34, P9-35, P9-37, P9-38. No migration, no event, no right. The round: `08e-prompt-qa.md`, first part. Then the lead's PR lane → `main` with the full CI. Nothing runs in the restaurant yet; the trial (`08e-trial.md`) comes on the owner's word.
+**State: READY FOR QA, the Urdu round.** Phases 8C and 9 are DONE and on `main` (PR #761, `776b1a9b3`, 2026-12-30). After them, one more merge from this lane: Urdu for every staff text (owner 2026-12-30, by 12 January; `urdu-staff-texts.md`) with the small batch P9-29, P9-31, P9-33, P9-34, P9-35, P9-37, P9-38. No migration, no event, no right. **KIT READY, Urdu round, 2026-12-31: build 13, `92f7ad590`**, on QA's own data, no reset. The round: `08e-prompt-qa.md`, first part. Then the lead's PR lane → `main` with the full CI. Nothing runs in the restaurant yet; the trial (`08e-trial.md`) comes on the owner's word.
 
 | Phase | State |
 |---|---|
