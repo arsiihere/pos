@@ -8,6 +8,8 @@ const PARTS = `(SELECT COALESCE(SUM(p.amount_minor), 0) FROM petty_joins j JOIN 
     WHERE j.entry_id = e.entry_id AND j.undone = 0 AND b.gone = 0)`;
 const REST = `(SELECT COALESCE(SUM(j.rest_other), 0) FROM petty_joins j WHERE j.entry_id = e.entry_id AND j.undone = 0)`;
 export const JOINED_AND_LEFT = `${PARTS} AS joined_minor, ${SPENT} - ${PARTS} - ${REST} AS left_minor`;
+/** what was written with the entry: "Paid to", else its note */
+export const WORDS = `(SELECT text FROM bill_texts t WHERE t.subject_id = e.entry_id AND t.field IN ('paid_to', 'note') ORDER BY t.field = 'paid_to' DESC LIMIT 1)`;
 
 export interface PettyEntryNow {
   entry_id: string;

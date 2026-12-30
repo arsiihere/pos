@@ -1,13 +1,21 @@
 import { useState } from 'react';
 import { t } from '../../i18n';
-import { amount, named, perUnit, po, rs } from '../purchase/words';
+import { amount, countUnit, named, perUnit, po, rs } from '../purchase/words';
+import { useShell } from '../staff/shell/hooks';
+import { visibleScreens } from '../staff/shell/screens';
 import { Choice } from '../suppliers/forms';
 import { amountOf, goodOf } from './bill';
 import type { Line } from './draft';
 import type { FormItem } from './forms';
 import { goodStock } from './order-goods';
 import { Field, FormDialog } from './parts';
-import { parseQty, readQty, unitLabel } from './qty';
+import { parseQty, readQty } from './qty';
+
+/** O-26: money taken for goods that all went back is a bill on the supplier's page; who has no such page here is told whom to ask (QA P8B-18) */
+export function useTookMoney(): string {
+  const { screens, permissions } = useShell();
+  return po(visibleScreens(screens ?? [], permissions).includes('suppliers') ? 'bad.took_money' : 'bad.took_money_ask');
+}
 
 /** O-26, picture 58: how much was bad, and whether it is in the bill all the same */
 export function BadDialog({ line, item, onClose, onDone }: { line: Line; item: FormItem; onClose: () => void; onDone: (l: Line) => void }) {
@@ -15,6 +23,7 @@ export function BadDialog({ line, item, onClose, onDone }: { line: Line; item: F
   const [back, setBack] = useState(line.bad?.qty ?? '');
   const [charged, setCharged] = useState(line.bad?.charged ?? false);
   const [no, setNo] = useState<string | null>(null);
+  const tookMoney = useTookMoney();
   const now = (c: boolean): Line => ({ ...line, qty: came, bad: { qty: back, charged: c } });
   const [a, b] = [parseQty(came), parseQty(back)];
   const both = a !== null && b !== null && b.qty_num > 0;
@@ -42,7 +51,7 @@ export function BadDialog({ line, item, onClose, onDone }: { line: Line; item: F
     <Field label={label}>
       <span className="kh-in kh-amt" dir="ltr">
         <input name={name} inputMode="decimal" autoComplete="off" value={value} onChange={(e) => (setNo(null), set(e.target.value))} />
-        <span>{unitLabel(line.unit)}</span>
+        <span>{countUnit(line.unit)}</span>
       </span>
     </Field>
   );
@@ -61,7 +70,7 @@ export function BadDialog({ line, item, onClose, onDone }: { line: Line; item: F
         {all && (
           <p className="kh-note" role="status" data-all-bad="">
             <b>{po('bad.all')}</b>
-            <span>{po('bad.all_sub_none')}</span>
+            <span>{tookMoney}</span>
           </p>
         )}
         {good !== null && (

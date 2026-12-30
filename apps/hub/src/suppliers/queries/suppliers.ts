@@ -16,11 +16,13 @@ import {
 import type Database from 'better-sqlite3';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
-import { itemNames } from '../../inventory/items.js';
+import { hubBilling } from '../../billing/defaults.js';
+import { itemNamer } from '../../inventory/item-names.js';
 import { defineQuery, queryRegistry, type QueryCtx } from '../../queries/registry.js';
 import { counterLimit } from '../commands/counter.js';
 import { supplierList } from '../list.js';
 import { invalid, supplierToday, type BillNow } from '../page.js';
+import { WORDS } from '../petty.js';
 import { bySupplier, linesOf, LINE_REASON, type HubSupplierLine } from '../reads.js';
 import { isUndoable, undoFor } from '../undo-rules.js';
 import { pettyJoins } from './petty-joins.js';
@@ -82,9 +84,9 @@ export function suppliersOwed(ctx: QueryCtx): SuppliersOwedResponse {
   const list = supplierList(ctx.db, ctx.branchConfig); // 1
   const lines = bySupplier(linesOf(ctx.db)); // 2
   const waiting = waitingBySupplier(ctx); // 3
-  const itemName = itemNames(ctx.branchConfig);
+  const itemName = itemNamer(ctx.branchConfig, ctx.db);
   const loose = ctx.db.prepare(LOOSE).all() as Array<{ receipt_event_id: string; date: string; amount_minor: number | null; actor_id: string | null; recorded_at: number; typed: string | null; items_json: string }>; // 4
-  const no_supplier = loose.map(({ actor_id, items_json, ...r }) => ({ ...r, by_name: nameOf(ctx, actor_id), goods: [...new Set((JSON.parse(items_json) as string[]).map((id) => itemName.get(id) ?? id))] }));
+  const no_supplier = loose.map(({ actor_id, items_json, ...r }) => ({ ...r, by_name: nameOf(ctx, actor_id), goods: [...new Set((JSON.parse(items_json) as string[]).map((id) => itemName(id)))] }));
   const all = list.map((s): SupplierOwed => {
     const own = lines.get(s.supplier_id) ?? [];
     const { bills } = settleBills(own);
@@ -181,8 +183,21 @@ function refusedOf(ctx: ReadCtx, supplier_id: string | null, linesBy: (supplier_
 // by entry, and by line for a reason that is not under the line's own entry (one bill can come to a page twice)
 const TEXTS = `SELECT * FROM (SELECT l.seq || ':' || l.line_no AS subject_id, 'note' AS field, ${LINE_REASON} AS text FROM supplier_lines l WHERE l.supplier_id = @id) WHERE text IS NOT NULL
   UNION ALL SELECT subject_id, field, text FROM supplier_texts WHERE subject_id IN (SELECT value FROM json_each(@ids))`;
-const WITH_DELIVERY: ReadonlySet<string> = new Set(['delivery', 'moved_in', 'amount_written', 'amount_changed', 'reduced', 'moved_out', 'undone']);
-/** P-39, P-41. 10 statements. The caller has checked the right; `me` is whose undo the rows offer. */
+const WITH_DELIVERY: ReadonlySet<string> = new Set(['delivery', 'moved_in', 'amount_written', 'amount_changed', 'reduced', 'moved_out', 'undone', 'petty']);
+// what each join put on a bill, and the petty cash behind it
+const JOINED = `SELECT p.join_id, p.bill_id, p.amount_minor, j.entry_date, e.category_id, e.advance_staff_id, ${WORDS} AS words
+  FROM petty_join_parts p JOIN petty_joins j ON j.join_id = p.join_id JOIN petty_cash e ON e.entry_id = j.entry_id WHERE p.join_id IN (SELECT value FROM json_each(?))`;
+interface JoinedRow {
+  join_id: string;
+  bill_id: string;
+  amount_minor: number;
+  entry_date: string;
+  category_id: string | null;
+  advance_staff_id: string | null;
+  words: string | null;
+}
+
+/** P-39, P-41. 12 statements. The caller has checked the right; `me` is whose undo the rows offer. */
 export function supplierStatement(ctx: ReadCtx, me: string, q: SupplierStatementQuery): SupplierStatementResponse {
   const { db } = ctx;
   const all = supplierList(db, ctx.branchConfig); // 1
@@ -208,7 +223,7 @@ export function supplierStatement(ctx: ReadCtx, me: string, q: SupplierStatement
   /** P-41: the delivery a line is about; a typed bill has none */
   const receiptOf = (l: HubSupplierLine): string | null => (l.bill_id === null || !WITH_DELIVERY.has(l.kind) ? null : (bills.get(l.bill_id)?.receipt_event_id ?? null));
   const goods = new Map<string, SupplierLineWire['items']>(); // 7
-  const names = itemNames(ctx.branchConfig);
+  const names = itemNamer(ctx.branchConfig, ctx.db);
   for (const g of db
     .prepare(
       `SELECT e.event_id, json_extract(l.value, '$.stock_item_id') AS stock_item_id, json_extract(l.value, '$.unit_name') AS unit_name, json_extract(l.value, '$.qty_num') AS qty_num, json_extract(l.value, '$.qty_den') AS qty_den
@@ -216,15 +231,19 @@ export function supplierStatement(ctx: ReadCtx, me: string, q: SupplierStatement
     )
     .all(ids(rows.map((r) => receiptOf(r.line)))) as Array<{ event_id: string; stock_item_id: string; unit_name: string; qty_num: number; qty_den: number }>) {
     const { event_id, stock_item_id, ...qty } = g;
-    goods.set(event_id, [...(goods.get(event_id) ?? []), { name: names.get(stock_item_id) ?? stock_item_id, ...qty }]);
+    goods.set(event_id, [...(goods.get(event_id) ?? []), { name: names(stock_item_id), ...qty }]);
   }
 
   // 11: ⚠️ 15 v0.3 O-28
   const refused = new Map(
     (db.prepare(`SELECT event_id, json_extract(payload, '$.refused') FROM events WHERE event_id IN (SELECT value FROM json_each(?)) AND json_extract(payload, '$.refused') IS NOT NULL`).raw().all(ids([...bills.values()].map((b) => b.receipt_event_id))) as Array<[string, string]>).map(
-      ([event_id, json]) => [event_id, (JSON.parse(json) as GoodsRefused[]).map((r) => ({ name: names.get(r.stock_item_id) ?? r.stock_item_id, stock_unit: r.stock_unit, qty: r.qty_stock_units, charged: r.charged }))] as const,
+      ([event_id, json]) => [event_id, (JSON.parse(json) as GoodsRefused[]).map((r) => ({ name: names(r.stock_item_id), stock_unit: r.stock_unit, qty: r.qty_stock_units, charged: r.charged }))] as const,
     ),
   );
+  // 12: ⚠️ 15 v0.3 O-31: the join a line is about. One to an "already paid" bill weighs nothing, so its line's own figure is 0
+  const joinOf = (l: HubSupplierLine): string | null => (l.kind === 'petty' ? l.entry_id : l.kind === 'undone' && l.undoes_kind === 'petty' ? l.undoes_entry_id : null);
+  const joins = new Map((db.prepare(JOINED).all(ids(rows.map((r) => joinOf(r.line)))) as JoinedRow[]).map((j) => [`${j.join_id}:${j.bill_id}`, j]));
+  const categories = new Map((ctx.branchConfig === null ? [] : hubBilling(ctx.branchConfig).settings.petty_categories).map((c) => [c.category_id, c.name]));
   const undone = new Set(lines.flatMap((l) => (l.undoes_entry_id === null ? [] : [l.undoes_entry_id])));
   const billDates = new Map(settled.bills.map((b) => [b.bill_id, b.date]));
   const movedAfter = (l: HubSupplierLine): boolean => lines.some((m) => m.kind === 'moved_out' && m.bill_id === l.bill_id && m.seq > l.seq);
@@ -245,6 +264,7 @@ export function supplierStatement(ctx: ReadCtx, me: string, q: SupplierStatement
     const over = undone.has(l.entry_id) || !isUndoable(l.kind) || (l.kind === 'reduced' && (bill === undefined || bill.gone === 1 || movedAfter(l)));
     const can_undo = over ? null : undoFor(ctx.directory, me, { source: l.source, approved: l.approved, shift_id: l.shift_id, shift_state: shift?.state ?? null, shift_staff_id: shift?.staff_id ?? null });
     const on = writtenOn(l);
+    const join = joins.get(`${joinOf(l)}:${l.bill_id}`);
     const receipt_event_id = receiptOf(l);
     return {
       line_id: l.line_id,
@@ -270,6 +290,11 @@ export function supplierStatement(ctx: ReadCtx, me: string, q: SupplierStatement
       undoes: l.undoes_entry_id === null ? null : { kind: l.undoes_kind!, entry_id: l.undoes_entry_id },
       undone: undone.has(l.entry_id),
       moved_to: movedTo(l),
+      joined_minor: join === undefined || l.settle !== 'petty_cash' ? null : join.amount_minor,
+      petty:
+        join === undefined
+          ? null
+          : { category_name: categories.get(join.category_id ?? '') ?? null, person_name: nameOf(ctx, join.advance_staff_id), date: join.entry_date, words: join.words, bill_minor: bill === undefined || bill.amount_minor === null ? null : bill.amount_minor - bill.reduced_minor },
       paid: !PAYS.has(l.kind) ? [] : settled.paid.filter((p) => p.entry_id === l.entry_id).map((p) => ({ bill_id: p.bill_id, date: billDates.get(p.bill_id)!, amount_minor: p.amount_minor })),
       items: receipt_event_id === null ? [] : (goods.get(receipt_event_id) ?? []),
       receipt_event_id,

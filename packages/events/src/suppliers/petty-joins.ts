@@ -41,6 +41,8 @@ const Entry = {
   date: z.string(),
   given_minor: z.number().int(),
   spent_minor: z.number().int(),
+  /** what was written with it: "Paid to", else its note */
+  words: z.string().nullish(),
 };
 const Items = z.array(z.object({ name: z.string(), unit_name: z.string(), qty_num: z.number().int(), qty_den: z.number().int() }));
 const Delivery = {
@@ -51,6 +53,8 @@ const Delivery = {
   items: Items,
   /** null: from before orders were kept */
   order_no: z.number().int().nullable(),
+  /** O-21: every order it came for, the lowest first */
+  order_nos: z.array(z.number().int()).optional(),
   made_afterwards: z.boolean(),
 };
 

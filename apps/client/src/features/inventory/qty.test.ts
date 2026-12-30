@@ -86,7 +86,7 @@ describe('[08e, owner 2026-12-30] weights in Urdu', () => {
     expect([qtyText(18_500, 'g'), qtyText(950, 'g'), qtyText(1_234, 'ml'), qtyText(50, 'ml')]).toEqual(['18.5 کلو', '950 گرام', '1.234 لیٹر', '50 ملی لیٹر']);
     expect([sheetQty(-300, 'g'), sheetQty(300, 'g'), sheetQty(0, 'g')]).toEqual(['\u2066−0.3\u2069 کلو', '0.3 کلو', '0']);
     expect(['kg', 'g', 'l', 'ml', 'piece', 'peti'].map(unitLabel)).toEqual(['کلو', 'گرام', 'لیٹر', 'ملی لیٹر', 'عدد', 'peti']);
-    expect(lastPrice({ unit: 'kg', minor: '15000', below_one_minor: false })).toBe('\u2068Rs 150\u2069/کلو');
+    expect(lastPrice({ unit: 'kg', minor: '15000' })).toBe('\u2068Rs 150\u2069/کلو');
   });
   it('English is as before', () => {
     expect([sheetQty(-300, 'g'), qtyText(18_500, 'g'), unitLabel('l')]).toEqual(['−0.3 kg', '18.5 kg', 'L']);

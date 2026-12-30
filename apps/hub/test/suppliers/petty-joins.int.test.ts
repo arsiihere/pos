@@ -234,6 +234,42 @@ describe('what is owed (O-32 to O-34)', () => {
     expect(balance('A')).toBe(-3_000);
   });
 
+  it('[O-32; QA P8B-16] the bill is paid, though the supplier is owed for another: asked too; the rest of the bill is free', async () => {
+    const e = await petty(4_000);
+    await came(50_000, later);
+    const d = await came(3_000, later);
+    await good(owner('A', 2_000, { bill_ids: [d] }));
+    expect(await join(e, 4_000, [[d, 1_000]]).then((r) => r.status), 'still to pay').toBe(200);
+    const paid = await came(800, later);
+    await good(owner('A', 800, { bill_ids: [paid] }));
+    const asked = await join(e, 3_000, [[paid, 800]]);
+    expect(asked).toMatchObject({ status: 409, error: { code: 'SUPPLIER_OVERPAID', details: { advance_minor: 800 } } });
+    expect(balance('A')).toBe(50_000);
+    await good(join(e, 3_000, [[paid, 800]], { confirm_advance: true }));
+    expect(balance('A')).toBe(49_200);
+  });
+
+  it('[O-31; QA P8B-26] a part of an "already paid" bill: the line says how much was joined, also when it is undone', async () => {
+    const e = await petty(4_000);
+    const d = await came(6_000, { supplier_id: 'A', settle: 'petty_cash' });
+    const { join_id } = await good(join(e, 4_000, [[d, 4_000]]));
+    expect((await statement('A')).rows.at(-1)).toMatchObject({ kind: 'petty', debt_minor: 0, amount_minor: 6_000, joined_minor: 4_000 });
+    await good(unjoin(join_id!));
+    expect((await statement('A')).rows.at(-1)).toMatchObject({ kind: 'undone', debt_minor: 0, joined_minor: 4_000 });
+    expect((await statement('A')).rows[0]!.joined_minor).toBeNull();
+  });
+
+  it('[14 P-41; QA P8B-28] the line of a join says which bill it paid, and from which petty cash', async () => {
+    const e = await petty(4_000, { paid_to: 'the corner shop' });
+    const d = await came(7_200, later);
+    const { join_id } = await good(join(e, 4_000, [[d, 4_000]]));
+    const about = { category_name: expect.any(String), person_name: null, date: kit.business_date, words: 'the corner shop', bill_minor: 7_200 };
+    expect((await statement('A')).rows.at(-1)).toMatchObject({ kind: 'petty', petty: about, joined_minor: null, items: [{ qty_num: 1 }], receipt_event_id: expect.any(String) });
+    await good(unjoin(join_id!));
+    expect((await statement('A')).rows.at(-1)).toMatchObject({ kind: 'undone', petty: about });
+    expect((await statement('A')).rows[0]!.petty).toBeNull();
+  });
+
   it('[O-32, P-24] a payment that waits is checked again when it is answered', async () => {
     const e = await petty(4_000);
     const d = await came(22_000, later);
@@ -307,11 +343,46 @@ describe('the lists (O-35)', () => {
     await good(send('send-purchase-order', 'SendPurchaseOrder', { order_id: 'PO1', supplier_id: 'A', due_date: kit.business_date, by: 'copy', as_of_seq: db().prepare('SELECT MAX(seq) FROM events').pluck().get(), confirm_changed: true, lines: [{ order_line_id: 'PO1-1', stock_item_id: SX.beef, stock_unit: 'g', qty: 1_000, proposed_qty: null }] }));
     const { last_seq } = db().prepare('SELECT last_seq FROM purchase_orders').get() as { last_seq: number };
     const ordered = await came(200, { supplier_id: 'A', settle: 'petty_cash', purchase: { orders: [{ order_id: 'PO1', seen_seq: last_seq }] } });
+    // O-21, QA P8B-34: two orders at one time
+    await good(send('send-purchase-order', 'SendPurchaseOrder', { order_id: 'PO2', supplier_id: 'A', due_date: kit.business_date, by: 'copy', as_of_seq: db().prepare('SELECT MAX(seq) FROM events').pluck().get(), confirm_changed: true, lines: [{ order_line_id: 'PO2-1', stock_item_id: SX.beef, stock_unit: 'g', qty: 1_000, proposed_qty: null }] }));
+    const seq = (id: string) => db().prepare('SELECT last_seq FROM purchase_orders WHERE order_id = ?').pluck().get(id) as number;
+    const both = await came(300, { supplier_id: 'A', settle: 'petty_cash', purchase: { orders: ['PO2', 'PO1'].map((order_id) => ({ order_id, seen_seq: seq(order_id) })) } });
     const by = new Map((await lists()).deliveries.map((x) => [x.bill_id, x]));
     expect(by.get(after)).toMatchObject({ order_no: 1, made_afterwards: true, items: [{ name: SX.beef, unit_name: 'kg', qty_num: 1, qty_den: 1 }] });
     expect(by.get(ordered)).toMatchObject({ order_no: 2, made_afterwards: false });
+    expect(by.get(both)).toMatchObject({ order_no: 2, order_nos: [2, 3], made_afterwards: false });
+    // O-29: another supplier's goods fill no order of the old one, so none is named any more, on Deliveries neither
+    const e = await petty(100);
+    await good(join(e, 100, [[both, 100]]));
+    const orders = async () => (await get<{ receipts: Array<{ event_id: string; purchase: { orders: unknown[] } }> }>('receipts?show=all')).receipts.find((x) => x.event_id === both)!.purchase.orders;
+    expect(await orders()).toHaveLength(2);
+    await good(send('change-delivery-supplier', 'ChangeDeliverySupplier', { receipt_event_id: both, supplier_id: 'B', note: 'theirs' }));
+    expect((await lists()).joins[0]!.parts[0]).toMatchObject({ bill_id: both, supplier_id: 'B', order_no: null, order_nos: [], made_afterwards: false });
+    expect(await orders()).toEqual([]);
   });
 
+  it('[QA P8B-23] an item that is archived keeps the name of its last order, on every list of deliveries', async () => {
+    const inventory = currentConfigEntry()!.config.inventory as { items: Array<{ stock_item_id: string; name: string }> };
+    const name = 'Beef mince';
+    useConfig({ inventory: { ...inventory, items: inventory.items.map((x) => (x.stock_item_id === SX.beef ? { ...x, name } : x)) } });
+    await good(send('send-purchase-order', 'SendPurchaseOrder', { order_id: 'PO1', supplier_id: 'A', due_date: kit.business_date, by: 'copy', as_of_seq: db().prepare('SELECT MAX(seq) FROM events').pluck().get(), confirm_changed: true, lines: [{ order_line_id: 'PO1-1', stock_item_id: SX.beef, stock_unit: 'g', qty: 1_000, proposed_qty: null }] }));
+    await came(500, { ...later, purchase: { separate: true } });
+    await came(300);
+    useConfig({ inventory: { ...inventory, items: inventory.items.filter((x) => x.stock_item_id !== SX.beef) } });
+    expect((await lists()).deliveries.map((d) => d.items[0]!.name)).toEqual([name, name]);
+    expect((await statement('A')).rows.at(-1)!.items[0]!.name).toBe(name);
+    expect((await get<{ no_supplier: Array<{ goods: string[] }> }>('suppliers-owed')).no_supplier[0]!.goods).toEqual([name]);
+    expect((await get<{ receipts: Array<{ lines: Array<{ name: string }> }> }>('receipts?show=all')).receipts.map((r) => r.lines[0]!.name)).toEqual([name, name]);
+  });
+  it('[QA P8B-27] an entry says what was written with it, before and after it is joined', async () => {
+    const e = await petty(500, { paid_to: 'Eggs, the corner shop', note: 'for the breakfast' });
+    const other = await petty(500, { note: 'ice' });
+    await petty(500);
+    expect((await lists()).entries.map((x) => x.words)).toEqual(expect.arrayContaining(['Eggs, the corner shop', 'ice', null]));
+    expect((await lists()).entries.find((x) => x.entry_id === other)!.words).toBe('ice');
+    await good(join(e, 500, [[await came(500), 500]]));
+    expect((await lists()).joins[0]!.entry.words).toBe('Eggs, the corner shop');
+  });
   it('the same number of statements, whatever there is', async () => {
     const run = async () => {
       const c = statementCounter(db());

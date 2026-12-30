@@ -58,7 +58,93 @@ New migrations: hub `0054_purchase_orders`, cloud `0041_ordering`. The cloud goe
 - **Seeded start:** Thu 28 Jan 2027, 12:45, day open; orders 1 to 28. An order holds 20 items at most (O-9), so "25 items" are orders 21 and 22 of one supplier.
 - Phases 1 to 8A and S-8 are readable; 8B's lists are empty. 8A's end is saved.
 
-No bug yet. No decision open.
+**First fixes** (each with a failing test first; typecheck, lint, 602 client tests, browser files 15 and 08-inventory 42 green):
+
+| Bug | Class | What it was | Commit |
+|---|---|---|---|
+| P8B-04 MAJOR | A | "Did not come" told the ordered weight before anything was weighed (O-18a); now "Yoghurt: did not come, comes tomorrow". The branch setting on: with its weight, as before | `53f36ffd0` |
+| P8B-08 | A | the question about the rest showed "{qty}" | `53f36ffd0` |
+| P8B-01 | A | the grey rate of an order's bill was called last time's | `47c5751c5` |
+| P8B-02 | A | goods of an order written on another tablet: its row went, the day beside it stayed old; both are read now. Goods without an order still show on focus only (08 §6, no live message) | `ac6935710` |
+| P8B-03 | A | English "kg" in the Urdu boxes of pictures 63 and 64 | `34bd1b1cf` |
+| P8B-06, P8B-10 | A | an order finished by receiving had no sum in the list; a line closed short did not say what came of it | `4f77ac219` |
+| P8B-07 | A | the first tap on "Write the bill now" or "Save" was lost, the page moved under it | `99556cf74` |
+| P8B-09 | A | a bill written later on Deliveries never said the difference to the order's rate (O-19) | `99556cf74` |
+| P8B-11 | A | the supplier's only order, picked in the form, could not be taken away again | `99556cf74` |
+
+**P8B-05 (reported as MAJOR), no change made:** "Pay later" became "Pay from the counter" when the bill total was typed. This is 14 P-19: "Pay from the counter (preset for daily)", and it needs an amount, so it is chosen when the amount is there. Ali Vegetables and Sunrise Bakery are daily suppliers; Bismillah Meat, where it stayed, is weekly. It is the amount, not Tab. **FOR THE LEAD:** the rule is built as written, but the person sees a choice move by itself, to one that takes money out of the drawer. If that is not wanted, 14 P-19 has to change. **Lead, 2026-12-30:** it stays. The choice only marks the bill for the counter; the drawer changes when the cashier pays it. A choice the person made by hand is never changed by the amount. P8B-05 is closed without a change.
+
+QA has closed P8B-01 to P8B-11 on `d3e722c3e`.
+
+**Second build** (each with a failing test first; typecheck, lint, 708 client and supplier tests, browser files 14, 15 and 08-inventory 53 green):
+
+| Bug | Class | What it was | Commit |
+|---|---|---|---|
+| P8B-16 MAJOR | A | petty cash could be joined without a question to a delivery the counter had paid in full, when the supplier was owed for other bills | `2c606de91` |
+| P8B-12, P8B-13 | A | an item switched off was told with its weight and "comes tomorrow"; on a phone the bill opened below the screen | `bd451f3f4` |
+| P8B-14 | A | raw unit codes ("10 l", "200 piece") beside petty cash, also in Urdu | `fee269413` |
+| P8B-15 | A | from the P8B-07 fix: after a tap the cursor stayed in the weight box | `96e429d3b` |
+| P8B-17, P8B-18 | A | a red line stayed after "Did not come"; "write it on the supplier's page" where there is no such page (O-26) | `fd51ade08` |
+| P8B-19 | A | an open order left out what came of a line closed short, "Finished" counted it | `c4c1ab3b1` |
+| P8B-20 | A | a join of an undone delivery stood in the list like a live one | `970cc0105` |
+
+**FOR THE LEAD, P8B-16:** O-32 says "Already paid in full by other money → 14's `SUPPLIER_OVERPAID` question". It was built on the supplier's whole balance (14 P-27); it now looks at the bill itself (14 P-11, `settleBills`), which includes the old case: more than the balance is always more than these bills have open. No new code or field; `advance_minor` is here "how much of it is paid already". So its words on this page changed, from "Rs 840 more than we owe" (not true when others are open) to "Rs 840 of this is already paid. If you join it too, that money counts for their other bills, or stays with them as an advance." Please say in O-32 that it is meant bill by bill, or tell me if it is not. **Lead, 2026-12-30:** it is meant bill by bill; O-32 says so now.
+
+QA has closed P8B-12 to P8B-20 on `d1748d3d0`, and opened P8B-02 again (first re-test failed).
+
+**Third build** (each with a failing test first; typecheck, lint, 1,939 related tests, browser files 14, 15 and 08-inventory 53 green):
+
+| Bug | Class | What it was | Commit |
+|---|---|---|---|
+| P8B-02 (again) | A | goods of an order written elsewhere while an inner page of Inventory was open: after Back the day was old. The day is read again only when an order moved; the counts of day reads of 08 S1a-9 stand | `57dc8e709` |
+| P8B-21 | A | after a good save "not saved yet", when the "money for goods" ticks were tapped in another order than the list; nine billing fields had no name in that question | `14011b56f` |
+| P8B-22 | A | the weight could be made smaller than what was bad of it | on the lane, "(P8B-22)" |
+| P8B-23 | A | an archived item stood as a raw code beside deliveries, on the statement and in petty cash | on the lane, "(P8B-23)" |
+| P8B-24 | A | who may not order was offered "A new day" and "Close the order" | `57dc8e709` |
+| P8B-25 | A (looks) | "Last 7 days" was no card (picture 62) | `339a67e88` |
+| P8B-26 | A | a join to an "already paid" bill named the bill's amount, not the part joined. The statement's line has a new optional field `joined_minor` | on the lane, "(P8B-26)" |
+
+**FOR THE LEAD, P8B-23, the part that is left:** the hub's config holds no archived item (01a snapshot), so the hub forgets its name. It now takes the name of the last order the item stood on. An archived item that was **never ordered** still shows its code on old deliveries. To close that, the snapshot has to carry the names of archived items: a change of the contract cloud to hub, so not mine to make.
+
+QA has closed P8B-02 and P8B-21 to P8B-26 on `2de54feee`.
+
+**Fourth build:**
+
+| Bug | Class | What it was |
+|---|---|---|
+| P8B-27 | A | petty cash for goods did not say what was written with it ("Paid to", else the note), so two of one day looked the same. `petty-joins` entries have a new optional field `words`; it stays on the hub, no event and no log has it |
+| P8B-28 | A | the opened line "Paid from petty cash" named no bill and no petty cash (14 P-41). It now has the goods, the bill with its day and amount, the petty cash with its words, and "Open the delivery". The statement's line has a new optional field `petty` |
+| P8B-29 | A (looks) | "Did not come" on the phone: the reason stood in a narrow column, not on its own line (picture 59) |
+| P8B-30 | A | goods received in another unit than the order's rate (pao, rate per kg): "order: 720" under a box in Rs/pao. It says "order: 720 per kg" then |
+| P8B-31 | A (looks, older than 8B) | owner app on the phone, Billing: the receipt preview made the page move sideways and its amounts stood off the screen. It scrolls inside its card |
+| P8B-32 | A | phone: after "It will not come" for the last open part the order's page was empty. The open order stays on the page when it is finished, here or on another device |
+| P8B-33 | A (older, Phase 7) | the English statement as a picture: "(already paid: 600)" behind goods with an Urdu name was turned round, it has its own line now; a delivery without an amount that was undone said "0", it says "(amount to follow)" |
+| P8B-34 | A | petty cash and goods: a delivery for two orders named only one. `petty-joins` deliveries have a new optional field `order_nos` |
+| P8B-35 | A (words, older, 8A) | Orders opened from "Order goods" said "Inventory" on its way back; it says "Order goods" |
+
+Checks: typecheck, lint, 1,949 related tests, browser files 14, 15 and 08-inventory 53 green. QA has closed P8B-27, 28, 29 and 33 on `941875038`.
+
+**Fifth build**, P8B-34 again (its second part): a delivery that went to another supplier still named the order of the old one, in petty cash and goods and on Deliveries. It fills none of them any more (O-29), so it names none. Hub tests 616, browser files 14 and 15 green.
+
+**Sixth build**, P8B-36 (A, words): the order's page said the day of a delivery twice ("Sunday 31 Jan, 31 Jan, 12:07 PM"); the second date stands only when it was written on another day.
+
+QA has closed P8B-01 to P8B-36.
+
+**Seventh build**, P8B-37 (A, O-21): on the order's page an item that came and was not ordered stood as "Not in the order 20 pieces". It has its name: "Lemons 20 pieces, not in the order", a bad one too. `purchase-order` deliveries have a new optional field `name`.
+
+In the same build, P8B-38 (A, O-23): a double tap on an order in "Which order is this?" also picked the order that lay under the sheet. After the answer the page takes no tap for 0.7 seconds; a browser test taps the second order at once.
+
+And P8B-39 (A, O-24): an item that lacks at most 2 % has arrived, but the form of a second delivery for the same order asked for it again and stopped Save until "Did not come". It is no row of the form any more; if some of it does come, it is added like any other item.
+
+P8B-37, 38 and 39 were found in QA's full round on `941a015b1` (three days, money, stock, sheets, drawer and owner app as on paper; no blocker, no major; left out: scenario 5 with 25 items). They come in one build. Checks: typecheck, lint, 1,953 related tests, browser files 14, 15 and 08-inventory 53 green.
+
+**FOR THE LEAD, noted by QA, not logged as bugs, nothing built:** (1) "Which order is this?" and the correction form take one order only, when a delivery holds the goods of two; the Receive form can pick both. (2) Order goods (8A): an item added with "+ Add an item" is not shown on that page, "Nothing to order" stays on top; it stands only on "See the orders".
+
+QA has closed P8B-01 to P8B-39 (the three on `b560ad365`), then the demo data was reset for the last full round.
+
+**Eighth build**, P8B-40 (A, ruling of the lead in 14 P-16): "Reduce the bill, goods sent back" on a typed bill told to take goods out of the stock that perhaps never came in. After a typed bill the note asks now: "Did these goods come into your stock?"; deliveries and opening bills keep their text. Checks: typecheck, lint, suppliers and i18n tests 205, browser file 14 green. By the lead's word QA looks at it once in Urdu on the phone and finishes the round it is in.
+
+No bug open besides the re-test of P8B-40.
 
 ## Phase 8A: the kit and the bugs (written by the fixer)
 

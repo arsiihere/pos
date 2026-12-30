@@ -8,8 +8,8 @@ import { Page, StateLine } from '../inventory/parts';
 import { useShell } from '../staff/shell/hooks';
 import { useSend, useSupplierRead, useSupplierReads, whyNot } from './api';
 import { AmountBox, boxOf, Foot, Lock, minorOf, SureDialog, TextBox } from './forms';
+import { inOwnUnit } from '../purchase/words';
 import { day, figure, named, rs } from './format';
-import { qty } from './Statement';
 import { Failed } from './SupplierPage';
 
 // 15 v0.3 O-30 – O-35, §8 S-11 (pictures 60, 61): petty cash that went out for goods, joined to the deliveries it paid.
@@ -19,19 +19,32 @@ const pj = (key: string, values: Record<string, string> = {}): string => fill(t(
 const joined = (parts: readonly string[]): string => parts.join(t('kh.comma'));
 type View = { k: 'lists' } | { k: 'join'; entry: PettyEntryLeft } | { k: 'opened'; join_id: string } | { k: 'undo'; join: PettyJoin };
 type Entry = PettyJoin['entry'];
-type Delivery = Pick<PettyDelivery, 'items' | 'date' | 'order_no' | 'made_afterwards' | 'supplier_name'>;
+type Delivery = Pick<PettyDelivery, 'items' | 'date' | 'order_no' | 'order_nos' | 'made_afterwards' | 'supplier_name'>;
 const LISTS: View = { k: 'lists' };
 const SHOWN_ITEMS = 3;
 const MAX_PARTS = 20;
 
 /** an advance by who took it, the rest by what it was for */
 const entryName = (e: Entry): string => named(e.person_name ?? e.category_name ?? t('billing.petty.title'));
+/** what was written with it: two of one day are told apart by it (QA P8B-27) */
+const Words = ({ e }: { e: Entry }) =>
+  e.words == null ? null : (
+    <small className="kh-sub" data-words="">
+      {named(e.words)}
+    </small>
+  );
 const goodsOf = (d: Delivery): string => {
-  const said = d.items.slice(0, SHOWN_ITEMS).map((i) => `${named(i.name)} ${qty(i)}`);
+  const said = d.items.slice(0, SHOWN_ITEMS).map((i) => `${named(i.name)} ${inOwnUnit(i)}`);
   const more = d.items.length - said.length;
   return d.items.length === 0 ? t('kh.kind.delivery') : `${joined(said)}${more > 0 ? ` ${pj('more', { n: String(more) })}` : ''}`;
 };
-const orderOf = (d: Delivery): string[] => (d.order_no === null ? [] : [pj('order', { n: figureOf(d.order_no) })]);
+const orderOf = (d: Delivery): string[] => {
+  const nos = (d.order_nos ?? (d.order_no === null ? [] : [d.order_no])).map(figureOf);
+  if (nos.length < 2) return nos.map((n) => pj('order', { n }));
+  return [pj('orders', { first: joined(nos.slice(0, -1)), last: nos.at(-1)! })];
+};
+/** nothing of it stands: it was undone, or its deliveries were (QA P8B-20) */
+const isOff = (j: PettyJoin): boolean => j.undone !== null || (j.rest_other_minor === 0 && j.parts.every((p) => p.gone));
 const figureOf = (n: number): string => `\u2066${n}\u2069`;
 const leftOf = (left: number, all: number): string => pj('left_of', { rs_left: rs(left), left: figure(left), rs_all: rs(all), all: figure(all) });
 
@@ -115,6 +128,7 @@ function Lists({ data, onJoin, onOpen }: { data: PettyJoinsResponse; onJoin: (e:
                   {t('kh.comma')}
                   {day(e.date)}
                 </b>
+                <Words e={e} />
                 {e.left_minor < e.spent_minor ? (
                   <small className="kh-sub">{leftOf(e.left_minor, e.spent_minor)}</small>
                 ) : (
@@ -149,16 +163,17 @@ function Lists({ data, onJoin, onOpen }: { data: PettyJoinsResponse; onJoin: (e:
         <details className="kh-card kh-more" data-petty="joins">
           <summary>{pj('joins', { n: figureOf(data.joins.length) })}</summary>
           {data.joins.map((j) => (
-            <div className={`kh-li${j.undone === null ? '' : ' is-off'}`} key={j.join_id} data-join={j.join_id}>
+            <div className={`kh-li${isOff(j) ? ' is-off' : ''}`} key={j.join_id} data-join={j.join_id}>
               <span>
                 <b>
                   {entryName(j.entry)}
                   {t('kh.comma')}
                   {day(j.entry.date)}
                 </b>
-                <small className="kh-sub">{joined([...(j.undone === null ? [] : [pj('undone')]), ...j.parts.map(goodsOf), ...(j.rest_other_minor > 0 ? [pj('rest')] : [])])}</small>
+                <Words e={j.entry} />
+                <small className="kh-sub">{joined([...(j.undone === null ? [] : [pj('undone')]), ...j.parts.map((p) => (p.gone ? pj('gone_of', { goods: goodsOf(p) }) : goodsOf(p))), ...(j.rest_other_minor > 0 ? [pj('rest')] : [])])}</small>
               </span>
-              <b className="kh-nw">{rs(j.parts.reduce((n, p) => n + p.amount_minor, j.rest_other_minor))}</b>
+              <b className="kh-nw">{rs((isOff(j) ? j.parts : j.parts.filter((p) => !p.gone)).reduce((n, p) => n + p.amount_minor, j.rest_other_minor))}</b>
               <button type="button" className="btn" onClick={() => onOpen(j)}>
                 {t('kh.open')}
               </button>
@@ -241,6 +256,7 @@ function JoinForm({ entry, deliveries, onCancel, onDone, onStale }: { entry: Pet
   const more = deliveries.filter((d) => !d.not_known);
   return (
     <section className="kh-card kh-narrow" data-form="join">
+      <Words e={entry} />
       <Lock send={send}>
         {first.map(row)}
         {(others || first.length === 0) && more.map(row)}
@@ -268,7 +284,7 @@ function JoinForm({ entry, deliveries, onCancel, onDone, onStale }: { entry: Pet
         <p className="kh-sub">{pj('no_drawer')}</p>
       </Lock>
       <Foot send={send} label={pj('join')} onCancel={onCancel} onSend={() => void save()} />
-      {over !== null && <SureDialog title={fill(t('kh.pay.over'), { amount: rs(over) })} text={t('kh.pay.over_why')} no={t('kh.pay.change')} yes={pj('yes')} send={send} onNo={() => setOver(null)} onYes={() => void save(true)} />}
+      {over !== null && <SureDialog title={pj('paid', { amount: rs(over) })} text={pj('paid_why')} no={t('kh.pay.change')} yes={pj('yes')} send={send} onNo={() => setOver(null)} onYes={() => void save(true)} />}
     </section>
   );
 }
@@ -279,6 +295,7 @@ function Opened({ j, onUndo }: { j: PettyJoin; onUndo: () => void }) {
   const when = (ms: number): string => day(new Date(ms + clock.utcOffsetMs).toISOString().slice(0, 10));
   return (
     <section className="kh-card kh-narrow" data-join-detail={j.join_id}>
+      <Words e={j.entry} />
       <p className="kh-sub">{joined([...(j.by_name === null ? [] : [named(j.by_name)]), when(j.at), named(timeText(j.at, clock.utcOffsetMs))])}</p>
       {j.parts.map((p) => (
         <div className="kh-li" key={p.bill_id}>

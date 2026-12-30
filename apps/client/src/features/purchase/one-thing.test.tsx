@@ -231,7 +231,7 @@ describe('Order one thing now (pictures 76, 77)', () => {
     const row = async (canOrder: boolean) => {
       m.render(
         <ShellContext.Provider value={{ ...shell(), api: { query: async () => ok({ today: TODAY, orders: [] }) } } as unknown as Shell}>
-          <OrderRow canOrder={canOrder} filled={false} onCame={null} onOpen={() => {}} />
+          <OrderRow canOrder={canOrder} filled={false} onCame={null} onMoved={() => {}} seen={{ current: null }} onOpen={() => {}} />
         </ShellContext.Provider>,
       );
       await flush(8);

@@ -110,7 +110,12 @@ export function LineDetail({ line, pair, at, children }: { line: SupplierLineWir
   const facts: [string, ReactNode][] = [[t('kh.by'), by(line.by_name, wrote, line.recorded_at)]];
   if (line.amount_written !== null) facts.push([t('kh.amount_by'), by(line.amount_written.by_name, line.amount_written.written_on, null)]);
   if (line.items.length > 0 && !changed) facts.push([t('kh.goods'), line.items.map((i, n) => <div key={n}>{named(i.name)} {qty(i)}</div>)]);
-  if (line.settle === 'petty_cash') facts.push([t('kh.bill'), line.amount_minor === null ? t('kh.petty_to_follow') : fill(t('kh.petty_amount'), { amount: rs(line.amount_minor) })]);
+  if (line.petty != null) {
+    const { bill_minor, person_name, category_name, date, words } = line.petty;
+    if (bill_minor !== null && line.bill_date !== null) facts.push([t('kh.bill'), fill(t('kh.paid_bill'), { day: day(line.bill_date), amount: rs(bill_minor) })]);
+    if (line.joined_minor != null) facts.push([t('pj.joined'), rs(line.joined_minor)]);
+    facts.push([t('billing.petty.title'), [named(person_name ?? category_name ?? t('billing.petty.title')), day(date), ...(words === null ? [] : [named(words)])].join(t('kh.comma'))]);
+  } else if (line.settle === 'petty_cash') facts.push([t('kh.bill'), line.amount_minor === null ? t('kh.petty_to_follow') : fill(t('kh.petty_amount'), { amount: rs(line.amount_minor) })]);
   if (line.what !== null) facts.push([t('kh.what_for'), named(line.what)]);
   if (changed && line.bill_date !== null && line.amount_minor !== null)
     facts.push([t('kh.bill'), fill(t(line.items.length > 0 ? 'kh.delivery_from_to' : 'kh.bill_from_to'), { day: day(line.bill_date), goods: [...new Set(line.items.map((i) => i.name))].map(named).join(t('kh.comma')), from: rs(line.amount_minor - line.debt_minor), to: rs(line.amount_minor) })]);

@@ -1,22 +1,23 @@
 import { arrivedEnough } from '@pos/domain';
 import type { PurchaseOrderWire } from '@pos/events';
-import { useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import { t } from '../../i18n';
 import { usePurchaseReads } from '../purchase/api';
 import { addDays } from '../purchase/model';
 import { CloseDialog, MoveDialog, openLines, REASONS } from '../purchase/Orders';
-import { amount, comingDays, joined, longDay, named, num, perUnit, po, rs } from '../purchase/words';
+import { amount, comingDays, countUnit, joined, longDay, named, num, perUnit, po, rs } from '../purchase/words';
+import { useShell } from '../staff/shell/hooks';
 import { useSupplierRead } from '../suppliers/api';
 import { Choice } from '../suppliers/forms';
-import { isOut, rupees } from './bill';
+import { isOut, moreBad, rupees } from './bill';
 import type { Line, OrderRest, ReceiveForm } from './draft';
-import { BadDialog } from './BadGoods';
+import { BadDialog, useTookMoney } from './BadGoods';
 import { Bold } from './EntryCard';
 import { type FormItem } from './forms';
 import { BillLine, BillTotal, Lines, LineMoney, Pieces } from './MoveFields';
 import { atOrderRates, differenceOf, goodStock, leftOf, offItems, orderedItems, outside, pickedOf, restDay, unwritten, withOrders, withoutOrders, withRoom, type ItemOrdered } from './order-goods';
-import { Field, FormDialog, SendButton, useCanSend } from './parts';
-import { readQty, unitLabel } from './qty';
+import { Field, FormDialog, keepFocus, SendButton, useCanSend } from './parts';
+import { readQty } from './qty';
 
 // 15 v0.3 §8 S-8, S-9 (O-18 – O-26; pictures 56 – 58, 63, 64): Receive with the orders the goods are for. The receiver
 // writes the weight: what was ordered shows only after a number stands and its box is left (O-18a).
@@ -31,13 +32,13 @@ export function OrderPick({ goods, items, unitFor, filled, onChange }: { goods: 
   const orders = read.k === 'ready' ? read.data.orders : [];
   const picked = goods.orders ?? [];
   const has = (o: PurchaseOrderWire) => picked.some((x) => x.order_id === o.order_id);
-  // the one picked order is the form's head already
-  if (orders.length === 0 || (picked.length > 0 && orders.every(has))) return null;
+  // "It came" was tapped on the only one: it is the form's head already. Picked here, it can be taken away here (QA P8B-11)
+  if (orders.length === 0 || (picked.length > 0 && goods.picked_here !== true && orders.every(has))) return null;
   const open = orders.filter((o) => openLines(o).length > 0);
   const tap = (o: PurchaseOrderWire) => {
     const next = has(o) ? picked.filter((x) => x.order_id !== o.order_id) : [...picked, pickedOf(o)];
     const bare = withoutOrders(goods, items, filled);
-    onChange(next.length === 0 ? bare : withOrders(bare, next, items, unitFor, filled ? 'filled' : 'write'));
+    onChange(next.length === 0 ? bare : { ...withOrders(bare, next, items, unitFor, filled ? 'filled' : 'write'), picked_here: true });
   };
   const row = (o: PurchaseOrderWire) => (
     <button key={o.order_id} type="button" className={`btn og-pick${has(o) ? ' is-on' : ''}`} aria-pressed={has(o)} data-pick-order={o.order_no} onClick={() => tap(o)}>
@@ -106,14 +107,41 @@ export function ReceiveOrder({ goods, items: plain, bad, day, filled, busy, runn
   const mine = goods.lines.flatMap((l, i) => (of(l.stock_item_id) === undefined || item(l.stock_item_id) === undefined ? [] : [{ l, i, o: of(l.stock_item_id)!, item: item(l.stock_item_id)! }]));
   const said = mine.some(({ l }) => l.seen === true || l.absent === true);
   const left = leftOf(goods, items);
+  /** O-18a: nothing was weighed of what did not come, so what was ordered of it is not told (QA P8B-04) */
+  const untold = (id: string) => !filled && goods.lines.some((l) => l.stock_item_id === id && l.absent === true);
+  const told = (left?.items ?? []).filter((x) => !untold(x.stock_item_id));
+  const leftList = joined((left?.items ?? []).map((x) => (untold(x.stock_item_id) ? named(x.name) : `${named(x.name)} ${amount(x.qty, x.stock_unit)}`)));
   const extra = goods.lines.some((l) => l.stock_item_id !== '' && of(l.stock_item_id) === undefined);
   /** nothing that came goes into the stock: the order itself is what is left to settle (O-26) */
   const nothing = mine.length > 0 && !extra && mine.every(({ l }) => isOut(l));
   const billing = goods.billing === true;
+  const tookMoney = useTookMoney();
+  /** O-36: a day or a close is of the order, not of the receiving (QA P8B-24) */
+  const mayOrder = useShell().permissions.allowed('order-stock');
+  // on a phone the bill opens below the screen (QA P8B-13); a form that is opened with its bill does not move
+  const billAt = useRef<HTMLElement>(null);
+  const wasBilling = useRef(billing);
+  useEffect(() => {
+    if (billing && !wasBilling.current) {
+      billAt.current?.scrollIntoView?.({ block: 'start' });
+    }
+    wasBilling.current = billing;
+  }, [billing]);
+  /** a button does not take the box away before its tap: what goes with it would move the button from under the finger (QA P8B-07) */
+  const still = (e: MouseEvent) => (e.target as Element).closest('button') !== null && keepFocus(e);
+  /** after the tap the box is left, or what is typed next would go into the weight (QA P8B-15); once the tap is drawn, so that its own change stands */
+  const leave = (e: MouseEvent) => {
+    const box = document.activeElement;
+    if ((e.target as Element).closest('button') === null || !(box instanceof HTMLInputElement)) return;
+    setTimeout(() => document.activeElement === box && box.blur());
+  };
+  /** its tap says that the boxes are left */
+  const written = (f: ReceiveForm): ReceiveForm => ({ ...f, lines: f.lines.map((l) => (of(l.stock_item_id) !== undefined && l.seen !== true && l.absent !== true && item(l.stock_item_id) !== undefined && readQty(l.qty, item(l.stock_item_id)!, l.unit).ok ? { ...l, seen: true as const } : l)) });
   const check = (): boolean => {
-    const at = unwritten(goods);
+    const empty = unwritten(goods);
+    const at = empty >= 0 ? empty : goods.lines.findIndex(moreBad);
     if (at < 0) return true;
-    onRefuse({ error: po('recv.empty', { name: named(item(goods.lines[at]!.stock_item_id)?.name ?? '') }), at: `qty.${at}` });
+    onRefuse({ error: po(empty >= 0 ? 'recv.empty' : 'bad.more_than', { name: named(item(goods.lines[at]!.stock_item_id)?.name ?? '') }), at: `qty.${at}` });
     return false;
   };
   const noBill = (f: ReceiveForm): ReceiveForm => ({ ...f, billing: undefined, total: undefined, rounded: undefined, settle: undefined, paid_note: undefined, lines: f.lines.map((l) => ({ ...l, price: '', rate: undefined })) });
@@ -122,7 +150,7 @@ export function ReceiveOrder({ goods, items: plain, bad, day, filled, busy, runn
   const allBad = nothing && mine.some(({ l }) => l.absent !== true);
   return (
     <>
-      <section className="inv-card inv-form">
+      <section className="inv-card inv-form" onMouseDown={still} onClick={leave}>
         <fieldset className="inv-fs kh og-recv" disabled={busy}>
           <h2>{joined([po('recv.head', { no: orders.map((o) => num(o.order_no)).join(' + '), supplier: named(goods.supplier) })])}</h2>
           {!said && (
@@ -150,15 +178,16 @@ export function ReceiveOrder({ goods, items: plain, bad, day, filled, busy, runn
           {nothing ? (
             <div className="kh-note" role="status" data-nothing="">
               <p>
-                <b>{allBad ? po('bad.all') : po('recv.nothing')}</b>
+                <b>{allBad ? po('bad.all') : `${po('recv.nothing')} ${mayOrder ? po('recv.nothing_next') : po('recv.ask_order')}`}</b>
                 {allBad && (
                   <>
                     <br />
-                    {po(one === null ? 'bad.all_sub_none' : 'bad.all_sub')}
+                    {one !== null && `${mayOrder ? po('bad.all_next') : po('recv.ask_order')} `}
+                    {tookMoney}
                   </>
                 )}
               </p>
-              {one !== null && openIds.length > 0 && (
+              {mayOrder && one !== null && openIds.length > 0 && (
                 <div className="kh-btns is-fill">
                   <button type="button" className="btn" disabled={!canSend} onClick={() => setShut('move')}>
                     {po('bad.new_day')}
@@ -175,9 +204,9 @@ export function ReceiveOrder({ goods, items: plain, bad, day, filled, busy, runn
             left.items.length > 0 && (
               <div className="kh-note og-rest" role="status" data-rest="">
                 <b>
-                  {left.items.length === 1 && ordered.length > 1 && `${named(left.items[0]!.name)}: `}
-                  {po(goods.rest !== undefined && 'close' in goods.rest ? 'recv.left_close' : 'recv.left', {
-                    qty: left.items.length === 1 ? amount(left.items[0]!.qty, left.items[0]!.stock_unit) : joined(left.items.map((x) => `${named(x.name)} ${amount(x.qty, x.stock_unit)}`)),
+                  {left.items.length === 1 && told.length === 1 && ordered.length > 1 && `${named(left.items[0]!.name)}: `}
+                  {po(`recv.${told.length === 0 ? 'gone' : 'left'}${goods.rest !== undefined && 'close' in goods.rest ? '_close' : ''}`, {
+                    qty: left.items.length === 1 && told.length === 1 ? amount(left.items[0]!.qty, left.items[0]!.stock_unit) : leftList,
                     day: goods.rest !== undefined && 'due_date' in goods.rest ? dayWord(goods.rest.due_date, today) : dayWord(restDay(left.orders[0]!.order, today), today),
                   })}
                 </b>
@@ -210,8 +239,8 @@ export function ReceiveOrder({ goods, items: plain, bad, day, filled, busy, runn
             {say}
             {!nothing && (
               <div className="kh-btns is-fill">
-                <SendButton className="og-later" label={po('recv.later')} busy={busy} running={running} disabled={off} onClick={() => check() && onSave(noBill(goods))} />
-                <button type="button" className="btn btn--primary" data-bill-now="" disabled={busy} onClick={() => check() && onChange({ ...goods, billing: true })}>
+                <SendButton className="og-later" label={po('recv.later')} busy={busy} running={running} disabled={off} onClick={() => check() && onSave(noBill(written(goods)))} />
+                <button type="button" className="btn btn--primary" data-bill-now="" disabled={busy} onClick={() => check() && onChange({ ...written(goods), billing: true })}>
                   {po('recv.now')}
                 </button>
               </div>
@@ -223,7 +252,7 @@ export function ReceiveOrder({ goods, items: plain, bad, day, filled, busy, runn
         )}
       </section>
       {billing && !nothing && (
-        <section className="inv-card inv-form og-bill" data-bill-card="">
+        <section ref={billAt} className="inv-card inv-form og-bill" data-bill-card="">
           <fieldset className="inv-fs" disabled={busy}>
             <h2>{po('recv.bill')}</h2>
             <BillRows goods={goods} items={items} of={of} bad={bad} setLine={setLine} />
@@ -237,7 +266,7 @@ export function ReceiveOrder({ goods, items: plain, bad, day, filled, busy, runn
               <button type="button" className="btn" disabled={busy} data-no-bill="" onClick={() => onChange(noBill(goods))}>
                 {t('common.cancel')}
               </button>
-              <SendButton label={t('inventory.save')} busy={busy} running={running} disabled={off} onClick={() => check() && onSave(goods)} />
+              <SendButton label={t('inventory.save')} busy={busy} running={running} disabled={off} onClick={() => check() && onSave(written(goods))} />
             </div>
           </div>
         </section>
@@ -247,7 +276,7 @@ export function ReceiveOrder({ goods, items: plain, bad, day, filled, busy, runn
       )}
       {resting && left !== null && left.items.length > 0 && (
         <RestDialog
-          title={left.items.length === 1 ? po('recv.when', { left: amount(left.items[0]!.qty, left.items[0]!.stock_unit), of: amount(left.items[0]!.of, left.items[0]!.stock_unit) }) : po('recv.when_many', { list: joined(left.items.map((x) => `${named(x.name)} ${amount(x.qty, x.stock_unit)}`)) })}
+          title={left.items.length === 1 ? (told.length === 0 ? po('recv.when_none', { name: leftList }) : po('recv.when', { left: amount(left.items[0]!.qty, left.items[0]!.stock_unit), qty: amount(left.items[0]!.of, left.items[0]!.stock_unit) })) : po('recv.when_many', { list: leftList })}
           has={goods.rest ?? { due_date: restDay(left.orders[0]!.order, today) }}
           today={today}
           onClose={() => setResting(false)}
@@ -283,12 +312,12 @@ function OrderedRow({ i, line, of, item, bad, onChange, onBad }: { i: number; li
           >
             <input name={`qty.${i}`} aria-label={`${of.name}: ${t('inventory.f.qty')}`} aria-invalid={bad === `qty.${i}` || undefined} inputMode="decimal" autoComplete="off" value={line.qty} onChange={(e) => onChange({ ...line, qty: e.target.value })} />
             {item.units.length < 2 ? (
-              <span>{unitLabel(line.unit)}</span>
+              <span>{countUnit(line.unit)}</span>
             ) : (
               <select name={`unit.${i}`} aria-label={t('inventory.f.unit')} value={line.unit} onChange={(e) => onChange({ ...line, unit: e.target.value })}>
                 {item.units.map((u) => (
                   <option key={u.unit_name} value={u.unit_name}>
-                    {unitLabel(u.unit_name)}
+                    {countUnit(u.unit_name)}
                   </option>
                 ))}
               </select>
@@ -297,7 +326,7 @@ function OrderedRow({ i, line, of, item, bad, onChange, onBad }: { i: number; li
         )}
       </div>
       {line.absent !== true && item.track_piece_count && <Pieces i={i} line={line} bad={bad} onChange={onChange} />}
-      {line.bad !== undefined && line.absent !== true && <p className="kh-wrn">{po(line.bad.charged ? 'bad.charged' : 'bad.line', { qty: `${num(Number(line.bad.qty))} ${unitLabel(line.unit)}` })}</p>}
+      {line.bad !== undefined && line.absent !== true && <p className="kh-wrn">{po(line.bad.charged ? 'bad.charged' : 'bad.line', { qty: `${num(Number(line.bad.qty))} ${countUnit(line.unit)}` })}</p>}
       {diff !== null && diff !== 0 && (
         <p className="kh-note" role="status" data-diff={diff}>
           <b>{po(diff < 0 ? 'recv.less' : 'recv.more', { qty: amount(Math.abs(diff), of.stock_unit) })}</b>
@@ -323,6 +352,12 @@ function OrderedRow({ i, line, of, item, bad, onChange, onBad }: { i: number; li
   );
 }
 
+/** the order's rate under the box; the goods stand in another unit than the order's rate: with its own unit (QA P8B-30) */
+const orderRate = (minor: number, stock_unit: 'g' | 'ml' | 'piece', unit: string): string => {
+  const rate = named(rupees(BigInt(minor)));
+  return unit === { g: 'kg', ml: 'l', piece: 'piece' }[stock_unit] ? po('recv.rate', { rate }) : po('recv.rate_per', { rate, unit: perUnit(stock_unit) });
+};
+
 /** O-19: the bill, a row per item that came; the order's rate stands grey until a rate or the total says otherwise */
 function BillRows({ goods, items, of, bad, setLine }: { goods: ReceiveForm; items: readonly FormItem[]; of: (id: string) => ItemOrdered | undefined; bad: string | null; setLine: (i: number, l: Line) => void }) {
   const rows = goods.lines.flatMap((l, i) => {
@@ -339,8 +374,8 @@ function BillRows({ goods, items, of, bad, setLine }: { goods: ReceiveForm; item
         return (
           <div key={l.stock_item_id} className="kh og-bill__row" data-bill-item={l.stock_item_id}>
             {rows.length > 1 && <b dir="auto">{item.name}</b>}
-            <LineMoney i={i} line={l} item={item} alone={rows.length === 1} bad={bad} onChange={(n) => setLine(i, n)} />
-            {rate !== null && (l.rate ?? '') + l.price !== '' && <small className="kh-sub">{po('recv.rate', { rate: named(rupees(BigInt(rate))) })}</small>}
+            <LineMoney inWords={countUnit} i={i} line={l} item={item} alone={rows.length === 1} bad={bad} onChange={(n) => setLine(i, n)} />
+            {rate !== null && (l.rate ?? '') + l.price !== '' && <small className="kh-sub">{orderRate(rate, o!.stock_unit, l.unit)}</small>}
             {dear !== null && (
               <p className="kh-note" role="status" data-difference="">
                 <Bold text={po('recv.diff', { what: less === null ? dear : po('recv.what', { qty: less, rate: dear }), money: rs(Number(d!.minor! < 0n ? -d!.minor! : d!.minor!)) })} />
@@ -415,6 +450,44 @@ export function OrderOfDelivery({ goods, had, stays, onChange }: { goods: Receiv
         {stays && was !== po('recv.none') && <option value="none">{po('recv.none')}</option>}
       </select>
     </Field>
+  );
+}
+
+/** O-19 on a bill that is written later: the rate against the order's, once there is an amount (QA P8B-09). What was less or more was said when it came. */
+export function OrderRates({ orders, goods, items }: { orders: readonly { order_id: string }[]; goods: ReceiveForm; items: readonly FormItem[] }) {
+  const reads = usePurchaseReads();
+  const ids = orders.map((o) => o.order_id);
+  const [read] = useSupplierRead(async () => {
+    const all = await Promise.all(ids.map((id) => reads.order(id)));
+    const no = all.find((x) => !x.ok);
+    return no !== undefined && !no.ok ? no : { ok: true as const, data: all.flatMap((x) => (x.ok ? [x.data.order] : [])) };
+  }, `rates/${ids.join()}`, true);
+  if (read.k !== 'ready') return null;
+  // also of a line closed since: the goods came for it
+  const rates = orderedItems(read.data.map((o) => pickedOf({ ...o, lines: o.lines.map((l) => ({ ...l, closed_reason: null })) })));
+  const rows = goods.lines.flatMap((l) => {
+    const item = items.find((x) => x.stock_item_id === l.stock_item_id);
+    const o = rates.find((x) => x.stock_item_id === l.stock_item_id);
+    if (item === undefined || o === undefined || isOut(l) || o.stock_unit !== item.stock_unit) return [];
+    const d = differenceOf(l, item, o);
+    return d === null || d.rate_minor === null ? [] : [{ item, o, unit: l.unit, rate: d.rate_minor, minor: d.minor! }];
+  });
+  return rows.length === 0 ? null : (
+    <div className="kh" data-order-rates="">
+      {rows.map(({ item, o, unit, rate, minor }) => (
+        <div key={item.stock_item_id}>
+          <small className="kh-sub">
+            {goods.lines.filter((l) => l.stock_item_id !== '').length > 1 && `${named(item.name)}: `}
+            {orderRate(o.rate_minor!, o.stock_unit, unit)}
+          </small>
+          {rate !== 0n && (
+            <p className="kh-note" role="status" data-difference="">
+              <Bold text={po('recv.diff', { what: po(rate > 0n ? 'recv.dearer' : 'recv.cheaper', { rate: rs(Number(rate < 0n ? -rate : rate)), unit: perUnit(o.stock_unit) }), money: rs(Number(minor < 0n ? -minor : minor)) })} />
+            </p>
+          )}
+        </div>
+      ))}
+    </div>
   );
 }
 

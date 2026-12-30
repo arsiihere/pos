@@ -97,7 +97,7 @@ export interface OrderAt {
   late: boolean;
 }
 
-export function OrdersPage({ at = null, onBack, onOrder }: { at?: OrderAt | null; onBack: () => void; onOrder: () => void }) {
+export function OrdersPage({ at = null, backLabel, onBack, onOrder }: { at?: OrderAt | null; /** where `onBack` goes; Inventory when not said */ backLabel?: string; onBack: () => void; onOrder: () => void }) {
   const { phone, permissions } = useShell();
   const reads = usePurchaseReads();
   const [tab, setTab] = useState<Tab>(at?.late === true ? 'late' : 'way');
@@ -110,7 +110,11 @@ export function OrdersPage({ at = null, onBack, onOrder }: { at?: OrderAt | null
   const orders = open.k === 'ready' ? open.data.orders : [];
   const by: Record<Tab, PurchaseOrderWire[]> = { way: orders.filter((o) => !o.late), late: orders.filter((o) => o.late), not: [], done: done.k === 'ready' ? done.data.orders : [] };
   const list = by[tab];
-  const shown = list.find((o) => o.order_id === picked) ?? (picked === null ? list[0] : undefined);
+  // the picked one stays when it leaves this list, finished here or on another device (QA P8B-32)
+  const seen = useRef<PurchaseOrderWire | undefined>(undefined);
+  const found = [...list, ...orders, ...by.done].find((o) => o.order_id === picked);
+  if (found !== undefined) seen.current = found;
+  const shown = picked === null ? list[0] : (found ?? (seen.current?.order_id === picked ? seen.current : undefined));
   const [key, setKey] = useState(0);
   // after a save here another order may stand where this one stood
   const [asleep, moved] = useMoved(open.k === 'ready' ? orders.map((o) => o.order_id).join() : null);
@@ -152,7 +156,7 @@ export function OrdersPage({ at = null, onBack, onOrder }: { at?: OrderAt | null
       />
     );
   return (
-    <Page key="orders" title={po('orders')} {...(onOne && { backLabel: po('orders') })} onBack={onOne ? () => setPicked(null) : onBack} right={permissions.allowed('order-stock') ? <button type="button" className="kh-new" onClick={onOrder}>+ {po('back')}</button> : undefined}>
+    <Page key="orders" title={po('orders')} {...(onOne ? { backLabel: po('orders') } : backLabel !== undefined && { backLabel })} onBack={onOne ? () => setPicked(null) : onBack} right={permissions.allowed('order-stock') ? <button type="button" className="kh-new" onClick={onOrder}>+ {po('back')}</button> : undefined}>
       <div className={`kh og-pg og-orders${picked === null ? '' : ' has-one'}`}>
         <div className="og-tabs" role="tablist">
           {(['way', 'late', 'not', 'done'] as const).map((k) => (
@@ -164,7 +168,7 @@ export function OrdersPage({ at = null, onBack, onOrder }: { at?: OrderAt | null
         {tab === 'not' && <DidNotCome today={open.k === 'ready' ? open.data.today : null} />}
         {tab !== 'not' && read.k === 'loading' && <p className="kh-sub" role="status">{po('loading')}</p>}
         {tab !== 'not' && read.k === 'error' && <StateLine tone="danger" text={whyNot(read.error)} />}
-        {tab !== 'not' && read.k === 'ready' && list.length === 0 && <p className="kh-card">{po('no_orders')}</p>}
+        {tab !== 'not' && read.k === 'ready' && list.length === 0 && !(onOne && shown !== undefined) && <p className="kh-card">{po('no_orders')}</p>}
         <div className="og-cols">
           <div className="og-list">
             {list.map((o) => <OrderRow key={o.order_id} o={o} on={shown?.order_id === o.order_id} today={read.k === 'ready' ? read.data.today : o.due_date} onPick={() => setPicked(o.order_id)} />)}
@@ -176,9 +180,12 @@ export function OrdersPage({ at = null, onBack, onOrder }: { at?: OrderAt | null
   );
 }
 
-/** what is still to come and its money; of a finished order what came, and when nothing did, why */
+/** what an order brings: a line as it was ordered, one closed short with what arrived of it (QA P8B-06, P8B-19) */
+const cameLines = (o: PurchaseOrderWire) => o.lines.flatMap((l) => (l.closed_reason === null || l.closed_reason === 'came' ? [l] : l.arrived > 0 ? [{ ...l, qty: l.arrived }] : []));
+
+/** what came and is still to come, and its money; when nothing did, why */
 function OrderRow({ o, on, today, onPick }: { o: PurchaseOrderWire; on: boolean; today: string; onPick: () => void }) {
-  const kept = o.lines.filter((l) => l.closed_reason === (o.state === 'done' ? 'came' : null));
+  const kept = cameLines(o);
   const total = totalOf(kept).minor;
   const why = kept.length > 0 ? [] : [...new Set(o.lines.flatMap((l) => (l.closed_reason === null ? [] : [l.closed_reason])))];
   return (
@@ -287,10 +294,10 @@ function Detail({ row, listToday, onPaper, onChange, onDone, asleep }: { row: Pu
       <p>
         {po('needed_on')}: <b>{longDay(o.due_date)}</b>
       </p>
-      {some ? <Came o={o} deliveries={data?.deliveries ?? []} time={time} /> : rest.length > 0 && <LinesTable lines={rest} />}
+      {some ? <Came o={o} deliveries={data?.deliveries ?? []} /> : rest.length > 0 && <LinesTable lines={rest} />}
       {o.lines.some((l) => l.closed_reason !== null) && (
         <ul className="og-sum">
-          {o.lines.flatMap((l) => (l.closed_reason === null ? [] : [<li key={l.order_line_id}><span><b dir="auto">{l.name}</b> {amount(l.qty, l.stock_unit)}</span><span className="kh-sub">{po(`r.${l.closed_reason}`)}</span></li>]))}
+          {o.lines.flatMap((l) => (l.closed_reason === null ? [] : [<li key={l.order_line_id}><span><b dir="auto">{l.name}</b> {amount(l.arrived > 0 && l.arrived < l.qty ? l.qty - l.arrived : l.qty, l.stock_unit)}</span><span className="kh-sub">{po(`r.${l.closed_reason}`)}</span></li>]))}
         </ul>
       )}
       {totalOf(rest).minor !== null && !some && <p className="kh-big">{rs(totalOf(rest).minor!)}</p>}
@@ -336,12 +343,14 @@ function Detail({ row, listToday, onPaper, onChange, onDone, asleep }: { row: Pu
 }
 
 /** O-21, O-24: per line what came and what is left; then each delivery, by whom and when */
-function Came({ o, deliveries, time }: { o: PurchaseOrderWire; deliveries: PurchaseOrderResponse['deliveries']; time: (ms: number) => string }) {
-  const name = (id: string) => o.lines.find((l) => l.stock_item_id === id)?.name ?? null;
+function Came({ o, deliveries }: { o: PurchaseOrderWire; deliveries: PurchaseOrderResponse['deliveries'] }) {
+  const { clock } = useShell();
+  // as it was ordered; one that was not ordered by the name the hub gives it
+  const name = (x: { stock_item_id: string; name?: string | null | undefined }): string | null => o.lines.find((l) => l.stock_item_id === x.stock_item_id)?.name ?? x.name ?? null;
   return (
     <>
       <ul className="og-sum">
-        {o.lines.filter((l) => l.closed_reason === null).map((l) => (
+        {o.lines.filter((l) => l.closed_reason === null || l.arrived > 0).map((l) => (
           <li key={l.order_line_id}>
             <span>
               <b dir="auto">{l.name}</b> {po('arrived', { came: amount(l.arrived, l.stock_unit), qty: amount(l.qty, l.stock_unit) })}
@@ -352,15 +361,16 @@ function Came({ o, deliveries, time }: { o: PurchaseOrderWire; deliveries: Purch
       </ul>
       {deliveries.map((d) => (
         <div key={d.event_id} className="og-old" data-came={d.event_id}>
-          <b>{po('came_on', { day: longDay(d.business_date), time: time(d.at), name: d.by_name === null ? po('somebody') : named(d.by_name) })}</b>
+          <b>{po('came_on', { day: longDay(d.business_date), time: when(d.at, clock.utcOffsetMs, d.business_date), name: d.by_name === null ? po('somebody') : named(d.by_name) })}</b>
           {d.lines.map((l, i) => (
             <p key={i} className="kh-sub">
-              {name(l.stock_item_id) === null ? po('recv.extra') : named(name(l.stock_item_id)!)} {amount(l.qty, l.stock_unit)}
+              {name(l) === null ? po('recv.extra') : named(name(l)!)} {amount(l.qty, l.stock_unit)}
+              {name(l) !== null && l.order_line_id === null && po('extra_too')}
             </p>
           ))}
           {d.refused.map((r, i) => (
             <p key={`r${i}`} className="kh-sub">
-              {name(r.stock_item_id) !== null && `${named(name(r.stock_item_id)!)}: `}
+              {name(r) !== null && `${named(name(r)!)}: `}
               {po(r.charged ? 'bad.charged' : 'bad.line', { qty: amount(r.qty, r.stock_unit) })}
             </p>
           ))}
@@ -399,7 +409,7 @@ function DidNotCome({ today }: { today: string | null }) {
             </h2>
             <span className="kh-sub">{po('not.order', { no: num(o.order_no), day: longDay(o.due_date) })}</span>
           </div>
-          <ul className="og-sum">
+          <ul className="og-sum og-not">
             {lines.map((l) => (
               <li key={l.order_line_id}>
                 <span>{po('not.line', { name: named(l.name), qty: amount(l.qty, l.stock_unit), came: amount(l.arrived, l.stock_unit), rest: amount(l.qty - l.arrived, l.stock_unit) })}</span>

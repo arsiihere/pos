@@ -3,7 +3,7 @@ import { t } from '../../i18n';
 import { fill } from '../../i18n/en';
 import { shortDate } from '../../i18n/token-label';
 import { Ico } from '../alerts/ui';
-import { po } from '../purchase/words';
+import { countUnit, po } from '../purchase/words';
 import { BadDialog } from './BadGoods';
 import { billView, boxesOf, rupees, type BillState } from './bill';
 import type { Line, MoveForm, ReceiveForm } from './draft';
@@ -24,14 +24,14 @@ function MoneyBox({ name, label, value, grey, bad, onChange }: { name: string; l
 }
 
 /** the words above the two boxes; one item's amount is the bill (E5-14) */
-const rateLabel = (unit: string | null) => (unit === null ? t('inventory.f.rate') : fill(t('inventory.f.rate_per'), { unit: unitLabel(unit) }));
+const rateLabel = (unit: string | null, inWords = unitLabel) => (unit === null ? t('inventory.f.rate') : fill(t('inventory.f.rate_per'), { unit: inWords(unit) }));
 
-/** ⚠️ 15 v0.3 O-19: the two money boxes of a row, on the bill of an order's goods too */
-export function LineMoney({ i, line, item, alone, bad, onChange }: { i: number; line: Line; item: FormItem; alone: boolean; bad: string | null; onChange: (l: Line) => void }) {
+/** ⚠️ 15 v0.3 O-19: the two money boxes of a row, on the bill of an order's goods too (`inWords`: that page's units, picture 64) */
+export function LineMoney({ i, line, item, alone, bad, inWords, onChange }: { inWords?: (unit: string) => string; i: number; line: Line; item: FormItem; alone: boolean; bad: string | null; onChange: (l: Line) => void }) {
   const money = boxesOf(line, item);
   return (
     <>
-      <MoneyBox name={`rate.${i}`} label={rateLabel(line.unit)} value={money.rate} grey={money.greyRate} bad={bad === `rate.${i}`} onChange={(rate) => onChange({ ...line, rate, price: '' })} />
+      <MoneyBox name={`rate.${i}`} label={rateLabel(line.unit, inWords)} value={money.rate} grey={money.greyRate} bad={bad === `rate.${i}`} onChange={(rate) => onChange({ ...line, rate, price: '' })} />
       <MoneyBox name={`price.${i}`} label={t(alone ? 'inventory.f.amount_bill' : 'inventory.f.amount')} value={money.price} grey={money.greyPrice} bad={bad === `price.${i}`} onChange={(price) => onChange({ ...line, price, rate: '' })} />
     </>
   );
@@ -103,7 +103,7 @@ function LineRow({ i, line, bad, items, goods, weights = false, fixed = false, o
               <select className="inp" name={`unit.${i}`} value={line.unit} onChange={(e) => onChange({ ...line, unit: e.target.value })}>
                 {item.units.map((u) => (
                   <option key={u.unit_name} value={u.unit_name}>
-                    {unitLabel(u.unit_name)}
+                    {(weights ? countUnit : unitLabel)(u.unit_name)}
                   </option>
                 ))}
               </select>
@@ -250,14 +250,14 @@ function Tint({ tone, state, title, sub, children }: { tone: 'ok' | 'warn'; stat
 
 /** E5-14: the one line above Save */
 export function BillLine({ goods, items, busy, onChange }: { goods: ReceiveForm; items: readonly FormItem[]; busy: boolean; onChange: (f: ReceiveForm) => void }) {
-  const s = billView(goods, items).state;
+  const { state: s, greyOf } = billView(goods, items);
   const hint = (text: string) => (
     <p className="inv-hint inv-bill__hint" role="status" data-bill={s.k}>
       <Moneyed text={text} />
     </p>
   );
   if (s.k === 'idle') return null;
-  if (s.k === 'one_grey') return hint(t('inventory.bill.one_grey'));
+  if (s.k === 'one_grey') return hint(t(greyOf === 'order' ? 'inventory.bill.one_grey_order' : 'inventory.bill.one_grey'));
   if (s.k === 'sum') return hint([s.sum > 0n ? fill(t('inventory.bill.typed_sum'), { money: rs(s.sum) }) : '', s.grey ? t('inventory.bill.grey_off') : ''].filter((x) => x !== '').join(' '));
   if (s.k === 'no_rate') return <Tint tone="warn" state={s.k} title={fill(t(s.sum === 0n ? 'inventory.bill.no_rate_any' : 'inventory.bill.no_rate'), { names: s.names.map(isolated).join(', '), sum: rs(s.sum), total: rs(s.total) })} />;
   if (s.k === 'match')
@@ -271,7 +271,7 @@ export function BillLine({ goods, items, busy, onChange }: { goods: ReceiveForm;
       </Tint>
     );
   return (
-    <Tint tone="warn" state={s.k} title={fill(t(s.diff > 0n ? 'inventory.bill.more' : 'inventory.bill.less'), { money: rs(s.diff) })} sub={s.grey ? t('inventory.bill.grey_sub') : undefined}>
+    <Tint tone="warn" state={s.k} title={fill(t(s.diff > 0n ? 'inventory.bill.more' : 'inventory.bill.less'), { money: rs(s.diff) })} sub={s.grey ? t(greyOf === 'last' ? 'inventory.bill.grey_sub' : `inventory.bill.grey_sub_${greyOf}`) : undefined}>
       {s.canRound && (
         <button type="button" className="inv-sbtn" disabled={busy} onClick={() => onChange({ ...goods, rounded: String(s.diff) })}>
           <Moneyed text={roundText(s.diff)} />

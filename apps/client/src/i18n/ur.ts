@@ -1187,19 +1187,25 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'po.recv.came_after': 'آ گیا',
   'po.recv.off': '{name} چیزوں کی فہرست میں بند ہے۔ اسے آرڈر پر بند کریں۔',
   'po.recv.extra': 'آرڈر میں نہیں تھا',
+  'po.extra_too': '، آرڈر میں نہیں تھا',
   'po.recv.no_room': 'آرڈر میں یہ بھی ہیں: {list}۔ یہاں ان کی جگہ نہیں۔ پہلے یہ محفوظ کریں، پھر دوبارہ "آ گیا" دبائیں۔',
   'po.recv.left': '{qty} باقی، {day} آئے گا۔',
   'po.recv.left_of': '{name}: {qty} میں سے {left} باقی',
   'po.recv.left_close': '{qty} باقی، نہیں آئے گا۔',
+  'po.recv.gone': '{qty}: نہیں آیا، {day} آئے گا۔', // Urdu to confirm
+  'po.recv.gone_close': '{qty} نہیں آئے گا۔', // Urdu to confirm
   'po.recv.tomorrow': 'کل',
   'po.recv.today': 'آج',
   'po.recv.next_day': 'کل',
-  'po.recv.nothing': 'اسٹاک میں جانے والا کچھ نہیں آیا، اس لیے محفوظ کرنے کو کچھ نہیں۔ آرڈر پر نیا دن چنیں یا اسے بند کریں۔',
+  'po.recv.nothing': 'اسٹاک میں جانے والا کچھ نہیں آیا، اس لیے محفوظ کرنے کو کچھ نہیں۔',
+  'po.recv.nothing_next': 'آرڈر پر نیا دن چنیں یا اسے بند کریں۔',
+  'po.recv.ask_order': 'اسے بتائیں جسے مال آرڈر کرنے کی اجازت ہے، وہ نیا دن چنے یا آرڈر بند کرے۔',
   'po.recv.later': 'محفوظ کریں، بل بعد میں',
   'po.recv.now': 'ابھی بل لکھیں',
   'po.recv.bill': 'بل',
   'po.recv.no_bill': 'بل چھپائیں',
   'po.recv.rate': 'آرڈر: {rate}',
+  'po.recv.rate_per': 'آرڈر: فی {unit} {rate}',
   'po.recv.less': '{qty} کم',
   'po.recv.more': '{qty} زیادہ',
   'po.recv.dearer': 'فی {unit} {rate} مہنگا',
@@ -1217,6 +1223,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'po.recv.yours': 'آپ کا ابھی محفوظ نہیں ہوا۔ جو لکھا تھا وہ یہیں ہے، دیکھ لیں۔',
   'po.recv.when': '{qty} میں سے {left} باقی۔ کب آئے گا؟',
   'po.recv.when_many': '{list} باقی ہیں۔ کب آئیں گے؟',
+  'po.recv.when_none': '{name} نہیں آیا۔ کب آئے گا؟', // Urdu to confirm
   'po.recv.over': '{name}: آرڈر سے زیادہ آیا۔ سارا محفوظ ہو گا۔',
   'po.bad.title': 'کچھ خراب ہے',
   'po.bad.came': 'آیا',
@@ -1228,11 +1235,13 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'po.bad.bill': 'بل {money}',
   'po.bad.bill_yes': 'بل {money}۔ اچھا مال {rate} فی {unit} پڑا۔',
   'po.bad.all': 'سارا مال خراب تھا، اس لیے کچھ نہیں لکھا۔',
-  'po.bad.all_sub': 'نیا دن چنیں یا آرڈر بند کریں۔ پیسے لے لیے؟ تو سپلائر کے صفحے پر بل لکھیں۔',
-  'po.bad.all_sub_none': 'پیسے لے لیے؟ تو سپلائر کے صفحے پر بل لکھیں۔',
+  'po.bad.all_next': 'نیا دن چنیں یا آرڈر بند کریں۔',
+  'po.bad.took_money_ask': 'پیسے لے لیے؟ تو اسے بتائیں جس کے پاس “سپلائر” کا صفحہ ہے، وہ بل لکھے گا۔',
+  'po.bad.took_money': 'پیسے لے لیے؟ تو سپلائر کے صفحے پر بل لکھیں۔',
   'po.bad.new_day': 'نیا دن',
   'po.bad.close': 'آرڈر بند کریں',
   'po.bad.too_much': 'خراب مال آئے ہوئے سے زیادہ ہے۔',
+  'po.bad.more_than': '{name}: خراب مال آئے ہوئے سے زیادہ ہے۔',
   'po.bad.line': '{qty} خراب، واپس کیا',
   'po.bad.reduce': '{qty} دروازے پر ہی واپس ہو گیا تھا۔ رقم میں یہ شامل نہیں۔',
   'po.bad.reduce_paid': '{qty} دروازے پر ہی واپس ہو گیا تھا۔ اس کے پیسے لیے گئے: یہ رقم میں شامل ہے۔',
@@ -2059,6 +2068,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'kh.old.change': 'تاریخ بدلیں',
   'kh.stock.same': 'اسٹاک نہیں بدلا۔',
   'kh.stock.take_out': 'جو مال واپس گیا اسے اسٹاک سے نکالیں، ورنہ رات کی گنتی میں کم نکلے گا۔',
+  'kh.stock.came_in': 'کیا یہ مال اسٹاک میں آیا تھا؟ تو اسے نکالیں، ورنہ رات کی گنتی میں کم نکلے گا۔ آیا ہی نہیں تھا تو کچھ نہیں کرنا۔',
   'kh.stock.go': 'مال اسٹاک سے نکالیں',
   'kh.opening': 'پرانا حساب',
   'kh.opening.about': 'یہاں شروع کرنے سے پہلے کتنے دینے تھے؟ صرف پرانے بل لکھیں۔',
@@ -2152,6 +2162,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'pj.choose': 'مالک کی ایپ میں چنیں کہ کون سا پیٹی کیش مال کا ہے۔',
   'pj.no_must': 'جوڑنا لازمی نہیں۔',
   'pj.order': 'آرڈر {n}',
+  'pj.orders': 'آرڈر {first} اور {last}',
   'pj.afterwards': 'بعد میں بنا',
   'pj.more': '+ {n} اور',
   'pj.what': '{amount} کا کیا آیا؟',
@@ -2166,10 +2177,14 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'pj.rest': 'باقی مال کا نہیں',
   'pj.no_drawer': 'دراز میں کچھ نہیں بدلے گا۔ یہ پیسے پہلے ہی نکل چکے ہیں۔',
   'pj.yes': 'ہاں، جوڑیں',
+  'pj.paid': 'اس میں سے {amount} پہلے ہی ادا ہو چکے ہیں۔',
+  'pj.paid_why': 'پھر بھی جوڑیں گے تو یہ رقم ان کے دوسرے بلوں میں کٹے گی، یا ان کے پاس ایڈوانس رہے گی۔',
   'pj.changed_by': '{name} نے {time} بجے یہ جوڑ دیا ہے۔',
   'pj.saved': 'جوڑ دیا۔',
   'pj.joins': 'پچھلے 60 دن میں جوڑے گئے ({n})',
   'pj.undone': 'ختم کیا ہوا',
+  'pj.gone_of': '{goods} (یہ ڈیلیوری واپس لی گئی)',
+  'pj.joined': 'پیٹی کیش سے',
   'pj.gone': 'یہ ڈیلیوری واپس لی گئی',
   'pj.undo': 'یہ جوڑ ختم کریں',
   'pj.why': 'کیوں؟',
@@ -3461,6 +3476,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'billing.mode_tax_rate': 'ٹیکس ریٹ %',
   'billing.mode_tax_rate_unset': 'ٹیکس ریٹ لگائیں — اس کے بغیر یہ طریقہ ادائیگی نہیں لے سکتا۔',
   'billing.err.tax_rate': '0 سے 100 تک فیصد لکھیں، جیسے 16 یا 5.5۔',
+  'billing.field.petty_goods': 'پیٹی کیش: یہ مال کے پیسے ہیں',
   'billing.field.tax_rates': 'ادائیگی کے طریقے کا ٹیکس ریٹ',
   'errors.BILL_DUE_CHANGED': 'بل بدل گیا — اب {amount}۔ کچھ نہیں لیا گیا؛ رقم دیکھ کر دوبارہ لیں',
   'p.bill_changed': 'بل بدل گیا — اب {amount}',
@@ -5030,6 +5046,8 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'inventory.bill.more': 'بل آئٹمز سے {money} زیادہ ہے۔ کس کا ریٹ بدلا ہے؟', // Urdu to confirm
   'inventory.bill.less': 'بل آئٹمز سے {money} کم ہے۔ کس کا ریٹ بدلا ہے؟', // Urdu to confirm
   'inventory.bill.grey_sub': 'ہلکا لکھا ہوا = پچھلی بار کا ریٹ۔ جس کا ریٹ بدلا ہے صرف اس کا نیا ریٹ لکھیں۔', // Urdu to confirm
+  'inventory.bill.grey_sub_order': 'ہلکا لکھا ہوا = آرڈر کا ریٹ۔ جس کا ریٹ بدلا ہے صرف اس کا نیا ریٹ لکھیں۔', // Urdu to confirm
+  'inventory.bill.grey_sub_both': 'ہلکا لکھا ہوا = آرڈر کا یا پچھلی بار کا ریٹ۔ جس کا ریٹ بدلا ہے صرف اس کا نیا ریٹ لکھیں۔', // Urdu to confirm
   'inventory.bill.match': 'بل سے برابر ہے۔', // Urdu to confirm
   'inventory.bill.match_sub': 'سب ریٹ محفوظ ہو جائیں گے۔', // Urdu to confirm
   'inventory.bill.round': 'دکاندار نے {money} چھوڑ دیے', // Urdu to confirm
@@ -5040,6 +5058,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'inventory.bill.typed_sum': 'جن کی رقم لکھی ہے: {money}۔', // Urdu to confirm
   'inventory.bill.grey_off': 'ہلکے لکھے ریٹ محفوظ نہیں ہوتے۔ انہیں لکھیں، یا بل کا ٹوٹل لکھیں۔', // Urdu to confirm
   'inventory.bill.one_grey': 'ہلکی لکھی ہوئی رقم پچھلی بار کی ہے۔ بل پر لکھی رقم لکھیں۔', // Urdu to confirm
+  'inventory.bill.one_grey_order': 'ہلکی لکھی ہوئی رقم آرڈر کے ریٹ سے ہے۔ بل پر لکھی رقم لکھیں۔', // Urdu to confirm
   'inventory.bill.ask_title': 'آئٹم {items} بنتے ہیں، بل پر {bill} لکھا ہے۔ پھر بھی محفوظ کریں؟', // Urdu to confirm
   'inventory.bill.ask_yes': 'پھر بھی محفوظ کریں', // Urdu to confirm
   'inventory.go_back': 'واپس جائیں', // Urdu to confirm

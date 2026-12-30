@@ -150,13 +150,60 @@ describe('the join (picture 61)', () => {
     await joinForm({ answers: { JoinPettyCash: [refused(409, 'SUPPLIER_OVERPAID', { advance_minor: 100_000 }), lost, ok({ join_id: 'J', left_minor: 0 })] } });
     await click(box('part.T'));
     await tap('Join');
-    expect(say('.inv-dlg')).toContain('Rs 1,000 more than we owe.');
+    expect(say('.inv-dlg')).toContain('Rs 1,000 of this is already paid.If you join it too, that money counts for their other bills, or stays with them as an advance.');
     await tap('Yes, join');
     const [, second] = hub.sent;
     expect(second!.payload).toMatchObject({ confirm_advance: true });
     await click(document.querySelector('.inv-dlg .btn--primary'));
     expect(last().id).toBe(second!.id);
     expect(last().payload).toEqual(second!.payload);
+  });
+});
+
+describe('the goods in words (QA P8B-14; pictures 60, 61)', () => {
+  const items = [{ name: 'Lemons', unit_name: 'piece', qty_num: 50, qty_den: 1 }, { name: 'Oil', unit_name: 'l', qty_num: 10, qty_den: 1 }, { name: 'Cola', unit_name: 'carton', qty_num: 5, qty_den: 1 }];
+  const J = { ...JOIN, parts: [{ ...JOIN.parts[0]!, items }] };
+  it('English: pieces and L; a unit the owner named stays', async () => {
+    await lists({ petty: pettyView({ joins: [J] }) });
+    expect(say('[data-join="J1"]')).toContain('Lemons 50 pieces, Oil 10 L, Cola 5 carton');
+  });
+  it('Urdu: Urdu units', async () => {
+    setLanguage('ur');
+    await lists({ petty: pettyView({ joins: [{ ...JOIN, parts: [{ ...JOIN.parts[0]!, items: [...items.slice(0, 2), { name: 'Tomatoes', unit_name: 'kg', qty_num: 5, qty_den: 1 }] }] }] }) });
+    expect(say('[data-join="J1"]')).toContain('Lemons 50 عدد، Oil 10 لیٹر، Tomatoes 5 کلو');
+  });
+});
+
+it('[O-21; QA P8B-34] a delivery that came for two orders names both', async () => {
+  await lists({ petty: pettyView({ deliveries: [came('T', 'Tomatoes', 5, 1_000, 37, { order_nos: [37, 38] })] }) });
+  expect(say()).toContain('orders 37 and 38');
+  await tap('Join', '[data-entry="P1"]');
+  expect(say('[data-pick-delivery="T"]')).toContain('orders 37 and 38');
+});
+it('[QA P8B-27] what was written with an entry stands with it: in both lists, while it is joined, and on the join', async () => {
+  const [p1, p2] = pettyView().entries;
+  await lists({ petty: pettyView({ entries: [{ ...p1!, words: 'eggs, corner shop' }, p2!], joins: [{ ...JOIN, entry: { ...JOIN.entry, words: 'ice' } }] }) });
+  expect(say('[data-entry="P1"]')).toContain('eggs, corner shop');
+  expect($('[data-entry="P2"] [data-words]')).toBeNull();
+  expect(say('[data-join="J1"] [data-words]')).toBe('ice');
+  await tap('Open', '[data-join="J1"]');
+  expect(say('[data-join-detail] [data-words]')).toBe('ice');
+  await click($('.inv-bar__back'));
+  await tap('Join', '[data-entry="P1"]');
+  expect(say('[data-form="join"] [data-words]')).toBe('eggs, corner shop');
+});
+
+describe('a join of a delivery that was undone (QA P8B-20)', () => {
+  const part = JOIN.parts[0]!;
+  it('the row says so, is grey, and what is free again is not in its sum', async () => {
+    const all = { ...JOIN, parts: [{ ...part, gone: true }], rest_other_minor: 0 };
+    const some = { ...JOIN, join_id: 'J2', parts: [{ ...part, gone: true }, { ...part, bill_id: 'G', amount_minor: 30_000, items: [{ name: 'Garlic', unit_name: 'kg', qty_num: 2, qty_den: 1 }] }], rest_other_minor: 0 };
+    await lists({ petty: pettyView({ joins: [all, some] }) });
+    expect($('[data-join="J1"]')!.className).toContain('is-off');
+    expect(say('[data-join="J1"]')).toContain('Tomatoes 5 kg (this delivery was undone)');
+    expect($('[data-join="J2"]')!.className).not.toContain('is-off');
+    expect(say('[data-join="J2"]')).toContain('Tomatoes 5 kg (this delivery was undone), Garlic 2 kg');
+    expect(say('[data-join="J2"] .kh-nw')).toBe('Rs 300');
   });
 });
 
@@ -222,4 +269,13 @@ it('[O-34] "already paid" by mistake: the same supplier, paid later, with a reas
   await tap('Save');
   expect(last()).toMatchObject({ name: 'ChangeDeliverySupplier', payload: { receipt_event_id: 'R-B', supplier_id: 'KT', settle: 'later', note: 'not this one' } });
   ChangeDeliverySupplierPayload.parse(last().payload);
+});
+
+it('[O-31; QA P8B-26] a part of an "already paid" bill: the line and its page name the part', async () => {
+  const p = line('p', TODAY, 'petty', 0, { bill_id: 'B', bill_date: TODAY, amount_minor: 60_000, joined_minor: 40_000, settle: 'petty_cash', receipt_event_id: 'R-B', items: [{ name: 'Eggs', unit_name: 'piece', qty_num: 60, qty_den: 1 }], petty: { category_name: 'Supplies', person_name: null, date: TODAY, words: 'corner shop', bill_minor: 60_000 } });
+  await open({ pages: { KT: page([p], { bills: [bill('B', TODAY, 600, { settle: 'petty_cash', open_minor: 0, state: 'paid' })] }) } });
+  await click($('[data-supplier="KT"]'));
+  expect(say('[data-line="p"]')).toContain('400 of the bill of 600');
+  await click($('[data-line="p"] button'));
+  expect(say('[data-line-detail]')).toMatch(/Eggs 60.*Bill28 Dec: Rs 600.*From petty cashRs 400.*Petty cashSupplies, 28 Dec, corner shop/);
 });

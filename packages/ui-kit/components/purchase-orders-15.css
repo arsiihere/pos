@@ -141,6 +141,7 @@
   .og-cols { grid-template-columns: minmax(0, 1fr); }
   .og-it { grid-template-columns: minmax(0, 1fr) auto auto; }
   .og-it .is-wide { display: none; }
+  .og-not > li { flex-direction: column; gap: 4px; }
   .og-box { min-inline-size: 84px; padding: 0 10px; }
   .og-orders:not(.has-one) .og-one { display: none; }
   .og-orders.has-one :is(.og-list, .og-tabs) { display: none; }

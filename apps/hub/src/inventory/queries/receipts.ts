@@ -9,6 +9,7 @@ import { defineQuery, queryRegistry, type QueryCtx } from '../../queries/registr
 import { lastDeliveries, lastDeliveryWire } from '../bills.js';
 import { deliveryBills } from '../../suppliers/reads.js';
 import { supplierList } from '../../suppliers/list.js';
+import { itemNamer } from '../item-names.js';
 import { requireInventory } from '../items.js';
 import { requireAnyInventoryPermission } from './inventory-day.js';
 
@@ -83,10 +84,11 @@ function decode(cursor: string | undefined): { day_seq: number | null; seq: numb
   throw new DomainError('VALIDATION_FAILED', { issues: [{ path: 'cursor', message: 'invalid cursor' }] });
 }
 
-/** ⚠️ 15 v0.3 I-3: each delivery's order and bad goods, from its event, with the orders' numbers as they are. 1 statement. */
+/** ⚠️ 15 v0.3 I-3: each delivery's order and bad goods, from its event, with the orders' numbers as they are; gone to another supplier, it is of none of the old one's (O-29). 1 statement. */
 const PURCHASE = `SELECT e.event_id, json_extract(e.payload, '$.purchase') AS purchase, json_extract(e.payload, '$.refused') AS refused,
        (SELECT json_group_array(json_object('order_id', o.order_id, 'order_no', o.order_no, 'last_seq', o.last_seq))
-          FROM json_each(e.payload, '$.purchase.orders') p JOIN purchase_orders o ON o.order_id = p.value) AS orders
+          FROM json_each(e.payload, '$.purchase.orders') p JOIN purchase_orders o ON o.order_id = p.value
+         WHERE NOT EXISTS (SELECT 1 FROM supplier_bills b WHERE b.receipt_event_id = e.event_id AND b.supplier_id <> o.supplier_id)) AS orders
   FROM json_each(@ids) j JOIN events e ON e.event_id = j.value`;
 
 function purchaseOf(db: QueryCtx['db'], ids: readonly string[]): Map<string, { purchase: ReceiptWire['purchase']; refused: GoodsRefused[] }> {
@@ -118,6 +120,7 @@ export function receipts(ctx: QueryCtx, q: ReceiptsQuery): ReceiptsResponse {
 
   const ordered = purchaseOf(db, shown.map((r) => r.event_id)); // 7
 
+  const itemName = itemNamer(ctx.branchConfig, db);
   const nameOf = (id: string | null): string | null => (id === null ? null : (ctx.directory.get(id)?.display_name ?? null));
   const allowed = (p: 'reverse-inventory-entry' | 'close-daily-sheet'): boolean => ctx.directory.resolve(me, p).grant === 'allowed';
   const mayReverse = allowed('reverse-inventory-entry');
@@ -144,7 +147,7 @@ export function receipts(ctx: QueryCtx, q: ReceiptsQuery): ReceiptsResponse {
       rounded: r.rounded === 1,
       amount_minor: bill_total_minor ?? sum,
       purchase: ordered.get(r.event_id)!.purchase,
-      refused: ordered.get(r.event_id)!.refused.map(({ stock_item_id, stock_unit, unit_name, qty_num, qty_den, qty_stock_units, charged }) => ({ stock_item_id, stock_unit, unit_name, qty_num, qty_den, qty_stock_units, charged, name: inv.inputs.items.get(stock_item_id)?.name ?? stock_item_id })),
+      refused: ordered.get(r.event_id)!.refused.map(({ stock_item_id, stock_unit, unit_name, qty_num, qty_den, qty_stock_units, charged }) => ({ stock_item_id, stock_unit, unit_name, qty_num, qty_den, qty_stock_units, charged, name: itemName(stock_item_id) })),
       // S19 with E5-12's exception
       reversible: mayReverse && (anyones || r.actor_id === me) && (r.already_counted === 1 ? r.own_sheet_after === 0 : r.any_sheet === 0),
       lines: own.map(({ price_total_minor, ...l }) => {
@@ -152,7 +155,7 @@ export function receipts(ctx: QueryCtx, q: ReceiptsQuery): ReceiptsResponse {
         return {
           line_no: l.line_no,
           stock_item_id: l.stock_item_id,
-          name: current?.name ?? l.stock_item_id,
+          name: itemName(l.stock_item_id),
           stock_unit: l.stock_unit,
           unit_name: l.unit_name,
           qty_num: l.qty_num,

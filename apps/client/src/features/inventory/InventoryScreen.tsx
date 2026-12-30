@@ -18,7 +18,8 @@ import { DeliveriesPage, DeliveriesRow, DL_START, type DlPlace } from './Deliver
 import { adviceFor, countsNotSaved, endEntry, entryDay, ENTRY_CHANGED, ENTRY_SAVED, isLastNight, isMove, isStuck, loadEntry, loadRefused, OLD_MS, outcomeOf, saveEntry, saveRefused, type Entry, type Outcome, type Refused } from './entry';
 import { adviceText, Bold, ENTRY_LABEL, lineText, NewDayLine, RefusedCard, WaitingCard } from './EntryCard';
 import { buildLines, buildPrice, buildReceive, buildReplacement, buildWaste, CHUNK, cookedItems, EMPTY_LINE, isEmptyMove, newMove, priceNeedsNote, rawItems, receiptText, unpricedNames, valueAt, withReceipt, type FormItem } from './forms';
-import { OrderOfDelivery, OrderPick, ReceiveOrder, WhichOrder } from './ReceiveOrder';
+import { holdTaps } from '../purchase/useMoved';
+import { OrderOfDelivery, OrderPick, OrderRates, ReceiveOrder, WhichOrder } from './ReceiveOrder';
 import { pickedOf, leftOf, withOrders, atOrderRates } from './order-goods';
 import { AddItem, BillLine, GoodsFields, MoveFields } from './MoveFields';
 import { PaidSoFar, SettleField, SupplierField } from './SupplierFields';
@@ -33,7 +34,7 @@ import { CloseSection, type CloseAnswer, type ClosePage } from './close/CloseSec
 import { useDayRead } from './use-day-read';
 import { OneThing } from '../purchase/OneThing';
 import { OrderGoods } from '../purchase/OrderGoods';
-import { OrderRow } from '../purchase/OrderRow';
+import { OrderRow, type OrdersSeen } from '../purchase/OrderRow';
 import { usePurchaseReads } from '../purchase/api';
 import { amount, at as clockAt, countUnit, joined, num, plainAmount, po } from '../purchase/words';
 import { DRAFT_CHANGED, useStoredDraft } from './use-stored-draft';
@@ -212,6 +213,7 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
     [api, learn],
   );
   const openNo = useRef(0);
+  const ordersSeen = useRef<OrdersSeen | null>(null);
   /** S1b-9: the open day read on its own; the shown page never moves by it */
   const readOpen = useCallback(async () => {
     const mine = (openNo.current += 1);
@@ -755,6 +757,7 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
     const items = f.kind === 'bill' ? f.items : raw;
     const pick = (o: PurchaseOrderWire | null) => {
       setAsk(null);
+      holdTaps();
       const goods = goodsIn(f)!;
       const next: ReceiveForm = o === null ? { ...goods, separate: true } : withOrders(goods, [pickedOf(o)], items, unitFor(items), 'none');
       patchGoods(f, () => next);
@@ -1205,6 +1208,7 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
               head={bill.kind === 'bill' && supplierField(bill.goods, onTop === bill ? badBox : null, setGoods)}
               settle={bill.kind === 'bill' && <SettleField goods={bill.goods} items={billItems} bad={onTop === bill ? badBox : null} onChange={setGoods} />}
               goods={bill.goods} items={billItems} bad={onTop === bill ? badBox : null} fixed={bill.kind === 'price'} defaultUnit={unitFor(billItems)} onChange={setGoods} />
+            {bill.kind === 'price' && (bill.receipt.purchase?.orders ?? []).length > 0 && <OrderRates key={bill.receipt.event_id} orders={bill.receipt.purchase!.orders} goods={bill.goods} items={billItems} />}
             {bill.kind === 'price' && priceNeedsNote(bill) && (
               <Field label={t('inventory.undo.note')}>
                 <input className="inp" name="price-note" aria-invalid={(onTop === bill && badBox === 'price-note') || undefined} maxLength={200} value={bill.note} onChange={(e) => setBills((d) => (d.form?.kind === 'price' ? { ...d, form: { ...d.form, note: e.target.value } } : d))} />
@@ -1223,6 +1227,8 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
     <OrderRow
       canOrder={canOrder}
       filled={prefilled}
+      onMoved={() => void read(undefined, true)}
+      seen={ordersSeen}
       onCame={canReceive && view !== null ? (id) => void cameFor(id) : null}
       onOpen={(p) => {
         setMsg(null);

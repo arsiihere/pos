@@ -203,6 +203,10 @@ export const SupplierLineWire = z.object({
   undone: z.boolean(),
   /** `moved_out`: whose page it is on now; only on the device */
   moved_to: z.string().nullish(),
+  /** 15 v0.3 O-31: what was joined to petty cash of a bill that is "already paid" (its debt is 0), or is taken off it */
+  joined_minor: z.number().int().nullish(),
+  /** 14 P-41: `petty` and its undo: the petty cash, what was written with it, and the amount of the bill it is joined to */
+  petty: z.object({ category_name: z.string().nullable(), person_name: z.string().nullable(), date: z.string(), words: z.string().nullable(), bill_minor: z.number().int().nullable() }).nullish(),
   /** `paid`, `advance_before`: the bills it paid */
   paid: z.array(z.object({ bill_id: z.string(), date: z.string(), amount_minor: z.number().int() })),
   /** the goods of the delivery the line is about */
