@@ -44,6 +44,7 @@ import {
   unitChoices,
   type LiveCost,
 } from './recipes';
+import { unitWord as unitName } from '../../../i18n/units';
 
 // 08 v1.1 Part B §8.2 (§6.2, §6.4–§6.6): the recipe editor (#/recipes/:recipe_id). Owner header; the basis fields of
 // §3.2 (per_measure "per kg" / "per litre" from the frozen measure unit, per_batch "makes 160 piece"); misc allowance
@@ -481,7 +482,7 @@ export function RecipeEditor({
         <select className="pos-select" name="unit" aria-label={fill(t('recipe.unit_named'), { name: l.name })} value={l.unit_name} disabled={!data.can_edit_tenant} onChange={(e) => editLine(i, { unit_name: e.target.value })}>
           {units.map((u) => (
             <option key={u} value={u}>
-              {u}
+              {unitName(u)}
             </option>
           ))}
         </select>

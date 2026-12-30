@@ -52,10 +52,11 @@ export async function layout(page: Page, what: string, foot?: string): Promise<v
         if (el.offsetWidth > 0 && free.offsetWidth > el.offsetWidth + 1) out.push(`cut unit list ${el.name}: ${el.offsetWidth} of ${free.offsetWidth}`);
         free.remove();
       }
-      // QA P1-23: a typed number stands as typed (".5", "-1") in Urdu too, at the box's right edge
+      // QA P1-23: a typed number stands as typed (".5", "-1") in Urdu too, at the box's right edge;
+      // a form's number stands in the middle, between +/− and its unit (17 v0.4, approved picture 84)
       if (root.closest('[lang="ur"]') !== null) for (const el of root.querySelectorAll<HTMLInputElement>('input[inputmode]')) {
         const box = getComputedStyle(el);
-        if (el.value !== '' && (box.direction !== 'ltr' || box.textAlign !== 'right')) out.push(`flips: ${el.name} ${box.direction} ${box.textAlign}`);
+        if (el.value !== '' && (box.direction !== 'ltr' || box.textAlign !== (el.closest('.tf-num') === null ? 'right' : 'center'))) out.push(`flips: ${el.name} ${box.direction} ${box.textAlign}`);
       }
       // QA P1-37: an input clips what stands above its line or before its start: Urdu words have room there
       if (root.closest('[lang="ur"]') !== null) for (const el of root.querySelectorAll<HTMLInputElement>('input.inp:not([inputmode]), [name^="search."]')) {

@@ -8,6 +8,7 @@ import { MONEY_DIR, money } from '../money';
 import type { CartOption, UnitOf } from '../order-screen/cart';
 import { OptionStepper, stepOption, stepsOption } from './OptionStepper';
 import { groupsOf, partViolations } from './preselect';
+import { unitWord } from '../../../../i18n/units';
 
 // Owner ruling Q-64 (a), 01c V9 (02b §8 Ordering screen, deal sheet): a deal part offers its item's **plain** options —
 // a group without plain options is not offered in a child position, and a linked option never is. Validity is the
@@ -68,7 +69,7 @@ export function PartOptionsSheet(p: PartOptionsSheetProps) {
       <div className="dlg__h">
         <div className="dlg__t">
           <h2 id="part-t">{item.name}</h2>
-          <div className="ac__who">{fill(t('deal.part_options_sub'), { n: unit === 'piece' ? String(p.quantity) : `${p.quantity} ${unit}` })}</div>
+          <div className="ac__who">{fill(t('deal.part_options_sub'), { n: unit === 'piece' ? String(p.quantity) : `${p.quantity} ${unitWord(unit)}` })}</div>
         </div>
         <CloseX onClose={p.onClose} />
       </div>

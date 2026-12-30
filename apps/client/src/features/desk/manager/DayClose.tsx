@@ -56,6 +56,8 @@ export interface DayCloseProps extends ReportProps {
   dayOpen?: 'open' | 'closed' | 'unknown';
   /** ⚠️ 08 v1.4.7 E4-6 – E4-8: the inventory reminder; absent = none */
   inventory?: InventoryReminder;
+  /** 17 v0.4 C-25, C-26: the card of the closed day, and the row of the closing forms */
+  forms?: { card: ReactNode; row: ReactNode };
 }
 
 const REASON_KEY: Record<DiffReason, DeskKey> = {
@@ -320,6 +322,7 @@ export function DayClose(p: DayCloseProps) {
                 <DtText k="close.done_p" v={{ n: <span className="mono" dir="ltr">{done.z === null ? '—' : reportLabel(done.z)}</span> }} />
               )}
             </p>
+            {p.forms?.card}
             {backup !== null && (
               <div className={`${BACKUP_LOOK[backup.state][0]} dk-u3-w620`} data-backup={backup.state} role={backup.state === 'failed' ? 'alert' : 'status'}>
                 <Ico n={BACKUP_LOOK[backup.state][1]} />
@@ -360,6 +363,7 @@ export function DayClose(p: DayCloseProps) {
               {dt('close.title')} · <Tm>{closedDayLabel(lastClosed)}</Tm>
             </b>
             <DaySub v={today!} />
+            {p.forms?.card}
             {p.inventory !== undefined && <ReminderCard reminder={p.inventory} />}
             {p.exits.reports && (
               <div className="row">
@@ -617,6 +621,7 @@ export function DayClose(p: DayCloseProps) {
           {sub(r)}
         </CheckLine>
       ))}
+      {p.forms?.row}
       {verify.dialog}
       {msg !== null && (
         <div className="tk-banner tk-banner--warn dk-x-r14" role="alert">

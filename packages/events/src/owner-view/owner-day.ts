@@ -6,11 +6,13 @@ import {
   OWNER_HOURS_MAX,
   OWNER_REF_PATTERN,
   OWNER_SHORTAGE_REASONS,
+  OWNER_STOCK_WHY,
   REASON_CODE_PATTERN,
   SHORTAGE_TOP_MAX,
   SUPPLIER_SHOWN_MAX,
   type OwnerLeakKind,
 } from '@pos/domain';
+import { OwnerDayFormsSchema } from '../forms/owner-day.js';
 
 // 07 v0.9.2 §5.3: OwnerDaySchemaV1, .strict() at every level. The domain type `OwnerDay` (@pos/domain) is tied to it by
 // a type test. §3.6: every record key is an IdKey (a discount code follows the config rule); names are array values or
@@ -29,6 +31,7 @@ const record = <V extends z.ZodType>(key: z.ZodType<string>, value: V) =>
 const Int = z.number().int();
 const Count = z.number().int().nonnegative();
 const At = z.number().int();
+const BusinessDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 const obj = <T extends z.ZodRawShape>(shape: T) => z.object(shape).strict();
 
 const SalesBills = obj({ sales_minor: Int, bills: Count });
@@ -86,7 +89,7 @@ const DealRow = obj({ deal_id: IdKey, line_kind: z.literal('deal'), category_id:
 const DeliveryLine = obj({
   receipt_event_id: IdKey,
   line_no: Count,
-  business_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  business_date: BusinessDate,
   amount_minor: Count,
   qty_stock_units: z.number().int().positive(),
   billed_qty: z.number().int().positive().optional(), // ⚠️ 15 v0.3 O-27
@@ -123,7 +126,7 @@ export const OwnerDaySchemaV1 = obj({
   meta: obj({
     branch_id: IdKey,
     business_day_id: IdKey,
-    business_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+    business_date: BusinessDate,
     weekday: z.number().int().min(0).max(6),
     utc_offset_ms: z.number().int(), // A3
     open_seq: Count,
@@ -211,7 +214,55 @@ export const OwnerDaySchemaV1 = obj({
   }).optional(),
   // ⚠️ 15 v0.3 O-37: the day's deliveries that stand, and those of them without an order before; absent = an older hub
   purchases: obj({ received: Count, without_order: Count }).optional(),
+  // ⚠️ 15 v0.4 O-38: beside `deliveries`, only in the newest session's document; absent = an older hub, or not built
+  buying: obj({
+    to: BusinessDate,
+    items: z.array(
+      obj({
+        stock_item_id: IdKey,
+        stock_unit: z.enum(['g', 'ml', 'piece']),
+        no_supplier: Count,
+        suppliers: z.array(
+          obj({
+            supplier_id: IdKey,
+            deliveries: Count,
+            unpriced: Count,
+            amount_minor: Count,
+            came_qty: Count,
+            good_qty: Count,
+            bad_charged_qty: Count,
+            back_minor: Count,
+            let_off_minor: Count,
+            bad_not_charged_qty: Count,
+            last: obj({ business_date: BusinessDate, amount_minor: Count, qty: Count }).nullable(),
+            orders: Count,
+            short: Count,
+            late: Count,
+            no_answer: Count,
+          }),
+        ),
+      }),
+    ),
+  }).optional(),
+  stock: obj({
+    at: At,
+    dishes_left_out: Count,
+    items: z.array(
+      obj({
+        stock_item_id: IdKey,
+        stock_unit: z.enum(['g', 'ml', 'piece']),
+        there: Count.nullable(),
+        why: z.enum(OWNER_STOCK_WHY).optional(),
+        counted: BusinessDate.nullable(),
+        used: Count.nullable(),
+        sale_days: Count,
+        more_used: z.literal(true).optional(),
+      }),
+    ),
+  }).optional(),
   // ⚠️ 16 v0.2 K-7: null = no closed sheet; absent = an older hub. No version bump: the cloud is deployed before a hub
   // that writes it.
   shortage: OwnerShortageSchema.nullable().optional(),
+  // ⚠️ 17 v0.4 C-33: null = no form was used; absent = an older hub, or not built. No version bump, as `shortage`.
+  forms: OwnerDayFormsSchema.nullable().optional(),
 });

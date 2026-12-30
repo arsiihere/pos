@@ -2,7 +2,7 @@
 
 Method: `docs/plans/08e-loop.md`. Lane `lane-05/inventory-08e`. The lead writes this file until `READY FOR QA`; the fixer adds the kit's state with every push until `READY FOR MERGE`.
 
-**State: READY FOR MERGE. Phase 8B** (goods against the order, bad goods, what did not come, petty cash joined to deliveries; spec 15 v0.3, the rows O-18 to O-37). Tested commit: `b9141d691` (QA clean; after it only this file changed; which part of the round was seen on which build stands in "QA CLEAN" below). Pictures 56 to 64 in `docs/design/08e/phase-8/`. The PR and its full CI are the lead's. Phases 1 to 7, S-8 and 8A are DONE and on `main` (8A: PR #754, `0892cbc72`). Built and waiting on their own branches: 8C and 9, one common round after 8B. Nothing runs in the restaurant yet; the trial (`08e-trial.md`) comes after 8B, on the owner's word.
+**State: READY FOR MERGE. Phases 8C and 9**, one common round on one build (8C: suppliers compared, money lying in stock, one thing ordered now, spec 15 v0.4 §3.7, O-38 to O-50; 9: tasks and forms, spec 17 v0.4). Tested commit: `d0e5f14e1` (build 8, QA clean; after it only this file changed). The PR and its full CI are the lead's. Pictures: `docs/design/08e/phase-8c/` 72 to 77, `docs/design/08e/phase-9/` 78 to 90. Prompts: `08e-prompt-fixer.md`, `08e-prompt-qa.md`. Phases 1 to 7, S-8, 8A and 8B are DONE and on `main` (8B: PR #756, `ffcbbe522`). Order into `main` (owner 2026-12-30): 02q (on `main` and in the tested build, with PR #759), then 8C and 9, then the rider app. Nothing runs in the restaurant yet; the trial (`08e-trial.md`) comes on the owner's word.
 
 | Phase | State |
 |---|---|
@@ -15,9 +15,104 @@ Method: `docs/plans/08e-loop.md`. Lane `lane-05/inventory-08e`. The lead writes 
 | 7. N-3 suppliers and khata | the owner's decisions are in `docs/stories/14-suppliers-khata-g1-decisions.md` (every name, date and amount in it is invented); spec 14 v0.3 READY after two review rounds; pictures 35 – 47 approved by the owner 2026-12-28 (`docs/design/08e/phase-7/`); DONE, on `main` (7A and 7B) |
 | S-8 the shortage on the owner's phone | spec 16 v0.2 READY; pictures 65 and 66 approved by the owner 2026-12-29; DONE, on `main` |
 | 8A orders to suppliers | spec 15 v0.3 READY after two review rounds; pictures 48 to 62 approved by the owner 2026-12-28; DONE, on `main` |
-| 8B goods against the order, petty cash joined | same spec, O-18 to O-37; pictures 56, 63, 64 approved 2026-12-29; READY FOR QA |
-| 8C and 9 | built beside the QA of 8A and 8B; one common QA round on one build and one merge, after 8B (owner 2026-12-30). 8C is built (`claude/08e-compare-8c`); 9, forms any restaurant makes itself, has its pictures approved 2026-12-30 and is built (`claude/08e-lists-9`), its last test round runs |
+| 8B goods against the order, petty cash joined | same spec, O-18 to O-37; pictures 56, 63, 64 approved 2026-12-29; DONE, on `main` (PR #756, `ffcbbe522`) |
+| 8C and 9 | built beside the QA of 8A and 8B; one common QA round on one build and one merge, after 8B (owner 2026-12-30). 8C is built (`claude/08e-compare-8c`); 9, forms any restaurant makes itself, has its pictures approved 2026-12-30 and is built (`claude/08e-lists-9`), all local tests green 2026-12-30: typecheck; hub 6,680 and the owner day and command pins after their two raises; domain and events 1,663; client; cloud 1,316; browser 08, 14, 15, 17 62; golden day 51 (one step failed once under load, the whole file passed on the second run). Joined with 8B and `main`, tested again 2026-12-30: READY FOR QA |
 | 10, 11 | only stories, spec, review and pictures; no code before the trial |
+
+## Phases 8C and 9: for the common QA round
+
+- **Tested before the handover** (with 8B and PR #755 in it): client 6,338, domain, events and the hub's billing, suppliers, purchase, inventory and owner view 2,006, browser 60. After that came only the fix below, with the alerts' 446 tests.
+- **For QA to see too** (01d v1.3.48 IB-1, on `main`; seen by no QA yet): a request that is answered at the very moment it reaches a manager's phone leaves no card there. And the 14 px lines of My shift and Petty cash (05 v1.0.58 QA6).
+- **Migrations:** cloud `0046_keep_days`, `0047_forms` (0043 and 0044 until 02q came to `main`, `4f0004eab`). The kit needs a **fresh cloud database once**, between two of QA's scenarios; the fixer moves QA's rows into it, so nothing is lost.
+- **02q (table QR) is in the lane and stays switched off.** Owner, 2026-12-30: `main` goes in with the next build for QA, not at the end; **QA's last full round runs on a build that has 02q in it, with QR ordering switched off.** While it is off nothing about it shows to the staff.
+- **Minor bugs go in one batch of 4 or 5, one build** (owner 2026-12-30). The next decision is D-13.
+
+## Phases 8C and 9: the kit and the bugs (written by the fixer)
+
+**KIT READY for Phases 8C and 9, 2026-12-30, commit `8b441c01c`** (`c3605ebb0` with P9-01's fix). QA's read-only folder stands on the same commit.
+
+| What | Result |
+|---|---|
+| The update on QA's own 8B data, no reset: the new cloud with 8B's hubs, then the new hubs | sheets, Live stock, costs, balances and statements, shifts, Z, petty cash, orders and the staff tablets' reads: all the same. The new cloud alone changed nothing. Of the hub's day documents only those that were built again changed; the newest one has the keys `forms`, `buying`, `stock` |
+| New data, 28 Jan to 28 Feb 2027, by the hub's own commands and the owner's API | nine items compared, limits, 12 sale days; five forms today, one deleted and one changed since, three past days |
+| The fixer's own paper against the owner app's reads | 188 of 188 |
+| A first look by taps | the card, the list, a closing form, a lost answer and a lost request, the Order tablet without forms, "Order one thing now". Not looked at by the fixer: the owner app's new pages, Urdu, the other sizes |
+
+The kit keeps a device cut for 8 seconds after a lost form command: the page reads the truth again within a blink, and nobody would see "No answer from the hub".
+
+No bug marked "looks" was left open from 8A or 8B: all of P8B-01 to P8B-48 and 8A's are CLOSED.
+
+| Bug | Class | State | What |
+|---|---|---|---|
+| P9-01 | A, 8C (O-46, the lead's ruling `5448c1db5`; found by the fixer) | CLOSED `8b441c01c` | "Money in stock": an item used only by a dish without a complete recipe was called "Not used in the last 14 days" and stood in the sum with all of it. Its use is not known now: under "No limit set", out of the sum; "At most" goes on |
+| P9-02 | A, 8C (O-3, the lead's ruling `d8b8c83d5`) | CLOSED `1b4f332c7` | "At most" alone was refused with "Fill in both, or neither." The line says now that 0 is allowed at "At least" and what it does. 0 saves; the order then comes only with nothing there and nothing on the way |
+| P9-03 | A, 9 (C-24, t-69, the lead's ruling `2efc8edd8`) | REOPENED once, CLOSED `a63fe9237` | A tap without an answer: one option stays marked with Save; a tick stays empty and a "Take back" leaves the answer, and "Not saved. Tap again." stands there only after the hub was read and has it not. Second: an unsaved option stood over the name and time of the saved one; now the hub's own answer is named, without "Take back", and t-69 stands for an option too |
+| P9-04 | A, 9 | CLOSED `1b4f332c7` | What is said about a press comes into view: under a field, and at the top of an any-time form after Send and Put right |
+| P9-05 | A, 9 (C-24) | CLOSED `1b4f332c7` | "Take back" of a sent form with the answer lost: the message stayed although the page knew the truth |
+| P9-06 | A, 9 (§8.1), looks | CLOSED `a63fe9237` | An option that is too long says it at itself, in red; before, the line stood under the last one |
+| P9-07 | A, 8C (O-48), looks | CLOSED `a63fe9237` | After "one thing now" was sent, the link "Order one thing now" opened Inventory; it opens the list now, read again |
+| P9-08 | A, 9 (C-20, §5, t-41) | CLOSED `a63fe9237` | "Put right" left open over Start day went out with the new day and came back as a bare code. It belongs to the day of the entry; t-41 stands on top and Send is off. The same for "Take back" |
+| P9-09 | A, 9 (C-1, t-22) | CLOSED `a63fe9237` | The 21st form said "check the fields"; it says "20 forms is the most." |
+| P9-10 | A, 9 (picture 80), looks | CLOSED `a63fe9237` | The field sheet hung on the scrolled page; it stands on the screen |
+| P9-11 | A, 9 (C-31) | CLOSED `a63fe9237` | Another branch while a day was open said "Someone removed this."; the open day is let go and the newest one of that branch opens. The tablet's forms pages name the second day of a date: "Day 1 Mar (2)" |
+| P9-12 | A, 9 (§8.1) | CLOSED `a63fe9237` | "Discard your changes" although nothing was changed; and it counted all fields, not the changed ones |
+| P9-13 | A, 5 (01a S11), looks; found by the fixer | CLOSED `a63fe9237` | The "Add" sheet of the stock table hung on the page as P9-10 did |
+| P9-14 | A, texts (17 §8.3, the lead's ruling 2026-12-30) | CLOSED `a63fe9237` | One Urdu word for a piece everywhere, and the units of the Stock page in Urdu |
+| P9-15 | A, 9 (C-20, t-38) | CLOSED `a63fe9237` | A "Put right" that was sent said nothing; it says "Sent" in view, also when its answer was lost and it is found again |
+| P9-16 | A, 9 (C-33, §6, the lead's ruling `162207eb5`) | CLOSED on build 4 (`9603441ea`) | "As the branch last reported" was the last push of anything; it is the time of the answers shown |
+| P9-17 | A, 9 and older pages (§8.3), looks | CLOSED on build 4 (`781577dbd`) | Urdu letters were cut in one-line boxes while they were typed: the box cuts what is higher than its line. The line is 48 px now, on the forms, the khata, the orders, the stock pages and the owner app. Measured in the kit's Chromium: no ink is lost any more |
+| P9-18 | A, older page, Urdu | CLOSED on build 4 | "Full 1 kg" was torn in the Urdu line of a stock item: the number at one end, the unit at the other. A weight is one piece with its unit now, also in the "Add" sheet |
+| P9-19 | A, older page, looks | CLOSED on build 4 | The head of the Stock page at 390, in both languages: the day and the menu version lay over each other and pushed "More" off the screen. They stand under the title now |
+| P9-20 | A, 9 and 8C (§8.1; 15 S-13, S-14), MAJOR | CLOSED on build 4 | At 800 px the owner app's menu leaves 472 px, and two columns broke the names inside words. Up to 1000 px there is one column, and a day of "Last 14 days" opens on a page of its own as on the phone. The fixer found the same on "Suppliers compared"; Money in stock got the same rule. All 23 owner pages were looked at at 800 in both languages: no other broken word |
+| P9-21 | A, older page and the pages of 8C and 9 | CLOSED on build 5 | The second tap of a quick double tap on Save fell on the button that stood there on the next page. For 0.7 s after a Save that brings another page its buttons take no tap; the page still scrolls |
+| P9-22 | A, older pages (Manager tools at 390), MAJOR | CLOSED on build 5 | The report of a closed day and the Activity log could not be read on a phone. By layout only, at 760 px and below (the lead's ruling); the Urdu line height of the Manager tools cards up to 1000 px (the lead, 2026-12-30) |
+| P9-23 | A, 9 (C-26), looks | CLOSED on build 5 | Wrapped Urdu lines of "Close the day" ran into each other on a phone |
+| P9-24 | A, 8A (O-9, O-17), MAJOR | CLOSED on build 5 | A double tap on Print could make the order without a paper: the second tap fell on "Finished", and the print was sent only after the text had been read. It goes out with the hub's answer now, once, also when the page is left. A paper that did not print is said, by a toast on another page; no printer set up is no longer called "Sent to the printer" |
+| P9-25 | older page (05, My shift) | later, the Urdu task | Half English in the Urdu app. The lead: missing Urdu on older pages is a task of its own, right after 8C and 9 (`urdu-staff-texts.md`) |
+| P9-26 | A, 9 (C-9, t-51), looks | CLOSED on build 6 | A form that was changed and then deleted while it was filled still said "send again" above "no longer used" |
+| P9-27 | A, 9 (C-9, t-51), looks | CLOSED on build 7 | The same when nothing of the form was sent that day: the page said "There is no such form for this day" |
+| P9-28 | A, 8C (O-48), looks | CLOSED on build 8 | "One thing now": "Keep 20 pieces" counted, but the button did not look chosen |
+| P9-29 | older page (05, My shift at 390, English), looks | after 9, not built | "Supplier: …" runs under its amount, and "Cash / 2 payments" under "amount shows after you count"; the amounts can be read and are right |
+| P9-30 | older page (05, Today so far), a wrong number | CLOSED on build 8 | "Petty cash · 1" stood there for two payments: the report's rows are a category and a kind, not payments. The lead's ruling: the amount alone, also for "Petty cash in". The money was right. After 9: the true count (an additive field in the report and in `ZReportIssued`, a version of 05) |
+| P9-31 | older page (01b, People), wording | after 9, not built | The box "What Bilal can do" says "Nothing allowed yet" for a store keeper: the stock rights come from the tablet's Inventory screen (08 S1b-1), and the box counts only what the role gives |
+| P9-32 | A, 9 (C-26, picture 88), looks | CLOSED on build 8 | The line of the closing forms on "Close the day" was white with an amber mark; the whole line is amber now |
+| P9-33 | A, 9 (§8.1), wording | after 9, FIRST on the list | Owner app: after a save, another form is opened and left with "Discard changes": the old "Saved" stands above the list again. The data is right. The fix and its test are ready in a local commit of the fixer, not in the build |
+| P9-34 | older page (owner app, Billing at 390, Urdu), looks | after 9, not built | The add button for bank / Raast stands about 2 px over the edge of its card |
+
+Checks: failing tests first (domain and cloud); typecheck; lint; 104 tests of purchase, stock money, ordering and the page. Open decisions: none, the next is D-13.
+
+Build 2 (`1b4f332c7`, P9-02 to P9-05): failing tests first; typecheck; lint; the forms' tests 35, the limits form, the order rule and the hub's order read 69; the texts in both languages; browser files 08, 15 and 17 on the tablet, 52 passed.
+
+**Build 3, tested commit `a63fe9237`, 2026-12-30: with 02q in it** (the lead's merge; his word: the whole hub suite 7,052 passed, 2 skipped). Table QR ordering stays off. P9-03 (second) and P9-06 to P9-15. Typecheck; lint; the whole client suite 6,569; browser files 08, 15 and 17, 52 passed; the cloud's forms, stock money, ordering and table QR 112. Four cloud files failed at first, only because this server's test database still had the old number 0043; on a new one they pass. The kit's cloud databases were made anew with migrations up to 0047: 74 tables each, row by row the same. The update a live cloud will see (0042 to 0047) was tried on a copy of the 8B data: 73 tables the same; the hub's 0057 and 0058 on a copy: no row of an old table changed. QA's last full round runs on this build or a later one.
+
+**Build 4, 2026-12-30** (P9-16 to P9-20): failing tests first; typecheck; lint; the whole client suite 6,577, after it only two lines of CSS with 52 tests; the cloud's forms 18; browser files 08, 14, 15 and 17, 63 passed; the owner app's own browser files, four sizes in both languages, 288 passed.
+
+**Build 5, 2026-12-30** (P9-21 to P9-24): failing tests first; typecheck; lint; the client suite 6,585; browser files 08, 14, 15, 17 and t1 day close on the tablet 54 passed, 05 (QA19, QA6 phone) on the kiosk 12 passed; the owner app's own browser files 288 passed.
+
+**Build 6, 2026-12-30** (P9-26, and `main` with PR #759, 03a v1.2.27): typecheck; lint; the engine 790; the hub's guest, print, kitchen, Pass, orders and forms tests 1,458; the browser files of the kitchen screen and the Pass 56 passed, of the forms 8. The kit's data stays, QR ordering stays off. Nothing else comes from `main` without the lead's word.
+
+**Build 7, 2026-12-30** (P9-27): typecheck; lint; the client suite 6,587; browser files of the forms 8. From here a minor bug of looks or wording that stops nobody goes on the list "after 9" and is not built.
+
+**Build 8, 2026-12-30** (P9-28, P9-30, P9-32): failing tests first; typecheck; lint; the client suite 6,588, one of them put right after it (it still asked for the count that is gone) and its folders run again; browser: the golden day, 05 QA19 and the phone guard on the kiosk 63 passed, the orders 5, the forms 4. **QA's last full round runs on this build, from scenario 1** (the lead: the round is full and on the very build that is merged).
+
+**Known limit of P9-24, accepted by the lead:** a printer that is failing already, with papers waiting ahead of this one, does not try this one, so only the printer alert says it, as with the kitchen tickets.
+
+**QA CLEAN, 2026-12-30, Phases 8C and 9, on build 8, `d0e5f14e1`.** The last full round, scenarios 1 to 30, ran on this very build, from scenario 1, with 02q and PR #759 in it and table QR switched off (nothing of it was seen by the staff), with the short kitchen path. No blocker, no major, nothing wrong in money, stock or numbers. All P9 bugs of class A are closed, except the ones on the list below; no decision is open. QA says exactly: pictures 76, 86, 87, 89 and the limit form of 75 were laid beside the page on earlier builds, not again on build 8; the states of 76, 86, 87 and 89 were used on build 8 and nothing wrong was noticed.
+
+| DONE (08e-loop §1) | Proof |
+|---|---|
+| 1. Spec READY | 15 v0.4 and 17 v0.4, the lead's; reviews in `docs/reviews/` |
+| 2. TDD, one task per commit | every fix of this round had a failing test or check first and cites its row |
+| 3. Local checks green | builds 1 to 8 above. **No CI has run on the lane;** the whole hub suite did not run again after build 3 (7,052, the lead), since then the hub got PR #759 (its guest, print, kitchen, Pass, orders and forms tests 1,458 on build 6) and no code of ours |
+| 4. Chrome QA clean | above |
+| 5. The lead's review | the lead's to write |
+| 6. Merged to `main`, all checks green | the lead's PR |
+
+**After the round, found by the CI of PR #761 (the lead, 2026-12-30):** `05-manager-qa26.spec.ts`, Urdu, 390: at one scroll place the middle of the card "To verify" stood in the last pixel above the tab bar (753.1 of 754). The Urdu lines of P9-22's cards were 1.9 of their size, so a card ended inside a pixel; they are 36 and 28 px now. The test is as it was. It moves these cards by 1 to 2 px, only in Urdu and up to 1000 px wide; QA looks at that one page again in the kit, the full round is not repeated for it.
+
+New migrations of 8C and 9: cloud `0046_keep_days`, `0047_forms`; the round changed none.
+
+**After 9, looks and wording, in this order:** P9-33 first (an old "Saved" comes back in the owner app; the fix and its test are ready, not in the build); P9-31 (the words are the lead's); P9-29; P9-34; and from P9-30 the true number of petty cash payments. P9-25 belongs to the Urdu task.
 
 ## Phase 8B: DONE list
 
@@ -28,7 +123,7 @@ Method: `docs/plans/08e-loop.md`. Lane `lane-05/inventory-08e`. The lead writes 
 | 3 | Local checks (no CI on a lane push) | done 2026-12-30 | before the last five fixes of 8A came in: typecheck; hub folders suppliers, purchase, inventory, owner view, alerts 1,129; client folders 2,740; cloud 1,281; browser 08, 14, 15 53; golden day 51. With them: client typecheck, the purchase tests 87, events 593, domain 698 (its last third still runs, see the next push). The full CI runs at the merge PR |
 | 4 | Chrome QA clean | done 2026-12-30 | tested commit `b9141d691`; P8B-01 to P8B-48; which part on which build stands in "QA CLEAN" |
 | 5 | Lead review | done 2026-12-30 | below |
-| 6 | Merged to `main` | the PR is open, its full CI runs | |
+| 6 | Merged to `main` | done 2026-12-30 | PR #756, merge commit `ffcbbe522`; all checks green on `71bcd52d1` |
 
 New migrations: hub `0055`, `0056_petty_joins`, cloud `0042_receive_prefilled`. The cloud goes out before the hubs.
 
@@ -49,7 +144,7 @@ New migrations: hub `0054_purchase_orders`, cloud `0041_ordering`. The cloud goe
 
 **Lead's review, 2026-12-30, `9b1bd7d19..c8fb3c5a6`:** all 19 fix commits read. No new migration, event, command, right or error code. The hub changes in two places only: `order-needs` says `need_about` for what a dish with an incomplete recipe uses (O-6), and the printed order names the day of the version it replaces (O-17). Neither moves stock, cost or money. No test skipped, no assertion loosened: the emptied box of plates now follows O-4 and has its own test, a yesterday's draft keeps only the order without an answer (P8A-32), and the receive-only person's test follows O-36. Merged into 8B, 8C and 9; there the purchase tests pass. **Not checked:** the order on a real 58 mm printer, and nothing on the restaurant's hardware.
 
-**Decided by the lead (the question under "Later"):** units are Urdu on every page a branch works on, as in picture 54: one word for one thing. It touches no figure; it goes with the common round of 8C and 9.
+**Owner, 2026-12-30:** (1) units in Urdu are کلو، گرام، لیٹر on every page, also where an older approved picture shows kg, g or L; (2) one word for a recipe everywhere, ریسیپی, also where an older picture or text has ترکیب. Built on `claude/08e-lists-9` (`apps/client/src/i18n/units.ts`), goes with the common round of 8C and 9; no figure changes. Until then the lane keeps the old words: no bug in the round of 8B. (3) Pictures 91 to 101 are approved, cut parts are costed by market price, goods beyond the recipe in a batch get a line of their own on the owner's phone, prepared goods thrown away or eaten by staff in rupees wait for the end of the trial. Phases 10 and 11 stay on paper until the trial is over.
 
 ## Phase 8B: the kit and the bugs (written by the fixer)
 

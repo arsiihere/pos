@@ -29,6 +29,9 @@ const SESSIONS = `SELECT event_id, stream_id, seq, json_extract(payload, '$.busi
 const LEFT_COUNT = `(SELECT COUNT(*) FROM (${SESSIONS} ORDER BY seq DESC LIMIT ${OWNER_DAYS_LIMIT}) s
    WHERE NOT EXISTS (SELECT 1 FROM owner_days x WHERE x.business_day_id = s.event_id))`;
 
+/** ⚠️ 17 v0.4 §3: the sales pages read up to 31 whole days; the forms in them stay in the database */
+const DOC = `json_remove(o.doc_json, '$.forms') AS doc_json`;
+
 /** `owner-days` statement 1, newest first. `closed` is the session's own (a BusinessDayClosed before the next open). */
 export const OWNER_DAYS_SQL = `
 WITH s AS MATERIALIZED (${SESSIONS} ORDER BY seq DESC LIMIT ${OWNER_DAYS_LIMIT}),
@@ -61,13 +64,13 @@ WITH a AS MATERIALIZED (${SESSIONS}),
                FROM owner_days o
               WHERE o.business_date < (SELECT MAX(business_date) FROM d)
                 AND strftime('%w', o.business_date) IN (SELECT strftime('%w', business_date) FROM d))
-SELECT 'target' AS role, t.event_id AS business_day_id, o.doc_json, o.built_at, ${LEFT_COUNT} AS left_count,
+SELECT 'target' AS role, t.event_id AS business_day_id, ${DOC}, o.built_at, ${LEFT_COUNT} AS left_count,
        (SELECT COUNT(*) FROM a, t0 WHERE a.business_date = t0.business_date) AS date_sessions
   FROM t LEFT JOIN owner_days o ON o.business_day_id = t.event_id
 UNION ALL
-SELECT 'prev', o.business_day_id, o.doc_json, o.built_at, NULL, NULL FROM owner_days o, pd WHERE o.business_date = pd.business_date
+SELECT 'prev', o.business_day_id, ${DOC}, o.built_at, NULL, NULL FROM owner_days o, pd WHERE o.business_date = pd.business_date
 UNION ALL
-SELECT 'pool', o.business_day_id, o.doc_json, o.built_at, NULL, NULL FROM ranked r JOIN owner_days o ON o.business_day_id = r.business_day_id
+SELECT 'pool', o.business_day_id, ${DOC}, o.built_at, NULL, NULL FROM ranked r JOIN owner_days o ON o.business_day_id = r.business_day_id
  WHERE r.r <= ${BASELINE_DATES + 1}`;
 
 /**
@@ -78,7 +81,7 @@ export const OWNER_RANGE_SQL = `
 WITH ranked AS (SELECT business_day_id, business_date, doc_json, built_at,
                        DENSE_RANK() OVER (PARTITION BY strftime('%w', business_date) ORDER BY business_date DESC) AS r
                   FROM owner_days WHERE business_date <= @to)
-SELECT business_day_id, doc_json, built_at, business_date >= @from AS in_range, NULL AS left_count
+SELECT business_day_id, json_remove(doc_json, '$.forms') AS doc_json, built_at, business_date >= @from AS in_range, NULL AS left_count
   FROM ranked WHERE business_date >= @from OR r <= @n
 UNION ALL
 SELECT NULL, NULL, NULL, NULL, ${LEFT_COUNT}`;

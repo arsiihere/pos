@@ -67,6 +67,7 @@ export function Shell({
     // ⚠️ 08 v1.4.9 E6-15: no number here (it would need a read on every page)
     { href: '#/delivery-prices', icon: 'pot', label: t('dp.title'), current: route === '/delivery-prices', group: menu },
     { href: '#/stock-shortage', icon: 'clipboard', label: t('ss.title'), current: route === '/stock-shortage', group: menu }, // ⚠️ 16 v0.2 K-8
+    { href: '#/stock-money', icon: 'archive', label: t('sm.title'), current: route === '/stock-money', group: menu }, // ⚠️ 15 v0.4 O-47
     // 08b §8.1: Recipes (plate cost and coverage)
     { href: '#/recipes', icon: 'box', label: t('owner.nav.recipes'), current: route.startsWith('/recipes'), group: menu },
     {
@@ -102,6 +103,8 @@ export function Shell({
     { href: '#/table-qr', icon: 'grid', label: t('owner.nav.table_qr'), current: route === '/table-qr', group: restaurant }, // 02q §6.6
     // ⚠️ 14 v0.3 P-33: whom the branch owes
     { href: '#/suppliers', icon: 'user', label: t('kh.title'), current: route.startsWith('/suppliers'), group: restaurant },
+    // 17 v0.4 C-30: what the staff fill, made and read here
+    { href: '#/forms', icon: 'clipboard', label: t('tfo.title'), current: route.startsWith('/forms'), group: restaurant },
     // ⚠️ 08c v1.1 (01a row A-1; 08 Part C §8 item 3): Settings → Meal people (who eats owner meals)
     { href: '#/meal-people', icon: 'team', label: t('owner.nav.meal_people'), current: route === '/meal-people', group: restaurant },
   ];

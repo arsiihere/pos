@@ -75,6 +75,7 @@ describe('[01b §8] owner shell (design handoff README §9)', () => {
       'Stock items',
       'Delivery prices', // ⚠️ 08 v1.4.9 E6-15
       'Stock shortage', // ⚠️ 16 v0.2 K-8
+      'Money in stock', // ⚠️ 15 v0.4 O-47
       'Recipes', // ⚠️ 08b v1.0 §8.1: the Recipes page joins the Menu section
       '# Restaurant',
       'Floors and tables',
@@ -85,6 +86,7 @@ describe('[01b §8] owner shell (design handoff README §9)', () => {
       'Billing',
       'Delivery', 'Table QR', // ⚠️ 12 v1.4 §11 task 2b
       'Suppliers', // ⚠️ 14 v0.3 P-33
+      'Tasks and forms', // 17 v0.4 C-30
       'Meal people', // ⚠️ 08c v1.1 (01a row A-1; 08 Part C §8 item 3)
     ]);
     expect(nav.querySelector('a[aria-current="page"]')?.getAttribute('href')).toBe('#/staff');
@@ -116,7 +118,8 @@ describe('[01b §8] owner shell (design handoff README §9)', () => {
       'اسٹاک آئٹم',
       'ڈیلیوری کی قیمتیں',
       'اسٹاک میں کمی', // ⚠️ 16 v0.2 K-8
-      'ترکیبیں', // ⚠️ 08b v1.0 §8.1 (draft Urdu, 08b/urdu-todo.md)
+      'اسٹاک میں رکا پیسہ', // ⚠️ 15 v0.4 O-47
+      'ریسیپیاں', // ⚠️ 08b v1.0 §8.1 (draft Urdu, 08b/urdu-todo.md)
       '# ریسٹورنٹ',
       'فلور اور میزیں',
       'کچن اسٹیشن',
@@ -126,6 +129,7 @@ describe('[01b §8] owner shell (design handoff README §9)', () => {
       'بلنگ',
       'ڈیلیوری', 'ٹیبل کیو آر', // ⚠️ 12 v1.4 §11 task 2b
       'سپلائر', // ⚠️ 14 v0.3 P-33
+      'کام اور فارم', // 17 v0.4 C-30
       'کھانے والے لوگ', // ⚠️ 08c v1.1 §8 item 3 (draft Urdu, 08c/urdu-todo.md)
     ]);
     expect(nav.querySelector('.pos-sidenav__foot a')?.textContent).toBe('پاس ورڈ بدلیں');
@@ -162,6 +166,7 @@ describe('[01b §8] owner shell (design handoff README §9)', () => {
       '#/stock-items',
       '#/delivery-prices', // ⚠️ 08 v1.4.9 E6-15
       '#/stock-shortage', // ⚠️ 16 v0.2 K-8
+      '#/stock-money', // ⚠️ 15 v0.4 O-47
       '#/recipes', // ⚠️ 08b v1.0 §8.1
       '#/floors',
       '#/stations',
@@ -172,6 +177,7 @@ describe('[01b §8] owner shell (design handoff README §9)', () => {
       '#/delivery', // ⚠️ 12 v1.4 §11 task 2b
       '#/table-qr', // 02q §6.6
       '#/suppliers', // ⚠️ 14 v0.3 P-33
+      '#/forms', // 17 v0.4 C-30
       '#/meal-people', // ⚠️ 08c v1.1 §8 item 3
     ]);
     expect(nav.querySelector('a[aria-current="page"]')?.getAttribute('href')).toBe('#/staff');

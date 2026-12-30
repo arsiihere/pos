@@ -1,4 +1,3 @@
-import { formatQuantity } from '@pos/domain';
 import type { HubConfigStatus, HubStockItem, HubStockItemMeta, HubStockRow, HubStockRowMeta } from '@pos/events';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import type { HubAdmin, HubError, StockVersions } from '../../../api/hub-admin';
@@ -23,6 +22,7 @@ import { draftKey, loadDraft, removeDraft, restoreDraft, saveDraft } from './dra
 import { StalePrompt } from './StalePrompt';
 import { StartDay } from './StartDay';
 import { shownOnHand, StockTable, toCount, type RowNote } from './StockTable';
+import { quantityText } from '../../../i18n/units';
 
 // §8.2: stock query and config status on open and every 15 s while the page is visible.
 export const REFRESH_MS = 15_000;
@@ -311,7 +311,7 @@ function StockView({ api, onSignedOut }: { api: HubAdmin; onSignedOut: () => voi
       setKept({
         n: touched.size,
         time: hubTimeText(draft.saved_at, clock.utcOffsetMs),
-        changed: changed.map((c) => `${c.name} (${formatQuantity(c.now, rowOf(c.stock_item_id)?.meta.stock_unit ?? 'piece')})`),
+        changed: changed.map((c) => `${c.name} (${quantityText(c.now, rowOf(c.stock_item_id)?.meta.stock_unit ?? 'piece')})`),
       });
     }
   });
@@ -453,7 +453,7 @@ function StockView({ api, onSignedOut }: { api: HubAdmin; onSignedOut: () => voi
     }
     pendingAdds.current.delete(stockItemId);
     const unit = rowOf(stockItemId)?.meta.stock_unit ?? 'piece';
-    setNotes((n) => new Map(n).set(stockItemId, { tone: 'ok', text: fill(t('admin_stock.added'), { n: formatQuantity(quantity, unit) }) }));
+    setNotes((n) => new Map(n).set(stockItemId, { tone: 'ok', text: fill(t('admin_stock.added'), { n: quantityText(quantity, unit) }) }));
     setAdds((a) => {
       const next = new Map(a);
       if (next.get(stockItemId) === quantity) next.delete(stockItemId);

@@ -2,13 +2,21 @@
 
 ## A void asked while the cashier is taking the money — v1.0.110
 
-⚠️ Changed by v1.0.110 (30 Dec 2026, branch `fix/small-after-02q`; bug fix, found by the QA of 02q as M-6). On v1.0.108 (v1.0.109 is 08e's, on its own lane). Client only: no new command, event, error code or live message.
+⚠️ Changed by v1.0.110 (30 Dec 2026, branch `fix/small-after-02q`; bug fix, found by the QA of 02q as M-6). On v1.0.109 (08e's, below). Client only: no new command, event, error code or live message.
 
 | Row | Rule | Tests |
 |---|---|---|
 | **PC-8** | **PC-1 also when nobody told this counter.** A request (a void waiting for the manager) sends no live message to the cash desk, so a bill open with its method chosen did not know of it. Now (1) **Paid reads the bill once more before any money is sent**: if the split has a block of PC-1, nothing is sent and the pay column names the reason and the dish; if that read gets no answer, the payment goes the way it did (CR-3). (2) While the pay panel is open, the bill is read again with the hold's heartbeat (every 3 s), so the reason shows by itself. A block that comes between that read and the payment is PC-2's, as before. (3) Between the two parts of "Part cash, part card" the counter's hold is never let go. | client `desk-pc-close-blocked.test.tsx`: each of the three reasons with no message: no `AddPayment`; the reason shows by itself |
 | **PC-9** | **The open bill at the desk: a quantity stands whole on one row** (QA S-3), "12.25 kg" in Urdu too; a wide one moves the name of its own line, as on the paper (03c IM-10). Counts keep their column. | e2e `02b-small-fit.spec.ts` (0.5, 1.25 and 12.25 kg, both languages) |
 | **PC-10** | **A slip's code belongs to the amount it was typed for** (the lead, 30 Dec 2026, on a remark of QA). While Card, or any method with a reference, is chosen and the amount due of the split changes (a void, a discount, an item), the typed code is emptied, Paid is not possible until it is typed again, and the panel says once "The bill changed: Rs 5,000 → Rs 4,500" (en + ur), so the cashier compares the slip. The same when the hub refuses the old amount, and when a code kept for the bill (QA6-33) comes back to another amount. The same amount due empties nothing; another card or wallet has its own amount. Was: the old code stayed and Paid was green. | client `desk-pc-close-blocked.test.tsx`: Card and wallet, the refusal, the same amount, Urdu |
+
+## Tasks and forms (17 v0.4 §9) — v1.0.109
+
+**v1.0.109 — READY (2026-12-30, with 17 v0.4; 08e Phase 9, N-1).** On v1.0.108 (v1.0.106 is 02q's, on its own branch). The rules are in [17](17_Tasks_and_Forms_Spec_v0.4.md); markers "⚠️ 17 v0.4 (row X)" stand in the code.
+
+| Row | Change |
+|---|---|
+| T-6 | Close the day: the amber row of the closing forms, with Open; it never holds the Close button, and there is no row when there is nothing to say (17 C-26). The closed day and Manager tools show the forms' card (17 C-25). |
 
 ## The desk never says "nothing was taken" when money was taken — v1.0.108
 

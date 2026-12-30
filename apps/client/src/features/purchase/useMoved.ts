@@ -6,8 +6,18 @@ let still: ReturnType<typeof setTimeout> | undefined;
 /** A sheet closed under a tap: the second of a double tap must not fall on what lay under it (QA P8B-38). */
 export function holdTaps(ms = 700): void {
   clearTimeout(still);
-  document.body.style.pointerEvents = 'none';
-  still = setTimeout(() => (document.body.style.pointerEvents = ''), ms);
+  const { style } = document.body;
+  style.pointerEvents = 'none';
+  still = setTimeout(() => (style.pointerEvents = ''), ms);
+}
+
+let held: ReturnType<typeof setTimeout> | undefined;
+/** A Save brought another page: its buttons do not take the second of a double tap (QA P9-21, P9-24); the page still scrolls. */
+export function holdButtons(ms = 700): void {
+  clearTimeout(held);
+  const { dataset } = document.body;
+  dataset['held'] = '';
+  held = setTimeout(() => delete dataset['held'], ms);
 }
 
 /**

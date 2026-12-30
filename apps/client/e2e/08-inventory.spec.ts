@@ -421,13 +421,16 @@ test('[08e #42; S1a-14; QA P1-09] an Urdu item name never turns its number round
   for (const lang of ['en', 'ur'] as const) {
     await open(lang);
     const entry = page.locator('.inv__entry').first();
-    await expect(entry).toContainText(`${onion} 34 kg`);
+    const kg = lang === 'ur' ? 'کلو' : 'kg'; // 08 v1.4.12 W-1
+    await expect(entry).toContainText(`${onion} 34 ${kg}`);
     const check = async (sel: string) => {
       for (const [name, number] of [['Beef mince', '21'], [onion, '34']] as const) {
-        const d = await drawn(sel, name, number, 'kg');
+        const d = await drawn(sel, name, number, kg);
         const [nameAt, numberAt, unitAt] = d.x as [number, number, number];
-        expect(numberAt, `${lang} ${sel} ${name}: the number before its unit`).toBeLessThan(unitAt);
-        if (d.rtl) expect(unitAt, `${lang} ${sel} ${name}: the amount after the name`).toBeLessThan(nameAt);
+        // 08 v1.4.12 W-1: an Urdu unit is read from the right, as its number (pictures 54, 63)
+        if (d.rtl) expect(unitAt, `${lang} ${sel} ${name}: the number before its unit`).toBeLessThan(numberAt);
+        else expect(numberAt, `${lang} ${sel} ${name}: the number before its unit`).toBeLessThan(unitAt);
+        if (d.rtl) expect(numberAt, `${lang} ${sel} ${name}: the amount after the name`).toBeLessThan(nameAt);
         else expect(nameAt, `${lang} ${sel} ${name}: the amount after the name`).toBeLessThan(numberAt);
       }
     };
