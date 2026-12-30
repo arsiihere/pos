@@ -110,6 +110,15 @@ describe('[15 v0.4 O-47] money in stock', () => {
     expect(data.limited).toBe(1);
   });
 
+  it('[P9-01, O-46] used 0 beside a dish without a complete recipe: "not known", under "No limit set", out of the sum and of the number; "At most" still counts, and may be less', async () => {
+    const none = (id: string) => held(id, 8_000, 0, { more_used: true });
+    await limit(mutton, 'g', { days: 3 });
+    await push([none(mutton)], [paid(mutton, 250_000, 1_000, '2026-12-01')]);
+    expect(await read()).toMatchObject({ above: [], sum_minor: null, limited: 0, no_limit: [{ use: 'not_known', days: null, per_day: null, more_used: true, limit: null, all_minor: 2_000_000 }] });
+    await limit(mutton, 'g', { max: 5_000 });
+    expect(await read()).toMatchObject({ above: [{ use: 'not_known', too_much: 3_000, more_used: true }], sum_minor: 750_000, sum_maybe_less_minor: 750_000, limited: 1 });
+  });
+
   it('[O-46, O-47] without a rate: no rupees, never 0, last in the list and named beside the sum; the charged quantity; a rate of another unit', async () => {
     for (const id of [mutton, rice]) await limit(id, 'g', { max: 1_000 });
     await limit(oil, 'ml', { max: 1_000 });

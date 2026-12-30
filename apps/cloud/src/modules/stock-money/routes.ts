@@ -32,7 +32,7 @@ const limitOf = (i: ItemRow): StockMoneyRow['limit'] => (i.max_qty !== null && i
 function rowOf(item: ItemRow, h: OwnerStock['items'][number], there: number, line: OwnerDeliveries['items'][number]['newest'] | undefined): { row: StockMoneyRow; limited: boolean } {
   const last = line === undefined ? null : { amount_minor: line.amount_minor, qty: line.billed_qty ?? line.qty_stock_units };
   const rate_minor = last && realRate({ amount_minor: last.amount_minor, came_qty: last.qty, good_qty: 0, back_minor: 0, let_off_minor: 0 }, h.stock_unit).rate_minor;
-  const { enough, ...money } = stockMoney({ stock_unit: h.stock_unit, there, used: h.used, sale_days: h.sale_days, limit: limitOf(item), last });
+  const { enough, ...money } = stockMoney({ stock_unit: h.stock_unit, there, used: h.used, more_used: h.more_used, sale_days: h.sale_days, limit: limitOf(item), last });
   return {
     limited: enough !== null,
     row: {
@@ -41,7 +41,6 @@ function rowOf(item: ItemRow, h: OwnerStock['items'][number], there: number, lin
       stock_unit: h.stock_unit,
       there,
       counted: h.counted,
-      use: h.used === null ? 'not_known' : money.per_day === null ? 'few_days' : 'known',
       more_used: h.more_used ?? false,
       limit: enough === null ? null : limitOf(item),
       ...money,

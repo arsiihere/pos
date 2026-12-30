@@ -115,12 +115,16 @@ export interface StockMoneyQuery {
   there: number;
   /** what the dishes used on all its sale days; null = no published recipe uses it */
   used: number | null;
+  /** a dish without a complete recipe uses it too: beside `used` 0 the use is not known */
+  more_used?: boolean;
   sale_days: number;
   limit: { max: number } | { days: number } | null;
   /** the last amount asked for it, and the quantity it was asked for */
   last: { amount_minor: number; qty: number } | null;
 }
 export interface StockMoney {
+  /** `few_days` = fewer sale days than say something */
+  use: 'known' | 'few_days' | 'not_known';
   /** whole days of goods; null = the use is not known, or 0 */
   days: number | null;
   /** used a day, for the eye; null = not known */
@@ -134,12 +138,14 @@ export interface StockMoney {
 
 /** O-45, O-46. */
 export function stockMoney(q: StockMoneyQuery): StockMoney {
-  const used = q.used === null || q.sale_days < STOCK_MONEY_DAYS_MIN ? null : BigInt(q.used);
+  const use = q.used === null || (q.used === 0 && q.more_used === true) ? 'not_known' : q.sale_days < STOCK_MONEY_DAYS_MIN ? 'few_days' : 'known';
+  const used = use === 'known' ? BigInt(q.used!) : null;
   const over = BigInt(q.sale_days);
   const enough = q.limit === null ? null : 'max' in q.limit ? q.limit.max : used === null ? null : Number((BigInt(q.limit.days) * used + over - 1n) / over);
   const too_much = enough === null ? 0 : Math.max(0, q.there - enough);
   const minor = (qty: number): number | null => (q.last === null || q.last.qty <= 0 ? null : Number(half({ num: BigInt(qty) * BigInt(q.last.amount_minor), den: BigInt(q.last.qty) })));
   return {
+    use,
     days: used === null || used === 0n ? null : Number((BigInt(q.there) * over) / used),
     per_day: used === null ? null : Number(half({ num: used, den: over })),
     enough,

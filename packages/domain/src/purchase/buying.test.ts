@@ -80,10 +80,10 @@ describe('15 v0.4 T-23: short and late of O-42', () => {
 describe('15 v0.4 T-25: stockMoney', () => {
   const mutton = { stock_unit: 'g' as const, there: 60_000, used: 84_000, sale_days: 14, limit: { days: 3 }, last: { amount_minor: rs(8_000), qty: 4000 } };
   it('10 days of goods, 42 kg too much, Rs 84,000', () => {
-    expect(stockMoney(mutton)).toEqual({ days: 10, per_day: 6000, enough: 18_000, too_much: 42_000, too_much_minor: rs(84_000), all_minor: rs(120_000) });
+    expect(stockMoney(mutton)).toEqual({ use: 'known', days: 10, per_day: 6000, enough: 18_000, too_much: 42_000, too_much_minor: rs(84_000), all_minor: rs(120_000) });
   });
   it('at most, with and without a use', () => {
-    expect(stockMoney({ stock_unit: 'ml', there: 26_000, used: null, sale_days: 0, limit: { max: 20_000 }, last: { amount_minor: rs(500), qty: 1000 } })).toEqual({ days: null, per_day: null, enough: 20_000, too_much: 6000, too_much_minor: rs(3_000), all_minor: rs(13_000) });
+    expect(stockMoney({ stock_unit: 'ml', there: 26_000, used: null, sale_days: 0, limit: { max: 20_000 }, last: { amount_minor: rs(500), qty: 1000 } })).toEqual({ use: 'not_known', days: null, per_day: null, enough: 20_000, too_much: 6000, too_much_minor: rs(3_000), all_minor: rs(13_000) });
   });
   it('no limit: nothing is too much', () => {
     expect(stockMoney({ ...mutton, there: 100_000, used: 70_000, limit: null, last: { amount_minor: rs(300), qty: 1000 } })).toMatchObject({ days: 20, enough: null, too_much: 0, all_minor: rs(30_000) });
@@ -92,6 +92,15 @@ describe('15 v0.4 T-25: stockMoney', () => {
     expect(stockMoney({ ...mutton, used: null })).toMatchObject({ enough: null, too_much: 0, days: null });
     expect(stockMoney({ ...mutton, sale_days: 6 })).toMatchObject({ enough: null, days: null, per_day: null });
     expect(stockMoney({ ...mutton, sale_days: 7 }).enough).toBe(36_000);
+  });
+  it('[P9-01] used 0 beside a dish without a complete recipe is not known: no days, no limit in days; "At most" goes on; above 0 nothing changes', () => {
+    const none = { ...mutton, used: 0, more_used: true };
+    expect(stockMoney(none)).toEqual({ ...stockMoney({ ...mutton, used: null }), use: 'not_known' });
+    expect(stockMoney(none)).toMatchObject({ use: 'not_known', days: null, per_day: null, enough: null, too_much: 0 });
+    expect(stockMoney({ ...none, sale_days: 6 }).use).toBe('not_known');
+    expect(stockMoney({ ...none, limit: { max: 50_000 } })).toMatchObject({ use: 'not_known', enough: 50_000, too_much: 10_000 });
+    expect(stockMoney({ ...mutton, more_used: true })).toEqual(stockMoney(mutton));
+    expect([stockMoney({ ...mutton, used: 0 }).use, stockMoney({ ...mutton, sale_days: 6 }).use]).toEqual(['known', 'few_days']);
   });
   it('used 0: all of it is too much; no rate: no rupees; enough is rounded up once', () => {
     expect(stockMoney({ ...mutton, used: 0 })).toMatchObject({ days: null, per_day: 0, enough: 0, too_much: 60_000 });
