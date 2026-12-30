@@ -184,4 +184,4 @@ html[data-kb="up"] .pu.staff.phone .ph-band:not(:has(> .abns--phone > *, > .phon
 
 /* ⚠️ 02b v1.0.73 LF-4 (QA S-1): Urdu floor — a free table's seats on one row, with room under "free" (Urdu's tall letters
    at 22 px / 1.15 stood in the row above) */
-[dir="rtl"] .dn-t--free .dn-t__n { font-size: 17px; line-height: 1.9; white-space: nowrap; }
+[dir="rtl"] .dn-t--free .dn-t__n { margin-block-start: 10px; font-size: 17px; line-height: 1.9; white-space: nowrap; }

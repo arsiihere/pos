@@ -115,6 +115,14 @@ test('[02b LF-4] Urdu floor: a free table reads "free" and under it its seats on
     const all = await seats.evaluateAll((els) => els.map((el) => ({ text: el.textContent, wide: el.scrollWidth > el.clientWidth + 1, room: parseFloat(getComputedStyle(el).lineHeight) / parseFloat(getComputedStyle(el).fontSize) })));
     await s.page.screenshot({ path: test.info().outputPath(`floor-${width}.png`) });
     expect(all.filter((x) => x.wide || x.room < 1.7), `${width} x ${height}`).toEqual([]);
+    // Urdu's letters reach far above and below their row: the two words' middles stand well apart (they touched at 28 px)
+    const apart = await s.page.locator('.dn-t--free').evaluateAll((tiles) =>
+      tiles.map((t) => {
+        const [a, b] = ['.dn-t__st', '.dn-t__n'].map((q) => t.querySelector(q)!.getBoundingClientRect());
+        return Math.round(b!.top + b!.height / 2 - (a!.top + a!.height / 2));
+      }),
+    );
+    expect(Math.min(...apart), `${width} x ${height}: ${apart.join(', ')}`).toBeGreaterThanOrEqual(36);
     for (const el of await seats.all()) expect(await el.evaluate(rows), `${width} x ${height}`).toBe(1);
   }
   await s.context.close();
