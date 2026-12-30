@@ -136,6 +136,10 @@ In the same build, P8B-38 (A, O-23): a double tap on an order in "Which order is
 
 And P8B-39 (A, O-24): an item that lacks at most 2 % has arrived, but the form of a second delivery for the same order asked for it again and stopped Save until "Did not come". It is no row of the form any more; if some of it does come, it is added like any other item.
 
+P8B-37, 38 and 39 were found in QA's full round on `941a015b1` (three days, money, stock, sheets, drawer and owner app as on paper; no blocker, no major; left out: scenario 5 with 25 items). They come in one build. Checks: typecheck, lint, 1,953 related tests, browser files 14, 15 and 08-inventory 53 green.
+
+**FOR THE LEAD, noted by QA, not logged as bugs, nothing built:** (1) "Which order is this?" and the correction form take one order only, when a delivery holds the goods of two; the Receive form can pick both. (2) Order goods (8A): an item added with "+ Add an item" is not shown on that page, "Nothing to order" stays on top; it stands only on "See the orders".
+
 No bug open besides the re-tests of P8B-37 to P8B-39. The last full round runs on this build.
 
 ## Phase 8A: the kit and the bugs (written by the fixer)
