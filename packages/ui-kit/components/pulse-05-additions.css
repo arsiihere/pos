@@ -119,3 +119,11 @@
    the frames; no text of the staff screens is under 14px (05 v1.0.58 QA6). Ties the frame's rules, wins by order. */
 :where(div):is(.b5-tk, .b5-adv) > span > span { font-size: 14px; }
 :where(div).b5-by span { font-size: 14px; }
+/* on a phone a row's amount goes under its name when both do not fit beside each other (QA P9-29) */
+@media (max-width: 480px) {
+  :where(div):is(.b5-tk, .b5-adv) { display: flex; flex-wrap: wrap; }
+  :where(.b5-tk, .b5-adv) > span:not(.a, .av, .b5-pay__i) { flex: 1 1 130px; }
+  :where(.b5-tk, .b5-adv) > :is(.av, .b5-pay__i) { flex: none; }
+  :where(.b5-tk, .b5-adv) > .a { margin-inline-start: auto; }
+  :where(.b5-tk) > .b5-by { flex: 1 0 100%; }
+}
