@@ -26,8 +26,8 @@ import { applyEvent } from './apply-event.js';
 import { compatible, currentProgram, freshnessOf, joinLine, withMember, workOf, type WorkLoad } from './batch.js';
 import { effectiveCapacity } from './capacity.js';
 import { orderInEngine } from './lifecycle.js';
-import { liveProfiles } from './live.js';
-import { isQueued, queuedCandidates } from './queued.js';
+import { liveProfiles, liveReads } from './live.js';
+import { isQueued, landReads, queuedCandidates, type LandReads } from './queued.js';
 import { bookingAt, type Booking } from './overload.js';
 import { addInterval, earliestFit, occupancy, occupiedCook, removeInterval } from './profile.js';
 import { deadlineFor, memberOrder } from './priority.js';
@@ -214,6 +214,8 @@ export type Ctx = {
   cooking: Map<string, EngineLine[]>;
   reservations: Map<string, Reservation[]>;
   live: Map<number, Record<string, Profile>>;
+  /** ⚠️ 03a v1.2.27 LR-1: the live reads of this state, shared by this pass */
+  reads: LandReads;
   memo: Map<number, Map<string, boolean>>;
   step: number | null;
 };
@@ -234,6 +236,7 @@ export function ctxOf(state: EngineState): Ctx {
     cooking,
     reservations: new Map(),
     live: new Map(),
+    reads: landReads(liveReads(state)),
     memo: new Map(),
     step: step === undefined || !(step >= 1) ? null : step,
   };
@@ -242,7 +245,7 @@ export function ctxOf(state: EngineState): Ctx {
 function liveAt(c: Ctx, t: number): Record<string, Profile> {
   let v = c.live.get(t);
   if (v === undefined) {
-    v = liveProfiles(c.state, c.ids, t);
+    v = liveProfiles(c.state, c.ids, t, c.reads.live);
     c.live.set(t, v);
   }
   return v;
@@ -329,14 +332,15 @@ function fills(state: EngineState, station: StationRuntime): boolean {
 
 // The auto-fill candidates of a slot station at now: placed (booked), not yet due, eligible at now ≥ d − max_early_ms.
 // ⚠️ 03a v1.2.10 §3.6.1 item 2 (review B-2): a priority line is eligible from d_p − max_early_ms.
-function fillCandidates(state: EngineState, station: StationRuntime, now: number): EngineLine[] {
+function fillCandidates(c: Ctx, station: StationRuntime, now: number): EngineLine[] {
+  const { state } = c;
   const out: EngineLine[] = [];
   const cap = Math.max(1, effectiveCapacity(station));
   for (const id of station.unfired) {
     const line = state.lines[id];
     if (!ready(state, line) || line.booked === null || line.fire_ms! <= now) continue;
     // ⚠️ 03a v1.2.20 EF-1: a queued line (late only because of the queue, queued.ts) is a candidate at any now
-    if (now >= deadlineFor(state, line, cap) - line.max_early_ms || isQueued(state, line, now)) out.push(line);
+    if (now >= deadlineFor(state, line, cap) - line.max_early_ms || isQueued(state, line, now, c.reads)) out.push(line);
   }
   return out;
 }
@@ -384,7 +388,7 @@ function fillOrder(state: EngineState, lines: EngineLine[], now: number, pol: Re
 // booking's capacity only).
 function fillStation(c: Ctx, station: StationRuntime, now: number): EngineLine[] {
   if (!fills(c.state, station)) return [];
-  const cands = fillCandidates(c.state, station, now);
+  const cands = fillCandidates(c, station, now);
   if (cands.length === 0) return [];
   const cap = effectiveCapacity(station);
   let W = liveAt(c, now)[station.station_id]!;
@@ -415,7 +419,7 @@ function fillLoad(c: Ctx, station: StationRuntime, now: number): Fire | null {
     .filter((l) => l.fire_ms > now && loadReady(c.state, l))
     .sort((a, b) => a.fire_ms - b.fire_ms || byId(a.load_id, b.load_id));
   for (const load of loads) {
-    if (!load.order_item_ids.every((id) => { const l = c.state.lines[id]; return l !== undefined && isQueued(c.state, l, now); })) continue;
+    if (!load.order_item_ids.every((id) => { const l = c.state.lines[id]; return l !== undefined && isQueued(c.state, l, now, c.reads); })) continue;
     const without = removeInterval(W, load.booked, load.booked.units, () => {});
     if (earliestFit(without, now, 0, load.booked.end - load.booked.start, load.booked.units, cap) !== now) continue;
     const pulled = pullIns(c.state, station, load, new Set(load.order_item_ids), now);
@@ -707,7 +711,7 @@ function softCandidates(c: Ctx, station: StationRuntime, t: number, before: numb
       if (line.fire_ms! <= t) continue;
       // ⚠️ 03a v1.2.20 EF-1: a queued line is eligible before d − max_early_ms too: the instants it may become queued,
       // and every window that opens from t
-      for (const q of queuedCandidates(state, line, t)) add(q);
+      for (const q of queuedCandidates(state, line, t, c.reads)) add(q);
       const from = Math.min(e, t);
       if (e < line.fire_ms!) add(e); // eligible only before its own fire
       for (const r of reservations) if (r.key !== id && r.booked.end - line.prep_ms > from) add(r.booked.end - line.prep_ms);
@@ -719,7 +723,7 @@ function softCandidates(c: Ctx, station: StationRuntime, t: number, before: numb
       if (load.fire_ms <= t) continue;
       for (const id of load.order_item_ids) {
         const line = state.lines[id];
-        if (line !== undefined) for (const q of queuedCandidates(state, line, t)) add(q);
+        if (line !== undefined) for (const q of queuedCandidates(state, line, t, c.reads)) add(q);
       }
     }
   }

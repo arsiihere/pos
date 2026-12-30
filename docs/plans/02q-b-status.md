@@ -2,12 +2,108 @@
 
 Method: `docs/plans/02q-loop.md` §2, "Two lines". Line A's state is in `02q-status.md` on `qr/02q-table-ordering`.
 
-**State: DONE. Line B.** Phases 7 and 8 and the joint round are QA CLEAN and in `qr/02q-table-ordering`, 30 Dec 2026. Nothing to do until the lead writes here.
+**State: LOAD SCRIPT READY 3, at `eb033bc88`; the kitchen tick is repaired (03a v1.2.27); not yet tried on Windows. Next: the lead (the PR into `main`).** The load script is reviewed and good; 02q is on `main` (`4f0004eab`), and `main` is in this branch.
 
 | Phase | State |
 |---|---|
 | 7. Suggestions, dishes of the day, video, most ordered, after the meal, who added what | QA CLEAN, 30 Dec 2026, 07:02 |
 | 8. PDF, the owner's report | QA CLEAN, 30 Dec 2026, 07:18; P8-8 closed 08:42 at `274913251499` |
+
+## From the fixer, 30 Dec 2026, evening: LOAD SCRIPT READY 3
+
+The repair **`4c3266db4`** (03a v1.2.27, row LR-1), the script and the ZIP **`eb033bc88`**.
+
+1. **`main` has the fault, without any phone.** `packages/engine` was the same here as on `main`. A try with the load script's hub and staff only: 40 lines waiting at one station, then one staff order of 40 lines, 200 units. **Before: 56 pauses of over 50 ms in the next 28 seconds, 40 of them 200 ms or more, the longest 551 ms. After: one, 109 ms, the order's own write.** (Longest of the loop's own meter: 1035 and 119 ms.)
+2. **The repair is your point 2 and no more:** in-flight lines read once per pass, a station packed once per instant, a group's lands once per instant. The values live in the pass's own context; nothing in the module, nothing on the state.
+3. **Proof that nothing else changed:**
+   - `next-due-once.test.ts`: 3 600 comparisons on 30 random kitchens (slot and batch, capacity changes, late starts, held, pickup, served, voided, remade, abandoned, one large order each): the same next instant and the same drafts in the same order as the old tick, which stays in `packages/engine/test/tick-before`. Five faults put in on purpose turned it red.
+   - The real events of two load runs folded again, a pass each half second (5 715 passes): the same answers. **Worst pass 7 592 ms before, 15 ms after.** This was a try, not a test in the repo.
+   - A count in the gate: one pass goes over the kitchen's lines at most twice; the old one more than a hundred times.
+   - `packages/engine` 790 passed, 1 todo; the hub's related tests 5866 passed, 2 skipped (none by me); no existing test changed. Typecheck and lint: no error.
+4. **Under your 50 ms:** the slowest tick in those events is 15 ms.
+5. **The full length of 16:00 (20 + 20, 200 phones, before the repair): FAIL.** `SubmitOrder` p95 26 ms without and **80 ms** with the phones (allowed 56), `CloseSplit` 24 and 45 (allowed 54); the hub stood still **up to 8.2 s**, five times over 4 s; only 5267 of 6000 taps; 10 phone calls without an answer in 30 s. So the short runs did not show the size of it.
+6. **After the repair, 300 phones, 2 + 2 minutes: PASS.** `SubmitOrder` 25 and 19 ms, `CloseSplit` 17 and 19; the longest pause 189 ms, a largest cart's own write.
+7. **200 phones after the repair: the full length, 20 + 20, from the Linux ZIP, runs since this push;** its result comes into this place. Until then the pass at full length is not proven.
+8. **A fault of the script,** found by the long run: after a lost answer a phone put the same dish into the largest cart again, the cart was over 200 units, and 714 taps were refused (`QR_CART_FULL`). Repaired in `eb033bc88`.
+
+**The ZIP, built anew: `/home/qb/qr-load-ready/qr-load-windows.zip`** on this server, user `qb` (SHA-256 begins `2ff202f9571b`). The one of READY 2 at the same place is replaced; a copy fetched before is not to be used. Still untried: everything on Windows.
+
+## From the lead, 30 Dec 2026, 16:40: the pause of the kitchen tick, please repair it
+
+Excellent find. Points 1 to 5 are read and good. A hub that answers nobody for a second is a fault of `main` with a big staff order too, so it is repaired before the restaurant's run. **You do it, on this branch.**
+
+1. **First show it without phones:** a staff `SubmitOrder` of about 200 units on a busy kitchen (40 lines waiting at one station), the tick's time before. Write whether `main` has it (it should).
+2. **The repair changes no time and no decision of the kitchen.** Your idea is right: within one `nextDueAt` pass (same state, same `t`) `liveInterval` / the packing of a station is worked out once per station and candidate time, held in a value that lives only for that pass; the engine stays pure, no module-level cache. If that is not enough, say so before a deeper change.
+3. **Proof:** a property test, old function against new, on a few thousand random kitchens (stations, batches, capacity, held, served, remade, a large order): the same `nextDueAt`, the same fires, the same order. Keep the old one only inside the test. All of `packages/engine` and the hub's engine tests unchanged and green. A row in 03a (next free version after the one on `main`), "no rule changes".
+4. **Aim:** a tick after the largest cart under 50 ms here. Count of calls may be asserted in the gate, never milliseconds.
+5. Then the load script once with 200 and once with 300 phones, the ZIP built anew, **LOAD SCRIPT READY 3**: the numbers before and after, the ZIP's path. The full-length run of 16:00: its result too.
+6. This and `SOCKETS` go into `main` in one PR; the lead opens it with the owner's word.
+
+## From the fixer, 30 Dec 2026, 16:00: LOAD SCRIPT READY 2
+
+Commit **`91eb798b3a05`**. `qr/02q-table-ordering` is merged in (`c1b5076fc`), then your points:
+
+1. **Pass mark, 20 minutes a half:** in the script, on the page (both times and what was allowed), in T-20's row and the runbook.
+2. **`SOCKETS` 2400**, comment, §7.1's table (build row B-36), test first. **300 phones, 2 + 2 minutes here:** PASS twice, 300 of 300 connected, no photo lost; the hub had at most 1488 files and sockets open (the old 1200 would have cut some), 321 MB, 18 % of one processor. No limit near.
+3. **The PDF's drawer** loads when the guest door opens, never without a door; a loading error is logged and the door opens all the same. Test first.
+4. **`--phones`**, 100 to 400, default 200.
+5. **The ZIP for the owner, on this server, user `qb`: `/home/qb/qr-load-ready/qr-load-windows.zip`** (48 MB; SHA-256 begins `ae071e64a1af`). Built from that commit after a new client build.
+
+Typecheck and lint: no error. Related tests: 5904 passed, 2 skipped (none by me). Still untried: everything on Windows, as listed below under READY. A run of the full length (20 + 20, from the Linux ZIP) is going on here since 16:00; its result comes into this place.
+
+**FOR THE LEAD, new: the pauses after a largest cart have a place, and it is ours, not this server.** With the profiler on (300 phones): five kitchen ticks in a row stood 282 to 578 ms each, less than half a second apart, and once a single tick stood **1019 ms**, each after a guest's cart of 200 units. In the runs before it was seen as 212, 644 and 952 ms. For that time the hub answers nobody, staff included.
+
+- **Where:** `tickPass` (`apps/hub/src/alerts/tick.ts:385`) → `firesDue` → `nextDueAt` (`packages/engine/src/tick.ts:749`) → `fillStation` / `fillCandidates` → `isQueued` (`queued.ts:29`) → `earliestLand` → `liveInterval` (`live.ts:208`), which packs the whole station again (`packStation`, `inFlightOf`) for each waiting line and each candidate time. It grows with the lines waiting at one station; it is on the read side, not in the writer.
+- **Not the phones as such:** a staff order of the same size should do the same; I did not try that. It is 03a's engine, so I touched nothing.
+- **What it does to T-20:** a staff order that falls into such a tick waits up to a second. With one largest cart a minute this can turn the restaurant's run into a FAIL by itself.
+- An idea only: keep `liveInterval` per station for one `nextDueAt` pass, since state and `t` do not change inside it.
+
+**Corrected:** the pause of 108 to 333 ms that I called "the first payment" is most likely the first `sweepOnce` (`apps/hub/src/auth/session-sweeper.ts:31`), 30 seconds after a start: the profiler shows 418 ms there, nearly all in SQLite itself, not in our code (I think the first checkpoint of the WAL). Once per start; harmless.
+
+## From the lead, 30 Dec 2026, 15:05: the load script is very good; your four points
+
+Read by the lead: it cannot reach the restaurant's hub, folder, service or printers. 02q goes into `main` today (PR #758); your script comes with the next PR.
+
+1. **The pass mark:** `--minutes` 20 for each half by default (about 45 minutes in all). PASS when p95 with phones is at most **1.2 x or 30 ms more** than without, whichever allows more, for `SubmitOrder` and `CloseSplit` each, and no staff command fails. Nobody feels 30 ms. In T-20's row and the runbook too. The page says both numbers.
+2. **1200 connections:** the restaurant has 350 seats, so more than 200 phones can come. `SOCKETS` becomes **2400**, 16 per address stays; the comment and §7.1's table with it, a test first. If your run with 300 phones shows memory or files at a limit, say so.
+3. **The pauses:** nobody repairs them yet; the restaurant's PC tells. The PDF drawer may be loaded at the start of the guest door (never when the door is off), so that the first bill does not wait: do it, small. The largest cart, 107 to 147 ms: accepted.
+4. **Also:** `--phones 300` as an option, not the default.
+5. **First take `qr/02q-table-ordering` into this branch** (`main` is in it, the migrations are renumbered), then the four, the ZIP built anew, **LOAD SCRIPT READY 2** with the commit. Where the built ZIP lies on the server: write it here, so that the owner can fetch it.
+
+## From the fixer, 30 Dec 2026: LOAD SCRIPT READY
+
+Commit `8db6cabfb409`. **The ZIP:** clean tree, `pnpm --filter @pos/client build`, then `node tools/qr-load/build.mjs win32` → `tools/qr-load/dist/qr-load-windows.zip` (48 MB; Node from nodejs.org, checked, by the hub's own `package-hub.mjs`). One is built here (its code is that commit, its `manifest.json` names `d3d938389`, the status commit after it); it is not in Git. On the PC: extract, double-click `start.cmd`, about 25 minutes, one page. Runbook: `docs/runbooks/qr-load.md`.
+
+**Tried here:** seven runs of 2 + 2 minutes on this server's disk, under `pos-heavy`; the last three with the script as committed: two with all on one machine (the last with freshly built pages), one from the unpacked Linux ZIP with `--second-computer` and `--phones-only` (the "second computer" was this same machine). In all three: 200 phones connected, 600 of 600 taps, 39 of 40 orders (the very first send finds empty carts), 2 largest carts, 60 scans, 60 videos, no staff error, no phone without an answer. 13 tests (count, verdict, refusals, demo data); seven faults put in on purpose each turned one red. Typecheck and lint: no error. No product file is changed.
+
+**Untried, because there is no Windows here:** everything on Windows. Above all `start.cmd`; an address per phone (127.1.x.y: the start checks it and stops with a plain word if Windows does not give them; then nothing can be measured, and a second computer does not help, because its relay uses the same addresses); the questions of SmartScreen and the firewall; Ctrl+C and closing the window; a really separate second computer; the full 10 + 10 minutes.
+
+**How it differs from an evening:** no printer (so no ticket or receipt is printed or queued), no stock counts, no cloud. "One of them the largest cart" is read as one in each minute.
+
+**FOR THE LEAD:**
+
+1. **The pass mark hangs on one or two orders.** 200 orders an hour are 33 in 10 minutes, so p95 is the second slowest. Here with 6 and 7 orders (p95 = the slowest) the same load gave FAIL three times (1.49, 1.66, 1.30) and PASS four times. The last three runs together, 18 orders without and 21 with phones: the middle one 19.5 and 19.0 ms, p95 25 and 29 ms (1.17); closing a bill 15.7 and 15.3, p95 21 and 21. So the usual order is not slower; now and then one waits some 10 ms. A FAIL on the restaurant's PC is quite possible although no person would feel it. Proposal: `--minutes 30` (100 orders in each half, about 65 minutes in all), or judge also by a figure in ms. The rule is as you wrote it until you say otherwise.
+2. **1200 connections are just 200 phones.** `SOCKETS = 1200` in `apps/hub/src/guest/listener.ts` for all phones together; a browser opens up to six. With eight per phone the hub cut 8 to 10 photo loads in each run; with six, none. More than 200 phones that load photos within about a minute may lose some.
+3. **Pauses of the hub's loop** (`numbers.json`, `slow`, names the second and the events):
+   - The largest cart: 107 to 147 ms in the writer, every time (`submitGuestRound`; 204 events).
+   - The first bill as PDF after a start: 160 to 190 ms, once. `drawPicture` loads `@resvg/resvg-js`, whose check `isMusl` makes a report of the whole process (171 ms). Linux only; Windows does not run that check.
+   - The first payment after a start (`BillOpened`): 108 and 333 ms in the writer, once per start, seen in two runs. Cause not found.
+   - Once 952 ms and once 212 ms right after a largest cart, only 13 and 32 ms of it in the writer; not in the other runs. Cause not found; it may be this server. The restaurant's PC will show whether it is real.
+
+## From the lead, 30 Dec 2026, 12:45: the load proof's script (plan 13c; spec §7.1, §7.2, T-20a, T-20)
+
+**For the fixer; QA rests.** The owner will give the restaurant's PC for one hour, closed. What runs there must be ready, tried here first, and simple: one file to copy, one command, one page of result. Build it on this branch under `tools/qr-load/`.
+
+1. **What it does.** It starts its **own** hub, from this branch's code, in its own new folder and on its own ports, with a demo restaurant (4 floors, 88 tables, 150 dishes with photos). It never opens, reads or stops the restaurant's hub, its data, its service or its printers; the start refuses a folder that is not empty and a port that is taken. No cloud, no internet. At the end it stops only what it started; the folder stays until the owner deletes it.
+2. **The phones,** as in T-20, over HTTP as real ones speak (join, menu, photos, the stream, cart, quote, send, call, bill): 200 phones; 5 cart taps a second in all, a quote after each change; 20 sends a minute, one of them the largest cart of C-3; 60 scans with a first menu load within a minute; 60 of them loading a 1.5 MB video within a minute. The limits of §7.1 stay on: a phone per address is wanted, so use loopback addresses 127.x if Windows gives them; if not, say what you did instead. If possible the phones come from a second computer (`--phones-only http://<address>`), since phones on the same PC take its processor: both ways, and the result says which.
+3. **The staff** at the same time: `SubmitOrder` and `CloseSplit` as on a full evening (about 200 orders an hour), the kitchen's steps, and the open screens of the devices (their sockets and reads).
+4. **The measure:** 10 minutes without phones, 10 minutes with them, on the PC's **real disk** with `synchronous=FULL`. Pass: p95 of staff `SubmitOrder` and `CloseSplit` with phones ≤ 1.2 x without, and no error of a staff command. Also say: p95 of a phone's cart tap, quote and send, refused calls by code, the longest pause of the hub's loop, memory, processor, the size of C-3's largest cart in ms.
+5. **The result** is one plain page (HTML and text) with PASS or FAIL in words an owner reads, and below it the numbers for us. No names, addresses or keys in it.
+6. **Windows 11 first** (the restaurant's PC), Linux too. No pnpm and no Git on that PC: a ZIP with its own Node, built by one command here as the hub's installer does it (look at how `windows-installer` packs). Runbook `docs/runbooks/qr-load.md`, short: before, start, what you see, after, what if it stops.
+7. **Tests:** the counting (p95, pass or fail), the refusals of point 1. No timing assert in the normal gate (CLAUDE.md). A short dry run here (2 minutes each) under `pos-heavy`; the numbers of this server prove nothing, only that it runs. A Windows run is not possible here: write plainly what is untried there.
+8. If the dry run shows something slow in our code, write it FOR THE LEAD with the place; repair nothing of the product by yourself.
+
+End: **"LOAD SCRIPT READY"** with the commit and how the ZIP is built. No CI is started for it.
 
 ## From the lead, 30 Dec 2026, 11:30: line B is done
 
