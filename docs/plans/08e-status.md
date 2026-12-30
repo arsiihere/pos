@@ -174,7 +174,11 @@ QA has closed P8B-43. **The FULL round on `a6a225a71` is through: no blocker, no
 
 Checks: 1,862 related tests (and all of `packages/domain`), 54 browser tests (`15-`, `08-inventory`, `14-`), typecheck and lint green. The tests of 45, 46 and 47 failed without the fix.
 
-No other bug open, no decision open. Left for QA on this build: the re-test of the four, receiving with 25 items (after a reset), one main path in a normal tab.
+QA has closed all four on `70ff9302c` and has seen there the 25 items and the main path in a normal tab.
+
+**Twelfth build**, P8B-48 (A, O-26, looks only; made by the fix of P8B-44): in the Urdu card "Not confirmed yet" the bad weight stood before the item's name. "(1 kg bad, sent back)" now stands after the item in the line's own direction; the card and the "Saved" line are the only places that change. Checks: 428 tests of the pages, 43 browser tests (`15-`, `08-inventory`), typecheck and lint green.
+
+No other bug open, no decision open. QA looks at that one line, then the round is closed.
 
 ## Phase 8A: the kit and the bugs (written by the fixer)
 
