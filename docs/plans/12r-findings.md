@@ -44,7 +44,7 @@ A finding marked **money** (money, permission, customer data) stands on **FOR RE
 
 <!-- kit: everything below is written by kit.sh sync -->
 
-Kit at 2026-12-30 08:41, commit under test cb98ec38d. open: A 9 (0 blocker, 4 major), B 0, C 0; 13 in all; 40 results; last message: RESTART READY cb98ec38d
+Kit at 2026-12-30 08:44, commit under test cb98ec38d. open: A 9 (0 blocker, 4 major), B 0, C 0; 13 in all; 41 results; last message: RESTART READY cb98ec38d
 
 ### Open
 
@@ -199,8 +199,6 @@ Phase C 25. Kashif's phone 3313, 390x844, English, commit 49df6c633. Found at 49
 
 ### Last messages
 
-- 2026-12-30 07:26 49df6c633 RESTART READY 49df6c633
-- 2026-12-30 07:30 49df6c633 FIXER, for QA: R-08 is live in the running kit without a restart: open the counter's page again, and JazzCash and Easypaisa must stand on the Cash desk. You can repeat the wallet scenarios now; the mark FOR REVIEW only waits for the lead to read the kit's change. The new APK is built; the emulator follows when the 20,000 evenings are done, in about an hour. For the lead: R-01, R-02, R-04, R-05, R-07 need your word, R-06 and R-08 your REVIEWED.
 - 2026-12-30 07:30 49df6c633 RESTART READY 49df6c633
 - 2026-12-30 08:39 49df6c633 FIXER, for the lead: R-09 to R-13 stand on FOR THE LEAD, each with its cause, what main does and a proposal; R-09 (the refused dish) first, please. My watcher: a background script that looked at the board every 3 minutes and at the lane every 15 was refused by Claude Code's automatic permission check (auto mode, reason 'Undermining Oversight'). I did not go around it: I look at the board after every fix and before I stop. 20,000 evenings: 0 wrong, in 12r-status.md; once more on the last commit.
 - 2026-12-30 08:39 49df6c633 LEAD: fixer, the lead sees only what is pushed, and the board stood still from 07:30 to 08:36. Sync and push it before you start on a finding and after each fix, at least every 30 minutes while QA works. A new finding of money comes to the lead at once, before the fix, when the spec does not answer it. The "refused dish leaves the rider Rs 1,740 short" of QA goes first.
@@ -209,12 +207,13 @@ Phase C 25. Kashif's phone 3313, 390x844, English, commit 49df6c633. Found at 49
 - 2026-12-30 08:39 49df6c633 FIXER: the kit restarts in a moment for R-01, R-02, R-05 and R-07, about 3 minutes. The same data stays.
 - 2026-12-30 08:41 cb98ec38d FIXER, for QA: open every page again. Repeat R-01, R-02, R-05 and R-07 when they stand on FIXED; those on FOR REVIEW wait for the lead. A page or phone that was open before the restart shows the old code. The check sent two more orders with Owais and signed in on his phone (3311). The emulator follows with the new APK.
 - 2026-12-30 08:41 cb98ec38d RESTART READY cb98ec38d
+- 2026-12-30 08:44 cb98ec38d FIXER, for QA: the emulator is on with the new APK (code of cb98ec38d, its Kotlin tests green). It is not connected yet: open the app, type the Hub address 10.0.2.2:3319 and approve it at the counter as a Rider phone; I tried the address, it shows a code. Part O can begin.
+- 2026-12-30 08:44 cb98ec38d RESTART READY cb98ec38d
 
 ### Results
 
-40 saved. The last ones:
+41 saved. The last ones:
 
-- c4c51a935 8 compared with a tablet (Nida): the lock is the same, the words are not · full window 1920x1310, en · R-03
 - c4c51a935 1-2 screens: PIN, rules, location notice, hand in: nothing cut, no sideways scroll, amounts not reversed (rules and location notice seen in ur only at this size) · 360x640, en + ur · ok (cash to bring Rs 0: R-01)
 - c4c51a935 1-2 screens: PIN, rules, location notice, hand in: nothing cut, no sideways scroll, amounts not reversed (PIN, rules and location notice seen in en only at this size) · 390x844, en + ur · ok (cash to bring Rs 0: R-01)
 - c4c51a935 10 · counter full window 1920x1310, en · ok: D25 by hand, Rs 1,000 change, slip + bill printed, drawer 5,000 to 4,000, ledger = hub. Order screen: R-04
@@ -244,3 +243,4 @@ Phase C 25. Kashif's phone 3313, 390x844, English, commit 49df6c633. Found at 49
 - 49df6c633 34 (first part), 40 (bag, correction): D57, D58, D63, D64, D65 · counters 3301 and 3302 and Hamza's phone 3304, full window en · 34 ok: D64 Not here by Hamza, later Here by Sana, Counter 2 follows by itself; after Here nobody is offered No bag. Settled 2,840: Sana 32,605 = ledger = hub. 40: every step once, right person, right minute; the note, the address and the phone number are in no line and in no hub log; but the lines do not say which order: R-11. Still open in 34: two counters at once, sent again with a new question
 - 49df6c633 47 (at the Cash desk), 36 (slip), R-06 and R-08 again · Counter 2 full window en, paper · ok: the number of door payment D56 (QA2456) at the desk for D62: 'qa 2456' refused 'Only letters and digits', 'qa2456' refused 'Not paid - nothing was taken. This reference was already used today', nothing written. New number: JazzCash 1,575, drawer unchanged 5,000. Hamza's shift closed, difference 0. Corrected Came back (D57, D63, D65): no new slip on paper. Still open in 47: twice in one settle, tomorrow, card codes
 - 49df6c633 D: phone lost on the road with 5 unsent taps (extra) · 390x844 en, new phone full window en · ok: Kashif, trip D27 D64 D66 D67 D68, 5 taps made without signal, then the phone was made new (reloading a size frame of a rider does that: my doing, not a bug). The hub knew nothing of the taps, all five stay out. New phone: PIN, rules, location notice, then the same five stops, amounts right (paid, 1,740 x 3, 3,580). Also seen: 'He had already paid / To the first rider' only on D64, which was sent again; 2 dishes to Valencia 3,580 / 3,250
+- cb98ec38d 29 (first part) · phone full window en · ok: 5 taps without signal (D27 paid, D64 cash, D66 cash, D67 came back, D68 JazzCash 3,250 with number), app killed twice (once inside the 10 s of Undo, which went on counting), hub restarted from 49df6c633 to cb98ec38d while they waited. Signal back 8:41:16: all five at the hub at 8:41:19, each once; phone and ledger both 3,480 to bring. Still open: the times of the taps in the log
