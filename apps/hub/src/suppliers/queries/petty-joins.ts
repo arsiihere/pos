@@ -3,7 +3,7 @@
 import type { PettyDelivery, PettyEntryLeft, PettyJoin, PettyJoinsResponse } from '@pos/events';
 import type Database from 'better-sqlite3';
 import { hubBilling } from '../../billing/defaults.js';
-import { itemNames } from '../../inventory/items.js';
+import { itemNamer } from '../../inventory/item-names.js';
 import type { QueryCtx } from '../../queries/registry.js';
 import { supplierList } from '../list.js';
 import { shift, supplierToday } from '../page.js';
@@ -55,10 +55,10 @@ const PARTS = `SELECT p.join_id, p.amount_minor, b.gone, ${DELIVERY}
 const ITEMS = `SELECT e.event_id, json_extract(l.value, '$.stock_item_id') AS stock_item_id, json_extract(l.value, '$.unit_name') AS unit_name, json_extract(l.value, '$.qty_num') AS qty_num, json_extract(l.value, '$.qty_den') AS qty_den
   FROM json_each(?) j JOIN events e ON e.event_id = j.value JOIN json_each(e.payload, '$.lines') l ORDER BY e.event_id, l.key`;
 
-function goodsOf(db: Database.Database, receipts: readonly string[], names: ReadonlyMap<string, string>): Map<string, PettyDelivery['items']> {
+function goodsOf(db: Database.Database, receipts: readonly string[], nameOf: (id: string) => string): Map<string, PettyDelivery['items']> {
   const out = new Map<string, PettyDelivery['items']>();
   for (const { event_id, stock_item_id, ...qty } of db.prepare(ITEMS).all(JSON.stringify([...new Set(receipts)])) as Array<{ event_id: string; stock_item_id: string; unit_name: string; qty_num: number; qty_den: number }>) {
-    out.set(event_id, [...(out.get(event_id) ?? []), { name: names.get(stock_item_id) ?? stock_item_id, ...qty }]);
+    out.set(event_id, [...(out.get(event_id) ?? []), { name: nameOf(stock_item_id), ...qty }]);
   }
   return out;
 }
@@ -79,7 +79,7 @@ export function pettyJoins(ctx: QueryCtx): PettyJoinsResponse {
   const deliveries = db.prepare(DELIVERIES).all(from) as Array<DeliveryRow & { amount_minor: number | null; left_minor: number | null; not_known: number }>; // 3
   const joins = db.prepare(JOINS).all(from) as Array<EntryRow & { join_id: string; at: number; actor_id: string | null; rest_other: number; undone: number; undone_at: number; undone_by: string | null; note: string | null }>; // 4
   const parts = db.prepare(PARTS).all(from) as Array<DeliveryRow & { join_id: string; amount_minor: number; gone: number }>; // 5
-  const goods = goodsOf(db, [...deliveries, ...parts].map((d) => d.receipt_event_id), itemNames(branchConfig)); // 6
+  const goods = goodsOf(db, [...deliveries, ...parts].map((d) => d.receipt_event_id), itemNamer(branchConfig, db)); // 6
   const delivery = (d: DeliveryRow) => ({
     bill_id: d.bill_id, date: d.date, supplier_id: d.supplier_id, supplier_name: d.supplier_id === null ? null : (suppliers.get(d.supplier_id) ?? null),
     items: goods.get(d.receipt_event_id) ?? [], order_no: d.after_no ?? d.order_no, made_afterwards: d.after_no !== null,

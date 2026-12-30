@@ -327,6 +327,19 @@ describe('the lists (O-35)', () => {
     expect(by.get(ordered)).toMatchObject({ order_no: 2, made_afterwards: false });
   });
 
+  it('[QA P8B-23] an item that is archived keeps the name of its last order, on every list of deliveries', async () => {
+    const inventory = currentConfigEntry()!.config.inventory as { items: Array<{ stock_item_id: string; name: string }> };
+    const name = 'Beef mince';
+    useConfig({ inventory: { ...inventory, items: inventory.items.map((x) => (x.stock_item_id === SX.beef ? { ...x, name } : x)) } });
+    await good(send('send-purchase-order', 'SendPurchaseOrder', { order_id: 'PO1', supplier_id: 'A', due_date: kit.business_date, by: 'copy', as_of_seq: db().prepare('SELECT MAX(seq) FROM events').pluck().get(), confirm_changed: true, lines: [{ order_line_id: 'PO1-1', stock_item_id: SX.beef, stock_unit: 'g', qty: 1_000, proposed_qty: null }] }));
+    await came(500, { ...later, purchase: { separate: true } });
+    await came(300);
+    useConfig({ inventory: { ...inventory, items: inventory.items.filter((x) => x.stock_item_id !== SX.beef) } });
+    expect((await lists()).deliveries.map((d) => d.items[0]!.name)).toEqual([name, name]);
+    expect((await statement('A')).rows.at(-1)!.items[0]!.name).toBe(name);
+    expect((await get<{ no_supplier: Array<{ goods: string[] }> }>('suppliers-owed')).no_supplier[0]!.goods).toEqual([name]);
+    expect((await get<{ receipts: Array<{ lines: Array<{ name: string }> }> }>('receipts?show=all')).receipts.map((r) => r.lines[0]!.name)).toEqual([name, name]);
+  });
   it('the same number of statements, whatever there is', async () => {
     const run = async () => {
       const c = statementCounter(db());

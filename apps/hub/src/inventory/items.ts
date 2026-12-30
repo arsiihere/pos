@@ -8,9 +8,6 @@ import type { BranchConfig, CookedReach, CountOnlyReason } from '@pos/events';
 import { itemUnitRows, narrowStockUnit } from './cost.js';
 import { costInputsFor } from './inputs.js';
 
-/** ⚠️ 14 v0.3 P-39: the items' names, for the goods of a supplier's delivery. */
-export const itemNames = (config: BranchConfig | null): Map<string, string> => new Map([...costInputsFor(config).items].map(([id, i]) => [id, i.name]));
-
 /** An item 08d tracks, with its stock unit narrowed to g / ml / piece. */
 export interface TrackedItem {
   item: CostItem;

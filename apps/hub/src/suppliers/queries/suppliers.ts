@@ -16,7 +16,7 @@ import {
 import type Database from 'better-sqlite3';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
-import { itemNames } from '../../inventory/items.js';
+import { itemNamer } from '../../inventory/item-names.js';
 import { defineQuery, queryRegistry, type QueryCtx } from '../../queries/registry.js';
 import { counterLimit } from '../commands/counter.js';
 import { supplierList } from '../list.js';
@@ -82,9 +82,9 @@ export function suppliersOwed(ctx: QueryCtx): SuppliersOwedResponse {
   const list = supplierList(ctx.db, ctx.branchConfig); // 1
   const lines = bySupplier(linesOf(ctx.db)); // 2
   const waiting = waitingBySupplier(ctx); // 3
-  const itemName = itemNames(ctx.branchConfig);
+  const itemName = itemNamer(ctx.branchConfig, ctx.db);
   const loose = ctx.db.prepare(LOOSE).all() as Array<{ receipt_event_id: string; date: string; amount_minor: number | null; actor_id: string | null; recorded_at: number; typed: string | null; items_json: string }>; // 4
-  const no_supplier = loose.map(({ actor_id, items_json, ...r }) => ({ ...r, by_name: nameOf(ctx, actor_id), goods: [...new Set((JSON.parse(items_json) as string[]).map((id) => itemName.get(id) ?? id))] }));
+  const no_supplier = loose.map(({ actor_id, items_json, ...r }) => ({ ...r, by_name: nameOf(ctx, actor_id), goods: [...new Set((JSON.parse(items_json) as string[]).map((id) => itemName(id)))] }));
   const all = list.map((s): SupplierOwed => {
     const own = lines.get(s.supplier_id) ?? [];
     const { bills } = settleBills(own);
@@ -208,7 +208,7 @@ export function supplierStatement(ctx: ReadCtx, me: string, q: SupplierStatement
   /** P-41: the delivery a line is about; a typed bill has none */
   const receiptOf = (l: HubSupplierLine): string | null => (l.bill_id === null || !WITH_DELIVERY.has(l.kind) ? null : (bills.get(l.bill_id)?.receipt_event_id ?? null));
   const goods = new Map<string, SupplierLineWire['items']>(); // 7
-  const names = itemNames(ctx.branchConfig);
+  const names = itemNamer(ctx.branchConfig, ctx.db);
   for (const g of db
     .prepare(
       `SELECT e.event_id, json_extract(l.value, '$.stock_item_id') AS stock_item_id, json_extract(l.value, '$.unit_name') AS unit_name, json_extract(l.value, '$.qty_num') AS qty_num, json_extract(l.value, '$.qty_den') AS qty_den
@@ -216,13 +216,13 @@ export function supplierStatement(ctx: ReadCtx, me: string, q: SupplierStatement
     )
     .all(ids(rows.map((r) => receiptOf(r.line)))) as Array<{ event_id: string; stock_item_id: string; unit_name: string; qty_num: number; qty_den: number }>) {
     const { event_id, stock_item_id, ...qty } = g;
-    goods.set(event_id, [...(goods.get(event_id) ?? []), { name: names.get(stock_item_id) ?? stock_item_id, ...qty }]);
+    goods.set(event_id, [...(goods.get(event_id) ?? []), { name: names(stock_item_id), ...qty }]);
   }
 
   // 11: ⚠️ 15 v0.3 O-28
   const refused = new Map(
     (db.prepare(`SELECT event_id, json_extract(payload, '$.refused') FROM events WHERE event_id IN (SELECT value FROM json_each(?)) AND json_extract(payload, '$.refused') IS NOT NULL`).raw().all(ids([...bills.values()].map((b) => b.receipt_event_id))) as Array<[string, string]>).map(
-      ([event_id, json]) => [event_id, (JSON.parse(json) as GoodsRefused[]).map((r) => ({ name: names.get(r.stock_item_id) ?? r.stock_item_id, stock_unit: r.stock_unit, qty: r.qty_stock_units, charged: r.charged }))] as const,
+      ([event_id, json]) => [event_id, (JSON.parse(json) as GoodsRefused[]).map((r) => ({ name: names(r.stock_item_id), stock_unit: r.stock_unit, qty: r.qty_stock_units, charged: r.charged }))] as const,
     ),
   );
   const undone = new Set(lines.flatMap((l) => (l.undoes_entry_id === null ? [] : [l.undoes_entry_id])));

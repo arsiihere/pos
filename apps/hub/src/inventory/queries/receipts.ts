@@ -9,6 +9,7 @@ import { defineQuery, queryRegistry, type QueryCtx } from '../../queries/registr
 import { lastDeliveries, lastDeliveryWire } from '../bills.js';
 import { deliveryBills } from '../../suppliers/reads.js';
 import { supplierList } from '../../suppliers/list.js';
+import { itemNamer } from '../item-names.js';
 import { requireInventory } from '../items.js';
 import { requireAnyInventoryPermission } from './inventory-day.js';
 
@@ -118,6 +119,7 @@ export function receipts(ctx: QueryCtx, q: ReceiptsQuery): ReceiptsResponse {
 
   const ordered = purchaseOf(db, shown.map((r) => r.event_id)); // 7
 
+  const itemName = itemNamer(ctx.branchConfig, db);
   const nameOf = (id: string | null): string | null => (id === null ? null : (ctx.directory.get(id)?.display_name ?? null));
   const allowed = (p: 'reverse-inventory-entry' | 'close-daily-sheet'): boolean => ctx.directory.resolve(me, p).grant === 'allowed';
   const mayReverse = allowed('reverse-inventory-entry');
@@ -144,7 +146,7 @@ export function receipts(ctx: QueryCtx, q: ReceiptsQuery): ReceiptsResponse {
       rounded: r.rounded === 1,
       amount_minor: bill_total_minor ?? sum,
       purchase: ordered.get(r.event_id)!.purchase,
-      refused: ordered.get(r.event_id)!.refused.map(({ stock_item_id, stock_unit, unit_name, qty_num, qty_den, qty_stock_units, charged }) => ({ stock_item_id, stock_unit, unit_name, qty_num, qty_den, qty_stock_units, charged, name: inv.inputs.items.get(stock_item_id)?.name ?? stock_item_id })),
+      refused: ordered.get(r.event_id)!.refused.map(({ stock_item_id, stock_unit, unit_name, qty_num, qty_den, qty_stock_units, charged }) => ({ stock_item_id, stock_unit, unit_name, qty_num, qty_den, qty_stock_units, charged, name: itemName(stock_item_id) })),
       // S19 with E5-12's exception
       reversible: mayReverse && (anyones || r.actor_id === me) && (r.already_counted === 1 ? r.own_sheet_after === 0 : r.any_sheet === 0),
       lines: own.map(({ price_total_minor, ...l }) => {
@@ -152,7 +154,7 @@ export function receipts(ctx: QueryCtx, q: ReceiptsQuery): ReceiptsResponse {
         return {
           line_no: l.line_no,
           stock_item_id: l.stock_item_id,
-          name: current?.name ?? l.stock_item_id,
+          name: itemName(l.stock_item_id),
           stock_unit: l.stock_unit,
           unit_name: l.unit_name,
           qty_num: l.qty_num,
