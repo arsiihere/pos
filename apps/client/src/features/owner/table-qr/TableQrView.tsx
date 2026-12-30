@@ -170,7 +170,8 @@ export function TableQrView({ api, branchId, branchIds, onBranch }: { api: Cloud
     setError(null);
     const doc = documentOf(stored.wire, draft);
     // QA P6-12: the cloud refuses a dish that has left the menu, and cannot say which button names it
-    const gone = dishes === null ? undefined : draft.shortcuts.find((r) => r.order !== null && !dishes.some((x) => x.item_id === r.order!.item_id));
+    // (the lead, 30 Dec: it never stops an owner who switches the orders off)
+    const gone = dishes === null || !draft.enabled ? undefined : draft.shortcuts.find((r) => r.order !== null && !dishes.some((x) => x.item_id === r.order!.item_id));
     if (doc.ok && gone !== undefined) {
       setBad(`${gone.id}.order`);
       setError(t('table_qr.err.order'));

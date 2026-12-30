@@ -164,8 +164,24 @@ test('[02q T-19] two phones, one order, the kitchen, the waiter, the bill, Paid'
   await thirteen('[role="dialog"] ul');
   await expect(ali.getByRole('button', { name: 'Yes, send it' })).toBeInViewport({ ratio: 1 });
   await expect(ali.locator('[role="dialog"] .gq__totals')).toBeInViewport({ ratio: 1 });
+  // QA P6-15: the second tap of a double tap on "Yes", here or on the other phone, does not take the order back: "Stop"
+  // takes a tap only after its first second
+  for (const phone of [ali, sara]) await phone.evaluate(() => {
+    const taps: boolean[] = [];
+    Object.assign(window, { stopTakesTap: taps });
+    const look = new MutationObserver(() => {
+      const stop = document.querySelector('.gq__mind button');
+      if (stop === null) return;
+      look.disconnect();
+      const hit = () => { const r = stop.getBoundingClientRect(); return stop.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)); };
+      taps.push(hit());
+      setTimeout(() => taps.push(hit()), 2000);
+    });
+    look.observe(document.body, { childList: true, subtree: true });
+  });
   await tap(ali, 'Yes, send it');
   await expect(ali.locator('.gq__going')).toBeVisible();
+  for (const phone of [ali, sara]) await expect.poll(() => phone.evaluate(() => (window as unknown as { stopTakesTap: boolean[] }).stopTakesTap)).toEqual([false, true]);
   await ali.evaluate(() => window.scrollTo(0, 0));
   await thirteen('.gq__going ul');
   await expect(ali.getByRole('button', { name: 'Stop, take it back' })).toBeInViewport({ ratio: 1 });
@@ -320,6 +336,18 @@ test('[02q T-19, S-3] the Wi-Fi goes while an order is sent: it goes once, and t
   await ali.mouse.click(yes.x + yes.width / 2, yes.y + yes.height / 2);
   await ali.waitForTimeout(700);
   await expect(ali.getByRole('button', { name: 'Yes, send it' })).toBeVisible();
+  // QA P6-15: a line that comes while the popup is open moves no button
+  const stays = await ali.getByRole('dialog').evaluate((x) => {
+    const at = () => [...x.querySelectorAll('button')].slice(-2).map((b) => Math.round(b.getBoundingClientRect().top));
+    const [before, made] = [at(), document.createElement('p')];
+    made.textContent = 'Muhammad Hamza Abdul Rehman is still choosing. '.repeat(3);
+    x.querySelector('h2')!.after(made);
+    const after = at();
+    made.remove();
+    return { before, after, seen: x.querySelectorAll('button')[x.querySelectorAll('button').length - 1]!.getBoundingClientRect().bottom <= window.innerHeight };
+  });
+  expect(stays.after).toEqual(stays.before);
+  expect(stays.seen).toBe(true);
   await tap(ali, 'Go back');
   await ali.setViewportSize({ width: 390, height: 844 });
   await tap(ali, 'Send to kitchen');

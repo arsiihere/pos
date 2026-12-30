@@ -72,6 +72,8 @@
 /* a long order: the dishes scroll, the total and the buttons stay (QA P5-27) */
 .gq__asklist { flex-shrink: 0; }
 .gq__asklist:has(li + li) { flex-shrink: 1; min-height: 96px; overflow-y: auto; }
+/* the buttons keep their place whatever comes above them (QA P6-15) */
+.gq__answers { position: sticky; inset-block-end: 0; z-index: 1; display: flex; flex-direction: column; gap: 14px; margin-block-end: calc(-20px - env(safe-area-inset-bottom)); padding-block: 6px calc(20px + env(safe-area-inset-bottom)); background: #fff; }
 /* over the page, wherever the guest stands: nothing moves, the x beside it stays free (QA P5-29) */
 .gq .gq__lost { position: fixed; z-index: 6; inset-block-start: 14px; inset-inline: 76px 16px; max-width: 440px; box-sizing: border-box; border-radius: 10px; box-shadow: 0 4px 12px rgb(0 0 0 / .25); pointer-events: none; }
 .gq__sheet:focus { outline: none; }
@@ -86,6 +88,8 @@
 .gq__run::-webkit-progress-value { background: var(--gq-yellow); }
 .gq__run::-moz-progress-bar { background: var(--gq-yellow); }
 .gq__mind { position: sticky; bottom: 0; z-index: 1; display: flex; flex-direction: column; gap: 10px; margin: 4px -16px 0; padding: 14px 16px calc(20px + env(safe-area-inset-bottom)); background: #fff; color: var(--gq-ink); }
+/* it comes under the finger that tapped Yes: the second tap of a double tap must not take the order back (QA P6-15) */
+.gq__mind button { animation: gq-rest 1s; }
 .gq__going .gq__soft { color: inherit; }
 .gq .gq__left { font-size: 120px; line-height: .9; font-weight: 800; }
 .gq .gq__going .gq__go { background: var(--gq-ink); border-color: var(--gq-ink); }

@@ -194,8 +194,10 @@ export function SendPart({ t, token, view, menu, live, day_open, stock, onQuote,
           )}
           {last}
           {problems}
-          {go('yes_send')}
-          <button type="button" onClick={() => setPopup(false)}>{t('go_back')}</button>
+          <div className="gq__answers">
+            {go('yes_send')}
+            <button type="button" onClick={() => setPopup(false)}>{t('go_back')}</button>
+          </div>
         </Sheet>
       )}
     </section>
@@ -289,6 +291,33 @@ export function Going({ t, token, view, menu, pending }: { t: T; token: string; 
 
 const OVER: ReadonlySet<string> = new Set(['paused', 'off', 'ask_staff']);
 
+/** QA P6-15: the order waited and neither went nor was refused: somebody took it back. A round may come a moment after the wait ends. */
+function useTakenBack(view: View): boolean {
+  const waits = view.pending !== null;
+  const sent = view.rounds.filter((r) => r.source === 'qr').length;
+  const before = useRef<number | null>(null);
+  const [back, setBack] = useState(false);
+  useEffect(() => {
+    if (waits) {
+      before.current = sent;
+      return setBack(false);
+    }
+    if (before.current === null) return;
+    if (sent > before.current || view.notice !== null) return void (before.current = null);
+    const wait = setTimeout(() => {
+      before.current = null;
+      setBack(true);
+    }, DOUBLE_TAP_MS);
+    return () => clearTimeout(wait);
+  }, [waits, sent, view.notice]);
+  useEffect(() => {
+    if (!back) return;
+    const wait = setTimeout(() => setBack(false), 8000);
+    return () => clearTimeout(wait);
+  }, [back]);
+  return back;
+}
+
 /** After the five seconds: "Order received" only when the hub's view has the round (S-3), or why it did not go. */
 export function Outcome({ t, view }: { t: T; view: View }) {
   const known = useRef(new Set(view.rounds.map((r) => r.order_id)));
@@ -303,6 +332,7 @@ export function Outcome({ t, view }: { t: T; view: View }) {
     const wait = setTimeout(() => setReceived(null), 8000);
     return () => clearTimeout(wait);
   }, [received]);
+  const back = useTakenBack(view);
   if (view.notice !== null) {
     // what stopped it is over (the table is allowed again): the lines are in the cart, and Send works
     const reason = view.shown === 'open' && OVER.has(view.notice.reason) ? 'restart' : view.notice.reason;
@@ -312,6 +342,7 @@ export function Outcome({ t, view }: { t: T; view: View }) {
       </p>
     );
   }
+  if (received === null && back) return <div className="gq__over"><p className="gq__note" role="status">{t('taken_back')}</p></div>;
   return received === null ? null : <div className="gq__over"><p className="gq__note gq__note--good" role="status">{received.by === null ? t('received') : [t('received'), t('sent_by', { name: received.by })].join(t('comma'))}</p></div>;
 }
 

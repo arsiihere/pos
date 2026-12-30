@@ -131,7 +131,7 @@ describe('02q §6.6: the owner’s page', () => {
   });
 
   it('QA P6-12: a one-tap button whose dish has left the menu: Save says which one, in red and under the finger', async () => {
-    const calls = await render(wire({ saved: true, shortcuts: [{ shortcut_id: 'S1', kind: 'order', name_en: '3 raita', name_ur: '3 رائتہ', icon: '', item_id: 'GONE', quantity: 3 }] }));
+    const calls = await render(wire({ enabled: true, saved: true, shortcuts: [{ shortcut_id: 'S1', kind: 'order', name_en: '3 raita', name_ur: '3 رائتہ', icon: '', item_id: 'GONE', quantity: 3 }] }));
     setValue(field('timeout'), '10');
     await click(save());
     expect(sent(calls)).toEqual([]);
@@ -141,6 +141,13 @@ describe('02q §6.6: the owner’s page', () => {
     setValue(at, 'I1');
     await click(save());
     expect(sent(calls)).toHaveLength(1);
+  });
+
+  it('QA P6-12 (the lead, 30 Dec): orders off always saves, a dish that has left the menu does not stop it', async () => {
+    const calls = await render(wire({ enabled: true, saved: true, shortcuts: [{ shortcut_id: 'S1', kind: 'order', name_en: '3 raita', name_ur: '3 رائتہ', icon: '', item_id: 'GONE', quantity: 3 }] }));
+    await click(m.container.querySelector<HTMLElement>('[data-part="main"] [role="switch"]')!);
+    await click(save());
+    expect(sent(calls)).toMatchObject([{ enabled: false, shortcuts: [{ item_id: 'GONE' }] }]);
   });
 
   it('[02q P-1] the look is chosen here', async () => {

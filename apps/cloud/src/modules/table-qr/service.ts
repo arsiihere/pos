@@ -46,7 +46,12 @@ export async function getTableQr(deps: TableQrDeps, tenant: TenantContext, branc
   return wire(branchId, await select(new TenantLevelRepository(tenant, deps.pool), branchId, false));
 }
 
-/** PUT: 404 branch → 409 CONFIG_STALE → 422 CONFIG_REFERENCE_INVALID for a dish or category that is not on the menu any more → upsert, audit, the branch's bump. */
+const refsOf = (d: TableQrDocument): { items: string[]; categories: string[] } => ({
+  items: [...d.shortcuts.flatMap((s) => (s.kind === 'order' ? [s.item_id] : [])), ...d.highlights.map((h) => h.item_id), ...(d.after_meal_item_id === null ? [] : [d.after_meal_item_id])],
+  categories: [...d.best_seller_category_ids, ...d.repeat_category_ids],
+});
+
+/** PUT: 404 branch → 409 CONFIG_STALE → 422 CONFIG_REFERENCE_INVALID for a new dish or category that is not on the menu any more → upsert, audit, the branch's bump. */
 export async function putTableQr(deps: TableQrDeps, req: { tenant: TenantContext; ownerUserId: string }, branchId: string, body: PutTableQrBody): Promise<TableQrWire> {
   assertBranchAllowed(req.tenant, branchId);
   return inTransaction(deps.pool, async (client) => {
@@ -56,8 +61,10 @@ export async function putTableQr(deps: TableQrDeps, req: { tenant: TenantContext
     if (expected_version !== versionOf(branchId, before ?? DEFAULTS)) throw new DomainError('CONFIG_STALE', { entity: 'table_qr', id: branchId });
     if (before !== null && JSON.stringify(before) === JSON.stringify(after)) return wire(branchId, before);
 
-    const items = [...after.shortcuts.flatMap((s) => (s.kind === 'order' ? [s.item_id] : [])), ...after.highlights.map((h) => h.item_id), ...(after.after_meal_item_id === null ? [] : [after.after_meal_item_id])];
-    const categories = [...after.best_seller_category_ids, ...after.repeat_category_ids];
+    // QA P6-12 (the lead, 30 Dec): what the last save had and was archived since stops no save; the snapshot leaves it out (§5.3)
+    const [had, has] = [refsOf(before ?? DEFAULTS), refsOf(after)];
+    const items = has.items.filter((id) => !had.items.includes(id));
+    const categories = has.categories.filter((id) => !had.categories.includes(id));
     const known = await repo.query<{ id: string; kind: 'menu_item' | 'category' }>(
       `SELECT item_id AS id, 'menu_item' AS kind FROM menu_items WHERE tenant_id = $1 AND item_id = ANY($2) AND archived_at IS NULL
        UNION ALL

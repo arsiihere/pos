@@ -713,6 +713,25 @@ describe('02q §3.4, plan task 19: Send', () => {
     expect(dom.text()).toMatch(/Ordered.*Sara.*2 .?Naan.*1\.5 kg .?Fish/);
   });
 
+  it('QA P6-15: an order that was taken back is said on every phone; one that went, or that the hub refused, is not called that', async () => {
+    const said = () => dom.text().includes('Not sent. It is still in your order.');
+    const wait = () => act(async () => { await new Promise((r) => setTimeout(r, 900)); });
+    await seated();
+    await lines[0]!.say('view', view({ version: 6, pending: waiting, cart: { lines: [] } }));
+    await lines[0]!.say('view', view({ version: 7 }));
+    await wait();
+    expect(said()).toBe(true);
+    await lines[0]!.say('view', view({ version: 8, pending: { ...waiting, send_id: 'S2' }, cart: { lines: [] } }));
+    expect(said()).toBe(false);
+    await lines[0]!.say('view', view({ version: 9, rounds: [round], cart: { lines: [] } }));
+    await wait();
+    expect(said()).toBe(false);
+    await lines[0]!.say('view', view({ version: 10, rounds: [round], pending: { ...waiting, send_id: 'S3' }, cart: { lines: [] } }));
+    await lines[0]!.say('view', view({ version: 11, rounds: [round], notice: { reason: 'restart', items: [] } }));
+    await wait();
+    expect(said()).toBe(false);
+  });
+
   it('QA P5-10: while it goes: the photo of a dish that is in it, the table and who, a bar that runs down, Stop below its question', async () => {
     answers['GET /menu'] = () => reply(200, { data: { ...MENU, items: [MENU.items[0]!, { ...MENU.items[1]!, name: 'Fish', photo: 'ab12' }] } });
     await seated();
@@ -827,6 +846,21 @@ describe('02q §3.7 M-4, §3.11: our table', () => {
     await lines[0]!.say('view', view({ rounds: [round], ...o }));
     await tap('Our table');
   };
+
+  it('QA P6-16: the row of calls slides until the answer to the tap is seen, once', async () => {
+    await seated();
+    const row = [...document.querySelectorAll('li')].find((x) => x.textContent!.includes('Water'))!;
+    const box = row.parentElement!;
+    row.getBoundingClientRect = () => ({ left: 300, right: 510 }) as DOMRect;
+    box.getBoundingClientRect = () => ({ left: 0, right: 390 }) as DOMRect;
+    await tap('Water');
+    const calls = [{ shortcut_id: 'water', at: round.placed_at, done: false }];
+    await lines[0]!.say('view', view({ version: 7, calls }));
+    expect(box.scrollLeft).toBe(120);
+    box.scrollLeft = 0;
+    await lines[0]!.say('view', view({ version: 8, calls: [...calls] }));
+    expect(box.scrollLeft).toBe(0);
+  });
 
   it('calls: the owner’s words; one tap asks, the page says since when, and that it was seen', async () => {
     await ours();

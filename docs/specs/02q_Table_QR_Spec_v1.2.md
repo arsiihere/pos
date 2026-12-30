@@ -462,7 +462,7 @@ Card and lock texts name the table and the call, never the guest's name (lock-sa
 
 | Route | Does |
 |---|---|
-| `GET` / `PUT /v1/admin/branches/:id/table-qr` | the whole §5.3 document, `If-Match` version → `CONFIG_STALE`; references checked → `CONFIG_REFERENCE_INVALID` |
+| `GET` / `PUT /v1/admin/branches/:id/table-qr` | the whole §5.3 document, `If-Match` version → `CONFIG_STALE`; references that the stored document does not have are checked → `CONFIG_REFERENCE_INVALID`; one it has and that was archived since stops no save (QA P6-12, the lead 30 Dec) |
 | `POST /v1/admin/menu/items/:id/media` (`Idempotency-Key`) | §5.4, replaces the same kind |
 | `DELETE /v1/admin/menu/items/:id/media/:media_id` | — |
 | item `POST` / `PATCH` `companions` | 01a CP-2 (slice B) |

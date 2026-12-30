@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { GuestError, guestApi, hubNow, wordOf, type Bill, type Bills, type BillSum, type Menu, type View } from './api';
 import { clockTime, money, Rounds, Sheet, sign } from './Order';
 import { photoUrl } from './Menu';
@@ -97,6 +97,16 @@ export function Calls({ t, lang, token, view, menu, live, compact }: { t: T; lan
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<Key | null>(null);
   const calls = menu.settings.shortcuts.filter((s) => s.kind === 'call');
+  // QA P6-16: the answer to a tap stands where the finger is: the row over the menu slides to it
+  const tapped = useRef<HTMLElement | null>(null);
+  const answers = JSON.stringify(view.calls);
+  useEffect(() => {
+    const row = tapped.current;
+    const box = row?.parentElement;
+    if (row == null || box == null) return;
+    const [r, b] = [row.getBoundingClientRect(), box.getBoundingClientRect()];
+    box.scrollLeft += r.right > b.right ? r.right - b.right : r.left < b.left ? r.left - b.left : 0;
+  }, [answers]);
   if (calls.length === 0) return null;
   const ring = (shortcut_id: string) => {
     setBusy(true);
@@ -117,7 +127,7 @@ export function Calls({ t, lang, token, view, menu, live, compact }: { t: T; lan
           const c = view.calls.find((x) => x.shortcut_id === s.shortcut_id);
           return (
             <li key={s.shortcut_id} className="gq__row">
-              <button type="button" disabled={!live || busy} onClick={() => ring(s.shortcut_id)}>
+              <button type="button" disabled={!live || busy} onClick={(e) => { tapped.current = e.currentTarget.parentElement; ring(s.shortcut_id); }}>
                 <bdi>{lang === 'ur' ? s.name_ur : s.name_en}</bdi>
               </button>
               {c !== undefined && <span className="gq__soft" role="status">{c.done ? t('call_done') : t('called_at', { time: at(c.at) })}</span>}

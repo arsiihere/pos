@@ -34,9 +34,11 @@ Method: `docs/plans/02q-loop.md`. The lead writes this file until `READY FOR QA`
 | P6-9 | A, minor | A phone number beside Urdu stands the wrong way round | FIXED phones: `1ff0cd93b`; kitchen screen: LATER, see below, for QA |
 | P6-10 | A, minor | Urdu page: an English description is cut at its front | FIXED, for QA; its box has the direction of its words |
 | P6-11 | A, minor | Design C at 320: "added by" without the name, "Chicke / n" | FIXED, for QA; the count is one under the other there |
-| P6-12 | A, **major** | Table QR: a one-tap button whose dish is archived stops every Save, no word which | FIXED, for QA; the field is red, says why and comes under the finger |
+| P6-12 | A, **major** | Table QR: a one-tap button whose dish is archived stops every Save, no word which | FIXED, for QA; the field is red, says why and comes under the finger. By the lead's word 30 Dec 05:55: orders off always saves; the cloud refuses only a dish that the last save did not have (spec §6.6 has the words) |
 | P6-13 | A, minor | A hub without power: the phone is silent for 50 s | FIXED, for QA; no answer and no sign on the line for 4 s = "Reconnecting...", + and Send off |
 | P6-14 | minor | After Remake the guest reads the dish twice, a line of 0 in the bill, no word why | **FOR THE LEAD**, below |
+| P6-15 | A, **major** | A double tap on "Yes, send it" takes the order back without a word; "Yes" moves in the popup | FIXED, for QA; Stop rests for its first second on every phone, the two answers stand still at the bottom of the popup, a round taken back says "Not sent. It is still in your order." |
+| P6-16 | A, minor | The answer to a second call stands outside the screen | FIXED, for QA; the row slides to the call that was tapped |
 
 **Tested commit now: `1ff0cd93b7cb`.** Each repair has a test that was red first; design C is measured in `02q-journey.spec.ts`: no word on a plate, none broken, 180 to 390 px, both directions. Scenarios with a result on `80af2ff666c1`: 1 to 12 and 15; open: 13, 14. No Decision is open.
 
@@ -45,6 +47,10 @@ Method: `docs/plans/02q-loop.md`. The lead writes this file until `READY FOR QA`
 **FOR THE LEAD, P6-14 (your point (b)):** true, and the money is right (the new plate costs 0, phone = desk). 02q says nothing of Remake: Our table shows the plate that went back as "Served" and the new one "In the queue", the bill has a line "Fish (per kg) 0". My proposal: the plate that went back is not shown in Our table; the new line says "made again" and the bill "made again, no charge"; the round's time is the new plate's. That is new words and a field in the guest's view, so it needs a row in 3.6 / 3.8. Also seen: the staff's screens say "weight pending" on the new line, where nobody can or must enter one (older than 02q). QA on (a): not seen, the open bill followed each time (part payments, equal split, a new round); if you know the steps, please write them. (c), (d) = P6-10, P6-11. (e) true and harmless: the menu stands where it was.
 
 **LATER (`main` has it too):** the kitchen screen shows a waiter's note "0300 1234567" beside Urdu as "1234567 0300" (P6-9). The phones and the paper are right.
+
+**QA's remarks, no faults, not repaired (30 Dec 05:25):** the menu does not say "only 3 left", only the cart does; "Leave that out" drops all six, it does not offer three; "Available again" reads odd after a reduction; an unsent cart vanishes without a word after Paid; on Table QR the label "In Urdu" stands higher than "In English" and there is no word "saved"; a very tall photo pushes the page down; an owner who may only read sees English lines on the Urdu deal page, a Save button and the title "Edit item"; the phone number looks turned while it is typed.
+
+**Money check, `402a556730a0` (the lead, 30 Dec 06:10):** the kit has its own copy of the restaurant for `main`'s code (`base-main`), the copy of 02q stays as it is. Hub, cloud, devices, printers and the day come up on it (06:38). The build of the screens waits for the place of the heavy jobs.
 
 **For the lead to know:** QA's scenario 4 says a dish "from the counter" has no minutes. The rows P-2 do not say so and the code does not do it: in the kit Raita, Soft drink and Chai read "about 4 min" (1 minute of work and the padding); only a dish marked ready-made reads "ready now". I leave it as the spec has it. If the counter shall have none, a line in P-2, please.
 

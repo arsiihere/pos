@@ -73,6 +73,18 @@ describe('02q §5.3, §6.6: the owner’s settings of table QR ordering', () => 
     expect(await rows()).toBe(2);
   });
 
+  it('QA P6-12 (the lead, 30 Dec): a dish or category archived since the last save stops no save, orders off least of all; a new one that is archived does', async () => {
+    const f = await restaurantFixture(cloud);
+    await seedMenu(cloud.pool, f);
+    const itemId = 'IT-0001';
+    const order = { shortcut_id: 'S2', kind: 'order', name_en: '4 roti', name_ur: '4 روٹی', icon: 'bread', item_id: itemId, quantity: 4 };
+    expect((await put(f, { enabled: true, shortcuts: [order] })).status).toBe(200);
+    await cloud.pool.query('UPDATE menu_items SET archived_at = 1 WHERE tenant_id = $1 AND item_id = $2', [f.tenantId, itemId]);
+    expect(await put(f, { enabled: false, shortcuts: [order] })).toMatchObject({ status: 200, table_qr: { enabled: false, shortcuts: [order] } });
+    expect((await snapshotOf(f)).table_qr?.shortcuts).toEqual([]);
+    expect(await put(f, { enabled: false, shortcuts: [order], after_meal_item_id: 'NOPE' })).toMatchObject({ status: 422, code: 'CONFIG_REFERENCE_INVALID' });
+  });
+
   it('a dish that is not on the menu, the same id twice, too many: refused', async () => {
     const f = await restaurantFixture(cloud);
     const order = { shortcut_id: 'S2', kind: 'order', name_en: '4 roti', name_ur: '4 روٹی', icon: 'bread', item_id: 'NOPE', quantity: 4 };
