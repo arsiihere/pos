@@ -37,7 +37,9 @@ export function AnyForm({ day, of, againForms }: { day: Day; of: AnyFormWire; ag
   const key = draftKey(shell.meta.branchId, form.form_id, shell.me?.staff_id ?? '');
   const fresh = useCallback((): Draft => ({ submission_id: newUlid(), ...day, rev: form.rev, seen: 0, typed: {} }), [day.business_day_id, day.business_date, form.rev]);
   const [draft, setDraft] = useState<Draft>(() => loadDraft(key) ?? fresh());
-  const [right, setRight] = useState<{ sub: FormSubmissionWire; seen: number; typed: TypedMap } | null>(null);
+  const [right, setRight] = useState<{ sub: FormSubmissionWire; /** the day it was sent on */ day: string; seen: number; typed: TypedMap } | null>(null);
+  /** t-41: the next day has started since "Put right" was pressed */
+  const passed = right !== null && right.day !== day.business_day_id;
   const [errors, setErrors] = useState<Errors>({});
   const [said, setSaid] = useState<Said | null>(null);
   /** under the submission it is about */
@@ -45,7 +47,7 @@ export function AnyForm({ day, of, againForms }: { day: Day; of: AnyFormWire; ag
   const [busy, setBusy] = useState<string | null>(null);
   const running = useRef(false);
   /** the presses whose answer never came: by submission, what was sent */
-  const topAt = useInView(said);
+  const topAt = useInView(passed ? 'passed' : said);
   const sentAt = useInView(saidAt?.id ?? null);
   const lost = useRef(new Map<string, FormAnswer[] | null>());
   const [waiting, setWaiting] = useState(false);
@@ -176,13 +178,13 @@ export function AnyForm({ day, of, againForms }: { day: Day; of: AnyFormWire; ag
 
   async function sendRight(): Promise<void> {
     if (right === null) return;
-    const { sub, seen, typed } = right;
+    const { sub, day: of_day, seen, typed } = right;
     const { answers, errors: found } = readAll(sub.form, typed);
     if (Object.keys(found).length > 0) return showErrors(sub.form, found);
     if (answers.length === 0) return;
     setErrors({});
     await press('right', async () => {
-      const r = await api.submit({ business_day_id: day.business_day_id, submission_id: sub.submission_id, form_id: form.form_id, rev: sub.form.rev, seen, answers });
+      const r = await api.submit({ business_day_id: of_day, submission_id: sub.submission_id, form_id: form.form_id, rev: sub.form.rev, seen, answers });
       if (r.ok) setRight(null);
       else if (codeOf(r.error) === 'network') setSaid({ tone: 'warn', text: noAnswer(sub.submission_id, answers) });
       else if (codeOf(r.error) === 'BUSINESS_DAY_NOT_OPEN') setSaid({ tone: 'warn', text: tf('too_late') });
@@ -198,15 +200,16 @@ export function AnyForm({ day, of, againForms }: { day: Day; of: AnyFormWire; ag
   const takeBack = (sub: FormSubmissionWire) =>
     press(sub.submission_id, async () => {
       const r = await api.submit({ business_day_id: day.business_day_id, submission_id: sub.submission_id, form_id: form.form_id, rev: sub.form.rev, seen: sub.versions, answers: null });
-      const text = r.ok
+      // its entry goes with the old day: it is said on top
+      const late = !r.ok && codeOf(r.error) === 'BUSINESS_DAY_NOT_OPEN';
+      if (late) setSaid({ tone: 'warn', text: tf('too_late') });
+      const text = r.ok || late
         ? null
         : codeOf(r.error) === 'network'
           ? noAnswer(sub.submission_id, null)
-          : codeOf(r.error) === 'BUSINESS_DAY_NOT_OPEN'
-            ? tf('too_late')
-            : codeOf(r.error) === 'CONFIG_STALE'
-              ? tf('meanwhile_look')
-              : refusal(r.error);
+          : codeOf(r.error) === 'CONFIG_STALE'
+            ? tf('meanwhile_look')
+            : refusal(r.error);
       if (text !== null) setSaidAt({ id: sub.submission_id, text, ...(!r.ok && codeOf(r.error) === 'network' ? { versions: sub.versions } : {}) });
       await Promise.all([again(), againForms()]);
     });
@@ -254,7 +257,12 @@ export function AnyForm({ day, of, againForms }: { day: Day; of: AnyFormWire; ag
             {tf('put_right')}: {who(right.sub, at)}
           </h2>
         )}
-        {said !== null && (
+        {passed && (
+          <div className="kh-note" role="alert" ref={topAt}>
+            <b>{tf('too_late')}</b>
+          </div>
+        )}
+        {!passed && said !== null && (
           <div className={`kh-note${said.tone === 'ok' ? ' is-ok' : ''}`} role={said.tone === 'ok' ? 'status' : 'alert'} ref={topAt}>
             <b>{said.text}</b>
             {said.of !== undefined && (
@@ -310,7 +318,7 @@ export function AnyForm({ day, of, againForms }: { day: Day; of: AnyFormWire; ag
                     </button>
                   )
                 )}
-                <button type="button" className="btn btn--primary" disabled={!has || busy !== null || !canSend} aria-busy={busy === 'new' || busy === 'right' || undefined} onClick={() => void (right === null ? sendNew() : sendRight())}>
+                <button type="button" className="btn btn--primary" disabled={!has || busy !== null || !canSend || passed} aria-busy={busy === 'new' || busy === 'right' || undefined} onClick={() => void (right === null ? sendNew() : sendRight())}>
                   {busy === 'new' || busy === 'right' ? tf('sending') : tf('send')}
                 </button>
               </div>
@@ -336,7 +344,7 @@ export function AnyForm({ day, of, againForms }: { day: Day; of: AnyFormWire; ag
                     className="btn"
                     disabled={busy !== null || !canSend}
                     onClick={() => {
-                      setRight({ sub: s, seen: s.versions, typed: typedAnswers(s.answers!) });
+                      setRight({ sub: s, day: day.business_day_id, seen: s.versions, typed: typedAnswers(s.answers!) });
                       setErrors({});
                       setSaid(null);
                       setSaidAt(null);

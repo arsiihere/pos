@@ -141,6 +141,19 @@ describe('17 v0.4 C-2 to C-9 one form, pictures 79 and 80', () => {
     expect(texts('.pos-banner--ok')).toEqual(['Saved']);
   });
 
+  it('[P9-09] a new form while there are 20 already: 20 is the most, and nothing goes out; one that is there can still be saved', async () => {
+    const twenty = Array.from({ length: 20 }, (_, i) => form(i, `F${i}`, 'any'));
+    const { puts } = await show('/forms/new', cloud(twenty));
+    setValue(input('name'), 'One more');
+    await click(button(m.container, '+ Add a field'));
+    setValue(input('label'), 'Soap filled');
+    await click(button(m.container, 'Done'));
+    await click(button(m.container, 'Save'));
+    expect(texts('.tfo-wrong')).toEqual(['20 forms is the most.']);
+    expect(puts()).toEqual([]);
+    expect(texts('.tfo-name')).toEqual(['Soap filledCheckbox · Required']);
+  });
+
   it('a form that is there: "When" is fixed, the type lines, a field keeps its id through a new label', async () => {
     const { puts } = await show(`/forms/${ID(1)}`, cloud(FOUR));
     expect(m.container.querySelector('h1')?.textContent).toBe('Morning');
@@ -183,6 +196,17 @@ describe('17 v0.4 C-2 to C-9 one form, pictures 79 and 80', () => {
     expect(f.id).toMatch(/^[0-9a-z]{8}$/);
   });
 
+  it('[P9-06] an option that is too long says it at itself, the others do not', async () => {
+    await show(`/forms/${ID(1)}`, cloud(FOUR));
+    await click(m.container.querySelector<HTMLElement>('[data-field="clean000"]')!);
+    setValue(input('option', 1), 'x'.repeat(41));
+    await click(button(m.container, 'Done'));
+    expect(texts('.tfo-wrong')).toEqual(['Use up to 40 letters.']);
+    expect([input('option', 0), input('option', 1)].map((x) => x!.getAttribute('aria-invalid'))).toEqual(['false', 'true']);
+    expect(input('option', 1)!.closest('.tfo-option')!.textContent).toContain('Use up to 40 letters.');
+    setValue(input('option', 1), 'Bad');
+    expect(texts('.tfo-wrong')).toEqual([]);
+  });
   it('options: at least 2, at most 12, an empty row does not count, "Needs a note", ids stay', async () => {
     const { puts } = await show(`/forms/${ID(1)}`, cloud(FOUR));
     await click(m.container.querySelector<HTMLElement>('[data-field="clean000"]')!);

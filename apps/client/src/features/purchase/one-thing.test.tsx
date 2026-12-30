@@ -100,6 +100,21 @@ describe('Order one thing now (pictures 76, 77)', () => {
     expect(back).toHaveBeenCalledOnce();
   });
 
+  it('[P9-07] after sending the link back opens the list it names, read again; "Finished" leaves', async () => {
+    await open();
+    setValue($('[name="one.search"]'), 'chi');
+    await pick('CH');
+    await tap('Told by phone');
+    const before = hub.reads;
+    await tap('Order one thing now');
+    expect(back).not.toHaveBeenCalled();
+    expect(say()).toContain('Which item?');
+    expect(document.querySelectorAll('.og-ones li')).toHaveLength(6);
+    expect(hub.reads).toBeGreaterThan(before);
+    await pick('FO');
+    expect(qty()).toBe('');
+  });
+
   it('no amount and no supplier: the ways wait for both', async () => {
     await open();
     await pick('FO');

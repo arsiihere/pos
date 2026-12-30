@@ -1,4 +1,4 @@
-import { FORM_FIELDS_MAX, FORM_WHENS, type Form, type FormField } from '@pos/domain';
+import { FORM_FIELDS_MAX, FORM_WHENS, FORMS_MAX, type Form, type FormField } from '@pos/domain';
 import { FORMS_BYTES_MAX, formsBytes } from '@pos/events';
 import { useId, useState } from 'react';
 import type { CloudAdmin } from '../../../api/cloud-admin';
@@ -65,6 +65,8 @@ export function FormEditor({ api, form, others, save, onReload, onSaved }: { api
     const no = { name: nameWrong(draft.name), fields: fields.length === 0 ? t('tfo.need.field') : undefined };
     const mine = { ...draft, name: clean(draft.name) };
     const next = form === null ? [...others, mine] : others.map((f) => (f.form_id === form.form_id ? mine : f));
+    // the 20th was made elsewhere meanwhile
+    if (form === null && others.length >= FORMS_MAX) no.fields ??= t('tfo.full.forms');
     if (no.name === undefined && no.fields === undefined && formsBytes(next) > FORMS_BYTES_MAX) no.fields = t('tfo.too_big');
     setErrors(no);
     if (no.name !== undefined || no.fields !== undefined) setTries((n) => n + 1);

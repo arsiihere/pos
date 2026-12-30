@@ -8,7 +8,7 @@ import { useShell } from '../staff/shell/hooks';
 import { codeOf, issueOf, otherText, useFormsApi } from './api';
 import { FieldHead, FieldInput, NotePart, Ops, TickBox, useInView } from './FormFields';
 import { asksNote, isTyped, NOTHING, readEntry, typedOf, type FieldError, type Typed } from './model';
-import { changedText, count, tf, valueText, when, who, type At } from './words';
+import { changedText, count, DOT, tf, valueText, when, who, type At } from './words';
 
 // 17 v0.4 C-12 – C-16, C-22, C-24 (picture 84): an opening or closing form, saved field by field by anybody who can fill.
 
@@ -77,7 +77,7 @@ function Field({ f, day, of, saved, onLost, again }: { f: FormField; day: Props[
     const there = was.value === null ? has === null : has !== null && sameAnswer({ value: was.value, note: was.note }, { value: has, note: saved?.note ?? undefined });
     const same = was.before === stands;
     if (there || (tap && !same)) setX(null);
-    else if (same && (was.value === null || f.type === 'tick')) setNotSaved(stands);
+    else if (same && (was.value === null || tap)) setNotSaved(stands);
   }, [of]);
 
   const refusal = (e: HubError, back: boolean): string =>
@@ -128,7 +128,7 @@ function Field({ f, day, of, saved, onLost, again }: { f: FormField; day: Props[
     </button>
   );
   const cancel = has !== null && (
-    <button type="button" className="btn" disabled={busy} onClick={() => (setX(null), setError(null))}>
+    <button type="button" className="btn" disabled={busy} onClick={() => (setX(null), setError(null), setNotSaved(null))}>
       {t('common.cancel')}
     </button>
   );
@@ -152,6 +152,8 @@ function Field({ f, day, of, saved, onLost, again }: { f: FormField; day: Props[
     const cur = x ?? base;
     const editing = x !== null;
     // an option that is chosen and not saved waits: for its note, or because its tap had no answer; a note alone waits for its tick
+    // C-24: another option than the hub's never stands over the name and time of the hub's answer
+    const other = has?.type === 'choice' && cur.ids[0] !== has.ids[0];
     const waits = editing && (has !== null || cur.ids.length > 0);
     const pick = (id: string) => {
       if (has?.type === 'choice' && has.ids[0] === id) return void (editing && type({ ...cur, ids: [id] }));
@@ -170,7 +172,8 @@ function Field({ f, day, of, saved, onLost, again }: { f: FormField; day: Props[
           <>
             <FieldHead f={f} name={name} />
             <Ops f={f as Extract<FormField, { type: 'choice' }>} ids={cur.ids} off={off} labelledBy={name} onPick={pick} />
-            {has !== null && (
+            {has !== null && other && saved !== null && <span className="kh-sub">{`${valueText(f, has, day.business_date)}${DOT}${who(saved, at)}`}</span>}
+            {has !== null && !other && (
               <div className="tf-by">
                 {byline}
                 {takeBack}
