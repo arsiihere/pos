@@ -169,6 +169,29 @@ describe('15 O-18a: the receiver writes the weight', () => {
     await write('qty.0', '11');
     expect(plain($('[data-rest] b')!.textContent)).toBe('Chicken: 1 kg left, comes tomorrow.');
   });
+  it('[O-25; QA P8B-46] an item is switched off while the form is kept: it is not asked for any more, the others are saved', async () => {
+    for (const wrote of [false, true]) {
+      await render(hubOf().api, { open: [TWO] });
+      await itCame();
+      await write('qty.0', '12');
+      if (wrote) await write('qty.1', '9');
+      m!.unmount();
+      m = null;
+      const hub = fakeHub({ day: [ok(dayView({ a_items: [goods('CH', 'Chicken'), goods('FLOUR', 'Flour')] }))] });
+      await render(hub.api, { open: [TWO] });
+      if ($('.og-recv') === null) await itCame();
+      expect(plain($('[data-off="ON"]')!.textContent)).toContain('Onion is switched off');
+      expect(field('qty.0').value).toBe('12');
+      expect(said().includes('Onion, 9 kg: this will not be saved')).toBe(wrote);
+      await press('Save, bill later');
+      expect(said()).not.toContain('write what came');
+      expect(sent(hub)).toHaveLength(1);
+      expect(sent(hub)[0]).toMatchObject({ lines: [{ stock_item_id: 'CH', qty_num: 12 }] });
+      m!.unmount();
+      m = null;
+      window.localStorage.clear();
+    }
+  });
   it('[QA P8B-13] "Write the bill now" brings the bill into view, once', async () => {
     const seen: string[] = [];
     const had = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollIntoView');

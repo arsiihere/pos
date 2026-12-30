@@ -883,6 +883,7 @@ export const en = {
   'po.recv.absent_on': '{name}: did not come',
   'po.recv.came_after': 'It came',
   'po.recv.off': '{name} is switched off in the list of items. Close it on the order.',
+  'po.recv.off_typed': '{name}, {qty}: this will not be saved, the item is switched off in the list of items.',
   'po.recv.extra': 'Not in the order',
   'po.extra_too': ', not in the order',
   'po.recv.no_room': 'Also ordered: {list}. There is no room for them here. Save this, then tap “It came” again.',

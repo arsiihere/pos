@@ -15,7 +15,7 @@ import { BadDialog, useTookMoney } from './BadGoods';
 import { Bold } from './EntryCard';
 import { type FormItem } from './forms';
 import { BillLine, BillTotal, Lines, LineMoney, Pieces } from './MoveFields';
-import { atOrderRates, differenceOf, goodStock, leftOf, offItems, orderedItems, outside, pickedOf, restDay, unwritten, withOrders, withoutOrders, withRoom, type ItemOrdered } from './order-goods';
+import { atOrderRates, differenceOf, goodStock, leftOf, offItems, orderedItems, outside, pickedOf, restDay, unwritten, withOrders, withoutOff, withoutOrders, withRoom, type ItemOrdered } from './order-goods';
 import { Field, FormDialog, keepFocus, SendButton, useCanSend } from './parts';
 import { readQty } from './qty';
 
@@ -99,6 +99,13 @@ export function ReceiveOrder({ goods, items: plain, bad, day, filled, busy, runn
   const ordered = orderedItems(orders);
   const of = (id: string) => ordered.find((o) => o.stock_item_id === id);
   const item = (id: string) => items.find((x) => x.stock_item_id === id);
+  // an item switched off while the form was open or kept (QA P8B-46)
+  const kept = withoutOff(goods, plain);
+  useEffect(() => {
+    if (busy || kept.form === goods) return;
+    onChange(kept.form);
+    if (kept.lost.length > 0) onRefuse({ error: kept.lost.map(({ name, line: l }) => po('recv.off_typed', { name: named(name), qty: `${l.qty.trim()} ${countUnit(l.unit)}` })).join(' '), at: 'supplier' });
+  });
   const setLines = (lines: Line[]) => onChange(withRoom({ ...goods, lines }, plain, unitFor, filled));
   const setLine = (i: number, l: Line) => setLines(goods.lines.map((x, j) => (j === i ? l : x)));
   /** O-18a: they come in the next entry, so the order stays with today until then */
