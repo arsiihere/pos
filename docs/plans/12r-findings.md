@@ -27,7 +27,7 @@ A finding marked **money** (money, permission, customer data) stands on **FOR RE
 
 <!-- kit: everything below is written by kit.sh sync -->
 
-Kit at 2026-12-30 07:26, commit under test 49df6c633. open: A 6 (0 blocker, 3 major), B 0, C 1; 7 in all; 19 results; last message: RESTART READY 49df6c633
+Kit at 2026-12-30 07:30, commit under test 49df6c633. open: A 5 (0 blocker, 3 major), B 0, C 2; 8 in all; 20 results; last message: FIXER, for QA: R-08 is live in the running kit without a restart: open the counter's page again, and JazzCash and Easypaisa must stand on the Cash desk. You can repeat the wallet scenarios now; the mark FOR REVIEW only waits for the lead to read the kit's change. The new APK is built; the emulator follows when the 20,000 evenings are done, in about an hour. For the lead: R-01, R-02, R-04, R-05, R-07 need your word, R-06 and R-08 your REVIEWED.
 
 ### Open
 
@@ -60,20 +60,6 @@ Phase I, scenario 43 (seen during A). Counter 3301, full window 1920x1310, Engli
 - What you expect to break next because of it: Expected: the same for Easypaisa and card, for Check later, and on the tablet's board; a dispatcher tells the rider a sum that the cashier then does not ask for. To be tested in part I; not proved yet.
 - 2026-12-30 06:43 written down
 - 2026-12-30 06:48 FOR THE LEAD: CORRECTION BY QA: my 'What is CORRECT' is wrong. NOT a kind A bug, do NOT change the code for it. 12 v1.9 DR-2 defines to_hand_in_minor = sum of cash_due of his OUT / DELIVERED unsettled orders + open change money, 'the figure Q2 gives BEFORE door payments are ticked'. So Rs 10,440 is what the spec says, and board.ts does it. I quoted the older gap note G-B6 and had not read DR-2. The amounts I saw are true (board 10,440, Cash desk and settle 6,960). What is left is a question of the spec only: DR-2 is older than payments recorded on the rider's phone; should the board leave out an order he recorded as JazzCash, as the Cash desk does? 12r says nothing about it that I found.
-
-#### **R-03** A minor · **FIXED** · Rider phone: the 5th wrong PIN locks him, but the screen says 'Wrong PIN. Try again.'; it never says how long he must wait
-
-Phase A, scenario 8. Rider phone (3311) with a test rider 'QA Tester'; tablet (3303) with Nida; full window 1920x1310; English. Found at c4c51a935.
-
-- What you did: Rider phone: PIN page, 5 times a wrong PIN, then the right PIN. Tablet: Nida, 5 times a wrong PIN.
-- What you saw: Phone, after wrong PIN 5: 'Wrong PIN. Try again.' (screenshot-1798595790842-13.jpg). Sixth try, the right PIN: 'Too many wrong PINs. Wait a little.' (-14.jpg). Tablet, after wrong PIN 5: 'Too many wrong PINs. Try again in 1:59.', keys grey, name marked Locked.
-- What is CORRECT: Scenario 8: the same as on a tablet. After the 5th wrong PIN he is locked, so the screen should say so at once and not 'Try again'. The text 'Too many wrong PINs. Wait a little.' itself is the approved one in 12r-urdu.md; the time left is my wish, for the lead to decide.
-- The ONE broken piece: The 5th answer is PIN_INVALID with attempts_remaining 0. The staff sign-in handles that case (features/staff/SignIn.tsx:177), the rider app maps every PIN_INVALID to 'Wrong PIN. Try again.' (features/rider/RiderApp.tsx:305). Read only; the answer itself was not looked at on the network.
-- What you proved WORKING around it: The lock itself is the same on both: at the 5th wrong PIN, the right PIN is refused too; Hub admin, Locked out shows the person, '5 wrong PINs' and until when; Unlock (with a question first) works at once and he signs in.
-- Connected flows: None: no order, no money. Ledger unchanged.
-- What you expect to break next because of it: He types his right PIN a sixth time and believes his PIN was changed. Seen: the right PIN is refused with 'Wait a little', no time. Not tested: the same in 'Take over'.
-- 2026-12-30 07:04 written down
-- 2026-12-30 07:26 FIXED: c10093669 the hub calls the last wrong PIN PIN_INVALID with attempts_remaining 0, and the phone did not read that number; now it says Too many wrong PINs at once, also in Take over (same call). Tests: stand-in.test.ts sign-in, RiderLoopTest signInAnswers (the app's own test runs with the next APK). The time left is not shown: no such text is approved, a wish for the lead.
 
 #### **R-04** A major · money · **FOR THE LEAD** · Delivery order screen: 'Read it back' and 'Bring change' leave out the tax: the caller is told Rs 1,500 and Rs 500 change, the door takes Rs 1,740 and gives Rs 260 (maybe old)
 
@@ -131,14 +117,26 @@ Phase B, scenario 13. Counter 3301, full window 1920x1310, English, Sana; Hamza 
 - 2026-12-30 07:24 written down
 - 2026-12-30 07:25 FOR THE LEAD: OLD: board-frames.ts is the same on main but for a comment. Minor and no money (the hub refuses the send), so by my rules one line under Later in 12r-status.md and no code. Please mark it LATER, or say BACK if you want it fixed on this lane.
 
+#### **R-08** C major · money · **FOR REVIEW** · Kit data: JazzCash and Easypaisa have kind 'wallet', a real restaurant's have 'static_qr'; the Cash desk cannot take JazzCash at all
+
+Phase B, scenario 13 (also 17, I, day close). Counter 3301, full window 1920x1310, English, Sana. Found at 49df6c633.
+
+- What you did: D29, pay first, not paid. Cash desk, tap D29. How are they paying?
+- What you saw: Only Cash Rs 1,740 and Card Rs 1,575. No QR / JazzCash / Easypaisa; the help beside it says 'cash, card, QR'. The payment panel after Send & pay does show JazzCash and Easypaisa.
+- What is CORRECT: A third choice QR with JazzCash and Easypaisa, Rs 1,575. The owner app makes these methods with kind static_qr and a wallet name (owner/billing/form-state.ts); 05 DB-1, DB-4: a static_qr payment goes to To verify.
+- The ONE broken piece: tools/qa-rider/seed.mjs: digital('jazzcash', 'JazzCash', 'wallet', 1) and easypaisa the same. The desk counts only static_qr as a wallet (desk/model.ts walletModes). Read only, not changed.
+- What you proved WORKING around it: Amounts are right (1,740 / 1,575). Taking JazzCash works in the panel after Send & pay.
+- Connected flows: Other with kind wallet than in a restaurant, from reading: Cash desk, To verify for payments at the counter, the wallet lines of the shift close and of Manager tools.
+- What you expect to break next because of it: To verify, shift close and day close with JazzCash are not proved on this data. When the kind is changed I repeat the wallet scenarios. Question to the lead: can a restaurant still have an old 'wallet' method? Then its desk has the same gap, and it is a kind A.
+- 2026-12-30 07:29 written down
+- 2026-12-30 07:30 FOR REVIEW: 006eb55fe the kit's seed made both with kind wallet; now static_qr with the app's name, as the owner app writes them. Applied to the running kit through the owner API: the hub's config 74 has jazzcash and easypaisa as static_qr, 5 %. No reset, all data stays. Payments taken before are as they were. Question to the lead stays open: can a restaurant still have an old wallet method? Its Cash desk would not offer it.
+
 ### Done
 
-None.
-
+- **R-03** A minor · **CLOSED** · Rider phone: the 5th wrong PIN locks him, but the screen says 'Wrong PIN. Try again.'; it never says how long he must wait (CLOSED: Seen right on 49df6c633, Kashif's phone 390x844: wrong PIN 1 to 4 'Wrong PIN. Try again.', the 5th at once 'Too many wrong PINs. Wait a little.', Urdu as in 12r-urdu.md (screenshot-1798597662529-40.png, -41.png). Not tested here: Take over (part G) and the Android app. The waiting time is not shown: a wish for the lead.)
 
 ### Last messages
 
-- 2026-12-30 06:27 c4c51a935 LEAD: then start `node tools/local/door-evenings.mjs 20000 1` in the background, two to four hours; every wrong evening is a finding marked money.
 - 2026-12-30 06:27 c4c51a935 LEAD: the lead's browser regression is done, on `121e2957a`: BEFORE the M-2 fix and the later merges (the settle with door payments, money back). No 12r bug in it. 12r-rider and 12r-map are green in 3 of 3 quiet runs. Green too: 05-golden-day, 12-delivery-*, 12r-counter, smoke, 02-golden-service c to f, 20 05-desk files. Repeat the 12-, 12r- and golden-day files on the lane's head.
 - 2026-12-30 06:27 c4c51a935 LEAD: 02-golden-service-a (at least one Chromium crash) and -b (`:307` "Hand over" timed out, `:269` no card) were red once under load and are NOT judged: run them first. g and h have not run.
 - 2026-12-30 06:27 c4c51a935 LEAD: 05-desk-qa5-hold "goes offline" is red on `main` too (0 of 3), 05-desk-qa6-screens "loses its network" is as flaky there (5 of 9): the test hub's clock stands still. Not ours; do not change them on this lane. 05-desk-qa17 and -qa5-desk look like a slow machine only: judge them here.
@@ -148,10 +146,11 @@ None.
 - 2026-12-30 07:25 49df6c633 --help
 - 2026-12-30 07:25 49df6c633 QA: please ignore the message '--help', it was my mistake. I wait for RESTART READY. D29 (pay first) was open at the counter when the hub stopped, not paid yet.
 - 2026-12-30 07:26 49df6c633 RESTART READY 49df6c633
+- 2026-12-30 07:30 49df6c633 FIXER, for QA: R-08 is live in the running kit without a restart: open the counter's page again, and JazzCash and Easypaisa must stand on the Cash desk. You can repeat the wallet scenarios now; the mark FOR REVIEW only waits for the lead to read the kit's change. The new APK is built; the emulator follows when the 20,000 evenings are done, in about an hour. For the lead: R-01, R-02, R-04, R-05, R-07 need your word, R-06 and R-08 your REVIEWED.
 
 ### Results
 
-19 saved. The last ones:
+20 saved. The last ones:
 
 - c4c51a935 0 two-minute check: D23 order, send, Delivered cash, board follows · full window 1920x1310, en · ok
 - c4c51a935 1 new rider phone by hand: address, code, form suggests Rider phone, only the 5 riders offered, no screens / point / everyone; Devices names type and people · full window 1920x1310, en (exact sizes and ur still open) · ok
@@ -172,3 +171,4 @@ None.
 - c4c51a935 11 (rest): Came back with Wrong address, Changed their mind; a paid order (D27) came back · counter full window 1920x1310, en · ok: reasons shown, D27 stays Paid, slip PAID and no bill, Kashif 3,980 to 500, Sana 3,000 = ledger
 - c4c51a935 12 (rest): two orders of three sent again with another rider, who still has an unsettled order · counter full window 1920x1310, en · ok: new trip, new slips and bills, bag 1 of 2; Bilal 2,340 + 3,980 = 6,320 on the board; Kashif 500
 - c4c51a935 13 (part): cancel unpaid: came back and cooked (D10); in the kitchen, cooking (D28) · counter full window 1920x1310 + Hamza's phone, en · money ok: nothing owed, Sana stays 2,500; board: R-07. Open: not started, paid cancels
+- 49df6c633 8 again after the fix of R-03: five wrong PINs · 390x844, en + ur · ok, R-03 closed. Ledger after the restart: all drawers = hub, D25 Rs 1,840 (R-06 for the lead's review)
