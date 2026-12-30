@@ -67,7 +67,7 @@ describe('[12r R-34] the printed "Today so far" is the screen\'s report', () => 
   const GOLDEN = {
     48: [
       'Wallet not received (1) marked by Manager  1,675',
-      '  Restaurant (1)                           1,675',
+      '  By restaurant (1)                        1,675',
       'WALLETS TO VERIFY',
       'To verify JazzCash Sana                    1,675',
       'PETTY CASH',
@@ -84,7 +84,7 @@ describe('[12r R-34] the printed "Today so far" is the screen\'s report', () => 
       'Wallet not received (1) marked',
       'by Manager',
       '                           1,675',
-      '  Restaurant (1)           1,675',
+      '  By restaurant (1)        1,675',
       'WALLETS TO VERIFY',
       'To verify JazzCash Sana    1,675',
       'PETTY CASH',
@@ -223,9 +223,9 @@ describe('[12r R9b, DP-12, DP-12b] "Not received" on the X and Z', () => {
     const report = await xReport();
     expect(report.not_received).toEqual({ count: 3, amount_minor: a.jc * 3, marked_by: [MANAGER], by_charge: [{ charge: 'cashier', count: 1, amount_minor: a.jc }, { charge: 'rider', count: 2, amount_minor: a.jc * 2 }] });
     const paper = text(buildReportDoc(report, {}, { width_cols: 48, currency_exponent: 2, utc_offset_ms: 0 }));
-    expect(paper).toContain('Cashier (1)');
-    expect(paper).toContain('Rider (2)');
-    expect(paper).not.toContain('Restaurant (');
+    expect(paper).toContain('By cashier (1)');
+    expect(paper).toContain('By rider (2)');
+    expect(paper).not.toContain('By restaurant (');
     expect(() => ZReportIssuedPayload.shape.report.parse({ ...report, kind: 'z', z_no: 1, open_bills: [] })).not.toThrow();
   });
 

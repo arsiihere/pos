@@ -6622,9 +6622,9 @@ export const en = {
   'billing.report.after_close': 'After close · {name} · {mode} · marked by {by}',
   'billing.report.after_close_off': 'After close · {name} · {mode} · taken off by {by}', // ⚠️ 12r v0.10 DP-12b
   // ⚠️ 12r v0.10 DP-12: who carries a payment that never came
-  'billing.report.charge.cashier': 'Cashier',
-  'billing.report.charge.rider': 'Rider',
-  'billing.report.charge.restaurant': 'Restaurant',
+  'billing.report.charge.cashier': 'By cashier',
+  'billing.report.charge.rider': 'By rider',
+  'billing.report.charge.restaurant': 'By restaurant',
   'billing.report.marked_by': 'marked by {by}', // ⚠️ 05 v1.0.68 QA11-5 (R11-5)
   'billing.report.wallets_to_verify': 'Wallets to verify', // ⚠️ 05 v1.0.79 QA18-9 (the paper's WALLETS TO VERIFY)
   'billing.report.verify_row': 'To verify · {mode} · {name}', // ⚠️ 05 v1.0.79 QA18-9

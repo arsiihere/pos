@@ -1284,7 +1284,7 @@ export function verifyFrom(e: { from_business_date?: string; from_z_no?: number 
 }
 
 /** ⚠️ 12r v0.10 DP-12: who carries a payment that never came */
-const CHARGE_TEXT = { cashier: 'Cashier', rider: 'Rider', restaurant: 'Restaurant' } as const;
+const CHARGE_TEXT = { cashier: 'By cashier', rider: 'By rider', restaurant: 'By restaurant' } as const; // 01b #55: no fixed role name in the code
 
 /** ⚠️ 05 v1.0.68 QA11-5 (R11-5): " marked by Imran" ("" when unknown) — never "asked …, approved …" */
 function markedBy(ids: readonly string[] | undefined, name: (id: string) => string): string {
