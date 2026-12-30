@@ -33,6 +33,20 @@ What the fixer checked in git: `ffcbbe522` is on `main`, with #755 in it. The nu
 5. **Urdu dish names on paper:** known and decided (no Urdu on prints for now). Nothing to do.
 6. Merge `main` (`26ed7838c`) into the branch, then QA looks at S-1, S-2, S-3, the card's code and one ordinary card bill and part cash part card bill. **"QA CLEAN, small batch 2"** → I open the PR and ask the owner.
 
+## QA CLEAN, small batch 2, 30 Dec 2026, 22:14
+
+At `cc3ad65e17f6`. S-1, S-2, S-3 closed; the card's code (PC-10) right with card and wallet, Urdu and English; an ordinary card bill and part cash part card right; "every rupee = my own sum". N-1 whole at 1316x898 and 1000x528. **The branch's head is `2ce830fca690`: one commit more, a test only. Ready for the lead's PR.**
+
+**FOR THE LEAD: three more minors, no money, all older than this branch. Is one wanted before the PR?** The fixer has not begun any of them.
+
+| Bug | What | The fixer's word |
+|---|---|---|
+| S-4 | Tablet at 1000x528 with "Drinks first?" asked: no room left for the list of dishes; with the strip "1 order not sent" on top, Send is cut off | In English the order's foot is as tall as before this branch, in Urdu 8 px taller. The repair is a choice: a lower foot on low screens, or a panel that scrolls. The heaviest of the three, since Send can be out of reach until the held order is resumed or discarded |
+| S-5 | Urdu: "12.25 kg" and also "0.5 kg" break over themselves in the box "Sent" and in the table's sheet (tablet, manager) | S-3's fault in two more places; small, style only (`.ol__q`) |
+| S-6 | The menu card's badge says "14000" for 14 kg and covers the name | The same as P1-2, under Later since 29 Dec |
+
+My advice: the PR as it is; S-4 and S-5 in the next small batch.
+
 ## The small batch 2, the fixer, 30 Dec 2026, 21:45: KIT READY
 
 **KIT READY, small batch 2**, at `cc3ad65e17f6` = head of `fix/small-after-02q`, `main` (`26ed7838c`) merged, kit reset, QR off, Phase 11 in the kit (seven lines). No PR, no CI.
