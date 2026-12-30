@@ -35,6 +35,7 @@ Owner method, 26 December 2026. Every session on 08e reads this file first. Rule
   - **Phases 10 and 11:** only stories, rules, spec, review and pictures; no code before the restaurant trial. The owner is asked first how the kitchen really does it; nothing is guessed. **Answered 2026-12-29** (`docs/stories/08g-batch-and-parts.md`): both phases get stories, rules, spec, review and pictures. **Both are for every restaurant, not for one:** what differs between restaurants is a setting or a free choice, never fixed in code.
   - **Pictures** go to the owner in two sets: 9 and 8 C together, then 10 and 11 together. Only business questions, with a rupee example and the lead's opinion.
   - **The trial does not wait for any of this.** It comes after 8B is on `main`, on the owner's word.
+  - **Urdu for every staff text** (owner, 2026-12-30, done by 12 January): `docs/plans/urdu-staff-texts.md`. Words only, on a branch of its own from `main` after 8C and 9 are there. QA, the fixer and their fixes come first.
   - **Stop:** when 9 and 8 C are built and wait for QA, the lead stops building and tells the owner.
   - **One round for both (owner, 2026-12-30):** after 8B, 8 C and 9 get one common QA round on one build, and one merge.
   - **This repo is public:** no real recipe, spice, supplier, yield or price of the restaurant in any file, test, picture or commit; examples are invented.
