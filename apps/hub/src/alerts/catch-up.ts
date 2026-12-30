@@ -115,7 +115,7 @@ type PartRow = z.infer<typeof StrictLockRow> | z.infer<typeof StrictCardRow>;
 
 /**
  * The person's row of the alert's latest step they were in: their own row first, else a "for" row.
- * ⚠️ 01d v1.3.50 FB-3: `heardFor` (`heardForOf`) = the person they heard it for at an earlier step; their own row keeps it.
+ * ⚠️ 01d v1.3.51 FB-3: `heardFor` (`heardForOf`) = the person they heard it for at an earlier step; their own row keeps it.
  */
 export function placeOf(
   mineJson: string | null,
@@ -128,7 +128,7 @@ export function placeOf(
   return own === undefined ? { set: fallbackSet, for_staff_id: null } : { set: own.set as z.infer<typeof StrictLockView>['set'], for_staff_id: own.for_staff_id ?? heardFor };
 }
 
-/** ⚠️ 01d v1.3.50 FB-3: only a kind whose fallback is the table's (`ready_to_serve`) keeps the "for" person */
+/** ⚠️ 01d v1.3.51 FB-3: only a kind whose fallback is the table's (`ready_to_serve`) keeps the "for" person */
 export const heardForOf = (kind: AlertKind, row: { heard_for: string | null }): string | null => (kind.lead_fallback === 'table_team' ? row.heard_for : null);
 
 /**

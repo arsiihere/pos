@@ -1120,7 +1120,7 @@ describe('01d alerts-inbox and the alerts catch-up part (task 34)', () => {
       expect(rowOf(await toAnswerRows(mgr2), id)).toMatchObject({ can_answer: true, card: { details: DETAILS } });
     });
 
-    it('[01d v1.3.50 FB-3] food is ready "for Cashier": the manager reads the table and the dishes in the inbox, the catch-up and the frames, and still "for Cashier" after the step that calls the managers', async () => {
+    it('[01d v1.3.51 FB-3] food is ready "for Cashier": the manager reads the table and the dishes in the inbox, the catch-up and the frames, and still "for Cashier" after the step that calls the managers', async () => {
       const mgr = seat(MGR, 'mgr tablet');
       const kiosk = seat(MGR, 'kiosk', 'cashier_kiosk');
       const [ws, desk] = [await socketOf(mgr), await socketOf(kiosk)];

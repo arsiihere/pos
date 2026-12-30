@@ -1,8 +1,8 @@
-# 01d — Notifications and requests — Module Spec v1.3.50 (02b-TK pilot slice)
+# 01d — Notifications and requests — Module Spec v1.3.51 (02b-TK pilot slice)
 
-## The alert cards' room over the order; food is ready, heard for an absent person — v1.3.50
+## The alert cards' room over the order; food is ready, heard for an absent person — v1.3.51
 
-⚠️ Changed by v1.3.50 (31 Dec 2026, branch `fix/small-4`; ruling of the 02q lead on QA S-7, which changes QA26-3 for the order screen only; and QA M-2, put in by the owner's word of 31 Dec). On v1.3.49. No new command, event, error code or migration.
+⚠️ Changed by v1.3.51 (31 Dec 2026, branch `fix/small-4`; ruling of the 02q lead on QA S-7, which changes QA26-3 for the order screen only; and QA M-2, put in by the owner's word of 31 Dec). On v1.3.49 (v1.3.50 is the rider lane's number, on its own branch). No new command, event, error code or migration.
 
 | Row | Change |
 |---|---|

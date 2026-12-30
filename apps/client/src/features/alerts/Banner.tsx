@@ -138,7 +138,7 @@ function fitsWithRoom(col: HTMLElement, room: number): boolean {
 /** ⚠️ 01d v1.3.41 QA26-3: the column height a top room must leave below it (else the stack overlays, no room) */
 export const TOP_ROOM_LEFT_PX = 120;
 
-/** ⚠️ 01d v1.3.50 AR-1 (QA S-7): what the dine-in order needs under a top room — its head, its foot and one dish with its
+/** ⚠️ 01d v1.3.51 AR-1 (QA S-7): what the dine-in order needs under a top room — its head, its foot and one dish with its
  *  group's heading (the same 120 px). Read from the head and the foot only, never from a card or a dish: the panel does not
  *  move when a card comes or a line is opened */
 function orderNeedsPx(cart: Element): number {

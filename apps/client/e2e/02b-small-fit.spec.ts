@@ -269,7 +269,7 @@ test('[02b LF-8] the order with "Drinks first?" at 1280 x 800 and 1000 x 528: a 
   g = await bootDineHub({ menu: (m) => ({ ...m, items: m.items.map((i) => (i.item_id === itemId('Raita') ? { ...i, is_ready_item: true } : i)) }) });
   for (const [lang, table] of [['en', 'T1'], ['ur', 'T2']] as const) {
     const s = await ui.screenOn(browser, g.baseURL, g.tablet1, { viewport: { width: 1280, height: 800 }, lang });
-    await ui.signIn(s.page, 'Bilal', PEOPLE.bilal.pin);
+    await ui.signInLanded(s.page, 'Bilal', PEOPLE.bilal.pin);
     await ui.openTable(s.page, table, floorOf(table));
     const seat = ui.sheet(s.page).locator('[data-seat-sheet]');
     await seat.locator('.dn-guests').getByRole('button', { name: '2', exact: true }).click();
@@ -299,7 +299,7 @@ test('[02b LF-9] the takeaway menu: a card\'s badge is whole inside its card, on
   g = await bootDineHub();
   for (const lang of ['en', 'ur'] as const) {
     const s = await ui.screenOn(browser, g.baseURL, g.tablet1, { viewport: { width: 1280, height: 800 }, lang });
-    await ui.signIn(s.page, 'Bilal', PEOPLE.bilal.pin);
+    await ui.signInLanded(s.page, 'Bilal', PEOPLE.bilal.pin);
     await s.page.evaluate(() => (window.location.hash = '#/takeaway'));
     const card = (name: string) => s.page.locator(`.mi--tk[aria-label="${name}"]`).first();
     const find = (name: string) => s.page.locator('.tk-ksearch input').first().fill(name);

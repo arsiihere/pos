@@ -58,7 +58,7 @@ describe('[01d §8.1 S01] Inbox', () => {
   });
 
   // QA M-2: Imran may take payment, so his Ready cards follow the bills to pay; the one he hears for Bilal, who has signed out, was hidden too
-  it('[01d v1.3.50 FB-3] where the Ready cards follow the bills to pay, one that is heard "for" somebody is listed all the same, and counts', () => {
+  it('[01d v1.3.51 FB-3] where the Ready cards follow the bills to pay, one that is heard "for" somebody is listed all the same, and counts', () => {
     const ready = { kind: 'ready_to_serve', family: 'action' as const, target: { type: 'order' as const, order_id: 'O7' } };
     const own = row({ alert_id: 'R1', ...ready });
     const forBilal = row({ alert_id: 'R2', ...ready, for_staff_id: 'S-BILAL', for_staff_name: 'Bilal' });

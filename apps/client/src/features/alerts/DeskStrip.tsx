@@ -208,7 +208,7 @@ export function deskStripRows(rows: readonly AlertRow[], pay: ReadonlySet<string
  */
 export function readyToServe(r: AlertRow, pay: ReadonlySet<string> | null): boolean {
   if (r.kind !== "ready_to_serve") return true;
-  // ⚠️ 01d v1.3.50 FB-3 (QA M-2): heard in the place of the table's order taker, who is not there: nobody else has it, and
+  // ⚠️ 01d v1.3.51 FB-3 (QA M-2): heard in the place of the table's order taker, who is not there: nobody else has it, and
   // that table's bill need not be on this person's list
   if (r.for_staff_id != null) return true;
   if (pay === null) return false;
