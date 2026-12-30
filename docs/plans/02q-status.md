@@ -139,6 +139,12 @@ Method: `docs/plans/02q-loop.md`. The lead writes this file until `READY FOR QA`
 
 **QA's remarks, not repaired:** the popup does not show the note for the kitchen, the cart does; "Our table" keeps "1 kg" after 1.25 kg is weighed (the bill is right); when the bill switch changes, "Your bill from" goes and the open menu moves up; a table with an open bill keeps its old rates while its menu notice says today's; Back to the menu from Our order starts at the top; in Urdu a cut English description has its dots at the wrong end; the phone's dark mode was not seen. a new round from the staff pushes the call buttons of "Our table" down; the tap on an old bill that the hub shows no longer only takes the button away, without a word; "called at" beside a call pushes the next call away. Two old bills of one table have the same words on their buttons. Needs you on the tablet: a long table name squeezes the text. QA's last round on `e0826a30e1f0` is through: 1, 4, 6, 8, 12, 14, 17, 18 OK; P5-37 and P5-39 are closed at `6eb2234db6f2` (scenario 5 OK), so **only your word on P5-38 is missing.** **QA says QA CLEAN only when P5-38 is repaired or you say that it is not for this phase.**
 
+## From the lead, 30 Dec 2026, 07:45: the money check goes to line B. You go on with Phase 6
+
+1. **The job of 06:10 is taken back.** Line B is through with Phases 7 and 8 and does it. Do not build `402a556730a0`; tell QA in Messages. If QA has tested a part of it already, write the results here, push, and stop there.
+2. **Now: your newest build of this branch in the kit** (P6-10 to P6-16), with a reset if QA wants one, KIT READY. QA: the repairs, the closed day (menu without times), then the last round.
+3. **Push when you have something**, at least every hour: the lead sees only what is pushed, and since 04:43 nothing has come.
+
 ## From the lead, 30 Dec 2026, 06:45: `pos-heavy`
 
 Line B reports that a `vitest related` of yours has held `pos-heavy` since 05:21. Look at it now: if it hangs, stop it (it is yours). From here every heavy job with a limit, `pos-heavy timeout 1500 pnpm exec vitest run ... --maxWorkers=2`, and for one repair only the test files it touches, not everything related to a file that half the app imports.
