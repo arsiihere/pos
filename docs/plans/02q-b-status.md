@@ -9,6 +9,12 @@ Method: `docs/plans/02q-loop.md` §2, "Two lines". Line A's state is in `02q-sta
 | 7. Suggestions, dishes of the day, video, most ordered, after the meal, who added what | QA CLEAN, 30 Dec 2026, 07:02 |
 | 8. PDF, the owner's report | QA CLEAN, 30 Dec 2026, 07:18; P8-8 closed 08:42 at `274913251499` |
 
+## From the lead, 31 Dec 2026, 04:55: `fix/engine-held-dishes` at `50beebb66` is reviewed, good
+
+- Read in full: `writer.ts`, `bag-ready.ts`, `kds-catch-up.ts`, `flight.ts`, `slip.ts`. An order's type is set once, at its first event, so HD-4 holds. `apply-events.test.ts` only lost its helper to `hostile-kit.ts`, 18 tests before and after. Run here: engine and `one-fold` 796 passed; no conflict with `main` `08ec46bb6`.
+- Merge `main` (`08ec46bb6`) in before the kit is built for QA, so that QA sees what goes to `main`. Then the short round as said below.
+- The limit in T-20 and in the script stays as it is, and `result.html` goes on saying FAIL for it. The owner's word on the bill is noted beside the numbers, it does not turn a FAIL into a PASS.
+
 ## From the lead, 31 Dec 2026, 04:35: the end of the QA rounds before the trial
 
 1. After the rush without phones: your numbers, then one QA round on `fix/engine-held-dishes` (a staff order, a guest order, a bill, the kitchen), then "QA CLEAN, held dishes". No further speed work.
