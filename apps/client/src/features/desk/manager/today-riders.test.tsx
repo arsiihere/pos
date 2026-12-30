@@ -33,6 +33,31 @@ describe('[owner D-16] Today so far: Delivery charges', () => {
   });
 });
 
+// 12r §11.1, DP-12 (QA R-34): what the paper says about door payments stands on the screen too
+describe('[12r R-34] Today so far: door payments', () => {
+  const show = async (over: object) => {
+    data.today = vi.fn(async () => ({ ok: true as const, data: { ...FIXTURE_TODAY, ...over } }));
+    m.render(<TodaySoFar data={data} online now={() => NOW} utcOffsetMs={PKT} onNavigate={() => undefined} toast={() => undefined} />);
+    await flush(8);
+    return m.container;
+  };
+  it('the cash given back, what proved to be there later, and who carries what was not received', async () => {
+    const c = await show({
+      door: { returned: { count: 2, value_minor: 368_000 }, proved_later: [{ mode_name: 'JazzCash', value_minor: 167_500 }] },
+      not_received: { count: 2, value_minor: 335_000, by_charge: [{ charge: 'rider', count: 1, value_minor: 167_500 }, { charge: 'restaurant', count: 1, value_minor: 167_500 }] },
+    });
+    const door = [...c.querySelectorAll('[data-today-door] .dk-kv')].map((x) => x.textContent);
+    expect(door).toHaveLength(2);
+    expect(door[0]).toMatch(/Door payment.*2.*[-−].*3,680/);
+    expect(door[1]).toMatch(/JazzCash.*1,675/);
+    expect([...c.querySelectorAll('[data-not-received-by]')].map((x) => [x.getAttribute('data-not-received-by'), /1,675/.test(x.textContent!)])).toEqual([['rider', true], ['restaurant', true]]);
+  });
+  it('a day without them shows nothing new', async () => {
+    const c = await show({});
+    expect(c.querySelector('[data-today-door], [data-not-received-by]')).toBeNull();
+  });
+});
+
 describe('[R3-19 (3)] Today so far: Riders', () => {
   it('each rider by name with his trips and his non-zero money lines; no card without riders', async () => {
     const riders = [{ name: 'Asad', lines: [{ key: 'billing.report.rider.cod' as const, minor: 125_000 }, { key: 'billing.report.rider.written_off' as const, minor: 12_000 }], trips: 2, delivered: 3, came_back: 0 }];

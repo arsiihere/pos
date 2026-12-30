@@ -327,6 +327,15 @@ test('[DP-12, DP-12b] To verify: not received, the rider carries the cash price,
     await m.page.locator('[data-door-note]').fill('Paid back on his own wallet');
     await m.page.locator('[data-door-note-save]').click();
     await expect(m.page.locator(`[data-door-row="${lost}"]`)).toHaveAttribute('data-need', 'done');
+
+    // QA R-34: Today so far says what the paper says about door payments
+    await m.page.evaluate(() => (window.location.hash = '#/reports'));
+    const door = m.page.locator('[data-today-door]');
+    await expect(door).toContainText('Door payment');
+    await expect(door).toContainText('JazzCash');
+    expect(await door.evaluate((x) => [...x.querySelectorAll<HTMLElement>('*')].filter((el) => el.scrollWidth > el.clientWidth + 1 && getComputedStyle(el).overflowX !== 'visible').length)).toBe(0);
+    await door.scrollIntoViewIfNeeded();
+    await info.attach(`12r-returns-today-${info.project.name}`, { body: await m.page.screenshot(), contentType: 'image/png' });
   } finally {
     await m.context.close();
   }

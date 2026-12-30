@@ -295,7 +295,10 @@ export function liveManager(d: ManagerLiveDeps): ManagerData {
       reopens: { count: r.reopens.count, value_minor: r.reopens.value_minor },
       // ⚠️ 05 v1.0.103 D-19 (owner D-19 2026-12-21): the returns on their own line (their return-voids are out of Voids)
       ...(r.returns === undefined ? {} : { returns: { count: r.returns.count, value_minor: r.returns.value_minor, approvers: r.returns.approvers.map((a) => names[a.approver_staff_id] ?? a.approver_staff_id) } }),
-      not_received: { count: r.not_received?.count ?? 0, value_minor: r.not_received?.amount_minor ?? 0 }, // ⚠️ 05 v1.0.50 S5
+      not_received: { count: r.not_received?.count ?? 0, value_minor: r.not_received?.amount_minor ?? 0, ...((r.not_received?.by_charge ?? []).length === 0 ? {} : { by_charge: r.not_received!.by_charge!.map((c) => ({ charge: c.charge, count: c.count, value_minor: c.amount_minor })) }) }, // ⚠️ 05 v1.0.50 S5
+      ...(r.delivery?.door === undefined
+        ? {}
+        : { door: { returned: { count: r.delivery.door.returned.count, value_minor: r.delivery.door.returned.amount_minor }, proved_later: r.delivery.door.proved_later.map((x) => ({ mode_name: x.mode_name, value_minor: x.amount_minor })) } }),
       petty: { count: r.petty_cash.filter((p) => p.kind === 'out').length, value_minor: r.petty_cash.filter((p) => p.kind === 'out').reduce((a, p) => a + p.amount_minor, 0) },
       // ⚠️ 05 v1.0.57 P13 (R6-30): petty cash in, beside out (the day report already had it)
       petty_in: { count: r.petty_cash.filter((p) => p.kind === 'in').length, value_minor: r.petty_cash.filter((p) => p.kind === 'in').reduce((a, p) => a + p.amount_minor, 0) },

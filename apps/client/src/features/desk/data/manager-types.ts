@@ -75,7 +75,9 @@ export interface TodayView {
   voids: { count: number; value_minor: number };
   reopens: { count: number; value_minor: number };
   /** ⚠️ 05 v1.0.50 S5: the X's `not_received` line (wallet money marked Not received; the bills stay paid) */
-  not_received: { count: number; value_minor: number };
+  not_received: { count: number; value_minor: number; /** 12r DP-12: who carries it, once a payment made at the door is among them */ by_charge?: Array<{ charge: 'cashier' | 'rider' | 'restaurant'; count: number; value_minor: number }> };
+  /** 12r §11.1 (QA R-34): the X's DOOR PAYMENTS, cash given back and per method what proved to be in the account later; absent = none */
+  door?: { returned: { count: number; value_minor: number }; proved_later: Array<{ mode_name: string; value_minor: number }> };
   petty: { count: number; value_minor: number };
   /** ⚠️ 05 v1.0.57 P13 (R6-30): petty cash put IN the drawer today (absent = a fixture without it) */
   petty_in?: { count: number; value_minor: number };

@@ -756,6 +756,21 @@ describe('[05 v1.0.48 QB-7, QB-11; 05 v1.0.50 S5] Today so far reads the hub’s
     expect(await today()).toEqual([20, 249_200, { count: 2, value_minor: 300_300 }]);
   });
 
+  it('[12r §11.1, DP-12; QA R-34] the door payments and who carries what was not received, as the X says; absent stays absent', async () => {
+    const read = async (over: object) => {
+      const r = await liveManager({ transport: transport({ '/queries/x-report': X(over), '/queries/open-bills': { bills: [], as_of_seq: 1 } }).t, modes }).today();
+      if (!r.ok) throw new Error('read');
+      return [r.data.door, r.data.not_received.by_charge];
+    };
+    expect(await read({})).toEqual([undefined, undefined]);
+    expect(
+      await read({
+        not_received: { count: 1, amount_minor: 167_500, by_charge: [{ charge: 'restaurant', count: 1, amount_minor: 167_500 }] },
+        delivery: { riders: [], open: {}, door: { returned: { count: 1, amount_minor: 184_000 }, proved_later: [{ mode_name: 'JazzCash', amount_minor: 167_500 }] } },
+      }),
+    ).toEqual([{ returned: { count: 1, value_minor: 184_000 }, proved_later: [{ mode_name: 'JazzCash', value_minor: 167_500 }] }, [{ charge: 'restaurant', count: 1, value_minor: 167_500 }]]);
+  });
+
   it('[QB-11, R2-17] the average bill is whole rupees: Rs 1,739.71 → Rs 1,740', async () => {
     const { t } = transport({ '/queries/x-report': X({ bills: { count: 7, average_minor: 173_971 } }), '/queries/open-bills': { bills: [], as_of_seq: 1 } });
     const r = await liveManager({ transport: t, modes }).today();

@@ -1,7 +1,7 @@
 // 12r v0.10 §3.7a, §11.1, DP-11, DP-12b (05 v1.0.107 rows B-1 (e) – (g)): what a return does to the drawer, the shift's paper, the X and
 // Z and the day-close warning. §10.1 tests R8 (drawer, Z lines) and R9b (X / Z lines). The identity checked
 // everywhere: opening cash + every line = expected cash, with nothing left over as "Advances returned".
-import { buildReportDoc, buildShiftReportDoc, paperProblems, shiftCashLines, type ReportDocInput } from '@pos/domain';
+import { buildReportDoc, buildShiftReportDoc, paperProblems, renderText, shiftCashLines, type Doc, type ReportDocInput } from '@pos/domain';
 import { ZReportIssuedPayload } from '@pos/events';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { deliveryReport } from '../../src/billing/queries/delivery-report';
@@ -46,6 +46,82 @@ async function tapped(rider = OWAIS): Promise<Tapped> {
 const tick = (a: Tapped, seen_minor = a.jc) => ({ door_paid: [{ order_id: a.order_id, mode_id: JC, reference: ref(), door_payment_id: a.id, seen_minor }], door_payments_seen: [a.id] });
 const verify = async (a: Tapped, charge?: 'cashier' | 'rider' | 'restaurant') =>
   ok(await d.h.call(d.h.who(MANAGER), 'VerifyPayment', { payment_id: d.door(a.id)!['payment_id'], ...(charge === undefined ? { outcome: 'verified' } : { outcome: 'not_received', reason_code: 'other', note: 'x', charge }) }));
+
+// QA R-34 (lead 2026-12-30): one report for the screen and the paper
+describe('[12r R-34] the printed "Today so far" is the screen\'s report', () => {
+  const printer = (width: 58 | 80) => {
+    d.db().prepare("INSERT INTO printers (printer_id, name, connection, address, paper_width_mm, updated_at) VALUES ('PR1', 'Counter', 'lan', '192.168.1.50:9100', ?, 1)").run(width);
+    d.db().prepare("INSERT INTO bill_routes (scope, ref_id, printer_id) VALUES ('default', '', 'PR1')").run();
+  };
+  /** the paper line by line, without the time it was printed at (its third line) */
+  const lines = (doc: Doc, cols: 32 | 48) => renderText(doc, cols).split('\n').map((l) => l.trimEnd()).filter((_l, i) => i !== 2);
+  async function both(cols: 32 | 48): Promise<{ paper: string[]; screen: string[] }> {
+    const r = await d.h.query(d.h.who(MANAGER), 'x-report', {});
+    const { report, staff_names } = r.body.data as { report: ReportDocInput; staff_names: Record<string, string> };
+    const printed = ok(await d.h.call(d.h.who(MANAGER), 'PrintReport', { doc: 'x_report' })).result as { job_id: string };
+    const { doc } = JSON.parse(d.db().prepare('SELECT payload FROM print_jobs WHERE job_id = ?').pluck().get(printed.job_id) as string) as { doc: Doc };
+    return { paper: lines(doc, cols), screen: lines(buildReportDoc(report, staff_names, { width_cols: cols, currency_exponent: 2, utc_offset_ms: 5 * 3_600_000 }), cols) };
+  }
+
+  const GOLDEN = {
+    48: [
+      'Wallet not received (1) marked by Manager  1,675',
+      '  Restaurant (1)                           1,675',
+      'WALLETS TO VERIFY',
+      'To verify JazzCash Sana                    1,675',
+      'PETTY CASH',
+      'RIDERS',
+      'Owais',
+      '  COD collected                            1,840',
+      '  Trips 3 - delivered 3 - came back 0',
+      '  Avg to door                              0 min',
+      'DOOR PAYMENTS',
+      'Door payment returned (1)                 -1,840',
+      'JazzCash proved later                      1,675',
+    ],
+    32: [
+      'Wallet not received (1) marked',
+      'by Manager',
+      '                           1,675',
+      '  Restaurant (1)           1,675',
+      'WALLETS TO VERIFY',
+      'To verify JazzCash Sana    1,675',
+      'PETTY CASH',
+      'RIDERS',
+      'Owais',
+      '  COD collected            1,840',
+      '  Trips 3 - delivered 3 - came',
+      'back 0',
+      '  Avg to door              0 min',
+      'DOOR PAYMENTS',
+      'Door payment returned (1) -1,840',
+      'JazzCash proved later      1,675',
+    ],
+  };
+  it.each<[32 | 48, 58 | 80]>([[48, 80], [32, 58]])('at %i columns: riders, money back for door payments, wallets to verify, not received by who carries it', async (cols, width) => {
+    printer(width);
+    const a = await tapped();
+    ok(await d.settle([a.order_id], a.cash, { door_payments_seen: [a.id] }));
+    await d.giveBack({ door_payment_id: a.id }, { reference: ref(), seen_minor: a.jc });
+    const b = await tapped();
+    ok(await d.settle([b.order_id], 0, tick(b)));
+    await verify(b, 'restaurant');
+    const c = await tapped();
+    ok(await d.settle([c.order_id], 0, tick(c)));
+    const { paper, screen } = await both(cols);
+    expect(paper).toEqual(screen);
+    const from = paper.findIndex((l) => l.startsWith('Wallet not received'));
+    const upTo = paper.findIndex((l) => l.startsWith('JazzCash proved later'));
+    expect(paper.slice(from, upTo + 1).filter((l) => !/^-+$/.test(l))).toEqual(GOLDEN[cols]);
+  });
+
+  it('a day without a delivery prints no new part', async () => {
+    printer(80);
+    const { paper, screen } = await both(48);
+    expect(paper).toEqual(screen);
+    expect(paper.join('\n')).not.toMatch(/RIDERS|DOOR PAYMENTS|DELIVERY OPEN|WALLETS|not received/);
+  });
+});
 
 describe('[12r R8] the drawer, the shift paper, the X and Z', () => {
   it('row 6: his cash is a line of its own, "JazzCash proved later" shows what it was for, so the restaurant\'s Rs 160 is visible; the paper adds up', async () => {
