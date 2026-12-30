@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { DailySheetClosedPayload, DailySheetItem, UncalculatedEntry } from '../events/inventory/DailySheetClosed.v1.js';
 import { WASTE_REASONS } from '../events/inventory/WasteRecorded.v1.js';
+import { PurchaseCloseReason, PurchaseDate, PurchaseOrderId } from '../events/purchase/parts.js';
 import { SupplierId, SupplierSettleChoice } from '../events/supplier/parts.js';
 import { DecimalString, InventoryBusinessDate, InventoryId, MAX_QTY, PriceTotalMinor, Qty, QTY_DEN_MAX } from '../events/inventory/parts.js';
 
@@ -61,6 +62,26 @@ const ExpectedDay = { expected_open_day_id: InventoryId.optional() };
 /** ⚠️ 14 v0.3 P-15: "add it again" after `409 SUPPLIER_BILL_SAME`. */
 const ConfirmSame = { confirm_same: z.boolean().optional() };
 
+/** ⚠️ 15 v0.3 O-26 (08 row I-3): bad goods, sent back at the door; `charged` = they are in the bill all the same. */
+const RefusedLine = z.object({ stock_item_id: InventoryId, unit_name: UnitName, qty_num: QtyNum, qty_den: QtyDen, charged: z.boolean() }).strict();
+const PickedOrders = z
+  .array(z.object({ order_id: PurchaseOrderId, seen_seq: z.number().int().nonnegative() }).strict())
+  .min(1)
+  .max(5)
+  .refine((o) => new Set(o.map((x) => x.order_id)).size === o.length, 'one entry per order');
+const Separate = z.object({ separate: z.literal(true) }).strict();
+/** ⚠️ 15 v0.3 O-18, O-23, O-24: the orders these goods are for; `rest` = the day or the end of all their rests, absent = tomorrow or their own later day. */
+export const ReceivePurchase = z.union([
+  z
+    .object({
+      orders: PickedOrders,
+      rest: z.union([z.object({ due_date: PurchaseDate }).strict(), z.object({ close: PurchaseCloseReason.exclude(['came', 'declined']) }).strict()]).optional(),
+    })
+    .strict(),
+  Separate,
+]);
+export type ReceivePurchase = z.infer<typeof ReceivePurchase>;
+
 const GoodsFields = { supplier_name_freetext: z.string().max(60).optional(), bill_total_minor: PriceTotalMinor.optional(), ...BillFields };
 const GoodsLines = { lines: z.array(ReceiveGoodsLine).min(1).max(20) };
 
@@ -75,12 +96,15 @@ export const ReceiveGoodsPayload = z
     settle: SupplierSettleChoice.optional(),
     note: ReversalNote.optional(),
     ...ConfirmSame,
+    purchase: ReceivePurchase.optional(), // ⚠️ 15 v0.3 O-18
+    refused: z.array(RefusedLine).min(1).max(20).optional(),
   })
   .strict()
   .superRefine((p, ctx) => {
     if ((p.supplier_id === undefined) !== (p.settle === undefined)) ctx.addIssue({ code: 'custom', path: ['settle'], message: 'supplier_id and settle go together' });
     if ((p.settle === 'owner') !== (p.note !== undefined)) ctx.addIssue({ code: 'custom', path: ['note'], message: "'owner' needs a note, no other choice takes one" });
     onePerItem(p.lines, ctx, 'lines');
+    onePerItem(p.refused ?? [], ctx, 'refused');
     if (p.counted_day_id !== undefined && p.expected_open_day_id !== undefined) ctx.addIssue({ code: 'custom', path: ['counted_day_id'], message: 'not with expected_open_day_id' });
   });
 export type ReceiveGoodsPayload = z.infer<typeof ReceiveGoodsPayload>;
@@ -98,6 +122,8 @@ export const ReceiveGoodsResult = z.object({
   /** ⚠️ 14 v0.3 P-19: with a supplier: its bill, and the last line of its page */
   bill_id: z.string().optional(),
   seen_seq: z.number().int().optional(),
+  /** ⚠️ 15 v0.3 O-20: the order that was made of it afterwards */
+  after_order_no: z.number().int().optional(),
   /** what is left to pay of it, an advance they hold taken off (P-11); null = its amount is to follow */
   open_minor: z.number().int().nullable().optional(),
 });
@@ -224,10 +250,14 @@ const GoodsReplacement = z
     supplier_id: SupplierId.optional(),
     settle: z.enum(['later', 'petty_cash']).optional(),
     ...ConfirmSame,
+    // ⚠️ 15 v0.3 O-29: absent = the order and the bad goods stay as they were; `refused: []` = there were none
+    purchase: z.union([z.object({ orders: PickedOrders }).strict(), Separate]).optional(),
+    refused: z.array(RefusedLine).max(20).optional(),
   })
   .strict()
   .superRefine((p, ctx) => {
     onePerItem(p.lines, ctx, 'lines');
+    onePerItem(p.refused ?? [], ctx, 'refused');
     const named = p.lines.map((l) => l.from_line_no ?? null);
     named.forEach((n, i) => {
       if (n !== null && named.indexOf(n) !== i) ctx.addIssue({ code: 'custom', path: ['lines', i, 'from_line_no'], message: 'one line per old line' });
@@ -410,6 +440,21 @@ export const InventoryDayResponse = z.object({
       last_delivery: LastDeliveryWire.nullable(),
     }),
   ),
+  /** ⚠️ 15 v0.3 O-2, I-1: counted once a week, outside the sheet (each is in `other_items` too) */
+  weekly_items: z.array(
+    z.object({
+      stock_item_id: z.string(),
+      name: z.string(),
+      stock_unit: Unit,
+      units: z.array(InventoryUnitWire),
+      /** 1 = Monday … 7 */
+      count_weekday: z.number().int().min(1).max(7),
+      /** this day's count */
+      count: InventoryCountWire.nullable(),
+      /** the last count that holds a number, of a day before this one */
+      last_count: z.object({ business_date: InventoryBusinessDate, qty_stock_units: z.number().int().nonnegative() }).nullable(),
+    }),
+  ),
   dropped: z.number().int().nonnegative(),
   my_entries: z.array(
     z.object({
@@ -452,6 +497,11 @@ export const ReceiptWire = z.object({
   bill: z
     .object({ bill_id: z.string(), supplier_id: z.string().nullable(), settle: z.enum(['later', 'counter', 'owner', 'petty_cash']), sent_back_minor: z.number().int(), paid_minor: z.number().int() })
     .nullable(),
+  /** ⚠️ 15 v0.3 I-3: the orders picked for it, or the one made of it afterwards; null = from before 8B */
+  purchase: z
+    .object({ orders: z.array(z.object({ order_id: z.string(), order_no: z.number().int(), last_seq: z.number().int() })), after: z.object({ order_id: z.string(), order_no: z.number().int() }).nullable() })
+    .nullable(),
+  refused: z.array(z.object({ stock_item_id: z.string(), name: z.string(), stock_unit: Unit, unit_name: z.string(), qty_num: z.number().int(), qty_den: z.number().int(), qty_stock_units: Qty, charged: z.boolean() })),
   lines: z.array(
     z.object({
       line_no: z.number().int(),

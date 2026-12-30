@@ -16,7 +16,7 @@ export const SupplierPushLine = z
   .object({
     line_id: z.string().regex(/^\d+:\d+$/),
     supplier_id: SupplierId,
-    kind: z.enum(['opening', 'delivery', 'amount_written', 'amount_changed', 'bill', 'paid', 'reduced', 'money_back', 'advance_before', 'moved_out', 'moved_in', 'undone']),
+    kind: z.enum(['opening', 'delivery', 'amount_written', 'amount_changed', 'bill', 'paid', 'reduced', 'money_back', 'advance_before', 'moved_out', 'moved_in', 'agreed', 'petty', 'undone']),
     debt_minor: Int,
     date: SupplierDate,
     recorded_at: Int,

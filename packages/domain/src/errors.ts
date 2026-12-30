@@ -323,6 +323,13 @@ export const ErrorCatalogue = {
   QR_ITEMS_REFUSED: { status: 409 },
   QR_CART_FULL: { status: 422 },
   TABLE_ALREADY_CLAIMED: { status: 409 },
+  // ⚠️ Changed by 15 v0.3 §7 (Foundation §6.2, append only): purchase orders (8A)
+  PURCHASE_ORDER_NOT_FOUND: { status: 404 },
+  PURCHASE_ORDER_CHANGED: { status: 409 },
+  PURCHASE_ORDER_OPEN: { status: 409 },
+  // ⚠️ 8B: petty cash joined to deliveries
+  PETTY_CASH_CHANGED: { status: 409 },
+  PETTY_JOIN_TOO_MUCH: { status: 409 },
 } as const;
 
 export type ErrorCode = keyof typeof ErrorCatalogue;

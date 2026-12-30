@@ -9,7 +9,7 @@ import type { InventoryApi } from './api';
 import { closeResult, fakeCloseHub, sheetDetail, sheetItem } from './close/test-fixtures';
 import { leftOutText, openingText, wordsOf } from './close/figures';
 import { InventoryScreen } from './InventoryScreen';
-import { DAY_ID, dayView, fakeHub, KEEPER, MANAGER, NOW, ok, setValue, shellFor, lastTime } from './test-fixtures';
+import { DAY_ID, dayView, fakeHub, KEEPER, MANAGER, NOW, ok, setValue, shellFor, lastTime, isOrders, NO_ORDERS } from './test-fixtures';
 
 // 08 v1.4.6 §8.5 (08e S-2, S-3, S-9), test #63: any item, on the screens (docs/design/08e/phase-3/).
 
@@ -301,7 +301,7 @@ describe('[08 #63] the closed sheet (E3-18, E3-19)', () => {
 
   async function closed(items: DailySheetItem[], uncalculated?: UncalculatedEntry[]) {
     const close = fakeCloseHub({ close: [ok({ ...closeResult(), items, ...(uncalculated !== undefined && { uncalculated }) })], sheet: [ok(sheetDetail())] });
-    const api = { query: (path: string) => (path.startsWith('/queries/daily-sheet?') ? close.api.sheet('x') : close.api.sheets()), command: (_t: string, p: never, o: { commandId: string }) => close.api.close(p, o.commandId) };
+    const api = { query: (path: string) => (isOrders(path) ? NO_ORDERS : path.startsWith('/queries/daily-sheet?') ? close.api.sheet('x') : close.api.sheets()), command: (_t: string, p: never, o: { commandId: string }) => close.api.close(p, o.commandId) };
     await render(fakeHub({ day: [ok(dayView({ day_state: 'closed' }))] }).api, MANAGER, { api });
     m!.click($('.inv__closeopen'));
     m!.click($('.inv__closebtn'));
@@ -401,7 +401,7 @@ describe('[08 #63] the closed sheet (E3-18, E3-19)', () => {
 
   it('[08 #63; E3-19] a past sheet shows its box too', async () => {
     const close = fakeCloseHub({ sheet: [ok({ ...sheetDetail(), sheet: { ...sheetDetail().sheet, uncalculated: [naan()] } })] });
-    const api = { query: (path: string) => (path.startsWith('/queries/daily-sheet?') ? close.api.sheet('x') : close.api.sheets()) };
+    const api = { query: (path: string) => (isOrders(path) ? NO_ORDERS : path.startsWith('/queries/daily-sheet?') ? close.api.sheet('x') : close.api.sheets()) };
     await render(fakeHub().api, MANAGER, { api });
     m!.click($('.inv__showsheets'));
     await flush();

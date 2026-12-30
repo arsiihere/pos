@@ -167,3 +167,10 @@ html[data-kb="up"] .pu.staff.phone .ph-band:not(:has(> .abns--phone > *, > .phon
 /* the fixed card keeps its Open beside the text (a stack card puts it on a row of its own, pulse-02 .abn--stack) */
 .pu.staff .abns[data-room-top] > .abn { grid-template-columns: auto minmax(0, 1fr) auto; }
 .pu.staff .abns[data-room-top] > .abn > .btn { grid-column: auto; }
+
+/* ⚠️ 02a v1.1.39 DN-109: its place before the first tick, so nothing moves under the finger */
+.sumline--wait { visibility: hidden; }
+
+/* ⚠️ 02b v1.0.72 OO-1: a table's long name in the open orders' tile */
+.pu.staff .oo__id.long { padding-inline: 8px; font-size: 20px; line-height: 1.15; letter-spacing: 0; text-align: center; }
+.pu.staff .oo__id.long bdi { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }

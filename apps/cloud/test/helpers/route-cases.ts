@@ -154,6 +154,12 @@ export const ROUTE_CASES: Record<string, (ids: BIds) => { url: string; payload?:
     url: `/v1/admin/stock-items/${ids.stockItemId}/branches/${ids.branchId}`,
     payload: { expected_version: 'stale', station_id: ids.stationId },
   }),
+  // 15 v0.3 O-1, O-3: tenant B's branch → 404 before any statement
+  'GET /v1/admin/stock-items/:stock_item_id/branches/:branch_id/ordering': (ids) => ({ url: `/v1/admin/stock-items/${ids.stockItemId}/branches/${ids.branchId}/ordering` }),
+  'PUT /v1/admin/stock-items/:stock_item_id/branches/:branch_id/ordering': (ids) => ({
+    url: `/v1/admin/stock-items/${ids.stockItemId}/branches/${ids.branchId}/ordering`,
+    payload: { expected_version: 'stale', stock_unit: 'g', min_qty: null, max_qty: null, safety_bp: null, suppliers: [] },
+  }),
   'GET /v1/admin/stock-items/:stock_item_id/inventory': (ids) => ({ url: `/v1/admin/stock-items/${ids.stockItemId}/inventory` }),
   'POST /v1/admin/stock-items/:stock_item_id/units': (ids) => ({
     url: `/v1/admin/stock-items/${ids.stockItemId}/units`,
@@ -181,6 +187,8 @@ export const ROUTE_CASES: Record<string, (ids: BIds) => { url: string; payload?:
   // 08c §6.8 (C11a)
   // 08 v1.4.9 §3.7: tenant B's branch → 404 before any statement
   'GET /v1/admin/delivery-prices': (ids) => ({ url: `/v1/admin/delivery-prices?branch_id=${ids.branchId}` }),
+  // 16 v0.2 K-9: tenant B's branch → 404 before any statement
+  'GET /v1/admin/stock-shortage': (ids) => ({ url: `/v1/admin/stock-shortage?branch_id=${ids.branchId}` }),
   'PUT /v1/admin/delivery-prices/keep': (ids) => ({
     url: '/v1/admin/delivery-prices/keep',
     payload: { branch_id: ids.branchId, stock_item_id: ids.stockItemId, receipt_event_id: 'E1', line_no: 1, amount_minor: '1', price_id: null },

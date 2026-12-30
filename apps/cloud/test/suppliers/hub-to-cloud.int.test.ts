@@ -2,7 +2,7 @@
 // 14 v0.3 §9 T-1: a real hub writes, its own push goes to the real cloud over HTTP, and the owner reads the same rows,
 // balances and bills as the tablet. T-1b: a door supplier comes back to the hub in its next snapshot.
 import type { AddressInfo } from 'node:net';
-import type { OwnerStatementData, OwnerSuppliersData, SuppliersOwedResponse, SupplierStatementResponse } from '@pos/events';
+import type { OwnerLoweredData, OwnerStatementData, OwnerSuppliersData, SuppliersOwedResponse, SupplierStatementResponse } from '@pos/events';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { httpOwnerSyncClient } from '../../../hub/src/owner-view/cloud-client';
 import { pushOwnerDays } from '../../../hub/src/owner-view/push';
@@ -52,7 +52,7 @@ const cloudGet = async <T>(path: string): Promise<T> => {
   return r.json().data as T;
 };
 
-it('[T-1] the owner’s statement and list say what the tablet says, line for line', async () => {
+it('[T-1] the owner’s statement and list say what the tablet says, line for line, petty cash joined with them (15 O-33)', async () => {
   const here = f.branches[0];
   const made = await cloud.app.inject({ method: 'POST', url: '/v1/admin/suppliers', headers: owner(f).headers, payload: { branch_id: here, name: 'Karim Meat', phone: null, cadence: 'daily', late_after_days: 1 } });
   const { supplier_id: s } = made.json().data.supplier as { supplier_id: string };
@@ -66,6 +66,15 @@ it('[T-1] the owner’s statement and list say what the tablet says, line for li
   await send('record-supplier-payment', 'RecordSupplierPayment', { supplier_id: s, source: 'owner', amount_minor: 20_000, paid_on: date, seen_seq: seen(), confirm_advance: true, note: 'given at the shop' });
   await send('undo-supplier-entry', 'UndoSupplierEntry', { entry_id: bill['bill_id'] ?? bill['entry_id'], note: 'written twice' });
   await send('add-supplier', 'AddSupplier', { name: 'Bashir Chickpeas' });
+  // 15 v0.3 O-31, O-33: 4,000 of the delivery came from petty cash; a second join is taken back
+  const delivery = kit.hub.deps.db.prepare("SELECT bill_id FROM supplier_bills WHERE kind = 'delivery' AND amount_minor = 14000").pluck().get() as string;
+  await send('record-petty-cash', 'RecordPettyCash', { kind: 'in', amount_minor: 100_000, category_id: 'other' });
+  const cash = await send('record-petty-cash', 'RecordPettyCash', { kind: 'out', amount_minor: 4_000, category_id: 'supplies' });
+  const join = (join_id: string, seen_left_minor: number, amount_minor: number) =>
+    send('join-petty-cash', 'JoinPettyCash', { join_id, entry_id: cash['entry_id'], seen_left_minor, parts: [{ bill_id: delivery, amount_minor }], rest_other: false, confirm_advance: true });
+  await join('JOIN1', 4_000, 3_000);
+  await join('JOIN2', 1_000, 1_000);
+  await send('unjoin-petty-cash', 'UnjoinPettyCash', { join_id: 'JOIN2', note: 'wrong delivery' });
 
   const generation = (await reset(cloud, f.branchKey)).json().data.generation as number;
   const { db } = kit.hub.deps;
@@ -79,16 +88,20 @@ it('[T-1] the owner’s statement and list say what the tablet says, line for li
   });
   const q = `from=${date}&to=${date}`;
   const [hub, own] = [await hubGet<SupplierStatementResponse>(`supplier-statement?supplier_id=${s}&${q}`), await cloudGet<OwnerStatementData>(`/statement?branch_id=${here}&supplier_id=${s}&${q}`)];
-  expect(hub.rows.length).toBeGreaterThanOrEqual(5);
+  expect(hub.rows.length).toBeGreaterThanOrEqual(8);
+  expect(own.rows.filter((r) => r.kind === 'petty').map((r) => [r.debt_minor, r.undone])).toEqual([[-3_000, false], [-1_000, true]]);
   expect(own.rows.map(figures)).toEqual(hub.rows.map(figures));
-  expect(own).toMatchObject({ before_minor: hub.before_minor, after_minor: hub.after_minor, balance_minor: -6_000 });
-  expect(hub.balance_minor).toBe(-6_000);
+  expect(own).toMatchObject({ before_minor: hub.before_minor, after_minor: hub.after_minor, balance_minor: -9_000 });
+  expect(hub.balance_minor).toBe(-9_000);
   expect(own.bills).toEqual(hub.bills.map(({ bill_id, date: d, amount_minor, open_minor, state, late }) => ({ bill_id, date: d, amount_minor, open_minor, state, late })));
+
+  const lowered = await cloudGet<OwnerLoweredData>(`/lowered?branch_id=${here}&${q}`);
+  expect(lowered.rows.filter((r) => r.what === 'joined').map((r) => r.amount_minor).sort()).toEqual([1_000, 3_000]);
 
   const [tablet, page] = [await hubGet<SuppliersOwedResponse>('suppliers-owed'), await cloudGet<OwnerSuppliersData>(`?branch_id=${here}`)];
   expect(page.state).toBe('ok');
   expect(page).toMatchObject({ total_owed_minor: tablet.total_owed_minor, total_advance_minor: tablet.total_advance_minor });
-  expect(page.suppliers.map((x) => [x.name, x.balance_minor, x.cadence])).toEqual([['Bashir Chickpeas', 0, null], ['Karim Meat', -6_000, 'daily']]);
+  expect(page.suppliers.map((x) => [x.name, x.balance_minor, x.cadence])).toEqual([['Bashir Chickpeas', 0, null], ['Karim Meat', -9_000, 'daily']]);
   await snapshotToHub();
   expect(currentConfigEntry()!.config.suppliers!.map((x) => x.name).sort()).toEqual(['Bashir Chickpeas', 'Karim Meat']);
 });

@@ -1,13 +1,5 @@
 # 03b KDS + Pass — Module Spec
 
-## Faults found by the QA of 02q — v1.0.52
-
-⚠️ Changed by v1.0.52 (30 Dec 2026, lane `qr/02q-table-ordering`; bug fix, asked for by the lead). On v1.0.51.
-
-| Row | Rule | Where | Tests |
-|---|---|---|---|
-| LF-2 | **A note is never under the buttons, also when the cards fill the kitchen screen** (QA P5-38, "Nut allergy" under Start; the rule is KQ28-2's: a card is never shorter than its content). The screen's one card height (KQ23-15 (1)) is the minimum of each **card** (`min-height: var(--card-h)`), and a row of cards takes the height of its tallest card's content (`grid-auto-rows: max-content`). Was: the minimum stood on the row (`minmax(--card-h, auto)`), and a grid lets such a row grow only while it has room, so on a full screen the notes ran over the buttons. A plain card keeps the screen's height; with few cards nothing changes. | KQ28-2; ui-kit `kds-03-additions.css` | e2e `03b-lf2-notes.spec.ts` (2, 8 and 16 cards; 1920 × 1080 and 1316 × 898); client `css-qa28.test.ts` |
-
 ## Faults found by the QA of 02q — v1.0.51
 
 ⚠️ Changed by v1.0.51 (29 Dec 2026, lane `qr/02q-later`; bug fix). On v1.0.50.
@@ -15,6 +7,14 @@
 | Row | Rule | Where | Tests |
 |---|---|---|---|
 | LF-1 | **EXPEDITE at once** (QA P1-38; §3.3 K2, §6.17): on `ItemsReleased` an open kitchen screen gives each row of its Now list that is named in `expedite` the mark `expedite`; a return line keeps RETURN (03a §3.8a). A line still in Next gets it by the next `station_plan`, as before. Was: the event reached the screen and nothing read it, so the mark came only with the next catch-up | §3.3 | `store.test.ts` |
+
+## Faults found by the QA of 02q — v1.0.52
+
+⚠️ Changed by v1.0.52 (30 Dec 2026; bug fix, found by the QA of 02q, brought to `main` before 02q). On v1.0.50 (v1.0.51 is 02q's, on its own branch).
+
+| Row | Rule | Where | Tests |
+|---|---|---|---|
+| LF-2 | **A note is never under the buttons, also when the cards fill the kitchen screen** (QA P5-38, "Nut allergy" under Start; the rule is KQ28-2's: a card is never shorter than its content). The screen's one card height (KQ23-15 (1)) is the minimum of each **card** (`min-height: var(--card-h)`), and a row of cards takes the height of its tallest card's content (`grid-auto-rows: max-content`). Was: the minimum stood on the row (`minmax(--card-h, auto)`), and a grid lets such a row grow only while it has room, so on a full screen the notes ran over the buttons. A plain card keeps the screen's height; with few cards nothing changes. | KQ28-2; ui-kit `kds-03-additions.css` | e2e `03b-lf2-notes.spec.ts` (2, 8 and 16 cards; 1920 × 1080 and 1316 × 898); client `css-qa28.test.ts` |
 
 ## 12 Delivery rows (12 v1.5 §4.3a) — v1.0.50
 
@@ -1029,7 +1029,7 @@ defineAlertKind({
                             table_id: z.string(), window_ms: z.number(),
                             counter_screen: z.enum(['takeaway', 'parking']).optional() }),
   details_schema: AlertDetailsBase.pick({ identifier: true, lines: true }),  // ⚠️ Changed by run 3 (R3-B-3): point and complete-bag card
-  lead_fallback: false, expires_at_day_close: true, silent: false,
+  lead_fallback: 'table_team', /* ⚠️ Changed by 01d v1.3.47 FB-2, was false */ expires_at_day_close: true, silent: false,
   labels: { card: 'alert.ready_to_serve.card', lock: 'alert.ready_to_serve.lock' }, request: null,
 });
 defineAlertKind({

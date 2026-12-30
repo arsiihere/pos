@@ -37,6 +37,7 @@ import type {
   CreateDealRequest,
   DealBranchWire,
   DeliveryPricesData,
+  StockShortageData,
   KeepDeliveryPriceBody,
   DealWire,
   CreateOwnerSupplierRequest,
@@ -86,6 +87,8 @@ import type {
   StaffWire,
   StockItemBranchWire,
   StockItemWire,
+  StockOrderingWire,
+  PutStockOrderingRequest,
   TeamNode,
   VariantGroupWire,
   CostWire,
@@ -636,6 +639,10 @@ export function createCloudAdmin(options: CloudAdminOptions) {
       ),
 
     // 08a §6.4–§6.7: the item page read, and its three appends (each with the form's Idempotency-Key)
+    /** 15 v0.3 O-1, O-3 (S-7): limits, safety and suppliers of an item at one branch; the whole row with its version, no key */
+    getStockOrdering: (stockItemId: string, branchId: string) => call<{ ordering: StockOrderingWire }>('GET', `/v1/admin/stock-items/${id(stockItemId)}/branches/${id(branchId)}/ordering`),
+    putStockOrdering: (stockItemId: string, branchId: string, body: PutStockOrderingRequest) =>
+      call<{ ordering: StockOrderingWire }>('PUT', `/v1/admin/stock-items/${id(stockItemId)}/branches/${id(branchId)}/ordering`, body),
     getStockItemInventory: (stockItemId: string, query: { branch_id?: string } = {}) =>
       call<StockItemInventoryData>('GET', `/v1/admin/stock-items/${id(stockItemId)}/inventory${queryString(query)}`),
     createItemUnit: (stockItemId: string, body: CreateItemUnitRequest, key: string) =>
@@ -643,6 +650,7 @@ export function createCloudAdmin(options: CloudAdminOptions) {
     createItemPrice: (stockItemId: string, body: CreateItemPriceRequest, key: string) =>
       call<ItemPriceCreated>('POST', `/v1/admin/stock-items/${id(stockItemId)}/prices`, body, key),
     // ⚠️ 08 v1.4.9 §3.7: a branch's delivery rates against the set prices, and "Keep my price" (the same PUT twice is the same answer)
+    getStockShortage: (branchId: string) => call<StockShortageData>('GET', `/v1/admin/stock-shortage${queryString({ branch_id: branchId })}`), // 16 v0.2 K-9
     getDeliveryPrices: (branchId: string) => call<DeliveryPricesData>('GET', `/v1/admin/delivery-prices${queryString({ branch_id: branchId })}`),
     keepDeliveryPrice: (body: KeepDeliveryPriceBody) => call<{ branch_id: string; stock_item_id: string }>('PUT', '/v1/admin/delivery-prices/keep', body),
     createYield: (stockItemId: string, body: CreateYieldRequest, key: string) =>

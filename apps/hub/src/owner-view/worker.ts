@@ -5,12 +5,13 @@
 //   1. Open session: head > built_seq → build; every build updates built_seq / built_at, the doc columns only on a new
 //      hash. head = built_seq → no build.
 //   2. One closed session per tick, the first found in this order: closed since its doc was built (closed = 0) → no
-//      doc, newest first (backfill) → schema_version < current, newest first → among the last 14 business dates, the
-//      oldest built_at.
+//      doc, newest first (backfill) → schema_version < current, newest first → ⚠️ 16 v0.2 K-6: its daily sheet
+//      was closed since its doc was built, the first closed first → among the last 14 business dates, the oldest
+//      built_at.
 //   3. Push (push.ts), under the FIFO mutex shared with the reset (N-3, N-8): a reset waits for an in-flight push, and
 //      the push's results apply before the reset clears the hashes. Set-aside docs retry at start (hub boot) and every
 //      24 h (C-11).
-// Statements per tick, besides the build's own (closed 12 / open 21): the open-session read 1, the store 1, the pick 1,
+// Statements per tick, besides the build's own (closed 14 / open 22): the open-session read 1, the store 1, the pick 1,
 // the push 3.
 import { foldOwnerDay, OWNER_DAY_SCHEMA_VERSION } from '@pos/domain';
 import { ownerDayHash } from '@pos/domain/hash';
@@ -19,6 +20,7 @@ import type { FastifyBaseLogger, FastifyInstance } from 'fastify';
 import type { EngineState } from '@pos/engine';
 import type { StateHolder } from '../engine-host/state-holder.js';
 import type { Clock } from '../lib/clock.js';
+import { sheetEventJoin } from '../inventory/sheet-event.js';
 import { hubTime } from '../lib/hub-time.js';
 import { branchConfig } from '../sync/branch-config-holder.js';
 import { deliveriesReader } from './deliveries.js';
@@ -36,7 +38,9 @@ const OPEN_SQL = `SELECT o.event_id AS business_day_id, (SELECT MAX(seq) FROM ev
   FROM (SELECT event_id FROM events WHERE stream_type = 'hub' AND event_type = 'BusinessDayOpened' ORDER BY seq DESC LIMIT 1) o
   LEFT JOIN owner_days d ON d.business_day_id = o.event_id`;
 
-/** Step 2, one statement: the first session in the §7.2 order; `@open` (the open session, or null) is never picked. */
+/** Step 2, one statement: the first session in the §7.2 order; `@open` (the open session, or null) is never picked.
+ *  ⚠️ 16 v0.2 K-6: a sheet's `daily_sheets.seq` is the seq of its event, and is read there: `seq` stands behind the
+ *  sheet's whole payload in its row, the event log has it in an index. */
 export const OWNER_PICK_SQL = `
 SELECT business_day_id FROM (
   SELECT business_day_id, 1 AS k, 0 AS o FROM owner_days WHERE closed = 0 AND business_day_id IS NOT @open
@@ -47,7 +51,11 @@ SELECT business_day_id FROM (
   UNION ALL
   SELECT business_day_id, 3, -open_seq FROM owner_days WHERE closed = 1 AND schema_version < @version
   UNION ALL
-  SELECT business_day_id, 4, built_at FROM owner_days
+  SELECT d.business_day_id, 4, s.seq FROM owner_days d
+    ${sheetEventJoin('s', 'd.business_day_id')} AND s.seq > d.built_seq
+   WHERE d.closed = 1
+  UNION ALL
+  SELECT business_day_id, 5, built_at FROM owner_days
    WHERE closed = 1 AND business_date IN (SELECT DISTINCT business_date FROM owner_days ORDER BY business_date DESC LIMIT ${OWNER_REFRESH_DATES}))
 ORDER BY k, o LIMIT 1`;
 
@@ -106,7 +114,7 @@ export function createOwnerWorker(deps: OwnerWorkerDeps): OwnerWorker {
   async function buildAndStore(business_day_id: string): Promise<boolean> {
     const config = branchConfig();
     if (config === null) return false;
-    const read = await readOwnerInputs(deps.ownerReadDb, config, business_day_id, { now: deps.clock.branchNow(), utc_offset_ms: hubTime(deps.clock).utc_offset_ms, deliveries });
+    const read = await readOwnerInputs(deps.ownerReadDb, config, business_day_id, { now: deps.clock.branchNow(), utc_offset_ms: hubTime(deps.clock).utc_offset_ms, deliveries, log: deps.log });
     if (read === null) return false;
     const doc = foldOwnerDay(read.inputs);
     deps.db.prepare(STORE_SQL).run({

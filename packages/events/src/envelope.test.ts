@@ -46,7 +46,7 @@ describe('envelope', () => {
       expect(parsed.success, stream_id).toBe(true);
       expect(parsed.success && parsed.data.stream_type).toBe('inventory');
     }
-    expect(StreamTypeSchema.options).toEqual(['order', 'table', 'station', 'stock', 'shift', 'audit', 'hub', 'staff', 'bill', 'inventory', 'customer', 'delivery', 'supplier']); // ⚠️ 12 v1.3 F-1: + delivery; 14 v0.3 F-1: + supplier
+    expect(StreamTypeSchema.options).toEqual(['order', 'table', 'station', 'stock', 'shift', 'audit', 'hub', 'staff', 'bill', 'inventory', 'customer', 'delivery', 'supplier', 'purchase']); // ⚠️ 12 v1.3 F-1: + delivery; 14 v0.3 F-1: + supplier; 15 v0.2 F-1: + purchase
   });
 
   it('[13 v1.0 row F-1, Foundation v1.22] customer stream parses: stream_type customer, stream id = customer_id; Zod only', () => {
@@ -54,7 +54,7 @@ describe('envelope', () => {
     expect(parsed.success).toBe(true);
     expect(parsed.success && parsed.data.stream_type).toBe('customer');
     expect(StreamTypeSchema.options).toContain('customer');
-    expect(StreamTypeSchema.options.at(-1)).toBe('supplier'); // ⚠️ 14 v0.3 F-1: supplier is now last
+    expect(StreamTypeSchema.options.at(-1)).toBe('purchase'); // ⚠️ 15 v0.2 F-1: purchase is now last (was supplier, 14 v0.3 F-1)
   });
 
   it('[F §4.1] PosCommandSchema requires command_id and device_id', () => {

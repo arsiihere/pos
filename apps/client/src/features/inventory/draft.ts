@@ -1,4 +1,5 @@
-import type { ReceiptWire } from '@pos/events';
+import type { Unit } from '@pos/domain';
+import type { ReceiptWire, ReceiveGoodsRequest } from '@pos/events';
 import type { FormItem } from './forms';
 import type { WasteReason } from './qty';
 
@@ -17,6 +18,12 @@ export interface Line {
   rate?: string;
   /** ⚠️ 08 v1.4.8 E5-18: the receipt's line this row was filled from */
   from?: number;
+  /** ⚠️ 15 v0.3 O-26: of `qty`, what was bad and sent back, in the same unit; `charged` = it is in the bill all the same */
+  bad?: { qty: string; charged: boolean } | undefined;
+  /** ⚠️ 15 v0.3 O-18: ordered, and it did not come */
+  absent?: true | undefined;
+  /** ⚠️ 15 v0.3 O-18a: its number was written and its box left: only then the ordered weight is shown */
+  seen?: true | undefined;
   /** ⚠️ 08 v1.4.4 S1a-4: text typed in the item's search and not picked yet */
   search?: string;
 }
@@ -35,11 +42,36 @@ export type FormDay = { id: string; date: string };
  */
 type Sent = { sent?: string | undefined; day?: FormDay | null };
 
+/** ⚠️ 15 v0.3 O-18: an order these goods are for, as the person saw it */
+export interface PickedOrder {
+  order_id: string;
+  order_no: number;
+  due_date: string;
+  seen_seq: number;
+  lines: ReadonlyArray<{ order_line_id: string; stock_item_id: string; name: string; stock_unit: Unit; qty: number; arrived: number; rate_minor: number | null; closed_reason: string | null }>;
+}
+export type OrderRest = { due_date: string } | { close: 'had_none' | 'elsewhere' | 'not_needed' | 'was_bad' };
+/** ⚠️ 15 v0.3: what a delivery says of its orders; nothing = the hub asks when one is open (O-23) */
+export interface ForOrders {
+  orders?: PickedOrder[] | undefined;
+  separate?: true | undefined;
+  /** O-24: absent = tomorrow, or an order's own later day */
+  rest?: OrderRest | undefined;
+  /** O-23 "Yes, order 41": what is typed is all that came; an item without a row did not */
+  only_typed?: true | undefined;
+  /** O-18: the order was picked in the form's list, not by "It came" */
+  picked_here?: true | undefined;
+  /** the bill's boxes are open: weights first, the bill after them */
+  billing?: true | undefined;
+  /** O-29: bad goods of a correction that have no good line */
+  refused_only?: NonNullable<ReceiveGoodsRequest['refused']> | undefined;
+}
+
 export type Settle = 'later' | 'counter' | 'owner' | 'petty_cash';
 
 export type MoveForm = Sent &
   (
-    | { kind: 'receive'; /** ⚠️ 14 v0.3 P-19: the picked supplier's name; without `supplier_id` what stands in its search box */ supplier: string; supplier_id?: string | undefined; /** paid daily: the preset is the counter */ daily?: boolean | undefined; /** how it is paid, once chosen */ settle?: Settle | undefined; paid_note?: string | undefined; lines: Line[]; /** ⚠️ 08 v1.4.8 E5-14 (./bill.ts) */ total?: string | undefined; rounded?: string | undefined }
+    | ForOrders & { kind: 'receive'; /** ⚠️ 14 v0.3 P-19: the picked supplier's name; without `supplier_id` what stands in its search box */ supplier: string; supplier_id?: string | undefined; /** paid daily: the preset is the counter */ daily?: boolean | undefined; /** how it is paid, once chosen */ settle?: Settle | undefined; paid_note?: string | undefined; lines: Line[]; /** ⚠️ 08 v1.4.8 E5-14 (./bill.ts) */ total?: string | undefined; rounded?: string | undefined }
     | { kind: 'transfer'; from: string; lines: Line[] }
     | { kind: 'waste'; stage: 'raw' | 'cooked'; line: Line; reason: WasteReason | null; note: string }
   );

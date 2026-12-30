@@ -7,6 +7,7 @@ import { AllBranches } from '../../owner-view/AllBranches';
 import { OwnerView } from '../../owner-view/OwnerView';
 import { useBranchName } from '../branch';
 import { DeliveryPricesLine } from '../delivery-prices/DeliveryPrices';
+import { StockShortageLine } from '../stock-shortage/StockShortage';
 import { MenuButton } from '../Shell';
 import { cloudBranches, cloudOwnerApi } from './api';
 
@@ -55,5 +56,11 @@ function DashboardBody({ api, branchIds, branchId, onBranch }: { api: CloudAdmin
       )}
     </>
   );
-  return <OwnerView key={shown} api={owner} branchName={name(shown)} start={start} notice={<DeliveryPricesLine api={api} branchId={shown} onOpen={() => onBranch(shown)} />} />;
+  const notice = (
+    <>
+      <DeliveryPricesLine api={api} branchId={shown} onOpen={() => onBranch(shown)} />
+      <StockShortageLine api={api} branchId={shown} onOpen={() => onBranch(shown)} />
+    </>
+  );
+  return <OwnerView key={shown} api={owner} branchName={name(shown)} start={start} notice={notice} />;
 }

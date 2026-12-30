@@ -46,6 +46,8 @@ const DEFAULTS = {
   pass_vibrate: true,
   pass_sound: false,
   inventory_count_at_close: 'warn', // 08 v1.4.7 E4-1 (01a A-5): 0038's default
+  order_approval_over_minor: null, // 15 v0.3 O-10 (01a C-1): 0041's default, off
+  receive_prefilled: false, // 15 v0.3 O-18a (01a C-1): 0042's default, the receiver writes
   receipt_price_alert_bp: 500, // ⚠️ 08 v1.4.9 E6-6
 };
 const RANGES: Array<[string, number, number]> = [
@@ -380,6 +382,44 @@ describe('GET / PATCH /v1/admin/branches/:branch_id/settings: engine fields (01b
     await expect(cloud.pool.query(`UPDATE branch_engine_settings SET inventory_count_at_close = 'block'`)).rejects.toMatchObject({ code: '23514' });
   });
 
+  it('[15 v0.3 O-10, T-8] order_approval_over_minor: off by default and then absent in the snapshot; an amount reaches it, bumps once; null is off again', async () => {
+    const snapshotSettings = async (held: number) => {
+      const directory = Number((await cloud.pool.query(`SELECT directory_version FROM tenants WHERE tenant_id = $1`, [f.tenantId])).rows[0].directory_version);
+      const r = await cloud.app.inject({ method: 'GET', url: `/v1/sync/config?config_version=${held}&directory_version=${directory}`, headers: { authorization: `Bearer ${f.branchKey}` } });
+      return r.json().data.config.snapshot.engine_settings as Record<string, unknown>;
+    };
+    const held = await configVersion();
+    expect(await snapshotSettings(held - 1)).not.toHaveProperty('order_approval_over_minor');
+    const on = await patchCurrent({ order_approval_over_minor: 2_500_000 });
+    expect(on.statusCode, on.body).toBe(200);
+    expect(on.json().data.branch.order_approval_over_minor).toBe(2_500_000);
+    expect(await configVersion()).toBe(held + 1);
+    expect((await snapshotSettings(held)).order_approval_over_minor).toBe(2_500_000);
+    for (const bad of [0, -1, 1.5, 1_000_000_001, '5']) expect((await patchCurrent({ order_approval_over_minor: bad })).statusCode, String(bad)).toBe(400);
+    const off = await patchCurrent({ order_approval_over_minor: null });
+    expect(off.json().data.branch.order_approval_over_minor).toBeNull();
+    expect(await configVersion()).toBe(held + 2);
+    expect(await snapshotSettings(held + 1)).not.toHaveProperty('order_approval_over_minor');
+  });
+
+  it('[15 v0.3 O-18a, T-10a] receive_prefilled: false by default and then absent in the snapshot; true reaches it', async () => {
+    const snapshotSettings = async (held: number) => {
+      const directory = Number((await cloud.pool.query(`SELECT directory_version FROM tenants WHERE tenant_id = $1`, [f.tenantId])).rows[0].directory_version);
+      const r = await cloud.app.inject({ method: 'GET', url: `/v1/sync/config?config_version=${held}&directory_version=${directory}`, headers: { authorization: `Bearer ${f.branchKey}` } });
+      return r.json().data.config.snapshot.engine_settings as Record<string, unknown>;
+    };
+    const held = await configVersion();
+    expect(await snapshotSettings(held - 1)).not.toHaveProperty('receive_prefilled');
+    const on = await patchCurrent({ receive_prefilled: true });
+    expect(on.statusCode, on.body).toBe(200);
+    expect(on.json().data.branch.receive_prefilled).toBe(true);
+    expect(await configVersion()).toBe(held + 1);
+    expect((await snapshotSettings(held)).receive_prefilled).toBe(true);
+    expect((await patchCurrent({ receive_prefilled: null })).statusCode).toBe(400);
+    await patchCurrent({ receive_prefilled: false });
+    expect(await snapshotSettings(held + 1)).not.toHaveProperty('receive_prefilled');
+  });
+
   it('[01b v1.10.3 #115; 01a v2.7.5 #204] max_delay_default_ms: 600 000 → one audit row with the field, bump; null is stored and returned null; refusals are 400 at the field; the same value again writes nothing (STAB-7)', async () => {
     const held = await configVersion();
     const ten = await patchCurrent({ max_delay_default_ms: 600_000 });
@@ -536,7 +576,7 @@ describe('GET / PATCH /v1/admin/branches/:branch_id/settings: engine fields (01b
     const snapshot = BranchConfigSnapshotSchemaV4.parse(next.json().data.config.snapshot);
     expect(snapshot.config_version).toBe(held + 1);
     // [08c A-1] the snapshot's engine_settings carries comp_reason_chip_kinds, as the settings wire does
-    const HUB_DEFAULTS = Object.fromEntries(Object.entries(DEFAULTS).filter(([k]) => k !== 'receipt_price_alert_bp')); // ⚠️ 08 v1.4.9 E6-6
+    const HUB_DEFAULTS = Object.fromEntries(Object.entries(DEFAULTS).filter(([k]) => k !== 'receipt_price_alert_bp' && k !== 'order_approval_over_minor' && k !== 'receive_prefilled')); // ⚠️ 08 v1.4.9 E6-6; 15 v0.3 O-10: off = absent
     expect(snapshot.engine_settings).toEqual({
       ...HUB_DEFAULTS,
       served_estimate_ms: null,

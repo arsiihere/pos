@@ -21,7 +21,8 @@ export interface Entry {
   staff_id: string;
   name: string;
   at: number;
-  items: { id: string; name: string; qty: string }[];
+  /** `bad`: words beside the amount, in the language's own direction (15 O-26, QA P8B-48) */
+  items: { id: string; name: string; qty: string; bad?: string }[];
   /** where the form came from and the form itself; a count: what was typed, and the count each item had before */
   draft: { key: string; form: OpenForm | null; counts: Record<string, CountDraft>; before: Record<string, number | null> };
   /** S1b-8a: "Try again" / "Check" answered by 5xx or 403 */

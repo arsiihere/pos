@@ -124,6 +124,13 @@ describe('[07 T18] store rule', () => {
     expect(await zone()).toBe(-12_600_000);
   });
 
+  it('⚠️ [16 K-T2, K-T5] a day whose item is doubted only by its opening is taken, with its shortage; so are null and no key', async () => {
+    const shortage = { closed_at: 9, items: 2, limits: { pct_bp: 300, value_minor: 50_000 }, value_minor: 0, count: 0, top: [], unreliable: [{ stock_item_id: 'S1', reason: 'opening_used_after' as const }], under: 0 };
+    const docs = [ownerDoc(branch, 'S', (d) => void (d.shortage = shortage)), ownerDoc(branch, 'N', (d) => void (d.shortage = null)), ownerDoc(branch, 'OLD')];
+    expect(results(await push(cloud, f.branchKey, body(1, docs.map((d) => pushDoc(d, 1))))).map((r) => r.result)).toEqual(['stored', 'stored', 'stored']);
+    expect((await row('S')).doc.shortage).toEqual(shortage);
+  });
+
   it('equal hash → unchanged; higher seq stores; equal seq with a new hash stores; lower seq → stale; higher generation stores', async () => {
     const a = ownerDoc(branch, 'DAY_1');
     const b = ownerDoc(branch, 'DAY_1', (d) => {

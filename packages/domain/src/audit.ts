@@ -214,7 +214,15 @@ export const AUDIT_ACTIONS = [
   'supplier_paid',
   'supplier_money_back',
   'supplier_entry_undone',
+  'supplier_balance_agreed', // 14 §3.9 (7B)
   'delivery_supplier_changed',
+  // ⚠️ Changed by 15 v0.3 (row A-1): purchase orders (maps in apps/hub/src/purchase/audit-map.ts)
+  'purchase_order_sent',
+  'purchase_order_moved',
+  'purchase_order_lines_closed',
+  // ⚠️ 15 v0.3 O-31, O-33 (row A-1): petty cash joined to deliveries (maps in apps/hub/src/suppliers/audit-map.ts)
+  'petty_cash_joined',
+  'petty_cash_unjoined',
   // ⚠️ Changed by 12 v1.3 (row AU-1, 04 v1.0.12): delivery (maps in apps/hub/src/delivery/audit-map.ts, with each
   // event's task); the blacklisted_cod request pair; rider_short uses 05's money_request_raised / _answered
   'delivery_came_back',

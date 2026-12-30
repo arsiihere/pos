@@ -89,6 +89,7 @@ export function routeAsk(steps: ReadonlyArray<{ recipients: readonly Recipient[]
     if (!kind.lead_fallback) continue;
     anyFallback = true;
     for (const r of recipients) {
+      if (kind.lead_fallback === 'table_team' && r.table_team === undefined) continue; // FB-2
       const subject = r.staff_id ?? r.table_team?.owner_staff_id ?? null;
       if (subject === null) continue;
       const lead = leadOf(directory, subject);
@@ -246,7 +247,9 @@ export function routeRecipients(
   const coveredFor = new Set<string>();
   if (kind.lead_fallback) {
     const forSeen = new Set<string>();
+    const heard = routeRows.some((x) => x.staff_id !== null); // before any "for" row is added
     for (const r of noRoute) {
+      if (kind.lead_fallback === 'table_team' && (r.table_team === undefined || heard)) continue; // ⚠️ 01d v1.3.47 FB-2
       const subject = r.staff_id ?? (r.table_team as NonNullable<Recipient['table_team']>).owner_staff_id;
       for (const leadId of fallbackFor(subject, r, reads, directory, inStep, routesOf, skip)) {
         const key = `${leadId}\u0000${subject}`;
@@ -280,8 +283,10 @@ function fallbackFor(
   if (recipient.table_team !== undefined && !signedInAnywhere) levels.push(zoneOrderTakers(reads, recipient.table_team.table_id));
   levels.push(presentManagers(reads, directory));
   for (const all of levels) {
-    const level = all.filter((id) => id !== skip); // D-3: the requester is neither a candidate nor 'covered'
-    if (level.some((id) => id === subject || inStep.has(id))) return [];
+    // D-3: the requester is neither a candidate nor 'covered'. ⚠️ 01d v1.3.47 FB-1: nor is the subject, who has no route:
+    // as the zone's own order taker they ended the chain before the managers, and nobody heard that the food was ready
+    const level = all.filter((id) => id !== skip && id !== subject);
+    if (level.some((id) => inStep.has(id))) return [];
     const reachable = level.filter((id) => routesOf(id).length > 0);
     if (reachable.length > 0) return reachable;
   }

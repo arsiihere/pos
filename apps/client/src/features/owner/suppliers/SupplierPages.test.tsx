@@ -34,7 +34,7 @@ const sup = (over: Partial<OwnerSupplierRow> = {}): OwnerSupplierRow => ({
 const list = (suppliers: OwnerSupplierRow[], over: Partial<OwnerSuppliersData> = {}): OwnerSuppliersData => ({ branch_id: 'B1', today: '2026-12-28', as_of: AT, state: 'ok', total_owed_minor: 46_500_000, total_advance_minor: 0, to_follow: 0, suppliers, ...over });
 const row = (over: Partial<SupplierLineWire>): SupplierLineWire => ({
   line_id: 'L1', entry_id: 'E1', kind: 'paid', date: '2026-12-12', debt_minor: -2_750_000, balance_minor: -350_000, amount_minor: null, bill_id: null, bill_date: null, settle: null, source: 'owner', reason: null, what: null, note: null, reference: null,
-  by_name: 'Hamza', recorded_at: AT, written_on: null, amount_written: null, approved: false, undoes: null, undone: false, paid: [], items: [], receipt_event_id: null, can_undo: null, can_correct: false, ...over,
+  by_name: 'Hamza', recorded_at: AT, written_on: null, amount_written: null, approved: false, undoes: null, undone: false, paid: [], items: [], receipt_event_id: null, can_undo: null, can_correct: false, added_after: false, ...over,
 });
 const page = (rows: SupplierLineWire[]): OwnerStatementData => ({ supplier: { supplier_id: 'S1', name: 'Karim Traders', cadence: 'weekly', late_after_days: 7, active: true, phone: null }, today: '2026-12-28', as_of: AT, state: 'ok', from: '2026-12-01', to: '2026-12-28', before_minor: 1_050_000, after_minor: 2_500_000, balance_minor: 2_500_000, rows, bills: [{ bill_id: 'D1', date: '2026-12-16', amount_minor: 1_300_000, open_minor: 50_000, state: 'part_paid', late: false }] });
 

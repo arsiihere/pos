@@ -14,6 +14,11 @@ export function Balance({ minor, strong = false }: { minor: number; strong?: boo
   return strong ? <b className="kh-nw">{rs(minor)}</b> : <span className="kh-nw">{rs(minor)}</span>;
 }
 
+/** the amount a line is about: what it moved, or the balance both sides agreed (it moves nothing, P-36) */
+export function Moved({ line }: { line: SupplierLineWire }) {
+  return line.kind === 'agreed' && line.amount_minor !== null ? <Balance minor={line.amount_minor} /> : <>{rs(line.debt_minor)}</>;
+}
+
 export interface StatementData {
   from: string;
   before_minor: number;
@@ -24,6 +29,7 @@ function notes(r: SupplierLineWire): string[] {
   const out: string[] = [];
   if (r.amount_written !== null) out.push(fill(t('kh.amount_written_on'), { day: day(r.amount_written.written_on) }));
   if (r.written_on !== null) out.push(fill(t('kh.written_on'), { day: day(r.written_on) }));
+  if (r.added_after) out.push(t('kh.agree.added_after'));
   if (r.undone) out.push(t('kh.undone'));
   return out;
 }
@@ -85,7 +91,7 @@ function Side({ minor, label }: { minor: number | null; label: string }) {
   );
 }
 
-const qty = (i: { qty_num: number; qty_den: number; unit_name: string }): string =>
+export const qty = (i: { qty_num: number; qty_den: number; unit_name: string }): string =>
   `\u2068${(i.qty_num / i.qty_den).toLocaleString('en-US', { maximumFractionDigits: 3 })}\u00a0${i.unit_name}\u2069`;
 
 /** P-6: the undo of an entry, or the entry an undo takes back. An undo has the date of what it undoes, so both stand in the period. */
@@ -103,7 +109,12 @@ export function LineDetail({ line, pair, at, children }: { line: SupplierLineWir
   const facts: [string, ReactNode][] = [[t('kh.by'), by(line.by_name, wrote, line.recorded_at)]];
   if (line.amount_written !== null) facts.push([t('kh.amount_by'), by(line.amount_written.by_name, line.amount_written.written_on, null)]);
   if (line.items.length > 0 && !changed) facts.push([t('kh.goods'), line.items.map((i, n) => <div key={n}>{named(i.name)} {qty(i)}</div>)]);
-  if (line.settle === 'petty_cash') facts.push([t('kh.bill'), line.amount_minor === null ? t('kh.petty_to_follow') : fill(t('kh.petty_amount'), { amount: rs(line.amount_minor) })]);
+  if (line.petty != null) {
+    const { bill_minor, person_name, category_name, date, words } = line.petty;
+    if (bill_minor !== null && line.bill_date !== null) facts.push([t('kh.bill'), fill(t('kh.paid_bill'), { day: day(line.bill_date), amount: rs(bill_minor) })]);
+    if (line.joined_minor != null) facts.push([t('pj.joined'), rs(line.joined_minor)]);
+    facts.push([t('billing.petty.title'), [named(person_name ?? category_name ?? t('billing.petty.title')), day(date), ...(words === null ? [] : [named(words)])].join(t('kh.comma'))]);
+  } else if (line.settle === 'petty_cash') facts.push([t('kh.bill'), line.amount_minor === null ? t('kh.petty_to_follow') : fill(t('kh.petty_amount'), { amount: rs(line.amount_minor) })]);
   if (line.what !== null) facts.push([t('kh.what_for'), named(line.what)]);
   if (changed && line.bill_date !== null && line.amount_minor !== null)
     facts.push([t('kh.bill'), fill(t(line.items.length > 0 ? 'kh.delivery_from_to' : 'kh.bill_from_to'), { day: day(line.bill_date), goods: [...new Set(line.items.map((i) => i.name))].map(named).join(t('kh.comma')), from: rs(line.amount_minor - line.debt_minor), to: rs(line.amount_minor) })]);
@@ -121,8 +132,10 @@ export function LineDetail({ line, pair, at, children }: { line: SupplierLineWir
   const down = line.debt_minor < 0;
   return (
     <section className="kh-card kh-narrow" data-line-detail={line.line_id}>
-      <div className={`kh-big${down ? ' kh-grn' : ''}`}>{rs(line.debt_minor)}</div>
-      <p className="kh-sub">{fill(t(line.debt_minor === 0 ? 'kh.no_change_on' : down ? 'kh.down_on' : 'kh.up_on'), { day: day(line.date) })}</p>
+      <div className={`kh-big${down ? ' kh-grn' : ''}`}>
+        <Moved line={line} />
+      </div>
+      <p className="kh-sub">{line.kind === 'agreed' ? `${t('kh.agree.agreed_amount')}${t('kh.comma')}${day(line.date)}` : fill(t(line.debt_minor === 0 ? 'kh.no_change_on' : down ? 'kh.down_on' : 'kh.up_on'), { day: day(line.date) })}</p>
       <table className="kh-facts">
         <tbody>
           {facts.map(([k, v]) => (

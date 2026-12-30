@@ -108,7 +108,7 @@ test('[08 #82; E5-13, E5-14] a bill of three items that differs, matches after o
   await button('inventory.save').click();
   await expect(page.locator('.inv-dlg')).toContainText('Onions was Rs 100 per kg last time'); // 60 % more: asked (E5-4)
   await page.locator('.inv-dlg').getByRole('button', { name: 'Yes, Rs 160' }).click();
-  await expect(page.locator('.inv__top')).toHaveText('Saved');
+  await expect(page.locator('.inv__top')).toHaveText(/^Saved\. Order \u2066\d+\u2069 was made afterwards$/); // ⚠️ Changed by 15 v0.3 O-20: goods nobody ordered make their order
 });
 
 test('[QA P5-06] a long name of an item is whole beside its rate and amount, at every size', async () => {
@@ -150,7 +150,7 @@ test('[08 #82; E5-16, E5-17] a bill that does not match is saved with what is kn
   await pick(0, 'Chicken', '90');
   await from('Al-Karim Poultry');
   await button('inventory.save').click();
-  await expect(page.locator('.inv__top')).toHaveText('Saved. Rate not confirmed: Chicken. Add it under Deliveries.');
+  await expect(page.locator('.inv__top')).toHaveText(/^Saved\. Order \u2066\d+\u2069 was made afterwards\. Rate not confirmed: Chicken\. Add it under Deliveries\.$/); // ⚠️ Changed by 15 v0.3 O-20: goods nobody ordered make their order
   await button('inventory.action.receive').click();
   await from('City Vegetables', true);
   await pick(0, 'Ginger', '3');

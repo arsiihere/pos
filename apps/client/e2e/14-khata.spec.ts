@@ -288,6 +288,43 @@ test('[T-18; P-21, P-30] the Cash desk pays what is marked, and takes its own pa
   expect(drawer()).toBe(before);
 });
 
+test('[T-17; P-35 – P-38] "Settle up": the difference in words, put right there, agreed; a later entry is marked', async () => {
+  const today = kit.business_date;
+  const settle = async (lang: Lang = 'en') => {
+    await openSupplier('KT', lang);
+    await button('kh.agree', lang).click();
+    await box('up_to').fill(today);
+    await box('claimed').fill('13,200');
+    await expect(page.locator('[data-difference]')).toBeVisible();
+  };
+  await everywhere('47-settle', settle);
+  await settle();
+  await expect(page.locator('[data-ours]')).toHaveAttribute('data-ours', String(11_000 * RS));
+  await says('[data-difference]', 'They say Rs 2,200 more.');
+  await button('kh.add_bill').click();
+  await box('what').fill('Gas cylinder');
+  await box('amount').fill('2,200');
+  await button('kh.save').click();
+  await says('[data-form="settle"]', 'Both say Rs 13,200.');
+  await page.locator('[data-form="settle"] .btn--primary').click();
+  await expect(page.locator('[data-agreed]')).toHaveAttribute('data-agreed', today);
+  await button('kh.add_bill').click();
+  await box('what').fill('Charcoal');
+  await box('amount').fill('900');
+  await button('kh.save').click();
+  await says('[data-agreed]', '1 entry was added after that: Rs 900.');
+  await everywhere('47-agreed', (lang) => openSupplier('KT', lang));
+  await openSupplier('KT');
+  // P-39, D-11: the amount that was agreed, not the balance after the bill that came behind it
+  await expect(page.locator('[data-line]').filter({ hasText: 'Agreed up to' }).getByRole('button')).toHaveText(/: \u2066?Rs\u00a013,200/);
+  await page.locator('[data-line]').filter({ hasText: 'Agreed up to' }).getByRole('button').click();
+  await button('kh.undo').click();
+  await box('note').fill('they counted again');
+  await page.locator('.kh-ft .btn--primary').click();
+  await expect(page.locator('[data-agreed]')).toHaveCount(0);
+  await says('[data-balance]', 'Rs 14,100');
+});
+
 test("[T-18; P-46, 08e P7-25] Today so far in Urdu: no letter of the suppliers' rows is crossed by a line or by the next words", async () => {
   await open('#/reports', 'ur');
   const rows = page.locator('[data-today-suppliers] [data-supplier-day]');

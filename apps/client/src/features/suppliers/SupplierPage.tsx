@@ -7,12 +7,14 @@ import { timeText } from '../alerts/labels';
 import { Page, StateLine } from '../inventory/parts';
 import { useShell } from '../staff/shell/hooks';
 import { isRefusal, useSend, useSupplierRead, useSupplierReads, whyNot } from './api';
-import { AddBillForm, canReduce, MoveForm, OpeningForm, ReduceForm, UndoForm, type Moving } from './BillForms';
+import { AddBillForm, canReduce, MoveForm, OpeningForm, ReduceForm, UndoForm, type Moving, type Stock } from './BillForms';
 import { copyFrom, copyText } from './copy';
 import { Choice, Foot } from './forms';
 import { cadenceText, day, happened, named, refusedText, rs } from './format';
 import { PayFields, PayOver, usePay, type Source } from './PayForm';
+import { BillPetty, NotPaidForm, UnjoinForm } from './Petty';
 import { PeriodPick, usePeriod } from './PeriodPick';
+import { AgreedNote, settlePeriod, SettleUp, startSettling, type Settling } from './SettleUp';
 import { LineDetail, pairOf, StatementTable } from './Statement';
 
 // 14 v0.3 §3.10, §8 (pictures 36, 37, 39, 40, 43, 44): a supplier's page on the device, and what is written from it.
@@ -20,12 +22,16 @@ import { LineDetail, pairOf, StatementTable } from './Statement';
 type View =
   | { k: 'page' }
   | { k: 'line'; line_id: string }
-  | { k: 'pay'; back: boolean; picks: readonly string[] }
+  | { k: 'pay'; back: boolean; picks: readonly string[]; /** from "Settle up": the amount it starts with */ starts?: number }
   | { k: 'bill' }
   | { k: 'reduce'; bill_id: string | null }
   | { k: 'opening' }
   | { k: 'move'; of: Moving }
+  | { k: 'settle' }
   | { k: 'undo'; line: SupplierLineWire }
+  /** ⚠️ 15 v0.3 O-33, O-34 */
+  | { k: 'unjoin'; line: SupplierLineWire }
+  | { k: 'not_paid'; line: SupplierLineWire; receipt_event_id: string }
   | { k: 'copy' };
 const PAGE: View = { k: 'page' };
 
@@ -46,14 +52,17 @@ export function SupplierPage({ supplier_id, name, today, list, reach, onBack, on
   const [view, setView] = useState<View>(PAGE);
   /** what was done, and the page as it was then: what we owe now is said once the page is read again */
   const [said, setSaid] = useState<{ text: string; on: SupplierStatementResponse | null; waits: boolean; /** more than one supplier is in the words: the balance names its own */ of?: string; /** the page it was first shown with */ at?: string } | null>(null);
-  const [stock, setStock] = useState(false);
-  const form = !['page', 'line', 'copy'].includes(view.k);
-  const [read, again] = useSupplierRead(() => reads.statement({ supplier_id, from: period.from, to: period.to }), `${supplier_id}/${period.from}/${period.to}`, form);
+  const [stock, setStock] = useState<Stock>(null);
+  /** "Settle up" is open, also under a form it opened: the page is read for its days, and every form comes back to it */
+  const [settle, setSettle] = useState<Settling | null>(null);
+  const form = !['page', 'line', 'copy', 'settle'].includes(view.k);
   // the head and the forms keep the last read while another period is on its way
-  const kept = useRef<SupplierStatementResponse | null>(null);
-  if (read.k === 'ready') kept.current = read.data;
-  if (read.k === 'error' && isRefusal(read.error)) kept.current = null;
-  const data = kept.current;
+  // P7B-09: state, not a ref: the days to read follow from it, and a render React throws away must not move them
+  const [data, setData] = useState<SupplierStatementResponse | null>(null);
+  const { from, to } = (settle !== null && data !== null && settlePeriod(settle.up_to, data.today, data.agreed)) || period;
+  const [read, again] = useSupplierRead(() => reads.statement({ supplier_id, from, to }), `${supplier_id}/${from}/${to}`, form);
+  const kept = read.k === 'ready' ? read.data : read.k === 'error' && isRefusal(read.error) ? null : data;
+  if (kept !== data) setData(kept);
   const day_now = data?.today ?? today;
   useEffect(() => setReadDay(day_now), [day_now]);
   // what was done is said until something new is on the page: approved, declined, or written by somebody else
@@ -66,15 +75,15 @@ export function SupplierPage({ supplier_id, name, today, list, reach, onBack, on
       return was.at !== at || (was.waits && data.waiting === null) ? null : was;
     });
   }, [data]);
-  const go = (v: View) => (setSaid(null), setStock(false), setView(v));
+  const go = (v: View) => (setSaid(null), setStock(null), setView(v));
   // left while an answer was lost: it may have been written, so the page is read again
   const toPage = (): void => {
-    setView(PAGE);
+    setView(settle === null ? PAGE : { k: 'settle' });
     void again();
   };
   const done = (text: string, waits = false, of?: string) => {
     setSaid({ text, on: data, waits, ...(of === undefined ? {} : { of }) });
-    setView(PAGE);
+    setView(settle === null ? PAGE : { k: 'settle' });
     void again();
     onGone();
   };
@@ -87,6 +96,9 @@ export function SupplierPage({ supplier_id, name, today, list, reach, onBack, on
       </Page>
     );
   }
+  const settled = (): void => (setSettle(null), setView(PAGE));
+  /** under "Settle up" a form starts with its day */
+  const on = settle === null || settle.up_to === '' ? {} : { on: settle.up_to };
   const inner = (title: string, body: ReactNode, back = toPage) => (
     <Page key={view.k} title={title} onBack={back} backLabel={named(shown)}>
       <div className="kh">{body}</div>
@@ -94,10 +106,38 @@ export function SupplierPage({ supplier_id, name, today, list, reach, onBack, on
   );
   const bills = data.bills;
   switch (view.k) {
+    case 'settle':
+      if (settle === null) break;
+      return inner(
+        t('kh.agree'),
+        <>
+          {said !== null && <Said text={said.text} of={undefined} owe={null} />}
+          {stock !== null && <StockNote ask={stock === 'ask'} reach={reach} onLater={() => setStock(null)} />}
+          {read.k === 'error' && <Failed text={whyNot(read.error)} again={() => void again()} />}
+          <SettleUp
+            data={data}
+            ready={read.k === 'ready'}
+            value={settle}
+            onChange={setSettle}
+            onOpen={(l) => go({ k: 'line', line_id: l.line_id })}
+            onBill={data.supplier.active ? () => go({ k: 'bill' }) : null}
+            onReduce={() => go({ k: 'reduce', bill_id: null })}
+            onPaid={(starts) => go({ k: 'pay', back: false, picks: [], starts })}
+            onAgreed={(text) => {
+              settled();
+              setSaid({ text, on: data, waits: false });
+              void again();
+              onGone();
+            }}
+            onStale={() => void again()}
+          />
+        </>,
+        () => (setSaid(null), settled()),
+      );
     case 'pay':
-      return inner(t(view.back ? 'kh.back.title' : 'kh.pay'), <PayCard data={data} back={view.back} picks={view.picks} onCancel={toPage} onDone={done} onStale={() => void again()} />);
+      return inner(t(view.back ? 'kh.back.title' : view.starts === undefined ? 'kh.pay' : 'kh.agree.owner_bank'), <PayCard data={data} back={view.back} picks={view.picks} {...on} {...(view.starts === undefined ? {} : { starts: view.starts })} onCancel={toPage} onDone={done} onStale={() => void again()} />);
     case 'bill':
-      return inner(t('kh.add_bill'), <AddBillForm list={list} supplier_id={supplier_id} today={data.today} onCancel={toPage} onDone={done} />);
+      return inner(t('kh.add_bill'), <AddBillForm list={list} supplier_id={supplier_id} today={data.today} {...on} onCancel={toPage} onDone={done} />);
     case 'reduce':
       return inner(
         t('kh.reduce'),
@@ -105,11 +145,12 @@ export function SupplierPage({ supplier_id, name, today, list, reach, onBack, on
           bills={bills}
           bill_id={view.bill_id}
           today={data.today}
+          {...on}
           onCancel={toPage}
           onCorrect={reach.inventory ? (id) => navigate(deliveryHref(id)) : null}
-          onDone={({ reason }) => {
+          onDone={(p) => {
             done(t('kh.saved'));
-            setStock(reason === 'sent_back');
+            setStock(p.stock);
           }}
         />,
       );
@@ -134,6 +175,15 @@ export function SupplierPage({ supplier_id, name, today, list, reach, onBack, on
         />,
         () => setView({ k: 'line', line_id: view.line.line_id }),
       );
+    case 'unjoin':
+    case 'not_paid': {
+      const { line } = view;
+      const back = () => (setView({ k: 'line', line_id: line.line_id }), void again());
+      const title = `${happened(line)}${t('kh.comma')}${day(line.date)}`;
+      return view.k === 'unjoin'
+        ? inner(t('pj.undo'), <UnjoinForm join_id={line.entry_id} title={title} onCancel={back} onDone={done} />, back)
+        : inner(t('pj.not_paid'), <NotPaidForm supplier_id={supplier_id} receipt_event_id={view.receipt_event_id} title={title} onCancel={back} onDone={done} />, back);
+    }
     case 'copy':
       return inner(t('kh.copy'), <CopyCard data={data} />);
     case 'line': {
@@ -145,8 +195,9 @@ export function SupplierPage({ supplier_id, name, today, list, reach, onBack, on
     <Page key="page" title={named(shown)} onBack={onBack} backLabel={t('kh.title')}>
       <div className="kh">
         {said !== null && <Said text={said.text} of={said.of} owe={said.on === data ? null : data.balance_minor} />}
-        {stock && <StockNote reach={reach} onLater={() => setStock(false)} />}
-        <Head data={data} onGo={go} />
+        {stock !== null && <StockNote ask={stock === 'ask'} reach={reach} onLater={() => setStock(null)} />}
+        <Head data={data} onGo={go} onSettle={() => (setSettle(startSettling(data.today, data.agreed)), go({ k: 'settle' }))} />
+        {data.agreed !== null && <AgreedNote agreed={data.agreed} />}
         <Waiting data={data} onDone={done} />
         <section className="kh-card">
           <div className="kh-row">
@@ -186,7 +237,7 @@ function Said({ text, of, owe }: { text: string; of: string | undefined; owe: nu
 }
 
 /** P-16: the bill moved, the goods did not */
-function StockNote({ reach, onLater }: { reach: Reach; onLater: () => void }) {
+function StockNote({ ask, reach, onLater }: { /** a typed bill: were its goods ever in the stock? */ ask: boolean; reach: Reach; onLater: () => void }) {
   const { permissions } = useShell();
   const may = reach.inventory && permissions.allowed('record-waste');
   return (
@@ -194,7 +245,7 @@ function StockNote({ reach, onLater }: { reach: Reach; onLater: () => void }) {
       <p>
         <b>{t('kh.stock.same')}</b>
       </p>
-      <p>{t('kh.stock.take_out')}</p>
+      <p>{t(ask ? 'kh.stock.came_in' : 'kh.stock.take_out')}</p>
       <div className="kh-btns">
         <button type="button" className="btn" onClick={onLater}>
           {t('kh.later')}
@@ -209,7 +260,7 @@ function StockNote({ reach, onLater }: { reach: Reach; onLater: () => void }) {
   );
 }
 
-function Head({ data, onGo }: { data: SupplierStatementResponse; onGo: (v: View) => void }) {
+function Head({ data, onGo, onSettle }: { data: SupplierStatementResponse; onGo: (v: View) => void; onSettle: () => void }) {
   const [more, setMore] = useState(false);
   const owe = data.balance_minor;
   const oldest = data.bills.find((b) => b.open_minor > 0);
@@ -236,6 +287,9 @@ function Head({ data, onGo }: { data: SupplierStatementResponse; onGo: (v: View)
               {t('kh.add_bill')}
             </button>
           )}
+          <button type="button" className="btn" onClick={onSettle}>
+            {t('kh.agree')}
+          </button>
           <button type="button" className="btn" aria-expanded={more} onClick={() => setMore(!more)}>
             {t('kh.more')}
           </button>
@@ -299,11 +353,11 @@ function Waiting({ data, onDone }: { data: SupplierStatementResponse; onDone: (s
   );
 }
 
-function PayCard({ data, back, picks, onCancel, onDone, onStale }: { data: SupplierStatementResponse; back: boolean; picks: readonly string[]; onCancel: () => void; onDone: (said: string, waits?: boolean) => void; onStale: () => void }) {
+function PayCard({ data, back, picks, on, starts, onCancel, onDone, onStale }: { data: SupplierStatementResponse; /** "Settle up": of that day, and not from the counter */ on?: string; starts?: number; back: boolean; picks: readonly string[]; onCancel: () => void; onDone: (said: string, waits?: boolean) => void; onStale: () => void }) {
   const { permissions } = useShell();
   const send = useSend();
   const counter = permissions.allowed('record-petty-cash') || permissions.requiresApproval('record-petty-cash');
-  const sources: Source[] = [...(counter ? (['counter'] as const) : []), 'owner', 'bank'];
+  const sources: Source[] = [...(counter && on === undefined ? (['counter'] as const) : []), 'owner', 'bank'];
   const bills = useMemo(() => data.bills.flatMap((b) => (b.bill_id === null ? [] : [{ ...b, bill_id: b.bill_id }])), [data.bills]);
   const pay = usePay({
     target: { supplier_id: data.supplier.supplier_id, name: data.supplier.name, balance_minor: data.balance_minor, seen_seq: data.seen_seq, bills, used_minor: data.used_minor, limit_minor: data.limit_minor },
@@ -312,6 +366,8 @@ function PayCard({ data, back, picks, onCancel, onDone, onStale }: { data: Suppl
     sources,
     back,
     picks,
+    ...(on === undefined ? {} : { paid_on: on }),
+    ...(starts === undefined ? {} : { starts }),
     onDone,
     onStale,
   });
@@ -334,6 +390,7 @@ function LineCard({ supplier_id, line, pair, bill, reach, onGo }: { supplier_id:
   return (
     <LineDetail line={line} pair={pair} at={(ms) => timeText(ms, clock.utcOffsetMs)}>
       {isBill && bill.state !== 'to_follow' && bill.settle !== 'petty_cash' && <p>{fill(t(bill.open_minor === 0 ? 'kh.bill.paid' : 'kh.bill.left'), { amount: rs(bill.open_minor) })}</p>}
+      {isBill && <BillPetty bill={bill} />}
       {send.error !== null && <StateLine tone="danger" text={send.error} />}
       <div className="kh-btns is-fill">
         {isBill && bill.open_minor > 0 && (
@@ -362,6 +419,16 @@ function LineCard({ supplier_id, line, pair, bill, reach, onGo }: { supplier_id:
         {isBill && bill.kind === 'delivery' && receipt !== null && (
           <button type="button" className="btn" onClick={() => onGo({ k: 'move', of: { receipt_event_id: receipt, date: bill.date, amount_minor: bill.amount_minor, from: supplier_id, paid_minor: Math.max((bill.amount_minor ?? 0) - bill.open_minor, 0) } })}>
             {t('kh.move')}
+          </button>
+        )}
+        {isBill && bill.kind === 'delivery' && bill.settle === 'petty_cash' && receipt !== null && (
+          <button type="button" className="btn" onClick={() => onGo({ k: 'not_paid', line, receipt_event_id: receipt })}>
+            {t('pj.not_paid')}
+          </button>
+        )}
+        {line.kind === 'petty' && !line.undone && (
+          <button type="button" className="btn" onClick={() => onGo({ k: 'unjoin', line })}>
+            {t('pj.undo')}
           </button>
         )}
         {line.can_undo !== null && (
