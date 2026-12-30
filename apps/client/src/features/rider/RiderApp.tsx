@@ -1153,7 +1153,7 @@ function WhyBack({ native, stop, home, go }: P & { stop: RiderStop }) {
 
 // ---------------------------------------------------------------------------------------------- please read
 
-const STATE_WORD: Record<string, Word> = { out: 'state_out', delivered: 'state_delivered', came_back: 'state_came_back', settled: 'state_settled', cancelled: 'state_cancelled' };
+const STATE_WORD: Record<string, Word> = { delivered: 'state_delivered', came_back: 'state_came_back', settled: 'state_settled', cancelled: 'state_cancelled' };
 
 const cardLine = (c: TapCard) => <W k={cardWord(c.what)} v={{ mode: <bdi>{c.mode}</bdi>, amount: <Money minor={c.amount_minor ?? 0} /> }} />;
 
@@ -1164,13 +1164,15 @@ function Notice({ native, notice }: P & { notice: RiderNotice }) {
   const order = useMemo(() => (notice.kind === 'refused' ? <Tok>{notice.tap.token_label}</Tok> : null), [notice]);
   // a refused payment says nothing about the stop: his Delivered goes by itself (§3.9)
   const state = notice.kind === 'refused' && notice.tap.what !== 'door' ? STATE_WORD[notice.state ?? ''] : undefined;
+  // ⚠️ 12r QA R-13: the hub refuses a tap with state `out` only when the order is on another trip (mark.ts requireTrip)
+  const again = notice.kind === 'refused' && notice.tap.what !== 'door' && notice.state === 'out';
   return (
     <>
       <Head icon="info" title={<W k="read_head" />} sub={<W k="read_sub" />} />
       <div className="dl-ap">
         {notice.kind === 'refused' ? (
           <>
-            <h1>{state === undefined ? <W k="read_other" v={{ order }} /> : <W k="read_state" v={{ order, state: <W k={state} /> }} />}</h1>
+            <h1>{again ? <W k="read_again" v={{ order }} /> : state === undefined ? <W k="read_other" v={{ order }} /> : <W k="read_state" v={{ order, state: <W k={state} /> }} />}</h1>
             <p className="rd-p">
               <W k="read_not_used" v={{ what: <TappedWord tap={notice.tap} />, time: <Time at={notice.at} /> }} />
             </p>

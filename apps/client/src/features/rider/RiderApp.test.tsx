@@ -138,6 +138,15 @@ describe('[12r RS-4 - RS-6] taps that did not go', () => {
     expect(m.text()).toContain(EN.read_door_p);
   });
 
+  // ⚠️ 12r QA R-13: a tap on an order the counter sent out again (with him or with another rider)
+  it.each([
+    ['en', 'D60: the counter sent it out again'],
+    ['ur', 'D60: کاؤنٹر نے یہ آرڈر دوبارہ بھیج دیا ہے'],
+  ] as const)('(%s) the order went out again: says that, not "On the road"', async (language, title) => {
+    await show(base([], { language, notices: [{ id: 6, kind: 'refused', tap: { token_label: 'D60', what: 'cash', amount_minor: 158_000 }, at: 0, code: 'DELIVERY_STATE_CHANGED', state: 'out' }] }));
+    expect(document.querySelector('h1')!.textContent).toBe(title);
+  });
+
   it('the card of a rider who left: his name, labels and amounts; closed by OK', async () => {
     await show(base([], { notices: [{ id: 4, kind: 'not_sent', rider: 'Kashif', taps: [{ token_label: 'D11', what: 'cash', amount_minor: 158_000 }, { token_label: 'D12', what: 'came_back' }] }] }));
     expect(m.text()).toContain('2 taps were never sent');
