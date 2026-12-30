@@ -411,6 +411,12 @@ export function evening(seed, trace) {
     for (let n = r2() < 0.2 ? 2 : 1; n > 0; n--) { const mode = r2() < 0.5 ? w.mode : w.mode === 'jc' ? 'card' : 'jc', real = { n: 'N' + ++num, amt: o.due[mode] + (r2() < 0.2 ? 100 : 0), mode, trip_id: w.trip_id, order: o.id, back: 0, again: true };
       truth.wallet.set(real.n, real); o.real.push(real); o.paid += real.amt; doReturn({ door_payment_id: h.id('DP'), order_id: o.id, trip_id: w.trip_id, mode, ref: real.n, seen: real.amt }, o, true); } }
 
+  // 12-Q70, QA R-36: "too much" went back in cash, then the manager does not find the payment, changes his mind about who carries it, and finds it after all. Its own random stream, after everything else
+  const r3 = rng(seed ^ 0x52333600); for (const d of h.all('SELECT * FROM delivery_door_payments WHERE payment_id IS NOT NULL AND to_customer_minor > 0')) { if (r3() < 0.2) continue;
+    if (h.get("SELECT outcome FROM payment_verifications WHERE payment_id=?", d.payment_id)?.outcome === 'not_received') continue;
+    for (const charge of r3() < 0.5 ? ['cashier', 'restaurant', 'rider', 'cashier'] : ['rider', 'cashier', 'restaurant']) attempt('verify back ' + d.root_order_id, () => h.verify({ payment_id: d.payment_id, outcome: 'not_received', charge }));
+    attempt('verify back ' + d.root_order_id, () => h.verify({ payment_id: d.payment_id, outcome: 'received' })); }
+
   // ---- what must be true
   for (const o of orders) { const k = h.key(o.id), net = o.paid - o.back; if (!['settled', 'cancelled'].includes(k.state)) bad.push(`${o.id} is still ${k.state}`);
     if (o.known) continue;

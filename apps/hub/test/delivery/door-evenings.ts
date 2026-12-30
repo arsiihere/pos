@@ -5,6 +5,8 @@
 // who paid what at the doors comes from the generator, every rupee handed over after that from the hub's replies and events,
 // counted here (`Ledger`), never from the model's books. `play` throws nothing on a wrong evening: it returns what is wrong.
 import { SHIFTS_TABLES } from '../../src/billing/projections/shifts';
+import { afterCloseOfShift, deskReport, notReceivedOfShift } from '../../src/billing/queries/desk-money';
+import { branchConfig } from '../../src/sync/branch-config-holder';
 import { numberCountsAt, numbersThatCount } from '../../src/billing/number-counts';
 import { DELIVERY_TABLES } from '../../src/delivery/projection';
 import type { Reply, Who } from '../customers/fixtures';
@@ -312,6 +314,7 @@ class Evening {
           ...(f === undefined ? {} : { found: { reference: refOf(f['ref'] as string), seen_minor: (f['seen'] as number) * P, ...(f['door_payment_id'] === undefined ? {} : { door_payment_id: this.id(f['door_payment_id']) }), rider_took_cash: f['rider_took_cash'] } }),
         });
         this.name(c, r, 'DoorPaymentChargedToRider');
+        this.notReceivedBooked();
         return r;
       }
     }
@@ -485,6 +488,27 @@ class Evening {
     throw new Error(`the model wrote ${e.t}`);
   }
 
+  /** 12-Q70: a payment that never came is booked with all that is gone, on the shift of the cashier who carries it and in the day.
+   *  After every answer: a real payment said to be missing is corrected before the evening ends. */
+  private notReceivedBooked(): void {
+    const db = this.db;
+    const bad = (s: string) => this.bad.push(s);
+    const all = <T>(sql: string) => db.prepare(sql).all() as T[];
+    let [hers, whole] = [0, 0];
+    for (const p of all<{ payment_id: string; amount_minor: number; charge: string; seq: number; door_payment_id: string }>(`SELECT p.payment_id, p.amount_minor, v.charge, d.door_payment_id,
+         (SELECT MAX(e.seq) FROM events e WHERE e.event_type = 'PaymentVerified' AND json_extract(e.payload, '$.payment_id') = p.payment_id) AS seq
+       FROM bill_payments p JOIN payment_verifications v ON v.payment_id = p.payment_id JOIN delivery_door_payments d ON d.payment_id = p.payment_id WHERE p.removed_at IS NULL AND v.outcome = 'not_received'`)) {
+      const back = db.prepare("SELECT COALESCE(SUM(json_extract(payload, '$.cash_minor')), 0) FROM events WHERE event_type = 'DoorPaymentReturned' AND seq < ? AND json_extract(payload, '$.door_payment_id') = ? AND json_extract(payload, '$.to') = 'customer'").pluck().get(p.seq, p.door_payment_id) as number;
+      whole += p.amount_minor + back;
+      if (p.charge === 'cashier') hers += p.amount_minor + back;
+    }
+    const onShifts = all<{ n: number; after: string }>(`SELECT ${notReceivedOfShift('s.shift_id')} AS n, ${afterCloseOfShift('s.shift_id')} AS after FROM shifts s`).reduce((a, s) => a + s.n + (JSON.parse(s.after) as Array<{ amount_minor: number }>).reduce((x, y) => x + y.amount_minor, 0), 0);
+    if (onShifts !== hers) bad(`the shifts carry ${onShifts} not received, the answers say ${hers}`);
+    const { business_date, opened_at } = this.d.h.hub.deps.state.get().business_day!;
+    const day = deskReport(db, branchConfig()!, { day: business_date, opened_at }).not_received.amount_minor;
+    if (day !== whole) bad(`the day says ${day} not received, the answers say ${whole}`);
+  }
+
   // ------------------------------------------------------------------------------------------------ what must be true
   private async atTheEnd(): Promise<void> {
     const db = this.db;
@@ -530,6 +554,7 @@ class Evening {
       const expected = this.shifts.get(staff)!.reduce((a, id) => a + (db.prepare('SELECT expected_cash_minor FROM shifts WHERE shift_id = ?').pluck().get(id) as number) - FLOAT, 0);
       if (expected !== this.drawer.get(staff)) bad(`${staff}'s drawer has ${this.drawer.get(staff)}, expected ${expected}`);
     }
+    this.notReceivedBooked();
     if (all("SELECT 1 FROM delivery_door_payments WHERE state = 'live'").length > 0) bad('a live door payment is left');
     if (all("SELECT 1 FROM alerts WHERE state = 'open' AND kind IN ('door_payment_return', 'rider_short')").length > 0) bad('a request is left open');
     this.bad.push(...rebuildDiffers(this.d));

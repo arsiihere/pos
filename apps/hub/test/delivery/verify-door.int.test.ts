@@ -206,6 +206,50 @@ describe('[12r DP-12b, R9b] every answer can be corrected', () => {
     expect(debts().map((x) => x['repaid_minor'])).toEqual([0, 50_000, 0]); // owed back by #17, on that charge alone
   });
 
+  // Omar sent JazzCash with too much and got that back in cash; then nothing of it was in the account (D138: 1,575 + 1,575)
+  it('[12-Q70, QA R-36] what was handed back is gone too: booked whole at the cashier, the restaurant and in the day; changed round; Received takes all of it off', async () => {
+    const a = await ticked({ more: 157_500 });
+    await givenBack(a, 157_500);
+    const whole = a.due + 157_500;
+    const expected = d.expected();
+    ok(await lost(a.payment_id, 'cashier'));
+    expect([await figures(), await billRow(a.order_id), report().not_received]).toEqual([[whole, []], whole, { count: 1, amount_minor: whole, marked_by: [MANAGER], by_charge: [{ charge: 'cashier', count: 1, amount_minor: whole }] }]);
+    ok(await lost(a.payment_id, 'restaurant'));
+    expect([await figures(), report().not_received]).toMatchObject([[0, []], { amount_minor: whole, by_charge: [{ charge: 'restaurant', amount_minor: whole }] }]);
+    ok(await lost(a.payment_id, 'rider'));
+    expect([await figures(), standing()[0]!['amount_minor'], report().not_received.amount_minor]).toEqual([[0, []], a.cash + 157_500, whole]);
+    ok(await lost(a.payment_id, 'cashier'));
+    expect([await figures(), standing()]).toEqual([[whole, []], []]);
+    const log = d.db().prepare("SELECT amount_minor, json_extract(detail_json, '$.given_back_minor') AS back FROM audit_entries WHERE action = 'payment_not_received' ORDER BY seq").all();
+    expect(log).toEqual(Array(4).fill({ amount_minor: whole, back: 157_500 }));
+    ok(await received(a.payment_id));
+    expect([await figures(), await billRow(a.order_id), report().not_received]).toEqual([[0, []], 0, { count: 0, amount_minor: 0 }]);
+    expect(d.expected()).toBe(expected); // never in the drawer's expected cash
+  });
+
+  it('[12-Q70, QA R-36] after the shift closed: the whole loss is its after-close line; a shift that closed with it keeps its figure, more handed back since is a line of its own', async () => {
+    const [a, b, c] = [await ticked({ more: 50_000 }), await ticked({ more: 50_000 }), await ticked({ more: 20_000 })];
+    const paid = await d.out(); // cash for the drawer that gives it back
+    ok(await d.done(paid));
+    ok(await d.settle([paid.order_id], d.price(paid.order_id, 'cash')));
+    await givenBack(a, 50_000);
+    await givenBack(b, 50_000);
+    ok(await lost(b.payment_id, 'cashier'));
+    ok(await lost(c.payment_id, 'cashier')); // nothing handed back yet: the payment alone, as before
+    await closeShift();
+    ok(await lost(a.payment_id, 'cashier'));
+    const closed = b.due + 50_000 + c.due;
+    expect(await figures()).toEqual([closed, [a.due + 50_000]]);
+    ok(await lost(b.payment_id, 'restaurant'));
+    expect(await figures()).toEqual([closed, expect.arrayContaining([a.due + 50_000, -(b.due + 50_000)])]);
+    ok(await lost(b.payment_id, 'cashier'));
+    expect(await figures()).toEqual([closed, [a.due + 50_000]]);
+    ok(await received(c.payment_id));
+    await givenBack(c, 20_000);
+    ok(await lost(c.payment_id, 'cashier'));
+    expect(await figures()).toEqual([closed, expect.arrayContaining([a.due + 50_000, 20_000])]);
+  });
+
   it('[12r v0.12 DP-12, QA R-35] the log names who carries it, one answer stands, a charge taken off says how much and what is owed back', async () => {
     const [a, b] = [await ticked(), await ticked()];
     ok(await lost(a.payment_id, 'cashier'));

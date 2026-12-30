@@ -285,6 +285,7 @@ The counter PC and the tablets.
 | Say why it came back | بتائیں واپس کیوں آیا | Settle a rider |
 | Already paid | پہلے ہی ادا ہو چکا | Cash return, the manager's card (R-51) |
 | {amount} was already given back to {customer} | {amount} پہلے ہی {customer} کو واپس دیے جا چکے ہیں | Not received (R-36) |
+| {amount} not received + {back} given back | {amount} نہیں آئے + {back} واپس دیے گئے | Not received, the cashier and the restaurant (12-Q70) |
 | cash price {price} + {amount} given back | نقد قیمت {price} + واپس دیے گئے {amount} | Not received (R-36) |
 | {amount} more than the order | آرڈر سے {amount} زیادہ | Settle, cash return, the manager's card (R-40) |
 | That is more than the cash in this drawer. | یہ اس دراز کی نقد رقم سے زیادہ ہے۔ | Cash return, the manager's yes is refused (R-40) |

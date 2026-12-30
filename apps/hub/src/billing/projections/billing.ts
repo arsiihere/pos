@@ -228,12 +228,13 @@ function applyBilling(tx: Database.Database, event: PosEvent): void {
     case 'PaymentVerified': {
       // ⚠️ 05 v1.0.41 DB-4: the latest answer replaces an earlier one
       const p = event.payload as PaymentVerifiedPayloadV3;
-      const [from, until] = cashierCharge(tx, p, at);
+      const [from, until, cashier_minor] = cashierCharge(tx, p, at);
       tx.prepare(
-        `INSERT INTO payment_verifications (payment_id, outcome, by_staff_id, at, note_id, charge, cashier_from, cashier_until) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        `INSERT INTO payment_verifications (payment_id, outcome, by_staff_id, at, note_id, charge, cashier_from, cashier_until, given_back_minor, cashier_minor) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT (payment_id) DO UPDATE SET outcome = excluded.outcome, by_staff_id = excluded.by_staff_id, at = excluded.at, note_id = excluded.note_id,
-           charge = excluded.charge, cashier_from = excluded.cashier_from, cashier_until = excluded.cashier_until`,
-      ).run(p.payment_id, p.outcome, p.by_staff_id, at, p.note_id, p.charge ?? null, from, until);
+           charge = excluded.charge, cashier_from = excluded.cashier_from, cashier_until = excluded.cashier_until,
+           given_back_minor = excluded.given_back_minor, cashier_minor = excluded.cashier_minor`,
+      ).run(p.payment_id, p.outcome, p.by_staff_id, at, p.note_id, p.charge ?? null, from, until, p.given_back_minor ?? null, cashier_minor);
       return;
     }
     case 'CardMethodSettlementRecorded': {
@@ -488,16 +489,18 @@ export function modeGroupOf(t: { payment_class: string; mode_ids?: readonly stri
  * shortage. A payment that is not a door payment, and every answer of before: the present answer only. A door payment: an
  * answer away from Cashier takes the charge off her shift while that is open, or when the charge itself came after the
  * close; else her closed shift keeps it and it ends now.
+ * ⚠️ 12r v0.12 DP-12, 12-Q70: `minor` = what is charged, with the cash the customer had already got back; what a closed shift was
+ * charged before its close never changes (null = the payment's own amount).
  */
-function cashierCharge(tx: Database.Database, p: PaymentVerifiedPayloadV3, at: number): [from: number | null, until: number | null] {
-  if (p.door_owed_minor === undefined) return [p.outcome === 'not_received' ? at : null, null];
-  const v = tx.prepare('SELECT cashier_from, cashier_until FROM payment_verifications WHERE payment_id = ?').get(p.payment_id) as { cashier_from: number | null; cashier_until: number | null } | undefined;
+function cashierCharge(tx: Database.Database, p: PaymentVerifiedPayloadV3, at: number): [from: number | null, until: number | null, minor: number | null] {
+  if (p.door_owed_minor === undefined) return [p.outcome === 'not_received' ? at : null, null, null];
+  const v = tx.prepare('SELECT cashier_from, cashier_until, cashier_minor FROM payment_verifications WHERE payment_id = ?').get(p.payment_id) as { cashier_from: number | null; cashier_until: number | null; cashier_minor: number | null } | undefined;
   const from = v?.cashier_from ?? null;
-  if (p.charge === 'cashier') return [from ?? at, null];
-  if (from === null) return [null, null];
   const closed_at = p.shift_closed_at ?? null;
-  if (closed_at === null || from > closed_at) return [null, null];
-  return [from, v?.cashier_until ?? at];
+  const inClosed = from !== null && closed_at !== null && from <= closed_at;
+  if (p.charge === 'cashier') return [from ?? at, null, inClosed ? v!.cashier_minor : p.given_back_minor === undefined ? null : p.amount_minor! + p.given_back_minor];
+  if (!inClosed) return [null, null, null];
+  return [from, v!.cashier_until ?? at, v!.cashier_minor];
 }
 
 /**
