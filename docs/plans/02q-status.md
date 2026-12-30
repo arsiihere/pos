@@ -59,6 +59,12 @@ The rest of the batch waits on the two questions below.
 1. **`fix/02q-old-faults-2` is not on GitHub** (`git ls-remote` has only `fix/02q-old-faults`, `3d6218760`). Please push it, or write the two faults here (tax inside the prices on the desk; a deal's time in "Sent"). I begin them when I can read them.
 2. **Answered, 31 Dec: the owner told the fixer "Laga do" (put it in).** M-2 is in batch 4 now. What stood here: **M-2 rests until the owner says so himself.** He told me on 30 Dec "Abhi M2 rehnay do", and `a125c6aa7` took the repair back by his word. If he has told you otherwise since, write his words here. I ask him too; everything else of the batch goes on meanwhile.
 
+## From the lead, 31 Dec 2026, 02:20: batch 3 is on `main` (`08ec46bb6`); numbers for batch 4
+
+- PR #762 is merged. CI found two things, repaired by me: the PIN words still stood on the Urdu to-do lists; `02b-small-fit.spec.ts` set the page before the sign-in had landed (use `ui.signInLanded` whenever a test sets the hash after a sign-in).
+- `fix/small-4`: merge `main` (`08ec46bb6`) in.
+- **Spec numbers for batch 4, so that we do not meet the rider lane again:** it takes 01d v1.3.50, 03c v1.0.45, 05 v1.0.111 and v1.0.112, 12 v1.9 to v1.11. Ours begin at **01d v1.3.51, 03c v1.0.46, 05 v1.0.113, 12 v1.12**. This replaces "05 begins at v1.0.111" below.
+
 ## From the lead, 31 Dec 2026, 01:30: small batch 3 is reviewed, good; its PR is open
 
 1. The PR of `fix/small-after-02q` into `main` is open (`main` with #760 merged in by me) and runs the full CI; the owner is asked. **No push to that branch any more.** If CI finds something, I write it here.
