@@ -152,7 +152,7 @@ describe('[07 v0.9.2 §3.4; T3] leak values and splits', () => {
     expect(doc.sums.evidence.unpaid_handover.map((e) => [e.ref, e.label])).toEqual([['order:O_P', 'Parking SEDAN']]); // Q07-36: the car type upper-cased
   });
 
-  // ⚠️ 12r v0.10 (07 v0.9.16 row O-2; R9b): the cashier only while the charge stands on her
+  // ⚠️ 12r v0.10 (07 v0.9.17 row O-2; R9b): the cashier only while the charge stands on her
   it('[12r O-2] not received: taken off the cashier after her shift closed, or carried by the rider or the restaurant → a loss that names nobody', () => {
     const shift = (staff_id: string, not_received_minor: number, after: number[]) => ({ shift_id: `SH_${staff_id}`, staff_id, float_minor: 0, expected_minor: 0, counted_minor: 0, variance_minor: 0, not_received_minor, skipped: false, signoff_state: null, opened_at: T, closed_at: T + 100, after_close: after.map((amount_minor) => ({ mode_name: 'JazzCash', amount_minor, signoff_state: null, by_staff_id: S.mgr })) });
     const doc = foldOwnerDay(inputs(report({ shifts: [shift(S.ali, 1_580, [-1_580]), shift(S.sara, 3_000, [-1_000, 500])], not_received: { count: 4, amount_minor: 6_080, marked_by: [S.mgr] } })));

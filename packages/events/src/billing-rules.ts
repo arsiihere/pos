@@ -129,7 +129,7 @@ function ruleFromSeed(seed: JurisdictionRuleValues): SnapshotBillingRule {
   };
 }
 
-/** 12r v0.10 (05 v1.0.109 row B-3): the branch's billing with these modes switched on, to price and take a payment made before the switch. */
+/** 12r v0.10 (05 v1.0.110 row B-3): the branch's billing with these modes switched on, to price and take a payment made before the switch. */
 export function withModesOn(billing: HubBilling, mode_ids: readonly string[]): HubBilling {
   if (!billing.settings.payment_modes.some((m) => !m.is_active && mode_ids.includes(m.mode_id))) return billing;
   return { ...billing, settings: { ...billing.settings, payment_modes: billing.settings.payment_modes.map((m) => (mode_ids.includes(m.mode_id) ? { ...m, is_active: true } : m)) } };

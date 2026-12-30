@@ -15,6 +15,8 @@ export interface OrderingRecord {
   min_qty: number | null;
   max_qty: number | null;
   safety_bp: number | null;
+  /** 15 v0.4 O-45; says nothing about a unit */
+  keep_days: number | null;
   /** by rank */
   suppliers: OrderingSupplier[];
 }
@@ -28,7 +30,7 @@ interface ItemRecord {
 export async function selectOrdering(db: TenantSql, stockItemId: string, branchId: string, lock = false): Promise<{ item: ItemRecord; stored: OrderingRecord | null } | undefined> {
   const rows = await db.query<ItemRecord & { ordering: OrderingRecord | null }>(
     `SELECT s.stock_unit, s.kind, s.archived_at IS NOT NULL AS archived,
-            (SELECT json_build_object('stock_unit', o.stock_unit, 'min_qty', o.min_qty, 'max_qty', o.max_qty, 'safety_bp', o.safety_bp, 'suppliers', COALESCE(
+            (SELECT json_build_object('stock_unit', o.stock_unit, 'min_qty', o.min_qty, 'max_qty', o.max_qty, 'safety_bp', o.safety_bp, 'keep_days', o.keep_days, 'suppliers', COALESCE(
                 (SELECT json_agg(json_build_object('supplier_id', x.supplier_id, 'pack_qty', x.pack_qty, 'lead_days', x.lead_days) ORDER BY x.rank)
                    FROM stock_item_suppliers x WHERE x.tenant_id = o.tenant_id AND x.branch_id = o.branch_id AND x.stock_item_id = o.stock_item_id), '[]'::json))
                FROM stock_item_ordering o WHERE o.tenant_id = s.tenant_id AND o.branch_id = $3 AND o.stock_item_id = s.stock_item_id) AS ordering
@@ -43,11 +45,11 @@ export async function selectOrdering(db: TenantSql, stockItemId: string, branchI
 
 export async function upsertOrdering(db: TenantSql, stockItemId: string, branchId: string, o: OrderingRecord, now: number): Promise<void> {
   await db.query(
-    `INSERT INTO stock_item_ordering (tenant_id, branch_id, stock_item_id, stock_unit, min_qty, max_qty, safety_bp, updated_at)
-     SELECT tenant_id, $2, $3, $4, $5::int, $6::int, $7::int, $8::bigint FROM tenants WHERE tenant_id = $1
+    `INSERT INTO stock_item_ordering (tenant_id, branch_id, stock_item_id, stock_unit, min_qty, max_qty, safety_bp, keep_days, updated_at)
+     SELECT tenant_id, $2, $3, $4, $5::int, $6::int, $7::int, $8::int, $9::bigint FROM tenants WHERE tenant_id = $1
      ON CONFLICT (tenant_id, branch_id, stock_item_id) DO UPDATE SET stock_unit = excluded.stock_unit, min_qty = excluded.min_qty,
-       max_qty = excluded.max_qty, safety_bp = excluded.safety_bp, updated_at = excluded.updated_at`,
-    [branchId, stockItemId, o.stock_unit, o.min_qty, o.max_qty, o.safety_bp, now],
+       max_qty = excluded.max_qty, safety_bp = excluded.safety_bp, keep_days = excluded.keep_days, updated_at = excluded.updated_at`,
+    [branchId, stockItemId, o.stock_unit, o.min_qty, o.max_qty, o.safety_bp, o.keep_days, now],
   );
 }
 
@@ -70,6 +72,7 @@ export async function deleteOrdering(db: TenantSql, stockItemId: string, branchI
 /**
  * 01a row C-1: the snapshot's `ordering`, one statement, by item in code-unit order. A row typed in a unit the item no longer
  * has is sent with its old unit (the hub ignores it, O-3). An archived item, or one that is prepared now, is not ordered.
+ * ⚠️ 15 v0.4 C-2: `keep_days` is not sent, and a row that holds only it is left out.
  */
 export async function selectSnapshotOrdering(db: TenantSql, branchId: string): Promise<SnapshotOrderingItem[]> {
   const rows = await db.query<{ item: SnapshotOrderingItem }>(
@@ -80,6 +83,8 @@ export async function selectSnapshotOrdering(db: TenantSql, branchId: string): P
        FROM stock_item_ordering o
        JOIN stock_items s ON s.tenant_id = o.tenant_id AND s.stock_item_id = o.stock_item_id
       WHERE o.tenant_id = $1 AND o.branch_id = $2 AND s.archived_at IS NULL AND s.kind <> 'prepared'
+        AND (o.min_qty IS NOT NULL OR o.safety_bp IS NOT NULL OR EXISTS (
+          SELECT 1 FROM stock_item_suppliers x WHERE x.tenant_id = o.tenant_id AND x.branch_id = o.branch_id AND x.stock_item_id = o.stock_item_id))
       ORDER BY o.stock_item_id COLLATE "C"`,
     [branchId],
   );

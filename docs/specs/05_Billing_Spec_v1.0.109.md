@@ -1,12 +1,12 @@
 # 05 Billing — v1.0.109
 
-## Door payments through the settle (12r v0.9 §4.3) — v1.0.109
+## Tasks and forms (17 v0.4 §9) — v1.0.109
 
-**v1.0.109 — READY (2026-12-29, with 12r, approved by the owner the same day; 12r phase 3).** On v1.0.108. The reasons are in [12r](12r_Rider_App_Spec_v0.9.md); markers "⚠️ Changed by 12r v0.9 (row B-n)" go in the code. Rows B-1, B-2, B-4 come with 12r phase 4.
+**v1.0.109 — READY (2026-12-30, with 17 v0.4; 08e Phase 9, N-1).** On v1.0.108 (v1.0.106 is 02q's, on its own branch). The rules are in [17](17_Tasks_and_Forms_Spec_v0.4.md); markers "⚠️ 17 v0.4 (row X)" stand in the code.
 
 | Row | Change |
 |---|---|
-| B-3 | BL-0 `keyCashDue`, `AddPayment`: a **named** mode that was switched off can still be priced and booked, **through the rider's settle only**: `keyCashDue(…, { extra_mode_ids })` prices it (compute takes active modes only otherwise), and the inner `AddPayment` accepts it with `door: true`. The desk's own `AddPayment` still refuses a switched-off mode (12r DP-7; test R17). |
+| T-6 | Close the day: the amber row of the closing forms, with Open; it never holds the Close button, and there is no row when there is nothing to say (17 C-26). The closed day and Manager tools show the forms' card (17 C-25). |
 
 ## The desk never says "nothing was taken" when money was taken — v1.0.108
 

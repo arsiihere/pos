@@ -1,4 +1,4 @@
-// 12r v0.10 DP-10 (05 v1.0.110 row B-1 (a)): a payment's number counts once. One statement reads every number that counts in the
+// 12r v0.10 DP-10 (05 v1.0.111 row B-1 (a)): a payment's number counts once. One statement reads every number that counts in the
 // last 30 days for the asked modes; the match is in memory, because two spellings of one number ("tx-90 12", "TX9012") are
 // the same and SQLite cannot normalise them. What counts: a live 05 payment `in` that is not marked "not received" (every
 // ticked door payment is one), a ticked door payment of an order with nothing due (it has no 05 payment), and a return that

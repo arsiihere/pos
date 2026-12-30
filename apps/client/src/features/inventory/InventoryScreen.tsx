@@ -18,12 +18,13 @@ import { DeliveriesPage, DeliveriesRow, DL_START, type DlPlace } from './Deliver
 import { adviceFor, countsNotSaved, endEntry, entryDay, ENTRY_CHANGED, ENTRY_SAVED, isLastNight, isMove, isStuck, loadEntry, loadRefused, OLD_MS, outcomeOf, saveEntry, saveRefused, type Entry, type Outcome, type Refused } from './entry';
 import { adviceText, Bold, ENTRY_LABEL, lineText, NewDayLine, RefusedCard, WaitingCard } from './EntryCard';
 import { buildLines, buildPrice, buildReceive, buildReplacement, buildWaste, CHUNK, cookedItems, EMPTY_LINE, isEmptyMove, newMove, priceNeedsNote, rawItems, receiptText, unpricedNames, valueAt, withReceipt, type FormItem } from './forms';
-import { holdTaps } from '../purchase/useMoved';
+import { holdButtons, holdTaps } from '../purchase/useMoved';
 import { OrderOfDelivery, OrderPick, OrderRates, ReceiveOrder, WhichOrder } from './ReceiveOrder';
 import { pickedOf, leftOf, withOrders, atOrderRates } from './order-goods';
 import { AddItem, BillLine, GoodsFields, MoveFields } from './MoveFields';
 import { PaidSoFar, SettleField, SupplierField } from './SupplierFields';
 import { day as billDay, named, rs } from '../suppliers/format';
+import { FormsCard } from '../forms/FormsCard';
 import { NewSupplier } from '../suppliers/SuppliersScreen';
 import { AskDialog, EntryFirst, EntrySlot, Field, Fields, FormDialog, HubAway, Info, LargeDialog, Page, SendButton, StateLine, Summary, Toggle, keepFocus, useCanSend, useClearOfBar } from './parts';
 import { costLabel, costValue, entryParts, errorText, fillLine, firstUnit, isolated, itemText, perWords, qtyText, readQty } from './qty';
@@ -31,6 +32,7 @@ import { closeApi } from './close/api';
 import { useHashRoute } from '../../app/router';
 import { CloseSection, type CloseAnswer, type ClosePage } from './close/CloseSection';
 import { useDayRead } from './use-day-read';
+import { OneThing } from '../purchase/OneThing';
 import { OrderGoods } from '../purchase/OrderGoods';
 import { OrderRow, type OrdersSeen } from '../purchase/OrderRow';
 import { usePurchaseReads } from '../purchase/api';
@@ -265,7 +267,7 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
 
   const [weeklyToo, setWeeklyToo] = useState<readonly string[]>([]);
   const orderReads = usePurchaseReads();
-  const [goodsPage, setGoodsPage] = useState<'order' | 'orders' | null>(null);
+  const [goodsPage, setGoodsPage] = useState<'order' | 'one' | 'orders' | null>(null);
   const [msg, setMsg] = useState<{ text: string; error: boolean; at: 'top' | 'count' } | null>(null);
   const [formMsgNow, setFormMsg] = useState<FormMsg | null>(null);
   const [ask, setAsk] = useState<Ask | null>(null);
@@ -600,6 +602,7 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
     const mine = o.k === 'kept' || (gone && o.k === 'refused') || endEntry(branchId, e.command_id);
     if (o.k === 'saved' && mine) billSaved(e);
     done();
+    if (x.form !== undefined && !gone && o.k === 'saved') holdButtons();
     setSendingForm(null);
     setFirstId(null);
     if (gone) {
@@ -1220,7 +1223,7 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
   );
   // ⚠️ 15 v0.3 §8 S-1, S-4: the orders, a page of their own; they need no open day (O-16)
   const canOrder = perm.allowed('order-stock');
-  const goods = goodsPage !== null && <OrderGoods key={goodsPage} start={goodsPage} onBack={() => setGoodsPage(null)} onCame={canReceive ? (id) => void cameFor(id) : null} />;
+  const goods = goodsPage !== null && (goodsPage === 'one' ? <OneThing onBack={() => setGoodsPage(null)} /> : <OrderGoods key={goodsPage} start={goodsPage} onBack={() => setGoodsPage(null)} onCame={canReceive ? (id) => void cameFor(id) : null} />);
   const orderRow = (canOrder || canReceive) && (
     <OrderRow
       canOrder={canOrder}
@@ -1352,10 +1355,17 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
       </a>
     ) : null;
 
+  // 17 v0.4 C-25 (d): in every state of this page, with its own read
+  const formsCard = (
+    <div className="inv-full tf-slot" key="forms">
+      <FormsCard from="inventory" />
+    </div>
+  );
   if (load.status === 'loading')
     return (
       <EntrySlot.Provider value={slot}>
         <Page title={t('inventory.title')}>
+          <div className="inv-pg">{formsCard}</div>
           <p className="inv-hint inv-pad" role="status">
             {t('inventory.loading')}
           </p>
@@ -1377,6 +1387,7 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
           {covered || sheets !== null ? null : (
             <Page title={t('inventory.title')} right={stockLink}>
               <div className="inv-pg inv-pg--one">
+                {formsCard}
                 <StateLine tone="warn" text={text} />
                 <button type="button" className="btn btn--primary btn--lg" onClick={() => void read()}>
                   {t('inventory.retry')}
@@ -1690,6 +1701,7 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
     >
       <div className="inv-pg">
         {topMsg !== false && <div className="inv-full">{topMsg}</div>}
+        {formsCard}
         {!canSendNow && (
           <div className="inv-full">
             <HubAway />

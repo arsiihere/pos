@@ -469,7 +469,7 @@ function returnsOf(json: string | null, nameOf: (id: string | null) => string | 
 // ⚠️ 05 v1.0.103 DZ-8 (owner D-13, QA R3-19 (1)(2)): + the settles' gross money (handed in, change money back, short,
 // extra) and the shorts of this shift's settles lost (approved as a loss, or booked as owed and written off later) —
 // more columns of the same statement (+0).
-// ⚠️ Changed by 12r v0.10 §3.7a, §11.1 (05 v1.0.110 rows B-1 (f), B-4): + cash given back for door payments, and per method what
+// ⚠️ Changed by 12r v0.10 §3.7a, §11.1 (05 v1.0.111 rows B-1 (f), B-4): + cash given back for door payments, and per method what
 // proved to be in the account after its order was booked as a rider's cash (the cash he got back; the difference stays visible).
 const RIDER_OF_SHIFT = `
 SELECT (SELECT COALESCE(SUM(float_minor), 0) FROM delivery_trips WHERE float_shift_id = :s) AS floats_out_minor,

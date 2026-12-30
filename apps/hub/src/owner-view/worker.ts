@@ -23,9 +23,11 @@ import type { Clock } from '../lib/clock.js';
 import { sheetEventJoin } from '../inventory/sheet-event.js';
 import { hubTime } from '../lib/hub-time.js';
 import { branchConfig } from '../sync/branch-config-holder.js';
+import { buyingReader } from './buying.js';
 import { deliveriesReader } from './deliveries.js';
 import { readOwnerInputs } from './inputs.js';
 import { pushOwnerDays, retrySetAside } from './push.js';
+import { stockReader } from './stock.js';
 import { RESET_WAIT_MS, type OwnerSync } from './sync.js';
 
 export const OWNER_TICK_MS = 60_000;
@@ -105,6 +107,8 @@ export interface OwnerWorkerDeps {
 
 export function createOwnerWorker(deps: OwnerWorkerDeps): OwnerWorker {
   const deliveries = deliveriesReader(deps.log); // ⚠️ 08 v1.4.9 E6-3
+  const buying = buyingReader(deps.log); // ⚠️ 15 v0.4 O-38
+  const stock = stockReader(deps.log); // ⚠️ 15 v0.4 O-44
   let running = false;
   let checked: { business_day_id: string; at: number } | null = null;
   let timer: ReturnType<typeof setInterval> | null = null;
@@ -114,7 +118,7 @@ export function createOwnerWorker(deps: OwnerWorkerDeps): OwnerWorker {
   async function buildAndStore(business_day_id: string): Promise<boolean> {
     const config = branchConfig();
     if (config === null) return false;
-    const read = await readOwnerInputs(deps.ownerReadDb, config, business_day_id, { now: deps.clock.branchNow(), utc_offset_ms: hubTime(deps.clock).utc_offset_ms, deliveries, log: deps.log });
+    const read = await readOwnerInputs(deps.ownerReadDb, config, business_day_id, { now: deps.clock.branchNow(), utc_offset_ms: hubTime(deps.clock).utc_offset_ms, deliveries, buying, stock, day: deps.state.get().business_day, log: deps.log });
     if (read === null) return false;
     const doc = foldOwnerDay(read.inputs);
     deps.db.prepare(STORE_SQL).run({

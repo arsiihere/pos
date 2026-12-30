@@ -2073,14 +2073,14 @@ describe('[final kit Q07-99, Q07-101, Q07-102, Q07-103] copy', () => {
     await open('#/?tab=leakage&kind=void');
     expect(q('[data-detail="void"]')?.textContent).toContain('چیک بل پرنٹ ہونے کے بعد ہٹائے گئے آئٹم');
   });
-  it('Q07-102: in Urdu the margin column says "ترکیب نہیں", never English', async () => {
+  it('Q07-102: in Urdu the margin column says "ریسیپی نہیں", never English', async () => {
     setLanguage('ur');
     const items = [{ ...SALES.items![0]!, cost_minor: 0, uncosted_units: 0, status: 'no_recipe' as const }, ...SALES.items!.slice(1)];
     await show(fixtureApi({ sales: () => Promise.resolve({ ok: true, data: { building: false, view: { ...SALES, items } } }) }).api);
     m.click(q('[data-tab="sales"]'));
     await flush();
     const cell = q('[data-item="Chicken burger"] [data-margin]')?.textContent ?? '';
-    expect(cell).toContain('ترکیب نہیں');
+    expect(cell).toContain('ریسیپی نہیں');
     expect(cell).not.toContain('No recipe');
   });
   it('Q07-103: in Urdu a single open shift is "ابھی کھلی"', async () => {

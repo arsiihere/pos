@@ -62,7 +62,7 @@ export function Priced({ text, price }: { text: string; price: string }) {
 export function Moneyed({ text }: { text: string }) {
   return (
     <>
-      {text.split(/(Rs [\d,.]*\d(?: ?\/ ?[^\s.,،۔]+)?|\d[\d,.]* (?:kg|g|L|ml|pieces|piece|عدد)(?![A-Za-z]))/).map((x, i) => {
+      {text.split(/(Rs [\d,.]*\d(?: ?\/ ?[^\s.,،۔]+)?|\d[\d,.]* (?:kg|g|L|ml|pieces|piece|عدد|کلو|گرام|لیٹر|ملی لیٹر)(?![A-Za-zآ-ے]))/).map((x, i) => {
         if (i % 2 === 0) return x;
         return x.includes('/') || !x.startsWith('Rs ') ? <span key={i} className="inv-price">{x}</span> : <bdi key={i} className="inv-price">{x}</bdi>;
       })}

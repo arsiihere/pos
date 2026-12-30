@@ -183,6 +183,51 @@ test('[T-20; O-10 – O-14] the orders at every size; one is changed, moved to a
   await says('[data-order-page="2"]', tr('en', 'po.r.elsewhere'));
 });
 
+test('[T-28, T-30; O-48, O-49] one thing now: three taps; ordered a moment ago is told; without an amount the ways wait', async () => {
+  const n = () => rows().length;
+  const list = async (lang: Lang = 'en') => {
+    await open(lang);
+    await page.locator('[data-row="order-one"]').click();
+    await expect(page.locator('.og-ones')).toBeVisible();
+  };
+  const one = async (lang: Lang = 'en', id: string = SX.rice) => {
+    await list(lang);
+    await page.locator(`[data-one="${id}"]`).click();
+    await expect(box('one.qty')).toBeVisible();
+  };
+  await everywhere('76-one-list', list);
+  const had = n();
+  await one();
+  await expect(page.locator('.og-one-from')).toContainText('Karim Traders');
+  // QA P9-28: "Keep 20 pieces" looks chosen once it was tapped
+  const looks = await page.locator('.og-pg').first().evaluate((host) => {
+    const look = (pressed: string) => {
+      const b = document.createElement('button');
+      b.className = 'btn';
+      b.setAttribute('aria-pressed', pressed);
+      host.append(b);
+      const got = getComputedStyle(b).backgroundColor;
+      b.remove();
+      return got;
+    };
+    return [look('false'), look('true')];
+  });
+  expect(looks[0]).not.toBe(looks[1]);
+  if ((await box('one.qty').inputValue()) === '') await box('one.qty').fill('2');
+  await button('po.phone').click(); // the third tap: the row, the item, the way
+  await says('[data-one="sent"]', 'is on the way');
+  expect(n()).toBe(had + 1);
+  await button('po.finish').click();
+  await one();
+  await says('[data-already]', 'is ordered already: Manager, ');
+  await everywhere('77-one-item', one);
+  // an item without limits, recipe or supplier
+  const bare = (await (async () => (await list(), page.locator('.og-ones li:last-child button').getAttribute('data-one')))())!;
+  await one('en', bare);
+  await expect(button('po.copy')).toBeDisabled();
+  await everywhere('77-one-bare', (lang) => one(lang, bare));
+});
+
 test('[QA P8A-07, P8A-10] a long list: the order tapped low in it stands in view; back from an item one is where one was', async () => {
   const today = kit.business_date;
   kit.hub.deps.writer.run((tx) =>

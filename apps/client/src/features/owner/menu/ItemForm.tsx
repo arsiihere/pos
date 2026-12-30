@@ -1,6 +1,6 @@
 import { PhotoField } from './PhotoField';
 import { VideoField } from './VideoField';
-import { formatQuantity, parseQuantity, type Unit } from '@pos/domain';
+import { parseQuantity, type Unit } from '@pos/domain';
 import { useEffect, useId, useState, type FormEvent } from 'react';
 import { flushSync } from 'react-dom';
 import type {
@@ -53,6 +53,7 @@ import { CompanionsPicker, companionsState, type Companion } from './Companions'
 import { GoesWithPicker, goesWithState, sameGoesWith, useEveryItem, type GoesWithLink } from './GoesWith';
 import { KNOBS, knobText, knobValue, rangeText, weightValue, type Knob } from './timing';
 import { windowText, WindowsField } from './WindowsField';
+import { quantityText } from '../../../i18n/units';
 
 // §8.1, §6.14–§6.16 (01a-S07): the item form. Sections: what customers see, price (Sold by, price, tax
 // with "No tax" first and selected, S34), kitchen (a station per branch, programs only for a batch station,
@@ -1225,7 +1226,7 @@ export function ItemForm({
           const at = { branch: branchName(b), station: stationName(b, row.station_id) };
           return row.low_stock_threshold === null
             ? fill(t('stock_items.at'), at)
-            : fill(t('item.stock_line_alert'), { ...at, n: formatQuantity(row.low_stock_threshold, stock.stock_unit) });
+            : fill(t('item.stock_line_alert'), { ...at, n: quantityText(row.low_stock_threshold, stock.stock_unit) });
         });
   const openStock = (id: string) => leave(() => navigate(`/stock-items/${encodeURIComponent(id)}`));
   const usesQty = draws?.[0]?.quantity_per_sale_unit;
@@ -1271,7 +1272,7 @@ export function ItemForm({
             help={
               usesQty === undefined
                 ? t('item.uses_help')
-                : `${t('item.uses_help')} ${fill(t('item.uses_a_sale'), { qty: formatQuantity(usesQty, stock.stock_unit) })}`
+                : `${t('item.uses_help')} ${fill(t('item.uses_a_sale'), { qty: quantityText(usesQty, stock.stock_unit) })}`
             }
             error={problemFor('item-uses')}
           />
@@ -1457,8 +1458,8 @@ export function ItemForm({
         ? fill(t('item.fold_draw_same'), { stock: stock.name })
         : fill(t('item.fold_draw'), {
           stock: stock.name,
-          // An LTR isolate keeps "0.5 kg" in order inside Urdu text.
-          qty: `\u2066${formatQuantity(draws?.[0]?.quantity_per_sale_unit ?? 1, stock.stock_unit)}\u2069`,
+          // An isolate of its own keeps the number and its unit together in either language.
+          qty: `\u2068${quantityText(draws?.[0]?.quantity_per_sale_unit ?? 1, stock.stock_unit)}\u2069`,
         });
 
   return (
@@ -1888,7 +1889,7 @@ export function ItemForm({
                     ? t('item.sum_weighed')
                     : stock !== undefined && draws !== undefined && draws.length > 0
                       ? fill(t('size_group.draws'), {
-                          qty: formatQuantity(draws[0]?.quantity_per_sale_unit ?? 1, stock.stock_unit),
+                          qty: quantityText(draws[0]?.quantity_per_sale_unit ?? 1, stock.stock_unit),
                           stock: stock.name,
                         })
                       : t('item.sum_not_counted')}

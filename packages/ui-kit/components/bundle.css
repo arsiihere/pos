@@ -342,6 +342,7 @@ button.pos-chip { min-height: 44px; cursor: pointer; }
 /* Urdu: kit-additions classes that set a Latin font switch to Nastaliq (taller lines, never fixed heights) */
 [lang="ur"] :is(.pos-appbar__title, .pos-sidenav__brand strong, .pos-sidenav__brand span, .pos-sidenav__item, .pos-sidenav__item small, .pos-seg__opt, .pos-chip, .pos-list__head, .pos-list__name strong, .pos-list__name span, .pos-list__group, .pos-list__meta, .pos-list__meta span, .pos-list__who, .pos-switch, .pos-actionbar__info, .pos-actionbar__info strong, .pos-callout__text h2, .pos-callout__text p, .pos-section__head h2, .pos-section__head p, .pos-explain, .pos-tile, .pos-tile small, .pos-empty h3, .pos-count__unit, .pos-input-affix > span, .pos-code__qr--void) { font-family: var(--font-urdu); line-height: 2; }
 [lang="ur"] .pos-input:not(.pos-input--mono):not(.pos-input--code) { font-family: var(--font-urdu); line-height: 2; }
+[lang="ur"] input.pos-input:not(.pos-input--mono):not(.pos-input--code) { line-height: 48px; } /* 08e P9-17 */
 .pos-list__row > .pos-chip { justify-self: start; }
 
 /* Rows that read as: name + one meta line, then actions on the end (no column math, wraps on narrow screens) */
@@ -1707,6 +1708,7 @@ body.pos-root > #root, body.pos-root > #root > .pos-page { min-height: 100vh; }
 /* Kit fix: a Dialog's scrim covers the viewport (the 01a drawer scrim rule made it position: absolute, so it
    covered only the nearest positioned box and scrolled away on long phone pages). */
 .pos-scrim:has(> .pos-dialog) { position: fixed; inset: 0; z-index: 20; display: grid; place-items: center; padding: var(--space-4); }
+.pos-scrim:has(> .pos-sheet) { position: fixed; z-index: 20; }
 /* Popups: centred, never taller than the screen (hand-off PROMPT "Popups") */
 .pos-scrim > .pos-dialog { max-height: calc(100dvh - 64px); overflow-y: auto; }
 /* Table dialog: archive block head; blocked floor: the tables as a 6-column chip grid (OwnerTableDialog, OwnerArchiveFloor) */
@@ -1990,7 +1992,10 @@ progress.pos-progress::-moz-progress-bar { background: var(--accent); }
   .pos-stock__bar { position: static; margin: 0; padding: 0; flex-direction: column; align-items: stretch; gap: var(--space-3); }
   .pos-stock__bar > .pos-seg { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .pos-stock__bar > .pos-seg .pos-seg__opt { justify-content: center; padding-inline: var(--space-2); }
-  .pos-page--stock .pos-appbar--phone { flex-wrap: nowrap; }
+  /* 08e P9-19: the title and More on one line, the day and the menu version under them */
+  .pos-page--stock .pos-appbar--phone { flex-wrap: wrap; row-gap: var(--space-2); }
+  .pos-page--stock .pos-appbar--phone > :is(.pos-chip, [data-status-line]) { order: 1; max-width: 100%; }
+  .pos-page--stock .pos-appbar--phone > [data-status-line] > .pos-chip { white-space: normal; }
   .pos-page--stock .pos-appbar--phone > .pos-chip { min-width: 0; white-space: normal; padding-block: var(--space-1); }
   .pos-stock__find { flex-direction: column; }
   .pos-stock__find > .pos-input-affix, .pos-stock__find > .pos-select { width: 100%; }

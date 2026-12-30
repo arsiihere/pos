@@ -1,4 +1,5 @@
 import type { ReportDocInput } from '../billing/docs.js';
+import type { OwnerDayFormsPart } from '../forms/index.js';
 import {
   DISCOUNT_CODE_PATTERN,
   ID_KEY_PATTERN,
@@ -8,7 +9,9 @@ import {
   REASON_CODE_PATTERN,
   type OwnerDay,
   type OwnerDeliveries,
+  type OwnerBuying,
   type OwnerPurchases,
+  type OwnerStock,
   type OwnerEvidence,
   type OwnerItem,
   type OwnerItemsMeta,
@@ -71,8 +74,12 @@ export interface OwnerInputs {
   deliveries?: OwnerDeliveries;
   /** ⚠️ 15 v0.3 O-37 */
   purchases?: OwnerPurchases;
+  buying?: OwnerBuying;
+  stock?: OwnerStock;
   /** ⚠️ 16 v0.2 K-7: the day's closed sheet; null = none. */
   shortage?: OwnerShortage | null;
+  /** ⚠️ 17 v0.4 C-33: the forms of the day; null = none used, absent = could not be built. */
+  forms?: OwnerDayFormsPart | null;
   /** Read 9: the session's audit rows of the 5 leak actions (C-3; owner G-6: not order_cancelled, nor item_removed before any print; v0.9.6 Q-5), oldest first. */
   audit: readonly OwnerAuditRow[];
   /** Read 11: the session's waste lines, valued by the hub. */
@@ -351,7 +358,7 @@ function leaksOf(i: OwnerInputs) {
   );
   const nrRows: Attributed[] = [];
   for (const sh of r.shifts) {
-    // ⚠️ Changed by 12r v0.10 (07 v0.9.16 row O-2): what was taken off the cashier after her shift closed (a minus line) names
+    // ⚠️ Changed by 12r v0.10 (07 v0.9.17 row O-2): what was taken off the cashier after her shift closed (a minus line) names
     // her no more; the loss itself stays in the kind's value, unattributed
     const standing = (sh.not_received_minor ?? 0) + (sh.after_close ?? []).reduce((n, ac) => n + Math.min(0, ac.amount_minor), 0);
     if (standing > 0) nrRows.push(att({ value_minor: standing, requester_id: sh.staff_id, approver_id: null, reason_code: null }, (a) => ev(shiftAt(sh), refOf('shift', sh.shift_id), label.shift(sh.staff_id), a)));
@@ -499,6 +506,9 @@ export function foldOwnerDay(i: OwnerInputs): OwnerDay {
     live: liveOf(i),
     ...(i.deliveries === undefined ? {} : { deliveries: i.deliveries }), // ⚠️ 08 v1.4.9 E6-3
     ...(i.purchases === undefined ? {} : { purchases: i.purchases }), // ⚠️ 15 v0.3 O-37
+    ...(i.buying === undefined ? {} : { buying: i.buying }), // ⚠️ 15 v0.4 O-38
+    ...(i.stock === undefined ? {} : { stock: i.stock }),
     ...(i.shortage === undefined ? {} : { shortage: i.shortage }), // ⚠️ 16 v0.2 K-7
+    ...(i.forms === undefined ? {} : { forms: i.forms }), // ⚠️ 17 v0.4 C-33
   };
 }

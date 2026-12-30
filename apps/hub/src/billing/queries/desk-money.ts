@@ -124,7 +124,7 @@ export interface ToVerifyRow {
   shift_closed: boolean;
   /** ⚠️ 05 v1.0.81 QA21-2 (additive, R29): an earlier business day's payment still to verify — that day's date; absent = this day */
   from_business_date?: string;
-  /** ⚠️ 12r v0.10 DP-12 (05 v1.0.110 row B-1 (b); additive): taken at the door — its rider, what the cashier saw, its picture, who carries it */
+  /** ⚠️ 12r v0.10 DP-12 (05 v1.0.111 row B-1 (b); additive): taken at the door — its rider, what the cashier saw, its picture, who carries it */
   door?: { door_payment_id: string; order_id: string; rider_staff_id: string; rider_name: string | null; seen_minor: number | null; has_photo: boolean; /** 12r PH-2 (QA R-58) */ photo_due?: true; charge: 'cashier' | 'rider' | 'restaurant' | null; /** 12-Q67: what the rider would owe: the settle's cash price + what the customer already got back */ rider_owes_minor: number | null; /** what the customer already got back in cash, and who that is (QA R-36) */ given_back_minor: number; customer_name: string | null };
 }
 
@@ -302,7 +302,7 @@ function identifier(r: ToVerifySqlRow, tables: ReadonlyMap<string, string>, root
  * ⚠️ 05 v1.0.50 S5: a shift's money marked "Not received" (PaymentVerified) — a shortage on the shift that took it. A
  * scalar subquery for the statement that reads the shift (+0 statements); `shift` is its shift_id column.
  * ⚠️ 05 v1.0.57 P8 (R6-10): a closed shift never changes — only what was charged to it up to its close.
- * ⚠️ Changed by 12r v0.10 (DP-12b; 05 v1.0.110 row B-1 (e)): read from the cashier's charge, `cashier_from` – `cashier_until`
+ * ⚠️ Changed by 12r v0.10 (DP-12b; 05 v1.0.111 row B-1 (e)): read from the cashier's charge, `cashier_from` – `cashier_until`
  * (every "not received" of a payment that is not of the door is hers), and one that ended after the close still counts here.
  * ⚠️ 12r v0.12 DP-12, 12-Q70: with the cash the customer had already got back (`cashier_minor`).
  */
@@ -357,7 +357,7 @@ SELECT bp.mode_id, SUM(CASE bp.direction WHEN 'in' THEN bp.amount_minor ELSE -bp
        SUM(CASE bp.direction WHEN 'in' THEN 0 ELSE bp.amount_minor END) AS pos_refunds_minor
   FROM bill_payments bp JOIN shifts s ON s.shift_id = bp.shift_id LEFT JOIN payment_verifications pv ON pv.payment_id = bp.payment_id
  WHERE bp.removed_at IS NULL AND bp.mode_id IN (SELECT value FROM json_each(@card_modes)) AND ${DAY_SHIFT}
-   -- ⚠️ Changed by 12r v0.10 (05 v1.0.110 row B-1 (f)): a card payment "not received" is that loss, not a card difference as
+   -- ⚠️ Changed by 12r v0.10 (05 v1.0.111 row B-1 (f)): a card payment "not received" is that loss, not a card difference as
    -- well; one marked after its day's report was issued changes nothing on that day
    AND (pv.outcome IS NOT 'not_received' OR EXISTS (SELECT 1 FROM z_reports cz WHERE cz.business_date = s.business_date AND cz.issued_at >= s.opened_at AND cz.issued_at < pv.at))
  GROUP BY bp.mode_id`;
@@ -465,7 +465,7 @@ export function deskReport(
     // (`marked_by` only when a payment is marked: additive, an empty day keeps `{ count: 0, amount_minor: 0 }`)
     not_received: ((nrc) => {
       const marked_by = [...new Set(nrc.flatMap((r) => (r.c === null ? [] : [r.c])))].sort();
-      // ⚠️ 12r v0.10 DP-12 (05 v1.0.110 row B-1 (f)): one line per choice, once a payment made at the door is among them; every other
+      // ⚠️ 12r v0.10 DP-12 (05 v1.0.111 row B-1 (f)): one line per choice, once a payment made at the door is among them; every other
       // payment not received is its cashier's
       const by_charge = (['cashier', 'rider', 'restaurant'] as const).flatMap((charge) => {
         const of = nrc.filter((r) => (r.b ?? 'cashier') === charge);

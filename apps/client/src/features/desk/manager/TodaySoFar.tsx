@@ -253,18 +253,12 @@ export function TodaySoFar(p: ReportProps) {
             ))}
             <div className="dk-kv">
               {dt('today.petty')}
-              <small>
-                · <Num>{v.petty.count}</Num>
-              </small>
               <Money m={v.petty.value_minor} />
             </div>
             {/* ⚠️ 05 v1.0.57 P13 (R6-30): petty cash in, never "0 · Rs 0" while cash came in */}
-            {v.petty_in !== undefined && v.petty_in.count > 0 && (
+            {v.petty_in !== undefined && (
               <div className="dk-kv" data-petty-in>
                 {t('desk.today.petty_in')}
-                <small>
-                  · <Num>{v.petty_in.count}</Num>
-                </small>
                 <Money m={v.petty_in.value_minor} />
               </div>
             )}

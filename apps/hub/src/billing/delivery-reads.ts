@@ -124,7 +124,7 @@ function keyParts(db: Database.Database, bill_keys: readonly string[], extra_mod
       bill: r.bill_id === null ? null : (r as unknown as OpenPartBill),
     };
     const { compute } = openPart(billing, rules, r.billing_date, part);
-    // ⚠️ 12r v0.10 (05 v1.0.109 B-3): the named modes that are off, priced in a second compute, so nothing else of the key moves
+    // ⚠️ 12r v0.10 (05 v1.0.110 B-3): the named modes that are off, priced in a second compute, so nothing else of the key moves
     const on = withModesOn(billing, extra_mode_ids);
     return { row: r, billing, compute, extra: on === billing ? null : openPart(on, rules, r.billing_date, part).compute };
   });
@@ -132,7 +132,7 @@ function keyParts(db: Database.Database, bill_keys: readonly string[], extra_mod
 
 /**
  * BL-0 (b): per asked key its cash due and per-mode dues over its open splits; 1 statement, 0 for []. ⚠️ Changed by 12r v0.10
- * (05 v1.0.109 row B-3): `extra_mode_ids` = modes to price also when they are switched off (the rider's settle only).
+ * (05 v1.0.110 row B-3): `extra_mode_ids` = modes to price also when they are switched off (the rider's settle only).
  */
 export function keyCashDue(db: Database.Database, bill_keys: readonly string[], o: { extra_mode_ids?: readonly string[] } = {}): Map<string, KeyCashDue> {
   const out = new Map<string, KeyCashDue>();

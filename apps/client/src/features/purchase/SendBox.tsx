@@ -2,20 +2,24 @@ import { orderDoc } from '@pos/domain';
 import { PurchaseChangedDetails, SendPurchaseOrderResult, type PurchaseOrderResponse } from '@pos/events';
 import { useEffect, useRef, useState } from 'react';
 import { t } from '../../i18n';
+import { fill } from '../../i18n/en';
 import { Field, HubAway, StateLine, useCanSend } from '../inventory/parts';
 import { shownRupees } from '../owner/money';
 import { useShell } from '../staff/shell/hooks';
-import { useSend, useSupplierRead, whyNot } from '../suppliers/api';
+import { useSend, useSupplierRead, whyNot, type Send } from '../suppliers/api';
 import { copyFrom } from '../suppliers/copy';
 import { Choice } from '../suppliers/forms';
 import { usePurchaseReads } from './api';
 import { totalOf, type Card, type CardLine } from './model';
 import './styles';
+import { holdButtons } from './useMoved';
 import { amount, comingDays, keepLang, longDay, named, num, paperLang, perUnit, po, rs, supplierText, textInput, when } from './words';
 
 // 15 v0.3 O-9 – O-11, O-17 (pictures 51, 53): an order goes out in one of three ways; then its words.
 
 type By = 'print' | 'copy' | 'phone';
+/** `PrintPurchaseOrder`: no printer for reports = `printed: false` */
+type PrintAnswer = { printed: boolean; job_id: string | null };
 const WAYS: readonly By[] = ['copy', 'print', 'phone'];
 
 /** O-8: what the sum leaves out */
@@ -54,10 +58,14 @@ export interface Sending {
   replaces_seen_seq?: number;
 }
 
-export function SendBox({ order, today, after = null, locked = null, same = false, off = false, onDue, onLock, onSent, onAgain, onStale }: {
+export function SendBox({ order, today, after = null, one = false, closed = false, same = false, off = false, locked = null, onDue, onLock, onSent, onAgain, onStale }: {
   order: Sending;
   today: string;
   after?: string | null;
+  /** O-48: one thing now: "Comes on: Today" */
+  one?: boolean;
+  /** no amount or no supplier yet */
+  closed?: boolean;
   locked?: Card['locked'];
   /** as the supplier has it already: there is nothing to tell */
   same?: boolean;
@@ -108,6 +116,7 @@ export function SendBox({ order, today, after = null, locked = null, same = fals
     if (r === null) return;
     if (!r.ok && r.error.kind !== 'api') return; // no answer: the same order waits
     onLock?.(null);
+    holdButtons(); // "Finished" or "Send anyway" may stand under the finger now (QA P9-21, P9-24)
     if (r.ok) return onSent(SendPurchaseOrderResult.parse(r.data), way);
     if (r.error.kind !== 'api') return;
     if (r.error.code === 'PERMISSION_DENIED' && order.replaces_seen_seq !== undefined) return send.say(po('over_limit'));
@@ -131,12 +140,12 @@ export function SendBox({ order, today, after = null, locked = null, same = fals
   const way = locked?.by ?? by;
   return (
     <>
-      <Field label={po('needed_on')}>
+      <Field label={po(one ? 'one.comes' : 'needed_on')}>
         <select className="kh-in" name="due" disabled={held || send.busy} value={due} onChange={(e) => (send.say(null), onDue(e.target.value))}>
           {due === '' && <option value="">{longDay(order.due_date)}</option>}
           {days.map((d) => (
             <option key={d} value={d}>
-              {longDay(d)}
+              {one && d === today ? po('one.today') : longDay(d)}
             </option>
           ))}
         </select>
@@ -154,7 +163,7 @@ export function SendBox({ order, today, after = null, locked = null, same = fals
             <button type="button" className="btn" disabled={send.busy} onClick={onAgain}>
               {po('sum_again')}
             </button>
-            <button type="button" className="btn" disabled={send.busy || !canSend || off} onClick={() => void go(by ?? 'phone', true)}>
+            <button type="button" className="btn" disabled={send.busy || !canSend || closed || off} onClick={() => void go(by ?? 'phone', true)}>
               {po('anyway')}
             </button>
           </div>
@@ -170,9 +179,9 @@ export function SendBox({ order, today, after = null, locked = null, same = fals
           </button>
         </div>
       ) : (
-        <div className="kh-btns is-fill">
+        <div className={`kh-btns is-fill${one ? ' og-ways' : ''}`}>
           {WAYS.map((w) => (
-            <button key={w} type="button" className={`btn${w === 'copy' ? ' btn--primary' : ''}`} disabled={send.busy || !canSend || same || off || due === ''} aria-busy={(send.busy && by === w) || undefined} onClick={() => void go(w, false)}>
+            <button key={w} type="button" className={`btn${w === 'copy' ? ' btn--primary' : ''}`} disabled={send.busy || !canSend || closed || same || off || due === ''} aria-busy={(send.busy && by === w) || undefined} onClick={() => void go(w, false)}>
               {send.busy && by === w ? t('inventory.saving') : po(w)}
             </button>
           ))}
@@ -186,32 +195,88 @@ export function SendBox({ order, today, after = null, locked = null, same = fals
 export function PaperBox({ order_id, first = null, preview = false }: { order_id: string; first?: By | null; preview?: boolean }) {
   const reads = usePurchaseReads();
   const [read] = useSupplierRead(() => reads.order(order_id), order_id, true);
-  if (read.k === 'loading') return <p className="kh-sub" role="status">{po('loading')}</p>;
-  if (read.k === 'error') return <StateLine tone="danger" text={whyNot(read.error)} />;
-  return <PaperOf data={read.data} first={first} preview={preview} />;
+  const send = useSend();
+  const [printed, setPrinted] = useState(false);
+  const { live, toasts } = useShell();
+  const here = useRef(true);
+  /** P9-24: a paper that did not print is said here, and by the toast to a person who is on another page already */
+  const print = async (lang: 'en' | 'ur') => {
+    const no = (text: string) => {
+      setPrinted(false);
+      send.say(text);
+      if (!here.current) toasts.show({ text, tone: 'warn' });
+    };
+    setPrinted(false);
+    // the printer's own answer; it may be here before the hub's
+    let job: string | null = null;
+    const ended = new Map<string, () => void>();
+    const off = live.subscribe((m) => {
+      if (m.kind !== 'print_job') return;
+      ended.set(m.job_id, () => {
+        off();
+        if (m.state === 'not_printed') no(fill(t('stage.not_printed'), { printer: m.printer_name ?? '' }));
+      });
+      if (job !== null) ended.get(job)?.();
+    });
+    const r = await send.run('PrintPurchaseOrder', { order_id, lang });
+    const data = r?.ok === true ? (r.data as PrintAnswer) : null;
+    if (data?.printed !== true) {
+      off();
+      if (data !== null) no(t('billing.report.not_printed'));
+      else if (r?.ok === false) no(whyNot(r.error));
+      return;
+    }
+    setPrinted(true);
+    job = data.job_id;
+    if (job !== null) ended.get(job)?.();
+  };
+  const did = useRef(false);
+  useEffect(() => {
+    here.current = true;
+    return () => void (here.current = false);
+  }, []);
+  useEffect(() => {
+    if (did.current || first !== 'print') return;
+    did.current = true;
+    void print(paperLang()); // P9-24: the hub writes the paper, so it does not wait for the text here, nor for the page to stay
+  }, []);
+  const failed = send.error !== null && <StateLine tone="danger" text={send.error} />;
+  if (read.k === 'loading')
+    return (
+      <>
+        <p className="kh-sub" role="status">{po('loading')}</p>
+        {failed}
+      </>
+    );
+  if (read.k === 'error')
+    return (
+      <>
+        <StateLine tone="danger" text={whyNot(read.error)} />
+        {failed}
+      </>
+    );
+  return <PaperOf data={read.data} first={first} preview={preview} send={send} printed={printed} print={print} unsaid={() => setPrinted(false)} />;
 }
 
-function PaperOf({ data, first, preview }: { data: PurchaseOrderResponse; first: By | null; preview: boolean }) {
+function PaperOf({ data, first, preview, send, printed, print, unsaid }: { data: PurchaseOrderResponse; first: By | null; preview: boolean; send: Send; printed: boolean; print: (lang: 'en' | 'ur') => Promise<void>; unsaid: () => void }) {
   const { clock } = useShell();
-  const send = useSend();
   const canSend = useCanSend(send.lost);
   const [lang, setLang] = useState<'en' | 'ur'>(paperLang);
-  const [said, setSaid] = useState<'copied' | 'refused' | 'printed' | null>(null);
+  const [said, setSaid] = useState<'copied' | 'refused' | null>(null);
   const box = useRef<HTMLTextAreaElement>(null);
   const o = textInput(data, clock.utcOffsetMs);
   const text = supplierText(o, lang);
-  const copy = async () => box.current !== null && setSaid((await copyFrom(box.current)) ? 'copied' : 'refused');
-  const print = async () => {
-    setSaid(null);
-    const r = await send.run('PrintPurchaseOrder', { order_id: data.order.order_id, lang });
-    if (r?.ok === true) setSaid('printed');
+  const copy = async () => {
+    if (box.current === null) return;
+    const ok = await copyFrom(box.current);
+    unsaid();
+    setSaid(ok ? 'copied' : 'refused');
   };
   const did = useRef(false);
   useEffect(() => {
     if (did.current) return;
     did.current = true;
     if (first === 'copy') void copy();
-    if (first === 'print') void print();
     // once, when the text is first here
   }, []);
   // drawn by the browser: in an Urdu line a Latin name would take the figure after it along, so each stands apart
@@ -226,15 +291,15 @@ function PaperOf({ data, first, preview }: { data: PurchaseOrderResponse; first:
   const paper = !preview ? null : orderDoc(shown, { lang, number: shownRupees, money: (m) => apart(`Rs ${shownRupees(m)}`, '\u2066') }, 32, (x) => x);
   const words = (
     <>
-      <Choice label={po('lang')} name={`paper_lang.${o.order_no}`} value={lang} options={[{ k: 'en', text: 'English' }, { k: 'ur', text: 'اردو' }]} onPick={(l) => (setLang(l), keepLang(l), setSaid(null))} />
+      <Choice label={po('lang')} name={`paper_lang.${o.order_no}`} value={lang} options={[{ k: 'en', text: 'English' }, { k: 'ur', text: 'اردو' }]} onPick={(l) => (setLang(l), keepLang(l), unsaid(), setSaid(null))} />
       <textarea ref={box} className="kh-in kh-wa" name="order_text" aria-label={po('for_whatsapp')} readOnly lang={lang} dir={lang === 'ur' ? 'rtl' : 'ltr'} rows={Math.min(text.split('\n').length + 1, 16)} value={text} />
-      {said !== null && <StateLine tone={said === 'refused' ? 'warn' : 'ok'} text={said === 'printed' ? po('printed') : t(`kh.copy.${said}`)} />}
+      {printed ? <StateLine tone="ok" text={po('printed')} /> : said !== null && <StateLine tone={said === 'refused' ? 'warn' : 'ok'} text={t(`kh.copy.${said}`)} />}
       {send.error !== null && <StateLine tone="danger" text={send.error} />}
       <div className="kh-btns is-fill">
         <button type="button" className="btn btn--primary" onClick={() => void copy()}>
           {po('copy')}
         </button>
-        <button type="button" className="btn" disabled={send.busy || !canSend} onClick={() => void print()}>
+        <button type="button" className="btn" disabled={send.busy || !canSend} onClick={() => (setSaid(null), void print(lang))}>
           {po('print')}
         </button>
       </div>

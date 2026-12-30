@@ -12,6 +12,7 @@ import { registerJwt } from './plugins/jwt.js';
 import { registerOwnerCredentials } from './plugins/owner-credentials.js';
 import { registerBillingSettingsRoutes } from './modules/billing-settings/routes.js';
 import { registerConfigSyncRoutes } from './modules/config-sync/routes.js';
+import { registerFormRoutes } from './modules/forms/routes.js';
 import { registerHealthRoutes } from './modules/health/routes.js';
 import { registerHubRegistrationRoutes } from './modules/hub-registration/routes.js';
 import { registerInventoryRoutes } from './modules/inventory/routes.js';
@@ -20,6 +21,7 @@ import { registerTableQrRoutes } from './modules/table-qr/routes.js';
 import { registerDeliverySettingsRoutes } from './modules/delivery-settings/routes.js';
 import { registerDeliveryPriceRoutes } from './modules/delivery-prices/routes.js';
 import { registerStockOrderingRoutes } from './modules/stock-ordering/routes.js';
+import { registerStockMoneyRoutes } from './modules/stock-money/routes.js';
 import { registerStockShortageRoutes } from './modules/stock-shortage/routes.js';
 import { registerSupplierRoutes } from './modules/suppliers/routes.js';
 import { registerMealPeopleRoutes } from './modules/meal-people/routes.js';
@@ -123,6 +125,8 @@ export function buildCloudServer(deps: CloudDeps): FastifyInstance {
   registerInventoryRoutes(app, deps); // 08a §6.4–§6.7
   registerDeliveryPriceRoutes(app, deps); // 08 v1.4.9 §3.7
   registerStockShortageRoutes(app, deps); // 16 v0.2 K-9
+  registerFormRoutes(app, deps); // 17 v0.4 §6
+  registerStockMoneyRoutes(app, deps); // 15 v0.4 O-47
   registerRecipeRoutes(app, deps); // 08b §6
   registerMealPeopleRoutes(app, deps); // 08c §6.8 (C11a)
   registerSupplierRoutes(app, deps); // 14 v0.3 §3.8

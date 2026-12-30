@@ -78,9 +78,10 @@ export interface TodayView {
   not_received: { count: number; value_minor: number; /** 12r DP-12: who carries it, once a payment made at the door is among them */ by_charge?: Array<{ charge: 'cashier' | 'rider' | 'restaurant'; count: number; value_minor: number }> };
   /** 12r §11.1 (QA R-34): the X's DOOR PAYMENTS, cash given back and per method what proved to be in the account later; absent = none */
   door?: { returned: { count: number; value_minor: number }; proved_later: Array<{ mode_name: string; value_minor: number }> };
-  petty: { count: number; value_minor: number };
-  /** ⚠️ 05 v1.0.57 P13 (R6-30): petty cash put IN the drawer today (absent = a fixture without it) */
-  petty_in?: { count: number; value_minor: number };
+  /** 08e QA P9-30: no count: the report's rows are kinds, not payments */
+  petty: { value_minor: number };
+  /** ⚠️ 05 v1.0.57 P13 (R6-30): petty cash put IN the drawer today (absent = none) */
+  petty_in?: { value_minor: number };
   /** ⚠️ 05 v1.0.48 QB-7 (R2-8): the day's staff advances (the X's `petty_cash` rows of kind `advance`) */
   advances: { value_minor: number };
   /** ⚠️ 14 v0.3 P-46: the X's `suppliers` (absent = nobody has a line yet) */
