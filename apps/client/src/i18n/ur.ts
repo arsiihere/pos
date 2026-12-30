@@ -5673,6 +5673,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'dpay.no_match': 'کچھ نہیں ملا',
   'dpay.more': 'مزید دکھائیں',
   'dpay.found.t': '{d}: آپ کو کیا ملا؟',
+  'dpay.more_than': 'آرڈر سے {amount} زیادہ', // ⚠️ 12r QA R-40: draft
   'dpay.found.how': 'جو اکاؤنٹ میں ہے وہ لکھیں۔ نقد واپس دینے سے پہلے مینیجر دیکھے گا۔',
   'dpay.find.trip': 'کون سا رائیڈر، اور کب نکلا؟',
   'dpay.find.order': '{name}، {t}۔ کون سا آرڈر؟',

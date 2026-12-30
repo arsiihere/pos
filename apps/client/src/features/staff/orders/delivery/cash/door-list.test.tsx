@@ -158,6 +158,15 @@ describe('[12r 4.6] Door payments', () => {
     await click(`${row(p)} [data-door-act="came"]`);
     expect([(q('[data-door-ref]') as HTMLInputElement).value, (q('[data-door-seen]') as HTMLInputElement).value]).toEqual(['0398 1120 54', '1580']);
     expect(document.querySelectorAll('[data-door-mode]').length).toBe(1); // never cash
+    // QA R-40: a tap into the filled amount selects it; more than the order costs is said, never refused
+    const box = q('[data-door-seen]') as HTMLInputElement;
+    expect(q('[data-door-more]')).toBeNull();
+    act(() => box.focus());
+    expect([box.selectionStart, box.selectionEnd]).toEqual([0, 4]);
+    type('[data-door-seen]', '1680');
+    expect(q('[data-door-more]')!.textContent).toBe(fill(t('dpay.more_than'), { amount: 'Rs 100' }));
+    expect(q('[data-door-ask]')!.getAttribute('aria-disabled')).toBe('false');
+    type('[data-door-seen]', '1580');
     await click('[data-door-ask]');
     expect(h.commands).toEqual([['CloseDoorPayment', { target: { door_payment_id: p.door_payment_id }, mode_id: 'jazz', reference: '0398 1120 54', seen_minor: 158_000 }]]);
     expect(q('[data-door-asked="AL1"]')!.textContent).toContain('Imran');

@@ -48,8 +48,21 @@ export function PictureSheet(p: { d: RiderCashDelivery; ask: DoorAsk; onClose():
 
 export const amountText = (minor: number) => String(minor / minorOf(1));
 
+/** 12r QA R-40: a tap into a filled amount box selects all of it, so typing replaces it */
+export const selectAll = (e: { currentTarget: HTMLInputElement }): void => e.currentTarget.select();
+
+/** 12r QA R-40: more in the account than the order costs is said, never refused (a customer may send too much) */
+export function MoreThanOrder(p: { seen_minor: number; price_minor: number | null }) {
+  if (p.price_minor === null || p.seen_minor <= p.price_minor) return null;
+  return (
+    <div className="tk-banner tk-banner--warn" role="alert" data-door-more="">
+      {fill(t('dpay.more_than'), { amount: money(p.seen_minor - p.price_minor) })}
+    </div>
+  );
+}
+
 /** what she found in the account: how it was paid, its number and the amount */
-export function FoundFields(p: { modes: readonly string[]; mode_id: string; onMode(id: string): void; reference: string; onReference(v: string): void; amount: string; onAmount(v: string): void; modeName(id: string): string; /** ⚠️ 12r QA R-19 */ wrong: MessageKey | null }) {
+export function FoundFields(p: { modes: readonly string[]; mode_id: string; onMode(id: string): void; reference: string; onReference(v: string): void; amount: string; onAmount(v: string): void; modeName(id: string): string; /** what the order costs in that method; null = not known */ price_minor: number | null; /** ⚠️ 12r QA R-19 */ wrong: MessageKey | null }) {
   return (
     <>
       <div className="tk-field">
@@ -73,8 +86,9 @@ export function FoundFields(p: { modes: readonly string[]; mode_id: string; onMo
       )}
       <label className="tk-field">
         <span>{t('ds.chk.amount')}</span>
-        <input className="tk-input" dir="ltr" inputMode="decimal" data-door-seen="" value={p.amount} onChange={(e) => p.onAmount(/^\d{0,7}(\.\d{0,2})?/.exec(e.currentTarget.value.replace(/[^0-9.]/g, ''))![0])} />
+        <input className="tk-input" dir="ltr" inputMode="decimal" data-door-seen="" value={p.amount} onFocus={selectAll} onChange={(e) => p.onAmount(/^\d{0,7}(\.\d{0,2})?/.exec(e.currentTarget.value.replace(/[^0-9.]/g, ''))![0])} />
       </label>
+      <MoreThanOrder seen_minor={minorOf(Number(p.amount === '' ? 0 : p.amount))} price_minor={p.price_minor} />
     </>
   );
 }
@@ -117,7 +131,7 @@ export function DoorCheck(p: { rider: string; d: RiderCashDelivery; ask: DoorAsk
       <div className="dl-chk" data-door-check={p.ask.id}>
         <DoorPicture id={x?.door_payment_id ?? null} has={x?.has_photo === true} />
         <div className="dl-chk__f">
-          <FoundFields modes={modes} mode_id={mode_id} onMode={(id) => (setMode(id), setTyped(null))} reference={ref} onReference={setRef} amount={amount} onAmount={setTyped} modeName={p.modeName} wrong={wrong} />
+          <FoundFields modes={modes} mode_id={mode_id} onMode={(id) => (setMode(id), setTyped(null))} reference={ref} onReference={setRef} amount={amount} onAmount={setTyped} modeName={p.modeName} price_minor={due} wrong={wrong} />
           {due !== null && low > 0 && amount !== '' && (
             <div className="tk-banner tk-banner--warn" role="alert" data-door-low="">
               {fill(t('ds.chk.low'), { amount: money(low) })}

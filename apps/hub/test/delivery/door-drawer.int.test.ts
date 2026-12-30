@@ -10,9 +10,10 @@ import { branchConfig } from '../../src/sync/branch-config-holder';
 import { JC, MANAGER, ok, OWAIS, SANA, startDoor, ulid, type Bag, type DoorHub } from './door-fixtures';
 
 let d: DoorHub;
-beforeEach(async () => {
+beforeEach(async (t) => {
   d = await startDoor();
-  await d.shift();
+  // starting cash where more goes out than came in: a return is never more than the drawer holds (12r §6.4, QA R-40)
+  await d.shift(SANA, t.task.name.startsWith('the day-close warnings') ? 1_000_000 : 0);
 });
 afterEach(() => d.stop());
 

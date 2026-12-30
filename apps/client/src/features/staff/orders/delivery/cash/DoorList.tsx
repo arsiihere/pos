@@ -398,7 +398,7 @@ function FoundSheet(p: { asking: Asking; modes: ReadonlyArray<NumberMode & { pay
       <div className="dl-chk" data-door-found="">
         <DoorPicture id={x?.door_payment_id ?? null} has={x?.has_photo === true} />
         <div className="dl-chk__f">
-          <FoundFields modes={modes} mode_id={mode_id} onMode={(x) => (setErr(null), setMode(x))} reference={reference} onReference={(x) => (setErr(null), setReference(x))} amount={amount} onAmount={(x) => (setErr(null), setAmount(x))} modeName={p.modeName} wrong={wrong} />
+          <FoundFields modes={modes} mode_id={mode_id} onMode={(x) => (setErr(null), setMode(x))} reference={reference} onReference={(x) => (setErr(null), setReference(x))} amount={amount} onAmount={(x) => (setErr(null), setAmount(x))} modeName={p.modeName} price_minor={x?.shown_minor ?? null} wrong={wrong} />
           {err !== null && (
             <div className="tk-banner tk-banner--warn" role="alert">
               {err}

@@ -600,6 +600,11 @@ describe('[12r 3.10] payments taken at the door', () => {
     expect([...document.querySelectorAll('[data-door-mode]')].map((x) => x.getAttribute('data-door-mode'))).toEqual(['jazz']); // never cash
     expect((q('[data-door-ref]') as HTMLInputElement).value).toBe('0412');
     expect((q('[data-door-seen]') as HTMLInputElement).value).toBe('1200');
+    // QA R-40
+    expect(q('[data-door-more]')).toBeNull();
+    setInput(q('[data-door-seen]')!, '1300');
+    expect(q('[data-door-more]')!.textContent).toContain('Rs 100');
+    setInput(q('[data-door-seen]')!, '1200');
     setInput(q('[data-door-ref]')!, ' 0412 7788 ');
     await click('[data-door-checked]');
     expect(q('[data-settle-row="O3"]')!.textContent).toContain(t('ds.door.again'));

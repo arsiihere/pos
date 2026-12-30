@@ -14,6 +14,7 @@ import { money } from '../../money';
 import { riderCashApi } from './api';
 import { CameBackRow } from './CameBackRow';
 import { DeskDoorPayments } from './DoorList';
+import { selectAll } from './DoorSheets';
 import { nextRider, RiderSettle } from './RiderSettle';
 import { cashModes, repayCheck, riderRows, WRITE_OFF_REASONS, writeOffCheck, type RiderCash, type WriteOffReason } from './model';
 
@@ -239,7 +240,7 @@ function AmountField(p: { value: string; onChange(v: string): void; data: string
   return (
     <div className="tk-field">
       <label>{t('dc.amount')}</label>
-      <input dir="ltr" inputMode="numeric" {...{ [`data-${p.data}`]: '' }} value={p.value} onChange={(e) => p.onChange(e.currentTarget.value.replace(/[^0-9]/g, '').slice(0, 7))} />
+      <input dir="ltr" inputMode="numeric" {...{ [`data-${p.data}`]: '' }} value={p.value} onFocus={selectAll} onChange={(e) => p.onChange(e.currentTarget.value.replace(/[^0-9]/g, '').slice(0, 7))} />
     </div>
   );
 }

@@ -20,7 +20,7 @@ import { deliveryDetailApi } from '../detail/api';
 import { CAME_BACK_REASONS } from '../detail/model';
 import { CameBackRow } from './CameBackRow';
 import { DoorPayments } from './DoorRow';
-import { DoorCheck, ExtraSheet, PictureSheet } from './DoorSheets';
+import { DoorCheck, ExtraSheet, MoreThanOrder, PictureSheet, selectAll } from './DoorSheets';
 import { RefusedItems } from './RefusedItems';
 import { CompSheet } from '../../actions/CompSheet';
 import type { SeatingLine } from '../../contracts';
@@ -501,9 +501,10 @@ export function RiderSettle(p: { rider: RiderCash; next: RiderCash | null; onClo
                       {paidAt !== undefined && (
                         <span className="tk-field">
                           <label>{t('ds.chk.amount')}</label>
-                          <input dir="ltr" inputMode="numeric" maxLength={7} data-settle-door-seen="" value={String((paidAt.seen_minor ?? 0) / minorOf(1))} onChange={(e) => door(d.order_id, { seen_minor: minorOf(Number(e.currentTarget.value.replace(/[^0-9]/g, ''))) })} />
+                          <input dir="ltr" inputMode="numeric" maxLength={7} data-settle-door-seen="" onFocus={selectAll} value={String((paidAt.seen_minor ?? 0) / minorOf(1))} onChange={(e) => door(d.order_id, { seen_minor: minorOf(Number(e.currentTarget.value.replace(/[^0-9]/g, ''))) })} />
                         </span>
                       )}
+                      {paidAt !== undefined && <MoreThanOrder seen_minor={paidAt.seen_minor ?? 0} price_minor={doorDue(d, paidAt.mode_id)} />}
                       <span className="tk-field">
                         <label>{t('ds.buyer_name')}</label>
                         <input dir="auto" maxLength={60} data-settle-buyer-name="" value={b?.name ?? ''} onChange={(e) => (e.currentTarget.value === '' && (b?.value ?? '') === '' ? buyer(d.order_id, null) : buyer(d.order_id, { name: e.currentTarget.value }))} />

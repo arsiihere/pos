@@ -126,6 +126,18 @@ test('[row 6] it was not in the account and the rider paid cash; it comes: the m
     await row.locator('[data-door-act="came"]').click();
     await expect(c.page.locator('[data-door-ref]')).toHaveValue('0398 1120 54');
     await looksWhole(c.page, info, '12r-returns-found-en');
+    // QA R-40: a tap into the filled amount selects all of it; more than the order costs is said, not refused
+    const seen = c.page.locator('[data-door-seen]');
+    const was = await seen.inputValue();
+    await seen.click();
+    await c.page.keyboard.type(String(Number(was) + 100));
+    await expect(seen).toHaveValue(String(Number(was) + 100));
+    await expect(c.page.locator('[data-door-more]')).toHaveText(trl('en', 'dpay.more_than', { amount: 'Rs 100' }));
+    await looksWhole(c.page, info, '12r-returns-more-en');
+    await c.page.locator('[data-door-ref]').click();
+    await seen.click();
+    await c.page.keyboard.type(was);
+    await expect(c.page.locator('[data-door-more]')).toHaveCount(0);
     await c.page.locator('[data-door-ask]').click();
     await expect(list(c.page).locator('[data-door-asked]')).toBeVisible();
 

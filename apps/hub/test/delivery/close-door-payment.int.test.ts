@@ -13,7 +13,7 @@ import { ALI, BILAL, CARD, EP, JC, MANAGER, ok, OWAIS, SANA, startDoor, ulid, ty
 
 let d: DoorHub;
 beforeEach(async () => {
-  d = await startDoor();
+  d = await startDoor({ float_minor: 1_000_000 }); // starting cash: a return is never more than the drawer holds (12r §6.4, QA R-40)
   await d.shift();
 });
 afterEach(async () => {
@@ -632,7 +632,7 @@ describe('[12r R8] the request', () => {
     await d.shift(ALI);
     const mine = await d.askId({ door_payment_id: a.id }, { reference: 'Q1', seen_minor: a.jc });
     const alis = await d.askId({ door_payment_id: b.id }, { reference: ref(), seen_minor: b.jc }, d.counter(ALI));
-    const counted = ok(await d.h.call(d.counter(), 'CountShift', { shift_id: await d.shift(), counted_minor: d.expected() }));
+    const counted = ok(await d.h.call(d.counter(), 'CountShift', { shift_id: await d.shift(), counted_minor: d.inDrawer() }));
     expect(counted.result).toMatchObject({ closed_requests: [mine] });
     expect(d.db().prepare('SELECT close_reason FROM alerts WHERE alert_id = ?').pluck().get(mine)).toBe('obsolete');
     expect(openRequests()).toEqual([alis]);
@@ -650,6 +650,21 @@ describe('[12r R8] the request', () => {
     expect(code(await d.answer(alert_id))).toMatchObject({ code: 'SHIFT_NOT_OPEN' });
     d.db().prepare("UPDATE shifts SET state = 'open'").run();
     ok(await d.answer(alert_id));
+  });
+
+  it('[R-40] more than the cash that should be in that drawer: the approval is refused with no figure and pays nothing, the request stays open; once the cash is there it goes', async () => {
+    const a = await booked();
+    await d.shift(ALI, a.cash - 100);
+    const alert_id = await d.askId({ door_payment_id: a.id }, { reference: ref(), seen_minor: a.jc }, d.counter(ALI));
+    const no = await d.answer(alert_id);
+    expect(no.error).toMatchObject({ code: 'DROP_OVER_DRAWER' });
+    expect(no.error?.details ?? {}).toEqual({});
+    expect([d.inDrawer(ALI), d.door(a.id)?.['state'], openRequests()]).toEqual([a.cash - 100, 'not_counted', [alert_id]]);
+    const b = await d.out(BILAL);
+    const sold = d.price(b.order_id, 'cash');
+    ok(await d.settle([b.order_id], sold, {}, { rider: BILAL, who: d.counter(ALI) }));
+    ok(await d.answer(alert_id));
+    expect(d.inDrawer(ALI)).toBe(sold - 100);
   });
 
   it('the manager who rode the other trip may not approve it either', async () => {

@@ -194,11 +194,11 @@ export function applyDoorPaymentReturn(ctx: AlertApplyCtx<DoorReturnValues, Door
   const day = ctx.state.business_day;
   const config = branchConfig();
   if (day === null || day.closed_at !== null || config === null) throw new DomainError('BUSINESS_DAY_NOT_OPEN');
-  const asked = db.prepare("SELECT q.mode_id, q.reference, q.seen_minor, EXISTS (SELECT 1 FROM shifts s WHERE s.shift_id = ? AND s.state = 'open') AS shift_open FROM door_return_requests q WHERE q.alert_id = ?").get(v.shift_id, alert_id) as
-    | { mode_id: string | null; reference: string | null; seen_minor: number | null; shift_open: 0 | 1 }
+  const asked = db.prepare("SELECT q.mode_id, q.reference, q.seen_minor, (SELECT s.expected_cash_minor FROM shifts s WHERE s.shift_id = ? AND s.state = 'open') AS drawer_minor FROM door_return_requests q WHERE q.alert_id = ?").get(v.shift_id, alert_id) as
+    | { mode_id: string | null; reference: string | null; seen_minor: number | null; drawer_minor: number | null }
     | undefined; // 1
   if (asked === undefined) throw new Error('door_payment_return: the request has no door_return_requests row');
-  if (asked.shift_open === 0) throw new DomainError('SHIFT_NOT_OPEN', { reason: 'not_open' });
+  if (asked.drawer_minor === null) throw new DomainError('SHIFT_NOT_OPEN', { reason: 'not_open' });
   const changed = () => new DomainError('DELIVERY_STATE_CHANGED', { state: 'settled', reason: 'return_changed' });
   const whose = answer.decision_values !== undefined && 'cash_whose' in answer.decision_values ? answer.decision_values.cash_whose : null;
   const target: ReturnTarget =
@@ -213,6 +213,8 @@ export function applyDoorPaymentReturn(ctx: AlertApplyCtx<DoorReturnValues, Door
   const shown = v.ask_whose ? { to: whose, cash_minor: whose === 'customer' ? v.customer_minor : v.rider_minor } : { to: v.to, cash_minor: v.cash_minor };
   if (shown.to !== plan.to || shown.cash_minor !== plan.cash_minor) throw changed();
   if (plan.riders.includes(answer.answerer_staff_id)) throw new DomainError('PERMISSION_DENIED', { reason: 'own_request' });
+  // QA R-40: as cash to the safe (05 R7-5): only here, never at the ask, and without a figure, so the count stays blind
+  if (plan.cash_minor > asked.drawer_minor) throw new DomainError('DROP_OVER_DRAWER', {});
 
   const door = plan.door;
   if (door !== null && !door.known) {

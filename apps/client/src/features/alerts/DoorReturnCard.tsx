@@ -3,6 +3,7 @@ import type { DoorReturnNow } from '@pos/events';
 import { t } from '../../i18n';
 import { fill } from '../../i18n/en';
 import { withShortDate } from '../../i18n/token-label';
+import { MoreThanOrder } from '../staff/orders/delivery/cash/DoorSheets';
 import { DoorPicture } from '../staff/orders/delivery/cash/DoorPicture';
 import { ShellContext } from '../staff/shell/hooks';
 import { amountText } from './labels';
@@ -76,6 +77,7 @@ export function DoorReturnFacts(p: { r: DoorReturnNow | null; order: string; who
           {mode !== null && r.reference !== null && kv(fill(t('dpay.card.number'), { mode }), r.reference, true)}
           {r.seen_minor !== null && kv(t('dpay.card.seen'), amountText(r.seen_minor), true)}
           {r.seen_minor !== null && r.shown_minor !== null && r.shown_minor !== r.seen_minor && kv(t('dpay.card.phone'), amountText(r.shown_minor), true)}
+          {r.seen_minor !== null && <MoreThanOrder seen_minor={r.seen_minor} price_minor={r.shown_minor} />}
           {kv(t('dpay.card.order'), r.customer_name === null ? p.order : `${p.order}, ${r.customer_name}`)}
           {tapped !== null && r.door_payment_id !== null && kv(fill(t('dpay.card.tapped'), { name: r.trip_rider_name! }), tapped)}
           {r.rider_said === 'cash' && !(tappedCash && r.door_payment_id !== null) && kv(t('dpay.card.last_said'), t('dpay.card.cash'))}

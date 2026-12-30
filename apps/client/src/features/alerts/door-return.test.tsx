@@ -115,6 +115,17 @@ describe.each([['the sheet', false], ['the phone', true]] as const)('[12r §3.7a
     expect(kv['The last rider said']).toBe(last ? 'cash' : undefined);
   });
 
+  // QA R-40 (D142): 3150 was typed behind the 3150 that was there
+  it('more was seen than the order costs: it says how much more; the same or less says nothing', async () => {
+    harness(row({ ...NOW_, seen_minor: 315_031_500, shown_minor: 315_000 }), phone);
+    await flush();
+    expect(q('[data-door-more]')!.textContent).toBe('Rs 3,147,165 more than the order');
+    m!.unmount();
+    harness(row({ ...NOW_, seen_minor: 157_000 }), phone);
+    await flush();
+    expect(q('[data-door-more]')).toBeNull();
+  });
+
   it('a row without the facts reads them; until then nothing can be approved', async () => {
     harness(row(undefined), phone, [row(NOW_)]);
     expect(off()).toBe(true);

@@ -7958,6 +7958,7 @@ export const en = {
   'dpay.no_match': 'Nothing found',
   'dpay.more': 'Show more',
   'dpay.found.t': '{d}: what did you find?',
+  'dpay.more_than': '{amount} more than the order', // ⚠️ 12r QA R-40
   'dpay.found.how': 'Type what the account shows. A manager checks it before any cash goes back.',
   'dpay.find.trip': 'Which rider, and when did he leave?',
   'dpay.find.order': '{name}, {t}. Which order?',
