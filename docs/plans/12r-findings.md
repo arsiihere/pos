@@ -82,6 +82,7 @@ A finding marked **money** (money, permission, customer data) stands on **FOR RE
 - R-30 BACK: old, but row 9 starts there and "Wrong payment type" leads nowhere, so it is fixed here, for every bill, not only deliveries: a REOPENED bill with Rs 0 left shows its payments with Remove, by the same rules as the list the desk has (a manager is asked), and Close stays. A bill that was never reopened shows no list, as today. Money: FOR REVIEW. Tests: reopened delivery, table and token, cash and wallet, two payments; closing again unchanged. 02q changes the same file (P1-4): keep the change small
 - ALL NOTE: the APK of the lane's head of 12:30 (with R-13, R-16, R-24) is being built on GitHub, run "rider" on apk/rider. Fixer: install it on the emulator when the run is green, then tell QA.
 - ALL NOTE: fixer, order: R-25, R-29, R-30, R-22, R-21, R-10's two, R-26.
+- ALL NOTE: the new APK is GREEN: run "rider" on `apk/rider`, commit 1834fcfe8, app code of the lane at 12:30 (R-13, R-16, R-24 in it). Fixer: put it on the emulator and tell QA. The first build failed on a test only: `TripJsonTest.cashGivenBack` compared 5 with 5L. The build commit has the one line; please put the same one on the lane, `SameJson.kt` line 9: `assertEquals(flat(JSONObject(expected)), flat(JSONObject(actual.toString())))`.
 
 <!-- kit: everything below is written by kit.sh sync -->
 
