@@ -82,8 +82,7 @@ function lead(data, line) {
       if (x.fix === undefined || !(x.fix.startsWith(read) || read.startsWith(x.fix))) throw new Error(`${id}: the lead read ${read}, the fix is ${x.fix ?? 'not there'}`);
       if (x.state === 'FOR REVIEW') x.state = 'FIXED';
     } else if (word === 'OWNER') {
-      if (x.kind !== 'B') throw new Error(`${id} is no decision of the owner`);
-      need(rest, 'the owner\'s words'); x.state = 'ANSWERED';
+      need(rest, 'the owner\'s words'); x.state = x.kind === 'B' ? 'ANSWERED' : 'OPEN'; // his word on a fault: it is still to be mended
     } else if (word === 'BACK') { need(rest, 'what is wrong'); x.state = 'OPEN'; }
     else if (word === 'LATER') x.state = 'LATER';
     x.log.push({ at: now(), text: `LEAD ${word}: ${rest}` });
