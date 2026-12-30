@@ -46,22 +46,27 @@ No bug marked "looks" was left open from 8A or 8B: all of P8B-01 to P8B-48 and 8
 |---|---|---|---|
 | P9-01 | A, 8C (O-46, the lead's ruling `5448c1db5`; found by the fixer) | CLOSED `8b441c01c` | "Money in stock": an item used only by a dish without a complete recipe was called "Not used in the last 14 days" and stood in the sum with all of it. Its use is not known now: under "No limit set", out of the sum; "At most" goes on |
 | P9-02 | A, 8C (O-3, the lead's ruling `d8b8c83d5`) | CLOSED `1b4f332c7` | "At most" alone was refused with "Fill in both, or neither." The line says now that 0 is allowed at "At least" and what it does. 0 saves; the order then comes only with nothing there and nothing on the way |
-| P9-03 | A, 9 (C-24, t-69, the lead's ruling `2efc8edd8`) | REOPENED once, built `8a87d714b`, waits for the next build | A tap without an answer: one option stays marked with Save; a tick stays empty and a "Take back" leaves the answer, and "Not saved. Tap again." stands there only after the hub was read and has it not. Second: an unsaved option stood over the name and time of the saved one; now the hub's own answer is named, without "Take back", and t-69 stands for an option too |
-| P9-04 | A, 9 | READY-TO-RETEST `1b4f332c7` | What is said about a press comes into view: under a field, and at the top of an any-time form after Send and Put right |
+| P9-03 | A, 9 (C-24, t-69, the lead's ruling `2efc8edd8`) | REOPENED once, CLOSED `a63fe9237` | A tap without an answer: one option stays marked with Save; a tick stays empty and a "Take back" leaves the answer, and "Not saved. Tap again." stands there only after the hub was read and has it not. Second: an unsaved option stood over the name and time of the saved one; now the hub's own answer is named, without "Take back", and t-69 stands for an option too |
+| P9-04 | A, 9 | CLOSED `1b4f332c7` | What is said about a press comes into view: under a field, and at the top of an any-time form after Send and Put right |
 | P9-05 | A, 9 (C-24) | CLOSED `1b4f332c7` | "Take back" of a sent form with the answer lost: the message stayed although the page knew the truth |
-| P9-06 | A, 9 (§8.1), looks | built `a77d975a7`, waits for the next build | An option that is too long says it at itself, in red; before, the line stood under the last one |
-| P9-07 | A, 8C (O-48), looks | built `efad0161b`, waits for the next build | After "one thing now" was sent, the link "Order one thing now" opened Inventory; it opens the list now, read again |
-| P9-08 | A, 9 (C-20, §5, t-41) | built `a45fc6365`, waits for the next build | "Put right" left open over Start day went out with the new day and came back as a bare code. It belongs to the day of the entry; t-41 stands on top and Send is off. The same for "Take back" |
-| P9-09 | A, 9 (C-1, t-22) | built `c3a551245`, waits for the next build | The 21st form said "check the fields"; it says "20 forms is the most." |
-| P9-10 | A, 9 (picture 80), looks | built `1a5375084`, waits for the next build | The field sheet hung on the scrolled page; it stands on the screen |
-| P9-11 | A, 9 (C-31) | built `93eccc8f2`, waits for the next build | Another branch while a day was open said "Someone removed this."; the open day is let go and the newest one of that branch opens. The tablet's forms pages name the second day of a date: "Day 1 Mar (2)" |
-| P9-12 | A, 9 (§8.1) | built, waits for the next build | "Discard your changes" although nothing was changed; and it counted all fields, not the changed ones |
+| P9-06 | A, 9 (§8.1), looks | READY-TO-RETEST `a63fe9237` | An option that is too long says it at itself, in red; before, the line stood under the last one |
+| P9-07 | A, 8C (O-48), looks | READY-TO-RETEST `a63fe9237` | After "one thing now" was sent, the link "Order one thing now" opened Inventory; it opens the list now, read again |
+| P9-08 | A, 9 (C-20, §5, t-41) | READY-TO-RETEST `a63fe9237` | "Put right" left open over Start day went out with the new day and came back as a bare code. It belongs to the day of the entry; t-41 stands on top and Send is off. The same for "Take back" |
+| P9-09 | A, 9 (C-1, t-22) | READY-TO-RETEST `a63fe9237` | The 21st form said "check the fields"; it says "20 forms is the most." |
+| P9-10 | A, 9 (picture 80), looks | READY-TO-RETEST `a63fe9237` | The field sheet hung on the scrolled page; it stands on the screen |
+| P9-11 | A, 9 (C-31) | READY-TO-RETEST `a63fe9237` | Another branch while a day was open said "Someone removed this."; the open day is let go and the newest one of that branch opens. The tablet's forms pages name the second day of a date: "Day 1 Mar (2)" |
+| P9-12 | A, 9 (§8.1) | CLOSED `a63fe9237` | "Discard your changes" although nothing was changed; and it counted all fields, not the changed ones |
+| P9-13 | A, 5 (01a S11), looks; found by the fixer | READY-TO-RETEST `a63fe9237` | The "Add" sheet of the stock table hung on the page as P9-10 did |
+| P9-14 | A, texts (17 §8.3, the lead's ruling 2026-12-30) | READY-TO-RETEST `a63fe9237` | One Urdu word for a piece everywhere, and the units of the Stock page in Urdu |
+| P9-15 | A, 9 (C-20, t-38) | CLOSED `a63fe9237` | A "Put right" that was sent said nothing; it says "Sent" in view, also when its answer was lost and it is found again |
+| P9-16 | A, 9 (C-33, §6, the lead's ruling `162207eb5`) | built `9603441ea`, waits for the next build | "As the branch last reported" was the last push of anything; it is the time of the answers shown |
+| P9-17 | A, 9 and older pages (§8.3), looks | built `781577dbd`, waits for the next build | Urdu letters were cut in one-line boxes while they were typed: the box cuts what is higher than its line. The line is 48 px now, on the forms, the khata, the orders, the stock pages and the owner app. Measured in the kit's Chromium: no ink is lost any more |
 
 Checks: failing tests first (domain and cloud); typecheck; lint; 104 tests of purchase, stock money, ordering and the page. Open decisions: none, the next is D-13.
 
 Build 2 (`1b4f332c7`, P9-02 to P9-05): failing tests first; typecheck; lint; the forms' tests 35, the limits form, the order rule and the hub's order read 69; the texts in both languages; browser files 08, 15 and 17 on the tablet, 52 passed.
 
-On the lane, not in the kit yet: P9-03 (second), P9-06 to P9-12; typecheck, lint, 256 tests of the forms, orders and texts, browser files 15 (orders) and 17, 13 passed. **The next build takes 02q in** (the lead's merge; cloud migrations 0046 and 0047). The kit's cloud database is then made anew once: tried on a copy, all 74 tables the same, QA keeps its data.
+**Build 3, tested commit `a63fe9237`, 2026-12-30: with 02q in it** (the lead's merge; his word: the whole hub suite 7,052 passed, 2 skipped). Table QR ordering stays off. P9-03 (second) and P9-06 to P9-15. Typecheck; lint; the whole client suite 6,569; browser files 08, 15 and 17, 52 passed; the cloud's forms, stock money, ordering and table QR 112. Four cloud files failed at first, only because this server's test database still had the old number 0043; on a new one they pass. The kit's cloud databases were made anew with migrations up to 0047: 74 tables each, row by row the same. The update a live cloud will see (0042 to 0047) was tried on a copy of the 8B data: 73 tables the same; the hub's 0057 and 0058 on a copy: no row of an old table changed. QA's last full round runs on this build or a later one.
 
 ## Phase 8B: DONE list
 
