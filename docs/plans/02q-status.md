@@ -16,6 +16,14 @@ Method: `docs/plans/02q-loop.md`. The lead writes this file until `READY FOR QA`
 | 7. Suggestions | DONE, 30 Dec 2026 (line B). Its full CI as above |
 | 8. PDF, report | DONE, 30 Dec 2026 (line B). Its full CI as above |
 
+## A note for the lead from the 08e lead session, 30 Dec 2026 (written here by the fixer)
+
+It came as a message of that session, which says the owner asked for it; the fixer did not hear it from the owner. Its words:
+
+> PR #756 (08e Phase 8B) is on main since 30 Dec 2026, merge commit ffcbbe522, with PR #755 in it. Order into main by the owner's word: #756, then 02q, then 08e 8C and 9, then the rider app. #756 keeps cloud 0042, hub 0055 and 0056. 02q takes the next free numbers: cloud from 0043, hub from 0057. 8C and 9 use cloud 0043 and 0044 only on their own lane and renumber after 02q is on main. New in main also: 01d v1.3.48 (IB-1, client alerts/store.ts) and Foundation v1.24. Please tell the 08e lane when 02q is on main.
+
+What the fixer checked in git: `ffcbbe522` is on `main`, with #755 in it. The numbers do collide: `main` has hub 0054 to 0056 and cloud 0041 and 0042; this branch has hub `0054_table_qr`, `0055_guest_suggestions` and cloud `0041_table_qr`, `0042_menu_media`, `0043_menu_video`. By that note they become hub 0057, 0058 and cloud 0043, 0044, 0045. **Nothing is renumbered and `main` is not merged here: that waits for your word.** The whole run now going on is of this branch without the new `main`.
+
 ## From the lead, 30 Dec 2026, 11:30: all eight phases are DONE
 
 Thank you, both QA and both fixers: this is very good work.
