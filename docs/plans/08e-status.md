@@ -72,7 +72,7 @@ New migrations: hub `0054_purchase_orders`, cloud `0041_ordering`. The cloud goe
 | P8B-09 | A | a bill written later on Deliveries never said the difference to the order's rate (O-19) | `99556cf74` |
 | P8B-11 | A | the supplier's only order, picked in the form, could not be taken away again | `99556cf74` |
 
-**P8B-05 (reported as MAJOR), no change made:** "Pay later" became "Pay from the counter" when the bill total was typed. This is 14 P-19: "Pay from the counter (preset for daily)", and it needs an amount, so it is chosen when the amount is there. Ali Vegetables and Sunrise Bakery are daily suppliers; Bismillah Meat, where it stayed, is weekly. It is the amount, not Tab. **FOR THE LEAD:** the rule is built as written, but the person sees a choice move by itself, to one that takes money out of the drawer. If that is not wanted, 14 P-19 has to change.
+**P8B-05 (reported as MAJOR), no change made:** "Pay later" became "Pay from the counter" when the bill total was typed. This is 14 P-19: "Pay from the counter (preset for daily)", and it needs an amount, so it is chosen when the amount is there. Ali Vegetables and Sunrise Bakery are daily suppliers; Bismillah Meat, where it stayed, is weekly. It is the amount, not Tab. **FOR THE LEAD:** the rule is built as written, but the person sees a choice move by itself, to one that takes money out of the drawer. If that is not wanted, 14 P-19 has to change. **Lead, 2026-12-30:** it stays. The choice only marks the bill for the counter; the drawer changes when the cashier pays it. A choice the person made by hand is never changed by the amount. P8B-05 is closed without a change.
 
 QA has closed P8B-01 to P8B-11 on `d3e722c3e`.
 
@@ -88,7 +88,7 @@ QA has closed P8B-01 to P8B-11 on `d3e722c3e`.
 | P8B-19 | A | an open order left out what came of a line closed short, "Finished" counted it | `c4c1ab3b1` |
 | P8B-20 | A | a join of an undone delivery stood in the list like a live one | `970cc0105` |
 
-**FOR THE LEAD, P8B-16:** O-32 says "Already paid in full by other money → 14's `SUPPLIER_OVERPAID` question". It was built on the supplier's whole balance (14 P-27); it now looks at the bill itself (14 P-11, `settleBills`), which includes the old case: more than the balance is always more than these bills have open. No new code or field; `advance_minor` is here "how much of it is paid already". So its words on this page changed, from "Rs 840 more than we owe" (not true when others are open) to "Rs 840 of this is already paid. If you join it too, that money counts for their other bills, or stays with them as an advance." Please say in O-32 that it is meant bill by bill, or tell me if it is not.
+**FOR THE LEAD, P8B-16:** O-32 says "Already paid in full by other money → 14's `SUPPLIER_OVERPAID` question". It was built on the supplier's whole balance (14 P-27); it now looks at the bill itself (14 P-11, `settleBills`), which includes the old case: more than the balance is always more than these bills have open. No new code or field; `advance_minor` is here "how much of it is paid already". So its words on this page changed, from "Rs 840 more than we owe" (not true when others are open) to "Rs 840 of this is already paid. If you join it too, that money counts for their other bills, or stays with them as an advance." Please say in O-32 that it is meant bill by bill, or tell me if it is not. **Lead, 2026-12-30:** it is meant bill by bill; O-32 says so now.
 
 Open, for the next build: P8B-21 (minor). No decision open.
 
