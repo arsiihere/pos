@@ -3,6 +3,7 @@ import { SnapshotBillingSchema, SnapshotTableQrSchema, type BranchConfig, type E
 import type { FastifyInstance } from 'fastify';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { guestServiceOf } from '../../src/guest';
+import { paidTimes } from '../../src/guest/bill';
 import { UNDO_MS } from '../../src/guest/pending';
 import { buildGuestDoor } from '../../src/guest/listener';
 import { GUESTS_KEPT_MS, purgeGuests } from '../../src/guest/retention';
@@ -485,6 +486,9 @@ describe('02q T-12, M-4: the bill on the phone', () => {
     await payAll(seating_id);
     const paid = (await bill(ali)).data.bills;
     expect(paid).toMatchObject([{ state: 'paid', sums: [{ mode_id: null, left_minor: 0 }], invoices: [expect.any(String)] }]);
+    // QA P8-5: its copy bears the time of the invoice
+    const { issued_at } = hub.deps.db.prepare('SELECT issued_at FROM invoices WHERE invoice_ref = ?').get(paid[0].invoices[0]) as { issued_at: number };
+    expect(paidTimes(hub.deps.db, [...paid, { state: 'open', invoices: paid[0].invoices }])).toEqual([issued_at, null]);
     ok(await post(hub, manager, 'clean-table', 'CleanTable', { table_id: T, seating_id, unserved_ok: true }));
     await settle();
     hub.clock.advance(119 * MIN);

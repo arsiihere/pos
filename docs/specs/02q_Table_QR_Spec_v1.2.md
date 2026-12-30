@@ -186,7 +186,7 @@ Chips come from the owner (`en`, `ur`, `allergy`); the ticket prints the `en` te
 
 One page, made on the hub from M-4's data: SVG → PNG with the existing renderer → a one-image PDF written by a small function in `print/` (no new library). Unpaid: "PROVISIONAL - NOT A TAX INVOICE". Paid: "COPY", the invoice number, and the fiscal number when there is one (D-34). Cached by bill version; one render at a time.
 
-⚠️ B-34, as built: `GET /g/v1/bill.pdf`, one page for each bill of the party, drawn by 03c's picture of a slip at twice the dots, on another thread (`renderAsync`); the last 20 are kept. Head: the restaurant's name, address and phone of its receipt, the table, the time of the first look; the owner's own header lines and logo are not on it. An Urdu name stands on a line of its own. The page fetches it with its token and hands it to the phone as `bill.pdf`; an address alone opens nothing. `bills[].fiscal: string[]` is new in M-4's allow-list.
+⚠️ B-34, as built: `GET /g/v1/bill.pdf`, one page for each bill of the party, drawn by 03c's picture of a slip at twice the dots, on another thread (`renderAsync`); the last 20 are kept. Head: the restaurant's name, address and phone of its receipt, the table, the time of the first look (a paid bill: the time its last invoice was issued, as on the printed receipt; QA P8-5); the owner's own header lines and logo are not on it. An Urdu name stands on a line of its own. The page fetches it with its token and hands it to the phone as `bill.pdf`; an address alone opens nothing. `bills[].fiscal: string[]` is new in M-4's allow-list.
 
 ### 3.13 Suggestions and highlights (slice B)
 

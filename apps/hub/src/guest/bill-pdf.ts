@@ -11,6 +11,7 @@ export interface BillHead {
   /** the owner's address and phone of the receipt */
   lines: string[];
   table: string;
+  /** the time of the look */
   at: string;
   currency: string;
   exponent: number;
@@ -86,10 +87,11 @@ export class BillPdfs {
   private readonly kept = new Map<string, Promise<Buffer>>();
   private last: Promise<unknown> = Promise.resolve();
 
-  of(bills: readonly GuestBill[], head: BillHead): Promise<Buffer> {
-    const docs = bills.map((b) => guestBillDoc(b, head));
-    // the time on it is that of the first look
-    const key = createHash('sha256').update(JSON.stringify([bills, { ...head, at: '' }])).digest('hex');
+  /** `paid_at`: for each bill the time of its invoice, which stays (QA P8-5); null = not paid */
+  of(bills: readonly GuestBill[], head: BillHead, paid_at: ReadonlyArray<string | null> = []): Promise<Buffer> {
+    const docs = bills.map((b, i) => guestBillDoc(b, { ...head, at: paid_at[i] ?? head.at }));
+    // the time on one that is not paid is that of the first look
+    const key = createHash('sha256').update(JSON.stringify([bills, { ...head, at: '' }, paid_at])).digest('hex');
     const found = this.kept.get(key);
     if (found !== undefined) return found;
     const made = this.last.then(async () => {

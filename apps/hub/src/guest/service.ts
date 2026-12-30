@@ -15,7 +15,7 @@ import { billRequestedDraft } from '../tables/commands/bill-clean.js';
 import { seatingOf } from '../tables/reads.js';
 import { calledAt, closeOver, dirtyDrafts, moveCalls, notSentDrafts, ring, shortcutCalls } from './alerts.js';
 import { guestCallKind } from './kinds.js';
-import { guestBills, type GuestBill } from './bill.js';
+import { guestBills, paidTimes, type GuestBill } from './bill.js';
 import { GuestCarts, type CartOp } from './cart.js';
 import { checkFull, priceLine, type CartLine, type LineContext } from './cart-lines.js';
 import { guestMenu, unavailableNow, type GuestMenu, type Why } from './menu.js';
@@ -510,13 +510,15 @@ export class GuestService {
     const { bills, prices } = this.bill(w);
     if (bills.length === 0) return null;
     const { receipt } = hubBilling(this.config()).settings;
+    const { utc_offset_ms } = hubTime(this.deps.clock);
+    const said = (at: number) => new Date(at + utc_offset_ms).toISOString().slice(0, 16).replace('T', ' ');
     return this.pdfs.of(bills, {
       name: (this.deps.config.provisioned?.branch_name ?? '').trim(),
       lines: [receipt.address, receipt.phone].flatMap((x) => (x == null || x.trim() === '' ? [] : [x.trim()])),
       table: `Table ${this.nameOfTable(w.visit.table_id)}`,
-      at: new Date(this.now + hubTime(this.deps.clock).utc_offset_ms).toISOString().slice(0, 16).replace('T', ' '),
+      at: said(this.now),
       ...prices,
-    });
+    }, paidTimes(this.deps.db, bills).map((at) => (at === null ? null : said(at))));
   }
 
   /** B-4. A scan never fails because of it. */

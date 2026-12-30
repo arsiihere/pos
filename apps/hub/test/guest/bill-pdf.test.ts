@@ -111,4 +111,12 @@ describe('02q §3.12: the bill to keep', () => {
     const none = text(bill(part(300_000)));
     expect(none.slice(-2)).toEqual(['Left to pay  Rs 0', 'This is not a receipt.']);
   });
+
+  it('QA P8-5: a paid bill has the time of its invoice, also when it is drawn anew; one that is not paid the time of the look', async () => {
+    const paid = bill({ state: 'paid', invoices: ['A000012'] });
+    const drawnAt = (at: string) => new BillPdfs().of([paid], { ...HEAD, at }, ['2026-12-29 20:58']);
+    expect(await drawnAt('2026-12-29 21:05')).toEqual(await drawnAt('2026-12-29 22:40'));
+    expect(await drawnAt('2026-12-29 21:05')).toEqual(await new BillPdfs().of([paid], { ...HEAD, at: '2026-12-29 20:58' }));
+    expect(await new BillPdfs().of([bill()], HEAD, [null])).toEqual(await new BillPdfs().of([bill()], HEAD));
+  });
 });

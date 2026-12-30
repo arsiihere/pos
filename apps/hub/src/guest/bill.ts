@@ -111,6 +111,17 @@ export function guestBillOf(v: BillView, modes: ReadonlyArray<{ mode_id: string;
   };
 }
 
+/** §3.12: when each paid bill's (last) invoice was issued; null = not paid */
+export function paidTimes(db: Database.Database, bills: ReadonlyArray<Pick<GuestBill, 'state' | 'invoices'>>): Array<number | null> {
+  const refs = bills.flatMap((b) => (b.state === 'paid' ? b.invoices : []));
+  const rows = refs.length === 0 ? [] : (db.prepare('SELECT invoice_ref, issued_at FROM invoices WHERE invoice_ref IN (SELECT value FROM json_each(?))').all(JSON.stringify(refs)) as Array<{ invoice_ref: string; issued_at: number }>);
+  const at = new Map(rows.map((r) => [r.invoice_ref, r.issued_at]));
+  return bills.map((b) => {
+    const times = b.state === 'paid' ? b.invoices.flatMap((n) => at.get(n) ?? []) : [];
+    return times.length === 0 ? null : Math.max(...times);
+  });
+}
+
 /** V-8b, oldest first: the party's bills, and what it has ordered while no bill is opened yet. */
 export function guestBills(c: { db: Database.Database; config: BranchConfig; directory: StaffDirectory; openDay: string | null; now: number }, visit: VisitRow, o: { /** the seating whose orders have no bill yet and are this party's */ projected: string | null; nameOf: (member_id: string) => string }): GuestBill[] {
   if (visit.seating_id === null || visit.party_no === null) return [];
