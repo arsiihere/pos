@@ -152,6 +152,7 @@ export const EN = {
   'approve.preview_kds_name': 'Kitchen screen · {station}',
   'approve.preview_kds': 'It opens the station view and shows new tickets.',
   'approve.preview_cashier': 'It opens the staff sign-in.',
+  'approve.preview_rider': 'The rider app goes on and asks for the PIN.', // ⚠️ 12r QA R-26 (10)
   'approve.audit_note': 'Approving is recorded with your name.',
   // 00-S08 outcome line under Approve (Pulse 00 CHANGES §3); {what} is bold.
   'approve.outcome': 'The new screen will open as {what}. {next}',
@@ -599,6 +600,7 @@ export const UR: Partial<Record<StringKey, string>> = {
   'approve.dropped_tablet': '{screens} ٹیبلٹ پر دستیاب نہیں — ہٹا دیا گیا۔',
   'approve.dropped_cashier_kiosk': '{screens} کیشیئر اسکرین پر دستیاب نہیں — ہٹا دیا گیا۔',
   'approve.kind_fell_back': 'اس کی معمول کی اسکرینیں چن لی گئیں۔',
+  'approve.preview_rider': 'رائیڈر ایپ آگے چلے گی اور پن مانگے گی۔',
   'approve.preview_kds': 'یہ اسٹیشن کا منظر کھولے گی اور نئی ٹکٹیں دکھائے گی۔',
   // Urdu draft — needs native review (Pulse 00 CHANGES §3).
   'approve.outcome': 'نئی اسکرین یوں کھلے گی: {what}۔ {next}',

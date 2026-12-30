@@ -421,7 +421,7 @@ async function approveForm(auth, deviceId, values) {
     outcome.hidden = kind === null;
     if (kind === null) return outcome.replaceChildren();
     const what = kind === 'kds' ? t('approve.preview_kds_name', { station: station() ? station().name : '…' }) : t(KIND_KEY[kind]);
-    const next = t(kind === 'kds' ? 'approve.preview_kds' : 'approve.preview_cashier');
+    const next = t(kind === 'kds' ? 'approve.preview_kds' : kind === 'rider' ? 'approve.preview_rider' : 'approve.preview_cashier');
     const [before, after] = T['approve.outcome'].split('{what}');
     const words = node('span');
     words.appendChild(document.createTextNode(before));

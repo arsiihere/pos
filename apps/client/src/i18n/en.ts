@@ -4585,6 +4585,7 @@ export const en = {
   'errors.SHIFT_NOT_OPEN.payment_shift_closed': "This payment's shift is already counted — give the money back from your shift instead",
   'errors.SHIFT_ALREADY_OPEN': 'Your shift is already open',
   'errors.DRAWER_IN_USE': "This drawer is in {name}'s open shift — they must close it first, or open without the drawer",
+  'errors.BILL_SPLIT_INVALID': 'The split of this bill is not right. Open it at the Cash desk.', // ⚠️ 12r QA R-10, a blocker
   'errors.BILL_SPLIT_INVALID.units_missing': 'Every item must be in a split — {item} is not',
   'errors.BILL_SPLIT_INVALID.units_exceed': '{item} is placed more than once',
   'errors.BILL_SPLIT_INVALID.deal_whole': 'A deal moves as a whole',
@@ -7826,6 +7827,7 @@ export const en = {
   'ds.bag.q_none': 'No bag. What happened to {d}?',
   'ds.bag.q_change': 'What happened to {d}?',
   'ds.bag.lost': 'The bag is lost: ask a manager',
+  'ds.bag.lost_mgr': 'The bag is lost', // ⚠️ 12r QA R-26 (3)
   'ds.bag.note': 'What happened to the bag?',
   'ds.bag.lost_go': 'Save: the bag is lost',
   'ds.bag.manager': 'Only a manager can say the bag is lost. A manager signs in here and answers.',
@@ -7962,6 +7964,7 @@ export const en = {
   'dpay.err.own': 'You cannot ask for your own money. Someone else must do it.',
   'dpay.err.not_received': 'Its bill has a payment marked Not received. A manager corrects that first, on To verify.',
   'dpay.err.not_settled': 'This order is not settled yet',
+  'dpay.err.verify_first': 'First match the payment of {order} in {verify}. Then the cash goes back.', // ⚠️ 12r QA R-22
   'dpay.err.changed': 'Something changed since it was asked. Reject it, and the cashier asks again.',
   'dpay.card.title': 'Give cash back for {d}?',
   'dpay.card.asks': '{name} asks. {device}',

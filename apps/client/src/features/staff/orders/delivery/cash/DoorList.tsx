@@ -124,7 +124,7 @@ export function DeskDoorPayments(p: { riders: readonly RiderCash[]; onSettle(rid
   /** #17: true = asked (or nothing was owed), false = the text says why not */
   const ask = async (body: AskReturn, what: Asking['what']): Promise<string | null> => {
     const r = await api.ask(body).catch(() => ({ ok: false as const, error: { kind: 'network' as const } }));
-    if (!r.ok) return doorError(r.error);
+    if (!r.ok) return doorError(r.error, what.label);
     if (!('pending' in r.data)) {
       shell.toasts.show({ text: t('dpay.nothing_owed'), tone: 'ok' });
       void load();
@@ -391,7 +391,7 @@ function FoundSheet(p: { asking: Asking; modes: ReadonlyArray<NumberMode & { pay
       <div className="dl-chk" data-door-found="">
         <DoorPicture id={x?.door_payment_id ?? null} has={x?.has_photo === true} />
         <div className="dl-chk__f">
-          <FoundFields modes={modes} mode_id={mode_id} onMode={setMode} reference={reference} onReference={setReference} amount={amount} onAmount={setAmount} modeName={p.modeName} wrong={wrong} />
+          <FoundFields modes={modes} mode_id={mode_id} onMode={(x) => (setErr(null), setMode(x))} reference={reference} onReference={(x) => (setErr(null), setReference(x))} amount={amount} onAmount={(x) => (setErr(null), setAmount(x))} modeName={p.modeName} wrong={wrong} />
           {err !== null && (
             <div className="tk-banner tk-banner--warn" role="alert">
               {err}

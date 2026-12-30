@@ -6,7 +6,7 @@ import { ShellContext, type Shell } from '../../../shell/hooks';
 import { createLiveBus } from '../../../shell/live';
 import { requestClosed } from '../../../../alerts/request-closes';
 import { DeskRiders } from './DeskRiders';
-import { gaveBack, listed, matches, needOf, type DoorPayment } from './door-list-model';
+import { doorError, gaveBack, listed, matches, needOf, type DoorPayment } from './door-list-model';
 import type { RiderCash } from './model';
 
 // 12r v0.10 §3.7a, §6.4 #17 / #19, §6.4a, §6.7a (12r-plan 4.6; frame DoorList): Rider cash → Door payments.
@@ -116,6 +116,17 @@ function harness(o: { card?: boolean;  payments?: () => DoorPayment[]; riders?: 
   };
   return { shell, commands, toasts, answer };
 }
+// ⚠️ 12r QA R-22 (§3.7a, planExtra): the refusal stays; it says what comes first
+it.each([
+  ['en', 'First match the payment of D12 in To verify. Then the cash goes back.'],
+  ['ur', 'پہلے ”تصدیق باقی“ میں D12 کی ادائیگی ملائیں۔ پھر نقد واپس ہو گا۔'],
+] as const)('[12r R-22] (%s) extra cash of an order whose wallet payment nobody has seen', (lang, text) => {
+  setLanguage(lang);
+  const said = doorError({ kind: 'api', status: 409, code: 'DELIVERY_STATE_CHANGED', details: { state: 'settled', reason: 'not_paid_without_it' } }, 'D12');
+  setLanguage('en');
+  expect(said.replace(/[\u2066-\u2069]/g, '')).toBe(text);
+});
+
 async function open(h: ReturnType<typeof harness>) {
   m = mount();
   m.render(
@@ -274,5 +285,16 @@ describe('[12r 4.6] Door payments', () => {
     type('[data-door-ref]', '447100');
     expect(q('[data-door-number]')).toBeNull();
     expect(q('[data-door-ask]')!.getAttribute('aria-disabled')).toBe('false');
+  });
+
+  it('[R-26 (1)] a refused number: the refusal goes as soon as she corrects it', async () => {
+    const p = pay();
+    const h = harness({ payments: () => [p], command: () => ({ ok: false, error: { kind: 'api', code: 'PAYMENT_REFERENCE_DUPLICATE', status: 409, details: { identifier: 'D4' } } }) });
+    await open(h);
+    await click(`${row(p)} [data-door-act="came"]`);
+    await click('[data-door-ask]');
+    expect(q('[data-door-found] [role="alert"]')!.textContent).toBe('This number already counts for D4.');
+    type('[data-door-ref]', '0398 1120 55');
+    expect(q('[data-door-found] [role="alert"]')).toBeNull();
   });
 });

@@ -131,7 +131,7 @@ export function CameBackRow(p: { rider: string; c: RiderCameBack; noBag: boolean
                 {waiting && (
                   <button type="button" className="tk-btn tk-btn--lg" data-bag="lost" disabled={busy || p.locked === true} onClick={() => setLost(true)}>
                     <Ico n="shield" />
-                    {t('ds.bag.lost')}
+                    {t(mayLose ? 'ds.bag.lost_mgr' : 'ds.bag.lost')}
                   </button>
                 )}
                 {waiting && (

@@ -266,6 +266,10 @@ describe('ApprovePairingRequest', () => {
     expect(textOf(page.screen)).toContain(EN['approve.preview_cashier']);
     expect(outcome().hidden).toBe(false);
     expect(textOf(outcome()).replace(/\s+/g, ' ').replace(/ \./g, '.')).toBe(`The new screen will open as ${EN['approve.kind_cashier']}. ${EN['approve.preview_cashier']}`);
+    await page.click(opts()[4]!); // ⚠️ 12r QA R-26 (10): a rider's phone opens no staff sign-in
+    expect(textOf(outcome())).toContain(EN['approve.preview_rider']);
+    expect(textOf(outcome())).not.toContain(EN['approve.preview_cashier']);
+    await page.click(opts()[0]!);
     await page.submit(form());
     expect(sent[0]).toMatchObject({
       command_type: 'ApprovePairingRequest',

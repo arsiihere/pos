@@ -89,7 +89,8 @@ export function gaveBack(now: DoorPayment | undefined, before: DoorPayment['retu
   return rider > 0 ? { to: 'rider', minor: rider } : customer > 0 ? { to: 'customer', minor: customer } : null;
 }
 
-export function doorError(e: HubError): string {
+/** `order`: the order she asked for, where a text names it */
+export function doorError(e: HubError, order = ''): string {
   if (e.kind !== 'api') return t('errors.UNKNOWN');
   const d = e.details;
   const id = typeof d['identifier'] === 'string' ? withShortDate(d['identifier']) : null;
@@ -98,7 +99,8 @@ export function doorError(e: HubError): string {
   if (e.code === 'PERMISSION_DENIED' && d['reason'] === 'own_request') return t('dpay.err.own');
   if (e.code === 'DELIVERY_STATE_CHANGED') {
     if (d['reason'] === 'payment_not_received') return t('dpay.err.not_received');
-    if (d['reason'] === 'not_settled' || d['reason'] === 'not_paid_without_it') return t('dpay.err.not_settled');
+    if (d['reason'] === 'not_settled') return t('dpay.err.not_settled');
+    if (d['reason'] === 'not_paid_without_it') return fill(t('dpay.err.verify_first'), { order, verify: t('billing.verify.title') }); // ⚠️ 12r QA R-22
   }
   const key = billingErrorKey(e.code, d);
   return key === 'errors.UNKNOWN' ? t(errorKey(e.code)) : fill(t(key), { name: refusalName(d) });

@@ -87,8 +87,8 @@ export function DoorCheck(p: { rider: string; d: RiderCashDelivery; ask: DoorAsk
   const [ref, setRef] = useState(x?.reference ?? '');
   const [typed, setTyped] = useState<string | null>(null);
   const due = doorDue(p.d, mode_id);
-  // prefilled with the phone's amount; another mode has its own price
-  const start = x !== null && mode_id === x.mode_id ? x.shown_minor : due;
+  // ⚠️ 12r v0.12 DP-5, second round (QA R-27): his amount only while the order still costs that; else she types what she saw
+  const start = x !== null && mode_id === x.mode_id && due !== null && x.shown_minor !== due ? null : (due ?? x?.shown_minor ?? null);
   const amount = typed ?? (start === null ? '' : amountText(start));
   const seen_minor = minorOf(Number(amount === '' ? 0 : amount));
   const low = (due ?? 1) - seen_minor;
@@ -118,7 +118,7 @@ export function DoorCheck(p: { rider: string; d: RiderCashDelivery; ask: DoorAsk
         <DoorPicture id={x?.door_payment_id ?? null} has={x?.has_photo === true} />
         <div className="dl-chk__f">
           <FoundFields modes={modes} mode_id={mode_id} onMode={(id) => (setMode(id), setTyped(null))} reference={ref} onReference={setRef} amount={amount} onAmount={setTyped} modeName={p.modeName} wrong={wrong} />
-          {due !== null && low > 0 && (
+          {due !== null && low > 0 && amount !== '' && (
             <div className="tk-banner tk-banner--warn" role="alert" data-door-low="">
               {fill(t('ds.chk.low'), { amount: money(low) })}
             </div>

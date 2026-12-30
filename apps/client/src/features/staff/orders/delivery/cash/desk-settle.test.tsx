@@ -60,7 +60,7 @@ function harness(o: { command?: (type: string, p: Record<string, unknown>) => un
         // ⚠️ 05 v1.0.103 FB-12: the Final buttons' read (absent = an older hub: no choice, no fiscalize)
         if (path === '/queries/fiscal-status') return o.finalChoice === undefined ? { ok: false, error: { kind: 'api', status: 404, code: 'NOT_FOUND', details: {} } } : { ok: true, data: { final_choice: o.finalChoice } };
         // ⚠️ 12r QA R-09: the bill names every order of the key
-        if (path.startsWith('/queries/bill?')) return { ok: true, data: { lines: (o.orders?.() ?? []).flatMap((x) => x.lines.map(() => ({ order_id: x.order_id }))), buyer: { required: true, threshold_minor: o.buyerAbove ?? null, waived: false } } };
+        if (path.startsWith('/queries/bill?')) return { ok: true, data: { lines: (o.orders?.() ?? []).flatMap((x) => x.lines.map(() => ({ order_id: x.order_id }))), buyer: { required: true, threshold_minor: o.buyerAbove ?? null, waived: false }, splits: [{ state: 'open', payments: [{ mode_id: 'jazz' }] }] } };
         return { ok: true, data: { riders: typeof o.riders === 'function' ? o.riders() : (o.riders ?? [faisal]) } };
       },
       doorPhoto: async () => null, // 12r v0.10 §6.5
@@ -273,6 +273,8 @@ describe('[12 v1.6 #8, §8] rider settle at the desk', () => {
     ['weight_pending', 'A dish needs its weight.', 'ایک ڈش کا وزن ابھی نہیں لکھا گیا۔'],
     ['tax_unresolved', 'Tax is not set. Ask the owner.', 'ٹیکس سیٹ نہیں ہے۔ مالک سے کہیں۔'],
     ['BUYER_ID_REQUIRED', 'Buyer details are needed above Rs 100,000', '100,000'],
+    ['BILL_SPLIT_INVALID', 'The split of this bill is not right. Open it at the Cash desk.', 'اس بل کی تقسیم ٹھیک نہیں۔ کیش ڈیسک پر کھولیں۔'],
+    ['PAYMENT_MODE_NOT_FISCAL', "JazzCash can't be used for a tax invoice here", 'JazzCash'],
   ])('[12r R-10] %s in words, both languages', async (blocker, en, ur) => {
     for (const [lang, want] of [['en', en], ['ur', ur]] as const) {
       setLanguage(lang);
@@ -289,6 +291,15 @@ describe('[12 v1.6 #8, §8] rider settle at the desk', () => {
       m = null;
     }
   });
+});
+
+// ⚠️ 12r QA R-10: the ticked mode itself is refused at the close (#8): the hub names it, the text too
+it('[12r R-10] PAYMENT_MODE_NOT_FISCAL of the close names the mode, never "{mode}"', async () => {
+  await open(harness({ command: (type) => (type === 'SettleRider' ? { ok: false, error: { kind: 'api', code: 'PAYMENT_MODE_NOT_FISCAL', status: 422, details: { mode_id: 'jazz', adapter_key: 'x' } } } : { ok: true, data: {} }) }));
+  typeAmount('3320');
+  await click('[data-settle-go]');
+  await flush();
+  expect(q('[data-settle] [role="alert"]')!.textContent).toContain("JazzCash can't be used");
 });
 
 // ⚠️ 12 v1.6 (QA, owner D-28, R3-15): a key carried from an earlier business day says "Carried" on the settle row
@@ -413,6 +424,7 @@ describe('[12r RC-8, RC-9] the bag question', () => {
     const h = answering();
     await open(h);
     await click('[data-bag="none"]');
+    expect(q('[data-bag="lost"]')!.textContent).toBe('The bag is lost'); // R-26 (3): a manager is not sent to a manager
     await click('[data-bag="lost"]');
     expect(q('[data-bag="lost_go"]')!.getAttribute('aria-disabled')).toBe('true');
     setInput(q('[data-bag-note]')!, ' The bike fell, food on the road ');
@@ -424,6 +436,7 @@ describe('[12r RC-8, RC-9] the bag question', () => {
     const c = answering((p) => p !== 'close-shift-for-others');
     await open(c);
     await click('[data-bag="none"]');
+    expect(q('[data-bag="lost"]')!.textContent).toBe('The bag is lost: ask a manager');
     await click('[data-bag="lost"]');
     expect(q('[data-bag-note]')).toBeNull();
     expect(q('[data-bag-row="O6"]')!.textContent).toContain(t('ds.bag.manager'));
@@ -648,6 +661,8 @@ describe('[12r 3.10] payments taken at the door', () => {
     expect(goOff()).toBe('false');
     await click('[data-settle-go]');
     expect(q('[data-settle] [role="alert"]')!.textContent).toBe('D3: The card code is 6 letters or digits');
+    setInput(q('[data-settle-door-ref]')!, '447101');
+    expect(q('[data-settle] [role="alert"]')).toBeNull(); // R-26 (1): corrected, so the old refusal goes
   });
 
   it('Not there → he brings the cash price; Check again takes it back', async () => {
@@ -960,6 +975,9 @@ describe('[12r R-09] Refused an item in the settle', () => {
     await refuse();
     await answer(true);
     await click('[data-settle-row="O49"] [data-door-act="there"]');
+    expect((q('[data-door-seen]') as HTMLInputElement).value).toBe(''); // DP-5, second round (R-27): not his old 3,150
+    expect(q('[data-door-low]')).toBeNull(); // nothing typed is not "too little"
+    expect(q('[data-door-checked]')!.getAttribute('aria-disabled')).toBe('true');
     setInput(q('[data-door-seen]')!, '1575');
     expect(q('[data-door-low]')).toBeNull();
     await click('[data-door-checked]');

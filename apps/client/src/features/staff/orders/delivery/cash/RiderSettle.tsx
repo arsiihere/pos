@@ -97,8 +97,8 @@ const NEED_KEY: Record<Exclude<SettleReady, 'ok'>, MessageKey> = {
 // ⚠️ 05 v1.0.103 FB-13 (1): `final` = the wait / approve is the Final bill request (sent back as approval_alert_id)
 type Phase = { k: 'count' } | { k: 'waiting'; alert_id: string; waiting_for: string[]; final?: true } | { k: 'approved'; alert_id: string; final?: true } | { k: 'done'; given_minor: number; orders: number; short_minor: number; owed: boolean; card_used: string[] };
 
-/** `buyer_above` ⚠️ 12r QA R-10: the bill's buyer threshold, for BUYER_ID_REQUIRED */
-function errText(e: HubError, r: RiderCash, buyer_above: number | null = null): string {
+/** ⚠️ 12r QA R-10: `buyer_above` = the bill's buyer threshold, for BUYER_ID_REQUIRED; `mode` = the names for PAYMENT_MODE_NOT_FISCAL */
+function errText(e: HubError, r: RiderCash, buyer_above: number | null = null, mode = ''): string {
   if (e.kind !== 'api') return t('errors.UNKNOWN');
   if (e.code === 'DELIVERY_NOT_SETTLEABLE') {
     const d = e.details as { order_id?: string; blocker?: string; reason?: string } | undefined;
@@ -106,8 +106,9 @@ function errText(e: HubError, r: RiderCash, buyer_above: number | null = null): 
     const token = label !== undefined ? carriedTag(label) : (d?.order_id ?? ''); // ⚠️ 12 v1.6 D-28 (R3-15)
     // 12r v0.10 §9: why a door payment was refused
     if (d?.reason === 'duplicate_reference' || d?.reason === 'rider_said_cash') return fill(t('ds.not_settleable'), { token, why: t(`ds.err.${d.reason}`) });
-    return fill(t('ds.not_settleable'), { token, why: fill(t(errorKey(d?.blocker ?? e.code)), { threshold: buyer_above === null ? '' : money(buyer_above) }) });
+    return fill(t('ds.not_settleable'), { token, why: fill(t(errorKey(d?.blocker ?? e.code)), { threshold: buyer_above === null ? '' : money(buyer_above), mode }) });
   }
+  if (e.code === 'PAYMENT_MODE_NOT_FISCAL') return fill(t(errorKey(e.code)), { mode });
   // ⚠️ 12r QA R-19: about one number: the order it is for, and the mode's rule
   if (e.code === 'PAYMENT_REFERENCE_INVALID') {
     const label = r.deliveries.find((x) => x.order_id === e.details['order_id'])?.token_label;
@@ -234,11 +235,15 @@ export function RiderSettle(p: { rider: RiderCash; next: RiderCash | null; onClo
     const res = await shell.api
       .command<{ settlement_id?: string; short_minor?: number; receivable_id?: string; card_code_used_before?: string[]; pending?: { alert_id: string } }>('SettleRider', { ...body, ...fiscalizeField(finalNow), ...permit })
       .catch(() => ({ ok: false as const, error: { kind: 'network' as const } }));
-    const refused = !res.ok && res.error.kind === 'api' ? (res.error.details as { blocker?: string; order_id?: string } | undefined) : undefined;
-    const buyerBill = refused?.blocker === 'BUYER_ID_REQUIRED' && refused.order_id !== undefined ? await billingApi(shell.api).bill({ order_id: refused.order_id }) : null;
+    const refused = !res.ok && res.error.kind === 'api' ? (res.error.details as { blocker?: string; order_id?: string; mode_id?: string } | undefined) : undefined;
+    const askBill = (refused?.blocker === 'BUYER_ID_REQUIRED' || refused?.blocker === 'PAYMENT_MODE_NOT_FISCAL') && refused.order_id !== undefined;
+    const refusedBill = askBill ? await billingApi(shell.api).bill({ order_id: refused.order_id! }) : null;
+    // the close names its mode; the blocker is a payment already on the bill, in a mode without a tax code
+    const paidIn = refusedBill?.ok === true ? refusedBill.data.splits.filter((x) => x.state === 'open').flatMap((x) => x.payments.map((y) => y.mode_id)) : [];
+    const noCode = refused?.mode_id !== undefined ? [refused.mode_id] : [...new Set(paidIn)].filter((id) => !snapshot?.billing?.payment_modes.find((x) => x.mode_id === id)?.authority_codes?.length);
     setBusy(false);
     if (!res.ok) {
-      const said = errText(res.error as HubError, r, buyerBill?.ok === true ? buyerBill.data.buyer.threshold_minor : null);
+      const said = errText(res.error as HubError, r, refusedBill?.ok === true ? refusedBill.data.buyer.threshold_minor : null, noCode.map(modeName).join(', '));
       setErr(said);
       const why = refused?.blocker;
       if (why === 'comp_pending') {
@@ -307,14 +312,17 @@ export function RiderSettle(p: { rider: RiderCash; next: RiderCash | null; onClo
 
   const answer = (order_id: string, a: StopAnswer) => setTaps((x) => ({ ...x, stops: { ...x.stops, [order_id]: a } }));
   /** S-12 / DP-9: paid at the door, typed by hand (no payment is recorded) */
-  const door = (order_id: string, patch: Partial<Pick<DoorTick, 'mode_id' | 'reference' | 'seen_minor'>> | null) =>
+  const door = (order_id: string, patch: Partial<Pick<DoorTick, 'mode_id' | 'reference' | 'seen_minor'>> | null) => {
+    setErr(null); // ⚠️ 12r QA R-26 (1): what was refused is not what stands there now
     setTaps((x) => {
       const { [order_id]: was, ...rest } = x.door_paid;
       if (patch === null) return { ...x, door_paid: rest };
       return { ...x, door_paid: { ...rest, [order_id]: { ...(was ?? { mode_id: '', reference: '' }), ...patch } } };
     });
+  };
   /** 12r DP-5: her answer on the order's door payments; `again` = none */
-  const doorSay = (order_id: string, say: { tick: DoorTick } | { not_there: string; has_cash?: true } | 'later' | 'again') =>
+  const doorSay = (order_id: string, say: { tick: DoorTick } | { not_there: string; has_cash?: true } | 'later' | 'again') => {
+    setErr(null);
     setTaps((x) => {
       const door_paid = Object.fromEntries(Object.entries(x.door_paid).filter(([id]) => id !== order_id));
       const d = r.deliveries.find((y) => y.order_id === order_id);
@@ -325,6 +333,7 @@ export function RiderSettle(p: { rider: RiderCash; next: RiderCash | null; onClo
       if ('tick' in say) return { ...x, later, door_paid: { ...door_paid, [order_id]: say.tick } };
       return { ...x, door_paid, later, passed: [...x.passed.filter((y) => y !== say.not_there), say.not_there], has_cash: [...x.has_cash.filter((y) => y !== say.not_there), ...(say.has_cash === true ? [say.not_there] : [])] };
     });
+  };
   const buyer = (order_id: string, patch: Partial<{ name: string; type: string; value: string }> | null) =>
     setTaps((x) => {
       const { [order_id]: was, ...rest } = x.buyers;

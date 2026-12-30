@@ -1068,6 +1068,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'errors.void_pending': 'ووئڈ کی درخواست مینیجر کے پاس ہے۔', // ⚠️ 12r QA R-10, a blocker
   'errors.weight_pending': 'ایک ڈش کا وزن ابھی نہیں لکھا گیا۔', // ⚠️ 12r QA R-10, a blocker
   'errors.tax_unresolved': 'ٹیکس سیٹ نہیں ہے۔ مالک سے کہیں۔', // ⚠️ 12r QA R-10, a blocker
+  'errors.BILL_SPLIT_INVALID': 'اس بل کی تقسیم ٹھیک نہیں۔ کیش ڈیسک پر کھولیں۔', // ⚠️ 12r QA R-10, a blocker
   'errors.bag_not_checked': 'پہلے بتائیں بیگ یہاں ہے یا نہیں۔', // ⚠️ 12r v0.10 RC-8, a blocker
   'errors.DELIVERY_NOT_SETTLEABLE': 'اس آرڈر کا حساب ابھی نہیں ہو سکتا۔',
   'errors.TRIP_FLOAT_NOT_OPEN': 'اس ٹرپ کا کھلا ہوا پیسہ پہلے ہی حساب ہو چکا۔',
@@ -5541,6 +5542,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'ds.bag.q_none': 'بیگ نہیں ہے۔ {d} کا کیا ہوا؟',
   'ds.bag.q_change': '{d} کا کیا ہوا؟',
   'ds.bag.lost': 'بیگ گم ہو گیا: مینیجر سے پوچھیں',
+  'ds.bag.lost_mgr': 'بیگ گم ہو گیا',
   'ds.bag.note': 'بیگ کا کیا ہوا؟',
   'ds.bag.lost_go': 'محفوظ کریں: بیگ گم ہو گیا',
   'ds.bag.manager': 'بیگ گم ہونے کا صرف مینیجر بتا سکتا ہے۔ مینیجر یہاں سائن ان کر کے جواب دے۔',
@@ -5677,6 +5679,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'dpay.err.own': 'اپنی رقم آپ خود نہیں مانگ سکتے۔ کوئی اور کرے۔',
   'dpay.err.not_received': 'اس کے بل پر ایک ادائیگی “نہیں آئی” لکھی ہے۔ پہلے مینیجر اسے درست کرے۔',
   'dpay.err.not_settled': 'اس آرڈر کا حساب ابھی نہیں ہوا',
+  'dpay.err.verify_first': 'پہلے ”{verify}“ میں {order} کی ادائیگی ملائیں۔ پھر نقد واپس ہو گا۔',
   'dpay.err.changed': 'درخواست کے بعد کچھ بدل گیا۔ منع کر دیں، کیشیئر دوبارہ پوچھے گا۔',
   'dpay.card.title': '{d} کا نقد واپس دیں؟',
   'dpay.card.asks': '{name} پوچھ رہا ہے۔ {device}',
