@@ -181,7 +181,7 @@ An order's cash goes back to a rider **once**. ⚠️ v0.10: after that the cash
 | ID | Rule |
 |---|---|
 | PH-1 | The phone shrinks the picture to at most 1,280 px and 400 KB, as JPEG, and removes its metadata (location included) before storing it |
-| PH-2 | It is sent after #16 is accepted. A failed picture never blocks #16, #3 or the settle; the cashier sees "Picture not sent yet" |
+| PH-2 | It is sent after #16 is accepted. A failed picture never blocks #16, #3 or the settle; the cashier sees "Picture not sent yet" ⚠️ v0.12 second round (QA R-58): the payment (#16) says whether a picture belongs to it (`with_photo`, additive on the command and on `DoorPaymentRecorded`, column `photo_due` by a migration of its own), so the desk can tell "Picture not sent yet" from "No picture" |
 | PH-3 | One picture per door payment, chosen before Save (§8.2). The hub accepts JPEG only (checked by its first bytes), at most 512 KB, only from the rider who recorded the payment, also after the settle. `404` is final for the phone |
 | PH-4 | Files live in `data_dir/door-photos/<door_payment_id>.jpg`: never in events, the cloud or the nightly backup. Missing file → "Picture not available" |
 | PH-5 | Who sees it: `settle-rider-cash` and `close-shift-for-others` holders: on RiderSettle, on the owed-back list, on "To verify" (DP-12), on the manager's return card, and on **Rider cash → Door payments**, a list of the last 30 days. Kept **30 days**, then deleted by the maintenance sweep; deleted at once by `ArchiveCustomer` |

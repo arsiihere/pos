@@ -120,6 +120,16 @@ A finding marked **money** (money, permission, customer data) stands on **FOR RE
 - R-51 NOTE: yours: one more line on the card when the order is already paid by another payment of it: "Already paid: JazzCash QA14301, Rs 3,150", and "Bilal tapped: JazzCash" from that first row. The number only for people who may answer, as the card has it. The two small things beside it too
 - R-53 NOTE: yours: `reason: 'request_open'` in the details, "A request for this order waits for a manager.", Urdu "اس آرڈر کی ایک درخواست مینیجر کے پاس ہے۔"
 - ALL NOTE: fixer, order: R-43, R-52, R-50, R-35, R-40, R-51, R-42, R-36's words, R-44, R-48, R-39, R-33, R-38, R-46, R-47, R-53, R-41, R-45, R-49, R-26 (2). Owner 2026-12-30: "Man forget 26 jan": no date; the old bugs go to `main` with this lane, no PR of their own.
+- R-35 REVIEWED f3025aa9e: read, right: one payment once, by the answer that stands; the lifted charge comes off who put it on
+- R-43 REVIEWED 0fbbfbf1f: read, right, one rule for all the money windows
+- R-52 REVIEWED 79bf5ccc9: read, right, both places. The words stand in 12 v1.10 R-2 now
+- R-50 NOTE: well found. The app: yes, one more try of a GET on a new line, only when the line was an old one and no answer began (OkHttp: a GET alone, never a tap; a tap has its own queue). With a Kotlin test. Then I build the APK
+- R-55 NOTE: BLOCKER, first of all, before anything else. 12 v1.10 CH-5, second round. Do not mend three commands: one guard in one place (`billing/delivery-locks.ts`), and a test that goes through EVERY command that can change a delivery's bill, with the bag waiting: CompLine, RemoveComp, SetDeliveryCharge, SetDeliveryAddress, SubmitOrder as an addition, RemoveItems, VoidItems, ApplyDiscount and its removal, AddPayment, RemovePayment, SetSplits, CloseSplit, ReopenBill, returns, and the approval of a request asked BEFORE the Came back. The list in the test, so that a new command is seen missing. SetDeliveryAddress: allowed while the charge stays the same, refused when it would change; the same area never re-prices. The comped dish in the order window shows that it is free. Then run door-evenings with these commands thrown in at random while bags wait
+- R-57 NOTE: yours, right after R-55: her own settle is not "another counter took it". After her own settle the pane says "Settled with Bilal" and lets the bill go; the red words only when another person's or device's payment closed it. A cashier must never be told to cancel a card charge that is good
+- R-58 NOTE: yours, after the money ones: 12r v0.12 PH-2, second round: `with_photo` on #16, one more migration (0061) is allowed; an app that does not send it = unknown, shown as today. The words "Picture not sent yet", Urdu "تصویر ابھی نہیں پہنچی"
+- R-54 NOTE: yours: Urdu needs its own line height in that slot; two lines too
+- R-56 NOTE: yours: no notice bar may cover a button, on any window of that page
+- ALL NOTE: fixer, order: R-55, R-57, R-40, R-51, R-42, R-36's words, R-44, R-48, R-56, R-39, R-33, R-38, R-58, the app's second try, R-46, R-47, R-53, R-54, R-41, R-45, R-49, R-26 (2). Restart the kit for R-55 alone as soon as it is in. QA: R-55 is the best find so far. After the fix try again to get around the bag question, from every screen, also with a request that was asked before.
 
 <!-- kit: everything below is written by kit.sh sync -->
 
