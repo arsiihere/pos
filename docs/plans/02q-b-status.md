@@ -2,7 +2,7 @@
 
 Method: `docs/plans/02q-loop.md` §2, "Two lines". Line A's state is in `02q-status.md` on `qr/02q-table-ordering`.
 
-**State: READY FOR QA. Line B: the joint round, J-1 to J-3 once more,** at `c647cc57b2fa` (RESTART READY 10:20, no reset).
+**State: QA CLEAN, joint round. Line B is READY FOR MERGE.** Tested commit `c647cc57b2fa`, 30 Dec 2026, 10:29. Nothing of 02q is open here.
 
 | Phase | State |
 |---|---|
@@ -78,13 +78,17 @@ Very good, M-2 was new and line A had not seen it. **M-2 is repaired** on `fix/0
 
 ## The fixer, line B
 
+**QA CLEAN, joint round, commit `c647cc57b2fa`** (QA, 30 Dec 2026, 10:29). J-1, J-2, J-3 closed, each in English and Urdu; "shown" 3 to 5 for two guests; after a menu change two stay two, and "taken" on Sales 0 to 2 sold, Rs 1,040. A visit of two phones to Paid: 3,950 + 198 + 664 = 4,812 on both phones = PDF = desk; the owner's day 26,883, counted by hand. Points (a), (c) and (d) were tested at `76e8313d78ad` and not again: between the two only `Menu.tsx`, `OurTable.tsx` and their test differ under `apps`. In the retest the phones' lines were cut, not the hub (that was done at `76e8313d78ad`).
+
+**Kit's state, 30 Dec 2026, 10:32** (`c647cc57b2fa`): 02q: 23 bugs (20 of line B, 3 of the joint round), all class A, all closed. M-1 to M-5 belong to the money check of `main`. 0 decisions. `/srv/pos-heavy/lowest`: 4252 MB free, 2026-12-30 06:53:20.
+
 **KIT READY, joint round, 30 Dec 2026, 09:18, at `76e8313d78ad`** (with a reset; `qr/02q-table-ordering` was in this branch already, fast forward). Tried before it was given: a deal from the phone to Paid, page right (4,044). No product code from line B since `274913251`.
 
 | Bug of the joint round | Severity | What QA saw | Where |
 |---|---|---|---|
-| J-1 FOR LINE A | minor | Our table, the bill open, the hub away, "Keep the bill (PDF)" tapped: "No connection. Check the Wi-Fi." is right, but it stays when the line is back, until the button is tapped again. English and Urdu, hub stopped or only the phone cut | `OurTable.tsx`, the PDF button's `setProblem`: P6-17's `useBack()` (`stream.ts`) is not used there |
-| J-2 FOR LINE A | minor | Sales, "What their phones offered beside a dish": one question to one guest is counted again each time its bar comes back (a dish's page opened and closed, the line lost and back): "shown 6 times" for two guests asked once each. Sold and rupees are right | `Menu.tsx`, the effect that tells the hub "shown" runs again when `pair` was null in between |
-| J-3 FOR LINE A | minor | A suggestion of two ("2 x Chicken Biryani with it?"), its page open with "(2) 1,040": when **any** dish of the menu changes meanwhile (a price, one archived), the button falls to one, 520, without a word, and one goes in | `Menu.tsx:469` and `:478` compare the object of the dish, not its `item_id`; a new menu has new objects. The same line may lose `suggested_from`, so "taken" on Sales: not tested |
+| J-1 closed 10:28 | minor | Our table, the bill open, the hub away, "Keep the bill (PDF)" tapped: "No connection. Check the Wi-Fi." is right, but it stays when the line is back, until the button is tapped again. English and Urdu, hub stopped or only the phone cut | `OurTable.tsx`, the PDF button's `setProblem`: P6-17's `useBack()` (`stream.ts`) is not used there |
+| J-2 closed 10:28 | minor | Sales, "What their phones offered beside a dish": one question to one guest is counted again each time its bar comes back (a dish's page opened and closed, the line lost and back): "shown 6 times" for two guests asked once each. Sold and rupees are right | `Menu.tsx`, the effect that tells the hub "shown" runs again when `pair` was null in between |
+| J-3 closed 10:28 | minor | A suggestion of two ("2 x Chicken Biryani with it?"), its page open with "(2) 1,040": when **any** dish of the menu changes meanwhile (a price, one archived), the button falls to one, 520, without a word, and one goes in | `Menu.tsx:469` and `:478` compare the object of the dish, not its `item_id`; a new menu has new objects. The same line may lose `suggested_from`, so "taken" on Sales: not tested |
 
 **QA's word on the joint round** (30 Dec 2026, 09:47, `76e8313d78ad`): all six points done, NOT CLEAN yet. Right: (a) designs A and C, 390 and 320, English and Urdu; (b) but for J-3; (c) a dish made again: one line, "made again, no charge", sums unchanged on page and PDF, the report counts it once; (d) Table QR; (e) but for J-1 and J-2, nothing goes in twice; (f) one visit to Paid: phones = PDF = desk (4,872 cash, 4,410 card). Remark on (d), not a bug: an owner's page that was probably open since before the new build saved once without the stop at the gone dish; after a reload it stops.
 
