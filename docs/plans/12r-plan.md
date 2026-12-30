@@ -1,6 +1,6 @@
 # 12r Rider App: build phases
 
-Spec: `docs/specs/12r_Rider_App_Spec_v0.11.md` (v0.8 approved 2026-12-29; v0.9, v0.10 technical corrections). Pseudocode: `docs/plans/12r-pseudocode/`. State: `docs/plans/12r-status.md`. Method: the owner's for 08e and 02q (`docs/plans/08e-loop.md` on `main`).
+Spec: `docs/specs/12r_Rider_App_Spec_v0.12.md` (v0.8 approved 2026-12-29; v0.9, v0.10 technical corrections). Pseudocode: `docs/plans/12r-pseudocode/`. State: `docs/plans/12r-status.md`. Method: the owner's for 08e and 02q (`docs/plans/08e-loop.md` on `main`).
 Written 2026-12-29 against `lane-05/rider-app` @ `fd0e7aa89`. **Every phase ends with something a person can tap.**
 
 ## 1. The phases
