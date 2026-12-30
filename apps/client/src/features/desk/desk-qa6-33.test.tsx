@@ -97,6 +97,19 @@ describe('[05 v1.0.74 QA6-33] a hub outage with the card code typed', () => {
     expect($('[data-code]')!.textContent, 'the code typed is back').toBe('QA1234');
   });
 
+  it('[05 v1.0.110 PC-10] 30 s or more, and the bill changed meanwhile: the panel comes back without the code and says the two amounts', async () => {
+    const { data, cut, back } = await cardOnT7();
+    cut();
+    await tickFor(32_000);
+    data.internals().find({ seating_id: 'seat-T7' })!.lines.push([1, 'Kheer', 500]);
+    back();
+    await tickFor(6_000);
+    expect($('.dk-method.is-sel[data-method="card"]'), 'the card panel is back').not.toBeNull();
+    expect(m.container.textContent).not.toContain('QA1234');
+    expect($('.dk-pay')!.textContent).toMatch(/The bill changed: Rs 5,996 → Rs 6,521/);
+    expect($('.dk-paid')!.getAttribute('aria-disabled')).toBe('true');
+  });
+
   it('[⚠️ 05 v1.0.76 QA17-1: the TTL is 30 s] 30 s or more, another counter took the bill meanwhile: nothing comes back — "Ali is paying this · if you charged a card, cancel that charge"', async () => {
     const { data, cut, back } = await cardOnT7();
     cut();
