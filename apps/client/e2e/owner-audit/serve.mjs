@@ -1,6 +1,6 @@
 /* global URL, process */
 // 07 v0.9.7 §21 layout audit: serves the BUILT owner app (dist/owner at /owner/) and hub owner page
-// (dist/admin-owner at /admin/owner/). No API here: the audit answers every read from fixtures (page.route).
+// (dist/admin-owner at /admin/owner/) and the Food cost page. No API here: the audit answers every read from fixtures (page.route).
 import { createReadStream, existsSync, statSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { extname, join, normalize } from 'node:path';
@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 const DIST = fileURLToPath(new URL('../../dist/', import.meta.url));
 const MOUNTS = [
   ['/admin/owner/', join(DIST, 'admin-owner')],
+  ['/admin/food-cost/', join(DIST, 'admin-food-cost')],
   ['/owner/', join(DIST, 'owner')],
 ];
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.png': 'image/png', '.json': 'application/json' };
