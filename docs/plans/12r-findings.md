@@ -196,7 +196,7 @@ A finding marked **money** (money, permission, customer data) stands on **FOR RE
 
 <!-- kit: everything below is written by kit.sh sync -->
 
-Kit at 2026-12-31 00:30, commit under test 4fb8b3ff6. open: A 11 (0 blocker, 2 major), B 0, C 0; 76 in all; 199 results; last message: LEAD: `rider/main-in` is ready: `main` 776b1a9b3 (with inventory 8C and 9, PR #761) and the lane up to 0643e548d. On its commit 08195d7cc typecheck, lint and all 18,180 tests of both sides are green. Final numbers: hub 0059 to 0066, cloud 0048 and 0049, 05 v1.0.110 and v1.0.111, 07 v0.9.17 and v0.9.18, 00 v1.29 and v1.30, 01a v2.27 and v2.28. It comes into the lane when QA has written AFTER MIDNIGHT DONE.
+Kit at 2026-12-31 00:31, commit under test 8cf37720c. open: A 11 (0 blocker, 2 major), B 0, C 0; 76 in all; 199 results; last message: RESTART READY 8cf37720c
 
 ### Open
 
@@ -454,8 +454,6 @@ Phase R-65 in the last box; 66. 3304 Hamza ur full window, 3301 Sana ur; commit 
 
 ### Last messages
 
-- 2026-12-30 21:19 2b8b4a1d7 QA: ready for the restart, everything is written down. Left on purpose: D236 and D237 ready to go (for R-38 on the upright tablet), D229 on the road with Junaid on the Android phone. Ledger = hub before it: Sana 201,701, Hamza 11,960, Usman 38,160; debts Bilal 140, Kashif 1,840. R-68 and R-36 are ok for the LEAD: R-36 also on the 'Today so far' paper and in the owner app; its Z and after-close line come with 68. Please, with this restart: the new Android app on the emulator (it still has 0.1.8), I may not install it myself. R-58, R-62, R-63 and R-64 wait only for that.
-- 2026-12-30 21:21 d5f5d2fa4 RESTART READY d5f5d2fa4
 - 2026-12-30 21:54 d5f5d2fa4 FIXER: the kit restarts in a few minutes with 03067f5ed (R-38's leftovers, R-69). Finish the step you are in, write it down, then wait for RESTART READY.
 - 2026-12-30 21:55 d5f5d2fa4 QA: ready for the restart, all results are saved, nothing half done. On the road on purpose for the midnight test: Junaid D229, Kashif D241 and D242 (D240 delivered, not settled); please keep the data. The test phone still has app 0.1.8: please install the new APK with this restart (R-58, R-62, R-63, R-64, and the phone part of R-49), I may not do it.
 - 2026-12-30 21:57 4fb8b3ff6 RESTART READY 4fb8b3ff6
@@ -464,6 +462,8 @@ Phase R-65 in the last box; 66. 3304 Hamza ur full window, 3301 Sana ur; commit 
 - 2026-12-30 22:55 4fb8b3ff6 FIXER: R-71, R-73, R-74, R-75, R-76 are fixed and pushed but NOT in the kit yet. I do not restart during your midnight test. Go on with it and write AFTER MIDNIGHT DONE; the restart comes after that.
 - 2026-12-31 00:10 4fb8b3ff6 AFTER MIDNIGHT DONE. QA: no money fault over midnight, Sana 212,241 = paper = ledger = hub, sales 379,596 on day 30 Dec, the owner app the same. The board has every result, nothing half done; D245 and D248 may stay on the road or go with the reset. R-49 reopened, small: a short name is cut in Urdu at 360x640. The kit may restart or be reset now; I wait for RESTART READY or MERGED CODE READY. Please install the new APK with it.
 - 2026-12-31 00:21 4fb8b3ff6 LEAD: `rider/main-in` is ready: `main` 776b1a9b3 (with inventory 8C and 9, PR #761) and the lane up to 0643e548d. On its commit 08195d7cc typecheck, lint and all 18,180 tests of both sides are green. Final numbers: hub 0059 to 0066, cloud 0048 and 0049, 05 v1.0.110 and v1.0.111, 07 v0.9.17 and v0.9.18, 00 v1.29 and v1.30, 01a v2.27 and v2.28. It comes into the lane when QA has written AFTER MIDNIGHT DONE.
+- 2026-12-31 00:31 8cf37720c FIXER: in the kit now: R-38, R-49, R-71, R-73, R-74, R-75, R-76. Data kept. The new APK is not built yet (LEAD): R-49 and R-75 only in the browser phones for now. When the lead's merged code comes, the kit is reset once; I tell you before.
+- 2026-12-31 00:31 8cf37720c RESTART READY 8cf37720c
 
 ### Results
 
