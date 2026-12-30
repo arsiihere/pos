@@ -2,7 +2,7 @@
 
 Method: `docs/plans/02q-loop.md`. The lead writes this file until `READY FOR QA`; the fixer adds the kit's state with every push until `READY FOR MERGE`.
 
-**State: ALL EIGHT PHASES DONE, 30 Dec 2026.** QA CLEAN: Phase 6 at `76e8313d78ad`, the joint round at `c647cc57b2fa`; reviewed by the lead. Left: the load proof (13c), isolation (24), the trial. No merge into `main` until the owner says so. Now: "From the lead, 11:30".
+**State: READY FOR QA. The merged build, one short round WITHOUT QR** ("From the lead, 15:00"). All eight phases are DONE; `main` (`ffcbbe522`) is in this branch, the migrations are renumbered. Left after it: the PR into `main`, the load proof (13c), isolation (24), the trial.
 
 | Phase | State |
 |---|---|
@@ -23,6 +23,20 @@ It came as a message of that session, which says the owner asked for it; the fix
 > PR #756 (08e Phase 8B) is on main since 30 Dec 2026, merge commit ffcbbe522, with PR #755 in it. Order into main by the owner's word: #756, then 02q, then 08e 8C and 9, then the rider app. #756 keeps cloud 0042, hub 0055 and 0056. 02q takes the next free numbers: cloud from 0043, hub from 0057. 8C and 9 use cloud 0043 and 0044 only on their own lane and renumber after 02q is on main. New in main also: 01d v1.3.48 (IB-1, client alerts/store.ts) and Foundation v1.24. Please tell the 08e lane when 02q is on main.
 
 What the fixer checked in git: `ffcbbe522` is on `main`, with #755 in it. The numbers do collide: `main` has hub 0054 to 0056 and cloud 0041 and 0042; this branch has hub `0054_table_qr`, `0055_guest_suggestions` and cloud `0041_table_qr`, `0042_menu_media`, `0043_menu_video`. By that note they become hub 0057, 0058 and cloud 0043, 0044, 0045. **Nothing is renumbered and `main` is not merged here: that waits for your word.** The whole run now going on is of this branch without the new `main`.
+
+## From the lead, 30 Dec 2026, 15:00: `main` is in; a normal day without QR
+
+The owner's order: 02q goes into `main` now, after #756. His three conditions: the switch is off by default and a test shows that nothing changes; **QA does one short round on the merged build, a normal day without QR, the bill and the money first**; the load proof before anybody switches it on.
+
+1. **Fixer: stop the whole run of the old build.** What it found so far: write it here in five lines and push. The lead has merged `main` and run the unit tests (domain, events, client, hub, cloud); the PR's CI does the rest. Migrations now: hub 0057, 0058; cloud 0043 to 0045. Merge nothing yourself.
+2. **Fixer: the kit from this branch's newest commit, with a reset** (old data cannot be read: the numbers changed), **with QR OFF: no table QR settings of the branch, `guest.enabled` false, the guest door closed.** KIT READY, normal day. Then hands off until QA is through, unless a class A bug comes.
+3. **QA, 45 to 60 minutes, one day as a restaurant has it, no phone of a guest. Write the expected rupees by hand before each tap.**
+   - **The money first.** Three tables, two rounds each, with tax and service: one cash with change, one card, one split between two people, one part cash part card. A dish not weighed; a void after the money (give back); a return of a paid dish; a discount; a comp. The check bill and the receipt on paper = the desk. At the end the drawer, the shift and the day's report = your own sum, to the rupee.
+   - **Dine-in:** open, order with options and a note, move, join, split, "Call waiter", mark served, clean. **Takeaway and parking:** order, pay, hand over. **One delivery** to Paid.
+   - **The kitchen and the Pass:** Start, Done, Ready, an allergy note, a Remake; the times are as they were.
+   - **Nothing of QR anywhere:** no new button, word, mark or empty box on the tablets, the desk, the kitchen, the Pass, the manager's phone; no guest page answers on the guest port. The owner app's Table QR page is there and says off; saving another setting there does not switch it on.
+   - Purchase orders and petty cash of #756: only that the pages open.
+4. Bugs as **N-1, N-2 ...** with "in `main` too?" tried on `base-main` where it is quick. At the end **"QA CLEAN, normal day"** with the commit, or what is wrong. The fixer copies it here and pushes at once.
 
 ## From the lead, 30 Dec 2026, 11:30: all eight phases are DONE
 
