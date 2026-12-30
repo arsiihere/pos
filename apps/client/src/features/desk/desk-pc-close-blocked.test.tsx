@@ -378,6 +378,19 @@ describe('[05 §3.5 (7), D-14] the bill costs less than the money already taken'
     expect($('.dk-pay [data-refund-mode]')).not.toBeNull();
   });
 
+  it('[QA P9-43] refused for the buyer: the limit is said as an amount, never the raw "{threshold}"', async () => {
+    const d = await desk();
+    d.closeSplit = async () => ({ ok: false, error: { kind: 'api', status: 409, code: 'BUYER_ID_REQUIRED', message: '', details: { threshold_minor: 5_000_000, net_minor: 5_100_000, accepted_types: ['CNIC'] } } }) as never;
+    await open('T7');
+    await press('/');
+    m.click($$('.tk-notes button')[0]);
+    await flush(4);
+    m.click($('.dk-paid'));
+    await flush(16);
+    expect(pay$()).toContain("The bill can't close yet: Buyer details are needed above Rs 50,000");
+    expect(pay$()).not.toContain('{threshold}');
+  });
+
   it('QA M-4: every reason why a bill cannot close has its Urdu words, with the same places to fill', () => {
     const places = (x: string) => [...x.matchAll(/\{\w+\}/g)].map(String).sort();
     for (const key of Object.keys(en).filter((x) => x.startsWith('billing.blocks.')) as Array<keyof typeof en>) {
