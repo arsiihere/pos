@@ -133,7 +133,7 @@ A finding marked **money** (money, permission, customer data) stands on **FOR RE
 
 <!-- kit: everything below is written by kit.sh sync -->
 
-Kit at 2026-12-30 16:33, commit under test 19bd0f34d. open: A 30 (1 blocker, 3 major), B 0, C 0; 64 in all; 149 results; last message: RESTART READY 19bd0f34d. New: R-55 (the bag question: every way to change the bill is refused until it is answered, also a request asked before) and R-40 (a return is limited by the drawer, 'more than the order' is said, a tap selects the amount).
+Kit at 2026-12-30 16:47, commit under test 19bd0f34d. open: A 31 (1 blocker, 3 major), B 0, C 0; 65 in all; 152 results; last message: RESTART READY 19bd0f34d. New: R-55 (the bag question: every way to change the bill is refused until it is answered, also a request asked before) and R-40 (a return is limited by the drawer, 'more than the order' is said, a tap selects the amount).
 
 ### Open
 
@@ -395,7 +395,7 @@ Phase P, long name. Counter 2, 3302, full window, en; Junaid's phone 3314, 360x6
 - 2026-12-30 13:57 written down
 - 2026-12-30 14:57 LEAD NOTE: yours: "3 items" always whole, the name ends in "..."; on the phone the name at most two lines, the address and landmark before it when there is no room
 
-#### **R-51** A minor · money · **OPEN** · Second payment on one trip: Hamza's card says the rider tapped nothing, though he tapped JazzCash for this order
+#### **R-51** A minor · money · **FOR REVIEW** · Second payment on one trip: Hamza's card says the rider tapped nothing, though he tapped JazzCash for this order
 
 Phase J, 57 row 7 (after R-29, R-37). 3301 Sana ur, 3304 Hamza en, full window. Found at 35e43ed6f.
 
@@ -408,6 +408,7 @@ Phase J, 57 row 7 (after R-29, R-37). 3301 Sana ur, 3304 Hamza en, full window. 
 - What you expect to break next because of it: The same words with two trips of one order and with card as the first payment; not tried.
 - 2026-12-30 14:18 written down
 - 2026-12-30 14:57 LEAD NOTE: yours: one more line on the card when the order is already paid by another payment of it: "Already paid: JazzCash QA14301, Rs 3,150", and "Bilal tapped: JazzCash" from that first row. The number only for people who may answer, as the card has it. The two small things beside it too
+- 2026-12-30 16:47 FOR REVIEW: 093173abb The card looked only at the asked payment, which nobody had tapped. Now: 'Already paid: JazzCash QA14301, Rs 3,150', one line for each payment not in cash that counts on the order's bill (not the asked one, not one marked not received), read with the request, only for people who may answer; and 'Bilal tapped: JazzCash' from his own payment of that trip. Beside it: the waiting row shows the customer and the amount she typed (after a reload of the page only the order, as nothing is stored on the device); the notice is as high as its lines (a width of 240 px was taken as a height). Tests: close-door-payment '[QA R-51]', door-return.test (sheet and phone), door-list.test, 12r-returns.spec row 10. FOR THE LEAD: the Urdu is a draft from our own words, 'پہلے ہی ادا ہو چکا'. DoorReturnNow has one more field, paid_by.
 
 #### **R-53** A minor · **OPEN** · 'It was delivered after all' while a request is open: she reads 'changed on another device', the real reason is her own waiting request
 
@@ -574,6 +575,19 @@ Phase O 77 (two riders on one phone). Android app on the emulator, phone of Waqa
 - What you expect to break next because of it: On a shared phone the next rider reads 'Cash to bring Rs 1,740' as his own. Not seen: what the phone shows him once Waqas is settled.
 - 2026-12-30 16:17 written down
 
+#### **R-65** A minor · money · **OPEN** · Rest of R-40: a second tap into the amount box selects nothing, so a corrected amount is added behind the old one (Rs 1,675,157 for a Rs 1,575 order)
+
+Phase R-40 again, J 57. Counter 3301, full window, ur, Sana; Hamza's phone 3304 ur; commit 19bd0f34d. Found at 19bd0f34d.
+
+- What you did: Junaid's settle, D196 JazzCash QA1960, price 1,575: 'It arrived'. Tap into the filled amount, type 1675 (a typing mistake). The line 'Rs 100 more than the order' comes, right. Now correct it as a cashier does: tap into the same box again, type 1575, 'Checked', cash 3,480, settle.
+- What you saw: The box held 1675157 (1675 + 1575, cut at 7 digits). The settle went through. Door payments: 'D196 Reboot, paid too much: Rs 1,675,157 came', button 'Give Reboot Rs 1,673,582 back' (screenshot-1798631017224-1159). To be fair: the orange line must have said Rs 1,673,582 more; I did not read it, like a cashier in a hurry.
+- What is CORRECT: The lead on R-40: 'Tapping into a filled amount box selects all of it, there and here'. So EVERY tap into it, or the second typing must not be added behind the first. Box = 1575, nothing owed. Lead decides: should an amount of, say, more than double the price ask once 'Really Rs 1,675,157?' before the settle books it?
+- The ONE broken piece: onFocus={selectAll}: it runs only when the box GETS the focus. A tap into a box that already has it only sets the cursor. Five places: DoorSheets.tsx:89, RiderSettle.tsx:504, DeskRiders.tsx:243, DoorVerify.tsx:176 (and what uses them).
+- What you proved WORKING around it: First tap selects all (1675 replaced 1575). The orange line in the tick window and on Hamza's card, in Urdu. Hamza's approval refused: 'This drawer can't give that much' (drawer 184,325), request stays open, Reject works. Repair works: To verify, 'Received under another number', same number, 1575: the debt is gone, D196 'Checked Rs 1,575'.
+- Connected flows: Drawer 182,485 after Junaid = paper = ledger = hub, never touched by the wrong number. On Hamza's door payment list every open row has 'Close with a note', the 'paid too much' row has not: Hamza sees only 'Give Rs 1,673,582 back' and must know the way through To verify.
+- What you expect to break next because of it: A smaller slip passes the drawer limit: 1575 and then 15 typed behind = Rs 157,515, that is Rs 155,940 back, less than the drawer's 184,325. Then only the orange line on Hamza's card stands between.
+- 2026-12-30 16:46 written down
+
 ### Done
 
 - **R-01** A major · money · **CLOSED** · Rider phone: "Cash to bring" counts only cash tapped on this very phone; on another or new phone it says Rs 0 for the same rider (CLOSED: Seen right on cb98ec38d with a second, new phone that never made a tap (Bilal, 390x844): Cash to bring Rs 4,580 = D24 cash 1,740 + D25 marked by the counter 1,840 + change 1,000; D26 JazzCash 1,575 under Not cash. Same on the first phone, Cash desk, board and ledger. The bag part has a new hole: R-18.)
@@ -626,11 +640,8 @@ Phase O 77 (two riders on one phone). Android app on the emulator, phone of Waqa
 
 ### Results
 
-149 saved. The last ones:
+152 saved. The last ones:
 
-- 09b0e592f Part A leftovers, 72, R-26 item 10: a rider phone removed on the road (Junaid, D118 out) and paired again · 3314 390x844 ur (Connect also en); 3305 full window en · ok. Warning before removing: 'D118 is out with Junaid. Settle first.' The phone notices by itself. Connect, code, PIN, rules and location notice whole in Urdu, code and address left to right. Item 10 ok: 'The rider app goes on and asks for the PIN.' After the PIN: D118 Rs 1,740 and the Rs 1,680 of D110, ledger the same. 360x640 still to do.
-- 09b0e592f Lost answer: Junaid delivers D118 for cash, the hub's answer is lost (kit lose) · 3314 390x844 ur · ok. The phone asked again by itself, two requests in the hub log, one delivery. Phone: 'bring Rs 1,740', D118 sent; ledger Rs 1,740, he said cash.
-- 09b0e592f Settle by counting notes (Junaid, D118, Rs 1,740) · 3301 full window ur · Money ok: 164,690 + 1,740 = 166,430 paper = ledger = hub. R-48: the window jumps after the first note. Sana was signed out after a pause, her shift and drawer went on.
 - 09b0e592f P long name (D175) and part A at the smallest size: a phone that lost everything while its rider is out · 3314 360x640 ur; 3302 full window en · R-49 (long name). Ok: Connect, code, PIN, rules, location notice whole at 360x640 in Urdu; after pairing again D175 Rs 5,320 is there. More than 40 letters refused.
 - 35e43ed6f O, first part: the real app 0.1.8 paired as Waqas's phone, D121 out · emulator, Android 14, en; before the restart, 09b0e592f · Ok: an old code says 'The code is too old. Ask for a new one.', setup page (notifications, battery, exact alarms) goes on by itself, PIN, rules, location notice, D121 Rs 1,740; location refused: trip stays, 'Location is off'. NOT ok, cause open: from 14:01:40 every my-trips fails after 10 s, 'No restaurant Wi-Fi' on the phone though /health answers. Hub answers 200 in 3 ms, the kit hands all 1,095 bytes to the emulator program, the app does not get them. Wi-Fi off and on, kill and open: no change. Not yet a finding: first a phone restart. The counter says 'No location yet', not 'Location off', perhaps for the same reason.
 - 35e43ed6f R-25: Sana asks for D86, Rs 100, goes to Delivery, reloads (signed out), Hamza says yes · 3301 full window ur; 3304 full window en; 35e43ed6f · ok. At her sign-in: 'D86 approved, give the customer Rs 100, slip printed, let them sign', on Delivery and on the Cash desk until OK. One slip, Paid to: Customer, Rs 100. 166,430 - 100 = 166,330 paper = ledger = hub.
@@ -658,3 +669,6 @@ Phase O 77 (two riders on one phone). Android app on the emulator, phone of Waqa
 - af6760aea 49 rest (D186, JazzCash with picture); day close page · 49: full window; day close: 390x844 ur (day not closed) · 49 ok. 'Picture not sent yet' not seen: cannot be made on the browser phone (R-58), and in the app the picture arrives right after the tap. Day close at 390 ur: page whole, R-44 and R-60 there too
 - af6760aea 77 rest: removed phone, two riders on one phone, one rider on two phones · Android app en; 3314 360x640 ur; 3305 en; 3301 ur · ok except R-64. Remove warns 'D194 is out with Waqas. Settle first'; the phone says '1 tap was never sent' (kept over a kill), then keeps nothing; paired again D194 open. Sign-out with unsent tap refused. Junaid sees only own things. D179 delivered in the app, the other phone follows (1,740). D194 settled, Sana 177,265 to 179,005 = ledger = hub
 - af6760aea 78 rest (road 5 --mock, app in the background, trip sent to a sleeping phone); 79 · Android app en and ur, letters 100 to 200 %, sideways; 3302 en · 78 ok: trip saved with the screen off 2 s after the send; '2.1 km, 1 order, 13 made-up positions'; positions go on in the background. Red on the map not seen (no map, R-45). 79: R-62 (sideways, 200 %), R-63 (back button). Keyboard upright and letters 130 % ok
+- 19bd0f34d R-55 again on 19bd0f34d (FOR REVIEW): every way round the bag question · counter full window ur, counter 2 en, manager's phone ur, riders en and ur · ok, holds. D199 (cash on delivery, Rs 1,840, bag not answered): refused with 'Say first if the bag is here': Sana's cash, Sana's discount, Hamza's own discount with PIN (no approval needed), free delivery, Cancel, address in another area. New house in the same area goes through, charge stays Rs 100 (as the rule says). D201 (paid Rs 1,840 cash): reopen and full return refused while the bag waits. A request asked BEFORE cannot exist by taps: on the road reopen and discount are refused, and an order with an open request does not leave. After 'Yes, the bag is here' the return goes: asked, approved, Rs 1,840 given back. Sana 179,005 -> 180,845 -> 179,005 = ledger = hub. Not tapped: change of payment, split, void from the manager's order page (no way in for these orders). Small: 'D201 cannot go: a cancel is waiting for a manager' when a DISCOUNT waits (en.ts:7595, ur.ts:5310).
+- 19bd0f34d 76/78 phone switched off and on in the middle of a trip · Android app, en · ok (af6760aea). D195 delivered in cash without Wi-Fi, phone rebooted, Wi-Fi back on, app NOT opened: the tap reached the hub by itself 2 s after the start. Settle opened while D196 was still out: the counter warns 'Junaid's phone hasn't sent yet' and asks delivered / came back. The race (counter says delivered in cash, then the rider taps JazzCash) was cut off by the kit restart, nothing booked; I repeat it.
+- 19bd0f34d R-40 again on 19bd0f34d (FOR REVIEW): too much in the account, limit of the drawer · counter full window ur, manager's phone ur · ok, with one rest = R-65 (second tap into the box). First tap selects all in the settle's tick window and in the give-back window; 'Rs 100 more than the order' comes and goes in both and stands on Hamza's card. Return of Rs 1,673,582 from a drawer of 184,325: refused at the approval ('This drawer can't give that much'), request stays open, Reject works. Settles: Junaid 3,480 (179,005 -> 182,485), Bilal D200 not arrived 1,840 (-> 184,325), it came after all, 1,840 back to Bilal (-> 182,485) = paper = ledger = hub. Settle with an unanswered bag: stays locked, 'Say first if the bag is here'. Small: the notice in the door payment list ('manager refused' / 'approved, give Rs 1,840 to Bilal') is a box of about 220 px, mostly empty (screenshot-1798631189058-1163).
