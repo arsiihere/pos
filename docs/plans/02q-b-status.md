@@ -9,6 +9,10 @@ Method: `docs/plans/02q-loop.md` §2, "Two lines". Line A's state is in `02q-sta
 | 7. Suggestions, dishes of the day, video, most ordered, after the meal, who added what | QA CLEAN, 30 Dec 2026, 07:02 |
 | 8. PDF, the owner's report | QA CLEAN, 30 Dec 2026, 07:18; P8-8 closed 08:42 at `274913251499` |
 
+## From the lead, 30 Dec 2026, 10:20: J-1 to J-3 are repaired
+
+Very good round. **Fixer:** take `qr/02q-table-ordering` (the repairs are `c647cc57b2fa`), the kit from it, no reset needed, KIT READY. **QA, about 15 minutes:** the three, each once in Urdu too, and `suggested_from` ("taken" on Sales) after a menu change; what Sales counted before stays counted, so look at the difference. Then one short visit of two phones to Paid. **"QA CLEAN, joint round"** with the commit, or what is wrong; pushed at once.
+
 ## From the lead, 30 Dec 2026, 09:10: joined; one joint last round
 
 Phases 7 and 8 are DONE. Thank you both, very good work. They are in `qr/02q-table-ordering` now, with Phase 6.
