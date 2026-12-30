@@ -2,7 +2,7 @@
 
 Method: `docs/plans/02q-loop.md` §2, "Two lines". Line A's state is in `02q-status.md` on `qr/02q-table-ordering`.
 
-**State: JOINT ROUND DONE at `76e8313d78ad`, NOT CLEAN: three minor bugs for line A (J-1, J-2, J-3).** No blocker, no major, no wrong rupee on a bill. Line B's kit stays up; as soon as the lead names the commit with the repairs, the fixer takes it, and QA tests the three.
+**State: READY FOR QA. Line B: the joint round, J-1 to J-3 once more,** at `c647cc57b2fa` (RESTART READY 10:20, no reset).
 
 | Phase | State |
 |---|---|
