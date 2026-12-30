@@ -13,7 +13,7 @@ import { compOffered, type LineOrder } from '../../view/LineActions';
 import { PERMIT_POLL_MS, permitStateOf } from '../intake/use-intake';
 import type { RiderCashDelivery } from './model';
 
-// 12 v1.9 §8 RiderSettle extras "Refused items", CH-5, 12-Q34, test 58 (12r QA R-09; frame RiderReturnFix): the customer took
+// 12 v1.10 §8 RiderSettle extras "Refused items", CH-5, 12-Q34, test 58 (12r QA R-09; frame RiderReturnFix): the customer took
 // the order but not one of its dishes. Under a DELIVERED unpaid order: its dishes (every order of the key, never the delivery
 // charge); the one tapped opens 02b's own CompSheet, a manager answers as for every comp, and Q2 is read again. An open request
 // stands under the order also with Change closed, asked here or on another counter: #8 is refused until it is answered (S-5).

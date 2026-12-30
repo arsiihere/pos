@@ -1,12 +1,14 @@
 # 05 Billing — v1.0.110
 
-## Door payments through the settle (12r v0.9 §4.3) — v1.0.110
+## A void asked while the cashier is taking the money — v1.0.110
 
-**v1.0.110 — READY (2026-12-29, with 12r, approved by the owner the same day; 12r phase 3).** On v1.0.109. The reasons are in [12r](12r_Rider_App_Spec_v0.9.md); markers "⚠️ Changed by 12r v0.9 (row B-n)" go in the code. Rows B-1, B-2, B-4 come with 12r phase 4.
+⚠️ Changed by v1.0.110 (30 Dec 2026, branch `fix/small-after-02q`; bug fix, found by the QA of 02q as M-6). On v1.0.109 (08e's, below). Client only: no new command, event, error code or live message.
 
-| Row | Change |
-|---|---|
-| B-3 | BL-0 `keyCashDue`, `AddPayment`: a **named** mode that was switched off can still be priced and booked, **through the rider's settle only**: `keyCashDue(…, { extra_mode_ids })` prices it (compute takes active modes only otherwise), and the inner `AddPayment` accepts it with `door: true`. The desk's own `AddPayment` still refuses a switched-off mode (12r DP-7; test R17). |
+| Row | Rule | Tests |
+|---|---|---|
+| **PC-8** | **PC-1 also when nobody told this counter.** A request (a void waiting for the manager) sends no live message to the cash desk, so a bill open with its method chosen did not know of it. Now (1) **Paid reads the bill once more before any money is sent**: if the split has a block of PC-1, nothing is sent and the pay column names the reason and the dish; if that read gets no answer, the payment goes the way it did (CR-3). (2) While the pay panel is open, the bill is read again with the hold's heartbeat (every 3 s), so the reason shows by itself. A block that comes between that read and the payment is PC-2's, as before. (3) Between the two parts of "Part cash, part card" the counter's hold is never let go. | client `desk-pc-close-blocked.test.tsx`: each of the three reasons with no message: no `AddPayment`; the reason shows by itself |
+| **PC-9** | **The open bill at the desk: a quantity stands whole on one row** (QA S-3), "12.25 kg" in Urdu too; a wide one moves the name of its own line, as on the paper (03c IM-10). Counts keep their column. | e2e `02b-small-fit.spec.ts` (0.5, 1.25 and 12.25 kg, both languages) |
+| **PC-10** | **A slip's code belongs to the amount it was typed for** (the lead, 30 Dec 2026, on a remark of QA). While Card, or any method with a reference, is chosen and the amount due of the split changes (a void, a discount, an item), the typed code is emptied, Paid is not possible until it is typed again, and the panel says once "The bill changed: Rs 5,000 → Rs 4,500" (en + ur), so the cashier compares the slip. The same when the hub refuses the old amount, and when a code kept for the bill (QA6-33) comes back to another amount. The same amount due empties nothing; another card or wallet has its own amount. Was: the old code stayed and Paid was green. | client `desk-pc-close-blocked.test.tsx`: Card and wallet, the refusal, the same amount, Urdu |
 
 ## Tasks and forms (17 v0.4 §9) — v1.0.109
 

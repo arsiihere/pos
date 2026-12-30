@@ -53,7 +53,7 @@ export function deliveryLabel(token: number | null, date: string | null): string
 }
 
 /**
- * ⚠️ 12 v1.10 CH-5, second round (12r RC-8, QA R-55), the ONE rule: while a rider's Came back waits for the counter to say
+ * ⚠️ 12 v1.11 CH-5, second round (12r RC-8, QA R-55), the ONE rule: while a rider's Came back waits for the counter to say
  * where its bag is, nothing changes what the bill costs, at the ask and at the approval. Every command that can change a
  * delivery's bill comes here: `requireDeliveryNotFrozen` below for 05's, `requireBagChecked` for a command that has only
  * the order, and directly where the key is read already (04's voids, 02b's comp and additions, 12's charge and address).

@@ -2,6 +2,7 @@ import type { AvailabilityWindow, Unit } from '@pos/domain';
 import type { BranchConfig, ConfigItem } from '@pos/events';
 import { t } from '../../../../i18n';
 import { fill } from '../../../../i18n/en';
+import { qtyText } from '../../../../i18n/line-qty';
 import { Ico, type IconName, type Tone } from '../../../alerts/ui';
 import type { ItemAvailability, TileState } from '../live/availability';
 import { MONEY_DIR, money } from '../money';
@@ -233,13 +234,17 @@ function SplitTile({ tile, tk, wait }: { tile: TileModel; tk: TakeawayTileAction
         )}
       </div>
       {tile.in_cart > 0 && (
-        <span className="qty num" aria-label={fill(t('menu.in_order'), { n: String(tile.in_cart) })}>
-          {tile.in_cart}
+        <span className={tile.per === null ? 'qty num' : 'qty qty--w num'} aria-label={fill(t('menu.in_order'), { n: inOrder(tile) })}>
+          {inOrder(tile)}
         </span>
       )}
     </div>
   );
 }
+
+/** ⚠️ 02b v1.0.73 LF-7 (QA S-6): the badge's words — a count, or a weighed dish's weight ("14 kg", never its grams) */
+const inOrder = (tile: TileModel): string =>
+  (tile.per === null ? null : qtyText({ units: 1, sale_unit: tile.per === 'kg' ? 'g' : 'ml', quantity: tile.in_cart })) ?? String(tile.in_cart);
 
 export function Tile({ tile, onTap, tk, wait }: { tile: TileModel; onTap(tile: TileModel): void; tk?: TakeawayTileActions | undefined; wait?: PhoneWait | undefined }) {
   if (tk !== undefined && splits(tile)) return <SplitTile tile={tile} tk={tk} wait={wait} />;
@@ -290,8 +295,8 @@ export function Tile({ tile, onTap, tk, wait }: { tile: TileModel; onTap(tile: T
         </div>
       </div>
       {tile.in_cart > 0 && (
-        <span className="qty num" aria-label={fill(t('menu.in_order'), { n: String(tile.in_cart) })}>
-          {tile.in_cart}
+        <span className={tile.per === null ? 'qty num' : 'qty qty--w num'} aria-label={fill(t('menu.in_order'), { n: inOrder(tile) })}>
+          {inOrder(tile)}
         </span>
       )}
     </button>

@@ -119,7 +119,7 @@ export interface AddPaymentInnerOpts {
   settle?: boolean;
   collected_by_staff_id?: string;
   /**
-   * ⚠️ Changed by 12r v0.10 (05 v1.0.110 row B-3, v1.0.107 row B-1 (a)): a payment taken at the door that the cashier ticked at the
+   * ⚠️ Changed by 12r v0.10 (05 v1.0.111 row B-3, v1.0.107 row B-1 (a)): a payment taken at the door that the cashier ticked at the
    * rider's settle. A mode switched off since is priced and taken; every mode kind lands in To verify; its number was
    * checked by #8 (30 days, DP-10), so the one-day check here is skipped.
    */
@@ -166,7 +166,7 @@ export function addPaymentInTx(ctx: CommandCtx, p: AddPaymentPayload, opts: AddP
 
     // mode active in settings → tender only on a cash in (H2-28)
     const { billing: live, rules: atDay } = billingForBill(db, config, head);
-    const billing = opts.door === true ? withModesOn(live, [p.mode_id]) : live; // ⚠️ 12r v0.10 (05 v1.0.110 B-3)
+    const billing = opts.door === true ? withModesOn(live, [p.mode_id]) : live; // ⚠️ 12r v0.10 (05 v1.0.111 B-3)
     const mode = billing.settings.payment_modes.find((m) => m.mode_id === p.mode_id && m.is_active);
     if (mode === undefined) throw new DomainError('PAYMENT_MODE_NOT_FOUND', { mode_id: p.mode_id });
     // ⚠️ 05 v1.0.41 DB-2 (5): a mode with no tax rate takes no payment (in or out) — before every money check

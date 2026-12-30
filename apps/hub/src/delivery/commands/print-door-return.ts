@@ -1,4 +1,4 @@
-// 12r v0.10 §6.4a `PrintDoorReturnSlip { alert_id }` (03c v1.0.44 row P-1), `settle-rider-cash`: the slip of an approved return
+// 12r v0.10 §6.4a `PrintDoorReturnSlip { alert_id }` (03c v1.0.45 row P-1), `settle-rider-cash`: the slip of an approved return
 // of a door payment, on the caller's bill printer. The desk that asked sends it when the approval arrives (an approval
 // cannot print); the same command prints it again from Rider cash → Door payments, on any desk. No printer → `printed:
 // false`, never a refusal. Not an approved return, or one of Rs 0 → 404. No event.

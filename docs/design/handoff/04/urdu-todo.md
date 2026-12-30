@@ -152,7 +152,6 @@ Keys in `apps/client/src/i18n/en.ts` added by lane VU1 (handoff 04 CHANGES §2.1
 | `void.err.ORDER_BILLED` | Bill closed — refunds are at the counter |  |
 | `void.err.VALIDATION_FAILED` | This line changed — check the units and try again. |  |
 | `void.answer.served_meanwhile` | Served meanwhile — ask the requester to withdraw and ask again as wastage; if they are not here, reject it and void it yourself (or anyone allowed to void) |  |
-| `void.answer.pin_both` | Approve and Reject ask for your PIN. |  |
 | `admin_stock.errors.DAY_CLOSE_BLOCKED_variance_pending` | {count} variance sign-offs are still pending — answer them first | 05 R-76 / G-77 day-close reason on /admin/stock (05 key under 04's prefix) |
 | `admin_stock.errors.DAY_CLOSE_BLOCKED_variance_pending_one` | 1 variance sign-off is still pending — answer it first | 05 R-76 / G-77 (singular) |
 

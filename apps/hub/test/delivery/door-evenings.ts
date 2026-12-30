@@ -208,7 +208,7 @@ class Evening {
   }
 
   /**
-   * 12 v1.10 CH-5, second round (QA R-55): while a bag waits, someone at the counter tries to change what the order costs, another
+   * 12 v1.11 CH-5, second round (QA R-55): while a bag waits, someone at the counter tries to change what the order costs, another
    * way each time. Refused, and nothing is written: the model knows nothing of it, so the evening must end the same.
    */
   private async meddle(i: number): Promise<void> {

@@ -97,7 +97,7 @@ function check(
   if (!(part.answers as readonly string[]).includes(payload.decision)) {
     throw new DomainError('VALIDATION_FAILED', { issues: [{ path: 'decision', message: 'decision is not an answer of this request' }] });
   }
-  // ⚠️ Changed by 12 v1.3 (row D-1 b; 01d v1.3.44; test 12 #51), 12r v0.9 (row K-2; 01d v1.3.49): decision_values only where
+  // ⚠️ Changed by 12 v1.3 (row D-1 b; 01d v1.3.44; test 12 #51), 12r v0.9 (row K-2; 01d v1.3.50): decision_values only where
   // the kind declares them for this alert, and required on its approve (what the manager decides beside yes)
   const wanted = kindOf(row.kind)?.request?.decision_values?.(JSON.parse(row.values_json) as Record<string, unknown>) ?? null;
   const badValues = (message: string) => new DomainError('VALIDATION_FAILED', { issues: [{ path: 'decision_values', message }] });

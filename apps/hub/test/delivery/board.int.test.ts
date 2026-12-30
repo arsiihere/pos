@@ -212,7 +212,7 @@ describe('[12 Q1, test 34] delivery-board', () => {
     const at150 = board();
     expect(at150.body.data.deliveries).toHaveLength(150);
     expect(at150.statements).toBe(6);
-    expect(board(true).statements).toBe(7); // ⚠️ 12 v1.10 DR-2: + the door payments and extra cash of "to hand in"
+    expect(board(true).statements).toBe(7); // ⚠️ 12 v1.11 DR-2: + the door payments and extra cash of "to hand in"
     clone(d.order_id, 151);
     const at301 = board();
     expect(at301.body.meta).toEqual({ truncated: true });

@@ -43,7 +43,7 @@
 .dl-bag--back{border-top-color:var(--warn-fill);background:var(--warn-tint)}
 .dl-bag--off{border-top-color:var(--line-strong);border-style:dashed;background:var(--surface-soft)}
 .dl-bag--off .tok{color:var(--ink-faint)}
-/* 12 v1.10 R-2 (12r QA R-52): sent, the hub has not answered yet: it keeps its place */
+/* 12 v1.11 R-2 (12r QA R-52): sent, the hub has not answered yet: it keeps its place */
 .dl-bag--going,.dl-k--going{opacity:.45;cursor:default}
 .dl-bag--near{border-color:var(--accent);border-style:dashed;border-top-style:solid}
 .dl-bag.is-sel{border-color:var(--accent);box-shadow:0 0 0 4px var(--accent-tint),0 10px 22px rgb(60 10 5/.14);transform:translateY(-3px)}
