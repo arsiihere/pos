@@ -12,6 +12,8 @@ export interface StandInDeps {
   newId: () => string;
   /** sessionStorage: a reload is the app being killed. */
   storage: Pick<Storage, 'getItem' | 'setItem'>;
+  /** What the camera takes, with these lines on it; absent = drawn on a canvas. */
+  picture?: (lines: string[]) => Promise<Uint8Array>;
 }
 
 export interface StandIn extends RiderNative {
@@ -40,13 +42,15 @@ interface Tap {
   retry_at: number;
 }
 
-/** As Photo in apps/rider; the picture itself is always {@link PICTURE}. */
+/** As Photo in apps/rider; the picture itself is drawn when it is sent. */
 interface Photo extends PhotoArgs {
   photo_id: string;
   staff_id: string;
   at: number;
   state: 'ready' | 'tapped' | 'send';
   door_payment_id: string | null;
+  /** What stands on it: the order, the wallet, the amount. */
+  shows: string[];
 }
 
 interface Disk {
@@ -85,8 +89,28 @@ const CONTACT_MS = 12 * 3_600_000;
 const STUCK_FAILS = 5;
 const STUCK_RETRY_MS = 5 * 60_000;
 const EMPTY: Disk = { permissions: { notifications: false, battery: false, exact_alarms: false, location: false }, tracking_on: false, told: false, rules: [], language: 'en', hub: null, pairing: null, pending: null, pair_error: null, people: [], session: null, trips: [], queue: [], photos: [], notices: [], last_notice: 0, offset: 0 };
-/** What the stand-in's camera takes: one grey dot, a JPEG as far as the hub looks. */
+/** What the stand-in's camera takes where nothing can be drawn (Node): a JPEG as far as the hub looks, no image in it. */
 const PICTURE = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 16, 0x4a, 0x46, 0x49, 0x46, 0, 1, 1, 0, 0, 1, 0, 1, 0, 0, 0xff, 0xd9]);
+/** ⚠️ 12r QA R-17: a tall JPEG like a phone's screenshot, 720 × 1280, with the text big on it. */
+async function drawn(lines: string[]): Promise<Uint8Array> {
+  const canvas = typeof document === 'undefined' ? null : document.createElement('canvas');
+  if (canvas === null) return PICTURE;
+  [canvas.width, canvas.height] = [720, 1280];
+  const pen = canvas.getContext('2d');
+  if (pen === null) return PICTURE;
+  pen.fillStyle = '#fff';
+  pen.fillRect(0, 0, 720, 1280);
+  pen.fillStyle = '#0a7d3c';
+  pen.fillRect(0, 0, 720, 160);
+  pen.fillStyle = '#fff';
+  pen.font = '600 48px sans-serif';
+  pen.fillText('Test payment sent', 40, 100);
+  pen.fillStyle = '#111';
+  pen.font = '700 88px sans-serif';
+  lines.forEach((l, i) => pen.fillText(l, 40, 340 + i * 180, 640));
+  const jpeg = await new Promise<Blob | null>((done) => canvas.toBlob(done, 'image/jpeg', 0.8));
+  return jpeg === null ? PICTURE : new Uint8Array(await jpeg.arrayBuffer());
+}
 const WAIT = new Set(['GUEST_NETWORK_FORBIDDEN', 'HUB_NOT_PROVISIONED', 'HOST_NOT_ALLOWED']);
 
 /** RC-3, as AnswerRule.kt. */
@@ -243,7 +267,7 @@ export function riderStandIn(deps: StandInDeps): StandIn {
   /** PH-2: after their payments and the trips; the hub's no is final. */
   async function sendPhotos(staff: string, token: string): Promise<void> {
     for (const p of disk.photos.filter((x) => x.state === 'send' && x.staff_id === staff)) {
-      const a = await ask('POST', `/delivery/door-payments/${p.door_payment_id}/photo`, { ...device(), 'X-Session-Token': token }, PICTURE);
+      const a = await ask('POST', `/delivery/door-payments/${p.door_payment_id}/photo`, { ...device(), 'X-Session-Token': token }, await (deps.picture ?? drawn)([...(p.shows ?? []), ...(p.reference === undefined ? [] : [p.reference])]));
       if (a.status !== null && outcome(a) === 'retry') return;
       const o = settle(a);
       if (o !== 'done' && o !== 'refused') return;
@@ -375,7 +399,7 @@ export function riderStandIn(deps: StandInDeps): StandIn {
           { type: 'MarkDeliveryDelivered', extra: {}, card: { what: 'delivered' } },
         ];
       },
-      (all) => all.map((p) => (p.photo_id === a.photo_id ? { ...p, state: 'tapped', door_payment_id } : p)),
+      (all) => all.map((p) => (p.photo_id === a.photo_id ? { ...p, ...(reference === null ? {} : { reference }), state: 'tapped', door_payment_id } : p)),
     );
   }
 
@@ -384,9 +408,10 @@ export function riderStandIn(deps: StandInDeps): StandIn {
     if (at === null) throw new RiderRefused('not_found');
     if (at.stop.state !== 'out') throw new RiderRefused('already_done');
     const reference = numberOf(a.reference);
-    if (!at.stop.dues.some((d) => d.mode_id === a.mode_id && d.kind !== 'cash')) throw new RiderRefused('bad_choice');
+    const due = at.stop.dues.find((d) => d.mode_id === a.mode_id && d.kind !== 'cash');
+    if (due === undefined) throw new RiderRefused('bad_choice');
     const photo_id = deps.newId();
-    const one: Photo = { photo_id, staff_id: at.trip.staff_id, order_id: a.order_id, mode_id: a.mode_id, ...(reference === null ? {} : { reference }), at: deps.now(), state: 'ready', door_payment_id: null };
+    const one: Photo = { photo_id, staff_id: at.trip.staff_id, order_id: a.order_id, mode_id: a.mode_id, ...(reference === null ? {} : { reference }), at: deps.now(), state: 'ready', door_payment_id: null, shows: [at.stop.token_label, due.label, `Rs ${(due.due_minor / 100).toLocaleString('en')}`] };
     write({ photos: [...disk.photos.filter((p) => p.order_id !== a.order_id || p.state !== 'ready'), one] });
     return photo_id;
   }

@@ -35,8 +35,9 @@ function hub(r: Req): { status: number; body: unknown } {
   }
 }
 
-const make = (): StandIn =>
+const make = (more: Partial<Parameters<typeof riderStandIn>[0]> = {}): StandIn =>
   riderStandIn({
+    ...more,
     fetch: (async (url: string, init?: RequestInit) => {
       const r: Req = { path: url, headers: (init?.headers ?? {}) as Record<string, string>, body: init?.body === undefined ? null : (typeof init.body === 'string' ? (JSON.parse(init.body) as Record<string, unknown>) : { bytes: [...(init.body as Uint8Array).slice(0, 3)] }) };
       calls.push(r);
@@ -142,6 +143,18 @@ describe('[12r §8.2] riderStandIn', () => {
     calls = [];
     await phone.round();
     expect(calls.map((c) => c.path)).toEqual(['/queries/my-trips']);
+  });
+
+  // ⚠️ 12r QA R-17: where there is a canvas the picture shows the order, the number and the amount; the kit's check looks at it in Chromium
+  it('[R-17] the picture gets the order, the number typed and the amount', async () => {
+    const lines: string[][] = [];
+    phone = make({ picture: async (l: string[]) => (lines.push(l), new Uint8Array([0xff, 0xd8, 0xff, 0xd9])) });
+    await onTrip(OPEN);
+    const photo_id = (await phone.takePhoto({ order_id: 'O11', mode_id: 'M_JC', reference: '0412' }))!;
+    await phone.deliver({ order_id: 'O11', mode_id: 'M_JC', reference: '0412 77', photo_id });
+    now += 10_000;
+    await phone.round();
+    expect(lines).toEqual([['D11', 'JazzCash', 'Rs 1,580', '0412 77']]);
   });
 
   it('undo takes the payment and its picture back; a refused payment is one card and does not stop Delivered', async () => {
