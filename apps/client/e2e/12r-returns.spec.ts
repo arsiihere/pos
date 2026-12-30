@@ -283,6 +283,19 @@ test('[row 10] (ur) a payment nobody recorded: the trip, the order, the number; 
     const when = c.page.locator(`[data-find-trip="${t.trip_id}"] small`);
     const [time, all] = [(await when.locator('bdi').boundingBox())!, (await when.boundingBox())!];
     expect(time.x + time.width).toBeGreaterThan(all.x + all.width - 4);
+    // … and the time itself is not turned round: "6:42 PM", the hour left of PM
+    const [hour, pm] = await when.locator('bdi').evaluate((el) => {
+      const text = el.firstChild as Text;
+      const at = (from: number, to: number) => {
+        const r = document.createRange();
+        r.setStart(text, from);
+        r.setEnd(text, to);
+        return r.getBoundingClientRect().left;
+      };
+      const [h, m] = [text.data.search(/\d+:\d\d/), text.data.search(/[AP]M/)];
+      return [at(h, h + 1), at(m, m + 1)];
+    });
+    expect(hour!, 'the hour stands left of PM').toBeLessThan(pm!);
     if (process.env['R60_PIC']) await c.page.screenshot({ path: `${process.env['R60_PIC']}/r69-ur.png` });
     await c.page.locator(`[data-find-trip="${t.trip_id}"]`).click();
     await c.page.locator(`[data-find-order="${a}"]`).click();
