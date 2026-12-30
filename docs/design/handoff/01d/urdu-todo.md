@@ -13,8 +13,6 @@ Needs native review as well: every 01d entry in `ur.ts` (frame drafts), and `ale
 | `requests.empty` | No requests waiting. |  |
 | `answer.accept` | Accept |  |
 | `answer.decline` | Decline |  |
-| `answer.pin_title_approve` | {name}, enter your PIN to approve |  |
-| `answer.pin_title_reject` | {name}, enter your PIN to reject |  |
 | `answer.done_approved` | Approved |  |
 | `answer.done_rejected` | Rejected |  |
 | `answer.waiting_for` | Waiting for {name} or a manager. |  |

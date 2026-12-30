@@ -25,7 +25,7 @@ test('[02b LF-3] "Drinks first?": both answers stand whole inside the order, eac
   g = await bootDineHub({ menu: (m) => ({ ...m, items: m.items.map((i) => (i.item_id === itemId('Raita') ? { ...i, is_ready_item: true } : i)) }) });
   for (const lang of ['en', 'ur'] as const) {
     const s = await ui.screenOn(browser, g.baseURL, g.tablet1, { viewport: { width: 1316, height: 898 }, lang });
-    await ui.signIn(s.page, 'Bilal', PEOPLE.bilal.pin);
+    await ui.signInLanded(s.page, 'Bilal', PEOPLE.bilal.pin);
     await ui.openTable(s.page, 'T1', floorOf('T1'));
     const seat = ui.sheet(s.page).locator('[data-seat-sheet]');
     await seat.locator('.dn-guests').getByRole('button', { name: '2', exact: true }).click();
@@ -105,7 +105,7 @@ const rows = (el: Element) => {
 test('[02b LF-4] Urdu floor: a free table reads "free" and under it its seats on one row', async ({ browser }) => {
   g = await bootDineHub();
   const s = await ui.screenOn(browser, g.baseURL, g.tablet1, { viewport: { width: 1280, height: 800 }, lang: 'ur' });
-  await ui.signIn(s.page, 'Bilal', PEOPLE.bilal.pin);
+  await ui.signInLanded(s.page, 'Bilal', PEOPLE.bilal.pin);
   await s.page.evaluate((id) => (window.location.hash = `#/tables?floor=${id}`), floorOf('T1'));
   const seats = s.page.locator('.dn-t--free .dn-t__n');
   await expect(seats.first()).toBeVisible();
@@ -137,7 +137,7 @@ test('[05 PC-9] the open bill at the desk: a weight and its unit stay on one row
   for (const [i, grams] of weights.entries()) await sana.command(request, 'SetLineWeight', { order_item_id: `PC9-${i}`, quantity: grams });
   for (const lang of ['en', 'ur'] as const) {
     const s = await ui.screenOn(browser, g.baseURL, g.counter1, { viewport: { width: 1316, height: 898 }, lang });
-    await ui.signIn(s.page, PEOPLE.sana.name, PEOPLE.sana.pin);
+    await ui.signInLanded(s.page, PEOPLE.sana.name, PEOPLE.sana.pin); // the landing first, then the hash
     await s.page.evaluate(() => (window.location.hash = '#/bills'));
     await s.page.locator('.dk-row', { hasText: 'T1' }).first().click();
     const q = s.page.locator('.dk-ln .q');
@@ -165,7 +165,7 @@ test('[02b LF-5] a low tablet (1000 x 528) with "Drinks first?" and "1 order not
   g = await bootDineHub({ menu: (m) => ({ ...m, items: m.items.map((i) => (i.item_id === itemId('Raita') ? { ...i, is_ready_item: true } : i)) }) });
   for (const [lang, table] of [['en', 'T1'], ['ur', 'T2']] as const) {
     const s = await ui.screenOn(browser, g.baseURL, g.tablet1, { viewport: { width: 1000, height: 528 }, lang });
-    await ui.signIn(s.page, 'Bilal', PEOPLE.bilal.pin);
+    await ui.signInLanded(s.page, 'Bilal', PEOPLE.bilal.pin);
     await ui.openTable(s.page, table, floorOf(table));
     const seat = ui.sheet(s.page).locator('[data-seat-sheet]');
     await seat.locator('.dn-guests').getByRole('button', { name: '2', exact: true }).click();
@@ -215,7 +215,7 @@ test('[02b LF-6, LF-7] weights on the waiter\'s tablet: one row in "Sent" and in
   g = await bootDineHub();
   for (const [lang, table] of [['en', 'T1'], ['ur', 'T2']] as const) {
     const s = await ui.screenOn(browser, g.baseURL, g.tablet1, { viewport: { width: 1316, height: 898 }, lang });
-    await ui.signIn(s.page, 'Bilal', PEOPLE.bilal.pin);
+    await ui.signInLanded(s.page, 'Bilal', PEOPLE.bilal.pin);
     await ui.openTable(s.page, table, floorOf(table));
     const seat = ui.sheet(s.page).locator('[data-seat-sheet]');
     await seat.locator('.dn-guests').getByRole('button', { name: '2', exact: true }).click();
