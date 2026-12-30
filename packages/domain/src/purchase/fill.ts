@@ -18,15 +18,20 @@ export interface OrderFill {
 const OVER: ReadonlySet<string | null> = new Set(['came', 'declined']);
 export const takesGoods = (closed_reason: string | null): boolean => !OVER.has(closed_reason);
 
-/** O-21: per line of the delivery, the oldest due first, each up to its rest; what is over goes to the last of them. */
+/**
+ * O-21: per line of the delivery, the oldest due first, each up to its rest; what is over goes to the last of them. A line
+ * that has arrived (O-24: at most 2 % is missing) takes nothing while another picked one waits (QA P8B-45).
+ */
 export function fillOrders(orders: readonly FillOrder[], goods: readonly { stock_item_id: string; qty: number }[]): OrderFill[][] {
   const byDay = [...orders].sort((a, b) => (a.due_date < b.due_date ? -1 : a.due_date > b.due_date ? 1 : a.order_no - b.order_no));
   const newest = orders.reduce((a, b) => (b.order_no > a.order_no ? b : a));
   const given = new Map<string, number>();
   const key = (o: FillOrder, l: FillOrder['lines'][number]): string => `${o.order_id} ${l.order_line_id}`;
   return goods.map(({ stock_item_id, qty }) => {
-    const takers = byDay.flatMap((o) => o.lines.filter((l) => l.stock_item_id === stock_item_id && takesGoods(l.closed_reason)).map((l) => ({ o, l })));
-    if (takers.length === 0) return [{ order_id: newest.order_id, order_line_id: null, qty }];
+    const all = byDay.flatMap((o) => o.lines.filter((l) => l.stock_item_id === stock_item_id && takesGoods(l.closed_reason)).map((l) => ({ o, l })));
+    if (all.length === 0) return [{ order_id: newest.order_id, order_line_id: null, qty }];
+    const waiting = all.filter(({ l }) => !arrivedEnough(l.qty, l.arrived));
+    const takers = waiting.length === 0 ? all : waiting;
     let left = qty;
     const out: OrderFill[] = [];
     takers.forEach(({ o, l }, i) => {

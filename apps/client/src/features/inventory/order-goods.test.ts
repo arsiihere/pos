@@ -48,6 +48,13 @@ describe('[15 O-18] the picked orders fill the form', () => {
     // some more of it does come: against what was still missing
     expect(orderedItems([near])[0]).toMatchObject({ rest: 1_000 });
   });
+  it('[O-24; QA P8B-45] two orders, one lacks at most 2 %: "100 g less" and the rest below it say the same', () => {
+    const one = (no: number, qty: number, arrived: number) => picked(no, { lines: [{ ...order(no).lines[0]!, qty, arrived, rest: qty - arrived }] });
+    const orders = [one(42, 10_000, 9_800), one(45, 10_000, 0)];
+    const f = (qty: string) => form(orders, { lines: [row({ qty })] });
+    expect(leftOf(f('9.9'), ITEMS)).toEqual({ orders: [], items: [] });
+    expect(leftOf(f('9'), ITEMS)).toMatchObject({ orders: [{ order: { order_no: 45 } }], items: [{ of: 10_000, qty: 1_000 }] });
+  });
   it('what is typed stays, and answering "yes" adds no row', () => {
     const typed: ReceiveForm = { ...FORM, lines: [row({ qty: '11' })] };
     expect(real(withOrders(typed, [picked(41)], ITEMS, unit))).toMatchObject([{ stock_item_id: 'CH', qty: '11' }, { stock_item_id: 'TI' }]);
