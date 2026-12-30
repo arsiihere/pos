@@ -635,6 +635,24 @@ describe('an any-time form (pictures 85 – 87)', () => {
     await tap('Put right', '[data-sent="S1"]');
     expect(buttons('Send')).toHaveLength(1);
   });
+  it('[QA P9-26] changed, and then deleted, while it was filled: only "no longer used" is said, and once', async () => {
+    vi.useFakeTimers();
+    await any();
+    await typeAll();
+    hub.day = day({ forms: [anyTime(0, { form: { ...FREEZER, rev: 2, fields: FREEZER.fields.slice(1) } })] });
+    await reread();
+    expect(say('[data-fill]')).toContain('This form was just changed.');
+    hub.day = day({ forms: [anyTime(1, { form: { ...FREEZER, rev: 2 }, can_fill: false })] });
+    await reread();
+    expect(say('[data-fill]')).toBe('This form is no longer used.');
+    m.unmount();
+    m = mount();
+    await any({ day: day() });
+    await typeAll();
+    hub.answers = [() => ((hub.day = day({ forms: [anyTime(1, { can_fill: false })] })), no('CONFIG_STALE', { entity: 'form', gone: true }))];
+    await tap('Send');
+    expect(say('[data-fill]')).toBe('This form is no longer used.');
+  });
   it('the day is full, and a form changed too often', async () => {
     await any({ subs: SENT });
     await typeAll();

@@ -257,6 +257,8 @@ export function AnyForm({ day, of, againForms }: { day: Day; of: AnyFormWire; ag
     </span>
   );
 
+  // P9-26: nothing new can be sent, so nothing asks for it; the box below says why
+  const moot = !canFill && said !== null && [tf('form_changed'), tf('form_gone'), tf('new_day')].includes(said.text);
   return (
     <div className="tf-cols">
       <section className="kh-card tf-form" ref={box} data-fill={right === null ? 'new' : 'right'}>
@@ -270,7 +272,7 @@ export function AnyForm({ day, of, againForms }: { day: Day; of: AnyFormWire; ag
             <b>{tf('too_late')}</b>
           </div>
         )}
-        {!passed && said !== null && (
+        {!passed && said !== null && !moot && (
           <div className={`kh-note${said.tone === 'ok' ? ' is-ok' : ''}`} role={said.tone === 'ok' ? 'status' : 'alert'} ref={topAt}>
             <b>{said.text}</b>
             {said.of !== undefined && (
