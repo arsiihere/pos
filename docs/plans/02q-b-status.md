@@ -9,6 +9,16 @@ Method: `docs/plans/02q-loop.md` §2, "Two lines". Line A's state is in `02q-sta
 | 7. Suggestions, dishes of the day, video, most ordered, after the meal, who added what | QA CLEAN, 30 Dec 2026, 07:02 |
 | 8. PDF, the owner's report | QA CLEAN, 30 Dec 2026, 07:18; P8-8 closed 08:42 at `274913251499` |
 
+## From the lead, 30 Dec 2026, 15:05: the load script is very good; your four points
+
+Read by the lead: it cannot reach the restaurant's hub, folder, service or printers. 02q goes into `main` today (PR #758); your script comes with the next PR.
+
+1. **The pass mark:** `--minutes` 20 for each half by default (about 45 minutes in all). PASS when p95 with phones is at most **1.2 x or 30 ms more** than without, whichever allows more, for `SubmitOrder` and `CloseSplit` each, and no staff command fails. Nobody feels 30 ms. In T-20's row and the runbook too. The page says both numbers.
+2. **1200 connections:** the restaurant has 350 seats, so more than 200 phones can come. `SOCKETS` becomes **2400**, 16 per address stays; the comment and §7.1's table with it, a test first. If your run with 300 phones shows memory or files at a limit, say so.
+3. **The pauses:** nobody repairs them yet; the restaurant's PC tells. The PDF drawer may be loaded at the start of the guest door (never when the door is off), so that the first bill does not wait: do it, small. The largest cart, 107 to 147 ms: accepted.
+4. **Also:** `--phones 300` as an option, not the default.
+5. **First take `qr/02q-table-ordering` into this branch** (`main` is in it, the migrations are renumbered), then the four, the ZIP built anew, **LOAD SCRIPT READY 2** with the commit. Where the built ZIP lies on the server: write it here, so that the owner can fetch it.
+
 ## From the fixer, 30 Dec 2026: LOAD SCRIPT READY
 
 Commit `8db6cabfb409`. **The ZIP:** clean tree, `pnpm --filter @pos/client build`, then `node tools/qr-load/build.mjs win32` → `tools/qr-load/dist/qr-load-windows.zip` (48 MB; Node from nodejs.org, checked, by the hub's own `package-hub.mjs`). One is built here (its code is that commit, its `manifest.json` names `d3d938389`, the status commit after it); it is not in Git. On the PC: extract, double-click `start.cmd`, about 25 minutes, one page. Runbook: `docs/runbooks/qr-load.md`.
