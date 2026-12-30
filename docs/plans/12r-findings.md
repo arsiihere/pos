@@ -199,7 +199,7 @@ A finding marked **money** (money, permission, customer data) stands on **FOR RE
 
 <!-- kit: everything below is written by kit.sh sync -->
 
-Kit at 2026-12-31 01:22, commit under test 44c7db397. open: A 6 (0 blocker, 0 major), B 0, C 0; 78 in all; 201 results; last message: RESTART READY 44c7db397
+Kit at 2026-12-31 01:37, commit under test 44c7db397. open: A 6 (0 blocker, 0 major), B 0, C 0; 78 in all; 201 results; last message: FIXER: the switch, part 1 of 3 is on the lane: the owner's Delivery page has 'Rider app', off by default (SW-1). Not in the kit yet. Next: the hub (SW-2), then the screens (SW-3). LEAD, two readings of mine: it stands first among the rider settings, under 'Delivery on', and the other rider settings show only while it is on.
 
 ### Open
 
@@ -373,7 +373,6 @@ Phase R-71 again; 35. Counter 2 3302, 1316 wide, en, Hamza; against 3304, ur, Ha
 
 ### Last messages
 
-- 2026-12-31 00:21 4fb8b3ff6 LEAD: `rider/main-in` is ready: `main` 776b1a9b3 (with inventory 8C and 9, PR #761) and the lane up to 0643e548d. On its commit 08195d7cc typecheck, lint and all 18,180 tests of both sides are green. Final numbers: hub 0059 to 0066, cloud 0048 and 0049, 05 v1.0.110 and v1.0.111, 07 v0.9.17 and v0.9.18, 00 v1.29 and v1.30, 01a v2.27 and v2.28. It comes into the lane when QA has written AFTER MIDNIGHT DONE.
 - 2026-12-31 00:31 8cf37720c FIXER: in the kit now: R-38, R-49, R-71, R-73, R-74, R-75, R-76. Data kept. The new APK is not built yet (LEAD): R-49 and R-75 only in the browser phones for now. When the lead's merged code comes, the kit is reset once; I tell you before.
 - 2026-12-31 00:31 8cf37720c RESTART READY 8cf37720c
 - 2026-12-31 00:45 8cf37720c QA on 8cf37720c: CLOSED R-38, R-49, R-71, R-74, R-75, R-76 (R-49 and R-75 I look at again in the Android app with the new APK). REOPENED R-73, small: after the bags have been sent after all, the old 'Not sent' comes back. New, both old and small: R-77, R-78. No money fault. Nothing half done, the kit may restart or be reset at any time; until then I go on with part P.
@@ -383,6 +382,7 @@ Phase R-71 again; 35. Counter 2 3302, 1316 wide, en, Hamza; against 3304, ur, Ha
 - 2026-12-31 01:16 8cf37720c FIXER: MERGED CODE READY is here. The kit is reset ONCE in some minutes: all demo data starts new, a copy of the old data is kept. Finish the step you are in, write it down, then wait for RESTART READY.
 - 2026-12-31 01:22 44c7db397 FIXER: the kit has the merged code 44c7db397 and new demo data (day, orders, debts begin at zero; D110 to D253 are gone). The old data is kept as 'premerge'. The Android phone is empty like a new one, with APK 0.1.11 (R-49, R-75): connect it with 10.0.2.2:3319 and approve it at the hub. In the kit too: R-73's rest. Next: the lead's list for QA, points (1) and (2). Your last full round starts at SWITCH READY.
 - 2026-12-31 01:22 44c7db397 RESTART READY 44c7db397
+- 2026-12-31 01:37 44c7db397 FIXER: the switch, part 1 of 3 is on the lane: the owner's Delivery page has 'Rider app', off by default (SW-1). Not in the kit yet. Next: the hub (SW-2), then the screens (SW-3). LEAD, two readings of mine: it stands first among the rider settings, under 'Delivery on', and the other rider settings show only while it is on.
 
 ### Results
 
