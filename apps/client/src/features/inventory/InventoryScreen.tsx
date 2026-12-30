@@ -12,7 +12,7 @@ import { createDayWatch } from '../staff/orders/order-screen/day-open';
 import { START_DAY_HREF } from '../staff/orders/order-screen/DayNotStarted';
 import { useShell } from '../staff/shell/hooks';
 import { inventoryApi, type InventoryApi } from './api';
-import { afterChange, goodsOfReceipt, isOut } from './bill';
+import { afterChange, goodsOfReceipt, isOut, lineQty } from './bill';
 import { bare, billsKey, draftKey, EMPTY_BILLS, EMPTY_DRAFT, isApart, keptKey, lastUnit, loadBills, loadDraft, rememberUnit, saveBills, saveDraft, type ApartForm, type BillForm, type BillsDraft, type CountDraft, type Draft, type FormDay, type Line, type MoveForm, type OpenForm, type PriceForm, type ReceiveForm, type UndoForm } from './draft';
 import { DeliveriesPage, DeliveriesRow, DL_START, type DlPlace } from './Deliveries';
 import { adviceFor, countsNotSaved, endEntry, entryDay, ENTRY_CHANGED, ENTRY_SAVED, isLastNight, isMove, isStuck, loadEntry, loadRefused, OLD_MS, outcomeOf, saveEntry, saveRefused, type Entry, type Outcome, type Refused } from './entry';
@@ -27,7 +27,7 @@ import { day as billDay, named, rs } from '../suppliers/format';
 import { FormsCard } from '../forms/FormsCard';
 import { NewSupplier } from '../suppliers/SuppliersScreen';
 import { AskDialog, EntryFirst, EntrySlot, Field, Fields, FormDialog, HubAway, Info, LargeDialog, Page, SendButton, StateLine, Summary, Toggle, keepFocus, useCanSend, useClearOfBar } from './parts';
-import { costLabel, costValue, entryParts, errorText, fillLine, firstUnit, isolated, itemText, perWords, qtyText, readQty, unitLabel } from './qty';
+import { costLabel, costValue, entryParts, errorText, fillLine, firstUnit, isolated, itemText, perWords, qtyText, readQty } from './qty';
 import { closeApi } from './close/api';
 import { useHashRoute } from '../../app/router';
 import { CloseSection, type CloseAnswer, type ClosePage } from './close/CloseSection';
@@ -970,7 +970,7 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
   };
   /** the entry's items for its card: as typed */
   const itemsOf = (lines: readonly Line[], items: readonly { stock_item_id: string; name: string }[]): Entry['items'] =>
-    lines.filter((l) => l.stock_item_id !== '' && !isOut(l)).map((l) => ({ id: l.stock_item_id, name: items.find((x) => x.stock_item_id === l.stock_item_id)?.name ?? '', qty: `${l.qty.trim()} ${unitLabel(l.unit)}` }));
+    lines.filter((l) => l.stock_item_id !== '' && !isOut(l)).map((l) => ({ id: l.stock_item_id, name: items.find((x) => x.stock_item_id === l.stock_item_id)?.name ?? '', ...lineQty(l) }));
   /** S1a-8: refused here, before any send: the line is about one box and goes when that box changes */
   const refuse = (f: OpenForm, e: { error: string; at: string }) => setFormMsg({ text: e.error, at: e.at, was: valueAt(f, e.at) });
   /** E5-17, E5-18: stored amounts this send takes away are asked first */

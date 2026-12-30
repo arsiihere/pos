@@ -214,6 +214,9 @@ const linesKey = (v: Version): string => JSON.stringify(v.lines.map((l) => [l.st
 /** approved as it was written is no change */
 const approvedAs = (a: Version, b: Version): boolean => a.waits && !b.waits && linesKey(a) === linesKey(b);
 
+/** of a closed line: what the reason is for (QA P8B-47) */
+const notCome = (l: PurchaseOrderWire['lines'][number]): number => (l.arrived > 0 && l.arrived < l.qty ? l.qty - l.arrived : l.qty);
+
 /** O-11, O-22: what somebody else wrote on this order since the page was opened: who, when and what */
 function News({ was, now }: { was: PurchaseOrderResponse; now: PurchaseOrderResponse }) {
   const { clock } = useShell();
@@ -231,7 +234,7 @@ function News({ was, now }: { was: PurchaseOrderResponse; now: PurchaseOrderResp
   return (
     <div className="kh-note" role="alert" data-news="">
       {sent.map((x) => <b key={x}>{x}</b>)}
-      {closed.map((l) => <b key={l.order_line_id}>{`${named(l.name)} ${amount(l.qty, l.stock_unit)}: ${po(`r.${l.closed_reason!}`)}`}</b>)}
+      {closed.map((l) => <b key={l.order_line_id}>{`${named(l.name)} ${amount(notCome(l), l.stock_unit)}: ${po(`r.${l.closed_reason!}`)}`}</b>)}
       {moved && <b>{`${po('needed_on')} ${longDay(o.due_date)}`}</b>}
     </div>
   );
@@ -297,7 +300,7 @@ function Detail({ row, listToday, onPaper, onChange, onDone, asleep }: { row: Pu
       {some ? <Came o={o} deliveries={data?.deliveries ?? []} /> : rest.length > 0 && <LinesTable lines={rest} />}
       {o.lines.some((l) => l.closed_reason !== null) && (
         <ul className="og-sum">
-          {o.lines.flatMap((l) => (l.closed_reason === null ? [] : [<li key={l.order_line_id}><span><b dir="auto">{l.name}</b> {amount(l.arrived > 0 && l.arrived < l.qty ? l.qty - l.arrived : l.qty, l.stock_unit)}</span><span className="kh-sub">{po(`r.${l.closed_reason}`)}</span></li>]))}
+          {o.lines.flatMap((l) => (l.closed_reason === null ? [] : [<li key={l.order_line_id}><span><b dir="auto">{l.name}</b> {amount(notCome(l), l.stock_unit)}</span><span className="kh-sub">{po(`r.${l.closed_reason}`)}</span></li>]))}
         </ul>
       )}
       {totalOf(rest).minor !== null && !some && <p className="kh-big">{rs(totalOf(rest).minor!)}</p>}

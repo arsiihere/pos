@@ -102,6 +102,19 @@ export function withoutOrders(f: ReceiveForm, items: readonly FormItem[], filled
   return { ...f, orders: undefined, separate: undefined, only_typed: undefined, picked_here: undefined, rest: undefined, billing: undefined, lines: lines.length < CHUNK ? [...lines, EMPTY_LINE] : lines };
 }
 
+/**
+ * O-25 (QA P8B-46): the form was open when an ordered item was switched off: its row has no box any more, so it goes, and
+ * the other goods are received as usual. `lost` = what stood written in one: the form says it by name.
+ */
+export function withoutOff(f: ReceiveForm, items: readonly FormItem[]): { form: ReceiveForm; lost: Array<{ name: string; line: Line }> } {
+  const off = orderedItems(f.orders ?? []).filter((o) => known(o, items) === undefined);
+  const gone = f.lines.filter((l) => off.some((o) => o.stock_item_id === l.stock_item_id));
+  if (items.length === 0 || gone.length === 0) return { form: f, lost: [] };
+  const lines = f.lines.filter((l) => !gone.includes(l));
+  const lost = gone.filter((l) => l.absent !== true && l.qty.trim() !== '');
+  return { form: { ...f, lines: lines.every((l) => !isBlank(l)) && lines.length < CHUNK ? [...lines, EMPTY_LINE] : lines }, lost: lost.map((line) => ({ line, name: off.find((o) => o.stock_item_id === line.stock_item_id)!.name })) };
+}
+
 /** O-18: the order's rate stands where last time's would, grey */
 export function atOrderRates<T extends BillItem>(items: readonly T[], orders: readonly PickedOrder[] | undefined): T[] {
   const rates = new Map(orderedItems(orders ?? []).flatMap((o) => (o.rate_minor === null || o.rate_minor === 0 ? [] : [[o.stock_item_id, o] as const])));

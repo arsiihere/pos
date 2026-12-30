@@ -22,6 +22,14 @@ describe('fillOrders [15 O-21, T-11]', () => {
     expect(fillOrders(o, [{ stock_item_id: 'CH', qty: kg(8) }])[0]).toEqual([{ order_id: 'A', order_line_id: 'a1', qty: kg(2) }, { order_id: 'B', order_line_id: 'b1', qty: kg(6) }]);
     expect(fillOrders(o, [{ stock_item_id: 'CH', qty: kg(1) }])[0]).toEqual([{ order_id: 'A', order_line_id: 'a1', qty: kg(1) }]);
   });
+  it('[O-24; QA P8B-45] a line that lacks at most 2 % has arrived: another picked order that waits takes the goods', () => {
+    const near = order('A', 42, '2026-12-28', line('a1', 'CH', kg(10), kg(9.8)));
+    const o = [near, order('B', 45, '2026-12-30', line('b1', 'CH', kg(10)))];
+    for (const came of [9.9, 10, 11]) expect(fillOrders(o, [{ stock_item_id: 'CH', qty: kg(came) }])[0]).toEqual([{ order_id: 'B', order_line_id: 'b1', qty: kg(came) }]);
+    // also when it is the later one; and alone it takes what comes
+    expect(fillOrders([{ ...near, due_date: '2026-12-31' }, o[1]!], [{ stock_item_id: 'CH', qty: kg(11) }])[0]).toEqual([{ order_id: 'B', order_line_id: 'b1', qty: kg(11) }]);
+    expect(fillOrders([near], [{ stock_item_id: 'CH', qty: kg(0.2) }])[0]).toEqual([{ order_id: 'A', order_line_id: 'a1', qty: kg(0.2) }]);
+  });
   it('two lines of one item share the rest', () => {
     expect(fillOrders([order('A', 41, '2026-12-28', line('a1', 'CH', kg(12))), order('B', 46, '2026-12-30', line('b1', 'CH', kg(5)))], [{ stock_item_id: 'CH', qty: kg(10) }, { stock_item_id: 'CH', qty: kg(4) }])).toEqual([
       [{ order_id: 'A', order_line_id: 'a1', qty: kg(10) }],

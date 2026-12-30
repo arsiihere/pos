@@ -8,7 +8,7 @@ import { ShellContext, type Shell } from '../staff/shell/hooks';
 import { order, orderPage, TODAY } from '../purchase/test-fixtures';
 import type { InventoryApi } from './api';
 import { InventoryScreen } from './InventoryScreen';
-import { ALLOW, CONFIG_WITH_KINDS, DAY_ID, dayView, fakeHub, KEEPER, NO_ORDERS, NOW, ok, receipt, receiptLine, refused, setValue, shellFor } from './test-fixtures';
+import { ALLOW, CONFIG_WITH_KINDS, DAY_ID, dayView, fakeHub, KEEPER, lost, NO_ORDERS, NOW, ok, receipt, receiptLine, refused, setValue, shellFor } from './test-fixtures';
 
 // 15 v0.3 O-18 – O-29 (08e Phase 8B, pictures 56 – 58, 63, 64): Receive with an order.
 
@@ -169,6 +169,29 @@ describe('15 O-18a: the receiver writes the weight', () => {
     expect(plain($('.og-recv')!.textContent)).not.toContain('37');
     await write('qty.0', '11');
     expect(plain($('[data-rest] b')!.textContent)).toBe('Chicken: 1 kg left, comes tomorrow.');
+  });
+  it('[O-25; QA P8B-46] an item is switched off while the form is kept: it is not asked for any more, the others are saved', async () => {
+    for (const wrote of [false, true]) {
+      await render(hubOf().api, { open: [TWO] });
+      await itCame();
+      await write('qty.0', '12');
+      if (wrote) await write('qty.1', '9');
+      m!.unmount();
+      m = null;
+      const hub = fakeHub({ day: [ok(dayView({ a_items: [goods('CH', 'Chicken'), goods('FLOUR', 'Flour')] }))] });
+      await render(hub.api, { open: [TWO] });
+      if ($('.og-recv') === null) await itCame();
+      expect(plain($('[data-off="ON"]')!.textContent)).toContain('Onion is switched off');
+      expect(field('qty.0').value).toBe('12');
+      expect(said().includes('Onion, 9 kg: this will not be saved')).toBe(wrote);
+      await press('Save, bill later');
+      expect(said()).not.toContain('write what came');
+      expect(sent(hub)).toHaveLength(1);
+      expect(sent(hub)[0]).toMatchObject({ lines: [{ stock_item_id: 'CH', qty_num: 12 }] });
+      m!.unmount();
+      m = null;
+      window.localStorage.clear();
+    }
   });
   it('[QA P8B-13] "Write the bill now" brings the bill into view, once', async () => {
     const seen: string[] = [];
@@ -429,6 +452,16 @@ describe('15 O-26, O-27: bad goods', () => {
     await tap($('[data-bad-done]'));
     await press('Save, bill later');
     expect(sent(hub)[0]).toMatchObject({ lines: [{ stock_item_id: 'CH', unit_name: 'kg', qty_num: 3, qty_den: 1 }], refused: [{ stock_item_id: 'CH', unit_name: 'kg', qty_num: 1, qty_den: 1, charged: true }] });
+  });
+  it('[O-26; QA P8B-44] the entry\'s line names what goes into the stock, and the bad beside it', async () => {
+    await render(hubOf({ receive: [lost] }).api, { open: [mine(41, { lines: [line(41, 'CH', 'Chicken', 4, 170_000)] })] });
+    await itCame();
+    await bad('4', '1.5');
+    await tap($('[data-bad-done]'));
+    await press('Save, bill later');
+    expect(plain($('[data-entry] .inv-un__w')!.textContent)).toContain('Receive · Chicken 2.5 kg (1.5 kg bad, sent back) · ');
+    // QA P8B-48: the bad beside it is not in the item's own left-to-right piece, or Urdu puts it before the name
+    expect(plain($('[data-entry] .inv-un__w bdi[dir="ltr"]')!.textContent)).toBe('Chicken 2.5 kg');
   });
   it('more bad than came is not taken', async () => {
     await render(hubOf().api);

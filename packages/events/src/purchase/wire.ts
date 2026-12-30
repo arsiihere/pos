@@ -74,6 +74,8 @@ export const OrderNeedsItem = z.object({
     .nullable(),
   why_not: z.enum(['never', 'old', 'unit', 'used_not_known']).nullable(),
   last_count: z.object({ business_date: InventoryBusinessDate, qty: Qty }).nullable(),
+  /** O-6: its last count, delivery, transfer or waste, whichever is newest; an amount written on the tablet before it is old */
+  changed_seq: z.number().int().nonnegative().default(0),
   /** prepared goods made of it that were counted on another day */
   not_included: z.array(z.object({ name: z.string(), stock_unit: Unit, qty: Qty, business_date: InventoryBusinessDate })),
   limits: z.object({ min: Qty, max: Qty }).nullable(),

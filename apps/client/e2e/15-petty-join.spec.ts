@@ -176,3 +176,20 @@ test('[T-20; O-33] the supplier\'s page has the line; the join is undone there a
   await says(`[data-entry="${ice}"]`, 'Rs 600');
   expect(JSON.stringify([drawer(), db().prepare('SELECT * FROM petty_cash ORDER BY entry_id').all()])).toBe(money);
 });
+
+test('[QA P8B-42; O-31] "already paid", and somebody else joined it meanwhile: who did it stands in view, the page does not jump', async () => {
+  // all of it paid, so the hub asks; more deliveries than one screen holds, the newest is the first of them
+  let newest = '';
+  for (let i = 0; i < 25; i += 1) newest = await came(SX.rice, 1, 100 + i, { supplier_id: 'KT', settle: 'later' });
+  const paid = await send('pay-supplier-from-counter', 'PaySupplierFromCounter', { supplier_id: 'KT', amount_minor: (10_000 + 25 * 100 + 300) * RS, seen_seq: db().prepare(`SELECT MAX(seq) FROM supplier_lines WHERE supplier_id = 'KT'`).pluck().get() });
+  expect((await answer(kit.hub, kit.owner, (paid['pending'] as { alert_id: string }).alert_id, 'approve')).status).toBe(200);
+  await joinForm(ice);
+  await box(`part.${newest}`).check();
+  await page.locator('[data-form="join"] .kh-ft .btn--primary').click();
+  await says('.dlg', 'is already paid');
+  await send('join-petty-cash', 'JoinPettyCash', { join_id: '01JZZZZZZZZZZZZZZZZZZZZZZA', entry_id: ice, seen_left_minor: 600 * RS, parts: [{ bill_id: newest, amount_minor: 100 * RS }], rest_other: false, confirm_advance: true });
+  await page.locator('.dlg .btn--primary').click();
+  await expect(page.locator('.dlg')).toHaveCount(0);
+  await says('[data-form="join"] [role="alert"]', 'joined this at');
+  await expect(page.locator('[data-form="join"] [role="alert"]')).toBeInViewport();
+});

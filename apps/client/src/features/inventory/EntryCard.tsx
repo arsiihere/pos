@@ -38,9 +38,11 @@ function Line({ e, offset }: { e: Pick<Entry, 'cmd' | 'items' | 'name' | 'at' | 
   const shown = e.cmd === 'count' ? 2 : 1;
   const rest = e.items.length - shown;
   const what = e.cmd === 'close' ? shortDate(e.day.date) : e.items.slice(0, shown).map((x) => itemText(x.name, e.cmd === 'count' ? '' : x.qty)).join(', ');
+  const bad = e.cmd === 'close' ? undefined : e.items[0]?.bad;
   return (
     <p className="inv-un__w">
       {t(TITLE[e.cmd])} · <bdi dir={e.cmd === 'close' ? undefined : 'ltr'}><Moneyed text={what} /></bdi>
+      {bad !== undefined && <> <Moneyed text={bad} /></>}
       {rest > 0 && ` ${fill(t('inventory.entry.more'), { n: String(rest) })}`} · <bdi>{e.name}</bdi> · <bdi className="inv-un__at">{timeText(e.at, offset)}</bdi>
     </p>
   );
@@ -48,7 +50,7 @@ function Line({ e, offset }: { e: Pick<Entry, 'cmd' | 'items' | 'name' | 'at' | 
 
 /** the entry's line as one text, for "Saved: …" */
 export function lineText(e: Pick<Entry, 'cmd' | 'items' | 'name' | 'day'>): string {
-  const what = e.cmd === 'close' ? shortDate(e.day.date) : e.items.map((x) => itemText(x.name, x.qty)).join(', ');
+  const what = e.cmd === 'close' ? shortDate(e.day.date) : e.items.map((x) => `${itemText(x.name, x.qty)}${x.bad === undefined ? '' : ` ${x.bad}`}`).join(', ');
   return `${t(TITLE[e.cmd])} · ${what}`;
 }
 

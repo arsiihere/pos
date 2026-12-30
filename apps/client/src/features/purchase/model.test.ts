@@ -1,6 +1,6 @@
 import { OrderNeedsResponse } from '@pos/events';
 import { describe, expect, it } from 'vitest';
-import { boxText, cameLines, cardsOf, EMPTY_ORDER, homeless, itemStates, minorOf, ofToday, readBox, totalOf, wrongPlates, type OrderDraft } from './model';
+import { boxText, cameLines, cardsOf, EMPTY_ORDER, homeless, itemStates, lookAgain, minorOf, ofToday, readBox, totalOf, wrongPlates, type OrderDraft } from './model';
 import { needs, openLine, TODAY } from './test-fixtures';
 
 // 15 v0.3 O-4 – O-9, O-12 (tests T-1, T-5 on the tablet)
@@ -114,4 +114,20 @@ it('a sum of yesterday is dropped, an order without an answer is not', () => {
   const now = ofToday(kept, TODAY);
   expect(now).toEqual({ ...EMPTY_ORDER, today: TODAY, cards: [locked], as_of_seq: 7, sent_here: ['O'] });
   expect(ofToday(now, TODAY)).toBe(now);
+});
+
+it('[QA P8B-43; O-6] what was written under "Look and write" is put away when the item moved or was counted after it', () => {
+  const d = draft({ today: TODAY, there: { TI: '3', OIL: '18' }, there_seq: { TI: 100, OIL: 100 }, lines: { TI: [{ supplier_id: 'NS', text: '30', keep: false }], CH: [{ supplier_id: 'KT', text: '5', keep: false }] } });
+  expect(lookAgain(d, needs())).toBe(d);
+  const moved = (id: string, changed_seq: number) => needs({ as_of_seq: 140, items: needs().items.map((i) => (i.stock_item_id === id ? { ...i, changed_seq } : i)) });
+  // a move from before it was written was seen by the person
+  expect(lookAgain(d, moved('TI', 100))).toBe(d);
+  const now = lookAgain(d, moved('TI', 131));
+  expect([now.there, now.there_seq, Object.keys(now.lines)]).toEqual([{ OIL: '18' }, { OIL: 100 }, ['CH']]);
+  expect(states(moved('TI', 131), now)['TI']!).toMatchObject({ at: 'look', there: null, qty: null });
+  expect(lookAgain(now, moved('TI', 131))).toBe(now);
+  // counted after it: the count stands, not what was written before
+  const counted = needs({ items: needs().items.map((i) => (i.stock_item_id === 'TI' ? { ...i, changed_seq: 131, why_not: null, there: { qty: 25, came: 0, wasted: 0, used: null, prepared: 0, about: false } } : i)) });
+  expect(states(counted, d)['TI']!.there).toBe(3);
+  expect(states(counted, lookAgain(d, counted))['TI']!).toMatchObject({ at: 'enough', there: 25 });
 });

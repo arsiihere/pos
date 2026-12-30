@@ -132,8 +132,8 @@ Before, and look
 28. The minor bugs marked "looks" that were left from 8A and 8B: each one again.
 29. Every page beside its picture, both languages, three sizes: right to left, minus signs, units, times and dates never reversed, an 80-letter label, no cut letters, no sideways scroll. Say if an Urdu
     line is hard to understand. No text that names a role, no "PO", no word like theft.
-Then add at least 15 scenarios of your own, numbered from 30.
 30. Two words in Urdu (owner, 2026-12-30), on every page of the tablet, the phone, the counter and the owner app, also where an older picture shows it otherwise: units are کلو، گرام، لیٹر (ملی لیٹر), never kg, g, L; a recipe is ریسیپی, never ترکیب. A weight stays in one piece with its unit, number first. Names of units a restaurant made itself (peti) and names of items stay as written. English is unchanged.
+Then add at least 15 scenarios of your own, numbered from 31.
 
 ON ANY BUG keep digging: what you did, what you saw, the correct behaviour with numbers and its row or picture, the one
 broken piece apart from what you proved working, and the connected flows. Screenshot, size, language, person, device, commit.

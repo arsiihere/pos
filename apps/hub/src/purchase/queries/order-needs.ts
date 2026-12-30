@@ -321,6 +321,11 @@ const ORDERED = `SELECT DISTINCT l.stock_item_id, o.supplier_id FROM purchase_or
 /** O-1, O-8: per kg, litre or piece. */
 export const ratePer = (price: number, qty: number, unit: Unit): number => Number(divRound(BigInt(price) * (unit === 'piece' ? 1n : 1_000n), BigInt(qty)));
 
+/** 10. Per item: its newest move that stands. */
+const NEWEST = `
+SELECT i.value AS stock_item_id, (SELECT m.order_seq FROM inventory_moves m WHERE m.stock_item_id = i.value AND m.reversed = 0 ORDER BY m.order_seq DESC LIMIT 1) AS seq
+  FROM json_each(?) i`;
+
 function groupBy<T>(rows: readonly T[], key: (r: T) => string): Map<string, T[]> {
   const out = new Map<string, T[]>();
   for (const r of rows) {
@@ -500,6 +505,7 @@ export function orderNeeds(ctx: QueryCtx, q: OrderNeedsQuery): OrderNeedsRespons
   const { items: known, counts, dayOf, inRecipe, sales } = hand.result();
 
   const ordering = new Map((ctx.branchConfig?.ordering?.items ?? []).map((o) => [o.stock_item_id, o]));
+  const newest = new Map((db.prepare(NEWEST).all(JSON.stringify(known.map(({ t }) => t.item.stock_item_id))) as Array<{ stock_item_id: string; seq: number | null }>).map((r) => [r.stock_item_id, r.seq ?? 0]));
   const brought = groupBy(db.prepare(BROUGHT).all() as Brought[], (r) => r.stock_item_id);
   const ordered = groupBy(db.prepare(ORDERED).all() as Array<{ stock_item_id: string; supplier_id: string }>, (r) => r.stock_item_id);
 
@@ -529,6 +535,7 @@ export function orderNeeds(ctx: QueryCtx, q: OrderNeedsQuery): OrderNeedsRespons
       // O-6: nothing says what was used of an item no recipe knows, once the day it was counted on is over
       why_not: typeof stands.counted === 'string' ? stands.counted : stands.known ? null : 'used_not_known',
       last_count: last === undefined || last.stock_unit !== unit || !dayOf.has(last.business_day_id) ? null : { business_date: dayOf.get(last.business_day_id)!.business_date, qty: last.qty },
+      changed_seq: Math.max(newest.get(id) ?? 0, last?.seq ?? 0),
       not_included: stands.not_included,
       limits: fits && o.min_qty !== undefined && o.max_qty !== undefined && o.max_qty > o.min_qty ? { min: o.min_qty, max: o.max_qty } : null,
       safety_bp: (fits ? o.safety_bp : undefined) ?? SAFETY_BP,

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { afterChange, amountOf, billView, boxesOf, goodsOfReceipt, type BillItem } from './bill';
+import { afterChange, amountOf, billView, boxesOf, goodsOfReceipt, lineQty, type BillItem } from './bill';
 import type { Line, OpenForm } from './draft';
 import { valueAt } from './forms';
 import { lastTime, receipt, receiptLine } from './test-fixtures';
@@ -113,4 +113,15 @@ describe('[08 S1a-8] which change makes a red line go: valueAt', () => {
     expect(at({ price: '500' }, 'qty.0')).toBe(at({}, 'qty.0'));
     expect(at({ unit: 'kg' }, 'pieces.0')).toBe(at({}, 'pieces.0'));
   });
+});
+
+it('[15 O-26; QA P8B-44] a row in words: as typed; with bad goods the good, and the bad beside it', () => {
+  const row = (over: Partial<Line>) => {
+    const q = lineQty({ stock_item_id: 'X', unit: 'kg', qty: '6', pieces: '', price: '', ...over } as Line);
+    return [q.qty, q.bad?.replace(/[\u2066-\u2069]/g, '')];
+  };
+  expect(row({})).toEqual(['6 kg', undefined]);
+  expect(row({ bad: { qty: '0', charged: false } })).toEqual(['6 kg', undefined]);
+  expect(row({ bad: { qty: '1', charged: true } })).toEqual(['5 kg', '(1 kg bad, sent back)']);
+  expect(row({ qty: '6.25', bad: { qty: '1.5', charged: false } })).toEqual(['4.75 kg', '(1.5 kg bad, sent back)']);
 });

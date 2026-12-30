@@ -2,7 +2,7 @@
 
 Method: `docs/plans/08e-loop.md`. Lane `lane-05/inventory-08e`. The lead writes this file until `READY FOR QA`; the fixer adds the kit's state with every push until `READY FOR MERGE`.
 
-**State: READY FOR QA. Phase 8B** (goods against the order, bad goods, what did not come, petty cash joined to deliveries; spec 15 v0.3, the rows O-18 to O-37). Pictures 56 to 64 in `docs/design/08e/phase-8/`. The fixer is now the only one who pushes code here. Phases 1 to 7, S-8 and 8A are DONE and on `main` (8A: PR #754, `0892cbc72`). Built and waiting on their own branches: 8C and 9, one common round after 8B. Nothing runs in the restaurant yet; the trial (`08e-trial.md`) comes after 8B, on the owner's word.
+**State: READY FOR MERGE. Phase 8B** (goods against the order, bad goods, what did not come, petty cash joined to deliveries; spec 15 v0.3, the rows O-18 to O-37). Tested commit: `b9141d691` (QA clean; after it only this file changed; which part of the round was seen on which build stands in "QA CLEAN" below). Pictures 56 to 64 in `docs/design/08e/phase-8/`. The PR and its full CI are the lead's. Phases 1 to 7, S-8 and 8A are DONE and on `main` (8A: PR #754, `0892cbc72`). Built and waiting on their own branches: 8C and 9, one common round after 8B. Nothing runs in the restaurant yet; the trial (`08e-trial.md`) comes after 8B, on the owner's word.
 
 | Phase | State |
 |---|---|
@@ -26,11 +26,13 @@ Method: `docs/plans/08e-loop.md`. Lane `lane-05/inventory-08e`. The lead writes 
 | 1 | Spec READY, pictures approved | done 2026-12-29 | `docs/specs/15_*` O-18 to O-37; `docs/design/08e/phase-8/` 56 to 64 |
 | 2 | Built with TDD | done | domain, events, hub, cloud and client tests of `purchase`, `suppliers`, `inventory`; browser `15-` |
 | 3 | Local checks (no CI on a lane push) | done 2026-12-30 | before the last five fixes of 8A came in: typecheck; hub folders suppliers, purchase, inventory, owner view, alerts 1,129; client folders 2,740; cloud 1,281; browser 08, 14, 15 53; golden day 51. With them: client typecheck, the purchase tests 87, events 593, domain 698 (its last third still runs, see the next push). The full CI runs at the merge PR |
-| 4 | Chrome QA clean | waits for the kit | |
-| 5 | Lead review | after QA | |
-| 6 | Merged to `main` | after QA | |
+| 4 | Chrome QA clean | done 2026-12-30 | tested commit `b9141d691`; P8B-01 to P8B-48; which part on which build stands in "QA CLEAN" |
+| 5 | Lead review | done 2026-12-30 | below |
+| 6 | Merged to `main` | the PR is open, its full CI runs | |
 
 New migrations: hub `0055`, `0056_petty_joins`, cloud `0042_receive_prefilled`. The cloud goes out before the hubs.
+
+**Lead's review, 2026-12-30, `2f03c7e88..b9141d691`:** the code of every QA fix read. No new migration, event, command, right or error code. Three fixes touch a rule: a join of petty cash is measured bill by bill (P8B-16, O-32), a written amount is put away when the item moved after it (P8B-43, O-6), and a line that has arrived takes no goods while another waits (P8B-45, O-21); all three are in the spec. No test skipped. The FULL round was not repeated after `a6a225a71`: accepted, since only P8B-44 to 48 came after it, QA saw each of them and the main path again, and the full CI runs on the PR. **Not checked:** paper on a real 58 mm printer, and nothing on the restaurant's hardware.
 
 ## Phase 8A: DONE list
 
@@ -144,7 +146,51 @@ QA has closed P8B-01 to P8B-39 (the three on `b560ad365`), then the demo data wa
 
 **Eighth build**, P8B-40 (A, ruling of the lead in 14 P-16): "Reduce the bill, goods sent back" on a typed bill told to take goods out of the stock that perhaps never came in. After a typed bill the note asks now: "Did these goods come into your stock?"; deliveries and opening bills keep their text. Checks: typecheck, lint, suppliers and i18n tests 205, browser file 14 green. By the lead's word QA looks at it once in Urdu on the phone and finishes the round it is in.
 
-No bug open besides the re-test of P8B-40.
+QA has closed P8B-40 on `50c94e07b`.
+
+**Ninth build**, two minor bugs of the last round, both A:
+- P8B-42 (O-31): after the question "already paid", a join that was refused because somebody else had joined it jumped to the top of the page, and the reason stood unseen at its end. Closing a dialog gave the focus back and the browser scrolled to it. Now it gives the focus back without scrolling. **This is the dialog every staff page shares** (`features/alerts/ui.tsx`), one line; no other behaviour of it changes.
+- P8B-41 (O-24, looks only): on the tablet a short reason ("It came", "Not needed any more") beside a long item name stays on one line and the name breaks. It was first meant for the common round; it went along because this build was needed anyway.
+
+Checks: 3,488 tests of every file that uses the dialog, 54 browser tests (`15-`, `08-inventory`, `14-`), typecheck and lint green. Both tests failed without the fix.
+
+QA has closed both on `469c1970b`.
+
+**Tenth build**, P8B-43 (**MAJOR**, O-6; in 8A's page, so it is on `main` too): an amount written under "Look and write" went on counting for the rest of the day, also after goods came or the item was counted. 3 kg written, 40 kg came, and the page still said "order 57 kg". Now a delivery, a transfer in, waste or a count of that item after the writing puts the written amount away, with what was typed by hand to order of it: a new count stands by itself, else the box is empty and the person looks once more. Each item of the read `order-needs` says when it last changed (`changed_seq`, one more fixed statement, by the index). No event, command, migration or stored field is new.
+- **For the lead:** O-6 does not say how long a written amount holds. QA offered two answers: add the 40 kg to the 3 kg, or put the 3 kg away. I built the second: what was used since the writing is not known, and it is never a wrong number. Please add it to O-6, or say if you want the first. **Lead: the second is right; it is in 15 v0.3 O-6 now, no code to change.**
+
+Checks: 1,958 related tests, 43 browser tests (`15-`, `08-inventory`), typecheck and lint green. The page's test failed without the fix.
+
+QA has closed P8B-43. **The FULL round on `a6a225a71` is through: no blocker, no major, four minor bugs.**
+
+**Eleventh build**, those four in one, all A; money and stock were right in each:
+
+| Bug | Row | What it was |
+|---|---|---|
+| P8B-44 | O-26 | a delivery with bad goods whose answer was lost: the card said 6 kg and the hub's figure 5 kg. The line of the entry now says "5 kg (1 kg bad, sent back)" |
+| P8B-45 | O-21, O-24 | two picked orders, one lacking at most 2 %: the new goods first filled those 200 g, so the other order stayed open though all of it came. A line that has arrived takes nothing while another picked order waits; `fillOrders` is one rule for the form and the hub. Fills already written stay as they are in their events |
+| P8B-46 | O-25 | an item switched off while the receive form was open or kept: its row was asked for but had no box, so the form could not be saved. The row goes, the others are saved; a weight that stood in it is named as not saved (one new sentence, `po.recv.off_typed`, EN and UR) |
+| P8B-47 | O-22 | an order's page left open while somebody closes the rest: the yellow box named all that was ordered, now only what did not come |
+
+- **For the lead:** O-21 says "oldest due first, each up to its rest". P8B-45 adds: a line that has arrived by O-24 only takes goods when no other picked line of the item waits. Please add it to O-21, or say if you want it otherwise. The new Urdu sentence of P8B-46 needs your look. **Lead: both are right. The rule is in 15 v0.3 O-21 now; the sentence stays as it is. No code to change.**
+
+Checks: 1,862 related tests (and all of `packages/domain`), 54 browser tests (`15-`, `08-inventory`, `14-`), typecheck and lint green. The tests of 45, 46 and 47 failed without the fix.
+
+QA has closed all four on `70ff9302c` and has seen there the 25 items and the main path in a normal tab.
+
+**Twelfth build**, P8B-48 (A, O-26, looks only; made by the fix of P8B-44): in the Urdu card "Not confirmed yet" the bad weight stood before the item's name. "(1 kg bad, sent back)" now stands after the item in the line's own direction; the card and the "Saved" line are the only places that change. Checks: 428 tests of the pages, 43 browser tests (`15-`, `08-inventory`), typecheck and lint green.
+
+**QA CLEAN, 2026-12-30, on `b9141d691`.** P8B-01 to P8B-48 are closed, no decision is open. What was seen on which build:
+
+| Build | Seen by QA |
+|---|---|
+| `a6a225a71` | the FULL round |
+| `70ff9302c` | P8B-44 to 47; scenarios 1, 2, 4, 5, 7, 9, 10, 11, 14, 16 (papers C, E and K, with 25 items); the main path in a normal tab |
+| `b9141d691` | P8B-48 |
+
+The FULL round was not repeated after `a6a225a71`. What changed since then is the code of P8B-44 to 48 only, each with its own tests; the biggest of them is `fillOrders` (P8B-45: which picked order the goods go to), which form and hub share. No CI has run on the lane: the full CI runs at the merge PR.
+
+Not a bug, noted by QA: when the switched-off item is the only one of an order, the red text after Save ("Check the values and try again") does not say why; the grey line above it does.
 
 ## Phase 8A: the kit and the bugs (written by the fixer)
 
