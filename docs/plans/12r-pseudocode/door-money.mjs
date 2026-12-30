@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 import { URL } from 'node:url';
 import console from 'node:console';
 import process from 'node:process';
-const SPEC = new URL('../../specs/12r_Rider_App_Spec_v0.10.md', import.meta.url);
+const SPEC = new URL('../../specs/12r_Rider_App_Spec_v0.11.md', import.meta.url);
 
 // ============================================================ tables: §5 of the spec, plus the few existing ones it touches
 const specSql = readFileSync(SPEC, 'utf8').match(/```sql\n([\s\S]*?)```/)[1];

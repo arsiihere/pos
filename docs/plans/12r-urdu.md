@@ -1,6 +1,6 @@
 # 12r Rider app: every new Urdu text, for the owner's read
 
-Spec: `docs/specs/12r_Rider_App_Spec_v0.10.md` RA-8. State 2026-12-30: everything that is new against `main`. Sections 1 and 2 are from `rider/ahead-kotlin` @ `d33e70d29`, section 6 from `rider/p1-outcomes` @ `50ad90e5f`, the rest from `lane-05/rider-app` @ `bdefd079e`.
+Spec: `docs/specs/12r_Rider_App_Spec_v0.11.md` RA-8. State 2026-12-30: everything that is new against `main`. Sections 1 and 2 are from `rider/ahead-kotlin` @ `d33e70d29`, section 6 from `rider/p1-outcomes` @ `50ad90e5f`, the rest from `lane-05/rider-app` @ `bdefd079e`.
 
 **How to use it.** Read the Urdu column. Where a text is wrong or sounds odd, write the row's English and your words. `{name}`, `{n}`, `{order}` and the like are filled in by the app. All Urdu here is a draft; no native reader has checked it.
 

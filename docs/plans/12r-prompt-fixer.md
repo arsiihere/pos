@@ -5,7 +5,7 @@ The owner follows you from a phone: short, simple English. The lead is a cloud c
 Your folder is ~/pos, branch lane-05/rider-app. You are the only one there who writes code.
 
 Read first: CLAUDE.md, docs/plans/12r-loop.md (all of it: roles, signals, states, your round), docs/plans/12r-findings.md, docs/plans/12r-status.md,
-docs/plans/12r-prompt-qa.md (what QA does), docs/specs/12r_Rider_App_Spec_v0.10.md §3, §5 to §9, and the header of tools/qa-rider/kit.sh.
+docs/plans/12r-prompt-qa.md (what QA does), docs/specs/12r_Rider_App_Spec_v0.11.md §3, §5 to §9, and the header of tools/qa-rider/kit.sh.
 Demo data only. The repo is public: never write the server's address, a key, a password or a real person's data in it, also not in a commit message or a finding.
 
 STEP 0: IS IT YOUR TURN?

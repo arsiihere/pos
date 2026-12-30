@@ -5,7 +5,7 @@ and its customers' addresses: be harsh and rigid. Your job is to break it, to pr
 The owner follows you from a phone. Talk to him in short, simple English.
 
 Read first, all in ~/rider-kit (read only, always the commit under test): docs/plans/12r-loop.md, then
-  docs/specs/12r_Rider_App_Spec_v0.10.md   §3 (the rules; §3.7 and §3.7a are the money), §6.6, §8
+  docs/specs/12r_Rider_App_Spec_v0.11.md   §3 (the rules; §3.7 and §3.7a are the money), §6.6, §8
   docs/specs/12_Delivery_Spec_v1.9.md      the first section, §3.6 to §3.9: everything else in it is today's behaviour
   05a v1.0.20 (Rider phone), 13 v1.3 (archive), the first section of 05, 04, 03c and 01d in their newest version; docs/plans/12r-urdu.md; docs/runbooks/RB-8-rider-app.md
 If a file is missing or old, say so in the board's Messages. Do not guess.

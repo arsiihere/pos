@@ -24,6 +24,14 @@ A finding marked **money** (money, permission, customer data) stands on **FOR RE
 - ALL NOTE: 02-golden-service-a (at least one Chromium crash) and -b (`:307` "Hand over" timed out, `:269` no card) were red once under load and are NOT judged: run them first. g and h have not run.
 - ALL NOTE: 05-desk-qa5-hold "goes offline" is red on `main` too (0 of 3), 05-desk-qa6-screens "loses its network" is as flaky there (5 of 9): the test hub's clock stands still. Not ours; do not change them on this lane. 05-desk-qa17 and -qa5-desk look like a slow machine only: judge them here.
 - ALL NOTE: known on `main`, not ours, do not fix here: on a counter screen 1280 wide the board's "Ready to go" column is 20 px (the outer two take 360 + 900). It goes to the delivery lead.
+- R-01 NOTE: agreed. Spec 12r v0.11, RT-4 and §6.6: each stop of `my-trips` gains `rider_said` and `bag`. A stop the COUNTER marked Delivered counts too (the settle will ask him for it), unless it is paid, has a door payment of this trip, or he said already paid. Order of trust: his own tap waiting on this phone, then the hub's word, then what the phone remembers. App and stand-in both; tests first (R11, TripMergeTest, model test). Build it with R-05 in one fix.
+- R-05 NOTE: agreed, the same fix as R-01 (12r v0.11): a bag counts only while `bag` is `waiting`, or while his own Came back is not sent yet.
+- R-02 NOTE: agreed, and it IS a bug of this lane now: door payments made the two sums differ. Spec 12 v1.10 DR-2, 12r v0.11 §4.3 D-2: the board's `to_hand_in_minor` = `should_bring_minor` of Q2 as the settle opens. One shared rule for both queries, no copy of the `asks` test; at most +1 statement. Test: both queries give the same sum for riders with cash, JazzCash, "already paid", an earlier trip's payment and extra cash. QA: Junaid must show Rs 6,960 on board and Cash desk.
+- R-04 LATER: old, `DeliveryPanel.tsx` is the same on `main`, and it is wrong without the rider app too. The lead gives it to the owner for the delivery lead. Do not change it on this lane.
+- R-07 LATER: old, the same on `main`, no money, the hub refuses the send. It goes to the delivery lead with R-04.
+- R-06 REVIEWED 3428818cd: read, right. The charge line follows `LinePriceSet`; kit only. QA may test it again
+- R-08 REVIEWED 006eb55fe: read, right. `static_qr` with its wallet is what the owner app writes; kit only. Your question: the owner app makes and edits only `static_qr` and `card` methods, no seed or migration in the cloud makes a `wallet` one, so it is no kind A. QA repeats the wallet scenarios at the counter, To verify, shift close and day close
+- R-03 NOTE: read c10093669 as well, right. Wish "how long he must wait": not in this version.
 
 <!-- kit: everything below is written by kit.sh sync -->
 
