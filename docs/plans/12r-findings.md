@@ -173,6 +173,7 @@ A finding marked **money** (money, permission, customer data) stands on **FOR RE
 - R-70 NOTE: fixer, take this one before the board work: a cashier who sees an empty window may think the money was not booked. The result window starts at its own top and size after every way into 'done'. Test: a full count from the notes scrolled down, straight to 'done', en and ur.
 - R-71 NOTE: fixer: the page gives room only for a notification that stands on that side; at the bottom left the page keeps its width and its buttons do not move. Check the same rule on Money trail, Activity log and Day close.
 - R-38 NOTE: agreed: portrait as drawn, 1,100 to 1,500 by the lead's words. Put the screenshots of both on the lane; the owner looks at them.
+- ALL NOTE: order for QA after the restart: (1) Owais's two saved deliveries, each once; (2) the app's R-58, R-62, R-63, R-64; (3) the retests; (4) scenario 74 only on a build that has R-36, R-65, R-70 and R-72, so that the busy evening is not played twice. While waiting: the last P extras, Urdu, the other sizes. Fixer: so R-36, R-65, R-70, R-72 first, then R-68 with R-26, then the rest of the board.
 
 <!-- kit: everything below is written by kit.sh sync -->
 
