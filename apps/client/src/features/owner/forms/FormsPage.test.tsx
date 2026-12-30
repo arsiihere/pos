@@ -146,6 +146,10 @@ describe('17 v0.4 C-2 to C-9 one form, pictures 79 and 80', () => {
     expect(document.body.dataset['held']).toBe('');
     await at('/forms');
     expect(texts('.pos-banner--ok')).toEqual(['Saved']);
+    // QA P9-33: it belongs to that save, not to the next form that is only looked at
+    await at(`/forms/${ID(2)}`);
+    await at('/forms');
+    expect(texts('.pos-banner--ok')).toEqual([]);
   });
 
   it('[P9-09] a new form while there are 20 already: 20 is the most, and nothing goes out; one that is there can still be saved', async () => {
