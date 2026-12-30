@@ -698,7 +698,7 @@ export const en = {
   // 12r v0.10 §6.8, 13 v1.3 §8: Manager tools → Customers, archive
   'cust.title': 'Customers',
   'cust.back': 'Manager tools',
-  'cust.find': 'Name, or at least 4 digits of the number',
+  'cust.find': 'Name, or the first 4 digits of the number or more',
   'cust.search': 'Search',
   'cust.type_more': 'Type at least 2 letters of the name, or 4 digits of the number.',
   'cust.none': 'No customer found.',
@@ -718,7 +718,7 @@ export const en = {
   'cust.erased_t': 'Erased:',
   'cust.erased': 'the name, numbers, birthday and saved addresses, every note about this customer, the address on each delivery, and the numbers and pictures of payments at the door.',
   'cust.stays_t': 'Stays:',
-  'cust.stays': 'the name and number on old orders and in the hub’s log, and for up to 30 days the way the riders took.',
+  'cust.stays': 'the name and number on old orders and in the hub’s log, the number of a payment that is on a bill, and for up to 30 days the way the riders took.',
   'cust.no_undo': 'This cannot be undone.',
   'cust.why': 'Why?',
   'cust.why.privacy_request': 'The customer asked',
@@ -746,6 +746,7 @@ export const en = {
   'errors.RIDER_INVALID': 'This rider cannot take a trip now. Choose another rider.',
   'errors.DELIVERY_NOT_OUT': 'This order is not out with a rider.',
   'errors.DELIVERY_STATE_CHANGED': 'This order changed on another device. Look again.',
+  'errors.DELIVERY_STATE_CHANGED.request_open': 'A request for this order waits for a manager.', // 12r QA R-53
   'errors.DELIVERY_STATE_CHANGED.cash_given_back': 'This cash was already given back to the rider, so it stays on the bill. Close the bill again as it is.', // 12r v0.10 §3.7a
   'errors.DELIVERY_NOT_EDITABLE': 'This order can no longer be changed.',
   'errors.ORDER_NOT_DELIVERY': 'This is not a delivery order.',
@@ -7626,6 +7627,7 @@ export const en = {
   'dl.map.tab_trips': 'Trips',
   'dl.map.closer': 'Closer',
   'dl.map.wider': 'Wider',
+  'dl.map.cannot_draw': 'This device cannot draw the map. The list still shows where the riders are.', // 12r QA R-45
   'dl.map.no_file': 'No map is installed on this hub. The list still shows where the riders are.',
   'dl.map.failed': 'The riders could not be loaded',
   'dl.map.nobody': 'Nobody is out',

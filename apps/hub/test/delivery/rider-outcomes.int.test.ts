@@ -323,7 +323,8 @@ describe('[12r R8d] a wrong Came back corrected on the same trip (RC-9)', () => 
     expect((await correct(b.key)).error).toMatchObject(changed);
     const c = await wrong();
     raiseVoid(h.hub, { requester: dispatcher() as never, order_id: c.key.order_id, order_item_id: c.line });
-    expect((await correct(c.key)).error).toMatchObject(changed);
+    expect((await correct(c.key)).error).toMatchObject({ ...changed, details: { state: 'came_back', reason: 'request_open' } }); // QA R-53: the screen can say why
+    expect((await correct(b.key)).error?.details).toEqual({ state: 'came_back' });
     expect(keyOf(c.key.order_id)['state']).toBe('came_back');
     const d = await out();
     expect((await correct({ order_id: d.order_id, trip_id: d.trip_id })).error).toMatchObject({ ...changed, details: { state: 'out' } });
@@ -380,9 +381,12 @@ describe('[12r R8d] the bag is checked (RC-8)', () => {
     expect(JSON.stringify(r.events)).not.toContain('lost');
     expect(r.events[0]!.payload).toMatchObject({ here: false, has_note: true });
     expect(keyOf(back.order_id)['bag']).toBe('missing');
+    const onBoard = async () => ((await h.query(h.listed('S_D_DISP'), 'delivery-board', {})).body.data as { deliveries: Array<{ order_id: string; bag_lost?: true }> }).deliveries.find((x) => x.order_id === back.order_id)!;
+    expect((await onBoard()).bag_lost).toBe(true); // QA R-47
     expect(db().prepare("SELECT text FROM delivery_texts WHERE subject_id = ? AND field = 'bag_note'").pluck().get(back.order_id)).toBe('He lost it');
     ok(await confirm(dispatcher(), back, true));
     expect(keyOf(back.order_id)['bag']).toBe('here');
+    expect(await onBoard()).not.toHaveProperty('bag_lost');
     expect((await confirm(h.listed('S_D_MGR'), back, false, 'Again')).error).toMatchObject({ code: 'DELIVERY_STATE_CHANGED' });
   });
 

@@ -69,6 +69,8 @@ const lineCost = (l: SeatingLine): number => (l.line_total_minor === null || l.u
 export function deliveryErrorKey(error: HubError): MessageKey {
   // ⚠️ 12r RC-8 (QA R-55): the bill waits for the bag, no rider is out
   if (error.kind === 'api' && error.code === 'DELIVERY_BILL_FROZEN' && error.details['state'] === 'came_back') return 'errors.bag_not_checked';
+  // ⚠️ 12r RC-9 (QA R-53): not another device: a request for it waits
+  if (error.kind === 'api' && error.code === 'DELIVERY_STATE_CHANGED' && error.details['reason'] === 'request_open') return 'errors.DELIVERY_STATE_CHANGED.request_open';
   if (error.kind === 'api' && error.code.startsWith('DELIVERY_')) return errorKey(error.code);
   return orderErrorKey(error);
 }
@@ -394,6 +396,7 @@ export function DeliveryDrawer({ order_id, onClose, onSend, onAddItems, start, o
           {row.state === 'came_back' && row.came_back_reason !== undefined && (
             <div className="tk-banner tk-banner--warn" role="status" data-came-back={row.came_back_reason}>
               <span>{(CAME_BACK_REASONS as readonly string[]).includes(row.came_back_reason) ? t(`dd.reason.${row.came_back_reason as CameBackReason}`) : row.came_back_reason}</span>
+              {row.bag_lost === true && <b data-bag-lost="">{t('ds.bag.is_lost')}</b>}
               {/* 12 delivery QA ui (bug 35; v1.6 Q1 came_back_note): the note typed with Came back is shown with it */}
               {row.came_back_note != null && row.came_back_note.trim() !== '' && (
                 <span className="dd-cb-note" data-came-back-note="" dir="auto">

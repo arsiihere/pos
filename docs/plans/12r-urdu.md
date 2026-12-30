@@ -400,3 +400,4 @@ The list of what was done, for managers.
 | Payment at the door charged to the rider | دروازے کی ادائیگی رائیڈر پر ڈالی | Line in the log |
 | Rider's charge taken off | رائیڈر سے رقم ہٹائی | Line in the log |
 | A cash return you asked for is no longer open. Look in Door payments | نقد واپسی کی آپ کی ایک درخواست اب کھلی نہیں۔ دروازے کی ادائیگیاں دیکھیں | On any screen, for a request answered on an earlier day |
+| A request for this order waits for a manager. | اس آرڈر کی ایک درخواست مینیجر کے پاس ہے۔ | "It was delivered after all" while a request is open (the lead's words, R-53) |

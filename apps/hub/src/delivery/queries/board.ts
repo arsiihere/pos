@@ -27,7 +27,7 @@ export const BOARD_LIMIT = 300;
 // 1: the open keys by promise time (index delivery_keys_open), the root's token, every order of the key
 const KEYS = `
 SELECT k.bill_key, k.root_order_id, k.state, k.area_id, k.area_name, k.pay_plan, k.promised_at, k.rider_staff_id, k.trip_id, k.came_back_reason,
-       k.came_back_at, k.delivered_at, k.pays_with_minor, k.charge_line_id, k.rider_said,
+       k.came_back_at, k.delivered_at, k.pays_with_minor, k.charge_line_id, k.rider_said, k.bag,
        o.token, o.business_date, o.customer_name, o.phone, o.placed_by, o.placed_at, o.held,
        (SELECT t.text FROM delivery_texts t WHERE t.subject_id = k.root_order_id AND t.field = 'address_text') AS address_text,
        (SELECT t.text FROM delivery_texts t WHERE t.subject_id = k.root_order_id AND t.field = 'landmark') AS landmark,
@@ -80,6 +80,7 @@ interface KeyRow {
   pays_with_minor: number | null;
   charge_line_id: string;
   rider_said: 'cash' | 'already_paid' | null;
+  bag: 'waiting' | 'here' | 'missing' | null;
   token: number | null;
   business_date: string;
   customer_name: string | null;
@@ -112,6 +113,8 @@ export interface BoardDelivery {
   rider?: { staff_id: string; name: string };
   trip_id?: string;
   came_back_reason?: string;
+  /** ⚠️ 12r RC-8 (QA R-47): the bag of a came-back key is lost; it may still be picked (cooked again) */
+  bag_lost?: true;
   /** ⚠️ 12 v1.6 (QA bug 33; R-2): a came-back unpaid COD key of a blacklisted customer — DispatchTrip refuses it */
   cod_blacklisted?: true;
   /** ⚠️ 12 v1.6 (QA R3-07, owner D-23): a pay-first delivery sent held — not in the kitchen until it is paid */
@@ -230,6 +233,7 @@ export function deliveryBoard(
         ...(k.rider_staff_id === null ? {} : { rider: { staff_id: k.rider_staff_id, name: nameOf(k.rider_staff_id) } }),
         ...(k.trip_id === null ? {} : { trip_id: k.trip_id }),
         ...(k.came_back_reason === null ? {} : { came_back_reason: k.came_back_reason }),
+        ...(k.state === 'came_back' && k.bag === 'missing' ? { bag_lost: true as const } : {}), // ⚠️ 12r RC-8 (QA R-47)
         ...(k.blacklisted === 1 && !paid ? { cod_blacklisted: true as const } : {}),
         ...(k.held === 1 ? { held: true as const } : {}), // ⚠️ 12 v1.6 (R3-07, owner D-23)
         ...(dropped(k, live) ? { kitchen_dropped: { no_tap_ms: noTapMs! } } : {}), // ⚠️ 12 v1.6 (owner D-24, R3-26)

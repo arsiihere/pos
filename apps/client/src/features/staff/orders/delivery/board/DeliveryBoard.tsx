@@ -24,6 +24,7 @@ const place = (at: number, w?: number) => (el: HTMLElement | null) => {
   if (w !== undefined) el.style.setProperty('--w', `${w}%`);
 };
 import { changeHint, changeNeed, FLOAT_STEP_MINOR, loadCheck, picked, prune, startFloat, toggle, toggleArea } from './pick';
+import { ONE_COLUMN_QUERY, SHARED_COLUMNS_QUERY, useMedia } from '../../../shell/layout';
 import { RiderLine, useMaySeeRiders, useSeesRiders } from '../map/RiderLine';
 import { RidersMap, ViewSeg } from '../map/RidersMap';
 import type { RiderLive } from '../map/api';
@@ -156,10 +157,10 @@ function Customer({ x }: { x: BoardDelivery }) {
   return (
     <span className="dl-who" data-who="">
       {(name !== null || items !== null) && (
-        <small>
+        // 12r QA R-49: a long name gives way with "…", the number of items is always whole
+        <small className="dl-nm">
           {name !== null && <bdi>{name}</bdi>}
-          {name !== null && items !== null && ' · '}
-          {items}
+          {items !== null && <span>{name !== null ? ` · ${items}` : items}</span>}
         </small>
       )}
       {addr !== '' && (
@@ -302,6 +303,12 @@ function Bag({ x, nowMs, utcOffsetMs, selected, going, onToggle, onOpen }: { x: 
       <span className="dl-bag__n">
         <bdi>{x.area_name}</bdi>
         {back && x.came_back_reason !== undefined && <small>{reasonText('dl.board.reason.came_back.', x.came_back_reason)}</small>}
+        {/* ⚠️ 12r RC-8 (QA R-47): the counter answered "Bag lost"; it may be picked all the same */}
+        {x.bag_lost === true && (
+          <span className="tk-chip tk-chip--danger" data-bag-lost="">
+            <span className="dl-l">{t('ds.bag.is_lost')}</span>
+          </span>
+        )}
         {/* ⚠️ 12 v1.6 (QA round 2, bug 33; R-2): why this bag cannot be picked */}
         {x.cod_blacklisted === true && (
           <span className="tk-chip tk-chip--danger" data-blacklisted="">
@@ -713,6 +720,8 @@ export function DeliveryBoard({ renderDrawer, onNewOrder, part, held }: Delivery
   const [open, setOpen] = useState<string | null>(null);
   const [openStart, setOpenStart] = useState<'cancel' | undefined>(undefined); // ⚠️ 12 v1.6 (D-24): Needs a look's Cancel
   const [tab, setTab] = useState<Tab>('ready');
+  const narrow = useMedia(ONE_COLUMN_QUERY);
+  const shared = useMedia(SHARED_COLUMNS_QUERY);
   const [sheet, setSheet] = useState<'riders' | 'areas' | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [query, setQuery] = useState('');
@@ -860,7 +869,8 @@ export function DeliveryBoard({ renderDrawer, onNewOrder, part, held }: Delivery
     return until === undefined || until <= nowMs ? [] : [{ area_id: a.area_id, name: a.name, until_ms: until }];
   });
   const { areas, cameBack } = model;
-  const tabs = shell.portrait && !sendOnly;
+  // ⚠️ 12r QA R-38: a screen under 1,100 px shows one column at a time too, by its tab
+  const tabs = (shell.portrait || narrow) && !sendOnly;
   const show = (k: Tab) => !tabs || tab === k;
 
   const kitchen = sendOnly ? null : (
@@ -948,6 +958,8 @@ export function DeliveryBoard({ renderDrawer, onNewOrder, part, held }: Delivery
   const win = axisWindow(nowMs, latest);
   const nowPct = pctOf(win, nowMs);
   const density: AxisDensity = shell.device.type === 'cashier_kiosk' && !tabs ? 'wide' : 'compact';
+  // ⚠️ 12r QA R-38: on a small screen the time labels keep off one another (the track's width there, at the least)
+  const trackPx = tabs ? 520 : shared ? 280 : undefined;
   const axisOn = model.lanes.some((l) => l.state !== 'free' && l.out_at !== null && l.back_by !== null);
   const road = (
     <section className="dl-road" hidden={!show('road')}>
@@ -960,7 +972,7 @@ export function DeliveryBoard({ renderDrawer, onNewOrder, part, held }: Delivery
         <div className="dl-axis" aria-hidden="true">
           <span />
           <div>
-            {axisTicks(win, nowMs, utcOffsetMs).map((x) => (
+            {axisTicks(win, nowMs, utcOffsetMs, trackPx).map((x) => (
               <i key={x.now === true ? 'now' : x.ms} className={x.now === true ? 'dl-axis__now' : undefined} data-pct={x.pct} ref={place(x.pct)}>
                 <span className="time" dir="ltr">
                   {timeText(x.ms, utcOffsetMs)}
@@ -1058,14 +1070,14 @@ export function DeliveryBoard({ renderDrawer, onNewOrder, part, held }: Delivery
       )}
       {query.trim() !== '' && <FindResults found={found} utcOffsetMs={utcOffsetMs} riders={findRiders.data} onShowMap={showOnMap} {...(onOpen === undefined ? {} : { onOpen })} />}
       {tabs && (
-        <nav className="tk-tabs dl-tabs" role="tablist">
+        <nav className="seg seg--fill dl-tabs" role="tablist">
           {(['kitchen', 'ready', 'road'] as const).map((k) => (
-            <button key={k} type="button" role="tab" aria-selected={tab === k} className={`tk-tab${tab === k ? ' is-sel' : ''}`} onClick={() => setTab(k)}>
+            <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => setTab(k)}>
               {t(`dl.board.tab.${k}`)}
             </button>
           ))}
           {hasMap && (
-            <button type="button" role="tab" aria-selected={false} className="tk-tab" onClick={() => setView('map')}>
+            <button type="button" role="tab" aria-selected={false} onClick={() => setView('map')}>
               {t('dl.view.map')}
             </button>
           )}

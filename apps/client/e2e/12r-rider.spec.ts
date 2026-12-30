@@ -272,6 +272,26 @@ test('[12r §8.1, G1-4, G1-5] a rider’s trip on his phone: code, PIN, cash, Ja
     await row(page, omar).click();
     await expect(page.locator('.dl-stopc__a')).toContainText('Lift on the left, Call at the gate');
     await look(page, 'stop', info);
+    // QA R-49: a name of 38 letters on the smallest phone: two lines at most, the address and the landmark are whole in view
+    await page.setViewportSize(SIZES[1]);
+    for (const lang of ['ur', 'en'] as const) {
+      await page.evaluate((l) => (window as W).riderStandIn.setLanguage(l), lang);
+      await expect(page.locator('.rd')).toHaveAttribute('lang', lang);
+      const seen = await page.evaluate(() => {
+        const name = document.querySelector<HTMLElement>('.rd .dl-stopc__t bdi')!;
+        const was = name.firstChild!.nodeValue;
+        name.firstChild!.nodeValue = 'Muhammad Abdulrahman Siddiqui Chaudhry';
+        const box = document.querySelector('.rd .dl-stopc__a')!.getBoundingClientRect();
+        const out = {
+          lines: Math.round(name.getBoundingClientRect().height / parseFloat(getComputedStyle(name).lineHeight)),
+          hidden: [...document.querySelectorAll('.rd .dl-stopc__a :is(b, p)')].filter((p) => p.getBoundingClientRect().bottom > box.bottom + 1).map((p) => p.textContent),
+        };
+        name.firstChild!.nodeValue = was;
+        return out;
+      });
+      expect(seen, lang).toEqual({ lines: 2, hidden: [] });
+    }
+    await page.setViewportSize(SIZES[0]);
     await bigLetters(page, 'stop', info, ['.dl-stopc__a p', '.dl-stopc__m']);
 
     const cash = () => page.locator('[data-mode="cash"]').click();

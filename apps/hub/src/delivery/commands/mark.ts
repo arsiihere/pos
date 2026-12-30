@@ -46,7 +46,9 @@ interface KeyRow {
 }
 
 // ⚠️ 12r v0.9 RC-9, 1: may a Came back be corrected — the root not cancelled (v0.12 second round, QA R-52: an addition may be), no open request on it (R-2's kinds)
-const CORRECTABLE = `SELECT NOT EXISTS (SELECT 1 FROM delivery_orders c WHERE c.order_id = k.root_order_id AND c.cancelled = 1) AND NOT ${REQUEST_OPEN}
+// ('request_open' is told as the refusal's reason, QA R-53)
+const CORRECTABLE = `SELECT CASE WHEN EXISTS (SELECT 1 FROM delivery_orders c WHERE c.order_id = k.root_order_id AND c.cancelled = 1) THEN 'no'
+    WHEN ${REQUEST_OPEN} THEN 'request_open' ELSE 'yes' END
   FROM delivery_keys k WHERE k.root_order_id = ?`;
 
 type By = 'rider' | 'desk';
@@ -135,8 +137,8 @@ export const MarkDeliveryDelivered = defineCommand({
     const correcting = p.after_came_back === true && k.delivered_at === null;
     if (correcting) {
       // RC-9: only a CAME_BACK key of this trip, whole and with nothing asked about it
-      const may = k.state === 'came_back' && ctx.tx.db.prepare(CORRECTABLE).pluck().get(p.order_id) === 1; // 1
-      if (!may) throw new DomainError('DELIVERY_STATE_CHANGED', { state: k.state });
+      const may = k.state === 'came_back' ? ctx.tx.db.prepare(CORRECTABLE).pluck().get(p.order_id) : 'no'; // 1
+      if (may !== 'yes') throw new DomainError('DELIVERY_STATE_CHANGED', { state: k.state, ...(may === 'request_open' ? { reason: may } : {}) });
     } else if (outcomeGate(k, k.delivered_at !== null, k.state === 'came_back') === 'same') return { events: [], result: { changed: false, state: k.state } };
     const payload = DeliveryDeliveredPayload.parse({
       order_id: p.order_id,

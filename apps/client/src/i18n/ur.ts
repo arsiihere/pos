@@ -1001,7 +1001,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   // 12r v0.10 §6.8, 13 v1.3 §8: Manager tools → Customers, archive
   'cust.title': 'کسٹمرز',
   'cust.back': 'مینیجر ٹولز',
-  'cust.find': 'نام، یا نمبر کے کم از کم 4 ہندسے',
+  'cust.find': 'نام، یا نمبر کے پہلے 4 یا زیادہ ہندسے',
   'cust.search': 'تلاش کریں',
   'cust.type_more': 'نام کے کم از کم 2 حروف یا نمبر کے 4 ہندسے لکھیں۔',
   'cust.none': 'کوئی کسٹمر نہیں ملا۔',
@@ -1020,7 +1020,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'cust.erased_t': 'مٹ جائے گا:',
   'cust.erased': 'نام، نمبر، سالگرہ اور محفوظ پتے، اس کسٹمر کے بارے میں ہر نوٹ، ہر ڈیلیوری کا پتہ، اور دروازے پر ہوئی ادائیگیوں کے نمبر اور تصویریں۔',
   'cust.stays_t': 'باقی رہے گا:',
-  'cust.stays': 'پرانے آرڈرز اور ہب کے ریکارڈ میں نام اور نمبر، اور 30 دن تک رائیڈرز کا راستہ۔',
+  'cust.stays': 'پرانے آرڈرز اور ہب کے ریکارڈ میں نام اور نمبر، اور بل پر لگی ادائیگی کا نمبر، اور 30 دن تک رائیڈرز کا راستہ۔',
   'cust.no_undo': 'یہ واپس نہیں ہو سکتا۔',
   'cust.why': 'کیوں؟',
   'cust.why.privacy_request': 'کسٹمر نے کہا',
@@ -1048,6 +1048,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'errors.RIDER_INVALID': 'یہ رائیڈر ابھی ٹرپ نہیں لے سکتا۔ کوئی اور رائیڈر چنیں۔',
   'errors.DELIVERY_NOT_OUT': 'یہ آرڈر کسی رائیڈر کے پاس باہر نہیں۔',
   'errors.DELIVERY_STATE_CHANGED': 'یہ آرڈر کسی اور ڈیوائس پر بدل گیا۔ دوبارہ دیکھیں۔',
+  'errors.DELIVERY_STATE_CHANGED.request_open': 'اس آرڈر کی ایک درخواست مینیجر کے پاس ہے۔', // 12r QA R-53
   'errors.DELIVERY_STATE_CHANGED.cash_given_back': 'یہ نقد رائیڈر کو واپس دیا جا چکا ہے، اس لیے بل پر ہی رہے گا۔ بل کو اسی طرح دوبارہ بند کریں۔', // 12r v0.10 §3.7a
   'errors.DELIVERY_NOT_EDITABLE': 'یہ آرڈر اب بدلا نہیں جا سکتا۔',
   'errors.ORDER_NOT_DELIVERY': 'یہ ڈیلیوری آرڈر نہیں۔',
@@ -5342,6 +5343,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'dl.map.tab_trips': 'ٹرپ',
   'dl.map.closer': 'قریب',
   'dl.map.wider': 'دور',
+  'dl.map.cannot_draw': 'یہ ڈیوائس نقشہ نہیں دکھا سکتی۔ فہرست میں رائیڈرز پھر بھی نظر آتے ہیں۔', // 12r QA R-45
   'dl.map.no_file': 'اس ہب پر نقشہ نہیں ہے۔ فہرست پھر بھی بتاتی ہے کہ رائیڈر کہاں ہیں۔',
   'dl.map.failed': 'رائیڈر لوڈ نہیں ہوئے',
   'dl.map.nobody': 'کوئی باہر نہیں',
