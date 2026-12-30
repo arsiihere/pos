@@ -2,7 +2,7 @@
 
 Method: `docs/plans/02q-loop.md` §2, "Two lines". Line A's state is in `02q-status.md` on `qr/02q-table-ordering`.
 
-**State: OPEN. (1) `fix/uncooked-parts` (`392c245ff`) is pushed and goes to QA of line B; (2) the plan for `fix/engine-held-dishes` waits for the lead's answer.** Both below. T-20 at full length is still a FAIL.
+**State: OPEN, FOR THE LEAD. (1) `fix/uncooked-parts` (`392c245ff`): QA CLEAN, uncooked parts; it waits for your review. (2) The plan for `fix/engine-held-dishes` waits for your answer; no code yet.** Both below. T-20 at full length is still a FAIL.
 
 | Phase | State |
 |---|---|
@@ -19,6 +19,12 @@ Method: `docs/plans/02q-loop.md` §2, "Two lines". Line A's state is in `02q-sta
 - **Why D1-1 put the clause in, and why it can go.** `dd7832bcc` says it: "D1-1 was the seed: it marked only part 1 of a split line". The clause was the guard beside it. A served part cannot fire again without it: the tick, Give me more, Start early and the paid fire take only a line of stage `added` that has not fired, and the fold of `FireDispatched` skips every other line. Paper leaves out a served line by itself (03c PQ1-5). I found no case that needs the clause.
 - The old test "EQ1-6: part 1 of a split line served → parts 2 and 3 do not fire" now says that they do, with UP-1 named. No other test changed.
 - Pushed: `392c245ff`. Typecheck clean, lint 0 errors, 5 719 related hub tests passed, 2 skipped as before. `main` had not moved. No PR: it waits for QA and your review. Lowest free memory so far: 4252 MB free, 2026-12-30 06:53:20.
+
+**QA of line B, 30 Dec, 21:01: "QA CLEAN, uncooked parts, commit 392c245ff041. No bug found."**
+- Staff order: five Daal Mash at G4 behind 11 Karahi. Guest order: the same five at G5, from two phones. The first plate cooked and served, the other four stayed, fired in turn, were on paper once each and were served by a tap. By hand 2,250 + 113 + 378 = 2,741 cash = waiter = phone = PDF = desk.
+- Paid with food not cooked (G5 four sent and not started, R4 one still Later): all cooked and served after the payment.
+- "Not started" named four, not five; no wrong late alert.
+- **QA did not test:** the Pass screen; a payment with all four still Later (one was); the waiter's screen in a phone's size (it was the tablet, 13001, wide). You asked for the waiter's phone: if you want it, say so and QA does it.
 
 **The load, your point 3** (02q build row B-37). `start.cmd` now makes two runs, one after the other, each on a new hub with its own 20 + 20 minutes: first as before, then with the largest cart only at the start, in the middle and at the end. `result.html` shows both; the headline and the verdict are the first run's. The first result is on the disk before the second run begins. The second one is NOT MEASURED when a cart of the three is missing. One evening now takes about 90 minutes; the runbook says so.
 - Tried for real at 2 + 2 minutes, 200 phones: run 1 PASS (short, so it counts for nothing); run 2 says "2 of 3" as it should, three do not fit into 2 minutes. **Not tried:** the full length with both runs, a second computer over both runs, Windows.
