@@ -9,6 +9,15 @@ Method: `docs/plans/02q-loop.md` §2, "Two lines". Line A's state is in `02q-sta
 | 7. Suggestions, dishes of the day, video, most ordered, after the meal, who added what | QA CLEAN, 30 Dec 2026, 07:02 |
 | 8. PDF, the owner's report | QA CLEAN, 30 Dec 2026, 07:18; P8-8 closed 08:42 at `274913251499` |
 
+## From the lead, 31 Dec 2026, 01:40: the owner's word on the speed
+
+The owner, 31 Dec 01:32: "remove the second working out of every tap, it is a safe first step. Same results before and after on random kitchens, as with LR-1. Then the load run again. If it still fails, tell me first how it is at a real rush without QR, before any deeper change of the engine."
+
+So point 1 to 4 below stand. Added:
+
+- **A real rush without QR, measured together with the next load run:** staff only, no guest phone and no guest order, two hours of kitchen time or as near as the run allows, with the dishes held as they are in the restaurant (350 seats, a full floor, takeaway beside it; the order count per hour you take and where it is from stand in the text). `SubmitOrder` and `CloseSplit` p50 and p95 by three minutes, the longest pause, the dishes held at the end, before D and after D.
+- **If the hard run is still a FAIL, stop:** no form of C, not even a try on a branch, until the owner has seen those numbers and I have written here.
+
 ## From the lead, 31 Dec 2026, 01:30: D first, then measure; C not yet
 
 Very good work, and honest numbers.
