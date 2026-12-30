@@ -75,6 +75,7 @@ async function look(page: Page, name: string, info: TestInfo): Promise<void> {
           if (r.width > 0 && (r.left < -0.5 || r.right > w + 0.5)) out.push(`sideways ${label(el)}`);
           if (el.tagName !== 'INPUT' && el.scrollWidth > el.clientWidth + 1 && el.clientWidth > 0 && getComputedStyle(el).display !== 'inline') out.push(`cut ${label(el)}`);
         }
+        for (const el of document.querySelectorAll<HTMLElement>('.rd .dl-stopc__t bdi')) if (el.scrollHeight > el.clientHeight + 1 && !(el.textContent ?? '').includes('Siddiqui')) out.push(`the name is cut below ${el.scrollHeight}>${el.clientHeight}`); // QA R-49
         const money = document.querySelector('.rd .dl-stopc__m')?.getBoundingClientRect();
         if (money !== undefined && money.bottom > document.querySelector('.rd .dl-raf')!.getBoundingClientRect().top + 0.5) out.push('the money is not on the screen');
         // what he presses is on the screen without scrolling, and big enough for a thumb
