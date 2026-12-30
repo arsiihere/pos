@@ -18,6 +18,8 @@ Method: `docs/plans/02q-loop.md`. The lead writes this file until `READY FOR QA`
 
 ## Phase 6, the fixer
 
+**KIT READY, 30 Dec 2026, 07:52, at `6b2c0e4223c3`**, fresh reset: P6-10 to P6-13, P6-15 and P6-16 are with QA. Before the push: typecheck, lint, the guest, Table QR and cloud tests of the repairs, all of `apps/client/test`, `packages/domain` and the note picture (7,277 green), the phones' journey in the browser (2 of 2). Then QA: the closed day, the last round. The money check is over here, its results are below.
+
 **KIT READY, Phase 6, 30 Dec 2026, at `80af2ff666c1`** (the merge and one repair). The cloud took 0042 on the kit's old data, then a reset. New in the kit: tickets drawn as the paper itself, 80 and 58 mm, text and pictures in their order (Slips); 20 dishes more in the kitchen, pause the kitchen, change the paper (The look); five invented pictures for the owner app, one of 4000 x 3000 and 5.3 MB; the 15 scenarios. Looked at by the fixer in Chromium, no error on a page: the big picture went up as WebP of 292 KB, the file that is no picture is refused with its reason and the old photo stays; design C with "4 roti +320", one tap put 4 in; minutes on each dish, more of them when the kitchen fills, none for its dishes while it is paused; an Urdu note with "no oil" and a phone number stands whole on the 80 mm ticket, its emoji left out (03c PQ2-1). Not seen by the fixer: the same note on 58 mm, a photo with the cloud away.
 
 | Bug | Class | What | State |
@@ -63,7 +65,7 @@ Method: `docs/plans/02q-loop.md`. The lead writes this file until `READY FOR QA`
 - **OK:** M1, all back = exactly what was paid (2,178 cash and card; tax added, with and without service), credit notes on paper. M2: a dish not weighed takes nothing; money never twice (lost answer, cut line, leaving the bill); a REJECTED void closes. M3: read out = board = bill = slip, prepaid, free, tax inside, Urdu. DN-109. The drawer: 21,045 counted = expected.
 - **Not tested:** a second cash desk (the kit has one cashier device); M-1 with card.
 - **QA's remarks, no bugs:** Split is grey without a reason when one unpaid round is left; the return sheet of a card bill says cash before the way is chosen; the kitchen slip of a prepaid delivery says NOT PAID; a prepaid delivery first reads out the cash total; the slip of a free delivery still lists the charge line; a change of the tax moves the due of a rider who is not settled yet.
-- I looked at none of the causes: your branch. The kit goes back to this branch now; for a repaired money build name the commit here, the kit keeps `main`'s restaurant ready (`base-main`), a change takes some minutes.
+- I looked at none of the causes: your branch. The kit is back on this branch since 07:50. For line B: `main`'s code has no Table QR and cannot read the data of 02q; my kit has a second base for it (`base-main`, `pick` in `kit.sh`).
 
 **For the lead to know:** QA's scenario 4 says a dish "from the counter" has no minutes. The rows P-2 do not say so and the code does not do it: in the kit Raita, Soft drink and Chai read "about 4 min" (1 minute of work and the padding); only a dish marked ready-made reads "ready now". I leave it as the spec has it. If the counter shall have none, a line in P-2, please.
 
