@@ -193,7 +193,8 @@ export function actionText(action: string): string {
  */
 export function entryActionText(e: Pick<AuditEntryView, 'action'>, detail: Record<string, unknown>): string {
   if (e.action === 'petty_cash' && detail['kind'] === 'drop') return t('alert.petty_cash.reason.drop');
-  if (e.action === 'payment_added' && typeof detail['return_id'] === 'string') return t('audit.action.given_back');
+  // ⚠️ 02q QA P1-33: and any other money out of a bill (05 D-14, §3.5 (7)): it is no payment added
+  if (e.action === 'payment_added' && (typeof detail['return_id'] === 'string' || detail['direction'] === 'out')) return t('audit.action.given_back');
   return actionText(e.action);
 }
 

@@ -307,6 +307,8 @@ export interface CashProps {
   gave: number | null;
   noteSel: 'exact' | number | null;
   why: DeskKey | null;
+  /** ⚠️ 05 v1.0.105 PC-1: the bill's block with its dish, in words (over `why`) */
+  whyText?: string | null;
   whyDanger?: boolean;
   err: ReactNode | null;
   busy: boolean;
@@ -432,11 +434,11 @@ export function PayCash(p: CashProps) {
       foot={
         <>
           {p.footTop}
-          {p.why !== null && <Why k={p.why} danger={p.whyDanger} />}
+          {p.whyText != null ? <Why text={p.whyText} danger /> : p.why !== null && <Why k={p.why} danger={p.whyDanger} />}
           {short ? (
             <PaidBtn label={<DtText k="pay.short_btn" v={{ n: <Rs m={p.due - p.gave!} /> }} />} disabled onClick={() => undefined} icon={null} kbd={false} />
           ) : (
-            <PaidBtn label={p.paidLabel ?? dt('pay.paid')} disabled={p.why !== null || p.doneDisabled || p.busy || p.gave === null} onClick={p.onPaid} />
+            <PaidBtn label={p.paidLabel ?? dt('pay.paid')} disabled={p.why !== null || p.whyText != null || p.doneDisabled || p.busy || p.gave === null} onClick={p.onPaid} />
           )}
         </>
       }
@@ -739,23 +741,48 @@ export function paidParts(
   return [...out.values()];
 }
 
-export function PaySettled({ disabled, onClose, footTop }: { disabled: boolean; onClose: () => void; footTop?: ReactNode }) {
+/** ⚠️ 05 v1.0.105 PC-2: the payment is in, the bill could not close — said until the block goes; its change, once */
+export function TakenNote({ text, change }: { text: ReactNode | null; change: number }) {
+  return (
+    <>
+      {text !== null && (
+        <div className="tk-banner tk-banner--warn dk-hold" role="status" data-taken="">
+          <Ico n="info" />
+          <span className="grow">{text}</span>
+        </div>
+      )}
+      {change > 0 && (
+        <div className="dk-done__change" data-taken-change="">
+          <span>{dt('pay.change')}</span>
+          <Money m={change} />
+        </div>
+      )}
+    </>
+  );
+}
+
+/** `blocked` (PC-2): the money is in but something still stops the close — never "Close it" */
+export function PaySettled({ disabled, blocked = false, onClose, footTop, top, whyText }: { disabled: boolean; blocked?: boolean; onClose: () => void; footTop?: ReactNode; top?: ReactNode; whyText?: ReactNode }) {
   return (
     <PayShell
       body={
         <>
           <div className="dk-msgslot dk-msgslot--q">
-            <h2 className="dk-q">{t('billing.desk.settled_q')}</h2>
+            <h2 className="dk-q">{t(blocked ? 'billing.blocks.head' : 'billing.desk.settled_q')}</h2>
           </div>
-          <div className="tk-hint" data-settled>
-            <Ico n="info" cls="ico ico--sm" />
-            {t('billing.desk.settled_hint')}
-          </div>
+          {!blocked && (
+            <div className="tk-hint" data-settled>
+              <Ico n="info" cls="ico ico--sm" />
+              {t('billing.desk.settled_hint')}
+            </div>
+          )}
+          {top}
         </>
       }
       foot={
         <>
           {footTop}
+          {whyText != null && <Why text={whyText} danger />}
           <PaidBtn label={t('billing.desk.close_paid')} disabled={disabled} onClick={onClose} />
         </>
       }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { moneyStep } from './compute.js';
+import { computeSplit, moneyStep, spreadLineTaxes, type ComputeTaxProfile } from './compute.js';
 import { DELIVERY_RETURN_REASONS, invoiceAfterReturn, RETURN_REASONS, returnedPart, type InvoicePartLine, type ReturnInvoiceInput } from './returns.js';
 
 // 05 v1.0.41 DB-12: the return arithmetic from a sale invoice's frozen inputs (#65z).
@@ -227,5 +227,111 @@ describe('[05 v1.0.61 QA8-2 R8-2 BLOCKER] a card bill\'s credit rounds by the on
   it('moneyStep: the bill\'s frozen step for every class; null → the minor unit', () => {
     expect(moneyStep({ step_minor: 100 })).toBe(100);
     expect(moneyStep({ step_minor: null })).toBe(1);
+  });
+});
+
+
+// ⚠️ 05 v1.0.107 RT-1 (02q P4-31): prices with the tax inside AND a service charge. The charge's own tax is never inside
+// (§3.5 (4)), so it stands on top of the sale, and must come back with the dish.
+describe('[05 v1.0.107 RT-1] a return with the tax inside the prices and a service charge', () => {
+  const PROFILE: ComputeTaxProfile = {
+    tax_profile_id: 'restaurant',
+    taxes: [{ seq: 1, tax_code: 'GST', label: 'Sales tax', compound: false, rates: ([['cash', 1_600], ['digital', 500]] as const).map(([payment_class, rate_bp]) => ({ payment_class, integration_status: 'integrated' as const, effective_from: '2026-01-01', rate_bp, ref: null })) }],
+  };
+  type Dish = { id: string; units: number; base: number; discount: number };
+  /** the sale invoice as the close writes it, by the same two functions */
+  function sale(dishes: readonly Dish[], o: { k?: 'cash' | 'digital'; sc_bp?: number; step?: number; inclusive?: boolean } = {}): ReturnInvoiceInput {
+    const k = o.k ?? 'cash';
+    const inclusive = o.inclusive ?? true;
+    const rounding = { step_minor: o.step ?? 1_000, mode: 'nearest' as const, applies_to: 'all' as const };
+    const lines = dishes.map((d) => ({ order_item_id: d.id, line_kind: 'item' as const, units: d.units, unit_price_minor: d.base / d.units, base_minor: d.base, discount_minor: d.discount, tax_profile_id: 'restaurant' }));
+    const input = {
+      split_no: 1,
+      business_date: '2026-12-29',
+      rules: { tax_enabled: true, prices_include_tax: inclusive, rounding, mixed_class_rule: 'higher_rate' as const, integration_status: 'integrated' as const, currency_exponent: 2 },
+      tax_profiles: [PROFILE],
+      lines,
+      service_charge: o.sc_bp === 0 ? null : { rate_bp: o.sc_bp ?? 1_000, removed: false, tax_profile_id: 'restaurant' },
+      payments: [{ split_no: 1, payment_class: k, direction: 'in' as const, amount_minor: 1 }],
+    };
+    const t = computeSplit(input).totals[k];
+    const spread = spreadLineTaxes(input);
+    return {
+      business_date: input.business_date,
+      prices_include_tax: inclusive,
+      payment_class: k,
+      rounding,
+      currency_exponent: 2,
+      service_charge_bp: input.service_charge?.rate_bp ?? 0,
+      lines: lines.map((l, i) => ({ order_item_id: l.order_item_id, item_id: l.order_item_id, name: l.order_item_id, units: l.units, unit_price_minor: l.unit_price_minor, base_minor: l.base_minor, discount_minor: l.discount_minor, tax_profile_id: l.tax_profile_id, fiscal_category: null, taxes: spread.lines[i]!.taxes })),
+      service_charge: spread.service_charge,
+      subtotal_minor: t.subtotal_minor,
+      discount_minor: t.discount_minor,
+      service_charge_minor: t.service_charge_minor,
+      taxes: t.taxes.map((x) => ({ tax_profile_id: x.tax_profile_id, tax_code: x.tax_code, label: x.label, seq: x.seq, compound: x.compound, payment_class: x.payment_class, rate_bp: x.rate_bp, base_minor: x.base_minor, tax_minor: x.tax_minor, rate_ref: x.rate_ref })),
+      rounding_minor: t.rounding_minor,
+      total_minor: t.total_minor,
+    };
+  }
+  /** what the credit note's lines make: the tax of the dishes is inside them, the charge's is not */
+  const paper = (p: ReturnType<typeof returnedPart>) => p.subtotal_minor - p.discount_minor + p.service_charge_minor + (p.service_charge?.taxes ?? []).reduce((a, t) => a + t.tax_minor, 0) + p.rounding_minor;
+  /** QA's bill: Karahi 1,450, Fish 1,810, Rs 260 off, service 10 %, to Rs 10 */
+  const QA: Dish[] = [{ id: 'KARAHI', units: 1, base: 145_000, discount: 11_564 }, { id: 'FISH', units: 1, base: 181_000, discount: 14_436 }];
+
+  it("QA's bill of Rs 3,300: the Karahi gives 1,470, then the Fish 1,830: nothing stays with the shop", () => {
+    const inv = sale(QA);
+    expect(inv.total_minor).toBe(330_000);
+    const first = returnedPart(inv, new Map(), new Map([['KARAHI', 1]]));
+    const second = returnedPart(inv, new Map([['KARAHI', 1]]), new Map([['FISH', 1]]));
+    expect([first.total_minor, second.total_minor]).toEqual([147_000, 183_000]);
+    expect([paper(first), paper(second)]).toEqual([147_000, 183_000]);
+    expect(Math.abs(first.rounding_minor)).toBeLessThanOrEqual(500);
+  });
+
+  it('all of it in one return is the whole bill, by cash and by card', () => {
+    for (const k of ['cash', 'digital'] as const) {
+      const inv = sale(QA, { k, step: 100 });
+      expect(returnedPart(inv, new Map(), new Map([['KARAHI', 1], ['FISH', 1]])).total_minor, k).toBe(inv.total_minor);
+    }
+  });
+
+  it('a mixed bill: each rate group gives its own part of the charge\'s tax back', () => {
+    const cash = sale(QA, { step: 100 });
+    const card = sale(QA, { step: 100, k: 'digital' });
+    const half = (n: number) => Math.round(n / 2);
+    const both = <T extends { base_minor: number; tax_minor: number }>(a: readonly T[], b: readonly T[]) => [...a, ...b].map((t) => ({ ...t, base_minor: half(t.base_minor), tax_minor: half(t.tax_minor) }));
+    const inv: ReturnInvoiceInput = { ...cash, payment_class: 'mixed', taxes: both(card.taxes, cash.taxes), service_charge: { ...cash.service_charge!, taxes: both(card.service_charge!.taxes, cash.service_charge!.taxes) }, total_minor: Math.round((cash.total_minor + card.total_minor) / 200) * 100 };
+    const credit = returnedPart(inv, new Map(), new Map([['KARAHI', 1]]));
+    expect(credit.service_charge!.taxes).toHaveLength(2);
+    expect(paper(credit)).toBe(credit.total_minor);
+    expect(Math.abs(credit.rounding_minor)).toBeLessThanOrEqual(50);
+  });
+
+  it('without a service charge, and with the tax added to the prices, a credit is what it was', () => {
+    expect(returnedPart(sale(QA, { sc_bp: 0, step: 100 }), new Map(), new Map([['KARAHI', 1]])).total_minor).toBe(133_400); // 1,334.36
+    const added = returnedPart(sale(QA, { inclusive: false, step: 100 }), new Map(), new Map([['KARAHI', 1]]));
+    expect(added.total_minor).toBe(Math.round((added.subtotal_minor - added.discount_minor + added.service_charge_minor + added.taxes.reduce((a, t) => a + t.tax_minor, 0)) / 100) * 100);
+  });
+
+  it('any bill given back dish by dish: every note adds up, and together they are the bill within half a step a note', () => {
+    let seed = 41;
+    const next = (n: number) => (seed = (seed * 48_271) % 2_147_483_647) % n;
+    for (let i = 0; i < 300; i += 1) {
+      const dishes = Array.from({ length: 2 + next(4) }, (_, j) => {
+        const units = 1 + next(4);
+        const base = units * (5_000 + next(300) * 1_000);
+        return { id: `D${j}`, units, base, discount: next(3) === 0 ? next(base / 4) : 0 };
+      });
+      const inv = sale(dishes, { k: next(2) === 0 ? 'cash' : 'digital', sc_bp: 500 + next(3) * 250, step: 100 });
+      const prior = new Map<string, number>();
+      let back = 0;
+      for (const d of dishes) {
+        const credit = returnedPart(inv, prior, new Map([[d.id, d.units]]));
+        expect(paper(credit), `bill ${i} ${d.id}`).toBe(credit.total_minor);
+        back += credit.total_minor;
+        prior.set(d.id, d.units);
+      }
+      expect(Math.abs(inv.total_minor - back), `bill ${i}`).toBeLessThanOrEqual(50 * (dishes.length + 1));
+    }
   });
 });

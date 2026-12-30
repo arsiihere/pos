@@ -38,6 +38,7 @@ Owner method, 26 December 2026. Every session on 08e reads this file first. Rule
   - **Urdu for every staff text** (owner, 2026-12-30, done by 12 January): `docs/plans/urdu-staff-texts.md`. Words only, on a branch of its own from `main` after 8C and 9 are there. QA, the fixer and their fixes come first.
   - **Stop:** when 9 and 8 C are built and wait for QA, the lead stops building and tells the owner.
   - **One round for both (owner, 2026-12-30):** after 8B, 8 C and 9 get one common QA round on one build, and one merge.
+  - **Order into `main` (owner, 2026-12-30):** PR #756 (8B), then 02q, then 8 C and 9, then the rider app. #756 keeps its migrations: cloud `0042`, hub `0055` and `0056`; 02q takes the next free numbers. 8 C and 9 are tested with cloud `0043` and `0044` and are renumbered after 02q is on `main` (the files, the tests and the comments that name them); no other migration goes to `main` before that. The common QA round of 8 C and 9 starts as soon as #756 is merged and does not wait for 02q. After the renumbering the kit gets a fresh cloud database, because the old numbers are written in it.
   - **This repo is public:** no real recipe, spice, supplier, yield or price of the restaurant in any file, test, picture or commit; examples are invented.
 - **8A and 8B are specified together** (one attack, one spec, one review) and their pictures go to the owner together, so that the owner is asked once.
 

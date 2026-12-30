@@ -384,7 +384,7 @@ export function createFlowsFixture(o: FlowsFixtureOptions = {}): FlowsFixtureDes
         bills: r.data.bills.map((row) => {
           const b = row.bill_id === null ? undefined : billById(row.bill_id);
           const v = b === undefined ? null : view(b);
-          const due = v === null ? row.due_minor : (v.totals_by_mode.find((m) => m.mode_id === 'cash')?.total_minor ?? row.due_minor);
+          const due = v === null || row.due_minor < 0 ? row.due_minor : (v.totals_by_mode.find((m) => m.mode_id === 'cash')?.total_minor ?? row.due_minor);
           return { ...row, due_minor: due, approved: row.bill_id !== null && approved.has(row.bill_id) };
         }),
       });

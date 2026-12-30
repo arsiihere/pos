@@ -1,12 +1,14 @@
-# 05 Billing — v1.0.106
+# 05 Billing — v1.0.107
 
-## Tasks and forms (17 v0.4 §9) — v1.0.106
+## A return gives the tax on the service charge back — v1.0.107
 
-**v1.0.106 — READY (2026-12-30, with 17 v0.4; 08e Phase 9, N-1).** On v1.0.105. The rules are in [17](17_Tasks_and_Forms_Spec_v0.4.md); markers "⚠️ 17 v0.4 (row X)" stand in the code.
+**v1.0.107 — READY (2026-12-30; found by the QA of 02q, P4-31).** On v1.0.105 (v1.0.106 is 02q's, on its own branch). Marker "⚠️ 05 v1.0.107 RT-1" in the code.
 
 | Row | Change |
 |---|---|
-| T-6 | Close the day: the amber row of the closing forms, with Open; it never holds the Close button, and there is no row when there is nothing to say (17 C-26). The closed day and Manager tools show the forms' card (17 C-25). |
+| RT-1 | §3.10, DB-12, R5-2: the credit of a return is its own lines' amount. **With the tax inside the prices** (`prices_include_tax`) the taxes of the dishes are in their lines, but the service charge's own tax is not (§3.5 (4)): it now goes back with its part of the charge. Until now it stayed with the shop: a bill of Rs 3,300 (service 10 %, tax inside) returned dish by dish gave Rs 3,260. With the tax added to the prices, or with no service charge, nothing changes. An invoice returned before this version keeps its credit note; what is left of it is credited by its frozen inputs as before. |
+
+## v1.0.105
 
 ## Suppliers and khata (14 v0.3 §4) — v1.0.105
 

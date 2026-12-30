@@ -1,6 +1,6 @@
 // owned by lane T, task 27a3 (was the W0.6 stub)
 import { useCallback, useContext, useEffect, useMemo, useReducer, useRef, useState } from 'react';
-import { currentBillOrders, paidStillCooking } from './current-bill';
+import { currentBillOrders, paidStillCooking, sheetRounds } from './current-bill';
 import { t } from '../../../../i18n';
 import { fill } from '../../../../i18n/en';
 import { timeText } from '../../../alerts/labels';
@@ -177,7 +177,7 @@ export const OrdersPart = ({ seating_id, table_ids, primary_table_id, mine, onRo
   // ⚠️ 02b v1.0.41 QA7-7 (R7-7): only the CURRENT bill's orders — a paid bill's rounds never show beside the new bill's
   // ⚠️ 02b v1.0.56 DN-B74 (QA21-13): plus an earlier paid round whose food is still to come (marked Paid, never counted)
   const orders = useMemo(
-    () => [...currentBillOrders(body?.orders ?? []), ...paidStillCooking(body?.orders ?? [])].sort((a, b) => a.placed_at - b.placed_at).map((o) => ({ ...o, lines: groupParts(o.lines) })),
+    () => sheetRounds(body?.orders ?? []).map((o) => ({ ...o, lines: groupParts(o.lines) })),
     [body],
   );
   const billCount = useMemo(() => currentBillOrders(body?.orders ?? []).length, [body]);

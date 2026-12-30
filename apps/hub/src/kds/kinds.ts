@@ -83,7 +83,7 @@ export const READY_TO_SERVE = defineAlertKind<ReadyToServeValues, ReadyToServeDe
   closes_on: 'owner',
   values_schema: ReadyToServeValues,
   details_schema: ReadyToServeDetails,
-  lead_fallback: false,
+  lead_fallback: 'table_team', // ⚠️ 01d v1.3.47 FB-2 (was false): the table's holder has no route → the next in line, at once
   expires_at_day_close: true,
   silent: false,
   labels: { card: 'alert.ready_to_serve.card', lock: 'alert.ready_to_serve.lock' },

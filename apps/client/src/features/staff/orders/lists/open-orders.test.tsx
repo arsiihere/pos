@@ -173,6 +173,26 @@ describe('[02b §8 Open orders] open orders list', () => {
     expect(v.text()).not.toContain('Parking');
   });
 
+  it('[02b v1.0.72 OO-1] a dine-in list asks the hub for dine-in orders, any other list for the rest; neither shows the other\'s last list', async () => {
+    const DINE = row({ order_id: 'D1', order_type: 'dine_in', table_key: 'dine_in:S9', token: null, promise_ms: at(20, 20), table_id: 'T9' });
+    const all = setup({ screens: ['takeaway', 'parking', 'dine_in'] });
+    const v = await show(all);
+    expect(all.openOrders).toHaveBeenLastCalledWith({ order_type: 'all', abandoned: false });
+    v.unmount();
+    const dine = setup({ rows: [DINE], screens: ['takeaway', 'parking', 'dine_in'] });
+    const w = await show(dine, <OpenOrders type="dine_in" />);
+    expect(dine.openOrders).toHaveBeenLastCalledWith({ order_type: 'dine_in', abandoned: false });
+    expect(rowsOf(w).map((r) => r.dataset['order'])).toEqual(['D1']);
+    // QA M-3: a live table is not "abandoned", and its row has a time
+    expect(rowsOf(w)[0]!.textContent).toContain('Dine-in');
+    expect(rowsOf(w)[0]!.textContent).not.toContain('abandoned');
+    expect(rowsOf(w)[0]!.querySelector('.oo__r b')!.textContent).toBe('8:20 PM');
+    w.unmount();
+    const one = setup({ rows: [DINE], screens: ['dine_in'] });
+    await show(one);
+    expect(one.openOrders).toHaveBeenLastCalledWith({ order_type: 'dine_in', abandoned: false });
+  });
+
   it('[02b §8 Open orders] "from <date>" on a carried order', async () => {
     const v = await show(setup());
     const carried = rowsOf(v).find((r) => r.dataset['order'] === 'T41')!;
