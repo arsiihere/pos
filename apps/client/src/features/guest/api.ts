@@ -128,8 +128,15 @@ export const wordOf = (err: unknown): Key => {
 let ahead = 0;
 export const hubNow = (): number => Date.now() + ahead;
 
+/** QA P6-13: a hub without power closes no line: a call without an answer after this long is the first sign of it */
+const ANSWER_MS = 4_000;
+let unanswered: (asked_at: number) => void = () => undefined;
+export const onUnanswered = (f: typeof unanswered): void => void (unanswered = f);
+
 export async function send(method: string, path: string, token: string | null, body?: unknown, signal?: AbortSignal): Promise<Response> {
   let res: Response;
+  const asked_at = Date.now();
+  const slow = signal === undefined ? setTimeout(() => unanswered(asked_at), ANSWER_MS) : undefined;
   try {
     res = await fetch(`/g/v1${path}`, {
       method,
@@ -140,6 +147,8 @@ export async function send(method: string, path: string, token: string | null, b
     });
   } catch {
     throw new GuestError('offline');
+  } finally {
+    clearTimeout(slow);
   }
   const date = Date.parse(res.headers.get('date') ?? '');
   if (!Number.isNaN(date)) ahead = date - Date.now();

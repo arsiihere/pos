@@ -83,7 +83,8 @@ beforeEach(() => {
   vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
     const path = url.replace('/g/v1', '');
     calls.push({ method: init.method!, path, body: init.body === undefined ? undefined : JSON.parse(init.body as string), token: (init.headers as Record<string, string>)['authorization'] ?? null });
-    return answers[`${init.method} ${path}`]!();
+    const answer = await answers[`${init.method} ${path}`]!();
+    return answer;
   });
   dom = mount();
 });
@@ -340,6 +341,39 @@ describe('02q §8.1: at the table', () => {
     await act(async () => void document.dispatchEvent(new Event('visibilitychange')));
     await flush(4);
     expect(lines).toHaveLength(2);
+  });
+
+  it('QA P6-13: the hub lost its power, so the line is silent and not closed: a tap without an answer says it after a few seconds; back, all is as before', async () => {
+    await seated();
+    vi.useFakeTimers();
+    answers['POST /cart'] = () => new Promise<Response>(() => undefined) as unknown as Response;
+    // the hub is still away when the phone asks for a new line
+    let asked = 0;
+    const real = globalThis.fetch;
+    vi.stubGlobal('fetch', (url: string, init: RequestInit) => (url.endsWith('/stream') && (asked += 1) === 1 ? new Promise((_, no) => init.signal!.addEventListener('abort', () => no(new Error('abort')))) : real(url, init)));
+    dom.click(dom.container.querySelector<HTMLElement>('.gq__plus')!);
+    await act(async () => vi.advanceTimersByTimeAsync(3000));
+    expect(dom.text()).not.toContain('Reconnecting');
+    await act(async () => vi.advanceTimersByTimeAsync(2000));
+    expect(dom.text()).toContain('Reconnecting');
+    expect(dom.container.querySelector<HTMLButtonElement>('.gq__plus')!.disabled).toBe(true);
+    expect(asked).toBe(1);
+    // that call hangs too: another one soon, not after 45 seconds
+    await act(async () => vi.advanceTimersByTimeAsync(12_000));
+    expect(asked).toBe(2);
+    await lines.at(-1)!.say('view', view({ version: 9 }));
+    expect(dom.text()).not.toContain('Reconnecting');
+  });
+
+  it('QA P6-13: a slow answer on a line that speaks is no lost line', async () => {
+    await seated();
+    vi.useFakeTimers();
+    answers['POST /cart'] = () => new Promise<Response>(() => undefined) as unknown as Response;
+    dom.click(dom.container.querySelector<HTMLElement>('.gq__plus')!);
+    await act(async () => vi.advanceTimersByTimeAsync(1000));
+    await lines[0]!.say('ping', {});
+    await act(async () => vi.advanceTimersByTimeAsync(5000));
+    expect(dom.text()).not.toContain('Reconnecting');
   });
 
   it('a line lost: "Reconnecting…", the cart is read-only, and it comes back by itself', async () => {

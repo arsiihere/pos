@@ -1,4 +1,4 @@
-import { GuestError, send, type Availability, type Ended, type View } from './api';
+import { GuestError, onUnanswered, send, type Availability, type Ended, type View } from './api';
 
 // 02q §6.2, §8.1: the live line to the hub, read with fetch (EventSource cannot send the token). Lost: 1, 2, 4, then
 // every 5 s, and at once when the page is looked at again.
@@ -6,6 +6,8 @@ import { GuestError, send, type Availability, type Ended, type View } from './ap
 const WAITS = [1000, 2000, 4000, 5000];
 /** the hub pings every 20 s; a phone back from sleep has a dead socket that never says so */
 const SILENT_MS = 45_000;
+/** a new line says the view at once; one that does not is dead too */
+const OPEN_MS = 10_000;
 
 export interface StreamEvents {
   view(view: View): void;
@@ -48,10 +50,10 @@ export function openStream(token: string, on: StreamEvents): () => void {
     retry = setTimeout(() => void run(), WAITS[Math.min(tries, WAITS.length - 1)]);
     tries += 1;
   };
-  const alive = (abort: AbortController): void => {
+  const alive = (abort: AbortController, ms = SILENT_MS): void => {
     heard = Date.now();
     clearTimeout(silent);
-    silent = setTimeout(() => abort.abort(), SILENT_MS);
+    silent = setTimeout(() => abort.abort(), ms);
   };
   async function run(): Promise<void> {
     clearTimeout(retry);
@@ -59,7 +61,7 @@ export function openStream(token: string, on: StreamEvents): () => void {
     current?.abort();
     const abort = new AbortController();
     current = abort;
-    alive(abort);
+    alive(abort, OPEN_MS);
     try {
       const res = await send('GET', '/stream', token, undefined, abort.signal);
       const reader = res.body!.getReader();
@@ -100,6 +102,13 @@ export function openStream(token: string, on: StreamEvents): () => void {
       void run();
     }
   };
+  // QA P6-13: nothing came on the line either since that call was made: a new line, and the guest is told
+  onUnanswered((asked_at) => {
+    if (stopped || waiting || tries > 0 || heard >= asked_at) return;
+    on.live(false);
+    tries = 1;
+    void run();
+  });
   function stop(): void {
     stopped = true;
     clearTimeout(retry);
