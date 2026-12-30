@@ -26,6 +26,27 @@ Method: `docs/plans/08e-loop.md`. Lane `lane-05/inventory-08e`. The lead writes 
 - **Migrations:** cloud `0043_keep_days`, `0044_forms`. The lead gives them new numbers after 02q is on `main`; the kit then needs a fresh cloud database.
 - **Minor bugs go in one batch of 4 or 5, one build** (owner 2026-12-30). The next decision is D-13.
 
+## Phases 8C and 9: the kit and the bugs (written by the fixer)
+
+**KIT READY for Phases 8C and 9, 2026-12-30, commit `8b441c01c`** (`c3605ebb0` with P9-01's fix). QA's read-only folder stands on the same commit.
+
+| What | Result |
+|---|---|
+| The update on QA's own 8B data, no reset: the new cloud with 8B's hubs, then the new hubs | sheets, Live stock, costs, balances and statements, shifts, Z, petty cash, orders and the staff tablets' reads: all the same. The new cloud alone changed nothing. Of the hub's day documents only those that were built again changed; the newest one has the keys `forms`, `buying`, `stock` |
+| New data, 28 Jan to 28 Feb 2027, by the hub's own commands and the owner's API | nine items compared, limits, 12 sale days; five forms today, one deleted and one changed since, three past days |
+| The fixer's own paper against the owner app's reads | 188 of 188 |
+| A first look by taps | the card, the list, a closing form, a lost answer and a lost request, the Order tablet without forms, "Order one thing now". Not looked at by the fixer: the owner app's new pages, Urdu, the other sizes |
+
+The kit keeps a device cut for 8 seconds after a lost form command: the page reads the truth again within a blink, and nobody would see "No answer from the hub".
+
+No bug marked "looks" was left open from 8A or 8B: all of P8B-01 to P8B-48 and 8A's are CLOSED.
+
+| Bug | Class | State | What |
+|---|---|---|---|
+| P9-01 | A, 8C (O-46, the lead's ruling `5448c1db5`; found by the fixer) | READY-TO-RETEST `8b441c01c` | "Money in stock": an item used only by a dish without a complete recipe was called "Not used in the last 14 days" and stood in the sum with all of it. Its use is not known now: under "No limit set", out of the sum; "At most" goes on |
+
+Checks: failing tests first (domain and cloud); typecheck; lint; 104 tests of purchase, stock money, ordering and the page. Open decisions: none, the next is D-13.
+
 ## Phase 8B: DONE list
 
 | # | Needs | State | Proof |
