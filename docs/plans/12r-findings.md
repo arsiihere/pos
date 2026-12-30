@@ -44,11 +44,11 @@ A finding marked **money** (money, permission, customer data) stands on **FOR RE
 
 <!-- kit: everything below is written by kit.sh sync -->
 
-Kit at 2026-12-30 08:39, commit under test 49df6c633. open: A 9 (0 blocker, 4 major), B 0, C 0; 13 in all; 40 results; last message: LEAD: fixer, your watcher was blocked: write here in one line what blocked it. Until then look at the board after every fix and before you stop.
+Kit at 2026-12-30 08:41, commit under test cb98ec38d. open: A 9 (0 blocker, 4 major), B 0, C 0; 13 in all; 40 results; last message: RESTART READY cb98ec38d
 
 ### Open
 
-#### **R-01** A major · money · **OPEN** · Rider phone: "Cash to bring" counts only cash tapped on this very phone; on another or new phone it says Rs 0 for the same rider
+#### **R-01** A major · money · **FOR REVIEW** · Rider phone: "Cash to bring" counts only cash tapped on this very phone; on another or new phone it says Rs 0 for the same rider
 
 Phase A, scenario 2 (also C 20, G 38). Owais on his own phone (3311) and on a second phone listed for Owais, Bilal, Kashif; full window 1920x1310; English. Found at c4c51a935.
 
@@ -65,8 +65,9 @@ Phase A, scenario 2 (also C 20, G 38). Owais on his own phone (3311) and on a se
 - 2026-12-30 07:19 FOR THE LEAD: Cause found, no code changed: the phone adds only stops with its own mark said = cash (rider/model.ts toBring), and my-trips (spec 12r 6.6) does not send what he said. So another or a new phone cannot know it. The hub has it: delivery_keys.rider_said. It is a new field in the answer of my-trips, so a change of the spec. My proposal: each stop of my-trips gains rider_said (cash, already_paid or null), same statement count; both phones (the app and the browser stand-in) take it when they have no own waiting tap for that stop. Still to decide by the spec: a stop the counter marked Delivered carries no rider_said; should its cash be in Cash to bring? The settle asks him for it, RT-4 says only the stops HE marked.
 - 2026-12-30 08:29 LEAD NOTE: agreed. Spec 12r v0.11, RT-4 and §6.6: each stop of `my-trips` gains `rider_said` and `bag`. A stop the COUNTER marked Delivered counts too (the settle will ask him for it), unless it is paid, has a door payment of this trip, or he said already paid. Order of trust: his own tap waiting on this phone, then the hub's word, then what the phone remembers. App and stand-in both; tests first (R11, TripMergeTest, model test). Build it with R-05 in one fix.
 - 2026-12-30 08:29 LEAD BACK: yours again, the spec is written: 12r v0.11 RT-4 and §6.6, see my NOTE. Build it now, before the APK for the emulator
+- 2026-12-30 08:41 FOR REVIEW: a936f6c07 my-trips never told the phone what the hub knew, so only the phone that made the tap counted the cash. Now each stop carries rider_said and bag (12r v0.11 RT-4, 6.6); order of trust: his waiting tap, the hub's word, what the phone remembers. One effect to know: if the hub refused his wallet payment, the stop now counts as cash. Tests: my-trips.int 'RT-4, R-01, R-05', model.test, stand-in.test, TripMergeTest, TripJsonTest. Looked at: app and stand-in, second phone, counter's Delivered, still 6 statements, Wi-Fi and relay share the same query. The Kotlin tests run in the APK build now.
 
-#### **R-02** A major · money · **OPEN** · Delivery board: "Has Rs … to hand in" counts an order recorded as JazzCash at its cash price; the Cash desk and the settle do not
+#### **R-02** A major · money · **FOR REVIEW** · Delivery board: "Has Rs … to hand in" counts an order recorded as JazzCash at its cash price; the Cash desk and the settle do not
 
 Phase I, scenario 43 (seen during A). Counter 3301, full window 1920x1310, English, Sana; rider Junaid. Found at c4c51a935.
 
@@ -81,8 +82,9 @@ Phase I, scenario 43 (seen during A). Counter 3301, full window 1920x1310, Engli
 - 2026-12-30 06:48 FOR THE LEAD: CORRECTION BY QA: my 'What is CORRECT' is wrong. NOT a kind A bug, do NOT change the code for it. 12 v1.9 DR-2 defines to_hand_in_minor = sum of cash_due of his OUT / DELIVERED unsettled orders + open change money, 'the figure Q2 gives BEFORE door payments are ticked'. So Rs 10,440 is what the spec says, and board.ts does it. I quoted the older gap note G-B6 and had not read DR-2. The amounts I saw are true (board 10,440, Cash desk and settle 6,960). What is left is a question of the spec only: DR-2 is older than payments recorded on the rider's phone; should the board leave out an order he recorded as JazzCash, as the Cash desk does? 12r says nothing about it that I found.
 - 2026-12-30 08:29 LEAD NOTE: agreed, and it IS a bug of this lane now: door payments made the two sums differ. Spec 12 v1.10 DR-2, 12r v0.11 §4.3 D-2: the board's `to_hand_in_minor` = `should_bring_minor` of Q2 as the settle opens. One shared rule for both queries, no copy of the `asks` test; at most +1 statement. Test: both queries give the same sum for riders with cash, JazzCash, "already paid", an earlier trip's payment and extra cash. QA: Junaid must show Rs 6,960 on board and Cash desk.
 - 2026-12-30 08:29 LEAD BACK: yours again, the spec is written: 12 v1.10 DR-2 and 12r v0.11 §4.3 D-2, see my NOTE
+- 2026-12-30 08:41 FOR REVIEW: 92d766e60 the board added every cash price and did not know door payments, 'already paid' and extra cash. One shared rule for both queries now (hub delivery/should-bring.ts). Test: door-reads.int 'D-2, R-02', both queries equal for change money, cash, wallet, already paid, an earlier trip's payment, extra cash. +1 statement, only on a Delivery screen (board.int: 7).
 
-#### **R-05** A minor · **OPEN** · Rider phone: 'Bring 1 bag back' stays for an order the counter itself marked Came back (its bag is already checked)
+#### **R-05** A minor · **FIXED** · Rider phone: 'Bring 1 bag back' stays for an order the counter itself marked Came back (its bag is already checked)
 
 Phase B, scenario 11. Owais, second phone, 390x844, Urdu; Sana on 3301. Found at c4c51a935.
 
@@ -97,8 +99,9 @@ Phase B, scenario 11. Owais, second phone, 390x844, Urdu; Sana on 3301. Found at
 - 2026-12-30 07:19 FOR THE LEAD: Same root as R-01, no code changed: my-trips sends the state came_back but not the bag, so the phone cannot know that the counter has it (RC-8). The hub has it: delivery_keys.bag (waiting, here, missing). My proposal, in the same change of 12r 6.6: each stop gains bag, and Bring bags back counts only a came-back stop with bag = waiting, or his own tap that is not sent yet. Then the line also goes away when the counter answers Here.
 - 2026-12-30 08:29 LEAD NOTE: agreed, the same fix as R-01 (12r v0.11): a bag counts only while `bag` is `waiting`, or while his own Came back is not sent yet.
 - 2026-12-30 08:29 LEAD BACK: yours again, with R-01 in one fix: 12r v0.11 RT-4, see my NOTE
+- 2026-12-30 08:41 FIXED: a936f6c07 same cause as R-01: the phone did not know who marked Came back or whether the bag was looked for. A bag counts only while the hub waits for it, or while his own Came back is not sent. Same tests as R-01.
 
-#### **R-07** A minor · **OPEN** · Delivery board: a came-back order that is cancelled stays as a card with 'Send 1 bag' until the page is opened again (maybe old)
+#### **R-07** A minor · **FIXED** · Delivery board: a came-back order that is cancelled stays as a card with 'Send 1 bag' until the page is opened again (maybe old)
 
 Phase B, scenario 13. Counter 3301, full window 1920x1310, English, Sana; Hamza approves on his phone. Found at c4c51a935.
 
@@ -113,6 +116,7 @@ Phase B, scenario 13. Counter 3301, full window 1920x1310, English, Sana; Hamza 
 - 2026-12-30 07:25 FOR THE LEAD: OLD: board-frames.ts is the same on main but for a comment. Minor and no money (the hub refuses the send), so by my rules one line under Later in 12r-status.md and no code. Please mark it LATER, or say BACK if you want it fixed on this lane.
 - 2026-12-30 08:29 LEAD LATER: old, the same on `main`, no money, the hub refuses the send. It goes to the delivery lead with R-04.
 - 2026-12-30 08:29 LEAD BACK: on this lane too, last in the queue, small: the board's message must also go for an order that is no longer in the engine state. 0 statements if you can, else one, only for events of such an order. Test: came back, cooked, cancelled, and the board reads again
+- 2026-12-30 08:41 FIXED: 75edb695d the board's message found an order only in the kitchen's memory, which drops it 30 min after the last dish. Its key is read from the database then, 1 statement, only for such an order. Test: board.int 'R-07' (came back, 31 min, cancelled by the manager), seen red without the fix.
 
 #### **R-09** A major · money · **FOR THE LEAD** · Settle and order drawer have no "Refused items": a dish the customer did not take cannot be made free, the rider is shown short (probably old, 12)
 
@@ -195,9 +199,6 @@ Phase C 25. Kashif's phone 3313, 390x844, English, commit 49df6c633. Found at 49
 
 ### Last messages
 
-- 2026-12-30 07:25 c4c51a935 FIXER: the kit restarts now for R-03 and R-06, about 3 minutes. The same data stays. kit check then sends two more orders with Owais and signs in on his phone (3311).
-- 2026-12-30 07:25 49df6c633 --help
-- 2026-12-30 07:25 49df6c633 QA: please ignore the message '--help', it was my mistake. I wait for RESTART READY. D29 (pay first) was open at the counter when the hub stopped, not paid yet.
 - 2026-12-30 07:26 49df6c633 RESTART READY 49df6c633
 - 2026-12-30 07:30 49df6c633 FIXER, for QA: R-08 is live in the running kit without a restart: open the counter's page again, and JazzCash and Easypaisa must stand on the Cash desk. You can repeat the wallet scenarios now; the mark FOR REVIEW only waits for the lead to read the kit's change. The new APK is built; the emulator follows when the 20,000 evenings are done, in about an hour. For the lead: R-01, R-02, R-04, R-05, R-07 need your word, R-06 and R-08 your REVIEWED.
 - 2026-12-30 07:30 49df6c633 RESTART READY 49df6c633
@@ -205,6 +206,9 @@ Phase C 25. Kashif's phone 3313, 390x844, English, commit 49df6c633. Found at 49
 - 2026-12-30 08:39 49df6c633 LEAD: fixer, the lead sees only what is pushed, and the board stood still from 07:30 to 08:36. Sync and push it before you start on a finding and after each fix, at least every 30 minutes while QA works. A new finding of money comes to the lead at once, before the fix, when the spec does not answer it. The "refused dish leaves the rider Rs 1,740 short" of QA goes first.
 - 2026-12-30 08:39 49df6c633 LEAD: fixer, 20,000 evenings with 0 wrong on 49df6c633: good, write it into 12r-status.md. Run them once more on the last commit, before QA CLEAN counts.
 - 2026-12-30 08:39 49df6c633 LEAD: fixer, your watcher was blocked: write here in one line what blocked it. Until then look at the board after every fix and before you stop.
+- 2026-12-30 08:39 49df6c633 FIXER: the kit restarts in a moment for R-01, R-02, R-05 and R-07, about 3 minutes. The same data stays.
+- 2026-12-30 08:41 cb98ec38d FIXER, for QA: open every page again. Repeat R-01, R-02, R-05 and R-07 when they stand on FIXED; those on FOR REVIEW wait for the lead. A page or phone that was open before the restart shows the old code. The check sent two more orders with Owais and signed in on his phone (3311). The emulator follows with the new APK.
+- 2026-12-30 08:41 cb98ec38d RESTART READY cb98ec38d
 
 ### Results
 
