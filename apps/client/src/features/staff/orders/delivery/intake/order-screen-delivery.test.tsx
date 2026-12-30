@@ -44,9 +44,9 @@ function cfg(): BranchConfig {
 
 type Answer = EnqueueResult<SubmitResult | undefined>;
 
-function harness(o: { answer?: (p: SubmitOrderPayload) => Promise<Answer>; preview?: (d: EtaDraft) => HubResult<EtaPreviewBody>; drafts?: DraftStore; phone?: boolean; online?: boolean; readsOk?: boolean; enqueue?: (live: ReturnType<typeof createLiveBus>) => Enqueue } = {}) {
+function harness(o: { config?: BranchConfig; answer?: (p: SubmitOrderPayload) => Promise<Answer>; preview?: (d: EtaDraft) => HubResult<EtaPreviewBody>; drafts?: DraftStore; phone?: boolean; online?: boolean; readsOk?: boolean; enqueue?: (live: ReturnType<typeof createLiveBus>) => Enqueue } = {}) {
   const live = createLiveBus();
-  const config = cfg();
+  const config = o.config ?? cfg();
   const sent: Array<{ type: QueueableCommand; payload: SubmitOrderPayload; meta: EnqueueMeta }> = [];
   const previews: EtaDraft[] = [];
   const queries: string[] = [];
@@ -254,6 +254,29 @@ describe('[12 v1.4 §8] the delivery order screen', () => {
     m.click(m.container.querySelector<HTMLElement>('[data-tender-exact]')!);
     expect(m.container.querySelector('[data-read-back]')?.textContent).toContain('Lake City, House 9, Lane 2');
     expect(sendBtn(m)?.disabled).toBe(false);
+    m.unmount();
+  });
+
+  // ⚠️ 02q QA P1-18 (money): the cashier read out Rs 600, the board then said Rs 696
+  it('[12 DR-3] prices without tax: the total, the change and the read-back are the cash due with tax', async () => {
+    const base = cfg();
+    const taxed = { ...base, currency_code: 'PKR', tax_enabled: true, tax_classes: [{ tax_class_id: 'TC', name: 'GST', rate_bp: 1_600, is_archived: false }], items: base.items.map((i) => ({ ...i, tax_class_id: 'TC' })) };
+    const h = harness({ config: taxed });
+    const m = h.render();
+    await flush();
+    pick(m, 'Sides');
+    m.click(tile(m, 'Naan'));
+    typeIn(m.container.querySelector('input[name="delivery_phone"]'), '03001234567');
+    await tick();
+    m.click(m.container.querySelector<HTMLElement>('input[name="delivery_address"]')!);
+    typeIn(m.container.querySelector('select[name="delivery_area"]'), 'A1');
+    typeIn(m.container.querySelector('input[name="delivery_address_text"]'), 'House 9, Lane 2');
+    // (Naan 40 + delivery 100) + 16% = 162.40, cash rounded to the rupee
+    expect(m.container.querySelector('[data-delivery-total]')?.textContent).toContain('Rs 162');
+    expect(m.container.querySelector('[data-delivery-tax]')?.textContent).toBe('TaxRs 22');
+    expect(m.container.querySelector('[data-read-back]')?.textContent).toContain('Rs 162');
+    m.click([...m.container.querySelectorAll<HTMLElement>('[data-tender-preset]')].find((b) => b.textContent?.includes('Rs 500'))!);
+    expect(m.container.querySelector('[data-change] b')?.textContent).toBe('Rs 338');
     m.unmount();
   });
 

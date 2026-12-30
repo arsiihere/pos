@@ -52,7 +52,7 @@ export interface CartProps {
    *  kept for a caller that still needs it */
   noHold?: boolean;
   /** ⚠️ 12 v1.5 §8 (frames Main, OrderRush): a delivery cart reads Items · Delivery · the total (null charge = no area yet) */
-  deliveryLine?: { charge_minor: number | null } | undefined;
+  deliveryLine?: { charge_minor: number | null; /** 12 DR-3: the cash due with tax; null = a price is unknown */ due: { due_minor: number; tax_minor: number | null } | null } | undefined;
   onSend(): void;
   /** 02b v1.0.21 §8 (STAB-5): the order's serve switch */
   serve?: { state: ServeMode | 'mixed'; onSet(mode: ServeMode): void } | undefined;
@@ -310,8 +310,16 @@ export function Cart(p: CartProps) {
                   </span>
                 </div>
               )}
+              {p.deliveryLine.due !== null && p.deliveryLine.due.tax_minor !== null && (
+                <div className="tk-row" data-delivery-tax="">
+                  <span>{t('dl.v15.tax_line')}</span>
+                  <span className="money" dir={MONEY_DIR}>
+                    {money(p.deliveryLine.due.tax_minor)}
+                  </span>
+                </div>
+              )}
               <strong dir={MONEY_DIR} data-delivery-total="">
-                {p.total_minor === null ? '—' : money(p.total_minor + (p.deliveryLine.charge_minor ?? 0))}
+                {p.deliveryLine.due === null ? '—' : money(p.deliveryLine.due.due_minor)}
               </strong>
             </div>
           )}
@@ -438,10 +446,18 @@ function ReadyPanel(p: CartProps & { hideTime?: boolean }) {
               </span>
             </div>
           )}
+          {p.deliveryLine.due !== null && p.deliveryLine.due.tax_minor !== null && (
+            <div className="tk-row" data-delivery-tax="">
+              <span>{t('dl.v15.tax_line')}</span>
+              <span className="money" dir={MONEY_DIR}>
+                {money(p.deliveryLine.due.tax_minor)}
+              </span>
+            </div>
+          )}
           <div className="tk-row tk-total__due">
             <span>{t('dl.qa.total')}</span>
             <strong className="money" dir={MONEY_DIR} data-delivery-total="">
-              {p.total_minor === null ? '—' : money(p.total_minor + (p.deliveryLine.charge_minor ?? 0))}
+              {p.deliveryLine.due === null ? '—' : money(p.deliveryLine.due.due_minor)}
             </strong>
           </div>
         </div>

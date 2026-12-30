@@ -873,6 +873,34 @@ describe("[05 §3.9, row T-1] merge guard: BILL_HAS_PAYMENTS on a merge and a se
     }
   });
 
+  it("[02a v1.1.39 DN-109] a table paid and ordered again: the paid round is not moved, and the last unpaid one does not leave it behind", async () => {
+    await start();
+    const s = seated(VX.tables.T4, [{ order_item_id: "PR_N", item_id: FX.naan }]);
+    await payAndClose(s.seating_id, 1, 3_000);
+    const again = (id: string) =>
+      appendOrder(hub, {
+        order_type: "dine_in",
+        seating_id: s.seating_id,
+        placed_by: STAFF.orderTaker,
+        follow_up: true,
+        lines: [{ order_item_id: id, item_id: FX.naan }],
+      }).order_id;
+    const split = (order_ids: string[]) =>
+      post(hub, manager, "split-seating", "SplitSeating", {
+        from_table_id: VX.tables.T4,
+        seating_id: s.seating_id,
+        to_table_id: VX.tables.T6,
+        order_ids,
+      });
+    const second = again("PR_2");
+    expect((await split([s.order_id])).error).toEqual({ code: "SPLIT_INVALID", details: { reason: "paid", order_ids: [s.order_id] } });
+    expect((await split([second])).error).toEqual({ code: "SPLIT_INVALID", details: { reason: "all_orders" } });
+    const third = again("PR_3");
+    expect((await split([s.order_id, third])).error?.code).toBe("SPLIT_INVALID");
+    const ok = await split([third]);
+    expect(ok.status, JSON.stringify(ok.error)).toBe(200);
+  });
+
   it("[05 row T-1] 1 statement blocked or not; a seating with no bill → null; the list behind 04’s costs 2", async () => {
     await start();
     const a = seated(VX.tables.T4, [
