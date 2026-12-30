@@ -44,9 +44,12 @@ Method: `docs/plans/02q-loop.md` §2, "Two lines". Line A's state is in `02q-sta
 - **In Google Chrome, on the phone page:** the video of the dish of the day (H.264) moves by itself, without sound; "Raita with it?" with + 120 after a Karahi, counted once.
 - **Memory:** both lines at rest 11.6 GB free of 16 (`free -m`: used 4,378 MB, available 11,609). During one `pos-heavy pnpm -w typecheck`, with both kits up: 6.1 GB free at the lowest; my kit was building its restaurant and a Chromium was open in the same minute, so the typecheck alone needs less. `/srv/pos-heavy/lowest`: 6260 MB free, 2026-12-30 02:41:10 (its own reading, every 20 seconds). Disk: 22 GB free.
 
-**Kit's state, 30 Dec 2026, 04:49** (QA has tested up to `cb97e9131700`, where the kit stands): 12 bugs, all class A: 10 closed, 2 for the lead. 0 decisions. QA went through 7.1 to 7.18 and 16 scenarios of its own.
+**Kit's state, 30 Dec 2026, 06:00** (`cb97e9131700`; Phase 8 is open for QA since 05:22, KIT READY with the page `/report`): 19 bugs, all class A: 10 closed, 9 open. 0 decisions. Repairs of P7-8, P7-12, P8-1, P8-2, P8-3, P8-4 and P8-6 are written with their tests; the tests wait for `pos-heavy` (line A's `vitest related` has held it since 05:21).
 
-**FOR THE LEAD, Phase 7 waits only for this:** P7-8 (major) and P7-12 (minor), both of earlier phases, both under "For line A" with cause and wish. Either bring line A's repair in, or say that line B may repair them here (small: `GuestApp.tsx` the tabs, `guest.css` one line). And may QA begin Phase 8 meanwhile, with these two open?
+**FOR THE LEAD, three questions of Phase 8, nothing waits for them but these bugs:**
+- **P8-5 (minor), the time on the PDF.** §3.12 B-34 says "the time of the first look". It is kept in memory only, so the copy of a paid invoice gets another time after a restart of the hub (10:40, then 10:57; paid 10:39). Proposed: after Paid the time the invoice was issued, as on the printed receipt; before Paid the time of the look, as now. It needs one new word in §3.12, no migration. May I?
+- **P8-7 (minor), "What their phones offered".** A guest takes 1 Raita by the suggestion, later adds 1 more by hand: the cart makes one line of the two, and the report says "2 sold". Built as G-4 and X-10 say (units of the order line with `suggested_from`). Proposed: leave it and accept it, or keep the two apart in the cart (two lines "Raita"). An exact count on one line would need a new number in `ItemAdded`. Which one?
+- **The printed receipt (03c, in `main` too; the same fault as P8-1).** `slip-svg.ts` gives the count 52 dots, "1.25 kg" is wider and is printed over the dish's name. I repair the PDF only, inside `bill-pdf.ts` (the weight on its own line). For the paper: let the name begin after the count when that is wider; every other slip stays as it is. It is printing, so not without you.
 
 | Bug | Severity | State |
 |---|---|---|
@@ -57,11 +60,18 @@ Method: `docs/plans/02q-loop.md` §2, "Two lines". Line A's state is in `02q-sta
 | P7-5 The mark "Most ordered today" moves the list | minor | closed |
 | P7-6 After Paid the red button still says "See the bill, or ask for it" | minor | closed |
 | P7-7 Design C, Urdu: the mark is tiny and in other letters | minor | closed |
-| P7-8 "Our table" opens where the menu was scrolled to | major | **FOR THE LEAD**, see "For line A" |
+| P7-8 "Our table" opens where the menu was scrolled to | major | repair written, waits for its tests |
 | P7-9 "Who added what" after two tables were joined: one name twice | minor | closed |
 | P7-10 "Something more?": the rows slide under the finger, a second tap adds another dish | major | closed |
 | P7-11 The day is closed: yesterday's dish still says "Most ordered today" | minor | closed |
-| P7-12 Design A, menu scrolled: "Order received" lies under the dish's name and picture | minor | **FOR THE LEAD**, see "For line A" |
+| P7-12 Design A, menu scrolled: "Order received" lies under the dish's name and picture | minor | repair written, waits for its tests |
+| P8-1 PDF: the weight is printed over the dish's name | major | repair written, waits for its tests |
+| P8-2 PDF: an Urdu name touches the price above, a stray "x"; a long name looks different | minor | repair written, waits for its tests |
+| P8-3 PDF of a half paid bill: what is left is missing, an invoice number is there | minor | repair written, waits for its tests |
+| P8-4 The button of an old bill names another tab's table | minor | repair written, waits for its tests |
+| P8-5 PDF: a new time after a restart of the hub | minor | **FOR THE LEAD** |
+| P8-6 Bill off, paid: a heading "Bill" over nothing | minor | repair written, waits for its tests |
+| P8-7 The owner's report counts what was added by hand as sold by the suggestion | minor | **FOR THE LEAD** |
 
 P7-5: the mark lies over the photo; without a photo in the card's upper edge (6 px more there in design A, on every card, so that nothing moves). Measured in Chromium with and without the mark: designs A and C, English and Urdu, 390 and 320 wide, all cards the same height.
 P7-6: one step of `guest.test.tsx` ("paid: the bill as it was paid") now looks for "See the bill", because that is the button's new word after Paid.
