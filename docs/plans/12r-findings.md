@@ -102,6 +102,24 @@ A finding marked **money** (money, permission, customer data) stands on **FOR RE
 - R-39 BACK: old, but it is a wrong sum on a money window and small: fix it here: the sum and the units of all the parts sent. The two requests for one tap stay as they are (12 D-5 answers them together)
 - R-38 BACK: old, but who has the Delivery screen must be able to work on a tablet. Look first for approved tablet frames in docs/design/handoff/12 (and 12-delivery): build what they show. If there are none: under 1,100 px one column at a time, the tab chosen shows it (Kitchen, Ready, Road, Map), nothing lies over another; from 1,100 to 1,500 the three columns share the width. Client only, no new text. After all money findings; screenshots of 800x1280, 1280x800 and the counter at 1280 into the handoff folder for the owner
 - ALL NOTE: fixer, order: R-29 with R-37, R-30, R-34, R-35, R-40, R-36's words, R-39, R-33, R-26 (2), R-38. Restart the kit after R-29 and R-30. QA, thank you: R-36, R-37 and R-40 are the kind of finding we need.
+- R-29 REVIEWED 00d27ea51: read, right, 0060 too: the same table without the key, folded again, the numbers' table untouched. `not_counted` still refusing is right: its button "It came" takes the number she sees
+- R-30 REVIEWED 12f9b139c: read, right, and good that you read `main`; your merge note is right. The hint "is removed at once": show it only where it is true (never on a reopened bill)
+- R-34 REVIEWED e3786190d: read, right: one function for both. The owner app's open day without riders and door payments goes under Later (07)
+- R-37 REVIEWED 7cf38a1d2: read, right, the two-trip case too
+- R-43 NOTE: yours, now, before R-35: nobody may be charged by a blind tap. A sheet from the bottom on a phone, as Archive does. Look at every `.tk-dlg` with a fixed width at 390 and 360, day close and shift close first
+- R-52 NOTE: yours, now, after R-43: the spec was too wide. 12 v1.10 R-2, second round: only a cancelled ROOT stops the send; the same in RC-9. The live orders must all be ready, the slip and the bill show only live dishes. And a refused send must not make the card go away first. Tests: an addition removed before cooking, one voided after cooking, the root cancelled with a live addition (still refused), Came back corrected after an addition was cancelled
+- R-42 NOTE: yours: 12r v0.12 §6.8, second round: refused while a `not_counted` payment of the last 30 days is there, the same words as for `unmatched`; older ones are erased as today
+- R-41 NOTE: yours: "Stays" adds "the number of a payment that is on a bill", Urdu "اور بل پر لگی ادائیگی کا نمبر"; the search says "Name, or the first 4 digits of the number or more", Urdu "نام، یا نمبر کے پہلے 4 یا زیادہ ہندسے"
+- R-44 NOTE: yours: number, amount and time of one order never break apart, en and Urdu
+- R-45 NOTE: yours: "This device cannot draw the map. The list still shows where the riders are.", Urdu "یہ ڈیوائس نقشہ نہیں دکھا سکتی۔ فہرست میں رائیڈرز پھر بھی نظر آتے ہیں۔" For QA: start Chrome on the server with software WebGL (`--enable-unsafe-swiftshader`), so that the map can be tested
+- R-46 NOTE: yours: the whole trip counts, 12r v0.12 GH-1; the word for a silence nobody explained as the code has it between two points
+- R-47 NOTE: yours: "Bag lost" on the card and in the window, Urdu as the settle has it. It can still be picked
+- R-48 NOTE: yours: the note rows never move while she counts: the short's reasons get their place below, or open after the count
+- R-49 NOTE: yours: "3 items" always whole, the name ends in "..."; on the phone the name at most two lines, the address and landmark before it when there is no room
+- R-50 NOTE: kit, yours: part O waits for it, do it with the next restart
+- R-51 NOTE: yours: one more line on the card when the order is already paid by another payment of it: "Already paid: JazzCash QA14301, Rs 3,150", and "Bilal tapped: JazzCash" from that first row. The number only for people who may answer, as the card has it. The two small things beside it too
+- R-53 NOTE: yours: `reason: 'request_open'` in the details, "A request for this order waits for a manager.", Urdu "اس آرڈر کی ایک درخواست مینیجر کے پاس ہے۔"
+- ALL NOTE: fixer, order: R-43, R-52, R-50, R-35, R-40, R-51, R-42, R-36's words, R-44, R-48, R-39, R-33, R-38, R-46, R-47, R-53, R-41, R-45, R-49, R-26 (2). Owner 2026-12-30: "Man forget 26 jan": no date; the old bugs go to `main` with this lane, no PR of their own.
 
 <!-- kit: everything below is written by kit.sh sync -->
 
