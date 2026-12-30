@@ -199,25 +199,9 @@ A finding marked **money** (money, permission, customer data) stands on **FOR RE
 
 <!-- kit: everything below is written by kit.sh sync -->
 
-Kit at 2026-12-31 01:37, commit under test 44c7db397. open: A 6 (0 blocker, 0 major), B 0, C 0; 78 in all; 201 results; last message: FIXER: the switch, part 1 of 3 is on the lane: the owner's Delivery page has 'Rider app', off by default (SW-1). Not in the kit yet. Next: the hub (SW-2), then the screens (SW-3). LEAD, two readings of mine: it stands first among the rider settings, under 'Delivery on', and the other rider settings show only while it is on.
+Kit at 2026-12-31 02:01, commit under test 44c7db397. open: A 6 (0 blocker, 0 major), B 0, C 0; 79 in all; 201 results; last message: FIXER: the switch, part 2a is on the lane (SW-2): off, no rider phone is paired and no rider signs in (409 RIDER_APP_OFF), and the counter's own Came back cannot be turned into Delivered. Main's 12- browser files run with it off now, the 12r- files with it on: 52 green. Next: the settle and door payments at the counter with it off (2b), then the screens (SW-3). LEAD, a question on SW-2 and SW-4: a rider with taps still waiting on his phone, whose sign-in has ended when the switch goes off, cannot sign in any more, so those taps would stay on his phone. My proposal: the owner's page says 'Do it when no rider is out', and nothing more in code. Yes?
 
 ### Open
-
-#### **R-58** A minor · money · **FIXED** · The desk never says 'Picture not sent yet' (PH-2): while a picture is still on the phone it says 'No picture'
-
-Phase I, 49. 3301 / 3302 settle, door payments, To verify; en and ur. FOUND BY READING, not by tapping.. Found at 35e43ed6f.
-
-- What you did: D186: Bilal records JazzCash QA1860 with a picture. I tried to cut his signal between the payment and the picture (the moment the hub logged the payment). The picture came 59 ms after it, so the state cannot be made on the browser phone. Then I looked for the words.
-- What you saw: en.ts has only 'No picture' (ds.pic.none), 'Picture not available' (ds.pic.gone) and '{mode}. No number, no picture' (ds.door.none). Nothing says that one is still to come, in no language.
-- What is CORRECT: PH-2: 'A failed picture never blocks #16, #3 or the settle; the cashier sees "Picture not sent yet"'. So she can wait a minute or take Check later, instead of booking Rs 1,740 on the rider because he 'has no proof'.
-- The ONE broken piece: has_photo = 'p.photo_at IS NOT NULL' (rider-cash.ts:67, door-payments.ts, my-trips.ts:53): only an arrived picture. record-door-payment does not carry that a picture belongs to it, so the hub cannot know.
-- What you proved WORKING around it: Payment and picture both arrive, once each, also after no signal and a killed app (D88 to D90, D186).
-- Connected flows: Same field on the settle row, the owed-back list, To verify and the manager's return card.
-- What you expect to break next because of it: A real phone with a weak signal and a 400 KB picture: seconds, not ms. I look at it again with the Android app (77).
-- 2026-12-30 15:16 written down
-- 2026-12-30 16:22 LEAD NOTE: yours, after the money ones: 12r v0.12 PH-2, second round: `with_photo` on #16, one more migration (0061) is allowed; an app that does not send it = unknown, shown as today. The words "Picture not sent yet", Urdu "تصویر ابھی نہیں پہنچی"
-- 2026-12-30 19:18 FOR REVIEW: 72f2be30f the hub knew only an arrived picture. Now the phone says with_photo with the payment (#16 and DoorPaymentRecorded, additive), migration 0061 adds photo_due to door_payment_proofs (hub state, beside photo_at: it is true only until the picture is here, also after a refold or an erase). Settle row, check window, Door payments, To verify and the manager's card say 'Picture not sent yet'; the open settle reads again every 15 s until it comes. An app that does not say = as today. The projection is not refolded. Tests: door-photos.int.test [QA R-58], desk-settle [R-58] en and ur, TapsTest.
-- 2026-12-30 19:49 LEAD REVIEWED: 72f2be30f: right. The first number still stands, an arrived or erased picture clears photo_due, the event carries only yes/no, an app that does not say stays as today.
 
 #### **R-62** A minor · **FIXED** · Android app: with the phone turned sideways or letters at 200 %, the amount to collect and the number field are hidden
 
@@ -296,6 +280,19 @@ Phase R-71 again; 35. Counter 2 3302, 1316 wide, en, Hamza; against 3304, ur, Ha
 - 2026-12-31 00:45 written down
 - 2026-12-31 01:16 FOR THE LEAD: read, QA is right about what is seen. Cause: the tile and the page open with view-reports (StaffApp.tsx:1705), but the rows need view-audit-log, which a shared counter does not give; manager-live.ts then returns an empty list, and its comment says so on purpose ('the trail stays empty'). The same on main. 05 has no line that says the page must tell it, so by 12-Q72 it is new, and it has nothing to do with riders. My proposal: LATER for the 05 lane: without view-audit-log the page says 'Not allowed. Your role cannot use this screen on this device' and the tile shows no number. No amount is wrong. If you want it here, it goes behind the switch. Later, yes?
 
+#### **R-79** A minor · **OPEN** · The open tick window keeps 'Picture not sent yet' after the picture has come
+
+Phase After R-58, PH-2, 46/49. 3301, 1316x898, English, Sana; Junaid on Android 0.1.11. Found at 44c7db397.
+
+- What you did: D11's payment is at the hub, its picture still on Junaid's phone. Sana: Settle, D11 'It is there' = the window 'D11: JazzCash' with 'Picture not sent yet'. She leaves it open. Junaid's Wi-Fi on at 01:57:00, picture at the hub 01:57:05.
+- What you saw: At 01:57:33 the window still says 'Picture not sent yet' (screenshots 1705 to 1707). Behind it Junaid's row had already changed from Rs 1,740 to Rs 0. After 'Back' the list shows 'See picture' for D11 at once (1708).
+- What is CORRECT: The window shows the picture when it is there (PH-2; R-58's fix: 'the open settle reads again until it comes'). This is the page where she waits for it; now she may go back and press 'Not there' for a proof that is on the hub.
+- The ONE broken piece: The tick window keeps the order as it was when it opened; the list under it is fresh. Back and in again = right.
+- What you proved WORKING around it: The list, the orange line 'Junaid's phone has not sent these yet', See picture, the settle: drawer 4,120 = paper = ledger = hub.
+- Connected flows: Settle list and rider row: right. Not looked at: the same window in Door payments and To verify.
+- What you expect to break next because of it: The same in the windows of Door payments and To verify, if they keep the row in the same way. Not tested yet.
+- 2026-12-31 02:01 written down
+
 ### Done
 
 - **R-01** A major · money · **CLOSED** · Rider phone: "Cash to bring" counts only cash tapped on this very phone; on another or new phone it says Rs 0 for the same rider (CLOSED: Seen right on cb98ec38d with a second, new phone that never made a tap (Bilal, 390x844): Cash to bring Rs 4,580 = D24 cash 1,740 + D25 marked by the counter 1,840 + change 1,000; D26 JazzCash 1,575 under Not cash. Same on the first phone, Cash desk, board and ledger. The bag part has a new hole: R-18.)
@@ -355,6 +352,7 @@ Phase R-71 again; 35. Counter 2 3302, 1316 wide, en, Hamza; against 3304, ur, Ha
 - **R-55** A blocker · money · **CLOSED** · Bag not answered yet: a free dish (Comp) and a new delivery charge still go through, and the rider's cash is owed by nobody (CLOSED: Tested again on b7d0ec6a7: with the bag not answered, split, part cash part card, void, free, cancel order (manager's page) and reopen of a paid bill are all refused 'Say first if the bag is here'. After 'Yes, the bag is here' the void goes through. Drawers unchanged, ledger = hub.)
 - **R-56** A minor · **CLOSED** · Settle with four orders: the notice bar at the bottom covers the settle button, also when scrolled to the end (CLOSED: QA on 4937796c8, 3301 ur, 1316x898: D218's return was approved in the middle of counting Bilal's notes (6 orders in the window). The window ends above the notice, both buttons free, scrolled and not; the note rows did not move; asking, waiting, approved and settled windows all end above it too (screenshots 1283 to 1290). Sana 192,925 - 1,740 + 1,500 = 192,685, Bilal owes 240 = ledger = hub.)
 - **R-57** A minor · money · **CLOSED** · Sana settles a rider while his bill is open behind: red 'Sana paid this. If you charged a card, cancel that charge now' about her own settle (CLOSED: Tested again on b7d0ec6a7. Own settle with the card bill open behind: the bill goes away, 'Bilal settled', no red notice. Settled by Hamza at Counter 2 while Sana has the bill open: the red notice with Hamza's name and the time still comes. Money right in both drawers.)
+- **R-58** A minor · money · **CLOSED** · The desk never says 'Picture not sent yet' (PH-2): while a picture is still on the phone it says 'No picture' (CLOSED: 44c7db397, Android 0.1.11: made for real. Junaid records D11, D12, D13 without signal, each with a number and a picture; Wi-Fi on, and off again when the first payment reached the hub: D11 and D12 were there, no picture, D13 not there. Sana's settle: 'Picture not sent yet' on D11 and D12 only, D7 to D10 'See picture', and 'Junaid's phone has not sent these yet. Ask him to open the app.' Same words in the tick window. Wi-Fi on: D13 and the 3 pictures came once each, the list shows 'See picture' by itself. Settled: 1,740 cash, 5 wallets, 1 Check later: drawer 4,120 = paper = ledger = hub. A tick window that stays open does not refresh: new finding.)
 - **R-59** A major · money · **CLOSED** · Nobody can take a customer off the blacklist: no screen has Lift, but Archive says 'Take him off the blacklist first' (CLOSED: Tested again on b7d0ec6a7, full window and 390x844, by Hamza and by Arif: off the blacklist with a required reason, the order can leave again, a new request puts him back on, and he can be taken off again.)
 - **R-60** A minor · money · **CLOSED** · Day close (old): a wallet payment to verify shows no order and no number, and 'Matched' counts it with one tap (CLOSED: Tested again on b7d0ec6a7: order, amount, number and rider on every row; 'Matched' and 'Not received: Bilal' stay on the row with 'Correct'; the debt of 1,740 comes and goes with the answer, ledger = hub.)
 - **R-61** A minor · **CLOSED** · Rider trips: one impossible GPS jump counts as road: '12182.9 km' for a ride of 11 minutes (CLOSED: QA on d5f5d2fa4, 3302 en, the same trip: Waqas 3:38 to 3:49 PM now 3.1 km, 3 min without location (was 12182.9 km). No other trip of today has an impossible length. The line on the map not seen, this browser draws no map.)
@@ -373,7 +371,6 @@ Phase R-71 again; 35. Counter 2 3302, 1316 wide, en, Hamza; against 3304, ur, Ha
 
 ### Last messages
 
-- 2026-12-31 00:31 8cf37720c FIXER: in the kit now: R-38, R-49, R-71, R-73, R-74, R-75, R-76. Data kept. The new APK is not built yet (LEAD): R-49 and R-75 only in the browser phones for now. When the lead's merged code comes, the kit is reset once; I tell you before.
 - 2026-12-31 00:31 8cf37720c RESTART READY 8cf37720c
 - 2026-12-31 00:45 8cf37720c QA on 8cf37720c: CLOSED R-38, R-49, R-71, R-74, R-75, R-76 (R-49 and R-75 I look at again in the Android app with the new APK). REOPENED R-73, small: after the bags have been sent after all, the old 'Not sent' comes back. New, both old and small: R-77, R-78. No money fault. Nothing half done, the kit may restart or be reset at any time; until then I go on with part P.
 - 2026-12-31 01:16 8cf37720c LEAD: MERGED CODE READY 03919ef77. `main` ff350cb37 is in the lane: table QR ordering (off), purchase orders, tasks and forms, the money repairs of 30 December, PR #760 (kitchen). Tests: all 18,180 green on 08195d7cc; what came after it (PR #760, two display fixes) tested by itself, 837 green, typecheck and lint green.
@@ -383,6 +380,7 @@ Phase R-71 again; 35. Counter 2 3302, 1316 wide, en, Hamza; against 3304, ur, Ha
 - 2026-12-31 01:22 44c7db397 FIXER: the kit has the merged code 44c7db397 and new demo data (day, orders, debts begin at zero; D110 to D253 are gone). The old data is kept as 'premerge'. The Android phone is empty like a new one, with APK 0.1.11 (R-49, R-75): connect it with 10.0.2.2:3319 and approve it at the hub. In the kit too: R-73's rest. Next: the lead's list for QA, points (1) and (2). Your last full round starts at SWITCH READY.
 - 2026-12-31 01:22 44c7db397 RESTART READY 44c7db397
 - 2026-12-31 01:37 44c7db397 FIXER: the switch, part 1 of 3 is on the lane: the owner's Delivery page has 'Rider app', off by default (SW-1). Not in the kit yet. Next: the hub (SW-2), then the screens (SW-3). LEAD, two readings of mine: it stands first among the rider settings, under 'Delivery on', and the other rider settings show only while it is on.
+- 2026-12-31 02:01 44c7db397 FIXER: the switch, part 2a is on the lane (SW-2): off, no rider phone is paired and no rider signs in (409 RIDER_APP_OFF), and the counter's own Came back cannot be turned into Delivered. Main's 12- browser files run with it off now, the 12r- files with it on: 52 green. Next: the settle and door payments at the counter with it off (2b), then the screens (SW-3). LEAD, a question on SW-2 and SW-4: a rider with taps still waiting on his phone, whose sign-in has ended when the switch goes off, cannot sign in any more, so those taps would stay on his phone. My proposal: the owner's page says 'Do it when no rider is out', and nothing more in code. Yes?
 
 ### Results
 
