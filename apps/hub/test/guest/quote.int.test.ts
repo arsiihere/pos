@@ -170,6 +170,32 @@ it('M-4, P4-4: a share paid in cash, the rest by card: on the phone each tax row
   const res = await hub.app.inject({ url: `/queries/bill?seating_id=${seating_id}`, headers: { authorization: `Bearer ${manager.token}`, 'x-session-token': manager.sessionToken } });
   const phone = guestBillOf((res.json() as { data: BillView }).data, [{ mode_id: 'card', name: 'Card', payment_class: 'digital' }], null);
   expect(phone.sums[0]!.rows.filter((r) => r.kind === 'tax').map((r) => [r.rate_bp, r.modes])).toEqual([[1_600, ['Cash']], [500, ['Card']]]);
+
+  // QA P8-3, on the page too: a number of an invoice only once all of it is paid
+  const v = (res.json() as { data: BillView }).data;
+  const numbered = { ...v, splits: v.splits.map((x) => ({ ...x, invoice: { invoice_id: 'V1', invoice_ref: 'A000012', fiscal_number: 'F-99', fiscal_state: null } })) };
+  expect(guestBillOf(numbered, [], null)).toMatchObject({ state: 'open', invoices: [], fiscal: [] });
+  expect(guestBillOf({ ...numbered, state: 'closed' }, [], null)).toMatchObject({ state: 'paid', invoices: ['A000012'], fiscal: ['F-99'] });
+});
+
+it('M-4, QA P8-8: the parts of a deal stand under it, without a price of their own', async () => {
+  await start({ tax: true, inclusive: false, sc_bp: 0, cash_bp: 1_600, card_bp: 500, step: 100 });
+  const seating_id = ok(await post(hub, manager, 'open-table', 'OpenTable', { table_id: VX.tables.T4, party_size: 2 })).result!['seating_id'] as string;
+  ok(await post(hub, manager, 'submit-order', 'SubmitOrder', { order_id: hub.deps.ids.next(), order_type: 'dine_in', table_id: VX.tables.T4, seating_id, lines: submitLines(branchConfig()!, [line({ ...deal(), quantity: 2 }), line({ item_id: FX.naan, quantity: 3 })]) }));
+  const res = await hub.app.inject({ url: `/queries/bill?seating_id=${seating_id}`, headers: { authorization: `Bearer ${manager.token}`, 'x-session-token': manager.sessionToken } });
+  const v = (res.json() as { data: BillView }).data;
+  // the hub keeps two of a deal as two lines, the second a part of the first: on the bill they are one, and so is each dish in them
+  const parts = v.lines.filter((l) => l.parent_order_item_id !== null);
+  expect(v.lines.filter((l) => parts.some((x) => x.parent_order_item_id === l.order_item_id)).map((l) => l.units)).toEqual([1, 1]);
+  const names = [...new Set(parts.map((l) => l.name))];
+  expect(names).toHaveLength(2);
+  for (const l of parts) if (l.name === names[0]) l.options = [{ ...l.options[0]!, name: 'Hot' }];
+  const { lines } = guestBillOf(v, [], null);
+  const units = (name: string) => parts.filter((l) => l.name === name).reduce((n, l) => n + l.units, 0);
+  expect(lines).toHaveLength(2);
+  expect(lines[0]).toMatchObject({ units: 2, options: [`${units(names[0]!)} ${names[0]} (Hot)`, `${units(names[1]!)} ${names[1]}`] });
+  expect(lines[1]!.options).toEqual([]);
+  expect(lines.reduce((n, l) => n + l.amount_minor!, 0)).toBe(v.lines.reduce((n, l) => n + l.base_minor, 0));
 });
 
 it.each([[500, true], [0, true], [500, false]])('QA P4-20: the phone’s bill, service %i bp, tax inside = %s: its rows add up, and the rounding is only that', async (sc_bp, inclusive) => {

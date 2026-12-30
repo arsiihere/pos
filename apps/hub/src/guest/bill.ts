@@ -79,7 +79,7 @@ export function guestBillOf(v: BillView, modes: ReadonlyArray<{ mode_id: string;
   for (const r of v.returns) if (!invoices.has(r.invoice_id)) for (const l of r.lines) before.set(l.order_item_id, (before.get(l.order_item_id) ?? 0) + l.units);
   for (const l of v.lines) {
     const base_minor = unreturned(l.units, l.base_minor, before.get(l.order_item_id) ?? 0).base_minor;
-    // a deal shows as the deal; its parts cost nothing of their own
+    // a deal shows as the deal, its parts under it (below): they cost nothing of their own
     if (l.units === 0 || (l.parent_order_item_id !== null && l.base_minor === 0)) continue;
     const waits = l.tags.includes('weight_needed');
     // the parts of a split line are one line again
@@ -100,13 +100,24 @@ export function guestBillOf(v: BillView, modes: ReadonlyArray<{ mode_id: string;
       returned_units: l.returned_units,
     });
   }
+  // QA P8-8: what is in a deal stands where a dish's options stand, and so does a free option that is a dish itself
+  const keyOf = new Map(v.lines.map((l) => [l.order_item_id, l.part_of ?? l.order_item_id]));
+  const parts = new Map<string, { deal: string; units: number; said: string }>();
+  for (const l of v.lines) {
+    if (l.units === 0 || l.parent_order_item_id === null || l.base_minor !== 0) continue;
+    const key = keyOf.get(l.order_item_id)!;
+    const part = parts.get(key);
+    if (part !== undefined) part.units += l.units;
+    else parts.set(key, { deal: keyOf.get(l.parent_order_item_id) ?? l.parent_order_item_id, units: l.units, said: `${l.name}${l.options.length === 0 ? '' : ` (${l.options.map((o) => o.name).join(', ')})`}` });
+  }
+  for (const p of parts.values()) lines.get(p.deal)?.options.push(`${p.units} ${p.said}`);
   const paid = v.state === 'closed';
   return {
     state: paid ? 'paid' : 'open',
     lines: [...lines.values()],
     sums: paid ? [{ mode_id: null, name: null, ...sumOf(v.summary, v, 'cash') }] : modes.flatMap((m) => (v.summary_by_mode[m.mode_id] === undefined ? [] : [{ mode_id: m.mode_id, name: m.name, ...sumOf(v.summary_by_mode[m.mode_id]!, v, m.payment_class) }])),
-    invoices: v.splits.flatMap((s) => (s.invoice === null ? [] : [s.invoice.invoice_ref])),
-    fiscal: v.splits.flatMap((s) => (s.invoice?.fiscal_number == null ? [] : [s.invoice.fiscal_number])),
+    invoices: !paid ? [] : v.splits.flatMap((s) => (s.invoice === null ? [] : [s.invoice.invoice_ref])),
+    fiscal: !paid ? [] : v.splits.flatMap((s) => (s.invoice?.fiscal_number == null ? [] : [s.invoice.fiscal_number])),
     by_name,
   };
 }

@@ -21,6 +21,8 @@ const COLS = 48;
 const NAME_ROOM = 452;
 /** Figtree is drawn up to 12 % wider than its 500 in the table of widths */
 const DRAWN_WIDER = 1.12;
+/** the dots of a line under a name; the small letters are drawn up to 15 % wider */
+const UNDER_ROOM = 468 / 1.15;
 const ROW = { items: 'Items', discount: 'Discount', service: 'Service charge', tax: 'Tax', rounding: 'Rounding' } as const;
 const center = (text: string, bold = false): DocBlock => ({ text, align: 'center', bold });
 
@@ -66,7 +68,8 @@ export function guestBillDoc(b: GuestBill, h: BillHead): Doc {
       ...dish(l.name, l.sale_unit === 'piece' ? String(l.units) : '1', l.amount_minor === null ? 'after weighing' : m(l.amount_minor)),
       // QA P8-1: the count's column has no room for a weight
       ...(l.sale_unit === 'piece' || l.quantity === null ? [] : [under(`${l.quantity / 1000} ${l.sale_unit === 'g' ? 'kg' : 'l'}`)]),
-      ...(l.options.length === 0 ? [] : [{ text: `  ${l.options.join(', ')}` }]),
+      // the drawing cuts them after two lines
+      ...wrapSlipText(l.options.join(', '), 'figtree400', 17, UNDER_ROOM, Infinity).map(under),
       ...(l.returned_units === 0 ? [] : [{ text: `  Returned: ${l.returned_units}` }]),
     ]),
     { rule: true },

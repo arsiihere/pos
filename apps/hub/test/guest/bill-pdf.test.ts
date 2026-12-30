@@ -119,4 +119,13 @@ describe('02q §3.12: the bill to keep', () => {
     expect(await drawnAt('2026-12-29 21:05')).toEqual(await new BillPdfs().of([paid], { ...HEAD, at: '2026-12-29 20:58' }));
     expect(await new BillPdfs().of([bill()], HEAD, [null])).toEqual(await new BillPdfs().of([bill()], HEAD));
   });
+
+  it('QA P8-8: all of a big deal is named, on as many lines as it needs', () => {
+    const options = ['1 Chicken Karahi Full (Hot)', '4 Roghni Naan', '2 Seekh Kabab (Extra chutney)', '2 Raita', '1 Chicken Biryani (Leg)', '4 Soft drink', '1 Kheer', '2 Gulab Jamun'];
+    const all = drawn(one({ name: 'Family deal', options }));
+    const name = all.find((d) => d.t === 'Family deal')!;
+    const under = all.filter((d) => d.x === name.x && d.y > name.y);
+    expect(under.map((d) => d.t).join(' ')).toBe(options.join(', '));
+    for (const d of under) expect(d.x + measureSlipText(d.t, 'figtree400', 17) * 1.15).toBeLessThanOrEqual(549);
+  });
 });
