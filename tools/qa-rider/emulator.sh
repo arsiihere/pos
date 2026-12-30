@@ -93,8 +93,9 @@ status() {
   echo "  the phone is on; app: ${v:-not installed (pos-rider emulator apk)}; running: $(sh_ pidof "$APP" >/dev/null && echo yes || echo no)"
   local net; net=$(sh_ dumpsys connectivity | tr -d '\r')
   if grep -q 'Transports: WIFI' <<<"$net"; then echo "  Wi-Fi: Android calls its network Wi-Fi"; else echo "  Wi-Fi: NONE, so the app will not talk to the hub (switched off? pos-rider emulator wifi on)"; fi
-  # nc of Android's own toybox; the shell may take another network than the app, so this proves the address, not the app
-  local said; said=$(sh_ "printf 'GET /health HTTP/1.0\r\nHost: $HUB\r\n\r\n' | toybox nc -w 5 ${HUB/:/ }" 2>/dev/null | head -1 | tr -d '\r') || true
+  # nc of Android's own toybox; the shell may take another network than the app, so this proves the address, not the app.
+  # The sleep keeps the line open: nc hangs up when its input ends, before the hub has answered
+  local said; said=$(sh_ "(printf 'GET /health HTTP/1.0\r\nHost: $HUB\r\n\r\n'; sleep 2) | toybox nc -w 5 ${HUB/:/ }" 2>/dev/null | head -1 | tr -d '\r') || true
   if [[ $said == *' 200'* ]]; then echo "  hub: answers at $HUB"; else echo "  hub: NO answer at $HUB (is the kit up?)"; fi
 }
 
