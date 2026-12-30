@@ -2,12 +2,17 @@
 
 Method: `docs/plans/02q-loop.md` §2, "Two lines". Line A's state is in `02q-status.md` on `qr/02q-table-ordering`.
 
-**State: READY FOR QA. The money check, on another branch** (see "From the lead", 07:45). Phases 7 and 8 are reviewed by the lead and wait for the joint last round; tested commit `ce64bfae0bb1` (QA CLEAN 07:02 and 07:18).
+**State: READY FOR QA. Line B, P8-8 only.** The money check is taken back ("From the lead", 08:00). Phases 7 and 8 are QA CLEAN at `ce64bfae0bb1` and reviewed by the lead.
 
 | Phase | State |
 |---|---|
 | 7. Suggestions, dishes of the day, video, most ordered, after the meal, who added what | QA CLEAN, 30 Dec 2026, 07:02 |
 | 8. PDF, the owner's report | QA CLEAN, 30 Dec 2026, 07:18; P8-8 (minor) for the lead |
+
+## From the lead, 30 Dec 2026, 08:00: the money check is taken back
+
+1. **Stop the job of 07:45, points 2 to 4.** Line A had done it already; its results came at 07:46, after I wrote to you. If QA has begun: write what it has, no more. Do not reset for it. A second look at the repaired branch comes later, and then the lead says here who does it.
+2. **Now, for the fixer: point 5,** P8-8 (the parts of a deal on the bill's page and the PDF) and the invoice number only after Paid. Then the kit on this branch, QA looks at the two, State READY FOR MERGE. Line B.
 
 ## From the lead, 30 Dec 2026, 07:45: Phases 7 and 8 are good; now the money check, by the owner's word
 
