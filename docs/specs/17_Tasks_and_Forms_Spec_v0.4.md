@@ -204,7 +204,7 @@ At most 3 statements each, with 1 form and with 20, with 1 submission and with 2
 |---|---|
 | `GET /v1/admin/branches/:branch_id/forms` | `{ forms, version }` |
 | `PUT /v1/admin/branches/:branch_id/forms` | `{ expected_version, forms }`: all forms of the branch, `rev` ignored on the way in. The branch row is locked first. Forms equal to the stored ones answer 200 with their version, whatever `expected_version` says; then `CONFIG_STALE`; a first save that meets a row is `CONFIG_STALE`. A changed or new form gets `rev` = the new version. Row, `config_audit`, branch config version in one transaction |
-| `GET /v1/admin/form-days?branch_id=` | the last 14 dates: per day date, number, state and the counts missing, to look at, sent; when the branch last reported. No label, answer or note |
+| `GET /v1/admin/form-days?branch_id=` | the last 14 dates: per day date, number, state and the counts missing, to look at, sent; when the branch last reported. No label, answer or note. ⚠️ 2026-12-30, the common round (P9-16): **the time of t-34 is that of the answers shown, never the branch's last push of anything:** the open day = `open_as_of` (07 Q07-51; without one the document's own `as_of`), a closed day = its document's `as_of`, also when the day is opened; on top of the list = the newest day in it. A closed day that is quiet keeps the time of its last build |
 | `GET /v1/admin/form-days/:business_day_id?branch_id=` | one day whole, when it is opened; only a visible day of that branch, else `404 BUSINESS_DAY_NOT_FOUND` |
 
 JWT, tenant guard, `assertBranchAllowed` before any statement, as 15 O-1 and 16 K-9. No Idempotency-Key: the PUT carries its version.
