@@ -816,11 +816,13 @@ describe('[12r R-09] Refused an item in the settle', () => {
   const lineOf = (order_item_id: string, over: Partial<SeatingLine>): SeatingLine =>
     ({ order_item_id, item_id: 'I_HANDI', name: 'QA Handi', line_kind: 'item', parent_order_item_id: null, quantity: 1, units: 1, live_units: 1, comped_units: 0, sale_unit: 'piece', return_of: null, served_from_zone_id: null, weight: null, billed_minor: 174_000, refundable_minor: 174_000, pending_comp: null, ...over }) as unknown as SeatingLine;
   const base = faisal.deliveries[0]!;
-  function world(o: { state?: 'out' | 'delivered'; door?: boolean; comp?: Resolution; answer?: (type: string) => unknown } = {}) {
+  function world(o: { state?: 'out' | 'delivered'; door?: boolean; comp?: Resolution; answer?: (type: string) => unknown; elsewhere?: boolean } = {}) {
     const w = { state: o.state ?? ('delivered' as 'out' | 'delivered'), pending: null as Pending | null, comped: 0 };
     const due = () => 348_000 - w.comped * 174_000;
     const wallet = () => 315_000 - w.comped * 157_500;
+    let requests: unknown[] = [];
     const h = harness({
+      myRequests: () => requests as never,
       ...(o.comp === undefined ? {} : { comp: o.comp }),
       riders: () => [
         {
@@ -851,10 +853,13 @@ describe('[12r R-09] Refused an item in the settle', () => {
     const answer = async (yes: boolean) => {
       w.pending = null;
       if (yes) w.comped = 1;
+      if (o.elsewhere !== true) requests = [{ ...row('AC1', yes ? 'approved' : 'rejected'), kind: 'comp' }];
       act(() => requestClosed('AC1'));
       await flush(8);
     };
-    return { h, answer };
+    /** another counter asks */
+    const askElsewhere = () => (w.pending = { alert_id: 'AC1', units: 1, value_minor: 174_000 } as Pending);
+    return { h, answer, askElsewhere };
   }
   const refuse = async () => {
     await click('[data-settle-row="O49"] [data-settle-fix]');
@@ -914,6 +919,39 @@ describe('[12r R-09] Refused an item in the settle', () => {
     expect(should()).toContain('5,220');
     await click('[data-settle-row="O49"] [data-settle-refused]');
     expect(q('[data-refused-item="L49"]')).not.toBeNull();
+  });
+
+  // ⚠️ 12r QA R-27: what stands there says what is true now
+  it.each([true, false])('[R-27] Settle was refused while it waited, then the manager answers (yes: %s): that line goes, and a no is told at the order', async (yes) => {
+    const { h, answer } = world();
+    await open(h);
+    await refuse();
+    typeAmount('5220');
+    await click('[data-settle-go]');
+    expect(q('[data-settle] [role="alert"]')!.textContent).toContain(t('errors.comp_pending'));
+    await answer(yes);
+    expect(document.querySelector('[data-settle]')!.textContent).not.toContain(t('errors.comp_pending'));
+    expect(q('[data-settle-row="O49"] [data-refused-no]')?.textContent).toBe(yes ? undefined : t('pass.manager_rejected'));
+    if (yes) return;
+    await click('[data-settle-row="O49"] [data-settle-refused]');
+    await click('[data-refused-item="L49"]');
+    act(() => [...document.querySelectorAll<HTMLButtonElement>('.chips .chip')][0]!.click());
+    act(() => document.querySelector<HTMLButtonElement>('.dlg__f .btn--primary, .dlg .btn--primary')!.click());
+    await flush(8);
+    expect(q('[data-refused-no]')).toBeNull(); // asked again
+  });
+
+  it('[R-27] asked on another counter while this settle is open: after the refusal the request shows, and the line goes with its answer', async () => {
+    const { h, answer, askElsewhere } = world({ elsewhere: true });
+    await open(h);
+    askElsewhere();
+    typeAmount('5220');
+    await click('[data-settle-go]');
+    await flush(8);
+    expect(q('[data-settle-row="O49"] [data-alert="AC1"]')).not.toBeNull();
+    await answer(false);
+    expect(document.querySelector('[data-settle]')!.textContent).not.toContain(t('errors.comp_pending'));
+    expect(q('[data-refused-no]')).toBeNull(); // not her request: only that nothing waits
   });
 
   it('paid by JazzCash, 3,150 on his phone: after the yes the account must show 1,575 only', async () => {

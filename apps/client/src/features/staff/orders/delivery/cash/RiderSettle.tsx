@@ -146,6 +146,9 @@ export function RiderSettle(p: { rider: RiderCash; next: RiderCash | null; onClo
   const [phase, setPhase] = useState<Phase>({ k: 'count' });
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  /** ⚠️ 12r QA R-27: the line of a #8 refused because a free dish waits; it goes when that request is answered */
+  const compLine = useRef<string | null>(null);
+  const [compRefusals, setCompRefusals] = useState(0);
   // one attempt per count: the approval re-send must carry the same attempt and the same sets (S-7)
   const ids = useRef({ settlement_id: newUlid(), attempt_id: newUlid() });
   // 12r RC-5: a fresh Q2 is taken only while she counts; a waiting or approved request keeps the sets it was asked for (S-7)
@@ -235,8 +238,13 @@ export function RiderSettle(p: { rider: RiderCash; next: RiderCash | null; onClo
     const buyerBill = refused?.blocker === 'BUYER_ID_REQUIRED' && refused.order_id !== undefined ? await billingApi(shell.api).bill({ order_id: refused.order_id }) : null;
     setBusy(false);
     if (!res.ok) {
-      setErr(errText(res.error as HubError, r, buyerBill?.ok === true ? buyerBill.data.buyer.threshold_minor : null));
+      const said = errText(res.error as HubError, r, buyerBill?.ok === true ? buyerBill.data.buyer.threshold_minor : null);
+      setErr(said);
       const why = refused?.blocker;
+      if (why === 'comp_pending') {
+        compLine.current = said;
+        setCompRefusals((n) => n + 1);
+      }
       if (why !== undefined && CHANGED.has(why)) countAgain();
       return p.onChanged(); // 12r pseudocode 02: read Q2 again, what she typed stays
     }
@@ -506,7 +514,7 @@ export function RiderSettle(p: { rider: RiderCash; next: RiderCash | null; onClo
                     </span>
                   )}
                   {counting && d.state === 'delivered' && !d.paid && (
-                    <RefusedItems d={d} open={fix === d.order_id && refused === d.order_id} locked={busy} onPick={(line, order) => setSheet({ k: 'comp', line, order })} onChanged={p.onChanged} />
+                    <RefusedItems d={d} open={fix === d.order_id && refused === d.order_id} locked={busy} refusals={compRefusals} onPick={(line, order) => setSheet({ k: 'comp', line, order })} onChanged={p.onChanged} onAnswered={() => setErr((x) => (x !== null && x === compLine.current ? null : x))} />
                   )}
                 </span>
                 <span className="dk-row__r row dk-x-gap6">

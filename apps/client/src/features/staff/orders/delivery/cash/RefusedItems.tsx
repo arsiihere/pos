@@ -10,7 +10,7 @@ import { CompWaiting } from '../../actions/CompWaiting';
 import { pendingCompsOf } from '../../actions/pending-comps';
 import type { SeatingLine } from '../../contracts';
 import { compOffered, type LineOrder } from '../../view/LineActions';
-import { PERMIT_POLL_MS } from '../intake/use-intake';
+import { PERMIT_POLL_MS, permitStateOf } from '../intake/use-intake';
 import type { RiderCashDelivery } from './model';
 
 // 12 v1.9 §8 RiderSettle extras "Refused items", CH-5, 12-Q34, test 58 (12r QA R-09; frame RiderReturnFix): the customer took
@@ -20,7 +20,7 @@ import type { RiderCashDelivery } from './model';
 
 type Load = { k: 'loading' } | { k: 'failed' } | { k: 'ready'; orders: LineOrder[] };
 
-export function RefusedItems(p: { d: RiderCashDelivery; open: boolean; locked: boolean; onPick(line: SeatingLine, order: LineOrder): void; onChanged(): void }) {
+export function RefusedItems(p: { d: RiderCashDelivery; open: boolean; locked: boolean; /** grows when #8 was refused for an open request: read again, it may be another counter's */ refusals: number; onPick(line: SeatingLine, order: LineOrder): void; onChanged(): void; /** no request of this order waits any more */ onAnswered(): void }) {
   const shell = useShell();
   const shellRef = useRef(shell);
   shellRef.current = shell;
@@ -48,7 +48,7 @@ export function RefusedItems(p: { d: RiderCashDelivery; open: boolean; locked: b
   // read when it shows, when she opens it, and when its price changed (a comp approved on another device)
   useEffect(() => {
     void read();
-  }, [read, p.open, cash_due_minor]);
+  }, [read, p.open, cash_due_minor, p.refusals]);
 
   const orders = load.k === 'ready' ? load.orders : [];
   const waiting = orders.flatMap((o) => o.lines).filter((l) => store.forLine(l) !== null);
@@ -69,9 +69,32 @@ export function RefusedItems(p: { d: RiderCashDelivery; open: boolean; locked: b
     };
   }, [asked, again]);
 
+  // ⚠️ 12r QA R-27: the request that waited is gone: the settle's line about it goes, and a no to her own request is told here
+  const [no, setNo] = useState(false);
+  const ids = waiting.map((l) => store.forLine(l)!.alert_id).join();
+  const before = useRef('');
+  const onAnswered = useRef(p.onAnswered);
+  onAnswered.current = p.onAnswered;
+  useEffect(() => {
+    const gone = before.current.split(',').filter((id) => id !== '' && !ids.split(',').includes(id));
+    before.current = ids;
+    if (ids !== '') return setNo(false);
+    if (gone.length === 0) return;
+    onAnswered.current();
+    let live = true;
+    void shellRef.current.api
+      .query<{ requests?: unknown }>('/queries/my-requests')
+      .then((r) => {
+        const rows = r.ok && Array.isArray(r.data.requests) ? r.data.requests : [];
+        if (live) setNo(gone.some((id) => permitStateOf(rows, id, { alert_id: id, state: 'pending', waiting_for: [] }).state === 'rejected'));
+      })
+      .catch(() => undefined);
+    return () => void (live = false);
+  }, [ids]);
+
   const chargeItem = (shell.config.snapshot() as { delivery?: { charge_item?: { item_id: string } | null } } | null)?.delivery?.charge_item?.item_id ?? null;
   const dishes = orders.flatMap((order) => order.lines.filter((l) => (chargeItem === null || l.item_id !== chargeItem) && compOffered(shell, l, order)).map((line) => ({ line, order })));
-  if (!asked && !p.open) return null;
+  if (!asked && !p.open && !no) return null;
   return (
     <span className="dl-ask" data-refused={order_id}>
       {p.open && (
@@ -87,6 +110,7 @@ export function RefusedItems(p: { d: RiderCashDelivery; open: boolean; locked: b
           <small>{fill(t('ds.ref.whole'), { back: t('dc.came_back') })}</small>
         </>
       )}
+      {no && !asked && <small data-refused-no="">{t('pass.manager_rejected')}</small>}
       {waiting.map((l) => (
         <CompWaiting key={l.order_item_id} line={l} onChanged={again} />
       ))}
