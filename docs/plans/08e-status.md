@@ -43,9 +43,15 @@ No bug marked "looks" was left open from 8A or 8B: all of P8B-01 to P8B-48 and 8
 
 | Bug | Class | State | What |
 |---|---|---|---|
-| P9-01 | A, 8C (O-46, the lead's ruling `5448c1db5`; found by the fixer) | READY-TO-RETEST `8b441c01c` | "Money in stock": an item used only by a dish without a complete recipe was called "Not used in the last 14 days" and stood in the sum with all of it. Its use is not known now: under "No limit set", out of the sum; "At most" goes on |
+| P9-01 | A, 8C (O-46, the lead's ruling `5448c1db5`; found by the fixer) | CLOSED `8b441c01c` | "Money in stock": an item used only by a dish without a complete recipe was called "Not used in the last 14 days" and stood in the sum with all of it. Its use is not known now: under "No limit set", out of the sum; "At most" goes on |
+| P9-02 | A, 8C (O-3, the lead's ruling `d8b8c83d5`) | READY-TO-RETEST `1b4f332c7` | "At most" alone was refused with "Fill in both, or neither." The line says now that 0 is allowed at "At least" and what it does. 0 saves; the order then comes only with nothing there and nothing on the way |
+| P9-03 | A, 9 (C-24, t-69, the lead's ruling `2efc8edd8`) | READY-TO-RETEST `1b4f332c7` | A tap without an answer: one option stays marked with Save; a tick stays empty and a "Take back" leaves the answer, and "Not saved. Tap again." stands there only after the hub was read and has it not |
+| P9-04 | A, 9 | READY-TO-RETEST `1b4f332c7` | What is said about a press comes into view: under a field, and at the top of an any-time form after Send and Put right |
+| P9-05 | A, 9 (C-24) | READY-TO-RETEST `1b4f332c7` | "Take back" of a sent form with the answer lost: the message stayed although the page knew the truth |
 
 Checks: failing tests first (domain and cloud); typecheck; lint; 104 tests of purchase, stock money, ordering and the page. Open decisions: none, the next is D-13.
+
+Build 2 (`1b4f332c7`, P9-02 to P9-05): failing tests first; typecheck; lint; the forms' tests 35, the limits form, the order rule and the hub's order read 69; the texts in both languages; browser files 08, 15 and 17 on the tablet, 52 passed.
 
 ## Phase 8B: DONE list
 
