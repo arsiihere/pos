@@ -5,7 +5,7 @@ data class Contact(val name: String?, val phone: String?, val area: String?, val
 data class Item(val qty: Int, val name: String)
 data class Due(val modeId: String, val label: String, val kind: String, val dueMinor: Long)
 
-/** RT-4: what he recorded for a wallet or the card: "D12 JazzCash Rs 1,580", not cash. */
+/** RT-4: the wallet or card payment of this trip: "D12 JazzCash Rs 1,580", not cash. [label] is empty when the phone has no name for the mode. */
 data class PaidBy(val label: String, val kind: String, val amountMinor: Long)
 
 /** [state] = the hub's word (`out`, `delivered`, …), or [DELIVERED_HERE] / [CAME_BACK_HERE] while only the phone knows. */
@@ -13,7 +13,7 @@ data class Stop(
     val orderId: String,
     val tokenLabel: String,
     val state: String,
-    /** What the rider said at Delivered: `cash` or `already_paid`. The hub does not send it back (RT-4 needs it). */
+    /** What the rider said at Delivered: `cash` or `already_paid`; by his tap here, or as the hub has it (RT-4, v0.11). */
     val said: String?,
     val contact: Contact?,
     val promisedAt: Long?,
@@ -24,6 +24,8 @@ data class Stop(
     val paysWithMinor: Long?,
     val changeMinor: Long?,
     val paidBy: PaidBy? = null,
+    /** RC-8: `waiting` = the counter must still look for the bag; `here`, `missing`. */
+    val bag: String? = null,
 ) {
     fun wiped(): Stop = copy(contact = null, items = emptyList())
 
@@ -55,9 +57,13 @@ object TripMerge {
             val here = before.associateBy { it.orderId }
             val stops = trip.stops.map { a ->
                 val mine = here[a.orderId]
-                val kept = if (mine != null && (trip.tripId to a.orderId) in queued) a.copy(state = mine.state) else a
-                kept.copy(said = mine?.said, paidBy = if (mine?.said != null) null else a.paidBy ?: mine?.paidBy)
-                    .let { if (a.state == Stop.OUT) it else it.wiped() }
+                // RT-4: his own tap that still waits here, then the hub's word, then what this phone remembers
+                val kept = if (mine != null && (trip.tripId to a.orderId) in queued) {
+                    a.copy(state = mine.state, said = mine.said, paidBy = mine.paidBy)
+                } else {
+                    a.copy(said = a.said ?: mine?.said, paidBy = a.paidBy?.let { if (it.label.isEmpty()) mine?.paidBy ?: it else it })
+                }
+                if (a.state == Stop.OUT) kept else kept.wiped()
             }
             val inAnswer = trip.stops.mapTo(HashSet()) { it.orderId }
             trip.copy(stops = stops + before.filter { it.orderId !in inAnswer && (trip.tripId to it.orderId) in queued })

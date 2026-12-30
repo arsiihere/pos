@@ -13,7 +13,7 @@ class TripJsonTest {
         assertEquals(PaidBy("JazzCash", "static_qr", 150_000), s.paidBy)
         assertEquals(s, TripJson.decode(TripJson.encode(trip("T", s))).stops[0])
         assertEquals(null, read("null").paidBy)
-        assertEquals("a mode the phone has no name for", null, read("""{"mode_id":"X","shown_minor":1}""").paidBy)
+        assertEquals("a mode the phone has no name for is still not cash", PaidBy("", "", 1), read("""{"mode_id":"X","shown_minor":1}""").paidBy)
     }
 
     private val answer = """{ "now_ms": 1798500000000, "tracking": true,
@@ -24,7 +24,8 @@ class TripJsonTest {
           "promised_at": 1798502000000, "items": [{ "qty": 2, "name": "Chicken Karahi Half" }],
           "paid": false, "sent_again": false, "dues": [{ "mode_id": "CASH", "label": "Cash", "kind": "cash", "due_minor": 284000 }],
           "pays_with_minor": 300000, "change_minor": 16000, "door_payment": null },
-         { "order_id": "O13", "token_label": "D13", "state": "delivered", "paid": true, "sent_again": true, "dues": [], "promised_at": null }] }],
+         { "order_id": "O13", "token_label": "D13", "state": "delivered", "paid": true, "sent_again": true, "dues": [], "promised_at": null, "rider_said": "cash", "bag": null },
+         { "order_id": "O14", "token_label": "D14", "state": "came_back", "paid": false, "sent_again": false, "dues": [], "rider_said": null, "bag": "waiting" }] }],
       "returned": [] }"""
 
     @Test fun theSpecsExample() {
@@ -39,6 +40,7 @@ class TripJsonTest {
         assertNull(b.contact)
         assertNull(b.promisedAt)
         assertEquals(listOf(true, true), listOf(b.paid, b.sentAgain))
+        assertEquals(listOf(null to null, "cash" to null, null to "waiting"), t.stops.map { it.said to it.bag }) // v0.11
     }
 
     @Test fun storedAndReadBack() {

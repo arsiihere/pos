@@ -78,11 +78,19 @@ describe('[12r §8.1] which screen', () => {
 });
 
 describe('[12r RT-4] cash to bring', () => {
-  it('cash he marked (D16 too, which the counter marked Came back), plus change money, plus the bags; never a wallet, a paid or a settled one', () => {
+  it('[v0.11, R-01] every delivered stop at its cash price, whoever marked it; D16 too, which the counter marked Came back after he said cash; never "already paid", a paid, a settled or an open one', () => {
     const s = state({
-      trips: [trip(stop('D11', { state: 'delivered_here', said: 'cash' }), stop('D12', { state: 'delivered', said: 'cash' }), stop('D13', { state: 'delivered', said: 'already_paid' }), stop('D14', { state: 'came_back' }), stop('D15', { state: 'settled', said: 'cash' }), stop('D16', { state: 'came_back', said: 'cash' }))],
+      trips: [trip(
+        stop('D11', { state: 'delivered_here', said: 'cash' }), stop('D12', { state: 'delivered', said: 'cash' }), stop('D13', { state: 'delivered', said: 'already_paid' }), stop('D15', { state: 'settled', said: 'cash' }), stop('D16', { state: 'came_back', said: 'cash' }),
+        stop('D17', { state: 'delivered' }), stop('D18', { state: 'delivered', paid: true }), stop('D19'),
+      )],
     });
-    expect(toBring(s)).toMatchObject({ cash: 522_000, float: 50_000, bags: [{ order_id: 'D14' }] });
+    expect(toBring(s)).toMatchObject({ cash: 4 * 174_000, float: 50_000, bags: [] });
+  });
+
+  it('[v0.11, R-05] a bag only while the hub waits for it, or while his Came back is not sent', () => {
+    const s = state({ trips: [trip(stop('D14', { state: 'came_back', bag: 'waiting' }), stop('D15', { state: 'came_back', bag: 'here' }), stop('D16', { state: 'came_back', bag: 'missing' }), stop('D17', { state: 'came_back' }), stop('D18', { state: 'came_back_here' }))] });
+    expect(toBring(s).bags.map((b) => b.order_id)).toEqual(['D14', 'D18']);
   });
 
   it('[DP-14] wallet and card payments are "not cash"; "the counter is checking" once another stop of the trip is settled', () => {

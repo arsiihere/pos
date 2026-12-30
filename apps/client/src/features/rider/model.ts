@@ -63,16 +63,19 @@ export function screenOf(s: RiderState, open: Open, firstRunDone: boolean): Scre
 }
 
 /**
- * RT-4: cash of the stops he marked cash, and the change money he left with. The phone's own sum: it may not know what
- * the counter changed, so it is never the hub's "should".
+ * RT-4 (v0.11): the same on every phone of his. A delivered stop counts at its cash price, whoever marked it, unless it is
+ * paid, has a wallet or card payment of this trip, or he said "already paid"; and the change money he left with. The phone's
+ * own sum, never the hub's "should": extra cash (DP-16) and an earlier trip's payment are not in it.
  */
 export function toBring(s: RiderState): { cash: number; float: number; bags: RiderStop[] } {
   const stops = stopsOf(s);
+  const delivered = (x: RiderStop) => x.state === 'delivered' || x.state === 'delivered_here';
+  // he said cash and the counter marked it something else meanwhile: he still has that cash in his pocket
+  const inPocket = (x: RiderStop) => x.said === 'cash' && x.state !== 'out' && x.state !== 'settled';
   return {
-    // also when the counter marked it something else meanwhile: he still has that cash in his pocket
-    cash: stops.filter((x) => x.said === 'cash' && x.state !== 'out' && x.state !== 'settled').reduce((sum, x) => sum + cashDue(x), 0),
+    cash: stops.filter((x) => (delivered(x) || inPocket(x)) && !x.paid && x.paid_by == null && x.said !== 'already_paid').reduce((sum, x) => sum + cashDue(x), 0),
     float: myTrips(s).reduce((sum, t) => sum + t.float_minor, 0),
-    bags: stops.filter((x) => (x.state === 'came_back' && x.said == null) || x.state === 'came_back_here'), // not one he says he handed over
+    bags: stops.filter((x) => (x.state === 'came_back' && x.bag === 'waiting') || x.state === 'came_back_here'), // the counter's own Came back is no bag to bring
   };
 }
 

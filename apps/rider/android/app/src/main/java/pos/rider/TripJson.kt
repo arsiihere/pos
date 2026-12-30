@@ -21,19 +21,19 @@ object TripJson {
 
     private fun stop(o: JSONObject): Stop = stopOf(o).let { it.copy(paidBy = paidBy(o, it.dues)) }
 
-    /** As stored, or from the hub's `door_payment`, which names the mode by its id only. */
+    /** As stored, or from the hub's `door_payment`, which names the mode by its id only; not in [dues] = no name. */
     private fun paidBy(o: JSONObject, dues: List<Due>): PaidBy? {
         o.optJSONObject("paid_by")?.let { return PaidBy(it.getString("label"), it.getString("kind"), it.getLong("amount_minor")) }
         val d = o.optJSONObject("door_payment") ?: return null
-        val mode = dues.firstOrNull { it.modeId == d.str("mode_id") } ?: return null
-        return PaidBy(mode.label, mode.kind, d.getLong("shown_minor"))
+        val mode = dues.firstOrNull { it.modeId == d.str("mode_id") }
+        return PaidBy(mode?.label ?: "", mode?.kind ?: "", d.getLong("shown_minor"))
     }
 
     private fun stopOf(o: JSONObject) = Stop(
         orderId = o.getString("order_id"),
         tokenLabel = o.getString("token_label"),
         state = o.getString("state"),
-        said = o.str("said"),
+        said = o.str("said") ?: o.str("rider_said"), // as stored, or the hub's name for it
         contact = Contact(o.str("customer_name"), o.str("phone"), o.str("area_name"), o.str("address_text"), o.str("landmark"), o.str("note"))
             .takeIf { it != Contact(null, null, null, null, null, null) },
         promisedAt = o.long("promised_at"),
@@ -43,11 +43,12 @@ object TripJson {
         dues = o.optJSONArray("dues").objects().map { Due(it.getString("mode_id"), it.getString("label"), it.getString("kind"), it.getLong("due_minor")) },
         paysWithMinor = o.long("pays_with_minor"),
         changeMinor = o.long("change_minor"),
+        bag = o.str("bag"),
     )
 
     /** put(name, null) leaves the name out. */
     private fun stopJson(s: Stop) = JSONObject()
-        .put("order_id", s.orderId).put("token_label", s.tokenLabel).put("state", s.state).put("said", s.said)
+        .put("order_id", s.orderId).put("token_label", s.tokenLabel).put("state", s.state).put("said", s.said).put("bag", s.bag)
         .put("customer_name", s.contact?.name).put("phone", s.contact?.phone).put("area_name", s.contact?.area)
         .put("address_text", s.contact?.address).put("landmark", s.contact?.landmark).put("note", s.contact?.note)
         .put("promised_at", s.promisedAt)

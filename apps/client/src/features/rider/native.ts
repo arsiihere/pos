@@ -20,8 +20,10 @@ export interface RiderStop {
   order_id: string;
   token_label: string;
   state: StopState;
-  /** What he said at Delivered; for "cash to bring" (RT-4). */
+  /** What he said at Delivered, on this phone or as the hub has it; for "cash to bring" (RT-4). */
   said?: 'cash' | 'already_paid' | null;
+  /** RC-8: the counter must still look for the bag of a Came back (`waiting`), or has. */
+  bag?: 'waiting' | 'here' | 'missing' | null;
   customer_name?: string | null;
   phone?: string | null;
   area_name?: string | null;
@@ -35,7 +37,7 @@ export interface RiderStop {
   dues: RiderDue[];
   pays_with_minor?: number | null;
   change_minor?: number | null;
-  /** RT-4: what he recorded for a wallet or the card: not cash. */
+  /** RT-4: the wallet or card payment of this trip: not cash. `label` is empty when the phone has no name for the mode. */
   paid_by?: { label: string; kind: string; amount_minor: number } | null;
 }
 

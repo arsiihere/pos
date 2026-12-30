@@ -131,7 +131,7 @@ describe('[12r §8.2] riderStandIn', () => {
     expect(s.photos).toEqual([]);
     now += 10_000;
     answer = (r) => (r.path === '/commands/record-door-payment' ? ok({ result: { changed: false, door_payment_id: 'THEIRS' } }) : null);
-    trips = [{ ...trips[0]!, stops: [{ ...OPEN, state: 'delivered' }] }];
+    trips = [{ ...trips[0]!, stops: [{ ...OPEN, state: 'delivered', door_payment: { door_payment_id: 'THEIRS', state: 'live', mode_id: 'M_JC', shown_minor: 158_000 } } as RiderStop] }];
     await phone.round();
     expect(calls.map((c) => c.path)).toEqual(['/commands/record-door-payment', '/commands/mark-delivery-delivered', '/queries/my-trips', '/delivery/door-payments/THEIRS/photo']);
     expect(calls[0]!.body!['payload']).toEqual({ order_id: 'O11', trip_id: 'T1', door_payment_id: expect.any(String) as string, mode_id: 'M_JC', shown_minor: 158_000, reference: '0412 77' });
@@ -168,6 +168,25 @@ describe('[12r §8.2] riderStandIn', () => {
     expect((await phone.state()).session?.rules_read).toBe(false);
     await phone.signIn({ staff_id: 'A', pin: '1' });
     expect((await phone.state()).session?.rules_read).toBe(true);
+  });
+
+  it('[12r RT-4, v0.11] the hub\'s word about the money and the bag: on a phone that made no tap, and over what this phone remembers; his own waiting tap goes first', async () => {
+    const said = async () => (await phone.state()).trips[0]!.stops.map((x) => [x.state, x.said ?? null, x.bag ?? null, x.paid_by?.label ?? null]);
+    const jc = { door_payment_id: 'P1', state: 'live', mode_id: 'M_JC', shown_minor: 158_000, has_reference: false, has_photo: false };
+    const hubStop = (order_id: string, over: object) => ({ ...OPEN, order_id, door_payment: null, rider_said: null, bag: null, ...over }) as RiderStop;
+    await onTrip(hubStop('O1', { state: 'delivered', rider_said: 'cash' }), hubStop('O2', { state: 'came_back', bag: 'waiting' }), hubStop('O3', { state: 'delivered', door_payment: jc }), hubStop('O4', {}), hubStop('O5', {}), hubStop('O6', {}));
+    expect(await said()).toEqual([['delivered', 'cash', null, null], ['came_back', null, 'waiting', null], ['delivered', null, null, 'JazzCash'], ['out', null, null, null], ['out', null, null, null], ['out', null, null, null]]);
+    await phone.deliver({ order_id: 'O4', mode_id: 'M_CASH' });
+    await phone.deliver({ order_id: 'O5', mode_id: 'M_JC' });
+    await phone.deliver({ order_id: 'O6', mode_id: 'M_CASH' });
+    trips = [{ ...trips[0]!, stops: [hubStop('O4', { state: 'came_back', bag: 'here' }), hubStop('O5', { state: 'delivered' }), hubStop('O6', { state: 'delivered', door_payment: jc })] }];
+    await phone.round(); // the taps wait for their 10 s
+    expect(await said()).toEqual([['delivered_here', 'cash', 'here', null], ['delivered_here', null, null, 'JazzCash'], ['delivered_here', 'cash', null, null]]);
+    now += 10_000;
+    answer = (r) => (r.path.startsWith('/commands/') ? no(409, 'DELIVERY_NOT_OUT', { state: 'came_back' }) : null);
+    await phone.round();
+    // O4: he still has that cash; O5: the hub knows no payment, it is cash to bring; O6: the counter typed the wallet
+    expect(await said()).toEqual([['came_back', 'cash', 'here', null], ['delivered', null, null, null], ['delivered', 'cash', null, 'JazzCash']]);
   });
 
   it('undo inside the 10 s; not after', async () => {

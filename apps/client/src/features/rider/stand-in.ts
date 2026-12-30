@@ -101,15 +101,17 @@ function outcome(a: Answer): 'done' | 'retry' | 'need_pin' | 'revoked' | 'refuse
 
 /** RT-3: what stays of a stop when the customer's details go. */
 const wiped = (s: RiderStop): RiderStop => ({
-  order_id: s.order_id, token_label: s.token_label, state: s.state, said: s.said ?? null, promised_at: s.promised_at ?? null, paid: s.paid, sent_again: s.sent_again,
+  order_id: s.order_id, token_label: s.token_label, state: s.state, said: s.said ?? null, bag: s.bag ?? null, promised_at: s.promised_at ?? null, paid: s.paid, sent_again: s.sent_again,
   dues: s.dues, pays_with_minor: s.pays_with_minor ?? null, change_minor: s.change_minor ?? null, paid_by: s.paid_by ?? null,
 });
 
-type HubStop = RiderStop & { door_payment?: { mode_id: string; shown_minor: number } | null };
+type HubStop = RiderStop & { rider_said?: RiderStop['said']; door_payment?: { mode_id: string; shown_minor: number } | null };
 
-function paidBy(dues: RiderDue[], door: HubStop['door_payment']): RiderStop['paid_by'] {
-  const due = door == null ? undefined : dues.find((d) => d.mode_id === door.mode_id);
-  return due === undefined ? null : { label: due.label, kind: due.kind, amount_minor: door!.shown_minor };
+/** RT-4: the hub's payment of this trip; the name of a mode that is no longer in `dues` is the one this phone remembers, or empty. */
+function paidBy(dues: RiderDue[], door: HubStop['door_payment'], mine: RiderStop['paid_by']): RiderStop['paid_by'] {
+  if (door == null) return null;
+  const due = dues.find((d) => d.mode_id === door.mode_id);
+  return due === undefined ? (mine ?? { label: '', kind: '', amount_minor: door.shown_minor }) : { label: due.label, kind: due.kind, amount_minor: door.shown_minor };
 }
 
 export function riderStandIn(deps: StandInDeps): StandIn {
@@ -257,9 +259,13 @@ export function riderStandIn(deps: StandInDeps): StandIn {
     const queued = (trip: string, order: string) => disk.queue.some((t) => t.trip_id === trip && t.order_id === order);
     const fresh = trips.map((t): RiderTrip => {
       const before = disk.trips.find((x) => x.trip_id === t.trip_id)?.stops ?? [];
-      const stops = t.stops.map(({ door_payment, ...s }): RiderStop => {
+      const stops = t.stops.map(({ door_payment, rider_said, ...s }): RiderStop => {
         const mine = before.find((x) => x.order_id === s.order_id);
-        const merged: RiderStop = { ...s, said: mine?.said ?? null, paid_by: mine?.said != null ? null : (paidBy(s.dues, door_payment) ?? mine?.paid_by ?? null), state: mine !== undefined && queued(t.trip_id, s.order_id) ? mine.state : s.state };
+        // RT-4: his own tap that still waits here, then the hub's word, then what this phone remembers
+        const merged: RiderStop =
+          mine !== undefined && queued(t.trip_id, s.order_id)
+            ? { ...s, state: mine.state, said: mine.said ?? null, paid_by: mine.paid_by ?? null }
+            : { ...s, said: rider_said ?? mine?.said ?? null, paid_by: paidBy(s.dues, door_payment, mine?.paid_by) };
         return s.state === 'out' ? merged : wiped(merged);
       });
       const gone = before.filter((x) => !t.stops.some((s) => s.order_id === x.order_id) && queued(t.trip_id, x.order_id));

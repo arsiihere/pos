@@ -4,7 +4,7 @@
 // items only on OUT stops (RT-3). Dues by the door's modes, as the rider slip prints them (R-6).
 // Statements 6, fixed for any number of stops: trips + keys + orders 1; texts 1; lines 1; BL-0 `keyCashDue` 1 (its pricing
 // read cached); the door payment of each stop's own trip 1; cash returned to him in 7 days 1. A payment's number is never sent
-// back to a phone. `tracking` = the branch's setting (GT-8).
+// back to a phone. ⚠️ v0.11 (RT-4): `rider_said` and `bag` of each stop, the key's own columns. `tracking` = the branch's setting (GT-8).
 import { DomainError } from '@pos/domain';
 import type Database from 'better-sqlite3';
 import type { FastifyInstance } from 'fastify';
@@ -34,7 +34,7 @@ WITH mine AS (
                        UNION SELECT trip_id FROM delivery_trips WHERE rider_staff_id = @staff AND float_minor > 0 AND float_settlement_id IS NULL)
    ORDER BY on_road DESC, t.dispatched_at DESC, t.trip_id DESC
    LIMIT ${MY_TRIPS_LIMIT + 1})
-SELECT m.trip_id, m.dispatched_at, m.float_minor, k.bill_key, k.root_order_id, k.state, k.area_name, k.promised_at, k.pays_with_minor,
+SELECT m.trip_id, m.dispatched_at, m.float_minor, k.bill_key, k.root_order_id, k.state, k.area_name, k.promised_at, k.pays_with_minor, k.rider_said, k.bag,
        o.token, o.business_date, o.customer_name, o.phone,
        (SELECT json_group_array(d.order_id) FROM delivery_orders d WHERE d.bill_key = k.bill_key AND d.cancelled = 0) AS orders_json,
        NOT EXISTS (SELECT 1 FROM delivery_orders d WHERE d.bill_key = k.bill_key AND d.cancelled = 0 AND d.billed = 0) AS paid,
@@ -75,6 +75,8 @@ interface StopRow extends TripRow {
   area_name: string;
   promised_at: number;
   pays_with_minor: number | null;
+  rider_said: 'cash' | 'already_paid' | null;
+  bag: 'waiting' | 'here' | 'missing' | null;
   token: number | null;
   business_date: string | null;
   customer_name: string | null;
@@ -104,6 +106,9 @@ export interface MyStop {
   change_minor: number | null;
   /** the payment of this trip; no number is sent back to a phone */
   door_payment: { door_payment_id: string; state: string; mode_id: string; shown_minor: number; has_reference: boolean; has_photo: boolean } | null;
+  /** 12r v0.11 RT-4: what the hub knows, so that every phone of his shows the same cash and bags */
+  rider_said: StopRow['rider_said'];
+  bag: StopRow['bag'];
 }
 export interface MyTrips {
   now_ms: number;
@@ -166,6 +171,8 @@ export function myTrips(db: Database.Database, ctx: Pick<QueryCtx, 'state' | 'no
       pays_with_minor: s.pays_with_minor,
       change_minor: s.pays_with_minor === null || due === undefined ? null : Math.max(0, s.pays_with_minor - due.cash_due_minor),
       door_payment: door === undefined ? null : { door_payment_id: door.door_payment_id, state: door.state, mode_id: door.mode_id, shown_minor: door.shown_minor, has_reference: door.has_reference === 1, has_photo: door.has_photo === 1 },
+      rider_said: s.rider_said,
+      bag: s.bag,
     };
   };
   const trips = tripIds

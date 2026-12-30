@@ -38,7 +38,7 @@ async function directory(): Promise<DirectoryInput> {
     directory_version: base.directory_version + 1, // a second seed over startCustomers' own
     roles: [
       ...base.roles,
-      role('R_D_DISP', [grant('dispatch-delivery'), grant('take-order'), grant('manage-own-shift'), grant('take-payment'), grant('deliver-orders'), grant('void-item'), grant('settle-rider-cash')]),
+      role('R_D_DISP', [grant('dispatch-delivery'), grant('take-order'), grant('manage-own-shift'), grant('take-payment'), grant('deliver-orders'), grant('void-item'), grant('settle-rider-cash'), grant('close-shift-for-others')]),
       role('R_D_RIDER', [grant('deliver-orders')]),
       role('R_D_EX', [grant('take-order')]), // a rider whose role lost deliver-orders
     ],
@@ -183,6 +183,8 @@ describe('[12r R11] my-trips', () => {
               pays_with_minor: 500_000,
               change_minor: 500_000 - due,
               door_payment: null,
+              rider_said: null,
+              bag: null,
             },
           ],
         },
@@ -214,6 +216,28 @@ describe('[12r R11] my-trips', () => {
     ok(await h.call(dispatcher(), 'OpenShift', { float_minor: 0, as_drawer: true }));
     ok(await settle([c.order_id, a.order_id]));
     expect((await myTrips(rider)).trips).toEqual([]);
+  });
+
+  it('[RT-4, R-01, R-05] rider_said and bag: his own taps, the counter\'s Delivered and Came back, and after the counter looked for the bag (#18); a second phone reads the same', async () => {
+    const [a, b, c, e, f] = [await placed(), await placed(), await placed(), await placed(), await placed()];
+    const all = [a, b, c, e, f];
+    for (const o of all) ready(o.order_id);
+    const trip_id = ulid();
+    ok(await dispatch(all.map((o) => o.order_id), { trip_id }));
+    const rider = riderOn(h.hub, 'S_D_RIDER');
+    ok(await h.call(rider, 'MarkDeliveryDelivered', { order_id: a.order_id, trip_id, rider_said: 'cash' }));
+    ok(await delivered(dispatcher(), b.order_id, trip_id));
+    ok(await cameBack(rider, c.order_id, trip_id));
+    ok(await cameBack(dispatcher(), e.order_id, trip_id));
+    ok(await cameBack(rider, f.order_id, trip_id));
+    const read = async (who: Who) => (await myTrips(who)).trips[0]!.stops.map((s) => [s.state, s.rider_said, s.bag]);
+    const first = [['delivered', 'cash', null], ['delivered', null, null], ['came_back', null, 'waiting'], ['came_back', null, 'here'], ['came_back', null, 'waiting']];
+    expect(await read(rider)).toEqual(first);
+    ok(await h.call(dispatcher(), 'ConfirmBag', { order_id: c.order_id, trip_id, here: true }));
+    ok(await h.call(dispatcher(), 'ConfirmBag', { order_id: f.order_id, trip_id, here: false, note: 'Lost on the way' }));
+    const after = [first[0], first[1], ['came_back', null, 'here'], first[3], ['came_back', null, 'missing']];
+    expect(await read(rider)).toEqual(after);
+    expect(await read(riderOn(h.hub, 'S_D_RIDER'))).toEqual(after);
   });
 
   it('at most 10 trips: the ones still OUT are never pushed out by old change money, and the cut is told', async () => {
