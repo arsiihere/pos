@@ -350,6 +350,16 @@ describe('15 O-19, O-24: the bill and the rest', () => {
     await write('rate.0', '1750');
     expect(plain($('[data-order-rates]')!.textContent)).toBe('order: 1,700Rs 50 per kg dearer: a difference of Rs 550');
   });
+  it('[QA P8B-30] the goods stand in another unit than the order\'s rate: the rate says its own unit', async () => {
+    await render(hubOf().api);
+    await itCame();
+    act(() => setValue(field('unit.0'), 'g'));
+    await settle();
+    await write('qty.0', '11000');
+    await tap($('[data-bill-now]'));
+    await write('rate.0', '1.75');
+    expect(plain($('[data-bill-item="CH"]')!.textContent)).toContain('order: 1,700 per kg');
+  });
   it('Cancel on the bill keeps the goods and drops the amounts', async () => {
     const hub = hubOf();
     await render(hub.api);

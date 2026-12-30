@@ -402,7 +402,7 @@ function DidNotCome({ today }: { today: string | null }) {
             </h2>
             <span className="kh-sub">{po('not.order', { no: num(o.order_no), day: longDay(o.due_date) })}</span>
           </div>
-          <ul className="og-sum">
+          <ul className="og-sum og-not">
             {lines.map((l) => (
               <li key={l.order_line_id}>
                 <span>{po('not.line', { name: named(l.name), qty: amount(l.qty, l.stock_unit), came: amount(l.arrived, l.stock_unit), rest: amount(l.qty - l.arrived, l.stock_unit) })}</span>

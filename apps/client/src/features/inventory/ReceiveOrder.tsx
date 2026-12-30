@@ -352,6 +352,12 @@ function OrderedRow({ i, line, of, item, bad, onChange, onBad }: { i: number; li
   );
 }
 
+/** the order's rate under the box; the goods stand in another unit than the order's rate: with its own unit (QA P8B-30) */
+const orderRate = (minor: number, stock_unit: 'g' | 'ml' | 'piece', unit: string): string => {
+  const rate = named(rupees(BigInt(minor)));
+  return unit === { g: 'kg', ml: 'l', piece: 'piece' }[stock_unit] ? po('recv.rate', { rate }) : po('recv.rate_per', { rate, unit: perUnit(stock_unit) });
+};
+
 /** O-19: the bill, a row per item that came; the order's rate stands grey until a rate or the total says otherwise */
 function BillRows({ goods, items, of, bad, setLine }: { goods: ReceiveForm; items: readonly FormItem[]; of: (id: string) => ItemOrdered | undefined; bad: string | null; setLine: (i: number, l: Line) => void }) {
   const rows = goods.lines.flatMap((l, i) => {
@@ -369,7 +375,7 @@ function BillRows({ goods, items, of, bad, setLine }: { goods: ReceiveForm; item
           <div key={l.stock_item_id} className="kh og-bill__row" data-bill-item={l.stock_item_id}>
             {rows.length > 1 && <b dir="auto">{item.name}</b>}
             <LineMoney inWords={countUnit} i={i} line={l} item={item} alone={rows.length === 1} bad={bad} onChange={(n) => setLine(i, n)} />
-            {rate !== null && (l.rate ?? '') + l.price !== '' && <small className="kh-sub">{po('recv.rate', { rate: named(rupees(BigInt(rate))) })}</small>}
+            {rate !== null && (l.rate ?? '') + l.price !== '' && <small className="kh-sub">{orderRate(rate, o!.stock_unit, l.unit)}</small>}
             {dear !== null && (
               <p className="kh-note" role="status" data-difference="">
                 <Bold text={po('recv.diff', { what: less === null ? dear : po('recv.what', { qty: less, rate: dear }), money: rs(Number(d!.minor! < 0n ? -d!.minor! : d!.minor!)) })} />
@@ -464,15 +470,15 @@ export function OrderRates({ orders, goods, items }: { orders: readonly { order_
     const o = rates.find((x) => x.stock_item_id === l.stock_item_id);
     if (item === undefined || o === undefined || isOut(l) || o.stock_unit !== item.stock_unit) return [];
     const d = differenceOf(l, item, o);
-    return d === null || d.rate_minor === null ? [] : [{ item, o, rate: d.rate_minor, minor: d.minor! }];
+    return d === null || d.rate_minor === null ? [] : [{ item, o, unit: l.unit, rate: d.rate_minor, minor: d.minor! }];
   });
   return rows.length === 0 ? null : (
     <div className="kh" data-order-rates="">
-      {rows.map(({ item, o, rate, minor }) => (
+      {rows.map(({ item, o, unit, rate, minor }) => (
         <div key={item.stock_item_id}>
           <small className="kh-sub">
             {goods.lines.filter((l) => l.stock_item_id !== '').length > 1 && `${named(item.name)}: `}
-            {po('recv.rate', { rate: named(rupees(BigInt(o.rate_minor!))) })}
+            {orderRate(o.rate_minor!, o.stock_unit, unit)}
           </small>
           {rate !== 0n && (
             <p className="kh-note" role="status" data-difference="">

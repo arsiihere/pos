@@ -1204,6 +1204,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'po.recv.bill': 'بل',
   'po.recv.no_bill': 'بل چھپائیں',
   'po.recv.rate': 'آرڈر: {rate}',
+  'po.recv.rate_per': 'آرڈر: فی {unit} {rate}',
   'po.recv.less': '{qty} کم',
   'po.recv.more': '{qty} زیادہ',
   'po.recv.dearer': 'فی {unit} {rate} مہنگا',

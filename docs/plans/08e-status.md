@@ -106,7 +106,18 @@ QA has closed P8B-12 to P8B-20 on `d1748d3d0`, and opened P8B-02 again (first re
 
 **FOR THE LEAD, P8B-23, the part that is left:** the hub's config holds no archived item (01a snapshot), so the hub forgets its name. It now takes the name of the last order the item stood on. An archived item that was **never ordered** still shows its code on old deliveries. To close that, the snapshot has to carry the names of archived items: a change of the contract cloud to hub, so not mine to make.
 
-No bug open besides the re-tests. No decision open.
+QA has closed P8B-02 and P8B-21 to P8B-26 on `2de54feee`.
+
+**Fourth build:**
+
+| Bug | Class | What it was |
+|---|---|---|
+| P8B-27 | A | petty cash for goods did not say what was written with it ("Paid to", else the note), so two of one day looked the same. `petty-joins` entries have a new optional field `words`; it stays on the hub, no event and no log has it |
+| P8B-28 | A | the opened line "Paid from petty cash" named no bill and no petty cash (14 P-41). It now has the goods, the bill with its day and amount, the petty cash with its words, and "Open the delivery". The statement's line has a new optional field `petty` |
+| P8B-29 | A (looks) | "Did not come" on the phone: the reason stood in a narrow column, not on its own line (picture 59) |
+| P8B-30 | A | goods received in another unit than the order's rate (pao, rate per kg): "order: 720" under a box in Rs/pao. It says "order: 720 per kg" then |
+
+No bug open besides these four re-tests. No decision open. The last full round runs on this build.
 
 ## Phase 8A: the kit and the bugs (written by the fixer)
 

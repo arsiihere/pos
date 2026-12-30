@@ -881,6 +881,7 @@ describe('ordered, did not come (picture 59) and what came for an order [15 v0.3
     expect(cards[0]).not.toContain('Tissue');
     expect(cards[1]).toContain('Oil: ordered 6 L, came 0 L, did not come 6 L');
     expect(cards[1]).toContain('Late, not closed yet');
+    expect(document.querySelectorAll('[data-short] .og-not > li')).toHaveLength(2);
     expect(cards[1]).not.toContain('Tissue');
     expect(hub.asked).toContain('from=2026-12-01');
     act(() => setValue($('[name="month"]'), 'last'));

@@ -901,6 +901,7 @@ export const en = {
   'po.recv.bill': 'The bill',
   'po.recv.no_bill': 'Hide the bill',
   'po.recv.rate': 'order: {rate}',
+  'po.recv.rate_per': 'order: {rate} per {unit}',
   'po.recv.less': '{qty} less',
   'po.recv.more': '{qty} more',
   'po.recv.dearer': '{rate} per {unit} dearer',
