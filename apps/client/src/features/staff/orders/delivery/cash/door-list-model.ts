@@ -84,6 +84,8 @@ export type DoorTransport = Pick<StaffTransport, 'query' | 'command'> & { page<T
 export const doorListApi = (staff: DoorTransport) => ({
   page: (cursor: string | null) => staff.page<{ payments: DoorPayment[] }>(`/queries/door-payments${cursor === null ? '' : `?cursor=${encodeURIComponent(cursor)}`}`),
   ask: (p: AskReturn) => staff.command<AskResult>('CloseDoorPayment', p),
+  /** ⚠️ QA R-40: what the order costs, by method; empty = not known */
+  prices: (order_id: string) => staff.page<{ order_prices?: Record<string, number> }>(`/queries/door-payments?order_id=${encodeURIComponent(order_id)}`),
   close: (door_payment_id: string, note: string) => staff.command<{ changed: boolean }>('ResolveDoorPayment', { door_payment_id, note }),
   withdraw: (alert_id: string) => staff.command('WithdrawRequest', { alert_id }),
   slip: (alert_id: string) => staff.command<DoorSlip>('PrintDoorReturnSlip', { alert_id }),
@@ -93,7 +95,7 @@ export const newPayment = (order_id: string, trip_id: string): ReturnTarget => (
 
 /** `order`: the order she asked for, where a text names it */
 export function doorError(e: HubError, order = ''): string {
-  if (e.kind !== 'api') return t('errors.UNKNOWN');
+  if (e.kind !== 'api') return t('line.err.lost'); // 12r QA R-67
   const d = e.details;
   const id = typeof d['identifier'] === 'string' ? withShortDate(d['identifier']) : null;
   if (e.code === 'PAYMENT_REFERENCE_DUPLICATE') return id === null ? t('ds.err.duplicate_reference') : fill(t('dpay.err.used'), { d: id });

@@ -278,10 +278,26 @@ test('[row 10] (ur) a payment nobody recorded: the trip, the order, the number; 
   try {
     await openList(c.page);
     await c.page.locator('[data-door-nobody]').click();
+    // QA R-69: read from the right: the time, then "1 order"
+    const when = c.page.locator(`[data-find-trip="${t.trip_id}"] small`);
+    const [time, all] = [(await when.locator('bdi').boundingBox())!, (await when.boundingBox())!];
+    expect(time.x + time.width).toBeGreaterThan(all.x + all.width - 4);
+    if (process.env['R60_PIC']) await c.page.screenshot({ path: `${process.env['R60_PIC']}/r69-ur.png` });
     await c.page.locator(`[data-find-trip="${t.trip_id}"]`).click();
     await c.page.locator(`[data-find-order="${a}"]`).click();
     await c.page.locator('[data-door-ref]').fill('8001');
+    // QA R-40, R-65: a second typing behind the first: compared with the order's price; each tap selects all of it
     await c.page.locator('[data-door-seen]').fill('1675');
+    await c.page.locator('[data-door-seen]').click();
+    await c.page.keyboard.type('167516');
+    await expect(c.page.locator('[data-door-seen]')).toHaveValue('167516');
+    await c.page.locator('[data-door-ask]').click();
+    await expect(c.page.locator('#dp-much-t')).toContainText('Rs 167,516');
+    await looksWhole(c.page, info, '12r-returns-much-ur');
+    if (process.env['R60_PIC']) await c.page.screenshot({ path: `${process.env['R60_PIC']}/r65-ur.png` });
+    await c.page.locator('[data-door-back]').click();
+    await c.page.locator('[data-door-seen]').click();
+    await c.page.keyboard.type('1675');
     await c.page.locator('[data-door-ask]').click();
     await expect(list(c.page).locator('[data-door-asked]')).toBeVisible();
     await looksWhole(c.page, info, '12r-returns-asked-ur');

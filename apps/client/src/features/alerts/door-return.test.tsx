@@ -134,6 +134,11 @@ describe.each([['the sheet', false], ['the phone', true]] as const)('[12r §3.7a
     await flush();
     expect(q('[data-door-more]')!.textContent).toBe('Rs 3,147,165 more than the order');
     m!.unmount();
+    // nobody's phone showed a price: the order's own
+    harness(row({ ...NOW_, seen_minor: 315_031_500, shown_minor: null, price_minor: 315_000 }), phone);
+    await flush();
+    expect(q('[data-door-more]')!.textContent).toBe('Rs 3,147,165 more than the order');
+    m!.unmount();
     harness(row({ ...NOW_, seen_minor: 157_000 }), phone);
     await flush();
     expect(q('[data-door-more]')).toBeNull();

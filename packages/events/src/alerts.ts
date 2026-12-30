@@ -334,6 +334,8 @@ export const DoorReturnNow = z
     seen_minor: int.nullable(),
     /** the phone's price; null = nobody recorded it on a phone */
     shown_minor: int.nullable(),
+    /** ⚠️ QA R-40 (additive): what the order costs in that method, when no phone showed a price; null = not known */
+    price_minor: int.nullable().optional(),
     /** the method he tapped; the cashier may have corrected it (`mode_id`) */
     shown_mode_id: Id.nullable(),
     /** when the picture came; null = none */

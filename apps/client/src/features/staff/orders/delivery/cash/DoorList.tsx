@@ -10,7 +10,7 @@ import { money } from '../../money';
 import { PERMIT_POLL_MS } from '../intake/use-intake';
 import { createMapApi, type TripRow, type TripTrail } from '../map/api';
 import { DoorPicture } from './DoorPicture';
-import { amountText, FoundFields, Sheet } from './DoorSheets';
+import { amountText, FoundFields, isMuch, MuchSheet, Sheet } from './DoorSheets';
 import { amountOf, doorError, doorListApi, listed, needOf, newPayment, type AskReturn, type DoorPayment, type DoorTransport, type ReturnTarget } from './door-list-model';
 import type { GiveBack, RiderCash } from './model';
 import { numberError, type NumberMode } from './settle-model';
@@ -41,6 +41,8 @@ interface Asking {
   what: What;
   /** the payment as recorded; null = nobody recorded it */
   payment: DoorPayment | null;
+  /** QA R-40: no phone showed a price: the order's own is read */
+  order_id?: string;
 }
 
 export function DeskDoorPayments(p: { riders: readonly RiderCash[]; onSettle(rider: RiderCash): void; onChanged(): void }) {
@@ -112,6 +114,14 @@ export function DeskDoorPayments(p: { riders: readonly RiderCash[]; onSettle(rid
     return () => clearInterval(timer);
   }, [others, load]);
 
+  const pricesOf = useCallback(
+    (order_id: string) =>
+      api
+        .prices(order_id)
+        .then((r) => (r.ok ? (r.data.data.order_prices ?? {}) : {}))
+        .catch(() => ({})),
+    [api],
+  );
   /** #17: true = asked (or nothing was owed), false = the text says why not */
   const ask = async (body: AskReturn, what: Asking['what']): Promise<string | null> => {
     const r = await api.ask(body).catch(() => ({ ok: false as const, error: { kind: 'network' as const } }));
@@ -178,7 +188,7 @@ export function DeskDoorPayments(p: { riders: readonly RiderCash[]; onSettle(rid
     return (
       <>
         {button}
-        <FoundSheet asking={asking} modes={modes} modeName={modeName} onClose={() => setAsking(null)} onAsk={(body) => ask(body, asking.what)} />
+        <FoundSheet asking={asking} modes={modes} modeName={modeName} onClose={() => setAsking(null)} onAsk={(body) => ask(body, asking.what)} onPrices={pricesOf} />
       </>
     );
   if (noting !== null)
@@ -204,7 +214,7 @@ export function DeskDoorPayments(p: { riders: readonly RiderCash[]; onSettle(rid
           onPick={(trip, order) => {
             const label = withShortDate(order.token_label);
             setFinding(false);
-            setAsking({ target: newPayment(order.order_id, trip.trip_id), title: label, sub: fill(t('dpay.find.sub'), { name: trip.rider.name }), what: { label, id: null, rider: trip.rider.name, customer: rows?.find((x) => x.order_id === order.order_id)?.customer_name ?? null }, payment: null });
+            setAsking({ target: newPayment(order.order_id, trip.trip_id), title: label, sub: fill(t('dpay.find.sub'), { name: trip.rider.name }), what: { label, id: null, rider: trip.rider.name, customer: rows?.find((x) => x.order_id === order.order_id)?.customer_name ?? null }, payment: null, order_id: order.order_id });
           }}
         />
       </>
@@ -277,7 +287,7 @@ export function DeskDoorPayments(p: { riders: readonly RiderCash[]; onSettle(rid
                 <Card key={x.door_payment_id} data={{ 'data-door-row': x.door_payment_id, 'data-need': need }} tag={x.token_label.replace(/ \d{4}-.*$/, '')} title={x.customer_name ?? x.rider.name} sub={sub} number={x.reference} minor={amountOf(x)} quiet={need === 'done'}>
                   {need === 'return' && (
                     <>
-                      <button type="button" className="tk-btn tk-btn--primary" data-door-act="came" onClick={() => (setErr(null), setAsking({ target: { door_payment_id: x.door_payment_id }, title: withShortDate(x.token_label), sub: fill(t('ds.chk.sub'), { mode: modeName(x.mode_id) }), what: whatOf(x), payment: x }))}>
+                      <button type="button" className="tk-btn tk-btn--primary" data-door-act="came" onClick={() => (setErr(null), setAsking({ target: { door_payment_id: x.door_payment_id }, title: withShortDate(x.token_label), sub: fill(t('ds.chk.sub'), { mode: modeName(x.mode_id) }), what: whatOf(x), payment: x, ...(x.source === 'cashier' ? { order_id: x.order_id } : {}) }))}>
                         <Ico n="cash" />
                         {t('dpay.came')}
                       </button>
@@ -364,7 +374,7 @@ function Card(p: { tag: string; title: string; sub: string; number?: string | nu
 }
 
 /** the number and the amount she found in the account → a manager */
-function FoundSheet(p: { asking: Asking; modes: ReadonlyArray<NumberMode & { payment_class: string; is_active: boolean }>; modeName(id: string): string; onClose(): void; onAsk(body: AskReturn): Promise<string | null> }) {
+function FoundSheet(p: { asking: Asking; modes: ReadonlyArray<NumberMode & { payment_class: string; is_active: boolean }>; modeName(id: string): string; onClose(): void; onAsk(body: AskReturn): Promise<string | null>; onPrices(order_id: string): Promise<Record<string, number>> }) {
   const x = p.asking.payment;
   const modes = [...new Set([...(x === null ? [] : [x.mode_id]), ...p.modes.filter((m) => m.payment_class !== 'cash' && m.is_active).map((m) => m.mode_id)])];
   const [mode_id, setMode] = useState(modes[0] ?? '');
@@ -373,16 +383,32 @@ function FoundSheet(p: { asking: Asking; modes: ReadonlyArray<NumberMode & { pay
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const seen_minor = minorOf(Number(amount === '' ? 0 : amount));
+  // QA R-40: nobody's phone showed a price: the order's own, in that method
+  const [prices, setPrices] = useState<Record<string, number>>({});
+  const { order_id } = p.asking;
+  const { onPrices } = p;
+  useEffect(() => {
+    if (order_id === undefined) return;
+    let live = true;
+    void onPrices(order_id).then((x) => live && setPrices(x));
+    return () => {
+      live = false;
+    };
+  }, [order_id, onPrices]);
+  const price_minor = order_id === undefined ? (x?.shown_minor ?? null) : (prices[mode_id] ?? prices['cash'] ?? null);
+  const [much, setMuch] = useState<'ask' | number | null>(null);
   const wrong = numberError(p.modes.find((m) => m.mode_id === mode_id), reference); // ⚠️ 12r QA R-19
   const ready = !busy && mode_id !== '' && reference.trim() !== '' && wrong === null && seen_minor > 0;
-  const go = async () => {
+  const go = async (sure = much === seen_minor) => {
     if (!ready) return;
+    if (!sure && isMuch(seen_minor, price_minor)) return setMuch('ask'); // QA R-65
     setBusy(true);
     const why = await p.onAsk({ target: p.asking.target, mode_id, reference: reference.trim(), seen_minor });
     setBusy(false);
     if (why === null) p.onClose();
     else setErr(why);
   };
+  if (much === 'ask' && price_minor !== null) return <MuchSheet seen_minor={seen_minor} price_minor={price_minor} onFix={() => setMuch(null)} onYes={() => (setMuch(seen_minor), void go(true))} />;
   return (
     <Sheet
       id="dp-found-t"
@@ -398,7 +424,7 @@ function FoundSheet(p: { asking: Asking; modes: ReadonlyArray<NumberMode & { pay
       <div className="dl-chk" data-door-found="">
         <DoorPicture id={x?.door_payment_id ?? null} has={x?.has_photo === true} />
         <div className="dl-chk__f">
-          <FoundFields modes={modes} mode_id={mode_id} onMode={(x) => (setErr(null), setMode(x))} reference={reference} onReference={(x) => (setErr(null), setReference(x))} amount={amount} onAmount={(x) => (setErr(null), setAmount(x))} modeName={p.modeName} price_minor={x?.shown_minor ?? null} wrong={wrong} />
+          <FoundFields modes={modes} mode_id={mode_id} onMode={(x) => (setErr(null), setMode(x))} reference={reference} onReference={(x) => (setErr(null), setReference(x))} amount={amount} onAmount={(x) => (setErr(null), setAmount(x))} modeName={p.modeName} price_minor={price_minor} wrong={wrong} />
           {err !== null && (
             <div className="tk-banner tk-banner--warn" role="alert">
               {err}
@@ -512,7 +538,8 @@ function FindOrder(p: { onClose(): void; onPick(trip: TripRow, order: TripTrail[
                     <span>
                       <b>{x.rider.name}</b>
                       <small>
-                        {line(x)} · {fill(t(x.orders === 1 ? 'ds.orders_one' : 'ds.orders_n'), { n: String(x.orders) })}
+                        {/* QA R-69: in Urdu the time and the number beside it are two things */}
+                        <bdi>{line(x)}</bdi> · {fill(t(x.orders === 1 ? 'ds.orders_one' : 'ds.orders_n'), { n: String(x.orders) })}
                       </small>
                     </span>
                   </button>

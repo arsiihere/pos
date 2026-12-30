@@ -3,7 +3,7 @@ import { TokTag } from '../shared/TokTag'; // ⚠️ 12 v1.6 (QA) R3-15, D-28: a
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { newUlid } from '../../../../../app/ulid';
 import { t, type MessageKey } from '../../../../../i18n';
-import { en, errorKey, fill } from '../../../../../i18n/en';
+import { en, fill } from '../../../../../i18n/en';
 import { timeText } from '../../../../alerts/labels';
 import { CloseX, Dialog, Ico } from '../../../../alerts/ui';
 import { useShell } from '../../../shell/hooks';
@@ -11,6 +11,8 @@ import { MONEY_DIR, money } from '../../money';
 import { createDelayed, UNDO_MS } from '../../takeaway/handover';
 import { useHubNow } from '../../takeaway/QueueRail';
 import { DELIVERY_RUSH_KEY, DELIVERY_RUSH_OPEN, readRushOverride, rushOn, toggledOverride, writeRushOverride } from '../../takeaway/rush';
+import type { HubError } from '../../../../../api/hub-admin';
+import { doorError } from '../cash/door-list-model';
 import { createBoardApi, type DispatchTripPayload } from './api';
 import { backForMin, buildBoard, findDeliveries, lateMin, pickable, readyBehindMin, readyInMin, sendRiders, withLate, type AreaGroup, type BoardDelivery, type BoardModel, type DeliveryBoardData, type RiderLane, type RosterRider } from './board-model';
 import { axisTicks, axisWindow, laneTrack, pctOf, type AxisDensity, type AxisWindow } from './axis';
@@ -758,7 +760,7 @@ export function DeliveryBoard({ renderDrawer, onNewOrder, part, held }: Delivery
             if (e.kind === 'api' && e.code === 'DELIVERY_NOT_DISPATCHABLE') {
               const token = tokens[trip.order_ids.indexOf(String(e.details['order_id']))] ?? '';
               toasts.show({ tone: 'warn', text: fill(t('dl.send.refused'), { token, reason: reasonText('dl.send.reason.', String(e.details['reason'] ?? '')) }) });
-            } else toasts.show({ tone: 'warn', text: e.kind === 'api' ? t(errorKey(e.code)) : t('dl.board.failed') });
+            } else toasts.show({ tone: 'warn', text: e.kind === 'api' ? doorError(e) : t('dl.not_sent_no_answer') });
           });
         },
       }),
@@ -801,12 +803,12 @@ export function DeliveryBoard({ renderDrawer, onNewOrder, part, held }: Delivery
   const onOpen = renderDrawer === undefined ? undefined : (id: string) => (setOpenStart(undefined), setOpen(id));
   const onCancelLook = renderDrawer === undefined ? undefined : (id: string) => (setOpenStart('cancel'), setOpen(id));
   const may = (perm: 'dispatch-delivery' | 'pause-delivery-area') => shell.permissions?.allowed(perm) === true;
-  const refused = (e: { kind: string; code?: string }) => shell.toasts.show({ tone: 'warn', text: e.kind === 'api' && e.code !== undefined ? t(errorKey(e.code)) : t('dl.board.failed') });
+  const refused = (e: HubError) => shell.toasts.show({ tone: 'warn', text: doorError(e) });
   const mark = async (r: RosterRider, present: boolean) => {
     setBusy(r.staff_id);
     const answer = await api.setRiderAttendance({ attendance_id: newUlid(shell.clock.nowMs()), rider_staff_id: r.staff_id, present }).catch(() => ({ ok: false as const, error: { kind: 'network' as const } }));
     setBusy(null);
-    if (!answer.ok) refused(answer.error as { kind: string; code?: string });
+    if (!answer.ok) refused(answer.error as HubError);
     else retry();
   };
   const pause = async (a: AreaRow, minutes: number | null) => {
@@ -814,7 +816,7 @@ export function DeliveryBoard({ renderDrawer, onNewOrder, part, held }: Delivery
     const until_ms = minutes === null ? null : Math.floor(shell.clock.nowMs()) + minutes * 60_000;
     const answer = await api.setAreaPause({ area_id: a.area_id, until_ms }).catch(() => ({ ok: false as const, error: { kind: 'network' as const } }));
     setBusy(null);
-    if (!answer.ok) return refused(answer.error as { kind: string; code?: string });
+    if (!answer.ok) return refused(answer.error as HubError);
     shell.toasts.show({ text: until_ms === null ? fill(t('dl.areas.resumed_done'), { area: a.name }) : fill(t('dl.areas.paused_done'), { area: a.name, t: timeText(until_ms, utcOffsetMs) }) });
     retry();
   };

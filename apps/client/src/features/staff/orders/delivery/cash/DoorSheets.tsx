@@ -48,8 +48,29 @@ export function PictureSheet(p: { d: RiderCashDelivery; ask: DoorAsk; onClose():
 
 export const amountText = (minor: number) => String(minor / minorOf(1));
 
-/** 12r QA R-40: a tap into a filled amount box selects all of it, so typing replaces it */
-export const selectAll = (e: { currentTarget: HTMLInputElement }): void => e.currentTarget.select();
+const selectAll = (e: { currentTarget: HTMLInputElement }): void => e.currentTarget.select();
+/** 12r QA R-40, R-65: every tap into an amount box selects all of it, also when it has the focus, so typing replaces it */
+export const selectsAll = { onFocus: selectAll, onClick: selectAll };
+
+/** 12r QA R-65: more than double the price is a slip of the finger until she says it is not */
+export const isMuch = (seen_minor: number, price_minor: number | null): price_minor is number => price_minor !== null && price_minor > 0 && seen_minor > 2 * price_minor;
+export function MuchSheet(p: { seen_minor: number; price_minor: number; onFix(): void; onYes(): void }) {
+  return (
+    <Sheet
+      id="dp-much-t"
+      title={fill(t('dpay.much'), { seen: money(p.seen_minor), price: money(p.price_minor) })}
+      onClose={p.onFix}
+      back={t('dpay.much.fix')}
+      foot={
+        <button type="button" className="tk-btn tk-btn--lg" data-door-much-yes="" onClick={p.onYes}>
+          {t('dpay.much.yes')}
+        </button>
+      }
+    >
+      {null}
+    </Sheet>
+  );
+}
 
 /** 12r QA R-40: more in the account than the order costs is said, never refused (a customer may send too much) */
 export function MoreThanOrder(p: { seen_minor: number; price_minor: number | null }) {
@@ -86,7 +107,7 @@ export function FoundFields(p: { modes: readonly string[]; mode_id: string; onMo
       )}
       <label className="tk-field">
         <span>{t('ds.chk.amount')}</span>
-        <input className="tk-input" dir="ltr" inputMode="decimal" data-door-seen="" value={p.amount} onFocus={selectAll} onChange={(e) => p.onAmount(/^\d{0,7}(\.\d{0,2})?/.exec(e.currentTarget.value.replace(/[^0-9.]/g, ''))![0])} />
+        <input className="tk-input" dir="ltr" inputMode="decimal" data-door-seen="" value={p.amount} {...selectsAll} onChange={(e) => p.onAmount(/^\d{0,7}(\.\d{0,2})?/.exec(e.currentTarget.value.replace(/[^0-9.]/g, ''))![0])} />
       </label>
       <MoreThanOrder seen_minor={minorOf(Number(p.amount === '' ? 0 : p.amount))} price_minor={p.price_minor} />
     </>

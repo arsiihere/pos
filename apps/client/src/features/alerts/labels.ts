@@ -546,7 +546,7 @@ export function closedText(
 export function answerErrorText(
   code: string,
   details: Record<string, unknown>,
-  request: { requester_name?: string | null | undefined } = {},
+  request: { requester_name?: string | null | undefined; kind?: string } = {},
 ): string {
   const name = typeof details.answered_by_name === 'string' ? details.answered_by_name : null;
   switch (code) {
@@ -612,7 +612,7 @@ export function answerErrorText(
     // ⚠️ 05 v1.0.57 P10 (R6-13): a drop the drawer cannot give says why (never "Something went wrong"); no figure
     // ⚠️ 05 v1.0.61 QA8-NIT: the approver IS the manager — never "ask a manager"
     case 'DROP_OVER_DRAWER':
-      return t('answer.error.drop_over_drawer');
+      return t(request.kind === 'door_payment_return' ? 'dpay.err.over_drawer' : 'answer.error.drop_over_drawer'); // 12r QA R-40
     // ⚠️ 12r RC-8 (QA R-55): the bill waits for the bag
     case 'DELIVERY_BILL_FROZEN':
       return t(details.state === 'came_back' ? 'errors.bag_not_checked' : 'errors.DELIVERY_BILL_FROZEN');

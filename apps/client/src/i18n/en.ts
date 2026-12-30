@@ -7964,6 +7964,11 @@ export const en = {
   'dpay.more': 'Show more',
   'dpay.found.t': '{d}: what did you find?',
   'dpay.more_than': '{amount} more than the order', // ⚠️ 12r QA R-40
+  'dpay.err.over_drawer': 'That is more than the cash in this drawer.', // ⚠️ 12r QA R-40
+  'dpay.much': '{seen} for an order of {price}. Is that right?', // ⚠️ 12r QA R-65
+  'dpay.much.fix': 'Correct it',
+  'dpay.much.yes': 'Yes, that much came',
+  'ds.err.no_answer': 'No answer from the hub. Nothing is lost: press Settle again when it is back.', // ⚠️ 12r QA R-67
   'dpay.found.how': 'Type what the account shows. A manager checks it before any cash goes back.',
   'dpay.find.trip': 'Which rider, and when did he leave?',
   'dpay.find.order': '{name}, {t}. Which order?',

@@ -1,9 +1,11 @@
 // 12r v0.10 §6.7a `door-payments` (PH-5): Rider cash → Door payments. Every payment made at the door in the last 30 days, newest
 // first, 50 a page by cursor, whatever became of it. `settle-rider-cash` or `close-shift-for-others` (allowed). 1 statement.
+// ⚠️ QA R-40 (additive): `?order_id` = only what that order costs, by method (`order_prices`), for a payment nobody recorded.
 import { DomainError } from '@pos/domain';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { defineQuery, queryRegistry, type QueryCtx } from '../../queries/registry.js';
+import { orderPrices, type OrderPrices } from '../door-prices.js';
 
 export const DOOR_PAYMENTS_PAGE = 50;
 export const DOOR_PAYMENTS_DAYS = 30;
@@ -61,6 +63,8 @@ export interface DoorPaymentList {
       returned: { at: number; alert_id: string; to_customer_minor: number; to_rider_minor: number } | null;
     }
   >;
+  /** ⚠️ QA R-40: with `?order_id` only */
+  order_prices?: OrderPrices;
 }
 
 function mayRead(ctx: QueryCtx): void {
@@ -119,9 +123,10 @@ export function registerDoorPaymentsQuery(app: FastifyInstance): void {
       resource: 'door-payments',
       sessionKind: 'device',
       session: 'required',
-      querySchema: z.object({ cursor: z.string().min(1).max(200).optional() }).strict(),
+      querySchema: z.object({ cursor: z.string().min(1).max(200).optional(), order_id: z.string().min(1).max(64).optional() }).strict(),
       handle(ctx, q) {
         mayRead(ctx);
+        if (q.order_id !== undefined) return { data: { payments: [], order_prices: orderPrices(ctx.db, [q.order_id]).get(q.order_id) ?? {} }, meta: { next_cursor: null } };
         return doorPayments(ctx, q.cursor ?? null);
       },
     }),

@@ -161,7 +161,6 @@ Every §6 string with **no Urdu frame** in this hand-off. Strings drawn in the 7
 | `errors.BILL_REOPEN_PENDING` | A reopen is already waiting for approval |
 | `errors.BILL_REOPEN_NOT_SUPPORTED` | This bill can't be reopened: its tax invoice can't be credited here — ask the owner |
 | `errors.LINE_NOT_COMPED` | This item is not comped |
-| `errors.SHIFT_NOT_OPEN.no_shift/ `.no_drawer_shift` / `.not_open` / `.payment_shift_closed`` | Open your shift to take money / This device has no open drawer shift / This shift is already closed / This payment's shift is already counted — give the money back from your shift instead |
 | `errors.SHIFT_ALREADY_OPEN` | Your shift is already open |
 | `errors.DRAWER_IN_USE` | This drawer is in {name}'s open shift — they must close it first, or open without the drawer |
 | `errors.PETTY_ADVANCE_SETTLED` | Already settled |
@@ -243,7 +242,6 @@ Every §6 string with **no Urdu frame** in this hand-off. Strings drawn in the 7
 | `billing.shift.confirm_close` | Close shift with {amount} counted? |
 | `billing.shift.confirm_close_yes` | Yes, close shift |
 | `billing.shift.confirm_back` | Back |
-| `errors.SHIFT_NOT_OPEN.drawer_of_other` | This drawer is {name}'s — take cash on your own drawer, or ask for a handover |
 | `billing.shift.someone` | someone |
 | `billing.shift.day_not_open` | The day isn't started — ask a manager to start it |
 | `billing.shift.opened_drawer` | Shift open · drawer opened |

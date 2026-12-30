@@ -17,7 +17,7 @@ describe('[05 §8 Errors; §9] 05-1 error and kind strings (task 43a)', () => {
 
   it('the urdu-todo parser reads the hand-off rows', () => {
     expect(listed.has('errors.BILL_NOT_OPEN_cancelled')).toBe(true);
-    expect(listed.has('errors.SHIFT_NOT_OPEN.payment_shift_closed')).toBe(true);
+    expect(listed.has('errors.BILL_SPLIT_INVALID.split_closed')).toBe(true); // the last of a row of many (the SHIFT_NOT_OPEN row is translated: 12r QA R-66)
     expect(listed.has('errors.PAYMENT_EXCEEDS_BALANCE_zero_out')).toBe(true);
     expect(listed.has('alert.fiscal_outbox_stuck.help')).toBe(true);
   });

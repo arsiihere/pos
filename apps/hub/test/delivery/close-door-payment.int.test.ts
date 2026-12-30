@@ -533,6 +533,30 @@ describe('[12r R-29] the customer paid a second time on the same trip', () => {
     expect(await card(asked)).toMatchObject({ paid_by: [] });
   });
 
+  it('[R-40] nobody\'s phone showed a price: the window and the manager\'s card get the order\'s own, as the settle priced it, else as its open bill does, else its cash price', async () => {
+    const card = async (alert_id: string) => ((await d.h.query(d.h.who(MANAGER), 'requests-to-answer', {})).body.data as { requests: Array<{ alert_id: string; door_return?: unknown }> }).requests.find((r) => r.alert_id === alert_id)!.door_return;
+    const prices = async (order_id: string) => (await d.h.query(d.counter(), 'door-payments', { order_id })).body.data as unknown;
+    const a = await d.out();
+    const [jc, cash] = [d.price(a.order_id, JC), d.price(a.order_id, 'cash')];
+    ok(await d.settle([a.order_id], cash));
+    expect(await prices(a.order_id)).toEqual({ payments: [], order_prices: expect.objectContaining({ [JC]: jc, cash }) });
+    const target = { door_payment_id: ulid(), order_id: a.order_id, trip_id: a.trip_id };
+    expect(await card(await d.askId(target, { mode_id: JC, reference: ref(), seen_minor: jc * 3 }))).toMatchObject({ seen_minor: jc * 3, shown_minor: null, price_minor: jc });
+    // it came back: its bill is still open
+    const b = await d.out();
+    ok(await d.back(b));
+    expect(await prices(b.order_id)).toMatchObject({ order_prices: { [JC]: jc, cash } });
+    // paid at the counter: no settle priced it
+    const c = await d.placed({ pay_plan: 'prepaid' });
+    const paid = ok(await d.h.call(d.counter(), 'AddPayment', { bill_ref: { order_id: c.order_id }, split_no: 1, mode_id: 'cash', direction: 'in', amount_minor: cash, expected_due_minor: cash }));
+    ok(await d.h.call(d.counter(), 'CloseSplit', { bill_ref: { bill_id: paid.result!['bill_id'] }, split_no: 1, expected_total_minor: cash }));
+    expect(await prices(c.order_id)).toMatchObject({ order_prices: { cash } });
+    expect(await prices('nothing')).toEqual({ payments: [], order_prices: {} });
+    // one a phone showed keeps that price
+    const e = await booked({});
+    expect(await card(await d.askId({ door_payment_id: e.id }, { mode_id: JC, reference: ref(), seen_minor: jc }))).toMatchObject({ shown_minor: jc, price_minor: null });
+  });
+
   it('asked twice: one request and one row; its number, and the first one\'s, count once', async () => {
     const a = await counted();
     const [id, reference] = [ulid(), ref()];

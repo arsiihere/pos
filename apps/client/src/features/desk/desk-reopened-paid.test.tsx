@@ -76,6 +76,7 @@ describe('[12r R-30] a reopened bill that is fully paid', () => {
     expect($('[data-settled]')).not.toBeNull();
     expect($$('.dk-pay [data-payment]').map((x) => x.getAttribute('data-payment'))).toEqual(pays.map((_p, i) => `PAY${i + 1}`));
     expect($('[data-remove-own]')).toBeNull(); // closed once: never without a manager
+    expect($('.dk-pay')!.textContent).not.toContain('is removed at once'); // QA R-30: so the hint is not said either
     expect($$('.dk-pay__f button').map((b) => b.textContent?.trim())).toEqual(['Close bill · already paid Enter']);
     m.click($$('[data-payment] button').at(-1)!);
     await flush(4);

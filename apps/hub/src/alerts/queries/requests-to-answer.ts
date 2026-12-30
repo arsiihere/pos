@@ -2,6 +2,7 @@ import { DomainError } from '@pos/domain';
 import { RequestToAnswerRow, RequestsToAnswerResponse, type BranchConfig, type DoorReturnNow } from '@pos/events';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
+import { orderPrices, priceIn, type OrderPrices } from '../../delivery/door-prices.js';
 import { defineQuery, queryRegistry, type QueryCtx } from '../../queries/registry.js';
 import { dayStartOf, FROM_DAY_COLUMN, fromBusinessDay, NOT_HIDDEN, PERSON_COLUMNS, placeOf, seenByMe } from '../catch-up.js';
 import { kindOf } from '../kinds.js';
@@ -76,7 +77,7 @@ const NOTE_NOW_COLUMN = `CASE a.kind
 // the cashier found (`door_return_requests`, else what is known of a counted payment), the phone's price, the picture, what
 // the rider tapped; the amounts are the request's own (the approval refuses if they changed). Same statement, answerers only.
 const DOOR_RETURN_COLUMN = `CASE a.kind WHEN 'door_payment_return' THEN (
-    SELECT json_object('door_payment_id', q.door_payment_id, 'mode_id', COALESCE(q.mode_id, d.mode_id), 'reference', COALESCE(q.reference, (SELECT x.reference FROM delivery_door_returns r JOIN door_return_requests x ON x.alert_id = r.alert_id WHERE r.door_payment_id = d.door_payment_id AND x.reference IS NOT NULL ORDER BY r.at DESC, r.alert_id DESC LIMIT 1), p.reference),
+    SELECT json_object('order_id', q.order_id, 'door_payment_id', q.door_payment_id, 'mode_id', COALESCE(q.mode_id, d.mode_id), 'reference', COALESCE(q.reference, (SELECT x.reference FROM delivery_door_returns r JOIN door_return_requests x ON x.alert_id = r.alert_id WHERE r.door_payment_id = d.door_payment_id AND x.reference IS NOT NULL ORDER BY r.at DESC, r.alert_id DESC LIMIT 1), p.reference),
         'seen_minor', COALESCE(q.seen_minor, d.seen_minor), 'shown_minor', CASE d.source WHEN 'rider' THEN d.shown_minor END, 'shown_mode_id', CASE d.source WHEN 'rider' THEN d.mode_id ELSE
           (SELECT x.mode_id FROM delivery_door_payments x WHERE x.root_order_id = q.order_id AND x.trip_id = t.trip_id AND x.source = 'rider' LIMIT 1) END, -- his own tap on that trip (QA R-51)
         'paid_by', json((SELECT json_group_array(json_object('mode_id', bp.mode_id, 'reference', pr.reference, 'amount_minor', bp.amount_minor))
@@ -118,13 +119,16 @@ interface DbRow extends ViewRow {
   door_json: string | null;
 }
 
+/** ⚠️ 12r QA R-40: a payment no phone showed a price for: the order's own price is read */
+const unpriced = (d: { door_payment_id: string | null; seen_minor: number | null; shown_minor: number | null }): boolean => d.door_payment_id !== null && d.seen_minor !== null && d.shown_minor === null;
+
 /** ⚠️ 12r v0.10 (row B-2): the payment as it is now, with who gets how much from the request's values; names in memory. */
-function doorReturnNow(row: DbRow, directory: QueryCtx['directory']): { door_return?: DoorReturnNow } {
+function doorReturnNow(row: DbRow, directory: QueryCtx['directory'], prices: Map<string, OrderPrices>): { door_return?: DoorReturnNow } {
   if (row.door_json === null) return {};
-  const { trip_rider, ...found } = JSON.parse(row.door_json) as Omit<DoorReturnNow, 'trip_rider_name' | 'last_trip'> & { trip_rider: string | null; last_trip: 0 | 1 };
+  const { trip_rider, order_id, ...found } = JSON.parse(row.door_json) as Omit<DoorReturnNow, 'trip_rider_name' | 'last_trip'> & { order_id: string; trip_rider: string | null; last_trip: 0 | 1 };
   const { ask_whose, to, cash_minor, customer_minor, rider_minor, order_cash_minor, rider_staff_id } = JSON.parse(row.values_json) as DoorReturnNow & { rider_staff_id: string | null };
   const nameOf = (id: string | null) => (id === null ? null : (directory.get(id)?.display_name ?? null));
-  return { door_return: { ...found, last_trip: found.last_trip === 1, trip_rider_name: nameOf(trip_rider), rider_name: nameOf(rider_staff_id), ask_whose, to, cash_minor, customer_minor, rider_minor, order_cash_minor } };
+  return { door_return: { ...found, price_minor: unpriced(found) ? priceIn(prices.get(order_id), found.mode_id) : null, last_trip: found.last_trip === 1, trip_rider_name: nameOf(trip_rider), rider_name: nameOf(rider_staff_id), ask_whose, to, cash_minor, customer_minor, rider_minor, order_cash_minor } };
 }
 
 /** ⚠️ 05 v1.0.57 P9–P11: the money facts without their nulls (json_object keeps a NULL value). */
@@ -154,6 +158,8 @@ function build(ctx: QueryCtx, branchId: string): z.infer<typeof RequestsToAnswer
     branch_id: branchId,
   }) as DbRow[];
   const inbox = new Set(ctx.db.prepare(INBOX_SQL).pluck().all({ staff_id: staffId }) as string[]);
+  const doors = open.flatMap((r) => (r.door_json === null ? [] : [JSON.parse(r.door_json) as Parameters<typeof unpriced>[0] & { order_id: string }]));
+  const prices = orderPrices(ctx.db, doors.filter(unpriced).map((d) => d.order_id)); // 0–2
   const requests: Array<z.infer<typeof RequestToAnswerRow>> = [];
   const listed = isListedDevice(ctx.device.device_id);
   for (const row of open) {
@@ -173,7 +179,7 @@ function build(ctx: QueryCtx, branchId: string): z.infer<typeof RequestsToAnswer
         from_business_day: fromBusinessDay(row.from_day, row.raised_at),
         ...(card ? moneyNow(row.money_json, ctx.branchConfig?.suppliers) : {}),
         ...(can && row.note_now !== null ? { note_now: row.note_now } : {}), // ⚠️ 12 v1.6 D-1 (a): answerers only
-        ...(can ? doorReturnNow(row, ctx.directory) : {}), // ⚠️ 12r v0.10 (row B-2): answerers only
+        ...(can ? doorReturnNow(row, ctx.directory, prices) : {}), // ⚠️ 12r v0.10 (row B-2): answerers only
       }),
     );
   }

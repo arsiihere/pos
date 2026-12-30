@@ -71,10 +71,13 @@ export function PaymentsList({ payments, meId, ownRemovable, clock, onUndo, onFi
             </div>
           );
         })}
-      <div className="tk-hint">
-        <Ico n="shield" cls="ico ico--sm" />
-        {t('billing.desk.rm.note')}
-      </div>
+      {/* 12r QA R-30: only where it is true; on a reopened bill also her own needs a manager */}
+      {ownRemovable && (
+        <div className="tk-hint">
+          <Ico n="shield" cls="ico ico--sm" />
+          {t('billing.desk.rm.note')}
+        </div>
+      )}
     </>
   );
 }

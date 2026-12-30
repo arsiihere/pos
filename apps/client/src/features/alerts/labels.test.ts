@@ -503,6 +503,8 @@ describe('[05 v1.0.61 QA8-1 R8-1] an answer the hub could not apply says so — 
 describe('[05 v1.0.61 QA8-NIT] a drop the drawer cannot give, told to the approver', () => {
   it('"More than this drawer can drop." — never "ask a manager" (the approver is the manager)', () => {
     expect(answerErrorText('DROP_OVER_DRAWER', {})).toBe('More than this drawer can drop.');
+    // 12r QA R-40: cash back for a door payment is no drop
+    expect(answerErrorText('DROP_OVER_DRAWER', {}, { kind: 'door_payment_return' })).toBe('That is more than the cash in this drawer.');
   });
 });
 

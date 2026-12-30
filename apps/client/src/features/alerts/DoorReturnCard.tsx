@@ -77,7 +77,7 @@ export function DoorReturnFacts(p: { r: DoorReturnNow | null; order: string; who
           {mode !== null && r.reference !== null && kv(fill(t('dpay.card.number'), { mode }), r.reference, true)}
           {r.seen_minor !== null && kv(t('dpay.card.seen'), amountText(r.seen_minor), true)}
           {r.seen_minor !== null && r.shown_minor !== null && r.shown_minor !== r.seen_minor && kv(t('dpay.card.phone'), amountText(r.shown_minor), true)}
-          {r.seen_minor !== null && <MoreThanOrder seen_minor={r.seen_minor} price_minor={r.shown_minor} />}
+          {r.seen_minor !== null && <MoreThanOrder seen_minor={r.seen_minor} price_minor={r.shown_minor ?? r.price_minor ?? null} />}
           {kv(t('dpay.card.order'), r.customer_name === null ? p.order : `${p.order}, ${r.customer_name}`)}
           {r.paid_by.map((x, i) => (
             <div key={i} className="dl-kv" data-door-paid-by="">

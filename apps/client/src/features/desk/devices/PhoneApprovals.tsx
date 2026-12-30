@@ -382,7 +382,7 @@ export function PhoneApprovals(p: PhoneApprovalsProps) {
     setMessage(null);
     sentOn.current = r.alert_id;
     const decision_values = decision === r.yes ? values.current : undefined;
-    const outcome = await p.sender.answer({ alert_id: r.alert_id, decision, method, ...(decision_values === undefined ? {} : { decision_values }) }, method === 'pin' ? pad : undefined, { requester_name: r.requester_name });
+    const outcome = await p.sender.answer({ alert_id: r.alert_id, decision, method, ...(decision_values === undefined ? {} : { decision_values }) }, method === 'pin' ? pad : undefined, { requester_name: r.requester_name, kind: r.kind });
     setBusy(false);
     settle(r, outcome, method === 'pin' ? 'pin' : 'card');
   };

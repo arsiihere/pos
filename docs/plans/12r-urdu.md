@@ -283,6 +283,20 @@ The counter PC and the tablets.
 | {d} is still open | {d} ابھی کھلا ہے | Settle a rider |
 | First say: delivered or came back? | پہلے بتائیں: ڈیلیور ہوا یا واپس آیا؟ | Settle a rider |
 | Say why it came back | بتائیں واپس کیوں آیا | Settle a rider |
+| Already paid | پہلے ہی ادا ہو چکا | Cash return, the manager's card (R-51) |
+| {amount} was already given back to {customer} | {amount} پہلے ہی {customer} کو واپس دیے جا چکے ہیں | Not received (R-36) |
+| cash price {price} + {amount} given back | نقد قیمت {price} + واپس دیے گئے {amount} | Not received (R-36) |
+| {amount} more than the order | آرڈر سے {amount} زیادہ | Settle, cash return, the manager's card (R-40) |
+| That is more than the cash in this drawer. | یہ اس دراز کی نقد رقم سے زیادہ ہے۔ | Cash return, the manager's yes is refused (R-40) |
+| {seen} for an order of {price}. Is that right? | {price} کے آرڈر کے {seen}۔ کیا یہ درست ہے؟ | Settle, cash return (R-65) |
+| Correct it | درست کریں | Settle, cash return (R-65) |
+| Yes, that much came | جی، اتنے ہی آئے | Settle, cash return (R-65) |
+| No answer from the hub. Nothing is lost: press Settle again when it is back. | ہب سے جواب نہیں آیا۔ کچھ ضائع نہیں ہوا: واپس آنے پر دوبارہ حساب کریں۔ | Settle (R-67) |
+| This drawer is {name}'s — take cash on your own drawer, or ask for a handover | یہ دراز {name} کا ہے۔ نقد اپنے دراز پر لیں، یا حوالگی کا کہیں | Every window that takes or gives cash (R-66) |
+| Open your shift to take money | رقم لینے کے لیے اپنی شفٹ کھولیں | The same (R-66) |
+| This device has no open drawer shift | اس ڈیوائس پر کوئی دراز شفٹ کھلی نہیں | The same (R-66) |
+| This shift is already closed | یہ شفٹ بند ہو چکی ہے | The same (R-66) |
+| This payment's shift is already counted — give the money back from your shift instead | اس ادائیگی کی شفٹ گنی جا چکی ہے۔ رقم اپنی شفٹ سے واپس دیں | The same (R-66) |
 
 ## 4. Approve and list a rider phone
 
@@ -363,6 +377,9 @@ Manager tools, Customers.
 | The customer asked | کسٹمر نے کہا | Archive, question |
 | Saved twice | دو بار محفوظ ہے | Archive, question |
 | Other | کوئی اور وجہ | Archive, question |
+| Take off the blacklist | بلیک لسٹ سے نکالیں | Customers (R-59) |
+| Take {name} off the blacklist? | {name} کو بلیک لسٹ سے نکالیں؟ | Customers, question (R-59) |
+| {name} is off the blacklist. | {name} کو بلیک لسٹ سے نکال دیا گیا۔ | Customers (R-59) |
 
 ## 8. The audit log
 

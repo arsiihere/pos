@@ -286,6 +286,26 @@ describe('[12 v1.6 #8, §8] rider settle at the desk', () => {
     expect(q('[data-settle] [role="alert"]')!.textContent).toContain('D3');
   });
 
+  it.each([
+    ['en', { kind: 'api', code: 'SHIFT_NOT_OPEN', status: 409, details: { reason: 'drawer_of_other', staff_name: 'Sana' } }, "This drawer is Sana's — take cash on your own drawer, or ask for a handover"],
+    ['en', { kind: 'api', code: 'SHIFT_NOT_OPEN', status: 409, details: { reason: 'no_shift' } }, 'Open your shift to take money'],
+    ['ur', { kind: 'api', code: 'SHIFT_NOT_OPEN', status: 409, details: { reason: 'no_shift' } }, 'رقم لینے کے لیے اپنی شفٹ کھولیں'],
+    ['en', { kind: 'network' }, 'No answer from the hub. Nothing is lost: press Settle again when it is back.'],
+    ['ur', { kind: 'network' }, 'ہب سے جواب نہیں آیا۔ کچھ ضائع نہیں ہوا: واپس آنے پر دوبارہ حساب کریں۔'],
+  ] as const)('[12r R-66, R-67] (%s) a settle at another drawer, without a shift, or with no answer says so; the next tap sends the same settle', async (lang, error, words) => {
+    const h = harness({ command: (type) => (type === 'SettleRider' ? { ok: false, error } : { ok: true, data: {} }) });
+    await open(h);
+    act(() => setLanguage(lang));
+    typeAmount('3320');
+    await click('[data-settle-go]');
+    await flush();
+    expect(q('[data-settle] [role="alert"]')!.textContent!.replace(/[\u2066-\u2069]/g, '')).toBe(words);
+    await click('[data-settle-go]');
+    await flush();
+    const [first, second] = h.commands.filter((c) => c.type === 'SettleRider').map((c) => c.payload['settlement_id']);
+    expect(second).toBe(first);
+  });
+
   // ⚠️ 12r QA R-10 (12 v1.6 R3-22 (2)): each refusal says why, never "Something went wrong. Try again."
   it.each([
     ['held_elsewhere', 'Another counter is taking payment for this bill.', 'دوسرے کاؤنٹر پر اس بل کی ادائیگی لی جا رہی ہے۔'],
@@ -633,6 +653,32 @@ describe('[12r 3.10] payments taken at the door', () => {
     expect(should()).toContain('Rs 0');
     await click('[data-settle-go]');
     expect(body(h)).toMatchObject({ order_ids: ['O3', 'O5'], given_minor: 0, door_payments_seen: ['P1'], door_paid: [{ order_id: 'O3', mode_id: 'jazz', reference: '0412 7788', door_payment_id: 'P1', seen_minor: 120_000 }] });
+  });
+
+  it('[R-65] more than double the price: Settle asks once; "Correct it" opens the check again; yes books it', async () => {
+    const h = harness({ riders: [rider()] });
+    await open(h);
+    await act_('there');
+    setInput(q('[data-door-seen]')!, '2400');
+    await click('[data-door-checked]');
+    await click('[data-settle-go]');
+    expect(q('[data-door-much-yes]')).toBeNull(); // double is not more than double
+    expect(h.commands.filter((c) => c.type === 'SettleRider')).toHaveLength(1);
+    m!.unmount();
+    const g = harness({ riders: [rider()] });
+    await open(g);
+    await act_('there');
+    setInput(q('[data-door-seen]')!, '1675157');
+    await click('[data-door-checked]');
+    await click('[data-settle-go]');
+    expect(g.commands).toEqual([]);
+    expect(q('#dp-much-t')!.textContent!.replace(/[\u2066-\u2069]/g, '')).toBe('Rs 1,675,157 for an order of Rs 1,200. Is that right?');
+    await click('[data-door-back]');
+    setInput(q('[data-door-seen]')!, '3000');
+    await click('[data-door-checked]');
+    await click('[data-settle-go]');
+    await click('[data-door-much-yes]');
+    expect(body(g)).toMatchObject({ door_paid: [{ order_id: 'O3', seen_minor: 300_000 }] });
   });
 
   it('too little in the account cannot be checked, and it says by how much; without a number neither', async () => {

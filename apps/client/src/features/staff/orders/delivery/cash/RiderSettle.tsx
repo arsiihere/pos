@@ -19,8 +19,9 @@ import { PERMIT_POLL_MS, permitStateOf } from '../intake/use-intake';
 import { deliveryDetailApi } from '../detail/api';
 import { CAME_BACK_REASONS } from '../detail/model';
 import { CameBackRow } from './CameBackRow';
+import { doorError } from './door-list-model';
 import { DoorPayments } from './DoorRow';
-import { DoorCheck, ExtraSheet, MoreThanOrder, PictureSheet, selectAll } from './DoorSheets';
+import { DoorCheck, ExtraSheet, isMuch, MoreThanOrder, MuchSheet, PictureSheet, selectsAll } from './DoorSheets';
 import { RefusedItems } from './RefusedItems';
 import { useHeldPlace } from './use-held-place';
 import { CompSheet } from '../../actions/CompSheet';
@@ -100,7 +101,7 @@ type Phase = { k: 'count' } | { k: 'waiting'; alert_id: string; waiting_for: str
 
 /** ⚠️ 12r QA R-10: `buyer_above` = the bill's buyer threshold, for BUYER_ID_REQUIRED; `mode` = the names for PAYMENT_MODE_NOT_FISCAL */
 function errText(e: HubError, r: RiderCash, buyer_above: number | null = null, mode = ''): string {
-  if (e.kind !== 'api') return t('errors.UNKNOWN');
+  if (e.kind !== 'api') return t('ds.err.no_answer'); // 12r QA R-67
   if (e.code === 'DELIVERY_NOT_SETTLEABLE') {
     const d = e.details as { order_id?: string; blocker?: string; reason?: string } | undefined;
     const label = r.deliveries.find((x) => x.order_id === d?.order_id)?.token_label;
@@ -116,7 +117,7 @@ function errText(e: HubError, r: RiderCash, buyer_above: number | null = null, m
     const why = t(billingErrorKey(e.code, e.details) as MessageKey);
     return label === undefined ? why : `${carriedTag(label)}: ${why}`;
   }
-  return t(errorKey(e.code));
+  return e.code === 'SHIFT_NOT_OPEN' ? doorError(e) : t(errorKey(e.code)); // 12r QA R-66: whose drawer it is
 }
 
 /** 12r v0.10: what she was shown has changed: an approval of the old count does not hold (DP-11, RC-8) */
@@ -137,6 +138,7 @@ export function RiderSettle(p: { onOwnSettle?(s: OwnSettle | null): void; rider:
   const cashIds = cashModes(modes).map((x) => x.mode_id);
   const nc = useNoteCount();
   const [typed, setTyped] = useState<string | null>(null);
+  const [sure, setSure] = useState<string[]>([]);
   // ⚠️ 12 v1.6 (QA R3-18): "Type amount" puts the cursor in the Amount field once it shows — the digits typed next are
   // its own (the tapped button kept the focus, so they went to the desk's search behind the sheet)
   const typedBox = useRef<HTMLInputElement>(null);
@@ -145,7 +147,7 @@ export function RiderSettle(p: { onOwnSettle?(s: OwnSettle | null): void; rider:
     if (typing) typedBox.current?.focus();
   }, [typing]);
   const [taps, setTaps] = useState<SettleTaps>(NO_TAPS);
-  const [sheet, setSheet] = useState<{ k: 'check' | 'picture'; order_id: string; ask: DoorAsk } | { k: 'extra' } | { k: 'comp'; line: SeatingLine; order: LineOrder } | null>(null);
+  const [sheet, setSheet] = useState<{ k: 'check' | 'picture'; order_id: string; ask: DoorAsk } | { k: 'extra' } | { k: 'much' } | { k: 'comp'; line: SeatingLine; order: LineOrder } | null>(null);
   const [fix, setFix] = useState<string | null>(null);
   /** R-09: the order whose dishes are listed under Change */
   const [refused, setRefused] = useState<string | null>(null);
@@ -183,6 +185,15 @@ export function RiderSettle(p: { onOwnSettle?(s: OwnSettle | null): void; rider:
   const backs = cameBackStops(r, taps);
   const laters = laterStops(r, taps);
   const onlyMarks = backs.length + laters.length > 0 && here.length === 0 && r.floats.length === 0;
+  // 12r QA R-65: an amount of more than double the price is asked once, before the money is booked
+  const muchs = here.flatMap((d) => {
+    const tick = tickOf(d, taps);
+    const price_minor = tick === null ? null : doorDue(d, tick.mode_id);
+    const seen_minor = tick?.seen_minor ?? 0;
+    const key = `${d.order_id}:${seen_minor}`;
+    return tick !== null && isMuch(seen_minor, price_minor) && !sure.includes(key) ? [{ d, seen_minor, price_minor, key, ask: asksOf(d).find((a) => a.id === tick.door_payment_id) }] : [];
+  });
+  const much = muchs[0];
   const anyLater = r.deliveries.some((d) => doorAnswer(d, taps) === 'later');
   const firstDoor = openDoor(r, taps);
   const canBack = shell.permissions.allowed('dispatch-delivery');
@@ -213,7 +224,7 @@ export function RiderSettle(p: { onOwnSettle?(s: OwnSettle | null): void; rider:
         .catch(() => ({ ok: false as const, error: { kind: 'network' as const } }));
       if (!back.ok) {
         setBusy(false);
-        setErr(`${carriedTag(d.token_label)}: ${t(back.error.kind === 'api' ? errorKey(back.error.code) : 'errors.UNKNOWN')}`);
+        setErr(`${carriedTag(d.token_label)}: ${t(back.error.kind === 'api' ? errorKey(back.error.code) : 'ds.err.no_answer')}`);
         return p.onChanged();
       }
       marked.current.add(d.order_id);
@@ -226,7 +237,7 @@ export function RiderSettle(p: { onOwnSettle?(s: OwnSettle | null): void; rider:
         .catch(() => ({ ok: false as const, error: { kind: 'network' as const } }));
       if (!done.ok) {
         setBusy(false);
-        setErr(`${carriedTag(d.token_label)}: ${t(done.error.kind === 'api' ? errorKey(done.error.code) : 'errors.UNKNOWN')}`);
+        setErr(`${carriedTag(d.token_label)}: ${t(done.error.kind === 'api' ? errorKey(done.error.code) : 'ds.err.no_answer')}`);
         return p.onChanged();
       }
       marked.current.add(d.order_id);
@@ -366,7 +377,7 @@ export function RiderSettle(p: { onOwnSettle?(s: OwnSettle | null): void; rider:
         .catch(() => ({ ok: false as const, error: { kind: 'network' as const } }));
       setBusy(false);
       if (done.ok) marked.current.add(d.order_id);
-      else setErr(`${carriedTag(d.token_label)}: ${t(done.error.kind === 'api' ? errorKey(done.error.code) : 'errors.UNKNOWN')}`);
+      else setErr(`${carriedTag(d.token_label)}: ${t(done.error.kind === 'api' ? errorKey(done.error.code) : 'ds.err.no_answer')}`);
       p.onChanged();
       if (!done.ok) return;
     }
@@ -375,8 +386,22 @@ export function RiderSettle(p: { onOwnSettle?(s: OwnSettle | null): void; rider:
 
   const shut = () => setSheet(null);
   if (counting && sheet?.k === 'comp') return <CompSheet line={sheet.line} order={sheet.order} onClose={shut} onDone={() => (shut(), setRefused(null), p.onChanged())} onChanged={p.onChanged} />;
-  const onSheet = sheet === null || sheet.k === 'extra' || sheet.k === 'comp' ? undefined : r.deliveries.find((d) => d.order_id === sheet.order_id);
-  if (counting && sheet !== null && sheet.k !== 'extra' && sheet.k !== 'comp' && onSheet !== undefined)
+  if (counting && sheet?.k === 'much' && much !== undefined)
+    return (
+      <MuchSheet
+        seen_minor={much.seen_minor}
+        price_minor={much.price_minor}
+        onFix={() => (much.ask === undefined ? (setFix(much.d.order_id), shut()) : setSheet({ k: 'check', order_id: much.d.order_id, ask: much.ask }))}
+        onYes={() => {
+          setSure((x) => [...x, much.key]);
+          if (muchs.length > 1) return;
+          shut();
+          void send();
+        }}
+      />
+    );
+  const onSheet = sheet === null || sheet.k === 'extra' || sheet.k === 'much' || sheet.k === 'comp' ? undefined : r.deliveries.find((d) => d.order_id === sheet.order_id);
+  if (counting && sheet !== null && sheet.k !== 'extra' && sheet.k !== 'much' && sheet.k !== 'comp' && onSheet !== undefined)
     return sheet.k === 'picture' ? (
       <PictureSheet d={onSheet} ask={sheet.ask} onClose={shut} />
     ) : (
@@ -514,7 +539,7 @@ export function RiderSettle(p: { onOwnSettle?(s: OwnSettle | null): void; rider:
                       {paidAt !== undefined && (
                         <span className="tk-field">
                           <label>{t('ds.chk.amount')}</label>
-                          <input dir="ltr" inputMode="numeric" maxLength={7} data-settle-door-seen="" onFocus={selectAll} value={String((paidAt.seen_minor ?? 0) / minorOf(1))} onChange={(e) => door(d.order_id, { seen_minor: minorOf(Number(e.currentTarget.value.replace(/[^0-9]/g, ''))) })} />
+                          <input dir="ltr" inputMode="numeric" maxLength={7} data-settle-door-seen="" {...selectsAll} value={String((paidAt.seen_minor ?? 0) / minorOf(1))} onChange={(e) => door(d.order_id, { seen_minor: minorOf(Number(e.currentTarget.value.replace(/[^0-9]/g, ''))) })} />
                         </span>
                       )}
                       {paidAt !== undefined && <MoreThanOrder seen_minor={paidAt.seen_minor ?? 0} price_minor={doorDue(d, paidAt.mode_id)} />}
@@ -598,7 +623,7 @@ export function RiderSettle(p: { onOwnSettle?(s: OwnSettle | null): void; rider:
             ) : (
               <div className="tk-field">
                 <label>{t('ds.amount')}</label>
-                <input ref={typedBox} dir="ltr" inputMode="numeric" data-settle-typed="" value={typed} onChange={(e) => setTyped(e.currentTarget.value.replace(/[^0-9]/g, '').slice(0, 7))} />
+                <input ref={typedBox} dir="ltr" inputMode="numeric" data-settle-typed="" {...selectsAll} value={typed} onChange={(e) => setTyped(e.currentTarget.value.replace(/[^0-9]/g, '').slice(0, 7))} />
               </div>
             )}
           </>
@@ -688,7 +713,7 @@ export function RiderSettle(p: { onOwnSettle?(s: OwnSettle | null): void; rider:
                   className="tk-btn tk-btn--lg tk-btn--primary"
                   data-settle-go=""
                   aria-disabled={busy || (ready !== 'ok' && ready !== 'extra') || cash === null}
-                  onClick={() => (ready === 'extra' ? setSheet({ k: 'extra' }) : void send(phase.k === 'approved' ? phase.alert_id : undefined))}
+                  onClick={() => (ready === 'extra' ? setSheet({ k: 'extra' }) : counting && ready === 'ok' && much !== undefined ? setSheet({ k: 'much' }) : void send(phase.k === 'approved' ? phase.alert_id : undefined))}
                 >
                   {onlyMarks ? (
                     laters.length === 0 ? fill(t('ds.save_backs'), { n: String(backs.length) }) : backs.length === 0 ? fill(t('ds.save_later'), { n: String(laters.length) }) : t('ds.save_marks')

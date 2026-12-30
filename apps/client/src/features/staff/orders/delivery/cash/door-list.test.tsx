@@ -79,7 +79,7 @@ const type = (sel: string, value: string) =>
 
 /** the hub's words on the approved return (§6.4a) */
 const SLIP = { printed: true, token_label: 'D7 2026-12-28', to: 'rider', name: 'Bilal', cash_minor: 174_000 };
-function harness(o: { card?: boolean; mine?: boolean; asked?: boolean; payments?: () => DoorPayment[]; riders?: RiderCash[]; command?: (type: string, p: Record<string, unknown>) => unknown; allowed?: (p: string) => boolean; pages?: Record<string, unknown> } = {}) {
+function harness(o: { card?: boolean; mine?: boolean; asked?: boolean; payments?: () => DoorPayment[]; riders?: RiderCash[]; command?: (type: string, p: Record<string, unknown>) => unknown; allowed?: (p: string) => boolean; prices?: Record<string, number> } = {}) {
   const commands: Array<[string, Record<string, unknown>]> = [];
   const toasts: string[] = [];
   /** her requests in the hub */
@@ -99,6 +99,8 @@ function harness(o: { card?: boolean; mine?: boolean; asked?: boolean; payments?
       page: async (path: string) =>
         path.startsWith('/queries/rider-trips')
           ? { ok: true, data: { data: { today: '2026-12-30', kept: false, trips: [{ trip_id: 'T8', rider: { staff_id: 'S_O', name: 'Owais' }, business_date: '2026-12-30', dispatched_at: NOW, orders: 2 }] }, next_cursor: null } }
+          : path.includes('order_id=')
+            ? { ok: true, data: { data: { payments: [], order_prices: o.prices ?? {} }, next_cursor: null } }
           : { ok: true, data: { data: { payments: (o.payments ?? (() => []))() }, next_cursor: null } },
       command: async (name: string, payload: Record<string, unknown>) => {
         commands.push([name, payload]);
@@ -146,6 +148,18 @@ async function open(h: ReturnType<typeof harness>) {
   await click('[data-door-list-open]');
 }
 const row = (p: DoorPayment) => `[data-door-row="${p.door_payment_id}"]`;
+
+it.each([
+  ['en', "This drawer is Sana's — take cash on your own drawer, or ask for a handover", 'No answer from the hub — try again'],
+  ['ur', 'یہ دراز Sana کا ہے۔ نقد اپنے دراز پر لیں، یا حوالگی کا کہیں', null],
+] as const)('[12r R-66, R-67] (%s) another person\'s drawer is named, in every window of a rider\'s cash; no answer says so', (lang, words, lost) => {
+  setLanguage(lang);
+  const said = doorError({ kind: 'api', status: 409, code: 'SHIFT_NOT_OPEN', details: { reason: 'drawer_of_other', staff_name: 'Sana' } });
+  const none = doorError({ kind: 'network' });
+  setLanguage('en');
+  expect(said.replace(/[\u2066-\u2069]/g, '')).toBe(words);
+  if (lost !== null) expect(none).toBe(lost);
+});
 
 describe('[12r 4.6] Door payments', () => {
   it.each(['en', 'ur'] as const)('(%s) It came → number and amount → a manager; it waits; approved with the list closed → the slip is printed and she is told', async (lang) => {
@@ -301,6 +315,42 @@ describe('[12r 4.6] Door payments', () => {
     await click('[data-door-ask]');
     expect(q('[data-door-asked="AL1"]')!.textContent).toContain('Omar');
     expect(q('[data-door-asked="AL1"] .money')!.textContent).toBe('Rs 1,580');
+  });
+
+  it.each([
+    ['en', 'Rs 1,675,157 for an order of Rs 1,575. Is that right?', 'Correct it', 'Yes, that much came'],
+    ['ur', 'Rs 1,575 کے آرڈر کے Rs 1,675,157۔ کیا یہ درست ہے؟', 'درست کریں', 'جی، اتنے ہی آئے'],
+  ] as const)('[R-40, R-65] (%s) nobody recorded it: compared with the order; more than double is asked once, then goes to the manager', async (lang, words, fix, yes) => {
+    const h = harness({ prices: { jazz: 157_500, cash: 174_000 } });
+    await open(h);
+    act(() => setLanguage(lang));
+    await click('[data-door-nobody]');
+    await click('[data-find-trip="T8"]');
+    await click('[data-find-order="O8"]');
+    type('[data-door-ref]', '777');
+    type('[data-door-seen]', '1675');
+    expect(q('[data-door-more]')!.textContent).toContain('Rs 100');
+    type('[data-door-seen]', '1675157');
+    await click('[data-door-ask]');
+    expect(h.commands).toEqual([]);
+    const sheet = q('[data-door-much-yes]')!.closest('.dlg')!;
+    expect(sheet.querySelector('h2')!.textContent!.replace(/[\u2066-\u2069]/g, '')).toBe(words);
+    expect([...sheet.querySelectorAll('.dlg__f button')].map((b) => b.textContent)).toEqual([fix, yes]);
+    await click('[data-door-back]');
+    expect((q('[data-door-seen]') as HTMLInputElement).value).toBe('1675157'); // nothing she typed is gone
+    await click('[data-door-ask]');
+    await click('[data-door-much-yes]');
+    expect(h.commands[0]![1]).toMatchObject({ seen_minor: 167_515_700 });
+  });
+
+  it('[R-65] every tap into the amount box selects all of it, also when it has the focus', async () => {
+    await open(harness({ payments: () => [pay()] }));
+    await click('[data-door-act="came"]');
+    const box = q('[data-door-seen]') as HTMLInputElement;
+    act(() => box.focus());
+    box.setSelectionRange(2, 2);
+    act(() => box.click());
+    expect([box.selectionStart, box.selectionEnd]).toEqual([0, box.value.length]);
   });
 
   // ⚠️ 12r QA R-19 (05 DB-3)

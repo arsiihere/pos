@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { HubError } from '../../../../../api/hub-admin';
 import { newUlid } from '../../../../../app/ulid';
 import { t, type MessageKey } from '../../../../../i18n';
-import { errorKey, fill } from '../../../../../i18n/en';
+import { fill } from '../../../../../i18n/en';
 import { carriedTag, shortDate } from '../../../../../i18n/token-label';
 import { timeText } from '../../../../alerts/labels';
 import { CloseX, Dialog } from '../../../../alerts/ui';
@@ -14,7 +14,8 @@ import { money } from '../../money';
 import { riderCashApi } from './api';
 import { CameBackRow } from './CameBackRow';
 import { DeskDoorPayments } from './DoorList';
-import { selectAll } from './DoorSheets';
+import { doorError } from './door-list-model';
+import { selectsAll } from './DoorSheets';
 import { nextRider, RiderSettle, type OwnSettle } from './RiderSettle';
 import { cashModes, repayCheck, riderRows, WRITE_OFF_REASONS, writeOffCheck, type RiderCash, type WriteOffReason } from './model';
 
@@ -30,7 +31,6 @@ const WO_KEY: Record<WriteOffReason, MessageKey> = { unrecoverable: 'dc.wo.unrec
 // ⚠️ 12 v1.6 D-17: what became of today's short
 const SHORT_OUT: Record<NonNullable<RiderCash['short_today_outcome']>, MessageKey> = { owed: 'dc.short_out.owed', written_off: 'dc.short_out.written_off', loss: 'dc.short_out.loss' };
 
-const errText = (e: HubError): string => t(e.kind === 'api' ? errorKey(e.code) : 'errors.UNKNOWN');
 
 function useRiderCash() {
   const shell = useShell();
@@ -237,11 +237,11 @@ function RiderSheet(p: { rider: RiderCash; now: number; api: ReturnType<typeof r
 }
 
 /** the amount field: Rs in whole rupees, as the desk's Petty sheet */
-function AmountField(p: { value: string; onChange(v: string): void; data: string }) {
+function AmountField(p: { value: string; onChange(v: string): void; data: string; disabled: boolean }) {
   return (
     <div className="tk-field">
       <label>{t('dc.amount')}</label>
-      <input dir="ltr" inputMode="numeric" {...{ [`data-${p.data}`]: '' }} value={p.value} onFocus={selectAll} onChange={(e) => p.onChange(e.currentTarget.value.replace(/[^0-9]/g, '').slice(0, 7))} />
+      <input dir="ltr" inputMode="numeric" {...{ [`data-${p.data}`]: '' }} value={p.value} disabled={p.disabled} {...selectsAll} onChange={(e) => p.onChange(e.currentTarget.value.replace(/[^0-9]/g, '').slice(0, 7))} />
     </div>
   );
 }
@@ -253,6 +253,14 @@ function RepaySheet(p: { rider: RiderCash; act: Action; api: ReturnType<typeof r
   const [modeId, setModeId] = useState<string | null>(modes[0]?.mode_id ?? null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  // no answer: it may be booked. The next tap sends the same move again, so nothing on it changes (12r QA R-67)
+  const id = useRef(newUlid());
+  const [lost, setLost] = useState(false);
+  const refused = (e: HubError) => {
+    setLost(e.kind !== 'api');
+    if (e.kind === 'api') id.current = newUlid();
+    setErr(doorError(e));
+  };
   const minor = minorOf(Number(amount === '' ? 0 : amount));
   const check = repayCheck(minor, p.act.open_minor);
   const ready = check === 'ok' && modeId !== null && !busy;
@@ -260,9 +268,9 @@ function RepaySheet(p: { rider: RiderCash; act: Action; api: ReturnType<typeof r
     if (!ready) return;
     setBusy(true);
     setErr(null);
-    const r = await p.api.repay({ repayment_id: newUlid(), receivable_id: p.act.receivable_id, amount_minor: minor, mode_id: modeId! }).catch(() => ({ ok: false as const, error: { kind: 'network' as const } }));
+    const r = await p.api.repay({ repayment_id: id.current, receivable_id: p.act.receivable_id, amount_minor: minor, mode_id: modeId! }).catch(() => ({ ok: false as const, error: { kind: 'network' as const } }));
     setBusy(false);
-    if (!r.ok) return setErr(errText(r.error));
+    if (!r.ok) return refused(r.error);
     shell.toasts.show({ text: fill(t('dc.repaid'), { name: p.rider.name, amount: money(minor) }), tone: 'ok' });
     p.onDone();
   };
@@ -275,11 +283,11 @@ function RepaySheet(p: { rider: RiderCash; act: Action; api: ReturnType<typeof r
         </div>
         <CloseX onClose={p.onBack} />
       </div>
-      <AmountField value={amount} onChange={setAmount} data="repay-amount" />
+      <AmountField value={amount} onChange={setAmount} data="repay-amount" disabled={busy || lost} />
       {modes.length > 0 ? (
         <div className="bchips" role="group" aria-label={t('dc.mode')}>
           {modes.map((m) => (
-            <button key={m.mode_id} type="button" className={`bchip${modeId === m.mode_id ? ' is-sel' : ''}`} data-repay-mode={m.mode_id} aria-pressed={modeId === m.mode_id} onClick={() => setModeId(m.mode_id)}>
+            <button key={m.mode_id} type="button" className={`bchip${modeId === m.mode_id ? ' is-sel' : ''}`} data-repay-mode={m.mode_id} disabled={busy || lost} aria-pressed={modeId === m.mode_id} onClick={() => setModeId(m.mode_id)}>
               {m.name}
             </button>
           ))}
@@ -318,6 +326,14 @@ function WriteOffSheet(p: { rider: RiderCash; act: Action; api: ReturnType<typeo
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  // no answer: it may be booked. The next tap sends the same move again, so nothing on it changes (12r QA R-67)
+  const id = useRef(newUlid());
+  const [lost, setLost] = useState(false);
+  const refused = (e: HubError) => {
+    setLost(e.kind !== 'api');
+    if (e.kind === 'api') id.current = newUlid();
+    setErr(doorError(e));
+  };
   const minor = minorOf(Number(amount === '' ? 0 : amount));
   const check = repayCheck(minor, p.act.open_minor);
   const ready = check === 'ok' && writeOffCheck(reason, note) && !busy;
@@ -327,10 +343,10 @@ function WriteOffSheet(p: { rider: RiderCash; act: Action; api: ReturnType<typeo
     setErr(null);
     const n = note.trim();
     const r = await p.api
-      .writeOff({ write_off_id: newUlid(), receivable_id: p.act.receivable_id, amount_minor: minor, reason_code: reason!, ...(n === '' ? {} : { note: n }) })
+      .writeOff({ write_off_id: id.current, receivable_id: p.act.receivable_id, amount_minor: minor, reason_code: reason!, ...(n === '' ? {} : { note: n }) })
       .catch(() => ({ ok: false as const, error: { kind: 'network' as const } }));
     setBusy(false);
-    if (!r.ok) return setErr(errText(r.error));
+    if (!r.ok) return refused(r.error);
     shell.toasts.show({ text: fill(t('dc.written_off'), { amount: money(minor) }), tone: 'ok' });
     p.onDone();
   };
@@ -343,10 +359,10 @@ function WriteOffSheet(p: { rider: RiderCash; act: Action; api: ReturnType<typeo
         </div>
         <CloseX onClose={p.onBack} />
       </div>
-      <AmountField value={amount} onChange={setAmount} data="wo-amount" />
+      <AmountField value={amount} onChange={setAmount} data="wo-amount" disabled={busy || lost} />
       <div className="bchips" role="group">
         {WRITE_OFF_REASONS.map((w) => (
-          <button key={w} type="button" className={`bchip${reason === w ? ' is-sel' : ''}`} data-wo-reason={w} aria-pressed={reason === w} onClick={() => setReason(w)}>
+          <button key={w} type="button" className={`bchip${reason === w ? ' is-sel' : ''}`} data-wo-reason={w} disabled={busy || lost} aria-pressed={reason === w} onClick={() => setReason(w)}>
             {t(WO_KEY[w])}
           </button>
         ))}

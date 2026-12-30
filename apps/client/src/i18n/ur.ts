@@ -5678,6 +5678,17 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'dpay.more': 'مزید دکھائیں',
   'dpay.found.t': '{d}: آپ کو کیا ملا؟',
   'dpay.more_than': 'آرڈر سے {amount} زیادہ', // ⚠️ 12r QA R-40: draft
+  'dpay.err.over_drawer': 'یہ اس دراز کی نقد رقم سے زیادہ ہے۔', // ⚠️ 12r QA R-40
+  'dpay.much': '{price} کے آرڈر کے {seen}۔ کیا یہ درست ہے؟', // ⚠️ 12r QA R-65
+  'dpay.much.fix': 'درست کریں', // draft
+  'dpay.much.yes': 'جی، اتنے ہی آئے', // draft
+  'ds.err.no_answer': 'ہب سے جواب نہیں آیا۔ کچھ ضائع نہیں ہوا: واپس آنے پر دوبارہ حساب کریں۔', // ⚠️ 12r QA R-67
+  // ⚠️ 12r QA R-66: the drawer's and the shift's refusals (drafts)
+  'errors.SHIFT_NOT_OPEN.no_shift': 'رقم لینے کے لیے اپنی شفٹ کھولیں',
+  'errors.SHIFT_NOT_OPEN.no_drawer_shift': 'اس ڈیوائس پر کوئی دراز شفٹ کھلی نہیں',
+  'errors.SHIFT_NOT_OPEN.not_open': 'یہ شفٹ بند ہو چکی ہے',
+  'errors.SHIFT_NOT_OPEN.drawer_of_other': 'یہ دراز {name} کا ہے۔ نقد اپنے دراز پر لیں، یا حوالگی کا کہیں',
+  'errors.SHIFT_NOT_OPEN.payment_shift_closed': 'اس ادائیگی کی شفٹ گنی جا چکی ہے۔ رقم اپنی شفٹ سے واپس دیں',
   'dpay.found.how': 'جو اکاؤنٹ میں ہے وہ لکھیں۔ نقد واپس دینے سے پہلے مینیجر دیکھے گا۔',
   'dpay.find.trip': 'کون سا رائیڈر، اور کب نکلا؟',
   'dpay.find.order': '{name}، {t}۔ کون سا آرڈر؟',

@@ -205,6 +205,21 @@ describe('[12 §8 Board, G-B17, G-B18, G-B16, #2] pick, load check, send with un
     expect(q('.dl-sum')!.textContent).toContain('1 picked');
   });
 
+  it.each([
+    [{ kind: 'network' }, 'Not sent — the hub did not answer. A delivery is never sent later: send it again when the hub is back.'],
+    [{ kind: 'api', status: 409, code: 'SHIFT_NOT_OPEN', details: { reason: 'drawer_of_other', staff_name: 'Sana' } }, "This drawer is Sana's — take cash on your own drawer, or ask for a handover"],
+  ])('[12r R-66, R-67] a send that did not go says that he was not sent, or whose drawer it is', async (error, text) => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const h = harness({ dispatch: () => ({ ok: false, error }) });
+    await render(h);
+    m!.click(q('[data-order="D16"]'));
+    m!.click(m!.button('Send 1 bag with Asad'));
+    m!.click(m!.button('Send Asad', document.querySelector('.dl-load')!));
+    await act(async () => void vi.advanceTimersByTime(UNDO_MS));
+    await flush();
+    expect(h.toasts.at(-1)).toMatchObject({ tone: 'warn', text });
+  });
+
   it('a bag that cannot go opens the drawer slot (lane DETAIL)', async () => {
     const h = harness();
     

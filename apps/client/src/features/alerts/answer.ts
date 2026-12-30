@@ -128,10 +128,10 @@ export interface AnswerSender {
    * `pin` reads the PIN from `pad`; the pad is cleared when this resolves, whatever the outcome.
    * While an answer is in flight, another call returns `IN_FLIGHT` at once and sends nothing (the UI ignores it).
    */
-  answer(input: AnswerInput, pad?: PinPad, request?: { requester_name?: string | null }): Promise<AnswerOutcome>;
+  answer(input: AnswerInput, pad?: PinPad, request?: { requester_name?: string | null; kind?: string }): Promise<AnswerOutcome>;
 }
 
-function failure(code: string, details: Record<string, unknown> = {}, request: { requester_name?: string | null } = {}): AnswerOutcome {
+function failure(code: string, details: Record<string, unknown> = {}, request: { requester_name?: string | null; kind?: string } = {}): AnswerOutcome {
   return { ok: false, code, details, message: answerErrorText(code, details, request) };
 }
 
@@ -165,7 +165,7 @@ export function createAnswerSender(deps: AnswerSenderDeps): AnswerSender {
     }
   }
 
-  async function send(input: AnswerInput, pin: string | undefined, request: { requester_name?: string | null }): Promise<AnswerOutcome> {
+  async function send(input: AnswerInput, pin: string | undefined, request: { requester_name?: string | null; kind?: string }): Promise<AnswerOutcome> {
     // H-10: never sent while the socket is down, and never kept for later
     if (!deps.link.isUp()) return failure('NETWORK');
     const ctx = deps.context();

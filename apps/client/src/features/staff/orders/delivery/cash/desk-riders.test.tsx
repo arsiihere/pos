@@ -163,6 +163,22 @@ describe('[12 v1.5 §8, 12 v1.4 #9 / #10] the rider sheet', () => {
     expect(h.queries.length).toBe(2);
   });
 
+  it('[12r R-67] no answer to a repay: it may be booked, so nothing can change and the next tap sends the same one', async () => {
+    let answers = 0;
+    const h = harness({ command: () => ((answers += 1) === 1 ? { ok: false, error: { kind: 'network' } } : undefined) });
+    await render(h);
+    m!.click(q('[data-rider-row="S_F"]'));
+    m!.click(q('[data-receivable="R1"] [data-repay]'));
+    m!.click(q('[data-repay-go]'));
+    await flush();
+    expect(document.querySelector('[role="alert"]')!.textContent).toBe('No answer from the hub — try again');
+    expect((q('[data-repay-amount]') as HTMLInputElement).disabled).toBe(true);
+    m!.click(q('[data-repay-go]'));
+    await flush();
+    expect(h.commands).toHaveLength(2);
+    expect(h.commands[1]).toEqual(h.commands[0]);
+  });
+
   it('Write off: only with close-shift-for-others; a reason, Other needs a note; #10', async () => {
     const h = harness();
     await render(h);

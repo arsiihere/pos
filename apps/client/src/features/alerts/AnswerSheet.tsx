@@ -347,7 +347,7 @@ export function AnswerSheet({
   async function send(input: AnswerInput, where: Step['k']): Promise<void> {
     setBusy(true);
     setMessage(null);
-    const outcome = await sender.answer(input, input.method === 'session' ? undefined : pad, { requester_name: row.lock.requester_name ?? null });
+    const outcome = await sender.answer(input, input.method === 'session' ? undefined : pad, { requester_name: row.lock.requester_name ?? null, kind: row.kind });
     setBusy(false);
     // ⚠️ 01d v1.3.42 QA28-6: digits typed ahead are for a PIN step only — any other outcome drops them
     if (where === 'detail' && !(!outcome.ok && outcome.code === 'REQUEST_PIN_REQUIRED')) pad.clear();

@@ -5,7 +5,7 @@ import { fill } from '../../../i18n/en';
 import { withShortDate } from '../../../i18n/token-label';
 import type { DoorToVerify, VerifyCharge } from '../../billing/contracts';
 import { needOf, type DoorPayment } from '../../staff/orders/delivery/cash/door-list-model';
-import { selectAll } from '../../staff/orders/delivery/cash/DoorSheets';
+import { selectsAll } from '../../staff/orders/delivery/cash/DoorSheets';
 import { DoorPicture } from '../../staff/orders/delivery/cash/DoorPicture';
 import type { ToVerifyRow } from '../data/types';
 import { minorOf, money } from '../format';
@@ -175,7 +175,7 @@ export function DoorVerify(p: {
             </label>
             <label className="tk-field">
               <span>{t('ds.chk.amount')}</span>
-              <input className="tk-input" dir="ltr" inputMode="decimal" data-door-seen="" value={amount} onFocus={selectAll} onChange={(e) => setAmount(/^\d{0,7}(\.\d{0,2})?/.exec(e.currentTarget.value.replace(/[^0-9.]/g, ''))![0])} />
+              <input className="tk-input" dir="ltr" inputMode="decimal" data-door-seen="" value={amount} {...selectsAll} onChange={(e) => setAmount(/^\d{0,7}(\.\d{0,2})?/.exec(e.currentTarget.value.replace(/[^0-9.]/g, ''))![0])} />
             </label>
             {cash !== null && cash !== 'no' && (
               <div className="dl-ask" data-door-cash="">
