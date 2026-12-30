@@ -36,13 +36,15 @@ const words = (el: Element | null | undefined) => (el?.textContent ?? '').replac
 const texts = (selector: string) => [...m.container.querySelectorAll(selector)].map(words);
 const routeOf = (path: string) => matchOwnerRoute(path) as FormsRoute;
 const input = (name: string, at = 0) => m.container.querySelectorAll<HTMLInputElement>(`input[name="${name}"]`)[at];
+const chosen: string[] = [];
 async function show(path: string, answer: Parameters<typeof fakeApi>[0], branches = ['B1', 'B2']) {
+  chosen.length = 0;
   const { api, calls } = fakeApi(answer);
   const at = (to: string) =>
     m.render(
       <BranchNames.Provider value={new Map([['B1', 'One'], ['B2', 'Two']])}>
         <GuardProvider>
-          <FormsPage route={routeOf(to)} api={api} branchId="B1" branchIds={branches} onBranch={() => {}} />
+          <FormsPage route={routeOf(to)} api={api} branchId="B1" branchIds={branches} onBranch={(b) => void chosen.push(b)} />
         </GuardProvider>
       </BranchNames.Provider>,
     );
@@ -345,6 +347,14 @@ describe('17 v0.4 C-31 to C-34 "Last 14 days", picture 81', () => {
     expect([...m.container.querySelectorAll('[data-day] a')].map((a) => a.getAttribute('href'))).toEqual(['D1', 'D2', 'D3', 'D4'].map((d) => `#/forms/days/${d}`));
   });
 
+  it('[P9-11] another branch while a day is open: the day of before is let go, so the newest day of that branch opens', async () => {
+    window.location.hash = '#/forms/days/D3';
+    await show('/forms/days/D3', (c) => (c.url.includes('form-days/') ? ok(DAY) : ok(days)));
+    setValue(m.container.querySelector<HTMLSelectElement>('select[name="branch"]')!, 'B2');
+    expect(chosen).toEqual(['B2']);
+    expect(window.location.hash).toBe('#/forms/days');
+  });
+
   it('when the branch last reported, with the date when that was not today; no day yet', async () => {
     phone();
     await show('/forms/days', () => ok(list([])));
@@ -356,6 +366,7 @@ describe('17 v0.4 C-31 to C-34 "Last 14 days", picture 81', () => {
     expect(calls.map((c) => c.url)).toEqual(['/v1/admin/form-days?branch_id=B1', '/v1/admin/form-days/D1?branch_id=B1']);
     expect(words(m.container.querySelector('.is-open strong'))).toBe('Monday 28 Dec');
     expect(words(m.container.querySelector('[data-open-day] h2'))).toBe('Monday 28 Dec');
+    window.location.hash = '#/forms/days/D3';
     await at('/forms/days/D3');
     expect(calls.at(-1)!.url).toBe('/v1/admin/form-days/D3?branch_id=B1');
     expect(words(m.container.querySelector('.is-open strong'))).toBe('Saturday 26 Dec');

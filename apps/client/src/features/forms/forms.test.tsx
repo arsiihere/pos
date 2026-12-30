@@ -80,6 +80,10 @@ describe('the list (picture 83)', () => {
     await tap('Manager tools');
     expect(window.location.hash).toBe('#/manager');
   });
+  it('[P9-11] the second business day on one date says so, as in the owner app', async () => {
+    await show('/forms?from=inventory', { day: day({ session_no: 2 }) });
+    expect(say('header')).toContain('Day 29 Dec (2) · open');
+  });
   it('no form, forms that cannot be read, a failed read, a form that is not there', async () => {
     await show('/forms', { day: day({ forms: [] }) });
     expect(say()).toContain('No forms for this day.');

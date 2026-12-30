@@ -7,7 +7,7 @@ import { useShell } from '../staff/shell/hooks';
 import { AnyForm } from './AnyForm';
 import { EVERY_MS, LOST_MS, useForms } from './api';
 import { SharedForm } from './SharedForm';
-import { count, day as dayText, tf } from './words';
+import { count, day as dayText, ltr, tf } from './words';
 import './styles';
 
 // 17 v0.4 C-25, §8.2 (pictures 83 – 87): `#/forms` and `#/forms/<form_id>`, with `?from=` for the way back.
@@ -35,7 +35,7 @@ export function FormsPage({ route, home }: { route: string; /** where it goes ba
   if (data !== null && openedOn.current?.form !== form_id) openedOn.current = { form: form_id, day: data.business_day_id };
   const one = form_id === null ? null : (data?.forms.find((f) => f.form.form_id === form_id) ?? null);
   const title = one?.form.name ?? tf('title');
-  const right = data === null ? undefined : <span>{tf(data.state === 'open' ? 'day_open' : 'day_closed', { date: dayText(data.business_date) })}</span>;
+  const right = data === null ? undefined : <span>{tf(data.state === 'open' ? 'day_open' : 'day_closed', { date: `${dayText(data.business_date)}${data.session_no > 1 ? ` ${ltr(`(${data.session_no})`)}` : ''}` })}</span>;
   return (
     <Page key={form_id ?? 'list'} title={title} onBack={back} backLabel={form_id === null ? FROM[from]() : tf('title')} right={right}>
       <div className="kh tf">

@@ -25,6 +25,11 @@ export function DaysPage({ api, branchId, branchIds, onBranch, dayId }: BranchPr
   const { data, error } = useMinuteRead(() => api.getFormDays(branchId), [api, branchId]);
   const listed = data?.days.find((d) => d.business_day_id === dayId);
   const open = dayId ?? (phone ? null : (data?.days.find((d) => d.forms === 'known')?.business_day_id ?? null));
+  // the open day is one of the branch of before: the other branch starts as when the page is opened
+  const onOther = (branch: string) => {
+    if (dayId !== null) window.location.hash = '#/forms/days';
+    onBranch(branch);
+  };
   if (phone && dayId !== null) {
     return (
       <Page api={api} title={listed === undefined ? t('tfo.days') : dayText(listed)} start={<BackLink href="#/forms/days" list={t('tfo.days')} label={t('tfo.days')} />}>
@@ -35,7 +40,7 @@ export function DaysPage({ api, branchId, branchIds, onBranch, dayId }: BranchPr
     );
   }
   return (
-    <Page api={api} title={t('tfo.title')} end={<BranchEnd branchId={branchId} branchIds={branchIds} onBranch={onBranch} />}>
+    <Page api={api} title={t('tfo.title')} end={<BranchEnd branchId={branchId} branchIds={branchIds} onBranch={onOther} />}>
       <div className="tfo">
         <Tabs on="days" />
         {error !== null && <Banner tone="danger" text={error} />}
