@@ -76,6 +76,10 @@ Very good, M-2 was new and line A had not seen it. **M-2 is repaired** on `fix/0
 
 **KIT READY, joint round, 30 Dec 2026, 09:18, at `76e8313d78ad`** (with a reset; `qr/02q-table-ordering` was in this branch already, fast forward). Tried before it was given: a deal from the phone to Paid, page right (4,044). No product code from line B since `274913251`.
 
+| Bug of the joint round | Severity | What QA saw | Where |
+|---|---|---|---|
+| J-1 FOR LINE A | minor | Our table, the bill open, the hub away, "Keep the bill (PDF)" tapped: "No connection. Check the Wi-Fi." is right, but it stays when the line is back, until the button is tapped again. English and Urdu, hub stopped or only the phone cut | `OurTable.tsx`, the PDF button's `setProblem`: P6-17's `useBack()` (`stream.ts`) is not used there |
+
 **FOR THE LEAD: what line B's QA had found in the money check on `402a556730a0` when your word of 08:00 was read (30 Dec 2026, 08:30).** It is stopped, **not clean and not finished**. The sums of M1, M2 and M3 were right in every case QA did (returns with tax inside and added, cash and card, with and without service; delivery screen = board = bill = rider's slip, prepaid, free delivery, Urdu). **Not tested by us, in case line A did not either: Split of a paid table (DN-109), Open orders (OO-1), the alert after a sign out (FB-1), and the drawer count at the end.** Please compare with line A's results. **Two of the five are major (M-2, M-3).** I looked for the places in the code only, I repaired nothing of it.
 
 | Bug | Severity | What QA saw | Where |
