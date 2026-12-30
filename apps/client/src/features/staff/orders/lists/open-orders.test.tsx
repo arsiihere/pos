@@ -183,6 +183,10 @@ describe('[02b §8 Open orders] open orders list', () => {
     const w = await show(dine, <OpenOrders type="dine_in" />);
     expect(dine.openOrders).toHaveBeenLastCalledWith({ order_type: 'dine_in', abandoned: false });
     expect(rowsOf(w).map((r) => r.dataset['order'])).toEqual(['D1']);
+    // QA M-3: a live table is not "abandoned", and its row has a time
+    expect(rowsOf(w)[0]!.textContent).toContain('Dine-in');
+    expect(rowsOf(w)[0]!.textContent).not.toContain('abandoned');
+    expect(rowsOf(w)[0]!.querySelector('.oo__r b')!.textContent).toBe('8:20 PM');
     w.unmount();
     const one = setup({ rows: [DINE], screens: ['dine_in'] });
     await show(one);

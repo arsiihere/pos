@@ -6,7 +6,7 @@
 
 | Row | Change |
 |---|---|
-| OO-1 | "Open orders" on the Dine in floor (DN-B46) and on a Dine-in-only device (02a DN-G1) always said "No open orders": the page asked `open-orders` for `all`, which is every type **but** dine-in, and the hub refused `dine_in`. **`order_type` takes `dine_in` too** (§6.16): the open dine-in orders, not billed, with `table_id`; `bill` null as before. The dine-in list asks for it; every other reader and `all` are unchanged. The kept last list belongs to its kind of list. Statements: 3, as with an abandoned dine-in row. |
+| OO-1 | "Open orders" on the Dine in floor (DN-B46) and on a Dine-in-only device (02a DN-G1) always said "No open orders": the page asked `open-orders` for `all`, which is every type **but** dine-in, and the hub refused `dine_in`. **`order_type` takes `dine_in` too** (§6.16): the open dine-in orders, not billed, with `table_id`; `bill` null as before. The dine-in list asks for it; every other reader and `all` are unchanged. The kept last list belongs to its kind of list. Its row reads "Dine-in", with who placed it, "Ready n/m" and the time of the food; only an abandoned one keeps "Dine-in · abandoned" and the dash (QA M-3). Statements: 3, as with an abandoned dine-in row. |
 
 ## 12 Delivery rows (12 v1.3 §4.3) — v1.0.69
 

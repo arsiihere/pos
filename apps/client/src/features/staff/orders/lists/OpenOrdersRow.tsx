@@ -78,12 +78,14 @@ function placedLine(o: OpenOrder, f: RowFacts, utcOffsetMs: number): string {
 
 export function OpenOrdersRow({ order: o, facts, utcOffsetMs, onOpen }: OpenOrdersRowProps) {
   const dineIn = o.order_type === 'dine_in';
+  // ⚠️ 02b v1.0.72 OO-1 (QA M-3): a table's live order says when its food comes, as any other; only an abandoned one does not
+  const left = dineIn && o.abandoned;
   const parking = o.order_type === 'parking';
-  const ready = !dineIn && o.ready.m > 0 && o.ready.n >= o.ready.m;
+  const ready = !left && o.ready.m > 0 && o.ready.n >= o.ready.m;
   const from = fromText(o.from_date);
   const idClass = parking ? 'oo__id p' : dineIn ? 'oo__id' : 'oo__id num';
   const type = dineIn
-    ? t('orders.dine_in')
+    ? t(left ? 'orders.dine_in' : 'billing.type.dine_in')
     : parking
       ? `${t('order.parking')}${o.car_type === null ? '' : ` · ${t(CAR_TYPE[o.car_type] ?? 'order.parking.sedan')}`}`
       : t('order.takeaway');
@@ -112,7 +114,7 @@ export function OpenOrdersRow({ order: o, facts, utcOffsetMs, onOpen }: OpenOrde
           )}
         </b>
         <small>
-          {dineIn
+          {left
             ? [facts.tapHours === null ? null : fill(t('orders.no_tap'), { n: String(facts.tapHours) }), facts.placer].filter((x) => x !== null).join(' · ')
             : placedLine(o, facts, utcOffsetMs)}
           {!dineIn && o.has_phone && <Glyph d={PHONE} />}
@@ -120,7 +122,7 @@ export function OpenOrdersRow({ order: o, facts, utcOffsetMs, onOpen }: OpenOrde
       </span>
       {/* ⚠️ 02a v1.1.33 DN-103 (QA25T-16): a dine-in row's lines are read on its table sheet (the chip there reads the
           hand-over first, `lineChip`) — "Not tracked" only for a row with no live line (was: every dine-in row) */}
-      {dineIn ? (
+      {left || (dineIn && o.ready.m === 0) ? (
         o.ready.m === 0 ? (
           <span className="stg c-mute">
             <Ico name="eye" />
@@ -135,8 +137,8 @@ export function OpenOrdersRow({ order: o, facts, utcOffsetMs, onOpen }: OpenOrde
       )}
       <span className="oo__r">
         {/* ⚠️ 05 v1.0.88 QA24-14: counter items only → "Ready now" (hub `ready_now`), never the stored time */}
-        <b className="num">{dineIn ? '—' : o.ready_now === true ? <span data-ready-now="">{t('send.ready_now')}</span> : o.promise_ms === null ? '—' : timeText(o.promise_ms, utcOffsetMs)}</b>
-        <small>{dineIn ? t('orders.opens_table') : t('orders.promise')}</small>
+        <b className="num">{left ? '—' : o.ready_now === true ? <span data-ready-now="">{t('send.ready_now')}</span> : o.promise_ms === null ? '—' : timeText(o.promise_ms, utcOffsetMs)}</b>
+        <small>{left ? t('orders.opens_table') : t('orders.promise')}</small>
       </span>
     </button>
   );
