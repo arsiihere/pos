@@ -351,6 +351,14 @@ describe('the lists (O-35)', () => {
     expect(by.get(after)).toMatchObject({ order_no: 1, made_afterwards: true, items: [{ name: SX.beef, unit_name: 'kg', qty_num: 1, qty_den: 1 }] });
     expect(by.get(ordered)).toMatchObject({ order_no: 2, made_afterwards: false });
     expect(by.get(both)).toMatchObject({ order_no: 2, order_nos: [2, 3], made_afterwards: false });
+    // O-29: another supplier's goods fill no order of the old one, so none is named any more, on Deliveries neither
+    const e = await petty(100);
+    await good(join(e, 100, [[both, 100]]));
+    const orders = async () => (await get<{ receipts: Array<{ event_id: string; purchase: { orders: unknown[] } }> }>('receipts?show=all')).receipts.find((x) => x.event_id === both)!.purchase.orders;
+    expect(await orders()).toHaveLength(2);
+    await good(send('change-delivery-supplier', 'ChangeDeliverySupplier', { receipt_event_id: both, supplier_id: 'B', note: 'theirs' }));
+    expect((await lists()).joins[0]!.parts[0]).toMatchObject({ bill_id: both, supplier_id: 'B', order_no: null, order_nos: [], made_afterwards: false });
+    expect(await orders()).toEqual([]);
   });
 
   it('[QA P8B-23] an item that is archived keeps the name of its last order, on every list of deliveries', async () => {

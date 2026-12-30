@@ -84,10 +84,11 @@ function decode(cursor: string | undefined): { day_seq: number | null; seq: numb
   throw new DomainError('VALIDATION_FAILED', { issues: [{ path: 'cursor', message: 'invalid cursor' }] });
 }
 
-/** ⚠️ 15 v0.3 I-3: each delivery's order and bad goods, from its event, with the orders' numbers as they are. 1 statement. */
+/** ⚠️ 15 v0.3 I-3: each delivery's order and bad goods, from its event, with the orders' numbers as they are; gone to another supplier, it is of none of the old one's (O-29). 1 statement. */
 const PURCHASE = `SELECT e.event_id, json_extract(e.payload, '$.purchase') AS purchase, json_extract(e.payload, '$.refused') AS refused,
        (SELECT json_group_array(json_object('order_id', o.order_id, 'order_no', o.order_no, 'last_seq', o.last_seq))
-          FROM json_each(e.payload, '$.purchase.orders') p JOIN purchase_orders o ON o.order_id = p.value) AS orders
+          FROM json_each(e.payload, '$.purchase.orders') p JOIN purchase_orders o ON o.order_id = p.value
+         WHERE NOT EXISTS (SELECT 1 FROM supplier_bills b WHERE b.receipt_event_id = e.event_id AND b.supplier_id <> o.supplier_id)) AS orders
   FROM json_each(@ids) j JOIN events e ON e.event_id = j.value`;
 
 function purchaseOf(db: QueryCtx['db'], ids: readonly string[]): Map<string, { purchase: ReceiptWire['purchase']; refused: GoodsRefused[] }> {

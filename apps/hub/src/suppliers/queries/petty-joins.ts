@@ -29,9 +29,9 @@ interface EntryRow {
   words: string | null;
 }
 
-// the orders of a delivery (I-3): the one made afterwards, else every one it came for (QA P8B-34); a delivery from before 8B has none
+// the orders of a delivery (I-3): the one made afterwards, else every one it came for (QA P8B-34), of the supplier it stands with now (O-29); a delivery from before 8B has none
 const DELIVERY = `b.bill_id, b.receipt_event_id, b.date, b.supplier_id, json_extract(r.payload, '$.purchase.after.order_no') AS after_no,
-    (SELECT json_group_array(o.order_no) FROM purchase_orders o WHERE o.order_id IN (SELECT value FROM json_each(r.payload, '$.purchase.orders'))) AS order_nos`;
+    (SELECT json_group_array(o.order_no) FROM purchase_orders o WHERE o.order_id IN (SELECT value FROM json_each(r.payload, '$.purchase.orders')) AND o.supplier_id = b.supplier_id) AS order_nos`;
 const DELIVERIES = `SELECT ${DELIVERY}, b.amount_minor - b.reduced_minor AS amount_minor, b.amount_minor - b.reduced_minor - b.petty_minor AS left_minor,
     (b.supplier_id IS NULL OR b.settle = 'petty_cash') AND b.seq > (SELECT seq FROM petty_since) AS not_known
   FROM supplier_bills b JOIN events r ON r.event_id = b.receipt_event_id
