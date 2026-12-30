@@ -2,6 +2,8 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { act } from 'react';
 import { flush, mount, type Mounted } from '../../../test/dom';
 import { setLanguage } from '../../i18n';
+import { en } from '../../i18n/en';
+import { ur } from '../../i18n/ur';
 import { DeskScreen } from './DeskScreen';
 import { createFlowsFixture, type FlowsFixtureDesk } from './testing/flows-fake';
 
@@ -338,5 +340,14 @@ describe('[05 §3.5 (7), D-14] the bill costs less than the money already taken'
     await flush(16);
     expect(pay$()).toContain(`Rs 6,624 is taken. The bill can't close yet: Give back ${rs(await refund(d))} first`);
     expect($('.dk-pay [data-refund-mode]')).not.toBeNull();
+  });
+
+  it('QA M-4: every reason why a bill cannot close has its Urdu words, with the same places to fill', () => {
+    const places = (x: string) => [...x.matchAll(/\{\w+\}/g)].map(String).sort();
+    for (const key of Object.keys(en).filter((x) => x.startsWith('billing.blocks.')) as Array<keyof typeof en>) {
+      expect(ur[key], key).toBeDefined();
+      expect(places(ur[key]!), key).toEqual(places(en[key]));
+    }
+    expect(ur['errors.BILL_CLOSE_BLOCKED']).toContain('{reasons}');
   });
 });

@@ -26,12 +26,6 @@ Every §6 string with **no Urdu frame** in this hand-off. Strings drawn in the 7
 | `pad.amount/ `pad.tendered` / `pad.change_due` / `pad.reference`` | Amount / Cash given / Change due {amount} / Reference |
 | `pad.add/ `pad.give_back`` | Add payment / Give back |
 | `pad.payment.in/ `.out` / `.tendered_change` / `.has_reference` / `.by`` | In / Back / Given {tendered} · Change {change} / Has reference / by {name} |
-| `billing.blocks.bill_not_open` | This bill is already closed |
-| `billing.blocks.void_pending` | {n} items waiting for void approval: {items} |
-| `billing.blocks.weight_pending` | {n} items need a weight: {items} |
-| `billing.blocks.tax_unresolved/ `.tax_unresolved_sc`` | Tax is not set for {items} — ask the owner / Tax is not set for the service charge — ask the owner |
-| `billing.blocks.discount_pending` | A discount is waiting for approval |
-| `billing.blocks.shares_sum` | Split amounts no longer add up — edit the split |
 | `billing.give_change` | Give change {amount} |
 | `billing.fiscal.pending/ `.number` / `.rejected` / `.not_required`` | Fiscal number pending / {label} {fiscal_number} / Not accepted by the authority / — |
 | `billing.reopen_mode.full/ `.corrections`` | Full edit: add, remove or change items / Corrections only: remove, void or comp; new items go on a new bill |
@@ -148,12 +142,10 @@ Every §6 string with **no Urdu frame** in this hand-off. Strings drawn in the 7
 | `errors.PETTY_CASH_NOT_FOUND` | This advance can't be found |
 | `errors.Z_REPORT_NOT_FOUND` | This Z report can't be found |
 | `errors.BILL_NOT_OPEN/ `_cancelled`` | This bill is already closed / This order was cancelled |
-| `errors.BILL_CLOSE_BLOCKED` | Can't close yet: {reasons} (reasons as `billing.blocks.*`) |
 | `errors.DISCOUNT_PENDING` | A discount is waiting for approval |
 | `errors.SERVICE_CHARGE_NOT_APPLIED` | The service charge was already removed |
 | `errors.BUYER_ID_REQUIRED` | Buyer details are needed above {threshold} |
 | `errors.BILL_TOTAL_CHANGED` | The total changed to {amount} — check it and close again |
-| `errors.BILL_BALANCE_DUE` | {amount} still to take on split {n} |
 | `errors.BILL_PARTLY_PAID` | A split is already paid — no discount now |
 | `errors.LINE_IN_CLOSED_SPLIT` | Reopen the bill to change a paid split |
 | `errors.BILL_HAS_PAYMENTS` | Split {n} has a payment — remove the payment first or keep the split (merge / split of the table: "This bill has a payment — the tables can't be joined or split now") |
@@ -190,7 +182,6 @@ Every §6 string with **no Urdu frame** in this hand-off. Strings drawn in the 7
 | `pad.change_due_k` | Change due |
 | `pad.change_after_add` | shows after Add payment — from the hub |
 | `pad.enter_tendered` | Type the cash given, or leave it empty |
-| `billing.blocks.buyer_id_required` | Buyer details needed above {threshold} |
 | `billing.closed` | Closed · Invoice {invoice_ref} · {amount} |
 | `billing.done` | Done |
 | `billing.tot.total` | Total |
@@ -199,7 +190,6 @@ Every §6 string with **no Urdu frame** in this hand-off. Strings drawn in the 7
 | `billing.dues.nothing_left` | Nothing left to take — close the bill |
 | `billing.refund.cash_k` | Refund cash |
 | `billing.refund.card_k` | Refund card |
-| `billing.blocks.refund_due` | Give back {amount} first |
 | `billing.bill.split_closed` | Split {n} · Closed |
 | `billing.bill.split_open` | Split {n} · Open |
 | `billing.tag.new` | New |

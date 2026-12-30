@@ -2626,6 +2626,18 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'pad.idle': 'ادائیگی کا طریقہ چنیں',
   'pad.idle_sub': 'اسی قسم کی واجب رقم خود بھر جائے گی۔',
   'billing.close': 'بل بند کریں',
+  // 05 PC-1 – PC-3 (QA M-4): the reasons stand inside an Urdu sentence. Urdu to confirm
+  'errors.BILL_BALANCE_DUE': 'حصہ {n} میں ابھی {amount} لینے باقی ہیں',
+  'errors.BILL_CLOSE_BLOCKED': 'ابھی بند نہیں ہو سکتا: {reasons}',
+  'billing.blocks.bill_not_open': 'یہ بل پہلے ہی بند ہے',
+  'billing.blocks.void_pending': '{n} آئٹم کینسل کی منظوری کے انتظار میں: {items}',
+  'billing.blocks.weight_pending': '{n} آئٹم کا وزن لکھنا باقی ہے: {items}',
+  'billing.blocks.tax_unresolved': '{items} کا ٹیکس مقرر نہیں، مالک سے پوچھیں',
+  'billing.blocks.tax_unresolved_sc': 'سروس چارج کا ٹیکس مقرر نہیں، مالک سے پوچھیں',
+  'billing.blocks.discount_pending': 'ڈسکاؤنٹ منظوری کے انتظار میں ہے',
+  'billing.blocks.buyer_id_required': '{threshold} سے اوپر خریدار کی تفصیل چاہیے',
+  'billing.blocks.shares_sum': 'تقسیم کی رقمیں پوری نہیں بنتیں، تقسیم درست کریں',
+  'billing.blocks.refund_due': 'پہلے {amount} واپس کریں',
   'billing.blocks.head': 'ابھی بند نہیں ہو سکتا',
   'billing.blocks.balance_due': 'نقد میں {cash} یا کارڈ سے {card} لیں',
   // ---- 05 client (task 37): frame BillUrdu ----
