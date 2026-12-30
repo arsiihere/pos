@@ -1289,7 +1289,7 @@ export function BillScreen({ billRef, onBack }: { billRef: BillRef; onBack: () =
 }
 
 /** A close refusal on the buyer's fields (VALIDATION_FAILED at payload.buyer.tax_id.value / .type), never echoing it. */
-function buyerIssue(e: HubError): BuyerIssue | null {
+export function buyerIssue(e: HubError): BuyerIssue | null {
   if (e.kind !== 'api' || e.code !== 'VALIDATION_FAILED' || !Array.isArray(e.details['issues'])) return null;
   const paths = (e.details['issues'] as Array<{ path?: unknown }>).map((i) => String(i.path ?? ''));
   if (paths.some((x) => x.includes('buyer.tax_id.type'))) return 'type';

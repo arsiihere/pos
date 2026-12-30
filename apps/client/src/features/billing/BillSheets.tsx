@@ -12,7 +12,7 @@ import { billingApi } from './api';
 import type { BillRef, BillView, BillViewSplit, ReopenResult, SheetResult } from './contracts';
 import { discountRight, pinOk } from './discount-right';
 import { billingErrorKey } from './errors';
-import { amountText, billMoney, currencySymbol, MONEY_DIR, parseMinor, parsePercentBp, rateText } from './money';
+import { amountText, billMoney, currencySymbol, MONEY_DIR, parseMinor, parsePercentBp, rateText, wholeMoney } from './money';
 import './styles';
 
 // 05 v1.0.14 §8 (discount sheet, service charge row with Remove / Add back), §6.6–§6.8, B7, B8 (plan §3.1 task 37;
@@ -670,7 +670,7 @@ export function BuyerSheet({
     setLocal({ ...waiting, seq: bill.as_of_seq, done: true });
     onWaived('withdrawn');
   };
-  const sub = bill.buyer.threshold_minor === null ? undefined : fill(t('billing.buyer.sub'), { threshold: billMoney(bill.buyer.threshold_minor, bill.currency.code) });
+  const sub = bill.buyer.threshold_minor === null ? undefined : fill(t('billing.buyer.sub'), { threshold: wholeMoney(bill.buyer.threshold_minor, bill.currency.code) });
   if (waiting !== null)
     return (
       <Frame bill={bill} title={t('billing.buyer.title')} onClose={onClose}>
