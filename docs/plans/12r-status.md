@@ -41,6 +41,12 @@ Last checked together by the lead (2026-12-30): typecheck of every package; the 
 - 3.5: `door_card_enabled` must not be switched on before Q2 and #8 know the card (rider-cash.ts passes no `card`; settle.ts refuses `card_mode`).
 - STOP 1: the Urdu texts (approve page, owner switch, notifications) get a native read by the owner.
 - CLAUDE.md's e2e list does not name `12r-` yet; `e2e-shard.mjs` does.
+- **NEW ORDER (owner, 2026-12-30 19:37): the rider app goes into `main` now, before inventory 8C and 9.** It replaces the order and the numbers in the next point; the rest of that point holds. The lane goes in as one piece.
+  1. The fixer finishes R-36, R-65, R-70, R-72. Meanwhile the lead brings `main` (26ed7838c) in on `rider/main-in`: conflicts, and our numbers once: hub 0054–0061 → **0059–0066**, cloud 0041–0042 → **0046–0047**. Inventory's cloud 0046–0047 move behind ours.
+  2. `rider/main-in` → the lane: typecheck, lint, related tests, random evenings, a short QA of the money parts on the merged code.
+  3. PR lane → `main`, full CI once, all green, merge commit, one line to the owner before it.
+  4. The rest of the findings, the busy evening (74) and the 20,000 evenings run on the merged code and go in with a second PR.
+  - **On `main` does not mean tested to the end.** Until this file says QA CLEAN, nothing with the rider app in it is installed at the restaurant; a trial before that installs the last `main` commit before our merge. Our merge commit will be written here.
 - **Merge day (owner 2026-12-30, 15:41; replaces his 13:22 numbers):** 02q is on `main` (4f0004eab). Order now: inventory phases 8C and 9, then this lane. `main` comes in, and everything is renumbered, ONCE, only after 8C and 9 are on `main`:
   - migrations: ours (cloud 0041, 0042; hub 0054 to 0061) take the next free numbers of `main` on that day, in the same order. Inventory takes the ones after hub 0058 and cloud 0045, so nothing is fixed now;
   - spec versions, the next free ones: 05 (our v1.0.105 to v1.0.107; `main` has v1.0.107, v1.0.108; 02q v1.0.106), 01d (v1.3.46 is 02q's), and 00 v1.27, 01a v2.25, 04 v1.0.15, 05a v1.0.18, which `main` has too;
