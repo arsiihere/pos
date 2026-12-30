@@ -2517,6 +2517,7 @@ export const en = {
   'po.item.reload': 'Load again',
   'po.item.qty_wrong': 'Write an amount, up to 3 places after the point.',
   'po.item.both': 'Fill in both, or neither.',
+  'po.item.min_too': 'Write “At least” too. 0 is allowed: then it is ordered only when nothing is left.',
   'po.item.max_wrong': 'This must be more than “At least”.',
   'po.item.safety_wrong': 'Write 0 to 50.',
   // 15 v0.4 O-45, S-15 (picture 75)
@@ -2611,6 +2612,8 @@ export const en = {
   'tf.sign': 'Plus or minus',
   'tf.away': 'The hub is not reached. What you typed is still here.',
   'tf.no_answer': 'No answer from the hub. It may or may not be saved. What you typed is still here.',
+  'tf.no_answer_tap': 'No answer from the hub. It may or may not be saved.',
+  'tf.not_saved': 'Not saved. Tap again.',
   'tf.no_form': 'There is no such form for this day.',
   'tf.left': '{n} left',
   'tf.left_one': '1 left',

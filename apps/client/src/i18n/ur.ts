@@ -1515,6 +1515,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'po.item.reload': 'دوبارہ کھولیں',
   'po.item.qty_wrong': 'مقدار لکھیں، نقطے کے بعد زیادہ سے زیادہ 3 ہندسے۔',
   'po.item.both': 'دونوں لکھیں یا دونوں خالی چھوڑیں۔',
+  'po.item.min_too': '”کم سے کم“ بھی لکھیں۔ 0 بھی چلے گا: پھر آرڈر تبھی بنے گا جب کچھ نہ بچے۔',
   'po.item.max_wrong': 'یہ ”کم سے کم“ سے زیادہ ہو۔',
   'po.item.safety_wrong': '0 سے 50 تک لکھیں۔',
   // 15 v0.4 O-45, S-15 (picture 75)
@@ -1609,6 +1610,8 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'tf.sign': 'پلس یا مائنس',
   'tf.away': 'ہب نہیں مل رہا۔ آپ کا لکھا یہیں ہے۔',
   'tf.no_answer': 'ہب سے جواب نہیں آیا۔ پتا نہیں محفوظ ہوا یا نہیں۔ آپ کا لکھا یہیں ہے۔',
+  'tf.no_answer_tap': 'ہب سے جواب نہیں آیا۔ پتا نہیں محفوظ ہوا یا نہیں۔',
+  'tf.not_saved': 'محفوظ نہیں ہوا۔ دوبارہ دبائیں۔',
   'tf.no_form': 'اس دن کا ایسا کوئی فارم نہیں۔',
   'tf.left': '{n} باقی',
   'tf.left_one': '1 باقی',

@@ -452,6 +452,12 @@ describe('[15 O-1, O-3, O-7, O-12] orders, suppliers and limits', () => {
     expect((await needs()).open_lines.map((l) => l.order_no)).toEqual([42]);
   });
 
+  it('[P9-02] "At least" 0 from the owner is a limit, not a missing one', async () => {
+    await start({ ordering: { items: [{ stock_item_id: 'MEAT', stock_unit: 'g', min_qty: 0, max_qty: 5_000, suppliers: [] }] } });
+    open('2025-12-29T12:00:00');
+    expect(item(await needs(), 'MEAT').limits).toEqual({ min: 0, max: 5_000 });
+  });
+
   it('the owner\'s list first with packs and days, then who brought it or was sent an order; each with its own last rate', async () => {
     const suppliers = [{ supplier_id: 'BILAL', pack_qty: 5_000, lead_days: 2 }, { supplier_id: 'KARIM', lead_days: 0 }];
     await start({ ordering: { items: [{ stock_item_id: 'MEAT', stock_unit: 'g', min_qty: 5_000, max_qty: 20_000, safety_bp: 500, suppliers }, { stock_item_id: 'CUPS', stock_unit: 'g', min_qty: 1, max_qty: 2, suppliers: [] }] } });

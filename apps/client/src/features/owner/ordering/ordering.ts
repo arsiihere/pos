@@ -73,7 +73,7 @@ export function checked(draft: OrderingDraft, unit: StockUnit): { errors: Orderi
   const errors: OrderingErrors = {};
   if (Number.isNaN(min_qty)) errors.min = t('po.item.qty_wrong');
   if (Number.isNaN(max_qty)) errors.max = t('po.item.qty_wrong');
-  if (min_qty === null && max_qty !== null) errors.min ??= t('po.item.both');
+  if (min_qty === null && max_qty !== null) errors.min ??= t('po.item.min_too');
   if (max_qty === null && min_qty !== null) errors.max ??= t('po.item.both');
   if (min_qty !== null && max_qty !== null && max_qty <= min_qty) errors.max ??= t('po.item.max_wrong');
   if (Number.isNaN(safety_bp)) errors.safety = t('po.item.safety_wrong');

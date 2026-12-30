@@ -140,6 +140,26 @@ describe('[15 v0.3 O-3] limits and safety', () => {
     expect(sent(calls, 'PUT')).toEqual([]);
   });
 
+  it('[P9-02] "At most" alone: the line says that 0 is allowed and what it does; nothing is sent. With 0 it is saved', async () => {
+    const calls = await open({ first: { min_qty: null, max_qty: null } });
+    setValue(input('max_qty'), '5');
+    await save();
+    expect($('[data-count]').textContent).toContain('Write “At least” too. 0 is allowed: then it is ordered only when nothing is left.');
+    expect($('[data-count]').textContent).not.toContain('Fill in both');
+    expect(sent(calls, 'PUT')).toEqual([]);
+    setValue(input('min_qty'), '0');
+    await save();
+    expect(sent(calls, 'PUT')).toEqual([expect.objectContaining({ min_qty: 0, max_qty: 5_000 })]);
+  });
+
+  it('[P9-02] "At least" alone keeps its line', async () => {
+    const calls = await open({ first: { min_qty: null, max_qty: null } });
+    setValue(input('min_qty'), '0');
+    await save();
+    expect($('[data-count]').textContent).toContain('Fill in both, or neither.');
+    expect(sent(calls, 'PUT')).toEqual([]);
+  });
+
   it('both empty is allowed; an unknown limit is empty, not 0', async () => {
     const calls = await open({ first: { min_qty: null, max_qty: null } });
     expect([input('min_qty').value, input('max_qty').value]).toEqual(['', '']);
