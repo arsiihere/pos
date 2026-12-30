@@ -335,6 +335,7 @@ button.pos-chip { min-height: 44px; cursor: pointer; }
 /* Urdu: kit-additions classes that set a Latin font switch to Nastaliq (taller lines, never fixed heights) */
 [lang="ur"] :is(.pos-appbar__title, .pos-sidenav__brand strong, .pos-sidenav__brand span, .pos-sidenav__item, .pos-sidenav__item small, .pos-seg__opt, .pos-chip, .pos-list__head, .pos-list__name strong, .pos-list__name span, .pos-list__group, .pos-list__meta, .pos-list__meta span, .pos-list__who, .pos-switch, .pos-actionbar__info, .pos-actionbar__info strong, .pos-callout__text h2, .pos-callout__text p, .pos-section__head h2, .pos-section__head p, .pos-explain, .pos-tile, .pos-tile small, .pos-empty h3, .pos-count__unit, .pos-input-affix > span, .pos-code__qr--void) { font-family: var(--font-urdu); line-height: 2; }
 [lang="ur"] .pos-input:not(.pos-input--mono):not(.pos-input--code) { font-family: var(--font-urdu); line-height: 2; }
+[lang="ur"] input.pos-input:not(.pos-input--mono):not(.pos-input--code) { line-height: 48px; } /* 08e P9-17 */
 .pos-list__row > .pos-chip { justify-self: start; }
 
 /* Rows that read as: name + one meta line, then actions on the end (no column math, wraps on narrow screens) */

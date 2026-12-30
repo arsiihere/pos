@@ -20,6 +20,7 @@
 .kh-note { display: flex; flex-direction: column; gap: 6px; padding: 14px 18px; border: 1px solid var(--kh-wrn); border-radius: 16px; background: var(--kh-warn-bg); }
 .kh-note.is-ok { border-color: var(--kh-grn); background: var(--kh-ok-bg); }
 .kh-in { inline-size: 100%; min-block-size: 56px; box-sizing: border-box; padding: 0 14px; border: 1px solid var(--control-edge); border-radius: 14px; background: var(--surface-raised); color: var(--ink); font: 700 18px/26px var(--font-sans); }
+input.kh-in { line-height: 48px; } /* 08e P9-17: a box cuts what is higher than its line; Nastaliq needs 48 px */
 
 /* lines of a list: words, amount, button (pictures 39, 41, 45, 46) */
 .kh-li { display: flex; align-items: flex-start; gap: 12px; padding: 12px 0; border-block-start: 1px solid var(--line); }
