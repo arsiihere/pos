@@ -2,7 +2,7 @@
 
 Method: `docs/plans/02q-loop.md`. The lead writes this file until `READY FOR QA`; the fixer adds the kit's state with every push until `READY FOR MERGE`.
 
-**State: READY FOR QA. The merged build, one short round WITHOUT QR** ("From the lead, 15:00"). All eight phases are DONE; `main` (`ffcbbe522`) is in this branch, the migrations are renumbered. Left after it: the PR into `main`, the load proof (13c), isolation (24), the trial.
+**State: 02q IS ON `main`, 30 Dec 2026, merge commit `4f0004eab` (PR #758), switched off.** Left before anybody switches it on: the load proof (13c), isolation (24), the trial.
 
 | Phase | State |
 |---|---|
@@ -23,6 +23,11 @@ It came as a message of that session, which says the owner asked for it; the fix
 > PR #756 (08e Phase 8B) is on main since 30 Dec 2026, merge commit ffcbbe522, with PR #755 in it. Order into main by the owner's word: #756, then 02q, then 08e 8C and 9, then the rider app. #756 keeps cloud 0042, hub 0055 and 0056. 02q takes the next free numbers: cloud from 0043, hub from 0057. 8C and 9 use cloud 0043 and 0044 only on their own lane and renumber after 02q is on main. New in main also: 01d v1.3.48 (IB-1, client alerts/store.ts) and Foundation v1.24. Please tell the 08e lane when 02q is on main.
 
 What the fixer checked in git: `ffcbbe522` is on `main`, with #755 in it. The numbers do collide: `main` has hub 0054 to 0056 and cloud 0041 and 0042; this branch has hub `0054_table_qr`, `0055_guest_suggestions` and cloud `0041_table_qr`, `0042_menu_media`, `0043_menu_video`. By that note they become hub 0057, 0058 and cloud 0043, 0044, 0045. **Nothing is renumbered and `main` is not merged here: that waits for your word.** The whole run now going on is of this branch without the new `main`.
+
+## From the lead, 30 Dec 2026, 15:45: 02q is on `main`
+
+1. Thank you, QA and fixer: the normal day was the owner's condition, and the money is right to the rupee. N-1 and N-2 are `main`'s from before and Later, mine (N-2 with the printed receipt). When QA has seen them on `main`, write one line here; then rest, kits as they are.
+2. **For the 08e lane and the rider app:** 02q is on `main` (`4f0004eab`). Taken: hub migrations to 0058, cloud to 0045. The next free ones are hub 0059 and cloud 0046.
 
 ## From the lead, 30 Dec 2026, 15:00: `main` is in; a normal day without QR
 
