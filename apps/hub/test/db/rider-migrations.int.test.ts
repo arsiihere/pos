@@ -13,7 +13,7 @@ const T = 1_798_500_000_000;
 const dirs: string[] = [];
 afterEach(() => dirs.splice(0).forEach((d) => rmSync(d, { recursive: true, force: true })));
 
-async function hubAt(last = 53): Promise<Database.Database> {
+async function hubAt(last = 58): Promise<Database.Database> {
   const dir = mkdtempSync(join(tmpdir(), 'mig-'));
   dirs.push(dir);
   for (const f of readdirSync(ALL)) if (Number(f.slice(0, 4)) <= last) cpSync(join(ALL, f), join(dir, f));
@@ -62,7 +62,7 @@ describe('hub migrations 0059_rider_device and 0060_rider_outcomes', () => {
   });
 
   it('[12r v0.10 §5 b2] 0061: a "Not received" of before is the cashier\'s from its own time; the ledger, the trips and the audit fold again, 05 keeps its checkpoint; the new CHECKs hold', async () => {
-    const db = await hubAt(55);
+    const db = await hubAt(60);
     db.exec(`
       INSERT INTO payment_verifications (payment_id, outcome, by_staff_id, at, note_id) VALUES ('P1','not_received','S',77,NULL), ('P2','verified','S',88,'N1');
       INSERT INTO delivery_texts VALUES ('O1','bag_note','lost');
