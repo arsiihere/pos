@@ -2377,6 +2377,8 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'delivery.settings.default_charge_help': 'جب نیچے کوئی رول آرڈر پر فٹ نہ ہو تو یہ چارج لگتا ہے۔ 0 = مفت۔',
   'delivery.settings.float_max': 'رائیڈر زیادہ سے زیادہ کتنا کھلا لے جائے (روپے)',
   'delivery.settings.float_max_help': 'ایک ٹرپ کے لیے رائیڈر کو دیا گیا کھلا اس سے زیادہ نہیں ہو سکتا۔',
+  'delivery.settings.rider_app': 'رائیڈر ایپ', // ⚠️ 12r v0.12 SW-1
+  'delivery.settings.rider_app_help': 'رائیڈر اپنے فون پر ٹرپ دیکھتے ہیں اور ہر بیگ کا جواب دیتے ہیں۔ بند ہو تو ڈیلیوری پہلے کی طرح چلتی ہے۔',
   'delivery.settings.door_card': 'دروازے پر کارڈ', // ⚠️ 12r v0.10 DP-1
   'delivery.settings.door_card_help': 'رائیڈر کارڈ لے سکتے ہیں۔ کارڈ کی قیمت سلپ پر چھپتی ہے۔',
   // ⚠️ 12r v0.10 S-1 (MP-3, GT-8, RL-8)

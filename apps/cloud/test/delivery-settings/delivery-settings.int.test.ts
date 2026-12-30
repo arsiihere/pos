@@ -46,6 +46,7 @@ describe('[12 row A-1] delivery config', () => {
   };
   const noId = (rules: Array<Record<string, unknown>>) => rules.map((r) => Object.fromEntries(Object.entries(r).filter(([k]) => k !== 'rule_id')));
   const SETTINGS = { enabled: true, default_charge_minor: 10_000, float_max_minor: 300_000 };
+  const APP_ON = { rider_app_enabled: true }; // ⚠️ 12r v0.12 SW-1: card, positions and online count only while it is on
   const NO_MAP = { rider_tracking_enabled: false, rider_online_enabled: false, branch_lat: null, branch_lng: null }; // ⚠️ 12r v0.10 S-1
   const snapshotOf = async (f: RestaurantFixture, i = 0) => {
     const client = await cloud.pool.connect();
@@ -65,7 +66,7 @@ describe('[12 row A-1] delivery config', () => {
     const pk = await call(f, 'GET', branchUrl(f, 'delivery-settings'));
     expect(pk.statusCode, pk.body).toBe(200);
     // ⚠️ Changed by 12 v1.5 DR-14 (test 74): + the two settings' defaults, 25 min and 10
-    expect(pk.json().data.settings).toEqual({ branch_id: f.branches[0], saved: false, enabled: false, default_charge_minor: 0, float_max_minor: 200_000, slow_kitchen_ms: 1_500_000, rush_open_orders: 10, door_card_enabled: false, ...NO_MAP }); // ⚠️ 12r DP-1: + card at the door, off; S-1: + the map's
+    expect(pk.json().data.settings).toEqual({ branch_id: f.branches[0], saved: false, enabled: false, default_charge_minor: 0, float_max_minor: 200_000, slow_kitchen_ms: 1_500_000, rush_open_orders: 10, rider_app_enabled: false, door_card_enabled: false, ...NO_MAP }); // ⚠️ 12r DP-1: + card at the door, off; S-1: + the map's
     await cloud.pool.query(`UPDATE tenants SET currency_code = 'KWD' WHERE tenant_id = $1`, [f.tenantId]);
     expect((await call(f, 'GET', branchUrl(f, 'delivery-settings'))).json().data.settings.float_max_minor).toBe(2_000_000);
     expect((await snapshotOf(f)).delivery).toBeUndefined();
@@ -88,7 +89,7 @@ describe('[12 row A-1] delivery config', () => {
     expect(renamed.item_id).toBe(wire.item_id);
     const saved = await call(f, 'PUT', branchUrl(f, 'delivery-settings'), SETTINGS);
     expect(saved.statusCode, saved.body).toBe(200);
-    expect(saved.json().data.settings).toEqual({ ...SETTINGS, slow_kitchen_ms: 1_500_000, rush_open_orders: 10, door_card_enabled: false, ...NO_MAP, branch_id: f.branches[0], saved: true }); // ⚠️ 12 v1.5 DR-14, 12r DP-1: the defaults filled
+    expect(saved.json().data.settings).toEqual({ ...SETTINGS, slow_kitchen_ms: 1_500_000, rush_open_orders: 10, rider_app_enabled: false, door_card_enabled: false, ...NO_MAP, branch_id: f.branches[0], saved: true }); // ⚠️ 12 v1.5 DR-14, 12r DP-1: the defaults filled
     const v = await versions(f);
     expect((await call(f, 'PUT', branchUrl(f, 'delivery-settings'), SETTINGS)).statusCode).toBe(200); // the same → no write
     expect(await versions(f)).toEqual(v);
@@ -189,7 +190,7 @@ describe('[12 row A-1] delivery config', () => {
     const tc = await taxClass(f);
     await call(f, 'PUT', '/v1/admin/delivery/charge-item', { name: 'Delivery charge', tax_class_id: tc });
     const put = async (more: object) => {
-      const r = await call(f, 'PUT', branchUrl(f, 'delivery-settings'), { ...SETTINGS, ...more });
+      const r = await call(f, 'PUT', branchUrl(f, 'delivery-settings'), { ...SETTINGS, ...APP_ON, ...more });
       expect(r.statusCode, r.body).toBe(200);
       return (r.json().data.settings as { door_card_enabled: boolean }).door_card_enabled;
     };
@@ -212,11 +213,42 @@ describe('[12 row A-1] delivery config', () => {
     expect((await call(f, 'PUT', branchUrl(f, 'delivery-settings'), { ...SETTINGS, door_card_enabled: 'yes' })).statusCode).toBe(400);
   });
 
+  // ⚠️ 12r v0.12 §3.1a SW-1 (12-Q71)
+  it('[12r SW-1] the rider app: off unless switched on; an older body keeps it; card, positions and online are in the snapshot only while it is on, and are kept while it is off', async () => {
+    const f = await restaurantFixture(cloud);
+    await call(f, 'PUT', '/v1/admin/delivery/charge-item', { name: 'Delivery charge', tax_class_id: await taxClass(f) });
+    const url = branchUrl(f, 'delivery-settings');
+    const put = async (more: object) => {
+      const r = await call(f, 'PUT', url, { ...SETTINGS, ...more });
+      expect(r.statusCode, r.body).toBe(200);
+      return r.json().data.settings as Record<string, unknown>;
+    };
+    const inSnapshot = async () => {
+      const s = await snapshotOf(f);
+      expect(BranchConfigSnapshotSchemaV4.safeParse(s).success).toBe(true);
+      return Object.keys(s.delivery!).filter((k) => /^(rider_|door_card|branch_l)/.test(k)).sort();
+    };
+    const UNDER = { door_card_enabled: true, rider_tracking_enabled: true, rider_online_enabled: true, branch_lat: 31.36984, branch_lng: 74.18512 };
+    expect(await inSnapshot()).toEqual([]); // no settings row
+    expect((await put({}))['rider_app_enabled']).toBe(false);
+    await put(UNDER); // all three on, the app itself off: a hub hears of none of it
+    expect(await inSnapshot()).toEqual([]);
+    expect(await put({ rider_app_enabled: true })).toMatchObject({ rider_app_enabled: true, ...UNDER });
+    const all = ['branch_lat', 'branch_lng', 'door_card_enabled', 'rider_app_enabled', 'rider_online_enabled', 'rider_tracking_enabled'];
+    expect(await inSnapshot()).toEqual(all);
+    expect((await put({}))['rider_app_enabled']).toBe(true); // an older owner page
+    const v = await versions(f);
+    expect(await put({ rider_app_enabled: false })).toMatchObject({ rider_app_enabled: false, ...UNDER });
+    expect((await versions(f)).find(([b]) => b === f.branches[0])![1]).toBe(Number(v.find(([b]) => b === f.branches[0])![1]) + 1);
+    expect(await inSnapshot()).toEqual([]);
+    expect((await call(f, 'PUT', url, { ...SETTINGS, rider_app_enabled: 'yes' })).statusCode).toBe(400);
+  });
+
   it('[12r v0.10 GT-8, MP-3, RL-8; 01a v2.28 S-1; R21] tracking needs the restaurant\'s point; the point is both numbers or none; each key is in the snapshot only when on, or set', async () => {
     const f = await restaurantFixture(cloud);
     await call(f, 'PUT', '/v1/admin/delivery/charge-item', { name: 'Delivery charge', tax_class_id: await taxClass(f) });
     const url = branchUrl(f, 'delivery-settings');
-    const put = (more: object) => call(f, 'PUT', url, { ...SETTINGS, ...more });
+    const put = (more: object) => call(f, 'PUT', url, { ...SETTINGS, ...APP_ON, ...more });
     const mapOf = (o: object) => Object.fromEntries(Object.entries(o).filter(([k]) => k in NO_MAP));
     const saved = async () => mapOf((await call(f, 'GET', url)).json().data.settings as object);
     const snap = async () => {

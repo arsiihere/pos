@@ -111,7 +111,7 @@ async function cloud() {
   await api('PUT', '/v1/admin/delivery/charge-item', { name: 'Delivery charge', tax_class_id: free.tax_class_id });
   const areas = (await api('PUT', `/v1/admin/branches/${branch_id}/delivery-areas`, { areas: AREAS.map((a) => ({ name: a.name, travel_ms: a.minutes * 60_000, min_order_minor: null, is_active: true })) })).areas;
   await api('PUT', `/v1/admin/branches/${branch_id}/delivery-charge-rules`, { rules: AREAS.map((a, i) => ({ area_id: areas[i].area_id, min_amount_minor: null, max_amount_minor: null, charge_minor: a.charge * 100 })) });
-  await api('PUT', `/v1/admin/branches/${branch_id}/delivery-settings`, { enabled: true, default_charge_minor: 0, float_max_minor: 200_000, door_card_enabled: true, rider_tracking_enabled: true, rider_online_enabled: false, branch_lat: POINT.lat, branch_lng: POINT.lng });
+  await api('PUT', `/v1/admin/branches/${branch_id}/delivery-settings`, { enabled: true, default_charge_minor: 0, float_max_minor: 200_000, rider_app_enabled: true, door_card_enabled: true, rider_tracking_enabled: true, rider_online_enabled: false, branch_lat: POINT.lat, branch_lng: POINT.lng });
   writeSafe(at('state.json'), JSON.stringify({ tenant_id, branch_id, code, staff, dish: dish.item_id, point_id: points[0].point_id, areas: Object.fromEntries(areas.map((a) => [a.name, a.area_id])), devices: {} }, null, 2));
 }
 

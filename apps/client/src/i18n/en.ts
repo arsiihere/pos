@@ -3362,6 +3362,8 @@ export const en = {
   'delivery.settings.default_charge_help': 'Charged when no rule below fits the order. 0 = free.',
   'delivery.settings.float_max': 'Most change a rider takes (Rs)',
   'delivery.settings.float_max_help': 'The change given to a rider for a trip cannot be more than this.',
+  'delivery.settings.rider_app': 'Rider app', // ⚠️ 12r v0.12 SW-1
+  'delivery.settings.rider_app_help': 'Riders see their trips on their own phone and mark each bag. Off: delivery works as before.',
   'delivery.settings.door_card': 'Card at the door', // ⚠️ 12r v0.10 DP-1
   'delivery.settings.door_card_help': 'Riders may take card. The card price prints on the slip.',
   // ⚠️ 12r v0.10 S-1 (MP-3, GT-8, RL-8)
