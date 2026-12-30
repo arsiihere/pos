@@ -264,3 +264,33 @@ test('[02b LF-6, LF-7] weights on the waiter\'s tablet: one row in "Sent" and in
     await s.context.close();
   }
 });
+
+test('[02b LF-8] the order with "Drinks first?" at 1280 x 800 and 1000 x 528: a whole dish stands above the foot, Send in view, English and Urdu', async ({ browser }) => {
+  g = await bootDineHub({ menu: (m) => ({ ...m, items: m.items.map((i) => (i.item_id === itemId('Raita') ? { ...i, is_ready_item: true } : i)) }) });
+  for (const [lang, table] of [['en', 'T1'], ['ur', 'T2']] as const) {
+    const s = await ui.screenOn(browser, g.baseURL, g.tablet1, { viewport: { width: 1280, height: 800 }, lang });
+    await ui.signIn(s.page, 'Bilal', PEOPLE.bilal.pin);
+    await ui.openTable(s.page, table, floorOf(table));
+    const seat = ui.sheet(s.page).locator('[data-seat-sheet]');
+    await seat.locator('.dn-guests').getByRole('button', { name: '2', exact: true }).click();
+    await seat.locator('.dn-sh__f .tk-btn--primary').click();
+    await expect(s.page).toHaveURL(/#\/order\/dine_in\//);
+    for (const name of ['Chicken Tikka', 'Raita', 'Seekh Kabab ×6', 'Malai Boti']) await addDish(s.page, lang, name);
+    await expect(s.page.locator('.cart .dn-ask').getByRole('button')).toHaveCount(2);
+    for (const [width, height] of [[1280, 800], [1000, 528], [1280, 800]] as const) {
+      await s.page.setViewportSize({ width, height });
+      await s.page.waitForTimeout(400);
+      await s.page.screenshot({ path: test.info().outputPath(`dish-${lang}-${width}.png`) });
+      const at = await s.page.locator('.cart').evaluate((cart) => {
+        const box = (q: string) => cart.querySelector(q)!.getBoundingClientRect();
+        const list = box('.lines');
+        const [top, bottom] = [Math.max(cart.getBoundingClientRect().top, list.top), box('.cart__foot').top];
+        const whole = [...cart.querySelectorAll('.ln')].map((l) => l.getBoundingClientRect()).filter((r) => r.top >= top - 1 && r.bottom <= bottom + 1).length;
+        return { whole, send: box('.cart__foot > .btn--primary').bottom };
+      });
+      expect.soft(at.whole, `${lang} ${width} x ${height}: whole dishes in view`).toBeGreaterThanOrEqual(1);
+      expect.soft(at.send, `${lang} ${width} x ${height}: Send`).toBeLessThanOrEqual(height + 0.5);
+    }
+    await s.context.close();
+  }
+});
