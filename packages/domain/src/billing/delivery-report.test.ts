@@ -101,7 +101,7 @@ describe('[05 v1.0.102 DZ-4; 12 test 45] the day report RIDERS and DELIVERY OPEN
     const t = texts(buildReportDoc(report({ delivery: { ...DELIVERY, riders } }), { r1: 'Kashif' }, ctx));
     const at = t.findIndex((l) => l.startsWith('  Not received, charged (3)'));
     expect(t[at]).toMatch(/ 6,795$/);
-    expect(t[at + 1]).toMatch(/^  Charge taken off .* 5,055$/);
+    expect(t[at + 1]).toMatch(/^ {2}Charge taken off .* 5,055$/);
     expect(texts(buildReportDoc(report({ delivery: DELIVERY }), { r1: 'Kashif' }, ctx)).some((l) => l.includes('Not received, charged'))).toBe(false);
   });
 

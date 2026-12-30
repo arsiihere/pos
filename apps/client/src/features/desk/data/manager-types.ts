@@ -1,7 +1,6 @@
 import type { RiderMoneyLine } from '../../billing/rider-lines';
 import type { SupplierDay, ReportDeliveryOpen } from '@pos/domain';
 import type { HubResult } from '../../../api/hub-admin';
-import type { MessageKey } from '../../../i18n/en';
 import type { BackupStatusView, CashNotes, CloseBusinessDayResult, CloseShiftResult, CountShiftResult, HandoverCountResult, KitchenOrderRow, RecordCardSettlementResult, VerifyPaymentPayload, ZPrintView, InventoryCountView } from '../../billing/contracts';
 import type { DoorPayment } from '../../staff/orders/delivery/cash/door-list-model';
 import type { CardSettlementRow, DeskShift, MoneyFlagRow, ToVerifyRow } from './types';
