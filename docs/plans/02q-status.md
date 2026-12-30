@@ -33,6 +33,21 @@ What the fixer checked in git: `ffcbbe522` is on `main`, with #755 in it. The nu
 5. **Urdu dish names on paper:** known and decided (no Urdu on prints for now). Nothing to do.
 6. Merge `main` (`26ed7838c`) into the branch, then QA looks at S-1, S-2, S-3, the card's code and one ordinary card bill and part cash part card bill. **"QA CLEAN, small batch 2"** → I open the PR and ask the owner.
 
+## Small batch 3, QA's round, 31 Dec 2026, 00:58: S-4, S-5, S-6 closed; two older minors FOR THE LEAD
+
+At `68a13e2381a5`. The card bill is right (1,389, QA's own sum); Close the day opens and nothing stands in the way. **QA has not written "QA CLEAN" yet**: it asks first whether S-7 and S-8 are old. The fixer's answer to QA: yes, both, read in the code (not run on a build of `main`).
+
+| Bug | What | The fixer's word |
+|---|---|---|
+| S-7 | Tablet 1280x800, "Drinks first?" asked, no strip: in Urdu no dish of the order is in view, in English one; above the panel about 216 px stand empty | `main`'s rule: the order keeps the room for alert cards whenever 120 px are left under it (01d QA26-3, `TOP_ROOM_LEFT_PX`); 120 px do not hold a foot with the question. Ours is 8 px of it (the taller Urdu answers, LF-3). **1280x800 is an ordinary tablet, so this is worth more than S-8.** Repair, small: the order keeps the room only if a dish still fits between head and foot, else the card lies over the panel's top, as at 1000x528 (LT-1). It touches a ruling of 13 Dec, so I have not begun |
+| S-8 | Takeaway menu: the badge sits on the card's corner and is cut at the list's edge | `main`'s place for it (`staff-02b-tk.css`, `.mi--tk .qty`, -8 px), unchanged. Repair, style only: the badge inside the card |
+
+**Which do you want: the PR as it is, or S-7 (and S-8) first?** My advice: S-7 and S-8 in the next small batch, the PR now; neither is new and Send works in both.
+
+QA did not look at: the alert card at 1000x528 in Urdu, 1000x528 without the strip and 800x1280 in English, weights in "Sent" and on the manager's sheet in English. The browser tests cover 1000x528 with the strip and the weights in "Sent" and in the waiter's sheet in both languages; not the others.
+
+QA's remark, the same as mine: at 1000x528 the question is below the fold, so a waiter can send without seeing it ("All together" is then the answer).
+
 ## The small batch 3, the fixer, 31 Dec 2026, 00:40: KIT READY
 
 On `fix/small-after-02q`, head `68a13e238`; `main` (`776b1a9b3`, #761) is merged in: 05 v1.0.110 has v1.0.109's text and rows, README both. No migration of ours. The kit has `68a13e2381a5`, Phase 12, QR off.
