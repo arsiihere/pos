@@ -81,7 +81,7 @@ describe('02q §5.3, §6.6: the owner’s settings of table QR ordering', () => 
     expect((await put(f, { enabled: true, shortcuts: [order] })).status).toBe(200);
     await cloud.pool.query('UPDATE menu_items SET archived_at = 1 WHERE tenant_id = $1 AND item_id = $2', [f.tenantId, itemId]);
     expect(await put(f, { enabled: false, shortcuts: [order] })).toMatchObject({ status: 200, table_qr: { enabled: false, shortcuts: [order] } });
-    expect((await snapshotOf(f)).table_qr?.shortcuts).toEqual([]);
+    expect((await snapshotOf(f)).table_qr).toMatchObject({ shortcuts: [] });
     expect(await put(f, { enabled: false, shortcuts: [order], after_meal_item_id: 'NOPE' })).toMatchObject({ status: 422, code: 'CONFIG_REFERENCE_INVALID' });
   });
 

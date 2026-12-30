@@ -50,7 +50,20 @@ Method: `docs/plans/02q-loop.md`. The lead writes this file until `READY FOR QA`
 
 **QA's remarks, no faults, not repaired (30 Dec 05:25):** the menu does not say "only 3 left", only the cart does; "Leave that out" drops all six, it does not offer three; "Available again" reads odd after a reduction; an unsent cart vanishes without a word after Paid; on Table QR the label "In Urdu" stands higher than "In English" and there is no word "saved"; a very tall photo pushes the page down; an owner who may only read sees English lines on the Urdu deal page, a Save button and the title "Edit item"; the phone number looks turned while it is typed.
 
-**Money check, `402a556730a0` (the lead, 30 Dec 06:10):** the kit has its own copy of the restaurant for `main`'s code (`base-main`), the copy of 02q stays as it is. Hub, cloud, devices, printers and the day come up on it (06:38). The build of the screens waits for the place of the heavy jobs.
+**FOR THE LEAD, money check on `402a556730a0` (QA, 30 Dec 07:33): DONE, NOT CLEAN. Two majors.** Every word is in the kit (Bugs M-1 to M-5, scenarios 31 to 34).
+
+| Bug | Class | What | For |
+|---|---|---|---|
+| M-1 | A, **major** | The money is taken (2,132), then the waiting void is APPROVED (due 1,340): the desk never says "give back Rs 792" and the bill cannot be closed; "Already paid -1,340", "Give change 368" stays. Way out: Remove, take 1,340 again. QA: looks like 02q's P1-23 (then P1-32, P1-33, P2-4), whose Give back is not in this build | the lead, PC-3 |
+| M-2 | A, **major** | FB-1 does not reach "Ready to serve": Bilal signed out, food ready on G4 and G2, the manager got nothing. QA's guess from the code: `READY_TO_SERVE` has `lead_fallback: false` (`apps/hub/src/kds/kinds.ts`), the repair runs only where it is true; its test uses a made-up kind | the lead, 01d FB-1 |
+| M-3 | A, minor | Open orders on the dine-in floor calls every live table "Dine-in · abandoned", a dash for the time (`orders.dine_in`, `OpenOrdersRow.tsx`) | the lead, OO-1 |
+| M-4 | A, minor | Urdu desk: the reason why a bill cannot close is in English inside the Urdu sentence | the lead, PC-1 to PC-3 |
+| M-5 | A, minor | Tax inside, service 10 %: two equal Naan give back 45, then 43; the sum, 88, is right | the lead, RT-1: accept or repair |
+
+- **OK:** M1, all back = exactly what was paid (2,178 cash and card; tax added, with and without service), credit notes on paper. M2: a dish not weighed takes nothing; money never twice (lost answer, cut line, leaving the bill); a REJECTED void closes. M3: read out = board = bill = slip, prepaid, free, tax inside, Urdu. DN-109. The drawer: 21,045 counted = expected.
+- **Not tested:** a second cash desk (the kit has one cashier device); M-1 with card.
+- **QA's remarks, no bugs:** Split is grey without a reason when one unpaid round is left; the return sheet of a card bill says cash before the way is chosen; the kitchen slip of a prepaid delivery says NOT PAID; a prepaid delivery first reads out the cash total; the slip of a free delivery still lists the charge line; a change of the tax moves the due of a rider who is not settled yet.
+- I looked at none of the causes: your branch. The kit goes back to this branch now; for a repaired money build name the commit here, the kit keeps `main`'s restaurant ready (`base-main`), a change takes some minutes.
 
 **For the lead to know:** QA's scenario 4 says a dish "from the counter" has no minutes. The rows P-2 do not say so and the code does not do it: in the kit Raita, Soft drink and Chai read "about 4 min" (1 minute of work and the padding); only a dish marked ready-made reads "ready now". I leave it as the spec has it. If the counter shall have none, a line in P-2, please.
 
