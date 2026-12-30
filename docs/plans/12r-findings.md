@@ -180,7 +180,7 @@ A finding marked **money** (money, permission, customer data) stands on **FOR RE
 
 <!-- kit: everything below is written by kit.sh sync -->
 
-Kit at 2026-12-30 21:21, commit under test d5f5d2fa4. open: A 23 (0 blocker, 3 major), B 0, C 0; 76 in all; 192 results; last message: RESTART READY d5f5d2fa4
+Kit at 2026-12-30 21:24, commit under test d5f5d2fa4. open: A 23 (0 blocker, 3 major), B 0, C 0; 76 in all; 192 results; last message: RESTART READY d5f5d2fa4
 
 ### Open
 
@@ -435,7 +435,7 @@ Phase K 68, found while testing R-44 and R-60 again. Hamza's phone (3304), 390x8
 - 2026-12-30 19:19 LEAD NOTE: yours, now: the day cannot be closed on a phone without that box. The row breaks into lines at 390 and 360, box, Save and "Short" always on the screen, also with card refunds (two boxes)
 - 2026-12-30 19:49 FOR REVIEW: ef36bec74 the row had one line of fixed widths. Up to 1,000 px it breaks into lines: the box and Save side by side, 'Short' or 'Matches' under them, Save does not move while one types. With card refunds both boxes. Test: 05-desk-qa19.spec.ts [R-68], 390, 360 and 800, en and ur, the reason's box too.
 
-#### **R-69** A minor · **REOPENED** · A payment nobody recorded, in Urdu: time and number of orders run together, '5:55 PM, 1 order' reads '15:55 PM'
+#### **R-69** A minor · **FIXED** · A payment nobody recorded, in Urdu: time and number of orders run together, '5:55 PM, 1 order' reads '15:55 PM'
 
 Phase J 3.7a row 10, found while testing R-51 again. Counter 3301, full window, ur, Sana. Found at b7d0ec6a7.
 
@@ -449,6 +449,7 @@ Phase J 3.7a row 10, found while testing R-51 again. Counter 3301, full window, 
 - 2026-12-30 18:07 written down
 - 2026-12-30 18:30 FIXED: 64c1637da the time had no isolation beside the number. Test: 12r-returns.spec.ts [row 10] (ur). Rider trips was read by QA and is right.
 - 2026-12-30 18:56 REOPENED: QA on 4937796c8, 3301 ur: half right. The number of orders no longer runs into the time. But the time is now turned round: 'PM 6:42' and 'PM 6:50' (screenshots 1250, 1274); CORRECT '6:42 PM', as on every other screen, amounts and times never reversed. CAUSE: DoorList.tsx:542 puts day and time in ONE bdi; it starts with the Urdu 'today', so all of it runs right to left. The time needs its own bdi, or dir=ltr, without the day. The new test ([row 10] ur) did not catch it: it should look at the time alone.
+- 2026-12-30 21:24 FIXED: 42a70b520 the day and the time were one piece that starts with the Urdu 'today', so all of it ran from the right. The time is now a left-to-right piece of its own, in the list and in the title of the next window. The test looks at the time alone: the hour stands left of PM (fails with the old code). NOT in the kit yet: it comes with the next restart.
 
 #### **R-70** A major · money · **FOR REVIEW** · New with the fix of R-48: after a settle with counted notes the window is empty: 'Bilal is settled' and its buttons are out of sight above
 
