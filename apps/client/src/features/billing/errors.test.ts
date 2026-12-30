@@ -36,6 +36,12 @@ describe('[05 §8 Errors; §9] billingErrorKey (task 43a)', () => {
     expect(billingErrorKey('PERMISSION_DENIED', { reason: 'outside_scope' })).toBe('errors.PERMISSION_DENIED.outside_scope');
   });
 
+  // ⚠️ 12r QA R-12: cash, a discount, a comp taken off: wherever the bill is frozen because nobody said where the bag is
+  it('[12r R-12] DELIVERY_BILL_FROZEN of a Came back asks for the bag; of one that is out, not', () => {
+    expect(billingErrorKey('DELIVERY_BILL_FROZEN', { order_id: 'O', state: 'came_back' })).toBe('errors.bag_not_checked');
+    expect(billingErrorKey('DELIVERY_BILL_FROZEN', { order_id: 'O', state: 'out' })).toBe('errors.DELIVERY_BILL_FROZEN');
+  });
+
   it('an unknown reason never shows a raw key: the generic text', () => {
     expect(billingErrorKey('SHIFT_NOT_OPEN', { reason: 'something_new' })).toBe('errors.UNKNOWN');
     expect(billingErrorKey('BILL_SPLIT_INVALID', {})).toBe('errors.UNKNOWN');

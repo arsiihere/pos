@@ -139,6 +139,8 @@ export function billingErrorKey(
     if (code === 'DAY_CLOSE_BLOCKED') return one === '' ? 'admin_stock.errors.DAY_CLOSE_BLOCKED' : 'admin_stock.errors.DAY_CLOSE_BLOCKED_one';
     return 'errors.UNKNOWN';
   }
+  // ⚠️ 12r QA R-12 (RC-8): a Came back is frozen only while its bag is not answered
+  if (code === 'DELIVERY_BILL_FROZEN' && details['state'] === 'came_back') return 'errors.bag_not_checked';
   // ⚠️ 12r v0.10 §3.7a: RemovePayment of cash that already went back to its rider
   if (code === 'DELIVERY_STATE_CHANGED' && details['reason'] === 'cash_given_back') return 'errors.DELIVERY_STATE_CHANGED.cash_given_back';
   // ⚠️ 05 v1.0.41 DB-6: SetServiceCharge on a takeaway / parking bill
