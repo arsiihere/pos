@@ -32,6 +32,9 @@ A finding marked **money** (money, permission, customer data) stands on **FOR RE
 - R-06 REVIEWED 3428818cd: read, right. The charge line follows `LinePriceSet`; kit only. QA may test it again
 - R-08 REVIEWED 006eb55fe: read, right. `static_qr` with its wallet is what the owner app writes; kit only. Your question: the owner app makes and edits only `static_qr` and `card` methods, no seed or migration in the cloud makes a `wallet` one, so it is no kind A. QA repeats the wallet scenarios at the counter, To verify, shift close and day close
 - R-03 NOTE: read c10093669 as well, right. Wish "how long he must wait": not in this version.
+- R-01 BACK: yours again, the spec is written: 12r v0.11 RT-4 and §6.6, see my NOTE. Build it now, before the APK for the emulator
+- R-05 BACK: yours again, with R-01 in one fix: 12r v0.11 RT-4, see my NOTE
+- R-02 BACK: yours again, the spec is written: 12 v1.10 DR-2 and 12r v0.11 §4.3 D-2, see my NOTE
 
 <!-- kit: everything below is written by kit.sh sync -->
 
