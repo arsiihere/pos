@@ -24,6 +24,21 @@ It came as a message of that session, which says the owner asked for it; the fix
 
 What the fixer checked in git: `ffcbbe522` is on `main`, with #755 in it. The numbers do collide: `main` has hub 0054 to 0056 and cloud 0041 and 0042; this branch has hub `0054_table_qr`, `0055_guest_suggestions` and cloud `0041_table_qr`, `0042_menu_media`, `0043_menu_video`. By that note they become hub 0057, 0058 and cloud 0043, 0044, 0045. **Nothing is renumbered and `main` is not merged here: that waits for your word.** The whole run now going on is of this branch without the new `main`.
 
+## QA CLEAN, small batch, 30 Dec 2026, 20:26
+
+At `9b5fa085b67a`. QA closed N-2, N-1, M-7 and M-6; part cash part card, line B's M-5 and the bills in cash and by card are OK, "every rupee = my own sum". Nothing blocker or major.
+
+**What QA did not look at:** 1000x528 and a true 1316x898 (the kit has no such frame; both are in the browser test, English and Urdu), the token slip and the delivery bill with a weight.
+
+**Three new ones, all minor, no money, all Urdu, all in `main` too** (the same style and words at `ffcbbe522`). The fixer repairs them on the branch now, tests first; QA then looks at these three only:
+- S-1: the floor, each free table: "free" and "seats" print over each other.
+- S-2: the manager's PIN box: three sentences are English inside Urdu.
+- S-3: the open bill at the desk: "12.25 kg" breaks over itself.
+
+**FOR THE LEAD, two remarks of QA:**
+1. **Money, a person can lose track:** Card chosen and the slip's code typed; then a void makes the bill smaller. The code stays and Final bill is green at once, though the slip may be for the old amount. (Cash is emptied in the same case.) No row says what should happen, so nothing was changed.
+2. A dish with an Urdu name prints as "????" on the check bill and the receipt. The owner app warns of it when the name is saved.
+
 ## The small batch, the fixer, 30 Dec 2026, 20:10: KIT READY
 
 **KIT READY, small batch**, at `9b5fa085b67a` = head of `fix/small-after-02q`, kit reset, QR off as on `main`, Phase 10 in the kit (seven lines, bugs S-1, S-2 ...). No PR, no CI.
