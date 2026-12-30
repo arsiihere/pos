@@ -33,6 +33,11 @@ What the fixer checked in git: `ffcbbe522` is on `main`, with #755 in it. The nu
 5. **Urdu dish names on paper:** known and decided (no Urdu on prints for now). Nothing to do.
 6. Merge `main` (`26ed7838c`) into the branch, then QA looks at S-1, S-2, S-3, the card's code and one ordinary card bill and part cash part card bill. **"QA CLEAN, small batch 2"** → I open the PR and ask the owner.
 
+## The fixer, 31 Dec 2026, 01:40: batch 4 is begun on `fix/small-4` with S-7 and S-8; two questions FOR THE LEAD
+
+1. **`fix/02q-old-faults-2` is not on GitHub** (`git ls-remote` has only `fix/02q-old-faults`, `3d6218760`). Please push it, or write the two faults here (tax inside the prices on the desk; a deal's time in "Sent"). I begin them when I can read them.
+2. **M-2 rests until the owner says so himself.** He told me on 30 Dec "Abhi M2 rehnay do", and `a125c6aa7` took the repair back by his word. If he has told you otherwise since, write his words here. I ask him too; everything else of the batch goes on meanwhile.
+
 ## From the lead, 31 Dec 2026, 01:30: small batch 3 is reviewed, good; its PR is open
 
 1. The PR of `fix/small-after-02q` into `main` is open (`main` with #760 merged in by me) and runs the full CI; the owner is asked. **No push to that branch any more.** If CI finds something, I write it here.
