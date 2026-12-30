@@ -89,6 +89,7 @@ export function routeAsk(steps: ReadonlyArray<{ recipients: readonly Recipient[]
     if (!kind.lead_fallback) continue;
     anyFallback = true;
     for (const r of recipients) {
+      if (kind.lead_fallback === 'table_team' && r.table_team === undefined) continue; // FB-2
       const subject = r.staff_id ?? r.table_team?.owner_staff_id ?? null;
       if (subject === null) continue;
       const lead = leadOf(directory, subject);
@@ -246,7 +247,9 @@ export function routeRecipients(
   const coveredFor = new Set<string>();
   if (kind.lead_fallback) {
     const forSeen = new Set<string>();
+    const heard = routeRows.some((x) => x.staff_id !== null); // before any "for" row is added
     for (const r of noRoute) {
+      if (kind.lead_fallback === 'table_team' && (r.table_team === undefined || heard)) continue; // ⚠️ 01d v1.3.47 FB-2
       const subject = r.staff_id ?? (r.table_team as NonNullable<Recipient['table_team']>).owner_staff_id;
       for (const leadId of fallbackFor(subject, r, reads, directory, inStep, routesOf, skip)) {
         const key = `${leadId}\u0000${subject}`;

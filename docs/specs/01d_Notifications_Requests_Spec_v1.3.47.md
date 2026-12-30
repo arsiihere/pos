@@ -7,6 +7,7 @@
 | Row | Change |
 |---|---|
 | FB-1 | §3.4.2, §3.4.3: the person who has no route is left out of every level of their own fallback, and the chain goes on. Until now it ended there: at a table of the holder's own plan the holder is the zone's order taker too, so when they had signed out the managers were never asked, and "Ready to serve" rang nowhere. Somebody who is already in the step still ends the chain (v0.4 #5). |
+| FB-2 | §3.5 `lead_fallback` takes a third value, **`'table_team'`**: the fallback of §3.4.3 runs only for the holder of a table (a `table_team` target), and only while the step reaches no person of the table at all (a waiter who hears it is enough). `ready_to_serve` (03b §6.21) uses it, was `false`: with the holder signed out the food rang nowhere at 0 and 1×, and FB-1 never ran for it (QA M-2). Now the next in line, in the end the managers, hear it at once, "for" the holder. A takeaway's Ready (a `person` target) stays as it was: its counter hears it. |
 
 ## v1.3.45
 
