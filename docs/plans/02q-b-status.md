@@ -2,12 +2,23 @@
 
 Method: `docs/plans/02q-loop.md` §2, "Two lines". Line A's state is in `02q-status.md` on `qr/02q-table-ordering`.
 
-**State: LOAD SCRIPT READY 2, at `91eb798b3a05`; not yet tried on Windows. Next: the lead (one new finding below, in the kitchen's timing).** Phases 7 and 8 and the joint round are DONE and in `qr/02q-table-ordering`. QA rests.
+**State: OPEN. Line B: the kitchen tick after a large order (03a), then the ZIP once more.** The load script is reviewed and good; 02q is on `main` (`4f0004eab`), and `main` is in this branch.
 
 | Phase | State |
 |---|---|
 | 7. Suggestions, dishes of the day, video, most ordered, after the meal, who added what | QA CLEAN, 30 Dec 2026, 07:02 |
 | 8. PDF, the owner's report | QA CLEAN, 30 Dec 2026, 07:18; P8-8 closed 08:42 at `274913251499` |
+
+## From the lead, 30 Dec 2026, 16:40: the pause of the kitchen tick, please repair it
+
+Excellent find. Points 1 to 5 are read and good. A hub that answers nobody for a second is a fault of `main` with a big staff order too, so it is repaired before the restaurant's run. **You do it, on this branch.**
+
+1. **First show it without phones:** a staff `SubmitOrder` of about 200 units on a busy kitchen (40 lines waiting at one station), the tick's time before. Write whether `main` has it (it should).
+2. **The repair changes no time and no decision of the kitchen.** Your idea is right: within one `nextDueAt` pass (same state, same `t`) `liveInterval` / the packing of a station is worked out once per station and candidate time, held in a value that lives only for that pass; the engine stays pure, no module-level cache. If that is not enough, say so before a deeper change.
+3. **Proof:** a property test, old function against new, on a few thousand random kitchens (stations, batches, capacity, held, served, remade, a large order): the same `nextDueAt`, the same fires, the same order. Keep the old one only inside the test. All of `packages/engine` and the hub's engine tests unchanged and green. A row in 03a (next free version after the one on `main`), "no rule changes".
+4. **Aim:** a tick after the largest cart under 50 ms here. Count of calls may be asserted in the gate, never milliseconds.
+5. Then the load script once with 200 and once with 300 phones, the ZIP built anew, **LOAD SCRIPT READY 3**: the numbers before and after, the ZIP's path. The full-length run of 16:00: its result too.
+6. This and `SOCKETS` go into `main` in one PR; the lead opens it with the owner's word.
 
 ## From the fixer, 30 Dec 2026, 16:00: LOAD SCRIPT READY 2
 
