@@ -150,6 +150,78 @@ describe('[05 v1.0.110 PC-8] the block comes with no word to this counter', () =
   }, 15_000);
 });
 
+// QA, small batch: the slip said the old amount, a void made the bill smaller, and Final bill was green with the old code
+describe('[05 v1.0.110 PC-10] the amount due changes under a typed code', () => {
+  const type = async (text: string) => {
+    for (const k of text) await press(k);
+  };
+  const kheer = (d: FlowsFixtureDesk) => d.internals().bills.get('seat-T7') !== undefined && d.internals().find({ seating_id: 'seat-T7' })!.lines.push([1, 'Kheer', 500]);
+  const heard = async () => {
+    clock += 4_000; // past this desk's own change
+    act(() => live?.());
+    await wait(150);
+    await flush(12);
+  };
+  it.each([
+    ['*', 'QA1234', /Rs 5,996 → Rs [\d,]+/],
+    ['-', 'TID7041', /Rs 5,996 → Rs [\d,]+/],
+  ])('method %s: the code goes, Final bill is dead, the panel says the two amounts; the code typed again pays', async (key, typed, said) => {
+    const d = await desk();
+    await open('T7');
+    await press(key);
+    await type(typed);
+    expect($('.dk-paid')!.getAttribute('aria-disabled')).not.toBe('true');
+    kheer(d);
+    await heard();
+    expect(pay$()).toMatch(said);
+    expect(pay$()).not.toContain(typed);
+    expect($('.dk-paid')!.getAttribute('aria-disabled')).toBe('true');
+    await press('Enter');
+    await flush(12);
+    expect(count(d, 'AddPayment')).toBe(0);
+    await type(typed);
+    await press('Enter');
+    await flush(16);
+    expect(count(d, 'AddPayment')).toBe(1);
+  });
+
+  it('a bill read again with the same amount empties nothing', async () => {
+    await desk();
+    await open('T7');
+    await press('*');
+    await type('QA1234');
+    await heard();
+    expect($('.dk-paid')!.getAttribute('aria-disabled')).not.toBe('true');
+    expect(pay$()).not.toContain('The bill changed');
+  });
+
+  it('no word came: the hub refuses the old amount, and the code goes then', async () => {
+    const d = await desk();
+    await open('T7');
+    await press('*');
+    await type('QA1234');
+    kheer(d);
+    await press('Enter');
+    await flush(20);
+    expect(d.internals().bills.get('seat-T7')!.payments).toHaveLength(0);
+    expect(pay$()).not.toContain('QA1234');
+    expect($('.dk-paid')!.getAttribute('aria-disabled')).toBe('true');
+  });
+
+  it('Urdu: its own words', async () => {
+    const d = await desk();
+    setLanguage('ur');
+    await show(d);
+    await open('T7');
+    await press('*');
+    await type('QA1234');
+    kheer(d);
+    await heard();
+    expect(pay$()).toContain('بل بدل گیا');
+    expect(pay$()).not.toContain('QA1234');
+  });
+});
+
 describe('[05 v1.0.105 PC-2] after the money', () => {
   it.each([
     ['weight_pending', 'needs a weight: Chicken Karahi · Full'],

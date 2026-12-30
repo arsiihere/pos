@@ -323,6 +323,8 @@ export function withoutHeld(b: DeskBill, paid: boolean): DeskBill {
 /** ⚠️ 05 v1.0.58 QA6-33 (R6-33): a card code typed and not yet paid, by bill (row key) — kept for the page's life, so a
  *  desk that is mounted again (the hub restarted, the shell re-read the session) gives it back on that bill's Card */
 const TYPED_CODES = new Map<string, string>();
+/** ⚠️ 05 v1.0.110 PC-10: the amount due each typed code or wallet reference was typed for (bill | method | split | mode | part) */
+const TYPED_DUE = new Map<string, number>();
 
 /** QA5-35: this desk's drop requests by alert id (kept while the page lives: a desk re-mount keeps the names) */
 const DROP_LABELS = new Map<string, string>();
@@ -1090,6 +1092,25 @@ export function DeskScreen(p: DeskScreenProps) {
   useEffect(() => {
     if (done !== null && selKey !== null) TYPED_CODES.delete(selKey);
   }, [done]);
+  // ⚠️ 05 v1.0.110 PC-10: a slip's code belongs to the amount it was typed for. That amount due changed (a void, a
+  // discount, an item) → the code goes, and the panel says from what to what, so the cashier compares the slip. Not while
+  // this desk's own pay is on its way; another card or wallet has its own amount
+  const typedRef = method === 'card' ? code : method === 'qr' ? reference : '';
+  const typedKey = method === null || methodMode === null || payingSplit === null || done !== null ? null : `${selKey}|${method}|${payingSplit.split_no}|${methodMode.mode_id}|${part?.amount ?? ''}`;
+  useEffect(() => {
+    if (typedKey === null || sending || unsent.current !== null) return;
+    const was = TYPED_DUE.get(typedKey);
+    if (typedRef !== '' && (was === undefined || was === due)) return void TYPED_DUE.set(typedKey, due);
+    for (const k of [...TYPED_DUE.keys()]) if (k.startsWith(`${selKey}|${method}|`)) TYPED_DUE.delete(k);
+    if (typedRef === '') return;
+    setCode('');
+    setReference('');
+    setJunk(false);
+    setCodeBack(false);
+    setBlockPaid(false);
+    const said = fill(t('billing.desk.bill_changed'), { from: money(was!), to: money(due) });
+    setErr((e) => (typeof e === 'string' && e.includes(money(due)) ? e : said)); // said once
+  }, [typedKey, typedRef, due, sending]);
   const pickMethodRef = useRef(pickMethod);
   pickMethodRef.current = pickMethod;
 
