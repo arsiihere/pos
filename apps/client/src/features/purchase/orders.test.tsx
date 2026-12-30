@@ -404,6 +404,20 @@ describe('an item that is enough', () => {
     expect(($('[name="until"]') as HTMLSelectElement).value).toBe('2026-12-29');
     expect(($('[name="there.TI"]') as HTMLInputElement).value).toBe('4');
   });
+  it('[QA P8B-43; O-6] goods that came after the amount was written: the box is empty again, nothing is ordered twice', async () => {
+    await open();
+    await type('there.TI', '8');
+    expect(say('[data-look="TI"]')).toContain('Order 30 pieces');
+    m.unmount();
+    hub.needs = needs({ as_of_seq: 140, items: needs().items.map((i) => (i.stock_item_id === 'TI' ? { ...i, changed_seq: 131 } : i)) });
+    m = mount();
+    await open();
+    expect(($('[name="there.TI"]') as HTMLInputElement).value).toBe('');
+    expect(say('[data-look="TI"]')).not.toContain('Order 30');
+    await type('there.TI', '28');
+    expect(say('[data-look="TI"]')).toContain('Enough');
+    expect(($('[name="there.TI"]') as HTMLInputElement).value).toBe('28');
+  });
   it('[O-12, QA P8A-21] the line of an order opens that order, also a late one', async () => {
     hub.needs = needs({ open_lines: [openLine(41, 'KT', '2026-12-28'), openLine(43, 'NS', '2026-12-28'), openLine(37, 'KT', '2026-12-27')] });
     hub.open = [order(41), order(43), order(37, { late: true, due_date: '2026-12-27' })];

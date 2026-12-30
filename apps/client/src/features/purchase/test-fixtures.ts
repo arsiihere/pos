@@ -6,7 +6,7 @@ const KG = [{ unit_name: 'g', num: '1', den: '1' }, { unit_name: 'kg', num: '100
 const from = (supplier_id: string, pack_qty: number | null, rate: number | null, business_date = '2026-12-24'): OrderNeedsItem['suppliers'][number] => ({ supplier_id, listed: true, pack_qty, lead_days: 1, last_rate: rate === null ? null : { rate_minor: rate * 100, business_date } });
 export const item = (stock_item_id: string, name: string, over: Partial<OrderNeedsItem> = {}): OrderNeedsItem => ({
   stock_item_id, name, code: null, stock_unit: 'g', units: KG, in_recipe: true, need_about: false, there: { qty: 20_000, came: 0, wasted: 0, used: 30_000, prepared: 0, about: false }, why_not: null,
-  last_count: { business_date: '2026-12-27', qty: 50_000 }, not_included: [], limits: null, safety_bp: 1_000, suppliers: [], ...over,
+  last_count: { business_date: '2026-12-27', qty: 50_000 }, changed_seq: 0, not_included: [], limits: null, safety_bp: 1_000, suppliers: [], ...over,
 });
 export const openLine = (order_no: number, supplier_id: string, due_date: string, over: Partial<OrderNeedsOpenLine> = {}): OrderNeedsOpenLine => ({
   order_id: `O${order_no}`, order_no, order_line_id: `O${order_no}-1`, supplier_id, stock_item_id: 'CH', name: 'Chicken', stock_unit: 'g', qty: 24_000, due_date, waits: false, at: Date.UTC(2026, 11, 28, 11, 2), by_name: 'Hamza', last_seq: 70, came: null, ...over,

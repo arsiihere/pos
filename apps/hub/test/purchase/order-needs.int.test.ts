@@ -479,3 +479,23 @@ describe('[15 O-1, O-3, O-7, O-12] orders, suppliers and limits', () => {
     expect(branchConfig()).not.toBeNull();
   });
 });
+
+it('[QA P8B-43; O-6] each item says when it last moved or was counted: a delivery, waste, a count, not a sale', async () => {
+  const last = () => kit!.hub.deps.db.prepare('SELECT MAX(seq) FROM events').pluck().get() as number;
+  await start();
+  open('2025-12-29T12:00:00');
+  const changed = async () => item(await needs(), 'CUPS').changed_seq;
+  expect(await changed()).toBe(0);
+  const written = last();
+  sell(3);
+  expect(await changed()).toBe(0);
+  await receive('CUPS', 40);
+  const came = await changed();
+  expect(came).toBeGreaterThan(written);
+  await waste('CUPS', 1, 'raw');
+  const thrown = await changed();
+  expect(thrown).toBeGreaterThan(came);
+  expect(item(await needs(), 'MEAT').changed_seq).toBe(0);
+  await count({ CUPS: 39 });
+  expect(await changed()).toBeGreaterThan(thrown);
+});

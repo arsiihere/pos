@@ -8,7 +8,7 @@ import { minorOf as rupeesOf, typedRupees } from '../suppliers/forms';
 import { NewSupplier } from '../suppliers/SuppliersScreen';
 import { usePurchaseReads } from './api';
 import { useMoved } from './useMoved';
-import { boxText, cameKey, cameLines, cardsOf, EMPTY_ORDER, groupBy, homeless, itemStates, lateLines, mustFinish, ofToday, platesOf, rateKey, rateOf, totalOf, wrongPlates, type Card, type DraftLine, type ItemState, type OrderDraft } from './model';
+import { boxText, cameKey, cameLines, cardsOf, EMPTY_ORDER, groupBy, homeless, itemStates, lateLines, lookAgain, mustFinish, ofToday, platesOf, rateKey, rateOf, totalOf, wrongPlates, type Card, type DraftLine, type ItemState, type OrderDraft } from './model';
 import { CloseDialog, MoveDialog, OrdersPage, type Closing, type OrderAt } from './Orders';
 import { LinesTable, PaperBox, SendBox } from './SendBox';
 import { amount, at, between, boxUnit, countAge, day, joined, lateText, longDay, named, num, perUnit, po, rs, someSent, stop, weekday, when } from './words';
@@ -62,6 +62,8 @@ function Goods({ onBack, onOrders, onCame }: { onBack: () => void; onOrders: (at
     if (!mustFinish(stored)) last.current = null;
     setStored((d) => ofToday(d, read.data.today));
   }
+  // not while an order waits for its answer: it goes out again as it was sent
+  if (read.k === 'ready' && !mustFinish(stored) && lookAgain(stored, read.data) !== stored) setStored((d) => lookAgain(d, read.data));
   // another day is on its way: what stands here stays until it is here
   const data = read.k === 'ready' ? read.data : read.k === 'loading' ? last.current : null;
   const [names, setNames] = useState<Record<string, string>>({});
@@ -101,7 +103,7 @@ function Goods({ onBack, onOrders, onCame }: { onBack: () => void; onOrders: (at
         onBack={() => (void again(), edit((d) => (mustFinish(d) ? d : { ...d, cards: [] })), setView({ k: 'order' }))}
         onFinish={() => {
           // stored at once: this page goes with the same tap, and a state change on its way would go with it
-          save(key, { ...EMPTY_ORDER, today: data.today, plates: draft.plates, there: draft.there, until: draft.until, not_it: draft.not_it });
+          save(key, { ...EMPTY_ORDER, today: data.today, plates: draft.plates, there: draft.there, there_seq: draft.there_seq, until: draft.until, not_it: draft.not_it });
           onOrders();
         }}
       />
@@ -413,7 +415,7 @@ function MainPage({ data, draft, states, supplier, edit, onCame, onBack, onOrder
                           {(s.there === null || s.open || (s.qty ?? 0) > 0) && <Late s={s} data={data} />}
                           <Waits s={s} today={data.today} />
                         </span>
-                        <QtyBox name={`there.${i.stock_item_id}`} label={`${po('there')}: ${i.name}`} unit={i.stock_unit} value={typed} bad={bad} hint={i.why_not === 'used_not_known' && i.last_count !== null ? boxText(i.last_count.qty, i.stock_unit) : ''} onChange={(v) => change((d) => ({ ...d, there: { ...d.there, [i.stock_item_id]: v } }))} />
+                        <QtyBox name={`there.${i.stock_item_id}`} label={`${po('there')}: ${i.name}`} unit={i.stock_unit} value={typed} bad={bad} hint={i.why_not === 'used_not_known' && i.last_count !== null ? boxText(i.last_count.qty, i.stock_unit) : ''} onChange={(v) => change((d) => ({ ...d, there: { ...d.there, [i.stock_item_id]: v }, there_seq: { ...d.there_seq, [i.stock_item_id]: data.as_of_seq } }))} />
                       </li>
                     );
                   })}
