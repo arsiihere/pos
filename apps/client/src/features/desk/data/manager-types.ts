@@ -1,3 +1,4 @@
+import type { RiderMoneyLine } from '../../billing/rider-lines';
 import type { SupplierDay, ReportDeliveryOpen } from '@pos/domain';
 import type { HubResult } from '../../../api/hub-admin';
 import type { MessageKey } from '../../../i18n/en';
@@ -94,7 +95,7 @@ export interface TodayView {
   /** ⚠️ 12 v1.6 (QA, owner D-16): the day's delivery charges (05 DZ-7 `sales.delivery_charge_minor`); absent = none */
   delivery_charge_minor?: number;
   /** ⚠️ 12 v1.6 (QA, R3-19 (3)): the X's Riders, each with the paper's non-zero lines (05 DZ-4); absent = none */
-  riders?: Array<{ name: string; lines: Array<{ key: MessageKey; minor: number }>; trips: number; delivered: number; came_back: number }>;
+  riders?: Array<{ name: string; lines: RiderMoneyLine[]; trips: number; delivered: number; came_back: number }>;
   shifts: Array<{ name: string; opened_at: number | null; closed_at: number | null; open: boolean; variance_minor: number | null; /** ⚠️ 05 v1.0.54 R5-39: its own line */ not_received_minor?: number }>;
   /** ⚠️ 05 v1.0.47 QA-13 (F42): `not_required` = invoices PRA does not need ("Not needed", never "sending…") */
   fiscal: { acked: number; pending: number; rejected: number; not_required: number };

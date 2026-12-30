@@ -3252,6 +3252,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'billing.report.rider.extra': 'زائد',
   // ⚠️ 12r v0.10 (05 v1.0.107)
   'billing.report.rider.covered': 'واجب، واپسی سے ختم',
+  'billing.report.rider.charged': 'نہیں آئی، ان پر ڈالی گئی',
   'billing.report.rider.lifted': 'اس کے ذمے سے ہٹایا',
   'billing.report.rider.returned': 'ادا کیا ہوا، واپس دیا',
   'billing.report.rider.trips': 'چکر {trips} · پہنچائے {delivered} · واپس {back}',

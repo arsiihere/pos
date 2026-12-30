@@ -5,7 +5,7 @@
 //   4 when it has one (on or off: open floats and receivables still show after delivery is switched off).
 // - `delivery` is absent when the four reads find nothing for the day (R29 additive).
 // Reads: (1) the day's `rider_settlements` by rider; (2) `delivery_trips` dispatched in [opened_at, issued_at] by rider;
-// (3) the day's `rider_receivable_moves` by rider and kind; (4) one UNION ALL: per rider the day's keys (delivered,
+// (3) the day's `rider_receivable_moves` by rider and kind, and what was charged to him (12r QA R-74); (4) one UNION ALL: per rider the day's keys (delivered,
 // came back, Σ minutes placed → delivered), paid OUT keys, refunds owed on a delivery bill, cancelled keys with money
 // held, open floats, open receivables. Amounts in minor units; staff by id only (H16-5).
 // ⚠️ 12 v1.6 (QA 2026-12-21, R3-19 (3)): reads (1), (3) and the keys of (4) take THIS business day, as 05 R-85 does for
@@ -31,7 +31,7 @@ const SETTLED = `SELECT rider_staff_id AS r, SUM(float_minor) AS fl, SUM(should_
 const TRIPS = `SELECT rider_staff_id AS r, COUNT(*) AS n, SUM(float_minor) AS fl
   FROM delivery_trips WHERE dispatched_at BETWEEN @opened_at AND @issued_at GROUP BY rider_staff_id`;
 
-const MOVES = `SELECT rv.rider_staff_id AS r, m.kind AS k, SUM(m.amount_minor) AS amt
+const MOVES = `SELECT rv.rider_staff_id AS r, m.kind AS k, SUM(m.amount_minor) AS amt, COUNT(*) AS n
   FROM rider_receivable_moves m JOIN rider_receivables rv ON rv.receivable_id = m.receivable_id
   WHERE m.business_date = @day
     AND NOT EXISTS (SELECT 1 FROM shifts s WHERE s.shift_id = m.shift_id AND s.opened_at < @opened_at)
@@ -39,7 +39,16 @@ const MOVES = `SELECT rv.rider_staff_id AS r, m.kind AS k, SUM(m.amount_minor) A
                       AND json_extract(e.payload, '$.write_off_id') = m.move_id AND e.recorded_at < @opened_at)
     -- ⚠️ 12r v0.10: a move written by an event of its own (covered, lifted, returned): its id names the event
     AND NOT EXISTS (SELECT 1 FROM events e WHERE e.event_id = substr(m.move_id, 1, instr(m.move_id, ':') - 1) AND e.recorded_at < @opened_at)
-  GROUP BY rv.rider_staff_id, m.kind`;
+  GROUP BY rv.rider_staff_id, m.kind
+  -- ⚠️ 12r QA R-74: what was charged to him for payments that never came: the debt it made (his free extra cash is off it)
+  UNION ALL
+  SELECT rv.rider_staff_id, 'charged', SUM(rv.amount_minor - rv.covered_minor), COUNT(*)
+  FROM rider_receivables rv
+  WHERE rv.kind = 'door_payment' AND rv.business_date = @day AND rv.covered_minor < rv.amount_minor
+    AND NOT EXISTS (SELECT 1 FROM delivery_settled_orders so JOIN events e ON e.stream_type = 'delivery' AND e.stream_id = so.root_order_id
+                      WHERE so.settlement_id = rv.settlement_id AND e.event_type = 'DoorPaymentChargedToRider'
+                        AND json_extract(e.payload, '$.receivable_id') = rv.receivable_id AND e.recorded_at < @opened_at)
+  GROUP BY rv.rider_staff_id`;
 
 // net live money on a key's bills (in − out, removed payments left out)
 const NET = `(SELECT COALESCE(SUM(CASE p.direction WHEN 'in' THEN p.amount_minor ELSE -p.amount_minor END), 0)
@@ -144,6 +153,7 @@ export function deliveryReport(db: Database.Database, config: BranchConfig, d: D
     if (m.k === 'repaid') r.owed_repaid_minor = num(m.amt);
     else if (m.k === 'written_off') r.owed_written_off_minor = num(m.amt);
     // ⚠️ 12r v0.10 (05 v1.0.107 B-1 (h)): each kind of move by its own name
+    else if (m.k === 'charged') r.owed_charged = { count: num(m.n), amount_minor: num(m.amt) }; // 12r QA R-74
     else if (m.k === 'covered') r.owed_covered_minor = num(m.amt);
     else if (m.k === 'lifted') r.owed_lifted_minor = num(m.amt);
     else r.owed_returned_minor = num(m.amt);

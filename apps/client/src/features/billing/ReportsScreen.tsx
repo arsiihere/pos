@@ -1,7 +1,7 @@
 import { supplierDayRows } from '../suppliers/day-rows';
 import type { ReportDocInput } from '@pos/domain';
 import { withShortDate } from '../../i18n/token-label';
-import { riderMoneyLines } from './rider-lines';
+import { riderLineText, riderMoneyLines } from './rider-lines';
 import { defaultBillingSettings } from '@pos/events';
 import { BILL_REOPEN_REASONS_READ, currencyExponent, reportRoundingShown, RETURN_REASONS } from '@pos/domain';
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
@@ -667,7 +667,7 @@ export function ReportBody({ report: r, names, offset, retry }: { report: Report
                 <Fragment key={x.rider_staff_id}>
                   <Row cls="b" k={name(x.rider_staff_id)} />
                   {riderMoneyLines(x).map((l) => (
-                    <Row key={l.key} cls="ind" k={t(l.key)} v={amt(l.minor)} />
+                    <Row key={l.key} cls="ind" k={riderLineText(l)} v={amt(l.minor)} />
                   ))}
                   <Row cls="ind" k={fill(t('billing.report.rider.trips'), { trips: String(x.trips), delivered: String(x.delivered), back: String(x.came_back) })} />
                   {x.avg_delivered_minutes !== null && <Row cls="ind" k={t('billing.report.rider.avg')} v={fill(t('billing.report.rider.minutes'), { n: String(x.avg_delivered_minutes) })} />}
