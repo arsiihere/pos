@@ -44,7 +44,7 @@ What the fixer checked in git: `ffcbbe522` is on `main`, with #755 in it. The nu
 | S-3, "12.25 kg" in the open bill | `03e97aa80` | 05 v1.0.110 PC-9 |
 | **The card's code after a changed bill** | `8e5d09f19` | 05 v1.0.110 PC-10 |
 
-**PC-10 as built:** a code or wallet reference belongs to the amount due it was typed for. Another amount: the code goes, Paid is dead, the panel says once "The bill changed: from → to" (both languages). It holds too when the hub refuses the old amount. The same amount empties nothing. Another card or wallet has its own amount, and in part cash part card the part's own amount counts, so a void that leaves the part as it is keeps the code. A code that comes back after an outage (QA6-33) to another amount should go as well; that case is in the code but has no test of its own.
+**PC-10 as built:** a code or wallet reference belongs to the amount due it was typed for. Another amount: the code goes, Paid is dead, the panel says once "The bill changed: from → to" (both languages). It holds too when the hub refuses the old amount. The same amount empties nothing. Another card or wallet has its own amount, and in part cash part card the part's own amount counts, so a void that leaves the part as it is keeps the code. A code that comes back after an outage (QA6-33) to another amount goes as well (its test: `2ce830fca`, tests only, so the head is one commit past the kit's; it passed at once, the code was there).
 
 Each was seen red first. Checks: typecheck and lint, 1,898 client and print tests on the merged tree; browser: the four of `02b-small-fit`, and the golden day, every `05-desk` file and a delivery day (2 skipped, 150 passed, 0 failed).
 
