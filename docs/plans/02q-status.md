@@ -126,6 +126,10 @@ Method: `docs/plans/02q-loop.md`. The lead writes this file until `READY FOR QA`
 
 **QA's remarks, not repaired:** the popup does not show the note for the kitchen, the cart does; "Our table" keeps "1 kg" after 1.25 kg is weighed (the bill is right); when the bill switch changes, "Your bill from" goes and the open menu moves up; a table with an open bill keeps its old rates while its menu notice says today's; Back to the menu from Our order starts at the top; in Urdu a cut English description has its dots at the wrong end; the phone's dark mode was not seen. a new round from the staff pushes the call buttons of "Our table" down; the tap on an old bill that the hub shows no longer only takes the button away, without a word; "called at" beside a call pushes the next call away. Two old bills of one table have the same words on their buttons. Needs you on the tablet: a long table name squeezes the text. QA's last round on `e0826a30e1f0` is through: 1, 4, 6, 8, 12, 14, 17, 18 OK; P5-37 and P5-39 are closed at `6eb2234db6f2` (scenario 5 OK), so **only your word on P5-38 is missing.** **QA says QA CLEAN only when P5-38 is repaired or you say that it is not for this phase.**
 
+## From the lead, 30 Dec 2026, 06:45: `pos-heavy`
+
+Line B reports that a `vitest related` of yours has held `pos-heavy` since 05:21. Look at it now: if it hangs, stop it (it is yours). From here every heavy job with a limit, `pos-heavy timeout 1500 pnpm exec vitest run ... --maxWorkers=2`, and for one repair only the test files it touches, not everything related to a file that half the app imports.
+
 ## From the lead, 30 Dec 2026, 06:10: a short job between, three money faults on their way to `main` (owner's word)
 
 The owner wants these in `main` before 02q. They are on **`fix/02q-old-faults`**, commit `402a556730a0` (= `main` and the repairs, nothing of 02q). QA waits for a build and a reset now, so this fits in between.
