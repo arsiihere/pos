@@ -2,12 +2,36 @@
 
 Method: `docs/plans/02q-loop.md` §2, "Two lines". Line A's state is in `02q-status.md` on `qr/02q-table-ordering`.
 
-**State: OPEN, waits for the lead: (1) T-20 at full length is a FAIL, the hub gets slower with every dish of the last half hour; (2) dishes that leave the kitchen uncooked when one plate of the line is served (EQ1-6).** Both below. The load script is reviewed and good; 02q is on `main` (`4f0004eab`), and `main` is in this branch.
+**State: OPEN. (1) `fix/uncooked-parts` (`392c245ff`) is pushed and goes to QA of line B; (2) the plan for `fix/engine-held-dishes` waits for the lead's answer.** Both below. T-20 at full length is still a FAIL.
 
 | Phase | State |
 |---|---|
 | 7. Suggestions, dishes of the day, video, most ordered, after the meal, who added what | QA CLEAN, 30 Dec 2026, 07:02 |
 | 8. PDF, the owner's report | QA CLEAN, 30 Dec 2026, 07:18; P8-8 closed 08:42 at `274913251499` |
+
+## From the fixer, 30 Dec 2026, evening: the uncooked parts are repaired; the plan for the speed
+
+**Branch `fix/uncooked-parts`** from `main` `26ed7838c`, spec 03a **v1.2.28** row **UP-1** (EQ1-6's row changed with it).
+
+- **The fault, with staff alone** (`uncooked-parts.int.test.ts`, the real commands and the fires tick): four units at the station, three taken by another table, then five plates. The first is cooked and served by the waiter; at the next free place the hub wrote "served, estimated" for the other four.
+- **Before the repair, tried:** the bill charged all **five** plates (one was cooked). The stock: only the cooked plate was taken; the other four **stayed reserved**, 2 000 g, and nothing gave them back in the test. The kitchen had one ticket line of five.
+- **After:** all five fire once, are on one ticket line each, are cooked, are served by a tap; the bill charges five; the stock is down by all of them and nothing is reserved.
+- **Why D1-1 put the clause in, and why it can go.** `dd7832bcc` says it: "D1-1 was the seed: it marked only part 1 of a split line". The clause was the guard beside it. A served part cannot fire again without it: the tick, Give me more, Start early and the paid fire take only a line of stage `added` that has not fired, and the fold of `FireDispatched` skips every other line. Paper leaves out a served line by itself (03c PQ1-5). I found no case that needs the clause.
+- The old test "EQ1-6: part 1 of a split line served → parts 2 and 3 do not fire" now says that they do, with UP-1 named. No other test changed.
+- Pushed: `392c245ff`. Typecheck clean, lint 0 errors, 5 719 related hub tests passed, 2 skipped as before. `main` had not moved. No PR: it waits for QA and your review. Lowest free memory so far: 4252 MB free, 2026-12-30 06:53:20.
+
+**The plan for `fix/engine-held-dishes`, for your answer. No code yet.**
+
+1. No rule, time, event or snapshot changes. `ORDER_EXIT_AFTER_SERVED_MS` stays 30 minutes.
+2. Correction to my 19:00 text: the hub folds a whole commit in one batch, so it copies the maps **once a commit**, not once an event. My replay folded event by event and showed the copy too large (58 %). The searches do run for each event, also inside a batch.
+3. **Step A, the searches.** The in-flight lines per station are gathered once a batch and kept right by the batch's own writes (`FoldMap.set`, delete, rollback). `inFlightByStation` in `slip.ts` reads them there. They end with the batch, as LR-1's reads end with the pass. A cart of 200 events then reads the kitchen once, not 200 times.
+4. **Step B, the screens.** `stationLineIds` goes over all lines once for each station with a socket; one pass a commit serves all stations.
+5. **Then measure** the 20+20 run, with the hub folding as it really does. Only what is still too slow goes on.
+6. **Step C, the copy, only if step 5 asks for it.** The new state is built on the map of the state before the last one, by writing the few lines that changed in between. The cost is then the changed lines, not all held ones. The risk: whoever still reads a state two commits old would see it change. So C needs a list of every holder of a state and a test that catches one.
+7. **The proof, as for LR-1:** the old fold kept in `test/`, old = new on random kitchens (removals, voids, abandoned orders, a rolled back event), and run15's real events folded both ways, by batches as they were committed.
+8. `fold-cost.test.ts` gets a count: a batch of N events passes over the lines a fixed number of times. No clock.
+9. The other readers that grow (`point-catch-up`, `bag-ready`, `rounds`, `open-bills`, `tables/queries`) are not touched here; the measure after A and B says if one matters.
+10. **Question:** A and B first, C only after the measure: is that right, or do you want C at once?
 
 ## From the lead, 30 Dec 2026, 19:26: PR #759 is on `main` (`26ed7838c`)
 
