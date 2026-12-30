@@ -622,7 +622,7 @@ describe('[12r R-29] the customer paid a second time on the same trip', () => {
     expect(old).toContain('UNIQUE (bill_key, trip_id)');
     const cols = (d.db().pragma('table_info(delivery_door_payments)') as Array<{ name: string }>).map((c) => c.name).join(', ');
     d.db().exec(`CREATE TEMP TABLE keep AS SELECT * FROM delivery_door_payments; DROP TABLE delivery_door_payments; ${old} INSERT INTO delivery_door_payments (${cols}) SELECT ${cols} FROM keep; DROP TABLE keep; ALTER TABLE door_payment_proofs DROP COLUMN photo_due; DELETE FROM migration_checksums WHERE version >= 60;`);
-    d.db().pragma('user_version = 59');
+    d.db().pragma('user_version = 64');
     expect((await runMigrations(d.db(), { dir, clock: d.h.hub.clock })).applied).toEqual(['0065_door_payments_per_trip.sql', '0066_door_photo_due.sql']);
     expect(d.db().prepare('SELECT COUNT(*) FROM delivery_door_payments').pluck().get()).toBe(0);
     d.h.hub.deps.projections.catchUp(d.db(), 'branch-1');
