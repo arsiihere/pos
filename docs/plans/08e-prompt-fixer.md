@@ -20,7 +20,7 @@ Look at the State line at the top of docs/plans/08e-status.md (git fetch, git pu
 STEP 1: THE KIT FOR PHASES 8C AND 9 (class C work, in the kit only; through `pos-qa kit`)
 - Most of this was prepared while QA finished 8B (08e-loop §3.2): use it. Compare the commit of the State line with the one you prepared; build again when product code differs. QA should start within minutes.
 - No reset at first: put the tested commit on 8B's data (`pos-qa kit build <sha>`), the cloud before the hub: an older cloud refuses the new hub's days. New migrations: none on the hub, two on
-  the cloud (0043, 0044). Compare before and after: every closed sheet, Live stock, balance, open bill, shift, drawer, X, Z, petty cash report and open order the same; no form anywhere, no card,
+  the cloud (0046, 0047). Compare before and after: every closed sheet, Live stock, balance, open bill, shift, drawer, X, Z, petty cash report and open order the same; no form anywhere, no card,
   no row; past days in the owner app say that nothing was sent about forms. An owner app tab open from before the update must be reloaded once.
 - Then build the data, by real commands or taps:
   - 8C: 30 days of deliveries for ten items: two and three suppliers for one item, one supplier only, bad goods charged and not charged, a bill without an amount, one without a supplier, one corrected to another
@@ -45,7 +45,7 @@ STEP 2: BUGS
 - Class C (setup): fix it in the kit, not in product code.
 - The approved design does not change. A wish for another design is class B, not a bug.
 - No other event, command, permission, error code or migration than the spec's, and never change a merged
-  migration (hub up to 0056, cloud up to 0044). 8C only shows and suggests: it changes no stock, cost, order or balance. Money, stock, khata and the engine never read a
+  migration (hub up to 0056, cloud up to 0047; 0043 to 0045 and the hub's 0057 and 0058 are 02q's). 8C only shows and suggests: it changes no stock, cost, order or balance. Money, stock, khata and the engine never read a
   form; a form never stops a day from starting or closing; no answer looks saved before the hub said so. Every answer stays in the log under the day it belongs to. No phone number, bank reference
   or real name in an event, a log or the repo; labels and texts of forms never in a log. If the spec itself looks wrong, stop and write it in the status file
   for the lead.

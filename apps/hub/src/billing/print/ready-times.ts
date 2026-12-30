@@ -1,5 +1,5 @@
 import type { BillHead } from '../commands/ensure-bill.js';
-import type { DocTokenBlock, FiscalSaleInvoiceFields, Identifier } from '@pos/domain';
+import { GUEST_ACTOR_ID, isRealStaffId, type DocTokenBlock, type FiscalSaleInvoiceFields, type Identifier } from '@pos/domain';
 import type { EngineLine, EngineState } from '@pos/engine';
 import type { BranchConfig } from '@pos/events';
 import { billTablesLabel } from '../queries/bill.js';
@@ -97,9 +97,11 @@ export function receiptLabels(
   // ⚠️ 05 v1.0.81 QA21-11: a token of counter-station lines only (Chai: "ready at once", done at its fire) is ready now —
   // the kitchen ticket's READY NOW, the cart's "Now" and the list's "Ready — hand over" — never its padded 12:31
   const counterOnly = token !== null && counterOnlyInvoice(o.state, o.config, o.invoice);
+  // 02q X-9: a guest is no waiter; the table's holder is, and nobody while nobody has taken it
+  const waiter = o.head.seating === null || first === undefined ? null : first.placed_by === GUEST_ACTOR_ID ? o.head.seating.holder_staff_id : first.placed_by;
   return {
     type_label: id === null ? null : customerLabel(kitchenBarText(id)), // ⚠️ 05 v1.0.54 QA5-18 guard
-    waiter_name: o.head.seating !== null && first !== undefined ? nameOf(first.placed_by) : null,
+    waiter_name: isRealStaffId(waiter) ? nameOf(waiter) : null,
     token_block: token === null ? null : counterOnly ? { token, ready_text: null, ready_now: true } : { token, ready_text: receiptReadyText(ready, o.now, o.utc_offset_ms) },
   };
 }

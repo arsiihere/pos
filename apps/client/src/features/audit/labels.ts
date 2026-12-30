@@ -1,4 +1,4 @@
-import { AUDIT_ACTIONS, VOID_REASON_CODES, type AuditAction } from '@pos/domain';
+import { AUDIT_ACTIONS, GUEST_ACTOR_ID, VOID_REASON_CODES, type AuditAction } from '@pos/domain';
 import { isWeighed, itemText, type QtyLine } from '../../i18n/line-qty';
 import { t, type MessageKey } from '../../i18n';
 import { en, fill } from '../../i18n/en';
@@ -46,6 +46,9 @@ export const ACTION_META: Record<AuditAction, ActionMeta> = {
   line_weight_set: { group: 'orders_tables', tone: 'info', icon: 'check' },
   order_boosted: { group: 'orders_tables', tone: 'brand', icon: 'clock' },
   order_cancelled: { group: 'orders_tables', tone: 'danger', icon: 'x' },
+  guest_orders_paused: { group: 'orders_tables', tone: 'warn', icon: 'lock' }, // 02q V-12
+  guest_orders_allowed: { group: 'orders_tables', tone: 'info', icon: 'lock' },
+  table_qr_code_set: { group: 'orders_tables', tone: 'info', icon: 'lock' },
   table_lock_force_released: { group: 'orders_tables', tone: 'warn', icon: 'lock' },
   table_holder_changed: { group: 'orders_tables', tone: 'info', icon: 'user' },
   // Day and stock
@@ -272,7 +275,7 @@ export function outcomeOf(outcome: string | null): { text: string; tone: AuditTo
 
 // ------------------------------------------------------------------------------------------------ reason
 
-const HOLDER_REASONS = ['take_over', 'handover', 'force_move'];
+const HOLDER_REASONS = ['take_over', 'handover', 'force_move', 'claimed'];
 
 /**
  * §5 `reason` = `reason_code[: note]`: a V12 void code shows its words (the note after it); a comp reason is the
@@ -420,3 +423,7 @@ export function methodOf(e: AuditEntryView, detail: Record<string, unknown> = de
   if (detail['on_requester_device'] === true) return 'on_requester_device';
   return null;
 }
+
+/** 02q X-8: who did it; a guest's phone is no member of staff, and its events do not say which guest. */
+export const actorName = (e: Pick<AuditEntryView, 'actor_name' | 'actor_staff_id'>): string | null =>
+  e.actor_name ?? (e.actor_staff_id === GUEST_ACTOR_ID ? t('comp.reason.guest') : null);

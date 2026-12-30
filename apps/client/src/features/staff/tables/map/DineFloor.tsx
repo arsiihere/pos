@@ -4,17 +4,20 @@ import { navigate } from '../../../../app/router';
 import { t } from '../../../../i18n';
 import { fill } from '../../../../i18n/en';
 import { timeText } from '../../../alerts/labels';
+import { useChoosing } from '../../shell/guests-now';
 import { useShell } from '../../shell/hooks';
 import { tableHref } from '../../shell/routes';
 import type { KeptUnsent } from '../../orders/kept-unsent';
 import { useDrafts } from '../../orders/drafts/drafts-context';
 import { useHeldMine } from '../../orders/order-screen/held-list';
+import { tableErrorKey } from '../errors';
 import { queueOf } from '../../orders/queue/enqueue';
 import { ROUND_REFUSED } from '../../orders/queue/queue';
 import type { MapTile, TableMapBody } from '../contracts';
 import {
   approvalsOf,
   callsOf,
+  guestItemsOf,
   floorHref,
   floorSections,
   myFloors,
@@ -125,6 +128,7 @@ export function DineFloor({ alertRows, onNewOrder, map, selected }: DineFloorPro
   const asOfAt = useRef<{ map: TableMapBody | null; at: number }>({ map: null, at: 0 });
   if (asOfAt.current.map !== map) asOfAt.current = { map, at: shell.clock.nowMs() };
 
+  const choosing = useChoosing(shell.live);
   const staffId = shell.me?.staff_id ?? null;
   const nowMs = shell.clock.nowMs();
   const kiosk = shell.device.type === 'cashier_kiosk';
@@ -147,7 +151,7 @@ export function DineFloor({ alertRows, onNewOrder, map, selected }: DineFloorPro
   const scope = tilesOf(selected);
   // ⚠️ 02a v1.1.14 DN-G3: late from the hub's `late_min` for every reader (Q-17's slip rows replaced)
   const needsOf = (tiles: readonly MapTile[]) =>
-    needsYou({ tiles, staffId, role, everyone: filter === 'all', nowMs, calls: callsOf(alertRows, tiles), approvals: role === 'manager' ? approvalsOf(alertRows, tiles) : [] });
+    needsYou({ tiles, staffId, role, everyone: filter === 'all', nowMs, calls: callsOf(alertRows, tiles), guests: guestItemsOf(alertRows, tiles), approvals: role === 'manager' ? approvalsOf(alertRows, tiles) : [] });
   // ⚠️ 01d v1.3.36 QA23-3: a waiting approval this person answers here says "Tap to answer" (shell.answerHere)
   const items = needsOf(scope).map((i) => (i.kind === 'approval' && i.alert_id !== undefined && shell.answerHere?.can(i.alert_id) === true ? { ...i, answerable: true } : i));
   const sections = floorSections(map, { floor_id: selected, filter, staffId, state, nowMs });
@@ -175,6 +179,13 @@ export function DineFloor({ alertRows, onNewOrder, map, selected }: DineFloorPro
     navigate(withFloor(tableHref(item.table_id, item.seating_id), selected));
     // ⚠️ 01d v1.3.36 QA23-3: a waiting approval on the approver's own device opens its Approve / Reject over the sheet
     if (item.kind === 'approval' && item.alert_id !== undefined) shell.answerHere?.open(item.alert_id);
+  };
+
+  /** 02q B-1. The row goes with the alert; somebody faster is as good */
+  const doneGuest = (alert_id: string) => {
+    void shell.tables.closeGuestCall({ alert_id }).then((r) => {
+      if (!r.ok) shell.toasts.show({ text: t(tableErrorKey(r.error)), tone: 'warn' });
+    });
   };
 
   const floorButton = (floor_id: string | null, name: string, count: number, alerts: number) => (
@@ -266,7 +277,8 @@ export function DineFloor({ alertRows, onNewOrder, map, selected }: DineFloorPro
                   unsent={shell.keptUnsent?.table_id === tile.table_id}
                   ordersNotSent={shell.enqueue.ordersNotSentFor?.(tile.table_id) ?? 0}
                   held={heldMine.tables.get(tile.table_id) ?? 0}
-                  callSentAt={shell.localFlags.callSentAt(tile.table_id)}
+                  callSentAt={shell.localFlags.callSentAt(tile.table_id, { seating_id: tile.seating_id, now_ms: nowMs })}
+                  choosing={choosing.get(tile.table_id) ?? 0}
                   zoneAssignee={section.kind === 'floor' ? assignee : undefined}
                   onTap={openTile}
                 />
@@ -309,7 +321,7 @@ export function DineFloor({ alertRows, onNewOrder, map, selected }: DineFloorPro
       {t('orders.open')}
     </button>
   );
-  const needsProps = { items, floorNow: kiosk || floorNow, asOf, utcOffsetMs: shell.clock.utcOffsetMs, onOpen: openItem };
+  const needsProps = { items, floorNow: kiosk || floorNow, asOf, utcOffsetMs: shell.clock.utcOffsetMs, onOpen: openItem, onDone: shell.permissions.allowed('take-order') ? doneGuest : undefined };
   // ⚠️ 02a v1.1.22 DN-72 (QA16-13): the Bill asked chip = the Bill asked rows of the list beside it (Mine or Everyone)
   const counts = stateCounts(scope, nowMs); // ⚠️ 02a v1.1.24 DN-76 (QA17-12): live, as the tiles
   if (role !== 'waiter') counts.BILL_REQUESTED = items.filter((x) => x.kind === 'bill').length;

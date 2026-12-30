@@ -167,7 +167,7 @@ function buildInbox(ctx: QueryCtx): z.infer<typeof AlertsInboxResponse> {
     // 01d v1.3.7 §6 batch 3 / §6.7 (M-5): the viewer's own row read from a session on a device with a counter row of
     // the alert gets the card, so frame, catch-up and inbox agree
     const counter = v.to_device === 1 && counterRow(kind, v.values_json, ctx.device.device_id);
-    const card = counter || cardRule({ deviceTarget: v.to_device === 1, set: place.set, for_staff_id: place.for_staff_id, request: request !== null, canAnswer });
+    const card = counter || cardRule({ deviceTarget: v.to_device === 1, set: place.set, for_staff_id: place.for_staff_id, for_card: kind.for_card === true, request: request !== null, canAnswer });
     alerts.push(
       AlertInboxRow.parse({
         ...(card ? signedInView(v, kind, step, place) : lockOnlyView(v, kind, step, place)),

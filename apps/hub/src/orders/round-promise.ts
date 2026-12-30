@@ -13,9 +13,13 @@ import { customerReadyAt } from '../print/render/ready-at.js';
  */
 export function sentHeldReady(state: Readonly<EngineState>, order_id: string): number | null {
   const order = state.orders[order_id];
-  if (order === undefined) return null;
+  return order === undefined ? null : linesReady(state, order.line_ids);
+}
+
+/** The latest land less carry over these lines; null when none has a plan. 02q §3.6 reads it for a dish made again. */
+export function linesReady(state: Readonly<EngineState>, line_ids: readonly string[]): number | null {
   let at: number | null = null;
-  for (const id of order.line_ids) {
+  for (const id of line_ids) {
     const line = state.lines[id];
     if (line === undefined) continue;
     const t = customerReadyAt(state as EngineState, line);

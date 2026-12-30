@@ -8,6 +8,7 @@ import { showEnqueued, showOrderError } from '../../orders/view/LineActions';
 import type { MapTile, TableMapBody } from '../contracts';
 import { sharedMapStore } from '../map/map-store';
 import '../map/styles';
+import { isNobodys } from '../nobody';
 
 // ⚠️ 01d v1.3.25 DN-16 (desk lead D4; frames WaiterReady, WaiterReady Urdu, WaiterEmpty at 390×844): the waiter
 // phone's Food ready. (a) A row names its table from the alert (the 03b identifier on the card, a merged seating
@@ -55,6 +56,7 @@ function holderText(tile: MapTile | null, staffId: string | null): string | null
   const holder = tile?.holder ?? null;
   if (holder === null) return null;
   if (holder.staff_id === staffId) return t('ph.yours');
+  if (tile !== null && isNobodys(tile)) return t('tables.nobodys');
   return holder.name === null ? null : fill(t('ph.theirs'), { name: holder.name });
 }
 

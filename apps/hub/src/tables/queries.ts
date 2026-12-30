@@ -1,10 +1,11 @@
 import { DomainError, type DeviceType, type TableState } from '@pos/domain';
-import type { BranchConfig } from '@pos/events';
+import { tableQrOf, type BranchConfig } from '@pos/events';
 import type Database from 'better-sqlite3';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { currentDirectory } from '../auth/guards.js';
 import type { StaffDirectory } from '../auth/staff-directory.js';
+import { tileGuests, type TileGuest } from '../guest/tiles.js';
 import { defineQuery, queryRegistry } from '../queries/registry.js';
 import { branchConfig } from '../sync/branch-config-holder.js';
 import { registerCatchUp, type CatchUpPart } from '../ws/catch-up.js';
@@ -84,6 +85,8 @@ export interface MapTile {
   /** ⚠️ 02a v1.1.17 DN-32: held rounds marked "naan after karahi" (02b v1.0.45 DN-B38) */
   naan_held_orders: number;
   held_orders: number;
+  /** 02q §8.2 (additive): the last round a guest's phone sent, on the open bill; absent = none */
+  guest?: TileGuest;
 }
 
 export interface TableMapBody {
@@ -186,6 +189,8 @@ export function tableMapBody(
   }
   // ⚠️ 02a v1.1.9 (05 row T-4): one ask for every open seating of the answer (0 statements with no reader; 1 per reader)
   const marks = tileMarksOf(db, [...bySeating.keys()]);
+  // 02q §8.2: 1 statement, only where phones may order
+  const guests = tableQrOf(config).enabled ? tileGuests(db) : new Map<string, TileGuest>();
   const lockBySeating = new Map(locks.map((l) => [l.seating_id, l]));
   const ordering = orderingOf(db); // ⚠️ 02a v1.1.25 DN-78 (QA17-7): the free tables' "ordering" presences (memory)
   const countBySeating = new Map(counts.map((c) => [c.seating_id, c.n]));
@@ -297,6 +302,7 @@ export function tableMapBody(
         (countRow.get(seated.seating_id)?.unheld_unserved ?? 0) === 0 &&
         (countRow.get(seated.seating_id)?.unheld_food ?? 0) > 0, // review H-10: something was served
       naan_held_orders: countRow.get(seated.seating_id)?.naan_held ?? 0,
+      ...(guests.has(seated.seating_id) ? { guest: guests.get(seated.seating_id)! } : {}),
     };
   };
 

@@ -24,6 +24,7 @@ export * from './config.js';
 export * from './billing-rules.js'; // 05 §4.5 A-1 (5), 12 DR-3
 // ⚠️ 12 v1.3 row A-1: the delivery config wires and the snapshot key
 export * from './config-delivery.js';
+export * from './config-table-qr.js'; // 02q §5.3
 export * from './events/hub/BranchConfigApplied.v1.js';
 export * from './events/hub/BusinessDayOpened.v1.js';
 export * from './events/hub/BusinessDayOpened.v2.js';
@@ -53,6 +54,8 @@ export * from './admin/menu-variants.js';
 export * from './admin/inventory.js';
 export * from './admin/recipes.js';
 export * from './admin/meal-people.js'; // 08c §6.8
+export * from './admin/menu-photos.js'; // 02q §5.4
+export * from './admin/table-qr.js'; // 02q §6.6
 export * from './admin/delivery-prices.js'; // 08 v1.4.9 §3.7
 export * from './admin/stock-shortage.js'; // 16 v0.2 K-9
 export * from './admin/stock-money.js'; // 15 v0.4 O-47
@@ -132,6 +135,9 @@ export * from './events/table/TableOrderingEnded.v1.js'; // ⚠️ 02a v1.1.25 D
 export * from './events/table/TableHolderChanged.v1.js';
 export * from './events/table/TableMoved.v1.js';
 export * from './events/table/TablesMerged.v1.js';
+export * from './events/table/TableQrCodeSet.v1.js'; // 02q §5.2
+export * from './events/table/GuestBillAsked.v1.js';
+export * from './events/table/GuestOrdersPaused.v1.js';
 export * from './events/table/SeatingSplit.v1.js';
 export * from './events/table/BillRequested.v1.js';
 export * from './events/table/TableCleaned.v1.js';

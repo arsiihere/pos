@@ -26,7 +26,7 @@ export type StaffRoute =
       order_type: OrderType;
       id: string;
       /** ⚠️ 02b v1.0.42 DN-2 (02a v1.1.14 DN-G2): a FREE table's first order — `id` is the table_id; nothing booked yet */
-      free?: { guests: number };
+      free?: { guests: number; guest_visit?: string };
       /** ⚠️ 02a-DINE U2: the floor the order screen came from (Back returns to it) */
       floor?: string;
       /** ⚠️ 02b v1.0.45 DN-B42 (QA2 D2-5): a dine-in route's table (`?table=`) */
@@ -175,8 +175,8 @@ export function orderHref(order_type: OrderType, id: string, floor?: string | nu
 }
 
 /** ⚠️ 02b v1.0.42 DN-2 (02a v1.1.14 DN-G2): the order screen of a FREE table — nothing is booked until the first Send. */
-export function freeOrderHref(table_id: string, guests: number, floor?: string | null): string {
-  return withQuery(`/order/dine_in/${encodeURIComponent(table_id)}`, { free: '1', guests: String(guests), floor: floor ?? null });
+export function freeOrderHref(table_id: string, guests: number, floor?: string | null, guest_visit?: string): string {
+  return withQuery(`/order/dine_in/${encodeURIComponent(table_id)}`, { free: '1', guests: String(guests), floor: floor ?? null, visit: guest_visit ?? null });
 }
 
 /** `_deviceType` is kept for the callers; the route never depends on it (05a C-1). */
@@ -199,7 +199,7 @@ export function matchStaffRoute(hash: string, _deviceType?: DeviceType): StaffRo
   if (order !== null && (ORDER_TYPES as readonly string[]).includes(order[1]!)) {
     const q = new URLSearchParams(search);
     const guests = Number(q.get('guests'));
-    const free = order[1] === 'dine_in' && q.get('free') === '1' && Number.isInteger(guests) && guests >= 1 && guests <= 50 ? { guests } : undefined;
+    const free = order[1] === 'dine_in' && q.get('free') === '1' && Number.isInteger(guests) && guests >= 1 && guests <= 50 ? { guests, ...(q.get('visit') === null ? {} : { guest_visit: q.get('visit')! }) } : undefined;
     const floor = q.get('floor');
     const table = order[1] === 'dine_in' ? q.get('table') : null;
     return { name: 'order', order_type: order[1] as OrderType, id: id(order[2]!), ...(free === undefined ? {} : { free }), ...(floor === null || floor === '' ? {} : { floor }), ...(table === null || table === '' ? {} : { table }) };

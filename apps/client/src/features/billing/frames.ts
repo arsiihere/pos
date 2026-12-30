@@ -46,6 +46,7 @@ const TABLE_FRAMES = [
   'TablesMerged',
   'SeatingSplit',
   'BillRequested',
+  'GuestBillAsked', // 02q B-3: another payment mode
   'TableCleaned',
   'SeatingReopened',
   'BillClosed',

@@ -8,6 +8,7 @@ import type { MapFloor, MapTile, SeatingRef, TableMapBody } from '../contracts';
 import { faceText, tileFace } from '../map/FloorTile';
 import { SheetFrame } from '../sheet/SheetFrame';
 import { ownerTag, seatsText } from './MovePick';
+import { isNobodys } from '../nobody';
 
 // 02a §3.11, §6.10 `MergeTables { into_table_id, into_seating_id, table_id, table_seating_id }`; ⚠️ 02a v1.1.16 §8 Join
 // (DN-25, frame JoinPick; review H-16): "Join to F1", "pick a table", the lead "Join a free table to F1 · same floor only";
@@ -64,7 +65,8 @@ export function JoinPick({ code, seating, body, onClose, onJoined, onFailed, onR
   const floor = floorOf(body, primaryId);
   const onFloor = floor === null ? [] : floor.zones.flatMap((z) => z.tables);
   const free = onFloor.filter((x) => x.seating_id === null && x.state === 'FREE' && !x.archived);
-  const theirs = (x: MapTile) => x.holder?.staff_id !== meId || meId === null;
+  // 02q H-3: nobody's party is not somebody's: joining takes it
+  const theirs = (x: MapTile) => !isNobodys(x) && (x.holder?.staff_id !== meId || meId === null);
   // ⚠️ 02a v1.1.17 DN-38 (QA2 D2-23): free tables first, then only the parties I hold ("your table"); another waiter's
   // party is listed only for a force-release-table-lock holder (greyed "Sara's table", still pickable)
   const parties = otherParties(onFloor, seating.seating_id).filter((x) => force || !theirs(x));
@@ -132,7 +134,7 @@ export function JoinPick({ code, seating, body, onClose, onJoined, onFailed, onR
         {parties.map((x) => {
           const sel = picked?.table_id === x.table_id;
           const other = theirs(x);
-          const who = !other ? t('dn.jn.yours') : x.holder?.name === undefined || x.holder.name === null ? null : fill(t('dn.jn.theirs'), { name: x.holder.name });
+          const who = isNobodys(x) ? t('tables.nobodys') : !other ? t('dn.jn.yours') : x.holder?.name === undefined || x.holder.name === null ? null : fill(t('dn.jn.theirs'), { name: x.holder.name });
           // ⚠️ 02a v1.1.20 DN-57 (QA14-13 MAJOR): the party's state is its tile's own word (one state: never "cooking"
           // beside a tile that says Food ready), lower case in the line
           const word = faceText(tileFace(x, clock.nowMs(), clock.utcOffsetMs)).toLowerCase(); // ⚠️ 02a v1.1.32 DN-97: with its values

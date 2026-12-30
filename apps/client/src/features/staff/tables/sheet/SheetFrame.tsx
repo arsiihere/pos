@@ -7,7 +7,7 @@ import { useShell } from '../../shell/hooks';
 // body; the footer with the one primary button. `frame` names the frame (`data-frame`), for the e2e flows.
 
 export interface SheetFrameProps {
-  frame: 'SheetMore' | 'MovePick' | 'JoinPick' | 'GiveTable' | 'CleanWarn';
+  frame: 'SheetMore' | 'MovePick' | 'JoinPick' | 'GiveTable' | 'CleanWarn' | 'Phones';
   /** the table chip ("G5", "F1 + F2") */
   code: string;
   title: string;

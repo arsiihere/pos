@@ -619,6 +619,21 @@ describe('[03c v1.0.19 PQ1] dine-in QA round 1', () => {
     expect(renderJob(ctx(48, off), { kind: 'reprint', ticket_id: t.ticket_id, is_reprint: true })).toBeNull();
   });
 
+  it('[02q §3.9, §8.2] a guest\'s round: "QR" beside the guests, "ABOUT 1 KG" until it is weighed; a staff round has neither', async () => {
+    await start();
+    openSeating(hub, { table_id: FX.table, seating_id: 'SEAT1' });
+    const order_id = appendOrder(hub, { order_type: 'dine_in', seating_id: 'SEAT1', lines: [{ order_item_id: 'N1', item_id: FX.naan }] }).order_id;
+    const t = fireTicket(FX.station, order_id, ['N1']);
+    const lines = () => renderText(renderJob(ctx(48, offsetFor(t.fired_at)), kitchen(t.ticket_id))!, 48).split('\n').map((l) => l.trim());
+    expect(lines().join('\n')).not.toMatch(/QR|ABOUT/);
+    hub.deps.db.prepare("UPDATE orders SET guest_member_id = 'M1' WHERE order_id = ?").run(order_id);
+    hub.deps.db.prepare("UPDATE order_lines SET sale_unit = 'g', quantity = NULL, line_total_minor = NULL, wanted_g = 1000 WHERE order_item_id = 'N1'").run();
+    expect(lines()).toEqual(expect.arrayContaining([expect.stringMatching(/^QR/), '- ABOUT 1 KG', '- Weigh first']));
+    hub.deps.db.prepare("UPDATE order_lines SET quantity = 1100, line_total_minor = 5000 WHERE order_item_id = 'N1'").run();
+    expect(lines().join('\n')).not.toContain('ABOUT');
+    expect(lines()).toContain('- 1.1 kg');
+  });
+
   it('[02b v1.0.64 DN-B91] a weighed 0.7 kg line: the ticket prints "- 0.7 kg" under its name (never "700×", never no weight); a weight under 1 kg reads in kg as on the screens', async () => {
     await start();
     openSeating(hub, { table_id: FX.table, seating_id: 'SEAT1' });
@@ -732,7 +747,7 @@ describe('[03c v1.0.24 PQ2] dine-in QA round 2', () => {
       const doc = renderJob(ctx(cols, offsetFor(t.fired_at), exited), kitchen(t.ticket_id))!;
       const text = lines(doc, cols);
       expect(renderText(doc, cols), 'never a "?" from a lossy character').not.toContain('?');
-      expect([...encodeDoc(doc, cols)].filter((b) => b === 0x3f)).toEqual([]);
+      expect([...encodeDoc(doc, cols, { notePictures: false })].filter((b) => b === 0x3f)).toEqual([]);
       // N1: the printable part, then the bold line
       const n1 = text.indexOf('- NOTE: kam namak');
       expect(n1).toBeGreaterThan(0);
@@ -746,8 +761,21 @@ describe('[03c v1.0.24 PQ2] dine-in QA round 2', () => {
       expect(text.some((l) => l.startsWith('NOTE:'))).toBe(false);
     }
     const doc = renderJob(ctx(48, offsetFor(t.fired_at), exited), kitchen(t.ticket_id))!;
-    expect(doc.blocks).toContainEqual({ text: URDU, bold: true });
-    expect(doc.blocks).toContainEqual({ text: `- ${URDU}`, bold: true });
+    // ⚠️ 03c v1.0.43 NP-1: each Urdu note is a picture that has these bold lines in its place
+    expect(doc.blocks).toContainEqual({ picture: 'جلدی 🙏', instead: [{ text: URDU, bold: true }] });
+    expect(doc.blocks).toContainEqual({ picture: 'kam namak 🌶️ نمک کم', instead: [{ text: '- NOTE: kam namak', bold: true }, { text: `- ${URDU}`, bold: true }] });
+    expect(doc.blocks).toContainEqual({ picture: 'نمک کم', instead: [{ text: `- ${URDU}`, bold: true }] });
+    expect(doc.blocks, 'a dish’s name keeps the line').toContainEqual({ text: `- ${URDU}`, bold: true });
+  });
+
+  it('[02q §3.10; QA P5-15] what is left of a note after its Urdu parts has no stray comma', async () => {
+    await start();
+    const { order_id } = dine(['نمک کم, Nut allergy', 'Nut allergy, نمک کم', 'Less oil, نمک کم, Nut allergy', 'Less oil, Nut allergy'].map((kitchen_note, i) => ({ order_item_id: `N${i}`, item_id: FX.naan, item: { kitchen_note } })));
+    const t = fireTicket(FX.station, order_id, ['N0', 'N1', 'N2', 'N3']);
+    const exited: EngineState = { ...engine(), orders: {}, lines: {} };
+    const text = lines(renderJob(ctx(48, offsetFor(t.fired_at), exited), kitchen(t.ticket_id))!);
+    expect(text.filter((l) => l.startsWith('- NOTE:'))).toEqual(['- NOTE: Nut allergy', '- NOTE: Nut allergy', '- NOTE: Less oil, Nut allergy', '- NOTE: Less oil, Nut allergy']);
+    expect(text.filter((l) => l === `- ${URDU}`)).toHaveLength(3);
   });
 
   it('[03c v1.0.24 PQ2-2] a line pulled in parts prints "1 x NAAN (1 of 2)" then "(2 of 2)"; the whole group on one ticket prints once, full quantity, no part label', async () => {

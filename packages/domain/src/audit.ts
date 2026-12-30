@@ -104,6 +104,10 @@ export const AUDIT_ACTIONS = [
   'day_closed',
   'table_lock_force_released',
   'table_holder_changed',
+  // 02q X-8 (V-12, §6.4)
+  'guest_orders_paused',
+  'guest_orders_allowed',
+  'table_qr_code_set',
   'pin_locked_out',
   'device_pin_locked_out',
   'pin_lockout_cleared',
@@ -546,6 +550,18 @@ const BUILT_IN: Record<string, AuditMap> = {
         alert_id: str(p, 'alert_id'),
       },
     };
+  },
+
+  // 02q V-12
+  GuestOrdersPaused: (e) => {
+    const table_id = str(e.payload, 'table_id') ?? e.stream_id;
+    return { action: e.payload['paused'] === true ? 'guest_orders_paused' : 'guest_orders_allowed', subject_type: 'table', subject_id: table_id, table_id };
+  },
+
+  // 02q §6.4: never the code itself
+  TableQrCodeSet: (e) => {
+    const table_id = str(e.payload, 'table_id') ?? e.stream_id;
+    return { action: 'table_qr_code_set', subject_type: 'table', subject_id: table_id, table_id };
   },
 
   StaffPinLockedOut: (e) => ({

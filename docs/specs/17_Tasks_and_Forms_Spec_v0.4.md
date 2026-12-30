@@ -106,7 +106,7 @@ Answer = { field_id, value: Value, note? }
 
 One option and several options are one type with `many`. Three pure functions in `@pos/domain` hold all rules and are used by page and hub alike: `checkAnswer(field, answer)` (it refuses a note only on a short text), `needsNote(field, value)`, `sameAnswer(a, b)`. A new type later = one more member of `Field` and `Value` and version 2 of the three events (foundation D46: their stored shapes are frozen); no new table or command.
 
-### Cloud, migration `0044_forms.sql` (0043 is `keep_days` of Phase 8C)
+### Cloud, migration `0047_forms.sql` (0046 is `keep_days` of Phase 8C; both had 0043 and 0044 until 02q was on `main`)
 
 ```sql
 CREATE TABLE branch_forms (
@@ -422,7 +422,7 @@ Every claim was looked up in the code first; all hold but the entity list in V-7
 | V-4 14 whole days to the phone | yes; the counts come from the hub, so that SQL need not work them out | §6, C-31, C-T14 |
 | V-5 forms on every tablet with the settings | yes | §3 Snapshot, §9 row 01a, C-T13 |
 | V-6 a checkbox with words | yes: a note may be added to any answer except a short text, closed behind "Add a note" | C-22, t-64, §12 point 3, picture 7 |
-| V-7 numbers of Phase 8C | yes; only the entity list is not in 0043 (last check) | §3 Cloud (0044), §3 Hub, C-T13 |
+| V-7 numbers of Phase 8C | yes; only the entity list is not in 0046 (last check) | §3 Cloud (0047), §3 Hub, C-T13 |
 | V-8 the `try` around the append | yes | C-10 |
 | V-9 a left-out form looks like none | yes, `left_out` | C-10, §4, §5, §6, t-67, C-T6 |
 | V-10 sizes | yes | §3 Sizes, C-21 |

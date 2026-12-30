@@ -152,4 +152,5 @@ Log all findings in the kit, not in this chat. After each "RESTART READY" re-tes
 CLOSED or REOPENED. Reopened twice: mark it "FOR THE LEAD".
 
 DONE: every A is CLOSED (only those marked "looks" may stay, listed), every B is answered, and one last FULL round finds no new class A
-blocker or major. Then write "QA CLEAN" with the commit in the kit and push the owner.
+blocker or major. That round runs on a build with the table QR module (02q) in it, QR ordering switched off: nothing about QR shows
+to the staff. Then write "QA CLEAN" with the commit in the kit and push the owner.

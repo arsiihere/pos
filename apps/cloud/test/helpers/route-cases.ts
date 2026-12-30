@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
 import { defaultBillingSettings } from '@pos/events';
 import { body, ownerDoc, OWNER_DAYS_TYPE, pushDoc } from '../owner-view/helpers';
@@ -276,6 +277,16 @@ export const ROUTE_CASES: Record<string, (ids: BIds) => { url: string; payload?:
   // ⚠️ 12 v1.3 row A-1 (01a v2.21): the delivery config
   'GET /v1/admin/delivery/charge-item': () => ({ url: '/v1/admin/delivery/charge-item' }),
   'PUT /v1/admin/delivery/charge-item': (ids) => ({ url: '/v1/admin/delivery/charge-item', payload: { name: 'Delivery charge', tax_class_id: ids.taxClassId } }),
+  // 02q §5.4: a photo that stands there, so that the other tenant's request is the one that is refused
+  'GET /v1/admin/menu-photos/:target_id': (ids) => ({ url: `/v1/admin/menu-photos/${ids.itemId}` }),
+  'PUT /v1/admin/menu-photos/:target_id': (ids) => ({ url: `/v1/admin/menu-photos/${ids.itemId}`, payload: { content_type: 'image/png', data_base64: Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.from('dish')]).toString('base64') } }),
+  'DELETE /v1/admin/menu-photos/:target_id': (ids) => ({ url: `/v1/admin/menu-photos/${ids.itemId}` }),
+  'GET /v1/admin/menu-videos/:target_id': (ids) => ({ url: `/v1/admin/menu-videos/${ids.itemId}` }),
+  'PUT /v1/admin/menu-videos/:target_id': (ids) => ({ url: `/v1/admin/menu-videos/${ids.itemId}`, headers: { 'content-type': 'video/mp4' }, payload: readFileSync(new URL('../menu-photos/h264-2s.mp4', import.meta.url)) }),
+  'DELETE /v1/admin/menu-videos/:target_id': (ids) => ({ url: `/v1/admin/menu-videos/${ids.itemId}` }),
+  'GET /v1/sync/media/:sha256': () => ({ url: `/v1/sync/media/${'a'.repeat(64)}` }),
+  'GET /v1/admin/branches/:branch_id/table-qr': (ids) => ({ url: `/v1/admin/branches/${ids.branchId}/table-qr` }),
+  'PUT /v1/admin/branches/:branch_id/table-qr': (ids) => ({ url: `/v1/admin/branches/${ids.branchId}/table-qr`, payload: { enabled: true, expected_version: 'v' } }),
   'GET /v1/admin/branches/:branch_id/delivery-settings': (ids) => ({ url: `/v1/admin/branches/${ids.branchId}/delivery-settings` }),
   'PUT /v1/admin/branches/:branch_id/delivery-settings': (ids) => ({
     url: `/v1/admin/branches/${ids.branchId}/delivery-settings`,

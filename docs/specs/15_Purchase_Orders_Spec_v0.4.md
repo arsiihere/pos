@@ -177,7 +177,7 @@ Sending an order by itself, an answer of the supplier in the app, a forecast by 
 **Part C**
 
 - **Hub:** no migration. The whole-append pins do not move.
-- **Cloud:** migration `0043_keep_days.sql`: `stock_item_ordering.keep_days INT CHECK (keep_days BETWEEN 1 AND 90)`, null = not set. A row that holds only this is kept (`isEmpty`), and the form's version and audit entry include it; without a row it is not set. The number says nothing about a unit, so it survives a unit change; `unit_changed` is said only when the row has limits, a safety or a supplier.
+- **Cloud:** migration `0046_keep_days.sql` (0043 until 02q was on `main`): `stock_item_ordering.keep_days INT CHECK (keep_days BETWEEN 1 AND 90)`, null = not set. A row that holds only this is kept (`isEmpty`), and the form's version and audit entry include it; without a row it is not set. The number says nothing about a unit, so it survives a unit change; `unit_changed` is said only when the row has limits, a safety or a supplier.
 - **Owner day:**
 
 ```

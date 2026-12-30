@@ -89,7 +89,8 @@ export type OwnerRoute =
   | { name: 'form_days' }
   | { name: 'form_day'; id: string }
   // ⚠️ 12 v1.4 §11 task 2b: Restaurant → Delivery (per branch)
-  | { name: 'delivery' };
+  | { name: 'delivery' }
+  | { name: 'table_qr' }; // 02q §6.6
 
 const FIXED: Record<string, OwnerRoute> = {
   '/staff': { name: 'staff' },
@@ -115,6 +116,7 @@ const FIXED: Record<string, OwnerRoute> = {
   '/forms': { name: 'forms' },
   '/forms/new': { name: 'form_new' },
   '/forms/days': { name: 'form_days' },
+  '/table-qr': { name: 'table_qr' },
 };
 
 // 01b §8, B05: while the owner must change the password every view redirects to #/account/password.

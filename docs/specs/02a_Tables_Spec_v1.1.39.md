@@ -8,6 +8,27 @@
 |---|---|---|---|---|
 | DN-109 | A table paid and ordered again. Split offered the paid round and the hub moved it: the new table had a bill of Rs 0 and no Clean. The list's numbers were not the sheet's, and it jumped after the first tick. | **A round on a closed bill never moves.** `SplitSeating` with one → `409 SPLIT_INVALID { reason: 'paid', order_ids }`; `all_orders` counts the rounds still to be paid, so one of them stays (a table with only its paid bill left would never be cleaned). Read with the live orders, the same one statement. The tablet lists only the rounds still to be paid, with the numbers of the table's sheet; the line "1 order goes to …" keeps its place from the start. | §3.12, §6.11; `split-seating.ts`, `Split.tsx`, `current-bill.ts` | `guards.int.test.ts`, `move-join-split.test.tsx` |
 
+## Faults found by the QA of 02q — v1.1.38
+
+⚠️ Changed by v1.1.38 (29 Dec 2026, lane `qr/02q-later`; bug fixes). On v1.1.37. No new event, command, error code or migration.
+
+| Row | Rule | Where | Tests |
+|---|---|---|---|
+| LF-1 | **A paid round is never split off** (QA P1-24, P1-35; §3.12): its bill is closed and stays where it was paid. `SplitSeating` refuses it with `409 SPLIT_INVALID { reason: 'paid', order_ids }`; `all_orders` counts the unpaid rounds only, so at least one unpaid round stays. The tablet's list shows the unpaid rounds only, with the round numbers of the table's sheet, and the line that sums up the split is there from the start, so nothing moves under the finger. Was: a paid round moved to a table that then had a bill of Rs 0 and no way to be cleaned | §3.12, §8 | `split-seating.int.test.ts`, `move-join-split.test.tsx` |
+| LF-2 | **Join and Split refused because a bill has a payment** (`BILL_HAS_PAYMENTS`, 05 row T-1; QA P1-9) say so, not "That did not work" | §8 | `errors` in `move-join-split.test.tsx` |
+| LF-3 | **"Call sent · n min"** (QA P1-20; §3.13 Q-16) stands on the tile only while the call is open: 5 minutes, and only for the seating it was made for. Was: until this device cleaned the table, so also on the next guests | §3.13 | `TableMap.test.tsx` |
+
+## 02q Table QR ordering: a table of nobody — v1.1.37
+
+⚠️ Changed by v1.1.37 (02q v1.2 row X-5, owner go-ahead 2026-12-28, D-51; lane `qr/02q-table-ordering`). On v1.1.36. One new command, one new error code; no migration. The rest of X-5 (`OpenTable.guest_visit`, `TABLE_NOT_FREE.details.guest`, `table-map.guest`, `RequestBill`'s fold) comes with its own build task and bump.
+
+| Row | Rule | Where | Tests |
+|---|---|---|---|
+| X-5a | **A seating may be held by nobody.** A guest's round opens the table with holder `unclaimed` (`openSeatingForGuest`). `ClaimTable { table_id, seating_id }` (`take-order` on that floor) → `TableHolderChanged { reason: 'claimed' }`; the caller already holds it → no event; somebody else does → `409 TABLE_ALREADY_CLAIMED { table_id, staff_id, name }`; somebody works in its order screen (he may order anywhere but not claim here) → `409 TABLE_ALREADY_LOCKED`, as `OpenTable` | hub `tables/claim.ts`, `commands/claim-table.ts` | `claim-table.int.test.ts` |
+| X-5b | `OpenTable`, `requireLock`, `MoveTable`, `MergeTables` and `SplitSeating` claim a table of nobody for the caller in the same transaction. He is then its holder for every check of that command: R23 / T6 ("a table assigned to somebody else needs the force right") does not refuse a table he has just claimed (QA P1-14). **And in `SplitSeating`: R23 / T6 does not refuse a `to_table_id` that is already a table of the seating being split, when the caller holds that seating** (QA P1-34): he sits on it already, so nobody loses it; who joins two tables can take them apart again. The new seating keeps the holder, as before; a table outside the seating stays under R23. Everywhere else ⚠️ **T8 changes: `own_tables` covers the person's own tables and those of nobody** (`coversOwnTable`), `CleanTable` and the desk's bill lists included; the table stays nobody's. A closed seating nobody took may be corrected by who might have taken it. `RequestTableHandover` on it → `403 not_holder`: it is taken or given (`ForceMoveTable`), never handed over | `@pos/domain` `guest.ts` | `guest.test.ts`, `claim-table.int.test.ts` |
+| X-5c | `table_team` of a table of nobody = everybody signed in who may claim it; none → managers | `tables/resolvers.ts` | `claim-table.int.test.ts` |
+| X-5d | Tablet: the tile and the sheet say "Nobody's table"; the sheet's first button is **I'll take it** (`take-order`), then Bill and Call waiter; Move, Join and Split appear once somebody holds it (a manager with `force-release-table-lock` has them before, as on any table). **Mine** also shows nobody's tables on my floors; Join offers nobody's party. Somebody was faster → "{name} has taken {table}" and the map is read again | client `staff/tables/nobody.ts`, `sheet/actions.ts`, `map/FloorTile.tsx`, `map/Tile.tsx` | `actions.test.ts`, `TableSheet.test.tsx`, `FloorTile.test.tsx`, `filters.test.ts`, `move-join-split.test.tsx` |
+
 ## QA28 · a free table tapped by someone who can't seat it — v1.1.36
 
 ⚠️ Renumbered at the QA28 merge: written as v1.1.35 (DN-105) on `lane-05/setup-28`; the Pass / KDS lane merged first with v1.1.35 (DN-105), kept below.

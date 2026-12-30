@@ -2233,3 +2233,25 @@ describe('[07 v0.9.11] QA28 day picker and labels', () => {
     expect(q('[data-picked-whole]')).toBeNull();
   });
 });
+
+describe("[02q X-10a, 07 §8 Sales] orders from guests' phones", () => {
+  it('one line on the order type card; nothing without them or from an older doc', async () => {
+    const at = async (qr: object | null | undefined) => {
+      window.location.hash = '#/?tab=sales';
+      await show(fixtureApi({ sales: () => Promise.resolve({ ok: true, data: { building: false, view: { ...SALES, qr } as typeof SALES } }) }).api);
+      return q('[data-card="order-type"] [data-qr]')?.textContent ?? null;
+    };
+    expect(await at({ rounds: 12, sales_minor: 1_420_000 })).toMatch(/12 orders, Rs.14,200, tax not counted/);
+    expect(q('[data-suggestions]')).toBeNull();
+    m.unmount();
+    m = mount();
+    const [from, item] = Object.keys(SALES.names.items) as [string, string];
+    await at({ rounds: 1, sales_minor: 1, suggestions: [{ from_item_id: from, item_id: item, shown: 40, units: 12, sales_minor: 144_000 }] });
+    expect(q('[data-suggestions] li')?.textContent).toMatch(new RegExp(`${SALES.names.items[from]} → ${SALES.names.items[item]}: shown 40 times, 12 sold, Rs.1,440`));
+    for (const none of [null, undefined]) {
+      m.unmount();
+      m = mount();
+      expect(await at(none)).toBeNull();
+    }
+  });
+});

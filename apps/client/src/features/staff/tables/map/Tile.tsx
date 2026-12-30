@@ -1,4 +1,5 @@
 import type { TableState } from '@pos/domain';
+import { isNobodys } from '../nobody';
 import type { ReactNode } from 'react';
 import { t } from '../../../../i18n';
 import { fill } from '../../../../i18n/en';
@@ -207,6 +208,8 @@ export interface TileProps {
   held?: number;
   /** Q-16: when this device sent a call (hub clock ms) */
   callSentAt?: number | null | undefined;
+  /** 02q C-6: phones that choose at this free table */
+  choosing?: number;
   /** the sheet for this tile is open */
   pressed?: boolean;
   /** the zone heading's assignee (null = the heading names none); undefined = unknown: only holder ≠ assignee counts (Q-25) */
@@ -217,7 +220,7 @@ export interface TileProps {
 
 const initialOf = (p: MapPerson): string => initial(p.name ?? '?');
 
-export function Tile({ tile, staffId, nowMs, utcOffsetMs = 0, late, waiting = false, held = 0, callSentAt = null, pressed = false, zoneAssignee, dim = false, onTap }: TileProps) {
+export function Tile({ tile, staffId, nowMs, utcOffsetMs = 0, late, waiting = false, held = 0, callSentAt = null, choosing = 0, pressed = false, zoneAssignee, dim = false, onTap }: TileProps) {
   const tone = STATE_CLASS[tile.state];
   const isLate = late !== undefined;
   const urgent = tile.state === 'BILL_REQUESTED' || isLate;
@@ -241,13 +244,13 @@ export function Tile({ tile, staffId, nowMs, utcOffsetMs = 0, late, waiting = fa
   const reopened = tile.reopened === true;
   const printed = tile.check_printed_at !== undefined && tile.check_printed_at !== null;
 
-  const flag = isLate ? 'late' : waiting ? 'waiting' : callSentAt !== null ? 'call' : tile.archived ? 'archived' : null;
+  const flag = isLate ? 'late' : waiting ? 'waiting' : callSentAt !== null ? 'call' : tile.archived ? 'archived' : tile.state === 'FREE' && choosing > 0 ? 'choosing' : null;
   const classes = ['tt', `s-${tone}`, `c-${tone}`, urgent ? 'urgent' : null, tile.archived ? 'arch' : null, pressed ? 'pressed' : null, dim ? 'dim' : null].filter((c) => c !== null).join(' ');
 
   const label = [
     name,
     word,
-    tile.holder?.name ?? null,
+    isNobodys(tile) ? t('tables.nobodys') : (tile.holder?.name ?? null),
     number,
     tile.party_size === null ? null : `${tile.party_size}`,
     tile.lock === null || tile.state === 'NEEDS_CLEANING' ? null : `${tile.lock.name ?? ''}`, // ⚠️ 05 v1.0.68 QA11 NIT: none on a paid table
@@ -265,12 +268,13 @@ export function Tile({ tile, staffId, nowMs, utcOffsetMs = 0, late, waiting = fa
           <Ring percent={percent} tone={isLate ? 'warn' : tone} state={tile.state} />
         </span>
         <span className="tt__av">
-          {hollow && tile.assignee !== null && (
+          {/* 02q §8.2 (QA P1-28): no circle on a table of nobody: the assignee's alone reads like a holder's */}
+          {hollow && tile.assignee !== null && !isNobodys(tile) && (
             <span className="tav tav--as" title={tile.assignee.name ?? ''}>
               {initialOf(tile.assignee)}
             </span>
           )}
-          {tile.holder !== null && <span className={`tav${holderMe ? ' tav--me' : ''}`}>{initialOf(tile.holder)}</span>}
+          {tile.holder !== null && !isNobodys(tile) && <span className={`tav${holderMe ? ' tav--me' : ''}`}>{initialOf(tile.holder)}</span>}
         </span>
       </span>
       <span className={`tt__n${tile.joined_table_names.length > 1 ? ' j' : ''}`}>{name}</span>
@@ -279,6 +283,11 @@ export function Tile({ tile, staffId, nowMs, utcOffsetMs = 0, late, waiting = fa
         {number !== null && <span className="t">· {number}</span>}
       </span>
       <span className="tt__f">
+        {isNobodys(tile) && (
+          <span className="fl fl--q" data-nobodys="">
+            {t('tables.nobodys')}
+          </span>
+        )}
         {reopened && (
           <span className="b5-tg c-info cased">
             <MapIco name="reopen" />
@@ -313,6 +322,12 @@ export function Tile({ tile, staffId, nowMs, utcOffsetMs = 0, late, waiting = fa
           <span className="fl c-seated">
             <MapIco name="call" />
             {fill(t('tables.flag.call_sent'), { n: String(Math.max(0, Math.floor((nowMs - callSentAt) / 60_000))) })}
+          </span>
+        )}
+        {flag === 'choosing' && (
+          <span className="fl c-seated">
+            <MapIco name="seats" />
+            {choosing === 1 ? t('dn.t.choosing_one') : fill(t('dn.t.choosing'), { n: String(choosing) })}
           </span>
         )}
         {flag === 'archived' && (
