@@ -80,6 +80,8 @@ describe('AUDIT_ACTIONS', () => {
         'purchase_order_sent',
         'purchase_order_moved',
         'purchase_order_lines_closed',
+        'petty_cash_joined',
+        'petty_cash_unjoined',
         // ⚠️ 12 v1.3 row AU-1 (04 v1.0.12)
         'delivery_came_back',
         'delivery_address_changed',

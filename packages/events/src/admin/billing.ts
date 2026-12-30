@@ -83,7 +83,8 @@ const ByOrderType = <T extends z.ZodType>(value: T) =>
   z.object({ dine_in: value, takeaway: value, parking: value, delivery: value });
 
 const DiscountReason = z.object({ code: Id, label: Label });
-const PettyCategory = z.object({ category_id: Id, name: Label, is_active: z.boolean() });
+// ⚠️ 15 v0.3 O-30 (row M-1): `for_goods` = money for goods; R29 additive in the stored JSONB and the snapshot, absent = no
+const PettyCategory = z.object({ category_id: Id, name: Label, is_active: z.boolean(), for_goods: z.boolean().optional() });
 const TaxRegistration = z.object({ code: Id, number: z.string().trim().min(1).max(30) });
 
 const Receipt = z.object({

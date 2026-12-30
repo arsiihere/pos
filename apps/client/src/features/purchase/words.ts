@@ -42,6 +42,11 @@ export const lateText = (l: OrderNeedsOpenLine, d: Pick<OrderNeedsResponse, 'tod
 /** what one rate is for */
 export const perUnit = (unit: Unit): string => (unit === 'piece' ? t('inventory.unit.piece_one') : po(unit === 'g' ? 'unit.kg' : 'unit.l'));
 export const boxUnit = (unit: Unit): string => (unit === 'piece' ? t('inventory.unit.piece') : perUnit(unit));
+/** goods as they were written, in their own unit: "50 pieces", "10 L"; in Urdu "5 کلو" */
+export const inOwnUnit = (i: { qty_num: number; qty_den: number; unit_name: string }): string => {
+  const n = i.qty_num / i.qty_den;
+  return named(`${n.toLocaleString('en-US', { maximumFractionDigits: 3 })}\u00a0${i.unit_name === 'piece' ? unitWord(n, 'piece') : countUnit(i.unit_name)}`);
+};
 /** a unit in the list beside a count (picture 54); one the owner named stays as named */
 export const countUnit = (unit: string): string => (unit === 'kg' || unit === 'g' || unit === 'l' || unit === 'ml' ? po(`unit.${unit}`) : unitLabel(unit));
 export const joined = (parts: readonly string[]): string => parts.join(language() === 'ur' ? '، ' : ', ');

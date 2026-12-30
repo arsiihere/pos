@@ -149,6 +149,8 @@ export const BranchEngineSettings = z.object({
   receipt_price_alert_bp: z.number().int().min(0).max(5_000),
   // 15 v0.3 O-10 (01a row C-1): an order above this (minor units) waits for approval; null = off, and then absent in the snapshot.
   order_approval_over_minor: z.number().int().min(1).max(1_000_000_000).nullable(),
+  // 15 v0.3 O-18a (01a row C-1): Receive fills the ordered weight in; false = absent in the snapshot, the receiver writes it.
+  receive_prefilled: z.boolean(),
 });
 export type BranchEngineSettings = z.infer<typeof BranchEngineSettings>;
 // The columns the generic settings PATCH writes and the branch wire reads (08c B-1: comp_reason_chip_kinds included,

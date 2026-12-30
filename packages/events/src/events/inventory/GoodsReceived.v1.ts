@@ -1,9 +1,25 @@
 import { z } from 'zod';
 import { defineEvent } from '../../registry.js';
+import { PurchaseLineId, PurchaseOrderId } from '../purchase/parts.js';
 import { EnteredQty, InventoryBusinessDate, InventoryId, LineNo, MoveStockUnits, PriceTotalMinor, StockUnit } from './parts.js';
 
 // 08 v1.4 Part D §5.3, S3–S5: stream 'inventory', stream_id "grn:<grn_id>". The only receiving event; mode
 // 'quick_receive' is the only v1 value (a later mode is a v2 with an identity upcaster, D46).
+// ⚠️ 15 v0.3 I-3 (O-21): which order's line these goods fill; `order_line_id` null = an item that is in none of the picked orders
+export const GoodsFill = z.object({ order_id: PurchaseOrderId, order_line_id: PurchaseLineId.nullable(), qty: MoveStockUnits }).strict();
+export type GoodsFill = z.infer<typeof GoodsFill>;
+
+/** ⚠️ 15 v0.3 O-18, O-20: the orders picked for it, or the one that was made of it afterwards. Absent = from before 8B. */
+export const GoodsPurchase = z.union([
+  z.object({ orders: z.array(PurchaseOrderId).min(1).max(5) }).strict(),
+  z.object({ after: z.object({ order_id: PurchaseOrderId, order_no: z.number().int().min(1) }).strict() }).strict(),
+]);
+export type GoodsPurchase = z.infer<typeof GoodsPurchase>;
+
+/** ⚠️ 15 v0.3 O-26: bad goods that went back at the door: never in stock, cost quantity or what arrived. */
+export const GoodsRefused = z.object({ stock_item_id: InventoryId, stock_unit: StockUnit, ...EnteredQty, qty_stock_units: MoveStockUnits, charged: z.boolean() }).strict();
+export type GoodsRefused = z.infer<typeof GoodsRefused>;
+
 export const GoodsReceivedLine = z
   .object({
     line_no: LineNo,
@@ -15,6 +31,7 @@ export const GoodsReceivedLine = z
     price_total_minor: PriceTotalMinor.optional(), // S5: the line is the price observation, 1 … 10¹⁰ (§3.3)
     confirm_large: z.boolean().optional(), // S19
     confirm_large_price: z.boolean().optional(), // ⚠️ 08 v1.4.8 E5-4
+    fills: z.array(GoodsFill).min(1).max(5).optional(), // ⚠️ 15 v0.3 O-21
   })
   .strict();
 
@@ -36,6 +53,8 @@ export const GoodsReceivedPayload = z
     confirm_bill_difference: z.boolean().optional(),
     already_counted: z.literal(true).optional(), // E5-12: the goods were in that day's count
     lines: z.array(GoodsReceivedLine).min(1).max(20),
+    purchase: GoodsPurchase.optional(),
+    refused: z.array(GoodsRefused).min(1).max(20).optional(),
   })
   .strict();
 export type GoodsReceivedPayload = z.infer<typeof GoodsReceivedPayload>;

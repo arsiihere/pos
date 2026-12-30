@@ -107,6 +107,7 @@ describe('[08d #8] ReceiveGoods happy path', () => {
       mode: 'quick_receive',
       supplier_name_freetext: 'Ali meat shop',
       supplier_id: null, // ⚠️ 14 v0.3 I-1: none chosen
+      purchase: { after: { order_id: expect.any(String) as string, order_no: 1 } }, // ⚠️ 15 v0.3 O-20
       lines: [
         { line_no: 1, stock_item_id: SX.paye, stock_unit: 'g', unit_name: 'kg', qty_num: 185, qty_den: 10, conv_num: 1000, conv_den: 1, qty_stock_units: 18_500, piece_count: 92, price_total_minor: '3330000' },
         { line_no: 2, stock_item_id: SX.beef, stock_unit: 'g', unit_name: 'kg', qty_num: 12, qty_den: 1, conv_num: 1000, conv_den: 1, qty_stock_units: 12_000 },
@@ -127,6 +128,7 @@ describe('[08d #8] ReceiveGoods happy path', () => {
         { stock_item_id: SX.paye, qty_stock_units: 18_500, todays_cost: { unit_cost_micro: '180000000', source: 'mwa', display_per: { unit: 'kg', minor: '180000' } } },
         { stock_item_id: SX.beef, qty_stock_units: 12_000, todays_cost: { unit_cost_micro: '160000000', source: 'menu', display_per: { unit: 'kg', minor: '160000' } } },
       ],
+      after_order_no: 1, // 15 v0.3 O-20 (I-3): the order that was made afterwards
     });
   });
 
@@ -143,7 +145,7 @@ describe('[08d #8] ReceiveGoods happy path', () => {
     expect(costRow(SX.ghee)).toMatchObject({ avg_micro: null, on_hand_stock_units: 2_000 });
   });
 
-  it('[08d #8] statements: handler 3 (open day + one IN read of the cost rows + ⚠️ 08 v1.4.8 E5-4 the last deliveries); fold 1 day_seq + 1 receipt row + 2 × lines', async () => {
+  it('[08d #8] statements: handler 4 (open day + one IN read of the cost rows + ⚠️ 08 v1.4.8 E5-4 the last deliveries + ⚠️ 15 v0.3 O-20 the last order number); fold 1 day_seq + 1 receipt row + 2 × lines', async () => {
     kit = await startSheetKit();
     const meter = meterMoves(kit.hub, 'receive-goods');
     const sizes = [1, 2, 3];
@@ -151,7 +153,7 @@ describe('[08d #8] ReceiveGoods happy path', () => {
     for (const n of sizes) {
       const r = await receive(kit.storeKeeper, { lines: lines.slice(0, n) });
       expect(r.status, JSON.stringify(r.error)).toBe(200);
-      expect(meter.handler, `handler, ${n} lines`).toBe(3);
+      expect(meter.handler, `handler, ${n} lines`).toBe(4);
       expect(meter.fold, `fold, ${n} lines`).toBe(1 + 1 + 2 * n); // h1: 1 day_seq + ⚠️ 08 v1.4.8 1 receipt row + per line 1 move insert + 1 cost upsert
     }
   });
@@ -203,7 +205,7 @@ describe('[08d #8] ReceiveGoods happy path', () => {
     expect(count(/^\s*INSERT INTO events\b/)).toBe(1);
     expect(count(/UPDATE projection_checkpoints/)).toBe(projections);
     expect(meter.fold).toBe(1 + 1 + 2 * 2); // ⚠️ 08 v1.4.8 E5-6: + the receipt row
-    expect(runs).toHaveLength(1 + 1 + meter.fold! + projections + 1); // ⚠️ 14 v0.3: + the bill of the suppliers projection
+    expect(runs).toHaveLength(1 + 1 + meter.fold! + projections + 1 + 1); // ⚠️ 14 v0.3: + the bill of the suppliers projection; ⚠️ 15 v0.3 O-20: + the order's number
     const seq = db().prepare("SELECT seq FROM events WHERE event_type = 'GoodsReceived'").pluck().get() as number;
     expect(db().prepare("SELECT last_seq FROM projection_checkpoints WHERE projection = 'inventory'").pluck().get()).toBe(seq);
   });

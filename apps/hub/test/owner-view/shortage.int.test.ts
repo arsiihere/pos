@@ -90,10 +90,10 @@ describe('[16 K-1, K-7] the document', () => {
       await read(d);
       return counter.count;
     };
-    expect(await run({ business_day_id: kit.business_day_id, business_date: kit.business_date })).toBe(21);
+    expect(await run({ business_day_id: kit.business_day_id, business_date: kit.business_date })).toBe(22); // ⚠️ 15 v0.3 O-37: + the purchases
     const d = await closeSheetDay(kit);
     appendSheet(kit.hub, d);
-    expect(await run(d)).toBe(13);
+    expect(await run(d)).toBe(14);
   });
 });
 

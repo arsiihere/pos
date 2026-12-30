@@ -1,17 +1,28 @@
-// 15 v0.3 §6: `purchase-orders` (4 statements) and `purchase-order` (5). Reads only; an order is worked out from its lines.
+// 15 v0.3 §6: `purchase-orders` (4 statements) and `purchase-order` (6, one more when an item that came is archived). Reads only; an order is worked out from its lines.
 import { DomainError } from '@pos/domain';
 import { PURCHASE_ORDERS_MAX, PurchaseOrderQuery, PurchaseOrdersQuery, type PurchaseOrderResponse, type PurchaseOrdersResponse } from '@pos/events';
 import type { FastifyInstance } from 'fastify';
 import { defineQuery, queryRegistry, type QueryCtx } from '../../queries/registry.js';
+import { itemNamer } from '../../inventory/item-names.js';
 import { supplierList } from '../../suppliers/list.js';
-import { orderWire, readOrders, replacedAt, versionsOf } from '../reads.js';
+import { deliveriesOf, OPEN_LINE, orderWire, readOrders, replacedAt, versionsOf } from '../reads.js';
 import { requirePurchase } from '../rights.js';
-import { orderDayOf } from '../today.js';
-import { addDays } from './order-needs.js';
+import { addDays, orderDayOf } from '../today.js';
 
 const RIGHTS = ['order-stock', 'receive-stock'] as const;
 const DONE_DAYS = 30;
-const OPEN = 'EXISTS (SELECT 1 FROM purchase_order_lines l WHERE l.order_id = o.order_id AND l.closed_reason IS NULL)';
+const RECEIVE_DAYS = 7;
+const hasLine = (where: string): string => `EXISTS (SELECT 1 FROM purchase_order_lines l WHERE l.order_id = o.order_id AND ${where})`;
+const OPEN = hasLine(OPEN_LINE);
+/** O-24: closed before all of it came */
+const SHORT = hasLine("(l.closed_reason NOT IN ('came', 'declined') AND (l.qty - l.arrived) * 50 > l.qty)");
+const TOLD = 'o.first_sent_seq IS NOT NULL';
+const STATES: Record<PurchaseOrdersQuery['state'], string> = {
+  open: OPEN,
+  done: `NOT ${OPEN}`,
+  did_not_come: `${TOLD} AND ((${OPEN} AND o.due_date < @today) OR ${SHORT})`,
+  receive: `${TOLD} AND (${OPEN} OR (${SHORT} AND o.due_date >= @recent))`, // O-18
+};
 
 const at = (ctx: QueryCtx) => ({
   today: orderDayOf(ctx.state.business_day, ctx.branchConfig, ctx.now).today,
@@ -24,11 +35,11 @@ export function purchaseOrders(ctx: QueryCtx, q: PurchaseOrdersQuery): PurchaseO
   requirePurchase(ctx, RIGHTS);
   const now = at(ctx);
   const to = q.to ?? null;
-  const from = q.from ?? (q.state === 'done' ? addDays(to ?? now.today, -DONE_DAYS) : null);
+  const from = q.from ?? (q.state === 'done' || q.state === 'did_not_come' ? addDays(to ?? now.today, -DONE_DAYS) : null);
   const orders = readOrders(
     ctx.db,
-    `${q.state === 'open' ? '' : 'NOT '}${OPEN} AND (@supplier_id IS NULL OR o.supplier_id = @supplier_id) AND (@from IS NULL OR o.due_date >= @from) AND (@to IS NULL OR o.due_date <= @to)`,
-    { supplier_id: q.supplier_id ?? null, from, to },
+    `${STATES[q.state]} AND (@supplier_id IS NULL OR o.supplier_id = @supplier_id) AND (@from IS NULL OR o.due_date >= @from) AND (@to IS NULL OR o.due_date <= @to)`,
+    { supplier_id: q.supplier_id ?? null, from, to, today: now.today, recent: addDays(now.today, -RECEIVE_DAYS) },
   );
   if (orders.length > PURCHASE_ORDERS_MAX) throw new DomainError('VALIDATION_FAILED', { issues: [{ path: 'from', message: `more than ${PURCHASE_ORDERS_MAX} orders: a shorter period` }] });
   return { today: now.today, orders: orders.map((o) => orderWire(o, now)) };
@@ -40,6 +51,9 @@ export function purchaseOrder(ctx: QueryCtx, order_id: string, shop: string): Pu
   if (o === undefined) throw new DomainError('PURCHASE_ORDER_NOT_FOUND', { order_id });
   const now = at(ctx);
   const versions = versionsOf(ctx.db, order_id);
+  // an item that came and was not ordered has no line to take its name from (O-21, QA P8B-37); one whose name nobody has any more: null
+  const nameOf = itemNamer(ctx.branchConfig, ctx.db);
+  const withName = <T extends { stock_item_id: string }>(l: T) => ({ ...l, name: nameOf(l.stock_item_id) === l.stock_item_id ? null : nameOf(l.stock_item_id) });
   return {
     today: now.today,
     shop,
@@ -50,6 +64,7 @@ export function purchaseOrder(ctx: QueryCtx, order_id: string, shop: string): Pu
     })),
     replaces_at: replacedAt(versions),
     may_approve: ctx.directory.resolve(me, 'close-shift-for-others').grant === 'allowed',
+    deliveries: deliveriesOf(ctx.db, order_id).map(({ actor_id, ...d }) => ({ ...d, lines: d.lines.map(withName), refused: d.refused.map(withName), by_name: actor_id === null ? null : (ctx.directory.get(actor_id)?.display_name ?? null) })),
   };
 }
 

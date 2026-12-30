@@ -6,7 +6,7 @@ const KG = [{ unit_name: 'g', num: '1', den: '1' }, { unit_name: 'kg', num: '100
 const from = (supplier_id: string, pack_qty: number | null, rate: number | null, business_date = '2026-12-24'): OrderNeedsItem['suppliers'][number] => ({ supplier_id, listed: true, pack_qty, lead_days: 1, last_rate: rate === null ? null : { rate_minor: rate * 100, business_date } });
 export const item = (stock_item_id: string, name: string, over: Partial<OrderNeedsItem> = {}): OrderNeedsItem => ({
   stock_item_id, name, code: null, stock_unit: 'g', units: KG, in_recipe: true, need_about: false, there: { qty: 20_000, came: 0, wasted: 0, used: 30_000, prepared: 0, about: false }, why_not: null,
-  last_count: { business_date: '2026-12-27', qty: 50_000 }, not_included: [], limits: null, safety_bp: 1_000, suppliers: [], ...over,
+  last_count: { business_date: '2026-12-27', qty: 50_000 }, changed_seq: 0, not_included: [], limits: null, safety_bp: 1_000, suppliers: [], ...over,
 });
 export const openLine = (order_no: number, supplier_id: string, due_date: string, over: Partial<OrderNeedsOpenLine> = {}): OrderNeedsOpenLine => ({
   order_id: `O${order_no}`, order_no, order_line_id: `O${order_no}-1`, supplier_id, stock_item_id: 'CH', name: 'Chicken', stock_unit: 'g', qty: 24_000, due_date, waits: false, at: Date.UTC(2026, 11, 28, 11, 2), by_name: 'Hamza', last_seq: 70, came: null, ...over,
@@ -37,13 +37,13 @@ export const order = (order_no: number, over: Partial<PurchaseOrderWire> = {}): 
   order_id: `O${order_no}`, order_no, supplier_id: 'KT', supplier_name: 'Karim Traders', due_date: '2026-12-29', first_due_date: '2026-12-29', version: 1, state: 'sent', late: false, sent_by: 'copy', sent_at: Date.UTC(2026, 11, 28, 11, 2), by_name: 'Hamza', first_sent_at: Date.UTC(2026, 11, 28, 11, 2),
   total_minor: 2_040_000, without_rate: 1, last_seq: 70,
   lines: [
-    { order_line_id: `O${order_no}-1`, stock_item_id: 'CH', name: 'Chicken', stock_unit: 'g', qty: 12_000, proposed_qty: 24_000, rate_minor: 170_000, closed_reason: null, pack_qty: null },
-    { order_line_id: `O${order_no}-2`, stock_item_id: 'TI', name: 'Tissue', stock_unit: 'piece', qty: 20, proposed_qty: null, rate_minor: null, closed_reason: null, pack_qty: 10 },
+    { order_line_id: `O${order_no}-1`, stock_item_id: 'CH', name: 'Chicken', stock_unit: 'g', qty: 12_000, proposed_qty: 24_000, rate_minor: 170_000, closed_reason: null, pack_qty: null, arrived: 0, rest: 12_000 },
+    { order_line_id: `O${order_no}-2`, stock_item_id: 'TI', name: 'Tissue', stock_unit: 'piece', qty: 20, proposed_qty: null, rate_minor: null, closed_reason: null, pack_qty: 10, arrived: 0, rest: 20 },
   ],
   ...over,
 });
 export const orderPage = (o: PurchaseOrderWire, over: Partial<PurchaseOrderResponse> = {}): PurchaseOrderResponse => ({
-  today: TODAY, shop: 'Your restaurant', order: o, replaces_at: null, may_approve: false,
+  today: TODAY, shop: 'Your restaurant', order: o, replaces_at: null, may_approve: false, deliveries: [],
   versions: [{ version: 1, at: o.sent_at, by_name: o.by_name, by: o.sent_by, waits: o.state === 'waiting', due_date: o.due_date, lines: o.lines.map((l) => ({ order_line_id: l.order_line_id, stock_item_id: l.stock_item_id, name: l.name, stock_unit: l.stock_unit, qty: l.qty, proposed_qty: l.proposed_qty, rate_minor: l.rate_minor })) }],
   ...over,
 });

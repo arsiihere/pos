@@ -35,6 +35,25 @@ describe('[14 P-42] the statement in words', () => {
     expect(said('en', petty('undone', 2_400, { undoes: { kind: 'delivery' } }))).toBe('22 Dec Undone: Delivery, 2,400 of 22 Dec (already paid): 0');
     expect(said('ur', petty('delivery', 2_600))).toBe('22 دسمبر مال آیا: Salt (پیسے دیے جا چکے: \u20662,600\u2069): \u20660\u2069');
   });
+  it('[15 O-31; QA P8B-26] a part of an "already paid" bill is joined: the part is named, not the bill alone', () => {
+    const said = (lang: 'en' | 'ur', r: StatementTextRow) => statementText({ ...S, rows: [r] }, f(lang)).split('\n')[3];
+    const part = (kind: string, joined_minor: number, over: Partial<StatementTextRow> = {}) => row(kind, '2026-12-28', 0, 0, { settle: 'petty_cash', amount_minor: 600, joined_minor, ...over });
+    expect(said('en', part('petty', 400))).toBe('28 Dec Paid from petty cash (400 of the bill of 600): 0');
+    expect(said('en', part('petty', 600))).toBe('28 Dec Paid from petty cash (already paid: 600): 0');
+    expect(said('en', part('undone', 400, { undoes: { kind: 'petty' } }))).toBe('28 Dec Undone: Paid from petty cash, 400 of 28 Dec (already paid): 0');
+    expect(said('ur', part('petty', 400))).toContain('\u2066600\u2069 کے بل میں سے \u2066400\u2069');
+  });
+  it('[15 O-32, O-34] paid from petty cash, undone, and a delivery that is to be paid after all', () => {
+    const said = (lang: 'en' | 'ur', r: StatementTextRow) => statementText({ ...S, rows: [r] }, f(lang)).split('\n')[3];
+    const at = { settle: 'later', amount_minor: 6_000 };
+    expect(said('en', row('petty', '2026-12-28', -4_000, 6_000, at))).toBe('28 Dec Paid from petty cash: -4,000');
+    expect(said('ur', row('petty', '2026-12-28', -4_000, 6_000, at))).toBe('28 دسمبر پیٹی کیش سے دیے: \u2066-4,000\u2069');
+    expect(said('en', row('undone', '2026-12-28', 4_000, 10_000, { ...at, undoes: { kind: 'petty' } }))).toBe('28 Dec Undone: Paid from petty cash, 4,000 of 28 Dec: +4,000');
+    // a delivery that was "already paid": the join only explains it
+    expect(said('en', row('petty', '2026-12-28', 0, 0, { settle: 'petty_cash', amount_minor: 2_600 }))).toBe('28 Dec Paid from petty cash (already paid: 2,600): 0');
+    expect(said('en', row('undone', '2026-12-28', 0, 0, { settle: 'petty_cash', amount_minor: 2_600, undoes: { kind: 'petty' } }))).toBe('28 Dec Undone: Paid from petty cash, 2,600 of 28 Dec (already paid): 0');
+    expect(said('en', row('amount_written', '2026-12-28', 0, 0, { settle: 'later' }))).toBe('28 Dec Not paid from petty cash, pay later (amount to follow): 0');
+  });
   it('Urdu: every figure stands apart', () => {
     const lines = statementText(S, f('ur')).split('\n');
     expect(lines[1]).toBe('16 دسمبر سے 28 دسمبر تک');
@@ -74,6 +93,18 @@ describe('[14 P-42] the statement in words', () => {
     expect(doc({}).picture).toBeUndefined();
   });
 
+  it('[QA P8B-33] on the English paper what stands in brackets after goods named in Urdu has its own line, so the picture cannot turn it round', () => {
+    const texts = (r: StatementTextRow) => statementDoc({ ...S, rows: [r] }, f('en'), 48, (t) => t).blocks.flatMap((b) => ('text' in b ? [b.text] : [])).slice(3, 6);
+    const goods = { settle: 'petty_cash', items: [{ name: 'پیاز (چھوٹی)' }] };
+    expect(texts(row('delivery', '2026-12-28', 0, 0, { ...goods, amount_minor: 600 }))).toEqual(['28 Dec Delivery:', 'پیاز (چھوٹی)', '(already paid: 600)']);
+    expect(texts(row('delivery', '2026-12-28', 0, 0, { ...goods, settle: 'later' }))).toEqual(['28 Dec Delivery:', 'پیاز (چھوٹی)', '(amount to follow)']);
+  });
+  it('[QA P8B-33] a delivery without an amount that was undone: no 0, its amount was to follow', () => {
+    const said = (lang: 'en' | 'ur', over: Partial<StatementTextRow>) => statementText({ ...S, rows: [row('undone', '2026-12-28', 0, 0, { undoes: { kind: 'delivery' }, ...over })] }, f(lang)).split('\n')[3];
+    expect(said('en', { settle: 'later' })).toBe('28 Dec Undone: Delivery of 28 Dec (amount to follow): 0');
+    expect(said('en', { settle: 'petty_cash' })).toBe('28 Dec Undone: Delivery of 28 Dec (amount to follow, already paid): 0');
+    expect(said('ur', { settle: 'later' })).toContain('(رقم باقی ہے لکھنی)');
+  });
   it('[T-17; P-39, D-11] the agreed line names the amount that was agreed: owed, an advance, 0 and undone; the text ends with it', () => {
     const agreed = (amount_minor: number, over: Partial<StatementTextRow> = {}) => row('agreed', '2026-12-28', 0, 12_700, { amount_minor, ...over });
     const gone = (amount_minor: number) => agreed(amount_minor, { kind: 'undone', undoes: { kind: 'agreed' } });

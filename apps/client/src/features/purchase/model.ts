@@ -52,6 +52,8 @@ export interface OrderDraft {
   until: string | null;
   plates: Record<string, string>;
   there: Record<string, string>;
+  /** what the hub knew when each of them was written */
+  there_seq: Record<string, number>;
   lines: Record<string, DraftLine[]>;
   /** `item|supplier` → rupees per kg, litre or piece */
   rates: Record<string, string>;
@@ -62,7 +64,7 @@ export interface OrderDraft {
   as_of_seq: number;
   sent_here: string[];
 }
-export const EMPTY_ORDER: OrderDraft = { today: null, until: null, plates: {}, there: {}, lines: {}, rates: {}, added: [], not_it: [], cards: [], as_of_seq: 0, sent_here: [] };
+export const EMPTY_ORDER: OrderDraft = { today: null, until: null, plates: {}, there: {}, there_seq: {}, lines: {}, rates: {}, added: [], not_it: [], cards: [], as_of_seq: 0, sent_here: [] };
 
 const saved = (d: OrderDraft): boolean => d.cards.some((c) => c.locked !== null || c.sent !== null);
 /** an order with no answer yet stands through the night, as it was sent; a sum of yesterday and what was typed for it do not */
@@ -71,6 +73,16 @@ export const ofToday = (d: OrderDraft, today: string): OrderDraft => {
   const cards = d.cards.filter((c) => c.locked !== null);
   return cards.length === 0 ? EMPTY_ORDER : { ...EMPTY_ORDER, today, cards, as_of_seq: d.as_of_seq, sent_here: d.sent_here };
 };
+/**
+ * O-6 (QA P8B-43): goods came, went or were counted after the person wrote what is there: that number is old and nobody
+ * knows the new one. The box is empty again, with what was made of it by hand, so that they look once more.
+ */
+export function lookAgain(d: OrderDraft, data: Pick<OrderNeedsResponse, 'items'>): OrderDraft {
+  const old = new Set(data.items.filter((i) => d.there[i.stock_item_id] !== undefined && i.changed_seq > (d.there_seq[i.stock_item_id] ?? 0)).map((i) => i.stock_item_id));
+  if (old.size === 0) return d;
+  const without = <T,>(r: Record<string, T>): Record<string, T> => Object.fromEntries(Object.entries(r).filter(([id]) => !old.has(id)));
+  return { ...d, there: without(d.there), there_seq: without(d.there_seq), lines: without(d.lines) };
+}
 /** the page of the cards comes first while one of them waits for an answer */
 export const mustFinish = (d: OrderDraft): boolean => d.cards.some((c) => c.locked !== null);
 export { saved as someSent };

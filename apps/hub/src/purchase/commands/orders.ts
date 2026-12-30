@@ -16,16 +16,16 @@ import { narrowStockUnit } from '../../inventory/cost.js';
 import { requireInventory } from '../../inventory/items.js';
 import { requireSupplier } from '../../suppliers/page.js';
 import { branchConfig } from '../../sync/branch-config-holder.js';
-import { nextOrderNo, readOrders, totalOf, versionsOf, type Order } from '../reads.js';
+import { lineOpen, nextOrderNo, OPEN_LINE, readOrders, totalOf, versionsOf, type Order } from '../reads.js';
 import { orderDayOf } from '../today.js';
 
 const right = { sessionKind: 'device', permission: 'order-stock' } as const;
 const APPROVE = 'close-shift-for-others';
 
-const invalid = (path: string, message: string): DomainError => new DomainError('VALIDATION_FAILED', { issues: [{ path, message }] });
-const changed = (d: PurchaseChangedDetails): DomainError => new DomainError('PURCHASE_ORDER_CHANGED', d);
+export const invalid = (path: string, message: string): DomainError => new DomainError('VALIDATION_FAILED', { issues: [{ path, message }] });
+export const changed = (d: PurchaseChangedDetails): DomainError => new DomainError('PURCHASE_ORDER_CHANGED', d);
 
-function draft(ctx: CommandCtx, event_type: string, payload: { order_id: string } & Record<string, unknown>): EventDraft {
+export function orderDraft(ctx: CommandCtx, event_type: string, payload: { order_id: string } & Record<string, unknown>): EventDraft {
   return {
     stream_type: 'purchase', stream_id: payload.order_id, event_type, schema_version: 1, occurred_at: ctx.clock.branchNow(), actor_id: ctx.actor.staffId, device_id: ctx.actor.deviceId,
     payload: payloadSchema(event_type, 1).parse(payload),
@@ -40,7 +40,7 @@ function seenOrder(ctx: CommandCtx, order_id: string, seen_seq: number): Order {
   if (o.last_seq !== seen_seq) throw changed({ order_id, last_seq: o.last_seq });
   return o;
 }
-function notBeforeToday(ctx: CommandCtx, date: string): void {
+export function notBeforeToday(ctx: CommandCtx, date: string): void {
   if (Number.isNaN(Date.parse(`${date}T00:00:00Z`))) throw invalid('due_date', 'not a date');
   if (date < orderDayOf(ctx.state.business_day, branchConfig(), ctx.clock.branchNow()).today) throw invalid('due_date', 'before today');
 }
@@ -48,9 +48,9 @@ const nameOf = (ctx: CommandCtx, id: string | null): string | null => (id === nu
 
 /** O-9: an open order of one of the items that was sent, approved or moved after `from`, and what came of them since. */
 const ORDERS_SINCE = `
-SELECT o.order_id, o.order_no, l.stock_item_id, l.name, l.stock_unit, l.qty, o.waits, o.sent_at AS at, o.actor_id
+SELECT o.order_id, o.order_no, l.stock_item_id, l.name, l.stock_unit, l.qty - l.arrived AS qty, o.waits, o.sent_at AS at, o.actor_id
   FROM purchase_order_lines l JOIN purchase_orders o ON o.order_id = l.order_id
- WHERE l.closed_reason IS NULL AND l.stock_item_id IN (SELECT value FROM json_each(@items)) AND o.last_seq > @from AND o.order_id NOT IN (SELECT value FROM json_each(@but))
+ WHERE ${OPEN_LINE} AND l.stock_item_id IN (SELECT value FROM json_each(@items)) AND o.last_seq > @from AND o.order_id NOT IN (SELECT value FROM json_each(@but))
    AND EXISTS (SELECT 1 FROM events e WHERE e.stream_type = 'purchase' AND e.stream_id = o.order_id AND e.seq > @from AND e.event_type IN ('PurchaseOrderSent', 'PurchaseOrderMoved'))
  ORDER BY o.order_no, l.position`;
 const RECEIPTS_SINCE = `
@@ -97,8 +97,8 @@ export const SendPurchaseOrder = defineCommand({
       if (content(now.supplier_id, now.due_date, now.lines) === content(p.supplier_id, p.due_date, p.lines)) return { events: [], result: resultOf(now, now.waits === 1) };
       throw changed({ order_id: now.order_id, last_seq: now.last_seq });
     }
-    // O-11: until the first line was closed
-    if (now !== undefined && now.lines.some((l) => l.closed_reason !== null)) throw changed({ order_id: now.order_id, last_seq: now.last_seq });
+    // O-11: until the first goods came or a line was closed
+    if (now !== undefined && now.lines.some((l) => l.closed_reason !== null || l.arrived > 0)) throw changed({ order_id: now.order_id, last_seq: now.last_seq });
     requireSupplier(ctx, p.supplier_id, true);
     const lines = linesNow(p);
     notBeforeToday(ctx, p.due_date);
@@ -115,7 +115,7 @@ export const SendPurchaseOrder = defineCommand({
       guardSince(ctx, lines.map((l) => l.stock_item_id), from, [p.order_id, ...(p.sent_here ?? [])]);
     }
     const order = { order_id: p.order_id, order_no: now?.order_no ?? nextOrderNo(db), version: (now?.version ?? 0) + 1 };
-    return { events: [draft(ctx, 'PurchaseOrderSent', { ...order, supplier_id: p.supplier_id, due_date: p.due_date, lines, by: p.by, waits })], result: resultOf(order, waits) };
+    return { events: [orderDraft(ctx, 'PurchaseOrderSent', { ...order, supplier_id: p.supplier_id, due_date: p.due_date, lines, by: p.by, waits })], result: resultOf(order, waits) };
   },
 });
 
@@ -125,9 +125,9 @@ export const MovePurchaseOrder = defineCommand({
   ...right,
   handle(ctx, { order_id, due_date, seen_seq }) {
     const o = seenOrder(ctx, order_id, seen_seq);
-    if (o.lines.every((l) => l.closed_reason !== null)) throw changed({ order_id, last_seq: o.last_seq });
+    if (!o.lines.some(lineOpen)) throw changed({ order_id, last_seq: o.last_seq });
     notBeforeToday(ctx, due_date);
-    return { events: o.due_date === due_date ? [] : [draft(ctx, 'PurchaseOrderMoved', { order_id, due_date })], result: { order_id } };
+    return { events: o.due_date === due_date ? [] : [orderDraft(ctx, 'PurchaseOrderMoved', { order_id, due_date })], result: { order_id } };
   },
 });
 
@@ -139,13 +139,13 @@ export const ClosePurchaseOrderLines = defineCommand({
     const o = seenOrder(ctx, order_id, seen_seq);
     const lines = line_ids.map((id) => o.lines.find((l) => l.order_line_id === id));
     if (lines.includes(undefined)) throw invalid('line_ids', 'not a line of this order');
-    if (lines.some((l) => l!.closed_reason !== null)) throw changed({ order_id, last_seq: o.last_seq });
+    if (lines.some((l) => !lineOpen(l!))) throw changed({ order_id, last_seq: o.last_seq });
     if (reason === 'declined') {
       // O-10: the answer "no" to an order that waits, all of it, by one who may approve
       if (o.waits !== 1 || line_ids.length !== o.lines.length) throw invalid('reason', 'only a whole order that waits is declined');
       const { grant } = ctx.directory.resolve(ctx.actor.staffId!, APPROVE);
       if (grant !== 'allowed') throw new DomainError('PERMISSION_DENIED', { permission: APPROVE, grant });
     }
-    return { events: [draft(ctx, 'PurchaseOrderLinesClosed', { order_id, line_ids, reason })], result: { order_id } };
+    return { events: [orderDraft(ctx, 'PurchaseOrderLinesClosed', { order_id, line_ids, reason })], result: { order_id } };
   },
 });

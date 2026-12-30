@@ -4,7 +4,7 @@ import { formatRupees, parseRupees } from '../money';
 
 // 01a v2.7.1 §8.1 (05 row A-1 (6)): the Billing page's draft. The owner edits text; this module turns it into the
 // document (or names the fields that fail) and maps the cloud's 422 / 400 answers onto the same fields. Every value the
-// page does not edit (payment modes other than QR / card, petty categories, POS ids, rate overrides, adapter settings,
+// page does not edit (payment modes other than QR / card, petty categories but their tick "Goods", POS ids, rate overrides, adapter settings,
 // rounding overrides) is carried from the loaded document unchanged, so a save never drops a part of it.
 export const ORDER_TYPES = ['dine_in', 'takeaway', 'parking', 'delivery'] as const;
 export type OrderType = (typeof ORDER_TYPES)[number];
@@ -21,6 +21,8 @@ export interface Draft {
   max_discount_pct: string;
   variance: string;
   petty: string;
+  /** ⚠️ 15 v0.3 O-30: the petty cash categories that are money for goods, by category_id */
+  petty_goods: string[];
   /** ⚠️ 05 v1.0.40 DG-4: the daily advance cap per person; blank = the default (Rs 5,000) */
   advance_cap: string;
   /** ⚠️ 05 v1.0.41 DB-9 / 01a v2.13 BD-3: the drawer limit for the cash-drop prompt; blank = the default (Rs 100,000) */
@@ -185,6 +187,7 @@ export function toDraft(doc: BillingDocument): Draft {
     max_discount_pct: String(doc.max_discount_pct),
     variance: formatRupees(doc.variance_threshold_minor),
     petty: formatRupees(doc.petty_cash_limit_minor),
+    petty_goods: doc.petty_categories.filter((c) => c.for_goods === true).map((c) => c.category_id),
     advance_cap: doc.advance_daily_cap_minor === undefined ? '' : formatRupees(doc.advance_daily_cap_minor),
     drawer_drop: doc.drawer_drop_limit_minor === undefined ? '' : formatRupees(doc.drawer_drop_limit_minor),
     open_bill_flag_minutes: String(doc.open_bill_flag_minutes),
@@ -394,6 +397,8 @@ export function build(draft: Draft, base: BillingDocument): Built {
       discount_reasons,
       variance_threshold_minor: variance,
       petty_cash_limit_minor: petty,
+      // ⚠️ 15 v0.3 O-30: an untouched category stays as it is stored
+      petty_categories: base.petty_categories.map((c) => ((c.for_goods === true) === draft.petty_goods.includes(c.category_id) ? c : { ...c, for_goods: draft.petty_goods.includes(c.category_id) })),
       ...(advanceCap === undefined ? {} : { advance_daily_cap_minor: advanceCap }),
       ...(keepCardCheck ? { card_check_at_day_close: draft.card_check } : {}),
       ...(drawerDrop === undefined ? {} : { drawer_drop_limit_minor: drawerDrop }),
@@ -452,5 +457,7 @@ export function validationErrors(details: Record<string, unknown>): FieldErrors 
 /** The names of the fields that differ from the loaded document, for the unsaved-changes guard. */
 export function changedFields(draft: Draft, doc: BillingDocument): string[] {
   const base = toDraft(doc);
-  return (Object.keys(base) as (keyof Draft)[]).filter((k) => JSON.stringify(base[k]) !== JSON.stringify(draft[k])).map(String);
+  // the ticks are a set: tapped in another order they are the same (QA P8B-21)
+  const now: Draft = { ...draft, petty_goods: doc.petty_categories.map((c) => c.category_id).filter((id) => draft.petty_goods.includes(id)) };
+  return (Object.keys(base) as (keyof Draft)[]).filter((k) => JSON.stringify(base[k]) !== JSON.stringify(now[k])).map(String);
 }

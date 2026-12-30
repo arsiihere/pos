@@ -69,6 +69,7 @@ const STORED = {
   receipt_price_alert_bp: 500, // ⚠️ 08 v1.4.9 E6-20: 5 %
   inventory_count_at_close: 'warn', // ⚠️ 08 v1.4.7 E4-12: two choices, not a box
   order_approval_over_minor: null, // 15 v0.3 O-10: two choices and a box of its own
+  receive_prefilled: false, // 15 v0.3 O-18a: two choices of their own
   // ⚠️ 03b v1.0.46 KR3-18 / KR3-20 (01a v2.17 A-4, 01b v1.19 B-3): the Pass's dish-late percent, buzz and sound
   dish_late_pct: 150,
   pass_vibrate: true,
@@ -156,7 +157,7 @@ describe('[01b §8] branch settings', () => {
       // [08c B-1] (AD-20): comp_reason_chip_kinds is on the settings wire; its "Kind" select per chip is u1's (01a A-1), not a number input
       // [08d cl1] (B-2): the two variance thresholds are on the settings wire; shown on the branch settings page (u0), not here
       // ⚠️ 03b v1.0.46 KR3-20 (01a v2.17 A-4): pass_vibrate and pass_sound are switches; dish_late_pct a percent box
-      [...new Set([...BRANCH_ENGINE_SETTING_KEYS, ...ordering])].filter((k) => k !== 'receipt_price_alert_bp' && k !== 'order_approval_over_minor' && k !== 'returns_boost' && k !== 'comp_reason_chips' && k !== 'comp_reason_chip_kinds' && k !== 'show_part_times_to_customers' && k !== 'takeaway_slip_on_send' && k !== 'inventory_variance_pct_bp' && k !== 'inventory_variance_value_minor' && k !== 'inventory_count_at_close' && k !== 'pass_vibrate' && k !== 'pass_sound').sort(),
+      [...new Set([...BRANCH_ENGINE_SETTING_KEYS, ...ordering])].filter((k) => k !== 'receipt_price_alert_bp' && k !== 'order_approval_over_minor' && k !== 'receive_prefilled' && k !== 'returns_boost' && k !== 'comp_reason_chips' && k !== 'comp_reason_chip_kinds' && k !== 'show_part_times_to_customers' && k !== 'takeaway_slip_on_send' && k !== 'inventory_variance_pct_bp' && k !== 'inventory_variance_value_minor' && k !== 'inventory_count_at_close' && k !== 'pass_vibrate' && k !== 'pass_sound').sort(),
     );
     const value = (name: string) => group.querySelector<HTMLInputElement>(`input[name="${name}"]`)!.value;
     expect(value('weight_follow_up_pct')).toBe('300');
@@ -654,6 +655,19 @@ describe('[15 v0.3 O-10, S-7] big orders wait for approval', () => {
     await click(button(group(), 'Off'));
     await save();
     expect(calls.filter((c) => c.method === 'PATCH').map((c) => c.body)).toEqual([{ expected_version: 'v1', order_approval_over_minor: null }]);
+  });
+});
+
+describe('[15 v0.3 O-18a, picture 63] receiving goods of an order', () => {
+  it('they write the weight themselves unless the other choice is saved; it goes alone', async () => {
+    const calls = await render();
+    const group = () => m.container.querySelector<HTMLElement>('[data-group="receiving"]')!;
+    const on = () => group().querySelector('input:checked')!.closest('label')!.textContent;
+    expect(on()).toBe('They weigh it and write it themselvesWhat was ordered shows only after they have written.');
+    await click(group().querySelectorAll('input')[1]!);
+    expect(on()).toBe('The ordered weight is filled inThey change only what is different.');
+    await click(button(m.container, t('branches.save_settings')));
+    expect(calls.filter((c) => c.method === 'PATCH').map((c) => c.body)).toEqual([{ expected_version: 'v1', receive_prefilled: true }]);
   });
 });
 

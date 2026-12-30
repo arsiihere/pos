@@ -8,6 +8,7 @@ import {
   REASON_CODE_PATTERN,
   type OwnerDay,
   type OwnerDeliveries,
+  type OwnerPurchases,
   type OwnerEvidence,
   type OwnerItem,
   type OwnerItemsMeta,
@@ -65,6 +66,8 @@ export interface OwnerInputs {
   items_meta?: OwnerItemsMeta;
   /** ⚠️ 08 v1.4.9 E6-3: the newest session's deliveries; absent on any other. */
   deliveries?: OwnerDeliveries;
+  /** ⚠️ 15 v0.3 O-37 */
+  purchases?: OwnerPurchases;
   /** ⚠️ 16 v0.2 K-7: the day's closed sheet; null = none. */
   shortage?: OwnerShortage | null;
   /** Read 9: the session's audit rows of the 5 leak actions (C-3; owner G-6: not order_cancelled, nor item_removed before any print; v0.9.6 Q-5), oldest first. */
@@ -488,6 +491,7 @@ export function foldOwnerDay(i: OwnerInputs): OwnerDay {
     },
     live: liveOf(i),
     ...(i.deliveries === undefined ? {} : { deliveries: i.deliveries }), // ⚠️ 08 v1.4.9 E6-3
+    ...(i.purchases === undefined ? {} : { purchases: i.purchases }), // ⚠️ 15 v0.3 O-37
     ...(i.shortage === undefined ? {} : { shortage: i.shortage }), // ⚠️ 16 v0.2 K-7
   };
 }

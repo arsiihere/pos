@@ -36,7 +36,7 @@ const supplierNow = (v: string): string => `CASE WHEN json_extract(${v}, '$.supp
         'supplier_id', json_extract(${v}, '$.supplier_id'),
         'name', (SELECT s.name FROM suppliers_added s WHERE s.supplier_id = json_extract(${v}, '$.supplier_id')),
         'owed_minor', (SELECT COALESCE(SUM(l.debt_minor), 0) FROM supplier_lines l WHERE l.supplier_id = json_extract(${v}, '$.supplier_id')),
-        'bills', json((SELECT json_group_array(json_object('kind', b.kind, 'date', b.date, 'amount_minor', b.amount_minor - b.reduced_minor)) FROM supplier_bills b
+        'bills', json((SELECT json_group_array(json_object('kind', b.kind, 'date', b.date, 'amount_minor', b.amount_minor - b.reduced_minor - b.petty_minor)) FROM supplier_bills b
           WHERE b.gone = 0 AND b.amount_minor IS NOT NULL AND b.bill_id IN (SELECT value FROM json_each(${v}, '$.bill_ids'))))) END`;
 
 /**

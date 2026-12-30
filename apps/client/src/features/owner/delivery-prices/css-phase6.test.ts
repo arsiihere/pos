@@ -45,3 +45,18 @@ describe('[08 v1.4.9 E6-7; QA P6-12] "Set the price on the item\'s page" fits it
     expect(/\.dp-btns a\.pos-btn \{([^}]*)\}/.exec(css)?.[1] ?? '').toMatch(/flex-basis: 100%; white-space: normal;/);
   });
 });
+
+// Picture 62 (QA P8B-25): it stood as plain text on the page's ground, all of one size.
+describe('[15 v0.3 O-37; QA P8B-25] "Last 7 days" is a card, and what came without an order is the biggest in it', () => {
+  it('the sizes', () => {
+    const size = (sel: string) => Number(new RegExp(`${sel} \\{[^}]*font: \\d+ (\\d+)px`).exec(css)?.[1]);
+    expect(size('\\.dp-week__n b')).toBeGreaterThan(size('\\.dp \\.dp-week h2') * 1.4);
+  });
+});
+
+// A Chromium check at 390 px: 48 columns of paper made the page wider than the phone, and the amounts stood off the screen.
+describe('[QA P8B-31] the receipt preview scrolls inside its card', () => {
+  it('it never makes the page wider', () => {
+    expect(/\.pos-billing__preview \{([^}]*)\}/.exec(css)?.[1] ?? '').toMatch(/contain: inline-size;.*overflow-x: auto;/);
+  });
+});

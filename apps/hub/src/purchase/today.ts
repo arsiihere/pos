@@ -11,3 +11,5 @@ export function orderDayOf(day: EngineState['business_day'], config: BranchConfi
   const stale = open !== null && now_ms - open.opened_at > (config?.day_stale_after_hours ?? DEFAULT_DAY_STALE_AFTER_HOURS) * 3_600_000;
   return { today: open === null || stale ? localDate(now_ms) : open.business_date, open, stale };
 }
+
+export const addDays = (date: string, n: number): string => new Date(Date.parse(`${date}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);

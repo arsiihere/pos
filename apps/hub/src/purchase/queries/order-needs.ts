@@ -16,7 +16,8 @@ import { add, chargeItemOf, explodeLine, isFixLine, readDayOrderEvents, readLine
 import { defineQuery, queryRegistry, type QueryCtx } from '../../queries/registry.js';
 import { supplierList } from '../../suppliers/list.js';
 import { requirePurchase } from '../rights.js';
-import { orderDayOf } from '../today.js';
+import { OPEN_LINE } from '../reads.js';
+import { addDays, orderDayOf } from '../today.js';
 
 const ZERO: Fraction = { num: 0n, den: 1n };
 const LAST = Number.MAX_SAFE_INTEGER;
@@ -29,7 +30,6 @@ const MAX_WHOLE_DAYS = 7;
 const SAFETY_BP = 1_000;
 const LEAD_DAYS = 1;
 
-export const addDays = (date: string, n: number): string => new Date(Date.parse(`${date}T00:00:00Z`) + n * DAY_MS).toISOString().slice(0, 10);
 const daysBetween = (from: string, to: string): number => Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / DAY_MS);
 
 // ------------------------------------------------------------------------------------------------ the days
@@ -280,15 +280,15 @@ function kept(db: Database.Database, inputs: CostInputs, today: string, at_seq: 
 
 // ------------------------------------------------------------------------------------------------ orders, suppliers
 
-/** 7. `came`: the item's latest delivery since the supplier was first told (O-12). */
+/** 7. `came`: the item's latest delivery since the supplier was first told; from 8B on only one without a supplier (O-12). */
 const OPEN_LINES = `
-SELECT o.order_id, o.order_no, l.order_line_id, o.supplier_id, l.stock_item_id, l.name, l.stock_unit, l.qty, o.due_date, o.waits, o.sent_at AS at, o.actor_id, o.last_seq,
+SELECT o.order_id, o.order_no, l.order_line_id, o.supplier_id, l.stock_item_id, l.name, l.stock_unit, l.qty - l.arrived AS qty, o.due_date, o.waits, o.sent_at AS at, o.actor_id, o.last_seq,
        (SELECT json_object('event_id', m.event_id, 'qty', m.qty_stock_units, 'at', r.recorded_at, 'supplier_id', b.supplier_id)
           FROM inventory_moves m JOIN inventory_receipts r ON r.event_id = m.event_id LEFT JOIN supplier_bills b ON b.receipt_event_id = m.event_id
-         WHERE o.waits = 0 AND m.stock_item_id = l.stock_item_id AND m.move = 'received' AND m.reversed = 0 AND m.order_seq > o.first_sent_seq
+         WHERE o.waits = 0 AND m.stock_item_id = l.stock_item_id AND m.move = 'received' AND m.reversed = 0 AND m.order_seq > o.first_sent_seq AND (r.for_order = 0 OR (r.for_order = 1 AND b.supplier_id IS NULL))
          ORDER BY m.seq DESC, m.line_no DESC LIMIT 1) AS came
   FROM purchase_order_lines l JOIN purchase_orders o ON o.order_id = l.order_id
- WHERE l.closed_reason IS NULL
+ WHERE ${OPEN_LINE}
  ORDER BY o.due_date, o.order_no, l.position`;
 
 export function openLines(ctx: QueryCtx): OrderNeedsOpenLine[] {
@@ -301,7 +301,7 @@ export function openLines(ctx: QueryCtx): OrderNeedsOpenLine[] {
 /** 8. Per item and supplier: the last delivery, one with an amount first. */
 const BROUGHT = `
 SELECT stock_item_id, supplier_id, stock_unit, price, qty, business_date FROM (
-  SELECT m.stock_item_id, b.supplier_id, m.stock_unit, m.price_total_minor AS price, m.qty_stock_units AS qty, m.business_date,
+  SELECT m.stock_item_id, b.supplier_id, m.stock_unit, m.price_total_minor AS price, COALESCE(m.charged_qty, m.qty_stock_units) AS qty, m.business_date,
          ROW_NUMBER() OVER (PARTITION BY m.stock_item_id, b.supplier_id ORDER BY m.price_total_minor IS NULL, m.day_seq DESC, m.order_seq DESC, m.line_no DESC) AS n
     FROM supplier_bills b JOIN inventory_moves m ON m.event_id = b.receipt_event_id
    WHERE b.supplier_id IS NOT NULL AND b.gone = 0 AND m.move = 'received' AND m.reversed = 0)
@@ -320,6 +320,11 @@ const ORDERED = `SELECT DISTINCT l.stock_item_id, o.supplier_id FROM purchase_or
 
 /** O-1, O-8: per kg, litre or piece. */
 export const ratePer = (price: number, qty: number, unit: Unit): number => Number(divRound(BigInt(price) * (unit === 'piece' ? 1n : 1_000n), BigInt(qty)));
+
+/** 10. Per item: its newest move that stands. */
+const NEWEST = `
+SELECT i.value AS stock_item_id, (SELECT m.order_seq FROM inventory_moves m WHERE m.stock_item_id = i.value AND m.reversed = 0 ORDER BY m.order_seq DESC LIMIT 1) AS seq
+  FROM json_each(?) i`;
 
 function groupBy<T>(rows: readonly T[], key: (r: T) => string): Map<string, T[]> {
   const out = new Map<string, T[]>();
@@ -429,6 +434,7 @@ export function orderNeeds(ctx: QueryCtx, q: OrderNeedsQuery): OrderNeedsRespons
 
   const ordering = new Map((ctx.branchConfig?.ordering?.items ?? []).map((o) => [o.stock_item_id, o]));
   const brought = groupBy(db.prepare(BROUGHT).all() as Brought[], (r) => r.stock_item_id);
+  const newest = new Map((db.prepare(NEWEST).all(JSON.stringify(ids)) as Array<{ stock_item_id: string; seq: number | null }>).map((r) => [r.stock_item_id, r.seq ?? 0]));
   const ordered = groupBy(db.prepare(ORDERED).all() as Array<{ stock_item_id: string; supplier_id: string }>, (r) => r.stock_item_id);
 
   const gaps = new Set(sales.flatMap((s) => [...s.gaps]));
@@ -485,6 +491,7 @@ export function orderNeeds(ctx: QueryCtx, q: OrderNeedsQuery): OrderNeedsRespons
       there,
       why_not,
       last_count: last === undefined || last.stock_unit !== unit || !dayOf.has(last.business_day_id) ? null : { business_date: dayOf.get(last.business_day_id)!.business_date, qty: last.qty },
+      changed_seq: Math.max(newest.get(id) ?? 0, last?.seq ?? 0),
       not_included,
       limits: fits && o.min_qty !== undefined && o.max_qty !== undefined && o.max_qty > o.min_qty ? { min: o.min_qty, max: o.max_qty } : null,
       safety_bp: (fits ? o.safety_bp : undefined) ?? SAFETY_BP,

@@ -8,7 +8,7 @@ import { minorOf as rupeesOf, typedRupees } from '../suppliers/forms';
 import { NewSupplier } from '../suppliers/SuppliersScreen';
 import { usePurchaseReads } from './api';
 import { useMoved } from './useMoved';
-import { boxText, cameKey, cameLines, cardsOf, EMPTY_ORDER, groupBy, homeless, itemStates, lateLines, mustFinish, ofToday, platesOf, rateKey, rateOf, totalOf, wrongPlates, type Card, type DraftLine, type ItemState, type OrderDraft } from './model';
+import { boxText, cameKey, cameLines, cardsOf, EMPTY_ORDER, groupBy, homeless, itemStates, lateLines, lookAgain, mustFinish, ofToday, platesOf, rateKey, rateOf, totalOf, wrongPlates, type Card, type DraftLine, type ItemState, type OrderDraft } from './model';
 import { CloseDialog, MoveDialog, OrdersPage, type Closing, type OrderAt } from './Orders';
 import { LinesTable, PaperBox, SendBox } from './SendBox';
 import { amount, at, between, boxUnit, countAge, day, joined, lateText, longDay, named, num, perUnit, po, rs, someSent, stop, weekday, when } from './words';
@@ -35,14 +35,14 @@ function save(key: string, d: OrderDraft): void {
 
 type View = { k: 'order' } | { k: 'item'; id: string } | { k: 'send' };
 
-export function OrderGoods({ start = 'order', onBack }: { start?: 'order' | 'orders'; onBack: () => void }) {
+export function OrderGoods({ start = 'order', onBack, onCame = null }: { start?: 'order' | 'orders'; onBack: () => void; /** O-12: "It came" opens Receive with it; null = this person receives nothing */ onCame?: ((order_id: string) => void) | null }) {
   const [page, setPage] = useState(start);
   const [at, setAt] = useState<OrderAt | null>(null);
-  if (page === 'orders') return <OrdersPage at={at} onBack={start === 'orders' ? onBack : () => setPage('order')} onOrder={() => setPage('order')} />;
-  return <Goods onBack={onBack} onOrders={(one) => (setAt(one ?? null), setPage('orders'))} />;
+  if (page === 'orders') return <OrdersPage at={at} {...(start !== 'orders' && { backLabel: po('back') })} onBack={start === 'orders' ? onBack : () => setPage('order')} onOrder={() => setPage('order')} />;
+  return <Goods onBack={onBack} onOrders={(one) => (setAt(one ?? null), setPage('orders'))} onCame={onCame} />;
 }
 
-function Goods({ onBack, onOrders }: { onBack: () => void; onOrders: (at?: OrderAt) => void }) {
+function Goods({ onBack, onOrders, onCame }: { onBack: () => void; onOrders: (at?: OrderAt) => void; onCame: ((order_id: string) => void) | null }) {
   const shell = useShell();
   const reads = usePurchaseReads();
   const key = `${KEY}.${shell.meta.branchId}.${shell.me?.staff_id ?? ''}`;
@@ -62,6 +62,8 @@ function Goods({ onBack, onOrders }: { onBack: () => void; onOrders: (at?: Order
     if (!mustFinish(stored)) last.current = null;
     setStored((d) => ofToday(d, read.data.today));
   }
+  // not while an order waits for its answer: it goes out again as it was sent
+  if (read.k === 'ready' && !mustFinish(stored) && lookAgain(stored, read.data) !== stored) setStored((d) => lookAgain(d, read.data));
   // another day is on its way: what stands here stays until it is here
   const data = read.k === 'ready' ? read.data : read.k === 'loading' ? last.current : null;
   const [names, setNames] = useState<Record<string, string>>({});
@@ -101,7 +103,7 @@ function Goods({ onBack, onOrders }: { onBack: () => void; onOrders: (at?: Order
         onBack={() => (void again(), edit((d) => (mustFinish(d) ? d : { ...d, cards: [] })), setView({ k: 'order' }))}
         onFinish={() => {
           // stored at once: this page goes with the same tap, and a state change on its way would go with it
-          save(key, { ...EMPTY_ORDER, today: data.today, plates: draft.plates, there: draft.there, until: draft.until, not_it: draft.not_it });
+          save(key, { ...EMPTY_ORDER, today: data.today, plates: draft.plates, there: draft.there, there_seq: draft.there_seq, until: draft.until, not_it: draft.not_it });
           onOrders();
         }}
       />
@@ -111,6 +113,7 @@ function Goods({ onBack, onOrders }: { onBack: () => void; onOrders: (at?: Order
   return (
     <MainPage
       data={data}
+      onCame={onCame}
       draft={draft}
       states={states}
       supplier={supplier}
@@ -221,7 +224,7 @@ function Plates({ data, draft, edit, open, onOpen }: Pick<Shared, 'data' | 'draf
   );
 }
 
-function Coming({ data, draft, supplier, edit, again, onOrders }: Shared & { again: () => Promise<void>; onOrders: (at?: OrderAt) => void }) {
+function Coming({ data, draft, supplier, edit, onCame, again, onOrders }: Shared & { onCame: ((order_id: string) => void) | null; again: () => Promise<void>; onOrders: (at?: OrderAt) => void }) {
   const { clock } = useShell();
   const send = useSend();
   const canSend = useCanSend(send.lost);
@@ -270,7 +273,7 @@ function Coming({ data, draft, supplier, edit, again, onOrders }: Shared & { aga
               {po(late ? 'due_late' : 'due_today', v)}
             </button>
             <div className="kh-btns">
-              <button type="button" className="btn btn--primary" disabled={off || (send.lost && failed !== tag)} onClick={() => void finish(lines, tag)}>
+              <button type="button" className="btn btn--primary" disabled={off || (send.lost && failed !== tag)} onClick={() => (onCame !== null ? onCame(l.order_id) : void finish(lines, tag))}>
                 {po('it_came')}
               </button>
               <button type="button" className="btn" disabled={off || send.lost} onClick={() => setAsk({ k: 'move', l })}>
@@ -318,7 +321,7 @@ function Late({ s, data }: { s: ItemState; data: OrderNeedsResponse }) {
   );
 }
 
-function MainPage({ data, draft, states, supplier, edit, onBack, onOrders, again, onItem, onSend, enough, onEnough, from }: Shared & { enough: boolean; onEnough: (v: boolean) => void; from: string | null; states: readonly ItemState[]; onBack: () => void; onOrders: (at?: OrderAt) => void; again: () => Promise<void>; onItem: (id: string) => void; onSend: () => void }) {
+function MainPage({ data, draft, states, supplier, edit, onCame, onBack, onOrders, again, onItem, onSend, enough, onEnough, from }: Shared & { onCame: ((order_id: string) => void) | null; enough: boolean; onEnough: (v: boolean) => void; from: string | null; states: readonly ItemState[]; onBack: () => void; onOrders: (at?: OrderAt) => void; again: () => Promise<void>; onItem: (id: string) => void; onSend: () => void }) {
   const [plates, setPlates] = useState(false);
   useEffect(() => {
     if (from !== null) document.querySelector(`:is([data-item="${from}"], [data-look="${from}"])`)?.scrollIntoView?.({ block: 'center' });
@@ -386,7 +389,7 @@ function MainPage({ data, draft, states, supplier, edit, onBack, onOrders, again
       <div className="kh og-pg">
         {!plates && !canSend && <HubAway />}
         {!plates && data.stale_day !== null && <StateLine tone="warn" text={po('stale', { day: weekday(data.stale_day) })} />}
-        {!plates && <Coming data={data} draft={draft} supplier={supplier} edit={edit} again={again} onOrders={onOrders} />}
+        {!plates && <Coming data={data} draft={draft} supplier={supplier} edit={edit} onCame={onCame} again={again} onOrders={onOrders} />}
         <Plates data={data} draft={draft} edit={change} open={plates} onOpen={setPlates} />
         {!plates && (
           <>
@@ -412,7 +415,7 @@ function MainPage({ data, draft, states, supplier, edit, onBack, onOrders, again
                           {(s.there === null || s.open || (s.qty ?? 0) > 0) && <Late s={s} data={data} />}
                           <Waits s={s} today={data.today} />
                         </span>
-                        <QtyBox name={`there.${i.stock_item_id}`} label={`${po('there')}: ${i.name}`} unit={i.stock_unit} value={typed} bad={bad} hint={i.why_not === 'used_not_known' && i.last_count !== null ? boxText(i.last_count.qty, i.stock_unit) : ''} onChange={(v) => change((d) => ({ ...d, there: { ...d.there, [i.stock_item_id]: v } }))} />
+                        <QtyBox name={`there.${i.stock_item_id}`} label={`${po('there')}: ${i.name}`} unit={i.stock_unit} value={typed} bad={bad} hint={i.why_not === 'used_not_known' && i.last_count !== null ? boxText(i.last_count.qty, i.stock_unit) : ''} onChange={(v) => change((d) => ({ ...d, there: { ...d.there, [i.stock_item_id]: v }, there_seq: { ...d.there_seq, [i.stock_item_id]: data.as_of_seq } }))} />
                       </li>
                     );
                   })}

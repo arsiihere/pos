@@ -67,6 +67,42 @@
 .og-paper .is-b { font-weight: 700; }
 .og-paper .is-big { font-weight: 700; font-size: 20px; line-height: 30px; }
 
+/* S-8, S-9 (pictures 56 - 58, 63, 64): Receive with an order */
+.og-due { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 18px; border: 1px solid var(--line); border-radius: 16px; background: var(--surface-raised); }
+.og-due.is-late { border-color: var(--danger-ink); background: var(--danger-bg, var(--danger-tint)); }
+.og-due > span { min-inline-size: 0; overflow-wrap: anywhere; font-size: 18px; line-height: 28px; }
+.og-due small { display: block; color: var(--ink-2); font-size: 15px; line-height: 24px; }
+.og-due .btn { flex: none; min-block-size: 56px; }
+.inv-pg--order.has-bill { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
+.inv-pg--order:not(.has-bill) > .inv-form { inline-size: 100%; max-inline-size: 760px; }
+.og-recv { gap: 12px; }
+.og-recv h2, .og-bill h2 { margin: 0; overflow-wrap: anywhere; }
+.og-recv p, .og-bill p { margin: 0; }
+.og-recv__rows > li { display: flex; flex-direction: column; gap: 10px; padding: 14px 0; }
+.og-recv__rows > li:not([data-off]) { align-items: stretch; }
+.og-recv__row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.og-recv__row > span:first-child { min-inline-size: 0; overflow-wrap: anywhere; font-size: 18px; line-height: 28px; }
+.og-recv .og-box { min-inline-size: 150px; font-size: 18px; font-weight: 700; }
+.og-recv .og-box select { min-block-size: 52px; border: 0; background: none; color: inherit; font: inherit; }
+.og-recv .kh-note, .og-bill .kh-note { padding: 12px 16px; }
+.og-rest { flex-direction: row; align-items: center; justify-content: space-between; gap: 12px; }
+.og-rest > b { min-inline-size: 0; overflow-wrap: anywhere; }
+.og-rest .btn { flex: none; min-block-size: 56px; }
+.og-recv__x { align-self: center; min-block-size: 48px; }
+.og-recv__ft .btn, .og-bill .kh-btns .btn { min-block-size: 56px; }
+.og-later.btn--primary { border: 1.5px solid var(--control-edge); background: var(--surface-raised); color: var(--ink); box-shadow: none; }
+.og-picks { display: flex; flex-direction: column; gap: 10px; }
+.og-pick { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-block-size: 56px; padding: 10px 16px; text-align: start; white-space: normal; }
+.og-pick.is-on { border-color: var(--accent); background: var(--accent-tint); }
+.og-pick small { color: var(--ink-2); font-weight: 500; font-size: 15px; }
+.og-bill__row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 12px; padding-block-end: 12px; }
+.og-bill__row > :is(b, small, p) { grid-column: 1 / -1; }
+@media (max-width: 700px) {
+  .inv-pg--order.has-bill { grid-template-columns: minmax(0, 1fr); }
+  .og-recv .og-box { min-inline-size: 120px; }
+}
+[lang="ur"] :is(.og-due, .og-due small, .og-recv, .og-recv .og-box, .og-pick, .og-pick small, .og-bill, .og-bill small, .og-recv__row > span:first-child) { font-family: var(--font-urdu), var(--font-sans); line-height: 2; }
+
 /* S-6: the weekly items under the daily ones */
 .inv-wk { display: flex; flex-direction: column; gap: 10px; margin-block-start: 14px; padding-block-start: 14px; border-block-start: 1px solid var(--line); }
 .inv-wk__last { color: var(--ink-2); }
@@ -81,12 +117,14 @@
 
 /* beside a long list the chosen order stays in view */
 @media (min-width: 701px) {
+  .og-sum > li > span:nth-child(2) { flex: none; white-space: nowrap; }
   .og-orders .og-one { position: sticky; inset-block-start: 12px; max-block-size: calc(100dvh - 190px); overflow-y: auto; }
 }
 @media (max-width: 700px) {
   .og-cols { grid-template-columns: minmax(0, 1fr); }
   .og-it { grid-template-columns: minmax(0, 1fr) auto auto; }
   .og-it .is-wide { display: none; }
+  .og-not > li { flex-direction: column; gap: 4px; }
   .og-box { min-inline-size: 84px; padding: 0 10px; }
   .og-orders:not(.has-one) .og-one { display: none; }
   .og-orders.has-one :is(.og-list, .og-tabs) { display: none; }

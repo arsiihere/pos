@@ -31,7 +31,7 @@ const item = (over: Partial<DeliveryPriceWire> = {}): DeliveryPriceWire => ({
   stock_item_id: 'CHICKEN', name: 'Chicken', stock_unit: 'g', newest: line(80_000), before: null, before_same_supplier: false, change_bp: null, effect_minor: null,
   set_price: setPrice(70_000), gap_bp: 1429, ask: 'price_differs', kept: false, ...over,
 });
-const answer = (over: Partial<DeliveryPricesData> = {}): DeliveryPricesData => ({ can_edit_tenant: true, branch_id: B1, as_of: Date.UTC(2026, 11, 28, 11, 10), earlier_hub: false, alert_bp: 500, unpriced_receipts: 0, items: [item()], branch_rates: [], ...over });
+const answer = (over: Partial<DeliveryPricesData> = {}): DeliveryPricesData => ({ can_edit_tenant: true, branch_id: B1, as_of: Date.UTC(2026, 11, 28, 11, 10), earlier_hub: false, alert_bp: 500, unpriced_receipts: 0, purchases: null, items: [item()], branch_rates: [], ...over });
 const ownRate = (branch_id: string, minor: number) => ({ stock_item_id: 'CHICKEN', branch_id, branch_name: NAMES.get(branch_id)!, display_per: { unit: 'kg' as const, minor: String(minor), below_one_minor: false }, valid_until_at: Date.UTC(2027, 0, 24) });
 
 /** the words without the isolates and joiners and with plain spaces */
@@ -56,6 +56,17 @@ const press = async (el: Element | null | undefined) => {
 const created = () => ok({ price: { price_id: 'P9' } });
 
 describe('08 v1.4.9 E6-15 – E6-19 Delivery prices', () => {
+  it('[15 v0.3 O-37] the week\'s deliveries without an order before; unknown days are named; nothing when none is known', async () => {
+    await show(answer({ purchases: { received: 50, without_order: 12, unknown_days: 3 } }));
+    expect(words(m.container.querySelector('[data-part="purchases"]'))).toBe('Last 7 days: 50 deliveries12 without an order beforeAn order made after the goods came counts here.3 of these days are not known.');
+  });
+
+  it('[15 v0.3 O-27] the rate counts bad goods that the bill charged for', async () => {
+    await show(answer({ items: [item({ newest: line(80_000, { qty_stock_units: '500', billed_qty: '1000' }) })] }));
+    expect(words(m.container.querySelector('[data-ask]'))).toContain('Rs 800/kg');
+    expect(m.container.querySelector('[data-part="purchases"]')).toBeNull();
+  });
+
   it('is a menu page of one branch', () => {
     expect(matchOwnerRoute('/delivery-prices')).toEqual({ name: 'delivery_prices' });
   });

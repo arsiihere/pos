@@ -2,6 +2,14 @@ import { useCallback, useEffect, useState } from 'react';
 
 const SLEEP_MS = 1_000;
 
+let still: ReturnType<typeof setTimeout> | undefined;
+/** A sheet closed under a tap: the second of a double tap must not fall on what lay under it (QA P8B-38). */
+export function holdTaps(ms = 700): void {
+  clearTimeout(still);
+  document.body.style.pointerEvents = 'none';
+  still = setTimeout(() => (document.body.style.pointerEvents = ''), ms);
+}
+
 /**
  * A second tap at the same place must not answer for the line that has just moved there (QA P8A-27): for a second after
  * `lines` changed, or after `moved()`, the buttons are off. null = not read yet: the first lines there are have not moved.

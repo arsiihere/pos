@@ -100,6 +100,7 @@ export interface BillNow {
   first_amount_minor: number | null;
   reduced_minor: number;
   sent_back_minor: number;
+  petty_minor: number;
 }
 
 /** A bill that stands, by its id or by the delivery it belongs to. 1 statement. */
@@ -108,7 +109,7 @@ export function billNow(db: Database.Database, by: 'bill_id' | 'receipt_event_id
 }
 
 const DAY_MS = 86_400_000;
-const shift = (date: string, days: number): string => new Date(Date.parse(`${date}T00:00:00Z`) + days * DAY_MS).toISOString().slice(0, 10);
+export const shift = (date: string, days: number): string => new Date(Date.parse(`${date}T00:00:00Z`) + days * DAY_MS).toISOString().slice(0, 10);
 
 /**
  * P-15: the same amount of the same supplier: a typed bill asks against every bill within a day; a delivery against

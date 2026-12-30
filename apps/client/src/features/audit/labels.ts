@@ -108,6 +108,8 @@ export const ACTION_META: Record<AuditAction, ActionMeta> = {
   supplier_money_back: { group: 'bills_payments', tone: 'info', icon: 'undo' },
   supplier_entry_undone: { group: 'bills_payments', tone: 'warn', icon: 'undo' },
   delivery_supplier_changed: { group: 'bills_payments', tone: 'warn', icon: 'user' },
+  petty_cash_joined: { group: 'bills_payments', tone: 'info', icon: 'box' }, // ⚠️ 15 v0.3 A-1
+  petty_cash_unjoined: { group: 'bills_payments', tone: 'warn', icon: 'undo' },
   // ⚠️ 15 v0.3 row A-1: purchase orders
   purchase_order_sent: { group: 'bills_payments', tone: 'info', icon: 'box' },
   purchase_order_moved: { group: 'bills_payments', tone: 'info', icon: 'hourglass' },

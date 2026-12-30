@@ -58,6 +58,15 @@ describe('[01d §8.3] sounds per family', () => {
     expect(store.snapshot().rows[0]).toMatchObject({ state: 'closed', close_reason: 'answered', decision: 'reject', by_name: 'Imran' });
   });
 
+  it('[01d v1.3.48 IB-1] an inbox page read before the close and arriving after it never opens a closed request again', () => {
+    const { store } = setup();
+    store.onAlert(view({ alert_id: 'A1', kind: 'petty_cash' }));
+    store.onClosed({ type: 'alert_closed', alert_id: 'A1', reason: 'answered', decision: 'reject', by_name: 'Sana' });
+    store.onInbox([{ ...view({ alert_id: 'A1', kind: 'petty_cash' }), seen_by_me: true, moved_to_name: null, for_staff_name: null, state: 'open', close_reason: null }]);
+    expect(store.snapshot().rows[0]).toMatchObject({ state: 'closed', close_reason: 'answered', decision: 'reject', by_name: 'Sana', seen_by_me: true });
+    expect(store.snapshot().unseen).toBe(0);
+  });
+
   it('[01d §8.3] not seen by the escalation step → the 2-min reminder with one volume step-up', () => {
     const { timers, sink, store } = setup();
     store.onAlert(view({ alert_id: 'A1' }));
