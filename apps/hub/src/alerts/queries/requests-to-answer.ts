@@ -77,7 +77,11 @@ const NOTE_NOW_COLUMN = `CASE a.kind
 // the rider tapped; the amounts are the request's own (the approval refuses if they changed). Same statement, answerers only.
 const DOOR_RETURN_COLUMN = `CASE a.kind WHEN 'door_payment_return' THEN (
     SELECT json_object('door_payment_id', q.door_payment_id, 'mode_id', COALESCE(q.mode_id, d.mode_id), 'reference', COALESCE(q.reference, (SELECT x.reference FROM delivery_door_returns r JOIN door_return_requests x ON x.alert_id = r.alert_id WHERE r.door_payment_id = d.door_payment_id AND x.reference IS NOT NULL ORDER BY r.at DESC, r.alert_id DESC LIMIT 1), p.reference),
-        'seen_minor', COALESCE(q.seen_minor, d.seen_minor), 'shown_minor', CASE d.source WHEN 'rider' THEN d.shown_minor END, 'shown_mode_id', CASE d.source WHEN 'rider' THEN d.mode_id END,
+        'seen_minor', COALESCE(q.seen_minor, d.seen_minor), 'shown_minor', CASE d.source WHEN 'rider' THEN d.shown_minor END, 'shown_mode_id', CASE d.source WHEN 'rider' THEN d.mode_id ELSE
+          (SELECT x.mode_id FROM delivery_door_payments x WHERE x.root_order_id = q.order_id AND x.trip_id = t.trip_id AND x.source = 'rider' LIMIT 1) END, -- his own tap on that trip (QA R-51)
+        'paid_by', json((SELECT json_group_array(json_object('mode_id', bp.mode_id, 'reference', pr.reference, 'amount_minor', bp.amount_minor))
+          FROM delivery_bills db JOIN bill_payments bp ON bp.bill_id = db.bill_id LEFT JOIN payment_references pr ON pr.payment_id = bp.payment_id LEFT JOIN payment_verifications pv ON pv.payment_id = bp.payment_id
+         WHERE db.bill_key = k.bill_key AND bp.direction = 'in' AND bp.removed_at IS NULL AND bp.payment_class <> 'cash' AND bp.payment_id IS NOT d.payment_id AND pv.outcome IS NOT 'not_received')),
         'photo_at', p.photo_at, 'trip_rider', t.rider_staff_id, 'rider_said', k.rider_said, 'last_trip', t.trip_id IS k.trip_id, 'customer_name', o.customer_name)
       FROM door_return_requests q LEFT JOIN delivery_door_payments d ON d.door_payment_id = q.door_payment_id LEFT JOIN door_payment_proofs p ON p.door_payment_id = q.door_payment_id
         LEFT JOIN delivery_trips t ON t.trip_id = json_extract(a.values_json, '$.trip_id') LEFT JOIN delivery_keys k ON k.root_order_id = q.order_id LEFT JOIN orders o ON o.order_id = q.order_id

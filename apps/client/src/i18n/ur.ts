@@ -5694,6 +5694,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'dpay.card.seen': 'اکاؤنٹ میں دیکھی',
   'dpay.card.phone': 'فون پر قیمت',
   'dpay.card.order': 'آرڈر',
+  'dpay.card.paid_by': 'پہلے ہی ادا ہو چکا',
   'dpay.card.tapped': '{name} نے دبایا',
   'dpay.card.not_tapped': 'کچھ نہیں: فون پر کوئی ادائیگی نہیں',
   'dpay.card.last_said': 'آخری رائیڈر نے کہا',

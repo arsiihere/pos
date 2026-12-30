@@ -32,6 +32,8 @@ export interface About {
   id: string | null;
   title: string | null;
   customer: string | null;
+  /** what she typed for a payment nobody recorded: the list has no row of it yet */
+  minor?: number | null;
 }
 
 let memory: Kept[] = []; // where the page may not store

@@ -28,6 +28,7 @@ const NOW_: DoorReturnNow = {
   trip_rider_name: 'Owais',
   rider_said: null,
   last_trip: true,
+  paid_by: [],
   customer_name: 'Omar',
   rider_name: 'Bilal',
   order_cash_minor: 174_000,
@@ -113,6 +114,18 @@ describe.each([['the sheet', false], ['the phone', true]] as const)('[12r §3.7a
     const kv = Object.fromEntries([...m!.container.querySelectorAll('.dl-ret__kv .dl-kv')].map((x) => [x.querySelector('span')!.textContent, x.querySelector('b')!.textContent]));
     expect(kv['Owais tapped']!.toLowerCase()).toContain(says.toLowerCase());
     expect(kv['The last rider said']).toBe(last ? 'cash' : undefined);
+  });
+
+  // QA R-51 (D143): tapped, checked and settled as JazzCash; then an Easypaisa payment nobody recorded
+  it('the order is paid already: by what, its number and its amount; without one there is no such line', async () => {
+    harness(row({ ...NOW_, mode_id: 'ep', shown_minor: null, ask_whose: false, to: 'customer', cash_minor: 315_000, paid_by: [{ mode_id: 'jazz', reference: 'QA14301', amount_minor: 315_000 }] }), phone);
+    await flush();
+    expect([...m!.container.querySelectorAll('[data-door-paid-by]')].map((x) => x.textContent)).toEqual(['Already paidJazzCash QA14301, Rs 3,150']);
+    expect(m!.text()).toContain('Owais tappedJazzCash');
+    m!.unmount();
+    harness(row(NOW_), phone);
+    await flush();
+    expect(q('[data-door-paid-by]')).toBeNull();
   });
 
   // QA R-40 (D142): 3150 was typed behind the 3150 that was there

@@ -343,6 +343,8 @@ export const DoorReturnNow = z
     rider_said: z.enum(['cash', 'already_paid']).nullable(),
     /** this payment's trip is the order's last one: `rider_said` is that same rider's word (QA R-37) */
     last_trip: z.boolean(),
+    /** what pays the order already, not in cash: the payments he must compare this one with (QA R-51) */
+    paid_by: z.array(z.object({ mode_id: Id, reference: z.string().nullable(), amount_minor: int }).strict()),
     customer_name: z.string().nullable(),
     /** whose cash paid the order, or would get it back */
     rider_name: z.string().nullable(),

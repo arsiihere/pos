@@ -263,6 +263,9 @@ test('[row 10] (ur) a payment nobody recorded: the trip, the order, the number; 
     await m.page.locator('[data-door-approve]').click();
     await pin(m.page);
     await expect(list(c.page).locator('[data-door-answer]')).toContainText('1,840');
+    // QA R-51: the notice is as high as its lines and its button, not 240 px more
+    expect((await list(c.page).locator('[data-door-answer] .dl-said__t').boundingBox())!.height).toBeLessThan(130);
+    await looksWhole(c.page, info, '12r-returns-answer-ur');
     expect(doorRow(a)).toMatchObject({ state: 'closed', to_rider_minor: CASH });
   } finally {
     await c.context.close();

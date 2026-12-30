@@ -290,6 +290,19 @@ describe('[12r 4.6] Door payments', () => {
     expect(q('[data-door-found] [role="alert"]')!.textContent).toBe('This number already counts for D3 · 21 Dec.');
   });
 
+  it('[QA R-51] while it waits, its row has the customer and the amount she typed; an order without any payment shows the rider', async () => {
+    const h = harness({ payments: () => [pay({ order_id: 'O8', state: 'settled' })] });
+    await open(h);
+    await click('[data-door-nobody]');
+    await click('[data-find-trip="T8"]');
+    await click('[data-find-order="O8"]');
+    type('[data-door-ref]', '777');
+    type('[data-door-seen]', '1580');
+    await click('[data-door-ask]');
+    expect(q('[data-door-asked="AL1"]')!.textContent).toContain('Omar');
+    expect(q('[data-door-asked="AL1"] .money')!.textContent).toBe('Rs 1,580');
+  });
+
   // ⚠️ 12r QA R-19 (05 DB-3)
   it('[R-19] the number typed by hand by the mode’s own rule: said under the number, not asked before it is right', async () => {
     const h = harness({ card: true });

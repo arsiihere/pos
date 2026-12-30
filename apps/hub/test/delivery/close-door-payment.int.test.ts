@@ -518,6 +518,21 @@ describe('[12r R-29] the customer paid a second time on the same trip', () => {
     expect(rows(a.order_id)).toHaveLength(2);
   });
 
+  it('B-2 (QA R-51): the manager reads what pays the order already and what he tapped; a payment that never came, or the asked one itself, is not named', async () => {
+    const card = async (alert_id: string) => ((await d.h.query(d.h.who(MANAGER), 'requests-to-answer', {})).body.data as { requests: Array<{ alert_id: string; door_return?: unknown }> }).requests.find((r) => r.alert_id === alert_id)!.door_return;
+    const a = await counted();
+    const found = { mode_id: EP, reference: ref(), seen_minor: 157_500 };
+    expect(await card(await d.askId(second(a), found))).toMatchObject({ mode_id: EP, reference: found.reference, shown_minor: null, shown_mode_id: JC, trip_rider_name: 'Owais', paid_by: [{ mode_id: JC, reference: a.reference, amount_minor: a.jc }] });
+    // "too much" on the counted one: it is the asked payment
+    const b = await counted(5_000);
+    expect(await card(await d.askId({ door_payment_id: b.id }, {}))).toMatchObject({ mode_id: JC, paid_by: [] });
+    const c = await counted();
+    const asked = await d.askId(second(c), { ...found, reference: ref() });
+    expect(await card(asked)).toMatchObject({ paid_by: [{ reference: c.reference }] });
+    d.db().prepare("INSERT INTO payment_verifications (payment_id, outcome, by_staff_id, at) SELECT payment_id, 'not_received', ?, 1 FROM delivery_door_payments WHERE door_payment_id = ?").run(MANAGER, c.id);
+    expect(await card(asked)).toMatchObject({ paid_by: [] });
+  });
+
   it('asked twice: one request and one row; its number, and the first one\'s, count once', async () => {
     const a = await counted();
     const [id, reference] = [ulid(), ref()];

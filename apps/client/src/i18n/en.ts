@@ -7979,6 +7979,7 @@ export const en = {
   'dpay.card.seen': 'Seen in the account',
   'dpay.card.phone': 'Price on the phone',
   'dpay.card.order': 'Order',
+  'dpay.card.paid_by': 'Already paid', // 12r QA R-51 (lead)
   'dpay.card.tapped': '{name} tapped',
   'dpay.card.not_tapped': 'nothing: no payment on his phone',
   'dpay.card.last_said': 'The last rider said',

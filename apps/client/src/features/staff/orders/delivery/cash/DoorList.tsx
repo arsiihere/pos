@@ -130,7 +130,7 @@ export function DeskDoorPayments(p: { riders: readonly RiderCash[]; onSettle(rid
         return fill(t('dpay.already'), { d: what.label });
       }
     }
-    doorAsks.add({ alert_id: x.pending.alert_id, staff_id: me, label: what.label, waiting_for: [] }, { id: what.id, title: what.customer ?? what.rider, customer: what.customer });
+    doorAsks.add({ alert_id: x.pending.alert_id, staff_id: me, label: what.label, waiting_for: [] }, { id: what.id, title: what.customer ?? what.rider, customer: what.customer, minor: body.seen_minor ?? null });
     void load();
     if (x.card_code_used_before === true) shell.toasts.show({ text: fill(t('ds.done_card'), { d: what.label }), tone: 'warn' });
     return null;
@@ -204,7 +204,7 @@ export function DeskDoorPayments(p: { riders: readonly RiderCash[]; onSettle(rid
           onPick={(trip, order) => {
             const label = withShortDate(order.token_label);
             setFinding(false);
-            setAsking({ target: newPayment(order.order_id, trip.trip_id), title: label, sub: fill(t('dpay.find.sub'), { name: trip.rider.name }), what: { label, id: null, rider: trip.rider.name, customer: null }, payment: null });
+            setAsking({ target: newPayment(order.order_id, trip.trip_id), title: label, sub: fill(t('dpay.find.sub'), { name: trip.rider.name }), what: { label, id: null, rider: trip.rider.name, customer: rows?.find((x) => x.order_id === order.order_id)?.customer_name ?? null }, payment: null });
           }}
         />
       </>
@@ -240,7 +240,7 @@ export function DeskDoorPayments(p: { riders: readonly RiderCash[]; onSettle(rid
           {waiting
             .filter((a) => !shown.some((x) => askedOf(x) === a.alert_id))
             .map((a) => (
-              <AskedCard key={a.alert_id} alert_id={a.alert_id} tag={a.label} title={doorAsks.about(a.alert_id)?.title ?? ''} minor={null} waiting_for={a.waiting_for} onTakeBack={() => void takeBack(a.alert_id)} />
+              <AskedCard key={a.alert_id} alert_id={a.alert_id} tag={a.label} title={doorAsks.about(a.alert_id)?.title ?? ''} minor={doorAsks.about(a.alert_id)?.minor ?? null} waiting_for={a.waiting_for} onTakeBack={() => void takeBack(a.alert_id)} />
             ))}
           {own
             .filter(({ g }) => pendingOf(ownId(g)) === undefined)
