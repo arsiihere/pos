@@ -1,3 +1,4 @@
+import { joined, num, po } from '../purchase/words';
 import type { ReceiptWire } from '@pos/events';
 import { useCallback, useContext, useEffect, useRef, useState, type RefObject } from 'react';
 import type { HubError } from '../../api/hub-admin';
@@ -37,6 +38,8 @@ function Card({ r, mayPrice, busy, onPrice, onUndo }: { r: ReceiptWire; mayPrice
           {shortDate(r.business_date)}
           {r.received_by_name !== null && ` · ${fillLine(t('inventory.dl.by'), { name: r.received_by_name })}`}
         </small>
+        {(r.purchase?.orders ?? []).length > 0 && <small data-order="">{joined(r.purchase!.orders.map((o) => po('recv.opt', { no: num(o.order_no) })))}</small>}
+        {r.purchase?.after != null && <small data-order="after">{po('recv.opt_after', { no: num(r.purchase.after.order_no) })}</small>}
         {r.already_counted && <small>{t('inventory.dl.already')}</small>}
         {r.priced_by_name !== null && <small className="inv-dl__priced">{fillLine(t('inventory.dl.added_by'), { name: r.priced_by_name })}</small>}
       </div>
@@ -47,6 +50,13 @@ function Card({ r, mayPrice, busy, onPrice, onUndo }: { r: ReceiptWire; mayPrice
               <b dir="auto">{l.name}</b> <bdi>{qtyText(l.qty_stock_units, l.stock_unit)}</bdi>
             </span>
             {l.price_total_minor !== null ? <bdi className="inv-price">{amount(l.price_total_minor)}</bdi> : <span className="inv-dl__no">{t(r.bill_total_minor === null ? 'inventory.dl.no_amount' : 'inventory.dl.not_confirmed')}</span>}
+          </li>
+        ))}
+        {r.refused.map((x) => (
+          <li key={`bad-${x.stock_item_id}`} data-refused="">
+            <span className="kh-wrn">
+              <b dir="auto">{x.name}</b> {po(x.charged ? 'bad.charged' : 'bad.line', { qty: qtyText(x.qty_stock_units, x.stock_unit) })}
+            </span>
           </li>
         ))}
         {r.bill_total_minor !== null && (

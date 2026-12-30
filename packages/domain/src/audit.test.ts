@@ -74,7 +74,14 @@ describe('AUDIT_ACTIONS', () => {
         'supplier_paid',
         'supplier_money_back',
         'supplier_entry_undone',
+        'supplier_balance_agreed',
         'delivery_supplier_changed',
+        // ⚠️ 15 v0.3 row A-1
+        'purchase_order_sent',
+        'purchase_order_moved',
+        'purchase_order_lines_closed',
+        'petty_cash_joined',
+        'petty_cash_unjoined',
         // ⚠️ 12 v1.3 row AU-1 (04 v1.0.12)
         'delivery_came_back',
         'delivery_address_changed',

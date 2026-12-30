@@ -2,7 +2,7 @@
 // for the statement, which shows the button only where the command would say yes.
 import type { StaffDirectory } from '../auth/staff-directory.js';
 
-const UNDOABLE: readonly string[] = ['opening', 'advance_before', 'bill', 'paid', 'reduced', 'money_back'];
+const UNDOABLE: readonly string[] = ['opening', 'advance_before', 'bill', 'paid', 'reduced', 'money_back', 'agreed'];
 /** A delivery is undone in 08. */
 export const isUndoable = (kind: string): boolean => UNDOABLE.includes(kind);
 

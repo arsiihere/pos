@@ -1,4 +1,4 @@
-import { balanceOf, DomainError, isLate, loweredOf, settleBills, statementRows, supplierNameKey, type SettledBill } from '@pos/domain';
+import { agreedOf, balanceOf, DomainError, isLate, loweredOf, settleBills, statementRows, supplierNameKey, type SettledBill } from '@pos/domain';
 import type { CreateOwnerSupplierBody, OwnerLoweredData, OwnerStatementData, OwnerSupplier, OwnerSuppliersData, PatchOwnerSupplierBody, SupplierLineWire, SupplierPushLine } from '@pos/events';
 import type pg from 'pg';
 import type { z } from 'zod';
@@ -98,6 +98,7 @@ export async function readStatement(deps: SupplierDeps, tenant: TenantContext, q
   const staff = await selectStaffNames(db, rows.flatMap((r) => [r.line.actor_id, r.written?.actor_id ?? null]));
   const fresh = freshness(sync, deps.clock.branchNow());
   const settled = settleBills(lines);
+  const agreed = agreedOf(lines);
   const undone = new Set(lines.flatMap((l) => (l.undoes_entry_id === null ? [] : [l.undoes_entry_id])));
   const words = new Map(lines.flatMap((l) => (l.what === null ? [] : [[l.entry_id, l.what] as const])));
   const billDates = new Map(settled.bills.map((b) => [b.bill_id, b.date]));
@@ -112,14 +113,14 @@ export async function readStatement(deps: SupplierDeps, tenant: TenantContext, q
     after_minor,
     balance_minor: balanceOf(lines),
     rows: rows.map(
-      ({ line: l, debt_minor, balance_minor, written }): SupplierLineWire => ({
+      ({ line: l, debt_minor, balance_minor, amount_minor, written }): SupplierLineWire => ({
         line_id: l.line_id,
         entry_id: l.entry_id,
         kind: l.kind,
         date: l.date,
         debt_minor,
         balance_minor,
-        amount_minor: written?.amount_minor ?? l.amount_minor,
+        amount_minor,
         bill_id: l.bill_id,
         bill_date: l.bill_date,
         settle: l.settle,
@@ -140,6 +141,7 @@ export async function readStatement(deps: SupplierDeps, tenant: TenantContext, q
         receipt_event_id: null,
         can_undo: null,
         can_correct: false,
+        added_after: agreed !== null && (agreed.added.has(l) || (written !== null && agreed.added.has(written))),
       }),
     ),
     bills: settled.bills.flatMap((b) =>

@@ -130,7 +130,9 @@ export interface AlertKindDef<V = Record<string, unknown>, D = AlertDetails> {
   values_schema: z.ZodObject & z.ZodType<V>;
   /** a Zod object over AlertDetailsBase, or null */
   details_schema: z.ZodType<D> | null;
-  lead_fallback: boolean;
+  /** ⚠️ 01d v1.3.47 FB-2: `'table_team'` = only for the holder of a table (a `table_team` target), not for a `person`
+   * target, and only while the step reaches no person at all: a waiter of the table who hears it is enough */
+  lead_fallback: boolean | 'table_team';
   /** ⚠️ 01d v1.3.46 QR-1: a "for" row of this kind gets the card too (cardRule); not on a request kind */
   for_card?: true;
   /** 01d D-3: leave the requester out of every set of every step (default false; not on a request kind) */

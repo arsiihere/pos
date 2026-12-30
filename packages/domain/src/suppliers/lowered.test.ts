@@ -22,6 +22,7 @@ describe('[14 P-33] debt lowered without cash from the drawer', () => {
     ['marked already paid', line('delivery', 0, { settle: 'petty_cash', amount_minor: 2_600 }), 'already_paid', 2_600],
     ['money back undone after its shift', line('undone', -400, { undoes_kind: 'money_back', source: 'counter' }), 'back_undone', 400],
     ['money back to the owner', line('money_back', 5_000, { source: 'owner' }), 'back_to_owner', 5_000],
+    ['joined to petty cash (15 O-37)', line('petty', -4_000, { settle: 'later', amount_minor: 6_000 }), 'joined', 4_000],
   ])('%s', (_, l, what, amount_minor) => expect(loweredOf(l)).toEqual({ what, amount_minor }));
 
   it.each([
@@ -32,5 +33,7 @@ describe('[14 P-33] debt lowered without cash from the drawer', () => {
     ['a delivery that is owed', line('delivery', 700, { settle: 'later', amount_minor: 700 })],
     ['already paid, amount to follow', line('delivery', 0, { settle: 'petty_cash' })],
     ['an amount that went up', line('amount_changed', 300, { amount_minor: 1_000 })],
+    ['joined to a delivery that is already paid', line('petty', 0, { settle: 'petty_cash', amount_minor: 2_600 })],
+    ['a join undone', line('undone', 4_000, { undoes_kind: 'petty' })],
   ])('not in it: %s', (_, l) => expect(loweredOf(l)).toBeNull());
 });

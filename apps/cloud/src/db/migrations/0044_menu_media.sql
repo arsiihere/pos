@@ -23,5 +23,6 @@ ALTER TABLE config_audit ADD CONSTRAINT config_audit_entity_check CHECK (entity 
   'delivery_settings','delivery_areas','delivery_charge_rules','delivery_charge_item',
   'delivery_price_keep',
   'supplier',
+  'stock_item_ordering',
   'table_qr',
   'menu_photo'));

@@ -641,7 +641,7 @@ export function Dialog({
     document.addEventListener('keydown', onKey);
     return () => {
       document.removeEventListener('keydown', onKey);
-      before?.focus?.();
+      before?.focus?.({ preventScroll: true }); // back to where the person was, never to another end of the page (08e QA P8B-42)
     };
   }, []);
   // focus trap: Tab and Shift+Tab cycle inside the dialog

@@ -375,6 +375,10 @@ const BranchConfigSnapshotSchemaV4Base = BranchConfigSnapshotSchemaV3Shape.exten
     // ⚠️ Changed by 08 v1.4.7 E4-1 (01a row A-5): 'off' | 'warn'; optional, no version bump (R29). Loose on the hub: a
     // value it does not know reads as 'warn'. The engine ignores it.
     inventory_count_at_close: z.string().optional(),
+    // ⚠️ Changed by 15 v0.3 (01a row C-1, O-10): an order above this waits for approval; absent = off. The engine ignores it.
+    order_approval_over_minor: int.min(1).optional(),
+    // ⚠️ Changed by 15 v0.3 (01a row C-1, O-18a): Receive fills the ordered weight in; absent = the receiver writes it.
+    receive_prefilled: z.boolean().optional(),
   }),
 });
 
@@ -476,6 +480,8 @@ const InventoryItemSchema = z.object({
   // Inventory screen (08b's parseItem / CostItem carry them, Dp-15); absent on an older cloud → false.
   must_weigh_on_receipt: z.boolean().optional(),
   track_piece_count: z.boolean().optional(),
+  // ⚠️ Changed by 15 v0.3 (01a row C-1, O-2): counted once a week, 1 = Monday; never with is_a_item, never on a prepared item
+  count_weekday: int.min(1).max(7).optional(),
 });
 const InventoryUnitSchema = z.object({ stock_item_id: z.string(), unit_name: z.string(), factor_num: decimal, factor_den: decimal });
 const InventoryPriceSchema = z.object({
@@ -543,6 +549,7 @@ export const InventoryElementsLenient = {
     stock_unit: lenientUnit,
     must_weigh_on_receipt: z.boolean().optional().catch(undefined),
     track_piece_count: z.boolean().optional().catch(undefined),
+    count_weekday: int.min(1).max(7).optional().catch(undefined), // 15 v0.3 O-2
   }),
   unit: InventoryUnitSchema.extend({ factor_num: positive, factor_den: positive }),
   price: InventoryPriceSchema.extend({ kind: z.string(), stock_unit: lenientUnit, stock_qty_num: positive, stock_qty_den: positive }),
@@ -559,6 +566,22 @@ export const InventoryElementsLenient = {
     lines: z.array(z.unknown()),
   }),
 } as const;
+
+/** 15 v0.3 O-1, O-3: quantities in the item's stock unit (g, ml, piece). */
+const orderQty = int.min(1).max(1_000_000_000);
+export const SnapshotOrderingSupplierSchema = z.object({ supplier_id: z.string(), pack_qty: orderQty.optional(), lead_days: int.min(0).max(14) }).passthrough();
+export const SnapshotOrderingItemSchema = z
+  .object({
+    stock_item_id: z.string(),
+    stock_unit: unit,
+    min_qty: int.min(0).max(1_000_000_000).optional(),
+    max_qty: orderQty.optional(),
+    safety_bp: int.min(0).max(5_000).optional(),
+    suppliers: z.array(SnapshotOrderingSupplierSchema).max(10),
+  })
+  .passthrough();
+export const SnapshotOrderingSchema = z.object({ items: z.array(SnapshotOrderingItemSchema) });
+export type SnapshotOrderingItem = z.infer<typeof SnapshotOrderingItemSchema>;
 
 export const BranchConfigSnapshotSchemaV4 = BranchConfigSnapshotSchemaV4Base.extend({
   billing: SnapshotBillingSchema.optional(),
@@ -577,6 +600,10 @@ export const BranchConfigSnapshotSchemaV4 = BranchConfigSnapshotSchemaV4Base.ext
   delivery: SnapshotDeliverySchema.optional(),
   // 02q §5.3: the branch's table QR ordering; absent = off
   table_qr: SnapshotTableQrSchema.optional(),
+  // ⚠️ Changed by 15 v0.3 (01a row C-1, O-1, O-3): per item of this branch its limits, safety and suppliers in the
+  // owner's order. `stock_unit` = the unit the numbers were typed in: another unit now → the hub ignores the row.
+  // Optional; absent, or an item without a row → no limits, 10 % safety, no list.
+  ordering: SnapshotOrderingSchema.optional(),
 });
 
 export { BUSINESS_DAY_END_LOCAL_MS_DEFAULT } from '@pos/domain';

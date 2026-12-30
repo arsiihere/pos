@@ -173,21 +173,24 @@ describe('[02b §8 Open orders] open orders list', () => {
     expect(v.text()).not.toContain('Parking');
   });
 
-  it('[02b v1.0.71 LF-1; 02q QA P1-15] a dine-in list asks the hub for the dine-in orders: `all` has none; the other list is never shown in its place', async () => {
+  it('[02b v1.0.72 OO-1] a dine-in list asks the hub for dine-in orders, any other list for the rest; neither shows the other\'s last list', async () => {
     const DINE = row({ order_id: 'D1', order_type: 'dine_in', table_key: 'dine_in:S9', token: null, promise_ms: at(20, 20), table_id: 'T9' });
-    const dine = setup({ rows: [DINE] });
-    const v = await show(dine, <OpenOrders type="dine_in" />);
-    expect(dine.openOrders).toHaveBeenCalledWith({ order_type: 'dine_in', abandoned: false });
-    expect(rowsOf(v).map((r) => r.dataset['order'])).toEqual(['D1']);
+    const all = setup({ screens: ['takeaway', 'parking', 'dine_in'] });
+    const v = await show(all);
+    expect(all.openOrders).toHaveBeenLastCalledWith({ order_type: 'all', abandoned: false });
     v.unmount();
-    view = null;
-    const tablet = setup({ rows: [DINE], screens: ['dine_in'] });
-    (await show(tablet)).unmount();
-    view = null;
-    expect(tablet.openOrders).toHaveBeenCalledWith({ order_type: 'dine_in', abandoned: false });
-    const counter = setup();
-    await show(counter);
-    expect(counter.openOrders).toHaveBeenCalledWith({ order_type: 'all', abandoned: false });
+    const dine = setup({ rows: [DINE], screens: ['takeaway', 'parking', 'dine_in'] });
+    const w = await show(dine, <OpenOrders type="dine_in" />);
+    expect(dine.openOrders).toHaveBeenLastCalledWith({ order_type: 'dine_in', abandoned: false });
+    expect(rowsOf(w).map((r) => r.dataset['order'])).toEqual(['D1']);
+    // QA M-3: a live table is not "abandoned", and its row has a time
+    expect(rowsOf(w)[0]!.textContent).toContain('Dine-in');
+    expect(rowsOf(w)[0]!.textContent).not.toContain('abandoned');
+    expect(rowsOf(w)[0]!.querySelector('.oo__r b')!.textContent).toBe('8:20 PM');
+    w.unmount();
+    const one = setup({ rows: [DINE], screens: ['dine_in'] });
+    await show(one);
+    expect(one.openOrders).toHaveBeenLastCalledWith({ order_type: 'dine_in', abandoned: false });
   });
 
   it('[02b §8 Open orders] "from <date>" on a carried order', async () => {

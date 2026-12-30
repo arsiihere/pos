@@ -87,7 +87,7 @@ test('[01d v1.3.36 QA23-3, 05 v1.0.86 QA23-4] phone on Dine in › All floors (1
   try {
     await ui.signIn(tab.page, PEOPLE.owais.name, PEOPLE.owais.pin);
     await seat(tab.page, 'T1', ['Halwa Puri']);
-    await ui.signIn(phone.page, PEOPLE.imran.name, PEOPLE.imran.pin);
+    await ui.signInLanded(phone.page, PEOPLE.imran.name, PEOPLE.imran.pin);
     await phone.page.evaluate(() => (window.location.hash = '#/tables'));
     await askFree(tab.page, 'T1', 'Halwa Puri');
     await openCard(phone.page, 'Halwa Puri');
@@ -116,7 +116,7 @@ test('[01d v1.3.36 QA23-3] phone on Dine in › All floors (390 × 844): the fre
   try {
     await ui.signIn(tab.page, PEOPLE.owais.name, PEOPLE.owais.pin);
     await seat(tab.page, 'T2', ['Chai']);
-    await ui.signIn(phone.page, PEOPLE.imran.name, PEOPLE.imran.pin, true);
+    await ui.signInLanded(phone.page, PEOPLE.imran.name, PEOPLE.imran.pin, true);
     await phone.page.evaluate(() => (window.location.hash = '#/tables'));
     await askFree(tab.page, 'T2', 'Chai');
     await openCard(phone.page, 'Chai');
@@ -172,7 +172,7 @@ test('[01d v1.3.36 QA23-3] "Floor now": the "Comp waiting" row reads "Tap to ans
   try {
     await ui.signIn(tab.page, PEOPLE.owais.name, PEOPLE.owais.pin);
     await seat(tab.page, 'T5', ['Kheer']);
-    await ui.signIn(phone.page, PEOPLE.imran.name, PEOPLE.imran.pin);
+    await ui.signInLanded(phone.page, PEOPLE.imran.name, PEOPLE.imran.pin);
     await phone.page.evaluate(() => (window.location.hash = '#/tables'));
     await askFree(tab.page, 'T5', 'Kheer');
     const row = phone.page.locator('.dn-nyr--approval', { hasText: 'T5' }).first();
@@ -190,7 +190,7 @@ for (const vp of [WIDE, PHONE]) {
   test(`[05 v1.0.86 QA23-11] ${vp.width}: on a Manager tools sub-page the top "Manager tools" tab and the top block go to Manager tools`, async ({ browser }) => {
     const phone = await ui.screenOn(browser, g.baseURL, g.imranPhone, { viewport: vp });
     try {
-      await ui.signIn(phone.page, PEOPLE.imran.name, PEOPLE.imran.pin, vp.width < 600);
+      await ui.signInLanded(phone.page, PEOPLE.imran.name, PEOPLE.imran.pin, vp.width < 600);
       for (const sub of ['#/trail', '#/reports', '#/day-close', '#/days', '#/to-verify']) {
         await phone.page.evaluate((h) => (window.location.hash = h), sub);
         const tabLink = phone.page.locator(vp.width < 600 ? 'nav a[href="#/manager"]' : '.tabs-top a[href="#/manager"]').first();
@@ -245,7 +245,7 @@ test('[05 v1.0.86 QA23-12] To verify (phone 390, desk 1568): after Matched the n
   for (const vp of [PHONE, WIDE]) {
     const phone = await ui.screenOn(browser, g.baseURL, g.imranPhone, { viewport: vp });
     try {
-      await ui.signIn(phone.page, PEOPLE.imran.name, PEOPLE.imran.pin, vp.width < 600);
+      await ui.signInLanded(phone.page, PEOPLE.imran.name, PEOPLE.imran.pin, vp.width < 600);
       await phone.page.evaluate(() => (window.location.hash = '#/to-verify'));
       const rowSel = vp.width < 600 ? '.ph-card[data-payment]' : 'tr:has(.dk-ver-acts)';
       // the first two rows still to verify (the phone matched one already when the desk runs), by their token

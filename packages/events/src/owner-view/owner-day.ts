@@ -5,7 +5,9 @@ import {
   OWNER_EVIDENCE_MAX,
   OWNER_HOURS_MAX,
   OWNER_REF_PATTERN,
+  OWNER_SHORTAGE_REASONS,
   REASON_CODE_PATTERN,
+  SHORTAGE_TOP_MAX,
   SUPPLIER_SHOWN_MAX,
   type OwnerLeakKind,
 } from '@pos/domain';
@@ -87,7 +89,33 @@ const DeliveryLine = obj({
   business_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   amount_minor: Count,
   qty_stock_units: z.number().int().positive(),
+  billed_qty: z.number().int().positive().optional(), // ⚠️ 15 v0.3 O-27
   supplier: z.string().min(1).max(SUPPLIER_SHOWN_MAX * 2).nullable(), // characters, which may be two code units each
+});
+
+// ⚠️ 16 v0.2 K-7: the day's closed sheet, as the owner sees it
+export const OwnerShortageSchema = obj({
+  closed_at: At,
+  items: Count,
+  limits: obj({ pct_bp: Count, value_minor: Count }),
+  value_minor: Count,
+  count: Count,
+  at_least: z.literal(true).optional(),
+  top: z
+    .array(
+      obj({
+        stock_item_id: IdKey,
+        qty: Count,
+        stock_unit: z.enum(['g', 'ml', 'piece']),
+        value_minor: Count,
+        at_least: z.literal(true).optional(),
+        unpriced: z.literal(true).optional(),
+        maybe_left_out: z.literal(true).optional(),
+      }),
+    )
+    .max(SHORTAGE_TOP_MAX),
+  unreliable: z.array(obj({ stock_item_id: IdKey, reason: z.enum(OWNER_SHORTAGE_REASONS) })),
+  under: Count,
 });
 
 export const OwnerDaySchemaV1 = obj({
@@ -181,4 +209,9 @@ export const OwnerDaySchemaV1 = obj({
     unpriced_receipts: Count,
     items: z.array(obj({ stock_item_id: IdKey, stock_unit: z.enum(['g', 'ml', 'piece']), newest: DeliveryLine, before: DeliveryLine.nullable(), before_same_supplier: z.boolean() })),
   }).optional(),
+  // ⚠️ 15 v0.3 O-37: the day's deliveries that stand, and those of them without an order before; absent = an older hub
+  purchases: obj({ received: Count, without_order: Count }).optional(),
+  // ⚠️ 16 v0.2 K-7: null = no closed sheet; absent = an older hub. No version bump: the cloud is deployed before a hub
+  // that writes it.
+  shortage: OwnerShortageSchema.nullable().optional(),
 });

@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { SupplierDate, SupplierEntryId, SupplierId, SupplierMinor, SupplierPaySource, SupplierReduceReason, TypedSupplierName } from '../events/supplier/parts.js';
+import { SupplierClaimed } from '../events/supplier/SupplierBalanceAgreed.v1.js';
 
 // 14 v0.3 §3, §6: the supplier commands and queries, shared by the hub and apps/client (zod only). Command payloads are
 // `.strict()`. Amounts are integers in minor units; `debt_minor` below 0 lowers the debt, a balance below 0 is an advance.
@@ -36,7 +37,7 @@ export const ReduceSupplierBillPayload = z
   .strict();
 export type ReduceSupplierBillPayload = z.infer<typeof ReduceSupplierBillPayload>;
 
-/** P-17: `settle` when the delivery had no supplier, and only then */
+/** P-17: `settle` when the delivery had no supplier; ⚠️ 15 v0.3 O-34: and `later` with the supplier it has, when it was not paid from petty cash after all */
 export const ChangeDeliverySupplierPayload = z
   .object({ receipt_event_id: SupplierEntryId, supplier_id: SupplierId, note: Note, settle: z.enum(['later', 'petty_cash']).optional(), confirm_same: z.boolean().optional() })
   .strict();
@@ -90,6 +91,10 @@ export const UndoSupplierEntryPayload = z
   .strict();
 export type UndoSupplierEntryPayload = z.infer<typeof UndoSupplierEntryPayload>;
 
+/** P-36 (7B) */
+export const AgreeSupplierBalancePayload = z.object({ supplier_id: SupplierId, up_to: SupplierDate, claimed_minor: SupplierClaimed, seen_seq: SeenSeq }).strict();
+export type AgreeSupplierBalancePayload = z.infer<typeof AgreeSupplierBalancePayload>;
+
 /** Every money command: the entry, and the request when it waits for an approval (P-24). */
 export const SupplierEntryResult = z.object({
   entry_id: z.string(),
@@ -140,7 +145,7 @@ export const SupplierBillWire = z.object({
   bill_id: z.string().nullable(), // null = "Money back" that is owed again (P-11)
   kind: z.enum(['delivery', 'bill', 'opening', 'money_back']),
   date: z.string(),
-  /** what it amounts to after its reductions; null = to follow */
+  /** what it amounts to after its reductions and what was joined to petty cash; null = to follow */
   amount_minor: z.number().int().nullable(),
   open_minor: z.number().int(),
   state: z.enum(['to_follow', 'open', 'part_paid', 'paid']),
@@ -153,7 +158,12 @@ export const SupplierBillWire = z.object({
   first_amount_minor: z.number().int().nullable(),
   reduced_minor: z.number().int(),
   sent_back_minor: z.number().int(),
+  /** ⚠️ 15 v0.3 O-32: joined to petty cash, and how much more than the bill amounts to (after a correction) */
+  petty_minor: z.number().int(),
+  petty_over_minor: z.number().int(),
   day_has_sheet: z.boolean(),
+  /** ⚠️ 15 v0.3 O-28: sent back at the door; the amount is already without it, unless it was charged */
+  refused: z.array(z.object({ name: z.string(), stock_unit: z.string(), qty: z.number().int(), charged: z.boolean() })),
 });
 export type SupplierBillWire = z.infer<typeof SupplierBillWire>;
 
@@ -193,6 +203,10 @@ export const SupplierLineWire = z.object({
   undone: z.boolean(),
   /** `moved_out`: whose page it is on now; only on the device */
   moved_to: z.string().nullish(),
+  /** 15 v0.3 O-31: what was joined to petty cash of a bill that is "already paid" (its debt is 0), or is taken off it */
+  joined_minor: z.number().int().nullish(),
+  /** 14 P-41: `petty` and its undo: the petty cash, what was written with it, and the amount of the bill it is joined to */
+  petty: z.object({ category_name: z.string().nullable(), person_name: z.string().nullable(), date: z.string(), words: z.string().nullable(), bill_minor: z.number().int().nullable() }).nullish(),
   /** `paid`, `advance_before`: the bills it paid */
   paid: z.array(z.object({ bill_id: z.string(), date: z.string(), amount_minor: z.number().int() })),
   /** the goods of the delivery the line is about */
@@ -201,6 +215,8 @@ export const SupplierLineWire = z.object({
   /** P-30: `drawer` = the open drawer is put right too; `page` = only this page; null = not by this person, or no more */
   can_undo: z.enum(['drawer', 'page']).nullable(),
   can_correct: z.boolean(),
+  /** P-37: it is about a day both sides had agreed already */
+  added_after: z.boolean(),
 });
 export type SupplierLineWire = z.infer<typeof SupplierLineWire>;
 
@@ -223,6 +239,8 @@ export const SupplierStatementResponse = z.object({
   balance_minor: z.number().int(),
   seen_seq: z.number().int(),
   opening_entered: z.boolean(),
+  /** P-37: the last agreed day, how many entries came behind it, what they make together, and the oldest one's day */
+  agreed: z.object({ up_to: SupplierDate, added: z.number().int(), added_minor: z.number().int(), added_from: SupplierDate.nullable() }).nullable(),
   rows: z.array(SupplierLineWire),
   bills: z.array(SupplierBillWire),
   waiting: Waiting.nullable(),

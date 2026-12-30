@@ -27,7 +27,7 @@ Kul 38 stories hain: 17 ban chuki hain (B), 9 adhoori hain (S) aur 12 bani hi na
 
 **Baad mein, tarteeb abhi tay nahi:**
 
-- **S-8**, kami owner ke phone pe: chhori nahi gayi, jagah owner Phase 3 ke trial ke baad tay karega.
+- **S-8**, kami owner ke phone pe: trial se pehle, 7B ke foran baad (owner, 2026-12-29). Har din ki 5 sab se bari kamiyan rupees mein; sheet band na hui ho to saaf "sheet band nahi hui"; jo line bharose ke laiq nahi wo wahi kehlaye, nuqsan nahi.
 - **N-11**, doosri branch ko maal: doosri branch ke system pe aane se **pehle** zaroor.
 - N-4, N-5, N-8, N-10, N-12.
 

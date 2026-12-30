@@ -2,6 +2,8 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { act } from 'react';
 import { flush, mount, type Mounted } from '../../../test/dom';
 import { setLanguage } from '../../i18n';
+import { en } from '../../i18n/en';
+import { ur } from '../../i18n/ur';
 import { DeskScreen } from './DeskScreen';
 import { createFlowsFixture, type FlowsFixtureDesk } from './testing/flows-fake';
 
@@ -193,6 +195,42 @@ describe('[05 v1.0.105 PC-3] finishing it', () => {
   });
 });
 
+// QA line B, M-2 (MAJOR, money): Sana's own payment closed the bill at Imran's counter; her desk told her to cancel the charge
+describe('[05 v1.0.108 PC-7] closed at another counter', () => {
+  const byImran = async (d: FlowsFixtureDesk) => {
+    const real = d.bill.bind(d);
+    d.bill = async (r) => {
+      const v = await real(r);
+      return v.ok && v.data.state === 'closed' ? { ...v, data: { ...v.data, closed_by: { by_staff_name: 'Imran', at: NOW, device_name: 'Counter 2' } } } : v;
+    };
+    d.internals().bills.get('seat-T7')!.closed = true;
+    d.setBlock(T7, null);
+    clock += 4_000;
+    act(() => live?.());
+    for (let i = 0; i < 8 && $('[data-paid-elsewhere]') === null; i++) await wait(500);
+  };
+
+  it.each(['en', 'ur'] as const)('with my money on it (%s): it is on the bill, nothing is cancelled or given back', async (lang) => {
+    const d = await desk();
+    await blockedAfterTheMoney(d, 'void_pending');
+    setLanguage(lang);
+    await byImran(d);
+    const said = $('[data-paid-elsewhere]')!.textContent!;
+    expect(said).toContain('Imran');
+    expect(said).toContain('6,624');
+    expect(said).not.toMatch(/[{}]|cancel|منسوخ/);
+    if (lang === 'en') expect(said).toContain('do not give it back');
+  });
+
+  it("with another person's money only: a charge made here is to be cancelled, as before", async () => {
+    const d = await desk();
+    await blockedAfterTheMoney(d, 'void_pending');
+    for (const x of d.internals().bills.get('seat-T7')!.payments) x.taken_by_staff_id = 'staff-other';
+    await byImran(d);
+    expect($('[data-paid-elsewhere]')!.textContent).toContain('cancel that charge now');
+  });
+});
+
 // ⚠️ 05 §3.5 (7), H17-1, D-14 (02q QA P1-23, MAJOR, money): the void asked before Paid is approved after the money, so
 // the bill costs less than what is in. The desk said "How are they paying?", "Already paid −Rs 49" and "−Rs 146 still to
 // take on split 1"; nothing told the cashier to give Rs 146 back.
@@ -338,5 +376,14 @@ describe('[05 §3.5 (7), D-14] the bill costs less than the money already taken'
     await flush(16);
     expect(pay$()).toContain(`Rs 6,624 is taken. The bill can't close yet: Give back ${rs(await refund(d))} first`);
     expect($('.dk-pay [data-refund-mode]')).not.toBeNull();
+  });
+
+  it('QA M-4: every reason why a bill cannot close has its Urdu words, with the same places to fill', () => {
+    const places = (x: string) => [...x.matchAll(/\{\w+\}/g)].map(String).sort();
+    for (const key of Object.keys(en).filter((x) => x.startsWith('billing.blocks.')) as Array<keyof typeof en>) {
+      expect(ur[key], key).toBeDefined();
+      expect(places(ur[key]!), key).toEqual(places(en[key]));
+    }
+    expect(ur['errors.BILL_CLOSE_BLOCKED']).toContain('{reasons}');
   });
 });

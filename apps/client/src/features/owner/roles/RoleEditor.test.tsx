@@ -395,26 +395,26 @@ describe('[01b §8] role editor', () => {
 
 // ⚠️ Changed by 08 v1.4.5 S1b-4 (01b v1.23 I-2), was [08d #19 UI]: the device's Inventory screen gives the five, so they
 // are text rows without a control, ticking adds nothing, and a save sends their stored grants back unchanged.
-describe('[08 #50] roles editor: the five inventory permissions come from the Inventory screen', () => {
-  const FIVE = ['receive-stock', 'record-waste', 'count-inventory', 'reverse-inventory-entry', 'close-daily-sheet'] as const;
+describe('[08 #50] roles editor: the six inventory permissions come from the Inventory screen', () => {
+  const SIX = ['receive-stock', 'record-waste', 'count-inventory', 'reverse-inventory-entry', 'close-daily-sheet', 'order-stock'] as const; // ⚠️ 15 v0.3 O-36: + order-stock
   const label = (p: Permission) => t(`perm.${p}`);
   const answer = (call: Call) => ok({ role: { ...ROLES[2], ...(call.body as object) }, changed_versions: { staff: [], roles: [], responsibilities: [] } });
   const summary = () => [...m.container.querySelectorAll('.pos-group__toggle')].find((b) => b.textContent?.includes(t('roles.group.menu_stock')))!.textContent!;
 
-  it('[08 #50; S1b-4] five text rows in one block, no control, one line where to give them; "Undo stock entries"', async () => {
+  it('[08 #50; S1b-4] six text rows in one block, no control, one line where to give them; "Undo stock entries"', async () => {
     const { api } = fakeApi(handler(answer));
     await render(api, 'R_LEAD');
     await openGroup('menu_stock');
     const rows = [...m.container.querySelectorAll<HTMLElement>('.pos-grant')];
     const at = rows.findIndex((r) => r.textContent?.startsWith(label('receive-stock')));
-    expect(rows.slice(at, at + 5).map((r) => r.textContent)).toEqual(FIVE.map((p) => `${label(p)}${t('roles.by_screen')}`));
-    for (const r of rows.slice(at, at + 5)) expect(r.querySelector('button, select, input')).toBeNull();
+    expect(rows.slice(at, at + 6).map((r) => r.textContent)).toEqual(SIX.map((p) => `${label(p)}${t('roles.by_screen')}`));
+    for (const r of rows.slice(at, at + 6)) expect(r.querySelector('button, select, input')).toBeNull();
     expect(label('reverse-inventory-entry')).toBe('Undo stock entries');
     expect(m.container.textContent).toContain('To give these, tick Inventory on the tablet, in Devices.');
     expect(rows[at]!.className).toBe('pos-grant pos-grant--given'); // QA P2-05: the row's own columns (inventory-kit.test.ts)
   });
 
-  it('[08 #50; S1b-4] a save sends the stored grants of the five back unchanged, and the summary does not count them', async () => {
+  it('[08 #50; S1b-4] a save sends the stored grants of the six back unchanged, and the summary does not count them', async () => {
     const stored = [...ROLES[2]!.grants, { permission: 'receive-stock' as const, grant_type: 'allowed' as const, approver_role_ids: [], scope: 'branch' as const }];
     const roles = ROLES.map((r, i) => (i === 2 ? { ...r, grants: stored } : r));
     const { api, calls } = fakeApi(handler(answer, roles));
@@ -425,8 +425,8 @@ describe('[08 #50] roles editor: the five inventory permissions come from the In
     expect(summary()).not.toBe(before);
     await click(button(m.container, t('roles.save')));
     const body = calls.filter((c) => c.method === 'PATCH').at(-1)?.body as { grants: { permission: Permission }[] };
-    expect(body.grants.filter((g) => (FIVE as readonly string[]).includes(g.permission))).toEqual([stored.at(-1)]);
+    expect(body.grants.filter((g) => (SIX as readonly string[]).includes(g.permission))).toEqual([stored.at(-1)]);
     const counted = (summary().match(/\d+/g) ?? []).reduce((n, x) => n + Number(x), 0);
-    expect(counted).toBe(PERMISSION_CATALOGUE.filter((e) => e.group === 'menu_stock').length - FIVE.length);
+    expect(counted).toBe(PERMISSION_CATALOGUE.filter((e) => e.group === 'menu_stock').length - SIX.length);
   });
 });

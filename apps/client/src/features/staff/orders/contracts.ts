@@ -405,7 +405,7 @@ export interface OrdersApi {
   /** §6.14: a draft over 8 KB (UTF-8) is refused locally, without a call */
   etaPreview(draft: EtaDraft): Promise<HubResult<EtaPreviewBody>>;
   seatingOrders(seating_id: string): Promise<HubResult<SeatingOrdersBody>>;
-  openOrders(q?: { order_type?: 'takeaway' | 'parking' | 'dine_in' | 'all'; abandoned?: boolean }): Promise<HubResult<OpenOrdersBody>>;
+  openOrders(q?: { order_type?: 'dine_in' | 'takeaway' | 'parking' | 'all'; abandoned?: boolean }): Promise<HubResult<OpenOrdersBody>>;
   zoneStock(zone_id?: string): Promise<HubResult<ZoneStockBody[]>>;
   orderContact(order_id: string): Promise<HubResult<OrderContact>>;
   /** §6.18a (H3): a 404 that is not ORDER_NOT_FOUND = the route is not there yet → `{ kind: 'missing' }` */

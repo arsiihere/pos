@@ -2,16 +2,20 @@ import type { SupplierBillWire, SupplierLineWire, SupplierStatementResponse, Sup
 import { useState } from 'react';
 import { t } from '../../i18n';
 import { fill } from '../../i18n/en';
+import { amount as qtyWords, po } from '../purchase/words';
 import { useSend, type Send } from './api';
 import { AmountBox, boxOf, Choice, DateBox, Foot, Lock, minorOf, SupplierPicker, SureDialog, TextBox } from './forms';
 import { day, happened, named, rs } from './format';
 import { useOldDates } from './old-date';
 import { billName } from './PayForm';
+import { Moved } from './Statement';
 
 // 14 v0.3 P-13 – P-17, P-30 (pictures 37, 40, 43): the forms that write on a supplier's page and move no drawer.
 
 interface FormProps {
   today: string;
+  /** the day it starts with, else today */
+  on?: string;
   onCancel: () => void;
   onDone: (said: string) => void;
 }
@@ -26,11 +30,11 @@ const sameOf = (details: Record<string, unknown>): Same => details as unknown as
 const sameText = (s: Same): string => fill(t('kh.same.there'), { amount: rs(s.amount_minor), day: day(s.date) });
 
 /** P-15 (picture 43): gas, charcoal, a repair */
-export function AddBillForm({ list, supplier_id, today, onCancel, onDone }: FormProps & { list: readonly SupplierWire[]; /** null = picked here */ supplier_id: string | null }) {
+export function AddBillForm({ list, supplier_id, today, on = today, onCancel, onDone }: FormProps & { list: readonly SupplierWire[]; /** null = picked here */ supplier_id: string | null }) {
   const send = useSend();
   const bad = useBad(send);
   const old = useOldDates(send, today);
-  const [f, setF] = useState({ supplier: supplier_id, what: '', amount: '', date: today });
+  const [f, setF] = useState({ supplier: supplier_id, what: '', amount: '', date: on });
   const [same, setSame] = useState<Same | null>(null);
   const set = (p: Partial<typeof f>) => (bad.clear(), setF({ ...f, ...p }));
   const save = async (sure = false) => {
@@ -71,18 +75,19 @@ export function AddBillForm({ list, supplier_id, today, onCancel, onDone }: Form
 export const canReduce = (b: SupplierBillWire): boolean => b.bill_id !== null && b.kind !== 'money_back' && b.amount_minor !== null && b.amount_minor > 0 && b.settle !== 'petty_cash';
 
 /** P-16 (picture 40): money only. `onCorrect`: the delivery's own form, which lowers the stock and the bill together. */
-export function ReduceForm({ bills, bill_id, today, onCancel, onDone, onCorrect }: Omit<FormProps, 'onDone'> & { bills: readonly SupplierBillWire[]; bill_id: string | null; onDone: (p: { reason: 'sent_back' | 'let_off' }) => void; onCorrect: ((receipt_event_id: string) => void) | null }) {
+export type Stock = 'told' | 'ask' | null;
+export function ReduceForm({ bills, bill_id, today, on = today, onCancel, onDone, onCorrect }: Omit<FormProps, 'onDone'> & { bills: readonly SupplierBillWire[]; bill_id: string | null; /** `stock`: goods went back (P-16); 'ask' = of a typed bill, and nobody knows if they ever were in the stock (15 O-26, QA P8B-40) */ onDone: (p: { stock: Stock }) => void; onCorrect: ((receipt_event_id: string) => void) | null }) {
   const send = useSend();
   const bad = useBad(send);
   const may = bills.filter(canReduce);
-  const [f, setF] = useState<{ bill: string; reason: 'sent_back' | 'let_off' | null; amount: string; date: string; note: string }>({ bill: bill_id ?? (may.length === 1 ? may[0]!.bill_id! : ''), reason: null, amount: '', date: today, note: '' });
+  const [f, setF] = useState<{ bill: string; reason: 'sent_back' | 'let_off' | null; amount: string; date: string; note: string }>({ bill: bill_id ?? (may.length === 1 ? may[0]!.bill_id! : ''), reason: null, amount: '', date: on, note: '' });
   const [sure, setSure] = useState(false);
   const set = (p: Partial<typeof f>) => (bad.clear(), setF({ ...f, ...p }));
   const bill = may.find((b) => b.bill_id === f.bill);
   const off = minorOf(f.amount) ?? 0;
   const left = bill === undefined ? null : bill.amount_minor! - off;
   // P-16: never twice for the same goods
-  const corrected = bill !== undefined && bill.kind === 'delivery' && bill.first_amount_minor !== null && bill.first_amount_minor > bill.amount_minor! + bill.reduced_minor;
+  const corrected = bill !== undefined && bill.kind === 'delivery' && bill.first_amount_minor !== null && bill.first_amount_minor > bill.amount_minor! + bill.reduced_minor + bill.petty_minor - bill.petty_over_minor;
   const correctFirst = f.reason === 'sent_back' && bill?.kind === 'delivery' && !bill.day_has_sheet && bill.receipt_event_id !== null && onCorrect !== null;
   const save = async (yes = false) => {
     if (bill === undefined) return bad.wrong('bill', t('kh.err.bill'));
@@ -94,7 +99,7 @@ export function ReduceForm({ bills, bill_id, today, onCancel, onDone, onCorrect 
     if (corrected && f.reason === 'sent_back' && !yes) return setSure(true);
     const r = await send.run('ReduceSupplierBill', { bill_id: f.bill, amount_minor: off, reason: f.reason, date: f.date, note: f.note.trim() });
     if (r === null) return;
-    if (r.ok) onDone({ reason: f.reason });
+    if (r.ok) onDone({ stock: f.reason !== 'sent_back' ? null : bill.kind === 'bill' ? 'ask' : 'told' });
     else if (r.error.kind === 'api') setSure(false);
   };
   if (may.length === 0) {
@@ -132,6 +137,11 @@ export function ReduceForm({ bills, bill_id, today, onCancel, onDone, onCorrect 
           </div>
         </div>
       )}
+      {bill?.refused.map((x) => (
+        <p key={`${x.name}${x.charged}`} className="kh-note" data-refused={x.charged ? 'charged' : ''}>
+          {po(x.charged ? 'bad.reduce_paid' : 'bad.reduce', { qty: `${named(x.name)} ${qtyWords(x.qty, x.stock_unit as 'g' | 'ml' | 'piece')}` })}
+        </p>
+      ))}
       {corrected && <p className="kh-wrn">{correctedText(bill)}</p>}
       <div className="kh-two">
         <AmountBox label={t('kh.reduce.off')} value={f.amount} bad={bad.at === 'amount'} onChange={(amount) => set({ amount })} />
@@ -147,7 +157,7 @@ export function ReduceForm({ bills, bill_id, today, onCancel, onDone, onCorrect 
     </section>
   );
 }
-const correctedText = (b: SupplierBillWire): string => fill(t('kh.reduce.corrected'), { from: rs(b.first_amount_minor!), to: rs(b.amount_minor! + b.reduced_minor) });
+const correctedText = (b: SupplierBillWire): string => fill(t('kh.reduce.corrected'), { from: rs(b.first_amount_minor!), to: rs(b.amount_minor! + b.reduced_minor + b.petty_minor - b.petty_over_minor) });
 
 /** P-13, P-14 (picture 43): what was owed before the start */
 export function OpeningForm({ data, today, onCancel, onDone }: FormProps & { data: SupplierStatementResponse }) {
@@ -309,7 +319,7 @@ export function UndoForm({ line, data, list, pageOf, onCancel, onDone, onStale }
     <section className="kh-card kh-narrow" data-form="undo">
       <Lock send={send}>
       <p>
-        <b>{happened(line)}</b> <span className="kh-nw">{rs(line.debt_minor)}</span>, {day(line.date)}
+        <b>{happened(line)}</b>{line.kind !== 'agreed' && <> <span className="kh-nw"><Moved line={line} /></span>, {day(line.date)}</>}
       </p>
       {counter && (
         <div className="kh-note">

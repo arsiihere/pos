@@ -1,0 +1,46 @@
+/* 15 v0.3 §8 S-7 (08e Phase 8): how an item is ordered, to the approved picture 55 in docs/design/08e/phase-8/. */
+.po-choice { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 10px; }
+.po-choice__o { appearance: none; min-block-size: 56px; min-inline-size: 0; padding: 14px 16px; border: 1px solid var(--control-edge); border-radius: 16px; background: var(--surface-raised); color: var(--ink); font: 700 16px/24px var(--font-sans); text-align: start; vertical-align: top; overflow-wrap: break-word; cursor: pointer; }
+.po-choice__o[aria-pressed="true"] { padding: 13px 15px; border: 2px solid var(--accent); background: var(--accent-tint); }
+.po-choice__o:disabled { cursor: default; opacity: 0.65; }
+.po-choice__o[aria-pressed="true"]:disabled { opacity: 1; }
+.po-choice__o:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+[lang="ur"] .po-choice__o { font-family: var(--font-urdu); line-height: 34px; }
+@media (max-width: 700px) {
+  .po-choice.is-two { grid-auto-flow: row; grid-template-columns: minmax(0, 1fr); }
+}
+.po-cols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; align-items: start; }
+.po-card { display: flex; flex-direction: column; gap: 12px; min-inline-size: 0; padding: 18px 20px; background: var(--surface-raised); border: 1px solid var(--line); border-radius: 20px; }
+.po-card h2, .po-part h2 { margin: 0; font: 700 19px/28px var(--font-display); overflow-wrap: break-word; }
+.po-part { display: flex; flex-direction: column; gap: 12px; min-inline-size: 0; }
+.po-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; align-items: start; }
+.po-note { margin: 0; color: var(--ink-muted); font: 500 15px/23px var(--font-sans); overflow-wrap: break-word; }
+.po-list { margin: 0; padding: 0; list-style: none; }
+.po-list > li { border-block-start: 1px solid var(--line); }
+.po-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 10px; align-items: start; padding-block: 12px; }
+.po-row__n { min-inline-size: 22px; font: 700 16px/26px var(--font-sans); font-variant-numeric: tabular-nums; }
+.po-row__what, .po-pick { appearance: none; display: flex; flex-direction: column; align-items: flex-start; min-inline-size: 0; min-block-size: 56px; padding: 0; border: 0; background: transparent; color: var(--ink); text-align: start; cursor: pointer; }
+.po-row__what:disabled { cursor: default; }
+.po-row__what:focus-visible, .po-pick:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; border-radius: 8px; }
+.po-row__what strong, .po-pick strong { max-inline-size: 100%; font: 700 16px/26px var(--font-sans); overflow-wrap: break-word; }
+.po-row__what small, .po-pick small, .po-brought small { display: block; color: var(--ink-muted); font: 500 15px/24px var(--font-sans); }
+.po-row__what em { color: var(--danger); font: 700 15px/24px var(--font-sans); }
+.po-row__what u { padding-block: 4px; color: var(--accent); font: 700 15px/24px var(--font-sans); }
+.po-row__move { display: flex; gap: 8px; }
+.po-row__move .pos-btn { inline-size: 56px; min-inline-size: 56px; min-block-size: 56px; padding: 0; justify-content: center; font-size: 20px; }
+.po-pick { inline-size: 100%; justify-content: center; padding: 10px 4px; }
+.po-brought { display: flex; gap: 12px; align-items: center; justify-content: space-between; padding: 12px 14px; border-radius: 14px; background: var(--surface-soft); }
+.po-brought p { min-inline-size: 0; margin: 0; font: 600 16px/24px var(--font-sans); overflow-wrap: break-word; }
+.po-add { align-self: flex-start; min-block-size: 56px; }
+.po-foot { display: flex; flex-direction: column; gap: 2px; padding-block-start: 12px; border-block-start: 1px solid var(--line); }
+.po-foot a { display: inline-flex; align-items: center; min-block-size: 48px; color: var(--accent); font: 700 16px/24px var(--font-sans); }
+[lang="ur"] :is(.po-card h2, .po-part h2, .po-note, .po-row__what strong, .po-pick strong, .po-row__what small, .po-row__what em, .po-row__what u, .po-pick small, .po-brought p, .po-brought small, .po-foot a) { font-family: var(--font-urdu); line-height: 2.1; }
+/* the number box is left to right in Urdu too, so its outer corners are named by side */
+.pos-input-affix.po-amount > .pos-input { border-radius: var(--radius-md) 0 0 var(--radius-md); }
+[dir="rtl"] .po-amount > .pos-input { border-radius: 0 var(--radius-md) var(--radius-md) 0; }
+[lang="ur"] .po-row__n { line-height: 34px; }
+@media (max-width: 960px) { .po-cols { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 700px) {
+  .po-card { padding: 16px; }
+  .po-add { align-self: stretch; justify-content: center; }
+}

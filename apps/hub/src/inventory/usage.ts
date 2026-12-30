@@ -84,6 +84,8 @@ export interface DayLine {
   option_refs_json: string | null;
   return_of: string | null;
   added_seq: number;
+  /** ⚠️ 15 v0.3 O-4: the moment it was entered */
+  added_at?: number;
   /** C14: 1 when an `ItemReturned` on the line's own order stream names it (return lines only); 0 otherwise */
   is_remake: number;
   /** the parent deal line's quantity, for a `deal_part` (its deal_qty, t-3) */
@@ -125,19 +127,21 @@ export interface DayOrderEvent {
 
 const MAX_SEQ = '9223372036854775807';
 
-/**
- * §6.4 read 1 (one statement). `:business_day_id` must be a `BusinessDayOpened` event id on the `hub` stream; any other
- * id → no rows. Ordered by `added_seq, order_item_id`.
- */
-export const READ_DAY_LINES = `
-WITH RECURSIVE
-  d AS MATERIALIZED (
+const DAY_RANGE = `
     SELECT o.seq AS open_seq,
            COALESCE((SELECT n.seq FROM events n
                       WHERE n.branch_id = o.branch_id AND n.stream_type = 'hub' AND n.seq > o.seq AND n.event_type = 'BusinessDayOpened'
                       ORDER BY n.seq LIMIT 1), ${MAX_SEQ}) AS next_seq
       FROM events o
-     WHERE o.event_id = :business_day_id AND o.event_type = 'BusinessDayOpened' AND o.stream_type = 'hub'),
+     WHERE o.event_id = :business_day_id AND o.event_type = 'BusinessDayOpened' AND o.stream_type = 'hub'`;
+
+/**
+ * §6.4 read 1 (one statement). `:business_day_id` must be a `BusinessDayOpened` event id on the `hub` stream; any other
+ * id → no rows. Ordered by `added_seq, order_item_id`.
+ */
+const linesRead = (ranges: string): string => `
+WITH RECURSIVE
+  d AS MATERIALIZED (${ranges}),
   l AS MATERIALIZED (
     SELECT x.* FROM d JOIN order_lines x ON x.added_seq > d.open_seq AND x.added_seq < d.next_seq),
   walk (id, order_id, cur, depth) AS (
@@ -151,7 +155,7 @@ WITH RECURSIVE
       FROM walk w JOIN order_lines p ON p.order_item_id = w.cur AND p.order_id = w.order_id
      WHERE p.return_of IS NULL)
 SELECT l.order_item_id, l.order_id, l.line_kind, l.parent_order_item_id, l.item_id, l.deal_id, l.name, l.sale_unit,
-       l.units, l.removed_units, l.voided_units, l.comped_units, l.quantity, l.option_refs_json, l.return_of, l.added_seq,
+       l.units, l.removed_units, l.voided_units, l.comped_units, l.quantity, l.option_refs_json, l.return_of, l.added_seq, l.added_at,
        CASE WHEN l.return_of IS NULL THEN 0 ELSE EXISTS (
          SELECT 1 FROM events e
           WHERE e.stream_type = 'order' AND e.stream_id = l.order_id AND e.event_type = 'ItemReturned'
@@ -167,6 +171,11 @@ SELECT l.order_item_id, l.order_id, l.line_kind, l.parent_order_item_id, l.item_
   LEFT JOIN order_lines opd ON og.line_kind = 'deal_part' AND opd.order_item_id = og.parent_order_item_id
   LEFT JOIN sale_line_costs c ON c.order_item_id = l.order_item_id
  ORDER BY l.added_seq, l.order_item_id`;
+
+export const READ_DAY_LINES = linesRead(DAY_RANGE);
+
+/** ⚠️ 15 v0.3 I-2: the same read for the lines above `from` and below `to` of every range (disjoint). */
+const READ_LINES_IN = linesRead("SELECT json_extract(value, '$[0]') AS open_seq, json_extract(value, '$[1]') AS next_seq FROM json_each(:ranges)");
 
 /** §6.4 read 2 (one statement): the invoice lines of the distinct bills of `:order_ids` (C18, N-3). */
 export const READ_DAY_INVOICE_LINES = `
@@ -190,6 +199,9 @@ SELECT seq, stream_id, event_type, payload
 export function readDayLines(db: Database.Database, business_day_id: string): DayLine[] {
   return db.prepare(READ_DAY_LINES).all({ business_day_id }) as DayLine[];
 }
+
+/** ⚠️ 15 v0.3 I-2. One statement. */
+export const readLinesIn = (db: Database.Database, ranges: ReadonlyArray<readonly [from: number, to: number]>): DayLine[] => db.prepare(READ_LINES_IN).all({ ranges: JSON.stringify(ranges) }) as DayLine[];
 
 /** Read 2. One statement. `order_ids`: the distinct order ids of read 1. */
 export function readDayInvoiceLines(db: Database.Database, order_ids: readonly string[]): DayInvoiceLine[] {
@@ -235,9 +247,9 @@ function norm(num: bigint, den: bigint): Fraction {
   const g = gcd(num, den);
   return { num: num / g, den: den / g };
 }
-const add = (a: Fraction, b: Fraction): Fraction => (b.num === 0n ? a : a.num === 0n ? b : norm(a.num * b.den + b.num * a.den, a.den * b.den));
+export const add = (a: Fraction, b: Fraction): Fraction => (b.num === 0n ? a : a.num === 0n ? b : norm(a.num * b.den + b.num * a.den, a.den * b.den));
 /** `q × n / d` (d > 0) */
-const scale = (q: Fraction, n: number, d: number): Fraction => (n === 0 ? ZERO : norm(q.num * BigInt(n), q.den * BigInt(d)));
+export const scale = (q: Fraction, n: number, d: number): Fraction => (n === 0 ? ZERO : norm(q.num * BigInt(n), q.den * BigInt(d)));
 
 // ------------------------------------------------------------------------------------------------ explosion
 
@@ -277,7 +289,7 @@ function parseRefs(json: string | null): { options: SaleLineUsage['options']; ba
 }
 
 /** The whole line's usage: its own explosion + a remake's linked children (each a piece line of its item). */
-interface LineExplosion {
+export interface LineExplosion {
   usage: Map<string, Fraction>;
   partial: boolean;
   partial_items: Set<string>;
@@ -289,7 +301,7 @@ interface LineExplosion {
  * unit, plain options and deal qty (the recursive walk of read 1) plus its stored `linked` children, as b1 / b2 costed it
  * (cost-lines.ts). Memoised by the C19 key; the value is the whole line's usage.
  */
-function explodeLine(inputs: CostInputs, l: DayLine, remake: boolean, memo: Map<string, LineExplosion>): LineExplosion & { quantityKnown: boolean } {
+export function explodeLine(inputs: CostInputs, l: DayLine, remake: boolean, memo: Map<string, LineExplosion>): LineExplosion & { quantityKnown: boolean } {
   const ids = parseIds(l.recipe_ids_json);
   const origFound = remake && isStr(l.orig_item_id) && isStr(l.orig_sale_unit) && UNITS.has(l.orig_sale_unit);
   const unit = (remake ? (origFound ? l.orig_sale_unit : l.sale_unit) : l.sale_unit) as SaleUnit;
@@ -428,7 +440,7 @@ interface Voids {
 }
 
 /** C13: dispositions per `order_item_id` from the `ItemVoided` payloads; `moved` and `null` add nothing. */
-function voidsByLine(events: readonly DayOrderEvent[]): Map<string, Voids> {
+export function voidsByLine(events: readonly DayOrderEvent[]): Map<string, Voids> {
   const out = new Map<string, Voids>();
   for (const e of events) {
     try {

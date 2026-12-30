@@ -70,7 +70,7 @@ function billingDoc(): SnapshotBilling {
 }
 
 /** voidsMenu + T7's food: Paye Rs 1,450, Karahi Rs 3,200, Roti Rs 265 (plain naan clones, 'tc-food'). */
-function menu(): BranchConfig {
+function menu(billing: Partial<SnapshotBilling> = {}): BranchConfig {
   const m = voidsMenu();
   const naan = m.items.find((i) => i.item_id === FX.naan)!;
   const food = (item_id: string, name: string, price_minor: number, sort_order: number) => ({ ...naan, item_id, name, price_minor, sort_order, tax_class_id: 'tc-food' });
@@ -79,7 +79,7 @@ function menu(): BranchConfig {
     tax_enabled: true,
     tax_classes: [{ tax_class_id: 'tc-food', name: 'Sales tax', rate_bp: 1_600, is_archived: false, fiscal_category: 'restaurant_service' }],
     items: [...m.items, food(PAYE, 'Paye', 145_000, 30), food(KARAHI, 'Karahi', 320_000, 31), food(ROTI, 'Roti', 26_500, 32)],
-    billing: billingDoc(),
+    billing: { ...billingDoc(), ...billing },
   };
 }
 
@@ -130,10 +130,10 @@ let manager: Who;
 let seatNo = 0;
 const PRINTER = 'PR_COUNTER';
 
-async function start(): Promise<void> {
+async function start(billing: Partial<SnapshotBilling> = {}): Promise<void> {
   hub = await createTestHub();
   await seedDirectory(hub, await billingDirectory());
-  openDay(hub, { menu: menu(), stock: { [FX.stock]: 1_000_000, [VX.naanStock]: 1_000 } });
+  openDay(hub, { menu: menu(billing), stock: { [FX.stock]: 1_000_000, [VX.naanStock]: 1_000 } });
   for (const k of Object.keys(handled)) delete handled[k];
   for (const path of ['return-from-invoice', 'record-return-refund', 'reopen-bill']) countHandle(path);
   const device = drawerDevice(hub, 'Counter kiosk');
@@ -943,6 +943,28 @@ describe('[05 v1.0.81 QA21-1] split bill: each receipt has its own lines and ret
     const res = await hub.app.inject({ method: 'GET', url: '/queries/shift', headers: { authorization: `Bearer ${cashier.token}`, 'x-session-token': cashier.sessionToken } });
     expect(res.statusCode, res.body).toBe(200);
     expect((res.json() as { data: unknown }).data).toMatchObject({ bills_count: 2, paid_bills_count: 1 });
+  });
+});
+
+// ⚠️ 05 v1.0.107 RT-1 (02q P4-31): the tax on the service charge stayed with the shop when the prices include the tax
+describe('[05 v1.0.107 RT-1] prices with the tax inside and a service charge', () => {
+  it('T7, 10 % service: the Paye, then all the rest: together what was paid; a reopen after the Paye credits the rest', async () => {
+    const { jurisdiction } = billingDoc();
+    await start({ jurisdiction: { ...jurisdiction, rules: jurisdiction.rules.map((r) => ({ ...r, prices_include_tax: true })) }, service_charge_on: true, service_charge_bp: 1_000, service_charge_tax_profile_id: 'tc-food' });
+    // Rs 5,710 with 16 % inside = 4,922.41 net; service Rs 492 + 16 % = 570.72 → Rs 6,281
+    const b = await closedT7([['cash', 628_100]]);
+    const paye = await approvedReturn(b.invoice_id, [{ order_item_id: b.lines.paye, units: 1 }]);
+    const credit = (r: Reply) => (ofType(r, 'InvoiceCredited')[0]!.payload as { total_minor: number }).total_minor;
+    // net 1,250; service Rs 125 + 16 % = 145 → Rs 1,595; it was Rs 1,575
+    expect(credit(paye.approve)).toBe(159_500);
+    const rest = await approvedReturn(b.invoice_id, 'all');
+    expect(credit(paye.approve) + credit(rest.approve)).toBe(628_100);
+
+    const c = await closedT7([['cash', 628_100]]);
+    const first = await approvedReturn(c.invoice_id, [{ order_item_id: c.lines.paye, units: 1 }]);
+    ok(await refund({ return_id: first.return_id }));
+    const asked = ok(await post(hub, manager, 'reopen-bill', 'ReopenBill', { bill_id: c.bill_id, reason_code: 'wrong_payment_mode' }));
+    expect(credit(asked) + credit(first.approve)).toBe(628_100);
   });
 });
 

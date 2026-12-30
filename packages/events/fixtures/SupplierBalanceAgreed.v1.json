@@ -1,0 +1,20 @@
+{
+  "event_id": "01J00000000000000000000009",
+  "tenant_id": "01J00000000000000000000002",
+  "branch_id": "01J00000000000000000000003",
+  "schema_version": 1,
+  "occurred_at": 1761000000000,
+  "recorded_at": 1761000000000,
+  "actor_id": "01J00000000000000000000040",
+  "device_id": "01J00000000000000000000050",
+  "seq": 2,
+  "stream_type": "supplier",
+  "stream_id": "SUP_A",
+  "event_type": "SupplierBalanceAgreed",
+  "payload": {
+    "entry_id": "E9",
+    "supplier_id": "SUP_A",
+    "up_to": "2026-12-31",
+    "claimed_minor": 2720000
+  }
+}

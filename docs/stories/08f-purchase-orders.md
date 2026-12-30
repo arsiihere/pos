@@ -71,7 +71,7 @@ Teen hisse hain. Har hissa akela bhi kaam ka hai, aur agla tab shuru ho jab pehl
 
 ### Hissa B: maal ko order se milana
 
-**PO-8. Order saamne rakh kar receive.** Store keeper ke taur pe main order kholoon aur sirf farq likhoon.
+**PO-8. Order saamne rakh kar receive.** *(Badla 2026-12-29, owner: lene wala wazan khud likhta hai; mangwaya hua wazan pehle se nahi likha hota, farq likhne ke baad dikhta hai; branch setting se purana tareeqa. Spec 15 O-18a.)* Store keeper ke taur pe main order kholoon aur sirf farq likhoon.
 
 - Mukammal jab: C ka 12 kg ka order khule, 11 kg aur Rs 1,750 likha jaye. Screen kahe “1 kg kam, rate Rs 50 zyada, **Rs 550 ka farq**”. Order pehle se na ho to PO-14 chale.
 

@@ -315,6 +315,26 @@ function BillingForm({
           {text('open_bill_flag_minutes', t('billing.open_bill'), draft.open_bill_flag_minutes, (v) => set({ open_bill_flag_minutes: v }), t('billing.open_bill_help'), true)}
         </section>
 
+        {/* ⚠️ 15 v0.3 O-30: which petty cash waits in the list until it is joined to a delivery */}
+        <section className="pos-section pos-settings" data-group="petty-goods">
+          <div className="pos-section__head">
+            <h2>{t('billing.petty_goods')}</h2>
+            <p>{t('billing.petty_goods_help')}</p>
+          </div>
+          <div className="pos-settings__switches">
+            {loaded.doc.petty_categories
+              .filter((c) => c.is_active)
+              .map((c) => (
+                <Switch
+                  key={c.category_id}
+                  checked={draft.petty_goods.includes(c.category_id)}
+                  label={c.name}
+                  onChange={(on) => set({ petty_goods: on ? [...draft.petty_goods, c.category_id] : draft.petty_goods.filter((id) => id !== c.category_id) })}
+                />
+              ))}
+          </div>
+        </section>
+
         {/* ⚠️ 01a v2.20 ST-4 (QA28, QA27 #11): the discount reasons a cashier picks; a stored reason keeps its code */}
         <section className={`pos-section pos-settings${errors['discount_reasons'] !== undefined ? ' pos-field--error' : ''}`} data-group="discount-reasons">
           <div className="pos-section__head">

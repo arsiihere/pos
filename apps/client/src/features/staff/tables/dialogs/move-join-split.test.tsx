@@ -445,6 +445,36 @@ describe('[02a §8 Table sheet] move, join, split', () => {
     expect(shell.toasts.current()?.text).toBe('A bill here has a payment already. Finish that bill at the cash desk first');
   });
 
+  it('[02a v1.1.39 DN-109] after a paid bill: only the rounds not paid can go, with the numbers of the sheet; the list stays still at the first tick', async () => {
+    window.location.hash = '/tables/TB4?seating_id=S1';
+    const { shell, calls } = fakeShell({
+      orders: [
+        { ...order('P1', 'Ali', NOW - 60 * 60_000, [340_000]), billed: true, billed_at: NOW - 40 * 60_000 },
+        order('O2', 'Ali', NOW - 10 * 60_000, [100_000]),
+        { ...order('OX', 'Ali', NOW - 8 * 60_000, [1]), cancelled: true },
+        order('O3', 'Bilal', NOW - 5 * 60_000, [264_000]),
+      ],
+      answers: { splitSeating: [{ ok: true, data: { new_seating_id: 'S9' } }] },
+    });
+    await render(shell, 'TB4', 'S1');
+    more('Split the party');
+    m.click(pick('F1'));
+    await flush();
+    const box = dlg()!;
+    const checks = () => [...box.querySelectorAll<HTMLElement>('[role="checkbox"]')];
+    const sheet = [...m.container.querySelectorAll('.rnd__h b')].map((b) => b.textContent);
+    expect(checks().map((c) => c.querySelector('b')?.textContent)).toEqual(['Round 1', 'Round 3']);
+    if (sheet.length > 0) expect(sheet).toEqual(expect.arrayContaining(['Round 1', 'Round 3']));
+    const line = () => box.querySelector<HTMLElement>('.sumline')!;
+    expect(line().className).toBe('sumline sumline--wait');
+    m.click(checks()[1]!);
+    expect(line().className).toBe('sumline');
+    expect(line().textContent).toBe('1 order goes to F1. 1 stay on F4.');
+    m.click(m.button('Split', box.querySelector('.acts')!));
+    await flush();
+    expect(other(calls)[0]).toEqual({ name: 'splitSeating', payload: { from_table_id: 'TB4', seating_id: 'S1', to_table_id: 'TB1', order_ids: ['O3'] } });
+  });
+
   it('[02a v1.1.16 DN-30 #134] Split reads seating-orders on open; the targets are the joined tables, then split_off ("F3 · split off · 1 order"), then FREE; picking it sends SplitSeating to its primary table; "1 order moved to F3"', async () => {
     const { shell, calls } = fakeShell({ splitOff: [{ seating_id: 'S3', table_id: 'TB3' }, { seating_id: 'S-GONE', table_id: 'TB2' }], answers: { splitSeating: [{ ok: true, data: { new_seating_id: null } }] } });
     await render(shell);

@@ -129,7 +129,8 @@ describe('[08 #84] in which document, and when it is read again', () => {
   });
 
   it('a list that cannot be read leaves the document whole', async () => {
-    const whole = await doc(kit.business_day_id, async () => undefined);
+    const { purchases, ...whole } = await doc(kit.business_day_id, async () => undefined);
+    expect(purchases).toEqual({ received: expect.any(Number) as number, without_order: expect.any(Number) as number }); // ⚠️ 15 v0.3 O-37: of the same table, so absent too
     const broken = deliveriesReader({ warn } as never);
     kit.hub.deps.db.exec('ALTER TABLE inventory_receipts RENAME TO gone');
     try {

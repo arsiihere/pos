@@ -548,6 +548,18 @@ describe('[08 #48] the day of a move (S1b-9, S1b-10)', () => {
     expect(hub.sent('receive')).toEqual([{ expected_open_day_id: NEXT, lines: [{ stock_item_id: 'BEEF', unit_name: 'kg', qty_num: 2, qty_den: 1 }] }]);
   });
 
+  it('15 v0.3 O-20: goods nobody ordered, saved from an earlier day\'s page: the open day is said, and the order made afterwards', async () => {
+    const h = held();
+    const hub = fakeHub({ receive: [ok({ grn_id: 'G1', lines: [], after_order_no: 7 })] });
+    let n = 0;
+    await render({ ...hub.api, day: () => ((n += 1) === 1 ? Promise.resolve(ok(counted())) : h.p) });
+    await type('receive');
+    await h.answer(ok(nextDay()));
+    press('Save');
+    await flush();
+    expect($('.inv__msg')!.textContent!.replace(/[\u2066-\u2069]/g, '')).toBe('Saved on the open day. Order 7, made afterwards. Rate not confirmed: Beef. Add it under Deliveries.');
+  });
+
   it('[08 #48; S1b-9] no day open → "Start the day first", Save off, the first day that opens is taken; no answer → the hub line and "Try again"', async () => {
     let open: InventoryDayResponse | null = null;
     const hub = fakeHub();
