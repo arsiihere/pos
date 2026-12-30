@@ -26,11 +26,13 @@ Method: `docs/plans/08e-loop.md`. Lane `lane-05/inventory-08e`. The lead writes 
 | 1 | Spec READY, pictures approved | done 2026-12-29 | `docs/specs/15_*` O-18 to O-37; `docs/design/08e/phase-8/` 56 to 64 |
 | 2 | Built with TDD | done | domain, events, hub, cloud and client tests of `purchase`, `suppliers`, `inventory`; browser `15-` |
 | 3 | Local checks (no CI on a lane push) | done 2026-12-30 | before the last five fixes of 8A came in: typecheck; hub folders suppliers, purchase, inventory, owner view, alerts 1,129; client folders 2,740; cloud 1,281; browser 08, 14, 15 53; golden day 51. With them: client typecheck, the purchase tests 87, events 593, domain 698 (its last third still runs, see the next push). The full CI runs at the merge PR |
-| 4 | Chrome QA clean | waits for the kit | |
-| 5 | Lead review | after QA | |
-| 6 | Merged to `main` | after QA | |
+| 4 | Chrome QA clean | done 2026-12-30 | tested commit `b9141d691`; P8B-01 to P8B-48; which part on which build stands in "QA CLEAN" |
+| 5 | Lead review | done 2026-12-30 | below |
+| 6 | Merged to `main` | the PR is open, its full CI runs | |
 
 New migrations: hub `0055`, `0056_petty_joins`, cloud `0042_receive_prefilled`. The cloud goes out before the hubs.
+
+**Lead's review, 2026-12-30, `2f03c7e88..b9141d691`:** the code of every QA fix read. No new migration, event, command, right or error code. Three fixes touch a rule: a join of petty cash is measured bill by bill (P8B-16, O-32), a written amount is put away when the item moved after it (P8B-43, O-6), and a line that has arrived takes no goods while another waits (P8B-45, O-21); all three are in the spec. No test skipped. The FULL round was not repeated after `a6a225a71`: accepted, since only P8B-44 to 48 came after it, QA saw each of them and the main path again, and the full CI runs on the PR. **Not checked:** paper on a real 58 mm printer, and nothing on the restaurant's hardware.
 
 ## Phase 8A: DONE list
 
