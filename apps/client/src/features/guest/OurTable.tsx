@@ -61,7 +61,7 @@ export function OurTable({ t, lang, token, view, menu, live, more }: { t: T; lan
       {!bill && problem !== null && <p className="gq__note" role="alert">{t(problem)}</p>}
       {bill && view.settings.show_bill && (
         <Sheet label={t('bill')} onClose={() => setBill(false)}>
-          <BillPages t={t} token={token} version={view.version} chosen={view.bill_asked?.mode_id ?? null}>
+          <BillPages t={t} token={token} live={live} version={view.version} chosen={view.bill_asked?.mode_id ?? null}>
             {(open, prices) =>
               open === null || paid ? null : (
                 <>
@@ -253,8 +253,8 @@ function Modes({ t, view, modes, busy, ask }: { t: T; view: View; modes: Array<{
   );
 }
 
-/** The party's bills, read again when the table changed. `gone` = the hub shows them no longer; `off` = the owner shows no bills now. */
-function BillPages({ t, token, version, chosen, gone, off, children }: { t: T; token: string; version: number; chosen: string | null; gone?: () => void; off?: () => void; children?: (open: Bill | null, prices: Bills['prices']) => React.ReactNode }) {
+/** The party's bills, read again when the table changed. `live` = the table's own line is there; an old bill has none. `gone` = the hub shows them no longer; `off` = the owner shows no bills now. */
+function BillPages({ t, token, live, version, chosen, gone, off, children }: { t: T; token: string; live: boolean; version: number; chosen: string | null; gone?: () => void; off?: () => void; children?: (open: Bill | null, prices: Bills['prices']) => React.ReactNode }) {
   const [bills, setBills] = useState<Bills | null>(null);
   const [problem, setProblem] = useState<Key | null>(null);
   const [again, setAgain] = useState(0);
@@ -299,16 +299,17 @@ function BillPages({ t, token, version, chosen, gone, off, children }: { t: T; t
       {problem !== null && <p className="gq__note" role="alert">{t(problem)}</p>}
       {bills.bills.length === 0 && <p>{t('no_bill')}</p>}
       {bills.bills.map((b, i) => <BillPage key={i} t={t} bill={b} prices={bills.prices} chosen={chosen} />)}
-      {bills.bills.length > 0 && <Keep t={t} token={token} />}
+      {bills.bills.length > 0 && <Keep t={t} token={token} live={live} />}
       {children?.(bills.bills.find((b) => b.state === 'open') ?? null, bills.prices)}
     </>
   );
 }
 
 /** §3.12: fetched with the token and then handed to the phone as a file */
-function Keep({ t, token }: { t: T; token: string }) {
+function Keep({ t, token, live }: { t: T; token: string; live: boolean }) {
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<Key | null>(null);
+  useBack(live, problem === 'offline', () => setProblem(null)); // QA J-1
   const keep = async () => {
     setBusy(true);
     setProblem(null);
@@ -434,7 +435,7 @@ export function OldBills({ t, current }: { t: T; current: string | null }) {
       <div className="gq__olds">{others.map((b) => <button key={b.token} type="button" className="gq__old" onClick={() => setOpen(b)}>{t('old_bill', { name: b.table })}</button>)}</div>
       {open !== null && (
         <Sheet label={t('old_bill', { name: open.table })} onClose={() => setOpen(null)}>
-          <BillPages t={t} token={open.token} version={0} chosen={null} gone={gone} off={off} />
+          <BillPages t={t} token={open.token} live={false} version={0} chosen={null} gone={gone} off={off} />
           <button type="button" onClick={() => setOpen(null)}>{t('close')}</button>
         </Sheet>
       )}

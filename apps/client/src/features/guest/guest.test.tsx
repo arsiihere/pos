@@ -318,6 +318,51 @@ describe('02q §8.1: at the table', () => {
     expect([store.refused('TOK'), store.refused('NEXT')]).toEqual([['I3'], []]);
   });
 
+  it('[02q G-4] QA J-2: one question is counted once, also when its bar comes back after a dish page or a lost line', async () => {
+    const raita = { ...MENU.items[0]!, item_id: 'I3', name: 'Raita', price_minor: 12000 };
+    answers['GET /menu'] = () => reply(200, { data: { ...MENU, items: [{ ...MENU.items[0]!, with: [{ item_id: 'I3', quantity: 1 }] }, MENU.items[1]!, raita] } });
+    const offer = () => dom.container.querySelector('.gq__offer');
+    const shown = () => calls.filter((c) => c.path === '/suggestion-shown').length;
+    await seated();
+    await tap('+');
+    expect([offer() !== null, shown()]).toEqual([true, 1]);
+    dom.click(dom.buttons().find((b) => b.getAttribute('aria-label')?.startsWith('Add') && b.getAttribute('aria-label')!.includes('Karahi'))!);
+    await flush(8);
+    expect(offer()).toBeNull();
+    await tap('×');
+    expect([offer() !== null, shown()]).toEqual([true, 1]);
+    vi.useFakeTimers();
+    await lines[0]!.cut();
+    await act(async () => vi.advanceTimersByTimeAsync(5000));
+    await lines.at(-1)!.say('view', view({ version: 9 }));
+    expect([offer() !== null, shown()]).toEqual([true, 1]);
+  });
+
+  it('[02q G-2, G-4] QA J-3: the menu changes while a suggestion of two stands or its page is open: still two, still a suggestion', async () => {
+    const biryani = { ...MENU.items[1]!, item_id: 'I3', name: 'Biryani', size: null, price_minor: 52000 };
+    let naan = 4000;
+    let ask = 52000;
+    answers['GET /menu'] = () => reply(200, { data: { ...MENU, items: [{ ...MENU.items[0]!, price_minor: naan, with: [{ item_id: 'I3', quantity: 2 }] }, { ...biryani, price_minor: ask }] } });
+    const changed = (n: number) => lines[0]!.say('availability', { version: n, menu: `"m${n}"`, day_open: true, unavailable: [] });
+    const page = () => dom.container.querySelector('[role="dialog"]');
+    await seated();
+    await tap('+');
+    ask = 53000;
+    await changed(2);
+    expect(dom.container.querySelector('.gq__offer')?.textContent, 'the price of now').toContain('+1,060');
+    dom.click(dom.container.querySelector('.gq__take')!);
+    await flush(8);
+    expect(page()?.getAttribute('aria-label')).toBe('Biryani');
+    await tap('Hot');
+    expect(page()?.textContent).toMatch(/\(2\).*1,060/);
+    naan = 4500;
+    await changed(3);
+    expect(page()?.textContent).toMatch(/\(2\).*1,060/);
+    dom.click([...page()!.querySelectorAll('button')].find((b) => b.textContent!.includes('1,060'))!);
+    await flush(8);
+    expect(calls.filter((c) => c.path === '/cart').at(-1)!.body.op).toMatchObject({ item_id: 'I3', quantity: 2, suggested_from: 'I1' });
+  });
+
   it('[02q G-3, PR-4] the dishes of the day stand first, with their price and +; the most ordered one is marked, on any of its places', async () => {
     await seated();
     expect(dom.container.querySelector('.gq__special')).toBeNull();
@@ -446,6 +491,25 @@ describe('02q §8.1: at the table', () => {
     await tap('Keep the bill (PDF)');
     expect(dom.text()).toContain('No connection');
     vi.restoreAllMocks();
+  });
+
+  it('QA J-1: "No connection" under the bill to keep goes by itself once the phone is back', async () => {
+    await seated();
+    await lines[0]!.say('view', view({ version: 6, rounds: [round] }));
+    await tap('Our table');
+    await tap('See the bill, or ask for it');
+    await read();
+    vi.useFakeTimers();
+    const stream = answers['GET /stream']!;
+    answers['GET /bill.pdf'] = answers['GET /stream'] = () => Promise.reject(new TypeError('network'));
+    await tap('Keep the bill (PDF)');
+    await act(async () => vi.advanceTimersByTimeAsync(20_000));
+    expect(dom.text(), 'it stays as long as there is none').toContain('No connection');
+    answers['GET /stream'] = stream;
+    await act(async () => vi.advanceTimersByTimeAsync(5000));
+    await lines.at(-1)!.say('view', view({ version: 6, rounds: [round] }));
+    await act(async () => vi.advanceTimersByTimeAsync(3000));
+    expect(dom.text()).not.toContain('No connection');
   });
 
   it('a lost answer is asked again with the same op_id', async () => {
