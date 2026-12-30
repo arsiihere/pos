@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { currencyText, formatMoney, formatRateBp, isUrduText, kvBlocks, slipMethodName, type Doc, type DocBlock } from '@pos/domain';
+import { currencyText, formatMoney, formatRateBp, isUrduText, kvBlocks, mapText, measureSlipText, slipMethodName, wrapSlipText, type Doc, type DocBlock } from '@pos/domain';
 import { drawPicture } from '../print/picture.js';
 import { picturesPdf } from '../print/pdf.js';
 import type { GuestBill } from './bill.js';
@@ -16,6 +16,8 @@ export interface BillHead {
   exponent: number;
 }
 const COLS = 48;
+/** the dots `slipSvg` has for a dish's name and its amount, less the space between them */
+const NAME_ROOM = 452;
 const ROW = { items: 'Items', discount: 'Discount', service: 'Service charge', tax: 'Tax', rounding: 'Rounding' } as const;
 const center = (text: string, bold = false): DocBlock => ({ text, align: 'center', bold });
 
@@ -23,31 +25,50 @@ export function guestBillDoc(b: GuestBill, h: BillHead): Doc {
   const m = (minor: number) => formatMoney(minor, h.exponent);
   const total = (minor: number) => `${currencyText(h.currency)} ${m(minor)}`;
   const kv = (left: string, right: string, o: Parameters<typeof kvBlocks>[3] = {}) => kvBlocks(left, right, COLS, o);
-  // an Urdu name is drawn only on a line of its own
-  const dish = (name: string, many: string, amount: string): DocBlock[] => (isUrduText(name) ? [{ text: name }, ...kv(`${many} x`, amount)] : kv(`${many} ${name}`, amount));
-  const totals = new Map<number, string[]>();
-  for (const s of b.sums) totals.set(s.total_minor, [...(totals.get(s.total_minor) ?? []), slipMethodName(s.name ?? '')]);
+  // one line for the drawing, which breaks a long name itself (QA P8-2): `kvBlocks` would break it for the paper's columns
+  const row = (left: string, amount: string, cols = COLS) => ({ text: `${left}${' '.repeat(Math.max(2, cols - left.length - amount.length))}${amount}` });
+  const under = (text: string): DocBlock => ({ text: `  ${text}` });
+  const dish = (name: string, many: string, amount: string): DocBlock[] => {
+    // an Urdu name is drawn only on a line of its own; the feed keeps its strokes off the price above
+    if (isUrduText(name)) return [{ feed: 1 }, { text: name }, row(`${many}×`, amount)];
+    // the drawing has two lines for a name: what does not fit stands under it
+    const lines = wrapSlipText(mapText(name), 'figtree500', 22, NAME_ROOM - measureSlipText(amount, 'mono500', 21), Infinity);
+    return [row(`${many} ${lines.slice(0, 2).join(' ')}`, amount), ...(lines.length > 2 ? [under(lines.slice(2).join(' '))] : [])];
+  };
+  /** one line for each amount that differs, with the ways to pay that come to it */
+  const each = (of: (s: GuestBill['sums'][number]) => number, all: string, by: string, big: boolean): DocBlock[] => {
+    const amounts = new Map<number, string[]>();
+    for (const s of b.sums) amounts.set(of(s), [...(amounts.get(of(s)) ?? []), slipMethodName(s.name ?? '')]);
+    return [...amounts].flatMap(([minor, names], i) => {
+      const label = amounts.size === 1 ? all : `${by} ${names.join(' / ')}`;
+      return i === 0 && big ? [{ ...row(label, total(minor), COLS / 2), bold: true, w: 2, h: 2 } as const] : kv(label, total(minor), { bold: true });
+    });
+  };
   const sum = b.sums[0];
+  const several = new Set(b.sums.map((s) => s.total_minor)).size > 1;
+  // QA P8-3: paid in part: the big number is what is left
+  const part = b.state === 'open' && sum !== undefined && sum.paid_minor > 0;
   const blocks: DocBlock[] = [
     ...(h.name === '' ? [] : [{ text: h.name.toUpperCase(), w: 2, h: 2, bold: true, align: 'center' } as const]),
     ...h.lines.map((l) => center(l)),
     { text: b.state === 'paid' ? 'COPY' : 'PROVISIONAL - NOT A TAX INVOICE', bold: true, inverse: true, align: 'center' },
-    ...b.invoices.flatMap((n) => kv('Invoice', n, { bold: true })),
-    ...b.fiscal.flatMap((n) => kv('Fiscal no.', n)),
+    ...(b.state === 'paid' ? [...b.invoices.flatMap((n) => kv('Invoice', n, { bold: true })), ...b.fiscal.flatMap((n) => kv('Fiscal no.', n))] : []),
     ...kv(h.table, h.at),
     { rule: true },
     ...b.lines.flatMap((l) => [
-      ...dish(l.name, l.sale_unit === 'piece' ? String(l.units) : l.quantity === null ? '1' : `${l.quantity / 1000} ${l.sale_unit === 'g' ? 'kg' : 'l'}`, l.amount_minor === null ? 'after weighing' : m(l.amount_minor)),
+      ...dish(l.name, l.sale_unit === 'piece' ? String(l.units) : '1', l.amount_minor === null ? 'after weighing' : m(l.amount_minor)),
+      // QA P8-1: the count's column has no room for a weight
+      ...(l.sale_unit === 'piece' || l.quantity === null ? [] : [under(`${l.quantity / 1000} ${l.sale_unit === 'g' ? 'kg' : 'l'}`)]),
       ...(l.options.length === 0 ? [] : [{ text: `  ${l.options.join(', ')}` }]),
       ...(l.returned_units === 0 ? [] : [{ text: `  Returned: ${l.returned_units}` }]),
     ]),
     { rule: true },
-    ...(sum === undefined || sum.rows.length < 2 ? [] : sum.rows.flatMap((r) => kv(`${ROW[r.kind]}${r.rate_bp === null ? '' : ` ${formatRateBp(r.rate_bp)}`}${r.included ? ' (in the prices)' : ''}${r.kind === 'tax' && totals.size > 1 && r.modes.length > 0 ? ` (${r.modes.map(slipMethodName).join(', ')})` : ''}`, m(r.minor)))),
-    ...[...totals].flatMap(([minor, names], i) => kv(totals.size === 1 ? 'TOTAL' : `By ${names.join(' / ')}`, total(minor), i === 0 ? { bold: true, w: 2, h: 2 } : { bold: true })),
-    ...(sum === undefined || b.state === 'paid' || sum.paid_minor === 0 ? [] : kv('Already paid', m(sum.paid_minor))),
+    ...(sum === undefined || sum.rows.length < 2 ? [] : sum.rows.flatMap((r) => kv(`${ROW[r.kind]}${r.rate_bp === null ? '' : ` ${formatRateBp(r.rate_bp)}`}${r.included ? ' (in the prices)' : ''}${r.kind === 'tax' && several && r.modes.length > 0 ? ` (${r.modes.map(slipMethodName).join(', ')})` : ''}`, m(r.minor)))),
+    ...each((x) => x.total_minor, 'TOTAL', 'By', !part),
+    ...(part ? [...kv('Already paid', m(sum.paid_minor)), ...each((x) => x.left_minor, 'Left to pay', 'Left by', true)] : []),
     ...(sum === undefined || sum.returned_minor === 0 ? [] : kv('Given back', m(sum.returned_minor))),
     { feed: 1 },
-    center(b.state === 'paid' ? 'Thank you' : 'Please pay the staff. This is not a receipt.'),
+    center(b.state === 'paid' ? 'Thank you' : part && b.sums.every((x) => x.left_minor === 0) ? 'This is not a receipt.' : 'Please pay the staff. This is not a receipt.'),
     { feed: 2 },
   ];
   return { width_cols: COLS, blocks, picture: { brand: h.name, initials: null } };

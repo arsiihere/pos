@@ -1,4 +1,5 @@
 import { inflateSync } from 'node:zlib';
+import { slipSvg } from '@pos/domain';
 import { describe, expect, it } from 'vitest';
 import type { GuestBill } from '../../src/guest/bill';
 import { BillPdfs, guestBillDoc, type BillHead } from '../../src/guest/bill-pdf';
@@ -54,7 +55,57 @@ describe('02q §3.12: the bill to keep', () => {
     const [a, b] = [pdfs.of([urdu], HEAD), pdfs.of([urdu], { ...HEAD, at: 'later' })];
     expect(a).toBe(b);
     expect(pdfs.of([bill()], HEAD)).not.toBe(a);
-    expect(text(urdu)).toEqual(expect.arrayContaining(['چکن کڑاہی', '1 x  2,320']));
+    expect(text(urdu)).toEqual(expect.arrayContaining(['چکن کڑاہی', '1×  2,320']));
     expect((await a).length).toBeLessThan(120_000);
+  });
+
+  const one = (o: Partial<GuestBill['lines'][number]>) => bill({ lines: [{ name: 'Fish (per kg)', options: [], units: 1, sale_unit: 'piece', quantity: 1, amount_minor: 405_000, returned_units: 0, ...o }] });
+  /** what is drawn, line by line: [x, the text] */
+  const drawn = (b: GuestBill) => [...slipSvg(guestBillDoc(b, HEAD), () => [], () => ({ dx: 0, width: 30 })).svg.matchAll(/<text x="([\d.]+)" y="([\d.]+)"[^>]*font-size="([\d.]+)"[^>]*>([^<]*)</g)].map((m) => ({ x: Number(m[1]), y: Number(m[2]), size: Number(m[3]), t: m[4]! }));
+
+  it('QA P8-1: a weight never lies on the name: it stands on its own line under it', () => {
+    for (const [sale_unit, quantity, said] of [['g', 1250, '1.25 kg'], ['g', 12_500, '12.5 kg'], ['ml', 750, '0.75 l']] as const) {
+      const all = drawn(one({ sale_unit, quantity, options: ['Extra chutney'] }));
+      const name = all.find((d) => d.t === 'Fish (per kg)')!;
+      expect(all.filter((d) => d.y === name.y).map((d) => d.t)).toEqual(['1×', 'Fish (per kg)', '4,050']);
+      const weight = all.find((d) => d.t === said)!;
+      expect(weight.x).toBe(name.x);
+      expect(weight.y).toBeGreaterThan(name.y);
+      expect(all.map((d) => d.t)).toContain('Extra chutney');
+    }
+  });
+
+  it('QA P8-2: an Urdu name keeps clear of the price above, and its price line says how many once', () => {
+    const blocks = guestBillDoc(bill({ lines: [...one({}).lines, ...one({ name: 'چکن کڑاہی' }).lines] }), HEAD).blocks;
+    const at = blocks.findIndex((x) => 'text' in x && x.text === 'چکن کڑاہی');
+    expect(blocks[at - 1]).toEqual({ feed: 1 });
+    expect(drawn(one({ name: 'چکن کڑاہی' })).map((d) => d.t)).toEqual(expect.arrayContaining(['1×', '4,050']));
+    expect(drawn(one({ name: 'چکن کڑاہی' })).map((d) => d.t)).not.toContain('x');
+  });
+
+  it('QA P8-2: a long name looks as every other dish does, and none of it is cut', () => {
+    for (const name of ['Slow cooked mutton shank, bone marrow, whole spices, 2 naans', 'MUTTON WWWWW MMMMM WWWWW MMMMM WWWWW MMMMM WWWWW MMMMM WWWWW'])
+      for (const amount_minor of [225_000, null]) {
+        const all = drawn(one({ name, amount_minor }));
+        const count = all.find((d) => d.t === '1×')!;
+        const first = all.find((d) => d.y === count.y && name.startsWith(d.t))!;
+        expect(first.size).toBe(22);
+        const rest = all.filter((d) => d.x === first.x && d.y >= first.y);
+        expect(rest.map((d) => d.t).join(' ')).toBe(name);
+      }
+  });
+
+  it('QA P8-3: paid in part: what is left is the big number, each way to pay; no invoice number before Paid', () => {
+    const part = (paid: number) => ({ invoices: ['A000012'], fiscal: ['F-99'], sums: [sum('cash', 'Cash', 278_400, 38_400), sum('card', 'Card', 252_000, 12_000)].map((x) => ({ ...x, paid_minor: paid, left_minor: Math.max(0, x.total_minor - paid) })) });
+    const t = text(bill(part(100_000)));
+    expect(t.join()).not.toMatch(/Invoice|A000012|F-99/);
+    const from = t.indexOf('By Cash  Rs 2,784');
+    expect(t.slice(from)).toEqual(['By Cash  Rs 2,784', 'By Card  Rs 2,520', 'Already paid  1,000', 'Left by Cash  Rs 1,784', 'Left by Card  Rs 1,520', 'Please pay the staff. This is not a receipt.']);
+    const big = (b: GuestBill) => guestBillDoc(b, HEAD).blocks.flatMap((x) => ('text' in x && x.w === 2 && x.align !== 'center' ? [x.text.replace(/ {2,}/g, '  ').trim()] : []));
+    expect(big(bill(part(100_000)))).toEqual(['Left by Cash  Rs 1,784']);
+    expect(big(bill())).toEqual(['By Cash  Rs 2,784']);
+    // opened again after a return: all of it is paid
+    const none = text(bill(part(300_000)));
+    expect(none.slice(-2)).toEqual(['Left to pay  Rs 0', 'This is not a receipt.']);
   });
 });
