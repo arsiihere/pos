@@ -477,6 +477,38 @@ describe('an any-time form (pictures 85 – 87)', () => {
     expect(say('[data-sent="S1"]')).toContain('Taken back · Bilal');
     expect(say('[data-sent="S1"]')).not.toContain('No answer');
   });
+  it('[P9-08] a "Put right" that is open when the next day starts: t-41, no Send, what was typed stays until Cancel', async () => {
+    vi.useFakeTimers();
+    await any({ subs: SENT });
+    await tap('Put right', '[data-sent="S2"]');
+    type('temp', '−16');
+    hub.day = day({ business_day_id: 'D30', business_date: '2026-12-30' });
+    hub.subs = [];
+    await reread();
+    await reread();
+    expect(say('[data-fill="right"]')).toContain('A new day has started, or the day is closed. This can no longer be changed.');
+    expect(($(`[name="${i('temp')}"]`) as HTMLInputElement).value).toBe('−16');
+    expect(buttons('Send')[0]!.disabled).toBe(true);
+    expect(hub.sent).toHaveLength(0);
+    await tap('Cancel');
+    expect($('[data-fill="new"]')).not.toBeNull();
+    expect(say()).not.toContain('This can no longer be changed.');
+  });
+  it('[P9-08] the day changes unseen: "Put right" and "Take back" go out with the day of the entry, and t-41 is said once the list is another', async () => {
+    for (const press of ['Send', 'Take back']) {
+      await any({ subs: SENT });
+      if (press === 'Send') {
+        await tap('Put right', '[data-sent="S2"]');
+        type('temp', '−16');
+      }
+      hub.answers = [() => ((hub.day = day({ business_day_id: 'D30', business_date: '2026-12-30' })), (hub.subs = []), no('BUSINESS_DAY_NOT_OPEN', { submission_known: true }))];
+      await tap(press, press === 'Send' ? undefined : '[data-sent="S2"]');
+      expect(last()).toMatchObject({ business_day_id: 'D29', submission_id: 'S2' });
+      expect(say('[data-fill]')).toContain('This can no longer be changed.');
+      m.unmount();
+      m = mount();
+    }
+  });
   it('the answer was lost but it was written: found again by its id, never sent twice', async () => {
     await any();
     await typeAll();
