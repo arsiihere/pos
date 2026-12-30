@@ -50,12 +50,15 @@ No bug marked "looks" was left open from 8A or 8B: all of P8B-01 to P8B-48 and 8
 | P9-05 | A, 9 (C-24) | CLOSED `1b4f332c7` | "Take back" of a sent form with the answer lost: the message stayed although the page knew the truth |
 | P9-06 | A, 9 (§8.1), looks | built `a77d975a7`, waits for the next build | An option that is too long says it at itself, in red; before, the line stood under the last one |
 | P9-07 | A, 8C (O-48), looks | built `efad0161b`, waits for the next build | After "one thing now" was sent, the link "Order one thing now" opened Inventory; it opens the list now, read again |
+| P9-08 | A, 9 (C-20, §5, t-41) | built `a45fc6365`, waits for the next build | "Put right" left open over Start day went out with the new day and came back as a bare code. It belongs to the day of the entry; t-41 stands on top and Send is off. The same for "Take back" |
+| P9-09 | A, 9 (C-1, t-22) | built `c3a551245`, waits for the next build | The 21st form said "check the fields"; it says "20 forms is the most." |
+| P9-10 | A, 9 (picture 80), looks | built `1a5375084`, waits for the next build | The field sheet hung on the scrolled page; it stands on the screen |
 
 Checks: failing tests first (domain and cloud); typecheck; lint; 104 tests of purchase, stock money, ordering and the page. Open decisions: none, the next is D-13.
 
 Build 2 (`1b4f332c7`, P9-02 to P9-05): failing tests first; typecheck; lint; the forms' tests 35, the limits form, the order rule and the hub's order read 69; the texts in both languages; browser files 08, 15 and 17 on the tablet, 52 passed.
 
-On the lane, not in the kit yet: P9-03 (second), P9-06, P9-07; typecheck, lint, 256 tests of the forms, orders and texts, browser files 15 (orders) and 17, 13 passed. **The next build takes 02q in** (the lead's merge; cloud migrations 0046 and 0047). The kit's cloud database is then made anew once: tried on a copy, all 74 tables the same, QA keeps its data.
+On the lane, not in the kit yet: P9-03 (second), P9-06 to P9-10; typecheck, lint, 256 tests of the forms, orders and texts, browser files 15 (orders) and 17, 13 passed. **The next build takes 02q in** (the lead's merge; cloud migrations 0046 and 0047). The kit's cloud database is then made anew once: tried on a copy, all 74 tables the same, QA keeps its data.
 
 ## Phase 8B: DONE list
 
