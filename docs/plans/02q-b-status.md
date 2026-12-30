@@ -2,12 +2,27 @@
 
 Method: `docs/plans/02q-loop.md` §2, "Two lines". Line A's state is in `02q-status.md` on `qr/02q-table-ordering`.
 
-**State: DONE. Line B.** Phases 7 and 8 and the joint round are QA CLEAN and in `qr/02q-table-ordering`, 30 Dec 2026. Nothing to do until the lead writes here.
+**State: OPEN. Line B, the load proof's script (13c, T-20a and T-20).** Phases 7 and 8 and the joint round are DONE and in `qr/02q-table-ordering`. QA rests.
 
 | Phase | State |
 |---|---|
 | 7. Suggestions, dishes of the day, video, most ordered, after the meal, who added what | QA CLEAN, 30 Dec 2026, 07:02 |
 | 8. PDF, the owner's report | QA CLEAN, 30 Dec 2026, 07:18; P8-8 closed 08:42 at `274913251499` |
+
+## From the lead, 30 Dec 2026, 12:45: the load proof's script (plan 13c; spec §7.1, §7.2, T-20a, T-20)
+
+**For the fixer; QA rests.** The owner will give the restaurant's PC for one hour, closed. What runs there must be ready, tried here first, and simple: one file to copy, one command, one page of result. Build it on this branch under `tools/qr-load/`.
+
+1. **What it does.** It starts its **own** hub, from this branch's code, in its own new folder and on its own ports, with a demo restaurant (4 floors, 88 tables, 150 dishes with photos). It never opens, reads or stops the restaurant's hub, its data, its service or its printers; the start refuses a folder that is not empty and a port that is taken. No cloud, no internet. At the end it stops only what it started; the folder stays until the owner deletes it.
+2. **The phones,** as in T-20, over HTTP as real ones speak (join, menu, photos, the stream, cart, quote, send, call, bill): 200 phones; 5 cart taps a second in all, a quote after each change; 20 sends a minute, one of them the largest cart of C-3; 60 scans with a first menu load within a minute; 60 of them loading a 1.5 MB video within a minute. The limits of §7.1 stay on: a phone per address is wanted, so use loopback addresses 127.x if Windows gives them; if not, say what you did instead. If possible the phones come from a second computer (`--phones-only http://<address>`), since phones on the same PC take its processor: both ways, and the result says which.
+3. **The staff** at the same time: `SubmitOrder` and `CloseSplit` as on a full evening (about 200 orders an hour), the kitchen's steps, and the open screens of the devices (their sockets and reads).
+4. **The measure:** 10 minutes without phones, 10 minutes with them, on the PC's **real disk** with `synchronous=FULL`. Pass: p95 of staff `SubmitOrder` and `CloseSplit` with phones ≤ 1.2 x without, and no error of a staff command. Also say: p95 of a phone's cart tap, quote and send, refused calls by code, the longest pause of the hub's loop, memory, processor, the size of C-3's largest cart in ms.
+5. **The result** is one plain page (HTML and text) with PASS or FAIL in words an owner reads, and below it the numbers for us. No names, addresses or keys in it.
+6. **Windows 11 first** (the restaurant's PC), Linux too. No pnpm and no Git on that PC: a ZIP with its own Node, built by one command here as the hub's installer does it (look at how `windows-installer` packs). Runbook `docs/runbooks/qr-load.md`, short: before, start, what you see, after, what if it stops.
+7. **Tests:** the counting (p95, pass or fail), the refusals of point 1. No timing assert in the normal gate (CLAUDE.md). A short dry run here (2 minutes each) under `pos-heavy`; the numbers of this server prove nothing, only that it runs. A Windows run is not possible here: write plainly what is untried there.
+8. If the dry run shows something slow in our code, write it FOR THE LEAD with the place; repair nothing of the product by yourself.
+
+End: **"LOAD SCRIPT READY"** with the commit and how the ZIP is built. No CI is started for it.
 
 ## From the lead, 30 Dec 2026, 11:30: line B is done
 
