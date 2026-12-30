@@ -41,7 +41,15 @@ Last checked together by the lead (2026-12-30): typecheck of every package; the 
 - 3.5: `door_card_enabled` must not be switched on before Q2 and #8 know the card (rider-cash.ts passes no `card`; settle.ts refuses `card_mode`).
 - STOP 1: the Urdu texts (approve page, owner switch, notifications) get a native read by the owner.
 - CLAUDE.md's e2e list does not name `12r-` yet; `e2e-shard.mjs` does.
-- **Merge day (owner 2026-12-30, 15:41; replaces his 13:22 numbers):** 02q is on `main` (4f0004eab). Order now: inventory phases 8C and 9, then this lane. `main` comes in, and everything is renumbered, ONCE, only after 8C and 9 are on `main`:
+- **ORDER, FINAL (owner, 2026-12-30 19:44; replaces 19:37): inventory 8C and 9 first, then the rider app.** `main` must stay fit for the restaurant. The inventory lane is not touched.
+  1. **Now:** the lead brings `main` (26ed7838c) in on `rider/main-in`; the fixer finishes R-36, R-65, R-70, R-72 on the lane. In a conflict no side simply wins: both meanings stay (`main`'s: 05 v1.0.107 and v1.0.108, the allergy note, "food is ready", table QR ordering switched off, purchase orders and petty cash joined to deliveries, the kitchen tick). A contradiction about money goes to the owner with a rupee example.
+  2. **Numbers:** inventory keeps cloud 0046, 0047. Ours: hub 0054–0061 → 0059–0066, cloud 0041–0042 → 0048–0049. Before renumbering look again: the next free ones on `main` count.
+  3. **After the merge:** typecheck, lint, the whole test set of both sides, the random evenings. No test of `main` is changed or loosened to get green.
+  4. `rider/main-in` → the lane when QA stands between two scenarios; one kit reset; QA goes on with the merged code.
+  5. **When 8C and 9 are on `main`:** `main` in once more. QA's last full round on that build, the money first (settle, door payments, refund, day close, petty cash), then a normal day without the rider app.
+  6. QA CLEAN, the lead's review, PR, full CI, merge commit. One line to the owner before and one after.
+  - **The rider app reaches `main` switched off, and with it off nothing changes for the counter, delivery and the kitchen.** One test proves it and is shown to the owner.
+- **Merge day (owner 2026-12-30, 15:41; replaces his 13:22 numbers):** 02q is on `main` (4f0004eab). The order and the numbers stand in the point above; this list holds for the rest:
   - migrations: ours (cloud 0041, 0042; hub 0054 to 0061) take the next free numbers of `main` on that day, in the same order. Inventory takes the ones after hub 0058 and cloud 0045, so nothing is fixed now;
   - spec versions, the next free ones: 05 (our v1.0.105 to v1.0.107; `main` has v1.0.107, v1.0.108; 02q v1.0.106), 01d (v1.3.46 is 02q's), and 00 v1.27, 01a v2.25, 04 v1.0.15, 05a v1.0.18, which `main` has too;
   - 40 files conflict with `main` 4f0004eab (27 with 33f19b1be). The ones known at 33f19b1be: AnswerSheet.tsx, `billing/defaults.ts` (its rules moved to `packages/events/src/billing-rules.ts`), lane-e2e.yml, e2e-shard.mjs, errors.ts, `packages/events/src/index.ts`, two client / events tests, eleven migration tests, seven specs with the README;
