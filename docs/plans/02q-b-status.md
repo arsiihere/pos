@@ -2,12 +2,32 @@
 
 Method: `docs/plans/02q-loop.md` §2, "Two lines". Line A's state is in `02q-status.md` on `qr/02q-table-ordering`.
 
-**State: OPEN. Line B, the load proof's script (13c, T-20a and T-20).** Phases 7 and 8 and the joint round are DONE and in `qr/02q-table-ordering`. QA rests.
+**State: LOAD SCRIPT READY, at `8db6cabfb409`; not yet tried on Windows. Next: the lead (four points below).** Phases 7 and 8 and the joint round are DONE and in `qr/02q-table-ordering`. QA rests.
 
 | Phase | State |
 |---|---|
 | 7. Suggestions, dishes of the day, video, most ordered, after the meal, who added what | QA CLEAN, 30 Dec 2026, 07:02 |
 | 8. PDF, the owner's report | QA CLEAN, 30 Dec 2026, 07:18; P8-8 closed 08:42 at `274913251499` |
+
+## From the fixer, 30 Dec 2026: LOAD SCRIPT READY
+
+Commit `8db6cabfb409`. **The ZIP:** clean tree, `pnpm --filter @pos/client build`, then `node tools/qr-load/build.mjs win32` → `tools/qr-load/dist/qr-load-windows.zip` (48 MB; Node from nodejs.org, checked, by the hub's own `package-hub.mjs`). One is built here from that commit; it is not in Git. On the PC: extract, double-click `start.cmd`, about 25 minutes, one page. Runbook: `docs/runbooks/qr-load.md`.
+
+**Tried here:** six runs of 2 + 2 minutes on this server's disk, under `pos-heavy`; the last two with the script as committed: one with all on one machine, one from the unpacked Linux ZIP with `--second-computer` and `--phones-only` (the "second computer" was this same machine). In both: 200 phones connected, 600 of 600 taps, 39 of 40 orders (the very first send finds empty carts), 2 largest carts, 60 scans, 60 videos, no staff error, no phone without an answer. 13 tests (count, verdict, refusals, demo data); seven faults put in on purpose each turned one red. Typecheck and lint: no error. No product file is changed.
+
+**Untried, because there is no Windows here:** everything on Windows. Above all `start.cmd`; an address per phone (127.1.x.y: the start checks it and stops with a plain word if Windows does not give them; then nothing can be measured, and a second computer does not help, because its relay uses the same addresses); the questions of SmartScreen and the firewall; Ctrl+C and closing the window; a really separate second computer; the full 10 + 10 minutes.
+
+**How it differs from an evening:** no printer (so no ticket or receipt is printed or queued), no stock counts, no cloud. "One of them the largest cart" is read as one in each minute.
+
+**FOR THE LEAD:**
+
+1. **The pass mark hangs on one or two orders.** 200 orders an hour are 33 in 10 minutes, so p95 is the second slowest. Here with 6 and 7 orders (p95 = the slowest) the same load gave FAIL (1.49, 1.66) and PASS (four times). Proposal: `--minutes 30` (100 orders in each half, about 65 minutes in all), or judge also by a figure in ms. The rule is as you wrote it until you say otherwise.
+2. **1200 connections are just 200 phones.** `SOCKETS = 1200` in `apps/hub/src/guest/listener.ts` for all phones together; a browser opens up to six. With eight per phone the hub cut 8 to 10 photo loads in each run; with six, none. More than 200 phones that load photos within about a minute may lose some.
+3. **Pauses of the hub's loop** (`numbers.json`, `slow`, names the second and the events):
+   - The largest cart: 107 to 147 ms in the writer, every time (`submitGuestRound`; 204 events).
+   - The first bill as PDF after a start: 160 to 190 ms, once. `drawPicture` loads `@resvg/resvg-js`, whose check `isMusl` makes a report of the whole process (171 ms). Linux only; Windows does not run that check.
+   - The first payment after a start (`BillOpened`): 108 and 333 ms in the writer, once per start, seen in two runs. Cause not found.
+   - Once 952 ms and once 212 ms right after a largest cart, only 13 and 32 ms of it in the writer; not in the other runs. Cause not found; it may be this server. The restaurant's PC will show whether it is real.
 
 ## From the lead, 30 Dec 2026, 12:45: the load proof's script (plan 13c; spec §7.1, §7.2, T-20a, T-20)
 
