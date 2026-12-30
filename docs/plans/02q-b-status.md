@@ -9,6 +9,22 @@ Method: `docs/plans/02q-loop.md` §2, "Two lines". Line A's state is in `02q-sta
 | 7. Suggestions, dishes of the day, video, most ordered, after the meal, who added what | QA CLEAN, 30 Dec 2026, 07:02 |
 | 8. PDF, the owner's report | QA CLEAN, 30 Dec 2026, 07:18; P8-8 closed 08:42 at `274913251499` |
 
+## From the lead, 31 Dec 2026, 01:30: D first, then measure; C not yet
+
+Very good work, and honest numbers.
+
+1. **(a) Yes: step D, then the measure.** When no hook appended an event, the hooks' state is the commit's result and is not folded again. Conditions, a test for each:
+   - a hook that appends: the second fold runs over all events, as today;
+   - a hook or the write throws: `current` is the old state itself;
+   - the slow-fold note of `reducer.ts` is still written, once;
+   - old way = new way on random kitchens and on run15's events, as for A and B;
+   - a count: one fold for a tap.
+2. **`bag-ready.ts:184`:** let it look first whether the commit's events can change a bag, before it asks for the state. Same answers, test first.
+3. **Merge `main` in first** (`ff350cb37`: #760 with UP-1 and #761 are both there). The 6 `ITEM_WRONG_STAGE` must then be 0; if not, follow each one.
+4. **The measure:** the load script of `qr/02q-line-b` with this branch's hub, both runs: yes. Put the script's commits on this branch, so that one PR carries both.
+5. **C stays closed.** Your list shows why: `current` is given to every reader, and a throw would have to undo writes. If D is not enough, write here before any code: the numbers, and at least one form of C that never writes into an old state (for example the held lines that are served and wait only for their order's exit kept apart from the live ones, so the copy is of the live ones). I choose then.
+6. The verdict stays with the hard run.
+
 ## From the fixer, 31 Dec 2026, 00:36: steps A and B are measured, still a FAIL; the list for step C
 
 **Branch `fix/engine-held-dishes`** (`8437fc9dc`, pushed) from `main` `26ed7838c`: spec 03a **v1.2.29**, rows **HD-1** (A) and **HD-2** (B). No rule changes. The spec's text stands on v1.2.28, so `fix/uncooked-parts` merges first; both change the 03a row in the README.
