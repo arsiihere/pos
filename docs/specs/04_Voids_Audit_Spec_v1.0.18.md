@@ -6,7 +6,7 @@
 
 | Row | Change |
 |---|---|
-| U-3 | §3.6: the detail of `delivery_came_back`, `delivery_marked_by_desk`, `delivery_came_back_corrected` and `door_payment_recorded` gains `happened_at`, the time in the event's payload. The Activity log and its CSV keep `recorded_at` as the time and the order, and add "tapped {time}" when `happened_at` is 60 seconds or more earlier. Rows written before have none and show as today; no migration, no rebuild. |
+| U-3 | §3.6: the detail of `delivery_came_back`, `delivery_marked_by_desk` and `door_payment_recorded` gains `happened_at`, the time in the event's payload. The Activity log and its CSV keep `recorded_at` as the time and the order, and add "tapped {time}" when `happened_at` is 60 seconds or more earlier. Rows written before have none and show as today; no migration, no rebuild. `delivery_came_back_corrected` has none: its time in the event is the old Came back's (12r RC-9), not a tap. |
 
 ## The delivery rows name their order and rider (12r QA R-11) — v1.0.17
 

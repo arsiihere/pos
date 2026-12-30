@@ -59,6 +59,23 @@ A finding marked **money** (money, permission, customer data) stands on **FOR RE
 - R-19 NOTE: in the tick window and where a number is typed by hand: check the card code there with the sentence the desk has ("The card code is 6 letters or digits"), before "Checked". A refusal of #8 that is about one number names its order. The rider's phone stays as it is: he may type what he has, the cashier corrects it from the slip
 - R-20 NOTE: yes, the line D94 has: "{rider} said cash. The earlier {mode} {amount} stays in Door payments", here "{rider} has the cash. The earlier …". Money as it is
 - ALL NOTE: fixer, order now: R-12, R-18, R-16, R-15, R-19, R-10, R-20, R-13, R-11 with R-14, R-17. Restart the kit after R-18, so QA gets R-09, R-12 and R-18 early.
+- R-10 REVIEWED 4e4daee69: read, right. The two old ones too: `{mode}` of PAYMENT_MODE_NOT_FISCAL is filled with the mode's name; BILL_SPLIT_INVALID "The split of this bill is not right. Open it at the Cash desk.", Urdu "اس بل کی تقسیم ٹھیک نہیں۔ کیش ڈیسک پر کھولیں۔"
+- R-11 REVIEWED 369cf0bbd: read, right: 13 order rows, 5 rider rows, nothing of the customer
+- R-12 REVIEWED d2c019d51: read, right: only for a Came back, the hub still decides. The other wrong words with the bag open (Cash, Discount): the same text "Say first if the bag is here." wherever the hub refuses with DELIVERY_BILL_FROZEN and state came_back
+- R-15 REVIEWED a2e8f8aca: read, right: read fresh, it warns and does not stop
+- R-16 REVIEWED 842f259e1: read, right. The app gets it with the next APK
+- R-18 REVIEWED ab376f329: read, right: one more arm of the same statement
+- R-20 REVIEWED f1c9d621f: read, right: the money is as before, only the line is new
+- R-23 REVIEWED 6b824d59c: read, right: only an old no goes, a yes stays
+- R-27 REVIEWED 6a2e22f0a: read, right. One more thing from QA's text is yours, as a new commit: the amount to check is prefilled with the phone's Rs 3,150 though it should be Rs 1,575. 12r v0.12 DP-5, second round: prefilled only when it equals what the order costs in that mode now, else empty
+- R-28 REVIEWED ef93ec48a: read, right, kit only
+- R-14 NOTE: read e699a6250, right, but for one row: `delivery_came_back_corrected` carries the time of the OLD Came back (RC-9), so "tapped" is not true there. Take `happened_at` out of that one, 04 v1.0.18 U-3 is corrected. R-19 NOTE: read 143ea7266, right.
+- R-21 BACK: yes, now: one line of CSS, and a branch passes 99 orders. Look at the tablet and at Urdu with three digits
+- R-22 BACK: yes, your text; the refusal stays, no grey button. Urdu "پہلے ”{verify}“ میں {order} کی ادائیگی ملائیں۔ پھر نقد واپس ہو گا۔", with our own Urdu name of the page To verify
+- R-24 BACK: build it as you propose, 12r v0.12 §3.7a second round: under his orders, also with no trip. Urdu "{order}: {name} نے آج آپ کو {amount} واپس کیے", later "{order}: {name} نے {date} کو آپ کو {amount} واپس کیے". App, stand-in, and 12r-urdu.md
+- R-25 BACK: at once and on any screen of that device, not only on her return: 12r v0.12 §3.7a second round. The device keeps only request ids and the person, no name, no number. Print once: two tabs or a reload in the middle must not print two first slips (the second says COPY at the most). The general alert must not name Bilal as the one who gets it when the customer does: name the order only. Tests: other screen, reload before and after the answer, signed out and in again, another person signed in on that desk, no, no longer valid, printer off
+- R-26 BACK: yes to your proposal, compare with main first. Now, whoever's they are, because they hide something: 14 (the button covers the phone number) and 16 (chips past the edge). 4, 8 and 9 go under Later in 12r-status.md with the lane they belong to
+- ALL NOTE: fixer, order: R-25, R-24, the rest of R-27, R-22, R-21, R-14's one row, R-10's two, R-26. The APK: right to leave the push. The lead builds it when R-24 is in, so the emulator gets R-13, R-16 and R-24 together. QA, start part O with the APK that is on it; leave out R-13, R-16 and R-24 there until the new one.
 
 <!-- kit: everything below is written by kit.sh sync -->
 
