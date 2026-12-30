@@ -1,5 +1,5 @@
-// 12r v0.9 §6.6 Q3 `my-trips`: what a rider's phone shows. A rider device, the rider's own session, `deliver-orders`
-// allowed; polling is not activity (RS-3). His trips with a key OUT, or DELIVERED and not settled, or a float not returned
+// 12r v0.12 §6.6 Q3 `my-trips`: what a rider's phone shows. A rider device, the rider's own session, `deliver-orders`
+// allowed; polling is not activity (RS-3). His trips with a key OUT, or DELIVERED and not settled, or CAME_BACK with a bag that waits (v0.12), or a float not returned
 // (≤ 10 trips, ≤ 60 stops), stops in dispatch order (RT-2). The customer's name, phone, address, landmark, note and the
 // items only on OUT stops (RT-3). Dues by the door's modes, as the rider slip prints them (R-6).
 // Statements 6, fixed for any number of stops: trips + keys + orders 1; texts 1; lines 1; BL-0 `keyCashDue` 1 (its pricing
@@ -31,6 +31,7 @@ WITH mine AS (
          EXISTS (SELECT 1 FROM delivery_keys x WHERE x.rider_staff_id = @staff AND x.state = 'out' AND x.trip_id = t.trip_id) AS on_road
     FROM delivery_trips t
    WHERE t.trip_id IN (SELECT trip_id FROM delivery_keys WHERE rider_staff_id = @staff AND state IN ('out', 'delivered')
+                       UNION SELECT trip_id FROM delivery_keys WHERE rider_staff_id = @staff AND state = 'came_back' AND bag = 'waiting' -- v0.12, RT-4
                        UNION SELECT trip_id FROM delivery_trips WHERE rider_staff_id = @staff AND float_minor > 0 AND float_settlement_id IS NULL)
    ORDER BY on_road DESC, t.dispatched_at DESC, t.trip_id DESC
    LIMIT ${MY_TRIPS_LIMIT + 1})

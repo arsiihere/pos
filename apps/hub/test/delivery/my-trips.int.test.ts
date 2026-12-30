@@ -240,6 +240,35 @@ describe('[12r R11] my-trips', () => {
     expect(await read(riderOn(h.hub, 'S_D_RIDER'))).toEqual(after);
   });
 
+  // ⚠️ 12r v0.12 §6.6 (QA R-18): RT-4 names the bag until the counter answers, also when nothing else of the trip is left
+  it('[R-18] a trip stays while one of its bags waits: one order alone; after his other orders are settled; #18 answers → it goes', async () => {
+    const rider = riderOn(h.hub, 'S_D_RIDER');
+    const shown = async () => (await myTrips(rider)).trips.map((t) => t.stops.map((s) => [s.order_id, s.state, s.bag]));
+    const a = await out();
+    ok(await cameBack(rider, a.order_id, a.trip_id));
+    expect(await shown()).toEqual([[[a.order_id, 'came_back', 'waiting']]]);
+    ok(await h.call(dispatcher(), 'ConfirmBag', { order_id: a.order_id, trip_id: a.trip_id, here: true }));
+    expect(await shown()).toEqual([]);
+
+    const [b, c] = [await placed(), await placed()];
+    for (const o of [b, c]) ready(o.order_id);
+    const trip_id = ulid();
+    ok(await dispatch([b.order_id, c.order_id], { trip_id }));
+    ok(await delivered(rider, b.order_id, trip_id));
+    ok(await h.call(dispatcher(), 'OpenShift', { float_minor: 0, as_drawer: true }));
+    ok(await settle([b.order_id]));
+    ok(await cameBack(rider, c.order_id, trip_id));
+    expect(await shown()).toEqual([[[b.order_id, 'settled', null], [c.order_id, 'came_back', 'waiting']]]);
+    ok(await h.call(dispatcher(), 'ConfirmBag', { order_id: c.order_id, trip_id, here: false, note: 'Lost' }));
+    expect(await shown()).toEqual([]);
+  });
+
+  it("[R-18] the counter's own Came back leaves no bag: the trip goes at once", async () => {
+    const a = await out();
+    ok(await cameBack(dispatcher(), a.order_id, a.trip_id));
+    expect((await myTrips(riderOn(h.hub, 'S_D_RIDER'))).trips).toEqual([]);
+  });
+
   it('at most 10 trips: the ones still OUT are never pushed out by old change money, and the cut is told', async () => {
     const d = await placed();
     ready(d.order_id);
