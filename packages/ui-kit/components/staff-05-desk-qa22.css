@@ -61,5 +61,10 @@
   .dk-root.dk-mgr [data-day-report] .b5-rr.ind { padding-inline-start: 24px; }
   .dk-root.dk-mgr [data-day-report] .b5-rr > * { min-width: 0; overflow-wrap: break-word; }
   [lang="ur"] .dk-root.dk-mgr [data-day-report] :is(.b5-rr, .b5-rc h3, .b5-kpi span, .b5-kpi small) { line-height: 2; }
+  /* P9-23: a line of "Close the day" that wraps: the tails of an Urdu line stay off the line below */
+  [lang="ur"] .dk-root .dk-check :is(b, small) { line-height: 2; }
+}
+/* on a tablet held upright too (QA P9-22) */
+@media (max-width: 1000px) {
   [lang="ur"] .dk-root.dk-mgr .dk-tool :is(b, small) { line-height: 1.9; }
 }
