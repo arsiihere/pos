@@ -2099,6 +2099,9 @@ progress.pos-progress::-moz-progress-bar { background: var(--accent); }
 .pos-settings { max-width: 820px; }
 .pos-settings .pos-switch { color: var(--ink); }
 .pos-settings__hours { max-width: 240px; }
+/* a long label (Urdu, a phone) takes a second line inside the card, never past its edge (QA P9-34) */
+.pos-settings__switches .pos-btn { max-width: 100%; white-space: normal; }
+@media (max-width: 480px) { .pos-settings__switches .pos-btn { padding-inline: var(--space-2); } }
 /* Change password (Password, PasswordForced): a 560 card, 20 px rhythm, Show 56 px tall. */
 .pos-pwcard { max-width: var(--content-max); display: flex; flex-direction: column; gap: var(--space-5); }
 .pos-pwshow { min-height: var(--touch-min); }
