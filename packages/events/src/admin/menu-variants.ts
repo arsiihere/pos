@@ -83,6 +83,9 @@ export const StockItemCode = z
   .regex(/^[A-Z0-9-]{1,16}$/)
   .nullable();
 
+// 15 v0.3 O-2: 1 = Monday; null = not once a week
+export const CountWeekday = z.number().int().min(1).max(7).nullable();
+
 // §6.7 (08a §6.2)
 export const CreateStockItemBody = z.object({
   name: Name60,
@@ -96,6 +99,8 @@ export const CreateStockItemBody = z.object({
   // the service's 400 (01c §3.3)
   must_weigh_on_receipt: z.boolean().optional(),
   track_piece_count: z.boolean().optional(),
+  // 15 v0.3 O-2: once a week on this day; with is_a_item or on a prepared item → the service's 400
+  count_weekday: CountWeekday.optional(),
 });
 
 // §6.8
@@ -113,6 +118,7 @@ export const PatchStockItemBody = z
     // 08d C-1
     must_weigh_on_receipt: z.boolean().optional(),
     track_piece_count: z.boolean().optional(),
+    count_weekday: CountWeekday.optional(), // 15 v0.3 O-2; null = not once a week
   })
   .refine(notVersionOnly, VERSION_ONLY);
 
@@ -142,6 +148,8 @@ export const StockItemWire = z.object({
   // 08d C-1: extended in place, in the version input
   must_weigh_on_receipt: z.boolean(),
   track_piece_count: z.boolean(),
+  // 15 v0.3 O-2: extended in place, in the version input
+  count_weekday: CountWeekday,
   version: z.string(),
 });
 export type StockItemWire = z.infer<typeof StockItemWire>;

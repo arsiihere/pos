@@ -153,6 +153,12 @@ export const ROUTE_CASES: Record<string, (ids: BIds) => { url: string; payload?:
     url: `/v1/admin/stock-items/${ids.stockItemId}/branches/${ids.branchId}`,
     payload: { expected_version: 'stale', station_id: ids.stationId },
   }),
+  // 15 v0.3 O-1, O-3: tenant B's branch → 404 before any statement
+  'GET /v1/admin/stock-items/:stock_item_id/branches/:branch_id/ordering': (ids) => ({ url: `/v1/admin/stock-items/${ids.stockItemId}/branches/${ids.branchId}/ordering` }),
+  'PUT /v1/admin/stock-items/:stock_item_id/branches/:branch_id/ordering': (ids) => ({
+    url: `/v1/admin/stock-items/${ids.stockItemId}/branches/${ids.branchId}/ordering`,
+    payload: { expected_version: 'stale', stock_unit: 'g', min_qty: null, max_qty: null, safety_bp: null, suppliers: [] },
+  }),
   'GET /v1/admin/stock-items/:stock_item_id/inventory': (ids) => ({ url: `/v1/admin/stock-items/${ids.stockItemId}/inventory` }),
   'POST /v1/admin/stock-items/:stock_item_id/units': (ids) => ({
     url: `/v1/admin/stock-items/${ids.stockItemId}/units`,

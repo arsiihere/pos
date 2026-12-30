@@ -314,6 +314,9 @@ export const ErrorCatalogue = {
   SUPPLIER_OVERPAID: { status: 409 },
   SUPPLIER_BACK_TOO_MUCH: { status: 409 },
   SUPPLIER_ENTRY_UNDONE: { status: 409 },
+  // ⚠️ Changed by 15 v0.3 §7 (Foundation §6.2, append only): purchase orders (8A)
+  PURCHASE_ORDER_NOT_FOUND: { status: 404 },
+  PURCHASE_ORDER_CHANGED: { status: 409 },
 } as const;
 
 export type ErrorCode = keyof typeof ErrorCatalogue;

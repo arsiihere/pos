@@ -2,7 +2,7 @@
 
 Method: `docs/plans/08e-loop.md`. Lane `lane-05/inventory-08e`. The lead writes this file until `READY FOR QA`; the fixer adds the kit's state with every push until `READY FOR MERGE`.
 
-**State: READY FOR MERGE. Phase S-8** (the owner app's "Stock shortage", spec 16 v0.2). Tested commit: `0f947b938`; what came after it on the lane is this file alone. QA's last full round on it is clean (2026-12-29): scenarios 1 to 20, no new bug, no open decision. Next: the lead's review, then the PR lane → `main` with the full CI (none has run on S-8 yet). Phases 1 to 7 are DONE and on `main`. Built and waiting behind it, each on its own branch: 8A, 8B. Nothing runs in the restaurant yet; the trial (`08e-trial.md`) is on the owner's word.
+**State: READY FOR MERGE. Phase 8A** (orders to suppliers, spec 15 v0.3, the rows O-1 to O-17). Tested commit: `c8fb3c5a6` (QA clean; after it only this file changed). Pictures 48 to 55 in `docs/design/08e/phase-8/`. The PR and its full CI are the lead's. Phases 1 to 7 and S-8 are DONE and on `main`. Built and waiting behind it, on its own branch: 8B. Nothing runs in the restaurant yet; the trial (`08e-trial.md`) is on the owner's word.
 
 | Phase | State |
 |---|---|
@@ -13,8 +13,111 @@ Method: `docs/plans/08e-loop.md`. Lane `lane-05/inventory-08e`. The lead writes 
 | 5. S-5, S-7 bill total, late amount, wrong rate | DONE, on `main` |
 | 6. S-6 the delivery's rate against the set price | DONE, on `main`; with D-9 (E5-21) |
 | 7. N-3 suppliers and khata | the owner's decisions are in `docs/stories/14-suppliers-khata-g1-decisions.md` (every name, date and amount in it is invented); spec 14 v0.3 READY after two review rounds; pictures 35 – 47 approved by the owner 2026-12-28 (`docs/design/08e/phase-7/`); DONE, on `main` (7A and 7B) |
-| S-8 the shortage on the owner's phone | spec 16 v0.2 READY; pictures 65 and 66 approved by the owner 2026-12-29; READY FOR QA |
-| 8 – 11 | not started |
+| S-8 the shortage on the owner's phone | spec 16 v0.2 READY; pictures 65 and 66 approved by the owner 2026-12-29; DONE, on `main` |
+| 8A orders to suppliers | spec 15 v0.3 READY after two review rounds; pictures 48 to 62 approved by the owner 2026-12-28; READY FOR QA |
+| 8B goods against the order, petty cash joined | same spec, O-18 to O-37; pictures 56, 63, 64 approved 2026-12-29; built, waits for 8A |
+| 8C and 9 | built beside the QA of 8A and 8B; one common QA round on one build and one merge, after 8B (owner 2026-12-30). 8C is built (`claude/08e-compare-8c`); 9 waits for the owner's OK of its pictures |
+| 10, 11 | only stories, spec, review and pictures; no code before the trial |
+
+## Phase 8A: DONE list
+
+| # | Needs | State | Proof |
+|---|---|---|---|
+| 1 | Spec READY, pictures approved | done 2026-12-28 | `docs/specs/15_*` O-1 to O-17, Foundation v1.24 (stream type `purchase`); `docs/design/08e/phase-8/` 48 to 55 |
+| 2 | Built with TDD | done | domain, events, hub, cloud and client tests of `purchase`; browser `15-purchase-orders` |
+| 3 | Local checks (no CI on a lane push) | done 2026-12-29 | with 8B on top, up to 7B's D-11: typecheck; hub 1,127; domain and events 1,613; client 2,693; cloud 1,281; browser 08, 14 and 15 52; golden day 51. With all of S-8: typecheck; owner app, words and app 984 |
+| 4 | Chrome QA clean | done 2026-12-30 | tested commit `c8fb3c5a6`; P8A-01 to P8A-34 below; D-12 answered and built |
+| 5 | Lead review | done 2026-12-30 | below |
+| 6 | Merged to `main` | after QA | |
+
+New migrations: hub `0054_purchase_orders`, cloud `0041_ordering`. The cloud goes out before the hubs. Not checked before QA: a real hub and cloud together; the order on a real 58 mm printer.
+
+**Lead's review, 2026-12-30, `9b1bd7d19..c8fb3c5a6`:** all 19 fix commits read. No new migration, event, command, right or error code. The hub changes in two places only: `order-needs` says `need_about` for what a dish with an incomplete recipe uses (O-6), and the printed order names the day of the version it replaces (O-17). Neither moves stock, cost or money. No test skipped, no assertion loosened: the emptied box of plates now follows O-4 and has its own test, a yesterday's draft keeps only the order without an answer (P8A-32), and the receive-only person's test follows O-36. Merged into 8B, 8C and 9; there the purchase tests pass. **Not checked:** the order on a real 58 mm printer, and nothing on the restaurant's hardware.
+
+**Decided by the lead (the question under "Later"):** units are Urdu on every page a branch works on, as in picture 54: one word for one thing. It touches no figure; it goes with the common round of 8C and 9.
+
+## Phase 8A: the kit and the bugs (written by the fixer)
+
+**KIT READY, 2026-12-29 22:05 PKT.** Commit in the kit: `9b1bd7d19` (the code of `733d102de`; only this file differs). No CI on the lane, local checks only; CI runs at the merge PR.
+
+- **The update, on QA's own S-8 data, without a reset.** The new cloud first, with the old hubs still running, then the hubs. The older sheets, stock, costs, shifts, day closes and khata read the same before and after. New are only the empty tables of `0054` and `0041`, the new right in the roles, and the approval, which is off.
+- **A real hub and cloud together** (not checked before QA): what the owner app sets (limits, safety, count day, suppliers with packs and days, the approval) reaches the hub, and the orders are made by the hub's own commands.
+- **The sum.** The fixer's own paper for the seeded day, for all 7 choices of "Buy for how long?": 1066 of 1066 figures the same as the hub's answer. The first run gave 7 differences; all 7 were left out on the paper (a deal's karahi, a papad), not in the app.
+- **By taps, one time, Store tablet at phone size and the owner app:** the questions of orders 4 and 7, choose a supplier, copy on plain http, a double tap makes one order, print, the lists, the paper of order 5 in English and Urdu on 80 mm and on 58 mm (there it is always English: that paper takes no picture, as 14 P-42), the item page in both languages. No page error. Not looked at by the fixer: approve and decline, change an order, the branch settings page, a lost answer.
+- **Seeded start** after a reset: Wed 20 Jan 2027, 12:45, 14 closed days with sales, nine orders. "Seeded data" on the kit page has the sums.
+
+**First fixes, commit `c0fc30c9d`** (local checks: typecheck; lint; the tests of purchase, suppliers and inventory in hub and client, all of domain and events, the words: 2,221; browser `15-purchase-orders`). P8A-01 to P8A-14 are fixed and wait for QA's second look; each had a failing test first.
+
+| Bug | Class | What it was |
+|---|---|---|
+| P8A-01 MAJOR | A | what a dish with a gap in its recipe needs is "about", and asked for when never counted (O-6); `order-needs` says `need_about` per item |
+| P8A-02 MAJOR | A | a number of plates that cannot be read is named and refused, never 0 (O-4) |
+| P8A-04 MAJOR | A | each Urdu line for WhatsApp is held right to left, amount and unit together (O-17) |
+| P8A-03, 05 to 14 MINOR | A | the day beside a time; the language of each card; the list's row; the chosen order in view; what has no rate; the last rate; the way back; "on the way" adds up; who wrote, who told, what changed |
+
+QA closed P8A-02, 03 and 05 to 14 on `a77e45d79`; 01 and 04 were opened again (once each).
+
+**Second fixes, commit `47605d4aa`** (local checks: typecheck; lint; 1,373 client tests of purchase, suppliers, inventory, owner app and words; browser `15-purchase-orders`). They wait for QA's second look; each had a failing test first.
+
+| Bug | Class | What it was |
+|---|---|---|
+| P8A-01 MAJOR, again | A | 0 written where the need is not known: "Order ?", not "Enough" (O-6) |
+| P8A-04, again, now MINOR | A | the paper on the screen in Urdu: name, money and time each keep to themselves (O-17) |
+| P8A-15, 16 MINOR | A | owner app's item: the page goes to where a refused save is said; "Load again" at the limits reads the whole item, unless something else is typed there |
+| P8A-17 MINOR | A | Urdu units on the order pages, the unit once between two limits, the Urdu stop |
+| P8A-18 MINOR | A | without `order-stock` no order button is shown (O-36) |
+| P8A-19 MINOR | A | "Change the order" can be sent only when something changed; one that still waits may be sent as it is (O-10, O-11) |
+
+For the lead: one older test was changed, not loosened. "None written = nothing needed" (`model.test.ts`) took an emptied box for 0, against O-4; it now writes 0, and the emptied box has its own test. Who declined an order (asked in P8A-14) is not on the page: O-10 has no field for it, the audit log has it.
+
+QA closed P8A-01, 04 and 15 to 19 on `ef6faa02b` / `4a8cb0e0d`. **P8A-20 MINOR, no change:** the close says 11 items not counted where the count page says 2 of 14, after an item was made "Every day" during the day. That is E4-2 of 08 v1.4.9, accepted as P4-01.
+
+**Third fixes, commit `44a1f9c66`** (local checks: typecheck; lint; 519 client tests; browser `15-purchase-orders`), waiting for QA's second look; each had a failing test first.
+
+| Bug | Class | What it was |
+|---|---|---|
+| P8A-22 MAJOR | A | an order changed by somebody else while it was open: after the refusal, "Change the order" and the approver's page say who, when and what; what was typed stays; an order with a closed line says it cannot be changed any more (O-11) |
+| P8A-21 MINOR | A | the line "Order 23: comes today" opens order 23 (O-12) |
+| P8A-23 MINOR | A | a last day picked before the day moved on: the page opens with the day it proposes (O-4) |
+
+QA closed P8A-20 to 23 on `cbadd4622`. **P8A-24 MINOR**, fixed in `2baab2f8d` (failing test first): an item put away in the owner app is named when an order with it is sent, with the way on, never the code (O-9, O-11).
+
+**P8A-25 MINOR**, fixed in `97b5a8057` (failing test first): the red line "above the limit" goes when the amount, the rate or the day is changed (O-10, O-11).
+
+**P8A-26 MINOR**, fixed in `f4b265738` (failing test first; 521 client tests; browser `15-purchase-orders` and `08-inventory*`): the units of the count rows are Urdu, as in picture 54.
+
+QA closed P8A-24 to 26 on `905b4d5fa` / `8c9e43dc0`. **Fixed in `330a69e5e`** (failing tests first; 524 client tests; browser `15-purchase-orders`), waiting for QA's second look:
+
+- **P8A-27 MAJOR:** after "It came" the next order moved under the finger, and a second tap finished it too. Now the buttons of the lines at the top, and of an opened order, are off for one second after the lines moved or a window over them was saved (O-12, O-13).
+- **P8A-28 MINOR:** the red line at "See the orders" says what is in the way now, and goes with it (O-12).
+
+QA closed P8A-27 and 28 on `951b3c3b3`. **P8A-29 MINOR**, fixed in `fabd7f023` (failing test first): while the answer to a change is unknown, its amounts and rates are held like the day, because "Try again" sends the same (O-11, O-16).
+
+QA closed P8A-29 on `000a54f65`. P8A-30 MINOR (plates that were changed are still called "like last Sunday", O-4) is fixed here with a failing test first; it goes in with the next build, after QA's round (08e-loop §3.2).
+
+QA's full round on `000a54f65` was clean; P8A-30 went in with `ac260cf38`. In the full round on that build QA found **P8A-31 MAJOR**, an old fault of 8A: with a last day picked yesterday, "Order goods" opened with that day and jumped to tomorrow at the first tap, so numbers typed for a week counted for one day. Fixed in `2f4316438` (failing test first): what was begun on another day is put away before anything of it is shown, and the page opens with the day it proposes (O-4). An order that waits for an answer still stays. QA goes on with its full round on the new build.
+
+QA's round on `9cb8080e1` is through: P8A-30 and P8A-31 CLOSED, no new blocker or major, three minor bugs, put in together (each with a failing test first): **P8A-32** an order with no answer goes through the night alone, nothing else typed yesterday counts today (`a285beea0`); **P8A-33** a weekly item counted today for the first time is not called "Never counted." (`4cc8e69d6`); **P8A-34** an order that cannot be changed any more offers no "+ Add an item" and no boxes (`da5005b78`). Local: typecheck, lint, 529 client tests, browser files 15 (4) and 08-inventory (30) green. QA's last full round is on the build with these three. No decision open.
+
+**QA CLEAN, 2026-12-30 02:50 PKT, on `c8fb3c5a6`.** The last full round was done on this build with no new bug. Four checks QA had first left out on it (one item over two suppliers, a new supplier from the sheet, "Never allow", the item page in the owner app) were then done on it too: right. P8A-01 to P8A-34 are all CLOSED. D-12 is answered and built; no decision is open. Not done: a real 58 mm printer. CI has not run on this lane since the phase began: it runs at the merge PR.
+
+**Phase 8B is prepared beside it** (first on `d71bee90c`, now on `08f5342cd`, which has all of 8A; the 54 numbers agree there too; detached, own ports and data; nothing pushed to its branch):
+
+- The update rehearsed on 8A's data with an open day: sheets, Live stock, balances, open bill, shift, drawer, X, petty cash and every order are the same before and after; the only differences are 8B's new fields (0, none or empty) and `receive_prefilled` = off. Cloud before hub works too. The Z of closed days was compared as stored rows.
+- The data of its STEP 1 is built by a script that can run again. Ten deliveries and five joins were worked out on paper and then sent as commands: 54 of 54 numbers agree (stock, balance, rest, day, drawer).
+- The kit shows "next phase": the seeded data and the empty checklist (27 scenarios).
+- An order holds 20 items at most (O-9), so the "order of 25 items" of the prompt is two orders of one supplier, 20 + 5.
+
+**FOR THE LEAD, 8B:** (item 1 is fixed by the lead on the 8B branch, `92b4e5495`, and seen on the screen; nothing open)
+
+1. **Receive tells the ordered weight of items that have no row (O-18a).** A delivery holds 20 items. Pick two orders of one supplier with 25 items: 20 empty rows stand there, and before anything is written the line below says "White chickpeas 10 kg, Daal mash 5 kg, White vinegar 5 L, Soy sauce 2 L, Tomato ketchup 10 L left, comes tomorrow." So the ordered weight is shown before the weight is written, and goods that may lie at the door are said to come tomorrow (and Save moves them there). `withOrders` cuts at 20 (`order-goods.ts`), `leftOf` counts what has no row as not come. "20 items at most in one entry. Save, then start another one." does stand below it. Seen on the screen, tablet 1280x800, English.
+
+**Later (no bug of 8A, noted by QA):** with the hub off, the order pages say "maybe not saved, check the connection" though nothing was being saved, and the tabs show (0).
+
+**Later (lead, a question):** today's entries, Receive, Close and the sheets still show kg, g and L in Urdu, as their approved pictures do (3, 12 to 18). Picture 54 is newer and has them in Urdu. One rule for all pages is the owner's or the lead's word; it is a change of four words in `ur.ts` and `unitLabel`.
+
+**D-12, ANSWERED by the owner 2026-12-29, in the lead's chat:** "bata kar poochein. Dikhaye "20 kg parson aa raha hai, kal ke liye nahi gina". Khud na ghataye, manager chahe to order kam kar de." So: it is said beside the item, the sum does not change, no question that needs an answer; whoever orders lowers the amount by hand. The rule is in **O-7** of spec 15. Built in `a6340e3a1` (tablet only, failing test first; 514 client tests and browser `15-purchase-orders`); QA tests it. Two readings for the lead: the rest of the open day is no day of its own, so today's rest and tomorrow say "not counted for tomorrow"; on an item's own page the line stands also when it is enough, because there it replaces "Comes after you need it". The next decision is D-13. Not on a real 58 mm printer.
+
 
 ## Phase S-8: DONE list
 
@@ -25,7 +128,7 @@ Method: `docs/plans/08e-loop.md`. Lane `lane-05/inventory-08e`. The lead writes 
 | 3 | Local checks (no CI on a lane push) | done, with all of 7B in it | typecheck; lint of the changed files; hub 633; domain and events 1,571; client 1,319; cloud 1,256; the built page and the home row drawn in three sizes and both languages and looked at |
 | 4 | Chrome QA clean | done 2026-12-29 on `0f947b938` | 4 bugs found and closed (2 MAJOR, 2 MINOR); PS8-02 is old and under "Later" |
 | 5 | Lead review | done 2026-12-29 | every push since `e409db7a4` read against K-1 to K-10; only the page, its words and its tests changed; no test loosened; the new words are in the spec (K-4, K-5c) |
-| 6 | Merged to `main` | the PR is open, full CI runs | |
+| 6 | Merged to `main` | done 2026-12-29 21:20 PKT | PR #753, merge commit `236de02f0`, all checks green |
 
 No new migration, no new event. The cloud goes out before the hubs: an older cloud refuses a day that carries the shortage. Not checked before QA: a real hub and cloud together.
 

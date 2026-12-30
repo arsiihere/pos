@@ -18,6 +18,7 @@ import { errorText, useReveal } from '../form';
 import { formatRupees, parseRupees } from '../money';
 import { useDirtyForm, useLeave } from '../guard';
 import { Page } from '../Shell';
+import { Choice } from '../ordering/Choice';
 import { chipRows, chipsPatch, CompChips, type ChipRow } from './CompChips';
 import { engineFieldLabel, engineState, enginePatch, KitchenTiming, type EngineState } from './KitchenTiming';
 
@@ -36,6 +37,8 @@ const VARIANCE_VALUE_MINOR = { min: 0, max: 100_000_000 } as const;
 // ⚠️ 08 v1.4.9 E6-6, E6-20: 0 is "Never ask", so the box starts at 1 bp
 const PRICE_ALERT_BP = { min: 1, max: 5_000 } as const;
 const PRICE_ALERT_DEFAULT_BP = 500;
+// 15 v0.3 O-10: typed in rupees, sent in minor units; off = null
+const ORDER_APPROVAL_MINOR = { min: 1, max: 1_000_000_000 } as const;
 const inRange = (text: string, range: { min: number; max: number }): number => {
   const parsed = parseRupees(text);
   return parsed.ok && parsed.value >= range.min && parsed.value <= range.max ? parsed.value : NaN;
@@ -121,7 +124,9 @@ function SettingsForm({
   const [countReminder, setCountReminder] = useState(stored.inventory_count_at_close); // ⚠️ 08 v1.4.7 E4-12
   const [neverAsk, setNeverAsk] = useState(stored.receipt_price_alert_bp === 0); // ⚠️ 08 v1.4.9 E6-20
   const [alertPct, setAlertPct] = useState(formatRupees(stored.receipt_price_alert_bp || PRICE_ALERT_DEFAULT_BP));
-  const [errors, setErrors] = useState<{ stale?: string; gap?: string; pct?: string; value?: string; alert?: string }>({});
+  const [approval, setApproval] = useState<'off' | 'above'>(stored.order_approval_over_minor === null ? 'off' : 'above'); // 15 v0.3 O-10
+  const [approvalOver, setApprovalOver] = useState(stored.order_approval_over_minor === null ? '' : formatRupees(stored.order_approval_over_minor));
+  const [errors, setErrors] = useState<{ stale?: string; gap?: string; pct?: string; value?: string; alert?: string; approval?: string }>({});
   const [banner, setBanner] = useState<{ tone: 'ok' | 'danger'; text: string } | null>(null);
   const [engine, setEngine] = useState<EngineState>(() => engineState(stored));
   const [engineErrors, setEngineErrors] = useState<Record<string, string>>({});
@@ -150,6 +155,8 @@ function SettingsForm({
   if (countReminder !== stored.inventory_count_at_close) patch.inventory_count_at_close = countReminder;
   const alertBp = neverAsk ? 0 : inRange(alertPct, PRICE_ALERT_BP);
   if (alertBp !== stored.receipt_price_alert_bp) patch.receipt_price_alert_bp = alertBp;
+  const approvalMinor = approval === 'off' ? null : inRange(approvalOver, ORDER_APPROVAL_MINOR);
+  if (approvalMinor !== stored.order_approval_over_minor) patch.order_approval_over_minor = approvalMinor;
   const checked = enginePatch(engine, stored);
   Object.assign(patch, checked.patch);
   const checkedChips = chipsPatch(chips, storedChips);
@@ -164,6 +171,7 @@ function SettingsForm({
     inventory_variance_value_minor: t('branches.variance.value'),
     inventory_count_at_close: t('branches.count_close'),
     receipt_price_alert_bp: t('dp.title'),
+    order_approval_over_minor: t('branches.order_approval'),
   };
   // the kinds travel with the chips and are named once, as "Comp reasons"
   const changed = Object.keys(patch)
@@ -179,6 +187,7 @@ function SettingsForm({
     if (Number.isNaN(pctBp)) found.pct = t('branches.variance.pct_range');
     if (Number.isNaN(valueMinor)) found.value = t('branches.variance.value_range');
     if (Number.isNaN(alertBp)) found.alert = t('branches.price_alert.range');
+    if (Number.isNaN(approvalMinor)) found.approval = t('branches.order_approval.range');
     setErrors(found);
     setEngineErrors(checked.errors);
     setChipsError(checkedChips.error ?? undefined);
@@ -321,6 +330,31 @@ function SettingsForm({
           onChange={setCountReminder}
         />
         <p className="pos-field__help">{t(countReminder === 'warn' ? 'branches.count_close.warn_help' : 'branches.count_close.off_help')}</p>
+      </section>
+      <section className="pos-section pos-settings" data-group="order-approval">
+        <div className="pos-section__head">
+          <h2>{t('branches.order_approval')}</h2>
+        </div>
+        <Choice
+          label={t('branches.order_approval')}
+          options={[
+            { value: 'off', label: t('branches.order_approval.off') },
+            { value: 'above', label: t('branches.order_approval.above') },
+          ]}
+          value={approval}
+          onChange={setApproval}
+        />
+        {approval === 'above' && (
+          <label className={`pos-field${errors.approval !== undefined ? ' pos-field--error' : ''}`}>
+            <span className="pos-field__label">{t('branches.order_approval.amount')}</span>
+            <span className="pos-input-affix pos-ltr pos-settings__hours">
+              <span>{t('owner.menu.rupees')}</span>
+              <input className="pos-input pos-input--mono" name="order_approval_over_minor" inputMode="decimal" value={approvalOver} onChange={(e) => setApprovalOver(e.target.value)} />
+            </span>
+            {errors.approval !== undefined && <span className="pos-field__error">{errors.approval}</span>}
+          </label>
+        )}
+        <p className="pos-field__help">{t(approval === 'off' ? 'branches.order_approval.off_help' : 'branches.order_approval.above_help')}</p>
       </section>
       <CompChips chips={chips} onChange={setChips} error={chipsError} />
       {phone && (

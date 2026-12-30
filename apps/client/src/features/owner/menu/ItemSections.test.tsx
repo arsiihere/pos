@@ -88,6 +88,7 @@ function pot(extra: Partial<StockItem> = {}): StockItem {
     code: null,
     cost_category: 'food',
     is_a_item: false,
+    count_weekday: null, // 15 v0.3 O-2
     // [08d cl2] the wire gains the two receiving fields (01c C-1); u0 owns this screen's UI for them
     must_weigh_on_receipt: false,
     track_piece_count: false,

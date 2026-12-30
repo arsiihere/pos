@@ -7,12 +7,16 @@ import {
   type AddSupplierPayload,
   type AgreeSupplierBalancePayload,
   type ChangeDeliverySupplierPayload,
+  type ClosePurchaseOrderLinesPayload,
   type EnterOpeningBalancePayload,
   type MarkSupplierBillPayload,
+  type MovePurchaseOrderPayload,
   type PaySupplierFromCounterPayload,
+  type PrintPurchaseOrderPayload,
   type PrintSupplierStatementPayload,
   type RecordSupplierPaymentRequest,
   type ReduceSupplierBillPayload,
+  type SendPurchaseOrderPayload,
   type TakeSupplierMoneyBackPayload,
   type UndoSupplierEntryPayload,
 } from '@pos/events';
@@ -41,6 +45,11 @@ export interface SupplierCommands {
   UndoSupplierEntry: UndoSupplierEntryPayload;
   PrintSupplierStatement: PrintSupplierStatementPayload;
   WithdrawRequest: { alert_id: string };
+  // ⚠️ 15 v0.3 O-9 – O-13, O-17: the orders are sent the same way
+  SendPurchaseOrder: SendPurchaseOrderPayload;
+  MovePurchaseOrder: MovePurchaseOrderPayload;
+  ClosePurchaseOrderLines: ClosePurchaseOrderLinesPayload;
+  PrintPurchaseOrder: PrintPurchaseOrderPayload;
 }
 export type Hub = Pick<StaffApi, 'command' | 'query'>;
 
@@ -77,7 +86,7 @@ export interface Send {
 }
 
 /** no form stands behind these: after a lost answer the same payload is the same command, another one is its own */
-const BY_ITS_KEY: ReadonlySet<string> = new Set(['PrintSupplierStatement', 'WithdrawRequest', 'MarkSupplierBill']);
+const BY_ITS_KEY: ReadonlySet<string> = new Set(['PrintSupplierStatement', 'PrintPurchaseOrder', 'WithdrawRequest', 'MarkSupplierBill']);
 
 /**
  * One send at a time. After a lost answer the next tap sends that same entry once more, whatever the page behind the form
