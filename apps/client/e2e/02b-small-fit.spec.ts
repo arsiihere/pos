@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import { registeredTicks, registerTick } from '../../hub/src/alerts/tick';
 import { loadDeviceMaps } from '../../hub/src/kds/device-roles';
 import { notStartedTick } from '../../hub/src/engine-host/not-started-tick';
@@ -147,6 +147,64 @@ test('[05 PC-9] the open bill at the desk: a weight and its unit stay on one row
       expect(await el.evaluate(rows), `${lang}: ${await el.textContent()}`).toBe(1);
       expect(await el.evaluate((x) => x.getBoundingClientRect().width >= x.scrollWidth - 1)).toBe(true);
     }
+    await s.context.close();
+  }
+});
+
+const addDish = async (page: Page, lang: 'en' | 'ur', name: string) => {
+  await page.getByPlaceholder(tr(lang, 'menu.search')).fill(name);
+  await page.locator(`.mi[aria-label="${name}"]`).first().click();
+  const d = page.locator('.dlg[role="dialog"]');
+  if (await d.waitFor({ state: 'visible', timeout: 1_500 }).then(() => true, () => false)) await d.locator('.btn--primary, .tk-btn--primary').last().click();
+  await expect(d).toHaveCount(0);
+  await page.getByPlaceholder(tr(lang, 'menu.search')).fill('');
+};
+
+test('[02b LF-5] a low tablet (1000 x 528) with "Drinks first?" and "1 order not sent": a dish stays readable, Send stays in view', async ({ browser }) => {
+  g = await bootDineHub({ menu: (m) => ({ ...m, items: m.items.map((i) => (i.item_id === itemId('Raita') ? { ...i, is_ready_item: true } : i)) }) });
+  for (const [lang, table] of [['en', 'T1'], ['ur', 'T2']] as const) {
+    const s = await ui.screenOn(browser, g.baseURL, g.tablet1, { viewport: { width: 1000, height: 528 }, lang });
+    await ui.signIn(s.page, 'Bilal', PEOPLE.bilal.pin);
+    await ui.openTable(s.page, table, floorOf(table));
+    const seat = ui.sheet(s.page).locator('[data-seat-sheet]');
+    await seat.locator('.dn-guests').getByRole('button', { name: '2', exact: true }).click();
+    await seat.locator('.dn-sh__f .tk-btn--primary').click();
+    await expect(s.page).toHaveURL(/#\/order\/dine_in\//);
+    const order = s.page.url();
+    await addDish(s.page, lang, 'Seekh Kabab ×6');
+    await s.page.locator('.cart__foot .duo').getByRole('button', { name: tr(lang, 'cart.hold') }).click();
+    await expect(s.page).not.toHaveURL(order);
+    await s.page.goto(order);
+    const strip = s.page.locator('[data-held-here], [data-unsent]');
+    await expect(strip).toBeVisible();
+    for (const name of ['Chicken Tikka', 'Raita']) await addDish(s.page, lang, name);
+    const ask = s.page.locator('.cart .dn-ask');
+    await expect(ask.getByRole('button')).toHaveCount(2);
+    await expect(strip).toBeVisible();
+    await s.page.waitForTimeout(300);
+    await s.page.screenshot({ path: test.info().outputPath(`low-${lang}.png`) });
+    const send = s.page.locator('.cart__foot > .btn--primary');
+    /** the element's whole box is on the screen and the topmost thing at its middle */
+    const reachable = (el: Element) => {
+      const r = el.getBoundingClientRect();
+      const top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+      return r.top >= 0 && r.bottom <= window.innerHeight + 0.5 && top !== null && (el.contains(top) || top.contains(el));
+    };
+    expect(await send.evaluate(reachable), `${lang}: Send`).toBe(true);
+    const dish = s.page.locator('.cart .ln').first();
+    const seen = await dish.evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      const list = el.closest('.lines')!.getBoundingClientRect();
+      return Math.round(Math.min(r.bottom, list.bottom) - Math.max(r.top, list.top) - r.height);
+    });
+    expect(seen, `${lang}: the first dish is whole in the list`).toBeGreaterThanOrEqual(-1);
+    // the question scrolls inside the panel, both answers can be tapped, and Send has not moved
+    for (const b of await ask.getByRole('button').all()) {
+      await b.scrollIntoViewIfNeeded();
+      expect(await b.evaluate(reachable), `${lang}: ${await b.textContent()}`).toBe(true);
+    }
+    await s.page.screenshot({ path: test.info().outputPath(`low-${lang}-ask.png`) });
+    expect(await send.evaluate(reachable), `${lang}: Send after a scroll`).toBe(true);
     await s.context.close();
   }
 });

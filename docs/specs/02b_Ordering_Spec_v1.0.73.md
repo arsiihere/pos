@@ -8,6 +8,7 @@
 |---|---|---|---|
 | LF-3 | **Both answers of "Drinks first?" (02a DN-7) stand whole inside the order**, in English and Urdu: side by side, the words on two lines where one is too short; Send stays in view, also on the 1000 × 528 tablet. Was: the two buttons kept their one line and the second ran past the screen's edge | §8; ui-kit `staff-02-additions.css` | e2e `02b-small-fit.spec.ts` (both answers and Send; 1316 × 898, 1280 × 800, 1000 × 528, both languages) |
 | LF-4 | **In Urdu a free table on the floor reads "free" and, under it, its seats on one row** (QA S-1), each readable. Was: the seats, larger and on two rows, stood in the word above | §8; ui-kit `staff-02-additions.css` | e2e `02b-small-fit.spec.ts` (1280 × 800, 800 × 1280, 1000 × 528) |
+| LF-5 | **The dine-in order on a low tablet (≥ 761 px wide, ≤ 640 px tall; QA S-4): Send is always in view**, also with "Drinks first?" and the strip "1 order not sent" on the screen. There the question scrolls with the dishes, under them; the head and the foot are lower, so at least one dish stays readable. Other sizes: as before. Was: no room for the dishes, and Send cut off under the strip | §8; client `order-screen/Cart.tsx`, `shell/layout.ts` `LOW_QUERY`; ui-kit `staff-02-additions.css` | e2e `02b-small-fit.spec.ts` (1000 × 528, both languages, question and strip) |
 
 ## Faults found by the QA of 02q — v1.0.71
 

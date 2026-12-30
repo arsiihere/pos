@@ -9,6 +9,7 @@ import type { CartGroup, UnitOf } from './cart';
 import { CartLineRow, type LineActions, type LineView } from './CartLine';
 import { ServeSwitch } from './ServeSwitch';
 import type { ServeMode } from '../contracts';
+import { LOW_QUERY, useMedia } from '../../shell/layout';
 
 // 02-S05 cart (400 px; handoff Order, OrderEmpty, OrderProblem, OrderOffline): head with the round and count, the
 // problem message, groups with their promise ("From the counter · Now", "Food together · 8:27 PM"), the footer with
@@ -191,7 +192,7 @@ export function sendLabel(p: { problems: number; primary?: string | undefined })
   return p.problems > 0 ? fill(t('cart.fix_first'), { n: String(p.problems) }) : (p.primary ?? t('cart.send'));
 }
 
-export function CartList(p: Pick<CartProps, 'config' | 'unitOf' | 'utcOffsetMs' | 'groups' | 'actions' | 'qchips' | 'notSent'> & { phoneTakeaway?: boolean; takeaway?: boolean; asked?: boolean }) {
+export function CartList(p: Pick<CartProps, 'config' | 'unitOf' | 'utcOffsetMs' | 'groups' | 'actions' | 'qchips' | 'notSent'> & { phoneTakeaway?: boolean; takeaway?: boolean; asked?: boolean; tail?: ReactNode }) {
   // L-CLIENT-6a item 5 (frames HomeKiosk, CartTimeDelta): every takeaway line carries its − n + stepper
   const takeaway = p.takeaway === true || p.phoneTakeaway === true;
   const heads = groupHeads(p.config, p.groups, takeaway, p.asked === true); // ⚠️ 02b v1.0.52 DN-B64
@@ -210,6 +211,7 @@ export function CartList(p: Pick<CartProps, 'config' | 'unitOf' | 'utcOffsetMs' 
         ...lines.map((v) => <CartLineRow key={v.line.key} view={v} config={p.config} unitOf={p.unitOf} utcOffsetMs={p.utcOffsetMs} actions={p.actions} qchips={p.qchips === true} alwaysStepper={takeaway} />),
         ...(group.kind === 'after' && p.notSent !== undefined && lines.some((v) => v.line.not_sent !== undefined) ? [<NotSentBar key="ns" a={p.notSent} />] : []),
       ])}
+      {p.tail != null && <li className="lines__ask">{p.tail}</li>}
     </ul>
   );
 }
@@ -235,6 +237,8 @@ function useFootRoom(): (foot: HTMLDivElement | null) => (() => void) | undefine
 export function Cart(p: CartProps) {
   const empty = p.count === 0;
   const footRoom = useFootRoom();
+  // ⚠️ 02b v1.0.73 LF-5 (QA S-4): on a low tablet "Drinks first?" scrolls with the dishes, so the foot keeps Send in view
+  const askInList = useMedia(LOW_QUERY) && p.itemsLabel !== true && p.day === null && !empty;
   return (
     <aside className="cart">
       <div className="cart__head">
@@ -271,7 +275,7 @@ export function Cart(p: CartProps) {
           <span>{fill(t('c.pick_late'), { can: timeText(p.pickupLate.can_ms, p.utcOffsetMs), asked: timeText(p.pickupLate.asked_ms, p.utcOffsetMs) })}</span>
         </div>
       )}
-      <CartList config={p.config} unitOf={p.unitOf} utcOffsetMs={p.utcOffsetMs} groups={p.groups} actions={p.actions} qchips={p.qchips === true} takeaway={p.itemsLabel === true} notSent={p.notSent} asked={p.serveChoice != null} />
+      <CartList config={p.config} unitOf={p.unitOf} utcOffsetMs={p.utcOffsetMs} groups={p.groups} actions={p.actions} qchips={p.qchips === true} takeaway={p.itemsLabel === true} notSent={p.notSent} asked={p.serveChoice != null} tail={askInList ? p.serveChoice : null} />
       <div className="cart__foot" ref={footRoom}>
         {p.itemsLabel === true ? (
           // an empty takeaway cart has no time to tell (L-CLIENT-6a item 11): only the line sum
@@ -336,7 +340,7 @@ export function Cart(p: CartProps) {
         ) : (
           <>
             {p.serve !== undefined && !empty && <ServeSwitch state={p.serve.state} onSet={p.serve.onSet} />}
-            {!empty && p.serveChoice}
+            {!empty && !askInList && p.serveChoice}
             {/* L-CLIENT-6a item 8 (frame CartNote): a saved order note shows in the takeaway cart; its button edits it.
                 ⚠️ 02a-DINE U2 (QA D1-18, 02a v1.1.14 §8 DN-7): and in the dine-in cart before Send */}
             {p.note !== undefined && (
