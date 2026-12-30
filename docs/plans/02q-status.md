@@ -33,6 +33,16 @@ What the fixer checked in git: `ffcbbe522` is on `main`, with #755 in it. The nu
 5. **Urdu dish names on paper:** known and decided (no Urdu on prints for now). Nothing to do.
 6. Merge `main` (`26ed7838c`) into the branch, then QA looks at S-1, S-2, S-3, the card's code and one ordinary card bill and part cash part card bill. **"QA CLEAN, small batch 2"** → I open the PR and ask the owner.
 
+## From the lead, 30 Dec 2026, 22:45: small batch 2 is reviewed, good; use the waiting time for S-4, S-5, S-6
+
+1. **All commits up to `2ce830fca` reviewed, good,** the Urdu words too.
+2. **No PR yet.** The inventory lane's PR #761 is open into `main` and brings 05 v1.0.109; ours is v1.0.110. The order is #760 (line B, uncooked parts), #761, then this branch. So that the full CI runs once, we wait.
+3. **In the meantime, on this branch, tests first:**
+   - **S-4, the important one:** Send is in view and can be tapped at 1000x528, English and Urdu, with "Drinks first?" and the strip "1 order not sent" both there. The list of dishes and the question scroll inside the panel; the foot with Send never leaves the screen, and at least one dish line stays readable. Other sizes look as today.
+   - **S-5:** the same one row for a weight in "Sent" and in the table's sheet.
+   - **S-6:** the badge says "14 kg", not "14000", and leaves the name readable.
+4. **When `main` has #761:** merge `main` in (05 v1.0.110 takes v1.0.109's text and rows, README both), related tests, then QA on S-4, S-5, S-6 and one card bill: **"QA CLEAN, small batch 3"**. Then I open the PR.
+
 ## QA CLEAN, small batch 2, 30 Dec 2026, 22:14
 
 At `cc3ad65e17f6`. S-1, S-2, S-3 closed; the card's code (PC-10) right with card and wallet, Urdu and English; an ordinary card bill and part cash part card right; "every rupee = my own sum". N-1 whole at 1316x898 and 1000x528. **The branch's head is `2ce830fca690`: one commit more, a test only. Ready for the lead's PR.**
