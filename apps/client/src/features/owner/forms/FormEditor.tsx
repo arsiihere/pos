@@ -13,7 +13,7 @@ import { Page } from '../Shell';
 import { useCloudDown } from '../cloud';
 import { FieldSheet } from './FieldSheet';
 import { Arrows, Back, Chevron, emptyForm, type Refused } from './FormsPage';
-import { clean, nameWrong, swapped, type FormDraft } from './model';
+import { changedFields, clean, nameWrong, swapped, type FormDraft } from './model';
 import { fieldsText, TypeLine } from './texts';
 
 const draftOf = ({ form_id, name, when, fields }: Form): FormDraft => ({ form_id, name, when, fields });
@@ -32,7 +32,8 @@ export function FormEditor({ api, form, others, save, onReload, onSaved }: { api
   const nameId = useId();
   const { fields } = draft;
 
-  const changed = [draft.name !== start.name && t('tfo.name'), draft.when !== start.when && t('tfo.when'), fields !== start.fields && fieldsText(fields.length)].filter((x) => x !== false);
+  const other = changedFields(start.fields, fields);
+  const changed = [draft.name !== start.name && t('tfo.name'), draft.when !== start.when && t('tfo.when'), other > 0 && fieldsText(other)].filter((x) => x !== false);
   useDirtyForm(changed.length === 0 ? null : { name: draft.name.trim() === '' ? t('tfo.new') : draft.name, fields: changed.map((x) => x.toLowerCase()) });
   useReveal(tries, ['.tfo-wrong', '[data-stale]', '.pos-banner--danger']);
 

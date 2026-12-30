@@ -94,6 +94,14 @@ export function readField(d: FieldDraft, was: FormField | null): { field: FormFi
   return Object.keys(errors).length > 0 ? { errors } : { field };
 }
 
+const inOrder = (_: string, v: unknown): unknown => (v !== null && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : 1))) : v);
+/** how many fields are changed, new or taken out; when none is, how many stand at another place */
+export function changedFields(was: readonly FormField[], now: readonly FormField[]): number {
+  const [a, b] = [was, now].map((list) => new Map(list.map((f) => [f.id, JSON.stringify(f, inOrder)]))) as [Map<string, string>, Map<string, string>];
+  const other = now.filter((f) => a.get(f.id) !== b.get(f.id)).length + was.filter((f) => !b.has(f.id)).length;
+  return other > 0 ? other : now.filter((f, i) => was[i]?.id !== f.id).length;
+}
+
 /** two places of a list changed; null = nothing to change with */
 export function swapped<T>(list: readonly T[], i: number, j: number): T[] {
   const next = [...list];

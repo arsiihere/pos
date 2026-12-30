@@ -7,6 +7,7 @@ import { en } from '../../../i18n/en';
 import { ur } from '../../../i18n/ur';
 import { BranchNames } from '../branch';
 import { GuardProvider } from '../guard';
+import { changedFields } from './model';
 import { button, click, fail, fakeApi, flush, mount, ok, setValue, type Mounted } from '../test-api';
 import { FormsPage, type FormsRoute } from './FormsPage';
 
@@ -180,6 +181,33 @@ describe('17 v0.4 C-2 to C-9 one form, pictures 79 and 80', () => {
     const { forms } = puts()[0]!.body as { forms: Form[] };
     expect(forms.map((f) => f.name)).toEqual(['Morning', 'Night', 'Check', 'Doors']);
     expect(forms[0]!.fields.slice(0, 2)).toEqual([{ id: 'temp0000', label: 'Freezer', required: true, type: 'number', min: -2050 }, tick('soap0000', 'Soap')]);
+  });
+
+  it('[P9-12] nothing changed: no question on leaving; a changed, an added, a taken out and a moved field are counted, not the whole form', async () => {
+    const leave = async () => {
+      await click(m.container.querySelector<HTMLElement>('a[href="#/forms"]')!);
+      const asked = document.querySelector('.pos-dialog');
+      const said = asked === null ? null : words(asked);
+      if (asked !== null) await click(button(m.container, 'Keep editing'));
+      return said;
+    };
+    const field = (id: string) => click(m.container.querySelector<HTMLElement>(`[data-field="${id}"]`)!);
+    const move = (label: string) => click(m.container.querySelector<HTMLElement>(`[aria-label="${label}"]`)!);
+    await show(`/forms/${ID(1)}`, cloud(FOUR));
+    for (const id of ['clean000', 'temp0000']) {
+      await field(id);
+      await click(button(m.container, 'Done'));
+    }
+    await move('Move down: Soap');
+    await move('Move up: Soap');
+    expect(await leave()).toBeNull();
+    await field('clean000');
+    setValue(input('label'), 'Clean now?');
+    await click(button(m.container, 'Done'));
+    expect(await leave()).toContain('You changed 1 field.');
+    expect(changedFields(FOUR[0]!.fields, [...FOUR[0]!.fields].reverse())).toBe(2);
+    expect(changedFields(FOUR[0]!.fields, FOUR[0]!.fields.slice(1))).toBe(1);
+    expect(changedFields(FOUR[0]!.fields.slice(1), FOUR[0]!.fields)).toBe(1);
   });
 
   it('[C-5] another type is a new field with a new id; back to the first type it is the same one', async () => {
