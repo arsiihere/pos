@@ -215,6 +215,9 @@ const documentShape = {
   // ⚠️ 05 v1.0.41 DB-9 / 01a v2.13 BD-3 (owner R7): a drawer shift whose expected cash is above this gets the "Cash drop
   // karein" prompt (no amount shown); absent = 100 000 major units (DRAWER_DROP_LIMIT_MAJOR); R29 additive
   drawer_drop_limit_minor: Int.min(0).optional(),
+  // ⚠️ 05 v1.0.111 BD-2 (owner 2026-12-31): the amount above which a bill asks for the buyer's details; absent = the
+  // jurisdiction rule's `buyer_id.threshold_minor`. R29 additive in the stored JSONB document
+  buyer_id_threshold_minor: Int.min(1).optional(),
   petty_categories: z.array(PettyCategory).superRefine(uniqueBy((c) => c.category_id, 'category_id')),
   // ⚠️ 05 v1.0.50 S1 (owner 2026-11-30 DESK simplify): card machines are not a product concept — `card_machines` is gone
   // from the document (R29: an old document's field is stripped by the parse, never refused). A card is a payment

@@ -70,7 +70,8 @@ export const DEFAULT_ROLES: readonly DefaultRole[] = [
       approvedByManager('remove-service-charge'),
       approvedByManager('reopen-bill'),
       approvedByManager('remove-comp'),
-      approvedByManager('close-without-buyer-id'),
+      // ⚠️ 05 v1.0.111 BD-3 (owner 2026-12-31): skipping the buyer's details needs no approval by default
+      allowed('close-without-buyer-id'),
       // ⚠️ Changed by 01b v1.8.1 (owner ruling 2026-11-12, Q-23): the kiosk serves its counter takeaways.
       // Existing tenants get it from 0020_cashier_mark_served.sql (Q-34).
       allowed('mark-served'),
