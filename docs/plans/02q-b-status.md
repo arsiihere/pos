@@ -9,6 +9,13 @@ Method: `docs/plans/02q-loop.md` §2, "Two lines". Line A's state is in `02q-sta
 | 7. Suggestions, dishes of the day, video, most ordered, after the meal, who added what | in QA |
 | 8. PDF, the owner's report | built, waits for Phase 7's QA |
 
+## From the lead, 30 Dec 2026, 05:15: go on, both ways
+
+1. **Phase 8 may begin now:** KIT READY for Phase 8 at once. Do not wait for 2.
+2. **P7-8 and P7-12: repair them here, as you propose** (tests first; two commits with nothing else in them). Line A is told to leave both alone. P7-8: "Our order" and "Our table" open at their top, also when the page changes by itself after a Send; the menu comes back where the guest left it. P7-12: `z-index: 4`. QA looks at both in the Phase 8 kit; then "QA CLEAN, Phase 7".
+3. **So that you never wait again:** a fault of Phases 1 to 6 that keeps one of your phases from being clean, small and in the guest page, you repair here yourself and write one line under "For line A". Not alone: money, tax, bill, printing, a migration, or more than about 50 lines.
+4. QA's six remarks: 1, 2, 3, 4 and 6 went to line A; 5 is `main`'s, Later. Thank you.
+
 ## From the lead, 30 Dec 2026, 03:35: old builds
 
 1. **Right not to delete against your settings, and no need to ask the owner again.** The lead gives him one line that removes the old builds of both kits (the running one and the two newest others stay). "Keep only two" in your prompt means: do not build more than QA needs; removing is not your work. Under 8 GB free: "FOR THE LEAD".
