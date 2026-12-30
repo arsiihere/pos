@@ -1,4 +1,4 @@
-// 12 v1.10 CH-5, second round (12r RC-8, QA R-55, a blocker): a rider marked Came back and nobody has said where the bag is.
+// 12 v1.11 CH-5, second round (12r RC-8, QA R-55, a blocker): a rider marked Came back and nobody has said where the bag is.
 // Until then nothing changes what the order costs: every command of the hub that can, and the approval of a request asked
 // before, is refused `DELIVERY_BILL_FROZEN { state: 'came_back' }`. The commands are named one by one: a new command is in
 // neither list and fails the first test, so its writer decides.

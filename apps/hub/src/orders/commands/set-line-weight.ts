@@ -50,7 +50,7 @@ function setLineWeight(ctx: CommandCtx, p: Payload): { events: EventDraft[]; res
   const row = ctx.tx.db.prepare(READ).get(p.order_item_id) as Row | undefined;
   if (row === undefined) throw new DomainError('ORDER_NOT_FOUND', { order_item_id: p.order_item_id });
   if (row.billed_at !== null) throw new DomainError('ORDER_BILLED', { order_id: row.order_id });
-  if (row.order_type === 'delivery') requireBagChecked(ctx.tx.db, row.order_id); // ⚠️ 12 v1.10 CH-5 (QA R-55)
+  if (row.order_type === 'delivery') requireBagChecked(ctx.tx.db, row.order_id); // ⚠️ 12 v1.11 CH-5 (QA R-55)
   const copy = row.added === null ? null : (JSON.parse(row.added) as Copy);
   // §3.6: a weighed line is an item line with requires_weighing (01c V18: never a deal part, never a linked option).
   if (copy === null || copy.line_kind !== 'item' || !copy.requires_weighing) throw new DomainError('LINE_NOT_WEIGHED', { order_item_id: p.order_item_id });

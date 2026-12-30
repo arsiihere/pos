@@ -147,7 +147,7 @@ describe('[12 #2] DispatchTrip', () => {
     expect((await dispatch([v.order_id])).error).toMatchObject({ details: { order_id: v.order_id, reason: 'cancel_pending' } });
   });
 
-  it('[12 v1.10 R-2, 12r QA R-52] an addition that was removed before cooking, or voided after it, does not stop the send; the live orders must all be ready; only live dishes are served', async () => {
+  it('[12 v1.11 R-2, 12r QA R-52] an addition that was removed before cooking, or voided after it, does not stop the send; the live orders must all be ready; only live dishes are served', async () => {
     const removed = await placed();
     ready(removed.order_id);
     const a1 = await placed({ adds_to: removed.order_id });
@@ -405,7 +405,7 @@ describe('[12 R-6, 03c P-1] the rider slip', () => {
     }
   });
 
-  it('[12 v1.10 R-2, 12r QA R-52] after an addition was removed the slip is the slip of the order without it', async () => {
+  it('[12 v1.11 R-2, 12r QA R-52] after an addition was removed the slip is the slip of the order without it', async () => {
     printer('device', dispatcher().deviceId);
     const [plain, cut] = [await placed(), await placed()];
     const add = await placed({ adds_to: cut.order_id });

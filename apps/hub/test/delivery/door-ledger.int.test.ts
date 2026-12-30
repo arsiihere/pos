@@ -1,4 +1,4 @@
-// 12r v0.10 DP-12b, DP-16, §3.7a row 6 (05 v1.0.111 rows B-1 (h), B-4): the rider's ledger. §10.1 test R9b's ledger half: a debt closed by a
+// 12r v0.10 DP-12b, DP-16, §3.7a row 6 (05 v1.0.112 rows B-1 (h), B-4): the rider's ledger. §10.1 test R9b's ledger half: a debt closed by a
 // return, a payment charged to him, lifted, and what he had repaid given back: the same in every reader of `rider_receivables`.
 import type { ReportDocInput } from '@pos/domain';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';

@@ -84,7 +84,7 @@ export const SetDeliveryAddress = defineCommand({
     // CR-4 / CH-2: re-run the charge while unpaid, not OUT, not comped (0–1: billed or a live payment)
     const old_charge = k.charge_minor ?? 0;
     let charge_minor = old_charge;
-    // ⚠️ 12 v1.10 CH-5, second round (QA R-55): the same area never re-prices, a charge a manager set stays
+    // ⚠️ 12 v1.11 CH-5, second round (QA R-55): the same area never re-prices, a charge a manager set stays
     const repricable = area.area_id !== k.area_id && (k.charge_comped ?? 0) === 0 && !deliveryChargeLocked(db, k.bill_key);
     if (repricable) {
       const rules = delivery.charge_rules.map((r) => ({ area_id: r.area_id, min_amount_minor: r.min_amount_minor, max_amount_minor: r.max_amount_minor, charge_minor: r.charge_minor }));

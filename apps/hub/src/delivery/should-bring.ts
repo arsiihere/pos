@@ -1,4 +1,4 @@
-// 12r v0.11 §4.3 row D-2 (12 v1.10 DR-2; QA R-02): what a rider should bring for one OUT / DELIVERED order as the settle opens.
+// 12r v0.11 §4.3 row D-2 (12 v1.11 DR-2; QA R-02): what a rider should bring for one OUT / DELIVERED order as the settle opens.
 // One rule for Q1 `to_hand_in_minor` and Q2 `should_bring_minor`; the change money comes on top.
 import type Database from 'better-sqlite3';
 

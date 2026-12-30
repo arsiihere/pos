@@ -42,18 +42,32 @@ export function urduDigits(text: string): string {
   return text.replace(/[0-9]/g, (d) => URDU_DIGITS[Number(d)]!);
 }
 
-/** IM-7: the advance width of `text` in dots at `size` px; a character the table lacks measures as "n". */
+/**
+ * IM-7: the advance width of `text` in dots at `size` px; a character the table lacks measures as "n". QA N-2: the
+ * Figtree files call their family "Figtree Light", so the hub's engine does not find "Figtree" and draws Bricolage
+ * Grotesque in its place: of the two widths the larger counts, so that a text has room in either.
+ */
 export function measureSlipText(text: string, font: SlipFontKey, size: number, letterSpacing = 0): number {
   const table = SLIP_FONT_WIDTHS[font];
   const fallback = table['n'] ?? 550;
   let units = 0;
-  for (const ch of text) units += table[ch] ?? fallback;
+  const drawn = font.startsWith('figtree') ? SLIP_FONT_WIDTHS.bricolage800 : table;
+  for (const ch of text) units += Math.max(table[ch] ?? fallback, drawn[ch] ?? 0);
   return (units * size) / 1000 + letterSpacing * [...text].length;
 }
 
 /** IM-7: words into lines of at most `max` dots; after `maxLines` the last line ends with "…". */
 export function wrapSlipText(text: string, font: SlipFontKey, size: number, max: number, maxLines = 2): string[] {
-  const words = text.trim().split(/\s+/).filter((w) => w !== '');
+  // QA N-2: one word wider than the line goes on below, it never runs into the price
+  const words = text.trim().split(/\s+/).filter((w) => w !== '').flatMap((w) => {
+    const parts = [''];
+    for (const ch of w) {
+      const next = parts.at(-1)! + ch;
+      if (next.length > 1 && measureSlipText(next, font, size) > max) parts.push(ch);
+      else parts[parts.length - 1] = next;
+    }
+    return parts;
+  });
   const lines: string[] = [];
   let cur = '';
   for (const word of words) {
@@ -78,6 +92,10 @@ const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replac
 type TextBlock = Extract<DocBlock, { text: string }>;
 const isText = (b: DocBlock): b is TextBlock => 'text' in b;
 
+/** the dots a dish's name starts after its count */
+const NAME_DENT = 52;
+const ITEM = /^(\d+(?:\.\d+)?(?:\s?(?:kg|g|ml|L|l))?)\s+(\S.*)$/;
+
 /** The ink of one Urdu word: where it starts after x, and its width (the hub asks the same engine that draws it). */
 export type MeasureUrdu = (word: string, size: number) => { dx: number; width: number };
 
@@ -90,8 +108,6 @@ interface UrduRun {
   /** no space before it */
   glued: boolean;
 }
-// Figtree draws a little wider than the table says
-const LATIN_WIDER = 1.06;
 const RUNS = /[A-Za-z0-9+-](?:[!-~]*[A-Za-z0-9%])?|[!-~]|[،۔؟]|[^!-~،۔؟]+/g;
 const MIRROR: Record<string, string> = { '(': ')', ')': '(' };
 
@@ -153,7 +169,7 @@ class Canvas {
     const latin = Math.round(size * 0.88);
     const gap = size * 0.28;
     const runs = urduRuns(text, latinDigits).map((r) => {
-      const ink = r.latin ? { dx: 0, width: measureSlipText(r.text, 'figtree700', latin) * LATIN_WIDER } : measure(r.text, size);
+      const ink = r.latin ? { dx: 0, width: measureSlipText(r.text, 'figtree700', latin) } : measure(r.text, size);
       return { ...r, ...ink };
     });
     type Run = (typeof runs)[number];
@@ -220,6 +236,8 @@ export function slipSvg(doc: Doc, qr: QrModules, measureUrdu?: MeasureUrdu): { s
   const pic = doc.picture ?? { brand: '', initials: null };
   const c = new Canvas(measureUrdu);
   let brandDone = false;
+  // QA N-2: the column of the last dish's name; its options stand under it
+  let nameX = PAD + NAME_DENT;
   const blocks = doc.blocks;
   for (let i = 0; i < blocks.length; i++) {
     const b = blocks[i]!;
@@ -321,11 +339,11 @@ export function slipSvg(doc: Doc, qr: QrModules, measureUrdu?: MeasureUrdu): { s
       continue;
     }
     if (sides !== null) {
-      const item = /^(\d+(?:\.\d+)?(?:\s?[a-z]{1,3})?)\s+(\S.*)$/.exec(sides.left);
+      const item = ITEM.exec(sides.left);
       const amountFont: SlipFontKey = b.bold === true ? 'mono700' : 'mono500';
       if (item !== null) {
         const qtyText = /^\d+$/.test(item[1]!) ? `${item[1]!}×` : item[1]!;
-        const nameX = PAD + 52;
+        nameX = PAD + Math.max(NAME_DENT, Math.ceil(measureSlipText(qtyText, 'mono700', 21)) + 12);
         const amountW = measureSlipText(sides.right, amountFont, 21);
         const lines = wrapSlipText(item[2]!, b.bold === true ? 'figtree700' : 'figtree500', 22, RIGHT - nameX - amountW - 16);
         c.text(PAD, c.y + 24, qtyText, 'mono700', 21);
@@ -353,8 +371,8 @@ export function slipSvg(doc: Doc, qr: QrModules, measureUrdu?: MeasureUrdu): { s
     }
     if (/^\s{2,}\S/.test(raw)) {
       // an item's option, under its name
-      const lines = wrapSlipText(raw.trim(), 'figtree400', 17, RIGHT - PAD - 52);
-      lines.forEach((l, k) => c.text(PAD + 52, c.y + 16 + k * 22, l, 'figtree400', 17));
+      const lines = wrapSlipText(raw.trim(), 'figtree400', 17, RIGHT - nameX);
+      lines.forEach((l, k) => c.text(nameX, c.y + 16 + k * 22, l, 'figtree400', 17));
       c.y += 6 + lines.length * 22;
       continue;
     }

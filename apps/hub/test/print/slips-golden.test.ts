@@ -336,7 +336,7 @@ describe('[12 v1.7 DB-1] delivery bill = the golden render', () => {
       expect(qrPayloads(doc, cols), 'no bill-code QR on the delivery bill').toEqual([]);
     });
 
-    // ⚠️ 12r v0.10 DP-2 (03c v1.0.44 P-1): `door_card_enabled` on
+    // ⚠️ 12r v0.10 DP-2 (03c v1.0.45 P-1): `door_card_enabled` on
     it(`[12r DP-2] delivery-bill-card.${mm}`, () => {
       const base = input();
       const doc = buildCheckBillDoc({ ...base, totals_by_mode: [...base.totals_by_mode!, { name: 'Card', rate_bp: 500, total_minor: 157_500 }] }, docCtx(cols));
@@ -454,7 +454,7 @@ describe('[12 R-6, 03c P-1] rider slips = the golden renders', () => {
   for (const [cols, mm] of WIDTHS) {
     for (const [name, input] of [
       ['rider-slip-collect', RIDER],
-      // ⚠️ 12r v0.10 DP-2 (03c v1.0.44 P-1): `door_card_enabled` on, the card at the wallets' price and at its own
+      // ⚠️ 12r v0.10 DP-2 (03c v1.0.45 P-1): `door_card_enabled` on, the card at the wallets' price and at its own
       ['rider-slip-collect-card', { ...RIDER, collect: ['Cash Rs 1,740', 'JazzCash / Easypaisa / Card Rs 1,580'] }],
       ['rider-slip-collect-card-own-price', { ...RIDER, collect: [...RIDER.collect!, 'Card Rs 1,620'] }],
       ['rider-slip-paid', { ...RIDER, landmark: null, collect: null }],
@@ -516,7 +516,7 @@ describe('[12 v1.6 S-4, 03c P-1] the settlement slip = the golden renders', () =
   }
 });
 
-// 12r v0.10 §6.4a (03c v1.0.44 row P-1): the door return slip = the golden renders
+// 12r v0.10 §6.4a (03c v1.0.45 row P-1): the door return slip = the golden renders
 const DOOR_RETURN: DoorReturnSlipInput = {
   copy: false,
   branch_name: 'Arif Chatkhara - Lake City',

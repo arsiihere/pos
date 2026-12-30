@@ -5607,7 +5607,7 @@ export const en = {
   'alert.rider_short.name': 'Rider short',
   'alert.rider_short.card': 'Rider short · {identifier} · {amount}',
   'alert.rider_short.lock': 'Rider short · {requester}',
-  // ⚠️ 12r v0.10 row K-1 (01d v1.3.49)
+  // ⚠️ 12r v0.10 row K-1 (01d v1.3.50)
   'alert.door_payment_return.name': 'Give back a door payment',
   'alert.door_payment_return.card': 'Give cash back for a door payment · {identifier}',
   'alert.door_payment_return.lock': 'Door payment return · {requester}',
@@ -5837,7 +5837,7 @@ export const en = {
   'billing.report.rider.repaid': 'Owed repaid',
   'billing.report.rider.written_off': 'Owed written off',
   'billing.report.rider.extra': 'Extra',
-  // ⚠️ 12r v0.10 (05 v1.0.111)
+  // ⚠️ 12r v0.10 (05 v1.0.112)
   'billing.report.rider.covered': 'Owed, closed by a return',
   'billing.report.rider.charged': 'Not received, charged to him',
   'billing.report.rider.lifted': 'Charge taken off him',

@@ -73,7 +73,7 @@ const NOTE_NOW_COLUMN = `CASE a.kind
       WHERE t.subject_id = json_extract(a.values_json, '$.entry_id') AND t.field = 'note')
   END AS note_now`;
 
-// ⚠️ 12r v0.10 (row B-2; 01d v1.3.49): what the manager checks before he approves a door payment's return: the number and the amount
+// ⚠️ 12r v0.10 (row B-2; 01d v1.3.50): what the manager checks before he approves a door payment's return: the number and the amount
 // the cashier found (`door_return_requests`, else what is known of a counted payment), the phone's price, the picture, what
 // the rider tapped; the amounts are the request's own (the approval refuses if they changed). Same statement, answerers only.
 const DOOR_RETURN_COLUMN = `CASE a.kind WHEN 'door_payment_return' THEN (

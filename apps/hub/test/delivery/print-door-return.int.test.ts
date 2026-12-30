@@ -1,4 +1,4 @@
-// 12r v0.10 §6.4a `PrintDoorReturnSlip` (03c v1.0.44 row P-1; §10.1 test R8's slip): the slip of an approved return. The
+// 12r v0.10 §6.4a `PrintDoorReturnSlip` (03c v1.0.45 row P-1; §10.1 test R8's slip): the slip of an approved return. The
 // approval's own rows are written here as #17 and its answer leave them (01d alert, `DoorPaymentReturned` on the order's stream).
 import { renderDocText, type Doc } from '@pos/domain';
 import { DoorPaymentReturned, DoorPaymentReturnedPayload, draftOf } from '@pos/events';

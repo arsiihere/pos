@@ -908,7 +908,7 @@ describe('[12r 3.10] payments taken at the door', () => {
   });
 });
 
-// ⚠️ 12r QA R-09 (12 v1.9 §8 "Refused items", CH-5, 12-Q34, test 58): the customer took the order, but not one dish of it.
+// ⚠️ 12r QA R-09 (12 v1.10 §8 "Refused items", CH-5, 12-Q34, test 58): the customer took the order, but not one dish of it.
 // D48 = 1 Handi, D49 = 2 Handi, Rs 1,740 each: one of D49 refused and approved, Kashif brings 1,740 + 1,740.
 describe('[12r R-09] Refused an item in the settle', () => {
   type Pending = NonNullable<SeatingLine['pending_comp']>;

@@ -230,7 +230,7 @@ function closePettyRequests(
   const open = alerts
     .listOpen(ctx.tx.db, { subject: { stream_type: 'shift', stream_id: shift_id } })
     .filter((a) => (a.kind === 'petty_cash' || a.kind === 'petty_settle') && (a.values as { shift_id?: unknown }).shift_id === shift_id); // 1
-  // ⚠️ 12r v0.9 (row K-1; 01d v1.3.49): and its open door payment returns — the drawer that would pay is closed; their subject
+  // ⚠️ 12r v0.9 (row K-1; 01d v1.3.50): and its open door payment returns — the drawer that would pay is closed; their subject
   // is the order, so a second lookup
   open.push(...alerts.listOpen(ctx.tx.db, { kind: 'door_payment_return' }).filter((a) => (a.values as { shift_id?: unknown }).shift_id === shift_id)); // 1
   if (open.length === 0) return { events: [], closed: [] };

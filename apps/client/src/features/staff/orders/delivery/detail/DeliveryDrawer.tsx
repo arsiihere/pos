@@ -736,7 +736,7 @@ export function AddressSheet(p: {
   const preview =
     delivery === null || area === ''
       ? null
-      : addressPreview({ delivery, from_area_name: p.row.area_name, to_area_id: area, amount_minor: p.amountMinor, promised_at: p.row.promised_at, came_back: p.row.state === 'came_back', now: p.shell.clock.nowMs(), charge_locked: p.chargeLocked || area === current /* ⚠️ 12 v1.10 CH-5 (QA R-55): the same area never re-prices */ });
+      : addressPreview({ delivery, from_area_name: p.row.area_name, to_area_id: area, amount_minor: p.amountMinor, promised_at: p.row.promised_at, came_back: p.row.state === 'came_back', now: p.shell.clock.nowMs(), charge_locked: p.chargeLocked || area === current /* ⚠️ 12 v1.11 CH-5 (QA R-55): the same area never re-prices */ });
   const english = printable(text) && printable(landmark);
   const ready = area !== '' && (savedId !== null || (text.trim() !== '' && english)) && !p.busy;
   return (

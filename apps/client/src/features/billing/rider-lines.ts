@@ -24,7 +24,7 @@ export function riderMoneyLines(x: ReportRider): RiderMoneyLine[] {
       ['billing.report.rider.repaid', x.owed_repaid_minor],
       ['billing.report.rider.written_off', x.owed_written_off_minor],
       ['billing.report.rider.extra', x.extra_minor],
-      // ⚠️ 12r v0.10 (05 v1.0.111 B-1 (h))
+      // ⚠️ 12r v0.10 (05 v1.0.112 B-1 (h))
       ['billing.report.rider.covered', x.owed_covered_minor ?? 0],
       ['billing.report.rider.charged', x.owed_charged?.amount_minor ?? 0, x.owed_charged?.count],
       ['billing.report.rider.lifted', x.owed_lifted_minor ?? 0],

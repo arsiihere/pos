@@ -54,6 +54,14 @@ describe('[02a v1.1.29 DN-88, QA21-23] the dine screens are Urdu on an Urdu tabl
     for (const k of ['served.title', 'comp.do', 'remove.title', 'void.toast.asked', 'sheet.read_only_holder'] as const) expect(keys.has(k)).toBe(true);
   });
 
+  // QA S-2: the PIN box's title and the line under Approve / Reject stood in English in an Urdu request
+  it('[01d QA S-2] a request is answered in Urdu, the PIN words too', () => {
+    for (const k of ['answer.pin_title_approve', 'answer.pin_title_reject', 'void.answer.pin_both'] as const) {
+      expect(ur[k], k).toMatch(/[\u0600-\u06FF]/);
+      expect(holes(ur[k]!)).toEqual(holes(en[k]));
+    }
+  });
+
   it('every key a dine screen names has Urdu', () => {
     const missing = [...dineKeys()].filter(([k]) => ur[k] === undefined).map(([k, file]) => `${k} (${file})`);
     expect(missing).toEqual([]);

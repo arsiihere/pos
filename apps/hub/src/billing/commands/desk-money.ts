@@ -19,7 +19,7 @@
 //   it), and the amount is a shortage on the shift that took it (shift view `not_received_minor`, its count's expected
 //   and difference, the X / Z `not_received` line). One trail row `payment_not_received`. No reopen, no request.
 //   Statements: the payment (1), the note (1).
-//   ⚠️ Changed by 12r v0.10 (DP-12, DP-12b; 05 v1.0.111 row B-1 (c) – (e)): a payment taken at the door (a
+//   ⚠️ Changed by 12r v0.10 (DP-12, DP-12b; 05 v1.0.112 row B-1 (c) – (e)): a payment taken at the door (a
 //   `delivery_door_payments.payment_id` names it). *Not received* needs `charge`: `cashier` (her shift's shortage, as
 //   above), `rider` (12's ledger: the order's cash price of that settle + "too much" already handed out, less the free extra
 //   cash he brought for it) or `restaurant` (a loss). Any answer may be changed at any time; every change away from Rider

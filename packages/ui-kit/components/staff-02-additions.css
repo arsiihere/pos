@@ -174,3 +174,42 @@ html[data-kb="up"] .pu.staff.phone .ph-band:not(:has(> .abns--phone > *, > .phon
 /* ⚠️ 02b v1.0.72 OO-1: a table's long name in the open orders' tile */
 .pu.staff .oo__id.long { padding-inline: 8px; font-size: 20px; line-height: 1.15; letter-spacing: 0; text-align: center; }
 .pu.staff .oo__id.long bdi { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+
+/* ⚠️ 02b v1.0.73 LF-3 (QA N-1): "Drinks first?" (02a DN-7) — both answers whole and side by side: the words take a second
+   line inside their button (the second button ran past the screen's edge). The question grows no taller, so Send stays in
+   view on the 1000 × 528 tablet */
+.tk-serve.dn-ask .tk-pick button { min-width: 0; padding-block: 2px; white-space: normal; line-height: 1.2; text-wrap: balance; }
+/* Urdu's tall letters: more room between the two lines, the button as tall as both */
+[dir="rtl"] .tk-serve.dn-ask .tk-pick button { min-height: 64px; padding-block: 0 4px; font-size: 15px; line-height: 1.9; }
+
+/* ⚠️ 02b v1.0.73 LF-4 (QA S-1): Urdu floor — a free table's seats on one row, with room under "free" (Urdu's tall letters
+   at 22 px / 1.15 stood in the row above) */
+[dir="rtl"] .dn-t--free .dn-t__n { margin-block-start: 10px; font-size: 17px; line-height: 1.9; white-space: nowrap; }
+
+/* ⚠️ 02b v1.0.73 LF-5 (QA S-4): the dine-in order on a low tablet (layout.ts LOW_QUERY), as the takeaway's DN-B84: the
+   panel scrolls as one box — the head, the dishes, "Drinks first?" (Cart.tsx) — and its lower foot with Send stays in view */
+@media (min-width: 761px) and (max-height: 640px) {
+  .pu.staff .osc:not(.osc--tk) > .cart.cart { overflow-y: auto; overscroll-behavior: contain; scroll-padding-bottom: calc(var(--cart-foot-h, 0px) + 8px); }
+  .pu.staff .osc:not(.osc--tk) > .cart.cart > :not(.cart__foot) { flex: none; }
+  .pu.staff .osc:not(.osc--tk) > .cart.cart > .lines { flex: 1 0 auto; min-height: auto; overflow: visible; }
+  .osc:not(.osc--tk) > .cart > .cart__head { padding: 6px 16px 2px; }
+  .osc:not(.osc--tk) > .cart > .lines > .lines__ask { padding: 4px 0 8px; }
+  .osc:not(.osc--tk) > .cart > .cart__foot { position: sticky; bottom: 0; z-index: 1; flex: none; gap: 8px; padding: 8px 16px 10px; background: var(--surface); }
+  .osc:not(.osc--tk) > .cart > .cart__foot .ring { width: 40px; height: 40px; }
+  .osc:not(.osc--tk) > .cart > .cart__foot .total strong { font-size: 26px; }
+  .osc:not(.osc--tk) > .cart > .cart__foot .btn { min-height: 48px; }
+}
+
+/* ⚠️ 02b v1.0.73 LF-6 (QA S-5): a weight and its unit stand on one row in the order, in the box "Sent" and in the
+   table's sheet, as at the desk (05 PC-9); a wide one moves its own name, counts keep their column */
+.sl:has(> .q) { grid-template-columns: minmax(40px, max-content) minmax(0, 1fr) auto; }
+.ol { grid-template-columns: minmax(34px, max-content) minmax(0, 1fr) auto; }
+.lines .ln { grid-template-columns: minmax(44px, max-content) minmax(0, 1fr) auto; }
+.sl .q, .ol__q, .lines .ln__q { white-space: nowrap; }
+
+/* ⚠️ 02b v1.0.73 LF-7 (QA S-6): the card's badge ends at the photo's edge and grows over the photo, never over the name;
+   it reads left to right itself, so the Urdu card names its side */
+.mi .qty { white-space: nowrap; }
+.mi--h:not(.mi--tk) > .qty { left: auto; right: calc(100% - 116px); }
+[dir="rtl"] .mi--h:not(.mi--tk) > .qty { right: auto; left: calc(100% - 116px); }
+.mi--tk:has(> .qty--w) .tk-tile__top { padding-right: 78px; }

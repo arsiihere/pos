@@ -126,7 +126,7 @@ function raiseRemoval(
 function removeServiceCharge(ctx: CommandCtx, p: RemovePayload): { events: EventDraft[]; result: unknown } {
   const { head, events, created } = ensureBill(ctx, p.bill_ref); // 1
   const bill_id = requireOpen(head);
-  requireDeliveryNotFrozen(ctx.tx.db, head.bill_key); // ⚠️ 12 v1.10 CH-5 (QA R-55): 0 statements off a delivery, 1 on one
+  requireDeliveryNotFrozen(ctx.tx.db, head.bill_key); // ⚠️ 12 v1.11 CH-5 (QA R-55): 0 statements off a delivery, 1 on one
   if (head.state === 'partly_paid') throw new DomainError('BILL_PARTLY_PAID', { bill_id });
   if (!chargeApplied(head)) throw new DomainError('SERVICE_CHARGE_NOT_APPLIED', { bill_id });
   const staff_id = ctx.actor.staffId;
@@ -181,7 +181,7 @@ export function applyRemoveServiceCharge(ctx: AlertApplyCtx<RemoveServiceChargeV
   const { head, missing } = openBillOf(ctx.tx.db, { bill_id: v.bill_id }, ctx.state.business_day?.business_date ?? null); // 1
   if (missing) throw new DomainError('BILL_NOT_FOUND', { bill_id: v.bill_id });
   requireOpen(head);
-  requireDeliveryNotFrozen(ctx.tx.db, head.bill_key); // ⚠️ 12 v1.10 CH-5 (QA R-55): refused, the request stays open
+  requireDeliveryNotFrozen(ctx.tx.db, head.bill_key); // ⚠️ 12 v1.11 CH-5 (QA R-55): refused, the request stays open
   // owner R-58 (05 v1.0.12 §9): the charge was removed meanwhile (e.g. a direct remove while this request was open)
   if (!chargeApplied(head)) throw new DomainError('SERVICE_CHARGE_NOT_APPLIED', { bill_id: v.bill_id });
   return [

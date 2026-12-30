@@ -230,7 +230,7 @@ test('[DP-16] he hands in cash for an order he marked Came back: it is named, an
   expect(keyOf(a).state).toBe('settled');
 });
 
-// ⚠️ 12r QA R-09 (12 v1.9 §8 "Refused items", CH-5, 12-Q34): one of two dishes was not taken; a manager says yes on his own device
+// ⚠️ 12r QA R-09 (12 v1.10 §8 "Refused items", CH-5, 12-Q34): one of two dishes was not taken; a manager says yes on his own device
 for (const lang of ['en', 'ur'] as const)
   test(`[R-09] (${lang}) one of two dishes refused: asked under Change, Settle refused in words while it waits, then one dish less and short 0`, async ({ browser, request }, info) => {
     const [a] = (await ready(request, 1)) as [string];

@@ -123,7 +123,7 @@ export const ZReportSchema = obj({
       signoff_state: z.string().nullable(),
       // ⚠️ 05 v1.0.57 P8 (R6-10, R29 additive): Not received marked after the shift closed — its own lines, its own sign-off
       // ⚠️ 05 v1.0.59 QA7-1 (R7-1, R29 additive): + the manager who marked it (the sign-off); `signoff_state` null from v1.0.59
-      // ⚠️ Changed by 12r v0.10 (DP-12b, 05 v1.0.111 row B-1 (e)): a minus = taken off her after the close (every stored one is ≥ 0)
+      // ⚠️ Changed by 12r v0.10 (DP-12b, 05 v1.0.112 row B-1 (e)): a minus = taken off her after the close (every stored one is ≥ 0)
       after_close: z.array(obj({ mode_name: z.string(), amount_minor: Minor, signoff_state: z.string().nullable(), by_staff_id: z.string().optional() })).optional(),
       // ⚠️ 05 v1.0.62 QA9-20 (R9-20, R29 additive): the shift's open / close times (null = open)
       opened_at: z.number().int().optional(),
@@ -212,7 +212,7 @@ export const ZReportSchema = obj({
         delivered: Count,
         came_back: Count,
         avg_delivered_minutes: Count.nullable(),
-        // ⚠️ 12r v0.10 (05 v1.0.111 B-1 (h), R29 additive)
+        // ⚠️ 12r v0.10 (05 v1.0.112 B-1 (h), R29 additive)
         owed_covered_minor: NonNegativeMinor.optional(),
         owed_charged: obj({ count: Count, amount_minor: NonNegativeMinor }).optional(), // 12r QA R-74
         owed_lifted_minor: NonNegativeMinor.optional(),
@@ -229,7 +229,7 @@ export const ZReportSchema = obj({
       door_open: obj({ count: Count, amount_minor: NonNegativeMinor }).optional(),
       door_not_checked: obj({ count: Count, amount_minor: NonNegativeMinor }).optional(),
     }),
-    // ⚠️ 12r v0.10 §11.1 (05 v1.0.111 B-1 (f), R29 additive)
+    // ⚠️ 12r v0.10 §11.1 (05 v1.0.112 B-1 (f), R29 additive)
     door: obj({ returned: obj({ count: Count, amount_minor: NonNegativeMinor }), proved_later: z.array(obj({ mode_name: z.string(), amount_minor: NonNegativeMinor })) }).optional(),
   }).optional(),
 }) satisfies z.ZodType<ReportDocInput>;

@@ -37,7 +37,7 @@ export interface TkRemoveProps {
   onBill(): void;
   /** ⚠️ 12 v1.6 QA R3-26 minors: the dismiss button's text (a delivery: "Keep order"); absent = "Keep" */
   keepLabel?: string | undefined;
-  /** ⚠️ 12r QA R-12 (12 v1.9 D-5): a delivery that came back — its dishes read "served" from the send, yet nobody has them:
+  /** ⚠️ 12r QA R-12 (12 v1.10 D-5): a delivery that came back — its dishes read "served" from the send, yet nobody has them:
    *  they are listed (Void approval). Absent = a served dish is with the customer and is not listed */
   servedToo?: boolean | undefined;
 }
