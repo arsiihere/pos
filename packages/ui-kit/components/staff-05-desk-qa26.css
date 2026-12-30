@@ -52,3 +52,8 @@
   .dk-root:not(.dk-root--tablet) .dk-pay .dk-qrbox .money { font-size: 28px; }
   .dk-root:not(.dk-root--tablet) .dk-pay .dk-pad button { min-height: 56px; font-size: 22px; }
 }
+
+/* ⚠️ 05 v1.0.110 PC-9 (QA S-3): a line's quantity stands whole on one row ("12.25 kg"); a wider one moves its name, as on
+   the paper (03c IM-10). Counts keep the 56 px column */
+.dk-ln { grid-template-columns: minmax(56px, max-content) minmax(0, 1fr) auto; }
+.dk-ln .q { white-space: nowrap; }

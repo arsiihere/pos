@@ -1,3 +1,8 @@
+// S35 f keeps node:* out of the browser code; this test reads the ui-kit CSS source from disk (as pass/css-qa26.test.ts)
+/* eslint-disable no-restricted-imports */
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+/* eslint-enable no-restricted-imports */
 import type { CustomerCard } from '@pos/domain';
 import type { SnapshotDelivery } from '@pos/events';
 import { act } from 'react';
@@ -12,6 +17,8 @@ import { DeliveryPanel, type CardState, type DeliveryPanelProps } from './Delive
 // "Longer than usual" (DR-14), the read-back line. Was: 12 v1.4 §8 "Delivery — New order" (frames OrderNew, OrderRegular, OrderNewCustomer, OrderPayFirst, OrderPermitWait,
 // OrderMasked): phone → card; saved-address picker or New + Save for next time; COD pre-selected; a blacklisted number
 // pays first unless a manager allowed cash once; the charge preview and the area minimum.
+
+const INTAKE_CSS = readFileSync(join(__dirname, '../../../../../../../../packages/ui-kit/components/staff-12-delivery-intake.css'), 'utf8');
 
 const CFG: SnapshotDelivery = {
   enabled: true,
@@ -89,6 +96,15 @@ describe('[12 v1.6 §8 QA] the delivery panel', () => {
     expect(q('[data-read-back-charge]')?.textContent).toContain('\u2066Rs 120\u2069');
     expect(q('[data-read-back-change]')?.textContent).toContain('\u2066Rs 280\u2069');
     expect(q('[data-read-back-total]')?.textContent).toMatch(/^\u2066Rs [0-9,]+\u2069$/);
+  });
+
+  // QA line B, M-5: "Rs" ended one row and its number began the next
+  it('[12 v1.8 RB-1] every amount and the time of the read-back is one piece that never breaks over two rows', () => {
+    const { q } = setup({ ...ready, pays_with_minor: 100_000 }, { kind: 'card', card: card() }, { lines: [{ qty: 1, name: 'Naan' }] });
+    const islands = q('[data-read-back]')!.textContent!.match(/\u2066[^\u2069]*\u2069/g)!;
+    expect(islands.length).toBeGreaterThanOrEqual(3);
+    expect([...document.querySelectorAll('[data-read-back] .tk-readback__one')].map((x) => x.textContent)).toEqual(islands);
+    expect(INTAKE_CSS).toMatch(/\.tk-readback__one\s*\{[^}]*white-space:\s*nowrap/);
   });
 
   it('bug 10: the area finder shows its matches as buttons (a tap picks one) and says when nothing is found', () => {

@@ -23,6 +23,8 @@
 .dl-intake .tk-opt > span { min-width: 0; overflow-wrap: anywhere; }
 .dl-intake .tk-banner { flex-wrap: wrap; }
 .dl-intake .tk-readback { display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; border-radius: 12px; background: var(--info-tint); }
+/* ⚠️ 12 v1.8 RB-1 (QA line B, M-5): "Rs" and its number stay on one row */
+.dl-intake .tk-readback__one { white-space: nowrap; }
 .dl-intake .bchips { display: flex; flex-wrap: wrap; gap: 8px; }
 /* the area finder's visible matches (item 7) and a paused area (item 8) */
 .dl-found { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; list-style: none; }

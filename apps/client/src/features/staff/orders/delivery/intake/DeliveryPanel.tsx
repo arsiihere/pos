@@ -85,6 +85,8 @@ function withoutSavedArea(rest: CartDelivery, was: CartDelivery): CartDelivery {
 
 /** ⚠️ 12 v1.6 (QA R3-11 (3)): a left-to-right island inside a sentence of either direction (Unicode LRI … PDI) */
 const ltr = (s: string) => `\u2066${s}\u2069`;
+/** ⚠️ 12 v1.8 RB-1 (QA line B, M-5): each `ltr` piece of a read-back text in a span of its own, which never breaks over two rows */
+const oneRow = (text: string) => text.split(/(\u2066[^\u2069]*\u2069)/).map((x, i) => (i % 2 === 1 ? <span key={i} className="tk-readback__one">{x}</span> : x));
 export function DeliveryPanel(p: DeliveryPanelProps) {
   const d = p.value;
   const set = (patch: Partial<CartDelivery>) => p.onChange({ ...d, ...patch });
@@ -477,10 +479,10 @@ export function DeliveryPanel(p: DeliveryPanelProps) {
             {readBack.items !== undefined && readBack.items !== '' && <span data-read-back-items="">{`${readBack.items}. `}</span>}
             {/* ⚠️ 12 v1.6 (QA R3-11 (3)): each amount and the time is a left-to-right island (LRI … PDI), so an Urdu read-back
                 keeps "Rs 150." and "Rs 870" apart and in order */}
-            {readBack.charge_minor !== undefined && <span data-read-back-charge="">{`${t('dl.v15.delivery_line')} ${readBack.charge_minor === 0 ? t('dl.charge_free') : ltr(money(readBack.charge_minor))}. `}</span>}
-            <span data-read-back-total="">{ltr(money(readBack.total_minor))}</span> {t(readBack.how === 'cash' ? 'dl.v15.cash' : 'dl.v15.paid_first')}
-            {readBack.change_minor !== undefined && <span data-read-back-change="">{`, ${fill(t('dl.qa.bring_change'), { amount: ltr(money(readBack.change_minor)) })}`}</span>}
-            {readBack.door_ms === null ? '' : `, ${fill(t('dl.v15.door_by'), { time: ltr(timeOf(readBack.door_ms)) })}`}.
+            {readBack.charge_minor !== undefined && <span data-read-back-charge="">{oneRow(`${t('dl.v15.delivery_line')} ${readBack.charge_minor === 0 ? t('dl.charge_free') : ltr(money(readBack.charge_minor))}. `)}</span>}
+            <span data-read-back-total="">{oneRow(ltr(money(readBack.total_minor)))}</span> {t(readBack.how === 'cash' ? 'dl.v15.cash' : 'dl.v15.paid_first')}
+            {readBack.change_minor !== undefined && <span data-read-back-change="">{oneRow(`, ${fill(t('dl.qa.bring_change'), { amount: ltr(money(readBack.change_minor)) })}`)}</span>}
+            {readBack.door_ms === null ? '' : oneRow(`, ${fill(t('dl.v15.door_by'), { time: ltr(timeOf(readBack.door_ms)) })}`)}.
             {/* ⚠️ 12 v1.6 (owner D-6): the rider note too */}
             {readBack.note !== undefined && <span data-read-back-note="">{` ${fill(t('dl.rider_note_shown'), { note: readBack.note })}`}</span>}
           </span>
