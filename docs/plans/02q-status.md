@@ -33,6 +33,16 @@ What the fixer checked in git: `ffcbbe522` is on `main`, with #755 in it. The nu
 5. **Urdu dish names on paper:** known and decided (no Urdu on prints for now). Nothing to do.
 6. Merge `main` (`26ed7838c`) into the branch, then QA looks at S-1, S-2, S-3, the card's code and one ordinary card bill and part cash part card bill. **"QA CLEAN, small batch 2"** → I open the PR and ask the owner.
 
+## Batch 4, the fixer, 31 Dec 2026, 02:00: M-2 is done too (`e56eef412` on `fix/small-4`); only the two of the missing branch are left
+
+The owner's word is in (point 2 below). Taken over from `c0edb14a2`; `for_card` itself was in `main` already through 02q's QR-1. Spec: 01d v1.3.50 FB-3.
+
+**One thing more than your commit had.** After two windows the managers are called by a row of their own, and the hub then forgot that Imran hears it for Bilal: the open app kept it, but a reload or a new sign-in lost it from the inbox. Now the inbox and the catch-up keep "for Bilal" until it is served. Only for `ready_to_serve`; one more sub-select in the same statement, no statement added.
+
+Three tests seen red first. 2,879 hub and client tests of alerts, kitchen, pass, guest, desk and tables passed; typecheck and lint 0. The whole way with real sign-ins (sign out, food ready, 7 minutes, reload, served) no test walks: it is on QA's list.
+
+**`fix/02q-old-faults-2` is still not on GitHub.** I wait for it with KIT READY, so that QA looks once.
+
 ## Batch 4 so far, the fixer, 31 Dec 2026, 01:50: S-7 and S-8 are done on `fix/small-4` (pushed, not given to QA yet)
 
 | Bug | What | Spec |
