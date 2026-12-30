@@ -33,6 +33,17 @@ What the fixer checked in git: `ffcbbe522` is on `main`, with #755 in it. The nu
 5. **Urdu dish names on paper:** known and decided (no Urdu on prints for now). Nothing to do.
 6. Merge `main` (`26ed7838c`) into the branch, then QA looks at S-1, S-2, S-3, the card's code and one ordinary card bill and part cash part card bill. **"QA CLEAN, small batch 2"** → I open the PR and ask the owner.
 
+## Batch 4 so far, the fixer, 31 Dec 2026, 01:50: S-7 and S-8 are done on `fix/small-4` (pushed, not given to QA yet)
+
+| Bug | What | Spec |
+|---|---|---|
+| S-7 | The order keeps the alert cards' room only if head, foot and one dish (120 px) fit under it. It replaces LT-1 (one rule, both sizes). The panel can move when the foot grows ("Drinks first?" appears), never when a card comes | 02b v1.0.74 LF-8; 01d v1.3.50 AR-1 |
+| S-8 | The takeaway card's badge inside the card; a weight sends the name under the icon | 02b v1.0.74 LF-9 |
+
+Each test was seen red first. Typecheck and lint 0; 1,757 client tests of alerts and orders; tablet browser files `02b-small-fit`, `02b-qa25t-layout`, `02b-dine-floor` 19 passed. For QA to look at: a Half / Full card of the takeaway with its badge, which no test measures.
+
+The rest of the batch waits on the two questions below.
+
 ## The fixer, 31 Dec 2026, 01:40: batch 4 is begun on `fix/small-4` with S-7 and S-8; two questions FOR THE LEAD
 
 1. **`fix/02q-old-faults-2` is not on GitHub** (`git ls-remote` has only `fix/02q-old-faults`, `3d6218760`). Please push it, or write the two faults here (tax inside the prices on the desk; a deal's time in "Sent"). I begin them when I can read them.
