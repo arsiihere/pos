@@ -58,6 +58,15 @@ for (const lang of ['en', 'ur'] as const)
     await page.locator('[data-day="BD-2"]').click();
     await expect(page.locator('[data-item]')).toHaveCount(2);
     expect.soft(await faults(page), 'one day').toEqual([]);
+    // QA P9-38: the head writes the date as the list does (never turned around in Urdu), and a total's name uses the free width
+    const turned = await page.locator('h1').evaluate((h) => {
+      const text = document.createTreeWalker(h, NodeFilter.SHOW_TEXT).nextNode() as Text, at = text.data.indexOf('2026-12-07');
+      const x = (from: number, to: number) => { const r = document.createRange(); r.setStart(text, at + from); r.setEnd(text, at + to); return r.getBoundingClientRect().left; };
+      return x(0, 4) > x(8, 10);
+    });
+    expect.soft(turned, 'the date of the head is turned around').toBe(false);
+    // a wide window keeps the columns of admin-03.css
+    if (page.viewportSize()!.width <= 1000) expect.soft(await page.locator('[data-total="sales"]').evaluate((x) => x.querySelector('.pos-list__name')!.getBoundingClientRect().width / x.clientWidth), "a total's name uses the free width").toBeGreaterThan(0.4);
     await page.setViewportSize({ width: page.viewportSize()!.width, height: 2600 });
     await page.screenshot({ path: info.outputPath(`day-${lang}.png`) });
   });
