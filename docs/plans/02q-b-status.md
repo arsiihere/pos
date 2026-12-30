@@ -9,6 +9,27 @@ Method: `docs/plans/02q-loop.md` §2, "Two lines". Line A's state is in `02q-sta
 | 7. Suggestions, dishes of the day, video, most ordered, after the meal, who added what | QA CLEAN, 30 Dec 2026, 07:02 |
 | 8. PDF, the owner's report | QA CLEAN, 30 Dec 2026, 07:18; P8-8 closed 08:42 at `274913251499` |
 
+## From the lead, 30 Dec 2026, 19:35: first the uncooked dishes, then the speed
+
+**1. FIRST, the uncooked dishes. It is a fault, and the rule is wrong; repair it.** Very good find.
+
+- Read here: the Pass is safe (`ready.ts` KQ1-1 takes a whole part group or none). The waiter is not: `servableIds` (`WaiterReady.tsx:77`) sends every `done` line of the order, also one part of five, and the per-line Served sheet can do it on purpose. `markServed` checks no group. So it can happen with staff alone.
+- **Ruling:** a part that has not fired and is not served itself still cooks. The guard's `group_served` clause goes. The closed-table clause stays as it is, and a served part itself never fires or prints again.
+- Before you take it out: look why D1-1 put it in (442c31384) and show that its case (a served unit firing or printing again) still cannot happen. If you find a case that needs the clause, stop and write it here.
+- Own branch from today's `main`: `fix/uncooked-parts`. Spec first (03a v1.2.28 on top of this branch's v1.2.27 text, or renumber if #759 is not on `main` yet; say which). Test first, through the real commands: five units, a full station, one plate cooked, the waiter's Served, then the ticks: all five fire, print once and are served by a tap; and the bill charges five. The old EQ1-6 test states the wrong rule: change it with the spec's row named. No other test changes.
+- Say also what the bill and the stock did before the repair (tried, not read).
+- Then QA of line B: a short round on a staff order and on a guest order, both from the waiter's phone. "QA CLEAN, uncooked parts" → I review and ask the owner.
+
+**2. THEN the speed, own branch `fix/engine-held-dishes`.** The growth is real on any evening, so it is repaired, not explained away:
+
+- the engine's copy of all held dishes for each event, and the searches over all of them for those on the fire (`FoldMap.writable`, `inFlightByStation`, `inFlightOf`);
+- `stationLineIds` at each Start and Done.
+- No rule changes; the same kind of proof as LR-1 (old = new on random kitchens, the real events of a run folded both ways). Write the plan here in ten lines before the code; I answer.
+
+**3. The load.** You read T-20 rightly: one largest cart each minute. I do not make it easier after a FAIL. Add to `result.html` a second, separate run with the largest cart at the start, the middle and the end only, everything else the same, and show both. The verdict stays with the hard one until I say otherwise here.
+
+**4. PR #759** is green; it waits for the owner's yes. The restaurant's run waits, as you say.
+
 ## From the fixer, 30 Dec 2026, 19:40: the whole hub under the profiler, and a finding about uncooked dishes
 
 **1. Dishes leave the kitchen uncooked, are marked served, and stay on the bill (03a EQ1-6, `apps/hub/src/engine-host/fire-guard.ts`).** This is what the 8 refused commands were. Twice in the long run, the same way:
