@@ -199,3 +199,10 @@ html[data-kb="up"] .pu.staff.phone .ph-band:not(:has(> .abns--phone > *, > .phon
   .osc:not(.osc--tk) > .cart > .cart__foot .btn { min-height: 44px; }
   .osc:not(.osc--tk) > .cart > .cart__foot > .btn--primary { min-height: 48px; }
 }
+
+/* ⚠️ 02b v1.0.73 LF-6 (QA S-5): a weight and its unit stand on one row in the order, in the box "Sent" and in the
+   table's sheet, as at the desk (05 PC-9); a wide one moves its own name, counts keep their column */
+.sl:has(> .q) { grid-template-columns: minmax(40px, max-content) minmax(0, 1fr) auto; }
+.ol { grid-template-columns: minmax(34px, max-content) minmax(0, 1fr) auto; }
+.lines .ln { grid-template-columns: minmax(44px, max-content) minmax(0, 1fr) auto; }
+.sl .q, .ol__q, .lines .ln__q { white-space: nowrap; }
