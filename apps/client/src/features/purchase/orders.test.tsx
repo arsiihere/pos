@@ -844,6 +844,14 @@ describe('the orders (picture 52)', () => {
     expect(say('.inv-bar__back')).toBe('Inventory');
     expect(went).toEqual(['42']);
   });
+  it('[QA P8B-36] what came on another day: the day once; the second date only when it was written on another day', async () => {
+    list();
+    const came = (event_id: string, at: number) => ({ event_id, business_date: '2026-12-26', at, by_name: 'Hamza', lines: [], refused: [] });
+    hub.page['O41'] = orderPage(order(41), { deliveries: [came('R1', Date.UTC(2026, 11, 26, 7, 7)), came('R2', Date.UTC(2026, 11, 26, 20, 5))] as never });
+    await open('orders');
+    expect(say('[data-came="R1"]')).toBe('Came on Saturday 26 Dec, 12:07 PM, Hamza');
+    expect(say('[data-came="R2"]')).toBe('Came on Saturday 26 Dec, 27 Dec, 1:05 AM, Hamza');
+  });
   it('[QA P8B-35] reached from "Order goods", the way back says so', async () => {
     list();
     await open();

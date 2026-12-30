@@ -359,7 +359,7 @@ function Came({ o, deliveries, time }: { o: PurchaseOrderWire; deliveries: Purch
       </ul>
       {deliveries.map((d) => (
         <div key={d.event_id} className="og-old" data-came={d.event_id}>
-          <b>{po('came_on', { day: longDay(d.business_date), time: time(d.at), name: d.by_name === null ? po('somebody') : named(d.by_name) })}</b>
+          <b>{po('came_on', { day: longDay(d.business_date), time: when(d.at, clock.utcOffsetMs, d.business_date), name: d.by_name === null ? po('somebody') : named(d.by_name) })}</b>
           {d.lines.map((l, i) => (
             <p key={i} className="kh-sub">
               {name(l.stock_item_id) === null ? po('recv.extra') : named(name(l.stock_item_id)!)} {amount(l.qty, l.stock_unit)}
