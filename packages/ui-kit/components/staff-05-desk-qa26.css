@@ -37,6 +37,12 @@
   .dk-root:not(.dk-root--tablet) .dk-pay .tk-notes button { min-height: 56px; }
   .dk-root:not(.dk-root--tablet) .dk-pay .tk-tendered { height: 48px; }
   .dk-root:not(.dk-root--tablet) .dk-pay .tk-tendered .money { font-size: 26px; }
+  /* Urdu round: a typed amount beside the keypad: label and amount in one line (the key's hint has done its work) */
+  .dk-root:not(.dk-root--tablet) .dk-pay .tk-tendered:has(> [data-typed-box]) { gap: 6px; padding-inline: 10px; }
+  .dk-root:not(.dk-root--tablet) .dk-pay .tk-tendered:has(> [data-typed-box]) > :first-child { flex: none; font-size: 13px; white-space: nowrap; }
+  .dk-root:not(.dk-root--tablet) .dk-pay .tk-tendered:has(> [data-typed-box]) > :first-child > * { display: none; }
+  .dk-root:not(.dk-root--tablet) .dk-pay .tk-tendered > [data-typed-box] { margin-inline-start: auto; white-space: nowrap; }
+  .dk-root:not(.dk-root--tablet) .dk-pay .tk-tendered > [data-typed-box] .money { font-size: 21px; }
   .dk-root:not(.dk-root--tablet) .dk-pay .dk-cash-out { min-height: 88px; gap: 6px; }
   .dk-root:not(.dk-root--tablet) .dk-pay .tk-change .money { font-size: 26px; }
   /* the keypad's own column: the amounts on the left, the 4 × 4 keys (>= 56 px each) on the right */
