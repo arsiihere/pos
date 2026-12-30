@@ -126,7 +126,9 @@ Checks: typecheck, lint, 1,949 related tests, browser files 14, 15 and 08-invent
 
 **Fifth build**, P8B-34 again (its second part): a delivery that went to another supplier still named the order of the old one, in petty cash and goods and on Deliveries. It fills none of them any more (O-29), so it names none. Hub tests 616, browser files 14 and 15 green.
 
-No bug open besides the re-tests of P8B-30, 31, 32, 34 and 35. No decision open. The last full round runs on this build.
+**Sixth build**, P8B-36 (A, words): the order's page said the day of a delivery twice ("Sunday 31 Jan, 31 Jan, 12:07 PM"); the second date stands only when it was written on another day.
+
+No bug open besides the re-test of P8B-36 (and what QA has not closed yet of P8B-30 to 35). The last full round runs on this build. No decision open. The last full round runs on this build.
 
 ## Phase 8A: the kit and the bugs (written by the fixer)
 
