@@ -43,7 +43,7 @@ export function OurTable({ t, lang, token, view, menu, live, more }: { t: T; lan
       <Head t={t} view={view} menu={menu} />
       {view.after_meal !== null && <After t={t} view={view} menu={menu} {...more} />}
       {view.after_meal === null && rounds}
-      {(ordered || paid) && (
+      {(paid ? view.settings.show_bill : ordered) && (
         <section>
           <h2>{t('bill')}</h2>
           {view.settings.show_bill ? (

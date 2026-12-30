@@ -1093,6 +1093,15 @@ describe('02q §3.7 M-4, §3.11: our table', () => {
     expect(calls.some((c) => c.path === '/bill')).toBe(false);
   });
 
+  it('QA P8-6: paid, and the bill is kept off the phone: no heading over nothing', async () => {
+    const headings = () => [...dom.container.querySelectorAll('h2')].map((h) => h.textContent);
+    await ours({ settings: { show_status: true, show_bill: false } });
+    expect(headings()).toContain('Bill');
+    await lines[0]!.say('view', view({ version: 9, rounds: [round], shown: 'paid', settings: { show_status: true, show_bill: false } }));
+    expect(headings()).toContain('Ordered');
+    expect(headings()).not.toContain('Bill');
+  });
+
   it('paid: the bill as it was paid, nothing more to ask', async () => {
     answers['GET /bill'] = () => reply(200, { data: { bills: [bill({ state: 'paid', sums: [sum(null, null, 38400, { paid_minor: 278400, left_minor: 0 })], invoices: ['A-0012'] })], prices: { currency: 'PKR', exponent: 2 } } });
     await ours({ shown: 'paid' });
