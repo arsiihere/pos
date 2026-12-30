@@ -1,0 +1,121 @@
+// 12r v0.12 §3.1a (12-Q71, 12-Q72), test R-OFF (4) and the hub's part of SW-2: with the rider app off the counter's commands
+// are 12 v1.7's, and what was open when it went off is still finished (SW-4).
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import type { Reply } from '../customers/fixtures';
+import { setRiderApp } from '../helpers/rider-device';
+import { CARD, JC, ok, startDoor, ulid, type DoorHub } from './door-fixtures';
+
+let d: DoorHub;
+beforeEach(async () => {
+  d = await startDoor();
+  await d.shift();
+});
+afterEach(() => d.stop());
+
+const settled = (r: Reply) => r.events.find((e) => e.event_type === 'RiderSettled')!.payload as Record<string, unknown>;
+const NEW = ['orders', 'door_payments', 'said_order_ids', 'extra_for', 'extra_used'];
+const news = (r: Reply) => NEW.filter((k) => k in settled(r));
+const doors = () => d.db().prepare('SELECT door_payment_id, state FROM delivery_door_payments').all();
+const paidBy = (order_id: string) =>
+  d.db().prepare('SELECT p.mode_id, p.amount_minor FROM bill_payments p JOIN bills b ON b.bill_id = p.bill_id WHERE b.table_key = ? AND p.removed_at IS NULL').all(`delivery:${order_id}`);
+const delivered = async () => {
+  const b = await d.out();
+  ok(await d.done(b));
+  return b;
+};
+
+describe('[12r SW-2] the settle with the rider app off', () => {
+  it('cash and a wallet at the door: the same money, no door payment is written, and the event is as before the module', async () => {
+    const [a, b] = [await delivered(), await delivered()];
+    const [cash, jc] = [d.price(a.order_id, 'cash'), d.price(b.order_id, JC)];
+    setRiderApp(false);
+    const r = ok(await d.settle([a.order_id, b.order_id], cash, { door_paid: [{ order_id: b.order_id, mode_id: JC, reference: 'R1' }] }));
+    expect(r.result).toMatchObject({ short_minor: 0, extra_minor: 0 });
+    expect(news(r)).toEqual([]);
+    expect(doors()).toEqual([]);
+    expect([paidBy(a.order_id), paidBy(b.order_id)]).toEqual([[{ mode_id: 'cash', amount_minor: cash }], [{ mode_id: JC, amount_minor: jc }]]);
+    expect(d.expected()).toBe(cash);
+  });
+
+  it('S-12 as it was: a card is not taken, also with its own setting on; a mode that is off neither; a number used today is the payment\'s refusal; nothing is written', async () => {
+    const [a, b] = [await delivered(), await delivered()];
+    d.cardAtDoor(true);
+    setRiderApp(false);
+    const events = () => d.db().prepare('SELECT COUNT(*) FROM events').pluck().get();
+    const before = events();
+    expect((await d.settle([a.order_id], 0, { door_paid: [{ order_id: a.order_id, mode_id: CARD, reference: '1234' }] })).error).toMatchObject({ code: 'DELIVERY_NOT_SETTLEABLE', details: { blocker: 'door_payment_invalid', reason: 'card_mode' } });
+    expect(events()).toBe(before);
+    ok(await d.settle([a.order_id], 0, { door_paid: [{ order_id: a.order_id, mode_id: JC, reference: 'R1' }] }));
+    expect((await d.settle([b.order_id], 0, { door_paid: [{ order_id: b.order_id, mode_id: JC, reference: 'r-1' }] })).error).toMatchObject({ code: 'PAYMENT_REFERENCE_DUPLICATE' });
+    d.switchOff(JC);
+    expect((await d.settle([b.order_id], 0, { door_paid: [{ order_id: b.order_id, mode_id: JC, reference: 'R2' }] })).error).toMatchObject({ details: { reason: 'mode_inactive' } });
+  });
+
+  it('extra cash is extra, as ever; it is not named for an order, and nobody opens a door payment by hand', async () => {
+    const b = await delivered();
+    setRiderApp(false);
+    const extra = { extra_for: [{ order_id: b.order_id, amount_minor: 5_000 }] };
+    expect((await d.settle([b.order_id], d.price(b.order_id, 'cash') + 5_000, extra)).error?.code).toBe('RIDER_APP_OFF');
+    const r = ok(await d.settle([b.order_id], d.price(b.order_id, 'cash') + 5_000));
+    expect([r.result, news(r)]).toMatchObject([{ extra_minor: 5_000 }, []]);
+    expect((await d.ask({ door_payment_id: ulid(), order_id: b.order_id, trip_id: b.trip_id }, { mode_id: JC, reference: 'R9', seen_minor: 9_000 })).error?.code).toBe('RIDER_APP_OFF');
+  });
+});
+
+describe('[12r SW-4] what was open when it went off', () => {
+  it('a payment a rider recorded, on his phone or by a late tap, is still shown first and still ticked; the next settle is as before', async () => {
+    const [a, late, plain] = [await d.out(), await d.out(), await delivered()];
+    const id = ulid();
+    ok(await d.tap(a, { id }));
+    d.phone();
+    setRiderApp(false);
+    const lateId = ulid();
+    ok(await d.tap(late, { id: lateId }));
+    expect((await d.settle([a.order_id], 0)).error).toMatchObject({ details: { blocker: 'door_payment_changed' } });
+    const tick = (order_id: string, door_payment_id: string, reference: string) => ({ door_paid: [{ order_id, mode_id: JC, reference, door_payment_id }], door_payments_seen: [door_payment_id] });
+    ok(await d.settle([a.order_id], 0, tick(a.order_id, id, 'A1')));
+    // seen, not in the account: cash, and the payment stays open for the counter
+    const r = ok(await d.settle([late.order_id], d.price(late.order_id, 'cash'), { door_payments_seen: [lateId] }));
+    expect(settled(r)['door_payments']).toMatchObject([{ door_payment_id: lateId, outcome: 'not_counted' }]);
+    expect(doors()).toEqual([{ door_payment_id: id, state: 'settled' }, { door_payment_id: lateId, state: 'not_counted' }]);
+    expect(await d.giveBack({ door_payment_id: lateId }, { mode_id: JC, reference: 'L1', seen_minor: d.door(lateId)!['shown_minor'] as number })).toMatchObject({ to: 'rider' });
+    expect(news(ok(await d.settle([plain.order_id], d.price(plain.order_id, 'cash'))))).toEqual([]);
+  });
+
+  it('extra cash he named for an order is still his when that order is settled', async () => {
+    const [x, other] = [await d.out(), await delivered()];
+    ok(await d.back(x));
+    ok(await d.settle([other.order_id], d.price(other.order_id, 'cash') + 4_000, { extra_for: [{ order_id: x.order_id, amount_minor: 4_000 }] }));
+    await d.go([x.order_id]);
+    setRiderApp(false);
+    const due = d.price(x.order_id, 'cash');
+    const r = ok(await d.settle([x.order_id], due - 4_000));
+    expect(r.result).toMatchObject({ short_minor: 0 });
+    expect(settled(r)['extra_used']).toMatchObject([{ order_id: x.order_id, amount_minor: 4_000 }]);
+  });
+});
+
+describe('[12r SW-5, 12-Q72] a changed rule is behind the switch', () => {
+  it('R-2: an order with a removed addition is not sent while it is off (partly_cancelled), and is while it is on', async () => {
+    const o = await d.placed();
+    d.ready(o.order_id);
+    const add = await d.placed({ adds_to: o.order_id });
+    ok(await d.h.call(d.counter(), 'RemoveItems', { order_id: add.order_id, lines: [{ order_item_id: add.line }] }));
+    setRiderApp(false);
+    ok(await d.h.call(d.counter(), 'SetRiderAttendance', { attendance_id: ulid(), rider_staff_id: 'S_OWAIS', present: true }));
+    const send = () => d.h.call(d.counter(), 'DispatchTrip', { trip_id: ulid(), rider_staff_id: 'S_OWAIS', order_ids: [o.order_id] });
+    expect((await send()).error).toMatchObject({ code: 'DELIVERY_NOT_DISPATCHABLE', details: { reason: 'partly_cancelled' } });
+    setRiderApp(true);
+    ok(await send());
+  });
+
+  it('CR-4: a new house in the same area prices the charge again while it is off; a charge somebody set stays while it is on', async () => {
+    const o = await d.placed();
+      const set = () => d.h.call(d.h.who('S_MGR'), 'SetDeliveryCharge', { order_id: o.order_id, note_id: ulid(), amount_minor: 3_000, reason: 'Near' });
+    const move = async (address_text: string) => ok(await d.h.call(d.counter(), 'SetDeliveryAddress', { order_id: o.order_id, area_id: 'A1', address_text })).result!['charge_minor'];
+    ok(await set());
+    expect(await move('House 6')).toBe(3_000);
+    setRiderApp(false);
+    expect(await move('House 7')).toBe(10_000);
+  });
+});

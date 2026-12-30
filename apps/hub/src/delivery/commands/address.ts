@@ -15,6 +15,7 @@ import { savedAddress } from '../../customers/exports.js';
 import { requirePrintable } from '../../orders/delivery-submit.js';
 import { requireAreaNotPaused } from '../pauses.js';
 import { branchConfig } from '../../sync/branch-config-holder.js';
+import { riderAppOn } from '../rider-app.js';
 
 export const SetDeliveryAddressPayload = z
   .object({
@@ -85,7 +86,8 @@ export const SetDeliveryAddress = defineCommand({
     const old_charge = k.charge_minor ?? 0;
     let charge_minor = old_charge;
     // ⚠️ 12 v1.10 CH-5, second round (QA R-55): the same area never re-prices, a charge a manager set stays
-    const repricable = area.area_id !== k.area_id && (k.charge_comped ?? 0) === 0 && !deliveryChargeLocked(db, k.bill_key);
+    // (12r v0.12 SW-5: with the rider app off CR-4 of 12 v1.7 runs it again for the same area too)
+    const repricable = (area.area_id !== k.area_id || !riderAppOn()) && (k.charge_comped ?? 0) === 0 && !deliveryChargeLocked(db, k.bill_key);
     if (repricable) {
       const rules = delivery.charge_rules.map((r) => ({ area_id: r.area_id, min_amount_minor: r.min_amount_minor, max_amount_minor: r.max_amount_minor, charge_minor: r.charge_minor }));
       charge_minor = deliveryCharge(rules, delivery.default_charge_minor, area.area_id, k.amount_minor);

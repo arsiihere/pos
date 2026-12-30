@@ -19,6 +19,7 @@ import { referenceKey } from '../../billing/number-counts.js';
 import { defineCommand } from '../../commands/registry.js';
 import { commandRegistry } from '../../commands/route.js';
 import { branchConfig } from '../../sync/branch-config-holder.js';
+import { requireRiderApp } from '../rider-app.js';
 import { planReturn } from '../door-return.js';
 import { requireFreeNumber, returnCashMode, type DoorReturnDetails, type DoorReturnValues } from '../kinds.js';
 
@@ -78,6 +79,7 @@ export const CloseDoorPayment = defineCommand({
     const day = (ctx.state as EngineState).business_day;
     const config = branchConfig();
     if (day === null || day.closed_at !== null || config === null) throw new DomainError('BUSINESS_DAY_NOT_OPEN');
+    if ('door_payment_id' in p.target && 'order_id' in p.target) requireRiderApp(); // ⚠️ 12r v0.12 SW-2: nobody recorded it
     returnCashMode(config);
     const cols = db.prepare(`SELECT ${MONEY_SHIFT_COLUMNS}`).get({ device_id: ctx.actor.deviceId, staff_id }) as MoneyShiftColumns; // 1
     const shift_id = moneyShiftOf(ctx, cols, true);
