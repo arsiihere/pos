@@ -4057,7 +4057,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'billing.desk.guest_sending': 'آرڈر بھیج رہے ہیں', // 02q S-1a
   'billing.desk.guest_sending_long': '{who}: آرڈر بھیج رہے ہیں۔ چند سیکنڈ رکیں، رقم بدل سکتی ہے۔',
   'billing.desk.guest_added': 'ابھی شامل ہوا: {what}۔ رقم بدل گئی ہے۔',
-  'billing.desk.asked_mode': 'ادائیگی: {mode}', // 02q X-9
+  'billing.desk.asked_mode': 'گاہک {mode} سے دینا چاہتے ہیں', // 02q X-9
   'billing.desk.badge_back': 'واپس · منظور', // ⚠️ 05 v1.0.76 QA17-9
   'billing.desk.shift_since': '{t} سے · {drawer} دراز · {n} سے شروع',
   'billing.desk.shift_since_anon': '{t} سے · {n} سے شروع',
@@ -7156,7 +7156,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'audit.action.buyer_id_waived': 'خریدار کی تفصیل کے بغیر اجازت',
   'audit.action.invoice_issued': 'انوائس بنی',
   'audit.action.bill_reopened': 'بل دوبارہ کھولا',
-  'audit.action.invoice_credited': 'انوائس پر رقم واپس',
+  'audit.action.invoice_credited': 'انوائس کا کریڈٹ نوٹ بنا',
   'audit.action.fiscal_rejected': 'فسکل ریکارڈ قبول نہیں ہوا',
   'audit.action.comp_removed': 'مفت ختم کیا',
   'audit.action.bill_closed_empty': 'خالی بل بند کیا',

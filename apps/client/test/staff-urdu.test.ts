@@ -80,6 +80,13 @@ describe('[owner 2026-12-30] Urdu for every staff text', () => {
     expect(Object.keys(EN).filter((k) => UR[k] !== undefined && words(UR[k]!) && !/[\u0600-\u06ff]/.test(UR[k]!) && !own.includes(k))).toEqual([]);
   });
 
+  it('QA P9-39, P9-40: a credit note does not read as money given back, nor a wish to pay as a payment', () => {
+    expect(UR['audit.action.invoice_credited']).toContain('کریڈٹ نوٹ');
+    expect(UR['audit.action.invoice_credited']).not.toContain('واپس');
+    const said = (k: string) => UR[k]!.replace(/\{\w+\}/g, '');
+    expect(said('billing.desk.asked_mode')).not.toBe(said('billing.desk.ret.paid_by'));
+  });
+
   it('every Urdu text keeps the {places} of the English one', () => {
     // these take other places, which their code fills too: Urdu says all before the rest, no weekday, and the item
     const own = ['pj.left_of', 'audit.date', 'inventory.entry.count_first'];
