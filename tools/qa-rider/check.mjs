@@ -31,9 +31,16 @@ async function part(what, f) {
 }
 const pin = async (page, name) => {
   await page.getByRole('button', { name: new RegExp(name) }).first().click();
-  for (const c of PEOPLE.find((p) => p.name === name).pin) await page.getByRole('button', { name: c, exact: true }).first().click();
-  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
-  await page.getByText('enter your PIN').waitFor({ state: 'detached' });
+  const type = async () => {
+    for (const c of PEOPLE.find((p) => p.name === name).pin) await page.getByRole('button', { name: c, exact: true }).first().click();
+    await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+  };
+  const title = page.getByRole('heading', { name: 'enter your PIN' });
+  const other = page.getByText('is signed in on this device'); // QA left someone signed in: the PIN once more takes over
+  await type();
+  await Promise.race([title.waitFor({ state: 'detached' }), other.waitFor()]);
+  if (await other.isVisible()) await type();
+  await title.waitFor({ state: 'detached' });
 };
 const open = (page, port) => page.goto(`http://localhost:${port}/qa/device`);
 const row = (page, id) => page.locator(`.rd [data-order="${id}"]`);
