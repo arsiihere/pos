@@ -22,6 +22,7 @@ import { CameBackRow } from './CameBackRow';
 import { DoorPayments } from './DoorRow';
 import { DoorCheck, ExtraSheet, MoreThanOrder, PictureSheet, selectAll } from './DoorSheets';
 import { RefusedItems } from './RefusedItems';
+import { useHeldPlace } from './use-held-place';
 import { CompSheet } from '../../actions/CompSheet';
 import type { SeatingLine } from '../../contracts';
 import type { LineOrder } from '../../view/LineActions';
@@ -173,6 +174,8 @@ export function RiderSettle(p: { onOwnSettle?(s: OwnSettle | null): void; rider:
   const finalPermit = useRef<string | null>(null); // ⚠️ 05 v1.0.103 FB-13 (1)
 
   const given = typed !== null ? minorOf(Number(typed === '' ? 0 : typed)) : nc.total_minor;
+  const box = useRef<HTMLDivElement>(null);
+  useHeldPlace(box, counting && typed === null, given > 0);
   const { should_minor, verdict } = settleCount(r, taps, given);
   const ready = settleReady(r, taps, given, { reason, note }, snapshot?.billing?.payment_modes ?? modes);
   const badNumber = wrongNumber(r, taps, snapshot?.billing?.payment_modes ?? modes); // ⚠️ 12r QA R-19
@@ -427,7 +430,7 @@ export function RiderSettle(p: { onOwnSettle?(s: OwnSettle | null): void; rider:
 
   return (
     <Dialog sheet={shell.phone || shell.portrait} labelledBy="ds-t" onClose={p.onClose} className="dl-settle-dlg">
-      <div data-settle={r.staff_id}>
+      <div data-settle={r.staff_id} ref={box}>
         <div className="dlg__h">
           <div className="dlg__t">
             <h2 id="ds-t">{fill(t('ds.title'), { name: r.name })}</h2>

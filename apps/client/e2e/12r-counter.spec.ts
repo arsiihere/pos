@@ -87,6 +87,22 @@ test('[RC-5, RC-8, RC-9] his phone marks one Came back: the bag is asked, it was
     await expect(page.locator('.dk-row.is-sel')).toHaveCount(1);
     await openSettle(page);
     await expect(settle(page).locator('[data-settle-phone]')).toHaveText(trl('en', 'ds.phone_has', { name: RIDER.name }));
+    // QA R-48: she counts notes; no row moves when the amount is short, nor when it is complete
+    for (const size of [{ width: 1316, height: 898 }, { width: 1568, height: 711 }, { width: 800, height: 1280 }]) {
+      await page.setViewportSize(size);
+      const plus = (n: number) => settle(page).locator('.dk-cnt').nth(n).getByLabel('+', { exact: true });
+      await plus(5).evaluate((el) => el.scrollIntoView({ block: 'center' }));
+      const tops = () => settle(page).locator('.dk-cnt').evaluateAll((rows) => rows.map((x) => Math.round(x.getBoundingClientRect().top)));
+      const before = await tops();
+      for (const n of [3, 3, 4, 6]) {
+        await plus(n).click();
+        expect(await tops(), `${size.width} after note ${n}`).toEqual(before);
+      }
+      await info.attach(`12r-r48-${size.width}`, { body: await page.screenshot(process.env['R60_PIC'] ? { path: `${process.env['R60_PIC']}/r48-${size.width}.png` } : {}), contentType: 'image/png' });
+      for (const n of [3, 3, 4, 6]) await settle(page).locator('.dk-cnt').nth(n).getByLabel('−', { exact: true }).click();
+      expect(await tops(), `${size.width} at none`).toEqual(before);
+    }
+    await page.setViewportSize(VIEWPORT.kiosk);
     await count(page, '260');
     await need(page, trl('en', 'ds.need.stops'));
 
