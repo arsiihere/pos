@@ -290,6 +290,8 @@ const errText = (e: HubError): ReactNode => {
 
 /** ⚠️ 05 v1.0.105 PC-1: the blocks that stop a payment before it is taken (the bill's own, or the paying split's) */
 const MONEY_BLOCKS: ReadonlySet<string> = new Set(['void_pending', 'weight_pending', 'tax_unresolved']);
+/** PC-1: the block that stops the money of this split (its own, or the whole bill's) */
+const moneyBlockOf = (bill: DeskBill, split_no: number) => bill.blocks.find((b) => MONEY_BLOCKS.has(b.reason) && (b.split_no === null || b.split_no === split_no)) ?? null;
 type DeskSplit = DeskBill['splits'][number];
 const inMinor = (s: DeskSplit): number => s.payments.reduce((a, x) => a + (x.direction === 'in' ? x.amount_minor : -x.amount_minor), 0);
 /** PC-1: the block in words, with the dish ("1 items need a weight: Fish") */
@@ -799,7 +801,7 @@ export function DeskScreen(p: DeskScreenProps) {
   const block = bill?.blocks[0]?.reason ?? null;
   // ⚠️ 05 v1.0.105 PC-1: a dish not weighed, a void waiting, a tax not resolved — on the bill or on the split paying now
   const payingSplit = bill === null || bill.state === 'closed' ? null : openSplit(bill);
-  const moneyBlock = payingSplit === null ? null : (bill!.blocks.find((b) => MONEY_BLOCKS.has(b.reason) && (b.split_no === null || b.split_no === payingSplit.split_no)) ?? null);
+  const moneyBlock = payingSplit === null ? null : moneyBlockOf(bill!, payingSplit.split_no);
   const blockIds = moneyBlock?.details['order_item_ids'];
   const blockWhy = moneyBlock === null || !Array.isArray(blockIds) ? null : fill(t('errors.BILL_CLOSE_BLOCKED'), { reasons: blockWords(moneyBlock, bill!, payingSplit!) });
   const whyKey: DeskKey | null = offline
@@ -1642,7 +1644,11 @@ export function DeskScreen(p: DeskScreenProps) {
         beatBusy.current = false;
         // ⚠️ 05 v1.0.79 QA18-2: a heartbeat the hub answers only after a 10 s+ outage never makes the old panel live
         // again (QA: the panel "simply became live again") — it closes and the hold is taken again ("check it")
-        if (r.ok && !holdCheck.current()) lastBeatRef.current = p.now();
+        if (r.ok && !holdCheck.current()) {
+          lastBeatRef.current = p.now();
+          // ⚠️ 05 v1.0.110 PC-8: a request (a void waiting) sends this desk no frame — the bill is read with each heartbeat
+          liveReread.current();
+        }
         else if (!r.ok && r.error.kind === 'api' && r.error.code === 'BILL_HELD_ELSEWHERE') void reread({ live: true });
       });
     }
@@ -1963,6 +1969,19 @@ export function DeskScreen(p: DeskScreenProps) {
           ...(method === 'card' ? { reference: code } : method === 'qr' ? { reference } : {}),
           ...(o.confirmed ? { tender_confirmed: true as const } : {}),
         };
+    // ⚠️ 05 v1.0.110 PC-8 (QA M-6): the bill is read once more before any money goes — a void asked meanwhile sends this
+    // desk no frame. A read with no answer changes nothing: the payment goes the way it did (CR-3)
+    if (addP !== null) {
+      const gen = selGen.current;
+      setSending(true); // CR-8: no second tap while the bill is read
+      const now = await data.bill(ref);
+      if (gen !== selGen.current) return setSending(false);
+      if (now.ok && moneyBlockOf(now.data, split.split_no) !== null) {
+        setSending(false);
+        setBill(now.data);
+        return;
+      }
+    }
     return sendPay(o, { key: selKey, split_no: split.split_no, add: addP, added: null, close: null }, split);
   };
   const sendPay = async (o: { confirmed?: boolean; settled?: boolean }, rec: NonNullable<typeof unsent.current>, split: ReturnType<typeof openSplit>) => {
@@ -2050,9 +2069,12 @@ export function DeskScreen(p: DeskScreenProps) {
     if (part !== null && add !== null && rec.add !== null && rec.add.amount_minor < rec.add.expected_due_minor) {
       unsent.current = null;
       // QA-26: the first part is in; the bill stays open and the second method pays the rest (no close yet)
+      // ⚠️ 05 v1.0.110 PC-8: the bill is read first, then one step from the first method to the second, so the hold is
+      // never let go in between; a cashier who moved on meanwhile keeps the bill they opened (CR-5)
       const then = part.then;
+      const gen = selGen.current;
+      const r = await data.bill(ref);
       setSending(false);
-      resetPay();
       if (changeDue > 0) {
         setToast(
           <>
@@ -2061,10 +2083,10 @@ export function DeskScreen(p: DeskScreenProps) {
         );
         setTimeout(() => setToast(null), 6000);
       }
-      const gen = selGen.current;
-      const r = await data.bill(ref);
-      if (r.ok && gen === selGen.current) setBill(r.data); // CR-5
       void loadRows();
+      if (gen !== selGen.current) return;
+      resetPay();
+      if (r.ok) setBill(r.data);
       pickMethodRef.current(then);
       return;
     }

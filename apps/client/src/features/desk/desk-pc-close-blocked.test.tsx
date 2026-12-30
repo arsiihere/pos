@@ -112,6 +112,44 @@ describe('[05 v1.0.105 PC-1] before the money', () => {
   }, 15_000);
 });
 
+// QA M-6: a void asked while Cash is chosen. No frame of a request reaches the cash desk (the hub sends none of 01d's
+// events to it), so the open bill did not hear of it and Paid took the money
+describe('[05 v1.0.110 PC-8] the block comes with no word to this counter', () => {
+  it.each(['void_pending', 'weight_pending', 'tax_unresolved'] as const)('%s: Paid reads the bill first and sends nothing', async (reason) => {
+    const d = await desk();
+    await open('T7');
+    await press('/');
+    m.click($$('.tk-notes button')[0]);
+    await flush(4);
+    d.setBlock(T7, reason);
+    m.click($('.dk-paid'));
+    await flush(16);
+    expect(count(d, 'AddPayment')).toBe(0);
+    expect(pay$()).toContain('Chicken Karahi · Full');
+    expect($('.dk-paid')!.getAttribute('aria-disabled')).toBe('true');
+    d.setBlock(T7, null);
+    await wait(2_300);
+    m.click($('.dk-paid'));
+    await flush(16);
+    expect(count(d, 'AddPayment')).toBe(1);
+  }, 15_000);
+
+  it('nobody presses Paid: the open pay panel says it within a few seconds', async () => {
+    const d = await desk();
+    await open('T7');
+    await press('/');
+    m.click($$('.tk-notes button')[0]);
+    await flush(4);
+    d.setBlock(T7, 'void_pending');
+    for (let i = 0; i < 5 && !pay$().includes('waiting for void approval'); i++) {
+      clock += 1_000;
+      await wait(1_050);
+    }
+    expect(pay$()).toContain('waiting for void approval: Chicken Karahi · Full');
+    expect(count(d, 'AddPayment')).toBe(0);
+  }, 15_000);
+});
+
 describe('[05 v1.0.105 PC-2] after the money', () => {
   it.each([
     ['weight_pending', 'needs a weight: Chicken Karahi · Full'],
