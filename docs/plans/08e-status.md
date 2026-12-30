@@ -122,7 +122,11 @@ QA has closed P8B-02 and P8B-21 to P8B-26 on `2de54feee`.
 | P8B-34 | A | petty cash and goods: a delivery for two orders named only one. `petty-joins` deliveries have a new optional field `order_nos` |
 | P8B-35 | A (words, older, 8A) | Orders opened from "Order goods" said "Inventory" on its way back; it says "Order goods" |
 
-Checks: typecheck, lint, 1,949 related tests, browser files 14, 15 and 08-inventory 53 green. No bug open besides these nine re-tests. No decision open. The last full round runs on this build.
+Checks: typecheck, lint, 1,949 related tests, browser files 14, 15 and 08-inventory 53 green. QA has closed P8B-27, 28, 29 and 33 on `941875038`.
+
+**Fifth build**, P8B-34 again (its second part): a delivery that went to another supplier still named the order of the old one, in petty cash and goods and on Deliveries. It fills none of them any more (O-29), so it names none. Hub tests 616, browser files 14 and 15 green.
+
+No bug open besides the re-tests of P8B-30, 31, 32, 34 and 35. No decision open. The last full round runs on this build.
 
 ## Phase 8A: the kit and the bugs (written by the fixer)
 
