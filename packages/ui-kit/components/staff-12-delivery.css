@@ -830,3 +830,19 @@
   .osc.dl:is(.dl--k,.dl--l) .dl-gs:not(.dl-strip-sheet *) .dl-bags{grid-template-columns:repeat(auto-fill,minmax(178px,1fr))}
   .osc.dl:is(.dl--k,.dl--l) :is(.dl-axis,.dl-now,.dl-lane){grid-template-columns:150px minmax(0,1fr)}
 }
+/* …the leaving time stands under a stop, not behind it; a lane then has the height for it */
+.dl-leg--low{top:calc(50% + 27px)}
+.dl--l .dl-lane:has(.dl-leg--low){min-height:112px}
+/* …what is picked keeps to one line, a row of its own where the tools have no room beside it */
+.dl-sum>:is(b,span){white-space:nowrap;flex:none}
+.dl-sum>.dl-pick{margin-inline-start:auto}
+.dl--p .dl-tools,.dl--l .dl-tools{flex-wrap:wrap}
+.dl--p .dl-sum{flex:1 1 100%}
+/* …"Back for 272 min" wraps beside a long number; Urdu lines keep their lower edge */
+.dl-bag__t em{white-space:normal;text-align:end;min-width:0}
+[dir=rtl] .dl-bag__t em{line-height:1.7}
+[dir=rtl] .dl-who small.dl-nm{line-height:1.9;padding-block:3px}
+[dir=rtl] .dl-who .dl-addr{font-family:var(--font-sans);line-height:1.4;padding-block-end:2px}
+/* …upright, the top bar has room for the board's mark only (the tab says "Delivery"); who has the alerts stands in the person menu */
+@media (orientation:portrait) and (min-width:761px) and (max-width:1000px){.pu.staff:has(.dl-s--board,.dl-s--map) .top .tk-ctx__ic+div{display:none}}
+[dir=rtl] .dl-g__h b{line-height:1.8;padding-block:4px 7px}

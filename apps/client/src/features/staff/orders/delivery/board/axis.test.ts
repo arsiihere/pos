@@ -20,6 +20,13 @@ describe('[12 v1.5 §8 Board, DR-2] rider-lane time axis — window and ticks', 
     expect(pctOf(w, local(15, 0))).toBe(100);
   });
 
+  it('[12r QA R-38] the leaving time goes under a stop or the home mark that stands on it, else it stays', () => {
+    const lane = (promised: number) => ({ out_at: NOW - 20 * 60_000, back_by: NOW + 30 * 60_000, behind: false, stops: [{ order_id: 'O', token_label: 'D1', promised_at: promised, late: false, done: false }] });
+    const w = axisWindow(NOW);
+    expect(laneTrack(lane(NOW - 15 * 60_000), w, NOW, 'wide', 620).leg!.low).toBe(true);
+    expect(laneTrack(lane(NOW + 10 * 60_000), w, NOW, 'wide', 620).leg).not.toHaveProperty('low');
+  });
+
   it('[12r QA R-38] a narrow track leaves out quarters until no label lies over another', () => {
     const w = axisWindow(NOW);
     for (const px of [280, 520]) {

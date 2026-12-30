@@ -24,7 +24,7 @@ const place = (at: number, w?: number) => (el: HTMLElement | null) => {
   if (w !== undefined) el.style.setProperty('--w', `${w}%`);
 };
 import { changeHint, changeNeed, FLOAT_STEP_MINOR, loadCheck, picked, prune, startFloat, toggle, toggleArea } from './pick';
-import { ONE_COLUMN_QUERY, SHARED_COLUMNS_QUERY, useMedia } from '../../../shell/layout';
+import { ONE_COLUMN_QUERY, useMedia } from '../../../shell/layout';
 import { RiderLine, useMaySeeRiders, useSeesRiders } from '../map/RiderLine';
 import { RidersMap, ViewSeg } from '../map/RidersMap';
 import type { RiderLive } from '../map/api';
@@ -334,11 +334,14 @@ function Bag({ x, nowMs, utcOffsetMs, selected, going, onToggle, onOpen }: { x: 
   );
 }
 
+/** the canvas's `dl-g1` … `dl-g3`: one bag takes a third of the row, two take two, more the whole row (12r QA R-38) */
+const groupSize = (n: number): string => ` dl-g${Math.min(3, Math.max(1, n))}`;
+
 function AreaBlock({ g, sel, going, nowMs, utcOffsetMs, onToggle, onArea, onOpen }: { g: AreaGroup; sel: ReadonlySet<string>; going: ReadonlySet<string>; nowMs: number; utcOffsetMs: number; onToggle(id: string): void; onArea(g: AreaGroup): void; onOpen?: (id: string) => void }) {
   const can = g.bags.filter((x) => pickable(x) && !going.has(x.order_id));
   const on = can.filter((x) => sel.has(x.order_id)).length;
   return (
-    <div className={`dl-g${on > 0 ? ' is-on' : ''}`} data-area={g.area_name}>
+    <div className={`dl-g${groupSize(g.bags.length)}${on > 0 ? ' is-on' : ''}`} data-area={g.area_name}>
       <div className="dl-g__h">
         <Ico name="pin" />
         <b>
@@ -374,6 +377,25 @@ function useTrackWidth(): { ref: (el: HTMLDivElement | null) => void; width: num
     return () => ro.disconnect();
   }, [el]);
   return { ref: setEl, width };
+}
+
+/** the time labels over the lanes; ⚠️ 12r QA R-38: as many as the track has room for, none over another */
+function TimeAxis({ win, nowMs, utcOffsetMs }: { win: AxisWindow; nowMs: number; utcOffsetMs: number }) {
+  const track = useTrackWidth();
+  return (
+    <div className="dl-axis" aria-hidden="true">
+      <span />
+      <div ref={track.ref}>
+        {axisTicks(win, nowMs, utcOffsetMs, track.width).map((x) => (
+          <i key={x.now === true ? 'now' : x.ms} className={x.now === true ? 'dl-axis__now' : undefined} data-pct={x.pct} ref={place(x.pct)}>
+            <span className="time" dir="ltr">
+              {timeText(x.ms, utcOffsetMs)}
+            </span>
+          </i>
+        ))}
+      </div>
+    </div>
+  );
 }
 
 function Lane({ lane, utcOffsetMs, sendCount, onSend, onOpen, win, nowMs, density }: { lane: RiderLane; utcOffsetMs: number; sendCount: number; onSend(lane: RiderLane): void; onOpen?: (id: string) => void; win: AxisWindow; nowMs: number; density: AxisDensity }) {
@@ -432,7 +454,7 @@ function Lane({ lane, utcOffsetMs, sendCount, onSend, onOpen, win, nowMs, densit
           <>
             {track.bar !== null && <span className={`dl-bar${track.bar.over ? ' dl-bar--over' : ''}`} data-pct={track.bar.from} data-width={track.bar.width} ref={place(track.bar.from, track.bar.width)} />}
             {track.leg !== null && (
-              <span className="dl-leg" data-pct={track.leg.pct} ref={place(track.leg.pct)}>
+              <span className={track.leg.low === true ? 'dl-leg dl-leg--low' : 'dl-leg'} data-pct={track.leg.pct} ref={place(track.leg.pct)}>
                 <span className="time" dir="ltr">
                   {timeText(track.leg.ms, utcOffsetMs)}
                 </span>
@@ -721,7 +743,6 @@ export function DeliveryBoard({ renderDrawer, onNewOrder, part, held }: Delivery
   const [openStart, setOpenStart] = useState<'cancel' | undefined>(undefined); // ⚠️ 12 v1.6 (D-24): Needs a look's Cancel
   const [tab, setTab] = useState<Tab>('ready');
   const narrow = useMedia(ONE_COLUMN_QUERY);
-  const shared = useMedia(SHARED_COLUMNS_QUERY);
   const [sheet, setSheet] = useState<'riders' | 'areas' | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [query, setQuery] = useState('');
@@ -933,7 +954,7 @@ export function DeliveryBoard({ renderDrawer, onNewOrder, part, held }: Delivery
       <div className="dl-scroll">
         <div className="dl-gs">
           {cameBack.length > 0 && (
-            <div className="dl-g dl-g--back">
+            <div className={`dl-g dl-g--back${groupSize(cameBack.length)}`}>
               <div className="dl-g__h">
                 <Ico name="undo" />
                 <b>{t('dl.board.came_back')}</b>
@@ -958,8 +979,6 @@ export function DeliveryBoard({ renderDrawer, onNewOrder, part, held }: Delivery
   const win = axisWindow(nowMs, latest);
   const nowPct = pctOf(win, nowMs);
   const density: AxisDensity = shell.device.type === 'cashier_kiosk' && !tabs ? 'wide' : 'compact';
-  // ⚠️ 12r QA R-38: on a small screen the time labels keep off one another (the track's width there, at the least)
-  const trackPx = tabs ? 520 : shared ? 280 : undefined;
   const axisOn = model.lanes.some((l) => l.state !== 'free' && l.out_at !== null && l.back_by !== null);
   const road = (
     <section className="dl-road" hidden={!show('road')}>
@@ -968,20 +987,7 @@ export function DeliveryBoard({ renderDrawer, onNewOrder, part, held }: Delivery
         {t('dl.board.road')}
         <span className="dl-n num">{model.roadCount}</span>
       </h2>
-      {axisOn && (
-        <div className="dl-axis" aria-hidden="true">
-          <span />
-          <div>
-            {axisTicks(win, nowMs, utcOffsetMs, trackPx).map((x) => (
-              <i key={x.now === true ? 'now' : x.ms} className={x.now === true ? 'dl-axis__now' : undefined} data-pct={x.pct} ref={place(x.pct)}>
-                <span className="time" dir="ltr">
-                  {timeText(x.ms, utcOffsetMs)}
-                </span>
-              </i>
-            ))}
-          </div>
-        </div>
-      )}
+      {axisOn && <TimeAxis win={win} nowMs={nowMs} utcOffsetMs={utcOffsetMs} />}
       <div className="dl-lanes">
         {axisOn && (
           <div className="dl-now" aria-hidden="true">

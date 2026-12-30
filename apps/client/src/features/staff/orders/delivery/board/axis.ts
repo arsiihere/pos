@@ -59,7 +59,7 @@ const NOW_PX = 80;
  *  steps of a quarter are left out until no label lies over another */
 export function axisTicks(w: AxisWindow, nowMs: number, utcOffsetMs: number, trackPx?: number): AxisTick[] {
   const out: AxisTick[] = [];
-  const msPerPx = trackPx === undefined ? 0 : (w.end - w.start) / trackPx;
+  const msPerPx = trackPx === undefined || trackPx <= 0 ? 0 : (w.end - w.start) / trackPx;
   const step = Math.max(1, Math.ceil((LABEL_PX * msPerPx) / QUARTER)) * QUARTER;
   const nearNow = Math.max(NEAR_NOW, ((LABEL_PX + NOW_PX) / 2) * msPerPx);
   const firstLocal = Math.floor((w.start + utcOffsetMs) / step) * step + step;
@@ -116,7 +116,8 @@ export interface LaneTrack {
   /** false: no dispatch time (a round-1 hub, or no open trip) — the lane keeps its stops in the row */
   onAxis: boolean;
   bar: { from: number; width: number; over: boolean } | null;
-  leg: { pct: number; ms: number } | null;
+  /** `low` (12r QA R-38): a stop or the home mark stands there, so the leaving time goes under it */
+  leg: { pct: number; ms: number; low?: true } | null;
   home: number | null;
   stops: Array<TrackStop & { pct: number }>;
 }
@@ -147,11 +148,14 @@ export function laneTrack(
   );
   const stops = lane.stops.map((s, i) => ({ ...s, pct: places[i]! }));
   const last = places.length === 0 ? -Infinity : places[places.length - 1]!;
+  const home = Math.min(100 - px(HOME_PX), Math.max(endPct, last + homeGap));
+  const under = (at: number, width: number) => at < from + px(LABEL_PX) && at + width > from;
+  const low = places.some((at) => under(at, px(STOP_PX[density]))) || under(home, px(HOME_PX));
   return {
     onAxis: true,
     bar: { from, width: Math.max(0, endPct - from), over: lane.behind },
-    leg: { pct: from, ms: lane.out_at },
-    home: Math.min(100 - px(HOME_PX), Math.max(endPct, last + homeGap)),
+    leg: { pct: from, ms: lane.out_at, ...(low && trackPx !== undefined && trackPx > 0 ? { low: true as const } : {}) },
+    home,
     stops,
   };
 }

@@ -9,9 +9,6 @@ export const PORTRAIT_QUERY = '(orientation: portrait) and (min-width: 761px)';
 /** 12r QA R-38: the delivery board has no room for its three columns */
 export const ONE_COLUMN_QUERY = '(max-width: 1099px)';
 
-/** … and here the three share the width (staff-12-delivery.css has the same numbers) */
-export const SHARED_COLUMNS_QUERY = '(min-width: 1100px) and (max-width: 1500px)';
-
 export function useMedia(query: string): boolean {
   return useSyncExternalStore(
     (fn) => {

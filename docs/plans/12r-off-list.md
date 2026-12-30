@@ -9,7 +9,10 @@ With the rider app switched off the counter works as on `main`, except these lin
 | R-26 (18) | Approve or reject with a PIN, in Urdu | The window's title was in English | The title is in Urdu |
 | R-71 | Manager tools (To verify, Money trail, Activity log, Day close, every page) while a notification stands on the screen | The page became 500 px narrower and its buttons moved, though the notification stands at the bottom left | The page keeps its width, no button moves |
 | R-38 | Delivery board under 1,100 px or on an upright tablet | The tabs did nothing, "Ready to go" was out of the screen: nobody could be sent | One column at a time, the tab chosen shows it; bags, times and tab words are whole |
-| R-38 | Delivery board from 1,100 to 1,500 px (tablet, small counter) | The columns were cut or lay in a corner, the time labels over each other | The three columns share the width; fewer time labels, none over another. From 1,500 px up nothing changed |
+| R-38 | Delivery board from 1,100 to 1,500 px (tablet, small counter) | The columns were cut or lay in a corner, the time labels over each other | The three columns share the width; fewer time labels, none over another. |
 | R-49 | Delivery board, a card with a long customer name | The name ran out of the card and "3 items" was gone | The name ends in "…", "3 items" is always whole |
 | R-54 | Cash desk in Urdu, the message in the pay column | The letters were cut below the line | Whole, one line or two; on a low screen the gaps in the column are 1 px smaller, in Urdu only |
 | R-41 | Customers, the search field | "Name, or at least 4 digits of the number", though only the first digits find | "Name, or the first 4 digits of the number or more" |
+| R-38 | Delivery board, every width: Ready to go | Every group had one third of the row, so many bags stood in one narrow pile; "Back for 272 min" was cut | One bag takes a third, two take two, three or more the whole row; the words wrap |
+| R-38 | Delivery board, every width: On the road | A time label half behind the time now, two labels touching, the leaving time behind an order | Such a label is left out; the leaving time stands under the order |
+| R-38 | Delivery board on an upright tablet: the top bar | The alerts line lay under the first tab | It stands in the person menu, as on the Pass |
