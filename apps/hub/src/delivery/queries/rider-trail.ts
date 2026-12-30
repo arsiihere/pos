@@ -11,6 +11,7 @@ import { joined, restaurantPoint, tappedAt, TRAIL_KEEP_MS } from '../track/store
 
 export const RIDER_TRIPS_PAGE = 50;
 const AT_RESTAURANT_M = 150; // GH-3
+const RECORD_MAX_MS = 4 * 3_600_000; // GT-1: nothing is recorded later
 
 const TRIPS = `
 WITH page AS (
@@ -100,6 +101,12 @@ export function backAt(points: readonly TrailPoint[], restaurant: LatLng | null)
   return lastAway === -1 ? null : (line[lastAway + 1]?.t ?? null);
 }
 
+/** GH-1 (QA R-46): the time a position is expected: from leaving until he is back; else until now, or its last outcome. */
+function span(dispatched_at: number, back_at: number | null, open: boolean, last_outcome_at: number | null, now: number): { from: number; to: number } {
+  const end = back_at ?? (open ? now : (last_outcome_at ?? dispatched_at));
+  return { from: dispatched_at, to: Math.min(end, dispatched_at + RECORD_MAX_MS) };
+}
+
 function longest(gaps: readonly TrailGap[]): TrailGapReason | null {
   return gaps.reduce<TrailGap | null>((l, g) => (l === null || g.to - g.from > l.to - l.from ? g : l), null)?.reason ?? null;
 }
@@ -128,7 +135,8 @@ export function riderTrips(ctx: QueryCtx, cursor: string | null): { data: RiderT
       kept: rows[0]?.kept === 1,
       trips: page.map((t) => {
         const { points, gaps } = joined(chunks.get(t.trip_id) ?? []);
-        const trail = trailOf(points, gaps, [], restaurant);
+        const back_at = backAt(points, restaurant);
+        const trail = trailOf(points, gaps, [], restaurant, span(t.dispatched_at, back_at, t.open === 1, t.outcome_at, ctx.now));
         return {
           trip_id: t.trip_id,
           rider: riderOf(ctx, t.rider_staff_id),
@@ -138,7 +146,7 @@ export function riderTrips(ctx: QueryCtx, cursor: string | null): { data: RiderT
           open: t.open === 1,
           tracked: points.length > 0,
           gap: longest(trail.gaps),
-          back_at: backAt(points, restaurant),
+          back_at,
           last_outcome_at: t.outcome_at,
           distance_m: Math.round(trail.distance_m),
           stops: trail.stops.length,
@@ -157,11 +165,14 @@ export function riderTrail(ctx: QueryCtx, trip_id: string): RiderTrail {
   const { points, gaps } = joined((ctx.db.prepare(CHUNKS).all(JSON.stringify([trip_id])) as Array<{ points_json: string }>).map((c) => c.points_json)); // 1
   const restaurant = restaurantPoint(ctx.branchConfig);
   const today = ctx.state.business_day?.business_date ?? null;
+  const back_at = backAt(points, restaurant);
+  const outcomes = orders.flatMap((o) => (o.at === null ? [] : [o.at]));
+  const when = span(trip.dispatched_at, back_at, orders.some((o) => o.state === 'out'), outcomes.length === 0 ? null : Math.max(...outcomes), ctx.now);
   return {
-    trip: { trip_id, rider: riderOf(ctx, trip.rider_staff_id), dispatched_at: trip.dispatched_at, back_at: backAt(points, restaurant) },
+    trip: { trip_id, rider: riderOf(ctx, trip.rider_staff_id), dispatched_at: trip.dispatched_at, back_at },
     restaurant,
     orders: orders.map((o) => ({ order_id: o.order_id, token_label: `D${o.token ?? 0}${o.business_date === today ? '' : ` ${o.business_date}`}`, state: o.state, came_back_reason: o.came_back_reason, at: o.at, point: o.at === null ? null : tappedAt(points, o.at) })),
-    ...trailOf(points, gaps, orders.flatMap((o) => (o.at === null ? [] : [{ order_id: o.order_id, t: o.at }])), restaurant),
+    ...trailOf(points, gaps, orders.flatMap((o) => (o.at === null ? [] : [{ order_id: o.order_id, t: o.at }])), restaurant, when),
   };
 }
 

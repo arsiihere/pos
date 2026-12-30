@@ -35,6 +35,7 @@ const STOP_RADIUS_M = 50; // GH-3
 const OUTLIER_BACK_MS = 30_000; // a GPS jump in a stairwell
 const RESTAURANT_RADIUS_M = 150; // GH-3
 const DISTANCE_MAX_ACC_M = 100;
+const MAX_SPEED_MPS = 150 / 3.6; // GH-1: faster is a wrong fix
 const EARTH_RADIUS_M = 6_371_008.8;
 
 /** Haversine. */
@@ -44,17 +45,21 @@ export function distanceMeters(a: LatLng, b: LatLng): number {
   return 2 * EARTH_RADIUS_M * Math.asin(Math.min(1, Math.sqrt(h)));
 }
 
-/** `points` and `gaps` of one trip, from any number of chunks, in any order, repeats allowed. */
-export function trailOf(points: readonly TrailPoint[], gaps: readonly TrailGap[], taps: readonly TrailTap[], restaurant: LatLng | null): Trail {
-  const line = inOrder(points);
+/**
+ * `points` and `gaps` of one trip, from any number of chunks, in any order, repeats allowed. `trip` (GH-1, QA R-46): from
+ * leaving until he is back (or now); a silence before the first and after the last position counts as without location too.
+ */
+export function trailOf(points: readonly TrailPoint[], gaps: readonly TrailGap[], taps: readonly TrailTap[], restaurant: LatLng | null, trip: { from: number; to: number } | null = null): Trail {
+  const all = inOrder(points);
+  const line = withoutJumps(all);
   const reported = [...new Map(gaps.map((g) => [`${g.from}|${g.to}|${g.reason}`, g])).values()].sort((a, b) => a.from - b.from || a.to - b.to);
   const { segments, gaps: between } = cut(line, reported);
   return {
     segments,
-    gaps: [...outside(line, reported), ...between].sort((a, b) => a.from - b.from || a.to - b.to),
+    gaps: [...outside(line, reported), ...between, ...silentEnds(line, reported, trip)].sort((a, b) => a.from - b.from || a.to - b.to),
     stops: segments.flatMap(stopsOf).map((s) => ({ ...s, name: nameOf(s, taps, restaurant) })),
     distance_m: segments.reduce((sum, s) => sum + lengthOf(s), 0),
-    mock_count: line.filter((p) => p.mock === true).length,
+    mock_count: all.filter((p) => p.mock === true).length,
   };
 }
 
@@ -64,6 +69,55 @@ function inOrder(points: readonly TrailPoint[]): TrailPoint[] {
   return sorted.filter((p, k) => {
     const before = sorted[k - 1];
     return before === undefined || before.t !== p.t || before.lat !== p.lat || before.lng !== p.lng;
+  });
+}
+
+/** GH-1: could he have ridden from a to b? The accuracy of both is given to him: standing still, two fixes a second apart differ too. */
+function canRide(a: TrailPoint, b: TrailPoint): boolean {
+  const slack = Math.min(a.acc, DISTANCE_MAX_ACC_M) + Math.min(b.acc, DISTANCE_MAX_ACC_M);
+  return distanceMeters(a, b) - slack <= (Math.abs(b.t - a.t) / 1000) * MAX_SPEED_MPS;
+}
+
+/**
+ * GH-1 (QA R-61): a step faster than 150 km/h leads to or from a wrong fix. The line falls into runs at such steps; the runs
+ * that fit one another and hold the most positions stay, so one wrong first position does not take the whole road away.
+ */
+function withoutJumps(line: TrailPoint[]): TrailPoint[] {
+  const runs: TrailPoint[][] = [];
+  for (const p of line) {
+    const run = runs.at(-1);
+    if (run !== undefined && canRide(run.at(-1)!, p)) run.push(p);
+    else runs.push([p]);
+  }
+  if (runs.length < 2) return line;
+  const best: { count: number; before: number }[] = [];
+  runs.forEach((run, k) => {
+    let mine = { count: run.length, before: -1 };
+    for (let j = 0; j < k; j += 1) if (best[j]!.count + run.length > mine.count && canRide(runs[j]!.at(-1)!, run[0]!)) mine = { count: best[j]!.count + run.length, before: j };
+    best.push(mine);
+  });
+  const kept: TrailPoint[][] = [];
+  for (let k = best.reduce((top, b, i) => (b.count >= best[top]!.count ? i : top), 0); k !== -1; k = best[k]!.before) kept.unshift(runs[k]!);
+  return kept.flat();
+}
+
+/** GH-1 (QA R-46): what no reported gap explains between leaving and the first position, and between the last one and the end. */
+function silentEnds(line: readonly TrailPoint[], reported: readonly TrailGap[], trip: { from: number; to: number } | null): TrailGap[] {
+  const first = line[0];
+  const last = line.at(-1);
+  if (trip === null || first === undefined || last === undefined) return []; // no position at all is told by itself
+  return [
+    { from: trip.from, to: first.t },
+    { from: last.t, to: trip.to },
+  ].flatMap(({ from, to }) => {
+    const out: TrailGap[] = [];
+    let at = from;
+    for (const g of [...reported, { from: to, to }]) {
+      const until = Math.min(g.from, to);
+      if (until - at > LINE_MAX_MS) out.push({ from: at, to: until, reason: 'no_gps' });
+      at = Math.max(at, g.to);
+    }
+    return out;
   });
 }
 
