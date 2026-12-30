@@ -7,6 +7,7 @@
 | Row | Rule | Where | Tests |
 |---|---|---|---|
 | LF-8 | **The dine-in order shows at least one whole dish above its foot, at every size** (QA S-7), also while "Drinks first?" is asked: the empty room for alert cards over the panel is kept only if a dish still fits (01d v1.3.50 AR-1). Was: at 1280 × 800 in Urdu no dish was in view under an empty quarter of the screen | §8; client `alerts/Banner.tsx` | e2e `02b-small-fit.spec.ts` (1280 × 800, 1000 × 528, both languages) |
+| LF-9 | **The badge of a takeaway menu card lies inside the card** (QA S-8), at the end of its top row, whole, on no word and no icon; a weight ("12.25 kg") moves the name under the icon. Was: on the card's outer corner, cut at the list's edge, with a sideways scroll bar | §8; ui-kit `staff-02-additions.css` | e2e `02b-small-fit.spec.ts` (tablet both ways and the desk's size, both languages) |
 
 ## "Drinks first?" stands whole — v1.0.73
 

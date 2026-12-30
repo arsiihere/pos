@@ -294,3 +294,52 @@ test('[02b LF-8] the order with "Drinks first?" at 1280 x 800 and 1000 x 528: a 
     await s.context.close();
   }
 });
+
+test('[02b LF-9] the takeaway menu: a card\'s badge is whole inside its card, on no word and no icon', async ({ browser }) => {
+  g = await bootDineHub();
+  for (const lang of ['en', 'ur'] as const) {
+    const s = await ui.screenOn(browser, g.baseURL, g.tablet1, { viewport: { width: 1280, height: 800 }, lang });
+    await ui.signIn(s.page, 'Bilal', PEOPLE.bilal.pin);
+    await s.page.evaluate(() => (window.location.hash = '#/takeaway'));
+    const card = (name: string) => s.page.locator(`.mi--tk[aria-label="${name}"]`).first();
+    const find = (name: string) => s.page.locator('.tk-ksearch input').first().fill(name);
+    await find(WEIGHED);
+    await card(WEIGHED).click();
+    const d = s.page.locator('[role="dialog"]');
+    await expect(d).toBeVisible();
+    for (const k of '12.25') await d.locator('.tk-keypad').getByRole('button', { name: k, exact: true }).click();
+    await d.locator('.tk-btn--primary').last().click();
+    await expect(d).toHaveCount(0);
+    for (const name of ['Raita', 'Raita']) {
+      await find(name);
+      await card(name).click();
+    }
+    for (const [width, height] of [[1280, 800], [800, 1280], [1920, 1080]] as const) {
+      await s.page.setViewportSize({ width, height });
+      for (const name of [WEIGHED, 'Raita']) {
+        await find(name);
+        await expect(card(name).locator('.qty')).toBeVisible();
+        await s.page.waitForTimeout(200);
+        await s.page.screenshot({ path: test.info().outputPath(`tk-${lang}-${width}-${name === 'Raita' ? 'count' : 'kg'}.png`) });
+        const bad = await card(name).evaluate((el) => {
+          const b = el.querySelector('.qty')!;
+          const r = b.getBoundingClientRect();
+          const list = el.closest('.items')!;
+          const boxes: Array<[string, DOMRect]> = [['card', el.getBoundingClientRect()], ['list', list.getBoundingClientRect()]];
+          const words = document.createRange();
+          words.selectNodeContents(el.querySelector('.mi__name')!);
+          const things: Array<[string, DOMRect]> = [...words.getClientRects()].map((x) => ['name', x] as [string, DOMRect]);
+          const icon = el.querySelector('.tk-ph');
+          if (icon !== null) things.push(['icon', icon.getBoundingClientRect()]);
+          return [
+            ...boxes.filter(([, x]) => r.left < x.left || r.right > x.right || r.top < x.top || r.bottom > x.bottom).map(([n]) => `outside the ${n}`),
+            ...things.filter(([, x]) => x.width > 1 && r.left < x.right && x.left < r.right && r.top < x.bottom && x.top < r.bottom).map(([n]) => `on the ${n}`),
+            ...(list.scrollWidth > list.clientWidth + 1 ? ['a sideways scroll bar'] : []),
+          ];
+        });
+        expect.soft(bad, `${lang} ${width} x ${height} ${name}`).toEqual([]);
+      }
+    }
+    await s.context.close();
+  }
+});
