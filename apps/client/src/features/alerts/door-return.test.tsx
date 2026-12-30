@@ -27,6 +27,7 @@ const NOW_: DoorReturnNow = {
   photo_at: null,
   trip_rider_name: 'Owais',
   rider_said: null,
+  last_trip: true,
   customer_name: 'Omar',
   rider_name: 'Bilal',
   order_cash_minor: 174_000,
@@ -97,6 +98,21 @@ describe.each([['the sheet', false], ['the phone', true]] as const)('[12r §3.7a
     act(() => q('[data-door-approve]')!.click());
     await flush();
     expect(h.sent).toEqual([{ alert_id: 'R1', decision: 'approve', method: 'session' }]);
+  });
+
+  // QA R-37 (D136): he said cash and now gets cash back: that is what the manager must ask about
+  it.each([
+    ['he tapped Cash himself', { shown_mode_id: null, rider_said: 'cash', last_trip: true }, 'Cash', false],
+    ['he said it was paid', { shown_mode_id: null, rider_said: 'already_paid', last_trip: true }, 'already paid', false],
+    ['the last rider took cash, not he', { shown_mode_id: null, rider_said: 'cash', last_trip: false }, 'nothing: no payment on his phone', true],
+    ['he tapped JazzCash, the last rider took cash', { shown_mode_id: 'jazz', rider_said: 'cash', last_trip: false }, 'JazzCash', true],
+    ['nobody said anything', { shown_mode_id: null, rider_said: null, last_trip: true }, 'nothing: no payment on his phone', false],
+  ] as Array<[string, Partial<DoorReturnNow>, string, boolean]>)('what he tapped, without a question: %s', async (_case, facts, says, last) => {
+    harness(row({ ...NOW_, ask_whose: false, to: 'rider', rider_name: 'Owais', cash_minor: 174_000, ...facts }), phone);
+    await flush();
+    const kv = Object.fromEntries([...m!.container.querySelectorAll('.dl-ret__kv .dl-kv')].map((x) => [x.querySelector('span')!.textContent, x.querySelector('b')!.textContent]));
+    expect(kv['Owais tapped']!.toLowerCase()).toContain(says.toLowerCase());
+    expect(kv['The last rider said']).toBe(last ? 'cash' : undefined);
   });
 
   it('a row without the facts reads them; until then nothing can be approved', async () => {

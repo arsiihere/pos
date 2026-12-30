@@ -78,7 +78,7 @@ const NOTE_NOW_COLUMN = `CASE a.kind
 const DOOR_RETURN_COLUMN = `CASE a.kind WHEN 'door_payment_return' THEN (
     SELECT json_object('door_payment_id', q.door_payment_id, 'mode_id', COALESCE(q.mode_id, d.mode_id), 'reference', COALESCE(q.reference, (SELECT x.reference FROM delivery_door_returns r JOIN door_return_requests x ON x.alert_id = r.alert_id WHERE r.door_payment_id = d.door_payment_id AND x.reference IS NOT NULL ORDER BY r.at DESC, r.alert_id DESC LIMIT 1), p.reference),
         'seen_minor', COALESCE(q.seen_minor, d.seen_minor), 'shown_minor', CASE d.source WHEN 'rider' THEN d.shown_minor END, 'shown_mode_id', CASE d.source WHEN 'rider' THEN d.mode_id END,
-        'photo_at', p.photo_at, 'trip_rider', t.rider_staff_id, 'rider_said', k.rider_said, 'customer_name', o.customer_name)
+        'photo_at', p.photo_at, 'trip_rider', t.rider_staff_id, 'rider_said', k.rider_said, 'last_trip', t.trip_id IS k.trip_id, 'customer_name', o.customer_name)
       FROM door_return_requests q LEFT JOIN delivery_door_payments d ON d.door_payment_id = q.door_payment_id LEFT JOIN door_payment_proofs p ON p.door_payment_id = q.door_payment_id
         LEFT JOIN delivery_trips t ON t.trip_id = json_extract(a.values_json, '$.trip_id') LEFT JOIN delivery_keys k ON k.root_order_id = q.order_id LEFT JOIN orders o ON o.order_id = q.order_id
      WHERE q.alert_id = a.alert_id) END AS door_json`;
@@ -117,10 +117,10 @@ interface DbRow extends ViewRow {
 /** ⚠️ 12r v0.10 (row B-2): the payment as it is now, with who gets how much from the request's values; names in memory. */
 function doorReturnNow(row: DbRow, directory: QueryCtx['directory']): { door_return?: DoorReturnNow } {
   if (row.door_json === null) return {};
-  const { trip_rider, ...found } = JSON.parse(row.door_json) as Omit<DoorReturnNow, 'trip_rider_name'> & { trip_rider: string | null };
+  const { trip_rider, ...found } = JSON.parse(row.door_json) as Omit<DoorReturnNow, 'trip_rider_name' | 'last_trip'> & { trip_rider: string | null; last_trip: 0 | 1 };
   const { ask_whose, to, cash_minor, customer_minor, rider_minor, order_cash_minor, rider_staff_id } = JSON.parse(row.values_json) as DoorReturnNow & { rider_staff_id: string | null };
   const nameOf = (id: string | null) => (id === null ? null : (directory.get(id)?.display_name ?? null));
-  return { door_return: { ...found, trip_rider_name: nameOf(trip_rider), rider_name: nameOf(rider_staff_id), ask_whose, to, cash_minor, customer_minor, rider_minor, order_cash_minor } };
+  return { door_return: { ...found, last_trip: found.last_trip === 1, trip_rider_name: nameOf(trip_rider), rider_name: nameOf(rider_staff_id), ask_whose, to, cash_minor, customer_minor, rider_minor, order_cash_minor } };
 }
 
 /** ⚠️ 05 v1.0.57 P9–P11: the money facts without their nulls (json_object keeps a NULL value). */

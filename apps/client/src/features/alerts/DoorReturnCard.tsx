@@ -47,7 +47,10 @@ export function DoorReturnFacts(p: { r: DoorReturnNow | null; order: string; who
   const customer = r.customer_name ?? t('dpay.customer');
   const rider = r.rider_name ?? t('answer.short_rider');
   const mode = r.mode_id === null ? null : modeName(r.mode_id);
-  const tapped = r.trip_rider_name === null ? null : r.shown_mode_id !== null ? modeName(r.shown_mode_id) : r.rider_said === 'already_paid' ? t('ds.door.said_paid') : t('dpay.card.not_tapped');
+  // QA R-37: what he said about the money is his word only on the order's last trip; the last rider's "cash" is always told
+  const said = r.last_trip ? r.rider_said : null;
+  const tappedCash = r.trip_rider_name !== null && r.shown_mode_id === null && said === 'cash';
+  const tapped = r.trip_rider_name === null ? null : r.shown_mode_id !== null ? modeName(r.shown_mode_id) : tappedCash ? t('billing.dues.cash_k') : said === 'already_paid' ? t('ds.door.said_paid') : t('dpay.card.not_tapped');
   const kv = (k: string, v: string, ltr = false) => (
     <div className="dl-kv">
       <span>{k}</span>
@@ -75,7 +78,7 @@ export function DoorReturnFacts(p: { r: DoorReturnNow | null; order: string; who
           {r.seen_minor !== null && r.shown_minor !== null && r.shown_minor !== r.seen_minor && kv(t('dpay.card.phone'), amountText(r.shown_minor), true)}
           {kv(t('dpay.card.order'), r.customer_name === null ? p.order : `${p.order}, ${r.customer_name}`)}
           {tapped !== null && r.door_payment_id !== null && kv(fill(t('dpay.card.tapped'), { name: r.trip_rider_name! }), tapped)}
-          {r.rider_said === 'cash' && r.ask_whose && kv(t('dpay.card.last_said'), t('dpay.card.cash'))}
+          {r.rider_said === 'cash' && !(tappedCash && r.door_payment_id !== null) && kv(t('dpay.card.last_said'), t('dpay.card.cash'))}
           {mode !== null && r.reference !== null && <p>{fill(t('dpay.card.find'), { mode })}</p>}
         </div>
       </div>

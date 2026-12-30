@@ -341,6 +341,8 @@ export const DoorReturnNow = z
     /** who rode that trip, and what the order's last rider said about the money */
     trip_rider_name: z.string().nullable(),
     rider_said: z.enum(['cash', 'already_paid']).nullable(),
+    /** this payment's trip is the order's last one: `rider_said` is that same rider's word (QA R-37) */
+    last_trip: z.boolean(),
     customer_name: z.string().nullable(),
     /** whose cash paid the order, or would get it back */
     rider_name: z.string().nullable(),

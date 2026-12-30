@@ -273,6 +273,17 @@ describe('[12r R8] rows 8 and 9: the manager says whose the cash was (K-2)', () 
     return { ...a, id, jc, cash };
   }
 
+  it('B-2 (QA R-37): what a rider said is his, never the other trip\'s rider\'s', async () => {
+    const card = async (alert_id: string) => ((await d.h.query(d.h.who(MANAGER), 'requests-to-answer', {})).body.data as { requests: Array<{ alert_id: string; door_return?: unknown }> }).requests.find((r) => r.alert_id === alert_id)!.door_return;
+    const a = await bilalsCash();
+    expect(await card(await d.askId({ door_payment_id: a.id }, { reference: ref(), seen_minor: a.jc }))).toMatchObject({ trip_rider_name: 'Owais', rider_said: 'cash', last_trip: false });
+    // D136: he tapped Cash himself, and nobody recorded the payment
+    const b = await d.out();
+    ok(await d.done(b, d.phone(), { rider_said: 'cash' }));
+    ok(await d.settle([b.order_id], d.price(b.order_id, 'cash')));
+    expect(await card(await d.askId({ door_payment_id: ulid(), order_id: b.order_id, trip_id: b.trip_id }, { mode_id: JC, reference: ref(), seen_minor: 157_500 }))).toMatchObject({ shown_mode_id: null, trip_rider_name: 'Owais', rider_said: 'cash', last_trip: true, ask_whose: false, to: 'rider' });
+  });
+
   it('row 8: no answer → 400; "his own" → Bilal gets the cash; "the customer\'s" → Omar gets what was seen', async () => {
     const a = await bilalsCash();
     const asked = ok(await d.ask({ door_payment_id: a.id }, { reference: ref(), seen_minor: a.jc }));
