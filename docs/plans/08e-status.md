@@ -2,7 +2,7 @@
 
 Method: `docs/plans/08e-loop.md`. Lane `lane-05/inventory-08e`. The lead writes this file until `READY FOR QA`; the fixer adds the kit's state with every push until `READY FOR MERGE`.
 
-**State: READY FOR QA, the Urdu round.** Phases 8C and 9 are DONE and on `main` (PR #761, `776b1a9b3`, 2026-12-30). After them, one more merge from this lane: Urdu for every staff text (owner 2026-12-30, by 12 January; `urdu-staff-texts.md`) with the small batch P9-29, P9-31, P9-33, P9-34, P9-35, P9-37, P9-38. No migration, no event, no right. **KIT READY, Urdu round, 2026-12-31: build 13, `92f7ad590`**, on QA's own data, no reset. The round: `08e-prompt-qa.md`, first part. Then the lead's PR lane → `main` with the full CI. Nothing runs in the restaurant yet; the trial (`08e-trial.md`) comes on the owner's word.
+**State: READY FOR QA, the Urdu round.** Phases 8C and 9 are DONE and on `main` (PR #761, `776b1a9b3`, 2026-12-30). After them, one more merge from this lane: Urdu for every staff text (owner 2026-12-30, by 12 January; `urdu-staff-texts.md`) with the small batch P9-29, P9-31, P9-33, P9-34, P9-35, P9-37, P9-38. No migration, no event, no right. **KIT READY, Urdu round, 2026-12-31: build 15 (this commit; before it 14, 13), after `bf72e7343`**, on QA's own data, no reset. The round: `08e-prompt-qa.md`, first part. Then the lead's PR lane → `main` with the full CI. Nothing runs in the restaurant yet; the trial (`08e-trial.md`) comes on the owner's word.
 
 | Phase | State |
 |---|---|
@@ -94,6 +94,14 @@ No bug marked "looks" was left open from 8A or 8B: all of P8B-01 to P8B-48 and 8
 | P9-47 | A, Urdu, 08e's page | MAJOR, build 14 | Food cost: the figures stood away from their heads, so a sales amount was read as a menu cost |
 | P9-48 | A, older than 08e, both languages by the code | MAJOR, OPEN: PR after the Urdu, before the trial | Hub admin, Live stock at 800 x 1280: Add and the on/off switch are cut off. Look at it in English too |
 | P9-49 | A, Urdu | MAJOR, build 14 | The Cash difference request: counted and expected changed places on the manager's card; the same cause and repair as P9-42 |
+| P9-50 | A, Urdu | MINOR, build 15 | One entry for all looks: a count at the wrong dish, times and signs turned round, lines over each other or cut, English names left. Each count and its dish, each time and signed amount is one piece now (`piece`, `itemText`); Urdu-only line rules in `staff-02-additions.css`, measured on 64 screens; the names the system puts in at the start (Cash, Card, Supplies) read in Urdu, the owner's own as typed |
+| P9-51 | A, Urdu | MINOR, build 15 | One entry for all odd words: QA's better words in `ur.ts` and the desk's table; `void` is ووئڈ everywhere |
+| P9-52 | A, older, both languages | MINOR, build 15 | The Not received sheet of To verify was wider than a phone. Browser check first (`05-manager-qa26`, "QA P9-52") |
+| P9-53 | A, Urdu | MAJOR, build 15 | A rider's debt read with the words of what we owe. Now "ان کے ذمے"; test first |
+| P9-54 | A, older, both languages | MINOR, open: the small PR after the Urdu, with P9-44 | A pop-up alert makes room on the wrong side and the page jumps |
+| P9-55 | A, older, both languages | MINOR, open: the small PR after the Urdu | Delivery board on a phone: the row on top is wider than the screen |
+
+Build 15, the Urdu round's small ones in one batch, 2026-12-31, with `main` in it (`08ec46bb6`, PR #762): P9-50 to P9-53. P9-52 and P9-53 with a failing test first. Checks: typecheck; lint; the whole client suite 6,610; the ui-kit's 25; browser, one worker as CI does: tablet 72 (manager tools, delivery, tables, orders, takeaway, the Pass), the desk 27 on the counter, Food cost 8. With two workers on one hub some files failed at sign-in (`02b-order`, `02a-tables`); with one worker they pass. Not measured for lines over each other: delivery's pages, the hub admin, the kitchen screen; QA looks there. The day and month in a head stay "21 Oct", as the approved pictures have it.
 
 Build 14, the Urdu round's MAJOR ones, 2026-12-31, with `main` in it (`ff350cb37`, PR #760, UP-1): failing tests first; typecheck; lint; the whole client suite 6,595; the hub's engine 338; browser: the desk 23 on the counter, delivery 4, Food cost 8. One of the desk's (`05-desk-qa19`, My shift at 390 in English) failed once in the common run, while QA's Chrome worked on the same server, and passed run again alone, unchanged; its cause was not found. Also in it, from the lead: three texts, and a large "Customer gave" stays in one line. P9-50 to P9-52 (looks, English left, odd words) are one batch, build 15.
 
