@@ -305,6 +305,18 @@ for (const lang of LANGS)
       expect.soft(await unreadable(page, '.b5-tk, .b5-adv'), 'the rows of the shift').toEqual([]);
       await page.locator('.b5-adv').scrollIntoViewIfNeeded();
       await page.screenshot({ path: info.outputPath(`shift-${lang}.png`) });
+      // QA P9-35: its "Petty cash" form is as wide as the screen, on the phone and on a tablet held upright
+      await page.locator('button').filter({ hasText: /^(Petty cash|پیٹی کیش)$/ }).click();
+      for (const size of [SIZES[0], { width: 800, height: 1280 }]) {
+        await page.setViewportSize({ width: size.width, height: size.height });
+        await expect(page.locator('.scrim--sheet .b5-dlg')).toBeVisible();
+        expect.soft(await page.locator('.b5-dlg').evaluate((x) => [x.getBoundingClientRect().left, x.getBoundingClientRect().right]), `the form at ${size.width}`).toEqual([0, size.width]);
+        expect.soft(await unreadable(page, '.b5-dlg'), `the form at ${size.width}`).toEqual([]);
+        expect.soft(await page.locator('.b5-dlg .b5-chip').evaluateAll((all) => all.filter((x) => x.scrollWidth > x.clientWidth).map((x) => x.textContent)), `words past their button at ${size.width}`).toEqual([]);
+        await page.screenshot({ path: info.outputPath(`petty-${size.width}-${lang}.png`) });
+        await page.locator('.b5-dlg textarea').scrollIntoViewIfNeeded();
+        expect.soft(await page.locator('.b5-dlg').evaluate((x) => x.querySelector('textarea')!.getBoundingClientRect().bottom <= x.querySelector('.acts')!.getBoundingClientRect().top), `the note stands clear of the buttons at ${size.width}`).toBe(true);
+      }
     } finally {
       await closeAll(info, lang, d);
     }
