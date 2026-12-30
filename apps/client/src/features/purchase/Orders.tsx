@@ -294,7 +294,7 @@ function Detail({ row, listToday, onPaper, onChange, onDone, asleep }: { row: Pu
       <p>
         {po('needed_on')}: <b>{longDay(o.due_date)}</b>
       </p>
-      {some ? <Came o={o} deliveries={data?.deliveries ?? []} time={time} /> : rest.length > 0 && <LinesTable lines={rest} />}
+      {some ? <Came o={o} deliveries={data?.deliveries ?? []} /> : rest.length > 0 && <LinesTable lines={rest} />}
       {o.lines.some((l) => l.closed_reason !== null) && (
         <ul className="og-sum">
           {o.lines.flatMap((l) => (l.closed_reason === null ? [] : [<li key={l.order_line_id}><span><b dir="auto">{l.name}</b> {amount(l.arrived > 0 && l.arrived < l.qty ? l.qty - l.arrived : l.qty, l.stock_unit)}</span><span className="kh-sub">{po(`r.${l.closed_reason}`)}</span></li>]))}
@@ -343,7 +343,8 @@ function Detail({ row, listToday, onPaper, onChange, onDone, asleep }: { row: Pu
 }
 
 /** O-21, O-24: per line what came and what is left; then each delivery, by whom and when */
-function Came({ o, deliveries, time }: { o: PurchaseOrderWire; deliveries: PurchaseOrderResponse['deliveries']; time: (ms: number) => string }) {
+function Came({ o, deliveries }: { o: PurchaseOrderWire; deliveries: PurchaseOrderResponse['deliveries'] }) {
+  const { clock } = useShell();
   const name = (id: string) => o.lines.find((l) => l.stock_item_id === id)?.name ?? null;
   return (
     <>
