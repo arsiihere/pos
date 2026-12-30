@@ -42,6 +42,7 @@ Last checked together by the lead (2026-12-30): typecheck of every package; the 
 - STOP 1: the Urdu texts (approve page, owner switch, notifications) get a native read by the owner.
 - CLAUDE.md's e2e list does not name `12r-` yet; `e2e-shard.mjs` does.
 - **ORDER, FINAL (owner, 2026-12-30 19:44; replaces 19:37): inventory 8C and 9 first, then the rider app.** `main` must stay fit for the restaurant. The inventory lane is not touched.
+  - **State 2026-12-31:** 8C and 9 (PR #761) and PR #760 are on `main`; `main` ff350cb37 is in this lane since 03919ef77. Next: the switch, then QA's last full round.
   1. **Now:** the lead brings `main` (26ed7838c) in on `rider/main-in`; the fixer finishes R-36, R-65, R-70, R-72 on the lane. In a conflict no side simply wins: both meanings stay (`main`'s: 05 v1.0.107 and v1.0.108, the allergy note, "food is ready", table QR ordering switched off, purchase orders and petty cash joined to deliveries, the kitchen tick). A contradiction about money goes to the owner with a rupee example.
   2. **Numbers:** inventory keeps cloud 0046, 0047. Ours: hub 0054–0061 → 0059–0066, cloud 0041–0042 → 0048–0049. Before renumbering look again: the next free ones on `main` count.
   3. **After the merge:** typecheck, lint, the whole test set of both sides, the random evenings. No test of `main` is changed or loosened to get green.
