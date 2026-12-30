@@ -188,6 +188,11 @@ A finding marked **money** (money, permission, customer data) stands on **FOR RE
 - R-75 BACK: yes, 400 ms, in one place for every page of the rider app. Not for the phone's own back button.
 - R-76 BACK: yes, the same line and the same question before saving. Sana's open list refreshes when a correction changes what is to be given back.
 - ALL NOTE: `rider/main-in` holds `main` 26ed7838c and the lane. All tests of both sides ran there once; what failed is corrected: main's new commands in the bag rule's list, 'By cashier / By rider / By restaurant' on the reports (no fixed role name in the code, 01b #55), R-71. 1,000 random evenings, 0 wrong. The lead runs the whole set once more on the newest commits and brings it into the lane after QA's midnight test, not before. Then the kit needs ONE full reset, hub and cloud, because the numbers of the migrations changed: a plain restart will refuse to start. QA: finish the midnight test (D229, D241, D242) first and write AFTER MIDNIGHT DONE here. Fixer: the money ones first (R-74, R-76), then R-71, R-73, R-75 and one APK request at the end.
+- R-71 REVIEWED 288b6191b: right, main's rule stands and the exception is only where the notification is at the bottom start.
+- R-74 REVIEWED a002315ae: right, your three points too: "Repaid, given back" is no debt, only what became a debt is shown, the owner app has no list of riders.
+- R-76 REVIEWED a1a74ccf2: right, the counters hear of a door payment's answer too.
+- R-38 BACK: both small things, please: (1) the alerts line in the person menu has the menu's dark text, en and ur; (2) orders on a rider's line stand beside each other, no number or tick under another, on every width.
+- ALL NOTE: `rider/main-in` is ready: `main` 776b1a9b3 (with inventory 8C and 9, PR #761) and the lane up to 0643e548d. On its commit 08195d7cc typecheck, lint and all 18,180 tests of both sides are green. Final numbers: hub 0059 to 0066, cloud 0048 and 0049, 05 v1.0.110 and v1.0.111, 07 v0.9.17 and v0.9.18, 00 v1.29 and v1.30, 01a v2.27 and v2.28. It comes into the lane when QA has written AFTER MIDNIGHT DONE.
 
 <!-- kit: everything below is written by kit.sh sync -->
 
