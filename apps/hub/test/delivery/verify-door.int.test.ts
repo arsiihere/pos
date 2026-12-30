@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { DoorPaymentReturned, DoorPaymentReturnedPayload, draftOf } from '@pos/events';
 import type { Reply } from '../customers/fixtures';
 import { deskReport } from '../../src/billing/queries/desk-money';
+import { boardFrameKeys } from '../../src/delivery/board-frames';
 import { DELIVERY_TABLES } from '../../src/delivery/projection';
 import { branchConfig } from '../../src/sync/branch-config-holder';
 import { meterCommand } from '../inventory/fixtures/meters';
@@ -103,6 +104,18 @@ const billRow = async (order_id: string) => {
 };
 
 describe('[12r DP-12, R9b] who carries it', () => {
+  it('[QA R-76] a corrected answer changes what is to be given back: the counters hear it, so an open list reads again; a payment of no delivery does not', async () => {
+    const a = await ticked();
+    ok(await received(a.payment_id, { reference: 'MUCH1', seen_minor: a.due + 1_500_000 }));
+    const last = d.db().prepare('SELECT event_type, stream_type, stream_id, payload FROM events ORDER BY seq DESC LIMIT 1').get() as { event_type: string; stream_type: string; stream_id: string; payload: string };
+    const e = { ...last, payload: JSON.parse(last.payload) as { door_owed_minor?: number } };
+    expect([e.event_type, e.payload.door_owed_minor]).toEqual(['PaymentVerified', 1_500_000]);
+    const state = d.h.hub.deps.state.get() as never;
+    expect(boardFrameKeys([e] as never, state, d.db())).toEqual([`delivery:${a.order_id}`]);
+    expect(boardFrameKeys([{ ...e, payload: {} }] as never, state, d.db())).toBeNull();
+    expect(boardFrameKeys([{ ...e, event_type: 'PaymentRemoved', stream_id: 'B-OTHER' }] as never, state, d.db())).toBeNull();
+  });
+
   it('every kind is on To verify with its rider; not received without a choice → 400; found with not received, and either on a payment that is not of the door → 400; nothing written', async () => {
     const [w, c] = [await ticked(), await ticked({ mode_id: CARD })];
     const list = (await d.h.query(d.h.who(MANAGER), 'to-verify', {})).body.data as { payments: Array<Record<string, unknown>> };

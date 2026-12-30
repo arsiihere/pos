@@ -5,7 +5,7 @@ import { fill } from '../../../i18n/en';
 import { withShortDate } from '../../../i18n/token-label';
 import type { DoorToVerify, VerifyCharge } from '../../billing/contracts';
 import { needOf, type DoorPayment } from '../../staff/orders/delivery/cash/door-list-model';
-import { selectsAll } from '../../staff/orders/delivery/cash/DoorSheets';
+import { isMuch, MoreThanOrder, selectsAll } from '../../staff/orders/delivery/cash/DoorSheets';
 import { DoorPicture } from '../../staff/orders/delivery/cash/DoorPicture';
 import type { ToVerifyRow } from '../data/types';
 import { minorOf, money } from '../format';
@@ -43,6 +43,8 @@ export function DoorVerify(p: {
   const [picture, setPicture] = useState(false);
   /** the money is of another trip: did this trip's rider take cash? */
   const [cash, setCash] = useState<'ask' | 'no' | 'yes' | null>(null);
+  /** 12r QA R-76: more than double the price is asked once, as at the settle and at the return */
+  const [much, setMuch] = useState(false);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const { doorPayments } = p;
@@ -75,10 +77,12 @@ export function DoorVerify(p: {
   const rider = door.rider_name ?? t('answer.short_rider');
   const seen_minor = minorOf(Number(amount === '' ? 0 : amount));
   const same = row.state === said || (row.state === 'not_received' && said === 'not_received' && charge === door.charge);
-  const complete = said === 'verified' ? !same : said === 'other' ? number.trim() !== '' && seen_minor > 0 && cash !== 'ask' && cash !== 'yes' : charge !== null && !(row.state === 'not_received' && charge === door.charge);
+  const complete = said === 'verified' ? !same : said === 'other' ? number.trim() !== '' && seen_minor > 0 && cash !== 'ask' && cash !== 'yes' && !much : charge !== null && !(row.state === 'not_received' && charge === door.charge);
   const can = complete && !busy && p.online;
-  const save = async (took?: 'no') => {
+  const save = async (took?: 'no' | 'much') => {
     if (busy || !p.online || (took === undefined && !can)) return;
+    if (took === undefined && cash === null && said === 'other' && isMuch(seen_minor, row.amount_minor)) return setMuch(true);
+    setMuch(false);
     setBusy(true);
     setErr(null);
     const noCash = took === 'no' || cash === 'no';
@@ -97,7 +101,7 @@ export function DoorVerify(p: {
     setErr(e.kind === 'api' && d['reason'] === 'own_payment' ? t('errors.PERMISSION_DENIED.own_payment') : errText(e));
   };
   const tab = (id: Said, icon: 'check' | 'search' | 'x', text: string) => (
-    <button type="button" className={`tk-btn${said === id ? ' tk-btn--primary' : ''}`} data-door-say={id} aria-pressed={said === id} onClick={() => (setSaid(id), setErr(null), setCash(null))}>
+    <button type="button" className={`tk-btn${said === id ? ' tk-btn--primary' : ''}`} data-door-say={id} aria-pressed={said === id} onClick={() => (setSaid(id), setErr(null), setCash(null), setMuch(false))}>
       <Ico n={icon} />
       {text}
     </button>
@@ -117,6 +121,7 @@ export function DoorVerify(p: {
     setNumber(x.reference ?? '');
     setAmount(String((x.seen_minor ?? x.shown_minor) / minorOf(1)));
     setCash(null);
+    setMuch(false);
   };
   return (
     <>
@@ -179,8 +184,20 @@ export function DoorVerify(p: {
             </label>
             <label className="tk-field">
               <span>{t('ds.chk.amount')}</span>
-              <input className="tk-input" dir="ltr" inputMode="decimal" data-door-seen="" value={amount} {...selectsAll} onChange={(e) => setAmount(/^\d{0,7}(\.\d{0,2})?/.exec(e.currentTarget.value.replace(/[^0-9.]/g, ''))![0])} />
+              <input className="tk-input" dir="ltr" inputMode="decimal" data-door-seen="" value={amount} {...selectsAll} onChange={(e) => (setAmount(/^\d{0,7}(\.\d{0,2})?/.exec(e.currentTarget.value.replace(/[^0-9.]/g, ''))![0]), setMuch(false))} />
             </label>
+            <MoreThanOrder seen_minor={seen_minor} price_minor={row.amount_minor} />
+            {much && (
+              <div className="dl-ask" data-door-much="">
+                <b>{fill(t('dpay.much'), { seen: money(seen_minor), price: money(row.amount_minor) })}</b>
+                <button type="button" className="tk-btn" data-door-much-fix="" onClick={() => setMuch(false)}>
+                  {t('dpay.much.fix')}
+                </button>
+                <button type="button" className="tk-btn" data-door-much-yes="" onClick={() => void save('much')}>
+                  {t('dpay.much.yes')}
+                </button>
+              </div>
+            )}
             {cash !== null && cash !== 'no' && (
               <div className="dl-ask" data-door-cash="">
                 <b>{fill(t('ds.door.cash_q'), { name: rider, d: idName(row.identifier) })}</b>
