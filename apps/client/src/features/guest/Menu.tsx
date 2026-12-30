@@ -195,7 +195,7 @@ export function MenuList(p: MenuProps) {
         {c.photo !== null && <img src={photoUrl(c.photo)} alt="" loading="lazy" decoding="async" />}
         <button type="button" className="gq__open" onClick={() => setOpen(c)}>
           <h3><bdi>{c.name}</bdi></h3>
-          {c.photo !== null && c.description !== null && <span className="gq__about"><bdi>{c.description}</bdi></span>}
+          {c.photo !== null && c.description !== null && <span className="gq__about" dir="auto">{c.description}</span>}
           {[forPeople(t, c.sizes), off === undefined ? aboutMinutes(t, minutes, c.deal === null ? sizes.map((s) => s.item_id) : [c.id]) : null].map((x, k) => x !== null && <span key={k} className="gq__serves">{x}</span>)}
         </button>
         <div className="gq__buy">

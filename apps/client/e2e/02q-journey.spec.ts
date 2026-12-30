@@ -289,8 +289,25 @@ test('[02q T-19, S-3] the Wi-Fi goes while an order is sent: it goes once, and t
     return out;
   });
   expect(cut).toEqual({ cut: true, from: 'ltr', word: true });
-  for (const width of [390, 195, 180]) for (const dir of ['ltr', 'rtl'] as const) {
+  for (const width of [390, 320, 305, 195, 180]) for (const dir of ['ltr', 'rtl'] as const) {
     await again.setViewportSize({ width, height: 640 });
+    // QA P6-11: a short name is whole on a small phone
+    if (width > 200) expect(await again.evaluate((dir) => {
+      const root = document.querySelector('.gq')!;
+      const [name, was] = [root.querySelector('.gq__by bdi')!, root.getAttribute('dir')];
+      const word = name.textContent;
+      root.classList.add('gq--plain');
+      root.setAttribute('dir', dir);
+      name.textContent = 'Ammi';
+      const img = document.createElement('img');
+      name.closest('.gq__line')!.prepend(img);
+      const whole = name.scrollWidth <= name.clientWidth;
+      img.remove();
+      name.textContent = word;
+      root.classList.remove('gq--plain');
+      if (was === null) root.removeAttribute('dir'); else root.setAttribute('dir', was);
+      return whole;
+    }, dir), `Ammi, ${width} ${dir}`).toBe(true);
     expect(await wrongInPlain(again, dir, '.gq__line'), `our order, ${width} ${dir}`).toEqual([]);
   }
   await again.close();

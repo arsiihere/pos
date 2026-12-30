@@ -161,7 +161,9 @@
 .gq__open::after { content: ""; position: absolute; inset: 0; z-index: 2; }
 .gq__open h3, .gq__open .gq__about, .gq__buy { position: relative; z-index: 2; }
 .gq__card--photo h3, .gq__card--wide h3 { font-size: 27px; }
-.gq__about { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; margin-block-start: 6px; font-size: 15px; }
+.gq__about { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; margin-block-start: 6px; font-size: 15px; text-align: left; }
+/* it has the direction of its words, so that the dots stand at their end; its side is the page's (QA P6-10) */
+[dir='rtl'] .gq__about { text-align: right; }
 .gq__buy { display: flex; align-items: center; gap: 10px; font-size: 17px; font-weight: 600; pointer-events: none; }
 .gq__buy > span { display: flex; flex-direction: column; min-width: min-content; overflow-wrap: normal; }
 .gq__have { font-size: 14px; }
@@ -295,12 +297,13 @@
 .gq--plain .gq__round li { font-weight: 600; font-size: 17px; }
 /* the one-tap orders stand inside the menu, which has its own edges */
 .gq__menu .gq__calls--top { margin: 8px 0 0; padding-inline: 20px; }
+/* a small phone: the count is one under the other, so that the name of the dish and of who chose it have room (QA P6-11) */
+@media (max-width: 345px) { .gq--plain .gq__line .gq__count { flex-direction: column-reverse; } }
 /* letters at 200 %: the plate stands over the words, the + beside the price (QA P6-2) */
 @media (max-width: 260px) {
   .gq--plain .gq__card, .gq--plain .gq__card--photo { padding-inline: 20px; }
   .gq--plain .gq__card--photo { padding-block-start: 128px; }
   .gq--plain .gq__card img { inset-block-start: 16px; inset-inline: 20px auto; }
   .gq--plain .gq__plus, .gq--plain .gq__card--photo .gq__plus { position: relative; inset: auto; }
-  .gq--plain .gq__line .gq__count { flex-direction: column-reverse; }
   .gq--plain .gq__welcome h2 { font-size: 26px; }
 }

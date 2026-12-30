@@ -386,6 +386,13 @@ describe('02q §8.1: at the table', () => {
     expect(dom.text()).not.toContain('about 25 min');
   });
 
+  it('QA P6-10: a description is cut at its own end: its box has the direction of its words, whatever the page’s', async () => {
+    answers['GET /menu'] = () => reply(200, { data: { ...MENU, items: MENU.items.map((i) => ({ ...i, photo: 'ab12', description: 'Chicken on the bone' })) } });
+    await seated();
+    const about = dom.container.querySelector('.gq__about')!;
+    expect([about.getAttribute('dir'), about.innerHTML]).toEqual(['auto', 'Chicken on the bone']);
+  });
+
   it('QA P6-9: a phone number in a note stands as it was written, beside Urdu too', async () => {
     await seated();
     await lines[0]!.say('view', view({ version: 6, cart: { lines: [line({ note: 'کال 0300 1234567, no nuts, 2 plates' })] } }));
