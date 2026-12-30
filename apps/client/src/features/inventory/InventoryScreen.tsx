@@ -968,7 +968,7 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
   };
   /** the entry's items for its card: as typed */
   const itemsOf = (lines: readonly Line[], items: readonly { stock_item_id: string; name: string }[]): Entry['items'] =>
-    lines.filter((l) => l.stock_item_id !== '' && !isOut(l)).map((l) => ({ id: l.stock_item_id, name: items.find((x) => x.stock_item_id === l.stock_item_id)?.name ?? '', qty: lineQty(l) }));
+    lines.filter((l) => l.stock_item_id !== '' && !isOut(l)).map((l) => ({ id: l.stock_item_id, name: items.find((x) => x.stock_item_id === l.stock_item_id)?.name ?? '', ...lineQty(l) }));
   /** S1a-8: refused here, before any send: the line is about one box and goes when that box changes */
   const refuse = (f: OpenForm, e: { error: string; at: string }) => setFormMsg({ text: e.error, at: e.at, was: valueAt(f, e.at) });
   /** E5-17, E5-18: stored amounts this send takes away are asked first */

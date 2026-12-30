@@ -37,12 +37,12 @@ export function goodOf(l: Line): Fraction | null {
   const qty_num = came.qty_num * (qty_den / came.qty_den) - bad.qty_num * (qty_den / bad.qty_den);
   return qty_num > 0 ? { qty_num, qty_den } : null;
 }
-/** O-26 (QA P8B-44): what a row puts into the stock, as typed, and beside it what was bad: "5 kg (1 kg bad, sent back)" */
-export function lineQty(l: Line): string {
+/** O-26 (QA P8B-44): what a row puts into the stock, as typed, and beside it what was bad: "5 kg" and "(1 kg bad, sent back)" */
+export function lineQty(l: Line): { qty: string; bad?: string } {
   const [good, bad] = [goodOf(l), l.bad === undefined ? null : parseQty(l.bad.qty)];
-  const all = `${l.qty.trim()} ${unitLabel(l.unit)}`;
-  if (good === null || bad === null || bad.qty_num === 0) return all;
-  return `${decimal(good.qty_num, good.qty_den) ?? l.qty.trim()} ${unitLabel(l.unit)} (\u2068${po('bad.line', { qty: `\u2066${l.bad!.qty.trim()} ${unitLabel(l.unit)}\u2069` })}\u2069)`;
+  const unit = unitLabel(l.unit);
+  if (good === null || bad === null || bad.qty_num === 0) return { qty: `${l.qty.trim()} ${unit}` };
+  return { qty: `${decimal(good.qty_num, good.qty_den) ?? l.qty.trim()} ${unit}`, bad: `(${po('bad.line', { qty: `\u2066${l.bad!.qty.trim()} ${unit}\u2069` })})` };
 }
 /** the weight was made smaller than what was bad of it (QA P8B-22): no delivery until one of them is put right */
 export function moreBad(l: Line): boolean {

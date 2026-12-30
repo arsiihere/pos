@@ -459,6 +459,8 @@ describe('15 O-26, O-27: bad goods', () => {
     await tap($('[data-bad-done]'));
     await press('Save, bill later');
     expect(plain($('[data-entry] .inv-un__w')!.textContent)).toContain('Receive · Chicken 2.5 kg (1.5 kg bad, sent back) · ');
+    // QA P8B-48: the bad beside it is not in the item's own left-to-right piece, or Urdu puts it before the name
+    expect(plain($('[data-entry] .inv-un__w bdi[dir="ltr"]')!.textContent)).toBe('Chicken 2.5 kg');
   });
   it('more bad than came is not taken', async () => {
     await render(hubOf().api);
