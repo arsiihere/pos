@@ -114,7 +114,7 @@ describe('[owner 2026-12-30] Urdu for every staff text', () => {
       setLanguage('ur');
       expect([itemText('Tikka', { units: 2 }), itemText('Boti', { units: 1 })].join('، ')).toBe('\u20682 × Tikka\u2069، \u20681 × Boti\u2069');
       expect(piece('3:22 PM')).toBe('\u20683:22 PM\u2069');
-      expect([seedName('Cash'), seedName('Supplies'), seedName('Hassan bhai')]).toEqual(['کیش', 'سامان', 'Hassan bhai']);
+      expect([seedName('Cash'), seedName('Supplies'), seedName('Card · HBL'), seedName('Hassan bhai')]).toEqual(['کیش', 'سامان', 'کارڈ · HBL', 'Hassan bhai']);
       setLanguage('en');
       expect(itemText('Tikka', { units: 2 })).toBe('2 × Tikka');
       expect([piece('3:22 PM'), seedName('Cash')]).toEqual(['3:22 PM', 'Cash']);

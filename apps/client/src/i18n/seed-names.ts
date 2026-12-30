@@ -16,5 +16,8 @@ const URDU: Readonly<Record<string, string>> = {
 };
 export function seedName(name: string): string {
   if (name === 'Delivery charge') return t('delivery.item.default_name');
-  return language() === 'ur' && Object.hasOwn(URDU, name) ? URDU[name]! : name;
+  if (language() !== 'ur') return name;
+  // "Card · HBL": the word in Urdu, the bank as the owner named it (as the desk's `methodName`)
+  if (name.startsWith('Card · ')) return `${URDU['Card']!} · ${name.slice(7)}`;
+  return Object.hasOwn(URDU, name) ? URDU[name]! : name;
 }

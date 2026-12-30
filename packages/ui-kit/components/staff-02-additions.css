@@ -223,7 +223,8 @@ html[data-kb="up"] .pu.staff.phone .ph-band:not(:has(> .abns--phone > *, > .phon
 .pu.staff[lang="ur"] :is(.dk-h h1, .dk-h h2, .dk-idle > b) { line-height: 1.9; }
 .pu.staff[lang="ur"] :is(.dk-h p, .dk-idle > p, .dk-keys span, .dk-kpi .sub, .b5-note) { line-height: 2; }
 .pu.staff[lang="ur"] .dk-card h2 { line-height: 2; }
-.pu.staff[lang="ur"] .dk-tool :is(b, small) { line-height: 2; }
+.pu.staff[lang="ur"] .dk-tool b { line-height: 36px; } /* whole pixels: no card ends inside one (as staff-05-desk-qa22.css) */
+.pu.staff[lang="ur"] .dk-tool small { line-height: 30px; }
 .pu.staff[lang="ur"] .dk-check :is(b, small) { line-height: 2; }
 .pu.staff[lang="ur"] .dk-sub__inline { row-gap: 8px; line-height: 2; }
 .pu.staff[lang="ur"] .dk-take__verify { line-height: 2; }
@@ -235,7 +236,8 @@ html[data-kb="up"] .pu.staff.phone .ph-band:not(:has(> .abns--phone > *, > .phon
 .pu.staff[lang="ur"] :is(.top .tk-ctx b, .top .brand span, .dk-row__m > b, .dk-alerts__text, .dk-row__m .tk-chip) { padding-block: 10px; margin-block: -10px; }
 .pu.staff[lang="ur"] .dk-row__m .tk-chip { padding-block: 4px; margin-block: 0; height: auto; line-height: 1.6; }
 /* and a step between a title and the line under it */
-.pu.staff[lang="ur"] :is(.dk-tool, .dk-check, .b5-tk > span) > :is(span, div) > small, .pu.staff[lang="ur"] .b5-tk > span > span { margin-block-start: 6px; }
+.pu.staff[lang="ur"] .dk-tool > span > small { margin-block-start: 4px; }
+.pu.staff[lang="ur"] :is(.dk-check, .b5-tk > span) > :is(span, div) > small, .pu.staff[lang="ur"] .b5-tk > span > span { margin-block-start: 6px; }
 .pu.staff[lang="ur"] .dk-h p { margin-block-start: 8px; }
 .pu.staff[lang="ur"] .tk-total { row-gap: 6px; }
 /* the green card of the table's sheet: "food at the Pass" stood over "2 dishes" */
@@ -243,7 +245,7 @@ html[data-kb="up"] .pu.staff.phone .ph-band:not(:has(> .abns--phone > *, > .phon
 .pu.staff[lang="ur"] .dn-prom__t > b.num--line { display: block; font-size: 24px; line-height: 1.9; }
 .pu.staff[lang="ur"] .dk-root .dk-idle > b { font-size: 26px; line-height: 2.2; }
 .pu.staff[lang="ur"] .dk-root .dk-keys .dk-x-contents > span:last-child { line-height: 2.1; }
-.pu.staff[lang="ur"] .dk-tool small, .pu.staff[lang="ur"] .dn-slot small { line-height: 2.15; }
+.pu.staff[lang="ur"] .dn-slot small { line-height: 2.15; }
 .pu.staff[lang="ur"] .dk-h > div > p, .pu.staff[lang="ur"] .dk-root.dk-mgr .dk-h p { line-height: 2.3; }
 .pu.staff[lang="ur"] .dn-more .tk-mi { padding-block: 6px; }
 .pu.staff[lang="ur"] .dn-more .tk-mi small { display: block; margin-block-start: 6px; }

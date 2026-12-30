@@ -169,7 +169,7 @@ for (const lang of LANGS)
         await go(page, '#/days');
         const report = page.locator('[data-day-report-no="1"]');
         await expect(report).toBeVisible({ timeout: 15_000 });
-        await expect(report).toContainText(lang === 'ur' ? /JazzCash/ : /Wallets to verify[\s\S]*JazzCash/);
+        await expect(report).toContainText(lang === 'ur' ? /تصدیق باقی والٹ[\s\S]*جاز کیش/ : /Wallets to verify[\s\S]*JazzCash/);
         // the report's last card (Wallets to verify, QA18-9) comes into reach, and the page scrolls to its very end
         const last = { sel: '[data-day-report-no="1"] section.b5-rc', title: lang === 'ur' ? 'تصدیق باقی والٹ' : 'Wallets to verify' };
         await expect(page.locator(last.sel).filter({ hasText: last.title })).toHaveCount(1);

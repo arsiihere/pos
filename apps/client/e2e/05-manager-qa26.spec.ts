@@ -44,13 +44,14 @@ async function seated(request: APIRequestContext, table: string): Promise<{ ask:
 }
 
 /** Sana takes `n` takeaways by Easypaisa (a static QR: rows on To verify) */
+let taken = 0;
 async function qrPayments(request: APIRequestContext, n: number): Promise<void> {
   for (let i = 0; i < n; i += 1) {
-    const order_id = `QA26-V-${process.pid}-${i}`;
+    const order_id = `QA26-V-${process.pid}-${++taken}`;
     await sana.ok(request, 'SubmitOrder', { order_id, order_type: 'takeaway', takeaway: { customer_name: 'Walk-in' }, lines: [{ order_item_id: `${order_id}-L0`, item_id: itemId('Chai'), quantity: 1 + i }] });
     const bill = await sana.query<{ totals_by_mode: Array<{ mode_id: string; total_minor: number }> }>(request, `bill?order_id=${order_id}`);
     const due = bill.totals_by_mode.find((m) => m.mode_id === 'easypaisa')!.total_minor;
-    await sana.ok(request, 'AddPayment', { bill_ref: { order_id }, split_no: 1, mode_id: 'easypaisa', direction: 'in', amount_minor: due, expected_due_minor: due, reference: `QA26V${i}` });
+    await sana.ok(request, 'AddPayment', { bill_ref: { order_id }, split_no: 1, mode_id: 'easypaisa', direction: 'in', amount_minor: due, expected_due_minor: due, reference: `QA26V${taken}` });
   }
 }
 
