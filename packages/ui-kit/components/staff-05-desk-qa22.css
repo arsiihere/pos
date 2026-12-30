@@ -48,3 +48,15 @@
   .dk-root.dk-mgr .dk-h { flex-wrap: wrap; }
   .dk-root.dk-mgr .dk-h > .tk-btn ~ div { order: 1; flex: 1 0 100%; }
 }
+/* ⚠️ 12r v0.10 DP-12 (12r QA R-43, major): the windows of the money pages are 620 to 720 px wide: on a phone both sides were
+   cut, and with them who is charged and how much. There every one of them is a sheet from the bottom, as Archive a
+   customer is: as wide as the phone, it scrolls when it is longer, its buttons and choices take a second line */
+@media (max-width: 720px) {
+  .pu .dk-root > .tk-scrim { position: fixed; }
+  .pu .dk-root .tk-dlg.tk-dlg:not(.dlg) { position: fixed; inset: auto 0 0; transform: none; width: auto; max-height: calc(100dvh - 24px); overflow-y: auto; padding: 20px 16px; border-radius: var(--radius-xl) var(--radius-xl) 0 0; }
+  .pu .dk-root .tk-dlg:not(.dlg) > * { flex: none; min-width: 0; }
+  .pu .dk-root .tk-dlg:not(.dlg) h2 { font-size: 24px; overflow-wrap: anywhere; }
+  .pu .dk-root .tk-dlg:not(.dlg) .tk-dlg__acts { grid-auto-flow: row; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); grid-auto-columns: auto; }
+  .pu .dk-root .tk-dlg:not(.dlg) .tk-dlg__acts > .tk-btn { white-space: normal; height: auto; min-width: 0; padding-block: 8px; }
+  .pu .dk-root .tk-dlg:not(.dlg) .dk-reasons { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

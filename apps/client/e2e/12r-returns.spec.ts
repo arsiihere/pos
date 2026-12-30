@@ -350,3 +350,64 @@ test('[DP-12, DP-12b] To verify: not received, the rider carries the cash price,
     await m.context.close();
   }
 });
+
+// QA R-43: the windows of the money pages had a fixed width (620 to 720 px): on a phone the names and amounts were cut at both sides
+for (const lang of ['en', 'ur'] as const)
+  test(`[DP-12, R-43] (${lang}) on a phone, 390 and 360: who carries it, its other answers and Close the day's window are whole, a sheet from the bottom`, async ({ browser, request }, info) => {
+    const a = await ready(request);
+    const t = await trip(request, a);
+    const ref = `43${lang === 'en' ? 1 : 2}`;
+    const id = await paidByWallet(request, t, a, EP, ref);
+    await ok(request, t.rider, 'MarkDeliveryDelivered', { order_id: a, trip_id: t.trip_id });
+    await settled(request, a, 'rider', 0, { door_payments_seen: [id], door_paid: [{ order_id: a, door_payment_id: id, mode_id: EP, reference: ref, seen_minor: WALLET }] });
+    const payment_id = db().prepare('SELECT payment_id FROM delivery_door_payments WHERE door_payment_id = ?').pluck().get(id) as string;
+    await ready(request); // unbilled: Close the day offers to carry it
+    const m = await screen(browser, managers(), 'manager', size(), lang);
+    const whole = async (page: Page, sel: string, name: string): Promise<void> => {
+      for (const width of [390, 360]) {
+        await page.setViewportSize({ width, height: 844 });
+        const dlg = page.locator(sel);
+        await expect(dlg, name).toBeVisible();
+        const bad = await dlg.evaluate(async (root) => {
+          const out: string[] = [];
+          const box = root.getBoundingClientRect();
+          if (box.left < -0.5 || box.right > innerWidth + 0.5 || box.top < 0) out.push(`window ${Math.round(box.left)}..${Math.round(box.right)} top ${Math.round(box.top)}`);
+          if (Math.abs(box.bottom - innerHeight) > 1) out.push(`not at the bottom: ${Math.round(box.bottom)}`);
+          for (const el of root.querySelectorAll<HTMLElement>('*')) {
+            const r = el.getBoundingClientRect();
+            if (r.width > 0 && (r.left < box.left - 0.5 || r.right > box.right + 0.5)) out.push(`${el.tagName} "${(el.textContent ?? '').slice(0, 30)}" ${Math.round(r.left)}..${Math.round(r.right)}`);
+            if (el.tagName !== 'INPUT' && el.clientWidth > 0 && el.scrollWidth > el.clientWidth + 1) out.push(`cut ${el.tagName} "${(el.textContent ?? '').slice(0, 30)}"`);
+          }
+          // its last button can be reached and nothing lies over it
+          const last = [...root.querySelectorAll<HTMLElement>('button')].at(-1)!;
+          last.scrollIntoView({ block: 'end' });
+          await new Promise((r) => requestAnimationFrame(r));
+          const b = last.getBoundingClientRect();
+          const hit = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2);
+          if (hit === null || !last.contains(hit)) out.push(`last button under ${String(hit?.className)}`);
+          root.scrollTop = 0;
+          return out;
+        });
+        await info.attach(`12r-r43-${name}-${width}-${lang}-${info.project.name}`, { body: await page.screenshot(), contentType: 'image/png' });
+        expect(bad, `${name} ${width} ${lang}`).toEqual([]);
+      }
+    };
+    try {
+      await m.page.evaluate(() => (window.location.hash = '#/to-verify'));
+      await m.page.setViewportSize({ width: 390, height: 844 });
+      await m.page.locator(`.dk-u4-phone [data-payment="${payment_id}"] .ph-acts button`).first().click();
+      const dlg = '[data-door-verify]';
+      await m.page.locator(`${dlg} [data-door-say="not_received"]`).click();
+      await whole(m.page, dlg, 'carry');
+      await m.page.locator(`${dlg} [data-door-say="other"]`).click();
+      await whole(m.page, dlg, 'other');
+      await m.page.locator(`${dlg} .tk-dlg__acts button`).first().click();
+
+      await m.page.evaluate(() => (window.location.hash = '#/day-close'));
+      await m.page.getByRole('button', { name: lang === 'en' ? 'Carry to tomorrow' : 'کل پر منتقل' }).last().click();
+      await whole(m.page, '.dk-root .tk-dlg', 'day');
+
+    } finally {
+      await m.context.close();
+    }
+  });
