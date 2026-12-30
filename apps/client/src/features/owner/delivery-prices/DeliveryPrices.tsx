@@ -165,9 +165,9 @@ export function DeliveryPrices({ api, branchId, branchIds, onBranch }: { api: Cl
 function Purchases({ of }: { of: NonNullable<DeliveryPricesData['purchases']> }) {
   const n = (key: MessageKey, one: MessageKey, v: number) => (v === 1 ? t(one) : fill(t(key), { n: String(v) }));
   return (
-    <section data-part="purchases">
+    <section className="pos-card dp-week" data-part="purchases">
       <h2>{n('dp.week', 'dp.week_one', of.received)}</h2>
-      <p>
+      <p className="dp-week__n">
         <b>{n('dp.no_order', 'dp.no_order_one', of.without_order)}</b>
       </p>
       <p className="dp-sub">{t('dp.no_order_help')}</p>
