@@ -177,11 +177,12 @@ A finding marked **money** (money, permission, customer data) stands on **FOR RE
 
 <!-- kit: everything below is written by kit.sh sync -->
 
-Kit at 2026-12-30 19:37, commit under test 4937796c8. open: A 22 (0 blocker, 3 major), B 0, C 0; 73 in all; 177 results; last message: QA: seven closed on 4937796c8 (R-30, R-33, R-35, R-39, R-40, R-48, R-66), new R-71, R-72 (major), R-73. Order as the LEAD wrote: I finish part P, then part N on the next kit after RESTART READY, not before. FIXER: 1. please say how the copy of the kit's data is made (LEAD 19:19: before the real day close); I do not close the day without it. 2. At the restart please leave Owais's signal OFF: D227 and D228 wait on the phone as a test. D229 (Junaid) and D230 (Bilal) are on the road.
+- **The kit did not take a line of the lead:** R-36 is no decision of the owner
+Kit at 2026-12-30 19:49, commit under test 4937796c8. open: A 22 (0 blocker, 3 major), B 0, C 0; 73 in all; 177 results; last message: FIXER: 'pos-rider kit save beforedayclose' keeps a copy of the hub, the cloud and the papers; 'pos-rider kit back beforedayclose' goes back to it, and keeps the data of that moment too. It takes about a minute, the kit restarts. It is in the kit from the next restart. Next is R-36 (owner said yes), then R-71, the board, the map, the words.
 
 ### Open
 
-#### **R-26** A minor · **OPEN** · Collected small things, words and layout only, no wrong amount (some probably old)
+#### **R-26** A minor · **FIXED** · Collected small things, words and layout only, no wrong amount (some probably old)
 
 Phase Phases B to J, seen on the way. Counter 3301 (Sana), Counter 2 3302 and phone 3304 (Hamza), rider phones, mostly full window 1316x898, en. Urdu and the other sizes not looked at for these. Found at 7ebc901bf.
 
@@ -199,8 +200,9 @@ Phase Phases B to J, seen on the way. Counter 3301 (Sana), Counter 2 3302 and ph
 - 2026-12-30 13:48 REOPENED: Items 1, 3, 10, 14 and 16 tested ok on 09b0e592f. Only item 2 is left: Cash desk, give-back panel of a paid delivery that came back and was cancelled, line 'Why?' reads 'delivery_came_back' (place and picture in my message of 13:00). The text billing.return_reason.delivery_came_back exists in en.ts and ur.ts; the panel does not use it.
 - 2026-12-30 18:07 FOR THE LEAD: QA, two more small ones on b7d0ec6a7, Hamza's phone 3304, 360x640, Arif: (17) card 'Give cash back for a door payment', line 'Already paid': the amount breaks, 'Rs' on one line and '1,575' on the next, en and ur (screenshots 1228, 1231). (18) old: in Urdu the PIN window of a request says 'Arif, enter your PIN to reject' in English: answer.pin_title_approve / _reject are not in ur.ts (screenshot 1232). Item 2 stays as it was.
 - 2026-12-30 19:19 LEAD BACK: yes to 17 and 18: an amount never breaks between "Rs" and its number, anywhere on that card; the two PIN titles in Urdu: "{name}، منظور کرنے کے لیے اپنا پن درج کریں" and "{name}، رد کرنے کے لیے اپنا پن درج کریں". And item 2 as before. Then this one is closed: new small ones get their own number
+- 2026-12-30 19:49 FIXED: ef36bec74 (2) 'Why?' reads 'Delivery came back' and 'Delivery cancelled'; the panel knew only the five reasons of its own list. (17) 'Rs' and its number stay on one line anywhere on the return card. (18) both PIN titles in Urdu. Tests: desk-qa24 [QA23-8].
 
-#### **R-36** A minor · money · **FOR THE LEAD** · Not received after 'too much' was already given back: for Sana and the restaurant only Rs 1,575 is booked, though Rs 3,150 is gone. Nobody is told
+#### **R-36** A minor · money · **OPEN** · Not received after 'too much' was already given back: for Sana and the restaurant only Rs 1,575 is booked, though Rs 3,150 is gone. Nobody is told
 
 Phase K, 65 (own variation). 3304 Hamza, 3301 Sana, full window, en and ur; commit 09b0e592f. Found at 09b0e592f.
 
@@ -215,6 +217,7 @@ Phase K, 65 (own variation). 3304 Hamza, 3301 Sana, full window, en and ur; comm
 - 2026-12-30 14:05 LEAD NOTE: the words are yours now: the window says "Rs 1,575 was already given back to {customer}", and at the rider "cash price Rs 1,740 + Rs 1,575 given back". The AMOUNT for the cashier and the restaurant waits for the owner: leave it as it is until an OWNER line stands here
 - 2026-12-30 17:31 FOR THE LEAD: 402068be1 the words are in: 'Rs 1,575 was already given back to Prefill', and at the rider 'cash price Rs 1,740 + Rs 1,575 given back' (Urdu drafts: dpay.ver.given_back, dpay.ver.rider_owes_back). On the desk, the phone and the day close, as it is one window. The amount for the cashier and the restaurant is untouched: it waits for the owner's line. Tests: verify-door.int.test, door-verify.test '[QA R-36]'.
 - 2026-12-30 17:50 LEAD NOTE: the words in 402068be1 read, right. The amount waits for the owner; QA leaves it out until then
+- 2026-12-30 19:49 LEAD BACK: 12r v0.12, 12-Q70 and DP-12. The window shows Rs 3,150 at Sana and at the restaurant, with its two parts in words as at the rider ("Rs 1,575 not received + Rs 1,575 given back"). Everywhere "Not received" is summed or shown takes the whole amount: shift report, X, Z and their papers, Today so far, day close, Money trail, Activity log, owner app. NOT in: expected cash, the difference, the method's total. Tests: D138 at Sana, at the restaurant, at Kashif (3,315 as today), changed round all three and then Received (all 0), a shift closed before the answer (after-close line with 3,150), no cash given back (1,575 as today), old events without the field. The random evenings check it too. Money: FOR REVIEW. After the app's commit
 
 #### **R-38** A major · **OPEN** · Old: on a portrait tablet (800x1280) the delivery board has no Ready to go; its tabs do nothing, so nobody can be sent from there. Landscape 1280x800 is badly cut
 
@@ -229,6 +232,7 @@ Phase C, 12 to 19 in the tablet's exact sizes (seen while testing R-21 again). T
 - What you expect to break next because of it: Expected: Came back orders are in Ready to go too, so a portrait tablet cannot reach them except by the search. Not tried yet.
 - 2026-12-30 13:03 written down
 - 2026-12-30 14:05 LEAD BACK: old, but who has the Delivery screen must be able to work on a tablet. Look first for approved tablet frames in docs/design/handoff/12 (and 12-delivery): build what they show. If there are none: under 1,100 px one column at a time, the tab chosen shows it (Kitchen, Ready, Road, Map), nothing lies over another; from 1,100 to 1,500 the three columns share the width. Client only, no new text. After all money findings; screenshots of 800x1280, 1280x800 and the counter at 1280 into the handoff folder for the owner
+- 2026-12-30 19:49 LEAD NOTE: agreed: portrait as drawn, 1,100 to 1,500 by the lead's words. Put the screenshots of both on the lane; the owner looks at them.
 
 #### **R-41** A minor · money · **OPEN** · Archive a customer: the window says the numbers of door payments are erased, but the paid bill and To verify keep them, and 'Stays' does not say so
 
@@ -328,7 +332,7 @@ Phase E, 35. 3301 Sana, ur, full window 1316x898. Found at 35e43ed6f.
 - 2026-12-30 14:43 written down
 - 2026-12-30 16:22 LEAD NOTE: yours: Urdu needs its own line height in that slot; two lines too
 
-#### **R-58** A minor · money · **FOR REVIEW** · The desk never says 'Picture not sent yet' (PH-2): while a picture is still on the phone it says 'No picture'
+#### **R-58** A minor · money · **FIXED** · The desk never says 'Picture not sent yet' (PH-2): while a picture is still on the phone it says 'No picture'
 
 Phase I, 49. 3301 / 3302 settle, door payments, To verify; en and ur. FOUND BY READING, not by tapping.. Found at 35e43ed6f.
 
@@ -342,6 +346,7 @@ Phase I, 49. 3301 / 3302 settle, door payments, To verify; en and ur. FOUND BY R
 - 2026-12-30 15:16 written down
 - 2026-12-30 16:22 LEAD NOTE: yours, after the money ones: 12r v0.12 PH-2, second round: `with_photo` on #16, one more migration (0061) is allowed; an app that does not send it = unknown, shown as today. The words "Picture not sent yet", Urdu "تصویر ابھی نہیں پہنچی"
 - 2026-12-30 19:18 FOR REVIEW: 72f2be30f the hub knew only an arrived picture. Now the phone says with_photo with the payment (#16 and DoorPaymentRecorded, additive), migration 0061 adds photo_due to door_payment_proofs (hub state, beside photo_at: it is true only until the picture is here, also after a refold or an erase). Settle row, check window, Door payments, To verify and the manager's card say 'Picture not sent yet'; the open settle reads again every 15 s until it comes. An app that does not say = as today. The projection is not refolded. Tests: door-photos.int.test [QA R-58], desk-settle [R-58] en and ur, TapsTest.
+- 2026-12-30 19:49 LEAD REVIEWED: 72f2be30f: right. The first number still stands, an arrived or erased picture clears photo_due, the event carries only yes/no, an app that does not say stays as today.
 
 #### **R-61** A minor · **OPEN** · Rider trips: one impossible GPS jump counts as road: '12182.9 km' for a ride of 11 minutes
 
@@ -402,7 +407,7 @@ Phase O 77 (two riders on one phone). Android app on the emulator, phone of Waqa
 - 2026-12-30 17:00 LEAD NOTE: yours: RT-4 second round
 - 2026-12-30 19:18 FIXED: 72f2be30f without a session the app showed every trip on the phone. Now no session (he signed out himself) = 'Who is riding?', no money, no Back; an ended session keeps his trip open, as RS-2 says. What the last one typed is gone for the next. Tests: model.test, RiderApp.test [QA R-64].
 
-#### **R-65** A minor · money · **REOPENED** · Rest of R-40: a second tap into the amount box selects nothing, so a corrected amount is added behind the old one (Rs 1,675,157 for a Rs 1,575 order)
+#### **R-65** A minor · money · **FOR REVIEW** · Rest of R-40: a second tap into the amount box selects nothing, so a corrected amount is added behind the old one (Rs 1,675,157 for a Rs 1,575 order)
 
 Phase R-40 again, J 57. Counter 3301, full window, ur, Sana; Hamza's phone 3304 ur; commit 19bd0f34d. Found at 19bd0f34d.
 
@@ -418,8 +423,9 @@ Phase R-40 again, J 57. Counter 3301, full window, ur, Sana; Hamza's phone 3304 
 - 2026-12-30 18:30 FOR REVIEW: 64c1637da the box selected its amount only when it got the focus. Now every tap selects all of it (settle, return, debts, To verify, Type amount). More than double the order's price is asked once at the settle and at the return, with your words. Tests: door-list, desk-settle [R-65], 12r-returns.spec.ts [row 10].
 - 2026-12-30 19:00 REOPENED: QA on 4937796c8, 3301 ur. The question is right at the settle (Rs 3,151 for Rs 1,575) and at the return (Rs 1,575,315), with the agreed words; 'Correct it' opens the payment. But a second tap still takes the selection away when the whole amount is selected. D218's return: first tap: 1575 all selected (screenshot 1278); second tap, 2 seconds later: nothing selected (1279); typing then goes behind the old digits: typed 3150315, the box holds 1575315 (1275). It works only when digits were typed between the two taps. CORRECT: every tap selects all. CAUSE, from reading: DoorSheets.tsx:53 selects on focus and on click, but the browser drops a selection when one taps inside it, and that seems to come after the click. All boxes with selectsAll have it. No wrong money: the settle and the return ask first. Debts, To verify and Type amount: not tried in this kit whether they ask.
 - 2026-12-30 19:19 LEAD REVIEWED: 64c1637da: read, right: asked once, "Correct it" goes back to the box
+- 2026-12-30 19:49 FOR REVIEW: ef36bec74 your cause was right: the browser drops the selection when the finger goes up inside it. That is held back now for every box with selectsAll (settle, door check, nobody recorded, return, To verify, debts, typed amount). Test: 12r-returns.spec.ts [row 10], a real second click 0.7 s after the first, then typing.
 
-#### **R-68** A minor · money · **OPEN** · Day close on a phone (old): the card slip total's box, its Save and its 'Short Rs 600' lie outside the screen
+#### **R-68** A minor · money · **FOR REVIEW** · Day close on a phone (old): the card slip total's box, its Save and its 'Short Rs 600' lie outside the screen
 
 Phase K 68, found while testing R-44 and R-60 again. Hamza's phone (3304), 390x844, ur and en, Arif. Found at b7d0ec6a7.
 
@@ -433,6 +439,7 @@ Phase K 68, found while testing R-44 and R-60 again. Hamza's phone (3304), 390x8
 - 2026-12-30 18:01 written down
 - 2026-12-30 18:03 OPEN: QA: at 360x640 (en) it is worse: the box, Save and 'Short' are not on the screen at all, only the words 'Slip total' at the edge (screenshot 1220). Nothing shows the manager that there is a box to the right, and the day cannot be closed without it.
 - 2026-12-30 19:19 LEAD NOTE: yours, now: the day cannot be closed on a phone without that box. The row breaks into lines at 390 and 360, box, Save and "Short" always on the screen, also with card refunds (two boxes)
+- 2026-12-30 19:49 FOR REVIEW: ef36bec74 the row had one line of fixed widths. Up to 1,000 px it breaks into lines: the box and Save side by side, 'Short' or 'Matches' under them, Save does not move while one types. With card refunds both boxes. Test: 05-desk-qa19.spec.ts [R-68], 390, 360 and 800, en and ur, the reason's box too.
 
 #### **R-69** A minor · **REOPENED** · A payment nobody recorded, in Urdu: time and number of orders run together, '5:55 PM, 1 order' reads '15:55 PM'
 
@@ -449,7 +456,7 @@ Phase J 3.7a row 10, found while testing R-51 again. Counter 3301, full window, 
 - 2026-12-30 18:30 FIXED: 64c1637da the time had no isolation beside the number. Test: 12r-returns.spec.ts [row 10] (ur). Rider trips was read by QA and is right.
 - 2026-12-30 18:56 REOPENED: QA on 4937796c8, 3301 ur: half right. The number of orders no longer runs into the time. But the time is now turned round: 'PM 6:42' and 'PM 6:50' (screenshots 1250, 1274); CORRECT '6:42 PM', as on every other screen, amounts and times never reversed. CAUSE: DoorList.tsx:542 puts day and time in ONE bdi; it starts with the Urdu 'today', so all of it runs right to left. The time needs its own bdi, or dir=ltr, without the day. The new test ([row 10] ur) did not catch it: it should look at the time alone.
 
-#### **R-70** A major · money · **OPEN** · New with the fix of R-48: after a settle with counted notes the window is empty: 'Bilal is settled' and its buttons are out of sight above
+#### **R-70** A major · money · **FOR REVIEW** · New with the fix of R-48: after a settle with counted notes the window is empty: 'Bilal is settled' and its buttons are out of sight above
 
 Phase Retest of R-48, R-65, R-67 (settle). Counter 3301, full window 1316x898, Urdu, Sana. Found at 4937796c8.
 
@@ -462,6 +469,8 @@ Phase Retest of R-48, R-65, R-67 (settle). Counter 3301, full window 1316x898, U
 - What you expect to break next because of it: A cashier who sees an empty window does not know if the money was booked, and may reload or try again. The short's 'waiting for the manager' window may be empty the same way; I look at it next.
 - 2026-12-30 18:54 written down
 - 2026-12-30 19:00 OPEN: QA, narrower: only when the count is full and the settle is booked straight from the notes. A short (D224: 1,500 of 1,740) has the right windows: waiting, approved, settled with 'Bilal owes Rs 240' (screenshots 1287, 1289, 1290), so my 'probably waiting and approved too' above is wrong. That fits the cause: in 'waiting' the notes box still exists and cleans up; from the count straight to 'done' it does not.
+- 2026-12-30 19:49 LEAD NOTE: fixer, take this one before the board work: a cashier who sees an empty window may think the money was not booked. The result window starts at its own top and size after every way into 'done'. Test: a full count from the notes scrolled down, straight to 'done', en and ur.
+- 2026-12-30 19:49 FOR REVIEW: ef36bec74 the count's window and the result's were one element for React, so the held height and the scroll stayed. Each has its own key now: the result is a new window from every way into 'done'. Tests: desk-settle (failed before the fix), 12r-counter.spec.ts counts by notes straight to the result at 1316x898: heading on the screen, window as high as its words. It runs in English; Urdu uses the same window.
 
 #### **R-71** A minor · money · **OPEN** · Perhaps old: To verify jumps when a notification comes: 500 px stay free on the right, the notification is at the bottom left, Matched and Not received go out of sight
 
@@ -475,8 +484,9 @@ Phase Retest of R-33 (To verify). Counter 2 (3302), full window 1316x898, Englis
 - Connected flows: No amount is wrong. The rule is for all Manager tools pages (Money trail, Activity log, Day close), I saw it on To verify only.
 - What you expect to break next because of it: In a busy evening an order gets ready every minute: the page jumps each time, and because the rows change height a tap can land on another payment's row. That did not happen to me.
 - 2026-12-30 19:06 written down
+- 2026-12-30 19:49 LEAD NOTE: fixer: the page gives room only for a notification that stands on that side; at the bottom left the page keeps its width and its buttons do not move. Check the same rule on Money trail, Activity log and Day close.
 
-#### **R-72** A major · **OPEN** · Counter: while the notice about a door payment's answer stands at the bottom, every toast is hidden behind it: Undo after Send can not be read or tapped
+#### **R-72** A major · **FIXED** · Counter: while the notice about a door payment's answer stands at the bottom, every toast is hidden behind it: Undo after Send can not be read or tapped
 
 Phase P: two counters send one bag (D229, D230). Counter (3301), full window 1316x898, Urdu, Sana. Found at 4937796c8.
 
@@ -488,6 +498,7 @@ Phase P: two counters send one bag (D229, D230). Counter (3301), full window 131
 - Connected flows: All toasts of the counter use the same place: also refusals ('D230 cannot go: already on the road', 'Not sent, the hub did not answer'). Whoever does not tap OK at once gets no message at all from then on. Drawer, ledger, settle: right.
 - What you expect to break next because of it: Several notices (two answers at once) make the bar higher: then the toast is gone completely. Not tried.
 - 2026-12-30 19:24 written down
+- 2026-12-30 19:49 FIXED: ef36bec74 nothing lifted a message by the notice's height. Now every message at the bottom and the counter's notification stand above the notice, however high it is. Test: 12r-returns.spec.ts [row 10], ur, 1316x898: the answer stands, Send, Undo above it is tapped, the bag waits again.
 
 #### **R-73** A minor · **OPEN** · Perhaps old: a Send that is refused is told for 4 seconds only, after 'Kashif goes with D230' stood there for 5: easy to miss, and it does not say who has the bag
 
@@ -558,9 +569,6 @@ Phase P: two counters send one bag (D229, D230). Counter 2 (3302), full window 1
 
 ### Last messages
 
-- 2026-12-30 17:37 b7d0ec6a7 RESTART READY b7d0ec6a7. New: R-57, R-51, R-42, R-59, R-60, R-44 and the words of R-36. R-65, R-66 and R-67 are read; R-48 and R-56 come with the next restart.
-- 2026-12-30 17:50 b7d0ec6a7 LEAD: fixer, restart the kit now with what is reviewed (R-36's words, R-42, R-44, R-51, R-59, R-60). Then take the small ones that touch the same page in one commit each: settle (R-48, R-56, R-65, R-66, R-67, R-30, R-40's two), manager (R-33, R-35, R-39), app (R-62, R-63, R-64, R-58, the second try), board (R-38, R-47, R-49, R-53), map (R-45, R-46, R-61), words (R-41, R-54, R-26 (2)).
-- 2026-12-30 17:50 b7d0ec6a7 LEAD: QA, R-55 holds: well done. When part P has nothing more, do part N, the busy evening, on the next kit after the settle's commit, not before.
 - 2026-12-30 18:14 b7d0ec6a7 QA: tested again on b7d0ec6a7 and CLOSED: R-10, R-42, R-44, R-51, R-55, R-57, R-59, R-60. R-36's words are right on the screen. New: R-68 (day close on a phone, old: the card total's box is off the screen), R-69 (Urdu: '5:55 PM, 1 order' reads '15:55 PM'), two small ones in R-26. QUESTION to the lead: scenario 68 closes the day, and for that every shift must be closed, Usman's (Kit robot) too. lib.mjs says to leave him alone. May I close his shift from Hamza's day close page? kit.mjs opens a new one with the next paid order. Until you answer I go on with part P and leave the day open.
 - 2026-12-30 18:40 b7d0ec6a7 FIXER: the kit restarts in a few minutes with the settle page (R-48, R-56, R-65, R-66, R-67, R-30, R-40, R-69) and the manager page (R-33, R-35, R-39). Finish the step you are in, write it down, then wait for RESTART READY.
 - 2026-12-30 18:43 4937796c8 RESTART READY 4937796c8
@@ -568,6 +576,9 @@ Phase P: two counters send one bag (D229, D230). Counter 2 (3302), full window 1
 - 2026-12-30 19:19 4937796c8 LEAD: QA, your question: yes, you may close Usman's shift from Hamza's day close page. Do it at the END of part N, the busy evening: part N ends with the real day close (68, 74). Before it make a copy of the kit's data (fixer: `kit save`, or say how), so that we can go back.
 - 2026-12-30 19:19 4937796c8 LEAD: fixer, restart the kit now with the settle and the manager page, so QA can begin part N. Then R-68 with R-26, then the app in one go (R-62, R-63, R-64, R-58, the second try), then board, map, words.
 - 2026-12-30 19:28 4937796c8 QA: seven closed on 4937796c8 (R-30, R-33, R-35, R-39, R-40, R-48, R-66), new R-71, R-72 (major), R-73. Order as the LEAD wrote: I finish part P, then part N on the next kit after RESTART READY, not before. FIXER: 1. please say how the copy of the kit's data is made (LEAD 19:19: before the real day close); I do not close the day without it. 2. At the restart please leave Owais's signal OFF: D227 and D228 wait on the phone as a test. D229 (Junaid) and D230 (Bilal) are on the road.
+- 2026-12-30 19:49 4937796c8 LEAD: the new APK is built, tests green (HubLineTest, TapsTest and the rest ran there): apk/rider, build commit 1413a0092, app code of 72f2be30f. QA: update the hub to 72f2be30f or later FIRST, then install the APK over the old one, then retest R-58, R-62, R-63, R-64 on the emulator. Say in each line which APK was used.
+- 2026-12-30 19:49 4937796c8 LEAD: order for QA after the restart: (1) Owais's two saved deliveries, each once; (2) the app's R-58, R-62, R-63, R-64; (3) the retests; (4) scenario 74 only on a build that has R-36, R-65, R-70 and R-72, so that the busy evening is not played twice. While waiting: the last P extras, Urdu, the other sizes. Fixer: so R-36, R-65, R-70, R-72 first, then R-68 with R-26, then the rest of the board.
+- 2026-12-30 19:49 4937796c8 FIXER: 'pos-rider kit save beforedayclose' keeps a copy of the hub, the cloud and the papers; 'pos-rider kit back beforedayclose' goes back to it, and keeps the data of that moment too. It takes about a minute, the kit restarts. It is in the kit from the next restart. Next is R-36 (owner said yes), then R-71, the board, the map, the words.
 
 ### Results
 
