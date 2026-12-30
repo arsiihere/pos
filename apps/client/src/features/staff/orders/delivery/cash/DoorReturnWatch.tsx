@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { MyRequestRow } from '@pos/events';
 import { t } from '../../../../../i18n';
 import { fill } from '../../../../../i18n/en';
@@ -103,6 +103,29 @@ export function DoorAnswers() {
   const { said } = useDoorAsks();
   const [printing, setPrinting] = useState(false);
   const mine = said.filter((x) => x.staff_id === shell.me?.staff_id);
+  // 12r QA R-56: at the bottom of the page the notice lies over an open window: every window ends above it
+  const box = useRef<HTMLDivElement>(null);
+  const some = mine.length > 0;
+  useEffect(() => {
+    const el = box.current;
+    if (!some || el === null) return;
+    const root = document.documentElement;
+    const fit = () => {
+      const r = el.getBoundingClientRect();
+      const atBottom = el.closest('.dl-dp') === null && r.height > 0 && r.bottom > window.innerHeight - 24;
+      root.style.setProperty('--said-h', atBottom ? `${Math.ceil(window.innerHeight - r.top)}px` : '0px');
+      root.toggleAttribute('data-said', atBottom);
+    };
+    fit();
+    const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(fit);
+    ro?.observe(el);
+    window.addEventListener('resize', fit);
+    return () => {
+      ro?.disconnect();
+      window.removeEventListener('resize', fit);
+      root.removeAttribute('data-said');
+    };
+  }, [some]);
   if (mine.length === 0) return null;
   const print = async (a: Said) => {
     if (printing) return;
@@ -113,7 +136,7 @@ export function DoorAnswers() {
     else shell.toasts.show({ text: t('dpay.slip.none'), tone: 'warn' });
   };
   return (
-    <div className="dl-said">
+    <div className="dl-said" ref={box}>
       {mine.map((a) => (
         <div key={a.alert_id} className={`tk-banner tk-banner--${a.tone}`} role="status" data-door-answer={a.alert_id}>
           <span className="dl-said__t">

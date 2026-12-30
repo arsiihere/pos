@@ -94,3 +94,10 @@
 .pu .dlg.dl-settle-dlg > * { flex: none; }
 .pu .scrim:not(.scrim--sheet) > .dlg.dl-settle-dlg[data-held] { align-self: start; margin-top: calc(var(--held-top) - 24px); max-height: calc(100dvh - var(--held-top) - var(--said-h, 0px) - 16px); }
 .pu .scrim--sheet > .dlg.dl-settle-dlg[data-held] { height: var(--held-height); max-height: calc(100dvh - var(--said-h, 0px) - 32px); }
+
+/* 12r QA R-56: a cash return's answer waits at the bottom (DoorReturnWatch): every window ends above it */
+:root[data-said] .pu .scrim { padding-bottom: calc(var(--said-h) + 12px); }
+:root[data-said] .pu .scrim--sheet { padding-bottom: var(--said-h); }
+:root[data-said] .pu.staff .dlg { max-height: calc(100dvh - var(--said-h) - 36px); }
+:root[data-said] .tk-dlg { max-height: calc(100vh - max(24px, 8vh) - var(--said-h) - 12px); }
+:root[data-said] .tk-drawer { max-height: calc(100vh - var(--said-h)); }

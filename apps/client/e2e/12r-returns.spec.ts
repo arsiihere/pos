@@ -193,8 +193,35 @@ test('[R-25] (ur) she left the list and the page was loaded again: the yes is he
     expect(slips()).toBe(before + 1);
     await info.attach(`12r-returns-other-screen-ur-${info.project.name}`, { body: await c.page.screenshot(), contentType: 'image/png' });
     expect(await told.evaluate((el) => [el.scrollWidth <= el.clientWidth + 1, ...[...el.querySelectorAll('button')].map((b) => b.getBoundingClientRect().height >= 44)])).toEqual([true, true]);
+    // QA R-56: the notice stays over an open window, and never over its buttons, scrolled to the end or not
+    const b = [await ready(request), await ready(request), await ready(request)];
+    const trip_id = ids.next();
+    await ok(request, dispatcher, 'DispatchTrip', { trip_id, rider_staff_id: USMAN.staff_id, order_ids: b });
+    await c.page.evaluate(() => (window.location.hash = '#/bills'));
+    await c.page.locator(`[data-rider-row="${USMAN.staff_id}"]`).click();
+    await c.page.locator('[data-settle-open]').click();
+    for (const size of [{ width: 1316, height: 898 }, { width: 1280, height: 720 }]) {
+      await c.page.setViewportSize(size);
+      const under = async () =>
+        c.page.evaluate(async () => {
+          await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+          const top = document.querySelector('[data-door-answer]')!.getBoundingClientRect().top;
+          return [...document.querySelectorAll<HTMLElement>('.dl-foot button')].filter((x) => {
+            const r = x.getBoundingClientRect();
+            const hit = document.elementFromPoint(r.left + r.width / 2, r.bottom - 4);
+            return r.bottom > top + 0.5 || hit === null || !x.contains(hit);
+          }).map((x) => x.textContent);
+        });
+      expect(await under(), `${size.width}`).toEqual([]);
+      await c.page.locator('.dl-settle-dlg').evaluate((el) => (el.scrollTop = el.scrollHeight));
+      expect(await under(), `${size.width} at the end`).toEqual([]);
+      await info.attach(`12r-r56-${size.width}-${info.project.name}`, { body: await c.page.screenshot(process.env['R60_PIC'] ? { path: `${process.env['R60_PIC']}/r56-${size.width}.png` } : {}), contentType: 'image/png' });
+    }
+    await c.page.setViewportSize(VIEWPORT.kiosk);
+    await c.page.locator('.dl-settle-dlg [aria-label]').first().press('Escape');
     await c.page.locator('[data-door-answer-ok]').click();
     await expect(told).toHaveCount(0);
+    for (const order_id of b) await ok(request, dispatcher, 'MarkDeliveryDelivered', { order_id, trip_id });
     await c.page.reload();
     await ui.signInLanded(c.page, PEOPLE.cashier.name, PEOPLE.cashier.pin);
     await expect(told).toHaveCount(0);
