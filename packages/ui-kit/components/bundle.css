@@ -1985,7 +1985,10 @@ progress.pos-progress::-moz-progress-bar { background: var(--accent); }
   .pos-stock__bar { position: static; margin: 0; padding: 0; flex-direction: column; align-items: stretch; gap: var(--space-3); }
   .pos-stock__bar > .pos-seg { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .pos-stock__bar > .pos-seg .pos-seg__opt { justify-content: center; padding-inline: var(--space-2); }
-  .pos-page--stock .pos-appbar--phone { flex-wrap: nowrap; }
+  /* 08e P9-19: the title and More on one line, the day and the menu version under them */
+  .pos-page--stock .pos-appbar--phone { flex-wrap: wrap; row-gap: var(--space-2); }
+  .pos-page--stock .pos-appbar--phone > :is(.pos-chip, [data-status-line]) { order: 1; max-width: 100%; }
+  .pos-page--stock .pos-appbar--phone > [data-status-line] > .pos-chip { white-space: normal; }
   .pos-page--stock .pos-appbar--phone > .pos-chip { min-width: 0; white-space: normal; padding-block: var(--space-1); }
   .pos-stock__find { flex-direction: column; }
   .pos-stock__find > .pos-input-affix, .pos-stock__find > .pos-select { width: 100%; }

@@ -24,3 +24,9 @@ it.each([
   const css = readFileSync(join(__dirname, '../../../../../../packages/ui-kit/components', file), 'utf8');
   expect(css.split('\n').filter((l) => l.startsWith(`${box} {`)).join()).toContain('line-height: 48px;');
 });
+
+it('[QA P9-19] the phone head of the Stock page: the day and the menu under the title, never one over the other', () => {
+  const kit = readFileSync(join(__dirname, '../../../../../../packages/ui-kit/components/bundle.css'), 'utf8');
+  expect(kit).toContain('.pos-page--stock .pos-appbar--phone { flex-wrap: wrap;');
+  expect(kit).toContain('.pos-page--stock .pos-appbar--phone > :is(.pos-chip, [data-status-line]) { order: 1; max-width: 100%; }');
+});
