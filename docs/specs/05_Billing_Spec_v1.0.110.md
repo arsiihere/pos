@@ -7,6 +7,7 @@
 | Row | Rule | Tests |
 |---|---|---|
 | **PC-8** | **PC-1 also when nobody told this counter.** A request (a void waiting for the manager) sends no live message to the cash desk, so a bill open with its method chosen did not know of it. Now (1) **Paid reads the bill once more before any money is sent**: if the split has a block of PC-1, nothing is sent and the pay column names the reason and the dish; if that read gets no answer, the payment goes the way it did (CR-3). (2) While the pay panel is open, the bill is read again with the hold's heartbeat (every 3 s), so the reason shows by itself. A block that comes between that read and the payment is PC-2's, as before. (3) Between the two parts of "Part cash, part card" the counter's hold is never let go. | client `desk-pc-close-blocked.test.tsx`: each of the three reasons with no message: no `AddPayment`; the reason shows by itself |
+| **PC-9** | **The open bill at the desk: a quantity stands whole on one row** (QA S-3), "12.25 kg" in Urdu too; a wide one moves the name of its own line, as on the paper (03c IM-10). Counts keep their column. | e2e `02b-small-fit.spec.ts` (0.5, 1.25 and 12.25 kg, both languages) |
 
 ## The desk never says "nothing was taken" when money was taken — v1.0.108
 

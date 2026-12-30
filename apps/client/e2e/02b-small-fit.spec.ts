@@ -123,9 +123,10 @@ test('[02b LF-4] Urdu floor: a free table reads "free" and under it its seats on
 test('[05 PC-9] the open bill at the desk: a weight and its unit stay on one row beside the name, English and Urdu', async ({ browser, request }) => {
   g = await bootDineHub();
   const bilal = new Api(g, 'bilal', g.tablet1);
+  const sana = new Api(g, 'sana', g.counter1);
   const weights = [500, 1_250, 12_250];
   await bilal.command(request, 'SubmitOrder', { order_id: 'PC9', order_type: 'dine_in', open_table: { table_id: tableId('T1'), party_size: 2 }, lines: weights.map((_, i) => ({ order_item_id: `PC9-${i}`, item_id: itemId('Fish (per kg)'), quantity: 1 })) });
-  for (const [i, grams] of weights.entries()) await bilal.command(request, 'SetLineWeight', { order_item_id: `PC9-${i}`, quantity: grams });
+  for (const [i, grams] of weights.entries()) await sana.command(request, 'SetLineWeight', { order_item_id: `PC9-${i}`, quantity: grams });
   for (const lang of ['en', 'ur'] as const) {
     const s = await ui.screenOn(browser, g.baseURL, g.counter1, { viewport: { width: 1316, height: 898 }, lang });
     await ui.signIn(s.page, PEOPLE.sana.name, PEOPLE.sana.pin);
