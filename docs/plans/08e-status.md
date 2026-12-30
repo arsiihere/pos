@@ -69,7 +69,8 @@ No bug marked "looks" was left open from 8A or 8B: all of P8B-01 to P8B-48 and 8
 | P9-23 | A, 9 (C-26), looks | CLOSED on build 5 | Wrapped Urdu lines of "Close the day" ran into each other on a phone |
 | P9-24 | A, 8A (O-9, O-17), MAJOR | CLOSED on build 5 | A double tap on Print could make the order without a paper: the second tap fell on "Finished", and the print was sent only after the text had been read. It goes out with the hub's answer now, once, also when the page is left. A paper that did not print is said, by a toast on another page; no printer set up is no longer called "Sent to the printer" |
 | P9-25 | older page (05, My shift) | later, the Urdu task | Half English in the Urdu app. The lead: missing Urdu on older pages is a task of its own, right after 8C and 9 (`urdu-staff-texts.md`) |
-| P9-26 | A, 9 (C-9, t-51), looks | READY-TO-RETEST, build 6 | A form that was changed and then deleted while it was filled still said "send again" above "no longer used" |
+| P9-26 | A, 9 (C-9, t-51), looks | CLOSED on build 6 | A form that was changed and then deleted while it was filled still said "send again" above "no longer used" |
+| P9-27 | A, 9 (C-9, t-51), looks | READY-TO-RETEST, build 7 | The same when nothing of the form was sent that day: the page said "There is no such form for this day" |
 
 Checks: failing tests first (domain and cloud); typecheck; lint; 104 tests of purchase, stock money, ordering and the page. Open decisions: none, the next is D-13.
 
@@ -81,7 +82,9 @@ Build 2 (`1b4f332c7`, P9-02 to P9-05): failing tests first; typecheck; lint; the
 
 **Build 5, 2026-12-30** (P9-21 to P9-24): failing tests first; typecheck; lint; the client suite 6,585; browser files 08, 14, 15, 17 and t1 day close on the tablet 54 passed, 05 (QA19, QA6 phone) on the kiosk 12 passed; the owner app's own browser files 288 passed.
 
-**Build 6, 2026-12-30** (P9-26, and `main` with PR #759, 03a v1.2.27): typecheck; lint; the engine 790; the hub's guest, print, kitchen, Pass, orders and forms tests 1,458; the browser files of the kitchen screen and the Pass 56 passed, of the forms 8. The kit's data stays, QR ordering stays off. **QA's last full round runs on this build.** Nothing else comes from `main` without the lead's word.
+**Build 6, 2026-12-30** (P9-26, and `main` with PR #759, 03a v1.2.27): typecheck; lint; the engine 790; the hub's guest, print, kitchen, Pass, orders and forms tests 1,458; the browser files of the kitchen screen and the Pass 56 passed, of the forms 8. The kit's data stays, QR ordering stays off. Nothing else comes from `main` without the lead's word.
+
+**Build 7, 2026-12-30** (P9-27): typecheck; lint; the client suite 6,587; browser files of the forms 8. **QA's last full round runs on this build, from scenario 1** (the lead: the round is full and on the very build that is merged). From here a minor bug of looks or wording that stops nobody goes on the list "after 9" and is not built.
 
 **Known limit of P9-24, accepted by the lead:** a printer that is failing already, with papers waiting ahead of this one, does not try this one, so only the printer alert says it, as with the kitchen tickets.
 
