@@ -96,8 +96,10 @@ export function AnyForm({ day, of, againForms }: { day: Day; of: AnyFormWire; ag
     if (right !== null) {
       const now = subs.find((s) => s.submission_id === right.sub.submission_id);
       const was = lost.current.get(right.sub.submission_id);
-      if (was !== undefined && now !== undefined && now.versions > right.seen && sameAnswers(now.answers, was)) setRight(null);
-      else if (was !== undefined && now !== undefined && now.versions > right.seen) meanwhile(now);
+      if (was !== undefined && now !== undefined && now.versions > right.seen && sameAnswers(now.answers, was)) {
+        setRight(null);
+        setSaid({ tone: 'ok', text: tf('sent') });
+      } else if (was !== undefined && now !== undefined && now.versions > right.seen) meanwhile(now);
     }
     // a "Take back" that had no answer: the hub still has what stood there, or it shows what it has
     const gone = saidAt !== null && lost.current.get(saidAt.id) === null ? subs.find((s) => s.submission_id === saidAt.id) : undefined;
@@ -185,7 +187,10 @@ export function AnyForm({ day, of, againForms }: { day: Day; of: AnyFormWire; ag
     setErrors({});
     await press('right', async () => {
       const r = await api.submit({ business_day_id: of_day, submission_id: sub.submission_id, form_id: form.form_id, rev: sub.form.rev, seen, answers });
-      if (r.ok) setRight(null);
+      if (r.ok) {
+        setRight(null);
+        setSaid({ tone: 'ok', text: tf('sent') });
+      }
       else if (codeOf(r.error) === 'network') setSaid({ tone: 'warn', text: noAnswer(sub.submission_id, answers) });
       else if (codeOf(r.error) === 'BUSINESS_DAY_NOT_OPEN') setSaid({ tone: 'warn', text: tf('too_late') });
       else if (codeOf(r.error) === 'CONFIG_STALE') {

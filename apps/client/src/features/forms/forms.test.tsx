@@ -441,6 +441,20 @@ describe('an any-time form (pictures 85 – 87)', () => {
     await tap('Take back', '[data-sent="S1"]');
     expect(last()).toMatchObject({ submission_id: 'S1', seen: 1, answers: null });
   });
+  it('[P9-15] a "Put right" that was sent says so, also when its answer was lost and it is found again', async () => {
+    await any({ subs: SENT });
+    await tap('Put right', '[data-sent="S1"]');
+    type('temp', '−16');
+    await tap('Send');
+    expect(say('[data-fill="new"]')).toContain('Sent');
+    await tap('Put right', '[data-sent="S1"]');
+    expect(say('[data-fill="right"] .kh-note')).toBe('');
+    type('temp', '−17');
+    hub.answers = [() => ((hub.subs = [...SENT.slice(0, 2), sub('S1', 'Hamza', pm(2, 10), fill('big', -17), { versions: 2, changed: { name: 'Bilal', at: pm(6, 5) } })]), LOST)];
+    await tap('Send');
+    expect(say('[data-fill="new"]')).toContain('Sent');
+    expect(say()).not.toContain('No answer');
+  });
   it('changed by another person meanwhile: what the hub has is shown, the typed stays, the next Send says it was seen', async () => {
     await any({ subs: SENT });
     await tap('Put right', '[data-sent="S1"]');
