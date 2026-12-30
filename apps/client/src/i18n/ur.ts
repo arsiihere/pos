@@ -3689,6 +3689,10 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'alerts.signin.active': '{name} اس ڈیوائس پر سائن اِن ہے۔ لینے کیلئے اپنا PIN دوبارہ لکھیں۔',
   'alerts.sign_out_short': 'سائن آؤٹ',
   'answer.back': 'واپس',
+  // ⚠️ 01d v1.3.49 PW-1 (QA S-2) (draft words)
+  'answer.pin_title_approve': '{name}، منظور کرنے کیلئے اپنا PIN لکھیں',
+  'answer.pin_title_reject': '{name}، رد کرنے کیلئے اپنا PIN لکھیں',
+  'void.answer.pin_both': 'منظور اور رد، دونوں کیلئے آپ کا PIN چاہیے۔',
   'answer.pin_not_kept': 'آپ کا PIN محفوظ نہیں رکھا جاتا۔',
   'answer.not_saved': 'محفوظ نہیں ہوا · دوبارہ کوشش کریں', // ⚠️ 01d v1.3.32 QA21-22
   'answer.error.offline': 'ہب سے رابطہ نہیں — دوبارہ کوشش کریں۔',

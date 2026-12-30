@@ -6,6 +6,7 @@ import { CALL_KIND, CallCard } from '../staff/tables/cards/CallCard';
 import { HANDOVER_KIND, pendingHandovers } from '../staff/tables/cards/pending-handovers';
 import { forceMoveNotice, handoverCards } from '../staff/tables/cards/ResultBanner';
 import { ShellContext } from '../staff/shell/hooks';
+import { lowTablet } from '../staff/shell/layout';
 import { tokenBookOf, type TokenBook } from '../staff/orders/takeaway/book';
 import type { AlertRow } from './store';
 import { amountText, FromLine, Ico, Tags, WaitRing, chipOf, detailLine, tableOf, toneOf, type RowLike } from './ui';
@@ -83,10 +84,11 @@ export function slipFacts(row: AlertRow, book: Pick<TokenBook, 'get'> | null): {
  * ⚠️ 01d v1.3.28 #133 (QA17 G-6 follow-up): the same room on the dine floor and the dine order screen — the stack sits in
  * the right-hand column (CSS, pulse-dine.css) and that column's content starts below it (room at its top).
  */
-const ROOMS: ReadonlyArray<{ sel: string; edge: 'top' | 'bottom' }> = [
+const ROOMS: ReadonlyArray<{ sel: string; edge: 'top' | 'bottom'; lowNone?: true }> = [
   { sel: '.osc--tk .menu', edge: 'bottom' },
   { sel: 'main.dn-floor:not(.dn-floor--p) .dn-side', edge: 'top' },
-  { sel: '.osc:not(.osc--tk) > .cart', edge: 'top' },
+  // ⚠️ 01d v1.3.49 LT-1: on a low tablet the order keeps no room (its dishes and Send need it): the stack overlays its top
+  { sel: '.osc:not(.osc--tk) > .cart', edge: 'top', lowNone: true },
   // ~~⚠️ 03b v1.0.34 KQ19-9 (QA19-9): the Pass — the stack at its bottom, room under the cards~~ ⚠️ 03b v1.0.43 KQ25-4
   // (QA25-4): withdrawn — the stack still covered the bottom row until scrolled; on the Pass it sits in its own strip above
   // the dock (pass/banner-strip.ts), outside the cards' area
@@ -146,11 +148,11 @@ function useMenuRoom(stack: { current: HTMLDivElement | null }, on: boolean, sho
   // the same commit as this one — measured again on every commit (a few rects), never a frame later by the observer
   useLayoutEffect(() => refit.current());
   useLayoutEffect(() => {
-    const rooms = ROOMS.flatMap(({ sel, edge }) => {
+    const rooms = ROOMS.flatMap(({ sel, edge, lowNone }) => {
       const el = document.querySelector<HTMLElement>(sel);
       // ⚠️ 01d v1.3.39 (integ QA25, QA25-3 × 02a DN-100): a top room is a MARGIN — outside the column's own scroller (the
       // floor's side column scrolls since 02a v1.1.33), so nothing scrolls up under the card and the card never moves
-      return el === null ? [] : [{ el, prop: edge === 'bottom' ? ('paddingBottom' as const) : ('marginTop' as const), edge }];
+      return el === null ? [] : [{ el, prop: edge === 'bottom' ? ('paddingBottom' as const) : ('marginTop' as const), edge, lowNone }];
     });
     if (rooms.length === 0) return;
     const fit = () => {
@@ -177,7 +179,7 @@ function useMenuRoom(stack: { current: HTMLDivElement | null }, on: boolean, sho
             // a short window (the 1000 × 528 tablet) keeps its rows: the room only where the column keeps TOP_ROOM_LEFT_PX
             // under it, else none — the stack overlays the column's top; either way nothing moves when a card comes
             const room = topRoomPx(r.el, cap);
-            want = window.innerHeight - (b.top - margin) >= room + TOP_ROOM_LEFT_PX && fitsWithRoom(r.el, room) ? room : 0;
+            want = !(r.lowNone === true && lowTablet()) && window.innerHeight - (b.top - margin) >= room + TOP_ROOM_LEFT_PX && fitsWithRoom(r.el, room) ? room : 0;
           } else if (el !== null) el.removeAttribute('data-room-top');
         } else if (shows) {
           const b = r.el.getBoundingClientRect();
