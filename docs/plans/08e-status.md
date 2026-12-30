@@ -2,7 +2,7 @@
 
 Method: `docs/plans/08e-loop.md`. Lane `lane-05/inventory-08e`. The lead writes this file until `READY FOR QA`; the fixer adds the kit's state with every push until `READY FOR MERGE`.
 
-**State: READY FOR QA. Phases 8C and 9**, one common round on one build (8C: suppliers compared, money lying in stock, one thing ordered now, spec 15 v0.4 §3.7, O-38 to O-50; 9: tasks and forms, spec 17 v0.4). Commit to test: `c3605ebb0` (after it only this file changed). Pictures: `docs/design/08e/phase-8c/` 72 to 77, `docs/design/08e/phase-9/` 78 to 90. Prompts: `08e-prompt-fixer.md`, `08e-prompt-qa.md`. Phases 1 to 7, S-8, 8A and 8B are DONE and on `main` (8B: PR #756, `ffcbbe522`). Order into `main` (owner 2026-12-30): 02q, then 8C and 9 (cloud `0043` and `0044` get new numbers after 02q), then the rider app; the QA round does not wait for 02q. Nothing runs in the restaurant yet; the trial (`08e-trial.md`) comes on the owner's word.
+**State: READY FOR MERGE. Phases 8C and 9**, one common round on one build (8C: suppliers compared, money lying in stock, one thing ordered now, spec 15 v0.4 §3.7, O-38 to O-50; 9: tasks and forms, spec 17 v0.4). Tested commit: `d0e5f14e1` (build 8, QA clean; after it only this file changed). The PR and its full CI are the lead's. Pictures: `docs/design/08e/phase-8c/` 72 to 77, `docs/design/08e/phase-9/` 78 to 90. Prompts: `08e-prompt-fixer.md`, `08e-prompt-qa.md`. Phases 1 to 7, S-8, 8A and 8B are DONE and on `main` (8B: PR #756, `ffcbbe522`). Order into `main` (owner 2026-12-30): 02q (on `main` and in the tested build, with PR #759), then 8C and 9, then the rider app. Nothing runs in the restaurant yet; the trial (`08e-trial.md`) comes on the owner's word.
 
 | Phase | State |
 |---|---|
@@ -71,11 +71,13 @@ No bug marked "looks" was left open from 8A or 8B: all of P8B-01 to P8B-48 and 8
 | P9-25 | older page (05, My shift) | later, the Urdu task | Half English in the Urdu app. The lead: missing Urdu on older pages is a task of its own, right after 8C and 9 (`urdu-staff-texts.md`) |
 | P9-26 | A, 9 (C-9, t-51), looks | CLOSED on build 6 | A form that was changed and then deleted while it was filled still said "send again" above "no longer used" |
 | P9-27 | A, 9 (C-9, t-51), looks | CLOSED on build 7 | The same when nothing of the form was sent that day: the page said "There is no such form for this day" |
-| P9-28 | A, 8C (O-48), looks | READY-TO-RETEST, build 8 | "One thing now": "Keep 20 pieces" counted, but the button did not look chosen |
+| P9-28 | A, 8C (O-48), looks | CLOSED on build 8 | "One thing now": "Keep 20 pieces" counted, but the button did not look chosen |
 | P9-29 | older page (05, My shift at 390, English), looks | after 9, not built | "Supplier: …" runs under its amount, and "Cash / 2 payments" under "amount shows after you count"; the amounts can be read and are right |
-| P9-30 | older page (05, Today so far), a wrong number | READY-TO-RETEST, build 8 | "Petty cash · 1" stood there for two payments: the report's rows are a category and a kind, not payments. The lead's ruling: the amount alone, also for "Petty cash in". The money was right. After 9: the true count (an additive field in the report and in `ZReportIssued`, a version of 05) |
+| P9-30 | older page (05, Today so far), a wrong number | CLOSED on build 8 | "Petty cash · 1" stood there for two payments: the report's rows are a category and a kind, not payments. The lead's ruling: the amount alone, also for "Petty cash in". The money was right. After 9: the true count (an additive field in the report and in `ZReportIssued`, a version of 05) |
 | P9-31 | older page (01b, People), wording | after 9, not built | The box "What Bilal can do" says "Nothing allowed yet" for a store keeper: the stock rights come from the tablet's Inventory screen (08 S1b-1), and the box counts only what the role gives |
-| P9-32 | A, 9 (C-26, picture 88), looks | READY-TO-RETEST, build 8 | The line of the closing forms on "Close the day" was white with an amber mark; the whole line is amber now |
+| P9-32 | A, 9 (C-26, picture 88), looks | CLOSED on build 8 | The line of the closing forms on "Close the day" was white with an amber mark; the whole line is amber now |
+| P9-33 | A, 9 (§8.1), wording | after 9, FIRST on the list | Owner app: after a save, another form is opened and left with "Discard changes": the old "Saved" stands above the list again. The data is right. The fix and its test are ready in a local commit of the fixer, not in the build |
+| P9-34 | older page (owner app, Billing at 390, Urdu), looks | after 9, not built | The add button for bank / Raast stands about 2 px over the edge of its card |
 
 Checks: failing tests first (domain and cloud); typecheck; lint; 104 tests of purchase, stock money, ordering and the page. Open decisions: none, the next is D-13.
 
@@ -94,6 +96,21 @@ Build 2 (`1b4f332c7`, P9-02 to P9-05): failing tests first; typecheck; lint; the
 **Build 8, 2026-12-30** (P9-28, P9-30, P9-32): failing tests first; typecheck; lint; the client suite 6,588, one of them put right after it (it still asked for the count that is gone) and its folders run again; browser: the golden day, 05 QA19 and the phone guard on the kiosk 63 passed, the orders 5, the forms 4. **QA's last full round runs on this build, from scenario 1** (the lead: the round is full and on the very build that is merged).
 
 **Known limit of P9-24, accepted by the lead:** a printer that is failing already, with papers waiting ahead of this one, does not try this one, so only the printer alert says it, as with the kitchen tickets.
+
+**QA CLEAN, 2026-12-30, Phases 8C and 9, on build 8, `d0e5f14e1`.** The last full round, scenarios 1 to 30, ran on this very build, from scenario 1, with 02q and PR #759 in it and table QR switched off (nothing of it was seen by the staff), with the short kitchen path. No blocker, no major, nothing wrong in money, stock or numbers. All P9 bugs of class A are closed, except the ones on the list below; no decision is open. QA says exactly: pictures 76, 86, 87, 89 and the limit form of 75 were laid beside the page on earlier builds, not again on build 8; the states of 76, 86, 87 and 89 were used on build 8 and nothing wrong was noticed.
+
+| DONE (08e-loop §1) | Proof |
+|---|---|
+| 1. Spec READY | 15 v0.4 and 17 v0.4, the lead's; reviews in `docs/reviews/` |
+| 2. TDD, one task per commit | every fix of this round had a failing test or check first and cites its row |
+| 3. Local checks green | builds 1 to 8 above. **No CI has run on the lane;** the whole hub suite did not run again after build 3 (7,052, the lead), since then the hub got PR #759 (its guest, print, kitchen, Pass, orders and forms tests 1,458 on build 6) and no code of ours |
+| 4. Chrome QA clean | above |
+| 5. The lead's review | the lead's to write |
+| 6. Merged to `main`, all checks green | the lead's PR |
+
+New migrations of 8C and 9: cloud `0046_keep_days`, `0047_forms`; the round changed none.
+
+**After 9, looks and wording, in this order:** P9-33 first (an old "Saved" comes back in the owner app; the fix and its test are ready, not in the build); P9-31 (the words are the lead's); P9-29; P9-34; and from P9-30 the true number of petty cash payments. P9-25 belongs to the Urdu task.
 
 ## Phase 8B: DONE list
 
