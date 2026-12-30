@@ -62,7 +62,7 @@ A finding marked **money** (money, permission, customer data) stands on **FOR RE
 
 <!-- kit: everything below is written by kit.sh sync -->
 
-Kit at 2026-12-30 11:24, commit under test 7ebc901bf. open: A 16 (0 blocker, 8 major), B 0, C 2; 28 in all; 87 results; last message: FIXER: the kit restarts now with R-14, R-15, R-17, R-19, R-20, R-23, R-27 and R-28. Finish the step you are in, write it down, then wait for RESTART READY.
+Kit at 2026-12-30 11:25, commit under test 135abe0ad. open: A 16 (0 blocker, 8 major), B 0, C 2; 28 in all; 89 results; last message: RESTART READY 135abe0ad. Kit check 13 of 13. New in it: R-14, R-15, R-17, R-19, R-20, R-23, R-27, R-28. The check left D125 and one more delivered by Bilal, cash, not settled: count them. The emulator still has the old APK.
 
 ### Open
 
@@ -224,7 +224,7 @@ Phase I, 48. 3301 Sana, 3311 Owais, 3312 Bilal; full window, en. Found at cb98ec
 - 2026-12-30 10:35 LEAD NOTE: yes, the line D94 has: "{rider} said cash. The earlier {mode} {amount} stays in Door payments", here "{rider} has the cash. The earlier …". Money as it is
 - 2026-12-30 11:03 FOR REVIEW: f1c9d621f 'Yes, he has the cash' was stored as 'Not there', so it got that line. Now it is kept apart and says 'Faisal has the cash. The earlier JazzCash Rs 1,200 stays in Door payments'. The money is as it was. Test: desk-settle, an earlier trip of a rider who said nothing. Lead: the Urdu line is new in 12r-urdu.md, please read it. In the next kit.
 
-#### **R-21** A minor · **OPEN** · old: 'Load Owais's bag' cuts the order number from D100 on: D100 reads 'D10('
+#### **R-21** A minor · **FOR THE LEAD** · old: 'Load Owais's bag' cuts the order number from D100 on: D100 reads 'D10('
 
 Phase I, 51 (found while sending). 3301 Sana; full window 1316x898, en. Found at cb98ec38d.
 
@@ -236,6 +236,7 @@ Phase I, 51 (found while sending). 3301 Sana; full window 1316x898, en. Found at
 - Connected flows: Money right: To collect and Brings back.
 - What you expect to break next because of it: Tablet and Urdu not looked at yet with three digits.
 - 2026-12-30 10:13 written down
+- 2026-12-30 11:25 FOR THE LEAD: Old, the same line is on main: the rule for the rows of this window (staff-12-delivery.css, '.dl--l .dl-load>div') also catches the cards' own grid. One line of CSS mends it. It touches no money, so by my rules it goes under Later. But every evening has more than 99 orders in a busy branch, so I would do it now. Your word.
 
 #### **R-22** A minor · money · **FOR THE LEAD** · Door payments: 'Give Rs 1,740 back' (extra cash) is refused with 'This order is not settled yet', though it is settled. Nobody is told that the JazzCash must be matched first
 
@@ -294,7 +295,7 @@ Phase J, 58. 3301 Sana, 3304 Hamza; full window, en. Found at cb98ec38d.
 - 2026-12-30 10:37 written down
 - 2026-12-30 10:57 FOR THE LEAD: Cause: the asks live only in the memory of the open Cash desk (use-asked.ts), so leaving the page or a reload forgets them, and nobody prints. my-requests has them: pending ones, and those answered today, for the person who asked. Proposal, no hub change: the desk keeps the asked ids on this device, and on opening the Cash desk it takes them up again: a yes shows its line and prints once, a no shows its line. While she is on another screen the answer waits for her return. To decide: is that enough, or must the slip print at once on any screen of that device? I would do it at once on any screen, because the books say the cash left. Not touched.
 
-#### **R-26** A minor · **OPEN** · Collected small things, words and layout only, no wrong amount (some probably old)
+#### **R-26** A minor · **FOR THE LEAD** · Collected small things, words and layout only, no wrong amount (some probably old)
 
 Phase Phases B to J, seen on the way. Counter 3301 (Sana), Counter 2 3302 and phone 3304 (Hamza), rider phones, mostly full window 1316x898, en. Urdu and the other sizes not looked at for these. Found at 7ebc901bf.
 
@@ -306,6 +307,7 @@ Phase Phases B to J, seen on the way. Counter 3301 (Sana), Counter 2 3302 and ph
 - Connected flows: Right: drawer, settle, ledger. Wrong: only the words and the layout named above.
 - What you expect to break next because of it: Expected: (4) and (9) cost the manager time to find the right request. No wrong money seen from any of them.
 - 2026-12-30 10:53 written down
+- 2026-12-30 11:25 FOR THE LEAD: Sixteen small things, no money. My proposal: 1, 2, 3 and 10 now if they came with 12r; 4 and 9 are 01d's requests and 8 is 02b, so another lane; 5 to 7 and 11 to 16 under Later unless they came with 12r. Say yes and I compare each with main first.
 
 #### **R-27** A minor · money · **FOR REVIEW** · Settle: 'A free dish waits for the manager' stays on the page after the manager has answered, and his no is not told
 
@@ -350,7 +352,6 @@ Phase Retest of R-09 and R-12. pos-rider kit ledger. Found at 7ebc901bf.
 
 ### Last messages
 
-- 2026-12-30 08:44 cb98ec38d RESTART READY cb98ec38d
 - 2026-12-30 08:44 cb98ec38d FIXER, for QA: until the next kit restart 'pos-rider emulator status' wrongly says 'hub: NO answer'. The app does reach the hub; fixed in d84c328e0.
 - 2026-12-30 08:44 cb98ec38d RESTART READY cb98ec38d
 - 2026-12-30 09:41 cb98ec38d LEAD: fixer, about the watcher: right not to go around the permission check, keep it so. Looking at the board after every fix and before you stop is enough. Order: R-09, R-12, R-10, R-13, R-11.
@@ -360,13 +361,12 @@ Phase Retest of R-09 and R-12. pos-rider kit ledger. Found at 7ebc901bf.
 - 2026-12-30 10:55 7ebc901bf RESTART READY 7ebc901bf. Kit check 13 of 13. New in it: R-09, R-10, R-11, R-12, R-13, R-16, R-18. Not in it yet: R-15, R-19, R-20, they come with the next restart. The emulator still has the old APK: test R-13 and R-16 on 3311 to 3315 for now.
 - 2026-12-30 11:03 7ebc901bf FIXER: the push of the new APK (branch apk/rider) was refused by the permission check here, so I leave it. The emulator keeps the old app: R-13 and R-16 there wait for it.
 - 2026-12-30 11:24 7ebc901bf FIXER: the kit restarts now with R-14, R-15, R-17, R-19, R-20, R-23, R-27 and R-28. Finish the step you are in, write it down, then wait for RESTART READY.
+- 2026-12-30 11:25 135abe0ad RESTART READY 135abe0ad. Kit check 13 of 13. New in it: R-14, R-15, R-17, R-19, R-20, R-23, R-27, R-28. The check left D125 and one more delivered by Bilal, cash, not settled: count them. The emulator still has the old APK.
 
 ### Results
 
-87 saved. The last ones:
+89 saved. The last ones:
 
-- cb98ec38d 38 (Owais signed in, Kashif takes over; no taps waiting) · rider phone, full window, en · ok: words right, Kashif sees No trip yet, Owais back in later without a question, 16,660
-- cb98ec38d 39 (phone removed with D80, D81 on the road; one unsent JazzCash tap) · Hub PC, rider phone, counter; full window, en · R-15 (no warning), R-16 (card hidden). Rest ok: counter marked and settled both, D80 JazzCash typed by hand 1,575, cash 18,400, Sana 53,385 -> 71,785, ledger = hub
 - cb98ec38d 40 (Activity log and hub log, whole day so far) · 3304 Hamza, full window, en · ok for person, time and once each for the ones of 9:05 to 9:29; no phone, address, note, name or payment number in log screen or hub.log. No order or rider named: R-11. Reason 'refused' shown as raw code (small list). CSV not exported.
 - cb98ec38d 41 (Takeaway part) · 3301 Sana, full window, en · ok: token 1, Rs 650 cash, Sana 71,785 -> 72,435, paper clean; nothing about riders in order or payment. The delivery strip has the same texts on main.
 - cb98ec38d 41 (dine in, Cash desk bill, Stock parts) · 3303 Nida and Hamza, 3301 Sana, 3305 Hamza; full window, en · ok: Nida may not seat; G1 1 Malai boti Rs 890 cash, Sana 72,435 -> 73,325, ledger = hub; nothing about riders on tables, order, bill, More, payment or Stock
@@ -395,3 +395,5 @@ Phase Retest of R-09 and R-12. pos-rider kit ledger. Found at 7ebc901bf.
 - 7ebc901bf Retest R-16 on 7ebc901bf (39): Kashif's phone removed with one unsent tap (D121 cash) · 3313 full window en, 3305 · ok (still FOR REVIEW, not closed by me): the card '1 tap was never sent, D121, Delivered, cash Rs 1,740' comes first, is still there after the app was killed, and only after OK comes 'Connect this phone', also after another restart. Urdu, phone sizes and the real app not looked at
 - 7ebc901bf Retest R-11 on 7ebc901bf (23, 40): Activity log names orders and riders · 3304 full window, en · ok (still FOR REVIEW, not closed by me): came back, corrected, bag checked, payment at the door recorded and returned name the order; rider settled and short repaid name the rider; rows from before the fix too; D118 reads 'Refused at the door'. Not seen: marked by the desk, address changed, charge set, checked in/out, slip again, written off, CSV, Urdu, phone sizes. Outside the rule 04 U-2, only a note: 'Money request asked, Counted wrong, Rs 300' names no rider, 'Order cancelled' and the comp rows name no order
 - 7ebc901bf Retest R-13 on 7ebc901bf (25): D118 (en), D121 (ur), delivered offline, sent out again by the counter · 3313 full window, en and ur; counter ur · ok: 'the counter sent it out again', the time of the tap, 'Did the customer pay you?', words = 12r-urdu.md. No money written, Sana 103,780 = ledger = hub, D121 is out with Waqas. Also seen in Urdu: connect page, code page, PIN, rules, location notice, stop, how did they pay, hand in; counter: Came back window, send window, the void list of R-12. Phone sizes and the real app not looked at
+- 7ebc901bf 56 (last part, low and short): D108 Kashif by hand QA10801, seen 1,280, short 300 · counter full window ur, Hamza's phone en · ok: Kashif gets Rs 1,145 (1,740 - 295 - 300), his 300 closed, his older 100 stays; Sana 102,205 - 1,145 = 101,060 = ledger = hub, slip right. 56 is complete
+- 7ebc901bf 57 (first part, row 4): D111 JazzCash QA11101 recorded, came back, voided · counter full window ur, Hamza's phone en · ok: the customer gets Rs 1,575; Sana 103,780 - 1,575 = 102,205 = ledger = hub; slip 'Paid to: Customer', no number, no phone. Row 7 still to do
