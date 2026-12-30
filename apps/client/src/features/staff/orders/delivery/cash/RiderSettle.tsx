@@ -21,6 +21,7 @@ import { CAME_BACK_REASONS } from '../detail/model';
 import { CameBackRow } from './CameBackRow';
 import { doorError } from './door-list-model';
 import { DoorPayments } from './DoorRow';
+import { pictureDue, usePictureDue } from './use-picture-due';
 import { DoorCheck, ExtraSheet, isMuch, MoreThanOrder, MuchSheet, PictureSheet, selectsAll } from './DoorSheets';
 import { RefusedItems } from './RefusedItems';
 import { useHeldPlace } from './use-held-place';
@@ -285,15 +286,7 @@ export function RiderSettle(p: { onOwnSettle?(s: OwnSettle | null): void; rider:
     p.onChanged();
   };
 
-  // PH-2 (QA R-58): a picture comes without a message of its own: read again while one is on its way
-  const pictureDue = p.rider.deliveries.some((d) => d.door_payments.some((x) => x.photo_due === true && !x.has_photo));
-  const changed = useRef(p.onChanged);
-  changed.current = p.onChanged;
-  useEffect(() => {
-    if (!pictureDue) return;
-    const timer = setInterval(() => changed.current(), PERMIT_POLL_MS);
-    return () => clearInterval(timer);
-  }, [pictureDue]);
+  usePictureDue(p.rider.deliveries.some((d) => d.door_payments.some(pictureDue)), p.onChanged);
 
   // the wait (SettleWaiting): my-requests on open, every 15 s, on a reconnect and at once on the request's close
   const waiting = phase.k === 'waiting' ? phase.alert_id : null;
@@ -411,12 +404,15 @@ export function RiderSettle(p: { onOwnSettle?(s: OwnSettle | null): void; rider:
       />
     );
   const onSheet = sheet === null || sheet.k === 'extra' || sheet.k === 'much' || sheet.k === 'comp' ? undefined : r.deliveries.find((d) => d.order_id === sheet.order_id);
-  if (counting && sheet !== null && sheet.k !== 'extra' && sheet.k !== 'much' && sheet.k !== 'comp' && onSheet !== undefined)
+  if (counting && sheet !== null && sheet.k !== 'extra' && sheet.k !== 'much' && sheet.k !== 'comp' && onSheet !== undefined) {
+    // QA R-79: the payment as it is now (its picture may have come), not as it was when the window opened
+    const ask = asksOf(onSheet).find((a) => a.id === sheet.ask.id) ?? sheet.ask;
     return sheet.k === 'picture' ? (
-      <PictureSheet d={onSheet} ask={sheet.ask} onClose={shut} />
+      <PictureSheet d={onSheet} ask={ask} onClose={shut} />
     ) : (
-      <DoorCheck rider={r.name} d={onSheet} ask={sheet.ask} cash={cashIds} modes={snapshot?.billing?.payment_modes ?? modes} modeName={modeName} onClose={shut} onChecked={(tick) => (doorSay(onSheet.order_id, { tick }), shut())} />
+      <DoorCheck rider={r.name} d={onSheet} ask={ask} cash={cashIds} modes={snapshot?.billing?.payment_modes ?? modes} modeName={modeName} onClose={shut} onChecked={(tick) => (doorSay(onSheet.order_id, { tick }), shut())} />
     );
+  }
   if (counting && sheet?.k === 'extra' && verdict.kind === 'extra')
     return (
       <ExtraSheet

@@ -1,5 +1,5 @@
 import { act } from 'react';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { setLanguage, t } from '../../../../../i18n';
 import { fill } from '../../../../../i18n/en';
 import { withShortDate } from '../../../../../i18n/token-label';
@@ -162,6 +162,21 @@ it.each([
 });
 
 describe('[12r 4.6] Door payments', () => {
+  it('[R-79] "It came" stands open while the picture is on its way: read again every 15 s, the window shows it, what she typed stays', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    let p = pay({ photo_due: true });
+    await open(harness({ payments: () => [p] }));
+    await click(`${row(p)} [data-door-act="came"]`);
+    type('[data-door-ref]', '777');
+    expect(q('[data-door-picture-none]')!.textContent).toBe(t('ds.pic.due'));
+    p = { ...p, has_photo: true, photo_due: false };
+    await act(async () => void vi.advanceTimersByTime(15_000));
+    await flush(8);
+    expect(q('[data-door-picture-none]')!.textContent).toBe(t('ds.pic.gone')); // asked for: this hub has no file
+    expect((q('[data-door-ref]') as HTMLInputElement).value).toBe('777');
+    vi.useRealTimers();
+  });
+
   it.each(['en', 'ur'] as const)('(%s) It came → number and amount → a manager; it waits; approved with the list closed → the slip is printed and she is told', async (lang) => {
     setLanguage(lang);
     const p = pay();

@@ -32,9 +32,11 @@ export interface VerifyAnswer {
   dialog: ReactNode;
 }
 
-export function useVerifyAnswer(p: Pick<ReportProps, 'data' | 'online' | 'toast'>, o: { after: () => Promise<void>; onAnswered?: (row: ToVerifyRow, outcome: VerifyOutcome['outcome']) => void }): VerifyAnswer {
+export function useVerifyAnswer(p: Pick<ReportProps, 'data' | 'online' | 'toast'>, o: { after: () => Promise<void>; /** the page's rows as they are now */ rows: readonly ToVerifyRow[] | null; onAnswered?: (row: ToVerifyRow, outcome: VerifyOutcome['outcome']) => void }): VerifyAnswer {
   const [busy, setBusy] = useState<string | null>(null);
-  const [asking, setAsking] = useState<ToVerifyRow | null>(null);
+  const [opened, setAsking] = useState<ToVerifyRow | null>(null);
+  // 12r QA R-79: a picture may come while the dialog stands open
+  const asking = opened === null ? null : (o.rows?.find((x) => x.payment_id === opened.payment_id) ?? opened);
   const answer = async (row: ToVerifyRow, outcome: VerifyOutcome) => {
     if (busy !== null || !p.online) return;
     setBusy(row.payment_id);
@@ -76,6 +78,7 @@ export function useVerifyAnswer(p: Pick<ReportProps, 'data' | 'online' | 'toast'
           wallet={walletText(asking)}
           online={p.online}
           {...(p.data.doorPayments === undefined ? {} : { doorPayments: (c: string | null) => p.data.doorPayments!(c) })}
+          onAgain={() => void o.after()}
           onCancel={() => setAsking(null)}
           onSave={(payload) => sendDoor(asking, payload)}
         />

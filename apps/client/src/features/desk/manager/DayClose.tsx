@@ -213,7 +213,7 @@ export function DayClose(p: DayCloseProps) {
   }, [readCount]);
   // ⚠️ 05 v1.0.95 QA28-4a (QA27 #53): the wallet row ticks its payments here, the To verify way (verify-answer.tsx);
   // a row answered here keeps its place with its result (QA25-5's rule), the checklist reads again
-  const verify = useVerifyAnswer(p, { after: load, onAnswered: (row, outcome) => setVerAnswered((m) => new Map(m).set(row.payment_id, { row, outcome })) });
+  const verify = useVerifyAnswer(p, { after: load, rows: ver, onAnswered: (row, outcome) => setVerAnswered((m) => new Map(m).set(row.payment_id, { row, outcome })) });
   const verRows = ver === null ? null : shownToVerify(ver, verAnswered, listOrder);
 
   // ⚠️ 08 v1.4.7 E4-9 (QA P4-04; 05 v1.0.83 QA21-F2a): the day closed on another device while its checklist stands here →

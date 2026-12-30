@@ -1,5 +1,5 @@
 import { act } from 'react';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { flush, mount, type Mounted } from '../../../../test/dom';
 import { setLanguage } from '../../../i18n';
 import { PhoneToVerify } from '../devices/PhoneToVerify';
@@ -124,6 +124,22 @@ describe.each([['desk', false], ['phone', true]] as const)('[12r DP-12] To verif
       { payment_id: 'PAY1', outcome: 'verified', found },
       { payment_id: 'PAY1', outcome: 'verified', found: { ...found, rider_took_cash: false } },
     ]);
+  });
+
+  it('[QA R-79] the picture comes while the window stands open: read again every 15 s, "See picture" is there, the choice stays', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    row = { ...row, door: { ...row.door!, photo_due: true } };
+    await show(phone);
+    await openIt();
+    await click('[data-door-charge="rider"]');
+    expect(q('[data-door-picture-due]')).not.toBeNull();
+    row = { ...row, door: { ...row.door!, has_photo: true, photo_due: false } };
+    await act(async () => void vi.advanceTimersByTime(15_000));
+    await flush(8);
+    expect(q('[data-door-picture-due]')).toBeNull();
+    expect(q('[data-door-act="picture"]')).not.toBeNull();
+    expect(canSave()).toBe(true);
+    vi.useRealTimers();
   });
 
   it('[QA R-76] more than the order costs is said; more than double is asked once, and nothing is sent before the answer', async () => {

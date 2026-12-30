@@ -68,7 +68,9 @@ export function PhoneToVerify(p: PhoneToVerifyProps) {
   }, [api]);
   useEffect(() => void load(), [load]);
   // ⚠️ 05 v1.0.47 QA-25 (F48): Not received asks first (reason chips + note), as on the manager screen
-  const [asking, setAsking] = useState<ToVerifyRow | null>(null);
+  const [opened, setAsking] = useState<ToVerifyRow | null>(null);
+  // 12r QA R-79: a picture may come while the dialog stands open
+  const asking = opened === null ? null : (rows?.find((x) => x.payment_id === opened.payment_id) ?? opened);
   const answer = async (row: ToVerifyRow, outcome: { outcome: 'verified' } | { outcome: 'not_received'; reason_code: NotReceivedReason; note: string }) => {
     if (busy !== null || !p.online) return;
     setBusy(row.payment_id);
@@ -172,6 +174,7 @@ export function PhoneToVerify(p: PhoneToVerifyProps) {
           wallet={walletText(asking)}
           online={p.online}
           {...(api.doorPayments === undefined ? {} : { doorPayments: (c: string | null) => api.doorPayments!(c) })}
+          onAgain={() => void load()}
           onCancel={() => setAsking(null)}
           onSave={async (payload) => {
             if (busy !== null) return null;

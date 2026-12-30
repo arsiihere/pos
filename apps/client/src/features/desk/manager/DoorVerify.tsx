@@ -13,6 +13,7 @@ import { dt } from '../i18n';
 import { Ico, Money, off } from '../parts';
 import { idName } from '../Rail';
 import { errText } from './parts';
+import { pictureDue, usePictureDue } from '../../staff/orders/delivery/cash/use-picture-due';
 import type { DoorVerifyPayload } from './verify-answer';
 
 // 12r v0.10 §3.7 DP-12, DP-12b (12r-plan 4.6; frame DoorVerify): the manager's answer on a payment made at the door. Received ·
@@ -28,12 +29,15 @@ export function DoorVerify(p: {
   wallet: string;
   online: boolean;
   doorPayments?: (cursor: string | null) => Promise<HubResult<{ data: { payments: DoorPayment[] }; next_cursor: string | null }>>;
+  /** 12r QA R-79: its picture is still on the rider's phone: read the row again */
+  onAgain(): void;
   onCancel(): void;
   /** null = saved */
   onSave(payload: DoorVerifyPayload): Promise<HubError | null>;
 }) {
   const { row } = p;
   const { door } = row;
+  usePictureDue(pictureDue(door), p.onAgain);
   const [said, setSaid] = useState<Said>('not_received');
   const [charge, setCharge] = useState<VerifyCharge | null>(row.state === 'not_received' ? door.charge : null);
   const [others, setOthers] = useState<DoorPayment[]>([]);

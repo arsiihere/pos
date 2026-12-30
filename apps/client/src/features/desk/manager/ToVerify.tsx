@@ -35,7 +35,7 @@ export function ToVerify(p: ReportProps) {
   const rows = hubRows === null ? null : shownToVerify(hubRows, answered, listOrder);
   // ⚠️ 05 v1.0.47 QA-25 (F27, F28): Not received asks first (reason chips + note), never one tap
   // ⚠️ 05 v1.0.95 QA28-4a: the one answer (verify-answer.tsx), shared with Close the day's wallet row
-  const v = useVerifyAnswer(p, { after: load, onAnswered: (row, outcome) => setAnswered((m) => new Map(m).set(row.payment_id, { row, outcome })) });
+  const v = useVerifyAnswer(p, { after: load, rows: hubRows, onAnswered: (row, outcome) => setAnswered((m) => new Map(m).set(row.payment_id, { row, outcome })) });
   // ⚠️ 05 v1.0.81 QA21-2: an earlier business day's payment still to verify stays here, named by its day, until ticked
   const waiting = (rows ?? []).filter((r) => r.state === 'unverified');
   const first = waiting[0]?.payment_id ?? null;

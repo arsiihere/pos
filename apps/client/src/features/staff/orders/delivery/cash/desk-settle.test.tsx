@@ -1,5 +1,5 @@
 import { act } from 'react';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { setLanguage, t } from '../../../../../i18n';
 import { fill } from '../../../../../i18n/en';
 import { flush, mount, type Mounted } from '../../../../../../test/dom';
@@ -48,7 +48,7 @@ afterEach(() => {
   setLanguage('en');
 });
 
-function harness(o: { command?: (type: string, p: Record<string, unknown>) => unknown; myRequests?: () => unknown[]; allowed?: (p: string) => boolean; finalChoice?: unknown; riders?: RiderCash[] | (() => RiderCash[]); orders?: () => Array<{ order_id: string; billed: boolean; lines: SeatingLine[] }>; comp?: Resolution; buyerAbove?: number; card?: boolean } = {}) {
+function harness(o: { photo?: () => Promise<Blob | null>; command?: (type: string, p: Record<string, unknown>) => unknown; myRequests?: () => unknown[]; allowed?: (p: string) => boolean; finalChoice?: unknown; riders?: RiderCash[] | (() => RiderCash[]); orders?: () => Array<{ order_id: string; billed: boolean; lines: SeatingLine[] }>; comp?: Resolution; buyerAbove?: number; card?: boolean } = {}) {
   const live = createLiveBus();
   const commands: Array<{ type: string; payload: Record<string, unknown> }> = [];
   const shell = {
@@ -65,7 +65,7 @@ function harness(o: { command?: (type: string, p: Record<string, unknown>) => un
         if (path.startsWith('/queries/bill?')) return { ok: true, data: { lines: (o.orders?.() ?? []).flatMap((x) => x.lines.map(() => ({ order_id: x.order_id }))), buyer: { required: true, threshold_minor: o.buyerAbove ?? null, waived: false }, splits: [{ state: 'open', payments: [{ mode_id: 'jazz' }] }] } };
         return { ok: true, data: { riders: typeof o.riders === 'function' ? o.riders() : (o.riders ?? [faisal]) } };
       },
-      doorPhoto: async () => null, // 12r v0.10 §6.5
+      doorPhoto: o.photo ?? (async () => null), // 12r v0.10 §6.5
       command: async (type: string, payload: Record<string, unknown>) => {
         commands.push({ type, payload });
         return o.command?.(type, payload) ?? { ok: true, data: { settlement_id: payload['settlement_id'], short_minor: 0, extra_minor: 0 } };
@@ -810,6 +810,24 @@ describe('[12r 3.10] payments taken at the door', () => {
     expect(q('[data-door-act="picture"]')).toBeNull();
     await act_('there');
     expect(q('[data-door-picture-none]')!.textContent).toBe(words);
+  });
+
+  it('[R-79] the picture comes while the check stands open: the window shows it, what she typed stays', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    const url = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:x');
+    const due = pay({ reference: null, has_photo: false, photo_due: true });
+    const o = { riders: [rider({ door_payments: [due] })], photo: async () => new Blob(['x']) };
+    await open(harness(o));
+    await act_('there');
+    setInput(q('[data-door-ref]')!, '55');
+    expect(q('[data-door-picture-none]')).not.toBeNull();
+    o.riders = [rider({ door_payments: [{ ...due, has_photo: true, photo_due: false }] })];
+    await act(async () => void vi.advanceTimersByTime(15_000));
+    await flush(8);
+    expect(q('[data-door-check] [data-door-picture]')).not.toBeNull();
+    expect((q('[data-door-ref]') as HTMLInputElement).value).toBe('55');
+    url.mockRestore();
+    vi.useRealTimers();
   });
 
   it('the picture is read with the session; one that is gone says so', async () => {

@@ -10,6 +10,7 @@ import { money } from '../../money';
 import { PERMIT_POLL_MS } from '../intake/use-intake';
 import { createMapApi, type TripRow, type TripTrail } from '../map/api';
 import { DoorPicture } from './DoorPicture';
+import { pictureDue, usePictureDue } from './use-picture-due';
 import { amountText, FoundFields, isMuch, MuchSheet, Sheet } from './DoorSheets';
 import { amountOf, doorError, doorListApi, listed, needOf, newPayment, type AskReturn, type DoorPayment, type DoorTransport, type ReturnTarget } from './door-list-model';
 import type { GiveBack, RiderCash } from './model';
@@ -114,6 +115,10 @@ export function DeskDoorPayments(p: { riders: readonly RiderCash[]; onSettle(rid
     return () => clearInterval(timer);
   }, [others, load]);
 
+  usePictureDue(open && (rows ?? []).some(pictureDue), () => void load());
+  // QA R-79: the payment as it is now, not as it was when the window opened
+  const asked = asking === null || asking.payment === null ? asking : { ...asking, payment: rows?.find((x) => x.door_payment_id === asking.payment!.door_payment_id) ?? asking.payment };
+
   const pricesOf = useCallback(
     (order_id: string) =>
       api
@@ -184,11 +189,11 @@ export function DeskDoorPayments(p: { riders: readonly RiderCash[]; onSettle(rid
     </button>
   );
   if (!open) return button;
-  if (asking !== null)
+  if (asked !== null)
     return (
       <>
         {button}
-        <FoundSheet asking={asking} modes={modes} modeName={modeName} onClose={() => setAsking(null)} onAsk={(body) => ask(body, asking.what)} onPrices={pricesOf} />
+        <FoundSheet asking={asked} modes={modes} modeName={modeName} onClose={() => setAsking(null)} onAsk={(body) => ask(body, asked.what)} onPrices={pricesOf} />
       </>
     );
   if (noting !== null)
