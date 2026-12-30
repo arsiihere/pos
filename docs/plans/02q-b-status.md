@@ -57,7 +57,7 @@ Method: `docs/plans/02q-loop.md` §2, "Two lines". Line A's state is in `02q-sta
 
 ## The fixer, line B
 
-**FOR THE LEAD: the money check on `402a556730a0`, still going on (30 Dec 2026, 08:20).** KIT READY at 07:48; the kit has its own restaurant with `main`'s migrations, the one of 02q is set aside. QA is at M2; M3 and the three short looks are to come. **Two major faults so far, so not to `main` as it stands.** I looked for the places in the code only, I repaired nothing of it.
+**FOR THE LEAD: the money check on `402a556730a0`, still going on (30 Dec 2026, 08:20).** KIT READY at 07:48; the kit has its own restaurant with `main`'s migrations, the one of 02q is set aside. M3 brought M-5 only; the three short looks are to come. **Two major faults so far, so not to `main` as it stands.** I looked for the places in the code only, I repaired nothing of it.
 
 | Bug | Severity | What QA saw | Where |
 |---|---|---|---|
@@ -65,6 +65,7 @@ Method: `docs/plans/02q-loop.md` §2, "Two lines". Line A's state is in `02q-sta
 | M-3 | **major** | A void approved after the money: bill Rs 1,044, taken Rs 2,320. The desk never says "give back Rs 1,276", and Final bill stays grey | P1-23 / PC-4: repaired in 02q by `152f65d32`, not in this build (05 v1.0.108 has PC-1 to PC-3 only) |
 | M-1 | minor | Tax inside the prices: the desk's bill adds the tax and takes it away as "Rounding -Rs 293"; the total is right | `packages/domain/src/billing/summary.ts:179`, the same in `main`; the desk's side of P4-20 |
 | M-4 | minor | Urdu desk: the reason why the bill can't close is in English | `ur.ts` has no `billing.blocks.void_pending`, `weight_pending`, `tax_unresolved`; 02q has none either |
+| M-5 | minor | Urdu, new delivery, "Read it back": "Rs" ends one row and "1,250" begins the next; the sums are right on screen, board, bill and rider's slip | `DeliveryPanel.tsx:471` |
 
 **KIT READY, Phase 7, 30 Dec 2026, at `c75d80bd0b42`.** Line B's own kit: a new restaurant, an empty bug list, databases `lineb_qr_kit` and `lineb_qr_kit_base`, every port + 10000 (also the inner ones that nothing refuses: hub 13300, its helper 13301, cloud 14300, printers 19301 and 19302, guest door 18090).
 
