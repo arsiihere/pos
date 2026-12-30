@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import type { RequestView } from './store';
+import type { AlertView } from '@pos/events';
+import type { AlertRow } from './store';
+import type { RequestView } from './RequestsToAnswer';
 import { setLanguage } from '../../i18n';
 import { phoneRequestOf } from '../desk/data/devices-live';
 import { liveFlows } from '../desk/data/flows-live';
@@ -15,13 +17,14 @@ import { view } from './test-fakes';
 // on every surface; the request to remove a payment `in` reads as before.
 
 const who = { table_code: 'T4', point_code: null, requester_name: 'Sana', device_name: 'Counter 1' };
-const ask = (over: { lock: string; result?: true }): RequestView =>
+const ask = (over: { lock: string; result?: true }): AlertRow & RequestView =>
   view({
+    alert_id: 'R1',
     kind: over.result === true ? 'request_result' : 'remove_payment',
     lock: { ...who, kind_label_key: over.lock },
     card: { ...who, kind_label_key: 'alert.remove_payment.card', details: { amount: 54_800, reason: 'wrong_amount', identifier: 'T4' } },
     ...(over.result === true ? { family: 'info', outcome: 'approved', by_name: 'Imran', request_label_key: over.lock } : {}),
-  } as Partial<RequestView>) as RequestView;
+  } as Partial<AlertView> & { alert_id: string }) as unknown as AlertRow & RequestView;
 const OUT = 'alert.remove_give_back.lock';
 const IN = 'alert.remove_payment.lock';
 const noteOf = (direction?: 'out'): RequestNote => ({ alert_id: 'R1', kind: 'remove_payment', reason_code: 'wrong_amount', note: null, payment: { mode_id: 'cash', mode_name: 'Cash', mode_kind: 'cash', wallet: null, amount_minor: 54_800, taken_by_name: 'Sana', taken_at: 0, ...(direction === undefined ? {} : { direction }) } });

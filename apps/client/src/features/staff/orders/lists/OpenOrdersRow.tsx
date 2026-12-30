@@ -83,7 +83,9 @@ export function OpenOrdersRow({ order: o, facts, utcOffsetMs, onOpen }: OpenOrde
   const parking = o.order_type === 'parking';
   const ready = !left && o.ready.m > 0 && o.ready.n >= o.ready.m;
   const from = fromText(o.from_date);
-  const idClass = parking ? 'oo__id p' : dineIn ? 'oo__id' : 'oo__id num';
+  const table = facts.table ?? t('orders.table');
+  // OO-1: a table's own name ("Family 1", "T5 + T6") is longer than a token: smaller, on two lines at most
+  const idClass = parking ? 'oo__id p' : dineIn ? `oo__id${table.length > 4 ? ' long' : ''}` : 'oo__id num';
   const type = dineIn
     ? t(left ? 'orders.dine_in' : 'billing.type.dine_in')
     : parking
@@ -97,7 +99,7 @@ export function OpenOrdersRow({ order: o, facts, utcOffsetMs, onOpen }: OpenOrde
             {o.car_number ?? ''}
           </span>
         ) : dineIn ? (
-          (facts.table ?? t('orders.table'))
+          <bdi>{table}</bdi>
         ) : (
           (o.token ?? '')
         )}
