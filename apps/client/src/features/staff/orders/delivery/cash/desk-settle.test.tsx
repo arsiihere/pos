@@ -153,6 +153,7 @@ describe('[12 v1.6 #8, §8] rider settle at the desk', () => {
     expect(sent.payload).toMatchObject({ rider_staff_id: 'S_F', order_ids: ['O3', 'O5'], trip_ids: ['T1'], given_minor: 332_000, mode_id: 'cash' });
     expect(sent.payload).not.toHaveProperty('short_reason_code');
     expect(q('[data-settle-done]')!.textContent).toContain('Faisal is settled');
+    expect(q('[data-settle-done]')!.closest('.dlg')!.hasAttribute('data-held')).toBe(false); // 12r QA R-70: not the window held while she counted
   });
 
   it('[12r QA R-57] the desk behind hears of this settle: sent, then done; refused: taken back; no answer: it stays sent', async () => {

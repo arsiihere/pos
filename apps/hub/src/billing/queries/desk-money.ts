@@ -304,9 +304,12 @@ function identifier(r: ToVerifySqlRow, tables: ReadonlyMap<string, string>, root
  * ⚠️ 05 v1.0.57 P8 (R6-10): a closed shift never changes — only what was charged to it up to its close.
  * ⚠️ Changed by 12r v0.10 (DP-12b; 05 v1.0.110 row B-1 (e)): read from the cashier's charge, `cashier_from` – `cashier_until`
  * (every "not received" of a payment that is not of the door is hers), and one that ended after the close still counts here.
+ * ⚠️ 12r v0.12 DP-12, 12-Q70: with the cash the customer had already got back (`cashier_minor`).
  */
+/** the whole loss of an answer "not received" (12-Q70): the payment, and what was handed back for it */
+export const lossMinor = (payment: string, answer: string): string => `(${payment}.amount_minor + COALESCE(${answer}.given_back_minor, 0))`;
 export const notReceivedOfShift = (shift: string): string =>
-  `(SELECT COALESCE(SUM(nrp.amount_minor), 0) FROM bill_payments nrp JOIN payment_verifications nrv ON nrv.payment_id = nrp.payment_id
+  `(SELECT COALESCE(SUM(COALESCE(nrv.cashier_minor, nrp.amount_minor)), 0) FROM bill_payments nrp JOIN payment_verifications nrv ON nrv.payment_id = nrp.payment_id
        JOIN shifts nrs ON nrs.shift_id = nrp.shift_id
      WHERE nrp.shift_id = ${shift} AND nrp.removed_at IS NULL AND nrv.cashier_from <= COALESCE(nrs.closed_at, nrv.cashier_from)
        AND (nrv.cashier_until IS NULL OR nrv.cashier_until > nrs.closed_at))`;
@@ -319,12 +322,16 @@ export const notReceivedOfShift = (shift: string): string =>
  */
 export const afterCloseOfShift = (shift: string): string =>
   `(SELECT json_group_array(json_object('payment_id', y.payment_id, 'mode_id', y.mode_id, 'amount_minor', y.amount_minor, 'at', y.at, 'by_staff_id', y.by_staff_id)) FROM (
-     SELECT acp.payment_id, acp.mode_id, CASE WHEN acv.cashier_until IS NULL THEN acp.amount_minor ELSE -acp.amount_minor END AS amount_minor,
+     SELECT acp.payment_id, acp.mode_id, CASE WHEN acv.cashier_until IS NOT NULL THEN -COALESCE(acv.cashier_minor, acp.amount_minor)
+                 WHEN acv.cashier_from > acs.closed_at THEN ${lossMinor('acp', 'acv')}
+                 ELSE ${lossMinor('acp', 'acv')} - COALESCE(acv.cashier_minor, acp.amount_minor) END AS amount_minor,
             COALESCE(acv.cashier_until, acv.cashier_from) AS at, acv.by_staff_id
        FROM bill_payments acp JOIN payment_verifications acv ON acv.payment_id = acp.payment_id
        JOIN shifts acs ON acs.shift_id = acp.shift_id
       WHERE acp.shift_id = ${shift} AND acp.removed_at IS NULL AND acs.closed_at IS NOT NULL
-        AND ((acv.cashier_from > acs.closed_at AND acv.cashier_until IS NULL) OR (acv.cashier_from <= acs.closed_at AND acv.cashier_until > acs.closed_at))
+        AND ((acv.cashier_from > acs.closed_at AND acv.cashier_until IS NULL) OR (acv.cashier_from <= acs.closed_at AND acv.cashier_until > acs.closed_at)
+          -- ⚠️ 12-Q70: hers since before the close, and more was handed back since
+          OR (acv.cashier_from <= acs.closed_at AND acv.cashier_until IS NULL AND acv.charge IS NOT NULL AND ${lossMinor('acp', 'acv')} > COALESCE(acv.cashier_minor, acp.amount_minor)))
       ORDER BY at, acp.payment_id) y)`;
 
 
@@ -410,7 +417,7 @@ UNION ALL
 SELECT 'set', mode_id, NULL, NULL, pos_total_minor + difference_minor, NULL, NULL, NULL, typed_total_minor, typed_total_minor - pos_total_minor - difference_minor
   FROM card_method_settlements WHERE business_date = @day AND (@opened_at IS NULL OR at >= @opened_at)
 UNION ALL
-SELECT 'nrc', bp.payment_id, pv.charge, pv.by_staff_id, bp.amount_minor, NULL, NULL, NULL, NULL, NULL
+SELECT 'nrc', bp.payment_id, pv.charge, pv.by_staff_id, ${lossMinor('bp', 'pv')}, NULL, NULL, NULL, NULL, NULL
   FROM bill_payments bp JOIN shifts s ON s.shift_id = bp.shift_id JOIN payment_verifications pv ON pv.payment_id = bp.payment_id
  WHERE bp.removed_at IS NULL AND pv.outcome = 'not_received' AND (${DAY_SHIFT}
    -- ⚠️ 05 v1.0.72 QA14-10: an EARLIER day session's payment marked Not received after the previous day close (between

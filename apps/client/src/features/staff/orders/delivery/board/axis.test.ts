@@ -20,6 +20,15 @@ describe('[12 v1.5 §8 Board, DR-2] rider-lane time axis — window and ticks', 
     expect(pctOf(w, local(15, 0))).toBe(100);
   });
 
+  it('[12r QA R-38] a narrow track leaves out quarters until no label lies over another', () => {
+    const w = axisWindow(NOW);
+    for (const px of [280, 520]) {
+      const at = axisTicks(w, NOW, OFF, px).map((x) => ({ px: (x.pct / 100) * px, half: x.now === true ? 38 : 31 })).sort((a, b) => a.px - b.px);
+      expect(at.length).toBeGreaterThan(2);
+      for (let i = 1; i < at.length; i++) expect(at[i]!.px - at[i]!.half).toBeGreaterThanOrEqual(at[i - 1]!.px + at[i - 1]!.half);
+    }
+  });
+
   it('quarter hours inside the window in local time; the one within 7.5 min of now gives way to the now label', () => {
     const ticks = axisTicks(axisWindow(NOW), NOW, OFF);
     expect(ticks.filter((x) => !x.now).map((x) => x.ms)).toEqual([local(12, 30), local(12, 45), local(13, 0), local(13, 15), local(13, 45), local(14, 0)]);

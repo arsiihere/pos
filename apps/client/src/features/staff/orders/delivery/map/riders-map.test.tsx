@@ -126,6 +126,16 @@ describe('[12r §8.3] the board as a map', () => {
     expect(q('[data-seg="map"]')).toBeNull();
   });
 
+  it('[QA R-45] the map file is there, but this browser cannot draw it: it says so, and not that the map is missing', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('PMTiles', { status: 206 })));
+    await render(harness(), <DeliveryBoard />);
+    await tap(q('[data-seg="map"]'));
+    await vi.waitFor(async () => {
+      await flush();
+      expect(q('[data-map="none"]')?.textContent).toBe('This device cannot draw the map. The list still shows where the riders are.');
+    }, 10_000);
+  });
+
   it('GL-1, MP-2: who is out with the age, done and left, where he stands, who is free; without a map file it says so', async () => {
     const h = harness();
     await render(h, <DeliveryBoard />);

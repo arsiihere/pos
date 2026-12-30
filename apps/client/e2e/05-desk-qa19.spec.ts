@@ -183,3 +183,53 @@ for (const lang of LANGS)
       }
     });
   }
+
+// ⚠️ 12r QA R-68: Close the day on a phone — the card slip's box, Save and "Short Rs n" were past the screen's right edge
+for (const lang of LANGS)
+  test(`[12r QA R-68] Close the day: a card's box, Save, its state and the note are on the screen at 390, 360 and 800 (${lang})`, async ({ browser }, info: TestInfo) => {
+    t1RunsHere(info, 120_000);
+    test.skip(info.project.name !== 'kiosk', 'one run: the viewports are set here');
+    const d = await device(browser, SIZES[0]);
+    try {
+      const page = d.page;
+      await shapeReads(page);
+      await page.route('**/queries/card-settlement*', (route) =>
+        route.fulfill({
+          json: {
+            data: [
+              { mode_id: 'card', name: 'Card · HBL', pos_total_minor: 107_485 * RS, typed_total_minor: null, difference_minor: null, flagged: false },
+              { mode_id: 'card_meezan', name: 'Card · Meezan', pos_total_minor: 4_818 * RS, typed_total_minor: null, difference_minor: null, flagged: false, pos_sales_minor: 6_118 * RS, pos_refunds_minor: 1_300 * RS, typed_sales_minor: null, typed_refunds_minor: null },
+            ],
+          },
+        }),
+      );
+      await managerSignIn(page, lang);
+      await go(page, '#/day-close');
+      const row = (id: string) => page.locator(`[data-card-method="${id}"]`);
+      await expect(row('card_meezan')).toBeVisible({ timeout: 15_000 });
+      for (const [width, height] of [[390, 844], [360, 640], [800, 1280]] as const) {
+        await page.setViewportSize({ width, height });
+        for (const id of ['card', 'card_meezan']) {
+          const boxes = row(id).locator('.dk-u3-cardin input');
+          const save = row(id).locator('[data-card-save]');
+          for (const b of await boxes.all()) await b.fill('');
+          const before = (await save.boundingBox())!;
+          const top = (await row(id).boundingBox())!.y;
+          await boxes.first().fill('100');
+          await expect(row(id).locator('.tk-chip--danger').first()).toBeVisible();
+          const after = (await save.boundingBox())!;
+          if (id === 'card') expect([after.x, after.y - (await row(id).boundingBox())!.y], `${width}: Save stays (QA25-11)`).toEqual([before.x, before.y - top]);
+          for (const b of await boxes.all()) await b.fill('100');
+          const out = await row(id).evaluate((el) =>
+            [...el.querySelectorAll<HTMLElement>('*')].filter((x) => { const r = x.getBoundingClientRect(); return r.width > 0 && (r.left < -0.5 || r.right > window.innerWidth + 0.5); }).map((x) => `${x.tagName}.${x.className} ${x.textContent?.slice(0, 30)}`),
+          );
+          expect(out, `${width} ${id}`).toEqual([]);
+          expect((await save.boundingBox())!.height, `${width} ${id} Save`).toBeGreaterThanOrEqual(48);
+        }
+        await row('card').scrollIntoViewIfNeeded();
+        await info.attach(`r68-${width}-${lang}`, { body: await page.screenshot(process.env['R60_PIC'] ? { path: `${process.env['R60_PIC']}/r68-${width}-${lang}.png` } : {}), contentType: 'image/png' });
+      }
+    } finally {
+      await closeAll(info, lang, d);
+    }
+  });

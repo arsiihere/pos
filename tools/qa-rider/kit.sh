@@ -2,6 +2,7 @@
 # The rider app's QA kit: a cloud and a hub of their own, demo people, five rider phones in the browser, a findings board. Everything on
 # 127.0.0.1, demo data only, nothing shared with the 08e kit. How QA uses it: docs/plans/12r-loop.md.
 #   kit.sh up | down | status | reset [yes]     start (the first time: build and fill), stop, look, throw the data away and begin again
+#   kit.sh save <name> | back <name>            keep a copy of all data (hub, cloud, papers) | go back to it; the data of now is kept too
 #   kit.sh build [commit]                       put this folder on a commit, build the client, restart hub and cloud with the same data
 #   kit.sh hub-stop | hub-start                 the restaurant's computer goes off, and on again
 #   kit.sh order [n] [--foods n] [--paid] [--area Valencia] [--name Omar]    new delivery orders, ready to be sent
@@ -83,6 +84,13 @@ case "$c" in
   reset) # the findings stay
     if [ "${1:-}" != yes ]; then read -r -p "All orders, shifts and phones of the rider kit go; the findings stay. Type RESET: " a; [ "$a" = RESET ] || die "nothing was changed"; fi
     halt front; halt hub; halt cloud; seed drop; rm -rf "${H:?}/hub" "$H/paper" "$H/state.json"; up ;;
+  save|back)
+    n=${1:-}; [[ "$n" =~ ^[a-z0-9]{1,30}$ ]] || die "give it a name of small letters and digits, like: kit.sh $c beforedayclose"; S=$H/saved/$n
+    if [ "$c" = save ]; then [ ! -e "$S" ] || die "$n is there already"; else [ -f "$S/state.json" ] || die "there is no copy named $n"; fi
+    halt front; halt hub; halt cloud
+    if [ "$c" = back ]; then O=$H/saved/now$(date +%m%d%H%M%S); mkdir -p "$O"; for f in hub paper state.json; do [ ! -e "$H/$f" ] || mv "$H/$f" "$O/"; done; seed "keep:$(basename "$O")"; cp -a "$S/." "$H/"; seed "back:$n"; echo "the data of now is kept as $(basename "$O")"
+    else mkdir -p "$S"; for f in hub paper state.json; do [ ! -e "$H/$f" ] || cp -a "$H/$f" "$S/"; done; seed "keep:$n"; fi
+    start_cloud; start_hub; start_front; status; [ "$c" = save ] && echo "saved as $n: kit.sh back $n goes back to it" || echo "the data is as it was at $n" ;;
   build)
     if [ -n "${1:-}" ]; then [ -z "$(git -C "$REPO" status --porcelain --untracked-files=no)" ] || die "there are changes in $REPO that are not committed"; git -C "$REPO" fetch -q origin; git -C "$REPO" checkout -q --detach "$1"; (cd "$REPO" && pnpm install --frozen-lockfile); fi
     build; halt front; halt hub; halt cloud; start_cloud; start_hub; start_front; status ;;     # the cloud first: it may know a new field the hub sends

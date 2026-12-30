@@ -532,9 +532,10 @@ export const MAPS: Readonly<Record<string, (e: AuditEvent, l: AuditLookups) => A
           ...bill(e),
           actor_staff_id: str(e.payload, 'by_staff_id') ?? e.actor_id,
           reason: str(e.payload, 'reason_code'),
-          amount_minor: num(e.payload, 'amount_minor'),
+          // ⚠️ 12r v0.12 DP-12, 12-Q70: with what the customer had already got back
+          amount_minor: (num(e.payload, 'amount_minor') ?? 0) + (num(e.payload, 'given_back_minor') ?? 0),
           // ⚠️ 12r v0.10 DP-12: who carries it (a door payment only)
-          detail: { payment_id: str(e.payload, 'payment_id'), note_id: str(e.payload, 'note_id'), ...(str(e.payload, 'charge') === null ? {} : { charge: str(e.payload, 'charge') }) },
+          detail: { payment_id: str(e.payload, 'payment_id'), note_id: str(e.payload, 'note_id'), ...(str(e.payload, 'charge') === null ? {} : { charge: str(e.payload, 'charge') }), ...(num(e.payload, 'given_back_minor') === null ? {} : { given_back_minor: num(e.payload, 'given_back_minor') }) },
         }
       : {
           action: 'payment_verified',

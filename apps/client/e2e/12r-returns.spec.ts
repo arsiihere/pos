@@ -2,7 +2,7 @@ import { expect, test, type APIRequestContext, type Page, type TestInfo } from '
 import { branchConfig, swapBranchConfig } from '../../hub/src/sync/branch-config-holder';
 import { billingDoc, EP, JC } from '../../hub/test/delivery/door-billing';
 import { riderPhone } from '../../hub/test/helpers/rider-device';
-import { AREAS, d, deliveryFile, ids, keyOf, PEOPLE, Person, placeDelivery, screen, trl, VIEWPORT, type DlDevice, type Lang } from './12-delivery-shared';
+import { AREAS, d, deliveryFile, ids, keyOf, PEOPLE, Person, placeDelivery, screen, sendWith, trl, VIEWPORT, type DlDevice, type Lang } from './12-delivery-shared';
 import * as ui from './helpers/dine-ui';
 
 // 12r v0.10 §3.7a, DP-12, DP-12b (12r-plan 4.6; frames DoorList, DoorReturnCard, DoorVerify): money that proves real later. On its OWN
@@ -270,6 +270,7 @@ test("[row 8] sent again and booked as Usman's cash: the manager sees both amoun
 test('[row 10] (ur) a payment nobody recorded: the trip, the order, the number; approved', async ({ browser, request }, info) => {
   const lang: Lang = 'ur';
   const a = await ready(request);
+  const next = await ready(request);
   const t = await trip(request, a);
   await ok(request, dispatcher, 'MarkDeliveryDelivered', { order_id: a, trip_id: t.trip_id });
   await settled(request, a, 'rider', CASH);
@@ -288,6 +289,9 @@ test('[row 10] (ur) a payment nobody recorded: the trip, the order, the number; 
     await c.page.locator('[data-door-ref]').fill('8001');
     // QA R-40, R-65: a second typing behind the first: compared with the order's price; each tap selects all of it
     await c.page.locator('[data-door-seen]').fill('1675');
+    await c.page.locator('[data-door-seen]').click();
+    // QA R-65: the second tap, inside what the first one selected
+    await c.page.waitForTimeout(700);
     await c.page.locator('[data-door-seen]').click();
     await c.page.keyboard.type('167516');
     await expect(c.page.locator('[data-door-seen]')).toHaveValue('167516');
@@ -310,6 +314,20 @@ test('[row 10] (ur) a payment nobody recorded: the trip, the order, the number; 
     expect((await list(c.page).locator('[data-door-answer] .dl-said__t').boundingBox())!.height).toBeLessThan(130);
     await looksWhole(c.page, info, '12r-returns-answer-ur');
     expect(doorRow(a)).toMatchObject({ state: 'closed', to_rider_minor: CASH });
+    // QA R-72: the notice stands at the bottom of the board; "Undo" after Send is seen above it and works
+    await c.page.keyboard.press('Escape');
+    await c.page.evaluate(() => (window.location.hash = '#/delivery'));
+    await c.page.setViewportSize({ width: 1316, height: 898 });
+    await sendWith(c.page, next, 'rider', keyOf(next).token_label, lang);
+    const notice = (await c.page.locator('[data-door-answer]').boundingBox())!;
+    const toast = c.page.locator('.toast').filter({ has: c.page.getByRole('button') });
+    await expect(toast).toBeVisible();
+    const box = (await toast.boundingBox())!;
+    expect(box.y + box.height).toBeLessThanOrEqual(notice.y);
+    if (process.env['R60_PIC']) await c.page.screenshot({ path: `${process.env['R60_PIC']}/r72-ur.png` });
+    await toast.getByRole('button').first().click();
+    await expect(toast).toHaveCount(0);
+    expect(keyOf(next).state).toBe('waiting');
   } finally {
     await c.context.close();
     await m.context.close();
@@ -379,6 +397,22 @@ test('[DP-12, DP-12b] To verify: not received, the rider carries the cash price,
     await dlg.locator('[data-door-save]').click();
     await expect(dlg).toHaveCount(0);
     expect(debt()).toEqual({ amount_minor: CASH, lifted: 1 });
+
+    // QA R-71: a notification comes: the Manager tools pages keep their width, no button moves
+    const pages = ['to-verify', 'trail', 'day-close'];
+    const width = async (hash: string) => {
+      await m.page.evaluate((h) => (window.location.hash = `#/${h}`), hash);
+      const main = m.page.locator('.dk-mgr > .dk-page');
+      await expect(main).toBeVisible();
+      return main.evaluate((el) => [...el.children].map((x) => Math.round(x.getBoundingClientRect().width)).join());
+    };
+    const calm: string[] = [];
+    for (const h of pages) calm.push(await width(h));
+    await expect(m.page.locator('.abns > *')).toHaveCount(0);
+    await ready(request);
+    await expect(m.page.locator('.abns > *').first()).toBeVisible({ timeout: 15_000 });
+    for (const [i, h] of pages.entries()) expect(await width(h), h).toBe(calm[i]);
+    await expect(m.page.locator('.abns > *').first(), 'it stood there all the time').toBeVisible();
 
     await openList(m.page);
     await m.page.locator(`[data-door-row="${lost}"] [data-door-act="note"]`).click();

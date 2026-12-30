@@ -151,9 +151,65 @@ describe('[12r GH-3] the name of a stop', () => {
   });
 });
 
+describe('[12r v0.12 GH-1, QA R-46] the whole trip counts', () => {
+  const on = (points: TrailPoint[], gaps: TrailGap[], from: number, to: number) => trailOf(points, gaps, [], SHOP, { from, to }).gaps;
+  const seen = stand(144 * MIN, 146 * MIN, 1000);
+
+  it('from leaving to the first position, and from the last one to the end; 2 min are no gap', () => {
+    expect(on(seen, [], 0, 146 * MIN)).toEqual([{ from: 0, to: 144 * MIN, reason: 'no_gps' }]);
+    expect(on(seen, [], 142 * MIN, 160 * MIN)).toEqual([{ from: 146 * MIN, to: 160 * MIN, reason: 'no_gps' }]);
+    expect(on(seen, [], 142 * MIN, 148 * MIN)).toEqual([]);
+    expect(on(seen, [], 145 * MIN, 145 * MIN), 'back before the last position').toEqual([]);
+  });
+
+  it('what the phone reported keeps its reason, the rest is told beside it, nothing twice', () => {
+    expect(on(seen, [{ from: 142 * MIN, to: 144 * MIN, reason: 'location_off' }], 0, 146 * MIN)).toEqual([
+      { from: 0, to: 142 * MIN, reason: 'no_gps' },
+      { from: 142 * MIN, to: 144 * MIN, reason: 'location_off' },
+    ]);
+    expect(on(seen, [{ from: 150 * MIN, to: 155 * MIN, reason: 'battery_saver' }], 144 * MIN, 160 * MIN)).toEqual([
+      { from: 146 * MIN, to: 150 * MIN, reason: 'no_gps' },
+      { from: 150 * MIN, to: 155 * MIN, reason: 'battery_saver' },
+      { from: 155 * MIN, to: 160 * MIN, reason: 'no_gps' },
+    ]);
+  });
+
+  it('no position at all is told by itself', () => expect(on([], [], 0, 60 * MIN)).toEqual([]));
+});
+
+describe('[12r v0.12 GH-1, QA R-61] faster than 150 km/h is a wrong fix', () => {
+  const ride = (from: number, n: number) => Array.from({ length: n }, (_, k) => p(from + k * 15_000, 500 + k * 100));
+  const FAR = { lat: 37.42, lng: -122.08 };
+
+  it('a wrong first position does not count, no line goes to it, and the road after it stays', () => {
+    const r = trail([{ t: 0, ...FAR, acc: 5 }, ...ride(15_000, 10)]);
+    expect(r.distance_m).toBeCloseTo(900, 0);
+    expect(r.segments).toHaveLength(1);
+    expect(r.segments[0]).toHaveLength(10);
+  });
+
+  it('nor one in the middle or at the end; the line goes on over it', () => {
+    const road = ride(0, 10);
+    const r = trail([...road, { t: 62_000, ...FAR, acc: 5 }, { t: 140_000, ...FAR, acc: 5 }]);
+    expect(r.distance_m).toBeCloseTo(900, 0);
+    expect(r.segments).toEqual([road]);
+  });
+
+  it('149 km/h counts, 151 does not; two fixes of one place a second apart are no jump', () => {
+    const step = (kmh: number) => trail([p(0, 0, { acc: 0 }), p(60_000, (kmh / 3.6) * 60, { acc: 0 })]).distance_m;
+    expect(step(149)).toBeGreaterThan(2_400);
+    expect(step(151)).toBe(0);
+    expect(trail([p(0, 1000, { acc: 30 }), p(1_000, 1050, { acc: 30, tap: 'C1' })]).segments[0]).toHaveLength(2);
+  });
+
+  it('a made-up position that jumps is still counted as made up', () => {
+    expect(trail([...ride(0, 5), { t: 70_000, ...FAR, acc: 5, mock: true }]).mock_count).toBe(1);
+  });
+});
+
 describe('[12r GH-1, GH-4] distance and mock points', () => {
   it('an accuracy of 100 m counts, a worse one is left out', () => {
-    const road = (acc: number) => trail([p(0, 1000), p(15_000, 1500, { ...at(1500, 2000), acc }), p(30_000, 2000)]).distance_m;
+    const road = (acc: number) => trail([p(0, 1000), p(60_000, 1500, { ...at(1500, 2000), acc }), p(120_000, 2000)]).distance_m; // GH-1 v0.12: below 150 km/h
     expect(road(100)).toBeGreaterThan(4000);
     expect(road(100.1)).toBeCloseTo(1000, 0);
   });

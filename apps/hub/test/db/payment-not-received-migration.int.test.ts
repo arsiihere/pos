@@ -37,8 +37,8 @@ describe('[05 v1.0.50 S5] hub migration _payment_not_received', () => {
     expect(() => insert(db, 'X', 'not_received')).toThrow(/CHECK constraint failed/);
     insert(db, 'P1', 'verified');
     insert(db, 'P2', 'flagged');
-    // ⚠️ 12r v0.10 §5: 0061 adds three columns, empty on these answers
-    const before = db.prepare('SELECT *, NULL AS charge, NULL AS cashier_from, NULL AS cashier_until FROM payment_verifications ORDER BY payment_id').all();
+    // ⚠️ 12r v0.10 §5: 0061 adds three columns, 0066 two, empty on these answers
+    const before = db.prepare('SELECT *, NULL AS charge, NULL AS cashier_from, NULL AS cashier_until, NULL AS given_back_minor, NULL AS cashier_minor FROM payment_verifications ORDER BY payment_id').all();
 
     const result = await runMigrations(db, { dir: migrations, clock: fixedClock(T) });
     expect(result.applied).toContain(MIGRATION);

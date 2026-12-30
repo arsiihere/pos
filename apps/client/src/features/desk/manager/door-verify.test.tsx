@@ -103,7 +103,9 @@ describe.each([['desk', false], ['phone', true]] as const)('[12r DP-12] To verif
     await openIt();
     expect(q('[data-door-given-back]')!.textContent).toBe('Rs 1,575 was already given back to Omar');
     expect(q('[data-door-charge="rider"]')!.textContent).toBe('Owaiscash price Rs 1,740 + Rs 1,575 given backRs 3,315');
-    expect(q('[data-door-charge="cashier"]')!.textContent).toContain('Rs 2,100');
+    // 12-Q70: the cashier and the restaurant carry all that is gone, in its two parts
+    expect(q('[data-door-charge="cashier"]')!.textContent).toContain('Rs 2,100 not received + Rs 1,575 given backRs 3,675');
+    expect(q('[data-door-charge="restaurant"]')!.textContent).toBe('The restaurantBooked as a loss. Rs 2,100 not received + Rs 1,575 given backRs 3,675');
   });
 
   it("another number: this order's other payment fills it in; money of another trip asks about cash first", async () => {

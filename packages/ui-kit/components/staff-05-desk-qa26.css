@@ -22,6 +22,11 @@
   .dk-root:not(.dk-root--tablet) .dk-msgslot, .dk-root:not(.dk-root--tablet) .dk-msgslot > .tk-banner { height: 44px; }
   .dk-root:not(.dk-root--tablet) .dk-msgslot > .tk-banner { padding-block: 3px; font-size: 14px; }
   .dk-root:not(.dk-root--tablet) .dk-msgslot > .tk-banner > span { line-height: 1.25; }
+  /* 12r QA R-54: Urdu letters go further above and below their line: two lines need 58 px, taken from the gaps */
+  .pu[lang="ur"] .dk-root:not(.dk-root--tablet) .dk-pay__b { gap: 5px; padding-top: 6px; }
+  .pu[lang="ur"] .dk-root:not(.dk-root--tablet) .dk-msgslot, .pu[lang="ur"] .dk-root:not(.dk-root--tablet) .dk-msgslot > .tk-banner { height: 59px; }
+  .pu[lang="ur"] .dk-root:not(.dk-root--tablet) .dk-msgslot > .tk-banner { padding-block: 0; }
+  .pu[lang="ur"] .dk-root:not(.dk-root--tablet) .dk-msgslot > .tk-banner > span { line-height: 1.75; padding-block: 5px; }
   .dk-root:not(.dk-root--tablet) .dk-pay .dk-people { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; }
   .dk-root:not(.dk-root--tablet) .dk-pay .dk-person { min-height: 56px; padding: 4px 10px; gap: 8px; }
   .dk-root:not(.dk-root--tablet) .dk-pay .dk-person b, .dk-root:not(.dk-root--tablet) .dk-pay .dk-person small { font-size: 14px; }

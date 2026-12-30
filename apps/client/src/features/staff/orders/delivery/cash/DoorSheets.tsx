@@ -46,11 +46,19 @@ export function PictureSheet(p: { d: RiderCashDelivery; ask: DoorAsk; onClose():
   );
 }
 
+/** 12r QA R-26 (17): in a sentence "Rs" and its number stay on one line */
+export const wholeAmounts = (text: string): ReactNode => text.split(/(Rs\s[\d,.]+)/).map((x, i) => (i % 2 === 1 ? <span key={i} className="dl-whole">{x}</span> : x));
+
 export const amountText = (minor: number) => String(minor / minorOf(1));
 
 const selectAll = (e: { currentTarget: HTMLInputElement }): void => e.currentTarget.select();
 /** 12r QA R-40, R-65: every tap into an amount box selects all of it, also when it has the focus, so typing replaces it */
-export const selectsAll = { onFocus: selectAll, onClick: selectAll };
+export const selectsAll = {
+  onFocus: selectAll,
+  onClick: selectAll,
+  // a tap inside a selection drops it when the finger goes up, after the click
+  onMouseUp: (e: { preventDefault(): void }): void => e.preventDefault(),
+};
 
 /** 12r QA R-65: more than double the price is a slip of the finger until she says it is not */
 export const isMuch = (seen_minor: number, price_minor: number | null): price_minor is number => price_minor !== null && price_minor > 0 && seen_minor > 2 * price_minor;
@@ -77,7 +85,7 @@ export function MoreThanOrder(p: { seen_minor: number; price_minor: number | nul
   if (p.price_minor === null || p.seen_minor <= p.price_minor) return null;
   return (
     <div className="tk-banner tk-banner--warn" role="alert" data-door-more="">
-      {fill(t('dpay.more_than'), { amount: money(p.seen_minor - p.price_minor) })}
+      {wholeAmounts(fill(t('dpay.more_than'), { amount: money(p.seen_minor - p.price_minor) }))}
     </div>
   );
 }

@@ -1,0 +1,15 @@
+# 12r: old faults that are repaired for everyone (SW-5, 12-Q71)
+
+With the rider app switched off the counter works as on `main`, except these lines. Each was wrong on `main` too. The owner confirms the list.
+
+| Finding | Where | Before | Now |
+|---|---|---|---|
+| R-68 | Close the day on a phone or an upright tablet, card slips | The box for the slip's total, Save and "Short" stood outside the screen | The row breaks into lines, all of it can be seen and tapped |
+| R-26 (2) | Cash desk, giving back the money of a paid delivery that came back or was cancelled | "Why?" said `delivery_came_back` | "Why?" says "Delivery came back", or "Delivery cancelled" |
+| R-26 (18) | Approve or reject with a PIN, in Urdu | The window's title was in English | The title is in Urdu |
+| R-71 | Manager tools (To verify, Money trail, Activity log, Day close, every page) while a notification stands on the screen | The page became 500 px narrower and its buttons moved, though the notification stands at the bottom left | The page keeps its width, no button moves |
+| R-38 | Delivery board under 1,100 px or on an upright tablet | The tabs did nothing, "Ready to go" was out of the screen: nobody could be sent | One column at a time, the tab chosen shows it; bags, times and tab words are whole |
+| R-38 | Delivery board from 1,100 to 1,500 px (tablet, small counter) | The columns were cut or lay in a corner, the time labels over each other | The three columns share the width; fewer time labels, none over another. From 1,500 px up nothing changed |
+| R-49 | Delivery board, a card with a long customer name | The name ran out of the card and "3 items" was gone | The name ends in "…", "3 items" is always whole |
+| R-54 | Cash desk in Urdu, the message in the pay column | The letters were cut below the line | Whole, one line or two; on a low screen the gaps in the column are 1 px smaller, in Urdu only |
+| R-41 | Customers, the search field | "Name, or at least 4 digits of the number", though only the first digits find | "Name, or the first 4 digits of the number or more" |

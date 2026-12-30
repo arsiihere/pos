@@ -15,6 +15,9 @@ export const PaymentVerifiedPayloadV3 = PaymentVerifiedPayload.extend({
   outcome: z.enum(VERIFY_OUTCOMES_V2),
   reason_code: z.enum(NOT_RECEIVED_REASONS).optional(),
   amount_minor: z.number().int().min(0).optional(),
+  // ⚠️ 12r v0.12 DP-12, 12-Q70 (additive): the "too much" the customer already got back in cash: gone as well, so the whole loss of
+  // this answer is `amount_minor` + this. Absent = nothing was given back (and in every event of before).
+  given_back_minor: z.number().int().min(1).optional(),
   charge: z.enum(VERIFY_CHARGES).optional(),
   door_owed_minor: z.number().int().min(0).optional(),
   door_seen_minor: z.number().int().min(0).optional(),
@@ -29,6 +32,10 @@ export const PaymentVerifiedPayloadV3 = PaymentVerifiedPayload.extend({
   .refine((p) => (p.charge !== undefined) === (p.outcome === 'not_received' && p.door_owed_minor !== undefined), {
     message: 'charge is set exactly on a not_received answer on a door payment',
     path: ['charge'],
+  })
+  .refine((p) => p.given_back_minor === undefined || p.charge !== undefined, {
+    message: 'given_back_minor only on a not_received answer on a door payment',
+    path: ['given_back_minor'],
   })
   .refine((p) => (p.door_owed_minor === undefined) === (p.shift_closed_at === undefined), {
     message: 'shift_closed_at is set exactly on a door payment',

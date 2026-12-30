@@ -76,6 +76,7 @@ start() { # [U]
     -no-audio -no-metrics -timezone Asia/Karachi "${more[@]}" >>"$KIT/logs/emulator.log" 2>&1 </dev/null &
   local p=$!
   booted "$p"
+  adb emu geo fix 74.2486 31.3712 </dev/null >/dev/null || true # it stands at the kit's restaurant, not on another continent (QA R-61); longitude first
   echo "the phone is on"; status
 }
 booted() { # [U]

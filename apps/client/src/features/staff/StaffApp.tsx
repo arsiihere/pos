@@ -69,7 +69,7 @@ import { createLiveBus } from './shell/live';
 import { signInSummary } from './shell/signin-summary';
 import { createPermissions } from './shell/permissions';
 import { pendingVoidsOf } from '../voids/pending';
-import { PHONE_QUERY, PORTRAIT_QUERY } from './shell/layout';
+import { PHONE_QUERY, PORTRAIT_QUERY, useMedia } from './shell/layout';
 import { StartDayButton } from './orders/order-screen/DayNotStarted';
 import { fallbackScreens, fillsContext, homeOf, landingOf, rememberTab, SCREEN_ROUTE, screenOfPath, tabsOf, visibleScreens } from './shell/screens';
 import { handleBack, screenBackStep } from '../native/back-key';
@@ -218,17 +218,6 @@ function cachedContext(): NativeContext | null {
 }
 const SEEN_FLUSH_MS = 250;
 const SEEN_BATCH = 50;
-
-function useMedia(query: string): boolean {
-  return useSyncExternalStore(
-    (fn) => {
-      const list = typeof window.matchMedia === 'function' ? window.matchMedia(query) : null;
-      list?.addEventListener('change', fn);
-      return () => list?.removeEventListener('change', fn);
-    },
-    () => (typeof window.matchMedia === 'function' ? window.matchMedia(query).matches : false),
-  );
-}
 
 const browserTimers: Timers = {
   setTimeout: (fn, ms) => window.setTimeout(fn, ms),

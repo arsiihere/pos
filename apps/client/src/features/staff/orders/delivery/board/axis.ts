@@ -51,13 +51,21 @@ export interface AxisTick {
   now?: true;
 }
 
-/** quarter hours strictly inside the window (branch-local), then the now label */
-export function axisTicks(w: AxisWindow, nowMs: number, utcOffsetMs: number): AxisTick[] {
+/** a time label ("12:45 AM", 14 px) and the now label, with a little air */
+const LABEL_PX = 66;
+const NOW_PX = 80;
+
+/** quarter hours strictly inside the window (branch-local), then the now label. `trackPx` (12r QA R-38): the track is only so wide — whole
+ *  steps of a quarter are left out until no label lies over another */
+export function axisTicks(w: AxisWindow, nowMs: number, utcOffsetMs: number, trackPx?: number): AxisTick[] {
   const out: AxisTick[] = [];
-  const firstLocal = Math.floor((w.start + utcOffsetMs) / QUARTER) * QUARTER + QUARTER;
-  for (let local = firstLocal; local - utcOffsetMs < w.end; local += QUARTER) {
+  const msPerPx = trackPx === undefined ? 0 : (w.end - w.start) / trackPx;
+  const step = Math.max(1, Math.ceil((LABEL_PX * msPerPx) / QUARTER)) * QUARTER;
+  const nearNow = Math.max(NEAR_NOW, ((LABEL_PX + NOW_PX) / 2) * msPerPx);
+  const firstLocal = Math.floor((w.start + utcOffsetMs) / step) * step + step;
+  for (let local = firstLocal; local - utcOffsetMs < w.end; local += step) {
     const ms = local - utcOffsetMs;
-    if (ms <= w.start || Math.abs(ms - nowMs) < NEAR_NOW) continue;
+    if (ms <= w.start || Math.abs(ms - nowMs) < nearNow) continue;
     out.push({ ms, pct: pctOf(w, ms) });
   }
   out.push({ ms: nowMs, pct: pctOf(w, nowMs), now: true });

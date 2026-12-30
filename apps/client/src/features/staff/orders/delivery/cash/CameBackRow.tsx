@@ -146,7 +146,8 @@ export function CameBackRow(p: { rider: string; c: RiderCameBack; noBag: boolean
           {!mayAnswer && <small role="status">{t('ds.bag.no_right')}</small>}
           {err !== null && (
             <div className="tk-banner tk-banner--warn" role="alert">
-              {t(err.kind === 'api' ? errorKey(err.code) : 'errors.UNKNOWN')}
+              {/* ⚠️ RC-9 (QA R-53): not another device: a request for it waits */}
+              {t(err.kind !== 'api' ? 'errors.UNKNOWN' : err.code === 'DELIVERY_STATE_CHANGED' && err.details['reason'] === 'request_open' ? 'errors.DELIVERY_STATE_CHANGED.request_open' : errorKey(err.code))}
             </div>
           )}
         </div>

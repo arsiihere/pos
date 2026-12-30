@@ -3,7 +3,7 @@ import type { DoorReturnNow } from '@pos/events';
 import { t } from '../../i18n';
 import { fill } from '../../i18n/en';
 import { withShortDate } from '../../i18n/token-label';
-import { MoreThanOrder } from '../staff/orders/delivery/cash/DoorSheets';
+import { MoreThanOrder, wholeAmounts } from '../staff/orders/delivery/cash/DoorSheets';
 import { DoorPicture } from '../staff/orders/delivery/cash/DoorPicture';
 import { ShellContext } from '../staff/shell/hooks';
 import { amountText } from './labels';
@@ -55,16 +55,16 @@ export function DoorReturnFacts(p: { r: DoorReturnNow | null; order: string; who
   const kv = (k: string, v: string, ltr = false) => (
     <div className="dl-kv">
       <span>{k}</span>
-      <b {...(ltr ? { dir: 'ltr' } : {})}>{v}</b>
+      <b {...(ltr ? { dir: 'ltr' } : {})}>{wholeAmounts(v)}</b>
     </div>
   );
   const choice = (w: CashWhose, title: string, name: string, minor: number) => (
     <button type="button" data-cash-whose={w} className={p.whose === w ? 'is-sel' : ''} aria-pressed={p.whose === w} disabled={p.locked} onClick={() => p.onWhose(w)}>
       <span>
         <b>{title}</b>
-        <small>{fill(t('dpay.card.gets'), { name, amount: amountText(minor) })}</small>
+        <small>{wholeAmounts(fill(t('dpay.card.gets'), { name, amount: amountText(minor) }))}</small>
       </span>
-      <b className="money" dir="ltr">
+      <b className="money dl-whole" dir="ltr">
         {amountText(minor)}
       </b>
     </button>
@@ -83,7 +83,7 @@ export function DoorReturnFacts(p: { r: DoorReturnNow | null; order: string; who
             <div key={i} className="dl-kv" data-door-paid-by="">
               <span>{t('dpay.card.paid_by')}</span>
               <b>
-                {modeName(x.mode_id)} <bdi dir="ltr">{x.reference ?? ''}</bdi>, <bdi dir="ltr">{amountText(x.amount_minor)}</bdi>
+                {modeName(x.mode_id)} <bdi dir="ltr">{x.reference ?? ''}</bdi>, <bdi dir="ltr">{wholeAmounts(amountText(x.amount_minor))}</bdi>
               </b>
             </div>
           ))}
@@ -94,7 +94,7 @@ export function DoorReturnFacts(p: { r: DoorReturnNow | null; order: string; who
       </div>
       {r.ask_whose ? (
         <>
-          <b className="dl-ret__q">{fill(t('dpay.card.whose'), { amount: amountText(r.order_cash_minor) })}</b>
+          <b className="dl-ret__q">{wholeAmounts(fill(t('dpay.card.whose'), { amount: amountText(r.order_cash_minor) }))}</b>
           <div className="dl-extra">
             {choice('rider', fill(t('dpay.card.rider_own'), { name: rider }), rider, r.rider_minor)}
             {choice('customer', fill(t('dpay.card.customers'), { name: customer }), customer, r.customer_minor)}
@@ -102,7 +102,7 @@ export function DoorReturnFacts(p: { r: DoorReturnNow | null; order: string; who
         </>
       ) : (
         <b className="dl-ret__q" data-door-gets="">
-          {r.cash_minor === 0 ? fill(t('dpay.card.gets_none'), { name: r.to === 'customer' ? customer : rider }) : fill(t('dpay.card.gets'), { name: r.to === 'customer' ? customer : rider, amount: amountText(r.cash_minor) })}
+          {r.cash_minor === 0 ? fill(t('dpay.card.gets_none'), { name: r.to === 'customer' ? customer : rider }) : wholeAmounts(fill(t('dpay.card.gets'), { name: r.to === 'customer' ? customer : rider, amount: amountText(r.cash_minor) }))}
         </b>
       )}
     </div>

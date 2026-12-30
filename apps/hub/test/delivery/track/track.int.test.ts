@@ -330,6 +330,33 @@ describe('[12r §6.11; GH-1, GH-2, R22] rider-trips, rider-trail', () => {
     for (const secret of ['03001234567', 'Omar', 'Flat 504', '_minor']) expect(r.raw).not.toContain(secret);
   });
 
+  it('[GH-1, QA R-46] 144 min before the first position count, and after the last one until now; at most the 4 h that are recorded (GT-1)', async () => {
+    const bag = await d.out();
+    const left = now();
+    d.h.hub.clock.advance(144 * MIN);
+    const first = now();
+    const points = [at(first, { lat: 31.36, lng: PLACE.lng })];
+    d.h.hub.clock.advance(MIN);
+    points.push(at(now(), { lat: 31.361, lng: PLACE.lng }));
+    await results(d.phone(), chunk(bag.trip_id, points));
+    let desk = 0;
+    const both = async () => {
+      desk += 1; // hours pass here: a fresh sign-in each time
+      const boss = signInOn(d.h.hub, MANAGER, pairDevice(d.h.hub, { type: 'cashier_kiosk', name: `Desk ${desk}`, profile: { access: 'everyone', screens: ['delivery'] } })) as unknown as Who;
+      const r = await d.h.query(boss, 'rider-trips', {});
+      expect(r.status, r.raw).toBe(200);
+      const list = r.body.data as { trips: Array<{ trip_id: string; without_location_ms: number }> };
+      const one = (await d.h.query(boss, 'rider-trail', { trip_id: bag.trip_id })).body.data as { gaps: Array<{ from: number; to: number; reason: string }> };
+      expect(list.trips.find((t) => t.trip_id === bag.trip_id)!.without_location_ms).toBe(one.gaps.reduce((sum, g) => sum + g.to - g.from, 0));
+      return one.gaps;
+    };
+    expect(await both()).toEqual([{ from: left, to: first, reason: 'no_gps' }]);
+    d.h.hub.clock.advance(10 * MIN);
+    expect((await both())[1]).toEqual({ from: first + MIN, to: now(), reason: 'no_gps' });
+    d.h.hub.clock.advance(5 * 60 * MIN);
+    expect((await both())[1]!.to).toBe(left + 240 * MIN);
+  });
+
   it('[12-Q69] whoever may see the live map sees the trails too; a manager on any device; neither → 403', async () => {
     const a = await rode();
     const on = (staff: string, name: string, screen: 'delivery' | 'dine_in') => signInOn(d.h.hub, staff, pairDevice(d.h.hub, { type: 'cashier_kiosk', name, profile: { access: 'everyone', screens: [screen] } })) as unknown as Who;

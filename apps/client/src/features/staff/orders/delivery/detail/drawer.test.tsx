@@ -263,6 +263,9 @@ describe('[12 §8] one delivery opened', () => {
   it('[QA R-55] a bill that waits for the bag says so, not "while the rider is out"', () => {
     const frozen = (state: string) => deliveryErrorKey({ kind: 'api', status: 409, code: 'DELIVERY_BILL_FROZEN', details: { state } } as never);
     expect([frozen('came_back'), frozen('out')]).toEqual(['errors.bag_not_checked', 'errors.DELIVERY_BILL_FROZEN']);
+    // QA R-53: a correction while a request for it waits says so
+    const changed = (details: Record<string, unknown>) => deliveryErrorKey({ kind: 'api', status: 409, code: 'DELIVERY_STATE_CHANGED', details } as never);
+    expect([changed({ state: 'came_back', reason: 'request_open' }), changed({ state: 'out' })]).toEqual(['errors.DELIVERY_STATE_CHANGED.request_open', 'errors.DELIVERY_STATE_CHANGED']);
   });
 });
 

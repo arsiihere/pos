@@ -69,6 +69,9 @@ export function DoorVerify(p: {
   }, [looking, door.order_id, door.door_payment_id]);
 
   const back = door.given_back_minor;
+  // 12-Q70: all that is gone, with its two parts
+  const gone = row.amount_minor + back;
+  const loss = (label: string) => (back > 0 ? `${label}. ${fill(t('dpay.ver.loss_parts'), { amount: money(row.amount_minor), back: money(back) })}` : label);
   const rider = door.rider_name ?? t('answer.short_rider');
   const seen_minor = minorOf(Number(amount === '' ? 0 : amount));
   const same = row.state === said || (row.state === 'not_received' && said === 'not_received' && charge === door.charge);
@@ -149,8 +152,8 @@ export function DoorVerify(p: {
             <b>{t('dpay.ver.who')}</b>
             <div className="dl-extra">
               {carry('rider', 'bike', rider, back > 0 && door.rider_owes_minor !== null ? fill(t('dpay.ver.rider_owes_back'), { price: money(door.rider_owes_minor - back), amount: money(back) }) : t('dpay.ver.rider_owes'), door.rider_owes_minor)}
-              {carry('cashier', 'cash', row.taken_by_name ?? t('dpay.ver.cashier'), t(row.shift_closed === true ? 'dpay.ver.cashier_after' : 'dpay.ver.cashier_short'), row.amount_minor)}
-              {carry('restaurant', 'shield', t('dpay.ver.restaurant'), t('dpay.ver.loss'), row.amount_minor)}
+              {carry('cashier', 'cash', row.taken_by_name ?? t('dpay.ver.cashier'), loss(t(row.shift_closed === true ? 'dpay.ver.cashier_after' : 'dpay.ver.cashier_short')), gone)}
+              {carry('restaurant', 'shield', t('dpay.ver.restaurant'), loss(t('dpay.ver.loss')), gone)}
             </div>
           </>
         )}

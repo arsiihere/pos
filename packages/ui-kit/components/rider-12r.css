@@ -62,6 +62,8 @@ html,body{margin:0;height:100%}
 .rd-sum>div{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:40px;font-weight:600}
 .rd .dl-stopc :is(p,b,bdi){overflow-wrap:anywhere}
 .rd .dl-stopc__t>span{min-width:0}
+/* QA R-49: the way to the house goes before a long name: two lines at most, then "…" */
+.rd:not([data-letters=big]) .dl-stopc__t bdi{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
 .rd-one{grid-column:1/-1}
 .rd .dl-stopc__m{flex:none}
 @media (max-width:380px){
@@ -80,6 +82,7 @@ html,body{margin:0;height:100%}
   .rd .dl-hand{padding:14px}
   .rd .dl-stopc{padding-block:12px;gap:12px}
   .rd .dl-stopc__t .tok{font-size:44px}
+  .rd:not([data-letters=big]) .dl-stopc__t{font-size:20px;line-height:1.2}
   .rd .dl-stopc__a p{font-size:28px}
   .rd .dl-stopc__a .lm{font-size:20px}
   .rd .dl-raf .tk-btn--ok{min-height:76px}

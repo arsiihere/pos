@@ -248,6 +248,7 @@ export const VerifyPayment = defineCommand({
         ? {}
         : {
             ...(p.charge === undefined ? {} : { charge: p.charge }),
+            ...(p.outcome === 'not_received' && (row.to_customer_minor ?? 0) > 0 ? { given_back_minor: row.to_customer_minor! } : {}), // ⚠️ 12-Q70
             door_owed_minor: p.outcome === 'not_received' ? 0 : Math.max(0, seen_minor - row.amount_minor - (row.to_customer_minor ?? 0)),
             shift_closed_at: row.shift_closed_at,
             ...(p.found === undefined ? {} : { door_seen_minor: p.found.seen_minor, ...(p.found.door_payment_id === undefined ? {} : { found_door_payment_id: p.found.door_payment_id }) }),
