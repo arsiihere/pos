@@ -53,12 +53,14 @@ No bug marked "looks" was left open from 8A or 8B: all of P8B-01 to P8B-48 and 8
 | P9-08 | A, 9 (C-20, §5, t-41) | built `a45fc6365`, waits for the next build | "Put right" left open over Start day went out with the new day and came back as a bare code. It belongs to the day of the entry; t-41 stands on top and Send is off. The same for "Take back" |
 | P9-09 | A, 9 (C-1, t-22) | built `c3a551245`, waits for the next build | The 21st form said "check the fields"; it says "20 forms is the most." |
 | P9-10 | A, 9 (picture 80), looks | built `1a5375084`, waits for the next build | The field sheet hung on the scrolled page; it stands on the screen |
+| P9-11 | A, 9 (C-31) | built `93eccc8f2`, waits for the next build | Another branch while a day was open said "Someone removed this."; the open day is let go and the newest one of that branch opens. The tablet's forms pages name the second day of a date: "Day 1 Mar (2)" |
+| P9-12 | A, 9 (§8.1) | built, waits for the next build | "Discard your changes" although nothing was changed; and it counted all fields, not the changed ones |
 
 Checks: failing tests first (domain and cloud); typecheck; lint; 104 tests of purchase, stock money, ordering and the page. Open decisions: none, the next is D-13.
 
 Build 2 (`1b4f332c7`, P9-02 to P9-05): failing tests first; typecheck; lint; the forms' tests 35, the limits form, the order rule and the hub's order read 69; the texts in both languages; browser files 08, 15 and 17 on the tablet, 52 passed.
 
-On the lane, not in the kit yet: P9-03 (second), P9-06 to P9-10; typecheck, lint, 256 tests of the forms, orders and texts, browser files 15 (orders) and 17, 13 passed. **The next build takes 02q in** (the lead's merge; cloud migrations 0046 and 0047). The kit's cloud database is then made anew once: tried on a copy, all 74 tables the same, QA keeps its data.
+On the lane, not in the kit yet: P9-03 (second), P9-06 to P9-12; typecheck, lint, 256 tests of the forms, orders and texts, browser files 15 (orders) and 17, 13 passed. **The next build takes 02q in** (the lead's merge; cloud migrations 0046 and 0047). The kit's cloud database is then made anew once: tried on a copy, all 74 tables the same, QA keeps its data.
 
 ## Phase 8B: DONE list
 
