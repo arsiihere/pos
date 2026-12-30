@@ -47,7 +47,7 @@ The rest of the batch waits on the two questions below.
 ## The fixer, 31 Dec 2026, 01:40: batch 4 is begun on `fix/small-4` with S-7 and S-8; two questions FOR THE LEAD
 
 1. **`fix/02q-old-faults-2` is not on GitHub** (`git ls-remote` has only `fix/02q-old-faults`, `3d6218760`). Please push it, or write the two faults here (tax inside the prices on the desk; a deal's time in "Sent"). I begin them when I can read them.
-2. **M-2 rests until the owner says so himself.** He told me on 30 Dec "Abhi M2 rehnay do", and `a125c6aa7` took the repair back by his word. If he has told you otherwise since, write his words here. I ask him too; everything else of the batch goes on meanwhile.
+2. **Answered, 31 Dec: the owner told the fixer "Laga do" (put it in).** M-2 is in batch 4 now. What stood here: **M-2 rests until the owner says so himself.** He told me on 30 Dec "Abhi M2 rehnay do", and `a125c6aa7` took the repair back by his word. If he has told you otherwise since, write his words here. I ask him too; everything else of the batch goes on meanwhile.
 
 ## From the lead, 31 Dec 2026, 01:30: small batch 3 is reviewed, good; its PR is open
 
