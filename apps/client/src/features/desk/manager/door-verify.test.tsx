@@ -35,7 +35,7 @@ beforeEach(() => {
     by_name: null,
     at: null,
     shift_closed: false,
-    door: { door_payment_id: 'DP1', order_id: 'O13', rider_staff_id: 'S_O', rider_name: 'Owais', seen_minor: 210_000, has_photo: false, charge: null, rider_owes_minor: 231_000 },
+    door: { door_payment_id: 'DP1', order_id: 'O13', rider_staff_id: 'S_O', rider_name: 'Owais', seen_minor: 210_000, has_photo: false, charge: null, rider_owes_minor: 231_000, given_back_minor: 0, customer_name: 'Omar' },
   };
 });
 afterEach(() => {
@@ -90,6 +90,20 @@ describe.each([['desk', false], ['phone', true]] as const)('[12r DP-12] To verif
     await click('[data-door-save]');
     expect(sent).toEqual([{ payment_id: 'PAY1', outcome: 'not_received', reason_code: 'not_in_account', charge: 'rider' }]);
     expect(q('[data-door-verify]')).toBeNull();
+  });
+
+  it('[QA R-36] "too much" already went back in cash: the window says so, and what the rider owes is said in its two parts', async () => {
+    await show(phone);
+    await openIt();
+    expect(q('[data-door-given-back]')).toBeNull();
+    m.unmount();
+    m = mount();
+    row = { ...row, door: { ...row.door!, rider_owes_minor: 331_500, given_back_minor: 157_500 } };
+    await show(phone);
+    await openIt();
+    expect(q('[data-door-given-back]')!.textContent).toBe('Rs 1,575 was already given back to Omar');
+    expect(q('[data-door-charge="rider"]')!.textContent).toBe('Owaiscash price Rs 1,740 + Rs 1,575 given backRs 3,315');
+    expect(q('[data-door-charge="cashier"]')!.textContent).toContain('Rs 2,100');
   });
 
   it("another number: this order's other payment fills it in; money of another trip asks about cash first", async () => {

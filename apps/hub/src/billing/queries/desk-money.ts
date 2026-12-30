@@ -125,7 +125,7 @@ export interface ToVerifyRow {
   /** ⚠️ 05 v1.0.81 QA21-2 (additive, R29): an earlier business day's payment still to verify — that day's date; absent = this day */
   from_business_date?: string;
   /** ⚠️ 12r v0.10 DP-12 (05 v1.0.107 row B-1 (b); additive): taken at the door — its rider, what the cashier saw, its picture, who carries it */
-  door?: { door_payment_id: string; order_id: string; rider_staff_id: string; rider_name: string | null; seen_minor: number | null; has_photo: boolean; charge: 'cashier' | 'rider' | 'restaurant' | null; /** 12-Q67: what the rider would owe: the settle's cash price + what the customer already got back */ rider_owes_minor: number | null };
+  door?: { door_payment_id: string; order_id: string; rider_staff_id: string; rider_name: string | null; seen_minor: number | null; has_photo: boolean; charge: 'cashier' | 'rider' | 'restaurant' | null; /** 12-Q67: what the rider would owe: the settle's cash price + what the customer already got back */ rider_owes_minor: number | null; /** what the customer already got back in cash, and who that is (QA R-36) */ given_back_minor: number; customer_name: string | null };
 }
 
 // 1. The page: the business day's live static QR `in` payments in `state`, oldest first, after the cursor; the bill's
@@ -141,7 +141,7 @@ SELECT bp.payment_id, bp.bill_id, bp.mode_id, bp.amount_minor, bp.taken_by_staff
        ${SEATING_TABLES_JSON('b.seating_id')} AS table_ids,
        CASE WHEN ${DAY_SHIFT} THEN NULL ELSE s.business_date END AS from_business_date,
        d.door_payment_id, d.root_order_id, COALESCE(dst.rider_staff_id, d.rider_staff_id) AS rider_staff_id, d.seen_minor, dp.photo_at, pv.charge,
-       json_extract(dso.dues_json, '$.cash') + COALESCE(d.to_customer_minor, 0) AS rider_owes_minor
+       json_extract(dso.dues_json, '$.cash') + COALESCE(d.to_customer_minor, 0) AS rider_owes_minor, d.to_customer_minor, dor.customer_name
   FROM bill_payments bp
   JOIN shifts s ON s.shift_id = bp.shift_id
   JOIN bills b ON b.bill_id = bp.bill_id
@@ -153,6 +153,7 @@ SELECT bp.payment_id, bp.bill_id, bp.mode_id, bp.amount_minor, bp.taken_by_staff
   LEFT JOIN delivery_settled_orders dso ON dso.root_order_id = d.root_order_id AND dso.payment_id = bp.payment_id
   LEFT JOIN rider_settlements dst ON dst.settlement_id = dso.settlement_id
   LEFT JOIN door_payment_proofs dp ON dp.door_payment_id = d.door_payment_id
+  LEFT JOIN orders dor ON dor.order_id = d.root_order_id
  WHERE bp.verify_state IS NOT NULL AND bp.removed_at IS NULL
    AND (${DAY_SHIFT} OR (${TO_VERIFY_SCOPE}))
    AND (@own IS NULL OR s.staff_id = @own)
@@ -185,6 +186,8 @@ interface ToVerifySqlRow {
   photo_at: number | null;
   charge: 'cashier' | 'rider' | 'restaurant' | null;
   rider_owes_minor: number | null;
+  to_customer_minor: number | null;
+  customer_name: string | null;
 }
 
 // 2. The root order (earliest placed) of each key bill on the page: token / date / plate for the identifier (§6.2).
@@ -263,7 +266,7 @@ export function toVerify(ctx: QueryCtx, q: z.infer<typeof ToVerifyQuery>): { dat
       ...(r.from_business_date === null ? {} : { from_business_date: r.from_business_date }),
       ...(r.door_payment_id === null
         ? {}
-        : { door: { door_payment_id: r.door_payment_id, order_id: r.root_order_id!, rider_staff_id: r.rider_staff_id!, rider_name: nameOf(r.rider_staff_id), seen_minor: r.seen_minor, has_photo: r.photo_at !== null, charge: r.charge, rider_owes_minor: r.rider_owes_minor } }),
+        : { door: { door_payment_id: r.door_payment_id, order_id: r.root_order_id!, rider_staff_id: r.rider_staff_id!, rider_name: nameOf(r.rider_staff_id), seen_minor: r.seen_minor, has_photo: r.photo_at !== null, charge: r.charge, rider_owes_minor: r.rider_owes_minor, given_back_minor: r.to_customer_minor ?? 0, customer_name: r.customer_name } }),
     };
   });
   const last = page.at(-1);

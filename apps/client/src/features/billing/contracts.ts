@@ -899,6 +899,9 @@ export interface DoorToVerify {
   charge: VerifyCharge | null;
   /** what the rider would owe: the cash price */
   rider_owes_minor: number | null;
+  /** cash the customer already got back for "too much", and who that is (12r QA R-36) */
+  given_back_minor: number;
+  customer_name: string | null;
 }
 /** ⚠️ 05 v1.0.107 B-1 (c) (12r v0.10 DP-12b): received, but under another number; `door_payment_id` = the order's other payment */
 export interface FoundPayment {

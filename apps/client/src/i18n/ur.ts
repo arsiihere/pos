@@ -5717,6 +5717,8 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'dpay.ver.not': 'نہیں آئی',
   'dpay.ver.who': 'یہ کس کے ذمے ہے؟',
   'dpay.ver.rider_owes': 'آرڈر کی نقد قیمت اس کے ذمے',
+  'dpay.ver.rider_owes_back': 'نقد قیمت {price} + واپس دیے گئے {amount}',
+  'dpay.ver.given_back': '{amount} پہلے ہی {customer} کو واپس دیے جا چکے ہیں',
   'dpay.ver.cashier': 'کیشیئر',
   'dpay.ver.cashier_short': 'شفٹ میں کمی',
   'dpay.ver.cashier_after': 'شفٹ بند ہونے کے بعد کی کمی',

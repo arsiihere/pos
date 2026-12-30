@@ -68,6 +68,7 @@ export function DoorVerify(p: {
     // `doorPayments` is a new wrapper on every render; the order is what is read
   }, [looking, door.order_id, door.door_payment_id]);
 
+  const back = door.given_back_minor;
   const rider = door.rider_name ?? t('answer.short_rider');
   const seen_minor = minorOf(Number(amount === '' ? 0 : amount));
   const same = row.state === said || (row.state === 'not_received' && said === 'not_received' && charge === door.charge);
@@ -143,9 +144,10 @@ export function DoorVerify(p: {
         </div>
         {said === 'not_received' && (
           <>
+            {back > 0 && <p data-door-given-back="">{fill(t('dpay.ver.given_back'), { amount: money(back), customer: door.customer_name ?? t('dpay.customer') })}</p>}
             <b>{t('dpay.ver.who')}</b>
             <div className="dl-extra">
-              {carry('rider', 'bike', rider, t('dpay.ver.rider_owes'), door.rider_owes_minor)}
+              {carry('rider', 'bike', rider, back > 0 && door.rider_owes_minor !== null ? fill(t('dpay.ver.rider_owes_back'), { price: money(door.rider_owes_minor - back), amount: money(back) }) : t('dpay.ver.rider_owes'), door.rider_owes_minor)}
               {carry('cashier', 'cash', row.taken_by_name ?? t('dpay.ver.cashier'), t(row.shift_closed === true ? 'dpay.ver.cashier_after' : 'dpay.ver.cashier_short'), row.amount_minor)}
               {carry('restaurant', 'shield', t('dpay.ver.restaurant'), t('dpay.ver.loss'), row.amount_minor)}
             </div>

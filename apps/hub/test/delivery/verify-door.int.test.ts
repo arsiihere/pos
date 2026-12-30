@@ -107,8 +107,8 @@ describe('[12r DP-12, R9b] who carries it', () => {
     const [w, c] = [await ticked(), await ticked({ mode_id: CARD })];
     const list = (await d.h.query(d.h.who(MANAGER), 'to-verify', {})).body.data as { payments: Array<Record<string, unknown>> };
     expect(list.payments.map((x) => [x['payment_id'], x['mode_id'], x['door']])).toEqual([
-      [w.payment_id, JC, { door_payment_id: w.id, order_id: w.order_id, rider_staff_id: OWAIS, rider_name: 'Owais', seen_minor: w.due, has_photo: false, charge: null, rider_owes_minor: w.cash }],
-      [c.payment_id, CARD, { door_payment_id: c.id, order_id: c.order_id, rider_staff_id: OWAIS, rider_name: 'Owais', seen_minor: c.due, has_photo: false, charge: null, rider_owes_minor: c.cash }],
+      [w.payment_id, JC, { door_payment_id: w.id, order_id: w.order_id, rider_staff_id: OWAIS, rider_name: 'Owais', seen_minor: w.due, has_photo: false, charge: null, rider_owes_minor: w.cash, given_back_minor: 0, customer_name: 'Omar' }],
+      [c.payment_id, CARD, { door_payment_id: c.id, order_id: c.order_id, rider_staff_id: OWAIS, rider_name: 'Owais', seen_minor: c.due, has_photo: false, charge: null, rider_owes_minor: c.cash, given_back_minor: 0, customer_name: 'Omar' }],
     ]);
     const before = eventsNow();
     expect((await lost(w.payment_id)).error?.code).toBe('VALIDATION_FAILED');
@@ -166,6 +166,9 @@ describe('[12r DP-12, R9b] who carries it', () => {
     ok(await received(a.payment_id));
     expect([d.door(a.id)!['owed_minor'], d.door(a.id)!['owed_to'], standing()]).toEqual([20_000, 'customer', []]);
     await givenBack(a, 20_000);
+    // QA R-36: the window can say it before he answers
+    const list = (await d.h.query(d.h.who(MANAGER), 'to-verify', { state: 'all' })).body.data as { payments: Array<{ door?: unknown }> };
+    expect(list.payments[0]!.door).toMatchObject({ rider_owes_minor: a.cash + 20_000, given_back_minor: 20_000, customer_name: 'Omar' });
     ok(await lost(a.payment_id, 'rider'));
     expect(standing()[0]!['amount_minor']).toBe(a.cash + 20_000);
     ok(await received(a.payment_id));

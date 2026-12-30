@@ -8003,6 +8003,9 @@ export const en = {
   'dpay.ver.not': 'Not received',
   'dpay.ver.who': 'Who carries it?',
   'dpay.ver.rider_owes': 'He owes the cash price of the order',
+  // 12r QA R-36 (lead)
+  'dpay.ver.rider_owes_back': 'cash price {price} + {amount} given back',
+  'dpay.ver.given_back': '{amount} was already given back to {customer}',
   'dpay.ver.cashier': 'The cashier',
   'dpay.ver.cashier_short': 'Short on the shift',
   'dpay.ver.cashier_after': 'Short after the shift was closed',
