@@ -618,6 +618,8 @@ export function answerErrorText(
       return t('answer.error.supplier_changed');
     // ⚠️ 12r v0.10 §6.4: the approval of a door payment's return computes it again
     case 'DELIVERY_STATE_CHANGED':
+      // ⚠️ 12r QA R-31: and "Remove payment" of cash that went back meanwhile says why
+      if (details.reason === 'cash_given_back') return t('errors.DELIVERY_STATE_CHANGED.cash_given_back');
       return t(details.reason === 'return_changed' ? 'dpay.err.changed' : 'errors.DELIVERY_STATE_CHANGED');
     case 'PAYMENT_REFERENCE_DUPLICATE':
       return t('ds.err.duplicate_reference');

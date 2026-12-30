@@ -268,6 +268,7 @@ The counter PC and the tablets.
 | The bag is lost: ask a manager | بیگ گم ہو گیا: مینیجر سے پوچھیں | Settle a rider |
 | The bag is lost | بیگ گم ہو گیا | Settle a rider, for a manager |
 | The split of this bill is not right. Open it at the Cash desk. | اس بل کی تقسیم ٹھیک نہیں۔ کیش ڈیسک پر کھولیں۔ | Settle a rider, refused |
+| {d}: already asked. The request is with a manager. | {d}: درخواست پہلے ہی مینیجر کے پاس ہے۔ | Door payments, refused |
 | First match the payment of {order} in {verify}. Then the cash goes back. | پہلے ”{verify}“ میں {order} کی ادائیگی ملائیں۔ پھر نقد واپس ہو گا۔ | Door payments, refused ({verify} = تصدیق باقی) |
 | The rider app goes on and asks for the PIN. | رائیڈر ایپ آگے چلے گی اور پن مانگے گی۔ | Approve a screen (hub page) |
 | What happened to the bag? | بیگ کا کیا ہوا؟ | Settle a rider |

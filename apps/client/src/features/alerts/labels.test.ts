@@ -312,6 +312,9 @@ describe('[02a §8, 02b §3.9] 02 kinds (23b)', () => {
   });
 
   it('[02a §8 Table sheet] TABLE_HANDOVER_STALE → "Bill paid, waiting for cleaning"', () => {
+    // ⚠️ 12r QA R-31 (§3.7a): the approval of "Remove payment" after its cash went back: the reason, as the cashier reads it
+    expect(answerErrorText('DELIVERY_STATE_CHANGED', { reason: 'cash_given_back' })).toContain('already given back to the rider');
+    expect(answerErrorText('DELIVERY_STATE_CHANGED', {})).not.toContain('given back');
     expect(answerErrorText('TABLE_HANDOVER_STALE', {})).toContain('Bill paid, waiting for cleaning');
   });
 

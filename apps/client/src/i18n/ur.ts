@@ -5659,6 +5659,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'dpay.approved_slip': '{d} منظور۔ پرچی پر لکھے شخص کو {amount} دیں',
   'dpay.approved_none': '{d} منظور۔ نقد نہیں دینا',
   'dpay.rejected': '{d}: مینیجر نے منع کر دیا۔ کچھ واپس نہ دیں',
+  'dpay.already': '{d}: درخواست پہلے ہی مینیجر کے پاس ہے۔',
   'dpay.gone': '{d}: درخواست بند ہو گئی۔ کچھ واپس نہ دیں',
   'dpay.nothing_owed': 'اس ادائیگی کا کچھ واپس نہیں دینا',
   'dpay.slip.printed': 'پرچی چھپ گئی۔ وہ دستخط کرے',

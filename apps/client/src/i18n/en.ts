@@ -7945,6 +7945,7 @@ export const en = {
   'dpay.approved_none': '{d} approved. No cash to give',
   'dpay.rejected': '{d}: the manager said no. Give nothing back',
   'dpay.gone': '{d}: the request closed. Give nothing back',
+  'dpay.already': '{d}: already asked. The request is with a manager.', // ⚠️ 12r QA R-32
   'dpay.nothing_owed': 'Nothing is owed for this payment',
   'dpay.slip.printed': 'Slip printed. He signs it',
   'dpay.slip.none': 'No slip was printed. Print it from here',

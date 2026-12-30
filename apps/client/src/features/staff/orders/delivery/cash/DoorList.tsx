@@ -131,6 +131,11 @@ export function DeskDoorPayments(p: { riders: readonly RiderCash[]; onSettle(rid
       return null;
     }
     const x = r.data;
+    // ⚠️ 12r QA R-32: that open request may be another person's: its answer goes to them, not to this desk
+    if (x.already_asked === true) {
+      const mine = await shell.api.query<{ requests?: Array<{ alert_id: string; state: string }> }>('/queries/my-requests').catch(() => null);
+      if (mine === null || !mine.ok || mine.data.requests?.some((y) => y.alert_id === x.pending.alert_id && y.state === 'pending') !== true) return fill(t('dpay.already'), { d: what.label });
+    }
     const gets = x.to == null || x.cash_minor === undefined ? null : { to: x.to, minor: x.cash_minor };
     add({ alert_id: x.pending.alert_id, waiting_for: [], of: { ...what, gets, payee: x.rider_name ?? null, same_minor: x.ask_whose === true && x.customer_minor === x.rider_minor ? (x.customer_minor ?? null) : null } });
     // ⚠️ 12r QA R-23: the no to the ask before this one is over; a yes stays, its cash is out

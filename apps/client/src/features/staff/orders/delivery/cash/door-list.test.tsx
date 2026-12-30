@@ -1,6 +1,8 @@
 import { act } from 'react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { setLanguage, t } from '../../../../../i18n';
+import { fill } from '../../../../../i18n/en';
+import { withShortDate } from '../../../../../i18n/token-label';
 import { flush, mount, type Mounted } from '../../../../../../test/dom';
 import { ShellContext, type Shell } from '../../../shell/hooks';
 import { createLiveBus } from '../../../shell/live';
@@ -296,5 +298,31 @@ describe('[12r 4.6] Door payments', () => {
     expect(q('[data-door-found] [role="alert"]')!.textContent).toBe('This number already counts for D4.');
     type('[data-door-ref]', '0398 1120 55');
     expect(q('[data-door-found] [role="alert"]')).toBeNull();
+  });
+
+  // ⚠️ 12r QA R-32: the hub answers a second ask with the open request (already_asked)
+  it.each(['en', 'ur'] as const)('(%s) [R-32] asked before at another counter: it says so, waits for nothing here and never "give nothing back"', async (lang) => {
+    setLanguage(lang);
+    const p = pay();
+    const h = harness({ payments: () => [p], command: () => ({ ok: true, data: { pending: { alert_id: 'AL-SANA' }, already_asked: true } }) });
+    await open(h);
+    await click(`${row(p)} [data-door-act="came"]`);
+    await click('[data-door-ask]');
+    await flush(8);
+    expect(q('[data-door-found] [role="alert"]')!.textContent).toBe(fill(t('dpay.already'), { d: withShortDate(p.token_label) }));
+    await click('[data-door-back]');
+    expect(q('[data-door-asked]')).toBeNull();
+    expect(q(row(p))).not.toBeNull();
+    expect(h.toasts).toEqual([]);
+  });
+
+  it('[R-32] her own request, asked before the page was read again: it waits here again', async () => {
+    const p = pay();
+    const h = harness({ payments: () => [p], command: () => ({ ok: true, data: { pending: { alert_id: 'AL1' }, already_asked: true } }) });
+    await open(h);
+    await click(`${row(p)} [data-door-act="came"]`);
+    await click('[data-door-ask]');
+    await flush(8);
+    expect(q('[data-door-asked="AL1"]')).not.toBeNull();
   });
 });
