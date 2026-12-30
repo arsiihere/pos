@@ -38,7 +38,7 @@ async function directory(): Promise<DirectoryInput> {
       ...base.roles,
       role('R_D_DISP', [grant('dispatch-delivery'), grant('take-order'), grant('manage-own-shift'), grant('take-payment'), grant('deliver-orders'), grant('void-item'), grant('settle-rider-cash')]),
       role('R_D_RIDER', [grant('deliver-orders')]),
-      role('R_D_MGR', [grant('close-shift-for-others')]),
+      role('R_D_MGR', [grant('close-shift-for-others'), grant('view-audit-log')]),
       role('R_D_EX', [grant('take-order')]), // a rider whose role lost deliver-orders
     ],
     staff: [...base.staff, person('S_D_DISP', 'R_D_DISP'), person('S_D_RIDER', 'R_D_RIDER'), person('S_D_RIDER2', 'R_D_RIDER'), person('S_D_MGR', 'R_D_MGR'), person('S_D_EX', 'R_D_EX')],
@@ -391,5 +391,54 @@ describe('[12r R8d] the bag is checked (RC-8)', () => {
     ok(await h.call(dispatcher(), 'OpenShift', { float_minor: 0, as_drawer: true }));
     ok(await settle([b.order_id]));
     expect((await confirm(dispatcher(), { order_id: 'NOPE', trip_id: 'T' }, true)).error).toMatchObject({ code: 'ORDER_NOT_DELIVERY' });
+  });
+});
+
+// ⚠️ 12r QA R-11 (04 v1.0.17 row U-2, §6.5): the activity log says which order and which rider
+describe('[12r R-11] the activity log names the order and the rider', () => {
+  type Row = { action: string; bill_identifier: string | null; advance_staff_name: string | null };
+  const log = async (): Promise<Row[]> => {
+    // the log opens only on a device of named people (05a)
+    const manager = signInOn(h.hub, 'S_D_MGR', pairDevice(h.hub, { type: 'cashier_kiosk', name: 'Office', profile: { access: 'listed', staff_ids: ['S_D_MGR'], screens: ['manager'] } })) as unknown as Who;
+    const r = await h.query(manager, 'audit-log', { from: h.hub.clock.branchNow() - 86_400_000, to: h.hub.clock.branchNow() + 1 });
+    expect(r.status, r.raw).toBe(200);
+    return (r.body.data as { entries: Row[] }).entries;
+  };
+  const token = (order_id: string) => `DELIVERY D${db().prepare('SELECT token FROM orders WHERE order_id = ?').pluck().get(order_id) as number}`;
+
+  it("played: marked in, marked Delivered and Came back by the desk, settled; no address, number or note in the rows' names", async () => {
+    const a = await out();
+    const b = await out();
+    ok(await delivered(dispatcher(), a.order_id, a.trip_id));
+    ok(await cameBack(dispatcher(), b.order_id, b.trip_id));
+    ok(await h.call(dispatcher(), 'OpenShift', { float_minor: 0, as_drawer: true }));
+    ok(await settle([a.order_id]));
+    const rows = await log();
+    const of = (action: string) => rows.find((r) => r.action === action);
+    expect(of('delivery_marked_by_desk')).toMatchObject({ bill_identifier: token(a.order_id), advance_staff_name: null });
+    expect(of('delivery_came_back')).toMatchObject({ bill_identifier: token(b.order_id), advance_staff_name: null });
+    expect(of('rider_settled')).toMatchObject({ bill_identifier: null, advance_staff_name: 'S_D_RIDER' });
+    expect(of('rider_marked_in')).toMatchObject({ bill_identifier: null, advance_staff_name: 'S_D_RIDER' });
+    for (const r of rows) expect(`${r.bill_identifier} ${r.advance_staff_name}`).not.toMatch(/House 5|0300|Ahmed/);
+  });
+
+  it('every row of the list, also one written before 12r', async () => {
+    const o = await out();
+    await placed();
+    await placed();
+    const orders = ['delivery_marked_by_desk', 'delivery_came_back', 'delivery_came_back_corrected', 'delivery_bag_checked', 'delivery_address_changed', 'delivery_charge_set', 'delivery_pay_plan_changed', 'rider_slip_reprinted', 'door_payment_recorded', 'door_payment_returned', 'door_payment_resolved', 'door_payment_charged_to_rider', 'door_payment_charge_lifted'];
+    const riders = { rider_settled: 'staff', rider_marked_in: 'staff', rider_marked_out: 'staff', rider_short_repaid: 'rider_receivable', rider_short_written_off: 'rider_receivable' };
+    const seqs = (db().prepare("SELECT seq FROM events WHERE seq NOT IN (SELECT seq FROM audit_entries) ORDER BY seq LIMIT 18").pluck().all() as number[]);
+    expect(seqs).toHaveLength(18);
+    const put = db().prepare(
+      `INSERT INTO audit_entries (seq, event_id, recorded_at, action, actor_staff_id, device_id, subject_type, subject_id, order_id, detail_json)
+       SELECT e.seq, e.event_id, @at, @action, 'S_D_DISP', 'D', @type, @id, @order_id, @detail FROM events e WHERE e.seq = @seq`,
+    );
+    const at = h.hub.clock.branchNow() - 10;
+    for (const action of orders) put.run({ seq: seqs.shift(), at, action, type: 'order', id: o.order_id, order_id: o.order_id, detail: '{}' });
+    for (const [action, type] of Object.entries(riders)) put.run({ seq: seqs.shift(), at, action, type, id: type === 'staff' ? 'S_D_RIDER2' : 'RCV1', order_id: null, detail: type === 'staff' ? '{}' : '{"rider_staff_id":"S_D_RIDER2"}' });
+    const rows = await log();
+    for (const action of orders) expect([action, rows.find((r) => r.action === action)?.bill_identifier]).toEqual([action, token(o.order_id)]);
+    for (const action of Object.keys(riders)) expect([action, rows.some((r) => r.action === action && r.advance_staff_name === 'S_D_RIDER2')]).toEqual([action, true]);
   });
 });

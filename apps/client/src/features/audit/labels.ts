@@ -309,6 +309,8 @@ const REASON_KEYS: Readonly<Record<string, string>> = {
   bill_items_returned: 'billing.return_reason.',
   item_returned: 'billing.return_reason.',
   customer_archived: 'cust.why.', // 12r v0.10 §6.8
+  delivery_came_back: 'dd.reason.', // ⚠️ 04 v1.0.17 (row U-2)
+  rider_short_written_off: 'dc.wo.',
 };
 const DISCOUNT_ACTIONS: ReadonlySet<string> = new Set(['discount_requested', 'discount_answered', 'discount_applied', 'discount_removed']);
 
@@ -386,6 +388,9 @@ export function detailOf(e: AuditEntryView): Record<string, unknown> {
 }
 
 const PAYMENT_ACTIONS: ReadonlySet<string> = new Set(['payment_added', 'payment_removed', 'payment_not_received']); // ⚠️ 05 v1.0.50 S1: − stray_card_charge
+
+/** ⚠️ 04 v1.0.17 (row U-2): a row of a delivery or of a rider: the CSV names its order and its rider as the screen does */
+export const isDeliveryRow = (action: string): boolean => /^(delivery_|door_payment_|rider_)/.test(action);
 
 /** Target (frame Audit): the table chip and "item ×units" when the row holds them; a device name for screen rows. */
 export function targetOf(e: AuditEntryView, detail: Record<string, unknown> = detailOf(e)): { table: string | null; text: string | null } {
