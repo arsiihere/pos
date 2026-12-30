@@ -226,7 +226,7 @@ function linesSummary(lines: readonly LineView[]): { lines_summary: OpenOrder['l
 }
 
 // ⚠️ 12 v1.4 annex A (02b v1.0.69 row Q-1 (j)): 'all' includes delivery; a `delivery` filter value
-// ⚠️ 02b v1.0.70 OO-1: a `dine_in` value for the Dine in floor's Open orders (DN-B46); 'all' stays the non-table orders
+// ⚠️ 02b v1.0.72 OO-1: a `dine_in` value for the Dine in floor's Open orders (DN-B46); 'all' stays the non-table orders
 export type OpenOrdersFilter = { order_type: 'dine_in' | 'takeaway' | 'parking' | 'delivery' | 'all'; abandoned: boolean };
 
 export function openOrdersBody(

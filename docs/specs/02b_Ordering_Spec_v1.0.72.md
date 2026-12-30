@@ -1,8 +1,8 @@
 # 02b Ordering — Module Spec
 
-## 30 Dec 2026 row — v1.0.70
+## 30 Dec 2026 row — v1.0.72
 
-**v1.0.70 (02q lead, 30 December 2026; an old fault of `main`, seen by QA as P1-15).** Marker "⚠️ 02b v1.0.70 OO-1" sits in the code.
+**v1.0.72 (02q lead, 30 December 2026; an old fault of `main`, seen by QA as P1-15).** On v1.0.69; v1.0.70 and v1.0.71 are 02q's, on `qr/02q-table-ordering`. Marker "⚠️ 02b v1.0.72 OO-1" sits in the code.
 
 | Row | Change |
 |---|---|
@@ -1366,7 +1366,7 @@ Staff session; `countsAsActivity: false`. Query `{ draft }` = JSON of a `SubmitO
 
 ⚠️ Changed by v1.0.28 (QR2-3, owner 2026-11-28 QA-R2): **`from_date`** = the order's `business_date` unless a day is open, the order's `business_date` is that day's and its `placed_at` ≥ the day's `opened_at` (then null): a carried token keeps its date until handed over, also when the day reopened on the same date (was: null whenever `business_date` = the open day's date).
 
-⚠️ Changed by v1.0.70 (OO-1): `order_type` also takes `dine_in`.
+⚠️ Changed by v1.0.72 (OO-1): `order_type` also takes `dine_in`.
 
 `{ order_type?: 'takeaway' | 'parking' | 'all', abandoned?: boolean }` → open non-table orders (`orders_open`; token / car, `has_phone`, ready n / m, promise, "from <date>"), by promise; `abandoned: true` (managers) adds orders of any type with no kitchen tap for `order_abandon_ms` (03a). Statements: 2. ⚠️ Changed by v1.0.4 (AD-39 R1, R2, R12, owner 2026-11-11): `abandoned=true` is for managers only (R1); `abandoned` with `order_type` still lists every type (R12); an order with **no engine lines** (only no-station, ready or zone-served lines) is **never** in the abandoned list, since it is not waiting on the kitchen (R2) (was: no rule for an order with no engine lines). ⚠️ Changed by v1.0.4 (AD-39 R3, owner 2026-11-11): in ready n / m, deal headers are left out and return lines count in m; a dine-in line is ready when it is served or at engine stage `done` / `served`; for takeaway/parking, count served lines and the readiness of each live unserved line using §4.2’s rule. An older Pass mark cannot count a line that is still to make. A no-station line counts only once its effective pickup hold has ended (was: not defined). ⚠️ Changed by v1.0.4 (AD-39 R4, owner 2026-11-11): the promise = `EngineOrder.promise_ms` while the order is in the engine, else null; null sorts last (was: "by promise", no rule for an order out of the engine). ⚠️ Changed by v1.0.4 (AD-39 R5, owner 2026-11-11): "from <date>" (`from_date`) is set when the order's `business_date` ≠ the open day's date; while no day is open, that is every order (was: not defined). ⚠️ Changed by v1.0.11 (owner ruling 2026-11-12, Q-9): each row carries `placed_by: { staff_id, name }` (name from the in-memory staff directory, 0 statements) and, for a dine-in row (abandoned list), `table_id` = the seating's current primary table (one batched read, only when dine-in rows are listed); **Statements: ≤ 3** (was: 2, no `placed_by` / `table_id`). The customer name stays in the catch-up / `OrderContactSet` (O17); the abandon text uses `order_abandon_ms` ("No kitchen tap for 2 h+"). ⚠️ Changed by run 3 (R3-M-1)
 

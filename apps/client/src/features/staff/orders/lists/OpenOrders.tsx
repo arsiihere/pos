@@ -142,7 +142,7 @@ export function OpenOrdersCard({ type, onNewCar }: { type?: 'dine_in'; onNewCar?
   const request = useRef(0);
   const load = useCallback(async () => {
     const mine = ++request.current;
-    const answer = await shellRef.current.orders.openOrders({ order_type: dineOnly ? 'dine_in' : 'all', abandoned: manager }); // ⚠️ 02b v1.0.70 OO-1
+    const answer = await shellRef.current.orders.openOrders({ order_type: dineOnly ? 'dine_in' : 'all', abandoned: manager }); // ⚠️ 02b v1.0.72 OO-1
     if (mine !== request.current) return;
     if (!answer.ok) {
       setFailed(true);

@@ -173,7 +173,7 @@ describe('[02b §8 Open orders] open orders list', () => {
     expect(v.text()).not.toContain('Parking');
   });
 
-  it('[02b v1.0.70 OO-1] a dine-in list asks the hub for dine-in orders, any other list for the rest; neither shows the other\'s last list', async () => {
+  it('[02b v1.0.72 OO-1] a dine-in list asks the hub for dine-in orders, any other list for the rest; neither shows the other\'s last list', async () => {
     const DINE = row({ order_id: 'D1', order_type: 'dine_in', table_key: 'dine_in:S9', token: null, promise_ms: at(20, 20), table_id: 'T9' });
     const all = setup({ screens: ['takeaway', 'parking', 'dine_in'] });
     const v = await show(all);
