@@ -35,7 +35,7 @@ export function fakeApi(handler: (call: Call) => Response | Promise<Response>) {
         method: init?.method ?? 'GET',
         url,
         key: headers['Idempotency-Key'],
-        body: init?.body === undefined ? undefined : JSON.parse(String(init.body)),
+        body: init?.body === undefined ? undefined : init.body instanceof Blob ? init.body : JSON.parse(String(init.body)),
       };
       calls.push(call);
       return handler(call);

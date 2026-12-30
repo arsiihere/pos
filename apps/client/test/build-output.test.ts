@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join, normalize } from 'node:path';
+import { gzipSync } from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
@@ -23,6 +24,9 @@ const ENTRIES = [
   { name: 'admin-owner', base: '/admin/owner/', otherFeatures: 'src/features/owner/' },
   // 13 v1.1 row H-2 (00 HPA): the hub admin Backfill customers page
   { name: 'admin-customers', base: '/admin/customers/backfill/', otherFeatures: 'src/features/owner/' },
+  { name: 'admin-table-cards', base: '/admin/table-cards/', otherFeatures: 'src/features/owner/' }, // 02q R12-3
+  // 02q §8.1: the guest's page
+  { name: 'guest', base: '/g/', otherFeatures: 'src/features/staff/' },
 ] as const;
 // A data: URL (`data:image/svg+xml,…`, `data:font/woff2;base64,…`), not a minified `{data:null}` property.
 const DATA_URL_RE = /data:[a-z]+\/[a-z0-9.+-]+[;,]/i;
@@ -111,6 +115,11 @@ describe('client build output', () => {
       const assets = readdirSync(join(DIST, entry.name, 'assets'));
       expect(assets.some((f) => f.endsWith('.woff2')), entry.name).toBe(true);
     }
+  });
+
+  it('[02q §8.1] the guest page: first load ≤ 200 KB gzip, without the fonts it may not need', () => {
+    const files = filesUnder(join(DIST, 'guest')).filter((f) => /\.(js|css|html)$/.test(f));
+    expect(files.reduce((sum, f) => sum + gzipSync(readFileSync(f)).length, 0)).toBeLessThan(200 * 1024);
   });
 
   it('[03b §8, IR-23] /kds/ body is .pos-root, never .pos-staff: bundle.css defines .pos-staff as the name-tile grid, which squeezed the whole KDS into one 180 px column', () => {

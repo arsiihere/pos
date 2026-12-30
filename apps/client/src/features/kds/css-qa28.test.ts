@@ -32,9 +32,10 @@ describe('[03b v1.0.48 KQ28-2] a KDS card never scrolls or clips inside', () => 
     );
     expect(bad).toEqual([]);
   });
-  it('the grid rows: the screen\'s card height is a minimum, a row grows to its tallest card', () => {
+  it('[03b v1.0.52 LF-2] a row is as tall as its tallest card, also on a full screen; the screen\'s card height is each card\'s minimum', () => {
     const grids = rules.filter((r) => /\.kcards--fixed$/.test(r.sel) && decl(r.body, 'grid-auto-rows') !== null);
     expect(grids.length).toBeGreaterThan(0);
-    for (const g of grids) expect(decl(g.body, 'grid-auto-rows')).toMatch(/^minmax\(var\(--card-h[^)]*\)\s*,\s*auto\)$/);
+    for (const g of grids) expect(decl(g.body, 'grid-auto-rows')).toBe('max-content');
+    expect(rules.filter((r) => r.sel === '.kcards--fixed > .kl').map((r) => decl(r.body, 'min-height')).filter((x) => x !== null)).toEqual(['var(--card-h, 0)']);
   });
 });

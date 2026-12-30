@@ -22,7 +22,7 @@ import {
   onePreview,
   outcomeOf,
   primaryStep,
-  REASON_CHIPS,
+  reasonChips,
   REASON_KEY,
   STEP_KEY,
   VOID_NOTE_MAX,
@@ -281,7 +281,7 @@ export function VoidSheet({ line, order, onClose, onDone, onChanged, onRemove }:
         <small>{t('comp.required')}</small>
       </span>
       <div className="chips--r">
-        {REASON_CHIPS.map((code) => (
+        {reasonChips(shell.config.snapshot()).map((code) => (
           <button key={code} type="button" className="chip" aria-pressed={reason === code} disabled={frozen} onClick={() => setReason(code)}>
             {t(REASON_KEY[code])}
           </button>

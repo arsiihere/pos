@@ -452,17 +452,17 @@ describe('[08b §5.3, B15] snapshot inventory key', () => {
   it('[08b #25] builder ≤ 29; sync config-only ≤ 34, with directory ≤ 41 (01a A-4, 01b B-x; [08c A-2] + 1 meal_people)', async () => {
     await seedRecipes();
     const { statements } = await buildCounted();
-    expect(statements).toBe(31); // ⚠️ 14 v0.3 C-1: + 1 suppliers; ⚠️ 12 v1.3 A-1: + 1 delivery read; 23 + 5 (items, units, prices, yields, versions with lines); [08c A-2] + 1 meal_people
-    expect(statements).toBeLessThanOrEqual(31);
+    expect(statements).toBe(34); // 17 v0.4 §3: + 1 forms; 02q §5.3: + 1 table_qr; 15 v0.3 C-1: + 1 ordering; ⚠️ 14 v0.3 C-1: + 1 suppliers; ⚠️ 12 v1.3 A-1: + 1 delivery read; 23 + 5 (items, units, prices, yields, versions with lines); [08c A-2] + 1 meal_people
+    expect(statements).toBeLessThanOrEqual(34); // 17 v0.4 §3: + 1 forms; 02q §5.3: + 1 table_qr; 15 v0.3 C-1
     const v = await versions();
     const configOnly = await poll(v.config - 1, v.directory);
     expect(configOnly.statusCode).toBe(200);
     expect(configOnly.json().data.config.snapshot.inventory.recipes.length).toBeGreaterThan(0);
-    expect(counter.count).toBeLessThanOrEqual(35); // ⚠️ 14 v0.3 C-1: + 1 suppliers; [08c A-2] + 1 meal_people
+    expect(counter.count).toBeLessThanOrEqual(37); // 17 v0.4 §3: + 1 forms; 15 v0.3 C-1: + 1 ordering; ⚠️ 14 v0.3 C-1: + 1 suppliers; [08c A-2] + 1 meal_people
     const both = await poll(v.config - 1, v.directory - 1);
     expect(both.statusCode).toBe(200);
     expect(both.json().data.directory).not.toBeNull();
-    expect(counter.count).toBeLessThanOrEqual(43); // ⚠️ 14 v0.3 C-1: + 1 suppliers; ⚠️ 12 v1.3 A-1: + 1 delivery read; [08c A-2] + 1 meal_people
+    expect(counter.count).toBeLessThanOrEqual(46); // 17 v0.4 §3: + 1 forms; 02q §5.3: + 1 table_qr; 15 v0.3 C-1: + 1 ordering; ⚠️ 14 v0.3 C-1: + 1 suppliers; ⚠️ 12 v1.3 A-1: + 1 delivery read; [08c A-2] + 1 meal_people
   });
 
   it('[08b #27] hash stability (M-2): two builds of one config_version, the second after a market rate\'s valid_until_at, have equal hashes', async () => {

@@ -485,7 +485,7 @@ export function modeGroupOf(t: { payment_class: string; mode_ids?: readonly stri
 }
 
 /**
- * ⚠️ Changed by 12r v0.10 (§5, DP-12b; 05 v1.0.107 row B-1 (e)): from when, and until when, a "Not received" is the cashier's
+ * ⚠️ Changed by 12r v0.10 (§5, DP-12b; 05 v1.0.111 row B-1 (e)): from when, and until when, a "Not received" is the cashier's
  * shortage. A payment that is not a door payment, and every answer of before: the present answer only. A door payment: an
  * answer away from Cashier takes the charge off her shift while that is open, or when the charge itself came after the
  * close; else her closed shift keeps it and it ends now.

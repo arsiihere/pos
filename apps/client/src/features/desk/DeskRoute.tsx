@@ -22,6 +22,8 @@ import type { FlowsData } from './data/flows-types';
 import { deskBadgeCount, groupRows } from './model';
 import { publishToPay, setDeskToPay } from '../alerts/DeskStrip';
 import { dt } from './i18n';
+import { SendingCtx } from './sending';
+import { useGuestsNow } from '../staff/shell/guests-now';
 import { deskSubOf, shiftSubOf } from './shell-ctx';
 import { VoidSheet } from '../voids/VoidSheet';
 import type { SeatingLine } from '../staff/orders/contracts';
@@ -58,6 +60,8 @@ export function DeskRoute({ dayOpen, openRef, onTool }: { dayOpen: boolean | nul
       }),
     ];
   }, [shell.api, shell.clock, shell.me, shell.config]);
+  const guests = useGuestsNow(shell.live);
+  const sending = useMemo(() => new Set(guests.flatMap((g) => (g.sending && g.seating_id !== null ? [g.seating_id] : []))), [guests]);
   const offset = shell.clock.utcOffsetMs;
 
   // ⚠️ 05a v1.0.10 CD-1 / v1.0.11 CD-2, CD-3 (lane U4): the QR / wallet hint and a closed bill go to the customer display
@@ -156,6 +160,7 @@ export function DeskRoute({ dayOpen, openRef, onTool }: { dayOpen: boolean | nul
 
   return (
     <>
+      <SendingCtx.Provider value={sending}>
       <DeskScreen
         onVoid={(l, id) => void onVoid(l, id)}
         onRemoveHeld={onRemoveHeld}
@@ -189,6 +194,7 @@ export function DeskRoute({ dayOpen, openRef, onTool }: { dayOpen: boolean | nul
         qrImage={(m) => (m.qr === null ? null : <QrImage url={m.qr.url} alt={m.name} />)}
         {...(onTool ? { onTool } : {})}
       />
+      </SendingCtx.Provider>
       {voidOf !== null && (
         <VoidSheet line={voidOf.line} order={voidOf.order} onClose={() => setVoidOf(null)} onDone={() => setVoidOf(null)} onChanged={() => undefined} />
       )}

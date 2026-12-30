@@ -97,6 +97,14 @@ export function Round({ order, n, utcOffsetMs, selected, onSelect, controls, bel
         <b>{fill(t('order.round'), { n: String(n) })}</b>
         <span className="m">
           <span className="num">{timeText(order.placed_at, utcOffsetMs)}</span>
+          {order.guest_name !== undefined && (
+            <span data-round-qr="">
+              {' · '}
+              <b>
+                QR · <bdi>{order.guest_name}</bdi>
+              </b>
+            </span>
+          )}
           {order.placed_by.name !== null && (
             <>
               {' · '}

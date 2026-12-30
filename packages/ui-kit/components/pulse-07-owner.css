@@ -349,6 +349,10 @@
 .dp-row__o { grid-column: 2 / 4; display: flex; flex-direction: column; min-inline-size: 0; }
 .dp-row__o > span { overflow-wrap: anywhere; }
 .dp-row__o span { color: var(--ink); }
+.dp-week { display: flex; flex-direction: column; gap: 10px; padding: 20px; } /* picture 62 */
+.dp .dp-week h2 { margin: 0; font: 700 19px/28px var(--font-display); }
+.dp-week__n { margin: 0; }
+.dp-week__n b { font: 800 30px/40px var(--font-display); }
 .dp-lead { margin: 0; font: 500 17px/28px var(--font-sans); }
 .dp-pick { display: flex; flex-direction: column; gap: 8px; }
 .dp-pick label, .dp-own { display: flex; gap: 12px; align-items: flex-start; padding: 14px; border-radius: 14px; box-shadow: inset 0 0 0 1.5px var(--line-strong); }
@@ -369,6 +373,8 @@
   .dp h2 { font-size: 20px; }
 }
 [lang="ur"] .dp-sub, [lang="ur"] .dp-row span { line-height: 32px; }
+[lang="ur"] .dp .dp-week h2 { line-height: 40px; }
+[lang="ur"] .dp-week__n b { line-height: 60px; }
 [lang="ur"] .dp-row__n strong, [lang="ur"] .dp h3 { line-height: 38px; }
 [lang="ur"] .dp-pick small, [lang="ur"] .dp-own, [lang="ur"] .dp-lead, [lang="ur"] .dp-link b { line-height: 34px; }
 
@@ -401,3 +407,52 @@
 [lang="ur"] :is(.ss-sub, .ss-part, .ss-list span, .ss-home--sheet small) { line-height: 34px; }
 [lang="ur"] .ss-box { line-height: 38px; }
 [lang="ur"] :is(.ss-top h2, .ss-list strong, .ss-home--sheet > span b) { line-height: 38px; }
+
+/* 15 v0.4 S-13, S-14 (pictures 72 to 75): the suppliers of an item beside each other; Money in stock. Two columns where they fit */
+.bs.bs, .sm-cols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; align-items: start; }
+.bs > :only-child { grid-column: 1 / -1; }
+.sm, .sm-side { display: flex; flex-direction: column; gap: 18px; min-inline-size: 0; }
+.sm > .pos-field { max-inline-size: 360px; }
+.bs-card, .sm-card { display: flex; flex-direction: column; gap: 10px; min-inline-size: 0; padding: 18px 20px; }
+.bs-card p, .sm-card p { margin: 0; overflow-wrap: anywhere; }
+.dp .bs-card h2, .sm-card h2 { margin: 0; font: 700 19px/28px var(--font-display); }
+.bs-card h3 { margin: 0; font: 700 19px/28px var(--font-display); overflow-wrap: anywhere; }
+.bs-card h3:focus { outline: none; }
+.bs-card > p:not(.dp-sub), .sm-card p:not(.sm-sub, .ss-box) { font: 500 17px/26px var(--font-sans); }
+.bs-from { display: flex; flex-direction: column; gap: 2px; padding-block-start: 12px; border-block-start: 1px solid var(--line); }
+.bs-from__t, .sm-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 4px 16px; }
+.bs-from__t > div, .sm-top > strong { min-inline-size: 0; }
+.bs-from h4, .bs-items strong { margin: 0; display: block; font: 700 17px/26px var(--font-sans); overflow-wrap: anywhere; }
+.bs-real { flex: none; text-align: end; }
+.bs-real b { display: block; font: 700 26px/34px var(--font-display); white-space: nowrap; }
+.bs-from dl { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 16px; margin: 0; font: 500 16px/26px var(--font-sans); }
+.bs-from dd { margin: 0; font-weight: 700; text-align: end; white-space: nowrap; }
+.bs-from .dp-sub b, .sm-sub b { white-space: nowrap; font-weight: 700; }
+.bs-items, .sm-list, .sm-why { list-style: none; margin: 0; padding: 0; }
+.bs-items li { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding-block: 12px; border-block-start: 1px solid var(--line); }
+.bs-items li > div { min-inline-size: 0; }
+.bs-items .pos-btn, .sm-top .pos-btn { flex: none; }
+.sm-sum { font: 700 32px/42px var(--font-display); overflow-wrap: anywhere; }
+.sm-sub { color: var(--ink-muted); font: 500 15px/23px var(--font-sans); }
+.sm-card .sm-strong.sm-strong { font-weight: 700; }
+.sm-card .sm-ok { display: block; font-weight: 700; }
+.sm-list li { display: flex; flex-direction: column; gap: 2px; padding-block: 12px; border-block-start: 1px solid var(--line); }
+.sm-list li:last-child { padding-block-end: 0; }
+.sm-list strong, .sm-why strong { font: 700 17px/26px var(--font-sans); overflow-wrap: anywhere; }
+.sm-top > b { flex: none; font: 700 17px/26px var(--font-sans); white-space: nowrap; }
+.sm-list .pos-btn { align-self: flex-start; margin-block-start: 8px; }
+.sm-more { appearance: none; align-self: flex-start; min-block-size: 48px; padding: 0; border: 0; background: transparent; color: var(--ink-muted); font: 500 15px/23px var(--font-sans); cursor: pointer; }
+.sm-more:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; border-radius: 8px; }
+.sm-card > .sm-top { align-items: center; }
+.sm-why li { display: flex; flex-direction: column; padding-block: 8px; }
+[lang="ur"] :is(.bs-card, .sm-card) :is(h2, h3, h4, p, strong, dt, dd, .dp-sub, .sm-sub) { line-height: 34px; }
+[lang="ur"] :is(.sm-more, .sm-top > b) { line-height: 34px; }
+@media (max-width: 1000px) {
+  .bs.bs, .sm-cols { grid-template-columns: minmax(0, 1fr); } /* P9-20: beside the menu there is no room for two */
+}
+@media (max-width: 760px) {
+  .sm-list .pos-btn { align-self: stretch; justify-content: center; }
+}
+
+/* Billing, the receipt preview (QA P8B-31): the paper is wider than a phone, so it scrolls inside its card and never moves the page */
+.pos-billing__preview { contain: inline-size; margin: 0; overflow-x: auto; }

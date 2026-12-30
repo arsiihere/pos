@@ -1,8 +1,9 @@
 import { DomainError, type Unit } from '@pos/domain';
 import type { DayDraws } from '@pos/engine';
-import { isStockTracked } from '@pos/events';
+import { DayFormsTaken, draftOf, isStockTracked } from '@pos/events';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
+import { formsForDay } from '../forms/settings.js';
 import { branchConfig } from '../sync/branch-config-holder.js';
 import { defineCommand } from './registry.js';
 import { requireBranchScope } from './set-precooked-stock.js';
@@ -58,8 +59,10 @@ export function registerOpenBusinessDay(app: FastifyInstance): void {
             device_id: ctx.actor.deviceId,
           },
         ]);
+        // ⚠️ 17 v0.4 C-7, C-10: the day's own copy of the opening and closing forms; what cannot be read never stops a day
+        const forms = formsForDay(config?.forms, opened!.event_id, app.log);
         return {
-          events: [],
+          events: forms === null ? [] : [draftOf(DayFormsTaken, { stream_type: 'audit', stream_id: opened!.event_id, payload: forms, occurred_at: now, actor_id: ctx.actor.staffId, device_id: ctx.actor.deviceId })],
           result: { business_date: businessDate, opened_at: opened!.recorded_at, changed: true, reason: 'opened' },
         };
       },

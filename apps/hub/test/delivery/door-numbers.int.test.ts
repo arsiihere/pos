@@ -1,4 +1,4 @@
-// 12r v0.10 DP-10, DP-7 (05 v1.0.106 row B-3, v1.0.107 row B-1 (a)); §10.1 tests R9 (the numbers) and R17 (prices, the counter).
+// 12r v0.10 DP-10, DP-7 (05 v1.0.110 row B-3, v1.0.107 row B-1 (a)); §10.1 tests R9 (the numbers) and R17 (prices, the counter).
 // The rider's settle with a used number and a switched-off mode is in settle-door.int.test.ts.
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { keyCashDue } from '../../src/billing/delivery-reads';

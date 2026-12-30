@@ -53,6 +53,7 @@ import {
 import type Database from 'better-sqlite3';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
+import { isBillAsk } from '../../guest/kinds.js';
 import { alerts, type CloseItem } from '../../alerts/raise.js';
 import type { AlertRecord } from '../../alerts/kinds.js';
 import { defineCommand, type CommandCtx } from '../../commands/registry.js';
@@ -600,6 +601,7 @@ export function closeSplitInTx(ctx: CommandCtx, log: Log, p: CloseSplitPayload, 
           // ⚠️ 05 v1.0.50 QD-12 (F24, R2-24): a paid dine-in / parking table's "Running late" (03a slip_warning, subject the
           // slip's oldest order) closes with the bill; the fires_alerts tick raises none for it after (bill_paid)
           if (a.kind === 'slip_warning') return lastOpen && unsentApplies(head.order_type) && a.subject.stream_type === 'order' && orderSet.has(a.subject.stream_id);
+          if (isBillAsk(a, head.seating?.seating_id)) return lastOpen; // 02q B-3a
           return lastOpen && onBill(a) && (BILL_REQUEST_KINDS as readonly string[]).includes(a.kind);
         })
         .map((a) => ({ alert_id: a.alert_id, reason: 'obsolete' as const, note: 'bill_closed' }));
@@ -731,6 +733,7 @@ export function emptyCloseDrafts(
     .filter(
       (a) =>
         ((a.kind === 'comp' || a.kind === 'remove_comp' || a.kind === HAND_OVER_UNPAID_KIND) && a.subject.stream_type === 'order' && orders.has(a.subject.stream_id)) ||
+        isBillAsk(a, o.seating?.seating_id) ||
         (a.subject.stream_type === 'bill' && a.subject.stream_id === o.bill_id && (BILL_REQUEST_KINDS as readonly string[]).includes(a.kind)),
     )
     .map((a) => ({ alert_id: a.alert_id, reason: 'obsolete' as const, note: 'bill_closed' }));

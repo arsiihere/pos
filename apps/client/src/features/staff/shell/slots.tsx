@@ -8,6 +8,7 @@ import { QueueLog } from '../orders/queue/QueueLog';
 import { TakeawayHome } from '../orders/takeaway/TakeawayHome';
 import { OrderView } from '../orders/view/OrderView';
 import { ZoneStock } from '../orders/zones/ZoneStock';
+import type { MapAlertRow } from '../tables/map/filters';
 import { TableMap } from '../tables/map/TableMap';
 import { TableSheet } from '../tables/sheet/TableSheet';
 import type { StaffRoute } from './routes';
@@ -49,7 +50,7 @@ export function slotContent(route: SlotRoute, props: SlotProps = {}): ReactNode 
       return (
         <>
           <TableMap {...mapProps(props)} />
-          <TableSheet table_id={route.table_id} seating_id={route.seating_id} />
+          <TableSheet table_id={route.table_id} seating_id={route.seating_id} {...(props.alertRows === undefined ? {} : { alertRows: props.alertRows as readonly MapAlertRow[] })} />
         </>
       );
     case 'order':

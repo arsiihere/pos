@@ -68,7 +68,7 @@ const MAP: TableMapBody = {
   ],
 };
 
-function order(order_id: string, name: string, at: number, totals: number[]): SeatingOrder {
+function order(order_id: string, name: string | null, at: number, totals: number[]): SeatingOrder {
   return {
     order_id,
     placed_by: { staff_id: ME, name },
@@ -83,7 +83,7 @@ function order(order_id: string, name: string, at: number, totals: number[]): Se
 }
 
 type Call = { name: string; payload: unknown };
-function fakeShell(o: { perms?: string[]; online?: boolean; answers?: Record<string, Array<HubResult<unknown>>>; candidates?: HandoverCandidate[]; splitOff?: Array<{ seating_id: string; table_id: string }> }) {
+function fakeShell(o: { perms?: string[]; online?: boolean; answers?: Record<string, Array<HubResult<unknown>>>; candidates?: HandoverCandidate[]; splitOff?: Array<{ seating_id: string; table_id: string }>; orders?: SeatingOrder[] }) {
   const calls: Call[] = [];
   const answers = o.answers ?? {};
   const tables = new Proxy({} as TablesApi, {
@@ -100,7 +100,7 @@ function fakeShell(o: { perms?: string[]; online?: boolean; answers?: Record<str
       return {
         ok: true,
         data: {
-          orders: [order('O1', 'Ali', NOW - 30 * 60_000, [200_000, 140_000]), order('O2', 'Bilal', NOW - 5 * 60_000, [264_000]), { ...order('O3', 'Ali', NOW, [1]), cancelled: true }],
+          orders: o.orders ?? [order('O1', 'Ali', NOW - 30 * 60_000, [200_000, 140_000]), order('O2', 'Bilal', NOW - 5 * 60_000, [264_000]), { ...order('O3', 'Ali', NOW, [1]), cancelled: true }],
           total_minor: 604_000,
           ...(o.splitOff === undefined ? {} : { split_off: o.splitOff }),
         },
@@ -114,7 +114,7 @@ function fakeShell(o: { perms?: string[]; online?: boolean; answers?: Record<str
     tables,
     orders,
     live: createLiveBus(),
-    config: {} as never,
+    config: { snapshot: () => null } as never,
     permissions: createPermissions(Object.fromEntries((o.perms ?? ['take-order']).map((p) => [p, allow]))),
     toasts: createToastBus(),
     enqueue: {} as never,
@@ -272,6 +272,19 @@ describe('[02a §8 Table sheet] move, join, split', () => {
     expect(pickIn(frame('JoinPick')!, 'F10').getAttribute('aria-disabled')).toBeNull();
   });
 
+  it("[02q §3.5 H-3] JoinPick offers nobody's party to an order taker, by name", async () => {
+    const zone = MAP.floors[0]!.zones[0]!;
+    const at = zone.tables.indexOf(F10);
+    zone.tables[at] = { ...F10, holder: { staff_id: 'unclaimed', name: null } };
+    try {
+      await render(fakeShell({}).shell);
+      more('Join a table');
+      expect(pickIn(frame('JoinPick')!, 'F10').querySelector('small')?.textContent).toMatch(/^Nobody's table · /);
+    } finally {
+      zone.tables[at] = F10;
+    }
+  });
+
   it('[02a v1.1.17 DN-39] Split and Move offer the primary table\'s floor only: a party on Ground floor sees T4 ("2 seats · too small", no tag for my own), never Family hall\'s free tables', async () => {
     const G = seated('TG1', 'G1', 'SG', { party_size: 3 });
     const map: TableMapBody = { ...MAP, floors: MAP.floors.map((f) => (f.floor_id === 'FL2' ? { ...f, zones: [{ ...f.zones[0]!, tables: [...f.zones[0]!.tables, G] }] } : f)) };
@@ -411,6 +424,57 @@ describe('[02a §8 Table sheet] move, join, split', () => {
     expect(dlg()!.querySelector('.mt')).not.toBeNull();
   });
 
+  it('[02a v1.1.38 LF-1, LF-2; 02q QA P1-24, P1-35, P1-9] Split lists the unpaid rounds only, numbered as on the sheet; the sum line is there from the start; a bill with a payment is said in words', async () => {
+    const paid = { ...order('O0', 'Ali', NOW - 90 * 60_000, [90_000]), billed: true, billed_at: NOW - 60 * 60_000 };
+    const { shell } = fakeShell({
+      orders: [paid, order('O1', 'Ali', NOW - 30 * 60_000, [200_000]), order('O2', 'Ali', NOW, [100_000])],
+      answers: { splitSeating: [{ ok: false, error: { kind: 'api', status: 409, code: 'BILL_HAS_PAYMENTS', details: { bill_id: 'B1' } } }] },
+    });
+    await render(shell);
+    more('Split the party');
+    await flush();
+    m.click([...dlg()!.querySelectorAll('.mt')].find((x) => x.textContent!.includes('F1'))!);
+    await flush();
+    const rows = () => [...dlg()!.querySelectorAll('.ckr')];
+    expect(rows().map((r) => r.querySelector('b')?.textContent)).toEqual(['Round 1', 'Round 2']);
+    expect(rows().map((r) => r.querySelector('.amt')?.textContent)).toEqual(['Rs 2,000', 'Rs 1,000']);
+    expect(dlg()!.querySelector('.sumline')?.textContent).toMatch(/^0 order goes to F1/);
+    m.click(rows()[1]!);
+    m.click(m.button('Split', dlg()!.querySelector('.acts')!));
+    await flush();
+    expect(shell.toasts.current()?.text).toBe('A bill here has a payment already. Finish that bill at the cash desk first');
+  });
+
+  it('[02a v1.1.39 DN-109] after a paid bill: only the rounds not paid can go, with the numbers of the sheet; the list stays still at the first tick', async () => {
+    window.location.hash = '/tables/TB4?seating_id=S1';
+    const { shell, calls } = fakeShell({
+      orders: [
+        { ...order('P1', 'Ali', NOW - 60 * 60_000, [340_000]), billed: true, billed_at: NOW - 40 * 60_000 },
+        order('O2', 'Ali', NOW - 10 * 60_000, [100_000]),
+        { ...order('OX', 'Ali', NOW - 8 * 60_000, [1]), cancelled: true },
+        order('O3', 'Bilal', NOW - 5 * 60_000, [264_000]),
+      ],
+      answers: { splitSeating: [{ ok: true, data: { new_seating_id: 'S9' } }] },
+    });
+    await render(shell, 'TB4', 'S1');
+    more('Split the party');
+    m.click(pick('F1'));
+    await flush();
+    const box = dlg()!;
+    const checks = () => [...box.querySelectorAll<HTMLElement>('[role="checkbox"]')];
+    const sheet = [...m.container.querySelectorAll('.rnd__h b')].map((b) => b.textContent);
+    expect(checks().map((c) => c.querySelector('b')?.textContent)).toEqual(['Round 1', 'Round 3']);
+    if (sheet.length > 0) expect(sheet).toEqual(expect.arrayContaining(['Round 1', 'Round 3']));
+    const line = () => box.querySelector<HTMLElement>('.sumline')!;
+    expect(line().className).toBe('sumline sumline--wait');
+    m.click(checks()[1]!);
+    expect(line().className).toBe('sumline');
+    expect(line().textContent).toBe('1 order goes to F1. 1 stay on F4.');
+    m.click(m.button('Split', box.querySelector('.acts')!));
+    await flush();
+    expect(other(calls)[0]).toEqual({ name: 'splitSeating', payload: { from_table_id: 'TB4', seating_id: 'S1', to_table_id: 'TB1', order_ids: ['O3'] } });
+  });
+
   it('[02a v1.1.16 DN-30 #134] Split reads seating-orders on open; the targets are the joined tables, then split_off ("F3 · split off · 1 order"), then FREE; picking it sends SplitSeating to its primary table; "1 order moved to F3"', async () => {
     const { shell, calls } = fakeShell({ splitOff: [{ seating_id: 'S3', table_id: 'TB3' }, { seating_id: 'S-GONE', table_id: 'TB2' }], answers: { splitSeating: [{ ok: true, data: { new_seating_id: null } }] } });
     await render(shell);
@@ -428,6 +492,17 @@ describe('[02a §8 Table sheet] move, join, split', () => {
     await flush();
     expect(other(calls)).toEqual([{ name: 'splitSeating', payload: { from_table_id: 'TB2', seating_id: 'S2', to_table_id: 'TB3', order_ids: ['O2'] } }]);
     expect(shell.toasts.current()?.text).toBe('1 order moved to F3');
+  });
+
+  it('[02q §3.5 H-1, QA P1-13] Split: a round a guest sent has no name — time · items, never an empty place between two dots', async () => {
+    const { shell } = fakeShell({ orders: [order('O1', null, NOW, [200_000]), order('O2', 'Bilal', NOW, [264_000])] });
+    await render(shell);
+    more('Split the party');
+    await flush();
+    m.click(pick('F1'));
+    const rows = [...dlg()!.querySelectorAll('[role="checkbox"] small')].map((x) => x.textContent ?? '');
+    expect(rows[0]!.split('·').map((x) => x.trim())).toEqual([expect.stringMatching(/\d/), '1 item']);
+    expect(rows[1]).toContain('· Bilal ·');
   });
 
   it('[02a §8 Offline] Hand over, Force move, Move, Join, Split disabled "Needs the hub"', async () => {

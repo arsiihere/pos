@@ -797,7 +797,7 @@ describe('[05 v1.0.48 QB-7, QB-11; 05 v1.0.50 S5] Today so far reads the hub’s
     const { t } = transport({ '/queries/x-report': X({ petty_cash: [{ category_name: 'Other', kind: 'advance', amount_minor: 200_000 }] }), '/queries/open-bills': { bills: [], as_of_seq: 1 } });
     const r = await liveManager({ transport: t, modes }).today();
     expect(r.ok && [r.data.petty, r.data.advances]).toEqual([
-      { count: 0, value_minor: 0 },
+      { value_minor: 0 }, // 08e QA P9-30: no count
       { value_minor: 200_000 },
     ]);
   });

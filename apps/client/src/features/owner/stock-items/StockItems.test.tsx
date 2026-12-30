@@ -85,6 +85,13 @@ const DRINK = {
 };
 const OLD = { ...DRINK, stock_item_id: 'SI3', name: 'Old raita', archived_at: 1, drawers: [] };
 
+// 15 v0.3 O-1, O-3: the form of a bought item also reads how it is ordered (its own tests: StockItemOrdering.test.tsx)
+const noOrdering = (url: string): Response | undefined => {
+  const at = /^\/v1\/admin\/stock-items\/([^/]+)\/branches\/([^/]+)\/ordering$/.exec(url);
+  if (at === null) return undefined;
+  return ok({ ordering: { stock_item_id: at[1], branch_id: at[2], stock_unit: 'g', typed_unit: null, unit_changed: false, min_qty: null, max_qty: null, safety_bp: null, suppliers: [], not_listed: [], version: 'o' } });
+};
+
 function handler(write: (call: Call) => Response | undefined = () => undefined, canEdit = true, items: unknown[] = [POT, DRINK]) {
   return (call: Call): Response => {
     const written = call.method === 'GET' ? undefined : write(call);
@@ -96,6 +103,8 @@ function handler(write: (call: Call) => Response | undefined = () => undefined, 
     }
     const stations = /^\/v1\/admin\/branches\/([^/]+)\/stations$/.exec(call.url);
     if (stations !== null) return ok({ stations: STATIONS[decodeURIComponent(stations[1]!)] ?? [] });
+    const ordering = noOrdering(call.url);
+    if (ordering !== undefined) return ordering;
     throw new Error(`unexpected ${call.method} ${call.url}`);
   };
 }
@@ -375,6 +384,8 @@ function byKind(calls: Call[]) {
     calls.push(call);
     const stations = /^\/v1\/admin\/branches\/([^/]+)\/stations$/.exec(call.url);
     if (stations !== null) return ok({ stations: STATIONS[decodeURIComponent(stations[1]!)] ?? [] });
+    const ordering = noOrdering(call.url);
+    if (ordering !== undefined) return ordering;
     const query = new URLSearchParams(call.url.split('?')[1] ?? '');
     const kind = query.get('kind');
     const rows = kind === 'ingredient' ? [BEEF, ANDAY, ONION] : kind === 'packet' ? [TP1] : [POT, DRINK];
@@ -460,7 +471,8 @@ describe('[08a §8.2] stock item form: kind, code, cost category, A-item', () =>
     setValue(m.container.querySelector<HTMLInputElement>('input[name="name"]'), 'Beef (raw)');
     setValue(m.container.querySelector<HTMLInputElement>('input[name="code"]'), ' bf-1 ');
     setValue(m.container.querySelector<HTMLSelectElement>('select[name="cost_category"]'), 'food');
-    await click(m.container.querySelector<HTMLButtonElement>('[data-a-item] button[role="switch"]')!);
+    // ⚠️ 15 v0.3 O-2: three choices stand where the A-item switch was; "Every day" is is_a_item
+    await click(button(m.container.querySelector<HTMLElement>('[data-count]')!, 'Every day'));
     await click(button(m.container, 'g'));
     await click(button(m.container, 'Create stock item'));
     expect(calls.find((c) => c.method === 'POST')?.body).toEqual({
@@ -649,7 +661,7 @@ describe('[08d C-1 UI] stock item form: receiving fields, Count daily', () => {
     });
   });
 
-  it('[08d C-1 UI] on a prepared item is_a_item reads "Count daily" (M-5) and is sent as is_a_item; an ingredient keeps "A-item"', async () => {
+  it('[08d C-1 UI] on a prepared item is_a_item reads "Count daily" (M-5) and is sent as is_a_item; an ingredient has three choices (15 v0.3 O-2)', async () => {
     const { api, calls } = fakeApi(handler((call) => (call.method === 'PATCH' ? ok({ stock_item: POT }) : undefined), true, items));
     await form(api, 'SI1');
     expect(sw('a-item')?.textContent).toBe(en['stock_item.f08d_count_daily']);
@@ -661,8 +673,9 @@ describe('[08d C-1 UI] stock item form: receiving fields, Count daily', () => {
     m.unmount();
     m = mount();
     await form(api, 'SI-BEEF');
-    expect(sw('a-item')?.textContent).toBe(en['stock_item.f08a_a_item']);
-    expect(sw('a-item')?.getAttribute('aria-checked')).toBe('true');
+    // ⚠️ 15 v0.3 O-2: an ingredient has the three choices of "How often is it counted?"
+    expect(sw('a-item')).toBeNull();
+    expect(m.container.querySelector('[data-count] .po-choice [aria-pressed="true"]')?.textContent).toBe('Every day');
   });
 
   it('[08d C-1 UI] every stock_item.f08d_* key has English and is listed in 08d/urdu-todo.md', () => {

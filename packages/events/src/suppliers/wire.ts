@@ -37,7 +37,7 @@ export const ReduceSupplierBillPayload = z
   .strict();
 export type ReduceSupplierBillPayload = z.infer<typeof ReduceSupplierBillPayload>;
 
-/** P-17: `settle` when the delivery had no supplier, and only then */
+/** P-17: `settle` when the delivery had no supplier; ⚠️ 15 v0.3 O-34: and `later` with the supplier it has, when it was not paid from petty cash after all */
 export const ChangeDeliverySupplierPayload = z
   .object({ receipt_event_id: SupplierEntryId, supplier_id: SupplierId, note: Note, settle: z.enum(['later', 'petty_cash']).optional(), confirm_same: z.boolean().optional() })
   .strict();
@@ -145,7 +145,7 @@ export const SupplierBillWire = z.object({
   bill_id: z.string().nullable(), // null = "Money back" that is owed again (P-11)
   kind: z.enum(['delivery', 'bill', 'opening', 'money_back']),
   date: z.string(),
-  /** what it amounts to after its reductions; null = to follow */
+  /** what it amounts to after its reductions and what was joined to petty cash; null = to follow */
   amount_minor: z.number().int().nullable(),
   open_minor: z.number().int(),
   state: z.enum(['to_follow', 'open', 'part_paid', 'paid']),
@@ -158,7 +158,12 @@ export const SupplierBillWire = z.object({
   first_amount_minor: z.number().int().nullable(),
   reduced_minor: z.number().int(),
   sent_back_minor: z.number().int(),
+  /** ⚠️ 15 v0.3 O-32: joined to petty cash, and how much more than the bill amounts to (after a correction) */
+  petty_minor: z.number().int(),
+  petty_over_minor: z.number().int(),
   day_has_sheet: z.boolean(),
+  /** ⚠️ 15 v0.3 O-28: sent back at the door; the amount is already without it, unless it was charged */
+  refused: z.array(z.object({ name: z.string(), stock_unit: z.string(), qty: z.number().int(), charged: z.boolean() })),
 });
 export type SupplierBillWire = z.infer<typeof SupplierBillWire>;
 
@@ -198,6 +203,10 @@ export const SupplierLineWire = z.object({
   undone: z.boolean(),
   /** `moved_out`: whose page it is on now; only on the device */
   moved_to: z.string().nullish(),
+  /** 15 v0.3 O-31: what was joined to petty cash of a bill that is "already paid" (its debt is 0), or is taken off it */
+  joined_minor: z.number().int().nullish(),
+  /** 14 P-41: `petty` and its undo: the petty cash, what was written with it, and the amount of the bill it is joined to */
+  petty: z.object({ category_name: z.string().nullable(), person_name: z.string().nullable(), date: z.string(), words: z.string().nullable(), bill_minor: z.number().int().nullable() }).nullish(),
   /** `paid`, `advance_before`: the bills it paid */
   paid: z.array(z.object({ bill_id: z.string(), date: z.string(), amount_minor: z.number().int() })),
   /** the goods of the delivery the line is about */

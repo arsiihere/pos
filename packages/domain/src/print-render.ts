@@ -114,7 +114,7 @@ export function wrapText(text: string, cols: number): string[] {
 export function renderText(doc: Doc, width_cols: 32 | 48): string {
   const cols = doc.width_cols ?? width_cols;
   const out: string[] = [];
-  for (const raw of doc.blocks) {
+  for (const raw of doc.blocks.flatMap((b) => ('picture' in b ? [...b.instead] : [b]))) {
     const block = 'fill' in raw ? { text: raw.last4 } : raw;
     if ('text' in block) {
       const align = block.align ?? 'left';

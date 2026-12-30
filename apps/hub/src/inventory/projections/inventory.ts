@@ -19,6 +19,7 @@ import type {
   WasteRecordedPayload,
 } from '@pos/events';
 import type Database from 'better-sqlite3';
+import { chargedQty } from '../../purchase/charged.js';
 import { costHistories, COUNTED_PLACE, IN_COOKED_SET, itemSteps, moveStep, type CostHistories, type MoveKind } from '../item-steps.js';
 import type { Projection, ProjectionRegistry } from '../../projections/registry.js';
 
@@ -108,14 +109,16 @@ interface MoveLine {
   price_total_minor: string | null;
   unit_cost_micro: string | null;
   unit_cost_source: string | null;
+  /** ⚠️ 15 v0.3 O-27: good + bad they charged for; null = as it came */
+  charged_qty?: number | null;
 }
 
 const DAY_SEQ = `SELECT seq FROM events WHERE event_id = ? AND event_type = 'BusinessDayOpened'`;
 
 const MOVE_COLUMNS = `(event_id, line_no, business_day_id, day_seq, stock_item_id, move, stock_unit, qty_stock_units,
-  piece_count, price_total_minor, unit_cost_micro, unit_cost_source, actor_id, business_date, seq, order_seq)`;
+  piece_count, price_total_minor, unit_cost_micro, unit_cost_source, actor_id, business_date, seq, charged_qty, order_seq)`;
 const MOVE_VALUES = `@event_id, @line_no, @business_day_id, @day_seq, @stock_item_id, @move, @stock_unit, @qty,
-  @piece_count, @price_total_minor, @unit_cost_micro, @unit_cost_source, @actor_id, @business_date, @seq`;
+  @piece_count, @price_total_minor, @unit_cost_micro, @unit_cost_source, @actor_id, @business_date, @seq, @charged_qty`;
 
 /** A live move: its own seq is its order_seq; returns the item's fold state as it stood before this line. */
 const INSERT_MOVE = `INSERT INTO inventory_moves ${MOVE_COLUMNS} VALUES (${MOVE_VALUES}, @seq)
@@ -131,8 +134,8 @@ const INSERT_COUNTED_MOVE = `INSERT INTO inventory_moves ${MOVE_COLUMNS} VALUES 
   COALESCE(${COUNTED_PLACE('@business_day_id', '@stock_item_id')}, @seq))`;
 
 const INSERT_RECEIPT = `INSERT INTO inventory_receipts
-  (event_id, business_day_id, business_date, day_seq, seq, actor_id, recorded_at, supplier, already_counted, bill_total_minor, rounded)
-  VALUES (@event_id, @business_day_id, @business_date, @day_seq, @seq, @actor_id, @at, @supplier, @already_counted, @bill_total, @rounded)`;
+  (event_id, business_day_id, business_date, day_seq, seq, actor_id, recorded_at, supplier, already_counted, bill_total_minor, rounded, for_order)
+  VALUES (@event_id, @business_day_id, @business_date, @day_seq, @seq, @actor_id, @at, @supplier, @already_counted, @bill_total, @rounded, @for_order)`;
 
 /** E5-1: the bill total only when the price event names it; the rounding always as of the last one. */
 const PRICE_RECEIPT = `UPDATE inventory_receipts SET bill_total_minor = CASE WHEN @names_total THEN @bill_total ELSE bill_total_minor END,
@@ -227,6 +230,7 @@ function movesOf(e: PosEvent): { lines: MoveLine[]; replaces: string | undefined
           price_total_minor: l.price_total_minor ?? null,
           unit_cost_micro: null,
           unit_cost_source: null,
+          charged_qty: p.refused?.some((r) => r.charged && r.stock_item_id === l.stock_item_id) === true ? chargedQty(l, p.refused) : null,
         })),
       };
     }
@@ -322,6 +326,7 @@ export function inventoryProjection(o: { warn?: InventoryWarn } = {}): Projectio
       price_total_minor: priceBind(l.price_total_minor),
       unit_cost_micro: l.unit_cost_micro,
       unit_cost_source: l.unit_cost_source,
+      charged_qty: l.charged_qty ?? null,
     });
     const receipt = e.event_type === 'GoodsReceived' ? (e.payload as GoodsReceivedPayload) : undefined;
     if (receipt !== undefined) {
@@ -333,6 +338,7 @@ export function inventoryProjection(o: { warn?: InventoryWarn } = {}): Projectio
         already_counted: already_counted === true ? 1 : 0,
         bill_total: priceBind(bill_total_minor ?? null),
         rounded: rounded === true ? 1 : 0,
+        for_order: receipt.purchase === undefined ? 0 : 'after' in receipt.purchase ? 1 : 2, // ⚠️ 15 v0.3 O-12
       });
     }
     if (receipt?.already_counted === true) {

@@ -215,6 +215,7 @@ export const SALES: OwnerSalesView = {
   ],
   items_coverage: null, // Q07-1: lane D's screens set their own
   items_open_units: null, // Q07-9
+  qr: null, // 02q X-10a
   categories: [
     { category_id: 'C1', units: 86, sales_minor: 4_730_000, cost_minor: 1_990_000, uncosted_units: 0, status: 'costed' },
     { category_id: 'C2', units: 41, sales_minor: 2_665_000, cost_minor: 1_120_000, uncosted_units: 0, status: 'costed' },

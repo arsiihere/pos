@@ -2073,14 +2073,14 @@ describe('[final kit Q07-99, Q07-101, Q07-102, Q07-103] copy', () => {
     await open('#/?tab=leakage&kind=void');
     expect(q('[data-detail="void"]')?.textContent).toContain('چیک بل پرنٹ ہونے کے بعد ہٹائے گئے آئٹم');
   });
-  it('Q07-102: in Urdu the margin column says "ترکیب نہیں", never English', async () => {
+  it('Q07-102: in Urdu the margin column says "ریسیپی نہیں", never English', async () => {
     setLanguage('ur');
     const items = [{ ...SALES.items![0]!, cost_minor: 0, uncosted_units: 0, status: 'no_recipe' as const }, ...SALES.items!.slice(1)];
     await show(fixtureApi({ sales: () => Promise.resolve({ ok: true, data: { building: false, view: { ...SALES, items } } }) }).api);
     m.click(q('[data-tab="sales"]'));
     await flush();
     const cell = q('[data-item="Chicken burger"] [data-margin]')?.textContent ?? '';
-    expect(cell).toContain('ترکیب نہیں');
+    expect(cell).toContain('ریسیپی نہیں');
     expect(cell).not.toContain('No recipe');
   });
   it('Q07-103: in Urdu a single open shift is "ابھی کھلی"', async () => {
@@ -2231,5 +2231,27 @@ describe('[07 v0.9.11] QA28 day picker and labels', () => {
     expect(calls).toContain('leaks:2026-12-10..2026-12-10');
     expect(q('[data-session]')?.textContent).toBe('Yesterday · 10 Dec');
     expect(q('[data-picked-whole]')).toBeNull();
+  });
+});
+
+describe("[02q X-10a, 07 §8 Sales] orders from guests' phones", () => {
+  it('one line on the order type card; nothing without them or from an older doc', async () => {
+    const at = async (qr: object | null | undefined) => {
+      window.location.hash = '#/?tab=sales';
+      await show(fixtureApi({ sales: () => Promise.resolve({ ok: true, data: { building: false, view: { ...SALES, qr } as typeof SALES } }) }).api);
+      return q('[data-card="order-type"] [data-qr]')?.textContent ?? null;
+    };
+    expect(await at({ rounds: 12, sales_minor: 1_420_000 })).toMatch(/12 orders, Rs.14,200, tax not counted/);
+    expect(q('[data-suggestions]')).toBeNull();
+    m.unmount();
+    m = mount();
+    const [from, item] = Object.keys(SALES.names.items) as [string, string];
+    await at({ rounds: 1, sales_minor: 1, suggestions: [{ from_item_id: from, item_id: item, shown: 40, units: 12, sales_minor: 144_000 }] });
+    expect(q('[data-suggestions] li')?.textContent).toMatch(new RegExp(`${SALES.names.items[from]} → ${SALES.names.items[item]}: shown 40 times, 12 sold, Rs.1,440`));
+    for (const none of [null, undefined]) {
+      m.unmount();
+      m = mount();
+      expect(await at(none)).toBeNull();
+    }
   });
 });

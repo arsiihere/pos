@@ -1,22 +1,21 @@
 # 04 Voids + Audit — Module Spec
 
-## Door payments in the audit log (12r v0.9 §4.3) — v1.0.16
+## The rider's phone at the counter (12r v0.9 §4.3) — v1.0.16
 
-**v1.0.16 — READY (2026-12-29, with 12r, approved by the owner the same day; 12r phase 4).** On v1.0.15. The reasons are in [12r](12r_Rider_App_Spec_v0.9.md); markers "⚠️ Changed by 12r v0.9 (row U-1)" stand at each changed rule.
-
-| Row | Change |
-|---|---|
-| U-1 (door payments) | §3.6: `door_payment_recorded`, `door_payment_returned`, `door_payment_resolved`, `door_payment_charged_to_rider`, `door_payment_charge_lifted`, one row per event of 12r §6.3. Ids, codes and amounts only: never a number, a note or a picture. |
-| U-1 (missing maps) | §3.6: `rider_settled` and `customer_archived` get the maps they never had. `rider_settled` names the orders where the cashier booked something else than the rider said (12r RC-7). `customer_archived` is built with 12r phase 5, with its event. |
-
-## The rider's phone at the counter (12r v0.9 §4.3) — v1.0.15
-
-**v1.0.15 — READY (2026-12-29, with 12r, approved by the owner the same day; 12r phase 1).** On v1.0.14. The reasons are in [12r](12r_Rider_App_Spec_v0.9.md); markers "⚠️ Changed by 12r v0.9 (row U-1)" stand at each changed rule. The rest of row U-1 (door payments, `rider_settled`, `customer_archived`) comes with 12r phases 3 – 5.
+**v1.0.16 — READY (2026-12-29, with 12r, approved by the owner the same day; 12r phase 1).** On v1.0.15. The reasons are in [12r](12r_Rider_App_Spec_v0.9.md); markers "⚠️ Changed by 12r v0.9 (row U-1)" stand at each changed rule. The rest of row U-1 (door payments, `rider_settled`, `customer_archived`) comes with 12r phases 3 – 5.
 
 | Row | Change |
 |---|---|
 | U-1 (bag, correction) | §3.6: `delivery_bag_checked` (`DeliveryBagChecked`, 12r RC-8) and `delivery_came_back_corrected` (`DeliveryDelivered` with `after_came_back`, 12r RC-9). |
 | U-1 (RC-6) | §3.6: `delivery_marked_by_desk`, so far without a map, is written for `by: 'desk'` from 12 #3. `SettleRider`'s own Delivered carries no `by` and writes no row. A Came back keeps its one row `delivery_came_back`, whoever marked it; the detail gains `by`. |
+
+## Orders to suppliers (15 v0.3 §4) — v1.0.15
+
+**v1.0.15 — READY (2026-12-29, with 15 v0.3; 08e Phase 8A, N-6 and N-7).** On v1.0.14. The rules are in [15](15_Purchase_Orders_Spec_v0.3.md); markers "⚠️ 15 v0.3 (row X)" stand in the code.
+
+| Row | Change |
+|---|---|
+| A-1 | Audit actions for the commands of 15 part A (order sent, moved, lines closed), written like the others in the same transaction: ids and amounts, never a name, a phone number or a note. |
 
 ## Suppliers and khata (14 v0.3 §4) — v1.0.14
 
@@ -251,13 +250,6 @@ VoidItems (grant requires_approval)
 | `delivery_marked_by_desk` ⚠️ Changed by 12r v0.9 (row U-1) | `DeliveryDelivered` with `by: 'desk'` and without `after_came_back` | Subject `order`, id = the root order. Detail `{ trip_id }`. `by: 'rider'` or no `by` → no row |
 | `delivery_came_back_corrected` ⚠️ Changed by 12r v0.9 (row U-1) | `DeliveryDelivered` with `after_came_back: true` | Subject `order`, id = the root order. Detail `{ trip_id }` |
 | `delivery_bag_checked` ⚠️ Changed by 12r v0.9 (row U-1) | `DeliveryBagChecked` | Subject `order`, id = the root order. Detail `{ trip_id, here, has_note }`; never the note |
-| `door_payment_recorded` ⚠️ Changed by 12r v0.9 (row U-1) | `DoorPaymentRecorded` | ids, mode, shown amount, state, source; `has_reference`, never the number |
-| `door_payment_returned` ⚠️ Changed by 12r v0.9 (row U-1) | `DoorPaymentReturned` | to whom, cash, mode, ids |
-| `door_payment_resolved` ⚠️ Changed by 12r v0.9 (row U-1) | `DoorPaymentResolved` | ids, `has_note`; never the note |
-| `door_payment_charged_to_rider` ⚠️ Changed by 12r v0.9 (row U-1) | `DoorPaymentChargedToRider` | rider, amount, ids |
-| `door_payment_charge_lifted` ⚠️ Changed by 12r v0.9 (row U-1) | `DoorPaymentChargeLifted` | rider, repaid amount, ids |
-| `rider_settled` ⚠️ Changed by 12r v0.9 (row U-1) | `RiderSettled` | rider, amounts, ids; the orders booked otherwise than the rider said |
-| `customer_archived` ⚠️ Changed by 12r v0.9 (row U-1) | `CustomerArchived` (13 L-5; 12r phase 5) | the customer's id only |
 | `station_paused`, `station_capacity_set` | `StationPauseSet`, `StationCapacitySet` | station, value, reason |
 | `item_availability_set` | `ItemMadeAvailable`, `ItemMadeUnavailable` | item |
 | `request_closed` ⚠️ v0.7 (H6-4) | `AlertClosed` whose `alert_id` is in `audit_requests` (others → null) | actor = `audit_requests.requester_staff_id`; `approver_staff_id` = `by_staff_id` (the closer; null for a tick close); outcome = close reason (`obsolete`, …); envelope actor in `detail_json`; kind from `audit_requests` ⚠️ v0.8 (H7-3) |

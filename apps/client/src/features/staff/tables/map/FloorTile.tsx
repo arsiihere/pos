@@ -1,4 +1,5 @@
 import type { TableState } from '@pos/domain';
+import { isNobodys } from '../nobody';
 import type { ReactNode } from 'react';
 import { t, type MessageKey } from '../../../../i18n';
 import { fill } from '../../../../i18n/en';
@@ -169,6 +170,8 @@ export interface FloorTileProps {
   held?: number;
   /** Q-16: when this device sent a call (hub clock ms) */
   callSentAt?: number | null | undefined;
+  /** 02q C-6: phones that choose at this free table */
+  choosing?: number;
   /** Q-25: the zone heading's assignee (null = the heading names none); undefined = not in a zone section */
   zoneAssignee?: MapPerson | null | undefined;
   onTap(tile: MapTile): void;
@@ -268,6 +271,7 @@ export function tileWho(tile: MapTile, staffId: string | null): { text: string; 
   if (tile.state === 'FREE' && o !== null && !o.mine && o.staff_id !== staffId) return { text: fill(t('dn.t.ordering'), { name: o.name ?? '' }), me: false, lock: true };
   if (tile.holder === null) return null;
   if (tile.holder.staff_id === staffId) return { text: t('dn.t.you'), me: true, lock: false };
+  if (isNobodys(tile)) return { text: t('tables.nobodys'), me: false, lock: false }; // 02q §8.2
   return { text: tile.holder.name ?? '', me: false, lock: false };
 }
 
@@ -309,7 +313,9 @@ function NumText({ text }: { text: string }) {
   );
 }
 
-export function FloorTile({ tile, staffId, nowMs, utcOffsetMs = 0, waiting = false, notSent = 0, unsent = false, ordersNotSent = 0, held = 0, callSentAt = null, zoneAssignee, onTap }: FloorTileProps) {
+const QR_MARK_MS = 10 * 60_000;
+
+export function FloorTile({ tile, staffId, nowMs, utcOffsetMs = 0, waiting = false, notSent = 0, unsent = false, ordersNotSent = 0, held = 0, callSentAt = null, choosing = 0, zoneAssignee, onTap }: FloorTileProps) {
   const tone = DN_TONE[tile.state];
   const f = tileFace(tile, nowMs, utcOffsetMs);
   const isLate = f.kind === 'late';
@@ -336,6 +342,12 @@ export function FloorTile({ tile, staffId, nowMs, utcOffsetMs = 0, waiting = fal
   if (waiting) marks.push({ key: 'q', icon: 'send', text: t('tables.flag.waiting_to_send'), tone: 'dn-t__mark--q' });
   if (notSent > 0) marks.push({ key: 'ns', icon: 'send', text: fill(t('dn.t.not_sent'), { n: String(notSent) }), tone: 'dn-t__mark--ns' });
   if (callMin !== null) marks.push({ key: 'call', icon: 'call', text: fill(t('tables.flag.call_sent'), { n: String(callMin) }), tone: '' });
+  // 02q §8.2: a guest's round, for as long as its alert lives
+  if (tile.guest !== undefined && nowMs - tile.guest.last_round_at < QR_MARK_MS) {
+    marks.push({ key: 'qr', icon: 'send', text: fill(t('dn.t.qr'), { n: String(tile.guest.last_round_items), t: timeText(tile.guest.last_round_at, utcOffsetMs) }), tone: 'dn-t__mark--info' });
+  }
+  // 02q C-6: nobody is seated yet
+  if (tile.state === 'FREE' && choosing > 0) marks.push({ key: 'choosing', icon: 'seated', text: choosing === 1 ? t('dn.t.choosing_one') : fill(t('dn.t.choosing'), { n: String(choosing) }), tone: 'dn-t__mark--info' });
   if (reopened) marks.push({ key: 'reopen', icon: 'reopen', text: t('dn.t.reopened'), tone: 'dn-t__mark--info' });
   // ⚠️ 05 v1.0.68 QA11-9 (R11-9): a check bill that printed an old amount says so — never a plain "Check bill printed"
   if (printed) marks.push(tile.check_old === true ? { key: 'printed', icon: 'printer', text: t('tables.mark.check_old'), tone: 'dn-t__mark--ns' } : { key: 'printed', icon: 'printer', text: t('dn.t.printed'), tone: 'dn-t__mark--ok' });

@@ -110,14 +110,29 @@ describe('08 v1.4.9 delivery prices', () => {
     expect(await read()).toMatchObject({ as_of: null, earlier_hub: false, items: [] }); // never "all match" where nothing was compared
   });
 
-  it('[08 #87] archived, unknown and re-united items are skipped; 6 statements for 1 and for 200', async () => {
+  it('[08 #87] archived, unknown and re-united items are skipped; 8 statements for 1 and for 200', async () => {
     await push([item(line(80_000)), item(line(1), { stock_item_id: 'GONE' }), item(line(1), { stock_item_id: fx.ids.ghee, stock_unit: 'ml' }), item(line(1), { stock_item_id: fx.ids.payeRaw })]);
     await cloud.pool.query('UPDATE stock_items SET archived_at = 1 WHERE stock_item_id = $1', [fx.ids.payeRaw]);
     expect((await read()).items.map((i) => i.stock_item_id)).toEqual([beef]);
     const one = counter.count;
     await push([item(line(80_000)), ...Array.from({ length: 199 }, (_, n) => item(line(1), { stock_item_id: `X${n}` }))]);
     await read();
-    expect([one, counter.count]).toEqual([6, 6]);
+    expect([one, counter.count]).toEqual([8, 8]); // ⚠️ 15 v0.4 O-43: + the suppliers' names
+  });
+
+  it('[15 v0.3 O-37] the last 7 dates: how many deliveries, how many without an order before; an older hub\'s day is not known, never 0', async () => {
+    const day = (date: string, id: string, seq: number, purchases?: { received: number; without_order: number }) =>
+      store(cloud, fx.f.tenantId, doc(here, { date, id, seq }, (d) => {
+        d.deliveries = { unpriced_receipts: 0, items: [] };
+        if (purchases !== undefined) d.purchases = purchases;
+      }));
+    await day('2026-12-27', 'D27', 27);
+    expect((await read()).purchases).toBeNull();
+    await day('2026-12-21', 'D21', 21, { received: 100, without_order: 100 }); // the 8th date
+    await day('2026-12-22', 'D22', 22, { received: 9, without_order: 2 });
+    await day('2026-12-28', 'D28', 28, { received: 5, without_order: 1 });
+    await day('2026-12-28', 'D28B', 29, { received: 1, without_order: 0 }); // two sessions on one date
+    expect((await read()).purchases).toEqual({ received: 15, without_order: 3, unknown_days: 1 });
   });
 
   it('[08 #87] an owner of some branches sees it without the right and without the others\' rates; another branch is not theirs', async () => {

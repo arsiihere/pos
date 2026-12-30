@@ -13,6 +13,8 @@ export type LaidRow =
   /** one printed line: `text` in printer characters (PC437 mapped); `start` = the column it starts at on paper */
   | { kind: 'text'; text: string; w: DocCharSize; h: DocCharSize; bold: boolean; inverse: boolean; align: DocAlign; start: number }
   | { kind: 'feed' }
+  /** ⚠️ 03c v1.0.43 NP-1: only when the caller draws pictures */
+  | { kind: 'picture'; text: string; instead: LaidRow[] }
   | { kind: 'qr'; payload: string; size: number | null }
   | { kind: 'logo' }
   | { kind: 'cut' }
@@ -39,10 +41,16 @@ function wrapAt(text: string, n: number): string[] {
 }
 
 /** SL-3, SL-9: every block as the rows the printer prints. `doc.width_cols` wins over `width_cols`. */
-export function layoutDoc(doc: Doc, width_cols: 32 | 48): LaidRow[] {
+export function layoutDoc(doc: Doc, width_cols: 32 | 48, o: { pictures?: boolean } = {}): LaidRow[] {
   const cols = doc.width_cols ?? width_cols;
   const rows: LaidRow[] = [];
   for (const raw of doc.blocks) {
+    if ('picture' in raw) {
+      const instead = layoutDoc({ width_cols: cols, blocks: [...raw.instead] }, cols);
+      if (o.pictures === true) rows.push({ kind: 'picture', text: raw.picture, instead });
+      else rows.push(...instead);
+      continue;
+    }
     const block: DocBlock = 'fill' in raw ? { text: raw.last4 } : raw;
     if ('text' in block) {
       const size = textSizeOf(block);

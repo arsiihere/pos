@@ -108,7 +108,7 @@ export interface AlertRequestDef<V, D> {
    */
   answer_elsewhere?: boolean;
   /**
-   * ⚠️ 12r v0.9 (row K-2; 01d v1.3.46): the `decision_values` an approve of this alert must carry, or null = it carries none
+   * ⚠️ 12r v0.9 (row K-2; 01d v1.3.49): the `decision_values` an approve of this alert must carry, or null = it carries none
    * (pure, from the alert's values). Absent = the kind has none.
    */
   decision_values?(values: V): z.ZodType<DecisionValues> | null;
@@ -136,7 +136,11 @@ export interface AlertKindDef<V = Record<string, unknown>, D = AlertDetails> {
   values_schema: z.ZodObject & z.ZodType<V>;
   /** a Zod object over AlertDetailsBase, or null */
   details_schema: z.ZodType<D> | null;
-  lead_fallback: boolean;
+  /** ⚠️ 01d v1.3.47 FB-2: `'table_team'` = only for the holder of a table (a `table_team` target), not for a `person`
+   * target, and only while the step reaches no person at all: a waiter of the table who hears it is enough */
+  lead_fallback: boolean | 'table_team';
+  /** ⚠️ 01d v1.3.46 QR-1: a "for" row of this kind gets the card too (cardRule); not on a request kind */
+  for_card?: true;
   /** 01d D-3: leave the requester out of every set of every step (default false; not on a request kind) */
   skip_requester?: boolean;
   expires_at_day_close: boolean;
@@ -247,6 +251,7 @@ export function defineAlertKind<V extends Record<string, unknown>, D extends Ale
     for (const key of detailKeys) if (!COUNTER_DETAIL_KEYS.includes(key)) fail(`counter_card: true with details key '${key}' (counter screens show ${COUNTER_DETAIL_KEYS.join(', ')} only)`);
   }
   if (def.lead_fallback && def.request !== null) fail('lead_fallback: true on a request kind');
+  if (def.for_card === true && def.request !== null) fail('for_card: true on a request kind');
   if (def.skip_requester === true && def.request !== null) fail('skip_requester: true on a request kind (requests already skip the requester)');
   // AD-124: requests never expire (§3.3), so such a request would stay due forever and fill the tick's LIMIT
   if (def.request !== null && typeof def.closes_on === 'object') fail('closes_on.after_ms on a request kind (requests never expire)');

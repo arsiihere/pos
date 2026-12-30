@@ -100,6 +100,7 @@ export function dayView(over: Partial<InventoryDayResponse> = {}): InventoryDayR
       },
     ],
     other_items: [],
+    weekly_items: [],
     next_day_open: false,
     dropped: 0,
     my_entries: [
@@ -194,6 +195,10 @@ export const CONFIG_WITH_KINDS = {
 /** a command whose reply was lost (the hub may or may not have stored it) */
 export const lost: Reply = { ok: false, error: { kind: 'network' } };
 
+/** 15 v0.3 S-1, 17 v0.4 C-25: the page's row of orders and its card of forms read for themselves: neither has any here */
+export const NO_ORDERS = Promise.resolve(ok({ today: '2026-12-09', orders: [], left_out: 0, forms: [] })) as Promise<never>;
+export const isOrders = (path: string): boolean => path.startsWith('/queries/purchase-orders') || path === '/queries/forms';
+
 export function shellFor(perms: Record<string, Resolution> = KEEPER, staffId = 'S-BILAL', snapshot: unknown = CONFIG_WITH_KINDS): Shell {
   return {
     config: { snapshot: () => snapshot },
@@ -202,6 +207,7 @@ export function shellFor(perms: Record<string, Resolution> = KEEPER, staffId = '
     permissions: createPermissions(perms),
     clock: { nowMs: () => NOW, utcOffsetMs: OFFSET },
     me: { staff_id: staffId, name: staffId === 'S-BILAL' ? 'Bilal' : 'Imran' },
+    api: { query: () => NO_ORDERS },
     online: true,
     phone: false,
     portrait: false,
@@ -234,7 +240,7 @@ export const receiptLine = (over: Partial<ReceiptLine> = {}): ReceiptLine => ({
 });
 export const receipt = (over: Partial<ReceiptWire> = {}): ReceiptWire => ({
   event_id: 'R1', business_day_id: DAY_ID, business_date: '2026-12-09', supplier: 'Haji', received_by_name: 'Bilal', received_at: NOW, already_counted: false,
-  price_event_id: null, priced_by_name: null, priced_at: null, bill_total_minor: null, rounded: false, amount_minor: null, reversible: false, bill: null,
+  price_event_id: null, priced_by_name: null, priced_at: null, bill_total_minor: null, rounded: false, amount_minor: null, reversible: false, bill: null, purchase: null, refused: [],
   lines: [receiptLine()],
   ...over,
 });

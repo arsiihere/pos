@@ -108,15 +108,16 @@ describe('[01b v1.12 §5.1c] cloud migration 0022_takeaway_role_grants.sql', () 
     // ⚠️ 13 v1.0 B-1 (0033): and the customer / delivery keys on active Owner, Manager and Cashier roles
     const customerDeliveryKeys = ['edit-customer', 'blacklist-customer', 'dispatch-delivery', 'deliver-orders', 'settle-rider-cash'];
     // ⚠️ 12 v1.5 DR-5 (01b v1.21, 0035): and pause-delivery-area on each active Owner and Manager
-    for (const g of added) expect(passIds.has(String(g.role_id)) || g.permission === 'hand-over-unpaid' || (g.role_id === 'rA-cash' && g.permission === 'boost-order') || inventoryKeys.includes(String(g.permission)) || customerDeliveryKeys.includes(String(g.permission)) || ['pause-delivery-area', 'close-bill-system-only', 'fiscalize-invoice-later', 'manage-suppliers' /* ⚠️ 14 v0.3 R-1 (0040) */].includes(String(g.permission)), key(g)).toBe(true);
+    for (const g of added) expect(passIds.has(String(g.role_id)) || g.permission === 'hand-over-unpaid' || (g.role_id === 'rA-cash' && g.permission === 'boost-order') || inventoryKeys.includes(String(g.permission)) || customerDeliveryKeys.includes(String(g.permission)) || ['pause-delivery-area', 'close-bill-system-only', 'fiscalize-invoice-later', 'manage-suppliers' /* ⚠️ 14 v0.3 R-1 (0040) */, 'order-stock' /* 15 v0.3 R-1 (0041) */].includes(String(g.permission)), key(g)).toBe(true);
     // ⚠️ 13 v1.0 B-1 (0033): + 24 = tA Owner 5 + Manager 4 + Cashier 1, tB Owner 5 + Manager 4, tC Owner 5
     // ⚠️ 12 v1.3 B-1 (0034): + 5 = deliver-orders on each tenant's new Rider role (3) and tA's Cashier dispatch-delivery,
     // settle-rider-cash (2); all in customerDeliveryKeys above
     // ⚠️ 12 v1.5 DR-5 (0035): + 5 = pause-delivery-area on tA Owner + Manager, tB Owner + Manager, tC Owner
     // ⚠️ 05 v1.0.101 FB-5, FB-10 (0035, same block): + 2 × 5 = close-bill-system-only, fiscalize-invoice-later on the same five roles
     // ⚠️ 14 v0.3 R-1 (0040): + 5 = manage-suppliers on the same five roles
-    expect(added).toHaveLength(3 * 3 + 3 + 1 + 5 * 5 + 24 + 5 + 5 + 10 + 5);
-    for (const p of ['close-bill-system-only', 'fiscalize-invoice-later', 'manage-suppliers']) {
+    // 15 v0.3 R-1 (0041): + 5 = order-stock on the same five roles
+    expect(added).toHaveLength(3 * 3 + 3 + 1 + 5 * 5 + 24 + 5 + 5 + 10 + 5 + 5);
+    for (const p of ['close-bill-system-only', 'fiscalize-invoice-later', 'manage-suppliers', 'order-stock']) {
       expect(added.filter((g) => g.permission === p).map((g) => `${String(g.tenant_id)}|${String(g.role_id)}`).sort(), p).toEqual(['tA|rA-man', 'tA|rA-own', 'tB|rB-man', 'tB|rB-own', 'tC|rC-own']);
     }
     expect(added.filter((g) => g.permission === 'pause-delivery-area').map((g) => `${String(g.tenant_id)}|${String(g.role_id)}`).sort()).toEqual(['tA|rA-man', 'tA|rA-own', 'tB|rB-man', 'tB|rB-own', 'tC|rC-own']);
@@ -130,7 +131,8 @@ describe('[01b v1.12 §5.1c] cloud migration 0022_takeaway_role_grants.sql', () 
     // ⚠️ 12 v1.3 B-1: + 1 each by 0034 (each tenant's Rider role)
     // ⚠️ 12 v1.5 DR-5: + 1 each by 0035 (pause-delivery-area on each tenant's active Owner)
     // ⚠️ 14 v0.3 R-1: + 1 each by 0040 (manage-suppliers on each tenant's active Owner)
-    expect(await versions(q)).toEqual({ tA: before.tA! + 8, tB: before.tB! + 7, tC: before.tC! + 7 });
+    // 15 v0.3 R-1: + 1 each by 0041 (order-stock)
+    expect(await versions(q)).toEqual({ tA: before.tA! + 9, tB: before.tB! + 8, tC: before.tC! + 8 });
     expect((await q(`SELECT count(*)::int AS n FROM config_audit`)).rows[0]).toEqual({ n: 0 });
   });
 

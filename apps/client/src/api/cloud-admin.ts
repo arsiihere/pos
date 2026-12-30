@@ -1,3 +1,4 @@
+import type { MenuVideoWire } from '@pos/events';
 import type {
   AdminBranch,
   AdminCategory,
@@ -36,7 +37,12 @@ import type {
   CreateDealRequest,
   DealBranchWire,
   DeliveryPricesData,
+  StockMoneyData,
   StockShortageData,
+  BranchFormsData,
+  PutBranchFormsRequest,
+  FormDaysData,
+  FormDayData,
   KeepDeliveryPriceBody,
   DealWire,
   CreateOwnerSupplierRequest,
@@ -86,6 +92,8 @@ import type {
   StaffWire,
   StockItemBranchWire,
   StockItemWire,
+  StockOrderingWire,
+  PutStockOrderingRequest,
   TeamNode,
   VariantGroupWire,
   CostWire,
@@ -122,6 +130,8 @@ import type {
   DeliveryChargeRuleWire,
   DeliverySettingsBody,
   DeliverySettingsWire,
+  PutTableQrBody,
+  TableQrWire,
 } from '@pos/events';
 
 // §8.1: the owner app's cloud client for §6.2–§6.16 and the 00 owner login. Tokens live in
@@ -360,12 +370,12 @@ export function createCloudAdmin(options: CloudAdminOptions) {
     const access = storage.getItem(ACCESS_KEY);
     const all: Record<string, string> = { ...headers };
     if (access !== null) all['Authorization'] = `Bearer ${access}`;
-    if (body !== undefined) all['Content-Type'] = 'application/json';
+    if (body !== undefined) all['Content-Type'] = body instanceof Blob ? body.type : 'application/json';
     try {
       const response = await fetchFn(base + path, {
         method,
         headers: all,
-        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+        ...(body === undefined ? {} : { body: body instanceof Blob ? body : JSON.stringify(body) }),
       });
       const reply = { status: response.status, body: await response.json() };
       if (!isUnavailable(reply)) setDown(false);
@@ -519,6 +529,24 @@ export function createCloudAdmin(options: CloudAdminOptions) {
         return null;
       }
     },
+    // 02q §5.4: the photo of a dish or a deal
+    putMenuPhoto: (targetId: string, body: { content_type: 'image/webp' | 'image/jpeg' | 'image/png'; data_base64: string }) =>
+      call<{ photo: { sha256: string } | null }>('PUT', `/v1/admin/menu-photos/${id(targetId)}`, body),
+    deleteMenuPhoto: (targetId: string) => call<{ photo: null }>('DELETE', `/v1/admin/menu-photos/${id(targetId)}`),
+    /** 02q B-32: the file as it is */
+    menuVideo: (targetId: string) => call<{ video: MenuVideoWire | null }>('GET', `/v1/admin/menu-videos/${id(targetId)}`),
+    putMenuVideo: (targetId: string, file: Blob) => call<{ video: MenuVideoWire | null }>('PUT', `/v1/admin/menu-videos/${id(targetId)}`, file),
+    deleteMenuVideo: (targetId: string) => call<{ video: null }>('DELETE', `/v1/admin/menu-videos/${id(targetId)}`),
+    /** the stored file, or null (none, or not reachable) */
+    async menuPhoto(targetId: string): Promise<Blob | null> {
+      const access = storage.getItem(ACCESS_KEY);
+      try {
+        const response = await fetchFn(`${base}/v1/admin/menu-photos/${id(targetId)}`, { method: 'GET', headers: access === null ? {} : { Authorization: `Bearer ${access}` } });
+        return response.status === 200 ? await response.blob() : null;
+      } catch {
+        return null;
+      }
+    },
     listJurisdictions: (jurisdictionId?: string) =>
       call<{ jurisdictions: Jurisdiction[] }>(
         'GET',
@@ -616,6 +644,10 @@ export function createCloudAdmin(options: CloudAdminOptions) {
       ),
 
     // 08a §6.4–§6.7: the item page read, and its three appends (each with the form's Idempotency-Key)
+    /** 15 v0.3 O-1, O-3 (S-7): limits, safety and suppliers of an item at one branch; the whole row with its version, no key */
+    getStockOrdering: (stockItemId: string, branchId: string) => call<{ ordering: StockOrderingWire }>('GET', `/v1/admin/stock-items/${id(stockItemId)}/branches/${id(branchId)}/ordering`),
+    putStockOrdering: (stockItemId: string, branchId: string, body: PutStockOrderingRequest) =>
+      call<{ ordering: StockOrderingWire }>('PUT', `/v1/admin/stock-items/${id(stockItemId)}/branches/${id(branchId)}/ordering`, body),
     getStockItemInventory: (stockItemId: string, query: { branch_id?: string } = {}) =>
       call<StockItemInventoryData>('GET', `/v1/admin/stock-items/${id(stockItemId)}/inventory${queryString(query)}`),
     createItemUnit: (stockItemId: string, body: CreateItemUnitRequest, key: string) =>
@@ -623,7 +655,13 @@ export function createCloudAdmin(options: CloudAdminOptions) {
     createItemPrice: (stockItemId: string, body: CreateItemPriceRequest, key: string) =>
       call<ItemPriceCreated>('POST', `/v1/admin/stock-items/${id(stockItemId)}/prices`, body, key),
     // ⚠️ 08 v1.4.9 §3.7: a branch's delivery rates against the set prices, and "Keep my price" (the same PUT twice is the same answer)
+    getStockMoney: (branchId: string) => call<StockMoneyData>('GET', `/v1/admin/stock-money${queryString({ branch_id: branchId })}`), // 15 v0.4 O-47
     getStockShortage: (branchId: string) => call<StockShortageData>('GET', `/v1/admin/stock-shortage${queryString({ branch_id: branchId })}`), // 16 v0.2 K-9
+    // 17 v0.4 §6: the branch's forms (the whole list under its version), and what was filled
+    getBranchForms: (branchId: string) => call<BranchFormsData>('GET', `/v1/admin/branches/${id(branchId)}/forms`),
+    putBranchForms: (branchId: string, body: PutBranchFormsRequest) => call<BranchFormsData>('PUT', `/v1/admin/branches/${id(branchId)}/forms`, body),
+    getFormDays: (branchId: string) => call<FormDaysData>('GET', `/v1/admin/form-days${queryString({ branch_id: branchId })}`),
+    getFormDay: (dayId: string, branchId: string) => call<FormDayData>('GET', `/v1/admin/form-days/${id(dayId)}${queryString({ branch_id: branchId })}`),
     getDeliveryPrices: (branchId: string) => call<DeliveryPricesData>('GET', `/v1/admin/delivery-prices${queryString({ branch_id: branchId })}`),
     keepDeliveryPrice: (body: KeepDeliveryPriceBody) => call<{ branch_id: string; stock_item_id: string }>('PUT', '/v1/admin/delivery-prices/keep', body),
     createYield: (stockItemId: string, body: CreateYieldRequest, key: string) =>
@@ -723,6 +761,9 @@ export function createCloudAdmin(options: CloudAdminOptions) {
       call<MealPersonData>('PATCH', `/v1/admin/meal-people/${id(mealPersonId)}`, body, key),
     // ⚠️ 12 v1.4 §11 task 2b (01a v2.21 A-1): delivery settings, areas and charge rules per branch, the charge item per
     // tenant. Each PUT sends the whole document / list (a branch write, no Idempotency-Key).
+    // 02q §6.6: the whole document each time, with the version it was read at
+    getTableQr: (branchId: string) => call<{ table_qr: TableQrWire }>('GET', `${branch(branchId)}/table-qr`),
+    putTableQr: (branchId: string, body: PutTableQrBody) => call<{ table_qr: TableQrWire }>('PUT', `${branch(branchId)}/table-qr`, body),
     getDeliverySettings: (branchId: string) => call<{ settings: DeliverySettingsWire }>('GET', `${branch(branchId)}/delivery-settings`),
     putDeliverySettings: (branchId: string, body: DeliverySettingsBody) =>
       call<{ settings: DeliverySettingsWire }>('PUT', `${branch(branchId)}/delivery-settings`, body),

@@ -14,6 +14,7 @@ export type SupplierLineKind =
   | 'moved_out'
   | 'moved_in'
   | 'agreed'
+  | 'petty' // 15 v0.3 O-32: a part of the bill joined to petty cash
   | 'undone';
 
 export type SupplierSettle = 'later' | 'counter' | 'owner' | 'petty_cash';
@@ -32,7 +33,7 @@ export interface SupplierLine {
   bill_id: string | null;
   bill_date: string | null;
   settle: SupplierSettle | null;
-  /** the bill's amount after this line; null = to follow */
+  /** the bill's amount after this line, less what was taken off and joined to petty cash; null = to follow */
   amount_minor: number | null;
   /** `paid`: the bills it was given for */
   picks: readonly string[];
@@ -238,7 +239,7 @@ export function statementRows<L extends SupplierLine>(lines: readonly L[], from:
   for (const l of lines) {
     if (l.bill_id === null) continue;
     const before = last.get(l.bill_id);
-    if (l.kind === 'amount_written' && before?.kind === 'delivery' && before.amount_minor === null) {
+    if (l.kind === 'amount_written' && l.amount_minor !== null && before?.kind === 'delivery' && before.amount_minor === null) {
       lateAmount.set(before, l);
       folded.add(l);
     }

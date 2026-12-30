@@ -1,30 +1,30 @@
 # 04 Voids + Audit — Module Spec
 
-## The delivery rows name their order and rider (12r QA R-11) — v1.0.17
+## Door payments in the audit log (12r v0.9 §4.3) — v1.0.17
 
-**v1.0.17 — READY (2026-12-30, lead; QA finding R-11 of 12r).** On v1.0.16.
-
-| Row | Change |
-|---|---|
-| U-2 | §6.5: `bill_identifier` is also filled for **every** delivery row whose subject is an order: `delivery_marked_by_desk`, `delivery_came_back`, `delivery_came_back_corrected`, `delivery_bag_checked`, `delivery_address_changed`, `delivery_charge_set`, `delivery_pay_plan_changed`, `rider_slip_reprinted` and the five `door_payment_*`. `advance_staff_name` is also filled, with the rider's name, for `rider_settled`, `rider_short_repaid`, `rider_short_written_off`, `rider_marked_in`, `rider_marked_out`. The Activity log shows them as the target, and the CSV too. No new field, no new kind of statement, no migration, no event change; old rows get their names too. A raw reason code (`refused`) is shown in the words of the Came back reasons. |
-
-## Door payments in the audit log (12r v0.9 §4.3) — v1.0.16
-
-**v1.0.16 — READY (2026-12-29, with 12r, approved by the owner the same day; 12r phase 4).** On v1.0.15. The reasons are in [12r](12r_Rider_App_Spec_v0.9.md); markers "⚠️ Changed by 12r v0.9 (row U-1)" stand at each changed rule.
+**v1.0.17 — READY (2026-12-29, with 12r, approved by the owner the same day; 12r phase 4).** On v1.0.16. The reasons are in [12r](12r_Rider_App_Spec_v0.9.md); markers "⚠️ Changed by 12r v0.9 (row U-1)" stand at each changed rule.
 
 | Row | Change |
 |---|---|
 | U-1 (door payments) | §3.6: `door_payment_recorded`, `door_payment_returned`, `door_payment_resolved`, `door_payment_charged_to_rider`, `door_payment_charge_lifted`, one row per event of 12r §6.3. Ids, codes and amounts only: never a number, a note or a picture. |
 | U-1 (missing maps) | §3.6: `rider_settled` and `customer_archived` get the maps they never had. `rider_settled` names the orders where the cashier booked something else than the rider said (12r RC-7). `customer_archived` is built with 12r phase 5, with its event. |
 
-## The rider's phone at the counter (12r v0.9 §4.3) — v1.0.15
+## The rider's phone at the counter (12r v0.9 §4.3) — v1.0.16
 
-**v1.0.15 — READY (2026-12-29, with 12r, approved by the owner the same day; 12r phase 1).** On v1.0.14. The reasons are in [12r](12r_Rider_App_Spec_v0.9.md); markers "⚠️ Changed by 12r v0.9 (row U-1)" stand at each changed rule. The rest of row U-1 (door payments, `rider_settled`, `customer_archived`) comes with 12r phases 3 – 5.
+**v1.0.16 — READY (2026-12-29, with 12r, approved by the owner the same day; 12r phase 1).** On v1.0.15. The reasons are in [12r](12r_Rider_App_Spec_v0.9.md); markers "⚠️ Changed by 12r v0.9 (row U-1)" stand at each changed rule. The rest of row U-1 (door payments, `rider_settled`, `customer_archived`) comes with 12r phases 3 – 5.
 
 | Row | Change |
 |---|---|
 | U-1 (bag, correction) | §3.6: `delivery_bag_checked` (`DeliveryBagChecked`, 12r RC-8) and `delivery_came_back_corrected` (`DeliveryDelivered` with `after_came_back`, 12r RC-9). |
 | U-1 (RC-6) | §3.6: `delivery_marked_by_desk`, so far without a map, is written for `by: 'desk'` from 12 #3. `SettleRider`'s own Delivered carries no `by` and writes no row. A Came back keeps its one row `delivery_came_back`, whoever marked it; the detail gains `by`. |
+
+## Orders to suppliers (15 v0.3 §4) — v1.0.15
+
+**v1.0.15 — READY (2026-12-29, with 15 v0.3; 08e Phase 8A, N-6 and N-7).** On v1.0.14. The rules are in [15](15_Purchase_Orders_Spec_v0.3.md); markers "⚠️ 15 v0.3 (row X)" stand in the code.
+
+| Row | Change |
+|---|---|
+| A-1 | Audit actions for the commands of 15 part A (order sent, moved, lines closed), written like the others in the same transaction: ids and amounts, never a name, a phone number or a note. |
 
 ## Suppliers and khata (14 v0.3 §4) — v1.0.14
 

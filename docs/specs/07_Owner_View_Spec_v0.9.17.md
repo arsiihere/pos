@@ -1,20 +1,22 @@
 # 07 — Owner View (hub page, cloud sync, owner app) — Spec v0.9.17
 
-## The riders' sealed messages pass through the cloud (12r v0.10 §4.3) — v0.9.17
+## Who carries a payment that never came (12r v0.9 §4.3) — v0.9.17
 
-**v0.9.17 — READY (2026-12-30, with 12r, approved by the owner 2026-12-29; 12r phase 7).** On v0.9.16. The reasons are in [12r](12r_Rider_App_Spec_v0.10.md) §3.11; the marker "⚠️ Changed by 12r v0.10 (row O-1)" stands at OQ-6. No code of this module changes.
-
-| Row | Change |
-|---|---|
-| O-1 | OQ-6 gets a note: while a branch has "Riders work over mobile data" on, its riders' messages pass through the cloud **sealed** (AES-256-GCM, a key only the phone and the hub have). They wait in the memory of the cloud process for at most 1 h and are never in its database, files or logs. The cloud sees device ids, times and sizes, and cannot read a name, phone, address, payment number or position. |
-
-## Who carries a payment that never came (12r v0.9 §4.3) — v0.9.16
-
-**v0.9.16 — READY (2026-12-29, with 12r, approved by the owner the same day; 12r phase 4).** On v0.9.15. The reasons are in [12r](12r_Rider_App_Spec_v0.9.md); the marker "⚠️ Changed by 12r v0.9 (row O-2)" stands at the changed rule.
+**v0.9.17 — READY (2026-12-29, with 12r, approved by the owner the same day; 12r phase 4).** On v0.9.16. The reasons are in [12r](12r_Rider_App_Spec_v0.9.md); the marker "⚠️ Changed by 12r v0.9 (row O-2)" stands at the changed rule.
 
 | Row | Change |
 |---|---|
 | O-2 | §3.4 leakage, "not received": the list names the cashier only while a Cashier charge stands (05 v1.0.107 B-1 (e): `cashier_from` set, `cashier_until` not). A payment charged to the rider or the restaurant names no cashier (12r DP-12). Payments that are not door payments read as today. |
+
+## Tasks and forms (17 v0.4 §9) — v0.9.16
+
+**v0.9.16 — READY (2026-12-30, with 17 v0.4; 08e Phase 9, N-1).** On v0.9.15. The rules are in [17](17_Tasks_and_Forms_Spec_v0.4.md); markers "⚠️ 17 v0.4 (row X)" stand in the code.
+
+| Row | Change |
+|---|---|
+| T-7 | §5.3: the owner day gains optional `forms`: `null` = no forms that day, absent = an older hub. **Deploy the cloud before any hub that writes it.** One statement more for a day's build. The five sales reads leave the key out (17 §3). |
+| T-8 | §7.5, third named exception: notes and short texts of forms leave the hub through `withoutPhone`, read in one file of its own, `owner-view/forms.ts`, named in T24a. |
+| T-9 | The owner app's page "Tasks and forms" and the last 14 days (17 §8.1). |
 
 ## Stock shortage (16 v0.2 K-6, K-7) — v0.9.15
 
@@ -186,7 +188,7 @@
 | OQ-3 | "Needs your eye" thresholds are constants until 07c. | 12-11 |
 | OQ-4 | Baseline = the same weekday over the previous 4 closed dates. With fewer than 2, show "Not enough history yet". | 12-11 |
 | OQ-5 | Push every 60 s when something changed; otherwise send a heartbeat. | 12-11 |
-| OQ-6 | **May go to the cloud:** staff names, table codes, item names and Rs amounts. **Never:** buyer IDs, fiscal tokens, payment references, phones, car plates, customer names, free text. ⚠️ Changed by 12r v0.10 (row O-1): this is about what the cloud can **read or keep**. The riders' messages (12r §3.11) carry customer data through the cloud's memory sealed, for ≤ 1 h, never stored; the cloud has no key. | 12-11 |
+| OQ-6 | **May go to the cloud:** staff names, table codes, item names and Rs amounts. **Never:** buyer IDs, fiscal tokens, payment references, phones, car plates, customer names, free text. | 12-11 |
 | — | No staff ranking. | 12-11 |
 | B-2 | **Sales = Z `net_after_credits_minor`.** | 12-11 |
 | Split | 07 = sales, items, leakage, cash, alerts, sync and the owner app. Kitchen and People = 07k. | 12-11 |

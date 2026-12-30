@@ -87,6 +87,8 @@ export interface CostItem {
   // 08d v1.0.1 Dp-15 (additive): read from the snapshot item when present as a boolean, else absent (ignored)
   must_weigh_on_receipt?: boolean;
   track_piece_count?: boolean;
+  /** ⚠️ 15 v0.3 O-2: counted once a week, outside the daily sheet: 1 = Monday … 7; only with `is_a_item` false */
+  count_weekday?: number;
 }
 
 export interface CostUnit {
@@ -166,6 +168,7 @@ function parseItem(e: unknown): CostItem | null {
   const out: CostItem = { stock_item_id, kind, name, code, stock_unit, cost_category, is_a_item };
   if (typeof e.must_weigh_on_receipt === 'boolean') out.must_weigh_on_receipt = e.must_weigh_on_receipt; // Dp-15
   if (typeof e.track_piece_count === 'boolean') out.track_piece_count = e.track_piece_count; // Dp-15
+  if (isInt(e.count_weekday) && e.count_weekday >= 1 && e.count_weekday <= 7) out.count_weekday = e.count_weekday; // ⚠️ 15 v0.3 O-2
   return out;
 }
 

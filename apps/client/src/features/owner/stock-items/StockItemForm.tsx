@@ -1,6 +1,6 @@
-import { formatQuantity, parseQuantity } from '@pos/domain';
+import { parseQuantity } from '@pos/domain';
 import type { CostCategory, PatchStockItemRequest } from '@pos/events';
-import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import type { CloudAdmin, CloudError, StockItem, StockItemBranch, StockItemKind, StockUnit } from '../../../api/cloud-admin';
 import { usePhone } from '../../../app/phone';
 import { navigate } from '../../../app/router';
@@ -23,11 +23,15 @@ import { useBranchName } from '../branch';
 import { apiCode, BackLink, itemHref, referenceText } from '../c01';
 import { useCloudDown } from '../cloud';
 import { errorText, isKeyMismatch, useIdempotencyKey } from '../form';
+import { Choice } from '../ordering/Choice';
+import { LimitsPart, SuppliersPart } from '../ordering/OrderingCards';
+import { useOrdering } from '../ordering/useOrdering';
 import { RecipeInUse } from '../recipes/RecipeInUse';
 import { recipeInUseIds } from '../recipes/recipes';
 import { useDirtyForm, useLeave } from '../guard';
 import { Page } from '../Shell';
 import { loadStations, quantityAffix, quantityInput, unitOption, type StationsByBranch } from './stock';
+import { quantityText } from '../../../i18n/units';
 
 // 01c-S07 (§8 "Views", §6.6–§6.9; Q15, Q18): name, "Counted in" and "Keeps overnight" (POST with the form's
 // Idempotency-Key; PATCH with expected_version and only the changed fields), the unit-change notice before
@@ -41,6 +45,7 @@ const MAX_THRESHOLD = 1_000_000;
 // The branch rows and the dishes (01c) stay with Prepared stock items (I9).
 const KINDS: readonly StockItemKind[] = ['prepared', 'ingredient', 'packet'];
 const COST_CATEGORIES: readonly CostCategory[] = ['food', 'packaging', 'cleaning', 'beverage'];
+const WEEKDAYS = [1, 2, 3, 4, 5, 6, 7] as const; // 15 v0.3 O-2: 1 = Monday
 const CODE_RE = /^[A-Z0-9-]{1,16}$/;
 // §3.3: trim + uppercase; empty → null (cleared, never '').
 function codeValue(text: string): string | null {
@@ -71,16 +76,23 @@ export function StockItemForm({
   stockItemId,
   branchIds,
   initialKind = 'prepared',
+  limit = null,
+  limitBranch = null,
 }: {
   api: CloudAdmin;
   stockItemId: string;
   branchIds: readonly string[];
   // 08a §8.2: the kind a new stock item starts with (the list tab it was opened from).
   initialKind?: StockItemKind;
+  /** ⚠️ 15 v0.4 O-47: opened by "Set a limit", at this field of this branch */
+  limit?: 'days' | 'max' | null;
+  limitBranch?: string | null;
 }) {
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [generation, setGeneration] = useState(0);
+  // the branch whose limits were shown stays shown when the item is read again
+  const shownBranch = useRef<string | null>(null);
 
   const load = useCallback(async () => {
     const [found, stations] = await Promise.all([findStockItem(api, stockItemId), loadStations(api, branchIds)]);
@@ -115,7 +127,11 @@ export function StockItemForm({
       item={stockItemId === 'new' ? null : loaded.item}
       initialKind={initialKind}
       stations={loaded.stations}
+      branchIds={branchIds}
+      limit={limit}
+      limitBranch={limitBranch}
       back={back}
+      shownBranch={shownBranch}
       onReload={() => void load()}
     />
   );
@@ -143,7 +159,11 @@ function Editor({
   item,
   initialKind,
   stations,
+  branchIds,
+  limit,
+  limitBranch,
   back,
+  shownBranch,
   onReload,
 }: {
   api: CloudAdmin;
@@ -151,7 +171,11 @@ function Editor({
   item: StockItem | null;
   initialKind: StockItemKind;
   stations: StationsByBranch;
+  branchIds: readonly string[];
+  limit: 'days' | 'max' | null;
+  limitBranch: string | null;
   back: ReactNode;
+  shownBranch: { current: string | null };
   onReload: () => void;
 }) {
   const [name, setName] = useState(item?.name ?? '');
@@ -162,6 +186,7 @@ function Editor({
   const [code, setCode] = useState(item?.code ?? '');
   const [costCategory, setCostCategory] = useState<CostCategory>(item?.cost_category ?? 'food');
   const [aItem, setAItem] = useState(item?.is_a_item ?? false);
+  const [weekday, setWeekday] = useState<number | null>(item?.count_weekday ?? null); // 15 v0.3 O-2: never with aItem
   // 08d C-1 (S4, S17): the receiving flags as last ticked; what is sent is cut to what the cloud allows (below).
   const [weigh, setWeigh] = useState(item?.must_weigh_on_receipt ?? false);
   const [pieces, setPieces] = useState(item?.track_piece_count ?? false);
@@ -199,6 +224,7 @@ function Editor({
   const piecesAllowed = sentUnit !== 'piece' && kind !== 'packet';
   const sentWeigh = weighAllowed && weigh;
   const sentPieces = piecesAllowed && pieces;
+  const sentWeekday = prepared || aItem ? null : weekday; // 15 v0.3 O-2: the cloud's rule
   const patch: Omit<PatchStockItemRequest, 'expected_version'> = {};
   if (item !== null) {
     if (name.trim() !== item.name) patch.name = name.trim();
@@ -208,22 +234,33 @@ function Editor({
     if (codeValue(code) !== item.code) patch.code = codeValue(code);
     if (costCategory !== item.cost_category) patch.cost_category = costCategory;
     if (aItem !== item.is_a_item) patch.is_a_item = aItem;
+    if (sentWeekday !== (item.count_weekday ?? null)) patch.count_weekday = sentWeekday;
     if (sentWeigh !== item.must_weigh_on_receipt) patch.must_weigh_on_receipt = sentWeigh;
     if (sentPieces !== item.track_piece_count) patch.track_piece_count = sentPieces;
   }
-  const labels: Record<Field | 'carries_over' | 'kind' | 'cost_category' | 'is_a_item' | 'must_weigh_on_receipt' | 'track_piece_count', string> = {
+  const labels: Record<Field | 'carries_over' | 'kind' | 'cost_category' | 'is_a_item' | 'count_weekday' | 'must_weigh_on_receipt' | 'track_piece_count', string> = {
     name: t('stock_item.name'),
     stock_unit: t('stock_item.unit'),
     carries_over: t('stock_item.keeps_short'),
     kind: t('stock_item.f08a_kind'),
     code: t('stock_item.f08a_code'),
     cost_category: t('stock_item.f08a_cost_category'),
-    is_a_item: prepared ? t('stock_item.f08d_count_daily') : t('stock_inv.a_item'),
+    is_a_item: prepared ? t('stock_item.f08d_count_daily') : t('po.item.count'),
+    count_weekday: t('po.item.weekday'),
     must_weigh_on_receipt: t('stock_item.f08d_weigh'),
     track_piece_count: t('stock_item.f08d_pieces'),
   };
+  // 15 v0.3 O-1, O-3: only a bought item is ordered; a change of its unit is saved first, then its limits are entered
+  const ordered = !prepared && item !== null && item.kind !== 'prepared';
+  const orderable = ordered && sentUnit === item.stock_unit;
+  const cards = useOrdering({ api, stockItemId: item?.stock_item_id ?? '', unit: sentUnit, branchIds, startBranch: shownBranch.current ?? limitBranch, enabled: orderable });
+  shownBranch.current = cards.branchId;
+  // "Load again" at the limits: whoever changed them may have changed the item too; what else is typed here is not lost
+  const ordering = { ...cards, reload: Object.keys(patch).length === 0 && rowDirty.size === 0 && !cards.othersDirty ? onReload : cards.reload };
+  useRowSave(register, 'ordering', ordering.dirty, ordering.save);
   const changed = [
-    ...(item === null ? (name.trim() !== '' ? [labels.name] : []) : Object.keys(patch).map((k) => labels[k as keyof typeof labels])),
+    ...new Set(item === null ? (name.trim() !== '' ? [labels.name] : []) : Object.keys(patch).map((k) => labels[k as keyof typeof labels])),
+    ...(ordering.dirty ? [t('po.item.ordering')] : []),
     ...[...rowDirty].map(branchName),
   ];
   useDirtyForm(changed.length === 0 || gone ? null : { name: name.trim() || title, fields: changed });
@@ -318,6 +355,7 @@ function Editor({
           ...(sentCode === null ? {} : { code: sentCode }),
           cost_category: costCategory,
           is_a_item: aItem,
+          ...(sentWeekday === null ? {} : { count_weekday: sentWeekday }),
           // 08d C-1: the cloud's default is false, so only a ticked flag is sent
           ...(sentWeigh ? { must_weigh_on_receipt: true } : {}),
           ...(sentPieces ? { track_piece_count: true } : {}),
@@ -369,6 +407,12 @@ function Editor({
     }
     showError(result.error);
   }
+
+  // the page is long: a refused save is said at its top, so it goes there
+  const refused = stale || banner !== null || kindBlocked !== null;
+  useEffect(() => {
+    if (refused) document.querySelector('.pos-c01form')?.parentElement?.querySelector(':scope > .pos-banner')?.scrollIntoView?.({ block: 'center' });
+  }, [refused]);
 
   if (gone) return <StockItemGone api={api} back={back} />;
 
@@ -552,11 +596,14 @@ function Editor({
               onChange={setKeeps}
             />
           )}
-          {/* 08d C-1 (M-5, S2): on a prepared item is_a_item is "Count daily" (a tracked cooked item) */}
-          <div className="pos-field" data-a-item="">
-            <Switch checked={aItem} disabled={readOnly} label={t(prepared ? 'stock_item.f08d_count_daily' : 'stock_item.f08a_a_item')} onChange={setAItem} />
-            {prepared && <span className="pos-field__help">{t('stock_item.f08d_count_daily_help')}</span>}
-          </div>
+          {/* 08d C-1 (M-5, S2): on a prepared item is_a_item is "Count daily" (a tracked cooked item); ⚠️ 15 v0.3 O-2: the
+              others have three choices, in the card below */}
+          {prepared && (
+            <div className="pos-field" data-a-item="">
+              <Switch checked={aItem} disabled={readOnly} label={t('stock_item.f08d_count_daily')} onChange={setAItem} />
+              <span className="pos-field__help">{t('stock_item.f08d_count_daily_help')}</span>
+            </div>
+          )}
           {/* 08d C-1 (S4, S17): the receiving switches */}
           <div className="pos-section__head pos-section__head--sub">
             <h3>{t('stock_item.f08d_receiving')}</h3>
@@ -585,6 +632,64 @@ function Editor({
             </p>
           )}
         </section>
+
+        {!prepared && (
+          <div className="po-cols">
+            <section className="po-card" data-count="">
+              <h2>{t('po.item.count')}</h2>
+              <Choice<'day' | 'week' | 'not'>
+                label={t('po.item.count')}
+                options={[
+                  { value: 'day', label: t('po.item.count_day') },
+                  { value: 'week', label: t('po.item.count_week') },
+                  { value: 'not', label: t('po.item.count_not') },
+                ]}
+                value={aItem ? 'day' : weekday !== null ? 'week' : 'not'}
+                disabled={readOnly}
+                onChange={(next) => {
+                  setAItem(next === 'day');
+                  setWeekday(next === 'week' ? (weekday ?? item?.count_weekday ?? 1) : null);
+                }}
+              />
+              {sentWeekday !== null && (
+                <label className="pos-field">
+                  <span className="pos-field__label">{t('po.item.weekday')}</span>
+                  <select className="pos-select" name="count_weekday" value={sentWeekday} disabled={readOnly} onChange={(e) => setWeekday(Number(e.target.value))}>
+                    {WEEKDAYS.map((d) => (
+                      <option key={d} value={d}>
+                        {t(`po.item.weekday_${d}`)}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+              {orderable ? (
+                <LimitsPart ordering={ordering} unit={sentUnit} branchIds={branchIds} disabled={archived} limit={limit} />
+              ) : (
+                <p className="po-note" data-later="">{t(ordered ? 'po.item.after_unit' : 'po.item.after_create')}</p>
+              )}
+            </section>
+            {orderable && (
+              <section className="po-card" data-from="">
+                <h2>{t('po.item.from')}</h2>
+                <SuppliersPart ordering={ordering} unit={sentUnit} branchIds={branchIds} disabled={archived} />
+                {/* picture 55: the branch's setting is one tap away; it is changed on its own page (O-10) */}
+                <div className="po-foot">
+                  <span className="po-note">{t('po.item.branch_settings')}</span>
+                  <a
+                    href={`#/branches/${encodeURIComponent(ordering.branchId)}/settings`}
+                    onClick={(e) => {
+                      e.preventDefault();
+                      leave(() => navigate(`/branches/${encodeURIComponent(ordering.branchId)}/settings`));
+                    }}
+                  >
+                    {t('branches.order_approval')}
+                  </a>
+                </div>
+              </section>
+            )}
+          </div>
+        )}
 
         {(item === null ? prepared : item.kind === 'prepared') && (
         <section className="pos-section" data-branches="">
@@ -633,7 +738,7 @@ function Editor({
                     <div className="pos-list__name">
                       <strong>{drawer.name}</strong>
                       <span>
-                        {fill(t('stock_item.uses'), { qty: formatQuantity(drawer.quantity_per_sale_unit, item.stock_unit) })}
+                        {fill(t('stock_item.uses'), { qty: quantityText(drawer.quantity_per_sale_unit, item.stock_unit) })}
                       </span>
                     </div>
                     <a
@@ -797,7 +902,7 @@ function StockBranchRow({
         </span>
         {stored.low_stock_threshold !== null && (
           <span className="pos-chip">
-            {t('stock_item.alert_below')} <span className="num">{formatQuantity(stored.low_stock_threshold, unit)}</span>
+            {t('stock_item.alert_below')} <span className="num">{quantityText(stored.low_stock_threshold, unit)}</span>
           </span>
         )}
       </>

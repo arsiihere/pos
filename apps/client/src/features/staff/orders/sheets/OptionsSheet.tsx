@@ -15,6 +15,7 @@ import { WeightChoice, gramsOf, typed, type WeightMode } from './WeightChoice';
 import { weightStartMode } from '../actions/weighed';
 import { TkAddon, TkNote, TkQty, TkSecHead, TkSheetFoot, TkSheetHead, minutesOf, readyLine, TkSheet, useEnterPrimary } from './TkSheetParts';
 import { TkIco } from '../takeaway/icons';
+import { unitWord as unitName } from '../../../../i18n/units';
 
 // 02-D04 options sheet (handoff Options, OptionsUnmet, OptionsWeight, OptionsWeighLater; 02b §8 Ordering screen, §3.6;
 // 01c §3.4.8): variant as a segmented control with prices; groups with a rule pill (green when met, orange when
@@ -190,7 +191,7 @@ export function OptionsSheet(p: OptionsSheetProps) {
     const vgTitle = item.variant_group_id === null ? item.name : (p.config.variant_groups.find((v) => v.variant_group_id === item.variant_group_id)?.name ?? item.name);
     const label = canAdd || violations.length === 0 ? t(editing ? 'is.save' : 'opt.add') : missingText(violations, groups);
     const showPrice = canAdd && m.kind === 'ok' ? money(m.minor) : canAdd && m.kind === 'pending' ? priceText : null;
-    const unitWord = unit === 'g' ? 'kg' : 'L';
+    const unitWord = unitName(unit === 'g' ? 'kg' : 'l');
     return (
       <TkSheet onEnter={add} sheet={p.sheet} onClose={p.onClose}>
         <TkSheetHead id="opt-t" name={vgTitle} sub={p.dayOpen === false ? null : readyLine(p.config, p.inputs, item.item_id)} onClose={p.onClose} />
@@ -203,7 +204,7 @@ export function OptionsSheet(p: OptionsSheetProps) {
                   const off = p.inputs !== null && !itemAvailability(v.item_id, p.inputs).orderable;
                   const vUnit = p.unitOf(v.item_id) ?? v.sale_unit;
                   const mins = minutesOf(p.inputs, v.item_id, v.cook_time_ms);
-                  const price = vUnit === 'piece' ? money(v.price_minor) : `${money(v.price_minor)} / ${vUnit === 'g' ? 'kg' : 'L'}`;
+                  const price = vUnit === 'piece' ? money(v.price_minor) : `${money(v.price_minor)} / ${unitName(vUnit === 'g' ? 'kg' : 'l')}`;
                   return (
                     <button key={v.item_id} type="button" role="radio" className="tk-var" aria-checked={v.item_id === item.item_id} aria-pressed={v.item_id === item.item_id} disabled={off} onClick={() => switchItem(v.item_id)}>
                       <b><bdi>{v.variant_name ?? v.name}</bdi></b>
@@ -345,7 +346,7 @@ export function OptionsSheet(p: OptionsSheetProps) {
         <div className="dlg__t">
           <h2 id="opt-t">{vgName ?? item.name}</h2>
           <div className="ac__who" dir="auto">
-            {weighed ? `${money(item.price_minor)} ${t(unit === 'g' ? 'menu.per.kg' : 'menu.per.l')} · ${fill(t('weight.rounds'), { unit: unit === 'ml' ? 'ml' : 'g' })}` : money(item.price_minor)}
+            {weighed ? `${money(item.price_minor)} ${t(unit === 'g' ? 'menu.per.kg' : 'menu.per.l')} · ${fill(t('weight.rounds'), { unit: unitName(unit === 'ml' ? 'ml' : 'g') })}` : money(item.price_minor)}
           </div>
         </div>
         <CloseX onClose={p.onClose} />
@@ -366,7 +367,7 @@ export function OptionsSheet(p: OptionsSheetProps) {
             </div>
           </div>
         )}
-        {weighed && <WeightChoice mode={mode} text={text} unit={unit === 'g' ? 'kg' : 'L'} canLater={item.requires_weighing} onMode={setMode} onText={setText} />}
+        {weighed && <WeightChoice mode={mode} text={text} unit={unitName(unit === 'g' ? 'kg' : 'l')} canLater={item.requires_weighing} onMode={setMode} onText={setText} />}
         {groups.map((g) => {
           const n = options.filter((o) => g.options.some((x) => x.option_id === o.option_id)).reduce((s, o) => s + o.quantity, 0);
           const met = n >= g.min_choices;
@@ -442,7 +443,7 @@ export function OptionsSheet(p: OptionsSheetProps) {
           </button>
         )}
         {weighed ? (
-          <b dir="auto">{quantity === null ? `${item.name} · ${money(item.price_minor)} ${t(unit === 'g' ? 'menu.per.kg' : 'menu.per.l')}` : `${quantity / 1000} ${unit === 'g' ? 'kg' : 'L'} × ${money(item.price_minor)}`}</b>
+          <b dir="auto">{quantity === null ? `${item.name} · ${money(item.price_minor)} ${t(unit === 'g' ? 'menu.per.kg' : 'menu.per.l')}` : `${quantity / 1000} ${unitName(unit === 'g' ? 'kg' : 'l')} × ${money(item.price_minor)}`}</b>
         ) : (
           <span className="step" role="group" aria-label={t('cart.quantity')}>
             <button type="button" aria-label={t('cart.less')} disabled={units <= 1} onClick={() => setUnits((u) => Math.max(1, u - 1))}>

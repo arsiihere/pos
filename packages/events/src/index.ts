@@ -21,8 +21,10 @@ export * from './events/staff/SessionEnded.v1.js';
 export * from './events/staff/StaffPinLockedOut.v1.js';
 export * from './events/staff/PinLockoutCleared.v1.js';
 export * from './config.js';
+export * from './billing-rules.js'; // 05 §4.5 A-1 (5), 12 DR-3
 // ⚠️ 12 v1.3 row A-1: the delivery config wires and the snapshot key
 export * from './config-delivery.js';
+export * from './config-table-qr.js'; // 02q §5.3
 export * from './events/hub/BranchConfigApplied.v1.js';
 export * from './events/hub/BusinessDayOpened.v1.js';
 export * from './events/hub/BusinessDayOpened.v2.js';
@@ -52,8 +54,11 @@ export * from './admin/menu-variants.js';
 export * from './admin/inventory.js';
 export * from './admin/recipes.js';
 export * from './admin/meal-people.js'; // 08c §6.8
+export * from './admin/menu-photos.js'; // 02q §5.4
+export * from './admin/table-qr.js'; // 02q §6.6
 export * from './admin/delivery-prices.js'; // 08 v1.4.9 §3.7
 export * from './admin/stock-shortage.js'; // 16 v0.2 K-9
+export * from './admin/stock-money.js'; // 15 v0.4 O-47
 export * from './owner-view/owner-day.js'; // 07 v0.9.1 §5.3
 export * from './owner-view/push.js'; // 07 v0.9.3 §6.2: the push contract
 export * from './alerts.js';
@@ -130,6 +135,9 @@ export * from './events/table/TableOrderingEnded.v1.js'; // ⚠️ 02a v1.1.25 D
 export * from './events/table/TableHolderChanged.v1.js';
 export * from './events/table/TableMoved.v1.js';
 export * from './events/table/TablesMerged.v1.js';
+export * from './events/table/TableQrCodeSet.v1.js'; // 02q §5.2
+export * from './events/table/GuestBillAsked.v1.js';
+export * from './events/table/GuestOrdersPaused.v1.js';
 export * from './events/table/SeatingSplit.v1.js';
 export * from './events/table/BillRequested.v1.js';
 export * from './events/table/TableCleaned.v1.js';
@@ -271,8 +279,11 @@ export * from './events/inventory/DailySheetClosed.v1.js';
 // 08 v1.4 Part D §4.2, §6: TodaysCostWire, the command payloads / results and the device query wires
 export * from './inventory/wire.js';
 export * from './suppliers/wire.js';
+export * from './suppliers/petty-joins.js'; // ⚠️ 15 v0.3 §3.5
+export * from './purchase/wire.js';
 export * from './suppliers/push.js';
 export * from './admin/suppliers.js';
+export * from './admin/stock-ordering.js'; // 15 v0.3 O-1, O-3
 export * from './events/supplier/parts.js'; // ⚠️ 14 v0.3 §5
 export * from './events/supplier/SupplierAdded.v1.js'; // ⚠️ 14 v0.3 §5
 export * from './events/supplier/SupplierOpeningEntered.v1.js'; // ⚠️ 14 v0.3 §5
@@ -284,4 +295,18 @@ export * from './events/supplier/SupplierEntryUndone.v1.js'; // ⚠️ 14 v0.3 �
 export * from './events/supplier/SupplierBillMarked.v1.js'; // ⚠️ 14 v0.3 §5
 export * from './events/supplier/SupplierBalanceAgreed.v1.js'; // ⚠️ 14 v0.3 §3.9 (7B)
 export * from './events/supplier/DeliverySupplierChanged.v1.js'; // ⚠️ 14 v0.3 §5
+export * from './events/purchase/parts.js'; // ⚠️ 15 v0.3 §5
+export * from './events/purchase/PurchaseOrderSent.v1.js'; // ⚠️ 15 v0.3 §5
+export * from './events/purchase/PurchaseOrderMoved.v1.js'; // ⚠️ 15 v0.3 §5
+export * from './events/purchase/PurchaseOrderLinesClosed.v1.js'; // ⚠️ 15 v0.3 §5
+export * from './events/purchase/PettyCashJoined.v1.js'; // ⚠️ 15 v0.3 O-31
+export * from './events/purchase/PettyCashUnjoined.v1.js'; // ⚠️ 15 v0.3 O-33
+export * from './forms/schema.js'; // ⚠️ 17 v0.4 §3
+export * from './forms/wire.js'; // ⚠️ 17 v0.4 §5
+export * from './forms/owner-day.js'; // ⚠️ 17 v0.4 §6
+export * from './admin/forms.js'; // ⚠️ 17 v0.4 §6
+export * from './events/form/parts.js'; // ⚠️ 17 v0.4 §4
+export * from './events/form/DayFormsTaken.v1.js'; // ⚠️ 17 v0.4 §4
+export * from './events/form/FormFieldAnswered.v1.js'; // ⚠️ 17 v0.4 §4
+export * from './events/form/FormSubmitted.v1.js'; // ⚠️ 17 v0.4 §4
 export * from './rider-relay/wire.js'; // ⚠️ 12r v0.9 §6.12

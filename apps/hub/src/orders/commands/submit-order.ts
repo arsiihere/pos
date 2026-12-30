@@ -13,6 +13,7 @@ import { queueTakeawaySlipOnSubmit, type SubmitSlipResult } from '../../print/sl
 import { commandRegistry } from '../../commands/route.js';
 import { hubTime } from '../../lib/hub-time.js';
 import { itemAvailability } from '../../projections/item-availability.js';
+import { newOrderCashDue } from '../../billing/defaults.js';
 import { branchConfig } from '../../sync/branch-config-holder.js';
 import { openSeatingForSubmit, staffCoversTableFloor } from '../../tables/commands/open-table.js';
 import { requireLock } from '../../tables/lock.js';
@@ -67,7 +68,7 @@ export const PayloadObject = z
     table_id: z.string().min(1).optional(),
     seating_id: z.string().min(1).optional(),
     // ⚠️ 02b v1.0.42 DN-2 §3.2 step 2 (DN-G2): a FREE table, opened by this submit (in place of table_id + seating_id)
-    open_table: z.object({ table_id: z.string().min(1), party_size: z.number().int().min(1).max(50) }).strict().optional(),
+    open_table: z.object({ table_id: z.string().min(1), party_size: z.number().int().min(1).max(50), guest_visit: z.string().min(1).max(64).optional() }).strict().optional(),
     // ⚠️ 02b v1.0.25 §3.2 step 2b (M-1 (c); 03c v1.0.16 Q-TK-1): `print_slip` = Send · pay later (default false)
     takeaway: z.object({ customer_name: z.string().min(1).max(40).optional(), phone: Phone.optional(), print_slip: z.boolean().optional() }).strict().optional(),
     parking: z
@@ -215,7 +216,39 @@ interface SubmitDeliveryResult {
   address_saved: boolean;
 }
 
-function handle(ctx: CommandCtx, payload: Payload, log: FastifyInstance['log'], deliveryReady: () => boolean): { events: EventDraft[]; result: SubmitResult & { delivery?: SubmitDeliveryResult } } {
+type SubmitOutcome = { events: EventDraft[]; result: SubmitResult & { delivery?: SubmitDeliveryResult } };
+
+/**
+ * 02q §4.3 X-6 (02b §3.2 steps 2b – 11): what the caller has settled before the round is built. `input` is the payload
+ * as the build reads it (the seating filled in, a delivery's charge line and pickup).
+ */
+export interface RoundInput {
+  /** the caller's one clock read, so that its checks and the plan use the same moment */
+  time: ReturnType<typeof hubTime>;
+  payload: Payload;
+  input: SubmitInput;
+  delivery: { root: DeliveryRoot | null; charge: SubmitInput['delivery_charge'] };
+  /** 02q §5.2: a guest's round. Absent = the staff's */
+  guest?: GuestRound;
+}
+
+/** 02q §5.2, §3.8, §3.9: who sent it, and per cart line (by the id it is ordered under) what goes with its ItemAdded. */
+export interface GuestRound {
+  visit_id: string;
+  member_id: string;
+  lines: ReadonlyMap<string, { wanted_g: number | null; suggested_from: string | null; units: ReadonlyArray<{ member_id: string; units: number }> }>;
+}
+
+/** 02q §4.3 X-6: the seat of the round. Dine-in only; the other order types pass `NO_SEAT`. */
+export interface RoundSeat {
+  /** the caller's table events (TableOpened, TableLocked), appended before OrderPlaced */
+  drafts: EventDraft[];
+  primary_table_id: string | null;
+  seating_id: string | null;
+}
+const NO_SEAT: RoundSeat = { drafts: [], primary_table_id: null, seating_id: null };
+
+function handle(ctx: CommandCtx, payload: Payload, log: FastifyInstance['log'], deliveryReady: () => boolean): SubmitOutcome {
   const state = ctx.state as EngineState;
   const db = ctx.tx.db;
   // ⚠️ 02b v1.0.42 DN-2 §3.2 step 2 (DN-G2): online only — a queued submit never opens a table (D1-42; 02a P-1b)
@@ -224,11 +257,10 @@ function handle(ctx: CommandCtx, payload: Payload, log: FastifyInstance['log'], 
   }
   let payloadInput: SubmitInput = payload;
 
-  // Step 1: an open day (O8); business_date from it.
+  // Step 1: an open day (O8).
   const dayStart = openDayStartMs(state);
   const config = branchConfig();
   if (dayStart === null || state.business_day === null || config === null) throw new DomainError('BUSINESS_DAY_NOT_OPEN');
-  const business_date = state.business_day.business_date;
   const { now_ms: now, utc_offset_ms } = hubTime(ctx.clock);
 
   // ⚠️ 12 v1.4 §3.3 (02b row Q-1 (c), (l)): a delivery — the billing gate and the branch setting first (409
@@ -259,9 +291,7 @@ function handle(ctx: CommandCtx, payload: Payload, log: FastifyInstance['log'], 
   if (payload.bill_order_id !== undefined) requireSeenBillOpen(db, payload.bill_order_id);
 
   // Step 2: dine-in seating (T18) and the lock (02a requireLock; AD-1: a queued call never takes or moves a lock).
-  let lockDrafts: EventDraft[] = [];
-  let primary_table_id: string | null = null;
-  let seating_id: string | null = null;
+  let seat = NO_SEAT;
   if (payload.order_type === 'dine_in' && payload.open_table !== undefined) {
     // ⚠️ 02b v1.0.42 DN-2 step 2 (e): a held round needs an open bill, and a FREE table has none (S6b-1)
     if (payload.hold === true) throw new DomainError('BILL_NOT_OPEN', { bill_id: null, state: 'none' });
@@ -273,23 +303,38 @@ function handle(ctx: CommandCtx, payload: Payload, log: FastifyInstance['log'], 
       throw new DomainError('PERMISSION_DENIED', { reason: 'outside_scope', table_ids: [table_id] });
     }
     // (b) – (d): 02a opens the seating in this batch; no requireLock (the lock is in its drafts)
-    const opened = openSeatingForSubmit(ctx, { table_id, party_size: payload.open_table.party_size, staff_id: actor });
-    lockDrafts = opened.drafts;
-    primary_table_id = opened.primary_table_id;
-    seating_id = opened.seating_id;
+    const opened = openSeatingForSubmit(ctx, { table_id, party_size: payload.open_table.party_size, staff_id: actor, guest_visit: payload.open_table.guest_visit });
+    seat = opened;
     const { open_table, ...rest } = payload;
     void open_table; // the event carries the opened table_id + seating_id, never the open_table input
-    payloadInput = { ...rest, table_id, seating_id };
+    payloadInput = { ...rest, table_id, seating_id: opened.seating_id };
   } else if (payload.order_type === 'dine_in') {
     const ref = { table_id: payload.table_id!, seating_id: payload.seating_id! };
     const seating = seatingOf(db, ref.table_id);
     if (seating === null || seating.seating_id !== ref.seating_id) throw new DomainError('TABLE_SEATING_CHANGED', ref);
     // ⚠️ Changed by 05 (row T-3 (3), H2-13), 02a v1.1.9 §4.2: a live submit passes a NEEDS_CLEANING seating (S-9 (b);
     // OrderPlaced re-occupies it); requireLock applies the live-only rule, so a queued replay keeps TABLE_NEEDS_CLEANING.
-    lockDrafts = requireLock(ctx.tx, ref, ctx, { allowBillClosed: true });
-    primary_table_id = seating.primary_table_id;
-    seating_id = seating.seating_id;
+    seat = { drafts: requireLock(ctx.tx, ref, ctx, { allowBillClosed: true }), primary_table_id: seating.primary_table_id, seating_id: seating.seating_id };
   }
+
+  return submitRound(ctx, { time: { now_ms: now, utc_offset_ms }, payload, input: payloadInput, delivery: { root, charge: deliveryCharge } }, seat, log);
+}
+
+/**
+ * 02q §4.3 X-6: the core of SubmitOrder (02b §3.2 from the addition's target to step 11), used by the staff command and
+ * by a guest's round. The caller has checked the open day, the seat and who may order; nothing here asks for a lock.
+ */
+export function submitRound(ctx: CommandCtx, round: RoundInput, seat: RoundSeat, log: FastifyInstance['log']): SubmitOutcome {
+  const { payload, input: payloadInput } = round;
+  const { root, charge: deliveryCharge } = round.delivery;
+  const { drafts: lockDrafts, primary_table_id, seating_id } = seat;
+  const state = ctx.state as EngineState;
+  const db = ctx.tx.db;
+  const dayStart = openDayStartMs(state);
+  const config = branchConfig();
+  if (dayStart === null || state.business_day === null || config === null) throw new DomainError('BUSINESS_DAY_NOT_OPEN');
+  const business_date = state.business_day.business_date;
+  const { now_ms: now, utc_offset_ms } = round.time;
 
   // ⚠️ Changed by 05 (row Q-6): a takeaway addition names an order of this business date, takeaway, not cancelled; the
   // same statement reads its token, which the addition keeps (step 9). No lock (takeaway has none). Owner ruling R-34
@@ -323,7 +368,7 @@ function handle(ctx: CommandCtx, payload: Payload, log: FastifyInstance['log'], 
 
   // Step 5 (O5, §3.10, AD-8): the candidates the zone count covers are zone-served, the rest stay kitchen lines.
   const zone = zoneServe(db, primary_table_id, built.itemAdded, built.zoneCandidates);
-  const itemAdded = built.itemAdded.map((a) => (zone.served.has(a.order_item_id) ? { ...a, served_from_zone_id: zone.zone_id } : a));
+  const itemAdded = withGuest(round.guest, built.itemAdded).map((a) => (zone.served.has(a.order_item_id) ? { ...a, served_from_zone_id: zone.zone_id } : a));
   const proposed = { ...built.proposed, lines: built.proposed.lines.filter((l) => !zone.served.has(l.order_item_id)) };
   const kitchenAdded = itemAdded.filter((a) => !zone.served.has(a.order_item_id));
   const zoneAdded = itemAdded.filter((a) => zone.served.has(a.order_item_id));
@@ -384,6 +429,7 @@ function handle(ctx: CommandCtx, payload: Payload, log: FastifyInstance['log'], 
     sent_after_reconnect: ctx.queuedAt !== null,
     has_phone: phone !== null,
     has_food: itemAdded.some(isFoodLine),
+    ...(round.guest === undefined ? {} : { guest: { visit_id: round.guest.visit_id, member_id: round.guest.member_id } }),
   };
   const zoneIds = zoneAdded.map((a) => a.order_item_id);
   // ⚠️ 12 v1.4 §3.3: the customer read once (`known`, from the root's checks) and passed on
@@ -394,7 +440,7 @@ function handle(ctx: CommandCtx, payload: Payload, log: FastifyInstance['log'], 
   const delivered =
     root === null || link === null || charge === undefined || promised_at === null
       ? null
-      : deliveryDrafts(ctx, { root, order_id: payload.order_id, customer_id: link.customer_id, charge_line_id: charge.order_item_id, charge_minor: charge.line_total_minor ?? 0, promised_at, business_date, due_minor: itemAdded.reduce((sum, a) => sum + (a.line_kind === 'deal_part' ? 0 : (a.line_total_minor ?? 0)), 0) });
+      : deliveryDrafts(ctx, { root, order_id: payload.order_id, customer_id: link.customer_id, charge_line_id: charge.order_item_id, charge_minor: charge.line_total_minor ?? 0, promised_at, business_date, due_minor: submitCashDue(config, business_date, itemAdded) });
   const events: EventDraft[] = [
     ...lockDrafts,
     onOrder('OrderPlaced', placed),
@@ -418,7 +464,7 @@ function handle(ctx: CommandCtx, payload: Payload, log: FastifyInstance['log'], 
   // §7 logs: ids, type, counts and queued only; never names, phones or totals.
   ctx.tx.onCommit(() => {
     // line_count counts every ItemAdded (option children and deal parts included).
-    log.info({ order_id: payload.order_id, command_type: 'SubmitOrder', order_type: payload.order_type, line_count: itemAdded.length, queued: ctx.queuedAt !== null }, 'order submitted');
+    log.info({ order_id: payload.order_id, command_type: round.guest === undefined ? 'SubmitOrder' : 'GuestSend', order_type: payload.order_type, line_count: itemAdded.length, queued: ctx.queuedAt !== null }, 'order submitted');
   });
 
   // ⚠️ Step 10a (02b v1.0.25, M-1 (c); 03c v1.0.16 Q-TK-2; owner ruling R6: a slip only for pay-later takeaway): with
@@ -675,6 +721,28 @@ export function soldOutDetails(
   return { item_id: line.item_id, available };
 }
 
+/** 02q §3.8: the units of a split line are dealt to its parts in the order they were added; on a deal, to the header only. */
+function withGuest(guest: GuestRound | undefined, items: readonly ItemAddedPayload[]): readonly ItemAddedPayload[] {
+  if (guest === undefined) return items;
+  const left = new Map([...guest.lines].map(([id, l]) => [id, l.units.map((u) => ({ ...u }))]));
+  return items.map((a) => {
+    const id = a.part_of ?? a.order_item_id;
+    const line = guest.lines.get(id);
+    if (line === undefined) return a;
+    const guest_units: Array<{ member_id: string; units: number }> = [];
+    for (let n = a.quantity ?? 1; n > 0; ) {
+      const first = left.get(id)![0];
+      if (first === undefined) break;
+      const take = Math.min(n, first.units);
+      guest_units.push({ member_id: first.member_id, units: take });
+      n -= take;
+      first.units -= take;
+      if (first.units === 0) left.get(id)!.shift();
+    }
+    return { ...a, ...(line.wanted_g === null ? {} : { wanted_g: line.wanted_g }), ...(line.suggested_from === null ? {} : { suggested_from: line.suggested_from }), guest_units };
+  });
+}
+
 export function registerSubmitOrder(app: FastifyInstance, deps?: Pick<HubDeps, 'deliveryBillingReady'>): void {
   commandRegistry(app).register(
     defineCommand({
@@ -713,4 +781,10 @@ function requireOpenBillForHold(db: Database.Database, seating_id: string | null
     .get({ seating_id, bill_key }) as { open_n: number; all_n: number };
   if (r.open_n > 0) return;
   throw new DomainError('BILL_NOT_OPEN', { bill_id: null, state: r.all_n > 0 ? 'closed' : 'none' });
+}
+
+/** 12 DR-3 (02q QA P1-18): the key's cash due at submit, with its tax and rounding, as its bill will ask (0 statements). */
+function submitCashDue(config: BranchConfig, business_date: string, items: readonly ItemAddedPayload[]): number {
+  const lines = items.filter((a) => a.line_kind !== 'deal_part').map((a) => ({ amount_minor: a.line_total_minor ?? 0, tax_class_id: a.tax_class_id ?? null }));
+  return newOrderCashDue(config, business_date, lines)?.due_minor ?? lines.reduce((sum, l) => sum + l.amount_minor, 0);
 }

@@ -73,6 +73,8 @@ const ORDER_ERRORS: Record<string, MessageKey> = {
 export function orderErrorKey(error: HubError): MessageKey {
   // ⚠️ 12r QA R-12 (12r v0.10 RC-8): a Came back is frozen only while its bag is not answered
   if (error.kind === 'api' && error.code === 'DELIVERY_BILL_FROZEN' && error.details['state'] === 'came_back') return 'errors.bag_not_checked';
+  // ⚠️ 02b v1.0.71 LF-2 (QA P1-5)
+  if (error.kind === 'api' && error.code === 'ITEM_WRONG_STAGE' && error.details['stage'] === 'weight_pending') return 'ph.weigh_first';
   if (error.kind === 'api' && Object.hasOwn(ORDER_ERRORS, error.code)) return ORDER_ERRORS[error.code]!;
   return tableErrorKey(error);
 }

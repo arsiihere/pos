@@ -123,6 +123,18 @@ describe('settleBills (P-11)', () => {
     expect(settleBills(lines).advance_minor).toBe(9_000);
   });
 
+  it('[15 O-32] joined to petty cash: 10,000 less 4,000 is 6,000 open; undone it is 10,000; more joined than the bill joins the other money', () => {
+    const at = { bill_id: 'B1', bill_date: '2026-12-28', settle: 'later' as const };
+    const j = line('petty', -4_000, '2026-12-28', { ...at, amount_minor: 6_000 });
+    const lines = [bill('B1', 10_000, '2026-12-28'), j];
+    expect(balanceOf(lines)).toBe(6_000);
+    expect(open(lines)).toEqual({ B1: [6_000, 'open'] });
+    expect(settleBills([...lines, paid(6_000, '2026-12-28', ['B1'])]).bills).toMatchObject([{ open_minor: 0, state: 'paid' }]);
+    expect(open([...lines, undo(j, { amount_minor: 10_000 })])).toEqual({ B1: [10_000, 'open'] });
+    const lower = settleBills([...lines, line('amount_changed', -6_200, '2026-12-28', { ...at, amount_minor: -200 })]);
+    expect([lower.bills[0]!.open_minor, lower.advance_minor]).toEqual([0, 200]);
+  });
+
   it('always: what is open less the advance is the balance (random histories)', () => {
     let seed = 7;
     const rnd = (max: number) => (seed = (seed * 1_103_515_245 + 12_345) % 2_147_483_648) % max;
@@ -132,10 +144,11 @@ describe('settleBills (P-11)', () => {
         const date = `2026-12-${String(1 + rnd(28)).padStart(2, '0')}`;
         const bills = lines.filter((l) => l.kind === 'delivery');
         const some = bills.length === 0 ? null : bills[rnd(bills.length)]!;
-        const what = rnd(6);
+        const what = rnd(7);
         if (what < 2 || some === null) lines.push(bill(`R${round}-${i}`, rnd(5) === 0 ? null : 1 + rnd(9_000), date));
         else if (what === 2) lines.push(paid(1 + rnd(12_000), date, rnd(2) === 0 ? [] : [some.bill_id!]));
         else if (what === 3) lines.push(line('reduced', -(1 + rnd(3_000)), date, { bill_id: some.bill_id, bill_date: some.bill_date, settle: 'later', amount_minor: some.amount_minor }));
+        else if (what === 6) lines.push(line('petty', -(1 + rnd(3_000)), date, { bill_id: some.bill_id, bill_date: some.bill_date, settle: 'later', amount_minor: some.amount_minor }));
         else if (what === 4) lines.push(line('money_back', 1 + rnd(6_000), date));
         else {
           const money = lines.filter((l) => (l.kind === 'paid' || l.kind === 'money_back') && !lines.some((u) => u.undoes_entry_id === l.entry_id));
@@ -184,6 +197,20 @@ describe('statementRows (P-39)', () => {
     const at = { bill_id: 'B1', bill_date: '2026-12-20', settle: 'later' as const };
     const again = [...lines, line('amount_changed', -22_000, '2026-12-20', { ...at, amount_minor: null }), line('amount_written', 21_000, '2026-12-20', { ...at, amount_minor: 21_000 })];
     expect(statementRows(again, '2026-12-01', '2026-12-31').rows.map((r) => r.line.kind)).toEqual(['delivery', 'paid', 'amount_changed', 'amount_written', 'paid', 'undone']);
+  });
+});
+
+describe('[15 O-34] a delivery that was not paid from petty cash after all', () => {
+  const at = { bill_id: 'B1', bill_date: '2026-12-20' };
+  const made = (amount_minor: number | null) => bill('B1', amount_minor, '2026-12-20', { debt_minor: 0, settle: 'petty_cash' });
+  it('owes from then on, in a row of its own; to follow, the amount that comes later has its own row too', () => {
+    const now = [made(10_000), line('amount_written', 10_000, '2026-12-20', { ...at, settle: 'later', amount_minor: 10_000 })];
+    expect(settleBills(now).bills).toMatchObject([{ open_minor: 10_000, state: 'open' }]);
+    expect(statementRows(now, '2026-12-01', '2026-12-31').rows.map((r) => [r.line.kind, r.debt_minor])).toEqual([['delivery', 0], ['amount_written', 10_000]]);
+    const follow = [made(null), line('amount_written', 0, '2026-12-20', { ...at, settle: 'later', amount_minor: null })];
+    expect(settleBills(follow).bills).toMatchObject([{ state: 'to_follow' }]);
+    const written = [...follow, line('amount_written', 9_000, '2026-12-20', { ...at, settle: 'later', amount_minor: 9_000 })];
+    expect(statementRows(written, '2026-12-01', '2026-12-31').rows.map((r) => [r.line.kind, r.debt_minor, r.written])).toEqual([['delivery', 0, null], ['amount_written', 0, null], ['amount_written', 9_000, null]]);
   });
 });
 

@@ -76,12 +76,21 @@ export type OwnerRoute =
   | { name: 'delivery_prices' }
   // ⚠️ 16 v0.2 K-8: Menu → Stock shortage (per branch)
   | { name: 'stock_shortage' }
+  // ⚠️ 15 v0.4 O-47: Menu → Money in stock (per branch)
+  | { name: 'stock_money' }
   // ⚠️ 14 v0.3 P-33: Restaurant → Suppliers (per branch)
   | { name: 'suppliers' }
   | { name: 'suppliers_lowered' }
   | { name: 'supplier'; id: string }
+  // 17 v0.4 C-30: Restaurant → Tasks and forms (per branch)
+  | { name: 'forms' }
+  | { name: 'form_new' }
+  | { name: 'form_edit'; id: string }
+  | { name: 'form_days' }
+  | { name: 'form_day'; id: string }
   // ⚠️ 12 v1.4 §11 task 2b: Restaurant → Delivery (per branch)
-  | { name: 'delivery' };
+  | { name: 'delivery' }
+  | { name: 'table_qr' }; // 02q §6.6
 
 const FIXED: Record<string, OwnerRoute> = {
   '/staff': { name: 'staff' },
@@ -100,9 +109,14 @@ const FIXED: Record<string, OwnerRoute> = {
   '/meal-people': { name: 'meal_people' },
   '/delivery-prices': { name: 'delivery_prices' },
   '/stock-shortage': { name: 'stock_shortage' },
+  '/stock-money': { name: 'stock_money' },
   '/suppliers': { name: 'suppliers' },
   '/suppliers/lowered': { name: 'suppliers_lowered' },
   '/delivery': { name: 'delivery' },
+  '/forms': { name: 'forms' },
+  '/forms/new': { name: 'form_new' },
+  '/forms/days': { name: 'form_days' },
+  '/table-qr': { name: 'table_qr' },
 };
 
 // 01b §8, B05: while the owner must change the password every view redirects to #/account/password.
@@ -132,6 +146,10 @@ export function matchOwnerRoute(path: string): OwnerRoute | null {
   if (recipe !== null) return { name: 'recipe_edit', id: decodeURIComponent(recipe[1]!) };
   const supplier = /^\/suppliers\/([^/]+)$/.exec(path);
   if (supplier !== null) return { name: 'supplier', id: decodeURIComponent(supplier[1]!) };
+  const formDay = /^\/forms\/days\/([^/]+)$/.exec(path);
+  if (formDay !== null) return { name: 'form_day', id: decodeURIComponent(formDay[1]!) };
+  const form = /^\/forms\/([^/]+)$/.exec(path);
+  if (form !== null) return { name: 'form_edit', id: decodeURIComponent(form[1]!) };
   const settings = /^\/branches\/([^/]+)\/settings$/.exec(path);
   if (settings !== null) return { name: 'branch_settings', id: decodeURIComponent(settings[1]!) };
   return null;

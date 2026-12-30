@@ -31,9 +31,32 @@ export function undoDelivery0049(db: Database.Database): void {
   );
 }
 
-/** 12r v0.10 §5: undoes 0056_rider_money: its new tables and columns (the two ledger tables run again as they are). */
-function undoRiderMoney0056(db: Database.Database): void {
-  db.exec(['delivery_settled_orders', 'delivery_extra_cash', 'delivery_door_payments', 'door_payment_proofs', 'door_return_requests', 'rider_relay_keys' /* 0057 */, 'rider_track_chunks' /* 0058 */, 'delivery_door_returns' /* 0059 */].map((t) => `DROP TABLE IF EXISTS ${t};`).join(' '));
+/** Undoes 02q's 0058_guest_suggestions and 0057_table_qr: its tables and the new columns of orders and order_lines. */
+function undoTableQr0057(db: Database.Database): void {
+  db.exec(['qr_suggestion_shown', 'qr_carts', 'qr_members', 'qr_pauses', 'qr_bills', 'qr_party_joins', 'qr_parties', 'qr_visits', 'table_qr_codes'].map((t) => `DROP TABLE IF EXISTS ${t};`).join(' '));
+  for (const [table, column] of [['orders', 'guest_member_id'], ['order_lines', 'wanted_g'], ['order_lines', 'suggested_from'], ['order_lines', 'guest_units_json']]) {
+    if ((db.pragma(`table_info(${table})`) as Array<{ name: string }>).some((c) => c.name === column)) db.exec(`ALTER TABLE ${table} DROP COLUMN ${column}`);
+  }
+}
+
+/** Undoes 15 v0.3's 0056_petty_joins; `supplier_bills.petty_minor` goes with its table (0053). */
+function undoPettyJoins0056(db: Database.Database): void {
+  db.exec(['petty_joins', 'petty_join_parts', 'petty_since'].map((t) => `DROP TABLE IF EXISTS ${t};`).join(' '));
+}
+
+/** Undoes 15 v0.3's 0055_purchase_goods and 0054_purchase_orders. */
+function undoPurchase0054(db: Database.Database): void {
+  undoPettyJoins0056(db); // ⚠️ 15 v0.3 §5: 0056 first
+  for (const [table, column] of [['inventory_moves', 'charged_qty'], ['inventory_receipts', 'for_order']]) {
+    if ((db.pragma(`table_info(${table})`) as Array<{ name: string }>).some((c) => c.name === column)) db.exec(`ALTER TABLE ${table} DROP COLUMN ${column}`);
+  }
+  db.exec(['purchase_fills', 'purchase_orders', 'purchase_order_lines', 'purchase_number'].map((t) => `DROP TABLE IF EXISTS ${t};`).join(' '));
+  db.exec("DELETE FROM projection_checkpoints WHERE projection = 'purchase'"); // a real hub before 0054 has none
+}
+
+/** 12r v0.10 §5: undoes 0061_rider_money: its new tables and columns (the two ledger tables run again as they are). */
+function undoRiderMoney0061(db: Database.Database): void {
+  db.exec(['delivery_settled_orders', 'delivery_extra_cash', 'delivery_door_payments', 'door_payment_proofs', 'door_return_requests', 'rider_relay_keys' /* 0062 */, 'rider_track_chunks' /* 0063 */, 'delivery_door_returns' /* 0064 */].map((t) => `DROP TABLE IF EXISTS ${t};`).join(' '));
   for (const [table, columns] of [['rider_settlements', ['short_used_minor']], ['payment_verifications', ['charge', 'cashier_from', 'cashier_until', 'given_back_minor', 'cashier_minor']]] as const) {
     const cols = (db.pragma(`table_info(${table})`) as Array<{ name: string }>).map((c) => c.name);
     for (const c of columns) if (cols.includes(c)) db.exec(`ALTER TABLE ${table} DROP COLUMN ${c}`);
@@ -41,11 +64,11 @@ function undoRiderMoney0056(db: Database.Database): void {
 }
 
 /**
- * ⚠️ 12r v0.9 §5: undoes 0055_rider_outcomes (its table and delivery_keys' two columns). 0054_rider_device and the
+ * ⚠️ 12r v0.9 §5: undoes 0060_rider_outcomes (its table and delivery_keys' two columns). 0059_rider_device and the
  * delivery_texts rebuild need no undo: they only widen CHECKs and run again as they are.
  */
-function undoRiderOutcomes0055(db: Database.Database): void {
-  undoRiderMoney0056(db); // 12r v0.10 §5: 0056 first
+function undoRiderOutcomes0060(db: Database.Database): void {
+  undoRiderMoney0061(db); // 12r v0.10 §5: 0061 first
   db.exec('DROP TABLE IF EXISTS delivery_trip_orders');
   const cols = (db.pragma('table_info(delivery_keys)') as Array<{ name: string }>).map((c) => c.name);
   for (const c of ['rider_said', 'bag']) if (cols.includes(c)) db.exec(`ALTER TABLE delivery_keys DROP COLUMN ${c}`);
@@ -53,7 +76,8 @@ function undoRiderOutcomes0055(db: Database.Database): void {
 
 /** Undoes 14 v0.3's 0053_suppliers: its tables and petty_cash's two columns. */
 function undoSuppliers0053(db: Database.Database): void {
-  undoRiderOutcomes0055(db); // ⚠️ 12r v0.9 §5: 0055 first
+  undoRiderOutcomes0060(db); // ⚠️ 12r v0.9 §5: 0060 first
+  undoPurchase0054(db); // ⚠️ 15 v0.3 §5: 0054 first
   db.exec(['supplier_lines', 'supplier_bills', 'suppliers_added', 'supplier_day', 'supplier_texts', 'supplier_push'].map((t) => `DROP TABLE IF EXISTS ${t};`).join(' '));
   db.exec("DELETE FROM projection_checkpoints WHERE projection = 'suppliers'"); // a real hub before 0053 has none
   const cols = (db.pragma('table_info(petty_cash)') as Array<{ name: string }>).map((c) => c.name);
@@ -62,8 +86,9 @@ function undoSuppliers0053(db: Database.Database): void {
 
 /** Undoes 08 v1.4.6's 0051_inventory_reach: the opened days, the new columns and index of the 0043 tables. */
 function undoInventoryReach0051(db: Database.Database): void {
-  undoSuppliers0053(db); // ⚠️ 14 v0.3 §5: 0053 first
-  // ⚠️ 08 v1.4.8 §5.2: 0052 first
+  undoTableQr0057(db); // ⚠️ 02q §5.1: 0057 first
+  undoSuppliers0053(db); // ⚠️ 14 v0.3 §5: then 0053
+  // ⚠️ 08 v1.4.8 §5.2: then 0052
   db.exec('DROP TABLE IF EXISTS inventory_receipts');
   if ((db.pragma('table_info(inventory_item_cost)') as Array<{ name: string }>).some((c) => c.name === 'unpriced_qty')) db.exec('ALTER TABLE inventory_item_cost DROP COLUMN unpriced_qty');
   db.exec('DROP TABLE IF EXISTS inventory_opened_days; DROP INDEX IF EXISTS inventory_count_history_day;');

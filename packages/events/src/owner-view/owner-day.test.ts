@@ -21,6 +21,20 @@ describe('[07 §5.3] OwnerDaySchemaV1', () => {
     expect(parse(open).success).toBe(true);
   });
 
+  it('⚠️ [15 v0.4 T-26] with, without and with one of `buying` and `stock`; a name, a note or a phone has no place in them', () => {
+    const from = { supplier_id: 'V1', deliveries: 1, unpriced: 0, amount_minor: 680_000, came_qty: 4000, good_qty: 3000, bad_charged_qty: 1000, back_minor: 0, let_off_minor: 0, bad_not_charged_qty: 0, last: { business_date: '2026-12-24', amount_minor: 680_000, qty: 4000 }, orders: 3, short: 1, late: 1, no_answer: 0 };
+    const buying = { to: '2026-12-29', items: [{ stock_item_id: 'S1', stock_unit: 'g', no_supplier: 1, suppliers: [from] }] };
+    const item = { stock_item_id: 'S1', stock_unit: 'g', there: 60_000, counted: '2026-12-28', used: 84_000, sale_days: 14 };
+    const stock = { at: 1, dishes_left_out: 1, items: [item, { ...item, there: null, why: 'old', used: null, more_used: true }] };
+    const day = ownerDayFixture();
+    for (const keys of [{}, { buying }, { stock }, { buying, stock }]) expect(parse({ ...day, ...keys }).success).toBe(true);
+    for (const more of [{ name: 'x' }, { note: 'x' }, { phone: 'x' }]) {
+      expect(parse({ ...day, buying: { ...buying, items: [{ ...buying.items[0], suppliers: [{ ...from, ...more }] }] } }).success).toBe(false);
+      expect(parse({ ...day, stock: { ...stock, items: [{ ...item, ...more }] } }).success).toBe(false);
+    }
+    expect(parse({ ...day, stock: { ...stock, items: [{ ...item, there: -1 }] } }).success).toBe(false);
+  });
+
   it('⚠️ [08 v1.4.9 E6-2, test 85] with and without the deliveries (a hub on v1.4.8), strict at every level', () => {
     const line = { receipt_event_id: 'E1', line_no: 1, business_date: '2026-12-28', amount_minor: 80_000, qty_stock_units: 1_000, supplier: 'Ali' };
     const doc = { ...ownerDayFixture(), deliveries: { unpriced_receipts: 2, items: [{ stock_item_id: 'S1', stock_unit: 'g', newest: line, before: { ...line, receipt_event_id: 'E0', supplier: null }, before_same_supplier: false }, { stock_item_id: 'S2', stock_unit: 'piece', newest: line, before: null, before_same_supplier: false }] } };

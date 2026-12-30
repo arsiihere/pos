@@ -1,0 +1,503 @@
+# 02q Table QR ordering: module spec
+
+## 1. Header
+
+| | |
+|---|---|
+| Module | **02q**: guests order from their own phone by scanning the QR of their table |
+| Version | **v0.2 DRAFT** (2026-12-28): v0.1 + hostile run 1 (`docs/reviews/02q_v0.1_hostile_run1.md`, 4 BLOCKER, 13 MAJOR, 5 MINOR, all fixed here). Not approved. Nothing is built before the owner's OK on the pictures |
+| Sources | `docs/stories/02q-g0.md` (D-1 – D-34, T-1 – T-8), `docs/stories/02q-stories.md` v0.2 (R1-1 – R13-6), `docs/reviews/02q-stories-hostile_run1.md` (F-01 – F-25). Code read at `ff9ca44b` |
+| Inherits | Shared Standards of Foundation v1.22 §6; not redefined here |
+| Depends on | 00 HPA v1.25 (M97 – M100, not built), 01a v2.23, 01d v1.3.45, 02a v1.1.36, 02b v1.0.69, 03a v1.2.25, 03b v1.0.50, 03c v1.0.42, 04 v1.0.13, 05 v1.0.104, 07 v0.9.13 |
+| Rigor | T2. Real races: two phones send at once; a guest and an order taker open one table; stock, payment, move or day close inside the 5 s undo. All are closed by the hub's single writer and one transaction |
+| In scope | Scan, visit, live shared cart, send, status, bill and PDF, calls, suggestions, photo and video, owner settings, table cards, staff side, the guest port |
+| Out of scope | Payment by phone, takeaway / parking / delivery QR, ordering from outside the branch's Wi-Fi, AI, automatic discounts, rush / stock / margin policies, Urdu dish names, splitting a bill from the phone |
+| Slices | **A**: guest port, scan, visit, menu with photos, cart, send, status, on-screen bill, calls, staff side, settings, cards. **B**: suggestions, highlights, video, PDF, per-name sums. A is usable alone |
+
+## 2. Existing architecture that must not change
+
+- One hub per branch; SQLite; one writer; events are the record; commit, then swap engine state, then publish (F §5).
+- **`SubmitOrder`'s order building, stock reservation, engine plan and event batch are the only way an order comes to exist.** A guest round goes through the same function, not a copy.
+- The main listener keeps the guest-network guard on every route except `/health` (M63, `auth/guards.ts`).
+- Money comes only from `computeBill` (05). No phone adds up money.
+- Removal, void and "back to stock" stay 02b `RemoveItems` and 04 `VoidItems`, unchanged except one reason code (§4.3).
+
+## 3. Rules
+
+### 3.1 Decisions
+
+| # | Decision | Failure it prevents |
+|---|---|---|
+| Q-1 | **Reserved actor ids, no nullable columns.** `GUEST_ACTOR_ID = 'guest'` is the envelope `actor_id` of what a guest causes; `UNCLAIMED_HOLDER = 'unclaimed'` is a `holder_staff_id`. Both live in `@pos/domain/ids.ts`; neither is a ULID, so neither can equal a staff id. `device_id` = `'guest'` | `orders.placed_by` and `seatings.holder_staff_id` are `NOT NULL` and read in about 60 places; borrowing an order taker's id would record him for food he never touched (F-02) |
+| Q-2 | **The cart and the visit are state tables, not events.** What reaches the kitchen, the bill or an alert is an event | Every tap as an event would put thousands of rows a night in the audit log and the cloud push (F-18) |
+| Q-3 | **The undo is 5 s on the hub, in memory**, one pending send per visit | A phone that dies must not lose the order; a restart must not send an old one (R4-4, R4-7) |
+| Q-4 | **Server-sent events down, plain `POST` up** on the guest port | Phones only need pushes one way; no second WebSocket protocol, no ws auth on a public port |
+| Q-5 | **Each push carries the whole visit view**, no diffs | A cart is ≤ 40 lines; diffs would need gap repair on bad Wi-Fi |
+| Q-6 | **The table code is random and stored on the hub** (`TableQrCodeSet`), not an HMAC | One card can be replaced alone (R12-4), and the codes come back with a restore |
+| Q-7 | **No limit on what a guest may order, no approval** (D-21). The rate limits of §7.1 guard the hub, not the restaurant | Owner's ruling |
+
+### 3.2 Visit
+
+A **visit** is one party's stay. A **member** is one phone in it.
+
+```
+             scan, table FREE                       first round / staff opens it
+  (none) ───────────────────────► BROWSING ─────────────────────────────► SEATED ◄─────────────┐
+     │                               │ 15 min idle / day close / table given      │ BillClosed   │ OrderPlaced or
+     │ scan, table NEEDS_CLEANING    │ to another party                           ▼              │ SeatingReopened
+     └────────────► WAITING          ▼                                          PAID ────────────┘
+                       │ TableCleaned  ENDED ◄───────── TableCleaned ─────────────┘
+                       ├──► BROWSING
+                       └──► SEATED   when staff take a new order on the paid table (V-8a)
+```
+
+- **V-1 Scan** (`POST /g/v1/join`, called only by the page at `/q/:code`) with the code of table T:
+
+| T is | The phone joins |
+|---|---|
+| FREE | T's `BROWSING` visit when it was active within 15 min, else a new one |
+| in an open seating S, bill not closed | the one visit of S (`SEATED`), made if there is none |
+| in S, `NEEDS_CLEANING` | T's `WAITING` visit, made if there is none; never S's own visit |
+| any, and the token's last visit was here and has ended | none yet: `{ ended: true }`; the page shows "Your visit is over" with the old bill and "Start new order", which joins without the token |
+| archived, or the code is unknown | `404 QR_CODE_INVALID` |
+
+- **V-2** One visit per open seating, and at most one `BROWSING` or `WAITING` visit per table (unique indexes, §5).
+- **V-3 A phone that comes back.** After `join` the page replaces its address with `/q`, which has no code. Opening `/q` (refresh, back, reopened browser) only reads the stored token (`GET /g/v1/me`) and **never joins**: the phone continues in its visit, wherever the party sits now, or sees that it is over (R3-4, R10-1). Only scanning a card moves a phone: a scan of another table joins that table's visit as a new member.
+- **V-4 Seating.** Scanning never seats a table (R1-4). `TableOpened` on T by staff turns T's `BROWSING` visit `SEATED` in that seating.
+- **V-5 Move.** `TableMoved { from, to }`: the seating's visit follows. A `BROWSING` visit on `to` is `ENDED { reason: 'table_taken' }`, its cart is dropped, and its phones are asked to scan again (R3-8).
+- **V-6 Merge.** The absorbed seating's visit is folded into the surviving one: members move, cart lines are added up line by line (same item or deal, options, note), names stay, and every pending send is pointed at the surviving visit (§3.4). A cart that passes 40 lines this way is kept; a send takes the first 40. A FREE table that joins: its `BROWSING` visit is ended as V-5.
+- **V-7 Split.** Members and cart stay with the original seating. The new seating has no visit until a scan; a `BROWSING` visit on its table is ended as V-5, so a stranger's cart never lands on it.
+- **V-8 Paid.** `BillClosed`, or `BillClosedEmpty` with a `seating_id`, that leaves the seating `NEEDS_CLEANING` → `PAID`: no send, no cart, no "bill please"; the bill stays. A staff round after that, or a reopened bill → `SEATED` again (R4-10), except:
+- **V-8a A new party on a paid table.** When staff place an order on a paid, uncleaned table and T has a `WAITING` visit, that visit becomes the seating's visit, and the old one is `ENDED` with only its bill left. So the party that paid can no longer order, and the new party can.
+- **V-8b What a phone may see.** Bills that are open, or closed after the phone joined, and only the rounds and names of those bills. A phone that scans after Paid never sees the paid bill, even with no `WAITING` visit before it (F-03).
+- **V-9 Clean.** `TableCleaned` ends the visit for everything but reading its bill, which stays until 2 h after the last `BillClosed` (R9-6). T's `WAITING` visit becomes `BROWSING` and its phones can send.
+- **V-9a Where these rules run.** In one `addBeforeCommit` hook of the writer, inside a `SAVEPOINT`: a failure rolls back the savepoint only, is logged `error { qr_fold_failed }` and marks the table for repair; **it never fails the staff's command**. Every fold and `join` ends or folds the old row before it inserts one. Memory changes and views go out in `addAfterCommit`. At boot and for a marked table, `reconcileVisits()` sets each live visit from `seating_tables` and `seatings` (seating closed → ended; bill closed → `PAID`; table free and `WAITING` → `BROWSING`).
+- **V-10 Names.** 0 – 20 characters, control characters stripped, else "Guest n" (n = join order). A second equal name gets " 2". Party size: asked of the first member only, while the visit and the seating have none; optional, stored `null`, never guessed (R1-3).
+- **V-11** An order taker can remove a member (R11-7): its token answers `401 GUEST_TOKEN_INVALID`.
+
+### 3.3 Cart
+
+- **C-1** One cart per visit, held in hub memory, written to `qr_carts` at most once a second when changed, and always before a send is accepted. A power cut loses at most the last second (R13-6).
+- **C-2** Operations: `add` (`item_id`, or `deal_id` with `deal_choices`; options, note; a new line, or +n on the same key), `set_quantity`, `remove`, `set_note`, `set_weight`. Each has an `op_id`; a repeated `op_id` changes nothing. `add` is relative, so two +1 make +2 (R3-3). `set_quantity` on a removed line answers `409 QR_LINE_GONE`; the page then offers the item again. The chips' `en` texts and the note together are ≤ 80 characters, checked here (`kitchen_note`'s limit).
+- **C-3** At most 40 lines (`SubmitOrder`'s limit) and 99 of one line, else `422 QR_CART_FULL` (a merge may pass 40, V-6).
+- **C-4** Every line keeps who added it, who changed it last, and per-member unit counts (§3.8).
+- **C-5** Availability is not copied into the cart. The view marks a line `sold_out`, `off` or `out_of_hours` from the same checks as `eta-preview` (R3-6).
+- **C-6** The order taker's own unsent order stays on his tablet and never mixes (R3-7). The map shows "2 phones choosing" (R3-5).
+
+### 3.4 Send
+
+1. **Quote** (`POST /g/v1/quote`) opens the popup: the frozen lines with names, refusals, "Sara is still choosing" (a member changed the cart in the last 20 s), and **this order's** totals (§3.7). It returns `quote_hash` over the lines, the config version and the totals.
+2. **Send** (`POST /g/v1/send { send_id, quote_hash, serve }`):
+   - a pending send exists → `{ state: 'pending', by, remaining_ms }` of that one: "Ali sent it" (R4-3);
+   - the hash no longer matches → `409 QR_QUOTE_CHANGED`: the popup shows the new content;
+   - any refusal → `409 QR_ITEMS_REFUSED { lines }`: "Raita is finished, send the rest?"; one tap removes them and quotes again (R4-8);
+   - else a `PendingSend { send_id, visit_id, by, lines }` **takes the lines out of the cart**, a monotonic 5 s timer starts, and all phones show Undo with `remaining_ms`. The cart is locked until it ends. After a merge a visit may have several; each goes at its own time.
+3. **Undo** by any member before the timer ends → the lines are back in the cart.
+4. **When the timer ends**, whatever the phones do, one writer transaction runs `submitGuestRound` (§6.3). Its result is one of:
+
+| What happened in the 5 s | Result | Phones | Staff |
+|---|---|---|---|
+| nothing | the order exists; other lines in the cart stay | "Order received" | tile, `guest_order` alert |
+| an item sold out, off, or its price changed | nothing sent, the lines are back | "Not sent: raita is finished" | "T7's order did not go" |
+| bill paid | nothing sent | "The bill is paid. Call the order taker" | same |
+| the day was closed (after the close has succeeded), QR switched off | nothing sent | the reason | — |
+| the table was moved or merged | the order goes to the visit's seating now | "Order received" | as usual |
+| the hub restarted | nothing sent, cart open | "Not sent, please send again" | — |
+
+- **S-1 Idempotent.** `send_id` is the `command_id`. A sent round writes its `processed_commands` row in the same transaction: `device_id 'guest'`, `session_id` null, `command_type 'GuestSend'`, `payload_hash` of the frozen lines; the same `send_id` with another type or hash → `400 VALIDATION_FAILED`. Undone and refused sends keep their outcome in memory (the last 20 of a visit), so a late repeat never starts a new send.
+- **S-2 One round.** The whole cart goes as one order, `serve_mode` for all: `sync` or `immediate` (R4-6).
+- **S-3** The page says "Order received" only from a view that contains the order (R4-7). After a lost connection it shows what the next view says. No phone re-sends by itself.
+
+### 3.5 Who holds a table a guest opened
+
+- **H-1** `submitGuestRound` on a FREE table opens the seating in the same transaction: holder = `assignedOrderTaker(table_id)` when that person has a live staff session, else `UNCLAIMED_HOLDER`. No `TableLocked` is written (T-1).
+- **H-2 Claim.** `ClaimTable` by anyone with `take-order` covering the floor makes them the holder of an unclaimed seating (`TableHolderChanged`, new reason `claimed`). The first wins; the next gets `409 TABLE_ALREADY_CLAIMED`.
+- **H-3** One helper, `claimIfUnclaimed(ctx, seating)`, is called before their own holder check by `OpenTable`, `requireLock`, `RequestBill`, `CallWaiter`, `MarkServed`, `MoveTable`, `MergeTables` and `SplitSeating`. When the holder is `unclaimed` and the caller has any `take-order` grant that could seat a FREE table there (including `own_tables`, as `OpenTable` allows today), the claim joins his batch and he passes as the holder.
+- **H-4** For an unclaimed seating the target `table_team` resolves to the present `take-order` holders who cover the floor; none → managers. The engine's running-late alert (`slip_warning`) uses the same people instead of `placed_by` (R8-4). So every existing alert of the table (food ready, late, call waiter) reaches someone.
+- **H-5 Both at once (R11-3).** A guest round that finds the table just opened joins that seating. A staff `open_table` that finds a guest's seating gets `TABLE_NOT_FREE` with `guest: { seating_id, line_count, name }`; the tablet keeps the draft and offers "Ali has ordered 7 items. Add yours to it?".
+
+### 3.6 Status shown to the guest
+
+One function, `guestLineStatus(line)`, in `@pos/domain`:
+
+| Shown | When |
+|---|---|
+| Removed | the line's live units are 0 |
+| From the counter | an unserved line of an `is_counter` station, or served with `source: 'zone'` |
+| Served | served with `source: 'tap'` |
+| Ready | `ReadyToServe` at the Pass, or `ItemDone { source: 'tap' }` |
+| Cooking | `ItemStarted` by a tap |
+| In the kitchen | the station has only a printer, or the last step was inferred (`ItemDone 'inferred'`, `ItemServed 'estimated'`) |
+| Order received | everything else |
+
+The engine state and `order_lines` keep no source of Start and Done. The sources come from **one statement over `events`** (index `events_stream`) for the visit's orders; `ItemDoneUndone` and `ReadyToServeUndone` cancel their step. A counter line's inferred Start is not "Cooking". Guest lines never set `from_zone`: a zone's own stock is the order taker's. Inferred steps are never shown as Ready or Served (R5-1). A held staff round reads "Not sent yet". Promise time: `promise_ms` of the line's group only when the setting is on and it is in the future; after that "A little longer" (R5-3). A removed line stays on the page, struck through (R11-8).
+
+### 3.7 Money
+
+- **M-1** The popup shows **this order's** total: `computeBill` over these lines alone, dine-in, with the branch's service charge, tax and rounding, one figure per payment mode that differs. Prices with tax inside or outside follow `prices_include_tax`; tax off shows none (D-29).
+- **M-2** When the seating has an open bill, the quote uses **that bill's** frozen rules, payment modes and service charge state (a bill is priced by its first order's config, and a removed service charge stays removed). It does not know a discount already on the bill, and the bill rounds once. So the promise is: with no discount, the bill for the same mode grows by the popup's figure ± one rounding step (test T-9).
+- **M-3** Weighed lines are outside the figure and listed as "+ mutton, priced after weighing".
+- **M-4** The guest's bill is `billView` of the seating (05), reduced by an allow-list: lines, quantity, amounts, discount, service charge, tax, totals by mode, paid, state, invoice number. No staff name, note to staff, cost, buyer data or other table (R13-2, F-17). More than one bill → a list.
+
+### 3.8 Per-name sums (slice B)
+
+Each unit belongs to the member whose tap added it; a −1 takes the last added unit. The sum is before tax and is hidden once the bill has a discount or a removed line. The counts travel with the order from slice A on (`ItemAdded.guest_units`), so whoever pressed Send does not get everything. It says "Added by Sara", never "Sara owes" (R9-4).
+
+### 3.9 Weighed items (D-33)
+
+A guest picks ½, 1 or 2 kg. The line goes as `SubmitOrder` takes it today (no quantity) plus `wanted_g`: the kitchen reads "ABOUT 1 KG", the weight dialog is preset to it, and the bill waits for the real weight as today (`weight_pending`).
+
+### 3.10 Notes
+
+Chips come from the owner (`en`, `ur`, `allergy`); the ticket prints the `en` text. Free text ≤ 80 characters becomes `kitchen_note`. A note the printer's code page cannot print is printed as a **picture of the line** (the bundled Nastaliq font, `@resvg/resvg-js`, already used for customer slips) instead of "NOTE IN URDU - SEE SCREEN". An allergy chip is repeated in the `guest_order` alert (R2-7).
+
+### 3.11 Calls and the bill
+
+- **B-1 Shortcut `call`**: raises `guest_call`. The same shortcut of the visit while its alert is open: under 5 min → the first one with its time (R8-3); older → the old alert closes `obsolete` and a new one rings. After **Done** a new tap always rings. Works before any order (R8-4). Done shows on the phone (R8-5).
+- **B-2 Shortcut `order`**: adds its item and quantity to the cart. It costs money, so it always passes the popup.
+- **B-3 "Bill please"** with a payment mode of the branch: writes `BillRequested` as `RequestBill` does (the desk queue works unchanged) and `GuestBillAsked { mode_id }`; the last choice wins. It records no payment (R9-3). No orders yet → `409 TABLE_NO_ORDERS`.
+- **B-4 Waiting on a dirty table**: the first `WAITING` member raises "Clean T7, guests are sitting", once per visit (R1-6).
+
+### 3.12 PDF (slice B)
+
+One page, made on the hub from M-4's data: SVG → PNG with the existing renderer → a one-image PDF written by a small function in `print/` (no new library). Unpaid: "PROVISIONAL - NOT A TAX INVOICE". Paid: "COPY", the invoice number, and the fiscal number when there is one (D-34). Cached by bill version; one render at a time.
+
+### 3.13 Suggestions and highlights (slice B)
+
+- **G-1** `companions` of an item as specified in 01a CP-1 – CP-4 (only the cloud table exists; API, snapshot field and owner form are built here).
+- **G-2** The phone shows at most one at a time, after an add; not when the item is already in the cart or ordered, sold out, off, or refused once in this visit. It never covers Send.
+- **G-3** Highlights: ≤ 6 items with `availability_windows`-shaped times.
+- **G-4** "Shown" is a counter per day and pair, written every 10 s. "Taken", units and rupees are read from the order lines (`suggested_from` on `ItemAdded`), so removed lines drop out by themselves.
+
+## 4. Contracts
+
+### 4.1 Consumes
+
+`buildSubmit`, `expandParts`, `submitBuildCtx`, `soldOutDetails` (02b); `openSeatingForSubmit`, `seatingOf`, `requireLock`, `assignedOrderTaker` (02a); `reserveStock`, `planOrder` (03a); `computeBill`, `billView`, invoices (05); `alerts.raise` (01d); `writer.run`, `onCommit`, `publisherFor` (00); the config snapshot (01a).
+
+### 4.2 Exposes
+
+`visitOfSeating(db, seating_id)`, `guestPresence(table_ids[]) → Map<table_id, { phones, choosing, visit_state }>` for `table-map`; `GUEST_ACTOR_ID`, `UNCLAIMED_HOLDER`, `isRealStaffId(id)`, `guestLineStatus`.
+
+### 4.3 Changes to other specs (each is a version bump of that spec, R26)
+
+| Row | Spec | Change |
+|---|---|---|
+| X-1 | Foundation | `actor_id` / `device_id` may be the reserved `guest`; the guest listener serves ordering as well as the status page; §6.2 codes of §9; folders `apps/hub/src/guest/`, `apps/client/guest/` |
+| X-2 | 00 HPA | M97 – M100 become the **guest listener**: config `guest: { enabled, port, wifi? }` in place of `public_status` (never built, so no migration); the route list of §6; the limits of §7.1; CSP gains `img-src 'self'`, `media-src 'self'`; `/t/*` stays reserved on this port |
+| X-3 | 01a | snapshot key `table_qr` (§5.3); `items[].media`; CP-1 – CP-4 built; media upload |
+| X-4 | 01d | kinds `guest_order`, `guest_call` (§6.5) |
+| X-5 | 02a | `openSeatingForGuest`; `ClaimTable`; `TableHolderChanged.reason` + `claimed`; `TABLE_NOT_FREE.details.guest`; `claimIfUnclaimed` (H-3) in the eight commands; `table_team` for an unclaimed holder (H-4); `table-map` tiles gain `guest`; `RequestBill`'s fold also from B-3 |
+| X-6 | 02b | the core of `SubmitOrder` becomes `submitRound(ctx, input, seat)` used by both callers, with no change of behaviour for staff; `OrderPlaced.guest?: { visit_id, member_id }`; `ItemAdded.wanted_g?`, `.suggested_from?`, `.guest_units?`; "QR" on rounds |
+| X-7a | 03a | `slip_warning` receiver of an unclaimed seating (H-4) |
+| X-7 | 03b, 03c | "QR" mark and "ABOUT 1 KG" on screens and tickets; a note as a picture; the table card page |
+| X-8 | 04 | reason code `wrong_qr_order`; audit words for the new events; actor "Guest (Ali)" |
+| X-9 | 05 | `billView` reader without a staff session (allow-list M-4); desk rows show the mode asked for; a reader of a bill's frozen pricing for the quote (M-2) |
+| X-10 | 07 | owner reports show `guest` as "QR"; the day document gains `qr: { rounds, sales_minor, suggestions[] }` |
+
+## 5. Data model
+
+### 5.1 Hub migration `NNNN_table_qr.sql`
+
+```sql
+CREATE TABLE table_qr_codes (            -- projection of TableQrCodeSet
+  table_id TEXT PRIMARY KEY,
+  code     TEXT NOT NULL UNIQUE,         -- 12 Crockford base-32 characters (60 bits)
+  set_at   INTEGER NOT NULL
+);
+CREATE TABLE qr_visits (                 -- state, not a projection
+  visit_id       TEXT PRIMARY KEY,       -- ULID
+  table_id       TEXT NOT NULL,          -- where it was scanned; after a move the seating's primary table
+  seating_id     TEXT,                   -- NULL while BROWSING / WAITING
+  state          TEXT NOT NULL CHECK (state IN ('BROWSING','WAITING','SEATED','PAID','ENDED')),
+  end_reason     TEXT,
+  party_size     INTEGER CHECK (party_size BETWEEN 1 AND 50),
+  created_at     INTEGER NOT NULL,
+  last_active_at INTEGER NOT NULL,
+  bill_until     INTEGER                 -- last BillClosed + 2 h
+);
+CREATE UNIQUE INDEX qr_visits_seating ON qr_visits (seating_id) WHERE seating_id IS NOT NULL AND state <> 'ENDED';  -- V-2; visitOfSeating
+CREATE UNIQUE INDEX qr_visits_table ON qr_visits (table_id) WHERE state IN ('BROWSING','WAITING');                  -- V-2; join
+CREATE TABLE qr_members (
+  member_id  TEXT PRIMARY KEY,
+  visit_id   TEXT NOT NULL REFERENCES qr_visits (visit_id),
+  token_hash BLOB NOT NULL UNIQUE,       -- SHA-256 of 32 random bytes; every request
+  name       TEXT,                       -- NULL 30 days after the visit ended
+  n          INTEGER NOT NULL,           -- join order: "Guest n"
+  joined_at  INTEGER NOT NULL,           -- V-8b reads it
+  removed_at INTEGER
+);
+CREATE INDEX qr_members_visit ON qr_members (visit_id);
+CREATE TABLE qr_carts (
+  visit_id   TEXT PRIMARY KEY REFERENCES qr_visits (visit_id),
+  cart_json  TEXT NOT NULL,              -- validated by Zod on load
+  updated_at INTEGER NOT NULL
+);
+CREATE TABLE qr_suggestion_shown (       -- slice B
+  business_date TEXT NOT NULL, from_item_id TEXT NOT NULL, item_id TEXT NOT NULL, shown INTEGER NOT NULL,
+  PRIMARY KEY (business_date, from_item_id, item_id)
+);
+ALTER TABLE orders ADD COLUMN guest_member_id TEXT;       -- OrderPlaced.guest; name on rounds and tiles
+ALTER TABLE order_lines ADD COLUMN wanted_g INTEGER;
+ALTER TABLE order_lines ADD COLUMN suggested_from TEXT;
+ALTER TABLE order_lines ADD COLUMN guest_units_json TEXT;  -- [{ member_id, units }]
+```
+
+The four new columns are filled by the `orders` projection; its checkpoint is not reset, as no old event carries the fields. Visits, members and carts are in the nightly backup, and they need not survive a restore: a guest scans again. `ENDED` visits older than 30 days are deleted with their carts; the members' rows stay without a name while an order names them.
+
+### 5.2 Events
+
+| Event (stream) | Payload |
+|---|---|
+| `TableQrCodeSet` v1 (`table`) | `{ table_id, code, by_staff_id }` |
+| `GuestBillAsked` v1 (`table`) | `{ table_id, seating_id, visit_id, mode_id }` |
+| `OrderPlaced` + | `guest?: { visit_id, member_id }`; the name is not in the event |
+| `ItemAdded` + | `wanted_g?`, `suggested_from?`, `guest_units?: [{ member_id, units }]` |
+| `TableHolderChanged` + | reason `claimed`, `from_staff_id: 'unclaimed'` |
+
+Calls and notices are 01d alerts and need no event of their own.
+
+### 5.3 Snapshot key `table_qr` (optional; absent = off)
+
+```json
+{
+  "enabled": true, "confirm_popup": true, "show_item_time": false, "show_promise": false,
+  "show_status": true, "show_bill": true, "default_serve": "sync",
+  "shortcuts": [
+    { "shortcut_id": "01J…", "kind": "call",  "name_en": "Water", "name_ur": "پانی", "icon": "water" },
+    { "shortcut_id": "01J…", "kind": "order", "name_en": "4 roti", "name_ur": "۴ روٹی", "icon": "bread", "item_id": "01H…", "quantity": 4 }
+  ],
+  "note_chips": [ { "chip_id": "01J…", "en": "Less spicy", "ur": "کم مرچ", "allergy": false } ],
+  "highlights": [ { "item_id": "01H…", "windows": [] } ]
+}
+```
+
+Limits: 8 shortcuts, 12 chips, 6 highlights. Defaults of a new branch: `enabled` false, both times false, the rest true. A shortcut or highlight whose item is archived is left out by the snapshot builder.
+
+### 5.4 Media
+
+Cloud table `menu_media (tenant_id, media_id, item_id, kind 'photo' | 'video', content_type, sha256, bytes, data BYTEA, created_at)`, at most one of each kind per item. The browser shrinks a photo to ≤ 1 280 px WebP before upload. Limits: photo 400 KB, video 8 MB, 300 MB per tenant, over → `413 PAYLOAD_TOO_LARGE`. The server checks the size and the file signature (WebP, JPEG, PNG, MP4); the owner's browser checks that the video plays and is ≤ 15 s. The snapshot carries `items[].media: [{ kind, sha256, content_type, bytes }]`; the hub fetches each file once into `<data_dir>/media/<sha256>`, checks the hash, and deletes files no config names after 7 days. Until a file is there the menu leaves it out.
+
+## 6. Endpoints, commands, events
+
+### 6.1 The guest listener
+
+`http://<guest.address>:<guest.port>`; `guest.address` is the hub's private IPv4, checked at boot against its own addresses (else the listener does not start). JSON, F §6.1 envelope. `Authorization: Bearer <token>` on all but routes 1 – 4. No cookie. Bodies ≤ 4 KB.
+
+| # | Route | Does |
+|---|---|---|
+| 1 | `GET /q/:code`, `GET /q` | the page (static build of `apps/client/guest`); with a code it joins, without one it never does (V-3) |
+| 2 | `GET /g/assets/*` | its files, immutable names |
+| 3 | `POST /g/v1/join { code, token?, name?, party_size? }` | V-1, V-3 → `{ token, member_id, view }` |
+| 4 | `GET /g/v1/media/:sha256` | file, `Cache-Control: immutable`, byte ranges (iOS needs them for video) |
+| 5 | `GET /g/v1/menu` | the menu, `ETag` = config version + availability version; gzip |
+| 6 | `GET /g/v1/stream` | server-sent events (§6.2) |
+| 7 | `GET /g/v1/me`; `PATCH /g/v1/me { name?, party_size? }` | V-3 → `{ view }` or `{ ended: true, bill_until }`; V-10 |
+| 8 | `POST /g/v1/cart { op_id, op }` | §3.3 → `{ cart }` |
+| 9 | `POST /g/v1/quote { drop_refused? }` | §3.4 (1) |
+| 10 | `POST /g/v1/send { send_id, quote_hash, serve }` | §3.4 (2) |
+| 11 | `POST /g/v1/undo { send_id }` | → `{ undone }`; false when it already went |
+| 12 | `POST /g/v1/call { shortcut_id }` | B-1 → `{ first_at, repeated }` |
+| 13 | `POST /g/v1/ask-bill { mode_id }` | B-3 |
+| 14 | `GET /g/v1/bill` | M-4 |
+| 15 | `GET /g/v1/bill.pdf` (B) | §3.12 |
+| 16 | `POST /g/v1/suggestion-shown { from_item_id, item_id }` (B) | G-4 |
+
+**Order of checks on every route:** host → ingress limit → `guest.enabled` and provisioned → token → member not removed → member's limit → `table_qr.enabled` (writes only; reading the status and the bill still works) → visit state → handler.
+
+**Allowed by state:**
+
+| | BROWSING | WAITING | SEATED | PAID | ENDED |
+|---|---|---|---|---|---|
+| menu, stream, cart, name | ✓ | ✓ | ✓ | menu, stream | stream says ended |
+| quote, send | ✓ | `table_dirty` | ✓ | `bill_paid` | `ended` |
+| call | ✓ | ✓ | ✓ | ✓ | — |
+| ask-bill | — | — | ✓ | — | — |
+| bill, pdf | — | — | ✓ | ✓ | until `bill_until` |
+
+A forbidden one → `409 QR_NOT_ALLOWED { reason }`.
+
+### 6.2 Stream
+
+Events: `view` (the whole visit view, at once on connect and after each change, at most 5 a second per visit, the last always sent), `availability` (`{ version, unavailable: [{ item_id, why }] }`, at most one a second to all phones), `ping` every 20 s. The view:
+
+```json
+{
+  "version": 41, "state": "SEATED", "tables": ["T7"], "party_size": 4,
+  "me": { "member_id": "01J…", "name": "Sara" },
+  "members": [{ "member_id": "01J…", "name": "Ali", "here": true }],
+  "cart": { "lines": [{ "line_id": "01J…", "item_id": "01H…", "name": "Naan", "quantity": 6, "options": [], "note": null,
+                         "added_by": "Sara", "last_change": { "by": "Ali", "what": "quantity" }, "blocked": null }] },
+  "pending": null,
+  "rounds": [{ "order_id": "01J…", "by": "Ali", "source": "qr", "placed_at": 1798475640000, "promise_ms": null,
+               "lines": [{ "name": "Chicken karahi", "quantity": 1, "status": "cooking" }] }],
+  "again": [{ "item_id": "01H…", "name": "Naan", "options": [], "quantity": 4 }],
+  "calls": [], "bill_asked": null, "notice": null, "settings": { "show_status": true }
+}
+```
+
+Rebuilt from: the visit and cart in memory; rounds in 2 statements by `seating_id` and the sources of §3.6 in 1; live stages from engine state. `again` = what this visit ordered (items and deals with their options), newest first, without what is unavailable (R6-1). The trigger is `addAfterCommit` with a `table`, `order` or `bill` event of a seating that has a visit, plus cart and member changes.
+
+### 6.3 `submitGuestRound` (internal, no route)
+
+In one `writer.run`:
+1. `processed_commands` has `send_id` → return the stored result.
+2. Load the visit the pending send points at now (V-6). `ENDED`, `PAID`, `WAITING`, QR off or no open day → `not_sent { reason }`, nothing appended.
+3. Seating: `SEATED` → the visit's seating, which must be open with its bill not closed. `BROWSING` → `seatingOf(table)`: none → `openSeatingForGuest` (`TableOpened`, H-1; no lock); one → that one, unless `NEEDS_CLEANING` → `not_sent { table_dirty }`.
+4. `submitRound` with `actor_id: 'guest'`, the frozen lines, `guest: { visit_id, member_id }`. A `DomainError` → the transaction rolls back → `not_sent { reason, lines }`.
+5. The priced lines differ from the quote → roll back → `not_sent { price_changed }`.
+6. Append; `processed_commands`; visit → `SEATED`; the frozen lines are dropped, the rest of the cart stays; the alert `guest_order` raised.
+7. After commit: push the view; drop the pending send.
+
+`not_sent` puts the lines back, unlocks the cart, sets `notice`, and for a sold-out item or a paid bill raises `guest_call { reason: 'not_sent' }`.
+
+### 6.4 Staff commands and queries (main listener)
+
+| Command | Permission | Script |
+|---|---|---|
+| `ClaimTable { table_id, seating_id }` | `take-order` | seating as shown, else `TABLE_SEATING_CHANGED`; holder is `unclaimed`, else `409 TABLE_ALREADY_CLAIMED { staff_id }`; scope covers the floor; → `TableHolderChanged` |
+| `CloseGuestCall { alert_id }` | `take-order` | the alert is an open `guest_call`, else `ALERT_NOT_FOUND`; closes it `done`; again → `{ done: false }` |
+| `RemoveGuestPhone { visit_id, member_id }` | `take-order` | sets `removed_at`, ends its stream; a pending send of the visit stays |
+| `SetTableQrCode { table_id }` | `manage-devices` | new code → `TableQrCodeSet`; the old card answers `QR_CODE_INVALID` at once; phones already in stay |
+| `EnsureTableQrCodes { table_ids }` | `manage-devices` | makes the missing codes; the cards page calls it before its query |
+
+Queries: `GET /queries/guest-visit?seating_id=` (members, cart size, calls; 3 statements); `table-map` gains `guest: { phones, choosing, calls, last_round_at } | null` (+1 statement for the whole map); `GET /queries/table-qr-cards?table_ids=` (`manage-devices`): name, code URL as SVG (`qrSvg`), the Wi-Fi QR from `guest.wifi`; a table without a code comes back with `code: null`.
+
+### 6.5 Alert kinds
+
+| Kind | Raised | To | Closes |
+|---|---|---|---|
+| `guest_order` | a guest round; an allergy chip goes into `details.reason` | `table_team`, `depth: owner` (H-4 covers unclaimed) | `after_ms` 600 000 |
+| `guest_call` `{ reason: 'shortcut' \| 'bill' \| 'dirty' \| 'not_sent', shortcut_id?, mode_id? }` | B-1, B-3, B-4, §6.3 | `table_team`; no seating → the assigned order taker when present, else `permission: take-order` narrowed by the kind's `excludesStaff` to those who cover the table's floor; nobody reached → `managers`, as `CallWaiter` does | `after_ms` 900 000; closed `done` by `CloseGuestCall`, `obsolete` by Paid, Clean or B-1; dedupe key `guest:<visit_id>:<reason>:<shortcut_id>` |
+
+Card and lock texts name the table and the call, never the guest's name (lock-safe, 01d §3.12).
+
+### 6.6 Cloud (owner)
+
+| Route | Does |
+|---|---|
+| `GET` / `PUT /v1/admin/branches/:id/table-qr` | the whole §5.3 document, `If-Match` version → `CONFIG_STALE`; references checked → `CONFIG_REFERENCE_INVALID` |
+| `POST /v1/admin/menu/items/:id/media` (`Idempotency-Key`) | §5.4, replaces the same kind |
+| `DELETE /v1/admin/menu/items/:id/media/:media_id` | — |
+| item `POST` / `PATCH` `companions` | 01a CP-2 (slice B) |
+| `GET /v1/sync/media/:sha256` | branch key; only files of its tenant, else 404 |
+
+## 7. Cross-cutting
+
+### 7.1 Limits of the guest listener (in place of M97 – M99's numbers)
+
+| Limit | Value | Why |
+|---|---|---|
+| Open sockets | 1 200 in all, 16 per address | 200 phones × (1 stream + up to 5 loading) |
+| Streams | 2 per member, oldest closed | reload on a phone |
+| Requests | per address 60 burst, 30 / s; over → `429 RATE_LIMITED`, the socket stays | the first load of a menu with photos |
+| Cart, quote, send, call | per member 20 burst, 5 / s | fast tapping passes, a script does not |
+| `join` with a wrong code | per address 10 burst, 6 / min | guessing 60 bits |
+| Behind NAT (`guest.nat_router_ipv4`) | the per-address limits are the router's, as HPA §7.13 step 3 | one address for all phones |
+| `headersTimeout`, `requestTimeout` | 10 s, not for the stream | slow clients |
+
+### 7.2 Staff first
+
+The guest listener shares the process with the cashier. So: menu and media answers come from memory or the file system, never from a query per phone; one view build serves all phones of a visit; the cart is written once a second for all visits in one transaction; PDF rendering is one at a time. Measured by T-20. If it fails on the pilot PC, the listener moves to a worker thread (deferred, §12.3).
+
+### 7.3 Day close
+
+Nothing runs before the close: it can be refused (open bills), and guests must not feel that. After `BusinessDayClosed` commits, `BROWSING` and `WAITING` visits end, and a pending send finds no open day in §6.3 step 2 and comes back "Not sent". An open cart never blocks the close (R12-6).
+
+### 7.4 Privacy and logs
+
+Logs carry visit, member and order ids, never a name, note or token. The token is never in a URL. Names are kept 30 days. Traffic on the guest Wi-Fi is plain HTTP; the accepted leak is a cart, a first name and the bill of a table, never staff or card data (HPA OD-4). The page is opened by the hub's **private IPv4**, not by a public name: Chrome 154 warns before plain HTTP on public names, not on private addresses.
+
+### 7.5 Runbook additions to HPA §7.13
+
+Guest Wi-Fi has internet, with a speed cap per phone (a phone on a Wi-Fi without internet may move to mobile data and lose the page). The hub's address is fixed; a replacement hub takes the same address, or all cards must be printed again. Isolation is tested before `guest.enabled` is set.
+
+## 8. Client contract
+
+### 8.1 Guest page (`apps/client/guest`, its own Vite entry)
+
+- The popup says "only the **staff** can remove an item" (D-16). Budget: first load ≤ 200 KB gzip without photos. No service worker (plain HTTP). Photos lazy, 2 columns; video only on tap, muted, `playsinline`.
+- Token in `localStorage` under `qr:<visit_id>`, with the last visit; private mode falls back to memory.
+- The stream is read with `fetch` (EventSource cannot send the header). Lost → "Reconnecting…", retry 1, 2, 4, then every 5 s, and at once on `visibilitychange`. While lost, Send is off and the cart is read-only.
+- English and Urdu (RTL, Nastaliq as in the staff app), Latin digits; the choice is per phone.
+- Tabs: Menu · Cart · Our table (status, bill, calls). The table's name is always in the header.
+- Errors by code; an unknown one: "Something went wrong. Call the order taker."
+
+### 8.2 Staff
+
+Tile: "QR order · 7 items · 8:14", "2 phones choosing", "Nobody's table · I'll take it". Needs you: `guest_call`, `guest_order`, unclaimed tables. Table sheet: QR rounds with the name, a Guests row (phones, remove). Kitchen and Pass: "QR" beside the table; "ABOUT 1 KG". Hub admin: Table cards (A6, 4 on A4).
+
+## 9. Error codes
+
+| Code | Status | Details |
+|---|---|---|
+| `QR_CODE_INVALID` | 404 | — |
+| `GUEST_TOKEN_INVALID` | 401 | — |
+| `QR_NOT_ALLOWED` | 409 | `{ reason: 'off' \| 'table_dirty' \| 'bill_paid' \| 'ended' \| 'day_closed' \| 'cart_locked' \| 'empty' }` |
+| `QR_LINE_GONE` | 409 | `{ line_id }` |
+| `QR_QUOTE_CHANGED` | 409 | `{ quote }` |
+| `QR_ITEMS_REFUSED` | 409 | `{ lines: [{ line_id, code, details }] }` |
+| `QR_CART_FULL` | 422 | `{ max_lines, max_quantity }` |
+| `TABLE_ALREADY_CLAIMED` | 409 | `{ table_id, staff_id, name }` |
+
+## 10. Tests
+
+| # | Test | Covers |
+|---|---|---|
+| T-1 | V-1's table, each row; a 15 min old visit is not joined | R1-1, R1-4, R1-6, R3-5 |
+| T-2 | Paid, not cleaned: a new phone never receives the old bill, rounds or names; Clean lets it send ; the paid table re-occupied by staff with and without a `WAITING` visit; a refresh after Clean joins nothing | F-03, R10-1, R10-2, V-3, V-8a, V-8b |
+| T-3 | Move, merge (two carts, 30 + 30 lines, a pending send on each side), join of a FREE table, split onto a table with a browsing stranger: members, cart and next send | V-5 – V-7, F-09, F-10 |
+| T-3a | A crash between commit and boot at each fold, and a forced fold error: the staff command succeeds, `reconcileVisits` repairs, the next scan works | V-9a |
+| T-4 | Six members, 100 operations in random order with repeats: one cart, equal on all, counts right | R3-3 |
+| T-5 | Two sends at once; ten taps; the same `send_id` after a lost answer: one order | R4-3, S-1 |
+| T-6 | §3.4's result table, each row, with a fake clock; phones gone when the timer ends | R4-4, F-01 |
+| T-7 | Restart with a pending send: no order, cart back | R4-7 |
+| T-8 | Guest and staff open one FREE table in both orders: one seating, no lost draft | R11-3 |
+| T-9 | Property: random menus, tax by mode, inclusive / exclusive, service charge (also removed by the manager), a config change after the first order, rounding, deals, options: bill after − before = quote ± one step | M-2 |
+| T-10 | Unclaimed: the order cooks, alerts reach the floor, else managers, also for food ready and running late; two claims: one wins; each of H-3's eight commands claims | H-1 – H-4 |
+| T-11 | `guestLineStatus` for tap, inferred, estimated, zone, printer-only, held, removed | R5-1 |
+| T-12 | M-4: a bill with every field set gives only allow-listed keys (fails on a new key) | F-17 |
+| T-13 | Calls: ten taps one alert; again after 6 min rings; again after Done rings; Water then Clean two; before seating; Done reaches the phone | R8 |
+| T-14 | Ask-bill: queue, mode change, no payment, no orders | R9-3 |
+| T-15 | Day close with carts and a pending send closes and sends nothing; a **refused** close changes nothing for guests | R12-6 |
+| T-16 | The state table of §6.1, each cell; QR off mid-visit; removed phone | R10-1, R12-2 |
+| T-17 | The main listener has no new route without the guest guard; the guest listener has exactly §6.1's | R13-1 |
+| T-18 | The staff `SubmitOrder` suite passes unchanged after X-6 | §2 |
+| T-19 | E2E: two phones, a tablet and a kitchen screen, English and Urdu, scan to Paid; Wi-Fi cut during Send | stories' "done when" |
+| T-20 | On the pilot PC: 200 phones, 5 cart taps a second in all, 20 sends a minute: p95 of staff `SubmitOrder` and `CloseSplit` ≤ 1.2 × without them | R13-4, R13-5 |
+| T-21 | On the real router: guest Wi-Fi reaches only the guest port; 10 phones on one point | R13-1 |
+
+Acceptance: QR-1 → T-1, T-2, T-19; QR-2 → T-19; QR-3 → T-3, T-4; QR-4 → T-5 – T-9; QR-5 → T-11; QR-6 → T-19; QR-7 → unit tests of G-2 and G-4, T-19; QR-8 → T-13; QR-9 → T-9, T-12, T-14; QR-10 → T-2, T-16; QR-11 → T-8, T-10; QR-12 → T-15, T-16; QR-13 → T-17, T-20, T-21.
+
+## 11. Build order
+
+**Slice A**
+1. Spec bumps X-1 – X-9, X-7a (docs).
+2. Domain: reserved ids, `guestLineStatus`, error codes; events and fixtures (§5.2).
+3. X-6: `submitRound` extracted; T-18 green before anything else.
+4. X-5: `openSeatingForGuest`, unclaimed holder, `ClaimTable`; T-8, T-10.
+5. Migration; `guest/visits.ts`, `guest/visit-folds.ts` (V-4 – V-9a); T-1 – T-3a.
+6. `guest/cart.ts`; T-4.
+7. `guest/quote.ts`, `guest/pending.ts`, `guest/submit.ts`; T-5 – T-7, T-9, T-15.
+8. The listener, limits, stream, menu; T-16, T-17.
+9. Calls, ask-bill, bill; T-12 – T-14.
+10. Cloud: settings, photos, hub media fetch; owner screens.
+11. Guest page.
+12. Staff screens, kitchen marks, note pictures, table cards.
+13. T-19; T-20 and T-21 on the pilot hardware; then the owner's trial on one floor.
+
+**Slice B:** companions, highlights, counters; video; PDF; per-name sums; X-10.
+
+## 12. Done, questions, deferred
+
+### 12.1 Definition of Done
+
+Every rule of the stories has a passing test; CI green; T-20 and T-21 on file from the pilot site; both languages checked by the owner; with QR off the golden day gives the same texts and the same events as today.
+
+### 12.2 Open questions
+
+None for the owner. For the build: (1) a new round after one share of a split bill is paid must follow 05's rule for staff rounds; confirm with a test before task 7. (2) The guest page's private address changes when the hub's does: confirm the fixed address at the pilot site.
+
+### 12.3 Deferred until needed
+
+Guest listener in a worker thread (T-20 fails); media in object storage (> 20 tenants, or the database backup grows past its window); HTTPS on the LAN (README R16); a manager's local off-switch for QR without internet; time-, rush- or stock-based suggestions; Urdu dish names.

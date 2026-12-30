@@ -16,10 +16,12 @@ export const REASON_KEY: Record<VoidReasonCode, MessageKey> = {
   quality: 'void.reason.quality',
   other: 'void.reason.other',
   walk_out: 'void.reason.walk_out',
+  wrong_qr_order: 'void.reason.wrong_qr_order',
 };
 
-/** V12: the six reason chips, in the spec's order. */
-export const REASON_CHIPS: readonly VoidReasonCode[] = VOID_REASON_CODES;
+/** V12: the reason chips, in the spec's order; "Wrong QR order" only where guests order from their phones (02q X-8). */
+export const reasonChips = (snapshot: { table_qr?: { enabled: boolean } | undefined } | null): readonly VoidReasonCode[] =>
+  VOID_REASON_CODES.filter((c) => c !== 'wrong_qr_order' || snapshot?.table_qr?.enabled === true);
 
 /** §8: `moved` pre-selected when enabled, else `wastage`. */
 export function defaultDisposition(preview: Pick<VoidPreview, 'dispositions'>): VoidDisposition {

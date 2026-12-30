@@ -5,9 +5,9 @@ import { branchConfig } from '../sync/branch-config-holder.js';
 
 // ⚠️ 03a v1.2.16 EQ1-6 (D1-1 guard), EQ1-7 (D1-19): the fires tick's last step over its own drafts, before they are
 // written. One statement, only when the pass fires a line:
-// - EQ1-6: a due line whose part group (02b `part_of`) has a served part, or whose dine-in seating is CLOSED (cleaned,
-//   or left; not merged), never fires: it leaves the FireDispatched and gets `ItemServed { source: 'estimated' }`
-//   (one per order), so a unit of a served line or of a cleaned table never fires or prints again.
+// - EQ1-6: a due line whose dine-in seating is CLOSED (cleaned, or left; not merged) never fires: it leaves the
+//   FireDispatched and gets `ItemServed { source: 'estimated' }` (one per order). ⚠️ 03a v1.2.28 UP-1: a part whose
+//   sibling part (02b `part_of`) is served still fires; a served part itself is never in a FireDispatched.
 // - EQ1-7: a fired line of a counter-only station is started ~~and done~~ at once (`source: 'inferred'`); ⚠️ 03a v1.2.24
 //   LN-10 (owner ruling 17): the Pass's Ready tap does the Done, and the Pass hands it over.
 //   ⚠️ 03a v1.2.18 LN-5 (QA2 D2-4 / D2-14; lead ruling 2026-12-07, Option 1 — replaces review H-1): a COUNTER station is
@@ -17,7 +17,6 @@ import { branchConfig } from '../sync/branch-config-holder.js';
 //   firePaidStep) and Give me more (kds/commands/give-me-more.ts).
 
 const GUARD_SQL = `SELECT l.order_item_id AS id, l.order_id,
-    (l.part_of IS NOT NULL AND EXISTS (SELECT 1 FROM order_lines g WHERE g.part_of = l.part_of AND g.served_at IS NOT NULL)) AS group_served,
     EXISTS (SELECT 1 FROM seating_orders so JOIN seatings s ON s.seating_id = so.seating_id
              WHERE so.order_id = l.order_id AND s.state = 'CLOSED' AND COALESCE(s.close_reason, '') <> 'merged') AS closed,
     json_extract(j.value, '$.station') AS station_id
@@ -26,7 +25,6 @@ const GUARD_SQL = `SELECT l.order_item_id AS id, l.order_id,
 interface GuardRow {
   id: string;
   order_id: string;
-  group_served: number;
   closed: number;
   station_id: string;
 }
@@ -50,7 +48,7 @@ export function guardFires(db: Database.Database, state: EngineState, drafts: Ev
   const blocked = new Map<string, string>(); // id → order_id
   const counter = new Set<string>();
   for (const r of rows) {
-    if (r.group_served === 1 || r.closed === 1) blocked.set(r.id, r.order_id);
+    if (r.closed === 1) blocked.set(r.id, r.order_id);
     else if (counterStations.has(r.station_id)) counter.add(r.id);
   }
   if (blocked.size === 0 && counter.size === 0) return drafts;

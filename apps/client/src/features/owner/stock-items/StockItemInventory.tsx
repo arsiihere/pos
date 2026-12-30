@@ -1,4 +1,4 @@
-import { formatQuantity, parseQuantity } from '@pos/domain';
+import { parseQuantity } from '@pos/domain';
 import type { CreateItemPriceRequest, CreateYieldRequest, ItemPriceWire, ItemUnitWire, YieldProfileWire } from '@pos/events';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import type { CloudAdmin, CloudError, StockItemInventoryData, StockUnit } from '../../../api/cloud-admin';
@@ -23,6 +23,7 @@ import { iso, perText, untilText } from '../delivery-prices/prices';
 import { MenuCostCell } from './StockItemList';
 import { enteredLabel, enteredUnits, parseYieldPercent, unitFactor, unitSentence, yieldText, type EnteredUnit } from './inventory';
 import { unitWord } from './stock';
+import { quantityText, unitWord as unitText } from '../../../i18n/units';
 
 // 08a §8.3 (C-8): the item page (#/stock-items/:id/inventory), one §6.4 read for the picked branch, three sections:
 // Units (built-ins read-only, the item's current units as sentences, "Add or change a unit", history with other-base
@@ -212,7 +213,7 @@ function UnitsSection({ data, canWrite, onAdd }: { data: StockItemInventoryData;
         <div className="pos-chips" aria-label={t('stock_inv.builtin_title')}>
           {data.builtin_units.map((b) => (
             <span key={b.unit_name} className="pos-chip" data-builtin="">
-              {unitSentence(b.unit_name, BigInt(b.num), BigInt(b.den), b.base, false)}
+              {unitSentence(unitText(b.unit_name), BigInt(b.num), BigInt(b.den), b.base, false)}
             </span>
           ))}
         </div>
@@ -453,7 +454,7 @@ function PriceHistory({ prices, stockUnit }: { prices: readonly ItemPriceWire[];
           return (
             <li key={p.price_id} className={`pos-list__row${other ? ' is-archived' : ''}`} data-price-row="">
               <div className="pos-list__name">
-                <strong className="num">{fill(t('stock_inv.price_row'), { amount: shownRupees(p.price_minor), unit: p.unit_name })}</strong>
+                <strong className="num">{fill(t('stock_inv.price_row'), { amount: shownRupees(p.price_minor), unit: unitText(p.unit_name) })}</strong>
                 <span>{details.join(' · ')}</span>
               </div>
               {other && <span className="pos-chip">{t('stock_inv.other_unit')}</span>}
@@ -502,7 +503,6 @@ function PriceSheet({
 
   // ⚠️ 08 v1.4.9 E6-8: a price for every branch does not reach a branch with its own rate
   const deaf = kind === 'manual' || branch === '' ? data.branch_rates : [];
-  const unitLabel = (u: string) => (u === base ? t(`stock_unit.${base}`) : u === 'l' ? t('quantity.l') : u);
 
   async function save() {
     const found: typeof errors = {};
@@ -590,7 +590,7 @@ function PriceSheet({
           <select className="pos-select" name="unit_name" value={unitName} onChange={(e) => setUnitName(e.target.value)}>
             {unitNames.map((u) => (
               <option key={u} value={u}>
-                {unitLabel(u)}
+                {unitText(u)}
               </option>
             ))}
           </select>
@@ -623,8 +623,8 @@ function YieldSection({
     y.test_ap_qty === null || y.test_ep_qty === null || y.test_unit === null
       ? null
       : fill(t('stock_inv.yield_test_row'), {
-          ap: formatQuantity(Number(y.test_ap_qty), y.test_unit),
-          ep: formatQuantity(Number(y.test_ep_qty), y.test_unit),
+          ap: quantityText(Number(y.test_ap_qty), y.test_unit),
+          ep: quantityText(Number(y.test_ep_qty), y.test_unit),
         });
   return (
     <section className="pos-section" data-section="yield">

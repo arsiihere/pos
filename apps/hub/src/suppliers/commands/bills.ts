@@ -56,7 +56,7 @@ export const AddSupplier = defineCommand({
   permission: 'checked-in-handler',
   handle(ctx, p) {
     const me = ctx.actor.staffId;
-    if (me === null || !(['manage-suppliers', 'receive-stock'] as const).some((x) => ctx.directory.resolve(me, x).grant === 'allowed')) {
+    if (me === null || !(['manage-suppliers', 'receive-stock', 'order-stock'] as const).some((x) => ctx.directory.resolve(me, x).grant === 'allowed')) {
       throw new DomainError('PERMISSION_DENIED', { permission: 'manage-suppliers', grant: 'not_granted' });
     }
     const name = p.name.replace(/\s+/g, ' ');
@@ -123,7 +123,7 @@ export const ReduceSupplierBill = defineCommand({
   },
 });
 
-/** P-17: no stock and no price moves. */
+/** P-17: no stock and no price moves. ⚠️ 15 v0.3 O-34: the same supplier, when "already paid" was a mistake: the bill is to pay from now on. */
 export const ChangeDeliverySupplier = defineCommand({
   commandType: 'ChangeDeliverySupplier',
   payloadSchema: ChangeDeliverySupplierPayload,
@@ -131,15 +131,16 @@ export const ChangeDeliverySupplier = defineCommand({
   hashOmit: ['note'],
   handle(ctx, p) {
     const b = requireBill(ctx, 'receipt_event_id', p.receipt_event_id);
-    requireSupplier(ctx, p.supplier_id, true);
-    if (b.supplier_id === p.supplier_id) throw invalid('supplier_id', 'the same supplier');
-    if ((b.supplier_id === null) !== (p.settle !== undefined)) throw invalid('settle', 'only and always for a delivery without a supplier');
+    const stays = b.supplier_id === p.supplier_id;
+    requireSupplier(ctx, p.supplier_id, !stays);
+    if (stays && !(b.settle === 'petty_cash' && p.settle === 'later')) throw invalid('supplier_id', 'the same supplier');
+    if (!stays && (b.supplier_id === null) !== (p.settle !== undefined)) throw invalid('settle', 'only and always for a delivery without a supplier');
     guardOpening(ctx, p.supplier_id, b);
     guardSameBill(ctx, { supplier_id: p.supplier_id, date: b.date, amount_minor: b.amount_minor, typed: false, but: b.bill_id }, p.confirm_same);
     const entry_id = ctx.ids.next();
     writeSupplierTexts(ctx, entry_id, { note: p.note });
     const change = { entry_id, bill_id: b.bill_id, from_supplier_id: b.supplier_id, supplier_id: p.supplier_id, settle: p.settle ?? null };
-    return { events: [...closeWaitingFor(ctx, [b.bill_id]), supplierDraft(ctx, 'DeliverySupplierChanged', change)], result: { entry_id } };
+    return { events: [...(stays ? [] : closeWaitingFor(ctx, [b.bill_id])), supplierDraft(ctx, 'DeliverySupplierChanged', change)], result: { entry_id } };
   },
 });
 

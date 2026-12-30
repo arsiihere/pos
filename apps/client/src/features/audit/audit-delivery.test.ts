@@ -4,7 +4,7 @@ import { csvOf } from './export';
 import { entryActionText, entryReasonText, tappedAt, targetOf } from './labels';
 import { entry, OFFSET } from './test-fixtures';
 
-// ⚠️ 12r QA R-11 (04 v1.0.17 row U-2): a delivery row names its order, a rider row its rider, on the screen and in the CSV
+// ⚠️ 12r QA R-11 (04 v1.0.18 row U-2): a delivery row names its order, a rider row its rider, on the screen and in the CSV
 const bare = { table_code: null, table_id: null, table_name: null, item_name: null, detail_json: '{}', amount_minor: null, approver_staff_id: null, approver_name: null, outcome: null, reason: null };
 const back = entry({ ...bare, action: 'delivery_came_back', reason: 'refused', bill_identifier: 'DELIVERY D58' });
 const settled = entry({ ...bare, action: 'rider_settled', subject_type: 'staff', subject_id: 'S1', order_id: null, amount_minor: 448_000, advance_staff_name: 'Kashif' });
@@ -24,7 +24,7 @@ describe('[12r R-11] the activity log of a delivery', () => {
     expect(c!.split(',').slice(4, 6)).toEqual(['', '']);
   });
 
-  // ⚠️ 12r QA R-14 (12r v0.12 RC-2, 04 v1.0.18 row U-3)
+  // ⚠️ 12r QA R-14 (12r v0.12 RC-2, 04 v1.0.19 row U-3)
   it('[R-14] a tap that arrived a minute or more later: the arrival stays the time, "tapped" is beside it, in the CSV too', () => {
     const late = (ms: number) => ({ ...back, detail_json: JSON.stringify({ happened_at: back.recorded_at - ms }) });
     expect(tappedAt(late(7 * 60_000))).toBe(back.recorded_at - 7 * 60_000);

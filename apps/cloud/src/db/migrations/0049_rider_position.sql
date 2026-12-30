@@ -1,4 +1,4 @@
--- ⚠️ 12r v0.10 §5 (01a v2.26 S-1): where the riders are (GT-8), riders online (RL-8) and the restaurant's own point (MP-3), all
+-- ⚠️ 12r v0.10 §5 (01a v2.27 S-1): where the riders are (GT-8), riders online (RL-8) and the restaurant's own point (MP-3), all
 -- off / none until the owner sets them. The snapshot carries a key only when it is on or set, so nothing changes for a hub
 -- here: no config_version is raised. Expand only. No position of a rider ever comes to the cloud.
 ALTER TABLE delivery_settings

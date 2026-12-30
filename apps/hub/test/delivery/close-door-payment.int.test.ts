@@ -609,21 +609,21 @@ describe('[12r R-29] the customer paid a second time on the same trip', () => {
     expect(rows(a.order_id).map((x) => [x.state, x.to_customer_minor])).toEqual([['settled', 20_000], ['closed', 157_500]]);
   });
 
-  it('0060 on a hub with rows from before it: the same rows, the same drawer', async () => {
+  it('0065 on a hub with rows from before it: the same rows, the same drawer', async () => {
     await counted(20_000);
     const b = await booked();
     await d.giveBack({ door_payment_id: b.id }, { reference: ref(), seen_minor: b.jc });
     ok(await d.tap(await d.out(), { id: ulid() }));
     const all = () => JSON.stringify(DELIVERY_TABLES.map((t) => [t, d.db().prepare(`SELECT * FROM ${t} ORDER BY 1, 2`).all()]));
     const [before, drawer] = [all(), d.expected()];
-    // the table as 0056 made it, with its rows, and 0060 not run yet
+    // the table as 0061 made it, with its rows, and 0065 not run yet
     const dir = fileURLToPath(new URL('../../src/db/migrations/', import.meta.url));
-    const old = /CREATE TABLE delivery_door_payments [\s\S]*?\n\);/.exec(readFileSync(`${dir}0056_rider_money.sql`, 'utf8'))![0];
+    const old = /CREATE TABLE delivery_door_payments [\s\S]*?\n\);/.exec(readFileSync(`${dir}0061_rider_money.sql`, 'utf8'))![0];
     expect(old).toContain('UNIQUE (bill_key, trip_id)');
     const cols = (d.db().pragma('table_info(delivery_door_payments)') as Array<{ name: string }>).map((c) => c.name).join(', ');
-    d.db().exec(`CREATE TEMP TABLE keep AS SELECT * FROM delivery_door_payments; DROP TABLE delivery_door_payments; ${old} INSERT INTO delivery_door_payments (${cols}) SELECT ${cols} FROM keep; DROP TABLE keep; ALTER TABLE payment_verifications DROP COLUMN given_back_minor; ALTER TABLE payment_verifications DROP COLUMN cashier_minor; ALTER TABLE door_payment_proofs DROP COLUMN photo_due; DELETE FROM migration_checksums WHERE version >= 60;`);
-    d.db().pragma('user_version = 59');
-    expect((await runMigrations(d.db(), { dir, clock: d.h.hub.clock })).applied).toEqual(['0060_door_payments_per_trip.sql', '0061_door_photo_due.sql']);
+    d.db().exec(`CREATE TEMP TABLE keep AS SELECT * FROM delivery_door_payments; DROP TABLE delivery_door_payments; ${old} INSERT INTO delivery_door_payments (${cols}) SELECT ${cols} FROM keep; DROP TABLE keep; ALTER TABLE payment_verifications DROP COLUMN given_back_minor; ALTER TABLE payment_verifications DROP COLUMN cashier_minor; ALTER TABLE door_payment_proofs DROP COLUMN photo_due; DELETE FROM migration_checksums WHERE version >= 65;`);
+    d.db().pragma('user_version = 64');
+    expect((await runMigrations(d.db(), { dir, clock: d.h.hub.clock })).applied).toEqual(['0065_door_payments_per_trip.sql', '0066_door_photo_due.sql']);
     expect(d.db().prepare('SELECT COUNT(*) FROM delivery_door_payments').pluck().get()).toBe(0);
     d.h.hub.deps.projections.catchUp(d.db(), 'branch-1');
     expect(all()).toBe(before);

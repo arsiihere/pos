@@ -444,14 +444,14 @@ describe('[08 #78] GET /queries/receipts', () => {
     expect(await receipts()).toEqual({ total: 0, receipts: [], next_cursor: null });
   });
 
-  it('403 without the five; 6 statements for one receipt and for fifty (⚠️ 14 v0.3 I-2: + the bills, the lines of their suppliers, the names)', async () => {
+  it('403 without the five; 7 statements for one receipt and for fifty (⚠️ 14 v0.3 I-2: + the bills, the lines of their suppliers, the names; ⚠️ 15 v0.3 I-3: + their orders)', async () => {
     await start();
     expect((await read('/queries/receipts', kit!.cashier)).status).toBe(403);
     await receive([{ id: 'MEAT', qty: 1_000 }]);
     const few = await read<ReceiptsResponse>('/queries/receipts?limit=50');
     for (let i = 1; i < 50; i += 1) await receive([{ id: 'MEAT', qty: 1_000 }, { id: 'SALT', qty: 1_000 }]);
     const many = await read<ReceiptsResponse>('/queries/receipts?limit=50');
-    expect([few.data.receipts.length, few.statements, many.data.receipts.length, many.statements]).toEqual([1, 6, 50, 6]);
+    expect([few.data.receipts.length, few.statements, many.data.receipts.length, many.statements]).toEqual([1, 7, 50, 7]);
   });
 });
 

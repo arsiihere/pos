@@ -1,12 +1,12 @@
 # 05a Device Access + Screens — Module Spec
 
-## The rider phone (12r v0.9 §4.3) — v1.0.18
+## Orders to suppliers (15 v0.3 §4) — v1.0.18
 
-**v1.0.18 — READY (2026-12-29, with 12r, approved by the owner the same day; 12r phase 1).** On v1.0.17. The reasons are in [12r](12r_Rider_App_Spec_v0.9.md); markers "⚠️ Changed by 12r v0.9 (row A-1)" stand at each changed rule.
+**v1.0.18 — READY (2026-12-29, with 15 v0.3; 08e Phase 8A, N-6 and N-7).** On v1.0.17. The rules are in [15](15_Purchase_Orders_Spec_v0.3.md); markers "⚠️ 15 v0.3 (row X)" stand in the code.
 
 | Row | Change |
 |---|---|
-| A-1 | A fifth hardware type, **`rider`** (every place that lists device types: 12r Annex A). It is always `listed`, with 1 – 20 people, each a rider by 12 R-1; it has **no screens** (`screens: []`), no point and no station: any of these, or `everyone`, → `400` (12r RP-2). No other device can be made a rider phone or back: pair it again. When a directory change empties its list it is **revoked**, as a `phone` (12r RP-3). It never opens hub admin (12r RP-4), so M-8 does not count it. The approve page and the Devices list say **"Rider phone"**. |
+| R-1 | The screen `inventory` gives `order-stock` beside its five. No new screen key: SCREEN_KEYS stays at 9 (15 O-36). |
 
 ## Suppliers and khata (14 v0.3 §4) — v1.0.17
 
@@ -218,7 +218,7 @@ Sign-in alert with "Not me", shuffled PIN pad, PIN only while on shift, staff NF
 ## §2. Existing architecture that must not change
 
 - Device token auth; REVOKED terminal; re-pair = new row (00 §3.3).
-- **`devices.device_type` keeps its four values (⚠️ Changed by 12r v0.9 (row A-1): five, with `rider`) and never changes on a row**; it now means hardware only. Its readers are: 01d bindings (AD-47) and routes, the client alert-mode rule (`socket.ts`), catch-ups and audiences (02b O17, 05 bill audiences), `as_drawer` (05).
+- **`devices.device_type` keeps its four values and never changes on a row**; it now means hardware only. Its readers are: 01d bindings (AD-47) and routes, the client alert-mode rule (`socket.ts`), catch-ups and audiences (02b O17, 05 bill audiences), `as_drawer` (05).
 - M44 request mechanics: 6-char display code, poll secret, 10-minute expiry, caps (M76), **the code check on approval** (proves the approver sees the physical screen).
 - 00 §3.5 PIN order; new checks go **before step 2** (as M38's check does today, `auth/staff-session.ts:33-35`): not a PIN failure, no argon2.
 - Sessions, takeover (M20), replacement (M6).
@@ -263,10 +263,10 @@ Sign-in alert with "Not me", shuffled PIN pad, PIN only while on shift, staff NF
 | M-2 | `device_type` comes from the device's hint, can be corrected on the form before approval, never after. | Breaking `device_type` readers (§2) |
 | M-3 | Kitchen = `device_type = 'kds'` (station, no sign-in), unchanged. Every other type is a staff device with `access` and `screens`. | A mode column duplicating `kds` |
 | M-4 | **Screens are a view boundary only.** The hub enforces access (rule 2) and the mask (rule 3); it does not map commands to screens. Audiences stay as today (by permission and hardware). | A command→screen map across 02a / 02b / 03b / 05 with no security gain |
-| M-5 | ⚠️ Changed by v0.4 (M-7): when a directory removal empties a device's list: a **phone** is revoked (`cause: 'owner_removed'`, as M38 today), whatever its list size was before (⚠️ Changed by v0.5 (N-9, O-17): was "a phone whose list had exactly one person"; phone hardware is personal). ⚠️ Changed by 12r v0.9 (row A-1): a **`rider`** device is revoked the same way. **Any other device** becomes `access = 'everyone'` with `needs_review = true` and is never revoked, so its drawer shift, printer routes, device targets and point work keep running. | A personal phone left paired after its owner leaves; a counter or Pass device going dark mid-service on an unattended sync |
+| M-5 | ⚠️ Changed by v0.4 (M-7): when a directory removal empties a device's list: a **phone** is revoked (`cause: 'owner_removed'`, as M38 today), whatever its list size was before (⚠️ Changed by v0.5 (N-9, O-17): was "a phone whose list had exactly one person"; phone hardware is personal). **Any other device** becomes `access = 'everyone'` with `needs_review = true` and is never revoked, so its drawer shift, printer routes, device targets and point work keep running. | A personal phone left paired after its owner leaves; a counter or Pass device going dark mid-service on an unattended sync |
 | M-6 | Pass is a screen with a point; `devices.point_id` is written by `SetDeviceProfile`; 03b `SetDeviceRole` keeps only `lane_label`. | Two writers of `point_id` |
 | M-7 | Inbox, requests to answer, own shift, Me and sign out are on every staff device, outside the screens. | Approval requests hidden behind a screen (01d R22) |
-| M-8 | ⚠️ Changed by v1.0.14 (HA-5): the count is the unrevoked non-board staff devices with a profile (all open admin; ⚠️ Changed by 12r v0.9 (row A-1): a `rider` device does not, and is not counted). ⚠️ Changed by v0.4 (B-2): the hub admin home and the device list warn when **0 or 1** unrevoked `listed` devices list a person whose `manage-devices` resolves `allowed`. With 1: "Only one device can manage devices — add a backup". With 0: "No device can manage devices" and the **recovery link** (§6.11). The count comes from the in-memory `deviceProfile` map and the directory; no statement. | Owner's only admin device breaks, or the upgrade leaves none (OQ-6) |
+| M-8 | ⚠️ Changed by v1.0.14 (HA-5): the count is the unrevoked non-board staff devices with a profile (all open admin). ⚠️ Changed by v0.4 (B-2): the hub admin home and the device list warn when **0 or 1** unrevoked `listed` devices list a person whose `manage-devices` resolves `allowed`. With 1: "Only one device can manage devices — add a backup". With 0: "No device can manage devices" and the **recovery link** (§6.11). The count comes from the in-memory `deviceProfile` map and the directory; no statement. | Owner's only admin device breaks, or the upgrade leaves none (OQ-6) |
 | M-9 | ⚠️ Changed by v1.0.7 (B-1): **A board is a profile, not a device type.** `screens = ['board']` on a `cashier_kiosk` (a kiosk PC driving the TV in Chrome / Edge kiosk mode; ⚠️ Changed by v1.0.7 hostile run 1 (M-2): a tablet board is deferred, OQ-B7); `access = 'everyone'`, no `staff_ids`, no `point_id`; its only session is `display` (00 M96). `device_type` keeps its four values (§2). | Touching every `device_type` reader (01d bindings and routes, catch-ups, audiences, `as_drawer`) for a screen that has no person |
 | M-10 | ⚠️ Changed by v1.0.7 (B-2): **Nobody signs in on a board.** `POST /auth/pin`, `POST /admin/auth`, `GET /admin/login-roster`, `GET /queries/staff-roster` and `POST /admin/recovery-link` on a board device → `403 DEVICE_ACCESS_DENIED { device_id, reason: 'display_device' }`, first, from memory, no argon2, not counted. | A PIN typed on a public TV; a staff session left open on a public screen |
 | M-11 | ⚠️ Changed by v1.0.7 (B-6): **Board settings live in the profile** (`board: { voice: 'off' \| 'en' }`, default `en`; ⚠️ Changed by v1.0.7 owner review (OR-1): was `'off' \| 'ur_en' \| 'ur' \| 'en'`, default `ur_en`), set on the device edit form, read by the board with each `pickup-board` read. | Settings lost with browser storage on an unattended TV; a settings panel on a public screen |
@@ -351,7 +351,6 @@ Before 00 §3.5 step 2, both checks are not counted, run no argon2 and read the 
 - ⚠️ Changed by v0.4 (M-11), kept by the owner in v0.5 (O-16, KEEP): a screen is **hidden** when the person holds none of its permissions. There are no read-only screens: `cashier` needs `take-payment`; `manager` needs one of `view-reports`, `close-business-day`, `view-audit-log`, `manage-devices` (after the mask).
 - 1–6 screens, unique, offered for the hardware; `pass` ⇔ `point_id` set. ⚠️ Changed by v1.0.7 (B-1): `board` ⇒ `screens = ['board']`, `access = 'everyone'`, no `staff_ids`, no `point_id`, and the profile's `board` settings set (default `{ voice: 'en' }`, ⚠️ Changed by v1.0.7 owner review (OR-1)); without `board` in `screens`, `board` settings are null. `screensOffered('cashier_kiosk')` adds `board` (⚠️ Changed by v1.0.7 hostile run 1 (M-2): not `tablet`); `phone` and `kds` never get it. `board` is a key, not a shell tab: the staff shell never shows it (a board device has no staff session).
 - ⚠️ Changed by 08 v1.4.2 (row device profile, G-1 → AD-9): the cap is **`SCREEN_KEYS.length`** (7 today; `inventory` is the 7th key): **1 – 7** screens, unique, offered for the hardware; error code and shape unchanged, message "1–7". Never a hardcoded count.
-- ⚠️ Changed by 12r v0.9 (row A-1): `screensOffered('rider')` is empty; a `rider` profile stores `screens: []`, `access: 'listed'`, no point.
 - ⚠️ Changed by v0.4 (M-11, m-11): **hardware still decides three things.** Customer contact goes to `cashier_kiosk` hardware and the placer (02b O17), so a `tablet` with `cashier` does not see it. A drawer shift needs a kiosk or a tablet with a printer route (05 `as_drawer`, `DRAWER_DEVICE_INVALID`). Bill-stream audiences are `take-payment` holders and kiosks (05 H16-6).
 
 ### 3.7 Device lifecycle
@@ -362,7 +361,7 @@ Before 00 §3.5 step 2, both checks are not counted, run no argon2 and read the 
                                      ▼
                                   ACTIVE ──SetDeviceProfile──► ACTIVE (name, screens, access, point; live, no re-pair)
                                      ├── RevokeDevice ─────────────────────────────────────► REVOKED
-                                     ├── phone or rider (⚠️ 12r A-1), list emptied (directory) ─► REVOKED 'owner_removed'   ⚠️ v0.5 (N-9)
+                                     ├── phone, list emptied (directory) ─────────────────► REVOKED 'owner_removed'   ⚠️ v0.5 (N-9)
                                      └── other device, list emptied (directory) ─────────► ACTIVE, everyone, needs_review
 ```
 
@@ -540,7 +539,6 @@ ALTER TABLE pair_requests ADD COLUMN hardware_hint TEXT
 
 ### 5.2 Invariants
 
-- ⚠️ Changed by 12r v0.9 (row A-1): a `rider` device is always `listed`, `screens = []`, `point_id` null.
 - `access = 'everyone'` ⇔ no `device_people` rows; `listed` ⇒ 1–20 rows (M-5 never leaves a listed device empty: it switches to `everyone` or revokes).
 - `kds` devices have no `device_profiles` row.
 - ⚠️ Changed by v1.0.7 (B-1): a board (`screens = ['board']`) has `access = 'everyone'`, no `device_people` rows, no `point_id`, and `board_json` set; every other profile has `board_json` NULL.
@@ -594,7 +592,6 @@ ALTER TABLE device_profiles ADD COLUMN board_json TEXT;   -- DeviceProfileSet v2
 ⚠️ Changed by v0.4 (m-2): input adds `hardware_hint?`, a **default for the form only** (M-2):
 - The pair page sends `phone` when the user agent matches `/iPhone|Android.*Mobile/`; otherwise it sends nothing. iPadOS reports a desktop agent and Android tablets omit `Mobile`, so those requests reach the form without a hint.
 - The 9b app will send `tablet`. ⚠️ Changed by 05b (row A-1): the 05b app's pair page sends `tablet` (00 v1.12.4 H-2).
-- ⚠️ Changed by 12r v0.9 (row A-1): the rider app sends `rider`.
 
 Processing: as today, plus the column and the `device_waiting` raise (§3.10). Statements: today's + 1 (open `device_waiting` read) + the raise when none is open. Response and errors unchanged.
 
@@ -608,7 +605,7 @@ Processing: as today, plus the column and the `device_waiting` raise (§3.10). S
 |---|---|
 | Route | ⚠️ Changed by v0.4 (M-3): `sessionKind: 'both'` (`/commands/approve-pairing-request` and `/admin/commands/…`; today admin only, `approve-pairing-request.ts:379-382`) |
 | Permission | `manage-devices`, resolved through the view, so it works only on a listed device or in the bootstrap admin session (O-2; `access-hub-admin` is not needed on `/commands`) |
-| Payload | `{ request_id?, display_code, device_type, device_name: string(1–40), station_id?, access?, staff_ids?, screens?, point_id? }`. `kds` ⇒ `station_id` required, the rest absent. Else `access` and `screens` required; `listed` ⇒ `staff_ids` 1–20 unique; `everyone` ⇒ `staff_ids` absent. ⚠️ Changed by 12r v0.9 (row A-1): `rider` ⇒ `access: 'listed'` and `staff_ids` 1–20 required; `screens`, `point_id`, `station_id` absent |
+| Payload | `{ request_id?, display_code, device_type, device_name: string(1–40), station_id?, access?, staff_ids?, screens?, point_id? }`. `kds` ⇒ `station_id` required, the rest absent. Else `access` and `screens` required; `listed` ⇒ `staff_ids` 1–20 unique; `everyone` ⇒ `staff_ids` absent |
 
 Processing (`writer.run`):
 1. Find the request (00 §6.32 rules: exact `display_code` match) → `404 PAIRING_REQUEST_NOT_FOUND`.
@@ -619,7 +616,6 @@ Processing (`writer.run`):
    - `pass` ⇔ `point_id` → else `400 VALIDATION_FAILED { field: 'point_id' }`;
    - the point must be active → else `404 POINT_NOT_FOUND`.
    - ⚠️ Changed by v1.0.7 (B-1, B-3): `board` in `screens` ⇒ `screens` is exactly `['board']` → else `400 VALIDATION_FAILED { field: 'screens' }`; `device_type` is `cashier_kiosk` (`screensOffered`; ⚠️ Changed by v1.0.7 hostile run 1 (M-2)) → else `400 { field: 'screens' }`; `access = 'everyone'` → else `400 { field: 'access' }`; no `staff_ids`, no `point_id` → else `400 { field: 'staff_ids' \| 'point_id' }`; payload `board?: { voice }` (one of `BOARD_VOICES`), default `{ voice: 'en' }` when absent (⚠️ Changed by v1.0.7 owner review (OR-1)); `board` sent without the `board` screen → `400 { field: 'board' }`.
-   - ⚠️ Changed by 12r v0.9 (row A-1): `rider`: each person must also be a rider (12 R-1) → else `422 RIDER_INVALID`.
 4. INSERT `devices` (no owner), mark the request approved, append `DevicePaired` (v1, unchanged; stream `hub` / device_id); staff device: append `DeviceProfileSet { cause: 'approved', profile_version: 1, needs_review: false }`. Close `device_waiting` if no other request is pending (§3.10).
 5. Post-commit: refresh `deviceProfile`.
 
@@ -643,7 +639,7 @@ Form defaults (client): `phone` hint → `listed`, one person to pick, screen `d
 |---|---|
 | Permission | `manage-devices` (listed-only, through the view) |
 | Board (⚠️ Changed by v1.0.7 (B-3)) | payload adds `board?: { voice }`; §6.3 step 3's board rules apply to the merged profile; the merge **drops `board` when the merged `screens` have no `board`**, and fills `{ voice: 'en' }` (⚠️ Changed by v1.0.7 owner review (OR-1)) when the merged `screens` are `['board']` and no setting exists; switching to the board also drops `staff_ids` / `point_id` and sets `access: 'everyone'` when they are **unsent** (sent values are still checked) |
-| Payload | `{ device_id, expected_version, device_name?, access?, staff_ids?, screens?, point_id? }`; unsent fields kept; §6.3 step 3 rules on the merged profile. ⚠️ Changed by v1.0.2 (G-e (a), owner 2026-11-23): before the rules, the merge **drops `point_id` when the merged `screens` have no `pass`**, and **drops `staff_ids` when the merged `access` is `everyone`**; a sent `point_id` with no `pass`, or sent `staff_ids` with `everyone`, is still `400 VALIDATION_FAILED`. ⚠️ Changed by 12r v0.9 (row A-1): on a `rider` device §6.3's rider rules apply to the merged profile |
+| Payload | `{ device_id, expected_version, device_name?, access?, staff_ids?, screens?, point_id? }`; unsent fields kept; §6.3 step 3 rules on the merged profile. ⚠️ Changed by v1.0.2 (G-e (a), owner 2026-11-23): before the rules, the merge **drops `point_id` when the merged `screens` have no `pass`**, and **drops `staff_ids` when the merged `access` is `everyone`**; a sent `point_id` with no `pass`, or sent `staff_ids` with `everyone`, is still `400 VALIDATION_FAILED` |
 
 Processing (`writer.run`):
 1. Device missing, revoked or `kds` → `404 DEVICE_NOT_FOUND`.
@@ -705,7 +701,7 @@ The removed staff's sessions, **staff and admin** (today's `endStaff` filter, `a
 1. **1 statement:** `SELECT device_id, staff_id FROM device_people WHERE staff_id IN (<removed>)` (`device_people_staff`).
 2. For each affected device:
    - **a list left non-empty** → `DeviceProfileSet { cause: 'directory', profile_version + 1, needs_review: false }` without them;
-   - **phone hardware (⚠️ Changed by 12r v0.9 (row A-1): or a `rider` device) whose list is left empty** → the `RevokeDevice` path, `cause: 'owner_removed'`, whatever its list size was before (⚠️ Changed by v0.5 (N-9, O-17): was "whose list was exactly the removed person"; so a two-person phone whose people both leave in one apply is revoked, not opened to everyone);
+   - **phone hardware whose list is left empty** → the `RevokeDevice` path, `cause: 'owner_removed'`, whatever its list size was before (⚠️ Changed by v0.5 (N-9, O-17): was "whose list was exactly the removed person"; so a two-person phone whose people both leave in one apply is revoked, not opened to everyone);
    - **any other hardware whose list is left empty** → `DeviceProfileSet { cause: 'directory', profile_version + 1, access: 'everyone', staff_ids: [], needs_review: true }`.
 
 ⚠️ Changed by v0.5 (N-4): every directory `DeviceProfileSet` bumps `profile_version`, so an edit form opened before the sync gets `409 CONFIG_STALE` instead of re-adding the removed person.

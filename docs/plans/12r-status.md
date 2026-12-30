@@ -43,6 +43,7 @@ Last checked together by the lead (2026-12-30): typecheck of every package; the 
 - STOP 1: the Urdu texts (approve page, owner switch, notifications) get a native read by the owner.
 - CLAUDE.md's e2e list does not name `12r-` yet; `e2e-shard.mjs` does.
 - **ORDER, FINAL (owner, 2026-12-30 19:44; replaces 19:37): inventory 8C and 9 first, then the rider app.** `main` must stay fit for the restaurant. The inventory lane is not touched.
+  - **State 2026-12-31:** 8C and 9 (PR #761) and PR #760 are on `main`; `main` ff350cb37 is in this lane since 03919ef77. Next: the switch, then QA's last full round.
   1. **Now:** the lead brings `main` (26ed7838c) in on `rider/main-in`; the fixer finishes R-36, R-65, R-70, R-72 on the lane. In a conflict no side simply wins: both meanings stay (`main`'s: 05 v1.0.107 and v1.0.108, the allergy note, "food is ready", table QR ordering switched off, purchase orders and petty cash joined to deliveries, the kitchen tick). A contradiction about money goes to the owner with a rupee example.
   2. **Numbers:** inventory keeps cloud 0046, 0047. Ours: hub 0054–0061 → 0059–0066, cloud 0041–0042 → 0048–0049. Before renumbering look again: the next free ones on `main` count.
   3. **After the merge:** typecheck, lint, the whole test set of both sides, the random evenings. No test of `main` is changed or loosened to get green.
@@ -56,7 +57,7 @@ Last checked together by the lead (2026-12-30): typecheck of every package; the 
   - 40 files conflict with `main` 4f0004eab (27 with 33f19b1be). The ones known at 33f19b1be: AnswerSheet.tsx, `billing/defaults.ts` (its rules moved to `packages/events/src/billing-rules.ts`), lane-e2e.yml, e2e-shard.mjs, errors.ts, `packages/events/src/index.ts`, two client / events tests, eleven migration tests, seven specs with the README;
   - 05 v1.0.108 PC-5 (after a give-back no payment "in" of that split goes alone) does not touch the door returns: a return is a shift event (`DoorPaymentReturned`), never a payment "out" on the bill, and `cash_given_back` stands beside PC-5 in `requireRemovable`; row 9 works on a REOPENED bill, which PC-5 leaves as it was. On merge day: run the J scenarios 57 to 60 again on the merged code.
 
-- Foundation v1.24 DRAFT (relay token) needs the owner's yes before online is switched on.
+- Foundation v1.26 DRAFT (relay token; was v1.24) needs the owner's yes before online is switched on.
 - Release: cloud first, then hub (Z reports may carry a minus after close).
 
 **Owner's to-do:** Google developer account (later; does not hold up STOP 1). Owner 2026-12-30: "I will use .apk for now no play store stuff". Google's check of apps from outside the Play Store goes worldwide during 2027 (first stores in January, then every install source): the free limited account or a registered one before it reaches these phones (spec §7).

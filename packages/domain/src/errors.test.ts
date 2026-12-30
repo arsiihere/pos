@@ -59,6 +59,19 @@ describe('errors', () => {
   it('[12 v1.6 D-18; F v1.21 §6.2] registers CLIENT_RELOAD_REQUIRED (426), the stale page refusing a command', () => {
     expect(ErrorCatalogue).toHaveProperty('CLIENT_RELOAD_REQUIRED', { status: 426 });
   });
+  it('[02q §9; F §6.2] registers the table QR codes', () => {
+    const expected: Record<string, number> = {
+      QR_CODE_INVALID: 404,
+      GUEST_TOKEN_INVALID: 401,
+      QR_NOT_ALLOWED: 409,
+      QR_LINE_GONE: 409,
+      QR_QUOTE_CHANGED: 409,
+      QR_ITEMS_REFUSED: 409,
+      QR_CART_FULL: 422,
+      TABLE_ALREADY_CLAIMED: 409,
+    };
+    for (const [code, status] of Object.entries(expected)) expect(ErrorCatalogue).toHaveProperty(code, { status });
+  });
   it('[10 §9; F v1.21 F-5 §6.2] registers the hub appliance codes: four 409s, USB_NOT_SUPPORTED_ON_HOST 422 and RESTORE_CONFIRMATION_REQUIRED 422', () => {
     const expected: Record<string, number> = {
       KEY_CARD_NOT_PRINTED: 409,
@@ -488,6 +501,6 @@ describe('[12r v0.10 §9] rider app codes', () => {
   });
   it('[12r §6.8, 13 v1.3 L-5] an archive refused: an open delivery or a door payment, an open blacklist entry → 409', () => {
     expect([statusOf('CUSTOMER_HAS_OPEN_DELIVERY'), statusOf('CUSTOMER_BLACKLISTED')]).toEqual([409, 409]);
-    expect(statusOf('RIDER_APP_REQUIRED')).toBe(422); // 05a v1.0.20 §6.3
+    expect(statusOf('RIDER_APP_REQUIRED')).toBe(422); // 05a v1.0.21 §6.3
   });
 });

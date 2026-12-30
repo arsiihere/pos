@@ -195,7 +195,7 @@ function Facts({ r, clock }: { r: PhoneRequest; clock: (ms: number) => string })
       {/* ⚠️ 05 v1.0.58 QA6-12 (R6-12): the payment to remove — its method and who took it, when */}
       {r.payment_of != null && (
         <div className="dk-kv" data-payment-of="">
-          <b dir="auto">{r.payment_of.name === null ? r.payment_of.method : fill(t('billing.desk.rm.payment_of'), { method: r.payment_of.method, name: r.payment_of.name, time: clock(r.payment_of.at) })}</b>
+          <b dir="auto">{r.payment_of.name === null ? r.payment_of.method : fill(t(r.payment_of.given_back === true ? 'billing.desk.rm.give_back_of' : 'billing.desk.rm.payment_of'), { method: r.payment_of.method, name: r.payment_of.name, time: clock(r.payment_of.at) })}</b>
         </div>
       )}
       {/* ⚠️ 05 v1.0.61 QA8-16 (R8-16): a return names the money it reverses */}

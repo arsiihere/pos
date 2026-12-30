@@ -104,7 +104,7 @@ describe('[12r R5] pairing a rider phone (RP-1, RP-2)', () => {
     expect(h.deps.db.prepare("SELECT COUNT(*) FROM devices WHERE device_type = 'rider'").pluck().get()).toBe(0);
   });
 
-  it('[05a v1.0.20] only a request of the rider app becomes a rider phone: a browser, another kind, or no hint → 422 RIDER_APP_REQUIRED; the request still waits and may be approved as something else', async () => {
+  it('[05a v1.0.21] only a request of the rider app becomes a rider phone: a browser, another kind, or no hint → 422 RIDER_APP_REQUIRED; the request still waits and may be approved as something else', async () => {
     await start();
     for (const [i, hardware_hint] of ([undefined, 'phone', 'tablet'] as const).entries()) {
       const made = await h.app.inject({ method: 'POST', url: '/pair/requests', remoteAddress: `10.8.0.${i + 1}`, payload: { device_name: 'Browser', ...(hardware_hint === undefined ? {} : { hardware_hint }) } });
@@ -166,7 +166,7 @@ describe('[12r R5] pairing a rider phone (RP-1, RP-2)', () => {
     const session = openSession(h, { kind: 'admin', staffId: 'S_OWNER', deviceId: tablet.deviceId });
     const res = await h.app.inject({ method: 'GET', url: '/admin/queries/devices', headers: { authorization: `Bearer ${tablet.token}`, 'x-admin-session': session.token } });
     expect(res.json().data.admin_warning).toBe(1);
-    // 05a v1.0.19 A-2: who may ride; the owner holds deliver-orders and dispatch-delivery, so not he
+    // 05a v1.0.20 A-2: who may ride; the owner holds deliver-orders and dispatch-delivery, so not he
     const staff = res.json().data.staff as Array<{ staff_id: string; may_ride: boolean }>;
     expect(staff.filter((s) => s.may_ride).map((s) => s.staff_id)).toEqual([HAMZA, KASHIF, OWAIS]);
     expect(staff.find((s) => s.staff_id === 'S_OWNER')!.may_ride).toBe(false);
@@ -287,7 +287,7 @@ describe('[12r A-1] the approve page', () => {
     await page.submit(form());
     expect(sent).toHaveLength(0);
     expect(textOf(form())).toContain(EN['approve.err_people']);
-    expect(page.find('staff_ids')!.children.map((el) => el.value)).toEqual([KASHIF]); // 05a v1.0.19: riders only
+    expect(page.find('staff_ids')!.children.map((el) => el.value)).toEqual([KASHIF]); // 05a v1.0.20: riders only
     await page.click(page.find('staff_ids')!.children[0]!);
     await page.submit(form());
     expect(sent[0]!.payload).toEqual({ display_code: 'ABC124', device_type: 'rider', device_name: "Kashif's rider phone", access: 'listed', staff_ids: [KASHIF] });
