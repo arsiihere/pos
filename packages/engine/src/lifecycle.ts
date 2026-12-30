@@ -3,6 +3,7 @@
 // removal itself (unbooking exactly `booked`, AD-7 / AD-6) is in apply-event.ts, inside listed folds only.
 import { effectiveCapacity } from './capacity.js';
 import { occupiedCook } from './profile.js';
+import { FlightIndex } from './flight.js';
 import type { EngineLine, EngineOrder, EngineState } from './state.js';
 
 // §3.3: an order leaves the engine 30 min after its last line is served (an engine constant in the pilot).
@@ -130,6 +131,8 @@ export function closeExitIds(state: EngineState): string[] {
 export class BatchMaps {
   lines: EngineState['lines'] | null = null;
   orders: EngineState['orders'] | null = null;
+  /** ⚠️ 03a HD-1: the in-flight lines, for the slip upkeep of every fold of the call */
+  readonly flight = new FlightIndex();
 
   adopt(input: EngineState, state: EngineState): void {
     if (state.lines !== input.lines) this.lines = state.lines;
@@ -151,6 +154,7 @@ class FoldMap<V> {
   private own: Record<string, V> | null = null;
   private guard: Record<string, V> | null = null;
   private sealed = false;
+  private deleting = false;
   private readonly preEvent = new Map<string, V | undefined>();
   private readonly undo = new Map<string, V | undefined>();
 
@@ -169,6 +173,7 @@ class FoldMap<V> {
 
   // The removal step, a dropped placeholder: this write deletes keys, so the map must be one nothing needs back.
   forDelete(current: Record<string, V>): Record<string, V> {
+    this.deleting = true;
     if (current === this.own) return current;
     this.own = { ...current };
     return this.own;
@@ -199,6 +204,11 @@ class FoldMap<V> {
   before(prev: Record<string, V>, id: string): V | undefined {
     if (this.preEvent.size > 0 && this.preEvent.has(id)) return this.preEvent.get(id);
     return prev[id];
+  }
+
+  /** this fold asked for a map to delete keys from */
+  get deletes(): boolean {
+    return this.deleting;
   }
 
   // `prev` is the same object as the fold's result and it was written: the same reference no longer means no change.
