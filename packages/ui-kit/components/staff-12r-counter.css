@@ -10,6 +10,9 @@
 .pu .dl-bagq .dl-ask > .tk-btn { flex: 1 1 220px; min-height: 64px; }
 .pu .dl-ask > .tk-btn[aria-pressed="true"] { border-color: var(--action); box-shadow: inset 0 0 0 1px var(--action); font-weight: 700; }
 .pu .dl-ask > .tk-field { flex: 1 0 100%; }
+/* 12r QA R-09: the dishes under "Refused an item" */
+.pu .dl-ask[data-refused] { padding-block: 10px 4px; }
+.pu .dl-ask[data-refused] > :is(b, small) { flex: 1 0 100%; }
 [dir="rtl"] .pu .dl-bagq label, .pu [dir="rtl"] .dl-bagq label, .pu[dir="rtl"] .dl-bagq label { line-height: 1.9; }
 
 /* 12r v0.10 §3.7 DP-5, DP-14, DP-16 (frames SettleDoor, DoorCheck, ExtraFor): the door payments under their order, the check sheet

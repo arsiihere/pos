@@ -9,6 +9,8 @@ import { DeskRiders } from './DeskRiders';
 import { DeskScreen } from '../../../../desk/DeskScreen';
 import { createFixtureDesk } from '../../../../desk/testing/desk-fake';
 import type { RiderCash } from './model';
+import type { SeatingLine } from '../../contracts';
+import type { Resolution } from '../../../api';
 
 // 12 v1.6 §3.8 S-1 – S-12, §6.1 #8 SettleRider, §8 desk Riders (§11 task 11b; frames RiderReturn, RiderReturnFix,
 // SettleExact, SettleShort (every short to a manager, owner 12-Q37), SettleWaiting, SettleApproved, SettleDone): a rider's
@@ -44,7 +46,7 @@ afterEach(() => {
   setLanguage('en');
 });
 
-function harness(o: { command?: (type: string, p: Record<string, unknown>) => unknown; myRequests?: () => unknown[]; allowed?: (p: string) => boolean; finalChoice?: unknown; riders?: RiderCash[] | (() => RiderCash[]) } = {}) {
+function harness(o: { command?: (type: string, p: Record<string, unknown>) => unknown; myRequests?: () => unknown[]; allowed?: (p: string) => boolean; finalChoice?: unknown; riders?: RiderCash[] | (() => RiderCash[]); orders?: () => Array<{ order_id: string; billed: boolean; lines: SeatingLine[] }>; comp?: Resolution } = {}) {
   const live = createLiveBus();
   const commands: Array<{ type: string; payload: Record<string, unknown> }> = [];
   const shell = {
@@ -57,6 +59,8 @@ function harness(o: { command?: (type: string, p: Record<string, unknown>) => un
         if (path === '/queries/my-requests') return { ok: true, data: { requests: o.myRequests?.() ?? [] } };
         // ⚠️ 05 v1.0.103 FB-12: the Final buttons' read (absent = an older hub: no choice, no fiscalize)
         if (path === '/queries/fiscal-status') return o.finalChoice === undefined ? { ok: false, error: { kind: 'api', status: 404, code: 'NOT_FOUND', details: {} } } : { ok: true, data: { final_choice: o.finalChoice } };
+        // ⚠️ 12r QA R-09: the bill names every order of the key
+        if (path.startsWith('/queries/bill?')) return { ok: true, data: { lines: (o.orders?.() ?? []).flatMap((x) => x.lines.map(() => ({ order_id: x.order_id }))) } };
         return { ok: true, data: { riders: typeof o.riders === 'function' ? o.riders() : (o.riders ?? [faisal]) } };
       },
       doorPhoto: async () => null, // 12r v0.10 §6.5
@@ -65,10 +69,13 @@ function harness(o: { command?: (type: string, p: Record<string, unknown>) => un
         return o.command?.(type, payload) ?? { ok: true, data: { settlement_id: payload['settlement_id'], short_minor: 0, extra_minor: 0 } };
       },
     },
-    permissions: { allowed: o.allowed ?? (() => true) },
+    orders: { orderView: async (id: string) => ({ ok: true, data: { kind: 'order', order: (o.orders?.() ?? []).find((x) => x.order_id === id) ?? { order_id: id, billed: false, lines: [] } } }) },
+    permissions: { allowed: o.allowed ?? (() => true), resolution: () => o.comp ?? { grant: 'requires_approval', approver_role_ids: ['R-MGR'], scope: 'branch' } },
     config: {
       subscribe: () => () => {},
+      config: () => ({ comp_reason_chips: ['Quality'], zone_undo_ms: 300_000 }),
       snapshot: () => ({
+        delivery: { charge_item: { item_id: 'IT_DELIVERY' } },
         billing: {
           payment_modes: [
             { mode_id: 'cash', name: 'Cash', payment_class: 'cash', kind: 'cash', is_active: true, sort_order: 1 },
@@ -730,5 +737,160 @@ describe('[12r 3.10] payments taken at the door', () => {
     await flush();
     await click('[data-rider-row="S_F"]');
     expect(q('[data-rd-door="P1"]')!.textContent).toMatch(/^Not checked yet: JazzCash Rs 1,200, since /);
+  });
+});
+
+// ⚠️ 12r QA R-09 (12 v1.9 §8 "Refused items", CH-5, 12-Q34, test 58): the customer took the order, but not one dish of it.
+// D48 = 1 Handi, D49 = 2 Handi, Rs 1,740 each: one of D49 refused and approved, Kashif brings 1,740 + 1,740.
+describe('[12r R-09] Refused an item in the settle', () => {
+  type Pending = NonNullable<SeatingLine['pending_comp']>;
+  const lineOf = (order_item_id: string, over: Partial<SeatingLine>): SeatingLine =>
+    ({ order_item_id, item_id: 'I_HANDI', name: 'QA Handi', line_kind: 'item', parent_order_item_id: null, quantity: 1, units: 1, live_units: 1, comped_units: 0, sale_unit: 'piece', return_of: null, served_from_zone_id: null, weight: null, billed_minor: 174_000, refundable_minor: 174_000, pending_comp: null, ...over }) as unknown as SeatingLine;
+  const base = faisal.deliveries[0]!;
+  function world(o: { state?: 'out' | 'delivered'; door?: boolean; comp?: Resolution; answer?: (type: string) => unknown } = {}) {
+    const w = { state: o.state ?? ('delivered' as 'out' | 'delivered'), pending: null as Pending | null, comped: 0 };
+    const due = () => 348_000 - w.comped * 174_000;
+    const wallet = () => 315_000 - w.comped * 157_500;
+    const h = harness({
+      ...(o.comp === undefined ? {} : { comp: o.comp }),
+      riders: () => [
+        {
+          ...faisal,
+          floats: [],
+          deliveries: [
+            { ...base, order_id: 'O48', token_label: 'D48', cash_due_minor: 174_000, door_dues: [{ mode_ids: ['jazz'], due_minor: 157_500 }] },
+            { ...base, order_id: 'O49', token_label: 'D49', state: w.state, cash_due_minor: due(), door_dues: [{ mode_ids: ['jazz'], due_minor: wallet() }], door_payments: o.door === true ? [{ door_payment_id: 'DP1', trip_id: 'T1', state: 'live', mode_id: 'jazz', shown_minor: 315_000, reference: 'JC1', has_photo: false }] : [] },
+          ],
+        },
+      ],
+      orders: () => [
+        { order_id: 'O49', billed: false, lines: [lineOf('L49', { quantity: 2, units: 2, live_units: 2, comped_units: w.comped, pending_comp: w.pending }), lineOf('LCH', { item_id: 'IT_DELIVERY', name: 'Delivery charge' })] },
+        { order_id: 'O49B', billed: false, lines: [lineOf('LADD', { name: 'Naan' })] },
+      ],
+      command: (type, p) => {
+        const own = o.answer?.(type);
+        if (own !== undefined) return own;
+        if (type === 'MarkDeliveryDelivered') w.state = 'delivered';
+        if (type === 'CompLine') {
+          w.pending = { alert_id: 'AC1', units: 1, value_minor: 174_000 } as Pending;
+          return { ok: true, data: { pending: true, alert_id: 'AC1', value_minor: 174_000 } };
+        }
+        if (type === 'SettleRider' && w.pending !== null) return { ok: false, error: { kind: 'api', code: 'DELIVERY_NOT_SETTLEABLE', status: 409, details: { order_id: 'O49', state: 'delivered', blocker: 'comp_pending' } } };
+        return { ok: true, data: { settlement_id: p['settlement_id'], short_minor: 0, extra_minor: 0 } };
+      },
+    });
+    const answer = async (yes: boolean) => {
+      w.pending = null;
+      if (yes) w.comped = 1;
+      act(() => requestClosed('AC1'));
+      await flush(8);
+    };
+    return { h, answer };
+  }
+  const refuse = async () => {
+    await click('[data-settle-row="O49"] [data-settle-fix]');
+    await click('[data-settle-row="O49"] [data-settle-refused]');
+    await click('[data-refused-item="L49"]');
+    act(() => [...document.querySelectorAll<HTMLButtonElement>('.chips .chip')][0]!.click());
+    act(() => document.querySelector<HTMLButtonElement>('.dlg__f .btn--primary, .dlg .btn--primary')!.click());
+    await flush(8);
+  };
+  const should = () => q('[data-settle-should]')!.textContent;
+
+  it('lists the dishes of the whole order, never the delivery charge; the manager says yes → 1,740 + 1,740, settled with short 0', async () => {
+    const { h, answer } = world();
+    await open(h);
+    expect(should()).toContain('5,220');
+    typeAmount('3480');
+    await click('[data-settle-row="O49"] [data-settle-fix]');
+    await click('[data-settle-row="O49"] [data-settle-refused]');
+    expect([...document.querySelectorAll('[data-refused-item]')].map((x) => x.getAttribute('data-refused-item'))).toEqual(['L49', 'LADD']);
+    expect(q('[data-refused="O49"]')!.textContent).toContain(t('ds.ref.q'));
+    expect(q('[data-refused="O49"]')!.textContent).toContain(t('dc.came_back')); // the whole order refused is another thing
+    await click('[data-settle-row="O49"] [data-settle-fix]');
+    await refuse();
+    expect(h.commands.find((c) => c.type === 'CompLine')!.payload).toMatchObject({ order_item_id: 'L49', units: 1 });
+    expect(q('[data-settle-row="O49"] [data-alert="AC1"]')).not.toBeNull(); // the order says so, Change open or not
+    expect((q('[data-settle-typed]') as HTMLInputElement).value).toBe('3480'); // what she counted stays
+    await answer(true);
+    expect(q('[data-alert="AC1"]')).toBeNull();
+    expect(should()).toContain('3,480');
+    expect(q('[data-settle-verdict]')!.textContent).toContain(t('ds.exact'));
+    await click('[data-settle-go]');
+    expect(h.commands.find((c) => c.type === 'SettleRider')!.payload).toMatchObject({ order_ids: ['O48', 'O49'], given_minor: 348_000 });
+    expect(h.commands.find((c) => c.type === 'SettleRider')!.payload).not.toHaveProperty('short_reason_code');
+    expect(q('[data-settle-done]')).not.toBeNull();
+  });
+
+  it.each(['en', 'ur'] as const)('(%s) the request is open and she settles: refused in words, the count stays', async (lang) => {
+    const { h } = world();
+    await open(h);
+    act(() => setLanguage(lang));
+    await refuse();
+    typeAmount('5220');
+    await click('[data-settle-go]');
+    const said = q('[data-settle] [role="alert"]')!.textContent!;
+    expect(said).toContain('D49');
+    expect(said).toContain(t('errors.comp_pending'));
+    expect(said).not.toContain(t('errors.UNKNOWN'));
+    expect((q('[data-settle-typed]') as HTMLInputElement).value).toBe('5220');
+  });
+
+  it('the manager says no: the card goes, the price stays, the dish can be asked again', async () => {
+    const { h, answer } = world();
+    await open(h);
+    await refuse();
+    await answer(false);
+    expect(q('[data-alert="AC1"]')).toBeNull();
+    expect(should()).toContain('5,220');
+    await click('[data-settle-row="O49"] [data-settle-refused]');
+    expect(q('[data-refused-item="L49"]')).not.toBeNull();
+  });
+
+  it('paid by JazzCash, 3,150 on his phone: after the yes the account must show 1,575 only', async () => {
+    const { h, answer } = world({ door: true });
+    await open(h);
+    await refuse();
+    await answer(true);
+    await click('[data-settle-row="O49"] [data-door-act="there"]');
+    setInput(q('[data-door-seen]')!, '1575');
+    expect(q('[data-door-low]')).toBeNull();
+    await click('[data-door-checked]');
+    expect(should()).toContain('1,740');
+    typeAmount('1740');
+    await click('[data-settle-go]');
+    expect(h.commands.find((c) => c.type === 'SettleRider')!.payload).toMatchObject({ given_minor: 174_000, door_paid: [{ order_id: 'O49', door_payment_id: 'DP1', seen_minor: 157_500 }] });
+  });
+
+  it('still OUT: first Delivered; then her Delivered goes to the hub (#3) before the dishes show', async () => {
+    const { h } = world({ state: 'out' });
+    await open(h);
+    await click('[data-settle-row="O49"] [data-settle-fix]');
+    expect(q('[data-settle-refused]')).toBeNull();
+    expect(q('[data-settle-refused-first]')!.textContent).toBe(t('ds.ref.first'));
+    await click('[data-settle-row="O49"] [data-settle-stop="delivered"]');
+    expect(h.commands).toEqual([]);
+    await click('[data-settle-row="O49"] [data-settle-refused]');
+    await flush(8);
+    expect(h.commands).toEqual([{ type: 'MarkDeliveryDelivered', payload: { order_id: 'O49', trip_id: 'T1' } }]);
+    expect(q('[data-refused-item="L49"]')).not.toBeNull();
+  });
+
+  it('#3 refused: said in words, no dishes; not offered on a paid order or without the right to give a dish free', async () => {
+    const { h } = world({ state: 'out', answer: (type) => (type === 'MarkDeliveryDelivered' ? { ok: false, error: { kind: 'api', code: 'DELIVERY_STATE_CHANGED', status: 409, details: {} } } : undefined) });
+    await open(h);
+    await click('[data-settle-row="O49"] [data-settle-stop="delivered"]');
+    await click('[data-settle-row="O49"] [data-settle-fix]');
+    await click('[data-settle-row="O49"] [data-settle-refused]');
+    expect(q('[data-settle] [role="alert"]')!.textContent).toContain('D49');
+    expect(q('[data-refused-item]')).toBeNull();
+    m?.unmount();
+    await open(world({ comp: { grant: 'not_granted' } }).h);
+    await click('[data-settle-row="O49"] [data-settle-fix]');
+    expect(q('[data-settle-refused]')).toBeNull();
+    m?.unmount();
+    await open(harness());
+    await click('[data-settle-row="O5"] [data-settle-fix]');
+    expect(q('[data-settle-refused]')).toBeNull();
   });
 });

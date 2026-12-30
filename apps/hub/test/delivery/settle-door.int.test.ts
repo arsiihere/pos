@@ -383,3 +383,47 @@ describe('[12 S-11, 12r §6.4] statements of a settle with door payments', () =>
     expect(out).toEqual([29, 63]);
   });
 });
+
+// ⚠️ 12r QA R-09 (12 CH-5, 12-Q34, 12 test 58): D48 = 1 dish, D49 = 2 dishes, one of D49 refused. The hub was right before the
+// button existed; these are QA's numbers.
+describe('[12r R-09] a refused dish on a delivered order', () => {
+  const comp = (line: string) => d.h.call(d.counter(), 'CompLine', { order_item_id: line, units: 1, reason_code: 'quality' });
+  const asked = async (line: string) => ok(await comp(line)).result!['alert_id'] as string;
+  async function kashif(): Promise<{ one: Bag; two: Bag }> {
+    const one = await d.out();
+    const two = await d.out(OWAIS, { quantity: 2 });
+    ok(await d.done(one));
+    return { one, two };
+  }
+  it('one of two dishes made free: he brings one dish less, exactly, short 0; OUT the comp is refused', async () => {
+    const { one, two } = await kashif();
+    const [first, before] = [d.price(one.order_id, 'cash'), d.price(two.order_id, 'cash')];
+    expect((await comp(two.line)).error?.code).toBe('DELIVERY_BILL_FROZEN');
+    ok(await d.done(two));
+    // the manager says no: nothing changes; asked again and still open: not settleable; then yes
+    ok(await d.answer(await asked(two.line), { decision: 'reject' }));
+    expect(d.price(two.order_id, 'cash')).toBe(before);
+    const alert_id = await asked(two.line);
+    expect(refusal(await d.settle([one.order_id, two.order_id], first + before))).toEqual(blocked('comp_pending'));
+    ok(await d.answer(alert_id));
+    expect(before - d.price(two.order_id, 'cash')).toBe(174_000);
+    const given = first + before - 174_000;
+    expect(ok(await d.settle([one.order_id, two.order_id], given)).result).toMatchObject({ short_minor: 0, extra_minor: 0 });
+    expect(d.expected()).toBe(given);
+  });
+
+  it('paid by JazzCash: his phone recorded the price of two, the account shows the price of one: checked, nothing owed', async () => {
+    const { two } = await kashif();
+    const id = ulid();
+    const recorded = d.price(two.order_id, JC);
+    ok(await d.tap(two, { id, shown_minor: recorded, reference: 'R09' }));
+    ok(await d.done(two, d.phone()));
+    ok(await d.answer(await asked(two.line)));
+    const seen_minor = d.price(two.order_id, JC);
+    expect(recorded - seen_minor).toBe(157_500);
+    const r = ok(await d.settle([two.order_id], 0, { door_paid: [tick({ order_id: two.order_id, door_payment_id: id, reference: 'R09', seen_minor })], door_payments_seen: [id] }));
+    expect(r.result).toMatchObject({ short_minor: 0, extra_minor: 0 });
+    expect(payments(two.order_id)).toMatchObject([{ mode_id: JC, amount_minor: seen_minor }]);
+    expect(d.door(id)).toMatchObject({ state: 'settled', shown_minor: recorded, seen_minor, owed_minor: 0, owed_to: null });
+  });
+});

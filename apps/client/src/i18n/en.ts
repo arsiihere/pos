@@ -760,6 +760,7 @@ export const en = {
   'errors.door_payment_changed': 'A payment for this order has changed. Look at it again.',
   'errors.door_payment_low': 'The account shows less than the price.',
   'errors.door_payment_invalid': 'This payment cannot be used here.',
+  'errors.comp_pending': 'A free dish waits for the manager.', // ⚠️ 12r QA R-09, R-10, a blocker
   'errors.bag_not_checked': 'Say first if the bag is here.', // ⚠️ 12r v0.10 RC-8, a blocker
   'errors.DELIVERY_NOT_SETTLEABLE': 'This order cannot be settled yet.',
   'errors.TRIP_FLOAT_NOT_OPEN': "This trip's change money is already settled.",
@@ -7764,6 +7765,12 @@ export const en = {
   'ds.paid_other': 'Paid another way',
   'ds.paid_by': 'Paid by {mode}',
   'ds.reference': 'Transaction number',
+  // ⚠️ 12r QA R-09 (12 §8 "Refused items")
+  'ds.ref.open': 'Refused an item',
+  'ds.ref.q': 'Which item did the customer not take?',
+  'ds.ref.none': 'No item can be made free here.',
+  'ds.ref.whole': 'Nothing taken at all? Then the order is “{back}”, not this.',
+  'ds.ref.first': 'Refused an item? First tap Delivered.',
   'ds.buyer_name': 'Buyer name',
   'ds.buyer_id': 'Buyer ID',
   'ds.delivered': 'Delivered',

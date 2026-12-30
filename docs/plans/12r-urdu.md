@@ -242,6 +242,12 @@ The counter PC and the tablets.
 
 | English | Urdu | Where |
 |---|---|---|
+| Refused an item | ایک ڈش نہیں لی | Settle a rider, R-09 |
+| Which item did the customer not take? | کسٹمر نے کون سی ڈش نہیں لی؟ | Settle a rider, R-09 |
+| No item can be made free here. | یہاں کوئی ڈش مفت نہیں ہو سکتی۔ | Settle a rider, R-09 |
+| Nothing taken at all? Then the order is “{back}”, not this. | کچھ بھی نہیں لیا؟ تو آرڈر ”{back}“ ہے، یہ نہیں۔ | Settle a rider, R-09 |
+| Refused an item? First tap Delivered. | ایک ڈش نہیں لی؟ پہلے ”ڈیلیور ہو گیا“ دبائیں۔ | Settle a rider, R-09 |
+| A free dish waits for the manager. | مفت ڈش کی درخواست مینیجر کے پاس ہے۔ | Settle a rider, why not yet |
 | Say first if the bag is here. | پہلے بتائیں بیگ یہاں ہے یا نہیں۔ | Message |
 | It was delivered after all | آخر میں ڈیلیور ہو گیا تھا | Delivery order |
 | Was {d} delivered after all? | کیا {d} آخر میں ڈیلیور ہو گیا تھا؟ | Delivery order |

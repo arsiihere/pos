@@ -2,7 +2,7 @@ import { expect, test, type APIRequestContext, type Page, type TestInfo } from '
 import { branchConfig, swapBranchConfig } from '../../hub/src/sync/branch-config-holder';
 import { billingDoc, EP, JC } from '../../hub/test/delivery/door-billing';
 import { riderPhone } from '../../hub/test/helpers/rider-device';
-import { AREAS, d, deliveryFile, ids, keyOf, PEOPLE, Person, placeDelivery, screen, trl, VIEWPORT, type DlDevice, type Lang } from './12-delivery-shared';
+import { addTo, AREAS, d, deliveryFile, ids, keyOf, newestAlert, PEOPLE, Person, placeDelivery, screen, trl, VIEWPORT, type DlDevice, type Lang } from './12-delivery-shared';
 
 // 12r v0.10 §3.7 DP-5, DP-14, DP-16 (12r-plan 3.10; frames SettleDoor, DoorCheck, ExtraFor): the payments the customers made at the
 // door, checked at the settle. On its OWN delivery hub (12-delivery-shared.ts) whose door prices differ by method (cash 16 % tax,
@@ -11,6 +11,7 @@ import { AREAS, d, deliveryFile, ids, keyOf, PEOPLE, Person, placeDelivery, scre
 //   1 (en) JazzCash with number and picture, Easypaisa with nothing, one in cash: picture, both checked, the exact settle
 //   2 (ur) one is Not there (his cash), one is Check later; the later one is settled the next time with Rs 0
 //   3 (en) he handed in cash for an order he marked Came back: it is named, and he does not bring it again
+//   R-09 (en, ur) one of two dishes was refused: asked, waiting, approved, settled exactly
 //   4 (en) sent again with another rider who said nothing: "Did Usman take cash?"; then a rider with no cash asks a manager
 // The pictures are attached to the report (12r-settle-*).
 
@@ -228,6 +229,48 @@ test('[DP-16] he hands in cash for an order he marked Came back: it is named, an
   }
   expect(keyOf(a).state).toBe('settled');
 });
+
+// ⚠️ 12r QA R-09 (12 v1.9 §8 "Refused items", CH-5, 12-Q34): one of two dishes was not taken; a manager says yes on his own device
+for (const lang of ['en', 'ur'] as const)
+  test(`[R-09] (${lang}) one of two dishes refused: asked under Change, Settle refused in words while it waits, then one dish less and short 0`, async ({ browser, request }, info) => {
+    const [a] = (await ready(request, 1)) as [string];
+    await d.ready(await addTo(request, cashier, a));
+    const t = await trip(request, [a], 'rider2');
+    await ok(request, t.rider, 'MarkDeliveryDelivered', { order_id: a, trip_id: t.trip_id, rider_said: 'cash' });
+    const both = CASH + 174_000;
+    const manager = new Person('manager', d.managerTablet).open();
+    const { page, context } = await screen(browser, d.counter, 'cashier', VIEWPORT.kiosk, lang);
+    try {
+      await openSettle(page, USMAN.staff_id);
+      await should(page, '3,580');
+      await row(page, a).locator('[data-settle-fix]').click();
+      await row(page, a).locator('[data-settle-refused]').click();
+      const dishes = row(page, a).locator('[data-refused-item]');
+      await expect(dishes).toHaveCount(2); // the dish and the one added later, never the delivery charge
+      await looksWhole(page, info, `12r-settle-refused-1920-${lang}`);
+      await dishes.nth(1).click();
+      const ask = page.getByRole('dialog');
+      await ask.locator('.chips .chip').first().click();
+      await info.attach(`12r-settle-refused-ask-1920-${lang}`, { body: await page.screenshot(), contentType: 'image/png' });
+      await ask.locator('.btn--primary').click();
+      await expect(row(page, a).locator('[data-alert]')).toBeVisible();
+      await count(page, String(both / 100));
+      await go(page).click();
+      await expect(settle(page).getByRole('alert')).toContainText(trl(lang, 'errors.comp_pending'));
+      await looksWhole(page, info, `12r-settle-refused-waiting-1920-${lang}`);
+      await ok(request, manager, 'AnswerRequest', { alert_id: newestAlert('comp'), decision: 'approve', method: 'pin', pin: PEOPLE.manager.pin });
+      await should(page, '1,840');
+      await expect(row(page, a).locator('[data-alert]')).toHaveCount(0);
+      await page.locator('[data-settle-typed]').fill('1840');
+      await expect(page.locator('[data-settle-verdict]')).toContainText(trl(lang, 'ds.exact'));
+      await looksWhole(page, info, `12r-settle-refused-yes-1920-${lang}`);
+      await done(page);
+    } finally {
+      await context.close();
+    }
+    expect(keyOf(a).state).toBe('settled');
+    expect(d.hub.deps.db.prepare('SELECT COUNT(*) FROM rider_receivables').pluck().get()).toBe(0);
+  });
 
 test('[DP-5, P-13] sent again with a rider who said nothing: did he take cash? Then a rider without cash: a manager decides', async ({ browser, request }, info) => {
   const [a, b] = (await ready(request, 2)) as [string, string];

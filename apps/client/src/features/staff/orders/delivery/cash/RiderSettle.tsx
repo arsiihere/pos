@@ -21,6 +21,10 @@ import { CAME_BACK_REASONS } from '../detail/model';
 import { CameBackRow } from './CameBackRow';
 import { DoorPayments } from './DoorRow';
 import { DoorCheck, ExtraSheet, PictureSheet } from './DoorSheets';
+import { RefusedItems } from './RefusedItems';
+import { CompSheet } from '../../actions/CompSheet';
+import type { SeatingLine } from '../../contracts';
+import type { LineOrder } from '../../view/LineActions';
 import { cashModes, type RiderCash } from './model';
 import {
   asksOf,
@@ -59,7 +63,8 @@ import { useFinalChoice } from '../../../../billing/useFinalChoice';
 // extra settle at once; a short asks a manager with its reason (S-6: every short, owner 12-Q37 — the canvas's
 // "over Rs 100" line is not used) and the rider keeps the cash until the answer (owner 12-Q17); the answer shows at
 // once (01d `alert_closed`, the 15 s my-requests read as the fallback); approved → settle again with the approval
-// (same attempt, same count); take back = WithdrawRequest and count again. Refused-item returns on a delivered key are not offered here.
+// (same attempt, same count); take back = WithdrawRequest and count again.
+// ⚠️ 12r QA R-09 (12 §8 extras, CH-5, 12-Q34): Change offers "Refused an item" (RefusedItems.tsx): a dish the customer did not take.
 // ⚠️ 12r v0.10 RC-5, RC-8 (frames RiderBag, RiderNoBag): the bags that came back and every OUT stop are asked before the
 // total. "Came back" is marked with #4 when she presses Settle, then #8 without it; Q2 is read again while she counts (his
 // phone's taps, an answer about a bag), and what she typed stays.
@@ -122,8 +127,10 @@ export function RiderSettle(p: { rider: RiderCash; next: RiderCash | null; onClo
     if (typing) typedBox.current?.focus();
   }, [typing]);
   const [taps, setTaps] = useState<SettleTaps>(NO_TAPS);
-  const [sheet, setSheet] = useState<{ k: 'check' | 'picture'; order_id: string; ask: DoorAsk } | { k: 'extra' } | null>(null);
+  const [sheet, setSheet] = useState<{ k: 'check' | 'picture'; order_id: string; ask: DoorAsk } | { k: 'extra' } | { k: 'comp'; line: SeatingLine; order: LineOrder } | null>(null);
   const [fix, setFix] = useState<string | null>(null);
+  /** R-09: the order whose dishes are listed under Change */
+  const [refused, setRefused] = useState<string | null>(null);
   const [reason, setReason] = useState<ShortReason | null>(null);
   const [note, setNote] = useState('');
   const [phase, setPhase] = useState<Phase>({ k: 'count' });
@@ -155,6 +162,7 @@ export function RiderSettle(p: { rider: RiderCash; next: RiderCash | null; onClo
   const anyLater = r.deliveries.some((d) => doorAnswer(d, taps) === 'later');
   const firstDoor = openDoor(r, taps);
   const canBack = shell.permissions.allowed('dispatch-delivery');
+  const mayComp = shell.permissions.resolution('apply-comp').grant !== 'not_granted';
   const openBag = r.came_back.find((c) => c.order_id === noBag && c.bag === 'waiting');
   const at = (ms: number) => timeText(ms, shell.clock.utcOffsetMs);
   // 12r DP-7: also a mode switched off since the rider's tap
@@ -303,9 +311,29 @@ export function RiderSettle(p: { rider: RiderCash; next: RiderCash | null; onClo
       return { ...x, buyers: { ...rest, [order_id]: { name: patch.name ?? was?.name ?? '', type: patch.type ?? was?.type ?? 'NTN', value: patch.value ?? was?.value ?? '' } } };
     });
 
+  /** R-09: the hub gives no dish free on an order still OUT: her "Delivered" is sent (#3) first, then the dishes */
+  const refusedAnItem = async (d: RiderCash['deliveries'][number]) => {
+    if (busy) return;
+    if (refused === d.order_id) return setRefused(null);
+    if (d.state === 'out' && !marked.current.has(d.order_id)) {
+      setBusy(true);
+      setErr(null);
+      const done = await deliveryDetailApi(shell.api)
+        .delivered({ order_id: d.order_id, trip_id: d.trip_id })
+        .catch(() => ({ ok: false as const, error: { kind: 'network' as const } }));
+      setBusy(false);
+      if (done.ok) marked.current.add(d.order_id);
+      else setErr(`${carriedTag(d.token_label)}: ${t(done.error.kind === 'api' ? errorKey(done.error.code) : 'errors.UNKNOWN')}`);
+      p.onChanged();
+      if (!done.ok) return;
+    }
+    setRefused(d.order_id);
+  };
+
   const shut = () => setSheet(null);
-  const onSheet = sheet === null || sheet.k === 'extra' ? undefined : r.deliveries.find((d) => d.order_id === sheet.order_id);
-  if (counting && sheet !== null && sheet.k !== 'extra' && onSheet !== undefined)
+  if (counting && sheet?.k === 'comp') return <CompSheet line={sheet.line} order={sheet.order} onClose={shut} onDone={() => (shut(), setRefused(null), p.onChanged())} onChanged={p.onChanged} />;
+  const onSheet = sheet === null || sheet.k === 'extra' || sheet.k === 'comp' ? undefined : r.deliveries.find((d) => d.order_id === sheet.order_id);
+  if (counting && sheet !== null && sheet.k !== 'extra' && sheet.k !== 'comp' && onSheet !== undefined)
     return sheet.k === 'picture' ? (
       <PictureSheet d={onSheet} ask={sheet.ask} onClose={shut} />
     ) : (
@@ -454,13 +482,24 @@ export function RiderSettle(p: { rider: RiderCash; next: RiderCash | null; onClo
                         <label>{t('ds.buyer_id')}</label>
                         <input dir="ltr" maxLength={40} data-settle-buyer-id="" value={b?.value ?? ''} onChange={(e) => (e.currentTarget.value === '' && (b?.name ?? '') === '' ? buyer(d.order_id, null) : buyer(d.order_id, { value: e.currentTarget.value }))} />
                       </span>
+                      {!d.paid && mayComp && (d.state === 'delivered' || stop !== undefined) && (
+                        <span className="dl-ask">
+                          <button type="button" className="tk-btn" data-settle-refused="" aria-expanded={refused === d.order_id} disabled={busy} onClick={() => void refusedAnItem(d)}>
+                            {t('ds.ref.open')}
+                          </button>
+                        </span>
+                      )}
+                      {!d.paid && mayComp && d.state === 'out' && stop === undefined && <small data-settle-refused-first="">{t('ds.ref.first')}</small>}
                     </span>
+                  )}
+                  {counting && d.state === 'delivered' && !d.paid && (
+                    <RefusedItems d={d} open={fix === d.order_id && refused === d.order_id} locked={busy} onPick={(line, order) => setSheet({ k: 'comp', line, order })} onChanged={p.onChanged} />
                   )}
                 </span>
                 <span className="dk-row__r row dk-x-gap6">
                   {d.paid ? <Chip tone="ok" icon="check">{t('ds.paid')}</Chip> : <Money m={back || paidAt !== undefined ? 0 : doors && (said === 'open' || said === 'ticked' || said === 'later') ? atDoor : said === 'none' || said === 'not_there' ? cashFor(d, taps) : d.cash_due_minor} />}
                   {counting && !back && (
-                    <button type="button" className="tk-btn" data-settle-fix="" aria-expanded={fix === d.order_id} onClick={() => setFix((f) => (f === d.order_id ? null : d.order_id))}>
+                    <button type="button" className="tk-btn" data-settle-fix="" aria-expanded={fix === d.order_id} onClick={() => (setRefused(null), setFix((f) => (f === d.order_id ? null : d.order_id)))}>
                       {t('ds.fix')}
                     </button>
                   )}
