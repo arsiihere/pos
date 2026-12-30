@@ -45,6 +45,9 @@ cmd_install_now() {
   [ "$(id -u)" = 0 ] || die "root only"
   trap 'c=$?; [ $c = 0 ] && echo "SETUP DONE" || echo "SETUP FAILED (line $LINENO). Run the same command again; if it fails again, send this screen to the lead."' EXIT
   export DEBIAN_FRONTEND=noninteractive
+  # first of all: is Claude offered where this server stands? Else everything after it is for nothing.
+  if curl -fsSL --retry 3 https://claude.ai/install.sh -o /tmp/claude-look 2>/dev/null && ! head -1 /tmp/claude-look | grep -q '^#!'; then die "Claude is not offered in this server's country. Delete the server and send this to the lead"; fi
+  rm -f /tmp/claude-look
   say "1/9 packages"
   timedatectl set-timezone Asia/Karachi
   # a new machine updates itself in its first minutes: wait for it instead of failing
@@ -83,7 +86,11 @@ cmd_install_now() {
     apt-get install -yq /tmp/chrome.deb; rm -f /tmp/chrome.deb       # it adds its own update source
   fi
   say "6/9 Claude Code"
-  as_qa 'command -v claude >/dev/null || [ -x ~/.local/bin/claude ] || curl -fsSL https://claude.ai/install.sh | bash'
+  if ! as_qa 'command -v claude >/dev/null || [ -x ~/.local/bin/claude ]'; then
+    curl -fsSL --retry 3 -o /tmp/claude-install.sh https://claude.ai/install.sh || die "claude.ai did not give the installer of Claude Code"
+    head -1 /tmp/claude-install.sh | grep -q '^#!' || die "claude.ai sent a web page and not the installer. Most likely Claude is not offered in this server's country: send this to the lead"
+    chmod 644 /tmp/claude-install.sh; as_qa 'bash /tmp/claude-install.sh'; rm -f /tmp/claude-install.sh
+  fi
 
   say "7/9 the repo (the fixer's folder and the folder under test), the test Postgres"
   as_qa "[ -d ~/pos/.git ] || git clone -q $REPO ~/pos; cd ~/pos && git fetch -q origin

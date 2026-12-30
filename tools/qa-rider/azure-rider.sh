@@ -25,7 +25,8 @@ END=${POS_RIDER_END:-2027-01-20}                     # the day both servers move
 # The Android emulator needs a virtual machine inside this one ("nested virtualization"). Only sizes whose page at Microsoft says it is supported
 # (read 2026-12-30). Dasv4 looks the same and does NOT have it; B sizes and ARM neither.
 SIZES='^Standard_D4(as_v5|ads_v5|s_v5|ds_v5|s_v4|ds_v4|s_v3)$'
-REGIONS=${POS_RIDER_REGIONS:-centralindia southindia uaenorth southeastasia eastasia southafricanorth italynorth germanywestcentral swedencentral polandcentral francecentral northeurope westeurope uksouth eastus2 eastus centralus northcentralus westus2 westus3 canadacentral}
+# Only countries where Claude is offered (anthropic.com/supported-countries, read 2026-12-30). Hong Kong (eastasia) is NOT: no Claude Code there.
+REGIONS=${POS_RIDER_REGIONS:-centralindia southindia uaenorth southeastasia southafricanorth italynorth germanywestcentral swedencentral polandcentral francecentral northeurope westeurope uksouth eastus2 eastus centralus northcentralus westus2 westus3 canadacentral}
 TMP=$(mktemp -d); trap 'rm -r "$TMP"' EXIT
 
 say() { printf '\n\033[1m== %s\033[0m\n' "$*"; }
