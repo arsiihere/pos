@@ -18,6 +18,10 @@ A finding marked **money** (money, permission, customer data) stands on **FOR RE
 
 ## From the lead
 
+- ALL NOTE: fixer, first `pos-rider kit build` and `pos-rider kit check` on the lane's head, then the wide test set once (`packages apps/hub/test/{delivery,billing,alerts,audit,voids,print,db,customers,auth,ws,rider-relay,map}`, the client's delivery, desk, rider and customers folders), then every `12-*`, `12r-*`, `05-*` and `02-golden-*` browser file. The lead's machine ran out of memory: 05-desk-qa17, -qa5-desk, -qa5-hold, -qa6-screens, 12r-map and 12r-rider each failed once under load and are not judged; settle them on this machine first.
+- ALL NOTE: then start `node tools/local/door-evenings.mjs 20000 1` in the background, two to four hours; every wrong evening is a finding marked money.
+- ALL NOTE: known on `main`, not ours, do not fix here: on a counter screen 1280 wide the board's "Ready to go" column is 20 px (the outer two take 360 + 900). It goes to the delivery lead.
+
 <!-- kit: everything below is written by kit.sh sync -->
 
 Nothing yet: the kit has not written here.

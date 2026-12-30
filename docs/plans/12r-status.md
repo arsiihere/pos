@@ -1,18 +1,18 @@
 # 12r status
 
-**State:** phases 1 - 3 merged on the lane except the payment screens; 4 - 7 building. Pictures A approved 2026-12-29, pictures B and C 2026-12-30. **Owner 2026-12-30: only code now; QA first, then `main`; nothing goes to `main` before QA, the payment fix below included.** The APK builds on GitHub (`git push origin <commit>:apk/rider`); never yet run on a phone.
+**State:** READY FOR QA (lead, 2026-12-30). All seven phases are written; from here the FIXER is the only writer of code on this lane. Nothing goes to `main` before QA (owner 2026-12-30). Pictures A, B, C approved.
 
-| Lane (branch) | Now | Done |
+| Phase | Written | Left |
 |---|---|---|
-| A `rider/p1-devices` | - | 1.2, 1.3, 1.9, 3.7, 4.5, 4.7 (harness; the 20,000 run waits for B), 5.1, 5.2 (automated half), 5.4 |
-| B `rider/p1-outcomes` | a JazzCash number usable twice (seed 18) | 1.5 - 1.8, 3.2 - 3.5, 3.8, 4.1, 4.2, 4.4 |
-| C `rider/p1-counter` | - | 1.0, 1.11, spec rows 3.0 and 4.0 |
-| D `rider/ahead-pure` | 4.6 | 1.10, 3.1, 3.6, 3.10, 4.3, 6.2, 7.1 (TypeScript) |
-| E `rider/ahead-kotlin` | browser files on the merged lane | 2.1 - 2.8, 3.9, 6.4, 7.1 (Kotlin), 7.4 |
-| F `rider/ahead-cloud` | cap of 10,000 points a trip | 6.1, 6.3, 6.5, 6.6, 7.0, 7.2, 7.3, 7.5 (its own attack; a fresh one is in the review) |
-| Review `rider/review1` | a fresh hostile review of the built code | |
+| 1. Ground | 12 of 12 | QA |
+| 2. App on a real phone | 9 of 10 | 2.9 on the owner's phone |
+| 3. Door payments | 11 of 11 | QA |
+| 4. Money back | 7 of 8 | 4.7: the run of 20,000 evenings (`node tools/local/door-evenings.mjs 20000 1`), on the QA server |
+| 5. Clean-up, STOP 1 | 2 of 4 | 5.2 by hand, 5.3 real phones |
+| 6. Where is he? | 7 of 7 | QA |
+| 7. Online, STOP 2 | 6 of 7 | 7.6 with the owner's word |
 
-Written: 53 of 59. Left: 4.6, 4.7's big run, 5.2 by hand, and the phone tests (2.9, 5.3, 7.6).
+Last checked together by the lead (2026-12-30): typecheck of every package; the kit from an empty machine with all 12 of its checks; one busy evening right to the rupee; the APK and its native tests on GitHub (before the last merges).
 
 **For the owner:** on `main` today "Paid at the door" by a wallet fails with `BILL_TOTAL_CHANGED` when its tax rate differs from cash. Fixed in `93d508afb`; it goes to `main` with the rest, after QA (owner 2026-12-30).
 

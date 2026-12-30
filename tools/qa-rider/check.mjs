@@ -43,6 +43,8 @@ const counter = await part('counter: Sana signs in, the Delivery board', async (
   await open(page, 3301);
   await page.waitForURL('**/staff/**');
   await pin(page, 'Sana');
+  await page.waitForURL(/#\/./); // the app opens its first screen by itself; only then go on
+  await page.getByText('New takeaway').first().waitFor();
   await page.evaluate(() => (location.hash = '#/delivery'));
   await page.locator('.dl.dl-s--board').waitFor();
 });
