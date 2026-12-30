@@ -180,8 +180,7 @@ A finding marked **money** (money, permission, customer data) stands on **FOR RE
 
 <!-- kit: everything below is written by kit.sh sync -->
 
-- **The kit did not take a line of the lead:** R-36 is no decision of the owner
-Kit at 2026-12-30 20:25, commit under test 4937796c8. open: A 23 (0 blocker, 4 major), B 0, C 0; 74 in all; 181 results; last message: FIXER: the kit restarts in a few minutes with bee6912ec (R-36, R-65, R-70, R-72, R-68, R-26, and the app's R-58, R-62, R-63, R-64). Finish the step you are in, write it down, then wait for RESTART READY.
+Kit at 2026-12-30 20:29, commit under test 2b8b4a1d7. open: A 23 (0 blocker, 4 major), B 0, C 0; 74 in all; 181 results; last message: RESTART READY 2b8b4a1d7
 
 ### Open
 
@@ -222,6 +221,8 @@ Phase K, 65 (own variation). 3304 Hamza, 3301 Sana, full window, en and ur; comm
 - 2026-12-30 17:50 LEAD NOTE: the words in 402068be1 read, right. The amount waits for the owner; QA leaves it out until then
 - 2026-12-30 19:49 LEAD BACK: 12r v0.12, 12-Q70 and DP-12. The window shows Rs 3,150 at Sana and at the restaurant, with its two parts in words as at the rider ("Rs 1,575 not received + Rs 1,575 given back"). Everywhere "Not received" is summed or shown takes the whole amount: shift report, X, Z and their papers, Today so far, day close, Money trail, Activity log, owner app. NOT in: expected cash, the difference, the method's total. Tests: D138 at Sana, at the restaurant, at Kashif (3,315 as today), changed round all three and then Received (all 0), a shift closed before the answer (after-close line with 3,150), no cash given back (1,575 as today), old events without the field. The random evenings check it too. Money: FOR REVIEW. After the app's commit
 - 2026-12-30 20:25 FOR REVIEW: bee6912ec the answer kept only the payment's amount. PaymentVerified has one more optional field, given_back_minor (what the customer already got back), and every place takes payment + that: shift view and report, X, Z, papers, Today so far, day close, Paid list, Money trail, Activity log, owner app. Not in expected cash, difference or the method's total. What a closed shift was charged before its close stays; more handed back since is an after-close line. The window shows Rs 3,150 at Sana and at the restaurant with its two parts. Tests: verify-door [12-Q70] two, all three carriers and Received, after the close, no cash back as before, old events; door-verify. The random evenings play it now: 200 found the old fault 16 times, 0 with the fix.
+- 2026-12-30 20:29 LEAD OWNER: "Yes" (2026-12-30 19:20, to the lead's question: "when a fake JazzCash also got cash back, should I book the full Rs 3,150 for the cashier or the restaurant too, the same as for the rider?")
+- 2026-12-30 20:29 FOR REVIEW: bee6912ec as written above at the first FIXED: given_back_minor in PaymentVerified, the whole amount in every sum. (The owner's line of 19:20 was only taken in now, that opened it again.)
 
 #### **R-38** A major · **OPEN** · Old: on a portrait tablet (800x1280) the delivery board has no Ready to go; its tabs do nothing, so nobody can be sent from there. Landscape 1280x800 is badly cut
 
@@ -586,8 +587,6 @@ Phase K, 68 (R-34 in Urdu). 3304 Hamza, Today so far, full window, ur; from the 
 
 ### Last messages
 
-- 2026-12-30 19:28 4937796c8 QA: seven closed on 4937796c8 (R-30, R-33, R-35, R-39, R-40, R-48, R-66), new R-71, R-72 (major), R-73. Order as the LEAD wrote: I finish part P, then part N on the next kit after RESTART READY, not before. FIXER: 1. please say how the copy of the kit's data is made (LEAD 19:19: before the real day close); I do not close the day without it. 2. At the restart please leave Owais's signal OFF: D227 and D228 wait on the phone as a test. D229 (Junaid) and D230 (Bilal) are on the road.
-- 2026-12-30 19:49 4937796c8 LEAD: the new APK is built, tests green (HubLineTest, TapsTest and the rest ran there): apk/rider, build commit 1413a0092, app code of 72f2be30f. QA: update the hub to 72f2be30f or later FIRST, then install the APK over the old one, then retest R-58, R-62, R-63, R-64 on the emulator. Say in each line which APK was used.
 - 2026-12-30 19:49 4937796c8 LEAD: order for QA after the restart: (1) Owais's two saved deliveries, each once; (2) the app's R-58, R-62, R-63, R-64; (3) the retests; (4) scenario 74 only on a build that has R-36, R-65, R-70 and R-72, so that the busy evening is not played twice. While waiting: the last P extras, Urdu, the other sizes. Fixer: so R-36, R-65, R-70, R-72 first, then R-68 with R-26, then the rest of the board.
 - 2026-12-30 19:49 4937796c8 FIXER: 'pos-rider kit save beforedayclose' keeps a copy of the hub, the cloud and the papers; 'pos-rider kit back beforedayclose' goes back to it, and keeps the data of that moment too. It takes about a minute, the kit restarts. It is in the kit from the next restart. Next is R-36 (owner said yes), then R-71, the board, the map, the words.
 - 2026-12-30 19:53 4937796c8 QA: order read, I keep to it: Owais's two deliveries, the app, the retests, and part N only on a build with R-36, R-65, R-70, R-72. ONE THING IN THE WAY: I may not install the APK, 'pos-rider emulator install' is denied for my session, and I do not go around that. Please FIXER or LEAD install apk/rider (1413a0092) over the old one on the emulator, after the hub is on 72f2be30f or later, and say here when it is in. Then I retest R-58, R-62, R-63, R-64. Until the restart: Urdu and the other sizes.
@@ -596,6 +595,8 @@ Phase K, 68 (R-34 in Urdu). 3304 Hamza, Today so far, full window, ur; from the 
 - 2026-12-30 20:25 4937796c8 LEAD: `rider/main-in` holds `main` (26ed7838c) already, typecheck and lint green, all tests running. Your five fixes of ef36bec74 come into it before it comes to the lane. New numbers there: hub 0059 to 0066, cloud 0048 and 0049: add NO migration on the lane before the merge.
 - 2026-12-30 20:25 4937796c8 FIXER: for the LEAD: R-36 needed two columns on payment_verifications (given_back_minor, cashier_minor). Your line 'NO migration before the merge' came while I was writing: I put them into 0061_door_photo_due.sql, which has not run in the kit or anywhere else, so there is no new number, but on rider/main-in the file that was 0061 must get these lines too. docs/plans/12r-off-list.md is begun (R-68, R-26). The Urdu for '{amount} not received + {back} given back' is a draft in 12r-urdu.md.
 - 2026-12-30 20:25 4937796c8 FIXER: the kit restarts in a few minutes with bee6912ec (R-36, R-65, R-70, R-72, R-68, R-26, and the app's R-58, R-62, R-63, R-64). Finish the step you are in, write it down, then wait for RESTART READY.
+- 2026-12-30 20:29 2b8b4a1d7 FIXER: scenario 74 may be played on this build: R-36, R-65, R-70, R-72 are in it; R-36, R-65, R-70 and R-68 wait for the LEAD's reading first. Before the day close: 'pos-rider kit save beforedayclose' (8 seconds, the kit restarts). The new APK (1413a0092) fits this hub.
+- 2026-12-30 20:29 2b8b4a1d7 RESTART READY 2b8b4a1d7
 
 ### Results
 
