@@ -309,6 +309,36 @@ describe('a closing form, field by field (picture 84)', () => {
       expect(say(F('low'))).not.toContain('Milk');
       expect(say(F('low'))).not.toContain(NOT);
     });
+    it('[2nd] one option over a saved one never looks saved: the hub’s own answer is named, no "Take back", and the line; Cancel shows it again', async () => {
+      await start([answer(i('clean'), { type: 'choice', ids: [i('bad')] }, 'Hamza', pm(11, 38), { note: 'Cleaner called' })]);
+      await pick('clean', 'good');
+      const marked = (id: string) => $(`${F('clean')} [data-option="${i(id)}"]`)!.getAttribute('aria-checked');
+      const looks = () => {
+        expect([marked('good'), marked('bad')]).toEqual(['true', 'false']);
+        expect(say(F('clean'))).toContain('Bad · Hamza · 11:38 PM');
+        expect(buttons('Take back', F('clean'))).toHaveLength(0);
+      };
+      looks();
+      expect(say(F('clean'))).not.toContain(NOT);
+      await back();
+      looks();
+      expect(say(F('clean'))).toContain(NOT);
+      expect(buttons('Save', F('clean'))[0]!.disabled).toBe(false);
+      await tap('Cancel', F('clean'));
+      expect([marked('good'), marked('bad')]).toEqual(['false', 'true']);
+      expect(say(F('clean'))).toContain('Cleaner called');
+      expect(say(F('clean'))).not.toContain(NOT);
+      expect(buttons('Take back', F('clean'))).toHaveLength(1);
+    });
+    it('[2nd] one option in an empty field: the line too, and the next tap on it sends it', async () => {
+      await start([]);
+      await pick('clean', 'fair');
+      await back();
+      expect(say(F('clean'))).toContain(NOT);
+      await pick('clean', 'fair');
+      expect(hub.sent).toHaveLength(2);
+      expect(say(F('clean'))).not.toContain(NOT);
+    });
     it('one option while another person chose another one: theirs is shown', async () => {
       await start([]);
       await pick('clean', 'fair');
