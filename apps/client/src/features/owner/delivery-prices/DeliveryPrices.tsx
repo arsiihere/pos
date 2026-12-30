@@ -11,6 +11,7 @@ import { useCloudDown } from '../cloud';
 import { errorText } from '../form';
 import { Page } from '../Shell';
 import { amountText, asOfText, changes, dateText, iso, lineRate, ownRates, percentText, perText, questions, rupees, supplierText, untilText, updatePrice } from './prices';
+import { Bought } from './Bought';
 import { Figures } from './Figures';
 import { UpdatePrice } from './UpdatePrice';
 
@@ -136,6 +137,8 @@ export function DeliveryPrices({ api, branchId, branchIds, onBranch }: { api: Cl
             {data.purchases !== null && <Purchases of={data.purchases} />}
           </>
         )}
+        {/* ⚠️ 15 v0.4 O-43; a branch that sent nothing at all is said above */}
+        {data !== null && (data.as_of !== null || data.buying !== null) && <Bought items={data.buying} />}
       </div>
       {data !== null && target !== null && price !== null && (
         <UpdatePrice

@@ -11,7 +11,7 @@ import { amount, day, joined, named, num, po } from './words';
 export type OrdersSeen = ReadonlyMap<string, number>;
 
 /** `onMoved`: goods of an order were written elsewhere, or an order went: the page around it is of an earlier moment (QA P8B-02); `seen` is the page's, so it holds while an inner page is open */
-export function OrderRow({ canOrder, filled, onOpen, onCame, onMoved, seen }: { canOrder: boolean; filled: boolean; onOpen: (page: 'order' | 'orders') => void; onCame: ((order_id: string) => void) | null; onMoved: () => void; seen: RefObject<OrdersSeen | null> }) {
+export function OrderRow({ canOrder, filled, onOpen, onCame, onMoved, seen }: { canOrder: boolean; filled: boolean; onOpen: (page: 'order' | 'one' | 'orders') => void; onCame: ((order_id: string) => void) | null; onMoved: () => void; seen: RefObject<OrdersSeen | null> }) {
   const reads = usePurchaseReads();
   const [read] = useSupplierRead(() => reads.orders('open'), 'open');
   const all = read.k === 'ready' ? read.data.orders : [];
@@ -49,6 +49,13 @@ export function OrderRow({ canOrder, filled, onOpen, onCame, onMoved, seen }: { 
       {canOrder && (
         <button type="button" className="og-home inv-full" data-row="order-goods" onClick={() => onOpen('order')}>
           <span>{po('back')}</span>
+          <Ico name="chev" />
+        </button>
+      )}
+      {/* ⚠️ 15 v0.4 O-48 */}
+      {canOrder && (
+        <button type="button" className="og-home inv-full" data-row="order-one" onClick={() => onOpen('one')}>
+          <span>{po('one.title')}</span>
           <Ico name="chev" />
         </button>
       )}

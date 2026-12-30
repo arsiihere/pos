@@ -16,7 +16,7 @@ const ITEM = {
 };
 const RATE = { business_date: '2026-12-24', display_per: { unit: 'kg' as const, minor: '184000', below_one_minor: false } };
 const ORDERING: StockOrderingWire = {
-  stock_item_id: 'SI', branch_id: B1, stock_unit: 'g', typed_unit: 'g', unit_changed: false, min_qty: 5_000, max_qty: 20_000, safety_bp: null,
+  stock_item_id: 'SI', branch_id: B1, stock_unit: 'g', typed_unit: 'g', unit_changed: false, min_qty: 5_000, max_qty: 20_000, safety_bp: null, keep_days: null,
   suppliers: [
     { supplier_id: 'S1', name: 'Azam Store', active: true, pack_qty: 5_000, lead_days: 1, last_rate: RATE },
     { supplier_id: 'S2', name: 'Bilal Store', active: true, pack_qty: null, lead_days: 0, last_rate: null },
@@ -44,7 +44,7 @@ afterEach(() => {
   sessionStorage.clear();
 });
 
-async function open(o: { item?: object; first?: Partial<StockOrderingWire>; branches?: string[]; canEdit?: boolean; id?: string } = {}) {
+async function open(o: { item?: object; first?: Partial<StockOrderingWire>; branches?: string[]; canEdit?: boolean; id?: string; limit?: 'days' | 'max'; at?: string } = {}) {
   const item = { ...ITEM, ...o.item };
   const { api, calls } = fakeApi((call) => {
     if (call.method === 'PUT') return put(call);
@@ -58,7 +58,7 @@ async function open(o: { item?: object; first?: Partial<StockOrderingWire>; bran
   await m.render(
     <GuardProvider>
       <BranchNames.Provider value={new Map([[B1, 'North'], [B2, 'South']])}>
-        <StockItemForm api={api} stockItemId={o.id ?? 'SI'} branchIds={o.branches ?? [B1]} initialKind="ingredient" />
+        <StockItemForm api={api} stockItemId={o.id ?? 'SI'} branchIds={o.branches ?? [B1]} initialKind="ingredient" {...(o.limit === undefined ? {} : { limit: o.limit, limitBranch: o.at ?? null })} />
       </BranchNames.Provider>
     </GuardProvider>,
   );
@@ -121,7 +121,7 @@ describe('[15 v0.3 O-3] limits and safety', () => {
     setValue(input('safety_bp'), '12.5');
     await save();
     expect(sent(calls, 'PUT')).toEqual([
-      { expected_version: 'o1', stock_unit: 'g', min_qty: 7_500, max_qty: 20_000, safety_bp: 1_250, suppliers: [{ supplier_id: 'S1', pack_qty: 5_000, lead_days: 1 }, { supplier_id: 'S2', pack_qty: null, lead_days: 0 }] },
+      { expected_version: 'o1', stock_unit: 'g', min_qty: 7_500, max_qty: 20_000, safety_bp: 1_250, keep_days: null, suppliers: [{ supplier_id: 'S1', pack_qty: 5_000, lead_days: 1 }, { supplier_id: 'S2', pack_qty: null, lead_days: 0 }] },
     ]);
     expect(sent(calls, 'PATCH')).toEqual([]);
     expect(window.location.hash).toBe('#/stock-items');
@@ -137,6 +137,26 @@ describe('[15 v0.3 O-3] limits and safety', () => {
       await save();
       expect($('[data-count]').textContent, value).toContain(says);
     }
+    expect(sent(calls, 'PUT')).toEqual([]);
+  });
+
+  it('[P9-02] "At most" alone: the line says that 0 is allowed and what it does; nothing is sent. With 0 it is saved', async () => {
+    const calls = await open({ first: { min_qty: null, max_qty: null } });
+    setValue(input('max_qty'), '5');
+    await save();
+    expect($('[data-count]').textContent).toContain('Write “At least” too. 0 is allowed: then it is ordered only when nothing is left.');
+    expect($('[data-count]').textContent).not.toContain('Fill in both');
+    expect(sent(calls, 'PUT')).toEqual([]);
+    setValue(input('min_qty'), '0');
+    await save();
+    expect(sent(calls, 'PUT')).toEqual([expect.objectContaining({ min_qty: 0, max_qty: 5_000 })]);
+  });
+
+  it('[P9-02] "At least" alone keeps its line', async () => {
+    const calls = await open({ first: { min_qty: null, max_qty: null } });
+    setValue(input('min_qty'), '0');
+    await save();
+    expect($('[data-count]').textContent).toContain('Fill in both, or neither.');
     expect(sent(calls, 'PUT')).toEqual([]);
   });
 
@@ -218,6 +238,53 @@ describe('[15 v0.3 O-3] limits and safety', () => {
     setValue(input('min_qty'), '6');
     await save();
     expect(sent(calls, 'PUT')).toHaveLength(1);
+  });
+});
+
+describe('[15 v0.4 O-45] S-15 "Enough for how many days?"', () => {
+  const help = () => text('[data-keep-help]');
+  const HELP = 'Only for “Money in stock”. It changes no order. It needs a recipe that uses this item; without one write “At most”.';
+
+  it('what is stored; 1 to 90, or empty; it is sent as days beside the rest', async () => {
+    const calls = await open({ first: { min_qty: null, max_qty: null, keep_days: 3 } });
+    expect([input('keep_days').value, help()]).toEqual(['3', HELP]);
+    for (const bad of ['0', '91', '1.5', 'x', '-1']) {
+      setValue(input('keep_days'), bad);
+      await save();
+      expect($('[data-part="limits"]').textContent, bad).toContain('Write 1 to 90.');
+    }
+    expect(sent(calls, 'PUT')).toEqual([]);
+    setValue(input('keep_days'), ' 90 ');
+    await save();
+    expect(sent(calls, 'PUT')).toEqual([expect.objectContaining({ min_qty: null, max_qty: null, keep_days: 90 })]);
+  });
+
+  it('emptied it is taken away', async () => {
+    const calls = await open({ first: { keep_days: 3 } });
+    setValue(input('keep_days'), '');
+    await save();
+    expect(sent(calls, 'PUT')).toEqual([expect.objectContaining({ keep_days: null })]);
+  });
+
+  it('with "At most" the help says which one counts', async () => {
+    await open({ first: { keep_days: 3 } });
+    expect(help()).toBe('“At most” counts here, and the order goes by it too.');
+    setValue(input('max_qty'), '');
+    expect(help()).toBe(HELP);
+  });
+
+  it('it stays through a change of the unit', async () => {
+    await open({ first: { typed_unit: 'piece', unit_changed: true, keep_days: 3 } });
+    expect([input('max_qty').value, input('keep_days').value]).toEqual(['', '3']);
+  });
+
+  it('"Set a limit" opens the form at its field and its branch', async () => {
+    await open({ limit: 'days' });
+    expect(document.activeElement).toBe(input('keep_days'));
+    m.unmount();
+    m = mount();
+    await open({ limit: 'max', branches: [B1, B2], at: B2 });
+    expect([select('branch').value, document.activeElement === input('max_qty')]).toEqual([B2, true]);
   });
 });
 

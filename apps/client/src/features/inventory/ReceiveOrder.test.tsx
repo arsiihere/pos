@@ -8,7 +8,7 @@ import { ShellContext, type Shell } from '../staff/shell/hooks';
 import { order, orderPage, TODAY } from '../purchase/test-fixtures';
 import type { InventoryApi } from './api';
 import { InventoryScreen } from './InventoryScreen';
-import { ALLOW, CONFIG_WITH_KINDS, DAY_ID, dayView, fakeHub, KEEPER, NOW, ok, receipt, receiptLine, refused, setValue, shellFor, lost } from './test-fixtures';
+import { ALLOW, CONFIG_WITH_KINDS, DAY_ID, dayView, fakeHub, KEEPER, lost, NO_ORDERS, NOW, ok, receipt, receiptLine, refused, setValue, shellFor } from './test-fixtures';
 
 // 15 v0.3 O-18 – O-29 (08e Phase 8B, pictures 56 – 58, 63, 64): Receive with an order.
 
@@ -48,6 +48,7 @@ async function render(api: InventoryApi, { open = [O41], receive = open, pages =
   const snapshot = { ...CONFIG_WITH_KINDS, engine_settings: { receive_prefilled: filled } };
   const base = shellFor(perms, 'S-BILAL', snapshot);
   const query = async (path: string) => {
+    if (path === '/queries/forms') return NO_ORDERS; // 17 C-25: no forms here
     if (path.startsWith('/queries/purchase-orders')) return ok({ today: TODAY, orders: path.includes('state=receive') ? receive.filter((o) => path.includes(`supplier_id=${o.supplier_id}`)) : open });
     const id = decodeURIComponent(path.split('order_id=')[1] ?? '');
     const q = pages[id];

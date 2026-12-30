@@ -22,6 +22,7 @@ import {
 } from '@pos/domain';
 import type { BranchConfig, DailySheetClosedPayload } from '@pos/events';
 import type Database from 'better-sqlite3';
+import type { EngineState } from '@pos/engine';
 import type { FastifyBaseLogger } from 'fastify';
 import { BILL_KEY_FIRST_ORDER, ORDER_CHECK_SHOWED_BEFORE } from '../billing/check-printed.js';
 import { hubBilling } from '../billing/defaults.js';
@@ -29,7 +30,10 @@ import { deskReport } from '../billing/queries/desk-money.js';
 import { loadReportInput } from '../billing/queries/reports.js';
 import { FOOD_COST_DAY_RETURNS_SQL, foodCostDayFrom, type DayReturnRow, type FoodCostDay, type FoodCostReads } from '../inventory/queries/food-cost.js';
 import { costInputsFor } from '../inventory/inputs.js';
+import type { ReadBuying } from './buying.js';
+import { dayForms } from './forms.js';
 import type { ReadDeliveries } from './deliveries.js';
+import type { ReadStock } from './stock.js';
 import { readDayInvoiceLines, readDayLines, readDayOrderEvents } from '../inventory/usage.js';
 
 // 07 v0.9.2 §7.1 (R6): the owner build's reads, in order, on `ownerReadDb` only, in ONE read transaction (one
@@ -295,7 +299,7 @@ export async function readOwnerInputs(
   db: Database.Database,
   config: BranchConfig,
   business_day_id: string,
-  o: { now: number; utc_offset_ms: number; deliveries?: ReadDeliveries; log?: Pick<FastifyBaseLogger, 'warn'> },
+  o: { now: number; utc_offset_ms: number; deliveries?: ReadDeliveries; buying?: ReadBuying; stock?: ReadStock; day?: EngineState['business_day']; log?: Pick<FastifyBaseLogger, 'warn'> },
 ): Promise<OwnerRead | null> {
   db.exec('BEGIN');
   try {
@@ -410,6 +414,10 @@ export async function readOwnerInputs(
     }
     // ⚠️ 08 v1.4.9 E6-3: only the newest session's document carries the deliveries
     const deliveries = session.end_seq === null ? await o.deliveries?.(db, config) : undefined;
+    // ⚠️ 15 v0.4 O-38: and what the owner compares and what is there
+    if (session.end_seq === null) await yieldNow();
+    const buying = session.end_seq === null ? o.buying?.(db, config, session.business_date) : undefined;
+    const stock = session.end_seq === null ? await o.stock?.(db, config, o.day ?? null, o.now) : undefined;
     const purchases = purchasesOf(db, business_day_id);
     // ⚠️ 16 v0.2 K-6, K-7: an open day has no sheet yet
     let shortage: OwnerShortage | null | undefined = null;
@@ -423,9 +431,11 @@ export async function readOwnerInputs(
         o.log?.warn({ err, business_day_id }, 'owner day: the daily sheet could not be read');
       }
     }
+    await yieldNow();
+    const forms = dayForms(db, business_day_id, o.log); // ⚠️ 17 v0.4 C-33: + 1 statement
     return {
       built_seq,
-      inputs: { branch_id: config.branch_id, utc_offset_ms: o.utc_offset_ms, session, report, names: namesOf(config, staff), invoices, items, ...(items_meta === undefined ? {} : { items_meta }), ...(qr === undefined ? {} : { qr }), ...(deliveries === undefined ? {} : { deliveries }), ...(purchases === undefined ? {} : { purchases }), ...(shortage === undefined ? {} : { shortage }), audit, waste, labels, live },
+      inputs: { branch_id: config.branch_id, utc_offset_ms: o.utc_offset_ms, session, report, names: namesOf(config, staff), invoices, items, ...(items_meta === undefined ? {} : { items_meta }), ...(qr === undefined ? {} : { qr }), ...(deliveries === undefined ? {} : { deliveries }), ...(buying === undefined ? {} : { buying }), ...(stock === undefined ? {} : { stock }), ...(purchases === undefined ? {} : { purchases }), ...(shortage === undefined ? {} : { shortage }), ...(forms === undefined ? {} : { forms }), audit, waste, labels, live },
     };
   } finally {
     db.exec('COMMIT');

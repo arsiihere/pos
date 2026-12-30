@@ -431,3 +431,5 @@ li.inv-sr > .inv__name { grid-column: 1 / 3; }
 }
 /* QA P5-08: an Urdu line reaches a little below itself: it has room there, else the dialog shows a scrollbar */
 .pu[lang="ur"] .inv-dlg .inv-dlg__b { padding-bottom: 10px; }
+/* 08e QA P9-21, P9-24: for a moment after a Save that brought another page its buttons take no tap; the page still scrolls */
+body[data-held] :is(button, a, input, select, textarea, label, summary, [role="button"], [role="tab"], [role="checkbox"], [role="radio"]) { pointer-events: none; }

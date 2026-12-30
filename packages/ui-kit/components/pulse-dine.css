@@ -256,6 +256,7 @@
    monospace textarea font; Urdu letters join (the Urdu face after the sans), mixed Urdu / English keeps its own order */
 .pu textarea.inp, .pu .inp--note, .pu .tk-note__t { font-family: "Figtree", "Noto Nastaliq Urdu", system-ui, sans-serif; unicode-bidi: plaintext; }
 .pu textarea.inp, .pu .inp--note { padding-block: 12px; line-height: 1.7; }
+.pu[lang="ur"] input.inp:not(.inp--plate, .inp--big) { line-height: 48px; } /* 08e P9-17: no Urdu letter is cut while it is typed */
 /* ⚠️ 02a v1.1.14 §8 (DN-6, frame SeatParty P/L; hand-off pulse-dine.css .dn-sh / .dn-guests / .dn-lock): the seat sheet —
    a 560 px side sheet in landscape, an 80 % bottom sheet in portrait; header, body, footer with the actions */
 .scrim--side > .tv.dn-sh { width: 560px; background: var(--surface-raised); }

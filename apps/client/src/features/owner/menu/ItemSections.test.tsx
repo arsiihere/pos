@@ -325,7 +325,7 @@ describe('owner decision 2026-10-30: Branches and kitchen, Ready-made stock, Hou
     const { api } = server({ stock: [pot()] });
     await renderForm(api, item({ stock_time_ms: 300_000, stock_draws: [{ stock_item_id: 'K1', quantity_per_sale_unit: 500 }] }));
     expect(fold()?.getAttribute('aria-expanded')).toBe('false');
-    expect(fold()?.textContent).toBe(`${t('item.fold_title')} · ${fill(t('item.fold_draw'), { stock: 'Karahi pot', qty: '\u20660.5 kg\u2069' })}`);
+    expect(fold()?.textContent).toBe(`${t('item.fold_title')} · ${fill(t('item.fold_draw'), { stock: 'Karahi pot', qty: '\u20680.5 kg\u2069' })}`);
     // Kept mounted while closed: the sections are in the page, hidden.
     expect(foldBody()?.hidden).toBe(true);
     expect(foldBody()?.querySelector('[data-section="stock"]')).not.toBeNull();
@@ -388,7 +388,7 @@ describe('R2-C review fixes', () => {
     ui.unmount();
     ui = mount();
     await renderForm(api, item({ stock_time_ms: 300_000, stock_draws: [{ stock_item_id: 'K1', quantity_per_sale_unit: 500 }] }));
-    expect(fold()?.textContent).toContain(fill(t('item.fold_draw'), { stock: 'Karahi pot', qty: '\u20660.5 kg\u2069' }));
+    expect(fold()?.textContent).toContain(fill(t('item.fold_draw'), { stock: 'Karahi pot', qty: '\u20680.5 kg\u2069' }));
   });
 
   it('I2: a fix link for a field inside the closed row opens the row, then focuses the field', async () => {

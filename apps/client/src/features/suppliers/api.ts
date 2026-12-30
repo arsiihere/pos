@@ -139,7 +139,7 @@ export const isRefusal = (e: HubError): boolean => e.kind !== 'network' && (e.ki
  * page is seen, for what another tablet wrote. `still`: a form is open; what it was filled from does not move under the
  * person (P-28: the hub says when it is out of date). Without an answer what is shown stays; a refusal takes it away.
  */
-export function useSupplierRead<T>(read: () => Promise<HubResult<T>>, key: string, still = false): [Read<T>, () => Promise<void>] {
+export function useSupplierRead<T>(read: () => Promise<HubResult<T>>, key: string, still = false, everyMs = EVERY_MS): [Read<T>, () => Promise<void>] {
   const shell = useShell();
   const [got, setGot] = useState<{ key: string; r: Read<T> }>({ key, r: { k: 'loading' } });
   // an `again` kept from before the period changed reads the period of now
@@ -164,13 +164,13 @@ export function useSupplierRead<T>(read: () => Promise<HubResult<T>>, key: strin
   useEffect(() => {
     if (still) return;
     const seen = () => document.visibilityState !== 'hidden' && void again();
-    const every = window.setInterval(seen, EVERY_MS);
+    const every = window.setInterval(seen, everyMs);
     const off = live?.subscribe((m) => (m.kind === 'reconnect' || m.kind === 'visible') && void again());
     return () => {
       window.clearInterval(every);
       off?.();
     };
-  }, [again, still, live]);
+  }, [again, still, live, everyMs]);
   return [got.key === key ? got.r : { k: 'loading' }, again];
 }
 

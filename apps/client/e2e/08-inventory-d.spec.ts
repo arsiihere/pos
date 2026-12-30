@@ -193,7 +193,7 @@ test('[08 #82; E5-19, E5-17] Close names what came without an amount; the sheet 
   await closeSheetDay(kit);
   await on.everywhere(page, baseURL, '29-close', async () => {
     await page.locator('.inv__closeopen').click();
-    await expect(page.locator('.inv__nobill')).toContainText('Chicken 90 kg');
+    await expect(page.locator('.inv__nobill')).toContainText(/Chicken (90 kg|\u206890 کلو\u2069)/); // 08 v1.4.12 W-1: in Urdu کلو
   });
   await page.locator('.inv__closeopen').click();
   // QA P5-10, picture 29: on the phone the button stands under the text, both over the full width

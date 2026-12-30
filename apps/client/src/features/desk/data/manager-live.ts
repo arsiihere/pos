@@ -250,6 +250,13 @@ export function todayLines(r: {
   };
 }
 
+/** Petty cash out, and in beside it when there is some (05 v1.0.57 P13, R6-30). 08e QA P9-30: a row is a category and a kind, never one payment, so nothing here is counted. */
+export function pettyLines(rows: ReadonlyArray<{ kind: string; amount_minor: number }>): Pick<TodayView, 'petty' | 'petty_in'> {
+  const of = (kind: string) => rows.filter((p) => p.kind === kind);
+  const sum = (kind: string) => ({ value_minor: of(kind).reduce((a, p) => a + p.amount_minor, 0) });
+  return { petty: sum('out'), ...(of('in').length === 0 ? {} : { petty_in: sum('in') }) };
+}
+
 export function liveManager(d: ManagerLiveDeps): ManagerData {
   const api = billingApi(d.transport);
   /** the view of one day's report (the X, or a closed day's Z) — `open` = §6.2's open bills (null: the report's own) */
@@ -296,9 +303,7 @@ export function liveManager(d: ManagerLiveDeps): ManagerData {
       // ⚠️ 05 v1.0.103 D-19 (owner D-19 2026-12-21): the returns on their own line (their return-voids are out of Voids)
       ...(r.returns === undefined ? {} : { returns: { count: r.returns.count, value_minor: r.returns.value_minor, approvers: r.returns.approvers.map((a) => names[a.approver_staff_id] ?? a.approver_staff_id) } }),
       not_received: { count: r.not_received?.count ?? 0, value_minor: r.not_received?.amount_minor ?? 0 }, // ⚠️ 05 v1.0.50 S5
-      petty: { count: r.petty_cash.filter((p) => p.kind === 'out').length, value_minor: r.petty_cash.filter((p) => p.kind === 'out').reduce((a, p) => a + p.amount_minor, 0) },
-      // ⚠️ 05 v1.0.57 P13 (R6-30): petty cash in, beside out (the day report already had it)
-      petty_in: { count: r.petty_cash.filter((p) => p.kind === 'in').length, value_minor: r.petty_cash.filter((p) => p.kind === 'in').reduce((a, p) => a + p.amount_minor, 0) },
+      ...pettyLines(r.petty_cash),
       advances: { value_minor: r.petty_cash.filter((p) => p.kind === 'advance').reduce((a, p) => a + p.amount_minor, 0) }, // ⚠️ 05 v1.0.48 QB-7 (R2-8)
       ...todayLines(r), // ⚠️ 05 v1.0.61 QA8-25
       ...(r.suppliers === undefined ? {} : { suppliers: r.suppliers }), // ⚠️ 14 v0.3 P-46

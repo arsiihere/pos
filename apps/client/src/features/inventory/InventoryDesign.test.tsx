@@ -1002,7 +1002,7 @@ describe('[08e #44] owner decisions of QA round 1 (S1a-15)', () => {
 
   it('[08e #44; S1a-15 D-2] "Large quantity — sure?" names the item, first in its line; in Urdu too', async () => {
     const big = refused(422, 'INVENTORY_LARGE_QUANTITY', { stock_item_id: 'BEEF', qty_stock_units: 5_000_000, max_seen: 40_000 });
-    for (const [lang, text] of [['en', 'Beef: 5,000 kg is more than 5 × the largest seen so far (40 kg).'], ['ur', '\u2068Beef\u2069: \u20685,000 kg\u2069 اب تک']] as const) {
+    for (const [lang, text] of [['en', 'Beef: 5,000 kg is more than 5 × the largest seen so far (40 kg).'], ['ur', '\u2068Beef\u2069: 5,000 کلو اب تک']] as const) {
       setLanguage(lang);
       await render(fakeHub({ count: [big] }).api);
       setValue(field('count.BEEF'), '5000');

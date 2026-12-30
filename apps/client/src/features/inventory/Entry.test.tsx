@@ -154,6 +154,17 @@ describe('[08 #47] the entry is stored first and settled once (S1b-6 – S1b-8a)
     expect(storedEntry()).toBeNull();
   });
 
+  it('[QA P9-21] the second of a double tap on Save falls on nothing of the page that comes', async () => {
+    delete document.body.dataset['held'];
+    const h = held();
+    await render({ ...fakeHub().api, receive: () => h.p });
+    await type('receive');
+    press('Save');
+    expect(document.body.dataset['held']).toBeUndefined();
+    await h.answer(DONE.receive);
+    expect(document.body.dataset['held']).toBe('');
+  });
+
   it('[08 #47; S1b-6] a late first reply never ends a newer entry', async () => {
     const h = held();
     await render({ ...fakeHub().api, receive: () => h.p });

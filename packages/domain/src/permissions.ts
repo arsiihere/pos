@@ -256,6 +256,9 @@ export const INVENTORY_PERMISSIONS = [
   'order-stock', // ⚠️ 15 v0.3 O-36
 ] as const satisfies readonly Permission[];
 
+/** 05b: who sees Manager tools; one list for the shell and for the hub's check of the forms (17 v0.4 C-28). */
+export const MANAGER_PERMISSIONS = ['view-reports', 'close-business-day', 'view-audit-log', 'manage-devices'] as const satisfies readonly Permission[];
+
 /** ⚠️ 08 v1.4.5 S1b-1 (05a v1.0.16): what a device's screen gives everyone who signs in there; read by `SessionDirectory` only. */
 export const SCREEN_PERMISSIONS: Partial<Record<ScreenKey, readonly Permission[]>> = {
   inventory: INVENTORY_PERMISSIONS,
