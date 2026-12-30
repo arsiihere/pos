@@ -266,10 +266,10 @@ it('[O-34] "already paid" by mistake: the same supplier, paid later, with a reas
 });
 
 it('[O-31; QA P8B-26] a part of an "already paid" bill: the line and its page name the part', async () => {
-  const p = line('p', TODAY, 'petty', 0, { bill_id: 'B', amount_minor: 60_000, joined_minor: 40_000, settle: 'petty_cash', receipt_event_id: 'R-B' });
+  const p = line('p', TODAY, 'petty', 0, { bill_id: 'B', bill_date: TODAY, amount_minor: 60_000, joined_minor: 40_000, settle: 'petty_cash', receipt_event_id: 'R-B', items: [{ name: 'Eggs', unit_name: 'piece', qty_num: 60, qty_den: 1 }], petty: { category_name: 'Supplies', person_name: null, date: TODAY, words: 'corner shop', bill_minor: 60_000 } });
   await open({ pages: { KT: page([p], { bills: [bill('B', TODAY, 600, { settle: 'petty_cash', open_minor: 0, state: 'paid' })] }) } });
   await click($('[data-supplier="KT"]'));
   expect(say('[data-line="p"]')).toContain('400 of the bill of 600');
   await click($('[data-line="p"] button'));
-  expect(say('[data-line-detail]')).toContain('From petty cashRs 400 of the bill of Rs 600');
+  expect(say('[data-line-detail]')).toMatch(/Eggs 60.*Bill28 Dec: Rs 600.*From petty cashRs 400.*Petty cashSupplies, 28 Dec, corner shop/);
 });

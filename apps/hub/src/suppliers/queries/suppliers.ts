@@ -16,11 +16,13 @@ import {
 import type Database from 'better-sqlite3';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
+import { hubBilling } from '../../billing/defaults.js';
 import { itemNamer } from '../../inventory/item-names.js';
 import { defineQuery, queryRegistry, type QueryCtx } from '../../queries/registry.js';
 import { counterLimit } from '../commands/counter.js';
 import { supplierList } from '../list.js';
 import { invalid, supplierToday, type BillNow } from '../page.js';
+import { WORDS } from '../petty.js';
 import { bySupplier, linesOf, LINE_REASON, type HubSupplierLine } from '../reads.js';
 import { isUndoable, undoFor } from '../undo-rules.js';
 import { pettyJoins } from './petty-joins.js';
@@ -181,7 +183,20 @@ function refusedOf(ctx: ReadCtx, supplier_id: string | null, linesBy: (supplier_
 // by entry, and by line for a reason that is not under the line's own entry (one bill can come to a page twice)
 const TEXTS = `SELECT * FROM (SELECT l.seq || ':' || l.line_no AS subject_id, 'note' AS field, ${LINE_REASON} AS text FROM supplier_lines l WHERE l.supplier_id = @id) WHERE text IS NOT NULL
   UNION ALL SELECT subject_id, field, text FROM supplier_texts WHERE subject_id IN (SELECT value FROM json_each(@ids))`;
-const WITH_DELIVERY: ReadonlySet<string> = new Set(['delivery', 'moved_in', 'amount_written', 'amount_changed', 'reduced', 'moved_out', 'undone']);
+const WITH_DELIVERY: ReadonlySet<string> = new Set(['delivery', 'moved_in', 'amount_written', 'amount_changed', 'reduced', 'moved_out', 'undone', 'petty']);
+// what each join put on a bill, and the petty cash behind it
+const JOINED = `SELECT p.join_id, p.bill_id, p.amount_minor, j.entry_date, e.category_id, e.advance_staff_id, ${WORDS} AS words
+  FROM petty_join_parts p JOIN petty_joins j ON j.join_id = p.join_id JOIN petty_cash e ON e.entry_id = j.entry_id WHERE p.join_id IN (SELECT value FROM json_each(?))`;
+interface JoinedRow {
+  join_id: string;
+  bill_id: string;
+  amount_minor: number;
+  entry_date: string;
+  category_id: string | null;
+  advance_staff_id: string | null;
+  words: string | null;
+}
+
 /** P-39, P-41. 12 statements. The caller has checked the right; `me` is whose undo the rows offer. */
 export function supplierStatement(ctx: ReadCtx, me: string, q: SupplierStatementQuery): SupplierStatementResponse {
   const { db } = ctx;
@@ -225,9 +240,10 @@ export function supplierStatement(ctx: ReadCtx, me: string, q: SupplierStatement
       ([event_id, json]) => [event_id, (JSON.parse(json) as GoodsRefused[]).map((r) => ({ name: names(r.stock_item_id), stock_unit: r.stock_unit, qty: r.qty_stock_units, charged: r.charged }))] as const,
     ),
   );
-  // 12: ⚠️ 15 v0.3 O-31: a join to an "already paid" bill weighs nothing, so its line's own figure is 0
-  const joinOf = (l: HubSupplierLine): string | null => (l.settle !== 'petty_cash' ? null : l.kind === 'petty' ? l.entry_id : l.kind === 'undone' && l.undoes_kind === 'petty' ? l.undoes_entry_id : null);
-  const joined = new Map((db.prepare('SELECT join_id, bill_id, amount_minor FROM petty_join_parts WHERE join_id IN (SELECT value FROM json_each(?))').raw().all(ids(rows.map((r) => joinOf(r.line)))) as Array<[string, string, number]>).map(([j, b, n]) => [`${j}:${b}`, n]));
+  // 12: ⚠️ 15 v0.3 O-31: the join a line is about. One to an "already paid" bill weighs nothing, so its line's own figure is 0
+  const joinOf = (l: HubSupplierLine): string | null => (l.kind === 'petty' ? l.entry_id : l.kind === 'undone' && l.undoes_kind === 'petty' ? l.undoes_entry_id : null);
+  const joins = new Map((db.prepare(JOINED).all(ids(rows.map((r) => joinOf(r.line)))) as JoinedRow[]).map((j) => [`${j.join_id}:${j.bill_id}`, j]));
+  const categories = new Map((ctx.branchConfig === null ? [] : hubBilling(ctx.branchConfig).settings.petty_categories).map((c) => [c.category_id, c.name]));
   const undone = new Set(lines.flatMap((l) => (l.undoes_entry_id === null ? [] : [l.undoes_entry_id])));
   const billDates = new Map(settled.bills.map((b) => [b.bill_id, b.date]));
   const movedAfter = (l: HubSupplierLine): boolean => lines.some((m) => m.kind === 'moved_out' && m.bill_id === l.bill_id && m.seq > l.seq);
@@ -248,6 +264,7 @@ export function supplierStatement(ctx: ReadCtx, me: string, q: SupplierStatement
     const over = undone.has(l.entry_id) || !isUndoable(l.kind) || (l.kind === 'reduced' && (bill === undefined || bill.gone === 1 || movedAfter(l)));
     const can_undo = over ? null : undoFor(ctx.directory, me, { source: l.source, approved: l.approved, shift_id: l.shift_id, shift_state: shift?.state ?? null, shift_staff_id: shift?.staff_id ?? null });
     const on = writtenOn(l);
+    const join = joins.get(`${joinOf(l)}:${l.bill_id}`);
     const receipt_event_id = receiptOf(l);
     return {
       line_id: l.line_id,
@@ -273,7 +290,11 @@ export function supplierStatement(ctx: ReadCtx, me: string, q: SupplierStatement
       undoes: l.undoes_entry_id === null ? null : { kind: l.undoes_kind!, entry_id: l.undoes_entry_id },
       undone: undone.has(l.entry_id),
       moved_to: movedTo(l),
-      joined_minor: joined.get(`${joinOf(l)}:${l.bill_id}`) ?? null,
+      joined_minor: join === undefined || l.settle !== 'petty_cash' ? null : join.amount_minor,
+      petty:
+        join === undefined
+          ? null
+          : { category_name: categories.get(join.category_id ?? '') ?? null, person_name: nameOf(ctx, join.advance_staff_id), date: join.entry_date, words: join.words, bill_minor: bill === undefined || bill.amount_minor === null ? null : bill.amount_minor - bill.reduced_minor },
       paid: !PAYS.has(l.kind) ? [] : settled.paid.filter((p) => p.entry_id === l.entry_id).map((p) => ({ bill_id: p.bill_id, date: billDates.get(p.bill_id)!, amount_minor: p.amount_minor })),
       items: receipt_event_id === null ? [] : (goods.get(receipt_event_id) ?? []),
       receipt_event_id,

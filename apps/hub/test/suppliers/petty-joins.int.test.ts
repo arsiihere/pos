@@ -259,6 +259,17 @@ describe('what is owed (O-32 to O-34)', () => {
     expect((await statement('A')).rows[0]!.joined_minor).toBeNull();
   });
 
+  it('[14 P-41; QA P8B-28] the line of a join says which bill it paid, and from which petty cash', async () => {
+    const e = await petty(4_000, { paid_to: 'the corner shop' });
+    const d = await came(7_200, later);
+    const { join_id } = await good(join(e, 4_000, [[d, 4_000]]));
+    const about = { category_name: expect.any(String), person_name: null, date: kit.business_date, words: 'the corner shop', bill_minor: 7_200 };
+    expect((await statement('A')).rows.at(-1)).toMatchObject({ kind: 'petty', petty: about, joined_minor: null, items: [{ qty_num: 1 }], receipt_event_id: expect.any(String) });
+    await good(unjoin(join_id!));
+    expect((await statement('A')).rows.at(-1)).toMatchObject({ kind: 'undone', petty: about });
+    expect((await statement('A')).rows[0]!.petty).toBeNull();
+  });
+
   it('[O-32, P-24] a payment that waits is checked again when it is answered', async () => {
     const e = await petty(4_000);
     const d = await came(22_000, later);

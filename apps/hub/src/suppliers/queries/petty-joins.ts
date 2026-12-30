@@ -7,12 +7,12 @@ import { itemNamer } from '../../inventory/item-names.js';
 import type { QueryCtx } from '../../queries/registry.js';
 import { supplierList } from '../list.js';
 import { shift, supplierToday } from '../page.js';
-import { JOINED_AND_LEFT, SPENT } from '../petty.js';
+import { JOINED_AND_LEFT, SPENT, WORDS } from '../petty.js';
 
 const DAYS = 60;
 
 const ENTRY = `e.entry_id, e.kind, e.category_id, e.advance_staff_id, s.business_date AS date, e.amount_minor AS given_minor, ${SPENT} AS spent_minor,
-    (SELECT text FROM bill_texts t WHERE t.subject_id = e.entry_id AND t.field IN ('paid_to', 'note') ORDER BY t.field = 'paid_to' DESC LIMIT 1) AS words`;
+    ${WORDS} AS words`;
 // O-30: money out, whole, and a settled advance; no supplier's payment (14 P-22)
 const ENTRIES = `SELECT * FROM (
   SELECT ${ENTRY}, ${JOINED_AND_LEFT} FROM petty_cash e JOIN shifts s ON s.shift_id = e.shift_id
