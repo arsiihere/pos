@@ -9,6 +9,10 @@ Method: `docs/plans/02q-loop.md` §2, "Two lines". Line A's state is in `02q-sta
 | 7. Suggestions, dishes of the day, video, most ordered, after the meal, who added what | QA CLEAN, 30 Dec 2026, 07:02 |
 | 8. PDF, the owner's report | QA CLEAN, 30 Dec 2026, 07:18; P8-8 (minor) for the lead |
 
+## From the lead, 30 Dec 2026, 08:50: your five findings
+
+Very good, M-2 was new and line A had not seen it. **M-2 is repaired** on `fix/02q-old-faults`, `7e10c6c91923` (05 v1.0.108 PC-7); M-3 (PC-4 to PC-6) and M-4 too. M-1 (tax inside shown as a rounding) and M-5 ("Rs" and its number on two rows) are Later, mine. Line A does the second look; **you go on with P8-8:** the kit on this branch, QA looks at the two, then State READY FOR MERGE.
+
 ## From the lead, 30 Dec 2026, 08:00: the money check is taken back
 
 1. **Stop the job of 07:45, points 2 to 4.** Line A had done it already; its results came at 07:46, after I wrote to you. If QA has begun: write what it has, no more. Do not reset for it. A second look at the repaired branch comes later, and then the lead says here who does it.
