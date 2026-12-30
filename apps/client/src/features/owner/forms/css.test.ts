@@ -10,3 +10,8 @@ const css = readFileSync(join(__dirname, '../../../../../../packages/ui-kit/comp
 it('[picture 80; QA P9-10] the field sheet stands on the screen, whatever the page is scrolled to', () => {
   expect(/^\.pos-scrim\.tfo-scrim \{([^}]*)\}/m.exec(css)?.[1] ?? '').toMatch(/position: fixed;.*z-index: 20;/);
 });
+
+it('[QA P9-13] the stock table\'s "Add" sheet too', () => {
+  const kit = readFileSync(join(__dirname, '../../../../../../packages/ui-kit/components/bundle.css'), 'utf8');
+  expect(/^\.pos-scrim:has\(> \.pos-sheet\) \{([^}]*)\}/m.exec(kit)?.[1] ?? '').toMatch(/position: fixed;.*z-index: 20;/);
+});

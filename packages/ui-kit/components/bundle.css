@@ -1700,6 +1700,7 @@ body.pos-root > #root, body.pos-root > #root > .pos-page { min-height: 100vh; }
 /* Kit fix: a Dialog's scrim covers the viewport (the 01a drawer scrim rule made it position: absolute, so it
    covered only the nearest positioned box and scrolled away on long phone pages). */
 .pos-scrim:has(> .pos-dialog) { position: fixed; inset: 0; z-index: 20; display: grid; place-items: center; padding: var(--space-4); }
+.pos-scrim:has(> .pos-sheet) { position: fixed; z-index: 20; }
 /* Popups: centred, never taller than the screen (hand-off PROMPT "Popups") */
 .pos-scrim > .pos-dialog { max-height: calc(100dvh - 64px); overflow-y: auto; }
 /* Table dialog: archive block head; blocked floor: the tables as a 6-column chip grid (OwnerTableDialog, OwnerArchiveFloor) */
