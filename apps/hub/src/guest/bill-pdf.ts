@@ -18,6 +18,8 @@ export interface BillHead {
 const COLS = 48;
 /** the dots `slipSvg` has for a dish's name and its amount, less the space between them */
 const NAME_ROOM = 452;
+/** Figtree is drawn up to 12 % wider than its 500 in the table of widths */
+const DRAWN_WIDER = 1.12;
 const ROW = { items: 'Items', discount: 'Discount', service: 'Service charge', tax: 'Tax', rounding: 'Rounding' } as const;
 const center = (text: string, bold = false): DocBlock => ({ text, align: 'center', bold });
 
@@ -31,9 +33,13 @@ export function guestBillDoc(b: GuestBill, h: BillHead): Doc {
   const dish = (name: string, many: string, amount: string): DocBlock[] => {
     // an Urdu name is drawn only on a line of its own; the feed keeps its strokes off the price above
     if (isUrduText(name)) return [{ feed: 1 }, { text: name }, row(`${many}×`, amount)];
-    // the drawing has two lines for a name: what does not fit stands under it
-    const lines = wrapSlipText(mapText(name), 'figtree500', 22, NAME_ROOM - measureSlipText(amount, 'mono500', 21), Infinity);
-    return [row(`${many} ${lines.slice(0, 2).join(' ')}`, amount), ...(lines.length > 2 ? [under(lines.slice(2).join(' '))] : [])];
+    // the drawing has two lines for a name: what does not fit stands under it, and so does a second line that it would
+    // pull up into the first one, against the amount
+    const room = NAME_ROOM - measureSlipText(amount, 'mono500', 21);
+    const lines = wrapSlipText(mapText(name), 'figtree500', 22, room / DRAWN_WIDER, Infinity);
+    const two = lines.slice(0, 2).join(' ');
+    const fits = wrapSlipText(two, 'figtree500', 22, room)[0] === lines[0] ? 2 : 1;
+    return [row(`${many} ${fits === 2 ? two : lines[0]!}`, amount), ...(lines.length > fits ? [under(lines.slice(fits).join(' '))] : [])];
   };
   /** one line for each amount that differs, with the ways to pay that come to it */
   const each = (of: (s: GuestBill['sums'][number]) => number, all: string, by: string, big: boolean): DocBlock[] => {

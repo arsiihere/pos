@@ -1,5 +1,5 @@
 import { inflateSync } from 'node:zlib';
-import { slipSvg } from '@pos/domain';
+import { measureSlipText, slipSvg } from '@pos/domain';
 import { describe, expect, it } from 'vitest';
 import type { GuestBill } from '../../src/guest/bill';
 import { BillPdfs, guestBillDoc, type BillHead } from '../../src/guest/bill-pdf';
@@ -92,6 +92,9 @@ describe('02q §3.12: the bill to keep', () => {
         expect(first.size).toBe(22);
         const rest = all.filter((d) => d.x === first.x && d.y >= first.y);
         expect(rest.map((d) => d.t).join(' ')).toBe(name);
+        // the font is drawn up to 12 % wider than the table of widths says
+        const amount = amount_minor === null ? 'after weighing' : '2,250';
+        expect(first.x + measureSlipText(first.t, 'figtree500', 22) * 1.12).toBeLessThan(548 - measureSlipText(amount, 'mono500', 21));
       }
   });
 
