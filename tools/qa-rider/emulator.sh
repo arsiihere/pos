@@ -71,7 +71,8 @@ start() { # [U]
   mkdir -p "$KIT/logs"; local more=()
   [ "${1:-}" != --fresh ] || more=(-wipe-data)
   # its window stands on the server's desktop (:1); no snapshot: every start is a phone that was switched on
-  setsid nohup "$ANDROID_HOME/emulator/emulator" -avd "$AVD" -port "$PORT" -cores 2 -memory 3072 -gpu swiftshader_indirect -no-snapshot -no-boot-anim \
+  # -WiFiPacketStream: Wi-Fi inside the emulator itself, not through its helper netsimd, which stopped passing answers to the app (QA R-50)
+  setsid nohup "$ANDROID_HOME/emulator/emulator" -feature -WiFiPacketStream -avd "$AVD" -port "$PORT" -cores 2 -memory 3072 -gpu swiftshader_indirect -no-snapshot -no-boot-anim \
     -no-audio -no-metrics -timezone Asia/Karachi "${more[@]}" >>"$KIT/logs/emulator.log" 2>&1 </dev/null &
   local p=$!
   booted "$p"
@@ -93,10 +94,12 @@ status() {
   echo "  the phone is on; app: ${v:-not installed (pos-rider emulator apk)}; running: $(sh_ pidof "$APP" >/dev/null && echo yes || echo no)"
   local net; net=$(sh_ dumpsys connectivity | tr -d '\r')
   if grep -q 'Transports: WIFI' <<<"$net"; then echo "  Wi-Fi: Android calls its network Wi-Fi"; else echo "  Wi-Fi: NONE, so the app will not talk to the hub (switched off? pos-rider emulator wifi on)"; fi
-  # nc of Android's own toybox; the shell may take another network than the app, so this proves the address, not the app.
-  # The sleep keeps the line open: nc hangs up when its input ends, before the hub has answered
+  # The app talks over Wi-Fi only; a shell takes mobile data when there is both, and proved the wrong way (QA R-50). So the
+  # shell's own road to the hub is put on Wi-Fi first (this address, this user only). nc of Android's own toybox; the sleep keeps
+  # the line open: nc hangs up when its input ends, before the hub has answered
+  sh_ "su 0 ip rule del pref 9000 2>/dev/null; su 0 ip rule add pref 9000 to ${HUB%:*} uidrange 2000-2000 lookup wlan0" >/dev/null 2>&1 || echo "  (the shell could not be put on Wi-Fi: the next line may speak of mobile data)"
   local said; said=$(sh_ "(printf 'GET /health HTTP/1.0\r\nHost: $HUB\r\n\r\n'; sleep 2) | toybox nc -w 5 ${HUB/:/ }" 2>/dev/null | head -1 | tr -d '\r') || true
-  if [[ $said == *' 200'* ]]; then echo "  hub: answers at $HUB"; else echo "  hub: NO answer at $HUB (is the kit up?)"; fi
+  if [[ $said == *' 200'* ]]; then echo "  hub: answers at $HUB over Wi-Fi"; else echo "  hub: NO answer at $HUB over Wi-Fi (is the kit up? else: pos-rider emulator stop, start)"; fi
 }
 
 apk() { # [U] the download; the committed debug key signs every one, so it installs over the last

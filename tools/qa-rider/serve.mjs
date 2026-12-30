@@ -106,6 +106,7 @@ for (const d of doors) {
     up.on('error', () => socket.destroy());
     up.end();
   });
+  server.keepAliveTimeout = 72_000; // as the hub's own (Fastify): at Node's 5 s every second call of the app met a closed line, "No restaurant Wi-Fi" (QA R-50)
   server.listen(d.port, '127.0.0.1');
 }
 
