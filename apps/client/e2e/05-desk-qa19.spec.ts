@@ -272,3 +272,40 @@ for (const lang of LANGS)
       await closeAll(info, lang, d);
     }
   });
+
+// QA P9-29 (08e): "My shift" on a phone: a long name and its amount, and a method whose cash is not counted yet, never lie on each other.
+for (const lang of LANGS)
+  test(`[QA P9-29] My shift can be read at 390 (${lang})`, async ({ browser }, info: TestInfo) => {
+    t1RunsHere(info);
+    test.skip(info.project.name !== 'kiosk', 'one run: the viewport is set here');
+    const d = await device(browser, SIZES[0]);
+    try {
+      const page = d.page;
+      const mode = (mode_id: string, mode_name: string, in_minor: number | null) => ({
+        mode_id, mode_name, payment_class: mode_id === 'cash' ? 'cash' : 'digital', in_minor, out_minor: in_minor === null ? null : 0, change_minor: in_minor === null ? null : 0, payments_count: 2,
+        by: [{ taken_by_name: 'Sana', in_minor, payments_count: 1 }, { taken_by_name: 'Imran', in_minor, payments_count: 1 }],
+      });
+      const petty = (entry_id: string, more: object) => ({ entry_id, kind: 'out', amount_minor: 125_050, category_name: 'Supplies', paid_to: null, advance_staff_name: null, settled: false, ...more });
+      const view = {
+        shift_id: 'SH1', staff_name: 'Sana', state: 'open', is_drawer: true, opened_at: NOON, float_minor: 5_000 * RS,
+        takings: [mode('card', 'Card · Meezan', 1_234_567 * RS), mode('jazz', 'JazzCash', 2_150 * RS), mode('cash', 'Cash', null)],
+        petty: [
+          petty('P1', { category_name: null, supplier: { supplier_id: 'SU1', name: 'Gulab Sweets', undoes_entry_id: null, undone: false } }),
+          petty('P2', { amount_minor: 1_234_567 * RS, paid_to: 'Muhammad Abdurrahman Siddiqui' }),
+          petty('P3', { kind: 'advance', category_name: 'Staff advance', advance_staff_name: 'Abdurrahman' }),
+        ],
+        open_advances_minor: 125_050, handovers: [], counted_minor: null, expected_minor: null, variance_minor: null, cash_to_safe: { count: 0, amount_minor: 0, entries: [] }, drawer_held_by: null,
+        limits: { petty_cash_limit_minor: 5_000 * RS, advance_daily_cap_minor: 5_000 * RS, drawer_drop_limit_minor: 100_000 * RS }, drop_prompt: false,
+      };
+      await page.route(/queries\/shift(\?|$)/, (route) => route.fulfill({ json: { data: view } }));
+      await managerSignIn(page, lang);
+      await page.evaluate(() => (window.location.hash = '#/shift'));
+      await expect(page.locator('.b5-tk')).toHaveCount(5, { timeout: 15_000 });
+      await expect(page.locator('.b5-adv')).toHaveCount(1);
+      expect.soft(await unreadable(page, '.b5-tk, .b5-adv'), 'the rows of the shift').toEqual([]);
+      await page.locator('.b5-adv').scrollIntoViewIfNeeded();
+      await page.screenshot({ path: info.outputPath(`shift-${lang}.png`) });
+    } finally {
+      await closeAll(info, lang, d);
+    }
+  });
