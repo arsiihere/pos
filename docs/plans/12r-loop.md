@@ -2,7 +2,7 @@
 
 Every session on the rider app's QA reads this first. Machine: `docs/runbooks/qa-rider-server.md`. State: the State line of `docs/plans/12r-status.md`. Findings: `docs/plans/12r-findings.md`. The method is that of `08e-loop.md`; where the two differ, this file counts here.
 
-**Owner, 2026-12-30:** QA of the whole app first, then `main`. Nothing goes to `main` before QA is clean, and a merge is not an install.
+**Owner, 2026-12-30:** QA of the whole app first, then `main`. Nothing goes to `main` before QA is clean, and a merge is not an install. **Order into `main` (owner, 2026-12-30 19:44, final):** inventory 8C and 9, then the rider app; `main` comes into this lane already now, by `rider/main-in`, and once more after 8C and 9 (12r-status.md, "ORDER, FINAL").
 
 ## 1. Who does what
 
