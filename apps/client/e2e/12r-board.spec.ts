@@ -32,11 +32,16 @@ async function columns(page: Page): Promise<string[]> {
         const labels = [...x.querySelectorAll<HTMLElement>('.dl-axis i')].map((c) => c.getBoundingClientRect()).sort((p, q) => p.left - q.left);
         const over = labels.filter((l, i) => i > 0 && l.left < labels[i - 1]!.right).length;
         const chips = [...x.querySelectorAll<HTMLElement>('.dl-bag .tk-chip')].filter((c) => c.getBoundingClientRect().right > c.closest('.dl-bag')!.getBoundingClientRect().right).length;
+        const box = (e: Element) => e.getBoundingClientRect();
+        const hit = (p: DOMRect, q: DOMRect) => p.left < q.right - 1 && q.left < p.right - 1 && p.top < q.bottom - 1 && q.top < p.bottom - 1;
+        const legs = [...x.querySelectorAll('.dl-lane__t')].filter((l) => [...l.querySelectorAll('.dl-leg')].some((t) => [...l.querySelectorAll('.dl-stop, .dl-home')].some((m) => hit(box(t), box(m))))).length;
+        const lowAll = [...x.querySelectorAll<HTMLElement>('.dl-bag .dl-nm, .dl-bag .dl-addr, .dl-bag__t em, .dl-g__h b')].filter((e) => (e.tagName !== 'EM' && e.scrollHeight > e.clientHeight + 1) || box(e).right > box(e.closest('.dl-bag') ?? x).right);
+        const low = lowAll.map((e) => `${e.className || e.tagName} ${e.scrollHeight}>${e.clientHeight} ${(e.textContent ?? '').slice(0, 30)}`);
         const cut = [...x.querySelectorAll<HTMLElement>('.dl-bag, .dl-k, .dl-lane')].filter((c) => {
           const b = c.getBoundingClientRect();
           return b.left < r.left - 1 || b.right > r.right + 1;
         }).length;
-        return { name: x.className, left: r.left, right: r.right, top: r.top, bottom: r.bottom, width: r.width, cut, bags, over, chips };
+        return { name: x.className, left: r.left, right: r.right, top: r.top, bottom: r.bottom, width: r.width, cut, bags, over, chips, legs, low };
       }),
   );
   const view = page.viewportSize()!;
@@ -47,8 +52,7 @@ async function columns(page: Page): Promise<string[]> {
     expect(c.bottom).toBeLessThanOrEqual(view.height + 1);
     expect(c.bottom - c.top, `${c.name} is high enough`).toBeGreaterThan(300);
     expect(c.cut, `cards of ${c.name} cut at its side`).toBe(0);
-    expect({ narrowBags: c.bags, labelsOverEachOther: view.width > 1500 ? 0 : c.over, // the 1920 counter stays as it was
-      cutChips: c.chips }, `${c.name} at ${view.width}`).toEqual({ narrowBags: 0, labelsOverEachOther: 0, cutChips: 0 });
+    expect({ narrowBags: c.bags, labelsOverEachOther: c.over, cutChips: c.chips, timesBehindAStop: c.legs, cutLines: c.low }, `${c.name} at ${view.width}`).toEqual({ narrowBags: 0, labelsOverEachOther: 0, cutChips: 0, timesBehindAStop: 0, cutLines: [] });
   }
   for (const a of found) for (const b of found) if (a !== b) expect(a.right <= b.left + 1 || b.right <= a.left + 1, `${a.name} over ${b.name}`).toBe(true);
   return found.map((x) => x.name);
@@ -94,9 +98,21 @@ for (const lang of LANGS) {
         }
       }
       for (const x of await page.getByRole('tab').all()) expect(await x.evaluate((el) => el.scrollWidth <= el.clientWidth + 1 && el.scrollHeight <= el.clientHeight + 1 && el.clientHeight >= 48), 'the tab’s word is whole').toBe(true);
+      // the top bar: nothing over another; who has the alerts stands in the person menu
+      await page.setViewportSize({ width: 800, height: 1280 });
+      const [mark, first] = [(await page.locator('.top .tk-ctx').boundingBox())!, (await page.locator('.tabs-top a').first().boundingBox())!];
+      expect(mark.x + mark.width <= first.x + 1 || first.x + first.width <= mark.x + 1, 'the mark and the first tab').toBe(true);
+      expect(await page.locator('.top .tk-ctx').evaluate((el) => [...el.querySelectorAll('*')].filter((c) => c.getClientRects().length > 0 && c.getBoundingClientRect().right > el.getBoundingClientRect().right + 1).length)).toBe(0);
       // the upright tablet can send: pick a bag, then the rider's button under Road
       await bag(page, o.ready).click();
       await expect(bag(page, o.ready)).toHaveAttribute('aria-pressed', 'true');
+      for (const width of [800, 1280]) {
+        await page.setViewportSize(width === 800 ? { width, height: 1280 } : { width, height: 800 });
+        expect((await page.locator('.dl-sum').boundingBox())!.height, 'what is picked is one line').toBeLessThanOrEqual(66);
+        expect(await page.locator('.dl-tools > *').evaluateAll((all) => all.filter((x) => x.scrollWidth > x.clientWidth + 1).length)).toBe(0);
+        expect((await page.locator('.dl-find').boundingBox())!.width).toBeGreaterThan(165);
+        await attach(page, `Board_${width}_picked_${lang}`);
+      }
       await bag(page, o.ready).click();
       for (const size of [{ width: 1100, height: 800 }, { width: 1280, height: 800 }, { width: 1500, height: 900 }]) {
         await page.setViewportSize(size);

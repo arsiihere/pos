@@ -509,7 +509,8 @@ function FindOrder(p: { onClose(): void; onPick(trip: TripRow, order: TripTrail[
     setOrders(r.data.orders);
   };
   const names = [...new Map(trips.map((x) => [x.rider.staff_id, x.rider.name]))];
-  const line = (x: TripRow) => `${x.business_date === null || x.business_date === today ? t('dpay.today') : shortDate(x.business_date)}, ${timeText(x.dispatched_at, shell.clock.utcOffsetMs)}`;
+  // QA R-69: the time is a left-to-right piece of its own: after the Urdu "today" it read "PM 6:42"
+  const line = (x: TripRow) => `${x.business_date === null || x.business_date === today ? t('dpay.today') : shortDate(x.business_date)}, \u2066${timeText(x.dispatched_at, shell.clock.utcOffsetMs)}\u2069`;
   return (
     <Sheet id="dp-find-t" title={t('dpay.nobody')} sub={trip === null ? t('dpay.find.trip') : fill(t('dpay.find.order'), { name: trip.rider.name, t: line(trip) })} onClose={trip === null ? p.onClose : () => setTrip(null)} foot={null}>
       <div className="dl-dp" data-door-find="">
