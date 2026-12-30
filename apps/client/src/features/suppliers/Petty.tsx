@@ -26,6 +26,13 @@ const MAX_PARTS = 20;
 
 /** an advance by who took it, the rest by what it was for */
 const entryName = (e: Entry): string => named(e.person_name ?? e.category_name ?? t('billing.petty.title'));
+/** what was written with it: two of one day are told apart by it (QA P8B-27) */
+const Words = ({ e }: { e: Entry }) =>
+  e.words == null ? null : (
+    <small className="kh-sub" data-words="">
+      {named(e.words)}
+    </small>
+  );
 const goodsOf = (d: Delivery): string => {
   const said = d.items.slice(0, SHOWN_ITEMS).map((i) => `${named(i.name)} ${inOwnUnit(i)}`);
   const more = d.items.length - said.length;
@@ -117,6 +124,7 @@ function Lists({ data, onJoin, onOpen }: { data: PettyJoinsResponse; onJoin: (e:
                   {t('kh.comma')}
                   {day(e.date)}
                 </b>
+                <Words e={e} />
                 {e.left_minor < e.spent_minor ? (
                   <small className="kh-sub">{leftOf(e.left_minor, e.spent_minor)}</small>
                 ) : (
@@ -158,6 +166,7 @@ function Lists({ data, onJoin, onOpen }: { data: PettyJoinsResponse; onJoin: (e:
                   {t('kh.comma')}
                   {day(j.entry.date)}
                 </b>
+                <Words e={j.entry} />
                 <small className="kh-sub">{joined([...(j.undone === null ? [] : [pj('undone')]), ...j.parts.map((p) => (p.gone ? pj('gone_of', { goods: goodsOf(p) }) : goodsOf(p))), ...(j.rest_other_minor > 0 ? [pj('rest')] : [])])}</small>
               </span>
               <b className="kh-nw">{rs((isOff(j) ? j.parts : j.parts.filter((p) => !p.gone)).reduce((n, p) => n + p.amount_minor, j.rest_other_minor))}</b>
@@ -243,6 +252,7 @@ function JoinForm({ entry, deliveries, onCancel, onDone, onStale }: { entry: Pet
   const more = deliveries.filter((d) => !d.not_known);
   return (
     <section className="kh-card kh-narrow" data-form="join">
+      <Words e={entry} />
       <Lock send={send}>
         {first.map(row)}
         {(others || first.length === 0) && more.map(row)}
@@ -281,6 +291,7 @@ function Opened({ j, onUndo }: { j: PettyJoin; onUndo: () => void }) {
   const when = (ms: number): string => day(new Date(ms + clock.utcOffsetMs).toISOString().slice(0, 10));
   return (
     <section className="kh-card kh-narrow" data-join-detail={j.join_id}>
+      <Words e={j.entry} />
       <p className="kh-sub">{joined([...(j.by_name === null ? [] : [named(j.by_name)]), when(j.at), named(timeText(j.at, clock.utcOffsetMs))])}</p>
       {j.parts.map((p) => (
         <div className="kh-li" key={p.bill_id}>

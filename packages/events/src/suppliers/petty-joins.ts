@@ -41,6 +41,8 @@ const Entry = {
   date: z.string(),
   given_minor: z.number().int(),
   spent_minor: z.number().int(),
+  /** what was written with it: "Paid to", else its note */
+  words: z.string().nullish(),
 };
 const Items = z.array(z.object({ name: z.string(), unit_name: z.string(), qty_num: z.number().int(), qty_den: z.number().int() }));
 const Delivery = {

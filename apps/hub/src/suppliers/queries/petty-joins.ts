@@ -11,7 +11,8 @@ import { JOINED_AND_LEFT, SPENT } from '../petty.js';
 
 const DAYS = 60;
 
-const ENTRY = `e.entry_id, e.kind, e.category_id, e.advance_staff_id, s.business_date AS date, e.amount_minor AS given_minor, ${SPENT} AS spent_minor`;
+const ENTRY = `e.entry_id, e.kind, e.category_id, e.advance_staff_id, s.business_date AS date, e.amount_minor AS given_minor, ${SPENT} AS spent_minor,
+    (SELECT text FROM bill_texts t WHERE t.subject_id = e.entry_id AND t.field IN ('paid_to', 'note') ORDER BY t.field = 'paid_to' DESC LIMIT 1) AS words`;
 // O-30: money out, whole, and a settled advance; no supplier's payment (14 P-22)
 const ENTRIES = `SELECT * FROM (
   SELECT ${ENTRY}, ${JOINED_AND_LEFT} FROM petty_cash e JOIN shifts s ON s.shift_id = e.shift_id
@@ -25,6 +26,7 @@ interface EntryRow {
   date: string;
   given_minor: number;
   spent_minor: number;
+  words: string | null;
 }
 
 // the order of a delivery (I-3): the one made afterwards, else the first it came for; a delivery from before 8B has none
@@ -73,7 +75,7 @@ export function pettyJoins(ctx: QueryCtx): PettyJoinsResponse {
   const suppliers = new Map(supplierList(db, branchConfig).map((s) => [s.supplier_id, s.name])); // 1
 
   const entry = (e: EntryRow): Omit<PettyEntryLeft, 'left_minor'> => ({
-    entry_id: e.entry_id, kind: e.kind, category_name: category.get(e.category_id ?? '')?.name ?? null, person_name: nameOf(e.advance_staff_id), date: e.date, given_minor: e.given_minor, spent_minor: e.spent_minor,
+    entry_id: e.entry_id, kind: e.kind, category_name: category.get(e.category_id ?? '')?.name ?? null, person_name: nameOf(e.advance_staff_id), date: e.date, given_minor: e.given_minor, spent_minor: e.spent_minor, words: e.words,
   });
   const entries = db.prepare(ENTRIES).all(from) as Array<EntryRow & { joined_minor: number; left_minor: number }>; // 2
   const deliveries = db.prepare(DELIVERIES).all(from) as Array<DeliveryRow & { amount_minor: number | null; left_minor: number | null; not_known: number }>; // 3

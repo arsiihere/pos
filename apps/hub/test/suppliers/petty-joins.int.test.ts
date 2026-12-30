@@ -350,6 +350,15 @@ describe('the lists (O-35)', () => {
     expect((await get<{ no_supplier: Array<{ goods: string[] }> }>('suppliers-owed')).no_supplier[0]!.goods).toEqual([name]);
     expect((await get<{ receipts: Array<{ lines: Array<{ name: string }> }> }>('receipts?show=all')).receipts.map((r) => r.lines[0]!.name)).toEqual([name, name]);
   });
+  it('[QA P8B-27] an entry says what was written with it, before and after it is joined', async () => {
+    const e = await petty(500, { paid_to: 'Eggs, the corner shop', note: 'for the breakfast' });
+    const other = await petty(500, { note: 'ice' });
+    await petty(500);
+    expect((await lists()).entries.map((x) => x.words)).toEqual(expect.arrayContaining(['Eggs, the corner shop', 'ice', null]));
+    expect((await lists()).entries.find((x) => x.entry_id === other)!.words).toBe('ice');
+    await good(join(e, 500, [[await came(500), 500]]));
+    expect((await lists()).joins[0]!.entry.words).toBe('Eggs, the corner shop');
+  });
   it('the same number of statements, whatever there is', async () => {
     const run = async () => {
       const c = statementCounter(db());

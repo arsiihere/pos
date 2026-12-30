@@ -174,6 +174,19 @@ describe('the goods in words (QA P8B-14; pictures 60, 61)', () => {
   });
 });
 
+it('[QA P8B-27] what was written with an entry stands with it: in both lists, while it is joined, and on the join', async () => {
+  const [p1, p2] = pettyView().entries;
+  await lists({ petty: pettyView({ entries: [{ ...p1!, words: 'eggs, corner shop' }, p2!], joins: [{ ...JOIN, entry: { ...JOIN.entry, words: 'ice' } }] }) });
+  expect(say('[data-entry="P1"]')).toContain('eggs, corner shop');
+  expect($('[data-entry="P2"] [data-words]')).toBeNull();
+  expect(say('[data-join="J1"] [data-words]')).toBe('ice');
+  await tap('Open', '[data-join="J1"]');
+  expect(say('[data-join-detail] [data-words]')).toBe('ice');
+  await click($('.inv-bar__back'));
+  await tap('Join', '[data-entry="P1"]');
+  expect(say('[data-form="join"] [data-words]')).toBe('eggs, corner shop');
+});
+
 describe('a join of a delivery that was undone (QA P8B-20)', () => {
   const part = JOIN.parts[0]!;
   it('the row says so, is grey, and what is free again is not in its sum', async () => {
