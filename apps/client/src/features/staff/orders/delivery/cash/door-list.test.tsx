@@ -1,0 +1,237 @@
+import { act } from 'react';
+import { afterEach, describe, expect, it } from 'vitest';
+import { setLanguage, t } from '../../../../../i18n';
+import { flush, mount, type Mounted } from '../../../../../../test/dom';
+import { ShellContext, type Shell } from '../../../shell/hooks';
+import { createLiveBus } from '../../../shell/live';
+import { requestClosed } from '../../../../alerts/request-closes';
+import { DeskRiders } from './DeskRiders';
+import { gaveBack, listed, matches, needOf, type DoorPayment } from './door-list-model';
+import type { RiderCash } from './model';
+
+// 12r v0.10 §3.7a, §6.4 #17 / #19, §6.4a, §6.7a (12r-plan 4.6; frame DoorList): Rider cash → Door payments.
+
+const NOW = 1_797_000_000_000;
+const MIN = 60_000;
+let n = 0;
+const pay = (o: Partial<DoorPayment> = {}): DoorPayment => ({
+  door_payment_id: `P${(n += 1)}`,
+  order_id: 'O7',
+  trip_id: 'T1',
+  token_label: 'D7 2026-12-28',
+  business_date: '2026-12-28',
+  recorded_at: NOW - 60 * MIN,
+  rider: { staff_id: 'S_O', name: 'Owais' },
+  mode_id: 'jazz',
+  shown_minor: 158_000,
+  seen_minor: null,
+  state: 'unmatched',
+  reason: 'settled',
+  owed_to: null,
+  owed_minor: 0,
+  source: 'rider',
+  order_state: 'settled',
+  reference: '0398 1120 54',
+  customer_name: 'Omar',
+  has_photo: false,
+  returned: null,
+  ...o,
+});
+
+describe('[12r §3.7a] what a payment needs', () => {
+  it('by its state, what is owed and its order', () => {
+    const of = (o: Partial<DoorPayment>) => needOf(pay(o));
+    expect([of({}), of({ state: 'not_counted' }), of({ order_state: 'came_back' }), of({ order_state: 'cancelled' })]).toEqual(['return', 'return', 'return', 'return']);
+    expect([of({ state: 'live', order_state: 'delivered' }), of({ order_state: 'delivered' }), of({ order_state: 'out' }), of({ order_state: 'waiting' })]).toEqual(['settle', 'settle', 'settle', 'settle']);
+    expect([of({ state: 'settled', owed_minor: 20_000 }), of({ state: 'settled' }), of({ state: 'closed' })]).toEqual(['owed', 'done', 'done']);
+  });
+  it('what needs somebody first; found by number (spaces do not matter), order, customer or rider', () => {
+    const [done, open] = [pay({ state: 'closed' }), pay()];
+    expect(listed([done, open], '').map((x) => x.door_payment_id)).toEqual([open.door_payment_id, done.door_payment_id]);
+    for (const q of ['03981120', '1120-54', 'd7', 'omar', 'OWAIS', ' ']) expect(matches(open, q), q).toBe(true);
+    expect(matches(open, 'hina')).toBe(false);
+  });
+  it('what one return gave: less what the earlier one gave', () => {
+    const r = { at: 1, alert_id: 'A2', to_customer_minor: 158_000, to_rider_minor: 0 };
+    expect(gaveBack(pay({ returned: { ...r, to_rider_minor: 174_000 } }), r)).toEqual({ to: 'rider', minor: 174_000 });
+    expect(gaveBack(pay({ returned: r }), null)).toEqual({ to: 'customer', minor: 158_000 });
+    expect([gaveBack(pay({ returned: r }), r), gaveBack(undefined, null)]).toEqual([null, null]);
+  });
+});
+
+let m: Mounted | null = null;
+afterEach(() => {
+  m?.unmount();
+  m = null;
+  setLanguage('en');
+});
+const q = (sel: string) => document.querySelector<HTMLElement>(sel);
+const click = async (sel: string) => {
+  act(() => q(sel)!.click());
+  await flush(8);
+};
+const type = (sel: string, value: string) =>
+  act(() => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(q(sel)!, value);
+    q(sel)!.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+
+function harness(o: { payments?: () => DoorPayment[]; riders?: RiderCash[]; command?: (type: string, p: Record<string, unknown>) => unknown; allowed?: (p: string) => boolean; pages?: Record<string, unknown> } = {}) {
+  const commands: Array<[string, Record<string, unknown>]> = [];
+  const toasts: string[] = [];
+  let state = 'pending';
+  const shell = {
+    device: { token: 'tok', id: 'DV1', type: 'cashier_kiosk' },
+    me: { staff_id: 'S_DESK', display_name: 'Sana' },
+    live: createLiveBus(),
+    online: true,
+    api: {
+      query: async (path: string) => {
+        if (path === '/queries/my-requests')
+          return { ok: true, data: { requests: [{ alert_id: 'AL1', kind: 'door_payment_return', state, close_reason: null, decision: null, answerer_name: null, raised_at: 1, waiting_ms: 0, ask_in_person: false, lock: { table_code: null, point_code: null, requester_name: null, device_name: null, kind_label_key: 'alert.door_payment_return.lock' }, waiting_for: ['Imran'] }] } };
+        if (path.startsWith('/queries/rider-trail')) return { ok: true, data: { orders: [{ order_id: 'O8', token_label: 'D8', state: 'settled' }, { order_id: 'O9', token_label: 'D9', state: 'delivered' }] } };
+        return { ok: true, data: { riders: o.riders ?? [] } };
+      },
+      page: async (path: string) =>
+        path.startsWith('/queries/rider-trips')
+          ? { ok: true, data: { data: { today: '2026-12-30', kept: false, trips: [{ trip_id: 'T8', rider: { staff_id: 'S_O', name: 'Owais' }, business_date: '2026-12-30', dispatched_at: NOW, orders: 2 }] }, next_cursor: null } }
+          : { ok: true, data: { data: { payments: (o.payments ?? (() => []))() }, next_cursor: null } },
+      command: async (name: string, payload: Record<string, unknown>) => {
+        commands.push([name, payload]);
+        return o.command?.(name, payload) ?? { ok: true, data: name === 'CloseDoorPayment' ? { pending: { alert_id: 'AL1' }, to: 'rider', cash_minor: 174_000, rider_name: 'Bilal' } : { printed: true, changed: true } };
+      },
+      doorPhoto: async () => null,
+    },
+    permissions: { allowed: o.allowed ?? (() => true) },
+    config: { subscribe: () => () => {}, snapshot: () => ({ billing: { payment_modes: [{ mode_id: 'cash', name: 'Cash', payment_class: 'cash', kind: 'cash', is_active: true, sort_order: 1 }, { mode_id: 'jazz', name: 'JazzCash', payment_class: 'digital', kind: 'wallet', is_active: true, sort_order: 2 }] } }) },
+    clock: { nowMs: () => NOW, utcOffsetMs: 5 * 60 * MIN },
+    toasts: { show: (x: { text: string }) => toasts.push(x.text), current: () => null, clear() {}, subscribe: () => () => {} },
+    phone: false,
+    portrait: false,
+  } as unknown as Shell;
+  const answer = async (s: string) => {
+    state = s;
+    act(() => requestClosed('AL1'));
+    await flush(12);
+  };
+  return { shell, commands, toasts, answer };
+}
+async function open(h: ReturnType<typeof harness>) {
+  m = mount();
+  m.render(
+    <ShellContext.Provider value={h.shell}>
+      <DeskRiders doorPayments />
+    </ShellContext.Provider>,
+  );
+  await flush(8);
+  await click('[data-door-list-open]');
+}
+const row = (p: DoorPayment) => `[data-door-row="${p.door_payment_id}"]`;
+
+describe('[12r 4.6] Door payments', () => {
+  it.each(['en', 'ur'] as const)('(%s) It came → number and amount → a manager; it waits; approved with the list closed → the slip is printed and she is told', async (lang) => {
+    setLanguage(lang);
+    const p = pay();
+    const h = harness({ payments: () => [p] });
+    await open(h);
+    expect(q(row(p))!.textContent).toContain('Omar');
+    expect(q(row(p))!.textContent).toContain(t('dpay.why.cash'));
+    await click(`${row(p)} [data-door-act="came"]`);
+    expect([(q('[data-door-ref]') as HTMLInputElement).value, (q('[data-door-seen]') as HTMLInputElement).value]).toEqual(['0398 1120 54', '1580']);
+    expect(document.querySelectorAll('[data-door-mode]').length).toBe(1); // never cash
+    await click('[data-door-ask]');
+    expect(h.commands).toEqual([['CloseDoorPayment', { target: { door_payment_id: p.door_payment_id }, mode_id: 'jazz', reference: '0398 1120 54', seen_minor: 158_000 }]]);
+    expect(q('[data-door-asked="AL1"]')!.textContent).toContain('Imran');
+    expect(q(row(p))).toBeNull(); // no second ask while it waits
+    await click('[data-door-back]');
+    await h.answer('approved');
+    expect(h.commands[1]).toEqual(['PrintDoorReturnSlip', { alert_id: 'AL1' }]);
+    expect(h.toasts.at(-1)).toContain('1,740');
+    expect(h.toasts.at(-1)).toContain('Bilal'); // the one the hub names, never the one who recorded it (Owais)
+    expect(h.toasts.at(-1)).not.toContain('Owais');
+    await click('[data-door-list-open]');
+    expect(q('[data-door-answer="AL1"]')!.textContent).toContain(t('dpay.slip.printed'));
+  });
+
+  it("the manager said whose it was: who gets it is read from the hub's row; no printer is told", async () => {
+    let p = pay();
+    const h = harness({ payments: () => [p], command: (name) => (name === 'CloseDoorPayment' ? { ok: true, data: { pending: { alert_id: 'AL1' }, to: null, cash_minor: 0, ask_whose: true, customer_minor: 158_000, rider_minor: 174_000 } } : { ok: true, data: { printed: false } }) });
+    await open(h);
+    await click(`${row(p)} [data-door-act="came"]`);
+    await click('[data-door-ask]');
+    p = { ...p, state: 'closed', returned: { at: NOW, alert_id: 'AL1', to_customer_minor: 158_000, to_rider_minor: 0 } };
+    await h.answer('approved');
+    expect(q('[data-door-answer]')!.textContent).toBe(`D7 · 28 Dec approved. Give Omar Rs 1,580${t('dpay.slip.none')}`);
+    await click(`${row(p)} [data-door-act="slip"]`);
+    expect(h.commands.at(-1)).toEqual(['PrintDoorReturnSlip', { alert_id: 'AL1' }]);
+  });
+
+  it('rejected: nothing is printed or given; Take the request back', async () => {
+    const p = pay();
+    const h = harness({ payments: () => [p] });
+    await open(h);
+    const ask = async () => {
+      await click(`${row(p)} [data-door-act="came"]`);
+      await click('[data-door-ask]');
+    };
+    await ask();
+    await click('[data-door-take-back]');
+    expect(h.commands.at(-1)).toEqual(['WithdrawRequest', { alert_id: 'AL1' }]);
+    await ask();
+    await h.answer('rejected');
+    expect(q('[data-door-answer]')!.textContent).toContain('the manager said no');
+    expect(h.commands.some(([c]) => c === 'PrintDoorReturnSlip')).toBe(false);
+    expect(q(row(p))).not.toBeNull();
+  });
+
+  it('too much paid is given back without asking for the number; Rs 0 says that no cash goes', async () => {
+    const p = pay({ state: 'settled', owed_minor: 20_000, owed_to: 'customer', seen_minor: 178_000, customer_name: 'Hina' });
+    const h = harness({ payments: () => [p], command: (name) => (name === 'CloseDoorPayment' ? { ok: true, data: { pending: { alert_id: 'AL1' }, to: 'customer', cash_minor: 0 } } : { ok: false, error: { kind: 'api', code: 'DOOR_PAYMENT_NOT_FOUND', status: 404, details: {} } }) });
+    await open(h);
+    expect(q(`${row(p)} [data-door-act="give"]`)!.textContent).toBe('Give Hina Rs 200 back');
+    await click(`${row(p)} [data-door-act="give"]`);
+    expect(h.commands).toEqual([['CloseDoorPayment', { target: { door_payment_id: p.door_payment_id } }]]);
+    await h.answer('approved');
+    expect(q('[data-door-answer]')!.textContent).toBe('D7 · 28 Dec approved. No cash to give');
+  });
+
+  it('money of a rider: what he repaid on a charge that was taken off, and extra cash', async () => {
+    const rider = { staff_id: 'S_O', name: 'Owais', out_since: null, out_now: 0, phone_has_trip: false, deliveries: [], came_back: [], floats: [], should_bring_minor: 0, short_today_minor: 0, receivables: [], give_back: [{ target: { receivable_id: 'R1' }, order_id: 'O5', token_label: 'D5', amount_minor: 50_000 }, { target: { extra_settlement_id: 'SE', order_id: 'O6' }, order_id: 'O6', token_label: 'D6', amount_minor: 10_000 }] } as RiderCash;
+    const h = harness({ riders: [rider] });
+    await open(h);
+    expect(q('[data-door-own="R1"] button')!.textContent).toBe('Give Owais Rs 500 back');
+    await click('[data-door-own="SE:O6"] button');
+    expect(h.commands).toEqual([['CloseDoorPayment', { target: { extra_settlement_id: 'SE', order_id: 'O6' } }]]);
+    expect(q('[data-door-own="SE:O6"]')).toBeNull();
+    expect(q('[data-door-own="R1"]')).not.toBeNull();
+  });
+
+  it('Close with a note: a manager only', async () => {
+    const p = pay();
+    const h = harness({ payments: () => [p] });
+    await open(h);
+    await click(`${row(p)} [data-door-act="note"]`);
+    expect(q('[data-door-note-save]')!.getAttribute('aria-disabled')).toBe('true');
+    type('[data-door-note]', ' Test payment ');
+    await click('[data-door-note-save]');
+    expect(h.commands).toEqual([['ResolveDoorPayment', { door_payment_id: p.door_payment_id, note: 'Test payment' }]]);
+    m!.unmount();
+    await open(harness({ payments: () => [p], allowed: (x) => x !== 'close-shift-for-others' }));
+    expect(q(`${row(p)} [data-door-act="note"]`)).toBeNull();
+  });
+
+  it('a payment nobody recorded: the trip, the order (not one still to settle), then what she found; a refusal is told', async () => {
+    const h = harness({ command: () => ({ ok: false, error: { kind: 'api', code: 'PAYMENT_REFERENCE_DUPLICATE', status: 409, details: { identifier: 'D3 2026-12-21' } } }) });
+    await open(h);
+    await click('[data-door-nobody]');
+    await click('[data-find-trip="T8"]');
+    await click('[data-find-order="O9"]');
+    expect(q('[data-door-found]')).toBeNull();
+    await click('[data-find-order="O8"]');
+    type('[data-door-ref]', '777');
+    type('[data-door-seen]', '1580');
+    await click('[data-door-ask]');
+    expect(h.commands[0]![1]).toEqual({ target: { door_payment_id: expect.stringMatching(/^[0-9A-HJKMNP-TV-Z]{26}$/), order_id: 'O8', trip_id: 'T8' }, mode_id: 'jazz', reference: '777', seen_minor: 158_000 });
+    expect(q('[data-door-found] [role="alert"]')!.textContent).toBe('This number already counts for D3 · 21 Dec.');
+  });
+});

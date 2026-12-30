@@ -321,7 +321,8 @@ export function RiderSettle(p: { rider: RiderCash; next: RiderCash | null; onClo
         choices={extraChoices(r, taps)}
         modeOf={(id) => modeName(taps.door_paid[id]?.mode_id ?? '')}
         onClose={shut}
-        onSave={(order_id) => (setTaps((x) => ({ ...x, extra_for: { order_id } })), shut())}
+        said={taps.extra_for}
+        onSave={(extra_for) => (setTaps((x) => ({ ...x, extra_for })), shut())}
       />
     );
 
@@ -534,7 +535,7 @@ export function RiderSettle(p: { rider: RiderCash; next: RiderCash | null; onClo
               {extraFor(r, taps, verdict.minor).map((x) => (
                 <b key={x.order_id}>{fill(t('ds.ex.for'), { amount: money(x.amount_minor), d: carriedTag(extraChoices(r, taps).find((c) => c.order_id === x.order_id)?.token_label ?? x.order_id) })}</b>
               ))}
-              {taps.extra_for.order_id === null && <b>{fill(t('ds.ex.for_none'), { amount: money(verdict.minor) })}</b>}
+              {taps.extra_for.length === 0 && <b>{fill(t('ds.ex.for_none'), { amount: money(verdict.minor) })}</b>}
             </span>
             {counting && (
               <button type="button" className="tk-btn" data-settle-extra-change="" onClick={() => setSheet({ k: 'extra' })}>

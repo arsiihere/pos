@@ -41,8 +41,8 @@ export interface RiderCameBack {
   area_name: string;
   reason: string | null;
   bag: 'waiting' | 'here' | 'missing' | null;
-  /** 12r v0.10 DP-16: its cash price (0 = paid) */
-  cash_due_minor: number;
+  /** 12r v0.10 DP-16: its cash price (0 = paid); absent = an older hub */
+  cash_due_minor?: number;
 }
 
 /** Q2's rider (no address, no phone) */
@@ -61,6 +61,16 @@ export interface RiderCash {
   /** ⚠️ 12 v1.6 D-17: what became of today's short (absent when the settles differ or it was repaid) */
   short_today_outcome?: 'owed' | 'written_off' | 'loss';
   receivables: Array<{ receivable_id: string; open_minor: number; business_date: string }>;
+  /** absent = none */
+  give_back?: GiveBack[];
+}
+
+/** 12r v0.10 DP-12b, DP-16: cash of his that #17 gives back; extra cash can be the customer's: the manager says */
+export interface GiveBack {
+  target: { receivable_id: string } | { extra_settlement_id: string; order_id: string };
+  order_id: string;
+  token_label: string;
+  amount_minor: number;
 }
 
 export interface RiderCashBody {

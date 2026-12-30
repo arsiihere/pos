@@ -882,6 +882,30 @@ export interface ToVerifyRow {
   at: number | null;
   /** ⚠️ 05 v1.0.81 QA21-2 (additive): an earlier business day's payment still to verify — that day's date; absent = this day */
   from_business_date?: string;
+  /** ⚠️ 05 v1.0.107 B-1 (b) (12r v0.10 DP-12): taken at the door */
+  door?: DoorToVerify;
+}
+
+/** who carries a door payment that never came */
+export type VerifyCharge = 'cashier' | 'rider' | 'restaurant';
+export interface DoorToVerify {
+  door_payment_id: string;
+  order_id: string;
+  rider_staff_id: string;
+  rider_name: string | null;
+  seen_minor: number | null;
+  has_photo: boolean;
+  /** the answer now, when it is not received */
+  charge: VerifyCharge | null;
+  /** what the rider would owe: the cash price */
+  rider_owes_minor: number | null;
+}
+/** ⚠️ 05 v1.0.107 B-1 (c) (12r v0.10 DP-12b): received, but under another number; `door_payment_id` = the order's other payment */
+export interface FoundPayment {
+  reference: string;
+  seen_minor: number;
+  door_payment_id?: string;
+  rider_took_cash?: false;
 }
 
 /** ⚠️ 05 v1.0.47 R-Q4 (QA-6, F27 / F28): why a wallet payment was not received (the confirm's reason chips) */
@@ -894,8 +918,8 @@ export type NotReceivedReason = (typeof NOT_RECEIVED_REASONS)[number];
  * trail row `payment_not_received`. `flagged` is the DB-4 answer it replaces (kept for an older hub's type only).
  */
 export type VerifyPaymentPayload =
-  | { payment_id: string; outcome: 'verified'; note?: string }
-  | { payment_id: string; outcome: 'not_received'; reason_code: NotReceivedReason; note?: string }
+  | { payment_id: string; outcome: 'verified'; note?: string; found?: FoundPayment }
+  | { payment_id: string; outcome: 'not_received'; reason_code: NotReceivedReason; note?: string; charge?: VerifyCharge }
   | { payment_id: string; outcome: 'flagged'; note?: string };
 
 /** DB-4 `VerifyPayment` result (`changed: false` = the same answer again, nothing written). */

@@ -363,6 +363,7 @@ export function liveManager(d: ManagerLiveDeps): ManagerData {
       const r = await api.toVerify({ state });
       return r.ok ? ok(r.data.data.payments) : r;
     },
+    doorPayments: (cursor) => api.doorPayments(cursor),
     async verifyPayment(p) {
       const r = await api.verifyPayment(p);
       return r.ok ? ok({ changed: r.data.changed }) : r;

@@ -7,7 +7,7 @@
 | Row | Change |
 |---|---|
 | B-1 (a) booking | `AddPayment` inner option `door: true`: `verify_state: 'unverified'` for **every** mode kind (else `static_qr` only, DB-4), and its own one-day number check is skipped, because #8 has already checked. The counter's `AddPayment` also asks `numberCountsAt` for the door side (12r DP-10). |
-| B-1 (b) To verify | Shows the rider and the picture of a door payment (12r DP-12, PH-5). |
+| B-1 (b) To verify | Shows the rider and the picture of a door payment (12r DP-12, PH-5), who carries it, and `rider_owes_minor`: what the rider would owe (the settle's cash price + what the customer already got back). |
 | B-1 (c) `VerifyPayment` | + `charge: 'cashier' \| 'rider' \| 'restaurant'`: required for *not received* on a door payment, refused on others. + `found?: { reference, seen_minor, door_payment_id? }`, only with *received*. "Same answer" compares outcome **and** charge. An answer may be changed at any time (12r DP-12b). |
 | B-1 (d) event | `PaymentVerified` **v3**: + `charge`, `door_owed_minor?`, `door_seen_minor?`, `found_door_payment_id?`. |
 | B-1 (e) the cashier's charge | `payment_verifications` + `charge`, `cashier_from`, `cashier_until` (12r §5). `notReceivedOfShift` = charged at or before the shift's close and not ended before it; `afterCloseOfShift` = charged after it (+) or ended after it (−). `bills-today` and X / Z read the same two columns. A closed shift's own figures never change (P8, QA7-1 stand). |

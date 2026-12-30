@@ -3,6 +3,7 @@ import { fill } from '../../../../../i18n/en';
 import { carriedTag } from '../../../../../i18n/token-label';
 import { Chip, Ico } from '../../../../desk/parts';
 import { money } from '../../money';
+import { PicIco } from './DoorPicture';
 import type { RiderCashDelivery } from './model';
 import { asksCash, asksOf, doorAnswer, isEarlier, tickOf, type DoorAsk, type SettleTaps } from './settle-model';
 import '../../../../../../../../packages/ui-kit/components/staff-12r-counter.css';
@@ -10,14 +11,6 @@ import '../../../../../../../../packages/ui-kit/components/staff-12r-counter.css
 // 12r v0.10 §3.7 DP-5, DP-14 (frame SettleDoor): the payments the customer made at the door, under their order in RiderSettle:
 // It is there (→ the check sheet) / Not there (his cash) / Check later (the order stays open); of an earlier trip whose rider
 // said nothing: "Did Bilal take cash for D12?". What cannot be ticked, or is not the one ticked, says that it stays.
-
-export const PicIco = () => (
-  <svg className="ico" viewBox="0 0 24 24" aria-hidden="true">
-    <path d="M4 5h16v14H4z" />
-    <path d="M4 16l5-5 4 4 3-3 4 4" />
-    <path d="M15 9v.01" />
-  </svg>
-);
 
 export function DoorPayments(p: {
   rider: string;

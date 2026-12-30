@@ -13,6 +13,7 @@ import { useShell } from '../../../shell/hooks';
 import { money } from '../../money';
 import { riderCashApi } from './api';
 import { CameBackRow } from './CameBackRow';
+import { DeskDoorPayments } from './DoorList';
 import { nextRider, RiderSettle } from './RiderSettle';
 import { cashModes, repayCheck, riderRows, WRITE_OFF_REASONS, writeOffCheck, type RiderCash, type WriteOffReason } from './model';
 
@@ -63,13 +64,14 @@ function useRiderCash() {
   return { riders, reload: load, api };
 }
 
-export function DeskRiders() {
+/** `doorPayments`: ⚠️ 12r v0.10 §6.7a: + Door payments, also with no rider to settle (a payment can prove real days later) */
+export function DeskRiders({ doorPayments = false }: { doorPayments?: boolean } = {}) {
   const shell = useShell();
   const { riders, reload, api } = useRiderCash();
   const [open, setOpen] = useState<string | null>(null);
   // the rider being settled, kept as opened: his row leaves Q2 once settled, the Settled screen stays
   const [settle, setSettle] = useState<RiderCash | null>(null);
-  if ((riders === null || riders.length === 0) && settle === null) return null;
+  if ((riders === null || (riders.length === 0 && !doorPayments)) && settle === null) return null;
   const list = riders ?? [];
   const rows = riderRows(list);
   const now = shell.clock.nowMs();
@@ -101,6 +103,7 @@ export function DeskRiders() {
           </span>
         </button>
       ))}
+      {doorPayments && <DeskDoorPayments riders={list} onSettle={setSettle} onChanged={() => void reload()} />}
       {rider !== null && settle === null && (
         <RiderSheet rider={rider} now={now} api={api} onClose={() => setOpen(null)} onChanged={() => void reload()} onSettle={() => setSettle(rider)} />
       )}

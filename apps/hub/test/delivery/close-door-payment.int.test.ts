@@ -270,7 +270,7 @@ describe('[12r R8] rows 8 and 9: the manager says whose the cash was (K-2)', () 
   it('row 8: no answer → 400; "his own" → Bilal gets the cash; "the customer\'s" → Omar gets what was seen', async () => {
     const a = await bilalsCash();
     const asked = ok(await d.ask({ door_payment_id: a.id }, { reference: ref(), seen_minor: a.jc }));
-    expect(asked.result).toMatchObject({ ask_whose: true, to: null, cash_minor: 0, customer_minor: a.jc, rider_minor: a.cash });
+    expect(asked.result).toMatchObject({ ask_whose: true, to: null, cash_minor: 0, customer_minor: a.jc, rider_minor: a.cash, rider_name: 'Bilal' });
     const { alert_id } = (asked.result as { pending: { alert_id: string } }).pending;
     const none = await d.answer(alert_id);
     expect(code(none)).toMatchObject({ code: 'VALIDATION_FAILED' });

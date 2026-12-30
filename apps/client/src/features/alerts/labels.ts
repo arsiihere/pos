@@ -616,6 +616,11 @@ export function answerErrorText(
     // ⚠️ 14 v0.3 P-24: we owe less by now, or a bill it was for is gone or paid
     case 'SUPPLIER_CHANGED':
       return t('answer.error.supplier_changed');
+    // ⚠️ 12r v0.10 §6.4: the approval of a door payment's return computes it again
+    case 'DELIVERY_STATE_CHANGED':
+      return t(details.reason === 'return_changed' ? 'dpay.err.changed' : 'errors.DELIVERY_STATE_CHANGED');
+    case 'PAYMENT_REFERENCE_DUPLICATE':
+      return t('ds.err.duplicate_reference');
     case 'SERVICE_UNAVAILABLE':
       return t('answer.error.busy');
     // ⚠️ 05 v1.0.61 QA8-1 (R8-1): an answer the hub could not apply rolled back — the request still waits; say so

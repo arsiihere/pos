@@ -177,7 +177,7 @@ export function DeskRoute({ dayOpen, openRef, onTool }: { dayOpen: boolean | nul
         // ⚠️ 05 v1.0.67 SM-5: the one discount rule (desk = phone)
         discountRight={discountRight(shell.permissions)}
         // ⚠️ 12 v1.5 §8 desk Riders (task 11b): Q2 `rider-cash` — delivery on and settle-rider-cash
-        {...(ridersOnDesk(shell.config.snapshot(), (k) => shell.permissions.allowed(k)) ? { riders: <DeskRiders /> } : {})}
+        {...(ridersOnDesk(shell.config.snapshot(), (k) => shell.permissions.allowed(k)) ? { riders: <DeskRiders doorPayments /> } : {})}
         // ⚠️ 14 v0.3 P-21: the bills to pay at the counter, for whoever may record petty cash (asking counts)
         {...(shell.permissions.allowed('record-petty-cash') || shell.permissions.requiresApproval('record-petty-cash') ? { suppliers: (seg) => <DeskSuppliers key={seg} part={seg} /> } : {})}
         // ⚠️ 12 v1.6 note D-15 (owner D-15): the bill column's "Delivery charge" row finds the charge line by this name

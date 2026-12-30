@@ -282,23 +282,24 @@ export const escapeRe = (text: string): string => text.replace(/[.*+?^${}()|[\]\
 export const plain = (text: string): string => text.replace(/[\u2066-\u2069]/g, '');
 
 /**
- * every 12-delivery-<x>.spec.ts calls this first: its OWN fresh hub, closed after the file. `project` is the one
- * Playwright project the file runs on (the others skip): the counter flows on the kiosk, the board on the landscape tablet.
+ * every 12-delivery-<x>.spec.ts calls this first: its OWN fresh hub, closed after the file. `projects` are the
+ * Playwright projects the file runs on (the others skip): the counter flows on the kiosk, the board on the landscape tablet.
  */
-export function deliveryFile(project: 'kiosk' | 'tablet-landscape'): void {
+export function deliveryFile(...projects: Array<'kiosk' | 'tablet-landscape'>): void {
+  const here = () => (projects as string[]).includes(test.info().project.name);
   test.describe.configure({ mode: 'serial' });
   test.use({ actionTimeout: 15_000 });
   test.setTimeout(180_000);
   test.beforeAll(async () => {
-    if (test.info().project.name !== project) return;
+    if (!here()) return;
     d = await bootDeliveryHub();
   });
   test.afterAll(async () => {
-    if (test.info().project.name !== project) return;
+    if (!here()) return;
     await d?.close();
   });
   test.beforeEach(() => {
-    test.skip(test.info().project.name !== project, `the ${project} project runs this file`);
+    test.skip(!here(), `the ${projects.join(' and ')} project runs this file`);
   });
 }
 

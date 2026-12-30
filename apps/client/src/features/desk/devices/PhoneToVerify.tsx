@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useState } from 'react';
 import { AlertBandSlot } from '../../alerts/band-slot';
 import { t } from '../../../i18n';
+import { fill } from '../../../i18n/en';
 import { clockText, money } from '../format';
 import { dt, type DeskKey } from '../i18n';
 import { Chip, Ico, Tm, off } from '../parts';
 import type { PhoneVerifyApi } from '../data/devices-types';
 import type { ToVerifyRow } from '../data/types';
 import { PhoneTop } from './PhoneApprovals';
+import { DoorVerify } from '../manager/DoorVerify';
 import { NotReceivedDialog } from '../manager/parts';
 import type { NotReceivedReason } from '../../billing/contracts';
 import './styles';
@@ -141,6 +143,8 @@ export function PhoneToVerify(p: PhoneToVerifyProps) {
             <span className="mono dk-u4-ref" dir="ltr">
               {r.reference}
             </span>
+            {/* ⚠️ 12r v0.10 DP-12: taken at the door */}
+            {r.door !== undefined && r.door.rider_name !== null && <span className="muted">{fill(t('dpay.ver.rider'), { name: r.door.rider_name })}</span>}
             {/* ⚠️ 05 v1.0.86 QA23-12: an answered card keeps its buttons' room (hidden, inert) with its result on top */}
             <div className={`ph-acts dk-ver-acts${done === null ? '' : ' is-done'}`}>
               <button type="button" className="tk-btn" {...off(offNow || done !== null)} {...(done === null ? {} : { 'aria-hidden': true, tabIndex: -1 })} onClick={() => done === null && !offNow && setAsking(r)}>
@@ -162,7 +166,28 @@ export function PhoneToVerify(p: PhoneToVerifyProps) {
           );
         })}
       </div>
-      {asking !== null && (
+      {asking !== null && asking.door !== undefined && (
+        <DoorVerify
+          row={{ ...asking, door: asking.door }}
+          wallet={walletText(asking)}
+          online={p.online}
+          {...(api.doorPayments === undefined ? {} : { doorPayments: (c: string | null) => api.doorPayments!(c) })}
+          onCancel={() => setAsking(null)}
+          onSave={async (payload) => {
+            if (busy !== null) return null;
+            setBusy(asking.payment_id);
+            const r = await api.verifyPayment(payload);
+            if (r.ok) {
+              setAsking(null);
+              setAnswered((m) => new Map(m).set(asking.payment_id, { row: asking, outcome: payload.outcome }));
+              await load();
+            }
+            setBusy(null);
+            return r.ok ? null : r.error;
+          }}
+        />
+      )}
+      {asking !== null && asking.door === undefined && (
         <NotReceivedDialog
           wallet={walletText(asking)}
           amount_minor={asking.amount_minor}

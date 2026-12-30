@@ -1,4 +1,5 @@
 import type { AnswerOutcome, AnswerSender, HubLink } from '../../alerts/answer';
+import type { DoorReturnNow } from '@pos/events';
 import type { BillingApi } from '../../billing/api';
 
 // 05 v1.0.43 DU-25 (lane U4; CHANGES D-16, DG-14): what the approver's own phone draws for a 01d request — the bill,
@@ -11,6 +12,8 @@ import type { BillingApi } from '../../billing/api';
 export type PhoneBill = { order_type: 'dine_in' | 'takeaway' | 'parking'; identifier: string; place_name: string | null } | { label: string };
 
 export interface PhoneRequest {
+  /** ⚠️ 12r v0.10 (01d v1.3.46): a door payment's return */
+  door_return?: DoorReturnNow;
   alert_id: string;
   /** 01d kind: `discount`, `shift_variance`, … (any other kind draws the generic card) */
   kind: string;
@@ -68,4 +71,4 @@ export interface PhoneAnswering {
 export type { AnswerOutcome };
 
 /** 05 v1.0.41 DB-4: the phone's To verify — desk-build's billing api (billing/api.ts), the two calls it uses */
-export type PhoneVerifyApi = Pick<BillingApi, 'toVerify' | 'verifyPayment'>;
+export type PhoneVerifyApi = Pick<BillingApi, 'toVerify' | 'verifyPayment'> & Partial<Pick<BillingApi, 'doorPayments'>>;

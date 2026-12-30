@@ -33,8 +33,8 @@
 .pu .dl-pic--none { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; font-weight: 700; font-size: 15px; color: var(--ink-muted); }
 .pu .dl-picbox { display: flex; justify-content: center; padding-block: 12px; }
 .pu .dl-picbox .dl-pic { flex-basis: auto; width: 100%; height: min(640px, 65vh); }
-.pu .dk-reasons.dl-extra { grid-template-columns: 1fr; padding-block: 12px; }
-.pu .dk-reasons.dl-extra button { display: flex; align-items: center; justify-content: flex-start; gap: 14px; min-height: 84px; padding: 0 16px; text-align: start; }
+.pu .dl-extra { display: grid; grid-template-columns: 1fr; gap: 8px; padding-block: 12px; }
+.pu .dl-extra button { border: 1.5px solid var(--control-edge); border-radius: 14px; background: var(--surface-raised); color: inherit; font-size: 17px; font-weight: 700; display: flex; align-items: center; justify-content: flex-start; gap: 14px; min-height: 84px; padding: 0 16px; text-align: start; }
 .pu .dl-extra button > span:not(.money) { flex: 1; min-width: 0; }
 .pu .dl-extra b { display: block; font-size: 20px; }
 .pu .dl-extra small { display: block; font-size: 15px; font-weight: 600; color: var(--ink-muted); }
@@ -50,3 +50,38 @@
 .pu .scrim--sheet > .dlg.dl-settle-dlg :is(.dl-foot, .dlg__f) { bottom: -26px; margin-bottom: -26px; padding-bottom: 26px; }
 .pu .dlg.dl-settle-dlg .dl-foot .dlg__f { position: static; margin: 0; padding: 0; }
 .pu .scrim--sheet > .dlg.dl-settle-dlg .dl-foot .dlg__f { margin: 0; padding: 0; }
+
+/* 12r v0.10 §3.7a, DP-12 (frames DoorList, DoorReturnCard, DoorVerify) */
+.pu .dl-extra button.is-sel { border-color: var(--accent); background: var(--accent-tint); color: var(--accent-ink); box-shadow: 0 0 0 2px var(--accent); }
+.pu .dl-extra button[aria-disabled="true"] { opacity: .5; }
+.pu .dl-extra button > b.money { margin-inline-start: auto; font-size: 22px; font-weight: 800; }
+.pu .dl-dp { display: flex; flex-direction: column; gap: 12px; padding-block: 12px; }
+.pu .dl-dp__q { flex: none; }
+.pu .dl-dp__q input { flex: 1; min-width: 0; min-height: 48px; border: 0; outline: 0; background: transparent; color: inherit; font: inherit; user-select: text; }
+.pu .dl-dp .tk-banner { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
+.pu .dl-dpc { display: flex; flex-direction: column; gap: 10px; padding: 14px 18px; border: 1.5px solid var(--control-edge); border-radius: 18px; background: var(--surface-raised); }
+.pu .dl-dpc.is-quiet { opacity: .8; }
+.pu .dl-dpc__h { display: flex; align-items: center; gap: 18px; }
+.pu .dl-dpc__h > span:not(.money) { flex: 1; min-width: 0; }
+.pu .dl-dpc__h b { display: block; font-size: 18px; }
+.pu .dl-dpc__h small { display: block; font-size: 16px; font-weight: 600; color: var(--ink-muted); }
+.pu .dl-dpc__h .dl-dpc__d { min-width: 62px; font-size: 26px; font-weight: 800; }
+.pu .dl-dpc__h .money { font-size: 22px; font-weight: 800; white-space: nowrap; }
+.pu .dl-dpc .dl-ask:empty { display: none; }
+.pu .dl-dpc .dl-ask > .tk-btn { min-height: 56px; }
+[dir="rtl"] .pu .dl-dpc__n, .pu[dir="rtl"] .dl-dpc__n, .pu [dir="rtl"] .dl-dpc__n { text-align: end; }
+.pu .dl-ret { display: flex; flex-direction: column; gap: 12px; }
+.pu .dl-ret__top { display: flex; flex-wrap: wrap; gap: 20px; }
+.pu .dl-ret__top .dl-pic { flex: 0 1 200px; width: 200px; height: 270px; }
+.pu .dl-ret__kv { flex: 1 1 260px; min-width: 0; }
+.pu .dl-ret__kv p { margin: 12px 0 0; font-size: 17px; font-weight: 700; }
+.pu .dl-kv { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; border-bottom: 1px solid var(--line); font-size: 17px; }
+.pu .dl-kv b { text-align: end; overflow-wrap: anywhere; }
+.pu .dl-ret__q { font-size: 19px; }
+.pu .dl-ret .dl-extra { padding-block: 0; }
+.pu .dl-ver { max-height: calc(100% - 24px); overflow-y: auto; }
+.pu .dl-ver .dl-extra { padding-block: 0; }
+.pu .dl-ver .tk-field { flex: none; }
+.pu .dl-ver .dl-ask > .tk-btn { min-height: 56px; }
+.pu .dl-ver .dl-ask > .tk-btn--primary[aria-pressed="true"] { box-shadow: 0 3px 0 var(--action-edge); }
+[dir="rtl"] .pu .dl-ret__q, .pu[dir="rtl"] .dl-ret__q, .pu [dir="rtl"] .dl-ret__q { line-height: 2; padding-bottom: 8px; }

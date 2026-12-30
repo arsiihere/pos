@@ -1,7 +1,8 @@
 import type { SupplierDay, ReportDeliveryOpen } from '@pos/domain';
 import type { HubResult } from '../../../api/hub-admin';
 import type { MessageKey } from '../../../i18n/en';
-import type { BackupStatusView, CashNotes, CloseBusinessDayResult, CloseShiftResult, CountShiftResult, HandoverCountResult, KitchenOrderRow, NotReceivedReason, RecordCardSettlementResult, ZPrintView, InventoryCountView } from '../../billing/contracts';
+import type { BackupStatusView, CashNotes, CloseBusinessDayResult, CloseShiftResult, CountShiftResult, HandoverCountResult, KitchenOrderRow, RecordCardSettlementResult, VerifyPaymentPayload, ZPrintView, InventoryCountView } from '../../billing/contracts';
+import type { DoorPayment } from '../../staff/orders/delivery/cash/door-list-model';
 import type { CardSettlementRow, DeskShift, MoneyFlagRow, ToVerifyRow } from './types';
 
 // 05 v1.0.43 DU-20 – DU-24 (shift + Manager tools): what My shift and Manager tools read and write — desk-build's
@@ -227,7 +228,9 @@ export interface ManagerData {
   /** DB-4 */
   toVerify(state: 'unverified' | 'all'): Promise<HubResult<ToVerifyRow[]>>;
   /** ⚠️ 05 v1.0.47 QA-25; ⚠️ 05 v1.0.50 S5: Not received = `not_received` with its reason (+ note); the hub marks the payment (a shortage on its shift), never reopens the bill */
-  verifyPayment(p: { payment_id: string; outcome: 'verified' } | { payment_id: string; outcome: 'not_received'; reason_code: NotReceivedReason; note?: string }): Promise<HubResult<{ changed: boolean }>>;
+  verifyPayment(p: Exclude<VerifyPaymentPayload, { outcome: 'flagged' }>): Promise<HubResult<{ changed: boolean }>>;
+  /** ⚠️ 12r v0.10 DP-12b: the payments made at the door (the order's other one); absent = not offered */
+  doorPayments?(cursor: string | null): Promise<HubResult<{ data: { payments: DoorPayment[] }; next_cursor: string | null }>>;
   /** G-4 */
   moneyTrail(): Promise<HubResult<TrailRow[]>>;
   /** ⚠️ 05 v1.0.84 QA22-14: the business day the trail shows (open = today, else the last closed); absent = "today" */

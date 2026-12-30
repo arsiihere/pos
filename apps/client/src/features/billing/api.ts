@@ -1,6 +1,7 @@
 import type { HubResult } from '../../api/hub-admin';
 import { permitStateIn, type PermitState } from './final-permit';
 import { newUlid } from '../../app/ulid';
+import type { DoorPayment } from '../staff/orders/delivery/cash/door-list-model';
 import type { EtaDraft } from '../staff/orders/contracts';
 import type {
   BillHold,
@@ -207,6 +208,8 @@ export interface BillingApi {
   toVerify(o?: { business_date?: string; state?: VerifyState | 'all'; cursor?: string | null }): Promise<HubResult<{ data: { payments: ToVerifyRow[] }; next_cursor: string | null }>>;
   /** ⚠️ 05 v1.0.41 DB-4 (`close-shift-for-others`; never one's own payment): tick a QR / wallet payment verified or flag it. */
   verifyPayment(payload: VerifyPaymentPayload): Promise<HubResult<VerifyPaymentResult>>;
+  /** ⚠️ 12r v0.10 §6.7a: the payments made at the door, 30 days, newest first, 50 a page */
+  doorPayments(cursor: string | null): Promise<HubResult<{ data: { payments: DoorPayment[] }; next_cursor: string | null }>>;
   /** ⚠️ 05 v1.0.50 S1 (`close-shift-for-others`): POS total vs the typed total, per card method. */
   cardSettlement(business_date?: string): Promise<HubResult<CardSettlementRow[]>>;
   /** ⚠️ 05 v1.0.50 S1 (`close-shift-for-others`; day open): a card method's typed total; re-recording replaces it. */
@@ -327,6 +330,7 @@ export function billingApi(staff: BillingTransport, newCommandId: () => string =
       if (o.cursor !== undefined && o.cursor !== null) qs.set('cursor', o.cursor);
       return staff.page<{ payments: ToVerifyRow[] }>(`/queries/to-verify?${qs.toString()}`);
     },
+    doorPayments: (cursor) => staff.page<{ payments: DoorPayment[] }>(`/queries/door-payments${cursor === null ? '' : `?cursor=${encodeURIComponent(cursor)}`}`),
     verifyPayment: (payload) => command<VerifyPaymentResult>('VerifyPayment', payload),
     cardSettlement: (business_date) =>
       staff.query<CardSettlementRow[]>(business_date === undefined ? '/queries/card-settlement' : `/queries/card-settlement?business_date=${encodeURIComponent(business_date)}`),

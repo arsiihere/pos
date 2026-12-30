@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { RiderCash } from './model';
-import { asksOf, cameBackStops, doorAnswer, extraChoices, extraFor, laterStops, NO_TAPS, settleCount, settlePayload, settleReady, tickOf, type SettleTaps } from './settle-model';
+import { asksOf, cameBackStops, doorAnswer, extraChoices, extraFor, laterStops, NO_TAPS, settleCount, settlePayload, settleReady, tickOf, toggleExtra, type SettleTaps } from './settle-model';
 
 // 12 v1.6 §3.8 S-1 – S-12, §6.1 #8 SettleRider, §8 desk Riders (frames RiderReturn, RiderReturnFix, SettleExact,
 // SettleShort, BuyerId): what the cashier tapped → what the rider should bring, the count's verdict, #8's payload.
@@ -224,12 +224,12 @@ describe('[12r DP-5, DP-14, DP-16] payments taken at the door', () => {
       const r = one({}, { came_back: [back] });
       expect(extraChoices(r, tick()).map((x) => [x.order_id, x.why, x.amount_minor])).toEqual([['D9', 'came_back', 160_000], ['D3', 'ticked', 145_000]]);
       expect(settleReady(r, tick(), 145_000, quiet)).toBe('extra');
-      expect(settleReady(r, { ...tick(), extra_for: { order_id: null } }, 145_000, quiet)).toBe('ok');
+      expect(settleReady(r, { ...tick(), extra_for: [] }, 145_000, quiet)).toBe('ok');
       expect(settleReady(one({ door_payments: [] }), NO_TAPS, 150_000, quiet)).toBe('ok'); // nothing to name
     });
     it('at most the cash price of that order goes to it; "I don\'t know" sends nothing', () => {
       const r = one({}, { came_back: [back] });
-      const named = (order_id: string | null): SettleTaps => ({ ...tick(), extra_for: { order_id } });
+      const named = (order_id: string | null): SettleTaps => ({ ...tick(), extra_for: order_id === null ? [] : [order_id] });
       expect(extraFor(r, named('D3'), 200_000)).toEqual([{ order_id: 'D3', amount_minor: 145_000 }]);
       expect(extraFor(r, named('D9'), 200_000)).toEqual([{ order_id: 'D9', amount_minor: 160_000 }]);
       // paid before it went out: no cash can be for it
@@ -238,12 +238,22 @@ describe('[12r DP-5, DP-14, DP-16] payments taken at the door', () => {
       expect(settlePayload(r, named(null), 100_000, quiet, ids)).not.toHaveProperty('extra_for');
       expect(settlePayload(r, named('D3'), 0, quiet, ids)).not.toHaveProperty('extra_for');
     });
+    it('two orders share it: each its own price first, the one without a price takes the rest; two without a price cannot be shared out', () => {
+      const noPrice = (order_id: string) => ({ order_id, trip_id: back.trip_id, token_label: order_id, area_name: back.area_name, reason: back.reason, bag: back.bag }); // an older hub
+      const r = one({}, { came_back: [noPrice('D9'), noPrice('D8'), { ...back, order_id: 'D7', cash_due_minor: 100_000 }] });
+      const said = (...ids_: string[]): SettleTaps => ({ ...tick(), extra_for: ids_ });
+      expect(extraFor(r, said('D9', 'D3', 'D7'), 300_000)).toEqual([{ order_id: 'D7', amount_minor: 100_000 }, { order_id: 'D3', amount_minor: 145_000 }, { order_id: 'D9', amount_minor: 55_000 }]);
+      expect(extraFor(r, said('D7', 'D3'), 120_000)).toEqual([{ order_id: 'D7', amount_minor: 100_000 }, { order_id: 'D3', amount_minor: 20_000 }]);
+      const c = extraChoices(r, tick());
+      expect(toggleExtra(c, ['D7', 'D9'], 'D8')).toEqual(['D7', 'D8']);
+      expect(toggleExtra(c, ['D7', 'D9'], 'D9')).toEqual(['D7']);
+    });
     it('a stop marked Came back in this sheet can be named; an order that is no choice any more is asked again', () => {
       const r = one({ state: 'out', door_payments: [] }, { floats: rider.floats });
       const taps: SettleTaps = { ...NO_TAPS, stops: { D3: { kind: 'came_back', reason: 'refused', note: '' } } };
       expect(settleReady(r, taps, 345_000, quiet)).toBe('extra');
-      expect(settleReady(r, { ...taps, extra_for: { order_id: 'D3' } }, 345_000, quiet)).toBe('ok');
-      expect(settleReady(r, { ...taps, extra_for: { order_id: 'D8' } }, 345_000, quiet)).toBe('extra');
+      expect(settleReady(r, { ...taps, extra_for: ['D3'] }, 345_000, quiet)).toBe('ok');
+      expect(settleReady(r, { ...taps, extra_for: ['D8'] }, 345_000, quiet)).toBe('extra');
     });
   });
 });
