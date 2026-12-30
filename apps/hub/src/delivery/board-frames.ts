@@ -14,6 +14,11 @@ import { wsHubFor } from '../ws/server.js';
 
 const KEY = 'delivery:';
 
+/** what can still change the board's row of an order that has left the engine; a request about it (01d) changes nothing there */
+const CHANGES_GONE: ReadonlySet<string> = new Set([
+  'OrderCancelled', 'ItemVoided', 'ItemRemoved', 'ItemReturned', 'LineComped', 'LineCompRemoved', 'LinePriceSet', 'LineWeightSet',
+  'OrderLinesAdded', 'OpenOrderBillChanged', 'OrderContactSet', 'OrdersBilled', 'OrdersUnbilled',
+]);
 const GONE = 'SELECT DISTINCT bill_key FROM delivery_orders WHERE order_id IN (SELECT value FROM json_each(?))';
 
 /** The delivery bill keys an appended batch touches. Memory; `db` is read only for an order no longer in the engine. */
@@ -35,7 +40,7 @@ export function boardKeysOf(appended: readonly PosEvent[], state: EngineState, d
     }
     if (e.stream_type !== 'order') continue;
     const placed = e.event_type === 'OrderPlaced' ? (e.payload as { table_key?: unknown }).table_key : undefined;
-    if (placed === undefined && state.orders[e.stream_id] === undefined) gone.add(e.stream_id);
+    if (placed === undefined && state.orders[e.stream_id] === undefined && CHANGES_GONE.has(e.event_type)) gone.add(e.stream_id);
     const table_key = typeof placed === 'string' ? placed : state.orders[e.stream_id]?.table_key;
     if (typeof table_key === 'string' && table_key.startsWith(KEY)) keys.add(table_key);
   }
