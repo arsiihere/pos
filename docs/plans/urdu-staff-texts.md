@@ -2,9 +2,9 @@
 
 Owner, 2026-12-30: only words, no other change; done by 12 January. Work starts on a branch of its own from `main` **after 8C and 9 are there** (they change `ur.ts` too).
 
-Rules: simple spoken Urdu with the words the app already has (ریسیپی، کلو، بل، رعایت، دراز، شفٹ، حصہ, 08 v1.4.12 W-1); placeholders stay; the meaning of an amount, a warning or a button never changes; the owner approves the 30 most used texts first. Then: a test that no staff text is missing, and the longest texts looked at on the real screens (nothing cut off, numbers in the right order).
+Rules: simple spoken Urdu with the words the app already has (ریسیپی، کلو، بل، رعایت، دراز، شفٹ، حصہ, 08 v1.4.12 W-1); placeholders stay; the meaning of an amount, a warning or a button never changes; the owner approved the 30 most used texts on 2026-12-30 (below): the same words for the same thing everywhere. Then: a test that no staff text is missing, and the longest texts looked at on the real screens (nothing cut off, numbers in the right order).
 
-Counted on `a76c38175`, before 8B's last fixes; count again when the work starts. Sorted by the code that shows each text, by a scan, so check a doubtful one on its screen. The kitchen wall screen is English on purpose (03b; `features/kds/main.tsx`): it needs a language switch, not only words, so it is out unless the owner says otherwise.
+Counted on `a76c38175`, before 8B's last fixes; count again when the work starts. Sorted by the code that shows each text, by a scan, so check a doubtful one on its screen. The kitchen wall screen is English on purpose (03b; `features/kds/main.tsx`): it needs a language switch, not only words, so it is out. **Owner, 2026-12-30:** it stays English for now.
 
 | Part | Texts |
 |---|---|
@@ -19,6 +19,41 @@ Counted on `a76c38175`, before 8B's last fixes; count again when the work starts
 | X Kitchen wall screen | 77 |
 | X Signs only | 3 |
 | ? No screen found by the scan | 86 |
+
+## The 30 approved texts
+
+| Key | English | Urdu |
+|---|---|---|
+| `pad.add` | Add payment | ادائیگی شامل کریں |
+| `pad.tendered` | Cash given | گاہک نے دیے |
+| `pad.change_due_k` | Change due | واپس دینے ہیں |
+| `billing.give_change` | Give change {amount} | {amount} واپس دیں |
+| `pad.total_cash` | Total in cash | کیش میں کل رقم |
+| `pad.total_card` | Total by card | کارڈ سے کل رقم |
+| `billing.dues.nothing_left` | Nothing left to take — close the bill | کچھ لینا باقی نہیں — بل بند کریں |
+| `errors.BILL_BALANCE_DUE` | {amount} still to take on split {n} | حصہ {n} میں ابھی {amount} لینے باقی ہیں |
+| `pad.tendered_short` | Cash given is less than the amount | گاہک کے پیسے رقم سے کم ہیں |
+| `billing.blocks.refund_due` | Give back {amount} first | پہلے {amount} واپس کریں |
+| `errors.BILL_NOT_OPEN` | This bill is already closed | یہ بل پہلے ہی بند ہے |
+| `billing.list.empty` | No open bills | کوئی کھلا بل نہیں |
+| `billing.split.title` | Split the bill | بل تقسیم کریں |
+| `billing.print.title_receipt` | Print the receipt on… | رسید کس پرنٹر پر نکالیں… |
+| `billing.print.failed` | Didn’t print on {printer}: {error} | {printer} پر پرنٹ نہیں ہوا: {error} |
+| `billing.discount.applied` | Discount applied | رعایت لگ گئی |
+| `billing.blocks.discount_pending` | A discount is waiting for approval | رعایت کی منظوری باقی ہے |
+| `errors.SHIFT_NOT_OPEN.no_shift` | Open your shift to take money | پیسے لینے کے لیے اپنی شفٹ کھولیں |
+| `billing.shift.open_title` | Open your shift | اپنی شفٹ کھولیں |
+| `billing.shift.counted_now` | Cash counted now | ابھی گنا ہوا کیش |
+| `billing.shift.short` | Short {amount} | {amount} کم |
+| `billing.shift.over` | Over {amount} | {amount} زیادہ |
+| `billing.shift.confirm_close` | Close shift with {amount} counted? | {amount} گنے ہیں، شفٹ بند کریں؟ |
+| `answer.error.pin_invalid` | Wrong PIN. | غلط PIN۔ |
+| `errors.PIN_LOCKED_OUT` | Too many wrong PINs. Wait, then try again. | بہت زیادہ غلط PIN۔ تھوڑا رک کر دوبارہ کوشش کریں۔ |
+| `answer.pin_title_approve` | {name}, enter your PIN to approve | {name}، منظوری کے لیے اپنا PIN لکھیں |
+| `answer.error.not_approver` | You can't approve this. | آپ اس کی منظوری نہیں دے سکتے۔ |
+| `tables.err.TABLE_NEEDS_CLEANING` | This table must be cleaned first | پہلے یہ میز صاف کریں |
+| `pass.offline` | No connection to the hub — reconnecting… | ہب سے رابطہ نہیں — دوبارہ جُڑ رہا ہے… |
+| `pass.undo_closed` | Too late to undo | اب واپس نہیں ہو سکتا |
 
 ## 1 Errors and refusals
 
