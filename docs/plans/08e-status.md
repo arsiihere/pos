@@ -144,7 +144,12 @@ QA has closed P8B-01 to P8B-39 (the three on `b560ad365`), then the demo data wa
 
 **Eighth build**, P8B-40 (A, ruling of the lead in 14 P-16): "Reduce the bill, goods sent back" on a typed bill told to take goods out of the stock that perhaps never came in. After a typed bill the note asks now: "Did these goods come into your stock?"; deliveries and opening bills keep their text. Checks: typecheck, lint, suppliers and i18n tests 205, browser file 14 green. By the lead's word QA looks at it once in Urdu on the phone and finishes the round it is in.
 
-No bug open besides the re-test of P8B-40.
+QA has closed P8B-40 on `50c94e07b`.
+
+**For the common round (looks only, stops nobody):**
+- P8B-41: an order's own page on the tablet (800x1280), beside a long item name: the word "came" or the reason stands on two or three lines in a narrow column. All words and numbers are right. Better: the word stays on one line and the item's name breaks, or the reason has its own line as on the phone (P8B-29; `.og-sum > li` in `purchase-orders-15.css`).
+
+No other bug open, no decision open.
 
 ## Phase 8A: the kit and the bugs (written by the fixer)
 
