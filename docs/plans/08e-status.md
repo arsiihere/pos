@@ -159,7 +159,22 @@ QA has closed both on `469c1970b`.
 
 Checks: 1,958 related tests, 43 browser tests (`15-`, `08-inventory`), typecheck and lint green. The page's test failed without the fix.
 
-No other bug open, no decision open. QA re-tests P8B-43 and finishes the round.
+QA has closed P8B-43. **The FULL round on `a6a225a71` is through: no blocker, no major, four minor bugs.**
+
+**Eleventh build**, those four in one, all A; money and stock were right in each:
+
+| Bug | Row | What it was |
+|---|---|---|
+| P8B-44 | O-26 | a delivery with bad goods whose answer was lost: the card said 6 kg and the hub's figure 5 kg. The line of the entry now says "5 kg (1 kg bad, sent back)" |
+| P8B-45 | O-21, O-24 | two picked orders, one lacking at most 2 %: the new goods first filled those 200 g, so the other order stayed open though all of it came. A line that has arrived takes nothing while another picked order waits; `fillOrders` is one rule for the form and the hub. Fills already written stay as they are in their events |
+| P8B-46 | O-25 | an item switched off while the receive form was open or kept: its row was asked for but had no box, so the form could not be saved. The row goes, the others are saved; a weight that stood in it is named as not saved (one new sentence, `po.recv.off_typed`, EN and UR) |
+| P8B-47 | O-22 | an order's page left open while somebody closes the rest: the yellow box named all that was ordered, now only what did not come |
+
+- **For the lead:** O-21 says "oldest due first, each up to its rest". P8B-45 adds: a line that has arrived by O-24 only takes goods when no other picked line of the item waits. Please add it to O-21, or say if you want it otherwise. The new Urdu sentence of P8B-46 needs your look.
+
+Checks: 1,862 related tests (and all of `packages/domain`), 54 browser tests (`15-`, `08-inventory`, `14-`), typecheck and lint green. The tests of 45, 46 and 47 failed without the fix.
+
+No other bug open, no decision open. Left for QA on this build: the re-test of the four, receiving with 25 items (after a reset), one main path in a normal tab.
 
 ## Phase 8A: the kit and the bugs (written by the fixer)
 
