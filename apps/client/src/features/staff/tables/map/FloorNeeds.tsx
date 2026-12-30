@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { t, type MessageKey } from '../../../../i18n';
 import { fill } from '../../../../i18n/en';
-import { timeText } from '../../../alerts/labels';
+import { dishesText, timeText } from '../../../alerts/labels';
 import type { LegendKey, NeedsItem, NeedsKind, StateFilter } from './filters';
 import { DN_TONE, DN_WORD, DnIco, withYouRowText, type DnIconName } from './FloorTile';
 import { paidWordKey } from '../paid-state';
@@ -17,11 +17,11 @@ import { paidWordKey } from '../paid-state';
 // ⚠️ 01d v1.3.36 QA23-3: on that own device (a phone or tablet, never the kiosk) the approval row says "Tap to answer"
 // and opens the table's sheet with the request's Approve / Reject on top (shell.answerHere).
 
-const ICON: Record<NeedsKind, DnIconName> = { ready: 'check', with_you: 'ordered', late: 'late', naan: 'late', bill: 'bill', call: 'call', ordering: 'lock', approval: 'lock', clean: 'clean' };
+const ICON: Record<NeedsKind, DnIconName> = { ready: 'check', with_you: 'ordered', late: 'late', naan: 'late', bill: 'bill', call: 'call', ordering: 'lock', approval: 'lock', clean: 'clean', qr: 'send', qr_not_sent: 'late', nobody: 'person', guest: 'call', guest_dirty: 'clean' };
 
 const APPROVAL_TITLE = { void: 'dn.ny.void_wait', comp: 'dn.ny.comp_wait', discount: 'dn.ny.discount_wait' } as const;
 
-function title(item: NeedsItem): string {
+export function needsTitle(item: Pick<NeedsItem, 'kind'> & Partial<NeedsItem>): string {
   switch (item.kind) {
     case 'ready':
       return fill(t('dn.ny.ready'), { n: String(item.count ?? 0) });
@@ -42,6 +42,16 @@ function title(item: NeedsItem): string {
       // ⚠️ 02a v1.1.18 DN-47 (QA12-1): "Paid · 3 coming" — the tile's words (paidState); the same row turns "To clean"
       // ⚠️ 02a v1.1.33 DN-100 (QA25T-7): THE paid word (`paidWordKey`) — "To clean" / "Refunded" as the tile
       return fill(t(paidWordKey(item.paid ?? (item.food === true ? { kind: 'coming', n: item.count ?? 0 } : { kind: 'paid' }))), { n: String(item.count ?? 0) });
+    case 'qr':
+      return item.count === undefined ? t('alert.guest_order.card') : fill(t('dn.ny.qr'), { n: String(item.count) });
+    case 'qr_not_sent':
+      return t('alert.guest_call.card');
+    case 'guest':
+      return item.word ?? t('alert.guest_call.card_shortcut');
+    case 'guest_dirty':
+      return t('alert.guest_call.card_dirty');
+    case 'nobody':
+      return t('tables.nobodys');
     case 'ordering':
       return fill(t('tables.ny.ordering'), { name: item.who ?? '' });
   }
@@ -61,11 +71,21 @@ function sub(item: NeedsItem, asOf: string | null, utcOffsetMs: number): string 
       // ⚠️ 01d v1.3.36 QA23-3: "Tap to answer" where this person answers it (their own device), else as before
       return item.answerable === true ? t('dn.ny.approve_here') : t('dn.ny.approve_own');
     case 'bill':
-      return item.mine === true ? t('dn.ny.bill_sub') : (item.who ?? null);
+      if (item.mine !== true) return item.who ?? null;
+      return item.word === undefined ? t('dn.ny.bill_sub') : fill(t('billing.desk.asked_mode'), { mode: item.word });
     case 'late':
       return by(at === null ? null : fill(t('dn.ny.late_due'), { t: at }));
     case 'call':
       return item.who ? fill(t('tables.ny.by_ago'), { name: item.who, n }) : fill(t('tables.ny.ago'), { n });
+    case 'guest':
+      return fill(t('dn.ny.guest_sub'), { n });
+    case 'qr':
+    case 'guest_dirty':
+      return fill(t('tables.ny.ago'), { n });
+    case 'qr_not_sent':
+      return item.dishes === undefined ? t('dn.ny.qr_not_sent_sub') : `${t('dn.ny.qr_not_sent_sub')} · ${dishesText(item.dishes)}`;
+    case 'nobody':
+      return t('dn.ny.nobody_sub');
     case 'ordering':
       return t('tables.ny.ordering_sub');
     case 'with_you':
@@ -74,9 +94,12 @@ function sub(item: NeedsItem, asOf: string | null, utcOffsetMs: number): string 
   }
 }
 
-export function NeedsRow({ item, asOf, utcOffsetMs = 0, onOpen }: { item: NeedsItem; asOf: string | null; utcOffsetMs?: number; onOpen(item: NeedsItem): void }) {
+/** 02q B-1: what a guest wanted is seen to with one tap, without opening the table */
+export const HAS_DONE: ReadonlySet<NeedsKind> = new Set(['guest', 'guest_dirty', 'qr_not_sent']);
+
+export function NeedsRow({ item, asOf, utcOffsetMs = 0, onOpen, onDone }: { item: NeedsItem; asOf: string | null; utcOffsetMs?: number; onOpen(item: NeedsItem): void; onDone?: ((alert_id: string) => void) | undefined }) {
   const line = sub(item, asOf, utcOffsetMs);
-  return (
+  const row = (
     <button type="button" className={`dn-nyr dn-nyr--${item.kind}`} data-kind={item.kind} onClick={() => onOpen(item)}>
       <span className="dn-code dn-code--sm" dir="ltr">
         {item.name.replace(/ \+ /g, '+')}
@@ -84,11 +107,21 @@ export function NeedsRow({ item, asOf, utcOffsetMs = 0, onOpen }: { item: NeedsI
       <span className="dn-nyr__m">
         <b>
           <DnIco name={item.food === true ? 'ordered' : ICON[item.kind]} />
-          {title(item)}
+          {needsTitle(item)}
         </b>
         {line !== null && <small>{line}</small>}
       </span>
     </button>
+  );
+  const { alert_id } = item;
+  if (onDone === undefined || alert_id === undefined || !HAS_DONE.has(item.kind)) return row;
+  return (
+    <div className="dn-nyw">
+      {row}
+      <button type="button" className="btn" data-done={alert_id} disabled={asOf !== null} onClick={() => onDone(alert_id)}>
+        {t('dn.ny.done')}
+      </button>
+    </div>
   );
 }
 
@@ -101,6 +134,8 @@ export interface NeedsProps {
   /** the branch's UTC offset (clock times on the rows) */
   utcOffsetMs?: number;
   onOpen(item: NeedsItem): void;
+  /** 02q B-1: "Done" on a guest's call */
+  onDone?: ((alert_id: string) => void) | undefined;
 }
 
 function Heading({ items, floorNow }: Pick<NeedsProps, 'items' | 'floorNow'>) {
@@ -114,7 +149,7 @@ function Heading({ items, floorNow }: Pick<NeedsProps, 'items' | 'floorNow'>) {
 }
 
 /** Landscape / kiosk: the side column's list. */
-export function NeedsList({ items, floorNow, asOf, utcOffsetMs = 0, onOpen }: NeedsProps) {
+export function NeedsList({ items, floorNow, asOf, utcOffsetMs = 0, onOpen, onDone }: NeedsProps) {
   return (
     <>
       <Heading items={items} floorNow={floorNow} />
@@ -129,7 +164,7 @@ export function NeedsList({ items, floorNow, asOf, utcOffsetMs = 0, onOpen }: Ne
       ) : (
         <div className="dn-ny__b">
           {items.map((item) => (
-            <NeedsRow key={item.key} item={item} asOf={asOf} utcOffsetMs={utcOffsetMs} onOpen={onOpen} />
+            <NeedsRow key={item.key} item={item} asOf={asOf} utcOffsetMs={utcOffsetMs} onOpen={onOpen} onDone={onDone} />
           ))}
         </div>
       )}
@@ -140,7 +175,7 @@ export function NeedsList({ items, floorNow, asOf, utcOffsetMs = 0, onOpen }: Ne
 const STRIP = 2;
 
 /** Portrait: a strip above the map — the first two rows and "+n", which opens the whole list in place. */
-export function NeedsStrip({ items, asOf, utcOffsetMs = 0, onOpen }: NeedsProps) {
+export function NeedsStrip({ items, asOf, utcOffsetMs = 0, onOpen, onDone }: NeedsProps) {
   const [open, setOpen] = useState(false);
   if (items.length === 0) {
     return (
@@ -157,7 +192,7 @@ export function NeedsStrip({ items, asOf, utcOffsetMs = 0, onOpen }: NeedsProps)
   return (
     <div className={`dn-nys${open ? ' dn-nys--open' : ''}`} role="region" aria-label={t('dn.ny.title')}>
       {shown.map((item) => (
-        <NeedsRow key={item.key} item={item} asOf={asOf} utcOffsetMs={utcOffsetMs} onOpen={onOpen} />
+        <NeedsRow key={item.key} item={item} asOf={asOf} utcOffsetMs={utcOffsetMs} onOpen={onOpen} onDone={onDone} />
       ))}
       {more > 0 && (
         <button type="button" className="dn-nys__more num" aria-expanded={false} onClick={() => setOpen(true)}>

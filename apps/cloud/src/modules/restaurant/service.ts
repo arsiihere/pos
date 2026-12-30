@@ -104,6 +104,8 @@ import {
   updateFloor,
   updateZone,
   updatePoint,
+  companionTargets,
+  replaceCompanions,
   updateMenuItem,
   updateProgram,
   updateStation,
@@ -1527,8 +1529,9 @@ export async function createMenuItem(
         body.variant_group_id === null ? 'category_id' : 'variant_group_id',
       );
       const now = deps.clock.branchNow();
-      const { routes: routeInput, availability_windows: windowInput, stock_draws: drawInput, ...fields } = body;
-      const row = await nameTaken('menu_items_active_name', 'menu_item', body.name, () =>
+      const { routes: routeInput, availability_windows: windowInput, stock_draws: drawInput, companions, ...fields } = body;
+      await assertCompanions(level, companions, []);
+      const made = await nameTaken('menu_items_active_name', 'menu_item', body.name, () =>
         nameTaken('menu_items_variant_name', 'variant', body.variant_name ?? '', () =>
           insertMenuItem(
             level,
@@ -1546,6 +1549,8 @@ export async function createMenuItem(
           ),
         ),
       );
+      if (companions.length > 0) await replaceCompanions(level, itemId, companions);
+      const row = { ...made, companions };
       const draws = drawInput.length > 0 ? await insertDraws(level, row.item_id, drawInput) : [];
       const routes = routeInput.length > 0 ? await insertItemRoutes(scoped, row.item_id, routeInput, now) : [];
       const windows = await replaceWindows(level, deps.ids, { item_id: row.item_id }, [], windowInput);
@@ -1619,6 +1624,8 @@ function itemFields(
     adjust_time_ms: item.adjust_time_ms,
     max_delay_ms: item.max_delay_ms,
     max_delay_unlimited: item.max_delay_unlimited,
+    serves: item.serves,
+    companions: item.companions,
     goes_with: [...links],
     archived_at: item.archived_at,
   };
@@ -1677,6 +1684,18 @@ interface ItemPatch {
 }
 
 type ItemRule = (p: ItemPatch) => void | Promise<void>;
+
+/** 01a CP-2: a new target is an active dish that is sold by the piece; one that was there already may stay */
+async function assertCompanions(level: TenantLevelRepository, next: ReadonlyArray<{ item_id: string }> | undefined, stored: ReadonlyArray<{ item_id: string }>): Promise<void> {
+  const fresh = (next ?? []).map((c, i) => ({ id: c.item_id, field: `companions.${i}.item_id` })).filter((c) => !stored.some((x) => x.item_id === c.id));
+  if (fresh.length === 0) return;
+  const known = new Map((await companionTargets(level, fresh.map((c) => c.id))).map((t) => [t.item_id, t]));
+  for (const { id, field } of fresh) {
+    const t = known.get(id);
+    const reason = t === undefined ? 'not_found' : t.archived ? 'archived' : t.requires_weighing ? 'requires_weighing' : t.sale_unit !== 'piece' ? 'not_piece' : null;
+    if (reason !== null) throw new DomainError('CONFIG_REFERENCE_INVALID', { field, reason });
+  }
+}
 
 const invalidReference = (field: string, reason: string) => new DomainError('CONFIG_REFERENCE_INVALID', { field, reason });
 const groupOf = (p: ItemPatch) => p.groups.find((g) => g.variant_group_id === p.merged.variant_group_id);
@@ -1881,6 +1900,7 @@ const ITEM_PATCH_RULES: ReadonlyArray<readonly [name: string, rule: ItemRule]> =
     },
   ],
   ['422 A-13 goes_with targets', (p) => assertGoesWithTargets(p.level, p.links)],
+  ['422 CP-2 companions', (p) => assertCompanions(p.level, p.body.companions, p.before.companions)],
 ];
 
 // 01c §6.5 (01a §6.15): per attempt (withItemRestart): tenant-wide 403 (C4, before all) → read the item without a
@@ -1896,6 +1916,7 @@ export async function patchMenuItem(
   itemId: string,
   body: PatchMenuItemInput,
 ): Promise<{ item: AdminMenuItem }> {
+  if (body.companions?.some((c) => c.item_id === itemId) === true) throw new DomainError('VALIDATION_FAILED', { issues: [{ path: 'companions', message: 'the dish itself' }] });
   let attempt = 0;
   return withItemRestart(deps, async (client) => {
     attempt += 1;
@@ -1960,6 +1981,7 @@ export async function patchMenuItem(
       low_stock_threshold: null,
       carries_over: false,
     };
+    if (body.companions !== undefined) await replaceCompanions(level, itemId, body.companions);
     const row = await nameTaken('menu_items_active_name', 'menu_item', merged.name, () =>
       nameTaken('menu_items_variant_name', 'variant', merged.variant_name ?? '', () => updateMenuItem(level, written, now)),
     );

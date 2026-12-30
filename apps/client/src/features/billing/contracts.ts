@@ -50,6 +50,8 @@ export interface OpenBillRow {
   ready_now?: true;
   /** ⚠️ 12 v1.6 (QA, owner D-9; R-4): a delivery's money — 'desk' now, or 'door' (cash at the door, with the kitchen or rider); absent = not a delivery / an older hub */
   delivery_pay?: 'desk' | 'door';
+  /** 02q X-9: how the guests want to pay, chosen on their phone with "Bill please"; absent otherwise */
+  asked_mode?: string;
 }
 
 /** ⚠️ 05 v1.0.50 S2 (one bill, one counter): the bill view's / open-bills row's `hold` — the device taking payment. */

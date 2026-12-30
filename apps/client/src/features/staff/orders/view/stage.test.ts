@@ -99,6 +99,8 @@ describe('[02b §8 Table view] line stages', () => {
     expect(servable(sline({ stage: 'out_of_engine' }))).toBe(true);
     expect(servable(sline({ stage: null }))).toBe(true);
     expect(servable(sline({ line_kind: 'deal', stage: null }))).toBe(false);
+    // ⚠️ 02b v1.0.71 LF-2 (02q QA P1-5)
+    expect(servable(sline({ stage: 'done', fired: true, quantity: null, sale_unit: 'g', line_total_minor: null }))).toBe(false);
     expect(servable(sline({ live_units: 0, removed_units: 4, stage: 'removed', fired: true }))).toBe(false);
     expect(isReady(sline({ stage: 'done' }))).toBe(true);
     expect(isServed(sline({ served_at: AT_828_PM }))).toBe(true);

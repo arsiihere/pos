@@ -296,7 +296,7 @@ describe('[08d cl2] stock-item receiving fields, A-item unit lock, variance sett
 
     const flagged = await build();
     expect(flagged.statements).toBe(plain.statements); // R-b: the two fields ride the items read, no statement added
-    expect(flagged.statements).toBe(32); // 15 v0.3 C-1: + 1 ordering; ⚠️ 14 v0.3 C-1: + 1 suppliers; ⚠️ 12 v1.3 A-1: + 1 delivery read
+    expect(flagged.statements).toBe(33); // 02q §5.3: + 1 table_qr; 15 v0.3 C-1: + 1 ordering; ⚠️ 14 v0.3 C-1: + 1 suppliers; ⚠️ 12 v1.3 A-1: + 1 delivery read
     const payeRaw = flagged.snapshot.inventory.items.find((i) => i.stock_item_id === fx.ids.payeRaw);
     expect(payeRaw).toMatchObject({ must_weigh_on_receipt: true, track_piece_count: true });
 

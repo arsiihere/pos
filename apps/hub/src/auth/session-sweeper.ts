@@ -3,6 +3,7 @@ import type Database from 'better-sqlite3';
 import type { HubDeps } from '../server.js';
 import type { WriterTx } from '../engine-host/writer.js';
 import { purgeAlerts } from '../alerts/retention.js';
+import { purgeGuests } from '../guest/retention.js';
 import { purgePrint } from '../print/retention.js';
 import { branchConfig } from '../sync/branch-config-holder.js';
 import { alerts } from '../alerts/raise.js';
@@ -175,7 +176,7 @@ function purge(deps: HubDeps, now: number): number {
     }
   }
   // 01d §5.1 (task 38): the alert projection rows, after 00's own batches; 03c §5 (G-8): print rows (no-op until c22)
-  return deleted + purgeAlerts(deps, branchId, now) + purgePrint(deps, branchId, now);
+  return deleted + purgeAlerts(deps, branchId, now) + purgePrint(deps, branchId, now) + purgeGuests(deps, now); // 02q §7.4
 }
 
 function localDay(now: number): string {

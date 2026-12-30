@@ -12,6 +12,7 @@ import {
   type OwnerEvidence,
   type OwnerItem,
   type OwnerItemsMeta,
+  type OwnerQr,
   type OwnerLeak,
   type OwnerShift,
   type OwnerShortage,
@@ -64,6 +65,8 @@ export interface OwnerInputs {
   items: readonly OwnerItem[];
   /** Q07-1, Q07-9: Food cost's coverage + revenue and the units not yet charged (the hub works them out with items). */
   items_meta?: OwnerItemsMeta;
+  /** 02q X-10a */
+  qr?: OwnerQr;
   /** ⚠️ 08 v1.4.9 E6-3: the newest session's deliveries; absent on any other. */
   deliveries?: OwnerDeliveries;
   /** ⚠️ 15 v0.3 O-37 */
@@ -484,6 +487,7 @@ export function foldOwnerDay(i: OwnerInputs): OwnerDay {
       },
       items: [...i.items],
       ...(i.items_meta === undefined ? {} : { items_meta: { ...i.items_meta } }),
+      ...(i.qr === undefined ? {} : { qr: { ...i.qr } }),
       leaks,
       evidence,
       cash: { shifts: shiftsOf(r) },

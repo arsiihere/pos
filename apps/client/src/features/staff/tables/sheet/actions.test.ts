@@ -165,3 +165,31 @@ describe('[02a §8 Rules] table sheet actions', () => {
     expect(own.more.map((a) => a.id)).not.toContain('release_mine');
   });
 });
+
+describe("[02q §3.5 H-2] nobody's table (a guest's order opened it)", () => {
+  const nobody = (over: Partial<MapTile> = {}) => tile({ holder: { staff_id: 'unclaimed', name: null }, ...over });
+
+  it("take-order: I'll take it first, then Bill and Call; the party moves wait until somebody has it", () => {
+    const m = sheetModel(nobody(), ME, perms('take-order', 'clean-table'), true);
+    expect(m.title).toEqual({ kind: 'nobody' });
+    expect(m.primary?.id).toBe('claim');
+    expect(ids(m.acts)).toEqual(['bill', 'call']);
+    expect(m.note).toBeNull();
+  });
+
+  it('the assigned order taker claims too (no Take over from nobody); a manager gets the same button', () => {
+    expect(sheetModel(nobody({ assignee: { staff_id: ME, name: 'Ali' } }), ME, perms('take-order'), true).primary?.id).toBe('claim');
+    expect(sheetModel(nobody(), ME, perms('take-order', 'take-order-anywhere', 'force-release-table-lock'), true).primary?.id).toBe('claim');
+  });
+
+  it('no take-order: read only; offline: needs the hub', () => {
+    expect(sheetModel(nobody(), ME, perms('clean-table'), true)).toMatchObject({ primary: null, note: 'waiter' });
+    expect(sheetModel(nobody(), ME, perms('take-order'), false).primary?.off).toBe('tables.toast.needs_hub');
+  });
+
+  it('paid and still nobody’s: anyone with take-order may start the new bill', () => {
+    const m = sheetModel(nobody({ state: 'NEEDS_CLEANING' }), ME, perms('take-order'), true);
+    expect(m.title).toEqual({ kind: 'nobody' });
+    expect(ids(m.acts)).toContain('new_bill');
+  });
+});

@@ -7,6 +7,7 @@ import { defineCommand } from '../../commands/registry.js';
 import { commandRegistry } from '../../commands/route.js';
 import { closeHandover } from '../handover.js';
 import { branchConfig } from '../../sync/branch-config-holder.js';
+import { claimIfUnclaimed } from '../claim.js';
 
 // 02a v1.1.3 §3.10, §6.9 `MoveTable` (T6, T17, T18, §3.14, §3.15, C8).
 // Two statements: the from table's seating + lock (one read) and the target's seating. Order of checks: seating
@@ -43,12 +44,15 @@ interface FromRow {
 
 function handle(ctx: CommandCtx, p: Payload): { events: EventDraft[]; result: { primary_table_id: string } } {
   const db = ctx.tx.db;
-  const from = db.prepare(FROM_SEATING).get(p.from_table_id) as FromRow | undefined;
+  const row = db.prepare(FROM_SEATING).get(p.from_table_id) as FromRow | undefined;
   // T18: no seating, or another one (the payload always names the seating shown).
-  if (from === undefined || from.seating_id !== p.seating_id) {
+  if (row === undefined || row.seating_id !== p.seating_id) {
     throw new DomainError('TABLE_SEATING_CHANGED', { table_id: p.from_table_id, seating_id: p.seating_id });
   }
-  if (from.state === 'NEEDS_CLEANING') throw new DomainError('TABLE_NEEDS_CLEANING', { table_id: p.from_table_id });
+  if (row.state === 'NEEDS_CLEANING') throw new DomainError('TABLE_NEEDS_CLEANING', { table_id: p.from_table_id });
+  // 02q H-3: nobody's table → the caller takes it in this batch and passes as the holder
+  const claim = claimIfUnclaimed(ctx, { ...row, primary_table_id: p.from_table_id });
+  const from = { ...row, holder_staff_id: claim.holder_staff_id };
 
   const actor = ctx.actor.staffId;
   const holder = actor !== null && from.holder_staff_id === actor;
@@ -130,7 +134,7 @@ function handle(ctx: CommandCtx, p: Payload): { events: EventDraft[]; result: { 
     device_id: ctx.actor.deviceId,
   };
   const closed = closeHandover(ctx, from.seating_id, `moved to ${p.to_table_id}`);
-  return { events: [event, ...closed], result: { primary_table_id: p.to_table_id } };
+  return { events: [...claim.drafts, event, ...closed], result: { primary_table_id: p.to_table_id } };
 }
 
 // `branch` covers all; `my_floors` the caller's floors (0 statements, config in memory); `own_tables` the caller's own

@@ -97,6 +97,23 @@ function SalesBody({ view, stale, range, today, branchName }: { view: OwnerSales
           {Object.values(m.order_type).some((x) => x.sales_minor !== 0) && (
             <Card name="order-type" title={t('owner_view.order_type')}>
               <OrderType money_={m} />
+              {view.qr !== null && view.qr !== undefined && (
+                <p className="ov-card__p" data-qr="">
+                  <Tx k="owner_view.qr" v={{ n: <Ltr>{String(view.qr.rounds)}</Ltr>, rs: <Rs minor={view.qr.sales_minor} /> }} />
+                </p>
+              )}
+              {(view.qr?.suggestions?.length ?? 0) > 0 && (
+                <div data-suggestions="">
+                  <p className="ov-card__p">{t('owner_view.offered')}</p>
+                  <ul>
+                    {view.qr!.suggestions!.slice(0, 5).map((s) => (
+                      <li key={`${s.from_item_id} ${s.item_id}`}>
+                        <Tx k="owner_view.offered_row" v={{ from: <bdi>{view.names.items[s.from_item_id] ?? '…'}</bdi>, item: <bdi>{view.names.items[s.item_id] ?? '…'}</bdi>, shown: <Ltr>{String(s.shown)}</Ltr>, n: <Ltr>{String(s.units)}</Ltr>, rs: <Rs minor={s.sales_minor} /> }} />
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
             </Card>
           )}
           {m.by_mode.some((x) => x.net_minor !== 0) && (

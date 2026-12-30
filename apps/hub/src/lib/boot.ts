@@ -40,6 +40,7 @@ import '../suppliers/audit-map.js'; // ⚠️ 14 v0.3 A-1: registered before the
 import '../purchase/audit-map.js'; // ⚠️ 15 v0.3 A-1: as above
 import '../customers/audit-map.js'; // ⚠️ 13 v1.1 §3.8 (AU-1): registered before the audit projection seals
 import '../delivery/index.js'; // ⚠️ 12 v1.3 (D-1, AU-1): the delivery kinds and audit maps, before the projections replay
+import { startGuestDoor } from '../guest/index.js';
 import { startPrintWorker } from '../print/boot.js';
 import { sweepRefundedLines } from '../billing/refund-sweep.js';
 import { registerTablesProjection } from '../tables/index.js';
@@ -418,6 +419,8 @@ export async function boot(opts: BootOptions): Promise<BootHandle> {
     // 10 A30, A31: host checks + the clock watch, boot + every 10 min (after listen, beside the other loops)
     life.current = startHostLifecycle({ deps, log: app.log, branchId: provisioned.branch_id, requestRestart: opts.requestRestart });
     const stopLife = life.current.stop;
+    // 02q §6.1: the guest door last; the restaurant is up with or without it
+    if (opts.listen === true) await startGuestDoor(app, deps);
     run.ready(); // 10 A6a step 5: boot step 8
     beat.stop = () => {
       run.cancel();

@@ -1,5 +1,5 @@
 // 02b §6.4 MarkServed (queueable), §3.7, O16, §3.3, §3.14. No lock (D39; 02a P-1e, #62).
-import { DomainError } from '@pos/domain';
+import { coversOwnTable, DomainError } from '@pos/domain';
 import { isOrderInEngine, stockEffects, type EngineState } from '@pos/engine';
 import type { EventDraft, ItemServedPayload } from '@pos/events';
 import type Database from 'better-sqlite3';
@@ -125,7 +125,7 @@ export function orderCovered(
   if (scope === 'branch') return true;
   if (scope !== 'own_tables' && scope !== 'my_floors') return false;
   if (o.order_type !== 'dine_in') return o.placed_by === staffId;
-  if (scope === 'own_tables') return o.holder_staff_id === staffId;
+  if (scope === 'own_tables') return coversOwnTable(o.holder_staff_id, staffId); // 02q H-3
   const myFloors = new Set(floorsOf(staffId));
   const floors = branchConfig()?.floors ?? [];
   return (tables?.get(o.order_id)?.table_ids ?? []).some((table_id) => {

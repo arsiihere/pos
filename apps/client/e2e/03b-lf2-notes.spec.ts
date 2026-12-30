@@ -7,10 +7,10 @@ import * as ui from './helpers/dine-ui';
 
 // 03b v1.0.52 LF-2 (02q QA P5-38, an allergy): a kitchen card is as tall as its content also when the cards fill the
 // screen. KQ28-2's own test has three cards, and there the rows had room to grow; with 16 the note lay under Start.
-// One BBQ screen with 2, then 8, then 16 cards: the first two are staff orders with three options and "Nut allergy"
-// (Malai Boti, and a fish sold by weight), the rest plain. (On 02q the fish is a guest's, with "ABOUT 1 kg" on top.)
+// One BBQ screen with 2, then 8, then 16 cards: the first two are a staff order with three options and "Nut allergy" and
+// a guest's fish ("ABOUT 1 kg", "Weigh first", three options, "Nut allergy"), the rest plain.
 // Two rows of cards at 1316 x 898 (QA's window; at 1333 x 728 one card fills the height and has room), three at 1920.
-// Fail first: red on v1.0.50 at both sizes.
+// Fail first: red on v1.0.51 at both sizes.
 
 test.describe.configure({ mode: 'default' });
 test.setTimeout(180_000);
@@ -41,6 +41,8 @@ test('[03b v1.0.52 LF-2] an allergy note is never under the buttons, however man
   const plain = (n: number) => Array.from({ length: n }, () => ({ item_id: itemId('Chicken Tikka') }));
   await order('T1', [{ item_id: itemId('Malai Boti'), options, kitchen_note: 'Nut allergy' }]);
   await order('T2', [{ item_id: itemId('Fish (per kg)'), options, kitchen_note: 'Nut allergy' }]);
+  // the fish as a guest's phone sends it (02q §3.9): about 1 kg, to be weighed
+  g.hub.deps.db.prepare("UPDATE order_lines SET wanted_g = 1000, line_total_minor = NULL WHERE order_id = 'LF2-T2'").run();
 
   const k = await ui.screenOn(browser, g.baseURL, g.kds.bbq, { path: '/kds/', viewport: vp });
   const cards = k.page.locator('.kcards > article.kl');
@@ -50,7 +52,7 @@ test('[03b v1.0.52 LF-2] an allergy note is never under the buttons, however man
   for (const [n, table, more] of [[2, '', 0], [8, 'T3', 6], [16, 'T4', 8]] as const) {
     if (more > 0) await order(table, plain(more));
     await expect(cards).toHaveCount(n, { timeout: 20_000 });
-    await expect(k.page.locator('.kl', { hasText: 'Fish (per kg)' })).toContainText('Nut allergy');
+    await expect(k.page.locator('.kl', { hasText: 'Fish (per kg)' })).toContainText(/about 1 kg/i);
     await k.page.waitForTimeout(500);
     const seen = await cards.evaluateAll((all) =>
       all.map((c) => {

@@ -1,3 +1,4 @@
+import type { MenuVideoWire } from '@pos/events';
 import type {
   AdminBranch,
   AdminCategory,
@@ -124,6 +125,8 @@ import type {
   DeliveryChargeRuleWire,
   DeliverySettingsBody,
   DeliverySettingsWire,
+  PutTableQrBody,
+  TableQrWire,
 } from '@pos/events';
 
 // §8.1: the owner app's cloud client for §6.2–§6.16 and the 00 owner login. Tokens live in
@@ -362,12 +365,12 @@ export function createCloudAdmin(options: CloudAdminOptions) {
     const access = storage.getItem(ACCESS_KEY);
     const all: Record<string, string> = { ...headers };
     if (access !== null) all['Authorization'] = `Bearer ${access}`;
-    if (body !== undefined) all['Content-Type'] = 'application/json';
+    if (body !== undefined) all['Content-Type'] = body instanceof Blob ? body.type : 'application/json';
     try {
       const response = await fetchFn(base + path, {
         method,
         headers: all,
-        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+        ...(body === undefined ? {} : { body: body instanceof Blob ? body : JSON.stringify(body) }),
       });
       const reply = { status: response.status, body: await response.json() };
       if (!isUnavailable(reply)) setDown(false);
@@ -516,6 +519,24 @@ export function createCloudAdmin(options: CloudAdminOptions) {
           method: 'GET',
           headers: access === null ? {} : { Authorization: `Bearer ${access}` },
         });
+        return response.status === 200 ? await response.blob() : null;
+      } catch {
+        return null;
+      }
+    },
+    // 02q §5.4: the photo of a dish or a deal
+    putMenuPhoto: (targetId: string, body: { content_type: 'image/webp' | 'image/jpeg' | 'image/png'; data_base64: string }) =>
+      call<{ photo: { sha256: string } | null }>('PUT', `/v1/admin/menu-photos/${id(targetId)}`, body),
+    deleteMenuPhoto: (targetId: string) => call<{ photo: null }>('DELETE', `/v1/admin/menu-photos/${id(targetId)}`),
+    /** 02q B-32: the file as it is */
+    menuVideo: (targetId: string) => call<{ video: MenuVideoWire | null }>('GET', `/v1/admin/menu-videos/${id(targetId)}`),
+    putMenuVideo: (targetId: string, file: Blob) => call<{ video: MenuVideoWire | null }>('PUT', `/v1/admin/menu-videos/${id(targetId)}`, file),
+    deleteMenuVideo: (targetId: string) => call<{ video: null }>('DELETE', `/v1/admin/menu-videos/${id(targetId)}`),
+    /** the stored file, or null (none, or not reachable) */
+    async menuPhoto(targetId: string): Promise<Blob | null> {
+      const access = storage.getItem(ACCESS_KEY);
+      try {
+        const response = await fetchFn(`${base}/v1/admin/menu-photos/${id(targetId)}`, { method: 'GET', headers: access === null ? {} : { Authorization: `Bearer ${access}` } });
         return response.status === 200 ? await response.blob() : null;
       } catch {
         return null;
@@ -729,6 +750,9 @@ export function createCloudAdmin(options: CloudAdminOptions) {
       call<MealPersonData>('PATCH', `/v1/admin/meal-people/${id(mealPersonId)}`, body, key),
     // ⚠️ 12 v1.4 §11 task 2b (01a v2.21 A-1): delivery settings, areas and charge rules per branch, the charge item per
     // tenant. Each PUT sends the whole document / list (a branch write, no Idempotency-Key).
+    // 02q §6.6: the whole document each time, with the version it was read at
+    getTableQr: (branchId: string) => call<{ table_qr: TableQrWire }>('GET', `${branch(branchId)}/table-qr`),
+    putTableQr: (branchId: string, body: PutTableQrBody) => call<{ table_qr: TableQrWire }>('PUT', `${branch(branchId)}/table-qr`, body),
     getDeliverySettings: (branchId: string) => call<{ settings: DeliverySettingsWire }>('GET', `${branch(branchId)}/delivery-settings`),
     putDeliverySettings: (branchId: string, body: DeliverySettingsBody) =>
       call<{ settings: DeliverySettingsWire }>('PUT', `${branch(branchId)}/delivery-settings`, body),

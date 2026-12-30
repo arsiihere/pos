@@ -86,6 +86,7 @@ export function LineRow({ row, nowMs, utcOffsetMs, up, compact, stationId, hasPr
           <div className="kl__id">
             <Identifier id={d.identifier} />
             <div className="kl__tags">
+              {d.qr === true && <span className="rmd" data-qr="">QR</span>}
               {mark !== null && <MarkTag mark={mark} {...(mark === 'moved' && row.fired_at !== null ? { extra: fill(t('kds.mark.moved_time'), { time: timeText(row.fired_at, utcOffsetMs) }) } : {})} />}
               {/* ⚠️ 03b v1.0.13 §3.3 (STAB-7): the amber chip beside the mark tag; the row keeps its place */}
               {row.priority != null && <span className="kmk c-warn kmk--prio">{priorityText(row.priority)}</span>}
@@ -116,6 +117,7 @@ export function LineRow({ row, nowMs, utcOffsetMs, up, compact, stationId, hasPr
         </div>
         {sub !== null && <div className="kl__sub">{sub}</div>}
         {/* ⚠️ 03b v1.0.23 KQ1-4 (D1-9): a weighed line waits for its weight before cooking */}
+        {d.weight_pending === true && d.wanted_g !== undefined && <div className="kl__sub">{fill(t('kds.about'), { w: `${d.wanted_g / 1000} ${t('quantity.kg')}` })}</div>}
         {d.weight_pending === true && (
           <div className="kl__sub kl__weigh" role="status">
             {t('kds.weigh_first')}

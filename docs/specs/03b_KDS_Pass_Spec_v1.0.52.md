@@ -1,5 +1,13 @@
 # 03b KDS + Pass — Module Spec
 
+## Faults found by the QA of 02q — v1.0.51
+
+⚠️ Changed by v1.0.51 (29 Dec 2026, lane `qr/02q-later`; bug fix). On v1.0.50.
+
+| Row | Rule | Where | Tests |
+|---|---|---|---|
+| LF-1 | **EXPEDITE at once** (QA P1-38; §3.3 K2, §6.17): on `ItemsReleased` an open kitchen screen gives each row of its Now list that is named in `expedite` the mark `expedite`; a return line keeps RETURN (03a §3.8a). A line still in Next gets it by the next `station_plan`, as before. Was: the event reached the screen and nothing read it, so the mark came only with the next catch-up | §3.3 | `store.test.ts` |
+
 ## Faults found by the QA of 02q — v1.0.52
 
 ⚠️ Changed by v1.0.52 (30 Dec 2026; bug fix, found by the QA of 02q, brought to `main` before 02q). On v1.0.50 (v1.0.51 is 02q's, on its own branch).

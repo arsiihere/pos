@@ -5,7 +5,10 @@ import { z } from 'zod';
 import type { CommandCtx } from '../../commands/registry.js';
 import { defineCommand } from '../../commands/registry.js';
 import { commandRegistry } from '../../commands/route.js';
+import { guestAt } from '../../guest/tiles.js';
+import { seatSameGuests } from '../../guest/visits.js';
 import { branchConfig } from '../../sync/branch-config-holder.js';
+import { claimIfUnclaimed } from '../claim.js';
 
 // 02a v1.1.3 §6.1 OpenTable, §3.2, §3.14 (archived = absent from branchConfig(), AD-2), §3.15, T15, T18.
 // Script: 1. one statement (the table's open seating and its lock, stored under the primary table, §3.2);
@@ -20,6 +23,8 @@ const OpenTablePayload = z
     table_id: z.string().min(1),
     seating_id: z.string().min(1).optional(),
     party_size: z.number().int().min(1).max(50).optional(),
+    /** 02q V-4: "same guests": the visit the question showed; absent = others */
+    guest_visit: z.string().min(1).max(64).optional(),
   })
   .strict();
 type Payload = z.infer<typeof OpenTablePayload>;
@@ -52,8 +57,11 @@ function handle(ctx: CommandCtx, payload: Payload): { events: EventDraft[]; resu
   // The route refuses a `take-order` command without a staff on the session; kept for the type.
   if (actor === null) throw new DomainError('PERMISSION_DENIED', { permission: 'take-order', grant: 'not_granted' });
   const { table_id } = payload;
-  const row = ctx.tx.db.prepare(SEATING_AND_LOCK).get(table_id) as SeatingLockRow | undefined;
-  if (row === undefined) return openFree(ctx, actor, payload);
+  const found = ctx.tx.db.prepare(SEATING_AND_LOCK).get(table_id) as SeatingLockRow | undefined;
+  if (found === undefined) return openFree(ctx, actor, payload);
+  // 02q H-3: nobody's table → the caller takes it in this batch, before the holder check below
+  const claim = claimIfUnclaimed(ctx, found);
+  const row = { ...found, holder_staff_id: claim.holder_staff_id };
 
   if (payload.seating_id !== undefined && payload.seating_id !== row.seating_id) {
     throw new DomainError('TABLE_SEATING_CHANGED', { table_id, seating_id: payload.seating_id });
@@ -95,6 +103,7 @@ function handle(ctx: CommandCtx, payload: Payload): { events: EventDraft[]; resu
   if (anywhereScope !== null && anywhereScope !== 'branch' && !coversFloor(ctx, actor, table_id)) {
     throw new DomainError('PERMISSION_DENIED', { reason: 'outside_scope', table_ids: [table_id] });
   }
+  events = [...claim.drafts, ...events];
   // owner 2026-11-10 (Q2): `opened` = an event was written (lock taken or moved, T15); false only for the no-op.
   // A party_size sent here is ignored: no event carries it (owner 2026-11-10, Q3).
   return {
@@ -134,6 +143,7 @@ function openFree(ctx: CommandCtx, actor: string, payload: Payload): { events: E
     },
     tableLocked(ctx, actor, table_id, seating_id),
   ];
+  seatSameGuests(ctx.tx.db, payload.guest_visit, { seating_id, primary_table_id: table_id });
   return { events, result: { seating_id, primary_table_id: table_id, opened: true, holder_staff_id: actor } };
 }
 
@@ -147,14 +157,15 @@ function openFree(ctx: CommandCtx, actor: string, payload: Payload): { events: E
  */
 export function openSeatingForSubmit(
   ctx: Pick<CommandCtx, 'tx' | 'ids' | 'clock' | 'actor'>,
-  o: { table_id: string; party_size: number; staff_id: string },
+  o: { table_id: string; party_size: number; staff_id: string; guest_visit?: string | undefined },
 ): { seating_id: string; primary_table_id: string; drafts: EventDraft[] } {
   const { table_id, staff_id } = o;
   const row = ctx.tx.db.prepare(SEATING_AND_LOCK).get(table_id) as SeatingLockRow | undefined;
   if (floorOf(table_id) === undefined) throw new DomainError('TABLE_NOT_FOUND', { table_id });
   if (row !== undefined) {
     if (row.state === 'NEEDS_CLEANING') throw new DomainError('TABLE_NEEDS_CLEANING', { table_id });
-    throw new DomainError('TABLE_NOT_FREE', { table_id });
+    const guest = guestAt(ctx.tx.db, row.seating_id); // 02q H-5
+    throw new DomainError('TABLE_NOT_FREE', { table_id, ...(guest === undefined ? {} : { guest }) });
   }
   const seating_id = ctx.ids.next();
   const opened: TableOpenedPayload = { table_id, seating_id, holder_staff_id: staff_id, party_size: o.party_size };
@@ -171,6 +182,7 @@ export function openSeatingForSubmit(
     },
     tableLocked(ctx, staff_id, table_id, seating_id),
   ];
+  seatSameGuests(ctx.tx.db, o.guest_visit, { seating_id, primary_table_id: table_id });
   return { seating_id, primary_table_id: table_id, drafts };
 }
 

@@ -412,6 +412,7 @@ export function createPrintWorker(o: PrintWorkerOptions): PrintWorker {
       // row P-5: filled here, encoded, never stored; a filler error is logged with job_id only (no message: it may hold the text)
       const shown = doc === null || o.pictures !== false ? doc : { ...doc, picture: undefined }; // ⚠️ 03c v1.0.42 IM-3
       bytes = shown === null ? null : encodeDoc(fillDoc(o.db, shown, () => logError({ job_id: row.job_id }, 'print.fill_failed')), width_cols, {
+        notePictures: o.pictures !== false, // ⚠️ 03c v1.0.43 NP-1
         onPictureError: (e) => logError({ job_id: row.job_id, err: e.message }, 'print.image_failed'), // ⚠️ 03c v1.0.42 IM-3
       });
     } catch (error) {

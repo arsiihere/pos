@@ -40,9 +40,10 @@ const LINE_COLUMNS = `l.order_item_id AS l_order_item_id, l.order_id AS l_order_
   l.returned_units, l.refundable_minor, l.comp_minor, l.comp_voided_minor, l.removed_minor, l.refund_minor,
   l.line_total_minor, ${BILLED} AS billed_minor, l.return_of, l.served_from_zone_id, l.added_at, l.served_at,
   l.served_source, l.served_by, l.is_food, l.kitchen_note, l.options_json, l.tax_profile_id, l.unit_price_minor, l.part_of,
-  l.served_refunded, ${TICKET_PRINTED('l')} AS ticket_printed`;
+  l.served_refunded, l.wanted_g, ${TICKET_PRINTED('l')} AS ticket_printed`;
 
-type LineRow = Omit<LineView, 'order_item_id' | 'order_id' | 'live_units' | 'zone_served' | 'is_food' | 'options' | 'ticket_printed'> & {
+type LineRow = Omit<LineView, 'order_item_id' | 'order_id' | 'live_units' | 'zone_served' | 'is_food' | 'options' | 'ticket_printed' | 'wanted_g'> & {
+  wanted_g: number | null; // 02q §5.1
   l_order_item_id: string;
   l_order_id: string;
   is_food: number;
@@ -97,6 +98,7 @@ function toLine(r: LineRow): LineView {
     tax_profile_id: r.tax_profile_id, // ⚠️ 02b v1.0.16 (05 row Q-1), same statement
     unit_price_minor: r.unit_price_minor, // ⚠️ 02b v1.0.16 (05 R-7, R-17), same statement
     ...(r.served_refunded === 1 ? { refunded: true as const } : {}), // ⚠️ 02b v1.0.58 DN-B78, same statement
+    ...(r.wanted_g === null ? {} : { wanted_g: r.wanted_g }), // 02q §3.9, same statement
     ticket_printed: r.ticket_printed === 1, // ⚠️ 02b v1.0.61 DN-B82, same statement
   };
 }
@@ -152,6 +154,7 @@ type OrderRow = LineRow & {
   sent_after_reconnect: number;
   has_phone: number;
   ready_at_ms: number | null;
+  guest_name: string | null; // 02q §8.2
 };
 
 /**
@@ -191,6 +194,7 @@ export const ordersOf: OrdersOf = (db: Database.Database, seating_id: string) =>
       `SELECT o.order_id, o.order_type, o.table_key, o.business_date, o.token, o.car_number, o.car_type, o.order_note,
               o.placed_by, o.placed_at, o.follow_up, o.cancelled_at, o.billed_at, o.held, o.day_closed_at,
               o.sent_after_reconnect, o.phone IS NOT NULL AS has_phone, o.ready_at_ms,
+              CASE WHEN o.guest_member_id IS NULL THEN NULL ELSE (SELECT COALESCE(m.name, 'Guest ' || m.n) FROM qr_members m WHERE m.member_id = o.guest_member_id) END AS guest_name,
               ${HELD_AFTER_SQL} AS held_after, ${HELD_FIRED_AT_PAY_SQL} AS fired_at_pay, ${HELD_REMOVED_SQL} AS held_removed,
               ${LINE_COLUMNS}
          FROM seating_orders so
@@ -214,6 +218,7 @@ export const ordersOf: OrdersOf = (db: Database.Database, seating_id: string) =>
         car_type: r.car_type,
         order_note: r.order_note,
         placed_by: r.placed_by,
+        ...(r.guest_name === null ? {} : { guest_name: r.guest_name }),
         placed_at: r.placed_at,
         follow_up: r.follow_up === 1,
         cancelled: r.cancelled_at !== null,

@@ -323,6 +323,18 @@ export function createKdsStore(deps: { stationId: string; now: () => number }): 
         }
         return remove(ids);
       }
+      case 'ItemsReleased': {
+        // ⚠️ 03b v1.0.51 LF-1 (QA P1-38): "Hurry it" marks the rows on the screen now; a line in Next gets it with the next plan
+        if (!Array.isArray(p['expedite'])) return false;
+        let hit = false;
+        for (const v of p['expedite'] as unknown[]) {
+          const row = typeof v === 'string' ? rowOf(v) : undefined;
+          if (row === undefined || row.mark === 'return' || row.mark === 'expedite') continue;
+          replace(row.order_item_id, { mark: 'expedite' });
+          hit = true;
+        }
+        return hit;
+      }
       case 'LinePrioritized': {
         // ⚠️ 03b v1.0.14 §3.3, §6.17 (STAB-7, m-6): the chip at once, "Priority" without minutes (never from delay_ms);
         // the next station_plan carries the engine's minutes. An id this screen does not hold is ignored (Q-49).

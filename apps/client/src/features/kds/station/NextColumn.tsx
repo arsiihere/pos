@@ -52,7 +52,7 @@ export function NextColumn({
             <div key={l.order_item_id} className={l.mark === null ? 'knr' : 'knr mk'} data-id={l.order_item_id}>
               {l.mark !== null && <MarkTag mark={l.mark} {...(l.mark === 'moved' ? { extra: inText } : {})} />}
               {priority !== null && <span className="kmk c-warn kmk--prio">{priorityText(priority)}</span>}
-              <span className="knr__n">{identifierText(d.identifier)}</span>
+              <span className="knr__n">{identifierText(d.identifier)}{d.qr === true && <small data-qr=""> QR</small>}</span>
               <span className="knr__it">
                 <span className="q">{lineQty(d) /* ⚠️ 05 v1.0.94 D7G-1 */}</span>
                 {d.item_name}

@@ -62,6 +62,8 @@ export const OrderPlacedPayload = z
     // ⚠️ Changed by 05 (row S-1), 03a v1.2.6 §4.2: a takeaway addition names the order it adds to (02b §3.2 step 2);
     // additive at v1 (R29), absent otherwise, never null; the engine and every 03a fold ignore it.
     adds_to_order_id: z.string().optional(),
+    // 02q §5.2: a guest's round (actor_id 'guest'); additive at v1, absent on a staff round. The name is never here.
+    guest: z.object({ visit_id: z.string(), member_id: z.string() }).strict().optional(),
   })
   .superRefine(checkGroupIds);
 export type OrderPlacedPayload = z.infer<typeof OrderPlacedPayload>;

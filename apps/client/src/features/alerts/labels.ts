@@ -206,6 +206,11 @@ export function replacesText(a: Pick<Labelled, 'kind' | 'money'>): string | null
   return fill(t('alert.discount.replaces'), { what: r.kind === 'percent' ? `${Number((r.value / 100).toFixed(2))}%` : amountText(r.value) });
 }
 
+/** 02q §6.5: the card of a guest's call says which one, by the lock key the hub chose; its word ("Water", "Card") is the detail line. */
+function guestCallText(a: Labelled, level: 'card' | 'lock'): string | null {
+  const key = a.lock.kind_label_key.replace('.lock_', '.card_');
+  return a.kind === 'guest_call' && level === 'card' && key !== a.lock.kind_label_key && isKey(key) ? t(key) : null;
+}
 export const GIVE_BACK_LOCK = 'alert.remove_give_back.lock';
 /**
  * ⚠️ 05 v1.0.106 PC-6 (02q QA P2-6): a request to remove a payment `out` (a give-back typed by mistake). The raise put the
@@ -224,7 +229,7 @@ function textOf(row: Labelled, level: 'card' | 'lock'): string {
   if (is03bKind(a.kind)) return text03b(a, level);
   const display: AlertLock = level === 'card' && a.card !== undefined ? a.card : a.lock;
   if (compTakeaway(a, display)) return compCustomerText(display);
-  const advance = advanceText(a, level) ?? dropText(a, level) ?? pettyText(a, level);
+  const advance = guestCallText(a, level) ?? advanceText(a, level) ?? dropText(a, level) ?? pettyText(a, level);
   if (advance !== null) return advance;
   const replaces = level === 'card' ? replacesText(a) : null;
   if (replaces !== null) {
@@ -291,7 +296,7 @@ export function titleText(row: Labelled): string {
   const level = a.card !== undefined ? 'card' : 'lock';
   const display: AlertLock = level === 'card' && a.card !== undefined ? a.card : a.lock;
   if (compTakeaway(a, display)) return compCustomerText(display);
-  const advance = advanceText(a, level) ?? dropText(a, level) ?? (level === 'card' && a.kind !== 'request_result' ? supplierTitle(a) : null);
+  const advance = guestCallText(a, level) ?? advanceText(a, level) ?? dropText(a, level) ?? (level === 'card' && a.kind !== 'request_result' ? supplierTitle(a) : null);
   if (advance !== null) return advance;
   const result = resultText(a, a.lock, level);
   if (result !== null) return result;
@@ -644,3 +649,6 @@ export function itemQty(item: string, quantity: number | undefined): string {
   if (quantity === undefined) return item;
   return /×\s*\d+\s*$/.test(item) ? `${quantity} × ${item}` : `${item} ×${quantity}`;
 }
+
+/** "Seekh kebab ×2 · Naan ×4": the dishes of an alert */
+export const dishesText = (lines: ReadonlyArray<{ name: string; quantity: number }>): string => lines.map((l) => itemQty(l.name, l.quantity)).join(' · ');

@@ -162,7 +162,9 @@ export function Split({ code, seating, body, onClose, onSplit, onFailed }: Split
                   <span>
                     <b>{fill(t('split.round'), { n: String(n) })}</b>
                     <small>
-                      <span className="num">{timeText(o.placed_at, clock.utcOffsetMs)}</span> · {o.placed_by.name ?? ''} · {fill(t('split.items'), { n: String(itemCount(o)) })}
+                      <span className="num">{timeText(o.placed_at, clock.utcOffsetMs)}</span>
+                      {/* 02q §3.5: a guest's round has no name */}
+                      {o.placed_by.name !== null && ` · ${o.placed_by.name}`} · {fill(t('split.items'), { n: String(itemCount(o)) })}
                     </small>
                   </span>
                   <span className="amt num" dir="ltr">
@@ -193,7 +195,7 @@ export function Split({ code, seating, body, onClose, onSplit, onFailed }: Split
             </button>
           )}
           {/* DN-109: its place is kept from the start, so the first tick moves nothing under the finger */}
-          <div className={ticked.size > 0 ? 'sumline' : 'sumline sumline--wait'}>
+          <div className={ticked.size > 0 && !justFree ? 'sumline' : 'sumline sumline--wait'}>
             {fill(t('split.summary'), { n: String(ticked.size), to: to.name, m: String(count - ticked.size), from: primary?.name ?? code })}
           </div>
           <div className="acts">

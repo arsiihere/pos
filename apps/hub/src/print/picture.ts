@@ -1,7 +1,7 @@
 import { readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { createRequire } from 'node:module';
-import { SLIP_PICTURE_WIDTH, slipSvg, type Doc, type MeasureUrdu } from '@pos/domain';
+import { noteSvg, SLIP_PICTURE_WIDTH, slipSvg, type Doc, type MeasureUrdu } from '@pos/domain';
 import { appPath } from '../lib/app-path.js';
 import { qrModules } from '../lib/qr.js';
 
@@ -10,11 +10,22 @@ export { qrModules };
 // ⚠️ 03c v1.0.42 IM-1, IM-4: a picture slip as ESC/POS raster bands. resvg (native, prebuilt per OS, packaged beside
 // hub.mjs like @node-rs/argon2) draws the SVG with only the bundled fonts — no system font, no network.
 
+interface Drawn {
+  width: number;
+  height: number;
+  pixels: Buffer;
+}
 interface ResvgLike {
-  render(): { width: number; height: number; pixels: Buffer };
+  render(): Drawn;
   getBBox(): { x: number; width: number } | undefined;
 }
-type ResvgCtor = new (svg: string, o: { fitTo?: { mode: 'width'; value: number }; font: { fontFiles: string[]; loadSystemFonts: false; defaultFontFamily: string }; background?: string }) => ResvgLike;
+interface DrawOptions {
+  fitTo?: { mode: 'width'; value: number };
+  font: { fontFiles: string[]; loadSystemFonts: false; defaultFontFamily: string };
+  background?: string;
+}
+type ResvgCtor = new (svg: string, o: DrawOptions) => ResvgLike;
+type RenderAsync = (svg: string, o: DrawOptions) => Promise<Drawn>;
 
 let resvg: ResvgCtor | null = null;
 let fontFiles: string[] | null = null;
@@ -32,10 +43,14 @@ function engine(): { Resvg: ResvgCtor; fonts: string[] } {
 }
 
 /** IM-4: the SVG drawn 576 wide; a pixel at least half dark (alpha over white) is a black dot. */
-export function renderPicture(svg: string): { width: number; height: number; bits: Uint8Array } {
+export function renderPicture(svg: string, dots: number = SLIP_PICTURE_WIDTH): { width: number; height: number; bits: Uint8Array } {
   const { Resvg, fonts } = engine();
-  const img = new Resvg(svg, { fitTo: { mode: 'width', value: SLIP_PICTURE_WIDTH }, font: { fontFiles: fonts, loadSystemFonts: false, defaultFontFamily: 'Figtree' }, background: '#ffffff' }).render();
-  const { width, height, pixels } = img;
+  return dotsOf(new Resvg(svg, optionsOf(fonts, dots)).render());
+}
+
+const optionsOf = (fonts: string[], dots: number): DrawOptions => ({ fitTo: { mode: 'width', value: dots }, font: { fontFiles: fonts, loadSystemFonts: false, defaultFontFamily: 'Figtree' }, background: '#ffffff' });
+
+function dotsOf({ width, height, pixels }: Drawn): { width: number; height: number; bits: Uint8Array } {
   const rowBytes = width / 8;
   const bits = new Uint8Array(rowBytes * height);
   for (let y = 0; y < height; y++) {
@@ -84,4 +99,17 @@ export const measureUrdu: MeasureUrdu = (word, size) => {
 export function pictureBytes(doc: Doc): Buffer {
   const { svg } = slipSvg(doc, qrModules, measureUrdu);
   return rasterBands(renderPicture(svg));
+}
+
+/** 02q §3.12: the same picture at twice the dots, for a screen; drawn on another thread, so the cashier does not wait for it. */
+export async function drawPicture(doc: Doc): Promise<{ width: number; height: number; bits: Uint8Array }> {
+  const { svg } = slipSvg(doc, qrModules, measureUrdu);
+  const { fonts } = engine();
+  const { renderAsync } = createRequire(import.meta.url)('@resvg/resvg-js') as { renderAsync: RenderAsync };
+  return dotsOf(await renderAsync(svg, optionsOf(fonts, SLIP_PICTURE_WIDTH * 2)));
+}
+
+/** ⚠️ 03c v1.0.43 NP-1: a note's line, 576 dots on 80 mm paper and 384 on 58 mm. */
+export function noteBytes(text: string, width_cols: 32 | 48): Buffer {
+  return rasterBands(renderPicture(noteSvg(text, width_cols, measureUrdu), width_cols === 48 ? SLIP_PICTURE_WIDTH : 384));
 }

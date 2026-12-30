@@ -539,6 +539,20 @@ describe('02a SplitSeating (§3.12, §6.11)', () => {
     expect(seatingOfTable('T3')).toBeUndefined();
   });
 
+  it('[02a v1.1.38 LF-1; 02q QA P1-24] a paid round stays with its bill → SPLIT_INVALID paid; the last unpaid round stays too → all_orders; one of two unpaid goes', async () => {
+    const ali = signIn('S_ALI');
+    opened('T1', 'SEAT1', 'S_ALI');
+    for (const o of ['PAID', 'O1', 'O2']) placed(o, 'SEAT1');
+    // as 05's fold leaves a round whose bill is closed
+    hub.deps.db.prepare(`INSERT INTO orders (order_id, order_type, table_key, business_date, placed_by, placed_at, follow_up, sent_after_reconnect, billed_at) VALUES ('PAID', 'dine_in', 'dine_in:SEAT1', '2026-12-29', 'S_ALI', 1, 0, 0, 2)`).run();
+    const paid = await split(ali, sp('T1', 'SEAT1', 'T3', ['PAID', 'O1']));
+    expect(paid.body.error).toEqual({ code: 'SPLIT_INVALID', details: { reason: 'paid', order_ids: ['PAID'] } });
+    expect((await split(ali, sp('T1', 'SEAT1', 'T3', ['O1', 'O2']))).body.error).toEqual({ code: 'SPLIT_INVALID', details: { reason: 'all_orders' } });
+    expect(seatingOfTable('T3')).toBeUndefined();
+    expect((await split(ali, sp('T1', 'SEAT1', 'T3', ['O2']))).status).toBe(200);
+    expect(ordersOf('SEAT1')).toEqual(['O1', 'PAID']);
+  });
+
   it('[02a #30] foreign orders (another seating\'s, unknown, or a cancelled one of S) → 409 SPLIT_INVALID not_in_seating { order_ids }', async () => {
     const ali = signIn('S_ALI');
     opened('T1', 'SEAT1', 'S_ALI');

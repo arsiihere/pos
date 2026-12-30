@@ -115,6 +115,7 @@ describe('[02b §5] orders projection folds', () => {
       unpaid_handover_approved_due_minor: null,
       tracking_close_cutoff_ms: null,
       held: 0, // ⚠️ 02b v1.0.38 S6b (0038_orders_held): not a held round
+      guest_member_id: null, // 02q §5.1 (0057_table_qr): not a guest's round
       // ⚠️ 05 v1.0.56 L1 (0039_orders_ready_at): stored once at accept — the plan's latest promise
       ready_at_ms: Math.max(...(dine.events.find((e) => e.event_type === 'OrderPlaced')!.payload as { groups: Array<{ promise_ms: number }> }).groups.map((g) => g.promise_ms)),
     });

@@ -368,6 +368,8 @@ const MODULE_PAGES = [
   // ⚠️ 13 v1.1 row H-2 (00 HPA; owner 13-Q5): Backfill customers, under the other jobs (Tools); no status query. Its
   // command needs access-hub-admin, which every admin sign-in has (guards.ts hasAdmin), so permission null = any admin.
   { name: 'customersBackfill', href: '/admin/customers/backfill/', icon: 'user', key: 'admin.nav_customers_backfill', query: null, permission: null },
+  // 02q R12-3: the QR cards of the tables
+  { name: 'tableCards', href: '/admin/table-cards/', icon: 'grid', key: 'admin.nav_table_cards', query: null, permission: 'manage-devices' },
 ];
 function modulePages() {
   return MODULE_PAGES.filter((p) => ctx.links[p.name] === true && (p.permission === null || can(p.permission)));

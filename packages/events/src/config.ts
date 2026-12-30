@@ -1,4 +1,5 @@
 import { SnapshotDeliverySchema } from './config-delivery.js';
+import { SnapshotTableQrSchema } from './config-table-qr.js';
 import {
   CREDIT_SUPPORT,
   MIXED_CLASS_RULES,
@@ -335,6 +336,10 @@ const BranchConfigSnapshotSchemaV4Base = BranchConfigSnapshotSchemaV3Shape.exten
       // 01a v2.7.5 §4.3 MD-5 (STAB-7): optional, no version bump (R29); absent → null / false (itemMaxDelay).
       max_delay_ms: int.nullable().optional(),
       max_delay_unlimited: z.boolean().optional(),
+      // 02q P-3: only on a dish whose owner said for how many people it is
+      serves: z.object({ min: int, max: int }).nullable().optional(),
+      // 01a CP-4 (02q G-1): only targets of this snapshot that are sold by the piece; absent = none
+      companions: z.array(z.object({ item_id: z.string(), quantity: int.min(1) })).optional(),
     }),
   ),
   engine_settings: v3Shape.engine_settings.extend({
@@ -593,6 +598,8 @@ export const BranchConfigSnapshotSchemaV4 = BranchConfigSnapshotSchemaV4Base.ext
   // ⚠️ Changed by 12 v1.3 (01a row A-1): the branch's delivery settings, areas, charge rules and the tenant's charge
   // item; absent = delivery off on this branch
   delivery: SnapshotDeliverySchema.optional(),
+  // 02q §5.3: the branch's table QR ordering; absent = off
+  table_qr: SnapshotTableQrSchema.optional(),
   // ⚠️ Changed by 15 v0.3 (01a row C-1, O-1, O-3): per item of this branch its limits, safety and suppliers in the
   // owner's order. `stock_unit` = the unit the numbers were typed in: another unit now → the hub ignores the row.
   // Optional; absent, or an item without a row → no limits, 10 % safety, no list.

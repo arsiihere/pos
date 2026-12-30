@@ -14,6 +14,8 @@ export type ConfigFetch =
 
 export interface ConfigClient {
   fetchConfig(q: ConfigQuery): Promise<ConfigFetch>;
+  /** 02q §5.4: one photo by its hash; null = the cloud has no such file; it throws when the cloud is away. Absent = this client has none */
+  fetchMedia?(sha256: string): Promise<Buffer | null>;
 }
 
 /** 10 A31: each poll's clock evidence goes to `onSample` (the hub's clock watch); `osNow` = the OS clock */
@@ -25,6 +27,9 @@ export interface ConfigClockOptions {
 const TLS_DATE_ERRORS = new Set(['CERT_NOT_YET_VALID', 'CERT_HAS_EXPIRED']);
 
 // §3.4 step 3, S48: gzip accepted; fetch decompresses, so the body is read as text (never json()).
+/** 02q B-32: a video of 8 MB over a slow line */
+const MEDIA_TIMEOUT_MS = 180_000;
+
 export function httpConfigClient(baseUrl: string, branchApiKey: string, timeoutMs = 30_000, clock: ConfigClockOptions = {}): ConfigClient {
   const root = baseUrl.replace(/\/+$/, '').replace(/\/v1$/, '');
   const osNow = clock.osNow ?? Date.now;
@@ -65,6 +70,12 @@ export function httpConfigClient(baseUrl: string, branchApiKey: string, timeoutM
       } catch {
         return { kind: 'offline' };
       }
+    },
+    async fetchMedia(sha256) {
+      const response = await fetch(`${root}/v1/sync/media/${sha256}`, { headers: { authorization: `Bearer ${branchApiKey}` }, signal: AbortSignal.timeout(MEDIA_TIMEOUT_MS) });
+      if (response.status === 404) return null;
+      if (!response.ok) throw new Error(`media: the cloud answered ${response.status}`);
+      return Buffer.from(await response.arrayBuffer());
     },
   };
 }

@@ -1,3 +1,5 @@
+import { PhotoField } from './PhotoField';
+import { VideoField } from './VideoField';
 import { formatQuantity, parseQuantity, type Unit } from '@pos/domain';
 import { useEffect, useId, useState, type FormEvent } from 'react';
 import { flushSync } from 'react-dom';
@@ -47,6 +49,7 @@ import { Page } from '../Shell';
 import { RecipeDialog } from '../stations/StationDialogs';
 import { quantityAffix, quantityInput, unitOption } from '../stock-items/stock';
 import { linkStock, type LinkPlan, type LinkStep } from './linkStock';
+import { CompanionsPicker, companionsState, type Companion } from './Companions';
 import { GoesWithPicker, goesWithState, sameGoesWith, useEveryItem, type GoesWithLink } from './GoesWith';
 import { KNOBS, knobText, knobValue, rangeText, weightValue, type Knob } from './timing';
 import { windowText, WindowsField } from './WindowsField';
@@ -93,6 +96,17 @@ const PER_UNIT: Record<Unit, MessageKey> = { piece: 'item.per_piece', g: 'item.p
 const PER_UNIT_SHORT: Record<Unit, MessageKey> = { piece: 'menu.per.piece', g: 'menu.per.kg', ml: 'menu.per.l' };
 // The summary aside starts open on a laptop and closed under 1200 px wide (CHANGES §2).
 const SUMMARY_OPEN_QUERY = '(min-width: 1200px)';
+
+// 02q P-3: for how many people a dish is, typed as "4" or "4-6"; empty = not said; undefined = not that
+const servesText = (s: MenuItem['serves']): string => (s == null ? '' : s.min === s.max ? String(s.min) : `${s.min}-${s.max}`);
+function servesOf(text: string): { min: number; max: number } | null | undefined {
+  if (text.trim() === '') return null;
+  const m = /^(\d{1,2})(?:\s*[-–]\s*(\d{1,2}))?$/.exec(text.trim());
+  if (m === null) return undefined;
+  const min = Number(m[1]);
+  const max = Number(m[2] ?? m[1]);
+  return min >= 1 && min <= max && max <= 20 ? { min, max } : undefined;
+}
 
 const active = (row: { archived_at: number | null }) => row.archived_at === null;
 
@@ -242,6 +256,7 @@ function serverProblem(error: CloudError, weighedOn: boolean): Problem | null {
     return { id: 'item-variant_name', section: 'item.size_title', text: t('errors.CONFIG_NAME_TAKEN') };
   }
   if (error.code !== 'CONFIG_REFERENCE_INVALID' || typeof field !== 'string') return null;
+  if (field.startsWith('companions')) return { id: 'item-companions', section: 'companions.title', text: t('companions.field_error') };
   if (field === 'goes_with') return { id: 'item-goes_with', section: 'goeswith.title', text: t('goeswith.field_error') };
   const text = referenceText(error.details);
   if (field === 'variant_group_id') return { id: 'item-variant_group_id', section: 'item.size_title', text };
@@ -345,6 +360,7 @@ export function ItemForm({
   );
   const [name, setName] = useState(item?.name ?? '');
   const [description, setDescription] = useState(item?.description ?? '');
+  const [serves, setServes] = useState(servesText(item?.serves)); // 02q P-3
   const [categoryId, setCategoryId] = useState(
     item?.category_id ?? prefill?.category_id ?? categories.find(active)?.category_id ?? '',
   );
@@ -391,8 +407,14 @@ export function ItemForm({
   const everyItem = useEveryItem(api, item !== null);
   const [baseLinks, setBaseLinks] = useState<GoesWithLink[]>(() => storedLinks(item));
   const [links, setLinks] = useState<GoesWithLink[]>(baseLinks);
+  const [baseBeside, setBaseBeside] = useState<Companion[]>(() => item?.companions ?? []); // 01a CP-3, 02q G-1
+  const [beside, setBeside] = useState<Companion[]>(baseBeside);
+  const besideChanged = JSON.stringify(beside) !== JSON.stringify(baseBeside);
   useEffect(() => {
     if (item === null || everyItem.items === null) return;
+    const known = companionsState(item.companions ?? [], everyItem.items);
+    setBaseBeside(known);
+    setBeside(known);
     const settled = goesWithState(item.goes_with, categories, everyItem.items, { kind: 'item', id: item.item_id });
     setBaseLinks(settled);
     setLinks(settled);
@@ -626,6 +648,7 @@ export function ItemForm({
     const found: Problem[] = [];
     if (name.trim() === '' || name.trim().length > 60)
       found.push({ id: 'item-name', section: 'item.section.customers', text: t('item.need_name') });
+    if (servesOf(serves) === undefined) found.push({ id: 'item-serves', section: 'item.section.customers', text: t('item.need_serves') });
     if (!priceValue.ok) found.push({ id: 'item-price', section: 'item.section.price', text: t('item.need_price') });
     if (noCookWhy === null && (cookMs === null || cookMs < 60_000 || cookMs > MAX_COOK_MS))
       found.push({ id: 'item-cook_minutes', section: 'item.section.kitchen', text: t('item.need_cook') });
@@ -680,6 +703,7 @@ export function ItemForm({
       tax_class_id: taxId === '' ? null : taxId,
       name: name.trim(),
       description: description.trim() === '' ? null : description.trim(),
+      serves: servesOf(serves) ?? null,
       price_minor: priceValue.value,
       serve_mode: serveMode,
       prep_buffer_ms: prepMs,
@@ -706,7 +730,7 @@ export function ItemForm({
   function patchOf(current: MenuItem, next: Omit<CreateMenuItemBody, 'routes'>): Record<string, unknown> {
     const patch: Record<string, unknown> = {};
     for (const [field, value] of Object.entries(next)) {
-      if (JSON.stringify(value) !== JSON.stringify(current[field as keyof MenuItem])) patch[field] = value;
+      if (JSON.stringify(value) !== JSON.stringify(current[field as keyof MenuItem] ?? null)) patch[field] = value;
     }
     // §6.5 edge: the size group and the size name go together (one null alone → 400).
     if ('variant_group_id' in patch || 'variant_name' in patch) {
@@ -724,6 +748,7 @@ export function ItemForm({
   } else {
     const diff: Record<string, unknown> = now === null ? { price_minor: true } : patchOf(base, now);
     if (!sameGoesWith(links, baseLinks)) diff['goes_with'] = true;
+    if (besideChanged) diff['companions'] = true;
     const labels: Record<string, MessageKey> = {
       price_minor: 'item.changed.price',
       cook_time_ms: 'item.changed.cook',
@@ -794,11 +819,13 @@ export function ItemForm({
     const patch = patchOf(current, next);
     // A-13: the list goes whole, and only when the owner changed it.
     if (!sameGoesWith(links, baseLinks)) patch['goes_with'] = links;
+    if (besideChanged) patch['companions'] = beside;
     if (Object.keys(patch).length > 0) {
       const result = await api.patchMenuItem(current.item_id, patch as PatchMenuItemBody);
       if (!result.ok) return result.error;
       setBase({ ...current, ...next });
       setBaseLinks(links);
+      setBaseBeside(beside);
     }
     const failures: Record<string, string> = {};
     const savedRoutes = { ...baseRoutes };
@@ -1479,7 +1506,13 @@ export function ItemForm({
                 error={problemFor('item-category_id')}
               />
               <TextField name="description" label={t('owner.item.description')} value={description} onChange={setDescription} />
+              <TextField name="serves" label={t('owner.item.serves')} help={t('owner.item.serves_help')} value={serves} onChange={setServes} error={problemFor('item-serves')} />
+              <PhotoField api={api} targetId={base?.item_id ?? null} readOnly={readOnly} />
+              {base !== null && <VideoField api={api} targetId={base.item_id} readOnly={readOnly} />}
             </div>
+            {base !== null && (
+              <CompanionsPicker value={beside} onChange={setBeside} items={everyItem.items ?? []} disabled={everyItem.items === null} failed={everyItem.failed} self={base.item_id} error={problemFor('item-companions')} />
+            )}
           </section>
 
           <section className="pos-section">

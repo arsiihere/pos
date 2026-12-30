@@ -75,3 +75,18 @@ describe('[05 v1.0.88 QA24-14] counterOnlyLines / counterOnlyOrders', () => {
     expect(counterOnlyOrders(state, config, ['o1', 'missing'])).toBe(false);
   });
 });
+
+describe("02q X-9: the waiter's name on a receipt whose first order is a guest's", () => {
+  it("the table's holder; nobody while nobody has taken it; a staff round names its taker as before", async () => {
+    const { receiptLabels } = await import('../../src/billing/print/ready-times');
+    const { GUEST_ACTOR_ID, UNCLAIMED_HOLDER } = await import('@pos/domain');
+    const name = (placed_by: string, holder_staff_id: string) =>
+      receiptLabels(
+        { head: { seating: { seating_id: 'S1', holder_staff_id, primary_table_id: 'T1', table_ids: ['T1'] } }, config: { floors: [] }, orders: [{ order_type: 'dine_in', placed_by, token: null, car_number: null, ready_at_ms: null }], state: {}, invoice: { order_type: 'dine_in', lines: [] }, utc_offset_ms: 0, now: 0 } as never,
+        (id) => `name of ${id}`,
+      ).waiter_name;
+    expect(name(GUEST_ACTOR_ID, 'bilal')).toBe('name of bilal');
+    expect(name(GUEST_ACTOR_ID, UNCLAIMED_HOLDER)).toBeNull();
+    expect(name('ali', 'bilal')).toBe('name of ali');
+  });
+});

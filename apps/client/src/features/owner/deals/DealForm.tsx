@@ -1,3 +1,5 @@
+import { PhotoField } from '../menu/PhotoField';
+import { VideoField } from '../menu/VideoField';
 import { parseQuantity } from '@pos/domain';
 import type { PatchDealRequest } from '@pos/events';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
@@ -640,6 +642,8 @@ function Editor({
                   onChange={(e) => setDescription(e.target.value)}
                 />
               </label>
+              <PhotoField api={api} targetId={deal?.deal_id ?? null} readOnly={readOnly} />
+              {deal !== null && <VideoField api={api} targetId={deal.deal_id} readOnly={readOnly} />}
               <label className={fieldClass('sort_order')}>
                 <span className="pos-field__label">{t('size_group.sort_order')}</span>
                 <input
