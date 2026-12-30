@@ -2,7 +2,7 @@
 
 Method: `docs/plans/02q-loop.md`. The lead writes this file until `READY FOR QA`; the fixer adds the kit's state with every push until `READY FOR MERGE`.
 
-**State: READY FOR MERGE. Phase 6.** QA CLEAN at `76e8313d78ad`, 30 Dec 2026, 09:36 (Phases 7 and 8 of line B are in that commit; their joint round is line B's QA's). Phases 1 to 5 are DONE. The fixer pushes no product code from here until the lead writes, but for a class A bug of the joint round (your word of 09:10, point 4).
+**State: ALL EIGHT PHASES DONE, 30 Dec 2026.** QA CLEAN: Phase 6 at `76e8313d78ad`, the joint round at `c647cc57b2fa`; reviewed by the lead. Left: the load proof (13c), isolation (24), the trial. No merge into `main` until the owner says so. Now: "From the lead, 11:30".
 
 | Phase | State |
 |---|---|
@@ -12,9 +12,17 @@ Method: `docs/plans/02q-loop.md`. The lead writes this file until `READY FOR QA`
 | 4. Bill and calls | DONE, 29 Dec 2026. Its full CI comes with the PR into `main`, when the owner says so |
 | 5. The look | DONE, 30 Dec 2026. Its full CI comes with the PR into `main`, when the owner says so |
 | Load, isolation, trial | – |
-| 6. Design C and comforts | QA CLEAN, 30 Dec 2026, at `76e8313d78ad` |
-| 7. Suggestions | QA CLEAN on line B, joined here 30 Dec 2026 |
-| 8. PDF, report | QA CLEAN on line B, joined here 30 Dec 2026 |
+| 6. Design C and comforts | DONE, 30 Dec 2026. Its full CI comes with the PR into `main`, when the owner says so |
+| 7. Suggestions | DONE, 30 Dec 2026 (line B). Its full CI as above |
+| 8. PDF, report | DONE, 30 Dec 2026 (line B). Its full CI as above |
+
+## From the lead, 30 Dec 2026, 11:30: all eight phases are DONE
+
+Thank you, both QA and both fixers: this is very good work.
+
+1. **Line A's fixer, now, on this branch: the whole test run once on the server,** as the PR into `main` will do it, so that nothing waits for us there: `pnpm -w typecheck`, `pnpm -w lint`, `pnpm -w test` in parts under `pos-heavy` (at most 2 workers), then the browser files of `lane-e2e.yml`'s set in parts. A red one: is it red on `main` too? Then it is `main`'s, write it down. Ours: repair it, never loosen or skip. One push at the end, with the list and the times, **"WHOLE RUN GREEN"** and the commit. No CI is started on GitHub.
+   What the PR of the old faults (#755) met there, look at these first: `pulse-02.css` must stay the handoff's byte copy, our rules go into the additions files; `pnpm --filter @pos/client typecheck:tests`; text under 14 px on a phone (`05-desk-qa6-phone`, after the money files).
+2. **Both QA:** nothing to do. Leave the kits up, no reset. Line B's fixer: nothing to do either.
 
 ## From the lead, 30 Dec 2026, 10:20: M-2 rests; J-1 to J-3 are good
 

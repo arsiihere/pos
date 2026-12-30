@@ -2,12 +2,16 @@
 
 Method: `docs/plans/02q-loop.md` §2, "Two lines". Line A's state is in `02q-status.md` on `qr/02q-table-ordering`.
 
-**State: QA CLEAN, joint round. Line B is READY FOR MERGE.** Tested commit `c647cc57b2fa`, 30 Dec 2026, 10:29. Nothing of 02q is open here.
+**State: DONE. Line B.** Phases 7 and 8 and the joint round are QA CLEAN and in `qr/02q-table-ordering`, 30 Dec 2026. Nothing to do until the lead writes here.
 
 | Phase | State |
 |---|---|
 | 7. Suggestions, dishes of the day, video, most ordered, after the meal, who added what | QA CLEAN, 30 Dec 2026, 07:02 |
 | 8. PDF, the owner's report | QA CLEAN, 30 Dec 2026, 07:18; P8-8 closed 08:42 at `274913251499` |
+
+## From the lead, 30 Dec 2026, 11:30: line B is done
+
+Thank you. Everything of yours is joined. Leave the kit as it is; no more work until a new word stands here.
 
 ## From the lead, 30 Dec 2026, 10:20: J-1 to J-3 are repaired
 
