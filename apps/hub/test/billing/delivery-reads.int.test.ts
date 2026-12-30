@@ -20,7 +20,7 @@ import { createTestHub, seedDirectory, type TestHub } from '../helpers/test-hub'
 import { withModeTaxRates } from '../orders/fixtures';
 import { openDay, voidsMenu } from '../voids/fixtures';
 import { fakeAdapter } from './fiscal/fake-adapter';
-import { appendOrder, billingDirectory, drawerDevice, FX, pendingWeight, post, raiseVoid, signIn, signInOn, STAFF, VX, type Reply, type Who } from './fixtures';
+import { appendOrder, billingDirectory, buyerSkipAsks, drawerDevice, FX, pendingWeight, post, raiseVoid, signIn, signInOn, STAFF, VX, type Reply, type Who } from './fixtures';
 
 let hub: TestHub;
 const fake = fakeAdapter({ key: 'FAKE', ordering: 'strict_per_pos_id', credentialNames: ['token'] });
@@ -128,7 +128,7 @@ let taker: Who;
 
 async function start(o: DocOptions = {}): Promise<void> {
   hub = await createTestHub();
-  await seedDirectory(hub, await billingDirectory());
+  await seedDirectory(hub, buyerSkipAsks(await billingDirectory())); // ⚠️ 05 v1.0.114 BD-3: a Cashier role set to ask
   openDay(hub, { menu: menu(billingDoc(o), o), stock: { [FX.stock]: 1_000_000, [VX.naanStock]: 1_000 } });
   cashier = signInOn(hub, STAFF.cashier, drawerDevice(hub, 'Counter 1'));
   ok(await post(hub, cashier, 'open-shift', 'OpenShift', { float_minor: 0, as_drawer: true }));

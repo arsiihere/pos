@@ -2,12 +2,14 @@ import { expect, test, type Page } from '@playwright/test';
 import { dineIn, Person } from './05-manager-qa24-shared';
 import { bootGoldenHub, PEOPLE, tableId, type GoldenHub } from './golden-fixture';
 import * as ui from './helpers/dine-ui';
+import { ur as UR } from '../src/i18n/ur';
 
 // ⚠️ 05 v1.0.114 BD-1 – BD-3 (08e QA P9-43, MAJOR, money), on one golden hub at the counter (kiosk): on a bill above the
 // buyer details' amount the desk took the money, the hub refused the close, and there was no form for the details.
 //   T1  English: Final bill opens the form with no money taken; the details go with the close; the ID is stored nowhere
 //   T2  Urdu: Skip, one tap and no approval; the bill closes, who skipped is in the events
 //   T3  the branch's amount raised above the bill: nothing is asked
+//   —   Urdu, the takeaway pay panel: the same form before the money, on a bill not opened yet; Skip, then paid
 // A new step: a table of its own. The red run of each row: desk-bd-buyer.test.tsx.
 
 test.describe.configure({ mode: 'serial' });
@@ -92,5 +94,40 @@ test('[05 v1.0.114 BD-2] the branch raises its amount above the bill: nothing is
   await onDesk(p, 'T3');
   await expect(final(p).or(p.locator('.dk-pay')).first()).toBeVisible();
   await expect(p.locator('[data-buyer]')).toHaveCount(0);
+  await c.context.close();
+});
+
+test('[05 v1.0.114 BD-1] the takeaway pay panel asks before the money too: skipped, then paid', async ({ browser }) => {
+  await g.setBuyerLimit(100);
+  const c = await ui.screenOn(browser, g.baseURL, g.counter1, { viewport: { width: 1280, height: 800 }, lang: 'ur' });
+  const p = c.page;
+  await ui.signIn(p, PEOPLE.sana.name, PEOPLE.sana.pin);
+  await p.evaluate(() => (window.location.hash = '#/takeaway'));
+  await expect(p.locator('.osc--tk')).toBeVisible({ timeout: 15_000 });
+  const naan = p.locator('.mi[aria-label="Naan"]').first();
+  if (!(await naan.isVisible().catch(() => false))) await p.getByRole('button', { name: /Tandoor/ }).first().click();
+  await naan.click();
+  const submit = p.waitForResponse((r) => r.url().endsWith('/commands/submit-order'));
+  await p.locator('.cart').getByRole('button', { name: new RegExp(`^${UR['c.send_pay']}`) }).click();
+  expect((await submit).status()).toBe(200);
+  const panel = p.locator('.tk-paypanel').first();
+  await expect(panel.locator('[data-buyer="needed"]')).toBeVisible({ timeout: 15_000 });
+  const before = { paid: events('PaymentAdded').length, waived: events('BuyerIdWaived').length, closed: events('InvoiceIssued').length };
+  await panel.locator('.tk-notes button').first().click();
+  await panel.locator('.tk-final button').first().click();
+  const dlg = p.locator('.dlg').filter({ has: p.locator('.b5-in.text') });
+  await expect(dlg).toBeVisible();
+  if (process.env['BUYER_SHOTS'] !== undefined)
+    await p.screenshot({ path: `${process.env['BUYER_SHOTS']}/tk-1280.png` });
+  expect(events('PaymentAdded')).toHaveLength(before.paid);
+  await dlg.getByRole('button', { name: 'تفصیل کے بغیر آگے بڑھیں' }).click();
+  await expect(dlg).toHaveCount(0);
+  await expect(panel.locator('[data-buyer="waived"]')).toBeVisible();
+  if (process.env['BUYER_SHOTS'] !== undefined) await p.screenshot({ path: `${process.env['BUYER_SHOTS']}/tk-after.png` });
+  await panel.locator('.tk-notes button').first().click();
+  await panel.locator('.tk-final button').first().click();
+  await expect.poll(() => events('InvoiceIssued').length, { timeout: 15_000 }).toBe(before.closed + 1);
+  expect(events('PaymentAdded')).toHaveLength(before.paid + 1);
+  expect(events('BuyerIdWaived')).toHaveLength(before.waived + 1);
   await c.context.close();
 });
