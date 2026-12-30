@@ -217,6 +217,17 @@ describe('[05 v1.0.114 BD-1] the buyer\'s details before the money', () => {
     expect(d.internals().bills.get('seat-T7')!.closed).toBe(true);
   });
 
+  it('the bill went above the amount since the desk read it: Paid asks for the details, no money sent', async () => {
+    const { d } = await desk();
+    d.setBuyer(T7, null);
+    await open('T7');
+    await cashExact();
+    d.setBuyer(T7, { threshold_minor: LIMIT });
+    await paid();
+    expect(sheet()).toBe('Buyer details');
+    expect(sent(d, 'AddPayment')).toHaveLength(0);
+  });
+
   it('a bill under the amount: no row, no item in More, and it pays as before', async () => {
     const { d } = await desk();
     d.setBuyer(T7, null);

@@ -451,7 +451,9 @@
 .kdock .kbn { min-height: 56px; padding: 8px 16px; font-size: 18px; flex-wrap: wrap; }
 .kdock .kbn small { font-size: 15px; }
 .krow--dock { flex-direction: column; gap: 10px; padding: 0; }
-.krow--dock .lockp__r--kds { min-height: 56px; font-size: 18px; }
+/* ⚠️ 03b v1.0.53 LF-3 (QA M-7): flex: none — in the dock's column `flex: 1` gave every notice one height, whatever its words */
+.krow--dock .lockp__r--kds { flex: none; min-height: 56px; padding-block: 6px; font-size: 18px; }
+.krow--dock .lockp__r--kds > span:not(.ac__time) { min-width: 0; overflow-wrap: anywhere; }
 .krow--dock .kbn--sound { flex: none; font-size: 18px; }
 .pscroll > .tko > .tko__b { flex: 1 1 0; min-height: 0; }
 

@@ -19,7 +19,7 @@ let g: GoldenHub;
 test.beforeAll(async () => {
   if (test.info().project.name !== 'kiosk') return;
   g = await bootGoldenHub();
-  await limitTo(LIMIT);
+  await g.setBuyerLimit(LIMIT);
 });
 test.afterAll(async () => {
   await g?.close();
@@ -28,15 +28,8 @@ test.beforeEach(() => {
   test.skip(test.info().project.name !== 'kiosk', 'its own golden hub, at the counter');
 });
 
-/** the branch's amount, as the cloud's next snapshot brings it (BD-2) */
-async function limitTo(threshold_minor: number): Promise<void> {
-  await g.applyConfig((cur) => {
-    const b = cur.billing!;
-    return { billing: { ...b, jurisdiction: { ...b.jurisdiction, rules: b.jurisdiction.rules.map((r) => ({ ...r, buyer_id: { ...r.buyer_id, threshold_minor } })) } } };
-  });
-}
 const events = (type: string): Array<Record<string, unknown>> =>
-  (g.hub.deps.db.prepare(`SELECT payload FROM events WHERE event_type = ? ORDER BY global_seq`).pluck().all(type) as string[]).map((x) => JSON.parse(x) as Record<string, unknown>);
+  (g.hub.deps.db.prepare(`SELECT payload FROM events WHERE event_type = ? ORDER BY rowid`).pluck().all(type) as string[]).map((x) => JSON.parse(x) as Record<string, unknown>);
 
 async function onDesk(p: Page, table: string): Promise<void> {
   await p.evaluate(() => (window.location.hash = '#/bills'));
@@ -81,7 +74,7 @@ for (const [lang, table] of [['en', 'T1'], ['ur', 'T2']] as const) {
     await expect(p.locator('body')).not.toContainText(ID);
     await final(p).click();
     await expect.poll(() => events('PaymentAdded').length, { timeout: 15_000 }).toBe(paidBefore + 1);
-    await expect.poll(() => g.hub.deps.db.prepare(`SELECT state FROM bills WHERE seating_id = (SELECT seating_id FROM seating_tables WHERE table_id = ? LIMIT 1)`).pluck().get(tableId(table)), { timeout: 15_000 }).toBe('closed');
+    await expect.poll(() => g.hub.deps.db.prepare(`SELECT state FROM bills WHERE seating_id = (SELECT seating_id FROM seatings WHERE primary_table_id = ?)`).pluck().get(tableId(table)), { timeout: 15_000 }).toBe('closed');
     if (lang === 'en') expect(events('BuyerIdWaived')).toEqual([]);
     else expect(events('BuyerIdWaived')).toMatchObject([{ requester_staff_id: PEOPLE.sana.staff_id, approver_staff_id: null, alert_id: null }]);
     expect(JSON.stringify(g.hub.deps.db.prepare(`SELECT payload FROM events`).pluck().all())).not.toContain(ID);
@@ -90,7 +83,7 @@ for (const [lang, table] of [['en', 'T1'], ['ur', 'T2']] as const) {
 }
 
 test('[05 v1.0.114 BD-2] the branch raises its amount above the bill: nothing is asked', async ({ browser, request }) => {
-  await limitTo(10_000_000);
+  await g.setBuyerLimit(10_000_000);
   const owais = await new Person(g, 'owais', g.tablet).signIn(request);
   await dineIn(g, request, owais, 'T3', [['Paye', 85], ['Chai', 40]]);
   const c = await ui.screenOn(browser, g.baseURL, g.counter1, { viewport: { width: 1568, height: 711 }, lang: 'en' });
