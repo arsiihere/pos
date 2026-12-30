@@ -183,6 +183,17 @@ describe('17 v0.4 C-2 to C-9 one form, pictures 79 and 80', () => {
     expect(f.id).toMatch(/^[0-9a-z]{8}$/);
   });
 
+  it('[P9-06] an option that is too long says it at itself, the others do not', async () => {
+    await show(`/forms/${ID(1)}`, cloud(FOUR));
+    await click(m.container.querySelector<HTMLElement>('[data-field="clean000"]')!);
+    setValue(input('option', 1), 'x'.repeat(41));
+    await click(button(m.container, 'Done'));
+    expect(texts('.tfo-wrong')).toEqual(['Use up to 40 letters.']);
+    expect([input('option', 0), input('option', 1)].map((x) => x!.getAttribute('aria-invalid'))).toEqual(['false', 'true']);
+    expect(input('option', 1)!.closest('.tfo-option')!.textContent).toContain('Use up to 40 letters.');
+    setValue(input('option', 1), 'Bad');
+    expect(texts('.tfo-wrong')).toEqual([]);
+  });
   it('options: at least 2, at most 12, an empty row does not count, "Needs a note", ids stay', async () => {
     const { puts } = await show(`/forms/${ID(1)}`, cloud(FOUR));
     await click(m.container.querySelector<HTMLElement>('[data-field="clean000"]')!);

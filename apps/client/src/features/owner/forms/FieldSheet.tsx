@@ -67,7 +67,10 @@ export function FieldSheet({ field, onDone, onDelete, onClose }: { field: FormFi
           <Group label={t('tfo.options')} className="tfo-options">
             {d.options.map((o) => (
               <div key={o.id} className="tfo-option">
-                <input className="pos-input" name="option" dir="auto" autoComplete="off" aria-label={t('tfo.options')} value={o.label} onChange={(e) => option(o.id, { label: e.target.value })} />
+                <div className={`pos-field${errors.option?.[o.id] === undefined ? '' : ' pos-field--error'}`}>
+                  <input className="pos-input" name="option" dir="auto" autoComplete="off" aria-label={t('tfo.options')} aria-invalid={errors.option?.[o.id] !== undefined} value={o.label} onChange={(e) => option(o.id, { label: e.target.value })} />
+                  {errors.option?.[o.id] !== undefined && <p className="tfo-wrong">{errors.option[o.id]}</p>}
+                </div>
                 <label className="tfo-check">
                   <input type="checkbox" name="needs_note" checked={o.needs_note} onChange={(e) => option(o.id, { needs_note: e.target.checked })} />
                   {t('tfo.needs_note')}
