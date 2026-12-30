@@ -1,7 +1,7 @@
 import type { Form } from '@pos/domain';
 import type { TenantSql } from '../../lib/config-version.js';
 
-// 17 v0.4 §3: the SQL of `branch_forms` (0044). Tenant SQL goes through TenantLevelRepository (`tenant_id = $1`); the
+// 17 v0.4 §3: the SQL of `branch_forms` (0047). Tenant SQL goes through TenantLevelRepository (`tenant_id = $1`); the
 // branch was checked by the caller.
 
 export interface StoredForms {

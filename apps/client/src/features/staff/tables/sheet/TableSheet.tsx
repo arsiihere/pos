@@ -27,14 +27,18 @@ import { Split } from '../dialogs/Split';
 import { SeatAnyway, TableBusy, TableBusyOwn } from '../dialogs/TableBusy';
 import { TakeOver } from '../dialogs/TakeOver';
 import { tableErrorKey } from '../errors';
-import { routeFloor } from '../map/filters';
+import { routeFloor, type MapAlertRow } from '../map/filters';
 import { pageMapStore } from '../map/map-store';
+import { holderName as holderNameOf } from '../nobody';
 import { paidState } from '../paid-state';
 import { faceText, tileFace, type TileFaceKind } from '../map/FloorTile';
 import { billHold } from './bill-hold';
 import { moreRows, type MoreRow } from './more-model';
 import { MoreSheet, offText, seatingLine } from './MoreSheet';
 import { QuickAdd } from './QuickAdd';
+import { GuestCalls } from './GuestCalls';
+import { PhonesSheet } from './PhonesSheet';
+import { useTableCalls } from './table-calls';
 import { SeatSheet } from './SeatSheet';
 import { ApprovalCard, AtPassRow, askForBill, BillPart, LockCard, LostAsk, PromiseView, ServeBar, SlotsRow, undoAsk, useHeldAsk, useLostAsk, useServe } from './U3Parts';
 import { promiseBox, serveGroups, slotsOf, type Slot } from './u3-model';
@@ -58,6 +62,8 @@ export interface TableSheetProps {
   table_id: string;
   /** the tile's seating_id (from #/tables/<id>?seating_id=), null for a free table */
   seating_id: string | null;
+  /** the alert store's rows, for what the guests asked for (02q B-1) */
+  alertRows?: readonly MapAlertRow[];
 }
 
 /**
@@ -216,7 +222,7 @@ type Dialog =
   | { kind: 'clean'; seating: SeatingRef; lockedBy: string | null; unserved: boolean }
   | null;
 
-export function TableSheet({ table_id, seating_id }: TableSheetProps) {
+export function TableSheet({ table_id, seating_id, alertRows = [] }: TableSheetProps) {
   const shell = useShell();
   const { tables, toasts, permissions, me, online, clock, phone, portrait } = shell;
   const { body, read, refresh, readAt } = useSheetMap(shell);
@@ -241,6 +247,8 @@ export function TableSheet({ table_id, seating_id }: TableSheetProps) {
   const [quick, setQuick] = useState(false);
   // ⚠️ 02a v1.1.16 DN-23 (frame SheetMore): More's own sheet in place of the table sheet
   const [moreSheet, setMoreSheet] = useState(false);
+  const [phonesSheet, setPhonesSheet] = useState(false); // 02q V-11, V-12
+  const guestCalls = useTableCalls(table_id, alertRows); // 02q B-14
   const served = useServe();
   const [busy, setBusy] = useState(false);
   /** one command at a time: a ref, so two taps before the re-render cannot both send */
@@ -299,7 +307,7 @@ export function TableSheet({ table_id, seating_id }: TableSheetProps) {
   const code = tile.joined_table_names.length > 1 ? tile.joined_table_names.join(' + ') : tile.name;
   /** the seating this sheet shows (T18): always the drawn tile's (null = free → OpenTable opens a new one) */
   const seat = tile.seating_id;
-  const holderName = tile.holder?.name ?? '';
+  const holderName = holderNameOf(tile);
   const ref: SeatingRef | null = seat === null ? null : { table_id, seating_id: seat };
   const seatingTiles = tile.seating_id === null ? [tile] : all.filter((x) => x.seating_id === tile.seating_id);
   const seats = seatingTiles.reduce((n, x) => n + (x.seats ?? 0), 0);
@@ -312,6 +320,11 @@ export function TableSheet({ table_id, seating_id }: TableSheetProps) {
     if (error.kind === 'api' && error.code === 'TABLE_SEATING_CHANGED') {
       toast('tables.changed', 'info');
       void refresh();
+      return;
+    }
+    if (error.kind === 'api' && error.code === 'TABLE_ALREADY_CLAIMED') {
+      const name = error.details['name'];
+      toasts.show({ text: fill(t('tables.err.TABLE_ALREADY_CLAIMED'), { name: typeof name === 'string' ? name : t('lock.someone'), table: code }), tone: 'info' });
       return;
     }
     if (error.kind === 'api' && error.code === 'TABLE_ALREADY_LOCKED') {
@@ -393,6 +406,12 @@ export function TableSheet({ table_id, seating_id }: TableSheetProps) {
     if (opened !== null) navigate(orderHref('dine_in', opened.seating_id, routeFloor(hash) ?? null, table_id));
   }
 
+  /** 02q §3.5 H-2: the sheet stays open and reads the map again: the table is mine, or somebody was faster. */
+  async function claim(shown: SeatingRef): Promise<void> {
+    await run(() => tables.claimTable(shown));
+    void refresh();
+  }
+
   /** TakeOverTable for the seating the dialog showed, then OpenTable for it; the sheet re-reads at once so a failed
    * open still shows the table as mine (a retry answers `changed: false`). */
   async function takeOver(shown: SeatingRef): Promise<void> {
@@ -436,6 +455,9 @@ export function TableSheet({ table_id, seating_id }: TableSheetProps) {
       case 'add_items':
         if (model.ownElsewhere) setDialog({ kind: 'own' });
         else void openHere();
+        return;
+      case 'claim':
+        if (ref !== null) void claim(ref);
         return;
       case 'take_over':
         if (ref !== null) setDialog({ kind: 'takeover', name: holderName, seating: ref });
@@ -492,6 +514,8 @@ export function TableSheet({ table_id, seating_id }: TableSheetProps) {
         return a.busy === true && model.lockedBy !== null
           ? fill(t('sheet.take_order_busy'), { name: model.lockedBy.name })
           : fill(t('sheet.add_items_round'), { n: String(tile.live_order_count + 1) });
+      case 'claim':
+        return t('sheet.claim');
       case 'take_over':
         return fill(t('sheet.take_over_from'), { name: tile.holder?.name ?? '' });
       case 'mark_clean':
@@ -565,9 +589,11 @@ export function TableSheet({ table_id, seating_id }: TableSheetProps) {
       ? t('sheet.your_table')
       : model.title.kind === 'theirs'
         ? fill(t('sheet.their_table'), { name: model.title.name })
-        : model.title.kind === 'clean'
-          ? t('sheet.clean_title')
-          : t('tables.state.free');
+        : model.title.kind === 'nobody'
+          ? t('tables.nobodys')
+          : model.title.kind === 'clean'
+            ? t('sheet.clean_title')
+            : t('tables.state.free');
   const minutes = tile.opened_at === null ? null : Math.max(0, Math.floor((clock.nowMs() - tile.opened_at) / 60_000));
 
   // ⚠️ 02a v1.1.15 §8 DN-22: the U3 sheet for a seated seating. ⚠️ 02a v1.1.18 DN-48 (QA12-1): a paid seating keeps it
@@ -589,7 +615,8 @@ export function TableSheet({ table_id, seating_id }: TableSheetProps) {
   const box = u3 ? promiseBox(orders, tile, now, heldAsk ? now : null) : null;
   const face = tileFace(tile, now, clock.utcOffsetMs); // ⚠️ 02a v1.1.29 DN-86: the header chip = the tile's face
   // ⚠️ 02a v1.1.16 DN-23: More's rows (Cancel: 04 §8 S-1, a void-item grant and a live round)
-  const more = u3 ? moreRows({ tile, me: me?.staff_id ?? null, perms: permissions, online, canCancel: cancelTable !== null }) : [];
+  const qr = shell.config.snapshot()?.table_qr?.enabled === true; // 02q
+  const more = u3 ? moreRows({ tile, me: me?.staff_id ?? null, perms: permissions, online, canCancel: cancelTable !== null, phones: qr }) : [];
   // ⚠️ 02a v1.1.16 DN-29 (frame SheetOffline): Bill "queued" once a RequestBill for this seating is in the queue
   const billQueued = shownSeating !== null && (queueOf(shell.enqueue)?.queued() ?? []).some((e) => e.command_type === 'RequestBill' && e.seating_id === shownSeating);
   const u3slots = u3 ? slotsOf({
@@ -674,6 +701,9 @@ export function TableSheet({ table_id, seating_id }: TableSheetProps) {
         return;
       case 'call':
         if (ref !== null) setDialog({ kind: 'call', seating: ref });
+        return;
+      case 'phones':
+        setPhonesSheet(true);
         return;
       case 'guests_left':
         if (ref !== null) setDialog({ kind: 'clean', seating: ref, lockedBy: model.lockedBy?.name ?? null, unserved: online && tile !== null && paidState(tile)?.kind === 'coming' });
@@ -783,6 +813,8 @@ export function TableSheet({ table_id, seating_id }: TableSheetProps) {
     return <MoreSheet code={code} line={seatingLine(tile, now)} rows={more} lockedBy={model.lockedBy?.name ?? null} onPick={tapMore} onClose={() => setMoreSheet(false)} />;
   }
 
+  if (phonesSheet) return <PhonesSheet code={code} table_id={table_id} onClose={() => setPhonesSheet(false)} />;
+
   // ⚠️ 02a v1.1.15 DN-22 (#116, frame QuickAdd): Quick add in place of the sheet; Full menu = the Add slot's order screen
   if (u3 && quick && ref !== null && slots !== null) {
     const floor = body?.floors.find((f) => f.zones.some((z) => z.tables.some((x) => x.table_id === table_id))) ?? null;
@@ -819,7 +851,7 @@ export function TableSheet({ table_id, seating_id }: TableSheetProps) {
     return (
       <div className={scrim}>
         <section className="tv dn-sh" role="dialog" aria-modal="true" data-route-sheet="" aria-label={fill(t('dn.seat.title'), { c: code })}>
-          <SeatSheet tile={tile} map={body} floor={routeFloor(hash) ?? null} onClose={close} />
+          <SeatSheet tile={tile} map={body} floor={routeFloor(hash) ?? null} onClose={close} onPhones={qr ? () => setPhonesSheet(true) : undefined} calls={<GuestCalls {...guestCalls} off={!online} />} />
         </section>
       </div>
     );
@@ -896,6 +928,7 @@ export function TableSheet({ table_id, seating_id }: TableSheetProps) {
                 <Ico name="x" />
               </button>
             </div>
+            <GuestCalls {...guestCalls} off={!online} />
             {tile.seating_id !== null && <WaitingCard table_id={table_id} seating_id={tile.seating_id} table_code={code} />}
             {model.note !== null && (
               <div className="ro" role="status">
@@ -937,7 +970,7 @@ export function TableSheet({ table_id, seating_id }: TableSheetProps) {
                 </div>
               )}
               {u3 && model.lockedBy !== null && <LockCard name={model.lockedBy.name} />}
-              {u3 && box !== null && <PromiseView box={box} groups={groups} offset={clock.utcOffsetMs} onUndoAsk={() => void (shownSeating !== null && undoAsk(shownSeating))} />}
+              {u3 && box !== null && <PromiseView box={box} pays={guestCalls.calls.find((c) => c.reason === 'bill')?.word ?? null} groups={groups} offset={clock.utcOffsetMs} onUndoAsk={() => void (shownSeating !== null && undoAsk(shownSeating))} />}
               {/* ⚠️ 02a v1.1.31 DN-96 (QA23-1 with QA16-2): the dishes still at the Pass, each with "Served (I took it)" */}
               {u3 && !groups.legacy && (
                 <AtPassRow

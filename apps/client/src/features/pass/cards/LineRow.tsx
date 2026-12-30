@@ -77,7 +77,7 @@ export interface LineRowProps {
 
 export function LineRow({ line, view, action, of, utcOffsetMs = 0, flash = false }: LineRowProps) {
   // ⚠️ 03b v1.0.26 KQ2-6 (QA2 D2-26): the note is an isolated run (<bdi>) with the quotes outside
-  const extra: ReactNode[] = [...line.options, ...(line.kitchen_note === null ? [] : [<Fragment key="note">“<bdi>{line.kitchen_note}</bdi>”</Fragment>])];
+  const extra: ReactNode[] = [...(line.wanted_g === undefined ? [] : [fill(t('kds.about'), { w: `${line.wanted_g / 1000} ${t('quantity.kg')}` })]), ...line.options, ...(line.kitchen_note === null ? [] : [<Fragment key="note">“<bdi>{line.kitchen_note}</bdi>”</Fragment>])];
   const acts = view.end.kind === 'start' || view.end.kind === 'done' || view.end.kind === 'undo';
   const stateWord = view.icon === 'refunded' ? t('pass.r3.refunded') : t(`pass.stage.${stageOf(line)}`);
   // ⚠️ 03b v1.0.46 KR3-18: a soft orange row while the dish is cooking long or due now (dishLate)

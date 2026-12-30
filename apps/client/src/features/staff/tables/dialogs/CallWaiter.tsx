@@ -45,7 +45,8 @@ export function CallWaiter({ code, seating, onClose, onFailed }: CallWaiterProps
     }
     const r: CallWaiterResult = answer.data;
     // the call is open on the hub (new or the same one): this device shows "Call sent" from now, or from its first tap
-    if (localFlags.callSentAt(seating.table_id) === null || !r.repeated) localFlags.markCallSent(seating.table_id, clock.nowMs());
+    const now_ms = clock.nowMs();
+    if (!r.repeated || localFlags.callSentAt(seating.table_id, { seating_id: seating.seating_id, now_ms }) === null) localFlags.markCallSent(seating.table_id, now_ms, seating.seating_id);
     if (r.repeated) toasts.show({ text: t('tables.toast.already_called'), tone: 'info' });
     else if (r.recipients === 0) toasts.show({ text: t('call.nobody'), sub: t('call.nobody_sub'), tone: 'warn' });
     else toasts.show({ text: t('tables.toast.waiter_called'), tone: 'ok' });

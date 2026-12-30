@@ -8,6 +8,7 @@ import { commandRegistry } from '../../commands/route.js';
 import { alerts } from '../../alerts/raise.js';
 import type { CloseItem } from '../../alerts/raise.js';
 import { branchConfig } from '../../sync/branch-config-holder.js';
+import { claimIfUnclaimed } from '../claim.js';
 import { HANDOVER_KIND, handoverDedupeKey } from '../handover.js';
 import { checkMergeGuard } from '../merge-guard.js';
 import { covers } from './move-table.js';
@@ -60,12 +61,15 @@ interface Result {
 function handle(ctx: CommandCtx, p: Payload): { events: EventDraft[]; result: Result } {
   const db = ctx.tx.db;
   const seatingOfTable = db.prepare(SEATING_OF_TABLE);
-  const into = seatingOfTable.get(p.into_table_id) as SeatingRow | undefined;
+  const intoRow = seatingOfTable.get(p.into_table_id) as SeatingRow | undefined;
   // T18: no seating, or another one (into_seating_id is always the one shown).
-  if (into === undefined || into.seating_id !== p.into_seating_id) {
+  if (intoRow === undefined || intoRow.seating_id !== p.into_seating_id) {
     throw new DomainError('TABLE_SEATING_CHANGED', { table_id: p.into_table_id, seating_id: p.into_seating_id });
   }
-  if (into.state === 'NEEDS_CLEANING') throw new DomainError('TABLE_NEEDS_CLEANING', { table_id: p.into_table_id });
+  if (intoRow.state === 'NEEDS_CLEANING') throw new DomainError('TABLE_NEEDS_CLEANING', { table_id: p.into_table_id });
+  // 02q H-3: nobody's table → the caller takes it in this batch and passes as its holder (both sides)
+  const intoClaim = claimIfUnclaimed(ctx, intoRow);
+  const into = { ...intoRow, holder_staff_id: intoClaim.holder_staff_id };
 
   const actor = ctx.actor.staffId;
   const holder = actor !== null && into.holder_staff_id === actor;
@@ -99,14 +103,16 @@ function handle(ctx: CommandCtx, p: Payload): { events: EventDraft[]; result: Re
 
   const intoTables = JSON.parse(into.table_ids) as string[];
   const otherTables = other === undefined ? [p.table_id] : (JSON.parse(other.table_ids) as string[]);
-  const otherHolder = other === undefined ? null : other.holder_staff_id;
+  const otherClaim = other === undefined ? null : claimIfUnclaimed(ctx, other);
+  const otherHolder = otherClaim === null ? null : otherClaim.holder_staff_id;
 
   // R23 (T6): any table of either side assigned to someone other than the caller, or S2 held by someone else,
-  // needs the force grant. The first offender names the table.
+  // needs the force grant. The first offender names the table. 02q H-3 (02a X-5b): a side the caller has just claimed is
+  // his for every check of this command, whoever its tables are assigned to.
   let usedForceScope = holder ? null : forceScope;
   const offender = r23Offender(ctx, actor, [
-    ...intoTables.map((t) => ({ table_id: t, holder_staff_id: into.holder_staff_id })),
-    ...otherTables.map((t) => ({ table_id: t, holder_staff_id: otherHolder })),
+    ...(intoClaim.drafts.length > 0 ? [] : intoTables.map((t) => ({ table_id: t, holder_staff_id: into.holder_staff_id }))),
+    ...((otherClaim?.drafts.length ?? 0) > 0 ? [] : otherTables.map((t) => ({ table_id: t, holder_staff_id: otherHolder }))),
   ]);
   const s2Foreign = otherHolder !== null && otherHolder !== actor;
   if (offender !== null || s2Foreign) {
@@ -192,7 +198,7 @@ function handle(ctx: CommandCtx, p: Payload): { events: EventDraft[]; result: Re
     if (alertId !== null) pending.push({ alert_id: alertId, reason: 'obsolete', note });
   }
   const closed = pending.length === 0 ? [] : alerts.closeMany(ctx, pending);
-  return { events: [event, ...closed], result: { seating_id: into.seating_id, table_ids: [...intoTables, ...otherTables] } };
+  return { events: [...intoClaim.drafts, ...(otherClaim?.drafts ?? []), event, ...closed], result: { seating_id: into.seating_id, table_ids: [...intoTables, ...otherTables] } };
 }
 
 function r23Offender(

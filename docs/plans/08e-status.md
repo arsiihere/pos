@@ -23,7 +23,8 @@ Method: `docs/plans/08e-loop.md`. Lane `lane-05/inventory-08e`. The lead writes 
 
 - **Tested before the handover** (with 8B and PR #755 in it): client 6,338, domain, events and the hub's billing, suppliers, purchase, inventory and owner view 2,006, browser 60. After that came only the fix below, with the alerts' 446 tests.
 - **For QA to see too** (01d v1.3.48 IB-1, on `main`; seen by no QA yet): a request that is answered at the very moment it reaches a manager's phone leaves no card there. And the 14 px lines of My shift and Petty cash (05 v1.0.58 QA6).
-- **Migrations:** cloud `0043_keep_days`, `0044_forms`. The lead gives them new numbers after 02q is on `main`; the kit then needs a fresh cloud database.
+- **Migrations:** cloud `0046_keep_days`, `0047_forms` (0043 and 0044 until 02q came to `main`, `4f0004eab`). The kit needs a **fresh cloud database once**, between two of QA's scenarios; the fixer moves QA's rows into it, so nothing is lost.
+- **02q (table QR) is in the lane and stays switched off.** Owner, 2026-12-30: `main` goes in with the next build for QA, not at the end; **QA's last full round runs on a build that has 02q in it, with QR ordering switched off.** While it is off nothing about it shows to the staff.
 - **Minor bugs go in one batch of 4 or 5, one build** (owner 2026-12-30). The next decision is D-13.
 
 ## Phases 8C and 9: the kit and the bugs (written by the fixer)

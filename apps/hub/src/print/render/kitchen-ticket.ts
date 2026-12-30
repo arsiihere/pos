@@ -5,6 +5,12 @@ import { kvBlocks, type Doc, type DocBlock } from '@pos/domain';
 // (1×2 bold), who, a double rule, items 2×2 on 80 mm / 1×2 on 58 mm upper case (`4 x NAAN`), modifiers `- …` bold (⚠️ 03c v1.0.19 PQ1-1), the
 // order note. No internal ids. Pure (jobs.ts reads the data); 0 statements.
 
+/** ⚠️ 03c v1.0.43 NP-1: an Urdu note; `instead` = the lines of PQ2-1 */
+export interface NotePicture {
+  picture: string;
+  instead: readonly string[];
+}
+
 export interface KitchenTicketInput {
   /** `TOKEN 57` (⚠️ 03c v1.0.20 PQ8-1), `TABLE 7`, `PARKING LEA-4471`, `DELIVERY D12` */
   bar: string;
@@ -33,10 +39,12 @@ export interface KitchenTicketInput {
   /** `name` printed upper case after the units: `4 x NAAN`, `3 x NAAN - FOR CHICKEN KARAHI` */
   /** ⚠️ 03c v1.0.24 PQ2-2 (QA2 D2-40): `part` = "1 of 2", printed as is after the name: `1 x FRESH LIME (1 of 2)` */
   /** ⚠️ 03c v1.0.29 PQ17-1: `done_at_pass` → the bold DONE_AT_PASS line under the item (and its mods) */
-  items: ReadonlyArray<{ units: number; name: string; mods: readonly string[]; part?: string; done_at_pass?: boolean }>;
+  items: ReadonlyArray<{ units: number; name: string; mods: ReadonlyArray<string | NotePicture>; part?: string; done_at_pass?: boolean }>;
   note: string | null;
   /** ⚠️ 03c v1.0.24 PQ2-1 (lead H-15): a header text (table label, station, staff / customer name) lost characters → the bold NOTE_URDU line once, under the header */
   header_urdu?: boolean;
+  /** ⚠️ 03c v1.0.43 NP-1: the order note as a picture, with `note` / `note_urdu` in its place where none can be drawn */
+  note_picture?: string;
   /** ⚠️ 03c v1.0.24 PQ2-1 (QA2 D2-39): the order note lost characters the paper cannot print → the bold NOTE_URDU line */
   note_urdu?: boolean;
 }
@@ -89,13 +97,19 @@ export function buildKitchenTicketDoc(t: KitchenTicketInput, cols: 32 | 48): Doc
     const line = `${item.units} x ${name}`;
     blocks.push({ text: line, bold: true, ...(cols === 48 && line.length > cols / 2 ? { h: 2 as const } : big) });
     // ⚠️ 03c v1.0.19 PQ1-1 (D1-27): "- " (ASCII), never "»" (some code pages print "?")
-    for (const m of item.mods) blocks.push({ text: `- ${m}`, bold: true });
+    for (const m of item.mods) {
+      if (typeof m === 'string') blocks.push({ text: `- ${m}`, bold: true });
+      else blocks.push({ picture: m.picture, instead: m.instead.map((x) => ({ text: `- ${x}`, bold: true })) }); // ⚠️ 03c v1.0.43 NP-1
+    }
     if (item.done_at_pass === true) blocks.push({ text: DONE_AT_PASS, bold: true, inverse: true }); // ⚠️ 03c v1.0.29 PQ17-1
   }
   const hasNote = t.note !== null && t.note !== '';
   if (hasNote || t.note_urdu === true) blocks.push({ rule: true });
-  if (hasNote) blocks.push({ text: `NOTE: ${t.note}`, bold: true });
-  if (t.note_urdu === true) blocks.push({ text: NOTE_URDU, bold: true }); // ⚠️ 03c v1.0.24 PQ2-1
+  const note: Array<{ text: string; bold: true }> = [
+    ...(hasNote ? [{ text: `NOTE: ${t.note}`, bold: true } as const] : []),
+    ...(t.note_urdu === true ? [{ text: NOTE_URDU, bold: true } as const] : []), // ⚠️ 03c v1.0.24 PQ2-1
+  ];
+  blocks.push(...(t.note_picture === undefined ? note : [{ picture: t.note_picture, instead: note }])); // ⚠️ 03c v1.0.43 NP-1
   blocks.push({ cut: true });
   return { width_cols: cols, blocks };
 }

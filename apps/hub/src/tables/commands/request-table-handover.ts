@@ -1,4 +1,4 @@
-import { DomainError } from '@pos/domain';
+import { DomainError, UNCLAIMED_HOLDER } from '@pos/domain';
 import type { AlertDisplay } from '@pos/events';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
@@ -59,7 +59,8 @@ function handle(ctx: CommandCtx, payload: RequestTableHandoverPayload): { alert_
   const caller = ctx.actor.staffId;
   const isHolder = caller !== null && caller === row.holder_staff_id;
   const force = caller === null || isHolder ? null : ctx.directory.resolve(caller, 'force-release-table-lock');
-  if (caller === null || (!isHolder && force?.grant !== 'allowed')) {
+  // 02q H-3: nobody's table is taken (ClaimTable) or given (ForceMoveTable), never handed over: nobody could hand it
+  if (caller === null || row.holder_staff_id === UNCLAIMED_HOLDER || (!isHolder && force?.grant !== 'allowed')) {
     throw new DomainError('PERMISSION_DENIED', {
       reason: 'not_holder',
       table_id,

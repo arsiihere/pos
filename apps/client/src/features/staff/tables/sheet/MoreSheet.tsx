@@ -15,6 +15,7 @@ const ICON: Record<MoreId, IconName> = {
   split: 'esc',
   give: 'user',
   call: 'hand',
+  phones: 'team',
   guests_left: 'checkc',
   cancel: 'x',
   release_mine: 'lock',
@@ -27,6 +28,7 @@ const NAME: Record<MoreId, MessageKey> = {
   split: 'dn.mo.split',
   give: 'dn.mo.give',
   call: 'dn.mo.call',
+  phones: 'dn.mo.phones',
   guests_left: 'dn.mo.release',
   cancel: 'dn.mo.cancel',
   release_mine: 'dn.mo.let_go',
@@ -39,6 +41,7 @@ const SUB: Partial<Record<MoreId, MessageKey>> = {
   split: 'dn.mo.split_live',
   give: 'dn.mo.give_s',
   call: 'dn.mo.call_s',
+  phones: 'dn.mo.phones_s',
   guests_left: 'dn.mo.release_s',
   cancel: 'dn.mo.cancel_s',
 };

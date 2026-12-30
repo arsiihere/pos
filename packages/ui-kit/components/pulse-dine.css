@@ -122,6 +122,21 @@
 .dn-nyr__m b { display: flex; align-items: center; gap: 6px; font-size: 17px; color: var(--tone); }
 .dn-nyr__m b .ico { width: 20px; height: 20px; }
 .dn-nyr__m small { display: block; font-size: 15px; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dn-phones { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.dn-phones li { display: flex; align-items: center; gap: 12px; min-height: 64px; padding: 8px 12px; border: 1.5px solid var(--line); border-radius: var(--radius-md); }
+.dn-phones .grow { flex: 1; min-width: 0; }
+.dn-phones small { display: block; color: var(--ink-muted); }
+[lang="ur"] .dn-phones small { line-height: 2; }
+.dn-nyw { flex: none; display: flex; align-items: stretch; gap: 8px; }
+.dn-nyw > .dn-nyr { flex: 1; min-width: 0; }
+.dn-nyw > .btn { flex: none; min-width: 84px; }
+/* 02q B-1: the same calls in the table's sheet */
+.dn-gcalls { flex: none; display: flex; flex-direction: column; gap: 8px; padding-block: 8px; }
+.dn-gcalls__r { display: flex; align-items: center; gap: 12px; padding: 8px 12px; border-radius: var(--r-md); background: var(--surface-3); }
+.dn-gcalls__r > span { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; gap: 0 12px; align-items: baseline; overflow-wrap: anywhere; }
+.dn-gcalls__r > .btn { flex: none; min-width: 84px; }
+.dn-nyr--guest, .dn-nyr--qr_not_sent { --tone: var(--danger); }
+.dn-nyr--guest_dirty { --tone: var(--st-clean); }
 .dn-nyr--late { --tone: var(--danger); }
 .dn-nyr--bill { --tone: var(--st-bill); }
 .dn-nyr--clean { --tone: var(--st-clean); }

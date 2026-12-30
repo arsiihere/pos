@@ -298,6 +298,7 @@ export function PassCard({
                 {fill(t('pass.r3.of_done'), { done: String(doneN), all: String(open.length) })}
               </span>
             )}
+            {order.lines.some((l) => l.qr === true) && <b className="pc__m" data-qr="">QR</b>}
             {next && <b className="pc__m pc__next">{t('pass.pack_next')}</b>}
             {!next && st === 'sent' && readyBy !== null && <b className="pc__m pc__next pc__next--wait">{t('pass.waiting_counter')}</b>}
             {/* ⚠️ 03b v1.0.27 KQ12-1 (QA12-1 (4)): the table was marked clean with this paid food not served */}

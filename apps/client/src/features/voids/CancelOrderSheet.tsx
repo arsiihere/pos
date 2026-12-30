@@ -15,7 +15,7 @@ import { voidItems, voidPreview } from './api';
 import type { VoidItemsPayload, VoidPreview } from './contracts';
 import { voidErrorText } from './errors';
 import { VIco } from './icons';
-import { defaultDisposition, dispositionEnabled, listText, movedPartly, REASON_CHIPS, REASON_KEY, VOID_NOTE_MAX } from './model';
+import { defaultDisposition, dispositionEnabled, listText, movedPartly, reasonChips, REASON_KEY, VOID_NOTE_MAX } from './model';
 import { pendingVoidsOf } from './pending';
 import { DISPOSITION_KEY, OffButton, VoidDialog, VoidMsg } from './ui';
 import { isWeighed, qtyText } from '../../i18n/line-qty';
@@ -519,7 +519,7 @@ export function CancelOrderSheet({ rounds: given, mode, onClose, onDone, onChang
               <small>{t('void_all.reason_sub')}</small>
             </span>
             <div className="chips--r">
-              {REASON_CHIPS.map((code) => (
+              {reasonChips(shell.config.snapshot()).map((code) => (
                 <button key={code} type="button" className="chip" aria-pressed={reason === code} disabled={frozen} onClick={() => setReason(code)}>
                   {t(REASON_KEY[code])}
                 </button>

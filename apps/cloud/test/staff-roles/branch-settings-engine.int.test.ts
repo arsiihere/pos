@@ -185,7 +185,7 @@ describe('GET / PATCH /v1/admin/branches/:branch_id/settings: engine fields (01b
       headers: { authorization: `Bearer ${f.branchKey}` },
     });
     expect(synced.statusCode, synced.body).toBe(200);
-    expect(counter.count).toBeLessThanOrEqual(35); // 17 v0.4 §3: + 1 forms; [08c A-2] config-only sync bound + 1 (meal_people)
+    expect(counter.count).toBeLessThanOrEqual(36); // 17 v0.4 §3: + 1 forms; 02q §5.3: + 1 table_qr; [08c A-2] config-only sync bound + 1 (meal_people)
     expect(BranchConfigSnapshotSchemaV4.parse(synced.json().data.config.snapshot).engine_settings.takeaway_slip_on_send).toBe(false);
   });
 

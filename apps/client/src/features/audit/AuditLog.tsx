@@ -10,7 +10,7 @@ import { businessRange, dayCount, dayStart, dayText, presetOf, rangeInSentence, 
 import { collect, csvOf, exportFileName, saveInBrowser } from './export';
 import { ActionsPopover, DatePopover, StaffPopover } from './Filters';
 import { AIco, type AuditIconName } from './icons';
-import { actionMeta, actionText, detailOf, entryActionText, entryReasonText, methodOf, outcomeOf, profileStaffIds, shortId, targetOf, targetSep, VOIDS_PRESET, type AuditTone } from './labels';
+import { actionMeta, actionText, actorName, detailOf, entryActionText, entryReasonText, methodOf, outcomeOf, profileStaffIds, shortId, targetOf, targetSep, VOIDS_PRESET, type AuditTone } from './labels';
 
 // 04 v1.0.4 §8 Audit log screen (VU2; 04-S03, frames Audit, AuditLoading, AuditEmpty, AuditError, AuditTablet, AuditUrdu):
 // `view-audit-log` only (R5). Filters Date (default today on the hub clock, whole days, [from, to)), Staff, Actions;
@@ -536,11 +536,12 @@ function BigRing({ tone, icon }: { tone: AuditTone; icon: AuditIconName }) {
 }
 
 function Who({ e }: { e: AuditEntryView }) {
-  if (e.actor_name !== null)
+  const name = actorName(e);
+  if (name !== null)
     return (
       <span className="who">
-        <span className="av">{initial(e.actor_name)}</span>
-        {e.actor_name}
+        <span className="av">{initial(name)}</span>
+        {name}
       </span>
     );
   if (e.actor_staff_id === null) return <Dash />;

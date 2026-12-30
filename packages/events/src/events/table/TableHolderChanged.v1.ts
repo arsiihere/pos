@@ -8,7 +8,8 @@ export const TableHolderChangedPayload = z
     seating_id: z.string(),
     from_staff_id: z.string(),
     to_staff_id: z.string(),
-    reason: z.enum(['take_over', 'handover', 'force_move']),
+    // 02q H-2: 'claimed' = someone took a table a guest's order had opened (from_staff_id 'unclaimed')
+    reason: z.enum(['take_over', 'handover', 'force_move', 'claimed']),
     by_staff_id: z.string(),
     alert_id: z.string().optional(),
     note: z.string().optional(),

@@ -71,7 +71,7 @@ function fakeShell(o: { perms: string[] | Record<string, Resolution>; tile?: Map
     tables,
     orders: {} as never,
     live: createLiveBus(),
-    config: {} as never,
+    config: { snapshot: () => null } as never,
     permissions: createPermissions(perms),
     toasts: createToastBus(),
     enqueue: {} as never,

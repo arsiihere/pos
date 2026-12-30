@@ -1,6 +1,7 @@
 import { waiterLate, type TableState } from '@pos/domain';
 import type { AlertCard, AlertLock } from '@pos/events';
 import type { MapPerson, MapTile, TableMapBody } from '../contracts';
+import { isNobodys, whose } from '../nobody';
 import { paidState, type PaidState } from '../paid-state';
 import { tileFace } from './FloorTile';
 
@@ -27,11 +28,14 @@ export function isMine(tile: MapTile, staffId: string | null): boolean {
 /**
  * The sections of the map for a floor (null = every configured floor): each floor's zones in setup order, the No-zone
  * tables of a floor after its named zones, and the archived pseudo-floor (`archived: true`, §6.17) as one group at the
- * end, even under a floor filter. Under Mine a section with none of my tables is left out.
+ * end, even under a floor filter. Under Mine a section with none of my tables is left out. 02q §3.5 H-2: Mine also
+ * shows nobody's tables on my floors: they are mine to take.
  */
 export function sectionsOf(map: TableMapBody | null, o: { floor_id: string | null; filter: MapFilter; staffId: string | null }): Section[] {
   if (map === null) return [];
-  const keep = (tiles: MapTile[]) => (o.filter === 'mine' ? tiles.filter((t) => isMine(t, o.staffId)) : tiles);
+  const floors = o.filter === 'mine' ? myFloors(map, o.staffId) : null;
+  const keep = (tiles: MapTile[], floor_id: string | null = null) =>
+    o.filter === 'mine' ? tiles.filter((t) => isMine(t, o.staffId) || (o.staffId !== null && isNobodys(t) && (floors === null || (floor_id !== null && floors.has(floor_id))))) : tiles;
   const out: Section[] = [];
   const archived: MapTile[] = [];
   for (const floor of map.floors) {
@@ -43,10 +47,10 @@ export function sectionsOf(map: TableMapBody | null, o: { floor_id: string | nul
     const named = floor.zones.filter((z) => z.zone_id !== null);
     const none = floor.zones.filter((z) => z.zone_id === null);
     for (const zone of named) {
-      const tiles = keep(zone.tables);
+      const tiles = keep(zone.tables, floor.floor_id);
       if (tiles.length > 0) out.push({ key: `${floor.floor_id}:${zone.zone_id ?? ''}`, kind: 'zone', name: zone.name, tiles });
     }
-    const loose = keep(none.flatMap((z) => z.tables));
+    const loose = keep(none.flatMap((z) => z.tables), floor.floor_id);
     if (loose.length > 0) out.push({ key: `${floor.floor_id}:none`, kind: 'none', name: null, tiles: loose });
   }
   const tail = keep(archived);
@@ -184,10 +188,37 @@ export function callsOf(rows: readonly MapAlertRow[], tiles: readonly MapTile[])
   return out.sort((a, b) => b.raised_at - a.raised_at);
 }
 
+/** 02q §8.2: the open alerts of guests on this device: an order that came, one that did not go, a call. */
+export interface GuestItem {
+  alert_id: string;
+  table_id: string;
+  kind: 'qr' | 'qr_not_sent' | 'guest' | 'guest_dirty' | 'guest_bill';
+  raised_at: number;
+  items: number | null;
+  /** a call: the owner's word for it ("Water") */
+  word: string | null;
+  /** what did not go (QA P3-6) */
+  dishes: ReadonlyArray<{ name: string; quantity: number }>;
+}
+/** by the lock key the hub chose (§6.5) */
+const guestKind = (row: MapAlertRow): GuestItem['kind'] | undefined => {
+  if (row.kind === 'guest_order') return 'qr';
+  if (row.kind !== 'guest_call') return undefined;
+  if (row.lock.kind_label_key === 'alert.guest_call.lock_bill') return 'guest_bill';
+  return row.lock.kind_label_key === 'alert.guest_call.lock_shortcut' ? 'guest' : row.lock.kind_label_key === 'alert.guest_call.lock_dirty' ? 'guest_dirty' : 'qr_not_sent';
+};
+export function guestItemsOf(rows: readonly MapAlertRow[], tiles: readonly MapTile[]): GuestItem[] {
+  return rows.flatMap((row) => {
+    const kind = guestKind(row);
+    const tile = kind === undefined || row.state !== 'open' ? null : byTableCode(row.lock.table_code, tiles);
+    return kind === undefined || tile === null ? [] : [{ alert_id: row.alert_id, table_id: tile.table_id, kind, raised_at: row.raised_at, items: row.card?.details?.quantity ?? null, word: kind === 'guest' || kind === 'guest_bill' ? (row.card?.details?.reason ?? null) : null, dishes: row.card?.details?.lines ?? [] }];
+  });
+}
+
 // ------------------------------------------------------------------------------------------------- Needs you
 
 /** ⚠️ 02a v1.1.32 DN-97 (QA24-4): + `with_you` — the tile's With you face, for every seating (was: only a paid one's `clean` row) */
-export type NeedsKind = 'ready' | 'late' | 'with_you' | 'naan' | 'bill' | 'call' | 'ordering' | 'approval' | 'clean';
+export type NeedsKind = 'ready' | 'late' | 'with_you' | 'naan' | 'bill' | 'call' | 'ordering' | 'approval' | 'clean' | 'qr' | 'qr_not_sent' | 'nobody' | 'guest' | 'guest_dirty';
 
 export interface NeedsItem {
   key: string;
@@ -202,6 +233,8 @@ export interface NeedsItem {
   mine?: boolean;
   /** who: the holder (bill, for tables that are not mine), the caller (call), the person ordering (ordering) */
   who?: string | null;
+  /** 02q §3.4 (QA P3-6): qr_not_sent — what did not go */
+  dishes?: GuestItem['dishes'];
   /** ⚠️ DN-G3: ready — the dishes at the pass; clean while food is pending — the items still to come */
   count?: number;
   /** ⚠️ DN-G3 (02a v1.1.13 TQ1-3 `food_pending`): a paid seating's one row reads "Paid · food coming · n items" until
@@ -217,6 +250,8 @@ export interface NeedsItem {
   at?: number | null;
   /** ⚠️ DN-G18: approval — the request's kind (void / comp / discount); information only */
   approval?: ApprovalKind;
+  /** 02q B-1: guest — the owner's word for the call; bill — the payment mode the guests chose */
+  word?: string;
   /** ⚠️ 01d v1.3.36 QA23-3: approval — the request's alert (its Approve / Reject on the approver's own device) */
   alert_id?: string;
   /** ⚠️ 01d v1.3.36 QA23-3: approval — this person answers it on this device (shell.answerHere) */
@@ -253,7 +288,8 @@ export function approvalsOf(rows: readonly MapAlertRow[], tiles: readonly MapTil
 // waiting, Bill asked, calls, someone ordering, approvals (Floor now only), then the paid seatings' row (Paid · food
 // coming, else To clean).
 // ⚠️ 02a v1.1.32 DN-97 (QA24-4): With you right after Food ready
-const ORDER: NeedsKind[] = ['ready', 'with_you', 'late', 'naan', 'bill', 'call', 'ordering', 'approval', 'clean'];
+// 02q §8.2: a guest's order that did not go, a table nobody has taken, a new guest's order
+const ORDER: NeedsKind[] = ['ready', 'with_you', 'late', 'qr_not_sent', 'guest', 'guest_dirty', 'nobody', 'qr', 'naan', 'bill', 'call', 'ordering', 'approval', 'clean'];
 
 /** DN-8: "Karahi lands {t} · send naan now?" once the karahi is about 3 minutes away (or already due). */
 const NAAN_LEAD_MS = 3 * 60_000;
@@ -276,6 +312,7 @@ export function needsYou(o: {
   nowMs: number;
   calls: ReadonlyArray<{ alert_id: string; table_id: string; requester: string | null; raised_at: number }>;
   approvals?: readonly ApprovalItem[];
+  guests?: readonly GuestItem[];
 }): NeedsItem[] {
   const items: NeedsItem[] = [];
   // ⚠️ 02b v1.0.41 QA7-23 (R7-23): a joined table has one tile per table — "T4 + T5" is one line per need, counted
@@ -287,6 +324,11 @@ export function needsYou(o: {
     if (seen.has(key)) return;
     seen.add(key);
     items.push({ key: `${kind}:${t.table_id}`, kind, table_id: t.table_id, seating_id: t.seating_id, name: tileName(t), minutes: null, ...extra });
+  };
+  // 02q §3.11: how the guests said they pay, while they ask from the phone
+  const pays = (t: MapTile): Partial<NeedsItem> => {
+    const word = o.guests?.find((g) => g.kind === 'guest_bill' && o.tiles.some((x) => x.table_id === g.table_id && group(x) === group(t)))?.word ?? null;
+    return word === null ? {} : { word };
   };
   const billAge = (t: MapTile) => (t.bill_requested_at === null ? null : minutesSince(t.bill_requested_at, o.nowMs));
   // ⚠️ 02a v1.1.32 DN-97 (QA24-4 MINOR): THE seating's food row is its tile's face (FloorTile `tileFace`, THE table
@@ -308,20 +350,34 @@ export function needsYou(o: {
     const mine = isMine(t, o.staffId);
     if (o.role === 'taker') {
       if (mine) faceRow(t, { mine: true });
-      else if (o.everyone === true) faceRow(t, { mine: false, who: t.holder?.name ?? null });
+      else if (o.everyone === true) faceRow(t, { mine: false, who: whose(t) });
       const promise = t.next_promise_ms ?? null;
       /* ⚠️ 02a v1.1.17 DN-32 (QA2 D2-7): only a naan-after-karahi round asks for "send naan" */ if (mine && (t.naan_held_orders ?? 0) > 0 && t.state !== 'NEEDS_CLEANING' && (promise === null || promise - o.nowMs <= NAAN_LEAD_MS)) add(t, 'naan', { at: promise, mine: true });
-      if (billAsked(t) && mine) add(t, 'bill', { minutes: billAge(t), mine: true });
-      else if (billAsked(t) && o.everyone === true) add(t, 'bill', { minutes: billAge(t), mine: false, who: t.holder?.name ?? null });
+      if (billAsked(t) && mine) add(t, 'bill', { minutes: billAge(t), mine: true, ...pays(t) });
+      else if (billAsked(t) && o.everyone === true) add(t, 'bill', { minutes: billAge(t), mine: false, who: whose(t) });
       if (t.lock !== null && !t.lock.mine && t.assignee?.staff_id === o.staffId && t.holder?.staff_id !== o.staffId) add(t, 'ordering', { who: t.lock.name });
     } else if (o.role === 'manager') {
-      faceRow(t, { mine, who: mine ? null : (t.holder?.name ?? null) });
-      if (billAsked(t)) add(t, 'bill', { minutes: billAge(t), mine: false, who: t.holder?.name ?? null });
+      faceRow(t, { mine, who: mine ? null : whose(t) });
+      if (billAsked(t)) add(t, 'bill', { minutes: billAge(t), mine: false, who: whose(t) });
     } else if (o.role === 'cashier') {
-      if (billAsked(t)) add(t, 'bill', { minutes: billAge(t), mine: false, who: t.holder?.name ?? null });
+      if (billAsked(t)) add(t, 'bill', { minutes: billAge(t), mine: false, who: whose(t) });
       if (t.state === 'NEEDS_CLEANING') faceRow(t);
     } else if (t.state === 'NEEDS_CLEANING') {
       faceRow(t);
+    }
+  }
+  if (o.role === 'taker' || o.role === 'manager') {
+    for (const t of o.tiles) if (!t.archived && isNobodys(t) && t.state !== 'NEEDS_CLEANING') add(t, 'nobody', { minutes: t.opened_at === null ? null : minutesSince(t.opened_at, o.nowMs) });
+    for (const g of o.guests ?? []) {
+      const t = o.tiles.find((x) => x.table_id === g.table_id);
+      if (g.kind === 'guest_bill') continue; // its row is "Bill asked"
+      if (t === undefined || t.archived || (g.kind === 'qr' && isNobodys(t))) continue; // that table has its own row
+      // two different calls of one table are two rows, each with its own Done
+      if (g.kind === 'guest') {
+        items.push({ key: `guest:${g.alert_id}`, kind: 'guest', table_id: t.table_id, seating_id: t.seating_id, name: tileName(t), minutes: minutesSince(g.raised_at, o.nowMs), alert_id: g.alert_id, ...(g.word === null ? {} : { word: g.word }) });
+        continue;
+      }
+      add(t, g.kind, { minutes: minutesSince(g.raised_at, o.nowMs), alert_id: g.alert_id, ...(g.items === null ? {} : { count: g.items }), ...(g.dishes.length === 0 ? {} : { dishes: g.dishes }) });
     }
   }
   if (o.role === 'manager') {
@@ -346,8 +402,9 @@ export function needsYou(o: {
   const lateRow = new Set(items.filter((i) => i.kind === 'late' || i.kind === 'ready' || i.kind === 'with_you').map((i) => o.tiles.find((x) => x.table_id === i.table_id)?.seating_id ?? i.table_id));
   const once = items.filter((item) => {
     const tile = o.tiles.find((x) => x.table_id === item.table_id);
-    if (item.kind === 'clean' && item.food === true && lateRow.has(tile?.seating_id ?? item.table_id)) return false;
-    const key = item.kind === 'call' || item.kind === 'approval' ? item.key : `${item.kind}:${tile?.seating_id ?? item.table_id}`;
+    // 02q §8.2 (QA P3-9): and nobody's table: that row says whose it is
+    if ((item.kind === 'nobody' || (item.kind === 'clean' && item.food === true)) && lateRow.has(tile?.seating_id ?? item.table_id)) return false;
+    const key = item.kind === 'call' || item.kind === 'approval' || item.kind === 'guest' ? item.key : `${item.kind}:${tile?.seating_id ?? item.table_id}`;
     if (seenRow.has(key)) return false;
     seenRow.add(key);
     return true;
@@ -435,10 +492,10 @@ export function myFloors(map: TableMapBody | null, staffId: string | null): Read
   return out.size === 0 ? null : out;
 }
 
-/** Mine on the dine-in floor = my tables (held or assigned) and the free tables — ⚠️ 02a v1.1.17 DN-41: on my floors only
+/** Mine on the dine-in floor = my tables (held or assigned), the free tables and nobody's (02q H-2) — ⚠️ 02a v1.1.17 DN-41: on my floors only
  *  (`onMyFloor` false = the tile's floor is not one of mine). */
 export const mineOrFree = (tile: MapTile, staffId: string | null, onMyFloor = true): boolean =>
-  (onMyFloor && tile.state === 'FREE' && !tile.archived) || isMine(tile, staffId);
+  (onMyFloor && (tile.state === 'FREE' || isNobodys(tile)) && !tile.archived) || isMine(tile, staffId);
 
 /**
  * ⚠️ 02a-DINE DN-1, DN-G15, DN-G17 (lane U1a): the floor's sections — per configured floor, its named zones in setup

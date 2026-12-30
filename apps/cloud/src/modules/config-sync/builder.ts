@@ -1,3 +1,4 @@
+import { selectSnapshotTableQr } from '../table-qr/service.js';
 import { selectSnapshotDelivery } from '../delivery-settings/service.js';
 import { selectForms } from '../forms/repository.js';
 import { selectSnapshotOrdering } from '../stock-ordering/repository.js';
@@ -213,6 +214,8 @@ export async function buildSnapshotBody(
       variant_group_id: string | null;
       sale_unit: string;
       requires_weighing: boolean;
+      serves?: { min: number; max: number } | null;
+      companions?: Array<{ item_id: string; quantity: number }> | null;
       station_id: string;
       stock_time_ms: number | null;
       stock_program_id: string | null;
@@ -223,13 +226,24 @@ export async function buildSnapshotBody(
             m.tax_class_id, m.serve_mode, m.prep_buffer_ms, m.cook_time_ms, m.stock_time_ms, m.out_of_stock_behaviour,
             m.sale_unit, m.requires_weighing, r.station_id, r.program_id, r.stock_program_id,
             m.weight_pct, m.max_early_ms, m.max_carry_ms, m.max_late_ms, m.adjust_time_ms, m.is_ready_item,
-            m.max_delay_ms, m.max_delay_unlimited -- 01a v2.7.5 MD-5 (STAB-7): always sent
+            m.max_delay_ms, m.max_delay_unlimited, -- 01a v2.7.5 MD-5 (STAB-7): always sent
+            m.serves, -- 02q P-3
+            (SELECT json_agg(json_build_object('item_id', c.companion_item_id, 'quantity', c.quantity) ORDER BY c.sort_order)
+               FROM menu_item_companions c WHERE c.tenant_id = m.tenant_id AND c.item_id = m.item_id) AS companions -- 01a CP-4
        FROM item_routes r
        JOIN menu_items m ON m.tenant_id = r.tenant_id AND m.item_id = r.item_id
       WHERE r.tenant_id = $1 AND r.branch_id = ANY($2) AND r.branch_id = $3 AND m.archived_at IS NULL
       ORDER BY m.sort_order, m.item_id`,
     [branchId],
   );
+  const byPiece = new Set(items.filter((i) => i.sale_unit === 'piece' && !i.requires_weighing).map((i) => i.item_id));
+  for (const item of items) {
+    if (item.serves === null) delete item.serves; // 02q P-3: absent = not said
+    // 01a CP-4: targets of this snapshot that are sold by the piece; absent = none
+    const offered = (item.companions ?? []).filter((c) => byPiece.has(c.item_id));
+    if (offered.length > 0) item.companions = offered;
+    else delete item.companions;
+  }
   const windows = await scoped.query<WindowRow>(
     `SELECT w.item_id, w.category_id, w.start_ms, w.end_ms FROM availability_windows w
       WHERE w.tenant_id = $1
@@ -338,6 +352,8 @@ export async function buildSnapshotBody(
   const { forms } = await selectForms(level, branchId);
   // ⚠️ 12 v1.3 (01a row A-1): the delivery key, one statement (30); absent when the branch has no delivery config
   const delivery = await selectSnapshotDelivery(level, branchId);
+  // 02q §5.3: the table_qr key, one statement; absent while the owner has never saved it
+  const tableQr = await selectSnapshotTableQr(level, branchId, { items: new Set(items.map((i) => i.item_id)), deals: new Set(dealRows.map((d) => d.deal_id)), categories: new Set(categories.map((c) => c.category_id)) });
 
   // §4.6: by toLowerCase() name, then id, in JavaScript string order (never the database collation).
   stockItems.sort((a, b) => compare(a.name.toLowerCase(), b.name.toLowerCase()) || compare(a.stock_item_id, b.stock_item_id));
@@ -586,6 +602,7 @@ export async function buildSnapshotBody(
     ordering,
     forms,
     ...(delivery !== undefined ? { delivery } : {}),
+    ...(tableQr !== undefined ? { table_qr: tableQr } : {}),
   };
 }
 

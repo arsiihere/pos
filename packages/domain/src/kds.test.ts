@@ -52,6 +52,8 @@ describe('[03b §4.4] kds types', () => {
       moved_from?: string; // ⚠️ 03b v1.0.16 §3.10 D7 (R3-M-1)
       weight_pending?: boolean; // ⚠️ 03b v1.0.23 KQ1-4
       paid?: boolean; // ⚠️ 03b v1.0.23 KQ1-3
+      qr?: true; // 02q §8.2
+      wanted_g?: number; // 02q §3.9
     }>();
     const line: LineDetail = {
       order_item_id: 'L1',

@@ -312,6 +312,22 @@ describe('02b additive order-event fields (03a v1.2 §4.2; 01c v1.1.2 C-1)', () 
     expect(payloadSchema('OrderPlaced', 1).safeParse({ ...examples.OrderPlaced, has_phone: 'yes' }).success).toBe(false);
   });
 
+  it('[02q §5.2] OrderPlaced.guest and the guest fields of ItemAdded are optional; absent they add nothing', () => {
+    const placed = payloadSchema('OrderPlaced', 1);
+    const guest = { visit_id: 'V1', member_id: 'M1' };
+    expect(placed.parse({ ...examples.OrderPlaced, guest })).toMatchObject({ guest });
+    expect(placed.parse(examples.OrderPlaced)).not.toHaveProperty('guest');
+    for (const bad of [{}, { visit_id: 'V1' }, { ...guest, name: 'Ali' }, null]) expect(placed.safeParse({ ...examples.OrderPlaced, guest: bad }).success).toBe(false);
+
+    const added = payloadSchema('ItemAdded', 1);
+    const fields = { wanted_g: 1000, suggested_from: 'I1', guest_units: [{ member_id: 'M1', units: 2 }] };
+    expect(added.parse({ ...examples.ItemAdded, ...fields })).toMatchObject(fields);
+    for (const key of Object.keys(fields)) expect(added.parse(examples.ItemAdded)).not.toHaveProperty(key);
+    for (const bad of [{ wanted_g: 0 }, { wanted_g: 1.5 }, { guest_units: [{ member_id: 'M1', units: 0 }] }]) {
+      expect(added.safeParse({ ...examples.ItemAdded, ...bad }).success).toBe(false);
+    }
+  });
+
   it('[02b §5] OrderPlaced token is a positive int; a string, 0, or a fraction is refused', () => {
     const schema = payloadSchema('OrderPlaced', 1);
     expect(schema.safeParse({ ...examples.OrderPlaced, token: 1 }).success).toBe(true);

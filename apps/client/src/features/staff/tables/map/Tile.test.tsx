@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { mount, type Mounted } from '../../../../../test/dom';
-import { setLanguage } from '../../../../i18n';
+import { setLanguage, t } from '../../../../i18n';
 import type { MapTile } from '../contracts';
 import { Tile } from './Tile';
 
@@ -47,6 +47,16 @@ function show(t: MapTile, extra: Partial<Parameters<typeof Tile>[0]> = {}) {
 }
 
 describe('[02a §8 Table map] tile', () => {
+  it.each([
+    ['en', "Nobody's table"],
+    ['ur', null],
+  ] as const)('[02q §8.2; QA P1-28] a table that a guest opened says Nobody\'s table on the phone tile too, with no circle that reads like a holder (%s)', (lang, words) => {
+    setLanguage(lang);
+    const { button } = show(tile({ state: 'SEATED', seating_id: 'S1', opened_at: OPENED, primary_table_id: 'TB1', holder: { staff_id: 'unclaimed', name: null }, assignee: BILAL }));
+    expect(button.querySelector('[data-nobodys]')?.textContent).toBe(words ?? t('tables.nobodys'));
+    expect(button.querySelector('.tav')).toBeNull();
+  });
+
   it('[02a §8] every tile carries data-table="<table_id>" (01d v1.3 §3.13.5), free, seated and archived', () => {
     for (const t of [tile(), tile({ table_id: 'TB7', state: 'SEATED', seating_id: 'S7', opened_at: OPENED, primary_table_id: 'TB7' }), tile({ table_id: 'TB9', archived: true })]) {
       const { button } = show(t);

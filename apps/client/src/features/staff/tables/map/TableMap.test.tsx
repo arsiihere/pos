@@ -261,8 +261,14 @@ describe('[02a-DINE U1a] the Dine in floor (tablet, kiosk)', () => {
     const c = show(s);
     expect(tileOf(c, 'F6')?.querySelector('.dn-t__mark--q')?.textContent).toBe('Waiting to send');
     expect(c.textContent).not.toContain('Call sent');
-    act(() => s.localFlags.markCallSent('F4', NOW - 2 * 60_000));
-    expect(tileOf(c, 'F4 + F5')?.querySelector('.dn-t__marks')?.textContent).toBe('Call sent · 2 min');
+    const flag = () => tileOf(c, 'F4 + F5')?.querySelector('.dn-t__marks')?.textContent ?? '';
+    act(() => s.localFlags.markCallSent('F4', NOW - 2 * 60_000, 'S4'));
+    expect(flag()).toBe('Call sent · 2 min');
+    // ⚠️ 02a v1.1.38 LF-3 (02q QA P1-20): the hub's call is over after 5 minutes; a call for earlier guests never shows
+    act(() => s.localFlags.markCallSent('F4', NOW - 5 * 60_000, 'S4'));
+    expect(flag()).not.toContain('Call sent');
+    act(() => s.localFlags.markCallSent('F4', NOW - 60_000, 'S-EARLIER'));
+    expect(flag()).not.toContain('Call sent');
     expect(tileOf(c, 'OLD')?.hasAttribute('data-archived')).toBe(true);
   });
 

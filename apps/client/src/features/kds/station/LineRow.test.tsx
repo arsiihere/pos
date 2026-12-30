@@ -53,6 +53,17 @@ describe('[03b §3.3] line row', () => {
     expect(show({ row: row('B') }).querySelector('.kl__band')).toBeNull();
   });
 
+  it('[02q §8.2, §3.9] a guest\'s round says QR beside the table, and the weight that was asked for until it is weighed', () => {
+    let card = show({ row: row('A', {}, { qr: true, sale_unit: 'g', quantity: null, weight_pending: true, wanted_g: 1000 }) });
+    expect(card.querySelector('[data-qr]')?.textContent).toBe('QR');
+    expect(card.textContent).toContain('ABOUT 1 kg');
+    expect(card.textContent).toContain('Weigh first');
+    m.unmount();
+    card = show({ row: row('B') });
+    expect(card.querySelector('[data-qr]')).toBeNull();
+    expect(card.textContent).not.toContain('ABOUT');
+  });
+
   it('[03b §3.3] content: identifier kinds, units x item, for / deal, options, notes, Ready-made, return reason, moved time', () => {
     let card = show({
       row: row('A', {}, { identifier: { kind: 'token', token: 12, date: '2026-11-10' }, options: ['No onion', '2 x Extra butter'], kitchen_note: 'less spicy', order_note: 'birthday', for_parent: 'Chicken Karahi Full', from_stock: true }),

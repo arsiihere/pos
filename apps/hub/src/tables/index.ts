@@ -14,6 +14,7 @@ import { registerOpenTable } from './commands/open-table.js';
 import { registerLockCommands } from './commands/lock-commands.js';
 import './kinds.js'; // §11 step 12 (AD-5): the kinds are defined at this module's load, before boot replays projections
 import { registerRequestTableHandover } from './commands/request-table-handover.js';
+import { registerClaimTable } from './commands/claim-table.js'; // 02q H-2
 import { registerHolderCommands } from './commands/holder-commands.js';
 import { registerMoveTable } from './commands/move-table.js';
 import { registerMergeTables } from './commands/merge-tables.js';
@@ -53,6 +54,7 @@ export function registerTables(app: FastifyInstance, deps: HubDeps): void {
   // wave 2 lane B (table_handover kind, handover, holder commands)
   registerRequestTableHandover(app);
   registerHolderCommands(app);
+  registerClaimTable(app); // 02q H-2
 
   // wave 2 lane C (move, merge, split)
   registerMoveTable(app);

@@ -3,6 +3,9 @@ import type { CommandOptions } from '../api';
 import type {
   CallWaiterPayload,
   CallWaiterResult,
+  ChoosingGuests,
+  TableCall,
+  TablePhones,
   ForceMovePayload,
   ForceReleasePayload,
   HandoverCandidatesBody,
@@ -39,6 +42,10 @@ export function createTablesApi(staff: StaffTransport): TablesApi {
     markTableOrdering: cmd<{ table_id: string; on: boolean }, { ordering: boolean; staff_id?: string }>('MarkTableOrdering'),
     forceReleaseTableLock: cmd<ForceReleasePayload, { released: boolean }>('ForceReleaseTableLock'),
     takeOverTable: cmd<SeatingRef, { changed: boolean }>('TakeOverTable'),
+    removeGuestPhone: cmd<{ visit_id: string; member_id: string }, { removed: boolean }>('RemoveGuestPhone'),
+    pauseGuestOrders: cmd<{ table_id: string; paused: boolean }, { paused: boolean }>('PauseGuestOrders'),
+    closeGuestCall: cmd<{ alert_id: string }, { done: boolean }>('CloseGuestCall'),
+    claimTable: cmd<SeatingRef, { holder_staff_id: string }>('ClaimTable'),
     forceMoveTable: cmd<ForceMovePayload, { changed: boolean }>('ForceMoveTable'),
     requestTableHandover: cmd<HandoverPayload, { alert_id: string }>('RequestTableHandover'),
     moveTable: cmd<MoveTablePayload, { primary_table_id: string }>('MoveTable'),
@@ -51,5 +58,6 @@ export function createTablesApi(staff: StaffTransport): TablesApi {
       staff.query<TableMapBody>(floor_id === undefined ? '/queries/table-map' : `/queries/table-map?floor_id=${encodeURIComponent(floor_id)}`),
     handoverCandidates: (table_id: string) =>
       staff.query<HandoverCandidatesBody>(`/queries/handover-candidates?table_id=${encodeURIComponent(table_id)}`),
+    tableGuests: (table_id: string) => staff.query<{ choosing: ChoosingGuests | null; calls?: TableCall[] } & Partial<TablePhones>>(`/queries/table-guests?table_id=${encodeURIComponent(table_id)}`),
   };
 }

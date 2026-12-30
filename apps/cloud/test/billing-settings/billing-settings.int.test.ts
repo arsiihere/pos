@@ -133,9 +133,8 @@ beforeAll(async () => {
   // ⚠️ 12 v1.3 A-1: to 0036 (was 0035), as the builder reads the delivery tables
   // ⚠️ 08 v1.4.7 E4-1 (01a A-5): to 0038, as the builder reads inventory_count_at_close
   // ⚠️ 14 v0.3 C-1: to 0040 (was 0038), as the builder reads suppliers
-  // 15 v0.3 C-1: to 0041 (was 0040), as the builder reads order_approval_over_minor and the ordering tables; to 0042: receive_prefilled
-  // 17 v0.4 §3: to 0044 (was 0042), as the builder reads branch_forms
-  ({ pool } = await scratchDatabaseAt(44));
+  // 02q §5.3, 15 v0.3 C-1, 17 v0.4 §3: to the newest, as the builder reads the ordering tables, receive_prefilled, table_qr_settings, menu_items.serves menu_media and branch_forms
+  ({ pool } = await scratchDatabaseAt(47));
   app = buildCloudServer({ pool, env, clock, ids: seedIds('A'), secrets: testSecrets(), release: '0.0.0' });
   await app.ready();
   pk = await tenant('PKR', 'pk');

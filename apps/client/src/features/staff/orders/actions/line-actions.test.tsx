@@ -381,6 +381,16 @@ describe('[02b §8 Table view] line actions', () => {
     expect([gramsOf('0.05'), gramsOf('50'), gramsOf('0.04'), gramsOf('50.05'), gramsOf('1.2'), gramsOf('')]).toEqual([50, 50_000, null, null, 1200, null]);
   });
 
+  it('[02q §3.9] a guest\'s weighed line: what was asked is said, never filled in', () => {
+    const fish = sline('Fish', { name: 'Fish', item_id: 'FISH', sale_unit: 'g', quantity: null, line_total_minor: null, refundable_minor: 0, billed_minor: 0, wanted_g: 1000 });
+    const s = setup(dineIn([fish]), { weighed: ['FISH'] });
+    s.select('Fish');
+    s.m.click(s.m.button('Enter weight', s.ctrl()!));
+    const dlg = s.m.container.querySelector('.dlg')!;
+    expect(dlg.textContent).toContain('The guest asked for 1 kg');
+    expect((s.m.button('Save', dlg) as HTMLButtonElement).disabled).toBe(true);
+  });
+
   it('[02b §3.6] Enter weight only for requires_weighing lines; ml in L', () => {
     // a g line that is not weighed (fixed portion): no weight entry
     const portion = sline('Raita', { item_id: 'RAITA', sale_unit: 'g', quantity: 250 });
@@ -463,5 +473,8 @@ describe('[02b §8 Table view] line actions', () => {
 describe('[02b §3.6] weight errors', () => {
   it('[02b §3.6] LINE_NOT_WEIGHED → "This item is not weighed"', () => {
     expect(orderErrorKey({ kind: 'api', status: 409, code: 'LINE_NOT_WEIGHED', details: {} })).toBe('line.err.not_weighed');
+    // ⚠️ 02b v1.0.71 LF-2 (02q QA P1-5)
+    expect(orderErrorKey({ kind: 'api', status: 409, code: 'ITEM_WRONG_STAGE', details: { stage: 'weight_pending' } })).toBe('ph.weigh_first');
+    expect(orderErrorKey({ kind: 'api', status: 409, code: 'ITEM_WRONG_STAGE', details: { stage: 'added' } })).toBe('line.err.stage');
   });
 });

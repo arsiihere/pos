@@ -548,3 +548,4 @@
 .dk-kv--sup > div:first-child { flex: 1 1 7em; }
 .dk-kv--sup.is-change > div:first-child { flex-basis: 100%; }
 [lang="ur"] .dk-kv.dk-kv--sup { padding-block: 8px; line-height: 40px; } /* 08e P7-25, picture 42: Urdu letters stand clear of the next line and of the row's line */
+[lang="ur"] .dk-root .tk-banner:is([data-guest-sending], [data-guest-added]) > span { line-height: 1.9; } /* 02q S-1a: two or three lines of Nastaliq */

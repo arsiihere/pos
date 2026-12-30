@@ -108,7 +108,7 @@ const rows = (db: Database.Database, action: string) =>
 const MAPPED_EVENT_TYPES = [
   'AlertRaised', 'RequestAnswered', 'RequestWithdrawn', 'RequestPinFailed', 'ItemVoided', 'ItemMovedToStock', 'ItemRemoved',
   'LineComped', 'ItemReturned', 'OrderLinesAdded', 'LineWeightSet', 'OrderBoosted', 'OrderCancelled', 'BusinessDayOpened',
-  'BusinessDayClosed', 'TableLockReleased', 'TableHolderChanged', 'StaffPinLockedOut', 'DevicePinLockedOut', 'PinLockoutCleared',
+  'BusinessDayClosed', 'TableLockReleased', 'TableHolderChanged', 'GuestOrdersPaused', 'TableQrCodeSet', 'StaffPinLockedOut', 'DevicePinLockedOut', 'PinLockoutCleared',
   'DevicePaired', 'DeviceRevoked', 'DevicePairingTokenGenerated', 'DeviceProfileSet' /* 05a row A-1 */, 'StationPauseSet', 'StationCapacitySet', 'ItemMadeAvailable',
   'ItemMadeUnavailable', 'AlertClosed', 'StockSet', 'StockAdded', 'ZoneStockSet', 'ZoneStockAdded', 'StockTransferredOut',
   'SessionStarted', 'DeviceTokenRotated' /* 04 v1.0.11 (QA28 HA-4): admin_signed_in, device_token_rotated */,

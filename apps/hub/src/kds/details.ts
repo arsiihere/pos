@@ -40,6 +40,8 @@ interface Row {
   placed_by_name: string | null;
   part_of: string | null; // 03b v1.0.11 (STAB-5): order_lines.part_of (02b v1.0.20)
   weight_pending: 0 | 1; // ⚠️ 03b v1.0.23 KQ1-4 (D1-9): line_total_minor IS NULL (02b §3.6 Weigh later)
+  wanted_g: number | null; // 02q §3.9
+  qr: 0 | 1; // 02q §8.2
   parent_kind: Row['line_kind'] | null;
   parent_name: string | null;
   children: string; // JSON [{ id, name, live }] of the line's option children
@@ -55,7 +57,7 @@ interface Row {
 
 const SQL = `
 SELECT l.order_item_id, l.order_id, l.line_kind, l.name, l.sale_unit, l.quantity, l.units - l.removed_units - l.voided_units AS live_units,
-       l.kitchen_note, l.options_json, l.part_of, (l.line_total_minor IS NULL) AS weight_pending, o.order_type, o.business_date, o.token, o.car_number, o.car_type, o.order_note,
+       l.kitchen_note, l.options_json, l.part_of, (l.line_total_minor IS NULL) AS weight_pending, l.wanted_g, (o.guest_member_id IS NOT NULL) AS qr, o.order_type, o.business_date, o.token, o.car_number, o.car_type, o.order_note,
        s.display_name AS placed_by_name,
        p.line_kind AS parent_kind, p.name AS parent_name,
        (SELECT json_group_array(json_object('id', c.order_item_id, 'name', c.name, 'live', c.units - c.removed_units - c.voided_units))
@@ -223,6 +225,8 @@ export function buildLineDetails(db: Database.Database, state: EngineState, orde
       // ⚠️ 03b v1.0.23 KQ1-4 (D1-9) same statement; KQ1-3 (D1-3) the engine mark (memory)
       weight_pending: r.weight_pending === 1,
       paid: line.mark === 'paid',
+      ...(r.qr === 1 ? { qr: true as const } : {}),
+      ...(r.wanted_g !== null && r.weight_pending === 1 ? { wanted_g: r.wanted_g } : {}),
     });
   }
   return out;

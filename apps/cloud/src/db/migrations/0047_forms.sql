@@ -10,7 +10,7 @@ CREATE TABLE branch_forms (
   FOREIGN KEY (tenant_id, branch_id) REFERENCES branches (tenant_id, branch_id)
 );
 
--- the list of 0041 (0042 and 0043 do not set it) + branch_forms
+-- the list of 0044_menu_media (0045 and 0046 do not set it) + branch_forms
 ALTER TABLE config_audit DROP CONSTRAINT config_audit_entity_check;
 ALTER TABLE config_audit ADD CONSTRAINT config_audit_entity_check CHECK (entity IN (
   'floor','table','station','batch_program','tax_class','category','menu_item','item_route','branch_settings',
@@ -24,4 +24,6 @@ ALTER TABLE config_audit ADD CONSTRAINT config_audit_entity_check CHECK (entity 
   'delivery_price_keep',
   'supplier',
   'stock_item_ordering',
+  'table_qr',
+  'menu_photo',
   'branch_forms'));

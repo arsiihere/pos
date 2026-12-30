@@ -38,6 +38,15 @@ function render(pages: Record<string, AuditPage | 'network'>, staff: Array<{ sta
 }
 
 describe('[04 §8; V17] CSV', () => {
+  it('QA P4-17 [02q X-8]: a guest stands there as a word in the language of the screen, in the log and in the file', async () => {
+    const row = { ...entry(), actor_staff_id: 'guest', actor_name: null };
+    const { mm } = render({ first: { entries: [row], next_cursor: null } as unknown as AuditPage });
+    await flush();
+    expect(mm.container.querySelector('.who')?.textContent).toBe('GGuest');
+    setLanguage('ur');
+    expect(csvOf([row], OFFSET)).toContain('مہمان');
+  });
+
   it('one header row and one line per entry, in the screen words; quotes, commas and formula starts are made safe', () => {
     const csv = csvOf([ROWS[0]!, entry({ seq: 2, reason: 'other: =SUM(A1), "late"', actor_name: '=Ali, Jr', outcome: null, amount_minor: 1250 })], OFFSET);
     const lines = csv.split('\r\n');

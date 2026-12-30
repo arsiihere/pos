@@ -2,6 +2,7 @@ import type { TableState } from '@pos/domain';
 import type { MessageKey } from '../../../../i18n';
 import type { Permissions } from '../../shell/permissions';
 import type { MapTile } from '../contracts';
+import { isNobodys } from '../nobody';
 import { paidState } from '../paid-state';
 
 // 02a §8 Table sheet, Rules (R5), Offline; §3.15 (02-S06 frames TableSheet, …Assignee, …Other, …Waiter, …Manager,
@@ -14,6 +15,8 @@ export type ActionId =
   | 'take_order'
   | 'add_items'
   | 'take_over'
+  // 02q §3.5 H-2: "I'll take it" on a table of nobody
+  | 'claim'
   | 'mark_clean'
   | 'bill'
   | 'call'
@@ -41,7 +44,7 @@ export interface SheetAction {
   busy?: boolean;
 }
 
-export type SheetTitle = { kind: 'mine' } | { kind: 'theirs'; name: string } | { kind: 'clean' } | { kind: 'free' };
+export type SheetTitle = { kind: 'mine' } | { kind: 'theirs'; name: string } | { kind: 'nobody' } | { kind: 'clean' } | { kind: 'free' };
 
 export interface SheetModel {
   title: SheetTitle;
@@ -95,6 +98,7 @@ export function sheetModel(tile: MapTile, me: string | null, perms: Permissions,
   if (tile.seating_id === null) return model({ kind: 'free' }, takeOrder ? act('take_order') : null, [], [], takeOrder ? null : 'waiter');
 
   const mine = me !== null && tile.holder?.staff_id === me;
+  const nobodys = isNobodys(tile);
 
   // ⚠️ 02a v1.1.18 DN-48 (QA12-1): paying closes the bill, never the table. The paid seating keeps the U3 sheet: Start a
   // new bill (as Add: the holder or take-order-anywhere; needs the hub — a queued SubmitOrder on a paid seating is
@@ -102,8 +106,8 @@ export function sheetModel(tile: MapTile, me: string | null, perms: Permissions,
   // coming" never does (DN-47's paidState, the one rule).
   if (tile.state === 'NEEDS_CLEANING') {
     const clean = cleanGrant ? act('mark_clean') : null;
-    const newBill = takeOrder && (mine || anywhere) ? [act('new_bill', null, lockedBy !== null)] : [];
-    const title: SheetTitle = tile.holder === null ? { kind: 'clean' } : mine ? { kind: 'mine' } : { kind: 'theirs', name: tile.holder.name ?? '' };
+    const newBill = takeOrder && (mine || anywhere || nobodys) ? [act('new_bill', null, lockedBy !== null)] : [];
+    const title: SheetTitle = tile.holder === null ? { kind: 'clean' } : nobodys ? { kind: 'nobody' } : mine ? { kind: 'mine' } : { kind: 'theirs', name: tile.holder.name ?? '' };
     return model(title, paidState(tile)?.kind === 'paid' ? clean : null, [...newBill, ...(clean === null ? [] : [clean])], [], null);
   }
 
@@ -127,6 +131,8 @@ export function sheetModel(tile: MapTile, me: string | null, perms: Permissions,
   const call = takeOrder ? [act('call')] : [];
   const clean = cleanGrant ? [act('clean', hasOrders ? 'tables.err.TABLE_HAS_OPEN_ORDERS' : null)] : [];
   const joined = tile.joined_table_names.length > 1;
+  // 02q H-2: nobody's table → take it first; Bill and Call need no holder
+  if (nobodys) return model({ kind: 'nobody' }, takeOrder ? act('claim') : null, [...bill, ...call], [], takeOrder ? null : 'waiter');
   const party = [act('move', joined ? 'sheet.split_first' : null), act('join'), act('split')];
 
   if (mine && takeOrder) {
