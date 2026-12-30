@@ -128,7 +128,11 @@ Checks: typecheck, lint, 1,949 related tests, browser files 14, 15 and 08-invent
 
 **Sixth build**, P8B-36 (A, words): the order's page said the day of a delivery twice ("Sunday 31 Jan, 31 Jan, 12:07 PM"); the second date stands only when it was written on another day.
 
-No bug open besides the re-test of P8B-36 (and what QA has not closed yet of P8B-30 to 35). The last full round runs on this build. No decision open. The last full round runs on this build.
+QA has closed P8B-01 to P8B-36.
+
+**Seventh build**, P8B-37 (A, O-21): on the order's page an item that came and was not ordered stood as "Not in the order 20 pieces". It has its name: "Lemons 20 pieces, not in the order", a bad one too. `purchase-order` deliveries have a new optional field `name`.
+
+No bug open besides the re-test of P8B-37. The last full round runs on this build.
 
 ## Phase 8A: the kit and the bugs (written by the fixer)
 
