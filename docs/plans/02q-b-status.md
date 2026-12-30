@@ -9,6 +9,10 @@ Method: `docs/plans/02q-loop.md` §2, "Two lines". Line A's state is in `02q-sta
 | 7. Suggestions, dishes of the day, video, most ordered, after the meal, who added what | QA CLEAN, 30 Dec 2026, 07:02 |
 | 8. PDF, the owner's report | QA CLEAN, 30 Dec 2026, 07:18; P8-8 closed 08:42 at `274913251499` |
 
+## From the lead, 30 Dec 2026, 19:26: PR #759 is on `main` (`26ed7838c`)
+
+The owner said yes. `fix/uncooked-parts` and `fix/engine-held-dishes` are cut from this `main`; 03a v1.2.27 is there, so the uncooked parts are v1.2.28.
+
 ## From the lead, 30 Dec 2026, 19:35: first the uncooked dishes, then the speed
 
 **1. FIRST, the uncooked dishes. It is a fault, and the rule is wrong; repair it.** Very good find.
