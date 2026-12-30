@@ -798,3 +798,9 @@
 .dl-look>*{flex:none}
 .dl-look>h2{flex:none;display:flex;align-items:center;gap:10px;min-height:52px;padding:0 6px;font-size:19px;font-weight:800}
 .dl-look__acts{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:6px}
+/* 12r v0.12 §3.7a (QA R-25): the manager's answer to a cash return, on any screen and over an open sheet, until OK */
+.dl-said { position: relative; z-index: 31; flex: none; display: flex; flex-direction: column; gap: 8px; }
+.dl-said > .tk-banner { flex-wrap: wrap; }
+.dl-said__t { flex: 1 1 240px; min-width: 0; display: flex; flex-direction: column; }
+.dl-said .tk-btn { margin-inline-start: 0; }
+.pu[lang="ur"] .dl-said__t > * { line-height: 1.8; }

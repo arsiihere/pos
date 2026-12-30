@@ -44,12 +44,16 @@ export const PrintDoorReturnSlip = defineCommand({
     if (row === undefined || r === undefined || r.cash_minor === 0) throw new DomainError('DOOR_PAYMENT_NOT_FOUND', { alert_id: p.alert_id });
     const config = branchConfig();
     const printer = slipPrinterRow(db, { device_id: ctx.actor.deviceId }); // 1
-    if (config === null || printer === null) return { events: [], result: { printed: false } };
+    const name = (staff_id: string) => ctx.directory.get(staff_id)?.display_name ?? staff_id;
+    // ⚠️ v0.12 second round (QA R-25): who gets how much, so a desk that was reloaded can say it
+    const token_label = `D${row.token ?? 0}${row.business_date === r.business_date ? '' : ` ${row.business_date}`}`;
+    const rider_name = r.to === 'rider' ? name(r.rider_staff_id ?? '') : null;
+    const said = { token_label, to: r.to, name: rider_name, cash_minor: r.cash_minor };
+    if (config === null || printer === null) return { events: [], result: { printed: false, ...said } };
 
     const copy = ctx.clock.branchNow() - row.occurred_at > PRINT_RETENTION_MS || db.prepare(PRINTED).get(r.order_id, p.alert_id) !== undefined; // 0–1
     const exponent = currencyExponent(config.currency_code);
     const money = (minor: number) => `${currencyText(config.currency_code)} ${formatMoney(minor, exponent)}`.trim();
-    const name = (staff_id: string) => ctx.directory.get(staff_id)?.display_name ?? staff_id;
     const { utc_offset_ms } = hubTime(ctx.clock);
     const day = dayText(row.occurred_at, utc_offset_ms).split(' ').slice(0, 2).join(' '); // "30 Dec"
     const mode = hubBilling(config).settings.payment_modes.find((m) => m.mode_id === r.mode_id);
@@ -57,9 +61,9 @@ export const PrintDoorReturnSlip = defineCommand({
       {
         copy,
         branch_name: ctx.config.provisioned?.branch_name ?? '',
-        token_label: `D${row.token ?? 0}${row.business_date === r.business_date ? '' : ` ${row.business_date}`}`,
+        token_label,
         time_text: `${day} ${clock12(row.occurred_at, utc_offset_ms)}`,
-        rider_name: r.to === 'rider' ? name(r.rider_staff_id ?? '') : null,
+        rider_name,
         cash_text: money(r.cash_minor),
         found: r.mode_id === undefined || r.seen_minor === undefined ? null : { mode_name: mode?.name ?? r.mode_id, seen_text: money(r.seen_minor) },
         asked_by: name(row.requester_staff_id),
@@ -68,7 +72,7 @@ export const PrintDoorReturnSlip = defineCommand({
       printer.paper_width_mm <= 58 ? 32 : 48,
     );
     printDocument(ctx.tx, printer.printer_id, doc, { kind_label: DOOR_RETURN_SLIP_KIND_LABEL, order_id: r.order_id, alert_id: p.alert_id }); // 2
-    return { events: [], result: { printed: true } };
+    return { events: [], result: { printed: true, ...said } };
   },
 });
 

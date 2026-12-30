@@ -3,6 +3,7 @@ import { branchConfig, swapBranchConfig } from '../../hub/src/sync/branch-config
 import { billingDoc, EP, JC } from '../../hub/test/delivery/door-billing';
 import { riderPhone } from '../../hub/test/helpers/rider-device';
 import { AREAS, d, deliveryFile, ids, keyOf, PEOPLE, Person, placeDelivery, screen, trl, VIEWPORT, type DlDevice, type Lang } from './12-delivery-shared';
+import * as ui from './helpers/dine-ui';
 
 // 12r v0.10 §3.7a, DP-12, DP-12b (12r-plan 4.6; frames DoorList, DoorReturnCard, DoorVerify): money that proves real later. On its OWN
 // delivery hub with the door prices of 12r-settle.spec.ts (Rs 1,840 in cash, Rs 1,675 by wallet), the counter's desk and
@@ -142,6 +143,50 @@ test('[row 6] it was not in the account and the rider paid cash; it comes: the m
     await looksWhole(c.page, info, '12r-returns-approved-en');
     await row.locator('[data-door-act="slip"]').click();
     await expect.poll(slips).toBe(2);
+  } finally {
+    await c.context.close();
+    await m.context.close();
+  }
+});
+
+// ⚠️ v0.12 second round (QA R-25)
+test('[R-25] (ur) she left the list and the page was loaded again: the yes is heard at her next sign-in, on any screen, the slip prints once, it stays until OK', async ({ browser, request }, info) => {
+  const lang: Lang = 'ur';
+  const a = await ready(request);
+  const t = await trip(request, a);
+  const id = await paidByWallet(request, t, a, JC, '0398 7720 11');
+  await ok(request, t.rider, 'MarkDeliveryDelivered', { order_id: a, trip_id: t.trip_id });
+  await settled(request, a, 'rider', CASH, { door_payments_seen: [id] });
+  const before = slips();
+  const c = await screen(browser, d.counter, 'cashier', VIEWPORT.kiosk, lang);
+  const m = await screen(browser, managers(), 'manager', size(), lang);
+  try {
+    await openList(c.page);
+    await c.page.locator(`[data-door-row="${id}"] [data-door-act="came"]`).click();
+    await c.page.locator('[data-door-ask]').click();
+    await expect(list(c.page).locator('[data-door-asked]')).toBeVisible();
+    await c.page.evaluate(() => (window.location.hash = '#/orders'));
+    await c.page.reload();
+    await expect(c.page.locator('[data-door-list]')).toHaveCount(0);
+
+    await openCard(m.page);
+    await m.page.locator('[data-door-approve]').click();
+    await pin(m.page);
+    const told = c.page.locator('[data-door-answer]');
+    await expect(told).toHaveCount(0); // a loaded page asks who signs in
+    expect(slips()).toBe(before);
+    await ui.signInLanded(c.page, PEOPLE.cashier.name, PEOPLE.cashier.pin);
+    await expect(told).toContainText(trl(lang, 'dpay.approved', { d: keyOf(a).token_label, name: BILAL.name, amount: 'Rs 1,840' }));
+    await expect(told).toContainText(trl(lang, 'dpay.slip.printed'));
+    expect(slips()).toBe(before + 1);
+    await info.attach(`12r-returns-other-screen-ur-${info.project.name}`, { body: await c.page.screenshot(), contentType: 'image/png' });
+    expect(await told.evaluate((el) => [el.scrollWidth <= el.clientWidth + 1, ...[...el.querySelectorAll('button')].map((b) => b.getBoundingClientRect().height >= 44)])).toEqual([true, true]);
+    await c.page.locator('[data-door-answer-ok]').click();
+    await expect(told).toHaveCount(0);
+    await c.page.reload();
+    await ui.signInLanded(c.page, PEOPLE.cashier.name, PEOPLE.cashier.pin);
+    await expect(told).toHaveCount(0);
+    expect(slips()).toBe(before + 1);
   } finally {
     await c.context.close();
     await m.context.close();

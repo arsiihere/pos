@@ -8,7 +8,9 @@ import { ShellContext, type Shell } from '../../../shell/hooks';
 import { createLiveBus } from '../../../shell/live';
 import { requestClosed } from '../../../../alerts/request-closes';
 import { DeskRiders } from './DeskRiders';
-import { doorError, gaveBack, listed, matches, needOf, type DoorPayment } from './door-list-model';
+import { DoorReturnWatch } from './DoorReturnWatch';
+import { doorAsks } from './door-asks';
+import { doorError, listed, matches, needOf, type DoorPayment } from './door-list-model';
 import type { RiderCash } from './model';
 
 // 12r v0.10 §3.7a, §6.4 #17 / #19, §6.4a, §6.7a (12r-plan 4.6; frame DoorList): Rider cash → Door payments.
@@ -37,6 +39,7 @@ const pay = (o: Partial<DoorPayment> = {}): DoorPayment => ({
   customer_name: 'Omar',
   has_photo: false,
   returned: null,
+  asked_alert_id: null,
   ...o,
 });
 
@@ -53,18 +56,14 @@ describe('[12r §3.7a] what a payment needs', () => {
     for (const q of ['03981120', '1120-54', 'd7', 'omar', 'OWAIS', ' ']) expect(matches(open, q), q).toBe(true);
     expect(matches(open, 'hina')).toBe(false);
   });
-  it('what one return gave: less what the earlier one gave', () => {
-    const r = { at: 1, alert_id: 'A2', to_customer_minor: 158_000, to_rider_minor: 0 };
-    expect(gaveBack(pay({ returned: { ...r, to_rider_minor: 174_000 } }), r)).toEqual({ to: 'rider', minor: 174_000 });
-    expect(gaveBack(pay({ returned: r }), null)).toEqual({ to: 'customer', minor: 158_000 });
-    expect([gaveBack(pay({ returned: r }), r), gaveBack(undefined, null)]).toEqual([null, null]);
-  });
 });
 
 let m: Mounted | null = null;
 afterEach(() => {
   m?.unmount();
   m = null;
+  localStorage.clear();
+  doorAsks.reload();
   setLanguage('en');
 });
 const q = (sel: string) => document.querySelector<HTMLElement>(sel);
@@ -78,10 +77,13 @@ const type = (sel: string, value: string) =>
     q(sel)!.dispatchEvent(new Event('input', { bubbles: true }));
   });
 
-function harness(o: { card?: boolean;  payments?: () => DoorPayment[]; riders?: RiderCash[]; command?: (type: string, p: Record<string, unknown>) => unknown; allowed?: (p: string) => boolean; pages?: Record<string, unknown> } = {}) {
+/** the hub's words on the approved return (§6.4a) */
+const SLIP = { printed: true, token_label: 'D7 2026-12-28', to: 'rider', name: 'Bilal', cash_minor: 174_000 };
+function harness(o: { card?: boolean; mine?: boolean; asked?: boolean; payments?: () => DoorPayment[]; riders?: RiderCash[]; command?: (type: string, p: Record<string, unknown>) => unknown; allowed?: (p: string) => boolean; pages?: Record<string, unknown> } = {}) {
   const commands: Array<[string, Record<string, unknown>]> = [];
   const toasts: string[] = [];
-  let [state, last] = ['pending', 'AL1'];
+  /** her requests in the hub */
+  const states = new Map(o.asked === true ? [['AL1', 'pending']] : []);
   const shell = {
     device: { token: 'tok', id: 'DV1', type: 'cashier_kiosk' },
     me: { staff_id: 'S_DESK', display_name: 'Sana' },
@@ -90,7 +92,7 @@ function harness(o: { card?: boolean;  payments?: () => DoorPayment[]; riders?: 
     api: {
       query: async (path: string) => {
         if (path === '/queries/my-requests')
-          return { ok: true, data: { requests: [{ alert_id: last, kind: 'door_payment_return', state, close_reason: null, decision: null, answerer_name: null, raised_at: 1, waiting_ms: 0, ask_in_person: false, lock: { table_code: null, point_code: null, requester_name: null, device_name: null, kind_label_key: 'alert.door_payment_return.lock' }, waiting_for: ['Imran'] }] } };
+          return { ok: true, data: { requests: o.mine === false ? [] : [...states].map(([alert_id, state]) => ({ alert_id, kind: 'door_payment_return', state, close_reason: null, decision: null, answerer_name: null, raised_at: 1, waiting_ms: 0, ask_in_person: false, lock: { table_code: 'D7 2026-12-28', point_code: null, requester_name: null, device_name: null, kind_label_key: 'alert.door_payment_return.lock' }, waiting_for: ['Imran'] })) } };
         if (path.startsWith('/queries/rider-trail')) return { ok: true, data: { orders: [{ order_id: 'O8', token_label: 'D8', state: 'settled' }, { order_id: 'O9', token_label: 'D9', state: 'delivered' }] } };
         return { ok: true, data: { riders: o.riders ?? [] } };
       },
@@ -100,7 +102,10 @@ function harness(o: { card?: boolean;  payments?: () => DoorPayment[]; riders?: 
           : { ok: true, data: { data: { payments: (o.payments ?? (() => []))() }, next_cursor: null } },
       command: async (name: string, payload: Record<string, unknown>) => {
         commands.push([name, payload]);
-        return o.command?.(name, payload) ?? { ok: true, data: name === 'CloseDoorPayment' ? { pending: { alert_id: 'AL1' }, to: 'rider', cash_minor: 174_000, rider_name: 'Bilal' } : { printed: true, changed: true } };
+        const r = (o.command?.(name, payload) ?? { ok: true, data: name === 'CloseDoorPayment' ? { pending: { alert_id: 'AL1' }, to: 'rider', cash_minor: 174_000, rider_name: 'Bilal' } : { ...SLIP, changed: true } }) as { ok: boolean; data?: { pending?: { alert_id: string } } };
+        if (name === 'CloseDoorPayment' && r.data?.pending !== undefined) states.set(r.data.pending.alert_id, 'pending');
+        if (name === 'WithdrawRequest') states.delete(String(payload['alert_id']));
+        return r;
       },
       doorPhoto: async () => null,
     },
@@ -112,7 +117,7 @@ function harness(o: { card?: boolean;  payments?: () => DoorPayment[]; riders?: 
     portrait: false,
   } as unknown as Shell;
   const answer = async (s: string, id = 'AL1') => {
-    [state, last] = [s, id];
+    states.set(id, s);
     act(() => requestClosed(id));
     await flush(12);
   };
@@ -134,6 +139,7 @@ async function open(h: ReturnType<typeof harness>) {
   m.render(
     <ShellContext.Provider value={h.shell}>
       <DeskRiders doorPayments />
+      <DoorReturnWatch />
     </ShellContext.Provider>,
   );
   await flush(8);
@@ -159,22 +165,25 @@ describe('[12r 4.6] Door payments', () => {
     await click('[data-door-back]');
     await h.answer('approved');
     expect(h.commands[1]).toEqual(['PrintDoorReturnSlip', { alert_id: 'AL1' }]);
-    expect(h.toasts.at(-1)).toContain('1,740');
-    expect(h.toasts.at(-1)).toContain('Bilal'); // the one the hub names, never the one who recorded it (Owais)
-    expect(h.toasts.at(-1)).not.toContain('Owais');
+    const told = q('[data-door-answer="AL1"]')!.textContent; // v0.12: no toast that goes by itself, it stays until OK
+    expect(told).toContain('1,740');
+    expect(told).toContain('Bilal'); // the one the hub names, never the one who recorded it (Owais)
+    expect(told).not.toContain('Owais');
     await click('[data-door-list-open]');
-    expect(q('[data-door-answer="AL1"]')!.textContent).toContain(t('dpay.slip.printed'));
+    expect(q('[data-door-list] [data-door-answer="AL1"]')!.textContent).toContain(t('dpay.slip.printed'));
+    await click('[data-door-answer-ok]');
+    expect(q('[data-door-answer]')).toBeNull();
   });
 
   it("the manager said whose it was: who gets it is read from the hub's row; no printer is told", async () => {
     let p = pay();
-    const h = harness({ payments: () => [p], command: (name) => (name === 'CloseDoorPayment' ? { ok: true, data: { pending: { alert_id: 'AL1' }, to: null, cash_minor: 0, ask_whose: true, customer_minor: 158_000, rider_minor: 174_000 } } : { ok: true, data: { printed: false } }) });
+    const h = harness({ payments: () => [p], command: (name) => (name === 'CloseDoorPayment' ? { ok: true, data: { pending: { alert_id: 'AL1' }, to: null, cash_minor: 0, ask_whose: true, customer_minor: 158_000, rider_minor: 174_000 } } : { ok: true, data: { ...SLIP, printed: false, to: 'customer', name: null, cash_minor: 158_000 } }) });
     await open(h);
     await click(`${row(p)} [data-door-act="came"]`);
     await click('[data-door-ask]');
     p = { ...p, state: 'closed', returned: { at: NOW, alert_id: 'AL1', to_customer_minor: 158_000, to_rider_minor: 0 } };
     await h.answer('approved');
-    expect(q('[data-door-answer]')!.textContent).toBe(`D7 · 28 Dec approved. Give Omar Rs 1,580${t('dpay.slip.none')}`);
+    expect(q('[data-door-answer]')!.textContent).toContain(`D7 · 28 Dec approved. Give Omar Rs 1,580${t('dpay.slip.none')}`);
     await click(`${row(p)} [data-door-act="slip"]`);
     expect(h.commands.at(-1)).toEqual(['PrintDoorReturnSlip', { alert_id: 'AL1' }]);
   });
@@ -201,7 +210,7 @@ describe('[12r 4.6] Door payments', () => {
   it('[R-23] asked again after a no: the old answer goes with the new ask; the answer of another payment stays', async () => {
     const [p, other] = [pay(), pay({ door_payment_id: 'P_OTHER', token_label: 'D8 2026-12-28' })];
     let n = 0;
-    const h = harness({ payments: () => [p, other], command: (name) => (name === 'CloseDoorPayment' ? { ok: true, data: { pending: { alert_id: `AL${(n += 1)}` }, to: 'rider', cash_minor: 174_000, rider_name: 'Bilal' } } : { ok: true, data: { printed: true } }) });
+    const h = harness({ payments: () => [p, other], command: (name) => (name === 'CloseDoorPayment' ? { ok: true, data: { pending: { alert_id: `AL${(n += 1)}` }, to: 'rider', cash_minor: 174_000, rider_name: 'Bilal' } } : { ok: true, data: SLIP }) });
     await open(h);
     const ask = async (x: DoorPayment) => {
       await click(`${row(x)} [data-door-act="came"]`);
@@ -229,7 +238,7 @@ describe('[12r 4.6] Door payments', () => {
     await click(`${row(p)} [data-door-act="give"]`);
     expect(h.commands).toEqual([['CloseDoorPayment', { target: { door_payment_id: p.door_payment_id } }]]);
     await h.answer('approved');
-    expect(q('[data-door-answer]')!.textContent).toBe('D7 · 28 Dec approved. No cash to give');
+    expect(q('[data-door-answer]')!.textContent).toContain('D7 · 28 Dec approved. No cash to give');
   });
 
   it('money of a rider: what he repaid on a charge that was taken off, and extra cash', async () => {
@@ -304,7 +313,7 @@ describe('[12r 4.6] Door payments', () => {
   it.each(['en', 'ur'] as const)('(%s) [R-32] asked before at another counter: it says so, waits for nothing here and never "give nothing back"', async (lang) => {
     setLanguage(lang);
     const p = pay();
-    const h = harness({ payments: () => [p], command: () => ({ ok: true, data: { pending: { alert_id: 'AL-SANA' }, already_asked: true } }) });
+    const h = harness({ payments: () => [p], command: () => ({ ok: true, data: { pending: { alert_id: 'AL-SANA' }, already_asked: true } }), mine: false });
     await open(h);
     await click(`${row(p)} [data-door-act="came"]`);
     await click('[data-door-ask]');
@@ -324,5 +333,19 @@ describe('[12r 4.6] Door payments', () => {
     await click('[data-door-ask]');
     await flush(8);
     expect(q('[data-door-asked="AL1"]')).not.toBeNull();
+  });
+
+  // ⚠️ v0.12 second round (QA R-25): the hub's row says that it waits, at every desk
+  it('[R-25] a request made at another desk: hers with the names and "take back", another person\'s without; no second ask', async () => {
+    const [hers, other, free] = [pay({ door_payment_id: 'P1', asked_alert_id: 'AL1' }), pay({ door_payment_id: 'P2', asked_alert_id: 'AL-ALI' }), pay({ door_payment_id: 'P3' })];
+    const h = harness({ payments: () => [hers, other, free], asked: true });
+    await open(h);
+    expect(q('[data-door-asked="AL1"]')!.textContent).toContain('Waiting for Imran');
+    expect(q('[data-door-asked="AL1"] [data-door-take-back]')).not.toBeNull();
+    expect(q('[data-door-asked="AL-ALI"]')!.textContent).toContain('Waiting for a manager');
+    expect(q('[data-door-asked="AL-ALI"] [data-door-take-back]')).toBeNull();
+    expect([...document.querySelectorAll('[data-door-act="came"]')].length).toBe(1);
+    await h.answer('approved'); // the desk that asked prints it, not this one
+    expect(h.commands).toEqual([]);
   });
 });

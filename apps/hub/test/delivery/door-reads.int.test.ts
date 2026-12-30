@@ -319,7 +319,7 @@ describe('[12r R8, §6.7a] door-payments', () => {
     expect(rows).toHaveLength(50);
     expect(rows[0]).toEqual({
       door_payment_id: id, order_id: a.order_id, trip_id: a.trip_id, token_label: 'D1', business_date: d.h.hub.deps.state.get().business_day!.business_date, recorded_at: now, rider: { staff_id: OWAIS, name: 'Owais' }, mode_id: JC, shown_minor: jc, seen_minor: null,
-      state: 'live', reason: null, owed_to: null, owed_minor: 0, source: 'rider', order_state: 'out', reference: 'N1', customer_name: 'Omar', has_photo: false, returned: null,
+      state: 'live', reason: null, owed_to: null, owed_minor: 0, source: 'rider', order_state: 'out', reference: 'N1', customer_name: 'Omar', has_photo: false, returned: null, asked_alert_id: null,
     });
     const two = await list(d.counter(), { cursor: one.body.meta!.next_cursor! });
     const rest = (two.body.data as DoorPaymentList).payments;
@@ -340,6 +340,24 @@ describe('[12r R8, §6.7a] door-payments', () => {
     const alert_id = returned({ door_payment_id: id, order_id: a.order_id, mode_id: JC, seen_minor: 900, state_after: 'closed', to: 'customer', cash_minor: 900 });
     const [row] = ((await list(d.counter())).body.data as DoorPaymentList).payments;
     expect(row).toMatchObject({ state: 'closed', seen_minor: 900, returned: { at: d.h.hub.clock.branchNow(), alert_id, to_customer_minor: 900, to_rider_minor: 0 } });
+  });
+
+  // ⚠️ v0.12 second round (QA R-25): "Waiting for Hamza" at the right row, on every desk
+  it('the open request of a payment stands on its row, until it is answered', async () => {
+    await d.shift();
+    const [a, b] = [await d.out(), await d.out()];
+    const [one, two] = [ulid(), ulid()];
+    ok(await d.tap(a, { id: one, reference: 'N1' }));
+    ok(await d.tap(b, { id: two, reference: 'N2' }));
+    ok(await d.back(a));
+    ok(await d.back(b));
+    const asked = ok(await d.h.call(d.counter(), 'CloseDoorPayment', { target: { door_payment_id: one }, mode_id: JC, reference: 'N1', seen_minor: d.price(a.order_id, JC) })).result as { pending: { alert_id: string } };
+    const statements = meter('door-payments');
+    const now = async () => Object.fromEntries(((await list(d.counter())).body.data as DoorPaymentList).payments.map((x) => [x.door_payment_id, x.asked_alert_id]));
+    expect(await now()).toEqual({ [one]: asked.pending.alert_id, [two]: null });
+    expect(statements()).toBe(1);
+    ok(await d.h.call(d.counter(), 'WithdrawRequest', { alert_id: asked.pending.alert_id }));
+    expect(await now()).toEqual({ [one]: null, [two]: null });
   });
 
   it('settle-rider-cash or close-shift-for-others; a taker without either, and a rider phone → 403', async () => {

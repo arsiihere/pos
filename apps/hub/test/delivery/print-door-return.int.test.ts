@@ -54,7 +54,7 @@ describe('[12r §6.4a] PrintDoorReturnSlip', () => {
     const alert_id = returned(b);
     const m = meterCommand(d.h.hub, 'print-door-return-slip');
     const r = ok(await print(alert_id));
-    expect([r.result, r.events, m.handler]).toEqual([{ printed: true }, [], 5]);
+    expect([r.result, r.events, m.handler]).toEqual([{ printed: true, token_label: 'D1', to: 'rider', name: 'Owais', cash_minor: 184_000 }, [], 5]); // v0.12, QA R-25: who gets how much, for a desk that was reloaded
     const text = paper();
     for (const words of ['Main', 'DOOR PAYMENT RETURNED', 'D1', 'Paid to: Owais (rider)', 'Found in JazzCash', 'Rs 1,675', 'Asked by Sana, approved by Manager', 'Signature: ____']) expect(text.normalize('NFKC').replace(/▓/g, ' ')).toContain(words);
     for (const words of ['COPY', 'Omar', '0300', 'Flat 504']) expect(text).not.toContain(words);
@@ -67,7 +67,7 @@ describe('[12r §6.4a] PrintDoorReturnSlip', () => {
     ok(await print(one));
     ok(await print(one, d.counter(ALI)));
     expect(paper()).toContain('** COPY **');
-    ok(await print(two));
+    expect(ok(await print(two)).result).toEqual({ printed: true, token_label: 'D1', to: 'customer', name: null, cash_minor: 20_000 });
     expect(paper()).not.toContain('COPY');
     expect(paper()).toContain('Paid to: Customer');
     db().prepare('DELETE FROM print_jobs').run(); // the retention
@@ -79,7 +79,7 @@ describe('[12r §6.4a] PrintDoorReturnSlip', () => {
   it('money of a lifted charge has no "Found in" line; no printer → printed false', async () => {
     const b = await settled();
     const alert_id = returned(b, { receivable_id: ulid() });
-    expect(ok(await print(alert_id)).result).toEqual({ printed: false });
+    expect(ok(await print(alert_id)).result).toEqual({ printed: false, token_label: 'D1', to: 'rider', name: 'Owais', cash_minor: 184_000 });
     expect(jobs()).toEqual([]);
     printer();
     ok(await print(alert_id));

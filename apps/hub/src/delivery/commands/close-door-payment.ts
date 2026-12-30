@@ -115,7 +115,8 @@ export const CloseDoorPayment = defineCommand({
     };
     const label = `D${plan.token ?? 0}${plan.business_date === day.business_date ? '' : ` ${plan.business_date}`}`;
     const who = plan.rider_staff_id === null ? undefined : ctx.directory.get(plan.rider_staff_id)?.display_name;
-    const details: DoorReturnDetails = { identifier: `${label}${who === undefined ? '' : ` · ${who}`}`.slice(0, 40), ...(plan.ask_whose ? {} : { amount: plan.cash_minor }) };
+    // the order only (QA R-25): the rider may not be who gets the cash; the card says who does
+    const details: DoorReturnDetails = { identifier: label, ...(plan.ask_whose ? {} : { amount: plan.cash_minor }) };
     const display: AlertDisplay = { kind_label_key: 'alert.door_payment_return.lock', table_code: label, point_code: null, requester_name: ctx.directory.get(staff_id)?.display_name ?? null, device_name: null };
     const raised = alerts.raise(ctx, {
       kind: 'door_payment_return',

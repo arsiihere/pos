@@ -48,6 +48,7 @@ import { holdLeftDrafts } from './orders/drafts/hold-left';
 import { NewOrderSheet } from './orders/new-order/NewOrderSheet';
 import { QueuedSentCard } from './orders/queue/QueuedSentCard';
 import { QueuedPaidNotice } from './orders/queue/QueuedPaidNotice';
+import { DoorReturnWatch } from './orders/delivery/cash/DoorReturnWatch';
 import { createEnqueue, queueOf } from './orders/queue/enqueue';
 import { useDrainOnReadsBack } from './orders/queue/reads-back';
 import { createShellHooks } from './orders/queue/shell-hooks';
@@ -2008,6 +2009,7 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
       {/* ⚠️ 02b v1.0.40 S6b-6 (R6-2): a queued round the hub refused (its bill was paid) — never dropped silently */}
       <QueuedPaidNotice />
       <QueuedSentCard />
+      {me !== null && <DoorReturnWatch />}
       <ToastView bus={toasts} />
     </div>
   );
@@ -2225,6 +2227,8 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
       {!phone && <QueuedSentCard />}
       {/* ⚠️ 02b v1.0.40 S6b-6 (R6-2): a queued round the hub refused (its bill was paid) — never dropped silently */}
       {!phone && me !== null && <QueuedPaidNotice />}
+      {/* 12r v0.12 §3.7a (QA R-25): a manager answered a cash return this desk asked for, whatever screen is open */}
+      {!phone && me !== null && <DoorReturnWatch />}
       {/* ⚠️ 05 v1.0.52 QA4-11 (F5): on the cashier desk a toast shows in the strip's line, never over the pay column */}
       {!phone && (deskStrip ? <InStrip><ToastView bus={toasts} /></InStrip> : <ToastView bus={toasts} />)}
       {/* 01d v1.3 §3.13.6 (n4): the one polite live region of the staff shell ("Opened …"; not the toast) */}

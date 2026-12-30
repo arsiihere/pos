@@ -7,13 +7,15 @@ import { minorOf } from '../../../../desk/format';
 import { Ico, Money } from '../../../../desk/parts';
 import { useShell } from '../../../shell/hooks';
 import { money } from '../../money';
+import { PERMIT_POLL_MS } from '../intake/use-intake';
 import { createMapApi, type TripRow, type TripTrail } from '../map/api';
 import { DoorPicture } from './DoorPicture';
 import { amountText, FoundFields, Sheet } from './DoorSheets';
-import { amountOf, doorError, doorListApi, gaveBack, listed, needOf, newPayment, type AskReturn, type DoorPayment, type DoorTransport, type ReturnTarget } from './door-list-model';
+import { amountOf, doorError, doorListApi, listed, needOf, newPayment, type AskReturn, type DoorPayment, type DoorTransport, type ReturnTarget } from './door-list-model';
 import type { GiveBack, RiderCash } from './model';
 import { numberError, type NumberMode } from './settle-model';
-import { useAsked, type Asked } from './use-asked';
+import { DoorAnswers } from './DoorReturnWatch';
+import { doorAsks, useDoorAsks } from './door-asks';
 
 // 12r v0.10 §3.7a, §6.4 #17 / #19, §6.4a, §6.7a (12r-plan 4.6; frame DoorList): Rider cash → Door payments. Every payment made at the
 // door in the last 30 days, the ones that need somebody first: "It came: give the cash back" (the number and the amount she
@@ -23,29 +25,20 @@ import { useAsked, type Asked } from './use-asked';
 
 const WHY: Record<string, MessageKey> = { settled: 'dpay.why.cash', paid: 'dpay.why.paid', came_back: 'dpay.why.came_back', cancelled: 'dpay.why.cancelled', removed: 'dpay.why.removed', other_trip: 'dpay.why.other_trip' };
 
-/** what was asked: enough to name it while it waits, and to say afterwards who gets how much */
+const ownId = (g: GiveBack): string => ('receivable_id' in g.target ? g.target.receivable_id : `${g.target.extra_settlement_id}:${g.order_id}`);
+/** what is asked: its order, the payment or what a rider gets back (null = nobody recorded it), and the names on its card */
 interface What {
   label: string;
-  /** the payment, or what a rider gets back; null = nobody recorded it */
   id: string | null;
-  before: DoorPayment['returned'];
   rider: string | null;
   customer: string | null;
-  /** the rider the cash goes to, as the hub names him: row 8's is not the one who recorded the payment; null = not known here */
-  payee: string | null;
-  /** known at the ask; null = the manager says whose it was */
-  gets: { to: 'customer' | 'rider'; minor: number } | null;
-  /** both answers pay the same (extra cash) */
-  same_minor: number | null;
 }
-const ownId = (g: GiveBack): string => ('receivable_id' in g.target ? g.target.receivable_id : `${g.target.extra_settlement_id}:${g.order_id}`);
-type Answer = { alert_id: string; id: string | null; label: string; tone: 'ok' | 'warn'; text: string; slip: 'printed' | 'none' | null };
 
 interface Asking {
   target: ReturnTarget;
   title: string;
   sub: string;
-  what: Omit<What, 'gets' | 'same_minor' | 'payee'>;
+  what: What;
   /** the payment as recorded; null = nobody recorded it */
   payment: DoorPayment | null;
 }
@@ -63,7 +56,6 @@ export function DeskDoorPayments(p: { riders: readonly RiderCash[]; onSettle(rid
   const [finding, setFinding] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
-  const [answers, setAnswers] = useState<Answer[]>([]);
   const pages = useRef(1);
 
   /** the pages she has read, again from the first */
@@ -97,29 +89,28 @@ export function DeskDoorPayments(p: { riders: readonly RiderCash[]; onSettle(rid
   const modeName = (id: string) => modes.find((x) => x.mode_id === id)?.name ?? id;
   const at = (ms: number) => timeText(ms, shell.clock.utcOffsetMs);
 
-  const answered = async (a: Asked<What>, state: 'approved' | 'rejected' | 'closed') => {
-    const w = a.of;
-    let answer: Answer;
-    if (state !== 'approved') answer = { alert_id: a.alert_id, id: w.id, label: w.label, tone: 'warn', text: fill(t(state === 'rejected' ? 'dpay.rejected' : 'dpay.gone'), { d: w.label }), slip: null };
-    else {
-      const slip = await api.slip(a.alert_id).catch(() => null);
-      const now = await load();
-      const got = w.gets ?? gaveBack(now?.find((x) => x.returned?.alert_id === a.alert_id), w.before);
-      const who = got === null ? null : got.to === 'rider' ? (w.payee ?? t('dpay.the_rider')) : (w.customer ?? t('dpay.customer'));
-      // Rs 0 has no slip (§6.4a): his debt is closed and nothing is handed over
-      const text =
-        got !== null && got.minor > 0
-          ? fill(t('dpay.approved'), { d: w.label, name: who!, amount: money(got.minor) })
-          : w.same_minor !== null
-            ? fill(t('dpay.approved_slip'), { d: w.label, amount: money(w.same_minor) })
-            : fill(t('dpay.approved_none'), { d: w.label });
-      answer = { alert_id: a.alert_id, id: w.id, label: w.label, tone: 'ok', text, slip: slip !== null && slip.ok ? (slip.data.printed ? 'printed' : 'none') : got !== null && got.minor > 0 ? 'none' : null };
-    }
-    setAnswers((x) => [answer, ...x.filter((y) => y.alert_id !== answer.alert_id)]);
-    shell.toasts.show({ text: answer.text, tone: answer.tone });
-    p.onChanged();
-  };
-  const { asked, add, drop } = useAsked<What>((a, state) => void answered(a, state));
+  // ⚠️ v0.12 second round (QA R-25): DoorReturnWatch hears the answers, on any screen; the list shows them while it is open
+  const me = shell.me?.staff_id ?? '';
+  const view = useDoorAsks();
+  const waiting = view.waiting.filter((x) => x.staff_id === me);
+  const said = view.said.filter((x) => x.staff_id === me);
+  const saidKey = said.map((x) => x.alert_id).join();
+  const told = useRef({ open, load, onChanged: p.onChanged, key: '' });
+  told.current = { ...told.current, open, load, onChanged: p.onChanged };
+  useEffect(() => {
+    if (told.current.key === saidKey) return;
+    told.current.key = saidKey;
+    if (told.current.open) void told.current.load();
+    told.current.onChanged();
+  }, [saidKey]);
+  useEffect(() => (open ? doorAsks.listOpen() : undefined), [open]);
+  // another person's request: its answer does not come to this page
+  const others = open && (rows ?? []).some((x) => x.asked_alert_id !== null && !waiting.some((w) => w.alert_id === x.asked_alert_id));
+  useEffect(() => {
+    if (!others) return;
+    const timer = setInterval(() => void load(), PERMIT_POLL_MS);
+    return () => clearInterval(timer);
+  }, [others, load]);
 
   /** #17: true = asked (or nothing was owed), false = the text says why not */
   const ask = async (body: AskReturn, what: Asking['what']): Promise<string | null> => {
@@ -134,12 +125,13 @@ export function DeskDoorPayments(p: { riders: readonly RiderCash[]; onSettle(rid
     // ⚠️ 12r QA R-32: that open request may be another person's: its answer goes to them, not to this desk
     if (x.already_asked === true) {
       const mine = await shell.api.query<{ requests?: Array<{ alert_id: string; state: string }> }>('/queries/my-requests').catch(() => null);
-      if (mine === null || !mine.ok || mine.data.requests?.some((y) => y.alert_id === x.pending.alert_id && y.state === 'pending') !== true) return fill(t('dpay.already'), { d: what.label });
+      if (mine === null || !mine.ok || mine.data.requests?.some((y) => y.alert_id === x.pending.alert_id && y.state === 'pending') !== true) {
+        void load();
+        return fill(t('dpay.already'), { d: what.label });
+      }
     }
-    const gets = x.to == null || x.cash_minor === undefined ? null : { to: x.to, minor: x.cash_minor };
-    add({ alert_id: x.pending.alert_id, waiting_for: [], of: { ...what, gets, payee: x.rider_name ?? null, same_minor: x.ask_whose === true && x.customer_minor === x.rider_minor ? (x.customer_minor ?? null) : null } });
-    // ⚠️ 12r QA R-23: the no to the ask before this one is over; a yes stays, its cash is out
-    setAnswers((all) => all.filter((y) => y.tone === 'ok' || y.id !== what.id || y.label !== what.label));
+    doorAsks.add({ alert_id: x.pending.alert_id, staff_id: me, label: what.label, waiting_for: [] }, { id: what.id, title: what.customer ?? what.rider, customer: what.customer });
+    void load();
     if (x.card_code_used_before === true) shell.toasts.show({ text: fill(t('ds.done_card'), { d: what.label }), tone: 'warn' });
     return null;
   };
@@ -152,7 +144,8 @@ export function DeskDoorPayments(p: { riders: readonly RiderCash[]; onSettle(rid
   const takeBack = async (alert_id: string) => {
     const r = await api.withdraw(alert_id).catch(() => null);
     if (r === null || !r.ok) return setErr(t('ds.take_back_failed'));
-    drop(alert_id);
+    doorAsks.forget(alert_id);
+    await load();
   };
   const reprint = async (alert_id: string) => {
     if (busy !== null) return;
@@ -162,16 +155,18 @@ export function DeskDoorPayments(p: { riders: readonly RiderCash[]; onSettle(rid
     shell.toasts.show(r.ok ? { text: t(r.data.printed ? 'dpay.slip.printed' : 'dpay.slip.none'), tone: r.data.printed ? 'ok' : 'warn' } : { text: doorError(r.error), tone: 'warn' });
   };
 
-  const whatOf = (x: DoorPayment): Asking['what'] => ({ label: withShortDate(x.token_label), id: x.door_payment_id, before: x.returned, rider: x.rider.name, customer: x.customer_name });
+  const whatOf = (x: DoorPayment): Asking['what'] => ({ label: withShortDate(x.token_label), id: x.door_payment_id, rider: x.rider.name, customer: x.customer_name });
   const shown = listed(rows ?? [], search);
   const own = p.riders.flatMap((r) => (r.give_back ?? []).map((g) => ({ r, g })));
-  const pendingOf = (id: string) => asked.find((a) => a.of.id === id);
+  const pendingOf = (id: string) => waiting.find((a) => doorAsks.about(a.alert_id)?.id === id);
+  /** its open request: asked here just now, or as the hub's row says */
+  const askedOf = (x: DoorPayment): string | null => pendingOf(x.door_payment_id)?.alert_id ?? (said.some((a) => a.alert_id === x.asked_alert_id) ? null : x.asked_alert_id);
 
   const button = (
     <button type="button" className="dk-row dk-row--quiet" data-door-list-open="" onClick={() => setOpen(true)}>
       <span className="dk-row__m">
         <b>{t('dpay.title')}</b>
-        {asked.length > 0 && <small>{fill(t('dpay.waiting_n'), { n: String(asked.length) })}</small>}
+        {waiting.length > 0 && <small>{fill(t('dpay.waiting_n'), { n: String(waiting.length) })}</small>}
       </span>
       <span className="dk-row__r">
         <Ico n="fwd" cls="ico flip" />
@@ -209,7 +204,7 @@ export function DeskDoorPayments(p: { riders: readonly RiderCash[]; onSettle(rid
           onPick={(trip, order) => {
             const label = withShortDate(order.token_label);
             setFinding(false);
-            setAsking({ target: newPayment(order.order_id, trip.trip_id), title: label, sub: fill(t('dpay.find.sub'), { name: trip.rider.name }), what: { label, id: null, before: null, rider: trip.rider.name, customer: null }, payment: null });
+            setAsking({ target: newPayment(order.order_id, trip.trip_id), title: label, sub: fill(t('dpay.find.sub'), { name: trip.rider.name }), what: { label, id: null, rider: trip.rider.name, customer: null }, payment: null });
           }}
         />
       </>
@@ -241,19 +236,12 @@ export function DeskDoorPayments(p: { riders: readonly RiderCash[]; onSettle(rid
               {err}
             </div>
           )}
-          {answers.map((a) => (
-            <div key={a.alert_id} className={`tk-banner tk-banner--${a.tone}`} role="status" data-door-answer={a.alert_id}>
-              <b>{a.text}</b>
-              {a.slip !== null && <span>{t(a.slip === 'printed' ? 'dpay.slip.printed' : 'dpay.slip.none')}</span>}
-            </div>
-          ))}
-          {asked.map((a) => (
-            <Card key={a.alert_id} data={{ 'data-door-asked': a.alert_id }} tag={a.of.label} title={a.of.customer ?? a.of.rider ?? ''} sub={a.waiting_for.length > 0 ? fill(t('ds.waiting'), { names: a.waiting_for.join(', ') }) : t('ds.waiting_any')} minor={a.of.gets?.minor ?? a.of.same_minor}>
-              <button type="button" className="tk-btn" data-door-take-back="" onClick={() => void takeBack(a.alert_id)}>
-                {t('dpay.take_back')}
-              </button>
-            </Card>
-          ))}
+          <DoorAnswers />
+          {waiting
+            .filter((a) => !shown.some((x) => askedOf(x) === a.alert_id))
+            .map((a) => (
+              <AskedCard key={a.alert_id} alert_id={a.alert_id} tag={a.label} title={doorAsks.about(a.alert_id)?.title ?? ''} minor={null} waiting_for={a.waiting_for} onTakeBack={() => void takeBack(a.alert_id)} />
+            ))}
           {own
             .filter(({ g }) => pendingOf(ownId(g)) === undefined)
             .map(({ r, g }) => {
@@ -261,16 +249,17 @@ export function DeskDoorPayments(p: { riders: readonly RiderCash[]; onSettle(rid
               const lifted = 'receivable_id' in g.target;
               return (
                 <Card key={id} data={{ 'data-door-own': id }} tag={withShortDate(g.token_label)} title={r.name} sub={t(lifted ? 'dpay.own.lifted' : 'dpay.own.extra')} minor={g.amount_minor}>
-                  <button type="button" className="tk-btn tk-btn--primary" data-door-act="give" aria-disabled={busy !== null} onClick={() => void askNow(id, { target: g.target }, { label: withShortDate(g.token_label), id, before: null, rider: r.name, customer: null })}>
+                  <button type="button" className="tk-btn tk-btn--primary" data-door-act="give" aria-disabled={busy !== null} onClick={() => void askNow(id, { target: g.target }, { label: withShortDate(g.token_label), id, rider: r.name, customer: null })}>
                     <Ico n="cash" />
                     {lifted ? fill(t('dpay.give_to'), { name: r.name, amount: money(g.amount_minor) }) : fill(t('dpay.give'), { amount: money(g.amount_minor) })}
                   </button>
                 </Card>
               );
             })}
-          {shown
-            .filter((x) => pendingOf(x.door_payment_id) === undefined)
-            .map((x) => {
+          {shown.map((x) => {
+              const asked = askedOf(x);
+              const hers = waiting.find((a) => a.alert_id === asked);
+              if (asked !== null) return <AskedCard key={x.door_payment_id} alert_id={asked} tag={x.token_label.replace(/ \d{4}-.*$/, '')} title={x.customer_name ?? x.rider.name} minor={amountOf(x)} waiting_for={hers?.waiting_for ?? []} onTakeBack={hers === undefined ? undefined : () => void takeBack(asked)} />;
               const need = needOf(x);
               const settler = need === 'settle' ? p.riders.find((r) => r.deliveries.some((d) => d.order_id === x.order_id)) : undefined;
               const day = / \d{4}-/.test(x.token_label) ? shortDate(x.business_date) : t('dpay.today');
@@ -333,6 +322,19 @@ export function DeskDoorPayments(p: { riders: readonly RiderCash[]; onSettle(rid
         </div>
       </Sheet>
     </>
+  );
+}
+
+/** the request waits for a manager; only who asked can take it back */
+function AskedCard(p: { alert_id: string; tag: string; title: string; minor: number | null; waiting_for: string[]; onTakeBack: (() => void) | undefined }) {
+  return (
+    <Card data={{ 'data-door-asked': p.alert_id }} tag={p.tag} title={p.title} sub={p.waiting_for.length > 0 ? fill(t('ds.waiting'), { names: p.waiting_for.join(', ') }) : t('ds.waiting_any')} minor={p.minor}>
+      {p.onTakeBack !== undefined && (
+        <button type="button" className="tk-btn" data-door-take-back="" onClick={p.onTakeBack}>
+          {t('dpay.take_back')}
+        </button>
+      )}
+    </Card>
   );
 }
 

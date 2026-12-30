@@ -27,6 +27,7 @@ const DAY = 86_400_000;
 let n = 0;
 const ref = () => `TX${(n += 1)}00`;
 const code = (r: Reply) => ({ code: r.error?.code, ...(r.error?.details ?? {}) });
+const detailOf = (key: string) => d.db().prepare("SELECT json_extract(details_json, '$.' || ?) FROM alerts WHERE kind = 'door_payment_return' ORDER BY raised_at DESC LIMIT 1").pluck().get(key);
 const eventsNow = () => d.db().prepare('SELECT COUNT(*) FROM events').pluck().get();
 const debts = () => d.db().prepare('SELECT kind, amount_minor, repaid_minor, written_off_minor, covered_minor FROM rider_receivables ORDER BY receivable_id').all();
 const openRequests = () => d.db().prepare("SELECT alert_id FROM alerts WHERE state = 'open' AND kind = 'door_payment_return'").pluck().all();
@@ -74,6 +75,8 @@ describe('[12r R8] row 6: it proves real, and the order was booked as his cash',
     expect(d.door(a.id)).toMatchObject({ state: 'closed', to_rider_minor: a.cash, seen_minor: a.jc, returned_by: MANAGER, returned_alert_id: alert_id });
     expect(JSON.stringify([...asked.events, ...r.events])).not.toContain('SECRET77');
     expect(d.db().prepare("SELECT COUNT(*) FROM alerts WHERE values_json LIKE '%SECRET77%' OR details_json LIKE '%SECRET77%'").pluck().get()).toBe(0);
+    // QA R-25: the alert names the order only; the rider may not be who gets the cash
+    expect(detailOf('identifier')).toMatch(/^D\d+( \d{4}-\d\d-\d\d)?$/);
     const trips = (await d.h.query(d.phone(), 'my-trips', {})).body.data as { returned: unknown[] };
     expect(trips.returned).toMatchObject([{ cash_minor: a.cash, by_name: 'Sana' }]);
     // twice → once

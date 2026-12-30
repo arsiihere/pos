@@ -32,6 +32,8 @@ export interface DoorPayment {
   customer_name: string | null;
   has_photo: boolean;
   returned: { at: number; alert_id: string; to_customer_minor: number; to_rider_minor: number } | null;
+  /** ⚠️ v0.12 second round (QA R-25): its open request, whoever asked */
+  asked_alert_id: string | null;
 }
 
 /**
@@ -70,24 +72,24 @@ export type AskResult =
   | { changed: false }
   | { pending: { alert_id: string }; already_asked?: true; to?: 'customer' | 'rider' | null; cash_minor?: number; rider_name?: string; ask_whose?: boolean; customer_minor?: number; rider_minor?: number; card_code_used_before?: true };
 
+/** §6.4a: who gets how much; `name` = the rider's, null for the customer */
+export interface DoorSlip {
+  printed: boolean;
+  token_label: string;
+  to: 'customer' | 'rider';
+  name: string | null;
+  cash_minor: number;
+}
 export type DoorTransport = Pick<StaffTransport, 'query' | 'command'> & { page<T>(path: string): Promise<HubResult<{ data: T; next_cursor: string | null }>> };
 export const doorListApi = (staff: DoorTransport) => ({
   page: (cursor: string | null) => staff.page<{ payments: DoorPayment[] }>(`/queries/door-payments${cursor === null ? '' : `?cursor=${encodeURIComponent(cursor)}`}`),
   ask: (p: AskReturn) => staff.command<AskResult>('CloseDoorPayment', p),
   close: (door_payment_id: string, note: string) => staff.command<{ changed: boolean }>('ResolveDoorPayment', { door_payment_id, note }),
   withdraw: (alert_id: string) => staff.command('WithdrawRequest', { alert_id }),
-  slip: (alert_id: string) => staff.command<{ printed: boolean }>('PrintDoorReturnSlip', { alert_id }),
+  slip: (alert_id: string) => staff.command<DoorSlip>('PrintDoorReturnSlip', { alert_id }),
 });
 /** row 10: a payment nobody recorded, on that trip of the order */
 export const newPayment = (order_id: string, trip_id: string): ReturnTarget => ({ door_payment_id: newUlid(), order_id, trip_id });
-
-/** who got how much in this return: the hub's row after it, less what earlier returns of the same payment gave */
-export function gaveBack(now: DoorPayment | undefined, before: DoorPayment['returned']): { to: 'customer' | 'rider'; minor: number } | null {
-  if (now?.returned == null) return null;
-  const rider = now.returned.to_rider_minor - (before?.to_rider_minor ?? 0);
-  const customer = now.returned.to_customer_minor - (before?.to_customer_minor ?? 0);
-  return rider > 0 ? { to: 'rider', minor: rider } : customer > 0 ? { to: 'customer', minor: customer } : null;
-}
 
 /** `order`: the order she asked for, where a text names it */
 export function doorError(e: HubError, order = ''): string {
