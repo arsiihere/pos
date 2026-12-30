@@ -36,6 +36,18 @@ describe('[15 O-18] the picked orders fill the form', () => {
     expect(real(f)).toMatchObject([{ stock_item_id: 'CH', qty: '17' }, { stock_item_id: 'TI', qty: '40' }]);
     expect(orderedItems(f.orders!)[0]).toMatchObject({ ordered: 24_000, before: 7_000, rest: 17_000 });
   });
+  it('[O-24; QA P8B-39] an item that lacks at most 2 % has arrived: no row asks for it, also when it is switched off', () => {
+    const lines = order(41).lines;
+    const near = picked(41, { lines: [{ ...lines[0]!, qty: 55_000, arrived: 54_000, rest: 1_000 }, lines[1]!] });
+    for (const how of ['write', 'filled'] as const) expect(real(withOrders(FORM, [near], ITEMS, unit, how)).map((l) => l.stock_item_id)).toEqual(['TI']);
+    expect(outside(form([near]), ITEMS)).toEqual([]);
+    expect(offItems(form([near]), [ITEMS[1]!])).toEqual([]);
+    // the same item of another order is asked for, without the kilo that is not coming; also when that order is picked second
+    expect(real(form([near, picked(42)]))).toMatchObject([{ stock_item_id: 'CH', qty: '12' }, { stock_item_id: 'TI' }]);
+    expect(real(withOrders(form([near]), [near, picked(42)], ITEMS, unit, 'filled')).map((l) => [l.stock_item_id, l.qty])).toContainEqual(['CH', '12']);
+    // some more of it does come: against what was still missing
+    expect(orderedItems([near])[0]).toMatchObject({ rest: 1_000 });
+  });
   it('what is typed stays, and answering "yes" adds no row', () => {
     const typed: ReceiveForm = { ...FORM, lines: [row({ qty: '11' })] };
     expect(real(withOrders(typed, [picked(41)], ITEMS, unit))).toMatchObject([{ stock_item_id: 'CH', qty: '11' }, { stock_item_id: 'TI' }]);

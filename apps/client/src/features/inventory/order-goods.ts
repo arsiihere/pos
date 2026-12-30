@@ -27,6 +27,8 @@ export interface ItemOrdered {
   /** came before this delivery */
   before: number;
   rest: number;
+  /** something of it is still to come: a line that lacks at most 2 % has arrived (O-24, QA P8B-39) */
+  waits: boolean;
   rate_minor: number | null;
 }
 export function orderedItems(orders: readonly PickedOrder[]): ItemOrdered[] {
@@ -36,15 +38,17 @@ export function orderedItems(orders: readonly PickedOrder[]): ItemOrdered[] {
       if (!takesGoods(l.closed_reason)) continue;
       const was = out.get(l.stock_item_id);
       const rest = Math.max(0, l.qty - l.arrived);
-      if (was === undefined) out.set(l.stock_item_id, { stock_item_id: l.stock_item_id, name: l.name, stock_unit: l.stock_unit, ordered: l.qty, before: l.arrived, rest, rate_minor: l.rate_minor });
-      else out.set(l.stock_item_id, { ...was, ordered: was.ordered + l.qty, before: was.before + l.arrived, rest: was.rest + rest, rate_minor: was.rate_minor ?? l.rate_minor });
+      const waits = !arrivedEnough(l.qty, l.arrived);
+      if (was === undefined) out.set(l.stock_item_id, { stock_item_id: l.stock_item_id, name: l.name, stock_unit: l.stock_unit, ordered: l.qty, before: l.arrived, rest, waits, rate_minor: l.rate_minor });
+      // what is missing of a line that has arrived is not asked for with another one's rest
+      else out.set(l.stock_item_id, { ...was, ordered: was.ordered + l.qty, before: was.before + l.arrived, rest: was.waits === waits ? was.rest + rest : waits ? rest : was.rest, waits: was.waits || waits, rate_minor: was.rate_minor ?? l.rate_minor });
     }
   return [...out.values()];
 }
 
 const known = (o: ItemOrdered, items: readonly FormItem[]): FormItem | undefined => items.find((x) => x.stock_item_id === o.stock_item_id && x.stock_unit === o.stock_unit);
 /** O-25: switched off, or counted in another unit now: only the order can close it */
-export const offItems = (f: ForOrders, items: readonly FormItem[]): ItemOrdered[] => orderedItems(f.orders ?? []).filter((o) => o.rest > 0 && known(o, items) === undefined);
+export const offItems = (f: ForOrders, items: readonly FormItem[]): ItemOrdered[] => orderedItems(f.orders ?? []).filter((o) => o.waits && known(o, items) === undefined);
 
 /**
  * O-18: the orders are picked. `rows`: 'write' = each item stands with an empty quantity (O-18a, unless the branch says
@@ -53,7 +57,7 @@ export const offItems = (f: ForOrders, items: readonly FormItem[]): ItemOrdered[
 export function withOrders(f: ReceiveForm, orders: PickedOrder[], items: readonly FormItem[], unitFor: (id: string) => string, rows: 'write' | 'filled' | 'none' = 'write'): ReceiveForm {
   // what is written already hides nothing any more
   const typed = f.lines.filter((l) => !isBlank(l)).map((l) => (l.qty.trim() === '' ? l : { ...l, seen: true as const }));
-  const had = new Set(orderedItems(f.orders ?? []).map((o) => o.stock_item_id));
+  const had = new Set(orderedItems(f.orders ?? []).filter((o) => o.waits).map((o) => o.stock_item_id));
   const next: ReceiveForm = { ...f, orders, separate: undefined, only_typed: rows === 'none' ? true : undefined, lines: typed };
   const lines = rows === 'none' ? typed : withRoom(next, items, unitFor, rows === 'filled', (o) => !had.has(o.stock_item_id)).lines;
   return { ...next, lines: lines.length < CHUNK && lines.every((l) => !isBlank(l)) ? [...lines, EMPTY_LINE] : lines };
@@ -63,7 +67,7 @@ export function withOrders(f: ReceiveForm, orders: PickedOrder[], items: readonl
 const taken = (lines: readonly Line[]): number => lines.filter((l) => !isBlank(l) && l.absent !== true).length;
 /** O-18a: ordered items without a row: nothing is said of them, and nothing may be told (their goods may lie at the door) */
 export const outside = (f: ReceiveForm, items: readonly FormItem[]): ItemOrdered[] =>
-  f.only_typed === true ? [] : orderedItems(f.orders ?? []).filter((o) => o.rest > 0 && known(o, items) !== undefined && !f.lines.some((l) => l.stock_item_id === o.stock_item_id));
+  f.only_typed === true ? [] : orderedItems(f.orders ?? []).filter((o) => o.waits && known(o, items) !== undefined && !f.lines.some((l) => l.stock_item_id === o.stock_item_id));
 
 /** O-18a: a place that got free goes to the next ordered item; one too many ("it came after all") takes the last empty row's */
 export function withRoom(f: ReceiveForm, items: readonly FormItem[], unitFor: (id: string) => string, filled: boolean, wanted: (o: ItemOrdered) => boolean = () => true): ReceiveForm {
