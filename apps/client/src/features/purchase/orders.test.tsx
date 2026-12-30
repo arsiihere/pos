@@ -594,7 +594,7 @@ describe('sending (picture 51)', () => {
       await card();
       hub.slow = true;
       if (leave) {
-        let print = (_: HubResult<unknown>) => {};
+        let print = (() => {}) as (r: HubResult<unknown>) => void;
         hub.held = new Promise((done) => (print = done));
         await tap('Print');
         await tap('Finished');
