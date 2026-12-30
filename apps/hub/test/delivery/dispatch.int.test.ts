@@ -4,6 +4,7 @@
 import { rateBpRates, type BranchConfig, type DirectoryInput, type SnapshotDelivery } from '@pos/events';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { branchConfig, swapBranchConfig } from '../../src/sync/branch-config-holder';
+import { setRiderApp } from '../helpers/rider-device';
 import { signInOn } from '../billing/fixtures';
 import { customersDirectory, grant, ok, startCustomers, ulid, type CustomersHub, type Who } from '../customers/fixtures';
 import { pairDevice, seedDirectory } from '../helpers/test-hub';
@@ -148,6 +149,7 @@ describe('[12 #2] DispatchTrip', () => {
   });
 
   it('[12 v1.11 R-2, 12r QA R-52] an addition that was removed before cooking, or voided after it, does not stop the send; the live orders must all be ready; only live dishes are served', async () => {
+    setRiderApp(true); // 12r v0.12 SW-5: a changed rule
     const removed = await placed();
     ready(removed.order_id);
     const a1 = await placed({ adds_to: removed.order_id });
@@ -406,6 +408,7 @@ describe('[12 R-6, 03c P-1] the rider slip', () => {
   });
 
   it('[12 v1.11 R-2, 12r QA R-52] after an addition was removed the slip is the slip of the order without it', async () => {
+    setRiderApp(true);
     printer('device', dispatcher().deviceId);
     const [plain, cut] = [await placed(), await placed()];
     const add = await placed({ adds_to: cut.order_id });
