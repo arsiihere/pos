@@ -35,6 +35,14 @@ describe('[14 P-42] the statement in words', () => {
     expect(said('en', petty('undone', 2_400, { undoes: { kind: 'delivery' } }))).toBe('22 Dec Undone: Delivery, 2,400 of 22 Dec (already paid): 0');
     expect(said('ur', petty('delivery', 2_600))).toBe('22 دسمبر مال آیا: Salt (پیسے دیے جا چکے: \u20662,600\u2069): \u20660\u2069');
   });
+  it('[15 O-31; QA P8B-26] a part of an "already paid" bill is joined: the part is named, not the bill alone', () => {
+    const said = (lang: 'en' | 'ur', r: StatementTextRow) => statementText({ ...S, rows: [r] }, f(lang)).split('\n')[3];
+    const part = (kind: string, joined_minor: number, over: Partial<StatementTextRow> = {}) => row(kind, '2026-12-28', 0, 0, { settle: 'petty_cash', amount_minor: 600, joined_minor, ...over });
+    expect(said('en', part('petty', 400))).toBe('28 Dec Paid from petty cash (400 of the bill of 600): 0');
+    expect(said('en', part('petty', 600))).toBe('28 Dec Paid from petty cash (already paid: 600): 0');
+    expect(said('en', part('undone', 400, { undoes: { kind: 'petty' } }))).toBe('28 Dec Undone: Paid from petty cash, 400 of 28 Dec (already paid): 0');
+    expect(said('ur', part('petty', 400))).toContain('\u2066600\u2069 کے بل میں سے \u2066400\u2069');
+  });
   it('[15 O-32, O-34] paid from petty cash, undone, and a delivery that is to be paid after all', () => {
     const said = (lang: 'en' | 'ur', r: StatementTextRow) => statementText({ ...S, rows: [r] }, f(lang)).split('\n')[3];
     const at = { settle: 'later', amount_minor: 6_000 };

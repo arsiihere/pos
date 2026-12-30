@@ -251,3 +251,12 @@ it('[O-34] "already paid" by mistake: the same supplier, paid later, with a reas
   expect(last()).toMatchObject({ name: 'ChangeDeliverySupplier', payload: { receipt_event_id: 'R-B', supplier_id: 'KT', settle: 'later', note: 'not this one' } });
   ChangeDeliverySupplierPayload.parse(last().payload);
 });
+
+it('[O-31; QA P8B-26] a part of an "already paid" bill: the line and its page name the part', async () => {
+  const p = line('p', TODAY, 'petty', 0, { bill_id: 'B', amount_minor: 60_000, joined_minor: 40_000, settle: 'petty_cash', receipt_event_id: 'R-B' });
+  await open({ pages: { KT: page([p], { bills: [bill('B', TODAY, 600, { settle: 'petty_cash', open_minor: 0, state: 'paid' })] }) } });
+  await click($('[data-supplier="KT"]'));
+  expect(say('[data-line="p"]')).toContain('400 of the bill of 600');
+  await click($('[data-line="p"] button'));
+  expect(say('[data-line-detail]')).toContain('From petty cashRs 400 of the bill of Rs 600');
+});

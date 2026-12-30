@@ -19,6 +19,8 @@ export interface StatementTextRow {
   what: string | null;
   items: ReadonlyArray<{ name: string }>;
   undoes: { kind: string } | null;
+  /** of a bill that is "already paid": the part joined to petty cash */
+  joined_minor?: number | null | undefined;
 }
 export interface StatementTextInput {
   /** the branch's day it is written on */
@@ -47,14 +49,14 @@ const WORDS = {
     to: (a: string, b: string) => `${a} to ${b}`, before: 'Balance before', left: 'Balance', balance: (d: string) => `Balance, ${d}`, advance: (m: string) => `${m} advance`,
     opening: 'Old bill', advance_before: 'Advance from before', delivery: 'Delivery', bill: 'Bill', counter: 'Paid from the counter', owner: 'Owner paid', bank: 'Paid by bank',
     sent_back: 'Goods sent back', let_off: 'Price let off', money_back: 'Money given back', moved_out: 'Delivery taken off this page', amount_changed: 'Amount of a delivery corrected',
-    amount_written: 'Amount of a delivery written', to_follow: 'amount to follow', paid_already: 'already paid', petty: 'Paid from petty cash', later_now: 'Not paid from petty cash, pay later', undone: (what: string, m: string, d: string) => `Undone: ${what}, ${m} of ${d}`, list: ', ',
+    amount_written: 'Amount of a delivery written', to_follow: 'amount to follow', paid_already: 'already paid', petty: 'Paid from petty cash', of_bill: (part: string, bill: string) => `${part} of the bill of ${bill}`, later_now: 'Not paid from petty cash, pay later', undone: (what: string, m: string, d: string) => `Undone: ${what}, ${m} of ${d}`, list: ', ',
     agreed: (d: string, m: string) => `Agreed up to ${d}: ${m}`, agreed_undone: (d: string, m: string) => `No longer agreed: up to ${d}, ${m}`,
   },
   ur: {
     to: (a: string, b: string) => `${a} سے ${b} تک`, before: 'پچھلا باقی', left: 'باقی', balance: (d: string) => `باقی، ${d}`, advance: (m: string) => `${m} ایڈوانس`,
     opening: 'پرانا بل', advance_before: 'پچھلا ایڈوانس', delivery: 'مال آیا', bill: 'بل', counter: 'کاؤنٹر سے دیے', owner: 'مالک نے دیے', bank: 'بینک سے دیے',
     sent_back: 'مال واپس گیا', let_off: 'رعایت ملی', money_back: 'پیسے واپس ملے', moved_out: 'ڈیلیوری یہاں سے ہٹائی گئی', amount_changed: 'ڈیلیوری کی رقم درست کی گئی',
-    amount_written: 'ڈیلیوری کی رقم لکھی گئی', to_follow: 'رقم باقی ہے لکھنی', paid_already: 'پیسے دیے جا چکے', petty: 'پیٹی کیش سے دیے', later_now: 'پیٹی کیش سے نہیں دیے، بعد میں دیں گے', undone: (what: string, m: string, d: string) => `واپس لیا: ${what}، ${d} کے ${m}`, list: '، ',
+    amount_written: 'ڈیلیوری کی رقم لکھی گئی', to_follow: 'رقم باقی ہے لکھنی', paid_already: 'پیسے دیے جا چکے', petty: 'پیٹی کیش سے دیے', of_bill: (part: string, bill: string) => `${bill} کے بل میں سے ${part}`, later_now: 'پیٹی کیش سے نہیں دیے، بعد میں دیں گے', undone: (what: string, m: string, d: string) => `واپس لیا: ${what}، ${d} کے ${m}`, list: '، ',
     agreed: (d: string, m: string) => `${d} تک حساب برابر: ${m}`, agreed_undone: (d: string, m: string) => `${d} تک کا حساب برابر، واپس لیا: ${m}`,
   },
 } as const;
@@ -79,14 +81,15 @@ export function statementWords(r: StatementTextRow, f: StatementFormat, today: s
   if (isAgreed(r)) return w[r.kind === 'agreed' ? 'agreed' : 'agreed_undone'](statementDay(r.date, lang, today), balanceText(r.amount_minor ?? 0, f));
   const petty = r.settle === 'petty_cash'; // P-7b: no debt, so its amount stands in the words
   if (r.kind === 'undone') {
-    const amount = petty && r.amount_minor !== null ? r.amount_minor : Math.abs(r.debt_minor);
+    const amount = petty ? (r.joined_minor ?? r.amount_minor ?? Math.abs(r.debt_minor)) : Math.abs(r.debt_minor);
     return `${w.undone(kindWord(w, { ...r, kind: r.undoes?.kind ?? 'bill' }), money(amount), statementDay(r.date, lang, today))}${petty ? ` (${w.paid_already})` : ''}`;
   }
   if (r.kind === 'bill' && r.what !== null) return r.what;
   const goods = r.kind === 'delivery' || r.kind === 'moved_in';
   const names = goods && r.items.length > 0 ? `: ${[...new Set(r.items.map((i) => i.name))].join(w.list)}` : '';
   const paid = r.amount_minor === null ? `${w.to_follow}${w.list}${w.paid_already}` : `${w.paid_already}: ${money(r.amount_minor)}`;
-  const more = petty ? ` (${paid})` : (goods || r.kind === 'amount_written') && r.amount_minor === null ? ` (${w.to_follow})` : '';
+  const part = r.kind === 'petty' && r.joined_minor != null && r.amount_minor !== null && r.joined_minor !== r.amount_minor ? w.of_bill(money(r.joined_minor), money(r.amount_minor)) : paid;
+  const more = petty ? ` (${part})` : (goods || r.kind === 'amount_written') && r.amount_minor === null ? ` (${w.to_follow})` : '';
   return `${kindWord(w, r)}${names}${more}`;
 }
 

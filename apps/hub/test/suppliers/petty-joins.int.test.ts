@@ -249,6 +249,16 @@ describe('what is owed (O-32 to O-34)', () => {
     expect(balance('A')).toBe(49_200);
   });
 
+  it('[O-31; QA P8B-26] a part of an "already paid" bill: the line says how much was joined, also when it is undone', async () => {
+    const e = await petty(4_000);
+    const d = await came(6_000, { supplier_id: 'A', settle: 'petty_cash' });
+    const { join_id } = await good(join(e, 4_000, [[d, 4_000]]));
+    expect((await statement('A')).rows.at(-1)).toMatchObject({ kind: 'petty', debt_minor: 0, amount_minor: 6_000, joined_minor: 4_000 });
+    await good(unjoin(join_id!));
+    expect((await statement('A')).rows.at(-1)).toMatchObject({ kind: 'undone', debt_minor: 0, joined_minor: 4_000 });
+    expect((await statement('A')).rows[0]!.joined_minor).toBeNull();
+  });
+
   it('[O-32, P-24] a payment that waits is checked again when it is answered', async () => {
     const e = await petty(4_000);
     const d = await came(22_000, later);

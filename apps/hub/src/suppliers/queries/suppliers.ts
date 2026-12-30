@@ -182,7 +182,7 @@ function refusedOf(ctx: ReadCtx, supplier_id: string | null, linesBy: (supplier_
 const TEXTS = `SELECT * FROM (SELECT l.seq || ':' || l.line_no AS subject_id, 'note' AS field, ${LINE_REASON} AS text FROM supplier_lines l WHERE l.supplier_id = @id) WHERE text IS NOT NULL
   UNION ALL SELECT subject_id, field, text FROM supplier_texts WHERE subject_id IN (SELECT value FROM json_each(@ids))`;
 const WITH_DELIVERY: ReadonlySet<string> = new Set(['delivery', 'moved_in', 'amount_written', 'amount_changed', 'reduced', 'moved_out', 'undone']);
-/** P-39, P-41. 10 statements. The caller has checked the right; `me` is whose undo the rows offer. */
+/** P-39, P-41. 12 statements. The caller has checked the right; `me` is whose undo the rows offer. */
 export function supplierStatement(ctx: ReadCtx, me: string, q: SupplierStatementQuery): SupplierStatementResponse {
   const { db } = ctx;
   const all = supplierList(db, ctx.branchConfig); // 1
@@ -225,6 +225,9 @@ export function supplierStatement(ctx: ReadCtx, me: string, q: SupplierStatement
       ([event_id, json]) => [event_id, (JSON.parse(json) as GoodsRefused[]).map((r) => ({ name: names(r.stock_item_id), stock_unit: r.stock_unit, qty: r.qty_stock_units, charged: r.charged }))] as const,
     ),
   );
+  // 12: ⚠️ 15 v0.3 O-31: a join to an "already paid" bill weighs nothing, so its line's own figure is 0
+  const joinOf = (l: HubSupplierLine): string | null => (l.settle !== 'petty_cash' ? null : l.kind === 'petty' ? l.entry_id : l.kind === 'undone' && l.undoes_kind === 'petty' ? l.undoes_entry_id : null);
+  const joined = new Map((db.prepare('SELECT join_id, bill_id, amount_minor FROM petty_join_parts WHERE join_id IN (SELECT value FROM json_each(?))').raw().all(ids(rows.map((r) => joinOf(r.line)))) as Array<[string, string, number]>).map(([j, b, n]) => [`${j}:${b}`, n]));
   const undone = new Set(lines.flatMap((l) => (l.undoes_entry_id === null ? [] : [l.undoes_entry_id])));
   const billDates = new Map(settled.bills.map((b) => [b.bill_id, b.date]));
   const movedAfter = (l: HubSupplierLine): boolean => lines.some((m) => m.kind === 'moved_out' && m.bill_id === l.bill_id && m.seq > l.seq);
@@ -270,6 +273,7 @@ export function supplierStatement(ctx: ReadCtx, me: string, q: SupplierStatement
       undoes: l.undoes_entry_id === null ? null : { kind: l.undoes_kind!, entry_id: l.undoes_entry_id },
       undone: undone.has(l.entry_id),
       moved_to: movedTo(l),
+      joined_minor: joined.get(`${joinOf(l)}:${l.bill_id}`) ?? null,
       paid: !PAYS.has(l.kind) ? [] : settled.paid.filter((p) => p.entry_id === l.entry_id).map((p) => ({ bill_id: p.bill_id, date: billDates.get(p.bill_id)!, amount_minor: p.amount_minor })),
       items: receipt_event_id === null ? [] : (goods.get(receipt_event_id) ?? []),
       receipt_event_id,
