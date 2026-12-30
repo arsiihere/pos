@@ -60,18 +60,26 @@ const facts = (r: Result): string[] => [
   `${r.system}. Build ${r.build}.`,
 ];
 
-export function textPage(r: Result): string {
-  const table = rows(r).map(([n, a, b]) => `${n}\n    without phones: ${a || '-'}\n    with phones:    ${b}`);
-  return [HEAD[r.judged.verdict], '', ...r.judged.reasons, '', '--- Numbers ---', '', ...table, '', ...facts(r), ''].join('\r\n');
+const SECOND = 'Second run: the largest cart only at the start, in the middle and at the end';
+const SECOND_IS = 'Everything else as in the first run, on a new hub. For comparison only: the verdict is the first run\'s.';
+const NO_SECOND = 'The second run is not here: it was still going on, or it was stopped.';
+
+/** the first run gives the verdict; the second one, when there is one, stands below it */
+export function textPage([r, second]: readonly [Result, Result?]): string {
+  const table = (x: Result): string[] => rows(x).map(([n, a, b]) => `${n}\n    without phones: ${a || '-'}\n    with phones:    ${b}`);
+  const more = second === undefined ? [NO_SECOND] : [`=== ${SECOND} ===`, SECOND_IS, '', `By itself: ${second.judged.verdict}`, ...second.judged.reasons, '', ...table(second), '', ...facts(second)];
+  return [HEAD[r.judged.verdict], '', ...r.judged.reasons, '', '--- Numbers (the largest cart about each minute) ---', '', ...table(r), '', ...facts(r), '', ...more, ''].join('\r\n');
 }
 
 const esc = (s: string): string => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-export function htmlPage(r: Result): string {
+export function htmlPage([r, second]: readonly [Result, Result?]): string {
   const colour = { PASS: '#17683a', FAIL: '#a32020', 'NOT MEASURED': '#7a5a00' }[r.judged.verdict];
+  const ps = (xs: readonly string[]): string => xs.map((x) => `<p>${esc(x)}</p>`).join('');
+  const table = (x: Result): string => `<table><tr><th></th><th>Without phones</th><th>With phones</th></tr>${rows(x).map((row) => `<tr>${row.map((c) => `<td>${esc(c)}</td>`).join('')}</tr>`).join('')}</table>\n${ps(facts(x))}`;
   return `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Table QR load test</title>
 <style>body{font:16px/1.5 system-ui,sans-serif;max-width:900px;margin:24px auto;padding:0 16px;color:#222;background:#fff}h1{color:${colour};font-size:26px}table{border-collapse:collapse;width:100%;font-size:14px}td,th{border:1px solid #ccc;padding:6px 8px;text-align:left;vertical-align:top}</style>
-<h1>${esc(HEAD[r.judged.verdict])}</h1>${r.judged.reasons.map((x) => `<p>${esc(x)}</p>`).join('')}
-<h2>Numbers</h2><table><tr><th></th><th>Without phones</th><th>With phones</th></tr>${rows(r).map((row) => `<tr>${row.map((c) => `<td>${esc(c)}</td>`).join('')}</tr>`).join('')}</table>
-${facts(r).map((x) => `<p>${esc(x)}</p>`).join('')}</html>
+<h1>${esc(HEAD[r.judged.verdict])}</h1>${ps(r.judged.reasons)}
+<h2>Numbers (the largest cart about each minute)</h2>${table(r)}
+${second === undefined ? ps([NO_SECOND]) : `<h2>${esc(SECOND)}</h2>${ps([SECOND_IS, `By itself: ${second.judged.verdict}`, ...second.judged.reasons])}${table(second)}`}</html>
 `;
 }

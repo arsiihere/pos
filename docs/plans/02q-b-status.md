@@ -20,6 +20,12 @@ Method: `docs/plans/02q-loop.md` §2, "Two lines". Line A's state is in `02q-sta
 - The old test "EQ1-6: part 1 of a split line served → parts 2 and 3 do not fire" now says that they do, with UP-1 named. No other test changed.
 - Pushed: `392c245ff`. Typecheck clean, lint 0 errors, 5 719 related hub tests passed, 2 skipped as before. `main` had not moved. No PR: it waits for QA and your review. Lowest free memory so far: 4252 MB free, 2026-12-30 06:53:20.
 
+**The load, your point 3** (02q build row B-37). `start.cmd` now makes two runs, one after the other, each on a new hub with its own 20 + 20 minutes: first as before, then with the largest cart only at the start, in the middle and at the end. `result.html` shows both; the headline and the verdict are the first run's. The first result is on the disk before the second run begins. The second one is NOT MEASURED when a cart of the three is missing. One evening now takes about 90 minutes; the runbook says so.
+- Tried for real at 2 + 2 minutes, 200 phones: run 1 PASS (short, so it counts for nothing); run 2 says "2 of 3" as it should, three do not fit into 2 minutes. **Not tried:** the full length with both runs, a second computer over both runs, Windows.
+- No new ZIP yet: it comes after the uncooked parts and the held dishes are on `main`. The old ZIP is not to be used.
+
+**The kit** has `392c245ff041` since 20:41, KIT READY with both rounds for QA. It has a new restaurant: 02q's cloud and hub migrations got new numbers when they joined `main` (0041 to 0043 → 0043 to 0045, 0054 → 0057), so a database of the lane's builds does not start with `main`. Only our kits have such databases, as far as I know; line A's kit will meet the same.
+
 **The plan for `fix/engine-held-dishes`, for your answer. No code yet.**
 
 1. No rule, time, event or snapshot changes. `ORDER_EXIT_AFTER_SERVED_MS` stays 30 minutes.
