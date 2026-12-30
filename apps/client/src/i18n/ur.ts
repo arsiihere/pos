@@ -3945,6 +3945,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'billing.desk.only_alnum': 'صرف حروف اور ہندسے',
   'billing.desk.scan_none': 'نہیں ملا · {code}',
   'billing.desk.hold.taken': '{name} نے {time} پر یہ بل لے لیا۔ اس بل کے پیسے نہ لیں۔',
+  'billing.desk.closed_elsewhere_own': '{name} نے یہ بل {time} پر بند کر دیا۔ آپ کے لیے ہوئے {amount} اسی بل میں شامل ہیں، واپس نہ کریں۔', // 05 v1.0.108 PC-7
   'billing.desk.paid_elsewhere': '{name} نے یہ بل {time} پر ادا کر دیا۔ اگر آپ نے کارڈ چارج کیا ہے تو وہ چارج ابھی منسوخ کریں۔',
   'billing.desk.bill_changed': 'بل بدل گیا: {from} → {to}',
   'billing.desk.rm.remove': 'ہٹائیں',

@@ -6367,6 +6367,7 @@ export const en = {
   'billing.desk.only_alnum': 'Only letters and digits',
   'billing.desk.scan_none': 'Not found · {code}', // ⚠️ 05 v1.0.60 QA7-27 (R7-27): a POSB code that matches no bill // ⚠️ 05 v1.0.55 QA5-41 (R5-41): a code / reference box refused a key
   'billing.desk.hold.taken': "Taken over by {name} at {time}. Don't take money for this bill.", // S2 (4): the old counter, frozen live
+  'billing.desk.closed_elsewhere_own': '{name} closed this bill at {time}. The {amount} you took is on it: do not give it back.', // 05 v1.0.108 PC-7
   'billing.desk.paid_elsewhere': '{name} paid this at {time}. If you charged a card, cancel that charge now.', // S2 (6): the payment race's paid-elsewhere refusal
   'billing.desk.bill_changed': 'The bill changed: {from} → {to}', // S2 (6): an open pay panel whose bill changed
   'billing.desk.rm.remove': 'Remove', // S3: the holder's own part payment, one tap

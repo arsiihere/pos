@@ -195,6 +195,42 @@ describe('[05 v1.0.105 PC-3] finishing it', () => {
   });
 });
 
+// QA line B, M-2 (MAJOR, money): Sana's own payment closed the bill at Imran's counter; her desk told her to cancel the charge
+describe('[05 v1.0.108 PC-7] closed at another counter', () => {
+  const byImran = async (d: FlowsFixtureDesk) => {
+    const real = d.bill.bind(d);
+    d.bill = async (r) => {
+      const v = await real(r);
+      return v.ok && v.data.state === 'closed' ? { ...v, data: { ...v.data, closed_by: { by_staff_name: 'Imran', at: NOW, device_name: 'Counter 2' } } } : v;
+    };
+    d.internals().bills.get('seat-T7')!.closed = true;
+    d.setBlock(T7, null);
+    clock += 4_000;
+    act(() => live?.());
+    for (let i = 0; i < 8 && $('[data-paid-elsewhere]') === null; i++) await wait(500);
+  };
+
+  it.each(['en', 'ur'] as const)('with my money on it (%s): it is on the bill, nothing is cancelled or given back', async (lang) => {
+    const d = await desk();
+    await blockedAfterTheMoney(d, 'void_pending');
+    setLanguage(lang);
+    await byImran(d);
+    const said = $('[data-paid-elsewhere]')!.textContent!;
+    expect(said).toContain('Imran');
+    expect(said).toContain('6,624');
+    expect(said).not.toMatch(/[{}]|cancel|منسوخ/);
+    if (lang === 'en') expect(said).toContain('do not give it back');
+  });
+
+  it("with another person's money only: a charge made here is to be cancelled, as before", async () => {
+    const d = await desk();
+    await blockedAfterTheMoney(d, 'void_pending');
+    for (const x of d.internals().bills.get('seat-T7')!.payments) x.taken_by_staff_id = 'staff-other';
+    await byImran(d);
+    expect($('[data-paid-elsewhere]')!.textContent).toContain('cancel that charge now');
+  });
+});
+
 // ⚠️ 05 §3.5 (7), H17-1, D-14 (02q QA P1-23, MAJOR, money): the void asked before Paid is approved after the money, so
 // the bill costs less than what is in. The desk said "How are they paying?", "Already paid −Rs 49" and "−Rs 146 still to
 // take on split 1"; nothing told the cashier to give Rs 146 back.
