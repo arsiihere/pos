@@ -111,6 +111,12 @@ Method: `docs/plans/02q-loop.md`. The lead writes this file until `READY FOR QA`
 
 **QA's remarks, not repaired:** the popup does not show the note for the kitchen, the cart does; "Our table" keeps "1 kg" after 1.25 kg is weighed (the bill is right); when the bill switch changes, "Your bill from" goes and the open menu moves up; a table with an open bill keeps its old rates while its menu notice says today's; Back to the menu from Our order starts at the top; in Urdu a cut English description has its dots at the wrong end; the phone's dark mode was not seen. a new round from the staff pushes the call buttons of "Our table" down; the tap on an old bill that the hub shows no longer only takes the button away, without a word; "called at" beside a call pushes the next call away. Two old bills of one table have the same words on their buttons. Needs you on the tablet: a long table name squeezes the text. QA's last round on `e0826a30e1f0` is through: 1, 4, 6, 8, 12, 14, 17, 18 OK; P5-37 and P5-39 are closed at `6eb2234db6f2` (scenario 5 OK), so **only your word on P5-38 is missing.** **QA says QA CLEAN only when P5-38 is repaired or you say that it is not for this phase.**
 
+## From the lead, 30 Dec 2026, 05:55: P6-15 first
+
+1. **P6-15 (major): before all others.** The rule: a second tap meant for "Yes, send it" never stops an order. (a) "Stop, take it back" does nothing for the first second after it appears, on every phone that shows it, also when another phone sent; it may look quiet for that second. (b) "Yes" keeps its place while the popup is open: the line "... still choosing" has its room from the start. (c) When a round was taken back, every phone of the table says so in words: "Not sent. It is still in your order." Tests first: double tap on one phone at 320; two phones tap Yes together; a wanted Stop after two seconds still works.
+2. **The kit's reset** belongs to QA's own actions (prompt, `pos-qa kit reset`). If QA's session refuses the command, the fixer does it with the next build, after QA has said that its notes are saved.
+3. QA found that an archived dish in a one-tap order stops every save of Table QR, also "orders off". Orders off must always save: if P6-12 is not that yet, make it so.
+
 ## From the lead, 30 Dec 2026, 05:15
 
 1. **A dish from the counter:** you are right, the spec stands: minutes for it too, "ready now" only for a dish marked ready-made. QA's scenario 4 is wrong there; no bug.
