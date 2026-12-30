@@ -1,6 +1,7 @@
 // 12r v0.10 §6.6, §6.7, §6.7a: the door payments on the phone (`my-trips`), on the counter (`rider-cash`) and in the list of
 // the last 30 days (`door-payments`). §10.1 tests R11 and R8 (the reads).
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import type { DeliveryBoard } from '../../src/delivery/queries/board';
 import type { DoorPaymentList } from '../../src/delivery/queries/door-payments';
 import type { MyTrips } from '../../src/delivery/queries/my-trips';
 import type { RiderCashRider } from '../../src/delivery/queries/rider-cash';
@@ -184,6 +185,43 @@ describe('[12r R7, R8, §6.7] rider-cash with door payments', () => {
     const both = await riderOf(BILAL);
     expect(both.deliveries.find((x) => x.order_id === b.order_id)).toMatchObject({ extra_minor: 0 });
     expect(both.should_bring_minor).toBe(cash);
+  });
+
+  it("[D-2, R-02] the board's \"to hand in\" is the Cash desk's should-bring, for every rider: change money, cash, a wallet, \"already paid\", an earlier trip's payment, extra cash", async () => {
+    await d.shift();
+    const same = async (): Promise<Record<string, number>> => {
+      const board = await read<DeliveryBoard>(d.counter(), 'delivery-board');
+      const cash = (await read<{ riders: RiderCashRider[] }>(d.counter(), 'rider-cash')).riders;
+      const sums = Object.fromEntries(board.riders.map((r) => [r.staff_id, r.to_hand_in_minor!]));
+      for (const id of [OWAIS, BILAL]) expect(sums[id], id).toBe(cash.find((r) => r.staff_id === id)?.should_bring_minor ?? 0);
+      return sums;
+    };
+    const a = await d.placed();
+    d.ready(a.order_id);
+    const cash = d.price(a.order_id, 'cash');
+    const trip_id = await d.go([a.order_id], OWAIS, 50_000);
+    expect(await same()).toMatchObject({ [OWAIS]: cash + 50_000, [BILAL]: 0 });
+    ok(await d.done({ order_id: a.order_id, trip_id }, d.phone(), { rider_said: 'cash' }));
+    const paid = await d.out();
+    expect(await same()).toMatchObject({ [OWAIS]: cash * 2 + 50_000 });
+    ok(await d.tap(paid)); // JazzCash: the cashier must look first
+    expect(await same()).toMatchObject({ [OWAIS]: cash + 50_000 });
+    const said = await d.out();
+    ok(await d.done(said, d.phone(), { rider_said: 'already_paid' }));
+    expect(await same()).toMatchObject({ [OWAIS]: cash + 50_000 });
+    // sent again with Bilal: the first trip's payment must be answered, unless he says cash
+    ok(await d.back(paid));
+    const second = await d.go([paid.order_id], BILAL);
+    expect(await same()).toMatchObject({ [OWAIS]: cash + 50_000, [BILAL]: 0 });
+    ok(await d.done({ order_id: paid.order_id, trip_id: second }, d.phone(BILAL), { rider_said: 'cash' }));
+    expect(await same()).toMatchObject({ [BILAL]: cash });
+    // extra cash he already handed in for an order that is still open
+    const [b, c] = [await d.out(), await d.out()];
+    ok(await d.back(b));
+    ok(await d.done(c));
+    ok(await d.settle([c.order_id], cash + 30_000, { extra_for: [{ order_id: b.order_id, amount_minor: 30_000 }] }));
+    ok(await d.done(b, d.counter(), { after_came_back: true }));
+    expect(await same()).toMatchObject({ [OWAIS]: cash * 2 - 30_000 + 50_000 });
   });
 
   it('the list says what the settle opens with: an order whose door payment must be answered first adds nothing; a came-back order carries its cash price', async () => {

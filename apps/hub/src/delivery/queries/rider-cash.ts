@@ -19,6 +19,7 @@ import { defineQuery, queryRegistry, type QueryCtx } from '../../queries/registr
 import { branchConfig } from '../../sync/branch-config-holder.js';
 import { doorModes } from '../door-modes.js';
 import type { PhoneTrips } from '../phone-trips.js';
+import { extraOf, shouldBring } from '../should-bring.js';
 
 export const RIDER_CASH_LIMIT = 60;
 
@@ -222,7 +223,6 @@ export function riderCash(
       const d = due?.dues_by_mode.find((x) => x.mode_id === m.mode_id);
       if (d !== undefined) groups.set(d.due_minor, [...(groups.get(d.due_minor) ?? []), m.mode_id]);
     }
-    const extra_minor = doors.filter((x) => x.part === 'x' && x.root_order_id === k.root_order_id && x.rider_staff_id === k.rider_staff_id).reduce((a, x) => a + x.shown_minor, 0);
     const blocker = paid ? null : (blockers.get(k.bill_key) ?? null);
     r.deliveries.push({
       order_id: k.root_order_id,
@@ -236,17 +236,13 @@ export function riderCash(
       cash_due_minor,
       delivered_at: k.delivered_at,
       rider_said: k.rider_said,
-      extra_minor,
+      extra_minor: extraOf(k, doors),
       door_payments: doors
         .filter((x) => x.part === 'o' && x.root_order_id === k.root_order_id)
         .map((x) => ({ door_payment_id: x.door_payment_id, trip_id: x.trip_id, state: x.state as 'live' | 'unmatched', mode_id: x.mode_id, shown_minor: x.shown_minor, reference: x.reference, has_photo: x.has_photo === 1 })),
       ...(blocker === null || blocker === 'BILL_NOT_OPEN' ? {} : { blocker }),
     });
-    // ⚠️ 12r v0.10 DP-5: the settle opens with these at Rs 0 until she answers (the client's settle-model.ts `asksOf`): an open door
-    // payment, but not an earlier trip's when this rider said cash; or he said "already paid" and none is recorded
-    const mine = doors.filter((x) => x.part === 'o' && x.root_order_id === k.root_order_id);
-    const asks = mine.length === 0 ? k.rider_said === 'already_paid' : mine.some((x) => x.trip_id === k.trip_id || k.rider_said !== 'cash');
-    if (!asks) r.should_bring_minor += cash_due_minor - Math.min(cash_due_minor, extra_minor);
+    r.should_bring_minor += shouldBring(k, cash_due_minor, doors);
     if (k.state === 'out') {
       r.out_now += 1;
       if (ctx.phones?.has(k.rider_staff_id, k.trip_id, k.dispatched_at ?? 0, k.phone_seen_at) === true) r.phone_has_trip = true;
