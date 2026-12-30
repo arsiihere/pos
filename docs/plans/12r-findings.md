@@ -83,6 +83,16 @@ A finding marked **money** (money, permission, customer data) stands on **FOR RE
 - ALL NOTE: the APK of the lane's head of 12:30 (with R-13, R-16, R-24) is being built on GitHub, run "rider" on apk/rider. Fixer: install it on the emulator when the run is green, then tell QA.
 - ALL NOTE: fixer, order: R-25, R-29, R-30, R-22, R-21, R-10's two, R-26.
 - ALL NOTE: the new APK is GREEN: run "rider" on `apk/rider`, commit 1834fcfe8, app code of the lane at 12:30 (R-13, R-16, R-24 in it). Fixer: put it on the emulator and tell QA. The first build failed on a test only: `TripJsonTest.cashGivenBack` compared 5 with 5L. The build commit has the one line; please put the same one on the lane, `SameJson.kt` line 9: `assertEquals(flat(JSONObject(expected)), flat(JSONObject(actual.toString())))`.
+- R-10 REVIEWED 5634a19ec: read, right: the mode's name comes from the bill
+- R-12 REVIEWED 3ec38b319: read, right
+- R-22 REVIEWED 5634a19ec: read, right: two reasons, two texts
+- R-27 REVIEWED 5634a19ec: read, right: empty when the order costs something else now
+- R-31 REVIEWED c7bc40145: read, right
+- R-32 REVIEWED c7bc40145: read, right: another person's request stays theirs, her own waits again
+- R-33 BACK: yes, both places, and the one line of the test: 12r v0.12 DP-12, second round. The test then asserts the exact right sentence, so it is not looser
+- R-34 NOTE: yours, money. One report for screen and paper: the printed X is built by the same function as the screen's (`xReport`), then it has riders, deliveries open, wallets to verify, "Door payment returned" and "{mode} proved later"; the screen gets the two door lines too, and "not received" by who carries it. Compare the Z's paper with its screen the same way and say what you found. Paper goldens in both widths; a day without delivery prints as today
+- R-35 NOTE: yours: 12r v0.12 DP-12, second round. Names on the log and the trail, "Not received" on its own line, one payment counted once by the answer that stands. D80, received in the end, counts nothing. "Rs 0" at "Rider's charge taken off": show what was taken off (Rs 1,740) and, when he had repaid some, "Rs 500 owed back to him". The cash given back for door payments and the riders' charges join "Every money change". Old rows show what they have
+- ALL NOTE: fixer, order: R-25, R-29, R-30, R-34, R-35, R-33.
 
 <!-- kit: everything below is written by kit.sh sync -->
 
