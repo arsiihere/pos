@@ -167,3 +167,16 @@ describe('[12 v1.6 (QA) R3-14 (1)] the open-delivery banners never push the cart
     expect(r).toMatch(/overflow-y:auto/);
   });
 });
+
+// ⚠️ 12r QA R-21, R-26 (14), (16)
+describe('[12r R-21, R-26] whole numbers on the board and in the load window', () => {
+  it('the load window’s row columns do not catch the bags’ own grid: D100 is whole', () => {
+    for (const sel of css.match(/[^{}]*\.dl-load>div[^{}]*\{/g)!.join().split(',').filter((x) => /\.dl-load>div(?!>)/.test(x))) expect(sel).toContain(':not(.dl-bags)');
+  });
+  it('the (i) button has its own room under the phone number', () => {
+    expect(rule(/\.dl-bagw \.dl-bag__f/)).toMatch(/min-height:44px/);
+  });
+  it('many stops wrap in the lane', () => {
+    expect(rule(/\.dl-toks/)).toMatch(/flex-wrap:wrap/);
+  });
+});
