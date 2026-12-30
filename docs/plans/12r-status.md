@@ -23,6 +23,7 @@ Last checked together by the lead (2026-12-30): typecheck of every package; the 
 
 **Later (old, small, no money):**
 - Shift screen on a phone, Urdu: "{n} payments" is 13px, the guard wants 14. Only seen when the shift has payments, so the guard's own run does not meet it. `ShiftScreen.tsx` is the same on `main`.
+- R-07: a came-back order that is cancelled after it was handed over stays on an open Delivery board until the page reads again; the hub refuses to send it. `board-frames.ts` finds the order's key only in the engine state. The same on `main`.
 
 **For the owner:** on `main` today "Paid at the door" by a wallet fails with `BILL_TOTAL_CHANGED` when its tax rate differs from cash. Fixed in `93d508afb`; it goes to `main` with the rest, after QA (owner 2026-12-30).
 

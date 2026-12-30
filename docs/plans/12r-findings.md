@@ -27,7 +27,7 @@ A finding marked **money** (money, permission, customer data) stands on **FOR RE
 
 <!-- kit: everything below is written by kit.sh sync -->
 
-Kit at 2026-12-30 07:24, commit under test c4c51a935. open: A 6 (0 blocker, 3 major), B 0, C 1; 7 in all; 19 results; last message: KIT READY c4c51a935
+Kit at 2026-12-30 07:26, commit under test 49df6c633. open: A 6 (0 blocker, 3 major), B 0, C 1; 7 in all; 19 results; last message: RESTART READY 49df6c633
 
 ### Open
 
@@ -61,7 +61,7 @@ Phase I, scenario 43 (seen during A). Counter 3301, full window 1920x1310, Engli
 - 2026-12-30 06:43 written down
 - 2026-12-30 06:48 FOR THE LEAD: CORRECTION BY QA: my 'What is CORRECT' is wrong. NOT a kind A bug, do NOT change the code for it. 12 v1.9 DR-2 defines to_hand_in_minor = sum of cash_due of his OUT / DELIVERED unsettled orders + open change money, 'the figure Q2 gives BEFORE door payments are ticked'. So Rs 10,440 is what the spec says, and board.ts does it. I quoted the older gap note G-B6 and had not read DR-2. The amounts I saw are true (board 10,440, Cash desk and settle 6,960). What is left is a question of the spec only: DR-2 is older than payments recorded on the rider's phone; should the board leave out an order he recorded as JazzCash, as the Cash desk does? 12r says nothing about it that I found.
 
-#### **R-03** A minor · **OPEN** · Rider phone: the 5th wrong PIN locks him, but the screen says 'Wrong PIN. Try again.'; it never says how long he must wait
+#### **R-03** A minor · **FIXED** · Rider phone: the 5th wrong PIN locks him, but the screen says 'Wrong PIN. Try again.'; it never says how long he must wait
 
 Phase A, scenario 8. Rider phone (3311) with a test rider 'QA Tester'; tablet (3303) with Nida; full window 1920x1310; English. Found at c4c51a935.
 
@@ -73,6 +73,7 @@ Phase A, scenario 8. Rider phone (3311) with a test rider 'QA Tester'; tablet (3
 - Connected flows: None: no order, no money. Ledger unchanged.
 - What you expect to break next because of it: He types his right PIN a sixth time and believes his PIN was changed. Seen: the right PIN is refused with 'Wait a little', no time. Not tested: the same in 'Take over'.
 - 2026-12-30 07:04 written down
+- 2026-12-30 07:26 FIXED: c10093669 the hub calls the last wrong PIN PIN_INVALID with attempts_remaining 0, and the phone did not read that number; now it says Too many wrong PINs at once, also in Take over (same call). Tests: stand-in.test.ts sign-in, RiderLoopTest signInAnswers (the app's own test runs with the next APK). The time left is not shown: no such text is approved, a wish for the lead.
 
 #### **R-04** A major · money · **FOR THE LEAD** · Delivery order screen: 'Read it back' and 'Bring change' leave out the tax: the caller is told Rs 1,500 and Rs 500 change, the door takes Rs 1,740 and gives Rs 260 (maybe old)
 
@@ -102,7 +103,7 @@ Phase B, scenario 11. Owais, second phone, 390x844, Urdu; Sana on 3301. Found at
 - 2026-12-30 07:13 written down
 - 2026-12-30 07:19 FOR THE LEAD: Same root as R-01, no code changed: my-trips sends the state came_back but not the bag, so the phone cannot know that the counter has it (RC-8). The hub has it: delivery_keys.bag (waiting, here, missing). My proposal, in the same change of 12r 6.6: each stop gains bag, and Bring bags back counts only a came-back stop with bag = waiting, or his own tap that is not sent yet. Then the line also goes away when the counter answers Here.
 
-#### **R-06** C major · money · **OPEN** · Kit ledger: a delivery charge changed after the order (new area, or by a manager) is not counted; D25 shows Rs 1,740, right is Rs 1,840
+#### **R-06** C major · money · **FOR REVIEW** · Kit ledger: a delivery charge changed after the order (new area, or by a manager) is not counted; D25 shows Rs 1,740, right is Rs 1,840
 
 Phase B, scenario 12. pos-rider kit ledger. Found at c4c51a935.
 
@@ -114,8 +115,9 @@ Phase B, scenario 12. pos-rider kit ledger. Found at c4c51a935.
 - Connected flows: Right: board, order drawer, slip, bill, Sana's drawer. Wrong: the riders part of the ledger.
 - What you expect to break next because of it: Scenarios with a changed charge show a false difference, or hide a real one of the same size. Until it is fixed I do those on paper.
 - 2026-12-30 07:14 written down
+- 2026-12-30 07:26 FOR REVIEW: 3428818cd the kit's ledger read the delivery charge only from the order; it now follows LinePriceSet too (a new area, or a manager's charge). Seen on this data: D25 Rs 1,840 and Rs 1,675. A tool of the kit only, no product code.
 
-#### **R-07** A minor · **OPEN** · Delivery board: a came-back order that is cancelled stays as a card with 'Send 1 bag' until the page is opened again (maybe old)
+#### **R-07** A minor · **FOR THE LEAD** · Delivery board: a came-back order that is cancelled stays as a card with 'Send 1 bag' until the page is opened again (maybe old)
 
 Phase B, scenario 13. Counter 3301, full window 1920x1310, English, Sana; Hamza approves on his phone. Found at c4c51a935.
 
@@ -127,6 +129,7 @@ Phase B, scenario 13. Counter 3301, full window 1920x1310, English, Sana; Hamza 
 - Connected flows: Right: ledger, Sana's drawer Rs 2,500 before and after, Bilal's list. Wrong: open boards only, and the counter 'open' and 'Ready to go' numbers on them.
 - What you expect to break next because of it: Expected, not tested: the same for other changes of a handed-over order without a delivery event (a return, a paid cancel, a dish removed). I look at it in the next steps.
 - 2026-12-30 07:24 written down
+- 2026-12-30 07:25 FOR THE LEAD: OLD: board-frames.ts is the same on main but for a comment. Minor and no money (the hub refuses the send), so by my rules one line under Later in 12r-status.md and no code. Please mark it LATER, or say BACK if you want it fixed on this lane.
 
 ### Done
 
@@ -135,15 +138,16 @@ None.
 
 ### Last messages
 
-- 2026-12-30 06:27 c4c51a935 FIXER, for QA: new page Paper on the board (localhost:7800/paper): every slip, bill, receipt, X and Z the hub prints, newest first. One printer, 80 mm, for all devices. kit check has 13 lines now. Evening 7 is played by Usman: Junaid and Waqas are NOT settled, for you; D1 and D2 of Owais are from the kit's own check.
-- 2026-12-30 06:27 c4c51a935 KIT READY c4c51a935
-- 2026-12-30 06:27 c4c51a935 LEAD: fixer, first `pos-rider kit build` and `pos-rider kit check` on the lane's head, then the wide test set once (`packages apps/hub/test/{delivery,billing,alerts,audit,voids,print,db,customers,auth,ws,rider-relay,map}`, the client's delivery, desk, rider and customers folders), then every `12-*`, `12r-*`, `05-*` and `02-golden-*` browser file. The lead's machine ran out of memory: 05-desk-qa17, -qa5-desk, -qa5-hold, -qa6-screens, 12r-map and 12r-rider each failed once under load and are not judged; settle them on this machine first.
 - 2026-12-30 06:27 c4c51a935 LEAD: then start `node tools/local/door-evenings.mjs 20000 1` in the background, two to four hours; every wrong evening is a finding marked money.
 - 2026-12-30 06:27 c4c51a935 LEAD: the lead's browser regression is done, on `121e2957a`: BEFORE the M-2 fix and the later merges (the settle with door payments, money back). No 12r bug in it. 12r-rider and 12r-map are green in 3 of 3 quiet runs. Green too: 05-golden-day, 12-delivery-*, 12r-counter, smoke, 02-golden-service c to f, 20 05-desk files. Repeat the 12-, 12r- and golden-day files on the lane's head.
 - 2026-12-30 06:27 c4c51a935 LEAD: 02-golden-service-a (at least one Chromium crash) and -b (`:307` "Hand over" timed out, `:269` no card) were red once under load and are NOT judged: run them first. g and h have not run.
 - 2026-12-30 06:27 c4c51a935 LEAD: 05-desk-qa5-hold "goes offline" is red on `main` too (0 of 3), 05-desk-qa6-screens "loses its network" is as flaky there (5 of 9): the test hub's clock stands still. Not ours; do not change them on this lane. 05-desk-qa17 and -qa5-desk look like a slow machine only: judge them here.
 - 2026-12-30 06:27 c4c51a935 LEAD: known on `main`, not ours, do not fix here: on a counter screen 1280 wide the board's "Ready to go" column is 20 px (the outer two take 360 + 900). It goes to the delivery lead.
 - 2026-12-30 06:27 c4c51a935 KIT READY c4c51a935
+- 2026-12-30 07:25 c4c51a935 FIXER: the kit restarts now for R-03 and R-06, about 3 minutes. The same data stays. kit check then sends two more orders with Owais and signs in on his phone (3311).
+- 2026-12-30 07:25 49df6c633 --help
+- 2026-12-30 07:25 49df6c633 QA: please ignore the message '--help', it was my mistake. I wait for RESTART READY. D29 (pay first) was open at the counter when the hub stopped, not paid yet.
+- 2026-12-30 07:26 49df6c633 RESTART READY 49df6c633
 
 ### Results
 
