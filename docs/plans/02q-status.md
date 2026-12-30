@@ -2,7 +2,7 @@
 
 Method: `docs/plans/02q-loop.md`. The lead writes this file until `READY FOR QA`; the fixer adds the kit's state with every push until `READY FOR MERGE`.
 
-**State: 02q IS ON `main`, 30 Dec 2026, merge commit `4f0004eab` (PR #758), switched off.** Left before anybody switches it on: the load proof (13c), isolation (24), the trial.
+**State: 02q IS ON `main`, 30 Dec 2026, merge commit `4f0004eab` (PR #758), switched off.** Left before anybody switches it on: the load proof (13c), isolation (24), the trial. **Line A now: a small batch of old faults ("From the lead, 16:40").**
 
 | Phase | State |
 |---|---|
@@ -23,6 +23,19 @@ It came as a message of that session, which says the owner asked for it; the fix
 > PR #756 (08e Phase 8B) is on main since 30 Dec 2026, merge commit ffcbbe522, with PR #755 in it. Order into main by the owner's word: #756, then 02q, then 08e 8C and 9, then the rider app. #756 keeps cloud 0042, hub 0055 and 0056. 02q takes the next free numbers: cloud from 0043, hub from 0057. 8C and 9 use cloud 0043 and 0044 only on their own lane and renumber after 02q is on main. New in main also: 01d v1.3.48 (IB-1, client alerts/store.ts) and Foundation v1.24. Please tell the 08e lane when 02q is on main.
 
 What the fixer checked in git: `ffcbbe522` is on `main`, with #755 in it. The numbers do collide: `main` has hub 0054 to 0056 and cloud 0041 and 0042; this branch has hub `0054_table_qr`, `0055_guest_suggestions` and cloud `0041_table_qr`, `0042_menu_media`, `0043_menu_video`. By that note they become hub 0057, 0058 and cloud 0043, 0044, 0045. **Nothing is renumbered and `main` is not merged here: that waits for your word.** The whole run now going on is of this branch without the new `main`.
+
+## From the lead, 30 Dec 2026, 16:40: a small batch of `main`'s old faults, for line A
+
+**Branch `fix/small-after-02q`** (cut from `main`, `4f0004eab`). Code goes there, notes here. Tests first, one commit each, the spec row with it. No PR, no CI: the lead opens it with the owner's word.
+
+1. **N-2, first:** the weight over the dish's name on the receipt **and** the check bill (`slip-svg.ts`: the quantity's 52 dots). A long amount ("0.5 kg", "12.25 kg", "1 000 g") moves the name, or stands under it; English and Urdu, 80 and 58 mm. With it Figtree, which is drawn 4 to 12 % wider than `SLIP_FONT_WIDTHS` says: a long name must not reach the price.
+2. **N-1:** "Drinks first?", the second button cut at 1316x898; also 1280x800, 1000x528, Urdu.
+3. **M-7:** a long dish name runs out of the red "not started" card on the kitchen screen.
+4. **M-6:** a void asked while Cash is chosen: the open bill hears of it, Paid takes nothing (05 PC-1). If that needs more than a small change, stop and write why.
+5. **Line B's M-5:** Urdu, new delivery, "Read it back": "Rs" and its number stay on one row.
+6. Then the kit on that branch, **KIT READY, small batch**; QA about 30 minutes: the five, and one bill each in cash and card. Bugs S-1, S-2 ..., at the end "QA CLEAN, small batch".
+
+Not in it: M-2 (the owner said later).
 
 ## From the lead, 30 Dec 2026, 15:45: 02q is on `main`
 
