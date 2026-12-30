@@ -83,17 +83,17 @@
 }
 
 /* 12r QA R-68: Close the day › Card totals on a phone and an upright tablet: the box, Save and "Short" were past the
-   screen's edge. A row breaks into lines; Save stands beside its box, and what the row says comes under it (QA25-11: Save
-   stays where it is) */
+   screen's edge. A row breaks into lines: the box, then Save with what the row says beside it (05 v1.0.90 QA25-11: after
+   Save, on its line; Save stays where it is) */
 @media (max-width: 1000px) {
   .dk-root.dk-mgr .dk-sub[data-card-method] { padding-inline-start: 0; }
   .dk-root.dk-mgr .dk-sub[data-card-method] > div:not(.dk-fld) { flex-wrap: wrap; gap: 8px 12px; padding-block: 10px; min-width: 0; }
   .dk-root.dk-mgr .dk-sub[data-card-method] .dk-u3-ms24 { margin-inline-start: 0; flex: 1 0 100%; }
-  .dk-root.dk-mgr .dk-sub[data-card-method] .dk-u3-cardin { margin-inline-start: 0; flex: 1 1 140px; min-width: 0; min-height: 56px; }
+  .dk-root.dk-mgr .dk-sub[data-card-method] .dk-u3-cardin { margin-inline-start: 0; flex: 1 0 100%; min-width: 0; min-height: 56px; }
   .dk-root.dk-mgr .dk-sub[data-card-method] .dk-u3-cardin input { width: 100%; min-width: 0; }
-  .dk-root.dk-mgr .dk-sub[data-card-method] .tk-btn { flex: none; min-height: 56px !important; } /* over .dk-main .dk-sub .tk-btn's 40 px !important */
+  .dk-root.dk-mgr .dk-sub[data-card-method] .tk-btn { flex: none; align-self: flex-start; min-height: 56px !important; } /* over .dk-main .dk-sub .tk-btn's 40 px !important */
   .dk-root.dk-mgr .dk-sub[data-card-method] > div > .tk-chip { order: 2; }
-  .dk-root.dk-mgr .dk-sub[data-card-method] .dk-cardst { order: 2; flex: 1 0 100%; white-space: normal; }
+  .dk-root.dk-mgr .dk-sub[data-card-method] .dk-cardst { order: 2; flex: 1 1 0; min-height: 56px; white-space: normal; }
   .dk-root.dk-mgr .dk-sub[data-card-method] .dk-cardst:empty { display: none; }
   .dk-root.dk-mgr .dk-sub[data-card-method] .dk-cardst > * { flex: 0 1 auto; }
 }
