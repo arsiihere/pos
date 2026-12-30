@@ -49,14 +49,14 @@ const WORDS = {
     to: (a: string, b: string) => `${a} to ${b}`, before: 'Balance before', left: 'Balance', balance: (d: string) => `Balance, ${d}`, advance: (m: string) => `${m} advance`,
     opening: 'Old bill', advance_before: 'Advance from before', delivery: 'Delivery', bill: 'Bill', counter: 'Paid from the counter', owner: 'Owner paid', bank: 'Paid by bank',
     sent_back: 'Goods sent back', let_off: 'Price let off', money_back: 'Money given back', moved_out: 'Delivery taken off this page', amount_changed: 'Amount of a delivery corrected',
-    amount_written: 'Amount of a delivery written', to_follow: 'amount to follow', paid_already: 'already paid', petty: 'Paid from petty cash', of_bill: (part: string, bill: string) => `${part} of the bill of ${bill}`, later_now: 'Not paid from petty cash, pay later', undone: (what: string, m: string, d: string) => `Undone: ${what}, ${m} of ${d}`, list: ', ',
+    amount_written: 'Amount of a delivery written', to_follow: 'amount to follow', paid_already: 'already paid', petty: 'Paid from petty cash', of_bill: (part: string, bill: string) => `${part} of the bill of ${bill}`, later_now: 'Not paid from petty cash, pay later', undone: (what: string, m: string, d: string) => `Undone: ${what}, ${m} of ${d}`, undone_none: (what: string, d: string) => `Undone: ${what} of ${d}`, list: ', ',
     agreed: (d: string, m: string) => `Agreed up to ${d}: ${m}`, agreed_undone: (d: string, m: string) => `No longer agreed: up to ${d}, ${m}`,
   },
   ur: {
     to: (a: string, b: string) => `${a} سے ${b} تک`, before: 'پچھلا باقی', left: 'باقی', balance: (d: string) => `باقی، ${d}`, advance: (m: string) => `${m} ایڈوانس`,
     opening: 'پرانا بل', advance_before: 'پچھلا ایڈوانس', delivery: 'مال آیا', bill: 'بل', counter: 'کاؤنٹر سے دیے', owner: 'مالک نے دیے', bank: 'بینک سے دیے',
     sent_back: 'مال واپس گیا', let_off: 'رعایت ملی', money_back: 'پیسے واپس ملے', moved_out: 'ڈیلیوری یہاں سے ہٹائی گئی', amount_changed: 'ڈیلیوری کی رقم درست کی گئی',
-    amount_written: 'ڈیلیوری کی رقم لکھی گئی', to_follow: 'رقم باقی ہے لکھنی', paid_already: 'پیسے دیے جا چکے', petty: 'پیٹی کیش سے دیے', of_bill: (part: string, bill: string) => `${bill} کے بل میں سے ${part}`, later_now: 'پیٹی کیش سے نہیں دیے، بعد میں دیں گے', undone: (what: string, m: string, d: string) => `واپس لیا: ${what}، ${d} کے ${m}`, list: '، ',
+    amount_written: 'ڈیلیوری کی رقم لکھی گئی', to_follow: 'رقم باقی ہے لکھنی', paid_already: 'پیسے دیے جا چکے', petty: 'پیٹی کیش سے دیے', of_bill: (part: string, bill: string) => `${bill} کے بل میں سے ${part}`, later_now: 'پیٹی کیش سے نہیں دیے، بعد میں دیں گے', undone: (what: string, m: string, d: string) => `واپس لیا: ${what}، ${d} کے ${m}`, undone_none: (what: string, d: string) => `واپس لیا: ${what}، ${d}`, list: '، ',
     agreed: (d: string, m: string) => `${d} تک حساب برابر: ${m}`, agreed_undone: (d: string, m: string) => `${d} تک کا حساب برابر، واپس لیا: ${m}`,
   },
 } as const;
@@ -82,7 +82,9 @@ export function statementWords(r: StatementTextRow, f: StatementFormat, today: s
   const petty = r.settle === 'petty_cash'; // P-7b: no debt, so its amount stands in the words
   if (r.kind === 'undone') {
     const amount = petty ? (r.joined_minor ?? r.amount_minor ?? Math.abs(r.debt_minor)) : Math.abs(r.debt_minor);
-    return `${w.undone(kindWord(w, { ...r, kind: r.undoes?.kind ?? 'bill' }), money(amount), statementDay(r.date, lang, today))}${petty ? ` (${w.paid_already})` : ''}`;
+    const [what, on] = [kindWord(w, { ...r, kind: r.undoes?.kind ?? 'bill' }), statementDay(r.date, lang, today)];
+    if (amount === 0 && r.amount_minor === null) return `${w.undone_none(what, on)} (${w.to_follow}${petty ? `${w.list}${w.paid_already}` : ''})`;
+    return `${w.undone(what, money(amount), on)}${petty ? ` (${w.paid_already})` : ''}`;
   }
   if (r.kind === 'bill' && r.what !== null) return r.what;
   const goods = r.kind === 'delivery' || r.kind === 'moved_in';
@@ -129,8 +131,11 @@ export function statementDoc(s: StatementTextInput, f: StatementFormat, cols: 32
   const words = (text: string, bold = false): DocBlock => ({ text: ur || (drawn && isUrduText(text)) ? text : printable(text), ...(bold ? { bold: true } : {}) });
   const told = (day: string, said: string): DocBlock[] => {
     if (!drawn || !isUrduText(said)) return [words(`${day} ${said}`)];
-    const at = said.lastIndexOf(': ', said.split('').findIndex(isUrduText));
-    return at < 0 ? [words(day), { ...words(said), align: 'right' }] : [words(`${day} ${said.slice(0, at + 1)}`), { ...words(said.slice(at + 2)), align: 'right' }];
+    // ours in brackets behind an Urdu name would be drawn from the right, its words turned round (QA P8B-33)
+    const more = Math.max(said.lastIndexOf(` (${w.paid_already}`), said.lastIndexOf(` (${w.to_follow}`));
+    const [names, rest] = more < 0 ? [said, []] : [said.slice(0, more), [words(said.slice(more + 1))]];
+    const at = names.lastIndexOf(': ', names.split('').findIndex(isUrduText));
+    return at < 0 ? [words(day), { ...words(names), align: 'right' }, ...rest] : [words(`${day} ${names.slice(0, at + 1)}`), { ...words(names.slice(at + 2)), align: 'right' }, ...rest];
   };
   /** D-11: an agreed line too long for the paper has its amount on a line of its own, never cut in two */
   const line = (r: StatementTextRow): DocBlock[] => {

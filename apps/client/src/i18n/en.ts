@@ -3007,6 +3007,7 @@ export const en = {
   'pj.choose': 'Choose in the owner app which petty cash is for goods.',
   'pj.no_must': 'Joining is not a must.',
   'pj.order': 'order {n}',
+  'pj.orders': 'orders {first} and {last}',
   'pj.afterwards': 'made afterwards',
   'pj.more': '+ {n} more',
   'pj.what': 'What was bought with {amount}?',

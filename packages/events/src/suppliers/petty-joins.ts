@@ -53,6 +53,8 @@ const Delivery = {
   items: Items,
   /** null: from before orders were kept */
   order_no: z.number().int().nullable(),
+  /** O-21: every order it came for, the lowest first */
+  order_nos: z.array(z.number().int()).optional(),
   made_afterwards: z.boolean(),
 };
 

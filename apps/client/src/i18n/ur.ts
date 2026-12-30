@@ -2004,6 +2004,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'pj.choose': 'مالک کی ایپ میں چنیں کہ کون سا پیٹی کیش مال کا ہے۔',
   'pj.no_must': 'جوڑنا لازمی نہیں۔',
   'pj.order': 'آرڈر {n}',
+  'pj.orders': 'آرڈر {first} اور {last}',
   'pj.afterwards': 'بعد میں بنا',
   'pj.more': '+ {n} اور',
   'pj.what': '{amount} کا کیا آیا؟',

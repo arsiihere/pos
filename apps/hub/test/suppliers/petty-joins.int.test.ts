@@ -343,9 +343,14 @@ describe('the lists (O-35)', () => {
     await good(send('send-purchase-order', 'SendPurchaseOrder', { order_id: 'PO1', supplier_id: 'A', due_date: kit.business_date, by: 'copy', as_of_seq: db().prepare('SELECT MAX(seq) FROM events').pluck().get(), confirm_changed: true, lines: [{ order_line_id: 'PO1-1', stock_item_id: SX.beef, stock_unit: 'g', qty: 1_000, proposed_qty: null }] }));
     const { last_seq } = db().prepare('SELECT last_seq FROM purchase_orders').get() as { last_seq: number };
     const ordered = await came(200, { supplier_id: 'A', settle: 'petty_cash', purchase: { orders: [{ order_id: 'PO1', seen_seq: last_seq }] } });
+    // O-21, QA P8B-34: two orders at one time
+    await good(send('send-purchase-order', 'SendPurchaseOrder', { order_id: 'PO2', supplier_id: 'A', due_date: kit.business_date, by: 'copy', as_of_seq: db().prepare('SELECT MAX(seq) FROM events').pluck().get(), confirm_changed: true, lines: [{ order_line_id: 'PO2-1', stock_item_id: SX.beef, stock_unit: 'g', qty: 1_000, proposed_qty: null }] }));
+    const seq = (id: string) => db().prepare('SELECT last_seq FROM purchase_orders WHERE order_id = ?').pluck().get(id) as number;
+    const both = await came(300, { supplier_id: 'A', settle: 'petty_cash', purchase: { orders: ['PO2', 'PO1'].map((order_id) => ({ order_id, seen_seq: seq(order_id) })) } });
     const by = new Map((await lists()).deliveries.map((x) => [x.bill_id, x]));
     expect(by.get(after)).toMatchObject({ order_no: 1, made_afterwards: true, items: [{ name: SX.beef, unit_name: 'kg', qty_num: 1, qty_den: 1 }] });
     expect(by.get(ordered)).toMatchObject({ order_no: 2, made_afterwards: false });
+    expect(by.get(both)).toMatchObject({ order_no: 2, order_nos: [2, 3], made_afterwards: false });
   });
 
   it('[QA P8B-23] an item that is archived keeps the name of its last order, on every list of deliveries', async () => {

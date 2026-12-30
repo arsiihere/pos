@@ -93,6 +93,18 @@ describe('[14 P-42] the statement in words', () => {
     expect(doc({}).picture).toBeUndefined();
   });
 
+  it('[QA P8B-33] on the English paper what stands in brackets after goods named in Urdu has its own line, so the picture cannot turn it round', () => {
+    const texts = (r: StatementTextRow) => statementDoc({ ...S, rows: [r] }, f('en'), 48, (t) => t).blocks.flatMap((b) => ('text' in b ? [b.text] : [])).slice(3, 6);
+    const goods = { settle: 'petty_cash', items: [{ name: 'پیاز (چھوٹی)' }] };
+    expect(texts(row('delivery', '2026-12-28', 0, 0, { ...goods, amount_minor: 600 }))).toEqual(['28 Dec Delivery:', 'پیاز (چھوٹی)', '(already paid: 600)']);
+    expect(texts(row('delivery', '2026-12-28', 0, 0, { ...goods, settle: 'later' }))).toEqual(['28 Dec Delivery:', 'پیاز (چھوٹی)', '(amount to follow)']);
+  });
+  it('[QA P8B-33] a delivery without an amount that was undone: no 0, its amount was to follow', () => {
+    const said = (lang: 'en' | 'ur', over: Partial<StatementTextRow>) => statementText({ ...S, rows: [row('undone', '2026-12-28', 0, 0, { undoes: { kind: 'delivery' }, ...over })] }, f(lang)).split('\n')[3];
+    expect(said('en', { settle: 'later' })).toBe('28 Dec Undone: Delivery of 28 Dec (amount to follow): 0');
+    expect(said('en', { settle: 'petty_cash' })).toBe('28 Dec Undone: Delivery of 28 Dec (amount to follow, already paid): 0');
+    expect(said('ur', { settle: 'later' })).toContain('(رقم باقی ہے لکھنی)');
+  });
   it('[T-17; P-39, D-11] the agreed line names the amount that was agreed: owed, an advance, 0 and undone; the text ends with it', () => {
     const agreed = (amount_minor: number, over: Partial<StatementTextRow> = {}) => row('agreed', '2026-12-28', 0, 12_700, { amount_minor, ...over });
     const gone = (amount_minor: number) => agreed(amount_minor, { kind: 'undone', undoes: { kind: 'agreed' } });

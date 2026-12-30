@@ -174,6 +174,12 @@ describe('the goods in words (QA P8B-14; pictures 60, 61)', () => {
   });
 });
 
+it('[O-21; QA P8B-34] a delivery that came for two orders names both', async () => {
+  await lists({ petty: pettyView({ deliveries: [came('T', 'Tomatoes', 5, 1_000, 37, { order_nos: [37, 38] })] }) });
+  expect(say()).toContain('orders 37 and 38');
+  await tap('Join', '[data-entry="P1"]');
+  expect(say('[data-pick-delivery="T"]')).toContain('orders 37 and 38');
+});
 it('[QA P8B-27] what was written with an entry stands with it: in both lists, while it is joined, and on the join', async () => {
   const [p1, p2] = pettyView().entries;
   await lists({ petty: pettyView({ entries: [{ ...p1!, words: 'eggs, corner shop' }, p2!], joins: [{ ...JOIN, entry: { ...JOIN.entry, words: 'ice' } }] }) });

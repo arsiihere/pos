@@ -29,9 +29,9 @@ interface EntryRow {
   words: string | null;
 }
 
-// the order of a delivery (I-3): the one made afterwards, else the first it came for; a delivery from before 8B has none
+// the orders of a delivery (I-3): the one made afterwards, else every one it came for (QA P8B-34); a delivery from before 8B has none
 const DELIVERY = `b.bill_id, b.receipt_event_id, b.date, b.supplier_id, json_extract(r.payload, '$.purchase.after.order_no') AS after_no,
-    (SELECT o.order_no FROM purchase_orders o WHERE o.order_id = json_extract(r.payload, '$.purchase.orders[0]')) AS order_no`;
+    (SELECT json_group_array(o.order_no) FROM purchase_orders o WHERE o.order_id IN (SELECT value FROM json_each(r.payload, '$.purchase.orders'))) AS order_nos`;
 const DELIVERIES = `SELECT ${DELIVERY}, b.amount_minor - b.reduced_minor AS amount_minor, b.amount_minor - b.reduced_minor - b.petty_minor AS left_minor,
     (b.supplier_id IS NULL OR b.settle = 'petty_cash') AND b.seq > (SELECT seq FROM petty_since) AS not_known
   FROM supplier_bills b JOIN events r ON r.event_id = b.receipt_event_id
@@ -43,7 +43,7 @@ interface DeliveryRow {
   date: string;
   supplier_id: string | null;
   after_no: number | null;
-  order_no: number | null;
+  order_nos: string;
 }
 
 const JOINS = `SELECT j.join_id, j.at, j.actor_id, j.rest_other, j.undone, j.undone_at, j.undone_by,
@@ -82,9 +82,10 @@ export function pettyJoins(ctx: QueryCtx): PettyJoinsResponse {
   const joins = db.prepare(JOINS).all(from) as Array<EntryRow & { join_id: string; at: number; actor_id: string | null; rest_other: number; undone: number; undone_at: number; undone_by: string | null; note: string | null }>; // 4
   const parts = db.prepare(PARTS).all(from) as Array<DeliveryRow & { join_id: string; amount_minor: number; gone: number }>; // 5
   const goods = goodsOf(db, [...deliveries, ...parts].map((d) => d.receipt_event_id), itemNamer(branchConfig, db)); // 6
+  const ordersOf = (d: DeliveryRow): number[] => (d.after_no === null ? (JSON.parse(d.order_nos) as number[]).sort((a, b) => a - b) : [d.after_no]);
   const delivery = (d: DeliveryRow) => ({
     bill_id: d.bill_id, date: d.date, supplier_id: d.supplier_id, supplier_name: d.supplier_id === null ? null : (suppliers.get(d.supplier_id) ?? null),
-    items: goods.get(d.receipt_event_id) ?? [], order_no: d.after_no ?? d.order_no, made_afterwards: d.after_no !== null,
+    items: goods.get(d.receipt_event_id) ?? [], order_no: ordersOf(d)[0] ?? null, order_nos: ordersOf(d), made_afterwards: d.after_no !== null,
   });
   return {
     today,

@@ -19,7 +19,7 @@ const pj = (key: string, values: Record<string, string> = {}): string => fill(t(
 const joined = (parts: readonly string[]): string => parts.join(t('kh.comma'));
 type View = { k: 'lists' } | { k: 'join'; entry: PettyEntryLeft } | { k: 'opened'; join_id: string } | { k: 'undo'; join: PettyJoin };
 type Entry = PettyJoin['entry'];
-type Delivery = Pick<PettyDelivery, 'items' | 'date' | 'order_no' | 'made_afterwards' | 'supplier_name'>;
+type Delivery = Pick<PettyDelivery, 'items' | 'date' | 'order_no' | 'order_nos' | 'made_afterwards' | 'supplier_name'>;
 const LISTS: View = { k: 'lists' };
 const SHOWN_ITEMS = 3;
 const MAX_PARTS = 20;
@@ -38,7 +38,11 @@ const goodsOf = (d: Delivery): string => {
   const more = d.items.length - said.length;
   return d.items.length === 0 ? t('kh.kind.delivery') : `${joined(said)}${more > 0 ? ` ${pj('more', { n: String(more) })}` : ''}`;
 };
-const orderOf = (d: Delivery): string[] => (d.order_no === null ? [] : [pj('order', { n: figureOf(d.order_no) })]);
+const orderOf = (d: Delivery): string[] => {
+  const nos = (d.order_nos ?? (d.order_no === null ? [] : [d.order_no])).map(figureOf);
+  if (nos.length < 2) return nos.map((n) => pj('order', { n }));
+  return [pj('orders', { first: joined(nos.slice(0, -1)), last: nos.at(-1)! })];
+};
 /** nothing of it stands: it was undone, or its deliveries were (QA P8B-20) */
 const isOff = (j: PettyJoin): boolean => j.undone !== null || (j.rest_other_minor === 0 && j.parts.every((p) => p.gone));
 const figureOf = (n: number): string => `\u2066${n}\u2069`;
