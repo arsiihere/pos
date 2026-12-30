@@ -9,6 +9,7 @@
 .pos-list--out .pos-list__row[data-day] > .pos-list__name { align-items: flex-start; }
 [data-section="items"] .pos-list--out .pos-list__row > :last-child { direction: ltr; unicode-bidi: isolate; }
 @media (max-width: 1000px) {
+  [data-section="totals"] .pos-list--out .pos-list__row { grid-template-columns: minmax(0, 1fr) auto; }
   [data-section="items"] .pos-list--out :is(.pos-list__head, .pos-list__row) { grid-template-columns: minmax(0, 1fr) 56px 128px 128px 72px; }
 }
 @media (max-width: 480px) {

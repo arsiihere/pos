@@ -121,7 +121,7 @@ function DayDetail({ api, day, phone, onBack }: { api: FoodCostApi; day: FoodCos
   );
   return (
     <div className="pos-page pos-page--fit">
-      <AppBar title={`${t('food_cost.title')} · ${day.business_date}`} phone={phone} start={back} />
+      <AppBar title={`${t('food_cost.title')} · \u2066${day.business_date}\u2069`} phone={phone} start={back} />
       <main className="pos-content pos-admin__content">
         {loadError !== null && <LoadError error={loadError} />}
         {data !== null && <DayBody data={data} />}
