@@ -532,6 +532,9 @@ describe('15 O-18, O-22, O-23, O-29: which order', () => {
     expect(said()).toContain('Is this order 41?');
     expect(said()).toContain('Al-Karim: Chicken 12 kg, today');
     await press('No, it is separate');
+    expect(document.body.style.pointerEvents).toBe('none'); // QA P8B-38: the second of a double tap falls on nothing
+    await act(() => new Promise((done) => setTimeout(done, 750)));
+    expect(document.body.style.pointerEvents).toBe('');
     expect(sent(hub)).toHaveLength(2);
     expect(sent(hub)[1]!['purchase']).toEqual({ separate: true });
   });

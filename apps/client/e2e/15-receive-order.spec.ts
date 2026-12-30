@@ -243,6 +243,24 @@ test('[T-20; O-22, O-23] goods of an open order are asked about; somebody who wa
   await expect(page.locator('.dlg [data-is-order]')).toHaveCount(2);
   await on.shot(page, '57-which-tablet-en');
   await page.keyboard.press('Escape');
+  // QA P8B-38: the second of a double tap lands on the other order, on the page under the sheet
+  await box('qty.0').fill('5');
+  await box('qty.0').blur();
+  await page.locator('.inv-ft .btn--primary').click();
+  await expect(page.locator('.dlg [data-is-order]')).toHaveCount(2);
+  const middle = async (sel: string) => {
+    const b = (await page.locator(sel).boundingBox())!;
+    return [b.x + b.width / 2, b.y + b.height / 2] as const;
+  };
+  const picked = page.locator('[data-order-picks] [aria-pressed="true"]');
+  await page.mouse.click(...(await middle('.dlg [data-is-order="4"]')));
+  await page.mouse.click(...(await middle('[data-pick-order="1"]')));
+  await expect(page.locator('.dlg')).toHaveCount(0);
+  await expect(picked).toHaveCount(1);
+  await picked.click(); // taken out again: nobody said whose they are
+  await expect(picked).toHaveCount(0);
+  await box('qty.0').fill('12');
+  await box('qty.0').blur();
   await send('receive-goods', 'ReceiveGoods', { supplier_id: 'KT', settle: 'later', lines: [{ stock_item_id: SX.beef, unit_name: 'kg', qty_num: 1, qty_den: 1 }], purchase: { orders: [{ order_id: 'A', seen_seq: last('A') }] } });
   await page.locator('.inv-ft .btn--primary').click();
   await says('.dlg', 'Is this order');
