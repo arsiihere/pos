@@ -130,6 +130,18 @@ A finding marked **money** (money, permission, customer data) stands on **FOR RE
 - R-54 NOTE: yours: Urdu needs its own line height in that slot; two lines too
 - R-56 NOTE: yours: no notice bar may cover a button, on any window of that page
 - ALL NOTE: fixer, order: R-55, R-57, R-40, R-51, R-42, R-36's words, R-44, R-48, R-56, R-39, R-33, R-38, R-58, the app's second try, R-46, R-47, R-53, R-54, R-41, R-45, R-49, R-26 (2). Restart the kit for R-55 alone as soon as it is in. QA: R-55 is the best find so far. After the fix try again to get around the bag question, from every screen, also with a request that was asked before.
+- R-55 REVIEWED 75dabf080: read line by line, right, and better than asked: one rule, every command of the hub named, the weight and the service charge found beside it, a request asked before is refused and stays open. QA: try again to get around it, from every screen
+- R-57 REVIEWED 800e9af26: read, right: the red words stay for another person or device, and when the hub refused her
+- R-40 REVIEWED 1aa731a08: read, right, the drawer only at the approval. As new commits: (1) your text at this place: "That is more than the cash in this drawer.", Urdu "یہ اس دراز کی نقد رقم سے زیادہ ہے۔"; (2) a payment nobody recorded: compare with the order's price in that mode, the hub knows it from the settle (`dues_json`), else its cash price; the Urdu goes into 12r-urdu.md for the owner
+- R-35 NOTE: it needs its name: the settle knows it after the removal: `delivery_settled_orders.payment_id` and the settlement's rider. Then done
+- R-30 NOTE: only the hint is left, as I wrote at 14:38: never on a reopened bill
+- R-59 NOTE: yours, now: 13 v1.3 B-4 and command 10 are approved, only the screen is missing: on the Customers page a blacklisted row gets "Take off the blacklist", with a note that is required, for who holds `blacklist-customer`; then the row and Archive work again. Urdu "بلیک لسٹ سے نکالیں". And the request from a counter whose only signed-in manager is the asker: say who it waits for, as other requests do
+- R-60 NOTE: yours, now: beside "Matched" and "Not received" the day close shows what To verify shows: order, rider, number; after an answer the row says which one. In the same commit as R-44, it is the same page
+- R-61 NOTE: yours: 12r v0.12 GH-1: more than 150 km/h is not counted and not drawn. And the kit starts the emulator at the restaurant
+- R-62 NOTE: yours: upright only; the smallest way you see is the right one. Test 200 % letters at 360x640, en and Urdu
+- R-63 NOTE: yours: back goes one page back, a typed number stays; while a tap is being saved back does nothing
+- R-64 NOTE: yours: RT-4 second round
+- ALL NOTE: fixer, order: R-59, R-60 with R-44, R-51, R-42, R-36's words, R-48, R-56, R-35, R-30, R-40's two, R-39, R-33, then everything of the app in one go (R-62, R-63, R-64, R-58, the second try of a GET), so that I build ONE APK; then R-38, R-46, R-47, R-53, R-54, R-61, R-41, R-45, R-49, R-26 (2). 02q is on `main` since 15:40; do NOT merge `main` in, that comes once, after inventory 8C and 9.
 
 <!-- kit: everything below is written by kit.sh sync -->
 
