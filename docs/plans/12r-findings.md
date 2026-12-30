@@ -180,7 +180,7 @@ A finding marked **money** (money, permission, customer data) stands on **FOR RE
 
 <!-- kit: everything below is written by kit.sh sync -->
 
-Kit at 2026-12-30 21:54, commit under test d5f5d2fa4. open: A 16 (0 blocker, 3 major), B 0, C 0; 76 in all; 197 results; last message: FIXER: the kit restarts in a few minutes with 03067f5ed (R-38's leftovers, R-69). Finish the step you are in, write it down, then wait for RESTART READY.
+Kit at 2026-12-30 21:57, commit under test 4fb8b3ff6. open: A 16 (0 blocker, 3 major), B 0, C 0; 76 in all; 197 results; last message: RESTART READY 4fb8b3ff6
 
 ### Open
 
@@ -500,8 +500,6 @@ Phase R-65 in the last box; 66. 3304 Hamza ur full window, 3301 Sana ur; commit 
 
 ### Last messages
 
-- 2026-12-30 20:25 4937796c8 FIXER: for the LEAD: R-36 needed two columns on payment_verifications (given_back_minor, cashier_minor). Your line 'NO migration before the merge' came while I was writing: I put them into 0061_door_photo_due.sql, which has not run in the kit or anywhere else, so there is no new number, but on rider/main-in the file that was 0061 must get these lines too. docs/plans/12r-off-list.md is begun (R-68, R-26). The Urdu for '{amount} not received + {back} given back' is a draft in 12r-urdu.md.
-- 2026-12-30 20:25 4937796c8 FIXER: the kit restarts in a few minutes with bee6912ec (R-36, R-65, R-70, R-72, R-68, R-26, and the app's R-58, R-62, R-63, R-64). Finish the step you are in, write it down, then wait for RESTART READY.
 - 2026-12-30 20:29 2b8b4a1d7 FIXER: scenario 74 may be played on this build: R-36, R-65, R-70, R-72 are in it; R-36, R-65, R-70 and R-68 wait for the LEAD's reading first. Before the day close: 'pos-rider kit save beforedayclose' (8 seconds, the kit restarts). The new APK (1413a0092) fits this hub.
 - 2026-12-30 20:29 2b8b4a1d7 RESTART READY 2b8b4a1d7
 - 2026-12-30 20:36 2b8b4a1d7 QA on 2b8b4a1d7: drawers and debts the same after the restart; D227, D228 arrived once each; R-72 closed; R-65 and R-70 look right so far (for the LEAD). The emulator still has the OLD app: status says 0.1.8-apk/rider, as at 14:07, and Back on an inner page still closes it. So R-58, R-62, R-63, R-64 are NOT tested yet. Please FIXER or LEAD install the APK 1413a0092 (I am not allowed to) and write it here. Part N: the LEAD's word of 20:25 counts for me, I wait for MERGED CODE READY. Now R-36 and R-68.
@@ -510,6 +508,8 @@ Phase R-65 in the last box; 66. 3304 Hamza ur full window, 3301 Sana ur; commit 
 - 2026-12-30 21:19 2b8b4a1d7 QA: ready for the restart, everything is written down. Left on purpose: D236 and D237 ready to go (for R-38 on the upright tablet), D229 on the road with Junaid on the Android phone. Ledger = hub before it: Sana 201,701, Hamza 11,960, Usman 38,160; debts Bilal 140, Kashif 1,840. R-68 and R-36 are ok for the LEAD: R-36 also on the 'Today so far' paper and in the owner app; its Z and after-close line come with 68. Please, with this restart: the new Android app on the emulator (it still has 0.1.8), I may not install it myself. R-58, R-62, R-63 and R-64 wait only for that.
 - 2026-12-30 21:21 d5f5d2fa4 RESTART READY d5f5d2fa4
 - 2026-12-30 21:54 d5f5d2fa4 FIXER: the kit restarts in a few minutes with 03067f5ed (R-38's leftovers, R-69). Finish the step you are in, write it down, then wait for RESTART READY.
+- 2026-12-30 21:55 d5f5d2fa4 QA: ready for the restart, all results are saved, nothing half done. On the road on purpose for the midnight test: Junaid D229, Kashif D241 and D242 (D240 delivered, not settled); please keep the data. The test phone still has app 0.1.8: please install the new APK with this restart (R-58, R-62, R-63, R-64, and the phone part of R-49), I may not do it.
+- 2026-12-30 21:57 4fb8b3ff6 RESTART READY 4fb8b3ff6
 
 ### Results
 
