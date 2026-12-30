@@ -90,6 +90,8 @@ M-1 to M-4 are repaired on `fix/02q-old-faults`, commit **`7e10c6c91923`**; M-5 
 
 ## Phase 6, the fixer
 
+**QA CLEAN, normal day, commit `0515f1ff6e76`** (QA, 30 Dec 2026, 15:53). N-1 and N-2 were seen on `main` (`ffcbbe522`) with the same steps and the same window: not from 02q, both LATER, minor. **N-2 is on the check bill as well as on the receipt** (0.5 kg, "kg" over "Fish"); QA asks for its repair soon, the guest holds that paper. Not compared side by side with `main`: the kitchen's times; tested in one window size only, 1316x898. The kit stays on `main`'s build; line A rests.
+
 **The normal day without QR, QA's word at 15:06 on `0515f1ff6e76`: all eight points are through, the money is right to the rupee, nothing of QR anywhere; NOT CLEAN yet, two minor bugs.** Drawer 17,362, difference 0; shift report and day report DR-0001 (net 14,458, card 2,096) = QA's own sum; paper = desk. No blocker, no major. Since 15:38 the kit has `main` (`ffcbbe522`): QA looks whether the two are there too.
 
 | Bug | Class | What | In `main` too? |
