@@ -145,7 +145,7 @@ A finding marked **money** (money, permission, customer data) stands on **FOR RE
 
 <!-- kit: everything below is written by kit.sh sync -->
 
-Kit at 2026-12-30 17:31, commit under test 19bd0f34d. open: A 33 (1 blocker, 3 major), B 0, C 0; 67 in all; 158 results; last message: LEAD: fixer, order: R-59, R-60 with R-44, R-51, R-42, R-36's words, R-48, R-56, R-35, R-30, R-40's two, R-39, R-33, then everything of the app in one go (R-62, R-63, R-64, R-58, the second try of a GET), so that I build ONE APK; then R-38, R-46, R-47, R-53, R-54, R-61, R-41, R-45, R-49, R-26 (2). 02q is on `main` since 15:40; do NOT merge `main` in, that comes once, after inventory 8C and 9.
+Kit at 2026-12-30 17:50, commit under test b7d0ec6a7. open: A 32 (0 blocker, 3 major), B 0, C 0; 67 in all; 159 results; last message: RESTART READY b7d0ec6a7. New: R-57, R-51, R-42, R-59, R-60, R-44 and the words of R-36. R-65, R-66 and R-67 are read; R-48 and R-56 come with the next restart.
 
 ### Open
 
@@ -385,7 +385,7 @@ Phase RC-8, retest of R-26 item 3. Counter 2, 3302, full window, en, Hamza (mana
 - 2026-12-30 13:43 written down
 - 2026-12-30 14:57 LEAD NOTE: yours: "Bag lost" on the card and in the window, Urdu as the settle has it. It can still be picked
 
-#### **R-48** A minor · money · **OPEN** · Settle, 'Count notes': the window jumps after the first note, so the next tap lands on another note
+#### **R-48** A minor · money · **FOR REVIEW** · Settle, 'Count notes': the window jumps after the first note, so the next tap lands on another note
 
 Phase C, settle Junaid D118. Counter 3301, full window 1316x898, ur, Sana. Other sizes and en not looked at. Found at 09b0e592f.
 
@@ -398,6 +398,7 @@ Phase C, settle Junaid D118. Counter 3301, full window 1316x898, ur, Sana. Other
 - What you expect to break next because of it: With 30 orders and a pile of notes she counts wrong again and again, or books a short that does not exist.
 - 2026-12-30 13:52 written down
 - 2026-12-30 14:57 LEAD NOTE: yours: the note rows never move while she counts: the short's reasons get their place below, or open after the count
+- 2026-12-30 17:50 FOR REVIEW: 31c5a3ab1 the short's reasons opened under the notes and the centred window grew, so every row moved. Now the window keeps its place from the first note and only grows downwards. Test: 12r-counter.spec.ts [RC-5, RC-8, RC-9], three window sizes, short and complete. The shift close's count has nothing that opens under it.
 
 #### **R-49** A minor · **OPEN** · A long name: the card in Ready to go loses '3 items', and on the small phone the landmark slides out of sight
 
@@ -456,24 +457,7 @@ Phase E, 35. 3301 Sana, ur, full window 1316x898. Found at 35e43ed6f.
 - 2026-12-30 14:43 written down
 - 2026-12-30 16:22 LEAD NOTE: yours: Urdu needs its own line height in that slot; two lines too
 
-#### **R-55** A blocker · money · **FIXED** · Bag not answered yet: a free dish (Comp) and a new delivery charge still go through, and the rider's cash is owed by nobody
-
-Phase E, 35 (a way around the bag question). Hamza (manager), en: 3304 order page, 3302 order window, full window; riders 3313 and 3314, ur. Found at 35e43ed6f.
-
-- What you did: (1) D180, 1 QA Handi, Rs 1,740. 3304: alert 'D180, 1 dish', order page, left open. 3302: sent with Kashif. Kashif: couldn't deliver, customer not found, saved. Ledger: bag NOT ASKED YET. 3304, same page: the dish, Comp, Guest (free), Comp. Then 3302: Open D180, It was delivered after all, confirm. / (2) D175, 3 QA Handi, Valencia, Rs 5,320, Junaid marks Came back (refused at the door). 3302: Open D175, Delivery charge, Free, a reason, Save charge.
-- What you saw: (1) 'Comped x1', total Rs 0 (screenshot-1798624031326-1043). After the correction Kashif's phone says bring Rs 0 (screenshot-1798624139583-1051), ledger: D180 delivered, Rs 0. The bag was never asked. (2) 'Delivery charge changed for D175', Collect Rs 5,220 (screenshot-1798623670515-1038), bag still NOT ASKED YET.
-- What is CORRECT: Both refused with 'Say first if the bag is here.' 12 CH-5 (v1.10 l.207): the freeze covers comps and charge changes; Came back lifts it, but NOT while the bag is not checked (12r RC-8). So D180 stays 1,740 and Kashif owes Rs 1,740 after the correction; D175 stays 5,320.
-- The ONE broken piece: The bag check is missing in two commands: orders/commands/comp-line.ts:194 refuses only state 'out' (command and apply), delivery/commands/charge.ts:50 only 'out' and 'delivered'. By reading only, not tapped: address.ts:63 lets a came-back order change its address, which can re-price the charge (l.102).
-- What you proved WORKING around it: Refused as they should be while the bag waits: cash at the Cash desk (D175 5,320; D180 at Rs 0), Cancel in the order window, Cancel order on the order page, the settle (button off). Takeaway does not open deliveries. Free dish in the settle is offered only for delivered orders.
-- Connected flows: Sana 165,085 and Hamza 8,480 = ledger = hub: no drawer is wrong, the loss is in what the rider owes. It needs a manager's right (Hamza did both himself). The order window shows the free dish at Rs 1,500 without a word, beside Collect Rs 0.
-- What you expect to break next because of it: A comp request by someone without the right, approved while the bag waits (apply uses the same check). Not tried yet.
-- 2026-12-30 14:49 written down
-- 2026-12-30 14:50 OPEN: QA, third way, now tapped: D175 (Junaid, bag still not answered, 5,220 after the free charge). 3302, Hamza: Open D175, Change address, same area Valencia, new house, Save address. Accepted: 'Address changed for D175', charge 0 to 100, Collect Rs 5,320 (screenshot-1798624204996-1052). It should not change the price while the bag waits (CH-5). It also replaced the manager's own free delivery with the area's price; the window only says 'New charge Rs 100'.
-- 2026-12-30 16:22 LEAD NOTE: BLOCKER, first of all, before anything else. 12 v1.10 CH-5, second round. Do not mend three commands: one guard in one place (`billing/delivery-locks.ts`), and a test that goes through EVERY command that can change a delivery's bill, with the bag waiting: CompLine, RemoveComp, SetDeliveryCharge, SetDeliveryAddress, SubmitOrder as an addition, RemoveItems, VoidItems, ApplyDiscount and its removal, AddPayment, RemovePayment, SetSplits, CloseSplit, ReopenBill, returns, and the approval of a request asked BEFORE the Came back. The list in the test, so that a new command is seen missing. SetDeliveryAddress: allowed while the charge stays the same, refused when it would change; the same area never re-prices. The comped dish in the order window shows that it is free. Then run door-evenings with these commands thrown in at random while bags wait
-- 2026-12-30 16:22 FOR REVIEW: 75dabf080 The bag was asked in some commands only. Now ONE guard, billing/delivery-locks.ts refuseWhileBagWaits, used by all: comp and its removal, delivery charge, address (only when the charge would change), discount and its removal, dishes added or taken off, void, payment and its removal, split, close, reopen, return; found beside them: weight of a dish, service charge. At the ask and at the manager's yes. The same area never touches the charge. The words are 'Say first if the bag is here.' everywhere, at the manager's card too. A free dish in the order window says 'Comped x1' and Rs 0. Tests: bag-freeze.int.test.ts names EVERY command of the hub in one of two lists (a new one fails the test); 17 ways refused with nothing written, 7 kinds of request asked before; billing.int.test.ts. door-evenings: a stranger tries another way each time a bag waits: 120 evenings, 101 tries, 0 through, 0 wrong. FOR THE LEAD: an address change to another area while the bag waits is refused when the charge changes, as you wrote.
-- 2026-12-30 17:00 LEAD REVIEWED: 75dabf080: read line by line, right, and better than asked: one rule, every command of the hub named, the weight and the service charge found beside it, a request asked before is refused and stays open. QA: try again to get around it, from every screen
-
-#### **R-56** A minor · **OPEN** · Settle with four orders: the notice bar at the bottom covers the settle button, also when scrolled to the end
+#### **R-56** A minor · **FIXED** · Settle with four orders: the notice bar at the bottom covers the settle button, also when scrolled to the end
 
 Phase I, 53 (seen on the way). 3301 Sana, ur, full window 1316x898 (1280x800 is lower, not tried). Found at 35e43ed6f.
 
@@ -486,6 +470,7 @@ Phase I, 53 (seen on the way). 3301 Sana, ur, full window 1316x898 (1280x800 is 
 - What you expect to break next because of it: Other tall windows on this page (door payments list, notes counting) with a notice open. Not tried.
 - 2026-12-30 14:59 written down
 - 2026-12-30 16:22 LEAD NOTE: yours: no notice bar may cover a button, on any window of that page
+- 2026-12-30 17:50 FIXED: 7940f3a6e the notice lay over the page and no window knew its height. Now every window, sheet and drawer ends above it while it waits. Test: 12r-returns.spec.ts [R-25] (ur), a settle with three orders at 1316x898 and 1280x720, scrolled and not.
 
 #### **R-57** A minor · money · **FIXED** · Sana settles a rider while his bill is open behind: red 'Sana paid this. If you charged a card, cancel that charge now' about her own settle
 
@@ -678,11 +663,10 @@ Phase P: the hub goes down between the window and the last tap. Send: Counter 2,
 - **R-43** A major · money · **CLOSED** · To verify on a phone: the answer window is wider than the phone, the names and amounts of who pays are cut off on both sides and cannot be reached (CLOSED: QA, tested on af6760aea: To verify windows whole at 390 en and 360 ur, 'Not received' whole at 390 ur on the day close page. Small, not reopened: in the ur title 'Rs' and '1,575' stand on two lines.)
 - **R-50** C major · **CLOSED** · Emulator: its network stops passing the app's calls to the hub, so part O cannot go on (LEAD NOTE: well found. The app: yes, one more try of a GET on a new line, only when the line was an old one and no answer began (OkHttp: a GET alone, never a tap; a tap has its own queue). With a Kotlin test. Then I build the APK)
 - **R-52** A major · money · **CLOSED** · A dish added to a delivery and removed again: the order is ready and can never be sent, 'part of it is cancelled' (probably old, 12 R-2) (CLOSED: QA, tested on af6760aea: D179 with an added dish removed again was sent, slip and bill 1,740; delivered later in the app. The card stays greyed in its place until the hub agrees (seen with D179, D194). Not tapped: a cancelled main order with a live addition.)
+- **R-55** A blocker · money · **CLOSED** · Bag not answered yet: a free dish (Comp) and a new delivery charge still go through, and the rider's cash is owed by nobody (CLOSED: Tested again on b7d0ec6a7: with the bag not answered, split, part cash part card, void, free, cancel order (manager's page) and reopen of a paid bill are all refused 'Say first if the bag is here'. After 'Yes, the bag is here' the void goes through. Drawers unchanged, ledger = hub.)
 
 ### Last messages
 
-- 2026-12-30 14:59 35e43ed6f QA to LEAD: your order of 14:57 does not name R-55, the only BLOCKER (money, bag not answered: free dish, delivery charge and new address go through). Please give it a place. R-54 and R-56 (both minor) are new too. Tested ok since 14:49: 33/34 two counters on one bag, 20 paid order, 53 card switched off.
-- 2026-12-30 15:11 35e43ed6f FIXER: I restart the emulator now (R-50). The kit and the browser phones go on.
 - 2026-12-30 15:25 35e43ed6f FIXER: the kit restarts in a few minutes with R-34, R-35, R-43, R-50 and R-52. Finish the step you are in, write it down, then wait for RESTART READY.
 - 2026-12-30 15:31 af6760aea FIXER: R-55 (blocker) is fixed in the code and comes with the next restart; do not test it again before that. The Android phone was cut off by the kit, not by the app: part O can go on.
 - 2026-12-30 15:31 af6760aea RESTART READY af6760aea: R-34, R-35, R-43, R-50, R-52 are in, 13 of 13 checks ok.
@@ -691,12 +675,13 @@ Phase P: the hub goes down between the window and the last tap. Send: Counter 2,
 - 2026-12-30 16:22 af6760aea LEAD: fixer, order: R-55, R-57, R-40, R-51, R-42, R-36's words, R-44, R-48, R-56, R-39, R-33, R-38, R-58, the app's second try, R-46, R-47, R-53, R-54, R-41, R-45, R-49, R-26 (2). Restart the kit for R-55 alone as soon as it is in. QA: R-55 is the best find so far. After the fix try again to get around the bag question, from every screen, also with a request that was asked before.
 - 2026-12-30 16:25 19bd0f34d RESTART READY 19bd0f34d. New: R-55 (the bag question: every way to change the bill is refused until it is answered, also a request asked before) and R-40 (a return is limited by the drawer, 'more than the order' is said, a tap selects the amount).
 - 2026-12-30 17:00 19bd0f34d LEAD: fixer, order: R-59, R-60 with R-44, R-51, R-42, R-36's words, R-48, R-56, R-35, R-30, R-40's two, R-39, R-33, then everything of the app in one go (R-62, R-63, R-64, R-58, the second try of a GET), so that I build ONE APK; then R-38, R-46, R-47, R-53, R-54, R-61, R-41, R-45, R-49, R-26 (2). 02q is on `main` since 15:40; do NOT merge `main` in, that comes once, after inventory 8C and 9.
+- 2026-12-30 17:31 19bd0f34d FIXER: the kit restarts in a few minutes with R-57, R-51, R-42, R-59, R-60, R-44 and R-36's words. Finish the step you are in, write it down, then wait for RESTART READY.
+- 2026-12-30 17:37 b7d0ec6a7 RESTART READY b7d0ec6a7. New: R-57, R-51, R-42, R-59, R-60, R-44 and the words of R-36. R-65, R-66 and R-67 are read; R-48 and R-56 come with the next restart.
 
 ### Results
 
-158 saved. The last ones:
+159 saved. The last ones:
 
-- 35e43ed6f 37 rest: while a request is open, after a part was cancelled (D18, D179) · 3301 ur, 3302 en, full window; 35e43ed6f · R-52 (major): an order whose added dish was removed can never be sent. R-53 (words). Ok: refused while the void waits; after Hamza's yes D18 is delivered with 1 of 2 dishes, 1,740 on Junaid; Sana 163,345 = ledger = hub. Not reachable: Came back corrected after a whole part was cancelled (because of R-52).
 - 35e43ed6f 61 part: manager says no, then 'No cash, only a note' (D133) · 3301 ur, 3302 en, 3304 en, full window; 35e43ed6f · ok. While Sana's request waits, Counter 2 has no buttons on D133. Hamza rejects: Sana reads that nothing is given back, buttons are back. Close with a note: only on Hamza's counter, not on Sana's; only spaces = button off; with a note the row leaves the open ones. No money moved, no slip: Sana 163,345, Hamza 8,480, Kashif's debt 1,840, ledger = hub. Still open in 61: a rider asks for his own return.
 - 35e43ed6f 61 last part: a rider asks for his own return · not on a screen; 35e43ed6f · NOT TESTED by tapping: nobody in the kit is both rider and cashier, so no screen reaches it. Read only: close-door-payment.ts:87 and :179 refuse with own_request, and close-door-payment.int.test.ts:605, 659, 871 check it (I did not run them).
 - 35e43ed6f 31 + 25: Sana settles while Owais's phone has not sent (D112, cash) · 3301 ur, 3311 ur, full window; 35e43ed6f · ok. Settle window: 'Owais's phone has not sent these yet', D112 asked Delivered / Came back, settle button off until answered. Delivered + 1,740: Sana 163,345 + 1,740 = 165,085 = ledger = hub, slip EXACT. Signal back: the phone's late Delivered reached the hub (14:38), nothing counted twice, his phone shows no trip. The small window before it says only 'out', the notice comes one tap later.
@@ -726,3 +711,4 @@ Phase P: the hub goes down between the window and the last tap. Send: Counter 2,
 - 19bd0f34d P: a used payment number typed another way ('qa 2020' for QA2020), another kind, double click on Settle; 71 tablet ur · counter 2 full window en, rider Owais full window ur, tablet 1280x800 ur · ok (19bd0f34d). D207 Easypaisa 'qa 2020'; D202 had JazzCash QA2020 the same day. Ticked as JazzCash: settle refused, 'D207 cannot be settled yet: This number was already used for another payment', nothing booked. Ticked as Easypaisa (own kind, DP-10 counts per kind): settled. Double click on Settle: booked once. Hamza 8,480 + D206 1,740 = 10,220 = ledger = hub; Sana 182,485 untouched. Small, no finding: after ticking as JazzCash the row still says only 'Easypaisa', the green 'Checked: qa 2020, Rs 1,575' does not name the kind. Tablet: gap live 'Location off, 2 min, 5:05 to 5:07', 3.1 km, 2 min without location.
 - 19bd0f34d P: a settle left open (15 min of the planned hour: the counter signs out), another person at the counter, taking it back · counter 1 full window ur, Sana and Hamza · ok except R-66 (19bd0f34d). Junaid's settle open since 17:00 with 1740 typed: at 17:09 still right, by 17:17 signed out ('You are signed out'), nothing booked. Hamza signs in there: no trace of Sana's settle; cash at Sana's drawer refused, but only 'Something went wrong' (R-66). Sana back: 'Hamza is still signed in here', PIN a second time takes over, her own shift.
 - 19bd0f34d P: hub goes down between the window and the last tap: Send, Settle · Counter 2 full window en; Counter 1 full window ur · money ok, words R-67 (19bd0f34d). D208: send with the hub off = not sent, not sent later either; sent again once. Settle with the hub off: window and 1740 stay; the same button after the hub is back books once: Sana 184,225 + 1,740 = 185,965 = ledger = hub.
+- b7d0ec6a7 R-55 again (b7d0ec6a7): bag not answered, every way to change the bill · 3301 full window ur, 3304 full window ur, 3302 full window en · ok. D211 (unpaid, came back, bag not asked yet): Sana split in 2: refused; part cash Rs 500, part card: refused. Hamza from the order page on 3304: void, free, cancel the order: all refused 'Say first if the bag is here'. D212 (paid in cash to Usman, came back, bag not asked): reopen for a wrong payment type: refused, same words. 'Send back' not tried: it changes nothing on the bill. Then Sana answered 'Yes, the bag is here' for both: void of D211 goes through, bill Rs 0. Drawers unchanged: Sana 185,965, Usman 36,420 (D212's own payment), ledger = hub.
