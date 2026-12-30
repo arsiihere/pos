@@ -1120,6 +1120,33 @@ describe('01d alerts-inbox and the alerts catch-up part (task 34)', () => {
       expect(rowOf(await toAnswerRows(mgr2), id)).toMatchObject({ can_answer: true, card: { details: DETAILS } });
     });
 
+    it('[01d v1.3.50 FB-3] food is ready "for Cashier": the manager reads the table and the dishes in the inbox, the catch-up and the frames, and still "for Cashier" after the step that calls the managers', async () => {
+      const mgr = seat(MGR, 'mgr tablet');
+      const kiosk = seat(MGR, 'kiosk', 'cashier_kiosk');
+      const [ws, desk] = [await socketOf(mgr), await socketOf(kiosk)];
+      const details = { identifier: 'G1', lines: [{ name: 'Naan', quantity: 2, state: 'ready' }] };
+      const ready = (order_id: string) =>
+        raise({ kind: 'ready_to_serve', subject: { stream_type: 'order', stream_id: order_id }, target: { kind: 'person', staff_id: CASH }, values: { order_id, point_id: 'P1', table_id: 'T12', window_ms: 60_000 }, display, details, dedupe_key: `${order_id}:P1:T12` });
+      const id = ready('O7');
+      step(id, 1, [{ staff_id: MGR, device_id: null, for_staff_id: CASH, set: 'recipient' }]);
+      await fence();
+      const frame = alertFrames(ws).find((f) => f.alert_id === id && f.step === 1) as Row;
+      for (const row of [frame, rowOf((await inboxRows(mgr)).rows, id), rowOf(built(mgr), id)]) expect(row).toMatchObject({ for_staff_id: CASH, card: { details } });
+      // 2 windows later the managers are called by their own row: read again (a reload), it is still the absent person's
+      step(id, 2, [person(MGR, 'recipient')]);
+      await fence();
+      for (const row of [rowOf((await inboxRows(mgr)).rows, id), rowOf(built(mgr), id)]) expect(row).toMatchObject({ for_staff_id: CASH, card: { details } });
+      // a manager who never heard it for somebody: their own row, "for" nobody
+      const own = ready('O8');
+      step(own, 2, [person(MGR, 'recipient')]);
+      await fence();
+      for (const row of [rowOf((await inboxRows(mgr)).rows, own), rowOf(built(mgr), own)]) expect(row).toMatchObject({ for_staff_id: null });
+      // informed, or a device target: the lock text, as before
+      step(id, 3, [person(MGR, 'informed'), deviceTo(kiosk.deviceId, 'recipient')]);
+      await fence();
+      for (const s of [ws, desk]) expectLockOnly(alertFrames(s).filter((f) => f.alert_id === id && f.step === 3));
+    });
+
     it('[01d v1.3.46 QR-1; 02q B-16] a guest\'s call and order "for Cashier": the lead reads the card in the inbox, the catch-up and the frames; an informed row and a device target do not', async () => {
       const mgr = seat(MGR, 'mgr tablet');
       const kiosk = seat(MGR, 'kiosk', 'cashier_kiosk');

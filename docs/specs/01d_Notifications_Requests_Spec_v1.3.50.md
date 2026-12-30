@@ -1,12 +1,13 @@
 # 01d — Notifications and requests — Module Spec v1.3.50 (02b-TK pilot slice)
 
-## The alert cards' room over the order — v1.3.50
+## The alert cards' room over the order; food is ready, heard for an absent person — v1.3.50
 
-⚠️ Changed by v1.3.50 (31 Dec 2026, branch `fix/small-4`; ruling of the 02q lead on QA S-7; changes QA26-3 for the order screen only). On v1.3.49. Client only.
+⚠️ Changed by v1.3.50 (31 Dec 2026, branch `fix/small-4`; ruling of the 02q lead on QA S-7, which changes QA26-3 for the order screen only; and QA M-2, put in by the owner's word of 31 Dec). On v1.3.49. No new command, event, error code or migration.
 
 | Row | Change |
 |---|---|
 | AR-1 | §8.1, QA26-3: the dine-in order keeps the always-kept room for alert cards at its top **only if the head, the foot and one dish (120 px, with its group's heading) still fit under it**; else no room is kept and a card lies over the panel's top. It is decided by the panel's head and foot, never by a card: nothing moves when a card comes or goes. It may move when the foot grows or shrinks ("Drinks first?" appears). Replaces LT-1 (v1.3.49), whose low tablet it covers. The dine floor's column keeps its rule. Test: e2e `02b-small-fit.spec.ts` |
+| FB-3 | FB-2 (v1.3.47) made "food is ready" ring at the next in line, in the end the managers, when the table's order taker has signed out. **Now that person also reads the table and the dishes, as the order taker would, and finds it in the inbox** (QA M-2): (1) `ready_to_serve` is a `for_card` kind (QR-1). (2) §6.7, the catch-up: who heard it for somebody keeps it "for" that person after the step that calls the managers by their own row, so a reload shows the same. Kinds with `lead_fallback: 'table_team'` only. (3) Where Ready cards follow the bills to pay (05 QA8-13: everyone who may take payment, their phone too), one that is "for" somebody is listed and counted all the same. With the order taker signed in nothing changes. Tests: hub `inbox-catch-up.int.test.ts`, `kinds.int.test.ts`, client `Inbox.test.tsx` |
 
 ## The PIN words in Urdu — v1.3.49
 

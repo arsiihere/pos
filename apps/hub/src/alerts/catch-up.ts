@@ -49,6 +49,7 @@ interface CatchUpRow extends ViewRow {
   device_set: z.infer<typeof StrictLockView>['set'] | null;
   in_inbox: 0 | 1;
   mine_json: string | null;
+  heard_for: string | null;
   seen: 0 | 1;
   from_day: string | null;
 }
@@ -63,6 +64,9 @@ export const PERSON_COLUMNS = `
          WHERE r.alert_id = a.alert_id AND r.staff_id = @staff_id
            AND r.step = (SELECT MAX(r2.step) FROM alert_recipients r2 WHERE r2.alert_id = a.alert_id AND r2.staff_id = @staff_id)
        ) AS mine_json,
+       (SELECT f.for_staff_id FROM alert_recipients f
+          WHERE f.alert_id = a.alert_id AND f.staff_id = @staff_id AND f.for_staff_id IS NOT NULL
+          ORDER BY f.step DESC LIMIT 1) AS heard_for,
        (EXISTS (SELECT 1 FROM request_seen s WHERE s.alert_id = a.alert_id AND s.staff_id = @staff_id)
         OR EXISTS (SELECT 1 FROM alert_receipts k WHERE k.alert_id = a.alert_id AND k.staff_id = @staff_id AND k.kind = 'seen')) AS seen`;
 
@@ -109,16 +113,23 @@ const StrictLockRow = StrictLockView.extend({ seen_by_me: z.boolean(), from_busi
 const StrictCardRow = StrictCardView.extend({ seen_by_me: z.boolean(), from_business_day: FromDay }).strict();
 type PartRow = z.infer<typeof StrictLockRow> | z.infer<typeof StrictCardRow>;
 
-/** The person's row of the alert's latest step they were in: their own row first, else a "for" row. */
+/**
+ * The person's row of the alert's latest step they were in: their own row first, else a "for" row.
+ * ⚠️ 01d v1.3.50 FB-3: `heardFor` (`heardForOf`) = the person they heard it for at an earlier step; their own row keeps it.
+ */
 export function placeOf(
   mineJson: string | null,
   fallbackSet: z.infer<typeof StrictLockView>['set'],
+  heardFor: string | null = null,
 ): { set: z.infer<typeof StrictLockView>['set']; for_staff_id: string | null } {
   const mine = mineJson === null ? [] : (JSON.parse(mineJson) as Array<{ for_staff_id: string | null; set: z.infer<typeof StrictLockView>['set'] | null }>);
   const rows = mine.filter((m) => m.set !== null);
   const own = rows.find((m) => m.for_staff_id === null) ?? rows[0];
-  return own === undefined ? { set: fallbackSet, for_staff_id: null } : { set: own.set as z.infer<typeof StrictLockView>['set'], for_staff_id: own.for_staff_id };
+  return own === undefined ? { set: fallbackSet, for_staff_id: null } : { set: own.set as z.infer<typeof StrictLockView>['set'], for_staff_id: own.for_staff_id ?? heardFor };
 }
+
+/** ⚠️ 01d v1.3.50 FB-3: only a kind whose fallback is the table's (`ready_to_serve`) keeps the "for" person */
+export const heardForOf = (kind: AlertKind, row: { heard_for: string | null }): string | null => (kind.lead_fallback === 'table_team' ? row.heard_for : null);
 
 /**
  * §8.3 `seen_by_me` with §3.10: an open `closes_on: 'seen'` alert is never "seen by me", because the person's
@@ -204,14 +215,14 @@ export function createAlertsCatchUp(env: AlertsCatchUpEnv): CatchUpPart {
       const seen_by_me = staffId !== null && seenByMe(kind, 'open', row.seen);
       const from_business_day = fromBusinessDay(row.from_day, row.raised_at);
       if (signedIn) {
-        const place = { escalation, ...placeOf(row.mine_json, fallbackSet) };
+        const place = { escalation, ...placeOf(row.mine_json, fallbackSet, heardForOf(kind, row)) };
         out.push(StrictCardRow.parse({ ...signedInView(row, kind, row.step, place), seen_by_me, from_business_day }));
       } else if (row.to_device === 1 || staffId === null) {
         const place = { escalation, set: row.device_set ?? 'recipient', for_staff_id: null };
         out.push(StrictLockRow.parse({ ...lockOnlyView(row, kind, row.step, place), seen_by_me, from_business_day }));
       } else {
         // a read-only row of the person (informed, "for", right removed): their own set and "for" person
-        const place = { escalation, ...placeOf(row.mine_json, fallbackSet) };
+        const place = { escalation, ...placeOf(row.mine_json, fallbackSet, heardForOf(kind, row)) };
         out.push(StrictLockRow.parse({ ...lockOnlyView(row, kind, row.step, place), seen_by_me, from_business_day }));
       }
       listed.add(row.alert_id);
@@ -233,7 +244,7 @@ export function createAlertsCatchUp(env: AlertsCatchUpEnv): CatchUpPart {
       if (row.in_inbox !== 1 && !deviceRowReaches(dir(), request, row.requester_staff_id, staffId)) continue;
       const canAnswer = staffId !== null && request !== null && answerableHere(request) && mayAnswer(dir(), request, row.requester_staff_id, staffId).ok;
       const fallbackSet = request === null ? 'recipient' : canAnswer ? 'answerer' : 'informed';
-      const place = placeOf(row.mine_json, fallbackSet);
+      const place = placeOf(row.mine_json, fallbackSet, heardForOf(kind, row));
       // 01d v1.3.7 §6 batch 3 (Q-37a): a counter row of this device gives a staff socket the card, as the frames do
       const counter = staffId !== null && row.to_device === 1 && counterRow(kind, row.values_json, socket.deviceId);
       const signedIn =
