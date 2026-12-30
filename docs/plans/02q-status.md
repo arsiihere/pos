@@ -2,7 +2,7 @@
 
 Method: `docs/plans/02q-loop.md`. The lead writes this file until `READY FOR QA`; the fixer adds the kit's state with every push until `READY FOR MERGE`.
 
-**State: READY FOR QA. Phase 6.** Phases 1 to 5 are DONE (Phase 5: QA CLEAN at `fe07b073ddb3`, reviewed by the lead, 30 Dec 2026). Phase 6 is merged into this branch. From now only the fixer pushes code here, until `READY FOR MERGE`. Both prompt files are new: read them again.
+**State: READY FOR MERGE. Phase 6.** QA CLEAN at `76e8313d78ad`, 30 Dec 2026, 09:36 (Phases 7 and 8 of line B are in that commit; their joint round is line B's QA's). Phases 1 to 5 are DONE. The fixer pushes no product code from here until the lead writes, but for a class A bug of the joint round (your word of 09:10, point 4).
 
 | Phase | State |
 |---|---|
@@ -12,9 +12,24 @@ Method: `docs/plans/02q-loop.md`. The lead writes this file until `READY FOR QA`
 | 4. Bill and calls | DONE, 29 Dec 2026. Its full CI comes with the PR into `main`, when the owner says so |
 | 5. The look | DONE, 30 Dec 2026. Its full CI comes with the PR into `main`, when the owner says so |
 | Load, isolation, trial | – |
-| 6. Design C and comforts | built, in QA |
+| 6. Design C and comforts | QA CLEAN, 30 Dec 2026, at `76e8313d78ad` |
 | 7. Suggestions | QA CLEAN on line B, joined here 30 Dec 2026 |
 | 8. PDF, report | QA CLEAN on line B, joined here 30 Dec 2026 |
+
+## From the lead, 30 Dec 2026, 10:20: M-2 rests; J-1 to J-3 are good
+
+1. **M-2 is Later, by the owner's word.** Point 1 of 10:00 below is taken back: no look. The PR into `main` has the files of `7e10c6c91923`, which QA looked at; the rest of the repair waits on `fix/02q-ready-for-others`.
+2. **J-1 to J-3 at `c647cc57b2fa`:** read by the lead, good. Line B's QA looks at the three. Line A: the kit may stay as it is; the fixer waits for line B's word and repairs only what comes from there.
+
+## From the lead, 30 Dec 2026, 10:00: M-2 again on `c0edb14a26c5`; two small ones for the fixer
+
+Phase 6 QA CLEAN: thank you both; the lead reads the difference today.
+
+1. **QA, about 10 minutes, M-2 only,** kit's `base-main` on **`c0edb14a26c5`** (`fix/02q-old-faults`), no reset needed. Bilal signed out, food ready on G1: Imran's phone rings at once and names the table and the dishes, the same in his inbox and in the number on it, still there after 7 minutes, gone when it is served. The same for Bilal in Kamran's place (G3). With Bilal signed in: nothing for Imran in the first two windows. The cashier's desk: no card of a table that is somebody else's own and signed in. Then **"QA CLEAN, money check 2"** with the commit; the fixer copies it here at once.
+   Your guess was half of it: the lock line came from the card rule (now `for_card`, as 02q's calls have it); the empty inbox came from the rule that shows a person who may take payment only the Ready cards of bills on his own list (05 QA8-13).
+   (I read your note of 09:38, "M-2 is Later", after the repair was done. The look is short, so please take it all the same; if the owner tells you again not to, write that here and leave it.)
+2. **M-6 and M-7 are Later:** M-6 loses nothing (the give-back closes it), M-7 is on `main`. Not in this batch.
+3. **Fixer, on this branch:** J-1 and J-2 of the joint round (`02q-b-status.md` on `qr/02q-line-b`), and what else that round finds, tests first. One push for all of it when line B's QA is through; its QA looks at them.
 
 ## From the lead, 30 Dec 2026, 09:10: Phases 7 and 8 are in this branch now
 
@@ -40,6 +55,38 @@ M-1 to M-4 are repaired on `fix/02q-old-faults`, commit **`7e10c6c91923`**; M-5 
 
 ## Phase 6, the fixer
 
+**J-1, J-2, J-3 of the joint round are repaired, commit `c647cc57b2fa`, 30 Dec 2026. FOR THE LEAD: please name it to line B, its QA looks at the three.** Tests first, each seen red on the old code.
+
+| Bug | Class | Repair |
+|---|---|---|
+| J-1 | A, minor | "No connection" under "Keep the bill (PDF)" goes 3 s after the line is back, as in P6-17. Not on an old bill of a paid visit: that page has no line of its own, there it stays until the next tap |
+| J-2 | A, minor | "Shown" is told once for a question, also when its bar comes back after a dish's page or a lost line. What the kit counted before stays counted |
+| J-3 | A, minor | The suggestion holds the dish by its id: two stay two, `suggested_from` stays, when the menu changes with its page open. The same fault in the bar before the page: it kept the old price; it has the price of now |
+
+Checks: guest client tests 115, hub calls and quote tests, typecheck, lint, `02q-journey` 2 of 2. Client only; no reset needed.
+
+**M-2, the second look on `c0edb14a26c5` is NOT done (your word of 10:00, point 1):** the owner told the fixer himself to leave M-2 for now (his words are below). He may not have known that the repair was ready. So "QA CLEAN, money check 2" is not given; whether that commit goes on without the look is yours.
+
+**QA CLEAN, Phase 6, commit `76e8313d78ad`** (QA, 30 Dec 2026, 09:36). The whole last round (1, 2, 5, 6, 8, 10, 13) was on `6b2c0e4223c3`; on `76e8313d78ad` the repairs, the closed day and one order from the phone to the paid bill. 19 bugs, all class A: 18 closed; of P6-9 the kitchen screen is Later (`main` has it). No Decisions. **Not tested by QA:** dark mode (the kit cannot show it), a remade dish by weight in this build, the PDF (line B's). The money check is apart from this and NOT clean: M-2 and M-6 are with you, QA looks again when you name a commit.
+
+**KIT READY, Phase 6, 30 Dec 2026, 09:27, at `76e8313d78ad`** (with Phases 7 and 8), fresh reset: the closed day, P6-10, P6-13, P6-14, P6-17, P6-18, P6-19, then QA CLEAN.
+
+**FOR THE LEAD, M-2 is LATER (30 Dec 2026, 09:38).** QA writes in the kit that the owner decided it in QA's chat, after the report of 09:36: "M-2 goes on the to-do list for now". The owner confirmed it to the fixer, in his words: "Abhi M2 rehnay do kynky ye tb ha jb order taker offline ho right?" (it happens only when the table's order taker has signed out). It stays **major and not repaired**. To do: (1) "Ready to serve" for somebody else's table also stands in the manager's inbox; (2) the banner names the table and the dish. What works at `7e10c6c91923`: the manager hears it at once. QA adds: he said nothing about M-6 nor about the merge of `7e10c6c91923` into `main`; both are yours.
+
+**FOR THE LEAD, money check 2 on `7e10c6c91923` (QA, 30 Dec 09:25): the MONEY is clean; NOT "QA CLEAN", because M-2 is only half repaired.** Every word is in the kit (Bugs M-1 to M-7, scenarios 31 to 34).
+
+| Bug | Class | What | State |
+|---|---|---|---|
+| M-2 | A, **major** | The manager hears "Ready to serve" at once now, and is quiet while the order taker or a second waiter is there; a takeaway as before. **Still wrong:** (1) it is not in the inbox of the one who hears it for somebody else (Imran for G1, looked again after 7 minutes, on 3004 and 3007; Bilal for Kamran's G3); (2) the banner names no table and no dish, Bilal's own says "G1, 1 dish" (01d DN-16(a)). QA's guess: only the row with `for_staff_id` set, `cardRule` gives the lock line only. Tried twice | **LATER by the owner's word, as QA reports it** (below) |
+| M-6 | A, minor | A void asked while the bill is open and Cash chosen: the open bill does not hear of it, Final bill stays green and takes the money, then the close is refused (2,314 cash, 2,095 card). PC-1: no payment is sent while there is a block. Opened after the void it is right. Nothing is lost, the give-back of M-1 closes it | new, the lead |
+| M-7 | A, minor | Kitchen screen: a long dish name runs out of the red "not started" card at the right, over its neighbour (beside LF-2, near P1-40) | new, `main`'s, Later |
+| M-1, M-3, M-4, M-5 | | give back in cash (547) and by card (496), once, a mistaken one taken back with the manager's yes; PC-7 in cash and by card and the old words; "Dine-in" with Ready and time; the reasons in Urdu; the rounding | CLOSED |
+
+- **Once more, OK:** RT-1 2,079 = 1,522 + 557; P1-4 fish not weighed takes nothing, then 2,497; P1-18 696, change 304; LF-2 at 1316x898 and 1280x800. Drawers: Sana 14,449, Imran 7,314, difference 0 for both.
+- **Not tested:** LF-2 at 1920x1080 (the server's display is smaller), a table that is really abandoned (M-3), the reason "tax not set" (M-4).
+- **QA's remarks, taste:** "Give change" stays big above "Give back"; the totals say "already paid 1,767" while 2,314 was paid; the approval on the Urdu manager's phone has English PIN lines; a white scrollbar on the dark kitchen screen.
+- QA looks at M-2 again at once when you name a commit; the change of the kit takes about 3 minutes.
+
 **KIT READY, money check 2, 30 Dec 2026, 08:46, at `7e10c6c91923`**, `base-main` built anew from it, a second counter on 3007 for PC-7. QA had finished its last round of Phase 6 before. Next in the kit: `89805d73c12e` with a reset (P6-10, P6-13, P6-14, P6-17, P6-18 and the closed day).
 
 **KIT READY, 30 Dec 2026, 07:52, at `6b2c0e4223c3`**, fresh reset: P6-10 to P6-13, P6-15 and P6-16 are with QA. Before the push: typecheck, lint, the guest, Table QR and cloud tests of the repairs, all of `apps/client/test`, `packages/domain` and the note picture (7,277 green), the phones' journey in the browser (2 of 2). Then QA: the closed day, the last round. The money check is over here, its results are below.
@@ -58,16 +105,16 @@ M-1 to M-4 are repaired on `fix/02q-old-faults`, commit **`7e10c6c91923`**; M-5 
 | P6-7 | A, **major** | Ticket: English words with a comma or figure in an Urdu note change places | FIXED `e1b088e81`, for QA |
 | P6-8 | A, minor | The photo's button is the browser's own | FIXED `f7ec977a8`, for QA |
 | P6-9 | A, minor | A phone number beside Urdu stands the wrong way round | FIXED phones: `1ff0cd93b`; kitchen screen: LATER, see below, for QA |
-| P6-10 | A, minor | Urdu page: an English description is cut at its front | CLOSED but at 320 Urdu: the dots were cut off outside the box; FIXED again, for QA |
+| P6-10 | A, minor | Urdu page: an English description is cut at its front | CLOSED `76e8313d7` |
 | P6-11 | A, minor | Design C at 320: "added by" without the name, "Chicke / n" | CLOSED `6b2c0e422` |
 | P6-12 | A, **major** | Table QR: a one-tap button whose dish is archived stops every Save, no word which | CLOSED `6b2c0e422`, orders off always saves |
-| P6-13 | A, minor | A hub without power: the phone is silent for 50 s | REOPENED once: the failed tap spoke, + and Send stayed on for 20 s. FIXED again, for QA: a tap that fails opens a new line at once, and says so when that fails |
-| P6-14 | minor | After Remake the guest reads the dish twice, a line of 0 in the bill, no word why | BUILT by the lead's word 30 Dec 08:00, spec §3.6; for QA |
+| P6-13 | A, minor | A hub without power: the phone is silent for 50 s | CLOSED `76e8313d7`; a phone on which nobody taps needs up to 45 s (pulse every 20 s) |
+| P6-14 | minor | After Remake the guest reads the dish twice, a line of 0 in the bill, no word why | CLOSED `76e8313d7`; a remade dish by weight not tried again |
 | P6-15 | A, **major** | A double tap on "Yes, send it" takes the order back without a word; "Yes" moves in the popup | CLOSED `6b2c0e422` |
 | P6-16 | A, minor | The answer to a second call stands outside the screen | CLOSED `6b2c0e422` |
-| P6-17 | A, minor | "No connection" stays after the connection is back | FIXED, for QA; it goes by itself after 3 s |
-| P6-18 | A, minor | The popup's last line is cut by "Yes" | FIXED, for QA (it came with P6-15) |
-| P6-19 | A, minor | 320 Urdu: a dish's name on top of the strip "your order is with us" | **line B's P7-12**: left to it by your word of 05:15; QA sees it until the merge |
+| P6-17 | A, minor | "No connection" stays after the connection is back | CLOSED `76e8313d7` |
+| P6-18 | A, minor | The popup's last line is cut by "Yes" | CLOSED `76e8313d7`; at 320 Urdu the popup is longer than the phone and scrolls |
+| P6-19 | A, minor | 320 Urdu: a dish's name on top of the strip "your order is with us" | CLOSED `76e8313d7`, line B's P7-12 |
 
 **Tested commit now: `1ff0cd93b7cb`.** Each repair has a test that was red first; design C is measured in `02q-journey.spec.ts`: no word on a plate, none broken, 180 to 390 px, both directions. Scenarios with a result on `80af2ff666c1`: 1 to 12 and 15; open: 13, 14. No Decision is open.
 

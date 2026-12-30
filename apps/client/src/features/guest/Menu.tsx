@@ -159,10 +159,15 @@ export function MenuList(p: MenuProps) {
   const [offer, setOffer] = useState<Offer | null>(null);
   const [taking, setTaking] = useState<Offer | null>(null);
   const added = (from: string, units: number) => setOffer((o) => offerOf(menu, view, why, store.refused(token), from, units) ?? o);
-  const stands = offer !== null && can && !look && wanting(view, why, offer.item.item_id) ? offer : null;
+  // QA J-3: a new menu has new objects; the dish as it is now
+  const offered = offer === null ? undefined : menu.items.find((i) => i.item_id === offer.item.item_id);
+  const stands = offer !== null && offered !== undefined && can && !look && wanting(view, why, offered.item_id) ? { ...offer, item: offered } : null;
   const pair = stands === null || open !== null ? null : `${stands.from} ${stands.item.item_id}`;
+  const told = useRef<string | null>(null); // QA J-2: the same question that comes back is not a new one
   useEffect(() => {
-    if (pair !== null) guestApi.suggestionShown(token, ...(pair.split(' ') as [string, string]));
+    if (pair === null || pair === told.current) return;
+    told.current = pair;
+    guestApi.suggestionShown(token, ...(pair.split(' ') as [string, string]));
   }, [token, pair]);
   const [at, setAt] = useState(categories[0]?.category_id ?? '');
   const bar = useRef<HTMLElement>(null);
@@ -466,7 +471,8 @@ function Dish({ t, lang, menu, minutes, why, can, look, problem, tap, card, grou
   const more_to_pay = !ready && price !== null && price > (deal !== null ? deal.price_minor : item!.price_minor);
   const choice = (gs: readonly Group[], p: Picks) => optionsOf(gs, p).map((o) => ({ option_id: o.option_id, quantity: 1 }));
 
-  const times = deal !== null || item?.weighed === true ? 1 : offer === null ? (quick?.quantity ?? 1) : offer.item === item ? offer.quantity : 1;
+  const suggested = offer !== null && offer.item.item_id === item?.item_id ? offer : null;
+  const times = deal !== null || item?.weighed === true ? 1 : offer === null ? (quick?.quantity ?? 1) : (suggested?.quantity ?? 1);
 
   const add = async () => {
     setBusy(true);
@@ -475,7 +481,7 @@ function Dish({ t, lang, menu, minutes, why, can, look, problem, tap, card, grou
     const ok = await tap(
       deal !== null
         ? { kind: 'add', deal_id: deal.deal_id, options: [], deal_choices: deal.parts.map((x) => ({ deal_part_id: x.deal_part_id, item_id: parts.get(x.deal_part_id)!.item_id, options: choice(groupsOf(byId.get(parts.get(x.deal_part_id)!.item_id)), parts.get(x.deal_part_id)!.picks) })), ...more }
-        : { kind: 'add', item_id: item!.item_id, options: choice(groupsOf(item), picks), deal_choices: [], ...more, ...(item!.weighed ? { wanted_g: grams! } : times > 1 ? { quantity: times } : {}), ...(offer !== null && offer.item === item ? { suggested_from: offer.from } : {}) },
+        : { kind: 'add', item_id: item!.item_id, options: choice(groupsOf(item), picks), deal_choices: [], ...more, ...(item!.weighed ? { wanted_g: grams! } : times > 1 ? { quantity: times } : {}), ...(suggested !== null ? { suggested_from: suggested.from } : {}) },
     );
     setBusy(false);
     if (!ok) return setFailed(true);
