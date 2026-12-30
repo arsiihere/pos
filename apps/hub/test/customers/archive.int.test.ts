@@ -123,11 +123,17 @@ describe('[12r R14] refused, nothing written', () => {
     await d.settleShort([bag.order_id], d.price(bag.order_id, 'cash') - 1_000, false);
     const customer_id = omar();
     const id = ulid();
-    expect(ok(await d.tap(bag, { id, shown_minor: 167_500 })).result).toMatchObject({ state: 'unmatched' }); // the late tap: he paid by JazzCash
+    expect(ok(await d.tap(bag, { id, shown_minor: 167_500, reference: 'TX-OMAR-9' })).result).toMatchObject({ state: 'unmatched' }); // the late tap: he paid by JazzCash
     const door = [409, 'CUSTOMER_HAS_OPEN_DELIVERY', { order_id: bag.order_id, reason: 'door_payment' }];
     expect(await refusal(customer_id)).toEqual(door);
     const set = (state: string, owed: number) => db().prepare('UPDATE delivery_door_payments SET state = ?, owed_minor = ? WHERE door_payment_id = ?').run(state, owed, id);
     set('settled', 20_000); // too much, not given back yet
+    expect(await refusal(customer_id)).toEqual(door);
+    // QA R-42: not found at the settle, the rider paid it in cash: its number and picture are his only proof
+    set('not_counted', 0);
+    expect(await refusal(customer_id)).toEqual(door);
+    const recorded = (days: number) => db().prepare('UPDATE delivery_door_payments SET recorded_at = ? WHERE door_payment_id = ?').run(d.h.hub.clock.branchNow() - days * 86_400_000 + (days === 30 ? 60_000 : -60_000), id);
+    recorded(30); // a minute short of 30 days
     expect(await refusal(customer_id)).toEqual(door);
     set('closed', 0);
     const alert_id = db().prepare("SELECT alert_id FROM alerts WHERE kind = 'rider_short'").pluck().get() as string;
@@ -136,7 +142,10 @@ describe('[12r R14] refused, nothing written', () => {
     asked(true);
     expect(await refusal(customer_id)).toEqual(door);
     asked(false);
-    ok(await archive(customer_id));
+    set('not_counted', 0);
+    recorded(31);
+    ok(await archive(customer_id)); // older than 30 days: erased as ever
+    expect(proof(id)).toMatchObject({ reference: null, photo_at: null });
   });
 });
 

@@ -2,6 +2,8 @@ import type Database from 'better-sqlite3';
 import type { CommandCtx } from '../commands/registry.js';
 import { deleteDoorPhotos } from './door-photos.js';
 
+export { DOOR_PAYMENTS_DAYS } from './queries/door-payments.js'; // 12r §6.8 (QA R-42)
+
 // ⚠️ 12 v1.3 §4 (contracts exposed), §11 task 6. More exports (deliveryStateOf, the BL-0 reads) land with their tasks.
 
 const ROOTS = 'SELECT root_order_id FROM delivery_keys WHERE customer_id = @customer_id';
