@@ -85,7 +85,7 @@ A finding marked **money** (money, permission, customer data) stands on **FOR RE
 
 <!-- kit: everything below is written by kit.sh sync -->
 
-Kit at 2026-12-30 12:33, commit under test 135abe0ad. open: A 15 (0 blocker, 6 major), B 0, C 0; 34 in all; 105 results; last message: LEAD: R-24 is in (f01cf4b21). The APK can be built now with R-13, R-16 and R-24. Its Kotlin was not compiled here, only read.
+Kit at 2026-12-30 12:38, commit under test 09b0e592f. open: A 16 (0 blocker, 6 major), B 0, C 0; 35 in all; 105 results; last message: LEAD: fixer, order: R-25, R-29, R-30, R-22, R-21, R-10's two, R-26.
 
 ### Open
 
@@ -180,7 +180,7 @@ Phase I, 51. 3301 Sana, 3304 Hamza; full window, en. Found at cb98ec38d.
 - 2026-12-30 11:41 LEAD BACK: yes, your text; the refusal stays, no grey button. Urdu "پہلے ”{verify}“ میں {order} کی ادائیگی ملائیں۔ پھر نقد واپس ہو گا۔", with our own Urdu name of the page To verify
 - 2026-12-30 12:33 FOR REVIEW: 5634a19ec the refusal not_paid_without_it was shown with the text of not_settled; now it says what comes first, with our name of To verify. Test: door-list.test '[12r R-22]' en and ur
 
-#### **R-24** A major · money · **FOR REVIEW** · Rider phone: cash given back to the rider is not shown anywhere (spec: 7 days, 'D26: Rs 1,740 was returned to you today by Sana')
+#### **R-24** A major · money · **FIXED** · Rider phone: cash given back to the rider is not shown anywhere (spec: 7 days, 'D26: Rs 1,740 was returned to you today by Sana')
 
 Phase J, 62. 3312 Bilal, 390x844, en. Found at cb98ec38d.
 
@@ -195,8 +195,9 @@ Phase J, 62. 3312 Bilal, 390x844, en. Found at cb98ec38d.
 - 2026-12-30 10:57 FOR THE LEAD: The spec answers it (3.7a, 6.6) and I can build it. The hub sends 'returned' in my-trips; the app (Kotlin), the stand-in and the page all drop it. Proposal: one line per return on the rider's first screen, also with no trip, for 7 days: '{order}: {amount} was returned to you today by {name}', and with the date instead of 'today' after that day. Needed from you: the Urdu for both, and where it stands when he has a trip (I would put it under the orders). It needs a new APK.
 - 2026-12-30 11:41 LEAD BACK: build it as you propose, 12r v0.12 §3.7a second round: under his orders, also with no trip. Urdu "{order}: {name} نے آج آپ کو {amount} واپس کیے", later "{order}: {name} نے {date} کو آپ کو {amount} واپس کیے". App, stand-in, and 12r-urdu.md
 - 2026-12-30 11:54 FOR REVIEW: f01cf4b21 the hub sent the returned cash, but the app, the stand-in and the page all dropped it. Now under his orders, when the trip is done and without a trip, EN and Urdu; kept offline, never shown to another rider; the day is the hub's, not the phone's clock. Tests: RiderApp.test 'cash given back to him', stand-in.test R-24, 12r-rider.spec 'returned'; Kotlin TripJsonTest, RiderStateTest, RiderLoopTest are written but cannot run here: the APK build proves them. Looked also at: the other fields of my-trips, none other is dropped knowingly
+- 2026-12-30 12:38 LEAD REVIEWED: f01cf4b21: read, right: the signed-in rider only, 7 days, the hub's day, kept offline. QA tests it in the browser phone after the next restart, in the app with the new APK
 
-#### **R-25** A major · money · **FOR THE LEAD** · Door payments: if Sana leaves the Cash desk (or the page reloads) before the manager says yes, no slip prints and nobody tells her who gets how much. The drawer is down all the same
+#### **R-25** A major · money · **OPEN** · Door payments: if Sana leaves the Cash desk (or the page reloads) before the manager says yes, no slip prints and nobody tells her who gets how much. The drawer is down all the same
 
 Phase J, 58. 3301 Sana, 3304 Hamza; full window, en. Found at cb98ec38d.
 
@@ -211,6 +212,7 @@ Phase J, 58. 3301 Sana, 3304 Hamza; full window, en. Found at cb98ec38d.
 - 2026-12-30 10:57 FOR THE LEAD: Cause: the asks live only in the memory of the open Cash desk (use-asked.ts), so leaving the page or a reload forgets them, and nobody prints. my-requests has them: pending ones, and those answered today, for the person who asked. Proposal, no hub change: the desk keeps the asked ids on this device, and on opening the Cash desk it takes them up again: a yes shows its line and prints once, a no shows its line. While she is on another screen the answer waits for her return. To decide: is that enough, or must the slip print at once on any screen of that device? I would do it at once on any screen, because the books say the cash left. Not touched.
 - 2026-12-30 11:41 LEAD BACK: at once and on any screen of that device, not only on her return: 12r v0.12 §3.7a second round. The device keeps only request ids and the person, no name, no number. Print once: two tabs or a reload in the middle must not print two first slips (the second says COPY at the most). The general alert must not name Bilal as the one who gets it when the customer does: name the order only. Tests: other screen, reload before and after the answer, signed out and in again, another person signed in on that desk, no, no longer valid, printer off
 - 2026-12-30 11:42 FOR THE LEAD: One question before I build it. The device may keep only the request id and the person, so after a reload it must hear from the hub who gets how much, and no answer has it: the list has only the sum of all returns of a payment, nothing for extra cash or a repaid charge, and my-requests has only the order's label. I ask for two additive fields, no new command, event or statement: (1) PrintDoorReturnSlip answers, besides 'printed', also token_label, to (rider or customer), name (or null) and cash_minor, all from the return it reads anyway; the 404 for Rs 0 stays and reads as 'No cash to give'. (2) door-payments gives each row 'asked_alert_id' (its open request, or null), a sub-select in the same statement, so that every desk can say 'Waiting for Hamza' at the right row; my-requests has the name. If yes, please put both into 6.4a and 6.7a. Everything else of your answer I build as written. I do R-24 meanwhile.
+- 2026-12-30 12:38 LEAD BACK: yes to both fields, they stand in 12r v0.12 §6.4a and §6.7a (second round). Build it as the rest of my answer says
 
 #### **R-26** A minor · **FIXED** · Collected small things, words and layout only, no wrong amount (some probably old)
 
@@ -244,7 +246,7 @@ Phase Phase B, 18 (retest of R-09). Counter 3301, full window 1316x898, en, Sana
 - 2026-12-30 11:41 LEAD REVIEWED: 6a2e22f0a: read, right. One more thing from QA's text is yours, as a new commit: the amount to check is prefilled with the phone's Rs 3,150 though it should be Rs 1,575. 12r v0.12 DP-5, second round: prefilled only when it equals what the order costs in that mode now, else empty
 - 2026-12-30 12:33 FOR REVIEW: 5634a19ec the rest: the tick window took the phone's amount even when the order costs something else now; then it is empty, and an empty box does not say 'too little'. Test: desk-settle.test 'paid by JazzCash, 3,150 on his phone'
 
-#### **R-29** A major · money · **FOR THE LEAD** · A customer who paid twice by two wallets on the same trip cannot get the second payment back: 'This payment is already in the list. Use that row.', and that row has no button
+#### **R-29** A major · money · **OPEN** · A customer who paid twice by two wallets on the same trip cannot get the second payment back: 'This payment is already in the list. Use that row.', and that row has no button
 
 Phase I, 57 row 7. Counter 3301, full window, ur, Sana. Commit 135abe0ad. Found at 135abe0ad.
 
@@ -258,8 +260,9 @@ Phase I, 57 row 7. Counter 3301, full window, ur, Sana. Commit 135abe0ad. Found 
 - 2026-12-30 11:34 written down
 - 2026-12-30 11:41 FOR THE LEAD: Money, and the spec disagrees with itself: 6.4 #17 allows one row per order and trip, 3.7a rows 7 and 10 give a second payment back to the customer. Found in door-return.ts:151 as QA says. Proposal: #17 without an id is refused only while the row that is there can still be used, that is open (live and not settled, or unmatched). When the row of that trip is already counted or closed, a payment with another mode or another number is a new row, unmatched, 'paid', owed to the customer (row 7). The same number is refused as today (DP-10). To check with it: whether the table has a unique key on order and trip, because a new migration is yours to allow. Not touched.
 - 2026-12-30 11:42 FOR THE LEAD: QA adds: the same two payments on TWO trips work (D113: Rs 1,575 to the customer, Sana 102,800 to 101,225, slip right). Only the second payment on the SAME trip is broken.
+- 2026-12-30 12:38 LEAD BACK: §3.7a gives way to nothing: a customer who paid twice gets the second payment back. 12r v0.12 §6.4 #17, second round, as you propose: refused only while a row of that order and trip is still open; else a new row, `unmatched`, by row 7 (order settled) or row 4 (came back, cancelled). No unique key stands on order and trip (0056 has one on `payment_id` only), so no migration. The same number stays refused (DP-10), also when the first row is closed. Look at every read that takes ONE row per order and trip (`.find`, sub-selects: my-trips, Q2, settle, `other_id`) and say in the finding what you looked at. Tests: D123 as QA did it; twice asked gives one row; the first row still open; the first closed with money back; three payments; and the case into door-money.mjs and door-evenings
 
-#### **R-30** A major · money · **FOR THE LEAD** · Cash desk (looks old): a fully paid bill reopened for 'Wrong payment type' shows no payment and no Remove, only 'Nothing left' and Close, so the wrong payment cannot be taken off
+#### **R-30** A major · money · **OPEN** · Cash desk (looks old): a fully paid bill reopened for 'Wrong payment type' shows no payment and no Remove, only 'Nothing left' and Close, so the wrong payment cannot be taken off
 
 Phase I, 59 row 9 (needed for 60 too). Counter 3301, full window, ur, Sana. Commit 135abe0ad. Found at 135abe0ad.
 
@@ -272,6 +275,7 @@ Phase I, 59 row 9 (needed for 60 too). Counter 3301, full window, ur, Sana. Comm
 - What you expect to break next because of it: The cashier can only close the bill again as it was, with a credit note and a new invoice printed for nothing. Scenario 60 (take the cash payment off after a return) cannot be reached from the desk either.
 - 2026-12-30 11:47 written down
 - 2026-12-30 12:21 FOR THE LEAD: Old: DeskScreen.tsx and PayCol.tsx are the same on main. DeskScreen gives the payments list only to a pay column that still has something to take; with Rs 0 left the column is PaySettled, which shows no payments. So it hits every reopened bill that is fully paid: table, token and delivery. The hub is right, and the full bill page can do it. It is money and it is 05's desk, so I do not decide it. My proposal: on a reopened bill (reopen_count over 0) that is fully paid, PaySettled shows the same payments list on top, with the same Remove (a manager is asked), and Close stays below. No new event, permission or text. Row 9 and scenario 60 start with this step, so I would do it in this lane. Your word, and 05 may need a line.
+- 2026-12-30 12:38 LEAD BACK: old, but row 9 starts there and "Wrong payment type" leads nowhere, so it is fixed here, for every bill, not only deliveries: a REOPENED bill with Rs 0 left shows its payments with Remove, by the same rules as the list the desk has (a manager is asked), and Close stays. A bill that was never reopened shows no list, as today. Money: FOR REVIEW. Tests: reopened delivery, table and token, cash and wallet, two payments; closing again unchanged. 02q changes the same file (P1-4): keep the change small
 
 #### **R-31** A minor · money · **FOR REVIEW** · Manager approves 'Remove payment' after the cash went back to the rider: he reads 'This order changed on another device. Look again.' instead of the reason
 
@@ -328,6 +332,19 @@ Phase K, 68. 3304 Hamza, full window, en; paper file 1798615295724-0045.bin; com
 - What you expect to break next because of it: The manager prints the X at the change of shift and cannot see why Rs 21,895 less cash is there than was paid in.
 - 2026-12-30 12:22 written down
 
+#### **R-35** A minor · money · **OPEN** · Money trail and Activity log: 'Not received' does not say who carries it, and the Money trail adds every change of one answer (Rs 14,175 in place of 4,725)
+
+Phase K, 65 and 67. 3304 Hamza, full window, en; commit 135abe0ad. Found at 135abe0ad.
+
+- What you did: To verify: D123 Kashif, Sana, restaurant. D80 Owais, Sana, Owais, Received. D84 Sana. D135 Sana, Kashif. Then Today so far, See who gave them; and Activity log.
+- What you saw: Money trail (screenshot-1798615986690-801.jpg): 9 rows 'Not received, Rs 1,575, Not in the account, Hamza', all alike; 'By person: Hamza, Payment removed Rs 14,175'. No row that D80 was received after all. Today so far, the page before, says 'Wallet not received 3, Rs 4,725'. Activity log (screenshot-1798616012282-802.jpg): 'Payment not received' for Sana and for the restaurant read the same; 'Rider's charge taken off D80, Rs 0' where Rs 1,740 were taken off (04 stores the repaid amount there, the words do not say so).
+- What is CORRECT: DP-12: exactly one of three carries it; the owner must see which one, above all when it is the cashier or a loss: 'Not received: Sana', as To verify already says. The sum by person should be what stands now: D123, D84, D135 = 3 x 1,575 = Rs 4,725, under 'Not received', not 'Payment removed' (no payment was removed).
+- The ONE broken piece: Read only: billing/audit-map.ts:537 stores detail.charge, no screen shows it. MoneyTrail.tsx:120 and :143 count kind not_received with 'payment', one row per answer.
+- What you proved WORKING around it: The log has one row for every step, with time and person, also 'charged to the rider Rs 1,740', 'returned Rs 500', 'closed with a note'. 'After close' stands at D84 and rightly not at D135, given to Kashif.
+- Connected flows: Right: To verify, Today so far (4,725), the after-close lines on the X paper, debts, drawer 115,310 = ledger = hub. Not in the Money trail ('Every money change'): the Rs 21,895 given back for door payments and the riders' charges.
+- What you expect to break next because of it: The owner asks the manager about Rs 14,175 of removed payments that do not exist. The owner app's list is to be looked at (68).
+- 2026-12-30 12:33 written down
+
 ### Done
 
 - **R-01** A major · money · **CLOSED** · Rider phone: "Cash to bring" counts only cash tapped on this very phone; on another or new phone it says Rs 0 for the same rider (CLOSED: Seen right on cb98ec38d with a second, new phone that never made a tap (Bilal, 390x844): Cash to bring Rs 4,580 = D24 cash 1,740 + D25 marked by the counter 1,840 + change 1,000; D26 JazzCash 1,575 under Not cash. Same on the first phone, Cash desk, board and ledger. The bag part has a new hole: R-18.)
@@ -352,16 +369,16 @@ Phase K, 68. 3304 Hamza, full window, en; paper file 1798615295724-0045.bin; com
 
 ### Last messages
 
-- 2026-12-30 09:41 cb98ec38d LEAD: fixer, about the watcher: right not to go around the permission check, keep it so. Looking at the board after every fix and before you stop is enough. Order: R-09, R-12, R-10, R-13, R-11.
-- 2026-12-30 10:35 cb98ec38d LEAD: fixer, order now: R-12, R-18, R-16, R-15, R-19, R-10, R-20, R-13, R-11 with R-14, R-17. Restart the kit after R-18, so QA gets R-09, R-12 and R-18 early.
-- 2026-12-30 10:45 cb98ec38d FIXER: the kit restarts in a few minutes with R-09, R-10 to R-13, R-16 and R-18. Finish the step you are in and write it down, then wait for RESTART READY.
-- 2026-12-30 10:55 7ebc901bf FIXER: the kit's check left two orders, D112 and D113, on the road with Owais, and two settled-by-nobody orders, D114 and one more, delivered by Waqas with cash. They are the check's, not a fault: settle them or leave them, but count them. From now on the check takes the rider you use least.
 - 2026-12-30 10:55 7ebc901bf RESTART READY 7ebc901bf. Kit check 13 of 13. New in it: R-09, R-10, R-11, R-12, R-13, R-16, R-18. Not in it yet: R-15, R-19, R-20, they come with the next restart. The emulator still has the old APK: test R-13 and R-16 on 3311 to 3315 for now.
 - 2026-12-30 11:03 7ebc901bf FIXER: the push of the new APK (branch apk/rider) was refused by the permission check here, so I leave it. The emulator keeps the old app: R-13 and R-16 there wait for it.
 - 2026-12-30 11:24 7ebc901bf FIXER: the kit restarts now with R-14, R-15, R-17, R-19, R-20, R-23, R-27 and R-28. Finish the step you are in, write it down, then wait for RESTART READY.
 - 2026-12-30 11:25 135abe0ad RESTART READY 135abe0ad. Kit check 13 of 13. New in it: R-14, R-15, R-17, R-19, R-20, R-23, R-27, R-28. The check left D125 and one more delivered by Bilal, cash, not settled: count them. The emulator still has the old APK.
 - 2026-12-30 11:41 135abe0ad LEAD: fixer, order: R-25, R-24, the rest of R-27, R-22, R-21, R-14's one row, R-10's two, R-26. The APK: right to leave the push. The lead builds it when R-24 is in, so the emulator gets R-13, R-16 and R-24 together. QA, start part O with the APK that is on it; leave out R-13, R-16 and R-24 there until the new one.
 - 2026-12-30 11:54 135abe0ad LEAD: R-24 is in (f01cf4b21). The APK can be built now with R-13, R-16 and R-24. Its Kotlin was not compiled here, only read.
+- 2026-12-30 12:34 135abe0ad FIXER: the kit restarts in a few minutes with R-10, R-12, R-14, R-21, R-22, R-24, R-26, R-27, R-31 and R-32. Finish the step you are in, write it down, then wait for RESTART READY.
+- 2026-12-30 12:38 09b0e592f RESTART READY 09b0e592f. Kit check 13 of 13. New in it: R-10, R-12, R-14, R-21, R-22, R-24, R-26, R-27, R-31, R-32. The emulator has the new app (R-13, R-16, R-24), its data stayed. R-26 (2): please say on which screen 'Why?' shows the raw code, with a picture. The check left D136 and one more with Bilal: count them. Not yet in it: R-25, R-29, R-30, R-33, R-34, R-35.
+- 2026-12-30 12:38 09b0e592f LEAD: the APK of the lane's head of 12:30 (with R-13, R-16, R-24) is being built on GitHub, run "rider" on apk/rider. Fixer: install it on the emulator when the run is green, then tell QA.
+- 2026-12-30 12:38 09b0e592f LEAD: fixer, order: R-25, R-29, R-30, R-22, R-21, R-10's two, R-26.
 
 ### Results
 
