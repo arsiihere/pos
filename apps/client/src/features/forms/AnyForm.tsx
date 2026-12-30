@@ -8,7 +8,7 @@ import { useCanSend } from '../inventory/parts';
 import { useShell } from '../staff/shell/hooks';
 import { useSupplierRead } from '../suppliers/api';
 import { codeOf, detail, EVERY_MS, issueOf, LOST_MS, otherText, useFormsApi } from './api';
-import { FieldInput, NotePart } from './FormFields';
+import { FieldInput, NotePart, useInView } from './FormFields';
 import { anyTyped, asksNote, draftKey, fitting, loadDraft, NOTHING, readEntry, saveDraft, typedAnswers, type Draft, type FieldError, type TypedMap } from './model';
 import { changedText, count, day as dayText, DOT, named, tf, valueText, when, who, type At } from './words';
 
@@ -41,10 +41,12 @@ export function AnyForm({ day, of, againForms }: { day: Day; of: AnyFormWire; ag
   const [errors, setErrors] = useState<Errors>({});
   const [said, setSaid] = useState<Said | null>(null);
   /** under the submission it is about */
-  const [saidAt, setSaidAt] = useState<{ id: string; text: string } | null>(null);
+  const [saidAt, setSaidAt] = useState<{ id: string; text: string; /** t-69 stands only on this version */ versions?: number } | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const running = useRef(false);
   /** the presses whose answer never came: by submission, what was sent */
+  const topAt = useInView(said);
+  const sentAt = useInView(saidAt?.id ?? null);
   const lost = useRef(new Map<string, FormAnswer[] | null>());
   const [waiting, setWaiting] = useState(false);
   const handled = useRef<unknown>(null);
@@ -94,8 +96,10 @@ export function AnyForm({ day, of, againForms }: { day: Day; of: AnyFormWire; ag
       const was = lost.current.get(right.sub.submission_id);
       if (was !== undefined && now !== undefined && now.versions > right.seen && sameAnswers(now.answers, was)) setRight(null);
       else if (was !== undefined && now !== undefined && now.versions > right.seen) meanwhile(now);
-      if (was !== undefined) setSaidAt(null);
-    } else setSaidAt((s) => (s !== null && lost.current.has(s.id) ? null : s));
+    }
+    // a "Take back" that had no answer: the hub still has what stood there, or it shows what it has
+    const gone = saidAt !== null && lost.current.get(saidAt.id) === null ? subs.find((s) => s.submission_id === saidAt.id) : undefined;
+    if (saidAt !== null && lost.current.has(saidAt.id)) setSaidAt(gone !== undefined && gone.versions === saidAt.versions ? { ...saidAt, text: tf('not_saved') } : null);
     lost.current.clear();
   }, [read, busy]);
 
@@ -124,7 +128,7 @@ export function AnyForm({ day, of, againForms }: { day: Day; of: AnyFormWire; ag
   const noAnswer = (id: string, answers: FormAnswer[] | null) => {
     lost.current.set(id, answers);
     setWaiting(true);
-    return tf('no_answer');
+    return tf(answers === null ? 'no_answer_tap' : 'no_answer');
   };
   const refusal = (e: HubError): string => {
     const issue = issueOf(e);
@@ -203,7 +207,7 @@ export function AnyForm({ day, of, againForms }: { day: Day; of: AnyFormWire; ag
             : codeOf(r.error) === 'CONFIG_STALE'
               ? tf('meanwhile_look')
               : refusal(r.error);
-      if (text !== null) setSaidAt({ id: sub.submission_id, text });
+      if (text !== null) setSaidAt({ id: sub.submission_id, text, ...(!r.ok && codeOf(r.error) === 'network' ? { versions: sub.versions } : {}) });
       await Promise.all([again(), againForms()]);
     });
 
@@ -251,7 +255,7 @@ export function AnyForm({ day, of, againForms }: { day: Day; of: AnyFormWire; ag
           </h2>
         )}
         {said !== null && (
-          <div className={`kh-note${said.tone === 'ok' ? ' is-ok' : ''}`} role={said.tone === 'ok' ? 'status' : 'alert'}>
+          <div className={`kh-note${said.tone === 'ok' ? ' is-ok' : ''}`} role={said.tone === 'ok' ? 'status' : 'alert'} ref={topAt}>
             <b>{said.text}</b>
             {said.of !== undefined && (
               <>
@@ -346,8 +350,8 @@ export function AnyForm({ day, of, againForms }: { day: Day; of: AnyFormWire; ag
                   </button>
                 </div>
               )}
-              {saidAt?.id === s.submission_id && (
-                <div className="kh-note" role="alert">
+              {saidAt?.id === s.submission_id && (saidAt.versions === undefined || saidAt.versions === s.versions) && (
+                <div className="kh-note" role="alert" ref={sentAt}>
                   <b>{saidAt.text}</b>
                 </div>
               )}

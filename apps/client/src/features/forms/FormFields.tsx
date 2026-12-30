@@ -1,10 +1,19 @@
 import { type FormField } from '@pos/domain';
-import { useId, type ReactNode } from 'react';
+import { useEffect, useId, useRef, type ReactNode, type RefObject } from 'react';
 import { Ico } from '../alerts/ui';
 import { asksNote, type FieldError, type Typed } from './model';
 import { limitsText, tf } from './words';
 
 // 17 v0.4 §8.2 (pictures 84 – 87): one field of a form as it is typed. Who saves it is the page's.
+
+/** what was just said about a press comes into view: on a phone it stands under the edge or far above the button */
+export function useInView(said: unknown): RefObject<HTMLDivElement | null> {
+  const at = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (said !== null) at.current?.scrollIntoView?.({ block: 'center' });
+  }, [said]);
+  return at;
+}
 
 export function FieldHead({ f, name }: { f: FormField; /** the id of its name, for the control */ name: string }) {
   return (

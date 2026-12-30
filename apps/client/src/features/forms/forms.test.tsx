@@ -225,6 +225,114 @@ describe('a closing form, field by field (picture 84)', () => {
     await tap('Save', F('freezer'));
     expect(hub.sent.map((s) => s.payload['value'])).toEqual([{ type: 'number', n: -1800 }, { type: 'number', n: -1800 }]);
   });
+  it('[P9-03] one option, the request lost: it stays marked with Save under it, nobody’s name, and Save sends it', async () => {
+    await closing({ day: day({ forms: [shared(CLOSING, [])] }) });
+    hub.answers = [LOST];
+    await click($(`${F('clean')} [data-option="${i('fair')}"]`));
+    const marked = () => $(`${F('clean')} [data-option="${i('fair')}"]`)!.getAttribute('aria-checked');
+    expect(say(F('clean'))).not.toContain('No answer');
+    expect(marked()).toBe('true');
+    expect(say(F('clean'))).not.toContain('Bilal');
+    await tap('Save', F('clean'));
+    expect(hub.sent.map((s) => s.payload['value'])).toEqual([{ type: 'choice', ids: [i('fair')] }, { type: 'choice', ids: [i('fair')] }]);
+  });
+  describe('[P9-03] a tick or a "Take back" whose press had no answer (t-69)', () => {
+    const NOT = 'Not saved. Tap again.';
+    const AWAY = 'No answer from the hub. It may or may not be saved.';
+    const lostNow = () => (hub.answers = [() => ((hub.failRead = LOST), LOST)]);
+    const back = async (answers = hub.day!.forms.flatMap((f) => (f.kind === 'shared' && f.form.form_id === CLOSING.form_id ? f.answers : []))) => {
+      delete hub.failRead;
+      hub.day = day({ forms: [shared(CLOSING, answers)] });
+      await act(async () => void (await vi.advanceTimersByTimeAsync(3_000)));
+      await flush(4);
+    };
+    const box = () => $(`${F('gas')} [role="checkbox"]`)!;
+    const start = async (answers = CLOSED_SO_FAR) => {
+      vi.useFakeTimers();
+      await closing({ day: day({ forms: [shared(CLOSING, answers)] }) });
+      lostNow();
+    };
+    it('a tick that is not there stays empty; the line comes only after the hub was read, and goes at the next tap', async () => {
+      await start([]);
+      await click(box());
+      expect(say(F('gas'))).toContain(AWAY);
+      expect(say(F('gas'))).not.toContain('What you typed');
+      expect(say(F('gas'))).not.toContain(NOT);
+      await back();
+      expect(say(F('gas'))).toContain(NOT);
+      expect(say(F('gas'))).not.toContain(AWAY);
+      expect(box().getAttribute('aria-checked')).toBe('false');
+      await reread();
+      expect(say(F('gas'))).toContain(NOT);
+      await click(box());
+      expect(say(F('gas'))).not.toContain(NOT);
+      expect(hub.sent).toHaveLength(2);
+    });
+    it('written and only the answer lost, or another person ticked meanwhile: that is shown, no line', async () => {
+      for (const name of ['Bilal', 'Hamza']) {
+        await start([]);
+        await click(box());
+        await back([answer(i('gas'), { type: 'tick' }, name, pm(11, 50))]);
+        expect(say(F('gas'))).toContain(`${name} · 11:50 PM`);
+        expect(say(F('gas'))).not.toContain(NOT);
+        expect(say(F('gas'))).not.toContain(AWAY);
+        m.unmount();
+        m = mount();
+      }
+    });
+    it('the line goes when the answer changes by itself', async () => {
+      await start([]);
+      await click(box());
+      await back();
+      await back([answer(i('gas'), { type: 'tick' }, 'Hamza', pm(11, 50))]);
+      await reread();
+      expect(say(F('gas'))).toContain('Hamza · 11:50 PM');
+      expect(say(F('gas'))).not.toContain(NOT);
+    });
+    it('a lost "Take back" of any type: the answer stays with the line; done: open again; a new answer of another: theirs', async () => {
+      await start();
+      await tap('Take back', F('low'));
+      expect(say(F('low'))).toContain(`Sana · 11:40 PM`);
+      expect(say(F('low'))).toContain(AWAY);
+      expect(say(F('low'))).not.toContain('What you typed');
+      await back();
+      expect(say(F('low'))).toContain('Onions, tissue');
+      expect(say(F('low'))).toContain(NOT);
+      lostNow();
+      await tap('Take back', F('low'));
+      await back([answer(i('low'), { type: 'text', text: 'Milk' }, 'Hamza', pm(11, 55))]);
+      expect(say(F('low'))).toContain('MilkHamza · 11:55 PM');
+      expect(say(F('low'))).not.toContain(NOT);
+      lostNow();
+      await tap('Take back', F('low'));
+      await back([]);
+      expect(say(F('low'))).not.toContain('Milk');
+      expect(say(F('low'))).not.toContain(NOT);
+    });
+    it('one option while another person chose another one: theirs is shown', async () => {
+      await start([]);
+      await pick('clean', 'fair');
+      expect(say(F('clean'))).toContain(`${AWAY} What you typed is still here.`);
+      await back([answer(i('clean'), { type: 'choice', ids: [i('good')] }, 'Hamza', pm(11, 50))]);
+      expect($(`${F('clean')} [data-option="${i('good')}"]`)!.getAttribute('aria-checked')).toBe('true');
+      expect($(`${F('clean')} [data-option="${i('fair')}"]`)!.getAttribute('aria-checked')).toBe('false');
+      expect(buttons('Save', F('clean'))).toHaveLength(0);
+    });
+  });
+  it('[P9-04] what is said under a field is brought into view', async () => {
+    const seen: string[] = [];
+    Element.prototype.scrollIntoView = function (this: Element) { seen.push(this.textContent ?? ''); };
+    try {
+      vi.useFakeTimers();
+      await closing();
+      type('freezer', '−18');
+      hub.answers = [() => ((hub.failRead = LOST), LOST)];
+      await tap('Save', F('freezer'));
+      expect(seen.at(-1)).toContain('No answer from the hub.');
+    } finally {
+      delete (Element.prototype as Partial<Element>).scrollIntoView;
+    }
+  });
   it('a double tap sends once; another tablet’s answer comes within a minute and leaves the typing alone', async () => {
     vi.useFakeTimers();
     await closing();
@@ -313,6 +421,31 @@ describe('an any-time form (pictures 85 – 87)', () => {
     hub.answers = [no('CONFIG_STALE', { entity: 'submission' })];
     await tap('Take back', '[data-sent="S3"]');
     expect(say('[data-sent="S3"]')).toContain('This was changed meanwhile. Look at it.');
+  });
+  it('[P9-05, P9-03] "Take back" without an answer: gone when the hub has it, and said when it has not', async () => {
+    vi.useFakeTimers();
+    await any({ subs: SENT });
+    const S1 = '[data-sent="S1"]';
+    for (const done of [false, true]) {
+      hub.answers = [() => ((hub.failRead = LOST), LOST)];
+      await tap('Take back', S1);
+      expect(say(S1)).toContain('It may or may not be saved.');
+      expect(say(S1)).not.toContain('What you typed');
+      delete hub.failRead;
+      if (done) hub.subs = [...SENT.slice(0, 2), sub('S1', 'Hamza', pm(2, 10), null, { versions: 2, changed: { name: 'Bilal', at: pm(6, 5) } })];
+      await act(async () => void (await vi.advanceTimersByTimeAsync(3_000)));
+      await flush(4);
+      expect(say(S1)).not.toContain('No answer');
+      expect(say(S1).includes('Not saved. Tap again.')).toBe(!done);
+    }
+    expect(say(S1)).toContain('Taken back · Bilal · 6:05 PM');
+  });
+  it('[P9-05] "Take back" whose answer was lost, and the hub is there at once', async () => {
+    await any({ subs: SENT });
+    hub.answers = [() => ((hub.subs = [...SENT.slice(0, 2), sub('S1', 'Hamza', pm(2, 10), null, { versions: 2, changed: { name: 'Bilal', at: pm(6, 5) } })]), LOST)];
+    await tap('Take back', '[data-sent="S1"]');
+    expect(say('[data-sent="S1"]')).toContain('Taken back · Bilal');
+    expect(say('[data-sent="S1"]')).not.toContain('No answer');
   });
   it('the answer was lost but it was written: found again by its id, never sent twice', async () => {
     await any();

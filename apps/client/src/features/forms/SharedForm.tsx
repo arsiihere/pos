@@ -6,7 +6,7 @@ import { t } from '../../i18n';
 import { useCanSend } from '../inventory/parts';
 import { useShell } from '../staff/shell/hooks';
 import { codeOf, issueOf, otherText, useFormsApi } from './api';
-import { FieldHead, FieldInput, NotePart, Ops, TickBox } from './FormFields';
+import { FieldHead, FieldInput, NotePart, Ops, TickBox, useInView } from './FormFields';
 import { asksNote, isTyped, NOTHING, readEntry, typedOf, type FieldError, type Typed } from './model';
 import { changedText, count, tf, valueText, when, who, type At } from './words';
 
@@ -58,7 +58,14 @@ function Field({ f, day, of, saved, onLost, again }: { f: FormField; day: Props[
   const [said, setSaid] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const running = useRef(false);
-  const lost = useRef<{ value: FormValue | null; note?: string | undefined } | null>(null);
+  const lost = useRef<{ value: FormValue | null; note?: string | undefined; before: string } | null>(null);
+  const saidAt = useInView(said);
+  /** t-69: what the hub had before a tap that is not there; it stands until the next tap or until that changes */
+  const [notSaved, setNotSaved] = useState<string | null>(null);
+  const has = saved?.value ?? null;
+  const stands = JSON.stringify(saved);
+  // saved by the tap: a tick and "one option"
+  const tap = f.type === 'tick' || (f.type === 'choice' && !f.many);
   const at: At = (ms) => when(ms, clock.utcOffsetMs, day.business_date);
 
   // C-24: what the hub has is shown as soon as it answers again
@@ -67,8 +74,10 @@ function Field({ f, day, of, saved, onLost, again }: { f: FormField; day: Props[
     if (was === null) return;
     lost.current = null;
     setSaid(null);
-    const has = saved?.value ?? null;
-    if (was.value === null ? has === null : has !== null && sameAnswer({ value: was.value, note: was.note }, { value: has, note: saved?.note ?? undefined })) setX(null);
+    const there = was.value === null ? has === null : has !== null && sameAnswer({ value: was.value, note: was.note }, { value: has, note: saved?.note ?? undefined });
+    const same = was.before === stands;
+    if (there || (tap && !same)) setX(null);
+    else if (same && (was.value === null || f.type === 'tick')) setNotSaved(stands);
   }, [of]);
 
   const refusal = (e: HubError, back: boolean): string =>
@@ -79,11 +88,14 @@ function Field({ f, day, of, saved, onLost, again }: { f: FormField; day: Props[
     setBusy(true);
     setError(null);
     setSaid(null);
+    setNotSaved(null);
     const seen = saved === null ? undefined : Math.max(saved.at, saved.changed?.at ?? 0);
     const r = await api.answer({ business_day_id: day.business_day_id, form_id, field_id: f.id, value, ...(note === undefined ? {} : { note }), ...(value === null && seen !== undefined ? { seen_at: seen } : {}) });
     if (!r.ok && codeOf(r.error) === 'network') {
-      lost.current = { value, note };
-      setSaid(tf('no_answer'));
+      lost.current = { value, note, before: stands };
+      // a tick and a "Take back" typed nothing; one option stays marked, with Save
+      setSaid(tf(value === null || f.type === 'tick' ? 'no_answer_tap' : 'no_answer'));
+      if (value?.type === 'choice' && tap) setX(typedOf(value, note ?? null));
       onLost(true);
     } else if (!r.ok) setSaid(refusal(r.error, value === null));
     await again();
@@ -101,9 +113,9 @@ function Field({ f, day, of, saved, onLost, again }: { f: FormField; day: Props[
   const type = (next: Typed) => {
     setX(next);
     setError(null);
+    setNotSaved(null);
   };
 
-  const has = saved?.value ?? null;
   const off = !can || busy || !canSend;
   const base = typedOf(has, saved?.note ?? null);
   const look = has !== null && needsNote(f, has);
@@ -133,16 +145,14 @@ function Field({ f, day, of, saved, onLost, again }: { f: FormField; day: Props[
       {tf('note')}: <b dir="auto">{saved.note}</b>
     </span>
   );
-  // saved by the tap: a tick and "one option"
-  const tap = f.type === 'tick' || (f.type === 'choice' && !f.many);
   const noteOf = (typed: Typed) => <NotePart f={f} x={typed} off={off} error={error} onChange={type} />;
 
   let body: ReactNode;
   if (tap) {
     const cur = x ?? base;
     const editing = x !== null;
-    // a chosen marked option waits for its note; a note alone waits for its tick
-    const waits = editing && (has !== null || (f.type === 'choice' && asksNote(f, cur)));
+    // an option that is chosen and not saved waits: for its note, or because its tap had no answer; a note alone waits for its tick
+    const waits = editing && (has !== null || cur.ids.length > 0);
     const pick = (id: string) => {
       if (has?.type === 'choice' && has.ids[0] === id) return void (editing && type({ ...cur, ids: [id] }));
       const next = { ...cur, ids: [id] };
@@ -229,8 +239,13 @@ function Field({ f, day, of, saved, onLost, again }: { f: FormField; day: Props[
     <div className="tf-fld" data-field={f.id}>
       {body}
       {said !== null && (
-        <div className="kh-note" role="alert">
+        <div className="kh-note" role="alert" ref={saidAt}>
           <b>{said}</b>
+        </div>
+      )}
+      {said === null && notSaved === stands && (
+        <div className="kh-note" role="alert">
+          <b>{tf('not_saved')}</b>
         </div>
       )}
     </div>
