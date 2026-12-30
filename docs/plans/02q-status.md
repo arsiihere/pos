@@ -54,7 +54,7 @@ M-1 to M-4 are repaired on `fix/02q-old-faults`, commit **`7e10c6c91923`**; M-5 
 
 **KIT READY, Phase 6, 30 Dec 2026, 09:27, at `76e8313d78ad`** (with Phases 7 and 8), fresh reset: the closed day, P6-10, P6-13, P6-14, P6-17, P6-18, P6-19, then QA CLEAN.
 
-**FOR THE LEAD, M-2 is LATER (30 Dec 2026, 09:38).** QA writes in the kit that the owner decided it in QA's chat, after the report of 09:36: "M-2 goes on the to-do list for now". These are QA's words, I did not hear the owner myself. It stays **major and not repaired**. To do: (1) "Ready to serve" for somebody else's table also stands in the manager's inbox; (2) the banner names the table and the dish. What works at `7e10c6c91923`: the manager hears it at once. QA adds: he said nothing about M-6 nor about the merge of `7e10c6c91923` into `main`; both are yours.
+**FOR THE LEAD, M-2 is LATER (30 Dec 2026, 09:38).** QA writes in the kit that the owner decided it in QA's chat, after the report of 09:36: "M-2 goes on the to-do list for now". The owner confirmed it to the fixer, in his words: "Abhi M2 rehnay do kynky ye tb ha jb order taker offline ho right?" (it happens only when the table's order taker has signed out). It stays **major and not repaired**. To do: (1) "Ready to serve" for somebody else's table also stands in the manager's inbox; (2) the banner names the table and the dish. What works at `7e10c6c91923`: the manager hears it at once. QA adds: he said nothing about M-6 nor about the merge of `7e10c6c91923` into `main`; both are yours.
 
 **FOR THE LEAD, money check 2 on `7e10c6c91923` (QA, 30 Dec 09:25): the MONEY is clean; NOT "QA CLEAN", because M-2 is only half repaired.** Every word is in the kit (Bugs M-1 to M-7, scenarios 31 to 34).
 
