@@ -14,7 +14,8 @@ import type { GuestService, GuestStream, Who } from './service.js';
 // server has none of them and keeps its guest-network guard on everything (M63).
 
 const BODY_LIMIT = 4096;
-const SOCKETS = 1200;
+/** 350 seats: up to 400 phones, each with the stream and up to five loading */
+const SOCKETS = 2400;
 const SOCKETS_PER_ADDRESS = 16;
 const SLOW_CLIENT_MS = 10_000;
 

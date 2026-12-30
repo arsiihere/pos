@@ -4,6 +4,7 @@ import { deviceProfile } from '../auth/device-profile.js';
 import { currentDirectory } from '../auth/guards.js';
 import type { HubDeps } from '../server.js';
 import { registerCatchUp } from '../ws/catch-up.js';
+import { loadDrawer } from '../print/picture.js';
 import { httpConfigClient } from '../sync/config-client.js';
 import { wsHubFor } from '../ws/server.js';
 import './kinds.js';
@@ -63,6 +64,12 @@ export async function startGuestDoor(app: FastifyInstance, deps: HubDeps): Promi
     app.log.error({ err }, 'guest door: cannot listen; it stays closed');
     await door.close();
     return null;
+  }
+  try {
+    loadDrawer();
+  } catch (err) {
+    // only the PDF needs it, and says so itself
+    app.log.error({ err }, 'guest door: the PDF drawer does not load');
   }
   service.start();
   guests.get(app)!.door = door; // closed with the staff's server

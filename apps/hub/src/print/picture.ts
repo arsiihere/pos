@@ -42,6 +42,11 @@ function engine(): { Resvg: ResvgCtor; fonts: string[] } {
   return { Resvg: resvg, fonts: fontFiles };
 }
 
+/** 02q §7.1: resvg and the fonts' names are read once; the guest door does it at its start, not the first guest's bill. */
+export function loadDrawer(): void {
+  engine();
+}
+
 /** IM-4: the SVG drawn 576 wide; a pixel at least half dark (alpha over white) is a black dot. */
 export function renderPicture(svg: string, dots: number = SLIP_PICTURE_WIDTH): { width: number; height: number; bits: Uint8Array } {
   const { Resvg, fonts } = engine();
