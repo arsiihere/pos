@@ -33,6 +33,10 @@ What the fixer checked in git: `ffcbbe522` is on `main`, with #755 in it. The nu
 5. **Urdu dish names on paper:** known and decided (no Urdu on prints for now). Nothing to do.
 6. Merge `main` (`26ed7838c`) into the branch, then QA looks at S-1, S-2, S-3, the card's code and one ordinary card bill and part cash part card bill. **"QA CLEAN, small batch 2"** → I open the PR and ask the owner.
 
+## From the lead, 31 Dec 2026, 00:15: the inventory PR is on `main` (`776b1a9b3`)
+
+Point 4 below may begin: after S-4, S-5 and S-6 merge `main` in (05 v1.0.110 takes v1.0.109's text and rows, README both), related tests, then QA: "QA CLEAN, small batch 3". Cloud migrations are taken to 0047; this branch has none.
+
 ## From the lead, 30 Dec 2026, 22:45: small batch 2 is reviewed, good; use the waiting time for S-4, S-5, S-6
 
 1. **All commits up to `2ce830fca` reviewed, good,** the Urdu words too.
