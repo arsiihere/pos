@@ -7,7 +7,7 @@ import { networkInterfaces } from 'node:os';
 import { join } from 'node:path';
 import process from 'node:process';
 import console from 'node:console';
-import { AREAS, at, CLOUD, DB, DEVICES, DISH, http, httpFrom, HUB, HUB_PORT, PEOPLE, Person, Pg, PG, POINT, PRINTER, readJson, REPO, RIDERS, Sqlite, ulid, writeSafe } from './lib.mjs';
+import { AREAS, at, CLOUD, DB, DEVICES, DISH, http, httpFrom, HUB, HUB_PORT, kitState, PEOPLE, Person, Pg, PG, POINT, PRINTER, readJson, REPO, RIDERS, Sqlite, ulid, writeSafe } from './lib.mjs';
 
 const OWNER = { email: 'owner@arifchatkhara.pk', password: 'chatkhara-demo-1' };
 const step = process.argv[2];
@@ -51,6 +51,19 @@ async function ownerApi() {
   };
 }
 
+/** 16 % in cash, 5 % by a wallet or a card. The methods as the owner app makes them: a wallet is a `static_qr` with its app's name (05 DB-1). */
+async function money(api, branch_id) {
+  const { version, ...doc } = (await api('GET', `/v1/admin/branches/${branch_id}/billing`)).billing;
+  delete doc.branch_id;
+  const cash = doc.payment_modes.find((m) => m.payment_class === 'cash');
+  const digital = (mode_id, name, kind, sort_order) => ({ mode_id, name, kind, ...(kind === 'static_qr' ? { wallet: mode_id } : {}), payment_class: 'digital', reference_required: true, is_active: true, sort_order, authority_codes: [], tax_rate_bp: 500 });
+  await api('PUT', `/v1/admin/branches/${branch_id}/billing`, {
+    expected_version: version,
+    ...doc,
+    payment_modes: [{ ...cash, tax_rate_bp: 1600 }, digital('jazzcash', 'JazzCash', 'static_qr', 1), digital('easypaisa', 'Easypaisa', 'static_qr', 2), digital('card', 'Card', 'card', 3)],
+  });
+}
+
 /** The restaurant in the cloud: the repo's own demo tenant, then what the riders need on its branch Gulberg. */
 async function cloud() {
   const out = execFileSync('pnpm', ['-s', 'seed-demo', '--cloud', CLOUD, '--day-min-gap-hours', '0'], { cwd: join(REPO, 'apps/cloud'), encoding: 'utf8', env: process.env });
@@ -69,17 +82,7 @@ async function cloud() {
   }
   const settings = await api('GET', `/v1/admin/branches/${branch_id}/settings`);
   await api('PATCH', `/v1/admin/branches/${branch_id}/settings`, { expected_version: (settings.settings ?? settings.branch ?? settings).version, tax_enabled: true });
-  // money: 16 % in cash, 5 % by a wallet or a card
-  const b = (await api('GET', `/v1/admin/branches/${branch_id}/billing`)).billing;
-  const { version, ...doc } = b;
-  delete doc.branch_id;
-  const cash = doc.payment_modes.find((m) => m.payment_class === 'cash');
-  const digital = (mode_id, name, kind, sort_order) => ({ mode_id, name, kind, payment_class: 'digital', reference_required: true, is_active: true, sort_order, authority_codes: [], tax_rate_bp: 500 });
-  await api('PUT', `/v1/admin/branches/${branch_id}/billing`, {
-    expected_version: version,
-    ...doc,
-    payment_modes: [{ ...cash, tax_rate_bp: 1600 }, digital('jazzcash', 'JazzCash', 'wallet', 1), digital('easypaisa', 'Easypaisa', 'wallet', 2), digital('card', 'Card', 'card', 3)],
-  });
+  await money(api, branch_id);
   const { tax_classes, categories } = await api('GET', '/v1/admin/menu');
   const sales = tax_classes.find((t) => t.rate_bp === 1600);
   const free = (await api('POST', '/v1/admin/tax-classes', { name: 'No tax', rate_bp: 0 })).tax_class;
@@ -161,7 +164,8 @@ async function hub() {
   console.log(`demo data ready: ${DISH.name} = Rs 1,740 in cash, Rs 1,575 by JazzCash, Easypaisa or card`);
 }
 
-const steps = { database: () => database(false), drop: () => database(true), config: async () => hubConfig(), cloud, provision, hub };
+// `money`: the payment methods again, on a kit that is filled already (node seed.mjs money)
+const steps = { money: async () => money(await ownerApi(), kitState().branch_id), database: () => database(false), drop: () => database(true), config: async () => hubConfig(), cloud, provision, hub };
 await steps[step]().catch((e) => {
   console.error(`seed ${step}: ${e.message}`);
   process.exit(1);
