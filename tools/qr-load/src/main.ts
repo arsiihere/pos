@@ -11,6 +11,7 @@ import { startHub } from './hub';
 import { judge, p95, type Bigs, type Half, type HubNumbers, type PhoneNumbers, type StaffNumbers } from './measure';
 import { htmlPage, textPage, type Result } from './page';
 import { addressOf, MOST_PHONES, runPhones, type Control } from './phones';
+import { Rush, RUSH_ORDERS, rushText, type Slice } from './rush';
 import { Staff } from './staff';
 import { now, sleep, type Logins, type Ports } from './util';
 
@@ -28,8 +29,8 @@ const none = (): undefined => undefined;
 // ------------------------------------------------------------------------------------------- the three workers, each a process
 
 type Job =
-  | { role: 'hub'; folder: string; ports: Ports }
-  | { role: 'staff'; port: number; logins: Logins; orders: number }
+  | { role: 'hub'; folder: string; ports: Ports; rush?: boolean }
+  | { role: 'staff'; port: number; logins: Logins; orders: number; rush?: boolean }
   | { role: 'phones'; control: string; run: number };
 
 async function worker(role: string): Promise<void> {
@@ -47,11 +48,11 @@ async function worker(role: string): Promise<void> {
       }
       const job = m.job!;
       if (job.role === 'hub') {
-        const h = await startHub(job.folder, job.ports);
+        const h = await startHub(job.folder, job.ports, job.rush);
         Object.assign(calls, { reset: h.reset, read: h.read, stop: h.stop });
         reply({ is: 'ready', value: { logins: h.logins, sqlite: h.sqlite } });
       } else if (job.role === 'staff') {
-        const s = new Staff(job.port, job.logins, job.orders);
+        const s = new (job.rush === true ? Rush : Staff)(job.port, job.logins, job.orders);
         await s.start();
         Object.assign(calls, { read: () => s.take(), stop: () => s.stop() });
         reply({ is: 'ready', value: null });
@@ -217,7 +218,7 @@ function diskWrite(folder: string): number {
 
 async function main(): Promise<void> {
   const { values: v } = parseArgs({
-    options: { folder: { type: 'string' }, port: { type: 'string', default: '18080' }, minutes: { type: 'string', default: '20' }, phones: { type: 'string', default: '200' }, orders: { type: 'string', default: '200' }, 'phones-only': { type: 'string' }, 'second-computer': { type: 'boolean', default: false } },
+    options: { folder: { type: 'string' }, port: { type: 'string', default: '18080' }, minutes: { type: 'string', default: '20' }, phones: { type: 'string', default: '200' }, orders: { type: 'string' }, rush: { type: 'string' }, 'phones-only': { type: 'string' }, 'second-computer': { type: 'boolean', default: false } },
   });
   if (v['phones-only'] !== undefined) {
     say('This computer is only the phones. Leave this window open.');
@@ -225,9 +226,11 @@ async function main(): Promise<void> {
     return say('Done. The result is on the other computer.');
   }
   const minutes = Number(v.minutes);
-  const orders = Number(v.orders);
+  const rush = v.rush === undefined ? null : Number(v.rush);
+  const orders = Number(v.orders ?? (rush === null ? 200 : RUSH_ORDERS));
   const many = Number(v.phones);
   const port = Number(v.port);
+  if (rush !== null && !(Number.isInteger(rush) && rush >= 3 && rush <= 240)) throw new Stop('--rush: 3 to 240 minutes.');
   if (!(Number.isInteger(minutes) && minutes >= 2 && minutes <= 60)) throw new Stop('--minutes: 2 to 60.');
   if (!(Number.isInteger(many) && many >= 100 && many <= MOST_PHONES)) throw new Stop(`--phones: 100 to ${MOST_PHONES}.`);
   if (!(orders >= 1 && orders <= 2000)) throw new Stop('--orders: 1 to 2000 an hour.');
@@ -254,6 +257,37 @@ async function main(): Promise<void> {
   })();
   const stopped = new Promise<never>((_, no) => process.on('SIGINT', () => no(new Stop('Stopped by you.'))));
   stopped.catch(none);
+
+  /** staff only, the whole time in slices of three minutes (rush.ts) */
+  const rushRun = async (many_minutes: number): Promise<void> => {
+    const own = join(folder, 'hub');
+    const env = { ...process.env, POS_HUB_HOME: own, POS_HUB_CONFIG: join(own, 'config.json') };
+    mkdirSync(own);
+    const hub = new Child('hub', env);
+    const staff = new Child('staff', env);
+    const slices: Slice[] = [];
+    try {
+      const { logins } = await hub.start<{ logins: Logins }>({ role: 'hub', folder: own, ports, rush: true });
+      await Promise.race([stopped, staff.start({ role: 'staff', port: ports.staff, logins, orders, rush: true })]);
+      await hub.ask('reset');
+      say(`A rush without phones, ${many_minutes} minutes, ${orders} orders an hour ...`);
+      const from = now();
+      for (let minute = 3; minute <= many_minutes; minute += 3) {
+        await Promise.race([stopped, sleep(from + minute * 60_000 - now()), staff.failed, hub.failed]);
+        const [h, s] = await Promise.all([hub.ask<HubNumbers>('read'), staff.ask<StaffNumbers>('read')]);
+        await hub.ask('reset');
+        slices.push({ minute, hub: h, staff: s });
+        // kept at once: it may be stopped
+        writeFileSync(join(folder, 'rush.json'), JSON.stringify(slices));
+        writeFileSync(join(folder, 'rush.txt'), rushText(slices, build, orders));
+      }
+      say(`The result: ${join(folder, 'rush.txt')}`);
+    } finally {
+      say("Stopping the test's own programs ...");
+      await staff.end();
+      await hub.end();
+    }
+  };
 
   /** one run on a hub of its own: without the phones, then with them; whatever it started is stopped at its end */
   const oneRun = async (run: 1 | 2, bigs: Bigs): Promise<Result> => {
@@ -319,6 +353,7 @@ async function main(): Promise<void> {
   };
 
   say(`Test folder: ${folder}`);
+  if (rush !== null) return rushRun(rush);
   const first = await oneRun(1, 'each minute');
   // kept at once: the second run may be stopped
   save([first]);

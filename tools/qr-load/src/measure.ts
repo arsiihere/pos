@@ -28,6 +28,8 @@ export interface HubNumbers {
   slow: Array<{ second: number; ms: number; writer_ms: number; wrote: string }>;
   /** the hub's writer busy with one largest cart */
   biggest_cart_ms: number[];
+  /** the dishes in the engine at that moment, with the served ones whose order has not left it yet */
+  dishes_held?: number;
 }
 export interface Half {
   staff: StaffNumbers;

@@ -2,6 +2,7 @@ import { createWriteStream, mkdirSync, writeFileSync } from 'node:fs';
 import { cpus } from 'node:os';
 import { join } from 'node:path';
 import { monitorEventLoopDelay } from 'node:perf_hooks';
+import type { EngineState } from '../../../packages/engine/src/index';
 import { screensOffered, type DeviceType } from '../../../packages/domain/src/index';
 import { createSession } from '../../../apps/hub/src/auth/session-store';
 import { openDb } from '../../../apps/hub/src/db/connection';
@@ -146,18 +147,19 @@ function meter(h: BootHandle): { reset(): void; read(): HubNumbers } {
         pc_cpu_pct: round(((all.busy - from.pc.busy) / Math.max(1, all.all - from.pc.all)) * 100),
         slow,
         biggest_cart_ms: biggest,
+        dishes_held: Object.keys((h.deps.state.get() as EngineState).lines).length,
       };
     },
   };
 }
 
-export async function startHub(folder: string, ports: Ports): Promise<{ logins: Logins; sqlite: string; reset(): void; read(): HubNumbers; stop(): Promise<void> }> {
+export async function startHub(folder: string, ports: Ports, rush = false): Promise<{ logins: Logins; sqlite: string; reset(): void; read(): HubNumbers; stop(): Promise<void> }> {
   const { configPath, media } = await prepare(folder, ports);
   const monoNow = (): number => Number(process.hrtime.bigint() / 1_000_000n);
   registerEngineBootSteps(monoNow);
   registerRestaurantBootSteps();
   registerPrintBootSteps();
-  const snapshot = demoSnapshot(media);
+  const snapshot = demoSnapshot(media, rush);
   const answer: ConfigFetch = { kind: 'ok', text: JSON.stringify({ data: { config: { snapshot_hash: sha256hex(canonicalJson(snapshot)), snapshot }, directory: demoDirectory() } }) };
   const h = await boot({
     configPath, wallNow: wall, monoNow, listen: true, host: cutOff(), logStream: createWriteStream(join(folder, 'hub.log')),

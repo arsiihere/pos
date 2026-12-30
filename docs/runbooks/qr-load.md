@@ -73,4 +73,6 @@ node tools/qr-load/build.mjs win32
 
 It makes `tools/qr-load/dist/qr-load-windows.zip`; `linux` makes the Linux one (start with `./start.sh`). Node comes from nodejs.org and is checked against its published sums. `--test` takes the running Node instead, for a try on the build machine.
 
+**A rush without phones (for us, no verdict; owner 31 Dec 2026):** `--rush 120` runs staff only, that many minutes, and writes `rush.txt` and `rush.json` into the folder: `SubmitOrder` and `CloseSplit` p50 / p95 by three minutes, the longest pause, the dishes held. 260 orders an hour with a third of them takeaway (the dinner peak and mix of 03a §10.6), all 88 tables taken, the kitchen cooking in real time (`tools/qr-load/src/rush.ts` says what is guessed). The first hour fills the restaurant: read the second.
+
 Options for a try: `--minutes 2` (each half of each run, at least 2; with fewer than 4 the second run says NOT MEASURED, because three largest carts do not fit), `--phones 300` (100 to 400; without it 200), `--orders 200` (staff orders an hour), `--port`, `--folder`. A result counts only with the 20 minutes and on the restaurant's PC.

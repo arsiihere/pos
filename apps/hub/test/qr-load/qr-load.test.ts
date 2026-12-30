@@ -7,6 +7,7 @@ import { BranchConfigSnapshotSchemaV4, DirectorySchema } from '@pos/events';
 import { folderProblem, portProblem } from '../../../../tools/qr-load/src/guards';
 import { bigsDue, judge, p95, type Half, type PhoneNumbers } from '../../../../tools/qr-load/src/measure';
 import { htmlPage, textPage } from '../../../../tools/qr-load/src/page';
+import { rushText } from '../../../../tools/qr-load/src/rush';
 import { BIG_CART, CODES, demoDirectory, demoSnapshot, PHONE_TABLES, STAFF_TABLES } from '../../../../tools/qr-load/src/restaurant';
 
 // 02q T-20a, T-20 (plan 13c): the load proof's own counting and refusals. No timing here (CLAUDE.md): the load itself runs by hand.
@@ -106,6 +107,20 @@ describe('[02q T-20] the count', () => {
   });
 });
 
+describe('[02q T-20] the rush without phones', () => {
+  it('says p50, p95 and how often by three minutes and for all, the longest pause and the dishes held', () => {
+    const slice = (minute: number, submit: number[], errors: Record<string, number> = {}) => {
+      const h = half(submit, [], errors);
+      return { minute, staff: h.staff, hub: { ...h.hub, longest_pause_ms: minute, dishes_held: minute * 100 } };
+    };
+    const t = rushText([slice(3, [10, 20, 30]), slice(6, [50], { 'StartItem ITEM_WRONG_STAGE': 1 })], 'abc', 260);
+    expect(t).toContain('| 0-3 | 20 / 30 (3) | - / - (0) | - / - (0) | 3 | 300 | 5.0 |');
+    expect(t).toContain('| 3-6 | 50 / 50 (1) |');
+    expect(t).toContain('| all | 20 / 50 (4) | - / - (0) | - / - (0) | 6 | 600 | 5.0 |');
+    expect(t).toContain('StartItem ITEM_WRONG_STAGE: 1');
+  });
+});
+
 describe('[02q T-20] what the start refuses', () => {
   const dir = () => mkdtempSync(join(tmpdir(), 'qr-load-'));
   it('a folder that holds anything; a new or an empty one is taken', () => {
@@ -144,6 +159,13 @@ describe('[02q T-20] the demo restaurant', () => {
     expect(c.table_qr?.enabled).toBe(true);
     expect(new Set(Object.values(CODES)).size).toBe(88);
     expect(DirectorySchema.safeParse(demoDirectory()).success).toBe(true);
+  });
+
+  it('the rush without phones: the same restaurant with more places in the kitchen', () => {
+    const c = BranchConfigSnapshotSchemaV4.parse(demoSnapshot(media, true));
+    const usual = BranchConfigSnapshotSchemaV4.parse(demoSnapshot(media));
+    expect(c.stations.map((s) => s.capacity)).toEqual([100, 100, 60, 100, 60]);
+    expect({ ...c, stations: [] }).toEqual({ ...usual, stations: [] });
   });
 
   it('phones and staff have tables of their own', () => {
