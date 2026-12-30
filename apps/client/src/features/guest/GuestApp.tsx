@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { GuestError, guestApi, wordOf, type Availability, type CartOp, type Ended, type JoinInput, type Menu, type Quote, type View, type ViewLine, type Why } from './api';
 import { Going, money, Outcome, SendPart, type Serve } from './Order';
 import { colourOf, MenuList, photoUrl, perKilo } from './Menu';
@@ -344,6 +344,20 @@ function Table({ t, lang, token, view, setView, over }: TableProps) {
   const noCart = view.shown === 'paid' || view.shown === 'paused';
   const tables = view.tables.join(' + ');
   useEffect(() => store.setTable(tables), [tables]);
+  // QA P7-8: the three pages share the window's scroll: the menu keeps its place, the other two open at their top
+  const page = useRef({ at, menu: 0 });
+  useEffect(() => {
+    const keep = () => {
+      if (page.current.at === 'menu') page.current.menu = window.scrollY;
+    };
+    window.addEventListener('scroll', keep, { passive: true });
+    return () => window.removeEventListener('scroll', keep);
+  }, []);
+  useLayoutEffect(() => {
+    if (page.current.at === at) return;
+    page.current.at = at;
+    window.scrollTo(0, at === 'menu' ? page.current.menu : 0);
+  }, [at]);
   const at = noCart && tab === 'cart' ? 'menu' : tab;
   // S-2 (QA P3-13): the choice stays until the order has gone; the next one starts anew
   const order = view.rounds.filter((r) => r.source === 'qr').length;

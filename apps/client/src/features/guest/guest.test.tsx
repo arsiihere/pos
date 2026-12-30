@@ -52,6 +52,7 @@ let lines: Array<{ say(event: string, data: unknown): Promise<void>; cut(): Prom
 beforeEach(() => {
   store.forget();
   window.localStorage.clear();
+  window.scrollTo = () => undefined; // jsdom has none
   calls = [];
   lines = [];
   answers = {
@@ -839,6 +840,34 @@ describe('02q §3.4, plan task 19: Send', () => {
     expect(pressed()).toBe('Our table');
     expect(dom.text()).toContain('Order received');
     expect(dom.text()).not.toContain('Nothing chosen yet');
+  });
+
+  it('[02q §3.9, PR-6] QA P7-8: "Our order" and "Our table" open at their top, also when the page changes by itself; the menu comes back where the guest left it', async () => {
+    let y = 0;
+    vi.spyOn(window, 'scrollY', 'get').mockImplementation(() => y);
+    vi.spyOn(window, 'scrollTo').mockImplementation(((_x: number, top: number) => void (y = top)) as typeof window.scrollTo);
+    const move = (to: number) => act(async () => {
+      y = to;
+      window.dispatchEvent(new Event('scroll'));
+    });
+    await seated();
+    await move(900);
+    await tap('Our table');
+    expect(y).toBe(0);
+    await move(300);
+    await tap('Menu');
+    expect(y).toBe(900);
+    await lines[0]!.say('view', view({ version: 6, rounds: [round] }));
+    expect(y).toBe(900);
+    await tap('Our order');
+    expect(y).toBe(0);
+    await move(250);
+    await lines[0]!.say('view', view({ version: 7, rounds: [round, { ...round, order_id: 'O2' }], cart: { lines: [] } }));
+    expect(dom.container.querySelector('.gq__tabs [aria-pressed="true"]')?.textContent).toBe('Our table');
+    expect(y).toBe(0);
+    await tap('Menu');
+    expect(y).toBe(900);
+    vi.restoreAllMocks();
   });
 
   it('[02q PR-1, PR-7; QA P3-11] a paid extra is never chosen for the guest; where one is needed he picks it himself', async () => {
