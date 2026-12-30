@@ -33,8 +33,8 @@ Data: chicken: needed 40 kg, 4 kg safety, 20 there, 0 on the way → 24. Garam m
 | plates, help | Copied from last Tuesday, 22 Dec. Change what will be different. | پچھلے منگل، 22 دسمبر سے لیا ہے۔ جو الگ ہوگا وہ بدلیں۔ |
 | rest of today | Still today: 25 | آج ابھی باقی: 25 |
 | no sale | No sale to copy. Write the number yourself. | پچھلی سیل نہیں ملی۔ تعداد خود لکھیں۔ |
-| left out (amber) | Not included, no recipe: Seekh platter (12), Lassi (30) | شامل نہیں، ترکیب نہیں لکھی: Seekh platter (12)، Lassi (30) |
-| incomplete | Not complete, recipe has gaps: Mutton karahi (18) | پورا نہیں، ترکیب ادھوری ہے: Mutton karahi (18) |
+| left out (amber) | Not included, no recipe: Seekh platter (12), Lassi (30) | شامل نہیں، ریسیپی نہیں لکھی: Seekh platter (12)، Lassi (30) |
+| incomplete | Not complete, recipe has gaps: Mutton karahi (18) | پورا نہیں، ریسیپی ادھوری ہے: Mutton karahi (18) |
 | columns | Needed · There now · On the way · Order | ضرورت · ابھی ہے · راستے میں · منگوائیں |
 | age of count | counted 9 days ago | گنتی 9 دن پرانی |
 | not known | Not known. How much is there? | معلوم نہیں۔ ابھی کتنا ہے؟ |

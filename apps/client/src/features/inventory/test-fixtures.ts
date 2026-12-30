@@ -195,9 +195,9 @@ export const CONFIG_WITH_KINDS = {
 /** a command whose reply was lost (the hub may or may not have stored it) */
 export const lost: Reply = { ok: false, error: { kind: 'network' } };
 
-/** 15 v0.3 S-1: the page's row of orders reads them: none here */
-export const NO_ORDERS = Promise.resolve(ok({ today: '2026-12-09', orders: [] })) as Promise<never>;
-export const isOrders = (path: string): boolean => path.startsWith('/queries/purchase-orders');
+/** 15 v0.3 S-1, 17 v0.4 C-25: the page's row of orders and its card of forms read for themselves: neither has any here */
+export const NO_ORDERS = Promise.resolve(ok({ today: '2026-12-09', orders: [], left_out: 0, forms: [] })) as Promise<never>;
+export const isOrders = (path: string): boolean => path.startsWith('/queries/purchase-orders') || path === '/queries/forms';
 
 export function shellFor(perms: Record<string, Resolution> = KEEPER, staffId = 'S-BILAL', snapshot: unknown = CONFIG_WITH_KINDS): Shell {
   return {

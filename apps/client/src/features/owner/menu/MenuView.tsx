@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { formatQuantity } from '@pos/domain';
 import type { Category, CloudAdmin, CloudError, CloudResult, MenuItem, MenuPage, MenuQuery, StockItem, TaxClass, VariantGroup } from '../../../api/cloud-admin';
 import { navigate, useHashRoute } from '../../../app/router';
 import { Banner } from '../../../components/Banner';
@@ -27,6 +26,7 @@ import { Page } from '../Shell';
 import { CategoryForm } from './CategoryForm';
 import { ItemForm } from './ItemForm';
 import { windowText } from './WindowsField';
+import { quantityText } from '../../../i18n/units';
 
 // §8.1 #/menu (01a-S05): one page, three tabs (items, categories, tax rates); it needs no branch (S52).
 // Items come a page at a time (§6.11, S48): a search box sent 300 ms after typing stops, a category
@@ -490,7 +490,7 @@ export function MenuView({ api }: { api: CloudAdmin }) {
     const draw = row.stock_draws[0];
     const stock = draw === undefined ? undefined : stockItems.find((s) => s.stock_item_id === draw.stock_item_id);
     if (draw === undefined || stock === undefined) return row.description ?? undefined;
-    return fill(t('size_group.draws'), { qty: formatQuantity(draw.quantity_per_sale_unit, stock.stock_unit), stock: stock.name });
+    return fill(t('size_group.draws'), { qty: quantityText(draw.quantity_per_sale_unit, stock.stock_unit), stock: stock.name });
   };
 
   return (

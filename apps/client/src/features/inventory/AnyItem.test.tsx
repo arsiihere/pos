@@ -271,17 +271,17 @@ describe('[08 #63] the closed sheet (E3-18, E3-19)', () => {
   const bothUnder = { variance_qty: -6_000, variance_value_minor: '-420000', variance_flag: 'under', opening_doubt: undefined, flag: 'under', high: high({ variance_qty: -1_000, variance_value_minor: '-70000', variance_flag: 'under' }) } as const;
 
   const WORDS: [string, Partial<DailySheetItem>, string, string][] = [
-    ['high above 0', {}, 'Up to 5 kg more used than the recipes say, Rs 3,500', 'ترکیبوں سے ⁨5 kg⁩ تک زیادہ استعمال ہوا، Rs 3,500'],
-    ['high 0 or less', { variance_qty: -5_000, variance_value_minor: '-350000', variance_flag: 'under', high: high({ variance_qty: 0, variance_value_minor: '0', variance_flag: 'ok' }) }, 'Up to 5 kg less used than the recipes say, Rs 3,500', 'ترکیبوں سے ⁨5 kg⁩ تک کم استعمال ہوا، Rs 3,500'],
-    ['both over', bothOver, 'At least 1 kg more used than the recipes say, Rs 700', 'ترکیبوں سے کم از کم ⁨1 kg⁩ زیادہ استعمال ہوا، Rs 700'],
-    ['both under', bothUnder, 'At least 1 kg less used than the recipes say, Rs 700', 'ترکیبوں سے کم از کم ⁨1 kg⁩ کم استعمال ہوا، Rs 700'],
-    ['both over, the last count estimated', { ...bothOver, opening_doubt: ['estimated'] }, 'About 1 kg more used than the recipes say, Rs 700', 'ترکیبوں سے تقریباً ⁨1 kg⁩ زیادہ استعمال ہوا، Rs 700'],
-    ['both 0', { high: high({ variance_qty: 0, variance_value_minor: '0', variance_flag: 'ok' }) }, 'Used exactly what the recipes say', 'بالکل ترکیبوں کے مطابق استعمال ہوا'],
-    ['an open opening', { opening_open: true }, 'About 5 kg more used than the recipes say, Rs 3,500', 'ترکیبوں سے تقریباً ⁨5 kg⁩ زیادہ استعمال ہوا، Rs 3,500'],
-    ['the closing was not complete', { opening_doubt: ['used_after_count', 'incomplete_closing'] }, 'About 5 kg more used than the recipes say, Rs 3,500', 'ترکیبوں سے تقریباً ⁨5 kg⁩ زیادہ استعمال ہوا، Rs 3,500'],
-    ['a doubt, no range', { high: undefined, opening_used_after_qty: undefined, opening_doubt: ['estimated'], variance_qty: -1_200, variance_value_minor: '-108000' }, 'About 1.2 kg less used than the recipes say, Rs 1,080', 'ترکیبوں سے تقریباً ⁨1.2 kg⁩ کم استعمال ہوا، Rs 1,080'],
-    ['no range, no doubt', { high: undefined, opening_used_after_qty: undefined, opening_doubt: undefined, variance_qty: 600, variance_value_minor: '96000', unreliable_reasons: ['estimated'] }, '0.6 kg more used than the recipes say, Rs 960', 'ترکیبوں سے ⁨0.6 kg⁩ زیادہ استعمال ہوا، Rs 960'],
-    ['no cost', { unit_cost_source: null, variance_value_minor: null, high: high({ variance_value_minor: null }) }, 'Up to 5 kg more used than the recipes say, no cost', 'ترکیبوں سے ⁨5 kg⁩ تک زیادہ استعمال ہوا، لاگت نہیں'],
+    ['high above 0', {}, 'Up to 5 kg more used than the recipes say, Rs 3,500', 'ریسیپیوں سے 5 کلو تک زیادہ استعمال ہوا، Rs 3,500'],
+    ['high 0 or less', { variance_qty: -5_000, variance_value_minor: '-350000', variance_flag: 'under', high: high({ variance_qty: 0, variance_value_minor: '0', variance_flag: 'ok' }) }, 'Up to 5 kg less used than the recipes say, Rs 3,500', 'ریسیپیوں سے 5 کلو تک کم استعمال ہوا، Rs 3,500'],
+    ['both over', bothOver, 'At least 1 kg more used than the recipes say, Rs 700', 'ریسیپیوں سے کم از کم 1 کلو زیادہ استعمال ہوا، Rs 700'],
+    ['both under', bothUnder, 'At least 1 kg less used than the recipes say, Rs 700', 'ریسیپیوں سے کم از کم 1 کلو کم استعمال ہوا، Rs 700'],
+    ['both over, the last count estimated', { ...bothOver, opening_doubt: ['estimated'] }, 'About 1 kg more used than the recipes say, Rs 700', 'ریسیپیوں سے تقریباً 1 کلو زیادہ استعمال ہوا، Rs 700'],
+    ['both 0', { high: high({ variance_qty: 0, variance_value_minor: '0', variance_flag: 'ok' }) }, 'Used exactly what the recipes say', 'بالکل ریسیپیوں کے مطابق استعمال ہوا'],
+    ['an open opening', { opening_open: true }, 'About 5 kg more used than the recipes say, Rs 3,500', 'ریسیپیوں سے تقریباً 5 کلو زیادہ استعمال ہوا، Rs 3,500'],
+    ['the closing was not complete', { opening_doubt: ['used_after_count', 'incomplete_closing'] }, 'About 5 kg more used than the recipes say, Rs 3,500', 'ریسیپیوں سے تقریباً 5 کلو زیادہ استعمال ہوا، Rs 3,500'],
+    ['a doubt, no range', { high: undefined, opening_used_after_qty: undefined, opening_doubt: ['estimated'], variance_qty: -1_200, variance_value_minor: '-108000' }, 'About 1.2 kg less used than the recipes say, Rs 1,080', 'ریسیپیوں سے تقریباً 1.2 کلو کم استعمال ہوا، Rs 1,080'],
+    ['no range, no doubt', { high: undefined, opening_used_after_qty: undefined, opening_doubt: undefined, variance_qty: 600, variance_value_minor: '96000', unreliable_reasons: ['estimated'] }, '0.6 kg more used than the recipes say, Rs 960', 'ریسیپیوں سے 0.6 کلو زیادہ استعمال ہوا، Rs 960'],
+    ['no cost', { unit_cost_source: null, variance_value_minor: null, high: high({ variance_value_minor: null }) }, 'Up to 5 kg more used than the recipes say, no cost', 'ریسیپیوں سے 5 کلو تک زیادہ استعمال ہوا، لاگت نہیں'],
   ];
   it.each(WORDS)('[08 #63; E3-18] the words: %s', (_name, over, en, ur) => {
     expect(wordsOf(range(over))).toBe(en);
@@ -374,7 +374,8 @@ describe('[08 #63] the closed sheet (E3-18, E3-19)', () => {
     expect(text({ ...green, qty: 0 })).toBe('Green sauce (no recipe)');
     expect(text({ ...green, name: 'Kebab mix', qty: null })).toBe('Kebab mix (not counted)');
     setLanguage('ur');
-    expect(text({})).toBe('Naan × 14 (ترکیب نہیں)');
+    expect(text({ unit: 'g', qty: 1_500, reason: 'old_recipe' })).toContain('1.5 کلو');
+    expect(text({})).toBe('Naan × 14 (ریسیپی نہیں)');
     expect(text({ ...green, name: 'Kebab mix', qty: null })).toBe('Kebab mix (گنا نہیں گیا)');
   });
 

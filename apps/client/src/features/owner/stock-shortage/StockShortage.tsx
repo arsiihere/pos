@@ -1,6 +1,5 @@
 import type { OwnerShortage } from '@pos/domain';
 import type { StockShortageData, StockShortageDay } from '@pos/events';
-import { useEffect, useState } from 'react';
 import type { CloudAdmin } from '../../../api/cloud-admin';
 import { Banner } from '../../../components/Banner';
 import { Icon } from '../../../components/Icon';
@@ -9,45 +8,14 @@ import { t } from '../../../i18n';
 import { fill } from '../../../i18n/en';
 import { useBranchName } from '../branch';
 import { iso } from '../delivery-prices/prices';
-import { errorText } from '../form';
 import { Page } from '../Shell';
+import { useMinuteRead } from '../useMinuteRead';
 import { dateText, dayText, limitsText, notLiveText, qtyText, quietText, reasonText, rs, sentence } from './texts';
 
 /** K-8: the business dates the page reads */
 const DATES = 14;
-/** as the home's own figures (07 §8, 00 §8.7) */
-const READ_EVERY_MS = 60_000;
-
-/** K-6: a sheet closed late shows on an open page and an open home. Read again every minute while the page is seen, and at
- *  once when it is seen again. The newest answer wins; a later read that fails keeps the days, a refusal takes them away. */
-function useShortage(api: CloudAdmin, branchId: string): { data: StockShortageData | null; error: string | null } {
-  const [state, setState] = useState<{ data: StockShortageData | null; error: string | null }>({ data: null, error: null });
-  useEffect(() => {
-    let live = true;
-    let [asked, answered] = [0, 0];
-    const read = () => {
-      if (document.visibilityState !== 'visible') return;
-      const no = ++asked;
-      void api.getStockShortage(branchId).then((result) => {
-        if (!live || no < answered) return;
-        answered = no;
-        if (result.ok) return setState({ data: result.data, error: null });
-        const { error } = result;
-        setState((prev) => ({ data: error.kind === 'permission_denied' ? null : prev.data, error: errorText(error) }));
-      });
-    };
-    setState({ data: null, error: null });
-    read();
-    const timer = setInterval(read, READ_EVERY_MS);
-    document.addEventListener('visibilitychange', read);
-    return () => {
-      live = false;
-      clearInterval(timer);
-      document.removeEventListener('visibilitychange', read);
-    };
-  }, [api, branchId]);
-  return state;
-}
+/** K-6: a sheet closed late shows on an open page and an open home. */
+const useShortage = (api: CloudAdmin, branchId: string) => useMinuteRead(() => api.getStockShortage(branchId), [api, branchId]);
 
 // 16 v0.2 K-8 (picture 65): #/stock-shortage, one branch, the last 14 business dates, the newest first. Read only.
 export function StockShortage({ api, branchId, branchIds, onBranch }: { api: CloudAdmin; branchId: string; branchIds: readonly string[]; onBranch: (branchId: string) => void }) {

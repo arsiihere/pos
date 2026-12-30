@@ -19,6 +19,7 @@ import { ShiftRoute } from '../desk/shift/ShiftRoute';
 import { ManagerRoute } from '../desk/manager/ManagerRoute';
 import { InventoryScreen } from '../inventory/InventoryScreen';
 import { SuppliersScreen } from '../suppliers/SuppliersScreen';
+import { FormsPage, fromOf } from '../forms/FormsPage';
 import { DeliveryBoardPage } from './orders/delivery/board/BoardPage';
 import { PhoneRoute } from '../desk/devices/PhoneRoute';
 import { Inbox, inboxUnseen } from '../alerts/Inbox';
@@ -1356,6 +1357,8 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
     '/bills': showBills,
     '/bill': showBills,
     '/manager': has('manager'),
+    // 17 v0.4 C-28: Manager tools or the Inventory screen on this device
+    '/forms': has('manager') || has('inventory'),
     '/reports': showReports,
     '/day-close': showDayClose,
     // ⚠️ 05 v1.0.43 DU-22, DU-23: Closed days and Money trail with view-reports (DB-15); To verify (DB-4)
@@ -1465,6 +1468,7 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
     if (path === '/day-close') return showDayClose ? rec.from : null;
     if (path === '/days' || path === '/trail') return showReports ? rec.from : null;
     if (path === '/to-verify') return showVerify ? rec.from : null;
+    if (path === '/forms' || path.startsWith('/forms/')) return has('manager') || has('inventory') ? rec.from : null;
     if (path === '/requests') return showRequests ? rec.from : null;
     if (path === '/test-alert') return showTest ? rec.from : null;
     if (/^\/receipts\/[^/]+$/.test(path)) return showTest ? rec.from : null;
@@ -1627,7 +1631,9 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
   const orderTypeOf = staffRoute.name === 'order' ? staffRoute.order_type : undefined;
   // ⚠️ 02b v1.0.45 DN-B46 (QA2 D2-19): the open orders list's `?type=dine_in` belongs to Dine in
   const listTypeOf = path === '/orders' ? new URLSearchParams(route.split('?')[1] ?? '').get('type') : null;
-  const routeKey = staffRoute.name === 'me' ? 'me' : screenOfPath(path, orderTypeOf, listTypeOf);
+  // 17 v0.4 C-25: the forms stand under the screen they were opened from
+  const formsHome = path === '/forms' || path.startsWith('/forms/') ? (fromOf(route) ?? (profileScreens.includes('manager') ? 'manager' : 'inventory')) : null;
+  const routeKey = staffRoute.name === 'me' ? 'me' : formsHome !== null ? (formsHome === 'inventory' ? 'inventory' : 'manager') : screenOfPath(path, orderTypeOf, listTypeOf);
   // ⚠️ 02b v1.0.45 DN-B44 (QA2 D2-0): the order taker tablet (05a preset ['dine_in']) — `#/takeaway`, `#/orders`
   // (parking), `#/order/takeaway/…`, `#/order/parking/…` go to the floor (the device's home); any device whose profile
   // lacks the takeaway / parking screen does the same (nothing of that screen is drawn on the way). Permission gates stay
@@ -1685,7 +1691,7 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
     );
   } else if (offProfile) {
     page = null;
-  } else if (me.permissions !== null && (gated[path] === false || (receiptsMatch !== null && !showTest))) {
+  } else if (me.permissions !== null && (gated[formsHome !== null ? '/forms' : path] === false || (receiptsMatch !== null && !showTest))) {
     page = <NotAllowed onHome={() => navigate(homeOf(screens))} />;
   } else if (staffRoute.name === 'me') {
     page = (
@@ -1713,6 +1719,8 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
     );
   } else if (path === '/inventory' && has('inventory')) {
     page = <InventoryScreen />; // 08 Part D §8.1 (08d u1): 05a screen key `inventory`
+  } else if (formsHome !== null && (has('manager') || has('inventory'))) {
+    page = <FormsPage route={route} home={has('manager') ? 'manager' : 'inventory'} />; // 17 v0.4 C-25
   } else if (path === '/suppliers' && has('suppliers')) {
     page = <SuppliersScreen inventory={has('inventory')} />; // 14 v0.3 P-43: 05a screen key `suppliers`
   } else if (path === '/delivery' && has('delivery')) {

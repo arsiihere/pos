@@ -9,12 +9,12 @@ import { iso, rupees } from '../delivery-prices/prices';
 // 16 v0.2 K-2 to K-5a: the words of a day. The figures are the closed sheet's (K-1); here they are only shown.
 
 /** a figure with its unit, or a date, stays in one piece and keeps its direction */
-const whole = (text: string): string => iso(text.replace(/\s/g, '\u00a0'));
+export const whole = (text: string): string => iso(text.replace(/\s/g, '\u00a0'));
 const n = (count: number): string => iso(String(count));
 
 export const rs = (minor: number): string => rupees(String(minor));
-export const dateText = (d: StockShortageDay): string => `${whole(shortDate(d.business_date))}${d.session_no === null ? '' : `\u00a0${iso(`(${d.session_no})`)}`}`;
-export const dayText = (d: StockShortageDay): string => `${weekdayName(new Date(`${d.business_date}T00:00:00Z`).getUTCDay())} ${dateText(d)}`;
+export const dateText = (d: Pick<StockShortageDay, 'business_date' | 'session_no'>): string => `${whole(shortDate(d.business_date))}${d.session_no === null ? '' : `\u00a0${iso(`(${d.session_no})`)}`}`;
+export const dayText = (d: Pick<StockShortageDay, 'business_date' | 'session_no'>): string => `${weekdayName(new Date(`${d.business_date}T00:00:00Z`).getUTCDay())} ${dateText(d)}`;
 
 /** as the branch's sheet shows it: kg / L from 100 g / ml up ("0.6 kg") */
 export function qtyText(qty: number, unit: 'g' | 'ml' | 'piece'): string {

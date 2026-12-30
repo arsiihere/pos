@@ -1,4 +1,4 @@
-import { INVENTORY_PERMISSIONS, SCREEN_KEYS, screensOffered, type DeviceType, type Permission, type ScreenKey } from '@pos/domain';
+import { INVENTORY_PERMISSIONS, MANAGER_PERMISSIONS, SCREEN_KEYS, screensOffered, type DeviceType, type ScreenKey } from '@pos/domain';
 import { t } from '../../../i18n';
 import type { Permissions } from './permissions';
 
@@ -22,9 +22,6 @@ export const SCREEN_ROUTE: Record<ScreenKey, string> = {
   suppliers: '/suppliers', // ⚠️ 14 v0.3 §8
 };
 
-/** §3.6: `manager` needs one of these (after the mask). */
-export const MANAGER_PERMISSIONS: readonly Permission[] = ['view-reports', 'close-business-day', 'view-audit-log', 'manage-devices'];
-
 export const isScreenKey = (s: string): s is ScreenKey => (SCREEN_KEYS as readonly string[]).includes(s);
 
 /** No profile on the hub: today's order by hardware (Pass first where the catch-up says there is a point). */
@@ -43,6 +40,7 @@ export function screenHeld(key: ScreenKey, p: Permissions): boolean {
     case 'cashier':
       return p.allowed('take-payment');
     case 'manager':
+      // §3.6: `manager` needs one of these (after the mask)
       return MANAGER_PERMISSIONS.some((x) => p.allowed(x));
     // §3.6 table: the Pass acts with `run-pass` (BUG-18)
     case 'pass':

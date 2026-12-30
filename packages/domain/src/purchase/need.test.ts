@@ -14,6 +14,11 @@ describe('orderNeed [15 O-5, T-1]', () => {
     expect(orderNeed({ ...q, on_the_way: kg(6) })).toMatchObject({ by: 'limits', on_the_way: kg(6), qty: 0n });
     expect(orderNeed({ ...q, there: kg(5) }).qty).toBe(kg(15)); // at the minimum it is ordered
   });
+  it('[P9-02] "At least" 0: ordered only when nothing is there or on the way', () => {
+    const q = { there: 0n, on_the_way: 0n, on_the_way_in_time: 0n, need: f(kg(90)), safety_bp: 1000, limits: { min: 0n, max: kg(5) } };
+    expect(orderNeed(q)).toMatchObject({ by: 'limits', qty: kg(5) });
+    expect([orderNeed({ ...q, there: 1n }).qty, orderNeed({ ...q, on_the_way: 1n }).qty]).toEqual([0n, 0n]);
+  });
   it('limits win over a recipe, and count every order on the way', () => {
     expect(orderNeed({ there: kg(4), on_the_way: kg(1), on_the_way_in_time: 0n, need: f(kg(90)), safety_bp: 1000, limits: { min: kg(5), max: kg(20) } })).toMatchObject({ by: 'limits', qty: kg(15) });
   });
