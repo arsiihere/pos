@@ -47,6 +47,7 @@ import { MONEY_SHIFT_COLUMNS, moneyShiftOf, type MoneyShiftColumns } from '../..
 import { addPaymentInTx } from '../../billing/commands/payments.js';
 import { hubBilling } from '../../billing/defaults.js';
 import { closeBlockers, keyCashDue } from '../../billing/delivery-reads.js';
+import { effectivePattern, normalizedReference } from '../../billing/commands/payment-desk.js';
 import { numberCountsAt, numbersThatCount, referenceKey } from '../../billing/number-counts.js';
 import { defineCommand, type CommandCtx } from '../../commands/registry.js';
 import { commandRegistry } from '../../commands/route.js';
@@ -264,6 +265,9 @@ function settleRiderCommand(log: Log) {
         const due_minor = dues.get(k.bill_key)!.dues_by_mode.find((x) => x.mode_id === d.mode_id)?.due_minor ?? 0;
         const seen_minor = d.seen_minor ?? due_minor;
         if (seen_minor < Math.max(due_minor, 1)) throw notSettleable(d.order_id, k.state, 'door_payment_low');
+        // ⚠️ 12r QA R-19 (05 DB-3): the mode's own rule for the number, here and not only in the payment, so that the refusal names the order
+        const pattern = effectivePattern(m);
+        if (pattern !== null && !new RegExp(pattern).test(normalizedReference(m, d.reference) ?? '')) throw new DomainError('PAYMENT_REFERENCE_INVALID', { pattern, order_id: d.order_id });
         // DP-10: a number counts once in 30 days, and once in this settle; an older card code is only a warning
         const number = `${d.mode_id} ${referenceKey(d.reference)}`;
         const hit = numberCountsAt(numbers, d.mode_id, d.reference, { door_payment_id: row?.door_payment_id ?? null });

@@ -42,6 +42,7 @@ import {
   settledHere,
   settlePayload,
   settleReady,
+  wrongNumber,
   SHORT_REASONS,
   tickOf,
   type DoorAsk,
@@ -52,6 +53,7 @@ import {
   type StopAnswer,
 } from './settle-model';
 import { billingApi } from '../../../../billing/api';
+import { billingErrorKey } from '../../../../billing/errors';
 import { asksFinalPermit, finalButtons, fiscalizeField, pickFinal, plainFinal } from '../../../../billing/final-choice';
 import { FinalBillLabel, FinalChoiceRow } from '../../../../billing/FinalChoiceRow';
 import { useFinalChoice } from '../../../../billing/useFinalChoice';
@@ -85,6 +87,7 @@ const NEED_KEY: Record<Exclude<SettleReady, 'ok'>, MessageKey> = {
   short_reason: 'ds.need.short_reason',
   short_note: 'ds.need.short_note',
   door_reference: 'ds.need.door_reference',
+  door_number: 'errors.PAYMENT_REFERENCE_INVALID',
   doors: 'ds.need.doors',
   took_cash: 'ds.need.took_cash',
   door_low: 'ds.need.door_low',
@@ -104,6 +107,12 @@ function errText(e: HubError, r: RiderCash, buyer_above: number | null = null): 
     // 12r v0.10 §9: why a door payment was refused
     if (d?.reason === 'duplicate_reference' || d?.reason === 'rider_said_cash') return fill(t('ds.not_settleable'), { token, why: t(`ds.err.${d.reason}`) });
     return fill(t('ds.not_settleable'), { token, why: fill(t(errorKey(d?.blocker ?? e.code)), { threshold: buyer_above === null ? '' : money(buyer_above) }) });
+  }
+  // ⚠️ 12r QA R-19: about one number: the order it is for, and the mode's rule
+  if (e.code === 'PAYMENT_REFERENCE_INVALID') {
+    const label = r.deliveries.find((x) => x.order_id === e.details['order_id'])?.token_label;
+    const why = t(billingErrorKey(e.code, e.details) as MessageKey);
+    return label === undefined ? why : `${carriedTag(label)}: ${why}`;
   }
   return t(errorKey(e.code));
 }
@@ -155,7 +164,8 @@ export function RiderSettle(p: { rider: RiderCash; next: RiderCash | null; onClo
 
   const given = typed !== null ? minorOf(Number(typed === '' ? 0 : typed)) : nc.total_minor;
   const { should_minor, verdict } = settleCount(r, taps, given);
-  const ready = settleReady(r, taps, given, { reason, note });
+  const ready = settleReady(r, taps, given, { reason, note }, snapshot?.billing?.payment_modes ?? modes);
+  const badNumber = wrongNumber(r, taps, snapshot?.billing?.payment_modes ?? modes); // ⚠️ 12r QA R-19
   const here = settledHere(r, taps);
   const backs = cameBackStops(r, taps);
   const laters = laterStops(r, taps);
@@ -340,7 +350,7 @@ export function RiderSettle(p: { rider: RiderCash; next: RiderCash | null; onClo
     return sheet.k === 'picture' ? (
       <PictureSheet d={onSheet} ask={sheet.ask} onClose={shut} />
     ) : (
-      <DoorCheck rider={r.name} d={onSheet} ask={sheet.ask} cash={cashIds} modeName={modeName} onClose={shut} onChecked={(tick) => (doorSay(onSheet.order_id, { tick }), shut())} />
+      <DoorCheck rider={r.name} d={onSheet} ask={sheet.ask} cash={cashIds} modes={snapshot?.billing?.payment_modes ?? modes} modeName={modeName} onClose={shut} onChecked={(tick) => (doorSay(onSheet.order_id, { tick }), shut())} />
     );
   if (counting && sheet?.k === 'extra' && verdict.kind === 'extra')
     return (
@@ -619,7 +629,7 @@ export function RiderSettle(p: { rider: RiderCash; next: RiderCash | null; onClo
         {phase.k !== 'waiting' && !onlyMarks && <FinalChoiceRow buttons={finals} chosen={finalNow} onPick={setFinalPick} />}
         {/* 12r: why it cannot go on, and a refusal, stay in view with the buttons */}
         <div className="dl-foot">
-          {counting && ready !== 'ok' && ready !== 'count' && ready !== 'doors' && <div className="tk-hint" data-settle-need="">{ready === 'bags' && openBag !== undefined ? fill(t('ds.need.bag_open'), { d: carriedTag(openBag.token_label) }) : t(ready === 'nothing' && anyLater ? 'ds.need.nothing_later' : NEED_KEY[ready])}</div>}
+          {counting && ready !== 'ok' && ready !== 'count' && ready !== 'doors' && <div className="tk-hint" data-settle-need="">{ready === 'bags' && openBag !== undefined ? fill(t('ds.need.bag_open'), { d: carriedTag(openBag.token_label) }) : ready === 'door_number' && badNumber !== null ? `${carriedTag(badNumber.d.token_label)}: ${t(badNumber.why)}` : t(ready === 'nothing' && anyLater ? 'ds.need.nothing_later' : NEED_KEY[ready])}</div>}
           {err !== null && (
             <div className="tk-banner tk-banner--warn" role="alert">
               {err}

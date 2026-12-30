@@ -1,3 +1,4 @@
+import { CARD_CODE_PATTERN, cardCodeOk } from '../../../../billing/reference';
 import type { CameBackReason } from '../detail/model';
 import type { RiderCash, RiderCashDelivery, RiderDoorPayment } from './model';
 
@@ -153,12 +154,37 @@ export function settleCount(r: RiderCash, taps: SettleTaps, given_minor: number)
   return { should_minor, verdict };
 }
 
-export type SettleReady = 'ok' | 'bags' | 'stops' | 'stop_reason' | 'stop_note' | 'doors' | 'took_cash' | 'nothing' | 'count' | 'short_reason' | 'short_note' | 'door_reference' | 'door_low' | 'extra';
+export type SettleReady = 'ok' | 'bags' | 'stops' | 'stop_reason' | 'stop_note' | 'doors' | 'took_cash' | 'nothing' | 'count' | 'short_reason' | 'short_note' | 'door_reference' | 'door_number' | 'door_low' | 'extra';
 
 /** the first order whose door payment is not answered yet ("First check D12") */
 export const openDoor = (r: RiderCash, taps: SettleTaps): RiderCashDelivery | null => settledHere(r, taps).find((d) => doorAnswer(d, taps) === 'open') ?? null;
 
-export function settleReady(r: RiderCash, taps: SettleTaps, given_minor: number, short: { reason: ShortReason | null; note: string }): SettleReady {
+/** what 05 DB-3 needs of a payment mode of the snapshot */
+export interface NumberMode {
+  mode_id: string;
+  kind: string;
+  reference_pattern?: string | null;
+}
+export type NumberError = 'errors.PAYMENT_REFERENCE_INVALID' | 'errors.PAYMENT_REFERENCE_INVALID_card';
+/** ⚠️ 12r QA R-19 (05 DB-3): what is wrong with a number typed for this mode, by the mode's own rule (a card: 6 letters or digits); null = right, or empty */
+export function numberError(mode: NumberMode | undefined, reference: string): NumberError | null {
+  const ref = reference.trim();
+  if (mode === undefined || ref === '' || (mode.kind !== 'card' && (mode.reference_pattern ?? null) === null)) return null;
+  if (cardCodeOk(mode, mode.kind === 'card' ? ref.toUpperCase() : ref)) return null;
+  return (mode.reference_pattern ?? CARD_CODE_PATTERN) === CARD_CODE_PATTERN ? 'errors.PAYMENT_REFERENCE_INVALID_card' : 'errors.PAYMENT_REFERENCE_INVALID';
+}
+
+/** the first order settled here whose typed number breaks its mode's rule */
+export function wrongNumber(r: RiderCash, taps: SettleTaps, modes: readonly NumberMode[]): { d: RiderCashDelivery; why: NumberError } | null {
+  for (const d of settledHere(r, taps)) {
+    const x = tickOf(d, taps);
+    const why = x === null ? null : numberError(modes.find((m) => m.mode_id === x.mode_id), x.reference);
+    if (why !== null) return { d, why };
+  }
+  return null;
+}
+
+export function settleReady(r: RiderCash, taps: SettleTaps, given_minor: number, short: { reason: ShortReason | null; note: string }, modes: readonly NumberMode[] = []): SettleReady {
   if (r.came_back.some((c) => c.bag === 'waiting')) return 'bags';
   const out = r.deliveries.filter((d) => d.state === 'out').map((d) => taps.stops[d.order_id]);
   if (out.some((x) => x === undefined)) return 'stops';
@@ -176,6 +202,7 @@ export function settleReady(r: RiderCash, taps: SettleTaps, given_minor: number,
   if (ticks.some(({ x }) => x.reference.trim() === '')) return 'door_reference';
   if (ticks.some(({ d, x }) => x.seen_minor !== undefined && x.seen_minor < (doorDue(d, x.mode_id) ?? 1))) return 'door_low';
   const { verdict } = settleCount(r, taps, given_minor);
+  if (wrongNumber(r, taps, modes) !== null) return 'door_number';
   if (verdict.kind === 'left') return 'count';
   if (verdict.kind === 'short') {
     if (short.reason === null) return 'short_reason';

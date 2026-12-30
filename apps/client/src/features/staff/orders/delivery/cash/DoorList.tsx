@@ -12,6 +12,7 @@ import { DoorPicture } from './DoorPicture';
 import { amountText, FoundFields, Sheet } from './DoorSheets';
 import { amountOf, doorError, doorListApi, gaveBack, listed, needOf, newPayment, type AskReturn, type DoorPayment, type DoorTransport, type ReturnTarget } from './door-list-model';
 import type { GiveBack, RiderCash } from './model';
+import { numberError, type NumberMode } from './settle-model';
 import { useAsked, type Asked } from './use-asked';
 
 // 12r v0.10 §3.7a, §6.4 #17 / #19, §6.4a, §6.7a (12r-plan 4.6; frame DoorList): Rider cash → Door payments. Every payment made at the
@@ -354,7 +355,7 @@ function Card(p: { tag: string; title: string; sub: string; number?: string | nu
 }
 
 /** the number and the amount she found in the account → a manager */
-function FoundSheet(p: { asking: Asking; modes: ReadonlyArray<{ mode_id: string; payment_class: string; is_active: boolean }>; modeName(id: string): string; onClose(): void; onAsk(body: AskReturn): Promise<string | null> }) {
+function FoundSheet(p: { asking: Asking; modes: ReadonlyArray<NumberMode & { payment_class: string; is_active: boolean }>; modeName(id: string): string; onClose(): void; onAsk(body: AskReturn): Promise<string | null> }) {
   const x = p.asking.payment;
   const modes = [...new Set([...(x === null ? [] : [x.mode_id]), ...p.modes.filter((m) => m.payment_class !== 'cash' && m.is_active).map((m) => m.mode_id)])];
   const [mode_id, setMode] = useState(modes[0] ?? '');
@@ -363,7 +364,8 @@ function FoundSheet(p: { asking: Asking; modes: ReadonlyArray<{ mode_id: string;
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const seen_minor = minorOf(Number(amount === '' ? 0 : amount));
-  const ready = !busy && mode_id !== '' && reference.trim() !== '' && seen_minor > 0;
+  const wrong = numberError(p.modes.find((m) => m.mode_id === mode_id), reference); // ⚠️ 12r QA R-19
+  const ready = !busy && mode_id !== '' && reference.trim() !== '' && wrong === null && seen_minor > 0;
   const go = async () => {
     if (!ready) return;
     setBusy(true);
@@ -387,7 +389,7 @@ function FoundSheet(p: { asking: Asking; modes: ReadonlyArray<{ mode_id: string;
       <div className="dl-chk" data-door-found="">
         <DoorPicture id={x?.door_payment_id ?? null} has={x?.has_photo === true} />
         <div className="dl-chk__f">
-          <FoundFields modes={modes} mode_id={mode_id} onMode={setMode} reference={reference} onReference={setReference} amount={amount} onAmount={setAmount} modeName={p.modeName} />
+          <FoundFields modes={modes} mode_id={mode_id} onMode={setMode} reference={reference} onReference={setReference} amount={amount} onAmount={setAmount} modeName={p.modeName} wrong={wrong} />
           {err !== null && (
             <div className="tk-banner tk-banner--warn" role="alert">
               {err}

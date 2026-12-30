@@ -316,6 +316,10 @@ describe('[12r DP-1, DP-2, R9] the card at the door', () => {
     expect(refusal(await byHand())).toEqual(blocked('door_payment_invalid', 'card_mode'));
     d.cardAtDoor(true);
     expect(await shown()).toEqual([price, price]);
+    // ⚠️ 12r QA R-19: a number refused by the mode's rule names its order, and nothing is written
+    const bad = await d.settle([a.order_id], 0, { door_paid: [tick({ order_id: a.order_id, mode_id: CARD, reference: '4471' })] });
+    expect(bad.error).toMatchObject({ code: 'PAYMENT_REFERENCE_INVALID', details: { order_id: a.order_id, pattern: '^[A-Z0-9]{6}$' } });
+    expect(payments(a.order_id)).toEqual([]);
     ok(await byHand());
     expect(payments(a.order_id)).toMatchObject([{ mode_id: CARD, amount_minor: price, verify_state: 'unverified' }]);
     const id = ulid();

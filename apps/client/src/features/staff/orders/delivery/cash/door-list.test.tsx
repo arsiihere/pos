@@ -76,7 +76,7 @@ const type = (sel: string, value: string) =>
     q(sel)!.dispatchEvent(new Event('input', { bubbles: true }));
   });
 
-function harness(o: { payments?: () => DoorPayment[]; riders?: RiderCash[]; command?: (type: string, p: Record<string, unknown>) => unknown; allowed?: (p: string) => boolean; pages?: Record<string, unknown> } = {}) {
+function harness(o: { card?: boolean;  payments?: () => DoorPayment[]; riders?: RiderCash[]; command?: (type: string, p: Record<string, unknown>) => unknown; allowed?: (p: string) => boolean; pages?: Record<string, unknown> } = {}) {
   const commands: Array<[string, Record<string, unknown>]> = [];
   const toasts: string[] = [];
   let state = 'pending';
@@ -103,7 +103,7 @@ function harness(o: { payments?: () => DoorPayment[]; riders?: RiderCash[]; comm
       doorPhoto: async () => null,
     },
     permissions: { allowed: o.allowed ?? (() => true) },
-    config: { subscribe: () => () => {}, snapshot: () => ({ billing: { payment_modes: [{ mode_id: 'cash', name: 'Cash', payment_class: 'cash', kind: 'cash', is_active: true, sort_order: 1 }, { mode_id: 'jazz', name: 'JazzCash', payment_class: 'digital', kind: 'wallet', is_active: true, sort_order: 2 }] } }) },
+    config: { subscribe: () => () => {}, snapshot: () => ({ billing: { payment_modes: [{ mode_id: 'cash', name: 'Cash', payment_class: 'cash', kind: 'cash', is_active: true, sort_order: 1 }, { mode_id: 'jazz', name: 'JazzCash', payment_class: 'digital', kind: 'wallet', is_active: true, sort_order: 2 }, ...(o.card === true ? [{ mode_id: 'card', name: 'Card', payment_class: 'digital', kind: 'card', is_active: true, sort_order: 3 }] : [])] } }) },
     clock: { nowMs: () => NOW, utcOffsetMs: 5 * 60 * MIN },
     toasts: { show: (x: { text: string }) => toasts.push(x.text), current: () => null, clear() {}, subscribe: () => () => {} },
     phone: false,
@@ -233,5 +233,22 @@ describe('[12r 4.6] Door payments', () => {
     await click('[data-door-ask]');
     expect(h.commands[0]![1]).toEqual({ target: { door_payment_id: expect.stringMatching(/^[0-9A-HJKMNP-TV-Z]{26}$/), order_id: 'O8', trip_id: 'T8' }, mode_id: 'jazz', reference: '777', seen_minor: 158_000 });
     expect(q('[data-door-found] [role="alert"]')!.textContent).toBe('This number already counts for D3 · 21 Dec.');
+  });
+
+  // ⚠️ 12r QA R-19 (05 DB-3)
+  it('[R-19] the number typed by hand by the mode’s own rule: said under the number, not asked before it is right', async () => {
+    const h = harness({ card: true });
+    await open(h);
+    await click('[data-door-nobody]');
+    await click('[data-find-trip="T8"]');
+    await click('[data-find-order="O8"]');
+    await click('[data-door-mode="card"]');
+    type('[data-door-ref]', '4471');
+    type('[data-door-seen]', '1580');
+    expect(q('[data-door-number]')!.textContent).toBe('The card code is 6 letters or digits');
+    expect(q('[data-door-ask]')!.getAttribute('aria-disabled')).toBe('true');
+    type('[data-door-ref]', '447100');
+    expect(q('[data-door-number]')).toBeNull();
+    expect(q('[data-door-ask]')!.getAttribute('aria-disabled')).toBe('false');
   });
 });

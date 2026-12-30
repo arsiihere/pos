@@ -46,7 +46,7 @@ afterEach(() => {
   setLanguage('en');
 });
 
-function harness(o: { command?: (type: string, p: Record<string, unknown>) => unknown; myRequests?: () => unknown[]; allowed?: (p: string) => boolean; finalChoice?: unknown; riders?: RiderCash[] | (() => RiderCash[]); orders?: () => Array<{ order_id: string; billed: boolean; lines: SeatingLine[] }>; comp?: Resolution; buyerAbove?: number } = {}) {
+function harness(o: { command?: (type: string, p: Record<string, unknown>) => unknown; myRequests?: () => unknown[]; allowed?: (p: string) => boolean; finalChoice?: unknown; riders?: RiderCash[] | (() => RiderCash[]); orders?: () => Array<{ order_id: string; billed: boolean; lines: SeatingLine[] }>; comp?: Resolution; buyerAbove?: number; card?: boolean } = {}) {
   const live = createLiveBus();
   const commands: Array<{ type: string; payload: Record<string, unknown> }> = [];
   const shell = {
@@ -80,6 +80,7 @@ function harness(o: { command?: (type: string, p: Record<string, unknown>) => un
           payment_modes: [
             { mode_id: 'cash', name: 'Cash', payment_class: 'cash', kind: 'cash', is_active: true, sort_order: 1 },
             { mode_id: 'jazz', name: 'JazzCash', payment_class: 'digital', kind: 'wallet', is_active: true, sort_order: 2 },
+            ...(o.card === true ? [{ mode_id: 'card', name: 'Card', payment_class: 'digital', kind: 'card', is_active: true, sort_order: 3 }] : []),
           ],
         },
       }),
@@ -607,6 +608,46 @@ describe('[12r 3.10] payments taken at the door', () => {
     expect(q('[data-door-low]')!.textContent).toBe('Rs 10 too little');
     await click('[data-door-back]');
     expect(q('[data-door="open"]')).not.toBeNull();
+  });
+
+  // ⚠️ 12r QA R-19 (05 DB-3): the card code's rule is told where she types it, before "Checked"
+  it.each([
+    ['en', 'The card code is 6 letters or digits'],
+    ['ur', 'کارڈ کوڈ 6 حروف یا ہندسوں کا ہوتا ہے'],
+  ] as const)('(%s) [R-19] a card code that is not 6 letters or digits cannot be checked, and it says why', async (lang, words) => {
+    await open(harness({ card: true, riders: [rider({ door_dues: [{ mode_ids: ['jazz', 'card'], due_minor: 120_000 }, { mode_ids: ['cash'], due_minor: 132_000 }], door_payments: [pay({ mode_id: 'card', reference: '4471' })] })] }));
+    act(() => setLanguage(lang));
+    await act_('there');
+    const off = () => q('[data-door-checked]')!.getAttribute('aria-disabled');
+    expect(q('[data-door-number]')!.textContent).toBe(words);
+    expect(off()).toBe('true');
+    setInput(q('[data-door-ref]')!, '');
+    expect(q('[data-door-number]')).toBeNull(); // nothing typed yet is no wrong number
+    setInput(q('[data-door-ref]')!, ' h94931 ');
+    expect(q('[data-door-number]')).toBeNull();
+    expect(off()).toBe('false');
+    await click('[data-door-mode="jazz"]');
+    setInput(q('[data-door-ref]')!, '55'); // a wallet number has no such rule
+    expect(q('[data-door-number]')).toBeNull();
+  });
+
+  it('[R-19] typed by hand under Change: Settle waits and names the order; a refusal of the hub about the number names it too', async () => {
+    const h = harness({
+      card: true,
+      riders: [rider({ door_dues: [{ mode_ids: ['card'], due_minor: 120_000 }, { mode_ids: ['cash'], due_minor: 132_000 }], door_payments: [] })],
+      command: (type) => (type === 'SettleRider' ? { ok: false, error: { kind: 'api', code: 'PAYMENT_REFERENCE_INVALID', status: 422, details: { pattern: '^[A-Z0-9]{6}$', order_id: 'O3' } } } : { ok: true, data: {} }),
+    });
+    await open(h);
+    await click('[data-settle-row="O3"] [data-settle-fix]');
+    await click('[data-settle-door-mode="card"]');
+    setInput(q('[data-settle-door-ref]')!, '4471');
+    typeAmount('0');
+    expect(q('[data-settle-need]')!.textContent).toBe('D3: The card code is 6 letters or digits');
+    expect(goOff()).toBe('true');
+    setInput(q('[data-settle-door-ref]')!, '447100');
+    expect(goOff()).toBe('false');
+    await click('[data-settle-go]');
+    expect(q('[data-settle] [role="alert"]')!.textContent).toBe('D3: The card code is 6 letters or digits');
   });
 
   it('Not there → he brings the cash price; Check again takes it back', async () => {

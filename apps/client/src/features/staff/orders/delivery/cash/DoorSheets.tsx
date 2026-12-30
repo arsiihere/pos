@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react';
-import { t } from '../../../../../i18n';
+import { t, type MessageKey } from '../../../../../i18n';
 import { fill } from '../../../../../i18n/en';
 import { carriedTag } from '../../../../../i18n/token-label';
 import { CloseX, Dialog } from '../../../../alerts/ui';
@@ -9,7 +9,7 @@ import { useShell } from '../../../shell/hooks';
 import { money } from '../../money';
 import { DoorPicture } from './DoorPicture';
 import type { RiderCashDelivery } from './model';
-import { doorDue, doorModesOf, toggleExtra, type DoorAsk, type DoorTick, type ExtraChoice, type ExtraNamed } from './settle-model';
+import { doorDue, doorModesOf, numberError, toggleExtra, type DoorAsk, type DoorTick, type ExtraChoice, type ExtraNamed, type NumberMode } from './settle-model';
 
 // 12r v0.10 §3.7 DP-5, DP-16, §3.8 PH-4 (frames DoorCheck, ExtraFor): the sheets RiderSettle opens in its place: the number and the
 // amount she saw in the account, the customer's picture, and "Which order is this Rs 1,740 for?".
@@ -49,7 +49,7 @@ export function PictureSheet(p: { d: RiderCashDelivery; ask: DoorAsk; onClose():
 export const amountText = (minor: number) => String(minor / minorOf(1));
 
 /** what she found in the account: how it was paid, its number and the amount */
-export function FoundFields(p: { modes: readonly string[]; mode_id: string; onMode(id: string): void; reference: string; onReference(v: string): void; amount: string; onAmount(v: string): void; modeName(id: string): string }) {
+export function FoundFields(p: { modes: readonly string[]; mode_id: string; onMode(id: string): void; reference: string; onReference(v: string): void; amount: string; onAmount(v: string): void; modeName(id: string): string; /** ⚠️ 12r QA R-19 */ wrong: MessageKey | null }) {
   return (
     <>
       <div className="tk-field">
@@ -66,6 +66,11 @@ export function FoundFields(p: { modes: readonly string[]; mode_id: string; onMo
         <span>{t('ds.chk.number')}</span>
         <input className="tk-input" dir="ltr" maxLength={40} data-door-ref="" value={p.reference} onChange={(e) => p.onReference(e.currentTarget.value)} />
       </label>
+      {p.wrong !== null && (
+        <div className="tk-banner tk-banner--warn" role="alert" data-door-number="">
+          {t(p.wrong)}
+        </div>
+      )}
       <label className="tk-field">
         <span>{t('ds.chk.amount')}</span>
         <input className="tk-input" dir="ltr" inputMode="decimal" data-door-seen="" value={p.amount} onChange={(e) => p.onAmount(/^\d{0,7}(\.\d{0,2})?/.exec(e.currentTarget.value.replace(/[^0-9.]/g, ''))![0])} />
@@ -74,7 +79,7 @@ export function FoundFields(p: { modes: readonly string[]; mode_id: string; onMo
   );
 }
 
-export function DoorCheck(p: { rider: string; d: RiderCashDelivery; ask: DoorAsk; cash: readonly string[]; modeName(id: string): string; onClose(): void; onChecked(tick: DoorTick): void }) {
+export function DoorCheck(p: { rider: string; d: RiderCashDelivery; ask: DoorAsk; cash: readonly string[]; modes: readonly NumberMode[]; modeName(id: string): string; onClose(): void; onChecked(tick: DoorTick): void }) {
   const x = p.ask.payment;
   // DP-5: she may correct the mode; one switched off since his tap can still be ticked (DP-7)
   const modes = [...new Set([...(x === null ? [] : [x.mode_id]), ...doorModesOf(p.d, p.cash)])];
@@ -87,7 +92,8 @@ export function DoorCheck(p: { rider: string; d: RiderCashDelivery; ask: DoorAsk
   const amount = typed ?? (start === null ? '' : amountText(start));
   const seen_minor = minorOf(Number(amount === '' ? 0 : amount));
   const low = (due ?? 1) - seen_minor;
-  const ready = mode_id !== '' && ref.trim() !== '' && low <= 0;
+  const wrong = numberError(p.modes.find((m) => m.mode_id === mode_id), ref);
+  const ready = mode_id !== '' && ref.trim() !== '' && wrong === null && low <= 0;
   const mode = p.modeName(mode_id);
   return (
     <Sheet
@@ -111,7 +117,7 @@ export function DoorCheck(p: { rider: string; d: RiderCashDelivery; ask: DoorAsk
       <div className="dl-chk" data-door-check={p.ask.id}>
         <DoorPicture id={x?.door_payment_id ?? null} has={x?.has_photo === true} />
         <div className="dl-chk__f">
-          <FoundFields modes={modes} mode_id={mode_id} onMode={(id) => (setMode(id), setTyped(null))} reference={ref} onReference={setRef} amount={amount} onAmount={setTyped} modeName={p.modeName} />
+          <FoundFields modes={modes} mode_id={mode_id} onMode={(id) => (setMode(id), setTyped(null))} reference={ref} onReference={setRef} amount={amount} onAmount={setTyped} modeName={p.modeName} wrong={wrong} />
           {due !== null && low > 0 && (
             <div className="tk-banner tk-banner--warn" role="alert" data-door-low="">
               {fill(t('ds.chk.low'), { amount: money(low) })}
