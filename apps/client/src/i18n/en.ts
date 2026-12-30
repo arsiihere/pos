@@ -2915,6 +2915,7 @@ export const en = {
   'kh.old.change': 'Change the date',
   'kh.stock.same': 'The stock has not changed.',
   'kh.stock.take_out': 'Take out what went back, or tonight\'s count will show it as missing.',
+  'kh.stock.came_in': 'Did these goods come into your stock? Then take them out, or tonight\'s count will show them as missing. If they never came in, there is nothing to do.',
   'kh.stock.go': 'Take the goods out of the stock',
   'kh.opening': 'Opening balance',
   'kh.opening.about': 'What did we owe before we started here? Enter only older bills.',

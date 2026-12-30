@@ -75,7 +75,8 @@ export function AddBillForm({ list, supplier_id, today, on = today, onCancel, on
 export const canReduce = (b: SupplierBillWire): boolean => b.bill_id !== null && b.kind !== 'money_back' && b.amount_minor !== null && b.amount_minor > 0 && b.settle !== 'petty_cash';
 
 /** P-16 (picture 40): money only. `onCorrect`: the delivery's own form, which lowers the stock and the bill together. */
-export function ReduceForm({ bills, bill_id, today, on = today, onCancel, onDone, onCorrect }: Omit<FormProps, 'onDone'> & { bills: readonly SupplierBillWire[]; bill_id: string | null; onDone: (p: { reason: 'sent_back' | 'let_off' }) => void; onCorrect: ((receipt_event_id: string) => void) | null }) {
+export type Stock = 'told' | 'ask' | null;
+export function ReduceForm({ bills, bill_id, today, on = today, onCancel, onDone, onCorrect }: Omit<FormProps, 'onDone'> & { bills: readonly SupplierBillWire[]; bill_id: string | null; /** `stock`: goods went back (P-16); 'ask' = of a typed bill, and nobody knows if they ever were in the stock (15 O-26, QA P8B-40) */ onDone: (p: { stock: Stock }) => void; onCorrect: ((receipt_event_id: string) => void) | null }) {
   const send = useSend();
   const bad = useBad(send);
   const may = bills.filter(canReduce);
@@ -98,7 +99,7 @@ export function ReduceForm({ bills, bill_id, today, on = today, onCancel, onDone
     if (corrected && f.reason === 'sent_back' && !yes) return setSure(true);
     const r = await send.run('ReduceSupplierBill', { bill_id: f.bill, amount_minor: off, reason: f.reason, date: f.date, note: f.note.trim() });
     if (r === null) return;
-    if (r.ok) onDone({ reason: f.reason });
+    if (r.ok) onDone({ stock: f.reason !== 'sent_back' ? null : bill.kind === 'bill' ? 'ask' : 'told' });
     else if (r.error.kind === 'api') setSure(false);
   };
   if (may.length === 0) {

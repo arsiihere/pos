@@ -7,7 +7,7 @@ import { timeText } from '../alerts/labels';
 import { Page, StateLine } from '../inventory/parts';
 import { useShell } from '../staff/shell/hooks';
 import { isRefusal, useSend, useSupplierRead, useSupplierReads, whyNot } from './api';
-import { AddBillForm, canReduce, MoveForm, OpeningForm, ReduceForm, UndoForm, type Moving } from './BillForms';
+import { AddBillForm, canReduce, MoveForm, OpeningForm, ReduceForm, UndoForm, type Moving, type Stock } from './BillForms';
 import { copyFrom, copyText } from './copy';
 import { Choice, Foot } from './forms';
 import { cadenceText, day, happened, named, refusedText, rs } from './format';
@@ -52,7 +52,7 @@ export function SupplierPage({ supplier_id, name, today, list, reach, onBack, on
   const [view, setView] = useState<View>(PAGE);
   /** what was done, and the page as it was then: what we owe now is said once the page is read again */
   const [said, setSaid] = useState<{ text: string; on: SupplierStatementResponse | null; waits: boolean; /** more than one supplier is in the words: the balance names its own */ of?: string; /** the page it was first shown with */ at?: string } | null>(null);
-  const [stock, setStock] = useState(false);
+  const [stock, setStock] = useState<Stock>(null);
   /** "Settle up" is open, also under a form it opened: the page is read for its days, and every form comes back to it */
   const [settle, setSettle] = useState<Settling | null>(null);
   const form = !['page', 'line', 'copy', 'settle'].includes(view.k);
@@ -75,7 +75,7 @@ export function SupplierPage({ supplier_id, name, today, list, reach, onBack, on
       return was.at !== at || (was.waits && data.waiting === null) ? null : was;
     });
   }, [data]);
-  const go = (v: View) => (setSaid(null), setStock(false), setView(v));
+  const go = (v: View) => (setSaid(null), setStock(null), setView(v));
   // left while an answer was lost: it may have been written, so the page is read again
   const toPage = (): void => {
     setView(settle === null ? PAGE : { k: 'settle' });
@@ -112,7 +112,7 @@ export function SupplierPage({ supplier_id, name, today, list, reach, onBack, on
         t('kh.agree'),
         <>
           {said !== null && <Said text={said.text} of={undefined} owe={null} />}
-          {stock && <StockNote reach={reach} onLater={() => setStock(false)} />}
+          {stock !== null && <StockNote ask={stock === 'ask'} reach={reach} onLater={() => setStock(null)} />}
           {read.k === 'error' && <Failed text={whyNot(read.error)} again={() => void again()} />}
           <SettleUp
             data={data}
@@ -148,9 +148,9 @@ export function SupplierPage({ supplier_id, name, today, list, reach, onBack, on
           {...on}
           onCancel={toPage}
           onCorrect={reach.inventory ? (id) => navigate(deliveryHref(id)) : null}
-          onDone={({ reason }) => {
+          onDone={(p) => {
             done(t('kh.saved'));
-            setStock(reason === 'sent_back');
+            setStock(p.stock);
           }}
         />,
       );
@@ -195,7 +195,7 @@ export function SupplierPage({ supplier_id, name, today, list, reach, onBack, on
     <Page key="page" title={named(shown)} onBack={onBack} backLabel={t('kh.title')}>
       <div className="kh">
         {said !== null && <Said text={said.text} of={said.of} owe={said.on === data ? null : data.balance_minor} />}
-        {stock && <StockNote reach={reach} onLater={() => setStock(false)} />}
+        {stock !== null && <StockNote ask={stock === 'ask'} reach={reach} onLater={() => setStock(null)} />}
         <Head data={data} onGo={go} onSettle={() => (setSettle(startSettling(data.today, data.agreed)), go({ k: 'settle' }))} />
         {data.agreed !== null && <AgreedNote agreed={data.agreed} />}
         <Waiting data={data} onDone={done} />
@@ -237,7 +237,7 @@ function Said({ text, of, owe }: { text: string; of: string | undefined; owe: nu
 }
 
 /** P-16: the bill moved, the goods did not */
-function StockNote({ reach, onLater }: { reach: Reach; onLater: () => void }) {
+function StockNote({ ask, reach, onLater }: { /** a typed bill: were its goods ever in the stock? */ ask: boolean; reach: Reach; onLater: () => void }) {
   const { permissions } = useShell();
   const may = reach.inventory && permissions.allowed('record-waste');
   return (
@@ -245,7 +245,7 @@ function StockNote({ reach, onLater }: { reach: Reach; onLater: () => void }) {
       <p>
         <b>{t('kh.stock.same')}</b>
       </p>
-      <p>{t('kh.stock.take_out')}</p>
+      <p>{t(ask ? 'kh.stock.came_in' : 'kh.stock.take_out')}</p>
       <div className="kh-btns">
         <button type="button" className="btn" onClick={onLater}>
           {t('kh.later')}
