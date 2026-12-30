@@ -19,10 +19,12 @@
 .pu.staff.phone .tk-banner .tk-btn,
 .pu.staff.phone .dk-root .tk-btn { min-height: 56px; }
 
-/* R3-16 (QD-13): an urgent / escalated banner never covers data — a wide banner stands at the top, so the Manager tools pages
-   start below it.
-   ⚠️ 12r QA R-71: the 500 px kept free at the end are gone: on these pages a side banner stands at the bottom START
-   (staff-05-desk.css, .dk-root--kiosk), so they only squeezed the page and moved its buttons while a banner showed. */
+/* R3-16 (QD-13): an urgent / escalated banner never covers data — while banners stand at the top-end of a kiosk or
+   tablet, the Manager tools pages (To verify rows, the day-close checklist, the KPIs) keep that column free. */
+.pu.staff:has(.abns:not(.abns--phone):not(.abns--wide) > *) .dk-root.dk-mgr > .dk-page { padding-inline-end: 500px; }
+/* ⚠️ 12r QA R-71: where a side banner stands at the bottom START (staff-05-desk.css, .dk-root--kiosk), the page keeps its width
+   (.dk-page's own 24 px) and no button moves under the finger. */
+.pu.staff:has(.abns:not(.abns--phone):not(.abns--wide) > *) .dk-root.dk-root--kiosk.dk-mgr > .dk-page { padding-inline-end: 24px; }
 .pu.staff:has(.abns--wide > *) .dk-root.dk-mgr > .dk-page { padding-top: 220px; }
 
 /* ⚠️ 01d v1.3.41 QA26-3: Manager tools' Requests block — always there, one fixed height, its rows scroll inside */
