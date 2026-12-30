@@ -846,3 +846,6 @@
 /* …upright, the top bar has room for the board's mark only (the tab says "Delivery"); who has the alerts stands in the person menu */
 @media (orientation:portrait) and (min-width:761px) and (max-width:1000px){.pu.staff:has(.dl-s--board,.dl-s--map) .top .tk-ctx__ic+div{display:none}}
 [dir=rtl] .dl-g__h b{line-height:1.8;padding-block:4px 7px}
+/* …there on the menu's light ground: the bar's pale words would not be read (also on the Pass) */
+.pu.staff .tk-pop__alerts :is(.bind,.bind b,.bind .num){color:var(--ink)}
+.pu.staff .tk-pop__alerts .bind--off{color:var(--danger)}

@@ -160,5 +160,7 @@ html,body{margin:0;height:100%}
 .rd[data-letters=big] .rd-pic>div{flex:1 0 100%;width:auto;height:auto;min-height:104px}
 .rd[data-letters=big] .money{white-space:nowrap}
 .rd[data-letters=big][dir=rtl] .tk-btn{padding-block:12px}
+/* QA R-49: a typed name on the Urdu font's low line lost its lower edge in the box that cuts after two lines */
+.rd[dir=rtl] .dl-stopc__t bdi{font-family:Figtree,var(--font-urdu);padding-block:2px 4px}
 /* QA R-75: a page that has just opened takes no finger (RiderApp FRESH_MS), so a double tap does what one tap does */
 .rd[data-fresh]>*{pointer-events:none}
