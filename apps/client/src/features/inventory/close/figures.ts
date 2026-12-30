@@ -1,20 +1,21 @@
 import type { DailySheetItem, UncalculatedEntry } from '@pos/events';
-import { t, type MessageKey } from '../../../i18n';
+import { language, t, type MessageKey } from '../../../i18n';
 import { fill } from '../../../i18n/en';
 import { money } from '../../staff/orders/money';
-import { itemText, qtyText, sheetQty } from '../qty';
+import { itemText, qtyText, sheetQty, signed } from '../qty';
 
 // 08 v1.4.6 §8.5 E3-18, E3-19: a closed sheet's figures and words, with both ends when the opening is a range (the
 // row's own figures are the low end, `high` the other). The hub's numbers, only shown.
 
 /** S1a-10: "+0.85 kg", "−0.3 kg", "0" */
-const signedQty = (n: number, unit: string): string => `${n > 0 ? '+' : ''}${sheetQty(n, unit)}`;
+const signedQty = (n: number, unit: string): string => (n > 0 ? signed('+', sheetQty(n, unit)) : sheetQty(n, unit));
 
 /** basis points as a percent, integer arithmetic: 476 → "+4.76%", −125 → "−1.25%" */
 function pctText(bp: number): string {
   const sign = bp > 0 ? '+' : bp < 0 ? '−' : '';
   const a = Math.abs(bp);
-  return `${sign}${Math.floor(a / 100)}.${String(a % 100).padStart(2, '0')}%`;
+  const text = `${sign}${Math.floor(a / 100)}.${String(a % 100).padStart(2, '0')}%`;
+  return language() === 'ur' ? `\u2066${text}\u2069` : text;
 }
 
 const amount = (minor: string): string => (Number.isSafeInteger(Number(minor)) ? money(Number(minor)) : `Rs ${minor}`);

@@ -3,6 +3,7 @@ import type { HubError } from '../../api/hub-admin';
 import { t, type MessageKey } from '../../i18n';
 import { errorKey, fill } from '../../i18n/en';
 import { money } from '../staff/orders/money';
+import { unitWord } from '../../i18n/units';
 
 // 08 v1.4 Part D S3, S18, §8.1, §9: the screen's texts for the hub's numbers. Quantities are shown as the hub sends
 // them (stock units, never summed or converted here: owner rulings G-7 / G-10); a typed quantity becomes the wire's
@@ -73,10 +74,13 @@ export function qtyText(n: number, unit: string, from = 1_000): string {
   return `${n.toLocaleString('en-US')} ${name}`;
 }
 
+/** a sign and its number, the unit after them: beside an Urdu unit the sign would jump to the number's other side */
+export const signed = (sign: string, text: string): string => (URDU.test(text) ? text.replace(/^[\d.,]+/, (n) => `\u2066${sign}${n}\u2069`) : `${sign}${text}`);
+
 /** S1a-6 on a closed sheet: kg / L from 100 up ("0.6 kg"), zero is "0", below zero keeps its sign. */
 export function sheetQty(n: number, unit: string): string {
   if (n === 0) return '0';
-  return n < 0 ? `−${qtyText(-n, unit, 100)}` : qtyText(n, unit, 100);
+  return n < 0 ? signed('−', qtyText(-n, unit, 100)) : qtyText(n, unit, 100);
 }
 
 /** S1a-5: the unit an item starts with when the device has no last one: kg / l when it can be entered so, else its own. */
@@ -85,10 +89,10 @@ export function firstUnit(stockUnit: string, units: readonly string[]): string {
   return big !== null && units.includes(big) ? big : stockUnit;
 }
 
-/** a unit in a pick list: `piece` → "pcs", `l` → "L", any other as the hub names it */
+/** a unit in a pick list: `piece` → "pcs"; kg, g, L and ml in the screen's language; one the owner named as named */
 export function unitLabel(unit: string): string {
   if (unit === 'piece') return t('inventory.unit.pcs');
-  return unit === 'l' ? t('inventory.unit.l') : unit;
+  return unitWord(unit);
 }
 
 /**

@@ -110,14 +110,14 @@ describe('08 v1.4.9 delivery prices', () => {
     expect(await read()).toMatchObject({ as_of: null, earlier_hub: false, items: [] }); // never "all match" where nothing was compared
   });
 
-  it('[08 #87] archived, unknown and re-united items are skipped; 7 statements for 1 and for 200', async () => {
+  it('[08 #87] archived, unknown and re-united items are skipped; 8 statements for 1 and for 200', async () => {
     await push([item(line(80_000)), item(line(1), { stock_item_id: 'GONE' }), item(line(1), { stock_item_id: fx.ids.ghee, stock_unit: 'ml' }), item(line(1), { stock_item_id: fx.ids.payeRaw })]);
     await cloud.pool.query('UPDATE stock_items SET archived_at = 1 WHERE stock_item_id = $1', [fx.ids.payeRaw]);
     expect((await read()).items.map((i) => i.stock_item_id)).toEqual([beef]);
     const one = counter.count;
     await push([item(line(80_000)), ...Array.from({ length: 199 }, (_, n) => item(line(1), { stock_item_id: `X${n}` }))]);
     await read();
-    expect([one, counter.count]).toEqual([7, 7]);
+    expect([one, counter.count]).toEqual([8, 8]); // ⚠️ 15 v0.4 O-43: + the suppliers' names
   });
 
   it('[15 v0.3 O-37] the last 7 dates: how many deliveries, how many without an order before; an older hub\'s day is not known, never 0', async () => {

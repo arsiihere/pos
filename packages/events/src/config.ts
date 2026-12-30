@@ -604,6 +604,9 @@ export const BranchConfigSnapshotSchemaV4 = BranchConfigSnapshotSchemaV4Base.ext
   // owner's order. `stock_unit` = the unit the numbers were typed in: another unit now → the hub ignores the row.
   // Optional; absent, or an item without a row → no limits, 10 % safety, no list.
   ordering: SnapshotOrderingSchema.optional(),
+  // ⚠️ Changed by 17 v0.4 (01a, §3 Snapshot): the branch's forms, raw: a broken form never refuses a snapshot; the hub reads
+  // each by itself (C-10). They go no further than the hub: `branch-config` leaves them out.
+  forms: z.unknown().optional(),
 });
 
 export { BUSINESS_DAY_END_LOCAL_MS_DEFAULT } from '@pos/domain';

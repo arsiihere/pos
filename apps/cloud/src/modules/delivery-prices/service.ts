@@ -6,11 +6,15 @@ import {
   pricePerStockUnit,
   priceQuestion,
   rateChange,
+  realRate,
+  type OwnerBoughtFrom,
+  type OwnerBuying,
   type OwnerDeliveries,
   type OwnerDeliveryLine,
+  type OwnerStock,
   type Rate,
 } from '@pos/domain';
-import type { DeliveryLineWire, DeliveryPricesData, DeliveryPriceWire, KeepDeliveryPriceBody } from '@pos/events';
+import type { BoughtFromWire, BoughtItemWire, DeliveryLineWire, DeliveryPricesData, DeliveryPriceWire, KeepDeliveryPriceBody } from '@pos/events';
 import type pg from 'pg';
 import { TenantLevelRepository } from '../../db/tenant-level-repository.js';
 import { TenantScopedRepository, type TenantContext } from '../../db/tenant-scoped-repository.js';
@@ -24,6 +28,7 @@ import { selectBranchRates, type ItemPriceRecord } from '../inventory/repository
 import { branchRateWires } from '../inventory/wires.js';
 import { visibleOwnerDaysSql } from '../owner-view/visibility.js';
 import { assertBranchAllowed } from '../restaurant/service.js';
+import { selectSuppliers } from '../suppliers/repository.js';
 import { itemHasPrice, lockKeep, selectPricesSince, selectSettingAndKeeps, selectStockItemsByIds, upsertKeep, type KeepRecord } from './repository.js';
 
 // 08 v1.4.9 Part D §3.7: a delivery's rate against the owner's set price. The lines come from the hub's pushed
@@ -38,24 +43,26 @@ export interface DeliveryPriceDeps {
 }
 
 /** E6-4: the branch's newest visible document. A day that is still open is as new as the hub's last push of it. */
-const NEWEST_DOC_SQL = `
-SELECT v.business_date, v.doc -> 'deliveries' AS deliveries, v.earlier_hub,
+const newestDocSql = (keys: readonly DocKey[]) => `
+SELECT v.business_day_id, v.business_date, ${keys.map((k) => `v.doc -> '${k}' AS ${k}`).join(', ')}, v.earlier_hub,
        (CASE WHEN s.open_business_day_id = v.business_day_id THEN COALESCE(s.open_as_of, v.as_of) ELSE v.as_of END)::float8 AS as_of
   FROM ${visibleOwnerDaysSql('$3')} v
   LEFT JOIN branch_owner_sync s ON s.tenant_id = v.tenant_id AND s.branch_id = v.branch_id
  ORDER BY v.business_date DESC, v.open_seq DESC
  LIMIT 1`;
 
-interface NewestDoc {
-  business_date: string;
+/** the keys only the newest session's document has; null = not in it */
+interface DocKeys {
   deliveries: OwnerDeliveries | null;
-  earlier_hub: boolean;
-  as_of: number;
+  buying: OwnerBuying | null;
+  stock: OwnerStock | null;
 }
+type DocKey = keyof DocKeys;
+type NewestDoc<K extends DocKey> = { business_day_id: string; business_date: string; earlier_hub: boolean; as_of: number } & Pick<DocKeys, K>;
 
-/** The document "Delivery prices" reads; ⚠️ 15 v0.3 O-1 reads each supplier's last rate from it too. */
-export async function selectNewestDeliveries(pool: pg.Pool, tenant: TenantContext, branchId: string): Promise<NewestDoc | undefined> {
-  return (await new TenantScopedRepository(tenant, pool).query<NewestDoc>(NEWEST_DOC_SQL, [branchId]))[0];
+/** Those keys of the newest document: "Delivery prices"; ⚠️ 15 v0.3 O-1: each supplier's last rate; ⚠️ 15 v0.4 O-47: "Money in stock". */
+export async function selectNewestDoc<K extends DocKey>(pool: pg.Pool, tenant: TenantContext, branchId: string, keys: readonly K[]): Promise<NewestDoc<K> | undefined> {
+  return (await new TenantScopedRepository(tenant, pool).query<NewestDoc<K>>(newestDocSql(keys), [branchId]))[0];
 }
 
 /** ⚠️ 15 v0.3 O-37: the visible documents of the 7 dates up to the newest one; a date with one unknown session is unknown. */
@@ -92,17 +99,46 @@ function stillKept(keep: KeepRecord | undefined, newest: OwnerDeliveryLine, set:
   return !prices.some((p) => p.price_id !== keep.price_id && p.created_at >= keep.created_at && !(ownRateOnly && p.branch_id === null));
 }
 
-// E6-4, 7 statements (⚠️ 15 v0.3 O-37: + the week's orders) whatever the number of items: rights, the document, the items, the setting with the keeps, the
+const boughtFrom = (s: OwnerBoughtFrom, name: string | null, unit: OwnerBuying['items'][number]['stock_unit']): BoughtFromWire => {
+  const { supplier_id, deliveries, unpriced, came_qty, bad_charged_qty, bad_not_charged_qty, last, orders, short, late, no_answer } = s;
+  const rateOfLast = last && realRate({ amount_minor: last.amount_minor, came_qty: last.qty, good_qty: 0, back_minor: 0, let_off_minor: 0 }, unit).rate_minor;
+  return {
+    supplier_id, name, deliveries, unpriced, came_qty, ...realRate(s, unit), bad_charged_qty, bad_not_charged_qty,
+    last: last && { business_date: last.business_date, rate_minor: rateOfLast }, orders, short, late, no_answer,
+  };
+};
+
+/** ⚠️ 15 v0.4 O-41, O-43: who brought most first, then by name; the item with the most money first. */
+function boughtItems(buying: OwnerBuying, items: Awaited<ReturnType<typeof selectStockItemsByIds>>, names: ReadonlyMap<string, string>): BoughtItemWire[] {
+  const money = (i: OwnerBuying['items'][number]) => i.suppliers.reduce((sum, s) => sum + s.amount_minor, 0);
+  return buying.items
+    .flatMap((i) => {
+      const item = items.get(i.stock_item_id);
+      return item === undefined || item.archived || item.stock_unit !== i.stock_unit ? [] : [{ i, name: item.name, money: money(i) }];
+    })
+    .sort((a, b) => b.money - a.money || a.name.localeCompare(b.name))
+    .map(({ i, name }) => ({
+      stock_item_id: i.stock_item_id,
+      name,
+      stock_unit: i.stock_unit,
+      no_supplier: i.no_supplier,
+      suppliers: i.suppliers.map((s) => boughtFrom(s, names.get(s.supplier_id) ?? null, i.stock_unit)).sort((a, b) => b.came_qty - a.came_qty || (a.name ?? '').localeCompare(b.name ?? '')),
+    }));
+}
+
+// E6-4, 8 statements (⚠️ 15 v0.3 O-37: + the week's orders; ⚠️ 15 v0.4 O-43: + the suppliers' names) whatever the number of items: rights, the document, the items, the setting with the keeps, the
 // prices, the branches' own rates.
 export async function readDeliveryPrices(deps: DeliveryPriceDeps, tenant: TenantContext, ownerUserId: string, branchId: string): Promise<DeliveryPricesData> {
   assertBranchAllowed(tenant, branchId);
   const level = new TenantLevelRepository(tenant, deps.pool);
   const now = deps.clock.branchNow();
   const canEditTenant = await coversEveryBranch(level, ownerUserId);
-  const doc = await selectNewestDeliveries(deps.pool, tenant, branchId);
+  const doc = await selectNewestDoc(deps.pool, tenant, branchId, ['deliveries', 'buying']);
   const list = doc?.deliveries ?? null;
   const ids = list?.items.map((i) => i.stock_item_id) ?? [];
-  const items = await selectStockItemsByIds(level, ids);
+  const buying = doc?.buying ?? null;
+  const items = await selectStockItemsByIds(level, [...ids, ...(buying?.items.map((i) => i.stock_item_id) ?? [])]);
+  const suppliers = await selectSuppliers(level, branchId);
   const { alert_bp, keeps } = await selectSettingAndKeeps(level, branchId);
   const oldestKeep = Math.min(now, ...[...keeps.values()].map((k) => k.created_at));
   const prices = await selectPricesSince(level, ids, branchId, now, oldestKeep);
@@ -147,6 +183,7 @@ export async function readDeliveryPrices(deps: DeliveryPriceDeps, tenant: Tenant
     unpriced_receipts: list?.unpriced_receipts ?? 0,
     purchases,
     items: wires,
+    buying: buying === null ? null : boughtItems(buying, items, new Map(suppliers.map((s) => [s.supplier_id, s.name]))),
     branch_rates: !canEditTenant
       ? []
       : wires.flatMap((w) => branchRateWires(rates.filter((r) => r.stock_item_id === w.stock_item_id), w.stock_unit, now).map((r) => ({ stock_item_id: w.stock_item_id, ...r }))),

@@ -3,6 +3,7 @@ import type { Deal, MenuItem, StockUnit } from '../../../api/cloud-admin';
 import { fill } from '../../../i18n/en';
 import { t } from '../../../i18n';
 import { quantityAffix } from '../stock-items/stock';
+import { quantityText as unitQuantity } from '../../../i18n/units';
 
 // 01c-S04, S05, S11 helpers: part quantities in the choices' sale unit (§3.3, V10), the "1 Full karahi + 4 Naan"
 // parts line, and the 01c-B04 omission check (§8 "Omitted at a branch", m11).
@@ -16,7 +17,7 @@ export function unitWord(unit: SaleUnit): string {
 
 // "4 pieces", "0.5 kg" (01a S44: grams and millilitres read as kg and L).
 export function quantityText(quantity: number, unit: SaleUnit): string {
-  if (unit !== 'piece') return formatQuantity(quantity, unit);
+  if (unit !== 'piece') return unitQuantity(quantity, unit);
   return fill(t(quantity === 1 ? 'deal.qty_piece' : 'deal.qty_pieces'), { n: String(quantity) });
 }
 
@@ -39,7 +40,7 @@ export function partsLine(deal: Pick<Deal, 'parts'>, items: ReadonlyMap<string, 
       const first = [...part.choices].sort((a, b) => a.sort_order - b.sort_order)[0];
       const item = first === undefined ? undefined : items.get(first.item_id);
       if (item === undefined) return `${part.quantity} …`;
-      const qty = item.sale_unit === 'piece' ? String(part.quantity) : formatQuantity(part.quantity, item.sale_unit);
+      const qty = item.sale_unit === 'piece' ? String(part.quantity) : unitQuantity(part.quantity, item.sale_unit);
       return `${qty} ${item.name}`;
     })
     .join(' + ');

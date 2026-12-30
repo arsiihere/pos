@@ -183,3 +183,92 @@ for (const lang of LANGS)
       }
     });
   }
+
+/** what cannot be read under `root`: two texts on each other, a text past the screen or cut by its box, a word broken inside */
+const unreadable = (page: Page, root: string): Promise<string[]> =>
+  page.evaluate((sel) => {
+    const out: string[] = [];
+    const boxes: { el: Element; r: DOMRect; t: string }[] = [];
+    for (const host of document.querySelectorAll(sel)) {
+      const walker = document.createTreeWalker(host, NodeFilter.SHOW_TEXT);
+      for (let n = walker.nextNode() as Text | null; n !== null; n = walker.nextNode() as Text | null) {
+        const el = n.parentElement!;
+        if (n.data.trim() === '' || el.getClientRects().length === 0 || getComputedStyle(el).visibility === 'hidden') continue;
+        const range = document.createRange();
+        range.selectNodeContents(n);
+        for (const r of range.getClientRects()) {
+          if (r.width < 2) continue;
+          if (r.left < -0.5 || r.right > window.innerWidth + 0.5) out.push(`outside: ${n.data}`);
+          for (let e: Element | null = el; e !== null && host.contains(e); e = e.parentElement) {
+            const c = e.getBoundingClientRect();
+            if (getComputedStyle(e).overflowX !== 'visible' && (r.left < c.left - 1 || r.right > c.right + 1)) out.push(`cut: ${n.data}`);
+          }
+          const pad = r.height * 0.3; // the letters' core: a Nastaliq line box is far taller
+          boxes.push({ el, r: new DOMRect(r.left, r.top + pad, r.width, r.height - 2 * pad), t: n.data.slice(0, 24) });
+        }
+        for (const m of n.data.matchAll(/\p{L}{3,}/gu)) {
+          range.setStart(n, m.index);
+          range.setEnd(n, m.index + m[0].length);
+          if (new Set([...range.getClientRects()].map((x) => Math.round(x.top))).size > 1) out.push(`broken: ${m[0]}`);
+        }
+      }
+    }
+    boxes.forEach((a, i) => boxes.slice(i + 1).forEach((b) => {
+      if (Math.min(a.r.right, b.r.right) - Math.max(a.r.left, b.r.left) > 1 && Math.min(a.r.bottom, b.r.bottom) - Math.max(a.r.top, b.r.top) > 1) out.push(`on each other: ${a.t} × ${b.t}`);
+    }));
+    return [...new Set(out)];
+  }, root);
+
+// QA P9-22 (08e): "Closed days" with its report, the Activity log and the tools' cards on a phone: one column, names and
+// amounts whole; the table of the days scrolls inside its own box, the page never sideways.
+for (const lang of LANGS)
+  test(`[QA P9-22] the closed day's report and the Activity log can be read at 390 (${lang})`, async ({ browser }, info: TestInfo) => {
+    t1RunsHere(info, 120_000);
+    test.skip(info.project.name !== 'kiosk', 'one run: the viewport is set here');
+    const d = await device(browser, SIZES[0]);
+    try {
+      const page = d.page;
+      const LONG = 'Muhammad Abdurrahman Siddiqui';
+      await shapeReads(page);
+      const row = (seq: number, more: object) => ({
+        seq, event_id: `01JDQ0000000000000000EV${seq}`, recorded_at: NOON, action: 'item_voided', actor_staff_id: 'S-ALI', approver_staff_id: 'S-IMRAN', method: 'in_person', device_id: 'D-T3', subject_type: 'order', subject_id: 'O1', order_id: 'O1',
+        table_code: 'T12', table_id: 'TB12', reason: 'customer_changed_mind', outcome: 'moved', amount_minor: 1_234_567 * RS, detail_json: '{"units":1}', actor_name: LONG, approver_name: 'Imran', table_name: 'T12', ...more,
+      });
+      const plain = { action: 'day_opened', approver_staff_id: null, approver_name: null, method: null, reason: null, outcome: null, amount_minor: null, order_id: null, table_code: null, table_id: null, table_name: null, subject_type: 'business_day', detail_json: '{}' };
+      await page.route('**/queries/audit-log*', (route) => route.fulfill({ json: { data: { entries: [row(12, {}), row(11, plain)] }, meta: { next_cursor: null } } }));
+      await managerSignIn(page, lang);
+      const read = page.waitForResponse(/queries\/x-report/);
+      await go(page, '#/day-close');
+      const REPORT = ((await (await read).json()) as { data: { report: Record<string, unknown> } }).data.report;
+      await page.route('**/queries/z-reports*', (route) => {
+        const report = longDay({ ...REPORT, kind: 'z', z_no: 1 });
+        const shifts = (report['shifts'] as Record<string, unknown>[]).map((s) => ({ ...s, not_received_minor: 1_290 * RS }));
+        const z = { business_date: '2026-12-10', z_no: 1, report: { ...report, shifts, net_after_credits_minor: 1_234_567 * RS, sales: { ...(report['sales'] as object), gross_minor: 1_234_567 * RS, total_minor: 1_234_567 * RS } }, staff_names: { ...STAFF, 'S-ALI': LONG }, print: null, closed_by_name: LONG };
+        return route.fulfill({ json: { data: { reports: [z] }, meta: { next_cursor: null } } });
+      });
+      const sideways = () => page.evaluate(() => Math.max(document.documentElement.scrollWidth - window.innerWidth, ...[...document.querySelectorAll('.dk-page, .dk-u3-scroll, .au, .au__body')].map((x) => x.scrollWidth - x.clientWidth)));
+
+      await go(page, '#/days');
+      await expect(page.locator('[data-day-report-no="1"]')).toBeVisible({ timeout: 15_000 });
+      expect.soft(await unreadable(page, '[data-day-report]'), 'the report of the day').toEqual([]);
+      expect.soft(await sideways(), 'Closed days: the page does not go sideways').toBeLessThanOrEqual(1);
+      expect.soft(await page.locator('.dk-tbl').evaluate((x) => x.scrollWidth > x.clientWidth && /auto|scroll/.test(getComputedStyle(x).overflowX)), 'its table scrolls in its own box').toBe(true);
+      await page.screenshot({ path: info.outputPath(`days-${lang}.png`) });
+      await page.locator('.b5-rep-grid').scrollIntoViewIfNeeded();
+      await page.locator('.b5-rc').nth(1).evaluate((x) => x.scrollIntoView());
+      await page.screenshot({ path: info.outputPath(`report-${lang}.png`) });
+
+      await page.evaluate(() => (window.location.hash = '#/audit'));
+      await expect(page.locator('.au .aur:not(.th)')).toHaveCount(2, { timeout: 15_000 });
+      expect.soft(await unreadable(page, '.au__body'), 'the Activity log').toEqual([]);
+      expect.soft(await sideways(), 'the log does not go sideways').toBeLessThanOrEqual(1);
+      await page.screenshot({ path: info.outputPath(`audit-${lang}.png`) });
+
+      await go(page, '#/manager');
+      await expect(page.locator('.dk-tool').first()).toBeVisible();
+      expect.soft(await unreadable(page, '.dk-tool'), 'the cards of the tools').toEqual([]);
+      await page.screenshot({ path: info.outputPath(`tools-${lang}.png`) });
+    } finally {
+      await closeAll(info, lang, d);
+    }
+  });

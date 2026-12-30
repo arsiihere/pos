@@ -75,9 +75,10 @@ export interface TodayView {
   reopens: { count: number; value_minor: number };
   /** ⚠️ 05 v1.0.50 S5: the X's `not_received` line (wallet money marked Not received; the bills stay paid) */
   not_received: { count: number; value_minor: number };
-  petty: { count: number; value_minor: number };
-  /** ⚠️ 05 v1.0.57 P13 (R6-30): petty cash put IN the drawer today (absent = a fixture without it) */
-  petty_in?: { count: number; value_minor: number };
+  /** 08e QA P9-30: no count: the report's rows are kinds, not payments */
+  petty: { value_minor: number };
+  /** ⚠️ 05 v1.0.57 P13 (R6-30): petty cash put IN the drawer today (absent = none) */
+  petty_in?: { value_minor: number };
   /** ⚠️ 05 v1.0.48 QB-7 (R2-8): the day's staff advances (the X's `petty_cash` rows of kind `advance`) */
   advances: { value_minor: number };
   /** ⚠️ 14 v0.3 P-46: the X's `suppliers` (absent = nobody has a line yet) */

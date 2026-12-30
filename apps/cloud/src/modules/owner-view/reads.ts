@@ -33,6 +33,7 @@ import { visibleOwnerDaysSql } from './visibility.js';
 // `branches`  1. every allowed branch's visible docs on the date (default: the newest visible date) + its ≤ 4 earlier
 //                same-weekday dates   2. every allowed branch's sync facts + currency, by name (the card order; no ranking)
 //
+// ⚠️ 17 v0.4 §3: the three reads of whole documents leave `forms` out in SQL (up to 512 KB a day); modules/forms reads them.
 // Names: the docs' own (compose unions them, newest wins); the cloud adds no config names (no extra statement).
 // `now` (N-4): last_hub_time + (cloud now − last_push_at), hub-clock time as on the hub.
 
@@ -197,13 +198,13 @@ WITH v AS MATERIALIZED ${visibleOwnerDaysSql('$3')},
                FROM v
               WHERE v.business_date < (SELECT MAX(business_date) FROM d)
                 AND extract(dow FROM v.business_date::date) IN (SELECT extract(dow FROM business_date::date) FROM d))
-SELECT 'target' AS role, t.business_day_id, t.doc, t.earlier_hub,
+SELECT 'target' AS role, t.business_day_id, t.doc - 'forms' AS doc, t.earlier_hub,
        (SELECT COUNT(*)::int FROM v, t0 WHERE v.business_date = t0.business_date) AS date_sessions
   FROM t
 UNION ALL
-SELECT 'prev', v.business_day_id, v.doc, v.earlier_hub, NULL FROM v, pd WHERE v.business_date = pd.business_date
+SELECT 'prev', v.business_day_id, v.doc - 'forms', v.earlier_hub, NULL FROM v, pd WHERE v.business_date = pd.business_date
 UNION ALL
-SELECT 'pool', v.business_day_id, v.doc, v.earlier_hub, NULL FROM ranked r JOIN v ON v.business_day_id = r.business_day_id
+SELECT 'pool', v.business_day_id, v.doc - 'forms', v.earlier_hub, NULL FROM ranked r JOIN v ON v.business_day_id = r.business_day_id
  WHERE r.r <= ${BASELINE_DATES + 1}`;
 
 export async function ownerHome(deps: OwnerReadDeps, tenant: TenantContext, branchId: string, id: string | undefined): Promise<unknown> {
@@ -235,7 +236,7 @@ export const OWNER_RANGE_SQL = `
 WITH v AS MATERIALIZED ${visibleOwnerDaysSql('$3')},
   ranked AS (SELECT v.*, DENSE_RANK() OVER (PARTITION BY extract(dow FROM v.business_date::date) ORDER BY v.business_date DESC) AS r
                FROM v WHERE v.business_date <= $5)
-SELECT CASE WHEN business_date >= $4 THEN 'target' ELSE 'pool' END AS role, business_day_id, doc, earlier_hub
+SELECT CASE WHEN business_date >= $4 THEN 'target' ELSE 'pool' END AS role, business_day_id, doc - 'forms' AS doc, earlier_hub
   FROM ranked WHERE business_date >= $4 OR r <= $6`;
 
 function rangeDays(from: string, to: string): number {
@@ -294,9 +295,9 @@ WITH v AS MATERIALIZED ${visibleOwnerDaysSql()},
               WHERE v.business_date < d.date AND extract(dow FROM v.business_date::date) = extract(dow FROM d.date::date))
 SELECT 'date' AS role, d.date, d.branch_id, NULL::text AS business_day_id, NULL::jsonb AS doc, NULL::boolean AS earlier_hub FROM d
 UNION ALL
-SELECT 'target', d.date, v.branch_id, v.business_day_id, v.doc, v.earlier_hub FROM v JOIN d ON d.branch_id = v.branch_id AND v.business_date = d.date
+SELECT 'target', d.date, v.branch_id, v.business_day_id, v.doc - 'forms', v.earlier_hub FROM v JOIN d ON d.branch_id = v.branch_id AND v.business_date = d.date
 UNION ALL
-SELECT 'pool', NULL, v.branch_id, v.business_day_id, v.doc, v.earlier_hub
+SELECT 'pool', NULL, v.branch_id, v.business_day_id, v.doc - 'forms', v.earlier_hub
   FROM ranked r JOIN v ON v.branch_id = r.branch_id AND v.business_day_id = r.business_day_id
  WHERE r.r <= ${BASELINE_DATES}`;
 

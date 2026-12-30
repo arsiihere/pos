@@ -19,6 +19,7 @@ import { closeApi, type CloseApi } from './api';
 import { actualText, leftOutText, mayBeLeftOut, numbersText, openingText, openingWhy, usedAfterWhy, valueText, varianceText, wordsOf } from './figures';
 import { rowReasons, sharedReasons, type RowReason } from './reasons';
 import { closeDraftKey, EMPTY_CLOSE_DRAFT, loadCloseDraft, saveCloseDraft, type CloseDraft, type Leftover } from './draft';
+import { unitWord } from '../../../i18n/units';
 
 // 08 v1.4 Part D §8.2 (Close, on the Inventory screen, `close-daily-sheet` holders), §6.7 – §6.9, S13, S14, S18, with
 // the v1.0.1 patch: Dp-4 (the cooked-leftover prompt = RecordWaste { stage: cooked, business_day_id: D } then
@@ -66,7 +67,7 @@ export function wholeUnits(q: Frac): number | null {
   return q.qty_num % q.qty_den === 0 ? q.qty_num / q.qty_den : null;
 }
 
-const unitName = (unit: string): string => (unit === 'piece' || unit === 'g' || unit === 'ml' ? t(`inventory.unit.${unit}`) : unit);
+const unitName = (unit: string): string => (unit === 'piece' ? t('inventory.unit.piece') : unitWord(unit));
 
 /** a typed quantity back as text: 115 / 10 pieces → "11.5 pieces" (the den is a power of ten, ../qty.ts parseQty) */
 function fracText(q: Frac, unit: string): string {
