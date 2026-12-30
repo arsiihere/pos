@@ -8,7 +8,7 @@ import { PinStep, type OpenerTap, type PinError } from './PinStep';
 import { usePadKeys } from './pad-keys';
 import { VoidFacts } from '../voids/VoidFacts';
 import { day } from '../suppliers/format';
-import { RequestFactsLine } from './request-facts';
+import { GiveBackMethod, RequestFactsLine } from './request-facts';
 import { CloseX, Dialog, FamilyPill, FromLine, Ico, Msg, Ring, Tag, Tags, amountText, tableOf, toneOf, type RowLike } from './ui';
 
 // 01d §8.1, §6.2 (D01–D03, B02–B04; frames Answer, AnswerAccept, AnswerDone, AnswerPortrait, AnswerKiosk,
@@ -105,6 +105,7 @@ function requestLine(row: SheetRow): ReactNode {
           <span className="num">{amountText(amount)}</span>
         </>
       )}
+      <GiveBackMethod row={row} />
     </>
   );
 }

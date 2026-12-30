@@ -19,7 +19,6 @@ import {
   type ComputeClosedSplit,
   type ComputeDiscount,
   type ComputeLine,
-  type ComputeMode,
   type ComputePayment,
   type ComputePlan,
   type ComputeRules,
@@ -42,7 +41,7 @@ import type { PendingVoid } from '../../voids/contracts.js';
 import { pendingVoids } from '../../voids/exports.js';
 import { billingForBill, openBillOf, openingScBp, type BillHead, type BillRef } from '../commands/ensure-bill.js';
 import { holdView, type BillHoldView } from '../hold.js';
-import type { HubBilling } from '../defaults.js';
+import { computeModes, type HubBilling } from '../defaults.js';
 import { deliveryChargeItemId, deliveryLabel } from '../delivery-locks.js';
 
 type PaymentClass = 'cash' | 'digital';
@@ -802,12 +801,7 @@ export function billComputeBase(o: {
   };
 }
 
-/** ⚠️ 05 v1.0.41 DB-2: the settings' payment modes (all, by sort_order) with their tax rates, as compute reads them. */
-export function computeModes(billing: HubBilling): ComputeMode[] {
-  return [...billing.settings.payment_modes]
-    .sort((a, b) => a.sort_order - b.sort_order)
-    .map((m) => ({ mode_id: m.mode_id, kind: m.kind, payment_class: m.payment_class, tax_rate_bp: m.tax_rate_bp ?? null, is_active: m.is_active }));
-}
+export { computeModes };
 
 /** One live payment of SPLITS_OF_BILL as compute reads it (⚠️ 05 v1.0.41 DB-2: with its mode, for its rate). */
 export const computePayment = (split_no: number, x: PaymentRow): ComputePayment => ({

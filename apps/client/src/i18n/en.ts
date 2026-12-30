@@ -4796,6 +4796,10 @@ export const en = {
   'alert.remove_payment.name': 'Remove payment',
   'alert.remove_payment.card': 'Remove payment · {identifier} · {amount} · {reason}',
   'alert.remove_payment.lock': '{table} · Remove payment · {requester}',
+  // ⚠️ 05 v1.0.106 PC-6 (02q QA P2-6): the same request for a payment `out`
+  'alert.remove_give_back.name': 'Take back a give-back',
+  'alert.remove_give_back.card': 'Take back a give-back · {identifier} · {amount} · {reason}',
+  'alert.remove_give_back.lock': '{table} · Take back a give-back · {requester}',
   // ⚠️ 05 v1.0.41 DB-12, DB-22 (lane D2: return / refund from a closed bill)
   'alert.return_items.name': 'Return items',
   'alert.return_items.card': 'Return · {identifier} · give back {amount} · {reason}',
@@ -6336,6 +6340,7 @@ export const en = {
   'billing.desk.method_code': '{method} · code {code}', // ⚠️ 05 v1.0.52 QA4-6 (R4-6): "Card · HBL · code QA1234"
   'billing.desk.pick_card': 'Pick the card’s bank first', // ⚠️ 05 v1.0.52 QA4-14 (R4-14)
   'billing.desk.close_paid': 'Close bill · already paid', // ⚠️ 05 v1.0.62 QA9-6 (R9-6): the one button of a reopened bill already paid
+  'billing.desk.taken_blocked': "{amount} is taken. The bill can't close yet: {reasons}", // 05 v1.0.105 PC-2
   'billing.desk.settled_q': 'Nothing left to pay', // QA9-6
   'billing.desk.settled_hint': 'This bill is already paid. Close it — no method, no money taken.', // QA9-6
   'billing.desk.disc_add_note': 'Add a note', // ⚠️ 05 v1.0.59 QA7-17
@@ -6362,10 +6367,13 @@ export const en = {
   'billing.desk.only_alnum': 'Only letters and digits',
   'billing.desk.scan_none': 'Not found · {code}', // ⚠️ 05 v1.0.60 QA7-27 (R7-27): a POSB code that matches no bill // ⚠️ 05 v1.0.55 QA5-41 (R5-41): a code / reference box refused a key
   'billing.desk.hold.taken': "Taken over by {name} at {time}. Don't take money for this bill.", // S2 (4): the old counter, frozen live
+  'billing.desk.closed_elsewhere_own': '{name} closed this bill at {time}. The {amount} you took is on it: do not give it back.', // 05 v1.0.108 PC-7
   'billing.desk.paid_elsewhere': '{name} paid this at {time}. If you charged a card, cancel that charge now.', // S2 (6): the payment race's paid-elsewhere refusal
   'billing.desk.bill_changed': 'The bill changed: {from} → {to}', // S2 (6): an open pay panel whose bill changed
   'billing.desk.rm.remove': 'Remove', // S3: the holder's own part payment, one tap
   'billing.desk.rm.note': "Your own payment on this open bill is removed at once. Anyone else's needs a manager.", // S3: replaces the 2-minute undo note
+  'billing.desk.rm.given_back': 'Given back', // 02q QA P1-32
+  'billing.desk.rm.locked': "Money was given back on this bill, so the payment can't be removed. Was the give-back a mistake? Ask a manager to remove it first.", // 02q QA P1-32, P2-4
   // ---- end 05 v1.0.50 S2 / S3 ----
   // ⚠️ 05 v1.0.51 QE-1 (R3-16): the cashier desk's alert strip at the top of the rail
   // ⚠️ 05 v1.0.76 QA17 NIT 27: the requests to ANSWER here, never read as "Your requests waiting"
@@ -6392,6 +6400,7 @@ export const en = {
   'billing.desk.rm.sub': '{method} · {amount} · taken by {name}. A manager has to say yes; the payment stays on the bill until then.', // QA6-12 (R6-12): the remove dialog names the real method and payer
   'billing.desk.rm.sub_anon': '{method} · {amount}. A manager has to say yes; the payment stays on the bill until then.', // QA6-12: no payer known
   'billing.desk.rm.payment_of': '{method} · taken by {name} at {time}', // QA6-12: the phone card's payment line
+  'billing.desk.rm.give_back_of': '{method} · given back by {name} at {time}', // ⚠️ 05 v1.0.106 PC-6
   'billing.desk.ret.paid_by': 'Paid by {method}', // ⚠️ 05 v1.0.61 QA8-16: a return's phone card
   // 02a-DINE floor (lane U1a; handoff 02a-dine strings-table.md, key = 'dn.' + the table's key). New keys (no frame
   // text): dn.ctx.* take {floor}, dn.f.dense, dn.seat.pick, dn.seat.none.
@@ -7581,6 +7590,7 @@ export const en = {
   'dl.v15.paid_first': 'paid first',
   'dl.v15.kitchen_ride': 'Kitchen {kitchen} + ride {ride} min',
   'dl.v15.delivery_line': 'Delivery',
+  'dl.v15.tax_line': 'Tax',
   'dl.deliver_at': 'At the door',
   'dl.soonest': 'Soonest',
   'dl.missing.phone': 'Add the phone first',

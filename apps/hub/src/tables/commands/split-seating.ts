@@ -96,13 +96,20 @@ function handle(ctx: CommandCtx, p: Payload): { events: EventDraft[]; result: { 
   if (detach && target === undefined) throw new DomainError('SPLIT_INVALID', { reason: 'empty' });
   if (!detach) {
     // T17: whole live orders of S (cancelled = 0); a cancelled one, or another seating's, is not in the seating.
-    const live = new Set(
-      db.prepare('SELECT order_id FROM seating_orders WHERE seating_id = ? AND cancelled = 0').pluck().all(from.seating_id) as string[],
+    // ⚠️ 02a v1.1.39 DN-109: with whether each is on a closed bill (02b `orders.billed_at`, the same one statement)
+    const live = new Map(
+      db
+        .prepare('SELECT so.order_id, o.billed_at IS NOT NULL FROM seating_orders so LEFT JOIN orders o ON o.order_id = so.order_id WHERE so.seating_id = ? AND so.cancelled = 0')
+        .raw()
+        .all(from.seating_id) as Array<[string, number]>,
     );
     const foreign = p.order_ids.filter((o) => !live.has(o));
     if (foreign.length > 0) throw new DomainError('SPLIT_INVALID', { reason: 'not_in_seating', order_ids: foreign });
-    // every id is live and the list is a set: equal sizes means S would keep no live order
-    if (p.order_ids.length === live.size) throw new DomainError('SPLIT_INVALID', { reason: 'all_orders' });
+    // DN-109: a paid round belongs to its closed bill: a table that got one had a bill of 0 and was never cleaned
+    const paid = p.order_ids.filter((o) => live.get(o) === 1);
+    if (paid.length > 0) throw new DomainError('SPLIT_INVALID', { reason: 'paid', order_ids: paid });
+    // every id is live and unpaid, and the list is a set: equal sizes means S would keep no round still to be paid
+    if (p.order_ids.length === [...live.values()].filter((b) => b === 0).length) throw new DomainError('SPLIT_INVALID', { reason: 'all_orders' });
   }
 
   // R23 (T6): a new seating on a table assigned to someone other than the caller needs the force grant.

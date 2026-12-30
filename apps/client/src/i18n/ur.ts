@@ -2626,6 +2626,18 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'pad.idle': 'ادائیگی کا طریقہ چنیں',
   'pad.idle_sub': 'اسی قسم کی واجب رقم خود بھر جائے گی۔',
   'billing.close': 'بل بند کریں',
+  // 05 PC-1 – PC-3 (QA M-4): the reasons stand inside an Urdu sentence. Urdu to confirm
+  'errors.BILL_BALANCE_DUE': 'حصہ {n} میں ابھی {amount} لینے باقی ہیں',
+  'errors.BILL_CLOSE_BLOCKED': 'ابھی بند نہیں ہو سکتا: {reasons}',
+  'billing.blocks.bill_not_open': 'یہ بل پہلے ہی بند ہے',
+  'billing.blocks.void_pending': '{n} آئٹم کینسل کی منظوری کے انتظار میں: {items}',
+  'billing.blocks.weight_pending': '{n} آئٹم کا وزن لکھنا باقی ہے: {items}',
+  'billing.blocks.tax_unresolved': '{items} کا ٹیکس مقرر نہیں، مالک سے پوچھیں',
+  'billing.blocks.tax_unresolved_sc': 'سروس چارج کا ٹیکس مقرر نہیں، مالک سے پوچھیں',
+  'billing.blocks.discount_pending': 'ڈسکاؤنٹ منظوری کے انتظار میں ہے',
+  'billing.blocks.buyer_id_required': '{threshold} سے اوپر خریدار کی تفصیل چاہیے',
+  'billing.blocks.shares_sum': 'تقسیم کی رقمیں پوری نہیں بنتیں، تقسیم درست کریں',
+  'billing.blocks.refund_due': 'پہلے {amount} واپس کریں',
   'billing.blocks.head': 'ابھی بند نہیں ہو سکتا',
   'billing.blocks.balance_due': 'نقد میں {cash} یا کارڈ سے {card} لیں',
   // ---- 05 client (task 37): frame BillUrdu ----
@@ -2684,6 +2696,10 @@ export const ur: Partial<Record<MessageKey, string>> = {
   // ⚠️ 05 v1.0.41 DB-31 — the 05-DESK hand-off's `petty.title` words; draft, review in docs/plans/05-urdu-todo.md.
   // `alert.petty_cash.lock` stays in 05/urdu-todo.md: it feeds the tablet's generated lock-strings.json (05b M-9).
   'alert.petty_cash.name': 'چھوٹا خرچ',
+  // ⚠️ 05 v1.0.106 PC-6 (02q QA P2-6)
+  'alert.remove_give_back.name': 'دی ہوئی واپسی منسوخ کریں',
+  'alert.remove_give_back.card': 'دی ہوئی واپسی منسوخ کریں · {identifier} · {amount} · {reason}',
+  'alert.remove_give_back.lock': '{table} · دی ہوئی واپسی منسوخ کریں · {requester}',
   'alert.cash_drop.lock': 'سیف میں نقد · {requester}',
   'alert.petty_cash.card': 'چھوٹا خرچ · {amount} · {reason}',
   'billing.drop.title': 'سیف میں نقد',
@@ -3880,6 +3896,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'billing.desk.pick_card': 'پہلے کارڈ کا بینک چنیں',
   'billing.shift.note_required': 'نوٹ (ضروری)', // ⚠️ 05 v1.0.62 QA9-13: draft
   'billing.desk.close_paid': 'بل بند کریں · پہلے ہی ادا ہو چکا',
+  'billing.desk.taken_blocked': '{amount} لے لیے گئے ہیں۔ بل ابھی بند نہیں ہو سکتا: {reasons}', // 05 v1.0.105 PC-2
   'billing.desk.settled_q': 'کچھ باقی نہیں',
   'billing.desk.settled_hint': 'یہ بل پہلے ہی ادا ہو چکا ہے۔ اسے بند کریں — نہ کوئی طریقہ، نہ کوئی رقم۔',
   'billing.desk.disc_add_note': 'نوٹ لکھیں',
@@ -3928,10 +3945,13 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'billing.desk.only_alnum': 'صرف حروف اور ہندسے',
   'billing.desk.scan_none': 'نہیں ملا · {code}',
   'billing.desk.hold.taken': '{name} نے {time} پر یہ بل لے لیا۔ اس بل کے پیسے نہ لیں۔',
+  'billing.desk.closed_elsewhere_own': '{name} نے یہ بل {time} پر بند کر دیا۔ آپ کے لیے ہوئے {amount} اسی بل میں شامل ہیں، واپس نہ کریں۔', // 05 v1.0.108 PC-7
   'billing.desk.paid_elsewhere': '{name} نے یہ بل {time} پر ادا کر دیا۔ اگر آپ نے کارڈ چارج کیا ہے تو وہ چارج ابھی منسوخ کریں۔',
   'billing.desk.bill_changed': 'بل بدل گیا: {from} → {to}',
   'billing.desk.rm.remove': 'ہٹائیں',
   'billing.desk.rm.note': 'اس کھلے بل پر آپ کی اپنی ادائیگی فوراً ہٹ جاتی ہے۔ کسی اور کی ادائیگی کے لیے مینیجر۔',
+  'billing.desk.rm.given_back': 'واپس دیے', // 02q QA P1-32
+  'billing.desk.rm.locked': 'اس بل پر پیسے واپس دیے جا چکے ہیں، اس لیے ادائیگی نہیں ہٹ سکتی۔ واپسی غلطی سے لکھی گئی؟ پہلے مینیجر سے کہہ کر اسے ہٹوائیں۔', // 02q QA P1-32, P2-4
   // ---- end 05 v1.0.50 S2 / S3 ----
   // ⚠️ 05 v1.0.51 QE-1: drafts, docs/plans/05-urdu-todo.md
   'alerts.strip.n': 'جواب کے لیے {n} درخواستیں',
@@ -3958,6 +3978,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'billing.desk.rm.sub': '{method} · {amount} · {name} نے لی۔ مینیجر کی منظوری چاہیے؛ تب تک ادائیگی بل پر رہے گی۔',
   'billing.desk.rm.sub_anon': '{method} · {amount}۔ مینیجر کی منظوری چاہیے؛ تب تک ادائیگی بل پر رہے گی۔',
   'billing.desk.rm.payment_of': '{method} · {name} نے {time} پر لی',
+  'billing.desk.rm.give_back_of': '{method} · {name} نے {time} پر واپس دیے', // ⚠️ 05 v1.0.106 PC-6
   'billing.desk.ret.paid_by': 'ادائیگی: {method}',
   // 02a-DINE floor (lane U1a): strings-table.md Urdu; new keys (dn.ctx.* with {floor}, dn.f.dense, dn.seat.pick,
   // dn.seat.none) are listed in docs/design/handoff/02a-dine/urdu-todo.md
@@ -5359,6 +5380,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'dl.v15.paid_first': 'پہلے ادائیگی',
   'dl.v15.kitchen_ride': 'کچن {kitchen} + راستہ {ride} منٹ',
   'dl.v15.delivery_line': 'ڈیلیوری',
+  'dl.v15.tax_line': 'ٹیکس',
   'dl.deliver_at': 'دروازے پر',
   'dl.soonest': 'جلد از جلد',
   'dl.missing.phone': 'پہلے فون نمبر لکھیں',
