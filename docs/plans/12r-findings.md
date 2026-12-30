@@ -196,7 +196,7 @@ A finding marked **money** (money, permission, customer data) stands on **FOR RE
 
 <!-- kit: everything below is written by kit.sh sync -->
 
-Kit at 2026-12-31 01:01, commit under test 8cf37720c. open: A 7 (0 blocker, 0 major), B 0, C 0; 78 in all; 201 results; last message: QA on 8cf37720c: CLOSED R-38, R-49, R-71, R-74, R-75, R-76 (R-49 and R-75 I look at again in the Android app with the new APK). REOPENED R-73, small: after the bags have been sent after all, the old 'Not sent' comes back. New, both old and small: R-77, R-78. No money fault. Nothing half done, the kit may restart or be reset at any time; until then I go on with part P.
+Kit at 2026-12-31 01:16, commit under test 8cf37720c. open: A 6 (0 blocker, 0 major), B 0, C 0; 78 in all; 201 results; last message: QA on 8cf37720c: CLOSED R-38, R-49, R-71, R-74, R-75, R-76 (R-49 and R-75 I look at again in the Android app with the new APK). REOPENED R-73, small: after the bags have been sent after all, the old 'Not sent' comes back. New, both old and small: R-77, R-78. No money fault. Nothing half done, the kit may restart or be reset at any time; until then I go on with part P.
 
 ### Open
 
@@ -261,7 +261,7 @@ Phase O 77 (two riders on one phone). Android app on the emulator, phone of Waqa
 - 2026-12-30 17:00 LEAD NOTE: yours: RT-4 second round
 - 2026-12-30 19:18 FIXED: 72f2be30f without a session the app showed every trip on the phone. Now no session (he signed out himself) = 'Who is riding?', no money, no Back; an ended session keeps his trip open, as RS-2 says. What the last one typed is gone for the next. Tests: model.test, RiderApp.test [QA R-64].
 
-#### **R-73** A minor · **REOPENED** · Perhaps old: a Send that is refused is told for 4 seconds only, after 'Kashif goes with D230' stood there for 5: easy to miss, and it does not say who has the bag
+#### **R-73** A minor · **FIXED** · Perhaps old: a Send that is refused is told for 4 seconds only, after 'Kashif goes with D230' stood there for 5: easy to miss, and it does not say who has the bag
 
 Phase P: two counters send one bag (D229, D230). Counter 2 (3302), full window 1316x898, English, Hamza. Found at 4937796c8.
 
@@ -277,21 +277,9 @@ Phase P: two counters send one bag (D229, D230). Counter 2 (3302), full window 1
 - 2026-12-30 22:21 LEAD BACK: yes, build it as you propose. A refused Send stays until it is tapped away and names the rider; "Not sent, the hub did not answer" stays too. One line in 12r-off-list.md.
 - 2026-12-30 22:55 FIXED: b53e210df every message went after 4 seconds. A refused Send, and 'Not sent, the hub did not answer', now stay until tapped away; another message shows over it for its seconds, then it is back. Already on the road: 'D230 cannot go: it is on the road with Bilal'. In 12r-off-list.md. Tests: toast-qa2, delivery-board.
 - 2026-12-31 00:45 REOPENED: QA on 8cf37720c. RIGHT: 'D246 cannot go: it is on the road with Owais' stays until tapped away (3302 en, 1626, 1628); 'Not sent, the hub did not answer' stays too, also when the hub is back (3301 ur, 1630 to 1632); nothing was sent. STILL WRONG: Sana leaves that message, picks the same three bags (D247, D251, D252) again and sends them with Kashif. They go. After the 'on the road' message the OLD one comes back: 'Not sent, the hub did not answer. Send again when it is back' (1634, 1635), and it goes with her to the Cash desk (1651). It is untrue now and names no bag, so she looks for bags that have left or sends others. CORRECT: the message goes away by itself when these bags have been sent after all (a refused Send: when the bag can go again or has gone); and it names its bags. No money.
+- 2026-12-31 01:16 FIXED: 0d0eb0b5d the message knew nothing of its bags. Now 'Not sent' names them and loses each one that was sent after all, from this counter or another, or whose answer only got lost; with the last one it goes by itself. 'D246 cannot go: it is on the road with Owais' stays until tapped away or until the bag is sent again. A new refusal of the same bags takes the place of the old one. Tests: toast-qa2, delivery-board. NOT in the kit yet: it comes with the reset for the merged code. LEAD: it is not behind the switch yet, that comes with 12-Q71.
 
-#### **R-77** A minor · **OPEN** · Old: To verify on an upright tablet: the list is a strip of about 290 of 800 px, amount and buttons are out of sight; a notice pushes the page down
-
-Phase R-71 again, Sizes. Tablet 3303, 800x1280 upright, en, Hamza. Found at 8cf37720c.
-
-- What you did: Commit 8cf37720c. Manager tools > To verify, 32 to verify. Then a new order (D253) while the page is open.
-- What you saw: 1665: the list shows only Time, Bill, Wallet. Amount, state, Not received and Matched can only be reached by scrolling the strip sideways, and then the order number is gone (1673). Beside it the totals box takes more than half, with empty space below. The heading stands in 10 short lines. 1667: the notice for D253 stands on top and the whole page goes down by about 100 px, up again when it leaves.
-- What is CORRECT: Prompt, Sizes: tablet 800x1280, no cut letters, no sideways scroll. Order, amount and both buttons of a payment in one view: upright, the totals box above or below the list. R-71: a notice never moves the button under the finger.
-- The ONE broken piece: The two columns stay side by side upright. Turned to 1280x800 the buttons are there (1674), but Time and Bill are off to the left after the scroll.
-- What you proved WORKING around it: Sideways the page keeps its width when a notice comes (1685). Counter 3302 and the phone 3304 are right.
-- Connected flows: No wrong amount: 32, Rs 64,875 as on 3302. Is Manager tools meant for this tablet at all? The kit lists only Takeaway and Delivery for it; if not, the button should not be there.
-- What you expect to break next because of it: The other pages with a list and a side box, upright: Money trail, Shifts, Closed days. Not looked at.
-- 2026-12-31 00:45 written down
-
-#### **R-78** A minor · money · **OPEN** · Old: Money trail on a shared counter is empty and says 0, as if nothing happened; it does not say that this device may not show it
+#### **R-78** A minor · money · **FOR THE LEAD** · Old: Money trail on a shared counter is empty and says 0, as if nothing happened; it does not say that this device may not show it
 
 Phase R-71 again; 35. Counter 2 3302, 1316 wide, en, Hamza; against 3304, ur, Hamza. Found at 8cf37720c.
 
@@ -303,6 +291,7 @@ Phase R-71 again; 35. Counter 2 3302, 1316 wide, en, Hamza; against 3304, ur, Ha
 - Connected flows: Today so far, To verify and Rider trips on 3302 show the right numbers. No amount is wrong anywhere.
 - What you expect to break next because of it: The tablet 3303 is a shared device too: probably the same. Not looked at.
 - 2026-12-31 00:45 written down
+- 2026-12-31 01:16 FOR THE LEAD: read, QA is right about what is seen. Cause: the tile and the page open with view-reports (StaffApp.tsx:1705), but the rows need view-audit-log, which a shared counter does not give; manager-live.ts then returns an empty list, and its comment says so on purpose ('the trail stays empty'). The same on main. 05 has no line that says the page must tell it, so by 12-Q72 it is new, and it has nothing to do with riders. My proposal: LATER for the 05 lane: without view-audit-log the page says 'Not allowed. Your role cannot use this screen on this device' and the tile shows no number. No amount is wrong. If you want it here, it goes behind the switch. Later, yes?
 
 ### Done
 
@@ -377,6 +366,7 @@ Phase R-71 again; 35. Counter 2 3302, 1316 wide, en, Hamza; against 3304, ur, Ha
 - **R-74** A major · money · **CLOSED** · Today so far, riders: 'Charge taken off him' is shown, but never the charge itself: a rider's debt cannot be followed on the report (CLOSED: QA on 8cf37720c, Today so far 3304 ur and its paper (en), the same amounts on both. Kashif 500 + 10,110 (4) - 40 - 60 - 300 - 8,370 = 1,840. Bilal 1,980 + 3,480 (2) - 100 - 1,740 - 3,480 = 140. Owais 100 + 3,480 (2) - 500 - 100 - 2,980 = 0. Junaid 100 - 40 - 60 = 0. All as in the ledger. My 6,795 for Kashif in this finding was wrong. The Z I see with 68.)
 - **R-75** A minor · **CLOSED** · Rider's phone: a double tap on 'Delivered' seems to do nothing: the second tap hits 'Back', which lies on the same spot of the next page (CLOSED: QA on 8cf37720c, browser phone 3313 ur, D248: double tap on Delivered opens 'how did they pay?' and it stays (1625); double tap on Cash and on 'I have the cash' too: delivered once, Rs 1,740 once in the ledger. The Android app gets it with the next APK, I look again there.)
 - **R-76** A minor · money · **CLOSED** · To verify, 'came from another number': a mistyped amount (Rs 16,750 for an order of Rs 1,575) is saved without the question, and Sana gets 'Give Rs 15,175 back' (CLOSED: QA on 8cf37720c, D242 (1,575), 3304 ur: 16,750 shows 'Rs 15,175 more' and asks 'Rs 16,750 for an order of Rs 1,575, is that right?' before anything is saved (1648, 1649). Corrected to 2,000: Rs 425 more, no question; Sana's open list on 3301 shows 'give Rs 425 back' by itself (1654). Then Sana asked for the 425, Hamza corrected to 1,575 and approved the old request: refused, 'something changed since the request, turn it down' (1660); after the refusal her row is a plain one again (1663). Drawer 212,241 = ledger, nothing given. Small, while that request waits: his card says 'seen Rs 1,575' and '425 back', her row says 1,575.)
+- **R-77** A minor · **LATER** · Old: To verify on an upright tablet: the list is a strip of about 290 of 800 px, amount and buttons are out of sight; a notice pushes the page down (LATER: old, small, no money: 05's To verify page, which 12r did not make. One line under Later in 12r-status.md for the 05 lane.)
 
 ### Last messages
 

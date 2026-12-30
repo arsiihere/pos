@@ -23,6 +23,7 @@ Last checked together by the lead (2026-12-30): typecheck of every package; the 
 - Machine: 4 cores, 16 GB; the line "Machine" below is the lead's.
 
 **Later (old, small, no money):**
+- To verify on an upright tablet (800x1280): list and totals stand side by side, amount and buttons only by scrolling sideways; a notice on top pushes the page down. Not in 12r's code. **05 lane**, from QA R-77.
 - The owner app's open day shows no riders and no door payments (**07 lane**, from R-34).
 - A wrong PIN on an Urdu counter says "Wrong PIN" in English: the hub's own text (`strings.ts` pin.wrong, **00**, from R-66).
 - "Close bill · already paid" on the desk shows "Enter", but with no method picked Enter goes to the search: only the tap closes. The same on `main`. Seen while mending R-30.
