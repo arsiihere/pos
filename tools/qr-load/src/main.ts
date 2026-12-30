@@ -10,12 +10,12 @@ import { folderProblem, portProblem } from './guards';
 import { startHub } from './hub';
 import { judge, p95, type Half, type HubNumbers, type PhoneNumbers, type StaffNumbers } from './measure';
 import { htmlPage, textPage } from './page';
-import { addressOf, PHONES, runPhones, type Control } from './phones';
+import { addressOf, MOST_PHONES, runPhones, type Control } from './phones';
 import { Staff } from './staff';
 import { now, sleep, type Logins, type Ports } from './util';
 
-// 02q T-20a, T-20 (plan 13c): the load proof. One command starts a hub of its own, staff and 200 phones, measures 10 minutes
-// without the phones and 10 with them, stops what it started and leaves one page. docs/runbooks/qr-load.md
+// 02q T-20a, T-20 (plan 13c): the load proof. One command starts a hub of its own, staff and 200 phones, measures 20 minutes
+// without the phones and 20 with them, stops what it started and leaves one page. docs/runbooks/qr-load.md
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const LOCAL = '127.0.0.1';
@@ -106,7 +106,7 @@ class Child {
 /** The phones ask the test's own small page what to do, from the same PC or from another. */
 async function phonesOver(control: string, patienceMs: number): Promise<void> {
   const base = new URL(control);
-  const ask = async (path: string, body?: unknown): Promise<{ phase: string; minutes: number; door: { host: string; port: number }; relay: number | null } | null> => {
+  const ask = async (path: string, body?: unknown): Promise<{ phase: string; phones: number; minutes: number; door: { host: string; port: number }; relay: number | null } | null> => {
     const r = await fetch(new URL(path, base), body === undefined ? {} : { method: 'POST', body: JSON.stringify(body) }).catch(() => null);
     return r?.ok === true ? ((await r.json()) as never) : null;
   };
@@ -131,7 +131,7 @@ async function phonesOver(control: string, patienceMs: number): Promise<void> {
       if ((await ask('/numbers', n)) === null) throw new Stop('The numbers of the phones could not be given to the test.');
     },
   };
-  await runPhones({ door: plan.door, relay: plan.relay === null ? null : { host: base.hostname, port: plan.relay } }, plan.minutes, c, say);
+  await runPhones({ door: plan.door, relay: plan.relay === null ? null : { host: base.hostname, port: plan.relay } }, plan.phones, plan.minutes, c, say);
 }
 
 interface Desk {
@@ -141,7 +141,7 @@ interface Desk {
   close(): void;
 }
 /** what the phones ask, and for a second computer the relay: one address of this PC per phone */
-async function openDesk(ports: Ports, minutes: number, second: boolean): Promise<Desk> {
+async function openDesk(ports: Ports, phones: number, minutes: number, second: boolean): Promise<Desk> {
   let ok1: () => void = none;
   let ok2: (n: PhoneNumbers) => void = none;
   const desk: Desk = { phase: 'staff', joined: new Promise((r) => (ok1 = r)), numbers: new Promise((r) => (ok2 = r)), close: none };
@@ -150,7 +150,7 @@ async function openDesk(ports: Ports, minutes: number, second: boolean): Promise
     req.on('data', (d: Buffer) => parts.push(d)).on('end', () => {
       if (req.method === 'POST' && req.url === '/joined') ok1();
       if (req.method === 'POST' && req.url === '/numbers') ok2(JSON.parse(Buffer.concat(parts).toString()) as PhoneNumbers);
-      res.setHeader('content-type', 'application/json').end(JSON.stringify({ phase: desk.phase, minutes, door: { host: LOCAL, port: ports.door }, relay: second ? ports.relay : null }));
+      res.setHeader('content-type', 'application/json').end(JSON.stringify({ phase: desk.phase, phones, minutes, door: { host: LOCAL, port: ports.door }, relay: second ? ports.relay : null }));
     });
   });
   const open = new Set<Socket>();
@@ -161,7 +161,7 @@ async function openDesk(ports: Ports, minutes: number, second: boolean): Promise
       const first = (from.read() as Buffer | null) ?? Buffer.alloc(0);
       const end = first.indexOf(10);
       const i = Number(/^PHONE (\d{1,3})$/.exec(first.toString('latin1', 0, Math.max(0, end)))?.[1] ?? NaN);
-      if (!(i < PHONES)) return void from.destroy();
+      if (!(i < phones)) return void from.destroy();
       const to = connect({ host: LOCAL, port: ports.door, localAddress: addressOf(i) });
       to.on('error', () => from.destroy());
       from.on('error', () => to.destroy());
@@ -184,16 +184,16 @@ async function openDesk(ports: Ports, minutes: number, second: boolean): Promise
 // ------------------------------------------------------------------------------------------- the test
 
 /** Does this PC let every phone have an address of its own? */
-const addressesWork = (): Promise<boolean> =>
+const addressesWork = (phones: number): Promise<boolean> =>
   new Promise((ok) => {
     const s = createTcp((c) => {
       const from = c.remoteAddress;
       c.destroy();
       s.close();
-      ok(from === addressOf(PHONES - 1));
+      ok(from === addressOf(phones - 1));
     });
     s.listen(0, LOCAL, () => {
-      connect({ host: LOCAL, port: (s.address() as { port: number }).port, localAddress: addressOf(PHONES - 1) }).on('error', () => (s.close(), ok(false)));
+      connect({ host: LOCAL, port: (s.address() as { port: number }).port, localAddress: addressOf(phones - 1) }).on('error', () => (s.close(), ok(false)));
     });
   });
 
@@ -215,7 +215,7 @@ function diskWrite(folder: string): number {
 
 async function main(): Promise<void> {
   const { values: v } = parseArgs({
-    options: { folder: { type: 'string' }, port: { type: 'string', default: '18080' }, minutes: { type: 'string', default: '10' }, orders: { type: 'string', default: '200' }, 'phones-only': { type: 'string' }, 'second-computer': { type: 'boolean', default: false } },
+    options: { folder: { type: 'string' }, port: { type: 'string', default: '18080' }, minutes: { type: 'string', default: '20' }, phones: { type: 'string', default: '200' }, orders: { type: 'string', default: '200' }, 'phones-only': { type: 'string' }, 'second-computer': { type: 'boolean', default: false } },
   });
   if (v['phones-only'] !== undefined) {
     say('This computer is only the phones. Leave this window open.');
@@ -224,8 +224,10 @@ async function main(): Promise<void> {
   }
   const minutes = Number(v.minutes);
   const orders = Number(v.orders);
+  const many = Number(v.phones);
   const port = Number(v.port);
   if (!(Number.isInteger(minutes) && minutes >= 2 && minutes <= 60)) throw new Stop('--minutes: 2 to 60.');
+  if (!(Number.isInteger(many) && many >= 100 && many <= MOST_PHONES)) throw new Stop(`--phones: 100 to ${MOST_PHONES}.`);
   if (!(orders >= 1 && orders <= 2000)) throw new Stop('--orders: 1 to 2000 an hour.');
   if (!(Number.isInteger(port) && port >= 1024 && port <= 65_000)) throw new Stop('--port: 1024 to 65000.');
   const ports: Ports = { staff: port, door: port + 1, control: port + 2, relay: port + 3 };
@@ -234,7 +236,7 @@ async function main(): Promise<void> {
   const folder = resolve(v.folder ?? join(HERE, `run-${stamp}`));
 
   for (const problem of [folderProblem(folder), ...(await Promise.all(Object.values(ports).map(portProblem)))]) if (problem !== null) throw new Stop(problem);
-  if (!(await addressesWork())) throw new Stop('This PC does not give each phone an address of its own (127.1.x.y), so nothing can be measured here. Nothing was started.');
+  if (!(await addressesWork(many))) throw new Stop('This PC does not give each phone an address of its own (127.1.x.y), so nothing can be measured here. Nothing was started.');
   mkdirSync(folder, { recursive: true });
   const disk = statfsSync(folder);
   if (disk.type === 0x01021994) throw new Stop('That folder is in memory, not on the disk. Choose a folder on the real disk.');
@@ -259,7 +261,7 @@ async function main(): Promise<void> {
       say("Starting the test's own hub with a demo restaurant ...");
       const hub = child('hub');
       const { logins, sqlite } = await hub.start<{ logins: Logins; sqlite: string }>({ role: 'hub', folder: join(folder, 'hub'), ports });
-      desk = await openDesk(ports, minutes, second);
+      desk = await openDesk(ports, many, minutes, second);
       if (second) {
         say('On the second computer, start now (one of these addresses is this PC in your network):');
         for (const a of Object.values(networkInterfaces()).flat()) if (a?.family === 'IPv4' && !a.internal) say(`    --phones-only http://${a.address}:${ports.control}`);
@@ -283,7 +285,7 @@ async function main(): Promise<void> {
       desk.phase = 'join';
       say(second ? 'Waiting for the phones of the second computer (at most 10 minutes) ...' : 'The phones come in ...');
       if ((await Promise.race([desk.joined.then(() => true), sleep(10 * 60_000).then(() => false), staff.failed, hub.failed, phonesFailed])) === false) throw new Stop('The phones did not come.');
-      say(`Part 2 of 2: ${minutes} minutes with ${PHONES} phones ...`);
+      say(`Part 2 of 2: ${minutes} minutes with ${many} phones ...`);
       const { numbers } = desk;
       let n: PhoneNumbers | null = null;
       const withPhones = await half((desk.phase = 'measure', Promise.race([numbers.then((x) => (n = x)), sleep((minutes + 2) * 60_000)])));

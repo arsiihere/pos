@@ -4,10 +4,11 @@ import type { PhoneNumbers } from './measure';
 import { BIG_CART, CODES, DEAL_ID, ITEMS, PHONE_TABLES, rng } from './restaurant';
 import { count, every, newId, now, round, sleep } from './util';
 
-// 02q T-20: 200 phones, over HTTP as the page speaks. Every phone has an address of its own, so the limits of §7.1 stand as on
+// 02q T-20: 200 phones (or as many as --phones says), over HTTP as the page speaks. Every phone has an address of its own, so the limits of §7.1 stand as on
 // a real evening: on the same PC 127.1.x.y; from a second computer through the test's relay, which gives the address.
 
-export const PHONES = 200;
+/** the hub takes 2400 sockets, six a phone */
+export const MOST_PHONES = 400;
 const SCANS = 60;
 const TAPS_A_SECOND = 5;
 const SENDS_A_MINUTE = 20;
@@ -182,13 +183,13 @@ export interface Control {
   numbers(n: PhoneNumbers): Promise<void>;
 }
 
-export async function runPhones(way: Way, minutes: number, control: Control, say: (s: string) => void): Promise<void> {
+export async function runPhones(way: Way, many: number, minutes: number, control: Control, say: (s: string) => void): Promise<void> {
   const n: PhoneNumbers = {
-    where: way.relay === null ? 'this PC' : 'a second computer', wanted: PHONES, joined: 0, streams_open_min: PHONES, streams_lost: 0, scans: 0, videos: 0, big_sends: 0, cart: [], quote: [], send: [],
+    where: way.relay === null ? 'this PC' : 'a second computer', wanted: many, joined: 0, streams_open_min: many, streams_lost: 0, scans: 0, videos: 0, big_sends: 0, cart: [], quote: [], send: [],
     wanted_taps: minutes * 60 * TAPS_A_SECOND, wanted_sends: minutes * SENDS_A_MINUTE, taps: 0, sends: 0, sent_ok: 0, calls: 0, bills: 0, refused: {}, broken: {},
   };
   const tables: Table[] = PHONE_TABLES.map((id) => ({ id, phones: [], lines: [], rounds: 0, busy: false, big: 0 }));
-  const all = Array.from({ length: PHONES }, (_, i) => {
+  const all = Array.from({ length: many }, (_, i) => {
     // the last 60 scan while it is measured; the two big tables are there from the start
     const t = i < BIG_TABLES.length ? tables[50 + i]! : tables[i % 50]!;
     return new Phone(i, t, way, n);
@@ -201,8 +202,8 @@ export async function runPhones(way: Way, minutes: number, control: Control, say
   };
 
   await control.waitFor('join');
-  say(`${PHONES - SCANS} phones sit down ...`);
-  const early = all.slice(0, PHONES - SCANS);
+  say(`${many - SCANS} phones sit down ...`);
+  const early = all.slice(0, many - SCANS);
   const waiting: Array<Promise<unknown>> = [];
   await every(300, early.length * 300, (at) => void waiting.push(enter(early[at / 300]!)));
   await Promise.all(waiting);
@@ -288,7 +289,7 @@ export async function runPhones(way: Way, minutes: number, control: Control, say
   const before = tables.reduce((a, t) => a + t.rounds, 0);
   const work: Array<Promise<unknown>> = [];
   const go = (p: Promise<unknown>): void => void work.push(p);
-  const late = all.slice(PHONES - SCANS);
+  const late = all.slice(many - SCANS);
   let k = 0;
   let films = 0;
   await every(100, forMs, (at) => {

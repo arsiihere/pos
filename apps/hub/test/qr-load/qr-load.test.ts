@@ -29,11 +29,25 @@ describe('[02q T-20] the count', () => {
     expect(p95([])).toBeNull();
   });
 
-  it('passes at 1.2 times and no more, for each of the two commands', () => {
-    const before = half(steady(100), steady(50));
-    expect(judge(before, half(steady(120), steady(60)), phones()).verdict).toBe('PASS');
-    expect(judge(before, half(steady(121), steady(60)), phones()).verdict).toBe('FAIL');
-    expect(judge(before, half(steady(100), steady(61)), phones()).verdict).toBe('FAIL');
+  it('passes at 1.2 times or 30 ms more, whichever allows more, for each of the two commands', () => {
+    const verdict = (a: [number, number], b: [number, number]) => judge(half(steady(a[0]), steady(a[1])), half(steady(b[0]), steady(b[1])), phones()).verdict;
+    // short ones: 30 ms more
+    expect(verdict([20, 15], [50, 45])).toBe('PASS');
+    expect(verdict([20, 15], [51, 15])).toBe('FAIL');
+    expect(verdict([20, 15], [20, 46])).toBe('FAIL');
+    // long ones: 1.2 times
+    expect(verdict([500, 400], [600, 480])).toBe('PASS');
+    expect(verdict([500, 400], [601, 400])).toBe('FAIL');
+    expect(verdict([500, 400], [500, 481])).toBe('FAIL');
+  });
+
+  it('says both numbers and what was allowed, and how many phones there were', () => {
+    const a = half(steady(20), steady(15));
+    const many = phones({ wanted: 300, joined: 300, streams_open_min: 300 });
+    const pass = judge(a, half(steady(44), steady(16)), many).reasons.join(' ');
+    for (const words of ['300 phones', '44 ms', '20 ms', '50 ms', '16 ms', '15 ms', '45 ms']) expect(pass).toContain(words);
+    const fail = judge(a, half(steady(80), steady(16)), many).reasons.join(' ');
+    for (const words of ['300 phones', '80 ms', '20 ms', '50 ms']) expect(fail).toContain(words);
   });
 
   it('one refused or broken staff command fails it, in either half', () => {
@@ -60,7 +74,7 @@ describe('[02q T-20] the count', () => {
 
   it('the page says the verdict and the numbers, as HTML and as text', () => {
     const a = half(steady(10), steady(10));
-    const r = { judged: judge(a, a, phones({ refused: { 'cart <b>': 2 } })), without: a, with: a, phones: phones({ refused: { 'cart <b>': 2 } }), minutes: 10, orders_an_hour: 200, disk_write_p95_ms: 3, sqlite: 'wal, synchronous 2', build: 'abc', system: 'Windows, 4 cores, 8 GB', phones_from: 'this PC' as const };
+    const r = { judged: judge(a, a, phones({ refused: { 'cart <b>': 2 } })), without: a, with: a, phones: phones({ refused: { 'cart <b>': 2 } }), minutes: 20, orders_an_hour: 200, disk_write_p95_ms: 3, sqlite: 'wal, synchronous 2', build: 'abc', system: 'Windows, 4 cores, 8 GB', phones_from: 'this PC' as const };
     expect(textPage(r)).toContain('PASS');
     expect(textPage(r)).not.toContain('short try');
     expect(textPage({ ...r, minutes: 2 })).toContain('short try');

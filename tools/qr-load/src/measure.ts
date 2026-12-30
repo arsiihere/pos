@@ -1,7 +1,9 @@
 // 02q T-20a, T-20: what was counted, and PASS or FAIL. Pure.
 
-/** the longest a staff command may take with the phones, against without */
-export const LIMIT = 1.2;
+/** what a staff command may take with the phones: 1.2 times as long as without, or 30 ms more, whichever allows more */
+export const TIMES = 1.2;
+export const MORE_MS = 30;
+export const allowed = (without: number): number => Math.max(without * TIMES, without + MORE_MS);
 
 export interface StaffNumbers {
   /** ms from the request to the answer, as the device waits */
@@ -65,11 +67,14 @@ export interface Judged {
   ratio: { SubmitOrder: number | null; CloseSplit: number | null };
 }
 
+const whole = (ms: number): string => `${ms.toFixed(0)} ms`;
+
 /** 95 of 100 of what was asked of the phones must have happened, else a good number says nothing */
 const ENOUGH = 0.95;
 
 export function judge(without: Half, withPhones: Half, phones: PhoneNumbers | null): Judged {
   const failed: string[] = [];
+  const good: string[] = [];
   const missing: string[] = [];
   const ratio: Judged['ratio'] = { SubmitOrder: null, CloseSplit: null };
   for (const [command, words] of [['SubmitOrder', 'Sending an order'], ['CloseSplit', 'Closing a bill']] as const) {
@@ -78,7 +83,8 @@ export function judge(without: Half, withPhones: Half, phones: PhoneNumbers | nu
     if (a === null || b === null) missing.push(`${words}: not done often enough to say anything.`);
     else {
       ratio[command] = b / a;
-      if (b > a * LIMIT) failed.push(`${words} takes the staff ${(b / a).toFixed(2)} times as long with 200 phones (allowed: ${LIMIT}).`);
+      const says = `${words} takes the staff ${whole(b)} with the phones and ${whole(a)} without them (allowed: ${whole(allowed(a))}).`;
+      (b > allowed(a) ? failed : good).push(says);
     }
   }
   const errors = sum(without.staff.errors) + sum(withPhones.staff.errors);
@@ -98,7 +104,8 @@ export function judge(without: Half, withPhones: Half, phones: PhoneNumbers | nu
     const calls = phones.cart.length + phones.quote.length + phones.send.length;
     if (sum(phones.broken) > calls * 0.01) missing.push(`Phones got no answer ${sum(phones.broken)} times.`);
   }
-  if (failed.length > 0) return { verdict: 'FAIL', reasons: [...failed, ...missing], ratio };
+  const many = phones === null ? [] : [`The test ran with ${phones.wanted} phones.`];
+  if (failed.length > 0) return { verdict: 'FAIL', reasons: [...failed, ...missing, ...many], ratio };
   if (missing.length > 0) return { verdict: 'NOT MEASURED', reasons: missing, ratio };
-  return { verdict: 'PASS', reasons: ['With 200 phones the staff work as fast as without them (at most 1.2 times as long), and no staff command failed.'], ratio };
+  return { verdict: 'PASS', reasons: [...good, 'No staff command failed.', ...many], ratio };
 }

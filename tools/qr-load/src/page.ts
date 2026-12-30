@@ -1,4 +1,4 @@
-import { p95, sum, type Half, type Judged, type PhoneNumbers } from './measure';
+import { allowed, MORE_MS, p95, sum, TIMES, type Half, type Judged, type PhoneNumbers } from './measure';
 
 // 02q T-20: one plain page. No names, addresses or keys in it.
 
@@ -24,9 +24,13 @@ function rows(r: Result): Array<[string, string, string]> {
   const { without: a, with: b, phones: p } = r;
   const both = (name: string, f: (h: Half) => string): [string, string, string] => [name, f(a), f(b)];
   const only = (name: string, v: string): [string, string, string] => [name, '', v];
+  const limit = (c: 'SubmitOrder' | 'CloseSplit'): string => {
+    const x = p95(a.staff[c]);
+    return x === null ? '' : `; allowed ${ms(allowed(x))}`;
+  };
   return [
-    both('Staff SubmitOrder, p95', (h) => `${ms(p95(h.staff.SubmitOrder))} (${h.staff.SubmitOrder.length} times)`),
-    both('Staff CloseSplit, p95', (h) => `${ms(p95(h.staff.CloseSplit))} (${h.staff.CloseSplit.length} times)`),
+    both('Staff SubmitOrder, p95', (h) => `${ms(p95(h.staff.SubmitOrder))} (${h.staff.SubmitOrder.length} times)${h === b ? limit('SubmitOrder') : ''}`),
+    both('Staff CloseSplit, p95', (h) => `${ms(p95(h.staff.CloseSplit))} (${h.staff.CloseSplit.length} times)${h === b ? limit('CloseSplit') : ''}`),
     both('Other staff commands (kitchen, payment, table), p95', (h) => `${ms(p95(h.staff.other))} (${h.staff.other.length} times)`),
     both('Staff errors', (h) => list(h.staff.errors)),
     both("Longest pause of the hub's loop", (h) => ms(h.hub.longest_pause_ms)),
@@ -49,7 +53,8 @@ function rows(r: Result): Array<[string, string, string]> {
 }
 const facts = (r: Result): string[] => [
   `${r.minutes} minutes without phones, then ${r.minutes} minutes with them. Staff: ${r.orders_an_hour} orders and bills an hour, in both halves.`,
-  ...(r.minutes < 10 ? ['A short try: PASS or FAIL counts only with 10 minutes or more.'] : []),
+  ...(r.minutes < 20 ? ['A short try: PASS or FAIL counts only with 20 minutes or more.'] : []),
+  `Allowed for the staff's SubmitOrder and CloseSplit, p95: ${TIMES} times as long as without phones, or ${MORE_MS} ms more, whichever allows more.`,
   `The phones came from ${r.phones_from}.${r.phones_from === 'this PC' ? ' They took part of its processor, so the real evening is a little easier.' : ''}`,
   `Disk: one safe write takes ${r.disk_write_p95_ms.toFixed(1)} ms (p95). SQLite: ${r.sqlite}.`,
   `${r.system}. Build ${r.build}.`,

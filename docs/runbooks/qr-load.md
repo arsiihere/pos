@@ -1,6 +1,6 @@
 # Runbook: load test of Table QR ordering (02q T-20a, T-20)
 
-One question: do 200 guests' phones slow the staff down on the restaurant's PC? The test takes about 25 minutes. Plan one hour, with the restaurant **closed**.
+One question: do 200 guests' phones slow the staff down on the restaurant's PC? The test takes about 45 minutes. Plan one hour, with the restaurant **closed**.
 
 It is a program of its own. It starts its own hub with an invented restaurant, in its own new folder and on its own ports (18080 to 18083). It does not open, read or stop the restaurant's hub, its data, its service or its printers, and it uses no internet. Do not run it while staff work: it takes the processor and the disk from them.
 
@@ -26,14 +26,14 @@ Then leave the PC alone until the end. Do not close the black window.
 |---|---|
 | Starting the test's own hub ... | a few seconds |
 | Warming up | 1 minute |
-| Part 1 of 2: 10 minutes without phones | 10 minutes |
+| Part 1 of 2: 20 minutes without phones | 20 minutes |
 | The phones come in ... | 1 minute |
-| Part 2 of 2: 10 minutes with 200 phones | 10 minutes |
+| Part 2 of 2: 20 minutes with 200 phones | 20 minutes |
 | PASS, FAIL or NOT MEASURED, and where the result is | |
 
 The result is `result.html` in the new folder `run-<date>-<time>` beside `start.cmd`. Open it with a double click.
 
-- **PASS**: with the phones, sending an order and closing a bill take the staff at most 1.2 times as long as without, and no staff command failed.
+- **PASS**: with the phones, sending an order and closing a bill each take the staff at most 1.2 times as long as without, or at most 30 ms more, whichever allows more, and no staff command failed. The page says both times and what was allowed. Nobody feels 30 ms.
 - **FAIL**: they take longer, or something failed. No guest scans a code before this is repaired.
 - **NOT MEASURED**: the test did not run as it should; the page says why. Run it once more. It is not a pass.
 
@@ -68,4 +68,4 @@ node tools/qr-load/build.mjs win32
 
 It makes `tools/qr-load/dist/qr-load-windows.zip`; `linux` makes the Linux one (start with `./start.sh`). Node comes from nodejs.org and is checked against its published sums. `--test` takes the running Node instead, for a try on the build machine.
 
-Options for a try: `--minutes 2` (at least 2), `--orders 200` (staff orders an hour), `--port`, `--folder`. A result counts only with the 10 minutes and on the restaurant's PC.
+Options for a try: `--minutes 2` (each half, at least 2), `--phones 300` (100 to 400; without it 200), `--orders 200` (staff orders an hour), `--port`, `--folder`. A result counts only with the 20 minutes and on the restaurant's PC.
