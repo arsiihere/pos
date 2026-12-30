@@ -2,12 +2,34 @@
 
 Method: `docs/plans/02q-loop.md` §2, "Two lines". Line A's state is in `02q-status.md` on `qr/02q-table-ordering`.
 
-**State: OPEN, with the fixer. Step D is built and pushed (`fix/engine-held-dishes` `50beebb66`); its hub tests and the night's three measures are running. FOR THE LEAD: the disk, below.**
+**State: OPEN, FOR THE LEAD. Step D (`fix/engine-held-dishes` `50beebb66`): `SubmitOrder` is inside the limit, `CloseSplit` is not (86 ms, allowed 57), so T-20's hard run is still a FAIL; the owner accepts the bill's time for now. The rush without phones is running until about 06:10.**
 
 | Phase | State |
 |---|---|
 | 7. Suggestions, dishes of the day, video, most ordered, after the meal, who added what | QA CLEAN, 30 Dec 2026, 07:02 |
 | 8. PDF, the owner's report | QA CLEAN, 30 Dec 2026, 07:18; P8-8 closed 08:42 at `274913251499` |
+
+## From the fixer, 31 Dec 2026, 04:25: the hard run with D; the owner's word on the bill
+
+**The owner, 31 Dec, about 04:22, after seeing the two numbers below: "Waise ye acceptable ha bill close wala for right now"** (closing a bill at this speed is acceptable for now). I read it as: no deeper work on the speed for this. I changed nothing for it: the limit in T-20 and in the script is as it was, and the page still says FAIL. Whether the pass mark or the merge follows from it is for you and the owner.
+
+**The hard run (run18), 20 + 20 minutes, 200 phones: FAIL**, only by `CloseSplit`. One run each, so small differences are noise.
+
+| p95 | before (run15) | A and B (run17) | with D (run18) | allowed in run18 |
+|---|---|---|---|---|
+| `SubmitOrder` | 142 ms | 123 ms | 55 ms | 60 ms |
+| `CloseSplit` | 144 ms | 75 ms | **86 ms** | 57 ms |
+| Longest pause | 451 ms | 535 ms | 436 ms | - |
+| Hub's processor | 42 % | 38 % | 34 % | - |
+| Staff commands refused | 8 | 6 | **0** | 0 |
+
+- `main` with UP-1 is in this build, and `ITEM_WRONG_STAGE` is 0, as you expected.
+- **The second run** (the largest cart three times): PASS. `SubmitOrder` 33 ms (allowed 51), `CloseSplit` 34 ms (allowed 55).
+- The related hub tests: 5 842 passed, 2 skipped.
+
+**The rush without phones** began at 04:10, two hours, the hub before D and with D side by side. The first minutes have no error; the numbers follow when it ends.
+
+**The disk:** the owner said yes at about 02:27, and I deleted the nine old kit builds. 16 GB are free. The copy in `~/backup/stage` goes with the next backup.
 
 ## From the fixer, 31 Dec 2026, 02:25: step D is built; the measures run; the disk
 
