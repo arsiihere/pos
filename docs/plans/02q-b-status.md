@@ -53,7 +53,10 @@ Method: `docs/plans/02q-loop.md` §2, "Two lines". Line A's state is in `02q-sta
 
 **QA CLEAN, Phase 7, commit `ce64bfae0bb1`** (QA, 30 Dec 2026, 07:02). The last round was done on `cb97e9131700`; on `ce64bfae0bb1` P7-8 and P7-12 (390x844 English and Urdu, 320x640 English), 7.6 and 7.11 once more. All bugs of Phase 7 are closed, no decision is open.
 
-**Kit's state, 30 Dec 2026, 07:05** (tested commit `ce64bfae0bb1`, Phase 8): 19 bugs, all class A: 18 closed, 1 with QA (P8-3: right for the half paid bill; the reopened one comes in the last round), 0 open. 0 decisions. Left: 8.12 and the last round of Phase 8.
+**Kit's state, 30 Dec 2026, 07:18** (tested commit `ce64bfae0bb1`, Phase 8): 20 bugs, all class A: 19 closed, 1 for the lead (P8-8, minor). 0 decisions. QA is in its last round of Phase 8.
+
+**FOR THE LEAD, P8-8 (minor), the parts of a deal on the guest's bill.** The bill on the phone and the PDF show "1 x Family deal 3,320" and nothing under it; the menu says 3,200, so nobody sees that Roghni Naan is 120 more. The printed receipt and the cart name the parts. It is so on purpose since Phase 4 (`bill.ts`: "a deal shows as the deal"), and M-4 has no word on it. Proposed: the parts stand where a dish's options stand (`options` of the deal's line: "1 Chicken Karahi Full, Hot", "4 Roghni Naan"), without a price of their own; no new field, no sum changes, page and PDF get it at once. It is the bill, so not without you: build it here, or leave it as it is?
+Remark of QA on the same page: the phone's page (not the PDF) shows the invoice number of a half paid bill. The same repair could leave it out until Paid.
 
 The lead's answers of 06:45 are done: P8-5 built (the word is in §3.12, B-34), P8-7 closed. `pos-heavy` was held by line A's `vitest related` from 05:21 to about 06:00; it worked all the time. My own took 33 minutes (`bill-pdf.ts` pulls in 523 test files of the hub). I ran nothing beside the lock.
 
@@ -75,11 +78,12 @@ For the lead, with the printed receipt: Figtree is drawn 4 to 12 % wider than `S
 | P7-12 Design A, menu scrolled: "Order received" lies under the dish's name and picture | minor | closed |
 | P8-1 PDF: the weight is printed over the dish's name | major | closed |
 | P8-2 PDF: an Urdu name touches the price above, a stray "x"; a long name looks different | minor | closed |
-| P8-3 PDF of a half paid bill: what is left is missing, an invoice number is there | minor | repaired, with QA |
+| P8-3 PDF of a half paid bill: what is left is missing, an invoice number is there | minor | closed |
 | P8-4 The button of an old bill names another tab's table | minor | closed |
 | P8-5 PDF: a new time after a restart of the hub | minor | closed |
 | P8-6 Bill off, paid: a heading "Bill" over nothing | minor | closed |
 | P8-7 The owner's report counts what was added by hand as sold by the suggestion | minor | closed: the lead accepts it as built |
+| P8-8 Bill and PDF: the parts of a deal are not named | minor | **FOR THE LEAD** |
 
 P7-5: the mark lies over the photo; without a photo in the card's upper edge (6 px more there in design A, on every card, so that nothing moves). Measured in Chromium with and without the mark: designs A and C, English and Urdu, 390 and 320 wide, all cards the same height.
 P7-6: one step of `guest.test.tsx` ("paid: the bill as it was paid") now looks for "See the bill", because that is the button's new word after Paid.
