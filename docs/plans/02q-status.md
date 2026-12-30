@@ -32,10 +32,17 @@ Method: `docs/plans/02q-loop.md`. The lead writes this file until `READY FOR QA`
 | P6-7 | A, **major** | Ticket: English words with a comma or figure in an Urdu note change places | FIXED `e1b088e81`, for QA |
 | P6-8 | A, minor | The photo's button is the browser's own | FIXED `f7ec977a8`, for QA |
 | P6-9 | A, minor | A phone number beside Urdu stands the wrong way round | FIXED phones: `1ff0cd93b`; kitchen screen: LATER, see below, for QA |
+| P6-10 | A, minor | Urdu page: an English description is cut at its front | FIXED, for QA; its box has the direction of its words |
+| P6-11 | A, minor | Design C at 320: "added by" without the name, "Chicke / n" | FIXED, for QA; the count is one under the other there |
+| P6-12 | A, **major** | Table QR: a one-tap button whose dish is archived stops every Save, no word which | FIXED, for QA; the field is red, says why and comes under the finger |
+| P6-13 | A, minor | A hub without power: the phone is silent for 50 s | FIXED, for QA; no answer and no sign on the line for 4 s = "Reconnecting...", + and Send off |
+| P6-14 | minor | After Remake the guest reads the dish twice, a line of 0 in the bill, no word why | **FOR THE LEAD**, below |
 
 **Tested commit now: `1ff0cd93b7cb`.** Each repair has a test that was red first; design C is measured in `02q-journey.spec.ts`: no word on a plate, none broken, 180 to 390 px, both directions. Scenarios with a result on `80af2ff666c1`: 1 to 12 and 15; open: 13, 14. No Decision is open.
 
 **QA's remarks, no bugs, for the lead:** Table QR's Save stands only at the end of a long page; with the cloud away the photo field says in red that it did not work and still "Kept already" above it; an emoji is left out on paper without a sign; "without one the dish stands there in colour" is not so in design C. Repaired without a bug number: four one-tap buttons slide to the side instead of folding into three lines; the tall strokes of an Urdu note's first line are whole on paper.
+
+**FOR THE LEAD, P6-14 (your point (b)):** true, and the money is right (the new plate costs 0, phone = desk). 02q says nothing of Remake: Our table shows the plate that went back as "Served" and the new one "In the queue", the bill has a line "Fish (per kg) 0". My proposal: the plate that went back is not shown in Our table; the new line says "made again" and the bill "made again, no charge"; the round's time is the new plate's. That is new words and a field in the guest's view, so it needs a row in 3.6 / 3.8. Also seen: the staff's screens say "weight pending" on the new line, where nobody can or must enter one (older than 02q). QA on (a): not seen, the open bill followed each time (part payments, equal split, a new round); if you know the steps, please write them. (c), (d) = P6-10, P6-11. (e) true and harmless: the menu stands where it was.
 
 **LATER (`main` has it too):** the kitchen screen shows a waiter's note "0300 1234567" beside Urdu as "1234567 0300" (P6-9). The phones and the paper are right.
 
