@@ -40,6 +40,22 @@ M-1 to M-4 are repaired on `fix/02q-old-faults`, commit **`7e10c6c91923`**; M-5 
 
 ## Phase 6, the fixer
 
+**KIT READY, Phase 6, 30 Dec 2026, 09:27, at `76e8313d78ad`** (with Phases 7 and 8), fresh reset: the closed day, P6-10, P6-13, P6-14, P6-17, P6-18, P6-19, then QA CLEAN.
+
+**FOR THE LEAD, money check 2 on `7e10c6c91923` (QA, 30 Dec 09:25): the MONEY is clean; NOT "QA CLEAN", because M-2 is only half repaired.** Every word is in the kit (Bugs M-1 to M-7, scenarios 31 to 34).
+
+| Bug | Class | What | State |
+|---|---|---|---|
+| M-2 | A, **major** | The manager hears "Ready to serve" at once now, and is quiet while the order taker or a second waiter is there; a takeaway as before. **Still wrong:** (1) it is not in the inbox of the one who hears it for somebody else (Imran for G1, looked again after 7 minutes, on 3004 and 3007; Bilal for Kamran's G3); (2) the banner names no table and no dish, Bilal's own says "G1, 1 dish" (01d DN-16(a)). QA's guess: only the row with `for_staff_id` set, `cardRule` gives the lock line only. Tried twice | REOPENED, the lead |
+| M-6 | A, minor | A void asked while the bill is open and Cash chosen: the open bill does not hear of it, Final bill stays green and takes the money, then the close is refused (2,314 cash, 2,095 card). PC-1: no payment is sent while there is a block. Opened after the void it is right. Nothing is lost, the give-back of M-1 closes it | new, the lead |
+| M-7 | A, minor | Kitchen screen: a long dish name runs out of the red "not started" card at the right, over its neighbour (beside LF-2, near P1-40) | new, `main`'s, Later |
+| M-1, M-3, M-4, M-5 | | give back in cash (547) and by card (496), once, a mistaken one taken back with the manager's yes; PC-7 in cash and by card and the old words; "Dine-in" with Ready and time; the reasons in Urdu; the rounding | CLOSED |
+
+- **Once more, OK:** RT-1 2,079 = 1,522 + 557; P1-4 fish not weighed takes nothing, then 2,497; P1-18 696, change 304; LF-2 at 1316x898 and 1280x800. Drawers: Sana 14,449, Imran 7,314, difference 0 for both.
+- **Not tested:** LF-2 at 1920x1080 (the server's display is smaller), a table that is really abandoned (M-3), the reason "tax not set" (M-4).
+- **QA's remarks, taste:** "Give change" stays big above "Give back"; the totals say "already paid 1,767" while 2,314 was paid; the approval on the Urdu manager's phone has English PIN lines; a white scrollbar on the dark kitchen screen.
+- QA looks at M-2 again at once when you name a commit; the change of the kit takes about 3 minutes.
+
 **KIT READY, money check 2, 30 Dec 2026, 08:46, at `7e10c6c91923`**, `base-main` built anew from it, a second counter on 3007 for PC-7. QA had finished its last round of Phase 6 before. Next in the kit: `89805d73c12e` with a reset (P6-10, P6-13, P6-14, P6-17, P6-18 and the closed day).
 
 **KIT READY, 30 Dec 2026, 07:52, at `6b2c0e4223c3`**, fresh reset: P6-10 to P6-13, P6-15 and P6-16 are with QA. Before the push: typecheck, lint, the guest, Table QR and cloud tests of the repairs, all of `apps/client/test`, `packages/domain` and the note picture (7,277 green), the phones' journey in the browser (2 of 2). Then QA: the closed day, the last round. The money check is over here, its results are below.
