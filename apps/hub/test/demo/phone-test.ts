@@ -39,14 +39,14 @@ const menu: BranchConfig = {
   categories: [...base.categories, category('DEMO_BBQ', 'BBQ', 90), category('DEMO_DRINKS', 'Drinks', 91)],
   items: [
     ...base.items,
-    dish('DEMO_1', 'Seekh kebab', 960, 'DEMO_BBQ', 1, 'Four skewers, for two people'),
+    { ...dish('DEMO_1', 'Seekh kebab', 960, 'DEMO_BBQ', 1, 'Four skewers, for two people'), companions: [{ item_id: 'I_NAAN', quantity: 4 }, { item_id: 'DEMO_4', quantity: 2 }] },
     dish('DEMO_2', 'Malai boti', 1150, 'DEMO_BBQ', 2),
     dish('DEMO_3', 'Chicken tikka', 620, 'DEMO_BBQ', 3),
     dish('DEMO_4', 'Lassi', 250, 'DEMO_DRINKS', 1, 'Sweet or salted'),
     dish('DEMO_5', 'Doodh patti', 180, 'DEMO_DRINKS', 2),
     dish('DEMO_6', 'Fresh lime', 220, 'DEMO_DRINKS', 3),
   ],
-  table_qr: SnapshotTableQrSchema.parse({ enabled: true, template: process.env.TEMPLATE ?? 'bands', show_item_time: process.env.TIMES !== undefined, note_chips: [{ chip_id: 'mild', en: 'Less spicy', ur: 'کم مرچ', allergy: false }, { chip_id: 'nuts', en: 'No nuts', ur: 'میوہ نہیں', allergy: true }], shortcuts: [{ shortcut_id: 'water', kind: 'call', name_en: 'Water', name_ur: 'پانی', icon: 'water' }, { shortcut_id: 'clean', kind: 'call', name_en: 'Clean the table', name_ur: 'میز صاف کریں', icon: 'clean' }, { shortcut_id: 'roti', kind: 'order', name_en: '4 naan', name_ur: '4 نان', icon: '', item_id: 'I_NAAN', quantity: 4 }] }),
+  table_qr: SnapshotTableQrSchema.parse({ enabled: true, template: process.env.TEMPLATE ?? 'bands', show_item_time: process.env.TIMES !== undefined, highlights: [{ item_id: 'DEMO_2', windows: [] }, { item_id: 'DEMO_4', windows: [] }], repeat_category_ids: [naan.category_id, 'DEMO_DRINKS'], after_meal_item_id: 'DEMO_5', note_chips: [{ chip_id: 'mild', en: 'Less spicy', ur: 'کم مرچ', allergy: false }, { chip_id: 'nuts', en: 'No nuts', ur: 'میوہ نہیں', allergy: true }], shortcuts: [{ shortcut_id: 'water', kind: 'call', name_en: 'Water', name_ur: 'پانی', icon: 'water' }, { shortcut_id: 'clean', kind: 'call', name_en: 'Clean the table', name_ur: 'میز صاف کریں', icon: 'clean' }, { shortcut_id: 'roti', kind: 'order', name_en: '4 naan', name_ur: '4 نان', icon: '', item_id: 'I_NAAN', quantity: 4 }] }),
 };
 
 const hub = await createTestHub();
@@ -59,6 +59,13 @@ hub.deps.writer.run((tx) =>
     Object.entries(CODES).map(([table_id, code]) => ({ stream_type: 'table', stream_id: table_id, event_type: 'TableQrCodeSet', schema_version: 1, payload: { table_id, code, by_staff_id: 'S_MGR' }, occurred_at: tx.clock.branchNow(), actor_id: 'S_MGR', device_id: 'D1' }) as unknown as EventDraft),
   ),
 );
+// SERVE=1: what is sent stands on the table a moment later (the page after the meal)
+if (process.env.SERVE !== undefined) {
+  setInterval(() => {
+    const open = hub.deps.db.prepare('SELECT order_id, json_group_array(order_item_id) AS ids FROM order_lines WHERE served_at IS NULL GROUP BY order_id').all() as Array<{ order_id: string; ids: string }>;
+    for (const o of open) hub.deps.writer.run((tx) => void tx.append([{ stream_type: 'order', stream_id: o.order_id, event_type: 'ItemServed', schema_version: 1, payload: { order_item_ids: JSON.parse(o.ids), source: 'tap' }, occurred_at: tx.clock.branchNow(), actor_id: 'S_MGR', device_id: 'D1' } as unknown as EventDraft]));
+  }, 1_000);
+}
 // the test hub's clock stands still: here it goes with the real one
 const mono = (): number => Number(process.hrtime.bigint() / 1_000_000n);
 const from = { hub: hub.clock.branchNow(), real: mono() };

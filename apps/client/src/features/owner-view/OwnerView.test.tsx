@@ -2242,6 +2242,12 @@ describe("[02q X-10a, 07 §8 Sales] orders from guests' phones", () => {
       return q('[data-card="order-type"] [data-qr]')?.textContent ?? null;
     };
     expect(await at({ rounds: 12, sales_minor: 1_420_000 })).toMatch(/12 orders, Rs.14,200, tax not counted/);
+    expect(q('[data-suggestions]')).toBeNull();
+    m.unmount();
+    m = mount();
+    const [from, item] = Object.keys(SALES.names.items) as [string, string];
+    await at({ rounds: 1, sales_minor: 1, suggestions: [{ from_item_id: from, item_id: item, shown: 40, units: 12, sales_minor: 144_000 }] });
+    expect(q('[data-suggestions] li')?.textContent).toMatch(new RegExp(`${SALES.names.items[from]} → ${SALES.names.items[item]}: shown 40 times, 12 sold, Rs.1,440`));
     for (const none of [null, undefined]) {
       m.unmount();
       m = mount();

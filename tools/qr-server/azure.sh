@@ -3,6 +3,8 @@
 # docs/runbooks/qr-server.md. Made from tools/qa-server/azure.sh (08e); it never touches the server of 08e.
 #   bash azure.sh            look for a size and region that fit, show the cost, create the server
 #   bash azure.sh status     how far the setup on the server is
+#   bash azure.sh line-b     a second fixer and QA on the SAME server (costs nothing more); stops by itself if there is no room
+#   bash azure.sh status-b   how far the setup of line B is
 #   bash azure.sh restart    restart the server
 #   bash azure.sh night      Azure switches the server off every night at 3:00 (Karachi) by itself; off costs only the disk and the address
 #   bash azure.sh stop       switch it off now       bash azure.sh start   switch it on again (same address, nothing is lost)
@@ -120,6 +122,9 @@ finish() {
 case "${1:-}" in
   '') main ;;
   status) free_account >/dev/null; on_server 'tail -n 25 /var/log/pos-qa-setup.log 2>/dev/null || echo "the setup has not begun yet; look again in 2 minutes"' ;;
+  line-b) free_account >/dev/null
+    on_server "curl -fsSL --retry 5 -o /root/line-b.sh ${SETUP/$LANE/${POS_QA_LANE:-qr/02q-line-b}} && POS_QA_LINE=b bash /root/line-b.sh install --no-wait && echo 'Line B sets itself up now, about 10 minutes. Look with: bash qr.sh status-b'" ;;
+  status-b) free_account >/dev/null; on_server 'tail -n 25 /var/log/pos-qb-setup.log 2>/dev/null || echo "line B is not begun"; echo; echo "least free memory so far: $(cat /srv/pos-heavy/lowest 2>/dev/null)"; free -m | head -2; df -h / | tail -1; cat /srv/pos-heavy/line-b-stopped 2>/dev/null || true' ;;
   restart) free_account >/dev/null; az vm restart -g $RG -n $VM -o none; echo "restarted" ;;
   night) free_account >/dev/null; az provider register -n Microsoft.DevTestLab --wait -o none
     az vm auto-shutdown -g $RG -n $VM --time 2200 -o none; echo "set: the server goes off every night at 3:00. In the morning: bash $(basename "$0") start" ;;
@@ -129,5 +134,5 @@ case "${1:-}" in
     read -r -p "This deletes the server of 02q (table QR) and everything on it. Is the backup done? Type DELETE: " a; [ "$a" = DELETE ] || stop "nothing was deleted"
     az group delete -n $RG -y
     echo "deleted" ;;
-  *) stop "bash $(basename "$0"), or with status, restart, night, stop, start or delete" ;;
+  *) stop "bash $(basename "$0"), or with status, line-b, status-b, restart, night, stop, start or delete" ;;
 esac

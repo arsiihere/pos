@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { request as httpRequest, type IncomingMessage } from 'node:http';
 import { connect, type AddressInfo } from 'node:net';
@@ -186,6 +187,31 @@ describe('02q §6.1: who gets in (T-17)', () => {
     expect(res.headers['cache-control']).toContain('immutable');
     for (const bad of ['0'.repeat(64), '..%2f..%2fhub.db']) expect((await door.inject({ url: `/g/v1/media/${bad}`, headers: { host: HOST } })).statusCode).toBe(404);
     rmSync(dir, { recursive: true });
+  });
+
+  it('[02q P-4, B-32] a video: on the menu, the longest-cooking dish first; a player gets the pieces it asks for', async () => {
+    const files = join(hub.deps.config.data_dir, 'media', 'files');
+    mkdirSync(files, { recursive: true });
+    const film = (text: string) => {
+      const body = Buffer.from(`....ftypisom ${text}`);
+      const sha256 = createHash('sha256').update(body).digest('hex');
+      writeFileSync(join(files, sha256), body);
+      return { kind: 'video', sha256, content_type: 'video/mp4', bytes: body.length };
+    };
+    const base = config();
+    const [slow, quick] = [film('slow'), film('quick')];
+    const wired = config({ media: [{ target_id: FX.naan, ...quick }, { target_id: FX.piece, ...slow }] });
+    setConfig({ ...wired, items: base.items.map((i) => (i.item_id === FX.piece ? { ...i, cook_time_ms: 3_600_000 } : i.item_id === FX.naan ? { ...i, cook_time_ms: 1 } : i)) }, 'v');
+    await service.scanPhotos();
+    const { token } = await enter('Ali');
+    expect((await call('GET', '/g/v1/menu', { token })).data.videos).toEqual([{ target_id: FX.piece, sha256: slow.sha256, small: true }, { target_id: FX.naan, sha256: quick.sha256, small: true }]);
+    const get = (range?: string) => door.inject({ url: `/g/v1/media/${slow.sha256}`, headers: { host: HOST, ...(range === undefined ? {} : { range }) } });
+    const whole = await get();
+    expect([whole.statusCode, whole.headers['content-type'], whole.headers['accept-ranges'], whole.rawPayload.length]).toEqual([200, 'video/mp4', 'bytes', slow.bytes]);
+    const piece = await get('bytes=4-7');
+    expect([piece.statusCode, piece.headers['content-range'], piece.headers['content-length'], piece.body]).toEqual([206, `bytes 4-7/${slow.bytes}`, '4', 'ftyp']);
+    const over = await get('bytes=900-');
+    expect([over.statusCode, over.headers['content-range']]).toEqual([416, `bytes */${slow.bytes}`]);
   });
 
   it('opens only when the installer said so and the address is this machine’s', async () => {

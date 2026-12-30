@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { GuestError, guestApi, hubNow, wordOf, type Bill, type Bills, type BillSum, type Menu, type View } from './api';
+import { GuestError, guestApi, hubNow, wordOf, type Bill, type Bills, type BillSum, type CartOp, type Menu, type View, type Why } from './api';
 import { clockTime, money, Rounds, Sheet, sign } from './Order';
-import { photoUrl } from './Menu';
+import { Film, videoOf } from './Film';
+import { asIs, photoUrl } from './Menu';
 import { store, type OldBill } from './store';
 import { useBack } from './stream';
 import type { Key, Lang, T } from './text';
@@ -14,7 +15,7 @@ const BILL_AGAIN_MS = 500;
 const at = (ms: number): string => `\u2066${clockTime(ms)}\u2069`;
 const own = (text: string): string => `\u2068${text}\u2069`;
 
-export function OurTable({ t, lang, token, view, menu, live }: { t: T; lang: Lang; token: string; view: View; menu: Menu; live: boolean }) {
+export function OurTable({ t, lang, token, view, menu, live, more }: { t: T; lang: Lang; token: string; view: View; menu: Menu; live: boolean; more: More }) {
   const [bill, setBill] = useState(false);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<Key | null>(null);
@@ -33,23 +34,30 @@ export function OurTable({ t, lang, token, view, menu, live }: { t: T; lang: Lan
   const ordered = view.rounds.some((r) => r.lines.some((l) => l.status !== 'removed'));
   const paid = view.shown === 'paid';
   const ask = (mode_id: string) => run(() => guestApi.askBill(token, mode_id));
+  const rounds = (
+    <>
+      <Rounds t={t} view={view} />
+      <Calls t={t} lang={lang} token={token} view={view} menu={menu} live={live} />
+    </>
+  );
   return (
     <>
       <Head t={t} view={view} menu={menu} />
-      <Rounds t={t} view={view} />
-      <Calls t={t} lang={lang} token={token} view={view} menu={menu} live={live} />
-      {(ordered || paid) && (
+      {view.after_meal !== null && <After t={t} view={view} menu={menu} {...more} />}
+      {view.after_meal === null && rounds}
+      {(paid ? view.settings.show_bill : ordered) && (
         <section>
           <h2>{t('bill')}</h2>
           {view.settings.show_bill ? (
-            <button type="button" className="gq__wide" disabled={!live} onClick={() => setBill(true)}>{t('see_bill')}</button>
+            <button type="button" className={view.after_meal === null || paid ? 'gq__wide' : 'gq__wide gq__go'} disabled={!live} onClick={() => setBill(true)}>{t(paid ? 'see_paid' : view.after_meal === null ? 'see_bill' : 'ask_bill')}</button>
           ) : (
-            !paid && <Modes t={t} view={view} modes={menu.payment_modes.map((m) => ({ ...m, amount: null }))} busy={!live || busy} ask={ask} />
+            <Modes t={t} view={view} modes={menu.payment_modes.map((m) => ({ ...m, amount: null }))} busy={!live || busy} ask={ask} />
           )}
           {/* under the buttons: it comes by itself when another phone asks, and must not move them */}
           <Asked t={t} view={view} menu={menu} />
         </section>
       )}
+      {view.after_meal !== null && rounds}
       {!bill && problem !== null && <p className="gq__note" role="alert">{t(problem)}</p>}
       {bill && view.settings.show_bill && (
         <Sheet label={t('bill')} onClose={() => setBill(false)}>
@@ -73,6 +81,69 @@ export function OurTable({ t, lang, token, view, menu, live }: { t: T; lang: Lan
   );
 }
 
+interface More {
+  why: ReadonlyMap<string, Why>;
+  can: boolean;
+  tap: (op: CartOp) => Promise<boolean>;
+  /** something must be chosen first: its page on the menu */
+  open: (item_id: string) => void;
+}
+
+/** PR-6: what they had, again, as many as they sent last; and the owner's one dish. With its price, into the cart. */
+function After({ t, view, menu, why, can, tap, open }: More & { t: T; view: View; menu: Menu }) {
+  const had = new Map<string, number>();
+  for (const r of [...view.rounds].reverse()) {
+    const sent = new Map<string, number>();
+    for (const l of r.lines) if (l.item_id !== null && l.status !== 'removed') sent.set(l.item_id, (sent.get(l.item_id) ?? 0) + l.quantity);
+    for (const [id, n] of sent) if (!had.has(id)) had.set(id, n);
+  }
+  const dish = (id: string) => menu.items.find((i) => i.item_id === id);
+  const again = [...had].flatMap(([id, quantity]) => {
+    const item = dish(id);
+    return item !== undefined && !item.weighed && menu.settings.repeat_category_ids.includes(item.category_id) ? [{ item, quantity }] : [];
+  });
+  const last = menu.settings.after_meal_item_id === null ? undefined : dish(menu.settings.after_meal_item_id);
+  // QA P7-10: chosen once for these rounds. A dish that goes into the order, or is sold out, keeps its row: else the next
+  // one comes under the finger
+  const [chosen, setChosen] = useState<{ rounds: number; ids: string[] } | null>(null);
+  if (chosen === null || chosen.rounds !== view.rounds.length) {
+    const two = again.filter((a) => !why.has(a.item.item_id)).slice(0, 2).map((a) => a.item.item_id);
+    setChosen({ rounds: view.rounds.length, ids: last === undefined || why.has(last.item_id) || two.includes(last.item_id) ? two : [...two, last.item_id] });
+  }
+  const going = useRef(false); // a double tap adds it once
+  const offers = (chosen?.ids ?? []).flatMap((id) => again.find((a) => a.item.item_id === id) ?? (last?.item_id === id ? { item: last, quantity: 1 } : []));
+  if (view.shown === 'paid' || view.shown === 'paused' || offers.length === 0) return null;
+  return (
+    <section>
+      <h2>{t('more_of_it')}</h2>
+      <div className="gq__modes gq__again">
+        {offers.map(({ item, quantity }) => {
+          const units = view.cart.lines.reduce((n, l) => (l.item_id === item.item_id ? n + (l.quantity ?? 1) : n), 0);
+          const off = why.get(item.item_id);
+          return (
+            <button
+              key={item.item_id}
+              type="button"
+              disabled={!can || units > 0 || off !== undefined}
+              onClick={() => {
+                const op = item.weighed ? null : asIs(menu, item);
+                if (op === null) return open(item.item_id);
+                if (going.current) return;
+                going.current = true;
+                void tap({ ...op, quantity }).finally(() => (going.current = false));
+              }}
+            >
+              <bdi>{quantity > 1 && `${quantity} × `}{item.name}{item.size === null ? '' : ` ${item.size}`}</bdi>
+              {/* the widest it can say keeps the row as high as it is */}
+              <b data-wide={t('have', { n: quantity })}>{units > 0 ? t('have', { n: units }) : off !== undefined ? t(`why_${off}`) : <bdi dir="ltr">+{money(item.price_minor * quantity, menu.prices.exponent)}</bdi>}</b>
+            </button>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
 /** Design A: how long still, over the picture of what is coming. The time only where the owner shows it (R5-3). */
 function Head({ t, view, menu }: { t: T; view: View; menu: Menu }) {
   const [, look] = useState(0);
@@ -86,10 +157,13 @@ function Head({ t, view, menu }: { t: T; view: View; menu: Menu }) {
   const now = hubNow(); // QA P5-13: never the phone's own clock
   const names = new Set(view.rounds.at(-1)!.lines.map((l) => l.name));
   const photo = [...menu.items, ...menu.deals].find((i) => i.photo !== null && names.has(i.name))?.photo ?? null;
+  // P-4: something to look at while it cooks: of what is awaited, the longest-cooking dish that has one
+  const video = videoOf(menu, view.rounds.flatMap((r) => r.lines.flatMap((l) => (l.item_id !== null && (l.status === null || !['served', 'counter', 'removed'].includes(l.status)) ? [l.item_id] : []))));
   return (
     <div className={photo === null ? 'gq__welcome gq__welcome--low' : 'gq__welcome gq__welcome--low gq__welcome--photo'}>
       {photo !== null && <img src={photoUrl(photo)} alt="" />}
-      <h2>{last !== null && last > now ? t('to_go', { n: Math.ceil((last - now) / 60_000) }) : t('your_food')}</h2>
+      <h2>{last !== null && last > now ? t('to_go', { n: Math.ceil((last - now) / 60_000) }) : t(view.after_meal === 'served' ? 'all_served' : view.after_meal === 'over' ? 'enjoy' : 'your_food')}</h2>
+      {view.after_meal === null && video !== null && <Film key={video.sha256} t={t} video={video} photo={photo} />}
     </div>
   );
 }
@@ -225,7 +299,38 @@ function BillPages({ t, token, version, chosen, gone, off, children }: { t: T; t
       {problem !== null && <p className="gq__note" role="alert">{t(problem)}</p>}
       {bills.bills.length === 0 && <p>{t('no_bill')}</p>}
       {bills.bills.map((b, i) => <BillPage key={i} t={t} bill={b} prices={bills.prices} chosen={chosen} />)}
+      {bills.bills.length > 0 && <Keep t={t} token={token} />}
       {children?.(bills.bills.find((b) => b.state === 'open') ?? null, bills.prices)}
+    </>
+  );
+}
+
+/** §3.12: fetched with the token and then handed to the phone as a file */
+function Keep({ t, token }: { t: T; token: string }) {
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<Key | null>(null);
+  const keep = async () => {
+    setBusy(true);
+    setProblem(null);
+    try {
+      const url = URL.createObjectURL(await guestApi.billPdf(token));
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'bill.pdf';
+      document.body.append(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    } catch (err) {
+      setProblem(wordOf(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <>
+      <button type="button" className="gq__wide" disabled={busy} onClick={() => void keep()}>{t('keep_bill')}</button>
+      {problem !== null && <p className="gq__note" role="alert">{t(problem)}</p>}
     </>
   );
 }
@@ -273,6 +378,13 @@ function BillPage({ t, bill, prices, chosen }: { t: T; bill: Bill; prices: Bills
         </div>
       )}
       {sum !== undefined && sum.returned_minor > 0 && <div className="gq__totals"><p><span>{t('bill_returned')}</span>{show(sum.returned_minor)}</p></div>}
+      {bill.by_name !== null && (
+        <details className="gq__names">
+          <summary>{t('by_name')}</summary>
+          <div className="gq__totals">{bill.by_name.map((n, i) => <p key={i}><span>{n.name === null ? t('by_staff') : t('added_by', { name: n.name })}</span>{show(n.minor)}</p>)}</div>
+          {sum?.rows.some((r) => !r.included && r.kind !== 'items' && r.kind !== 'rounding') === true && <p className="gq__soft">{t('by_name_dishes')}</p>}
+        </details>
+      )}
     </article>
   );
 }

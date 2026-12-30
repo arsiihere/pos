@@ -338,6 +338,8 @@ const BranchConfigSnapshotSchemaV4Base = BranchConfigSnapshotSchemaV3Shape.exten
       max_delay_unlimited: z.boolean().optional(),
       // 02q P-3: only on a dish whose owner said for how many people it is
       serves: z.object({ min: int, max: int }).nullable().optional(),
+      // 01a CP-4 (02q G-1): only targets of this snapshot that are sold by the piece; absent = none
+      companions: z.array(z.object({ item_id: z.string(), quantity: int.min(1) })).optional(),
     }),
   ),
   engine_settings: v3Shape.engine_settings.extend({

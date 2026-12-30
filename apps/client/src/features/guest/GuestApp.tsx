@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { GuestError, guestApi, wordOf, type Availability, type CartOp, type Ended, type JoinInput, type Menu, type Quote, type View, type ViewLine, type Why } from './api';
 import { Going, money, Outcome, SendPart, type Serve } from './Order';
 import { colourOf, MenuList, photoUrl, perKilo } from './Menu';
@@ -7,6 +7,7 @@ import { store } from './store';
 import { openStream, useBack } from './stream';
 import { hasKey, numbersAsWritten, translator, type Key, type Lang, type T } from './text';
 
+const NONE: string[] = [];
 const NO_MINUTES = {};
 
 // 02q §8.1, plan tasks 17 and 19: scan, name, "Are you together?", one live cart, reconnect; Send is in Order.tsx. Plain
@@ -54,7 +55,6 @@ export function GuestApp() {
   const join = useCallback(async (input: Asking) => {
     setBusy(true);
     const before = store.token();
-    const table = store.table();
     try {
       const r = await guestApi.join({ ...input, new_token: store.nextToken() });
       if (r.ask !== undefined) {
@@ -62,7 +62,7 @@ export function GuestApp() {
         return;
       }
       store.joined(r.token);
-      if (before !== null && before !== r.token) void keepBill(before, table);
+      if (before !== null && before !== r.token) void keepBill(before);
       window.history.replaceState(null, '', '/q');
       setView(r.view);
       setScreen({ at: 'table', token: r.token });
@@ -95,7 +95,7 @@ export function GuestApp() {
     try {
       const r = await guestApi.me(token);
       if ('ended' in r) {
-        if (r.bill_until !== null) store.keepBill({ token, table: store.table() });
+        if (r.bill_until !== null) store.keepBill({ token });
         return over(endedWord(r));
       }
       setView(r.view);
@@ -182,10 +182,10 @@ export function GuestApp() {
 }
 
 /** K-4: the phone has moved on; the bill of a paid visit stays readable */
-async function keepBill(token: string, table: string): Promise<void> {
+async function keepBill(token: string): Promise<void> {
   try {
     const r = await guestApi.me(token);
-    if ('ended' in r ? r.bill_until !== null : r.view.shown === 'paid') store.keepBill({ token, table });
+    if ('ended' in r ? r.bill_until !== null : r.view.shown === 'paid') store.keepBill({ token });
   } catch {
     // no bill to keep, or no connection: nothing the guest asked for
   }
@@ -241,6 +241,7 @@ interface TableProps {
   over: (why: Key) => void;
 }
 function Table({ t, lang, token, view, setView, over }: TableProps) {
+  const [start, setStart] = useState<string | null>(null);
   const [tab, setTab] = useState<'menu' | 'cart' | 'ours'>('menu');
   const [live, setLive] = useState(true);
   const [availability, setAvailability] = useState<Availability | null>(null);
@@ -258,7 +259,7 @@ function Table({ t, lang, token, view, setView, over }: TableProps) {
         availability: setAvailability,
         live: setLive,
         ended: (e) => {
-          if (e.bill_until !== null) store.keepBill({ token, table: store.table() });
+          if (e.bill_until !== null) store.keepBill({ token });
           over(endedWord(e));
         },
         over: (err) => {
@@ -269,7 +270,7 @@ function Table({ t, lang, token, view, setView, over }: TableProps) {
           // the visit ended while this phone slept: the hub knows why
           guestApi.me(token).then(
             (r) => {
-              if ('ended' in r && r.bill_until !== null) store.keepBill({ token, table: store.table() });
+              if ('ended' in r && r.bill_until !== null) store.keepBill({ token });
               over('ended' in r ? endedWord(r) : 'scan');
             },
             () => over('ended'),
@@ -342,8 +343,22 @@ function Table({ t, lang, token, view, setView, over }: TableProps) {
   // §3.2: paid, paused or switched off: no cart at all, the menu is only to look at
   const noCart = view.shown === 'paid' || view.shown === 'paused';
   const tables = view.tables.join(' + ');
-  useEffect(() => store.setTable(tables), [tables]);
+  useEffect(() => store.setTable(token, tables), [token, tables]);
   const at = noCart && tab === 'cart' ? 'menu' : tab;
+  // QA P7-8: the three pages share the window's scroll: the menu keeps its place, the other two open at their top
+  const page = useRef({ at, menu: 0 });
+  useEffect(() => {
+    const keep = () => {
+      if (page.current.at === 'menu') page.current.menu = window.scrollY;
+    };
+    window.addEventListener('scroll', keep, { passive: true });
+    return () => window.removeEventListener('scroll', keep);
+  }, []);
+  useLayoutEffect(() => {
+    if (page.current.at === at) return;
+    page.current.at = at;
+    window.scrollTo(0, at === 'menu' ? page.current.menu : 0);
+  }, [at]);
   // S-2 (QA P3-13): the choice stays until the order has gone; the next one starts anew
   const order = view.rounds.filter((r) => r.source === 'qr').length;
   // QA P5-9: it went: whoever stands on the empty "Our order" sees the food instead
@@ -373,12 +388,15 @@ function Table({ t, lang, token, view, setView, over }: TableProps) {
       {problem !== null && <p className="gq__note" role="alert">{t(problem)}</p>}
       <main className="gq__main" aria-busy={waiting > 0}>
         {at === 'ours' ? (
-          menu === null ? <p role="status">{t('loading')}</p> : <OurTable t={t} lang={lang} token={token} view={view} menu={menu} live={live} />
+          menu === null ? <p role="status">{t('loading')}</p> : <OurTable t={t} lang={lang} token={token} view={view} menu={menu} live={live} more={{ why, can: canChoose, tap, open: (id) => {
+            setStart(id);
+            setTab('menu');
+          } }} />
         ) : at === 'menu' ? (
           menu === null ? <p role="status">{t('loading')}</p> : (
             <>
               <Calls t={t} lang={lang} token={token} view={view} menu={menu} live={live} compact />
-              <MenuList t={t} lang={lang} view={view} menu={menu} minutes={availability?.minutes ?? NO_MINUTES} why={why} can={canChoose} look={noCart} problem={problem} tap={tap} />
+              <MenuList t={t} lang={lang} token={token} view={view} menu={menu} minutes={availability?.minutes ?? NO_MINUTES} special={availability?.special ?? NONE} mostOrdered={availability?.most_ordered ?? null} start={start} why={why} can={canChoose} look={noCart} problem={problem} tap={tap} />
             </>
           )
         ) : view.pending === null && (
@@ -389,7 +407,10 @@ function Table({ t, lang, token, view, setView, over }: TableProps) {
         )}
       </main>
       <nav className="gq__tabs">
-        <button type="button" aria-pressed={at === 'menu'} onClick={() => setTab('menu')}>{t('menu')}</button>
+        <button type="button" aria-pressed={at === 'menu'} onClick={() => {
+          setStart(null);
+          setTab('menu');
+        }}>{t('menu')}</button>
         {!noCart && (
           <button type="button" aria-pressed={tab === 'cart'} onClick={() => setTab('cart')}>
             {t('cart')} ({count})

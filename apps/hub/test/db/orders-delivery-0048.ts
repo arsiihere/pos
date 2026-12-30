@@ -31,9 +31,9 @@ export function undoDelivery0049(db: Database.Database): void {
   );
 }
 
-/** Undoes 02q §5.1's 0054_table_qr: its tables and the new columns of orders and order_lines. */
+/** Undoes 02q's 0055_guest_suggestions and 0054_table_qr: its tables and the new columns of orders and order_lines. */
 function undoTableQr0054(db: Database.Database): void {
-  db.exec(['qr_carts', 'qr_members', 'qr_pauses', 'qr_bills', 'qr_party_joins', 'qr_parties', 'qr_visits', 'table_qr_codes'].map((t) => `DROP TABLE IF EXISTS ${t};`).join(' '));
+  db.exec(['qr_suggestion_shown', 'qr_carts', 'qr_members', 'qr_pauses', 'qr_bills', 'qr_party_joins', 'qr_parties', 'qr_visits', 'table_qr_codes'].map((t) => `DROP TABLE IF EXISTS ${t};`).join(' '));
   for (const [table, column] of [['orders', 'guest_member_id'], ['order_lines', 'wanted_g'], ['order_lines', 'suggested_from'], ['order_lines', 'guest_units_json']]) {
     if ((db.pragma(`table_info(${table})`) as Array<{ name: string }>).some((c) => c.name === column)) db.exec(`ALTER TABLE ${table} DROP COLUMN ${column}`);
   }

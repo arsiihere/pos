@@ -81,6 +81,23 @@ Both prompts for Phase 5 stand on this branch; they begin to count when the lead
 | 15. Photos | done: B-17, cloud 0042, the photo on the dish's and the deal's form, the hub's fetch. **The cloud before the hub** |
 | 17a, 18. Design C | done: `template: plain`, styles only (`gq--plain`), as the approved picture; seen in Chromium with invented pictures, English and Urdu, 390 and 320 px: `docs/design/02q/round4`. The owner chooses it on his page Table QR; he has not seen the built pages yet |
 
+### Phase 7, state (branch `qr/02q-phase-7`)
+
+| Task | State |
+|---|---|
+| 25. Companions, one suggestion at a time, "shown" | done: B-30, hub 0055 `qr_suggestion_shown`. **The cloud before the hub** |
+| 26a. Dishes of the day | done: B-31 |
+| 26b. Videos | done: B-32, cloud 0043; not yet seen on a real phone (the test browser here plays no H.264) |
+| 28. Sums by name | done: B-33 |
+| 27. Most ordered today, after the meal | done: B-31, both designs seen in Chromium, English 390 px and Urdu 320 px |
+
+### Phase 8, state (branch `qr/02q-phase-8`)
+
+| Task | State |
+|---|---|
+| 29. The bill as a PDF | done: B-34 |
+| 30. The owner's report: what the phones offered (X-10) | done: B-35. **The cloud before the hub** |
+
 ## The first floor trial (D-48)
 
 ⚠️ **Changed by the owner, 29 Dec 2026: "Nahi sary phases puray karky phr trial hoga".** The trial comes after all eight phases, not after Phase 5. What this section left for after the trial (15, 17a and template C, item time, `order` shortcuts, notes as a picture, slice B) is built before it. T-20a (load) and T-21 (isolation) still come before any guest scans; T-20a may run as soon as the pilot PC is free for an hour.

@@ -9,6 +9,7 @@ import {
   type OwnerFiscalSplit,
   type OwnerItemsMeta,
   type OwnerQr,
+  type OwnerSuggestion,
   type OwnerItemStatus,
   type OwnerLeakKind,
   type OwnerNames,
@@ -175,7 +176,15 @@ function mergeItemsMeta(docs: readonly OwnerDayAnyVersion[]): OwnerItemsMeta | n
 /** 02q X-10a: a day without phones has none, and that is no gap. */
 function mergeQr(docs: readonly OwnerDayAnyVersion[]): OwnerQr | null {
   const all = docs.flatMap((d) => (d.sums.qr == null ? [] : [d.sums.qr]));
-  return all.length === 0 ? null : { rounds: all.reduce((n, q) => n + q.rounds, 0), sales_minor: all.reduce((n, q) => n + q.sales_minor, 0) };
+  if (all.length === 0) return null;
+  const pairs = new Map<string, OwnerSuggestion>();
+  for (const s of all.flatMap((q) => q.suggestions ?? [])) {
+    const key = JSON.stringify([s.from_item_id, s.item_id]);
+    const p = pairs.get(key);
+    pairs.set(key, p === undefined ? { ...s } : { ...p, shown: p.shown + s.shown, units: p.units + s.units, sales_minor: p.sales_minor + s.sales_minor });
+  }
+  const suggestions = [...pairs.values()].sort((a, b) => b.sales_minor - a.sales_minor || b.shown - a.shown);
+  return { rounds: all.reduce((n, q) => n + q.rounds, 0), sales_minor: all.reduce((n, q) => n + q.sales_minor, 0), ...(suggestions.length === 0 ? {} : { suggestions }) };
 }
 
 function mergeLeaks(docs: readonly OwnerDayAnyVersion[]): MergedOwnerDays['leaks'] {

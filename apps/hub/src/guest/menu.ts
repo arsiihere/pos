@@ -17,6 +17,9 @@ export interface GuestMenu {
     default_serve: 'sync' | 'immediate';
     shortcuts: Array<{ shortcut_id: string; kind: 'call' | 'order'; name_en: string; name_ur: string; icon: string; item_id?: string; quantity?: number }>;
     note_chips: Array<{ chip_id: string; en: string; ur: string }>;
+    /** PR-6: what the screen after the meal offers */
+    repeat_category_ids: string[];
+    after_meal_item_id: string | null;
   };
   /** B-3: what can be asked for; the owner's names */
   payment_modes: Array<{ mode_id: string; name: string }>;
@@ -35,17 +38,24 @@ export interface GuestMenu {
     weighed: boolean;
     option_groups: string[];
     serves: { min: number; max: number } | null;
+    /** G-1: offered after it is added; the quantity is for one of it */
+    with: Array<{ item_id: string; quantity: number }>;
     order: number;
     /** §5.4: `/g/v1/media/<photo>` */
     photo: string | null;
   }>;
   option_groups: Array<{ group_id: string; name: string; min: number; max: number; options: Array<{ option_id: string; name: string; price_minor: number; max: number; is_default: boolean; linked: boolean }> }>;
   deals: Array<{ deal_id: string; category_id: string; name: string; description: string | null; price_minor: number; order: number; photo: string | null; parts: Array<{ deal_part_id: string; quantity: number; choices: Array<{ item_id: string; extra_price_minor: number }> }> }>;
+  /** P-4: the dishes and deals with a video, the longest-cooking first; `small` = may play by itself */
+  videos: Array<{ target_id: string; sha256: string; small: boolean }>;
 }
 
 const bySort = <T extends { sort_order: number }>(xs: readonly T[]): T[] => [...xs].sort((a, b) => a.sort_order - b.sort_order);
 
-export function guestMenu(config: BranchConfig, business_date: string, photo: (id: string) => string | null = () => null): GuestMenu {
+export function guestMenu(config: BranchConfig, business_date: string, files: { photo(id: string): string | null; video(id: string): { sha256: string; small: boolean } | null } = { photo: () => null, video: () => null }): GuestMenu {
+  const photo = files.photo;
+  const cook = new Map(config.items.map((i) => [i.item_id, i.cook_time_ms]));
+  const longest = (d: BranchConfig['deals'][number]) => Math.max(0, ...d.parts.flatMap((p) => p.choices.map((c) => cook.get(c.item_id) ?? 0)));
   const qr = tableQrOf(config);
   const billing = hubBilling(config);
   const rules = computeRulesAt(billing, { business_date, tax_enabled: config.tax_enabled });
@@ -62,6 +72,8 @@ export function guestMenu(config: BranchConfig, business_date: string, photo: (i
       default_serve: qr.default_serve,
       shortcuts: qr.shortcuts.map((s) => ({ shortcut_id: s.shortcut_id, kind: s.kind, name_en: s.name_en, name_ur: s.name_ur, icon: s.icon, ...(s.kind === 'order' ? { item_id: s.item_id, quantity: s.quantity } : {}) })),
       note_chips: qr.note_chips.map((c) => ({ chip_id: c.chip_id, en: c.en, ur: c.ur })),
+      repeat_category_ids: qr.repeat_category_ids,
+      after_meal_item_id: qr.after_meal_item_id,
     },
     payment_modes: bySort(billing.settings.payment_modes.filter((m) => m.is_active)).map((m) => ({ mode_id: m.mode_id, name: m.name })),
     prices: {
@@ -90,6 +102,7 @@ export function guestMenu(config: BranchConfig, business_date: string, photo: (i
       option_groups: i.modifier_group_ids,
       order: i.sort_order,
       serves: i.serves ?? null,
+      with: (i.companions ?? []).filter((c) => items.some((x) => x.item_id === c.item_id)).map((c) => ({ item_id: c.item_id, quantity: c.quantity })),
       photo: photo(i.item_id),
     })),
     option_groups: config.modifier_groups.map((g) => ({
@@ -109,6 +122,13 @@ export function guestMenu(config: BranchConfig, business_date: string, photo: (i
       photo: photo(d.deal_id),
       parts: bySort(d.parts).map((p) => ({ deal_part_id: p.deal_part_id, quantity: p.quantity, choices: bySort(p.choices).map((c) => ({ item_id: c.item_id, extra_price_minor: c.extra_price_minor })) })),
     })),
+    videos: [...items.map((i) => ({ target_id: i.item_id, ms: i.cook_time_ms })), ...deals.map((d) => ({ target_id: d.deal_id, ms: longest(d) }))]
+      .flatMap(({ target_id, ms }) => {
+        const film = files.video(target_id);
+        return film === null ? [] : [{ target_id, ...film, ms }];
+      })
+      .sort((a, b) => b.ms - a.ms)
+      .map(({ target_id, sha256, small }) => ({ target_id, sha256, small })),
   };
 }
 

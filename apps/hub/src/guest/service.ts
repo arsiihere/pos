@@ -1,7 +1,9 @@
 import { join } from 'node:path';
 import { DomainError, GUEST_ACTOR_ID } from '@pos/domain';
 import { openDayStartMs, type EngineState } from '@pos/engine';
+import { BillPdfs } from './bill-pdf.js';
 import { itemMinutes } from './item-time.js';
+import { mostOrdered, specialsNow, unitsToday } from './today.js';
 import { tableQrOf, type BranchConfig, type GuestsNow, type GuestBillAskedPayload, type PosEvent, type SnapshotTableQr } from '@pos/events';
 import { hubBilling } from '../billing/defaults.js';
 import type { CommandCtx } from '../commands/registry.js';
@@ -13,7 +15,7 @@ import { billRequestedDraft } from '../tables/commands/bill-clean.js';
 import { seatingOf } from '../tables/reads.js';
 import { calledAt, closeOver, dirtyDrafts, moveCalls, notSentDrafts, ring, shortcutCalls } from './alerts.js';
 import { guestCallKind } from './kinds.js';
-import { guestBills, type GuestBill } from './bill.js';
+import { guestBills, paidTimes, type GuestBill } from './bill.js';
 import { GuestCarts, type CartOp } from './cart.js';
 import { checkFull, priceLine, type CartLine, type LineContext } from './cart-lines.js';
 import { guestMenu, unavailableNow, type GuestMenu, type Why } from './menu.js';
@@ -31,6 +33,8 @@ import { endVisit, membersOf, memberOfToken, partyBills, partyNoOf, partyNow, re
 
 const BILL_READABLE_MS = 2 * 3_600_000;
 const MIN_MS = 60_000;
+/** G-4 */
+const SHOWN_MS = 10_000;
 /** P-2 */
 const ITEM_TIME_MS = 30_000;
 /** §6.2: at most five views a second per visit, the last one always */
@@ -67,8 +71,9 @@ export interface GuestView {
   /** §3.4 (2): the order that waits for its five seconds */
   pending: { send_id: string; by: string; remaining_ms: number; lines: Array<{ name: string; quantity: number | null; wanted_g: number | null }> } | null;
   /** `status` null = the owner does not show it */
-  rounds: Array<Omit<GuestRoundView, 'member_id' | 'lines'> & { by: string | null; lines: Array<Omit<GuestRoundView['lines'][number], 'status'> & { status: GuestRoundView['lines'][number]['status'] | null }> }>;
-  again: never[];
+  rounds: Array<Omit<GuestRoundView, 'member_id' | 'lines' | 'ends'> & { by: string | null; lines: Array<Omit<GuestRoundView['lines'][number], 'status'> & { status: GuestRoundView['lines'][number]['status'] | null }> }>;
+  /** PR-6: `served` = a person has seen all of it on the table; `over` = nothing is awaited, part of it by the counter or a guess */
+  after_meal: 'served' | 'over' | null;
   /** B-1: the shortcuts that wait, and those done in the last minutes (R8-5) */
   calls: Array<{ shortcut_id: string; at: number; done: boolean }>;
   /** B-3: `mode_id` null = the staff asked for it */
@@ -434,6 +439,25 @@ export class GuestService {
     return this.deps.writer.run((tx) => run(guestCtx({ deps: this.deps, directory: this.directory, log: this.log }, tx))).result;
   }
 
+  /** G-4: counted per day and pair, written every 10 seconds with one statement each; only pairs the owner has made */
+  suggestionShown({ from_item_id, item_id }: { from_item_id: string; item_id: string }): void {
+    if (this.config().items.find((i) => i.item_id === from_item_id)?.companions?.some((c) => c.item_id === item_id) !== true) return;
+    const key = JSON.stringify([this.state.business_day?.business_date ?? localDate(this.deps.clock), from_item_id, item_id]);
+    this.shown.set(key, (this.shown.get(key) ?? 0) + 1);
+  }
+  private readonly shown = new Map<string, number>();
+  private shownAt = 0;
+  private flushShown(): void {
+    if (this.shown.size === 0 || this.now - this.shownAt < SHOWN_MS) return;
+    this.shownAt = this.now;
+    const rows = [...this.shown];
+    this.deps.writer.run((tx) => {
+      const add = tx.db.prepare('INSERT INTO qr_suggestion_shown (business_date, from_item_id, item_id, shown) VALUES (?, ?, ?, ?) ON CONFLICT DO UPDATE SET shown = shown + excluded.shown');
+      for (const [key, n] of rows) add.run(...(JSON.parse(key) as [string, string, string]), n);
+    });
+    this.shown.clear();
+  }
+
   /** B-1 */
   call({ visit }: Who, shortcut_id: string): { first_at: number; repeated: boolean } {
     const shortcut = this.settings().shortcuts.find((s) => s.shortcut_id === shortcut_id && s.kind === 'call');
@@ -475,9 +499,26 @@ export class GuestService {
     const config = this.config();
     const shown = shownOf(db, visit);
     const projected = shown === 'open' || shown === 'paused' || shown === 'ended' ? this.unbilledOf(visit) : null;
-    const bills = guestBills({ db, config, directory: this.directory(), openDay: this.state.business_day?.business_date ?? null, now: this.now }, visit, { projected });
+    const bills = guestBills({ db, config, directory: this.directory(), openDay: this.state.business_day?.business_date ?? null, now: this.now }, visit, { projected, nameOf: (id) => this.nameOfFormer(id) });
     const { currency, exponent } = this.menu().menu.prices;
     return { bills, prices: { currency, exponent } };
+  }
+
+  private readonly pdfs = new BillPdfs();
+  /** §3.12: a page for each of the party's bills; null = there is none yet */
+  billPdf(w: Who): Promise<Buffer> | null {
+    const { bills, prices } = this.bill(w);
+    if (bills.length === 0) return null;
+    const { receipt } = hubBilling(this.config()).settings;
+    const { utc_offset_ms } = hubTime(this.deps.clock);
+    const said = (at: number) => new Date(at + utc_offset_ms).toISOString().slice(0, 16).replace('T', ' ');
+    return this.pdfs.of(bills, {
+      name: (this.deps.config.provisioned?.branch_name ?? '').trim(),
+      lines: [receipt.address, receipt.phone].flatMap((x) => (x == null || x.trim() === '' ? [] : [x.trim()])),
+      table: `Table ${this.nameOfTable(w.visit.table_id)}`,
+      at: said(this.now),
+      ...prices,
+    }, paidTimes(this.deps.db, bills).map((at) => (at === null ? null : said(at))));
   }
 
   /** B-4. A scan never fails because of it. */
@@ -517,7 +558,7 @@ export class GuestService {
     // tax rules go by the business day; without one, by today
     const date = this.state.business_day?.business_date ?? localDate(this.deps.clock);
     if (this.menuCache === null || this.menuCache.config !== config || this.menuCache.date !== date) {
-      this.menuCache = { config, date, etag: `"${currentConfigEntry()?.snapshotHash.slice(0, 32) ?? 'none'}-${date}-${this.photos.version}"`, menu: guestMenu(config, date, (id) => this.photos.of(id)) };
+      this.menuCache = { config, date, etag: `"${currentConfigEntry()?.snapshotHash.slice(0, 32) ?? 'none'}-${date}-${this.photos.version}"`, menu: guestMenu(config, date, { photo: (id) => this.photos.of(id), video: (id) => this.photos.video(id) }) };
     }
     return { etag: this.menuCache.etag, menu: this.menuCache.menu };
   }
@@ -560,8 +601,7 @@ export class GuestService {
       // §3.2: "no cart"; the lines stay in the memory for when the table goes on
       cart: { lines: shown === 'paid' || shown === 'paused' ? [] : this.viewLines(visit, members) },
       pending: this.pendingView(visit.visit_id),
-      rounds: this.rounds(visit, qr),
-      again: [],
+      ...this.rounds(visit, qr),
       calls: this.callsOf(visit),
       bill_asked: seating?.bill_requested_at == null ? null : { mode_id: visit.bill_mode_id, at: seating.bill_requested_at },
       notice: this.sends.notice(visit.visit_id),
@@ -571,20 +611,25 @@ export class GuestService {
   }
 
   /** §6.2: kept between the commits of the staff and the kitchen, so that a cart tap reads nothing */
-  private rounds(visit: VisitRow, qr: SnapshotTableQr): GuestView['rounds'] {
+  private rounds(visit: VisitRow, qr: SnapshotTableQr): Pick<GuestView, 'rounds' | 'after_meal'> {
     let all = this.roundsNow.get(visit.visit_id);
     if (all === undefined) {
       const config = branchConfig();
       all = config === null ? [] : roundsOf({ db: this.deps.db, config, state: this.state, now: this.now }, visit);
       this.roundsNow.set(visit.visit_id, all);
     }
-    return all.map(({ member_id, promise_ms, lines, ...r }) => ({
-      ...r,
+    const ends = new Set(all.flatMap((r) => r.ends));
+    const over = ends.has('tap') && !ends.has('waiting') && this.sends.of(visit.visit_id) === null;
+    const rounds = all.map(({ order_id, source, placed_at, member_id, promise_ms, lines }) => ({
+      order_id,
+      source,
+      placed_at,
       by: member_id === null ? null : this.nameOfFormer(member_id),
       promise_ms: qr.show_promise ? promise_ms : null,
       // the owner may keep the progress to himself; that a dish was taken off is always said (R11-8)
       lines: lines.map((l) => ({ ...l, status: qr.show_status || l.status === 'removed' ? l.status : null })),
     }));
+    return { rounds, after_meal: !over ? null : ends.has('other') || !qr.show_status ? 'over' : 'served' };
   }
 
   private pendingView(visit_id: string): GuestView['pending'] {
@@ -868,7 +913,7 @@ export class GuestService {
 
   tick(): void {
     // one that fails must not stop the others: without the ping every phone would drop
-    for (const step of [() => this.sends.tick(), () => this.flushCarts(), () => this.pushAvailability(), () => this.endIdle(), () => this.pushFloor(), () => void (this.now - this.photosAt >= MIN_MS && void this.scanPhotos())]) {
+    for (const step of [() => this.sends.tick(), () => this.flushCarts(), () => this.flushShown(), () => this.pushAvailability(), () => this.endIdle(), () => this.pushFloor(), () => void (this.now - this.photosAt >= MIN_MS && void this.scanPhotos())]) {
       try {
         step();
       } catch (err) {
@@ -904,7 +949,7 @@ export class GuestService {
       this.timesAt = now_ms;
       this.times = itemMinutes(this.state, this.config(), now_ms);
     }
-    const body = { menu: this.menu().etag, day_open, unavailable: [...map].map(([item_id, why]) => ({ item_id, why })), ...(timed && day_open ? { minutes: this.times } : {}) };
+    const body = { menu: this.menu().etag, day_open, unavailable: [...map].map(([item_id, why]) => ({ item_id, why })), ...(timed && day_open ? { minutes: this.times } : {}), special: specialsNow(this.settings(), map, now_ms, utc_offset_ms), most_ordered: this.most(map, minute) };
     const same = this.availability !== null && JSON.stringify({ ...JSON.parse(this.availability.json), version: undefined }) === JSON.stringify(body);
     if (same) return this.availability!;
     const version = (this.availability?.version ?? 0) + 1;
@@ -917,7 +962,7 @@ export class GuestService {
     if (this.scanning) return; // the first look at a full menu may take longer than a minute
     this.scanning = true;
     try {
-      if (!(await this.photos.scan(this.settings().media.filter((m) => m.kind === 'photo'), this.now))) return;
+      if (!(await this.photos.scan(this.settings().media, this.now))) return;
       this.menuCache = null;
       this.stale = true;
     } catch (err) {
@@ -926,6 +971,15 @@ export class GuestService {
       this.scanning = false;
     }
   }
+  /** PR-4: counted once a minute, and only while a phone looks; what is sold out loses the tag at once */
+  private most(why: ReadonlyMap<string, Why>, minute: number): string | null {
+    const day = this.state.business_day;
+    if (day === null || day.closed_at !== null) return null; // a closed day stays here until the next one is started (QA P7-11)
+    const id = `${minute} ${currentConfigEntry()?.snapshotHash}`;
+    if (this.sales.id !== id) this.sales = { id, units: unitsToday(this.deps.db, this.config(), this.settings(), day.business_date) };
+    return mostOrdered(this.config(), this.sales.units, why);
+  }
+  private sales: { id: string; units: ReadonlyMap<string, number> } = { id: '', units: new Map() };
   /** P-2: read at most every 30 seconds, and only while a phone looks */
   private times: Record<string, number> = {};
   private timesAt = -Infinity;

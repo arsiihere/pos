@@ -1,6 +1,8 @@
 import { createHash } from 'node:crypto';
-import { MENU_PHOTO_MAX_BYTES, type SnapshotTableQr } from '@pos/events';
+import { readFileSync } from 'node:fs';
+import { MENU_PHOTO_MAX_BYTES, MENU_VIDEO_MAX_BYTES, type SnapshotTableQr } from '@pos/events';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { mp4Facts } from '../../src/modules/menu-photos/mp4';
 import { buildSnapshot, type SnapshotHeader } from '../../src/modules/config-sync/builder';
 import { owner, restaurantFixture, seedMenu, type RestaurantFixture } from '../helpers/restaurant';
 import { createTestCloud, type TestCloud } from '../helpers/test-cloud';
@@ -63,6 +65,42 @@ describe('02q §5.4 (B-17): the photo of a dish', () => {
     const theirs = 'c'.repeat(64);
     await cloud.pool.query(`INSERT INTO menu_media (tenant_id, target_id, kind, sha256, content_type, data, updated_at) VALUES ($1, 'X', 'photo', $2, 'image/png', $3, 1)`, [f.other.tenantId, theirs, png('theirs')]);
     expect((await sync(f, theirs)).statusCode).toBe(404);
+  });
+
+  it('[02q B-32] a video beside the photo: H.264, at most 15 seconds and 8 MB; its length is told; the hub gets the file', async () => {
+    const { f, put, id } = await fixture();
+    await setOn(f);
+    await put(id, png('one'));
+    const film = readFileSync(new URL('./h264-2s.mp4', import.meta.url));
+    const send = (data: Buffer, target = id, headers: Record<string, string> = owner(f).headers) => cloud.app.inject({ method: 'PUT', url: `/v1/admin/menu-videos/${target}`, headers: { ...headers, 'content-type': 'video/mp4' }, payload: data });
+    const sha256 = createHash('sha256').update(film).digest('hex');
+    const before = await versions(f);
+    expect((await send(film)).json().data.video).toEqual({ sha256, bytes: film.length, seconds: 2 });
+    await send(film);
+    expect(await versions(f)).toEqual(before.map((v) => v + 1));
+    expect((await media(f))!.map((m) => [m.kind, m.content_type])).toEqual([['photo', 'image/png'], ['video', 'video/mp4']]);
+    const own = await sync(f, sha256);
+    expect([own.headers['content-type'], own.rawPayload.equals(film)]).toEqual(['video/mp4', true]);
+    const look = () => cloud.app.inject({ url: `/v1/admin/menu-videos/${id}`, headers: owner(f).headers });
+    expect((await look()).json().data.video).toEqual({ sha256, bytes: film.length, seconds: 2 });
+
+    const reason = async (data: Buffer) => (await send(data)).json().error.details.reason;
+    const swap = (from: string, to: string) => Buffer.from(film.toString('latin1').replaceAll(from, to), 'latin1');
+    expect(await reason(swap('avc1', 'hvc1')), 'as an iPhone writes it by itself').toBe('codec');
+    expect(await reason(swap('moov', 'free')), 'half a file').toBe('not_mp4');
+    expect(await reason(png('x'))).toBe('not_mp4');
+    const long = Buffer.from(film);
+    const at = long.indexOf('mvhd') + 4;
+    long.writeUInt32BE(long.readUInt32BE(at + 12) * 16, at + 16);
+    expect(mp4Facts(long)).toEqual({ seconds: 16, h264: true });
+    expect(await reason(long)).toBe('too_long');
+    expect((await send(Buffer.alloc(MENU_VIDEO_MAX_BYTES + 1))).statusCode).toBe(413);
+    expect((await send(film, 'NOPE')).statusCode).toBe(404);
+    expect((await send(film, id, {})).statusCode, 'nobody').toBe(401);
+
+    await cloud.app.inject({ method: 'DELETE', url: `/v1/admin/menu-videos/${id}`, headers: owner(f).headers });
+    expect((await look()).json().data.video).toBeNull();
+    expect((await media(f))!.map((m) => m.kind), 'the photo stays').toEqual(['photo']);
   });
 
   it('too big, not what it says it is, an unknown dish: refused, nothing kept', async () => {

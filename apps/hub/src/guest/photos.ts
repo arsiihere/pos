@@ -1,11 +1,12 @@
 import { createHash } from 'node:crypto';
+import { createReadStream, type ReadStream } from 'node:fs';
 import { mkdir, readdir, readFile, rename, stat, unlink, utimes, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 // 02q §5.4 (B-13, B-17): the photos of the menu. The owner's own come from the cloud: the snapshot names them, each file is
 // fetched once into `<data_dir>/media/files/<sha256>` and stays there without the internet. Where a dish has none there, a
-// file put on the hub by hand counts: `<data_dir>/media/items/<item_id or deal_id>.webp|jpg|png`. All are held in memory, so
-// a phone never waits for the disk.
+// file put on the hub by hand counts: `<data_dir>/media/items/<item_id or deal_id>.webp|jpg|png`. The photos are held in memory,
+// so a phone never waits for the disk; the videos (B-32) stay on it and go out in the pieces a phone asks for.
 
 const TYPES: Record<string, string> = { webp: 'image/webp', jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png' };
 /** §5.4: the limit of a photo */
@@ -21,10 +22,16 @@ export interface Photo {
 
 /** what the snapshot names */
 export interface WantedPhoto {
+  kind: string;
   target_id: string;
   sha256: string;
   content_type: string;
 }
+/** B-32 */
+const VIDEO_TYPE = 'video/mp4';
+const VIDEO_MAX_BYTES = 8 * 1024 * 1024;
+/** P-4: only up to here does it play by itself */
+const SMALL_BYTES = 1536 * 1024;
 const DAY_MS = 86_400_000;
 /** §5.4: how long a file stays that no config names */
 const KEEP_DAYS = 7;
@@ -35,6 +42,8 @@ export class GuestPhotos {
   private hand: { byItem: Map<string, string>; files: Map<string, Photo> } = { byItem: new Map(), files: new Map() };
   private byItem = new Map<string, string>();
   private files = new Map<string, Photo>();
+  /** target → its file on the disk, whole and checked */
+  private films = new Map<string, { sha256: string; bytes: number }>();
 
   constructor(
     /** `<data_dir>/media` */
@@ -51,7 +60,7 @@ export class GuestPhotos {
     const files = new Map<string, Photo>();
     // the cloud is away: the rest is not asked for in this look
     let away = false;
-    for (const w of wanted) {
+    for (const w of wanted.filter((x) => x.kind === 'photo')) {
       let body = this.files.get(w.sha256)?.body ?? (await this.stored(w));
       if (body === null && !away)
         body = await this.get(w, now).catch((err: unknown) => {
@@ -65,6 +74,22 @@ export class GuestPhotos {
     }
     this.byItem = new Map([...this.hand.byItem, ...own]);
     this.files = new Map([...this.hand.files, ...files]);
+    const films = new Map<string, { sha256: string; bytes: number }>();
+    const known = new Map([...this.films.values()].map((f) => [f.sha256, f]));
+    for (const w of wanted.filter((x) => x.kind === 'video')) {
+      let film = known.get(w.sha256) ?? null;
+      if (film !== null && !((await stat(this.path(w.sha256)).catch(() => null))?.size === film.bytes)) film = null;
+      let body = film === null ? await this.stored(w) : null;
+      if (film === null && body === null && !away)
+        body = await this.get(w, now).catch((err: unknown) => {
+          away = true;
+          this.log.warn({ err: (err as Error).message }, 'guest videos: the cloud cannot be reached');
+          return null;
+        });
+      film ??= body === null ? null : { sha256: w.sha256, bytes: body.length };
+      if (film !== null) films.set(w.target_id, film);
+    }
+    this.films = films;
     await this.tidy(new Set(wanted.map((w) => w.sha256)), now);
     return this.version !== before;
   }
@@ -73,7 +98,8 @@ export class GuestPhotos {
     return join(this.root, 'files', name);
   }
   private good(w: WantedPhoto, b: Buffer): boolean {
-    return b.length >= 12 && b.length <= PHOTO_MAX_BYTES && Object.values(TYPES).includes(w.content_type) && signatureOk(w.content_type, b) && shaOf(b) === w.sha256;
+    const fits = w.kind === 'video' ? b.length <= VIDEO_MAX_BYTES && w.content_type === VIDEO_TYPE : b.length <= PHOTO_MAX_BYTES && Object.values(TYPES).includes(w.content_type) && signatureOk(w.content_type, b);
+    return b.length >= 12 && fits && shaOf(b) === w.sha256;
   }
   private async stored(w: WantedPhoto): Promise<Buffer | null> {
     const b = await readFile(this.path(w.sha256)).catch(() => null);
@@ -133,12 +159,21 @@ export class GuestPhotos {
   file(sha256: string): Photo | undefined {
     return this.files.get(sha256);
   }
+  /** B-32 */
+  video(id: string): { sha256: string; small: boolean } | null {
+    const f = this.films.get(id);
+    return f === undefined ? null : { sha256: f.sha256, small: f.bytes <= SMALL_BYTES };
+  }
+  film(sha256: string): { type: string; bytes: number; read(from: number, to: number): ReadStream } | undefined {
+    const f = [...this.films.values()].find((x) => x.sha256 === sha256);
+    return f === undefined ? undefined : { type: VIDEO_TYPE, bytes: f.bytes, read: (start, end) => createReadStream(this.path(sha256), { start, end }) };
+  }
   /** for the first screen, before a menu is read */
   any(): string | null {
     return this.byItem.values().next().value ?? null;
   }
   /** changes with every photo: part of the menu's ETag */
   get version(): string {
-    return createHash('sha256').update(JSON.stringify([...this.byItem])).digest('hex').slice(0, 8);
+    return createHash('sha256').update(JSON.stringify([[...this.byItem], [...this.films].map(([id, f]) => [id, f.sha256])])).digest('hex').slice(0, 8);
   }
 }

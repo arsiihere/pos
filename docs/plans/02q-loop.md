@@ -53,6 +53,20 @@ Task 1 (spec bumps of other modules) is done row by row, in the phase that first
 - Every phase re-runs: two phones send at once; staff open the table during the 5 seconds; pay, clean, new family; join two tables; no phone ever sees another party's bill.
 - Not testable there: a real camera scan, real Wi-Fi, iPhone Safari. The owner's ten minutes (task 4) and the trial cover them.
 
+**Two lines** (owner, 30 Dec 2026: "Han 2 QA kardo"). Not three: the server, the owner's questions and the same files in many hands.
+
+| | Line A | Line B |
+|---|---|---|
+| Phases in QA | 5, then 6 | 7, then 8 |
+| Branch (its fixer is the one writer) | `qr/02q-table-ordering` | `qr/02q-line-b` (has Phases 1 to 8) |
+| State, bugs, "From the lead" | `02q-status.md` | `02q-b-status.md` |
+| Prompts | `02q-prompt-*.md` | `02q-b-prompt-*.md` |
+| Sessions, command, ports | FIXER 02q, QA 02q, `pos-qa`, as before | FIXER 02q B, QA 02q B, `pos-qb`, all + 10000 |
+
+- A fault belongs to the line of its phase, whoever finds it. The lead carries it over.
+- Repairs go one way while both run: A into B, merged by the lead, after each phase of A. At the end the lead merges B into A's branch; one short joint round of QA on that build, and Phases 6 to 8 are DONE.
+- One heavy job at a time on the server: `pos-heavy <command>`, in both lines.
+
 ## 3. The server
 
 - **An own server for 02q** (owner, 28 Dec 2026), so that nothing here can touch 08e's kit, database, ports or sessions. Own group, own name, own kit, own private backup repo. Demo data only; its address, keys and passwords never go into this public repo.

@@ -205,8 +205,7 @@ test('[02q T-19] two phones, one order, the kitchen, the waiter, the bill, Paid'
   await expect(sara.getByText('کچن', { exact: false }).first()).toBeVisible();
   await expect.poll(async () => (await map()).state, { timeout: 15_000 }).toBe('ORDERED');
   await expect(ali.getByText('Order received')).toBeVisible();
-  await expect.poll(() => tickets(mark, 'karahi').length).toBeGreaterThan(0); // the printer comes a moment after the word on the phone
-  expect(tickets(mark, 'karahi')).toHaveLength(1);
+  await expect.poll(() => tickets(mark, 'karahi').length, { timeout: 15_000 }).toBe(1); // the printer comes a moment after "Order received"
   const t1 = screens['tablet1']!.page;
   await ui.openTable(t1, 'T1', floorOf('T1'));
   await expect(ui.sheet(t1)).toContainText('Your table');

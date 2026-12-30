@@ -12,6 +12,7 @@ import {
   type OwnerLabelFacts,
   type OwnerLiveInputs,
   type OwnerQr,
+  type OwnerSuggestion,
   type OwnerSessionBounds,
   type OwnerWasteRow,
   type ReportDocInput,
@@ -135,7 +136,12 @@ SELECT 'pay', NULL, NULL, NULL, NULL, NULL, MIN(p.added_at)
 UNION ALL
 SELECT 'qr', o.order_id, NULL, NULL, NULL, NULL, NULL
   FROM json_each(@day_order_ids) j JOIN orders o ON o.order_id = j.value
- WHERE o.placed_by = '${GUEST_ACTOR_ID}' AND o.cancelled_at IS NULL`;
+ WHERE o.placed_by = '${GUEST_ACTOR_ID}' AND o.cancelled_at IS NULL
+UNION ALL
+SELECT 'taken', l.order_item_id, l.suggested_from, NULL, NULL, NULL, NULL
+  FROM json_each(@day_order_ids) j JOIN order_lines l ON l.order_id = j.value WHERE l.suggested_from IS NOT NULL
+UNION ALL
+SELECT 'shown', q.item_id, q.from_item_id, NULL, q.shown, NULL, NULL FROM qr_suggestion_shown q WHERE q.business_date = @business_date`;
 
 interface WasteRow {
   stock_item_id: string;
@@ -223,10 +229,39 @@ function openUnits(config: BranchConfig, reads: FoodCostReads, staffNames: Recor
 }
 
 /** 02q X-10a: the rounds from the guests' phones, by Food cost's own rules on their lines only; none = undefined. */
-function qrOf(config: BranchConfig, reads: FoodCostReads, rounds: ReadonlySet<string>, staffNames: Record<string, string>): OwnerQr | undefined {
+function qrOf(config: BranchConfig, reads: FoodCostReads, rounds: ReadonlySet<string>, staffNames: Record<string, string>, offered: Offered): OwnerQr | undefined {
   if (rounds.size === 0) return undefined;
   const day = foodCostDayFrom(config, { ...reads, lines: reads.lines.filter((l) => rounds.has(l.order_id)) }, staffNames);
-  return { rounds: rounds.size, sales_minor: Number(day.totals.revenue_minor) };
+  const suggestions = suggestionsOf(config, reads, staffNames, offered);
+  return { rounds: rounds.size, sales_minor: Number(day.totals.revenue_minor), ...(suggestions.length === 0 ? {} : { suggestions }) };
+}
+
+interface Offered {
+  /** order_item_id → the dish it was offered beside */
+  taken: Map<string, string>;
+  shown: Array<{ from_item_id: string; item_id: string; shown: number }>;
+}
+const MOST_PAIRS = 200;
+/** 02q X-10, G-4: per pair how often it stood on a phone and what it sold for, by Food cost's rules on those lines only. */
+function suggestionsOf(config: BranchConfig, reads: FoodCostReads, staffNames: Record<string, string>, { taken, shown }: Offered): OwnerSuggestion[] {
+  const pairs = new Map<string, OwnerSuggestion>();
+  const pair = (from_item_id: string, item_id: string) => {
+    const key = JSON.stringify([from_item_id, item_id]);
+    let p = pairs.get(key);
+    if (p === undefined) pairs.set(key, (p = { from_item_id, item_id, shown: 0, units: 0, sales_minor: 0 }));
+    return p;
+  };
+  for (const s of shown) pair(s.from_item_id, s.item_id).shown += s.shown;
+  for (const from of new Set(taken.values())) {
+    const day = foodCostDayFrom(config, { ...reads, lines: reads.lines.filter((l) => taken.get(l.order_item_id) === from) }, staffNames);
+    for (const r of day.items) {
+      if (!('item_id' in r) || r.line_kind !== 'item') continue;
+      const p = pair(from, r.item_id);
+      p.units += r.units_sold;
+      p.sales_minor += Number(r.revenue_minor);
+    }
+  }
+  return [...pairs.values()].sort((a, b) => b.sales_minor - a.sales_minor || b.shown - a.shown).slice(0, MOST_PAIRS);
 }
 
 export interface OwnerRead {
@@ -315,13 +350,18 @@ export async function readOwnerInputs(
       seating_ids: JSON.stringify([...seatingIds12]),
       payment_ids: JSON.stringify(open?.unverifiedIds ?? []),
       day_order_ids: JSON.stringify(orderIds),
-    }) as Array<OwnerLabelFacts & { k: 'bill' | 'order' | 'seating' | 'pay' | 'qr'; id: string | null; at: number | null }>; // 12
+      business_date: session.business_date,
+    }) as Array<OwnerLabelFacts & { k: 'bill' | 'order' | 'seating' | 'pay' | 'qr' | 'taken' | 'shown'; id: string | null; at: number | null }>; // 12
     const labels = { bills: {} as Record<string, OwnerLabelFacts>, orders: {} as Record<string, OwnerLabelFacts>, seatings: {} as Record<string, OwnerLabelFacts> };
     let oldestToVerify: number | null = null;
     const phoneRounds = new Set<string>();
+    const offered: Offered = { taken: new Map(), shown: [] };
     for (const { k, id, at, ...facts } of labelRows) {
       if (k === 'pay') oldestToVerify = at;
       else if (k === 'qr') phoneRounds.add(id!);
+      // the columns carry other things here: the dish it stood beside, and how often
+      else if (k === 'taken') offered.taken.set(id!, facts.order_type as string);
+      else if (k === 'shown') offered.shown.push({ from_item_id: facts.order_type as string, item_id: id!, shown: facts.token as number });
       else if (id !== null) (k === 'bill' ? labels.bills : k === 'order' ? labels.orders : labels.seatings)[id] = facts;
     }
     const live: OwnerLiveInputs | null =
@@ -345,7 +385,7 @@ export async function readOwnerInputs(
       const day = foodCostDayFrom(config, { lines, invoiceLines, events, dayRows }, staffNames);
       items = itemsOf(config, day.items);
       items_meta = { coverage_bp: day.totals.coverage_bp, revenue_minor: Number(day.totals.revenue_minor), open_units: openUnits(config, { lines, invoiceLines, events, dayRows }, staffNames) };
-      qr = qrOf(config, { lines, invoiceLines, events, dayRows }, phoneRounds, staffNames);
+      qr = qrOf(config, { lines, invoiceLines, events, dayRows }, phoneRounds, staffNames, offered);
     } catch {
       items = [];
       items_meta = undefined;

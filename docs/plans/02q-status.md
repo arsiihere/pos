@@ -13,8 +13,15 @@ Method: `docs/plans/02q-loop.md`. The lead writes this file until `READY FOR QA`
 | 5. The look | DONE, 30 Dec 2026. Its full CI comes with the PR into `main`, when the owner says so |
 | Load, isolation, trial | – |
 | 6. Design C and comforts | built, in QA |
-| 7. Suggestions | in QA on line B (`qr/02q-line-b`) |
-| 8. PDF, report | after Phase 7, on line B |
+| 7. Suggestions | QA CLEAN on line B, joined here 30 Dec 2026 |
+| 8. PDF, report | QA CLEAN on line B, joined here 30 Dec 2026 |
+
+## From the lead, 30 Dec 2026, 09:10: Phases 7 and 8 are in this branch now
+
+1. **Line B is joined here** (READY FOR MERGE at `274913251499`, reviewed by the lead). Fixer: fetch and merge before your next push. The money check goes on as it is; nothing of it changes.
+2. Settled in the join: a one-tap button with a must opens the page with its number, and a suggestion with its own; the PDF says "Made again, no charge"; Table QR has one list of dishes, and a dish that is gone is named at Save (P6-12) also with the new settings. Checked: typecheck, lint, guest, Table QR and cloud tests, `02q-journey` 2 of 2.
+3. **After the money check:** the kit from this branch's newest commit, not from `89805d73c12e`, with a reset (cloud 0043 is new). QA: P6-10, P6-13, P6-14, P6-17, P6-18, P6-19 and the closed day, then **"QA CLEAN, Phase 6"**. The remarks of 08:39 are Later, all of them.
+4. **Line B's QA does the joint last round** (its own status file): what lies where the phases meet. Class A bugs of the joined code are repaired by line A's fixer here; line B's fixer pushes no product code any more.
 
 ## From the lead, 30 Dec 2026, 08:25, commit new at 08:50: the money check, second look, for line A
 

@@ -1,3 +1,4 @@
+import type { MenuVideoWire } from '@pos/events';
 import type {
   AdminBranch,
   AdminCategory,
@@ -361,12 +362,12 @@ export function createCloudAdmin(options: CloudAdminOptions) {
     const access = storage.getItem(ACCESS_KEY);
     const all: Record<string, string> = { ...headers };
     if (access !== null) all['Authorization'] = `Bearer ${access}`;
-    if (body !== undefined) all['Content-Type'] = 'application/json';
+    if (body !== undefined) all['Content-Type'] = body instanceof Blob ? body.type : 'application/json';
     try {
       const response = await fetchFn(base + path, {
         method,
         headers: all,
-        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+        ...(body === undefined ? {} : { body: body instanceof Blob ? body : JSON.stringify(body) }),
       });
       const reply = { status: response.status, body: await response.json() };
       if (!isUnavailable(reply)) setDown(false);
@@ -524,6 +525,10 @@ export function createCloudAdmin(options: CloudAdminOptions) {
     putMenuPhoto: (targetId: string, body: { content_type: 'image/webp' | 'image/jpeg' | 'image/png'; data_base64: string }) =>
       call<{ photo: { sha256: string } | null }>('PUT', `/v1/admin/menu-photos/${id(targetId)}`, body),
     deleteMenuPhoto: (targetId: string) => call<{ photo: null }>('DELETE', `/v1/admin/menu-photos/${id(targetId)}`),
+    /** 02q B-32: the file as it is */
+    menuVideo: (targetId: string) => call<{ video: MenuVideoWire | null }>('GET', `/v1/admin/menu-videos/${id(targetId)}`),
+    putMenuVideo: (targetId: string, file: Blob) => call<{ video: MenuVideoWire | null }>('PUT', `/v1/admin/menu-videos/${id(targetId)}`, file),
+    deleteMenuVideo: (targetId: string) => call<{ video: null }>('DELETE', `/v1/admin/menu-videos/${id(targetId)}`),
     /** the stored file, or null (none, or not reachable) */
     async menuPhoto(targetId: string): Promise<Blob | null> {
       const access = storage.getItem(ACCESS_KEY);

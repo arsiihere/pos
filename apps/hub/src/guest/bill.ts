@@ -5,6 +5,7 @@ import type { StaffDirectory } from '../auth/staff-directory.js';
 import type { BillRef } from '../billing/commands/ensure-bill.js';
 import { hubBilling } from '../billing/defaults.js';
 import { billView, unreturned, type BillView } from '../billing/queries/bill.js';
+import { byName, type GuestByName } from './by-name.js';
 import { billIdsOfParty, type VisitRow } from './visits.js';
 
 // 02q §3.7 M-4: the bill on the guest's phone. The figures are 05's own (`billView`, the summary the desk shows); this file
@@ -29,6 +30,10 @@ export interface GuestBill {
   sums: Array<{ mode_id: string | null; name: string | null } & GuestSum>;
   /** after Paid, the numbers of its invoices */
   invoices: string[];
+  /** their fiscal numbers, where the authority has given one */
+  fiscal: string[];
+  /** §3.8 */
+  by_name: GuestByName | null;
 }
 interface GuestSum {
   rows: Array<{ kind: 'items' | 'discount' | 'service' | 'tax' | 'rounding'; minor: number; rate_bp: number | null; /** a tax row: the payment modes it belongs to, by name */ modes: string[]; /** a tax row: it is in the prices already and adds nothing */ included: boolean }>;
@@ -68,7 +73,7 @@ const sumOf = (s: BillSummary, v: BillView, cls: 'cash' | 'digital'): GuestSum =
 });
 
 /** The allow-list: a new field of 05's view is not in it until somebody writes it here (T-12). */
-export function guestBillOf(v: BillView, modes: ReadonlyArray<{ mode_id: string; name: string; payment_class: 'cash' | 'digital' }>, again: ReadonlySet<string> = new Set()): GuestBill {
+export function guestBillOf(v: BillView, modes: ReadonlyArray<{ mode_id: string; name: string; payment_class: 'cash' | 'digital' }>, by_name: GuestByName | null, again: ReadonlySet<string> = new Set()): GuestBill {
   const lines = new Map<string, GuestBill['lines'][number]>();
   // opened again after a return: the new invoice leaves the returned units out, so their amount must not stand here
   const invoices = new Set(v.splits.map((s) => s.invoice?.invoice_id));
@@ -76,7 +81,7 @@ export function guestBillOf(v: BillView, modes: ReadonlyArray<{ mode_id: string;
   for (const r of v.returns) if (!invoices.has(r.invoice_id)) for (const l of r.lines) before.set(l.order_item_id, (before.get(l.order_item_id) ?? 0) + l.units);
   for (const l of v.lines) {
     const base_minor = unreturned(l.units, l.base_minor, before.get(l.order_item_id) ?? 0).base_minor;
-    // a deal shows as the deal; its parts cost nothing of their own
+    // a deal shows as the deal, its parts under it (below): they cost nothing of their own
     if (l.units === 0 || (l.parent_order_item_id !== null && l.base_minor === 0)) continue;
     const waits = l.tags.includes('weight_needed');
     // the parts of a split line are one line again
@@ -98,21 +103,48 @@ export function guestBillOf(v: BillView, modes: ReadonlyArray<{ mode_id: string;
       ...(again.has(l.order_item_id) ? { again: true as const } : {}),
     });
   }
+  // QA P8-8: what is in a deal stands where a dish's options stand, and so does a free option that is a dish itself
+  const keyOf = new Map(v.lines.map((l) => [l.order_item_id, l.part_of ?? l.order_item_id]));
+  const parts = new Map<string, { deal: string; units: number; said: string }>();
+  for (const l of v.lines) {
+    if (l.units === 0 || l.parent_order_item_id === null || l.base_minor !== 0) continue;
+    const key = keyOf.get(l.order_item_id)!;
+    const part = parts.get(key);
+    if (part !== undefined) part.units += l.units;
+    else parts.set(key, { deal: keyOf.get(l.parent_order_item_id) ?? l.parent_order_item_id, units: l.units, said: `${l.name}${l.options.length === 0 ? '' : ` (${l.options.map((o) => o.name).join(', ')})`}` });
+  }
+  for (const p of parts.values()) lines.get(p.deal)?.options.push(`${p.units} ${p.said}`);
   const paid = v.state === 'closed';
   return {
     state: paid ? 'paid' : 'open',
     lines: [...lines.values()],
     sums: paid ? [{ mode_id: null, name: null, ...sumOf(v.summary, v, 'cash') }] : modes.flatMap((m) => (v.summary_by_mode[m.mode_id] === undefined ? [] : [{ mode_id: m.mode_id, name: m.name, ...sumOf(v.summary_by_mode[m.mode_id]!, v, m.payment_class) }])),
-    invoices: v.splits.flatMap((s) => (s.invoice === null ? [] : [s.invoice.invoice_ref])),
+    invoices: !paid ? [] : v.splits.flatMap((s) => (s.invoice === null ? [] : [s.invoice.invoice_ref])),
+    fiscal: !paid ? [] : v.splits.flatMap((s) => (s.invoice?.fiscal_number == null ? [] : [s.invoice.fiscal_number])),
+    by_name,
   };
 }
 
+/** §3.12: when each paid bill's (last) invoice was issued; null = not paid */
+export function paidTimes(db: Database.Database, bills: ReadonlyArray<Pick<GuestBill, 'state' | 'invoices'>>): Array<number | null> {
+  const refs = bills.flatMap((b) => (b.state === 'paid' ? b.invoices : []));
+  const rows = refs.length === 0 ? [] : (db.prepare('SELECT invoice_ref, issued_at FROM invoices WHERE invoice_ref IN (SELECT value FROM json_each(?))').all(JSON.stringify(refs)) as Array<{ invoice_ref: string; issued_at: number }>);
+  const at = new Map(rows.map((r) => [r.invoice_ref, r.issued_at]));
+  return bills.map((b) => {
+    const times = b.state === 'paid' ? b.invoices.flatMap((n) => at.get(n) ?? []) : [];
+    return times.length === 0 ? null : Math.max(...times);
+  });
+}
+
 /** V-8b, oldest first: the party's bills, and what it has ordered while no bill is opened yet. */
-export function guestBills(c: { db: Database.Database; config: BranchConfig; directory: StaffDirectory; openDay: string | null; now: number }, visit: VisitRow, o: { /** the seating whose orders have no bill yet and are this party's */ projected: string | null }): GuestBill[] {
+export function guestBills(c: { db: Database.Database; config: BranchConfig; directory: StaffDirectory; openDay: string | null; now: number }, visit: VisitRow, o: { /** the seating whose orders have no bill yet and are this party's */ projected: string | null; nameOf: (member_id: string) => string }): GuestBill[] {
   if (visit.seating_id === null || visit.party_no === null) return [];
   const refs: BillRef[] = billIdsOfParty(c.db, visit.seating_id, visit.party_no).map((bill_id) => ({ bill_id }));
   if (o.projected !== null) refs.push({ seating_id: o.projected });
   const modes = hubBilling(c.config).settings.payment_modes.filter((m) => m.is_active);
   const again = new Set(c.db.prepare('SELECT order_item_id FROM order_lines WHERE return_of IS NOT NULL AND order_id IN (SELECT order_id FROM seating_orders WHERE seating_id = ?)').pluck().all(visit.seating_id) as string[]);
-  return refs.map((ref) => guestBillOf(billView({ ...c, staffId: null, permissions: [], guest: true }, ref), modes, again)).filter((b) => b.lines.length > 0);
+  return refs.map((ref) => {
+    const v = billView({ ...c, staffId: null, permissions: [], guest: true }, ref);
+    return guestBillOf(v, modes, byName(c.db, v, o.nameOf), again);
+  }).filter((b) => b.lines.length > 0);
 }

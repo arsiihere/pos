@@ -10,20 +10,21 @@ import { blocks } from './stream';
 // 02q §8.1 (plan task 17): scan, name, "Are you together?", the shared cart, a lost line, a reload.
 
 const line = (o: object = {}) => ({ line_id: 'L1', item_id: 'I1', deal_id: null, name: 'Naan', options: [], quantity: 2, wanted_g: null, chips: [], note: null, price_minor: 8000, added_by: 'Sara', last_change: null, blocked: null, ...o });
-const view = (o: object = {}) => ({ version: 5, state: 'CHOOSING', shown: 'open', tables: ['7'], ask_party_size: false, still_choosing: false, me: { member_id: 'M1', name: 'Ali' }, members: [{ member_id: 'M1', name: 'Ali', here: true }, { member_id: 'M2', name: 'Sara', here: true }], cart: { lines: [line()] }, pending: null, rounds: [], calls: [], bill_asked: null, notice: null, settings: { show_status: true, show_bill: true }, ...o });
+const view = (o: object = {}) => ({ version: 5, state: 'CHOOSING', shown: 'open', tables: ['7'], ask_party_size: false, still_choosing: false, me: { member_id: 'M1', name: 'Ali' }, members: [{ member_id: 'M1', name: 'Ali', here: true }, { member_id: 'M2', name: 'Sara', here: true }], cart: { lines: [line()] }, pending: null, after_meal: null, rounds: [], calls: [], bill_asked: null, notice: null, settings: { show_status: true, show_bill: true }, ...o });
 const quote = (o: object = {}) => ({ quote_hash: 'H1', lines: [{ ...line(), left: null }], totals: [{ total_minor: 928000, modes: ['Cash'] }, { total_minor: 840000, modes: ['Card', 'Wallet'] }], choosing: [], promise_ms: null, ...o });
 const MENU = {
-  settings: { confirm_popup: true, default_serve: 'sync', show_bill: true, shortcuts: [{ shortcut_id: 'water', kind: 'call', name_en: 'Water', name_ur: 'پانی' }, { shortcut_id: 'roti', kind: 'order', name_en: '4 roti', name_ur: '4 روٹی' }], note_chips: [{ chip_id: 'mild', en: 'Less spicy', ur: 'کم مرچ' }] },
+  settings: { confirm_popup: true, default_serve: 'sync', show_bill: true, shortcuts: [{ shortcut_id: 'water', kind: 'call', name_en: 'Water', name_ur: 'پانی' }, { shortcut_id: 'roti', kind: 'order', name_en: '4 roti', name_ur: '4 روٹی' }], note_chips: [{ chip_id: 'mild', en: 'Less spicy', ur: 'کم مرچ' }], repeat_category_ids: [] as string[], after_meal_item_id: null as string | null },
   payment_modes: [{ mode_id: 'cash', name: 'Cash' }, { mode_id: 'card', name: 'Card' }],
   prices: { currency: 'PKR', exponent: 2, tax_extra: true, service_charge_bp: 0 },
   categories: [{ category_id: 'C1', name: 'Bread' }],
   groups: [],
   items: [
-    { item_id: 'I1', category_id: 'C1', name: 'Naan', size: null, description: null, price_minor: 4000, unit: 'piece', weighed: false, option_groups: [], order: 1, serves: null, photo: null },
-    { item_id: 'I2', category_id: 'C1', name: 'Karahi', size: 'Full', description: null, price_minor: 216000, unit: 'piece', weighed: false, option_groups: ['G1'], order: 2, serves: null, photo: null },
+    { item_id: 'I1', category_id: 'C1', name: 'Naan', size: null, description: null, price_minor: 4000, unit: 'piece', weighed: false, option_groups: [], order: 1, serves: null, with: [] as Array<{ item_id: string; quantity: number }>, photo: null },
+    { item_id: 'I2', category_id: 'C1', name: 'Karahi', size: 'Full', description: null, price_minor: 216000, unit: 'piece', weighed: false, option_groups: ['G1'], order: 2, serves: null, with: [] as Array<{ item_id: string; quantity: number }>, photo: null },
   ],
   option_groups: [{ group_id: 'G1', name: 'Spice', min: 1, max: 1, options: [{ option_id: 'O1', name: 'Hot', is_default: false, price_minor: 0 }] }],
   deals: [],
+  videos: [] as Array<{ target_id: string; sha256: string; small: boolean }>,
 };
 const sum = (mode_id: string | null, name: string | null, tax: number, o: object = {}) => ({ mode_id, name, rows: [{ kind: 'items', minor: 240000, rate_bp: null, modes: [], included: false }, { kind: 'tax', minor: tax, rate_bp: tax / 24, modes: [name ?? 'Cash'], included: false }], total_minor: 240000 + tax, paid_minor: 0, left_minor: 240000 + tax, returned_minor: 0, ...o });
 const bill = (o: object = {}) => ({
@@ -35,9 +36,10 @@ const bill = (o: object = {}) => ({
   ],
   sums: [sum('cash', 'Cash', 38400), sum('card', 'Card', 12000)],
   invoices: [],
+  by_name: null as Array<{ name: string | null; minor: number }> | null,
   ...o,
 });
-const round = { order_id: 'O1', source: 'qr', by: 'Sara', placed_at: 1_798_475_640_000, promise_ms: null, lines: [{ name: 'Naan', quantity: 2, wanted_g: null, status: 'queued' }] };
+const round = { order_id: 'O1', source: 'qr', by: 'Sara', placed_at: 1_798_475_640_000, promise_ms: null, lines: [{ item_id: 'I1', name: 'Naan', quantity: 2, wanted_g: null, status: 'queued' }] };
 const HEX = expect.stringMatching(/^[0-9a-f]{64}$/) as string;
 const refused = (status: number, code: string, reason?: string, more: object = {}) => reply(status, { error: { code, message: code, details: { ...(reason === undefined ? {} : { reason }), ...more } } });
 
@@ -50,6 +52,7 @@ let lines: Array<{ say(event: string, data: unknown): Promise<void>; cut(): Prom
 beforeEach(() => {
   store.forget();
   window.localStorage.clear();
+  window.scrollTo = () => undefined; // jsdom has none
   calls = [];
   lines = [];
   answers = {
@@ -61,6 +64,7 @@ beforeEach(() => {
     'POST /quote': () => reply(200, { data: quote() }),
     'POST /send': () => reply(200, { data: { state: 'pending' } }),
     'POST /undo': () => reply(200, { data: { undone: true, state: 'undone' } }),
+    'POST /suggestion-shown': () => reply(200, { data: {} }),
     'POST /call': () => reply(200, { data: { first_at: 1, repeated: false } }),
     'POST /ask-bill': () => reply(200, { data: { first_at: 1, repeated: false } }),
     'GET /bill': () => reply(200, { data: { bills: [bill()], prices: { currency: 'PKR', exponent: 2 } } }),
@@ -275,6 +279,173 @@ describe('02q §8.1: at the table', () => {
     const sent = calls.filter((c) => c.path === '/cart');
     expect(sent.map((c) => c.body.op)).toEqual([{ kind: 'add', item_id: 'I1', options: [], deal_choices: [], chips: [], note: '' }]);
     expect(dom.text()).toContain('(3)');
+  });
+
+  it('[02q G-2, G-4] after an add one suggestion with its price; a tap adds it with where it came from; a no is a no for this visit', async () => {
+    const raita = { ...MENU.items[0]!, item_id: 'I3', name: 'Raita', price_minor: 12000 };
+    const salad = { ...raita, item_id: 'I4', name: 'Salad', price_minor: 9000 };
+    answers['GET /menu'] = () => reply(200, { data: { ...MENU, items: [{ ...MENU.items[0]!, with: [{ item_id: 'I3', quantity: 2 }, { item_id: 'I4', quantity: 1 }] }, raita, salad] } });
+    answers['POST /cart'] = () => reply(200, { data: { cart: { version: 5, lines: [line()] } } });
+    const offer = () => dom.container.querySelector<HTMLElement>('.gq__offer');
+    const plus = () => tap('+');
+    const tapIn = async (n: number) => {
+      dom.click(offer()!.querySelectorAll('button')[n]!);
+      await flush(8);
+    };
+    const shown = () => calls.filter((c) => c.path === '/suggestion-shown').map((c) => c.body);
+    await seated();
+    expect(offer()).toBeNull();
+    await plus();
+    expect(offer()?.textContent).toMatch(/2 × Raita.*with it\?.*No, thanks.*Add .*\+240/);
+    expect(shown()).toEqual([{ from_item_id: 'I1', item_id: 'I3' }]);
+    await tapIn(1);
+    expect(calls.filter((c) => c.path === '/cart').at(-1)!.body.op).toEqual({ kind: 'add', item_id: 'I3', quantity: 2, options: [], deal_choices: [], chips: [], note: '', suggested_from: 'I1' });
+    expect(offer()).toBeNull();
+    // in the cart now: the next one stands; the other phone takes it meanwhile
+    await lines[0]!.say('view', view({ version: 6, cart: { lines: [line(), line({ line_id: 'L3', item_id: 'I3' })] } }));
+    await plus();
+    expect(offer()?.textContent).toContain('Salad');
+    await lines[0]!.say('view', view({ version: 7, rounds: [{ ...round, lines: [{ ...round.lines[0], item_id: 'I4' }, { ...round.lines[0], item_id: 'I3' }] }] }));
+    expect(offer(), 'ordered').toBeNull();
+    // refused: also after a reload, but not in the next visit
+    await lines[0]!.say('view', view({ version: 8 }));
+    await lines[0]!.say('availability', { version: 2, menu: '"a"', day_open: true, unavailable: [{ item_id: 'I4', why: 'sold_out' }] });
+    await plus();
+    expect(offer()?.textContent).toContain('Raita');
+    await tapIn(0);
+    await plus();
+    expect(offer(), 'the other is sold out').toBeNull();
+    expect([store.refused('TOK'), store.refused('NEXT')]).toEqual([['I3'], []]);
+  });
+
+  it('[02q G-3, PR-4] the dishes of the day stand first, with their price and +; the most ordered one is marked, on any of its places', async () => {
+    await seated();
+    expect(dom.container.querySelector('.gq__special')).toBeNull();
+    await lines[0]!.say('availability', { version: 2, menu: '"a"', day_open: true, unavailable: [], special: ['I2', 'GONE'], most_ordered: 'I2' });
+    const special = dom.container.querySelector('.gq__special')!;
+    expect([...special.querySelectorAll('h3')].map((h) => h.textContent)).toEqual(['Karahi Full']);
+    expect(special.querySelector('.gq__plus')).not.toBeNull();
+    expect(dom.container.querySelectorAll('.gq__tag')).toHaveLength(2);
+    await lines[0]!.say('availability', { version: 3, menu: '"a"', day_open: true, unavailable: [], special: [], most_ordered: null });
+    expect(dom.container.querySelector('.gq__special, .gq__tag')).toBeNull();
+  });
+
+  it('[02q PR-6] after the meal: what they had, as many as they sent last, the owner’s dish, and the bill; a dish that needs a choice opens its page', async () => {
+    const tea = { ...MENU.items[0]!, item_id: 'T1', category_id: 'C9', name: 'Tea', price_minor: 10000 };
+    answers['GET /menu'] = () => reply(200, { data: { ...MENU, settings: { ...MENU.settings, repeat_category_ids: ['C1'], after_meal_item_id: 'T1' }, items: [...MENU.items, tea] } });
+    await seated();
+    const had = (item_id: string, name: string, quantity: number, status = 'served') => ({ item_id, name, quantity, wanted_g: null, status });
+    const rounds = [{ ...round, lines: [had('I1', 'Naan', 9)] }, { ...round, order_id: 'O2', lines: [had('I1', 'Naan', 4), had('I1', 'Naan', 2, 'counter'), had('I2', 'Karahi', 1), had('I9', 'Off the menu', 1)] }];
+    await lines[0]!.say('view', view({ version: 6, cart: { lines: [] }, rounds }));
+    await tap('Our table');
+    expect(dom.text()).not.toContain('Something more?');
+    await lines[0]!.say('view', view({ version: 7, cart: { lines: [] }, rounds, after_meal: 'served' }));
+    expect(dom.text()).toContain('Everything is on the table');
+    const offers = () => [...dom.container.querySelectorAll<HTMLElement>('.gq__modes button')];
+    expect(offers().map((b) => b.textContent)).toEqual(['6 × Naan+240', 'Karahi Full+2,160', 'Tea+100']);
+    dom.click(offers()[0]);
+    await flush(8);
+    expect(calls.at(-1)!.body.op).toEqual({ kind: 'add', item_id: 'I1', quantity: 6, options: [], deal_choices: [], chips: [], note: '' });
+    dom.click([...dom.container.querySelectorAll('button')].find((b) => b.textContent === 'Ask for the bill'));
+    await read();
+    expect(dom.container.querySelector('[role="dialog"]')?.getAttribute('aria-label')).toBe('Bill');
+    dom.click([...dom.container.querySelectorAll('button')].find((b) => b.textContent === 'Close'));
+    await lines[0]!.say('view', view({ version: 8, cart: { lines: [] }, rounds, after_meal: 'over' }));
+    expect(dom.text()).toContain('Enjoy your food');
+    dom.click(offers()[1]);
+    await flush(8);
+    expect(dom.container.querySelector('[role="dialog"]')?.getAttribute('aria-label')).toBe('Karahi Full');
+    await lines[0]!.say('view', view({ version: 9, shown: 'paid', cart: { lines: [] }, rounds, after_meal: 'served' }));
+    await tap('Our table');
+    expect(dom.text(), 'paid: nothing is offered').not.toContain('Something more?');
+    // QA P7-6: a guest who has paid is not asked to ask for the bill, nor in red
+    const see = [...dom.container.querySelectorAll('button')].find((b) => b.textContent === 'See the bill')!;
+    expect(see.className).toBe('gq__wide');
+    expect(dom.text()).not.toMatch(/ask for (it|the bill)/i);
+  });
+
+  it('[02q PR-6] QA P7-10: a dish that is in the order, sold out or on its way keeps its row, so that no other comes under the finger; twice tapped is once added', async () => {
+    const tea = { ...MENU.items[0]!, item_id: 'T1', category_id: 'C9', name: 'Tea', price_minor: 10000 };
+    answers['GET /menu'] = () => reply(200, { data: { ...MENU, settings: { ...MENU.settings, repeat_category_ids: ['C1'], after_meal_item_id: 'T1' }, items: [...MENU.items, tea] } });
+    await seated();
+    const rounds = [{ ...round, lines: [{ item_id: 'I1', name: 'Naan', quantity: 6, wanted_g: null, status: 'served' }] }];
+    await lines[0]!.say('view', view({ version: 6, cart: { lines: [] }, rounds, after_meal: 'served' }));
+    await tap('Our table');
+    const rows = () => [...dom.container.querySelectorAll<HTMLButtonElement>('.gq__modes button')].map((b) => [b.textContent, b.disabled]);
+    expect(rows()).toEqual([['6 × Naan+240', false], ['Tea+100', false]]);
+    const adds = () => calls.filter((c) => c.path === '/cart').length;
+    const before = adds();
+    const first = dom.container.querySelector('.gq__modes button');
+    dom.click(first);
+    dom.click(first);
+    await flush(8);
+    expect(adds() - before).toBe(1);
+    await lines[0]!.say('view', view({ version: 60, cart: { lines: [line({ quantity: 6 })] }, rounds, after_meal: 'served' }));
+    expect(rows()).toEqual([['6 × Naan6 in our order', true], ['Tea+100', false]]);
+    await lines[0]!.say('availability', { version: 9, menu: '"a"', day_open: true, unavailable: [{ item_id: 'T1', why: 'sold_out' }], special: [], most_ordered: null });
+    expect(rows()[1]).toEqual(['TeaSold out', true]);
+    await lines[0]!.say('view', view({ version: 61, cart: { lines: [] }, rounds, after_meal: 'served' }));
+    expect(rows()[0], 'taken out of the order again').toEqual(['6 × Naan+240', false]);
+  });
+
+  it('[02q P-4, B-32] only the first dish of the day moves by itself, silent, if its file is small and the phone does not save data; elsewhere a tap plays it', async () => {
+    const [big, small] = ['b'.repeat(64), 'c'.repeat(64)];
+    const say = (n: number, special: string[]) => lines[0]!.say('availability', { version: n, menu: '"a"', day_open: true, unavailable: [], special, most_ordered: null });
+    answers['GET /menu'] = () => reply(200, { data: { ...MENU, videos: [{ target_id: 'I2', sha256: big, small: false }, { target_id: 'I1', sha256: small, small: true }] } });
+    await seated();
+    const films = () => [...dom.container.querySelectorAll('video')].map((v) => [v.getAttribute('src')!.slice(-3), v.hasAttribute('controls'), v.muted]);
+    await say(2, ['I1', 'I2']);
+    expect(films()).toEqual([['ccc', false, true]]);
+    await say(3, ['I2', 'I1']);
+    expect(films(), 'too big to go to every phone by itself').toEqual([]);
+    vi.stubGlobal('matchMedia', () => ({ matches: true }));
+    await say(4, ['I1']);
+    expect(films(), 'reduce motion').toEqual([]);
+    dom.click(dom.container.querySelector('.gq__special .gq__open'));
+    await tap('▶ Watch');
+    expect(films()).toEqual([['ccc', true, true]]);
+    await tap('×');
+    // while it cooks: the longest-cooking dish that is awaited
+    const cooking = (status: string) => ({ ...round, lines: [{ ...round.lines[0], status: 'cooking' }, { ...round.lines[0], item_id: 'I2', name: 'Karahi', status }] });
+    await lines[0]!.say('view', view({ version: 6, rounds: [cooking('cooking')] }));
+    await tap('Our table');
+    await tap('▶ Watch');
+    expect(films()).toEqual([['bbb', true, true]]);
+    await lines[0]!.say('view', view({ version: 7, rounds: [cooking('served')] }));
+    expect(films(), 'another dish, another video').toEqual([]);
+    await tap('▶ Watch');
+    expect(films()).toEqual([['ccc', true, true]]);
+  });
+
+  it('[02q §3.8] who added what: closed until it is asked for, "added by", never "owes"; tax is the table’s', async () => {
+    answers['GET /bill'] = () => reply(200, { data: { bills: [bill({ by_name: [{ name: 'Ali', minor: 200000 }, { name: 'Sara', minor: 30000 }, { name: null, minor: 10000 }] })], prices: { currency: 'PKR', exponent: 2 } } });
+    await seated();
+    await lines[0]!.say('view', view({ version: 6, rounds: [round] }));
+    await tap('Our table');
+    await tap('See the bill, or ask for it');
+    await read();
+    const names = dom.container.querySelector<HTMLDetailsElement>('.gq__names')!;
+    expect(names.open).toBe(false);
+    expect([...names.querySelectorAll('p')].map((p) => p.textContent!.replace(/[\u2066-\u2069]/g, ''))).toEqual(['added by Ali2,000', 'added by Sara300', 'By the order taker100', 'Dishes only. Tax and service are for the whole table.']);
+  });
+
+  it('[02q §3.12] the bill to keep comes with the token, never by an address', async () => {
+    const made: Blob[] = [];
+    vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: (b: Blob) => (made.push(b), 'blob:x'), revokeObjectURL: () => undefined }));
+    answers['GET /bill.pdf'] = () => new Response('%PDF', { status: 200, headers: { 'content-type': 'application/pdf' } });
+    await seated();
+    await lines[0]!.say('view', view({ version: 6, rounds: [round] }));
+    await tap('Our table');
+    await tap('See the bill, or ask for it');
+    await read();
+    const saved: string[] = [];
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) { saved.push(this.download); });
+    await tap('Keep the bill (PDF)');
+    expect([calls.at(-1)!.path, calls.at(-1)!.token, saved, made.length]).toEqual(['/bill.pdf', 'Bearer TOK', ['bill.pdf'], 1]);
+    answers['GET /bill.pdf'] = () => Promise.reject(new TypeError('network'));
+    await tap('Keep the bill (PDF)');
+    expect(dom.text()).toContain('No connection');
+    vi.restoreAllMocks();
   });
 
   it('a lost answer is asked again with the same op_id', async () => {
@@ -803,6 +974,34 @@ describe('02q §3.4, plan task 19: Send', () => {
     expect(dom.text()).not.toContain('Nothing chosen yet');
   });
 
+  it('[02q §3.9, PR-6] QA P7-8: "Our order" and "Our table" open at their top, also when the page changes by itself; the menu comes back where the guest left it', async () => {
+    let y = 0;
+    vi.spyOn(window, 'scrollY', 'get').mockImplementation(() => y);
+    vi.spyOn(window, 'scrollTo').mockImplementation(((_x: number, top: number) => void (y = top)) as typeof window.scrollTo);
+    const move = (to: number) => act(async () => {
+      y = to;
+      window.dispatchEvent(new Event('scroll'));
+    });
+    await seated();
+    await move(900);
+    await tap('Our table');
+    expect(y).toBe(0);
+    await move(300);
+    await tap('Menu');
+    expect(y).toBe(900);
+    await lines[0]!.say('view', view({ version: 6, rounds: [round] }));
+    expect(y).toBe(900);
+    await tap('Our order');
+    expect(y).toBe(0);
+    await move(250);
+    await lines[0]!.say('view', view({ version: 7, rounds: [round, { ...round, order_id: 'O2' }], cart: { lines: [] } }));
+    expect(dom.container.querySelector('.gq__tabs [aria-pressed="true"]')?.textContent).toBe('Our table');
+    expect(y).toBe(0);
+    await tap('Menu');
+    expect(y).toBe(900);
+    vi.restoreAllMocks();
+  });
+
   it('[02q PR-1, PR-7; QA P3-11] a paid extra is never chosen for the guest; where one is needed he picks it himself', async () => {
     const group = (group_id: string, min: number) => ({ group_id, name: group_id, min, max: 2, options: [{ option_id: 'PAID', name: 'Cheese', is_default: true, price_minor: 5000 }, ...(min === 0 ? [{ option_id: 'FREE', name: 'Salad', is_default: true, price_minor: 0 }] : [])] });
     answers['GET /menu'] = () => reply(200, { data: { ...MENU, items: [{ ...MENU.items[0]!, option_groups: ['A'] }, { ...MENU.items[1]!, option_groups: ['B'] }], option_groups: [group('A', 0), group('B', 1)] } });
@@ -1041,10 +1240,19 @@ describe('02q §3.7 M-4, §3.11: our table', () => {
     expect(calls.some((c) => c.path === '/bill')).toBe(false);
   });
 
+  it('QA P8-6: paid, and the bill is kept off the phone: no heading over nothing', async () => {
+    const headings = () => [...dom.container.querySelectorAll('h2')].map((h) => h.textContent);
+    await ours({ settings: { show_status: true, show_bill: false } });
+    expect(headings()).toContain('Bill');
+    await lines[0]!.say('view', view({ version: 9, rounds: [round], shown: 'paid', settings: { show_status: true, show_bill: false } }));
+    expect(headings()).toContain('Ordered');
+    expect(headings()).not.toContain('Bill');
+  });
+
   it('paid: the bill as it was paid, nothing more to ask', async () => {
     answers['GET /bill'] = () => reply(200, { data: { bills: [bill({ state: 'paid', sums: [sum(null, null, 38400, { paid_minor: 278400, left_minor: 0 })], invoices: ['A-0012'] })], prices: { currency: 'PKR', exponent: 2 } } });
     await ours({ shown: 'paid' });
-    await tap('See the bill, or ask for it');
+    await tap('See the bill');
     await read();
     expect(dom.text()).toMatch(/Paid\. Thank you!.*A-0012.*2,784/);
     expect(dom.container.querySelector('.gq__modes')).toBeNull();
@@ -1121,9 +1329,26 @@ describe('02q §3.7 M-4, §3.11: our table', () => {
     expect(store.oldBills()).toEqual([]);
   });
 
+  it('[02q V-8b, K-4] QA P8-4: two tabs, two tables: an old bill keeps the name of its own table', async () => {
+    // the other tab sits at table 3 by now
+    store.setTable('OLD', '1');
+    store.setTable('NEW', '3');
+    store.setToken('OLD');
+    answers['GET /me'] = () => reply(200, { data: { ended: true, reason: 'new_party', bill_until: 9_999_999_999_999, notice: null } });
+    await open('/q');
+    expect(dom.text()).toMatch(/Your bill from Table .?1/);
+    // read once more when the phone has long forgotten where that was
+    for (let n = 0; n < 20; n++) store.setTable(`T${n}`, `${n + 20}`);
+    dom.unmount();
+    dom = mount();
+    store.setToken('OLD');
+    await open('/q');
+    expect(store.oldBills()).toMatchObject([{ token: 'OLD', table: '1' }]);
+  });
+
   it('the paid bill is offered also after a reload of a visit that ended meanwhile, and after a scan elsewhere with a slow answer', async () => {
     store.setToken('OLD');
-    store.setTable('7');
+    store.setTable('OLD', '7');
     answers['GET /me'] = () => reply(200, { data: { ended: true, reason: 'cleaned', bill_until: 9_999_999_999_999, notice: null } });
     await open('/q');
     expect(dom.text()).toMatch(/Your bill from Table .?7/);

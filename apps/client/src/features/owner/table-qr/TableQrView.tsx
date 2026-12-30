@@ -14,20 +14,29 @@ import { fill } from '../../../i18n/en';
 import { useCloudDown } from '../cloud';
 import { errorText } from '../form';
 import { useDirtyForm } from '../guard';
+import { WindowsField } from '../menu/WindowsField';
 import { loadWholeMenu } from '../menu-pages';
 import { BranchSelect, Page } from '../Shell';
 
-// 02q §5.3, §6.6: Restaurant → Table QR (#/table-qr), per branch: one form, saved whole. What a later phase brings
-// (highlights, suggestions) is kept as it is stored and not shown.
+// 02q §5.3, §6.6: Restaurant → Table QR (#/table-qr), per branch: one form, saved whole. A dish or category that is
+// archived meanwhile is left out with the next save.
 
 /** `order` = the dish that one tap puts into the guests' order (B-2); null = it calls the waiter, or it is a note */
+type Special = { id: string; item_id: string; windows: TableQrDocument['highlights'][number]['windows'] | null };
 type Row = { id: string; en: string; ur: string; allergy: boolean; order: { item_id: string; quantity: string } | null };
 interface Draft extends Pick<TableQrDocument, 'enabled' | 'template' | 'confirm_popup' | 'default_serve' | 'show_item_time' | 'show_promise' | 'show_status' | 'show_bill'> {
   timeout: string;
+  /** G-3 */
+  specials: Special[];
+  /** PR-4, PR-6: categories */
+  popular: string[];
+  repeat: string[];
+  /** '' = none */
+  afterMeal: string;
   shortcuts: Row[];
   chips: Row[];
 }
-const MAX = { shortcuts: 8, chips: 12 } as const;
+const MAX = { shortcuts: 8, chips: 12, specials: 6 } as const;
 
 /** what a new branch starts from: seen here before it is saved */
 const usual = (): Pick<Draft, 'shortcuts' | 'chips'> => {
@@ -47,12 +56,16 @@ const draftOf = (d: TableQrWire): Draft => ({
   show_status: d.show_status,
   show_bill: d.show_bill,
   timeout: String(d.choosing_timeout_min),
+  specials: d.highlights.map((h) => ({ id: h.item_id, item_id: h.item_id, windows: h.windows })),
+  popular: d.best_seller_category_ids,
+  repeat: d.repeat_category_ids,
+  afterMeal: d.after_meal_item_id ?? '',
   ...(d.saved
     ? { shortcuts: d.shortcuts.map((s) => ({ id: s.shortcut_id, en: s.name_en, ur: s.name_ur, allergy: false, order: s.kind === 'order' ? { item_id: s.item_id, quantity: String(s.quantity) } : null })), chips: d.note_chips.map((c) => ({ id: c.chip_id, en: c.en, ur: c.ur, allergy: c.allergy, order: null })) }
     : usual()),
 });
 /** the whole document, or the field that is wrong */
-function documentOf(stored: TableQrWire, d: Draft): { ok: true; value: TableQrDocument } | { ok: false; field: string } {
+function documentOf(stored: TableQrWire, d: Draft, menu: Dishes | null): { ok: true; value: TableQrDocument } | { ok: false; field: string } {
   const minutes = Number(d.timeout.trim());
   if (!Number.isInteger(minutes) || minutes < 5 || minutes > 60) return { ok: false, field: 'timeout' };
   for (const list of ['shortcuts', 'chips'] as const) for (const r of d[list]) for (const l of ['en', 'ur'] as const) if (r[l].trim() === '' || r[l].trim().length > 40) return { ok: false, field: `${r.id}.${l}` };
@@ -61,6 +74,10 @@ function documentOf(stored: TableQrWire, d: Draft): { ok: true; value: TableQrDo
     const n = Number(r.order.quantity.trim());
     if (r.order.item_id === '' || !Number.isInteger(n) || n < 1 || n > 99) return { ok: false, field: `${r.id}.${r.order.item_id === '' ? 'order' : 'quantity'}` };
   }
+  for (const [i, s] of d.specials.entries()) if (s.item_id === '' || s.windows === null || d.specials.findIndex((x) => x.item_id === s.item_id) !== i) return { ok: false, field: `${s.id}.special` };
+  // only what is known to be gone is left out
+  const dish = (id: string) => menu === null || menu.items.some((i) => i.item_id === id);
+  const category = (id: string) => menu === null || menu.categories.some((c) => c.category_id === id);
   const icons = new Map(stored.shortcuts.map((s) => [s.shortcut_id, s.icon]));
   return {
     ok: true,
@@ -73,10 +90,10 @@ function documentOf(stored: TableQrWire, d: Draft): { ok: true; value: TableQrDo
       show_bill: d.show_bill,
       template: d.template,
       show_item_time: d.show_item_time,
-      after_meal_item_id: stored.after_meal_item_id,
-      best_seller_category_ids: stored.best_seller_category_ids,
-      repeat_category_ids: stored.repeat_category_ids,
-      highlights: stored.highlights,
+      after_meal_item_id: d.afterMeal !== '' && dish(d.afterMeal) ? d.afterMeal : null,
+      best_seller_category_ids: d.popular.filter(category),
+      repeat_category_ids: d.repeat.filter(category),
+      highlights: d.specials.filter((s) => dish(s.item_id)).map((s) => ({ item_id: s.item_id, windows: s.windows! })),
       choosing_timeout_min: minutes,
       shortcuts: d.shortcuts.map((r) => ({
         shortcut_id: r.id,
@@ -88,6 +105,10 @@ function documentOf(stored: TableQrWire, d: Draft): { ok: true; value: TableQrDo
       note_chips: d.chips.map((r) => ({ chip_id: r.id, en: r.en.trim(), ur: r.ur.trim(), allergy: r.allergy })),
     },
   };
+}
+interface Dishes {
+  items: Array<{ item_id: string; name: string; weighed: boolean }>;
+  categories: Array<{ category_id: string; name: string }>;
 }
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
@@ -103,8 +124,8 @@ export function TableQrView({ api, branchId, branchIds, onBranch }: { api: Cloud
   useEffect(() => {
     if (asked > 0) document.querySelector<HTMLElement>('.pos-field--error :is(input, select)')?.focus();
   }, [asked]);
-  /** the dishes of the menu, read when a one-tap order needs them */
-  const [dishes, setDishes] = useState<Array<{ item_id: string; name: string }> | null>(null);
+  const [menu, setMenu] = useState<Dishes | null>(null);
+  const [noMenu, setNoMenu] = useState<string | null>(null);
   const saved = useFlash();
   const down = useCloudDown(api);
   const phone = usePhone();
@@ -139,17 +160,17 @@ export function TableQrView({ api, branchId, branchIds, onBranch }: { api: Cloud
       live = false;
     };
   }, [api, branchId, tries]);
-  const needsDishes = draft?.shortcuts.some((r) => r.order !== null) === true && dishes === null;
   useEffect(() => {
-    if (!needsDishes) return;
     let live = true;
     void loadWholeMenu(api).then((r) => {
-      if (live && r.ok) setDishes(r.data.items.filter((i) => !i.requires_weighing).map((i) => ({ item_id: i.item_id, name: i.variant_name === null || i.name.toLowerCase().includes(i.variant_name.toLowerCase()) ? i.name : `${i.name} ${i.variant_name}` })));
+      if (!live) return;
+      if (!r.ok) return setNoMenu(errorText(r.error) ?? t('errors.UNKNOWN'));
+      setMenu({ items: r.data.items.map((i) => ({ item_id: i.item_id, name: i.variant_name === null || i.name.toLowerCase().includes(i.variant_name.toLowerCase()) ? i.name : `${i.name} ${i.variant_name}`, weighed: i.requires_weighing })), categories: r.data.categories.filter((c) => c.archived_at == null).map((c) => ({ category_id: c.category_id, name: c.name })) });
     });
     return () => {
       live = false;
     };
-  }, [api, needsDishes]);
+  }, [api]);
   const changed = stored !== null && !same(draft, stored.draft);
   useDirtyForm(changed ? { name: t('table_qr.title'), fields: [t('table_qr.title').toLowerCase()] } : null);
 
@@ -168,10 +189,10 @@ export function TableQrView({ api, branchId, branchIds, onBranch }: { api: Cloud
     if (stored === null || draft === null || busy) return;
     setBad(null);
     setError(null);
-    const doc = documentOf(stored.wire, draft);
+    const doc = documentOf(stored.wire, draft, menu);
     // QA P6-12: the cloud refuses a dish that has left the menu, and cannot say which button names it
     // (the lead, 30 Dec: it never stops an owner who switches the orders off)
-    const gone = dishes === null || !draft.enabled ? undefined : draft.shortcuts.find((r) => r.order !== null && !dishes.some((x) => x.item_id === r.order!.item_id));
+    const gone = menu === null || !draft.enabled ? undefined : draft.shortcuts.find((r) => r.order !== null && !menu.items.some((x) => !x.weighed && x.item_id === r.order!.item_id));
     if (doc.ok && gone !== undefined) {
       setBad(`${gone.id}.order`);
       setError(t('table_qr.err.order'));
@@ -181,7 +202,7 @@ export function TableQrView({ api, branchId, branchIds, onBranch }: { api: Cloud
     if (!doc.ok) {
       setAsked((n) => n + 1);
       setBad(doc.field);
-      setError(t(doc.field === 'timeout' ? 'table_qr.err.timeout' : /\.(order|quantity)$/.test(doc.field) ? 'table_qr.err.order' : 'table_qr.err.words'));
+      setError(t(doc.field === 'timeout' ? 'table_qr.err.timeout' : /\.(order|quantity)$/.test(doc.field) ? 'table_qr.err.order' : doc.field.endsWith('.special') ? 'table_qr.err.special' : 'table_qr.err.words'));
       return;
     }
     setBusy(true);
@@ -208,6 +229,52 @@ export function TableQrView({ api, branchId, branchIds, onBranch }: { api: Cloud
       {body}
     </section>
   );
+  const dishSelect = (name: string, value: string, onChange: (id: string) => void, weighed: boolean) => (
+    <select className="pos-select" name={name} value={value} disabled={menu === null} onChange={(e) => onChange(e.target.value)}>
+      <option value="">{t(menu === null ? 'table_qr.dish_loading' : 'table_qr.dish_pick')}</option>
+      {menu?.items.filter((x) => weighed || !x.weighed).map((x) => <option key={x.item_id} value={x.item_id}>{x.name}</option>)}
+    </select>
+  );
+  const categories = (name: 'popular' | 'repeat') => (
+    <div className="pos-row" role="group" aria-label={t(`table_qr.${name}.title`)}>
+      {menu === null && <span className="pos-field__help">{t('table_qr.dish_loading')}</span>}
+      {menu?.categories.map((c) => {
+        const on = draft[name].includes(c.category_id);
+        return (
+          <button key={c.category_id} type="button" role="checkbox" aria-checked={on} className={`pos-tick${on ? ' is-on' : ''}`} data-category={`${name}:${c.category_id}`} onClick={() => set({ [name]: on ? draft[name].filter((x) => x !== c.category_id) : [...draft[name], c.category_id] })}>
+            <i />
+            {c.name}
+          </button>
+        );
+      })}
+    </div>
+  );
+  const specials = () => {
+    const rows = draft.specials;
+    const change = (id: string, patch: Partial<Special>) => set({ specials: rows.map((r) => (r.id === id ? { ...r, ...patch } : r)) });
+    return section(
+      'specials',
+      <>
+        {rows.map((r) => (
+          <div key={r.id} className="pos-row" data-row="specials">
+            <label className={`pos-field${bad === `${r.id}.special` ? ' pos-field--error' : ''}`}>
+              <span className="pos-field__label">{t('table_qr.dish')}</span>
+              {dishSelect('special_item', r.item_id, (item_id) => change(r.id, { item_id }), true)}
+            </label>
+            <WindowsField value={r.windows ?? []} onChange={(windows) => change(r.id, { windows })} />
+            <button type="button" className="pos-btn" aria-label={fill(t('table_qr.remove_n'), { name: menu?.items.find((i) => i.item_id === r.item_id)?.name ?? '' })} onClick={() => set({ specials: rows.filter((x) => x.id !== r.id) })}>
+              <Icon name="x" />
+            </button>
+          </div>
+        ))}
+        <div className="pos-section__tools">
+          <button type="button" className="pos-btn" disabled={rows.length >= MAX.specials} onClick={() => set({ specials: [...rows, { id: newUlid(), item_id: '', windows: [] }] })}>
+            {t('table_qr.specials.add')}
+          </button>
+        </div>
+      </>,
+    );
+  };
   const list = (name: 'shortcuts' | 'chips') => {
     const rows = draft[name];
     const change = (i: number, patch: Partial<Row>) => set({ [name]: rows.map((r, j) => (j === i ? { ...r, ...patch } : r)) });
@@ -236,10 +303,7 @@ export function TableQrView({ api, branchId, branchIds, onBranch }: { api: Cloud
               <>
                 <label className={`pos-field${bad === `${r.id}.order` ? ' pos-field--error' : ''}`}>
                   <span className="pos-field__label">{t('table_qr.dish')}</span>
-                  <select className="pos-select" name="shortcut_item" value={r.order.item_id} onChange={(e) => change(i, { order: { ...r.order!, item_id: e.target.value } })}>
-                    <option value="">{t(dishes === null ? 'table_qr.dish_loading' : 'table_qr.dish_pick')}</option>
-                    {dishes?.map((x) => <option key={x.item_id} value={x.item_id}>{x.name}</option>)}
-                  </select>
+                  {dishSelect('shortcut_item', r.order.item_id, (item_id) => change(i, { order: { ...r.order!, item_id } }), false)}
                   {why(`${r.id}.order`)}
                 </label>
                 <label className={`pos-field${bad === `${r.id}.quantity` ? ' pos-field--error' : ''}`}>
@@ -298,6 +362,20 @@ export function TableQrView({ api, branchId, branchIds, onBranch }: { api: Cloud
         </label>,
       )}
       {section('seen', <div className="pos-settings__switches">{onOff('show_item_time')}{onOff('show_status')}{onOff('show_promise')}{onOff('show_bill')}</div>)}
+      {noMenu !== null && <Banner tone="danger" text={noMenu} />}
+      {specials()}
+      {section('popular', categories('popular'))}
+      {section(
+        'repeat',
+        <>
+          {categories('repeat')}
+          <label className="pos-field">
+            <span className="pos-field__label">{t('table_qr.after_meal')}</span>
+            {dishSelect('after_meal', draft.afterMeal, (afterMeal) => set({ afterMeal }), false)}
+            <span className="pos-field__help">{t('table_qr.after_meal_help')}</span>
+          </label>
+        </>,
+      )}
       {list('shortcuts')}
       {list('chips')}
       {error !== null && <Banner tone="danger" text={error} />}

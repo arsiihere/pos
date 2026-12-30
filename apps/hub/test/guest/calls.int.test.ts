@@ -3,10 +3,12 @@ import { SnapshotBillingSchema, SnapshotTableQrSchema, type BranchConfig, type E
 import type { FastifyInstance } from 'fastify';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { guestServiceOf } from '../../src/guest';
+import { paidTimes } from '../../src/guest/bill';
 import { UNDO_MS } from '../../src/guest/pending';
 import { buildGuestDoor } from '../../src/guest/listener';
 import { GUESTS_KEPT_MS, purgeGuests } from '../../src/guest/retention';
 import { GuestService } from '../../src/guest/service';
+import { mostOrdered, SENT } from '../../src/guest/today';
 import { hubBilling } from '../../src/billing/defaults';
 import { cryptoSecrets } from '../../src/lib/secrets';
 import { currentConfigEntry, swapBranchConfig } from '../../src/sync/branch-config-holder';
@@ -145,6 +147,104 @@ const branch = (qr: Record<string, unknown> = {}) =>
     return { billing: SnapshotBillingSchema.parse({ ...settings, jurisdiction, tax_profiles, payment_modes: [cash, { ...cash, mode_id: 'visa', name: 'Card', kind: 'card', payment_class: 'digital', sort_order: 1 }] }) };
   });
 beforeEach(() => setConfig(branch()));
+
+describe('[02q G-3, PR-4, T-23] what stands out on the menu', () => {
+  const said = async (token: string) => {
+    let last: { special: string[]; most_ordered: string | null } | undefined;
+    service.open(service.who(token), { send: (event, data) => void (event === 'availability' && (last = data as never)), close: () => undefined })();
+    return last!;
+  };
+  const minute = () => later(60_000);
+
+  it('the dishes of the day in the owner’s order, in their hours, while they can be had', async () => {
+    const at = (h: number) => h * 3_600_000;
+    const local = (hub.clock.branchNow() + 5 * 3_600_000) % 86_400_000;
+    const hour = Math.floor(local / 3_600_000);
+    setConfig(menu({ highlights: [{ item_id: FX.naan, windows: [{ start_ms: at(hour), end_ms: at(hour + 1) }] }, { item_id: VX.slow, windows: [] }, { item_id: FX.piece, windows: [{ start_ms: at(hour + 1), end_ms: at(hour + 2) }] }] }));
+    const ali = await enter('Ali');
+    expect((await said(ali)).special).toEqual([FX.naan, VX.slow]);
+    later(3_600_000);
+    expect((await said(ali)).special).toEqual([VX.slow, FX.piece]);
+    append('stock', 'ItemMadeUnavailable', VX.slow, { item_id: VX.slow });
+    service.tick();
+    expect((await said(ali)).special).toEqual([FX.piece]);
+  });
+
+  it('nine have no tag, ten have it; what the staff take off counts no more; not of a category the owner has not named, not on a tie, not when it is off', async () => {
+    const base = menu();
+    const cat = base.items.find((i) => i.item_id === FX.piece)!.category_id;
+    const own = (more: Partial<BranchConfig> = {}) => ({ ...base, items: base.items.map((i) => ({ ...i, category_id: i.item_id === FX.naan ? 'BREAD' : i.item_id === FX.piece || i.item_id === VX.slow ? cat : 'REST' })), table_qr: { ...base.table_qr!, best_seller_category_ids: [cat] }, ...more });
+    setConfig(own());
+    const ali = await enter('Ali');
+    const order = async (item_id: string, quantity: number) => {
+      await add(ali, item_id, { quantity });
+      expect((await send(ali)).status).toBe(200);
+      later();
+      minute();
+    };
+    await order(FX.naan, 30);
+    await order(FX.piece, 9);
+    expect((await said(ali)).most_ordered).toBeNull();
+    await order(FX.piece, 1);
+    expect((await said(ali)).most_ordered).toBe(FX.piece);
+    await order(VX.slow, 10);
+    expect((await said(ali)).most_ordered, 'a tie').toBeNull();
+    const one = hub.deps.db.prepare('SELECT order_id, order_item_id FROM order_lines WHERE item_id = ? AND units = 1 ORDER BY rowid LIMIT 1').get(VX.slow) as { order_id: string; order_item_id: string };
+    ok(await post(hub, manager, 'remove-items', 'RemoveItems', { order_id: one.order_id, seating_id: hub.deps.db.prepare('SELECT seating_id FROM seating_orders WHERE order_id = ?').pluck().get(one.order_id), lines: [{ order_item_id: one.order_item_id, units: 1 }] }));
+    minute();
+    expect((await said(ali)).most_ordered).toBe(FX.piece);
+    append('stock', 'ItemMadeUnavailable', FX.piece, { item_id: FX.piece });
+    service.tick();
+    expect((await said(ali)).most_ordered, 'at once').toBeNull();
+    append('stock', 'ItemMadeAvailable', FX.piece, { item_id: FX.piece });
+    service.tick();
+    expect((await said(ali)).most_ordered).toBe(FX.piece);
+    append('hub', 'BusinessDayClosed', hub.deps.config.provisioned!.branch_id, {});
+    service.tick();
+    expect((await said(ali)).most_ordered, 'QA P7-11: the day is closed, nothing is sold today').toBeNull();
+    const plan = hub.deps.db.prepare(`EXPLAIN QUERY PLAN ${SENT}`).all({ day: '2026-01-01', dishes: '[]' }) as Array<{ detail: string }>;
+    expect(plan.filter((x) => /SCAN (orders|o|l)\b/.test(x.detail))).toEqual([]);
+  });
+
+  it('the sizes of a dish count together, by the id of the dish; one size left is enough', () => {
+    const base = menu();
+    const items = base.items.map((i) => (i.item_id === FX.piece || i.item_id === VX.slow ? { ...i, variant_group_id: 'G' } : i));
+    const config = { ...base, items };
+    expect(mostOrdered(config, new Map([['G', 12], [FX.naan, 11]]), new Map([[FX.piece, 'off']]))).toBe('G');
+    expect(mostOrdered(config, new Map([['G', 12]]), new Map([[FX.piece, 'off'], [VX.slow, 'sold_out']]))).toBeNull();
+  });
+});
+
+describe('[02q G-1, G-4] what goes beside a dish', () => {
+  it('the menu carries it; a phone says "shown"; written once every 10 s; a pair the owner never made is not counted', async () => {
+    const base = menu();
+    setConfig({ ...base, items: base.items.map((i) => (i.item_id === FX.naan ? { ...i, companions: [{ item_id: VX.slow, quantity: 2 }, { item_id: 'GONE', quantity: 1 }] } : i)) });
+    const ali = await enter('Ali');
+    const { data } = await call('GET', '/menu', ali);
+    expect(data.items.find((i: { item_id: string }) => i.item_id === FX.naan).with).toEqual([{ item_id: VX.slow, quantity: 2 }]);
+    const shown = (from_item_id: string, item_id: string) => call('POST', '/suggestion-shown', ali, { from_item_id, item_id });
+    const rows = () => hub.deps.db.prepare('SELECT from_item_id, item_id, shown FROM qr_suggestion_shown').all();
+    for (let n = 0; n < 3; n += 1) expect((await shown(FX.naan, VX.slow)).status).toBe(200);
+    await shown(VX.slow, FX.naan);
+    expect(rows()).toEqual([]);
+    later(10_000);
+    expect(rows()).toEqual([{ from_item_id: FX.naan, item_id: VX.slow, shown: 3 }]);
+    await shown(FX.naan, VX.slow);
+    later(1_000);
+    expect(rows()).toMatchObject([{ shown: 3 }]);
+    later(10_000);
+    expect(rows()).toMatchObject([{ shown: 4 }]);
+    expect((await call('POST', '/suggestion-shown', undefined, { from_item_id: FX.naan, item_id: VX.slow })).status).toBe(401);
+  });
+
+  it('an accepted one is on the order line, so what it brought is read from there', async () => {
+    const ali = await enter('Ali');
+    await add(ali, FX.naan, { suggested_from: 'KARAHI', quantity: 2 });
+    await send(ali);
+    later();
+    expect(hub.deps.db.prepare('SELECT suggested_from, SUM(units) AS units FROM order_lines GROUP BY suggested_from').all()).toEqual([{ suggested_from: 'KARAHI', units: 2 }]);
+  });
+});
 
 describe('02q T-13: a call', () => {
   it('ten taps ring once; after five minutes it rings anew; after Done at once; the phones read it', async () => {
@@ -335,11 +435,49 @@ describe('02q T-12, M-4: the bill on the phone', () => {
     await payAll(seating_id);
     const { data } = await bill(ali);
     expect([...new Set(keysOf(data))].sort()).toEqual(
-      ['amount_minor', 'bills', 'currency', 'exponent', 'included', 'invoices', 'kind', 'left_minor', 'lines', 'minor', 'mode_id', 'modes', 'name', 'options', 'paid_minor', 'prices', 'quantity', 'rate_bp', 'returned_minor', 'returned_units', 'rows', 'sale_unit', 'state', 'sums', 'total_minor', 'units'].sort(),
+      ['amount_minor', 'bills', 'by_name', 'currency', 'exponent', 'fiscal', 'included', 'invoices', 'kind', 'left_minor', 'lines', 'minor', 'mode_id', 'modes', 'name', 'options', 'paid_minor', 'prices', 'quantity', 'rate_bp', 'returned_minor', 'returned_units', 'rows', 'sale_unit', 'state', 'sums', 'total_minor', 'units'].sort(),
     );
     const text = JSON.stringify(data);
     for (const s of hub.deps.db.prepare('SELECT * FROM staff_names').all() as Array<Record<string, string>>) for (const v of Object.values(s)) if (typeof v === 'string' && v.length > 2) expect(text).not.toContain(v);
     expect(text).not.toContain(seating_id);
+  });
+
+  it('[02q §3.8] who added what: each unit by whose tap it was, what the staff took down apart; it adds up to the dishes; nothing where nobody can say', async () => {
+    const [ali, sara] = [await enter('Ali'), await enter('Sara')];
+    const names = async () => (await bill(ali)).data.bills[0].by_name as Array<{ name: string | null; minor: number }> | null;
+    await add(ali, FX.naan, { quantity: 1 });
+    await send(ali);
+    later();
+    expect(await names(), 'one name says nothing').toBeNull();
+    // one line of three: two taps of Ali, one of Sara; Sara presses Send
+    await add(ali, FX.naan, { quantity: 2 });
+    await add(sara, FX.naan, { quantity: 1 });
+    await add(sara, FX.piece, { quantity: 1 });
+    await send(sara);
+    later();
+    const { data } = await bill(ali);
+    const price = (id: string) => menu().items.find((i) => i.item_id === id)!.price_minor;
+    expect(await names()).toEqual(expect.arrayContaining([{ name: 'Ali', minor: 3 * price(FX.naan) }, { name: 'Sara', minor: price(FX.naan) + price(FX.piece) }]));
+    expect((await names())!.reduce((n, x) => n + x.minor, 0)).toBe(data.bills[0].lines.reduce((n: number, l: { amount_minor: number }) => n + l.amount_minor, 0));
+    const { seating_id } = seatingNow();
+    ok(await post(hub, manager, 'submit-order', 'SubmitOrder', { order_id: hub.deps.ids.next(), order_type: 'dine_in', table_id: T, seating_id, lines: [{ order_item_id: hub.deps.ids.next(), item_id: FX.naan, quantity: 2 }] }));
+    expect(await names()).toContainEqual({ name: null, minor: 2 * price(FX.naan) });
+    const one = hub.deps.db.prepare('SELECT order_id, order_item_id FROM order_lines ORDER BY rowid LIMIT 1 OFFSET 1').get() as { order_id: string; order_item_id: string };
+    ok(await post(hub, manager, 'remove-items', 'RemoveItems', { order_id: one.order_id, seating_id, lines: [{ order_item_id: one.order_item_id, units: 1 }] }));
+    expect(await names(), 'a dish was taken off').toBeNull();
+  });
+
+  it('[02q §3.12] to keep: a page for each bill; provisional until it is paid, then a copy with its number; nothing of the staff; no token, no bill', async () => {
+    const get = (token?: string) => door.inject({ url: '/g/v1/bill.pdf', remoteAddress: '10.2.0.1', headers: { host: HOST, ...(token === undefined ? {} : { authorization: `Bearer ${token}` }) } });
+    const empty = await enter('Sara');
+    expect((await get(empty)).statusCode).toBe(404);
+    const ali = await ordered();
+    const res = await get(ali);
+    expect([res.statusCode, res.headers['content-type'], res.headers['cache-control'], res.rawPayload.toString('latin1', 0, 8)]).toEqual([200, 'application/pdf', 'no-store', '%PDF-1.4']);
+    expect(res.rawPayload.toString('latin1')).toContain('/Count 1 ');
+    expect((await get()).statusCode).toBe(401);
+    setConfig(menu({ show_bill: false }));
+    expect((await get(ali)).statusCode, 'the owner shows no bill').toBe(409);
   });
 
   it('paid: as it was paid, with its invoice number, for two hours after Clean; then no more', async () => {
@@ -348,6 +486,9 @@ describe('02q T-12, M-4: the bill on the phone', () => {
     await payAll(seating_id);
     const paid = (await bill(ali)).data.bills;
     expect(paid).toMatchObject([{ state: 'paid', sums: [{ mode_id: null, left_minor: 0 }], invoices: [expect.any(String)] }]);
+    // QA P8-5: its copy bears the time of the invoice
+    const { issued_at } = hub.deps.db.prepare('SELECT issued_at FROM invoices WHERE invoice_ref = ?').get(paid[0].invoices[0]) as { issued_at: number };
+    expect(paidTimes(hub.deps.db, [...paid, { state: 'open', invoices: paid[0].invoices }])).toEqual([issued_at, null]);
     ok(await post(hub, manager, 'clean-table', 'CleanTable', { table_id: T, seating_id, unserved_ok: true }));
     await settle();
     hub.clock.advance(119 * MIN);
@@ -529,13 +670,47 @@ describe('02q §3.6, §6.2 (T-11, T-23): how far the food is', () => {
     ok(await post(hub, manager, 'return-to-kitchen', 'ReturnToKitchen', { order_item_id: id, return_order_item_id: back, mode: 'remake' }));
     sendToKitchen(hub);
     const round = (await view(ali)).rounds[0];
-    expect(round.lines).toEqual([{ name, quantity: 1, wanted_g: null, status: 'queued', again: true }]);
+    expect(round.lines).toEqual([{ item_id: FX.piece, name, quantity: 1, wanted_g: null, status: 'queued', again: true }]);
     expect(round.promise_ms, 'the new plate, not the old promise').toBeGreaterThan(Math.max(first, hub.clock.branchNow()));
     const bill = (await call('GET', '/bill', ali)).data.bills[0];
     expect(bill.lines.map((l: { again?: true; amount_minor: number }) => [l.again === true, l.amount_minor === 0])).toEqual([[false, false], [true, true]]);
     toStage(hub, order_id, [back], 'served');
     expect((await view(ali)).rounds[0]).toMatchObject({ promise_ms: null, lines: [{ quantity: 1, status: 'served', again: true }] });
     expect((await view(ali)).rounds[0].lines).toHaveLength(1);
+  });
+
+  it('[02q PR-6, T-23] after the meal: only when nothing is awaited and a person has served something; all of it by a tap says more', async () => {
+    const ali = await enter('Ali');
+    const meal = async () => (await view(ali)).after_meal;
+    await add(ali, FX.piece, { quantity: 1 });
+    await add(ali, FX.naan, { quantity: 1 });
+    await send(ali);
+    expect(await meal(), 'five seconds').toBeNull();
+    later();
+    const [first, second] = lineIds();
+    const served = (id: string, source: string) => step('ItemServed', { order_item_ids: [id], source });
+    served(first!, 'tap');
+    expect(await meal(), 'one is awaited').toBeNull();
+    served(second!, 'tap');
+    expect(await meal()).toBe('served');
+    expect((await view(ali)).rounds[0]).not.toHaveProperty('ends');
+    setConfig(menu({ show_status: false }));
+    service.tick();
+    expect(await meal(), 'the owner keeps the progress to himself').toBe('over');
+    await add(ali);
+    await send(ali);
+    later();
+    expect(await meal(), 'more is on its way').toBeNull();
+    setConfig(menu());
+    service.tick();
+    served(lineIds()[2]!, 'estimated');
+    expect(await meal(), 'part of it is a guess').toBe('over');
+  });
+
+  it('[02q PR-6] what only the system believes is on the table is no end of the meal', async () => {
+    const ali = await ordered();
+    step('ItemServed', { order_item_ids: lineIds(), source: 'estimated' });
+    expect((await view(ali)).after_meal).toBeNull();
   });
 
   it('a phone hears each step of the kitchen by itself', async () => {
@@ -618,6 +793,20 @@ describe('02q, the two reviews of Phase 4', () => {
     expect((await at()).status).toBe(200);
     hub.clock.advance(2 * MIN);
     expect((await at()).reason).toBe('ended');
+  });
+
+  it('[02q V-10, §3.8] QA P7-9: two tables joined, the phone scans again: who added what never says one name twice', async () => {
+    const ali = await ordered();
+    await merge(seatingNow().seating_id);
+    const again = await enter('Ali');
+    await add(again, FX.piece, { quantity: 1 });
+    await send(again);
+    later();
+    for (const token of [ali, again]) {
+      const [b] = (await call('GET', '/bill', token)).data.bills;
+      expect(b.by_name.map((x: { name: string }) => x.name).sort()).toEqual(['Ali', 'Ali 2']);
+      expect(b.by_name.reduce((n: number, x: { minor: number }) => n + x.minor, 0)).toBe(b.lines.reduce((n: number, l: { amount_minor: number }) => n + l.amount_minor, 0));
+    }
   });
 
   it('a joined table that was never paid shows its bill no longer than it stands', async () => {

@@ -18,7 +18,9 @@ export interface GuestRoundView {
   placed_at: number;
   /** R5-3: the round's promise, also when it is over; null = none, or everything is done */
   promise_ms: number | null;
-  lines: Array<{ name: string; quantity: number; wanted_g: number | null; status: GuestLineStatus; /** made again for one that went back, which is not shown any more (QA P6-14) */ again?: true }>;
+  /** PR-6: how its live dishes ended: a person's tap, the counter or the system's guess, or not yet. Not on the phone. */
+  ends: ReadonlyArray<'tap' | 'other' | 'waiting'>;
+  lines: Array<{ /** the dish or the deal */ item_id: string | null; name: string; quantity: number; wanted_g: number | null; status: GuestLineStatus; /** made again for one that went back, which is not shown any more (QA P6-14) */ again?: true }>;
 }
 
 /** V-8: a seating may have had other parties; an order on another party's bill only is theirs. A round of a phone that the staff cancelled stays, as removed (R11-8). */
@@ -101,6 +103,8 @@ export function roundsOf(c: { db: Database.Database; config: BranchConfig; state
     // QA P6-14: a dish made again takes the place of the one that went back, and has the new plate's time
     const back = new Set(o.cancelled === 1 ? [] : all.filter((l) => l.return_of !== null && l.live_units > 0).map((l) => l.return_of));
     const again: string[] = [];
+    const ends = new Set<'tap' | 'other' | 'waiting'>();
+    if (o.cancelled === 0) for (const l of all) if (l.line_kind !== 'deal' && l.live_units > 0) ends.add(l.served_source === 'tap' ? 'tap' : l.served_source !== null || statusOf(l) === 'counter' ? 'other' : 'waiting');
     const lines = new Map<string, GuestRoundView['lines'][number]>();
     for (const l of all) {
       if (l.line_kind === 'deal_part' || back.has(l.order_item_id)) continue;
@@ -109,7 +113,7 @@ export function roundsOf(c: { db: Database.Database; config: BranchConfig; state
       const add = (quantity: number, status: GuestLineStatus) => {
         if (quantity <= 0) return;
         const key = `${l.part_of ?? l.order_item_id} ${status}`;
-        const line = lines.get(key) ?? { name: l.name, quantity: 0, wanted_g: l.wanted_g ?? null, status, ...(l.return_of === null ? {} : { again: true as const }) };
+        const line = lines.get(key) ?? { item_id: l.item_id ?? l.deal_id, name: l.name, quantity: 0, wanted_g: l.wanted_g ?? null, status, ...(l.return_of === null ? {} : { again: true as const }) };
         line.quantity += quantity;
         lines.set(key, line);
         if (!WAITING.has(status) || l.served_source !== null) return;
@@ -125,6 +129,7 @@ export function roundsOf(c: { db: Database.Database; config: BranchConfig; state
       member_id: o.guest_member_id,
       placed_at: o.placed_at,
       promise_ms: latest(waits ? roundPromise(c.state, { order_id: o.order_id, held: o.held === 1, ready_at_ms: o.ready_at_ms }, c.now) : null, linesReady(c.state, again)),
+      ends: [...ends],
       lines: [...lines.values()],
     };
   });

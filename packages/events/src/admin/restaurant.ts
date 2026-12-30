@@ -455,6 +455,13 @@ export const Serves = z
   .nullable();
 export type Serves = z.infer<typeof Serves>;
 
+// 01a CP-2 (02q G-1): what is offered beside the dish, in this order; the quantity is for one of the dish
+export const Companions = z
+  .array(z.object({ item_id: z.string().min(1), quantity: z.number().int().min(1).max(20) }).strict())
+  .max(4)
+  .refine((c) => new Set(c.map((x) => x.item_id)).size === c.length, { message: 'the same dish twice' });
+export type Companions = z.infer<typeof Companions>;
+
 // §6.14 (01c §6.4): tax_class_id is a required key (null = never taxed, S34); at most one route per branch.
 // variant_group_id and variant_name go together (§3.3); requires_weighing only with sale_unit g or ml (V18).
 // The deprecated fields (group_label, stock_unit, stock_per_sale_unit, low_stock_threshold, carries_over) are
@@ -468,6 +475,7 @@ export const CreateMenuItemBody = z
     variant_name: VariantName.nullable().default(null),
     description: Description.default(null),
     serves: Serves.default(null),
+    companions: Companions.default([]),
     sort_order: SortOrder.default(0),
     price_minor: PriceMinor,
     serve_mode: ServeMode,
@@ -520,6 +528,7 @@ export const PatchMenuItemBody = z
     variant_name: VariantName.nullable().optional(),
     description: Description.optional(),
     serves: Serves.optional(),
+    companions: Companions.optional(),
     sort_order: SortOrder.optional(),
     price_minor: PriceMinor.optional(),
     serve_mode: ServeMode.optional(),
@@ -611,6 +620,7 @@ const MenuItem = z.object({
   max_delay_ms: z.number().nullable(),
   max_delay_unlimited: z.boolean(),
   serves: Serves.optional(), // 02q P-3; an older cloud does not send it
+  companions: Companions.optional(), // 01a CP-3; the same
   goes_with: z.array(GoesWithLink),
   archived_at: z.number().nullable(),
   routes: z.array(Route),

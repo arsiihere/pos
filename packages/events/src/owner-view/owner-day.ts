@@ -147,7 +147,8 @@ export const OwnerDaySchemaV1 = obj({
     items_meta: obj({ coverage_bp: z.number().int().min(0).max(10_000), revenue_minor: Count, open_units: Count }).optional(),
     // 02q X-10a: only on a day a guest's phone sent an order; optional under the pre-release clause as FB-O1 (the cloud is
     // deployed before a hub that writes it)
-    qr: obj({ rounds: Count, sales_minor: Int }).optional(),
+    // X-10: and what the phones offered beside a dish
+    qr: obj({ rounds: Count, sales_minor: Int, suggestions: z.array(obj({ from_item_id: IdKey, item_id: IdKey, shown: Count, units: Int, sales_minor: Int })).max(200).optional() }).optional(),
     leaks: perKind(leak, voidLeak),
     evidence: perKind(evidence, voidEvidence),
     cash: obj({

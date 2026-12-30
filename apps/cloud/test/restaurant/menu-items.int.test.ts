@@ -113,6 +113,7 @@ describe('menu item create', () => {
       max_delay_ms: null, // ⚠️ 01a v2.7.5 MD-4 (STAB-7)
       max_delay_unlimited: false,
       serves: null, // 02q P-3
+      companions: [], // 01a CP-3
       goes_with: [],
       archived_at: null,
       routes: [{ branch_id: f.branches[0], station_id: menu.slotStationId, program_id: null, stock_program_id: null, price_minor_override: null }],
