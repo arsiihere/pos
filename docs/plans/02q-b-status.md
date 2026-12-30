@@ -51,12 +51,11 @@ Method: `docs/plans/02q-loop.md` §2, "Two lines". Line A's state is in `02q-sta
 - **In Google Chrome, on the phone page:** the video of the dish of the day (H.264) moves by itself, without sound; "Raita with it?" with + 120 after a Karahi, counted once.
 - **Memory:** both lines at rest 11.6 GB free of 16 (`free -m`: used 4,378 MB, available 11,609). During one `pos-heavy pnpm -w typecheck`, with both kits up: 6.1 GB free at the lowest; my kit was building its restaurant and a Chromium was open in the same minute, so the typecheck alone needs less. `/srv/pos-heavy/lowest`: 6260 MB free, 2026-12-30 02:41:10 (its own reading, every 20 seconds). Disk: 22 GB free.
 
-**Kit's state, 30 Dec 2026, 06:00** (`cb97e9131700`; Phase 8 is open for QA since 05:22, KIT READY with the page `/report`): 19 bugs, all class A: 10 closed, 9 open. 0 decisions. Repairs of P7-8, P7-12, P8-1, P8-2, P8-3, P8-4 and P8-6 are written with their tests; the tests wait for `pos-heavy` (line A's `vitest related` has held it since 05:21).
+**Kit's state, 30 Dec 2026, 06:52** (the kit stands at `ce64bfae0bb1`; QA has tested up to `cb97e9131700`): 19 bugs, all class A: 11 closed, 8 repaired and with QA, 0 open. 0 decisions. QA's first round of Phase 8 is done (8.1 to 8.11, 8.13, 15 scenarios of its own): money right to the rupee, no other blocker or major. Left: the eight again, 8.12, the last rounds.
 
-**FOR THE LEAD, three questions of Phase 8, nothing waits for them but these bugs:**
-- **P8-5 (minor), the time on the PDF.** §3.12 B-34 says "the time of the first look". It is kept in memory only, so the copy of a paid invoice gets another time after a restart of the hub (10:40, then 10:57; paid 10:39). Proposed: after Paid the time the invoice was issued, as on the printed receipt; before Paid the time of the look, as now. It needs one new word in §3.12, no migration. May I?
-- **P8-7 (minor), "What their phones offered".** A guest takes 1 Raita by the suggestion, later adds 1 more by hand: the cart makes one line of the two, and the report says "2 sold". Built as G-4 and X-10 say (units of the order line with `suggested_from`). Proposed: leave it and accept it, or keep the two apart in the cart (two lines "Raita"). An exact count on one line would need a new number in `ItemAdded`. Which one?
-- **The printed receipt (03c, in `main` too; the same fault as P8-1).** `slip-svg.ts` gives the count 52 dots, "1.25 kg" is wider and is printed over the dish's name. I repair the PDF only, inside `bill-pdf.ts` (the weight on its own line). For the paper: let the name begin after the count when that is wider; every other slip stays as it is. It is printing, so not without you.
+The lead's answers of 06:45 are done: P8-5 built (the word is in §3.12, B-34), P8-7 closed. `pos-heavy` was held by line A's `vitest related` from 05:21 to about 06:00; it worked all the time. My own took 33 minutes (`bill-pdf.ts` pulls in 523 test files of the hub). I ran nothing beside the lock.
+
+For the lead, with the printed receipt: Figtree is drawn 4 to 12 % wider than `SLIP_FONT_WIDTHS` says (weights 400, 500 and 700 come out equally wide, measured with resvg), so a long name can reach its amount on paper too. In the PDF I leave room for it.
 
 | Bug | Severity | State |
 |---|---|---|
@@ -67,25 +66,25 @@ Method: `docs/plans/02q-loop.md` §2, "Two lines". Line A's state is in `02q-sta
 | P7-5 The mark "Most ordered today" moves the list | minor | closed |
 | P7-6 After Paid the red button still says "See the bill, or ask for it" | minor | closed |
 | P7-7 Design C, Urdu: the mark is tiny and in other letters | minor | closed |
-| P7-8 "Our table" opens where the menu was scrolled to | major | repair written, waits for its tests |
+| P7-8 "Our table" opens where the menu was scrolled to | major | repaired with this push |
 | P7-9 "Who added what" after two tables were joined: one name twice | minor | closed |
 | P7-10 "Something more?": the rows slide under the finger, a second tap adds another dish | major | closed |
 | P7-11 The day is closed: yesterday's dish still says "Most ordered today" | minor | closed |
-| P7-12 Design A, menu scrolled: "Order received" lies under the dish's name and picture | minor | repair written, waits for its tests |
-| P8-1 PDF: the weight is printed over the dish's name | major | repair written, waits for its tests |
-| P8-2 PDF: an Urdu name touches the price above, a stray "x"; a long name looks different | minor | repair written, waits for its tests |
-| P8-3 PDF of a half paid bill: what is left is missing, an invoice number is there | minor | repair written, waits for its tests |
-| P8-4 The button of an old bill names another tab's table | minor | repair written, waits for its tests |
-| P8-5 PDF: a new time after a restart of the hub | minor | **FOR THE LEAD** |
-| P8-6 Bill off, paid: a heading "Bill" over nothing | minor | repair written, waits for its tests |
-| P8-7 The owner's report counts what was added by hand as sold by the suggestion | minor | **FOR THE LEAD** |
+| P7-12 Design A, menu scrolled: "Order received" lies under the dish's name and picture | minor | repaired with this push |
+| P8-1 PDF: the weight is printed over the dish's name | major | repaired with this push |
+| P8-2 PDF: an Urdu name touches the price above, a stray "x"; a long name looks different | minor | repaired with this push |
+| P8-3 PDF of a half paid bill: what is left is missing, an invoice number is there | minor | repaired with this push |
+| P8-4 The button of an old bill names another tab's table | minor | repaired with this push |
+| P8-5 PDF: a new time after a restart of the hub | minor | repaired with this push |
+| P8-6 Bill off, paid: a heading "Bill" over nothing | minor | repaired with this push |
+| P8-7 The owner's report counts what was added by hand as sold by the suggestion | minor | closed: the lead accepts it as built |
 
 P7-5: the mark lies over the photo; without a photo in the card's upper edge (6 px more there in design A, on every card, so that nothing moves). Measured in Chromium with and without the mark: designs A and C, English and Urdu, 390 and 320 wide, all cards the same height.
 P7-6: one step of `guest.test.tsx` ("paid: the bill as it was paid") now looks for "See the bill", because that is the button's new word after Paid.
 The lead's merge of 03:29 is in, and in QA's kit since `cb97e9131700`.
 P7-9: hub test first (`calls.int.test.ts`, `names.test.ts`). One row per phone would need to know that a phone which scans again after a join is the same one; nothing stores that.
 P7-10: rows measured in Chromium, in the order, sold out or free: the same height (designs A and C, English and Urdu, 390 and 320).
-`/srv/pos-heavy/lowest`: 5465 MB free, 2026-12-30 03:43:12. Disk 19 GB free.
+`/srv/pos-heavy/lowest`: 4316 MB free, 2026-12-30 06:08:18. Disk 27 GB free.
 
 **With this push (tests only, the product is as tested):**
 - `pnpm -w typecheck` was not clean here: five errors in two test files of the cloud (`menu-photos.int.test.ts`, `table-qr.int.test.ts`: `buildSnapshot` answers `Record<string, unknown>`). Types added, no assertion changed; now clean.
@@ -102,7 +101,8 @@ First backup of line B: 30 Dec 2026, 02:44.
 
 - Owner app, item form, the photo field: why a photo was refused is in the page but hidden (`PhotoField.tsx`: `pos-field__error` shows only inside `pos-field--error`; same fault as P7-3 in the video field). Seen in the code, not tried on the screen.
 - **P7-8 (major, FOR THE LEAD):** the guest's three tabs share one scroll place (`GuestApp.tsx`, the tabs are of Phase 1; your branch has no scroll repair either). From a scrolled menu "Our table" opens in its middle: after the meal "Everything is on the table" and "Something more?" are above the screen. Back on "Menu" the list stands elsewhere. Wanted: "Our order" and "Our table" open at their top, the menu comes back where the guest left it; also when the page changes by itself from "Our order" to "Our table" after a Send. Seen by QA at 320x640, design A, Urdu and English. Not repaired here (prompt: no repair of Phases 1 to 6 in line B). Phase 7 waits for it, so please bring it in soon, or say that line B may repair it.
-- **P7-12 (minor, FOR THE LEAD):** on a scrolled menu the strip "Order received, Sara sent it" lies under the name, the picture and the mark of the dish that passes there. Cause: `guest.css` `.gq__over` has `z-index: 1` (Phase 4, `dee07ffc2`), the cards' words, `+` and mark have 2 and 3. Proposed, not built here: `z-index: 4`, as the tabs; the popups (5) stay above it. "Reconnecting..." has 6 and is right.
+- **P7-8 and P7-12 are repaired here** (`1bd910ea5`, `62aa1d5f3`, the lead's word of 05:15); line A leaves both alone. What was found:
+- **P7-12 (minor):** on a scrolled menu the strip "Order received, Sara sent it" lies under the name, the picture and the mark of the dish that passes there. Cause: `guest.css` `.gq__over` has `z-index: 1` (Phase 4, `dee07ffc2`), the cards' words, `+` and mark have 2 and 3. Proposed, not built here: `z-index: 4`, as the tabs; the popups (5) stay above it. "Reconnecting..." has 6 and is right.
 - From QA's notes, remarks and not bugs of the kit; not looked for in the code: (1) design C, Urdu, 360: an English description is cut at its front; (2) "Our order" at 320: "added by ..." loses the name; (3) a bill left open on a phone does not move on while others pay; (4) the menu behind an open dish page scrolls along; (5) after "Move to G2" the waiter's own tablet says "This table changed, refreshed" and opens "Seat at G1"; (6) after Remake the guest's bill has a second line "Fish (per kg) 0" without a word, and Our table shows the fish twice.
 
 ## Later
