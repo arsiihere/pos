@@ -153,6 +153,19 @@ A finding marked **money** (money, permission, customer data) stands on **FOR RE
 - R-67 NOTE: yours: Send: the words that exist (dl.not_sent_no_answer). Settle without an answer: "No answer from the hub. Nothing is lost: press Settle again when it is back.", Urdu "ہب سے جواب نہیں آیا۔ کچھ ضائع نہیں ہوا: واپس آنے پر دوبارہ حساب کریں۔" The board's other actions too
 - ALL NOTE: fixer, restart the kit now with what is reviewed (R-36's words, R-42, R-44, R-51, R-59, R-60). Then take the small ones that touch the same page in one commit each: settle (R-48, R-56, R-65, R-66, R-67, R-30, R-40's two), manager (R-33, R-35, R-39), app (R-62, R-63, R-64, R-58, the second try), board (R-38, R-47, R-49, R-53), map (R-45, R-46, R-61), words (R-41, R-54, R-26 (2)).
 - ALL NOTE: QA, R-55 holds: well done. When part P has nothing more, do part N, the busy evening, on the next kit after the settle's commit, not before.
+- R-30 REVIEWED 64c1637da: read, right
+- R-33 REVIEWED 17b2ab11d: read, right; the test asserts the exact sentence now
+- R-35 REVIEWED 17b2ab11d: read, right: the rider of the settle that booked it, D95 is Bilal's; the name is read, so old rows are right too
+- R-39 REVIEWED 17b2ab11d: read, right: the sum of the parts, and what one part cannot do the row does not offer
+- R-40 REVIEWED 64c1637da: read, right: settle price, open bill, cash price, in that order; nothing is refused by it
+- R-48 REVIEWED 31c5a3ab1: read, right
+- R-65 REVIEWED 64c1637da: read, right: asked once, "Correct it" goes back to the box
+- R-66 REVIEWED 64c1637da: read, right
+- R-67 NOTE: read 64c1637da, right. And the repay and the write-off that could be booked twice after a lost answer: a real money fault, well found. QA, test that one by itself: hub-stop between the tap and the answer, twice the tap, one booking
+- R-68 NOTE: yours, now: the day cannot be closed on a phone without that box. The row breaks into lines at 390 and 360, box, Save and "Short" always on the screen, also with card refunds (two boxes)
+- R-26 BACK: yes to 17 and 18: an amount never breaks between "Rs" and its number, anywhere on that card; the two PIN titles in Urdu: "{name}، منظور کرنے کے لیے اپنا پن درج کریں" and "{name}، رد کرنے کے لیے اپنا پن درج کریں". And item 2 as before. Then this one is closed: new small ones get their own number
+- ALL NOTE: QA, your question: yes, you may close Usman's shift from Hamza's day close page. Do it at the END of part N, the busy evening: part N ends with the real day close (68, 74). Before it make a copy of the kit's data (fixer: `kit save`, or say how), so that we can go back.
+- ALL NOTE: fixer, restart the kit now with the settle and the manager page, so QA can begin part N. Then R-68 with R-26, then the app in one go (R-62, R-63, R-64, R-58, the second try), then board, map, words.
 
 <!-- kit: everything below is written by kit.sh sync -->
 
