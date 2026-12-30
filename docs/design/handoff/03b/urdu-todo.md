@@ -14,8 +14,6 @@ The KDS shows English only in P1 (story E3). Listed so the Urdu pass has the ful
 | `kds.next` | Next |  |
 | `kds.later` | Later: {n} |  |
 | `kds.start` | Start |  |
-| `kds.done` | Done |  |
-| `kds.undo` | Undo {time} |  |
 | `kds.waiting` | waiting {time} |  |
 | `kds.cooking` | cooking {time} |  |
 | `kds.late` | late +{n} min |  |
@@ -33,9 +31,6 @@ The KDS shows English only in P1 (story E3). Listed so the Urdu pass has the ful
 | `kds.give_more` | Give me more |  |
 | `kds.nothing_to_pull` | Nothing to pull right now |  |
 | `kds.lanes` | Lanes: {on} of {count} on |  |
-| `kds.lanes_custom` | Custom capacity |  |
-| `kds.lane_off` | Lane Off |  |
-| `kds.lane_on` | Lane On |  |
 | `kds.reconnecting` | Reconnecting… |  |
 | `kds.archived` | Station archived — finish open tickets · {n} open |  |
 | `kds.day_not_started` | Day not started |  |
@@ -51,8 +46,6 @@ The KDS shows English only in P1 (story E3). Listed so the Urdu pass has the ful
 | `kds.mark.moved` | Moved |  |
 | `kds.for_parent` | for {item} |  |
 | `kds.deal` | ({deal}) |  |
-| `kds.car.mini` | Mini |  |
-| `kds.car.large` | Large |  |
 | `kds.loading` | Loading… |  |
 | `kds.append_hint` | new lines join at the end |  |
 | `kds.batch_started` | One tap started the whole load ({n} lines) |  |
@@ -65,24 +58,8 @@ The KDS shows English only in P1 (story E3). Listed so the Urdu pass has the ful
 
 | Key | English | Note |
 |---|---|---|
-| `pass.undo_closed` | Too late to undo |  |
-| `pass.handed_left` | {n} handed to {name} · {k} left — tap Hand over again |  |
-| `pass.no_receivers` | Nobody signed in can take this order. Ask a waiter to sign in. |  |
-| `pass.receiver_invalid` | {name} can't take this order now — pick someone else |  |
-| `pass.nothing_done` | Nothing is done yet to hand over |  |
-| `pass.nothing_left` | Nothing left to serve on this order |  |
-| `pass.gone` | This order is no longer in the kitchen |  |
-| `pass.not_due` | Not due yet |  |
-| `pass.offline` | No connection to the hub — reconnecting… |  |
-| `pass.read_only` | You can see the Pass but not run it. Ask a manager. |  |
-| `pass.point_archived` | This Pass point is archived. Ask a manager to set up this tablet again. |  |
-| `pass.empty` | No orders at the Pass |  |
 | `pass.more_lines` | +{n} more lines |  |
-| `print.reprint` | Reprint |  |
-| `print.reprinting` | Reprinting {n} tickets |  |
 | `print.reprint_queued` | It prints when the printer is back |  |
-| `print.nothing_to_reprint` | Nothing to reprint |  |
-| `print.no_tickets` | This order has no tickets |  |
 | `kitchen_screens.volume_help` | How loud the kitchen screen chimes. 0 is silent. |  |
 | `kitchen_screens.state.offline` | Offline |  |
 | `kitchen_screens.dark` | Screen offline — its tickets are on the Pass |  |
@@ -97,9 +74,6 @@ The KDS shows English only in P1 (story E3). Listed so the Urdu pass has the ful
 | `admin.ks.empty_hint` | Add stations in the owner app first |  |
 | `admin.ks.signed_out_normal` | “Signed out” is normal: a Pass tablet with nobody signed in still gets alerts. |  |
 | `admin.ks.volume_saved` | Saved. {station} screens use it on the next sound. |  |
-| `errors.STATION_NOT_FOUND` | This station is no longer there — reload |  |
-| `errors.DEVICE_NOT_FOUND` | This device was removed — reload |  |
-| `errors.POINT_NOT_FOUND` | That point no longer exists |  |
 | `printers.add` | Add printer |  |
 | `printers.none` | No printers. Every station works on its screen. Add a printer only if you want paper. |  |
 | `printers.name` | Name |  |
@@ -113,10 +87,6 @@ The KDS shows English only in P1 (story E3). Listed so the Urdu pass has the ful
 | `printers.status.paper_out` | Out of paper |  |
 | `printers.status.offline` | Offline |  |
 | `printers.suspect` | {n} may not have printed — they reprint by themselves when the printer is ready |  |
-| `printers.error.connect` | Can't reach the printer |  |
-| `printers.error.write_timeout` | The printer stopped taking paper |  |
-| `printers.error.write_failed` | Sending failed |  |
-| `printers.error.busy` | In use — try again in a moment |  |
 | `printers.test_busy` | Printing a test… |  |
 | `printers.test_ok` | Printed. Status works. |  |
 | `printers.test_no_status` | Printed. This printer doesn't report status. |  |
@@ -147,11 +117,6 @@ The KDS shows English only in P1 (story E3). Listed so the Urdu pass has the ful
 | `print_queue.already_printed` | Already printed |  |
 | `print_queue.already_cancelled` | Already cancelled |  |
 | `admin.pr.none_hint` | Every station works on its screen. Add a printer only if you want paper. |  |
-| `errors.PRINTER_NOT_FOUND` | This printer was removed or archived — reload |  |
-| `errors.PRINT_JOB_NOT_FOUND` | This job is no longer there |  |
-| `errors.PRINT_JOB_NOT_PENDING` | Already printed or cancelled |  |
-| `errors.ITEM_UNDO_WINDOW_CLOSED` | Too late to undo |  |
-| `errors.PASS_UNDO_WINDOW_CLOSED` | Too late to undo |  |
 
 ## Needs native review (in `ur.ts`, not on a frame, or worded beyond the frame)
 
@@ -247,7 +212,6 @@ Appended by lane K (KDS English only in P1, brief §6.1).
 | `kds.mark.moved_time` | new time {time} | K2 |
 | `kds.order_note` | Order: {note} | K2 |
 | `kds.screen` | Kitchen screen | K4 |
-| `kds.lanes_failed` | Can't change lanes now | K4 |
 | `kds.day_not_started_sub` | This screen fills when the manager opens the day. | K4, KdsDayNotStarted |
 | `kds.tap_for_sound` | Tap to turn on sound | K5, KdsLockSound |
 
@@ -298,10 +262,6 @@ Appended by task P2 under the lane P marker of `en.ts`; no Urdu frame text for t
 
 | Key | English | Note |
 |---|---|---|
-| `pass.empty_sub` | Orders show here when their first line fires. | PassEmpty |
-| `pass.handed_waiting` | Handed to {name} · waiting for Served | PassHanded |
-| `pass.screen_back` | {station} screen is back | PassScreenBack |
-| `pass.offline_sub` | Buttons are off; taps are not saved | PassOffline |
 
 ## Dine-in QA round 1 (03b v1.0.23, lane-05/dinein-qa1)
 
@@ -312,4 +272,3 @@ New strings for the KDS / Pass; no Urdu frame text for these yet.
 | `kds.mark.paid` | Paid | MarkTag, a held round fired by Paid (KQ1-3) |
 | `kds.weigh_first` | Weigh first | LineRow, a line waiting for a weight (KQ1-4) |
 | `pass.paid` | PAID | PassCard, an order with a paid round (KQ1-3) |
-| `pass.of_done` | {done} of {all} done | Pass row of a split line (KQ1-1) |

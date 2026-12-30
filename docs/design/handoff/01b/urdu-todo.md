@@ -7,16 +7,11 @@ Keys in `apps/client/src/i18n/en.ts` added for 01b (§8) with no entry in `ur.ts
 | Key | English |
 |---|---|
 | `roles.approval_help` | The request goes to people with these roles. They approve on their own device with their PIN. |
-| `errors.ROLE_NOT_FOUND` | This role no longer exists. The page is refreshed. |
 | `errors.STAFF_NAME_TAKEN` | Someone working at this branch already has this name. Add a surname or an initial. |
 | `errors.LAST_ADMIN_REQUIRED` | Each branch needs someone who can sign in to the hub admin. Give that to someone else first. |
 | `errors.OWN_ADMIN_ACCESS` | You can't remove your own admin access. Call support. |
 | `errors.OWN_ADMIN_ACCESS_owner_not_linked` | Your owner login isn't linked to your staff profile yet, so admin access can't be removed. Call support to link it. |
-| `errors.STAFF_LINKED_TO_OWNER` | This profile is linked to the owner login and can't be marked as left. |
 | `errors.CONFIG_STALE` | Someone changed this since you opened it |
-| `errors.PASSWORD_INVALID` | The current password is wrong. |
-| `errors.PASSWORD_UNCHANGED` | The new password must be different from the current one. |
-| `errors.PASSWORD_CHANGE_REQUIRED` | Change your password to continue. |
 | `errors.reference.role_archived` | This role was archived. Pick another one. |
 | `errors.reference.not_at_branch` | This person does not work at this branch. |
 | `errors.reference.loop` | This would make someone report to a person in their own team. |
@@ -184,9 +179,6 @@ Keys in `apps/client/src/i18n/en.ts` added for 01b (§8) with no entry in `ur.ts
 | `account.lock_notice` | Someone tried to sign in to your account with a wrong password {n} times on {date} at {time}. |
 | `account.lock_notice_body` | If this wasn’t you, change your password. |
 | `account.lock_got_it` | Got it |
-| `admin_stock.counter.note` | You see the items of your stations only. Starting and closing the day is for the manager. |
-| `admin_stock.counter.not_started` | The day hasn't been started. Ask someone who can start the day. |
-| `admin_stock.errors.outside_scope` | You can only change items for your stations. |
 | `perm.manage-stations` | Switch lanes off and on, pause a station |
 | `perm.mark-served` | Mark an item served |
 | `roles.scope_help.manage_stations` | Their stations: the stations this person runs. |

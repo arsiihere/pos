@@ -765,10 +765,10 @@ describe('[05 §8 i18n] texts', () => {
     }
   });
 
-  it('Urdu: no Urdu frame for reports, so the texts fall back to English (no blank text)', async () => {
+  it('Urdu: the reports are in Urdu (owner 2026-12-30)', async () => {
     setLanguage('ur');
     const v = await show(setup());
-    expect(seg(v, 'Today so far')).toBeTruthy();
+    expect(seg(v, 'آج اب تک')).toBeTruthy();
   });
 });
 

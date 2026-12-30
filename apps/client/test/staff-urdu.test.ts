@@ -1,0 +1,84 @@
+import { readdirSync, readFileSync } from 'node:fs';
+import { join, relative } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import plan from '../../../docs/plans/urdu-staff-texts.md?raw';
+import { en } from '../src/i18n/en';
+import { ur } from '../src/i18n/ur';
+
+// Owner 2026-12-30 (docs/plans/urdu-staff-texts.md): no text the staff sees falls back to English. The test finds the
+// screen of a text by its key in the code ('a.b' or `a.${…}`): a text without Urdu may stand only on the pages below,
+// or in SIGNS.
+const SRC = join(__dirname, '../src');
+const EN = en as Record<string, string>;
+const UR = ur as Record<string, string | undefined>;
+
+/** pages of the owner or the installer; and the kitchen wall screen, English for now (owner 2026-12-30) */
+const NOT_STAFF = [
+  'features/owner/',
+  'features/owner-view/',
+  'features/audit/', // the owner app's report; the staff's Activity log has its own texts
+  'features/admin/fiscal/',
+  'features/admin/kitchen-screens/',
+  'features/admin/owner/',
+  'features/admin/printers/',
+  'features/kds/',
+  'features/native/DeviceHealth.tsx', // the installer's page of the Android app
+];
+
+/** refusals of the owner app's lists: the staff's code can only name them by their common start */
+const OWNER_ERRORS = ['errors.CONFIG_NAME_TAKEN_table', 'errors.CONFIG_NAME_TAKEN_stock_item_code', 'errors.STAFF_NAME_TAKEN', 'errors.LAST_ADMIN_REQUIRED', 'errors.OWN_ADMIN_ACCESS', 'errors.OWN_ADMIN_ACCESS_owner_not_linked'];
+
+/** a sign, the same in both languages */
+const SIGNS = ['inventory.cost_per', 'inventory.count.zero', 'inventory.sheet.none'];
+
+function files(dir: string): string[] {
+  return readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
+    const p = join(dir, e.name);
+    if (e.isDirectory()) return e.name === 'i18n' ? [] : files(p);
+    return /\.tsx?$/.test(e.name) && !/\.test\./.test(e.name) ? [p] : [];
+  });
+}
+
+/** key → the files that show it: by the whole key, and by the longest start of it that is completed in the code */
+function screens(): (key: string) => string[] {
+  const whole = new Map<string, Set<string>>();
+  const starts = new Map<string, Set<string>>();
+  const put = (m: Map<string, Set<string>>, k: string, f: string) => void (m.get(k) ?? m.set(k, new Set()).get(k)!).add(f);
+  for (const p of files(SRC)) {
+    const f = relative(SRC, p).replaceAll('\\', '/');
+    const code = readFileSync(p, 'utf8');
+    for (const m of code.matchAll(/['"`]([a-z]\w*(?:\.[\w-]+)+)['"`]/g)) put(whole, m[1]!, f);
+    for (const m of code.matchAll(/`([a-z]\w*(?:\.[\w-]+)*\.?[\w-]*)\$\{/g)) if (m[1]!.includes('.')) put(starts, m[1]!, f);
+  }
+  return (key) => {
+    const own = whole.get(key);
+    const best = [...starts.keys()].filter((s) => key.startsWith(s)).sort((a, b) => b.length - a.length)[0];
+    return [...(own ?? []), ...(best === undefined ? [] : starts.get(best)!)];
+  };
+}
+
+describe('[owner 2026-12-30] Urdu for every staff text', () => {
+  const missing = Object.keys(EN).filter((k) => UR[k] === undefined && !SIGNS.includes(k) && !OWNER_ERRORS.includes(k));
+
+  it('no text of a staff screen is without Urdu', () => {
+    const at = screens();
+    const open = missing.flatMap((k) => {
+      const staff = at(k).filter((f) => !NOT_STAFF.some((n) => f.startsWith(n)));
+      return staff.length === 0 ? [] : [`${k} (${staff.join(', ')}): ${EN[k]}`];
+    });
+    expect(open).toEqual([]);
+  });
+
+  it('a text without Urdu that no screen shows is on the plan\'s list of old leftovers, so a text the scan cannot place is noticed', () => {
+    const left = new Set([...plan.split('\n## ? No screen found by the scan')[1]!.matchAll(/`([^`]+)`/g)].map((m) => m[1]!));
+    const at = screens();
+    expect(missing.filter((k) => at(k).length === 0 && !left.has(k))).toEqual([]);
+  });
+
+  it('every Urdu text keeps the {places} of the English one', () => {
+    // these take other places, which their code fills too: Urdu says all before the rest, no weekday, and the item
+    const own = ['pj.left_of', 'audit.date', 'inventory.entry.count_first'];
+    const holes = (t: string) => [...new Set([...t.matchAll(/\{\w+\}/g)].map((m) => m[0]))].sort().join();
+    expect(Object.keys(EN).filter((k) => UR[k] !== undefined && !own.includes(k) && holes(UR[k]!) !== holes(EN[k]!))).toEqual([]);
+  });
+});
