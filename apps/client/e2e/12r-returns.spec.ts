@@ -336,6 +336,16 @@ test('[DP-12, DP-12b] To verify: not received, the rider carries the cash price,
     expect(await door.evaluate((x) => [...x.querySelectorAll<HTMLElement>('*')].filter((el) => el.scrollWidth > el.clientWidth + 1 && getComputedStyle(el).overflowX !== 'visible').length)).toBe(0);
     await door.scrollIntoViewIfNeeded();
     await info.attach(`12r-returns-today-${info.project.name}`, { body: await m.page.screenshot(), contentType: 'image/png' });
+
+    // QA R-35: the trail names who carried it; received in the end, it counts nothing; the charge put on and taken off
+    await m.page.evaluate(() => (window.location.hash = '#/trail'));
+    const trail = m.page.locator('.dk-tbl tbody');
+    await expect(trail.locator('tr', { hasText: `Not received: ${BILAL.name}` })).toHaveCount(1);
+    await expect(trail.locator('tr', { hasText: 'charged to the rider' })).toContainText('Rs 1,840');
+    await expect(trail.locator('tr', { hasText: "Rider's charge taken off" })).toContainText('−Rs 1,840');
+    await expect(m.page.locator('[data-person-kind="rider_charge"]')).toContainText('Rs 0');
+    await expect(m.page.locator('[data-person-kind="not_received"]')).toHaveCount(0);
+    await info.attach(`12r-returns-trail-${info.project.name}`, { body: await m.page.screenshot(), contentType: 'image/png' });
   } finally {
     await m.context.close();
   }

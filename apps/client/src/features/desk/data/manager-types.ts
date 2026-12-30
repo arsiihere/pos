@@ -129,7 +129,8 @@ export interface ClosedDayRow {
 /** G-4 (no 05 row yet): one money change of the day (Money trail), read from the 04 audit log */
 /** ⚠️ 05 v1.0.47 R-Q4 (QA-6, F33): `not_received` = a wallet payment marked Not received (audit `payment_not_received`) */
 /** ⚠️ 05 v1.0.50 S1: `stray_card` (05 v1.0.48 QB-1) and `card_release` (05 v1.0.49 QC-3) removed with the card machines */
-export type TrailKind = 'discount' | 'free' | 'void' | 'reopen' | 'payment' | 'not_received' | 'service' | 'diff' | 'drawer' | 'return' | 'advance' | 'take_over' | 'drop' | 'petty_out' | 'petty_in' | 'removed_after_check'; // ⚠️ 05 v1.0.94 D7G-2: + removed_after_check (an item_removed with `after_check`) // ⚠️ 05 v1.0.80 QA19-18: + petty cash out / in // ⚠️ 05 v1.0.54 QA5-16: + drop (cash to safe) // ⚠️ 05 v1.0.50 S2: + take_over (bill_taken_over)
+export type TrailKind = 'discount' | 'free' | 'void' | 'reopen' | 'payment' | 'not_received' | 'service' | 'diff' | 'drawer' | 'return' | 'advance' | 'take_over' | 'drop' | 'petty_out' | 'petty_in' | 'removed_after_check' | 'door_back' | 'rider_charge'; // ⚠️ 12r v0.12 DP-12 (QA R-35): + door_back (cash given back for a door payment), rider_charge (put on the rider / taken off)
+// ⚠️ 05 v1.0.94 D7G-2: + removed_after_check (an item_removed with `after_check`) // ⚠️ 05 v1.0.80 QA19-18: + petty cash out / in // ⚠️ 05 v1.0.54 QA5-16: + drop (cash to safe) // ⚠️ 05 v1.0.50 S2: + take_over (bill_taken_over)
 /** ⚠️ 05 v1.0.84 QA22-14: the Money trail's day — its date, closed or not, its DR number when it shares its date */
 export interface TrailDay {
   business_date: string;
@@ -156,7 +157,12 @@ export interface TrailRow {
   on?: boolean;
   /** ⚠️ 05 v1.0.50 QD-13 (R3-21): an advance row's recipient by name (null: not known) */
   to?: string | null;
-  /** ⚠️ 05 v1.0.79 QA18-10: a free-item row's line (`order_item_id`) — a Comp removed nets against that line's comp */
+  /** ⚠️ 12r v0.12 DP-12 (QA R-35): a Not received row of a door payment: who carries it, in words ("Not received: Sana") */
+  carried?: string;
+  /** ⚠️ 12r v0.12 DP-12 (QA R-35): a Not received row: is it the answer that stands now? (absent: an older hub, it counts) */
+  stands?: boolean;
+  /** ⚠️ 12r v0.12 DP-12 (QA R-35): or the charge (`receivable_id`) a rider's-charge row is about; and
+   *  ⚠️ 05 v1.0.79 QA18-10: a free-item row's line (`order_item_id`) — a Comp removed nets against that line's comp */
   item?: string;
 }
 

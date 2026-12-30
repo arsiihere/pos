@@ -203,6 +203,34 @@ describe('[12r DP-12b, R9b] every answer can be corrected', () => {
     expect(debts().map((x) => x['repaid_minor'])).toEqual([0, 50_000, 0]); // owed back by #17, on that charge alone
   });
 
+  it('[12r v0.12 DP-12, QA R-35] the log names who carries it, one answer stands, a charge taken off says how much and what is owed back', async () => {
+    const [a, b] = [await ticked(), await ticked()];
+    ok(await lost(a.payment_id, 'cashier'));
+    ok(await lost(a.payment_id, 'rider'));
+    ok(await d.h.call(d.counter(), 'RepayRiderShort', { repayment_id: ulid(), receivable_id: receivable(), amount_minor: 50_000, mode_id: 'cash' }));
+    ok(await lost(a.payment_id, 'restaurant'));
+    ok(await lost(b.payment_id, 'cashier'));
+    ok(await received(b.payment_id));
+    type Row = { action: string; amount_minor: number; carried_by: unknown; stands: boolean | null; owed_back_minor: number | null; advance_staff_name: string | null; bill_identifier: string | null };
+    const log = async (action: string): Promise<Row[]> => {
+      const now = d.db().prepare('SELECT MAX(recorded_at) FROM events').pluck().get() as number;
+      const r = await d.h.query(d.h.who(MANAGER), 'audit-log', { from: String(now - 15 * 86_400_000), to: String(now + 15 * 86_400_000), action });
+      return ((r.body.data as { entries: Row[] }).entries).slice().reverse();
+    };
+    expect((await log('payment_not_received')).map((r) => [r.amount_minor, r.carried_by, r.stands])).toEqual([
+      [a.due, { charge: 'cashier', name: 'Sana' }, false],
+      [a.due, { charge: 'rider', name: 'Owais' }, false],
+      [a.due, { charge: 'restaurant', name: null }, true],
+      [b.due, { charge: 'cashier', name: 'Sana' }, false], // received in the end
+    ]);
+    const charge = await log('door_payment_charged_to_rider,door_payment_charge_lifted');
+    expect(charge.map((r) => [r.action, r.amount_minor, r.owed_back_minor, r.advance_staff_name])).toEqual([
+      ['door_payment_charged_to_rider', a.cash, null, 'Owais'],
+      ['door_payment_charge_lifted', a.cash, 50_000, 'Owais'],
+    ]);
+    expect((await log('payment_verified')).map((r) => [r.carried_by, r.stands])).toEqual([[null, null]]);
+  });
+
   it('cashier → restaurant while her shift is open: gone, as if never hers', async () => {
     const a = await ticked();
     ok(await lost(a.payment_id, 'cashier'));

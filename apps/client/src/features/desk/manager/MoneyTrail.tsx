@@ -34,7 +34,7 @@ const FILTERS: Array<[Filter, DeskKey | MessageKey]> = [
   ['diff', 'trail.k.diff'],
   ['drawer', 'trail.k.drawer'],
 ];
-const KIND_KEY: Record<Exclude<TrailKind, 'take_over' | 'drop' | 'petty_out' | 'petty_in' | 'removed_after_check'>, DeskKey> = {
+const KIND_KEY: Record<Exclude<TrailKind, 'take_over' | 'drop' | 'petty_out' | 'petty_in' | 'removed_after_check' | 'door_back' | 'rider_charge'>, DeskKey> = {
   discount: 'trail.k.discount',
   free: 'trail.k.free',
   void: 'trail.k.void',
@@ -54,6 +54,8 @@ const FLAG_KEY: Record<MoneyFlagRow['flag'], DeskKey> = {
   payment_removed: 'trail.f.removed',
   refund: 'trail.f.returns',
 };
+/** ⚠️ 05 v1.0.79 QA18-10, ⚠️ 12r v0.12 DP-12 (QA R-35): a kind whose undo takes the money back: a free item, a rider's charge */
+const isPair = (r: TrailRow): boolean => r.kind === 'free' || r.kind === 'rider_charge';
 const isKey = (s: string): s is DeskKey => Object.hasOwn(DESK_STRINGS, s);
 /** a filter's words: a desk key, else a shared message key */
 const label = (k: DeskKey | MessageKey): string => (isKey(k) ? dt(k) : t(k));
@@ -67,6 +69,10 @@ function whatText(r: TrailRow): string {
   if (r.kind === 'drop') return t('billing.shift.cash_to_safe'); // ⚠️ 05 v1.0.54 QA5-16 (R5-16)
   if (r.kind === 'petty_out' || r.kind === 'petty_in') return pettyText(r.kind); // ⚠️ 05 v1.0.80 QA19-18
   if (r.kind === 'removed_after_check') return t('desk.trail.removed_after_check'); // ⚠️ 05 v1.0.94 D7G-2
+  // ⚠️ 12r v0.12 DP-12 (QA R-35)
+  if (r.kind === 'not_received' && r.carried !== undefined) return r.carried;
+  if (r.kind === 'door_back') return t('audit.action.door_payment_returned');
+  if (r.kind === 'rider_charge') return t(r.on === false ? 'audit.action.door_payment_charge_lifted' : 'audit.action.door_payment_charged_to_rider');
   if (r.kind === 'service' && r.on === true) return t('desk.trail.sc_on');
   if (r.kind === 'free' && r.on === false) return t('desk.trail.comp_removed'); // ⚠️ 05 v1.0.76 QA17-14
   return dt(KIND_KEY[r.kind]);
@@ -124,14 +130,15 @@ export function MoneyTrail(p: ReportProps) {
     const m = new Map<string, { n: number; kinds: Map<TrailRow['kind'], number> }>();
     // ⚠️ 05 v1.0.79 QA18-10 (lead ruling): a Comp removed counts under the person who gave that comp (its line), so the
     // pair nets in By person ("Zain · Free item Rs 0"), never "Zain Rs 110 · Sana −Rs 110"
-    const compBy = new Map((rows ?? []).filter((r) => r.kind === 'free' && r.on !== false && r.item !== undefined).map((r) => [r.item!, r.asked.name] as const));
+    const compBy = new Map((rows ?? []).filter((r) => isPair(r) && r.on !== false && r.item !== undefined).map((r) => [r.item!, r.asked.name] as const));
     for (const r of rows ?? []) {
-      const who = r.kind === 'free' && r.on === false && r.item !== undefined ? (compBy.get(r.item) ?? r.asked.name) : r.asked.name;
+      const who = isPair(r) && r.on === false && r.item !== undefined ? (compBy.get(r.item) ?? r.asked.name) : r.asked.name;
       const x = m.get(who) ?? { n: 0, kinds: new Map<TrailRow['kind'], number>() };
       // ⚠️ 05 v1.0.50 QD-13 (R3-21): a service charge taken off counts against its add (on + off + on = one charge)
       // ⚠️ 05 v1.0.76 QA17-14: and a comp undone counts against the comp (Comp removed)
-      const amount = (r.amount_minor ?? 0) * ((r.kind === 'service' || r.kind === 'free') && r.on === false ? -1 : 1);
-      x.kinds.set(r.kind, (x.kinds.get(r.kind) ?? 0) + amount);
+      const amount = (r.amount_minor ?? 0) * ((r.kind === 'service' || isPair(r)) && r.on === false ? -1 : 1);
+      // ⚠️ 12r v0.12 DP-12 (QA R-35): one payment counts once, by the answer that stands; received in the end counts nothing
+      if (r.stands !== false) x.kinds.set(r.kind, (x.kinds.get(r.kind) ?? 0) + amount);
       m.set(who, { n: x.n + 1, kinds: x.kinds });
     }
     // most entries first (the frame's order), then the day's order
@@ -139,8 +146,12 @@ export function MoneyTrail(p: ReportProps) {
   }, [rows]);
   const kindLabel = (k: TrailRow['kind']): string => {
     if (k === 'drop') return t('billing.shift.cash_to_safe'); // ⚠️ 05 v1.0.68 QA11 NIT: "Cash to safe", never the code "drop"
+    // ⚠️ 12r v0.12 DP-12 (QA R-35): on its own line, never "Payment removed"
+    if (k === 'not_received') return dt('ver.not');
+    if (k === 'door_back') return t('audit.action.door_payment_returned');
+    if (k === 'rider_charge') return t('audit.action.door_payment_charged_to_rider');
     if (k === 'petty_out' || k === 'petty_in') return pettyText(k); // ⚠️ 05 v1.0.80 QA19-18: never the code
-    const f = FILTERS.find(([x]) => x === k || (k === 'not_received' && x === 'payment'));
+    const f = FILTERS.find(([x]) => x === k);
     return f === undefined ? k : label(f[1]);
   };
 
@@ -190,7 +201,7 @@ export function MoneyTrail(p: ReportProps) {
                     {/* ⚠️ 05 v1.0.50 QD-13 (R3-21): an advance names who got it ("To Arsalan"), never "—" */}
                     <td dir={r.kind === 'advance' && r.to != null ? 'auto' : 'ltr'}>{r.kind === 'advance' && r.to != null ? fill(t('desk.trail.advance_to'), { name: r.to }) : (billLabel(r.bill) ?? '—')}</td>
                     {/* ⚠️ 05 v1.0.76 QA17-14: Comp removed takes the money back (−) */}
-                    <td>{r.amount_minor === null ? '—' : <Money m={r.kind === 'free' && r.on === false ? -r.amount_minor : r.amount_minor} />}</td>
+                    <td>{r.amount_minor === null ? '—' : <Money m={isPair(r) && r.on === false ? -r.amount_minor : r.amount_minor} />}</td>
                     <td>{trailReason(r)}</td>
                     <td>
                       <span className="who">

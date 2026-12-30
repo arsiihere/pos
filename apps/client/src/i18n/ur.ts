@@ -3646,6 +3646,9 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'audit.action.door_payment_resolved': 'دروازے کی ادائیگی نوٹ کے ساتھ بند کی',
   'audit.action.door_payment_charged_to_rider': 'دروازے کی ادائیگی رائیڈر پر ڈالی',
   'audit.action.door_payment_charge_lifted': 'رائیڈر سے رقم ہٹائی',
+  'audit.not_received.by': 'نہیں آئی: {name}', // ⚠️ 12r v0.12 DP-12 (QA R-35)
+  'audit.not_received.restaurant': 'نہیں آئی: ریسٹورنٹ',
+  'audit.charge_lifted.owed_back': '{amount} رائیڈر کو واپس کرنے ہیں',
   'errors.BILL_HELD_ELSEWHERE': '{name} دوسرے کاؤنٹر پر اس بل کی ادائیگی لے رہے ہیں',
   'billing.desk.hold.taking': '{device} ({name}) ادائیگی لے رہا ہے · {time}',
   'billing.desk.next_all_held': 'انتظار کے سب بل کسی اور کاؤنٹر پر کھلے ہیں',

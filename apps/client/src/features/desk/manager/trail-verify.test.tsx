@@ -88,6 +88,32 @@ describe('[05 v1.0.43 DU-23; D-15, D-26] Money trail (frame MoneyTrail)', () => 
     expect($$('.dk-tbl tbody tr').map((r) => cells(r)[1])).toEqual(['Service charge on', 'Service charge off', 'Service charge on']);
   });
 
+  it('[12r v0.12 DP-12, QA R-35] one payment counts once in By person, by the answer that stands, on its own line "Not received"; a charge taken off comes off the one who put it on', async () => {
+    const row = (over: Partial<TrailRow>): TrailRow => ({ id: 'X', at: NOW, kind: 'not_received', bill_id: 'B-1', bill: 'D123', amount_minor: 157_500, reason: '', asked: { name: 'Hamza', device: 'Counter 1' }, approved: null, ...over });
+    data.moneyTrail = async () => ({
+      ok: true,
+      data: [
+        row({ id: 'A3', carried: 'Not received: the restaurant', stands: true }),
+        row({ id: 'L', kind: 'rider_charge', on: false, item: 'R1', amount_minor: 174_000, reason: 'Kashif', asked: { name: 'Imran', device: null } }),
+        row({ id: 'A2', carried: 'Not received: Kashif', stands: false }),
+        row({ id: 'C', kind: 'rider_charge', on: true, item: 'R1', amount_minor: 174_000, reason: 'Kashif' }),
+        row({ id: 'B', bill: 'D80', carried: 'Not received: Sana', stands: false }),
+        row({ id: 'G', kind: 'door_back', amount_minor: 736_000, reason: 'The customer' }),
+      ],
+    });
+    await trail();
+    expect($$('.dk-tbl tbody tr').map((r) => [cells(r)[1], cells(r)[3]])).toEqual([
+      ['Not received: the restaurant', 'Rs 1,575'],
+      ["Rider's charge taken off", '−Rs 1,740'],
+      ['Not received: Kashif', 'Rs 1,575'],
+      ['Payment at the door charged to the rider', 'Rs 1,740'],
+      ['Not received: Sana', 'Rs 1,575'],
+      ['Payment at the door returned', 'Rs 7,360'],
+    ]);
+    expect($$('.dk-side [data-person]').map((p) => p.getAttribute('data-person'))).toEqual(['Hamza']);
+    expect($$('.dk-side [data-person-kind]').map((k) => k.textContent)).toEqual(['Not receivedRs 1,575', 'Payment at the door charged to the riderRs 0', 'Payment at the door returnedRs 7,360']);
+  });
+
   it('[05 v1.0.47 QA-6, QA-12, QA-29; F33 F17 F18] Not received rows; the device column; the QA reason codes read as labels; the Payment removed filter keeps Not received', async () => {
     const row = (over: Partial<TrailRow>): TrailRow => ({ id: 'X', at: NOW, kind: 'void', bill_id: 'B-1', bill: 'T2', amount_minor: 90_000, reason: '', asked: { name: 'Sana', device: 'Counter 1' }, approved: null, ...over });
     data.moneyTrail = async () => ({

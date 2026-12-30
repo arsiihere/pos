@@ -6169,6 +6169,9 @@ export const en = {
   'audit.action.door_payment_resolved': 'Payment at the door closed with a note',
   'audit.action.door_payment_charged_to_rider': 'Payment at the door charged to the rider',
   'audit.action.door_payment_charge_lifted': "Rider's charge taken off",
+  'audit.not_received.by': 'Not received: {name}', // ⚠️ 12r v0.12 DP-12 (QA R-35)
+  'audit.not_received.restaurant': 'Not received: the restaurant',
+  'audit.charge_lifted.owed_back': '{amount} owed back to him',
   'errors.BILL_HELD_ELSEWHERE': '{name} is taking payment for this bill on another counter', // S2: 409 BILL_HELD_ELSEWHERE
   'billing.desk.hold.taking': '{device} ({name}) is taking payment · {time}', // S2 (3): the frozen bill's banner on another counter
   'billing.desk.next_all_held': 'All waiting bills are open at another counter', // ⚠️ 05 v1.0.74 QA16-6: the automatic pick found only bills another counter is paying

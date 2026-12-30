@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { setLanguage } from '../../i18n';
 import { csvOf } from './export';
-import { entryReasonText, tappedAt, targetOf } from './labels';
+import { entryActionText, entryReasonText, tappedAt, targetOf } from './labels';
 import { entry, OFFSET } from './test-fixtures';
 
 // ⚠️ 12r QA R-11 (04 v1.0.17 row U-2): a delivery row names its order, a rider row its rider, on the screen and in the CSV
@@ -44,5 +44,27 @@ describe('[12r R-11] the activity log of a delivery', () => {
     expect(entryReasonText({ ...settled, action: 'rider_short_written_off', reason: 'unrecoverable' })).not.toBe('unrecoverable');
     setLanguage('ur');
     expect(entryReasonText(back)).not.toMatch(/[a-z]/);
+  });
+});
+
+describe('[12r v0.12 DP-12, QA R-35] who carries a payment that never came', () => {
+  const lost = (carried_by: { charge: 'cashier' | 'rider' | 'restaurant'; name: string | null } | null) => entry({ ...bare, action: 'payment_not_received', reason: 'not_in_account', amount_minor: 157_500, carried_by });
+  const lifted = (owed_back_minor: number) => entry({ ...bare, action: 'door_payment_charge_lifted', bill_identifier: 'DELIVERY D80', advance_staff_name: 'Owais', amount_minor: 174_000, owed_back_minor });
+
+  it('the row names him; an old row, or a payment that is not of the door, reads as it did', () => {
+    const text = (e: ReturnType<typeof lost>) => entryActionText(e, {});
+    expect(text(lost({ charge: 'cashier', name: 'Sana' }))).toBe('Not received: Sana');
+    expect(text(lost({ charge: 'rider', name: 'Owais' }))).toBe('Not received: Owais');
+    expect(text(lost({ charge: 'restaurant', name: null }))).toBe('Not received: the restaurant');
+    expect(text(lost(null))).toBe('Payment not received');
+  });
+
+  it('a charge taken off: what was taken off, and what is owed back to him when he had repaid some; the CSV the same', () => {
+    expect(entryReasonText(lifted(50_000))).toBe('Rs 500 owed back to him');
+    expect(entryReasonText(lifted(0))).toBeNull();
+    const [, a, b] = csvOf([lifted(50_000), lost({ charge: 'cashier', name: 'Sana' })], OFFSET).split('\r\n');
+    expect(a).toContain('Rs 500 owed back to him');
+    expect(a).toContain('1740');
+    expect(b).toContain('Not received: Sana');
   });
 });

@@ -35,6 +35,10 @@ export type AuditEntryView = Omit<AuditEntry, 'detail'> & {
   /** ⚠️ 05 v1.0.84 QA22-13: a return row's items — name (null = line not found) and units; null elsewhere; absent = older hub */
   /** ⚠️ 05 v1.0.91 QA26-9: + share — the receipt's share of each line (equal / amount split); null / absent = whole */
   return_items?: ReadonlyArray<{ name: string | null; units: number; share?: LineShare; /** ⚠️ 05 v1.0.94 D7G-1 */ sale_unit?: string | null; quantity?: number | null }> | null;
+  /** ⚠️ 12r v0.12 DP-12 (QA R-35): who carries a payment that was not received (a door payment's answer), whether that answer still stands, and what is owed back to the rider on a charge taken off; null elsewhere; absent = older hub */
+  carried_by?: { charge: 'cashier' | 'rider' | 'restaurant'; name: string | null } | null;
+  stands?: boolean | null;
+  owed_back_minor?: number | null;
   difference?: { variance_minor: number | null; reason_code: string | null; note_text: string | null; /** ⚠️ 05 v1.0.65 QA10-18 */ counted_at?: number | null } | null;
 };
 

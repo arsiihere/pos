@@ -1,7 +1,7 @@
 import { returnLineText } from '@pos/domain';
 import { itemText, type QtyLine } from '../../../i18n/line-qty';
 import { t, type MessageKey } from '../../../i18n';
-import { codeWords, differenceText } from '../../audit/labels';
+import { carriedText, codeWords, differenceText, owedBackText } from '../../audit/labels';
 import { en, fill } from '../../../i18n/en';
 import { seedReasonKey } from '../flows/Discount';
 import { riderMoneyLines } from '../../billing/rider-lines';
@@ -122,6 +122,9 @@ const TRAIL_ACTIONS: Readonly<Record<string, TrailKind>> = {
   petty_cash: 'advance',
   bill_taken_over: 'take_over', // ⚠️ 05 v1.0.50 S2: a bill's payment taken over by another counter (who, which device)
   item_removed: 'removed_after_check', // ⚠️ 05 v1.0.94 D7G-2: only a removal after a printed check bill (`after_check`); every other removal is no row
+  door_payment_returned: 'door_back', // ⚠️ 12r v0.12 DP-12 (QA R-35): + the next two
+  door_payment_charged_to_rider: 'rider_charge',
+  door_payment_charge_lifted: 'rider_charge',
   held_removed: 'void', // ⚠️ 05 v1.0.72 QA14-12 (lead Q2): a held round removed at pay — items off the bill (who, the amount)
 };
 /** the desk key prefix of a kind's reason chips; a code with no desk key stays the code as given */
@@ -198,7 +201,7 @@ export function trailRow(e: AuditEntryView): TrailRow | null {
   const d = detailOf(e);
   if (e.action === 'service_charge_applied' && d['source'] === 'rule') return null;
   // ⚠️ 05 v1.0.76 QA17-14: a comp undone (Charge it again) is the comp's pair — off (Comp removed, the money back)
-  const on = e.action === 'service_charge' ? d['on'] === true : e.action === 'service_charge_applied' ? true : e.action === 'service_charge_removed' || e.action === 'comp_removed' ? false : undefined;
+  const on = kind === 'rider_charge' ? e.action === 'door_payment_charged_to_rider' : e.action === 'service_charge' ? d['on'] === true : e.action === 'service_charge_applied' ? true : e.action === 'service_charge_removed' || e.action === 'comp_removed' ? false : undefined;
   const prefix = REASON_PREFIX[kind];
   const key = e.reason === null || prefix === undefined ? null : `${prefix}${e.reason}`;
   // ⚠️ 05 v1.0.46 DU-43 (R2-1): no hand-off key → the discount seed alias, else the shared billing / audit label key
@@ -222,13 +225,18 @@ export function trailRow(e: AuditEntryView): TrailRow | null {
     amount_minor: kind === 'diff' && e.difference != null ? e.difference.variance_minor : e.amount_minor,
     // ⚠️ 05 v1.0.56 L4 (S3 restored): one's own one-tap removal reads "Removed by Sana (own payment)", never a reason
     // ⚠️ 05 v1.0.81 QA21-31: petty cash out / in read their category ("Supplies"; the reason was blank)
-    reason: ownerWord !== null ? ownerWord : (pk === 'out' || pk === 'in') && (e.category_name ?? '') !== '' ? [e.category_name, e.note_text ?? null].filter((x) => x != null && x !== '').join(' · ') : e.action === 'held_removed' ? t('audit.action.held_removed') : kind === 'diff' && e.difference != null ? differenceText(e.difference) : kind === 'not_received' && (e.after_close === true || (e.note_text ?? '') !== '') ? notReceivedText(e, shared) : e.action === 'payment_removed' && e.reason === 'own_payment' ? fill(t('billing.pay_remove.own_row'), { name: e.actor_name ?? '—' }) : key !== null && Object.hasOwn(DESK_STRINGS, key) ? key : alias !== null ? alias : shared !== null && Object.hasOwn(en, shared) ? shared : (e.reason ?? ''),
+    // ⚠️ 12r v0.12 DP-12 (QA R-35): to whom the cash went; whose charge, and what is owed back to him
+    reason: kind === 'door_back' || kind === 'rider_charge' ? [d['to'] === 'customer' ? t('dpay.customer') : (e.advance_staff_name ?? null), owedBackText(e)].filter((x) => x !== null).join(' · ') : ownerWord !== null ? ownerWord : (pk === 'out' || pk === 'in') && (e.category_name ?? '') !== '' ? [e.category_name, e.note_text ?? null].filter((x) => x != null && x !== '').join(' · ') : e.action === 'held_removed' ? t('audit.action.held_removed') : kind === 'diff' && e.difference != null ? differenceText(e.difference) : kind === 'not_received' && (e.after_close === true || (e.note_text ?? '') !== '') ? notReceivedText(e, shared) : e.action === 'payment_removed' && e.reason === 'own_payment' ? fill(t('billing.pay_remove.own_row'), { name: e.actor_name ?? '—' }) : key !== null && Object.hasOwn(DESK_STRINGS, key) ? key : alias !== null ? alias : shared !== null && Object.hasOwn(en, shared) ? shared : (e.reason ?? ''),
     // ⚠️ 05 v1.0.86 QA23-8: the typed note of every request row (a return's "Guest left"), after its reason — the rows
     // whose reason already reads it (petty out / in, a difference, a Not received mark) keep their own text
     ...((e.note_text ?? '') !== '' && pk !== 'out' && pk !== 'in' && kind !== 'diff' && kind !== 'not_received' ? { note: e.note_text! } : {}),
     asked: { name: e.actor_name ?? '—', device: e.device_name ?? null },
     approved: e.approver_staff_id === null || e.approver_staff_id === e.actor_staff_id ? null : { name: e.approver_name ?? '—', device: null },
     ...(on === undefined ? {} : { on }),
+    // ⚠️ 12r v0.12 DP-12 (QA R-35)
+    ...(e.carried_by == null ? {} : { carried: carriedText(e.carried_by) }),
+    ...(kind !== 'not_received' || e.stands == null ? {} : { stands: e.stands }),
+    ...(kind === 'rider_charge' && typeof d['receivable_id'] === 'string' ? { item: d['receivable_id'] } : {}),
     // ⚠️ 05 v1.0.50 QD-13 (R3-21): the advance's recipient (its id here; the name is filled from the staff list)
     ...(kind === 'advance' && typeof d['advance_staff_id'] === 'string' ? { to: d['advance_staff_id'] } : {}),
     // ⚠️ 05 v1.0.79 QA18-10: the comped line, so its removal nets against the comp in By person

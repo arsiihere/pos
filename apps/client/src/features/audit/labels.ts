@@ -193,10 +193,21 @@ export function actionText(action: string): string {
  * to the safe is "Cash to safe" (never "Petty cash"), a return's cash out (`payment_added` with a `return_id`) is
  * "Given back"; every other row its action's words.
  */
-export function entryActionText(e: Pick<AuditEntryView, 'action'>, detail: Record<string, unknown>): string {
+export function entryActionText(e: Pick<AuditEntryView, 'action' | 'carried_by'>, detail: Record<string, unknown>): string {
+  if (e.carried_by != null) return carriedText(e.carried_by);
   if (e.action === 'petty_cash' && detail['kind'] === 'drop') return t('alert.petty_cash.reason.drop');
   if (e.action === 'payment_added' && typeof detail['return_id'] === 'string') return t('audit.action.given_back');
   return actionText(e.action);
+}
+
+/** ⚠️ 12r v0.12 DP-12 (QA R-35): THE words of who carries a payment that never came: the activity log, its CSV and the Money trail */
+export function carriedText(c: NonNullable<AuditEntryView['carried_by']>): string {
+  return c.charge === 'restaurant' ? t('audit.not_received.restaurant') : fill(t('audit.not_received.by'), { name: c.name ?? '—' });
+}
+
+/** ⚠️ 12r v0.12 DP-12 (QA R-35): "Rs 500 owed back to him" on a charge taken off after he had repaid some; else null */
+export function owedBackText(e: Pick<AuditEntryView, 'owed_back_minor'>): string | null {
+  return (e.owed_back_minor ?? 0) > 0 ? fill(t('audit.charge_lifted.owed_back'), { amount: amountText(e.owed_back_minor!) }) : null;
 }
 
 /**
@@ -209,7 +220,8 @@ export function differenceText(d: NonNullable<AuditEntryView['difference']>): st
 }
 
 /** ⚠️ 05 v1.0.61 QA8-8 (R8-8): THE reason of a log row — the code in words, the explained difference's note after it */
-export function entryReasonText(e: Pick<AuditEntryView, 'action' | 'reason' | 'note_text' | 'difference'>): string | null {
+export function entryReasonText(e: Pick<AuditEntryView, 'action' | 'reason' | 'note_text' | 'difference' | 'owed_back_minor'>): string | null {
+  if (e.owed_back_minor != null) return owedBackText(e);
   // ⚠️ 05 v1.0.62 QA9-3: a sign-off names the difference it signed
   if (e.action === 'shift_variance_signed_off' && e.difference != null) return differenceText(e.difference);
   const words = reasonText(e.action, e.reason);
