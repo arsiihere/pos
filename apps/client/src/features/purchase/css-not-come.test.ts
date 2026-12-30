@@ -11,3 +11,8 @@ it('[15 O-24; QA P8B-29] "Did not come" on the phone: the reason has a line of i
   const phone = css.slice(css.lastIndexOf('@media (max-width: 700px)'));
   expect(/\.og-not > li \{([^}]*)\}/.exec(phone)?.[1] ?? '').toContain('flex-direction: column;');
 });
+
+it('[QA P8B-41] on the tablet a word or a reason beside a long item name stays on one line; the name breaks', () => {
+  const wide = css.slice(css.indexOf('@media (min-width: 701px)'), css.lastIndexOf('@media (max-width: 700px)'));
+  expect(/\.og-sum > li > span:nth-child\(2\) \{([^}]*)\}/.exec(wide)?.[1] ?? '').toContain('white-space: nowrap;');
+});

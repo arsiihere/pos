@@ -117,6 +117,7 @@
 
 /* beside a long list the chosen order stays in view */
 @media (min-width: 701px) {
+  .og-sum > li > span:nth-child(2) { flex: none; white-space: nowrap; }
   .og-orders .og-one { position: sticky; inset-block-start: 12px; max-block-size: calc(100dvh - 190px); overflow-y: auto; }
 }
 @media (max-width: 700px) {
