@@ -23,3 +23,10 @@ it('[02q PR-4] QA P7-7: in design C the Urdu mark is in the page’s own Nastali
   const [, size] = /^\.gq--plain\[dir='rtl'\] \.gq__card \.gq__tag \{[^}]*font-size: (\d+)px/m.exec(css) ?? [];
   expect(Number(size)).toBeGreaterThanOrEqual(14);
 });
+
+it('[02q §3.5] QA P7-12: "Order received" lies over every part of the cards that scroll under it, and under the popups', () => {
+  const parts = ['.gq__open::after', '.gq__tag', '.gq__film', '.gq--plain .gq__plus', '.gq__cats'].map(layer);
+  expect(Math.min(...parts)).toBeGreaterThan(0);
+  expect(layer('.gq__over')).toBeGreaterThan(Math.max(...parts));
+  expect(layer('.gq__over')).toBeLessThan(layer('.gq__veil'));
+});
