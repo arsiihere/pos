@@ -79,7 +79,7 @@ const type = (sel: string, value: string) =>
 function harness(o: { card?: boolean;  payments?: () => DoorPayment[]; riders?: RiderCash[]; command?: (type: string, p: Record<string, unknown>) => unknown; allowed?: (p: string) => boolean; pages?: Record<string, unknown> } = {}) {
   const commands: Array<[string, Record<string, unknown>]> = [];
   const toasts: string[] = [];
-  let state = 'pending';
+  let [state, last] = ['pending', 'AL1'];
   const shell = {
     device: { token: 'tok', id: 'DV1', type: 'cashier_kiosk' },
     me: { staff_id: 'S_DESK', display_name: 'Sana' },
@@ -88,7 +88,7 @@ function harness(o: { card?: boolean;  payments?: () => DoorPayment[]; riders?: 
     api: {
       query: async (path: string) => {
         if (path === '/queries/my-requests')
-          return { ok: true, data: { requests: [{ alert_id: 'AL1', kind: 'door_payment_return', state, close_reason: null, decision: null, answerer_name: null, raised_at: 1, waiting_ms: 0, ask_in_person: false, lock: { table_code: null, point_code: null, requester_name: null, device_name: null, kind_label_key: 'alert.door_payment_return.lock' }, waiting_for: ['Imran'] }] } };
+          return { ok: true, data: { requests: [{ alert_id: last, kind: 'door_payment_return', state, close_reason: null, decision: null, answerer_name: null, raised_at: 1, waiting_ms: 0, ask_in_person: false, lock: { table_code: null, point_code: null, requester_name: null, device_name: null, kind_label_key: 'alert.door_payment_return.lock' }, waiting_for: ['Imran'] }] } };
         if (path.startsWith('/queries/rider-trail')) return { ok: true, data: { orders: [{ order_id: 'O8', token_label: 'D8', state: 'settled' }, { order_id: 'O9', token_label: 'D9', state: 'delivered' }] } };
         return { ok: true, data: { riders: o.riders ?? [] } };
       },
@@ -109,9 +109,9 @@ function harness(o: { card?: boolean;  payments?: () => DoorPayment[]; riders?: 
     phone: false,
     portrait: false,
   } as unknown as Shell;
-  const answer = async (s: string) => {
-    state = s;
-    act(() => requestClosed('AL1'));
+  const answer = async (s: string, id = 'AL1') => {
+    [state, last] = [s, id];
+    act(() => requestClosed(id));
     await flush(12);
   };
   return { shell, commands, toasts, answer };
@@ -182,6 +182,30 @@ describe('[12r 4.6] Door payments', () => {
     expect(q('[data-door-answer]')!.textContent).toContain('the manager said no');
     expect(h.commands.some(([c]) => c === 'PrintDoorReturnSlip')).toBe(false);
     expect(q(row(p))).not.toBeNull();
+  });
+
+  // ⚠️ 12r QA R-23: the old no beside the new yes read as two orders to Sana
+  it('[R-23] asked again after a no: the old answer goes with the new ask; the answer of another payment stays', async () => {
+    const [p, other] = [pay(), pay({ door_payment_id: 'P_OTHER', token_label: 'D8 2026-12-28' })];
+    let n = 0;
+    const h = harness({ payments: () => [p, other], command: (name) => (name === 'CloseDoorPayment' ? { ok: true, data: { pending: { alert_id: `AL${(n += 1)}` }, to: 'rider', cash_minor: 174_000, rider_name: 'Bilal' } } : { ok: true, data: { printed: true } }) });
+    await open(h);
+    const ask = async (x: DoorPayment) => {
+      await click(`${row(x)} [data-door-act="came"]`);
+      await click('[data-door-ask]');
+    };
+    const answers = () => [...document.querySelectorAll('[data-door-answer]')].map((x) => x.getAttribute('data-door-answer'));
+    await ask(other);
+    await h.answer('rejected', 'AL1');
+    await ask(p);
+    await h.answer('rejected', 'AL2');
+    expect(answers()).toEqual(['AL2', 'AL1']);
+    await h.answer('pending', 'AL3'); // the hub has not answered the next ask yet
+    await ask(p);
+    expect(answers()).toEqual(['AL1']);
+    await h.answer('approved', 'AL3');
+    expect(answers()).toEqual(['AL3', 'AL1']);
+    expect(q('[data-door-answer="AL3"]')!.textContent).toContain('approved. Give Bilal Rs 1,740');
   });
 
   it('too much paid is given back without asking for the number; Rs 0 says that no cash goes', async () => {

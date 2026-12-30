@@ -39,7 +39,7 @@ interface What {
   same_minor: number | null;
 }
 const ownId = (g: GiveBack): string => ('receivable_id' in g.target ? g.target.receivable_id : `${g.target.extra_settlement_id}:${g.order_id}`);
-type Answer = { alert_id: string; tone: 'ok' | 'warn'; text: string; slip: 'printed' | 'none' | null };
+type Answer = { alert_id: string; id: string | null; label: string; tone: 'ok' | 'warn'; text: string; slip: 'printed' | 'none' | null };
 
 interface Asking {
   target: ReturnTarget;
@@ -100,7 +100,7 @@ export function DeskDoorPayments(p: { riders: readonly RiderCash[]; onSettle(rid
   const answered = async (a: Asked<What>, state: 'approved' | 'rejected' | 'closed') => {
     const w = a.of;
     let answer: Answer;
-    if (state !== 'approved') answer = { alert_id: a.alert_id, tone: 'warn', text: fill(t(state === 'rejected' ? 'dpay.rejected' : 'dpay.gone'), { d: w.label }), slip: null };
+    if (state !== 'approved') answer = { alert_id: a.alert_id, id: w.id, label: w.label, tone: 'warn', text: fill(t(state === 'rejected' ? 'dpay.rejected' : 'dpay.gone'), { d: w.label }), slip: null };
     else {
       const slip = await api.slip(a.alert_id).catch(() => null);
       const now = await load();
@@ -113,7 +113,7 @@ export function DeskDoorPayments(p: { riders: readonly RiderCash[]; onSettle(rid
           : w.same_minor !== null
             ? fill(t('dpay.approved_slip'), { d: w.label, amount: money(w.same_minor) })
             : fill(t('dpay.approved_none'), { d: w.label });
-      answer = { alert_id: a.alert_id, tone: 'ok', text, slip: slip !== null && slip.ok ? (slip.data.printed ? 'printed' : 'none') : got !== null && got.minor > 0 ? 'none' : null };
+      answer = { alert_id: a.alert_id, id: w.id, label: w.label, tone: 'ok', text, slip: slip !== null && slip.ok ? (slip.data.printed ? 'printed' : 'none') : got !== null && got.minor > 0 ? 'none' : null };
     }
     setAnswers((x) => [answer, ...x.filter((y) => y.alert_id !== answer.alert_id)]);
     shell.toasts.show({ text: answer.text, tone: answer.tone });
@@ -133,6 +133,8 @@ export function DeskDoorPayments(p: { riders: readonly RiderCash[]; onSettle(rid
     const x = r.data;
     const gets = x.to == null || x.cash_minor === undefined ? null : { to: x.to, minor: x.cash_minor };
     add({ alert_id: x.pending.alert_id, waiting_for: [], of: { ...what, gets, payee: x.rider_name ?? null, same_minor: x.ask_whose === true && x.customer_minor === x.rider_minor ? (x.customer_minor ?? null) : null } });
+    // ⚠️ 12r QA R-23: the no to the ask before this one is over; a yes stays, its cash is out
+    setAnswers((all) => all.filter((y) => y.tone === 'ok' || y.id !== what.id || y.label !== what.label));
     if (x.card_code_used_before === true) shell.toasts.show({ text: fill(t('ds.done_card'), { d: what.label }), tone: 'warn' });
     return null;
   };
