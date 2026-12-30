@@ -50,6 +50,18 @@ M-1 to M-4 are repaired on `fix/02q-old-faults`, commit **`7e10c6c91923`**; M-5 
 
 ## Phase 6, the fixer
 
+**J-1, J-2, J-3 of the joint round are repaired, commit `c647cc57b2fa`, 30 Dec 2026. FOR THE LEAD: please name it to line B, its QA looks at the three.** Tests first, each seen red on the old code.
+
+| Bug | Class | Repair |
+|---|---|---|
+| J-1 | A, minor | "No connection" under "Keep the bill (PDF)" goes 3 s after the line is back, as in P6-17. Not on an old bill of a paid visit: that page has no line of its own, there it stays until the next tap |
+| J-2 | A, minor | "Shown" is told once for a question, also when its bar comes back after a dish's page or a lost line. What the kit counted before stays counted |
+| J-3 | A, minor | The suggestion holds the dish by its id: two stay two, `suggested_from` stays, when the menu changes with its page open. The same fault in the bar before the page: it kept the old price; it has the price of now |
+
+Checks: guest client tests 115, hub calls and quote tests, typecheck, lint, `02q-journey` 2 of 2. Client only; no reset needed.
+
+**M-2, the second look on `c0edb14a26c5` is NOT done (your word of 10:00, point 1):** the owner told the fixer himself to leave M-2 for now (his words are below). He may not have known that the repair was ready. So "QA CLEAN, money check 2" is not given; whether that commit goes on without the look is yours.
+
 **QA CLEAN, Phase 6, commit `76e8313d78ad`** (QA, 30 Dec 2026, 09:36). The whole last round (1, 2, 5, 6, 8, 10, 13) was on `6b2c0e4223c3`; on `76e8313d78ad` the repairs, the closed day and one order from the phone to the paid bill. 19 bugs, all class A: 18 closed; of P6-9 the kitchen screen is Later (`main` has it). No Decisions. **Not tested by QA:** dark mode (the kit cannot show it), a remade dish by weight in this build, the PDF (line B's). The money check is apart from this and NOT clean: M-2 and M-6 are with you, QA looks again when you name a commit.
 
 **KIT READY, Phase 6, 30 Dec 2026, 09:27, at `76e8313d78ad`** (with Phases 7 and 8), fresh reset: the closed day, P6-10, P6-13, P6-14, P6-17, P6-18, P6-19, then QA CLEAN.
