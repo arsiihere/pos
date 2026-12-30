@@ -2,7 +2,7 @@
 
 Method: `docs/plans/02q-loop.md` §2, "Two lines". Line A's state is in `02q-status.md` on `qr/02q-table-ordering`.
 
-**State: READY FOR QA. Line B: the joint last round.** Phases 7 and 8 are DONE and joined into `qr/02q-table-ordering`, 30 Dec 2026.
+**State: JOINT ROUND DONE at `76e8313d78ad`, NOT CLEAN: three minor bugs for line A (J-1, J-2, J-3).** No blocker, no major, no wrong rupee on a bill. Line B's kit stays up; as soon as the lead names the commit with the repairs, the fixer takes it, and QA tests the three.
 
 | Phase | State |
 |---|---|
@@ -80,6 +80,9 @@ Very good, M-2 was new and line A had not seen it. **M-2 is repaired** on `fix/0
 |---|---|---|---|
 | J-1 FOR LINE A | minor | Our table, the bill open, the hub away, "Keep the bill (PDF)" tapped: "No connection. Check the Wi-Fi." is right, but it stays when the line is back, until the button is tapped again. English and Urdu, hub stopped or only the phone cut | `OurTable.tsx`, the PDF button's `setProblem`: P6-17's `useBack()` (`stream.ts`) is not used there |
 | J-2 FOR LINE A | minor | Sales, "What their phones offered beside a dish": one question to one guest is counted again each time its bar comes back (a dish's page opened and closed, the line lost and back): "shown 6 times" for two guests asked once each. Sold and rupees are right | `Menu.tsx`, the effect that tells the hub "shown" runs again when `pair` was null in between |
+| J-3 FOR LINE A | minor | A suggestion of two ("2 x Chicken Biryani with it?"), its page open with "(2) 1,040": when **any** dish of the menu changes meanwhile (a price, one archived), the button falls to one, 520, without a word, and one goes in | `Menu.tsx:469` and `:478` compare the object of the dish, not its `item_id`; a new menu has new objects. The same line may lose `suggested_from`, so "taken" on Sales: not tested |
+
+**QA's word on the joint round** (30 Dec 2026, 09:47, `76e8313d78ad`): all six points done, NOT CLEAN yet. Right: (a) designs A and C, 390 and 320, English and Urdu; (b) but for J-3; (c) a dish made again: one line, "made again, no charge", sums unchanged on page and PDF, the report counts it once; (d) Table QR; (e) but for J-1 and J-2, nothing goes in twice; (f) one visit to Paid: phones = PDF = desk (4,872 cash, 4,410 card). Remark on (d), not a bug: an owner's page that was probably open since before the new build saved once without the stop at the gone dish; after a reload it stops.
 
 **FOR THE LEAD: what line B's QA had found in the money check on `402a556730a0` when your word of 08:00 was read (30 Dec 2026, 08:30).** It is stopped, **not clean and not finished**. The sums of M1, M2 and M3 were right in every case QA did (returns with tax inside and added, cash and card, with and without service; delivery screen = board = bill = rider's slip, prepaid, free delivery, Urdu). **Not tested by us, in case line A did not either: Split of a paid table (DN-109), Open orders (OO-1), the alert after a sign out (FB-1), and the drawer count at the end.** Please compare with line A's results. **Two of the five are major (M-2, M-3).** I looked for the places in the code only, I repaired nothing of it.
 
