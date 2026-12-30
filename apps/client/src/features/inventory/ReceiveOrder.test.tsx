@@ -40,8 +40,10 @@ interface Set_ {
   perms?: Record<string, Resolution>;
   screens?: string[];
 }
+/** who receives and may order too (O-36) */
+const ORDERS: Record<string, Resolution> = { ...KEEPER, 'order-stock': ALLOW };
 let live: ((x: { kind: string }) => void)[] = [];
-async function render(api: InventoryApi, { open = [O41], receive = open, pages = {}, filled = false, perms = KEEPER, screens }: Set_ = {}) {
+async function render(api: InventoryApi, { open = [O41], receive = open, pages = {}, filled = false, perms = ORDERS, screens }: Set_ = {}) {
   m ??= mount();
   const snapshot = { ...CONFIG_WITH_KINDS, engine_settings: { receive_prefilled: filled } };
   const base = shellFor(perms, 'S-BILAL', snapshot);
@@ -242,6 +244,23 @@ it('[QA P8B-02] goods of an order written on another tablet: the row of the orde
   expect(days(), 'the day is read once').toBe(was + 1);
 });
 
+it('[QA P8B-02] goods of an order written elsewhere while an inner page was open: Back reads the day again', async () => {
+  const open = [mine(41)];
+  const hub = hubOf();
+  await render(hub.api, { open });
+  const days = () => hub.calls.filter((c) => c.m === 'day').length;
+  const was = days();
+  for (const [gone, reads] of [[false, 0], [true, 1]] as const) {
+    await tap($('[data-row="orders"]'));
+    expect($('[data-row="orders"]')).toBeNull();
+    if (gone) open.splice(0);
+    await tap($('.inv-bar__back'));
+    await settle();
+    expect($('[data-row="orders"]')).not.toBeNull();
+    expect(days(), `gone: ${gone}`).toBe(was + reads);
+  }
+});
+
 describe('15 O-19, O-24: the bill and the rest', () => {
   it('a rate over the order: the difference in words, and what is sent', async () => {
     const hub = hubOf();
@@ -407,6 +426,20 @@ describe('15 O-26, O-27: bad goods', () => {
     await tap($('[data-bad-done]'));
     expect($('[data-bad-done]')).not.toBeNull();
     expect($('[data-item="CH"] .kh-wrn')).toBeNull();
+  });
+  it('[O-36; QA P8B-24] nothing came, and the person may not order: no buttons that the hub refuses, but whom to tell', async () => {
+    for (const [perms, may] of [[ORDERS, true], [KEEPER, false]] as const) {
+      await render(hubOf().api, { perms });
+      await itCame();
+      await tap($('[data-item="CH"] [data-absent]'));
+      const text = plain($('[data-nothing]')!.textContent);
+      expect(text.includes('Pick a new day on the order, or close it.')).toBe(may);
+      expect(text.includes('Tell someone who may order goods')).toBe(!may);
+      expect($('[data-nothing] button') !== null).toBe(may);
+      m!.unmount();
+      m = null;
+      window.localStorage.clear();
+    }
   });
   it('[O-26; QA P8B-18] all of it bad: the supplier\'s page is named only to who has it on this device', async () => {
     for (const [perms, own] of [[{ ...KEEPER, 'manage-suppliers': ALLOW }, true], [KEEPER, false]] as const) {

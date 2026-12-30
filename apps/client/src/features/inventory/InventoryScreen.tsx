@@ -31,7 +31,7 @@ import { useHashRoute } from '../../app/router';
 import { CloseSection, type CloseAnswer, type ClosePage } from './close/CloseSection';
 import { useDayRead } from './use-day-read';
 import { OrderGoods } from '../purchase/OrderGoods';
-import { OrderRow } from '../purchase/OrderRow';
+import { OrderRow, type OrdersSeen } from '../purchase/OrderRow';
 import { usePurchaseReads } from '../purchase/api';
 import { amount, at as clockAt, countUnit, joined, num, plainAmount, po } from '../purchase/words';
 import { DRAFT_CHANGED, useStoredDraft } from './use-stored-draft';
@@ -210,6 +210,7 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
     [api, learn],
   );
   const openNo = useRef(0);
+  const ordersSeen = useRef<OrdersSeen | null>(null);
   /** S1b-9: the open day read on its own; the shown page never moves by it */
   const readOpen = useCallback(async () => {
     const mine = (openNo.current += 1);
@@ -1223,6 +1224,7 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
       canOrder={canOrder}
       filled={prefilled}
       onMoved={() => void read(undefined, true)}
+      seen={ordersSeen}
       onCame={canReceive && view !== null ? (id) => void cameFor(id) : null}
       onOpen={(p) => {
         setMsg(null);

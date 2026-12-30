@@ -6,6 +6,7 @@ import { usePurchaseReads } from '../purchase/api';
 import { addDays } from '../purchase/model';
 import { CloseDialog, MoveDialog, openLines, REASONS } from '../purchase/Orders';
 import { amount, comingDays, countUnit, joined, longDay, named, num, perUnit, po, rs } from '../purchase/words';
+import { useShell } from '../staff/shell/hooks';
 import { useSupplierRead } from '../suppliers/api';
 import { Choice } from '../suppliers/forms';
 import { isOut, moreBad, rupees } from './bill';
@@ -115,6 +116,8 @@ export function ReceiveOrder({ goods, items: plain, bad, day, filled, busy, runn
   const nothing = mine.length > 0 && !extra && mine.every(({ l }) => isOut(l));
   const billing = goods.billing === true;
   const tookMoney = useTookMoney();
+  /** O-36: a day or a close is of the order, not of the receiving (QA P8B-24) */
+  const mayOrder = useShell().permissions.allowed('order-stock');
   // on a phone the bill opens below the screen (QA P8B-13); a form that is opened with its bill does not move
   const billAt = useRef<HTMLElement>(null);
   const wasBilling = useRef(billing);
@@ -175,16 +178,16 @@ export function ReceiveOrder({ goods, items: plain, bad, day, filled, busy, runn
           {nothing ? (
             <div className="kh-note" role="status" data-nothing="">
               <p>
-                <b>{allBad ? po('bad.all') : po('recv.nothing')}</b>
+                <b>{allBad ? po('bad.all') : `${po('recv.nothing')} ${mayOrder ? po('recv.nothing_next') : po('recv.ask_order')}`}</b>
                 {allBad && (
                   <>
                     <br />
-                    {one !== null && `${po('bad.all_next')} `}
+                    {one !== null && `${mayOrder ? po('bad.all_next') : po('recv.ask_order')} `}
                     {tookMoney}
                   </>
                 )}
               </p>
-              {one !== null && openIds.length > 0 && (
+              {mayOrder && one !== null && openIds.length > 0 && (
                 <div className="kh-btns is-fill">
                   <button type="button" className="btn" disabled={!canSend} onClick={() => setShut('move')}>
                     {po('bad.new_day')}
