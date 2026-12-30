@@ -190,6 +190,8 @@ QA has closed all four on `70ff9302c` and has seen there the 25 items and the ma
 
 The FULL round was not repeated after `a6a225a71`. What changed since then is the code of P8B-44 to 48 only, each with its own tests; the biggest of them is `fillOrders` (P8B-45: which picked order the goods go to), which form and hub share. No CI has run on the lane: the full CI runs at the merge PR.
 
+**After QA, from the CI of PR #756** (kiosk 4/6, `05-desk-qa6-phone`): an old fault of My shift, not of 8B. The small lines under a way of paying, who took it and an advance were 13 px, now 14 px (`pulse-05-additions.css` only). Failed first with payments in the shift, then green. QA has not looked at it.
+
 Not a bug, noted by QA: when the switched-off item is the only one of an order, the red text after Save ("Check the values and try again") does not say why; the grey line above it does.
 
 ## Phase 8A: the kit and the bugs (written by the fixer)
