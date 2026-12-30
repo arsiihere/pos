@@ -85,6 +85,13 @@ M-1 to M-4 are repaired on `fix/02q-old-faults`, commit **`7e10c6c91923`**; M-5 
 
 ## Phase 6, the fixer
 
+**The normal day without QR, QA's word at 15:06 on `0515f1ff6e76`: all eight points are through, the money is right to the rupee, nothing of QR anywhere; NOT CLEAN yet, two minor bugs.** Drawer 17,362, difference 0; shift report and day report DR-0001 (net 14,458, card 2,096) = QA's own sum; paper = desk. No blocker, no major. Since 15:38 the kit has `main` (`ffcbbe522`): QA looks whether the two are there too.
+
+| Bug | Class | What | In `main` too? |
+|---|---|---|---|
+| N-1 | A, minor | Waiter tablet, 1316x898: "Drinks first?", the second button "All together 10:35 AM" is cut at the edge of the screen | by the code yes (02q did not touch `ServeChoice.tsx`); QA looks |
+| N-2 | A, minor | The printed receipt: "0.5 kg" lies on the first letters of "Fish (per kg)"; the sums are right. The one you took on 30 Dec, 06:45 (weight over the name) | by the code yes; QA looks |
+
 **KIT READY, normal day without QR, 30 Dec 2026, 14:35, at `0515f1ff6e76`.** A new restaurant (the old data cannot be read), Table QR never saved, `guest.enabled` false. Looked at before it was given: the guest port refuses on the server's address and on 127.0.0.1, every `qr_` table and `table_qr_codes` are empty, all devices and the owner app open. The bugs of this round are N-1, N-2 ...
 
 **The whole run of the old build (`362f0573d`, without the new `main`), stopped at your word of 15:00:**
