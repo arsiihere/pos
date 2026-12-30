@@ -62,6 +62,7 @@
 .tf-card__b { display: flex; align-items: center; gap: 16px; font-size: 18px; line-height: 30px; }
 .tf-card__b > div { flex: 1; min-inline-size: 0; }
 .tf-card__b > .btn { flex: none; min-block-size: 56px; padding-inline: 28px; }
+.dk-check[data-check-row="forms"] { background: var(--warn-tint); border-color: var(--warn-fill); }
 .dk-check[data-check-row="forms"] b + b { margin-block-start: 4px; }
 
 [lang="ur"] :is(.tf-op, .tf-tick, .tf-lnk, .tf-note, .tf-card, .tf-card__b) { font-family: var(--font-urdu); line-height: 34px; }

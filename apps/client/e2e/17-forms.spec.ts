@@ -180,6 +180,16 @@ test('[C-26, C-27; 88, 89] Close the day says what is left and never stops; afte
     await go('#/day-close', lang);
     await expect(page.locator('[data-check-row="forms"]')).toBeVisible();
   });
+  // QA P9-32, picture 88: the whole line is amber, not only its mark
+  const amber = await page.locator('[data-check-row="forms"]').evaluate((x) => {
+    const probe = document.createElement('i');
+    probe.style.setProperty('background', 'var(--warn-tint)');
+    x.append(probe);
+    const got = [getComputedStyle(x).backgroundColor, getComputedStyle(probe).backgroundColor];
+    probe.remove();
+    return got;
+  });
+  expect(amber[0]).toBe(amber[1]);
   // QA P9-23: a line of this page that wraps on a phone: two Urdu lines do not stand on each other
   await go('#/day-close', 'ur');
   await expect(page.locator('[data-check-row="forms"]')).toBeVisible();

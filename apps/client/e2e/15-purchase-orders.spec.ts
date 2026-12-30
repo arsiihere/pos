@@ -199,6 +199,20 @@ test('[T-28, T-30; O-48, O-49] one thing now: three taps; ordered a moment ago i
   const had = n();
   await one();
   await expect(page.locator('.og-one-from')).toContainText('Karim Traders');
+  // QA P9-28: "Keep 20 pieces" looks chosen once it was tapped
+  const looks = await page.locator('.og-pg').first().evaluate((host) => {
+    const look = (pressed: string) => {
+      const b = document.createElement('button');
+      b.className = 'btn';
+      b.setAttribute('aria-pressed', pressed);
+      host.append(b);
+      const got = getComputedStyle(b).backgroundColor;
+      b.remove();
+      return got;
+    };
+    return [look('false'), look('true')];
+  });
+  expect(looks[0]).not.toBe(looks[1]);
   if ((await box('one.qty').inputValue()) === '') await box('one.qty').fill('2');
   await button('po.phone').click(); // the third tap: the row, the item, the way
   await says('[data-one="sent"]', 'is on the way');

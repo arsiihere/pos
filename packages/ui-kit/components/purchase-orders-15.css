@@ -138,6 +138,8 @@
   .og-sum > li > span:nth-child(2) { flex: none; white-space: nowrap; }
   .og-orders .og-one { position: sticky; inset-block-start: 12px; max-block-size: calc(100dvh - 190px); overflow-y: auto; }
 }
+/* "Keep 20 pieces" was tapped (QA P9-28) */
+.og-pg .btn[aria-pressed="true"] { border: 2px solid var(--accent); background: var(--accent-tint); color: var(--accent-ink); }
 @media (max-width: 700px) {
   .og-cols { grid-template-columns: minmax(0, 1fr); }
   .og-it { grid-template-columns: minmax(0, 1fr) auto auto; }
