@@ -10,6 +10,7 @@ The kit's Messages must say KIT READY for Phase 6 with a commit. Until then test
 
 WHAT YOU MAY DO
 - Only test: no product code, no kit code, no commit, no push, no `kit build`.
+- **The lead may put a short job in between** (another build, another reset). You hear of it from the fixer in the kit's Messages; the lead's own words are in `docs/plans/02q-status.md` on `origin/qr/02q-table-ordering`, which is newer than your folder: read them with `git show` after a fetch. If they are there, save your notes, answer "NOTES SAVED" and do the job; do not ask the owner. A reset of the kit is demo data and needs no word from him either. If your session refuses a command, leave it and ask the fixer to do his part.
 - Real taps and typing in Chrome. No scripts, no page JavaScript, no API calls.
 - The kit's own actions, or `pos-qa kit` with hub-stop, hub-start, next-day, reset, restart.
 - Offline: hub-stop / hub-start, or http://localhost:3099 to cut one device or lose the next answer. Never the server's network.
