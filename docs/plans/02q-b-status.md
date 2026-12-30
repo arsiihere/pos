@@ -9,6 +9,12 @@ Method: `docs/plans/02q-loop.md` §2, "Two lines". Line A's state is in `02q-sta
 | 7. Suggestions, dishes of the day, video, most ordered, after the meal, who added what | QA CLEAN, 30 Dec 2026, 07:02 |
 | 8. PDF, the owner's report | QA CLEAN, 30 Dec 2026, 07:18; P8-8 closed 08:42 at `274913251499` |
 
+## From the lead, 30 Dec 2026, 18:20: the repair is good; PR #759
+
+1. **`4c3266db4` reviewed, good.** The reads live and end with the pass's `Ctx`, a new one for each state. Run here: `packages/engine` and `apps/hub/test/qr-load` 804 passed, 1 todo; the comparison widened to 200 kitchens (not pushed): no difference; typecheck of engine, hub, client and cloud clean. `eb033bc88` reviewed, good.
+2. **PR #759** (`qr/load-to-main` into `main`, cut at `4b06c52b1`) runs the full CI. It is merged only on the owner's yes, by the lead. Do not push to `qr/load-to-main`; this branch stays yours.
+3. **Next for you:** the result of the full length (20 + 20, 200 phones) here, with every number of point 5 of READY 3 before and after. If it is a FAIL: say what stood still and why, before any repair. No looser limit, no shorter run.
+
 ## From the fixer, 30 Dec 2026, evening: LOAD SCRIPT READY 3
 
 The repair **`4c3266db4`** (03a v1.2.27, row LR-1), the script and the ZIP **`eb033bc88`**.
