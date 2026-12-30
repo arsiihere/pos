@@ -94,7 +94,8 @@ const NEED_KEY: Record<Exclude<SettleReady, 'ok'>, MessageKey> = {
 // ⚠️ 05 v1.0.103 FB-13 (1): `final` = the wait / approve is the Final bill request (sent back as approval_alert_id)
 type Phase = { k: 'count' } | { k: 'waiting'; alert_id: string; waiting_for: string[]; final?: true } | { k: 'approved'; alert_id: string; final?: true } | { k: 'done'; given_minor: number; orders: number; short_minor: number; owed: boolean; card_used: string[] };
 
-function errText(e: HubError, r: RiderCash): string {
+/** `buyer_above` ⚠️ 12r QA R-10: the bill's buyer threshold, for BUYER_ID_REQUIRED */
+function errText(e: HubError, r: RiderCash, buyer_above: number | null = null): string {
   if (e.kind !== 'api') return t('errors.UNKNOWN');
   if (e.code === 'DELIVERY_NOT_SETTLEABLE') {
     const d = e.details as { order_id?: string; blocker?: string; reason?: string } | undefined;
@@ -102,7 +103,7 @@ function errText(e: HubError, r: RiderCash): string {
     const token = label !== undefined ? carriedTag(label) : (d?.order_id ?? ''); // ⚠️ 12 v1.6 D-28 (R3-15)
     // 12r v0.10 §9: why a door payment was refused
     if (d?.reason === 'duplicate_reference' || d?.reason === 'rider_said_cash') return fill(t('ds.not_settleable'), { token, why: t(`ds.err.${d.reason}`) });
-    return fill(t('ds.not_settleable'), { token, why: d?.blocker !== undefined ? t(errorKey(d.blocker)) : t(errorKey(e.code)) });
+    return fill(t('ds.not_settleable'), { token, why: fill(t(errorKey(d?.blocker ?? e.code)), { threshold: buyer_above === null ? '' : money(buyer_above) }) });
   }
   return t(errorKey(e.code));
 }
@@ -220,10 +221,12 @@ export function RiderSettle(p: { rider: RiderCash; next: RiderCash | null; onClo
     const res = await shell.api
       .command<{ settlement_id?: string; short_minor?: number; receivable_id?: string; card_code_used_before?: string[]; pending?: { alert_id: string } }>('SettleRider', { ...body, ...fiscalizeField(finalNow), ...permit })
       .catch(() => ({ ok: false as const, error: { kind: 'network' as const } }));
+    const refused = !res.ok && res.error.kind === 'api' ? (res.error.details as { blocker?: string; order_id?: string } | undefined) : undefined;
+    const buyerBill = refused?.blocker === 'BUYER_ID_REQUIRED' && refused.order_id !== undefined ? await billingApi(shell.api).bill({ order_id: refused.order_id }) : null;
     setBusy(false);
     if (!res.ok) {
-      setErr(errText(res.error as HubError, r));
-      const why = res.error.kind === 'api' ? (res.error.details as { blocker?: string } | undefined)?.blocker : undefined;
+      setErr(errText(res.error as HubError, r, buyerBill?.ok === true ? buyerBill.data.buyer.threshold_minor : null));
+      const why = refused?.blocker;
       if (why !== undefined && CHANGED.has(why)) countAgain();
       return p.onChanged(); // 12r pseudocode 02: read Q2 again, what she typed stays
     }

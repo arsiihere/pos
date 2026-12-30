@@ -1064,6 +1064,10 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'errors.door_payment_low': 'اکاؤنٹ میں قیمت سے کم ہے۔',
   'errors.door_payment_invalid': 'یہ ادائیگی یہاں استعمال نہیں ہو سکتی۔',
   'errors.comp_pending': 'مفت ڈش کی درخواست مینیجر کے پاس ہے۔', // ⚠️ 12r QA R-09, R-10, a blocker
+  'errors.held_elsewhere': 'دوسرے کاؤنٹر پر اس بل کی ادائیگی لی جا رہی ہے۔', // ⚠️ 12r QA R-10, a blocker
+  'errors.void_pending': 'ووئڈ کی درخواست مینیجر کے پاس ہے۔', // ⚠️ 12r QA R-10, a blocker
+  'errors.weight_pending': 'ایک ڈش کا وزن ابھی نہیں لکھا گیا۔', // ⚠️ 12r QA R-10, a blocker
+  'errors.tax_unresolved': 'ٹیکس سیٹ نہیں ہے۔ مالک سے کہیں۔', // ⚠️ 12r QA R-10, a blocker
   'errors.bag_not_checked': 'پہلے بتائیں بیگ یہاں ہے یا نہیں۔', // ⚠️ 12r v0.10 RC-8, a blocker
   'errors.DELIVERY_NOT_SETTLEABLE': 'اس آرڈر کا حساب ابھی نہیں ہو سکتا۔',
   'errors.TRIP_FLOAT_NOT_OPEN': 'اس ٹرپ کا کھلا ہوا پیسہ پہلے ہی حساب ہو چکا۔',

@@ -46,7 +46,7 @@ afterEach(() => {
   setLanguage('en');
 });
 
-function harness(o: { command?: (type: string, p: Record<string, unknown>) => unknown; myRequests?: () => unknown[]; allowed?: (p: string) => boolean; finalChoice?: unknown; riders?: RiderCash[] | (() => RiderCash[]); orders?: () => Array<{ order_id: string; billed: boolean; lines: SeatingLine[] }>; comp?: Resolution } = {}) {
+function harness(o: { command?: (type: string, p: Record<string, unknown>) => unknown; myRequests?: () => unknown[]; allowed?: (p: string) => boolean; finalChoice?: unknown; riders?: RiderCash[] | (() => RiderCash[]); orders?: () => Array<{ order_id: string; billed: boolean; lines: SeatingLine[] }>; comp?: Resolution; buyerAbove?: number } = {}) {
   const live = createLiveBus();
   const commands: Array<{ type: string; payload: Record<string, unknown> }> = [];
   const shell = {
@@ -60,7 +60,7 @@ function harness(o: { command?: (type: string, p: Record<string, unknown>) => un
         // ⚠️ 05 v1.0.103 FB-12: the Final buttons' read (absent = an older hub: no choice, no fiscalize)
         if (path === '/queries/fiscal-status') return o.finalChoice === undefined ? { ok: false, error: { kind: 'api', status: 404, code: 'NOT_FOUND', details: {} } } : { ok: true, data: { final_choice: o.finalChoice } };
         // ⚠️ 12r QA R-09: the bill names every order of the key
-        if (path.startsWith('/queries/bill?')) return { ok: true, data: { lines: (o.orders?.() ?? []).flatMap((x) => x.lines.map(() => ({ order_id: x.order_id }))) } };
+        if (path.startsWith('/queries/bill?')) return { ok: true, data: { lines: (o.orders?.() ?? []).flatMap((x) => x.lines.map(() => ({ order_id: x.order_id }))), buyer: { required: true, threshold_minor: o.buyerAbove ?? null, waived: false } } };
         return { ok: true, data: { riders: typeof o.riders === 'function' ? o.riders() : (o.riders ?? [faisal]) } };
       },
       doorPhoto: async () => null, // 12r v0.10 §6.5
@@ -262,6 +262,31 @@ describe('[12 v1.6 #8, §8] rider settle at the desk', () => {
     act(() => q('[data-settle-go]')!.click());
     await flush();
     expect(q('[data-settle] [role="alert"]')!.textContent).toContain('D3');
+  });
+
+  // ⚠️ 12r QA R-10 (12 v1.6 R3-22 (2)): each refusal says why, never "Something went wrong. Try again."
+  it.each([
+    ['held_elsewhere', 'Another counter is taking payment for this bill.', 'دوسرے کاؤنٹر پر اس بل کی ادائیگی لی جا رہی ہے۔'],
+    ['void_pending', 'A void waits for the manager.', 'ووئڈ کی درخواست مینیجر کے پاس ہے۔'],
+    ['comp_pending', 'A free dish waits for the manager.', 'مفت ڈش کی درخواست مینیجر کے پاس ہے۔'],
+    ['weight_pending', 'A dish needs its weight.', 'ایک ڈش کا وزن ابھی نہیں لکھا گیا۔'],
+    ['tax_unresolved', 'Tax is not set. Ask the owner.', 'ٹیکس سیٹ نہیں ہے۔ مالک سے کہیں۔'],
+    ['BUYER_ID_REQUIRED', 'Buyer details are needed above Rs 100,000', '100,000'],
+  ])('[12r R-10] %s in words, both languages', async (blocker, en, ur) => {
+    for (const [lang, want] of [['en', en], ['ur', ur]] as const) {
+      setLanguage(lang);
+      const h = harness({ buyerAbove: 10_000_000, command: (type) => (type === 'SettleRider' ? { ok: false, error: { kind: 'api', code: 'DELIVERY_NOT_SETTLEABLE', status: 409, details: { order_id: 'O3', state: 'delivered', blocker } } } : { ok: true, data: {} }) });
+      await open(h);
+      typeAmount('3320');
+      act(() => q('[data-settle-go]')!.click());
+      await flush();
+      const said = q('[data-settle] [role="alert"]')!.textContent!.replace(/[\u2066-\u2069\u00a0]/g, (c) => (c === '\u00a0' ? ' ' : ''));
+      expect(said).toContain('D3');
+      expect(said).toContain(want);
+      expect(said).not.toContain('{');
+      m?.unmount();
+      m = null;
+    }
   });
 });
 

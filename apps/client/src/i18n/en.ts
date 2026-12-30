@@ -761,6 +761,10 @@ export const en = {
   'errors.door_payment_low': 'The account shows less than the price.',
   'errors.door_payment_invalid': 'This payment cannot be used here.',
   'errors.comp_pending': 'A free dish waits for the manager.', // ⚠️ 12r QA R-09, R-10, a blocker
+  'errors.held_elsewhere': 'Another counter is taking payment for this bill.', // ⚠️ 12r QA R-10, a blocker
+  'errors.void_pending': 'A void waits for the manager.', // ⚠️ 12r QA R-10, a blocker
+  'errors.weight_pending': 'A dish needs its weight.', // ⚠️ 12r QA R-10, a blocker
+  'errors.tax_unresolved': 'Tax is not set. Ask the owner.', // ⚠️ 12r QA R-10, a blocker
   'errors.bag_not_checked': 'Say first if the bag is here.', // ⚠️ 12r v0.10 RC-8, a blocker
   'errors.DELIVERY_NOT_SETTLEABLE': 'This order cannot be settled yet.',
   'errors.TRIP_FLOAT_NOT_OPEN': "This trip's change money is already settled.",

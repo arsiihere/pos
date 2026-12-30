@@ -196,8 +196,8 @@ Spec: `docs/specs/12r_Rider_App_Spec_v0.11.md` RA-8. State 2026-12-30: everythin
 | Please read | یہ پڑھیں | Please read |
 | From the counter | کاؤنٹر کی طرف سے | Please read |
 | {order}: the counter marked it {state} | {order}: کاؤنٹر نے لکھا ہے ”{state}“ | Please read |
+| {order}: the counter sent it out again | {order}: کاؤنٹر نے یہ آرڈر دوبارہ بھیج دیا ہے | Please read |
 | {order}: the counter must look at this | {order}: یہ کاؤنٹر کو دیکھنا ہے | Please read |
-| On the road | راستے میں | Please read |
 | Delivered | پہنچ گیا | Please read |
 | Came back | واپس آ گیا | Please read |
 | Settled | حساب ہو گیا | Please read |
@@ -248,6 +248,10 @@ The counter PC and the tablets.
 | Nothing taken at all? Then the order is “{back}”, not this. | کچھ بھی نہیں لیا؟ تو آرڈر ”{back}“ ہے، یہ نہیں۔ | Settle a rider, R-09 |
 | Refused an item? First tap Delivered. | ایک ڈش نہیں لی؟ پہلے ”ڈیلیور ہو گیا“ دبائیں۔ | Settle a rider, R-09 |
 | A free dish waits for the manager. | مفت ڈش کی درخواست مینیجر کے پاس ہے۔ | Settle a rider, why not yet |
+| Another counter is taking payment for this bill. | دوسرے کاؤنٹر پر اس بل کی ادائیگی لی جا رہی ہے۔ | Settle, a refusal |
+| A void waits for the manager. | ووئڈ کی درخواست مینیجر کے پاس ہے۔ | Settle, a refusal |
+| A dish needs its weight. | ایک ڈش کا وزن ابھی نہیں لکھا گیا۔ | Settle, a refusal |
+| Tax is not set. Ask the owner. | ٹیکس سیٹ نہیں ہے۔ مالک سے کہیں۔ | Settle, a refusal |
 | Say first if the bag is here. | پہلے بتائیں بیگ یہاں ہے یا نہیں۔ | Message |
 | It was delivered after all | آخر میں ڈیلیور ہو گیا تھا | Delivery order |
 | Was {d} delivered after all? | کیا {d} آخر میں ڈیلیور ہو گیا تھا؟ | Delivery order |
