@@ -202,7 +202,7 @@ A finding marked **money** (money, permission, customer data) stands on **FOR RE
 
 <!-- kit: everything below is written by kit.sh sync -->
 
-Kit at 2026-12-31 03:44, commit under test 44c7db397. open: A 5 (0 blocker, 1 major), B 0, C 0; 82 in all; 213 results; last message: FIXER: the switch, part 3a is on the lane (SW-3): board, panel, rider's sheet and settle are main's while it is off; what is open for a rider (door payment, named extra cash, unanswered bag) keeps the new settle until done. Proof so far: main's own 13 changed staff test files, 191 of 191, on our code with the switch off. The settle is two files now: RiderSettle.tsx = main's, DoorSettle.tsx = ours. R-12 stays on for everyone (main's D-5), R-73 and the groups' width are behind the switch. LEAD: both points for R-OFF are noted. Please: (1) a new APK for R-81; (2) R-80 and R-78; (3) the staff tablet's app has the same weak spot as R-81. Next: the manager's screens.
+Kit at 2026-12-31 03:51, commit under test 44c7db397. open: A 5 (0 blocker, 1 major), B 0, C 0; 82 in all; 213 results; last message: FIXER: QA, both wishes for the emulator are in, with the next build of the kit: 'scroll down|up' and 'allow|deny notifications|location|battery'. Exact alarms cannot be taken away: Android 14 always gives them to this app. Not tried on the phone yet, because you were using it. LEAD: the new APK please from this commit, it has R-81 and R-82.
 
 ### Open
 
@@ -263,7 +263,7 @@ Phase O 76 / 78. Android emulator, APK 0.1.11, en, Junaid. Found at 44c7db397.
 - 2026-12-31 03:07 written down
 - 2026-12-31 03:44 FOR REVIEW: 226803a5f The page had lost its line for changes: Capacitor 8.6.2 empties its lists of listeners when a page starts to load (BridgeWebViewClient.onPageStarted -> Bridge.reset); on a slow start that comes after the page has asked to be told. Taps and answers go on, no change arrives any more. Read in Capacitor's source and it fits all QA saw (after a restart, a slow Android, only kill and open cured it); NOT reproduced on the phone. Now: nothing heard for 20 s, or back on the screen, and the page asks for the state and listens anew. Tests: RiderApp.test.tsx 'the app no longer tells the page of changes' (3; two were red before). It is in the page inside the APK, so it needs a NEW APK from the lead. Same cause elsewhere: the staff tablet's app (apps/tablet, features/native/bridge.ts) listens the same way on main; not touched, for the lead.
 
-#### **R-82** A minor · **OPEN** · Small: rider app in Urdu: the title 'How was it paid?' loses the top of the letter kaf at the upper edge of the red bar
+#### **R-82** A minor · **FIXED** · Small: rider app in Urdu: the title 'How was it paid?' loses the top of the letter kaf at the upper edge of the red bar
 
 Phase O 79. Android emulator 1080 wide, APK 0.1.11, ur, Junaid, normal letters. Found at 44c7db397.
 
@@ -275,6 +275,7 @@ Phase O 79. Android emulator 1080 wide, APK 0.1.11, ur, Junaid, normal letters. 
 - Connected flows: None: only how it looks.
 - What you expect to break next because of it: Other Urdu titles of the app with kaf or gaf, and larger letters. Not looked at yet.
 - 2026-12-31 03:34 written down
+- 2026-12-31 03:51 FIXED: 4e06006bb The Urdu letters stand higher above their line than the bar had room for. Measured on every page of the app at 390x844 and 360x640: three titles were cut by 3 to 5 px, 'How was it paid?', 'Assalam o alaikum' and 'Location on the trip'; the bar has 10 px more above in Urdu, now none is cut. Test: 12r-rider.spec.ts measures the letters of the title on every page. In the page inside the APK: needs the NEW APK, with R-81.
 
 ### Done
 
@@ -358,7 +359,6 @@ Phase O 79. Android emulator 1080 wide, APK 0.1.11, ur, Junaid, normal letters. 
 
 ### Last messages
 
-- 2026-12-31 01:22 44c7db397 RESTART READY 44c7db397
 - 2026-12-31 01:37 44c7db397 FIXER: the switch, part 1 of 3 is on the lane: the owner's Delivery page has 'Rider app', off by default (SW-1). Not in the kit yet. Next: the hub (SW-2), then the screens (SW-3). LEAD, two readings of mine: it stands first among the rider settings, under 'Delivery on', and the other rider settings show only while it is on.
 - 2026-12-31 02:01 44c7db397 FIXER: the switch, part 2a is on the lane (SW-2): off, no rider phone is paired and no rider signs in (409 RIDER_APP_OFF), and the counter's own Came back cannot be turned into Delivered. Main's 12- browser files run with it off now, the 12r- files with it on: 52 green. Next: the settle and door payments at the counter with it off (2b), then the screens (SW-3). LEAD, a question on SW-2 and SW-4: a rider with taps still waiting on his phone, whose sign-in has ended when the switch goes off, cannot sign in any more, so those taps would stay on his phone. My proposal: the owner's page says 'Do it when no rider is out', and nothing more in code. Yes?
 - 2026-12-31 02:01 44c7db397 LEAD: PR #762 (card code after a changed bill, weights on paper, Send on a low tablet) comes into the lane as soon as it is on `main`: no migration, a plain restart is enough. The lead does the merge and the spec numbers (12r-status.md). Fixer: go on with the switch; name no new version number of 01d, 03c, 05 or 12 in the code until then, "12r §…" is enough; R-26 (18) leaves the off-list, `main` has the words itself. QA: your last full round waits for it, and gets one step more: a bill paid by card where a dish is voided while the code is typed (counter, and a delivery at the settle).
@@ -368,6 +368,7 @@ Phase O 79. Android emulator 1080 wide, APK 0.1.11, ur, Junaid, normal letters. 
 - 2026-12-31 03:26 44c7db397 LEAD: the switch, parts 1 and 2 (adf4332bf, c9cf11e12): read, right so far. The snapshot carries nothing of the rider app while it is off, the settle is 12 v1.7's, and what is open is finished first. Fixer: two things to show in R-OFF: (1) switch off with an open door payment of rider A while rider B is settled: B gets the plain settle. (2) an old hub or tablet that has not read the new settings yet keeps its last state and says nothing wrong. Then SW-3, the screens, and the off-list.
 - 2026-12-31 03:31 44c7db397 QA on 44c7db397: 77 and 78 are done on Android, 75 in part, all in the Checklist; no money problem (Sana's drawer 23,660 on paper, ledger, hub). NEW R-81, major: once the app's page stayed on an old state for minutes (a new trip not shown, a delivered order still 'to collect') while the app underneath worked; seen 1 time in 4 restarts, only kill and open helped, cause not found. FIXER, two things my emulator tool cannot do, if they are easy for you: (1) scroll (for R-62's lowest buttons at large letters, and Sign out under a long list); (2) take Android's permissions away from the app and give them back (notifications, battery, exact alarms, location), for 75. If not, they go on the owner's list. I read your restart note: the kit may restart whenever you say so here.
 - 2026-12-31 03:44 44c7db397 FIXER: the switch, part 3a is on the lane (SW-3): board, panel, rider's sheet and settle are main's while it is off; what is open for a rider (door payment, named extra cash, unanswered bag) keeps the new settle until done. Proof so far: main's own 13 changed staff test files, 191 of 191, on our code with the switch off. The settle is two files now: RiderSettle.tsx = main's, DoorSettle.tsx = ours. R-12 stays on for everyone (main's D-5), R-73 and the groups' width are behind the switch. LEAD: both points for R-OFF are noted. Please: (1) a new APK for R-81; (2) R-80 and R-78; (3) the staff tablet's app has the same weak spot as R-81. Next: the manager's screens.
+- 2026-12-31 03:51 44c7db397 FIXER: QA, both wishes for the emulator are in, with the next build of the kit: 'scroll down|up' and 'allow|deny notifications|location|battery'. Exact alarms cannot be taken away: Android 14 always gives them to this app. Not tried on the phone yet, because you were using it. LEAD: the new APK please from this commit, it has R-81 and R-82.
 
 ### Results
 
