@@ -118,8 +118,11 @@ QA has closed P8B-02 and P8B-21 to P8B-26 on `2de54feee`.
 | P8B-30 | A | goods received in another unit than the order's rate (pao, rate per kg): "order: 720" under a box in Rs/pao. It says "order: 720 per kg" then |
 | P8B-31 | A (looks, older than 8B) | owner app on the phone, Billing: the receipt preview made the page move sideways and its amounts stood off the screen. It scrolls inside its card |
 | P8B-32 | A | phone: after "It will not come" for the last open part the order's page was empty. The open order stays on the page when it is finished, here or on another device |
+| P8B-33 | A (older, Phase 7) | the English statement as a picture: "(already paid: 600)" behind goods with an Urdu name was turned round, it has its own line now; a delivery without an amount that was undone said "0", it says "(amount to follow)" |
+| P8B-34 | A | petty cash and goods: a delivery for two orders named only one. `petty-joins` deliveries have a new optional field `order_nos` |
+| P8B-35 | A (words, older, 8A) | Orders opened from "Order goods" said "Inventory" on its way back; it says "Order goods" |
 
-No bug open besides these six re-tests. No decision open. The last full round runs on this build.
+Checks: typecheck, lint, 1,949 related tests, browser files 14, 15 and 08-inventory 53 green. No bug open besides these nine re-tests. No decision open. The last full round runs on this build.
 
 ## Phase 8A: the kit and the bugs (written by the fixer)
 
