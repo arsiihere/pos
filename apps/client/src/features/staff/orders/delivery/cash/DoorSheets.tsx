@@ -40,7 +40,7 @@ export function PictureSheet(p: { d: RiderCashDelivery; ask: DoorAsk; onClose():
   return (
     <Sheet id="ds-pic-t" title={fill(t('ds.pic.t'), { d: carriedTag(p.d.token_label) })} onClose={p.onClose} foot={null}>
       <div className="dl-picbox">
-        <DoorPicture id={p.ask.id} has={p.ask.payment?.has_photo === true} />
+        <DoorPicture id={p.ask.id} has={p.ask.payment?.has_photo === true} due={p.ask.payment?.photo_due} />
       </div>
     </Sheet>
   );
@@ -150,7 +150,7 @@ export function DoorCheck(p: { rider: string; d: RiderCashDelivery; ask: DoorAsk
       }
     >
       <div className="dl-chk" data-door-check={p.ask.id}>
-        <DoorPicture id={x?.door_payment_id ?? null} has={x?.has_photo === true} />
+        <DoorPicture id={x?.door_payment_id ?? null} has={x?.has_photo === true} due={x?.photo_due} />
         <div className="dl-chk__f">
           <FoundFields modes={modes} mode_id={mode_id} onMode={(id) => (setMode(id), setTyped(null))} reference={ref} onReference={setRef} amount={amount} onAmount={setTyped} modeName={p.modeName} price_minor={due} wrong={wrong} />
           {due !== null && low > 0 && amount !== '' && (

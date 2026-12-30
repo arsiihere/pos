@@ -136,6 +136,7 @@ export function DoorVerify(p: {
             {t('ds.door.see')}
           </button>
         )}
+        {door.photo_due === true && <small data-door-picture-due="">{t('ds.pic.due')}</small>}
         {picture && <DoorPicture id={door.door_payment_id} has />}
         <div className="dl-ask">
           {tab('verified', 'check', t('dpay.ver.received'))}

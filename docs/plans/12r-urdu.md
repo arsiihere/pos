@@ -297,6 +297,7 @@ The counter PC and the tablets.
 | This device has no open drawer shift | اس ڈیوائس پر کوئی دراز شفٹ کھلی نہیں | The same (R-66) |
 | This shift is already closed | یہ شفٹ بند ہو چکی ہے | The same (R-66) |
 | This payment's shift is already counted — give the money back from your shift instead | اس ادائیگی کی شفٹ گنی جا چکی ہے۔ رقم اپنی شفٹ سے واپس دیں | The same (R-66) |
+| Picture not sent yet | تصویر ابھی نہیں پہنچی | Settle, To verify, the manager's card (R-58) |
 
 ## 4. Approve and list a rider phone
 

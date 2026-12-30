@@ -4,7 +4,7 @@
 // a rider device and `deliver-orders` (allowed). One payment per order per trip (DP-6): the same again, or a tap after the
 // counter typed it by hand (DP-9) → `{ changed: false }` with the id of the row that stands; another mode or amount → 409
 // DELIVERY_STATE_CHANGED. The number goes to `door_payment_proofs` only (kept when the row has none yet); it is held to the
-// mode's pattern at the settle, not here. Statements 2: one read, the number 0–1.
+// mode's pattern at the settle, not here. Statements 2: one read, the number and "a picture follows" 0–1.
 import { DomainError, ULID_RE } from '@pos/domain';
 import { DoorPaymentRecorded, DoorPaymentRecordedPayload, draftOf, type EventDraft } from '@pos/events';
 import type { FastifyInstance } from 'fastify';
@@ -24,6 +24,8 @@ export const RecordDoorPaymentPayload = z
     /** the price the phone showed */
     shown_minor: z.number().int().min(1),
     reference: z.string().trim().min(1).max(40).optional(),
+    /** ⚠️ v0.12 second round (PH-2, QA R-58): a picture follows; absent = an app that does not say */
+    with_photo: z.boolean().optional(),
   })
   .strict();
 
@@ -70,8 +72,12 @@ function landing(k: Row, trip_id: string): Pick<DoorPaymentRecordedPayload, 'sta
   return { state: 'live' };
 }
 
-const KEEP_NUMBER = `INSERT INTO door_payment_proofs (door_payment_id, reference, reference_key) VALUES (?, ?, ?)
-  ON CONFLICT (door_payment_id) DO UPDATE SET reference = excluded.reference, reference_key = excluded.reference_key WHERE door_payment_proofs.reference IS NULL`;
+// the first number stands; a picture is awaited until it is here (door-photos.ts)
+const KEEP_PROOF = `INSERT INTO door_payment_proofs (door_payment_id, reference, reference_key, photo_due) VALUES (?, ?, ?, ?)
+  ON CONFLICT (door_payment_id) DO UPDATE SET
+    reference_key = CASE WHEN reference IS NULL THEN excluded.reference_key ELSE reference_key END,
+    reference = COALESCE(reference, excluded.reference),
+    photo_due = CASE WHEN photo_at IS NULL THEN COALESCE(excluded.photo_due, photo_due) END`;
 
 type Result = { changed: boolean; door_payment_id: string; state: string; reason?: string };
 
@@ -90,13 +96,14 @@ export const RecordDoorPayment = defineCommand({
     if (k === undefined) throw new DomainError('ORDER_NOT_DELIVERY', { order_id: p.order_id });
     if (k.trip_rider !== staff) throw new DomainError('PERMISSION_DENIED', { permission: 'deliver-orders', reason: 'not_your_trip' });
     if (k.id_taken === 1) throw new DomainError('DELIVERY_ID_ALREADY_EXISTS', { field: 'door_payment_id', id: p.door_payment_id });
-    const keepNumber = (id: string) => {
-      if (p.reference !== undefined) db.prepare(KEEP_NUMBER).run(id, p.reference, referenceKey(p.reference)); // 0–1
+    const keepProof = (id: string) => {
+      if (p.reference === undefined && p.with_photo !== true) return;
+      db.prepare(KEEP_PROOF).run(id, p.reference ?? null, p.reference === undefined ? null : referenceKey(p.reference), p.with_photo === true ? 1 : null); // 0–1
     };
     if (k.row_id !== null) {
       // DP-6, DP-9
       if (k.row_source !== 'cashier' && (k.row_mode !== p.mode_id || k.row_shown !== p.shown_minor)) throw new DomainError('DELIVERY_STATE_CHANGED', { state: k.state });
-      keepNumber(k.row_id);
+      keepProof(k.row_id);
       return { events: [], result: { changed: false, door_payment_id: k.row_id, state: k.row_state!, ...(k.row_reason === null ? {} : { reason: k.row_reason }) } };
     }
     const config = branchConfig();
@@ -104,7 +111,7 @@ export const RecordDoorPayment = defineCommand({
     if (mode === undefined || mode.payment_class === 'cash') throw new DomainError('PAYMENT_MODE_INVALID', { mode_id: p.mode_id });
 
     const lands = landing(k, p.trip_id);
-    keepNumber(p.door_payment_id);
+    keepProof(p.door_payment_id);
     const now = ctx.clock.branchNow();
     const payload = DoorPaymentRecordedPayload.parse({
       door_payment_id: p.door_payment_id,
@@ -116,6 +123,7 @@ export const RecordDoorPayment = defineCommand({
       ...lands,
       source: 'rider',
       has_reference: p.reference !== undefined,
+      ...(p.with_photo === undefined ? {} : { with_photo: p.with_photo }),
       recorded_at: Math.max(ctx.queuedAt ?? now, k.trip_dispatched_at ?? now), // RC-2
     });
     const event = draftOf(DoorPaymentRecorded, { stream_type: 'delivery', stream_id: p.order_id, payload, occurred_at: now, actor_id: staff, device_id: ctx.actor.deviceId });

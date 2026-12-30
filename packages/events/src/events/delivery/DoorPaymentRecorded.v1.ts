@@ -18,6 +18,8 @@ export const DoorPaymentRecordedPayload = z
     owed_to: DoorOwedTo.optional(),
     source: DoorPaymentSource,
     has_reference: z.boolean(),
+    /** ⚠️ v0.12 second round (PH-2, QA R-58): the phone has a picture for it; absent = none, or an app that does not say */
+    with_photo: z.boolean().optional(),
     recorded_at: z.number().int(),
     alert_id: DeliveryId.optional(),
   })

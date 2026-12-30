@@ -14,8 +14,8 @@ export const PicIco = () => (
   </svg>
 );
 
-/** the picture the rider sent; read with the session, shown from a blob URL */
-export function DoorPicture({ id, has }: { id: string | null; has: boolean }) {
+/** the picture the rider sent; read with the session, shown from a blob URL. `due` = his phone still has to send it (PH-2) */
+export function DoorPicture({ id, has, due = false }: { id: string | null; has: boolean; due?: boolean | undefined }) {
   const api = useContext(ShellContext)?.api;
   const [src, setSrc] = useState<string | null | undefined>(undefined);
   useEffect(() => {
@@ -36,7 +36,7 @@ export function DoorPicture({ id, has }: { id: string | null; has: boolean }) {
   return (
     <div className="dl-pic dl-pic--none" data-door-picture-none="">
       <PicIco />
-      {t(!has || id === null ? 'ds.pic.none' : src === null ? 'ds.pic.gone' : 'ds.pic.loading')}
+      {t(!has || id === null ? (due ? 'ds.pic.due' : 'ds.pic.none') : src === null ? 'ds.pic.gone' : 'ds.pic.loading')}
     </div>
   );
 }

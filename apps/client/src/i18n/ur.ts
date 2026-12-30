@@ -5610,6 +5610,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'ds.pic.t': '{d}: تصویر',
   'ds.pic.loading': 'تصویر آ رہی ہے',
   'ds.pic.none': 'تصویر نہیں ہے',
+  'ds.pic.due': 'تصویر ابھی نہیں پہنچی', // lead 2026-12-30
   'ds.pic.gone': 'تصویر دستیاب نہیں',
   'ds.ex.t': 'یہ {amount} کس آرڈر کے ہیں؟',
   'ds.ex.sub': '{name} نے {given} دیے۔ {due} بنتے تھے',

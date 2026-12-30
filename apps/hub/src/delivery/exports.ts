@@ -33,7 +33,7 @@ export function eraseCustomerDeliveryTexts(ctx: Pick<CommandCtx, 'tx'>, customer
  */
 export function eraseCustomerDoorPhotos(ctx: Pick<CommandCtx, 'tx' | 'config'>, customer_id: string): void {
   const ids = ctx.tx.db
-    .prepare(`UPDATE door_payment_proofs SET reference = NULL, reference_key = NULL, photo_at = NULL WHERE door_payment_id IN (${DOOR_PAYMENTS}) RETURNING door_payment_id`)
+    .prepare(`UPDATE door_payment_proofs SET reference = NULL, reference_key = NULL, photo_at = NULL, photo_due = NULL WHERE door_payment_id IN (${DOOR_PAYMENTS}) RETURNING door_payment_id`)
     .pluck()
     .all({ customer_id }) as string[];
   ctx.tx.db

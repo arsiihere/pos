@@ -13,7 +13,7 @@ export const DOOR_PAYMENTS_DAYS = 30;
 const LIST = `
 SELECT d.door_payment_id, d.root_order_id, d.trip_id, d.rider_staff_id, d.mode_id, d.shown_minor, d.seen_minor, d.state, d.reason, d.owed_to, d.owed_minor,
        d.source, d.recorded_at, d.returned_at, d.returned_alert_id, d.to_customer_minor, d.to_rider_minor, k.state AS order_state, o.token, o.business_date, o.customer_name,
-       COALESCE((SELECT x.reference FROM delivery_door_returns r JOIN door_return_requests x ON x.alert_id = r.alert_id WHERE r.door_payment_id = d.door_payment_id AND x.reference IS NOT NULL ORDER BY r.at DESC, r.alert_id DESC LIMIT 1), p.reference) AS reference, p.photo_at IS NOT NULL AS has_photo,
+       COALESCE((SELECT x.reference FROM delivery_door_returns r JOIN door_return_requests x ON x.alert_id = r.alert_id WHERE r.door_payment_id = d.door_payment_id AND x.reference IS NOT NULL ORDER BY r.at DESC, r.alert_id DESC LIMIT 1), p.reference) AS reference, p.photo_at IS NOT NULL AS has_photo, p.photo_due,
        (SELECT a.alert_id FROM alerts a JOIN door_return_requests q ON q.alert_id = a.alert_id WHERE a.state = 'open' AND a.kind = 'door_payment_return' AND q.door_payment_id = d.door_payment_id LIMIT 1) AS asked_alert_id
   FROM delivery_door_payments d
   JOIN delivery_keys k ON k.bill_key = d.bill_key
@@ -47,6 +47,7 @@ interface Row {
   customer_name: string | null;
   reference: string | null;
   has_photo: 0 | 1;
+  photo_due: 1 | null;
   asked_alert_id: string | null;
 }
 
@@ -57,6 +58,8 @@ export interface DoorPaymentList {
       token_label: string;
       rider: { staff_id: string; name: string };
       has_photo: boolean;
+      /** ⚠️ v0.12 second round (PH-2, QA R-58): the rider's phone still has to send it */
+      photo_due?: true;
       /** ⚠️ v0.12 second round (QA R-25): its open request, whoever asked */
       asked_alert_id: string | null;
       /** the last approved return; `alert_id` prints its slip again (§6.4a) */
@@ -109,6 +112,7 @@ export function doorPayments(ctx: QueryCtx, cursor: string | null): { data: Door
         reference: r.reference,
         customer_name: r.customer_name,
         has_photo: r.has_photo === 1,
+        ...(r.photo_due === 1 ? { photo_due: true as const } : {}),
         asked_alert_id: r.asked_alert_id,
         returned: r.returned_at === null || r.returned_alert_id === null ? null : { at: r.returned_at, alert_id: r.returned_alert_id, to_customer_minor: r.to_customer_minor, to_rider_minor: r.to_rider_minor },
       })),

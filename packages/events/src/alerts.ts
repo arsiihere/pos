@@ -340,6 +340,8 @@ export const DoorReturnNow = z
     shown_mode_id: Id.nullable(),
     /** when the picture came; null = none */
     photo_at: int.nullable(),
+    /** ⚠️ 12r v0.12 second round (PH-2, QA R-58), additive: the rider's phone still has to send it */
+    photo_due: z.boolean().optional(),
     /** who rode that trip, and what the order's last rider said about the money */
     trip_rider_name: z.string().nullable(),
     rider_said: z.enum(['cash', 'already_paid']).nullable(),

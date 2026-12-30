@@ -19,9 +19,9 @@ export type Screen =
 
 export const SETTINGS: readonly PhoneSetting[] = ['notifications', 'battery', 'exact_alarms'];
 
-/** The signed-in rider's own trips; with nobody signed in, whatever is on the phone (RS-2). Oldest dispatch first (RT-2). */
+/** The signed-in rider's own trips, also when his session ended (RS-2); nobody's when he signed out himself. Oldest dispatch first (RT-2). */
 export function myTrips(s: RiderState): RiderTrip[] {
-  return s.trips.filter((t) => s.session === null || t.staff_id === s.session.staff_id).sort((a, b) => a.dispatched_at - b.dispatched_at);
+  return s.trips.filter((t) => t.staff_id === s.session?.staff_id).sort((a, b) => a.dispatched_at - b.dispatched_at);
 }
 
 export const stopsOf = (s: RiderState): RiderStop[] => myTrips(s).flatMap((t) => t.stops);
@@ -40,6 +40,13 @@ export const askHow = (x: RiderStop): boolean => x.sent_again || x.dues.some((d)
 /** The picture of this stop that is not saved with a payment yet. */
 export const photoOf = (s: RiderState, order_id: string): RiderPhoto | undefined => s.photos.findLast((p) => p.order_id === order_id && p.ready);
 export const signedIn = (s: RiderState): boolean => s.session?.signed_in === true;
+
+/** ⚠️ 12r v0.12 RT-4 (QA R-63): where the phone's back button goes: as the page's own "Back"; null = the first page, it leaves the app. */
+export function backFrom(at: Screen['at'], open: Open): Open | null {
+  if (at === 'number' && 'order_id' in open) return { at: 'paid', order_id: open.order_id };
+  if ((at === 'cash' || at === 'paid' || at === 'why') && 'order_id' in open) return { at: 'stop', order_id: open.order_id };
+  return open.at === at ? { at: 'home' } : null;
+}
 
 export function screenOf(s: RiderState, open: Open, firstRunDone: boolean): Screen {
   // ⚠️ 12r QA R-16 (§3.9): a removed phone keeps one card for the counter; it stands before "Connect this phone"

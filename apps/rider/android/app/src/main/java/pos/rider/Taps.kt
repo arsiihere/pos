@@ -46,7 +46,7 @@ class Taps(private val store: Store, private val phone: Phone, private val newId
                 val photo = store.photos().firstOrNull { it.photoId == photoId && it.orderId == orderId && it.state == Photo.READY } ?: throw TapRefused("bad_choice")
                 store.savePhoto(photo.copy(state = Photo.TAPPED, doorPaymentId = id))
             }
-            val pay = JSONObject(payload.toString()).put("door_payment_id", id).put("mode_id", mode.modeId).put("shown_minor", mode.dueMinor).put("reference", number)
+            val pay = JSONObject(payload.toString()).put("door_payment_id", id).put("mode_id", mode.modeId).put("shown_minor", mode.dueMinor).put("reference", number).put("with_photo", photoId != null) // PH-2: the desk may say "Picture not sent yet"
             listOf(
                 Command(Commands.DOOR_PAYMENT, pay, TapCard(stop.tokenLabel, DOOR, mode.dueMinor, mode.label)),
                 Command(Commands.DELIVERED, payload, TapCard(stop.tokenLabel, "delivered", null)),

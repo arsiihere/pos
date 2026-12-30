@@ -422,7 +422,7 @@ function FoundSheet(p: { asking: Asking; modes: ReadonlyArray<NumberMode & { pay
       }
     >
       <div className="dl-chk" data-door-found="">
-        <DoorPicture id={x?.door_payment_id ?? null} has={x?.has_photo === true} />
+        <DoorPicture id={x?.door_payment_id ?? null} has={x?.has_photo === true} due={x?.photo_due} />
         <div className="dl-chk__f">
           <FoundFields modes={modes} mode_id={mode_id} onMode={(x) => (setErr(null), setMode(x))} reference={reference} onReference={(x) => (setErr(null), setReference(x))} amount={amount} onAmount={(x) => (setErr(null), setAmount(x))} modeName={p.modeName} price_minor={price_minor} wrong={wrong} />
           {err !== null && (

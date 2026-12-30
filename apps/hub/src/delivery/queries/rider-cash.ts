@@ -64,23 +64,23 @@ ORDER BY 2, 5, 3`;
 // delivery_door_payments_owed): a payment nobody used, or "too much" on a ticked one; the free extra cash of a delivery ('x')
 const DOORS = `
 SELECT 'o' AS part, d.door_payment_id, d.root_order_id, d.trip_id, d.rider_staff_id, d.mode_id, d.shown_minor, d.seen_minor, d.state, d.reason, d.owed_to, d.owed_minor,
-       p.reference, p.photo_at IS NOT NULL AS has_photo, NULL AS order_state, NULL AS token, NULL AS business_date, d.recorded_at AS n
+       p.reference, p.photo_at IS NOT NULL AS has_photo, p.photo_due, NULL AS order_state, NULL AS token, NULL AS business_date, d.recorded_at AS n
   FROM delivery_door_payments d LEFT JOIN door_payment_proofs p ON p.door_payment_id = d.door_payment_id
  WHERE d.bill_key IN (SELECT value FROM json_each(@keys)) AND d.state IN ('live', 'unmatched')
 UNION ALL
 SELECT 'w', d.door_payment_id, d.root_order_id, d.trip_id, d.rider_staff_id, d.mode_id, d.shown_minor, MAX(0, d.seen_minor - d.to_customer_minor), d.state, d.reason, d.owed_to, d.owed_minor,
-       NULL, 0, k.state, o.token, o.business_date, d.recorded_at
+       NULL, 0, NULL, k.state, o.token, o.business_date, d.recorded_at
   FROM delivery_door_payments d JOIN delivery_keys k ON k.bill_key = d.bill_key JOIN orders o ON o.order_id = d.root_order_id
  WHERE (d.state = 'unmatched' OR d.owed_minor > 0) AND (@rider IS NULL OR d.rider_staff_id = @rider)
 UNION ALL
-SELECT 'x', NULL, x.root_order_id, NULL, x.rider_staff_id, NULL, x.amount_minor - x.used_minor, NULL, NULL, NULL, NULL, 0, NULL, 0, NULL, NULL, NULL, 0
+SELECT 'x', NULL, x.root_order_id, NULL, x.rider_staff_id, NULL, x.amount_minor - x.used_minor, NULL, NULL, NULL, NULL, 0, NULL, 0, NULL, NULL, NULL, NULL, 0
   FROM delivery_extra_cash x WHERE x.used_minor < x.amount_minor AND x.root_order_id IN (SELECT value FROM json_each(@orders))
 UNION ALL -- his own money to give back (#17): repaid on a lifted charge (DP-12b); extra cash of an order that is over (DP-16)
-SELECT 'l', r.receivable_id, so.root_order_id, NULL, r.rider_staff_id, NULL, r.repaid_minor - r.returned_minor, NULL, NULL, NULL, NULL, 0, NULL, 0, NULL, o.token, o.business_date, r.lifted_at
+SELECT 'l', r.receivable_id, so.root_order_id, NULL, r.rider_staff_id, NULL, r.repaid_minor - r.returned_minor, NULL, NULL, NULL, NULL, 0, NULL, 0, NULL, NULL, o.token, o.business_date, r.lifted_at
   FROM rider_receivables r JOIN delivery_settled_orders so ON so.settlement_id = r.settlement_id AND so.payment_id = r.payment_id JOIN orders o ON o.order_id = so.root_order_id
  WHERE r.lifted_at IS NOT NULL AND r.returned_minor < r.repaid_minor AND (@rider IS NULL OR r.rider_staff_id = @rider)
 UNION ALL
-SELECT 'e', x.settlement_id, x.root_order_id, NULL, x.rider_staff_id, NULL, x.amount_minor - x.used_minor, NULL, NULL, NULL, NULL, 0, NULL, 0, NULL, o.token, o.business_date, x.rowid
+SELECT 'e', x.settlement_id, x.root_order_id, NULL, x.rider_staff_id, NULL, x.amount_minor - x.used_minor, NULL, NULL, NULL, NULL, 0, NULL, 0, NULL, NULL, o.token, o.business_date, x.rowid
   FROM delivery_extra_cash x JOIN delivery_keys k ON k.root_order_id = x.root_order_id JOIN orders o ON o.order_id = x.root_order_id
  WHERE x.used_minor < x.amount_minor AND k.state IN ('settled', 'cancelled') AND (@rider IS NULL OR x.rider_staff_id = @rider)
 ORDER BY n, 2`;
@@ -100,6 +100,7 @@ interface DoorRow {
   owed_minor: number;
   reference: string | null;
   has_photo: 0 | 1;
+  photo_due: 1 | null;
   order_state: string;
   token: number | null;
   business_date: string;
@@ -142,7 +143,7 @@ export interface RiderCashDelivery {
   /** 12r v0.10 DP-16: extra cash he already handed in for this order: he brings that much less */
   extra_minor: number;
   /** 12r v0.10 DP-5, DP-11: its open door payments, of every trip; #8 `door_payments_seen` names them all */
-  door_payments: Array<{ door_payment_id: string; trip_id: string; state: 'live' | 'unmatched'; mode_id: string; shown_minor: number; reference: string | null; has_photo: boolean }>;
+  door_payments: Array<{ door_payment_id: string; trip_id: string; state: 'live' | 'unmatched'; mode_id: string; shown_minor: number; reference: string | null; has_photo: boolean; /** PH-2 (QA R-58): his phone still has to send it */ photo_due?: true }>;
   blocker?: Exclude<CloseBlocker, 'BILL_NOT_OPEN'>;
 }
 
@@ -239,7 +240,7 @@ export function riderCash(
       extra_minor: extraOf(k, doors),
       door_payments: doors
         .filter((x) => x.part === 'o' && x.root_order_id === k.root_order_id)
-        .map((x) => ({ door_payment_id: x.door_payment_id, trip_id: x.trip_id, state: x.state as 'live' | 'unmatched', mode_id: x.mode_id, shown_minor: x.shown_minor, reference: x.reference, has_photo: x.has_photo === 1 })),
+        .map((x) => ({ door_payment_id: x.door_payment_id, trip_id: x.trip_id, state: x.state as 'live' | 'unmatched', mode_id: x.mode_id, shown_minor: x.shown_minor, reference: x.reference, has_photo: x.has_photo === 1, ...(x.photo_due === 1 ? { photo_due: true as const } : {}) })),
       ...(blocker === null || blocker === 'BILL_NOT_OPEN' ? {} : { blocker }),
     });
     r.should_bring_minor += shouldBring(k, cash_due_minor, doors);

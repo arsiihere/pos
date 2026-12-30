@@ -72,7 +72,7 @@ export function DoorReturnFacts(p: { r: DoorReturnNow | null; order: string; who
   return (
     <div className="dl-ret" data-door-return="">
       <div className="dl-ret__top">
-        {r.door_payment_id !== null && <DoorPicture id={r.door_payment_id} has={r.photo_at !== null} />}
+        {r.door_payment_id !== null && <DoorPicture id={r.door_payment_id} has={r.photo_at !== null} due={r.photo_due} />}
         <div className="dl-ret__kv">
           {mode !== null && r.reference !== null && kv(fill(t('dpay.card.number'), { mode }), r.reference, true)}
           {r.seen_minor !== null && kv(t('dpay.card.seen'), amountText(r.seen_minor), true)}

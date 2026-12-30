@@ -31,6 +31,8 @@ export interface DoorPayment {
   reference: string | null;
   customer_name: string | null;
   has_photo: boolean;
+  /** ⚠️ 12r v0.12 PH-2 (QA R-58), additive: his phone still has to send it */
+  photo_due?: boolean;
   returned: { at: number; alert_id: string; to_customer_minor: number; to_rider_minor: number } | null;
   /** ⚠️ v0.12 second round (QA R-25): its open request, whoever asked */
   asked_alert_id: string | null;

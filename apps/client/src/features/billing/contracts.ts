@@ -895,6 +895,8 @@ export interface DoorToVerify {
   rider_name: string | null;
   seen_minor: number | null;
   has_photo: boolean;
+  /** ⚠️ 12r v0.12 PH-2 (QA R-58), additive: his phone still has to send it */
+  photo_due?: boolean;
   /** the answer now, when it is not received */
   charge: VerifyCharge | null;
   /** what the rider would owe: the cash price */

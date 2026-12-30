@@ -138,7 +138,7 @@ export async function startDoor({ float_minor = 0, price_minor = 150_000, charge
   const done = (b: Pick<Bag, 'order_id' | 'trip_id'>, who: Who = counter(), extra: Record<string, unknown> = {}) => h.call(who, 'MarkDeliveryDelivered', { order_id: b.order_id, trip_id: b.trip_id, ...extra });
   const back = (b: Pick<Bag, 'order_id' | 'trip_id'>, who: Who = counter()) => h.call(who, 'MarkDeliveryCameBack', { order_id: b.order_id, trip_id: b.trip_id, came_back_id: newId(), reason: 'refused' });
   /** #16 from the rider's phone: the price it shows, unless given */
-  const tap = (b: Pick<Bag, 'order_id' | 'trip_id'>, o: { mode_id?: string; shown_minor?: number; reference?: string; id?: string; who?: Who } = {}) =>
+  const tap = (b: Pick<Bag, 'order_id' | 'trip_id'>, o: { mode_id?: string; shown_minor?: number; reference?: string; with_photo?: boolean; id?: string; who?: Who } = {}) =>
     h.call(o.who ?? phone(), 'RecordDoorPayment', {
       door_payment_id: o.id ?? newId(),
       order_id: b.order_id,
@@ -146,6 +146,7 @@ export async function startDoor({ float_minor = 0, price_minor = 150_000, charge
       mode_id: o.mode_id ?? JC,
       shown_minor: o.shown_minor ?? price(b.order_id, o.mode_id ?? JC),
       ...(o.reference === undefined ? {} : { reference: o.reference }),
+      ...(o.with_photo === undefined ? {} : { with_photo: o.with_photo }),
     });
   const door = (id: string) => db().prepare('SELECT * FROM delivery_door_payments WHERE door_payment_id = ?').get(id) as Record<string, unknown> | undefined;
   const key = (order_id: string) => db().prepare('SELECT * FROM delivery_keys WHERE root_order_id = ?').get(order_id) as Record<string, unknown>;

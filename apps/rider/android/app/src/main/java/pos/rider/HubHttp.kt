@@ -49,7 +49,7 @@ class HubHttp(private val origin: () -> String?, private val network: (Long) -> 
         val network = network(connection) ?: return null
         val b = Request.Builder().url(url).method(request.method, request.jpeg?.asRequestBody(JPEG) ?: request.body?.toRequestBody(JSON))
         request.headers.forEach { (k, v) -> b.header(k, v) }
-        return client(network).newBuilder().callTimeout(seconds, TimeUnit.SECONDS).build().newCall(b.build()).execute()
+        return HubLine.send(client(network), b.build(), seconds)
     }
 
     /** One client per Wi-Fi connection: a pooled socket of the last one must not be used again. */

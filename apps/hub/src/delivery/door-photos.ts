@@ -47,7 +47,7 @@ export function registerDoorPhotos(app: FastifyInstance, deps: Pick<HubDeps, 'co
         const device_type = request.device?.device_type;
         if (device_type !== 'rider') throw new DomainError('DEVICE_TYPE_NOT_ALLOWED', { device_type: device_type ?? null, allowed: ['rider'] });
         const id = idOf(request);
-        // the payment and its rider: the row stands in `delivery_door_payments` (a proof row exists only with a number)
+        // the payment and its rider: the row stands in `delivery_door_payments` (a proof row exists only with a number or a picture that follows)
         const row = deps.readDb.prepare(PAYMENT).get(id) as { rider_staff_id: string; archived: 0 | 1 } | undefined; // 1
         // §6.8: a picture that comes after the customer was archived is not kept (404 is final for the phone)
         if (row === undefined || row.archived === 1 || row.rider_staff_id !== request.session?.staff_id) throw notFound(id);
@@ -58,7 +58,7 @@ export function registerDoorPhotos(app: FastifyInstance, deps: Pick<HubDeps, 'co
         const photo_at = deps.clock.branchNow();
         deps.writer.run((tx) =>
           tx.db
-            .prepare('INSERT INTO door_payment_proofs (door_payment_id, photo_at) VALUES (?, ?) ON CONFLICT (door_payment_id) DO UPDATE SET photo_at = excluded.photo_at')
+            .prepare('INSERT INTO door_payment_proofs (door_payment_id, photo_at) VALUES (?, ?) ON CONFLICT (door_payment_id) DO UPDATE SET photo_at = excluded.photo_at, photo_due = NULL')
             .run(id, photo_at),
         );
         return { data: { door_payment_id: id, photo_at } };

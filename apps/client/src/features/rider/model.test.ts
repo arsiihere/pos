@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { RiderState, RiderStop } from './native';
-import { notCash, screenOf, toBring, unsentOf, withPort, type Open } from './model';
+import { backFrom, notCash, screenOf, toBring, unsentOf, withPort, type Open } from './model';
 import { EN, UR } from './strings';
 
 const stop = (order_id: string, over: Partial<RiderStop> = {}): RiderStop => ({ order_id, token_label: order_id, state: 'out', paid: false, sent_again: false, dues: [{ mode_id: 'C', label: 'Cash', kind: 'cash', due_minor: 174_000 }], ...over });
@@ -40,8 +40,20 @@ describe('[12r §8.1] which screen', () => {
     const s = state({ session: ended, trips: [trip(stop('D11'))] });
     expect(at(s)).toBe('list');
     expect(at(s, { at: 'pin' })).toBe('pin');
-    expect(at({ ...s, session: null })).toBe('list');
+    // ⚠️ 12r v0.12 RT-4, second round (QA R-64): no session = he signed out himself: "Who is riding?"
+    expect(at({ ...s, session: null })).toBe('pin');
+    expect(toBring({ ...s, session: null })).toEqual({ cash: 0, float: 0, bags: [] });
     expect(at(state({ session: ended }))).toBe('pin');
+  });
+
+  it('[RT-4, QA R-63] the phone\'s back button: one page back, as the page\'s own Back; from the first page it leaves the app', () => {
+    const o = { order_id: 'D11' };
+    expect(backFrom('number', { at: 'number', ...o, mode_id: 'J' })).toEqual({ at: 'paid', ...o });
+    for (const at of ['cash', 'paid', 'why'] as const) expect(backFrom(at, { at, ...o })).toEqual({ at: 'stop', ...o });
+    expect(backFrom('stop', { at: 'stop', ...o })).toEqual({ at: 'home' });
+    for (const at of ['pin', 'address', 'sign_out'] as const) expect(backFrom(at, { at })).toEqual({ at: 'home' });
+    for (const at of ['list', 'finished', 'no_trip', 'pin', 'address', 'notice', 'rules'] as const) expect(backFrom(at, { at: 'home' })).toBeNull();
+    expect(backFrom('notice', { at: 'stop', ...o })).toBeNull(); // a card stands before the page
   });
 
   it('another rider sees only his own trips', () => {

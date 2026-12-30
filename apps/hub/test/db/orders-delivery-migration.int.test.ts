@@ -39,7 +39,7 @@ describe('[12 Q-1 (a), (b)] 0048_orders_delivery', () => {
     insert(db, 'O1', 'takeaway', 7);
     db.prepare("INSERT OR REPLACE INTO projection_checkpoints (branch_id, projection, last_seq) VALUES ('b1', 'orders', 9), ('b1', 'alerts', 9)").run();
     const before = { columns: columns(db), indexes: indexes(db) };
-    expect(await runMigrations(db, { dir: migrations, clock: fixedClock(T) })).toMatchObject({ from: 47, to: 60, applied: ['0048_orders_delivery.sql', '0049_delivery.sql', '0050_delivery_design.sql', '0051_inventory_reach.sql', '0052_inventory_bills.sql', '0053_suppliers.sql', '0054_rider_device.sql', '0055_rider_outcomes.sql', '0056_rider_money.sql', '0057_rider_relay_keys.sql', '0058_rider_track.sql', '0059_door_returns.sql', '0060_door_payments_per_trip.sql'] });
+    expect(await runMigrations(db, { dir: migrations, clock: fixedClock(T) })).toMatchObject({ from: 47, to: 61, applied: ['0048_orders_delivery.sql', '0049_delivery.sql', '0050_delivery_design.sql', '0051_inventory_reach.sql', '0052_inventory_bills.sql', '0053_suppliers.sql', '0054_rider_device.sql', '0055_rider_outcomes.sql', '0056_rider_money.sql', '0057_rider_relay_keys.sql', '0058_rider_track.sql', '0059_door_returns.sql', '0060_door_payments_per_trip.sql', '0061_door_photo_due.sql'] });
     expect(columns(db)).toEqual(before.columns);
     expect(indexes(db)).toEqual([...before.indexes, 'orders_token_delivery', 'orders_token_other'].sort());
     expect({ columns: columns(db), indexes: indexes(db) }).toEqual(after);

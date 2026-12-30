@@ -1,6 +1,7 @@
 import { act } from 'react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { setLanguage, t } from '../../../../../i18n';
+import { fill } from '../../../../../i18n/en';
 import { flush, mount, type Mounted } from '../../../../../../test/dom';
 import { ShellContext, type Shell } from '../../../shell/hooks';
 import { createLiveBus } from '../../../shell/live';
@@ -798,6 +799,16 @@ describe('[12r 3.10] payments taken at the door', () => {
     expect(should()).toContain('1,320');
     await click('[data-settle-row="O3"] [data-settle-fix]');
     expect(q('[data-settle-door-mode]')).toBeNull();
+  });
+
+  it.each([['en', 'Picture not sent yet'], ['ur', 'تصویر ابھی نہیں پہنچی']] as const)('(%s) [R-58] PH-2: his phone still has to send the picture: said on the row and at the check, never "no picture"', async (lang, words) => {
+    setLanguage(lang);
+    await open(harness({ riders: [rider({ door_payments: [pay({ reference: null, has_photo: false, photo_due: true })] })] }));
+    expect(q('[data-door-payment="P1"]')!.textContent).toContain(words);
+    expect(q('[data-door-payment="P1"]')!.textContent).not.toContain(fill(t('ds.door.none'), { mode: 'JazzCash' }));
+    expect(q('[data-door-act="picture"]')).toBeNull();
+    await act_('there');
+    expect(q('[data-door-picture-none]')!.textContent).toBe(words);
   });
 
   it('the picture is read with the session; one that is gone says so', async () => {

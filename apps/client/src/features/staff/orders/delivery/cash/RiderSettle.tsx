@@ -285,6 +285,16 @@ export function RiderSettle(p: { onOwnSettle?(s: OwnSettle | null): void; rider:
     p.onChanged();
   };
 
+  // PH-2 (QA R-58): a picture comes without a message of its own: read again while one is on its way
+  const pictureDue = p.rider.deliveries.some((d) => d.door_payments.some((x) => x.photo_due === true && !x.has_photo));
+  const changed = useRef(p.onChanged);
+  changed.current = p.onChanged;
+  useEffect(() => {
+    if (!pictureDue) return;
+    const timer = setInterval(() => changed.current(), PERMIT_POLL_MS);
+    return () => clearInterval(timer);
+  }, [pictureDue]);
+
   // the wait (SettleWaiting): my-requests on open, every 15 s, on a reconnect and at once on the request's close
   const waiting = phase.k === 'waiting' ? phase.alert_id : null;
   const phaseRef = useRef(phase);

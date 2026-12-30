@@ -57,6 +57,27 @@ describe('[12r R10] upload', () => {
     expect((await send(a.id, jpeg('late'))).statusCode).toBe(200);
   });
 
+  it('[QA R-58] PH-2: with_photo = "not sent yet" at the settle and in Door payments until the picture is here; without it nothing is said', async () => {
+    const [due, bare] = [await d.out(), await d.out()];
+    const [id, plain] = [ulid(), ulid()];
+    const recorded = ok(await d.tap(due, { id, with_photo: true }));
+    expect(recorded.events).toMatchObject([{ payload: { door_payment_id: id, with_photo: true, has_reference: false } }]);
+    expect(ok(await d.tap(bare, { id: plain, reference: 'N7' })).events[0]!.payload).not.toHaveProperty('with_photo'); // an app that does not say
+    const seen = async () => {
+      const cash = await d.h.query(d.counter(), 'rider-cash', {});
+      const list = await d.h.query(d.counter(), 'door-payments', {});
+      const settle = (cash.body.data as { riders: Array<{ deliveries: Array<{ door_payments: Array<Record<string, unknown>> }> }> }).riders.flatMap((r) => r.deliveries.flatMap((x) => x.door_payments));
+      return [settle, (list.body.data as { payments: Array<Record<string, unknown>> }).payments].map((rows) => [id, plain].map((x) => rows.find((r) => r['door_payment_id'] === x)).map((r) => [r!['has_photo'], r!['photo_due']]));
+    };
+    expect(await seen()).toEqual([[[false, true], [false, undefined]], [[false, true], [false, undefined]]]);
+    expect((await send(id, jpeg('here'))).statusCode).toBe(200);
+    expect(await seen()).toEqual([[[true, undefined], [false, undefined]], [[true, undefined], [false, undefined]]]);
+    // the same tap again, after the picture: it is not awaited a second time
+    ok(await d.tap(due, { id, with_photo: true, reference: 'LATE1' }));
+    expect(await seen()).toEqual([[[true, undefined], [false, undefined]], [[true, undefined], [false, undefined]]]);
+    expect(d.db().prepare('SELECT reference, reference_key FROM door_payment_proofs WHERE door_payment_id = ?').get(id)).toEqual({ reference: 'LATE1', reference_key: 'LATE1' });
+  });
+
   it('not a JPEG by its first bytes or its type → 422; over 512 KB → 413, exactly 512 KB passes; nothing is kept of a refused one', async () => {
     const { id } = await paid();
     for (const [body, type] of [[Buffer.from('\u0089PNG....'), 'image/jpeg'], [Buffer.alloc(0), 'image/jpeg'], [Buffer.from([0xff, 0xd8]), 'image/jpeg'], [jpeg('x'), 'image/png'], ['{"a":1}', 'application/json'], ['{', 'application/json'], [jpeg('x'), null]] as const) {

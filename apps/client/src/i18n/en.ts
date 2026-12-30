@@ -7896,6 +7896,7 @@ export const en = {
   'ds.pic.t': '{d}: picture',
   'ds.pic.loading': 'Picture is loading',
   'ds.pic.none': 'No picture',
+  'ds.pic.due': 'Picture not sent yet', // ⚠️ 12r v0.12 PH-2 (QA R-58)
   'ds.pic.gone': 'Picture not available',
   'ds.ex.t': 'Which order is this {amount} for?',
   'ds.ex.sub': '{name} brought {given}. {due} was due',

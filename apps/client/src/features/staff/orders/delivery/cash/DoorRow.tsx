@@ -39,7 +39,10 @@ export function DoorPayments(p: {
     const x = a.payment;
     if (x === null) return [fill(t('ds.door.said'), { name: p.rider, what: t('ds.door.said_paid') }), t('ds.door.unrecorded')].join(t('ds.door.join'));
     const mode = p.modeName(x.mode_id);
-    const number = x.reference !== null ? fill(t('ds.door.line'), { mode, ref: x.reference }) : fill(t(x.has_photo ? 'ds.door.only_picture' : 'ds.door.none'), { mode });
+    // PH-2 (QA R-58): "no picture" is not true while his phone still has to send it
+    const due = x.photo_due === true && !x.has_photo;
+    const known = x.reference !== null ? fill(t('ds.door.line'), { mode, ref: x.reference }) : due ? mode : fill(t(x.has_photo ? 'ds.door.only_picture' : 'ds.door.none'), { mode });
+    const number = due ? [known, t('ds.pic.due')].join(t('ds.door.join')) : known;
     const said = d.rider_said === 'already_paid' ? t('ds.door.said_paid') : isEarlier(d, x) ? null : mode;
     return [number, ...(isEarlier(d, x) ? [t('ds.door.earlier')] : []), ...(said === null ? [] : [fill(t('ds.door.said'), { name: p.rider, what: said })])].join(t('ds.door.join'));
   };

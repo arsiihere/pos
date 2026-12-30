@@ -399,7 +399,7 @@ export function riderStandIn(deps: StandInDeps): StandIn {
       (s) => {
         if (s.paid || (a.photo_id !== undefined && !disk.photos.some((p) => p.photo_id === a.photo_id && p.order_id === a.order_id && p.state === 'ready'))) throw new RiderRefused('bad_choice');
         return [
-          { type: 'RecordDoorPayment', extra: { door_payment_id, mode_id: due.mode_id, shown_minor: due.due_minor, ...(reference === null ? {} : { reference }) }, card: { what: 'door', amount_minor: due.due_minor, mode: due.label } },
+          { type: 'RecordDoorPayment', extra: { door_payment_id, mode_id: due.mode_id, shown_minor: due.due_minor, ...(reference === null ? {} : { reference }), with_photo: a.photo_id !== undefined }, card: { what: 'door', amount_minor: due.due_minor, mode: due.label } },
           { type: 'MarkDeliveryDelivered', extra: {}, card: { what: 'delivered' } },
         ];
       },

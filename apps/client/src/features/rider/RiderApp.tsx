@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Icon, type IconName } from './icons';
-import { askHow, cashDue, isOut, locationOff, notCash, photoOf, queuedOf, screenOf, SETTINGS, signedIn, stopOf, stopsOf, toBring, unsentOf, withPort, type Open } from './model';
+import { askHow, backFrom, cashDue, isOut, locationOff, notCash, photoOf, queuedOf, screenOf, SETTINGS, signedIn, stopOf, stopsOf, toBring, unsentOf, withPort, type Open } from './model';
 import { RiderRefused, type CameBackReason, type PhoneSetting, type RiderNative, type PhotoArgs, type RiderDue, type RiderNotice, type RiderState, type RiderStop, type TapCard, type Why } from './native';
 import type { Word } from './strings';
 import { Count, Day, LanguageContext, Money, Time, Tok, useWord, W } from './words';
@@ -16,6 +16,47 @@ export interface RiderAppProps {
 }
 
 const HOME: Open = { at: 'home' };
+
+/** ⚠️ 12r v0.12 RT-4, second round (QA R-63): what the phone's back button must know, and what he typed on a page he left. */
+interface Held {
+  /** taps that are being written now: back waits */
+  saving: number;
+  /** a question on top of a page: back closes it */
+  close: (() => void) | null;
+  typed: Map<string, string>;
+}
+const HeldContext = createContext<Held>({ saving: 0, close: null, typed: new Map() });
+
+declare global {
+  interface Window {
+    /** MainActivity.kt asks it for the phone's back button; false = the first page: it leaves the app. */
+    riderBack?: () => boolean;
+  }
+}
+
+/** QA R-62: Android makes every letter bigger, not the page: a "0" of 100 px says by how much. */
+const BIG_LETTERS = 140;
+function useBigLetters(): [boolean, (el: HTMLElement | null) => void] {
+  const [big, setBig] = useState(false);
+  const seen = useRef<ResizeObserver | null>(null);
+  const probe = useCallback((el: HTMLElement | null) => {
+    seen.current?.disconnect();
+    seen.current = null;
+    if (el === null || typeof ResizeObserver === 'undefined') return;
+    const read = () => setBig(el.offsetHeight >= BIG_LETTERS);
+    seen.current = new ResizeObserver(read);
+    seen.current.observe(el);
+    read();
+  }, []);
+  return [big, probe];
+}
+
+/** What he typed stays when he goes a page back and comes again (RT-4). */
+function useTyped(key: string, first: string): [string, (x: string) => void] {
+  const { typed } = useContext(HeldContext);
+  const [text, setText] = useState(() => typed.get(key) ?? first);
+  return [text, (x) => (typed.set(key, x), setText(x))];
+}
 
 export function RiderApp({ native, now, firstRun }: RiderAppProps) {
   const [got, setGot] = useState<{ state: RiderState; at: number } | null>(null);
@@ -40,13 +81,28 @@ export function RiderApp({ native, now, firstRun }: RiderAppProps) {
   }, [language]);
 
   const home = useCallback(() => setOpen(HOME), []);
+  const held = useRef<Held>({ saving: 0, close: null, typed: new Map() }).current;
+  const who = got?.state.session?.staff_id ?? null;
+  useEffect(() => held.typed.clear(), [held, who]); // the next rider starts with nothing of the last one
+  const [big, probe] = useBigLetters();
+  useEffect(() => {
+    window.riderBack = () => {
+      if (held.saving > 0) return true;
+      if (held.close !== null) return (held.close(), true);
+      const to = got === null ? null : backFrom(screenOf(got.state, open, firstDone).at, open);
+      if (to !== null) setOpen(to);
+      return to !== null;
+    };
+    return () => void delete window.riderBack;
+  }, [got, open, firstDone, held]);
   if (got === null) return null;
   const { state } = got;
   const screen = screenOf(state, open, firstDone);
   const p = { native, state, home, go: setOpen };
   return (
     <LanguageContext.Provider value={language}>
-      <div className="pu rd dl dl--h dl-s--rider" dir={language === 'ur' ? 'rtl' : 'ltr'} lang={language} data-screen={screen.at}>
+      <HeldContext.Provider value={held}>
+      <div className="pu rd dl dl--h dl-s--rider" data-letters={big ? 'big' : undefined} dir={language === 'ur' ? 'rtl' : 'ltr'} lang={language} data-screen={screen.at}>
         {screen.at === 'address' && <Address {...p} />}
         {screen.at === 'code' && <Code {...p} />}
         {screen.at === 'first_run' && (
@@ -70,8 +126,12 @@ export function RiderApp({ native, now, firstRun }: RiderAppProps) {
         {screen.at === 'cash' && <Cash {...p} stop={screen.stop} />}
         {screen.at === 'paid' && <HowPaid {...p} stop={screen.stop} />}
         {screen.at === 'number' && <PaymentNumber key={`${screen.stop.order_id} ${screen.due.mode_id}`} {...p} stop={screen.stop} due={screen.due} />}
-        {screen.at === 'why' && <WhyBack {...p} stop={screen.stop} />}
+        {screen.at === 'why' && <WhyBack key={screen.stop.order_id} {...p} stop={screen.stop} />}
+        <span className="rd-probe" ref={probe} aria-hidden="true">
+          0
+        </span>
       </div>
+      </HeldContext.Provider>
     </LanguageContext.Provider>
   );
 }
@@ -154,16 +214,21 @@ const REFUSED: Record<string, Word> = { already_done: 'err_already_done', other_
 function useTap(): { busy: boolean; problem: Word | null; run: (job: () => Promise<void>) => void } {
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<Word | null>(null);
+  const held = useContext(HeldContext);
   const run = (job: () => Promise<void>) => {
     if (busy) return;
     setBusy(true);
+    held.saving += 1;
     setProblem(null);
     job()
       .catch((e: unknown) => {
         const why = e instanceof RiderRefused ? e.why : '';
         setProblem(REFUSED[why] ?? 'err_not_saved');
       })
-      .finally(() => setBusy(false));
+      .finally(() => {
+        held.saving -= 1;
+        setBusy(false);
+      });
   };
   return { busy, problem, run };
 }
@@ -313,6 +378,12 @@ function Pin({ native, state, home, now }: P & { now: () => number }) {
   const [holder, setHolder] = useState<{ name: string; pin: string } | null>(null);
   const who = state.people.find((x) => x.staff_id === picked) ?? (state.people.length === 1 ? state.people[0] : undefined);
   const hour = new Date(now()).getHours();
+  const held = useContext(HeldContext);
+  useEffect(() => {
+    if (holder === null) return;
+    held.close = () => setHolder(null);
+    return () => void (held.close = null);
+  }, [held, holder]);
 
   const submit = async (typed: string, takeover: boolean) => {
     if (who === undefined || busy) return;
@@ -384,7 +455,7 @@ function Pin({ native, state, home, now }: P & { now: () => number }) {
             </button>
           ))}
         </div>
-        {stopsOf(state).length > 0 && (
+        {stopsOf(state).length > 0 && ( // not after he signed out himself (RT-4, QA R-64)
           <Big block onClick={home}>
             <W k="back" />
           </Big>
@@ -988,7 +1059,7 @@ function HowPaid({ native, stop, home, go }: P & { stop: RiderStop }) {
 /** DP-4: the number and the picture, each or neither. Both are asked before he saves; nothing is added afterwards (§8.2). */
 function PaymentNumber({ native, state, stop, due, home, go }: P & { stop: RiderStop; due: RiderDue }) {
   const tap = useTap();
-  const [number, setNumber] = useState(() => state.photos.findLast((p) => p.order_id === stop.order_id && p.mode_id === due.mode_id)?.reference ?? '');
+  const [number, setNumber] = useTyped(`number ${stop.order_id} ${due.mode_id}`, state.photos.findLast((p) => p.order_id === stop.order_id && p.mode_id === due.mode_id)?.reference ?? '');
   const photo = photoOf(state, stop.order_id);
   const reference = number.trim() === '' ? {} : { reference: number.trim() };
   const args: PhotoArgs = { order_id: stop.order_id, mode_id: due.mode_id, ...reference };
@@ -1126,8 +1197,9 @@ const REASONS: readonly CameBackReason[] = ['customer_not_found', 'refused', 'wr
 
 function WhyBack({ native, stop, home, go }: P & { stop: RiderStop }) {
   const tap = useTap();
-  const [reason, setReason] = useState<CameBackReason | null>(null);
-  const [note, setNote] = useState('');
+  const [picked, setReason] = useTyped(`why ${stop.order_id}`, '');
+  const reason = picked === '' ? null : (picked as CameBackReason);
+  const [note, setNote] = useTyped(`note ${stop.order_id}`, '');
   const ready = reason !== null && (reason !== 'other' || note.trim() !== '');
   const save = () =>
     tap.run(async () => {

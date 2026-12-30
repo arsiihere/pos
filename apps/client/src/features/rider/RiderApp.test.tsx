@@ -47,6 +47,60 @@ beforeEach(() => {
 });
 afterEach(() => m.unmount());
 
+describe('[12r RT-4, QA R-63] the back button of the phone', () => {
+  const back = () => {
+    let r: boolean | undefined;
+    act(() => void (r = window.riderBack!()));
+    return r;
+  };
+  const wallet: RiderStop = { ...STOP, dues: [...STOP.dues, { mode_id: 'J', label: 'JazzCash', kind: 'wallet', due_minor: 257_000 }] };
+
+  it('one page back; the number and the reason he typed stay; from the list it leaves the app', async () => {
+    await show(base([wallet]));
+    await press('D12');
+    await press(EN.delivered);
+    await press('JazzCash');
+    type(m.container.querySelector<HTMLInputElement>('#number')!, 'QA1940');
+    expect([back(), at()]).toEqual([true, 'paid']);
+    await press('JazzCash');
+    expect(m.container.querySelector<HTMLInputElement>('#number')!.value).toBe('QA1940');
+    expect([back(), at(), back(), at()]).toEqual([true, 'paid', true, 'stop']);
+    await press(EN.could_not);
+    await press(EN.reason_other);
+    type(m.container.querySelector<HTMLInputElement>('#note')!, 'gate shut');
+    expect([back(), at()]).toEqual([true, 'stop']);
+    await press(EN.could_not);
+    expect(m.container.querySelector<HTMLInputElement>('#note')!.value).toBe('gate shut');
+    expect([back(), at(), back(), at(), back()]).toEqual([true, 'stop', true, 'list', false]);
+  });
+
+  it('while a tap is being saved it does nothing', async () => {
+    let saved: (id: string) => void = () => undefined;
+    native.deliver.mockReturnValue(new Promise<string>((r) => (saved = r)));
+    await show(base([STOP]));
+    await press('D12');
+    await press(EN.delivered);
+    await press(EN.cash_yes);
+    expect([back(), at()]).toEqual([true, 'cash']);
+    await act(async () => saved('C1'));
+    expect([at(), back()]).toEqual(['list', false]);
+  });
+
+  it('[QA R-64] signed out himself: "Who is riding?", nothing of his money, no way back to it; the next rider finds nothing typed', async () => {
+    const people = [{ staff_id: 'A', name: 'Owais' }, { staff_id: 'B', name: 'Kashif' }];
+    const done: RiderStop = { ...STOP, state: 'delivered', said: 'cash' };
+    await show(base([done], { people }));
+    expect(at()).toBe('finished');
+    act(() => listener(base([done], { people, session: null })));
+    expect([at(), back()]).toEqual(['pin', false]);
+    expect(m.text()).toContain(EN.pin_title);
+    expect(m.text()).not.toContain('2,840');
+    expect([...m.container.querySelectorAll('button')].map((b) => b.textContent)).not.toContain(EN.back);
+    act(() => listener(base([done], { people, session: { staff_id: 'B', name: 'Kashif', signed_in: true, rules_read: true } })));
+    expect(at()).toBe('no_trip');
+  });
+});
+
 describe('[12r §8.1] one stop', () => {
   it('a paid order asks nothing about money', async () => {
     await show(base([{ ...STOP, paid: true, dues: [] }]));

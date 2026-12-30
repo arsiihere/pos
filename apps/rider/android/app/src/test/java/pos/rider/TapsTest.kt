@@ -98,13 +98,19 @@ class TapsTest {
         assertEquals(id, done.commandId)
         assertTrue(pay.commandId != done.commandId)
         assertEquals(pay.stamp to pay.sendAfter, done.stamp to done.sendAfter)
-        assertSameJson("""{"order_id":"D12","trip_id":"T1","door_payment_id":"${pay.doorPaymentId}","mode_id":"JC","shown_minor":158000,"reference":"0412 7788 31"}""", JSONObject(pay.payload))
+        assertSameJson("""{"order_id":"D12","trip_id":"T1","door_payment_id":"${pay.doorPaymentId}","mode_id":"JC","shown_minor":158000,"reference":"0412 7788 31","with_photo":true}""", JSONObject(pay.payload))
         assertSameJson("""{"order_id":"D12","trip_id":"T1"}""", JSONObject(done.payload))
         assertEquals("the card never has the number", TapCard("D12", "door", 158_000, "JazzCash"), pay.card)
         assertEquals(TapCard("D12", "delivered", null), done.card)
         assertEquals(PaidBy("JazzCash", "static_qr", 158_000), store.trips()[0].stops[0].paidBy)
         assertNull(store.trips()[0].stops[0].said)
         assertEquals(Photo.TAPPED to pay.doorPaymentId, store.photos().single().let { it.state to it.doorPaymentId })
+    }
+
+    @Test fun withoutAPictureTheHubIsToldSo() {
+        store.saveTrips(listOf(trip("T1", wallet("D12"))))
+        taps.deliver(DeliverCall("D12", "JC", false, "0412", null), null)
+        assertEquals(false, JSONObject(store.queue()[0].payload).get("with_photo"))
     }
 
     @Test fun undoTakesThePaymentAndItsPictureBack() {

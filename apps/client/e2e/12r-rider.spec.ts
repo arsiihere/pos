@@ -92,6 +92,55 @@ async function look(page: Page, name: string, info: TestInfo): Promise<void> {
   await page.evaluate(() => (window as W).riderStandIn.setLanguage('en'));
 }
 
+/**
+ * ⚠️ 12r v0.12 RT-4 (QA R-62): Android's letters at 200 %: every text twice as big, the boxes as they are; at 360 × 640 in both
+ * languages. Nothing is cut or over another thing, and all he must read or type into stands before the buttons.
+ */
+async function bigLetters(page: Page, name: string, info: TestInfo, must: readonly string[] = []): Promise<void> {
+  await page.setViewportSize(SIZES[1]);
+  for (const lang of ['en', 'ur'] as const) {
+    await page.evaluate((l) => (window as W).riderStandIn.setLanguage(l), lang);
+    await expect(page.locator('.rd')).toHaveAttribute('lang', lang);
+    await page.evaluate(() => {
+      const all = [...document.querySelectorAll<HTMLElement>('.rd, .rd *')].filter((el) => el.closest('svg') === null);
+      for (const el of all) el.style.fontSize = '';
+      const sizes = all.map((el) => parseFloat(getComputedStyle(el).fontSize));
+      all.forEach((el, i) => el.style.setProperty('font-size', `${sizes[i]! * 2}px`, 'important'));
+    });
+    await expect(page.locator('.rd')).toHaveAttribute('data-letters', 'big');
+    const file = `${name}_letters200_${lang}`;
+    for (const [part, y] of [['a', 0], ['b', 1e6]] as const) {
+      await page.evaluate((to) => document.querySelector('.rd')!.scrollTo(0, to), y);
+      const shot = await page.screenshot();
+      await info.attach(`${file}_${part}`, { body: shot, contentType: 'image/png' });
+      if (SHOTS !== undefined) await page.screenshot({ path: join(SHOTS, `${file}_${part}.png`) });
+    }
+    const wrong = await page.evaluate((sel) => {
+      const out: string[] = [];
+      const w = window.innerWidth;
+      const label = (el: Element) => `${el.className || el.tagName}: ${(el.textContent ?? '').trim().slice(0, 40)}`;
+      for (const el of document.querySelectorAll<HTMLElement>('.rd, .rd *')) {
+        if (el.closest('svg') !== null || el.classList.contains('sr') || el.classList.contains('rd-probe')) continue;
+        const r = el.getBoundingClientRect();
+        if (r.width > 0 && (r.left < -0.5 || r.right > w + 0.5)) out.push(`sideways ${label(el)}`);
+        if (el.tagName !== 'INPUT' && el.scrollWidth > el.clientWidth + 1 && el.clientWidth > 0 && getComputedStyle(el).display !== 'inline') out.push(`cut ${label(el)}`);
+      }
+      const foot = document.querySelector('.rd > :is(.dl-raf, .dl-apf)')?.getBoundingClientRect();
+      for (const s of sel) {
+        const el = document.querySelector(`.rd ${s}`);
+        if (el === null) out.push(`not there ${s}`);
+        else if (foot !== undefined && el.getBoundingClientRect().bottom > foot.top + 0.5) out.push(`behind the buttons ${s}`);
+      }
+      return out;
+    }, must);
+    expect(wrong, file).toEqual([]);
+  }
+  await page.evaluate(() => document.querySelectorAll<HTMLElement>('.rd, .rd *').forEach((el) => (el.style.fontSize = '')));
+  await expect(page.locator('.rd')).not.toHaveAttribute('data-letters', 'big');
+  await page.setViewportSize(SIZES[0]);
+  await page.evaluate(() => (window as W).riderStandIn.setLanguage('en'));
+}
+
 /** JazzCash and Card beside cash, the card at the door too (DP-1) */
 function takeWallets(): void {
   const cfg = branchConfig()!;
@@ -165,6 +214,7 @@ test('[12r §8.1, G1-4, G1-5] a rider’s trip on his phone: code, PIN, cash, Ja
     await page.getByRole('button', { name: PEOPLE.rider.name }).click();
     await page.locator('.tk-keypad').getByRole('button', { name: '1', exact: true }).click();
     await look(page, 'pin', info);
+    await bigLetters(page, 'pin', info);
     await typePin(page, '111');
     await expect(page.getByRole('alert')).toHaveText(EN.pin_wrong);
     await look(page, 'pin-wrong', info);
@@ -213,13 +263,16 @@ test('[12r §8.1, G1-4, G1-5] a rider’s trip on his phone: code, PIN, cash, Ja
     await expect(at(page, 'list')).toBeVisible();
     await expect(page.locator('.rd [data-state="out"]')).toHaveCount(4);
     await look(page, 'list', info);
+    await bigLetters(page, 'list', info);
     await row(page, long).click();
     await expect(at(page, 'stop')).toContainText('Muhammad Abdul Rehman Siddiqui');
     await look(page, 'stop-long', info);
+    await bigLetters(page, 'stop-long', info, ['.dl-stopc__a p', '.dl-stopc__m']);
     await press(page, 'back');
     await row(page, omar).click();
     await expect(page.locator('.dl-stopc__a')).toContainText('Lift on the left, Call at the gate');
     await look(page, 'stop', info);
+    await bigLetters(page, 'stop', info, ['.dl-stopc__a p', '.dl-stopc__m']);
 
     const cash = () => page.locator('[data-mode="cash"]').click();
     // ---- the owner switches the location on: told once, and never in the way (GT-6 – GT-8)
@@ -252,9 +305,11 @@ test('[12r §8.1, G1-4, G1-5] a rider’s trip on his phone: code, PIN, cash, Ja
     await press(page, 'delivered');
     await expect(page.locator('[data-mode]')).toHaveText([/^Cash/, /^JazzCash/, /^Card/]);
     await look(page, 'paid', info);
+    await bigLetters(page, 'paid', info, ['.rd-ways .money']);
     await cash();
     await expect(at(page, 'cash')).toBeVisible();
     await look(page, 'cash', info);
+    await bigLetters(page, 'cash', info, ['.dl-hand .money']);
     await press(page, 'cash_no');
     await expect(at(page, 'paid')).toBeVisible();
     await cash();
@@ -288,6 +343,7 @@ test('[12r §8.1, G1-4, G1-5] a rider’s trip on his phone: code, PIN, cash, Ja
     await expect(page.locator('#number')).toHaveValue('0412 7788 31');
     await expect(page.locator('[data-photo]')).toBeVisible();
     await look(page, 'number', info);
+    await bigLetters(page, 'number', info, ['.dl-hand .money', '#number']);
     await press(page, 'num_save');
     await expect(row(page, long)).toContainText('Delivered, JazzCash Rs 160');
 
@@ -297,6 +353,7 @@ test('[12r §8.1, G1-4, G1-5] a rider’s trip on his phone: code, PIN, cash, Ja
     await page.locator('[data-reason="other"]').click();
     await page.locator('#note').fill('Gate closed, guard sent me back');
     await look(page, 'what-happened', info);
+    await bigLetters(page, 'what-happened', info, ['#note']);
     await press(page, 'why_save');
     await row(page, faster).click();
     await press(page, 'delivered');
@@ -307,6 +364,7 @@ test('[12r §8.1, G1-4, G1-5] a rider’s trip on his phone: code, PIN, cash, Ja
     await look(page, 'finished-undo', info);
     await expect(page.locator('.rd-undo')).toHaveCount(0, { timeout: 15_000 });
     await look(page, 'finished-no-signal', info);
+    await bigLetters(page, 'finished-no-signal', info, ['.dl-hand .money']);
 
     // ---- he cannot sign out: four taps are only on this phone. A reload (the app killed) loses none
     await press(page, 'sign_out');
