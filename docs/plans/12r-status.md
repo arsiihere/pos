@@ -14,6 +14,16 @@
 
 Last checked together by the lead (2026-12-30): typecheck of every package; the kit from an empty machine with all 12 of its checks; one busy evening right to the rupee; the APK and its native tests on GitHub (before the last merges).
 
+**Checked by the fixer on the QA server (2026-12-30, code of `ac0701e3b`):**
+- The wide test set: 4,115 passed, 1 skipped.
+- Every `12-`, `12r-`, `05-` and `02-golden-` browser file, kiosk and tablet-landscape: green, two exceptions, both green when run again alone. The files the lead could not judge (02-golden-service-a, -b, 05-desk-qa17, -qa5-desk, -qa5-hold) are green, g and h too.
+- `05-desk-qa6-screens:274` (the holder's tab asleep) red once with two runs side by side, then 3 of 3: this machine's load.
+- `05-desk-qa6-phone:106` (Urdu) red once in the long run, green alone: see Later.
+- `door-evenings` 20,000 from seed 1: still to run.
+
+**Later (old, small, no money):**
+- Shift screen on a phone, Urdu: "{n} payments" is 13px, the guard wants 14. Only seen when the shift has payments, so the guard's own run does not meet it. `ShiftScreen.tsx` is the same on `main`.
+
 **For the owner:** on `main` today "Paid at the door" by a wallet fails with `BILL_TOTAL_CHANGED` when its tax rate differs from cash. Fixed in `93d508afb`; it goes to `main` with the rest, after QA (owner 2026-12-30).
 
 **Open points for later tasks (lead):**

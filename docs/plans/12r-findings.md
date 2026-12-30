@@ -27,11 +27,106 @@ A finding marked **money** (money, permission, customer data) stands on **FOR RE
 
 <!-- kit: everything below is written by kit.sh sync -->
 
-Kit at 2026-12-30 06:27, commit under test c4c51a935. open: A 0 (0 blocker, 0 major), B 0, C 0; 0 in all; 0 results; last message: KIT READY c4c51a935
+Kit at 2026-12-30 07:24, commit under test c4c51a935. open: A 6 (0 blocker, 3 major), B 0, C 1; 7 in all; 19 results; last message: KIT READY c4c51a935
 
 ### Open
 
-None.
+#### **R-01** A major · money · **FOR THE LEAD** · Rider phone: "Cash to bring" counts only cash tapped on this very phone; on another or new phone it says Rs 0 for the same rider
+
+Phase A, scenario 2 (also C 20, G 38). Owais on his own phone (3311) and on a second phone listed for Owais, Bilal, Kashif; full window 1920x1310; English. Found at c4c51a935.
+
+- What you did: 1. D1 and D2 were delivered for cash by Owais on the kit's phone (kit check). 2. Opened his phone link (new phone), signed in. 3. Counter: sent D23 with Owais, no change money. 4. His phone: D23, Delivered, Cash, Yes I have the cash, waited 20 s. 5. Paired a second rider phone for Owais, Bilal, Kashif, signed Owais in there, I understand.
+- What you saw: Step 2: "Cash to bring Rs 0" with D1, D2 "Delivered, sent". Step 4: "Cash to bring Rs 1,740" with D23, D1, D2. Step 5, at the same moment: "Cash to bring Rs 0" with D23, D1, D2 "Delivered, sent" (screenshot-1798594868921-6.jpg).
+- What is CORRECT: 3 x 1,740 = Rs 5,220 on every phone. RT-4: cash to bring = sum of the cash of the stops he marked cash + change money. He marked all three as cash, and the hub knows it (ledger: "he said cash" for D1, D2, D23). If the phone cannot know it, it must not say Rs 0 as a fact.
+- The ONE broken piece: The amount comes only from taps stored on this phone; for a delivered stop from my-trips without a local tap it adds 0. Changed one thing at a time: reload of the own phone keeps Rs 1,740; sign out and in on the same phone keeps Rs 1,740; another phone, same rider, same trips = Rs 0. (3.12r 6.6 my-trips carries no rider_said, so the phone may lack the data.)
+- What you proved WORKING around it: The trip arrives within 10 s; D23 itself and its four prices are right (1,740 / 1,575); undo bar; the tap reached the board without a reload; reload and new sign-in on the same phone keep the amount; the list of stops and their states is right on both phones.
+- Connected flows: Right: board "Has Rs 5,220 to hand in", Cash desk Riders Rs 5,220, settle "Should bring Rs 5,220", pos-rider kit ledger Rs 5,220, Sana's drawer Rs 5,000. Wrong: only the rider's phone. Not looked at yet: slip, X / Z, audit (nothing was settled).
+- What you expect to break next because of it: Expected: any rider who changes phones (restaurant phone, broken phone, take over) is told to bring too little, argues at the counter, and is booked short. Seen for a second phone and for a new phone. Not tested yet: with change money, after a take over, in the Android app.
+- 2026-12-30 06:43 written down
+- 2026-12-30 06:48 OPEN: MORE PROOF: Junaid, first sign-in on the second phone: 'Cash to bring Rs 0', while the same screen does show 'Not cash: D16 JazzCash Rs 3,150' and 'Bring 1 bag back: D18'. Correct by RT-4: D15 5,220 + D17 1,740 = Rs 6,960 (Cash desk, settle and ledger say 6,960). So the hub's data brings him the wallet payment and the bag, only the cash is missing. Correction of a rule number in my text: read '12r 6.6', not '3.12r 6.6'. Also seen: rider removed from the phone keeps the same Rs 0 on screen.
+- 2026-12-30 07:12 OPEN: MORE PROOF, with change money: Owais on the second phone (390x844, Urdu): cash to bring Rs 1,000 = from customers Rs 0 + change money Rs 1,000 (screenshot-1798596764672-29.png). Correct: 3 x 1,740 (D1, D2, D23) + 1,000 = Rs 6,220; the ledger and the board say 6,220. So the change money does come from the hub, only the customers' cash is missing.
+- 2026-12-30 07:19 FOR THE LEAD: Cause found, no code changed: the phone adds only stops with its own mark said = cash (rider/model.ts toBring), and my-trips (spec 12r 6.6) does not send what he said. So another or a new phone cannot know it. The hub has it: delivery_keys.rider_said. It is a new field in the answer of my-trips, so a change of the spec. My proposal: each stop of my-trips gains rider_said (cash, already_paid or null), same statement count; both phones (the app and the browser stand-in) take it when they have no own waiting tap for that stop. Still to decide by the spec: a stop the counter marked Delivered carries no rider_said; should its cash be in Cash to bring? The settle asks him for it, RT-4 says only the stops HE marked.
+
+#### **R-02** A major · money · **FOR THE LEAD** · Delivery board: "Has Rs … to hand in" counts an order recorded as JazzCash at its cash price; the Cash desk and the settle do not
+
+Phase I, scenario 43 (seen during A). Counter 3301, full window 1920x1310, English, Sana; rider Junaid. Found at c4c51a935.
+
+- What you did: 1. Kit's evening 7 left Junaid not settled: D15 cash, D16 recorded JazzCash Rs 3,150, D17 cash, D18 came back. 2. Sana: Delivery, board, row Junaid. 3. Cash desk, Riders, Junaid (opened and closed, nothing settled).
+- What you saw: Board: "Has Rs 10,440 to hand in". Cash desk rail: Rs 6,960. Junaid's settle: D15 Rs 5,220, D16 "Not checked yet: JazzCash Rs 3,150", D17 Rs 1,740, "Should bring Rs 6,960" (screenshot-1798594958798-7.jpg).
+- What is CORRECT: 5,220 + 1,740 = Rs 6,960 in both places. The board's figure is meant to be the rider-cash amount (design/handoff/12/GAPS-board.md G-B6: "That figure is Q2 rider-cash"). As long as the JazzCash is open, the settle does not ask him for D16's cash; the ledger says Rs 6,960 too. The board is 10,440 - 6,960 = Rs 3,480 too high, exactly D16's cash price.
+- The ONE broken piece: The board adds the cash due of every OUT and DELIVERED order of the rider and never looks at a recorded door payment (apps/hub/src/delivery/queries/board.ts:275, read only). Compared riders, same moment, same screens: Owais (3 cash orders, no wallet) 5,220 = 5,220; Waqas (3 cash orders) 6,960 = 6,960; Junaid (2 cash, 1 JazzCash) 10,440 against 6,960. Only the wallet order makes the difference.
+- What you proved WORKING around it: The board's amount for riders with cash orders only; it follows a tap from the phone without a reload (Owais 3,480, then 5,220 with D23); came-back orders are not counted (D6, D18, D22); the settle names mode, amount and time of the JazzCash.
+- Connected flows: Right: Cash desk rail, settle, pos-rider kit ledger, drawers (Usman 15,440, Sana 5,000). Wrong: only the board's line. Not looked at yet: tablet's board, owner app, X / Z.
+- What you expect to break next because of it: Expected: the same for Easypaisa and card, for Check later, and on the tablet's board; a dispatcher tells the rider a sum that the cashier then does not ask for. To be tested in part I; not proved yet.
+- 2026-12-30 06:43 written down
+- 2026-12-30 06:48 FOR THE LEAD: CORRECTION BY QA: my 'What is CORRECT' is wrong. NOT a kind A bug, do NOT change the code for it. 12 v1.9 DR-2 defines to_hand_in_minor = sum of cash_due of his OUT / DELIVERED unsettled orders + open change money, 'the figure Q2 gives BEFORE door payments are ticked'. So Rs 10,440 is what the spec says, and board.ts does it. I quoted the older gap note G-B6 and had not read DR-2. The amounts I saw are true (board 10,440, Cash desk and settle 6,960). What is left is a question of the spec only: DR-2 is older than payments recorded on the rider's phone; should the board leave out an order he recorded as JazzCash, as the Cash desk does? 12r says nothing about it that I found.
+
+#### **R-03** A minor · **OPEN** · Rider phone: the 5th wrong PIN locks him, but the screen says 'Wrong PIN. Try again.'; it never says how long he must wait
+
+Phase A, scenario 8. Rider phone (3311) with a test rider 'QA Tester'; tablet (3303) with Nida; full window 1920x1310; English. Found at c4c51a935.
+
+- What you did: Rider phone: PIN page, 5 times a wrong PIN, then the right PIN. Tablet: Nida, 5 times a wrong PIN.
+- What you saw: Phone, after wrong PIN 5: 'Wrong PIN. Try again.' (screenshot-1798595790842-13.jpg). Sixth try, the right PIN: 'Too many wrong PINs. Wait a little.' (-14.jpg). Tablet, after wrong PIN 5: 'Too many wrong PINs. Try again in 1:59.', keys grey, name marked Locked.
+- What is CORRECT: Scenario 8: the same as on a tablet. After the 5th wrong PIN he is locked, so the screen should say so at once and not 'Try again'. The text 'Too many wrong PINs. Wait a little.' itself is the approved one in 12r-urdu.md; the time left is my wish, for the lead to decide.
+- The ONE broken piece: The 5th answer is PIN_INVALID with attempts_remaining 0. The staff sign-in handles that case (features/staff/SignIn.tsx:177), the rider app maps every PIN_INVALID to 'Wrong PIN. Try again.' (features/rider/RiderApp.tsx:305). Read only; the answer itself was not looked at on the network.
+- What you proved WORKING around it: The lock itself is the same on both: at the 5th wrong PIN, the right PIN is refused too; Hub admin, Locked out shows the person, '5 wrong PINs' and until when; Unlock (with a question first) works at once and he signs in.
+- Connected flows: None: no order, no money. Ledger unchanged.
+- What you expect to break next because of it: He types his right PIN a sixth time and believes his PIN was changed. Seen: the right PIN is refused with 'Wait a little', no time. Not tested: the same in 'Take over'.
+- 2026-12-30 07:04 written down
+
+#### **R-04** A major · money · **FOR THE LEAD** · Delivery order screen: 'Read it back' and 'Bring change' leave out the tax: the caller is told Rs 1,500 and Rs 500 change, the door takes Rs 1,740 and gives Rs 260 (maybe old)
+
+Phase B, scenario 10. Counter 3301, full window 1920x1310, English, Sana. Found at c4c51a935.
+
+- What you did: Delivery, New order, 1 QA Handi, a made-up customer in Lake City, Cash at the door, They'll give Rs 2,000, Send to kitchen (D26). Then the board, D26. The same without a tender: D25.
+- What you saw: Order screen: 'Bring change Rs 500'; Read it back: '1x QA Handi. Delivery Free. Rs 1,500 cash, bring change Rs 500.'; Total Rs 1,500 (screenshot-1798596489600-19.jpg). Drawer of D26: 'Collect Rs 1,740', 'Pays with Rs 2,000, bring Rs 260' (screenshot-1798596505063-22.jpg). D25: read back 'Rs 1,500 cash', drawer 'Collect Rs 1,740'.
+- What is CORRECT: 1,500 + 16 % = Rs 1,740 in cash; change 2,000 - 1,740 = Rs 260. 12 v1.9 DR-3: pays_with must be at least the key's CASH DUE, change = pays_with - the cash line printed. What Sana reads to the caller must be what the rider asks for at the door.
+- The ONE broken piece: The order screen takes items + delivery charge, without tax, as the amount due (features/staff/orders/delivery/intake/DeliveryPanel.tsx: due = items_minor + charge; used for change, for the check of the tender and for the read-back). Read only. The hub works with the right cash due for the same order.
+- What you proved WORKING around it: The hub: Collect 1,740 and bring 260 in the drawer; the address, the note and the free delivery in the read-back; the known caller, his last address and the banner of his open order D25. Ledger: Sana Rs 5,000, unchanged.
+- Connected flows: Right: board, drawer, ledger. Wrong: order screen only. Not looked at yet: slip, change hint on Send, rider's phone, Urdu, tablet. I cannot see from here whether main has it too: I think it is older than the rider app.
+- What you expect to break next because of it: Expected, not tested: a tender between 1,500 and 1,739 is taken by the screen and refused by the hub (below_due) at Send. The customer has Rs 1,500 ready and the rider asks for Rs 1,740.
+- 2026-12-30 07:08 written down
+- 2026-12-30 07:19 FOR THE LEAD: Confirmed by reading, no code changed: DeliveryPanel.tsx line 99 takes items + charge without tax as the amount due. It is OLD: the whole intake folder is the same as on main today, so it is in the restaurant's version too. My limits say the delivery without a rider's phone stays as on main, so I may not change the sum here. It is money and the caller hears a wrong price (Rs 1,500 for Rs 1,740): please decide if it is fixed on this lane or goes to the delivery lead.
+
+#### **R-05** A minor · **FOR THE LEAD** · Rider phone: 'Bring 1 bag back' stays for an order the counter itself marked Came back (its bag is already checked)
+
+Phase B, scenario 11. Owais, second phone, 390x844, Urdu; Sana on 3301. Found at c4c51a935.
+
+- What you did: D25 sent with Owais. Counter: board, D25, Came back, Other, note 'Gate was locked', Mark as came back. Looked at Owais's phone, no tap there.
+- What you saw: Hand-in page: 1 bag to bring back, D25 (screenshot-1798596764672-29.png).
+- What is CORRECT: No bag line for D25. RC-8: 'The dispatcher's own Came back is already checked: the bag is in front of her'; 6.x fold: by the counter = bag 'here'. The ledger says 'D25 came back, bag here'.
+- The ONE broken piece: features/rider/model.ts toBring counts every came_back stop as a bag to bring, whoever marked it (read only). Not tested: whether the line goes away after the counter answers a bag question.
+- What you proved WORKING around it: The phone followed the counter without a reload; the counter asked no bag question; reason and note show in the drawer.
+- Connected flows: Right: board, drawer, ledger (Sana Rs 4,000). Wrong: this line on the phone only.
+- What you expect to break next because of it: The rider looks for a bag that the counter already has. No money.
+- 2026-12-30 07:13 written down
+- 2026-12-30 07:19 FOR THE LEAD: Same root as R-01, no code changed: my-trips sends the state came_back but not the bag, so the phone cannot know that the counter has it (RC-8). The hub has it: delivery_keys.bag (waiting, here, missing). My proposal, in the same change of 12r 6.6: each stop gains bag, and Bring bags back counts only a came-back stop with bag = waiting, or his own tap that is not sent yet. Then the line also goes away when the counter answers Here.
+
+#### **R-06** C major · money · **OPEN** · Kit ledger: a delivery charge changed after the order (new area, or by a manager) is not counted; D25 shows Rs 1,740, right is Rs 1,840
+
+Phase B, scenario 12. pos-rider kit ledger. Found at c4c51a935.
+
+- What you did: D25 came back at the counter. Change address: Lake City to Valencia, charge Rs 0 to Rs 100. Sent D24, D26, D25 with Bilal, change money Rs 500. pos-rider kit ledger.
+- What you saw: Ledger: 'D25 out: Rs 1,740 in cash or Rs 1,575 by wallet or card'. Drawer of the order, slip and bill: Cash Rs 1,840, JazzCash / Easypaisa / Card Rs 1,675 (screenshot-1798596854135-33.jpg). Board: Bilal has Rs 5,820.
+- What is CORRECT: 1,500 + 16 % + 100 = Rs 1,840 cash; 1,500 + 5 % + 100 = Rs 1,675. Bilal: 1,740 + 1,740 + 1,840 + 500 = Rs 5,820. The hub is right, the ledger is Rs 100 too low.
+- The ONE broken piece: tools/qa-rider/kit.mjs ledger(): the charge comes only from DeliveryDetailsSet. Change address and Delivery charge write LinePriceSet for the charge line (delivery/commands/address.ts, charge.ts), which the ledger does not read. Read only, not changed.
+- What you proved WORKING around it: Drawers: Sana Rs 3,500 = hub. Unchanged orders are right. D25 left Owais's list.
+- Connected flows: Right: board, order drawer, slip, bill, Sana's drawer. Wrong: the riders part of the ledger.
+- What you expect to break next because of it: Scenarios with a changed charge show a false difference, or hide a real one of the same size. Until it is fixed I do those on paper.
+- 2026-12-30 07:14 written down
+
+#### **R-07** A minor · **OPEN** · Delivery board: a came-back order that is cancelled stays as a card with 'Send 1 bag' until the page is opened again (maybe old)
+
+Phase B, scenario 13. Counter 3301, full window 1920x1310, English, Sana; Hamza approves on his phone. Found at c4c51a935.
+
+- What you did: D10 (came back, cooked, unpaid): board, D10, Cancel, Void approval, Customer changed mind, Wastage, send. Hamza approves with PIN. Close the drawer. Tap the D10 card, Send 1 bag with Kashif, Send Kashif.
+- What you saw: Drawer at once: 'This delivery is no longer open.' The card stays: D10, Rs 1,740, for about 1.5 minutes until I left the page (screenshot-1798597318768-35.jpg: picked, 'To collect Rs 1,740', Send 1 bag with ...). Send: 'D10 cannot go: cancelled' (screenshot-1798597351322-37.jpg); the card stays also after that.
+- What is CORRECT: The card goes as soon as the cancel is approved. 12 v1.9 3.11 and 8: the board reads again on delivery_board_changed, which goes after every commit that changes a delivery key, 'cancelled' included.
+- The ONE broken piece: Changed one thing: D28, the same void, but still in the kitchen: gone from two boards within 3 s. So: only an order already handed over. Read only, likely: delivery/board-frames.ts boardKeysOf finds the key of an order event in state.orders; a served order is no longer in the engine state, so no message goes.
+- What you proved WORKING around it: The hub refuses to send it. A board opened after the cancel (tablet 3303) does not show D10. The cancel itself: total Rs 0, nothing owed.
+- Connected flows: Right: ledger, Sana's drawer Rs 2,500 before and after, Bilal's list. Wrong: open boards only, and the counter 'open' and 'Ready to go' numbers on them.
+- What you expect to break next because of it: Expected, not tested: the same for other changes of a handed-over order without a delivery event (a return, a paid cancel, a dish removed). I look at it in the next steps.
+- 2026-12-30 07:24 written down
 
 ### Done
 
@@ -52,7 +147,24 @@ None.
 
 ### Results
 
-0 saved. The last ones:
+19 saved. The last ones:
 
-None.
-
+- c4c51a935 0 two-minute check: D23 order, send, Delivered cash, board follows · full window 1920x1310, en · ok
+- c4c51a935 1 new rider phone by hand: address, code, form suggests Rider phone, only the 5 riders offered, no screens / point / everyone; Devices names type and people · full window 1920x1310, en (exact sizes and ur still open) · ok
+- c4c51a935 2 one phone for Owais, Bilal, Kashif: each with his own PIN; Junaid's PIN refused; only the three offered; nobody chosen: refused in plain words · full window 1920x1310, en; no-trip and rules screens also ur · ok (cash to bring: R-01)
+- c4c51a935 7 typed addresses on a paired rider phone: /staff/, /staff/#/delivery, /admin/, /admin/approve, /admin/owner/, /admin/customers/backfill/, /admin/printers/, /setup, /kds/: all refused, no data; / leads to the rider app · full window 1920x1310, en · ok
+- c4c51a935 6 a rider loses the delivery right but stays on the staff: right PIN refused with 'You cannot deliver now. Ask the manager.'; role given back: signs in. Done with a test rider 'QA Tester' instead of Owais. Was signed in when the right was taken: the open screen stays, says nothing · full window 1920x1310, en + ur · ok
+- c4c51a935 8 wrong PIN until it locks: 5 times 'Wrong PIN. Try again.', then also the right PIN: 'Too many wrong PINs. Wait a little.'; Hub admin, Locked out names the person, 5 wrong PINs, until when; Unlock works at once. Comparison with a tablet: with scenario 9 · full window 1920x1310, en · ok on the phone; tablet comparison open
+- c4c51a935 5 edit a rider phone: rename, add Junaid, remove Owais while signed in: out within 2 s; empty list refused 'Pick 1 to 20 people.'; no way to change the kind, nor a tablet into a rider phone; last person marked as left in the owner app: phone revoked, back to 'Connect this phone', gone from the list · full window 1920x1310, en · ok
+- c4c51a935 3 rider request approved as Tablet: phone says 'It was approved as another kind of screen. Ask again, as a Rider phone.', keeps only the address; counter request approved as Rider phone: 'Not approved. This code is not from the rider app', same code then approved as Cashier screen and works · full window 1920x1310, en · ok
+- c4c51a935 4 wrong code and a used code: 'No screen is waiting with this code. Check the code on the screen.'; Sana is not offered as approver on her own counter (only Arif, Hamza) · full window 1920x1310, en · ok
+- c4c51a935 9 pair a counter (3302) and a tablet (3303) by code as before: both open the staff sign-in with everyone on it · full window 1920x1310, en · ok
+- c4c51a935 8 compared with a tablet (Nida): the lock is the same, the words are not · full window 1920x1310, en · R-03
+- c4c51a935 1-2 screens: PIN, rules, location notice, hand in: nothing cut, no sideways scroll, amounts not reversed (rules and location notice seen in ur only at this size) · 360x640, en + ur · ok (cash to bring Rs 0: R-01)
+- c4c51a935 1-2 screens: PIN, rules, location notice, hand in: nothing cut, no sideways scroll, amounts not reversed (PIN, rules and location notice seen in en only at this size) · 390x844, en + ur · ok (cash to bring Rs 0: R-01)
+- c4c51a935 10 · counter full window 1920x1310, en · ok: D25 by hand, Rs 1,000 change, slip + bill printed, drawer 5,000 to 4,000, ledger = hub. Order screen: R-04
+- c4c51a935 12 (part): Came back at the counter asks no bag; address changed to Valencia; sent again with Bilal with two more; new trip, new slip and bill · counter full window 1920x1310, en · ok: 1,740 to 1,840 on drawer, slip, bill; brings 5,820; Sana 4,000 to 3,500. Kit ledger still says 1,740 for D25: R-06
+- c4c51a935 11 (part): from the board: Delivered; Came back with Other (no note refused, with note), Not found, Refused at the door · counter full window 1920x1310, en · ok: Bilal 5,820, 4,080, 2,340; drawer stays 3,500. Phone's bag line: R-05. Open: Wrong address, Changed their mind, paid order
+- c4c51a935 11 (rest): Came back with Wrong address, Changed their mind; a paid order (D27) came back · counter full window 1920x1310, en · ok: reasons shown, D27 stays Paid, slip PAID and no bill, Kashif 3,980 to 500, Sana 3,000 = ledger
+- c4c51a935 12 (rest): two orders of three sent again with another rider, who still has an unsettled order · counter full window 1920x1310, en · ok: new trip, new slips and bills, bag 1 of 2; Bilal 2,340 + 3,980 = 6,320 on the board; Kashif 500
+- c4c51a935 13 (part): cancel unpaid: came back and cooked (D10); in the kitchen, cooking (D28) · counter full window 1920x1310 + Hamza's phone, en · money ok: nothing owed, Sana stays 2,500; board: R-07. Open: not started, paid cancels
