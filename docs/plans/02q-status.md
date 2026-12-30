@@ -2,7 +2,7 @@
 
 Method: `docs/plans/02q-loop.md`. The lead writes this file until `READY FOR QA`; the fixer adds the kit's state with every push until `READY FOR MERGE`.
 
-**State: READY FOR QA. Phase 6.** Phases 1 to 5 are DONE (Phase 5: QA CLEAN at `fe07b073ddb3`, reviewed by the lead, 30 Dec 2026). Phase 6 is merged into this branch. From now only the fixer pushes code here, until `READY FOR MERGE`. Both prompt files are new: read them again.
+**State: READY FOR MERGE. Phase 6.** QA CLEAN at `76e8313d78ad`, 30 Dec 2026, 09:36 (Phases 7 and 8 of line B are in that commit; their joint round is line B's QA's). Phases 1 to 5 are DONE. The fixer pushes no product code from here until the lead writes, but for a class A bug of the joint round (your word of 09:10, point 4).
 
 | Phase | State |
 |---|---|
@@ -12,7 +12,7 @@ Method: `docs/plans/02q-loop.md`. The lead writes this file until `READY FOR QA`
 | 4. Bill and calls | DONE, 29 Dec 2026. Its full CI comes with the PR into `main`, when the owner says so |
 | 5. The look | DONE, 30 Dec 2026. Its full CI comes with the PR into `main`, when the owner says so |
 | Load, isolation, trial | – |
-| 6. Design C and comforts | built, in QA |
+| 6. Design C and comforts | QA CLEAN, 30 Dec 2026, at `76e8313d78ad` |
 | 7. Suggestions | QA CLEAN on line B, joined here 30 Dec 2026 |
 | 8. PDF, report | QA CLEAN on line B, joined here 30 Dec 2026 |
 
@@ -39,6 +39,8 @@ M-1 to M-4 are repaired on `fix/02q-old-faults`, commit **`7e10c6c91923`**; M-5 
 3. Bugs go on as **M-6, M-7 ...**; at the end **"QA CLEAN, money check 2"** with the commit, or what is wrong. The fixer copies it here and pushes at once. Then the kit back on this branch and Phase 6 goes on. What is wrong in the repairs the lead repairs.
 
 ## Phase 6, the fixer
+
+**QA CLEAN, Phase 6, commit `76e8313d78ad`** (QA, 30 Dec 2026, 09:36). The whole last round (1, 2, 5, 6, 8, 10, 13) was on `6b2c0e4223c3`; on `76e8313d78ad` the repairs, the closed day and one order from the phone to the paid bill. 19 bugs, all class A: 18 closed; of P6-9 the kitchen screen is Later (`main` has it). No Decisions. **Not tested by QA:** dark mode (the kit cannot show it), a remade dish by weight in this build, the PDF (line B's). The money check is apart from this and NOT clean: M-2 and M-6 are with you, QA looks again when you name a commit.
 
 **KIT READY, Phase 6, 30 Dec 2026, 09:27, at `76e8313d78ad`** (with Phases 7 and 8), fresh reset: the closed day, P6-10, P6-13, P6-14, P6-17, P6-18, P6-19, then QA CLEAN.
 
@@ -74,16 +76,16 @@ M-1 to M-4 are repaired on `fix/02q-old-faults`, commit **`7e10c6c91923`**; M-5 
 | P6-7 | A, **major** | Ticket: English words with a comma or figure in an Urdu note change places | FIXED `e1b088e81`, for QA |
 | P6-8 | A, minor | The photo's button is the browser's own | FIXED `f7ec977a8`, for QA |
 | P6-9 | A, minor | A phone number beside Urdu stands the wrong way round | FIXED phones: `1ff0cd93b`; kitchen screen: LATER, see below, for QA |
-| P6-10 | A, minor | Urdu page: an English description is cut at its front | CLOSED but at 320 Urdu: the dots were cut off outside the box; FIXED again, for QA |
+| P6-10 | A, minor | Urdu page: an English description is cut at its front | CLOSED `76e8313d7` |
 | P6-11 | A, minor | Design C at 320: "added by" without the name, "Chicke / n" | CLOSED `6b2c0e422` |
 | P6-12 | A, **major** | Table QR: a one-tap button whose dish is archived stops every Save, no word which | CLOSED `6b2c0e422`, orders off always saves |
-| P6-13 | A, minor | A hub without power: the phone is silent for 50 s | REOPENED once: the failed tap spoke, + and Send stayed on for 20 s. FIXED again, for QA: a tap that fails opens a new line at once, and says so when that fails |
-| P6-14 | minor | After Remake the guest reads the dish twice, a line of 0 in the bill, no word why | BUILT by the lead's word 30 Dec 08:00, spec §3.6; for QA |
+| P6-13 | A, minor | A hub without power: the phone is silent for 50 s | CLOSED `76e8313d7`; a phone on which nobody taps needs up to 45 s (pulse every 20 s) |
+| P6-14 | minor | After Remake the guest reads the dish twice, a line of 0 in the bill, no word why | CLOSED `76e8313d7`; a remade dish by weight not tried again |
 | P6-15 | A, **major** | A double tap on "Yes, send it" takes the order back without a word; "Yes" moves in the popup | CLOSED `6b2c0e422` |
 | P6-16 | A, minor | The answer to a second call stands outside the screen | CLOSED `6b2c0e422` |
-| P6-17 | A, minor | "No connection" stays after the connection is back | FIXED, for QA; it goes by itself after 3 s |
-| P6-18 | A, minor | The popup's last line is cut by "Yes" | FIXED, for QA (it came with P6-15) |
-| P6-19 | A, minor | 320 Urdu: a dish's name on top of the strip "your order is with us" | **line B's P7-12**: left to it by your word of 05:15; QA sees it until the merge |
+| P6-17 | A, minor | "No connection" stays after the connection is back | CLOSED `76e8313d7` |
+| P6-18 | A, minor | The popup's last line is cut by "Yes" | CLOSED `76e8313d7`; at 320 Urdu the popup is longer than the phone and scrolls |
+| P6-19 | A, minor | 320 Urdu: a dish's name on top of the strip "your order is with us" | CLOSED `76e8313d7`, line B's P7-12 |
 
 **Tested commit now: `1ff0cd93b7cb`.** Each repair has a test that was red first; design C is measured in `02q-journey.spec.ts`: no word on a plate, none broken, 180 to 390 px, both directions. Scenarios with a result on `80af2ff666c1`: 1 to 12 and 15; open: 13, 14. No Decision is open.
 
