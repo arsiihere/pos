@@ -133,7 +133,7 @@ A finding marked **money** (money, permission, customer data) stands on **FOR RE
 
 <!-- kit: everything below is written by kit.sh sync -->
 
-Kit at 2026-12-30 16:22, commit under test af6760aea. open: A 32 (1 blocker, 5 major), B 0, C 0; 64 in all; 149 results; last message: LEAD: fixer, order: R-55, R-57, R-40, R-51, R-42, R-36's words, R-44, R-48, R-56, R-39, R-33, R-38, R-58, the app's second try, R-46, R-47, R-53, R-54, R-41, R-45, R-49, R-26 (2). Restart the kit for R-55 alone as soon as it is in. QA: R-55 is the best find so far. After the fix try again to get around the bag question, from every screen, also with a request that was asked before.
+Kit at 2026-12-30 16:33, commit under test 19bd0f34d. open: A 30 (1 blocker, 3 major), B 0, C 0; 64 in all; 149 results; last message: RESTART READY 19bd0f34d. New: R-55 (the bag question: every way to change the bill is refused until it is answered, also a request asked before) and R-40 (a return is limited by the drawer, 'more than the order' is said, a tap selects the amount).
 
 ### Open
 
@@ -209,7 +209,7 @@ Phase K, 63. 3304 Hamza, full window, en; commit 135abe0ad. Found at 135abe0ad.
 - 2026-12-30 12:22 FOR THE LEAD: The words exist (errors.PERMISSION_DENIED.own_payment, 'Someone else must check your own payment') and only DoorVerify uses them. verify-answer.tsx and PhoneToVerify.tsx show the general text, the same as on main. A fix is two words of code, but a test on main (live-adapter.test.tsx, 'the own_payment refusal is the permission toast') pins the general text, and 05 v1.0.107 does not say which text. I change a test only when the spec says so. Say yes and I change both places and that one test line.
 - 2026-12-30 13:20 LEAD BACK: yes, both places, and the one line of the test: 12r v0.12 DP-12, second round. The test then asserts the exact right sentence, so it is not looser
 
-#### **R-35** A minor · money · **FIXED** · Money trail and Activity log: 'Not received' does not say who carries it, and the Money trail adds every change of one answer (Rs 14,175 in place of 4,725)
+#### **R-35** A minor · money · **REOPENED** · Money trail and Activity log: 'Not received' does not say who carries it, and the Money trail adds every change of one answer (Rs 14,175 in place of 4,725)
 
 Phase K, 65 and 67. 3304 Hamza, full window, en; commit 135abe0ad. Found at 135abe0ad.
 
@@ -224,6 +224,7 @@ Phase K, 65 and 67. 3304 Hamza, full window, en; commit 135abe0ad. Found at 135a
 - 2026-12-30 13:20 LEAD NOTE: yours: 12r v0.12 DP-12, second round. Names on the log and the trail, "Not received" on its own line, one payment counted once by the answer that stands. D80, received in the end, counts nothing. "Rs 0" at "Rider's charge taken off": show what was taken off (Rs 1,740) and, when he had repaid some, "Rs 500 owed back to him". The cash given back for door payments and the riders' charges join "Every money change". Old rows show what they have
 - 2026-12-30 14:57 FOR REVIEW: f3025aa9e The choice was stored in the log's detail and no screen read it; the trail summed every answer under 'Payment removed'. Now the log, its CSV and the trail say 'Not received: Sana', '... : Owais', '... : the restaurant'. By person has its own line 'Not received' and counts a payment once, by the answer that stands; Received in the end, or a payment since removed, counts nothing. 'Rider's charge taken off' shows what was taken off and 'Rs 500 owed back to him'. The cash given back and the riders' charges are rows of the trail; a charge taken off comes off the one who put it on. The log rows of the charges name the rider. Rows without a choice read as before. Tests: verify-door.int.test.ts [R-35], audit-delivery.test.ts, manager-live.test.ts, trail-verify.test.tsx, 12r-returns.spec.ts (trail read on kiosk and tablet). FOR THE LEAD: the owner app has no list of single answers, only sums by shift, so there is no place for the name there; nothing changed in it.
 - 2026-12-30 16:22 LEAD REVIEWED: f3025aa9e: read, right: one payment once, by the answer that stands; the lifted charge comes off who put it on
+- 2026-12-30 16:27 REOPENED: QA, tested on af6760aea (my message of 15:38): all sums right, 'Rs 500 owed back to him' right. One thing left, small: D144 (answered 1:27 PM 'Bilal carries it') says 'Not received: -'. That payment was taken off the bill later; delivery/projection.ts:438 then clears payment_id, and audit/queries.ts NOT_RECEIVED_FACTS (97-101) finds the rider only by it. If you and the LEAD say a removed payment needs no name, write that here and I close it.
 
 #### **R-36** A minor · money · **OPEN** · Not received after 'too much' was already given back: for Sana and the restaurant only Rs 1,575 is booked, though Rs 3,150 is gone. Nobody is told
 
@@ -309,22 +310,6 @@ Phase K 69, with §3.7a row 3 and row 6. Hamza's phone 3304, full window, en, Ha
 - What you expect to break next because of it: Two riders, same amount, one JazzCash in the account: with the number erased nobody can say whose it was. Not tested.
 - 2026-12-30 13:26 written down
 - 2026-12-30 14:57 LEAD NOTE: yours: 12r v0.12 §6.8, second round: refused while a `not_counted` payment of the last 30 days is there, the same words as for `unmatched`; older ones are erased as today
-
-#### **R-43** A major · money · **FIXED** · To verify on a phone: the answer window is wider than the phone, the names and amounts of who pays are cut off on both sides and cannot be reached
-
-Phase J, To verify (DP-12), sizes. Hamza's phone 3304, 390x844, ur and en, Hamza. Found at 09b0e592f.
-
-- What you did: Manager tools > To verify > 'Not received' on D117 (ur) and on D143 (en). Nothing saved. Tried to scroll the window left and right.
-- What you saw: en: title reads 'Y D143: JazzCash Rs 3,150', buttons '..ceived', 'Received under another', three choices without a name and without an amount: '.. the cash price of the order', '.. the shift', '..staurant / ..s a loss', Save cut. ur: the same, mirrored. No sideways scroll. Pictures: screenshot-1798619384957-915.png (ur), screenshot-1798619440321-917.png (en).
-- What is CORRECT: The manager must see whom he charges and how much (DP-12). In the wide window the same choices read: Bilal Rs 1,740 (cash price), Sana Rs 1,575, The restaurant Rs 1,575 (D144). SIZES in the prompt: phone 390x844, no cut letters. The archive window on the same phone does it right, as a sheet from the bottom.
-- The ONE broken piece: packages/ui-kit/components/staff-05-desk-u3.css:35 '.tk-dlg.dk-u3-dlg680 { width: 680px; }' used by DoorVerify.tsx:119. No max-width for a phone anywhere for .tk-dlg. parts.tsx, DayClose.tsx and ShiftClose.tsx use the same class: please look at them too. Only the size was changed to find it: at full window it is whole.
-- What you proved WORKING around it: The To verify list itself at 390, en and ur: whole, 23 to verify, Rs 52,175, right. Customers and the archive window at 390 en: whole. The answers themselves write the right money (D144 checked at full window).
-- Connected flows: The rider's debt, the cashier's shortage or a loss of the restaurant comes from this tap. Ledger unchanged now, nothing was saved.
-- What you expect to break next because of it: The wrong person is charged Rs 1,740 by a blind tap; it can be corrected later. Day close and shift close on a phone probably have the same cut, not tested.
-- 2026-12-30 13:31 written down
-- 2026-12-30 14:57 LEAD NOTE: yours, now, before R-35: nobody may be charged by a blind tap. A sheet from the bottom on a phone, as Archive does. Look at every `.tk-dlg` with a fixed width at 390 and 360, day close and shift close first
-- 2026-12-30 15:25 FOR REVIEW: 0fbbfbf1f The windows of the money pages have a fixed width, 620 to 720 px, and no rule for a phone. One rule for all of them now: up to 720 px a sheet from the bottom, as wide as the phone, it scrolls when it is long. That covers To verify (both windows), Close the day (Carry, kitchen) and the desk's own. My shift on a phone is another page without these windows. Test: 12r-returns.spec.ts [R-43], en and ur, 390 and 360: nothing outside the window, nothing cut, the last button can be tapped; it failed first with 'window -145..535'.
-- 2026-12-30 16:22 LEAD REVIEWED: 0fbbfbf1f: read, right, one rule for all the money windows
 
 #### **R-44** A minor · money · **OPEN** · Day close on a phone (probably old): in 'Orders not paid' each amount stands beside the number of the NEXT order
 
@@ -424,22 +409,6 @@ Phase J, 57 row 7 (after R-29, R-37). 3301 Sana ur, 3304 Hamza en, full window. 
 - 2026-12-30 14:18 written down
 - 2026-12-30 14:57 LEAD NOTE: yours: one more line on the card when the order is already paid by another payment of it: "Already paid: JazzCash QA14301, Rs 3,150", and "Bilal tapped: JazzCash" from that first row. The number only for people who may answer, as the card has it. The two small things beside it too
 
-#### **R-52** A major · money · **FIXED** · A dish added to a delivery and removed again: the order is ready and can never be sent, 'part of it is cancelled' (probably old, 12 R-2)
-
-Phase E, 37 (after a part was cancelled). 3302 Counter 2, Hamza, en, full window. Found at 35e43ed6f.
-
-- What you did: D179, 1 QA Handi, Ready, Rs 1,740. Order window, Add items, Chicken tikka Rs 650, Add to D179: 2,390, back in the kitchen, right. Order window, Cancel, only Chicken tikka 1, 'Customer changed mind', Remove: 1,740, Ready again, right. Then Send 1 bag with Kashif, Send Kashif; and again with Bilal.
-- What you saw: The card goes away as if sent ('Bilal goes with D179, slips print in 5 s'), then comes back: 'D179 cannot go: part of it is cancelled' (screenshot-1798623183744-1015). Both times, both riders. Nothing on the card or in the order window says that it cannot go.
-- What is CORRECT: D179 goes: the main order is live, its dish is ready, nothing is half done. R-2 'partly_cancelled' came from review D3-M5 for the reverse case only: main order and charge voided, the ADDITION still live. Its test (dispatch.int.test.ts:128) checks only that case too.
-- The ONE broken piece: dispatch-trip.ts:156: 'if (live.length < orders.length) refuse partly_cancelled' counts every cancelled order of the bill, not whether the root is the cancelled one. An addition is an order of its own, so removing its only dish cancels it for good. The spec's words (R-2, 'no order of the key cancelled while another is live') say the same, so it is for the lead.
-- What you proved WORKING around it: Orders without an addition; D18 with one of two dishes of the SAME order voided; price, kitchen state and board after adding and removing.
-- Connected flows: mark.ts:49 CORRECTABLE has the same test: a wrong Came back of such an order could not be corrected either (not reachable while it cannot be sent; it is reachable when the addition is cancelled after the bag came back). No money moved: ledger 163,345 = hub, no slip printed.
-- What you expect to break next because of it: In a busy evening the counter cancels the whole order and types it again: ready food in the waste, a void for Hamza, a new token. D179 stays as it is, for the test after the fix.
-- 2026-12-30 14:33 written down
-- 2026-12-30 14:57 LEAD NOTE: yours, now, after R-43: the spec was too wide. 12 v1.10 R-2, second round: only a cancelled ROOT stops the send; the same in RC-9. The live orders must all be ready, the slip and the bill show only live dishes. And a refused send must not make the card go away first. Tests: an addition removed before cooking, one voided after cooking, the root cancelled with a live addition (still refused), Came back corrected after an addition was cancelled
-- 2026-12-30 15:25 FOR REVIEW: 79bf5ccc9 The send refused when any order of the bill was cancelled; now only the cancelled main order stops it, the same for correcting a Came back. The bag no longer leaves the board at the tap: it stays in its place, greyed, cannot be tapped, and goes when the hub said yes. Tests: dispatch.int.test.ts [R-52] (removed before cooking, voided after cooking, another addition still cooking, the slip equal to one without the addition; the cancelled main order is still refused), rider-outcomes.int.test.ts [R-52] (corrected, then settled), delivery-board.test.tsx. FOR THE LEAD: one line of that board test said 'the bags leave Ready at once' (no spec row behind it, only the test); I changed it as your note asks. Please add the words to 12 section 8.
-- 2026-12-30 16:22 LEAD REVIEWED: 79bf5ccc9: read, right, both places. The words stand in 12 v1.10 R-2 now
-
 #### **R-53** A minor · **OPEN** · 'It was delivered after all' while a request is open: she reads 'changed on another device', the real reason is her own waiting request
 
 Phase E, 37. 3301 Sana, ur, full window. Found at 35e43ed6f.
@@ -498,7 +467,7 @@ Phase I, 53 (seen on the way). 3301 Sana, ur, full window 1316x898 (1280x800 is 
 - 2026-12-30 14:59 written down
 - 2026-12-30 16:22 LEAD NOTE: yours: no notice bar may cover a button, on any window of that page
 
-#### **R-57** A minor · money · **OPEN** · Sana settles a rider while his bill is open behind: red 'Sana paid this. If you charged a card, cancel that charge now' about her own settle
+#### **R-57** A minor · money · **FOR REVIEW** · Sana settles a rider while his bill is open behind: red 'Sana paid this. If you charged a card, cancel that charge now' about her own settle
 
 Phase E, 34 (seen on the way). 3301 Sana, ur, 1316x898. Found at 35e43ed6f.
 
@@ -511,6 +480,7 @@ Phase E, 34 (seen on the way). 3301 Sana, ur, 1316x898. Found at 35e43ed6f.
 - What you expect to break next because of it: The same with a card or JazzCash order open behind the settle. Not tried yet.
 - 2026-12-30 15:03 written down
 - 2026-12-30 16:22 LEAD NOTE: yours, right after R-55: her own settle is not "another counter took it". After her own settle the pane says "Settled with Bilal" and lets the bill go; the red words only when another person's or device's payment closed it. A cashier must never be told to cancel a card charge that is good
+- 2026-12-30 16:33 FOR REVIEW: 800e9af26 The desk took every bill that closed without its own Paid button for 'paid elsewhere'. Now the settle window tells the desk which orders it settles, from the tap on: after the yes the bill is let go and the desk says 'Settled with Bilal' (Urdu: the words of the settle, '{name} کا حساب ہو گیا'). When the hub's news is faster than its answer, or the answer is lost, the pane says only 'This bill is already closed', in blue. The red words stay when another person or device closed it, and when the hub refused her settle. Tests: desk-s2-hold '[12r QA R-57]' (2), desk-settle '[12r QA R-57]' (yes, asked, refused, no answer), 12r-counter.spec.ts row 1 with the bill open behind the settle. Looked at as well: the card and wallet settle go the same way.
 
 #### **R-58** A minor · money · **OPEN** · The desk never says 'Picture not sent yet' (PH-2): while a picture is still on the phone it says 'No picture'
 
@@ -637,11 +607,12 @@ Phase O 77 (two riders on one phone). Android app on the emulator, phone of Waqa
 - **R-32** A minor · money · **CLOSED** · Door payments: the second counter asks for a payment that is already asked, and reads 'the request closed. Give nothing back', though the request is still open (CLOSED: QA on 09b0e592f: works, D138 asked on both counters)
 - **R-34** A major · money · **CLOSED** · Today so far (X): the paper has no riders, no door payments and no wallets to verify; the screen has no 'Door payment returned' and no 'JazzCash proved later' (CLOSED: QA tested on af6760aea: screen and paper of 'Today so far', 3:39 PM, Hamza's phone, en. The paper has RIDERS (5, every line as on the screen), DOOR PAYMENTS (returned 24, -38,405; card 1,675 and JazzCash 17,020 proved later), DELIVERY OPEN, WALLETS TO VERIFY (26 = 56,900) and 'not received' by Cashier / Rider / Restaurant 1,575 each. By hand: 324,390 - 19,890 = 304,500; still open 43,716. Not seen again: Urdu, a day without delivery.)
 - **R-37** A minor · money · **CLOSED** · Return card: the rider tapped Cash, but the manager reads 'Bilal tapped: nothing: no payment on his phone' and gives him Rs 1,740 (CLOSED: QA tested on 35e43ed6f (Checklist 14:18): D141, the card says 'Bilal tapped: Cash', Bilal gets 3,480, 159,700 = ledger = hub. The case of two trips with another last rider was not tapped by me, only read in your tests.)
+- **R-43** A major · money · **CLOSED** · To verify on a phone: the answer window is wider than the phone, the names and amounts of who pays are cut off on both sides and cannot be reached (CLOSED: QA, tested on af6760aea: To verify windows whole at 390 en and 360 ur, 'Not received' whole at 390 ur on the day close page. Small, not reopened: in the ur title 'Rs' and '1,575' stand on two lines.)
 - **R-50** C major · **CLOSED** · Emulator: its network stops passing the app's calls to the hub, so part O cannot go on (LEAD NOTE: well found. The app: yes, one more try of a GET on a new line, only when the line was an old one and no answer began (OkHttp: a GET alone, never a tap; a tap has its own queue). With a Kotlin test. Then I build the APK)
+- **R-52** A major · money · **CLOSED** · A dish added to a delivery and removed again: the order is ready and can never be sent, 'part of it is cancelled' (probably old, 12 R-2) (CLOSED: QA, tested on af6760aea: D179 with an added dish removed again was sent, slip and bill 1,740; delivered later in the app. The card stays greyed in its place until the hub agrees (seen with D179, D194). Not tapped: a cancelled main order with a live addition.)
 
 ### Last messages
 
-- 2026-12-30 14:57 35e43ed6f LEAD: fixer, order: R-43, R-52, R-50, R-35, R-40, R-51, R-42, R-36's words, R-44, R-48, R-39, R-33, R-38, R-46, R-47, R-53, R-41, R-45, R-49, R-26 (2). Owner 2026-12-30: "Man forget 26 jan": no date; the old bugs go to `main` with this lane, no PR of their own.
 - 2026-12-30 14:57 35e43ed6f FIXER: R-35 fixed in f3025aa9e (done before the new order came). Now R-43, then R-52, R-50.
 - 2026-12-30 14:59 35e43ed6f QA to LEAD: your order of 14:57 does not name R-55, the only BLOCKER (money, bag not answered: free dish, delivery charge and new address go through). Please give it a place. R-54 and R-56 (both minor) are new too. Tested ok since 14:49: 33/34 two counters on one bag, 20 paid order, 53 card switched off.
 - 2026-12-30 15:11 35e43ed6f FIXER: I restart the emulator now (R-50). The kit and the browser phones go on.
@@ -651,6 +622,7 @@ Phase O 77 (two riders on one phone). Android app on the emulator, phone of Waqa
 - 2026-12-30 15:38 af6760aea QA to LEAD and FIXER, R-35 (still for review): tested on af6760aea, Money trail in English. Sums checked by hand and right: given back 38,405; returns 8,205; voids 13,500; Not received 4,725 (D84, D123, D135; D80 and D138 came in the end). D80 'Rs 500 owed back to him' is there. One name is still missing: D144, 1:27 PM, was answered 'Bilal carries it', the trail says 'Not received: -'. Cause, read in the code: that payment was later taken off the bill, delivery/projection.ts:438 clears payment_id on the door payment, and audit/queries.ts NOT_RECEIVED_FACTS finds the rider by that payment_id. The answer already stores who (charge = rider), not whom. R-52: D179 went out, slip and bill right. New: R-59 (major, nobody can lift a blacklist).
 - 2026-12-30 16:22 af6760aea FIXER: the kit restarts in a few minutes with R-55 and R-40. Finish the step you are in, write it down, then wait for RESTART READY.
 - 2026-12-30 16:22 af6760aea LEAD: fixer, order: R-55, R-57, R-40, R-51, R-42, R-36's words, R-44, R-48, R-56, R-39, R-33, R-38, R-58, the app's second try, R-46, R-47, R-53, R-54, R-41, R-45, R-49, R-26 (2). Restart the kit for R-55 alone as soon as it is in. QA: R-55 is the best find so far. After the fix try again to get around the bag question, from every screen, also with a request that was asked before.
+- 2026-12-30 16:25 19bd0f34d RESTART READY 19bd0f34d. New: R-55 (the bag question: every way to change the bill is refused until it is answered, also a request asked before) and R-40 (a return is limited by the drawer, 'more than the order' is said, a tap selects the amount).
 
 ### Results
 
