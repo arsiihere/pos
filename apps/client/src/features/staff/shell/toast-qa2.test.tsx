@@ -82,6 +82,35 @@ describe('[02b v1.0.45 DN-B48] toast timing', () => {
   });
 });
 
+describe('[12r QA R-73] a toast that stays', () => {
+  it('stays until it is tapped away; another toast shows over it and then it is back; two of them come one after the other', () => {
+    const bus = createToastBus();
+    m = mount();
+    m.render(<ToastView bus={bus} />);
+    act(() => bus.show({ text: 'D230 cannot go', tone: 'warn', stay: true }));
+    act(() => bus.show({ text: 'D231 cannot go', tone: 'warn', stay: true }));
+    advance(600_000);
+    expect(shown()?.textContent).toContain('D230 cannot go');
+    act(() => bus.show({ text: 'Saved' }));
+    expect(shown()?.textContent).toContain('Saved');
+    advance(TOAST_MS + 10);
+    expect(shown()?.textContent).toContain('D230 cannot go');
+    m.click(shown()!.querySelector('[data-toast-close]'));
+    expect(shown()?.textContent).toContain('D231 cannot go');
+    act(() => shown()!.click());
+    expect(shown()).toBeNull();
+  });
+
+  it('a toast that was there goes when one that stays comes', () => {
+    const bus = createToastBus();
+    m = mount();
+    m.render(<ToastView bus={bus} />);
+    act(() => bus.show({ text: 'Kashif goes with D230' }));
+    act(() => bus.show({ text: 'D230 cannot go', tone: 'warn', stay: true }));
+    expect(shown()?.textContent).toContain('D230 cannot go');
+  });
+});
+
 describe('[02b v1.0.45 DN-B48] the dine floor toast sits at the top', () => {
   it('[02b v1.0.45 DN-B48] .dn-floor moves the toast to the top, clear of the Seat button and the dock', () => {
     const DIR = join(__dirname, '../../../../../../packages/ui-kit/components');

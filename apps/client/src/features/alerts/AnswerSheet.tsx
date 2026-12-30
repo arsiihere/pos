@@ -40,6 +40,8 @@ export interface Toast {
   action?: { label: string; run(): void };
   /** ⚠️ 02a v1.1.15 DN-19c: how long it shows (the 5 s Ask-for-bill Undo); default the bus's 4 s */
   ms?: number;
+  /** 12r QA R-73: it stays until it is tapped away (a refused Send) */
+  stay?: true;
 }
 
 /**
