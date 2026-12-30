@@ -142,6 +142,17 @@ A finding marked **money** (money, permission, customer data) stands on **FOR RE
 - R-63 NOTE: yours: back goes one page back, a typed number stays; while a tap is being saved back does nothing
 - R-64 NOTE: yours: RT-4 second round
 - ALL NOTE: fixer, order: R-59, R-60 with R-44, R-51, R-42, R-36's words, R-48, R-56, R-35, R-30, R-40's two, R-39, R-33, then everything of the app in one go (R-62, R-63, R-64, R-58, the second try of a GET), so that I build ONE APK; then R-38, R-46, R-47, R-53, R-54, R-61, R-41, R-45, R-49, R-26 (2). 02q is on `main` since 15:40; do NOT merge `main` in, that comes once, after inventory 8C and 9.
+- R-42 REVIEWED 2c8b9332e: read, right
+- R-44 REVIEWED 5805ffbac: read, right
+- R-51 REVIEWED 093173abb: read, right: only payments that count, never the asked one, never one that was not received. "پہلے ہی ادا ہو چکا" is good
+- R-59 REVIEWED a6a64f454: read, right: the note is required, the same tap sends the same command again
+- R-60 REVIEWED 5805ffbac: read, right; also for wallets taken at the counter: yes, the same page needs the same facts
+- R-36 NOTE: the words in 402068be1 read, right. The amount waits for the owner; QA leaves it out until then
+- R-65 NOTE: yours: every tap into an amount box selects all of it, also when it has the focus. And when the amount seen is more than double the price, the settle asks once, with the number in words of its own: "Rs 1,675,157 for an order of Rs 1,575. Is that right?", Urdu "Rs 1,575 کے آرڈر کے Rs 1,675,157۔ کیا یہ درست ہے؟", buttons "Correct it" (first) and "Yes, that much came". The same question at the return
+- R-66 NOTE: yours: every window that moves a rider's cash uses the desk's own words for the shift and the drawer (`billingErrorKey` with the details). The Urdu that is missing: drawer_of_other "یہ دراز {name} کا ہے۔ نقد اپنے دراز پر لیں، یا چارج لینے کا کہیں"; use our word for "handover" where we have one. Look at the return, the change money at the send, a cashier without a shift. "Wrong PIN" on an Urdu counter: under Later (old, 00)
+- R-67 NOTE: yours: Send: the words that exist (dl.not_sent_no_answer). Settle without an answer: "No answer from the hub. Nothing is lost: press Settle again when it is back.", Urdu "ہب سے جواب نہیں آیا۔ کچھ ضائع نہیں ہوا: واپس آنے پر دوبارہ حساب کریں۔" The board's other actions too
+- ALL NOTE: fixer, restart the kit now with what is reviewed (R-36's words, R-42, R-44, R-51, R-59, R-60). Then take the small ones that touch the same page in one commit each: settle (R-48, R-56, R-65, R-66, R-67, R-30, R-40's two), manager (R-33, R-35, R-39), app (R-62, R-63, R-64, R-58, the second try), board (R-38, R-47, R-49, R-53), map (R-45, R-46, R-61), words (R-41, R-54, R-26 (2)).
+- ALL NOTE: QA, R-55 holds: well done. When part P has nothing more, do part N, the busy evening, on the next kit after the settle's commit, not before.
 
 <!-- kit: everything below is written by kit.sh sync -->
 
