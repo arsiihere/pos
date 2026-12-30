@@ -36,9 +36,15 @@ const pin = async (page, name) => {
   await page.getByText('enter your PIN').waitFor({ state: 'detached' });
 };
 const open = (page, port) => page.goto(`http://localhost:${port}/qa/device`);
-const rider = RIDERS[0];
 const row = (page, id) => page.locator(`.rd [data-order="${id}"]`);
 const state = kitState();
+// a rider whose phone still works (QA removes phones too) with nothing on the road, the ones QA uses least first
+const { Sqlite } = await import('./lib.mjs');
+const db = new (Sqlite())(at('hub/data/hub.sqlite'), { readonly: true });
+const rider = RIDERS.toReversed().find((r) =>
+  db.prepare('SELECT 1 FROM devices WHERE device_id = ? AND revoked_at IS NULL').get(state.devices[`phone:${r.name}`].device_id) !== undefined &&
+  db.prepare("SELECT 1 FROM delivery_keys WHERE state = 'out' AND rider_staff_id = ?").get(state.staff[r.name]) === undefined);
+if (rider === undefined) throw new Error('no rider with a working phone and nothing on the road: settle one, or start with fresh data');
 
 const counter = await part('counter: Sana signs in, the Delivery board', async (page) => {
   await open(page, 3301);
@@ -69,8 +75,6 @@ const phone = await part(`${rider.name}'s phone: PIN, the rules, his trip`, asyn
   await pin(page, rider.name);
   await page.getByRole('button', { name: 'I understand' }).click();
 });
-const { Sqlite } = await import('./lib.mjs');
-const db = new (Sqlite())(at('hub/data/hub.sqlite'), { readonly: true });
 const ids = db.prepare("SELECT root_order_id FROM delivery_keys WHERE state = 'waiting' ORDER BY rowid DESC LIMIT 2").pluck().all();
 const stateOf = (id) => db.prepare('SELECT state FROM delivery_keys WHERE root_order_id = ?').pluck().get(id);
 const sent = Date.now();
