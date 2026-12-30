@@ -73,20 +73,51 @@ function useTyped(key: string, first: string): [string, (x: string) => void] {
   return [text, (x) => (typed.set(key, x), setText(x))];
 }
 
+/** longer than between two rounds of the app (RiderLoop.kt: 10 s on Wi-Fi, 15 s elsewhere): each one ends with a `state` */
+const QUIET_MS = 20_000;
+
 export function RiderApp({ native, now, firstRun }: RiderAppProps) {
   const [got, setGot] = useState<{ state: RiderState; at: number } | null>(null);
   const [open, setOpen] = useState<Open>(HOME);
   const [firstDone, setFirstDone] = useState(() => firstRun.done());
 
   useEffect(() => {
-    const off = native.onState((state) => setGot({ state, at: now() }));
+    // ⚠️ 12r QA R-81: on a slow start Android can lose that this page listens (Capacitor forgets the listeners when a page starts
+    // to load); taps and answers go on, but no change is shown. Nothing heard for a while, or back on the screen: ask and listen anew.
+    let events = 0;
+    let timer: ReturnType<typeof setTimeout>;
+    const listen = () =>
+      native.onState((state) => {
+        events += 1;
+        wait();
+        setGot({ state, at: now() });
+      });
+    const again = () => {
+      off();
+      off = listen();
+      wait();
+      const before = events;
+      native.state().then((state) => events === before && setGot({ state, at: now() }), () => undefined);
+    };
+    const wait = () => {
+      clearTimeout(timer);
+      timer = setTimeout(again, QUIET_MS);
+    };
+    const shown = () => document.visibilityState === 'visible' && again();
+    let off = listen();
+    wait();
+    document.addEventListener('visibilitychange', shown);
     void native.state().then((state) => {
       setGot((g) => g ?? { state, at: now() });
       // Android ended the app behind the camera: back to where he was
       const photo = state.photos.at(-1);
       if (photo !== undefined) setOpen({ at: 'number', order_id: photo.order_id, mode_id: photo.mode_id });
     });
-    return off;
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener('visibilitychange', shown);
+      off();
+    };
   }, [native, now]);
 
   const language = got?.state.language ?? 'en';

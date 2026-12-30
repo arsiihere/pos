@@ -330,3 +330,38 @@ it('[12r §7] an app update is offered on No trip', async () => {
   await press(EN.update);
   expect(native.installUpdate).toHaveBeenCalledOnce();
 });
+
+// 12r QA R-81: Capacitor empties its lists of listeners when a page starts to load. On a slow start that comes after the page
+// has asked for `state`: taps and answers work, but no event comes any more.
+describe('[12r §8.2, RA-3; QA R-81] the app no longer tells the page of changes', () => {
+  beforeEach(() => vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] }));
+  afterEach(() => vi.useRealTimers());
+
+  it('nothing heard for 20 s: it asks again, listens anew, and shows what the app has', async () => {
+    await show(base([]));
+    const [listened, asked] = [native.onState.mock.calls.length, native.state.mock.calls.length];
+    native.state.mockResolvedValue(base([], { language: 'ur' }));
+    await act(async () => vi.advanceTimersByTimeAsync(19_000));
+    expect(native.state.mock.calls.length).toBe(asked);
+    await act(async () => vi.advanceTimersByTimeAsync(2_000));
+    expect([native.onState.mock.calls.length, native.state.mock.calls.length]).toEqual([listened + 1, asked + 1]);
+    expect(document.documentElement.lang).toBe('ur');
+  });
+
+  it('the app comes back on the screen: at once', async () => {
+    await show(base([]));
+    native.state.mockResolvedValue(base([], { language: 'ur' }));
+    await act(async () => void document.dispatchEvent(new Event('visibilitychange')));
+    expect(document.documentElement.lang).toBe('ur');
+  });
+
+  it('an event that comes while it asks is newer than the answer', async () => {
+    await show(base([]));
+    let answer: (s: RiderState) => void = () => undefined;
+    native.state.mockReturnValue(new Promise((r) => (answer = r)));
+    await act(async () => void document.dispatchEvent(new Event('visibilitychange')));
+    await act(async () => listener(base([], { language: 'ur' })));
+    await act(async () => answer(base([])));
+    expect(document.documentElement.lang).toBe('ur');
+  });
+});
