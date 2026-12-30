@@ -90,7 +90,23 @@ QA has closed P8B-01 to P8B-11 on `d3e722c3e`.
 
 **FOR THE LEAD, P8B-16:** O-32 says "Already paid in full by other money → 14's `SUPPLIER_OVERPAID` question". It was built on the supplier's whole balance (14 P-27); it now looks at the bill itself (14 P-11, `settleBills`), which includes the old case: more than the balance is always more than these bills have open. No new code or field; `advance_minor` is here "how much of it is paid already". So its words on this page changed, from "Rs 840 more than we owe" (not true when others are open) to "Rs 840 of this is already paid. If you join it too, that money counts for their other bills, or stays with them as an advance." Please say in O-32 that it is meant bill by bill, or tell me if it is not. **Lead, 2026-12-30:** it is meant bill by bill; O-32 says so now.
 
-Open, for the next build: P8B-21 (minor). No decision open.
+QA has closed P8B-12 to P8B-20 on `d1748d3d0`, and opened P8B-02 again (first re-test failed).
+
+**Third build** (each with a failing test first; typecheck, lint, 1,939 related tests, browser files 14, 15 and 08-inventory 53 green):
+
+| Bug | Class | What it was | Commit |
+|---|---|---|---|
+| P8B-02 (again) | A | goods of an order written elsewhere while an inner page of Inventory was open: after Back the day was old. The day is read again only when an order moved; the counts of day reads of 08 S1a-9 stand | `57dc8e709` |
+| P8B-21 | A | after a good save "not saved yet", when the "money for goods" ticks were tapped in another order than the list; nine billing fields had no name in that question | `14011b56f` |
+| P8B-22 | A | the weight could be made smaller than what was bad of it | on the lane, "(P8B-22)" |
+| P8B-23 | A | an archived item stood as a raw code beside deliveries, on the statement and in petty cash | on the lane, "(P8B-23)" |
+| P8B-24 | A | who may not order was offered "A new day" and "Close the order" | `57dc8e709` |
+| P8B-25 | A (looks) | "Last 7 days" was no card (picture 62) | `339a67e88` |
+| P8B-26 | A | a join to an "already paid" bill named the bill's amount, not the part joined. The statement's line has a new optional field `joined_minor` | on the lane, "(P8B-26)" |
+
+**FOR THE LEAD, P8B-23, the part that is left:** the hub's config holds no archived item (01a snapshot), so the hub forgets its name. It now takes the name of the last order the item stood on. An archived item that was **never ordered** still shows its code on old deliveries. To close that, the snapshot has to carry the names of archived items: a change of the contract cloud to hub, so not mine to make.
+
+No bug open besides the re-tests. No decision open.
 
 ## Phase 8A: the kit and the bugs (written by the fixer)
 
