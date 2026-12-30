@@ -45,8 +45,8 @@ interface KeyRow {
   paid: number;
 }
 
-// ⚠️ 12r v0.9 RC-9, 1: may a Came back be corrected — no order of the key cancelled, no open request on it (R-2's kinds)
-const CORRECTABLE = `SELECT NOT EXISTS (SELECT 1 FROM delivery_orders c WHERE c.bill_key = k.bill_key AND c.cancelled = 1) AND NOT ${REQUEST_OPEN}
+// ⚠️ 12r v0.9 RC-9, 1: may a Came back be corrected — the root not cancelled (v0.12 second round, QA R-52: an addition may be), no open request on it (R-2's kinds)
+const CORRECTABLE = `SELECT NOT EXISTS (SELECT 1 FROM delivery_orders c WHERE c.order_id = k.root_order_id AND c.cancelled = 1) AND NOT ${REQUEST_OPEN}
   FROM delivery_keys k WHERE k.root_order_id = ?`;
 
 type By = 'rider' | 'desk';

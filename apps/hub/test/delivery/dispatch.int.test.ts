@@ -8,7 +8,7 @@ import { signInOn } from '../billing/fixtures';
 import { customersDirectory, grant, ok, startCustomers, ulid, type CustomersHub, type Who } from '../customers/fixtures';
 import { pairDevice, seedDirectory } from '../helpers/test-hub';
 import { fixtureMenu, FX, openDay } from '../orders/fixtures';
-import { raiseVoid } from '../voids/fixtures';
+import { raiseVoid, toStage } from '../voids/fixtures';
 import { fireLines } from '../kds/fixtures';
 import { renderJob } from '../../src/print/render/jobs';
 import type { EngineState } from '@pos/engine';
@@ -145,6 +145,33 @@ describe('[12 #2] DispatchTrip', () => {
     ready(v.order_id);
     raiseVoid(h.hub, { requester: dispatcher() as never, order_id: v.order_id, order_item_id: v.line });
     expect((await dispatch([v.order_id])).error).toMatchObject({ details: { order_id: v.order_id, reason: 'cancel_pending' } });
+  });
+
+  it('[12 v1.10 R-2, 12r QA R-52] an addition that was removed before cooking, or voided after it, does not stop the send; the live orders must all be ready; only live dishes are served', async () => {
+    const removed = await placed();
+    ready(removed.order_id);
+    const a1 = await placed({ adds_to: removed.order_id });
+    expect((await dispatch([removed.order_id])).error).toMatchObject({ details: { reason: 'not_ready' } });
+    ok(await h.call(dispatcher(), 'RemoveItems', { order_id: a1.order_id, lines: [{ order_item_id: a1.line }] }));
+    const voided = await placed();
+    ready(voided.order_id);
+    const a2 = await placed({ adds_to: voided.order_id });
+    toStage(h.hub, a2.order_id, [a2.line], 'cooking');
+    ok(await h.call(h.who('S_MGR'), 'VoidItems', { order_id: a2.order_id, reason_code: 'customer_changed_mind', lines: [{ order_item_id: a2.line, disposition: 'wastage' }] }));
+    expect(db().prepare('SELECT order_id FROM delivery_orders WHERE cancelled = 1 ORDER BY order_id').pluck().all()).toEqual([a1.order_id, a2.order_id].sort());
+    const r = ok(await dispatch([removed.order_id, voided.order_id]));
+    const served = r.events.filter((e) => e.event_type === 'ItemServed').flatMap((e) => (e.payload as { order_item_ids: string[] }).order_item_ids);
+    expect(served).toEqual(expect.arrayContaining([removed.line, voided.line]));
+    expect(served).not.toContain(a1.line);
+    expect(served).not.toContain(a2.line);
+    // one addition cancelled, another still cooking: not ready
+    const c = await placed();
+    ready(c.order_id);
+    const [gone, live] = [await placed({ adds_to: c.order_id }), await placed({ adds_to: c.order_id })];
+    ok(await h.call(dispatcher(), 'RemoveItems', { order_id: gone.order_id, lines: [{ order_item_id: gone.line }] }));
+    expect((await dispatch([c.order_id])).error).toMatchObject({ details: { reason: 'not_ready' } });
+    ready(live.order_id);
+    ok(await dispatch([c.order_id]));
   });
 
   it('[12 v1.6 D-24; QA R3-26] a delivery the kitchen dropped (03a §3.3 abandon: fired, no tap for order_abandon_ms) is not `not_ready`: it can be dispatched', async () => {
@@ -376,6 +403,19 @@ describe('[12 R-6, 03c P-1] the rider slip', () => {
       set(true, [mode('card', 'Card', 'card', refused)]);
       expect((await papers()).map((p) => /card/i.test(p.text)), JSON.stringify(refused)).toEqual([false, false]);
     }
+  });
+
+  it('[12 v1.10 R-2, 12r QA R-52] after an addition was removed the slip is the slip of the order without it', async () => {
+    printer('device', dispatcher().deviceId);
+    const [plain, cut] = [await placed(), await placed()];
+    const add = await placed({ adds_to: cut.order_id });
+    ok(await h.call(dispatcher(), 'RemoveItems', { order_id: add.order_id, lines: [{ order_item_id: add.line }] }));
+    ready(plain.order_id);
+    ready(cut.order_id);
+    ok(await dispatch([plain.order_id]));
+    ok(await dispatch([cut.order_id], { rider: 'S_D_RIDER2' }));
+    const text = (id: string) => slips().find((x) => x.order_id === id)!.text.replace(/D\d+/g, 'D#').replace(/S_D_RIDER2?/g, 'RIDER');
+    expect(text(cut.order_id)).toBe(text(plain.order_id));
   });
 
   it('an archived printer → no job, printed false', async () => {

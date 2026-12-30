@@ -221,10 +221,10 @@ export function noTapHours(ms: number): string {
 
 /** ⚠️ 12 v1.6 (QA, owner D-24, R3-26): a delivery the kitchen dropped — Dispatch (picks it for a rider's Send, #2) and
  *  Cancel (the drawer's Cancel, D-5 / D-6). Resend to the kitchen has no existing path (owner decision D-27). */
-function LookCard(p: { x: BoardDelivery; utcOffsetMs: number; selected: boolean; mayDispatch: boolean; onToggle(id: string): void; onOpen?: ((id: string) => void) | undefined; onCancel?: ((id: string) => void) | undefined }) {
+function LookCard(p: { x: BoardDelivery; going: boolean; utcOffsetMs: number; selected: boolean; mayDispatch: boolean; onToggle(id: string): void; onOpen?: ((id: string) => void) | undefined; onCancel?: ((id: string) => void) | undefined }) {
   const { x } = p;
   return (
-    <div className="dl-k dl-k--late" data-order={x.order_id} data-dropped="">
+    <div className={`dl-k dl-k--late${p.going ? ' dl-k--going' : ''}`} data-order={x.order_id} data-dropped="">
       <b className="tok" dir="ltr">
         <TokTag label={x.token_label} />
       </b>
@@ -240,17 +240,17 @@ function LookCard(p: { x: BoardDelivery; utcOffsetMs: number; selected: boolean;
         </small>
         <span className="dl-look__acts">
           {p.mayDispatch && pickable(x) && (
-            <button type="button" className="dl-pick" aria-pressed={p.selected} onClick={() => p.onToggle(x.order_id)}>
+            <button type="button" className="dl-pick" aria-pressed={p.selected} disabled={p.going} onClick={() => p.onToggle(x.order_id)}>
               {t(p.selected ? 'dl.board.look.picked' : 'dl.board.look.dispatch')}
             </button>
           )}
           {p.onCancel !== undefined && (
-            <button type="button" className="dl-pick" data-look-cancel="" onClick={() => p.onCancel!(x.order_id)}>
+            <button type="button" className="dl-pick" data-look-cancel="" disabled={p.going} onClick={() => p.onCancel!(x.order_id)}>
               {t('dl.board.look.cancel')}
             </button>
           )}
           {p.onOpen !== undefined && (
-            <button type="button" className="dl-bag__open" aria-label={fill(t('dl.board.open_bag'), { d: carriedTag(x.token_label) })} onClick={() => p.onOpen!(x.order_id)}>
+            <button type="button" className="dl-bag__open" aria-label={fill(t('dl.board.open_bag'), { d: carriedTag(x.token_label) })} disabled={p.going} onClick={() => p.onOpen!(x.order_id)}>
               <Ico name="info" />
             </button>
           )}
@@ -262,18 +262,20 @@ function LookCard(p: { x: BoardDelivery; utcOffsetMs: number; selected: boolean;
     </div>
   );
 }
-function Bag({ x, nowMs, utcOffsetMs, selected, onToggle, onOpen }: { x: BoardDelivery; nowMs: number; utcOffsetMs: number; selected: boolean; onToggle(id: string): void; onOpen?: (id: string) => void }) {
+// ⚠️ 12 v1.10 R-2 (12r QA R-52): `going` = sent, not answered yet: it keeps its place, greyed, and cannot be tapped
+function Bag({ x, nowMs, utcOffsetMs, selected, going, onToggle, onOpen }: { x: BoardDelivery; nowMs: number; utcOffsetMs: number; selected: boolean; going: boolean; onToggle(id: string): void; onOpen?: (id: string) => void }) {
   const can = pickable(x);
   const late = lateMin(x, nowMs);
   const back = x.state === 'came_back';
   const backFor = backForMin(x, nowMs);
-  const cls = ['dl-bag', back ? 'dl-bag--back' : '', late !== null && !back ? 'dl-bag--late' : '', !can ? 'dl-bag--off' : '', selected ? 'is-sel' : ''].filter((c) => c !== '').join(' ');
+  const cls = ['dl-bag', back ? 'dl-bag--back' : '', late !== null && !back ? 'dl-bag--late' : '', !can ? 'dl-bag--off' : '', selected ? 'is-sel' : '', going ? 'dl-bag--going' : ''].filter((c) => c !== '').join(' ');
   const bag = (
     <button
       type="button"
       className={cls}
       data-order={x.order_id}
       aria-pressed={can ? selected : undefined}
+      disabled={going}
       // a bag that cannot go opens the delivery (Not paid → its drawer); a pickable one toggles
       onClick={() => (can ? onToggle(x.order_id) : onOpen?.(x.order_id))}
     >
@@ -312,7 +314,7 @@ function Bag({ x, nowMs, utcOffsetMs, selected, onToggle, onOpen }: { x: BoardDe
     </button>
   );
   // 12 delivery QA ui (bug 38; §8 Board): a pickable bag's tap picks it, so it gets its own Open into the delivery
-  if (!can || onOpen === undefined) return bag;
+  if (!can || going || onOpen === undefined) return bag;
   return (
     <div className="dl-bagw">
       {bag}
@@ -323,8 +325,8 @@ function Bag({ x, nowMs, utcOffsetMs, selected, onToggle, onOpen }: { x: BoardDe
   );
 }
 
-function AreaBlock({ g, sel, nowMs, utcOffsetMs, onToggle, onArea, onOpen }: { g: AreaGroup; sel: ReadonlySet<string>; nowMs: number; utcOffsetMs: number; onToggle(id: string): void; onArea(g: AreaGroup): void; onOpen?: (id: string) => void }) {
-  const can = g.bags.filter(pickable);
+function AreaBlock({ g, sel, going, nowMs, utcOffsetMs, onToggle, onArea, onOpen }: { g: AreaGroup; sel: ReadonlySet<string>; going: ReadonlySet<string>; nowMs: number; utcOffsetMs: number; onToggle(id: string): void; onArea(g: AreaGroup): void; onOpen?: (id: string) => void }) {
+  const can = g.bags.filter((x) => pickable(x) && !going.has(x.order_id));
   const on = can.filter((x) => sel.has(x.order_id)).length;
   return (
     <div className={`dl-g${on > 0 ? ' is-on' : ''}`} data-area={g.area_name}>
@@ -342,7 +344,7 @@ function AreaBlock({ g, sel, nowMs, utcOffsetMs, onToggle, onArea, onOpen }: { g
       </div>
       <div className="dl-bags">
         {g.bags.map((x) => (
-          <Bag key={x.order_id} x={x} nowMs={nowMs} utcOffsetMs={utcOffsetMs} selected={sel.has(x.order_id)} onToggle={onToggle} {...(onOpen === undefined ? {} : { onOpen })} />
+          <Bag key={x.order_id} x={x} nowMs={nowMs} utcOffsetMs={utcOffsetMs} selected={sel.has(x.order_id)} going={going.has(x.order_id)} onToggle={onToggle} {...(onOpen === undefined ? {} : { onOpen })} />
         ))}
       </div>
     </div>
@@ -726,6 +728,13 @@ export function DeliveryBoard({ renderDrawer, onNewOrder, part, held }: Delivery
   const areaRows: AreaRow[] = useMemo(() => (snapshot?.delivery?.areas ?? []).filter((a) => a.is_active).map((a) => ({ area_id: a.area_id, name: a.name, travel_ms: a.travel_ms })), [snapshot]);
   // a refetch keeps only bags still pickable
   useEffect(() => setSel((s) => prune(s, all)), [data]);
+  // ⚠️ 12r QA R-52: the trips the hub is asked about; an answered yes stays greyed until the board is read again
+  const [asked, setAsked] = useState<ReadonlySet<string>>(new Set());
+  const goneRef = useRef<string[]>([]);
+  const retryRef = useRef(retry);
+  retryRef.current = retry;
+  const settle = useCallback((ids: readonly string[]) => setAsked((s) => new Set([...s].filter((id) => !ids.includes(id)))), []);
+  useEffect(() => settle(goneRef.current.splice(0)), [data, settle]);
 
   // G-B16: the trip goes after UNDO_MS unless undone (the trip id is minted at the tap: a resend is the same trip)
   const api = useMemo(() => createBoardApi(shell.api), [shell.api]);
@@ -735,12 +744,16 @@ export function DeliveryBoard({ renderDrawer, onNewOrder, part, held }: Delivery
         send: (trip) => {
           const { rider_name, tokens } = trip;
           const payload: DispatchTripPayload = { trip_id: trip.trip_id, rider_staff_id: trip.rider_staff_id, order_ids: trip.order_ids, ...(trip.float_minor === undefined ? {} : { float_minor: trip.float_minor }) };
+          setAsked((s) => new Set([...s, ...trip.order_ids]));
           void api.dispatchTrip(payload).then((answer) => {
             const toasts = shellRef.current.toasts;
             if (answer.ok) {
+              goneRef.current.push(...trip.order_ids);
+              retryRef.current();
               toasts.show({ text: fill(t('dl.send.done'), { name: rider_name, tokens: tokens.join(' ') }), ...(answer.data.printed ? {} : { sub: t('dl.send.no_slip'), tone: 'warn' as const }) });
               return;
             }
+            settle(trip.order_ids);
             const e = answer.error;
             if (e.kind === 'api' && e.code === 'DELIVERY_NOT_DISPATCHABLE') {
               const token = tokens[trip.order_ids.indexOf(String(e.details['order_id']))] ?? '';
@@ -753,7 +766,8 @@ export function DeliveryBoard({ renderDrawer, onNewOrder, part, held }: Delivery
   );
   useEffect(() => trips.attach(), [trips]);
   const pendingVersion = useSyncExternalStore(trips.subscribe, trips.version);
-  const pending = useMemo(() => new Set(trips.pending().flatMap((x) => x.order_ids)), [trips, pendingVersion]);
+  const going = useMemo(() => new Set([...asked, ...trips.pending().flatMap((x) => x.order_ids)]), [trips, pendingVersion, asked]);
+  const free = useMemo(() => all.filter((x) => !going.has(x.order_id)), [all, going]);
 
   // rush: 10 open deliveries or the pill (12-Q40 (15)), the delivery override key
   const openCount = model?.counts.open ?? 0;
@@ -804,12 +818,12 @@ export function DeliveryBoard({ renderDrawer, onNewOrder, part, held }: Delivery
     shell.toasts.show({ text: until_ms === null ? fill(t('dl.areas.resumed_done'), { area: a.name }) : fill(t('dl.areas.paused_done'), { area: a.name, t: timeText(until_ms, utcOffsetMs) }) });
     retry();
   };
-  const onToggle = (id: string) => setSel((s) => toggle(s, all, id));
-  const onArea = (g: AreaGroup) => setSel((s) => toggleArea(s, g.bags));
-  const p = picked(sel, all);
+  const onToggle = (id: string) => setSel((s) => toggle(s, free, id));
+  const onArea = (g: AreaGroup) => setSel((s) => toggleArea(s, g.bags.filter((x) => !going.has(x.order_id))));
+  const p = picked(sel, free);
 
   const send = (lane: RiderLane, float_minor: number) => {
-    const bags = picked(sel, all).bags;
+    const bags = picked(sel, free).bags;
     const trip_id = newUlid(shell.clock.nowMs());
     const trip: Trip = { id: trip_id, trip_id, rider_staff_id: lane.staff_id, order_ids: bags.map((x) => x.order_id), ...(float_minor > 0 ? { float_minor } : {}), rider_name: lane.name, tokens: bags.map((x) => carriedTag(x.token_label)) };
     trips.start(trip);
@@ -843,9 +857,7 @@ export function DeliveryBoard({ renderDrawer, onNewOrder, part, held }: Delivery
     const until = model.paused.get(a.area_id);
     return until === undefined || until <= nowMs ? [] : [{ area_id: a.area_id, name: a.name, until_ms: until }];
   });
-  const hidePending = (xs: readonly BoardDelivery[]) => xs.filter((x) => !pending.has(x.order_id));
-  const areas = model.areas.map((g) => ({ ...g, bags: hidePending(g.bags) })).filter((g) => g.bags.length > 0);
-  const cameBack = hidePending(model.cameBack);
+  const { areas, cameBack } = model;
   const tabs = shell.portrait && !sendOnly;
   const show = (k: Tab) => !tabs || tab === k;
 
@@ -894,8 +906,8 @@ export function DeliveryBoard({ renderDrawer, onNewOrder, part, held }: Delivery
         {t('dl.board.needs_look')}
         <span className="dl-n num">{model.needsLook.length}</span>
       </h2>
-      {hidePending(model.needsLook).map((x) => (
-        <LookCard key={x.order_id} x={x} utcOffsetMs={utcOffsetMs} selected={sel.has(x.order_id)} mayDispatch={may('dispatch-delivery')} onToggle={onToggle} onOpen={onOpen} onCancel={onCancelLook} />
+      {model.needsLook.map((x) => (
+        <LookCard key={x.order_id} x={x} going={going.has(x.order_id)} utcOffsetMs={utcOffsetMs} selected={sel.has(x.order_id)} mayDispatch={may('dispatch-delivery')} onToggle={onToggle} onOpen={onOpen} onCancel={onCancelLook} />
       ))}
     </section>
   );
@@ -904,7 +916,7 @@ export function DeliveryBoard({ renderDrawer, onNewOrder, part, held }: Delivery
       <h2>
         <Ico name="bag" />
         {t('dl.board.ready')}
-        <span className="dl-n num">{cameBack.length + areas.reduce((n, g) => n + g.bags.length, 0)}</span>
+        <span className="dl-n num">{[...cameBack, ...areas.flatMap((g) => g.bags)].filter((x) => !going.has(x.order_id)).length}</span>
       </h2>
       <div className="dl-scroll">
         <div className="dl-gs">
@@ -916,13 +928,13 @@ export function DeliveryBoard({ renderDrawer, onNewOrder, part, held }: Delivery
               </div>
               <div className="dl-bags">
                 {cameBack.map((x) => (
-                  <Bag key={x.order_id} x={x} nowMs={nowMs} utcOffsetMs={utcOffsetMs} selected={sel.has(x.order_id)} onToggle={onToggle} {...(onOpen === undefined ? {} : { onOpen })} />
+                  <Bag key={x.order_id} x={x} nowMs={nowMs} utcOffsetMs={utcOffsetMs} selected={sel.has(x.order_id)} going={going.has(x.order_id)} onToggle={onToggle} {...(onOpen === undefined ? {} : { onOpen })} />
                 ))}
               </div>
             </div>
           )}
           {areas.map((g) => (
-            <AreaBlock key={g.area_name} g={g} sel={sel} nowMs={nowMs} utcOffsetMs={utcOffsetMs} onToggle={onToggle} onArea={onArea} {...(onOpen === undefined ? {} : { onOpen })} />
+            <AreaBlock key={g.area_name} g={g} sel={sel} going={going} nowMs={nowMs} utcOffsetMs={utcOffsetMs} onToggle={onToggle} onArea={onArea} {...(onOpen === undefined ? {} : { onOpen })} />
           ))}
         </div>
       </div>
@@ -1080,7 +1092,7 @@ export function DeliveryBoard({ renderDrawer, onNewOrder, part, held }: Delivery
       )}
       {needsLook}
       {loadFor !== null && (
-        <LoadCheckSheet lane={loadFor} sel={sel} all={all} phone={shell.phone || shell.portrait} floatMax={snapshot?.delivery?.float_max_minor ?? null} onAdd={(id) => setSel((s) => toggle(s, all, id))} onSend={(fl) => send(loadFor, fl)} onClose={() => setLoadFor(null)} />
+        <LoadCheckSheet lane={loadFor} sel={sel} all={free} phone={shell.phone || shell.portrait} floatMax={snapshot?.delivery?.float_max_minor ?? null} onAdd={(id) => setSel((s) => toggle(s, free, id))} onSend={(fl) => send(loadFor, fl)} onClose={() => setLoadFor(null)} />
       )}
       {sheet === 'riders' && <RosterSheet roster={model.roster} utcOffsetMs={utcOffsetMs} phone={shell.phone || shell.portrait} may={may('dispatch-delivery')} busy={busy} onMark={(r, present) => void mark(r, present)} onClose={() => setSheet(null)} />}
       {sheet === 'areas' && <AreasSheet areas={areaRows} paused={model.paused} utcOffsetMs={utcOffsetMs} phone={shell.phone || shell.portrait} may={may('pause-delivery-area')} busy={busy} onPause={(a, m2) => void pause(a, m2)} onClose={() => setSheet(null)} />}

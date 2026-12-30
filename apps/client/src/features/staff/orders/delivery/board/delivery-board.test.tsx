@@ -170,8 +170,9 @@ describe('[12 §8 Board, G-B17, G-B18, G-B16, #2] pick, load check, send with un
     m!.click(m!.button('Send Asad', sheet));
     expect(document.querySelector('.dl-load')).toBeNull();
     expect(h.toasts.at(-1)).toMatchObject({ text: 'Asad goes with D11 D16 D18', sub: 'Slips print in 5 s' });
-    // the bags leave Ready at once; nothing is sent before the Undo time
-    expect(q('[data-order="D16"]')).toBeNull();
+    // ⚠️ Changed by 12r QA R-52 (lead 2026-12-30): the bags stay, on their way, until the hub said yes; nothing is sent before the Undo time
+    const going = q('[data-order="D16"]') as HTMLButtonElement;
+    expect([going.className.includes('dl-bag--going'), going.disabled]).toEqual([true, true]);
     expect(h.commands).toEqual([]);
     await act(async () => void vi.advanceTimersByTime(UNDO_MS));
     await flush();
@@ -194,9 +195,14 @@ describe('[12 §8 Board, G-B17, G-B18, G-B16, #2] pick, load check, send with un
     m!.click(q('[data-order="D16"]'));
     m!.click(m!.button('Send 1 bag with Asad'));
     m!.click(m!.button('Send Asad', document.querySelector('.dl-load')!));
+    expect(q('[data-order="D16"]')!.className).toContain('dl-bag--going');
     await act(async () => void vi.advanceTimersByTime(UNDO_MS));
     await flush();
     expect(h.toasts.at(-1)).toMatchObject({ tone: 'warn', text: 'D16 cannot go: not ready yet' });
+    // 12r QA R-52: it never left its place, and it can be picked again
+    expect(q('[data-order="D16"]')!.className).not.toContain('dl-bag--going');
+    m!.click(q('[data-order="D16"]'));
+    expect(q('.dl-sum')!.textContent).toContain('1 picked');
   });
 
   it('a bag that cannot go opens the drawer slot (lane DETAIL)', async () => {

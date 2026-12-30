@@ -294,6 +294,25 @@ describe('[12r R8d] a wrong Came back corrected on the same trip (RC-9)', () => 
     expect(keyOf(d.order_id)).toMatchObject({ state: 'settled', settled_via: 'prepaid' });
   });
 
+  it('[12r v0.12 RC-9, QA R-52] an addition cancelled after the bag came back does not stop the correction; it then settles', async () => {
+    const d = await placed();
+    ready(d.order_id);
+    const add = ulid();
+    ok(await h.call(dispatcher(), 'SubmitOrder', { order_id: add, order_type: 'delivery', adds_to_order_id: d.order_id, lines: [{ order_item_id: `ADD${add}`, item_id: FX.naan, quantity: 1 }] }));
+    ready(add);
+    const trip_id = ulid();
+    ok(await dispatch([d.order_id], { trip_id }));
+    ok(await cameBack(dispatcher(), d.order_id, trip_id));
+    const both = dueOf(d.order_id);
+    ok(await h.call(h.who('S_MGR'), 'VoidItems', { order_id: add, reason_code: 'customer_changed_mind', lines: [{ order_item_id: `ADD${add}`, disposition: 'wastage' }] }));
+    expect(db().prepare('SELECT cancelled FROM delivery_orders WHERE order_id = ?').pluck().get(add)).toBe(1);
+    expect(dueOf(d.order_id)).toBeLessThan(both);
+    expect(ok(await correct({ order_id: d.order_id, trip_id })).result).toEqual({ changed: true, state: 'delivered' });
+    ok(await h.call(dispatcher(), 'OpenShift', { float_minor: 0, as_drawer: true }));
+    ok(await settle([d.order_id]));
+    expect(keyOf(d.order_id)['state']).toBe('settled');
+  });
+
   it('refused 409: after a new dispatch, an order of the key cancelled, an open request on the key, a key still OUT; without dispatch-delivery → 403', async () => {
     const changed = { code: 'DELIVERY_STATE_CHANGED' };
     const a = await wrong();

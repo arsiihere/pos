@@ -153,7 +153,8 @@ function dispatchTrip(ctx: CommandCtx, p: Payload): { events: EventDraft[]; resu
     if (k.state === 'cancelled') refuse(k.order_id, 'cancelled');
     const orders = ordersOf.get(k.order_id)!;
     const live = orders.filter((o) => o.cancelled === 0);
-    if (live.length < orders.length) refuse(k.order_id, 'partly_cancelled');
+    // ⚠️ 12 v1.10 R-2, second round (12r QA R-52): the cancelled ROOT (its dish and the charge are gone); a cancelled addition stops nothing
+    if (orders.some((o) => o.order_id === k.order_id && o.cancelled === 1)) refuse(k.order_id, 'partly_cancelled');
     if (k.request_open === 1) refuse(k.order_id, 'cancel_pending');
     if (live.some((o) => notReady.has(o.order_id))) refuse(k.order_id, 'not_ready');
     const paid = live.length > 0 && live.every((o) => o.billed === 1);
