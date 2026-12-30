@@ -2,7 +2,7 @@
 
 Method: `docs/plans/08e-loop.md`. Lane `lane-05/inventory-08e`. The lead writes this file until `READY FOR QA`; the fixer adds the kit's state with every push until `READY FOR MERGE`.
 
-**State: READY FOR MERGE. Phase 8B** (goods against the order, bad goods, what did not come, petty cash joined to deliveries; spec 15 v0.3, the rows O-18 to O-37). Tested commit: `b9141d691` (QA clean; after it only this file changed; which part of the round was seen on which build stands in "QA CLEAN" below). Pictures 56 to 64 in `docs/design/08e/phase-8/`. The PR and its full CI are the lead's. Phases 1 to 7, S-8 and 8A are DONE and on `main` (8A: PR #754, `0892cbc72`). Built and waiting on their own branches: 8C and 9, one common round after 8B. Nothing runs in the restaurant yet; the trial (`08e-trial.md`) comes after 8B, on the owner's word.
+**State: READY FOR QA. Phases 8C and 9**, one common round on one build (8C: suppliers compared, money lying in stock, one thing ordered now, spec 15 v0.4 §3.7, O-38 to O-50; 9: tasks and forms, spec 17 v0.4). Commit to test: `c3605ebb0` (after it only this file changed). Pictures: `docs/design/08e/phase-8c/` 72 to 77, `docs/design/08e/phase-9/` 78 to 90. Prompts: `08e-prompt-fixer.md`, `08e-prompt-qa.md`. Phases 1 to 7, S-8, 8A and 8B are DONE and on `main` (8B: PR #756, `ffcbbe522`). Order into `main` (owner 2026-12-30): 02q, then 8C and 9 (cloud `0043` and `0044` get new numbers after 02q), then the rider app; the QA round does not wait for 02q. Nothing runs in the restaurant yet; the trial (`08e-trial.md`) comes on the owner's word.
 
 | Phase | State |
 |---|---|
@@ -15,9 +15,16 @@ Method: `docs/plans/08e-loop.md`. Lane `lane-05/inventory-08e`. The lead writes 
 | 7. N-3 suppliers and khata | the owner's decisions are in `docs/stories/14-suppliers-khata-g1-decisions.md` (every name, date and amount in it is invented); spec 14 v0.3 READY after two review rounds; pictures 35 – 47 approved by the owner 2026-12-28 (`docs/design/08e/phase-7/`); DONE, on `main` (7A and 7B) |
 | S-8 the shortage on the owner's phone | spec 16 v0.2 READY; pictures 65 and 66 approved by the owner 2026-12-29; DONE, on `main` |
 | 8A orders to suppliers | spec 15 v0.3 READY after two review rounds; pictures 48 to 62 approved by the owner 2026-12-28; DONE, on `main` |
-| 8B goods against the order, petty cash joined | same spec, O-18 to O-37; pictures 56, 63, 64 approved 2026-12-29; READY FOR QA |
-| 8C and 9 | built beside the QA of 8A and 8B; one common QA round on one build and one merge, after 8B (owner 2026-12-30). 8C is built (`claude/08e-compare-8c`); 9, forms any restaurant makes itself, has its pictures approved 2026-12-30 and is built (`claude/08e-lists-9`), all local tests green 2026-12-30: typecheck; hub 6,680 and the owner day and command pins after their two raises; domain and events 1,663; client; cloud 1,316; browser 08, 14, 15, 17 62; golden day 51 (one step failed once under load, the whole file passed on the second run). Building stops here until its QA round |
+| 8B goods against the order, petty cash joined | same spec, O-18 to O-37; pictures 56, 63, 64 approved 2026-12-29; DONE, on `main` (PR #756, `ffcbbe522`) |
+| 8C and 9 | built beside the QA of 8A and 8B; one common QA round on one build and one merge, after 8B (owner 2026-12-30). 8C is built (`claude/08e-compare-8c`); 9, forms any restaurant makes itself, has its pictures approved 2026-12-30 and is built (`claude/08e-lists-9`), all local tests green 2026-12-30: typecheck; hub 6,680 and the owner day and command pins after their two raises; domain and events 1,663; client; cloud 1,316; browser 08, 14, 15, 17 62; golden day 51 (one step failed once under load, the whole file passed on the second run). Joined with 8B and `main`, tested again 2026-12-30: READY FOR QA |
 | 10, 11 | only stories, spec, review and pictures; no code before the trial |
+
+## Phases 8C and 9: for the common QA round
+
+- **Tested before the handover** (with 8B and PR #755 in it): client 6,338, domain, events and the hub's billing, suppliers, purchase, inventory and owner view 2,006, browser 60. After that came only the fix below, with the alerts' 446 tests.
+- **For QA to see too** (01d v1.3.48 IB-1, on `main`; seen by no QA yet): a request that is answered at the very moment it reaches a manager's phone leaves no card there. And the 14 px lines of My shift and Petty cash (05 v1.0.58 QA6).
+- **Migrations:** cloud `0043_keep_days`, `0044_forms`. The lead gives them new numbers after 02q is on `main`; the kit then needs a fresh cloud database.
+- **Minor bugs go in one batch of 4 or 5, one build** (owner 2026-12-30). The next decision is D-13.
 
 ## Phase 8B: DONE list
 
@@ -28,7 +35,7 @@ Method: `docs/plans/08e-loop.md`. Lane `lane-05/inventory-08e`. The lead writes 
 | 3 | Local checks (no CI on a lane push) | done 2026-12-30 | before the last five fixes of 8A came in: typecheck; hub folders suppliers, purchase, inventory, owner view, alerts 1,129; client folders 2,740; cloud 1,281; browser 08, 14, 15 53; golden day 51. With them: client typecheck, the purchase tests 87, events 593, domain 698 (its last third still runs, see the next push). The full CI runs at the merge PR |
 | 4 | Chrome QA clean | done 2026-12-30 | tested commit `b9141d691`; P8B-01 to P8B-48; which part on which build stands in "QA CLEAN" |
 | 5 | Lead review | done 2026-12-30 | below |
-| 6 | Merged to `main` | the PR is open, its full CI runs | |
+| 6 | Merged to `main` | done 2026-12-30 | PR #756, merge commit `ffcbbe522`; all checks green on `71bcd52d1` |
 
 New migrations: hub `0055`, `0056_petty_joins`, cloud `0042_receive_prefilled`. The cloud goes out before the hubs.
 
