@@ -49,10 +49,11 @@ SELECT m.trip_id, m.dispatched_at, m.float_minor, k.bill_key, k.root_order_id, k
 // 1: the OUT orders' own address / landmark / note copies
 const TEXTS = "SELECT subject_id, field, text FROM delivery_texts WHERE field IN ('address_text', 'landmark', 'note') AND subject_id IN (SELECT value FROM json_each(?))";
 
-// 1: the door payment of these trips' stops (§6.6): his own tap, or the counter's row for it (DP-9)
+// 1: the door payment of these trips' stops (§6.6): his own tap, or the counter's row for it (DP-9); first the one the phone shows
 const DOORS = `SELECT d.door_payment_id, d.root_order_id, d.trip_id, d.state, d.mode_id, d.shown_minor, p.reference IS NOT NULL AS has_reference, p.photo_at IS NOT NULL AS has_photo
   FROM delivery_door_payments d LEFT JOIN door_payment_proofs p ON p.door_payment_id = d.door_payment_id
- WHERE d.bill_key IN (SELECT value FROM json_each(@keys)) AND d.trip_id IN (SELECT value FROM json_each(@trips))`;
+ WHERE d.bill_key IN (SELECT value FROM json_each(@keys)) AND d.trip_id IN (SELECT value FROM json_each(@trips))
+ ORDER BY d.source = 'rider' DESC, d.recorded_at, d.door_payment_id`;
 
 export const RETURNED_DAYS = 7;
 // 1: cash given back to this rider in the last 7 days (§3.7a "The rider is told"): his cash for a door payment (row 8: not always

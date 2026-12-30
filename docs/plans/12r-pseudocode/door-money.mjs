@@ -21,7 +21,7 @@ CREATE TABLE bill_payments (payment_id TEXT PRIMARY KEY, order_id TEXT, mode TEX
 CREATE TABLE payment_verifications (payment_id TEXT PRIMARY KEY, outcome TEXT, charge TEXT, cashier_from INT, cashier_until INT);                   -- 05's
 CREATE TABLE shifts (shift_id TEXT PRIMARY KEY, expected INT DEFAULT 0, closed_at INT);
 CREATE TABLE delivery_door_returns (alert_id TEXT PRIMARY KEY, door_payment_id TEXT);`;   // every approved return (hub migration 0059)                                                          // 05's
-const SCHEMA = BASE + wanted.map(take).join('\n') + indexes.join('\n') + 'ALTER TABLE door_return_requests ADD COLUMN open INT DEFAULT 1;';   // the hub joins the alert's state instead
+const SCHEMA = BASE + wanted.map(take).join('\n').replace(/,([^,\n]*\n)\s*UNIQUE \(bill_key, trip_id\)[^\n]*/, '$1') + indexes.join('\n') + 'ALTER TABLE door_return_requests ADD COLUMN open INT DEFAULT 1;';   // the hub joins the alert's state instead
 const PROJECTIONS = ['delivery_keys', 'rider_settlements', 'rider_receivable_moves', 'bill_payments', 'payment_verifications', 'shifts', 'delivery_trip_orders', 'delivery_settled_orders', 'delivery_extra_cash', 'rider_receivables', 'delivery_door_payments', 'delivery_door_returns'];
 const proto = new DatabaseSync(':memory:'); proto.exec(SCHEMA);
 const err = (code) => Object.assign(new Error(code), { code });
@@ -147,7 +147,7 @@ export class Hub {
     const trip = this.get('SELECT 1 FROM delivery_trip_orders WHERE trip_id=? AND root_order_id=?', trip_id, order_id);
     if (!trip) throw err('PERMISSION_DENIED');                                  // hub: and the trip's rider = the caller
     if (mode === 'cash') throw err('PAYMENT_MODE_INVALID');
-    const same = this.get('SELECT * FROM delivery_door_payments WHERE root_order_id=? AND trip_id=?', order_id, trip_id);
+    const same = this.get("SELECT * FROM delivery_door_payments WHERE root_order_id=? AND trip_id=? ORDER BY source='rider' DESC, rowid LIMIT 1", order_id, trip_id);   // his own row first: a second payment has one of its own (v0.12, QA R-29)
     if (same) {                                                                 // DP-6, DP-9
       if (same.source === 'cashier' || (same.mode_id === mode && same.shown_minor === shown)) { if (ref) this.run('INSERT INTO door_payment_proofs (door_payment_id, reference, reference_key) VALUES (?,?,?) ON CONFLICT (door_payment_id) DO UPDATE SET reference=COALESCE(reference, excluded.reference), reference_key=COALESCE(reference_key, excluded.reference_key)', same.door_payment_id, ref, ref); return { changed: false, door_payment_id: same.door_payment_id }; }
       throw err('DELIVERY_STATE_CHANGED'); }
@@ -217,7 +217,7 @@ export class Hub {
       return a.cash_whose ? { to: a.cash_whose, cash_minor: x.amount_minor - x.used_minor, rider: x.rider_staff_id } : { ask_whose: true, to: null, cash_minor: x.amount_minor - x.used_minor }; }
     let row = this.get('SELECT * FROM delivery_door_payments WHERE door_payment_id=?', a.door_payment_id);
     if (!row) { if (!a.order_id) throw err('DOOR_PAYMENT_NOT_FOUND');                                                                      // row 10: nobody recorded it
-      const other = this.get('SELECT door_payment_id FROM delivery_door_payments WHERE root_order_id=? AND trip_id=?', a.order_id, a.trip_id); if (other) throw err('DELIVERY_ID_ALREADY_EXISTS');
+      const other = this.get("SELECT door_payment_id FROM delivery_door_payments WHERE root_order_id=? AND trip_id=? AND state NOT IN ('settled','closed')", a.order_id, a.trip_id); if (other) throw err('DELIVERY_ID_ALREADY_EXISTS');
       if (!this.get('SELECT 1 FROM delivery_trip_orders WHERE trip_id=? AND root_order_id=?', a.trip_id, a.order_id)) throw err('DOOR_PAYMENT_NOT_FOUND');
       row = { door_payment_id: a.door_payment_id, root_order_id: a.order_id, trip_id: a.trip_id, state: 'unmatched', to_customer_minor: 0, payment_id: null, isNew: true }; }
     const o = row.root_order_id, k = this.key(o), mode = a.mode ?? row.mode_id;
@@ -405,6 +405,11 @@ export function evening(seed, trace) {
   for (const o of orders) if (h.key(o.id).state === 'waiting') h.append([{ t: 'OrderCancelled', order_id: o.id }]);
   for (let i = 0; i < 6; i++) { for (const o of orders) { const k = h.key(o.id); if (k.state === 'came_back') { if (k.bag === 'waiting') h.confirmBag({ order_id: o.id, trip_id: k.trip_id, here: !o.ate, manager: true }); if (o.ate) attempt('correct', () => h.markDelivered({ order_id: o.id, trip_id: k.trip_id, after_came_back: true, by: 'desk' })); else { h.append([{ t: 'OrderCancelled', order_id: o.id }]); say('   cancelled', o.id); } } }
     settle('Owais', true); settle('Bilal', true); verify(true); returns(true); }
+  // v0.12, QA R-29: the customer paid once more on a trip whose payment counts or is closed. A random stream of its own, after everything else: the evening before it stays what it was
+  const r2 = rng(seed ^ 0x52323900); for (const o of orders) for (const w of [...o.real]) { if (o.known || r2() >= 0.2) continue;
+    const first = h.all('SELECT state FROM delivery_door_payments WHERE root_order_id=? AND trip_id=?', o.id, w.trip_id); if (!first.length || first.some((x) => !['settled', 'closed'].includes(x.state))) continue;
+    for (let n = r2() < 0.2 ? 2 : 1; n > 0; n--) { const mode = r2() < 0.5 ? w.mode : w.mode === 'jc' ? 'card' : 'jc', real = { n: 'N' + ++num, amt: o.due[mode] + (r2() < 0.2 ? 100 : 0), mode, trip_id: w.trip_id, order: o.id, back: 0, again: true };
+      truth.wallet.set(real.n, real); o.real.push(real); o.paid += real.amt; doReturn({ door_payment_id: h.id('DP'), order_id: o.id, trip_id: w.trip_id, mode, ref: real.n, seen: real.amt }, o, true); } }
 
   // ---- what must be true
   for (const o of orders) { const k = h.key(o.id), net = o.paid - o.back; if (!['settled', 'cancelled'].includes(k.state)) bad.push(`${o.id} is still ${k.state}`);
@@ -413,7 +418,7 @@ export function evening(seed, trace) {
     const wal = o.real[0], fair = !wal ? [o.due.cash] : [Math.min(wal.amt, o.due[wal.mode]), o.due.cash]; if (!fair.includes(net)) bad.push(`customer ${o.id} paid net ${net}, fair ${fair}`); }
   for (const x of ['Owais', 'Bilal']) { const unpaid = h.all('SELECT s.*, COALESCE(v.repaid_minor,0) AS rep FROM rider_settlements s LEFT JOIN rider_receivables v ON v.settlement_id=s.settlement_id AND v.kind=\'short\' WHERE s.rider=?', x).reduce((a, s) => a + s.short_minor - s.rep - s.short_used_minor, 0);
     const charges = h.all("SELECT * FROM rider_receivables WHERE kind='door_payment' AND lifted_at IS NULL AND rider_staff_id=?", x).reduce((a, c) => a + c.amount_minor - c.repaid_minor - c.covered_minor, 0);
-    let low = 0; for (const o of orders) for (const w of o.real) { const row = h.get('SELECT * FROM delivery_door_payments WHERE root_order_id=? AND trip_id=?', o.id, w.trip_id); if (row?.to_rider_minor !== undefined && row.returned_at && w.amt < o.due[w.mode] && o.ate && o.lowRider !== undefined) low += 0; if (w.amt < o.due[w.mode] && o.ate && row?.returned_alert_id && h.log.some((l) => l.includes(`"alert_id":"${row.returned_alert_id}"`) && l.includes('"to":"rider"')) && riderOfReturn(h, row) === x) low += o.due[w.mode] - w.amt; }
+    let low = 0; for (const o of orders) for (const w of o.real.filter((x) => !x.again)) { const row = h.get('SELECT * FROM delivery_door_payments WHERE root_order_id=? AND trip_id=? ORDER BY rowid LIMIT 1', o.id, w.trip_id); if (row?.to_rider_minor !== undefined && row.returned_at && w.amt < o.due[w.mode] && o.ate && o.lowRider !== undefined) low += 0; if (w.amt < o.due[w.mode] && o.ate && row?.returned_alert_id && h.log.some((l) => l.includes(`"alert_id":"${row.returned_alert_id}"`) && l.includes('"to":"rider"')) && riderOfReturn(h, row) === x) low += o.due[w.mode] - w.amt; }
     const holds = truth.pocket[x] + low; if (holds !== unpaid + charges) bad.push(`${x} holds ${truth.pocket[x]} (low ${low}), the books say short ${unpaid} + charge ${charges}`); }
   for (const s of h.all("SELECT s.short_minor - s.short_used_minor - v.repaid_minor AS unpaid, v.amount_minor - v.repaid_minor - v.written_off_minor - v.covered_minor AS open, v.written_off_minor AS wo FROM rider_settlements s JOIN rider_receivables v ON v.settlement_id=s.settlement_id AND v.kind='short'")) if (s.wo === 0 && s.open !== s.unpaid) bad.push(`a debt shows ${s.open} open, ${s.unpaid} is owed`);
   for (const s of ['Sana', 'Ali']) { const e = h.get('SELECT expected FROM shifts WHERE shift_id=?', s).expected; if (e !== truth.drawer[s]) bad.push(`drawer ${s} has ${truth.drawer[s]}, expected ${e}`); }
@@ -484,7 +489,13 @@ export function cases() {
     h.mayTakeOff(pay('D1')); h.append([{ t: 'ShiftClosed', shift_id: 'Sana' }]); no('its shift is closed: it stays on the bill', 'SHIFT_NOT_OPEN', () => h.mayTakeOff(pay('D1'))); });
   c((h) => { h.go('T1', 'Owais', 'D1'); h.jc('P1', 'D1', 'T1'); h.done('D1', 'T1'); h.pay('Owais', ['D1'], 1740, { seen_ids: ['P1'] }); const pid = h.get('SELECT payment_id FROM bill_payments').payment_id; h.mayTakeOff(pid);
     eq('his cash back', h.ret({ door_payment_id: 'P1', ref: 'N1', seen: 1580 }), ['rider', 1740]); no('that cash stays on the bill', 'DELIVERY_STATE_CHANGED', () => h.mayTakeOff(pid)); });
-  c((h) => { h.go('T1', 'Owais', 'D1'); h.done('D1', 'T1'); h.pay('Owais', ['D1'], 1740); eq('nobody recorded it', h.ret({ door_payment_id: 'NEW', order_id: 'D1', trip_id: 'T1', mode: 'jc', ref: 'N1', seen: 1580 }), ['rider', 1740]); no('a second row for the trip', 'DELIVERY_ID_ALREADY_EXISTS', () => h.askReturn({ door_payment_id: 'NEW2', order_id: 'D1', trip_id: 'T1', mode: 'jc', ref: 'N2', seen: 1580 })); });
+  c((h) => { h.go('T1', 'Owais', 'D1'); h.done('D1', 'T1'); h.pay('Owais', ['D1'], 1740); eq('nobody recorded it', h.ret({ door_payment_id: 'NEW', order_id: 'D1', trip_id: 'T1', mode: 'jc', ref: 'N1', seen: 1580 }), ['rider', 1740]); 
+    const more = (id, ref) => ({ door_payment_id: id, order_id: 'D1', trip_id: 'T1', mode: 'jc', ref, seen: 1580 });                                                                                         // v0.12, QA R-29: the first is closed, he paid again, and again
+    no('the first one\'s number', 'duplicate_reference', () => h.askReturn(more('NEW2', 'N1'))); eq('a second one', h.ret(more('NEW2', 'N2')), ['customer', 1580]); eq('a third one', h.ret(more('NEW3', 'N3')), ['customer', 1580]); });
+  c((h) => { h.go('T1', 'Owais', 'D1'); h.jc('P1', 'D1', 'T1'); h.done('D1', 'T1'); const more = { door_payment_id: 'NEW2', order_id: 'D1', trip_id: 'T1', mode: 'jc', ref: 'N2', seen: 1580 };
+    h.pay('Owais', ['D1'], 1740, { seen_ids: ['P1'] }); no('the first is not answered yet: that row', 'DELIVERY_ID_ALREADY_EXISTS', () => h.askReturn(more)); });
+  c((h) => { h.go('T1', 'Owais', 'D1'); h.jc('P1', 'D1', 'T1'); h.done('D1', 'T1'); h.pay('Owais', ['D1'], 0, { seen_ids: ['P1'], ticks: [tick('D1', 'P1', 'N1')] });                                           // D123: the first counts
+    eq('paid twice on one trip', h.ret({ door_payment_id: 'NEW2', order_id: 'D1', trip_id: 'T1', mode: 'jc', ref: 'N2', seen: 1580 }), ['customer', 1580]); });
   return out;
 }
 

@@ -125,7 +125,8 @@ export const CloseDoorPayment = defineCommand({
       values,
       details,
       display,
-      dedupe_key: door !== null ? `door:${plan.order_id}:${door.trip_id}` : 'receivable_id' in p.target ? `charge:${p.target.receivable_id}` : `extra:${'extra_settlement_id' in p.target ? p.target.extra_settlement_id : ''}:${plan.order_id}`,
+      // "too much" on a counted payment is its own question, beside a second payment of that trip (QA R-29)
+      dedupe_key: door !== null ? (door.known ? `door:${door.door_payment_id}` : `door:${plan.order_id}:${door.trip_id}`) : 'receivable_id' in p.target ? `charge:${p.target.receivable_id}` : `extra:${'extra_settlement_id' in p.target ? p.target.extra_settlement_id : ''}:${plan.order_id}`,
       requester_staff_id: staff_id,
       // nobody approves cash to himself
       request: plan.rider_staff_id === null ? {} : { beneficiary_staff_id: plan.rider_staff_id },

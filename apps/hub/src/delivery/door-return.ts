@@ -73,6 +73,7 @@ interface DoorRow {
   key_trip: string | null;
   trip_id: string | null;
   trip_rider: string | null;
+  /** a payment of that trip that is still to answer; one that counts or is closed does not stop a second one (QA R-29) */
   other_id: string | null;
   row_id: string | null;
   row_state: string | null;
@@ -107,7 +108,7 @@ const PAYMENTS = `(SELECT json_group_array(json_object('id', p.payment_id, 'bill
 const DOOR = `
 SELECT k.root_order_id, k.state, k.trip_id AS key_trip, k.settled_via, o.token, o.business_date,
   t.trip_id, t.rider_staff_id AS trip_rider,
-  (SELECT x.door_payment_id FROM delivery_door_payments x WHERE x.bill_key = k.bill_key AND x.trip_id = @trip_id) AS other_id,
+  (SELECT x.door_payment_id FROM delivery_door_payments x WHERE x.bill_key = k.bill_key AND x.trip_id = @trip_id AND x.state NOT IN ('settled', 'closed') LIMIT 1) AS other_id,
   d.door_payment_id AS row_id, d.state AS row_state, d.mode_id AS row_mode, d.seen_minor AS row_seen, COALESCE(d.owed_minor, 0) AS owed_minor, d.payment_id, COALESCE(d.to_customer_minor, 0) AS to_customer_minor,
   so.settlement_id, so.trip_id AS settle_trip, so.booked, so.dues_json, so.cash_back_at, so.payment_id AS settle_payment,
   (SELECT bp.bill_id FROM bill_payments bp WHERE bp.payment_id = so.payment_id) AS settle_bill,

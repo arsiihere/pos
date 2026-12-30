@@ -27,7 +27,8 @@ export const RecordDoorPaymentPayload = z
   })
   .strict();
 
-// 1: the key; the asked trip with this order in it; the row of this order and trip; what the id already names; how the
+// 1: the key; the asked trip with this order in it; the row of this order and trip (his own, else the first: a second payment
+// the customer made has a row of its own, §6.4 #17); what the id already names; how the
 // order was booked at its last rider settle
 const READ = `
 SELECT k.state, k.trip_id,
@@ -39,7 +40,7 @@ SELECT k.state, k.trip_id,
   FROM delivery_keys k
   LEFT JOIN delivery_trip_orders o ON o.root_order_id = k.root_order_id AND o.trip_id = @trip_id
   LEFT JOIN delivery_trips t ON t.trip_id = o.trip_id
-  LEFT JOIN delivery_door_payments r ON r.bill_key = k.bill_key AND r.trip_id = @trip_id
+  LEFT JOIN delivery_door_payments r ON r.door_payment_id = (SELECT y.door_payment_id FROM delivery_door_payments y WHERE y.bill_key = k.bill_key AND y.trip_id = @trip_id ORDER BY y.source = 'rider' DESC, y.recorded_at, y.door_payment_id LIMIT 1)
  WHERE k.root_order_id = @order_id`;
 
 interface Row {

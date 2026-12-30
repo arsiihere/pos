@@ -28,6 +28,8 @@ interface Money {
   amt: number;
   mode: 'jc' | 'card';
   trip_id: string;
+  /** paid once more on a trip whose payment counts or is closed (QA R-29) */
+  again?: boolean;
 }
 export interface Door {
   id: string;
@@ -466,8 +468,8 @@ class Evening {
       for (const c of o.cashTo) this.move(this.pocket, RIDER[c.rider]!, o.due.cash * P);
       const back = returned.filter((r) => r.order_id === id && r.to === 'customer').reduce((a, r) => a + r.cash_minor, 0);
       const net = o.paid * P - back;
-      for (const w of o.real) {
-        const row = all<{ door_payment_id: string }>('SELECT door_payment_id FROM delivery_door_payments WHERE root_order_id = ? AND trip_id = ?', id, this.id(w.trip_id))[0];
+      for (const w of o.real.filter((x) => x.again !== true)) {
+        const row = all<{ door_payment_id: string }>('SELECT door_payment_id FROM delivery_door_payments WHERE root_order_id = ? AND trip_id = ? ORDER BY rowid', id, this.id(w.trip_id))[0];
         const r = row === undefined ? undefined : returned.find((x) => x.door_payment_id === row.door_payment_id && x.to === 'rider');
         // 12-Q68: what the customer sent too little is the rider's loss, not a debt in the books
         if (r !== undefined && w.amt < o.due[w.mode] && o.ate) this.move(low, r.rider_staff_id!, (o.due[w.mode] - w.amt) * P);

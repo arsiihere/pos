@@ -2,7 +2,10 @@
 // K-2, B-2). §10.1 test R8, R8b's fixed cases on the real commands, R9 (numbers) and R17 at a return. Every test ends with R15: a
 // rebuild from the events = live, and with the drawers: expected cash = every rupee in and out.
 import { MANAGER_REQUEST_KINDS } from '@pos/domain';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { runMigrations } from '../../src/db/migrate';
 import { purgeReturnRequests, RETURN_REQUEST_KEEP_MS } from '../../src/delivery/door-return';
 import { DELIVERY_TABLES } from '../../src/delivery/projection';
 import type { Reply } from '../customers/fixtures';
@@ -464,6 +467,117 @@ describe('[12r R8] row 10: nobody recorded it', () => {
     ok(await d.tap(a, { id: tapped, shown_minor: jc }));
     expect(code(await d.answer(alert_id))).toMatchObject({ code: 'DELIVERY_ID_ALREADY_EXISTS', door_payment_id: tapped });
     expect(d.door(id)).toBeUndefined();
+  });
+});
+
+// ⚠️ v0.12 second round (QA R-29): §3.7a rows 4 and 7 for a payment of the same trip as one that already counts or is closed
+describe('[12r R-29] the customer paid a second time on the same trip', () => {
+  const rows = (order_id: string) => d.db().prepare('SELECT door_payment_id, state, to_customer_minor, to_rider_minor FROM delivery_door_payments WHERE root_order_id = ? ORDER BY recorded_at, door_payment_id').all(order_id) as Array<{ door_payment_id: string; state: string; to_customer_minor: number; to_rider_minor: number }>;
+  /** D123 as QA did it: tapped, in the account, settled by it */
+  const counted = async (seen_over = 0): Promise<Bag & { id: string; jc: number; reference: string }> => {
+    const b = await d.out();
+    const [id, reference, jc] = [ulid(), ref(), d.price(b.order_id, JC)];
+    ok(await d.tap(b, { id, reference }));
+    ok(await d.done(b));
+    ok(await d.settle([b.order_id], 0, { door_paid: [{ order_id: b.order_id, door_payment_id: id, mode_id: JC, reference, seen_minor: jc + seen_over }], door_payments_seen: [id] }));
+    return { ...b, id, jc, reference };
+  };
+  const second = (b: Bag, id = ulid()) => ({ door_payment_id: id, order_id: b.order_id, trip_id: b.trip_id });
+
+  it('the first counts: a second one by another wallet goes back to the customer, a row of its own; the drawer; the phone still shows the rider his own tap', async () => {
+    const a = await counted();
+    const before = d.expected();
+    const id = ulid();
+    const found = { mode_id: EP, reference: ref(), seen_minor: 157_500 };
+    const alert_id = await d.askId(second(a, id), found);
+    expect(rows(a.order_id)).toHaveLength(1); // nothing before the approval
+    const r = ok(await d.answer(alert_id));
+    expect(r.events.filter((e) => e.event_type.startsWith('Door'))).toMatchObject([
+      { event_type: 'DoorPaymentRecorded', payload: { door_payment_id: id, trip_id: a.trip_id, mode_id: EP, state: 'unmatched', reason: 'paid', source: 'cashier' } },
+      { event_type: 'DoorPaymentReturned', payload: { door_payment_id: id, to: 'customer', cash_minor: 157_500, state_after: 'closed' } },
+    ]);
+    expect(d.expected()).toBe(before - 157_500);
+    expect(d.door(a.id)).toMatchObject({ state: 'settled', owed_minor: 0, to_customer_minor: 0 });
+    expect(d.door(id)).toMatchObject({ state: 'closed', to_customer_minor: 157_500, to_rider_minor: 0 });
+    // every read that takes one row for an order and a trip takes his own
+    const trips = (await d.h.query(d.phone(), 'my-trips', {})).body.data as { trips: Array<{ stops: Array<{ order_id: string; door_payment: { door_payment_id: string } | null }> }> };
+    for (const s of trips.trips.flatMap((x) => x.stops).filter((x) => x.order_id === a.order_id)) expect(s.door_payment?.door_payment_id).toBe(a.id);
+    expect(ok(await d.tap(a, { id: a.id, shown_minor: a.jc })).result).toMatchObject({ changed: false, door_payment_id: a.id, state: 'settled' });
+    expect(ok(await d.tap(a, { shown_minor: a.jc })).result).toMatchObject({ changed: false, door_payment_id: a.id });
+    expect(rows(a.order_id)).toHaveLength(2);
+  });
+
+  it('asked twice: one request and one row; its number, and the first one\'s, count once', async () => {
+    const a = await counted();
+    const [id, reference] = [ulid(), ref()];
+    const found = { mode_id: EP, reference, seen_minor: 157_500 };
+    const alert_id = await d.askId(second(a, id), found);
+    expect(ok(await d.ask(second(a, id), found)).result).toEqual({ pending: { alert_id }, already_asked: true });
+    expect(ok(await d.ask(second(a), { mode_id: EP, reference: ref(), seen_minor: 100 })).result).toEqual({ pending: { alert_id }, already_asked: true });
+    ok(await d.answer(alert_id));
+    expect(ok(await d.ask(second(a, id), found)).result).toEqual({ changed: false });
+    expect(code(await d.ask(second(a), found))).toMatchObject({ code: 'PAYMENT_REFERENCE_DUPLICATE' });
+    expect(code(await d.ask(second(a), { ...found, mode_id: JC, reference: a.reference }))).toMatchObject({ code: 'PAYMENT_REFERENCE_DUPLICATE' });
+    expect(rows(a.order_id)).toHaveLength(2);
+  });
+
+  it('three payments: each one more goes back to the customer', async () => {
+    const a = await counted();
+    expect(await d.giveBack(second(a), { mode_id: EP, reference: ref(), seen_minor: 157_500 })).toMatchObject({ to: 'customer', cash_minor: 157_500 });
+    expect(await d.giveBack(second(a), { mode_id: JC, reference: ref(), seen_minor: 20_000 })).toMatchObject({ to: 'customer', cash_minor: 20_000 });
+    expect(rows(a.order_id).map((x) => [x.state, x.to_customer_minor])).toEqual([['settled', 0], ['closed', 157_500], ['closed', 20_000]]);
+  });
+
+  it('the first is closed, its cash went back to the rider: the second is the customer\'s; the first number stays used', async () => {
+    const a = await booked();
+    const reference = ref();
+    expect(await d.giveBack({ door_payment_id: a.id }, { reference, seen_minor: a.jc })).toMatchObject({ to: 'rider', cash_minor: a.cash });
+    expect(code(await d.ask(second(a), { mode_id: JC, reference, seen_minor: a.jc }))).toMatchObject({ code: 'PAYMENT_REFERENCE_DUPLICATE' });
+    expect(await d.giveBack(second(a), { mode_id: EP, reference: ref(), seen_minor: a.jc })).toMatchObject({ to: 'customer', cash_minor: a.jc, state_after: 'closed' });
+    expect(rows(a.order_id).map((x) => [x.state, x.to_rider_minor, x.to_customer_minor])).toEqual([['closed', a.cash, 0], ['closed', 0, a.jc]]);
+  });
+
+  it('the order came back and the first was given back: so is the second (row 4)', async () => {
+    const b = await d.out();
+    const id = ulid();
+    ok(await d.tap(b, { id }));
+    ok(await d.back(b));
+    const jc = d.price(b.order_id, JC);
+    expect(code(await d.ask(second(b), { mode_id: EP, reference: ref(), seen_minor: jc }))).toMatchObject({ code: 'DELIVERY_ID_ALREADY_EXISTS', door_payment_id: id }); // still open: that row first
+    ok(await d.shift().then(() => d.giveBack({ door_payment_id: id }, { reference: ref(), seen_minor: jc })).then(() => ({ status: 200 }) as Reply));
+    expect(await d.giveBack(second(b), { mode_id: EP, reference: ref(), seen_minor: jc })).toMatchObject({ to: 'customer', cash_minor: jc });
+  });
+
+  it('"too much" on the first waits for the manager: the second has a request of its own', async () => {
+    const a = await counted(20_000);
+    const much = await d.askId({ door_payment_id: a.id });
+    const more = await d.askId(second(a), { mode_id: EP, reference: ref(), seen_minor: 157_500 });
+    expect(more).not.toBe(much);
+    expect(ok(await d.ask({ door_payment_id: a.id })).result).toEqual({ pending: { alert_id: much }, already_asked: true });
+    ok(await d.answer(more));
+    ok(await d.answer(much));
+    expect(rows(a.order_id).map((x) => [x.state, x.to_customer_minor])).toEqual([['settled', 20_000], ['closed', 157_500]]);
+  });
+
+  it('0060 on a hub with rows from before it: the same rows, the same drawer', async () => {
+    await counted(20_000);
+    const b = await booked();
+    await d.giveBack({ door_payment_id: b.id }, { reference: ref(), seen_minor: b.jc });
+    ok(await d.tap(await d.out(), { id: ulid() }));
+    const all = () => JSON.stringify(DELIVERY_TABLES.map((t) => [t, d.db().prepare(`SELECT * FROM ${t} ORDER BY 1, 2`).all()]));
+    const [before, drawer] = [all(), d.expected()];
+    // the table as 0056 made it, with its rows, and 0060 not run yet
+    const dir = fileURLToPath(new URL('../../src/db/migrations/', import.meta.url));
+    const old = /CREATE TABLE delivery_door_payments [\s\S]*?\n\);/.exec(readFileSync(`${dir}0056_rider_money.sql`, 'utf8'))![0];
+    expect(old).toContain('UNIQUE (bill_key, trip_id)');
+    const cols = (d.db().pragma('table_info(delivery_door_payments)') as Array<{ name: string }>).map((c) => c.name).join(', ');
+    d.db().exec(`CREATE TEMP TABLE keep AS SELECT * FROM delivery_door_payments; DROP TABLE delivery_door_payments; ${old} INSERT INTO delivery_door_payments (${cols}) SELECT ${cols} FROM keep; DROP TABLE keep; DELETE FROM migration_checksums WHERE version = 60;`);
+    d.db().pragma('user_version = 59');
+    expect((await runMigrations(d.db(), { dir, clock: d.h.hub.clock })).applied).toEqual(['0060_door_payments_per_trip.sql']);
+    expect(d.db().prepare('SELECT COUNT(*) FROM delivery_door_payments').pluck().get()).toBe(0);
+    d.h.hub.deps.projections.catchUp(d.db(), 'branch-1');
+    expect(all()).toBe(before);
+    expect(d.expected()).toBe(drawer);
   });
 });
 
