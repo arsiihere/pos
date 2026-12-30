@@ -85,6 +85,16 @@ M-1 to M-4 are repaired on `fix/02q-old-faults`, commit **`7e10c6c91923`**; M-5 
 
 ## Phase 6, the fixer
 
+**KIT READY, normal day without QR, 30 Dec 2026, 14:35, at `0515f1ff6e76`.** A new restaurant (the old data cannot be read), Table QR never saved, `guest.enabled` false. Looked at before it was given: the guest port refuses on the server's address and on 127.0.0.1, every `qr_` table and `table_qr_codes` are empty, all devices and the owner app open. The bugs of this round are N-1, N-2 ...
+
+**The whole run of the old build (`362f0573d`, without the new `main`), stopped at your word of 15:00:**
+
+- **Typecheck, lint, all unit tests: green.** Client and packages 8,569, cloud 1,258, hub 6,879 passed (1 todo, 3 skipped).
+- **Browser files, all 15 parts and the owner audit ran:** 910 passed, 2 failed, 3 behind the first did not run. Of the day close only English at 600 min ran (4 passed); English 30 and both Urdu did not.
+- `05-desk-qa24` (kiosk): `EADDRINUSE`, two programs took the same port; run once more alone: 4 of 4.
+- `02b-qa25t-layout`, Urdu 1000 x 528: "Family 1" spills out of its box in Open orders; red twice. `main` has the repair since #755 (`7ca1d4424`, `oo__id long`), it came in with your merge; **not run again on the merged build**, the PR's CI will.
+- So **not "WHOLE RUN GREEN"**: it was stopped, and nothing of it says anything about the merged build.
+
 **J-1, J-2, J-3 of the joint round are repaired, commit `c647cc57b2fa`, 30 Dec 2026. FOR THE LEAD: please name it to line B, its QA looks at the three.** Tests first, each seen red on the old code.
 
 | Bug | Class | Repair |
