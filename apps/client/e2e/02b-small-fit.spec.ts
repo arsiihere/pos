@@ -94,3 +94,50 @@ test('[03b LF-3] the kitchen\'s "not started" lines are as tall as their words, 
   for (let i = 1; i < seen.length; i += 1) expect(seen[i]!.top).toBeGreaterThanOrEqual(seen[i - 1]!.bottom);
   await k.context.close();
 });
+
+/** the rows of text in an element: the different tops of its words */
+const rows = (el: Element) => {
+  const words = document.createRange();
+  words.selectNodeContents(el);
+  return [...words.getClientRects()].filter((r) => r.width > 0).reduce<number[]>((tops, r) => (tops.some((t) => Math.abs(t - (r.top + r.height / 2)) < 12) ? tops : [...tops, r.top + r.height / 2]), []).length;
+};
+
+test('[02b LF-4] Urdu floor: a free table reads "free" and under it its seats on one row', async ({ browser }) => {
+  g = await bootDineHub();
+  const s = await ui.screenOn(browser, g.baseURL, g.tablet1, { viewport: { width: 1280, height: 800 }, lang: 'ur' });
+  await ui.signIn(s.page, 'Bilal', PEOPLE.bilal.pin);
+  await s.page.evaluate((id) => (window.location.hash = `#/tables?floor=${id}`), floorOf('T1'));
+  const seats = s.page.locator('.dn-t--free .dn-t__n');
+  await expect(seats.first()).toBeVisible();
+  for (const [width, height] of [[1280, 800], [800, 1280], [1000, 528]] as const) {
+    await s.page.setViewportSize({ width, height });
+    await s.page.waitForTimeout(300);
+    const all = await seats.evaluateAll((els) => els.map((el) => ({ text: el.textContent, wide: el.scrollWidth > el.clientWidth + 1, room: parseFloat(getComputedStyle(el).lineHeight) / parseFloat(getComputedStyle(el).fontSize) })));
+    await s.page.screenshot({ path: test.info().outputPath(`floor-${width}.png`) });
+    expect(all.filter((x) => x.wide || x.room < 1.7), `${width} x ${height}`).toEqual([]);
+    for (const el of await seats.all()) expect(await el.evaluate(rows), `${width} x ${height}`).toBe(1);
+  }
+  await s.context.close();
+});
+
+test('[05 PC-9] the open bill at the desk: a weight and its unit stay on one row beside the name, English and Urdu', async ({ browser, request }) => {
+  g = await bootDineHub();
+  const bilal = new Api(g, 'bilal', g.tablet1);
+  const weights = [500, 1_250, 12_250];
+  await bilal.command(request, 'SubmitOrder', { order_id: 'PC9', order_type: 'dine_in', open_table: { table_id: tableId('T1'), party_size: 2 }, lines: weights.map((_, i) => ({ order_item_id: `PC9-${i}`, item_id: itemId('Fish (per kg)'), quantity: 1 })) });
+  for (const [i, grams] of weights.entries()) await bilal.command(request, 'SetLineWeight', { order_item_id: `PC9-${i}`, quantity: grams });
+  for (const lang of ['en', 'ur'] as const) {
+    const s = await ui.screenOn(browser, g.baseURL, g.counter1, { viewport: { width: 1316, height: 898 }, lang });
+    await ui.signIn(s.page, PEOPLE.sana.name, PEOPLE.sana.pin);
+    await s.page.evaluate(() => (window.location.hash = '#/bills'));
+    await s.page.locator('.dk-row', { hasText: 'T1' }).first().click();
+    const q = s.page.locator('.dk-ln .q');
+    await expect(q).toHaveCount(3);
+    await s.page.screenshot({ path: test.info().outputPath(`bill-${lang}.png`) });
+    for (const el of await q.all()) {
+      expect(await el.evaluate(rows), `${lang}: ${await el.textContent()}`).toBe(1);
+      expect(await el.evaluate((x) => x.getBoundingClientRect().width >= x.scrollWidth - 1)).toBe(true);
+    }
+    await s.context.close();
+  }
+});
