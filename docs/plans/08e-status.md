@@ -72,12 +72,12 @@ No bug marked "looks" was left open from 8A or 8B: all of P8B-01 to P8B-48 and 8
 | P9-26 | A, 9 (C-9, t-51), looks | CLOSED on build 6 | A form that was changed and then deleted while it was filled still said "send again" above "no longer used" |
 | P9-27 | A, 9 (C-9, t-51), looks | CLOSED on build 7 | The same when nothing of the form was sent that day: the page said "There is no such form for this day" |
 | P9-28 | A, 8C (O-48), looks | CLOSED on build 8 | "One thing now": "Keep 20 pieces" counted, but the button did not look chosen |
-| P9-29 | older page (05, My shift at 390, English), looks | after 9, not built | "Supplier: …" runs under its amount, and "Cash / 2 payments" under "amount shows after you count"; the amounts can be read and are right |
+| P9-29 | older page (05, My shift at 390, English), looks | built after 9, READY-TO-RETEST | "Supplier: …" runs under its amount, and "Cash / 2 payments" under "amount shows after you count"; the amounts can be read and are right |
 | P9-30 | older page (05, Today so far), a wrong number | CLOSED on build 8 | "Petty cash · 1" stood there for two payments: the report's rows are a category and a kind, not payments. The lead's ruling: the amount alone, also for "Petty cash in". The money was right. After 9: the true count (an additive field in the report and in `ZReportIssued`, a version of 05) |
 | P9-31 | older page (01b, People), wording | after 9, not built | The box "What Bilal can do" says "Nothing allowed yet" for a store keeper: the stock rights come from the tablet's Inventory screen (08 S1b-1), and the box counts only what the role gives |
 | P9-32 | A, 9 (C-26, picture 88), looks | CLOSED on build 8 | The line of the closing forms on "Close the day" was white with an amber mark; the whole line is amber now |
-| P9-33 | A, 9 (§8.1), wording | after 9, FIRST on the list | Owner app: after a save, another form is opened and left with "Discard changes": the old "Saved" stands above the list again. The data is right. The fix and its test are ready in a local commit of the fixer, not in the build |
-| P9-34 | older page (owner app, Billing at 390, Urdu), looks | after 9, not built | The add button for bank / Raast stands about 2 px over the edge of its card |
+| P9-33 | A, 9 (§8.1), wording | built after 9, READY-TO-RETEST | Owner app: after a save, another form is opened and left with "Discard changes": the old "Saved" stands above the list again. The data is right. Now it ends when a form is opened |
+| P9-34 | older page (owner app, Billing at 390, Urdu), looks | built after 9, READY-TO-RETEST | The add button for bank / Raast stands about 2 px over the edge of its card |
 
 Checks: failing tests first (domain and cloud); typecheck; lint; 104 tests of purchase, stock money, ordering and the page. Open decisions: none, the next is D-13.
 
@@ -113,6 +113,8 @@ Build 2 (`1b4f332c7`, P9-02 to P9-05): failing tests first; typecheck; lint; the
 New migrations of 8C and 9: cloud `0046_keep_days`, `0047_forms`; the round changed none.
 
 **After 9, looks and wording, in this order:** P9-33 first (an old "Saved" comes back in the owner app; the fix and its test are ready, not in the build); P9-31 (the words are the lead's); P9-29; P9-34; and from P9-30 the true number of petty cash payments. P9-25 belongs to the Urdu task.
+
+**The batch "after 9", 2026-12-30, on the lane after PR #761 (`776b1a9b3`):** P9-33, P9-29, P9-34, the lead's word. Each had a failing test first: P9-33 a test of the page; P9-29 a browser check of My shift at 390 with long names and amounts (`05-desk-qa19`; the advance's row had the same fault and is repaired with it); P9-34 a new file of the owner app's audit (`billing-methods`). Checks: typecheck; lint; 6,588 tests of the ui-kit, `apps/client/test`, the owner app, billing and desk; the owner app's audit 296; `05-desk-qa19` and `05-desk-qa6*` on the kiosk 29. No text, no event, no migration changed; `ur.ts` is untouched. Not started: P9-31 and the petty cash count.
 
 ## Phase 8B: DONE list
 
