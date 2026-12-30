@@ -93,6 +93,7 @@ A finding marked **money** (money, permission, customer data) stands on **FOR RE
 - R-34 NOTE: yours, money. One report for screen and paper: the printed X is built by the same function as the screen's (`xReport`), then it has riders, deliveries open, wallets to verify, "Door payment returned" and "{mode} proved later"; the screen gets the two door lines too, and "not received" by who carries it. Compare the Z's paper with its screen the same way and say what you found. Paper goldens in both widths; a day without delivery prints as today
 - R-35 NOTE: yours: 12r v0.12 DP-12, second round. Names on the log and the trail, "Not received" on its own line, one payment counted once by the answer that stands. D80, received in the end, counts nothing. "Rs 0" at "Rider's charge taken off": show what was taken off (Rs 1,740) and, when he had repaid some, "Rs 500 owed back to him". The cash given back for door payments and the riders' charges join "Every money change". Old rows show what they have
 - ALL NOTE: fixer, order: R-25, R-29, R-30, R-34, R-35, R-33.
+- R-30 NOTE: before you build it, read `main` 33f19b1be: `f532887aa` and `aafb61115` changed the same part of DeskScreen.tsx (give-back, removal from the cashier's desk). Do not merge `main` in now. Build it so that it fits theirs, and write in the finding whether `main` has the bug still.
 
 <!-- kit: everything below is written by kit.sh sync -->
 
