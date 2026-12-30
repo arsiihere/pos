@@ -50,10 +50,10 @@ const BOARD = {
   paused_areas: [],
 };
 
-function harness(o: { on?: boolean; may?: (p: string) => boolean; live?: () => unknown; pages?: Record<string, { data: RiderTripList; next_cursor: string | null }>; portrait?: boolean } = {}) {
+function harness(o: { app?: boolean; on?: boolean; may?: (p: string) => boolean; live?: () => unknown; pages?: Record<string, { data: RiderTripList; next_cursor: string | null }>; portrait?: boolean } = {}) {
   const live = createLiveBus();
   const reads: string[] = [];
-  const snapshot = { delivery: { areas: [], ...(o.on === false ? {} : { rider_tracking_enabled: true }) } };
+  const snapshot = { delivery: { rider_app_enabled: o.app ?? true, areas: [], ...(o.on === false ? {} : { rider_tracking_enabled: true }) } };
   const shell = {
     device: { token: 'tok', id: 'DV1', type: 'cashier_kiosk' },
     meta: { branchName: 'Arif Chatkhara' },
@@ -107,6 +107,12 @@ describe('[12r §8.3] the board as a map', () => {
     await render(h, <DeliveryBoard />);
     expect(q('[data-seg="map"]')).toBeNull();
     expect(h.reads.filter((r) => r.includes('rider'))).toEqual(['/queries/rider-trips']);
+  });
+
+  it('[SW-3] the rider app off, a trail still kept: no Map, and nothing is asked', async () => {
+    const h = harness({ app: false, on: false, pages: { '': { data: { today: '2026-12-29', kept: true, trips: [row('T1')] }, next_cursor: null } } });
+    await render(h, <DeliveryBoard />);
+    expect([q('[data-seg="map"]'), h.reads.filter((r) => r.includes('rider'))]).toEqual([null, []]);
   });
 
   it('[12-Q69] tracking off while a trail is kept: Map shows the trips only, and nothing asks where the riders are', async () => {

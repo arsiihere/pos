@@ -9,9 +9,9 @@ import { useShell } from '../../../shell/hooks';
 import { money } from '../../money';
 import { DoorPicture } from './DoorPicture';
 import type { RiderCashDelivery } from './model';
-import { doorDue, doorModesOf, numberError, toggleExtra, type DoorAsk, type DoorTick, type ExtraChoice, type ExtraNamed, type NumberMode } from './settle-model';
+import { doorDue, doorModesOf, numberError, toggleExtra, type DoorAsk, type DoorTick, type ExtraChoice, type ExtraNamed, type NumberMode } from './door-settle-model';
 
-// 12r v0.10 §3.7 DP-5, DP-16, §3.8 PH-4 (frames DoorCheck, ExtraFor): the sheets RiderSettle opens in its place: the number and the
+// 12r v0.10 §3.7 DP-5, DP-16, §3.8 PH-4 (frames DoorCheck, ExtraFor): the sheets DoorSettle opens in its place: the number and the
 // amount she saw in the account, the customer's picture, and "Which order is this Rs 1,740 for?".
 
 export function Sheet(p: { id: string; title: string; sub?: string; onClose(): void; children: ReactNode; foot: ReactNode; back?: string }) {

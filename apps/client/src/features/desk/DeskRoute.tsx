@@ -8,7 +8,7 @@ import type { BillingTransport } from '../billing/api';
 import type { LiveBus } from '../staff/shell/live';
 import { DeskScreen } from './DeskScreen';
 import { DeskRiders } from '../staff/orders/delivery/cash/DeskRiders';
-import type { OwnSettle } from '../staff/orders/delivery/cash/RiderSettle';
+import type { OwnSettle } from '../staff/orders/delivery/cash/DoorSettle';
 import { DeskSuppliers } from '../suppliers/DeskSuppliers';
 import { ridersOnDesk } from '../staff/orders/delivery/cash/model';
 import { liveDesk } from './data/live';

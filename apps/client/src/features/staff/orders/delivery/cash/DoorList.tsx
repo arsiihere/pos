@@ -14,7 +14,8 @@ import { pictureDue, usePictureDue } from './use-picture-due';
 import { amountText, FoundFields, isMuch, MuchSheet, Sheet } from './DoorSheets';
 import { amountOf, doorError, doorListApi, listed, needOf, newPayment, type AskReturn, type DoorPayment, type DoorTransport, type ReturnTarget } from './door-list-model';
 import type { GiveBack, RiderCash } from './model';
-import { numberError, type NumberMode } from './settle-model';
+import { numberError, type NumberMode } from './door-settle-model';
+import { riderAppOn } from '../shared/rider-app';
 import { DoorAnswers } from './DoorReturnWatch';
 import { doorAsks, useDoorAsks } from './door-asks';
 
@@ -49,6 +50,8 @@ interface Asking {
 export function DeskDoorPayments(p: { riders: readonly RiderCash[]; onSettle(rider: RiderCash): void; onChanged(): void }) {
   const shell = useShell();
   const api = useMemo(() => doorListApi(shell.api as unknown as DoorTransport), [shell.api]);
+  // ⚠️ 12r v0.12 SW-4: with the rider app off this stays only while something in it still needs somebody
+  const app = riderAppOn(shell.config.snapshot());
   const [open, setOpen] = useState(false);
   const [rows, setRows] = useState<DoorPayment[] | null>(null);
   const [cursor, setCursor] = useState<string | null>(null);
@@ -65,7 +68,7 @@ export function DeskDoorPayments(p: { riders: readonly RiderCash[]; onSettle(rid
   const load = useCallback(async (): Promise<DoorPayment[] | null> => {
     const all: DoorPayment[] = [];
     let next: string | null = null;
-    for (let i = 0; i < pages.current; i++) {
+    for (let i = 0; !app || i < pages.current; i++) {
       const r: Awaited<ReturnType<typeof api.page>> | null = await api.page(next).catch(() => null);
       if (r === null || !r.ok) {
         setFailed(true);
@@ -81,12 +84,12 @@ export function DeskDoorPayments(p: { riders: readonly RiderCash[]; onSettle(rid
     return all;
   }, [api]);
   useEffect(() => {
-    if (!open) return;
+    if (!open && app) return;
     void load();
     return shell.live.subscribe((m) => {
       if (m.kind === 'delivery_board_changed' || m.kind === 'reconnect' || m.kind === 'visible') void load();
     });
-  }, [open, load, shell.live]);
+  }, [open, app, load, shell.live]);
 
   const modes = shell.config.snapshot()?.billing?.payment_modes ?? [];
   const modeName = (id: string) => modes.find((x) => x.mode_id === id)?.name ?? id;
@@ -188,7 +191,8 @@ export function DeskDoorPayments(p: { riders: readonly RiderCash[]; onSettle(rid
       </span>
     </button>
   );
-  if (!open) return button;
+  const left = own.length > 0 || waiting.length > 0 || said.length > 0 || (rows ?? []).some((x) => needOf(x) !== 'done');
+  if (!open) return app || left ? button : null;
   if (asked !== null)
     return (
       <>
@@ -235,10 +239,12 @@ export function DeskDoorPayments(p: { riders: readonly RiderCash[]; onSettle(rid
         onClose={() => setOpen(false)}
         back={t('ds.close')}
         foot={
-          <button type="button" className="tk-btn tk-btn--lg" data-door-nobody="" onClick={() => setFinding(true)}>
-            <Ico n="search" />
-            {t('dpay.nobody')}
-          </button>
+          app && (
+            <button type="button" className="tk-btn tk-btn--lg" data-door-nobody="" onClick={() => setFinding(true)}>
+              <Ico n="search" />
+              {t('dpay.nobody')}
+            </button>
+          )
         }
       >
         <div className="dl-dp" data-door-list="">

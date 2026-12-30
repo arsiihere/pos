@@ -30,6 +30,7 @@ import { useCashPermit, useDeliveryCard } from '../intake/use-intake';
 import type { CartDelivery } from '../shared/intake-model';
 import { OrderRiderLine } from '../map/RiderLine';
 import { riderCashApi } from '../cash/api';
+import { riderAppOn, useRiderApp } from '../shared/rider-app';
 import { deliveryDetailApi } from './api';
 import { PaidCancel } from './PaidCancel';
 import type { BillView } from '../../../../billing/contracts';
@@ -63,7 +64,7 @@ export interface DeliveryDrawerProps {
 }
 
 /** what a dish costs now: a free one costs nothing (12r QA R-55) */
-const lineCost = (l: SeatingLine): number => (l.line_total_minor === null || l.units === 0 ? 0 : Math.round((l.line_total_minor * Math.max(0, l.live_units - l.comped_units)) / l.units));
+const lineCost = (l: SeatingLine, app: boolean): number => (l.line_total_minor === null || l.units === 0 ? 0 : Math.round((l.line_total_minor * Math.max(0, l.live_units - (app ? l.comped_units : 0))) / l.units));
 
 /** A hub refusal's words: the delivery codes' own text, else the order screens' (02b) mapping. */
 export function deliveryErrorKey(error: HubError): MessageKey {
@@ -114,6 +115,7 @@ function lineChip(l: SeatingLine): MessageKey {
 
 export function DeliveryDrawer({ order_id, onClose, onSend, onAddItems, start, onShowMap }: DeliveryDrawerProps) {
   const shell = useShell();
+  const app = useRiderApp(); // ⚠️ 12r v0.12 SW-3: off, the panel is 12 v1.7's
   const shellRef = useRef(shell);
   shellRef.current = shell;
   const offset = shell.clock.utcOffsetMs;
@@ -247,7 +249,7 @@ export function DeliveryDrawer({ order_id, onClose, onSend, onAddItems, start, o
   }
 
   const st = stateOf(row);
-  const since = (row.state === 'delivered' ? row.delivered_at : row.state === 'came_back' ? row.came_back_at : null) ?? null; // ⚠️ 12r v0.12 RC-2 (QA R-14)
+  const since = (!app ? null : row.state === 'delivered' ? row.delivered_at : row.state === 'came_back' ? row.came_back_at : null) ?? null; // ⚠️ 12r v0.12 RC-2 (QA R-14)
   const acts = actionsOf(row, (p) => shell.permissions.allowed(p as Permission));
   const d = carriedTag(row.token_label); // ⚠️ 12 v1.6 D-28 (R3-15): "D16 · Carried · 21 Dec" on the head and every sheet
   const api = deliveryDetailApi(shell.api);
@@ -263,7 +265,7 @@ export function DeliveryDrawer({ order_id, onClose, onSend, onAddItems, start, o
   const voidGrant = shell.permissions.resolution('void-item').grant;
   const cancelOrders: LineOrder[] =
     lineOrder === null ? [] : [lineOrder, ...adds.filter((a) => !a.cancelled).map((a): LineOrder => ({ order_id: a.order_id, order_type: 'delivery', ident: d, billed: a.billed, lines: groupParts(a.lines) }))];
-  const amountMinor = food.reduce((n, l) => n + lineCost(l), 0);
+  const amountMinor = food.reduce((n, l) => n + lineCost(l, app), 0);
   const fullScreen = shell.phone || shell.portrait;
   const contact = contactOf(row);
   const change = changeOf(row);
@@ -396,7 +398,7 @@ export function DeliveryDrawer({ order_id, onClose, onSend, onAddItems, start, o
           {row.state === 'came_back' && row.came_back_reason !== undefined && (
             <div className="tk-banner tk-banner--warn" role="status" data-came-back={row.came_back_reason}>
               <span>{(CAME_BACK_REASONS as readonly string[]).includes(row.came_back_reason) ? t(`dd.reason.${row.came_back_reason as CameBackReason}`) : row.came_back_reason}</span>
-              {row.bag_lost === true && <b data-bag-lost="">{t('ds.bag.is_lost')}</b>}
+              {app && row.bag_lost === true && <b data-bag-lost="">{t('ds.bag.is_lost')}</b>}
               {/* 12 delivery QA ui (bug 35; v1.6 Q1 came_back_note): the note typed with Came back is shown with it */}
               {row.came_back_note != null && row.came_back_note.trim() !== '' && (
                 <span className="dd-cb-note" data-came-back-note="" dir="auto">
@@ -417,14 +419,14 @@ export function DeliveryDrawer({ order_id, onClose, onSend, onAddItems, start, o
                   </b>
                 </div>
                 <span className="tk-chip">{t(lineChip(l))}</span>
-                {l.comped_units > 0 && (
+                {app && l.comped_units > 0 && (
                   <span className="tk-chip" data-line-free="">
                     {fill(t('stage.badge.comped'), { n: String(l.comped_units) })}
                   </span>
                 )}
                 {l.line_total_minor !== null && (
                   <span className="num" dir={MONEY_DIR}>
-                    {money(lineCost(l))}
+                    {money(lineCost(l, app))}
                   </span>
                 )}
               </div>
@@ -466,7 +468,7 @@ export function DeliveryDrawer({ order_id, onClose, onSend, onAddItems, start, o
               {t('dd.state.out')}
             </button>
           )}
-          {acts.afterAll.show && (
+          {app && acts.afterAll.show && (
             <button type="button" className="tk-btn tk-btn--lg" data-dd="after_all" disabled={busy} onClick={() => setSheet('after_all')}>
               <TkIco name="check" />
               {t('dd.after_all')}
@@ -514,7 +516,7 @@ export function DeliveryDrawer({ order_id, onClose, onSend, onAddItems, start, o
                 }),
               async (data) => {
                 const asked = data?.blacklist_request;
-                if (asked === undefined) return { text: fill(t('dd.cb.done'), { d }), tone: 'ok' };
+                if (asked === undefined || !app) return { text: fill(t(asked === undefined ? 'dd.cb.done' : 'dd.cb.done_asked'), { d }), tone: 'ok' };
                 // 12r QA R-59: who it waits for, as other requests say it; nobody signed in who may answer: "a manager"
                 const mine = await shell.api.query<{ requests?: Array<{ alert_id: string; waiting_for?: string[] }> }>('/queries/my-requests').catch(() => null);
                 const names = (mine?.ok === true ? mine.data.requests?.find((x) => x.alert_id === asked.alert_id)?.waiting_for : undefined) ?? [];
@@ -736,7 +738,7 @@ export function AddressSheet(p: {
   const preview =
     delivery === null || area === ''
       ? null
-      : addressPreview({ delivery, from_area_name: p.row.area_name, to_area_id: area, amount_minor: p.amountMinor, promised_at: p.row.promised_at, came_back: p.row.state === 'came_back', now: p.shell.clock.nowMs(), charge_locked: p.chargeLocked || area === current /* ⚠️ 12 v1.10 CH-5 (QA R-55): the same area never re-prices */ });
+      : addressPreview({ delivery, from_area_name: p.row.area_name, to_area_id: area, amount_minor: p.amountMinor, promised_at: p.row.promised_at, came_back: p.row.state === 'came_back', now: p.shell.clock.nowMs(), charge_locked: p.chargeLocked || (riderAppOn(p.shell.config.snapshot()) && area === current) /* ⚠️ 12 v1.10 CH-5 (QA R-55): the same area never re-prices */ });
   const english = printable(text) && printable(landmark);
   const ready = area !== '' && (savedId !== null || (text.trim() !== '' && english)) && !p.busy;
   return (

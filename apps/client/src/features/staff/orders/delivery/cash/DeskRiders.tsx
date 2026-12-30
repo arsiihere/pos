@@ -16,7 +16,9 @@ import { CameBackRow } from './CameBackRow';
 import { DeskDoorPayments } from './DoorList';
 import { doorError } from './door-list-model';
 import { selectsAll } from './DoorSheets';
-import { nextRider, RiderSettle, type OwnSettle } from './RiderSettle';
+import type { OwnSettle } from './DoorSettle';
+import { nextRider, RiderSettle } from './RiderSettle';
+import { riderAppOn } from '../shared/rider-app';
 import { cashModes, repayCheck, riderRows, WRITE_OFF_REASONS, writeOffCheck, type RiderCash, type WriteOffReason } from './model';
 
 // 12 v1.5 §8 desk Riders (§11 task 11b; frames RiderReturn, DebtRepay; owner 12-Q40 (22)): the Riders section of the
@@ -133,6 +135,7 @@ function RiderSheet(p: { rider: RiderCash; now: number; api: ReturnType<typeof r
   const shell = useShell();
   const [act, setAct] = useState<Action | null>(null);
   const [noBag, setNoBag] = useState<string | null>(null); // ⚠️ 12r v0.10 RC-8
+  const app = riderAppOn(shell.config.snapshot()); // ⚠️ 12r v0.12 SW-3
   const r = p.rider;
   const own = shell.me?.staff_id === r.staff_id;
   const canRepay = !own && shell.permissions.allowed('settle-rider-cash');
@@ -165,7 +168,7 @@ function RiderSheet(p: { rider: RiderCash; now: number; api: ReturnType<typeof r
                 <small>{t(d.state === 'out' ? 'dc.st.out' : 'dc.st.delivered')}</small>
                 {/* ⚠️ 12r v0.10 DP-14: a payment at the door nobody has checked yet ("Check later"), with its age */}
                 {!d.paid &&
-                  d.door_payments.map((x) => (
+                  d.door_payments?.map((x) => (
                     <small key={x.door_payment_id} data-rd-door={x.door_payment_id}>
                       {fill(t(d.delivered_at === null ? 'dc.not_checked_out' : 'dc.not_checked'), { mode: modeName(x.mode_id), amount: money(x.shown_minor), t: d.delivered_at === null ? '' : at(d.delivered_at) })}
                     </small>
@@ -174,9 +177,19 @@ function RiderSheet(p: { rider: RiderCash; now: number; api: ReturnType<typeof r
               <span className="dk-row__r">{d.paid ? <Chip tone="ok" icon="check">{t('dc.paid')}</Chip> : <Money m={d.cash_due_minor} />}</span>
             </div>
           ))}
-          {r.came_back.map((c) => (
-            <CameBackRow key={c.order_id} rider={r.name} c={c} noBag={noBag === c.order_id} onNoBag={(on) => setNoBag(on ? c.order_id : null)} onChanged={p.onChanged} />
-          ))}
+          {r.came_back.map((c) =>
+            app || c.bag === 'waiting' ? (
+              <CameBackRow key={c.order_id} rider={r.name} c={c} noBag={noBag === c.order_id} onNoBag={(on) => setNoBag(on ? c.order_id : null)} onChanged={p.onChanged} />
+            ) : (
+              <div key={c.order_id} className="dk-row" data-rd-back={c.order_id}>
+                <span className="dk-id" dir="ltr">{carriedTag(c.token_label)}</span>
+                <span className="dk-row__m">
+                  <b>{c.area_name}</b>
+                  <small>{t('dc.came_back')}</small>
+                </span>
+              </div>
+            ),
+          )}
           {r.floats.map((f) => (
             <div key={f.trip_id} className="dk-row" data-rd-float={f.trip_id}>
               <span className="dk-row__m">

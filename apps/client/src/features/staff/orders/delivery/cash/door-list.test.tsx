@@ -79,7 +79,7 @@ const type = (sel: string, value: string) =>
 
 /** the hub's words on the approved return (§6.4a) */
 const SLIP = { printed: true, token_label: 'D7 2026-12-28', to: 'rider', name: 'Bilal', cash_minor: 174_000 };
-function harness(o: { card?: boolean; mine?: boolean; asked?: boolean; payments?: () => DoorPayment[]; riders?: RiderCash[]; command?: (type: string, p: Record<string, unknown>) => unknown; allowed?: (p: string) => boolean; prices?: Record<string, number> } = {}) {
+function harness(o: { app?: boolean; card?: boolean; mine?: boolean; asked?: boolean; payments?: () => DoorPayment[]; riders?: RiderCash[]; command?: (type: string, p: Record<string, unknown>) => unknown; allowed?: (p: string) => boolean; prices?: Record<string, number> } = {}) {
   const commands: Array<[string, Record<string, unknown>]> = [];
   const toasts: string[] = [];
   /** her requests in the hub */
@@ -112,7 +112,7 @@ function harness(o: { card?: boolean; mine?: boolean; asked?: boolean; payments?
       doorPhoto: async () => null,
     },
     permissions: { allowed: o.allowed ?? (() => true) },
-    config: { subscribe: () => () => {}, snapshot: () => ({ billing: { payment_modes: [{ mode_id: 'cash', name: 'Cash', payment_class: 'cash', kind: 'cash', is_active: true, sort_order: 1 }, { mode_id: 'jazz', name: 'JazzCash', payment_class: 'digital', kind: 'wallet', is_active: true, sort_order: 2 }, ...(o.card === true ? [{ mode_id: 'card', name: 'Card', payment_class: 'digital', kind: 'card', is_active: true, sort_order: 3 }] : [])] } }) },
+    config: { subscribe: () => () => {}, snapshot: () => ({ delivery: { rider_app_enabled: o.app ?? true }, billing: { payment_modes: [{ mode_id: 'cash', name: 'Cash', payment_class: 'cash', kind: 'cash', is_active: true, sort_order: 1 }, { mode_id: 'jazz', name: 'JazzCash', payment_class: 'digital', kind: 'wallet', is_active: true, sort_order: 2 }, ...(o.card === true ? [{ mode_id: 'card', name: 'Card', payment_class: 'digital', kind: 'card', is_active: true, sort_order: 3 }] : [])] } }) },
     clock: { nowMs: () => NOW, utcOffsetMs: 5 * 60 * MIN },
     toasts: { show: (x: { text: string }) => toasts.push(x.text), current: () => null, clear() {}, subscribe: () => () => {} },
     phone: false,
@@ -162,6 +162,19 @@ it.each([
 });
 
 describe('[12r 4.6] Door payments', () => {
+  it('[SW-4] with the rider app off the row stands only while a payment still needs somebody, and offers no new one', async () => {
+    let p = pay();
+    const h = harness({ app: false, payments: () => [p] });
+    await open(h);
+    expect([q(row(p)) !== null, q('[data-door-nobody]')]).toEqual([true, null]);
+    p = { ...p, state: 'closed' };
+    m!.unmount();
+    m = mount();
+    m.render(<ShellContext.Provider value={h.shell}><DeskRiders doorPayments /></ShellContext.Provider>);
+    await flush(8);
+    expect(q('[data-door-list-open]')).toBeNull();
+  });
+
   it('[R-79] "It came" stands open while the picture is on its way: read again every 15 s, the window shows it, what she typed stays', async () => {
     vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
     let p = pay({ photo_due: true });

@@ -3,7 +3,7 @@ import { TokTag } from '../shared/TokTag'; // ⚠️ 12 v1.6 (QA) R3-15, D-28: a
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { newUlid } from '../../../../../app/ulid';
 import { t, type MessageKey } from '../../../../../i18n';
-import { en, fill } from '../../../../../i18n/en';
+import { en, errorKey, fill } from '../../../../../i18n/en';
 import { timeText } from '../../../../alerts/labels';
 import { CloseX, Dialog, Ico } from '../../../../alerts/ui';
 import { useShell } from '../../../shell/hooks';
@@ -13,6 +13,7 @@ import { useHubNow } from '../../takeaway/QueueRail';
 import { DELIVERY_RUSH_KEY, DELIVERY_RUSH_OPEN, readRushOverride, rushOn, toggledOverride, writeRushOverride } from '../../takeaway/rush';
 import type { HubError } from '../../../../../api/hub-admin';
 import { doorError } from '../cash/door-list-model';
+import { useRiderApp } from '../shared/rider-app';
 import { createBoardApi, type DispatchTripPayload } from './api';
 import { backForMin, buildBoard, findDeliveries, lateMin, pickable, readyBehindMin, readyInMin, sendRiders, withLate, type AreaGroup, type BoardDelivery, type BoardModel, type DeliveryBoardData, type RiderLane, type RosterRider } from './board-model';
 import { axisTicks, axisWindow, laneTrack, pctOf, type AxisDensity, type AxisWindow } from './axis';
@@ -265,8 +266,12 @@ function LookCard(p: { x: BoardDelivery; going: boolean; utcOffsetMs: number; se
     </div>
   );
 }
+/** 12 v1.7's words for a refusal (12r v0.12 SW-3) */
+const refusedText = (e: HubError): string => (e.kind === 'api' ? t(errorKey(e.code)) : t('dl.board.failed'));
+
 // ⚠️ 12 v1.10 R-2 (12r QA R-52): `going` = sent, not answered yet: it keeps its place, greyed, and cannot be tapped
 function Bag({ x, nowMs, utcOffsetMs, selected, going, onToggle, onOpen }: { x: BoardDelivery; nowMs: number; utcOffsetMs: number; selected: boolean; going: boolean; onToggle(id: string): void; onOpen?: (id: string) => void }) {
+  const app = useRiderApp();
   const can = pickable(x);
   const late = lateMin(x, nowMs);
   const back = x.state === 'came_back';
@@ -304,7 +309,7 @@ function Bag({ x, nowMs, utcOffsetMs, selected, going, onToggle, onOpen }: { x: 
         <bdi>{x.area_name}</bdi>
         {back && x.came_back_reason !== undefined && <small>{reasonText('dl.board.reason.came_back.', x.came_back_reason)}</small>}
         {/* ⚠️ 12r RC-8 (QA R-47): the counter answered "Bag lost"; it may be picked all the same */}
-        {x.bag_lost === true && (
+        {app && x.bag_lost === true && (
           <span className="tk-chip tk-chip--danger" data-bag-lost="">
             <span className="dl-l">{t('ds.bag.is_lost')}</span>
           </span>
@@ -335,13 +340,13 @@ function Bag({ x, nowMs, utcOffsetMs, selected, going, onToggle, onOpen }: { x: 
 }
 
 /** the canvas's `dl-g1` … `dl-g3`: one bag takes a third of the row, two take two, more the whole row (12r QA R-38) */
-const groupSize = (n: number): string => ` dl-g${Math.min(3, Math.max(1, n))}`;
+const groupSize = (n: number, app: boolean): string => (!app ? '' : ` dl-g${Math.min(3, Math.max(1, n))}`);
 
 function AreaBlock({ g, sel, going, nowMs, utcOffsetMs, onToggle, onArea, onOpen }: { g: AreaGroup; sel: ReadonlySet<string>; going: ReadonlySet<string>; nowMs: number; utcOffsetMs: number; onToggle(id: string): void; onArea(g: AreaGroup): void; onOpen?: (id: string) => void }) {
   const can = g.bags.filter((x) => pickable(x) && !going.has(x.order_id));
   const on = can.filter((x) => sel.has(x.order_id)).length;
   return (
-    <div className={`dl-g${groupSize(g.bags.length)}${on > 0 ? ' is-on' : ''}`} data-area={g.area_name}>
+    <div className={`dl-g${groupSize(g.bags.length, useRiderApp())}${on > 0 ? ' is-on' : ''}`} data-area={g.area_name}>
       <div className="dl-g__h">
         <Ico name="pin" />
         <b>
@@ -727,6 +732,9 @@ type Tab = 'kitchen' | 'ready' | 'road';
 export function DeliveryBoard({ renderDrawer, onNewOrder, part, held }: DeliveryBoardProps) {
   const sendOnly = part === 'send';
   const shell = useShell();
+  const app = useRiderApp();
+  const appRef = useRef(app);
+  appRef.current = app;
   const shellRef = useRef(shell);
   shellRef.current = shell;
   const { data, failed, retry } = useDeliveryBoard();
@@ -762,12 +770,12 @@ export function DeliveryBoard({ renderDrawer, onNewOrder, part, held }: Delivery
   useEffect(() => setSel((s) => prune(s, all)), [data]);
   // 12r QA R-73: "Not sent" of a bag that has left after all (from another counter, or the hub's answer was lost)
   useEffect(() => {
-    if (data === null) return;
+    if (data === null || !app) return;
     const toasts = shellRef.current.toasts;
     const here = new Set(data.deliveries.filter((x) => x.state === 'waiting' || x.state === 'came_back').map((x) => x.order_id));
     const gone = toasts.waitsFor().filter((id) => !here.has(id));
     if (gone.length > 0) toasts.left(gone, 'gone');
-  }, [data]);
+  }, [data, app]);
   // ⚠️ 12r QA R-52: the trips the hub is asked about; an answered yes stays greyed until the board is read again
   const [asked, setAsked] = useState<ReadonlySet<string>>(new Set());
   const goneRef = useRef<string[]>([]);
@@ -784,18 +792,25 @@ export function DeliveryBoard({ renderDrawer, onNewOrder, part, held }: Delivery
         send: (trip) => {
           const { rider_name, tokens } = trip;
           const payload: DispatchTripPayload = { trip_id: trip.trip_id, rider_staff_id: trip.rider_staff_id, order_ids: trip.order_ids, ...(trip.float_minor === undefined ? {} : { float_minor: trip.float_minor }) };
-          setAsked((s) => new Set([...s, ...trip.order_ids]));
+          const on = appRef.current;
+          if (on) setAsked((s) => new Set([...s, ...trip.order_ids]));
           void api.dispatchTrip(payload).then((answer) => {
             const toasts = shellRef.current.toasts;
             if (answer.ok) {
-              goneRef.current.push(...trip.order_ids);
-              retryRef.current();
-              toasts.left(trip.order_ids, 'sent');
+              if (on) {
+                goneRef.current.push(...trip.order_ids);
+                retryRef.current();
+                toasts.left(trip.order_ids, 'sent');
+              }
               toasts.show({ text: fill(t('dl.send.done'), { name: rider_name, tokens: tokens.join(' ') }), ...(answer.data.printed ? {} : { sub: t('dl.send.no_slip'), tone: 'warn' as const }) });
               return;
             }
-            settle(trip.order_ids);
             const e = answer.error;
+            if (!on) {
+              const token = e.kind === 'api' ? (tokens[trip.order_ids.indexOf(String(e.details['order_id']))] ?? '') : '';
+              return toasts.show({ tone: 'warn', text: e.kind === 'api' && e.code === 'DELIVERY_NOT_DISPATCHABLE' ? fill(t('dl.send.refused'), { token, reason: reasonText('dl.send.reason.', String(e.details['reason'] ?? '')) }) : refusedText(e) });
+            }
+            settle(trip.order_ids);
             const named = (ids: readonly string[]) => ids.map((id) => ({ id, token: tokens[trip.order_ids.indexOf(id)] ?? '' }));
             toasts.left(trip.order_ids, 'sent'); // the new answer stands for the old one
             if (e.kind === 'api' && e.code === 'DELIVERY_NOT_DISPATCHABLE') {
@@ -816,7 +831,9 @@ export function DeliveryBoard({ renderDrawer, onNewOrder, part, held }: Delivery
   );
   useEffect(() => trips.attach(), [trips]);
   const pendingVersion = useSyncExternalStore(trips.subscribe, trips.version);
-  const going = useMemo(() => new Set([...asked, ...trips.pending().flatMap((x) => x.order_ids)]), [trips, pendingVersion, asked]);
+  // ⚠️ 12r v0.12 SW-3: with the rider app off a bag being sent leaves the board, as in 12 v1.7
+  const pending = useMemo(() => new Set(trips.pending().flatMap((x) => x.order_ids)), [trips, pendingVersion]);
+  const going = useMemo(() => (app ? new Set([...asked, ...pending]) : new Set<string>()), [app, pending, asked]);
   const free = useMemo(() => all.filter((x) => !going.has(x.order_id)), [all, going]);
 
   // rush: 10 open deliveries or the pill (12-Q40 (15)), the delivery override key
@@ -851,7 +868,7 @@ export function DeliveryBoard({ renderDrawer, onNewOrder, part, held }: Delivery
   const onOpen = renderDrawer === undefined ? undefined : (id: string) => (setOpenStart(undefined), setOpen(id));
   const onCancelLook = renderDrawer === undefined ? undefined : (id: string) => (setOpenStart('cancel'), setOpen(id));
   const may = (perm: 'dispatch-delivery' | 'pause-delivery-area') => shell.permissions?.allowed(perm) === true;
-  const refused = (e: HubError) => shell.toasts.show({ tone: 'warn', text: doorError(e) });
+  const refused = (e: HubError) => shell.toasts.show({ tone: 'warn', text: app ? doorError(e) : refusedText(e) });
   const mark = async (r: RosterRider, present: boolean) => {
     setBusy(r.staff_id);
     const answer = await api.setRiderAttendance({ attendance_id: newUlid(shell.clock.nowMs()), rider_staff_id: r.staff_id, present }).catch(() => ({ ok: false as const, error: { kind: 'network' as const } }));
@@ -907,7 +924,9 @@ export function DeliveryBoard({ renderDrawer, onNewOrder, part, held }: Delivery
     const until = model.paused.get(a.area_id);
     return until === undefined || until <= nowMs ? [] : [{ area_id: a.area_id, name: a.name, until_ms: until }];
   });
-  const { areas, cameBack } = model;
+  const hidePending = (xs: readonly BoardDelivery[]) => (app ? [...xs] : xs.filter((x) => !pending.has(x.order_id)));
+  const areas = model.areas.map((g) => ({ ...g, bags: hidePending(g.bags) })).filter((g) => g.bags.length > 0);
+  const cameBack = hidePending(model.cameBack);
   // ⚠️ 12r QA R-38: a screen under 1,100 px shows one column at a time too, by its tab
   const tabs = (shell.portrait || narrow) && !sendOnly;
   const show = (k: Tab) => !tabs || tab === k;
@@ -957,7 +976,7 @@ export function DeliveryBoard({ renderDrawer, onNewOrder, part, held }: Delivery
         {t('dl.board.needs_look')}
         <span className="dl-n num">{model.needsLook.length}</span>
       </h2>
-      {model.needsLook.map((x) => (
+      {hidePending(model.needsLook).map((x) => (
         <LookCard key={x.order_id} x={x} going={going.has(x.order_id)} utcOffsetMs={utcOffsetMs} selected={sel.has(x.order_id)} mayDispatch={may('dispatch-delivery')} onToggle={onToggle} onOpen={onOpen} onCancel={onCancelLook} />
       ))}
     </section>
@@ -972,7 +991,7 @@ export function DeliveryBoard({ renderDrawer, onNewOrder, part, held }: Delivery
       <div className="dl-scroll">
         <div className="dl-gs">
           {cameBack.length > 0 && (
-            <div className={`dl-g dl-g--back${groupSize(cameBack.length)}`}>
+            <div className={`dl-g dl-g--back${groupSize(cameBack.length, app)}`}>
               <div className="dl-g__h">
                 <Ico name="undo" />
                 <b>{t('dl.board.came_back')}</b>

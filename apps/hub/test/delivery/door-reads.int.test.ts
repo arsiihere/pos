@@ -5,7 +5,7 @@ import type { DeliveryBoard } from '../../src/delivery/queries/board';
 import type { DoorPaymentList } from '../../src/delivery/queries/door-payments';
 import type { MyTrips } from '../../src/delivery/queries/my-trips';
 import type { RiderCashRider } from '../../src/delivery/queries/rider-cash';
-import { NO_TAPS, settleCount } from '../../../client/src/features/staff/orders/delivery/cash/settle-model';
+import { NO_TAPS, settleCount } from '../../../client/src/features/staff/orders/delivery/cash/door-settle-model';
 import { queryRegistry } from '../../src/queries/registry';
 import type { Who } from '../customers/fixtures';
 import { statementCounter } from '../helpers/statement-counter';

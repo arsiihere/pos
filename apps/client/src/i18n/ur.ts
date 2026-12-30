@@ -6406,6 +6406,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'ds.ref.first': 'ایک ڈش نہیں لی؟ پہلے ”ڈیلیور ہو گیا“ دبائیں۔',
   'ds.buyer_name': 'خریدار کا نام',
   'ds.buyer_id': 'خریدار کی آئی ڈی',
+  'ds.marked_out': 'ابھی راستے میں درج ہے۔ حساب کرنے سے ڈیلیور ہو جائے گا۔',
   'ds.delivered': 'ڈیلیور ہو گیا',
   'ds.paid': 'ادا شدہ',
   'ds.float': '{t} پر دیا گیا کھلا',

@@ -53,7 +53,7 @@ const BOARD: DeliveryBoardData = {
   paused_areas: [{ area_id: 'A4', until_ms: NOW + 60 * MIN }],
 };
 
-const SNAPSHOT = { delivery: { areas: [{ area_id: 'A1', name: 'Garden Block', travel_ms: 15 * MIN, is_active: true }, { area_id: 'A4', name: 'Old Town', travel_ms: 20 * MIN, is_active: true }] } };
+const SNAPSHOT = { delivery: { rider_app_enabled: true, areas: [{ area_id: 'A1', name: 'Garden Block', travel_ms: 15 * MIN, is_active: true }, { area_id: 'A4', name: 'Old Town', travel_ms: 20 * MIN, is_active: true }] } };
 
 let m: Mounted | null = null;
 afterEach(() => {

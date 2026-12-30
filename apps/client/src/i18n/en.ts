@@ -8616,6 +8616,7 @@ export const en = {
   'ds.ref.first': 'Refused an item? First tap Delivered.',
   'ds.buyer_name': 'Buyer name',
   'ds.buyer_id': 'Buyer ID',
+  'ds.marked_out': 'Still marked out. Settling marks it delivered.',
   'ds.delivered': 'Delivered',
   'ds.paid': 'Paid',
   'ds.float': 'Change money given at {t}',

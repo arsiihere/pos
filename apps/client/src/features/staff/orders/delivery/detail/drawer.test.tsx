@@ -52,6 +52,7 @@ const view = (lines: SeatingLine[]): OrderViewBody =>
 
 const DELIVERY = {
   enabled: true,
+  rider_app_enabled: true, // 12r v0.12 SW-3: off, main's own copy of this file runs (R-OFF)
   default_charge_minor: 25_000,
   float_max_minor: 200_000,
   areas: [

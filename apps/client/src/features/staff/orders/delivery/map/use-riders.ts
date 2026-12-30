@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { HubResult } from '../../../../../api/hub-admin';
 import { useShell } from '../../../shell/hooks';
+import { useRiderApp } from '../shared/rider-app';
 import { createMapApi, type MapApi, type RiderLive } from './api';
 
 // 12r v0.10 §8.3: read again on `rider_moved` (and on what changes a trip or a missed frame), and every 15 s while open.
@@ -57,8 +58,9 @@ export const useRiderLive = (on: boolean): Read<RiderLive> => useRiderRead(readL
 
 const firstPage = (api: MapApi) => api.trips(null);
 /** Manager tools → Rider trips and the board's Map: while riders are tracked, and after that while a trail is still kept (one read). */
-export function useRiderTripsShown(may: boolean): boolean {
+export function useRiderTripsShown(allowed: boolean): boolean {
   const shell = useShell();
+  const may = useRiderApp() && allowed; // ⚠️ 12r v0.12 SW-3
   const on = shell.config.snapshot()?.delivery?.rider_tracking_enabled === true;
   const trips = useRiderRead(firstPage, may && !on, false);
   return may && (on || trips.data?.data.kept === true);
