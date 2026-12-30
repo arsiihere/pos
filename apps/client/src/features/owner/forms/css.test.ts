@@ -36,3 +36,8 @@ it('[QA P9-20] one column up to the width at which the page itself opens a day a
   const css = readFileSync(join(__dirname, '../../../../../../packages/ui-kit/components/owner-forms-17.css'), 'utf8');
   expect(css).toContain(`@media ${ONE_COLUMN} {\n  .tfo-cols, .tfo-cols--form { grid-template-columns: minmax(0, 1fr); }`);
 });
+
+it('[QA P9-20] the suppliers beside each other and Money in stock: one column up to the same width', () => {
+  const css = readFileSync(join(__dirname, '../../../../../../packages/ui-kit/components/pulse-07-owner.css'), 'utf8');
+  expect(css).toContain(`@media ${ONE_COLUMN} {\n  .bs.bs, .sm-cols { grid-template-columns: minmax(0, 1fr); }`);
+});
