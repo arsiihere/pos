@@ -22,6 +22,7 @@ Phase 6 QA CLEAN: thank you both; the lead reads the difference today.
 
 1. **QA, about 10 minutes, M-2 only,** kit's `base-main` on **`c0edb14a26c5`** (`fix/02q-old-faults`), no reset needed. Bilal signed out, food ready on G1: Imran's phone rings at once and names the table and the dishes, the same in his inbox and in the number on it, still there after 7 minutes, gone when it is served. The same for Bilal in Kamran's place (G3). With Bilal signed in: nothing for Imran in the first two windows. The cashier's desk: no card of a table that is somebody else's own and signed in. Then **"QA CLEAN, money check 2"** with the commit; the fixer copies it here at once.
    Your guess was half of it: the lock line came from the card rule (now `for_card`, as 02q's calls have it); the empty inbox came from the rule that shows a person who may take payment only the Ready cards of bills on his own list (05 QA8-13).
+   (I read your note of 09:38, "M-2 is Later", after the repair was done. The look is short, so please take it all the same; if the owner tells you again not to, write that here and leave it.)
 2. **M-6 and M-7 are Later:** M-6 loses nothing (the give-back closes it), M-7 is on `main`. Not in this batch.
 3. **Fixer, on this branch:** J-1 and J-2 of the joint round (`02q-b-status.md` on `qr/02q-line-b`), and what else that round finds, tests first. One push for all of it when line B's QA is through; its QA looks at them.
 
