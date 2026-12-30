@@ -8,7 +8,7 @@ import { ShellContext, type Shell } from '../staff/shell/hooks';
 import { order, orderPage, TODAY } from '../purchase/test-fixtures';
 import type { InventoryApi } from './api';
 import { InventoryScreen } from './InventoryScreen';
-import { ALLOW, CONFIG_WITH_KINDS, DAY_ID, dayView, fakeHub, KEEPER, NOW, ok, receipt, receiptLine, refused, setValue, shellFor } from './test-fixtures';
+import { ALLOW, CONFIG_WITH_KINDS, DAY_ID, dayView, fakeHub, KEEPER, NOW, ok, receipt, receiptLine, refused, setValue, shellFor, lost } from './test-fixtures';
 
 // 15 v0.3 O-18 – O-29 (08e Phase 8B, pictures 56 – 58, 63, 64): Receive with an order.
 
@@ -428,6 +428,14 @@ describe('15 O-26, O-27: bad goods', () => {
     await tap($('[data-bad-done]'));
     await press('Save, bill later');
     expect(sent(hub)[0]).toMatchObject({ lines: [{ stock_item_id: 'CH', unit_name: 'kg', qty_num: 3, qty_den: 1 }], refused: [{ stock_item_id: 'CH', unit_name: 'kg', qty_num: 1, qty_den: 1, charged: true }] });
+  });
+  it('[O-26; QA P8B-44] the entry\'s line names what goes into the stock, and the bad beside it', async () => {
+    await render(hubOf({ receive: [lost] }).api, { open: [mine(41, { lines: [line(41, 'CH', 'Chicken', 4, 170_000)] })] });
+    await itCame();
+    await bad('4', '1.5');
+    await tap($('[data-bad-done]'));
+    await press('Save, bill later');
+    expect(plain($('[data-entry] .inv-un__w')!.textContent)).toContain('Receive · Chicken 2.5 kg (1.5 kg bad, sent back) · ');
   });
   it('more bad than came is not taken', async () => {
     await render(hubOf().api);

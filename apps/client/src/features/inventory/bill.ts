@@ -3,7 +3,8 @@ import type { LastDeliveryWire, ReceiptWire } from '@pos/events';
 import type { MessageKey } from '../../i18n';
 import { parseRupees, shownRupees } from '../owner/money';
 import type { ForOrders, Line } from './draft';
-import { MAX_PRICE, parseQty, readQty } from './qty';
+import { MAX_PRICE, parseQty, readQty, unitLabel } from './qty';
+import { po } from '../purchase/words';
 
 // 08 v1.4.8 §8.7 E5-13, E5-14 (08e S-5, S-7): a rate or an amount, and the bill against the items. Pure; money in paisa
 // as bigint. Only what a person typed, or what a matching bill confirmed, is ever sent: grey is last time's.
@@ -35,6 +36,13 @@ export function goodOf(l: Line): Fraction | null {
   const qty_den = Math.max(came.qty_den, bad.qty_den);
   const qty_num = came.qty_num * (qty_den / came.qty_den) - bad.qty_num * (qty_den / bad.qty_den);
   return qty_num > 0 ? { qty_num, qty_den } : null;
+}
+/** O-26 (QA P8B-44): what a row puts into the stock, as typed, and beside it what was bad: "5 kg (1 kg bad, sent back)" */
+export function lineQty(l: Line): string {
+  const [good, bad] = [goodOf(l), l.bad === undefined ? null : parseQty(l.bad.qty)];
+  const all = `${l.qty.trim()} ${unitLabel(l.unit)}`;
+  if (good === null || bad === null || bad.qty_num === 0) return all;
+  return `${decimal(good.qty_num, good.qty_den) ?? l.qty.trim()} ${unitLabel(l.unit)} (\u2068${po('bad.line', { qty: `\u2066${l.bad!.qty.trim()} ${unitLabel(l.unit)}\u2069` })}\u2069)`;
 }
 /** the weight was made smaller than what was bad of it (QA P8B-22): no delivery until one of them is put right */
 export function moreBad(l: Line): boolean {
