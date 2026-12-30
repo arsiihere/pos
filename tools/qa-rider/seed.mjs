@@ -10,7 +10,7 @@ import console from 'node:console';
 import { AREAS, at, CLOUD, DB, DEVICES, DISH, http, httpFrom, HUB, HUB_PORT, kitState, PEOPLE, Person, Pg, PG, POINT, PRINTER, readJson, REPO, RIDERS, Sqlite, ulid, writeSafe } from './lib.mjs';
 
 const OWNER = { email: 'owner@arifchatkhara.pk', password: 'chatkhara-demo-1' };
-const step = process.argv[2];
+const [step, arg] = (process.argv[2] ?? '').split(':');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 async function until(what, f, seconds = 90) {
   let why = '';
@@ -30,6 +30,20 @@ async function database(drop) {
     if (drop) await db.query(`DROP DATABASE IF EXISTS ${DB} WITH (FORCE)`);
     const have = await db.query('SELECT 1 FROM pg_database WHERE datname = $1', [DB]);
     if (have.rowCount === 0) await db.query(`CREATE DATABASE ${DB}`);
+  } finally {
+    await db.end();
+  }
+}
+
+/** `kit.sh save` and `back`: a copy of the kit's own database under its name and the copy's. Nobody may be connected (the cloud is off). */
+async function copyDb(name, back) {
+  if (DB !== 'pos_qa_rider' || !/^[a-z0-9]{1,30}$/.test(name)) throw new Error('never another database');
+  const kept = `${DB}_${name}`;
+  const db = new (Pg().Client)({ connectionString: `${PG}/postgres` });
+  await db.connect();
+  try {
+    if (back) await db.query(`DROP DATABASE IF EXISTS ${DB} WITH (FORCE)`); // its data was kept under another name just before
+    await db.query(back ? `CREATE DATABASE ${DB} TEMPLATE ${kept}` : `CREATE DATABASE ${kept} TEMPLATE ${DB}`);
   } finally {
     await db.end();
   }
@@ -165,7 +179,7 @@ async function hub() {
 }
 
 // `money`: the payment methods again, on a kit that is filled already (node seed.mjs money)
-const steps = { money: async () => money(await ownerApi(), kitState().branch_id), database: () => database(false), drop: () => database(true), config: async () => hubConfig(), cloud, provision, hub };
+const steps = { money: async () => money(await ownerApi(), kitState().branch_id), database: () => database(false), drop: () => database(true), config: async () => hubConfig(), cloud, provision, hub, keep: () => copyDb(arg, false), back: () => copyDb(arg, true) };
 await steps[step]().catch((e) => {
   console.error(`seed ${step}: ${e.message}`);
   process.exit(1);
