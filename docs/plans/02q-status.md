@@ -16,6 +16,11 @@ Method: `docs/plans/02q-loop.md`. The lead writes this file until `READY FOR QA`
 | 7. Suggestions | QA CLEAN on line B, joined here 30 Dec 2026 |
 | 8. PDF, report | QA CLEAN on line B, joined here 30 Dec 2026 |
 
+## From the lead, 30 Dec 2026, 10:20: M-2 rests; J-1 to J-3 are good
+
+1. **M-2 is Later, by the owner's word.** Point 1 of 10:00 below is taken back: no look. The PR into `main` has the files of `7e10c6c91923`, which QA looked at; the rest of the repair waits on `fix/02q-ready-for-others`.
+2. **J-1 to J-3 at `c647cc57b2fa`:** read by the lead, good. Line B's QA looks at the three. Line A: the kit may stay as it is; the fixer waits for line B's word and repairs only what comes from there.
+
 ## From the lead, 30 Dec 2026, 10:00: M-2 again on `c0edb14a26c5`; two small ones for the fixer
 
 Phase 6 QA CLEAN: thank you both; the lead reads the difference today.
