@@ -322,7 +322,12 @@ test('[12r §8.1, G1-4, G1-5] a rider’s trip on his phone: code, PIN, cash, Ja
 
     // ---- on the road: no Wi-Fi. Cash, undone once, then kept
     await online(false);
-    await press(page, 'delivered');
+    // QA R-75: a double tap does what one tap does: "Back" of the next page lies under the finger
+    await expect(page.locator('.rd[data-fresh]')).toHaveCount(0);
+    const delivered = (await page.getByRole('button', { name: EN.delivered, exact: true }).boundingBox())!;
+    for (let i = 0; i < 2; i++) await page.mouse.click(delivered.x + delivered.width / 2, delivered.y + delivered.height / 2);
+    await page.waitForTimeout(500);
+    await expect(page.locator('.rd')).toHaveAttribute('data-screen', /^(cash|paid)$/);
     await expect(page.locator('[data-mode]')).toHaveText([/^Cash/, /^JazzCash/, /^Card/]);
     await look(page, 'paid', info);
     await bigLetters(page, 'paid', info, ['.rd-ways .money']);

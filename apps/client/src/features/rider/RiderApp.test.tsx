@@ -47,6 +47,32 @@ beforeEach(() => {
 });
 afterEach(() => m.unmount());
 
+describe('[12r QA R-75] a page that has just opened', () => {
+  it('takes no finger for 400 ms, every page anew; new data on the same page does not count', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      const fresh = () => m.container.querySelector('.rd')!.hasAttribute('data-fresh');
+      await show(base([STOP]));
+      act(() => void vi.advanceTimersByTime(400));
+      expect(fresh()).toBe(false);
+      await press('D12');
+      expect([at(), fresh()]).toEqual(['stop', true]);
+      act(() => void vi.advanceTimersByTime(399));
+      expect(fresh()).toBe(true);
+      act(() => void vi.advanceTimersByTime(1));
+      expect(fresh()).toBe(false);
+      act(() => listener(base([{ ...STOP }])));
+      expect(fresh()).toBe(false);
+      await press(EN.could_not);
+      expect([at(), fresh()]).toEqual(['why', true]);
+      act(() => void window.riderBack!()); // the phone's own back button is not held
+      expect(at()).toBe('stop');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
 describe('[12r RT-4, QA R-63] the back button of the phone', () => {
   const back = () => {
     let r: boolean | undefined;

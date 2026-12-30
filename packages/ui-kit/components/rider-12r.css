@@ -160,3 +160,5 @@ html,body{margin:0;height:100%}
 .rd[data-letters=big] .rd-pic>div{flex:1 0 100%;width:auto;height:auto;min-height:104px}
 .rd[data-letters=big] .money{white-space:nowrap}
 .rd[data-letters=big][dir=rtl] .tk-btn{padding-block:12px}
+/* QA R-75: a page that has just opened takes no finger (RiderApp FRESH_MS), so a double tap does what one tap does */
+.rd[data-fresh]>*{pointer-events:none}
