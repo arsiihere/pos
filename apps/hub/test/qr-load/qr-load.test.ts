@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { BranchConfigSnapshotSchemaV4, DirectorySchema } from '@pos/events';
 import { folderProblem, portProblem } from '../../../../tools/qr-load/src/guards';
-import { judge, p95, type Half, type PhoneNumbers } from '../../../../tools/qr-load/src/measure';
+import { bigsDue, judge, p95, type Half, type PhoneNumbers } from '../../../../tools/qr-load/src/measure';
 import { htmlPage, textPage } from '../../../../tools/qr-load/src/page';
 import { BIG_CART, CODES, demoDirectory, demoSnapshot, PHONE_TABLES, STAFF_TABLES } from '../../../../tools/qr-load/src/restaurant';
 
@@ -17,7 +17,7 @@ const half = (submit: number[], close: number[], errors: Record<string, number> 
 });
 const steady = (ms: number): number[] => Array.from({ length: 30 }, () => ms);
 const phones = (o: Partial<PhoneNumbers> = {}): PhoneNumbers => ({
-  where: 'this PC', wanted: 200, joined: 200, streams_open_min: 200, streams_lost: 0, scans: 60, videos: 60, big_sends: 10,
+  where: 'this PC', wanted: 200, joined: 200, streams_open_min: 200, streams_lost: 0, scans: 60, videos: 60, big_sends: 10, wanted_bigs: null,
   cart: steady(5), quote: steady(6), send: steady(7), wanted_taps: 3000, wanted_sends: 200, taps: 3000, sends: 200, sent_ok: 199, calls: 5, bills: 5, refused: {}, broken: {}, ...o,
 });
 
@@ -68,6 +68,17 @@ describe('[02q T-20] the count', () => {
     expect(judge(half([], []), h, phones()).verdict).toBe('NOT MEASURED');
   });
 
+  it('the second run sends the largest cart at the start, in the middle and at the end, and says when one is missing', () => {
+    const at = (minutes: number) => bigsDue('three', minutes * 60_000, 20 * 60_000);
+    expect([0, 9, 10, 18, 19, 20].map(at)).toEqual([1, 1, 2, 2, 3, 3]);
+    expect(bigsDue('each minute', 0, 20 * 60_000)).toBe(Infinity);
+    const h = half(steady(10), steady(10));
+    expect(judge(h, h, phones({ wanted_bigs: 3, big_sends: 3 })).verdict).toBe('PASS');
+    const two = judge(h, h, phones({ wanted_bigs: 3, big_sends: 2 }));
+    expect(two.verdict).toBe('NOT MEASURED');
+    expect(two.reasons.join(' ')).toContain('2 of 3');
+  });
+
   it('a slow staff command stays a FAIL although the phones fell behind too', () => {
     expect(judge(half(steady(10), steady(10)), half(steady(100), steady(10)), phones({ taps: 100 })).verdict).toBe('FAIL');
   });
@@ -75,11 +86,23 @@ describe('[02q T-20] the count', () => {
   it('the page says the verdict and the numbers, as HTML and as text', () => {
     const a = half(steady(10), steady(10));
     const r = { judged: judge(a, a, phones({ refused: { 'cart <b>': 2 } })), without: a, with: a, phones: phones({ refused: { 'cart <b>': 2 } }), minutes: 20, orders_an_hour: 200, disk_write_p95_ms: 3, sqlite: 'wal, synchronous 2', build: 'abc', system: 'Windows, 4 cores, 8 GB', phones_from: 'this PC' as const };
-    expect(textPage(r)).toContain('PASS');
-    expect(textPage(r)).not.toContain('short try');
-    expect(textPage({ ...r, minutes: 2 })).toContain('short try');
-    expect(htmlPage(r)).toContain('PASS');
-    expect(htmlPage(r)).not.toContain('<b>');
+    expect(textPage([r])).toContain('PASS');
+    expect(textPage([r])).not.toContain('short try');
+    expect(textPage([{ ...r, minutes: 2 }])).toContain('short try');
+    expect(htmlPage([r])).toContain('PASS');
+    expect(htmlPage([r])).not.toContain('<b>');
+    // both runs are shown, and the verdict is the first one's: the second never makes it easier
+    const slow = { ...r, judged: judge(a, half(steady(100), steady(10)), phones()) };
+    const mild = { ...r, orders_an_hour: 199 };
+    for (const page of [textPage([slow, mild]), htmlPage([slow, mild])]) {
+      expect(page).toContain('FAIL: the phones slow the staff down');
+      expect(page).not.toContain('PASS: this PC can carry the phones');
+      expect(page).toContain('Second run');
+      expect(page).toContain('Staff: 199 orders');
+    }
+    expect(textPage([r, slow])).toContain('PASS: this PC can carry the phones');
+    // the second run did not end: the first one's page says so
+    expect(textPage([r])).toContain('second run is not here');
   });
 });
 
