@@ -76,6 +76,17 @@ async function look(page: Page, name: string, info: TestInfo): Promise<void> {
           if (el.tagName !== 'INPUT' && el.scrollWidth > el.clientWidth + 1 && el.clientWidth > 0 && getComputedStyle(el).display !== 'inline') out.push(`cut ${label(el)}`);
         }
         for (const el of document.querySelectorAll<HTMLElement>('.rd .dl-stopc__t bdi')) if (el.scrollHeight > el.clientHeight + 1 && !(el.textContent ?? '').includes('Siddiqui')) out.push(`the name is cut below ${el.scrollHeight}>${el.clientHeight}`); // QA R-49
+        // QA R-82: Nastaliq letters stand out above their line: the title's highest one is inside the bar
+        for (const b of document.querySelectorAll<HTMLElement>('.rd .dl-ph b')) {
+          const mark = b.insertBefore(Object.assign(document.createElement('i'), { style: 'display:inline-block;width:0;height:0' }), b.firstChild);
+          const line = mark.getBoundingClientRect().bottom;
+          mark.remove();
+          const pen = document.createElement('canvas').getContext('2d')!;
+          const s = getComputedStyle(b);
+          pen.font = `${s.fontWeight} ${s.fontSize} ${s.fontFamily}`;
+          const room = line - pen.measureText(b.textContent ?? '').actualBoundingBoxAscent - b.closest('.dl-ph')!.getBoundingClientRect().top;
+          if (room < 2) out.push(`the title's letters are cut above by ${(2 - room).toFixed(1)} ${label(b)}`);
+        }
         const money = document.querySelector('.rd .dl-stopc__m')?.getBoundingClientRect();
         if (money !== undefined && money.bottom > document.querySelector('.rd .dl-raf')!.getBoundingClientRect().top + 0.5) out.push('the money is not on the screen');
         // what he presses is on the screen without scrolling, and big enough for a thumb

@@ -7,6 +7,8 @@ html,body{margin:0;height:100%}
 .rd .money,.rd .num,.rd .time,.rd .tok{unicode-bidi:isolate;direction:ltr;font-family:var(--font-sans)}
 .rd .tok{font-family:var(--font-display)}
 .rd .dl-ph{padding-top:calc(10px + env(safe-area-inset-top))}
+/* QA R-82: Nastaliq letters stand out above their line */
+.rd[dir=rtl] .dl-ph{padding-top:calc(20px + env(safe-area-inset-top))}
 .rd .dl-ph>div{flex:1;min-width:0}
 .rd .dl-ph b{display:block;overflow-wrap:anywhere}
 .rd-lang{flex:none;min-height:48px;min-width:64px;padding:0 14px;border-radius:12px;background:var(--chrome-raise);color:var(--on-chrome);font-weight:700;font-size:16px;text-align:center}
