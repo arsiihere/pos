@@ -680,6 +680,16 @@ describe('the orders (picture 52)', () => {
     expect($('[name="qty.CH"]')!.matches(':disabled')).toBe(true);
     expect(find('Told by phone')).toBeUndefined();
   });
+  it('[QA P8B-47] the rest is closed by somebody else: the box names what did not come, not the whole order', async () => {
+    list();
+    await open('orders');
+    const was = hub.page['O41']!;
+    hub.page['O41'] = { ...was, order: { ...was.order, last_seq: 91, lines: was.order.lines.map((l) => (l.stock_item_id === 'CH' ? { ...l, arrived: 11_700, rest: 0, closed_reason: 'elsewhere' as const } : l)) } };
+    // the page reads again
+    await tap('Change the day');
+    await tap('Cancel', '.dlg');
+    expect(say('[data-news]')).toContain('Chicken 300 g: Bought elsewhere');
+  });
   it('[QA P8A-22] a waiting order open at the one who approves, changed meanwhile: the same is said there', async () => {
     const o = order(41, { state: 'waiting' });
     hub.open = [o];
