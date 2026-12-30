@@ -15,7 +15,7 @@ import { riderCashApi } from './api';
 import { CameBackRow } from './CameBackRow';
 import { DeskDoorPayments } from './DoorList';
 import { selectAll } from './DoorSheets';
-import { nextRider, RiderSettle } from './RiderSettle';
+import { nextRider, RiderSettle, type OwnSettle } from './RiderSettle';
 import { cashModes, repayCheck, riderRows, WRITE_OFF_REASONS, writeOffCheck, type RiderCash, type WriteOffReason } from './model';
 
 // 12 v1.5 §8 desk Riders (§11 task 11b; frames RiderReturn, DebtRepay; owner 12-Q40 (22)): the Riders section of the
@@ -66,7 +66,7 @@ function useRiderCash() {
 }
 
 /** `doorPayments`: ⚠️ 12r v0.10 §6.7a: + Door payments, also with no rider to settle (a payment can prove real days later) */
-export function DeskRiders({ doorPayments = false }: { doorPayments?: boolean } = {}) {
+export function DeskRiders({ doorPayments = false, onOwnSettle }: { doorPayments?: boolean; onOwnSettle?(s: OwnSettle | null): void } = {}) {
   const shell = useShell();
   const { riders, reload, api } = useRiderCash();
   const [open, setOpen] = useState<string | null>(null);
@@ -120,6 +120,7 @@ export function DeskRiders({ doorPayments = false }: { doorPayments?: boolean } 
             setOpen(n === null ? null : id);
           }}
           onChanged={() => void reload()}
+          {...(onOwnSettle === undefined ? {} : { onOwnSettle })}
         />
       )}
     </div>

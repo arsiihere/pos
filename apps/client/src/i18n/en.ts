@@ -7816,6 +7816,7 @@ export const en = {
   'ds.rejected': 'The manager said no. Count again.',
   'ds.gone': 'The request closed. Count again.',
   'ds.done': '{name} is settled',
+  'ds.settled_with': 'Settled with {name}', // 12r QA R-57 (lead)
   'ds.done_line': '{n} orders closed · {amount} in the drawer',
   'ds.done_owes': '{name} owes {amount}',
   'ds.next': 'Next: {name}',

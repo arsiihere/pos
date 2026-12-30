@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act } from 'react';
 import { flush, mount, type Mounted } from '../../../test/dom';
-import { setLanguage } from '../../i18n';
+import { setLanguage, t } from '../../i18n';
 import { DeskScreen, type DeskScreenProps } from './DeskScreen';
 import { createFixtureDesk } from './testing/desk-fake';
 import { burstOver } from './testing/live-burst';
@@ -218,6 +218,49 @@ describe('[05 v1.0.50 S2 (6)] a paid or changed bill follows the hub live; Esc k
     expect($('[data-paid-elsewhere]')).not.toBeNull();
     expect($('.dk-method')).toBeNull();
     expect($('.tk-notes')).toBeNull();
+  });
+
+  it('[12r QA R-57] her own rider settle closed the open bill: never the red words; "Settled with Bilal" and the bill goes', async () => {
+    let live: (() => void) | null = null;
+    const over = { subscribeLive: (cb: () => void) => ((live = cb), () => undefined) };
+    const data = await desk(over);
+    const show = async (ownSettle: DeskScreenProps['ownSettle']) => {
+      m.render(<DeskScreen data={data} online dayOpen now={() => clock} utcOffsetMs={PKT} drawerName="Counter 1" {...over} {...(ownSettle === undefined ? {} : { ownSettle })} />);
+      await flush(8);
+    };
+    await open('T7');
+    const bill = await data.bill({ bill_id: T7 });
+    const mine = { name: 'Bilal', order_ids: [bill.ok ? bill.data.lines[0]!.order_id : ''] };
+    // sent, the answer not here yet: the hub's frame comes first
+    await show({ ...mine, state: 'sent' });
+    clock += 5_000;
+    data.internals().find({ seating_id: 'seat-T7' })!.closed = true;
+    act(() => live?.());
+    await burstOver();
+    await flush(10);
+    expect($('[data-paid-elsewhere]')).toBeNull();
+    expect($('[data-own-settle]')!.textContent).toBe(t('errors.BILL_NOT_OPEN'));
+    await show({ ...mine, state: 'done' });
+    expect($('[data-own-settle]')).toBeNull();
+    expect($('[data-paid-elsewhere]')).toBeNull();
+    expect(m.container.textContent).toContain('Settled with Bilal');
+    expect($('.dk-row.is-sel')).toBeNull();
+  });
+
+  it('[12r QA R-57] a settle of other orders, or a refused one: another counter closed it, the red words stay', async () => {
+    for (const ownSettle of [{ name: 'Bilal', order_ids: ['OTHER'], state: 'done' as const }, null]) {
+      let live: (() => void) | null = null;
+      const data = await desk({ subscribeLive: (cb) => ((live = cb), () => undefined), ownSettle });
+      await open('T7');
+      clock += 5_000;
+      data.internals().find({ seating_id: 'seat-T7' })!.closed = true;
+      act(() => live?.());
+      await burstOver();
+      await flush(10);
+      expect($('[data-paid-elsewhere]')).not.toBeNull();
+      m.unmount();
+      m = mount();
+    }
   });
 
   it('Esc on the Paid screen stops the next-bill auto-open', async () => {

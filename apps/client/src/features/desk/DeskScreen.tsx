@@ -95,6 +95,8 @@ export interface DeskScreenProps {
   discountRight?: DiscountRight;
   /** ⚠️ 12 v1.5 §8 desk Riders (task 11b): the rail's Riders section (the route mounts it); absent = none */
   riders?: ReactNode;
+  /** 12r QA R-57: the rider settle this counter sent last: a bill it closed is let go, never "paid elsewhere" */
+  ownSettle?: { name: string; order_ids: string[]; state: 'sent' | 'done' } | null;
   /** ⚠️ 14 v0.3 P-21: the rail's suppliers: to pay, and paid in my shift (the route mounts it); absent = none */
   suppliers?: (seg: RailSeg) => ReactNode;
   /** ⚠️ 12 v1.6 note D-15 (owner D-15): the snapshot's delivery charge item name (the bill column's own row); absent = none */
@@ -807,7 +809,18 @@ export function DeskScreen(p: DeskScreenProps) {
   reqBlockRef.current = reqBlock;
   // ⚠️ 05 v1.0.50 S2 (6): a bill paid on another counter while open here: the paid-elsewhere text, never a pay panel
   const paidHere = bill !== null && bill.state === 'closed' && done === null && paidRow === null;
-  const paidText = paidHere ? (paidElsewhere(bill.closed_by ?? {}, p.utcOffsetMs) ?? t('errors.BILL_NOT_OPEN')) : null;
+  // 12r QA R-57: her own rider settle closed it: nobody else took it and no card charge is to be cancelled
+  const ownSettled = bill !== null && p.ownSettle != null && done === null && paidRow === null && bill.lines.some((l) => p.ownSettle!.order_ids.includes(l.order_id)) ? p.ownSettle : null;
+  const ownDone = ownSettled?.state === 'done' ? ownSettled : null;
+  useEffect(() => {
+    if (ownDone === null) return;
+    setBill(null);
+    setSelKey(null);
+    resetPay();
+    heldSay(fill(t('ds.settled_with'), { name: ownDone.name }));
+    void loadRows();
+  }, [ownDone]);
+  const paidText = paidHere && ownSettled !== null ? t('errors.BILL_NOT_OPEN') : paidHere ? (paidElsewhere(bill.closed_by ?? {}, p.utcOffsetMs) ?? t('errors.BILL_NOT_OPEN')) : null;
   const paying = bill !== null && done === null && paidRow === null && !frozen && bill.state !== 'closed' && (method !== null || mixed !== null || flow?.kind === 'split');
   // QA5-6: this counter still holds the bill between the people of a split (no method picked yet)
   const holdingNow = paying || (bill !== null && splitHold !== null && splitHold === bill.bill_id && bill.state !== 'closed' && done === null && paidRow === null && !frozen);
@@ -2745,9 +2758,9 @@ export function DeskScreen(p: DeskScreenProps) {
     payCol = (
       <PayShell
         body={
-          <div className="tk-banner tk-banner--danger dk-hold" role="status" data-paid-elsewhere>
+          <div className={`tk-banner tk-banner--${ownSettled !== null ? 'info' : 'danger'} dk-hold`} role="status" {...(ownSettled !== null ? { 'data-own-settle': '' } : { 'data-paid-elsewhere': '' })}>
             <Ico n="check" />
-            <span className="grow">{draftLost === selKey ? `${paidText} · ${t('billing.desk.draft_card')}` : paidText}</span>
+            <span className="grow">{draftLost === selKey && ownSettled === null ? `${paidText} · ${t('billing.desk.draft_card')}` : paidText}</span>
           </div>
         }
         foot={null}

@@ -5531,6 +5531,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'ds.rejected': 'مینیجر نے منع کر دیا۔ دوبارہ گنیں۔',
   'ds.gone': 'درخواست بند ہو گئی۔ دوبارہ گنیں۔',
   'ds.done': '{name} کا حساب ہو گیا',
+  'ds.settled_with': '{name} کا حساب ہو گیا',
   'ds.done_line': '{n} آرڈر بند · {amount} دراز میں',
   'ds.done_owes': '{name} کے ذمے {amount}',
   'ds.next': 'اگلا: {name}',

@@ -8,6 +8,7 @@ import type { BillingTransport } from '../billing/api';
 import type { LiveBus } from '../staff/shell/live';
 import { DeskScreen } from './DeskScreen';
 import { DeskRiders } from '../staff/orders/delivery/cash/DeskRiders';
+import type { OwnSettle } from '../staff/orders/delivery/cash/RiderSettle';
 import { DeskSuppliers } from '../suppliers/DeskSuppliers';
 import { ridersOnDesk } from '../staff/orders/delivery/cash/model';
 import { liveDesk } from './data/live';
@@ -148,6 +149,8 @@ export function DeskRoute({ dayOpen, openRef, onTool }: { dayOpen: boolean | nul
     return null;
   };
 
+  // 12r QA R-57: the rider settle sent from this counter (the bill open behind it is not "paid elsewhere")
+  const [ownSettle, setOwnSettle] = useState<OwnSettle | null>(null);
   const rush = useSyncExternalStore(shell.rush?.subscribe ?? noSubscribe, () => shell.rush?.get()?.on === true);
   const subscribe = useMemo(() => subscribeBills(shell.live), [shell.live]);
 
@@ -177,7 +180,7 @@ export function DeskRoute({ dayOpen, openRef, onTool }: { dayOpen: boolean | nul
         // ⚠️ 05 v1.0.67 SM-5: the one discount rule (desk = phone)
         discountRight={discountRight(shell.permissions)}
         // ⚠️ 12 v1.5 §8 desk Riders (task 11b): Q2 `rider-cash` — delivery on and settle-rider-cash
-        {...(ridersOnDesk(shell.config.snapshot(), (k) => shell.permissions.allowed(k)) ? { riders: <DeskRiders doorPayments /> } : {})}
+        {...(ridersOnDesk(shell.config.snapshot(), (k) => shell.permissions.allowed(k)) ? { riders: <DeskRiders doorPayments onOwnSettle={setOwnSettle} />, ownSettle } : {})}
         // ⚠️ 14 v0.3 P-21: the bills to pay at the counter, for whoever may record petty cash (asking counts)
         {...(shell.permissions.allowed('record-petty-cash') || shell.permissions.requiresApproval('record-petty-cash') ? { suppliers: (seg) => <DeskSuppliers key={seg} part={seg} /> } : {})}
         // ⚠️ 12 v1.6 note D-15 (owner D-15): the bill column's "Delivery charge" row finds the charge line by this name

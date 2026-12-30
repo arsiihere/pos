@@ -121,7 +121,13 @@ function errText(e: HubError, r: RiderCash, buyer_above: number | null = null, m
 /** 12r v0.10: what she was shown has changed: an approval of the old count does not hold (DP-11, RC-8) */
 const CHANGED = new Set(['door_payment_changed', 'bag_not_checked']);
 
-export function RiderSettle(p: { rider: RiderCash; next: RiderCash | null; onClose(): void; onNext(staff_id: string): void; onChanged(): void }) {
+/**
+ * 12r QA R-57: the settle this counter sends, told to the desk behind the window: from the tap on ('sent', also while the answer is
+ * unknown) a bill of it that closes was closed here, not by another counter; null = the hub refused it.
+ */
+export type OwnSettle = { name: string; order_ids: string[]; state: 'sent' | 'done' };
+
+export function RiderSettle(p: { onOwnSettle?(s: OwnSettle | null): void; rider: RiderCash; next: RiderCash | null; onClose(): void; onNext(staff_id: string): void; onChanged(): void }) {
   const shell = useShell();
   const [r, setR] = useState(p.rider);
   const snapshot = shell.config.snapshot();
@@ -232,9 +238,13 @@ export function RiderSettle(p: { rider: RiderCash; next: RiderCash | null; onClo
     const short = approval !== undefined && !forFinal ? { short_approval_alert_id: approval } : {};
     const body = settlePayload(r, taps, given, { reason, note }, { ...ids.current, mode_id: cash.mode_id, ...short });
     const permit = finalPermit.current === null ? {} : { approval_alert_id: finalPermit.current };
+    const own = { name: r.name, order_ids: here.map((d) => d.order_id) };
+    p.onOwnSettle?.({ ...own, state: 'sent' });
     const res = await shell.api
       .command<{ settlement_id?: string; short_minor?: number; receivable_id?: string; card_code_used_before?: string[]; pending?: { alert_id: string } }>('SettleRider', { ...body, ...fiscalizeField(finalNow), ...permit })
       .catch(() => ({ ok: false as const, error: { kind: 'network' as const } }));
+    if (res.ok ? res.data.pending !== undefined : res.error.kind === 'api') p.onOwnSettle?.(null);
+    else if (res.ok) p.onOwnSettle?.({ ...own, state: 'done' });
     const refused = !res.ok && res.error.kind === 'api' ? (res.error.details as { blocker?: string; order_id?: string; mode_id?: string } | undefined) : undefined;
     const askBill = (refused?.blocker === 'BUYER_ID_REQUIRED' || refused?.blocker === 'PAYMENT_MODE_NOT_FISCAL') && refused.order_id !== undefined;
     const refusedBill = askBill ? await billingApi(shell.api).bill({ order_id: refused.order_id! }) : null;

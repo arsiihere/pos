@@ -81,6 +81,10 @@ test('[RC-5, RC-8, RC-9] his phone marks one Came back: the bag is asked, it was
   const [a, b] = t.orders as [string, string];
   const { page, context } = await screen(browser, d.counter, 'cashier', VIEWPORT.kiosk);
   try {
+    // QA R-57: the bill of one of his orders is open behind the settle
+    await page.evaluate(() => (window.location.hash = '#/bills'));
+    await page.locator('.dk-row:not([data-rider-row])').filter({ hasText: t.labels[1]!.replace(/^D/, '') }).first().click();
+    await expect(page.locator('.dk-row.is-sel')).toHaveCount(1);
     await openSettle(page);
     await expect(settle(page).locator('[data-settle-phone]')).toHaveText(trl('en', 'ds.phone_has', { name: RIDER.name }));
     await count(page, '260');
@@ -108,6 +112,10 @@ test('[RC-5, RC-8, RC-9] his phone marks one Came back: the bag is asked, it was
     await go(page).click();
     await expect(page.locator('[data-settle-done]')).toBeVisible();
     expect([keyOf(a).state, keyOf(b).state]).toEqual(['settled', 'settled']);
+    // her own settle: nobody else took the bill, so no red words; it is let go
+    await expect(page.locator('.dk-x-toast')).toContainText(trl('en', 'ds.settled_with', { name: RIDER.name }));
+    await expect(page.locator('[data-paid-elsewhere]')).toHaveCount(0);
+    await expect(page.locator('.dk-row.is-sel')).toHaveCount(0);
   } finally {
     await context.close();
   }

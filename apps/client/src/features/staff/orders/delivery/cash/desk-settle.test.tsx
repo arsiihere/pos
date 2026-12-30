@@ -6,6 +6,7 @@ import { ShellContext, type Shell } from '../../../shell/hooks';
 import { createLiveBus } from '../../../shell/live';
 import { requestClosed } from '../../../../alerts/request-closes';
 import { DeskRiders } from './DeskRiders';
+import type { OwnSettle } from './RiderSettle';
 import { DeskScreen } from '../../../../desk/DeskScreen';
 import { createFixtureDesk } from '../../../../desk/testing/desk-fake';
 import type { RiderCash } from './model';
@@ -93,11 +94,11 @@ function harness(o: { command?: (type: string, p: Record<string, unknown>) => un
   return { shell, commands };
 }
 
-async function open(h: ReturnType<typeof harness>) {
+async function open(h: ReturnType<typeof harness>, onOwnSettle?: (s: OwnSettle | null) => void) {
   m = mount();
   m.render(
     <ShellContext.Provider value={h.shell}>
-      <DeskRiders />
+      <DeskRiders {...(onOwnSettle === undefined ? {} : { onOwnSettle })} />
     </ShellContext.Provider>,
   );
   await flush();
@@ -151,6 +152,26 @@ describe('[12 v1.6 #8, §8] rider settle at the desk', () => {
     expect(sent.payload).toMatchObject({ rider_staff_id: 'S_F', order_ids: ['O3', 'O5'], trip_ids: ['T1'], given_minor: 332_000, mode_id: 'cash' });
     expect(sent.payload).not.toHaveProperty('short_reason_code');
     expect(q('[data-settle-done]')!.textContent).toContain('Faisal is settled');
+  });
+
+  it('[12r QA R-57] the desk behind hears of this settle: sent, then done; refused: taken back; no answer: it stays sent', async () => {
+    const answers: Array<[unknown, unknown]> = [
+      [{ ok: true, data: { settlement_id: 'X' } }, 'done'],
+      [{ ok: true, data: { pending: { alert_id: 'A1' } } }, null],
+      [{ ok: false, error: { kind: 'api', code: 'BILL_NOT_OPEN', details: {} } }, null],
+      [{ ok: false, error: { kind: 'network' } }, 'sent'],
+    ];
+    for (const [answer, last] of answers) {
+      const h = harness({ command: (type) => (type === 'SettleRider' ? answer : undefined) });
+      const said: Array<OwnSettle | null> = [];
+      await open(h, (x) => said.push(x));
+      typeAmount('3320');
+      act(() => q('[data-settle-go]')!.click());
+      await flush();
+      expect(said[0]).toEqual({ name: 'Faisal', order_ids: ['O3', 'O5'], state: 'sent' });
+      expect(said.at(-1)?.state ?? null).toBe(last);
+      m!.unmount();
+    }
   });
 
   // ⚠️ 12 v1.6 (QA, owner D-12 2026-12-21; R3-16): no tax adapter → the settle button says Final bill, its count small;
