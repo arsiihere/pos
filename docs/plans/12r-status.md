@@ -41,5 +41,5 @@ Last checked together by the lead (2026-12-30): typecheck of every package; the 
 - Foundation v1.24 DRAFT (relay token) needs the owner's yes before online is switched on.
 - Release: cloud first, then hub (Z reports may carry a minus after close).
 
-**Owner's to-do:** Google developer account (STOP 1).
+**Owner's to-do:** Google developer account (later; does not hold up STOP 1). Owner 2026-12-30: "I will use .apk for now no play store stuff". Google's check of apps from outside the Play Store goes worldwide during 2027 (first stores in January, then every install source): the free limited account or a registered one before it reaches these phones (spec §7).
 **Machine:** 7 GB, 2 cores: one heavy command at a time (`flock /tmp/pos-gate.lock`), `turbo --concurrency=1`. Android cannot be built here: `rider.yml` on GitHub.
