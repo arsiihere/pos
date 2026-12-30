@@ -5,6 +5,8 @@
 #   bash azure-rider.sh open       a terminal on the server (from this Cloud Shell; it makes the key it needs)
 #   bash azure-rider.sh desktop    the server's desktop, through this Cloud Shell
 #   bash azure-rider.sh restart    restart the server
+#   bash azure-rider.sh pause      switch it off: only the disk and the address cost then; everything on it stays
+#   bash azure-rider.sh resume     switch it on again
 #   bash azure-rider.sh delete     delete everything this file made
 # A machine of its own, beside the one of 08e: other group, other names; it never reads or changes the group qa-server-rg. It creates nothing if
 # nothing fits. Safe to run again: a server that is there is never touched. This file is public: no address, key or password in it.
@@ -146,8 +148,10 @@ case "${1:-}" in
     echo "  Now: the sign 'Web preview' at the top of Cloud Shell, Configure, port 8080, Open and browse; then /vnc.html, Connect. Ctrl+C ends it."
     ssh_in -N -L 8080:127.0.0.1:6080 "qa@$IP" ;;
   restart) free_account >/dev/null; az vm restart -g $RG -n $VM -o none; echo "restarted" ;;
+  pause) free_account >/dev/null; az vm deallocate -g $RG -n $VM -o none; echo "off. Only the disk and the address cost now, about 0.50 USD a day. On again: bash azure-rider.sh resume" ;;
+  resume) free_account >/dev/null; az vm start -g $RG -n $VM -o none; echo "on. After about 5 minutes the kit and both sessions are back" ;;
   delete) free_account
     read -r -p "This deletes the RIDER server and everything on it. The findings are in docs/plans/12r-status.md? Type DELETE: " a; [ "$a" = DELETE ] || stop "nothing was deleted"
     az group delete -n $RG -y; echo "deleted (its budget with it)" ;;
-  *) stop "bash azure-rider.sh, or with status, open, desktop, restart or delete" ;;
+  *) stop "bash azure-rider.sh, or with status, open, desktop, restart, pause, resume or delete" ;;
 esac

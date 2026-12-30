@@ -2,7 +2,7 @@
 
 A second machine on your Azure free account, only for the rider app: the kit, an Android phone inside the computer, Chrome, and two Claude sessions, **FIXER RIDER** and **QA RIDER**. The 08e server is not touched. Demo data only. This repo is public: never write the server's address, a key or a password in it.
 
-**Cost:** about 95 to 105 USD a month, so about 70 USD until 20 January. Together with the 08e server about 145 of your 200 USD by then. Azure counts both on the same credit. The spending limit stays on: the card is not charged, and **never press Upgrade**. The script shows the real price and waits 10 seconds before it creates anything.
+**Cost:** the real price on 30 December 2026 was about 189 USD a month (East Asia; nothing nearer or cheaper was open), about 6 USD a day. With the 08e server that is nearly all of the 200 USD by 20 January, and when the credit is used up Azure stops BOTH servers. So: pause it on days without QA, delete it when QA is done. Azure counts both on the same credit. The spending limit stays on: the card is not charged, and **never press Upgrade**. The script shows the real price and waits 10 seconds before it creates anything.
 
 ## What you do, once (phone, about 40 minutes, most of it waiting)
 
@@ -35,6 +35,7 @@ Then nothing. Both sessions stand in the Claude app on your phone. They work onl
 |---|---|
 | Is everything well? | `bash azure-rider.sh status` |
 | Something hangs | `bash azure-rider.sh restart`, 5 minutes |
+| No QA for a day or more | `bash azure-rider.sh pause`; later `bash azure-rider.sh resume` |
 | Chrome hangs | on the server `pos-rider chrome-restart` |
 | The Claude sign-in has ended | step 4 again |
 | Delete it | `bash azure-rider.sh delete`. The findings are in `docs/plans/12r-findings.md`; nothing else on it is worth keeping |
