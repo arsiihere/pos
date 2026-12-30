@@ -3982,6 +3982,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'devices.err.STATION_NOT_FOUND': 'وہ اسٹیشن اب نہیں رہا۔',
   'devices.err.STAFF_NOT_FOUND': 'ان میں سے ایک شخص اب نہیں رہا۔',
   'devices.err.RIDER_INVALID': 'فہرست میں کوئی شخص رائیڈر نہیں۔ صرف رائیڈر چنیں۔', // 12r v0.9 RP-2
+  'devices.err.RIDER_APP_OFF': 'رائیڈر ایپ بند ہے۔ مالک اسے مالک والی ایپ میں ڈیلیوری کے صفحے سے آن کرتا ہے۔', // 12r v0.12 SW-2
   'devices.err.RIDER_APP_REQUIRED': 'یہ کوڈ رائیڈر ایپ کا نہیں ہے۔ فون پر رائیڈر ایپ کھولیں اور جو کوڈ وہ دکھائے وہ لکھیں۔', // 05a v1.0.21
   'devices.err.POINT_NOT_FOUND': 'وہ پوائنٹ اب نہیں رہا۔',
   'devices.err.DEVICE_NOT_FOUND': 'وہ ڈیوائس اب نہیں رہی۔',

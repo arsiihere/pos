@@ -5,6 +5,7 @@ import type Database from 'better-sqlite3';
 import { z } from 'zod';
 import { encodeCrockford128 } from '../auth/pair-page.js';
 import { closeDeviceWaitingWhenIdle } from '../auth/pair-requests.js';
+import { requireRiderApp } from '../delivery/rider-app.js';
 import { requireRider } from '../delivery/commands/dispatch-trip.js';
 import { stationExists } from '../auth/station-validator.js';
 import type { SessionDirectory } from '../auth/staff-directory.js';
@@ -698,6 +699,7 @@ export function registerApprovePairingRequest(app: FastifyInstance, deps: HubDep
         if (row === undefined || row.expires_at <= now || row.approved_at !== null || row.display_code !== payload.display_code) {
           throw new DomainError('PAIRING_REQUEST_NOT_FOUND');
         }
+        if (payload.device_type === 'rider') requireRiderApp(); // ⚠️ 12r v0.12 SW-2
         // ⚠️ 05a v1.0.21: only the rider app's own request becomes a rider phone; a browser would only be refused everywhere
         if (payload.device_type === 'rider' && row.hardware_hint !== 'rider') throw new DomainError('RIDER_APP_REQUIRED');
         // Step 2: kds → its station.

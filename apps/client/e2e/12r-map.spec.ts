@@ -4,7 +4,7 @@ import { expect, test, type APIRequestContext, type Page, type TestInfo } from '
 import { mapPath } from '../../hub/src/map/file';
 import { branchConfig, swapBranchConfig } from '../../hub/src/sync/branch-config-holder';
 import { riderPhone } from '../../hub/test/helpers/rider-device';
-import { AREAS, d, deliveryFile, deliveryTab, ids, PEOPLE, Person, placeDelivery, screen, trl, VIEWPORT, type DlDevice, type Lang, type Who } from './12-delivery-shared';
+import { AREAS, d, riderAppFile, deliveryTab, ids, PEOPLE, Person, placeDelivery, screen, trl, VIEWPORT, type DlDevice, type Lang, type Who } from './12-delivery-shared';
 import { tinyCity } from './helpers/tiny-city';
 
 // 12r v0.10 §3.10, §3.12, §8.3, 12-Q69 (12r-plan 6.6; frames RiderMap, RiderTrip, TripList, FindLine): where the riders
@@ -16,7 +16,7 @@ import { tinyCity } from './helpers/tiny-city';
 //   3 (en, ur) the trips of 30 days, one trip, on the manager's desk; the same on a tablet, in portrait and on a phone's width
 // The pictures are attached to the report (12r-map-*).
 
-deliveryFile('kiosk');
+riderAppFile('kiosk');
 
 const RESTAURANT = { lat: 31.3712, lng: 74.2486 };
 const MIN = 60_000;

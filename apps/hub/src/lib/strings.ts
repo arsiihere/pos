@@ -517,6 +517,7 @@ export const EN = {
   'errors.IP_LOCKED_OUT': 'Too many tries from this device. Wait, then try again.',
   'errors.STAFF_NOT_FOUND': 'This person is not on the staff list.',
   'errors.RIDER_INVALID': 'Someone on the list is not a rider. Pick riders only.', // 12r v0.9 RP-2
+  'errors.RIDER_APP_OFF': 'The rider app is off. The owner turns it on in the owner app, under Delivery.', // 12r v0.12 SW-2
   'errors.RIDER_APP_REQUIRED': 'This code is not from the rider app. Open the rider app on the phone and use the code it shows.', // 05a v1.0.21
   'errors.PERMISSION_DENIED': 'You do not have permission for this. Ask a manager.',
   'errors.PERMISSION_DENIED_devices': "You can't add screens.",
@@ -592,6 +593,7 @@ export const UR: Partial<Record<StringKey, string>> = {
   'devices.type_rider_word': 'رائیڈر کا فون',
   'approve.suggest_rider_of': "{name}'s rider phone",
   'errors.RIDER_INVALID': 'فہرست میں کوئی شخص رائیڈر نہیں۔ صرف رائیڈر چنیں۔',
+  'errors.RIDER_APP_OFF': 'رائیڈر ایپ بند ہے۔ مالک اسے مالک والی ایپ میں ڈیلیوری کے صفحے سے آن کرتا ہے۔',
   'errors.RIDER_APP_REQUIRED': 'یہ کوڈ رائیڈر ایپ کا نہیں ہے۔ فون پر رائیڈر ایپ کھولیں اور جو کوڈ وہ دکھائے وہ لکھیں۔',
   'approve.station_label': 'کون سا اسٹیشن؟',
   'approve.submit': 'منظور کریں',

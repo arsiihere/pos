@@ -48,6 +48,7 @@ const ERR_KEYS: Record<string, true> = {
   'devices.err.STAFF_NOT_FOUND': true,
   'devices.err.RIDER_INVALID': true,
   'devices.err.RIDER_APP_REQUIRED': true,
+  'devices.err.RIDER_APP_OFF': true,
   'devices.err.POINT_NOT_FOUND': true,
   'devices.err.DEVICE_NOT_FOUND': true,
   'devices.err.PERMISSION_DENIED': true,

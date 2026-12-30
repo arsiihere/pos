@@ -124,7 +124,7 @@ async function directory(): Promise<DirectoryInput> {
   };
 }
 
-export async function bootDeliveryHub(): Promise<DeliveryHub> {
+export async function bootDeliveryHub(o: { rider_app: boolean } = { rider_app: false }): Promise<DeliveryHub> {
   registerFiscalAdapter(noneAdapter);
   const port = await freePort();
   const hub = await createTestHub({ config: { advertised_host: '127.0.0.1', http_port: port } });
@@ -132,7 +132,7 @@ export async function bootDeliveryHub(): Promise<DeliveryHub> {
   await seedDirectory(hub, await directory());
   // 12 v1.4 12-Q20 (owner 2026-12-19): 05 is stable, the billing gate is ON
   hub.deps.deliveryBillingReady = () => true;
-  openDay(hub, { menu: { ...fixtureMenu(), delivery: DELIVERY } as BranchConfig });
+  openDay(hub, { menu: { ...fixtureMenu(), delivery: { ...DELIVERY, ...(o.rider_app ? { rider_app_enabled: true } : {}) } } as BranchConfig });
   const branch_id = hub.deps.config.provisioned!.branch_id;
   const hubEvent = (event_type: string, payload: Record<string, unknown>) => {
     hub.clock.advance(1_000);
@@ -285,14 +285,20 @@ export const plain = (text: string): string => text.replace(/[\u2066-\u2069]/g, 
  * every 12-delivery-<x>.spec.ts calls this first: its OWN fresh hub, closed after the file. `projects` are the
  * Playwright projects the file runs on (the others skip): the counter flows on the kiosk, the board on the landscape tablet.
  */
-export function deliveryFile(...projects: Array<'kiosk' | 'tablet-landscape'>): void {
+type Project = 'kiosk' | 'tablet-landscape';
+/** ⚠️ 12r v0.12 §3.1a: the `12-` files run with the rider app off, as on every branch until its owner turns it on… */
+export const deliveryFile = (...projects: Project[]): void => ownHub(projects, false);
+/** …and the `12r-` files with it on */
+export const riderAppFile = (...projects: Project[]): void => ownHub(projects, true);
+
+function ownHub(projects: Project[], rider_app: boolean): void {
   const here = () => (projects as string[]).includes(test.info().project.name);
   test.describe.configure({ mode: 'serial' });
   test.use({ actionTimeout: 15_000 });
   test.setTimeout(180_000);
   test.beforeAll(async () => {
     if (!here()) return;
-    d = await bootDeliveryHub();
+    d = await bootDeliveryHub({ rider_app });
   });
   test.afterAll(async () => {
     if (!here()) return;

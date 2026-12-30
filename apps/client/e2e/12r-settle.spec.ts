@@ -2,7 +2,7 @@ import { expect, test, type APIRequestContext, type Page, type TestInfo } from '
 import { branchConfig, swapBranchConfig } from '../../hub/src/sync/branch-config-holder';
 import { billingDoc, EP, JC } from '../../hub/test/delivery/door-billing';
 import { riderPhone } from '../../hub/test/helpers/rider-device';
-import { addTo, AREAS, d, deliveryFile, ids, keyOf, newestAlert, PEOPLE, Person, placeDelivery, screen, trl, VIEWPORT, type DlDevice, type Lang } from './12-delivery-shared';
+import { addTo, AREAS, d, riderAppFile, ids, keyOf, newestAlert, PEOPLE, Person, placeDelivery, screen, trl, VIEWPORT, type DlDevice, type Lang } from './12-delivery-shared';
 
 // 12r v0.10 §3.7 DP-5, DP-14, DP-16 (12r-plan 3.10; frames SettleDoor, DoorCheck, ExtraFor): the payments the customers made at the
 // door, checked at the settle. On its OWN delivery hub (12-delivery-shared.ts) whose door prices differ by method (cash 16 % tax,
@@ -15,7 +15,7 @@ import { addTo, AREAS, d, deliveryFile, ids, keyOf, newestAlert, PEOPLE, Person,
 //   4 (en) sent again with another rider who said nothing: "Did Usman take cash?"; then a rider with no cash asks a manager
 // The pictures are attached to the report (12r-settle-*).
 
-deliveryFile('kiosk');
+riderAppFile('kiosk');
 
 const [BILAL, USMAN] = [PEOPLE.rider, PEOPLE.rider2];
 const CASH = 184_000;

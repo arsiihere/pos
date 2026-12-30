@@ -8,7 +8,7 @@ import { EN } from '../src/features/rider/strings';
 import { hubBilling } from '../../hub/src/billing/defaults';
 import { branchConfig, swapBranchConfig } from '../../hub/src/sync/branch-config-holder';
 import { openSession, pairDevice } from '../../hub/test/helpers/test-hub';
-import { AREAS, d, deliveryFile, ids, keyOf, PEOPLE, Person, plain, type Reply } from './12-delivery-shared';
+import { AREAS, d, riderAppFile, ids, keyOf, PEOPLE, Person, plain, type Reply } from './12-delivery-shared';
 
 // 12r §8.1, §8.2 (12r-plan 2.7): the rider's own screens in a browser, over the stand-in for RiderNative, on a REAL hub: pair
 // by code, PIN, the rules, a trip, cash, JazzCash with its number and picture, already paid, came back, taps made without Wi-Fi, a tap the counter was
@@ -20,7 +20,7 @@ import { AREAS, d, deliveryFile, ids, keyOf, PEOPLE, Person, plain, type Reply }
 // Every screen is looked at in English and Urdu, at 390 × 844 and 360 × 640: nothing scrolls sideways, no button is cut
 // or out of reach. RIDER_SHOTS=<dir> keeps the pictures as files; they are attached to the report anyway.
 
-deliveryFile('kiosk');
+riderAppFile('kiosk');
 
 const DIST = fileURLToPath(new URL('../dist/rider-browser/', import.meta.url));
 const TYPES: Record<string, string> = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.woff2': 'font/woff2' };

@@ -5,6 +5,7 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { HubDeps } from '../server.js';
 import type { Semaphore } from '../lib/semaphore.js';
 import type { WriterTx } from '../engine-host/writer.js';
+import { requireRiderApp } from '../delivery/rider-app.js';
 import { relayPhoneUrl } from '../rider-relay/client.js';
 import { makeRelayKey, riderOnline } from '../rider-relay/keys.js';
 import { deviceProfile } from './device-profile.js';
@@ -112,6 +113,7 @@ export function registerStaffSessionRoutes(app: FastifyInstance, deps: HubDeps, 
  */
 function checkRider(app: FastifyInstance, device: RequestDevice, staffId: string): void {
   if (device.device_type !== 'rider') return;
+  requireRiderApp(); // ⚠️ 12r v0.12 SW-2
   if (currentDirectory(app).resolve(staffId, 'deliver-orders').grant !== 'allowed') {
     throw new DomainError('PERMISSION_DENIED', { permission: 'deliver-orders' });
   }

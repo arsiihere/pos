@@ -1,9 +1,19 @@
-import type { DirectoryInput } from '@pos/events';
+import type { BranchConfig, DirectoryInput } from '@pos/events';
+import { branchConfig, swapBranchConfig } from '../../src/sync/branch-config-holder';
 import { aDirectory, PIN, pinHash } from './fixtures';
 import type { Reply, Who } from '../customers/fixtures';
+import { fixtureMenu } from '../orders/fixtures';
 import { openSession, pairDevice, seedDirectory, type TestHub } from './test-hub';
 
 // 12r v0.9 §3.3: riders (12 R-1: deliver-orders, never dispatch-delivery) with the Rider role's 4 h session.
+
+/** ⚠️ 12r v0.12 SW-1: the branch's rider app on or off (undefined = the key is absent), on the config the hub has. */
+export function setRiderApp(on: boolean | undefined): void {
+  const cfg = branchConfig() ?? fixtureMenu();
+  const delivery: NonNullable<BranchConfig['delivery']> = { ...(cfg.delivery ?? { enabled: true, default_charge_minor: 0, float_max_minor: 200_000, areas: [], charge_rules: [], charge_item: null }) };
+  delete delivery.rider_app_enabled;
+  swapBranchConfig({ config: { ...cfg, delivery: { ...delivery, ...(on === undefined ? {} : { rider_app_enabled: on }) } } as BranchConfig, snapshotHash: 'a'.repeat(64), configVersion: cfg.config_version, snapshotSchemaVersion: 4, appliedAt: 0 });
+}
 
 export const KASHIF = 'S_KASHIF';
 export const OWAIS = 'S_OWAIS';

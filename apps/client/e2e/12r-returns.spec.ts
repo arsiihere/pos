@@ -2,7 +2,7 @@ import { expect, test, type APIRequestContext, type Page, type TestInfo } from '
 import { branchConfig, swapBranchConfig } from '../../hub/src/sync/branch-config-holder';
 import { billingDoc, EP, JC } from '../../hub/test/delivery/door-billing';
 import { riderPhone } from '../../hub/test/helpers/rider-device';
-import { AREAS, d, deliveryFile, ids, keyOf, PEOPLE, Person, placeDelivery, screen, sendWith, trl, VIEWPORT, type DlDevice, type Lang } from './12-delivery-shared';
+import { AREAS, d, riderAppFile, ids, keyOf, PEOPLE, Person, placeDelivery, screen, sendWith, trl, VIEWPORT, type DlDevice, type Lang } from './12-delivery-shared';
 import * as ui from './helpers/dine-ui';
 
 // 12r v0.10 §3.7a, DP-12, DP-12b (12r-plan 4.6; frames DoorList, DoorReturnCard, DoorVerify): money that proves real later. On its OWN
@@ -15,7 +15,7 @@ import * as ui from './helpers/dine-ui';
 //   4 (en) To verify: not received → the rider carries the cash price → corrected; one is closed with a note
 // The pictures are attached to the report (12r-returns-*).
 
-deliveryFile('kiosk', 'tablet-landscape');
+riderAppFile('kiosk', 'tablet-landscape');
 
 const [BILAL, USMAN] = [PEOPLE.rider, PEOPLE.rider2];
 const WALLET = 167_500;

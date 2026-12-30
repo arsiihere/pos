@@ -6123,6 +6123,7 @@ export const en = {
   'devices.err.STATION_NOT_FOUND': 'That station is gone.',
   'devices.err.STAFF_NOT_FOUND': 'One of those people is gone.',
   'devices.err.RIDER_INVALID': 'Someone on the list is not a rider. Pick riders only.', // 12r v0.9 RP-2
+  'devices.err.RIDER_APP_OFF': 'The rider app is off. The owner turns it on in the owner app, under Delivery.', // 12r v0.12 SW-2
   'devices.err.RIDER_APP_REQUIRED': 'This code is not from the rider app. Open the rider app on the phone and use the code it shows.', // 05a v1.0.21
   'devices.err.POINT_NOT_FOUND': 'That point is gone.',
   'devices.err.DEVICE_NOT_FOUND': 'That device is gone.',

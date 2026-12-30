@@ -9,7 +9,7 @@ import { EN } from '../../src/lib/strings';
 import { PIN } from '../helpers/fixtures';
 import { jsonResponse, runPage, textOf } from '../helpers/page-sandbox';
 import { pairByRequest } from '../helpers/pair-by-request';
-import { HAMZA, KASHIF, OWAIS, pinIn, RIDER_TTL, riderDirectory, riderPhone, seedRiders } from '../helpers/rider-device';
+import { HAMZA, KASHIF, OWAIS, pinIn, RIDER_TTL, riderDirectory, riderPhone, seedRiders, setRiderApp } from '../helpers/rider-device';
 import { createTestHub, openSession, pairDevice, type TestHub } from '../helpers/test-hub';
 
 // 12r v0.9 tests R5 (RP-1 – RP-3, §11.1) and R16 (RS-3, row H-4): a rider phone from its request to its sign-in.
@@ -26,6 +26,7 @@ async function start(): Promise<void> {
   desk = undefined;
   h = await createTestHub();
   await seedRiders(h);
+  setRiderApp(true);
 }
 
 let n = 0;
@@ -64,6 +65,23 @@ async function applyNext(change: (d: Awaited<ReturnType<typeof riderDirectory>>)
 const row = (id: string) => h.deps.db.prepare('SELECT device_type, revoked_at FROM devices WHERE device_id = ?').get(id) as { device_type: string; revoked_at: number | null };
 const active = () => h.deps.db.prepare('SELECT COUNT(*) FROM staff_sessions WHERE ended_at IS NULL AND kind = ?').pluck().get('staff');
 const failures = () => h.deps.db.prepare('SELECT COALESCE(SUM(failed_count), 0) FROM auth_lockouts').pluck().get();
+
+describe('[12r SW-2] the rider app switched off (12-Q71)', () => {
+  it.each([false, undefined])('%s: no rider phone is paired and no rider signs in, nothing is counted; the request waits; another device is as ever; on again, both go', async (off) => {
+    await start();
+    const phone = riderPhone(h);
+    setRiderApp(off);
+    const no = await approve({ staff_ids: [KASHIF] });
+    expect([no.statusCode, no.json().error]).toMatchObject([409, { code: 'RIDER_APP_OFF' }]);
+    const pin = await pinIn(h, phone.token, KASHIF);
+    expect([pin.statusCode, pin.json().error]).toMatchObject([409, { code: 'RIDER_APP_OFF' }]);
+    expect([active(), failures()]).toEqual([0, 0]);
+    expect((await pinIn(h, pairDevice(h, { type: 'tablet' }).token, KASHIF)).statusCode).toBe(200);
+    setRiderApp(true);
+    expect((await approve({ staff_ids: [KASHIF] })).statusCode).toBe(200);
+    expect((await pinIn(h, phone.token, KASHIF, undefined, true)).statusCode).toBe(200);
+  });
+});
 
 describe('[12r R5] pairing a rider phone (RP-1, RP-2)', () => {
   it('one rider, then three: listed, no screens, no point; the approved answer carries tenant_id and branch_id (H-5)', async () => {

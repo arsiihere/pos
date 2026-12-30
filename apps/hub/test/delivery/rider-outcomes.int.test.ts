@@ -6,7 +6,7 @@ import { keyCashDue } from '../../src/billing/delivery-reads';
 import { swapBranchConfig } from '../../src/sync/branch-config-holder';
 import { signInOn } from '../billing/fixtures';
 import { customersDirectory, grant, ok, startCustomers, ulid, type CustomersHub, type Who } from '../customers/fixtures';
-import { riderPhone, riderOn, sendQueued } from '../helpers/rider-device';
+import { riderPhone, riderOn, sendQueued, setRiderApp } from '../helpers/rider-device';
 import { pairDevice, seedDirectory } from '../helpers/test-hub';
 import { meterCommand } from '../inventory/fixtures/meters';
 import { fixtureMenu, FX, openDay } from '../orders/fixtures';
@@ -14,6 +14,7 @@ import { raiseVoid } from '../voids/fixtures';
 
 const DELIVERY: SnapshotDelivery = {
   enabled: true,
+  rider_app_enabled: true, // 12r v0.12 SW-1
   default_charge_minor: 10_000,
   float_max_minor: 200_000,
   areas: [
@@ -281,6 +282,22 @@ describe('[12r R8d] a wrong Came back corrected on the same trip (RC-9)', () => 
     expect(keyOf(w.key.order_id)).toMatchObject({ state: 'delivered', trip_id: w.key.trip_id, delivered_at: w.came_back_at, came_back_at: null, came_back_reason: null, bag: null });
     expect(audits(w.key.order_id)).toEqual(['delivery_came_back', 'delivery_came_back_corrected']);
     expect(ok(await correct(w.key)).result).toEqual({ changed: false, state: 'delivered' });
+  });
+
+  it('[12r SW-2, SW-4] the rider app off: the counter\'s own Came back is not corrected and its events are 12 v1.7\'s; a bag a rider left waiting still is; his late tap is still taken', async () => {
+    const waits = await wrong();
+    const his = await out();
+    const phone = riderOn(h.hub, 'S_D_RIDER');
+    const desk = await out();
+    setRiderApp(false);
+    const back = ok(await cameBack(dispatcher(), desk.order_id, desk.trip_id));
+    expect(back.events.map((e) => 'by' in (e.payload as object))).toEqual([false]);
+    const no = await correct({ order_id: desk.order_id, trip_id: desk.trip_id });
+    expect([no.status, no.error]).toMatchObject([409, { code: 'RIDER_APP_OFF' }]);
+    expect(keyOf(desk.order_id)).toMatchObject({ state: 'came_back', bag: 'here' });
+    expect(ok(await correct(waits.key)).result).toEqual({ changed: true, state: 'delivered' });
+    const tap = ok(await h.call(phone, DELIVERED, { order_id: his.order_id, trip_id: his.trip_id, rider_said: 'cash' }));
+    expect(tap.events[0]!.payload).toMatchObject({ by: 'rider', rider_said: 'cash' });
   });
 
   it('a paid order → SETTLED', async () => {

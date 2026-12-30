@@ -343,6 +343,8 @@ export const ErrorCatalogue = {
   CUSTOMER_BLACKLISTED: { status: 409 },
   // ⚠️ Changed by 05a v1.0.21 §9 (append only): a request that did not come from the rider app, approved as a rider phone
   RIDER_APP_REQUIRED: { status: 422 },
+  // ⚠️ Changed by 12r v0.12 §3.1a SW-2 (append only): a rider phone, or what only the rider app brings, while the branch has it off
+  RIDER_APP_OFF: { status: 409 },
 } as const;
 
 export type ErrorCode = keyof typeof ErrorCatalogue;

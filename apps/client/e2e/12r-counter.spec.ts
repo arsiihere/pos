@@ -1,6 +1,6 @@
 import { expect, test, type APIRequestContext, type Page, type TestInfo } from '@playwright/test';
 import { riderPhone } from '../../hub/test/helpers/rider-device';
-import { AREAS, bag, d, deliveryFile, deliveryTab, drawer, ids, keyOf, PEOPLE, Person, placeDelivery, screen, trl, VIEWPORT, type DlDevice, type Lang } from './12-delivery-shared';
+import { AREAS, bag, d, riderAppFile, deliveryTab, drawer, ids, keyOf, PEOPLE, Person, placeDelivery, screen, trl, VIEWPORT, type DlDevice, type Lang } from './12-delivery-shared';
 
 // 12r v0.10 §3.6 RC-5, RC-8, RC-9 (12r-plan 1.10; frames RiderBag_1920, RiderNoBag_1920): what the counter does with the
 // outcomes a rider marks on his phone. On its OWN delivery hub (12-delivery-shared.ts), on the kiosk. The rider's phone is a
@@ -12,7 +12,7 @@ import { AREAS, bag, d, deliveryFile, deliveryTab, drawer, ids, keyOf, PEOPLE, P
 //   4 (en) the board: the delivery sheet of a Came back corrects it too
 // The pictures are attached to the report (12r-bag-*, 12r-nobag-*, 12r-stops-*).
 
-deliveryFile('kiosk');
+riderAppFile('kiosk');
 
 const RIDER = PEOPLE.rider;
 let phone: DlDevice;

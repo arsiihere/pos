@@ -1,13 +1,13 @@
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
 import { riderPhone } from '../../hub/test/helpers/rider-device';
-import { AREAS, bag, d, deliveryFile, deliveryTab, drawer, ids, keyOf, LANGS, PEOPLE, Person, placeDelivery, screen, trl } from './12-delivery-shared';
+import { AREAS, bag, d, riderAppFile, deliveryTab, drawer, ids, keyOf, LANGS, PEOPLE, Person, placeDelivery, screen, trl } from './12-delivery-shared';
 
 // 12r QA R-38, R-47, R-49, R-53: the delivery board on every size the restaurant has. Under 1,100 px (and on an upright
 // tablet) one column at a time by its tab; from 1,100 to 1,500 px the three share the width; nothing lies over another.
 // The number of items is whole next to a long name; a lost bag says so and can still be picked. Its own fresh hub.
 // R38_PIC=<dir> keeps the pictures.
 
-deliveryFile('kiosk');
+riderAppFile('kiosk');
 
 const LONG = 'Muhammad Abdulrahman Siddiqui Chaudhry';
 const o: { ready: string; long: string; lost: string; out: string } = { ready: '', long: '', lost: '', out: '' };

@@ -23,6 +23,7 @@ export const MIN = 60_000;
 
 const DELIVERY: SnapshotDelivery = {
   enabled: true,
+  rider_app_enabled: true, // 12r v0.12 SW-1
   default_charge_minor: 10_000,
   float_max_minor: 200_000,
   areas: [{ area_id: 'A1', name: 'Lake City', travel_ms: 1_200_000, min_order_minor: null, is_active: true, sort: 0 }, { area_id: 'A2', name: 'DHA', travel_ms: 1_800_000, min_order_minor: null, is_active: true, sort: 1 }],

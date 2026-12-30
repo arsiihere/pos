@@ -15,11 +15,12 @@ import { alerts } from '../../alerts/raise.js';
 import { defineCommand, type CommandCtx } from '../../commands/registry.js';
 import { commandRegistry } from '../../commands/route.js';
 import { blacklistDrafts, blacklistState, writeCustomerTexts } from '../../customers/exports.js';
+import { requireRiderApp, riderAppOn } from '../rider-app.js';
 import { REQUEST_OPEN } from './dispatch-trip.js';
 import { BLACKLIST_REQUEST, type BlacklistRequestDetails, type BlacklistRequestValues } from '../kinds.js';
 
 // 1: the key of the root — its state on its trip, whether it is paid (every live order billed) and its customer
-const KEY = `SELECT k.state, k.trip_id, k.dispatched_at, k.delivered_at, k.came_back_id, k.came_back_at, k.customer_id, k.rider_staff_id,
+const KEY = `SELECT k.state, k.trip_id, k.dispatched_at, k.delivered_at, k.came_back_id, k.came_back_at, k.customer_id, k.rider_staff_id, k.bag,
   (SELECT o.token FROM orders o WHERE o.order_id = k.root_order_id) AS token,
   (SELECT CASE WHEN COUNT(*) > 0 AND SUM(d.billed) = COUNT(*) THEN 1 ELSE 0 END FROM delivery_orders d
      WHERE d.bill_key = k.bill_key AND d.cancelled = 0) AS paid
@@ -39,6 +40,7 @@ interface KeyRow {
   delivered_at: number | null;
   came_back_id: string | null;
   came_back_at: number | null;
+  bag: string | null;
   rider_staff_id: string | null;
   customer_id: string | null;
   token: number | null;
@@ -79,6 +81,9 @@ function requireMarker(ctx: CommandCtx): Marker {
     },
   };
 }
+
+/** RC-6. ⚠️ 12r v0.12 SW-2: with the rider app off the counter's event is 12 v1.7's. */
+const byOf = (by: By): { by?: By } => (by === 'desk' && !riderAppOn() ? {} : { by });
 
 /** The outcome's time, never before the dispatch. ⚠️ 12r v0.9 RC-2: a rider's queued tap keeps its own time (≤ now, H-1). */
 function markedAt(ctx: CommandCtx, k: KeyRow, by: By): number {
@@ -136,6 +141,7 @@ export const MarkDeliveryDelivered = defineCommand({
     if (p.rider_said !== undefined && by !== 'rider') throw refused('rider_said', 'only from the rider, on his phone');
     const correcting = p.after_came_back === true && k.delivered_at === null;
     if (correcting) {
+      if (k.bag !== 'waiting') requireRiderApp(); // ⚠️ 12r v0.12 SW-2, SW-4: off, only a bag the rider's phone left waiting is still answered
       // RC-9: only a CAME_BACK key of this trip, whole and with nothing asked about it
       const may = k.state === 'came_back' ? ctx.tx.db.prepare(CORRECTABLE).pluck().get(p.order_id) : 'no'; // 1
       if (may !== 'yes') throw new DomainError('DELIVERY_STATE_CHANGED', { state: k.state, ...(may === 'request_open' ? { reason: may } : {}) });
@@ -145,7 +151,7 @@ export const MarkDeliveryDelivered = defineCommand({
       trip_id: p.trip_id,
       // RC-9: the time he was at the door is the came-back time
       delivered_at: correcting ? (k.came_back_at ?? ctx.clock.branchNow()) : markedAt(ctx, k, by),
-      by,
+      ...byOf(by),
       ...(p.rider_said === undefined ? {} : { rider_said: p.rider_said }),
       ...(correcting ? { after_came_back: true } : {}),
     });
@@ -206,7 +212,7 @@ export const MarkDeliveryCameBack = defineCommand({
       reason: p.reason,
       has_note: p.note !== undefined,
       came_back_at: markedAt(ctx, k, by),
-      by,
+      ...byOf(by),
     });
     const events: EventDraft[] = [draftOf(DeliveryCameBack, { stream_type: 'delivery', stream_id: p.order_id, payload, ...envelopeOf(ctx) })];
     // the note twice (owner 13-Q8): the delivery's own copy, and 13's entry note

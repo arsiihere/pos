@@ -502,5 +502,6 @@ describe('[12r v0.10 §9] rider app codes', () => {
   it('[12r §6.8, 13 v1.3 L-5] an archive refused: an open delivery or a door payment, an open blacklist entry → 409', () => {
     expect([statusOf('CUSTOMER_HAS_OPEN_DELIVERY'), statusOf('CUSTOMER_BLACKLISTED')]).toEqual([409, 409]);
     expect(statusOf('RIDER_APP_REQUIRED')).toBe(422); // 05a v1.0.21 §6.3
+    expect(statusOf('RIDER_APP_OFF')).toBe(409); // 12r v0.12 SW-2
   });
 });
