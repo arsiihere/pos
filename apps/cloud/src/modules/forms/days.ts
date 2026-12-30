@@ -12,13 +12,13 @@ const DATES = 14;
 
 /** Every visible day of the branch with its place; the document itself is opened only by the outer SELECT. */
 const PLACED_SQL = `
-  SELECT v.business_day_id, v.business_date, v.open_seq, v.earlier_hub, v.doc,
+  SELECT v.business_day_id, v.business_date, v.open_seq, v.earlier_hub, v.as_of, v.doc,
          DENSE_RANK() OVER (ORDER BY v.business_date DESC)::int AS date_rank,
          ROW_NUMBER() OVER (ORDER BY v.business_date DESC, v.open_seq DESC) = 1 AS newest,
          ROW_NUMBER() OVER (PARTITION BY v.business_date ORDER BY v.open_seq)::int AS session_no,
          COUNT(*) OVER (PARTITION BY v.business_date)::int AS sessions
     FROM ${visibleOwnerDaysSql('$3')} v`;
-const HEAD_SQL = `d.business_day_id, d.business_date, d.earlier_hub, d.newest, d.session_no, d.sessions,
+const HEAD_SQL = `d.business_day_id, d.business_date, d.earlier_hub, d.newest, d.session_no, d.sessions, d.as_of::float8 AS as_of,
        (d.doc #>> '{meta,closed}')::boolean AS closed, d.doc ? 'forms' AS known`;
 
 /** `known`: the hub of that day knows the key; its value null = no form was used. */
@@ -41,6 +41,8 @@ interface Head {
   newest: boolean;
   session_no: number;
   sessions: number;
+  /** when the hub built the document */
+  as_of: number;
   closed: boolean;
   known: boolean;
 }
@@ -51,9 +53,11 @@ const headOf = (d: Head) => ({
   state: d.closed ? ('closed' as const) : ('open' as const),
 });
 
-async function syncOf(repo: TenantScopedRepository, branchId: string): Promise<{ as_of: number | null; utc_offset_ms: number | null }> {
+/** §6, t-34: the time of the answers of this day, never the last push of anything. The open day's is what the cloud holds of it (07 Q07-51). */
+async function timeOf(repo: TenantScopedRepository, branchId: string, d: Head | undefined): Promise<{ as_of: number | null; utc_offset_ms: number | null }> {
   const [row] = await repo.query<SyncRow>(OWNER_SYNC_SQL(true), [branchId]);
-  return { as_of: row?.last_hub_time ?? null, utc_offset_ms: row?.utc_offset_ms ?? null };
+  const open = d !== undefined && row?.open_business_day_id === d.business_day_id ? row.open_as_of : null;
+  return { as_of: open ?? d?.as_of ?? null, utc_offset_ms: row?.utc_offset_ms ?? null };
 }
 
 /** 2 statements, whatever the number of days and forms. */
@@ -61,10 +65,8 @@ export async function readFormDays(deps: OwnerReadDeps, tenant: TenantContext, b
   assertBranchAllowed(tenant, branchId); // C2, before any statement
   const repo = new TenantScopedRepository(tenant, deps.pool);
   const rows = await repo.query<Head & { counts: OwnerDayFormsPart['counts'] | null; left_out: number; shared: boolean }>(DAYS_SQL, [branchId]);
-  const { as_of, utc_offset_ms } = await syncOf(repo, branchId);
   return {
-    as_of: rows.length === 0 ? null : as_of,
-    utc_offset_ms,
+    ...(await timeOf(repo, branchId, rows[0])),
     days: rows.map((d) => ({ ...headOf(d), forms: !d.known ? 'unknown' : d.counts === null ? 'none' : 'known', counts: d.counts, shared: d.shared, left_out: d.left_out })),
   };
 }
@@ -79,7 +81,7 @@ export async function readFormDay(deps: OwnerReadDeps, tenant: TenantContext, br
   const last = d.newest && !d.earlier_hub;
   return {
     ...headOf(d),
-    ...(await syncOf(repo, branchId)),
+    ...(await timeOf(repo, branchId, d)),
     can_fill: { opening: last && !d.closed, closing: last },
     ...(d.known ? { forms: d.forms } : {}),
     names: d.names,

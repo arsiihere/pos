@@ -63,7 +63,7 @@ describe('[17 v0.4 §6] the days of the forms', () => {
     await day('LEFT', '2026-12-25', part({ counts: { missing: 0, look: 0, sent: 0 }, forms: [], answers: [], left_out: 2 }));
     await day('ANY', '2026-12-26', part({ forms: [{ ...FORM, when: 'any' }], answers: [] }));
     await day('OPEN', '2026-12-27', part(), { open: true });
-    await setSync(cloud, f.tenantId, here, { last_push_at: T, last_hub_time: 77 });
+    await setSync(cloud, f.tenantId, here, { last_push_at: T, last_hub_time: 99, open_business_day_id: 'OPEN', open_as_of: 77 });
     const data = await list();
     expect([data.as_of, counter.count]).toEqual([77, 2]);
     expect(data.days.map((d) => [d.business_day_id, d.state, d.forms, d.counts?.missing ?? null, d.shared, d.left_out])).toEqual([
@@ -73,6 +73,26 @@ describe('[17 v0.4 §6] the days of the forms', () => {
     expect((await one('NONE')).forms).toBeNull();
     expect((await one('OPEN'))).toMatchObject({ as_of: 77, state: 'open', forms: part(), names: { ST1: 'Ada' } });
     expect(counter.count).toBe(2);
+  });
+
+  it('[P9-16, §6] the time is that of the answers shown, never the last push of anything', async () => {
+    const at = (id: string, as_of: number) => cloud.pool.query('UPDATE owner_days SET as_of = $3 WHERE tenant_id = $1 AND business_day_id = $2', [f.tenantId, id, as_of]);
+    const times = async (...ids: string[]) => [(await list()).as_of, ...(await Promise.all(ids.map(async (id) => (await one(id)).as_of)))];
+    await day('D1', '2026-12-26', part());
+    await at('D1', 1_246);
+    // a key handed back at 1,247, after the close: the branch pushed other things at 1,249, that answer is not up yet
+    await setSync(cloud, f.tenantId, here, { last_push_at: T, last_hub_time: 1_249, open_business_day_id: null, open_as_of: null });
+    expect(await times('D1')).toEqual([1_246, 1_246]);
+    // the hub has built the day again
+    await at('D1', 1_301);
+    expect(await times('D1')).toEqual([1_301, 1_301]);
+    // the next day is open: it has its own time, the closed one keeps its
+    await day('D2', '2026-12-27', part(), { open: true, seq: 20 });
+    await at('D2', 1_400);
+    await setSync(cloud, f.tenantId, here, { last_push_at: T, last_hub_time: 1_460, open_business_day_id: 'D2', open_as_of: 1_459 });
+    expect(await times('D2', 'D1')).toEqual([1_459, 1_459, 1_301]);
+    await setSync(cloud, f.tenantId, here, { last_push_at: T, last_hub_time: 1_470, open_business_day_id: 'D2', open_as_of: null });
+    expect(await times('D2')).toEqual([1_400, 1_400]);
   });
 
   it('[C-T14] the list of days holds no label, answer or note', async () => {
