@@ -101,6 +101,22 @@ describe('[12r QA R-73] a toast that stays', () => {
     expect(shown()).toBeNull();
   });
 
+  it('it names its bags; one that has left is not named any more, and with the last one it goes by itself', () => {
+    const bus = createToastBus();
+    m = mount();
+    m.render(<ToastView bus={bus} />);
+    act(() => bus.show({ text: 'Not sent', stay: true, about: { orders: [{ id: 'A', token: 'D247' }, { id: 'B', token: 'D251' }], until: 'gone' } }));
+    act(() => bus.show({ text: 'D246 cannot go', stay: true, about: { orders: [{ id: 'C', token: 'D246' }], until: 'sent' } }));
+    expect(shown()?.querySelector('small')?.textContent).toBe('D247 D251');
+    expect(bus.waitsFor()).toEqual(['A', 'B']);
+    act(() => bus.left(['A'], 'gone'));
+    expect(shown()?.querySelector('small')?.textContent).toBe('D251');
+    act(() => bus.left(['B', 'C'], 'gone'));
+    expect(shown()?.textContent).toContain('D246 cannot go'); // it says who has the bag: that it has left is no reason to go
+    act(() => bus.left(['C'], 'sent'));
+    expect(shown()).toBeNull();
+  });
+
   it('a toast that was there goes when one that stays comes', () => {
     const bus = createToastBus();
     m = mount();

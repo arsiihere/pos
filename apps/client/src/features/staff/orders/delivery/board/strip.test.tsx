@@ -62,7 +62,7 @@ function shellOf(o: { screens?: string[] } = {}) {
     },
     config: { subscribe: () => () => {}, snapshot: () => SNAPSHOT },
     clock: { nowMs: () => NOW, utcOffsetMs: 0 },
-    toasts: { show() {}, current: () => null, clear() {}, subscribe: () => () => {} },
+    toasts: { show() {}, current: () => null, clear() {}, subscribe: () => () => {}, waitsFor: () => [], left() {} },
     screens: o.screens ?? ['takeaway', 'delivery'],
     permissions: { allowed: () => true },
     phone: false,

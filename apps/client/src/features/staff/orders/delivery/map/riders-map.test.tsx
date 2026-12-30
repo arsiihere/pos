@@ -73,7 +73,7 @@ function harness(o: { on?: boolean; may?: (p: string) => boolean; live?: () => u
     },
     config: { subscribe: () => () => {}, snapshot: () => snapshot },
     clock: { nowMs: () => NOW, utcOffsetMs: 5 * 60 * MIN },
-    toasts: { show() {}, current: () => null, clear() {}, subscribe: () => () => {} },
+    toasts: { show() {}, current: () => null, clear() {}, subscribe: () => () => {}, waitsFor: () => [], left() {} },
     phone: false,
     portrait: o.portrait ?? false,
     permissions: { allowed: o.may ?? (() => true) },

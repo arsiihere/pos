@@ -760,6 +760,14 @@ export function DeliveryBoard({ renderDrawer, onNewOrder, part, held }: Delivery
   const areaRows: AreaRow[] = useMemo(() => (snapshot?.delivery?.areas ?? []).filter((a) => a.is_active).map((a) => ({ area_id: a.area_id, name: a.name, travel_ms: a.travel_ms })), [snapshot]);
   // a refetch keeps only bags still pickable
   useEffect(() => setSel((s) => prune(s, all)), [data]);
+  // 12r QA R-73: "Not sent" of a bag that has left after all (from another counter, or the hub's answer was lost)
+  useEffect(() => {
+    if (data === null) return;
+    const toasts = shellRef.current.toasts;
+    const here = new Set(data.deliveries.filter((x) => x.state === 'waiting' || x.state === 'came_back').map((x) => x.order_id));
+    const gone = toasts.waitsFor().filter((id) => !here.has(id));
+    if (gone.length > 0) toasts.left(gone, 'gone');
+  }, [data]);
   // ⚠️ 12r QA R-52: the trips the hub is asked about; an answered yes stays greyed until the board is read again
   const [asked, setAsked] = useState<ReadonlySet<string>>(new Set());
   const goneRef = useRef<string[]>([]);
@@ -782,22 +790,25 @@ export function DeliveryBoard({ renderDrawer, onNewOrder, part, held }: Delivery
             if (answer.ok) {
               goneRef.current.push(...trip.order_ids);
               retryRef.current();
+              toasts.left(trip.order_ids, 'sent');
               toasts.show({ text: fill(t('dl.send.done'), { name: rider_name, tokens: tokens.join(' ') }), ...(answer.data.printed ? {} : { sub: t('dl.send.no_slip'), tone: 'warn' as const }) });
               return;
             }
             settle(trip.order_ids);
             const e = answer.error;
+            const named = (ids: readonly string[]) => ids.map((id) => ({ id, token: tokens[trip.order_ids.indexOf(id)] ?? '' }));
+            toasts.left(trip.order_ids, 'sent'); // the new answer stands for the old one
             if (e.kind === 'api' && e.code === 'DELIVERY_NOT_DISPATCHABLE') {
               const order_id = String(e.details['order_id']);
               const code = String(e.details['reason'] ?? '');
-              const say = (reason: string) => toasts.show({ tone: 'warn', stay: true, text: fill(t('dl.send.refused'), { token: tokens[trip.order_ids.indexOf(order_id)] ?? '', reason }) });
+              const say = (reason: string) => toasts.show({ tone: 'warn', stay: true, about: { orders: named([order_id]), until: 'sent' }, text: fill(t('dl.send.refused'), { token: tokens[trip.order_ids.indexOf(order_id)] ?? '', reason }) });
               if (code !== 'already_out') return say(reasonText('dl.send.reason.', code));
               // ⚠️ 12r QA R-73: another counter was faster: who has it (the board of this moment; not read = as before)
               void api.board().catch(() => null).then((b) => {
                 const rider = b?.ok === true ? b.data.deliveries.find((x) => x.order_id === order_id)?.rider : undefined;
                 say(rider === undefined ? reasonText('dl.send.reason.', code) : fill(t('dl.send.reason.out_with'), { name: rider.name }));
               });
-            } else toasts.show({ tone: 'warn', stay: true, text: e.kind === 'api' ? doorError(e) : t('dl.not_sent_no_answer') });
+            } else toasts.show({ tone: 'warn', stay: true, about: { orders: named(trip.order_ids), until: 'gone' }, text: e.kind === 'api' ? doorError(e) : t('dl.not_sent_no_answer') });
           });
         },
       }),

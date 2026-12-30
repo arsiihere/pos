@@ -68,6 +68,8 @@ function harness(o: { board?: () => unknown; dispatch?: (p: unknown) => unknown;
   const queries: string[] = [];
   const commands: Array<{ type: string; payload: unknown }> = [];
   const toasts: Array<{ text: string; sub?: string; tone?: string; action?: { label: string; run(): void } }> = [];
+  const left: unknown[] = [];
+  const waits: string[] = [];
   const rush = createRushSlot();
   const slots: unknown[] = [];
   const shell = {
@@ -86,14 +88,14 @@ function harness(o: { board?: () => unknown; dispatch?: (p: unknown) => unknown;
     },
     config: { subscribe: () => () => {}, snapshot: () => SNAPSHOT },
     clock: { nowMs: () => NOW, utcOffsetMs: 5 * 60 * MIN },
-    toasts: { show: (x: (typeof toasts)[number]) => toasts.push(x), current: () => null, clear() {}, subscribe: () => () => {} },
+    toasts: { show: (x: (typeof toasts)[number]) => toasts.push(x), current: () => null, clear() {}, subscribe: () => () => {}, waitsFor: () => waits, left: (...x: unknown[]) => void left.push(x) },
     rush,
     contextSlot: { set: (v: unknown) => slots.push(v), get: () => null, subscribe: () => () => {} },
     phone: false,
     portrait: o.portrait ?? false,
     permissions: { allowed: o.may ?? (() => true) },
   } as unknown as Shell;
-  return { shell, live, queries, commands, toasts, rush, slots };
+  return { shell, live, queries, commands, toasts, left, waits, rush, slots };
 }
 
 async function render(h: ReturnType<typeof harness>, props: Parameters<typeof DeliveryBoard>[0] = {}) {
@@ -218,6 +220,36 @@ describe('[12 §8 Board, G-B17, G-B18, G-B16, #2] pick, load check, send with un
     await act(async () => void vi.advanceTimersByTime(UNDO_MS));
     await flush();
     expect(h.toasts.at(-1)).toMatchObject({ tone: 'warn', text, stay: true });
+  });
+
+  it('[12r QA R-73] not sent: the message names the bags; sent after all, or seen on the road, it is taken back', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    let up = false;
+    let out = false;
+    const h = harness({
+      board: () => ({ ok: true, data: out ? { ...BOARD, deliveries: BOARD.deliveries.map((x) => (x.order_id === 'D16' ? { ...x, state: 'out' as const, rider: owais } : x)) } : BOARD }),
+      dispatch: () => (up ? { ok: true, data: { trip_id: 'T', printed: true } } : { ok: false, error: { kind: 'network' } }),
+    });
+    await render(h);
+    const send = async () => {
+      m!.click(q('[data-order="D16"]'));
+      m!.click(m!.button('Send 1 bag with Asad'));
+      m!.click(m!.button('Send Asad', document.querySelector('.dl-load')!));
+      await act(async () => void vi.advanceTimersByTime(UNDO_MS));
+      await flush();
+    };
+    await send();
+    expect(h.toasts.at(-1)).toMatchObject({ stay: true, about: { orders: [{ id: 'D16', token: 'D16' }], until: 'gone' } });
+    up = true;
+    h.left.length = 0;
+    await send();
+    expect(h.left).toEqual([[['D16'], 'sent']]);
+    out = true;
+    h.waits.push('D16', 'D18');
+    act(() => h.live.frame({ type: 'delivery_board_changed', bill_keys: ['delivery:D16'] }));
+    await act(async () => void vi.advanceTimersByTime(1_000));
+    await flush();
+    expect(h.left.at(-1)).toEqual([['D16'], 'gone']);
   });
 
   it('[12r QA R-73] another counter was faster: the refusal names the rider who has the bag', async () => {

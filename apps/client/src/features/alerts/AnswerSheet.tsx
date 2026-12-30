@@ -42,6 +42,9 @@ export interface Toast {
   ms?: number;
   /** 12r QA R-73: it stays until it is tapped away (a refused Send) */
   stay?: true;
+  /** …the orders it speaks of: each is taken off it once it was sent after all, or (`gone`) once it has left at all; with the last one it goes.
+   *  `sent`: it says who has the order, so that it has left is no reason to go */
+  about?: { orders: ReadonlyArray<{ id: string; token: string }>; until: 'gone' | 'sent' };
 }
 
 /**

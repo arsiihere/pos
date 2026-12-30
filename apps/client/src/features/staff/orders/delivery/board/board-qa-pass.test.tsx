@@ -35,7 +35,7 @@ async function render() {
     api: { query: async () => ({ ok: true, data: BOARD }), command: async () => ({ ok: true, data: {} }) },
     config: { subscribe: () => () => {}, snapshot: () => SNAPSHOT },
     clock: { nowMs: () => NOW, utcOffsetMs: 5 * 60 * MIN },
-    toasts: { show: () => {}, current: () => null, clear() {}, subscribe: () => () => {} },
+    toasts: { show: () => {}, current: () => null, clear() {}, subscribe: () => () => {}, waitsFor: () => [], left() {} },
     rush: createRushSlot(),
     contextSlot: { set: () => {}, get: () => null, subscribe: () => () => {} },
     phone: false,

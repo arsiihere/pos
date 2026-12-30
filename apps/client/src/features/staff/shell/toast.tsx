@@ -22,6 +22,9 @@ export interface ToastBus {
   kept(): Toast | null;
   /** …tapped away */
   close(): void;
+  /** …the orders they wait for (`gone` ones), and: these have been sent after all / are gone */
+  waitsFor(): string[];
+  left(ids: readonly string[], how: 'gone' | 'sent'): void;
   subscribe(listener: () => void): () => void;
 }
 
@@ -40,6 +43,17 @@ export function createToastBus(): ToastBus {
       set(null);
     },
     kept: () => kept[0] ?? null,
+    waitsFor: () => kept.flatMap((t) => (t.about?.until === 'gone' ? t.about.orders.map((o) => o.id) : [])),
+    left: (ids, how) => {
+      const next = kept.flatMap((t) => {
+        if (t.about === undefined || (how === 'gone' && t.about.until === 'sent') || !t.about.orders.some((o) => ids.includes(o.id))) return [t];
+        const orders = t.about.orders.filter((o) => !ids.includes(o.id));
+        return orders.length === 0 ? [] : [{ ...t, about: { ...t.about, orders } }];
+      });
+      if (next.length === kept.length && next.every((t, i) => t === kept[i])) return;
+      kept = next;
+      set(current);
+    },
     close: () => {
       kept = kept.slice(1);
       set(current);
@@ -113,6 +127,7 @@ export function ToastView({ bus }: { bus: ToastBus }) {
       <div>
         {toast.token !== undefined && toast.text.startsWith(`${toast.token} · `) ? toast.text.slice(toast.token.length + 3) : toast.text}
         {toast.sub !== undefined && <small>{toast.sub}</small>}
+        {toast.about?.until === 'gone' && <small dir="ltr">{toast.about.orders.map((o) => o.token).join(' ')}</small>}
       </div>
       {stays && (
         <button type="button" className="tk-btn toast__act" data-toast-close="" aria-label={t('common.close')}>
