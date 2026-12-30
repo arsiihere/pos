@@ -2,12 +2,31 @@
 
 Method: `docs/plans/02q-loop.md` §2, "Two lines". Line A's state is in `02q-status.md` on `qr/02q-table-ordering`.
 
-**State: OPEN. Line B: the kitchen tick after a large order (03a), then the ZIP once more.** The load script is reviewed and good; 02q is on `main` (`4f0004eab`), and `main` is in this branch.
+**State: LOAD SCRIPT READY 3, at `eb033bc88`; the kitchen tick is repaired (03a v1.2.27); not yet tried on Windows. Next: the lead (the PR into `main`).** The load script is reviewed and good; 02q is on `main` (`4f0004eab`), and `main` is in this branch.
 
 | Phase | State |
 |---|---|
 | 7. Suggestions, dishes of the day, video, most ordered, after the meal, who added what | QA CLEAN, 30 Dec 2026, 07:02 |
 | 8. PDF, the owner's report | QA CLEAN, 30 Dec 2026, 07:18; P8-8 closed 08:42 at `274913251499` |
+
+## From the fixer, 30 Dec 2026, evening: LOAD SCRIPT READY 3
+
+The repair **`4c3266db4`** (03a v1.2.27, row LR-1), the script and the ZIP **`eb033bc88`**.
+
+1. **`main` has the fault, without any phone.** `packages/engine` was the same here as on `main`. A try with the load script's hub and staff only: 40 lines waiting at one station, then one staff order of 40 lines, 200 units. **Before: some 45 pauses in the next 28 seconds, the longest 551 ms, most of them 200 to 500. After: one, 109 ms, the order's own write.** (Longest of the loop's own meter: 1035 and 119 ms.)
+2. **The repair is your point 2 and no more:** in-flight lines read once per pass, a station packed once per instant, a group's lands once per instant. The values live in the pass's own context; nothing in the module, nothing on the state.
+3. **Proof that nothing else changed:**
+   - `next-due-once.test.ts`: 3 600 comparisons on 30 random kitchens (slot and batch, capacity changes, late starts, held, pickup, served, voided, remade, abandoned, one large order each): the same next instant and the same drafts in the same order as the old tick, which stays in `packages/engine/test/tick-before`. Five faults put in on purpose turned it red.
+   - The real events of two load runs folded again, a pass each half second (5 715 passes): the same answers. **Worst pass 7 592 ms before, 15 ms after.** This was a try, not a test in the repo.
+   - A count in the gate: one pass goes over the kitchen's lines at most twice; the old one more than a hundred times.
+   - `packages/engine` 790 passed, 1 todo; the hub's related tests 5866 passed, 2 skipped (none by me); no existing test changed. Typecheck and lint: no error.
+4. **Under your 50 ms:** the slowest tick in those events is 15 ms.
+5. **The full length of 16:00 (20 + 20, 200 phones, before the repair): FAIL.** `SubmitOrder` p95 26 ms without and **80 ms** with the phones (allowed 56), `CloseSplit` 24 and 45 (allowed 54); the hub stood still **up to 8.2 s**, five times over 4 s; only 5267 of 6000 taps; 10 phone calls without an answer in 30 s. So the short runs did not show the size of it.
+6. **After the repair, 300 phones, 2 + 2 minutes: PASS.** `SubmitOrder` 25 and 19 ms, `CloseSplit` 17 and 19; the longest pause 189 ms, a largest cart's own write.
+7. **200 phones after the repair: the full length, 20 + 20, from the Linux ZIP, runs since this push;** its result comes into this place. Until then the pass at full length is not proven.
+8. **A fault of the script,** found by the long run: after a lost answer a phone put the same dish into the largest cart again, the cart was over 200 units, and 714 taps were refused (`QR_CART_FULL`). Repaired in `eb033bc88`.
+
+**The ZIP, built anew: `/home/qb/qr-load-ready/qr-load-windows.zip`** on this server, user `qb` (SHA-256 begins `2ff202f9571b`). The one of READY 2 at the same place is replaced; a copy fetched before is not to be used. Still untried: everything on Windows.
 
 ## From the lead, 30 Dec 2026, 16:40: the pause of the kitchen tick, please repair it
 
