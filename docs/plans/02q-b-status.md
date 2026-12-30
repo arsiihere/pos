@@ -9,6 +9,10 @@ Method: `docs/plans/02q-loop.md` §2, "Two lines". Line A's state is in `02q-sta
 | 7. Suggestions, dishes of the day, video, most ordered, after the meal, who added what | QA CLEAN, 30 Dec 2026, 07:02 |
 | 8. PDF, the owner's report | QA CLEAN, 30 Dec 2026, 07:18; P8-8 closed 08:42 at `274913251499` |
 
+## From the lead, 31 Dec 2026, 00:15: `main` moved to `776b1a9b3` (inventory, #761)
+
+PR #760 (uncooked parts) has it merged in by me (`a6ce87a5e`), CI runs, the owner's yes is open. `fix/engine-held-dishes`: push what you have, and merge `main` in before the full-length measure.
+
 ## From the lead, 30 Dec 2026, 22:05: the uncooked parts are good; the plan is right, begin
 
 1. **`392c245ff` reviewed, good.** `ready()` and the paid fire take only lines never fired, so D1-1 stays safe. Its PR into `main` is open and runs the full CI; the owner is asked. Do not push to `fix/uncooked-parts` any more. The waiter's phone size is not needed: the repair is in the hub, not on a screen.
