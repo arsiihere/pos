@@ -901,6 +901,7 @@ None of D-1 to D-7 needs a hub change. The hub change of this phase is P1-32 alo
 
 ## Later (one line each, not now)
 
+- **MINOR, older (QA's question, lead 2026-12-31):** closing the day from the hub admin's Live stock does not ask about dishes still in the kitchen; the staff app's Close the day has a tick for them (05 v1.0.76 QA17-19). The hub's own refusals (open shifts, unbilled orders) hold on both.
 - Owner app: after a session that ended by itself, signing in again as the same person shows the branches as "…E9Q6" until a reload (PS8-02, old).
 - **Release step for 7A (the runbook, before any install):** the cloud first, then the hubs; after a hub's update save any change under People, and set "Never allow: Manage suppliers" only after that (01b §5.1c).
 - **01b, from QA of Phase 6:** when the owner answers prices for some minutes, "Branches and settings" says the hub has not taken the latest changes, though it took every one: the words should look at the age of the oldest change not taken.
