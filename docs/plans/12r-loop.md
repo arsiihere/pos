@@ -53,7 +53,7 @@ LATER: the lead leaves it.   ANSWERED: a B, in the owner's words.
 3. `pnpm -w typecheck && pnpm -w lint`, the related tests, the browser files of the changed screens. **One heavy command at a time** (`flock /tmp/pos-gate.lock`).
 4. Commit with `[skip ci]`, sync again, push to `lane-05/rider-app`.
 5. `pos-rider kit build <commit>`, `pos-rider kit check`, then `set … FIXED`, `RESTART READY`, sync and push the file.
-6. Changed `apps/rider` or the rider's screens? `git push origin <commit>:apk/rider` builds an APK (`rider.yml`, the only run a session may start), then `pos-rider emulator apk`.
+6. Changed `apps/rider` or the rider's screens? `c=$(git commit-tree HEAD^{tree} -p HEAD -m "build(12r): APK") && git push --force-with-lease origin $c:refs/heads/apk/rider` builds an APK (GitHub starts nothing for a commit whose message says "skip ci", so this one has a message of its own; only this branch may be forced, it holds nothing but builds) (`rider.yml`, the only run a session may start), then `pos-rider emulator apk`.
 
 **Heavy runs belong on this machine,** while QA is waiting or asks for them: `node tools/local/door-evenings.mjs 20000 1` (20,000 random evenings on the real commands), the hub's delivery and billing tests, the `12r-` browser files. A wrong seed is a blocker marked money, with the seed and its story.
 

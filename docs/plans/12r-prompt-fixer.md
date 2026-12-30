@@ -51,7 +51,7 @@ GIT
 - Before each push: git fetch; merge origin/lane-05/rider-app if it moved; typecheck, lint, the related tests (TMPDIR=/dev/shm, flock /tmp/pos-gate.lock), and the browser
   files of the screens you changed. All green, or no push.
 - Stage files by name. No amend, rebase, force-push or stash. Every commit message ends its first line with [skip ci].
-- Push only to lane-05/rider-app, and to apk/rider when an APK is needed (git push origin <commit>:apk/rider). Never main, never another lane, no PR, no other workflow.
+- Push only to lane-05/rider-app, and to apk/rider when an APK is needed (the command of 12r-loop §4, step 6). Never main, never another lane, no PR, no other workflow.
 - pos-rider kit sync ~/pos/docs/plans/12r-findings.md before every push, and when the board changed without a push for 30 minutes: then push that file alone.
   If sync says that something looks like an address or a key: take it out of the finding, never out of the check.
 - If git or a permission refuses something, do not look for a way around. Say it in Messages and in one line to the owner.
