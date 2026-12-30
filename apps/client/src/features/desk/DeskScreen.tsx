@@ -2873,7 +2873,7 @@ export function DeskScreen(p: DeskScreenProps) {
     );
   else if (bill === null || totals === null) payCol = <PayPick totals={{ cash: { due: null, rate: cashMode?.tax_rate_bp ?? null }, card: { due: null, rate: cardMode?.tax_rate_bp ?? null }, qr: wallets.length ? { due: null, rate: qrMode?.tax_rate_bp ?? null } : null }} disabled why={offline ? 'pay.why.offline' : null} whyDanger {...(setupWhy === undefined ? {} : { whyText: setupWhy })} onPick={pickMethod} />;
   else if (method === null && settled)
-    payCol = <PaySettled blocked={reqBlock} disabled={offline || shift === 'none' || p.dayOpen === false || reqBlock || sending} onClose={() => void pay({ settled: true })} footTop={finalRow} payments={bill.reopen_count > 0 ? payList : undefined} err={err} top={<>{takenNote}{splitTop}</>} {...(takenNow?.text == null && (reqBlock || offline) && whyLine !== null ? { whyText: whyLine } : {})} />;
+    payCol = <PaySettled blocked={reqBlock} disabled={offline || shift === 'none' || p.dayOpen === false || reqBlock || sending} onClose={() => void pay({ settled: true })} footTop={finalRow} err={err} top={<>{takenNote}{splitTop}</>} {...(takenNow?.text == null && (reqBlock || offline) && whyLine !== null ? { whyText: whyLine } : {})} />;
   else if (mixed !== null && method === null)
     payCol = (
       <PayMixed
