@@ -277,3 +277,26 @@ for (const lang of ['en', 'ur'] as const)
       }
     }
   });
+
+test('[QA P9-52] a phone (390): the "Not received" sheet of To verify stands inside the screen, every reason and button in reach (en, ur)', async ({ browser, request }) => {
+  await qrPayments(request, 1);
+  for (const lang of ['en', 'ur'] as const) {
+    const phone = await ui.screenOn(browser, g.baseURL, g.imranPhone, { viewport: PHONE, lang });
+    try {
+      await ui.signInLanded(phone.page, PEOPLE.imran.name, PEOPLE.imran.pin, true);
+      await phone.page.evaluate(() => (window.location.hash = '#/to-verify'));
+      await phone.page.getByRole('button', { name: lang === 'en' ? 'Not received' : /نہیں ملا/ }).first().click();
+      const sheet = phone.page.locator('.tk-dlg[role="dialog"], .tk-sheet[role="dialog"], .dlg[role="dialog"]').last();
+      await expect(sheet).toBeVisible();
+      const out = await sheet.evaluate((el) =>
+        [el, ...el.querySelectorAll('button, input, textarea, h2, p')].filter((x) => {
+          const r = x.getBoundingClientRect();
+          return r.width > 0 && (r.left < 0 || r.right > window.innerWidth);
+        }).map((x) => `${x.tagName} ${(x.textContent ?? '').slice(0, 30)}`),
+      );
+      expect(out, `${lang}: nothing is cut at the sides`).toEqual([]);
+    } finally {
+      await phone.context.close();
+    }
+  }
+});

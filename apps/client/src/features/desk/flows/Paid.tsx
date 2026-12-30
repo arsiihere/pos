@@ -1,3 +1,4 @@
+import { piece } from '../../../i18n';
 import { seedName } from '../../../i18n/seed-names';
 import { t } from '../../../i18n';
 import { fill } from '../../../i18n/en';
@@ -395,7 +396,7 @@ const Notes = ({ minor }: { minor: number }) => (
   <div className="dk-give dk-u2-red">
     {dt('pay.notes')}{' '}
     {breakdown(majorOf(minor)).map(([v, c]) => (
-      <Chip key={v}>{`${c} × ${v.toLocaleString('en-US')}`}</Chip>
+      <Chip key={v}>{piece(`${c} × ${v.toLocaleString('en-US')}`)}</Chip>
     ))}
   </div>
 );

@@ -1,3 +1,4 @@
+import { piece } from '../../i18n';
 import { ALERT_CONSTANTS, BILL_REOPEN_REASONS_READ, CHARGE_REMOVE_REASONS, MANAGER_REQUEST_KINDS as DOMAIN_MANAGER_REQUEST_KINDS, COMP_REMOVE_REASONS, RETURN_REASONS, SUPPLIER_PAYMENT_CATEGORY, VOID_REASON_CODES, type AlertFamily, type VoidReasonCode } from '@pos/domain';
 import { withKitchenCard } from './kitchen-line';
 import { defaultBillingSettings } from '@pos/events';
@@ -75,7 +76,7 @@ function withAddition(identifier: string | null, disposition: string | null | un
   return identifier !== null && disposition === 'alert.hand_over_unpaid.addition' ? `${identifier} ${t('pass.addition_tag')}` : identifier;
 }
 
-const itemWithCount = (l: { name: string; quantity: number }): string => (l.quantity > 1 ? `${l.quantity} × ${l.name}` : l.name);
+const itemWithCount = (l: { name: string; quantity: number }): string => (l.quantity > 1 ? piece(`${l.quantity} × ${l.name}`) : l.name);
 
 function params(d: AlertLock | AlertCard): Record<string, string | null> {
   return {
@@ -659,7 +660,7 @@ export function answerErrorText(
  *  never a second "×" after it; any other name as 01d words it ("Naan ×2") */
 export function itemQty(item: string, quantity: number | undefined): string {
   if (quantity === undefined) return item;
-  return /×\s*\d+\s*$/.test(item) ? `${quantity} × ${item}` : `${item} ×${quantity}`;
+  return /×\s*\d+\s*$/.test(item) ? piece(`${quantity} × ${item}`) : piece(`${item} ×${quantity}`);
 }
 
 /** "Seekh kebab ×2 · Naan ×4": the dishes of an alert */

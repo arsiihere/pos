@@ -1,3 +1,4 @@
+import { language, piece } from '../../i18n';
 import type { ReactNode } from 'react';
 import { t } from '../../i18n';
 import { fill } from '../../i18n/en';
@@ -360,7 +361,7 @@ export function PayCash(p: CashProps) {
           <div className="tk-notes">{noteBtns}</div>
           <div className="tk-tendered">
             <span>
-              {dt('pay.gave')} <Kbd k="type" />
+              {dt('pay.gave')} <Kbd k={language() === 'ur' ? 'لکھیں' : 'type'} />
             </span>
             {!p.showPad ? (
               // lane U4 (DU-26, frame TabletPayAtTable): keypad hidden — a number field, so the tablet keyboard pops
@@ -402,7 +403,7 @@ export function PayCash(p: CashProps) {
               <div className="dk-give">
                 {change > 0 && <>{dt('pay.notes')} </>}
                 {breakdown(change).map(([v, c]) => (
-                  <Chip key={v}>{`${c} × ${v.toLocaleString('en-US')}`}</Chip>
+                  <Chip key={v}>{piece(`${c} × ${v.toLocaleString('en-US')}`)}</Chip>
                 ))}
                 {gaveM! >= 5000 && (
                   <Chip tone="warn" icon="warn">
@@ -820,7 +821,7 @@ export function PayDone(p: DoneProps) {
             <Money m={p.change} />
             <div className="dk-give">
               {breakdown(majorOf(p.change)).map(([v, c]) => (
-                <Chip key={v}>{`${c} × ${v.toLocaleString('en-US')}`}</Chip>
+                <Chip key={v}>{piece(`${c} × ${v.toLocaleString('en-US')}`)}</Chip>
               ))}
             </div>
           </div>

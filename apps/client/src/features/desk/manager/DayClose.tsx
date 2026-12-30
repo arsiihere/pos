@@ -1,4 +1,3 @@
-import { piece } from '../../../i18n';
 import { seedName } from '../../../i18n/seed-names';
 import { CARRY_OVER_REASONS } from '@pos/domain';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
@@ -79,7 +78,7 @@ type Hub = Partial<Pick<DayCheck, 'voids' | 'shifts' | 'diffs' | 'unbilled'>>;
 
 /** ⚠️ 05 v1.0.94 D7G-1: a held / kitchen list line — "4 × Naan", a weighed line "1.25 kg Fried Fish" (`itemText`) */
 type DayLine = { name: string; units: number; sale_unit?: string | null; quantity?: number | null };
-const lineText = (l: DayLine): string => piece(itemText(l.name, { units: l.units, sale_unit: (l.sale_unit ?? null) as QtyLine['sale_unit'], quantity: l.quantity ?? null }));
+const lineText = (l: DayLine): string => itemText(l.name, { units: l.units, sale_unit: (l.sale_unit ?? null) as QtyLine['sale_unit'], quantity: l.quantity ?? null });
 
 /**
  * ⚠️ 05 v1.0.72 QA14-12 (owner ruling A): the hub's `held_items` refusal (Carry or Close) as one line naming each held

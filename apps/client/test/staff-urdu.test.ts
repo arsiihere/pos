@@ -4,6 +4,9 @@ import { describe, expect, it } from 'vitest';
 import plan from '../../../docs/plans/urdu-staff-texts.md?raw';
 import { en } from '../src/i18n/en';
 import { ur } from '../src/i18n/ur';
+import { piece, setLanguage } from '../src/i18n';
+import { itemText } from '../src/i18n/line-qty';
+import { seedName } from '../src/i18n/seed-names';
 
 // Owner 2026-12-30 (docs/plans/urdu-staff-texts.md): no text the staff sees falls back to English. The test finds the
 // screen of a text by its key in the code ('a.b' or `a.${…}`): a text without Urdu may stand only on the pages below,
@@ -104,5 +107,19 @@ describe('[owner 2026-12-30] Urdu for every staff text', () => {
     const own = ['pj.left_of', 'audit.date', 'inventory.entry.count_first'];
     const holes = (t: string) => [...new Set([...t.matchAll(/\{\w+\}/g)].map((m) => m[0]))].sort().join();
     expect(Object.keys(EN).filter((k) => UR[k] !== undefined && !own.includes(k) && holes(UR[k]!) !== holes(EN[k]!))).toEqual([]);
+  });
+
+  it('QA P9-50: in Urdu each count stays with its dish and a time stays whole; the names of the start read in Urdu, the owner\'s own as typed', () => {
+    try {
+      setLanguage('ur');
+      expect([itemText('Tikka', { units: 2 }), itemText('Boti', { units: 1 })].join('، ')).toBe('\u20682 × Tikka\u2069، \u20681 × Boti\u2069');
+      expect(piece('3:22 PM')).toBe('\u20683:22 PM\u2069');
+      expect([seedName('Cash'), seedName('Supplies'), seedName('Hassan bhai')]).toEqual(['کیش', 'سامان', 'Hassan bhai']);
+      setLanguage('en');
+      expect(itemText('Tikka', { units: 2 })).toBe('2 × Tikka');
+      expect([piece('3:22 PM'), seedName('Cash')]).toEqual(['3:22 PM', 'Cash']);
+    } finally {
+      setLanguage('en');
+    }
   });
 });

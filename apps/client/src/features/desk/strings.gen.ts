@@ -33,6 +33,7 @@ export const DESK_STRINGS = {
   "shell.day.ask": ["Ask a manager to start the day", "مینیجر سے دن شروع کروائیں"],
   "shell.shift.closed": ["No shift open — cash can’t be taken", "شفٹ نہیں کھلی — کیش نہیں لے سکتے"],
   "shell.shift.open": ["Open my shift", "میری شفٹ کھولیں"],
+  "shell.offline.banner_only": ["Hub offline — no money can be taken.", "ہب بند ہے — کوئی پیسہ نہیں لیا جا سکتا۔"], // Urdu round, QA P9-50: no time known yet
   "shell.offline.banner": ["Hub offline — no money can be taken. Bills show as of {t}.", "ہب بند ہے — کوئی پیسہ نہیں لیا جا سکتا۔ بل {t} کے ہیں۔"],
   "shell.offline.do": ["Tell the customer to wait a minute. Nothing is lost.", "گاہک کو ایک منٹ رُکنے کا کہیں۔ کچھ ضائع نہیں ہوا۔"],
   "desk.search": ["Table, token, plate, bill no. or phone", "میز، ٹوکن، پلیٹ، بل نمبر یا فون"],
@@ -532,7 +533,7 @@ export const DESK_STRINGS = {
   "desk.paid_elsewhere": ["Already paid by {n} at {t} — nothing was taken here", "{n} نے {t} پر ادا کر دیا — یہاں کچھ نہیں لیا گیا"],
   "card.declined_q": ["Did the slip say APPROVED? If yes, don’t charge again — type the code.", "کیا سلپ پر APPROVED لکھا ہے؟ اگر ہاں، دوبارہ کارڈ نہ چلائیں — کوڈ لکھیں۔"],
   "pay.already_in": ["Payment already taken · close the bill", "ادائیگی پہلے ہی ہو چکی · بل بند کریں"],
-  "common.cancel": ["Cancel", "منسوخ"],
+  "common.cancel": ["Cancel", "رہنے دیں"],
   "common.close": ["Close", "بند کریں"],
   "common.back": ["Back", "واپس"],
   "common.note": ["Note (optional)", "نوٹ (اختیاری)"],

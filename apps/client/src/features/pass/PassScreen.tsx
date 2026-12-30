@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { HUB_ENGINE_SETTING_DEFAULTS } from '@pos/events';
 import { RefundedNotes } from '../kds/station/RefundedNotes';
-import { t } from '../../i18n';
+import { piece, t } from '../../i18n';
 import { Ring } from '../alerts/ui';
 import { fill } from '../../i18n/en';
 import type { KdsApi } from '../kds/contracts';
@@ -685,7 +685,7 @@ export function PassScreen() {
               if (cust !== null && !duePanel && !allDone && cnt.n > 0) {
                 const names = new Map<string, number>();
                 for (const x of bag.orders) for (const l of x.lines) if (!l.handed_over && l.stage !== 'done') names.set(l.item_name, (names.get(l.item_name) ?? 0) + 1);
-                const missing = [...names].map(([name, n]) => (n > 1 ? `${n} × ${name}` : name)).join(', ');
+                const missing = [...names].map(([name, n]) => (n > 1 ? piece(`${n} × ${name}`) : name)).join(', ');
                 const partOk =
                   cust.enabled || (up && (merged.state === 'paid' || (merged.state === 'due' && merged.approved)) && !bag.orders.some((x) => pendingCustomer.has(x.order_id)) && !busy.has(`c:${key}`));
                 if (partOk)

@@ -26,3 +26,5 @@
 [dir="rtl"] .pos-list--out > .pos-list__row > :not(.pos-list__name) { text-align: right; }
 /* QA P9-50: "5 کلو" is read from the right */
 .pos-list__num.num--line:lang(ur) { direction: rtl; }
+/* QA P9-50: the "more" menu's lines and a number in its field are not cut in Urdu */
+[lang="ur"] .pos-menu-list__item, [lang="ur"] .pos-menu-list__item small { font-family: var(--font-urdu); line-height: 2; }

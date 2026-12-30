@@ -179,7 +179,14 @@ export function SendDialog(p: SendDialogProps) {
           <b className="num" dir="ltr">
             {dl.token_label}
           </b>
-          <span dir="auto">{name === '' ? door : `${name} · ${door}`}</span>
+          <span>
+            {name !== '' && (
+              <>
+                <bdi>{name}</bdi> ·{' '}
+              </>
+            )}
+            {door}
+          </span>
           {asked && !dl.address_saved && <span className="fld__e">{t('dl.address_not_saved')}</span>}
         </div>
         <div className="acts">

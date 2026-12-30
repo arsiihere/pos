@@ -1,3 +1,4 @@
+import { piece } from '../../i18n';
 import { Fragment, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { t } from '../../i18n';
 import { fill } from '../../i18n/en';
@@ -66,7 +67,7 @@ export function slipFacts(row: AlertRow, book: Pick<TokenBook, 'get'> | null): {
   if (d?.lines != null && d.lines.length > 0) {
     const byName = new Map<string, number>();
     for (const l of d.lines) byName.set(l.name, (byName.get(l.name) ?? 0) + l.quantity);
-    parts.push([...byName].map(([name, n]) => `${n}× ${name}`).join(' · '));
+    parts.push([...byName].map(([name, n]) => piece(`${n}× ${name}`)).join(' · '));
   }
   return { label: token === null ? null : tokenLabel(token), det: parts.length === 0 ? null : parts.join(' · ') };
 }

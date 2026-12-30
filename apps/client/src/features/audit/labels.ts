@@ -1,3 +1,4 @@
+import { piece } from '../../i18n';
 import { seedName } from '../../i18n/seed-names';
 import { AUDIT_ACTIONS, GUEST_ACTOR_ID, VOID_REASON_CODES, type AuditAction } from '@pos/domain';
 import { isWeighed, itemText, type QtyLine } from '../../i18n/line-qty';
@@ -406,7 +407,7 @@ export function targetOf(e: AuditEntryView, detail: Record<string, unknown> = de
   }
   // ⚠️ 05 v1.0.60 QA7-27 (R7-27): a name that already ends in a count ("Seekh Kabab ×6") takes its units in front —
   // "1 × Seekh Kabab ×6", never "Seekh Kabab ×6 ×1"
-  if (item !== null && units !== null && /×\s*\d+$/.test(item)) return { table, text: `${units} × ${item}` };
+  if (item !== null && units !== null && /×\s*\d+$/.test(item)) return { table, text: piece(`${units} × ${item}`) };
   const parts = [item, units === null ? null : `×${units}`].filter((p): p is string => p !== null);
   return { table, text: parts.length === 0 ? null : parts.join(' ') };
 }

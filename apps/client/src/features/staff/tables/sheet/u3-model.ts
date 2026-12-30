@@ -1,3 +1,4 @@
+import { piece } from '../../../../i18n';
 import type { MarkServedPayload, SeatingLine, SeatingOrder } from '../../orders/contracts';
 import { currentBillOrders } from '../../orders/table-view/current-bill';
 import { isWeightPending } from '../../orders/view/stage';
@@ -116,7 +117,7 @@ export function serveGroups(orders: readonly SeatingOrder[], tile: ServeTile, qu
     if (take.length > 0) lines.push({ order_id: o.order_id, order_item_ids: take });
   }
   const group = (k: keyof typeof acc): DishGroup => ({
-    names: [...acc[k]].map(([name, n]) => `${n} × ${name}`).join(', '),
+    names: [...acc[k]].map(([name, n]) => piece(`${n} × ${name}`)).join(', '),
     dishes: [...acc[k].values()].reduce((a, b) => a + b, 0),
     ids: ids[k],
     entries: [...acc[k]].map(([name, units]) => ({ name, units, lines: byName[k].get(name) ?? [] })),

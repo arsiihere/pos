@@ -217,3 +217,59 @@ html[data-kb="up"] .pu.staff.phone .ph-band:not(:has(> .abns--phone > *, > .phon
 .mi--h:not(.mi--tk) > .qty { left: auto; right: calc(100% - 116px); }
 [dir="rtl"] .mi--h:not(.mi--tk) > .qty { right: auto; left: calc(100% - 116px); }
 .mi--tk:has(> .qty--w) .tk-tile__top { padding-right: 78px; }
+
+/* Urdu round, QA P9-50: Nastaliq needs about twice its size from line to line; a title and the line under it, and the
+   lines of one text, stood over each other, or were cut by their box. Urdu only: English keeps every size. */
+.pu.staff[lang="ur"] :is(.dk-h h1, .dk-h h2, .dk-idle > b) { line-height: 1.9; }
+.pu.staff[lang="ur"] :is(.dk-h p, .dk-idle > p, .dk-keys span, .dk-kpi .sub, .b5-note) { line-height: 2; }
+.pu.staff[lang="ur"] .dk-card h2 { line-height: 2; }
+.pu.staff[lang="ur"] .dk-tool :is(b, small) { line-height: 2; }
+.pu.staff[lang="ur"] .dk-check :is(b, small) { line-height: 2; }
+.pu.staff[lang="ur"] .dk-sub__inline { row-gap: 8px; line-height: 2; }
+.pu.staff[lang="ur"] .dk-take__verify { line-height: 2; }
+.pu.staff[lang="ur"] .b5-tk > span > :is(b, span) { display: block; line-height: 2; }
+.pu.staff[lang="ur"] .dn-slot, .pu.staff[lang="ur"] .dn-slot small { line-height: 1.95; }
+.pu.staff[lang="ur"] .dn-lock :is(b, span, small) { line-height: 2; }
+.pu.staff[lang="ur"] .tk-mi :is(b, small) { line-height: 2; }
+/* a one-line text in a box that cuts: room above and below that takes no space of its own */
+.pu.staff[lang="ur"] :is(.top .tk-ctx b, .top .brand span, .dk-row__m > b, .dk-alerts__text, .dk-row__m .tk-chip) { padding-block: 10px; margin-block: -10px; }
+.pu.staff[lang="ur"] .dk-row__m .tk-chip { padding-block: 4px; margin-block: 0; height: auto; line-height: 1.6; }
+/* and a step between a title and the line under it */
+.pu.staff[lang="ur"] :is(.dk-tool, .dk-check, .b5-tk > span) > :is(span, div) > small, .pu.staff[lang="ur"] .b5-tk > span > span { margin-block-start: 6px; }
+.pu.staff[lang="ur"] .dk-h p { margin-block-start: 8px; }
+.pu.staff[lang="ur"] .tk-total { row-gap: 6px; }
+/* the green card of the table's sheet: "food at the Pass" stood over "2 dishes" */
+.pu.staff[lang="ur"] .dn-prom__t > small, .pu.staff[lang="ur"] .dn-prom__t > .sub { line-height: 2; }
+.pu.staff[lang="ur"] .dn-prom__t > b.num--line { display: block; font-size: 24px; line-height: 1.9; }
+.pu.staff[lang="ur"] .dk-root .dk-idle > b { font-size: 26px; line-height: 2.2; }
+.pu.staff[lang="ur"] .dk-root .dk-keys .dk-x-contents > span:last-child { line-height: 2.1; }
+.pu.staff[lang="ur"] .dk-tool small, .pu.staff[lang="ur"] .dn-slot small { line-height: 2.15; }
+.pu.staff[lang="ur"] .dk-h > div > p, .pu.staff[lang="ur"] .dk-root.dk-mgr .dk-h p { line-height: 2.3; }
+.pu.staff[lang="ur"] .dn-more .tk-mi { padding-block: 6px; }
+.pu.staff[lang="ur"] .dn-more .tk-mi small { display: block; margin-block-start: 6px; }
+.pu.staff[lang="ur"] .dk-tot__r { line-height: 1.9; }
+.pu.staff[lang="ur"] .tk-hint { line-height: 2.1; }
+.pu.staff[lang="ur"] .top .brand b { padding-block: 10px; margin-block: -10px; }
+.pu.staff[lang="ur"] .top .brand > div { padding-block: 6px; margin-block: -6px; }
+.pu.staff[lang="ur"] .dk-row__m > .row { row-gap: 6px; }
+.pu.staff[lang="ur"] .card.col > b + p { margin-block-start: 6px; }
+
+/* QA P9-52: the desk's dialogs on a phone (Not received on To verify) are no wider than the screen; their buttons wrap */
+@media (max-width: 760px) {
+  .pu.staff .dk-root .tk-dlg, .pu.staff .tk-dlg[role="dialog"] { width: calc(100vw - 24px); max-width: 100%; max-height: calc(100% - 24px); overflow-y: auto; box-sizing: border-box; padding-inline: 16px; }
+  .pu.staff .tk-dlg[role="dialog"] .tk-dlg__acts { flex-wrap: wrap; }
+  .pu.staff .tk-dlg[role="dialog"] :is(.dk-pick, .row, .tk-pick) { flex-wrap: wrap; min-width: 0; }
+}
+
+/* Urdu round, QA P9-50, the rest of the list: buttons with two rows, toasts, delivery's read-back and load sheet, the
+   Pass's "press again", a lone dot in the desk's strip */
+.pu.staff[lang="ur"] :is(.tk-paypanel, .cart__foot, .dk-acts, .tk-drawer__f, .tk-sheet__f, .ds) .tk-btn { height: auto; line-height: 1.8; padding-block: 4px; }
+.pu.staff[lang="ur"] :is(.toast, .tk-toast) { line-height: 1.9; }
+.pu.staff[lang="ur"] :is(.toast, .tk-toast) small { line-height: 1.9; }
+.pu.staff[lang="ur"] .tk-readback { line-height: 2; }
+.pu.staff[lang="ur"] .dl-say :is(p, small, em) { line-height: 2; }
+.pu.staff[lang="ur"] .dl-load :is(b, small) { line-height: 2; }
+.pu.staff[lang="ur"] .dk-alerts__strip > span[aria-hidden="true"] { display: none; }
+.pu[lang="ur"] .pc .pl__ib.btn--confirm { height: auto; overflow: visible; padding-block: 6px; }
+.pu[lang="ur"] .pc .pl__ib.btn--confirm .btn__2r { row-gap: 4px; }
+.pu[lang="ur"] .pc .pl__ib.btn--confirm .btn__ask { line-height: 1.9; }

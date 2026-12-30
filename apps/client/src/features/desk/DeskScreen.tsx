@@ -2721,7 +2721,7 @@ export function DeskScreen(p: DeskScreenProps) {
       <div className="tk-banner tk-banner--danger">
         <Ico n="wifioff" />
         <span>
-          <DtText k="shell.offline.banner" v={{ t: <Tm>{asOf ?? ''}</Tm> }} />
+          {asOf === null ? dt('shell.offline.banner_only') : <DtText k="shell.offline.banner" v={{ t: <Tm>{asOf}</Tm> }} />}
         </span>
         <span className="dk-x-offdo">{dt('shell.offline.do')}</span>
       </div>

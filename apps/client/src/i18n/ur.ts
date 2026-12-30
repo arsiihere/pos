@@ -401,7 +401,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'kds.priority': 'ترجیح · {n} منٹ دیر',
   'kds.priority_short': 'ترجیح',
   // ⚠️ 03b v1.0.26 KQ2-3: the early-Done confirm inside the Done button
-  'kds.done_again': 'ابھی مکمل؟ دوبارہ دبائیں',
+  'kds.done_again': 'ابھی مکمل؟ پھر دبائیں',
   'kds.not_started.title': 'ابھی شروع نہیں ہوا', // ⚠️ 03b v1.0.43 KQ25-7; Urdu to confirm
   'kds.not_started.body': 'اسے ابھی شروع اور مکمل لکھا جائے گا۔', // ⚠️ 03b v1.0.43 KQ25-7; Urdu to confirm
   'kds.not_started.ok': 'شروع کریں اور مکمل کریں', // ⚠️ 03b v1.0.43 KQ25-7; Urdu to confirm
@@ -7199,6 +7199,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'audit.out.available': 'آن',
   'alerts.open_head': 'کھلے', // Urdu round, QA P9-50, P9-51
   'test.to_this_device': 'اس ڈیوائس', // Urdu round, QA P9-50, P9-51
+  'kds.give_more': 'اور کام دیں',
   'audit.out.full': 'پورا بل', // Urdu round, QA P9-50, P9-51
   'audit.out.corrections': 'درستی', // Urdu round, QA P9-50, P9-51
   'alert.petty_cash.reason.settle': 'ایڈوانس کا حساب', // Urdu round, QA P9-50, P9-51
@@ -7216,8 +7217,8 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'audit.more_failed': 'مزید نہیں آ سکا',
   'audit.end': 'بس اتنا ہی ہے',
   'audit.empty.title': 'اس تلاش میں کچھ نہیں ملا',
-  'audit.empty.body': '{date} کو {name} کا کوئی {actions} نہیں۔ دوسرا دن یا ”سب“ چن کر دیکھیں۔',
-  'audit.empty.body_all': '{date} کو کوئی {actions} نہیں۔ دوسرا دن دیکھیں۔',
+  'audit.empty.body': '{date} کو {name} کی ”{actions}“ کی کوئی انٹری نہیں۔ دوسرا دن یا ”سب“ چن کر دیکھیں۔',
+  'audit.empty.body_all': '{date} کو ”{actions}“ کی کوئی انٹری نہیں۔ دوسرا دن دیکھیں۔',
   'audit.empty.entries': 'اندراج',
   'audit.empty.voids': 'ووئڈ',
   'audit.empty.n_actions': 'اندراج (چنے ہوئے {n} کاموں میں)',
