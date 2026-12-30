@@ -1,3 +1,4 @@
+import { riderLineText } from '../../billing/rider-lines';
 import { supplierDayRows } from '../../suppliers/day-rows';
 import { useCallback, useEffect, useState } from 'react';
 import { t } from '../../../i18n';
@@ -329,7 +330,7 @@ export function TodaySoFar(p: ReportProps) {
                   </div>
                   {x.lines.map((l) => (
                     <div key={l.key} className="dk-kv">
-                      {t(l.key)}
+                      {riderLineText(l)}
                       <Money m={l.minor} />
                     </div>
                   ))}

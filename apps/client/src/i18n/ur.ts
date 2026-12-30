@@ -3853,6 +3853,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'billing.report.rider.extra': 'زائد',
   // ⚠️ 12r v0.10 (05 v1.0.110)
   'billing.report.rider.covered': 'واجب، واپسی سے ختم',
+  'billing.report.rider.charged': 'نہیں آئی، ان پر ڈالی گئی',
   'billing.report.rider.lifted': 'اس کے ذمے سے ہٹایا',
   'billing.report.rider.returned': 'ادا کیا ہوا، واپس دیا',
   'billing.report.rider.trips': 'چکر {trips} · پہنچائے {delivered} · واپس {back}',
@@ -5967,6 +5968,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'dl.send.refused': '{token} نہیں جا سکتا: {reason}',
   'dl.send.reason.not_delivery': 'یہ ڈیلیوری نہیں',
   'dl.send.reason.already_out': 'پہلے سے راستے میں',
+  'dl.send.reason.out_with': 'یہ {name} کے ساتھ راستے میں ہے',
   'dl.send.reason.cancelled': 'منسوخ',
   'dl.send.reason.partly_cancelled': 'اس کا کچھ حصہ منسوخ ہے',
   'dl.send.reason.cancel_pending': 'منسوخی مینیجر کے انتظار میں ہے',

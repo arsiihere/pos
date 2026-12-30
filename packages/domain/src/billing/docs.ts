@@ -1042,6 +1042,9 @@ export interface ReportRider {
   /** ⚠️ 12r v0.10 (05 v1.0.110 B-1 (h); R29 additive): his ledger's other moves of the day — closed by a return, a charge taken
    *  off him, money he had repaid on one given back; absent = none */
   owed_covered_minor?: number | undefined;
+  /** 12r QA R-74: payments that never came, charged to him that day. short_owed + charged − repaid − written_off − covered − lifted = what the day
+   *  added to his debt; `returned` is cash handed back to him, no debt */
+  owed_charged?: { count: number; amount_minor: number } | undefined;
   owed_lifted_minor?: number | undefined;
   owed_returned_minor?: number | undefined;
 }
@@ -1336,6 +1339,7 @@ function deliveryLines(
       ['Extra', r.extra_minor],
       // ⚠️ 12r v0.10 (05 v1.0.110 B-1 (h))
       ['Owed closed by a return', r.owed_covered_minor ?? 0],
+      [`Not received, charged (${r.owed_charged?.count ?? 0})`, r.owed_charged?.amount_minor ?? 0], // QA R-74
       ['Charge taken off', r.owed_lifted_minor ?? 0],
       ['Repaid, given back', r.owed_returned_minor ?? 0],
     ] as const).flatMap(([label, v]) => (v === 0 ? [] : row(`  ${label}`, m(v)))),

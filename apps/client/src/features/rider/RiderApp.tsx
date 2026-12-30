@@ -51,6 +51,21 @@ function useBigLetters(): [boolean, (el: HTMLElement | null) => void] {
   return [big, probe];
 }
 
+/** 12r QA R-75: the second tap of a double tap lands on the page that has just opened: it takes no finger for this long. The phone's
+ *  own back button is not held. */
+const FRESH_MS = 400;
+function useFresh(page: string | null) {
+  const root = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const el = root.current;
+    if (el === null) return;
+    el.setAttribute('data-fresh', '');
+    const timer = setTimeout(() => el.removeAttribute('data-fresh'), FRESH_MS);
+    return () => clearTimeout(timer);
+  }, [page]);
+  return root;
+}
+
 /** What he typed stays when he goes a page back and comes again (RT-4). */
 function useTyped(key: string, first: string): [string, (x: string) => void] {
   const { typed } = useContext(HeldContext);
@@ -95,14 +110,15 @@ export function RiderApp({ native, now, firstRun }: RiderAppProps) {
     };
     return () => void delete window.riderBack;
   }, [got, open, firstDone, held]);
-  if (got === null) return null;
+  const screen = got === null ? null : screenOf(got.state, open, firstDone);
+  const root = useFresh(screen === null ? null : [screen.at, 'stop' in screen ? screen.stop.order_id : '', 'due' in screen ? screen.due.mode_id : ''].join(' '));
+  if (got === null || screen === null) return null;
   const { state } = got;
-  const screen = screenOf(state, open, firstDone);
   const p = { native, state, home, go: setOpen };
   return (
     <LanguageContext.Provider value={language}>
       <HeldContext.Provider value={held}>
-      <div className="pu rd dl dl--h dl-s--rider" data-letters={big ? 'big' : undefined} dir={language === 'ur' ? 'rtl' : 'ltr'} lang={language} data-screen={screen.at}>
+      <div ref={root} className="pu rd dl dl--h dl-s--rider" data-letters={big ? 'big' : undefined} dir={language === 'ur' ? 'rtl' : 'ltr'} lang={language} data-screen={screen.at}>
         {screen.at === 'address' && <Address {...p} />}
         {screen.at === 'code' && <Code {...p} />}
         {screen.at === 'first_run' && (

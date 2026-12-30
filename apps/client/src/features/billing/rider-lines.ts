@@ -1,9 +1,19 @@
 import type { ReportRider, ShiftRiderMoney } from '@pos/domain';
+import { t } from '../../i18n';
 import type { MessageKey } from '../../i18n/en';
+
+/** `count`: how many, only where the paper says it too (12r QA R-74) */
+export interface RiderMoneyLine {
+  key: MessageKey;
+  minor: number;
+  count?: number;
+}
+
+export const riderLineText = (l: RiderMoneyLine): string => (l.count === undefined ? t(l.key) : `${t(l.key)} (${l.count})`);
 
 /** ⚠️ 05 v1.0.102 DZ-4 (12 v1.6 QA R3-13 (2), R3-19 (3)): one rider's money lines in the paper's order, zero lines left
  *  out — the Reports screen and the desk's Today so far read the same list. */
-export function riderMoneyLines(x: ReportRider): Array<{ key: MessageKey; minor: number }> {
+export function riderMoneyLines(x: ReportRider): RiderMoneyLine[] {
   return (
     [
       ['billing.report.rider.floats_out', x.floats_out_minor],
@@ -16,12 +26,13 @@ export function riderMoneyLines(x: ReportRider): Array<{ key: MessageKey; minor:
       ['billing.report.rider.extra', x.extra_minor],
       // ⚠️ 12r v0.10 (05 v1.0.110 B-1 (h))
       ['billing.report.rider.covered', x.owed_covered_minor ?? 0],
+      ['billing.report.rider.charged', x.owed_charged?.amount_minor ?? 0, x.owed_charged?.count],
       ['billing.report.rider.lifted', x.owed_lifted_minor ?? 0],
       ['billing.report.rider.returned', x.owed_returned_minor ?? 0],
-    ] as const
+    ] as Array<[MessageKey, number, number?]>
   )
     .filter(([, v]) => v !== 0)
-    .map(([key, minor]) => ({ key, minor }));
+    .map(([key, minor, count]) => ({ key, minor, ...(count === undefined ? {} : { count }) }));
 }
 
 /** ⚠️ 05 v1.0.103 DZ-8 (owner D-13, 12 v1.6 QA R3-19 (1)(2)): a shift's rider money lines in the sum before Expected —

@@ -788,9 +788,16 @@ export function DeliveryBoard({ renderDrawer, onNewOrder, part, held }: Delivery
             settle(trip.order_ids);
             const e = answer.error;
             if (e.kind === 'api' && e.code === 'DELIVERY_NOT_DISPATCHABLE') {
-              const token = tokens[trip.order_ids.indexOf(String(e.details['order_id']))] ?? '';
-              toasts.show({ tone: 'warn', text: fill(t('dl.send.refused'), { token, reason: reasonText('dl.send.reason.', String(e.details['reason'] ?? '')) }) });
-            } else toasts.show({ tone: 'warn', text: e.kind === 'api' ? doorError(e) : t('dl.not_sent_no_answer') });
+              const order_id = String(e.details['order_id']);
+              const code = String(e.details['reason'] ?? '');
+              const say = (reason: string) => toasts.show({ tone: 'warn', stay: true, text: fill(t('dl.send.refused'), { token: tokens[trip.order_ids.indexOf(order_id)] ?? '', reason }) });
+              if (code !== 'already_out') return say(reasonText('dl.send.reason.', code));
+              // ⚠️ 12r QA R-73: another counter was faster: who has it (the board of this moment; not read = as before)
+              void api.board().catch(() => null).then((b) => {
+                const rider = b?.ok === true ? b.data.deliveries.find((x) => x.order_id === order_id)?.rider : undefined;
+                say(rider === undefined ? reasonText('dl.send.reason.', code) : fill(t('dl.send.reason.out_with'), { name: rider.name }));
+              });
+            } else toasts.show({ tone: 'warn', stay: true, text: e.kind === 'api' ? doorError(e) : t('dl.not_sent_no_answer') });
           });
         },
       }),

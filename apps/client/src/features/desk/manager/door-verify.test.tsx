@@ -126,6 +126,25 @@ describe.each([['desk', false], ['phone', true]] as const)('[12r DP-12] To verif
     ]);
   });
 
+  it('[QA R-76] more than the order costs is said; more than double is asked once, and nothing is sent before the answer', async () => {
+    await show(phone);
+    await openIt();
+    await click('[data-door-say="other"]');
+    type('[data-door-ref]', 'QA2341');
+    type('[data-door-seen]', '2100');
+    expect(q('[data-door-more]')).toBeNull();
+    type('[data-door-seen]', '21000');
+    expect(q('[data-door-more]')!.textContent).toContain('Rs 18,900');
+    await click('[data-door-save]');
+    expect(q('[data-door-much]')!.textContent).toContain('Rs 21,000 for an order of Rs 2,100. Is that right?');
+    expect([sent, canSave()]).toEqual([[], false]);
+    await click('[data-door-much-fix]');
+    expect(q('[data-door-much]')).toBeNull();
+    await click('[data-door-save]');
+    await click('[data-door-much-yes]');
+    expect(sent).toEqual([{ payment_id: 'PAY1', outcome: 'verified', found: { reference: 'QA2341', seen_minor: 2_100_000 } }]);
+  });
+
   it('a refusal stays in the dialog, in words', async () => {
     replies = [{ code: 'PAYMENT_NOT_VERIFIABLE', details: { reason: 'number_used', identifier: 'D3 2026-12-21' } }, { code: 'PAYMENT_NOT_VERIFIABLE', details: { reason: 'door_payment_low' } }];
     await show(phone);

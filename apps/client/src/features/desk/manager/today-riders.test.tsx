@@ -60,7 +60,7 @@ describe('[12r R-34] Today so far: door payments', () => {
 
 describe('[R3-19 (3)] Today so far: Riders', () => {
   it('each rider by name with his trips and his non-zero money lines; no card without riders', async () => {
-    const riders = [{ name: 'Asad', lines: [{ key: 'billing.report.rider.cod' as const, minor: 125_000 }, { key: 'billing.report.rider.written_off' as const, minor: 12_000 }], trips: 2, delivered: 3, came_back: 0 }];
+    const riders = [{ name: 'Asad', lines: [{ key: 'billing.report.rider.cod' as const, minor: 125_000 }, { key: 'billing.report.rider.written_off' as const, minor: 12_000 }, { key: 'billing.report.rider.charged' as const, minor: 679_500, count: 3 }], trips: 2, delivered: 3, came_back: 0 }];
     data.today = vi.fn(async () => ({ ok: true as const, data: { ...FIXTURE_TODAY, riders } }));
     m.render(<TodaySoFar data={data} online now={() => NOW} utcOffsetMs={PKT} onNavigate={() => undefined} toast={() => undefined} />);
     await flush(8);
@@ -70,6 +70,8 @@ describe('[R3-19 (3)] Today so far: Riders', () => {
     expect(card.textContent).toContain('COD collected');
     expect(card.textContent).toContain('1,250');
     expect(card.textContent).toContain('120');
+    expect(card.textContent).toContain('Not received, charged to him (3)'); // 12r QA R-74
+    expect(card.textContent).toContain('6,795');
     m.unmount();
     m = mount();
     data.today = vi.fn(async () => ({ ok: true as const, data: { ...FIXTURE_TODAY } }));

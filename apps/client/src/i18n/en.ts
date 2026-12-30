@@ -5680,6 +5680,7 @@ export const en = {
   'billing.report.rider.extra': 'Extra',
   // ⚠️ 12r v0.10 (05 v1.0.110)
   'billing.report.rider.covered': 'Owed, closed by a return',
+  'billing.report.rider.charged': 'Not received, charged to him',
   'billing.report.rider.lifted': 'Charge taken off him',
   'billing.report.rider.returned': 'Repaid, given back',
   'billing.report.rider.trips': 'Trips {trips} · delivered {delivered} · came back {back}',
@@ -8184,6 +8185,7 @@ export const en = {
   'dl.send.refused': '{token} cannot go: {reason}',
   'dl.send.reason.not_delivery': 'not a delivery',
   'dl.send.reason.already_out': 'already on the road',
+  'dl.send.reason.out_with': 'it is on the road with {name}', // 12r QA R-73
   'dl.send.reason.cancelled': 'cancelled',
   'dl.send.reason.partly_cancelled': 'part of it is cancelled',
   'dl.send.reason.cancel_pending': 'a cancel is waiting for a manager',

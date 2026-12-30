@@ -3,7 +3,8 @@
 // or an order-stream event of a delivery order (placed, cooked, Ready, served, cancelled, billed, re-priced) — the staff
 // sockets of devices whose 05a profile shows `delivery` get a contentless `delivery_board_changed { bill_keys }` frame
 // and refetch Q1. Memory only (engine state, device profiles, the socket list), 0 statements; ⚠️ 12r QA R-07: 1 for a batch
-// with an event of an order that has left the engine (served 30 min ago, came back, then cancelled): its key is read.
+// with an event of an order that has left the engine (served 30 min ago, came back, then cancelled): its key is read;
+// ⚠️ 12r QA R-76: 1 for a door payment's answer and for a payment taken off its bill.
 import type Database from 'better-sqlite3';
 import type { EngineState } from '@pos/engine';
 import type { PosEvent } from '@pos/events';
@@ -19,6 +20,8 @@ const CHANGES_GONE: ReadonlySet<string> = new Set([
   'OrderCancelled', 'ItemVoided', 'ItemRemoved', 'ItemReturned', 'LineComped', 'LineCompRemoved', 'LinePriceSet', 'LineWeightSet',
   'OrderLinesAdded', 'OpenOrderBillChanged', 'OrderContactSet', 'OrdersBilled', 'OrdersUnbilled',
 ]);
+/** ⚠️ 12r QA R-76: what a manager's answer (or a payment taken off its bill) changes on Rider cash → Door payments; its key by the bill */
+const OF_BILL = 'SELECT bill_key FROM delivery_bills WHERE bill_id = ?';
 const GONE = 'SELECT DISTINCT bill_key FROM delivery_orders WHERE order_id IN (SELECT value FROM json_each(?))';
 
 /** The delivery bill keys an appended batch touches. Memory; `db` is read only for an order no longer in the engine. */
@@ -30,6 +33,12 @@ export function boardKeysOf(appended: readonly PosEvent[], state: EngineState, d
       const p = e.payload as { order_id?: unknown; order_ids?: unknown };
       const roots = Array.isArray(p.order_ids) ? p.order_ids : typeof p.order_id === 'string' ? [p.order_id] : [];
       for (const r of roots) if (typeof r === 'string') keys.add(KEY + r);
+      continue;
+    }
+    if (e.stream_type === 'bill') {
+      const ofDoor = e.event_type === 'PaymentRemoved' || (e.event_type === 'PaymentVerified' && (e.payload as { door_owed_minor?: unknown }).door_owed_minor !== undefined);
+      const key = ofDoor && db !== undefined ? (db.prepare(OF_BILL).pluck().get(e.stream_id) as string | undefined) : undefined;
+      if (key !== undefined) keys.add(key);
       continue;
     }
     // ⚠️ 12 v1.6 (QA) R3-05: a blacklist set or lifted changes which came-back COD bags the board may pick (R-2

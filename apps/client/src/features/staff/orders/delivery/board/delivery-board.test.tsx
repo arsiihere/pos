@@ -198,7 +198,7 @@ describe('[12 §8 Board, G-B17, G-B18, G-B16, #2] pick, load check, send with un
     expect(q('[data-order="D16"]')!.className).toContain('dl-bag--going');
     await act(async () => void vi.advanceTimersByTime(UNDO_MS));
     await flush();
-    expect(h.toasts.at(-1)).toMatchObject({ tone: 'warn', text: 'D16 cannot go: not ready yet' });
+    expect(h.toasts.at(-1)).toMatchObject({ tone: 'warn', text: 'D16 cannot go: not ready yet', stay: true });
     // 12r QA R-52: it never left its place, and it can be picked again
     expect(q('[data-order="D16"]')!.className).not.toContain('dl-bag--going');
     m!.click(q('[data-order="D16"]'));
@@ -217,7 +217,24 @@ describe('[12 §8 Board, G-B17, G-B18, G-B16, #2] pick, load check, send with un
     m!.click(m!.button('Send Asad', document.querySelector('.dl-load')!));
     await act(async () => void vi.advanceTimersByTime(UNDO_MS));
     await flush();
-    expect(h.toasts.at(-1)).toMatchObject({ tone: 'warn', text });
+    expect(h.toasts.at(-1)).toMatchObject({ tone: 'warn', text, stay: true });
+  });
+
+  it('[12r QA R-73] another counter was faster: the refusal names the rider who has the bag', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    let gone = false;
+    const taken = { ...BOARD, deliveries: BOARD.deliveries.map((x) => (x.order_id === 'D16' ? { ...x, state: 'out' as const, rider: owais, trip_id: 'T9' } : x)) };
+    const h = harness({
+      board: () => ({ ok: true, data: gone ? taken : BOARD }),
+      dispatch: () => ((gone = true), { ok: false, error: { kind: 'api', status: 409, code: 'DELIVERY_NOT_DISPATCHABLE', details: { order_id: 'D16', reason: 'already_out' } } }),
+    });
+    await render(h);
+    m!.click(q('[data-order="D16"]'));
+    m!.click(m!.button('Send 1 bag with Asad'));
+    m!.click(m!.button('Send Asad', document.querySelector('.dl-load')!));
+    await act(async () => void vi.advanceTimersByTime(UNDO_MS));
+    await flush();
+    expect(h.toasts.at(-1)).toMatchObject({ tone: 'warn', text: 'D16 cannot go: it is on the road with Owais', stay: true });
   });
 
   it('a bag that cannot go opens the drawer slot (lane DETAIL)', async () => {

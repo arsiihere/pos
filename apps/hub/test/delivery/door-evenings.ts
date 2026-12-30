@@ -5,6 +5,7 @@
 // who paid what at the doors comes from the generator, every rupee handed over after that from the hub's replies and events,
 // counted here (`Ledger`), never from the model's books. `play` throws nothing on a wrong evening: it returns what is wrong.
 import { SHIFTS_TABLES } from '../../src/billing/projections/shifts';
+import { deliveryReport } from '../../src/billing/queries/delivery-report';
 import { afterCloseOfShift, deskReport, notReceivedOfShift } from '../../src/billing/queries/desk-money';
 import { branchConfig } from '../../src/sync/branch-config-holder';
 import { numberCountsAt, numbersThatCount } from '../../src/billing/number-counts';
@@ -507,6 +508,13 @@ class Evening {
     const { business_date, opened_at } = this.d.h.hub.deps.state.get().business_day!;
     const day = deskReport(db, branchConfig()!, { day: business_date, opened_at }).not_received.amount_minor;
     if (day !== whole) bad(`the day says ${day} not received, the answers say ${whole}`);
+    // QA R-74: each rider's lines on the day report end at what he owes
+    const report = deliveryReport(db, branchConfig()!, { business_date, opened_at, issued_at: Number.MAX_SAFE_INTEGER }).delivery;
+    for (const r of report?.riders ?? []) {
+      const lines = r.short_owed_minor + (r.owed_charged?.amount_minor ?? 0) - r.owed_repaid_minor - r.owed_written_off_minor - (r.owed_covered_minor ?? 0) - (r.owed_lifted_minor ?? 0);
+      const owes = report!.open.receivables.reduce((a, x) => a + (x.rider_staff_id === r.rider_staff_id ? x.amount_minor : 0), 0);
+      if (lines !== owes) bad(`${r.rider_staff_id}'s lines end at ${lines}, he owes ${owes}`);
+    }
   }
 
   // ------------------------------------------------------------------------------------------------ what must be true

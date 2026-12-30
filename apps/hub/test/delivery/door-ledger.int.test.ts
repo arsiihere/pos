@@ -92,11 +92,28 @@ describe('[12r R9b, B-1 (h), B-4] the rider\'s ledger', () => {
     await d.giveBack(r.give_back[0]!.target);
     expect((await riderCash())?.give_back ?? []).toEqual([]);
     const day = (await xReport()).delivery!;
-    expect(day.riders).toMatchObject([{ owed_repaid_minor: 70_000, owed_written_off_minor: 5_000, owed_lifted_minor: a.cash - 75_000, owed_returned_minor: 70_000 }]);
+    // QA R-74: what was charged stands beside what was taken off; what he got back is cash, no debt: his lines end at 0
+    expect(day.riders).toMatchObject([{ owed_charged: { count: 1, amount_minor: a.cash }, owed_repaid_minor: 70_000, owed_written_off_minor: 5_000, owed_lifted_minor: a.cash - 75_000, owed_returned_minor: 70_000 }]);
     expect(day.riders[0]!.owed_covered_minor).toBeUndefined();
     await countShift();
     const v = await shiftNow();
     expect(v.rider).toMatchObject({ short_repaid_minor: 70_000, written_off_minor: 0 });
+  });
+
+  it('[QA R-74] charged, less his extra cash: only what became a debt is on his line, and his lines end at his debt; a day session started later does not carry it', async () => {
+    const a = await tapped();
+    ok(await d.settle([a.order_id], 0, tick(a)));
+    await charge(a);
+    const b = await tapped();
+    ok(await d.settle([b.order_id], 20_000, { ...tick(b), extra_for: [{ order_id: b.order_id, amount_minor: 20_000 }] }));
+    await charge(b);
+    const day = (await xReport()).delivery!;
+    const owed = a.cash + b.cash - 20_000;
+    expect(day.riders).toMatchObject([{ rider_staff_id: OWAIS, short_owed_minor: 0, owed_charged: { count: 2, amount_minor: owed } }]);
+    expect(day.open.receivables.reduce((x, r) => x + r.amount_minor, 0)).toBe(owed);
+    const now = Date.now() + 86_400_000;
+    const later = deliveryReport(d.db(), branchConfig()!, { business_date: d.h.hub.deps.state.get().business_day!.business_date, opened_at: now, issued_at: now + 1 });
+    expect(later.delivery!.riders).toEqual([]);
   });
 
   it('extra cash of an order that is over is his to get back; of one still open it is not offered; my-trips tells him when he got it', async () => {
