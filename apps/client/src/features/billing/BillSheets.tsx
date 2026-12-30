@@ -583,7 +583,7 @@ export type BuyerOutcome = 'waived' | 'not_required' | 'pending' | 'withdrawn';
 /**
  * 05-D04 Buyer details (§8, §6.12, B19; frames Buyer, BuyerWaiveWaiting, BuyerUrdu): name, an ID type from the
  * jurisdiction, the ID number. **Use for this close** hands it to the close (`onUse`) and clears the field — the ID is
- * never stored (no storage, no log, the browser told not to remember it) and never shown again. **Customer refuses**
+ * never stored (no storage, no log, the browser told not to remember it) and never shown again. **Skip** (was Customer refuses)
  * (`close-without-buyer-id`, approvable) sends `WaiveBuyerId`. `error` reopens it after a close refused the buyer.
  */
 export function BuyerSheet({

@@ -78,7 +78,7 @@ describe('default roles', () => {
     );
     expect([...grants('order_taker')].sort()).toEqual(
       [
-        'apply-comp', 'boost-order', 'clean-table', 'manage-own-shift', 'mark-item-returned', 'mark-served', 'move-item-to-stock', 'take-order',
+        'apply-comp', 'boost-order', 'clean-table', 'close-without-buyer-id' /* ⚠️ 05 v1.0.114 BD-3 */, 'manage-own-shift', 'mark-item-returned', 'mark-served', 'move-item-to-stock', 'take-order',
         'take-payment', 'view-customer-contact', 'void-item',
       ].sort(),
     );
@@ -163,7 +163,7 @@ describe('default roles', () => {
     expect(bills('cashier')).toEqual(
       [
         { permission: 'apply-discount', grant_type: 'requires_approval', approver_key: 'manager' },
-        { permission: 'close-without-buyer-id', grant_type: 'requires_approval', approver_key: 'manager' },
+        { permission: 'close-without-buyer-id', grant_type: 'allowed' }, // ⚠️ 05 v1.0.114 BD-3: was the Manager's approval
         { permission: 'manage-own-shift', grant_type: 'allowed' },
         { permission: 'open-cash-drawer', grant_type: 'allowed' },
         { permission: 'record-petty-cash', grant_type: 'allowed' },
@@ -174,6 +174,7 @@ describe('default roles', () => {
       ].sort((a, b) => a.permission.localeCompare(b.permission)),
     );
     expect(bills('order_taker')).toEqual([
+      { permission: 'close-without-buyer-id', grant_type: 'allowed' }, // ⚠️ 05 v1.0.114 BD-3
       { permission: 'manage-own-shift', grant_type: 'allowed' },
       { permission: 'take-payment', grant_type: 'allowed', scope: 'own_tables' },
     ]);

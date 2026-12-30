@@ -27,7 +27,7 @@ export interface Draft {
   advance_cap: string;
   /** ⚠️ 05 v1.0.41 DB-9 / 01a v2.13 BD-3: the drawer limit for the cash-drop prompt; blank = the default (Rs 100,000) */
   drawer_drop: string;
-  /** ⚠️ 05 v1.0.111 BD-2: above this a bill asks for the buyer's details; blank = the tax rule's amount */
+  /** ⚠️ 05 v1.0.114 BD-2: above this a bill asks for the buyer's details; blank = the tax rule's amount */
   buyer_limit: string;
   open_bill_flag_minutes: string;
   header: string;
@@ -330,6 +330,7 @@ export function build(draft: Draft, base: BillingDocument): Built {
   const petty = money(draft.petty, 'petty_cash_limit_minor');
   const advanceCap = draft.advance_cap.trim() === '' ? undefined : money(draft.advance_cap, 'advance_daily_cap_minor');
   const buyerLimit = draft.buyer_limit.trim() === '' ? undefined : money(draft.buyer_limit, 'buyer_id_threshold_minor');
+  if (buyerLimit !== undefined && buyerLimit < 1) errors['buyer_id_threshold_minor'] = 'money'; // the contract's least is 1
   const drawerDrop = draft.drawer_drop.trim() === '' ? undefined : money(draft.drawer_drop, 'drawer_drop_limit_minor');
   const header = splitLines(draft.header);
   const footer = splitLines(draft.footer);

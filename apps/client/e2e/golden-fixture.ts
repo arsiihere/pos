@@ -257,6 +257,8 @@ export interface GoldenHub {
   /** ⚠️ 05 v1.0.67 SM-5: a SHARED counter (access: everyone — 05a M-1 downgrades its money grants) */
   counter3: GoldenDevice;
   tablet: GoldenDevice;
+  /** the cloud's next snapshot, applied as the config poller does it (⚠️ 05 v1.0.114 BD-2) */
+  applyConfig(change: (cur: BranchConfig) => Partial<BranchConfig>): Promise<void>;
   imranPhone: GoldenDevice;
   kds: GoldenDevice;
   /** the hub's document print jobs after `mark`, as the paper reads */

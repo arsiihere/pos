@@ -5209,7 +5209,7 @@ export const en = {
   'errors.DISCOUNT_APPROVED': 'A discount is already approved on this bill — remove it first to ask again',
   // 05 v1.0.12 R-58: the remove_service_charge approval's re-check (no brief copy; lane text, urdu-todo row added)
   'errors.SERVICE_CHARGE_NOT_APPLIED': 'The service charge was already removed',
-  'errors.BUYER_ID_REQUIRED': 'Buyer details are needed above {threshold}',
+  'errors.BUYER_ID_REQUIRED': 'This bill is above {threshold}: add the buyer details or skip',
   'errors.BILL_TOTAL_CHANGED': 'The total changed to {amount} — check it and close again',
   // 05 v1.0.37 §9 (QA-R2, R2-1)
   'errors.BILL_DUE_CHANGED': 'Bill changed — now {amount}. Nothing was taken; check the amount and take it again',
@@ -5405,7 +5405,7 @@ export const en = {
   'billing.blocks.tax_unresolved': 'Tax is not set for {items} — ask the owner',
   'billing.blocks.tax_unresolved_sc': 'Tax is not set for the service charge — ask the owner',
   'billing.blocks.discount_pending': 'A discount is waiting for approval',
-  'billing.blocks.buyer_id_required': 'Buyer details needed above {threshold}',
+  'billing.blocks.buyer_id_required': 'Bill above {threshold}: add the buyer details or skip',
   'billing.blocks.balance_due': 'Take {cash} in cash or {card} by card',
   'billing.blocks.shares_sum': 'Split amounts no longer add up — edit the split',
   'billing.closed': 'Closed · Invoice {invoice_ref} · {amount}',

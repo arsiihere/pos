@@ -478,6 +478,32 @@ describe('[05 row A-1 (5)] snapshot billing key (buildBillingSnapshot)', () => {
     expect(s.rate_overrides).toEqual([override]);
   });
 
+  it("[05 v1.0.114 BD-2] the branch's own amount for the buyer's details beats the tax rule's, the ID types stay; removed → the rule's again; below 1 refused", async () => {
+    const t = await tenant('PKR', `bd${run.slice(0, 2)}`);
+    const id = `tbd${run}`;
+    await pool.query(`INSERT INTO tax_classes (tenant_id, tax_class_id, name, rate_bp, fiscal_category, created_at, updated_at) VALUES ($1, $2, 'Food', 1600, 'restaurant_service', 1, 1)`, [t.tenantId, id]);
+    const taxClasses = [{ tax_class_id: id, name: 'Food', rate_bp: 1600, fiscal_category: 'restaurant_service' }];
+    const buyer = async () => (await buildBillingSnapshot(pool, { tenantId: t.tenantId, branchId: t.branchId, taxClasses }))!.jurisdiction.rules.map((r) => r.buyer_id);
+    expect((await put(t, pkPb(await current(t)))).statusCode).toBe(200);
+    const catalog = await buyer();
+    expect(catalog.map((r) => [r.threshold_minor, r.accepted_types.length])).toEqual(catalog.map(() => [5_000_000, 2]));
+    expect((await put(t, pkPb(await current(t), { buyer_id_threshold_minor: 10_000_000 }))).statusCode).toBe(200);
+    expect(await buyer()).toEqual(catalog.map((r) => ({ ...r, threshold_minor: 10_000_000 })));
+    for (const bad of [0, -1, 1.5]) expect((await put(t, pkPb(await current(t), { buyer_id_threshold_minor: bad }))).statusCode).toBe(400);
+    const plain = pkPb(await current(t)) as Partial<BillingSettings>;
+    delete plain.buyer_id_threshold_minor;
+    expect((await put(t, plain as never)).statusCode).toBe(200);
+    expect(await buyer()).toEqual(catalog);
+  });
+
+  it('[05 v1.0.114 BD-2] a tax rule with no ID types never asks, whatever the amount', async () => {
+    const t = await tenant('PKR', `bn${run.slice(0, 2)}`);
+    await taxClass(t, 'tc-food', 1600);
+    expect((await put(t, bodyOf(await current(t), { buyer_id_threshold_minor: 100 }))).statusCode).toBe(200);
+    const s = (await buildBillingSnapshot(pool, { tenantId: t.tenantId, branchId: t.branchId, taxClasses: classes }))!;
+    expect(s.jurisdiction.rules.map((r) => r.buyer_id)).toEqual([{ threshold_minor: null, accepted_types: [] }]);
+  });
+
   it('[15 v0.3 O-30, M-1] the tick "Goods" of a petty cash category is saved and reaches the hub; absent stays absent', async () => {
     const t = await tenant('PKR', `pg${run.slice(0, 2)}`);
     const b = await current(t);

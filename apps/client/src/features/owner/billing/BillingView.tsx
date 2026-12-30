@@ -252,7 +252,7 @@ function BillingForm({
   const text = (name: string, label: string, value: string, onChange: (v: string) => void, help?: string, mono = false) =>
     field(name, label, <input className={`pos-input${mono ? ' pos-input--mono' : ''}`} name={name} value={value} onChange={(e) => onChange(e.target.value)} />, help);
 
-  // ⚠️ 05 v1.0.111 BD-2: only where the tax rule knows buyer details (its ID types)
+  // ⚠️ 05 v1.0.114 BD-2: only where the tax rule knows buyer details (its ID types)
   const buyerRule = chosen === undefined ? undefined : currentRule(chosen, today())?.buyer_id;
   const taxRegCodes = labels?.tax_reg_labels ?? [];
 
@@ -317,7 +317,7 @@ function BillingForm({
           {text('drawer_drop_limit_minor', t('billing.drawer_drop'), draft.drawer_drop, (v) => set({ drawer_drop: v }), t('billing.drawer_drop_help'), true)}
           {buyerRule !== undefined &&
             buyerRule.accepted_types.length > 0 &&
-            text('buyer_id_threshold_minor', t('billing.buyer_limit'), draft.buyer_limit, (v) => set({ buyer_limit: v }), buyerRule.threshold_minor === null ? t('billing.buyer_limit_help_off') : fill(t('billing.buyer_limit_help'), { amount: wholeMoney(buyerRule.threshold_minor, 'PKR') }), true)}
+            text('buyer_id_threshold_minor', t('billing.buyer_limit'), draft.buyer_limit, (v) => set({ buyer_limit: v }), buyerRule.threshold_minor === null ? t('billing.buyer_limit_help_off') : fill(t('billing.buyer_limit_help'), { amount: wholeMoney(buyerRule.threshold_minor, chosen?.currency_code ?? 'PKR') }), true)}
           {text('open_bill_flag_minutes', t('billing.open_bill'), draft.open_bill_flag_minutes, (v) => set({ open_bill_flag_minutes: v }), t('billing.open_bill_help'), true)}
         </section>
 
