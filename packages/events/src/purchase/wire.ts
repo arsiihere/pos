@@ -236,8 +236,8 @@ export const PurchaseOrderResponse = z.object({
       business_date: InventoryBusinessDate,
       at: z.number().int(),
       by_name: z.string().nullable(),
-      lines: z.array(z.object({ order_line_id: z.string().nullable(), stock_item_id: z.string(), stock_unit: Unit, qty: Qty, came: Qty, charged: Qty, price_total_minor: z.number().int().nullable() })),
-      refused: z.array(z.object({ stock_item_id: z.string(), stock_unit: Unit, qty: Qty, charged: z.boolean() })),
+      lines: z.array(z.object({ order_line_id: z.string().nullable(), stock_item_id: z.string(), name: z.string().nullish(), stock_unit: Unit, qty: Qty, came: Qty, charged: Qty, price_total_minor: z.number().int().nullable() })),
+      refused: z.array(z.object({ stock_item_id: z.string(), name: z.string().nullish(), stock_unit: Unit, qty: Qty, charged: z.boolean() })),
     }),
   ),
 });

@@ -1,8 +1,9 @@
-// 15 v0.3 §6: `purchase-orders` (4 statements) and `purchase-order` (6). Reads only; an order is worked out from its lines.
+// 15 v0.3 §6: `purchase-orders` (4 statements) and `purchase-order` (6, one more when an item that came is archived). Reads only; an order is worked out from its lines.
 import { DomainError } from '@pos/domain';
 import { PURCHASE_ORDERS_MAX, PurchaseOrderQuery, PurchaseOrdersQuery, type PurchaseOrderResponse, type PurchaseOrdersResponse } from '@pos/events';
 import type { FastifyInstance } from 'fastify';
 import { defineQuery, queryRegistry, type QueryCtx } from '../../queries/registry.js';
+import { itemNamer } from '../../inventory/item-names.js';
 import { supplierList } from '../../suppliers/list.js';
 import { deliveriesOf, OPEN_LINE, orderWire, readOrders, replacedAt, versionsOf } from '../reads.js';
 import { requirePurchase } from '../rights.js';
@@ -50,6 +51,9 @@ export function purchaseOrder(ctx: QueryCtx, order_id: string, shop: string): Pu
   if (o === undefined) throw new DomainError('PURCHASE_ORDER_NOT_FOUND', { order_id });
   const now = at(ctx);
   const versions = versionsOf(ctx.db, order_id);
+  // an item that came and was not ordered has no line to take its name from (O-21, QA P8B-37); one whose name nobody has any more: null
+  const nameOf = itemNamer(ctx.branchConfig, ctx.db);
+  const withName = <T extends { stock_item_id: string }>(l: T) => ({ ...l, name: nameOf(l.stock_item_id) === l.stock_item_id ? null : nameOf(l.stock_item_id) });
   return {
     today: now.today,
     shop,
@@ -60,7 +64,7 @@ export function purchaseOrder(ctx: QueryCtx, order_id: string, shop: string): Pu
     })),
     replaces_at: replacedAt(versions),
     may_approve: ctx.directory.resolve(me, 'close-shift-for-others').grant === 'allowed',
-    deliveries: deliveriesOf(ctx.db, order_id).map(({ actor_id, ...d }) => ({ ...d, by_name: actor_id === null ? null : (ctx.directory.get(actor_id)?.display_name ?? null) })),
+    deliveries: deliveriesOf(ctx.db, order_id).map(({ actor_id, ...d }) => ({ ...d, lines: d.lines.map(withName), refused: d.refused.map(withName), by_name: actor_id === null ? null : (ctx.directory.get(actor_id)?.display_name ?? null) })),
   };
 }
 

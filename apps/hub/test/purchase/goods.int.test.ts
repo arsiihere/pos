@@ -104,11 +104,15 @@ describe('goods for an order [O-18, O-19, O-21, O-24; T-10, T-11]', () => {
     expect(await bad(goods([kg(SX.beef, 1)], { purchase: { ...pick('P3'), rest: { close: 'came' } } }))).toMatchObject({ code: 'VALIDATION_FAILED' });
   });
   it('13 of 12 is one kg more; an item nobody ordered stands on the order without a line', async () => {
+    const entry = currentConfigEntry()!;
+    const inventory = entry.config.inventory as { items: Array<{ stock_item_id: string; name: string }> };
+    swapBranchConfig({ ...entry, config: { ...entry.config, inventory: { ...inventory, items: inventory.items.map((x) => (x.stock_item_id === SX.anday ? { ...x, name: 'Eggs' } : x)) } } as never });
     await order('P1');
     await good(goods([kg(SX.beef, 13), eggs(30)], { purchase: pick('P1') }));
     const { order: o, deliveries } = await one('P1');
     expect(o).toMatchObject({ state: 'done', lines: [{ arrived: 13_000, rest: 0 }] });
     expect(deliveries[0]!.lines.map((l) => [l.order_line_id, l.stock_item_id, l.qty])).toEqual([['P1-1', SX.beef, 13_000], [null, SX.anday, 30]]);
+    expect(deliveries[0]!.lines[1]!.name).toBe('Eggs'); // QA P8B-37
   });
   it('one delivery for two orders, one of them closed 2 short: 7 kg fills 2 and 5', async () => {
     await order('P1');

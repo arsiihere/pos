@@ -345,7 +345,8 @@ function Detail({ row, listToday, onPaper, onChange, onDone, asleep }: { row: Pu
 /** O-21, O-24: per line what came and what is left; then each delivery, by whom and when */
 function Came({ o, deliveries }: { o: PurchaseOrderWire; deliveries: PurchaseOrderResponse['deliveries'] }) {
   const { clock } = useShell();
-  const name = (id: string) => o.lines.find((l) => l.stock_item_id === id)?.name ?? null;
+  // as it was ordered; one that was not ordered by the name the hub gives it
+  const name = (x: { stock_item_id: string; name?: string | null | undefined }): string | null => o.lines.find((l) => l.stock_item_id === x.stock_item_id)?.name ?? x.name ?? null;
   return (
     <>
       <ul className="og-sum">
@@ -363,12 +364,13 @@ function Came({ o, deliveries }: { o: PurchaseOrderWire; deliveries: PurchaseOrd
           <b>{po('came_on', { day: longDay(d.business_date), time: when(d.at, clock.utcOffsetMs, d.business_date), name: d.by_name === null ? po('somebody') : named(d.by_name) })}</b>
           {d.lines.map((l, i) => (
             <p key={i} className="kh-sub">
-              {name(l.stock_item_id) === null ? po('recv.extra') : named(name(l.stock_item_id)!)} {amount(l.qty, l.stock_unit)}
+              {name(l) === null ? po('recv.extra') : named(name(l)!)} {amount(l.qty, l.stock_unit)}
+              {name(l) !== null && l.order_line_id === null && po('extra_too')}
             </p>
           ))}
           {d.refused.map((r, i) => (
             <p key={`r${i}`} className="kh-sub">
-              {name(r.stock_item_id) !== null && `${named(name(r.stock_item_id)!)}: `}
+              {name(r) !== null && `${named(name(r)!)}: `}
               {po(r.charged ? 'bad.charged' : 'bad.line', { qty: amount(r.qty, r.stock_unit) })}
             </p>
           ))}

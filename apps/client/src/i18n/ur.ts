@@ -1187,6 +1187,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'po.recv.came_after': 'آ گیا',
   'po.recv.off': '{name} چیزوں کی فہرست میں بند ہے۔ اسے آرڈر پر بند کریں۔',
   'po.recv.extra': 'آرڈر میں نہیں تھا',
+  'po.extra_too': '، آرڈر میں نہیں تھا',
   'po.recv.no_room': 'آرڈر میں یہ بھی ہیں: {list}۔ یہاں ان کی جگہ نہیں۔ پہلے یہ محفوظ کریں، پھر دوبارہ "آ گیا" دبائیں۔',
   'po.recv.left': '{qty} باقی، {day} آئے گا۔',
   'po.recv.left_of': '{name}: {qty} میں سے {left} باقی',

@@ -854,6 +854,15 @@ describe('the orders (picture 52)', () => {
     expect(say('[data-came="R1"]')).toBe('Came on Saturday 26 Dec, 12:07 PM, Hamza');
     expect(say('[data-came="R2"]')).toBe('Came on Saturday 26 Dec, 27 Dec, 1:05 AM, Hamza');
   });
+  it('[O-21; QA P8B-37] what came and was not ordered has its name, also when it was bad', async () => {
+    list();
+    const o = order(41);
+    hub.open[0] = { ...o, lines: o.lines.map((l, i) => (i === 0 ? { ...l, arrived: 1_000, rest: l.qty - 1_000 } : l)) };
+    const extra = { order_line_id: null, stock_item_id: 'LE', name: 'Lemons', stock_unit: 'piece', qty: 20, came: 20, charged: 20, price_total_minor: null };
+    hub.page['O41'] = orderPage(hub.open[0], { deliveries: [{ event_id: 'R1', business_date: TODAY, at: Date.UTC(2026, 11, 28, 6, 5), by_name: 'Hamza', lines: [extra, { ...extra, stock_item_id: 'X', name: null }], refused: [{ stock_item_id: 'LI', name: 'Limes', stock_unit: 'piece', qty: 3, charged: false }] }] as never });
+    await open('orders');
+    expect([...document.querySelectorAll('[data-came="R1"] p')].map((x) => plain(x.textContent))).toEqual(['Lemons 20 pieces, not in the order', 'Not in the order 20 pieces', 'Limes: 3 pieces bad, sent back']);
+  });
   it('[QA P8B-35] reached from "Order goods", the way back says so', async () => {
     list();
     await open();
