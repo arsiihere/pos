@@ -8,6 +8,7 @@
 #   emulator.sh wifi on|off, data on|off, airplane on|off, location on|off
 #   emulator.sh road [minutes] [--mock] [road.gpx]   he rides: a point every 15 s in real time (10 minutes; out, a stop of 4 minutes, back)
 #   emulator.sh see | tap <words> | type <words> | shot [name]    what stands on the screen, touch it, write, a picture in ~/pos-qa-rider/shots
+#   emulator.sh scroll down|up; allow|deny notifications|location|battery (Android's permissions of the app)
 #   emulator.sh turn on|off, letters <1.0-2.0>, log  on its side, larger letters, the app's own log
 # The address in the app: 10.0.2.2:3319 (the emulator's name for this computer; the kit's front hands it to the hub).
 #
@@ -198,6 +199,16 @@ case "$c" in
   see) on; screen ;;
   tap) on; tap "$@" ;;
   type) on; type_ "$@" ;;
+  scroll) case "${1:-}" in down) from=70 to=30 ;; up) from=30 to=70 ;; *) die "scroll down|up" ;; esac
+    on; read -r w h < <(sh_ wm size | tr -d '\r' | sed -n 's/.*: \([0-9]*\)x\([0-9]*\)$/\1 \2/p' | tail -1)
+    [ "$(sh_ settings get system user_rotation | tr -d '\r')" != 1 ] || read -r h w <<<"$w $h"
+    sh_ input swipe $((w / 2)) $((h * from / 100)) $((w / 2)) $((h * to / 100)) 600 ;;
+  allow|deny) on; case "${1:-}" in
+      notifications) if [ "$c" = allow ]; then sh_ pm grant "$APP" android.permission.POST_NOTIFICATIONS; else sh_ pm revoke "$APP" android.permission.POST_NOTIFICATIONS; fi ;;
+      location) for p in FINE COARSE; do if [ "$c" = allow ]; then sh_ pm grant "$APP" "android.permission.ACCESS_${p}_LOCATION"; else sh_ pm revoke "$APP" "android.permission.ACCESS_${p}_LOCATION"; fi; done ;;
+      battery) if [ "$c" = allow ]; then sh_ dumpsys deviceidle whitelist "+$APP"; else sh_ dumpsys deviceidle whitelist "-$APP"; fi ;;
+      *) die "$c notifications|location|battery (exact alarms: Android 14 always gives them to this app)" ;;
+    esac; echo "$c $1; Android may end the app when a permission is taken away: open it again" ;;
   shot) on; shot "$@" ;;
   turn) onoff "${1:-}"; on; sh_ settings put system accelerometer_rotation 0; if [ "$1" = on ]; then sh_ settings put system user_rotation 1; else sh_ settings put system user_rotation 0; fi ;;
   letters) [[ ${1:-} =~ ^(1\.[0-9]|2\.0)$ ]] || die "1.0 to 2.0"; on; sh_ settings put system font_scale "$1" ;;
