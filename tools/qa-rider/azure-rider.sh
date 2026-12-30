@@ -7,6 +7,7 @@
 #   bash azure-rider.sh restart    restart the server
 #   bash azure-rider.sh pause      switch it off: only the disk and the address cost then; everything on it stays
 #   bash azure-rider.sh resume     switch it on again
+#   bash azure-rider.sh move       delete it and make it again in another region (never the one it is in now)
 #   bash azure-rider.sh delete     delete everything this file made
 # A machine of its own, beside the one of 08e: other group, other names; it never reads or changes the group qa-server-rg. It creates nothing if
 # nothing fits. Safe to run again: a server that is there is never touched. This file is public: no address, key or password in it.
@@ -86,6 +87,20 @@ create() { # region size
   return 1
 }
 
+# Asked on the new server itself, before anything is installed: does claude.ai give the installer there, or the page for countries without Claude?
+claude_there() {
+  local a _
+  for _ in 1 2 3; do
+    a=$(on_server 'x=$(curl -sSL -m 30 https://claude.ai/install.sh | head -c 2); echo "SEEN=[$x]"; curl -sS -m 20 https://claude.ai/cdn-cgi/trace | grep "^loc="' </dev/null 2>/dev/null || true)
+    case "$a" in
+      *'SEEN=[#!]'*) echo "  Claude works there"; return 0 ;;
+      *'SEEN=[<'*) echo "  Claude does NOT work there (claude.ai sees the country as: $(grep -o 'loc=[A-Z]*' <<<"$a" | cut -d= -f2))"; return 1 ;;
+    esac
+    sleep "${POS_RIDER_ASK:-20}"
+  done
+  echo "  no clear answer; the setup looks again by itself"; return 0
+}
+
 budget() { # it counts this group only; the other server's budget is not touched
   local url="https://management.azure.com/subscriptions/$SUB/resourceGroups/$RG/providers/Microsoft.Consumption/budgets/$BUDGET?api-version=2023-05-01" mail
   if az rest --method get --url "$url" -o none 2>/dev/null; then echo "  the budget is there already"; return; fi
@@ -110,7 +125,7 @@ main() {
   local r n=0 rank m s left ok='' tries=0; : >"$TMP/all"
   for r in $REGIONS; do
     n=$((n + 1)); look "$r" "$n"
-    if [ "$(awk '{print $4}' "$TMP/all" | sort -u | wc -l)" -ge 2 ]; then break; fi
+    if [ "$(awk '{print $4}' "$TMP/all" | sort -u | wc -l)" -ge 4 ]; then break; fi
   done
   [ -s "$TMP/all" ] || stop "no size with 4 vCPU, 16 GB and nested virtualization fits your free account in any region, under $LIMIT USD a month. NOTHING was created. Send this screen to the lead."
   sort -n -k1,1 -k2,2 -k3,3 "$TMP/all" | awk '!seen[$1" "$4]++' | head -5 >"$TMP/order"
@@ -122,9 +137,13 @@ main() {
     awk -v m="$m" -v d="$left" -v e="$END" 'BEGIN{printf "  cost: about %.0f USD a month (server, 64 GB disk, static address)\n  until %s (%d days): about %.0f USD. The same 200 USD also pay the other server.\n",m,e,d,m*d/30.4}'
     echo "  Creating it in 10 seconds. Ctrl+C stops it."; sleep "${POS_RIDER_WAIT:-10}"
     say "4/5 creating the server (2 to 4 minutes)"
-    if create "$r" "$s" </dev/null; then ok=1; break; fi
+    if create "$r" "$s" </dev/null; then
+      echo "  created. Asking it whether Claude works in $r (about a minute)"
+      if claude_there; then ok=1; break; fi
+      echo "  deleting it; the next region follows (a few minutes)"; az group delete -n $RG -y -o none </dev/null
+    fi
   done <"$TMP/order"
-  [ -n "$ok" ] || stop "Azure refused $tries sizes. NOTHING was left behind. Send this screen to the lead."
+  [ -n "$ok" ] || stop "none of $tries places worked (refused by Azure, or no Claude there). NOTHING was left behind. Send this screen to the lead."
   say "5/5 the budget mails"; budget
   say "DONE"; finish
 }
@@ -151,8 +170,14 @@ case "${1:-}" in
   restart) free_account >/dev/null; az vm restart -g $RG -n $VM -o none; echo "restarted" ;;
   pause) free_account >/dev/null; az vm deallocate -g $RG -n $VM -o none; echo "off. Only the disk and the address cost now, about 0.50 USD a day. On again: bash azure-rider.sh resume" ;;
   resume) free_account >/dev/null; az vm start -g $RG -n $VM -o none; echo "on. After about 5 minutes the kit and both sessions are back" ;;
+  move) free_account
+    now=$(az vm show -g $RG -n $VM --query location -o tsv 2>/dev/null || true); echo "  the server is in: ${now:-nowhere}"
+    read -r -p "This deletes the RIDER server and makes a new one in another region. The 08e server is not touched. Type DELETE: " a; [ "$a" = DELETE ] || stop "nothing was deleted"
+    if [ "$(az group exists -n $RG)" = true ]; then echo "  deleting (3 to 5 minutes)"; az group delete -n $RG -y -o none; fi
+    keep=''; for r in $REGIONS; do [ "$r" = "$now" ] || keep="$keep $r"; done; REGIONS=$keep
+    main ;;
   delete) free_account
     read -r -p "This deletes the RIDER server and everything on it. The findings are in docs/plans/12r-status.md? Type DELETE: " a; [ "$a" = DELETE ] || stop "nothing was deleted"
     az group delete -n $RG -y; echo "deleted (its budget with it)" ;;
-  *) stop "bash azure-rider.sh, or with status, open, desktop, restart, pause, resume or delete" ;;
+  *) stop "bash azure-rider.sh, or with status, open, desktop, restart, pause, resume, move or delete" ;;
 esac

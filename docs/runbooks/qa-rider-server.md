@@ -35,6 +35,7 @@ Then nothing. Both sessions stand in the Claude app on your phone. They work onl
 |---|---|
 | Is everything well? | `bash azure-rider.sh status` |
 | Something hangs | `bash azure-rider.sh restart`, 5 minutes |
+| "Claude is not offered in this server's country" | `bash azure-rider.sh move` |
 | No QA for a day or more | `bash azure-rider.sh pause`; later `bash azure-rider.sh resume` |
 | Chrome hangs | on the server `pos-rider chrome-restart` |
 | The Claude sign-in has ended | step 4 again |
