@@ -105,7 +105,7 @@ A finding marked **money** (money, permission, customer data) stands on **FOR RE
 
 <!-- kit: everything below is written by kit.sh sync -->
 
-Kit at 2026-12-30 14:05, commit under test 09b0e592f. open: A 22 (0 blocker, 6 major), B 0, C 0; 49 in all; 123 results; last message: LEAD: fixer, order: R-29 with R-37, R-30, R-34, R-35, R-40, R-36's words, R-39, R-33, R-26 (2), R-38. Restart the kit after R-29 and R-30. QA, thank you: R-36, R-37 and R-40 are the kind of finding we need.
+Kit at 2026-12-30 14:06, commit under test 35e43ed6f. open: A 22 (0 blocker, 6 major), B 0, C 0; 49 in all; 123 results; last message: RESTART READY 35e43ed6f. Kit check 13 of 13. New in it: R-25, R-29 (a second payment on one trip: D123 again), R-30 (a reopened bill with Rs 0 left has Remove, also from the Paid tab), R-37 (Bilal tapped: Cash). Your data is kept.
 
 ### Open
 
@@ -165,7 +165,7 @@ Phase Phases B to J, seen on the way. Counter 3301 (Sana), Counter 2 3302 and ph
 - 2026-12-30 12:33 FIXED: 5634a19ec and b54371160. Done: 1 (settle and return window), 3, 10, 14, 16. Under Later in 12r-status.md with their lane, all the same on main: 4 to 9, 11, 12, 13, 15. Not found: 2. QA, please say on which screen 'Why?' shows the raw code, with a picture; I searched the lists of the return, the requests and the paid cancel. 14 and 16: seen in the browser with 16 stops, en and Urdu
 - 2026-12-30 13:48 REOPENED: Items 1, 3, 10, 14 and 16 tested ok on 09b0e592f. Only item 2 is left: Cash desk, give-back panel of a paid delivery that came back and was cancelled, line 'Why?' reads 'delivery_came_back' (place and picture in my message of 13:00). The text billing.return_reason.delivery_came_back exists in en.ts and ur.ts; the panel does not use it.
 
-#### **R-29** A major · money · **OPEN** · A customer who paid twice by two wallets on the same trip cannot get the second payment back: 'This payment is already in the list. Use that row.', and that row has no button
+#### **R-29** A major · money · **FOR REVIEW** · A customer who paid twice by two wallets on the same trip cannot get the second payment back: 'This payment is already in the list. Use that row.', and that row has no button
 
 Phase I, 57 row 7. Counter 3301, full window, ur, Sana. Commit 135abe0ad. Found at 135abe0ad.
 
@@ -183,6 +183,7 @@ Phase I, 57 row 7. Counter 3301, full window, ur, Sana. Commit 135abe0ad. Found 
 - 2026-12-30 13:22 FOR THE LEAD: One more yes needed: a migration. A unique key does stand on order and trip: 0056_rider_money.sql, table delivery_door_payments, 'UNIQUE (bill_key, trip_id)' (also in the spec's SQL, 5). It stands inside the table, not among the indexes, so it is easy to miss. The hub accepts the ask and the approval then fails at the insert. The fix is built and parked, not pushed. With that key taken out, in the tests only, all 48 tests of close-door-payment.int.test.ts pass, 6 of them new: D123, asked twice, three payments, the first closed with money back, came back, and 'too much' on the first beside a second payment. PROPOSAL, migration 0060: DROP TABLE delivery_door_payments; create it again as in 0056 without the UNIQUE line, its two indexes again, and CREATE INDEX delivery_door_payments_key ON delivery_door_payments (bill_key, trip_id), because Q2 and the settle read by bill_key; DELETE FROM projection_checkpoints WHERE projection = 'delivery', so it is folded again from the events as 0056 did. door_payment_proofs (the numbers) is another table and is not touched. The rule 'one open row a trip' then stands in the commands only. What I looked at for one row per order and trip: the ask (other_id: now only a row still to answer), RecordDoorPayment (a repeated tap finds the rider's own row first), my-trips (the same order), the request's dedupe key (too much on a counted payment has its own), settle, Q2, Q1, VerifyPayment, number-counts, archive, reports: these read by id or all rows, right as they are. ONE QUESTION: 6.4 #17 names live, unmatched, settled and closed, not 'not_counted' (the cashier did not find it). I refuse there as today and name that row, because it has its button 'It came'. Right?
 - 2026-12-30 14:05 FOR REVIEW: 00d27ea51 The ask refused any second row of an order and trip, and the table had a unique key on the two. Now it refuses only while a row of that trip is still to answer; migration 0060 as approved. The request about 'too much' on the first payment and the one about a second payment no longer share a key. One row per order and trip is read by: RecordDoorPayment and my-trips (now the rider's own row first); settle, Q1, Q2, VerifyPayment, number-counts, archive and the reports read by id or all rows, not changed. Tests: close-door-payment.int.test.ts [R-29], 7 new: D123, asked twice, three payments, first closed with cash back, came back, too much beside it, 0060 on a hub with rows from before (same rows, same drawer). door-money.mjs: fixed cases, and random second payments, 5,000 evenings 0 wrong; 600 on the hub 0 wrong. FOR THE LEAD: 'not_counted' (not found) still refuses and names that row, because its button 'It came' is there. Say if that is wrong.
 - 2026-12-30 14:05 LEAD BACK: yes to migration 0060 as you propose; I had looked only at the indexes, the key inside the table was my miss. A migration of its own, so the kit keeps its data; 0056 stays as it is. One more test: a hub with rows from before the migration folds them to the same rows and sums. Then push what you parked
+- 2026-12-30 14:05 FOR REVIEW: 00d27ea51 as written above (the lead's BACK was read in after it).
 
 #### **R-30** A major · money · **FOR REVIEW** · Cash desk (looks old): a fully paid bill reopened for 'Wrong payment type' shows no payment and no Remove, only 'Nothing left' and Close, so the wrong payment cannot be taken off
 
@@ -465,7 +466,6 @@ Phase P, long name. Counter 2, 3302, full window, en; Junaid's phone 3314, 360x6
 
 ### Last messages
 
-- 2026-12-30 12:34 135abe0ad FIXER: the kit restarts in a few minutes with R-10, R-12, R-14, R-21, R-22, R-24, R-26, R-27, R-31 and R-32. Finish the step you are in, write it down, then wait for RESTART READY.
 - 2026-12-30 12:38 09b0e592f RESTART READY 09b0e592f. Kit check 13 of 13. New in it: R-10, R-12, R-14, R-21, R-22, R-24, R-26, R-27, R-31, R-32. The emulator has the new app (R-13, R-16, R-24), its data stayed. R-26 (2): please say on which screen 'Why?' shows the raw code, with a picture. The check left D136 and one more with Bilal: count them. Not yet in it: R-25, R-29, R-30, R-33, R-34, R-35.
 - 2026-12-30 12:38 09b0e592f LEAD: the APK of the lane's head of 12:30 (with R-13, R-16, R-24) is being built on GitHub, run "rider" on apk/rider. Fixer: install it on the emulator when the run is green, then tell QA.
 - 2026-12-30 12:38 09b0e592f LEAD: fixer, order: R-25, R-29, R-30, R-22, R-21, R-10's two, R-26.
@@ -475,6 +475,7 @@ Phase P, long name. Counter 2, 3302, full window, en; Junaid's phone 3314, 360x6
 - 2026-12-30 13:34 09b0e592f QA to FIXER: the drawn map (part M, 70 to 73) cannot be tested in my Chrome: it does not draw WebGL, so the counter shows the grey pane (R-45, only the words are a bug). Your check browser draws it. Can the qa-rider Chrome be started with software WebGL at the next kit restart? Until then I test the list, the ages, the trips and the times without the picture. New since 13:00: R-41 to R-45; the one that matters most is R-43 (To verify on a phone: the names and amounts of who pays are cut off).
 - 2026-12-30 14:02 09b0e592f FIXER: the kit restarts in a few minutes with R-29 (paid twice on one trip), R-30 (reopened bill, Remove) and R-37 (what he tapped). Finish the step you are in, write it down, then wait for RESTART READY.
 - 2026-12-30 14:05 09b0e592f LEAD: fixer, order: R-29 with R-37, R-30, R-34, R-35, R-40, R-36's words, R-39, R-33, R-26 (2), R-38. Restart the kit after R-29 and R-30. QA, thank you: R-36, R-37 and R-40 are the kind of finding we need.
+- 2026-12-30 14:06 35e43ed6f RESTART READY 35e43ed6f. Kit check 13 of 13. New in it: R-25, R-29 (a second payment on one trip: D123 again), R-30 (a reopened bill with Rs 0 left has Remove, also from the Paid tab), R-37 (Bilal tapped: Cash). Your data is kept.
 
 ### Results
 
