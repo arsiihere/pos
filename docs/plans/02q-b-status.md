@@ -2,12 +2,40 @@
 
 Method: `docs/plans/02q-loop.md` §2, "Two lines". Line A's state is in `02q-status.md` on `qr/02q-table-ordering`.
 
-**State: OPEN. The full length after the repair is a FAIL, by another cause than the tick: the hub gets slower with every dish of the last half hour. The fixer measures the rest; the lead decides (below).** The load script is reviewed and good; 02q is on `main` (`4f0004eab`), and `main` is in this branch.
+**State: OPEN, waits for the lead: (1) T-20 at full length is a FAIL, the hub gets slower with every dish of the last half hour; (2) dishes that leave the kitchen uncooked when one plate of the line is served (EQ1-6).** Both below. The load script is reviewed and good; 02q is on `main` (`4f0004eab`), and `main` is in this branch.
 
 | Phase | State |
 |---|---|
 | 7. Suggestions, dishes of the day, video, most ordered, after the meal, who added what | QA CLEAN, 30 Dec 2026, 07:02 |
 | 8. PDF, the owner's report | QA CLEAN, 30 Dec 2026, 07:18; P8-8 closed 08:42 at `274913251499` |
+
+## From the fixer, 30 Dec 2026, 19:40: the whole hub under the profiler, and a finding about uncooked dishes
+
+**1. Dishes leave the kitchen uncooked, are marked served, and stay on the bill (03a EQ1-6, `apps/hub/src/engine-host/fire-guard.ts`).** This is what the 8 refused commands were. Twice in the long run, the same way:
+
+- A guest's order has "BBQ no. 1" five times (one line, five units). The first is cooked, the Pass serves it. The other four wait, not fired, because the station is full.
+- At the next tick, 0.04 to 0.2 s later, the guard sees "a unit of this line is served" and writes `ItemServed { estimated }` for the four. They never fire and never print. The cook's tap is refused, `ITEM_WRONG_STAGE`.
+- Nothing cancels them, so I expect the bill to charge all five; I have read the events, not a bill.
+
+It is the written rule ("a unit of a served line never fires or prints again"), so I call it a question about the rule, not a bug of the code. But a table that orders five and gets the first one early loses the other four, and nobody is told. It needs a line of several units, a full station, and a plate served before the rest have fired. It is on `main`, for staff orders too as far as the code reads; I did not try one. **I have repaired nothing.**
+
+**2. The whole hub, 12 + 12 minutes with the profiler (which costs time itself): FAIL,** `SubmitOrder` 21 / 59 ms (allowed 51), 4 commands refused (`ITEM_WRONG_STAGE` too). Share of one processor, by three minutes of the phones' part:
+
+| Work | 0-3 | 3-6 | 6-9 | 9-12 |
+|---|---|---|---|---|
+| All | 19 % | 29 % | 39 % | 46 % |
+| SQLite itself in the writer (commits) | 6.9 | 8.3 | 8.4 | 8.1 |
+| Engine, folding events (the copies) | 1.5 | 3.5 | 6.0 | **7.8** |
+| The phones' view | 1.5 | 2.9 | 3.8 | 4.9 |
+| `stationLineIds` (`ws/kds-catch-up.ts:120`), at each Start and Done | 0.1 | 0.6 | 2.1 | 3.2 |
+| Table map | 0.8 | 1.5 | 2.0 | 2.7 |
+| Late start, in the engine | 0.4 | 0.9 | 1.6 | 2.0 |
+| Open bills | 0.6 | 1.0 | 1.4 | 1.8 |
+| Kitchen tick | 0.4 | 0.7 | 1.1 | 1.7 |
+| Quote | 0.8 | 1.4 | 1.5 | 1.5 |
+| The rest, many small ones | 6.3 | 8.3 | 10.8 | 12.3 |
+
+So no single place explains it: the commits stay level, all else grows with the dishes held. The engine's copy is the largest one that grows, and a repair of it alone may not be enough for a PASS at this load. I think the 142 ms are mostly waiting: about 12 kitchen taps a second, each a commit, behind one writer.
 
 ## From the fixer, 30 Dec 2026, 19:00: the full length after the repair is a FAIL
 
@@ -37,7 +65,7 @@ Method: `docs/plans/02q-loop.md` §2, "Two lines". Line A's state is in `02q-sta
 
 **How far this is from an evening.** The run makes about 370 dishes a minute, half of them from one 200-dish cart every minute, twenty minutes long. The staff's part, 200 orders an hour, makes about 23 a minute. The growth itself is real on any evening, only smaller.
 
-**The 8 refused commands** came while the kitchen was behind: the script's cook tapped Start or Done on dishes that had already left the kitchen. The product was right to refuse, as far as I see; a real cook no longer has such a card on the screen. I have not yet traced each of the eight.
+**The 8 refused commands** are traced: see the next part. They are not the script's fault, as I first wrote here.
 
 **FOR THE LEAD, to decide:**
 
