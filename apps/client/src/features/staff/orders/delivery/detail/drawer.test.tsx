@@ -1,3 +1,4 @@
+import { timeText } from '../../../../alerts/labels';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { flush, mount, type Mounted } from '../../../../../../test/dom';
 import { ShellContext, type Shell } from '../../../shell/hooks';
@@ -140,6 +141,15 @@ describe('[12 §8] one delivery opened', () => {
     expect(q('[data-dd="charge"]')!.getAttribute('aria-disabled')).toBe('true');
     expect(q('[data-dd="charge"] [data-why]')!.textContent).toBe('Manager only');
     expect(q('[data-dd="delivered"]')).toBeNull();
+  });
+
+  // ⚠️ 12r QA R-14 (12r v0.12 RC-2): the minute of the tap
+  it('[R-14] Delivered and Came back say when', async () => {
+    await show(setup({ row: row({ state: 'delivered', trip_id: 'T1', delivered_at: NOW - 7 * 60_000 }), grants: ['take-order'] }));
+    expect(q('[data-fact="state"]')!.textContent).toBe(`Delivered ${timeText(NOW - 7 * 60_000, 0)}`);
+    m!.unmount();
+    await show(setup({ row: row({ state: 'came_back', came_back_reason: 'refused', trip_id: 'T1', came_back_at: NOW - 9 * 60_000 }), grants: ['take-order'] }));
+    expect(q('[data-fact="state"]')!.textContent).toBe(`Came back ${timeText(NOW - 9 * 60_000, 0)}`);
   });
 
   it('[DeliveryOut] on the road: Add / address / cancel say why; Delivered sends #3 with the trip', async () => {

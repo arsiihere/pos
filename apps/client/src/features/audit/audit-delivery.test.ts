@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { setLanguage } from '../../i18n';
 import { csvOf } from './export';
-import { entryReasonText, targetOf } from './labels';
+import { entryReasonText, tappedAt, targetOf } from './labels';
 import { entry, OFFSET } from './test-fixtures';
 
 // ⚠️ 12r QA R-11 (04 v1.0.17 row U-2): a delivery row names its order, a rider row its rider, on the screen and in the CSV
@@ -22,6 +22,20 @@ describe('[12r R-11] the activity log of a delivery', () => {
     expect(a!.split(',')[4]).toContain('D58');
     expect(b!.split(',')[5]).toBe('Kashif');
     expect(c!.split(',').slice(4, 6)).toEqual(['', '']);
+  });
+
+  // ⚠️ 12r QA R-14 (12r v0.12 RC-2, 04 v1.0.18 row U-3)
+  it('[R-14] a tap that arrived a minute or more later: the arrival stays the time, "tapped" is beside it, in the CSV too', () => {
+    const late = (ms: number) => ({ ...back, detail_json: JSON.stringify({ happened_at: back.recorded_at - ms }) });
+    expect(tappedAt(late(7 * 60_000))).toBe(back.recorded_at - 7 * 60_000);
+    expect(tappedAt(late(60_000))).not.toBeNull();
+    expect(tappedAt(late(59_999))).toBeNull();
+    expect(tappedAt(back)).toBeNull(); // written before
+    const time = (e: typeof back) => csvOf([e], OFFSET).split('\r\n')[1]!;
+    expect(time(back)).toContain(',21:32,');
+    expect(time(late(7 * 60_000))).toContain('"21:32, tapped 21:25"');
+    setLanguage('ur');
+    expect(time(late(7 * 60_000))).toContain('ٹیپ کیا');
   });
 
   it('a reason is never a raw code: the Came back and the write-off words, both languages', () => {

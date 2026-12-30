@@ -35,9 +35,10 @@ registerRequestAction('blacklist_request', { requested: 'blacklist_requested', a
 
 // ⚠️ 12 v1.4 §11 task 8b: the outcome and address maps. Subject: the delivery (its root order). Detail: ids and codes.
 const subject = (e: AuditEvent) => ({ subject_type: 'order', subject_id: e.stream_id });
+// ⚠️ 12r v0.12 RC-2 (04 v1.0.18 row U-3, QA R-14): `happened_at` = the time in the payload; the row itself keeps the arrival
 registerAuditAction('DeliveryCameBack', (e) => {
   const p = e.payload as DeliveryCameBackPayload;
-  return { action: 'delivery_came_back', ...subject(e), reason: p.reason, order_id: p.order_id, detail: { trip_id: p.trip_id, came_back_id: p.came_back_id, has_note: p.has_note, ...(p.by === undefined ? {} : { by: p.by }) } };
+  return { action: 'delivery_came_back', ...subject(e), reason: p.reason, order_id: p.order_id, detail: { trip_id: p.trip_id, came_back_id: p.came_back_id, has_note: p.has_note, happened_at: p.came_back_at, ...(p.by === undefined ? {} : { by: p.by }) } };
 });
 // ⚠️ 12r v0.9 RC-6, RC-9 (row U-1): a Delivered the desk marked with #3, and a wrong Came back it corrected. The rider's own
 // tap, SettleRider's Delivered and every event of before 12r (no `by`) write no row, so no refold is needed. One event
@@ -45,7 +46,7 @@ registerAuditAction('DeliveryCameBack', (e) => {
 registerAuditAction('DeliveryDelivered', (e) => {
   const p = e.payload as DeliveryDeliveredPayload;
   if (p.by !== 'desk') return null;
-  return { action: p.after_came_back === true ? 'delivery_came_back_corrected' : 'delivery_marked_by_desk', ...subject(e), order_id: p.order_id, detail: { trip_id: p.trip_id } };
+  return { action: p.after_came_back === true ? 'delivery_came_back_corrected' : 'delivery_marked_by_desk', ...subject(e), order_id: p.order_id, detail: { trip_id: p.trip_id, happened_at: p.delivered_at } };
 });
 // ⚠️ 12r v0.9 RC-8: is the bag here; the note stays in delivery_texts
 registerAuditAction('DeliveryBagChecked', (e) => {
@@ -122,7 +123,7 @@ registerAuditAction('RiderSettled', (e) => {
 // ⚠️ 12r v0.10 (row U-1): the door payments. Ids and amounts only; a number or a note is never in an event.
 registerAuditAction('DoorPaymentRecorded', (e) => {
   const p = e.payload as DoorPaymentRecordedPayload;
-  return { action: 'door_payment_recorded', ...subject(e), order_id: p.order_id, amount_minor: p.shown_minor, detail: { door_payment_id: p.door_payment_id, trip_id: p.trip_id, rider_staff_id: p.rider_staff_id, mode_id: p.mode_id, state: p.state, source: p.source, ...(p.reason === undefined ? {} : { reason: p.reason }) } };
+  return { action: 'door_payment_recorded', ...subject(e), order_id: p.order_id, amount_minor: p.shown_minor, detail: { door_payment_id: p.door_payment_id, trip_id: p.trip_id, rider_staff_id: p.rider_staff_id, mode_id: p.mode_id, state: p.state, source: p.source, happened_at: p.recorded_at, ...(p.reason === undefined ? {} : { reason: p.reason }) } };
 });
 registerAuditAction('DoorPaymentReturned', (e) => {
   const p = e.payload as DoorPaymentReturnedPayload;

@@ -163,6 +163,9 @@ describe('[12 Q1, test 34] delivery-board', () => {
     const rows = new Map(board().body.data.deliveries.map((x) => [x.order_id, x]));
     expect(rows.get(a.order_id)).toMatchObject({ state: 'delivered', rider: { staff_id: 'S_D_RIDER', name: 'Bilal' }, trip_id, late: false });
     expect(rows.get(b.order_id)).toMatchObject({ state: 'came_back', came_back_reason: 'wrong_address' });
+    // ⚠️ 12r QA R-14 (RC-2): when he tapped, on a Delivery-screen device only
+    expect(rows.get(a.order_id)).not.toHaveProperty('delivered_at');
+    expect(board(true).body.data.deliveries.find((x) => x.order_id === a.order_id)).toMatchObject({ delivered_at: db().prepare('SELECT delivered_at FROM delivery_keys WHERE root_order_id = ?').pluck().get(a.order_id) });
     expect(board(true).body.data.deliveries.find((x) => x.order_id === b.order_id)).toMatchObject({ came_back_note: null }); // 12 delivery QA ui (bug 35): no note typed
     expect(rows.get(c.order_id)).toMatchObject({ state: 'out', rider: { staff_id: 'S_D_RIDER', name: 'Bilal' } });
     // ⚠️ Changed by 12 v1.5 DR-2, DR-15 (test 62): every rider of the day — the trip's stops in dispatch order, back-by, to hand in

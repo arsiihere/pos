@@ -2264,6 +2264,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'audit.f.all_actions': 'سب کام',
   'audit.caption': 'نیا پہلے · ہب کا وقت',
   'audit.export': 'CSV ایکسپورٹ',
+  'audit.tapped': 'ٹیپ کیا {t}', // ⚠️ 04 v1.0.18 (row U-3)
   'audit.col.time': 'وقت',
   'audit.col.who': 'کس نے',
   'audit.col.action': 'کام',

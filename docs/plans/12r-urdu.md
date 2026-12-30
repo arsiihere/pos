@@ -367,6 +367,7 @@ The list of what was done, for managers.
 | Not here | یہاں نہیں | Bag answer |
 | Came-back bag checked | واپس آیا ہوا بیگ چیک ہوا | Line in the log |
 | Came back corrected to delivered | واپسی درست کی: ڈیلیور ہو چکا تھا | Line in the log |
+| tapped {t} | ٹیپ کیا {t} | Beside the time, when he tapped a minute or more before it arrived |
 | Payment at the door recorded | دروازے کی ادائیگی درج ہوئی | Line in the log |
 | Payment at the door returned | دروازے کی ادائیگی واپس کی | Line in the log |
 | Payment at the door closed with a note | دروازے کی ادائیگی نوٹ کے ساتھ بند کی | Line in the log |

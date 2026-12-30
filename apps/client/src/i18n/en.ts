@@ -4038,6 +4038,7 @@ export const en = {
   'audit.f.preset.voids': 'Voids',
   'audit.caption': 'Newest first · hub clock',
   'audit.export': 'Export CSV',
+  'audit.tapped': 'tapped {t}', // ⚠️ 04 v1.0.18 (row U-3)
   'audit.col.time': 'Time',
   'audit.col.who': 'Who',
   'audit.col.action': 'Action',

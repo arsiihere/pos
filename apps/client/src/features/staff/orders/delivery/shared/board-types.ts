@@ -39,6 +39,8 @@ export interface BoardDelivery {
   placed_by_name?: string;
   placed_at?: number;
   came_back_at?: number | null;
+  /** ⚠️ 12r v0.12 RC-2 (QA R-14): the rider's tap */
+  delivered_at?: number | null;
   /** 12 delivery QA ui (bug 35; D-4): the note typed when it came back; DR-1 device only */
   came_back_note?: string | null;
   ready_eta_ms?: number | null;

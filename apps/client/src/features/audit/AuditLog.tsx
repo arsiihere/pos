@@ -10,7 +10,7 @@ import { businessRange, dayCount, dayStart, dayText, presetOf, rangeInSentence, 
 import { collect, csvOf, exportFileName, saveInBrowser } from './export';
 import { ActionsPopover, DatePopover, StaffPopover } from './Filters';
 import { AIco, type AuditIconName } from './icons';
-import { actionMeta, actionText, detailOf, entryActionText, entryReasonText, methodOf, outcomeOf, profileStaffIds, shortId, targetOf, targetSep, VOIDS_PRESET, type AuditTone } from './labels';
+import { actionMeta, actionText, detailOf, entryActionText, entryReasonText, methodOf, outcomeOf, profileStaffIds, shortId, tappedAt, targetOf, targetSep, VOIDS_PRESET, type AuditTone } from './labels';
 
 // 04 v1.0.4 §8 Audit log screen (VU2; 04-S03, frames Audit, AuditLoading, AuditEmpty, AuditError, AuditTablet, AuditUrdu):
 // `view-audit-log` only (R5). Filters Date (default today on the hub clock, whole days, [from, to)), Staff, Actions;
@@ -616,6 +616,17 @@ function Target({ e, detail, people }: { e: AuditEntryView; detail: Record<strin
   );
 }
 
+/** ⚠️ 04 v1.0.18 (row U-3, 12r QA R-14): the arrival, and the tap when it is a minute or more older */
+function Time({ e, detail, off }: { e: AuditEntryView; detail: Record<string, unknown>; off: number }) {
+  const tapped = tappedAt(e, detail);
+  return (
+    <span className="t">
+      {timeText(e.recorded_at, off)}
+      {tapped !== null && <small dir="auto">{fill(t('audit.tapped'), { t: timeText(tapped, off) })}</small>}
+    </span>
+  );
+}
+
 function LaptopRow({ e, off, people }: { e: AuditEntryView; off: number; people: People }) {
   const detail = detailOf(e);
   const reason = entryReasonText(e);
@@ -623,7 +634,7 @@ function LaptopRow({ e, off, people }: { e: AuditEntryView; off: number; people:
   const method = methodOf(e, detail);
   return (
     <div className="aur">
-      <span className="t">{timeText(e.recorded_at, off)}</span>
+      <Time e={e} detail={detail} off={off} />
       <Who e={e} />
       <Action action={e.action} text={entryActionText(e, detail)} />
       <span className="tg">
@@ -659,7 +670,7 @@ function TabletRow({ e, off, people }: { e: AuditEntryView; off: number; people:
   const target = targetOf(e, detail);
   return (
     <div className="aur aur--t">
-      <span className="t">{timeText(e.recorded_at, off)}</span>
+      <Time e={e} detail={detail} off={off} />
       <span className="stack">
         <Action action={e.action} text={entryActionText(e, detail)} />
         {(target.table !== null || target.text !== null) && (

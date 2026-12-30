@@ -27,7 +27,7 @@ export const BOARD_LIMIT = 300;
 // 1: the open keys by promise time (index delivery_keys_open), the root's token, every order of the key
 const KEYS = `
 SELECT k.bill_key, k.root_order_id, k.state, k.area_id, k.area_name, k.pay_plan, k.promised_at, k.rider_staff_id, k.trip_id, k.came_back_reason,
-       k.came_back_at, k.pays_with_minor, k.charge_line_id, k.rider_said,
+       k.came_back_at, k.delivered_at, k.pays_with_minor, k.charge_line_id, k.rider_said,
        o.token, o.business_date, o.customer_name, o.phone, o.placed_by, o.placed_at, o.held,
        (SELECT t.text FROM delivery_texts t WHERE t.subject_id = k.root_order_id AND t.field = 'address_text') AS address_text,
        (SELECT t.text FROM delivery_texts t WHERE t.subject_id = k.root_order_id AND t.field = 'landmark') AS landmark,
@@ -76,6 +76,7 @@ interface KeyRow {
   trip_id: string | null;
   came_back_reason: string | null;
   came_back_at: number | null;
+  delivered_at: number | null;
   pays_with_minor: number | null;
   charge_line_id: string;
   rider_said: 'cash' | 'already_paid' | null;
@@ -129,6 +130,7 @@ export interface BoardDelivery {
   placed_by_name?: string;
   placed_at?: number;
   came_back_at?: number | null;
+  delivered_at?: number | null; // ⚠️ 12r v0.12 RC-2 (QA R-14)
   /** 12 delivery QA ui (bug 35; D-4): the note typed when it came back ("Other" needs one); DR-1 device only */
   came_back_note?: string | null;
   ready_eta_ms?: number | null;
@@ -242,6 +244,7 @@ export function deliveryBoard(
               placed_by_name: nameOf(k.placed_by),
               placed_at: k.placed_at,
               came_back_at: k.came_back_at,
+              delivered_at: k.state === 'delivered' ? k.delivered_at : null,
               came_back_note: k.came_back_note,
               ready_eta_ms: readyEta(state, live.map((o) => o.order_id)),
               pays_with_minor: k.pays_with_minor,

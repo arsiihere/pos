@@ -392,6 +392,12 @@ const PAYMENT_ACTIONS: ReadonlySet<string> = new Set(['payment_added', 'payment_
 /** ⚠️ 04 v1.0.17 (row U-2): a row of a delivery or of a rider: the CSV names its order and its rider as the screen does */
 export const isDeliveryRow = (action: string): boolean => /^(delivery_|door_payment_|rider_)/.test(action);
 
+/** ⚠️ 04 v1.0.18 (row U-3, 12r QA R-14): when it was tapped, if that is a minute or more before it arrived here; else null */
+export function tappedAt(e: AuditEntryView, detail: Record<string, unknown> = detailOf(e)): number | null {
+  const at = detail['happened_at'];
+  return typeof at === 'number' && e.recorded_at - at >= 60_000 ? at : null;
+}
+
 /** Target (frame Audit): the table chip and "item ×units" when the row holds them; a device name for screen rows. */
 export function targetOf(e: AuditEntryView, detail: Record<string, unknown> = detailOf(e)): { table: string | null; text: string | null } {
   // ⚠️ 05 v1.0.48 QB-10 (R2-13): a payment row names its bill (the hub's `bill_identifier`: a token, a table bill's

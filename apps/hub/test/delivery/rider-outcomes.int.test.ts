@@ -422,6 +422,17 @@ describe('[12r R-11] the activity log names the order and the rider', () => {
     for (const r of rows) expect(`${r.bill_identifier} ${r.advance_staff_name}`).not.toMatch(/House 5|0300|Ahmed/);
   });
 
+  // ⚠️ 12r QA R-14 (04 v1.0.18 row U-3): the time in the event's payload, beside the arrival
+  it('[R-14] Came back, marked Delivered and corrected carry the time of the event as happened_at', async () => {
+    const [a, b] = [await out(), await out()];
+    ok(await delivered(dispatcher(), a.order_id, a.trip_id));
+    ok(await cameBack(dispatcher(), b.order_id, b.trip_id));
+    const rows = db().prepare(`SELECT a.action, json_extract(a.detail_json, '$.happened_at') AS at, COALESCE(json_extract(e.payload, '$.delivered_at'), json_extract(e.payload, '$.came_back_at')) AS want
+      FROM audit_entries a JOIN events e ON e.seq = a.seq WHERE a.action IN ('delivery_came_back', 'delivery_marked_by_desk') AND a.order_id IN (?, ?) ORDER BY a.seq`).all(a.order_id, b.order_id) as Array<{ action: string; at: number; want: number }>;
+    expect(rows.map((r) => r.action)).toEqual(['delivery_marked_by_desk', 'delivery_came_back']);
+    for (const r of rows) expect(r.at).toBe(r.want);
+  });
+
   it('every row of the list, also one written before 12r', async () => {
     const o = await out();
     await placed();

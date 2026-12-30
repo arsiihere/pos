@@ -240,6 +240,7 @@ export function DeliveryDrawer({ order_id, onClose, onSend, onAddItems, start, o
   }
 
   const st = stateOf(row);
+  const since = (row.state === 'delivered' ? row.delivered_at : row.state === 'came_back' ? row.came_back_at : null) ?? null; // ⚠️ 12r v0.12 RC-2 (QA R-14)
   const acts = actionsOf(row, (p) => shell.permissions.allowed(p as Permission));
   const d = carriedTag(row.token_label); // ⚠️ 12 v1.6 D-28 (R3-15): "D16 · Carried · 21 Dec" on the head and every sheet
   const api = deliveryDetailApi(shell.api);
@@ -300,7 +301,7 @@ export function DeliveryDrawer({ order_id, onClose, onSend, onAddItems, start, o
         <div className="tk-drawer__b">
           <div className="tk-facts">
             <div className="tk-fact" data-fact="state">
-              <b>{st.key === 'kitchen' && st.ready !== null ? fill(t('dd.state.kitchen_n'), { n: String(st.ready.n), m: String(st.ready.m) }) : t(STATE[st.key])}</b>
+              <b>{st.key === 'kitchen' && st.ready !== null ? fill(t('dd.state.kitchen_n'), { n: String(st.ready.n), m: String(st.ready.m) }) : t(STATE[st.key])}{since !== null && <> <bdi dir="ltr">{timeText(since, offset)}</bdi></>}</b>
             </div>
             <div className={row.late ? 'tk-fact tk-fact--late' : 'tk-fact'} data-fact="door">
               <small>
