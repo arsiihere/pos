@@ -2,12 +2,48 @@
 
 Method: `docs/plans/02q-loop.md` §2, "Two lines". Line A's state is in `02q-status.md` on `qr/02q-table-ordering`.
 
-**State: LOAD SCRIPT READY 3, at `eb033bc88`; the kitchen tick is repaired (03a v1.2.27); not yet tried on Windows. Next: the lead (the PR into `main`).** The load script is reviewed and good; 02q is on `main` (`4f0004eab`), and `main` is in this branch.
+**State: OPEN. The full length after the repair is a FAIL, by another cause than the tick: the hub gets slower with every dish of the last half hour. The fixer measures the rest; the lead decides (below).** The load script is reviewed and good; 02q is on `main` (`4f0004eab`), and `main` is in this branch.
 
 | Phase | State |
 |---|---|
 | 7. Suggestions, dishes of the day, video, most ordered, after the meal, who added what | QA CLEAN, 30 Dec 2026, 07:02 |
 | 8. PDF, the owner's report | QA CLEAN, 30 Dec 2026, 07:18; P8-8 closed 08:42 at `274913251499` |
+
+## From the fixer, 30 Dec 2026, 19:00: the full length after the repair is a FAIL
+
+20 + 20 minutes, 200 phones, the Linux ZIP of `eb033bc88`. Nothing of the product is changed since; no limit, no length.
+
+| | Before the repair (16:00) | After it (18:00) |
+|---|---|---|
+| Verdict | FAIL | **FAIL** |
+| `SubmitOrder` p95 without / with (allowed) | 26 / 80 ms (56) | 27 / **142 ms** (57) |
+| `CloseSplit` p95 without / with (allowed) | 24 / 45 ms (54) | 24 / **144 ms** (54) |
+| Longest pause of the hub | 8 250 ms | **451 ms** |
+| Staff commands refused | 0 | 8 (`ITEM_WRONG_STAGE`) |
+| Taps on a cart | 5267 of 6000 | 5999 of 6000 |
+| Phone calls without an answer in 30 s | 10 | 0 |
+| Largest carts sent | **6** | **24** |
+| Longest write of a largest cart | 132 ms | 251 ms |
+| Processor of the hub / memory | 23 % / 674 MB | 42 % / 711 MB |
+
+**The two runs are not the same load.** Before, the script's own fault (READY 3, point 8) let only 6 of the largest carts through; now all of them come. So 80 → 142 does not mean that the repair made it worse; the pauses are gone.
+
+**What is slow, and why.** Nothing stands still any more; everything gets slower minute by minute (staff `SubmitOrder`, median / p95 / longest of each five minutes: 20 / 42 / 42, 31 / 75 / 75, 49 / 103 / 103, 72 / 389 / 389 ms).
+
+- The engine keeps a served order for 30 minutes (`ORDER_EXIT_AFTER_SERVED_MS`, `lifecycle.ts:9`). At the end it held **7 347 dishes of 499 orders, all but a few of them served**.
+- **Each single event copies the map of all of them** (`FoldMap.writable`, `lifecycle.ts:163`: `{ ...current }`) and then goes over all of them once or twice more to find those on the fire (`inFlightByStation`, `slip.ts:112`; `inFlightOf`, `live.ts:70`). The run's events folded again under the profiler, last four minutes: the copy is 58 % of the engine's time, the two searches 23 %.
+- One `ItemDone` in the engine: 0.2 ms at 650 dishes, 1.3 ms at 2 700, 5.7 ms at 7 300. One largest cart is 200 such events in one write. The tick is not it: 3 ms on average, 11 at most.
+- That is the engine only. It does not explain all of the 142 ms; a run with the profiler on the whole hub is waiting for the lock, its result comes here.
+
+**How far this is from an evening.** The run makes about 370 dishes a minute, half of them from one 200-dish cart every minute, twenty minutes long. The staff's part, 200 orders an hour, makes about 23 a minute. The growth itself is real on any evening, only smaller.
+
+**The 8 refused commands** came while the kitchen was behind: the script's cook tapped Start or Done on dishes that had already left the kitchen. The product was right to refuse, as far as I see; a real cook no longer has such a card on the screen. I have not yet traced each of the eight.
+
+**FOR THE LEAD, to decide:**
+
+1. **One largest cart in each minute, or one in the whole run?** T-20 says "20 sends a minute, one of them the largest cart of C-3". I read it as one a minute and said so; it is half of the load. I change nothing without your word, since it makes the test easier.
+2. **The engine's copy for each event.** A real repair is deeper than LR-1 (served orders out of the big map, or an index of the dishes on the fire that the state keeps). I propose nothing until the profile of the whole hub is here.
+3. **PR #759** can go as it is from my side: it takes away pauses of up to 8 seconds and changes no decision of the kitchen. It does not make T-20 pass. **The restaurant's run should wait.**
 
 ## From the lead, 30 Dec 2026, 18:20: the repair is good; PR #759
 
