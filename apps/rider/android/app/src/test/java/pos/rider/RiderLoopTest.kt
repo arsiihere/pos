@@ -429,6 +429,10 @@ class RiderLoopTest {
         assertEquals(SignIn.TakeOver("Kashif"), loop.signIn("A", "1234", false))
         hub.onPin = { hub.no(401, "PIN_INVALID") }
         assertEquals(SignIn.Refused("PIN_INVALID"), loop.signIn("A", "1234", false))
+        hub.onPin = { hub.no(401, "PIN_INVALID", """{"attempts_remaining":1}""") }
+        assertEquals(SignIn.Refused("PIN_INVALID"), loop.signIn("A", "1234", false))
+        hub.onPin = { hub.no(401, "PIN_INVALID", """{"attempts_remaining":0}""") }
+        assertEquals("R-03: the last try has locked him", SignIn.Refused("PIN_LOCKED_OUT"), loop.signIn("A", "1234", true))
         hub.onPin = { HubAnswer.none(0, 0) }
         assertEquals(SignIn.NoWifi, loop.signIn("A", "1234", false))
         assertEquals("the old session stands", "st", vault.session!!.token)

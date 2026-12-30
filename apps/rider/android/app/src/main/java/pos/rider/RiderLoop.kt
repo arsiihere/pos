@@ -124,7 +124,12 @@ class RiderLoop(
                 SignIn.Done
             }
             is Outcome.Refused ->
-                if (o.code == "DEVICE_SESSION_ACTIVE") SignIn.TakeOver(a.details?.str("display_name") ?: "") else SignIn.Refused(o.code)
+                when {
+                    o.code == "DEVICE_SESSION_ACTIVE" -> SignIn.TakeOver(a.details?.str("display_name") ?: "")
+                    // the last wrong PIN is still PIN_INVALID at the hub, but it has locked him (as 02b QR3-5 on the staff sign-in)
+                    o.code == "PIN_INVALID" && a.details?.long("attempts_remaining") == 0L -> SignIn.Refused("PIN_LOCKED_OUT")
+                    else -> SignIn.Refused(o.code)
+                }
             Outcome.Revoked -> { revoke(); SignIn.Refused(a.code) }
             else -> if (a.status == null) { gate.onFailed(); SignIn.NoWifi } else SignIn.Refused(a.code)
         }

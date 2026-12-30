@@ -428,6 +428,8 @@ export function riderStandIn(deps: StandInDeps): StandIn {
     }
     if (outcome(a) !== 'done') {
       if (outcome(a) === 'revoked') settle(a);
+      // the last wrong PIN is still PIN_INVALID at the hub, but it has locked him (as 02b QR3-5 on the staff sign-in)
+      if (a.code === 'PIN_INVALID' && a.details['attempts_remaining'] === 0) return { result: 'refused', code: 'PIN_LOCKED_OUT' };
       return a.code === 'DEVICE_SESSION_ACTIVE' ? { result: 'take_over', name: String(a.details['display_name'] ?? '') } : { result: 'refused', code: a.code };
     }
     write({

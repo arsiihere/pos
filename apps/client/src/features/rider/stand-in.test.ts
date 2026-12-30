@@ -253,6 +253,11 @@ describe('[12r §8.2] riderStandIn', () => {
     expect(await phone.signIn({ staff_id: 'B', pin: '1' })).toEqual({ result: 'take_over', name: 'Kashif' });
     answer = (r) => (r.path === '/auth/pin' ? no(401, 'PIN_INVALID') : null);
     expect(await phone.signIn({ staff_id: 'B', pin: '1' })).toEqual({ result: 'refused', code: 'PIN_INVALID' });
+    // R-03: the wrong PIN that used the last try has locked him; the hub still calls it PIN_INVALID
+    answer = (r) => (r.path === '/auth/pin' ? no(401, 'PIN_INVALID', { attempts_remaining: 1 }) : null);
+    expect(await phone.signIn({ staff_id: 'B', pin: '1' })).toEqual({ result: 'refused', code: 'PIN_INVALID' });
+    answer = (r) => (r.path === '/auth/pin' ? no(401, 'PIN_INVALID', { attempts_remaining: 0 }) : null);
+    expect(await phone.signIn({ staff_id: 'B', pin: '1', takeover: true })).toEqual({ result: 'refused', code: 'PIN_LOCKED_OUT' });
     phone.setOnline(false);
     expect(await phone.signIn({ staff_id: 'B', pin: '1' })).toEqual({ result: 'no_wifi' });
   });
