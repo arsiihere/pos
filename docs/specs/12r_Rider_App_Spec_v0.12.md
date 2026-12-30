@@ -60,6 +60,20 @@ The pilot does not wait for this app: the paper slip and the dispatcher's button
 | **12-Q68** | A payment that is a little too low and proves real: the rider gets his cash back **minus only what is missing** (Rs 1,740 − Rs 10 = Rs 1,730) | §3.7a row 6 |
 | **12-Q69** | (2026-12-30) **Who has the Delivery screen also sees where a rider went, where he stopped and for how long**, on the open trip and on past ones, so that he can answer a customer. Replaces "the past trail for managers only" in 12-Q58 | §3.10, §6.11 |
 | **12-Q70** | (2026-12-30, answer: "Yes") **A payment that never came is booked with all that is gone, whoever carries it.** Seen Rs 3,150 for an order of Rs 1,575, Rs 1,575 handed back in cash, then *Not received*: the rider owes his cash price plus the Rs 1,575 (as before), and the **cashier** or the **restaurant** now carries Rs 1,575 + Rs 1,575 = Rs 3,150, no longer only Rs 1,575. The manager still chooses who | DP-12 |
+| **12-Q71** | (2026-12-30 19:44) **"The rider app comes into main switched off by default, and with it off nothing changes for the counter, delivery and the kitchen. Show me the test that proves it."** | §3.1a, R-OFF |
+
+### 3.1a The switch (⚠️ v0.12, 12-Q71)
+
+Until now only card at the door, the position and the online part had a switch; the counter's new questions were there for everyone.
+
+| # | Rule |
+|---|---|
+| SW-1 | Branch setting **`rider_app_enabled`** (delivery settings, default **off**; own cloud migration, the next free one; optional snapshot key, absent = off). The owner's Delivery page shows it first, with one sentence. `door_card_enabled`, `rider_tracking_enabled` and `rider_online_enabled` count only while it is on |
+| SW-2 | **Off, the hub:** no rider phone can be paired and no rider can sign in on one: `409 RIDER_APP_OFF` (append to foundation §6.2 and `errors.ts`). The delivery commands and reads answer as 12 v1.7 says: no bag question and no bill that waits for it, no "delivered after all", no payment recorded at the door from the counter's screens |
+| SW-3 | **Off, the screens** of the counter, the tablet, the manager and the owner are `main`'s: the settle, the board, the delivery's panel, Came back, To verify, the day close, the reports and their papers, Devices (type "rider" is not offered). No Door payments, no Map or Rider trips, no Customers page in Manager tools |
+| SW-4 | **Money never disappears with the switch.** A tap a rider made while it was on is still taken (DP-7). An open door payment, a bag not answered and a return stay on the counter, with their buttons, until they are done; then the screens are `main`'s |
+| SW-5 | **Repairs of old faults stay for everyone,** because they are wrong on `main` too. They are listed one by one in `docs/plans/12r-off-list.md`, each with what the cashier sees before and after; the owner confirms the list. What is not on the list and differs with the switch off is a bug |
+
 
 ### 3.2 The app
 
@@ -767,6 +781,7 @@ New `blocker` values `door_payment_changed`, `door_payment_low`, `bag_not_checke
 | R24 | Relay security: changed text, wrong key, another device's envelope, up sent back as down, newest and last used key; nonces never repeat; **nothing of a message in the cloud database or logs** |
 | R25 | Relay life: another tenant or branch sees nothing; one waiting call of each kind; taps before polls; 1 h timer with no hub calling; cloud restart → `401`, the list sent again, live again by itself; hub restored from yesterday → `unknown_key`, PIN at the next Wi-Fi; restaurant offline 4 min → live again by itself within 5 min; a full backlog fits 64 KB; hub polls only while something is OUT; back-off; cloud down changes nothing on Wi-Fi; revoke reaches the phone |
 | R27 | Map: the real page loads with street names (`.pbf`, `.json`, worker served), byte ranges, no file → screens work without it; security header unchanged on every other page |
+| R-OFF | **The switch off changes nothing (12-Q71).** (1) `main`'s own test files of delivery, billing, desk, day close, reports, print, voids, devices, customers, kitchen and Pass, in `main`'s text (`git show origin/main:<file>`), run on the merged code with the switch off: green, except lines on the SW-5 list or a pure count of migrations, events or error codes. (2) The same evening of commands (30 deliveries, cash, wallets, came back, short, refund, shift and day close) on `main`'s hub and on ours with the switch off: the same answers, events, X, Z and papers, byte for byte, apart from ids and times. (3) Browser: `main`'s `12-` files and the golden day unchanged. (4) On → off with an open door payment, a waiting bag and a late tap (SW-4) |
 
 ### 10.2 App
 
