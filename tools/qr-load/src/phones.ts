@@ -55,8 +55,8 @@ interface Table {
   lines: Line[];
   rounds: number;
   busy: boolean;
-  /** how many lines of the largest cart are in */
-  big: number;
+  /** a dish is on its way into the largest cart; how full it is, the cart itself says (an answer may get lost) */
+  adding: boolean;
 }
 interface Reply {
   status: number;
@@ -188,7 +188,7 @@ export async function runPhones(way: Way, many: number, minutes: number, control
     where: way.relay === null ? 'this PC' : 'a second computer', wanted: many, joined: 0, streams_open_min: many, streams_lost: 0, scans: 0, videos: 0, big_sends: 0, cart: [], quote: [], send: [],
     wanted_taps: minutes * 60 * TAPS_A_SECOND, wanted_sends: minutes * SENDS_A_MINUTE, taps: 0, sends: 0, sent_ok: 0, calls: 0, bills: 0, refused: {}, broken: {},
   };
-  const tables: Table[] = PHONE_TABLES.map((id) => ({ id, phones: [], lines: [], rounds: 0, busy: false, big: 0 }));
+  const tables: Table[] = PHONE_TABLES.map((id) => ({ id, phones: [], lines: [], rounds: 0, busy: false, adding: false }));
   const all = Array.from({ length: many }, (_, i) => {
     // the last 60 scan while it is measured; the two big tables are there from the start
     const t = i < BIG_TABLES.length ? tables[50 + i]! : tables[i % 50]!;
@@ -226,10 +226,10 @@ export async function runPhones(way: Way, many: number, minutes: number, control
     const big = bigs[turn % bigs.length]!;
     let t: Table;
     let op: Record<string, unknown>;
-    if (k % 6 === 0 && !big.busy && big.big < BIG_CART.length) {
+    if (k % 6 === 0 && !big.busy && !big.adding && big.lines.length < BIG_CART.length) {
       t = big;
-      op = { kind: 'add', ...BIG_CART[big.big]! };
-      big.big += 1;
+      op = { kind: 'add', ...BIG_CART[big.lines.length]! };
+      big.adding = true;
     } else {
       const open = parties.filter((x) => !x.busy && x.phones.length > 0);
       if (open.length === 0) return;
@@ -244,10 +244,8 @@ export async function runPhones(way: Way, many: number, minutes: number, control
     }
     const p = pick(t.phones);
     const r = await timed(n.cart, () => p.call('cart', 'POST', '/g/v1/cart', { op_id: newId(), op }));
-    if (r.status !== 200) {
-      if (t === big) big.big -= 1;
-      return;
-    }
+    if (t === big) big.adding = false;
+    if (r.status !== 200) return;
     n.taps += 1;
     t.lines = (r.data!['cart'] as { lines: Line[] }).lines;
     await quote(p);
@@ -272,11 +270,10 @@ export async function runPhones(way: Way, many: number, minutes: number, control
   };
   const sendOne = async (): Promise<void> => {
     const big = bigs[turn % bigs.length]!;
-    if (big.big === BIG_CART.length && !big.busy) {
+    if (big.lines.length === BIG_CART.length && !big.busy && !big.adding) {
       turn += 1;
       if (await send(big)) {
         n.big_sends += 1;
-        big.big = 0;
         return;
       }
     }
