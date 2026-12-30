@@ -269,7 +269,7 @@ function LookCard(p: { x: BoardDelivery; going: boolean; utcOffsetMs: number; se
 /** 12 v1.7's words for a refusal (12r v0.12 SW-3) */
 const refusedText = (e: HubError): string => (e.kind === 'api' ? t(errorKey(e.code)) : t('dl.board.failed'));
 
-// ⚠️ 12 v1.10 R-2 (12r QA R-52): `going` = sent, not answered yet: it keeps its place, greyed, and cannot be tapped
+// ⚠️ 12 v1.11 R-2 (12r QA R-52): `going` = sent, not answered yet: it keeps its place, greyed, and cannot be tapped
 function Bag({ x, nowMs, utcOffsetMs, selected, going, onToggle, onOpen }: { x: BoardDelivery; nowMs: number; utcOffsetMs: number; selected: boolean; going: boolean; onToggle(id: string): void; onOpen?: (id: string) => void }) {
   const app = useRiderApp();
   const can = pickable(x);

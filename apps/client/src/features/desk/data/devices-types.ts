@@ -12,7 +12,7 @@ import type { BillingApi } from '../../billing/api';
 export type PhoneBill = { order_type: 'dine_in' | 'takeaway' | 'parking'; identifier: string; place_name: string | null } | { label: string };
 
 export interface PhoneRequest {
-  /** ⚠️ 12r v0.10 (01d v1.3.49): a door payment's return */
+  /** ⚠️ 12r v0.10 (01d v1.3.50): a door payment's return */
   door_return?: DoorReturnNow;
   alert_id: string;
   /** 01d kind: `discount`, `shift_variance`, … (any other kind draws the generic card) */

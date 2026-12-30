@@ -77,7 +77,7 @@ const OPEN = `
     FROM delivery_trips WHERE float_minor > 0 AND float_settlement_id IS NULL
   UNION ALL
   SELECT 'owed', rider_staff_id, amount_minor - repaid_minor - written_off_minor - covered_minor, NULL, NULL, business_date
-    FROM rider_receivables WHERE lifted_at IS NULL AND repaid_minor + written_off_minor + covered_minor < amount_minor -- ⚠️ 12r v0.10 (05 v1.0.111 B-1 (h))
+    FROM rider_receivables WHERE lifted_at IS NULL AND repaid_minor + written_off_minor + covered_minor < amount_minor -- ⚠️ 12r v0.10 (05 v1.0.112 B-1 (h))
   UNION ALL -- ⚠️ 12r v0.10 DP-11: money to give back for door payments (index delivery_door_payments_owed), every day's
   SELECT 'door_open', NULL, COUNT(*), SUM(CASE WHEN state = 'unmatched' THEN MAX(0, COALESCE(seen_minor, shown_minor) - to_customer_minor) ELSE owed_minor END), NULL, NULL
     FROM delivery_door_payments WHERE state = 'unmatched' OR owed_minor > 0
@@ -152,7 +152,7 @@ export function deliveryReport(db: Database.Database, config: BranchConfig, d: D
     const r = rider(m.r);
     if (m.k === 'repaid') r.owed_repaid_minor = num(m.amt);
     else if (m.k === 'written_off') r.owed_written_off_minor = num(m.amt);
-    // ⚠️ 12r v0.10 (05 v1.0.111 B-1 (h)): each kind of move by its own name
+    // ⚠️ 12r v0.10 (05 v1.0.112 B-1 (h)): each kind of move by its own name
     else if (m.k === 'charged') r.owed_charged = { count: num(m.n), amount_minor: num(m.amt) }; // 12r QA R-74
     else if (m.k === 'covered') r.owed_covered_minor = num(m.amt);
     else if (m.k === 'lifted') r.owed_lifted_minor = num(m.amt);

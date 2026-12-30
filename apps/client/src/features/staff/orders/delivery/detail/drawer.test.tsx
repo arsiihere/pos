@@ -735,7 +735,7 @@ describe('[12r RC-9] It was delivered after all', () => {
   });
 });
 
-// ⚠️ 12r QA R-12 (12 v1.9 D-5; 12r v0.10 RC-8): the dishes of a delivery on the road are "served"; when it comes back they
+// ⚠️ 12r QA R-12 (12 v1.10 D-5; 12r v0.10 RC-8): the dishes of a delivery on the road are "served"; when it comes back they
 // can be cancelled at once, not only 30 min later when the order has left the engine
 describe('[12r R-12] Cancel on an unpaid Came back', () => {
   const back = (o: Partial<BoardDelivery> = {}) => row({ state: 'came_back', trip_id: 'T1', came_back_reason: 'refused', ...o });

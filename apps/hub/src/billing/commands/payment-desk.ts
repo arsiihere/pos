@@ -31,7 +31,7 @@ export interface DeskPaymentFacts {
 
 /**
  * DB-3 pattern (the caller has already applied PAYMENT_REFERENCE_REQUIRED to the normalized reference), then DB-4 the
- * verify state (⚠️ 12r v0.10 DP-12, 05 v1.0.111 B-1 (a): a payment taken at the door lands in To verify whatever its kind). 0 statements.
+ * verify state (⚠️ 12r v0.10 DP-12, 05 v1.0.112 B-1 (a): a payment taken at the door lands in To verify whatever its kind). 0 statements.
  */
 export function deskPaymentFacts(mode: Mode, p: { direction: 'in' | 'out'; reference: string | undefined; door?: boolean }): DeskPaymentFacts {
   const pattern = effectivePattern(mode);

@@ -154,7 +154,7 @@ function dispatchTrip(ctx: CommandCtx, p: Payload): { events: EventDraft[]; resu
     if (k.state === 'cancelled') refuse(k.order_id, 'cancelled');
     const orders = ordersOf.get(k.order_id)!;
     const live = orders.filter((o) => o.cancelled === 0);
-    // ⚠️ 12 v1.10 R-2, second round (12r QA R-52): the cancelled ROOT (its dish and the charge are gone); a cancelled addition stops nothing
+    // ⚠️ 12 v1.11 R-2, second round (12r QA R-52): the cancelled ROOT (its dish and the charge are gone); a cancelled addition stops nothing
     // ⚠️ 12r v0.12 SW-5 (12-Q72): with the rider app off 12 v1.7's R-2: any cancelled order beside a live one
     if (riderAppOn() ? orders.some((o) => o.order_id === k.order_id && o.cancelled === 1) : live.length < orders.length) refuse(k.order_id, 'partly_cancelled');
     if (k.request_open === 1) refuse(k.order_id, 'cancel_pending');

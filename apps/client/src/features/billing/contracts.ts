@@ -884,7 +884,7 @@ export interface ToVerifyRow {
   at: number | null;
   /** ⚠️ 05 v1.0.81 QA21-2 (additive): an earlier business day's payment still to verify — that day's date; absent = this day */
   from_business_date?: string;
-  /** ⚠️ 05 v1.0.111 B-1 (b) (12r v0.10 DP-12): taken at the door */
+  /** ⚠️ 05 v1.0.112 B-1 (b) (12r v0.10 DP-12): taken at the door */
   door?: DoorToVerify;
 }
 
@@ -907,7 +907,7 @@ export interface DoorToVerify {
   given_back_minor: number;
   customer_name: string | null;
 }
-/** ⚠️ 05 v1.0.111 B-1 (c) (12r v0.10 DP-12b): received, but under another number; `door_payment_id` = the order's other payment */
+/** ⚠️ 05 v1.0.112 B-1 (c) (12r v0.10 DP-12b): received, but under another number; `door_payment_id` = the order's other payment */
 export interface FoundPayment {
   reference: string;
   seen_minor: number;

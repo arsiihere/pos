@@ -182,7 +182,7 @@ function readyEta(state: EngineState, order_ids: readonly string[]): number | nu
   return eta;
 }
 
-/** Q1 body. 6 statements (4 with no open key); ⚠️ 12 v1.10: +1 on a Delivery-screen device, the door payments and extra cash. `full` = the caller's device shows the `delivery` screen (DR-1). */
+/** Q1 body. 6 statements (4 with no open key); ⚠️ 12 v1.11: +1 on a Delivery-screen device, the door payments and extra cash. `full` = the caller's device shows the `delivery` screen (DR-1). */
 export function deliveryBoard(
   db: Database.Database,
   ctx: Pick<QueryCtx, 'state' | 'directory' | 'now' | 'branchConfig'>,
@@ -284,7 +284,7 @@ export function deliveryBoard(
     const tripStops = myTrips.map((t) => (JSON.parse(t.order_ids ?? '[]') as string[]).map((id) => keyOf.get(id)).filter((k): k is KeyRow => k !== undefined));
     const stops = tripStops.flat();
     const backBy = (t: (typeof myTrips)[number], ks: KeyRow[]) => t.dispatched_at + 2 * Math.max(0, ...ks.map((k) => travel.get(k.area_id) ?? 0)) + BACK_GRACE_MS;
-    // ⚠️ 12 v1.10 (12r v0.11 row D-2): the Cash desk's sum, as the settle opens
+    // ⚠️ 12 v1.11 (12r v0.11 row D-2): the Cash desk's sum, as the settle opens
     const to_hand_in_minor =
       withRider.filter((k) => k.rider_staff_id === staff.staff_id).reduce((sum, k) => sum + shouldBring(k, paidKeys.has(k.bill_key) ? 0 : (dues.get(k.bill_key)?.cash_due_minor ?? 0), doors), 0) + (floats.get(staff.staff_id) ?? 0);
     riders.push({

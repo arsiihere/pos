@@ -134,7 +134,7 @@ describe('[12 test 38, V-1] delivery cancel by removes and voids', () => {
     expect(keyState(d.order_id)).toBe('cancelled');
   });
 
-  // ⚠️ 12r QA R-12 (12 v1.9 D-5): what the drawer's Cancel sends — the dish alone; the charge goes with the last food
+  // ⚠️ 12r QA R-12 (12 v1.10 D-5): what the drawer's Cancel sends — the dish alone; the charge goes with the last food
   it('[12r R-12] just came back, the dish still served in the engine: its void alone takes the charge too → CANCELLED', async () => {
     const d = await placed();
     cook(d.order_id);

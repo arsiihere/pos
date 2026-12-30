@@ -3746,8 +3746,10 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'alerts.signin.active': '{name} اس ڈیوائس پر سائن اِن ہے۔ لینے کیلئے اپنا PIN دوبارہ لکھیں۔',
   'alerts.sign_out_short': 'سائن آؤٹ',
   'answer.back': 'واپس',
-  'answer.pin_title_approve': '{name}، منظور کرنے کے لیے اپنا پن درج کریں', // 12r QA R-26 (18)
-  'answer.pin_title_reject': '{name}، رد کرنے کے لیے اپنا پن درج کریں',
+  // ⚠️ 01d v1.3.49 PW-1 (QA S-2) (draft words)
+  'answer.pin_title_approve': '{name}، منظور کرنے کیلئے اپنا PIN لکھیں',
+  'answer.pin_title_reject': '{name}، رد کرنے کیلئے اپنا PIN لکھیں',
+  'void.answer.pin_both': 'منظور اور رد، دونوں کیلئے آپ کا PIN چاہیے۔',
   'answer.pin_not_kept': 'آپ کا PIN محفوظ نہیں رکھا جاتا۔',
   'answer.not_saved': 'محفوظ نہیں ہوا · دوبارہ کوشش کریں', // ⚠️ 01d v1.3.32 QA21-22
   'answer.error.offline': 'ہب سے رابطہ نہیں — دوبارہ کوشش کریں۔',
@@ -4016,7 +4018,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'billing.report.rider.repaid': 'واجب ادا',
   'billing.report.rider.written_off': 'واجب معاف',
   'billing.report.rider.extra': 'زائد',
-  // ⚠️ 12r v0.10 (05 v1.0.111)
+  // ⚠️ 12r v0.10 (05 v1.0.112)
   'billing.report.rider.covered': 'واجب، واپسی سے ختم',
   'billing.report.rider.charged': 'نہیں آئی، ان پر ڈالی گئی',
   'billing.report.rider.lifted': 'اس کے ذمے سے ہٹایا',
@@ -4268,7 +4270,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'alert.rider_short.name': 'رائیڈر کی کمی',
   'alert.rider_short.card': 'رائیڈر کی کمی · {identifier} · {amount}',
   'alert.rider_short.lock': 'رائیڈر کی کمی · {requester}',
-  // ⚠️ 12r v0.10 row K-1 (01d v1.3.49)
+  // ⚠️ 12r v0.10 row K-1 (01d v1.3.50)
   'alert.door_payment_return.name': 'دروازے کی ادائیگی واپس کریں',
   'alert.door_payment_return.card': 'دروازے کی ادائیگی کا نقد واپس کریں · {identifier}',
   'alert.door_payment_return.lock': 'دروازے کی ادائیگی کی واپسی · {requester}',
