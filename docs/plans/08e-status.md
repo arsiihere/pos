@@ -2,7 +2,7 @@
 
 Method: `docs/plans/08e-loop.md`. Lane `lane-05/inventory-08e`. The lead writes this file until `READY FOR QA`; the fixer adds the kit's state with every push until `READY FOR MERGE`.
 
-**State: READY FOR MERGE. Phases 8C and 9**, one common round on one build (8C: suppliers compared, money lying in stock, one thing ordered now, spec 15 v0.4 §3.7, O-38 to O-50; 9: tasks and forms, spec 17 v0.4). Tested commit: `d0e5f14e1` (build 8, QA clean; after it only this file changed). The PR and its full CI are the lead's. Pictures: `docs/design/08e/phase-8c/` 72 to 77, `docs/design/08e/phase-9/` 78 to 90. Prompts: `08e-prompt-fixer.md`, `08e-prompt-qa.md`. Phases 1 to 7, S-8, 8A and 8B are DONE and on `main` (8B: PR #756, `ffcbbe522`). Order into `main` (owner 2026-12-30): 02q (on `main` and in the tested build, with PR #759), then 8C and 9, then the rider app. Nothing runs in the restaurant yet; the trial (`08e-trial.md`) comes on the owner's word.
+**State: READY FOR QA, the Urdu round.** Phases 8C and 9 are DONE and on `main` (PR #761, `776b1a9b3`, 2026-12-30). After them, one more merge from this lane: Urdu for every staff text (owner 2026-12-30, by 12 January; `urdu-staff-texts.md`) with the small batch P9-29, P9-31, P9-33, P9-34, P9-35, P9-37. No migration, no event, no right. The round: `08e-prompt-qa.md`, first part. Then the lead's PR lane → `main` with the full CI. Nothing runs in the restaurant yet; the trial (`08e-trial.md`) comes on the owner's word.
 
 | Phase | State |
 |---|---|
@@ -16,7 +16,8 @@ Method: `docs/plans/08e-loop.md`. Lane `lane-05/inventory-08e`. The lead writes 
 | S-8 the shortage on the owner's phone | spec 16 v0.2 READY; pictures 65 and 66 approved by the owner 2026-12-29; DONE, on `main` |
 | 8A orders to suppliers | spec 15 v0.3 READY after two review rounds; pictures 48 to 62 approved by the owner 2026-12-28; DONE, on `main` |
 | 8B goods against the order, petty cash joined | same spec, O-18 to O-37; pictures 56, 63, 64 approved 2026-12-29; DONE, on `main` (PR #756, `ffcbbe522`) |
-| 8C and 9 | built beside the QA of 8A and 8B; one common QA round on one build and one merge, after 8B (owner 2026-12-30). 8C is built (`claude/08e-compare-8c`); 9, forms any restaurant makes itself, has its pictures approved 2026-12-30 and is built (`claude/08e-lists-9`), all local tests green 2026-12-30: typecheck; hub 6,680 and the owner day and command pins after their two raises; domain and events 1,663; client; cloud 1,316; browser 08, 14, 15, 17 62; golden day 51 (one step failed once under load, the whole file passed on the second run). Joined with 8B and `main`, tested again 2026-12-30: READY FOR QA |
+| 8C and 9 | spec 15 v0.4 §3.7 and spec 17 v0.4; DONE, on `main` (PR #761, `776b1a9b3`, 2026-12-30) |
+| Urdu for every staff text | about 950 texts, built on `claude/08e-staff-urdu`; READY FOR QA with the small batch after 9 |
 | 10, 11 | only stories, spec, review and pictures; no code before the trial |
 
 ## Phases 8C and 9: for the common QA round
@@ -68,13 +69,13 @@ No bug marked "looks" was left open from 8A or 8B: all of P8B-01 to P8B-48 and 8
 | P9-22 | A, older pages (Manager tools at 390), MAJOR | CLOSED on build 5 | The report of a closed day and the Activity log could not be read on a phone. By layout only, at 760 px and below (the lead's ruling); the Urdu line height of the Manager tools cards up to 1000 px (the lead, 2026-12-30) |
 | P9-23 | A, 9 (C-26), looks | CLOSED on build 5 | Wrapped Urdu lines of "Close the day" ran into each other on a phone |
 | P9-24 | A, 8A (O-9, O-17), MAJOR | CLOSED on build 5 | A double tap on Print could make the order without a paper: the second tap fell on "Finished", and the print was sent only after the text had been read. It goes out with the hub's answer now, once, also when the page is left. A paper that did not print is said, by a toast on another page; no printer set up is no longer called "Sent to the printer" |
-| P9-25 | older page (05, My shift) | later, the Urdu task | Half English in the Urdu app. The lead: missing Urdu on older pages is a task of its own, right after 8C and 9 (`urdu-staff-texts.md`) |
+| P9-25 | older page (05, My shift) | built, READY-TO-RETEST in the Urdu round | Half English in the Urdu app. The lead: missing Urdu on older pages is a task of its own, right after 8C and 9 (`urdu-staff-texts.md`) |
 | P9-26 | A, 9 (C-9, t-51), looks | CLOSED on build 6 | A form that was changed and then deleted while it was filled still said "send again" above "no longer used" |
 | P9-27 | A, 9 (C-9, t-51), looks | CLOSED on build 7 | The same when nothing of the form was sent that day: the page said "There is no such form for this day" |
 | P9-28 | A, 8C (O-48), looks | CLOSED on build 8 | "One thing now": "Keep 20 pieces" counted, but the button did not look chosen |
 | P9-29 | older page (05, My shift at 390, English), looks | built after 9, READY-TO-RETEST | "Supplier: …" runs under its amount, and "Cash / 2 payments" under "amount shows after you count"; the amounts can be read and are right |
 | P9-30 | older page (05, Today so far), a wrong number | CLOSED on build 8 | "Petty cash · 1" stood there for two payments: the report's rows are a category and a kind, not payments. The lead's ruling: the amount alone, also for "Petty cash in". The money was right. After 9: the true count (an additive field in the report and in `ZReportIssued`, a version of 05) |
-| P9-31 | older page (01b, People), wording | after 9, not built | The box "What Bilal can do" says "Nothing allowed yet" for a store keeper: the stock rights come from the tablet's Inventory screen (08 S1b-1), and the box counts only what the role gives |
+| P9-31 | older page (01b, People), wording | built, READY-TO-RETEST: the box says "Nothing from the role" | The box "What Bilal can do" says "Nothing allowed yet" for a store keeper: the stock rights come from the tablet's Inventory screen (08 S1b-1), and the box counts only what the role gives |
 | P9-32 | A, 9 (C-26, picture 88), looks | CLOSED on build 8 | The line of the closing forms on "Close the day" was white with an amber mark; the whole line is amber now |
 | P9-33 | A, 9 (§8.1), wording | built after 9, READY-TO-RETEST | Owner app: after a save, another form is opened and left with "Discard changes": the old "Saved" stands above the list again. The data is right. Now it ends when a form is opened |
 | P9-34 | older page (owner app, Billing at 390, Urdu), looks | built after 9, READY-TO-RETEST | The add button for bank / Raast stands about 2 px over the edge of its card |

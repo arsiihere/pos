@@ -8,6 +8,23 @@ staff fill them, the owner reads them. An answer that is lost, shown as saved wh
 You run in Claude Code on the QA server (docs/runbooks/qa-server.md), in tmux, and drive the real Chrome on its desktop
 (Claude in Chrome). The owner follows you from a phone. Talk to them in short, simple Hinglish.
 
+NOW: THE URDU ROUND (2026-12-31). Phases 8C and 9 are on main; the scenarios further down are done and not repeated.
+About 950 texts of the staff screens are in Urdu now that were English before. Your turn when the kit's Messages say KIT READY, Urdu round, with a commit.
+Test as a cashier, a waiter, a kitchen helper and a manager who read only Urdu, by real taps, at 390x844, 800x1280 and 1280x800:
+ U1 The cash desk: open a shift, take cash (too little, exact, more: the change), card, QR; split a bill by items and evenly; a discount asked and answered;
+    a receipt again; a return; petty cash out and in; an advance and its settling; cash to the safe; count and close the shift. Every refusal you can cause.
+ U2 Manager tools: every page, Close the day with things left open, the report, the Activity log with each filter, an empty result and the export.
+ U3 The Pass and the requests: comp, void, reopen, answered with yes, with no and withdrawn; one answered on the asker's own device.
+ U4 Tables, orders and takeaway: send, change, cancel, pay later, hand over unpaid. Delivery: one order through to the settling.
+ U5 Hub admin: sign in (one wrong PIN), Live stock (count, add, off, start and close the day), Food cost.
+ U6 The hub off and on again, and a printer that does not print: what the pages say.
+ U7 The small batch: P9-25, P9-29, P9-31, P9-33, P9-34, P9-35, P9-37 again.
+Look for: English that is left (names, dish names, key caps such as Esc and Enter, "46 min", PRA and PIN are right as they are; the kitchen wall screen stays English);
+a text cut off, over another or out of its button; a number, an amount or a unit in the wrong order; and above all A WRONG MEANING: read each amount, warning and
+button against the English page. A button that says the opposite, or a debt that reads as a payment, is a MAJOR. An odd word that is still clear is MINOR: one entry
+for all of them, with your better word. No new decisions; the 30 most used texts and ریسیپی, کلو, گرام, لیٹر are the owner's.
+Minor bugs in one batch. The round is clean when U1 to U7 ran on the last build with no blocker, no major and no wrong meaning.
+
 IS IT YOUR TURN?
 Open the kit. Its Messages must say KIT READY for Phases 8C and 9 with a commit. Until then test nothing: wait with a shell timer and
 look every 15 minutes, without ending your turn. After QA CLEAN do the same, and read this file again
