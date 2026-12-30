@@ -16,6 +16,21 @@ Method: `docs/plans/02q-loop.md`. The lead writes this file until `READY FOR QA`
 | 7. Suggestions | in QA on line B (`qr/02q-line-b`) |
 | 8. PDF, report | after Phase 7, on line B |
 
+## From the lead, 30 Dec 2026, 08:25, commit new at 08:50: the money check, second look, for line A
+
+M-1 to M-4 are repaired on `fix/02q-old-faults`, commit **`7e10c6c91923`**; M-5 is accepted (the sum is right). New on that branch: the allergy note of P5-38 (03b LF-2), as `main` has that fault too. **Line A does this look, line B does not.** It goes before the rest of Phase 6: finish the scenario you are in, save your notes, then switch. The job, the switch to `main`'s code and both resets are ordered here; no question to the owner.
+
+1. **Fixer:** the kit's `base-main` on `7e10c6c91923`, then **KIT READY, money check 2** here. Phase 6's repairs can go on meanwhile on this branch.
+2. **QA, about 30 minutes, write the expected rupees by hand first:**
+   - **M-1:** money taken, then the waiting void is approved. The desk says how much to give back, gives it back once, the bill closes, the drawer is right. In cash **and by card** (card was not tried last time). Then: a give-back typed by mistake is taken back with the manager's yes; while a give-back stands the money that came in cannot be removed alone.
+   - **New, found by line B (PC-7, major):** Sana takes the money, the close is refused, Imran closes the bill at a second counter (a second browser window as another counter device, if the kit can). Sana's desk must say that Imran closed it and that her money is on it, "do not give it back"; never "cancel that charge". In cash and by card. When Imran took the money himself, the old words stay.
+   - **M-2:** the table's order taker signed out, the manager signed in, food ready: the manager hears it **at once**, not after two minutes, and finds it in the inbox. With the order taker signed in the manager is left alone for the first two windows. With a second waiter of that table there, the waiter hears it, not the manager. A takeaway as before.
+   - **M-3:** Open orders on the dine-in floor: a live table reads "Dine-in", Ready n/m and a time; only an abandoned one reads "abandoned".
+   - **M-4:** the Urdu desk: each reason why a bill cannot close is in Urdu.
+   - **LF-2:** the kitchen screen full of cards, notes and options on some: no note under a button, at the big screen and at the tablet lying.
+   - **Once more, short:** one return with tax inside (RT-1), one dish not weighed (P1-4), one delivery with tax added (P1-18).
+3. Bugs go on as **M-6, M-7 ...**; at the end **"QA CLEAN, money check 2"** with the commit, or what is wrong. The fixer copies it here and pushes at once. Then the kit back on this branch and Phase 6 goes on. What is wrong in the repairs the lead repairs.
+
 ## Phase 6, the fixer
 
 **KIT READY, 30 Dec 2026, 07:52, at `6b2c0e4223c3`**, fresh reset: P6-10 to P6-13, P6-15 and P6-16 are with QA. Before the push: typecheck, lint, the guest, Table QR and cloud tests of the repairs, all of `apps/client/test`, `packages/domain` and the note picture (7,277 green), the phones' journey in the browser (2 of 2). Then QA: the closed day, the last round. The money check is over here, its results are below.
