@@ -66,5 +66,6 @@
 }
 /* on a tablet held upright too (QA P9-22) */
 @media (max-width: 1000px) {
-  [lang="ur"] .dk-root.dk-mgr .dk-tool :is(b, small) { line-height: 1.9; }
+  [lang="ur"] .dk-root.dk-mgr .dk-tool b { line-height: 36px; } /* 1.9 of the size, in whole pixels: no card ends inside one */
+  [lang="ur"] .dk-root.dk-mgr .dk-tool small { line-height: 28px; }
 }

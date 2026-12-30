@@ -108,6 +108,8 @@ Build 2 (`1b4f332c7`, P9-02 to P9-05): failing tests first; typecheck; lint; the
 | 5. The lead's review | the lead's to write |
 | 6. Merged to `main`, all checks green | the lead's PR |
 
+**After the round, found by the CI of PR #761 (the lead, 2026-12-30):** `05-manager-qa26.spec.ts`, Urdu, 390: at one scroll place the middle of the card "To verify" stood in the last pixel above the tab bar (753.1 of 754). The Urdu lines of P9-22's cards were 1.9 of their size, so a card ended inside a pixel; they are 36 and 28 px now. The test is as it was. It moves these cards by 1 to 2 px, only in Urdu and up to 1000 px wide; QA looks at that one page again in the kit, the full round is not repeated for it.
+
 New migrations of 8C and 9: cloud `0046_keep_days`, `0047_forms`; the round changed none.
 
 **After 9, looks and wording, in this order:** P9-33 first (an old "Saved" comes back in the owner app; the fix and its test are ready, not in the build); P9-31 (the words are the lead's); P9-29; P9-34; and from P9-30 the true number of petty cash payments. P9-25 belongs to the Urdu task.
