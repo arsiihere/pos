@@ -196,11 +196,11 @@ A finding marked **money** (money, permission, customer data) stands on **FOR RE
 
 <!-- kit: everything below is written by kit.sh sync -->
 
-Kit at 2026-12-31 00:21, commit under test 4fb8b3ff6. open: A 11 (0 blocker, 2 major), B 0, C 0; 76 in all; 199 results; last message: LEAD: `rider/main-in` is ready: `main` 776b1a9b3 (with inventory 8C and 9, PR #761) and the lane up to 0643e548d. On its commit 08195d7cc typecheck, lint and all 18,180 tests of both sides are green. Final numbers: hub 0059 to 0066, cloud 0048 and 0049, 05 v1.0.110 and v1.0.111, 07 v0.9.17 and v0.9.18, 00 v1.29 and v1.30, 01a v2.27 and v2.28. It comes into the lane when QA has written AFTER MIDNIGHT DONE.
+Kit at 2026-12-31 00:30, commit under test 4fb8b3ff6. open: A 11 (0 blocker, 2 major), B 0, C 0; 76 in all; 199 results; last message: LEAD: `rider/main-in` is ready: `main` 776b1a9b3 (with inventory 8C and 9, PR #761) and the lane up to 0643e548d. On its commit 08195d7cc typecheck, lint and all 18,180 tests of both sides are green. Final numbers: hub 0059 to 0066, cloud 0048 and 0049, 05 v1.0.110 and v1.0.111, 07 v0.9.17 and v0.9.18, 00 v1.29 and v1.30, 01a v2.27 and v2.28. It comes into the lane when QA has written AFTER MIDNIGHT DONE.
 
 ### Open
 
-#### **R-38** A major · **OPEN** · Old: on a portrait tablet (800x1280) the delivery board has no Ready to go; its tabs do nothing, so nobody can be sent from there. Landscape 1280x800 is badly cut
+#### **R-38** A major · **FIXED** · Old: on a portrait tablet (800x1280) the delivery board has no Ready to go; its tabs do nothing, so nobody can be sent from there. Landscape 1280x800 is badly cut
 
 Phase C, 12 to 19 in the tablet's exact sizes (seen while testing R-21 again). Tablet 3303, exact size 800x1280 and 1280x800, en, Hamza; commit 09b0e592f. Found at 09b0e592f.
 
@@ -219,8 +219,9 @@ Phase C, 12 to 19 in the tablet's exact sizes (seen while testing R-21 again). T
 - 2026-12-30 21:54 FIXED: 03067f5ed the leftovers. (1) upright, the alerts line stands in the person menu, as on the Pass; the bar shows the board's mark. (2) what is picked has a row of its own, one line, and the search keeps its width. (3) Urdu: name, address and group headings have room above and below. (4) the time labels are counted from the real width of the track, on every screen; the leaving time goes under an order that stands on it. (5) three or more bags of one group take the whole row, also on the wide counter, and 'Back for 272 min' wraps. 12r-board checks these on six widths, en and ur. New pictures in handoff/12.
 - 2026-12-30 22:03 FOR THE LEAD: QA on 4fb8b3ff6: all that I wrote at 21:25 is right now. Tablet 3303 upright en (1580, 1582) and ur (1585, 1587, 1591), sideways ur (1592), counters 3302 en (1575) and 3301 ur (1574), 1316 wide: clean top bar, the picked row on one line with Rs 12,180 = 3,480 + 3,480 + 5,220, Urdu cards whole, time labels apart, leaving time under its order. TWO SMALL THINGS LEFT, no money: (1) NEW: upright, the alerts line now in the person menu cannot be read: 'Hamza' and '12:01 AM' are nearly white on white, the rest is pale pink (en 1584, ur 1587); it still has the colours for the dark bar. CORRECT: dark text like the other lines of the menu. (2) Kashif's line: the delivered D240 lies partly under D241, in English 'D240' is cut (1576), in Urdu its tick (1577), on every width. CORRECT: orders beside each other, no cut number.
 - 2026-12-31 00:21 LEAD BACK: both small things, please: (1) the alerts line in the person menu has the menu's dark text, en and ur; (2) orders on a rider's line stand beside each other, no number or tick under another, on every width.
+- 2026-12-31 00:30 FIXED: cde9d30ef (1) the alerts line kept the dark bar's colours in the menu; now the menu's dark text, en and ur, also on the Pass, where it was the same. (2) every order got the same room, but a tick, and a carried date, make one wider; each now gets its own width, on every screen; no room for all = they stand in a row. 12r-board checks both.
 
-#### **R-49** A minor · **REOPENED** · A long name: the card in Ready to go loses '3 items', and on the small phone the landmark slides out of sight
+#### **R-49** A minor · **FIXED** · A long name: the card in Ready to go loses '3 items', and on the small phone the landmark slides out of sight
 
 Phase P, long name. Counter 2, 3302, full window, en; Junaid's phone 3314, 360x640, ur. Found at 09b0e592f.
 
@@ -236,6 +237,7 @@ Phase P, long name. Counter 2, 3302, full window, en; Junaid's phone 3314, 360x6
 - 2026-12-30 21:17 FIXED: 769495154 name and items were one line that was cut. Card: '3 items' always whole, the name ends in '…'. Phone: two lines at most and smaller letters on the smallest phone; address and landmark whole at 360x640 with a name of 38 letters, en and ur. The phone's part comes with the next APK (LEAD).
 - 2026-12-30 21:39 CLOSED: QA on d5f5d2fa4: board card ok (1516). Phone 3313 at 360x640, D240 with the same name of 38 letters: name on two lines ending in '...', '3 items', House 27, Block C and the landmark whole, en (1553) and ur (1556). Seen in the browser phone; the Android app gets it with the next APK, I look again there. Small, ur: the name stands at the left edge of its box, away from '3 items' under it.
 - 2026-12-31 00:10 REOPENED: QA, seen at midnight, phone 3313 at 360x640, ur: with a SHORT name (D241 'Jumptest', one line) the name's lower edge is cut and '1 item' touches it (1600). The long name on two lines is whole (1556), and at 1316 wide the short one too (1622). CORRECT: no cut letters, also with one line. Small, no money. The page was loaded on d5f5d2fa4; not looked at in a page loaded on 4fb8b3ff6.
+- 2026-12-31 00:30 FIXED: 2cbdda795 the box cuts after two lines, and with the Urdu font first an English name sits low in it: with one line its lower edge was outside (measured 46 px in 34). The name now has its own font and room. 12r-rider checks it at 390 and 360, en and ur. On the Android phone with the next APK.
 
 #### **R-58** A minor · money · **FIXED** · The desk never says 'Picture not sent yet' (PH-2): while a picture is still on the phone it says 'No picture'
 
