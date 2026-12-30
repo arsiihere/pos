@@ -11,17 +11,6 @@ export const LOW_QUERY = '(min-width: 761px) and (max-height: 640px)';
 /** 12r QA R-38: the delivery board has no room for its three columns */
 export const ONE_COLUMN_QUERY = '(max-width: 1099px)';
 
-export function useMedia(query: string): boolean {
-  return useSyncExternalStore(
-    (fn) => {
-      const list = typeof window.matchMedia === 'function' ? window.matchMedia(query) : null;
-      list?.addEventListener('change', fn);
-      return () => list?.removeEventListener('change', fn);
-    },
-    () => (typeof window.matchMedia === 'function' ? window.matchMedia(query).matches : false),
-  );
-}
-
 const matches = (q: string): boolean => typeof window.matchMedia === 'function' && window.matchMedia(q).matches;
 
 /** The table sheet is a bottom sheet (phone, or a tablet in portrait), not the side panel. */
