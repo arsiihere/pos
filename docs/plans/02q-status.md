@@ -33,6 +33,22 @@ What the fixer checked in git: `ffcbbe522` is on `main`, with #755 in it. The nu
 5. **Urdu dish names on paper:** known and decided (no Urdu on prints for now). Nothing to do.
 6. Merge `main` (`26ed7838c`) into the branch, then QA looks at S-1, S-2, S-3, the card's code and one ordinary card bill and part cash part card bill. **"QA CLEAN, small batch 2"** → I open the PR and ask the owner.
 
+## The small batch 3, the fixer, 31 Dec 2026, 00:40: KIT READY
+
+On `fix/small-after-02q`, head `68a13e238`; `main` (`776b1a9b3`, #761) is merged in: 05 v1.0.110 has v1.0.109's text and rows, README both. No migration of ours. The kit has `68a13e2381a5`, Phase 12, QR off.
+
+| Bug | Commit | What | Spec |
+|---|---|---|---|
+| S-4 | `7ed232e0e`, `68a13e238` | On a low tablet (≥ 761 px wide, ≤ 640 px tall) the dine-in order scrolls as one box, as the takeaway's (DN-B84): dishes, then "Drinks first?"; the foot with Send stays | 02b v1.0.73 LF-5; 01d v1.3.49 LT-1 |
+| S-5 | `386e699b1` | A weight on one row in "Sent", in the table's sheet, and in the order panel, where it broke too | 02b v1.0.73 LF-6 |
+| S-6 | `c142e9a35` | The badge says "14 kg" and lies on the photo, not on the name; an ordinary count too | 02b v1.0.73 LF-7 |
+
+**Checks.** The browser tests and the badge's test failed first on the old code, for the right reasons, but for one line: "a weight on one row in the order panel" was added after that run and has only been seen green. On the merged tree: typecheck and lint 0; 3,422 client tests of staff, desk, voids and billing before the last commit, and 2,489 of staff and alerts after it; tablet browser files `02b-small-fit`, `02b-qa25t-layout`, `02b-dine-floor` 17 passed. The kiosk browser files were not run again after the merge: the PR's CI does.
+
+**For the lead to know**
+- My first repair of S-4 failed `02b-qa25t-layout` (buttons of 44 px, and the panel's always-kept room for alert cards, 216 px, came on once the foot was lower and pushed Send out). Hence LT-1: on a low tablet the order keeps no such room; a card lies over the panel's top, as it did there before.
+- With the strip on top at 1000x528, "Drinks first?" is below the first dish: the waiter scrolls to it. Unanswered it is "All together", as everywhere.
+
 ## From the lead, 31 Dec 2026, 00:15: the inventory PR is on `main` (`776b1a9b3`)
 
 Point 4 below may begin: after S-4, S-5 and S-6 merge `main` in (05 v1.0.110 takes v1.0.109's text and rows, README both), related tests, then QA: "QA CLEAN, small batch 3". Cloud migrations are taken to 0047; this branch has none.
