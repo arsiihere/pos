@@ -398,6 +398,22 @@ test('[DP-12, DP-12b] To verify: not received, the rider carries the cash price,
     await expect(dlg).toHaveCount(0);
     expect(debt()).toEqual({ amount_minor: CASH, lifted: 1 });
 
+    // QA R-71: a notification comes: the Manager tools pages keep their width, no button moves
+    const pages = ['to-verify', 'trail', 'day-close'];
+    const width = async (hash: string) => {
+      await m.page.evaluate((h) => (window.location.hash = `#/${h}`), hash);
+      const main = m.page.locator('.dk-mgr > .dk-page');
+      await expect(main).toBeVisible();
+      return main.evaluate((el) => [...el.children].map((x) => Math.round(x.getBoundingClientRect().width)).join());
+    };
+    const calm: string[] = [];
+    for (const h of pages) calm.push(await width(h));
+    await expect(m.page.locator('.abns > *')).toHaveCount(0);
+    await ready(request);
+    await expect(m.page.locator('.abns > *').first()).toBeVisible({ timeout: 15_000 });
+    for (const [i, h] of pages.entries()) expect(await width(h), h).toBe(calm[i]);
+    await expect(m.page.locator('.abns > *').first(), 'it stood there all the time').toBeVisible();
+
     await openList(m.page);
     await m.page.locator(`[data-door-row="${lost}"] [data-door-act="note"]`).click();
     await m.page.locator('[data-door-note]').fill('Paid back on his own wallet');
