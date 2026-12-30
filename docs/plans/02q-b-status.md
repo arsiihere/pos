@@ -51,7 +51,9 @@ Method: `docs/plans/02q-loop.md` §2, "Two lines". Line A's state is in `02q-sta
 - **In Google Chrome, on the phone page:** the video of the dish of the day (H.264) moves by itself, without sound; "Raita with it?" with + 120 after a Karahi, counted once.
 - **Memory:** both lines at rest 11.6 GB free of 16 (`free -m`: used 4,378 MB, available 11,609). During one `pos-heavy pnpm -w typecheck`, with both kits up: 6.1 GB free at the lowest; my kit was building its restaurant and a Chromium was open in the same minute, so the typecheck alone needs less. `/srv/pos-heavy/lowest`: 6260 MB free, 2026-12-30 02:41:10 (its own reading, every 20 seconds). Disk: 22 GB free.
 
-**Kit's state, 30 Dec 2026, 06:52** (the kit stands at `ce64bfae0bb1`; QA has tested up to `cb97e9131700`): 19 bugs, all class A: 11 closed, 8 repaired and with QA, 0 open. 0 decisions. QA's first round of Phase 8 is done (8.1 to 8.11, 8.13, 15 scenarios of its own): money right to the rupee, no other blocker or major. Left: the eight again, 8.12, the last rounds.
+**QA CLEAN, Phase 7, commit `ce64bfae0bb1`** (QA, 30 Dec 2026, 07:02). The last round was done on `cb97e9131700`; on `ce64bfae0bb1` P7-8 and P7-12 (390x844 English and Urdu, 320x640 English), 7.6 and 7.11 once more. All bugs of Phase 7 are closed, no decision is open.
+
+**Kit's state, 30 Dec 2026, 07:05** (tested commit `ce64bfae0bb1`, Phase 8): 19 bugs, all class A: 18 closed, 1 with QA (P8-3: right for the half paid bill; the reopened one comes in the last round), 0 open. 0 decisions. Left: 8.12 and the last round of Phase 8.
 
 The lead's answers of 06:45 are done: P8-5 built (the word is in §3.12, B-34), P8-7 closed. `pos-heavy` was held by line A's `vitest related` from 05:21 to about 06:00; it worked all the time. My own took 33 minutes (`bill-pdf.ts` pulls in 523 test files of the hub). I ran nothing beside the lock.
 
@@ -66,17 +68,17 @@ For the lead, with the printed receipt: Figtree is drawn 4 to 12 % wider than `S
 | P7-5 The mark "Most ordered today" moves the list | minor | closed |
 | P7-6 After Paid the red button still says "See the bill, or ask for it" | minor | closed |
 | P7-7 Design C, Urdu: the mark is tiny and in other letters | minor | closed |
-| P7-8 "Our table" opens where the menu was scrolled to | major | repaired with this push |
+| P7-8 "Our table" opens where the menu was scrolled to | major | closed |
 | P7-9 "Who added what" after two tables were joined: one name twice | minor | closed |
 | P7-10 "Something more?": the rows slide under the finger, a second tap adds another dish | major | closed |
 | P7-11 The day is closed: yesterday's dish still says "Most ordered today" | minor | closed |
-| P7-12 Design A, menu scrolled: "Order received" lies under the dish's name and picture | minor | repaired with this push |
-| P8-1 PDF: the weight is printed over the dish's name | major | repaired with this push |
-| P8-2 PDF: an Urdu name touches the price above, a stray "x"; a long name looks different | minor | repaired with this push |
-| P8-3 PDF of a half paid bill: what is left is missing, an invoice number is there | minor | repaired with this push |
-| P8-4 The button of an old bill names another tab's table | minor | repaired with this push |
-| P8-5 PDF: a new time after a restart of the hub | minor | repaired with this push |
-| P8-6 Bill off, paid: a heading "Bill" over nothing | minor | repaired with this push |
+| P7-12 Design A, menu scrolled: "Order received" lies under the dish's name and picture | minor | closed |
+| P8-1 PDF: the weight is printed over the dish's name | major | closed |
+| P8-2 PDF: an Urdu name touches the price above, a stray "x"; a long name looks different | minor | closed |
+| P8-3 PDF of a half paid bill: what is left is missing, an invoice number is there | minor | repaired, with QA |
+| P8-4 The button of an old bill names another tab's table | minor | closed |
+| P8-5 PDF: a new time after a restart of the hub | minor | closed |
+| P8-6 Bill off, paid: a heading "Bill" over nothing | minor | closed |
 | P8-7 The owner's report counts what was added by hand as sold by the suggestion | minor | closed: the lead accepts it as built |
 
 P7-5: the mark lies over the photo; without a photo in the card's upper edge (6 px more there in design A, on every card, so that nothing moves). Measured in Chromium with and without the mark: designs A and C, English and Urdu, 390 and 320 wide, all cards the same height.
