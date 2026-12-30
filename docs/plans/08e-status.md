@@ -70,7 +70,12 @@ No bug marked "looks" was left open from 8A or 8B: all of P8B-01 to P8B-48 and 8
 | P9-24 | A, 8A (O-9, O-17), MAJOR | CLOSED on build 5 | A double tap on Print could make the order without a paper: the second tap fell on "Finished", and the print was sent only after the text had been read. It goes out with the hub's answer now, once, also when the page is left. A paper that did not print is said, by a toast on another page; no printer set up is no longer called "Sent to the printer" |
 | P9-25 | older page (05, My shift) | later, the Urdu task | Half English in the Urdu app. The lead: missing Urdu on older pages is a task of its own, right after 8C and 9 (`urdu-staff-texts.md`) |
 | P9-26 | A, 9 (C-9, t-51), looks | CLOSED on build 6 | A form that was changed and then deleted while it was filled still said "send again" above "no longer used" |
-| P9-27 | A, 9 (C-9, t-51), looks | READY-TO-RETEST, build 7 | The same when nothing of the form was sent that day: the page said "There is no such form for this day" |
+| P9-27 | A, 9 (C-9, t-51), looks | CLOSED on build 7 | The same when nothing of the form was sent that day: the page said "There is no such form for this day" |
+| P9-28 | A, 8C (O-48), looks | READY-TO-RETEST, build 8 | "One thing now": "Keep 20 pieces" counted, but the button did not look chosen |
+| P9-29 | older page (05, My shift at 390, English), looks | after 9, not built | "Supplier: …" runs under its amount, and "Cash / 2 payments" under "amount shows after you count"; the amounts can be read and are right |
+| P9-30 | older page (05, Today so far), a wrong number | READY-TO-RETEST, build 8 | "Petty cash · 1" stood there for two payments: the report's rows are a category and a kind, not payments. The lead's ruling: the amount alone, also for "Petty cash in". The money was right. After 9: the true count (an additive field in the report and in `ZReportIssued`, a version of 05) |
+| P9-31 | older page (01b, People), wording | after 9, not built | The box "What Bilal can do" says "Nothing allowed yet" for a store keeper: the stock rights come from the tablet's Inventory screen (08 S1b-1), and the box counts only what the role gives |
+| P9-32 | A, 9 (C-26, picture 88), looks | READY-TO-RETEST, build 8 | The line of the closing forms on "Close the day" was white with an amber mark; the whole line is amber now |
 
 Checks: failing tests first (domain and cloud); typecheck; lint; 104 tests of purchase, stock money, ordering and the page. Open decisions: none, the next is D-13.
 
@@ -84,7 +89,9 @@ Build 2 (`1b4f332c7`, P9-02 to P9-05): failing tests first; typecheck; lint; the
 
 **Build 6, 2026-12-30** (P9-26, and `main` with PR #759, 03a v1.2.27): typecheck; lint; the engine 790; the hub's guest, print, kitchen, Pass, orders and forms tests 1,458; the browser files of the kitchen screen and the Pass 56 passed, of the forms 8. The kit's data stays, QR ordering stays off. Nothing else comes from `main` without the lead's word.
 
-**Build 7, 2026-12-30** (P9-27): typecheck; lint; the client suite 6,587; browser files of the forms 8. **QA's last full round runs on this build, from scenario 1** (the lead: the round is full and on the very build that is merged). From here a minor bug of looks or wording that stops nobody goes on the list "after 9" and is not built.
+**Build 7, 2026-12-30** (P9-27): typecheck; lint; the client suite 6,587; browser files of the forms 8. From here a minor bug of looks or wording that stops nobody goes on the list "after 9" and is not built.
+
+**Build 8, 2026-12-30** (P9-28, P9-30, P9-32): failing tests first; typecheck; lint; the client suite 6,588, one of them put right after it (it still asked for the count that is gone) and its folders run again; browser: the golden day, 05 QA19 and the phone guard on the kiosk 63 passed, the orders 5, the forms 4. **QA's last full round runs on this build, from scenario 1** (the lead: the round is full and on the very build that is merged).
 
 **Known limit of P9-24, accepted by the lead:** a printer that is failing already, with papers waiting ahead of this one, does not try this one, so only the printer alert says it, as with the kitchen tickets.
 
