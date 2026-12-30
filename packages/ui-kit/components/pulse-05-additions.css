@@ -117,6 +117,5 @@
 
 /* My shift and Petty cash: the small line under a way of paying, who took it, and the one under an advance are 13px in
    the frames; no text of the staff screens is under 14px (05 v1.0.58 QA6). Ties the frame's rules, wins by order. */
-.b5-tk > span > span,
-.b5-by span,
-.b5-adv > span > span { font-size: 14px; }
+:where(div):is(.b5-tk, .b5-adv) > span > span { font-size: 14px; }
+:where(div).b5-by span { font-size: 14px; }
