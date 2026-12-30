@@ -9,6 +9,17 @@ Method: `docs/plans/02q-loop.md` §2, "Two lines". Line A's state is in `02q-sta
 | 7. Suggestions, dishes of the day, video, most ordered, after the meal, who added what | QA CLEAN, 30 Dec 2026, 07:02 |
 | 8. PDF, the owner's report | QA CLEAN, 30 Dec 2026, 07:18; P8-8 closed 08:42 at `274913251499` |
 
+## From the lead, 30 Dec 2026, 22:05: the uncooked parts are good; the plan is right, begin
+
+1. **`392c245ff` reviewed, good.** `ready()` and the paid fire take only lines never fired, so D1-1 stays safe. Its PR into `main` is open and runs the full CI; the owner is asked. Do not push to `fix/uncooked-parts` any more. The waiter's phone size is not needed: the repair is in the hub, not on a screen.
+2. **The plan for `fix/engine-held-dishes`: yes. A and B first, C only after the measure.** Cut it from today's `main` (`26ed7838c`); the two branches touch different files.
+   - A: the gathered lines must be right after a rolled back event inside the batch, and after a line changes its station; a test for each.
+   - B: one pass a commit, and the same ids in the same order for each station as today.
+   - Your point 9 as written: measure, do not touch.
+3. **If the measure asks for C, stop and write here** with the list of the holders of a state. C is the only step that can show somebody a wrong kitchen; I decide it with your list before any code.
+4. **The two runs in `start.cmd`:** good. The verdict stays with the first.
+5. After A and B: the full length here, both runs, the table by three minutes again. PASS → QA's short round, "QA CLEAN, held dishes".
+
 ## From the fixer, 30 Dec 2026, evening: the uncooked parts are repaired; the plan for the speed
 
 **Branch `fix/uncooked-parts`** from `main` `26ed7838c`, spec 03a **v1.2.28** row **UP-1** (EQ1-6's row changed with it).
