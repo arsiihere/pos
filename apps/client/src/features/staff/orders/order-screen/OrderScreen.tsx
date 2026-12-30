@@ -39,6 +39,7 @@ import {
   replaceLine,
   cartCount,
   cartTotal,
+  deliveryDue,
   groupCart,
   kitchenUnits,
   zoneCovered,
@@ -1321,6 +1322,8 @@ export function OrderScreen({ order_type, id, home = false, free, floor, table }
   // queued (02b Q-1 (l); owner 2026-12-20: no offline delivery), so Send waits for the hub
   // ⚠️ 12 v1.5 DR-10, DR-3: and while a typed text can't be printed or the tender is below the amount due
   const deliveryCharge = order_type === 'delivery' && cart.adds_to === undefined && config?.delivery != null ? chargeOf(config.delivery, cart.delivery?.area_id, total ?? 0) : null;
+  // ⚠️ 12 DR-3 (02q QA P1-18): what the rider is paid — with the tax, the bill's own number
+  const deliveryDueNow = order_type === 'delivery' ? deliveryDue(config, cart, unitOf, deliveryCharge, new Date(shell.clock.nowMs() + utcOffsetMs).toISOString().slice(0, 10)) : null;
   // ⚠️ 12 v1.6 (QA) R3-10 (owner 2026-12-21: no offline delivery): "hub live" is the pill's Live — the socket up AND the
   // hub answering reads; the socket alone stayed up while every request failed ("Reconnecting…") and Send went on
   const hubLive = shell.online && shell.readsOk !== false;
@@ -1329,7 +1332,7 @@ export function OrderScreen({ order_type, id, home = false, free, floor, table }
     (!hubLive ||
       (cart.adds_to === undefined &&
         (deliveryMissing(cart.delivery ?? DELIVERY_START) !== null ||
-          (cart.delivery?.area_id !== undefined && pausedAreas.has(cart.delivery.area_id)) || notPrintable(cart.delivery ?? DELIVERY_START) !== null || tenderProblem(cart.delivery ?? DELIVERY_START, (total ?? 0) + (deliveryCharge ?? 0)) !== null)));
+          (cart.delivery?.area_id !== undefined && pausedAreas.has(cart.delivery.area_id)) || notPrintable(cart.delivery ?? DELIVERY_START) !== null || tenderProblem(cart.delivery ?? DELIVERY_START, deliveryDueNow?.due_minor ?? 0) !== null)));
   // ⚠️ 02b-TK L-CLIENT-5 item 1 (02b v1.0.25 §3.2 step 2b, §8): a pickup the hub refused waits to be changed
   // ⚠️ 02b v1.0.42 DN-2 (D1-42): a FREE table's first Send needs the hub (it opens the table); a table seated meanwhile by
   // someone else stops it — unless our own Send is in flight (its retry returns our order, D32)
@@ -2128,6 +2131,7 @@ export function OrderScreen({ order_type, id, home = false, free, floor, table }
           cfg={deliveryCfg}
           card={deliveryCard}
           items_minor={total ?? 0}
+          due_minor={deliveryDueNow?.due_minor}
           utcOffsetMs={utcOffsetMs}
           dateText={(ms) => shortDate(ms, utcOffsetMs)}
           disabled={sending.current}
@@ -2795,7 +2799,7 @@ export function OrderScreen({ order_type, id, home = false, free, floor, table }
         ) : (
           menu
         )}
-        <Cart {...cartProps} customer={customer} overlay={payView(false)} itemsLabel={tkScreen} {...(order_type === 'delivery' && cart.adds_to === undefined ? { deliveryLine: { charge_minor: deliveryCharge } } : {})} />
+        <Cart {...cartProps} customer={customer} overlay={payView(false)} itemsLabel={tkScreen} {...(order_type === 'delivery' && cart.adds_to === undefined ? { deliveryLine: { charge_minor: deliveryCharge, due: deliveryDueNow } } : {})} />
       </div>
       {draftBack}
       {sheetView}

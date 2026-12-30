@@ -470,6 +470,31 @@ describe('01d §3.4.2 table-team fallback (zone order taker, managers)', () => {
     }
   });
 
+  // ⚠️ 01d v1.3.47 FB-1: a table of one's own plan has its holder as the zone's order taker too; food that was ready there rang nowhere
+  it('[01d v1.3.47 FB-1] the signed-out owner IS the zone order taker → the managers get it "for" the owner', () => {
+    const imran = signedIn(IMRAN, 'D_I');
+    const zone = new Map([[targetKey({ kind: 'zone_order_taker', table_id: 'T12' }), { staff_ids: [HAMZA], device_ids: [] }]]);
+    const own: Recipient = { ...P(HAMZA), table_team: { table_id: 'T12', owner_staff_id: HAMZA } };
+    const out = routeRecipients([own], kind('t_action'), reads({ sessions: [imran.session], resolved: zone }), dir, wsWith({ sessions: [imran.socket] }), NOW);
+    expect(out.recipients.map((x) => [x.staff_id, x.for_staff_id])).toEqual([[IMRAN, HAMZA]]);
+    expect(out.routes).toEqual([{ staff_id: IMRAN, route: 'screen', ref: 'D_I' }]);
+    // nobody else is there either: still nobody, and no loop
+    expect(routeRecipients([own], kind('t_action'), reads({ resolved: zone }), dir, wsWith(), NOW).routes).toEqual([]);
+  });
+
+  it("[01d v1.3.47 FB-2] lead_fallback 'table_team': the managers only while nobody of the table hears it, and never for a person target", () => {
+    const imran = signedIn(IMRAN, 'D_I');
+    const zone = signedIn(ZONE, 'D_Z');
+    const def = { ...kind('t_action'), lead_fallback: 'table_team' as const };
+    const own: Recipient = { ...P(HAMZA), table_team: { table_id: 'T12', owner_staff_id: HAMZA } };
+    const r = reads({ sessions: [imran.session, zone.session], resolved: resolvedWith([]) });
+    const ws = wsWith({ sessions: [imran.socket, zone.socket] });
+    const who = (list: Recipient[]) => routeRecipients(list, def, r, dir, ws, NOW).recipients.map((x) => [x.staff_id, x.for_staff_id]);
+    expect(who([own])).toEqual([[IMRAN, HAMZA]]);
+    expect(who([own, P(ZONE)])).toEqual([[HAMZA, null], [ZONE, null]]);
+    expect(who([P(HAMZA)])).toEqual([[HAMZA, null]]);
+  });
+
   it('[01d §3.4.2] the fallback person already in the step → nothing added', () => {
     const zone = signedIn(ZONE, 'D_Z');
     const r = reads({ sessions: [zone.session], resolved: resolvedWith([ZONE]) });

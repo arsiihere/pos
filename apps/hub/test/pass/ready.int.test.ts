@@ -327,6 +327,32 @@ describe('MarkReadyToServe (03b §3.5, §6.6)', () => {
     expect(step === undefined ? [] : (JSON.parse(step.payload) as { recipients: unknown[] }).recipients).toEqual([]);
   });
 
+  // ⚠️ 01d v1.3.47 FB-2 (QA M-2): the real kind, not a made-up one: the holder of the table is signed out
+  const firstStep = (alert_id: string): Array<{ staff_id: string | null; for_staff_id: string | null }> =>
+    (JSON.parse((hub.deps.db.prepare("SELECT payload FROM events WHERE event_type = 'AttemptSent' AND json_extract(payload, '$.alert_id') = ? ORDER BY rowid LIMIT 1").get(alert_id) as { payload: string }).payload) as { recipients: Array<{ staff_id: string | null; for_staff_id: string | null }> }).recipients;
+
+  it('[01d v1.3.47 FB-2] the holder is signed out → the manager hears it at once, "for" the holder', async () => {
+    openDay(hub);
+    const ws = await online(staffOn('S_MGR'));
+    const cookWho = await cookSignedIn();
+    const order_id = dineIn(['L1']);
+    cook(order_id, ['L1']);
+    const alert_id = (await ready(cookWho, order_id)).result!.alert_id as string;
+    expect(firstStep(alert_id)).toContainEqual(expect.objectContaining({ staff_id: 'S_MGR', for_staff_id: 'S_WAIT' }));
+    expect(await cardFrame(ws, alert_id)).toBeDefined();
+  });
+
+  it('[01d v1.3.47 FB-2] the holder is there → the manager is left alone at the first step', async () => {
+    openDay(hub);
+    await online(staffOn('S_MGR'));
+    await online(staffOn('S_WAIT'));
+    const cookWho = await cookSignedIn();
+    const order_id = dineIn(['L1']);
+    cook(order_id, ['L1']);
+    const alert_id = (await ready(cookWho, order_id)).result!.alert_id as string;
+    expect(firstStep(alert_id).map((r) => r.staff_id)).toEqual(['S_WAIT']);
+  });
+
   it('[03b §3.5 step 2] ready lines leave out served and handed-over lines; none left → ITEM_WRONG_STAGE { stage: served }', async () => {
     openDay(hub);
     const cookWho = await cookSignedIn();

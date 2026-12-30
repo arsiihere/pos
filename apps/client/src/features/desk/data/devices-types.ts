@@ -49,7 +49,7 @@ export interface PhoneRequest {
   /** shift_variance: the cashier's note (the request's values only: null today) */
   note: string | null;
   /** ⚠️ 05 v1.0.58 QA6-12 (R6-12): a payment removal — the payment's method ("Cash", "Card · HBL") and who took it, when */
-  payment_of?: { method: string; name: string | null; at: number } | null;
+  payment_of?: { method: string; name: string | null; at: number; given_back?: boolean } | null;
   /** ⚠️ 05 v1.0.61 QA8-16 (R8-16): a return — the methods its bill was paid by, full names ("Card · HBL") */
   paid_by?: string | null;
   /** 01d `needs_pin: 'always'` (money kinds answer with the approver's PIN) */
