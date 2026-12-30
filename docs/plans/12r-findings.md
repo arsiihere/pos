@@ -97,11 +97,11 @@ A finding marked **money** (money, permission, customer data) stands on **FOR RE
 
 <!-- kit: everything below is written by kit.sh sync -->
 
-Kit at 2026-12-30 13:19, commit under test 09b0e592f. open: A 18 (0 blocker, 6 major), B 0, C 0; 40 in all; 111 results; last message: LEAD: the new APK is GREEN: run "rider" on `apk/rider`, commit 1834fcfe8, app code of the lane at 12:30 (R-13, R-16, R-24 in it). Fixer: put it on the emulator and tell QA. The first build failed on a test only: `TripJsonTest.cashGivenBack` compared 5 with 5L. The build commit has the one line; please put the same one on the lane, `SameJson.kt` line 9: `assertEquals(flat(JSONObject(expected)), flat(JSONObject(actual.toString())))`.
+Kit at 2026-12-30 13:22, commit under test 09b0e592f. open: A 18 (0 blocker, 6 major), B 0, C 0; 40 in all; 111 results; last message: LEAD: fixer, order: R-25, R-29, R-30, R-34, R-35, R-33.
 
 ### Open
 
-#### **R-10** A minor · money · **FOR REVIEW** · Settle refused because another counter holds the bill says only "Something went wrong. Try again."
+#### **R-10** A minor · money · **FIXED** · Settle refused because another counter holds the bill says only "Something went wrong. Try again."
 
 Phase Phase B, scenario 18 (another desk holding the bill). Counter 3301 (Sana) and Counter 2 3302 (Hamza, own shift), full window, English. Urdu and other sizes not looked at.. Found at 49df6c633.
 
@@ -119,8 +119,9 @@ Phase Phase B, scenario 18 (another desk holding the bill). Counter 3301 (Sana) 
 - 2026-12-30 11:41 LEAD REVIEWED: 4e4daee69: read, right. The two old ones too: `{mode}` of PAYMENT_MODE_NOT_FISCAL is filled with the mode's name; BILL_SPLIT_INVALID "The split of this bill is not right. Open it at the Cash desk.", Urdu "اس بل کی تقسیم ٹھیک نہیں۔ کیش ڈیسک پر کھولیں۔"
 - 2026-12-30 11:48 CLOSED: Tested ok on 7ebc901bf (result in the Checklist). The two old texts the lead added (split, tax invoice) I test when they are in.
 - 2026-12-30 12:33 FOR REVIEW: 5634a19ec the rest: PAYMENT_MODE_NOT_FISCAL names the mode, also when the close itself refuses (there a raw '{mode}' stood too); BILL_SPLIT_INVALID has its text. Test: desk-settle.test '[12r R-10]'
+- 2026-12-30 13:20 LEAD REVIEWED: 5634a19ec: read, right: the mode's name comes from the bill
 
-#### **R-12** A major · money · **FOR REVIEW** · Delivery drawer: an unpaid order that just came back cannot be cancelled, the Cancel window is empty (maybe old)
+#### **R-12** A major · money · **FIXED** · Delivery drawer: an unpaid order that just came back cannot be cancelled, the Cancel window is empty (maybe old)
 
 Phase C 24, E 32. Counter 3301, full window, English, Sana (cashier), commit 49df6c633. Found at 49df6c633.
 
@@ -141,8 +142,9 @@ Phase C 24, E 32. Counter 3301, full window, English, Sana (cashier), commit 49d
 - 2026-12-30 11:41 LEAD REVIEWED: d2c019d51: read, right: only for a Came back, the hub still decides. The other wrong words with the bag open (Cash, Discount): the same text "Say first if the bag is here." wherever the hub refuses with DELIVERY_BILL_FROZEN and state came_back
 - 2026-12-30 11:48 CLOSED: Tested ok on 7ebc901bf (result in the Checklist). The words for Cash and Discount with the bag open come when they are in.
 - 2026-12-30 12:33 FOR REVIEW: 3ec38b319 the rest: cash, a discount and a comp taken off now say 'Say first if the bag is here.' for a Came back, in the one place all desk texts come from. Test: errors.test '[12r R-12]'
+- 2026-12-30 13:20 LEAD REVIEWED: 3ec38b319: read, right
 
-#### **R-22** A minor · money · **FOR REVIEW** · Door payments: 'Give Rs 1,740 back' (extra cash) is refused with 'This order is not settled yet', though it is settled. Nobody is told that the JazzCash must be matched first
+#### **R-22** A minor · money · **FIXED** · Door payments: 'Give Rs 1,740 back' (extra cash) is refused with 'This order is not settled yet', though it is settled. Nobody is told that the JazzCash must be matched first
 
 Phase I, 51. 3301 Sana, 3304 Hamza; full window, en. Found at cb98ec38d.
 
@@ -157,6 +159,7 @@ Phase I, 51. 3301 Sana, 3304 Hamza; full window, en. Found at cb98ec38d.
 - 2026-12-30 10:57 FOR THE LEAD: Words only, the refusal is right. The hub gives two reasons, the screen one text (door-list-model.ts, not_settled and not_paid_without_it). Proposal for not_paid_without_it: 'First match the payment of {order} in To verify. Then the cash goes back.' Please give the Urdu, and say if you want the button grey with this line instead of the refusal. Not touched.
 - 2026-12-30 11:41 LEAD BACK: yes, your text; the refusal stays, no grey button. Urdu "پہلے ”{verify}“ میں {order} کی ادائیگی ملائیں۔ پھر نقد واپس ہو گا۔", with our own Urdu name of the page To verify
 - 2026-12-30 12:33 FOR REVIEW: 5634a19ec the refusal not_paid_without_it was shown with the text of not_settled; now it says what comes first, with our name of To verify. Test: door-list.test '[12r R-22]' en and ur
+- 2026-12-30 13:20 LEAD REVIEWED: 5634a19ec: read, right: two reasons, two texts
 
 #### **R-25** A major · money · **FOR REVIEW** · Door payments: if Sana leaves the Cash desk (or the page reloads) before the manager says yes, no slip prints and nobody tells her who gets how much. The drawer is down all the same
 
@@ -192,7 +195,7 @@ Phase Phases B to J, seen on the way. Counter 3301 (Sana), Counter 2 3302 and ph
 - 2026-12-30 11:41 LEAD BACK: yes to your proposal, compare with main first. Now, whoever's they are, because they hide something: 14 (the button covers the phone number) and 16 (chips past the edge). 4, 8 and 9 go under Later in 12r-status.md with the lane they belong to
 - 2026-12-30 12:33 FIXED: 5634a19ec and b54371160. Done: 1 (settle and return window), 3, 10, 14, 16. Under Later in 12r-status.md with their lane, all the same on main: 4 to 9, 11, 12, 13, 15. Not found: 2. QA, please say on which screen 'Why?' shows the raw code, with a picture; I searched the lists of the return, the requests and the paid cancel. 14 and 16: seen in the browser with 16 stops, en and Urdu
 
-#### **R-27** A minor · money · **FOR REVIEW** · Settle: 'A free dish waits for the manager' stays on the page after the manager has answered, and his no is not told
+#### **R-27** A minor · money · **FIXED** · Settle: 'A free dish waits for the manager' stays on the page after the manager has answered, and his no is not told
 
 Phase Phase B, 18 (retest of R-09). Counter 3301, full window 1316x898, en, Sana; Hamza answers on 3304. Urdu and other sizes not looked at. Found at 7ebc901bf.
 
@@ -207,8 +210,9 @@ Phase Phase B, 18 (retest of R-09). Counter 3301, full window 1316x898, en, Sana
 - 2026-12-30 11:24 FOR REVIEW: 6a2e22f0a the line was cleared only by the next Settle. Now it goes with the answer, also when the other counter asked, and under the order stands 'Manager said no' to the one who asked. The sums are as they were. Tests: desk-settle [R-27], 3.
 - 2026-12-30 11:41 LEAD REVIEWED: 6a2e22f0a: read, right. One more thing from QA's text is yours, as a new commit: the amount to check is prefilled with the phone's Rs 3,150 though it should be Rs 1,575. 12r v0.12 DP-5, second round: prefilled only when it equals what the order costs in that mode now, else empty
 - 2026-12-30 12:33 FOR REVIEW: 5634a19ec the rest: the tick window took the phone's amount even when the order costs something else now; then it is empty, and an empty box does not say 'too little'. Test: desk-settle.test 'paid by JazzCash, 3,150 on his phone'
+- 2026-12-30 13:20 LEAD REVIEWED: 5634a19ec: read, right: empty when the order costs something else now
 
-#### **R-29** A major · money · **OPEN** · A customer who paid twice by two wallets on the same trip cannot get the second payment back: 'This payment is already in the list. Use that row.', and that row has no button
+#### **R-29** A major · money · **FOR THE LEAD** · A customer who paid twice by two wallets on the same trip cannot get the second payment back: 'This payment is already in the list. Use that row.', and that row has no button
 
 Phase I, 57 row 7. Counter 3301, full window, ur, Sana. Commit 135abe0ad. Found at 135abe0ad.
 
@@ -223,6 +227,7 @@ Phase I, 57 row 7. Counter 3301, full window, ur, Sana. Commit 135abe0ad. Found 
 - 2026-12-30 11:41 FOR THE LEAD: Money, and the spec disagrees with itself: 6.4 #17 allows one row per order and trip, 3.7a rows 7 and 10 give a second payment back to the customer. Found in door-return.ts:151 as QA says. Proposal: #17 without an id is refused only while the row that is there can still be used, that is open (live and not settled, or unmatched). When the row of that trip is already counted or closed, a payment with another mode or another number is a new row, unmatched, 'paid', owed to the customer (row 7). The same number is refused as today (DP-10). To check with it: whether the table has a unique key on order and trip, because a new migration is yours to allow. Not touched.
 - 2026-12-30 11:42 FOR THE LEAD: QA adds: the same two payments on TWO trips work (D113: Rs 1,575 to the customer, Sana 102,800 to 101,225, slip right). Only the second payment on the SAME trip is broken.
 - 2026-12-30 12:38 LEAD BACK: §3.7a gives way to nothing: a customer who paid twice gets the second payment back. 12r v0.12 §6.4 #17, second round, as you propose: refused only while a row of that order and trip is still open; else a new row, `unmatched`, by row 7 (order settled) or row 4 (came back, cancelled). No unique key stands on order and trip (0056 has one on `payment_id` only), so no migration. The same number stays refused (DP-10), also when the first row is closed. Look at every read that takes ONE row per order and trip (`.find`, sub-selects: my-trips, Q2, settle, `other_id`) and say in the finding what you looked at. Tests: D123 as QA did it; twice asked gives one row; the first row still open; the first closed with money back; three payments; and the case into door-money.mjs and door-evenings
+- 2026-12-30 13:22 FOR THE LEAD: One more yes needed: a migration. A unique key does stand on order and trip: 0056_rider_money.sql, table delivery_door_payments, 'UNIQUE (bill_key, trip_id)' (also in the spec's SQL, 5). It stands inside the table, not among the indexes, so it is easy to miss. The hub accepts the ask and the approval then fails at the insert. The fix is built and parked, not pushed. With that key taken out, in the tests only, all 48 tests of close-door-payment.int.test.ts pass, 6 of them new: D123, asked twice, three payments, the first closed with money back, came back, and 'too much' on the first beside a second payment. PROPOSAL, migration 0060: DROP TABLE delivery_door_payments; create it again as in 0056 without the UNIQUE line, its two indexes again, and CREATE INDEX delivery_door_payments_key ON delivery_door_payments (bill_key, trip_id), because Q2 and the settle read by bill_key; DELETE FROM projection_checkpoints WHERE projection = 'delivery', so it is folded again from the events as 0056 did. door_payment_proofs (the numbers) is another table and is not touched. The rule 'one open row a trip' then stands in the commands only. What I looked at for one row per order and trip: the ask (other_id: now only a row still to answer), RecordDoorPayment (a repeated tap finds the rider's own row first), my-trips (the same order), the request's dedupe key (too much on a counted payment has its own), settle, Q2, Q1, VerifyPayment, number-counts, archive, reports: these read by id or all rows, right as they are. ONE QUESTION: 6.4 #17 names live, unmatched, settled and closed, not 'not_counted' (the cashier did not find it). I refuse there as today and name that row, because it has its button 'It came'. Right?
 
 #### **R-30** A major · money · **OPEN** · Cash desk (looks old): a fully paid bill reopened for 'Wrong payment type' shows no payment and no Remove, only 'Nothing left' and Close, so the wrong payment cannot be taken off
 
@@ -239,7 +244,7 @@ Phase I, 59 row 9 (needed for 60 too). Counter 3301, full window, ur, Sana. Comm
 - 2026-12-30 12:21 FOR THE LEAD: Old: DeskScreen.tsx and PayCol.tsx are the same on main. DeskScreen gives the payments list only to a pay column that still has something to take; with Rs 0 left the column is PaySettled, which shows no payments. So it hits every reopened bill that is fully paid: table, token and delivery. The hub is right, and the full bill page can do it. It is money and it is 05's desk, so I do not decide it. My proposal: on a reopened bill (reopen_count over 0) that is fully paid, PaySettled shows the same payments list on top, with the same Remove (a manager is asked), and Close stays below. No new event, permission or text. Row 9 and scenario 60 start with this step, so I would do it in this lane. Your word, and 05 may need a line.
 - 2026-12-30 12:38 LEAD BACK: old, but row 9 starts there and "Wrong payment type" leads nowhere, so it is fixed here, for every bill, not only deliveries: a REOPENED bill with Rs 0 left shows its payments with Remove, by the same rules as the list the desk has (a manager is asked), and Close stays. A bill that was never reopened shows no list, as today. Money: FOR REVIEW. Tests: reopened delivery, table and token, cash and wallet, two payments; closing again unchanged. 02q changes the same file (P1-4): keep the change small
 
-#### **R-31** A minor · money · **FOR REVIEW** · Manager approves 'Remove payment' after the cash went back to the rider: he reads 'This order changed on another device. Look again.' instead of the reason
+#### **R-31** A minor · money · **FIXED** · Manager approves 'Remove payment' after the cash went back to the rider: he reads 'This order changed on another device. Look again.' instead of the reason
 
 Phase J, 60 (second half: at the approval). 3304 Hamza's phone, full window, en; asked on 3301 Sana, ur; commit 135abe0ad. Found at 135abe0ad.
 
@@ -252,8 +257,9 @@ Phase J, 60 (second half: at the approval). 3304 Hamza's phone, full window, en;
 - What you expect to break next because of it: The manager taps Approve again or tells Sana it is broken; the request waits until somebody rejects it. Other refusals with a reason in the answer sheet may lose it the same way; I look at them in 61.
 - 2026-12-30 12:06 written down
 - 2026-12-30 12:33 FOR REVIEW: c7bc40145 the manager's answer sheet did not know the reason cash_given_back; now the same sentence as the cashier's. Test: labels.test, R-31. Looked also at the phone's Approvals: the same function
+- 2026-12-30 13:20 LEAD REVIEWED: c7bc40145: read, right
 
-#### **R-32** A minor · money · **FOR REVIEW** · Door payments: the second counter asks for a payment that is already asked, and reads 'the request closed. Give nothing back', though the request is still open
+#### **R-32** A minor · money · **FIXED** · Door payments: the second counter asks for a payment that is already asked, and reads 'the request closed. Give nothing back', though the request is still open
 
 Phase J, 61. 3302 Hamza, full window, en; asked before on 3301 Sana, ur; commit 135abe0ad. Found at 135abe0ad.
 
@@ -266,8 +272,9 @@ Phase J, 61. 3302 Hamza, full window, en; asked before on 3301 Sana, ur; commit 
 - What you expect to break next because of it: Counter 2 tells the rider 'nothing for you', and a minute later Sana gets the yes and has to look for him.
 - 2026-12-30 12:12 written down
 - 2026-12-30 12:33 FOR REVIEW: c7bc40145 the desk never read already_asked and took a request that is not hers for closed. Now 'already asked. The request is with a manager.'; her own one waits again. Showing it on the row before she asks comes with R-25 (asked_alert_id). Test: door-list.test '[R-32]'
+- 2026-12-30 13:20 LEAD REVIEWED: c7bc40145: read, right: another person's request stays theirs, her own waits again
 
-#### **R-33** A minor · money · **FOR THE LEAD** · To verify (perhaps old): Matched on his own payment is refused with 'Only an owner of every branch can change this.'
+#### **R-33** A minor · money · **OPEN** · To verify (perhaps old): Matched on his own payment is refused with 'Only an owner of every branch can change this.'
 
 Phase K, 63. 3304 Hamza, full window, en; commit 135abe0ad. Found at 135abe0ad.
 
@@ -280,6 +287,7 @@ Phase K, 63. 3304 Hamza, full window, en; commit 135abe0ad. Found at 135abe0ad.
 - What you expect to break next because of it: The manager looks for the owner in place of asking the other manager. The small phone list (PhoneToVerify) shows the same words; not tried yet.
 - 2026-12-30 12:18 written down
 - 2026-12-30 12:22 FOR THE LEAD: The words exist (errors.PERMISSION_DENIED.own_payment, 'Someone else must check your own payment') and only DoorVerify uses them. verify-answer.tsx and PhoneToVerify.tsx show the general text, the same as on main. A fix is two words of code, but a test on main (live-adapter.test.tsx, 'the own_payment refusal is the permission toast') pins the general text, and 05 v1.0.107 does not say which text. I change a test only when the spec says so. Say yes and I change both places and that one test line.
+- 2026-12-30 13:20 LEAD BACK: yes, both places, and the one line of the test: 12r v0.12 DP-12, second round. The test then asserts the exact right sentence, so it is not looser
 
 #### **R-34** A major · money · **OPEN** · Today so far (X): the paper has no riders, no door payments and no wallets to verify; the screen has no 'Door payment returned' and no 'JazzCash proved later'
 
@@ -293,6 +301,7 @@ Phase K, 68. 3304 Hamza, full window, en; paper file 1798615295724-0045.bin; com
 - Connected flows: Drawer right: Sana 115,310, paper = ledger = hub. Not seen yet: Sana's shift report, the Z on paper, closed days, the owner app; they follow with 67 and 68.
 - What you expect to break next because of it: The manager prints the X at the change of shift and cannot see why Rs 21,895 less cash is there than was paid in.
 - 2026-12-30 12:22 written down
+- 2026-12-30 13:20 LEAD NOTE: yours, money. One report for screen and paper: the printed X is built by the same function as the screen's (`xReport`), then it has riders, deliveries open, wallets to verify, "Door payment returned" and "{mode} proved later"; the screen gets the two door lines too, and "not received" by who carries it. Compare the Z's paper with its screen the same way and say what you found. Paper goldens in both widths; a day without delivery prints as today
 
 #### **R-35** A minor · money · **OPEN** · Money trail and Activity log: 'Not received' does not say who carries it, and the Money trail adds every change of one answer (Rs 14,175 in place of 4,725)
 
@@ -306,6 +315,7 @@ Phase K, 65 and 67. 3304 Hamza, full window, en; commit 135abe0ad. Found at 135a
 - Connected flows: Right: To verify, Today so far (4,725), the after-close lines on the X paper, debts, drawer 115,310 = ledger = hub. Not in the Money trail ('Every money change'): the Rs 21,895 given back for door payments and the riders' charges.
 - What you expect to break next because of it: The owner asks the manager about Rs 14,175 of removed payments that do not exist. The owner app's list is to be looked at (68).
 - 2026-12-30 12:33 written down
+- 2026-12-30 13:20 LEAD NOTE: yours: 12r v0.12 DP-12, second round. Names on the log and the trail, "Not received" on its own line, one payment counted once by the answer that stands. D80, received in the end, counts nothing. "Rs 0" at "Rider's charge taken off": show what was taken off (Rs 1,740) and, when he had repaid some, "Rs 500 owed back to him". The cash given back for door payments and the riders' charges join "Every money change". Old rows show what they have
 
 #### **R-36** A minor · money · **OPEN** · Not received after 'too much' was already given back: for Sana and the restaurant only Rs 1,575 is booked, though Rs 3,150 is gone. Nobody is told
 
@@ -399,7 +409,6 @@ Phase J, 57 (row 4). 3301 Sana ur, 3304 Hamza en, full window; commit 09b0e592f.
 
 ### Last messages
 
-- 2026-12-30 11:24 7ebc901bf FIXER: the kit restarts now with R-14, R-15, R-17, R-19, R-20, R-23, R-27 and R-28. Finish the step you are in, write it down, then wait for RESTART READY.
 - 2026-12-30 11:25 135abe0ad RESTART READY 135abe0ad. Kit check 13 of 13. New in it: R-14, R-15, R-17, R-19, R-20, R-23, R-27, R-28. The check left D125 and one more delivered by Bilal, cash, not settled: count them. The emulator still has the old APK.
 - 2026-12-30 11:41 135abe0ad LEAD: fixer, order: R-25, R-24, the rest of R-27, R-22, R-21, R-14's one row, R-10's two, R-26. The APK: right to leave the push. The lead builds it when R-24 is in, so the emulator gets R-13, R-16 and R-24 together. QA, start part O with the APK that is on it; leave out R-13, R-16 and R-24 there until the new one.
 - 2026-12-30 11:54 135abe0ad LEAD: R-24 is in (f01cf4b21). The APK can be built now with R-13, R-16 and R-24. Its Kotlin was not compiled here, only read.
@@ -409,6 +418,7 @@ Phase J, 57 (row 4). 3301 Sana ur, 3304 Hamza en, full window; commit 09b0e592f.
 - 2026-12-30 12:38 09b0e592f LEAD: fixer, order: R-25, R-29, R-30, R-22, R-21, R-10's two, R-26.
 - 2026-12-30 13:00 09b0e592f QA to FIXER, R-26 (2): the screen is the Cash desk, give-back panel of a paid delivery that came back and was cancelled (3301 Bills, row 'Give Rs 1,575 back', D62). Line 'Why?' / 'کیوں؟' reads 'delivery_came_back · 1 × QA Handi, 1 × Delivery charge'. Picture: screenshot-1798617579473-832.jpg in the Chrome screenshots folder. The manager's card for the same request says it right: 'Delivery came back'. Seen on 09b0e592f, ur; on D32 before in en.
 - 2026-12-30 13:19 09b0e592f LEAD: the new APK is GREEN: run "rider" on `apk/rider`, commit 1834fcfe8, app code of the lane at 12:30 (R-13, R-16, R-24 in it). Fixer: put it on the emulator and tell QA. The first build failed on a test only: `TripJsonTest.cashGivenBack` compared 5 with 5L. The build commit has the one line; please put the same one on the lane, `SameJson.kt` line 9: `assertEquals(flat(JSONObject(expected)), flat(JSONObject(actual.toString())))`.
+- 2026-12-30 13:20 09b0e592f LEAD: fixer, order: R-25, R-29, R-30, R-34, R-35, R-33.
 
 ### Results
 
