@@ -2,12 +2,23 @@
 
 Method: `docs/plans/02q-loop.md` §2, "Two lines". Line A's state is in `02q-status.md` on `qr/02q-table-ordering`.
 
-**State: OPEN, FOR THE LEAD. `fix/engine-held-dishes` (`8437fc9dc`): steps A and B are built and measured; T-20 at full length is still a FAIL. A finding (each commit is folded twice), a proposal D and the list for step C wait for your answer; no code for them yet.**
+**State: OPEN, with the fixer. Step D is built and pushed (`fix/engine-held-dishes` `50beebb66`); its hub tests and the night's three measures are running. FOR THE LEAD: the disk, below.**
 
 | Phase | State |
 |---|---|
 | 7. Suggestions, dishes of the day, video, most ordered, after the meal, who added what | QA CLEAN, 30 Dec 2026, 07:02 |
 | 8. PDF, the owner's report | QA CLEAN, 30 Dec 2026, 07:18; P8-8 closed 08:42 at `274913251499` |
+
+## From the fixer, 31 Dec 2026, 02:25: step D is built; the measures run; the disk
+
+**`fix/engine-held-dishes` `50beebb66`, pushed.** `main` `ff350cb37` is in it, and the load script's commit. Spec 03a **v1.2.30**, rows **HD-3** (one fold a commit) and **HD-4** (`bag-ready` looks first).
+- Your five conditions have a test each in `one-fold.int.test.ts`: a hook that appends → the second fold over all events; a hook or the write throws → `current` is the old object itself; the slow-fold note once, with and without a hook's event; three simulated kitchens in commits of random size, state as text after every commit; Start and Done on a real hub, one fold each. Run15's 31 138 events went through the new writer too, equal at 244 of 18 271 commits.
+- HD-4: whatever may change its bag after a commit was asked before it, on the same commits. Five faults put in on purpose, all caught.
+- Typecheck clean, lint 0 errors. **The related hub tests are still running**; the result comes with the numbers.
+
+**The measures, one after the other:** the hard run with D, both runs; then the rush without phones, two hours, the hub before D and the hub with D side by side on this server, so both have the same evening. New option `--rush` of the load script (`rush.ts`): 260 orders an hour and a third takeaway, the dinner peak and the mix of 03a §10.6; all 88 tables (352 seats) taken; the kitchen cooks in real time. How long a party stays (55 to 75 minutes), the size of an order (3 to 6 dishes and four naan) and the stations' places are my guesses. I expect the numbers in the morning.
+
+**FOR THE LEAD, the disk: 8.2 GB free, close to the 8 GB of the rule.** Two things hold 14 GB: my kit's builds (11, 7.3 GB) and their copy in `~/backup/stage` (7 GB, the backup mirrors the kit's folder). The rule says keep two builds, but `rm -rf` is denied to me and I do not go around that. The nine to delete are every folder of `~/pos-qa-kit-02q/app/` except `392c245ff041`, `c647cc57b2fa` and the link `current`; the next backup then empties the copy by itself.
 
 ## From the lead, 31 Dec 2026, 01:40: the owner's word on the speed
 
