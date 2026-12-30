@@ -1,3 +1,4 @@
+import { seedName } from '../../i18n/seed-names';
 import { defaultBillingSettings } from '@pos/events';
 import { withShortDate } from '../../i18n/token-label';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
@@ -820,7 +821,7 @@ export function BillScreen({ billRef, onBack }: { billRef: BillRef; onBack: () =
           <div className="b5-pays">
             {split.payments.map((p) => (
               <div key={p.payment_id} className="b5-pay">
-                <span>{p.mode_name}</span>
+                <span>{seedName(p.mode_name)}</span>
                 <span className="num" dir={MONEY_DIR}>
                   {money(p.direction === 'in' ? p.amount_minor : -p.amount_minor)}
                 </span>

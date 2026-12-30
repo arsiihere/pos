@@ -19,7 +19,7 @@ const PDI = '⁩';
 describe('[05 v1.0.80 QA19-17] the Urdu counter', () => {
   it('the clean dialog and the receipt\'s printer line are Urdu', () => {
     setLanguage('ur');
-    expect(fill(t('clean.title'), { table: 'T4 + T5' })).toBe(`${FSI}T4 + T5${PDI} صاف کر دیں؟`);
+    expect(fill(t('clean.title'), { table: 'T4 + T5' })).toBe(`کیا ${FSI}T4 + T5${PDI} صاف ہو گئی؟`);
     expect(t('clean.body')).toBe('میز خالی ہو جائے گی۔');
     expect(fill(t('clean.anyway_body'), { table: 'T4' })).toBe(`پھر بھی صاف کریں؟ اس کا آرڈر اس کی سکرین پر ڈرافٹ رہے گا۔ ${FSI}T4${PDI} خالی ہو جائے گی۔`);
     expect(fill(t('billing.print.printed'), { printer: 'Counter printer' })).toBe(`${FSI}Counter printer${PDI} پر پرنٹ ہو گیا`);

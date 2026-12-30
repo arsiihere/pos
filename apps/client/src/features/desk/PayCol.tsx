@@ -400,7 +400,7 @@ export function PayCash(p: CashProps) {
                 <Money m={minorOf(change)} />
               </div>
               <div className="dk-give">
-                {dt('pay.notes')}{' '}
+                {change > 0 && <>{dt('pay.notes')} </>}
                 {breakdown(change).map(([v, c]) => (
                   <Chip key={v}>{`${c} × ${v.toLocaleString('en-US')}`}</Chip>
                 ))}

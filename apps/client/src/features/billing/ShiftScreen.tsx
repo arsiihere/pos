@@ -1,3 +1,4 @@
+import { seedName } from '../../i18n/seed-names';
 import { named } from '../suppliers/format';
 import { currencyExponent } from '@pos/domain';
 import { defaultBillingSettings } from '@pos/events';
@@ -506,7 +507,7 @@ function Takings({ shift, money, handovers, onSettle }: { shift: ShiftView; mone
                 <BIco name={x.mode_id === 'card' || /card/i.test(x.mode_name) ? 'card' : 'wallet'} />
               </span>
               <span>
-                <b>{x.mode_name}</b>
+                <b>{seedName(x.mode_name)}</b>
                 <span>{countOf(x)}</span>
               </span>
               <span className="a">{money(net(x))}</span>
@@ -534,7 +535,7 @@ function Takings({ shift, money, handovers, onSettle }: { shift: ShiftView; mone
                 <BIco name="cash" />
               </span>
               <span>
-                <b>{x.mode_name}</b>
+                <b>{seedName(x.mode_name)}</b>
                 <span>{countOf(x)}</span>
               </span>
               {/* B23: no cash sum before the count; the hub sends null. E2E E-5: in_minor is already the applied amount
@@ -591,7 +592,7 @@ function Takings({ shift, money, handovers, onSettle }: { shift: ShiftView; mone
 function pettyTitle(p: Pick<ShiftPetty, 'kind' | 'category_name' | 'advance_staff_name' | 'supplier'>): string {
   // ⚠️ 14 v0.3 (row M-1): a supplier's entry names the supplier, never an empty category
   if (p.supplier !== undefined) return fill(t(p.supplier.undoes_entry_id !== null ? 'kh.shift.undo_of' : p.kind === 'out' ? 'kh.shift.paid_to' : 'kh.shift.back_from'), { name: named(p.supplier.name) });
-  const cat = p.category_name ?? '';
+  const cat = seedName(p.category_name ?? '');
   if (p.kind === 'advance') return fill(t('billing.shift.advance_settled'), { name: p.advance_staff_name ?? '—' });
   return fill(t(p.kind === 'out' ? 'billing.shift.petty_out' : 'billing.shift.petty_in'), { category: cat });
 }

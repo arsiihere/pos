@@ -93,6 +93,12 @@ describe('[owner 2026-12-30] Urdu for every staff text', () => {
     expect(said('billing.desk.asked_mode')).not.toBe(said('billing.desk.ret.paid_by'));
   });
 
+  it('QA P9-53: a rider short of money owes it: never the words of what we owe a supplier', () => {
+    expect(UR['dc.owes_short']).toContain('کے ذمے');
+    expect(UR['dc.owes_short']).not.toContain('دینے ہیں');
+    expect(UR['kh.we_owe']).toContain('دینے ہیں');
+  });
+
   it('every Urdu text keeps the {places} of the English one', () => {
     // these take other places, which their code fills too: Urdu says all before the rest, no weekday, and the item
     const own = ['pj.left_of', 'audit.date', 'inventory.entry.count_first'];

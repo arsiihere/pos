@@ -24,3 +24,5 @@
 }
 /* QA P9-47: an amount is written from the left, so in Urdu it began at the left of its column, away from its head */
 [dir="rtl"] .pos-list--out > .pos-list__row > :not(.pos-list__name) { text-align: right; }
+/* QA P9-50: "5 کلو" is read from the right */
+.pos-list__num.num--line:lang(ur) { direction: rtl; }

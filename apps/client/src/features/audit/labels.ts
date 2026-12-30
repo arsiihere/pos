@@ -1,3 +1,4 @@
+import { seedName } from '../../i18n/seed-names';
 import { AUDIT_ACTIONS, GUEST_ACTOR_ID, VOID_REASON_CODES, type AuditAction } from '@pos/domain';
 import { isWeighed, itemText, type QtyLine } from '../../i18n/line-qty';
 import { t, type MessageKey } from '../../i18n';
@@ -261,6 +262,8 @@ const OUTCOME: Record<string, { tone: AuditTone; icon: AuditIconName }> = {
   resumed: { tone: 'ok', icon: 'clock' },
   available: { tone: 'ok', icon: 'check' },
   unavailable: { tone: 'danger', icon: 'x' },
+  full: { tone: 'mute', icon: 'undo' },
+  corrections: { tone: 'mute', icon: 'undo' },
 };
 
 export const OUTCOMES: readonly string[] = Object.keys(OUTCOME);
@@ -393,7 +396,7 @@ export function targetOf(e: AuditEntryView, detail: Record<string, unknown> = de
   const bill = billText(e.bill_identifier ?? null);
   const table = (PAYMENT_ACTIONS.has(e.action) ? bill : null) ?? e.table_name ?? e.table_code ?? bill;
   // ⚠️ 05 v1.0.50 QD-13 (R3-21): an advance names its recipient
-  const method = PAYMENT_ACTIONS.has(e.action) ? (e.payment_mode_name ?? null) : (e.advance_staff_name ?? null);
+  const method = PAYMENT_ACTIONS.has(e.action) ? (e.payment_mode_name == null ? null : seedName(e.payment_mode_name)) : (e.advance_staff_name ?? null);
   // ⚠️ 05 v1.0.81 QA21-9: a void / removal row names its item (the hub's `item_name`): "T9 · Garlic Naan ×1"
   const item = typeof detail['item'] === 'string' ? detail['item'] : (e.item_name ?? null) !== null ? e.item_name! : typeof detail['device_name'] === 'string' ? detail['device_name'] : method;
   const units = typeof detail['units'] === 'number' ? detail['units'] : null;

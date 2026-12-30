@@ -1,3 +1,5 @@
+import { compReasonText } from '../../staff/orders/actions/comp-reasons';
+import { seedName } from '../../../i18n/seed-names';
 import { useEffect, useState, type ReactNode } from 'react';
 import { usePhone } from '../../../app/phone';
 import { AppBar } from '../../../components/AppBar';
@@ -197,10 +199,10 @@ function DayBody({ data }: { data: FoodCostDay }) {
               {group.rows.map((c) => (
                 <div key={c.order_item_id} className="pos-list__row">
                   <span className="pos-list__name">
-                    <strong>{c.name}</strong>
+                    <strong>{seedName(c.name)}</strong>
                     <span>{fill(t('food_cost.units'), { n: String(c.units) })}</span>
                   </span>
-                  <span>{c.reason_code}</span>
+                  <span>{c.reason_code === null ? null : compReasonText(c.reason_code)}</span>
                   <span>{c.consumed_by_name ?? ''}</span>
                   <span className="pos-money">{moneyText(c.cost_minor)}</span>
                 </div>
@@ -222,7 +224,7 @@ function DayBody({ data }: { data: FoodCostDay }) {
               {group.rows.map((v, i) => (
                 <div key={i} className="pos-list__row">
                   <span className="pos-list__name">
-                    <strong>{v.name}</strong>
+                    <strong>{seedName(v.name)}</strong>
                     <span>{fill(t('food_cost.units'), { n: String(v.units) })}</span>
                   </span>
                   <span className="pos-money">{moneyText(v.cost_minor)}</span>
@@ -241,7 +243,7 @@ function DayBody({ data }: { data: FoodCostDay }) {
             {data.returned.map((r, i) => (
               <div key={i} className="pos-list__row">
                 <span className="pos-list__name">
-                  <strong>{r.name}</strong>
+                  <strong>{seedName(r.name)}</strong>
                   <span>{fill(t('food_cost.units'), { n: String(r.units) })}</span>
                 </span>
                 <span>{returnReasonLabel(r.reason_code)}</span>
@@ -291,7 +293,7 @@ function ItemRow({ row }: { row: FoodCostItemRow }) {
   return (
     <div className="pos-list__row" data-item={row.item_id ?? row.deal_id}>
       <span className="pos-list__name">
-        <strong>{row.name}</strong>
+        <strong>{seedName(row.name)}</strong>
         {row.status !== 'costed' && <Chip tone="warn">{t(row.status === 'partial' ? 'food_cost.status.partial' : 'food_cost.status.no_recipe')}</Chip>}
       </span>
       <span className="pos-list__num">{row.units_sold}</span>

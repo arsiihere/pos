@@ -816,8 +816,8 @@ describe('[05 v1.0.43 DU-19] petty cash, advance, drawer, cash drop (PettySheet,
   it('Urdu: petty cash from the Urdu table', async () => {
     setLanguage('ur');
     await desk();
-    await tap('چھوٹا خرچ', '.dk-dock');
-    expect(txt('.tk-sheet__h h2')).toBe('چھوٹا خرچ');
+    await tap('پیٹی کیش', '.dk-dock');
+    expect(txt('.tk-sheet__h h2')).toBe('پیٹی کیش');
     expect($$('.tk-sheet .dk-seg button').map((b) => b.textContent)).toEqual(['کیش نکالا', 'کیش ڈالا', 'عملے کو ایڈوانس']);
   });
 });

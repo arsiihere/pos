@@ -386,6 +386,7 @@ export function reasonText(reason: string | null | undefined, card: { kind_label
   if (card?.kind_label_key.startsWith('alert.petty_cash.') === true && reason === 'drop') return t('alert.petty_cash.reason.drop');
   // ⚠️ 05 v1.0.47 QA-7 (F31): an advance's reason `advance` → "Advance"
   if (card?.kind_label_key.startsWith('alert.petty_cash.') === true && reason === 'advance') return t('alert.petty_cash.reason.advance');
+  if (card?.kind_label_key.startsWith('alert.petty_') === true && reason === 'settle') return t('alert.petty_cash.reason.settle');
   // ⚠️ 14 v0.3 P-24: a supplier's payment carries its fixed category; nobody typed it as a reason
   if (card?.kind_label_key.startsWith('alert.petty_cash.') === true && reason === SUPPLIER_PAYMENT_CATEGORY) return null;
   const at = reason.indexOf(': ');
@@ -553,7 +554,9 @@ export function closedText(
       if (!approved && !rejected) return t('alerts.closed.closed');
       const name = c.by_name ?? null;
       if (name === null) return t(approved ? 'answer.done_approved' : 'answer.done_rejected');
-      const time = c.at === undefined ? '' : timeText(c.at, utcOffsetMs);
+      // P9-51: no time known, no word for it ("Hamza نے پر رد کیا")
+      if (c.at === undefined) return fill(t(approved ? 'alerts.result.approved_by' : 'alerts.result.rejected_by'), { name });
+      const time = timeText(c.at, utcOffsetMs);
       return fill(t(approved ? 'alerts.closed.approved' : 'alerts.closed.rejected'), { name, time }).trim();
     }
     case 'withdrawn':

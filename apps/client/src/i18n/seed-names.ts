@@ -1,0 +1,20 @@
+import { t, language } from '.';
+
+// Urdu round (QA P9-50): a way to pay, a petty cash category and a reason are data the owner can rename; the hub keeps
+// the name as it was typed. The names the system itself puts in at the start read in Urdu; any other stays as typed.
+const URDU: Readonly<Record<string, string>> = {
+  Cash: 'کیش',
+  Card: 'کارڈ',
+  JazzCash: 'جاز کیش',
+  Easypaisa: 'ایزی پیسہ',
+  Supplies: 'سامان',
+  Utilities: 'یوٹیلیٹی بل',
+  Transport: 'رکشہ / پیٹرول',
+  'Staff advance': 'عملے کو ایڈوانس',
+  Other: 'دیگر',
+  'Supplier payment': 'سپلائر کو ادائیگی',
+};
+export function seedName(name: string): string {
+  if (name === 'Delivery charge') return t('delivery.item.default_name');
+  return language() === 'ur' && Object.hasOwn(URDU, name) ? URDU[name]! : name;
+}
