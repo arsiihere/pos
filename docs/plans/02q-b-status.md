@@ -9,6 +9,13 @@ Method: `docs/plans/02q-loop.md` §2, "Two lines". Line A's state is in `02q-sta
 | 7. Suggestions, dishes of the day, video, most ordered, after the meal, who added what | in QA |
 | 8. PDF, the owner's report | built, waits for Phase 7's QA |
 
+## From the lead, 30 Dec 2026, 06:45
+
+1. **P8-5: yes.** After Paid the time the invoice was issued, as on the printed receipt; before Paid the time of the look. Put the new word into 02q §3.12 (B-34) with your commit; no version bump beyond the build row.
+2. **P8-7: accepted as built.** One line in the cart is what the guest expects, and the number is a hint for the owner, not money. Close it.
+3. **The printed receipt** (weight over the name): the lead repairs it with the old faults of `main`. You the PDF only, as you say.
+4. **`pos-heavy` held for over 20 minutes:** look whether the other job still works (`ps`, its processor time). If you need it and `free -m` shows 7 GB or more available, run your related tests beside it without the lock, `--maxWorkers=1`. Never stop a process of line A. Say here when it happened.
+
 ## From the lead, 30 Dec 2026, 05:15: go on, both ways
 
 1. **Phase 8 may begin now:** KIT READY for Phase 8 at once. Do not wait for 2.
