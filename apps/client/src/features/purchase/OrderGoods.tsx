@@ -38,7 +38,7 @@ type View = { k: 'order' } | { k: 'item'; id: string } | { k: 'send' };
 export function OrderGoods({ start = 'order', onBack, onCame = null }: { start?: 'order' | 'orders'; onBack: () => void; /** O-12: "It came" opens Receive with it; null = this person receives nothing */ onCame?: ((order_id: string) => void) | null }) {
   const [page, setPage] = useState(start);
   const [at, setAt] = useState<OrderAt | null>(null);
-  if (page === 'orders') return <OrdersPage at={at} onBack={start === 'orders' ? onBack : () => setPage('order')} onOrder={() => setPage('order')} />;
+  if (page === 'orders') return <OrdersPage at={at} {...(start !== 'orders' && { backLabel: po('back') })} onBack={start === 'orders' ? onBack : () => setPage('order')} onOrder={() => setPage('order')} />;
   return <Goods onBack={onBack} onOrders={(one) => (setAt(one ?? null), setPage('orders'))} onCame={onCame} />;
 }
 

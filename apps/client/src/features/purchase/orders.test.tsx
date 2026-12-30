@@ -844,6 +844,18 @@ describe('the orders (picture 52)', () => {
     expect(say('.inv-bar__back')).toBe('Inventory');
     expect(went).toEqual(['42']);
   });
+  it('[QA P8B-35] reached from "Order goods", the way back says so', async () => {
+    list();
+    await open();
+    await tap('See the orders');
+    await tap('Told by phone');
+    await tap('Finished');
+    expect(document.querySelectorAll('[role="tab"]')).toHaveLength(4);
+    expect(say('.inv-bar__back')).toBe('Order goods');
+    await click('.inv-bar__back');
+    expect(say('.inv-bar__back')).toBe('Inventory');
+    expect(find('See the orders')).toBeDefined();
+  });
   it('[QA P8B-32] phone: the open order is finished, here or on another device: its page stays, never an empty one', async () => {
     list();
     small = true;

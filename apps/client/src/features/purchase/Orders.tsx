@@ -97,7 +97,7 @@ export interface OrderAt {
   late: boolean;
 }
 
-export function OrdersPage({ at = null, onBack, onOrder }: { at?: OrderAt | null; onBack: () => void; onOrder: () => void }) {
+export function OrdersPage({ at = null, backLabel, onBack, onOrder }: { at?: OrderAt | null; /** where `onBack` goes; Inventory when not said */ backLabel?: string; onBack: () => void; onOrder: () => void }) {
   const { phone, permissions } = useShell();
   const reads = usePurchaseReads();
   const [tab, setTab] = useState<Tab>(at?.late === true ? 'late' : 'way');
@@ -156,7 +156,7 @@ export function OrdersPage({ at = null, onBack, onOrder }: { at?: OrderAt | null
       />
     );
   return (
-    <Page key="orders" title={po('orders')} {...(onOne && { backLabel: po('orders') })} onBack={onOne ? () => setPicked(null) : onBack} right={permissions.allowed('order-stock') ? <button type="button" className="kh-new" onClick={onOrder}>+ {po('back')}</button> : undefined}>
+    <Page key="orders" title={po('orders')} {...(onOne ? { backLabel: po('orders') } : backLabel !== undefined && { backLabel })} onBack={onOne ? () => setPicked(null) : onBack} right={permissions.allowed('order-stock') ? <button type="button" className="kh-new" onClick={onOrder}>+ {po('back')}</button> : undefined}>
       <div className={`kh og-pg og-orders${picked === null ? '' : ' has-one'}`}>
         <div className="og-tabs" role="tablist">
           {(['way', 'late', 'not', 'done'] as const).map((k) => (
