@@ -64,11 +64,12 @@ No bug marked "looks" was left open from 8A or 8B: all of P8B-01 to P8B-48 and 8
 | P9-18 | A, older page, Urdu | CLOSED on build 4 | "Full 1 kg" was torn in the Urdu line of a stock item: the number at one end, the unit at the other. A weight is one piece with its unit now, also in the "Add" sheet |
 | P9-19 | A, older page, looks | CLOSED on build 4 | The head of the Stock page at 390, in both languages: the day and the menu version lay over each other and pushed "More" off the screen. They stand under the title now |
 | P9-20 | A, 9 and 8C (§8.1; 15 S-13, S-14), MAJOR | CLOSED on build 4 | At 800 px the owner app's menu leaves 472 px, and two columns broke the names inside words. Up to 1000 px there is one column, and a day of "Last 14 days" opens on a page of its own as on the phone. The fixer found the same on "Suppliers compared"; Money in stock got the same rule. All 23 owner pages were looked at at 800 in both languages: no other broken word |
-| P9-21 | A, older page and the pages of 8C and 9 | READY-TO-RETEST, build 5 | The second tap of a quick double tap on Save fell on the button that stood there on the next page. For 0.7 s after a Save that brings another page its buttons take no tap; the page still scrolls |
-| P9-22 | A, older pages (Manager tools at 390), MAJOR | READY-TO-RETEST, build 5 | The report of a closed day and the Activity log could not be read on a phone. By layout only, at 760 px and below (the lead's ruling); the Urdu line height of the Manager tools cards up to 1000 px (the lead, 2026-12-30) |
-| P9-23 | A, 9 (C-26), looks | READY-TO-RETEST, build 5 | Wrapped Urdu lines of "Close the day" ran into each other on a phone |
-| P9-24 | A, 8A (O-9, O-17), MAJOR | READY-TO-RETEST, build 5 | A double tap on Print could make the order without a paper: the second tap fell on "Finished", and the print was sent only after the text had been read. It goes out with the hub's answer now, once, also when the page is left. A paper that did not print is said, by a toast on another page; no printer set up is no longer called "Sent to the printer" |
+| P9-21 | A, older page and the pages of 8C and 9 | CLOSED on build 5 | The second tap of a quick double tap on Save fell on the button that stood there on the next page. For 0.7 s after a Save that brings another page its buttons take no tap; the page still scrolls |
+| P9-22 | A, older pages (Manager tools at 390), MAJOR | CLOSED on build 5 | The report of a closed day and the Activity log could not be read on a phone. By layout only, at 760 px and below (the lead's ruling); the Urdu line height of the Manager tools cards up to 1000 px (the lead, 2026-12-30) |
+| P9-23 | A, 9 (C-26), looks | CLOSED on build 5 | Wrapped Urdu lines of "Close the day" ran into each other on a phone |
+| P9-24 | A, 8A (O-9, O-17), MAJOR | CLOSED on build 5 | A double tap on Print could make the order without a paper: the second tap fell on "Finished", and the print was sent only after the text had been read. It goes out with the hub's answer now, once, also when the page is left. A paper that did not print is said, by a toast on another page; no printer set up is no longer called "Sent to the printer" |
 | P9-25 | older page (05, My shift) | later, the Urdu task | Half English in the Urdu app. The lead: missing Urdu on older pages is a task of its own, right after 8C and 9 (`urdu-staff-texts.md`) |
+| P9-26 | A, 9 (C-9, t-51), looks | READY-TO-RETEST, build 6 | A form that was changed and then deleted while it was filled still said "send again" above "no longer used" |
 
 Checks: failing tests first (domain and cloud); typecheck; lint; 104 tests of purchase, stock money, ordering and the page. Open decisions: none, the next is D-13.
 
@@ -79,6 +80,8 @@ Build 2 (`1b4f332c7`, P9-02 to P9-05): failing tests first; typecheck; lint; the
 **Build 4, 2026-12-30** (P9-16 to P9-20): failing tests first; typecheck; lint; the whole client suite 6,577, after it only two lines of CSS with 52 tests; the cloud's forms 18; browser files 08, 14, 15 and 17, 63 passed; the owner app's own browser files, four sizes in both languages, 288 passed.
 
 **Build 5, 2026-12-30** (P9-21 to P9-24): failing tests first; typecheck; lint; the client suite 6,585; browser files 08, 14, 15, 17 and t1 day close on the tablet 54 passed, 05 (QA19, QA6 phone) on the kiosk 12 passed; the owner app's own browser files 288 passed.
+
+**Build 6, 2026-12-30** (P9-26, and `main` with PR #759, 03a v1.2.27): typecheck; lint; the engine 790; the hub's guest, print, kitchen, Pass, orders and forms tests 1,458; the browser files of the kitchen screen and the Pass 56 passed, of the forms 8. The kit's data stays, QR ordering stays off. **QA's last full round runs on this build.** Nothing else comes from `main` without the lead's word.
 
 **Known limit of P9-24, accepted by the lead:** a printer that is failing already, with papers waiting ahead of this one, does not try this one, so only the printer alert says it, as with the kitchen tickets.
 
