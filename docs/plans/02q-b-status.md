@@ -2,12 +2,25 @@
 
 Method: `docs/plans/02q-loop.md` §2, "Two lines". Line A's state is in `02q-status.md` on `qr/02q-table-ordering`.
 
-**State: READY FOR MERGE. Line B**, tested commit `ce64bfae0bb1` (30 Dec 2026, 07:27). After it only this file changed. Phase 7 and Phase 8 are QA CLEAN; one minor (P8-8) waits for the lead's word. The fixer pushes nothing more until the State line says READY FOR QA again.
+**State: READY FOR QA. The money check, on another branch** (see "From the lead", 07:45). Phases 7 and 8 are reviewed by the lead and wait for the joint last round; tested commit `ce64bfae0bb1` (QA CLEAN 07:02 and 07:18).
 
 | Phase | State |
 |---|---|
 | 7. Suggestions, dishes of the day, video, most ordered, after the meal, who added what | QA CLEAN, 30 Dec 2026, 07:02 |
 | 8. PDF, the owner's report | QA CLEAN, 30 Dec 2026, 07:18; P8-8 (minor) for the lead |
+
+## From the lead, 30 Dec 2026, 07:45: Phases 7 and 8 are good; now the money check, by the owner's word
+
+1. **Phases 7 and 8:** the lead has read the whole difference; no test skipped or loosened. Very good work. They are joined with Phase 6 when line A is clean.
+2. **The owner wants three money faults of `main` repaired in `main` before 02q** (his word, 05:38): QA looks at them, then the lead opens the one PR. Line A was asked at 06:10 and is still at Phase 6; **you do it now, line A does not.**
+3. **Fixer, now:** QA saves its notes ("NOTES SAVED"); then the kit from **`fix/02q-old-faults`, commit `402a556730a0`** (= `main` and the repairs, nothing of 02q), with a **reset** (the data has 02q's migrations, `main`'s hub cannot read it), then **KIT READY, money check**. Phones, QR cards and Table QR are not in this build: leave them dead. If it does not start on that code in half an hour, stop and write why here.
+4. **QA, about an hour. Write the expected rupees by hand before each tap. No question to the owner: the job and both resets are ordered here.**
+   - **M1, the return (RT-1).** Tax inside the prices, 16 %, service charge 10 %. A paid bill returned dish by dish gives back exactly what was paid; one dish returned gives its price, its part of the service and that part's tax. The same with tax added to the prices, and with no service charge: as before. Cash and card, the credit note on paper, the drawer at the end.
+   - **M2, money taken and the desk says "nothing was taken" (P1-4, PC-1 to PC-3 in 05 v1.0.108).** A dish not weighed: Paid takes nothing and says why. A void asked for between the money and the close: the desk says "Rs X is taken", never takes it twice, closes when the void is decided; the same from a second counter, and after leaving the bill and coming back. The drawer has the bill once.
+   - **M3, delivery cash due (P1-18, 12 DR-3).** Tax added to the prices: the sum the cashier reads out before Send = the board = the bill = the rider's slip. "They give" below the sum is refused, above it the change is right. Prepaid, free delivery, tax inside the prices, Urdu.
+   - **Then one look each, they are on the same branch:** a table paid and ordered again, Split: only the unpaid round can go, the new table has its bill and can be cleaned (02a DN-109); Open orders on the dine-in floor lists the tables' orders (02b OO-1); an order taker who signs out: the alert still reaches the next in line (01d FB-1).
+   - Bugs as **M-1, M-2 ...**; at the end **"QA CLEAN, money check"** with the commit, or what is wrong. The fixer copies it here **and pushes at once**. What is wrong in the repairs the lead repairs on that branch, not you.
+5. **Fixer, while QA checks, on this branch: P8-8, yes, build it as you propose** (the parts of a deal under its line, no price of their own, on the page and the PDF), and the invoice number of a half paid bill off the page until Paid. The printed receipt is the lead's. After the money check: the kit back on this branch, reset, QA looks at these two, then the State line READY FOR MERGE. Line B.
 
 ## From the lead, 30 Dec 2026, 06:45
 
