@@ -195,10 +195,11 @@ test('[02b LF-5] a low tablet (1000 x 528) with "Drinks first?" and "1 order not
     const dish = s.page.locator('.cart .ln').first();
     const seen = await dish.evaluate((el) => {
       const r = el.getBoundingClientRect();
-      const list = el.closest('.lines')!.getBoundingClientRect();
-      return Math.round(Math.min(r.bottom, list.bottom) - Math.max(r.top, list.top) - r.height);
+      const cart = el.closest('.cart')!;
+      const [top, bottom] = [cart.getBoundingClientRect().top, cart.querySelector('.cart__foot')!.getBoundingClientRect().top];
+      return Math.round(Math.min(r.bottom, bottom) - Math.max(r.top, top) - r.height);
     });
-    expect(seen, `${lang}: the first dish is whole in the list`).toBeGreaterThanOrEqual(-1);
+    expect(seen, `${lang}: the first dish is whole above the foot`).toBeGreaterThanOrEqual(-1);
     // the question scrolls inside the panel, both answers can be tapped, and Send has not moved
     for (const b of await ask.getByRole('button').all()) {
       await b.scrollIntoViewIfNeeded();

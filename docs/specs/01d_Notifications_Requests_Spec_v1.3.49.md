@@ -2,11 +2,12 @@
 
 ## The PIN words in Urdu — v1.3.49
 
-⚠️ Changed by v1.3.49 (30 Dec 2026, branch `fix/small-after-02q`; bug fix, found by the QA of 02q as S-2). On v1.3.48. Words only.
+⚠️ Changed by v1.3.49 (30 Dec 2026, branch `fix/small-after-02q`; bug fix, found by the QA of 02q as S-2, S-4). On v1.3.48. Client only.
 
 | Row | Change |
 |---|---|
 | PW-1 | §8: the title of the PIN box for approve and for reject, and the line "Approve and Reject ask for your PIN" on a void request, have Urdu words (`answer.pin_title_approve`, `answer.pin_title_reject`, `void.answer.pin_both`); they stood in English inside an Urdu request. Test: `i18n/dine-urdu.test.ts` |
+| LT-1 | §8.1, QA26-3, with 02b v1.0.73 LF-5: on a low tablet (≥ 761 px wide, ≤ 640 px tall) the dine-in order panel never keeps the alert cards' room at its top; a card lies over the panel's top, as it did there already, and nothing moves. Was: decided by whether the panel happened to fit. Test: e2e `02b-small-fit.spec.ts`, `02b-qa25t-layout.spec.ts` |
 
 ## A closed request never comes back — v1.3.48
 

@@ -186,18 +186,18 @@ html[data-kb="up"] .pu.staff.phone .ph-band:not(:has(> .abns--phone > *, > .phon
    at 22 px / 1.15 stood in the row above) */
 [dir="rtl"] .dn-t--free .dn-t__n { margin-block-start: 10px; font-size: 17px; line-height: 1.9; white-space: nowrap; }
 
-/* ⚠️ 02b v1.0.73 LF-5 (QA S-4): the dine-in order on a low tablet (layout.ts LOW_QUERY): "Drinks first?" scrolls with the
-   dishes (Cart.tsx), and a lower head and foot leave them room; the foot with Send never leaves the screen */
+/* ⚠️ 02b v1.0.73 LF-5 (QA S-4): the dine-in order on a low tablet (layout.ts LOW_QUERY), as the takeaway's DN-B84: the
+   panel scrolls as one box — the head, the dishes, "Drinks first?" (Cart.tsx) — and its lower foot with Send stays in view */
 @media (min-width: 761px) and (max-height: 640px) {
+  .pu.staff .osc:not(.osc--tk) > .cart.cart { overflow-y: auto; overscroll-behavior: contain; scroll-padding-bottom: calc(var(--cart-foot-h, 0px) + 8px); }
+  .pu.staff .osc:not(.osc--tk) > .cart.cart > :not(.cart__foot) { flex: none; }
+  .pu.staff .osc:not(.osc--tk) > .cart.cart > .lines { flex: 1 0 auto; min-height: auto; overflow: visible; }
   .osc:not(.osc--tk) > .cart > .cart__head { padding: 6px 16px 2px; }
-  .osc:not(.osc--tk) > .cart > .lines { overflow-y: auto; overscroll-behavior: contain; }
-  .osc:not(.osc--tk) > .cart > .lines > * { flex: none; }
   .osc:not(.osc--tk) > .cart > .lines > .lines__ask { padding: 4px 0 8px; }
-  .osc:not(.osc--tk) > .cart > .cart__foot { flex: none; gap: 8px; padding: 8px 16px 10px; }
+  .osc:not(.osc--tk) > .cart > .cart__foot { position: sticky; bottom: 0; z-index: 1; flex: none; gap: 8px; padding: 8px 16px 10px; background: var(--surface); }
   .osc:not(.osc--tk) > .cart > .cart__foot .ring { width: 40px; height: 40px; }
   .osc:not(.osc--tk) > .cart > .cart__foot .total strong { font-size: 26px; }
-  .osc:not(.osc--tk) > .cart > .cart__foot .btn { min-height: 44px; }
-  .osc:not(.osc--tk) > .cart > .cart__foot > .btn--primary { min-height: 48px; }
+  .osc:not(.osc--tk) > .cart > .cart__foot .btn { min-height: 48px; }
 }
 
 /* ⚠️ 02b v1.0.73 LF-6 (QA S-5): a weight and its unit stand on one row in the order, in the box "Sent" and in the
