@@ -433,6 +433,14 @@ describe('[12r R-11] the activity log names the order and the rider', () => {
     for (const r of rows) expect(r.at).toBe(r.want);
   });
 
+  // 04 v1.0.18 U-3, corrected (QA R-14): its delivered_at is the time of the OLD Came back (RC-9), nobody tapped then
+  it('[R-14] a corrected Came back carries no happened_at', async () => {
+    const k = await out();
+    ok(await cameBack(dispatcher(), k.order_id, k.trip_id));
+    ok(await h.call(dispatcher(), DELIVERED, { order_id: k.order_id, trip_id: k.trip_id, after_came_back: true }));
+    expect(db().prepare("SELECT json_type(detail_json, '$.happened_at') FROM audit_entries WHERE action = 'delivery_came_back_corrected' AND order_id = ?").pluck().all(k.order_id)).toEqual([null]);
+  });
+
   it('every row of the list, also one written before 12r', async () => {
     const o = await out();
     await placed();

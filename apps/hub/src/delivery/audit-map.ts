@@ -46,7 +46,9 @@ registerAuditAction('DeliveryCameBack', (e) => {
 registerAuditAction('DeliveryDelivered', (e) => {
   const p = e.payload as DeliveryDeliveredPayload;
   if (p.by !== 'desk') return null;
-  return { action: p.after_came_back === true ? 'delivery_came_back_corrected' : 'delivery_marked_by_desk', ...subject(e), order_id: p.order_id, detail: { trip_id: p.trip_id, happened_at: p.delivered_at } };
+  // a corrected one has the time of the old Came back (RC-9): nobody tapped then
+  if (p.after_came_back === true) return { action: 'delivery_came_back_corrected', ...subject(e), order_id: p.order_id, detail: { trip_id: p.trip_id } };
+  return { action: 'delivery_marked_by_desk', ...subject(e), order_id: p.order_id, detail: { trip_id: p.trip_id, happened_at: p.delivered_at } };
 });
 // ⚠️ 12r v0.9 RC-8: is the bag here; the note stays in delivery_texts
 registerAuditAction('DeliveryBagChecked', (e) => {
