@@ -13,7 +13,7 @@ Method: `docs/plans/02q-loop.md` §2, "Two lines". Line A's state is in `02q-sta
 
 The repair **`4c3266db4`** (03a v1.2.27, row LR-1), the script and the ZIP **`eb033bc88`**.
 
-1. **`main` has the fault, without any phone.** `packages/engine` was the same here as on `main`. A try with the load script's hub and staff only: 40 lines waiting at one station, then one staff order of 40 lines, 200 units. **Before: some 45 pauses in the next 28 seconds, the longest 551 ms, most of them 200 to 500. After: one, 109 ms, the order's own write.** (Longest of the loop's own meter: 1035 and 119 ms.)
+1. **`main` has the fault, without any phone.** `packages/engine` was the same here as on `main`. A try with the load script's hub and staff only: 40 lines waiting at one station, then one staff order of 40 lines, 200 units. **Before: 56 pauses of over 50 ms in the next 28 seconds, 40 of them 200 ms or more, the longest 551 ms. After: one, 109 ms, the order's own write.** (Longest of the loop's own meter: 1035 and 119 ms.)
 2. **The repair is your point 2 and no more:** in-flight lines read once per pass, a station packed once per instant, a group's lands once per instant. The values live in the pass's own context; nothing in the module, nothing on the state.
 3. **Proof that nothing else changed:**
    - `next-due-once.test.ts`: 3 600 comparisons on 30 random kitchens (slot and batch, capacity changes, late starts, held, pickup, served, voided, remade, abandoned, one large order each): the same next instant and the same drafts in the same order as the old tick, which stays in `packages/engine/test/tick-before`. Five faults put in on purpose turned it red.
