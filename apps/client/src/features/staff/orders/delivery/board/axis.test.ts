@@ -27,6 +27,19 @@ describe('[12 v1.5 §8 Board, DR-2] rider-lane time axis — window and ticks', 
     expect(laneTrack(lane(NOW + 10 * 60_000), w, NOW, 'wide', 620).leg).not.toHaveProperty('low');
   });
 
+  it('[12r QA R-38] orders stand beside each other: the tick of a delivered one and a carried date take more room', () => {
+    const w = axisWindow(NOW);
+    const stop = (token_label: string, done: boolean) => ({ order_id: token_label, token_label, promised_at: NOW + 5 * 60_000, late: false, done });
+    const at = (stops: ReturnType<typeof stop>[], px: number) => laneTrack({ out_at: NOW - 20 * 60_000, back_by: NOW + 30 * 60_000, behind: false, stops }, w, NOW, 'wide', px);
+    const px = (t: ReturnType<typeof at>, i: number) => (t.stops[i]!.pct / 100) * 900;
+    const t = at([stop('D240', true), stop('D241', false), stop('D242', false)], 900);
+    expect(px(t, 1) - px(t, 0)).toBeGreaterThanOrEqual(96); // "✓ D240" is 92 px wide
+    expect(px(t, 2) - px(t, 1)).toBeCloseTo(85.5); // the ordinary distance
+    const late = at([stop('D240 2026-12-30', false), stop('D241', false)], 900); // "D240 · Carried · 30 Dec"
+    expect(px(late, 1) - px(late, 0)).toBeGreaterThan(250);
+    expect(at([stop('D240 2026-12-30', false), stop('D241 2026-12-30', false)], 560).onAxis).toBe(false); // no room: in the row
+  });
+
   it('[12r QA R-38] a narrow track leaves out quarters until no label lies over another', () => {
     const w = axisWindow(NOW);
     for (const px of [280, 520]) {

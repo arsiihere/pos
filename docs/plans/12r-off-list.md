@@ -17,3 +17,5 @@ With the rider app switched off the counter works as on `main`, except these lin
 | R-38 | Delivery board, every width: On the road | A time label half behind the time now, two labels touching, the leaving time behind an order | Such a label is left out; the leaving time stands under the order |
 | R-38 | Delivery board on an upright tablet: the top bar | The alerts line lay under the first tab | It stands in the person menu, as on the Pass |
 | R-73 | A Send that was refused, or that the hub did not answer | The message went away after 4 seconds; "D230 cannot go: already on the road" did not say with whom | It stays until it is tapped away (another message shows over it for its seconds); "D230 cannot go: it is on the road with Bilal" |
+| R-38 | Delivery board, On the road, every width | A delivered order with its tick (or an order carried from an earlier day) lay partly under the next one | Orders stand beside each other; when the line has no room for all of them they stand in a row, as before |
+| R-38 | The Pass on a tablet: the person menu | The alerts line was nearly white on white | It has the menu's dark text |

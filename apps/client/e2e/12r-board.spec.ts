@@ -35,13 +35,14 @@ async function columns(page: Page): Promise<string[]> {
         const box = (e: Element) => e.getBoundingClientRect();
         const hit = (p: DOMRect, q: DOMRect) => p.left < q.right - 1 && q.left < p.right - 1 && p.top < q.bottom - 1 && q.top < p.bottom - 1;
         const legs = [...x.querySelectorAll('.dl-lane__t')].filter((l) => [...l.querySelectorAll('.dl-leg')].some((t) => [...l.querySelectorAll('.dl-stop, .dl-home')].some((m) => hit(box(t), box(m))))).length;
+        const marks = [...x.querySelectorAll('.dl-lane__t')].filter((l) => [...l.querySelectorAll('.dl-stop, .dl-home')].some((p, i, all) => all.slice(i + 1).some((q) => hit(box(p), box(q))))).length;
         const lowAll = [...x.querySelectorAll<HTMLElement>('.dl-bag .dl-nm, .dl-bag .dl-addr, .dl-bag__t em, .dl-g__h b')].filter((e) => (e.tagName !== 'EM' && e.scrollHeight > e.clientHeight + 1) || box(e).right > box(e.closest('.dl-bag') ?? x).right);
         const low = lowAll.map((e) => `${e.className || e.tagName} ${e.scrollHeight}>${e.clientHeight} ${(e.textContent ?? '').slice(0, 30)}`);
         const cut = [...x.querySelectorAll<HTMLElement>('.dl-bag, .dl-k, .dl-lane')].filter((c) => {
           const b = c.getBoundingClientRect();
           return b.left < r.left - 1 || b.right > r.right + 1;
         }).length;
-        return { name: x.className, left: r.left, right: r.right, top: r.top, bottom: r.bottom, width: r.width, cut, bags, over, chips, legs, low };
+        return { name: x.className, left: r.left, right: r.right, top: r.top, bottom: r.bottom, width: r.width, cut, bags, over, chips, legs, marks, low };
       }),
   );
   const view = page.viewportSize()!;
@@ -52,7 +53,7 @@ async function columns(page: Page): Promise<string[]> {
     expect(c.bottom).toBeLessThanOrEqual(view.height + 1);
     expect(c.bottom - c.top, `${c.name} is high enough`).toBeGreaterThan(300);
     expect(c.cut, `cards of ${c.name} cut at its side`).toBe(0);
-    expect({ narrowBags: c.bags, labelsOverEachOther: c.over, cutChips: c.chips, timesBehindAStop: c.legs, cutLines: c.low }, `${c.name} at ${view.width}`).toEqual({ narrowBags: 0, labelsOverEachOther: 0, cutChips: 0, timesBehindAStop: 0, cutLines: [] });
+    expect({ narrowBags: c.bags, labelsOverEachOther: c.over, cutChips: c.chips, timesBehindAStop: c.legs, ordersOverEachOther: c.marks, cutLines: c.low }, `${c.name} at ${view.width}`).toEqual({ narrowBags: 0, labelsOverEachOther: 0, cutChips: 0, timesBehindAStop: 0, ordersOverEachOther: 0, cutLines: [] });
   }
   for (const a of found) for (const b of found) if (a !== b) expect(a.right <= b.left + 1 || b.right <= a.left + 1, `${a.name} over ${b.name}`).toBe(true);
   return found.map((x) => x.name);
@@ -67,13 +68,15 @@ test('[12r R-38] the evening the board shows: ready, a long name, a lost bag, tw
   };
   for (const who of ['rider', 'rider2'] as const) await ok(request, owner, 'SetRiderAttendance', { attendance_id: ids.next(), rider_staff_id: PEOPLE[who].staff_id, present: true });
   const [a, b, c] = [await place(1, 'Hina', AREAS.lake.area_id), await place(2, 'Saad', AREAS.lake.area_id), await place(3, 'Omar', AREAS.old.area_id)];
+  const done = await place(9, 'Tariq', AREAS.lake.area_id);
   const trip = ids.next();
-  await ok(request, owner, 'DispatchTrip', { trip_id: trip, rider_staff_id: PEOPLE.rider.staff_id, order_ids: [a, b] });
+  await ok(request, owner, 'DispatchTrip', { trip_id: trip, rider_staff_id: PEOPLE.rider.staff_id, order_ids: [done, a, b] });
   await ok(request, owner, 'DispatchTrip', { trip_id: ids.next(), rider_staff_id: PEOPLE.rider2.staff_id, order_ids: [c] });
   // only a Came back from the rider's own phone leaves the bag to be looked for (RC-8)
   const p = riderPhone(d.hub, [PEOPLE.rider.staff_id]);
   const rider = new Person('rider', { token: p.token, device_id: p.deviceId, device_type: 'rider' }).open();
   await ok(request, rider, 'MarkDeliveryCameBack', { order_id: b, trip_id: trip, came_back_id: ids.next(), reason: 'refused' });
+  await ok(request, rider, 'MarkDeliveryDelivered', { order_id: done, trip_id: trip });
   await ok(request, owner, 'ConfirmBag', { order_id: b, trip_id: trip, here: false, note: 'He lost it' });
   Object.assign(o, { out: a, lost: b, ready: await place(4, 'Rania', AREAS.old.area_id), long: await place(5, LONG, AREAS.lake.area_id) });
   await place(6, 'Zara', AREAS.lake.area_id);
@@ -103,6 +106,14 @@ for (const lang of LANGS) {
       const [mark, first] = [(await page.locator('.top .tk-ctx').boundingBox())!, (await page.locator('.tabs-top a').first().boundingBox())!];
       expect(mark.x + mark.width <= first.x + 1 || first.x + first.width <= mark.x + 1, 'the mark and the first tab').toBe(true);
       expect(await page.locator('.top .tk-ctx').evaluate((el) => [...el.querySelectorAll('*')].filter((c) => c.getClientRects().length > 0 && c.getBoundingClientRect().right > el.getBoundingClientRect().right + 1).length)).toBe(0);
+      // …in words that can be read on the menu's light ground
+      await page.locator('.top .me').click();
+      const words = await page.locator('.tk-pop__alerts').evaluate((el) => [...el.querySelectorAll('.bind, .bind b, .bind .num')].map((x) => getComputedStyle(x).color));
+      const dark = await page.locator('.tk-pop__h b').evaluate((el) => getComputedStyle(el).color);
+      expect(words.length).toBeGreaterThan(1);
+      expect(new Set(words)).toEqual(new Set([dark]));
+      await attach(page, `Board_800_menu_${lang}`);
+      await page.keyboard.press('Escape');
       // the upright tablet can send: pick a bag, then the rider's button under Road
       await bag(page, o.ready).click();
       await expect(bag(page, o.ready)).toHaveAttribute('aria-pressed', 'true');
