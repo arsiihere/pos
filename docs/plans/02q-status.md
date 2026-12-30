@@ -33,9 +33,13 @@ What the fixer checked in git: `ffcbbe522` is on `main`, with #755 in it. The nu
 5. **Urdu dish names on paper:** known and decided (no Urdu on prints for now). Nothing to do.
 6. Merge `main` (`26ed7838c`) into the branch, then QA looks at S-1, S-2, S-3, the card's code and one ordinary card bill and part cash part card bill. **"QA CLEAN, small batch 2"** → I open the PR and ask the owner.
 
+## QA CLEAN, small batch 3, 31 Dec 2026, 01:12
+
+At `68a13e2381a5`, which is the branch's head. **Ready for the lead's PR.** S-7 and S-8 stay open, minor, for the lead to choose (below); QA did not see them on a build of `main` either.
+
 ## Small batch 3, QA's round, 31 Dec 2026, 00:58: S-4, S-5, S-6 closed; two older minors FOR THE LEAD
 
-At `68a13e2381a5`. The card bill is right (1,389, QA's own sum); Close the day opens and nothing stands in the way. **QA has not written "QA CLEAN" yet**: it asks first whether S-7 and S-8 are old. The fixer's answer to QA: yes, both, read in the code (not run on a build of `main`).
+At `68a13e2381a5`. The card bill is right (1,389, QA's own sum); Close the day opens and nothing stands in the way. QA asked first whether S-7 and S-8 are old. The fixer's answer to QA: yes, both, read in the code (not run on a build of `main`).
 
 | Bug | What | The fixer's word |
 |---|---|---|
