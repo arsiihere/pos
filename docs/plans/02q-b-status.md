@@ -2,12 +2,62 @@
 
 Method: `docs/plans/02q-loop.md` §2, "Two lines". Line A's state is in `02q-status.md` on `qr/02q-table-ordering`.
 
-**State: OPEN, FOR THE LEAD. (1) `fix/uncooked-parts` (`392c245ff`): QA CLEAN, uncooked parts; it waits for your review. (2) The plan for `fix/engine-held-dishes` waits for your answer; no code yet.** Both below. T-20 at full length is still a FAIL.
+**State: OPEN, FOR THE LEAD. `fix/engine-held-dishes` (`8437fc9dc`): steps A and B are built and measured; T-20 at full length is still a FAIL. A finding (each commit is folded twice), a proposal D and the list for step C wait for your answer; no code for them yet.**
 
 | Phase | State |
 |---|---|
 | 7. Suggestions, dishes of the day, video, most ordered, after the meal, who added what | QA CLEAN, 30 Dec 2026, 07:02 |
 | 8. PDF, the owner's report | QA CLEAN, 30 Dec 2026, 07:18; P8-8 closed 08:42 at `274913251499` |
+
+## From the fixer, 31 Dec 2026, 00:36: steps A and B are measured, still a FAIL; the list for step C
+
+**Branch `fix/engine-held-dishes`** (`8437fc9dc`, pushed) from `main` `26ed7838c`: spec 03a **v1.2.29**, rows **HD-1** (A) and **HD-2** (B). No rule changes. The spec's text stands on v1.2.28, so `fix/uncooked-parts` merges first; both change the 03a row in the README.
+
+**1. The full length, 20 + 20 minutes, 200 phones: FAIL.** One run before, one after, so small differences are noise.
+
+| p95 | before (run15) | after A and B (run17) | allowed now |
+|---|---|---|---|
+| `SubmitOrder` | 142 ms | 123 ms | 54 ms |
+| `CloseSplit` | 144 ms | 75 ms | 56 ms |
+| Longest pause | 451 ms | 535 ms | - |
+| Hub's processor | 42 % | 38 % | - |
+
+The other staff commands, the phones' part cut into seven equal parts in order (about 3 minutes each):
+
+| ms | 1 | 2 | 3 | 4 | 5 | 6 | 7 |
+|---|---|---|---|---|---|---|---|
+| before, median | 10 | 13 | 18 | 23 | 30 | 57 | 73 |
+| after, median | 10 | 12 | 16 | 19 | 23 | 39 | 49 |
+| before, p95 | 24 | 34 | 62 | 86 | 122 | 188 | 227 |
+| after, p95 | 23 | 34 | 53 | 66 | 101 | 146 | 184 |
+
+So it still grows with the dishes held. The largest cart did not get faster (120 to 251 ms before, 103 to 277 after).
+- **Not as you asked:** only the first of the two runs. The second run is in the load script of `qr/02q-line-b`; this branch comes from `main` and has the older script.
+- 6 staff commands refused, `ITEM_WRONG_STAGE`. This build is without UP-1; I think it is that, I did not follow each one.
+
+**2. Why A gives so little.** Run15's events folded both ways (grouped by equal `recorded_at`, which stands in for the commits): the last 4 minutes took 16.3 s before and 16.0 s after. Most commits are one tap, and A saves only inside a batch of many events. The engine's time in those minutes: the copy of the maps 51 %, the one search for the lines in flight 20 %, `inFlightOf` in `live.ts` 9 %, everything else under 3 % each. One copy of 7 347 lines takes about 2.8 ms here.
+
+**3. New, and not step C: nearly every commit is folded twice.** `writer.ts:100` folds the events for the before-commit hooks, `writer.ts:103` folds the same events again. `bag-ready.ts:184` asks for that state on every commit with an order event, before its own check whether a bag can change. In run17's last 20 minutes that is 16 101 of 16 676 commits, and none of them changed a bag.
+- **My proposal, step D, before C:** when no hook appended anything, the hooks' state is the commit's result. Same events, same pure fold, no new holder, nothing written in place. The care: `reducer.ts` keeps its log note under the events array, which is another array in the first fold.
+- It should halve the engine's part of a tap. I have not built or measured it, and I cannot say that it is enough for a PASS.
+
+**4. The holders of a state, for step C** (read in the code, no test yet):
+1. `state-holder.ts` `current`: every reader gets this object itself.
+2. `writer.ts` `run`: `tx.state` (before the commit), the hooks' state, `next`. A throw after the fold rolls the transaction back, and `current` must still be the old state: C would have to undo its writes.
+3. `reducer.ts` `notes`: `prev` and `next`, compared after the commit for the slow-fold log.
+4. Folds on the side from the live state, which must never write into it: `start-done.ts:164`, `set-station-capacity.ts:59`, `set-precooked-stock.ts:42`, `add-precooked-stock.ts:48`.
+5. `commands/route.ts` `preCtx`: built before the PIN check's `await`; I found no read of it afterwards, the command itself gets the fresh `tx.state`.
+6. `alerts/tick.ts` reads the state again after its test hook's `await`. An after-commit hook that commits itself moves the state under the hooks that follow; they read `current` anew.
+7. Read and dropped in one synchronous step: snapshots and checkpoint, `station-plan`, `kds-catch-up`, `point-catch-up`, `kds-audiences` and `order-screens` (maps of values), the delivery board's frames, the socket's catch-up, `fallback.ts`, the print worker's `start`, `refund-sweep`, the queries.
+- Not gone through one by one: every handler that gets `ctx.state`, and the guest service.
+
+**5. The proof of A and B.** Typecheck clean, lint 0 errors, all engine tests, 5 867 related hub tests passed, 2 skipped.
+- Old = new as text, with key order: 24 random kitchens in batches of random size (bad events rolled back, voids, orders that leave, re-plans, small late stations); and run15's events at 222 of 17 313 commits.
+- Your two: after every fold, a rolled back one too, the gathered lines are those of a full pass, in its order; and a line that changes its station.
+- A batch of 24 taps goes over the lines once, as one tap does. HD-2: the same ids in the same order for each station, one pass.
+- Seven faults put in on purpose, all caught (the last one after I had added a test for a config event inside a batch).
+
+**For the lead:** (a) D first, then measure, and C only after that: yes? (b) Or C at once as well? I stop here until you answer. I merge `main` (`776b1a9b3`) in before the next measure, as you wrote; it is not in yet. For both runs I would build the load script of `qr/02q-line-b` with this branch's hub: say if you want it another way. The kit is unchanged (`392c245ff041`), no QA round yet. Lowest free memory so far: 4252 MB free, 2026-12-30 06:53:20.
 
 ## From the lead, 31 Dec 2026, 00:15: `main` moved to `776b1a9b3` (inventory, #761)
 
