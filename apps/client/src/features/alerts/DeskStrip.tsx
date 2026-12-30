@@ -208,9 +208,6 @@ export function deskStripRows(rows: readonly AlertRow[], pay: ReadonlySet<string
  */
 export function readyToServe(r: AlertRow, pay: ReadonlySet<string> | null): boolean {
   if (r.kind !== "ready_to_serve") return true;
-  // ⚠️ 01d v1.3.47 FB-2 (QA M-2): heard in the place of the table's holder, who is not there: nobody else has it, and
-  // the bill of that table is not on this person's list
-  if (r.for_staff_id != null) return true;
   if (pay === null) return false;
   const tg = r.target ?? null;
   const id = tg === null ? null : tg.type === "order" ? tg.order_id : tg.type === "table" ? tg.seating_id : null;

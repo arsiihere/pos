@@ -102,10 +102,6 @@ describe('defineAlertKind', () => {
     }
   });
 
-  it('[01d v1.3.46 QR-1] for_card: true on a request kind throws', () => {
-    expect(() => define(requestDef({ for_card: true }))).toThrow(/for_card/);
-  });
-
   it('[01d §3.5] lead_fallback: true on a request kind throws', () => {
     expect(() => define(requestDef({ lead_fallback: true }))).toThrow(/lead_fallback/);
   });

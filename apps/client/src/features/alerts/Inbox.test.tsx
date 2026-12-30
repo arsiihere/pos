@@ -1,8 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MIN, NOW, VOID_CARD, row } from '../../../test/alert-rows';
 import { mount, type Mounted } from '../../../test/dom';
-import { Inbox, inboxSections, inboxUnseen } from './Inbox';
-import { deskStripRows } from './DeskStrip';
+import { Inbox, inboxSections } from './Inbox';
 import { lockText } from './labels';
 
 // 01d §8.1, §6.7 (S01): the inbox lists the alerts-inbox rows; open action alerts first, then newest; a lead's
@@ -55,18 +54,6 @@ describe('[01d §8.1 S01] Inbox', () => {
     m.render(<Inbox rows={[withLines, old]} loading={false} offlineAt={null} nowMs={NOW} utcOffsetMs={0} onOpen={vi.fn()} />);
     expect(m.container.querySelector('[data-alert="R1"]')!.textContent).toContain('Seekh kebab ×2 · Naan ×4');
     expect(m.container.querySelector('[data-alert="R2"]')!.textContent).not.toContain('×');
-  });
-
-  // QA M-2: Imran may take payment, so his Ready cards follow the bills to pay; the one he hears for Bilal, who has signed out, was hidden too
-  it('[01d v1.3.47 FB-2] where the Ready cards follow the bills to pay, one that is heard "for" somebody is listed all the same, and counts', () => {
-    const ready = { kind: 'ready_to_serve', family: 'action' as const, target: { type: 'order' as const, order_id: 'O7' } };
-    const own = row({ alert_id: 'R1', ...ready });
-    const forBilal = row({ alert_id: 'R2', ...ready, for_staff_id: 'S-BILAL', for_staff_name: 'Bilal' });
-    for (const pay of [null, new Set<string>()]) {
-      expect(inboxSections([own, forBilal], pay).open.map((r) => r.alert_id)).toEqual(['R2']);
-      expect(inboxUnseen([own, forBilal], pay)).toBe(1);
-      expect(deskStripRows([own, forBilal], pay).map((r) => r.alert_id)).toEqual(['R2']);
-    }
   });
 
   it('open action alerts first, then open requests newest first; everything else under Today, newest first; "For" groups', () => {

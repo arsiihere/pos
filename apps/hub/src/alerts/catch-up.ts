@@ -240,7 +240,7 @@ export function createAlertsCatchUp(env: AlertsCatchUpEnv): CatchUpPart {
         counter ||
         (staffId !== null &&
           row.in_inbox === 1 &&
-          cardRule({ deviceTarget: row.to_device === 1, set: place.set, for_staff_id: place.for_staff_id, for_card: kind.for_card === true, request: request !== null, canAnswer }));
+          cardRule({ deviceTarget: row.to_device === 1, set: place.set, for_staff_id: place.for_staff_id, request: request !== null, canAnswer }));
       push(row, kind, signedIn, fallbackSet);
     }
     if (staffId !== null) {
