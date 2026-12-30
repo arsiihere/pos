@@ -57,6 +57,15 @@ Method: `docs/plans/02q-loop.md` §2, "Two lines". Line A's state is in `02q-sta
 
 ## The fixer, line B
 
+**FOR THE LEAD: the money check on `402a556730a0`, still going on (30 Dec 2026, 08:20).** KIT READY at 07:48; the kit has its own restaurant with `main`'s migrations, the one of 02q is set aside. QA is at M2; M3 and the three short looks are to come. **Two major faults so far, so not to `main` as it stands.** I looked for the places in the code only, I repaired nothing of it.
+
+| Bug | Severity | What QA saw | Where |
+|---|---|---|---|
+| M-2 | **major** | Sana took the money (card Rs 2,100; again with cash), the close was refused, Imran closed the bill at a second counter. Sana's desk: "Imran paid this. If you charged a card, cancel that charge now." It is her own payment that closed it: who obeys gives the guest the money back and the bill stays paid. The books are right (one payment, one close) | `paidElsewhere()`, `DeskScreen.tsx:159`: looks at who closed, never at whose payment it was. The words are old, the way there is new with PC-3. The function is the same in 02q |
+| M-3 | **major** | A void approved after the money: bill Rs 1,044, taken Rs 2,320. The desk never says "give back Rs 1,276", and Final bill stays grey | P1-23 / PC-4: repaired in 02q by `152f65d32`, not in this build (05 v1.0.108 has PC-1 to PC-3 only) |
+| M-1 | minor | Tax inside the prices: the desk's bill adds the tax and takes it away as "Rounding -Rs 293"; the total is right | `packages/domain/src/billing/summary.ts:179`, the same in `main`; the desk's side of P4-20 |
+| M-4 | minor | Urdu desk: the reason why the bill can't close is in English | `ur.ts` has no `billing.blocks.void_pending`, `weight_pending`, `tax_unresolved`; 02q has none either |
+
 **KIT READY, Phase 7, 30 Dec 2026, at `c75d80bd0b42`.** Line B's own kit: a new restaurant, an empty bug list, databases `lineb_qr_kit` and `lineb_qr_kit_base`, every port + 10000 (also the inner ones that nothing refuses: hub 13300, its helper 13301, cloud 14300, printers 19301 and 19302, guest door 18090).
 
 - **Proof before the first start:** a search over the kit (`README.md`, `kit.sh`, `src`, data) for 7777, 3001 – 3006, 3011 – 3016, 3099, 3300, 3301, 4300, 8090, 9301, 9302, `localhost:4000`, `/home/qa`, `pos-qa` as a command, `pos_qr_kit` and `pos_test` found nothing. The PIN 7777 of one waiter became 7070, so that the search stays clean. One "4000" is left: four seconds, in a list of times. Line A's data, slips, state and old kits were moved out of the kit's folder (`~/kit-from-a-rest`); nothing of the kit reads them.
