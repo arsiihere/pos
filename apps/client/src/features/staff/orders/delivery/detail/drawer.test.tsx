@@ -6,7 +6,7 @@ import { createPermissions } from '../../../shell/permissions';
 import { createToastBus } from '../../../shell/toast';
 import type { OrderViewBody, SeatingLine } from '../../contracts';
 import { aLine, at } from '../../takeaway/test-fixtures';
-import { setLanguage } from '../../../../../i18n';
+import { setLanguage, t } from '../../../../../i18n';
 import { DeliveryDrawer, printable, rupeesToMinor } from './DeliveryDrawer';
 import { LOOKUP_MS } from '../intake/use-intake';
 import type { BoardDelivery } from './model';
@@ -679,5 +679,75 @@ describe('[12r RC-9] It was delivered after all', () => {
       await show(setup({ row: r, grants: [...grants] }));
       expect(document.querySelector('[data-dd="after_all"]')).toBeNull();
     }
+  });
+});
+
+// ⚠️ 12r QA R-12 (12 v1.9 D-5; 12r v0.10 RC-8): the dishes of a delivery on the road are "served"; when it comes back they
+// can be cancelled at once, not only 30 min later when the order has left the engine
+describe('[12r R-12] Cancel on an unpaid Came back', () => {
+  const back = (o: Partial<BoardDelivery> = {}) => row({ state: 'came_back', trip_id: 'T1', came_back_reason: 'refused', ...o });
+  const served = (id: string, name: string, o: Partial<SeatingLine> = {}) => line(id, name, { stage: 'served', served_at: at(13, 10), ...o });
+  const charge = served('L2', 'Delivery charge', { item_id: 'IT_DELIVERY', line_total_minor: 10_000 });
+  const cash = (bag: 'waiting' | 'here' | 'missing' | null) => ({ ok: true, data: { riders: [{ staff_id: 'bilal', came_back: [{ order_id: 'O16', trip_id: 'T1', token_label: 'D16', area_name: 'Garden Block', reason: 'refused', bag, cash_due_minor: 174_000 }] }], extras: [] } });
+  function counter(o: { row?: BoardDelivery; lines: SeatingLine[]; bag?: 'waiting' | 'here' | 'missing' | null; mayCash?: boolean; queries?: Record<string, unknown> }) {
+    const s = setup({ row: o.row ?? back(), grants: ['take-order'], queries: { '/queries/rider-cash': cash(o.bag === undefined ? 'here' : o.bag), ...o.queries }, views: { O16: view(o.lines) } });
+    (s.shell as unknown as { permissions: ReturnType<typeof createPermissions> }).permissions = createPermissions({
+      'take-order': { grant: 'allowed', scope: 'branch' },
+      'void-item': { grant: 'requires_approval', scope: 'branch' },
+      ...(o.mayCash === false ? {} : { 'settle-rider-cash': { grant: 'allowed', scope: 'branch' } }),
+    } as never);
+    const said: string[] = [];
+    s.shell.toasts.subscribe(() => said.push(s.shell.toasts.current()?.text ?? ''));
+    return { ...s, said };
+  }
+  const voids = () => [...document.body.querySelectorAll('.tk-remove [data-line]')].filter((r) => r.querySelector('.tk-remove__void') !== null).map((r) => r.getAttribute('data-line'));
+
+  it.each([
+    ['just back', 'served'],
+    ['back 30 min (out of the engine)', 'out_of_engine'],
+  ] as const)('%s: the dish is there with Void approval, never the charge', async (_name, stage) => {
+    await show(counter({ lines: [served('L1', 'QA Handi', { stage }), charge] }));
+    await click('[data-dd="cancel"]');
+    expect(voids()).toEqual(['L1']);
+    expect(document.body.querySelector('.tk-remove')!.textContent).not.toContain('Delivery charge');
+  });
+
+  it('two dishes, one of them voided: the other one is there', async () => {
+    await show(counter({ lines: [served('L1', 'QA Handi', { live_units: 0, voided_units: 1, stage: 'voided' }), served('L3', 'Naan'), charge] }));
+    await click('[data-dd="cancel"]');
+    expect(voids()).toEqual(['L3']);
+  });
+
+  it.each(['en', 'ur'] as const)('(%s) the bag not answered: the words, no window', async (lang) => {
+    setLanguage(lang);
+    const s = counter({ lines: [served('L1', 'QA Handi'), charge], bag: 'waiting' });
+    await show(s);
+    await click('[data-dd="cancel"]');
+    expect(document.body.querySelector('.tk-remove')).toBeNull();
+    expect(s.said).toEqual([t('errors.bag_not_checked')]);
+    setLanguage('en');
+  });
+
+  it('one who may not read the riders’ cash: the window opens, nothing is asked of the hub', async () => {
+    const s = counter({ lines: [served('L1', 'QA Handi'), charge], mayCash: false });
+    await show(s);
+    await click('[data-dd="cancel"]');
+    expect(voids()).toEqual(['L1']);
+    expect(s.query.mock.calls.map((c) => c[0])).not.toContain('/queries/rider-cash');
+  });
+
+  it('a delivery that is not back keeps its window: a served dish is not offered', async () => {
+    await show(counter({ row: row(), lines: [served('L1', 'QA Handi'), line('L3', 'Naan'), charge] }));
+    await click('[data-dd="cancel"]');
+    expect(voids()).toEqual(['L3']);
+  });
+
+  it('a paid Came back: the refund window as before, also with the bag not answered', async () => {
+    const s = counter({ row: back({ paid: true }), lines: [served('L1', 'QA Handi'), charge], bag: 'waiting', queries: { '/queries/bill?': { ok: true, data: { bill_id: 'B1', state: 'closed', splits: [], totals_default: { total_minor: 105_000 }, total_paid_minor: 105_000 } } } });
+    await show(s);
+    await click('[data-dd="cancel"]');
+    expect(document.body.querySelector('.tk-remove')).toBeNull();
+    expect(s.said).toEqual([]);
+    expect(s.query.mock.calls.map((c) => c[0])).not.toContain('/queries/rider-cash');
   });
 });

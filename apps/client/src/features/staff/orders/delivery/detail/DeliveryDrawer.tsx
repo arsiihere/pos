@@ -29,6 +29,7 @@ import '../../takeaway/styles';
 import { useCashPermit, useDeliveryCard } from '../intake/use-intake';
 import type { CartDelivery } from '../shared/intake-model';
 import { OrderRiderLine } from '../map/RiderLine';
+import { riderCashApi } from '../cash/api';
 import { deliveryDetailApi } from './api';
 import { PaidCancel } from './PaidCancel';
 import type { BillView } from '../../../../billing/contracts';
@@ -124,14 +125,26 @@ export function DeliveryDrawer({ order_id, onClose, onSend, onAddItems, start, o
   const [voiding, setVoiding] = useState<{ line: SeatingLine; order: LineOrder } | null>(null);
   const [busy, setBusy] = useState(false);
   const request = useRef(0);
+  // ⚠️ 12r QA R-12 (12r v0.10 RC-8): no cancel of an unpaid Came back while its bag is not answered. Who may read the riders'
+  // cash (Q2) is told before the window; anyone else by the hub's refusal (`orderErrorKey`)
+  const openCancel = useCallback(async (r: BoardDelivery, paid: boolean) => {
+    if (!paid && r.state === 'came_back' && shellRef.current.permissions.allowed('settle-rider-cash')) {
+      const cash = await riderCashApi(shellRef.current.api).riders();
+      if (cash.ok && cash.data.riders.some((x) => x.came_back.some((c) => c.order_id === r.order_id && c.bag === 'waiting'))) {
+        shellRef.current.toasts.show({ text: t('errors.bag_not_checked'), tone: 'warn' });
+        return;
+      }
+    }
+    setSheet(paid ? 'paid_cancel' : 'cancel');
+  }, []);
   // ⚠️ 12 v1.6 (D-24): once the delivery and its bill are read, open the Cancel the drawer's own button opens (once)
   const started = useRef(false);
   useEffect(() => {
     if (start !== 'cancel' || started.current || row === null || order === null) return;
     started.current = true;
     if (row.state === 'out' || row.state === 'delivered' || !shellRef.current.permissions.allowed('take-order')) return; // actionsOf's cancel rule
-    setSheet(bill?.paid === true ? 'paid_cancel' : 'cancel');
-  }, [start, row, order, bill]);
+    void openCancel(row, bill?.paid === true);
+  }, [start, row, order, bill, openCancel]);
   const load = useCallback(async () => {
     const mine = ++request.current;
     const s = shellRef.current;
@@ -449,7 +462,7 @@ export function DeliveryDrawer({ order_id, onClose, onSend, onAddItems, start, o
             {onAddItems !== undefined && <OfferButton offer={acts.add} label="dd.add" icon="plus" data="add" onClick={() => onAddItems(row)} />}
             <OfferButton offer={acts.address} label="dd.address" icon="note" data="address" onClick={() => setSheet('address')} />
             {delivery !== null && <OfferButton offer={acts.charge} label="dd.charge" icon="cash" data="charge" onClick={() => setSheet('charge')} />}
-            <OfferButton offer={acts.cancel} label="dd.cancel" icon="trash" data="cancel" onClick={() => setSheet(bill?.paid === true ? 'paid_cancel' : 'cancel')} />
+            <OfferButton offer={acts.cancel} label="dd.cancel" icon="trash" data="cancel" onClick={() => void openCancel(row, bill?.paid === true)} />
             <OfferButton
               offer={acts.reprint}
               label="dd.reprint"
@@ -579,6 +592,7 @@ export function DeliveryDrawer({ order_id, onClose, onSend, onAddItems, start, o
         <TkRemove
           ident={d}
           keepLabel={t('dd.keep_order')}
+          servedToo={row.state === 'came_back'}
           orders={cancelOrders}
           bill={bill === null ? null : { paid: bill.paid, amount_minor: bill.amount_minor }}
           onClose={() => setSheet(null)}

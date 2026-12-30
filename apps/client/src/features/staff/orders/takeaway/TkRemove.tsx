@@ -37,6 +37,9 @@ export interface TkRemoveProps {
   onBill(): void;
   /** ⚠️ 12 v1.6 QA R3-26 minors: the dismiss button's text (a delivery: "Keep order"); absent = "Keep" */
   keepLabel?: string | undefined;
+  /** ⚠️ 12r QA R-12 (12 v1.9 D-5): a delivery that came back — its dishes read "served" from the send, yet nobody has them:
+   *  they are listed (Void approval). Absent = a served dish is with the customer and is not listed */
+  servedToo?: boolean | undefined;
 }
 
 export function TkRemove(p: TkRemoveProps) {
@@ -48,7 +51,7 @@ export function TkRemove(p: TkRemoveProps) {
   const paid = p.bill?.paid === true || p.orders.some((o) => o.billed);
   // RemoveItems needs take-order (02b §6.2); without it a not-started line offers nothing
   const canTake = shell.permissions.allowed('take-order');
-  const rows = p.orders.flatMap((order) => order.lines.filter((l) => l.parent_order_item_id === null && l.live_units > 0 && l.stage !== 'served').map((line) => ({ line, order })));
+  const rows = p.orders.flatMap((order) => order.lines.filter((l) => l.parent_order_item_id === null && l.live_units > 0 && (p.servedToo === true || l.stage !== 'served')).map((line) => ({ line, order })));
   const total = [...units.values()].reduce((a, b) => a + b, 0);
   // ⚠️ 02b v1.0.64 DN-B90 (07 QA4: a takeaway's only line went with no reason): an order whose last live line goes is
   // cancelled — a reason first, sent with that order's RemoveItems

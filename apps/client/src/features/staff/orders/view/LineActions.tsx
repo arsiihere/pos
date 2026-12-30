@@ -71,6 +71,8 @@ const ORDER_ERRORS: Record<string, MessageKey> = {
 
 /** The toast key of an 02b line command's error; table / permission codes as 02a's (§9). */
 export function orderErrorKey(error: HubError): MessageKey {
+  // ⚠️ 12r QA R-12 (12r v0.10 RC-8): a Came back is frozen only while its bag is not answered
+  if (error.kind === 'api' && error.code === 'DELIVERY_BILL_FROZEN' && error.details['state'] === 'came_back') return 'errors.bag_not_checked';
   if (error.kind === 'api' && Object.hasOwn(ORDER_ERRORS, error.code)) return ORDER_ERRORS[error.code]!;
   return tableErrorKey(error);
 }
