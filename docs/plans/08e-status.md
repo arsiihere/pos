@@ -83,6 +83,19 @@ No bug marked "looks" was left open from 8A or 8B: all of P8B-01 to P8B-48 and 8
 | P9-36 | older page (05, My shift at 1280) | CLOSED, as the spec says | Petty cash 1,250.50 is written 1,251: 05 v1.0.54 R5-17, whole rupees on the desk's screens. The stored amount is right |
 | P9-37 | older page (hub admin, Food cost at 390; found by the lead), looks | CLOSED on build 11 | The date broke into three lines and stood over its card. The whole page had the fault (the printers' five columns on a phone): amounts on each other in "one day" too. Repaired for this page; Printers and Fiscal use the same columns and are not looked at |
 | P9-38 | older page (hub admin, Food cost) | CLOSED on build 12 | In Urdu the head of an opened day turned its date around (06-03-2027 for 2027-03-06), which can be read as another day; and at 800 the names of the totals stood in a column of 100 px. A failing check of both first (`hub-food-cost`) |
+| P9-39 | A, Urdu | MAJOR, build 14 | Activity log: "invoice credited" read as money given back; now "a credit note was made" |
+| P9-40 | A, Urdu | MAJOR, build 14 | "Wants to pay: card" and "Paid by card" had the same Urdu (QR ordering, switched off) |
+| P9-41 | A, Urdu | MAJOR, build 14 | A request's answer stood at the end of its card and was cut off, so a no looked like a yes; in Urdu the answer now comes first |
+| P9-42 | A, Urdu | MAJOR, build 14 | The discount card showed its two amounts in the wrong order; the same rule now for every line of words with numbers in it (`num--line`). The reason is the Urdu word the cashier tapped |
+| P9-43 | A, older than 08e, both languages | MAJOR, OPEN: own PR after the Urdu, waits for the owner's OK on the pictures | A bill above the buyer limit cannot be closed at the cash desk: it has no way to give the buyer's details. Build 14 only says the limit as an amount. The lead builds it. Does not hold up the Urdu round (lead) |
+| P9-44 | A, older than 08e, both languages | MAJOR, OPEN: PR after the Urdu, before the trial | "Not printed" lies on the counter's page, the Send button too, as long as the printer is off. Not the mouse (QA looked with the pointer away): `followCheckBill` shows it anew at every read, every 2 s. Say it once per check bill, and again only for a different state |
+| P9-45 | A, older than 08e, both languages | MAJOR, OPEN: PR after the Urdu, before the trial | The delivery board on a counter of 1280 px: "ready to go" is 14 px wide, as a kiosk always takes the 1920 layout. Below about 1,600 px take `dl--l`; look at 1568 x 711 too |
+| P9-46 | A, Urdu | MAJOR, build 14 | A delivery's "bring Rs 200" change read as "take Rs 200 back" |
+| P9-47 | A, Urdu, 08e's page | MAJOR, build 14 | Food cost: the figures stood away from their heads, so a sales amount was read as a menu cost |
+| P9-48 | A, older than 08e, both languages by the code | MAJOR, OPEN: PR after the Urdu, before the trial | Hub admin, Live stock at 800 x 1280: Add and the on/off switch are cut off. Look at it in English too |
+| P9-49 | A, Urdu | MAJOR, build 14 | The Cash difference request: counted and expected changed places on the manager's card; the same cause and repair as P9-42 |
+
+Build 14, the Urdu round's MAJOR ones, 2026-12-31, with `main` in it (`ff350cb37`, PR #760, UP-1): failing tests first; typecheck; lint; the whole client suite 6,595; the hub's engine 338; browser: the desk 23 on the counter, delivery 4, Food cost 8. One of the desk's (`05-desk-qa19`, My shift at 390 in English) failed once in the common run, while QA's Chrome worked on the same server, and passed run again alone, unchanged; its cause was not found. Also in it, from the lead: three texts, and a large "Customer gave" stays in one line. P9-50 to P9-52 (looks, English left, odd words) are one batch, build 15.
 
 Checks: failing tests first (domain and cloud); typecheck; lint; 104 tests of purchase, stock money, ordering and the page. Open decisions: none, the next is D-13.
 
@@ -895,3 +908,4 @@ None of D-1 to D-7 needs a hub change. The hub change of this phase is P1-32 alo
 - Seen by Chrome QA outside Inventory: owner app, Recipes list on a phone: "Version 1" lies over the dish name and price; Stock items list: the "A-item" tag looks like a box to type in; after a fresh sign-in the Dashboard names branches "...VEVJ"; hub admin, Food cost is blank when its sign-in has run out, until a reload.
 - Urdu to confirm: "کم از کم 1 کلو کم استعمال ہوا" has "کم" three times, right but slow to read.
 - Before the first owner who has only one branch: which rows of `GET …/stock-items/:id/inventory` (`prices`, `menu_cost`) that owner sees; today all of them (08a §12.4, QA P6-09).
+- Hub admin: the first page, Screens and phones, Signed in now and Locked are in English; their words are in the hub's own list (`apps/hub/src/lib/strings.ts`). Meant so for now (lead, 2026-12-31).
