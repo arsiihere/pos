@@ -1,0 +1,12 @@
+// 17 v0.4 picture 80 (QA P9-10): the kit's later `.pos-scrim { position: absolute }` hung the field sheet on the scrolled page.
+/* eslint-disable no-restricted-imports */
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+/* eslint-enable no-restricted-imports */
+import { expect, it } from 'vitest';
+
+const css = readFileSync(join(__dirname, '../../../../../../packages/ui-kit/components/owner-forms-17.css'), 'utf8');
+
+it('[picture 80; QA P9-10] the field sheet stands on the screen, whatever the page is scrolled to', () => {
+  expect(/^\.pos-scrim\.tfo-scrim \{([^}]*)\}/m.exec(css)?.[1] ?? '').toMatch(/position: fixed;.*z-index: 20;/);
+});

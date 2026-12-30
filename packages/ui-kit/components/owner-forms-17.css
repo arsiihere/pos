@@ -64,6 +64,7 @@ span.tfo-name::after { content: none; }
 .tfo-save { display: flex; flex-direction: column; gap: 12px; padding-block-start: 12px; border-block-start: 1px solid var(--line); }
 
 /* one field (picture 80) */
+.pos-scrim.tfo-scrim { position: fixed; z-index: 20; }
 .tfo-sheet { box-sizing: border-box; inline-size: 100%; max-inline-size: 640px; max-block-size: calc(100dvh - 32px); overflow-y: auto; gap: 12px; padding: 24px; border-radius: 20px; background: var(--surface-raised); color: var(--ink); }
 .tfo-group { display: flex; flex-direction: column; gap: 8px; }
 .tfo-types { display: flex; flex-wrap: wrap; gap: 8px; }
