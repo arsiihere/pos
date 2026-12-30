@@ -1,6 +1,6 @@
 # RB-8: Rider app: install, day one, back to the paper slip
 
-Spec: `docs/specs/12r_Rider_App_Spec_v0.11.md` §3.2 to §3.7, §7, MP-2. **Not before STOP 1** (`docs/plans/12r-plan.md`): no rider phone is paired in the restaurant until the owner says so. Written 2026-12-30 from the code and the spec; no step has been done on a real phone yet. **(coming)** = not built on that day: check it before day one.
+Spec: `docs/specs/12r_Rider_App_Spec_v0.12.md` §3.2 to §3.7, §7, MP-2. **Not before STOP 1** (`docs/plans/12r-plan.md`): no rider phone is paired in the restaurant until the owner says so. Written 2026-12-30 from the code and the spec; no step has been done on a real phone yet. **(coming)** = not built on that day: check it before day one.
 
 ## 1. Install
 
