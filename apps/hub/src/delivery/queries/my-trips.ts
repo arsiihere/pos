@@ -17,6 +17,7 @@ import { defineQuery, queryRegistry, type QueryCtx } from '../../queries/registr
 import { branchConfig } from '../../sync/branch-config-holder.js';
 import { doorModes } from '../door-modes.js';
 import type { PhoneTrips } from '../phone-trips.js';
+import { LEFT_WHILE_OFF, riderAppOn } from '../rider-app.js';
 import { trackingOn } from '../track/store.js';
 
 export const MY_TRIPS_LIMIT = 10;
@@ -33,6 +34,7 @@ WITH mine AS (
    WHERE t.trip_id IN (SELECT trip_id FROM delivery_keys WHERE rider_staff_id = @staff AND state IN ('out', 'delivered')
                        UNION SELECT trip_id FROM delivery_keys WHERE rider_staff_id = @staff AND state = 'came_back' AND bag = 'waiting' -- v0.12, RT-4
                        UNION SELECT trip_id FROM delivery_trips WHERE rider_staff_id = @staff AND float_minor > 0 AND float_settlement_id IS NULL)
+     AND (@on = 1 OR NOT ${LEFT_WHILE_OFF('t.trip_id')}) -- SW-2, SW-4 (QA R-89)
    ORDER BY on_road DESC, t.dispatched_at DESC, t.trip_id DESC
    LIMIT ${MY_TRIPS_LIMIT + 1})
 SELECT m.trip_id, m.dispatched_at, m.float_minor, k.bill_key, k.root_order_id, k.state, k.area_name, k.promised_at, k.pays_with_minor, k.rider_said, k.bag,
@@ -121,7 +123,7 @@ export interface MyTrips {
 
 /** Q3 body. 6 statements (fewer with nothing OUT or nothing unpaid). */
 export function myTrips(db: Database.Database, ctx: Pick<QueryCtx, 'state' | 'now' | 'directory'>, staff: string): { data: MyTrips; meta: { truncated: boolean } } {
-  const rows = db.prepare(TRIPS).all({ staff }) as Array<StopRow | (TripRow & { bill_key: null })>; // 1
+  const rows = db.prepare(TRIPS).all({ staff, on: riderAppOn() ? 1 : 0 }) as Array<StopRow | (TripRow & { bill_key: null })>; // 1
   const tripIds = [...new Set(rows.map((r) => r.trip_id))].slice(0, MY_TRIPS_LIMIT);
   const shown = rows.filter((r) => tripIds.includes(r.trip_id));
   const all = shown.filter((r): r is StopRow => r.bill_key !== null);

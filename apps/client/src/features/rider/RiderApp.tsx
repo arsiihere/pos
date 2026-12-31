@@ -1327,6 +1327,11 @@ function Notice({ native, notice }: P & { notice: RiderNotice }) {
         {notice.kind === 'refused' ? (
           <>
             <h1>{again ? <W k="read_again" v={{ order }} /> : state === undefined ? <W k="read_other" v={{ order }} /> : <W k="read_state" v={{ order, state: <W k={state} /> }} />}</h1>
+            {notice.code === 'RIDER_APP_OFF' && ( // ⚠️ 12r v0.12 SW-2 (QA R-89)
+              <p className="rd-p">
+                <W k="pin_app_off" />
+              </p>
+            )}
             <p className="rd-p">
               <W k="read_not_used" v={{ what: <TappedWord tap={notice.tap} />, time: <Time at={notice.at} /> }} />
             </p>

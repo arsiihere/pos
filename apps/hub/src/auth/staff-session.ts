@@ -1,11 +1,12 @@
 /// <reference types="node" />
 import { verify } from '@node-rs/argon2';
 import { DomainError, type DeviceType } from '@pos/domain';
+import type Database from 'better-sqlite3';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { HubDeps } from '../server.js';
 import type { Semaphore } from '../lib/semaphore.js';
 import type { WriterTx } from '../engine-host/writer.js';
-import { requireRiderApp } from '../delivery/rider-app.js';
+import { requireRiderMaySignIn } from '../delivery/rider-app.js';
 import { relayPhoneUrl } from '../rider-relay/client.js';
 import { makeRelayKey, riderOnline } from '../rider-relay/keys.js';
 import { deviceProfile } from './device-profile.js';
@@ -36,7 +37,7 @@ export function registerStaffSessionRoutes(app: FastifyInstance, deps: HubDeps, 
     }
     // 05a §3.5: before 00 §3.5 step 2; not counted, no argon2, memory only.
     checkDeviceAccess(device, body.staff_id, deviceProfile(device.device_id));
-    checkRider(app, device, body.staff_id);
+    checkRider(app, deps.db, device, body.staff_id);
     const outcome = await checkPin(
       {
         db: deps.db,
@@ -58,7 +59,7 @@ export function registerStaffSessionRoutes(app: FastifyInstance, deps: HubDeps, 
         // after each commit). The takeover below is reached only by a person this device accepts (m-10).
         try {
           checkDeviceAccess(device, body.staff_id, deviceProfile(device.device_id));
-          checkRider(app, device, body.staff_id);
+          checkRider(app, tx.db, device, body.staff_id);
         } catch (error) {
           return { refused: error as DomainError };
         }
@@ -109,11 +110,12 @@ export function registerStaffSessionRoutes(app: FastifyInstance, deps: HubDeps, 
 
 /**
  * 12r v0.9 §3.3 RP-3, §11.1: a rider phone signs in only a person who holds `deliver-orders` now; one who lost it stays
- * on the phone's list. Asked before the PIN (not counted, no argon2, memory only) and again in the writer.
+ * on the phone's list. Asked before the PIN (not counted, no argon2; memory only,
+ * 1 statement while the rider app is off) and again in the writer.
  */
-function checkRider(app: FastifyInstance, device: RequestDevice, staffId: string): void {
+function checkRider(app: FastifyInstance, db: Database.Database, device: RequestDevice, staffId: string): void {
   if (device.device_type !== 'rider') return;
-  requireRiderApp(); // ⚠️ 12r v0.12 SW-2
+  requireRiderMaySignIn(db, staffId); // ⚠️ 12r v0.12 SW-2, SW-4
   if (currentDirectory(app).resolve(staffId, 'deliver-orders').grant !== 'allowed') {
     throw new DomainError('PERMISSION_DENIED', { permission: 'deliver-orders' });
   }

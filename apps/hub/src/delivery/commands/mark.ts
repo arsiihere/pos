@@ -15,7 +15,7 @@ import { alerts } from '../../alerts/raise.js';
 import { defineCommand, type CommandCtx } from '../../commands/registry.js';
 import { commandRegistry } from '../../commands/route.js';
 import { blacklistDrafts, blacklistState, writeCustomerTexts } from '../../customers/exports.js';
-import { requireRiderApp, riderAppOn } from '../rider-app.js';
+import { requireOnPhone, requireRiderApp, riderAppOn } from '../rider-app.js';
 import { REQUEST_OPEN } from './dispatch-trip.js';
 import { BLACKLIST_REQUEST, type BlacklistRequestDetails, type BlacklistRequestValues } from '../kinds.js';
 
@@ -137,6 +137,7 @@ export const MarkDeliveryDelivered = defineCommand({
     if (p.after_came_back === true && onRiderPhone(ctx)) throw refused('after_came_back', 'the counter corrects a Came back');
     const k = keyOf(ctx, p.order_id); // 1
     requireTrip(k, p.trip_id);
+    if (onRiderPhone(ctx)) requireOnPhone(ctx.tx.db, p.trip_id); // ⚠️ 12r v0.12 SW-2 (QA R-89)
     const by = marker.of(k);
     if (p.rider_said !== undefined && by !== 'rider') throw refused('rider_said', 'only from the rider, on his phone');
     const correcting = p.after_came_back === true && k.delivered_at === null;
@@ -196,6 +197,7 @@ export const MarkDeliveryCameBack = defineCommand({
     if (k === undefined) throw new DomainError('ORDER_NOT_DELIVERY', { order_id: p.order_id });
     if (k.cb_other !== null && k.cb_other !== undefined) throw new DomainError('DELIVERY_ID_ALREADY_EXISTS', { field: 'came_back_id', id: p.came_back_id });
     requireTrip(k, p.trip_id);
+    if (onRiderPhone(ctx)) requireOnPhone(ctx.tx.db, p.trip_id); // ⚠️ 12r v0.12 SW-2 (QA R-89)
     const by = marker.of(k);
     // D-3: CAME_BACK on this trip is the same state on the same trip, whatever its came_back_id (review F-2)
     const same = k.state === 'came_back';

@@ -1,8 +1,10 @@
 import type { BranchConfig, DirectoryInput } from '@pos/events';
 import { branchConfig, swapBranchConfig } from '../../src/sync/branch-config-holder';
+import { configPoller } from '../../src/sync/config-poller';
 import { aDirectory, PIN, pinHash } from './fixtures';
 import type { Reply, Who } from '../customers/fixtures';
 import { fixtureMenu } from '../orders/fixtures';
+import type { StubConfigCloud } from './stub-config-cloud';
 import { openSession, pairDevice, seedDirectory, type TestHub } from './test-hub';
 
 // 12r v0.9 §3.3: riders (12 R-1: deliver-orders, never dispatch-delivery) with the Rider role's 4 h session.
@@ -13,6 +15,21 @@ export function setRiderApp(on: boolean | undefined): void {
   const delivery: NonNullable<BranchConfig['delivery']> = { ...(cfg.delivery ?? { enabled: true, default_charge_minor: 0, float_max_minor: 200_000, areas: [], charge_rules: [], charge_item: null }) };
   delete delivery.rider_app_enabled;
   swapBranchConfig({ config: { ...cfg, delivery: { ...delivery, ...(on === undefined ? {} : { rider_app_enabled: on }) } } as BranchConfig, snapshotHash: 'a'.repeat(64), configVersion: cfg.config_version, snapshotSchemaVersion: 4, appliedAt: 0 });
+}
+
+/** The same switch as the cloud's next snapshot, applied by the hub's own poller: it stands in the history of the settings
+ *  (`config_applied`), which says what was on when a trip left (QA R-89). */
+export async function applyRiderApp(h: TestHub, on: boolean | undefined): Promise<void> {
+  h.deps.config.provisioned!.confirmed_at = h.clock.branchNow();
+  const cur = branchConfig()!;
+  const delivery = { ...cur.delivery! };
+  delete delivery.rider_app_enabled;
+  const cloud = h.deps.configClient as StubConfigCloud;
+  cloud.respondWithSnapshot({ ...cur, config_version: cur.config_version + 1, delivery: { ...delivery, ...(on === undefined ? {} : { rider_app_enabled: on }) } } as unknown as Record<string, unknown>);
+  const { outcome } = await configPoller(h.app).pollOnce();
+  if (outcome !== 'applied' || branchConfig()?.delivery?.rider_app_enabled !== on) throw new Error(`the switch was not applied: ${outcome}`);
+  cloud.next = { kind: 'offline' };
+  h.clock.advance(1_000);
 }
 
 export const KASHIF = 'S_KASHIF';

@@ -60,7 +60,7 @@ interface Profile {
   point_id?: string | null;
 }
 
-function hub(o: { profile?: () => Profile; permissions?: () => Record<string, unknown> } = {}) {
+function hub(o: { profile?: () => Profile; permissions?: () => Record<string, unknown>; riderApp?: boolean } = {}) {
   const sessionReads = { n: 0 };
   const fetch = vi.fn(async (url: string, init?: RequestInit) => {
     const path = url.split('?')[0]!;
@@ -82,7 +82,7 @@ function hub(o: { profile?: () => Profile; permissions?: () => Record<string, un
       case 'GET /queries/alerts-inbox':
         return reply(200, { data: { alerts: [] }, meta: { next_cursor: null } });
       case 'GET /queries/branch-config':
-        return reply(200, { data: { config_version: 1, snapshot_hash: 'h', snapshot: {}, hub_time: { now_ms: NOW, utc_offset_ms: 0 } } });
+        return reply(200, { data: { config_version: 1, snapshot_hash: 'h', snapshot: o.riderApp === undefined ? {} : { delivery: { enabled: true, rider_app_enabled: o.riderApp, areas: [] } }, hub_time: { now_ms: NOW, utc_offset_ms: 0 } } });
       case 'GET /queries/requests-to-answer':
         return reply(200, { data: { requests: [] } });
       default:
@@ -376,9 +376,10 @@ describe('[BUG-18; 05a §3.6 O-16] a screen the person may not use says "Not all
   const COOK = () => ({ 'run-pass': ALLOWED, 'reprint-ticket': ALLOWED });
   const notAllowed = () => m.container.querySelector('[data-not-allowed]');
 
-  for (const hash of ['#/bills', '#/bill?bill_id=B1', '#/manager', '#/reports', '#/day-close', '#/audit', '#/devices', '#/customers', '#/test-alert']) {
+  // ⚠️ 12r v0.12 SW-3: Customers and Rider trips are pages only while the rider app is on
+  for (const hash of ['#/bills', '#/bill?bill_id=B1', '#/manager', '#/reports', '#/day-close', '#/audit', '#/devices', '#/customers', '#/rider-trips', '#/test-alert']) {
     it(`[05a §3.6] Cook on a kiosk: ${hash} shows Not allowed`, async () => {
-      render(KIOSK, hub({ profile: () => ({ screens: ['takeaway', 'cashier', 'manager'], access: 'everyone' }), permissions: COOK }).fetch);
+      render(KIOSK, hub({ riderApp: true, profile: () => ({ screens: ['takeaway', 'cashier', 'manager'], access: 'everyone' }), permissions: COOK }).fetch);
       await signIn();
       act(() => {
         window.location.hash = hash;
@@ -388,6 +389,22 @@ describe('[BUG-18; 05a §3.6 O-16] a screen the person may not use says "Not all
       expect(m.container.querySelector('.inbox, [data-inbox]')).toBeNull();
     });
   }
+
+  it.each(['#/rider-trips', '#/customers', '#/map'])('[12r v0.12 SW-3] rider app off: %s typed by hand goes where an unknown page goes, for a manager too', async (hash) => {
+    const MANAGER = () => ({ 'close-shift-for-others': ALLOWED, 'blacklist-customer': ALLOWED, 'view-reports': ALLOWED });
+    render(KIOSK, hub({ riderApp: false, profile: () => ({ screens: ['takeaway', 'manager'], access: 'listed' }), permissions: MANAGER }).fetch);
+    await signIn();
+    const page = async (to: string) => {
+      act(() => {
+        window.location.hash = to;
+      });
+      await flush();
+      return m.container.querySelector('main')!.innerHTML;
+    };
+    const unknown = await page('#/no-such-page');
+    expect(notAllowed()).toBeNull();
+    expect(await page(hash)).toBe(unknown);
+  });
 
   it('[05a §3.6] #/pass on a device without a point (no `pass` screen) shows Not allowed, not an empty Pass', async () => {
     render(KIOSK, hub({ profile: () => ({ screens: ['takeaway', 'cashier'], access: 'everyone' }), permissions: COOK }).fetch);

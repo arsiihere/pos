@@ -19,6 +19,7 @@ import { defineQuery, queryRegistry, type QueryCtx } from '../../queries/registr
 import { branchConfig } from '../../sync/branch-config-holder.js';
 import { doorModes } from '../door-modes.js';
 import type { PhoneTrips } from '../phone-trips.js';
+import { LEFT_WHILE_OFF, riderAppOn } from '../rider-app.js';
 import { extraOf, shouldBring } from '../should-bring.js';
 
 export const RIDER_CASH_LIMIT = 60;
@@ -29,6 +30,7 @@ const KEYS = `
 SELECT k.bill_key, k.root_order_id, k.state, k.area_name, k.rider_staff_id, k.dispatched_at, k.delivered_at, k.came_back_reason, k.trip_id, k.rider_said, k.bag,
        (SELECT MAX(d.last_seen_at) FROM device_people dp JOIN devices d ON d.device_id = dp.device_id
          WHERE dp.staff_id = k.rider_staff_id AND d.device_type = 'rider' AND d.revoked_at IS NULL) AS phone_seen_at,
+       @on = 1 OR k.state <> 'out' OR NOT ${LEFT_WHILE_OFF('k.trip_id')} AS on_phone, -- 12r v0.12 SW-2 (QA R-89)
        o.token, o.business_date,
        NOT EXISTS (SELECT 1 FROM delivery_orders d WHERE d.bill_key = k.bill_key AND d.cancelled = 0 AND d.billed = 0) AS paid
   FROM delivery_keys k JOIN orders o ON o.order_id = k.root_order_id
@@ -122,6 +124,7 @@ interface KeyRow {
   rider_said: 'cash' | 'already_paid' | null;
   bag: 'waiting' | 'here' | 'missing' | null;
   phone_seen_at: number | null;
+  on_phone: 0 | 1;
   token: number | null;
   business_date: string;
   paid: number;
@@ -186,7 +189,7 @@ export function riderCash(
   rider: string | null,
 ): { data: { riders: RiderCashRider[] }; meta: { truncated: boolean } } {
   const today = ctx.state.business_day?.business_date ?? null;
-  const rows = db.prepare(KEYS).all({ rider }) as KeyRow[]; // 1
+  const rows = db.prepare(KEYS).all({ rider, on: riderAppOn() ? 1 : 0 }) as KeyRow[]; // 1
   const truncated = rows.length > RIDER_CASH_LIMIT;
   const keys = rows.slice(0, RIDER_CASH_LIMIT);
   const open = keys.filter((k) => k.state !== 'came_back');
@@ -246,7 +249,7 @@ export function riderCash(
     r.should_bring_minor += shouldBring(k, cash_due_minor, doors);
     if (k.state === 'out') {
       r.out_now += 1;
-      if (ctx.phones?.has(k.rider_staff_id, k.trip_id, k.dispatched_at ?? 0, k.phone_seen_at) === true) r.phone_has_trip = true;
+      if (k.on_phone === 1 && ctx.phones?.has(k.rider_staff_id, k.trip_id, k.dispatched_at ?? 0, k.phone_seen_at) === true) r.phone_has_trip = true;
       if (k.dispatched_at !== null && (r.out_since === null || k.dispatched_at < r.out_since)) r.out_since = k.dispatched_at;
     }
   }
