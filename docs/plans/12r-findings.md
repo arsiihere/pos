@@ -215,6 +215,7 @@ A finding marked **money** (money, permission, customer data) stands on **FOR RE
 - R-87 BACK: while the settle is open, what comes from the phone never moves the notes under her finger: the place on the screen stays, the list above grows upwards. Test at 1316x898 and 800x1280, notes scrolled into view, a state that comes in.
 - ALL NOTE: `main` b83163297 (PR #763: Urdu words, readable rows on small screens) is in the lane with this commit. No migration, no new spec number of ours: a plain restart, when QA stands between two scenarios. Green: typecheck, lint, all screen tests, the switch's tests, printing. Five Urdu refusals of the shift and drawer are now in `main`'s words. Fixer: `main` shows seeded names (Cash, Card, categories) through `seedName` in Urdu; do the same in DoorSettle and the rider app where a method's name is shown.
 - ALL NOTE: a new APK with R-83 is being built from this commit, the lead writes when it is green.
+- ALL NOTE: the new APK is green: apk/rider 380ba7988 (R-83), app code of afb894c9c. Install it with the next kit restart, then QA tests R-83 again.
 
 <!-- kit: everything below is written by kit.sh sync -->
 
