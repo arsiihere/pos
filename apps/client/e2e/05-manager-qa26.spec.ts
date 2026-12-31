@@ -1,6 +1,6 @@
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
 import { alertsTick } from '../../hub/src/alerts/tick';
-import { bootGoldenHub, itemId, PEOPLE, type GoldenHub } from './golden-fixture';
+import { bootGoldenHub, itemId, PEOPLE, tableId, type GoldenHub } from './golden-fixture';
 import * as ui from './helpers/dine-ui';
 import { answerDialog, dineIn, imranPhone, openCard, Person, PHONE, WIDE } from './05-manager-qa24-shared';
 
@@ -299,5 +299,29 @@ test('[QA P9-52] a phone (390): the "Not received" sheet of To verify stands ins
     } finally {
       await phone.context.close();
     }
+  }
+});
+
+test('[QA P9-61] Cancel this table\'s order takes off BOTH of a dish with count 2 (the hub keeps two lines of one unit)', async ({ browser, request }) => {
+  const imran = await new Person(g, 'imran', g.imranPhone).signIn(request);
+  const opened = await imran.ok<{ seating_id: string }>(request, 'OpenTable', { table_id: tableId('T14'), party_size: 2 });
+  const order_id = `QA26-C-${process.pid}`;
+  await imran.ok(request, 'SubmitOrder', { order_id, order_type: 'dine_in', table_id: tableId('T14'), seating_id: opened.seating_id, lines: [{ order_item_id: `${order_id}-L0`, item_id: itemId('Paye'), quantity: 2 }] });
+  const s = await ui.screenOn(browser, g.baseURL, g.imranPhone, { viewport: { width: 1280, height: 800 } });
+  try {
+    await ui.signInLanded(s.page, PEOPLE.imran.name, PEOPLE.imran.pin);
+    await ui.openTable(s.page, 'T14', 'GF_1');
+    await s.page.locator('.dn-slots .dn-slot').last().click();
+    await s.page.locator('[data-more="cancel"]').click();
+    const sheet = s.page.locator('.dlg--all');
+    await expect(sheet.locator('.vrow')).toHaveCount(2);
+    await sheet.getByRole('button', { name: 'Customer changed mind' }).click();
+    await sheet.locator('.acts .btn').last().click();
+    await expect(sheet).toHaveCount(0);
+    const again = await new Person(g, 'imran', g.imranPhone).signIn(request);
+    const view = await again.query<{ lines: Array<{ live_units: number }> }>(request, `order-view?order_id=${order_id}`);
+    expect(view.lines.map((l) => l.live_units), 'nothing of the order is left, to cook or to pay').toEqual([0, 0]);
+  } finally {
+    await s.context.close();
   }
 });
