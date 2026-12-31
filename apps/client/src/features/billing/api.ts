@@ -289,7 +289,10 @@ export function billingApi(staff: BillingTransport, newCommandId: () => string =
       // ⚠️ 12 v1.7 D-1 (a), H4-m15 (12r QA R-86): a rider's short has its note on its row of the requests to answer (`note_now`,
       // answerers only); its reason is the card's own
       const r = await staff.query<{ requests: ReadonlyArray<{ alert_id: string; note_now?: string }> }>('/queries/requests-to-answer');
-      return r.ok ? { ok: true, data: { alert_id, kind, reason_code: null, note: r.data.requests.find((x) => x.alert_id === alert_id)?.note_now ?? null } } : r;
+      if (!r.ok) return r;
+      const row = r.data.requests.find((x) => x.alert_id === alert_id);
+      // 12r QA R-88: not in the list is no answer (never "no note")
+      return row === undefined ? { ok: false, error: { kind: 'network' } } : { ok: true, data: { alert_id, kind, reason_code: null, note: row.note_now ?? null } };
     },
     // ⚠️ 05 v1.0.103 FB-13 (1): the Final bill request's state from 01d my-requests (not listed = answered and closed)
     finalPermitState: async (alert_id) => {

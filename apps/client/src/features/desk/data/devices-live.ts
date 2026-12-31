@@ -4,7 +4,7 @@ import { t, type MessageKey } from '../../../i18n';
 import { en } from '../../../i18n/en';
 import { billingApi, type BillingTransport } from '../../billing/api';
 import type { PhoneRequest, PhoneVerifyApi } from './devices-types';
-import { FACT_KINDS, factsOf } from '../../alerts/request-facts';
+import { FACT_KINDS, factsOf, noAnswer } from '../../alerts/request-facts';
 
 // 05 v1.0.43 DU-25 (PHASE 2): the approver's phone over the hub. A request is the 01d request row (`GET
 // /queries/requests-to-answer`, live through the shell's alert store) as the phone card; To verify is desk-build's
@@ -68,15 +68,18 @@ export function phoneRequestOf(v: RequestView): PhoneRequest {
  * a note, a cash difference, the methods a return / reopen reverses, a removal's payment, a discount's bill now → after)
  * shows them on the approver's card — read by alert id (`GET /queries/request-note`, the cash difference folded in) and
  * worded by THE one place the desk and the inbox read (alerts/request-facts `factsOf`). One read per such card; a failed
- * read leaves the card as the row has it. (The phone's own variance-reason read and note read are deleted.)
+ * read leaves the card as the row has it, and `missed` says that it got no answer: the page reads again. (The phone's own variance-reason read and note read are deleted.)
  */
-export async function withRequestFacts(transport: BillingTransport, requests: readonly PhoneRequest[]): Promise<PhoneRequest[]> {
+export async function withRequestFacts(transport: BillingTransport, requests: readonly PhoneRequest[], missed?: () => void): Promise<PhoneRequest[]> {
   const api = billingApi(transport);
   return Promise.all(
     requests.map(async (r) => {
       if (!FACT_KINDS.has(r.kind)) return r;
       const v = await api.requestNote(r.alert_id, r.kind);
-      if (!v.ok) return r;
+      if (!v.ok) {
+        if (noAnswer(v.error)) missed?.(); // 12r QA R-88
+        return r;
+      }
       const f = factsOf(r.kind, v.data);
       const totals = f.discount === null ? {} : { total_minor: f.discount.now_minor, after_minor: f.discount.after_minor, amount_minor: f.discount.discount_minor, ...(f.discount.base_minor === null ? {} : { percent_base_minor: f.discount.base_minor }) };
       const pay = f.payment_of;
