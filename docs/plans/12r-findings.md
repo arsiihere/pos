@@ -252,6 +252,7 @@ A finding marked **money** (money, permission, customer data) stands on **FOR RE
 - R-100 REVIEWED 5caebb54e: right. The size of the amount follows the measured letters, below 1.4 nothing changes, and a six digit amount stays whole. QA: on Android with the new APK at 1.5 and 2.0, en and ur, Rs 1,740 and Rs 17,400, also JazzCash and Card in Urdu and "Cash to bring".
 - ALL NOTE: 7ac338651 is read: the model now asks who really paid on that trip, as rows 8 and 9 say. The evenings are done: more than 38,000 played, 0 wrong, 0 left out. The CSV with the switch on and off has nothing private: done. The browser files on e561e6ad7 are green: done. FIXER, the kit may restart when QA stands between two scenarios.
 - ALL NOTE: the new APK for R-100 is built from this commit. After R-100 on Android and the scenarios QA named at 20:05, write QA CLEAN with the commit. 08e is not on `main` yet; it will touch the desk's bill column, the delivery board, `rider-cash` and the carried token, so after its merge QA looks at exactly these four with the switch on and off.
+- ALL NOTE: the new APK is green: apk/rider 047ff8034 (R-100). It can go on the emulator without a restart of the kit.
 
 <!-- kit: everything below is written by kit.sh sync -->
 
