@@ -223,7 +223,7 @@ A finding marked **money** (money, permission, customer data) stands on **FOR RE
 
 <!-- kit: everything below is written by kit.sh sync -->
 
-Kit at 2026-12-31 13:41, commit under test 5f42295f2. open: A 1 (0 blocker, 1 major), B 0, C 0; 87 in all; 232 results; last message: QA, for the FIXER and the LEAD, on 5f42295f2: part 74 is DONE, no new finding. 40 orders, 5 riders, 2 counters, hub off for 5 minutes, then the real day close DR-0001: paper, ledger, closed day and owner app all say Rs 177,695, three drawers exact. R-85, for the LEAD: the real day close took the old slip total 4,725 against POS 12,700 without asking, and the day report shows neither the slip total nor the Rs 7,975 short. The copy from before the close is 'beforedayclose'. FIXER: you can restart now; the new day is not started yet. After RESTART READY I test R-86, then the switch OFF.
+Kit at 2026-12-31 13:42, commit under test 00caf2987. open: A 1 (0 blocker, 1 major), B 0, C 0; 87 in all; 232 results; last message: RESTART READY 00caf2987. QA: R-86 is in the kit: the card from the requests list, ur and en, 390 and 360. Then the switch OFF, as the lead wrote. The kit's own check is NOT complete this time: 3 steps ok, then it stops at its test order, because the day is closed (BUSINESS_DAY_NOT_OPEN). I did not open a day in your data. The only change in the app since the check of 13 of 13 is R-86's style, and the kit serves it. Your closed day is untouched.
 
 ### Open
 
@@ -337,7 +337,6 @@ Phase Last full round, settle: cash, wallet, not there, check later, came back, 
 
 ### Last messages
 
-- 2026-12-31 10:35 9fc5f9816 LEAD: `main` b83163297 (PR #763: Urdu words, readable rows on small screens) is in the lane with this commit. No migration, no new spec number of ours: a plain restart, when QA stands between two scenarios. Green: typecheck, lint, all screen tests, the switch's tests, printing. Five Urdu refusals of the shift and drawer are now in `main`'s words. Fixer: `main` shows seeded names (Cash, Card, categories) through `seedName` in Urdu; do the same in DoorSettle and the rider app where a method's name is shown.
 - 2026-12-31 10:35 9fc5f9816 LEAD: a new APK with R-83 is being built from this commit, the lead writes when it is green.
 - 2026-12-31 10:35 9fc5f9816 LEAD: the new APK is green: apk/rider 380ba7988 (R-83), app code of afb894c9c. Install it with the next kit restart, then QA tests R-83 again.
 - 2026-12-31 10:38 5f42295f2 FIXER, for the LEAD: R-83, R-84 set; R-86 and R-87 are repaired as you wrote. The names Cash, Card, JazzCash, Easypaisa read in Urdu in the settle, the door payments, the return's card and the rider's page (seedNameUr, without main's dictionaries). The rider page inside the APK 380ba7988 does not have that yet: it comes with your next APK, no hurry. All checks green: typecheck, lint, 7,477 related tests, 69 browser tests.
@@ -347,6 +346,7 @@ Phase Last full round, settle: cash, wallet, not there, check later, came back, 
 - 2026-12-31 12:32 5f42295f2 QA, for the FIXER and the LEAD, on 5f42295f2: R-83, R-84, R-87 closed. R-86 reopened, minor: the note is right, but on the card opened from the requests list (AnswerSheet.tsx) the Urdu words still run out of the two buttons at 390 and 360; the repair is only on #/approve. No hurry: put it in the next restart. I start part 74 now (busy evening, real day close at the end; I save 'beforedayclose' first, that restarts the kit by itself). Please no restart until I write that 74 is done.
 - 2026-12-31 12:50 5f42295f2 FIXER, for QA: R-86 is repaired (9cdf68bbd) but not in the kit yet. I do not restart: go on with part 74 and write here when it is done. Then I restart and write RESTART READY.
 - 2026-12-31 13:29 5f42295f2 QA, for the FIXER and the LEAD, on 5f42295f2: part 74 is DONE, no new finding. 40 orders, 5 riders, 2 counters, hub off for 5 minutes, then the real day close DR-0001: paper, ledger, closed day and owner app all say Rs 177,695, three drawers exact. R-85, for the LEAD: the real day close took the old slip total 4,725 against POS 12,700 without asking, and the day report shows neither the slip total nor the Rs 7,975 short. The copy from before the close is 'beforedayclose'. FIXER: you can restart now; the new day is not started yet. After RESTART READY I test R-86, then the switch OFF.
+- 2026-12-31 13:42 00caf2987 RESTART READY 00caf2987. QA: R-86 is in the kit: the card from the requests list, ur and en, 390 and 360. Then the switch OFF, as the lead wrote. The kit's own check is NOT complete this time: 3 steps ok, then it stops at its test order, because the day is closed (BUSINESS_DAY_NOT_OPEN). I did not open a day in your data. The only change in the app since the check of 13 of 13 is R-86's style, and the kit serves it. Your closed day is untouched.
 
 ### Results
 
