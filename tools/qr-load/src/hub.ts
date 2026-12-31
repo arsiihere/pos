@@ -18,7 +18,7 @@ import { registerRestaurantBootSteps } from '../../../apps/hub/src/sync/boot-ste
 import type { ConfigFetch } from '../../../apps/hub/src/sync/config-client';
 import { configPoller } from '../../../apps/hub/src/sync/config-poller';
 import { canonicalJson, sha256hex } from '../../../apps/hub/src/lib/hash';
-import type { HubNumbers } from './measure';
+import { LONG_MS, type HubNumbers } from './measure';
 import { BRANCH, CODES, demoDirectory, demoFiles, demoSnapshot, PEOPLE, POINT, STATIONS, TENANT, type Media } from './restaurant';
 import { now, round, type Login, type Logins, type Ports } from './util';
 
@@ -99,11 +99,12 @@ function login(h: BootHandle, type: DeviceType, name: string, who: { staff_id: s
   return { device_id, token, session: result.token, staff_id };
 }
 
-function meter(h: BootHandle): { reset(): void; read(): HubNumbers } {
+function meter(h: BootHandle): { reset(): HubNumbers; read(): HubNumbers } {
   const loop = monitorEventLoopDelay({ resolution: 10 });
   loop.enable();
   let dishes = 0;
   let slow: HubNumbers['slow'] = [];
+  let long: HubNumbers['long'] = [];
   let wrote: string[] = [];
   let writing = 0;
   let biggest: number[] = [];
@@ -121,39 +122,51 @@ function meter(h: BootHandle): { reset(): void; read(): HubNumbers } {
     return r;
   };
   let last = now();
-  setInterval(() => {
-    const ms = now() - last - 20;
+  const look = (): void => {
+    const gap = now() - last;
+    const ms = gap - 20;
+    // the whole gap, so that one of exactly a second is never missed
+    if (gap >= LONG_MS) long.push({ second: Math.max(0, Math.round((last - from.at) / 1000)), ms: round(gap) });
     if (ms > 50 && slow.length < 200) slow.push({ second: Math.round((last - from.at) / 1000), ms: round(ms), writer_ms: round(writing), wrote: wrote.slice(0, 6).join(', ') });
     wrote = [];
     writing = 0;
     last = now();
-  }, 20).unref();
+  };
+  setInterval(look, 20).unref();
   const pc = () => cpus().reduce((a, c) => ({ busy: a.busy + c.times.user + c.times.sys + c.times.nice + c.times.irq, all: a.all + Object.values(c.times).reduce((x, y) => x + y, 0) }), { busy: 0, all: 0 });
   let from = { at: now(), own: process.cpuUsage(), pc: pc() };
+  const read = (): HubNumbers => {
+    // a pause that ends with this question is counted too
+    look();
+    const own = process.cpuUsage(from.own);
+    const all = pc();
+    return {
+      longest_pause_ms: round(loop.max / 1e6),
+      rss_mb: round(process.memoryUsage().rss / 1048576),
+      hub_cpu_pct: round(((own.user + own.system) / 1000 / (now() - from.at)) * 100),
+      pc_cpu_pct: round(((all.busy - from.pc.busy) / Math.max(1, all.all - from.pc.all)) * 100),
+      slow,
+      long,
+      biggest_cart_ms: biggest,
+      dishes_held: Object.keys((h.deps.state.get() as EngineState).lines).length,
+    };
+  };
   return {
+    read,
+    /** the numbers until now, and a new count from now on: no pause is lost or told twice */
     reset() {
+      const until = read();
       loop.reset();
       biggest = [];
       slow = [];
+      long = [];
       from = { at: now(), own: process.cpuUsage(), pc: pc() };
-    },
-    read() {
-      const own = process.cpuUsage(from.own);
-      const all = pc();
-      return {
-        longest_pause_ms: round(loop.max / 1e6),
-        rss_mb: round(process.memoryUsage().rss / 1048576),
-        hub_cpu_pct: round(((own.user + own.system) / 1000 / (now() - from.at)) * 100),
-        pc_cpu_pct: round(((all.busy - from.pc.busy) / Math.max(1, all.all - from.pc.all)) * 100),
-        slow,
-        biggest_cart_ms: biggest,
-        dishes_held: Object.keys((h.deps.state.get() as EngineState).lines).length,
-      };
+      return until;
     },
   };
 }
 
-export async function startHub(folder: string, ports: Ports, rush = false): Promise<{ logins: Logins; sqlite: string; reset(): void; read(): HubNumbers; stop(): Promise<void> }> {
+export async function startHub(folder: string, ports: Ports, rush = false): Promise<{ logins: Logins; sqlite: string; reset(): HubNumbers; read(): HubNumbers; stop(): Promise<void> }> {
   const { configPath, media } = await prepare(folder, ports);
   const monoNow = (): number => Number(process.hrtime.bigint() / 1_000_000n);
   registerEngineBootSteps(monoNow);
