@@ -1690,7 +1690,7 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
     );
   } else if (isSlotRoute(staffRoute)) {
     // ⚠️ 05a v1.0.12 OT-1 (02a-DINE U2): a dine-in-only profile has no New order (takeaway / parking) anywhere
-    page = <RouteSlot route={staffRoute} alertRows={snap.rows} {...(dineOnlyProfile ? {} : { onNewOrder: () => setNewOrder(true) })} />;
+    page = <RouteSlot route={staffRoute} alertRows={snap.rows} {...(!(has('takeaway') || has('parking') || has('delivery')) ? {} : { onNewOrder: () => setNewOrder(true) })} />;
   } else if (path === '/manager' && has('manager')) {
     // ⚠️ 05 v1.0.43 DU-21 (owner 2026-11-29 DESK-UI): Manager tools — KPIs, tools, requests, End of day
     page = (

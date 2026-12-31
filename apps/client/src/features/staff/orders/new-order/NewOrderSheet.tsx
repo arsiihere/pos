@@ -29,6 +29,8 @@ export function NewOrderSheet({ onClose, initial = null }: { onClose(): void; in
   const [step, setStep] = useState<'choose' | 'takeaway' | 'parking'>(initial === 'delivery' || initial === null ? 'choose' : initial);
   // ⚠️ 12 v1.4 §8: New delivery — its details are typed on the order screen (phone first), so it opens at once
   const delivery = deliveryOffered(shell.config.snapshot()?.delivery, shell.screens, shell.permissions.allowed('take-order'));
+  // ⚠️ 02b v1.0.75 NO-1 (QA P9-62): a kind whose screen this device does not have is not offered (its order had nowhere to open)
+  const has = (screen: 'takeaway' | 'parking') => shell.screens === undefined || shell.screens.includes(screen);
   const sheet = shell.phone || shell.portrait;
   const go = async (order_type: Exclude<OrderType, 'dine_in'>, details: Pick<Cart, 'takeaway' | 'parking' | 'delivery'>) => {
     if (shell.me === null) return;
@@ -48,12 +50,16 @@ export function NewOrderSheet({ onClose, initial = null }: { onClose(): void; in
         <CloseX onClose={onClose} />
       </div>
       <div className="bchips">
-        <button type="button" className="bchip" onClick={() => setStep('takeaway')}>
-          {t('order.takeaway')}
-        </button>
-        <button type="button" className="bchip" onClick={() => setStep('parking')}>
-          {t('order.parking')}
-        </button>
+        {has('takeaway') && (
+          <button type="button" className="bchip" onClick={() => setStep('takeaway')}>
+            {t('order.takeaway')}
+          </button>
+        )}
+        {has('parking') && (
+          <button type="button" className="bchip" onClick={() => setStep('parking')}>
+            {t('order.parking')}
+          </button>
+        )}
         {delivery && (
           <button type="button" className="bchip" data-new-delivery="" onClick={() => void go('delivery', { delivery: DELIVERY_START })}>
             {t('order.delivery')}
