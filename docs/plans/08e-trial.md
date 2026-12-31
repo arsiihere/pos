@@ -17,7 +17,8 @@ One page for the owner. Phases 1 to 7, S-8, 8A and 8B, one branch. **Nothing is 
    - "The new version did not start. Go back?" → **Yes**, and call support. "Data written since … will not be in the restored hub. Go back anyway?" → **No**, and call support.
 4. **What we owe today:** for the 3 suppliers enter the opening balance, one line per old bill. A supplier who has not agreed to the figure is left out.
 5. **Check in ten minutes:** a test bill opens and prints; the store tablet has the Inventory tab, another tablet does not; an old bill opens as before; the 3 balances are as on paper; the owner app shows the branch.
-6. Show the screens in Urdu to three people: who orders, who receives, who counts at night.
+6. **Cash desk only on a wide screen**, 1280 or more, never held upright or on a phone. An orders tablet takes the money of a takeaway or of a delivery paid first in its own pay panel, by somebody who may take payments; a table is paid at the Cash desk.
+7. Show the screens in Urdu to three people: who orders, who receives, who counts at night.
 
 ## 2. Every day
 

@@ -953,6 +953,8 @@ export interface CardSettlementRow {
   /** the typed sales / refunds lines (null = Not entered) */
   typed_sales_minor?: number | null;
   typed_refunds_minor?: number | null;
+  /** ⚠️ 05 v1.0.117 CT-1: card money changed after the total was typed — it must be typed again (absent = no) */
+  changed_since_typed?: boolean | undefined;
 }
 
 /** ⚠️ 05 v1.0.50 S1 `RecordCardSettlement { mode_id, typed_total_minor, typed_refunds_minor? (12 v1.6 R3-28), note? }` result. */

@@ -6790,6 +6790,7 @@ export const en = {
   'billing.card_check.save': 'Save',
   'billing.card_check.saving': 'Saving…', // ⚠️ 05 v1.0.72 QA14-28
   'billing.card_check.match': 'Matches',
+  'billing.card_check.changed': 'The card total has changed since the slip total was typed. Type the total again.', // ⚠️ 05 v1.0.117 CT-1
   'billing.shift.wallets': 'Wallets', // QD-4 (R3-9, F10): wallets are their own line, never in "Card"
   // ---- end 05 v1.0.50 S1 ----
   // ---- 05 v1.0.50 S5 – S9 (lane-05/simplify-s5) ----

@@ -121,6 +121,33 @@ describe('[05 v1.0.43 DU-24; D-14] every blocker at once (frame DayCloseChecklis
     };
   };
 
+  // ⚠️ 05 v1.0.117 CT-1 (rider QA R-85): green "All card totals entered" while the row below said "Short Rs 1,575"
+  it('[05 v1.0.117 CT-1] card money came in after the total was typed: the row is red, names the difference and asks again; the same total can be saved with a reason', async () => {
+    const base = await data.dayCheck();
+    let row = { mode_id: 'card', name: 'Card', pos_total_minor: 285_500, typed_total_minor: 128_000, difference_minor: -157_500, flagged: true, changed_since_typed: true as boolean | undefined };
+    const d: ManagerData = {
+      ...data,
+      dayCheck: async () => (base.ok ? { ok: true, data: { ...base.data, card: [row] } } : base),
+      recordCardSettlement: async (p) => {
+        data.calls.push({ kind: 'RecordCardSettlement', payload: p });
+        row = { ...row, typed_total_minor: p.typed_total_minor, difference_minor: p.typed_total_minor - row.pos_total_minor, changed_since_typed: undefined };
+        return { ok: true, data: { business_date: '2026-11-28', mode_id: 'card', pos_total_minor: row.pos_total_minor, typed_total_minor: p.typed_total_minor, difference_minor: row.difference_minor, flagged: true } };
+      },
+    };
+    await screen({ with: d });
+    const card = () => cardRows()[0]!;
+    expect(checks()[4]).toEqual(['bad', 'Card totals', 'Type the total of each card method']);
+    expect(card().querySelector('.tk-chip--danger')!.textContent).toBe('Short Rs 1,575');
+    expect(card().querySelector('[data-card-changed]')!.textContent).toBe('The card total has changed since the slip total was typed. Type the total again.');
+    expect(card().querySelector('input')!.value).toBe('1280');
+    typeInto(card().querySelector<HTMLInputElement>('input[aria-label="Note"]')!, 'second machine');
+    m.click(m.button('Save', card()));
+    await flush(8);
+    expect(data.calls).toEqual([{ kind: 'RecordCardSettlement', payload: { mode_id: 'card', typed_total_minor: 128_000, note: 'second machine' } }]);
+    expect(checks()[4]).toEqual(['ok', 'Card totals', 'All card totals entered']);
+    expect(card().querySelector('[data-card-changed]')).toBeNull();
+  });
+
   it('[05 v1.0.50 S1; DB-28] a card method: POS total, the slip total typed (short / extra live), Enter without a reason asks for it; with it records; the row stays with its total', async () => {
     await screen();
     const card = cardRows()[0]!;

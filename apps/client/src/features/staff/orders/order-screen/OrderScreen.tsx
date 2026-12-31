@@ -2806,7 +2806,7 @@ export function OrderScreen({ order_type, id, home = false, free, floor, table }
           )}
         </div>
         {cartProps.day}
-        {!dayNotOpen && tab !== 'queue' && <SendBar phoneTakeaway={book !== null} count={count} total_minor={total} ready_by={ready} utcOffsetMs={utcOffsetMs} problems={problems.size} canSend={canSend} primary={primary} pay={cartProps.pay} onSend={() => void onSend()} {...(book === null ? { onHold: cartProps.onHold } : {})} />}
+        {!dayNotOpen && tab !== 'queue' && <SendBar phoneTakeaway={book !== null} count={count} total_minor={order_type === 'delivery' && cart.adds_to === undefined ? (deliveryDueNow?.due_minor ?? null) : total} ready_by={ready} utcOffsetMs={utcOffsetMs} problems={problems.size} canSend={canSend} primary={primary} pay={cartProps.pay} onSend={() => void onSend()} {...(book === null ? { onHold: cartProps.onHold } : {})} />}
         {draftBack}
         {sheetView}
         {sendView}

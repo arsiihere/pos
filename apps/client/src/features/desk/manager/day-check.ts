@@ -50,7 +50,7 @@ export function kitchenWorking(c: DayCheck): number {
 }
 
 export function checkRows(c: DayCheck, ack: KitchenAck = { carried: new Set(), ticked: false }): CheckRow[] {
-  const missing = c.card.filter((m) => m.typed_total_minor === null).length; // ⚠️ 05 v1.0.50 S1: per card method
+  const missing = c.card.filter((m) => m.typed_total_minor === null || m.changed_since_typed === true).length; // ⚠️ 05 v1.0.50 S1: per card method; ⚠️ v1.0.117 CT-1
   // ⚠️ 05 v1.0.52 QA4-25 (R4-25): unpaid orders block the close — red from the start (never orange until Close is
   // tried), with Carry to tomorrow offered at once
   const unbilled = c.unbilled.length > 0 ? 'bad' : 'ok';
